@@ -1,115 +1,76 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The program's theorem from those checks.
+-- What the compiler checks of a program that calls foreign functions, in place of `IsVerified`:
+--
+--     (foreign : ForeignCode) → Axioms foreign → IsVerifiedBeside foreign ..
+--
+-- It generates the record `Axioms`, which has one `Keeps` for each of those functions.
 
-mod Program {κ μ (𝓁 ≥ κ ⊔ μ)} where
+mod Verified {𝓁} where
 from Prim.Native.Nat use ℕ
-from RattleContracts.Main {𝓁} use program_for
-from RattleDenotation.Operations use for_frame
-from RattleDescriptions.Crate {𝓁} use Every
-from RattleDescriptions.Function {𝓁} use FunctionContract
-from RattleDescriptions.Program use MainContract, claim_of
-from RattleDescriptions.Use {𝓁} use Host
-from RattleForeign.Linking {𝓁} use assuming, contents_of, known_to_overflow, of_its_contract
-from RattleForeign.Verified {𝓁} use ForeignCode, Keeps
-from RattleGuarantees.Crates use CrateCode, all_code, link
-from RattleGuarantees.Verified use IsCorrectForAllInputs
+from Prim.Native.String use String
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleDenotation.Platform use SystemCall
+from RattleDescriptions.Crate {𝓁} use Contents, InProgram
+from RattleDescriptions.Function {𝓁} use FunctionContract, partial_offer, ranked_offer
+from RattleDescriptions.Use {𝓁} use Basics, Host, the_host
+from RattleGuarantees.Crates use CrateCode, link
+from RattleGuarantees.Guarantee use Claim
+from RattleGuarantees.Typed use ProgramIsTyped
+from RattleGuarantees.Verified use IsCorrectForAllInputs, Loader, LoadsAlone
+from RattleLanguage.Limits use CompilationConfig
+from RattleLanguage.Syntax use Function, FunctionId
+from RattleLanguage.Target use Target
 from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Callee
+from RattleOwnership.Formula {𝓁} use Row
 from RattleOwnership.Setting {𝓁} use
-    the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Statements.Control {𝓁} use past_reserve
-from RattleSpecs.Contract {𝓁} use Meets, the_logic
-from RattleStatements.Linking.Closing {κ, μ, 𝓁} use linked_is_correct
-from RattleStatements.Linking.Executable {κ, μ, 𝓁} use executable_of, is_the_link
-from RattleStatements.Linking.Launching {𝓁} use LoadsWithInputs, unlaunched
-from RattleStatements.Linking.Programs {𝓁} use KnownHost, KnownHostWith, code_of
-from RattleStatements.Linking.Staged {𝓁} use AllImportsFound, IdsAreApart, StagedCrate, all_linked
-from RattleStatements.Linking.Staged.Program {κ, μ, 𝓁} use
-    HasMain, HaveTheCode, RulesAgree, staged_links
-from RattleTriples.Measure use no_calls
-from std.Bool use false, true
-from std.List use List, [], append-nil, ◌∷◌
-from std.Path use subst, sym, ◌∙◌, ◌≡◌
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleRoutines.Verified use only_functions
+from RattleSpecs.Contract {𝓁} use Meets
+from RattleSpecs.Markers {𝓁} use Markers
+from RattleSpecs.Spec {𝓁} use Trees
+from RattleStatements.Linking.Programs {𝓁} use code_of
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option
+from std.Path use ◌≡◌
 
-mod _ (host : Host) (known : KnownHost host) (assumed : List FunctionContract)
-    (crates : List StagedCrate) (main : MainContract {κ, μ}) where
-  -- The same uses, with nothing known of the trees outside this program.
-  abbrev with_trees : (trees : ForeignCode) → KnownHostWith host trees
-  with_trees _ =
-      let it = known_to_overflow assumed in
-      record {
-        valid = known.valid;
-        loading = known.loading;
-        facts = known.facts;
-        foreign = record {
-          specs = it.specs;
-          uses = it.uses;
-          uses_are_listed = it.uses_are_listed;
-          gives_no_body = λ ⦃R⦄ ⦃S⦄. it.gives_no_body;
-          are_absent = λ _. false;
-          uses_hold = λ ⦃R⦄ ⦃S⦄. it.uses_hold;
-          meets = λ _ _ clash. absurd (cc only clash);
-        };
-      }
+-- What each function with no MIR does.
+abbrev pub ForeignCode : Type 0
+ForeignCode = FunctionId → Trees
 
-  abbrev declared_by : CrateCode → Declarations
-  declared_by code =
-      (program_for
-        (executable_of host known.valid code main (unlaunched known.loading) no_calls)).declarations
+-- The triples that a caller may take from the contract, whether or not it has to end.
+abbrev pub Promises : FunctionContract → Declarations → Markers → Callee → Row → Type (𝓁 + 1)
+Promises f D markers callee row =
+    (rank : ℕ) × ((ranked_offer f D markers rank).Declares callee row
+      ⊎ (partial_offer f D markers rank).Declares callee row)
 
-  same_declarations :
-      let code = code_of (contents_of crates) in
-      declared_by code ≡ (link host.target host.limits host.system_calls [ code ]).declarations
-  same_declarations =
-      let code = code_of (contents_of crates) in
-      let is_all : all_code [ code ] ≡ code = λ i. record {
-        types = append-nil code.types i;
-        impls = append-nil code.impls i;
-        functions = append-nil code.functions i;
-        statics = append-nil code.statics i;
-        thread_locals = append-nil code.thread_locals i;
-      } in
-      sym (λ i. declared_by (is_all i)) ∙ λ i.
-      (is_the_link host known.valid [ code ] (unlaunched known.loading) no_calls main
-        i).declarations
+-- Like a function's own proof, this may rely on the host, the program's types and what they own.
+pub record Keeps (host : Host) (contents : Contents) (foreign : ForeignCode) (f : FunctionContract)
+    : Type (𝓁 + 2) where
+  pub meets : ⦃R : Resources⦄ ⦃S : Setting⦄ (G : Basics)
+      → host ≡ the_host
+      → (link host.target host.limits host.system_calls [ code_of contents ]).declarations
+        ≡ S.declarations
+      → InProgram G.runtime G.markers contents
+      → (callee : Callee) (row : Row) → Promises f S.declarations G.markers callee row
+      → Meets (foreign f.id) row
 
-  pub correct_assuming : (code : List CrateCode) (lock_limit : ℕ)
-      → HaveTheCode host (assuming assumed known) crates main code
-      → HasMain host (assuming assumed known) crates main lock_limit
-      → AllImportsFound host (assuming assumed known) crates
-      → IdsAreApart crates
-      → LoadsWithInputs known.loading.launcher.loader
-          (link host.target host.limits host.system_calls code)
-      → RulesAgree host (assuming assumed known) crates main
-      → (trees : ForeignCode) → Every (Keeps host (contents_of crates) trees) assumed
-      → IsCorrectForAllInputs known.loading.launcher.loader
-          (record (link host.target host.limits host.system_calls code) { foreign = trees })
-          main.id
-          λ input. claim_of main (known.loading.launcher.model input)
-  correct_assuming code limit have_code has_main found apart loads statics trees kept =
-      let links =
-        staged_links host (assuming assumed known) crates main code limit have_code has_main found
-          apart loads statics in
-      linked_is_correct host (with_trees trees) code (all_linked crates) main limit (record {
-        same_code = links.same_code;
-        exported = links.exported;
-        distinct = links.distinct;
-        no_clash = links.no_clash;
-        foreign = record {
-          meets = λ ⦃R⦄ ⦃S⦄ G same_host same inside callee row it.
-              let (f, keeps, same_id, promised) =
-                of_its_contract G.markers (Keeps host (contents_of crates) trees) assumed kept
-                  callee row it in
-              ((links.foreign.meets G same_host same inside callee row it).0,
-                λ z arguments typed. past_reserve true for_frame _ (
-                  subst (λ id. Meets (trees id) row) same_id
-                    (keeps.meets G same_host (sym same_declarations ∙ same) inside callee row
-                      promised)
-                    z arguments typed));
-        };
-        loads = links.loads;
-        values = links.values;
-        zeros = links.zeros;
-        statics = links.statics;
-      })
+-- The type of `Axioms`.
+abbrev pub Assumption : Type (𝓁 + 3)
+Assumption = ForeignCode → Type (𝓁 + 2)
+
+pub record IsVerifiedBeside {κ μ} (foreign : ForeignCode) (target : Target)
+    (limits : CompilationConfig) (system_calls : String → Option SystemCall) {Input : Type 0}
+    (loader : Loader Input) (crates : List CrateCode) (main : FunctionId)
+    (claim : Input → Claim {κ, μ}) : Type (κ ⊔ μ) where
+  -- These give the foreign functions their types, and aren't part of the program.
+  pub stand_ins : List (ℕ × Function)
+  pub typed : ProgramIsTyped target limits loader.exports (only_functions stand_ins ∷ crates)
+  pub loads : LoadsAlone (link target limits system_calls crates)
+  pub correct :
+      IsCorrectForAllInputs loader
+        (record (link target limits system_calls crates) { foreign = foreign })
+        main claim

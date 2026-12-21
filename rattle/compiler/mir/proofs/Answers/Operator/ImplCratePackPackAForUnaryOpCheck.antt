@@ -2,34 +2,45 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplCratePackPackAForUnaryOpCheck {𝓁} ⦃this_target : ThisTarget⦄ where
+mod ImplCratePackPackAForUnaryOpRead {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.mir.crate.needs {𝓁} as goal
+use Rattle.mir.specs.Internal.Grammar
 use Rattle.mir.specs.Internal.Shapes
+from Rattle.mir.specs.Lemmas.Parsers use reading
 from Rattle.mir.specs.Lemmas.Spelling use shaping
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
 
-pub operator-impl-crate-pack-Pack-a-for-UnaryOp-check-returns-else-take_byte :
-    goal.operator-impl-crate-pack-Pack-a-for-UnaryOp-check-returns-else-take_byte-goal
+pub operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read_byte-requires :
+    goal.operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read_byte-requires-goal
 unfolding Shapes.unary_op shaping
-operator-impl-crate-pack-Pack-a-for-UnaryOp-check-returns-else-take_byte known = grind_qf
+operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read_byte-requires known = grind_qf
 
-pub operator-impl-crate-pack-Pack-a-for-UnaryOp-check-returns :
-    goal.operator-impl-crate-pack-Pack-a-for-UnaryOp-check-returns-goal
+pub operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-requires :
+    goal.operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-requires-goal
 unfolding Shapes.unary_op shaping
-operator-impl-crate-pack-Pack-a-for-UnaryOp-check-returns known = elim known.match-tag!.branch [
-  | inl way ↦ grind_qf
-  | inr (inl way) ↦ grind_qf
-  | inr (inr (inl way)) ↦ grind_qf
-  | inr (inr (inr (inl way))) ↦ grind_qf
-  | inr (inr (inr (inr (inl way)))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inl way))))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦ grind_qf
-  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr way))))))))))) ↦ grind_qf
-]
+operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-requires known = grind_qf
+
+pub operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-in_10-requires :
+    goal.operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-in_10-requires-goal
+unfolding Shapes.unary_op shaping
+operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-in_10-requires known = grind_qf
+
+pub operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-in_11-requires :
+    goal.operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-in_11-requires-goal
+unfolding Shapes.unary_op shaping
+operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-in_11-requires known = grind_qf
+
+pub operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-in_11-2-requires :
+    goal.operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-in_11-2-requires-goal
+unfolding Shapes.unary_op shaping
+operator-impl-crate-pack-Pack-a-for-UnaryOp-read-read-in_11-2-requires known = grind_qf
+
+pub operator-impl-crate-pack-Pack-a-for-UnaryOp-read-unreachable!abort-allowed :
+    goal.operator-impl-crate-pack-Pack-a-for-UnaryOp-read-unreachable!abort-allowed-goal
+unfolding Grammar.unary_op reading Shapes.unary_op shaping
+operator-impl-crate-pack-Pack-a-for-UnaryOp-read-unreachable!abort-allowed known = grind_qf
+
+pub operator-impl-crate-pack-Pack-a-for-UnaryOp-read-returns :
+    goal.operator-impl-crate-pack-Pack-a-for-UnaryOp-read-returns-goal
+unfolding Grammar.unary_op reading Shapes.unary_op shaping
+operator-impl-crate-pack-Pack-a-for-UnaryOp-read-returns known = grind_qf

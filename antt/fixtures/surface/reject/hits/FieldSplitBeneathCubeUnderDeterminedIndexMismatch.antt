@@ -1,29 +1,38 @@
--- expect: reject [BoundaryMismatch] q1
+-- expect: reject [BoundaryMismatch] deepWrong
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- message: on the face `i = 1` the case
--- message: gives `ja`, where `jb` is wanted
--- code: match-face-not-met q1
--- The must-reject twin of accept/hits/FieldSplitBeneathCubeUnderDeterminedIndex: beneath `vnil` each clause for `merid` is checked against the poles
--- at ITS field's constructor. The `false` clause, `ja`, is wrong at `i = 1`, where `q1 n vnil south = jb`, and the refusal stands at that clause with
--- both values (matches §14.5).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- message: on the face `j = 1` the case
+-- message: gives `base`, where `loop i` is wanted
+-- code: match-face-not-met deepWrong
+-- The twin of accept/hits/FieldSplitUnderPathConstructor: where a path constructor's field is matched further, each clause is still held to the path
+-- constructor's boundary (matches §14.5). `deepWrong (merid (merid true j) i) = base` is wrong at `j = 1`, where `merid south i` gives `loop i`.
+abbrev PathP {ℓ} : (A : 𝕀 → Type ℓ) → A 0 → A 1 → Type ℓ
+PathP A a b = (i : 𝕀) → A i [ i = 0 ↦ a | i = 1 ↦ b ]
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = PathP (λ _. A) a b
+
 data Bool : Type 0 where
   true false : Bool
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+
+data S¹ : Type 0 where
+  base : S¹
+  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
+
+data S² : Type 0 where
+  base2 : S²
+  surf : (i j : 𝕀) → S² [ i = 0 ↦ base2 | i = 1 ↦ base2 | j = 0 ↦ base2 | j = 1 ↦ base2 ]
+
 data Susp (A : Type 0) : Type 0 where
-  north south : Susp A
+  north : Susp A
+  south : Susp A
   merid : (a : A) (i : 𝕀) → Susp A [ i = 0 ↦ north | i = 1 ↦ south ]
-data J : Type 0 where
-  ja jb : J
-  jp : (i : 𝕀) → J [ i = 0 ↦ ja | i = 1 ↦ jb ]
-abbrev q1 : (n : ℕ) → Vec Bool n → Susp Bool → J
-q1 n vnil north = ja
-q1 n vnil south = jb
-q1 n vnil (merid true i) = jp i
-q1 n vnil (merid false i) = ja
-q1 n (vcons b v) s = ja
+
+abbrev deepWrong : Susp (Susp Bool) → S¹
+deepWrong north = base
+deepWrong south = base
+deepWrong (merid north i) = base
+deepWrong (merid south i) = loop i
+deepWrong (merid (merid true j) i) = base
+deepWrong (merid (merid false j) i) = loop i

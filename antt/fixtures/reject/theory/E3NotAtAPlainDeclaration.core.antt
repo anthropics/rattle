@@ -1,20 +1,21 @@
 -- expect: reject [BoundaryMismatch] claim
--- theory: E3, D14, 20
--- twin: accept/theory/E3OnHcom.core.antt; broken: the declaration is plain
+-- theory: E4
+-- twin: accept/theory/E4AtTheSecondSort.core.antt; broken: the coercion is read in the first sort's motive
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row E3 holds where the declaration is NOT plain. At a plain one the
--- eliminator has no equation on a stuck hcom (theory.md, D14): the thesis's second equation of
--- (6.4∗5) is not antt's there.
+-- docs/kernel/theory-data.md, row E4. Both motives are constant: at Aa the paths from x to y, at Bb the lines that
+-- begin at x and have no face at 1. The eliminator of Bb on fcoe coerces in Bb's motive, so at i = 1 it is an
+-- element of T of which nothing is known. The claim reads it there as y, which is the face of Aa's motive.
+-- The declaration is not the twin's: there the two motives differ in the number of their arguments, and this reading
+-- does not type.
 
-data L (A : Type 0) : Type 0 where
-  nil : L A
-  cons : A → L A → L A
+data Aa (I : Type 0) : I → Type 0 | Bb : I → Type 0 where
+  a0 : (k : I) → Aa I k
+  b0 : (k : I) → Aa I k → Bb I k
 
-claim : (A : Type 0) (P : L A → Type 0) (mn : P nil) (mc : (a : A) (l : L A) (h : P l) → P (cons a l))
-  (r s : 𝕀) (φ : 𝔽) (t : 𝕀 → L A) → Path (P (hcom r s (L A) [φ ↦ y. t y] (t r)))
-  (elim L {0} A P mn mc (hcom r s (L A) [φ ↦ y. t y] (t r)))
-  (hcom r s (P (hcom r s (L A) [φ ↦ y. t y] (t r)))
-    [φ ↦ y. coe y s (w. P (hcom r w (L A) [φ ↦ y. t y] (t r))) (elim L {0} A P mn mc (t y))]
-    (coe r s (w. P (hcom r w (L A) [φ ↦ y. t y] (t r))) (elim L {0} A P mn mc (t r))))
-claim = λ A P mn mc (r s : 𝕀) (φ : 𝔽) t. ⟨_⟩ elim L {0} A P mn mc (hcom r s (L A) [φ ↦ y. t y] (t r))
+claim : (I T : Type 0) (x y : T) (ma0 : (k : I) → Path T x y)
+  (mb0 : (k : I) → Aa I k → Path T x y → Ext (i. T) [i = 0 ↦ x])
+  (r s : 𝕀) (e : 𝕀 → I) (t : Bb I (e r)) → Path T x y
+claim = λ I T x y ma0 mb0 (r s : 𝕀) e t.
+  ⟨i⟩ (elim Bb {0} I (λ _ _. Path T x y) (λ _ _. Ext (i. T) [i = 0 ↦ x]) ma0 mb0 (e s)
+    (fcoe r s (z. Bb I (e z)) t)) @ i

@@ -3,25 +3,32 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Cheap under the rule by which conversion chooses what to unfold first, dear or refused under a rule that was
 -- tried in its place.
--- `idN (dbl²¹ 1)` against `wrap (dbl²¹ 1)`, both ways round. `wrap`, the later of the two heads, unfolds and shows
--- `idN`; the sides meet there and then at `dbl`, folded. A rule that opens the alias `idN` first sets `dbl …`
--- against `wrap …`; `dbl` is the later, so it runs: two numerals of 2²¹.
-data ℕ : Type 0 where
+-- As AnObjectMapMeetsItsFunctorFolded, with three fields that are numbers, each used twice, and depth 10. A rule
+-- that opens `optObj` first stays linear here and is twelve times dearer.
+pub data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev idN : ℕ → ℕ
-idN x = x
+pub record Obj : Type 0 where
+  pub f0 : ℕ
+  pub f1 : ℕ
+  pub f2 : ℕ
 
-abbrev wrap : ℕ → ℕ
-wrap x = let z : ℕ = x in idN z
+abbrev lift : ℕ → ℕ → ℕ
+lift zero b = b
+lift (suc a) b = suc a
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+abbrev of : (ℕ) → (ℕ) → (ℕ) → Obj
+of f0 f1 f2 = record { f0 = f0; f1 = f1; f2 = f2 }
 
-abbrev t : Id ℕ (idN (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))))) (wrap (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero)))))))))))))))))))))))
-t = refl
+abbrev optObj : Obj → Obj
+optObj X = of (lift X.f0 X.f0) (lift X.f1 X.f1) (lift X.f2 X.f2)
 
-abbrev tr : Id ℕ (wrap (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))))) (idN (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero)))))))))))))))))))))))
-tr = refl
+pub record Functor : Type 0 where
+  pub obj : Obj → Obj
+
+abbrev optF : Functor
+optF = record { obj = optObj }
+
+abbrev t : (P : Obj → Type 0) (A : Obj) → P (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj (optObj A)))))))))) → P (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj A))))))))))
+t P A p = p

@@ -1,53 +1,71 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two wrong bodies for the queue program.
-from RattleContractsTests.Queue.Mir.Ids use
-    dyn_box_drop_id, dyn_box_type, fn_trait, option_type, queue_pop_id, work_type
-from RattleContractsTests.Threads.Sync.JoinCode use adapter_id
-from RattleContractsTests.Together.JoinCode use handoff_type, joined_child_id
-from RattleLanguage.Syntax use
-    Function, arm, block, bool, call, constant, construct, copy, exit, extract, field_of, function,
-    function_pointer, generic, impl_term, int, intrinsic, known, load, loop, method, named,
-    named_term, non_null, otherwise, raw_pointer, return, skip, spawn, store, switch, u32, u64,
-    unit, variant_of, with_storage, ◌⨾◌
-from RattleMachineTests.Build use at, generic_fn, over, ◌≔◌
-from std.List use [], ◌∷◌
+-- The queue program, and what is claimed of it.
+mod Claim {𝓁} where
+from RattleContracts.Ambient {𝓁} use only_statics
+from RattleContracts.Crate {𝓁} use Crate
+from RattleContracts.Main {𝓁} use Executable
+from RattleContractsTests.Io.Protocol {𝓁} use received, sent
+from RattleContractsTests.Memory.Heap.Closing {𝓁} use with_heap
+from RattleContractsTests.Memory.Heap.Impls {𝓁} use box_impls
+from RattleContractsTests.Memory.Heap.Interface {𝓁} use plain_heap
+from RattleContractsTests.Queue.Answer use Complete, InputEnded, OnCourse
+from RattleContractsTests.Queue.CoreInterface {𝓁} use a_byte, standard_streams
+from RattleContractsTests.Queue.Mir.Ids use main_id
+from RattleContractsTests.Queue.Proofs.App {𝓁} use app_crate
+from RattleContractsTests.Queue.Proofs.Core {𝓁} use streams_crate
+from RattleContractsTests.Queue.Proofs.TaskImpls {𝓁} use task_impls
+from RattleContractsTests.Queue.Proofs.Tasks {𝓁} use tasks_crate
+from RattleContractsTests.Queue.Proofs.TreeImpls {𝓁} use tree_impls
+from RattleContractsTests.Queue.Proofs.Trees {𝓁} use trees_crate
+from RattleContractsTests.Support.Files use events_of
+from RattleContractsTests.Support.Impls {𝓁} use Earned, rules_of
+from RattleContractsTests.Support.Io {𝓁} use on_calls
+from RattleContractsTests.Support.Platform {𝓁} use all_prompt, on_linux
+from RattleContractsTests.Support.Targets use Chip
+from RattleContractsTests.Threads.Sync.JoinProof {𝓁} use join_crate
+from RattleContractsTests.Types.Objects.DynBox {𝓁} use dyn_boxes
+from RattleContractsTests.Types.SendAndSync.CellImpls {𝓁} use mutex_impls
+from RattleLanguage.Syntax use u8
+from RattleOwnership.Setting {𝓁} use the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use int_type
+from RattleSep.Memory {𝓁} use no_permissions
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleTriples.Fold use partial_fold
+from std.Bool use false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use Lift
+from std.Option use none, some
+from std.Path use ◌≡◌
 
--- A `join` that doesn't wait for its child.
-abbrev pub hasty_join : Function
-hasty_join =
-    generic_fn (over 6 [ impl_term adapter_id [ 0, 1, 2 ] ]) [ non_null, non_null ] unit
-      [ raw_pointer, named handoff_type, non_null, bool, unit ]
-      λ a b shared both entry started nothing.
-        with_storage shared (named handoff_type) (
-          both ≔ construct (named handoff_type) 0 [ constant (int u32) 0, copy a ]
-          ⨾ store (at shared (named handoff_type)) (copy both)
-          ⨾ entry ≔ function_pointer (function joined_child_id [ known 0, known 6 ])
-          ⨾ started ≔ intrinsic spawn [ copy entry, copy shared, constant (int u64) 0 ]
-          ⨾ call nothing (method (known 5) fn_trait 0 []) [ copy b ]
-          ⨾ return (constant unit 0)
-          ⨾ skip)
-        ⨾ skip
+abbrev pub own_impls : List Earned
+own_impls = box_impls ++ mutex_impls ++ task_impls ++ tree_impls
 
--- A worker that drops each task without running it.
-abbrev pub idle_work : Function
-idle_work =
-    generic_fn (over 0 [ named_term dyn_box_type [], named_term option_type [ 0 ] ]) [ non_null ]
-      unit [ non_null, generic 1, int u32, named dyn_box_type, non_null, unit ]
-      λ work queue popped variant task place nothing.
-        queue ≔ load (field_of (at work (named work_type)) 0 0)
-        ⨾ block (
-            loop (
-              call popped (function queue_pop_id []) [ copy queue ]
-              ⨾ variant ≔ variant_of (copy popped)
-              ⨾ switch (copy variant) (arm [ 0 ] (exit 1 ⨾ skip) (otherwise skip))
-              ⨾ task ≔ extract (copy popped) 1 0
-              ⨾ with_storage place (named dyn_box_type) (
-                  store (at place (named dyn_box_type)) (copy task)
-                  ⨾ call nothing (function dyn_box_drop_id []) [ copy place ]
-                  ⨾ skip)
-              ⨾ skip)
-            ⨾ skip)
-        ⨾ return (constant unit 0)
-        ⨾ skip
+-- The program, before the library is linked. The twins replace two of its crates.
+abbrev pub queue_alone : (joins queueing : Crate) → Chip → Executable
+queue_alone joins queueing word = record {
+  platform = on_linux word;
+  crates = [ joins, dyn_boxes plain_heap, queueing, trees_crate, app_crate, streams_crate ];
+  globals = only_statics [];
+  main = main_id;
+  result = int_type u8;
+  fold = partial_fold;
+  permissions = no_permissions;
+  outside = all_prompt;
+  protocol = on_calls (standard_streams OnCourse);
+  Returns = λ v calls.
+      let events = events_of calls in
+      Lift {0, 𝓁} ((a_byte 0 ≡ v) × InputEnded events × Complete (received events) (sent events));
+  Exits = λ _ _. Lift {0, 𝓁} ⊥;
+  rules = some (rules_of own_impls);
+  shares_log = false;
+  retires_main = false;
+  started = none;
+}
+
+abbrev pub queue_with : (joins queueing : Crate) → Chip → Executable
+queue_with joins queueing word = with_heap (queue_alone joins queueing word)
+
+abbrev pub queue_program : Chip → Executable
+queue_program = queue_with join_crate tasks_crate

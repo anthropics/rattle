@@ -1,10 +1,17 @@
--- expect: reject [ExpectedType] bad
+-- expect: reject [BoundaryMismatch] s
 -- flags: --allow-holes
+-- message: where `j = 0` this face is `1`, but an earlier face, which holds throughout here, is `0` there — a system's faces must agree where they overlap
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A `let` that binds a dimension is refused though its body is a hole: no filling of the hole could be admitted
--- (docs/kernel/core.md: nothing of a binder sort can be `let`-bound). A declaration with a hole never reaches the
--- kernel's check of its body, so the refusal is the elaborator's alone.
--- Twin: accept/holes/DimensionLetBoundOverAHoleTwin.antt.
-abbrev bad : 𝕀 → Type 1
-bad i = let k = i in ?
+-- With a hole anywhere in it a body never reaches the kernel, so what only the kernel checks goes unsaid and the
+-- declaration is admitted by its signature. That a system's faces agree is the elaborator's check too, so it is said
+-- whatever holes stand beside it. `t`: a face that IS the hole waits for it, and `t` is admitted by its signature.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+abbrev t : (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → ℕ
+t i j = [ i = 0 ↦ zero | j = 0 ↦ ? ]
+
+abbrev s : (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → ℕ
+s i j = let h : Type 1 = ? in [ i = 0 ↦ zero | j = 0 ↦ suc zero ]

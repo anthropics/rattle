@@ -1,8 +1,7 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-
-rattle_library(
-    name = "declares",
-)
+unsafe extern "Rattle" {
+    pub safe fn small() -> u8
+        ensures { result ≤ 20 };
+}

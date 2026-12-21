@@ -1,15 +1,26 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `g0 a` is what a hypothesis of `G y a` gives, and it outlives `y`. Taken for that call, it would bring `y` into a
--- comparison under another binder of the same depth.
+-- `drops` does not read its argument, so the refusal inside the attempt on it is not the answer.
 
-data Nat : Type 0 where
-  zero : Nat
-  suc : Nat → Nat
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-id : (A : Type 0) → A → A
-id = λ A x. x
+twice : ℕ → ℕ
+twice = λ n. elim ℕ {0} (λ _. ℕ) zero (λ _ h. suc (suc h)) n
 
-ok : (w a b : Nat) → (P : Nat → Type 0) → (Q : Nat → Nat → Type 0 → Type 0 → Type 0) → let g0 : Nat → Nat = λ x. elim Nat {0} (λ _. Nat) x (λ m h. m) w in let k : Nat → Nat = λ x. x in let G : Nat → Nat → Nat = λ y z. elim Nat {0} (λ _. Nat → Nat) g0 (λ k ih x. elim Nat {0} (λ _. Nat) (ih z) (λ m h. y) x) (suc zero) zero in Q (g0 b) (k a) ((y : Nat) → P (G y a)) ((y : Nat) → P (g0 a)) → Q (g0 b) (k a) ((y : Nat) → P (G y a)) ((y : Nat) → P (G y (id Nat a)))
-ok = λ w a b P Q h. h
+down : ℕ → ℕ
+down = λ n. elim ℕ {0} (λ _. ℕ) zero (λ _ h. h) n
+
+none : ℕ
+none = down (twice (twice (twice (twice (twice (twice (suc zero)))))))
+
+keeps : ℕ → ℕ
+keeps = λ n. n
+
+drops : ℕ → ℕ
+drops = λ n. zero
+
+good : (n : ℕ) (P : ℕ → Type 0) → P (drops (elim ℕ {0} (λ _. ℕ) zero (λ _ h. h) n)) → P (drops none)
+good = λ n P k. k

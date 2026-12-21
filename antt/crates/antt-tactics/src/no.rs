@@ -1,165 +1,230 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A tactic's refusals and notes, as data. The codes and the names of their fields are those of docs/elaborator/codes.
+//! `omega` (s4 §4.13): linear arithmetic over the native numbers.
 
-use antt_tree::finding::Kind;
-use antt_tree::syntax::TmId;
-use antt_tree::{Item, Place};
-use antt_values::{BlankId, Cx, Name, Tm, Val};
+mod atoms;
+mod forms;
+mod goal;
+mod hand;
+pub mod kit;
+mod lemmas;
+mod list;
+mod means;
+mod proof;
+mod read;
+mod rules;
+mod solve;
+mod told;
+pub mod write;
 
-pub type Res<T = ()> = Result<T, Box<No>>;
+use crate::list::Function;
+use crate::no::{Class, Part};
+use crate::{Given, Made, No, Res, Tc};
+use antt_values::{Cx, Limit, Map, Stopped, Tm, Val};
+use means::{FUNCTIONS, Later, PAST};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::rc::Rc;
 
-/// What sort of failure it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Class {
-    NothingFound,
-    BoundMet,
-    EntryUnusable,
-    CallIllFormed,
-    NotDeterminedYet,
-    KernelRefusedWhatWasBuilt,
-    NotYetSupported,
-    NotSaid,
-    /// the tactic gives no answer: the code is the reason
-    Declined,
-    /// the core has the refusal ([`crate::Tc::settle`])
-    Kept,
+/// What search grants for one goal. A goal with many parts has as much.
+pub const SHARE: u64 = 3_000_000;
+/// The steps that all questions of one search have for lemmas.
+const FOR_LEMMAS: u64 = 2_000_000;
+
+/// What one call, or one question of search's, works with.
+struct Call<'c, 'a, 'h> {
+    tc: &'c mut Tc<'a, 'h>,
+    kit: kit::Kit,
+    cx: Cx,
+    goal: Val,
+    for_search: bool,
+    /// the count of steps past which a question of search's is given up
+    give_up_at: u64,
+    known: read::Known,
+    proofs: proof::Proofs,
+    lemmas: lemmas::Known,
+    list: Vec<list::Listed>,
+    /// the list's rules and lemmas, once they are read
+    listed: Option<Rc<[Rc<rules::Lemma>]>>,
+    hand: hand::Hand,
+    place: goal::Place,
+    plans: goal::Plans,
+    later: Later,
+    /// a part was not read in which a function at hand may end
+    a_function_may_turn: bool,
+    /// a field that the look for such a function did not enter
+    large: Option<(Cx, Val)>,
+    /// By context and statement: the proofs; and by the reading and whether the counts were on, what came of the first means.
+    proved: Map<(Val, Val), Tm>,
+    bases: Map<(Val, Val, u8, bool), Rc<means::Base>>,
 }
 
-/// What a refusal or a note shows. Nothing is read back until the call has ended.
-#[derive(Clone, Debug)]
-pub enum Part {
-    /// in the call's context, or one that extends it
-    Val(Cx, Val),
-    Tm(Cx, Tm),
-    /// the same, with the names of the innermost variables
-    Under(Cx, Val, std::rc::Rc<[Name]>),
-    TmUnder(Cx, Tm, std::rc::Rc<[Name]>),
-    Item(Item),
-    /// an item of the values: definition, data type or record
-    Ref(u32),
-    Entry(u32),
-    Text(TmId),
-    Place(Place),
-    /// an open level
-    Level(u32),
-    Name(Name),
-    Word(&'static str),
-    Number(i128),
-    Flag(bool),
-    List(Vec<Part>),
-    Row(Fields),
-    Absent,
-    /// a variant that has fields, by its name
-    Form(&'static str, Fields),
-    /// a term or a text, of which so many bytes are shown
-    Clipped(Box<Part>, u32),
-    /// another refusal, held
-    No(Box<No>),
-    /// the refusal that this term is not determined yet, and what it is called: "the goal"
-    Open(Box<Part>, &'static str),
-    /// the kernel's refusal of a term at a type, or as a type (`NONE`)
-    Kernel(Cx, Tm, Val),
-    /// an item of the values, as the call's author could write it
-    Writable(u32),
+impl<'c, 'a, 'h> Call<'c, 'a, 'h> {
+    fn new(tc: &'c mut Tc<'a, 'h>, kit: kit::Kit, (cx, goal): (Cx, Val), for_search: bool) -> Self {
+        let (known, proofs, lemmas, list, listed, hand) = Default::default();
+        let (place, plans, later, a_function_may_turn, large, proved, bases) = Default::default();
+        Call {
+            tc,
+            kit,
+            cx,
+            goal,
+            for_search,
+            give_up_at: u64::MAX,
+            known,
+            proofs,
+            lemmas,
+            list,
+            listed,
+            hand,
+            place,
+            plans,
+            later,
+            a_function_may_turn,
+            large,
+            proved,
+            bases,
+        }
+    }
+
+    /// What `work` gives, unless it is seen to have passed these steps. One long computation is left to search, which says so.
+    fn on_a_share<T>(&mut self, steps: u64, work: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        self.give_up_at = self.tc.steps() + steps;
+        let (doing, notes) = (self.tc.doing.clone(), self.tc.notes.len());
+        let work = |it: &mut Self| crate::tc::not_too_deep(it, |it| it.tc, work);
+        let done = antt_values::view::catch(self, |it| it.tc.m, work);
+        match (done, std::mem::replace(&mut self.give_up_at, u64::MAX)) {
+            (Ok(None), _) => antt_values::limit::limit(Limit::Nesting),
+            (Ok(done), _) => done,
+            (Err(Stopped::Broke), 0) => {
+                self.tc.doing = doing;
+                self.tc.notes.truncate(notes);
+                None
+            }
+            (Err(stopped), _) => stopped.go_on(),
+        }
+    }
+
+    /// It unwinds as a fault does, with a mark: a limit would be taken for that of an allowance, or end the task.
+    fn keeps_to_its_share(&mut self) {
+        if self.give_up_at != u64::MAX && self.tc.steps() > self.give_up_at {
+            self.give_up_at = 0;
+            Stopped::Broke.go_on()
+        }
+    }
+
+    fn of_search(tc: &'c mut Tc<'a, 'h>, at: (Cx, Val), pieces: &[kit::Piece]) -> Option<Self> {
+        let kit = kit::Kit::of(tc, pieces)?;
+        Some(Call::new(tc, kit, at, true))
+    }
 }
 
-impl Part {
-    /// A type, shown for what it says; a term, shown and then computed; shown with no mark; a field's label.
-    pub fn says(cx: Cx, v: Val) -> Part {
-        Part::Form("@says", vec![("", Part::Val(cx, v))])
+/// The tactic. It finds `arith` in its list, or among what the host hands over unlisted.
+pub fn omega(tc: &mut Tc, given: Given) -> Res<Made> {
+    let (cx, goal) = (tc.cx, tc.goal);
+    tc.doing = Part::Form("omega-solving", vec![("way", Part::List(Vec::new()))]);
+    let (pieces, others) = kit::apart(tc, given.list.into_iter().flatten().chain(given.own));
+    let kit = kit::Kit::of(tc, &pieces);
+    let kit = kit.ok_or_else(|| told::no(Class::CallIllFormed, "omega-has-no-kit", tc.at))?;
+    if let Some(it) = others.iter().find(|it| it.back) {
+        let no = told::no(Class::EntryUnusable, "omega-mark-on-an-entry", it.at);
+        return Err(no.with("entry", Part::Text(it.whole)));
     }
-
-    pub fn computed(cx: Cx, t: Tm) -> Part {
-        Part::Form("@computed", vec![("", Part::Tm(cx, t))])
+    // (a hole behind a `let` has a name)
+    let shown = |tc: &mut Tc| {
+        let written = tc.first_open(cx, goal).map(|_| tc.m.quote(cx, goal));
+        tc.m.first_in_term(written?)
+    };
+    if let Some(open) = hand::unknown(tc, cx, goal).or_else(|| shown(tc)) {
+        return Err(told::not_determined(tc, (goal, "the goal", tc.at), open));
     }
-
-    pub fn plain(it: Part) -> Part {
-        Part::Form("@plain", vec![("", it)])
-    }
-
-    pub fn label(it: Name) -> Part {
-        Part::Form("@label", vec![("", Part::Name(it))])
-    }
+    let mut call = Call::new(tc, kit, (cx, goal), false);
+    (call.later.past, call.later.functions) = (PAST, FUNCTIONS);
+    (call.later.lemmas, call.later.by_lemmas) = (u64::MAX, true);
+    call.take_the_list(others)?;
+    let done = catch_unwind(AssertUnwindSafe(|| call.all_passes())).unwrap_or_else(|stop| {
+        call.tc.doing = told::doing(&mut call);
+        resume_unwind(stop)
+    });
+    let proof = call.with_what_is_unread(done)?;
+    Ok(Made::of(proof))
 }
 
-pub type Fields = Vec<(&'static str, Part)>;
-
-#[derive(Clone, Debug)]
-pub struct No {
-    pub kind: Kind,
-    pub class: Class,
-    pub code: &'static str,
-    pub at: Place,
-    pub fields: Fields,
-    /// it has values, checked, at which the goal fails
-    pub goal_fails: bool,
-    /// for `first_of`, where the class does not tell: 2, it names a definition to unfold; 4, the tactic does not read such a goal
-    pub says_little: Option<u8>,
-    /// what it names as not determined: a blank, or a level's number
-    pub open: Option<Result<BlankId, u32>>,
+/// What [`closes`] comes to.
+pub enum Closed {
+    Proof(Tm),
+    /// no goal for `omega`
+    NotRead,
+    Refused(Box<No>),
+    /// the share that ran out
+    GaveUp(u64),
 }
 
-impl No {
-    #[cold]
-    pub fn new(kind: Kind, class: Class, code: &'static str, at: Place) -> Box<No> {
-        Box::new(No {
-            kind,
-            class,
-            code,
-            at,
-            fields: Vec::new(),
-            goal_fails: false,
-            says_little: None,
-            open: None,
-        })
-    }
+/// Search asks for a proof of a type of a context. The first try goes by what is in reach, by `listed` (values with their types) and by
+/// fields; the second adds `lemmas`, which are dear to make, and the functions at hand. `spent` counts what second tries have taken
+/// for the one and for the other.
+pub fn closes(
+    tc: &mut Tc,
+    at: (Cx, Val),
+    (pieces, fits): (&[kit::Piece], u64),
+    listed: &[(Val, Val)],
+    lemmas: &mut dyn FnMut(&mut Tc) -> Vec<Function>,
+    spent: &mut [u64; 2],
+) -> Res<Closed> {
+    let share = |n: u64| n * fits.clamp(100, 1000) / 1000;
+    let Some(mut call) = Call::of_search(tc, at, pieces) else {
+        return Ok(Closed::NotRead);
+    };
+    let alone = |call: &mut Call| {
+        call.take_values(listed);
+        call.pass()
+    };
+    let first = match call.on_a_share(share(SHARE), alone) {
+        None => return Ok(Closed::GaveUp(share(SHARE))),
+        Some(Ok(proof)) => return Ok(Closed::Proof(proof)),
+        Some(Err(no)) if no.code == told::TOO_MANY_PARTS => return Ok(Closed::Refused(no)),
+        Some(Err(no)) => no,
+    };
+    let left =
+        [(FOR_LEMMAS, spent[0]), (FUNCTIONS, spent[1])].map(|it| share(it.0).saturating_sub(it.1));
+    let with_lemmas = |call: &mut Call| {
+        let all = if left[0] > 0 {
+            lemmas(call.tc)
+        } else {
+            Vec::new()
+        };
+        call.take_functions(all);
+        (
+            [call.later.lemmas, call.later.functions],
+            call.later.by_lemmas,
+        ) = (left, true);
+        call.all_passes()
+    };
+    let from = call.tc.steps();
+    let second = crate::tc::within(&mut call, |it| it.tc, left[0] + left[1], with_lemmas);
+    let functions = left[1] - call.later.functions.min(left[1]);
+    spent[0] += (call.tc.steps() - from).saturating_sub(functions);
+    spent[1] += functions;
+    Ok(match second.unwrap_or(Err(first)) {
+        Ok(proof) => Closed::Proof(proof),
+        Err(no) if no.code == told::NOT_READ => Closed::NotRead,
+        Err(no) => Closed::Refused(no),
+    })
+}
 
-    /// The tactic gives no answer; `why` is fixed and short.
-    #[cold]
-    pub fn declined(why: &'static str) -> Box<No> {
-        No::new(
-            Kind::NotYetSupported,
-            Class::Declined,
-            why,
-            Place::default(),
-        )
-    }
-
-    /// For a tactic that has only words.
-    #[cold]
-    pub fn in_words(at: Place, said: &'static str) -> Box<No> {
-        No::new(
-            Kind::TacticRefused,
-            Class::NotSaid,
-            "tactic-said-in-words-alone",
-            at,
-        )
-        .with("said", Part::Word(said))
-    }
-
-    /// The elaborator's own refusal of a term or value in which something is open; `what` is what the message calls it.
-    #[cold]
-    pub fn not_determined(at: Place, shown: Part, what: &'static str) -> Box<No> {
-        let code = "term-for-the-kernel-mentions-something-open";
-        let mut no = No::new(Kind::CannotInfer, Class::NotDeterminedYet, code, at);
-        no.says_little = Some(antt_tree::call::No::STANDS);
-        no.with("@is", Part::Open(shown.into(), what))
-    }
-
-    pub fn with(mut self: Box<No>, field: &'static str, part: Part) -> Box<No> {
-        self.fields.push((field, part));
-        self
-    }
-
-    pub fn about(mut self: Box<No>, open: Result<BlankId, u32>) -> Box<No> {
-        self.open = Some(open);
-        self
-    }
-
-    /// It looked for a proof, within its bounds or up to one.
-    pub fn looked(&self) -> bool {
-        matches!(self.class, Class::NothingFound | Class::BoundMet)
-    }
+/// Advice for search's refusal: an equation with a flag at hand, like `t ≡ true`, of which nothing could be made, by its type.
+pub fn flag_advice(
+    tc: &mut Tc,
+    cx: Cx,
+    pieces: &[kit::Piece],
+    listed: &[(Val, Val)],
+    lemmas: Vec<Function>,
+) -> Option<Val> {
+    let mut call = Call::of_search(tc, (cx, Val::NONE), pieces)?;
+    call.take_values(listed);
+    call.take_functions(lemmas);
+    (call.later.lemmas, call.later.by_lemmas) = (FOR_LEMMAS, true);
+    let mut laid = call.laid_out(true);
+    call.add_fields(cx, true, &mut laid);
+    call.turn(&laid.items);
+    call.flag(&laid.items)
 }

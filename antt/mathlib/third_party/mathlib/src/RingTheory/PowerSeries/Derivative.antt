@@ -1,268 +1,362 @@
--- Copyright (c) 2023 Richard M. Hill. All rights reserved.
+-- Copyright (c) 2024 Antoine Chambert-Loir, María Inés de Frutos-Fernández. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Richard M. Hill, Ralf Stephan
+-- Authors: Antoine Chambert-Loir, María Inés de Frutos-Fernández
 -- Modified by Anthropic, 2026-12-13
 --
--- # Formal derivatives of univariate power series
+-- # Evaluation of power series
 --
--- This file defines `PowerSeries.derivative`, the formal derivative of a univariate
--- power series, as a `Derivation R (R ⟦X⟧) (R ⟦X⟧)`.
+-- Power series in one indeterminate are the particular case of multivariate power series, for the
+-- `Unit'` type of indeterminates.
 --
--- See also `MvPowerSeries.pderiv` for the multivariate setting.
+-- Let `R`, `S` be types, with `CommRing R`, `CommRing S`.
+-- One assumes that `IsTopologicalRing R` and `IsUniformAddGroup R`,
+-- and that `S` is a complete and separated topological `R`-algebra,
+-- with `IsLinearTopology S S`, which means there is a basis of neighborhoods of 0
+-- consisting of ideals.
 --
--- ## Main definitions
+-- Given `φ : R →+* S`, `a : S`, and `f : MvPowerSeries σ R`, `PowerSeries.eval₂ φ a f` is the
+-- evaluation of the power series `f` at `a`. If `f` is (the image of) a polynomial, it coincides
+-- with the evaluation of that polynomial. Otherwise, it is defined by density from polynomials; its
+-- values are irrelevant unless `φ` is continuous and `a` is topologically nilpotent (`a ^ n` tends
+-- to 0 when `n` tends to infinity).
 --
--- - `PowerSeries.derivative`: the formal derivative, as a derivation.
+-- For consistency with the case of multivariate power series,
+-- we define `PowerSeries.HasEval` as an abbrev to `IsTopologicallyNilpotent`.
 --
--- ## Main results
+-- Under `Continuous φ` and `PowerSeries.HasEval a`,
+-- the following lemmas furnish the properties of evaluation:
 --
--- - `PowerSeries.coeff-derivative`: coefficient formula: the n-th coefficient of the derivative of
---   f is the (n + 1)-th coefficient of f times (n + 1).
--- - `PowerSeries.derivative-coe`: compatibility with `Polynomial.derivative`.
--- - `PowerSeries.trunc-derivative`: truncation commutes with differentiation.
--- - `PowerSeries.derivative-ext`: a power series is determined by its constant term and derivative.
--- - `PowerSeries.derivative-pow`: power rule.
--- - `PowerSeries.derivative-inv`, `PowerSeries.derivative-inv'`: derivative of an inverse.
--- - `PowerSeries.derivative-subst`: chain rule for power series substitution.
+-- * `PowerSeries.eval₂_hom`: the evaluation of multivariate power series, as a ring morphism,
+-- * `PowerSeries.aeval`: the evaluation map as an algebra morphism
+-- * `PowerSeries.UniformContinuous-eval₂`: uniform continuity of the evaluation
+-- * `PowerSeries.Continuous-eval₂`: continuity of the evaluation
+-- * `PowerSeries.eval₂-eq-tsum`: the evaluation is given by the sum of its monomials, evaluated.
+--
+-- We refer to the documentation of `MvPowerSeries.eval₂` for more details.
 
-from mathlib.Algebra.BigOperators.Finprod use finsum_congr
-from mathlib.Algebra.Group.Invertible.Defs use Invertible, ⅟◌
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-use mathlib.Algebra.Polynomial.Derivation.Derivation
-from mathlib.Algebra.Ring.GrindInstances use CommSemiring-to_grind_comm_semiring
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Hom.AlgHom
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.List.Basic.List
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Grind.Ring.Basic use
-    Grind-CommSemiring-to_semiring, Grind-Semiring-nat_cast, Grind-Semiring-to_add,
-    Grind-Semiring-to_mul
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Instances.Parts.Ring use
-    add_groups, algebras, basics, lattices, monoids_with_zero, naturals, polynomials
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Logic.Function.Iterate.Function
-from mathlib.Order.Directed use SemilatticeSup-is_directed_order
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Data.Set.Operations.Set
+from mathlib.Instances.Parts.Topology use
+    algebras, finiteness, finsupps, metric_spaces, monoid_algebras, orders, rings, set_like,
+    topological_rings
+use mathlib.Order.Filter.Cofinite.Filter
+use mathlib.Order.Filter.Tendsto.Tendsto
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
-    Algebra-id, CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_semiring, Distrib-to_mul, DivisionRing-to_ring, Field, Field-to_division_ring,
-    Field-to_semifield, HasUniqueDiv, LinearMap-fun_like-coe, NegZeroClass-to_neg,
-    NonAssocSemiring-to_add_comm_monoid_with_one, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, Units-has_inv, distrib_of_semiring,
-    mul-zero, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-mul, zero-add,
-    zero-mul, ℕ↑, ◌[X], ◌ˣ
+    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group, AddZero-to_add, AddZero-to_zero,
+    AlgEquiv-fun_like-coe, AlgHom-fun_like-coe, Algebra, Algebra-id, Algebra-to_module,
+    Algebra-to_smul, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    Finsupp-add_monoid, Ideal, Nat-add_monoid, Polynomial-coded, Polynomial-semiring,
+    Ring-to_add_comm_group, RingHom-fun_like-coe, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, Submodule-set_like, Submodule-set_like-coe, algebra_map,
+    algebra_map_smul, smul-eq-mul, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, ap, by_em, dec, enc, in_eq, obtain, or_elim, out_eq, refl, suc, sym, zero, ℕ, 𝟘, 𝟙, -◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌∙◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    LinearOrder-to_partial_order, ite-eq_left, ite-eq_right, lt-or-ge, nonempty_of_inhabited
-from mathlib.RingTheory.Derivation.Basic use Derivation, Derivation-fun_like-coe
+    Coded, El, El-encodes, dec, enc, fun_ext, in_all, in_eq, in_ex, refl, subst, sym, via, Ω, ℕ, 𝟘,
+    ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use PUnit-coded, Set, Unit', set_of, ◌→₀◌, ◌∘◌
+from mathlib.Prelude.Topology use
+    CompleteSpace, Continuous, ContinuousAdd, IsTopologicalRing, IsTopologicalSemiring, T2Space,
+    TopologicalSpace, TopologicalSpace-partial_order, UniformContinuous, UniformSpace
 from mathlib.RingTheory.MvPowerSeries.Basic use
-    MvPowerSeries-add_comm_group, MvPowerSeries-add_comm_monoid, MvPowerSeries-algebra,
-    MvPowerSeries-coded, MvPowerSeries-comm_semiring, MvPowerSeries-has_module,
-    MvPowerSeries-semiring
-use mathlib.RingTheory.MvPowerSeries.Derivative.MvPowerSeries
-from mathlib.RingTheory.MvPowerSeries.Inverse use MvPowerSeries-has_inv
+    MvPowerSeries-algebra, MvPowerSeries-coded, MvPowerSeries-comm_ring, MvPowerSeries-semiring
+use mathlib.RingTheory.PowerSeries as Up
 from mathlib.RingTheory.PowerSeries.Basic use ◌⟦X⟧
+from mathlib.RingTheory.PowerSeries.PiTopology use
+    PowerSeries-WithPiTopology-topological_space, PowerSeries-WithPiTopology-uniform_space
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_semiring
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ, ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum
+use mathlib.Topology.Algebra.InfiniteSum.Defs.Injective
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
+from mathlib.Topology.Algebra.LinearTopology use IsLinearTopology
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Algebra.TopologicallyNilpotent use
+    IsTopologicallyNilpotent, IsTopologicallyNilpotentᵖ
+use mathlib.Topology.UniformSpace.Basic.UniformContinuous
+use std.Logic.Iff
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Algebra.Continuous use algebra_map
+  pub from mathlib.Topology.Continuous.Continuous use comp
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Order.Interval.Finset.Defs.Finset use Ico
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-singleton
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique
 mod Finsupp where
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use single-add
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single-eq_same
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-eq-add-one, succ-lt-succ_iff
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use
-      asc_factorial-succ, one-asc_factorial, succ-asc_factorial
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use asc_factorial
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod-pow
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use Unique-ext
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single-Injective, single-eq_same
+mod MvPolynomial where
+  pub from mathlib.Algebra.MvPolynomial.Equiv.MvPolynomial use
+      eval₂-const-unique_alg_equiv, eval₂-unique_alg_equiv, unique_alg_equiv
+  pub from mathlib.RingTheory.PowerSeries.Basic.MvPolynomial use to_mv_power_series-p_unit_alg_equiv
+
+mod MvPowerSeries where
+  pub from mathlib.RingTheory.MvPowerSeries.Evaluation.MvPowerSeries use
+      Continuous-aeval, HasEval, HasSum-eval₂, UniformContinuous-eval₂, aeval, aeval_unique,
+      coe-aeval, coe-eval₂_hom, comp-aeval, eval₂-coe, eval₂_hom, eval₂_unique
+  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Basic.MvPowerSeries use X
+  unfoldable pub from mathlib.RingTheory.MvPowerSeries.Evaluation.MvPowerSeries use eval₂
+
+  pub mod HasEval where
+    pub from mathlib.RingTheory.MvPowerSeries.Evaluation.MvPowerSeries.HasEval use
+        X, add, hpow, map, mk, mono, mul_left, mul_right, zero
+
 mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use ext
-  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use
-      coeff-derivative, derivative-C, derivative-zero, derivative·
-  pub from mathlib.RingTheory.PowerSeries.Basic.Polynomial use coeff-coe, to_power_series
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval_def, aeval·
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use hom-eval₂
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂, eval₂-C, eval₂-X
+  pub from mathlib.RingTheory.PowerSeries.Basic.Polynomial use coe-C, coe-X, to_power_series
 
 pub mod PowerSeries where
   pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
-      C·, coeff-mul, coeff-zero-eq-constant_coeff, coeff·, constant_coeff·, ext
-  pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries use
-      HasSubst, coeff-subst', subst, subst-coe
-  pub from mathlib.RingTheory.PowerSeries.Trunc.PowerSeries use
-      coeff-coe-trunc_of_lt, coeff-trunc, trunc-one_left
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use
-      C, X, coeff, constant_coeff
-  unfoldable pub from mathlib.RingTheory.PowerSeries.Trunc.PowerSeries use trunc, trunc_aux
+      C·, coeff-coe_to_mv_power_series, coeff·
+  unfoldable pub from mathlib.RingTheory.PowerSeries.Basic.PowerSeries use X
 
-  pub mod HasSubst where
-    pub from mathlib.RingTheory.PowerSeries.Substitution.PowerSeries.HasSubst use
-        Eventually-coeff-pow-eq-zero
+mod Root where
+  pub mod Unit where
+    pub from mathlib.Core.Prelude.Unit use unit
 
 pub mod PowerSeries where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    -- The formal derivative of a formal power series
-    unfoldable pub derivative : Derivation R (R ⟦X⟧) (R ⟦X⟧)
-    derivative = MvPowerSeries.pderiv tt
+  mod _ {ℓ} {S : Type ℓ} ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ where
+    abbrev pub HasEvalᵖ : S → Ω
+    HasEvalᵖ a = IsTopologicallyNilpotentᵖ a
 
-    pub derivative-C : {r : R} → ⟦ derivative ⟧ (C· r) ≡ 𝟘
-    unfolding derivative C
-    derivative-C = MvPowerSeries.pderiv-C
+    -- Points at which evaluation of power series is well behaved
+    abbrev pub HasEval : S → Type 0
+    HasEval a = El (HasEvalᵖ a)
 
-    pub derivative-one : ⟦ derivative ⟧ 𝟙 ≡ 𝟘
-    unfolding derivative
-    derivative-one = MvPowerSeries.pderiv-one
+  pub mod HasEval where
+    mod _ {ℓ} {S : Type ℓ} ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ {a : S} where
+      pub fold : (h : IsTopologicallyNilpotent a) → HasEval a
+      fold h = h
 
-    pub coeff-derivative :
-        (f : R ⟦X⟧) (n : ℕ) → coeff· n (⟦ derivative ⟧ f) ≡ coeff· (n + 1) f * (ℕ↑ n + 𝟙)
-    unfolding derivative coeff
-    coeff-derivative f n =
-        MvPowerSeries.coeff-pderiv f _ ∙ (rw (← Finsupp.single-add, Finsupp.single-eq_same) refl)
+      pub «unfold» : (h : HasEval a) → IsTopologicallyNilpotent a
+      «unfold» h = h
 
-  -- The `k`-th coefficient of the `n`-th formal derivative: differentiating `n` times multiplies
-  -- the `(k + n)`-th coefficient by the ascending factorial (k + 1)(k + 2) ⋯ (k + n).
-  pub coeff-iterate-derivative {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (f : R ⟦X⟧) (n k : ℕ)
-      → coeff· k ((⟦ derivative {R = R} ⟧ ^⟨ n ⟩) f)
-        ≡ ℕ↑ (Nat.asc_factorial (k + 1) n) * coeff· (k + n) f
-  unfolding Nat.asc_factorial Nat.iterate
-  coeff-iterate-derivative f zero k = sym (rw (Nat.cast-one, one-mul))
-  coeff-iterate-derivative f (suc n) k =
-      let e : k + 1 + n ≡ k + suc n = omega nat_arith in
-      rw (Function.iterate-succ_apply', coeff-derivative, coeff-iterate-derivative f n (k + 1),
-          Nat.asc_factorial-succ, ← Nat.succ-asc_factorial (k + 1) n, Nat.succ-eq-add-one (k + 1),
-          e, Nat.cast-mul, Nat.cast-add k 1, Nat.cast-one)
-        (by_semiring (reify terms) tt)
+    mod _ {ℓ} {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ where
+      pub def : (a : S) → HasEval a ↔ IsTopologicallyNilpotent a
+      def a = Iff.rfl
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    -- Specialization of `coeff-iterate-derivative` at `k ≡ 0`: the constant term of the
-    -- `n`-th formal derivative recovers `n !` times the `n`-th coefficient,
-    -- `PowerSeries.constant_coeff· ((⟦ derivative ⟧ ^⟨ n ⟩) f) ≡ ℕ↑ (n !) *
-    -- coeff· n f`.
-    pub constant_coeff-iterate-derivative : (f : R ⟦X⟧) (n : ℕ)
-        → constant_coeff· ((⟦ derivative {R = R} ⟧ ^⟨ n ⟩) f) ≡ ℕ↑ (n !) * coeff· n f
-    constant_coeff-iterate-derivative f n =
-        simp (Nat.one-asc_factorial n, zero-add n) at
-          (rw coeff-zero-eq-constant_coeff at (coeff-iterate-derivative f n 0))
+      pub iff : {a : S} → HasEval a ↔ MvPowerSeries.HasEval λ (_ : Unit {0}). a
+      iff = (λ ha. MvPowerSeries.HasEval.mk (λ _. ha) (rw Filter.cofinite-eq-bot Tendsto.bot),
+          λ ha. MvPowerSeries.HasEval.hpow ha Root.Unit.unit)
 
-    pub derivative-coe : (f : R [X])
-        → ⟦ derivative {R = R} ⟧ (Polynomial.to_power_series f)
-          ≡ Polynomial.to_power_series (Polynomial.derivative· f)
-    derivative-coe f = ext λ n.
-        rw (coeff-derivative (Polynomial.to_power_series f) n, Polynomial.coeff-coe,
-            Polynomial.coeff-coe, Polynomial.coeff-derivative f n)
-          refl
+  pub has_eval {ℓ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ {a : S}
+      (ha : HasEval a)
+      → MvPowerSeries.HasEval λ (_ : Unit {0}). a
+  has_eval ha = grind HasEval.iff
 
-    pub derivative-X : ⟦ derivative {R = R} ⟧ X ≡ 𝟙
-    unfolding derivative X
-    derivative-X = MvPowerSeries.pderiv-X_self
+  pub mod HasEval where
+    pub mono {ℓ} :
+        {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ {t u : TopologicalSpace S} {a : S} (h : t ≤ u)
+        (ha : HasEval ⦃tS = t⦄ a)
+        → HasEval ⦃tS = u⦄ a
+    mono {u} h ha = (iff ⦃tS = u⦄).1 (MvPowerSeries.HasEval.mono h (simp iff at ha))
 
-    pub trunc-derivative : (f : R ⟦X⟧) (n : ℕ)
-        → ⟦ trunc {R = R} n ⟧ (⟦ derivative {R = R} ⟧ f)
-          ≡ Polynomial.derivative· (⟦ trunc {R = R} (n + 1) ⟧ f)
-    trunc-derivative f n = Polynomial.ext λ d.
-        rw (coeff-trunc, Polynomial.coeff-derivative, coeff-trunc)
-          (by_em (d < n)
-            (λ h. rw (ite-eq_left h {α = R}, ite-eq_left (Nat.succ-lt-succ_iff.1 h) {α = R},
-              coeff-derivative))
-            λ h. rw (ite-eq_right (λ x. h (dec x)) {α = R},
-              ite-eq_right (λ x. h (Nat.succ-lt-succ_iff.0 (dec x))) {α = R}, zero-mul {M₀ = R} _))
+    pub zero {ℓ} :
+        {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ → HasEval {S = S} 𝟘
+    zero = HasEval.iff.1 MvPowerSeries.HasEval.zero
 
-    pub trunc-derivative' : (f : R ⟦X⟧) (n : ℕ)
-        → ⟦ trunc {R = R} (n - 1) ⟧ (⟦ derivative {R = R} ⟧ f)
-          ≡ Polynomial.derivative· (⟦ trunc {R = R} n ⟧ f)
-    unfolding DFunLike.coe Finset.Ico Finset.sum List.foldr List.range'_by Multiset.foldr
-        Multiset.map Multiset.sum Nat.sub trunc trunc_aux
-    trunc-derivative' f zero =
-        trunc-derivative f 0
-        ∙ rw (trunc-one_left f, Polynomial.derivative-C) (sym Polynomial.derivative-zero)
-    trunc-derivative' f (suc n) = trunc-derivative f n
+    mod _ {ℓ} {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄ where
+      pub add :
+          ⦃caS : ContinuousAdd S⦄ ⦃ltS : IsLinearTopology S S⦄ {a b : S} (ha : HasEval a)
+          (hb : HasEval b)
+          → HasEval (a + b)
+      add ha hb = iff.1 (MvPowerSeries.HasEval.add (iff.0 ha) (iff.0 hb))
 
-    -- The derivative of `g ^ n` equals n · g^(n - 1) · g′.
-    pub derivative-pow : (g : R ⟦X⟧) (n : ℕ)
-        → ⟦ derivative {R = R} ⟧ (g ^ n) ≡ ℕ↑ n * g ^ (n - 1) * ⟦ derivative {R = R} ⟧ g
-    unfolding derivative
-    derivative-pow g n = MvPowerSeries.pderiv-pow g n
+      mod _ ⦃ltS : IsLinearTopology S S⦄ (c : S) {x : S} (hx : HasEval x) where
+        pub mul_left : HasEval (c * x)
+        mul_left = iff.1 (MvPowerSeries.HasEval.mul_left (λ _. c) (iff.0 hx))
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    -- If `f` and `g` have the same constant term and derivative, then they are equal.
-    pub derivative-ext :
-        ⦃rR : CommRing R⦄ ⦃udR : HasUniqueDiv R⦄ {f g : R ⟦X⟧}
-        (hD : ⟦ derivative {R = R} ⟧ f ≡ ⟦ derivative {R = R} ⟧ g)
-        (hc : constant_coeff· f ≡ constant_coeff· g)
-        → f ≡ g
-    unfolding DFunLike.coe derivative constant_coeff
-    derivative-ext hD hc = search MvPowerSeries.pderiv-ext
+        pub mul_right : HasEval (x * c)
+        mul_right = iff.1 (MvPowerSeries.HasEval.mul_right (λ _. c) (iff.0 hx))
 
-    pub derivative-inv : ⦃rR : CommRing R⦄ (f : R ⟦X⟧ ˣ)
-        → ⟦ derivative {R = R} ⟧ (f ⁻¹).val ≡ - (f ⁻¹).val ^ₙ 2 * ⟦ derivative {R = R} ⟧ f.val
-    unfolding derivative
-    derivative-inv f = MvPowerSeries.pderiv-inv f
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      -- [Bourbaki, *Algebra*, chap. 4, §4, n°3, Prop. 4 (i) (a & b)][bourbaki1981].
+      pub map {κ} :
+          {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃tR : TopologicalSpace R⦄
+          ⦃tS : TopologicalSpace S⦄ {φ : R →+* S} (hφ : Continuous ⟦ φ ⟧) {a : R} (ha : HasEval a)
+          → HasEval (⟦ φ ⟧ a)
+      map hφ ha = iff.1 (MvPowerSeries.HasEval.map hφ (iff.0 ha))
 
-    pub derivative-inv_of : ⦃rR : CommRing R⦄ (f : R ⟦X⟧) ⦃invf : Invertible f⦄
-        → ⟦ derivative {R = R} ⟧ (⅟ f) ≡ - ⅟ f ^ₙ 2 * ⟦ derivative {R = R} ⟧ f
-    unfolding derivative
-    derivative-inv_of f = MvPowerSeries.pderiv-inv_of f
+      pub X : ⦃tR : TopologicalSpace R⦄ → HasEval (PowerSeries.X {R = R})
+      unfolding MvPowerSeries.X PowerSeries.X
+      X = iff.1 MvPowerSeries.HasEval.X
 
-    pub derivative-inv' : ⦃fR : Field R⦄ (f : R ⟦X⟧)
-        → ⟦ derivative {R = R} ⟧ (f ⁻¹) ≡ - f ⁻¹ ^ₙ 2 * ⟦ derivative {R = R} ⟧ f
-    unfolding derivative
-    derivative-inv' f = MvPowerSeries.pderiv-inv' f
+  mod _ {ℓ} {S : Type ℓ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃tS : TopologicalSpace S⦄
+      ⦃trS : IsTopologicalRing S⦄ ⦃ltS : IsLinearTopology S S⦄ where
+    -- The domain of evaluation of `MvPowerSeries`, as an ideal
+    unfoldable pub has_eval_ideal : Ideal S
+    unfolding Set ◌∈ᵖ◌
+    has_eval_ideal = record {
+      to_add_submonoid = record {
+        to_add_subsemigroup = record {
+          carrier = set_of HasEvalᵖ;
+          add_mem'' = unfold Set in λ _ _. HasEval.add;
+        };
+        zero_mem'' = HasEval.zero;
+      };
+      smul_mem'' = in_all₂ λ c _. in_all (HasEval.mul_left c);
+    }
 
-    -- Chain rule for polynomials viewed as power series.  Use `PowerSeries.derivative-subst`
-    -- instead.
-    derivative-subst-coe : ⦃rR : CommRing R⦄ (p : R [X]) {g : R ⟦X⟧} (hg : HasSubst g)
-        → ⟦ derivative {R = R} ⟧ (subst g (Polynomial.to_power_series p))
-          ≡ subst g (⟦ derivative {R = R} ⟧ (Polynomial.to_power_series p))
-            * ⟦ derivative {R = R} ⟧ g
-    derivative-subst-coe p hg = simp (subst-coe hg, Derivation.comp-aeval-eq, derivative-coe)
+    pub coe-has_eval_ideal : ⟦ has_eval_ideal ⟧ ≡ set_of HasEvalᵖ
+    unfolding has_eval_ideal SetLike.coe
+    coe-has_eval_ideal = refl
 
-    pub derivative-subst : ⦃rR : CommRing R⦄ {f g : R ⟦X⟧} (hg : HasSubst g)
-        → ⟦ derivative {R = R} ⟧ (subst g f)
-          ≡ subst g (⟦ derivative {R = R} ⟧ f) * ⟦ derivative {R = R} ⟧ g
-    derivative-subst {f} {g} hg = ext λ n.
-        obtain
-          (Eventually.exists_forall_of_at_top (HasSubst.Eventually-coeff-pow-eq-zero hg (n + 1)))
-          λ m hm.
-            let t = Polynomial.to_power_series (⟦ trunc {R = R} (m + 1) ⟧ f) in
-            let sub_trunc = subst g (⟦ derivative {R = R} ⟧ t) in
-            let dg = ⟦ derivative {R = R} ⟧ g in
-            let sub_deriv = subst g (⟦ derivative {R = R} ⟧ f) in
-            let this : ⟦ coeff {R = R} (n + 1) ⟧ (subst g f)
-                ≡ ⟦ coeff {R = R} (n + 1) ⟧ (subst g t) =
-              rw (coeff-subst' hg f (n + 1), coeff-subst' hg)
-                (finsum_congr λ d.
-                  or_elim (lt-or-ge d m) (λ hd. rw (coeff-coe-trunc_of_lt (omega (nat_arith, hd))))
-                    λ hd.
-                      rw (out_eq (hm d hd ⬝ (n + 1) ⬝ Std.le_refl (n + 1)))
-                        (mul-zero _ ∙ sym (mul-zero _))) in
-            rw (coeff-derivative, this, ← coeff-derivative _, derivative-subst-coe _ hg,
-                coeff-mul n sub_trunc dg, coeff-mul n sub_deriv dg)
-              (Finset.sum_congr refl λ (i, j) hij. ap (◌* ⟦ coeff {R = R} j ⟧ dg) (
-                simp (coeff-subst' hg, coeff-derivative, Polynomial.coeff-coe, coeff-trunc)
-                  (finsum_congr λ d.
-                    by_em (d + 1 < m + 1) (λ h. rw (ite-eq_left h))
-                      λ h.
-                        rw
-                          (out_eq (
-                            hm d (omega (nat_arith, enc h))
-                            ⬝ i
-                            ⬝ omega (nat_arith, in_eq (HasAntidiagonal.mem-antidiagonal.0 hij))))
-                          (mul-zero _ ∙ sym (mul-zero _)))))
+    pub mem-has_eval_ideal_iff : {a : S} → a ∈ has_eval_ideal ↔ HasEval a
+    unfolding IsTopologicallyNilpotentᵖ has_eval_ideal SetLike.coe ◌∈ᵖ◌
+    mem-has_eval_ideal_iff = (dec, enc)
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ where
+      -- Evaluation of a power series `f` at a point `a`.
+      --
+      -- It coincides with the evaluation of `f` as a polynomial if `f` is the image of a
+      -- polynomial. Otherwise, it is only relevant if `φ` is continuous and `a` is topologically
+      -- nilpotent.
+      unfoldable pub eval₂ :
+          (φ : R →+* S) → S → ⦃uR : UniformSpace R⦄ ⦃uS : UniformSpace S⦄ → R ⟦X⟧ → S
+      eval₂ φ a b = MvPowerSeries.eval₂ φ (λ _. a) b
+
+      mod _ (φ : R →+* S) (a : S) ⦃uR : UniformSpace R⦄ ⦃uS : UniformSpace S⦄ where
+        pub eval₂-coe :
+            (f : R [X]) → eval₂ φ a (Polynomial.to_power_series f) ≡ Polynomial.eval₂ φ a f
+        unfolding eval₂
+        eval₂-coe f = rw (← AlgEquiv.apply_symm_apply (MvPolynomial.unique_alg_equiv R Unit') f,
+            ← MvPolynomial.to_mv_power_series-p_unit_alg_equiv, MvPowerSeries.eval₂-coe,
+            MvPolynomial.eval₂-const-unique_alg_equiv)
+
+        pub eval₂-C : (r : R) → eval₂ φ a (C· r) ≡ ⟦ φ ⟧ r
+        eval₂-C r = rw (← Polynomial.coe-C r, eval₂-coe, Polynomial.eval₂-C φ a)
+
+        pub eval₂-X : eval₂ φ a X ≡ a
+        eval₂-X = rw (← Polynomial.coe-X, eval₂-coe, Polynomial.eval₂-X φ a)
+
+      mod _ ⦃uR : UniformSpace R⦄ ⦃uS : UniformSpace S⦄ ⦃uagR : IsUniformAddGroup R⦄
+          ⦃tsR : IsTopologicalSemiring R⦄ ⦃uagS : IsUniformAddGroup S⦄ ⦃t2S : T2Space S⦄
+          ⦃cplS : CompleteSpace S⦄ ⦃trS : IsTopologicalRing S⦄ ⦃ltS : IsLinearTopology S S⦄
+          {φ : R →+* S} {a : S} (hφ : Continuous ⟦ φ ⟧) (ha : HasEval a) where
+        -- The evaluation homomorphism at `a` on `PowerSeries`, as a `RingHom`.
+        unfoldable pub eval₂_hom : R ⟦X⟧ →+* S
+        eval₂_hom = MvPowerSeries.eval₂_hom hφ (has_eval ha)
+
+        pub coe-eval₂_hom : ⟦ eval₂_hom ⟧ ≡ eval₂ φ a
+        unfolding eval₂ eval₂_hom
+        coe-eval₂_hom = MvPowerSeries.coe-eval₂_hom hφ (has_eval ha)
+
+        pub UniformContinuous-eval₂ : UniformContinuous (eval₂ φ a)
+        unfolding eval₂
+        UniformContinuous-eval₂ =
+            search (has_eval ⦃cS = cS⦄, MvPowerSeries.UniformContinuous-eval₂ ⦃cR = cR⦄ ⦃cS = cS⦄)
+
+        pub Continuous-eval₂ : Continuous (eval₂ φ a)
+        Continuous-eval₂ =
+            grind (Up.Evaluation.PowerSeries.UniformContinuous-eval₂, UniformContinuous.continuous)
+
+        pub HasSum-eval₂ :
+            (f : R ⟦X⟧) → HasSumᵘ (λ (d : ℕ). ⟦ φ ⟧ (coeff· d f) * a ^ d) (eval₂ φ a f)
+        unfolding eval₂ Set Set.range ◌∈ᵖ◌
+        HasSum-eval₂ f =
+            let this = MvPowerSeries.HasSum-eval₂ hφ (has_eval ha) f in
+            via this (
+              simp (Finsupp.prod-pow, Finset.univ-Unique, Finset.prod-singleton,
+                coeff-coe_to_mv_power_series, Finsupp.single-eq_same,
+                ← Injective.HasSum-iffᵖ (Finsupp.single-Injective mathlib.Core.Prelude.Unit.unit)
+                  λ (d : Unit' →₀ ℕ) hd. absurd (hd (
+                      in_ex (⟦ d ⟧ mathlib.Core.Prelude.Unit.unit)
+                        (in_eq (Finsupp.Unique-ext (simp Finsupp.single-eq_same)))))))
+
+        pub eval₂-eq-tsum : (f : R ⟦X⟧) → eval₂ φ a f ≡ ∑' λ (d : ℕ). ⟦ φ ⟧ (coeff· d f) * a ^ d
+        eval₂-eq-tsum f = grind (nat_arith, Up.Evaluation.PowerSeries.HasSum-eval₂, HasSum.tsum-eq)
+
+        pub eval₂_unique :
+            {ε : R ⟦X⟧ → S} (hε : Continuous ε)
+            (h : (p : R [X]) → ε (Polynomial.to_power_series p) ≡ Polynomial.eval₂ φ a p)
+            → ε ≡ eval₂ φ a
+        unfolding MvPowerSeries.eval₂ eval₂
+        eval₂_unique hε h = MvPowerSeries.eval₂_unique hφ (has_eval ha) hε λ p.
+            rw (MvPolynomial.to_mv_power_series-p_unit_alg_equiv, h,
+              ← MvPolynomial.eval₂-unique_alg_equiv)
+
+    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃uR : UniformSpace R⦄
+        ⦃uS : UniformSpace S⦄ ⦃uagR : IsUniformAddGroup R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+        ⦃uagS : IsUniformAddGroup S⦄ ⦃t2S : T2Space S⦄ ⦃cplS : CompleteSpace S⦄
+        ⦃trS : IsTopologicalRing S⦄ ⦃ltS : IsLinearTopology S S⦄ where
+      pub comp-eval₂ {μ} :
+          {φ : R →+* S} {a : S} (hφ : Continuous ⟦ φ ⟧) (ha : HasEval a) {T : Type μ} ⦃cT : Coded T⦄
+          ⦃uT : UniformSpace T⦄ ⦃cplT : CompleteSpace T⦄ ⦃t2T : T2Space T⦄ ⦃rT : CommRing T⦄
+          ⦃trT : IsTopologicalRing T⦄ ⦃ltT : IsLinearTopology T T⦄ ⦃uagT : IsUniformAddGroup T⦄
+          {ε : S →+* T} (hε : Continuous ⟦ ε ⟧)
+          → ⟦ ε ⟧ ∘ eval₂ φ a ≡ eval₂ (RingHom.comp ε φ) (⟦ ε ⟧ a)
+      unfolding DFunLike.coe
+      comp-eval₂ {φ} {a} hφ ha {ε} hε =
+          eval₂_unique (Continuous.comp hε hφ) (HasEval.map {φ = ε} hε ha)
+            (Continuous.comp hε (Continuous-eval₂ hφ ha))
+            λ p. simp eval₂-coe (Polynomial.hom-eval₂ p φ ε a)
+
+      -- For `HasEval a`,
+      -- the evaluation homomorphism at `a` on `PowerSeries`, as an `AlgHom`.
+      unfoldable pub aeval :
+          ⦃algRS : Algebra R S⦄ ⦃csmRS : ContinuousSMul R S⦄ {a : S} (ha : HasEval a)
+          → R ⟦X⟧ →ₐ⟨ R ⟩ S
+      aeval ha = MvPowerSeries.aeval (has_eval ha)
+
+    mod _ {κ} {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃uR : UniformSpace R⦄
+        ⦃uS : UniformSpace S⦄ ⦃uagR : IsUniformAddGroup R⦄ ⦃tsR : IsTopologicalSemiring R⦄
+        ⦃uagS : IsUniformAddGroup S⦄ ⦃t2S : T2Space S⦄ ⦃cplS : CompleteSpace S⦄
+        ⦃trS : IsTopologicalRing S⦄ ⦃ltS : IsLinearTopology S S⦄ ⦃algRS : Algebra R S⦄
+        ⦃csmRS : ContinuousSMul R S⦄ where
+      pub coe-aeval : {a : S} (ha : HasEval a) → ⟦ aeval ha ⟧ ≡ eval₂ (algebra_map R S) a
+      unfolding aeval eval₂
+      coe-aeval ha = MvPowerSeries.coe-aeval (has_eval ha)
+
+      pub Continuous-aeval : {a : S} (ha : HasEval a) → Continuous ⟦ aeval ha ⟧
+      unfolding aeval
+      Continuous-aeval ha = MvPowerSeries.Continuous-aeval (has_eval ha)
+
+      pub aeval-coe : {a : S} (ha : HasEval a) (p : R [X])
+          → ⟦ aeval ha ⟧ (Polynomial.to_power_series p) ≡ Polynomial.aeval· a p
+      aeval-coe ha p = rw (coe-aeval ha, Polynomial.aeval_def, eval₂-coe)
+
+      pub aeval_unique : {ε : R ⟦X⟧ →ₐ⟨ R ⟩ S} (hε : Continuous ⟦ ε ⟧)
+          → aeval {a = ⟦ ε.to_ring_hom ⟧ X}
+              (unfold DFunLike.coe in HasEval.map {φ = ε.to_ring_hom} hε HasEval.X)
+            ≡ ε
+      unfolding aeval X
+      aeval_unique hε = MvPowerSeries.aeval_unique hε
+
+      pub HasSum-aeval : {a : S} (ha : HasEval a) (f : R ⟦X⟧)
+          → HasSumᵘ (λ (d : ℕ). coeff· d f • a ^ d) (⟦ aeval ha ⟧ f)
+      HasSum-aeval {a} ha f =
+          let e : (λ (d : ℕ). coeff· d f • a ^ d)
+              ≡ (λ d. ⟦ algebra_map R S ⟧ (coeff· d f) * a ^ d) =
+            fun_ext λ d. sym (algebra_map_smul S _ _) ∙ smul-eq-mul _ _ in
+          rw (coe-aeval ha) (
+            subst (λ g. HasSumᵘ g (eval₂ (algebra_map R S) a f)) (sym e)
+              (HasSum-eval₂ (Continuous.algebra_map R S) ha f))
+
+      pub aeval-eq-sum :
+          {a : S} (ha : HasEval a) (f : R ⟦X⟧) → ⟦ aeval ha ⟧ f ≡ ∑' λ (d : ℕ). coeff· d f • a ^ d
+      aeval-eq-sum ha f = sym (HasSum.tsum-eq (HasSum-aeval ha f))
+
+      pub comp-aeval {μ} :
+          {a : S} (ha : HasEval a) {T : Type μ} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄
+          ⦃uT : UniformSpace T⦄ ⦃uagT : IsUniformAddGroup T⦄ ⦃trT : IsTopologicalRing T⦄
+          ⦃ltT : IsLinearTopology T T⦄ ⦃t2T : T2Space T⦄ ⦃algRT : Algebra R T⦄
+          ⦃csmRT : ContinuousSMul R T⦄ ⦃cplT : CompleteSpace T⦄ {ε : S →ₐ⟨ R ⟩ T}
+          (hε : Continuous ⟦ ε ⟧)
+          → AlgHom.comp ε (aeval ha)
+            ≡ aeval {a = ⟦ ε.to_ring_hom ⟧ a}
+                unfold DFunLike.coe in HasEval.map {φ = ε.to_ring_hom} hε ha
+      unfolding aeval
+      comp-aeval ha hε = MvPowerSeries.comp-aeval (has_eval ha) hε
 
 -- ── rulesets
-pub ruleset simps = (PowerSeries.derivative-X, PowerSeries.derivative-inv_of,
-    PowerSeries.derivative-inv, PowerSeries.derivative-C, PowerSeries.derivative-inv')
+pub ruleset simps = (PowerSeries.eval₂-coe, PowerSeries.aeval-coe, PowerSeries.eval₂-C,
+    PowerSeries.coe-has_eval_ideal, PowerSeries.eval₂-X)

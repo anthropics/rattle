@@ -1,260 +1,813 @@
--- Copyright (c) 2020 Eric Wieser. All rights reserved.
+-- Copyright (c) 2021 Joseph Myers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
+-- Authors: Joseph Myers
 -- Modified by Anthropic, 2026-12-13
 --
--- # Constructions relating multilinear maps and tensor products.
+-- # Orientations of modules
+--
+-- This file defines orientations of modules.
+--
+-- ## Main definitions
+--
+-- * `Orientation` is a type synonym for `Module.Ray` for the case where the module is that of
+--   alternating maps from a module to its underlying ring. An orientation may be associated with an
+--   alternating map or with a basis.
+--
+-- * `Module.Oriented` is a class for a choice of orientation of a module that is considered
+--   the positive orientation.
+--
+-- ## Implementation notes
+--
+-- `Orientation` is defined for an arbitrary index type, but the main intended use case is when
+-- that index type is a `Fintype` and there exists a basis of the same cardinality.
+--
+-- ## References
+--
+-- * https://en.wikipedia.org/wiki/Orientation_(vector_space)
 
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-from mathlib.Algebra.Group.IsApply use add_apply, smul_apply
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Ring.Defs use CommSemiring, CommSemiring-to_comm_monoid
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.Group.Action.Units use Units-smul_comm_class_right
+use mathlib.Algebra.Group.Defs.Group
+from mathlib.Algebra.Group.IsApply use neg_apply, smul_apply
+from mathlib.Algebra.GroupWithZero.Action.Units use Units-distrib_mul_action
+use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
+use mathlib.Algebra.Module.Defs.Semiring
+from mathlib.Algebra.Module.Equiv.Basic use LinearEquiv-automorphism_group
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use NoZeroDivisors-to_no_zero_smul_divisors
+use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Prelude.List
-from mathlib.Instances.Parts.Algebra use modules, semirings
-from mathlib.LinearAlgebra.Multilinear.Basic use
-    MultilinearMap, MultilinearMap-add_comm_monoid, MultilinearMap-coded, MultilinearMap-fun_like,
-    MultilinearMap-fun_like-coe, MultilinearMap-has_module, MultilinearMap-is_add_apply,
-    MultilinearMap-is_smul_apply
-from mathlib.LinearAlgebra.TensorProduct.Defs use
-    TensorProduct-CompatibleSMul-is_scalar_tower, TensorProduct-add_comm_monoid,
-    TensorProduct-coded, TensorProduct-has_module, TensorProduct-smul_comm_class_left, ◌⊗ₜ⟨◌⟩◌,
-    ◌⊗⟨◌⟩◌
-use mathlib.Logic.Function.Basic.Function
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Or
+use mathlib.Data.Fintype.Basic.Nonempty
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, cancel_orders, domains, fields, fins, lattices, linear_maps, ordered_rings,
+    units
+from mathlib.LinearAlgebra.Alternating.Basic use
+    AlternatingMap, AlternatingMap-add_comm_group, AlternatingMap-add_comm_monoid,
+    AlternatingMap-coded, AlternatingMap-fun_like, AlternatingMap-fun_like-coe,
+    AlternatingMap-has_module, AlternatingMap-is_neg_apply, AlternatingMap-is_smul_apply,
+    AlternatingMap-is_torsion_free
+from mathlib.LinearAlgebra.Basis.Defs use Basis, Basis-coded, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+use mathlib.LinearAlgebra.Determinant.LinearMap
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
+from mathlib.LinearAlgebra.Ray use
+    Module-Ray-coded, Module-Ray-has_neg, Module-Ray-involutive_neg, Module-Ray-mul_action,
+    Ray-eq_iff, SameRay, neg-ray_of_ne_zero, ray_of_ne_zero, smul-ray_of_ne_zero
+use mathlib.LinearAlgebra.Ray.RayVector
+use mathlib.LinearAlgebra.Ray.SameRay
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddMonoidWithOne-to_add_monoid,
+    AddZero-to_add, AddZero-to_zero, Algebra-id, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_comm_monoid, DivInvMonoid-to_monoid, DivisionRing-to_ring, Field,
+    Field-to_comm_ring, IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
+    IsStrictOrderedRing-is_domain, IsStrictOrderedRing-to_char_zero,
+    IsStrictOrderedRing-to_zero_le_one_class, Module, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MonoidHom-fun_like-coe, MulOne-to_mul, MulOne-to_one, Nat-has_lt, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, NonUnitalNonAssocRing-to_add_comm_group, Pi-has_one,
+    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
+    SubNegMonoid-to_add_monoid, Units-group, abs-neg, inv-neg-one,
+    is_left_cancel_add_of_add_left_reflect_le, mul-one, mul-smul, mul_comm, neg-ne-zero, neg-neg,
+    neg-smul, neg-smul-neg, one-ne-zero, one-smul, smul-eq-mul, zero-le-one, zero-lt-one, ∏◌, ∣◌∣,
+    ◌ˣ, ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, enc, in_eq, in_refl, refl, sym, Π_coded, Π_encodes, Σ_coded, ◌+◌, ◌•◌,
-    ◌∙◌, ◌≐◌, ◌≡◌, ◌⊎◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Decidable-coded, DecidableEq, Quotient, Sum-coded, classical_eq
+    Coded, El, Fin, Nonempty, ap, by_em, codes, dec, enc, fun_ext, iff_by, in_eq, nonempty_elim,
+    or_elim, or_inl, or_inr, refl, subst, sym, witness₂, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌,
+    ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Equiv-equiv_like-coe, Fact, Finite, Finite-of_fintype, Fintype, IsEmpty,
+    LinearOrder, LinearOrder-to_partial_order, PartialOrder, Pi-unique_of_is_empty,
+    SemilatticeInf-to_partial_order, Unique-subsingleton, classical_eq, eq_iff_true_of_Subsingleton,
+    ite-eq_left, ite-eq_right, lt-or-lt_iff_ne, lt_trichotomy, mt, not-lt, ifᶜ◌then◌else◌, ◌•⟨◌⟩◌,
+    ◌∘◌
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_ring
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from std.Equiv use ◌≃◌
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod AlternatingMap where
+  pub from mathlib.LinearAlgebra.Alternating.Basic.AlternatingMap use
+      coded, comp_linear_equiv-eq-zero_iff, comp_linear_map_apply, dom_dom_congr-eq-zero_iff,
+      dom_dom_congrₗ_refl, dom_l_congr_refl, dom_l_congr_symm, ext, has_module
+  pub from mathlib.LinearAlgebra.Determinant.AlternatingMap use
+      eq-smul-Basis-det, map-Basis-ne-zero_iff
+  unfoldable pub from mathlib.LinearAlgebra.Alternating.Basic.AlternatingMap use
+      comp_linear_map, const_linear_equiv_of_is_empty, const_of_is_empty, dom_dom_congr,
+      dom_dom_congrₗ, dom_l_congr
+pub mod Basis where
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use map, reindex
+  pub from mathlib.LinearAlgebra.Basis.SMul.Basis use units_smul, units_smul_apply
+  pub from mathlib.LinearAlgebra.Determinant.Basis use
+      IsUnit-det, det, det-IsEmpty, det-comp, det-map', det-ne-zero, det-reindex', det-units_smul,
+      det_self
+mod Classical where
+  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
+  pub from mathlib.Basic.Nonempty.Classical use arbitrary
 mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
   unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sum_congr
-mod LinearMap where
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
-pub mod MultilinearMap where
-  pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use
-      ext, has_module, map-update-add, map-update-smul
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use dom_dom_congr
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-const-one
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use prod-update_of_mem
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
+mod Fintype where
+  pub from mathlib.Data.Fintype.Card.Fintype use card, card-eq-zero, card-pos
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_fin_of_card_eq
+mod Function where
+  pub from mathlib.Logic.Function.Basic.Function use update, update_of_ne, update_self
+  unfoldable pub from mathlib.Core.Prelude.Function use const
+pub mod IsEmpty where
+  pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
+mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      apply_symm_apply, injective, map-ne-zero_iff, map-smul, map-zero, refl, symm
+  pub from mathlib.LinearAlgebra.Determinant.LinearEquiv use coe-det, coe-inv-det, det
+
+pub mod Module where
+  pub from mathlib.LinearAlgebra.Dimension.Free.Module use fin_basis, fin_basis_of_finrank_eq
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+  pub from mathlib.LinearAlgebra.Ray.Module use Ray
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+
+  pub mod Ray where
+    pub from mathlib.LinearAlgebra.Ray.Module.Ray use
+        coded, ind, map-neg, map_refl, map_symm, mul_action, ne-neg_self
+    unfoldable pub from mathlib.LinearAlgebra.Ray.Module.Ray use map
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Quot where
+  unfoldable pub from mathlib.Data.Quot.Quot use map
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Quot use congr
+
 mod Quotient where
   unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inr-at
-  pub from mathlib.Core.Data.Sum.Lemmas.Sum use inl-ne-inr, inr-ne-inl
-  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective, inr-Injective
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use map
-mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
-      add-tmul, smul-tmul', smul_comm_class_left, tmul-add, tmul-smul
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      lift, lift_add_hom, lift_aux
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use SMul-aux, tmul
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Quotient use congr
 
-pub mod MultilinearMap where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {ι₁ : Type ℓ₂} ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type ℓ₃}
-      ⦃cι₂ : Coded ι₂⦄ ⦃sR : CommSemiring R⦄ {N₁ : Type ℓ₄} ⦃cN₁ : Coded N₁⦄
-      ⦃mN₁ : AddCommMonoid N₁⦄ ⦃modRN₁ : Module R N₁⦄ {N₂ : Type ℓ₅} ⦃cN₂ : Coded N₂⦄
-      ⦃mN₂ : AddCommMonoid N₂⦄ ⦃modRN₂ : Module R N₂⦄ where
-    -- Given a family of modules `N` indexed by a type `ι₁ ⊎ ι₂`, a multilinear map from the modules
-    -- `N (Sum.inl i₁)` to `N₁` and a multilinear map from the modules `N (Sum.inr i₂)` to `N₂`,
-    -- this is the induced multilinear map from all the modules `N i` to `N₁ ⊗⟨ R ⟩ N₂`.
-    unfoldable pub dom_coprod_dep {ℓ₆} :
-        {N : ι₁ ⊎ ι₂ → Type ℓ₆} ⦃cN : (a : ι₁ ⊎ ι₂) → Coded (N a)⦄
-        ⦃mN : (i : ι₁ ⊎ ι₂) → AddCommMonoid (N i)⦄ ⦃modRN : (i : ι₁ ⊎ ι₂) → Module R (N i)⦄
-        → MultilinearMap R (λ (i₁ : ι₁). N (Sum.inl i₁)) N₁
-        → (b : MultilinearMap R (λ (i₂ : ι₂). N (Sum.inr i₂)) N₂)
-        → MultilinearMap R N (N₁ ⊗⟨ R ⟩ N₂)
-    dom_coprod_dep {N} a b = record {
-      to_fun = λ v. ⟦ a ⟧ (λ i₁. v (Sum.inl i₁)) ⊗ₜ⟨ R ⟩ ⟦ b ⟧ λ i₂. v (Sum.inr i₂);
-      map_update_add'' = add;
-      map_update_smul'' = enc smul;
+mod Units where
+  pub from mathlib.Algebra.Group.Action.Units.Units use smul_comm_class_right, smul_def
+  pub from mathlib.Algebra.Module.Basic.Units use neg-smul
+  pub from mathlib.Algebra.Ring.Units.Units use has_distrib_neg
+  pub from mathlib.LinearAlgebra.Ray.Units use
+      inv-smul, smul-eq-neg_iff, smul-eq_self_iff, smul-eq_self_iffᵖ
+
+-- An orientation of a module, intended to be used when `ι` is a `Fintype` with the same
+-- cardinality as a basis.
+abbrev pub Orientation {ℓ κ μ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
+    ⦃sorR : IsStrictOrderedRing R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+    ⦃modRM : Module R M⦄ (ι : Type μ) ⦃cι : Coded ι⦄
+    → Type (ℓ ⊔ κ ⊔ μ)
+Orientation R M ι = Module.Ray R (AlternatingMap R M R ι)
+
+pub mod Orientation where
+  abbrev pub coded {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      → Coded (Orientation R M ι)
+  coded = Module.Ray.coded
+
+pub mod Module where
+  -- A class fixing an orientation of a module.
+  pub record Oriented {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ (M : Type κ) ⦃cM : Coded M⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (ι : Type μ) ⦃cι : Coded ι⦄
+      : Type (ℓ ⊔ κ ⊔ μ) where
+    -- Fix a positive orientation.
+    pub positive_orientation : Orientation R M ι
+
+  pub mod Oriented where
+    instance pub coded {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
+        ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+        ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+        → Coded (Oriented R M ι)
+    coded = hlevel (codes, AlternatingMap.coded, Ray.coded)
+
+  from Oriented use coded as Oriented-coded
+
+pub from Module.Oriented use coded as Module-Oriented-coded
+
+abbrev pub positive_orientation {ℓ κ μ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
+    ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+    ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃i : Module.Oriented R M ι⦄
+    → Orientation R M ι
+positive_orientation ⦃i⦄ = i.positive_orientation
+
+pub mod Orientation where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ where
+    mod _ {κ μ ν} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+        {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ (ι : Type ν)
+        ⦃cι : Coded ι⦄ (e : M ≃ₗ⟨ R ⟩ N) where
+      -- An equivalence between modules implies an equivalence between orientations.
+      unfoldable pub map : Orientation R M ι ≃ Orientation R N ι
+      map = Module.Ray.map (AlternatingMap.dom_l_congr R R ι R e)
+
+      pub map_apply : (v : AlternatingMap R M R ι) (hv : v ≢ 𝟘)
+          → ⟦ map ⟧ (ray_of_ne_zero R v hv)
+            ≡ ray_of_ne_zero R
+                (AlternatingMap.comp_linear_map v (LinearEquiv.symm e).to_linear_map)
+                (mt (AlternatingMap.comp_linear_equiv-eq-zero_iff v (LinearEquiv.symm e)).0 hv)
+      unfolding AlternatingMap.comp_linear_map AlternatingMap.dom_l_congr DFunLike.coe Equiv.refl
+          Equiv.subtype_equiv Module.Ray.map map Quot.congr Quot.map Quotient.congr Quotient.mk
+          RayVector.equiv RayVector.map_linear_equiv ray_of_ne_zero
+      map_apply v hv = refl
+
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
+      pub map_refl {μ} : (ι : Type μ) ⦃cι : Coded ι⦄
+          → map ι (LinearEquiv.refl R M) ≡ Equiv.refl (Orientation R M ι)
+      unfolding map
+      map_refl ι = rw (AlternatingMap.dom_l_congr_refl R R ⦃modRN = _⦄ ι R ⦃modSN = _⦄,
+          Module.Ray.map_refl {R = R} {M = AlternatingMap R M R ι})
+
+      pub map_symm {μ ν} :
+          {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ (ι : Type ν)
+          ⦃cι : Coded ι⦄ (e : M ≃ₗ⟨ R ⟩ N)
+          → Equiv.symm (map ι e) ≡ map ι (LinearEquiv.symm e)
+      unfolding map
+      map_symm ι e =
+          Module.Ray.map_symm _ ∙ ap Module.Ray.map (AlternatingMap.dom_l_congr_symm R R ι R e)
+
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ where
+    -- An equivalence between indices implies an equivalence between orientations.
+    unfoldable pub reindex {μ ν} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ {ι' : Type ν} ⦃cι' : Coded ι'⦄ (e : ι ≃ ι')
+        → Orientation R M ι ≃ Orientation R M ι'
+    reindex e = Module.Ray.map (AlternatingMap.dom_dom_congrₗ R e)
+
+    pub reindex_apply {μ ν} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ {ι' : Type ν} ⦃cι' : Coded ι'⦄ (e : ι ≃ ι')
+        (v : AlternatingMap R M R ι) (hv : v ≢ 𝟘)
+        → ⟦ reindex e ⟧ (ray_of_ne_zero R v hv)
+          ≡ ray_of_ne_zero R
+              (AlternatingMap.dom_dom_congr e v)
+              (mt (AlternatingMap.dom_dom_congr-eq-zero_iff e v).0 hv)
+    unfolding AlternatingMap.dom_dom_congr AlternatingMap.dom_dom_congrₗ DFunLike.coe Equiv.refl
+        Equiv.subtype_equiv Module.Ray.map reindex Quot.congr Quot.map Quotient.congr Quotient.mk
+        RayVector.equiv RayVector.map_linear_equiv ray_of_ne_zero
+    reindex_apply e v hv = refl
+
+    pub reindex_refl {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ → reindex (Equiv.refl ι) ≡ Equiv.refl (Orientation R M ι)
+    unfolding Equiv.refl reindex
+    reindex_refl {ι} = rw (AlternatingMap.dom_dom_congrₗ_refl {R = R} {M = M} {N = R} {ι = ι} R,
+        Module.Ray.map_refl {R = R} {M = AlternatingMap R M R ι})
+
+    pub reindex_symm {μ ν} : {ι : Type μ} ⦃cι : Coded ι⦄ {ι' : Type ν} ⦃cι' : Coded ι'⦄ (e : ι ≃ ι')
+        → Equiv.symm (reindex e) ≡ reindex (Equiv.symm e)
+    unfolding AlternatingMap.dom_dom_congr AlternatingMap.dom_dom_congrₗ DFunLike.coe
+        Equiv.subtype_equiv Module.Ray.map reindex Quot.congr Quotient.congr
+        RayVector.map_linear_equiv
+    reindex_symm e = refl
+
+pub mod IsEmpty where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ where
+    pub oriented-const-one-ne-zero {μ} : (ι : Type μ) ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄
+        → ⟦ AlternatingMap.const_linear_equiv_of_is_empty {ι = ι} {R' = R} {M'' = M} {N'' = R} ⟧
+            (𝟙 {α = R})
+          ≢ 𝟘
+    unfolding AlternatingMap.const_linear_equiv_of_is_empty AlternatingMap.const_of_is_empty
+        DFunLike.coe Function.const
+    oriented-const-one-ne-zero ι =
+        Injective.ne
+          (LinearEquiv.injective
+            (AlternatingMap.const_linear_equiv_of_is_empty {ι = ι} {N'' = R} ⦃modR'M'' = modRM⦄))
+          (one-ne-zero {α = R} ⦃h = NeZero.char_zero_one⦄)
+
+    -- A module is canonically oriented with respect to an empty index type.
+    instance abbrev pub oriented {μ} :
+        (ι : Type μ) ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄ → Module.Oriented R M ι
+    oriented ι = record {
+      positive_orientation =
+          ray_of_ne_zero R
+            (⟦ AlternatingMap.const_linear_equiv_of_is_empty {ι = ι} {R' = R} {M'' = M} {N'' = R} ⟧
+              (𝟙 {α = R}))
+            (oriented-const-one-ne-zero ι);
     }
+
+pub from IsEmpty use oriented as IsEmpty-oriented
+
+pub mod Orientation where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ where
+    pub map-positive_orientation_of_IsEmpty {μ ν} :
+        {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ (ι : Type ν)
+        ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄ (f : M ≃ₗ⟨ R ⟩ N)
+        → ⟦ map ι f ⟧ positive_orientation ≡ positive_orientation
+    unfolding AlternatingMap.comp_linear_map AlternatingMap.const_linear_equiv_of_is_empty
+        AlternatingMap.const_of_is_empty AlternatingMap.dom_l_congr DFunLike.coe Equiv.refl
+        Equiv.subtype_equiv Function.const Module.Ray.map MultilinearMap.comp_linear_map map
+        Quot.congr Quot.map Quotient.congr Quotient.mk RayVector.equiv RayVector.map_linear_equiv
+        ray_of_ne_zero
+    map-positive_orientation_of_IsEmpty ι f = refl
+
+    pub map_of_IsEmpty {μ} :
+        (ι : Type μ) ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄ (x : Orientation R M ι) (f : M ≃ₗ⟨ R ⟩ M)
+        → ⟦ map ι f ⟧ x ≡ x
+    map_of_IsEmpty ι x f = dec (
+        Module.Ray.ind R {C = λ x. El (⟦ map ι f ⟧ x ≡ᵖ x)}
+          (λ g hg. in_eq (
+            rw (map_apply _ _ _ hg) (
+              subst (λ w'. (h : w' ≢ 𝟘) → ray_of_ne_zero R w' h ≡ ray_of_ne_zero R g hg)
+                (sym (
+                  AlternatingMap.ext λ i.
+                    rw AlternatingMap.comp_linear_map_apply
+                      (ap (λ w'. ⟦ g ⟧ w') ((eq_iff_true_of_Subsingleton _ i).1 tt))))
+                (λ h. ap (ray_of_ne_zero R g) (fun_ext λ z. absurd (h z))) _)))
+          x)
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    pub map-neg {μ ν} :
+        {N : Type μ} ⦃cN : Coded N⦄ ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄
+        ⦃modRN : Module R N⦄ {ι : Type ν} ⦃cι : Coded ι⦄ (f : M ≃ₗ⟨ R ⟩ N) (x : Orientation R M ι)
+        → ⟦ map ι f ⟧ (- x) ≡ - ⟦ map ι f ⟧ x
+    unfolding map
+    map-neg f x = Module.Ray.map-neg _ x
+
+    pub reindex-neg {μ ν} :
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄ {ι' : Type ν}
+        ⦃cι' : Coded ι'⦄ (e : ι ≃ ι') (x : Orientation R M ι)
+        → ⟦ reindex R M e ⟧ (- x) ≡ - ⟦ reindex R M e ⟧ x
+    unfolding reindex
+    reindex-neg e x = Module.Ray.map-neg _ x
+
+pub mod Basis where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ where
+    mod _ {κ μ} {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ where
+      -- The value of `Orientation.map` when the index type has the cardinality of a basis, in terms
+      -- of the determinant of `f`.
+      pub map-Orientation-eq-det-inv-smul :
+          ⦃finι : Finite ι⦄ (e : Basis ι R M) (x : Orientation R M ι) (f : M ≃ₗ⟨ R ⟩ M)
+          → ⟦ Orientation.map ι f ⟧ x ≡ (⟦ LinearEquiv.det {R = R} {M = M} ⟧ f) ⁻¹ • x
+      map-Orientation-eq-det-inv-smul e x f = nonempty_elim (Nonempty.fintype ι) λ ft.
+          let instance ift = ft in
+          let instance d = classical_eq {α = ι} in
+          Module.Ray.ind R
+            {C = λ y. ⟦ Orientation.map ι f ⟧ y ≡ ◌•◌ (⟦ LinearEquiv.det {R = R} {M = M} ⟧ f ⁻¹) y}
+            step x
+        where
+          c : ⦃ft : Fintype ι⦄ ⦃d : DecidableEq ι⦄ (g : AlternatingMap R M R ι)
+              → ⟦ AlternatingMap.comp_linear_map g (LinearEquiv.symm f).to_linear_map ⟧ ⟦ e ⟧ᵇ
+                ≡ LinearMap.det· (LinearEquiv.symm f).to_linear_map * ⟦ g ⟧ ⟦ e ⟧ᵇ
+          c g =
+              AlternatingMap.comp_linear_map_apply g (LinearEquiv.symm f).to_linear_map ⟦ e ⟧ᵇ
+              ∙ ap (λ h. ⟦ h ⟧ (⟦ (LinearEquiv.symm f).to_linear_map ⟧ ∘ ⟦ e ⟧ᵇ))
+                  (AlternatingMap.eq-smul-Basis-det e g)
+              ∙ smul_apply (det e) (⟦ g ⟧ ⟦ e ⟧ᵇ) (⟦ (LinearEquiv.symm f).to_linear_map ⟧ ∘ ⟦ e ⟧ᵇ)
+              ∙ smul-eq-mul (⟦ g ⟧ ⟦ e ⟧ᵇ) _
+              ∙ ap (λ z. ⟦ g ⟧ ⟦ e ⟧ᵇ * z)
+                  (det-comp e (LinearEquiv.symm f).to_linear_map ⟦ e ⟧ᵇ
+                    ∙ ap (λ z. LinearMap.det· (LinearEquiv.symm f).to_linear_map * z) (det_self e)
+                    ∙ mul-one (LinearMap.det· (LinearEquiv.symm f).to_linear_map))
+              ∙ mul_comm (⟦ g ⟧ ⟦ e ⟧ᵇ) (LinearMap.det· (LinearEquiv.symm f).to_linear_map)
+
+          key : ⦃ft : Fintype ι⦄ ⦃d : DecidableEq ι⦄ (g : AlternatingMap R M R ι)
+              → AlternatingMap.comp_linear_map g (LinearEquiv.symm f).to_linear_map
+                ≡ LinearMap.det· (LinearEquiv.symm f).to_linear_map • g
+          key g =
+              AlternatingMap.eq-smul-Basis-det e
+                (AlternatingMap.comp_linear_map g (LinearEquiv.symm f).to_linear_map)
+              ∙ ap (λ r. r • det e) (c g)
+              ∙ mul-smul (LinearMap.det· (LinearEquiv.symm f).to_linear_map) (⟦ g ⟧ ⟦ e ⟧ᵇ) (det e)
+              ∙ ap (λ h. LinearMap.det· (LinearEquiv.symm f).to_linear_map • h)
+                  (sym (AlternatingMap.eq-smul-Basis-det e g))
+
+          step : ⦃ft : Fintype ι⦄ ⦃d : DecidableEq ι⦄ (g : AlternatingMap R M R ι) (hg : g ≢ 𝟘)
+              → ⟦ Orientation.map ι f ⟧ (ray_of_ne_zero R g hg)
+                ≡ ◌•◌ (⟦ LinearEquiv.det {R = R} {M = M} ⟧ f ⁻¹) (ray_of_ne_zero R g hg)
+          step g hg =
+              Orientation.map_apply ι f g hg
+              ∙ (Ray-eq_iff _ _).1 (
+                  subst (λ z. SameRay R z (◌•◌ (⟦ LinearEquiv.det {R = R} {M = M} ⟧ f ⁻¹) g))
+                    (sym (
+                      key g
+                      ∙ ap (λ r. r • g) (sym (LinearEquiv.coe-inv-det f))
+                      ∙ sym (Units.smul_def (⟦ LinearEquiv.det {R = R} {M = M} ⟧ f ⁻¹) g)))
+                    (SameRay.refl _))
+              ∙ sym (smul-ray_of_ne_zero (⟦ LinearEquiv.det {R = R} {M = M} ⟧ f ⁻¹) g hg)
+
+      -- The orientation given by a basis.
+      unfoldable pub orientation :
+          ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (e : Basis ι R M) → Orientation R M ι
+      orientation e = ray_of_ne_zero R (det e) (det-ne-zero e)
+
+    pub orientation-map {κ μ ν} :
+        {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gM : AddCommGroup M⦄
+        ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄ {ι : Type ν} ⦃cι : Coded ι⦄
+        ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (e : Basis ι R M) (f : M ≃ₗ⟨ R ⟩ N)
+        → orientation (map e f) ≡ ⟦ Orientation.map ι f ⟧ (orientation e)
+    unfolding orientation
+    orientation-map {ι} e f =
+        (Ray-eq_iff _ _).1 (subst (SameRay R (det (map e f))) (det-map' e f) SameRay.rfl)
+        ∙ sym (Orientation.map_apply ι f (det e) (det-ne-zero e))
+
+    mod _ {κ μ} {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ where
+      pub orientation-reindex {ν} :
+          {ι' : Type ν} ⦃cι' : Coded ι'⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι' : Fintype ι'⦄
+          ⦃dι' : DecidableEq ι'⦄ (e : Basis ι R M) (eι : ι ≃ ι')
+          → orientation (reindex e eι) ≡ ⟦ Orientation.reindex R M eι ⟧ (orientation e)
+      unfolding orientation
+      orientation-reindex e eι =
+          (Ray-eq_iff _ _).1
+            (subst (SameRay R (det (reindex e eι))) (det-reindex' e eι) SameRay.rfl)
+          ∙ sym (Orientation.reindex_apply R M eι (det e) (det-ne-zero e))
+
+      -- The orientation given by a basis derived using `units_smul`, in terms of the product of
+      -- those units.
+      pub orientation-units_smul :
+          ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (e : Basis ι R M) (w : ι → R ˣ)
+          → orientation (units_smul e w) ≡ (∏ w) ⁻¹ • orientation e
+      unfolding orientation
+      orientation-units_smul e w =
+          (Ray-eq_iff _ _).1
+            (subst (λ z. SameRay R z ((∏ w) ⁻¹ • det e)) (sym (det-units_smul e w)) SameRay.rfl)
+          ∙ sym (smul-ray_of_ne_zero ((∏ w) ⁻¹) _ _)
+
+      pub orientation-IsEmpty :
+          ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ ⦃empι : IsEmpty ι⦄ (b : Basis ι R M)
+          → orientation b ≡ positive_orientation
+      unfolding AlternatingMap.const_linear_equiv_of_is_empty orientation DFunLike.coe
+      orientation-IsEmpty b =
+          (Ray-eq_iff _ _).1 (subst (SameRay R (det b)) (det-IsEmpty b) SameRay.rfl)
+
+pub mod Module where
+  pub mod Oriented where
+    -- An arbitrary choice of orientation.
+    -- This instance is in no set of instances: bring it in by name.
+    instance abbrev pub Arbitrary-fin_finrank {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃oR : PartialOrder R⦄
+        ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+        ⦃modRM : Module R M⦄ ⦃finRM : Finite R M⦄ ⦃freeRM : Free R M⦄ {n : ℕ}
+        ⦃hRM : Fact (finrank R M ≡ᵖ n)⦄
+        → Oriented R M (Fin n)
+    Arbitrary-fin_finrank {R} {M} ⦃hRM⦄ = record {
+      positive_orientation = Basis.orientation (fin_basis_of_finrank_eq R M hRM.out');
+    }
+
+  from Oriented use Arbitrary-fin_finrank as Oriented-Arbitrary-fin_finrank
+
+pub from Module.Oriented use Arbitrary-fin_finrank as Module-Oriented-Arbitrary-fin_finrank
+
+pub mod Orientation where
+  -- A module `M` over a linearly ordered commutative ring has precisely two "orientations" with
+  -- respect to an empty index type. (Note that these are only orientations of `M` in the
+  -- conventional mathematical sense if `M` is zero-dimensional.)
+  pub eq-or-eq-neg_of_IsEmpty {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃empι : IsEmpty ι⦄ (o : Orientation R M ι)
+      → o ≡ positive_orientation ∨₁ o ≡ - positive_orientation
+  eq-or-eq-neg_of_IsEmpty {R} {M} {ι} o =
+      Module.Ray.ind R {C = λ o. o ≡ positive_orientation ∨₁ o ≡ - positive_orientation} step o
+    where
+      step : (x : AlternatingMap R M R ι) (hx : x ≢ 𝟘)
+          → ray_of_ne_zero R x hx ≡ positive_orientation
+            ∨₁ ray_of_ne_zero R x hx ≡ - positive_orientation
+      step x hx =
+          let e =
+            AlternatingMap.const_linear_equiv_of_is_empty {ι = ι} {R' = R} {M'' = M} {N'' = R} in
+          let c = ⟦ e ⟧ 𝟙 in
+          let hc : c ≢ 𝟘 =
+            (LinearEquiv.map-ne-zero_iff e).1 (one-ne-zero ⦃h = NeZero.char_zero_one⦄) in
+          let hnc : - c ≢ 𝟘 = neg-ne-zero.1 hc in
+          let pc : positive_orientation ≡ ray_of_ne_zero R c hc =
+            ap (ray_of_ne_zero R c) (fun_ext λ y. absurd (hc y)) in
+          let r = ⟦ LinearEquiv.symm e ⟧ x in
+          let hxr : x ≡ r • c =
+            sym (LinearEquiv.apply_symm_apply e x)
+            ∙ ap ⟦ e ⟧ (sym (smul-eq-mul r 𝟙 ∙ mul-one r))
+            ∙ LinearEquiv.map-smul e r 𝟙 in
+          or_elim (lt_trichotomy r 𝟘)
+            (λ hn.
+              let hnr : 𝟘 < - r = linarith (over_ring R ⨾ hn) (reify terms) found tt in
+              or_inr (
+                (Ray-eq_iff hx hnc).1 (
+                  SameRay.fold (or_inr (or_inr (
+                    witness₂ 𝟙 (- r) (zero-lt-one ⦃h = NeZero.char_zero_one⦄, (hnr,
+                      one-smul R x ∙ hxr ∙ sym (neg-smul-neg r c)))))))
+                ∙ sym (neg-ray_of_ne_zero R c hc)
+                ∙ ap (λ q. - q) (sym pc)))
+            λ h.
+              or_elim h
+                (λ h0. absurd (hx (
+                    sym (LinearEquiv.apply_symm_apply e x) ∙ ap ⟦ e ⟧ h0 ∙ LinearEquiv.map-zero e)))
+                λ hp. or_inl (
+                  (Ray-eq_iff hx hc).1 (
+                    SameRay.fold (or_inr (or_inr (
+                      witness₂ 𝟙 r
+                        (zero-lt-one ⦃h = NeZero.char_zero_one⦄, (hp, one-smul R x ∙ hxr))))))
+                  ∙ sym pc)
+
+pub mod Basis where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ where
+    -- The orientations given by two bases are equal if and only if the determinant of one basis
+    -- with respect to the other is positive.
+    pub orientation-eq_iff_det-pos :
+        (e₁ e₂ : Basis ι R M) → orientation e₁ ≡ orientation e₂ ↔ 𝟘 < ⟦ det e₁ ⟧ ⟦ e₂ ⟧ᵇ
+    unfolding orientation
+    orientation-eq_iff_det-pos e₁ e₂ = Iff.trans (Ray-eq_iff (det-ne-zero e₁) (det-ne-zero e₂)) (
+        subst (λ z. SameRay R z (det e₂) ↔ 𝟘 < ⟦ det e₁ ⟧ ⟦ e₂ ⟧ᵇ)
+          (sym (AlternatingMap.eq-smul-Basis-det e₂ (det e₁)))
+          (SameRay.smul_left_iff_of_ne (det-ne-zero e₂) (IsUnit.ne-zero (IsUnit-det e₁ e₂))))
+
+    -- Given a basis, any orientation equals the orientation given by that basis or its negation.
+    pub orientation-eq-or-eq-neg :
+        (e : Basis ι R M) (x : Orientation R M ι) → x ≡ orientation e ∨₁ x ≡ - orientation e
+    unfolding orientation
+    orientation-eq-or-eq-neg e x =
+        Module.Ray.ind R {C = λ y. y ≡ orientation e ∨₁ y ≡ - orientation e}
+          (λ v hv.
+            let d = det-ne-zero e in
+            let k = (AlternatingMap.map-Basis-ne-zero_iff e v).1 hv in
+            let q = AlternatingMap.eq-smul-Basis-det e v in
+            or_elim (lt-or-lt_iff_ne.1 k)
+              (λ h. or_inr (
+                (Ray-eq_iff hv (neg-ne-zero.1 d)).1 (
+                  subst (λ w. SameRay R w (- det e)) (sym q)
+                    ((SameRay.neg-smul_left_iff_of_ne d k).1 h))
+                ∙ sym (neg-ray_of_ne_zero R _ d)))
+              λ h. or_inl (
+                (Ray-eq_iff hv d).1 (
+                  subst (λ w. SameRay R w (det e)) (sym q)
+                    ((SameRay.smul_left_iff_of_ne d k).1 h))))
+          x
+
+    -- Given a basis, an orientation equals the negation of that given by that basis if and only
+    -- if it does not equal that given by that basis.
+    pub orientation-ne_iff_eq-neg :
+        (e : Basis ι R M) (x : Orientation R M ι) → x ≢ orientation e ↔ x ≡ - orientation e
+    orientation-ne_iff_eq-neg e x = (Or.resolve_left (orientation-eq-or-eq-neg e x),
+        λ h. rw h (Ne.symm (Module.Ray.ne-neg_self (orientation e))))
+
+    -- Composing a basis with a linear equiv gives the same orientation if and only if the
+    -- determinant is positive.
+    pub orientation-comp-LinearEquiv-eq_iff_det-pos : (e : Basis ι R M) (f : M ≃ₗ⟨ R ⟩ M)
+        → orientation (map e f) ≡ orientation e ↔ 𝟘 < LinearMap.det· f.to_linear_map
+    orientation-comp-LinearEquiv-eq_iff_det-pos e f =
+        let d = ⟦ LinearEquiv.det ⦃modRM = modRM⦄ ⟧ f in
+        let o = orientation e in
+        let p : orientation (map e f) ≡ d • o =
+          orientation-map e f ∙ map-Orientation-eq-det-inv-smul e o f ∙ Units.inv-smul d o in
+        Iff.trans (subst (λ y. y ≡ o ↔ d • o ≡ o) (sym p) Iff.rfl)
+          (subst (λ y. d • o ≡ o ↔ 𝟘 < y) (LinearEquiv.coe-det f) (Units.smul-eq_self_iff {u = d}))
+
+    -- Composing a basis with a linear equiv gives the negation of that orientation if and only if
+    -- the determinant is negative.
+    pub orientation-comp-LinearEquiv-eq-neg_iff_det-neg : (e : Basis ι R M) (f : M ≃ₗ⟨ R ⟩ M)
+        → orientation (map e f) ≡ - orientation e ↔ LinearMap.det· f.to_linear_map < 𝟘
+    orientation-comp-LinearEquiv-eq-neg_iff_det-neg e f =
+        let d = ⟦ LinearEquiv.det ⦃modRM = modRM⦄ ⟧ f in
+        let o = orientation e in
+        let p : orientation (map e f) ≡ d • o =
+          orientation-map e f ∙ map-Orientation-eq-det-inv-smul e o f ∙ Units.inv-smul d o in
+        Iff.trans (subst (λ y. y ≡ - o ↔ d • o ≡ - o) (sym p) Iff.rfl)
+          (subst (λ y. d • o ≡ - o ↔ y < 𝟘) (LinearEquiv.coe-det f) (Units.smul-eq-neg_iff {u = d}))
+
+    -- Negating a single basis vector (represented using `units_smul`) negates the corresponding
+    -- orientation.
+    pub orientation-neg-single : (e : Basis ι R M) (i : ι)
+        → orientation (units_smul e (Function.update 𝟙 i (- 𝟙))) ≡ - orientation e
+    orientation-neg-single e i =
+        let l = Semiring.to_module in
+        let instance icι = AlternatingMap.has_module ⦃modRM = modRM⦄ {ι = ι} {S = R} ⦃modSN = l⦄ in
+        let instance ilc = is_left_cancel_add_of_add_left_reflect_le {α = R} in
+        let ww = Function.update 𝟙 i (- 𝟙) in
+        let p : ∏ ww ≡ - 𝟙 =
+          Finset.prod-update_of_mem (Finset.mem-univ i) 𝟙 (- 𝟙)
+          ∙ ap (◌*◌ (- 𝟙)) (Finset.prod_congr refl (λ _ _. refl) ∙ Finset.prod-const-one)
+          ∙ mul-one _ in
+        let k : (∏ ww) ⁻¹ ≡ - 𝟙 =
+          ap (λ a. a ⁻¹) p
+          ∙ inv-neg-one ⦃mR = Group.to_division_monoid⦄ ⦃dnR = Units.has_distrib_neg⦄ in
+        orientation-units_smul e ww
+        ∙ ap (λ u. ◌•◌ u (orientation e)) k
+        ∙ (Units.smul-eq-neg_iff {u = - 𝟙}).1
+            (Left.neg-neg_iff.1 (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
+
+    -- Given a basis and an orientation, return a basis giving that orientation: either the original
+    -- basis, or one constructed by negating a single (arbitrary) basis vector.
+    unfoldable pub adjust_to_orientation :
+        ⦃neι : Nonempty ι⦄ (e : Basis ι R M) (x : Orientation R M ι) → Basis ι R M
+    adjust_to_orientation e x =
+        ifᶜ orientation e ≡ᵖ x
+        then e
+        else units_smul e (Function.update {β = λ _. R ˣ} 𝟙 (Classical.arbitrary ι) (- 𝟙))
+
+    -- `adjust_to_orientation` gives a basis with the required orientation.
+    pub orientation-adjust_to_orientation :
+        ⦃neι : Nonempty ι⦄ (e : Basis ι R M) (x : Orientation R M ι)
+        → orientation (adjust_to_orientation e x) ≡ x
+    unfolding adjust_to_orientation
+    orientation-adjust_to_orientation e x =
+        by_em (orientation e ≡ x)
+          (λ h.
+            let p : adjust_to_orientation e x ≡ e =
+              ite-eq_left {h = Classical.dec_eq (Orientation R M ι) (orientation e) x} (enc h) in
+            rw p h)
+          λ n.
+            let p : adjust_to_orientation e x
+                ≡ units_smul e (Function.update 𝟙 (Classical.arbitrary ι) (- 𝟙)) =
+              ite-eq_right {h = Classical.dec_eq (Orientation R M ι) (orientation e) x}
+                λ c. n (dec c) in
+            rw (p, orientation-neg-single) (sym ((orientation-ne_iff_eq-neg e x).0 (Ne.symm n)))
+
+    -- Every basis vector from `adjust_to_orientation` is either that from the original basis or
+    -- its negation.
+    pub adjust_to_orientation_apply_eq-or-eq-neg :
+        ⦃neι : Nonempty ι⦄ (e : Basis ι R M) (x : Orientation R M ι) (i : ι)
+        → ⟦ adjust_to_orientation e x ⟧ᵇ i ≡ ⟦ e ⟧ᵇ i
+          ∨₁ ⟦ adjust_to_orientation e x ⟧ᵇ i ≡ - ⟦ e ⟧ᵇ i
+    unfolding adjust_to_orientation
+    adjust_to_orientation_apply_eq-or-eq-neg e x i =
+        by_em (El (orientation e ≡ᵖ x))
+          (λ h. or_inl (
+            ap (λ b. ⟦ b ⟧ᵇ i)
+              (ite-eq_left h
+                {e = units_smul e (Function.update ⦃dα = dι⦄ 𝟙 (Classical.arbitrary ι) (-◌ 𝟙))})))
+          λ n.
+            by_em (i ≡ Classical.arbitrary ι)
+              (λ hi. or_inr (
+                ap (λ b. ⟦ b ⟧ᵇ i) (ite-eq_right n {t = e})
+                ∙ units_smul_apply i
+                ∙ ap (λ u. u • ⟦ e ⟧ᵇ i)
+                    (ap (Function.update 𝟙 (Classical.arbitrary ι) (- 𝟙)) hi
+                      ∙ Function.update_self {β = λ _. R ˣ} (Classical.arbitrary ι) (- 𝟙) 𝟙)
+                ∙ Units.neg-smul {R = R} 𝟙 (⟦ e ⟧ᵇ i)
+                ∙ ap (λ y. - y) (one-smul (R ˣ) (⟦ e ⟧ᵇ i))))
+              λ hi. or_inl (
+                ap (λ b. ⟦ b ⟧ᵇ i) (ite-eq_right n {t = e})
+                ∙ units_smul_apply i
+                ∙ ap (λ u. u • ⟦ e ⟧ᵇ i) (Function.update_of_ne {β = λ _. R ˣ} hi (- 𝟙) 𝟙)
+                ∙ one-smul (R ˣ) (⟦ e ⟧ᵇ i))
+
+    pub det-adjust_to_orientation : ⦃neι : Nonempty ι⦄ (e : Basis ι R M) (x : Orientation R M ι)
+        → det (adjust_to_orientation e x) ≡ det e ∨₁ det (adjust_to_orientation e x) ≡ - det e
+    unfolding adjust_to_orientation
+    det-adjust_to_orientation e x =
+        by_em (orientation e ≡ x) (λ h. or_inl (rw (ite-eq_left (enc h) {α = Basis ι R M}) refl))
+          λ n.
+            let ww = Function.update 𝟙 (Classical.arbitrary ι) (- 𝟙) in
+            let p : ∏ ww ≡ - 𝟙 =
+              Finset.prod-update_of_mem (Finset.mem-univ _) 𝟙 (- 𝟙)
+              ∙ ap (◌*◌ (- 𝟙)) (Finset.prod_congr refl (λ _ _. refl) ∙ Finset.prod-const-one)
+              ∙ mul-one _ in
+            let k : (∏ ww) ⁻¹ ≡ - 𝟙 =
+              ap (λ a. a ⁻¹) p
+              ∙ inv-neg-one ⦃mR = Group.to_division_monoid⦄ ⦃dnR = Units.has_distrib_neg⦄ in
+            or_inr (
+              rw (ite-eq_right (λ c. n (dec c)) {α = Basis ι R M}) (
+                det-units_smul e ww
+                ∙ ap (λ z. z.val • det e) k
+                ∙ neg-smul {R = R} 𝟙 (det e)
+                ∙ ap (λ a. - a) (one-smul R (det e))))
+
+    pub abs-det-adjust_to_orientation :
+        ⦃neι : Nonempty ι⦄ (e : Basis ι R M) (x : Orientation R M ι) (v : ι → M)
+        → ∣ ⟦ det (adjust_to_orientation e x) ⟧ v ∣ ≡ ∣ ⟦ det e ⟧ v ∣
+    abs-det-adjust_to_orientation e x v =
+        or_elim (det-adjust_to_orientation e x) (λ h. rw h) λ h. rw (h, neg_apply _ v, abs-neg)
+
+pub mod Orientation where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄
+      ⦃fdRM : FiniteDimensional R M⦄ where
+    -- If the index type has cardinality equal to the finite dimension, any two orientations are
+    -- equal or negations.
+    pub eq-or-eq-neg :
+        (x₁ x₂ : Orientation R M ι) (h : Fintype.card ι ≡ finrank R M) → x₁ ≡ x₂ ∨₁ x₁ ≡ - x₂
+    eq-or-eq-neg x₁ x₂ h =
+        or_elim (B x₁)
+          (λ h₁.
+            or_elim (B x₂) (λ h₂. or_inl (h₁ ∙ sym h₂))
+              λ h₂. or_inr (h₁ ∙ sym (neg-neg _) ∙ ap (λ y. - y) (sym h₂)))
+          λ h₁.
+            or_elim (B x₂) (λ h₂. or_inr (h₁ ∙ ap (λ y. - y) (sym h₂))) λ h₂. or_inl (h₁ ∙ sym h₂)
       where
-        add : (d : DecidableEq (ι₁ ⊎ ι₂)) (m : (i : ι₁ ⊎ ι₂) → N i) (j : ι₁ ⊎ ι₂) (x y : N j)
-            → (⟦ a ⟧ (λ i₁. Function.update ⦃dα = d⦄ m j (x + y) (Sum.inl i₁))
-                ⊗ₜ⟨ R ⟩ ⟦ b ⟧ λ i₂. Function.update ⦃dα = d⦄ m j (x + y) (Sum.inr i₂))
-              ≐ (⟦ a ⟧ (λ i₁. Function.update ⦃dα = d⦄ m j x (Sum.inl i₁))
-                  ⊗ₜ⟨ R ⟩ ⟦ b ⟧ λ i₂. Function.update ⦃dα = d⦄ m j x (Sum.inr i₂))
-                + (⟦ a ⟧ (λ i₁. Function.update ⦃dα = d⦄ m j y (Sum.inl i₁))
-                    ⊗ₜ⟨ R ⟩ ⟦ b ⟧ λ i₂. Function.update ⦃dα = d⦄ m j y (Sum.inr i₂))
-        add d m (Sum.inl j) x y =
-            let instance d₀ = d in
-            let instance e = classical_eq {α = ι₁} in
-            in_eq (
-              rw (Function.update-comp-eq_of_Injective' m Sum.inl-Injective j (x + y),
-                Function.update-comp-eq_of_Injective' m Sum.inl-Injective j x,
-                Function.update-comp-eq_of_Injective' m Sum.inl-Injective j y,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inr} (x + y) λ k. Sum.inr-ne-inl,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inr} x λ k. Sum.inr-ne-inl,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inr} y λ k. Sum.inr-ne-inl,
-                map-update-add a, TensorProduct.add-tmul))
-        add d m (Sum.inr j) x y =
-            let instance d₀ = d in
-            let instance e = classical_eq {α = ι₂} in
-            in_eq (
-              rw (Function.update-comp-eq_of_Injective' m Sum.inr-Injective j (x + y),
-                Function.update-comp-eq_of_Injective' m Sum.inr-Injective j x,
-                Function.update-comp-eq_of_Injective' m Sum.inr-Injective j y,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inl} (x + y) λ k. Sum.inl-ne-inr,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inl} x λ k. Sum.inl-ne-inr,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inl} y λ k. Sum.inl-ne-inr,
-                map-update-add b, TensorProduct.tmul-add))
+        B : (x : Orientation R M ι)
+            → x ≡ Basis.orientation ⦃dι = Classical.dec_eq ι⦄ (
+                  Basis.reindex
+                    (Module.fin_basis R M)
+                    (Equiv.symm (Fintype.equiv_fin_of_card_eq (enc h))))
+              ∨₁ x ≡ - Basis.orientation ⦃dι = Classical.dec_eq ι⦄ (
+                  Basis.reindex
+                    (Module.fin_basis R M)
+                    (Equiv.symm (Fintype.equiv_fin_of_card_eq (enc h))))
+        B x =
+            Basis.orientation-eq-or-eq-neg ⦃dι = Classical.dec_eq ι⦄
+              (Basis.reindex (Module.fin_basis R M)
+                (Equiv.symm (Fintype.equiv_fin_of_card_eq (enc h))))
+              x
 
-        smul : (d : DecidableEq (ι₁ ⊎ ι₂)) (m : (i : ι₁ ⊎ ι₂) → N i) (j : ι₁ ⊎ ι₂) (c : R) (x : N j)
-            → (⟦ a ⟧ (λ i₁. Function.update ⦃dα = d⦄ m j (c • x) (Sum.inl i₁))
-                ⊗ₜ⟨ R ⟩ ⟦ b ⟧ λ i₂. Function.update ⦃dα = d⦄ m j (c • x) (Sum.inr i₂))
-              ≐ c
-                • (⟦ a ⟧ (λ i₁. Function.update ⦃dα = d⦄ m j x (Sum.inl i₁))
-                    ⊗ₜ⟨ R ⟩ ⟦ b ⟧ λ i₂. Function.update ⦃dα = d⦄ m j x (Sum.inr i₂))
-        smul d m (Sum.inl j) c x =
-            let instance d₀ = d in
-            let instance e = classical_eq {α = ι₁} in
-            in_eq (
-              rw (Function.update-comp-eq_of_Injective' m Sum.inl-Injective j (c • x),
-                Function.update-comp-eq_of_Injective' m Sum.inl-Injective j x,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inr} (c • x) λ k. Sum.inr-ne-inl,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inr} x λ k. Sum.inr-ne-inl,
-                map-update-smul a, TensorProduct.smul-tmul'))
-        smul d m (Sum.inr j) c x =
-            let instance d₀ = d in
-            let instance e = classical_eq {α = ι₂} in
-            in_eq (
-              rw (Function.update-comp-eq_of_Injective' m Sum.inr-Injective j (c • x),
-                Function.update-comp-eq_of_Injective' m Sum.inr-Injective j x,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inl} (c • x) λ k. Sum.inl-ne-inr,
-                Function.update-comp-eq_of_forall_ne' m {f = Sum.inl} x λ k. Sum.inl-ne-inr,
-                map-update-smul b, TensorProduct.tmul-smul))
+    -- If the index type has cardinality equal to the finite dimension, an orientation equals the
+    -- negation of another orientation if and only if they are not equal.
+    pub ne_iff_eq-neg :
+        (x₁ x₂ : Orientation R M ι) (h : Fintype.card ι ≡ finrank R M) → x₁ ≢ x₂ ↔ x₁ ≡ - x₂
+    ne_iff_eq-neg x₁ x₂ h = (λ hn. or_elim (eq-or-eq-neg x₁ x₂ h) (λ e. absurd (hn e)) λ e. e,
+        λ he e. Module.Ray.ne-neg_self x₂ (sym e ∙ he))
 
-    pub dom_coprod_dep_apply {ℓ₆} :
-        {N : ι₁ ⊎ ι₂ → Type ℓ₆} ⦃cN : (a : ι₁ ⊎ ι₂) → Coded (N a)⦄
-        ⦃mN : (i : ι₁ ⊎ ι₂) → AddCommMonoid (N i)⦄ ⦃modRN : (i : ι₁ ⊎ ι₂) → Module R (N i)⦄
-        (a : MultilinearMap R (λ (i₁ : ι₁). N (Sum.inl i₁)) N₁)
-        (b : MultilinearMap R (λ (i₂ : ι₂). N (Sum.inr i₂)) N₂) (v : (i : ι₁ ⊎ ι₂) → N i)
-        → ⟦ dom_coprod_dep {N = N} a b ⟧ v
-          ≡ ⟦ a ⟧ (λ i₁. v (Sum.inl i₁)) ⊗ₜ⟨ R ⟩ ⟦ b ⟧ λ i₂. v (Sum.inr i₂)
-    unfolding AddCon.mk' DFunLike.coe dom_coprod_dep TensorProduct.tmul
-    dom_coprod_dep_apply a b v = refl
+    -- The value of `map` when the index type has cardinality equal to the finite
+    -- dimension, in terms of the determinant of `f`.
+    pub map-eq-det-inv-smul :
+        (x : Orientation R M ι) (f : M ≃ₗ⟨ R ⟩ M) (h : Fintype.card ι ≡ finrank R M)
+        → ⟦ map ι f ⟧ x ≡ (⟦ LinearEquiv.det {R = R} {M = M} ⟧ f) ⁻¹ • x
+    map-eq-det-inv-smul x f h =
+        Basis.map-Orientation-eq-det-inv-smul
+          (Basis.reindex (Module.fin_basis R M)
+            (Equiv.symm (Fintype.equiv_fin_of_card_eq (in_eq h))))
+          x f
 
-    -- A more bundled version of `dom_coprod_dep`, as a linear map
-    -- from the tensor product of spaces of multilinear maps.
-    unfoldable pub dom_coprod_dep' {ℓ₆} :
-        {N : ι₁ ⊎ ι₂ → Type ℓ₆} ⦃cN : (a : ι₁ ⊎ ι₂) → Coded (N a)⦄
-        ⦃mN : (i : ι₁ ⊎ ι₂) → AddCommMonoid (N i)⦄ ⦃modRN : (i : ι₁ ⊎ ι₂) → Module R (N i)⦄
-        → (MultilinearMap R (λ (i₁ : ι₁). N (Sum.inl i₁)) N₁
-            ⊗⟨ R ⟩ MultilinearMap R (λ (i₂ : ι₂). N (Sum.inr i₂)) N₂)
-          →ₗ⟨ R ⟩ MultilinearMap R N (N₁ ⊗⟨ R ⟩ N₂)
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
-        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
-        FreeAddMonoid.sum_aux FreeAddMonoid.to_list List.foldl dom_coprod_dep Quotient.lift_on'
-        Quotient.mk TensorProduct.SMul-aux TensorProduct.tmul
-    dom_coprod_dep' {N} ⦃modRN⦄ =
-        let instance imodRN =
-          has_module {S = R} {M₂ = N₁ ⊗⟨ R ⟩ N₂} ⦃modRM₁ = modRN⦄
-            ⦃scR = TensorProduct.smul_comm_class_left⦄ in
-        TensorProduct.lift (
-          LinearMap.mk₂ R dom_coprod_dep
-            (λ m₁ m₂ n. in_eq (
-              ext λ v.
-                simp (dom_coprod_dep_apply,
-                    add_apply {F = MultilinearMap R N (N₁ ⊗⟨ R ⟩ N₂)} {α = (i : ι₁ ⊎ ι₂) → N i}
-                      {β = N₁ ⊗⟨ R ⟩ N₂},
-                    TensorProduct.add-tmul)
-                  refl))
-            (λ _ _ _. in_refl)
-            (λ m n₁ n₂. in_eq (
-              ext λ v.
-                simp (dom_coprod_dep_apply,
-                    add_apply {F = MultilinearMap R N (N₁ ⊗⟨ R ⟩ N₂)} {α = (i : ι₁ ⊎ ι₂) → N i}
-                      {β = N₁ ⊗⟨ R ⟩ N₂},
-                    TensorProduct.tmul-add)
-                  refl))
-            λ c m n. in_eq (
-              ext λ v.
-                dom_coprod_dep_apply m (c • n) v
-                ∙ ap (TensorProduct.tmul R _) (smul_apply {α = (i : ι₂) → N (Sum.inr-at i)} n c _)
-                ∙ TensorProduct.tmul-smul c _ _
-                ∙ sym (
-                    smul_apply (dom_coprod_dep {N = λ x. N x} m n) c v
-                    ∙ ap (c •◌) (dom_coprod_dep_apply m n v))))
+  -- If the index type has cardinality equal to the finite dimension, composing an alternating
+  -- map with the same linear equiv on each argument gives the same orientation if and only if the
+  -- determinant is positive.
+  pub map-eq_iff_det-pos {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+      {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {ι : Type μ}
+      ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃fdRM : FiniteDimensional R M⦄ (x : Orientation R M ι)
+      (f : M ≃ₗ⟨ R ⟩ M) (h : Fintype.card ι ≡ finrank R M)
+      → ⟦ map ι f ⟧ x ≡ x ↔ 𝟘 < LinearMap.det· f.to_linear_map
+  map-eq_iff_det-pos ⦃modRM⦄ x f h =
+      let d = ⟦ LinearEquiv.det ⦃modRM = modRM⦄ ⟧ f in
+      iff_by (
+        rw (map-eq-det-inv-smul _ _ h, Units.inv-smul d x, Units.smul-eq_self_iffᵖ {v = x},
+          LinearEquiv.coe-det))
 
-    pub dom_coprod_dep'_apply {ℓ₆} :
-        {N : ι₁ ⊎ ι₂ → Type ℓ₆} ⦃cN : (a : ι₁ ⊎ ι₂) → Coded (N a)⦄
-        ⦃mN : (i : ι₁ ⊎ ι₂) → AddCommMonoid (N i)⦄ ⦃modRN : (i : ι₁ ⊎ ι₂) → Module R (N i)⦄
-        (a : MultilinearMap R (λ (i₁ : ι₁). N (Sum.inl i₁)) N₁)
-        (b : MultilinearMap R (λ (i₂ : ι₂). N (Sum.inr i₂)) N₂)
-        → ⟦ dom_coprod_dep' ⦃modRN = modRN⦄ ⟧ (a ⊗ₜ⟨ R ⟩ b) ≡ dom_coprod_dep a b
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
-        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
-        FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
-        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl dom_coprod_dep' Quotient
-        Quotient.lift_on' Quotient.mk TensorProduct.lift TensorProduct.lift_add_hom
-        TensorProduct.lift_aux TensorProduct.tmul
-    dom_coprod_dep'_apply a b = refl
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃oR : LinearOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ where
+    -- If the index type has cardinality equal to the finite dimension, composing an alternating
+    -- map with the same linear equiv on each argument gives the negation of that orientation if and
+    -- only if the determinant is negative.
+    pub map-eq-neg_iff_det-neg :
+        (x : Orientation R M ι) (f : M ≃ₗ⟨ R ⟩ M) (h : Fintype.card ι ≡ finrank R M)
+        → ⟦ map ι f ⟧ x ≡ - x ↔ LinearMap.det· f.to_linear_map < 𝟘
+    map-eq-neg_iff_det-neg x f h =
+        or_elim (IsEmpty.or-Nonempty ι)
+          (λ h'.
+            let H : finrank R M ≡ 0 = sym h ∙ Fintype.card-eq-zero ⦃empα = h'⦄ in
+            (λ e. absurd (Module.Ray.ne-neg_self x (sym (map_of_IsEmpty ι ⦃empι = h'⦄ x f) ∙ e)),
+              λ l. absurd (
+                (not-lt {α = R}).1 zero-le-one
+                  (rw (LinearMap.det-eq-one_of_finrank-eq-zero H f.to_linear_map) at l))))
+          λ h'.
+            let H : 0 < finrank R M = rw (← h) (Fintype.card-pos ⦃h = h'⦄) in
+            let this = FiniteDimensional.of_finrank-pos H in
+            let u = ⟦ LinearEquiv.det ⦃modRM = modRM⦄ ⟧ f in
+            let e = map-eq-det-inv-smul ⦃fdRM = this⦄ x f h ∙ Units.inv-smul u x in
+            let k = Units.smul-eq-neg_iff {u = u} {v = x} in
+            let c = LinearEquiv.coe-det f in
+            (λ p. subst (λ a. a < 𝟘) c (k.0 (sym e ∙ p)),
+              λ l. e ∙ k.1 (subst (λ a. a < 𝟘) (sym c) l))
 
-    -- Given two multilinear maps `(ι₁ → N) → N₁` and `(ι₂ → N) → N₂`, this produces the map
-    -- `(ι₁ ⊎ ι₂ → N) → N₁ ⊗ N₂` by taking the coproduct of the domain and the tensor product of the
-    -- codomain.
-    --
-    -- This can be thought of as combining the inverse of the equivalence between functions on a sum
-    -- type and pairs of functions with `TensorProduct.map`, noting that the two operations can't be
-    -- separated as the intermediate result is not a `MultilinearMap`.
-    --
-    -- This can be generalized to work for dependent `(i : ι₁) → N'₁ i` instead of `ι₁ → N`.
-    unfoldable pub dom_coprod {ℓ₆} :
-        {N : Type ℓ₆} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄
-        → MultilinearMap R (λ (_ : ι₁). N) N₁
-        → (b : MultilinearMap R (λ (_ : ι₂). N) N₂)
-        → MultilinearMap R (λ (_ : ι₁ ⊎ ι₂). N) (N₁ ⊗⟨ R ⟩ N₂)
-    dom_coprod a b = dom_coprod_dep a b
+    -- If the index type has cardinality equal to the finite dimension, a basis with the given
+    -- orientation.
+    unfoldable pub some_basis :
+        ⦃neι : Nonempty ι⦄ ⦃dι : DecidableEq ι⦄ ⦃fdRM : FiniteDimensional R M⦄
+        (x : Orientation R M ι) (h : Fintype.card ι ≐ finrank R M)
+        → Basis ι R M
+    some_basis x h =
+        Basis.adjust_to_orientation
+          (Basis.reindex (Module.fin_basis R M) (Equiv.symm (Fintype.equiv_fin_of_card_eq h))) x
 
-    pub dom_coprod_apply {ℓ₆} :
-        {N : Type ℓ₆} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄
-        (a : MultilinearMap R (λ (_ : ι₁). N) N₁) (b : MultilinearMap R (λ (_ : ι₂). N) N₂)
-        (v : ι₁ ⊎ ι₂ → N)
-        → ⟦ dom_coprod a b ⟧ v ≡ ⟦ a ⟧ (λ i₁. v (Sum.inl i₁)) ⊗ₜ⟨ R ⟩ ⟦ b ⟧ λ i₂. v (Sum.inr i₂)
-    unfolding AddCon.mk' DFunLike.coe dom_coprod dom_coprod_dep TensorProduct.tmul
-    dom_coprod_apply a b v = refl
-
-    -- A more bundled version of `dom_coprod` that maps
-    -- `((ι₁ → N) → N₁) ⊗ ((ι₂ → N) → N₂)` to `(ι₁ ⊎ ι₂ → N) → N₁ ⊗ N₂`.
-    unfoldable pub dom_coprod' {ℓ₆} :
-        {N : Type ℓ₆} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄
-        → (MultilinearMap R (λ (_ : ι₁). N) N₁ ⊗⟨ R ⟩ MultilinearMap R (λ (_ : ι₂). N) N₂)
-          →ₗ⟨ R ⟩ MultilinearMap R (λ (_ : ι₁ ⊎ ι₂). N) (N₁ ⊗⟨ R ⟩ N₂)
-    dom_coprod' = dom_coprod_dep'
-
-    pub dom_coprod'_apply {ℓ₆} :
-        {N : Type ℓ₆} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄
-        (a : MultilinearMap R (λ (_ : ι₁). N) N₁) (b : MultilinearMap R (λ (_ : ι₂). N) N₂)
-        → ⟦ dom_coprod' {N = N} ⟧ (a ⊗ₜ⟨ R ⟩ b) ≡ dom_coprod a b
-    unfolding dom_coprod dom_coprod' dom_coprod_dep
-    dom_coprod'_apply a b = dom_coprod_dep'_apply a b
-
-  -- When passed an `Equiv.sum_congr`, `MultilinearMap.dom_dom_congr` distributes over
-  -- `dom_coprod`.
-  pub dom_coprod-dom_dom_congr-sum_congr {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ {ι₁ : Type ℓ₂} ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type ℓ₃} ⦃cι₂ : Coded ι₂⦄
-      {ι₃ : Type ℓ₄} ⦃cι₃ : Coded ι₃⦄ {ι₄ : Type ℓ₅} ⦃cι₄ : Coded ι₄⦄ ⦃sR : CommSemiring R⦄
-      {N₁ : Type ℓ₆} ⦃cN₁ : Coded N₁⦄ ⦃mN₁ : AddCommMonoid N₁⦄ ⦃modRN₁ : Module R N₁⦄ {N₂ : Type ℓ₇}
-      ⦃cN₂ : Coded N₂⦄ ⦃mN₂ : AddCommMonoid N₂⦄ ⦃modRN₂ : Module R N₂⦄ {N : Type ℓ₈} ⦃cN : Coded N⦄
-      ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄ (a : MultilinearMap R (λ (_ : ι₁). N) N₁)
-      (b : MultilinearMap R (λ (_ : ι₂). N) N₂) (σa : ι₁ ≃ ι₃) (σb : ι₂ ≃ ι₄)
-      → dom_dom_congr (Equiv.sum_congr σa σb) (dom_coprod a b)
-        ≡ dom_coprod (dom_dom_congr σa a) (dom_dom_congr σb b)
-  unfolding DFunLike.coe Equiv.sum_congr dom_coprod dom_coprod_dep dom_dom_congr Sum.map
-  dom_coprod-dom_dom_congr-sum_congr a b σa σb = refl
+    -- `some_basis` gives a basis with the required orientation.
+    pub some_basis-orientation :
+        ⦃neι : Nonempty ι⦄ ⦃dι : DecidableEq ι⦄ ⦃fdRM : FiniteDimensional R M⦄
+        (x : Orientation R M ι) (h : Fintype.card ι ≐ finrank R M)
+        → Basis.orientation (some_basis x h) ≡ x
+    unfolding some_basis
+    some_basis-orientation x h = Basis.orientation-adjust_to_orientation _ x
 
 -- ── rulesets
-pub ruleset simps = (MultilinearMap.dom_coprod_dep_apply, MultilinearMap.dom_coprod_dep'_apply,
-    MultilinearMap.dom_coprod_apply, MultilinearMap.dom_coprod'_apply)
+pub ruleset simps = (Orientation.map-positive_orientation_of_IsEmpty, Orientation.map-neg,
+    Basis.orientation-neg-single, Basis.orientation-adjust_to_orientation,
+    Orientation.some_basis-orientation, Orientation.reindex-neg, Orientation.map_refl,
+    Orientation.map_apply, Basis.abs-det-adjust_to_orientation, Basis.orientation-IsEmpty,
+    Orientation.reindex_apply, Orientation.reindex_refl, Orientation.map_of_IsEmpty,
+    Orientation.map_symm, Orientation.reindex_symm)

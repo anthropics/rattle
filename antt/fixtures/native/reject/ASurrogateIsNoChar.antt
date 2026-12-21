@@ -1,8 +1,8 @@
 -- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `IsScalar 55296` computes to `⊥`, which `tt` does not inhabit.
-from Prim.Native.Char use Char, char
+-- `nat` reads numerals, not quoted texts: `"12"` is no number.
+from Prim.Native.Nat use ℕ
 
-claim : Char
-claim = char 55296 tt
+claim : ℕ
+claim = "12"

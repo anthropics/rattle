@@ -1,724 +1,925 @@
--- Copyright (c) 2023 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2022 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Kernel associated with a conditional expectation
+-- # Markov Kernels
 --
--- We define `cond_exp_kernel μ m`, a kernel from `Ω` to `Ω` such that for all integrable functions
--- `f`, the conditional expectation of `f` with respect to `m` is μ-almost everywhere equal to
--- `λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) λ y. f y`.
---
--- This kernel is defined if `Ω` is a standard Borel space. In general, the conditional expectation
--- of the indicator of `s` with respect to `m` maps a measurable set `s` to a function `Ω → ℝ≥0∞`,
--- and for all `s` that map is unique up to a `μ`-null set. For all `a`, the map from sets to `ℝ≥0∞`
--- that we obtain that way verifies some of the properties of a measure, but the fact that the
--- `μ`-null set depends on `s` can prevent us from finding versions of the conditional expectation
--- that combine into a true measure. The standard Borel space assumption on `Ω` allows us to do so.
+-- A kernel from a measurable space `α` to another measurable space `β` is a measurable map
+-- `α → Measure β`, where the measurable space structure on `Measure β` is the one defined in
+-- `Measure.measurable_space`. That is, a kernel `κ` verifies that for all measurable sets `s` of
+-- `β`, `λ a. κ a s` is measurable.
 --
 -- ## Main definitions
 --
--- * `cond_exp_kernel μ m`: kernel such that the conditional expectation of `f` with respect to `m`
---   is μ-almost everywhere equal to `λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) λ y. f y`.
+-- Classes of kernels:
+-- * `Kernel α β`: kernels from `α` to `β`.
+-- * `IsMarkovKernel κ`: a kernel from `α` to `β` is said to be a Markov kernel
+--   if for all `a : α`, `k a` is a probability measure.
+-- * `IsZeroOrMarkovKernel κ`: a kernel from `α` to `β` which is zero or
+--   a Markov kernel.
+-- * `IsFiniteKernel κ`: a kernel from `α` to `β` is said to be finite if there exists `C : ℝ≥0∞`
+--   such that `C < ∞` and for all `a : α`, `κ a Set.univ ≤ C`. This implies in particular that all
+--   measures in the image of `κ` are finite, but is stronger since it requires a uniform bound.
+--   This stronger condition is necessary to ensure that the composition of two finite kernels is
+--   finite.
+-- * `IsSFiniteKernel κ`: a kernel is called s-finite if it is a countable
+--   sum of finite kernels.
 --
 -- ## Main statements
 --
--- * `cond_exp-ae-eq-integral-cond_exp_kernel`: the conditional expectation of `f` with respect to
---   `m` is μ-almost everywhere equal to `λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) λ y. f y`.
+-- * `Kernel.ext_fun`: if `∫⁻∂ (κ a) (λ b. f b) ≡ ∫⁻∂ (η a) λ b. f b` for all measurable
+--   functions `f` and all `a`, then the two kernels `κ` and `η` are equal.
 
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-from mathlib.Algebra.GroupWithZero.Action.Units use smul-inv-smul₀
-from mathlib.Base.Notation use ◌≢◌
+from mathlib.Algebra.BigOperators.Pi use sum_apply
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Group.IsApply use IsAddApply, IsSMulApply, IsZeroApply, zero_apply
+use mathlib.Algebra.Group.IsApply.FunLike
+use mathlib.Algebra.Group.IsApply.IsAddApply
+use mathlib.Algebra.Group.IsApply.IsSMulApply
+use mathlib.Algebra.Group.IsApply.IsZeroApply
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Covariant
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.CovariantClass
+use mathlib.Basic.Denumerable.Denumerable
+from mathlib.Basic.EnnReal.Basic use
+    EnnReal, EnnReal-add_comm_monoid, EnnReal-comm_semiring, ℝ≥0∞, ∞
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-use mathlib.Core.Classical.Classical
-use mathlib.Data.Fintype.EquivFin.Finite
-from mathlib.Instances.Parts.Analysis use
-    basics, complete_lattices, extended_real_line, fields, finiteness, modules, normed_groups,
-    real_numbers
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Instances.Parts.Topology use
+    basics, extended_real_line, ordered_monoids, orders, semirings, sets, topological_spaces
+from mathlib.Logic.Encodable.Basic use Encodable-countable
 from mathlib.MeasureTheory.Constructions.Polish.Basic use
-    StandardBorelSpace, StandardBorelSpace-measurable_eq
-from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic use
-    ae-eq-cond_exp_of_forall_set_integral-eq, cond_exp, cond_exp_congr_ae-trim
-from mathlib.MeasureTheory.Function.ConditionalExpectation.Indicator use
-    cond_exp-restrict-ae-eq-restrict
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ, integrable_congr
-from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
-    AeStronglyMeasurable, AeStronglyMeasurable⟬◌⟭
-from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use
-    StronglyMeasurable, StronglyMeasurable⟬◌⟭
-from mathlib.MeasureTheory.Integral.Bochner.Basic use
-    integral-const, integral-smul-measure, integral_congr_ae, ∫∂, ∫∈∂
-from mathlib.MeasureTheory.Integral.Bochner.Set use integral-indicator-one, set_integral-empty
-use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn
+    StandardBorelSpace-measurable_eq, standard_borel_of_polish
+from mathlib.MeasureTheory.Group.Arithmetic use AddMonoid-measurable_smul_nat₂
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-indicator-const, ∫⁻∂
 from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    measurable-snd, measurable_singleton_class_of_measurable_eq
-from mathlib.MeasureTheory.Measure.Filter use ae-zero
-from mathlib.MeasureTheory.Measure.GiryMonad use ◌∘ₘ◌
-from mathlib.MeasureTheory.Measure.Module use Measure-has_zero
-from mathlib.MeasureTheory.Measure.Real use
-    measure_real-eq-measure_real_iff, measure_real-restrict_apply, measure_real-restrict_apply_self
-from mathlib.MeasureTheory.Measure.Restrict use ae-restrict-le
-from mathlib.MeasureTheory.Measure.Trim use is_finite_measure_trim, trim-eq-map, zero-trim
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, is_finite_measure_restrict, measure-lt-top, measure-ne-top
+    measurable_atom, measurable_singleton_class_of_measurable_eq, mem_of_mem-measurable_atom
+from mathlib.MeasureTheory.MeasurableSpace.Instances use Nat-measurable_space
+from mathlib.MeasureTheory.Measure.CompleteLattice use
+    Measure-is_ordered_add_monoid, Measure-partial_order
+from mathlib.MeasureTheory.Measure.GiryMonad use Measure-measurable_add₂, Measure-measurable_space
+from mathlib.MeasureTheory.Measure.Module use
+    Measure-add_comm_monoid, Measure-has_zero, Measure-subsingleton
+use mathlib.MeasureTheory.Measure.OuterMeasure.OuterMeasure
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
 from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
-    IsZeroOrProbabilityMeasure-to_is_finite_measure
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use
-    IsFiniteMeasure-to_sigma_finite, sfinite_of_sigma_finite
-use mathlib.Order.Filter.Basic.EventuallyEq
-use mathlib.Order.Filter.Defs.Filter
+    IsProbabilityMeasure, IsZeroOrProbabilityMeasure, IsZeroOrProbabilityMeasure-mere,
+    is_zero_or_probability_measure_of_probability, is_zero_or_probability_measure_zero,
+    measure-univ, prob_le-one
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SFinite
+use mathlib.MeasureTheory.Measure.Typeclasses.SFinite.SFinite
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty, measure_mono
+use mathlib.Order.Basic.PartialOrder
+from mathlib.Order.Bounds.Basic use i_sup_of_empty', s_sup-empty
+from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_sup-const
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, MonoidWithZero-to_monoid,
-    NegZeroClass-to_zero
-from mathlib.Prelude.Analysis use
-    InnerProductSpace-to_normed_space, NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedSpace, NormedSpace-to_module, Real-field,
-    Real-normed_add_comm_group, Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space,
-    enorm-ne-top, ℝ, ‖◌‖
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddLeftMono, AddLeftMono-encodes,
+    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
+    CovariantClass-encodes, NSMul-to_smul, Nat-has_add, Pi-add_comm_monoid, Pi-has_add, add-le-add,
+    add-le-add_right, bot-eq-zero', one-mul, zero-le, zero-ne-one, ∑∈, ∑◌
 from mathlib.Prelude.Base use
-    Coded, Nonempty, Nonemptyᵖ, SMul, ap, ap_proof, by_em, dec, enc, fun_ext, in_all, in_eq,
-    in_refl, in_true, or_elim, or_inr, out_eq, propext, refl, subst, sym, 𝟘, 𝟙, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∙◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝◌, ⟦◌⟧
+    Add, Coded, CoeFun, El, Enc, Mere, Nonempty, SMul, Zero, ap, back, by_em, by_prf, codes, dec,
+    enc, fun_ext, in_all, in_and, in_eq, in_ex, in_left, in_refl, mere, obtain, or_elim, or_inl,
+    or_inr, out_and, out_eq, out_false, recode, refl, subst, sym, Ω, ℕ, ↔-false, ∀ᵖ, ∃, ∃ᵖ, 𝟘, 𝟙,
+    ◌+◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧,
+    ⟪◌⟫
 from mathlib.Prelude.Basic use
-    SemilatticeInf-to_min, Set, Set-has_compl, dite-eq_left_of_eq-true, diteᶜ, id, inf-le_left,
-    inf-le_right, inf_of_le_left, le_rfl, set_of, ◌⁻¹'◌, ｛◌｝ˢ
+    CompleteLattice-to_complete_semilattice_sup, CompleteLinearOrder-to_completely_distrib_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompleteSemilatticeSup-to_order_sup_set, CompletelyDistribLattice-to_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Countable, Denumerable, Denumerable-nat,
+    Denumerable-prod, Denumerable-to_encodable, Equiv-equiv_like-coe, Finite-of_fintype,
+    Finite-to_countable, Finset, Finset-set_like, Fintype, FunLike, Infinite, Infinite-encodes,
+    Injective, IsEmpty, Nat-countable, Nat-decidable_eq, OrderBot, PartialOrder, Pi-partial_order,
+    Set, Subsingleton, Subtype-is_empty, classical_eq, fintype_or_infinite, i_sup-le_iff,
+    ite-eq_left, ite-eq_right, le-i_sup, le_trans, lt_of_le_of_lt, ne_of_lt, if◌then◌else◌, ⨆◌, ｛◌｝ˢ
 from mathlib.Prelude.Measure use
-    BorelSpace-opens_measurable, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
-    MeasurableSet, MeasurableSpace, MeasurableSpace-coded, MeasurableSpace-complete_lattice,
-    MeasurableSpace-has_le, MeasurableSpace-partial_order, Measure, Measure-coded, Measure-fun_like,
-    Measure-fun_like-coe, Measure-outer_measure_class, Real-borel_space, Real-measurable_space, ae,
-    ae-eq_trans, measure_real_def, ∀ᵐ, Measure⟬◌⟭, ◌=ᵐᵖ⟨◌⟩◌, ◌=ᵐ⟨◌⟩◌
-from mathlib.Prelude.Topology use
-    CompleteSpace, EMetricSpace-to_pseudo_emetric_space, Eventually, EventuallyEqᵖ, Eventuallyᵖ,
-    MetrizableSpace-to_pseudo_metrizable_space, TopologicalSpace
-from mathlib.Probability.ConditionalProbability use is_zero_or_probability_measure_cond
-use mathlib.Probability.ConditionalProbability.ProbabilityTheory
+    AeMeasurable, ContinuousAdd-measurable_mul₂, EnnReal-borel_space, EnnReal-measurable_space,
+    Measurable, MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like,
+    Measure-fun_like-coe, Measure-outer_measure_class, measurable_set-singleton
 use mathlib.Probability.Kernel as Up
-from mathlib.Probability.Kernel.Composition.MapComap use Kernel-IsMarkovKernel-comap
-from mathlib.Probability.Kernel.Composition.MeasureCompProd use ◌⊗ᵐ◌
-from mathlib.Probability.Kernel.CondDistrib use
-    aestrongly_measurable-integral-cond_distrib, comp_prod-map-cond_distrib, cond_distrib,
-    cond_distrib-ae-eq-cond_exp, cond_exp-ae-eq-integral-cond_distrib-id,
-    is_markov_kernel_cond_distrib
-from mathlib.Probability.Kernel.Defs use
-    IsFiniteKernel-is_finite_measure, IsMarkovKernel, IsMarkovKernel-mere,
-    IsZeroOrMarkovKernel-is_finite_kernel, Kernel, Kernel-IsFiniteKernel-is_sfinite_kernel,
-    Kernel-coded, Kernel-fun_like, Kernel-fun_like-coe, Kernel-has_zero, ⟦◌⟧ᵏ
-use mathlib.Probability.Kernel.Defs.IsFiniteKernel
-from mathlib.Probability.Kernel.Defs.IsMarkovKernel use
-    is_zero_or_markov_kernel as IsMarkovKernel-is_zero_or_markov_kernel
-use mathlib.Probability.Kernel.Defs.IsZeroOrMarkovKernel
-use mathlib.Tactic.Nontriviality.Core.Nontriviality
-mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use id''
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use id
-pub mod AeStronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
-      StronglyMeasurable-mk, ae-eq-mk, mk, mono, of_Subsingleton_dom
-  pub from mathlib.Probability.Kernel.CondDistrib.AeStronglyMeasurable use
-      comp-snd-map-prod_mk, integral-cond_distrib
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-Fintype, tsum-ite-eq, tsum-zero
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
+    SummationFilter-is_countably_generated_unconditional
+from mathlib.Topology.MetricSpace.Polish use
+    PolishSpace-enn_real, PolishSpace-to_is_completely_metrizable_space
+from mathlib.Topology.Metrizable.CompletelyMetrizable use
+    IsCompletelyMetrizableSpace-to_is_completely_pseudo_metrizable_space
+from mathlib.Topology.Order.Real use EnnReal-t4_space
+from mathlib.Topology.Separation.Regular use T4Space-t3_space
+from std.Logic use ◌≢◌
 mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use to_real, to_real-eq-to_real_iff', to_real-ne-zero
-  pub from mathlib.Basic.EnnReal.Inv.EnnReal use to_real-inv
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use bot, mono, mp, true
-mod Function where
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use diag
-pub mod Integrable where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
-      const, of_Finite, restrict
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use indicator
-  pub from mathlib.Probability.Kernel.CondDistrib.Integrable use
-      comp-snd-map-prod_mk, cond_distrib-ae, integral-cond_distrib, integral-norm-cond_distrib,
-      norm-integral-cond_distrib, to_real-cond_distrib
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-lt-top, one-lt-top
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use add-lt-top, i_sup-zero
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use summable
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use tsum-eq
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-insert
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-empty
+  pub from mathlib.Data.Finset.Insert.Finset use induction, mem-insert_of_mem, mem-insert_self
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Injective where
+  pub from mathlib.Algebra.Group.InjSurj.Injective use add_comm_monoid
+  pub from mathlib.Core.Data.Function.Injective use fold
 mod IsEmpty where
   pub from mathlib.Basic.IsEmpty.Basic.IsEmpty use or-Nonempty
-  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use false
-mod IsMarkovKernel where
-  pub from mathlib.Probability.Kernel.Defs.IsMarkovKernel use is_zero_or_markov_kernel, mk
-
-mod Kernel where
-  pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use map, map_apply'
-  pub from mathlib.Probability.Kernel.Defs.Kernel use Measurable-coe, ext
-  unfoldable pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use comap
-
-  pub mod IsMarkovKernel where
-    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsMarkovKernel use comap
-
-pub mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-to_real
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Measurable use
-      strongly_measurable
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use comap-le, id'', mono
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use id, «unfold»
+  pub from mathlib.Basic.IsEmpty.Defs.IsEmpty use «elim», forall_iff
+mod Measurable where
+  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.Measurable use tsum
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use add, smul
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use indicator, zero
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp, const, «unfold»
   pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
-
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl, univ
-  pub from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSet use
-      generate_from-singleton_iff
-
-mod MeasurableSpace where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.MeasurableSpace use comap, comap-id
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSpace use prod
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSpace use
-      MeasurableSet-generate_from, generate_from
-  pub from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated.MeasurableSpace use
-      generate_from-singleton-le
-
 mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map-id, map-zero
-  pub from mathlib.MeasureTheory.Measure.Module.Measure use eq-zero_of_IsEmpty
-  pub from mathlib.MeasureTheory.Measure.Prod.Measure use snd-map-prod_mk
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
-      restrict, restrict-eq-zero, restrict-restrict, restrict-univ
-  pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
-  pub from mathlib.Probability.Kernel.Composition.MeasureComp.Measure use
-      ae-ae_of_ae-comp, snd-comp_prod
-  pub from mathlib.Probability.Kernel.Composition.MeasureCompProd.Measure use comp_prod-zero_left
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
-
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use zero-le
+  pub from mathlib.MeasureTheory.Measure.GiryMonad.Measure use
+      Measurable-coe, Measurable-of_Measurable-coe
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use coded, ext, ext_iff
+  pub from mathlib.MeasureTheory.Measure.Module.Measure use
+      coe-zero, eq-zero_of_IsEmpty, finset_sum_apply
+  pub from mathlib.MeasureTheory.Measure.Sum.Measure use sum_apply, sum_comm
+  unfoldable pub from mathlib.MeasureTheory.Measure.Sum.Measure use sum
+mod Nonempty where
+  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
+  pub from mathlib.Basic.Denumerable.Nonempty use denumerable
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod PSum where
+  pub from mathlib.Base.Std.Types.PSum use inl-con, inr-con
 mod Set where
   pub from mathlib.Algebra.Notation.Indicator.Set use indicator
-  pub from mathlib.Data.Set.Basic.Set use inter_self, univ-inter
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-inter_self
-  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Basic.Set use eq-empty_of_IsEmpty, subset-univ
+  pub from mathlib.Data.Set.Defs.Set use univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+mod Summable where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use tsum-add
+  pub from mathlib.Topology.Algebra.InfiniteSum.Constructions.Summable use tsum-prod'
+mod Root where
+  pub from mathlib.Algebra.BigOperators.Pi use sum_apply
+  pub from mathlib.Prelude.Base use mere
 
-pub mod StronglyMeasurable where
-  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic.StronglyMeasurable use
-      cond_exp
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable use
-      aestrongly_measurable
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use
-      ae-eq-trim_iff, ae-eq-trim_of_StronglyMeasurable, comp-Measurable, const, mono,
-      of_Subsingleton_dom
-  pub from mathlib.Probability.Kernel.CondDistrib.StronglyMeasurable use integral-cond_distrib
+-- A kernel from a measurable space `α` to another measurable space `β` is a measurable function
+-- `κ : α → Measure β`. The measurable space structure on `Measure β` is given by
+-- `Measure.measurable_space`. A map `κ : α → Measure β` is measurable
+-- iff `(s : Set β) → MeasurableSet s → Measurable (λ a. κ a s)`.
+pub record Kernel {ℓ κ} (α : Type ℓ) (β : Type κ) ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+    ⦃msβ : MeasurableSpace β⦄ : Type (ℓ ⊔ κ) where
+  -- The underlying function of a kernel.
+  pub to_fun : α → Measure β
+  -- A kernel is a measurable map.
+  --
+  -- Do not use this lemma directly. Use `Kernel.measurable` instead.
+  pub measurable'' : Measurable to_fun
 
-pub mod AeStronglyMeasurable where
-  pub comp-snd-map-prod-id {ℓ κ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {F : Type κ} ⦃cF : Coded F⦄ {m : MeasurableSpace Ω₀}
-      ⦃mΩ : MeasurableSpace Ω₀⦄ {μ : Measure⟬ mΩ ⟭} {f : Ω₀ → F} (hm : m ≤ mΩ)
-      ⦃tF : TopologicalSpace F⦄ (hf : AeStronglyMeasurable⟬ mΩ ⟭ f μ)
-      → let instance i = MeasurableSpace.prod m mΩ in
-        AeStronglyMeasurable (λ (x : Ω₀ × Ω₀). f x.1) (Measure.map Function.diag μ)
-  unfolding Function.diag
-  comp-snd-map-prod-id {Ω₀} hm hf =
-      comp-snd-map-prod_mk ⦃mβ = _⦄ (Measurable.aemeasurable ⦃msβ = _⦄ (Measurable.id'' hm)) hf
+pub mod Kernel where
+  instance pub coded {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃msβ : MeasurableSpace β⦄
+      → Coded (Kernel α β)
+  coded = hlevel (codes, Measure.coded)
 
-pub mod Integrable where
-  pub comp-snd-map-prod-id {ℓ κ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {F : Type κ} ⦃cF : Coded F⦄ {m : MeasurableSpace Ω₀}
-      ⦃mΩ : MeasurableSpace Ω₀⦄ {μ : Measure⟬ mΩ ⟭} {f : Ω₀ → F} (hm : m ≤ mΩ)
-      ⦃gF : NormedAddCommGroup F⦄ (hf : Integrable f μ)
-      → Integrable (λ x. f x.1) (Measure.map ⦃msβ = MeasurableSpace.prod m mΩ⦄ Function.diag μ)
-  unfolding Function.diag
-  comp-snd-map-prod-id {Ω₀} hm hf =
-      comp-snd-map-prod_mk ⦃mβ = _⦄ (Measurable.aemeasurable ⦃msβ = _⦄ (Measurable.id'' hm)) hf
+  abbrev pub mk {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      (to_fun : α → Measure β) (measurable' : Measurable to_fun)
+      → Kernel α β
+  mk to_fun measurable' = record { to_fun = to_fun; measurable'' = measurable' }
 
-mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄
-    (μ : Measure⟬ mΩ ⟭) where
-  -- Kernel associated with the conditional expectation with respect to a σ-algebra. The conditional
-  -- expectation of `f` with respect to `m` is μ-almost everywhere equal to
-  -- `λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) λ y. f y`. It is defined as the conditional distribution
-  -- of the identity given the identity, where the second identity is understood as a map from `Ω`
-  -- with the σ-algebra `mΩ` to `Ω` with σ-algebra `m ⊓ mΩ`. We use `m ⊓ mΩ` instead of `m` to
-  -- ensure that it is a sub-σ-algebra of `mΩ`. We then use `Kernel.comap` to get a kernel from `m`
-  -- to `mΩ` instead of from `m ⊓ mΩ` to `mΩ`.
-  unfoldable pub cond_exp_kernel :
-      ⦃fmμ : IsFiniteMeasure μ⦄ (m : MeasurableSpace Ω₀) → Kernel Ω₀ Ω₀ ⦃msα = m⦄
-  cond_exp_kernel m =
-      diteᶜ _
-        (λ h.
-          Kernel.comap ⦃mγ = m⦄ (cond_distrib ⦃neΩ₀ = h⦄ ⦃msβ = m ⊓ mΩ⦄ id id μ) id
-            (Measurable.id'' inf-le_left))
-        λ _. 𝟘
+  pub measurable' {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
+      (s : Kernel α β)
+      → Measurable s.to_fun
+  measurable' s = s.measurable''
 
-  pub cond_exp_kernel_def : ⦃fmμ : IsFiniteMeasure μ⦄ (m : MeasurableSpace Ω₀)
-      → cond_exp_kernel m
-        ≡ diteᶜ
-            (Nonemptyᵖ Ω₀)
-            (λ h.
-              Kernel.comap ⦃mγ = m⦄
-                (cond_distrib ⦃neΩ₀ = h⦄ ⦃msβ = m ⊓ mΩ⦄ id id μ)
-                id
-                (Measurable.id'' inf-le_left))
-            λ _. 𝟘
-  unfolding cond_exp_kernel
-  cond_exp_kernel_def m = refl
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ where
+    pub fun_like-coe-Injective : Injective λ (a : Kernel α β). a.to_fun
+    fun_like-coe-Injective =
+        Injective.fold
+          λ f _ h i. record { to_fun = h i; measurable'' = rw (back h i) f.measurable'' }
 
-  pub cond_exp_kernel-eq : ⦃h : Nonempty Ω₀⦄ ⦃fmμ : IsFiniteMeasure μ⦄ (m : MeasurableSpace Ω₀)
-      → cond_exp_kernel m
-        ≡ Kernel.comap ⦃mγ = m⦄
-            (cond_distrib ⦃msβ = m ⊓ mΩ⦄ id id μ)
-            id
-            (Measurable.id'' inf-le_left)
-  cond_exp_kernel-eq ⦃h⦄ m =
-      cond_exp_kernel_def m
-      ∙ dite-eq_left_of_eq-true {dc = Classical.prop_decidable _}
-          (propext (λ _. in_true, λ _. enc h))
+    instance abbrev pub fun_like : FunLike (Kernel α β) α (Measure β)
+    fun_like = record { coe' = λ a. a.to_fun; coe_injective' = fun_like-coe-Injective }
 
-mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m : MeasurableSpace Ω₀} ⦃mΩ : MeasurableSpace Ω₀⦄
-    ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ where
-  pub cond_exp_kernel_apply_eq-cond_distrib :
-      ⦃neΩ₀ : Nonempty Ω₀⦄ {μ : Measure⟬ mΩ ⟭} ⦃fmμ : IsFiniteMeasure μ⦄ {ω : Ω₀}
-      → ⟦ cond_exp_kernel μ m ⟧ ω ≡ ⟦ cond_distrib ⦃msβ = m ⊓ mΩ⦄ id id μ ⟧ ω
-  unfolding DFunLike.coe Kernel.comap
-  cond_exp_kernel_apply_eq-cond_distrib {μ} = rw (cond_exp_kernel-eq μ ⦃fmμ = _⦄ m) refl
+    instance abbrev pub fun_like-coe : CoeFun (Kernel α β)
+    fun_like-coe = record { Arrow = α → Measure β; fn = DFunLike.coe {β = λ _. Measure β} }
 
-  mod _ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ where
-    instance pub is_markov_kernel_cond_exp_kernel : IsMarkovKernel (cond_exp_kernel μ m)
-    is_markov_kernel_cond_exp_kernel =
-        or_elim (IsEmpty.or-Nonempty Ω₀)
-          (λ h. IsMarkovKernel.mk λ a. absurd (IsEmpty.false ⦃i = h⦄ a))
-          λ h.
-            rw (cond_exp_kernel-eq μ ⦃h = h⦄ m) (Kernel.IsMarkovKernel.comap ⦃mα = _⦄ ⦃mγ = _⦄ _ _)
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ (κ : Kernel α β) where
+    pub measurable : Measurable ⟦ κ ⟧
+    unfolding DFunLike.coe
+    measurable = κ.measurable''
 
-    pub comp_prod-trim-cond_exp_kernel : (hm : m ≤ mΩ)
-        → Measure.trim μ hm ⊗ᵐ cond_exp_kernel μ m ≡ Measure.map ⦃msβ = _⦄ Function.diag μ
-    unfolding DFunLike.coe Function.diag Kernel.comap
-    comp_prod-trim-cond_exp_kernel hm =
-        or_elim (IsEmpty.or-Nonempty Ω₀)
-          (λ h.
-            let e : μ ≡ 𝟘 = Measure.eq-zero_of_IsEmpty ⦃empα = h⦄ μ in
-            rw (ap (λ ν. Measure.trim ν hm) e, zero-trim hm, Measure.comp_prod-zero_left, e,
-              Measure.map-zero))
-          λ h.
-            rw (cond_exp_kernel-eq μ ⦃h = h⦄ ⦃fmμ = fmμ⦄ m, trim-eq-map hm)
-              (ap (λ κ. Measure.map ⦃msβ = m⦄ id μ ⊗ᵐ κ)
-                  (Kernel.ext ⦃mα = _⦄ λ a.
-                    ap (λ mm. ⟦ cond_distrib ⦃neΩ₀ = h⦄ ⦃msβ = mm⦄ id id μ ⦃fmμ = fmμ⦄ ⟧ a)
-                      (inf_of_le_left hm))
-                ∙ comp_prod-map-cond_distrib ⦃neΩ₀ = h⦄ ⦃mβ = m⦄ ⦃fmμ = fmμ⦄
-                    (Measurable.aemeasurable ⦃msβ = m⦄ (Measurable.id'' hm)) AeMeasurable.id)
+    pub aemeasurable : {μ : Measure α} → AeMeasurable ⟦ κ ⟧ μ
+    aemeasurable = search (Up.Defs.Kernel.measurable, Measurable.aemeasurable)
 
-    pub cond_exp_kernel-comp-trim : (hm : m ≤ mΩ) → ⟦ cond_exp_kernel μ m ⟧ ∘ₘ Measure.trim μ hm ≡ μ
-    unfolding Function.diag
-    cond_exp_kernel-comp-trim hm =
-        rw (← Measure.snd-comp_prod ⦃mα = m⦄ (Measure.trim μ hm) (cond_exp_kernel μ m),
-            comp_prod-trim-cond_exp_kernel hm)
-          (Measure.snd-map-prod_mk ⦃msβ = _⦄ (Measurable.id'' hm) Measurable.id ∙ Measure.map-id)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ where
+    pub coe-mk : (f : α → Measure β) (hf : Measurable f) → ⟦ mk f hf ⟧ ≡ f
+    unfolding DFunLike.coe
+    coe-mk f hf = refl
 
-pub mod Measurable where
-  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m : MeasurableSpace Ω₀} ⦃mΩ : MeasurableSpace Ω₀⦄
-      ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ where
-    mod _ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ where
-      pub cond_exp_kernel : {s : Set Ω₀} (hs : MeasurableSet s)
-          → Measurable ⦃msα = m⦄ λ ω. ⟦ Up.Condexp.cond_exp_kernel μ m ⟧ᵏ ω s
-      cond_exp_kernel hs = Kernel.Measurable-coe ⦃mα = _⦄ (Up.Condexp.cond_exp_kernel μ m) hs
+    instance abbrev pub has_zero : Zero (Kernel α β)
+    has_zero = record { zero = record { to_fun = 𝟘; measurable'' = Measurable.zero } }
 
-pub mod StronglyMeasurable where
-  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m : MeasurableSpace Ω₀} ⦃mΩ : MeasurableSpace Ω₀⦄
-      ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ where
-    mod _ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ where
-      pub cond_exp_kernel : {s : Set Ω₀} (hs : MeasurableSet s)
-          → StronglyMeasurable⟬ m ⟭ λ ω. ⟦ Up.Condexp.cond_exp_kernel μ m ⟧ᵏ ω s
-      cond_exp_kernel hs = Measurable.strongly_measurable ⦃mα = _⦄ (Measurable.cond_exp_kernel hs)
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ where
+    instance abbrev pub has_add : Add (Kernel α β)
+    has_add = record {
+      add = λ κ η. record {
+        to_fun = ⟦ κ ⟧ + ⟦ η ⟧;
+        measurable'' = unfold DFunLike.coe in Measurable.add κ.measurable'' η.measurable'';
+      };
+    }
 
-  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {F : Type κ} ⦃cF : Coded F⦄ {m : MeasurableSpace Ω₀}
-      ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ where
-    pub integral-cond_exp_kernel' :
-        {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Ω₀ → F} (hf : StronglyMeasurable f)
-        → StronglyMeasurable⟬ m ⊓ mΩ ⟭ λ ω. ∫∂ (⟦ Up.Condexp.cond_exp_kernel μ m ⟧ ω) f
-    integral-cond_exp_kernel' hf =
-        Nontriviality.Subsingleton-or-Nontrivial_elim (λ a. of_Subsingleton_dom ⦃msα = _⦄ ⦃ssα = a⦄)
-          λ a.
-            let instance i = a in
-            simp cond_exp_kernel_apply_eq-cond_distrib (
-              integral-cond_distrib ⦃mβ = _⦄
-                (comp-Measurable ⦃msγ = _⦄ hf (measurable-snd ⦃msα = m ⊓ mΩ⦄)))
+    instance abbrev pub has_smul : SMul ℕ (Kernel α β)
+    has_smul = record {
+      smul = λ n κ. record {
+        to_fun = n • ⟦ κ ⟧;
+        measurable'' =
+            unfold DFunLike.coe in Measurable.smul (Measurable.const {a = n}) κ.measurable'';
+      };
+    }
 
-    pub integral-cond_exp_kernel :
-        {μ : Measure⟬ mΩ ⟭} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Ω₀ → F} (hf : StronglyMeasurable⟬ mΩ ⟭ f)
-        → StronglyMeasurable⟬ m ⟭ λ ω. ∫∂ (⟦ Up.Condexp.cond_exp_kernel μ m ⟧ ω) f
-    integral-cond_exp_kernel hf = mono (integral-cond_exp_kernel' hf) inf-le_left
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ where
+      instance pub is_zero_apply : IsZeroApply (Kernel α β) α (Measure β)
+      unfolding DFunLike.coe
+      is_zero_apply = IsZeroApply.intro λ x. refl
 
-pub mod AeStronglyMeasurable where
-  pub integral-cond_exp_kernel {ℓ κ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {F : Type κ} ⦃cF : Coded F⦄ {m : MeasurableSpace Ω₀}
-      ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃nF : NormedSpace ℝ F⦄ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Ω₀ → F}
-      (hf : AeStronglyMeasurable f μ)
-      → AeStronglyMeasurable (λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) f) μ
-  unfolding Function.diag
-  integral-cond_exp_kernel {Ω₀} {m} ⦃mΩ⦄ {μ} hf =
-      Nontriviality.Subsingleton-or-Nontrivial_elim (λ a. of_Subsingleton_dom ⦃ssα = a⦄)
-        λ a.
-          let instance i = Nontrivial.to_nonempty ⦃ntα = a⦄ in
-          simp cond_exp_kernel_apply_eq-cond_distrib (
-            integral-cond_distrib ⦃mβ = _⦄ (AeMeasurable.id'' μ inf-le_right) AeMeasurable.id
-              (comp-snd-map-prod-id inf-le_right hf))
+      instance pub is_add_apply : IsAddApply (Kernel α β) α (Measure β)
+      unfolding DFunLike.coe
+      is_add_apply = IsAddApply.intro λ f g x. refl
 
-pub aestrongly_measurable-integral-cond_exp_kernel {ℓ κ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {F : Type κ} ⦃cF : Coded F⦄ {m : MeasurableSpace Ω₀}
-    ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃nF : NormedSpace ℝ F⦄ {μ : Measure⟬ mΩ ⟭} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Ω₀ → F}
-    (hf : AeStronglyMeasurable⟬ mΩ ⟭ f μ)
-    → AeStronglyMeasurable⟬ m ⟭ (λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) f) μ
-unfolding DFunLike.coe Function.diag Kernel.comap
-aestrongly_measurable-integral-cond_exp_kernel {Ω₀} {m} ⦃mΩ⦄ {μ} ⦃fmμ⦄ hf =
-    Nontriviality.Subsingleton-or-Nontrivial_elim
-      (λ a. AeStronglyMeasurable.of_Subsingleton_dom ⦃ssα = a⦄)
-      λ a.
-        let instance i = Nontrivial.to_nonempty ⦃ntα = a⦄ in
-        rw (cond_exp_kernel-eq μ ⦃fmμ = fmμ⦄ m) (
-          AeStronglyMeasurable.mono inf-le_left (
-            rw MeasurableSpace.comap-id at (
-              aestrongly_measurable-integral-cond_distrib ⦃mβ = _⦄ ⦃fmμ = fmμ⦄
-                (AeMeasurable.id'' μ {m = m ⊓ mΩ} inf-le_right) AeMeasurable.id
-                (AeStronglyMeasurable.comp-snd-map-prod-id inf-le_right hf))))
+      instance pub is_smul_apply_nat_measure : IsSMulApply ℕ (Kernel α β) α (Measure β)
+      unfolding DFunLike.coe
+      is_smul_apply_nat_measure = IsSMulApply.intro λ f r x. refl
 
-pub mod AeStronglyMeasurable where
-  pub trim-cond_exp_kernel {ℓ κ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {F : Type κ} ⦃cF : Coded F⦄ {m : MeasurableSpace Ω₀}
-      ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃gF : NormedAddCommGroup F⦄
-      {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Ω₀ → F} (hm : m ≤ mΩ)
-      (hf : AeStronglyMeasurable f μ)
-      → ∀ᵐ (Measure.trim μ hm) λ (ω : Ω₀). f =ᵐᵖ⟨ ⟦ cond_exp_kernel μ m ⟧ ω ⟩ mk f hf
-  unfolding EventuallyEqᵖ
-  trim-cond_exp_kernel {Ω₀} hm hf =
-      Measure.ae-ae_of_ae-comp ⦃mα = _⦄ (rw (cond_exp_kernel-comp-trim hm) (ae-eq-mk hf))
+      pub add_comm_monoid-coe-Injective : Injective λ (f : Kernel α β). ⟦ f ⟧
+      unfolding DFunLike.coe
+      add_comm_monoid-coe-Injective = fun_like.coe_injective'
 
-pub mod Integrable where
-  mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {F : Type κ} ⦃cF : Coded F⦄ {m : MeasurableSpace Ω₀}
-      ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ ⦃gF : NormedAddCommGroup F⦄ where
-    pub cond_exp_kernel-ae :
-        {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Ω₀ → F} (hf_int : Integrable f μ)
-        → ∀ᵐ μ λ (ω : Ω₀). Integrableᵖ f (⟦ cond_exp_kernel μ m ⟧ ω)
-    unfolding DFunLike.coe Function.diag Kernel.comap
-    cond_exp_kernel-ae {μ} hf_int =
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ a.
-            subst (λ p. Eventually p (ae μ))
-              (fun_ext λ ω.
-                propext
-                  (λ _.
-                      of_Finite ⦃finα = Finite.of_subsingleton ⦃ssα = a⦄⦄
-                        ⦃fmμ = IsFiniteKernel.is_finite_measure ⦃mα = _⦄
-                          ⦃fkκ = IsZeroOrMarkovKernel.is_finite_kernel ⦃mα = _⦄
-                            ⦃h = IsMarkovKernel.is_zero_or_markov_kernel ⦃mα = _⦄
-                              ⦃h = is_markov_kernel_cond_exp_kernel ⦃fmμ = _⦄⦄⦄⦄
-                          ω⦄,
-                    λ _. in_true))
-              (Eventually.true _))
-          λ a.
-            let l = Nontrivial.to_nonempty ⦃ntα = a⦄ in
-            rw (cond_exp_kernel-eq _ ⦃h = l⦄) (
-              cond_distrib-ae ⦃neΩ₀ = l⦄ ⦃mβ = _⦄ ⦃fmμ = _⦄ (AeMeasurable.id'' μ inf-le_right)
-                AeMeasurable.id (comp-snd-map-prod-id inf-le_right hf_int))
+      pub add_comm_monoid-zero : ⟦ 𝟘 {α = Kernel α β} ⟧ ≐ 𝟘
+      unfolding DFunLike.coe
+      add_comm_monoid-zero = in_refl
 
-    pub integral-norm-cond_exp_kernel :
-        {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Ω₀ → F} (hf_int : Integrable f μ)
-        → Integrable (λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) λ y. ‖ f y ‖) μ
-    unfolding DFunLike.coe Function.diag Kernel.comap
-    integral-norm-cond_exp_kernel {μ} ⦃fmμ⦄ hf_int =
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ a. of_Finite ⦃finα = Finite.of_subsingleton ⦃ssα = a⦄⦄ ⦃fmμ = fmμ⦄)
-          λ a.
-            let instance i = Nontrivial.to_nonempty ⦃ntα = a⦄ in
-            rw (cond_exp_kernel-eq μ ⦃fmμ = fmμ⦄ m) (
-              integral-norm-cond_distrib ⦃mβ = _⦄ ⦃fmμ = fmμ⦄ (AeMeasurable.id'' μ inf-le_right)
-                AeMeasurable.id (comp-snd-map-prod-id inf-le_right hf_int))
+      pub add_comm_monoid-nsmul : (x : Kernel α β) (n : ℕ) → ⟦ n • x ⟧ ≐ n • ⟦ x ⟧
+      unfolding DFunLike.coe
+      add_comm_monoid-nsmul _ _ = in_refl
 
-    pub norm-integral-cond_exp_kernel :
-        ⦃nF : NormedSpace ℝ F⦄ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Ω₀ → F}
-        (hf_int : Integrable f μ)
-        → Integrable (λ ω. ‖ ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) f ‖) μ
-    unfolding DFunLike.coe Function.diag Kernel.comap
-    norm-integral-cond_exp_kernel {μ} ⦃fmμ⦄ hf_int =
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ a. of_Finite ⦃finα = Finite.of_subsingleton ⦃ssα = a⦄⦄ ⦃fmμ = fmμ⦄)
-          λ a.
-            let instance i = Nontrivial.to_nonempty ⦃ntα = a⦄ in
-            rw (cond_exp_kernel-eq μ ⦃fmμ = fmμ⦄ m) (
-              norm-integral-cond_distrib ⦃mβ = _⦄ ⦃fmμ = fmμ⦄ (AeMeasurable.id'' μ inf-le_right)
-                AeMeasurable.id (comp-snd-map-prod-id inf-le_right hf_int))
+      instance abbrev pub add_comm_monoid : AddCommMonoid (Kernel α β)
+      add_comm_monoid =
+          Injective.add_comm_monoid (λ f. ⟦ f ⟧) add_comm_monoid-coe-Injective add_comm_monoid-zero
+            (recode (FunLike.coe-add {F = Kernel α β} {α = α} {β = Measure β}))
+            add_comm_monoid-nsmul
 
-    pub integral-cond_exp_kernel :
-        ⦃nF : NormedSpace ℝ F⦄ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {f : Ω₀ → F}
-        (hf_int : Integrable f μ)
-        → Integrable (λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) f) μ
-    unfolding DFunLike.coe Function.diag Kernel.comap
-    integral-cond_exp_kernel {μ} ⦃fmμ⦄ hf_int =
-        Nontriviality.Subsingleton-or-Nontrivial_elim
-          (λ a. of_Finite ⦃finα = Finite.of_subsingleton ⦃ssα = a⦄⦄ ⦃fmμ = fmμ⦄)
-          λ a.
-            let instance i = Nontrivial.to_nonempty ⦃ntα = a⦄ in
-            rw (cond_exp_kernel-eq μ ⦃fmμ = fmμ⦄ m) (
-              integral-cond_distrib ⦃mβ = _⦄ ⦃fmμ = fmμ⦄ (AeMeasurable.id'' μ inf-le_right)
-                AeMeasurable.id (comp-snd-map-prod-id inf-le_right hf_int))
+      pub partial_order-inj : Injective (⟦◌⟧ {F = Kernel α β})
+      unfolding DFunLike.coe
+      partial_order-inj = fun_like.coe_injective'
 
-  pub to_real-cond_exp_kernel {ℓ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m : MeasurableSpace Ω₀} ⦃mΩ : MeasurableSpace Ω₀⦄
-      ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {s : Set Ω₀}
-      (hs : MeasurableSet s)
-      → Integrable (λ ω. Measure.real (⟦ cond_exp_kernel μ m ⟧ ω) s) μ
-  unfolding DFunLike.coe Kernel.comap
-  to_real-cond_exp_kernel {Ω₀} {m} ⦃mΩ⦄ {μ} ⦃fmμ⦄ hs =
-      Nontriviality.Subsingleton-or-Nontrivial_elim
-        (λ a. of_Finite ⦃finα = Finite.of_subsingleton ⦃ssα = a⦄⦄ ⦃fmμ = fmμ⦄)
-        λ a.
-          let instance i = Nontrivial.to_nonempty ⦃ntα = a⦄ in
-          rw (cond_exp_kernel-eq μ ⦃fmμ = fmμ⦄ m)
-            (to_real-cond_distrib ⦃mβ = _⦄ ⦃fmμ = fmμ⦄ (AeMeasurable.id'' μ inf-le_right) hs)
+      instance abbrev pub partial_order : PartialOrder (Kernel α β)
+      partial_order = PartialOrder.lift ⟦◌⟧ partial_order-inj
 
-mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m : MeasurableSpace Ω₀} ⦃mΩ : MeasurableSpace Ω₀⦄
-    ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ where
-  pub cond_exp_kernel-ae-eq-cond_exp' : {s : Set Ω₀} (hs : MeasurableSet s)
-      → (λ (ω : Ω₀). Measure.real (⟦ cond_exp_kernel μ m ⟧ ω) s)
-        =ᵐ⟨ μ ⟩ cond_exp (m ⊓ mΩ) μ (Set.indicator s λ _. 𝟙)
-  unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
-  cond_exp_kernel-ae-eq-cond_exp' {s} hs =
-      or_elim (IsEmpty.or-Nonempty Ω₀)
-        (λ he.
-          Filter.univ-mem' {f = mathlib.MeasureTheory.OuterMeasure.Ae.ae μ}
-            λ a. absurd (he.false' a))
-        λ hne.
-          go
-            (fun_ext λ ω.
-              ap (λ k. Measure.real k s) (sym (cond_exp_kernel_apply_eq-cond_distrib ⦃neΩ₀ = hne⦄)))
-            (go2 MeasurableSpace.comap-id (
-              cond_distrib-ae-eq-cond_exp ⦃neΩ₀ = hne⦄ ⦃mβ = m ⊓ mΩ⦄ (Measurable.id'' inf-le_right)
-                Measurable.id hs))
-    where
-      go : {f f' g : Ω₀ → ℝ} → f ≡ f' → f =ᵐ⟨ μ ⟩ g → f' =ᵐ⟨ μ ⟩ g
-      go {g} e h = subst (λ x. x =ᵐ⟨ μ ⟩ g) e h
+    instance pub add_left_mono :
+        ⦃msα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ → AddLeftMono (Kernel α β)
+    unfolding DFunLike.coe ◌≤ᵖ◌
+    add_left_mono = recode (
+        CovariantClass.mk {M = Kernel α β} {μ = ◌+◌} (
+          Covariant.fold λ x y z h.
+            in_all λ a. add-le-add_right {b = ⟦ y ⟧ a} {c = ⟦ z ⟧ a} (dec (h ⬝ a)) (⟦ x ⟧ a)))
 
-      go2 : {k k' : MeasurableSpace Ω₀} {f g : Ω₀ → ℝ}
-          → k ≡ k'
-          → f =ᵐ⟨ μ ⟩ cond_exp k μ g
-          → f =ᵐ⟨ μ ⟩ cond_exp k' μ g
-      go2 {f = f} {g = g} e h = subst (λ k. f =ᵐ⟨ μ ⟩ cond_exp k μ g) e h
+  instance abbrev pub order_bot {ℓ₁ ℓ₂} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+      ⦃msβ : MeasurableSpace β⦄
+      → OrderBot (Kernel α β)
+  order_bot {α} {β} = record {
+    to_bot = record { bot = 𝟘 };
+    bot_le' =
+        unfold ◌≤ᵖ◌ in
+        λ _. in_all λ _.
+          simp (zero_apply {F = Kernel α β} {α = α} {β = Measure β} _) (Measure.zero-le {α = β} _);
+  }
 
-  pub cond_exp_kernel-ae-eq-cond_exp : (hm : m ≤ mΩ) {s : Set Ω₀} (hs : MeasurableSet s)
-      → (λ (ω : Ω₀). Measure.real (⟦ cond_exp_kernel μ m ⟧ ω) s)
-        =ᵐ⟨ μ ⟩ cond_exp m μ (Set.indicator s λ _. 𝟙)
-  cond_exp_kernel-ae-eq-cond_exp hm hs =
-      EventuallyEq.trans (cond_exp_kernel-ae-eq-cond_exp' hs)
-        (rw (inf_of_le_left hm) (EventuallyEq.refl _ _))
+pub from Kernel use
+    coded as Kernel-coded, fun_like as Kernel-fun_like, fun_like-coe as Kernel-fun_like-coe,
+    has_zero as Kernel-has_zero, has_add as Kernel-has_add, has_smul as Kernel-has_smul,
+    is_zero_apply as Kernel-is_zero_apply, is_add_apply as Kernel-is_add_apply,
+    is_smul_apply_nat_measure as Kernel-is_smul_apply_nat_measure,
+    add_comm_monoid as Kernel-add_comm_monoid, partial_order as Kernel-partial_order,
+    add_left_mono as Kernel-add_left_mono, order_bot as Kernel-order_bot
 
-  pub cond_exp_kernel-ae-eq-trim-cond_exp : (hm : m ≤ mΩ) {s : Set Ω₀} (hs : MeasurableSet s)
-      → (λ (ω : Ω₀). Measure.real (⟦ cond_exp_kernel μ m ⟧ ω) s)
-        =ᵐ⟨ Measure.trim μ hm ⟩ cond_exp m μ (Set.indicator s λ _. 𝟙)
-  unfolding Measure.real
-  cond_exp_kernel-ae-eq-trim-cond_exp hm hs =
-      (StronglyMeasurable.ae-eq-trim_iff hm
-          (Measurable.strongly_measurable ⦃mα = _⦄
-            (Measurable.EnnReal-to_real ⦃mα = _⦄ (Measurable.cond_exp_kernel hs)))
-          StronglyMeasurable.cond_exp).1
-        (cond_exp_kernel-ae-eq-cond_exp hm hs)
+abbrev pub ⟦◌⟧ᵏ {ℓ₁ ℓ₂} :
+    {β : Type ℓ₁} {cβ : Coded β} {j : MeasurableSpace β} {α : Type ℓ₂} ⦃cα : Coded α⦄
+    {i : MeasurableSpace α} (κ : Kernel α β ⦃cβ = cβ⦄ ⦃msα = i⦄ ⦃msβ = j⦄)
+    → α
+    → (s : Set β) → ℝ≥0∞
+⟦◌⟧ᵏ {cβ} {j} κ a s = let instance ccβ = cβ in let instance ij = j in ⟦ ⟦ κ ⟧ a ⟧ s
 
-pub cond_distrib_apply_ae-eq-cond_exp_kernel-map {ℓ₁ ℓ₂ ℓ₃} :
-    {Ω₀ : Type ℓ₁} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄
-    {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄ ⦃mβ : MeasurableSpace β⦄
-    ⦃mγ : MeasurableSpace γ⦄ ⦃sbβ : StandardBorelSpace β⦄ ⦃neβ : Nonempty β⦄ {μ : Measure Ω₀}
-    ⦃fmμ : IsFiniteMeasure μ⦄ {X : Ω₀ → β} {Y : Ω₀ → γ} (hX : Measurable X) (hY : Measurable Y)
-    {s : Set β} (hs : MeasurableSet s)
-    → (λ (a : Ω₀). ⟦ cond_distrib X Y μ ⟧ᵏ (Y a) s)
-      =ᵐ⟨ μ ⟩ λ a. ⟦ Kernel.map (cond_exp_kernel μ (MeasurableSpace.comap Y mγ)) X ⟧ᵏ a s
-unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
-cond_distrib_apply_ae-eq-cond_exp_kernel-map ⦃mγ⦄ {μ} {X} {Y} hX hY {s} hs =
-    let k = cond_exp_kernel μ (MeasurableSpace.comap Y mγ) in
-    Filter.mp_mem {f = ae μ}
-      (EventuallyEq.trans {l = ae μ} (cond_distrib-ae-eq-cond_exp hY hX hs) (
-        EventuallyEq.symm {l = ae μ}
-          (cond_exp_kernel-ae-eq-cond_exp (Measurable.comap-le hY) (Measurable.unfold hX s hs))))
-      (Filter.univ-mem' {f = ae μ} λ a. in_all λ h. in_eq (
-        rw (← Kernel.map_apply' ⦃mα = MeasurableSpace.comap Y mγ⦄ k hX a hs) at (
-          (measure_real-eq-measure_real_iff (measure-ne-top _ s) (
-              measure-ne-top (⟦ k ⟧ a) ⦃fmμ = IsFiniteKernel.is_finite_measure ⦃mα = _⦄ a⦄
-                (X ⁻¹' s))).0
-            (out_eq h))))
+pub mod Kernel where
+  pub finset_sum_apply' {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ (I : Finset ι) (κ : ι → Kernel α β) (a : α)
+      (s : Set β)
+      → ⟦ ∑∈ I κ ⟧ᵏ a s ≡ ∑∈ I λ i. ⟦ κ i ⟧ᵏ a s
+  finset_sum_apply' I κ a s = simp (Measure.finset_sum_apply, Root.sum_apply)
 
-mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {F : Type κ} ⦃cF : Coded F⦄ where
-  mod _ {m : MeasurableSpace Ω₀} ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ ⦃cplF : CompleteSpace F⦄ {μ : Measure Ω₀}
-      ⦃fmμ : IsFiniteMeasure μ⦄ where
-    pub cond_exp-ae-eq-integral-cond_exp_kernel' : {f : Ω₀ → F} (hf_int : Integrable f μ)
-        → cond_exp (m ⊓ mΩ) μ f =ᵐ⟨ μ ⟩ λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) f
-    unfolding EventuallyEqᵖ Eventuallyᵖ Filter.copy Set Set.univ ◌∈ᵖ◌
-    cond_exp-ae-eq-integral-cond_exp_kernel' hf_int =
-        or_elim (IsEmpty.or-Nonempty Ω₀)
-          (λ h.
-            let this = Measure.eq-zero_of_IsEmpty ⦃empα = h⦄ μ in
-            simp (this, ae-zero, ap_proof (λ x x'. cond_exp_kernel x ⦃fmμ = x'⦄ m) this fmμ)
-              in_true)
-          λ h.
-            let hX = Measurable.mono Measurable.id le_rfl (inf-le_right {a = m}) in
-            simp (cond_exp_kernel_apply_eq-cond_distrib ⦃neΩ₀ = h⦄)
-              let h' = cond_exp-ae-eq-integral-cond_distrib-id ⦃neΩ₀ = h⦄ ⦃mβ = _⦄ hX hf_int in
-                simp MeasurableSpace.comap-id at h'
+-- A kernel is a Markov kernel if every measure in its image is a probability measure.
+pub record IsMarkovKernel {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
+    {mα : MeasurableSpace α} {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+    : Type ℓ₁ where
+  pub is_probability_measure' : (a : α) → IsProbabilityMeasure (⟦ κ ⟧ a)
 
-    -- The conditional expectation of `f` with respect to a σ-algebra `m` is almost everywhere equal
-    -- to the integral `∫∂ (cond_exp_kernel μ m ω) λ y. f y`.
-    pub cond_exp-ae-eq-integral-cond_exp_kernel :
-        {f : Ω₀ → F} (hm : m ≤ mΩ) (hf_int : Integrable f μ)
-        → cond_exp m μ f =ᵐ⟨ μ ⟩ λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) f
-    cond_exp-ae-eq-integral-cond_exp_kernel hm hf_int = EventuallyEq.symm (
-        EventuallyEq.trans (EventuallyEq.symm (cond_exp-ae-eq-integral-cond_exp_kernel' hf_int))
-          (rw (inf_of_le_left hm) (EventuallyEq.refl _ _)))
+abbrev pub IsMarkovKernelᵖ {ℓ₁ ℓ₂} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {mα : MeasurableSpace α}
+    {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+    → Ω
+IsMarkovKernelᵖ κ = ⟪ IsMarkovKernel κ ⟫
 
-    -- Auxiliary lemma for `cond_exp-ae-eq-trim-integral-cond_exp_kernel`.
-    pub cond_exp-ae-eq-trim-integral-cond_exp_kernel_of_StronglyMeasurable :
-        {f : Ω₀ → F} (hm : m ≤ mΩ) (hf : StronglyMeasurable f) (hf_int : Integrable f μ)
-        → cond_exp m μ f =ᵐ⟨ Measure.trim μ hm ⟩ λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) f
-    cond_exp-ae-eq-trim-integral-cond_exp_kernel_of_StronglyMeasurable hm hf hf_int =
-        StronglyMeasurable.ae-eq-trim_of_StronglyMeasurable hm StronglyMeasurable.cond_exp
-          (StronglyMeasurable.integral-cond_exp_kernel hf)
-          (cond_exp-ae-eq-integral-cond_exp_kernel hm hf_int)
+pub mod IsMarkovKernel where
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
+    mod _ {mα : MeasurableSpace α} {mβ : MeasurableSpace β}
+        {κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄} where
+      instance abbrev pub encodes : Enc (IsMarkovKernel κ)
+      encodes = by_prf λ x _ _. x
 
-    -- The conditional expectation of `f` with respect to a σ-algebra `m` is
-    -- (`Measure.trim μ hm`)-almost everywhere equal to the integral
-    -- `∫∂ (cond_exp_kernel μ m ω) λ y. f y`.
-    pub cond_exp-ae-eq-trim-integral-cond_exp_kernel :
-        {f : Ω₀ → F} (hm : m ≤ mΩ) (hf_int : Integrable f μ)
-        → cond_exp m μ f =ᵐ⟨ Measure.trim μ hm ⟩ λ ω. ∫∂ (⟦ cond_exp_kernel μ m ⟧ ω) f
-    unfolding EventuallyEqᵖ Integrableᵖ
-    cond_exp-ae-eq-trim-integral-cond_exp_kernel hm hf_int =
-        EventuallyEq.trans (cond_exp_congr_ae-trim hm (AeStronglyMeasurable.ae-eq-mk (hf_int ⬝₀))) (
-          EventuallyEq.trans
-            (cond_exp-ae-eq-trim-integral-cond_exp_kernel_of_StronglyMeasurable hm
-              (AeStronglyMeasurable.StronglyMeasurable-mk (hf_int ⬝₀))
-              ((integrable_congr (EventuallyEq.symm (AeStronglyMeasurable.ae-eq-mk (hf_int ⬝₀)))).1
-                hf_int))
-            (Eventually.mono (AeStronglyMeasurable.trim-cond_exp_kernel hm (hf_int ⬝₀))
-              λ _ hω. rw (integral_congr_ae hω) in_refl))
+      instance pub mere : Mere (IsMarkovKernel κ)
+      mere = Root.mere λ x _ _. x
 
-  -- ### Relation between conditional expectation, conditional kernel and the conditional measure.
+      pub mk :
+          (is_probability_measure : (a : α) → IsProbabilityMeasure (⟦ κ ⟧ a)) → IsMarkovKernel κ
+      mk is_probability_measure = record { is_probability_measure' = is_probability_measure }
 
-  pub cond_exp-generate_from-singleton :
-      ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄
-      ⦃cplF : CompleteSpace F⦄ {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {s : Set Ω₀}
-      (hs : MeasurableSet s) {f : Ω₀ → F} (hf : Integrable f μ)
-      → cond_exp (MeasurableSpace.generate_from ｛ s ｝ˢ) μ f
-        =ᵐ⟨ Measure.restrict μ s ⟩ λ _. ∫∂ (ProbabilityTheory.cond μ s) f
-  unfolding ProbabilityTheory.cond
-  cond_exp-generate_from-singleton ⦃mΩ⦄ {μ} {s} hs {f} hf = by_em (⟦ μ ⟧ s ≡ 𝟘) z λ h.
-      let instance sm : SMul ℝ F = record {
-        smul =
-            (DistribMulAction.to_distrib_smul
-              ⦃actMA = (NormedSpace-to_module).to_distrib_mul_action⦄).smul;
-      } in
-      let nr : EnnReal.to_real (⟦ μ ⟧ s) ≢ 𝟘 = EnnReal.to_real-ne-zero.1 (h, measure-ne-top μ s) in
-      let ci : EnnReal.to_real (⟦ μ ⟧ s) • ∫∂ (ProbabilityTheory.cond μ s) f
-          ≡ ∫∂ (Measure.restrict μ s) f =
-        ap (λ r. EnnReal.to_real (⟦ μ ⟧ s) • r)
-          (integral-smul-measure f (⟦ μ ⟧ s ⁻¹)
-            ∙ ap (λ r. r • ∫∂ (Measure.restrict μ s) f) (EnnReal.to_real-inv (⟦ μ ⟧ s)))
-        ∙ smul-inv-smul₀ nr (∫∂ (Measure.restrict μ s) f) in
-      ae-eq_trans
-        (EventuallyEq.symm (
-          cond_exp-restrict-ae-eq-restrict (MeasurableSpace.generate_from-singleton-le hs)
-            (MeasurableSpace.MeasurableSet-generate_from (Set.mem-singleton s)) hf))
-        (EventuallyEq.symm (
-          ae-eq-cond_exp_of_forall_set_integral-eq (MeasurableSpace.generate_from-singleton-le hs)
-            (Integrable.restrict hf)
-            (λ t _ _.
-              (IntegrableOn.const_iff (enorm-ne-top {E = F})).1
-                (or_inr (measure-lt-top (Measure.restrict μ s) t)))
-            (λ t ht _.
-              or_elim (MeasurableSet.generate_from-singleton_iff.0 ht)
-                (λ e.
-                  subst
-                    (λ u.
-                      ∫∈∂ u (Measure.restrict μ s) (λ _. ∫∂ (ProbabilityTheory.cond μ s) f)
-                      ≡ ∫∈∂ u (Measure.restrict μ s) f)
-                    (sym e) (set_integral-empty ∙ sym set_integral-empty))
-                λ e.
-                  or_elim e
-                    (λ e.
-                      subst
-                        (λ u.
-                          ∫∈∂ u (Measure.restrict μ s) (λ _. ∫∂ (ProbabilityTheory.cond μ s) f)
-                          ≡ ∫∈∂ u (Measure.restrict μ s) f)
-                        (sym e)
-                        ((integral-const (∫∂ (ProbabilityTheory.cond μ s) f)
-                            ∙ ap (λ r. r • ∫∂ (ProbabilityTheory.cond μ s) f)
-                                (measure_real-restrict_apply MeasurableSet.univ
-                                  ∙ ap (Measure.real (Measure.restrict μ s)) (Set.univ-inter s)
-                                  ∙ measure_real-restrict_apply_self s
-                                  ∙ mr))
-                          ∙ ci
-                          ∙ ap (λ m. ∫∂ m f)
-                              (sym (
-                                Measure.restrict-restrict hs
-                                ∙ ap (Measure.restrict μ) (Set.inter_self s)))))
-                    λ e.
-                      or_elim e
-                        (λ e.
-                          subst
-                            (λ u.
-                              ∫∈∂ u (Measure.restrict μ s) (λ _. ∫∂ (ProbabilityTheory.cond μ s) f)
-                              ≡ ∫∈∂ u (Measure.restrict μ s) f)
-                            (sym e)
-                            (ap (λ m. ∫∂ m λ _. ∫∂ (ProbabilityTheory.cond μ s) f)
-                                (Measure.restrict-restrict (MeasurableSet.compl hs)
-                                  ∙ ap (Measure.restrict μ) (Set.compl-inter_self s))
-                              ∙ set_integral-empty
-                              ∙ sym (
-                                  ap (λ m. ∫∂ m f)
-                                    (Measure.restrict-restrict (MeasurableSet.compl hs)
-                                      ∙ ap (Measure.restrict μ) (Set.compl-inter_self s))
-                                  ∙ set_integral-empty)))
-                        λ e.
-                          subst
-                            (λ u.
-                              ∫∈∂ u (Measure.restrict μ s) (λ _. ∫∂ (ProbabilityTheory.cond μ s) f)
-                              ≡ ∫∈∂ u (Measure.restrict μ s) f)
-                            (sym e)
-                            (ap (λ m. ∫∂ m λ _. ∫∂ (ProbabilityTheory.cond μ s) f)
-                                Measure.restrict-univ
-                              ∙ (integral-const (∫∂ (ProbabilityTheory.cond μ s) f)
-                                  ∙ ap (λ r. r • ∫∂ (ProbabilityTheory.cond μ s) f)
-                                      (measure_real-restrict_apply MeasurableSet.univ
-                                        ∙ ap (Measure.real μ) (Set.univ-inter s)
-                                        ∙ mr))
-                              ∙ ci
-                              ∙ sym (ap (λ m. ∫∂ m f) Measure.restrict-univ)))
-            (StronglyMeasurable.aestrongly_measurable
-              (StronglyMeasurable.const ⦃msα = MeasurableSpace.generate_from ｛ s ｝ˢ⦄))))
-    where
-      mr : Measure.real μ s ≡ EnnReal.to_real (⟦ μ ⟧ s)
-      mr = unfold Measure.real in refl
+    pub is_probability_measure :
+        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃i : IsMarkovKernel κ⦄
+        (a : α)
+        → IsProbabilityMeasure (⟦ κ ⟧ a)
+    is_probability_measure ⦃i⦄ = i.is_probability_measure'
 
-      z :
-          ⟦ μ ⟧ s ≡ 𝟘
-          → cond_exp (MeasurableSpace.generate_from ｛ s ｝ˢ) μ f
-            =ᵐ⟨ Measure.restrict μ s ⟩ λ _. ∫∂ (ProbabilityTheory.cond μ s) f
-      z h = rw (Measure.restrict-eq-zero.1 h, ae-zero) unfold EventuallyEqᵖ in Eventually.bot
+pub from IsMarkovKernel use encodes as IsMarkovKernel-encodes, mere as IsMarkovKernel-mere
 
-pub cond_exp-Set-generate_from-singleton {ℓ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ {μ : Measure Ω₀}
-    ⦃fmμ : IsFiniteMeasure μ⦄ {s t : Set Ω₀} (hs : MeasurableSet s) (ht : MeasurableSet t)
-    → cond_exp (MeasurableSpace.generate_from ｛ s ｝ˢ) μ (Set.indicator t λ _. 𝟙)
-      =ᵐ⟨ Measure.restrict μ s ⟩ λ (_ : Ω₀). Measure.real (ProbabilityTheory.cond μ s) t
-cond_exp-Set-generate_from-singleton {Ω₀} hs ht =
-    rw (← integral-indicator-one ht)
-      (cond_exp-generate_from-singleton hs (Integrable.indicator (Integrable.const 𝟙) ht))
+-- A class for kernels which are zero or a Markov kernel.
+pub record IsZeroOrMarkovKernel {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
+    {mα : MeasurableSpace α} {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+    : Type 0 where
+  pub eq_zero_or_is_markov_kernel'' : El (κ ≡ᵖ 𝟘 ∨ᵖ IsMarkovKernelᵖ κ)
 
-pub cond_exp_kernel-singleton-ae-eq-cond {ℓ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ ⦃sbΩ₀ : StandardBorelSpace Ω₀⦄
-    {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ {s t : Set Ω₀} (hs : MeasurableSet s)
-    (ht : MeasurableSet t)
-    → ∀ᵐ (Measure.restrict μ s) λ (ω : Ω₀).
-      ⟦ cond_exp_kernel μ (MeasurableSpace.generate_from ｛ s ｝ˢ) ⟧ᵏ ω t
-      ≡ᵖ ⟦ ProbabilityTheory.cond μ s ⟧ t
-unfolding EventuallyEqᵖ Eventuallyᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-cond_exp_kernel-singleton-ae-eq-cond {Ω₀} {μ} {s} {t} hs ht =
-    let g = MeasurableSpace.generate_from ｛ s ｝ˢ in
-    let k = cond_exp_kernel μ g in
-    let c = cond_exp g μ (Set.indicator t λ _. 𝟙) in
-    let F = ae (Measure.restrict μ s) in
-    let this : (λ (ω : Ω₀). Measure.real (⟦ k ⟧ ω) t) =ᵐ⟨ Measure.restrict μ s ⟩ c =
-      ae-restrict-le
-      ⬝ set_of (λ x. Measure.real (⟦ k ⟧ x) t ≡ᵖ c x)
-      ⬝ cond_exp_kernel-ae-eq-cond_exp (MeasurableSpace.generate_from-singleton-le hs) ht in
-    Eventually.mp {f = F} this (
-      Eventually.mono {f = F} (cond_exp-Set-generate_from-singleton hs ht) λ (ω : Ω₀) h1.
-        in_all λ h2. in_eq (
-          (EnnReal.to_real-eq-to_real_iff'
-              (measure-ne-top (⟦ k ⟧ ω) ⦃fmμ = IsFiniteKernel.is_finite_measure ⦃mα = _⦄ ω⦄ t)
-              (measure-ne-top (ProbabilityTheory.cond μ s) t)).0
-            (dec (rw (out_eq h1, measure_real_def (⟦ k ⟧ ω) t, measure_real_def) at h2))))
+abbrev pub IsZeroOrMarkovKernelᵖ {ℓ₁ ℓ₂} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {mα : MeasurableSpace α}
+    {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+    → Ω
+IsZeroOrMarkovKernelᵖ κ = ⟪ IsZeroOrMarkovKernel κ ⟫
+
+pub mod IsZeroOrMarkovKernel where
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
+    mod _ {mα : MeasurableSpace α} {mβ : MeasurableSpace β}
+        {κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄} where
+      instance abbrev pub encodes : Enc (IsZeroOrMarkovKernel κ)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : Mere (IsZeroOrMarkovKernel κ)
+      mere = Root.mere λ x _ _. x
+
+      pub mk :
+          (eq_zero_or_is_markov_kernel' : El (κ ≡ᵖ 𝟘 ∨ᵖ IsMarkovKernelᵖ κ)) → IsZeroOrMarkovKernel κ
+      mk eq_zero_or_is_markov_kernel' = record {
+        eq_zero_or_is_markov_kernel'' = eq_zero_or_is_markov_kernel';
+      }
+
+    pub eq-zero-or-IsMarkovKernel' :
+        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β}
+        ⦃i : IsZeroOrMarkovKernel κ⦄
+        → κ ≡ 𝟘 ∨₁ IsMarkovKernel κ
+    eq-zero-or-IsMarkovKernel' ⦃i⦄ = dec i.eq_zero_or_is_markov_kernel''
+
+    pub intro :
+        {mα : MeasurableSpace α} {mβ : MeasurableSpace β} {κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄}
+        (eq_zero_or_is_markov_kernel' : κ ≡ 𝟘 ∨₁ IsMarkovKernel κ)
+        → IsZeroOrMarkovKernel κ
+    intro eq_zero_or_is_markov_kernel' = mk (enc eq_zero_or_is_markov_kernel')
+
+pub from IsZeroOrMarkovKernel use
+    encodes as IsZeroOrMarkovKernel-encodes, mere as IsZeroOrMarkovKernel-mere
+
+-- A kernel is finite if every measure in its image is finite, with a uniform bound.
+pub record IsFiniteKernel {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
+    {mα : MeasurableSpace α} {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+    : Type 0 where
+  pub exists_univ_le' : El (∃ᵖ λ (C : ℝ≥0∞). C <ᵖ ∞ ∧ᵖ ∀ᵖ λ (a : α). ⟦ κ ⟧ᵏ a Set.univ ≤ᵖ C)
+
+abbrev pub IsFiniteKernelᵖ {ℓ₁ ℓ₂} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {mα : MeasurableSpace α}
+    {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+    → Ω
+IsFiniteKernelᵖ κ = ⟪ IsFiniteKernel κ ⟫
+
+pub mod IsFiniteKernel where
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
+    mod _ {mα : MeasurableSpace α} {mβ : MeasurableSpace β}
+        {κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄} where
+      instance abbrev pub encodes : Enc (IsFiniteKernel κ)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : Mere (IsFiniteKernel κ)
+      mere = Root.mere λ x _ _. x
+
+      pub mk :
+          (exists_univ_le : El (∃ᵖ λ (C : ℝ≥0∞). C <ᵖ ∞ ∧ᵖ ∀ᵖ λ (a : α). ⟦ κ ⟧ᵏ a Set.univ ≤ᵖ C))
+          → IsFiniteKernel κ
+      mk exists_univ_le = record { exists_univ_le' = exists_univ_le }
+
+    pub exists_univ-le :
+        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃i : IsFiniteKernel κ⦄
+        → ∃ λ (C : ℝ≥0∞). C < ∞ × ((a : α) → ⟦ κ ⟧ᵏ a Set.univ ≤ C)
+    exists_univ-le ⦃i⦄ = dec i.exists_univ_le'
+
+    pub intro :
+        {mα : MeasurableSpace α} {mβ : MeasurableSpace β} {κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄}
+        (exists_univ_le : ∃ λ (C : ℝ≥0∞). C < ∞ × ((a : α) → ⟦ κ ⟧ᵏ a Set.univ ≤ C))
+        → IsFiniteKernel κ
+    intro exists_univ_le = mk (enc exists_univ_le)
+
+pub from IsFiniteKernel use encodes as IsFiniteKernel-encodes, mere as IsFiniteKernel-mere
+
+pub eq-zero-or-IsMarkovKernel {ℓ₁ ℓ₂} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+    ⦃mβ : MeasurableSpace β⦄ (κ : Kernel α β) ⦃h : IsZeroOrMarkovKernel κ⦄
+    → κ ≡ 𝟘 ∨₁ IsMarkovKernel κ
+eq-zero-or-IsMarkovKernel κ = IsZeroOrMarkovKernel.eq-zero-or-IsMarkovKernel'
+
+pub mod Kernel where
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
+    -- A constant `C : ℝ≥0∞` such that `C < ∞` for a finite kernel (`Kernel.bound-lt-top κ`) and for
+    -- all `a : α` and `s : Set β`, `κ a s ≤ C` (`Kernel.measure-le-bound κ a s`).
+    unfoldable pub bound :
+        {mα : MeasurableSpace α} {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+        → ℝ≥0∞
+    bound κ = ⨆ λ (a : α). ⟦ κ ⟧ᵏ a Set.univ
+
+    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ where
+      pub bound-lt-top : (κ : Kernel α β) ⦃h : Up.Defs.IsFiniteKernel κ⦄ → bound κ < ∞
+      unfolding bound
+      bound-lt-top κ =
+          obtain Up.Defs.IsFiniteKernel.exists_univ-le
+            λ C hx. lt_of_le_of_lt (i_sup-le_iff.1 hx.1) hx.0
+
+      pub bound-ne-top : (κ : Kernel α β) ⦃fkκ : Up.Defs.IsFiniteKernel κ⦄ → bound κ ≢ ∞
+      bound-ne-top κ = ne_of_lt (bound-lt-top κ)
+
+      pub measure-le-bound : (κ : Kernel α β) (a : α) (s : Set β) → ⟦ κ ⟧ᵏ a s ≤ bound κ
+      unfolding bound
+      measure-le-bound κ a s =
+          le_trans (measure_mono (Set.subset-univ s)) (le-i_sup (λ b. ⟦ ⟦ κ ⟧ b ⟧ Set.univ) a)
+
+      pub bound-eq-zero_of_IsEmpty : ⦃empα : IsEmpty α⦄ (κ : Kernel α β) → bound κ ≡ 𝟘
+      unfolding bound
+      bound-eq-zero_of_IsEmpty κ = i_sup_of_empty' _ ∙ s_sup-empty ∙ bot-eq-zero'
+
+      pub bound-eq-zero_of_IsEmpty' : ⦃empβ : IsEmpty β⦄ (κ : Kernel α β) → bound κ ≡ 𝟘
+      unfolding bound
+      bound-eq-zero_of_IsEmpty' κ =
+          simp (λ (a : α). Subsingleton.elim (⟦ κ ⟧ a) 𝟘, Measure.coe-zero, EnnReal.i_sup-zero)
+
+  pub bound-zero {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄
+      → bound (𝟘 {α = Kernel α β}) ≡ 𝟘
+  unfolding DFunLike.coe bound
+  bound-zero = ap ⨆◌ (fun_ext λ a. refl) ∙ EnnReal.i_sup-zero
+
+instance pub is_finite_kernel_zero {ℓ κ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ (β : Type κ) ⦃cβ : Coded β⦄ ⦃msα : MeasurableSpace α⦄
+    ⦃msβ : MeasurableSpace β⦄
+    → IsFiniteKernel (𝟘 {α = Kernel α β})
+unfolding DFunLike.coe
+is_finite_kernel_zero α β =
+    IsFiniteKernel.intro (∣ (𝟘, (EnnReal.coe-lt-top, λ _. Std.le_refl 𝟘)) ∣₁)
+
+pub mod IsFiniteKernel where
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ where
+    pub add : (κ η : Kernel α β) ⦃fkκ : IsFiniteKernel κ⦄ ⦃fkη : IsFiniteKernel η⦄
+        → IsFiniteKernel (κ + η)
+    unfolding DFunLike.coe
+    add κ η = mk (
+        in_ex (Kernel.bound κ + Kernel.bound η) (
+          in_and (EnnReal.add-lt-top.1 (Kernel.bound-lt-top κ, Kernel.bound-lt-top η)) (
+            in_all λ a.
+              add-le-add (Kernel.measure-le-bound κ a Set.univ)
+                (Kernel.measure-le-bound η a Set.univ))))
+
+    pub of_le : {κ ν : Kernel α β} ⦃hν : IsFiniteKernel ν⦄ (hκν : κ ≤ ν) → IsFiniteKernel κ
+    unfolding ◌≤ᵖ◌
+    of_le {ν} hκν = mk (
+        in_ex (Kernel.bound ν) (
+          in_and (Kernel.bound-lt-top ν) (
+            in_all λ a.
+              le_trans {α = EnnReal} (dec (hκν ⬝ a ⬝ Set.univ))
+                (Kernel.measure-le-bound ν a Set.univ))))
+
+instance pub IsMarkovKernel-is_probability_measure' {ℓ₁ ℓ₂} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+    ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃mkκ : IsMarkovKernel κ⦄ (a : α)
+    → IsProbabilityMeasure (⟦ κ ⟧ a)
+IsMarkovKernel-is_probability_measure' a = IsMarkovKernel.is_probability_measure _
+
+instance pub is_zero_or_markov_kernel_of_nat_kernel {ℓ κ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+    ⦃mβ : MeasurableSpace β⦄
+    → IsZeroOrMarkovKernel (𝟘 {α = Kernel α β})
+is_zero_or_markov_kernel_of_nat_kernel = IsZeroOrMarkovKernel.intro (or_inl refl)
+
+pub mod IsMarkovKernel where
+  instance pub is_zero_or_markov_kernel {ℓ₁ ℓ₂} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃h : IsMarkovKernel κ⦄
+      → IsZeroOrMarkovKernel κ
+  is_zero_or_markov_kernel ⦃h⦄ = IsZeroOrMarkovKernel.intro (or_inr h)
+
+pub from IsMarkovKernel use is_zero_or_markov_kernel as IsMarkovKernel-is_zero_or_markov_kernel
+
+pub mod IsZeroOrMarkovKernel where
+  instance pub is_zero_or_probability_measure {ℓ₁ ℓ₂} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃zomkκ : IsZeroOrMarkovKernel κ⦄ (a : α)
+      → IsZeroOrProbabilityMeasure (⟦ κ ⟧ a)
+  is_zero_or_probability_measure {κ} a =
+      or_elim (eq-zero-or-IsMarkovKernel κ)
+        (λ e.
+          subst (λ k. IsZeroOrProbabilityMeasure (⟦ k ⟧ a)) (sym e)
+            (rw (zero_apply a) is_zero_or_probability_measure_zero))
+        λ h.
+          is_zero_or_probability_measure_of_probability _
+            ⦃pmμ = IsMarkovKernel-is_probability_measure' ⦃mkκ = h⦄ a⦄
+
+pub from IsZeroOrMarkovKernel use
+    is_zero_or_probability_measure as IsZeroOrMarkovKernel-is_zero_or_probability_measure
+
+pub mod IsFiniteKernel where
+  instance pub is_finite_measure {ℓ₁ ℓ₂} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃fkκ : IsFiniteKernel κ⦄ (a : α)
+      → IsFiniteMeasure (⟦ κ ⟧ a)
+  is_finite_measure a = search (Kernel.bound-lt-top, Kernel.measure-le-bound, lt_of_le_of_lt)
+
+pub from IsFiniteKernel use is_finite_measure as IsFiniteKernel-is_finite_measure
+
+pub mod IsZeroOrMarkovKernel where
+  instance pub is_finite_kernel {ℓ₁ ℓ₂} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃h : IsZeroOrMarkovKernel κ⦄
+      → IsFiniteKernel κ
+  is_finite_kernel {α} {β} {κ} ⦃h⦄ =
+      or_elim (eq-zero-or-IsMarkovKernel κ)
+        (λ e. subst IsFiniteKernel (sym e) (is_finite_kernel_zero α β))
+        λ h. IsFiniteKernel.mk (in_ex 𝟙 (in_and EnnReal.one-lt-top (in_all λ a'. prob_le-one)))
+
+pub from IsZeroOrMarkovKernel use is_finite_kernel as IsZeroOrMarkovKernel-is_finite_kernel
+
+pub mod Kernel where
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ where
+    pub bound-eq-one : ⦃neα : Nonempty α⦄ (κ : Kernel α β) ⦃mkκ : IsMarkovKernel κ⦄ → bound κ ≡ 𝟙
+    unfolding bound
+    bound-eq-one κ = ap ⨆◌ (fun_ext λ a. measure-univ) ∙ ci_sup-const
+
+    pub bound-le-one : (κ : Kernel α β) ⦃zomkκ : IsZeroOrMarkovKernel κ⦄ → bound κ ≤ 𝟙
+    bound-le-one κ =
+        or_elim (IsEmpty.or-Nonempty α) (λ e. rw (bound-eq-zero_of_IsEmpty ⦃empα = e⦄ κ) zero-le)
+          λ ne.
+            or_elim (eq-zero-or-IsMarkovKernel κ) (λ z. rw (z, bound-zero) zero-le)
+              λ m. rw (bound-eq-one ⦃neα = ne⦄ κ ⦃mkκ = m⦄) (Std.le_refl _)
+
+    pub ext : {κ η : Kernel α β} (h : (a : α) → ⟦ κ ⟧ a ≡ ⟦ η ⟧ a) → κ ≡ η
+    ext {κ} {η} h = DFunLike.ext κ η h
+
+    pub ext_iff : {κ η : Kernel α β} → κ ≡ η ↔ ((a : α) → ⟦ κ ⟧ a ≡ ⟦ η ⟧ a)
+    ext_iff = (λ e a. ap (λ k. ⟦ k ⟧ a) e, ext)
+
+    pub ext_iff' : {κ η : Kernel α β}
+        → κ ≡ η ↔ ((a : α) (s : Set β) → MeasurableSet s → ⟦ κ ⟧ᵏ a s ≡ ⟦ η ⟧ᵏ a s)
+    ext_iff' = (λ e a. Measure.ext_iff.0 (ext_iff.0 e a), λ f. ext λ a. Measure.ext (f a))
+
+    pub ext_fun :
+        {κ η : Kernel α β}
+        (h : (a : α) (f : β → ℝ≥0∞) → Measurable f → ∫⁻∂ (⟦ κ ⟧ a) f ≡ ∫⁻∂ (⟦ η ⟧ a) f)
+        → κ ≡ η
+    ext_fun h = ext λ a. Measure.ext λ s hs.
+        rw (lintegral-indicator-const hs 𝟙, lintegral-indicator-const {α = β} hs 𝟙,
+            one-mul {M = ℝ≥0∞}, one-mul {M = ℝ≥0∞})
+          at (h a (Set.indicator s λ _. 𝟙) (Measurable.indicator Measurable.const hs))
+
+    pub ext_fun_iff : {κ η : Kernel α β}
+        → κ ≡ η ↔ ((a : α) (f : β → ℝ≥0∞) → Measurable f → ∫⁻∂ (⟦ κ ⟧ a) f ≡ ∫⁻∂ (⟦ η ⟧ a) f)
+    ext_fun_iff = (λ e a f _. ap (λ k. ∫⁻∂ (⟦ k ⟧ a) f) e, ext_fun)
+
+  instance pub subsingleton {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ ⦃empβ : IsEmpty β⦄
+      → Subsingleton (Kernel α β)
+  subsingleton = Subsingleton.intro λ κ' η.
+      in_eq
+        (ext λ a. Measure.ext λ s _. rw (Set.eq-empty_of_IsEmpty s, measure-empty, measure-empty))
+
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ where
+    instance pub is_markov_kernel : ⦃empα : IsEmpty α⦄ (κ : Kernel α β) → IsMarkovKernel κ
+    is_markov_kernel κ = IsMarkovKernel.mk λ a. absurd (out_false (IsEmpty.forall_iff.1 tt a))
+
+    instance pub is_zero_or_markov_kernel :
+        ⦃empβ : IsEmpty β⦄ (κ : Kernel α β) → IsZeroOrMarkovKernel κ
+    is_zero_or_markov_kernel κ = IsZeroOrMarkovKernel.mk (in_left (in_eq (
+          ext
+            λ a. Measure.ext λ s _. rw (Set.eq-empty_of_IsEmpty s, measure-empty, measure-empty))))
+
+  pub not-IsMarkovKernel-zero {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ ⦃neα : Nonempty α⦄
+      → ¬ IsMarkovKernel (𝟘 {α = Kernel α β})
+  unfolding DFunLike.coe
+  not-IsMarkovKernel-zero {β} ⦃neα⦄ h =
+      let h1 : ⟦ 𝟘 {α = Measure β} ⟧ Set.univ ≡ 𝟙 =
+        measure-univ ⦃i = IsMarkovKernel.is_probability_measure ⦃i = h⦄ (Nonempty.some neα)⦄ in
+      simp (↔-false (zero-ne-one {α = ℝ≥0∞} ⦃h = NeZero.char_zero_one⦄)) at h1
+
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
+    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ (κ : Kernel α β) where
+      pub Measurable-coe : {s : Set β} (hs : MeasurableSet s) → Measurable λ (a : α). ⟦ κ ⟧ᵏ a s
+      Measurable-coe hs = Measurable.comp (Measure.Measurable-coe hs) (measurable κ)
+
+      pub apply_congr_of_mem-measurable_atom :
+          {y' y : α} (hy' : y' ∈ measurable_atom y) → ⟦ κ ⟧ y' ≡ ⟦ κ ⟧ y
+      unfolding Set Set.singleton ◌∈ᵖ◌
+      apply_congr_of_mem-measurable_atom {y} hy' = Measure.ext λ s hs. dec (
+          mem_of_mem-measurable_atom hy'
+            (Measurable.unfold (Measurable-coe hs) ｛ ⟦ κ ⟧ᵏ y s ｝ˢ
+              (measurable_set-singleton (⟦ κ ⟧ᵏ y s)))
+            in_refl)
+
+      pub eq-zero_of_IsEmpty_left : ⦃h : IsEmpty α⦄ → κ ≡ 𝟘
+      eq-zero_of_IsEmpty_left ⦃h⦄ =
+          ext (IsEmpty.elim h {p = λ x. ⟦ κ ⟧ x ≡ ⟦ 𝟘 {α = Kernel α β} ⟧ x})
+
+      pub eq-zero_of_IsEmpty_right : ⦃empβ : IsEmpty β⦄ → κ ≡ 𝟘
+      eq-zero_of_IsEmpty_right = ext λ a. Measure.eq-zero_of_IsEmpty (⟦ κ ⟧ a) ∙ sym (zero_apply a)
+
+    mod _ {ℓ₃} {ι : Type ℓ₃} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+        ⦃cntι : Countable ι⦄ (κ : ι → Kernel α β) where
+      -- Sum of an indexed family of kernels.
+      unfoldable pub sum : Kernel α β
+      sum = record {
+        to_fun = λ a. Measure.sum λ (n : ι). ⟦ κ n ⟧ a;
+        measurable'' =
+            Measure.Measurable-of_Measurable-coe (λ a. Measure.sum λ (n : ι). ⟦ κ n ⟧ a)
+              λ _ hs. simp (Measure.sum_apply _ hs) (Measurable.tsum λ n. Measurable-coe (κ n) hs);
+      }
+
+      pub sum_apply : (a : α) → ⟦ sum ⟧ a ≡ Measure.sum λ (n : ι). ⟦ κ n ⟧ a
+      unfolding DFunLike.coe sum Measure.sum OuterMeasure.to_measure
+      sum_apply a = refl
+
+      pub sum_apply' :
+          (a : α) {s : Set β} (hs : MeasurableSet s) → ⟦ sum ⟧ᵏ a s ≡ ∑' λ (n : ι). ⟦ κ n ⟧ᵏ a s
+      sum_apply' a hs = simp (Up.Defs.Kernel.sum_apply, Measure.sum_apply)
+
+  pub sum-zero {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃cntι : Countable ι⦄
+      → sum {α = α} {β = β} (λ (_ : ι). 𝟘) ≡ 𝟘
+  unfolding DFunLike.coe
+  sum-zero = ext λ _. Measure.ext λ _ hs. rw (sum_apply' _ _ hs) (simp tsum-zero)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ι : Type ℓ₃}
+      ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ where
+    pub sum_comm : ⦃cntι : Countable ι⦄ (κ : ι → ι → Kernel α β)
+        → sum (λ (n : ι). sum (κ n)) ≡ sum λ (m : ι). sum λ (n : ι). κ n m
+    unfolding DFunLike.coe sum
+    sum_comm κ = ext λ a. Measure.sum_comm λ n m. ⟦ κ n m ⟧ a
+
+    pub sum-Fintype : ⦃ftι : Fintype ι⦄ (κ : ι → Kernel α β) → sum κ ≡ ∑ κ
+    sum-Fintype κ = ext λ a.
+        Measure.ext
+          λ s hs. rw (sum_apply' κ a hs, finset_sum_apply' Finset.univ κ a s, tsum-Fintype)
+
+    pub sum-add :
+        ⦃cntι : Countable ι⦄ (κ η : ι → Kernel α β) → sum (λ (n : ι). κ n + η n) ≡ sum κ + sum η
+    unfolding DFunLike.coe sum
+    sum-add κ η = ext λ a. Measure.ext λ s hs.
+        Measure.sum_apply (λ n. ⟦ κ n + η n ⟧ a) hs
+        ∙ ap (λ f. ∑' f) (fun_ext λ i. refl)
+        ∙ Summable.tsum-add EnnReal.summable EnnReal.summable
+        ∙ sym (simp (λ (μ : ι → Measure β). Measure.sum_apply μ hs) refl)
+
+pub from Kernel use
+    subsingleton as Kernel-subsingleton, is_markov_kernel as Kernel-is_markov_kernel,
+    is_zero_or_markov_kernel as Kernel-is_zero_or_markov_kernel
+
+-- A kernel is s-finite if it can be written as the sum of countably many finite kernels.
+pub record IsSFiniteKernel {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄
+    {mα : MeasurableSpace α} {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+    : Type 0 where
+  pub tsum_finite' :
+      let instance imα = mα in
+      let instance imβ = mβ in
+      El (∃ᵖ λ (κs : ℕ → Kernel α β). ∀ᵖ (λ (n : ℕ). IsFiniteKernelᵖ (κs n)) ∧ᵖ κ ≡ᵖ Kernel.sum κs)
+
+abbrev pub IsSFiniteKernelᵖ {ℓ₁ ℓ₂} :
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {mα : MeasurableSpace α}
+    {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+    → Ω
+IsSFiniteKernelᵖ κ = ⟪ IsSFiniteKernel κ ⟫
+
+pub mod IsSFiniteKernel where
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
+    mod _ {mα : MeasurableSpace α} {mβ : MeasurableSpace β}
+        {κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄} where
+      instance abbrev pub encodes : Enc (IsSFiniteKernel κ)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere : Mere (IsSFiniteKernel κ)
+      mere = Root.mere λ x _ _. x
+
+      pub mk :
+          (tsum_finite : let instance imα = mα in
+            let instance imβ = mβ in
+            El (
+              ∃ᵖ λ (κs : ℕ → Kernel α β).
+                ∀ᵖ (λ (n : ℕ). IsFiniteKernelᵖ (κs n)) ∧ᵖ κ ≡ᵖ Kernel.sum κs))
+          → IsSFiniteKernel κ
+      mk tsum_finite = record { tsum_finite' = tsum_finite }
+
+    pub tsum_finite :
+        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃i : IsSFiniteKernel κ⦄
+        → ∃ λ (κs : ℕ → Kernel α β). ((n : ℕ) → IsFiniteKernel (κs n)) × κ ≡ Kernel.sum κs
+    tsum_finite ⦃i⦄ = dec i.tsum_finite'
+
+    pub intro :
+        {mα : MeasurableSpace α} {mβ : MeasurableSpace β} {κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄}
+        (tsum_finite : let instance imα = mα in
+          let instance imβ = mβ in
+          ∃ λ (κs : ℕ → Kernel α β). ((n : ℕ) → IsFiniteKernel (κs n)) × κ ≡ Kernel.sum κs)
+        → IsSFiniteKernel κ
+    intro tsum_finite = mk (enc tsum_finite)
+
+pub from IsSFiniteKernel use encodes as IsSFiniteKernel-encodes, mere as IsSFiniteKernel-mere
+
+pub mod Kernel where
+  pub mod IsFiniteKernel where
+    instance pub is_sfinite_kernel {ℓ₁ ℓ₂} :
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+        ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃h : Up.Defs.IsFiniteKernel κ⦄
+        → Up.Defs.IsSFiniteKernel κ
+    unfolding DFunLike.coe
+    is_sfinite_kernel {α} {β} {κ} ⦃h⦄ = Up.Defs.IsSFiniteKernel.intro (
+        ∣ (λ n. if n ≡ᵖ 0 then κ else 𝟘,
+          (λ n.
+            by_em (n ≡ 0) (λ e. rw (ite-eq_left (in_eq e) {α = Kernel α β}) h)
+              λ e. rw (ite-eq_right (λ x. e (dec x)) {α = Kernel α β}) (is_finite_kernel_zero α β),
+          ext λ a. Measure.ext λ s hs.
+            rw (sum_apply' _ _ hs)
+              let t : ◌≡◌ {A = ℕ → ℝ≥0∞} (λ n. ⟦ ⟦ if n ≡ᵖ 0 then κ else 𝟘 ⟧ a ⟧ s)
+                    λ i. if i ≡ᵖ 0 then ⟦ ⟦ κ ⟧ a ⟧ s else 𝟘 =
+                  fun_ext λ i.
+                    by_em (i ≡ 0)
+                      (λ e.
+                        rw
+                          (ite-eq_left (in_eq e) {t = κ} {e = 𝟘}, ite-eq_left (in_eq e) {α = ℝ≥0∞}))
+                      λ e. rw (ite-eq_right {c = i ≡ᵖ 0} (λ x. e (dec x)) {t = κ} {e = 𝟘},
+                        ite-eq_right (λ x. e (dec x)) {α = ℝ≥0∞}) in
+                rw (t, tsum-ite-eq {α = ℝ≥0∞} _ _ _))) ∣₁)
+
+  from IsFiniteKernel use is_sfinite_kernel as IsFiniteKernel-is_sfinite_kernel
+
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
+    -- A sequence of finite kernels such that `κ ≡ sum (seq κ)`. See
+    -- `Kernel.is_finite_kernel_seq` and `Kernel.Kernel-sum-seq`.
+    unfoldable pub seq :
+        {mα : MeasurableSpace α} {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+        ⦃h : Up.Defs.IsSFiniteKernel κ⦄
+        → ℕ
+        → Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄
+    seq {mα} {mβ} κ ⦃h⦄ n =
+        let instance imα = mα in
+        let instance imβ = mβ in Exists.choose (enc (Up.Defs.IsSFiniteKernel.tsum_finite ⦃i = h⦄)) n
+
+    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ where
+      pub Kernel-sum-seq : (κ : Kernel α β) ⦃h : Up.Defs.IsSFiniteKernel κ⦄ → sum (seq κ) ≡ κ
+      unfolding seq
+      Kernel-sum-seq κ ⦃h⦄ = sym (
+          out_eq
+            (out_and (
+              Exists.choose_spec {p = λ κs. ∀ᵖ (λ n. IsFiniteKernelᵖ (κs n)) ∧ᵖ κ ≡ᵖ sum κs}
+                (dec h.tsum_finite'))).1)
+
+      pub measure-sum-seq : (κ : Kernel α β) ⦃h : Up.Defs.IsSFiniteKernel κ⦄ (a : α)
+          → Measure.sum (λ (n : ℕ). ⟦ seq κ n ⟧ a) ≡ ⟦ κ ⟧ a
+      measure-sum-seq κ a = rw (← sum_apply (seq κ) a, Kernel-sum-seq κ)
+
+      instance pub is_finite_kernel_seq : (κ : Kernel α β) ⦃h : Up.Defs.IsSFiniteKernel κ⦄ (n : ℕ)
+          → Up.Defs.IsFiniteKernel (seq κ n)
+      unfolding seq
+      is_finite_kernel_seq κ ⦃h⦄ n = dec ((out_and (Exists.choose_spec h.tsum_finite')).0 ⬝ n)
+
+pub from Kernel.IsFiniteKernel use is_sfinite_kernel as Kernel-IsFiniteKernel-is_sfinite_kernel
+pub from Kernel use is_finite_kernel_seq as Kernel-is_finite_kernel_seq
+
+pub mod IsSFiniteKernel where
+  instance pub sfinite {ℓ₁ ℓ₂} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+      ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β} ⦃sfkκ : IsSFiniteKernel κ⦄ (a : α)
+      → SFinite (⟦ κ ⟧ a)
+  sfinite {κ} a = SFinite.intro (
+      ∣ (λ n. ⟦ Kernel.seq κ n ⟧ a, (λ n. IsFiniteKernel.is_finite_measure a,
+        sym (Kernel.measure-sum-seq κ a))) ∣₁)
+
+pub from IsSFiniteKernel use sfinite as IsSFiniteKernel-sfinite
+
+pub mod Kernel where
+  pub mod IsSFiniteKernel where
+    pub add {ℓ₁ ℓ₂} :
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+        ⦃mβ : MeasurableSpace β⦄ (κ η : Kernel α β) ⦃sfkκ : Up.Defs.IsSFiniteKernel κ⦄
+        ⦃sfkη : Up.Defs.IsSFiniteKernel η⦄
+        → Up.Defs.IsSFiniteKernel (κ + η)
+    add κ η = Up.Defs.IsSFiniteKernel.mk (
+        in_ex (λ n. seq κ n + seq η n)
+          (in_and (in_all λ n. enc (Up.Defs.IsFiniteKernel.add (seq κ n) (seq η n)))
+            (rw (sum-add, Kernel-sum-seq κ, Kernel-sum-seq) in_refl)))
+
+    mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ where
+      pub finset_sum :
+          {κs : ι → Kernel α β} (I : Finset ι)
+          (h : (i : ι) → i ∈ I → Up.Defs.IsSFiniteKernel (κs i))
+          → Up.Defs.IsSFiniteKernel (∑∈ I κs)
+      finset_sum {κs} I h =
+          let instance iι = classical_eq {α = ι} in
+          Finset.induction
+            {motive = λ I.
+              ((i : ι) → i ∈ I → Up.Defs.IsSFiniteKernel (κs i))
+              → Up.Defs.IsSFiniteKernel (∑∈ I κs)}
+            (λ _.
+              rw (Finset.sum-empty {ι = ι} {M = Kernel α β} {f = κs})
+                IsFiniteKernel.is_sfinite_kernel)
+            (λ i I hi_not_mem_i h_ind h.
+              rw (Finset.sum-insert {ι = ι} {M = Kernel α β} {s = I} {a = i} {f = κs} hi_not_mem_i)
+                let this = h i (Finset.mem-insert_self i I) in
+                  let this' = h_ind λ j hiI. h j (Finset.mem-insert_of_mem hiI) in
+                  add (κs i) (∑∈ I κs) ⦃sfkκ = this⦄ ⦃sfkη = this'⦄)
+            I h
+
+      pub sum_of_Denumerable :
+          ⦃denι : Denumerable ι⦄ {κs : ι → Kernel α β}
+          (hκs : (n : ι) → Up.Defs.IsSFiniteKernel (κs n))
+          → Up.Defs.IsSFiniteKernel (sum κs)
+      sum_of_Denumerable {κs} hκs =
+          let e = Equiv.symm (Denumerable.eqv (ι × ℕ)) in
+          Up.Defs.IsSFiniteKernel.intro (
+            ∣ (λ n. seq (κs (⟦ e ⟧ n).0) ⦃h = hκs (⟦ e ⟧ n).0⦄ (⟦ e ⟧ n).1,
+              (λ n. is_finite_kernel_seq (κs (⟦ e ⟧ n).0) ⦃h = hκs (⟦ e ⟧ n).0⦄ (⟦ e ⟧ n).1,
+              let q : sum κs ≡ sum λ (n : ι). sum (seq (κs n) ⦃h = hκs n⦄) = simp Kernel-sum-seq in
+                ext λ a. Measure.ext λ s hs. rw q (
+                  simp (sum_apply' _ _ hs, sum_apply' _ _ hs)
+                    (sym (
+                        Summable.tsum-prod'
+                          (EnnReal.summable {α = ι × ℕ}
+                            {f = λ im. ⟦ ⟦ seq (κs im.0) ⦃h = hκs im.0⦄ im.1 ⟧ a ⟧ s})
+                          λ (_ : ι). EnnReal.summable)
+                      ∙ sym (
+                          Equiv.tsum-eq e
+                            λ im. ⟦ ⟦ seq (κs im.0) ⦃h = hκs im.0⦄ im.1 ⟧ a ⟧ s))))) ∣₁)
+
+  instance pub is_sfinite_kernel_sum {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃cntι : Countable ι⦄ {κs : ι → Kernel α β}
+      ⦃hκs : (n : ι) → Up.Defs.IsSFiniteKernel (κs n)⦄
+      → Up.Defs.IsSFiniteKernel (sum κs)
+  is_sfinite_kernel_sum {ι} {κs} ⦃hκs⦄ = elim (fintype_or_infinite ι) [
+    | PSum.inl-con f ↦
+        subst Up.Defs.IsSFiniteKernel (sym (sum-Fintype ⦃ftι = f⦄ κs))
+          (Kernel.IsSFiniteKernel.finset_sum (Finset.univ ⦃ftα = f⦄) λ i _. hκs i)
+    | PSum.inr-con i ↦
+        let ii : Infinite ι = dec i in
+        dec (
+          Nonempty.cases_on {motive = λ _. IsSFiniteKernelᵖ (sum κs)}
+            (Nonempty.denumerable ι ⦃infα = ii⦄)
+            λ d. enc (Kernel.IsSFiniteKernel.sum_of_Denumerable ⦃denι = d⦄ hκs))
+  ]
+
+pub from Kernel use is_sfinite_kernel_sum as Kernel-is_sfinite_kernel_sum
+
+-- ── rulesets
+pub ruleset fun_prop = (Kernel.measurable)
+
+pub ruleset unmarked = (IsFiniteKernel.add, Kernel.IsSFiniteKernel.add)
+
+pub ruleset simps = (Kernel.bound-eq-zero_of_IsEmpty, Kernel.bound-zero, Kernel.bound-eq-one,
+    Kernel.bound-le-one, Kernel.sum-Fintype, Kernel.bound-eq-zero_of_IsEmpty', Kernel.sum-zero,
+    Kernel.coe-mk)

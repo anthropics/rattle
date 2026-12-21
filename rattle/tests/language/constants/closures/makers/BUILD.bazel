@@ -1,6 +1,11 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+#![dialect(Rust)]
 
-rattle_library(name = "makers")
+pub const ONE: fn() -> u8 = || 1;
+pub const TABLE: &[fn() -> u8] = &[|| 2];
+
+pub const fn four() -> fn() -> u8 {
+    || 4
+}

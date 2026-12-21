@@ -1,135 +1,263 @@
--- Copyright (c) 2026 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
+-- Authors: Johannes Hölzl, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Results about subtraction of finite measures
+-- # Sums of measures
 --
--- ## Main statements
+-- Given `μ : ι → Measure α`, we define `Measure.sum μ` as the measure which to a measurable set `s`
+-- associates `∑' λ i. μ i s`.
 --
--- * `Measure.sub-le_iff_le-add`: for `μ` and `ν` finite measures, `μ - ν ≤ ξ ↔ μ ≤ ξ + ν`. See also
---   `Measure.sub-le_iff_le-add_of_le` for the case where only `ν` is finite, with the additional
---   hypothesis `ν ≤ μ`.
--- * `Measure.with_density-sub`: If `Measure.with_density μ g` is finite, then
---   `Measure.with_density μ (f - g) ≡ Measure.with_density μ f - Measure.with_density μ g`.
+-- ## Tags
+--
+-- measure, sum
 
-from mathlib.Algebra.Order.Sub.Basic use tsub-eq-zero_iff_le
-from mathlib.Algebra.Order.Sub.Defs use le-tsub-add
-from mathlib.Basic.EnnReal.Basic use
-    EnnReal-add_comm_monoid, EnnReal-canonically_ordered_add, EnnReal-coded, EnnReal-has_le,
-    EnnReal-has_sub, EnnReal-linear_order, EnnReal-ordered_sub, EnnReal-partial_order, ℝ≥0∞
-use mathlib.Data.Set.Operations.Set
-from mathlib.MeasureTheory.Constructions.BorelSpace.Real use EnnReal-measurable_sub₂
-use mathlib.MeasureTheory.Group.Arithmetic.Measurable
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-eq-zero_iff
-from mathlib.MeasureTheory.Integral.Lebesgue.Sub use lintegral-sub
-from mathlib.MeasureTheory.Measure.CompleteLattice use
-    Measure-is_ordered_add_monoid, Measure-partial_order
-from mathlib.MeasureTheory.Measure.Decomposition.Hahn use exists_IsHahnDecomposition
-use mathlib.MeasureTheory.Measure.Decomposition.Hahn.IsHahnDecomposition
-from mathlib.MeasureTheory.Measure.Module use Measure-add_comm_monoid
-from mathlib.MeasureTheory.Measure.Restrict use ae-restrict_of_ae, ae-restrict_of_forall_mem
-from mathlib.MeasureTheory.Measure.Sub use Measure-has_sub
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, is_finite_measure_restrict, measure-ne-topᵖ
-from mathlib.MeasureTheory.Measure.WithDensity use
-    restrict-with_density, with_density-add_right, with_density_apply, with_density_mono
-from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, Pi-has_sub, add-add-add_comm, add-le-add, zero-add
+from mathlib.Basic.EnnReal.Basic use EnnReal-add_comm_monoid
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Data.Fintype.BigOperators.Fintype
+from mathlib.Instances.Parts.Topology use
+    basics, extended_real_line, finsets, orders, sets, topological_spaces
+use mathlib.Logic.Function.Basic.Function
+from mathlib.MeasureTheory.MeasurableSpace.Defs use
+    MeasurableSet, MeasurableSpace, MeasurableSpace-coded, MeasurableSpace-complete_lattice,
+    MeasurableSpace-partial_order
+use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
+from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
+from mathlib.MeasureTheory.Measure.MeasureSpaceDef use
+    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class,
+    exists_measurable_superset_forall_eq
+from mathlib.MeasureTheory.Measure.Module use
+    Measure-add_comm_monoid, Measure-has_add, Measure-has_zero
+from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
+use mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet
+from mathlib.MeasureTheory.Measure.OuterMeasure use
+    le-to_measure_apply, le-to_outer_measure-caratheodory, to_measure_apply
+from mathlib.MeasureTheory.OuterMeasure.Ae use ae, ae_iff, measure_congr, ∀ᵐ
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
+from mathlib.Prelude.Algebra use Pi-has_zero, ∑∈, ∑◌
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, U-coded, in_eq, le_of_le_of_eq, obtain, of_false, ×_encodes,
-    Π_encodes, →_encodes, ≡_encodes, 𝟘, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    Bool, Coded, ap, eqv, false, fun_ext, iff_by, obtain, subst, sym, true, Ω, ℕ, ∀ᵖ, 𝟘, ↥◌, ◌+◌,
+    ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, LinearOrder-to_partial_order,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_membership, le_antisymm, le_of_lt,
-    le_rfl, le_trans, not-le, set_of, subset_rfl, ◌ᶜ
-from mathlib.Prelude.Measure use
-    BorelSpace-opens_measurable, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
-    MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
-    Measure-outer_measure_class, ae_of_all, ◌≤ᵐ⟨◌⟩◌
-from mathlib.Prelude.Topology use
-    EventuallyEqᵖ, EventuallyLeᵖ, OrderTopology-to_order_closed_topology
-from mathlib.Topology.MetricSpace.ProperSpace.Real use EnnReal-second_countable_topology
-from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use le
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use compl
+    Bool-fintype, Countable, Equiv-equiv_like-coe, Finset, Fintype, Injective, IsEmpty, Set, cond,
+    funextˢ⁰, le-i_inf, le_antisymm, le_refl, le_trans, set_of, ◌ᶜ, ◌∘◌, ⨆◌
+from mathlib.Prelude.Topology use Eventuallyᵖ, Filter-has_membership, Filter-sup_set
+from mathlib.Solve.Omega use nat_arith
+from mathlib.Topology.Algebra.InfiniteSum.Basic use
+    tsum-Fintype, tsum-empty, tsum-extend-zero, tsum-zero
+use mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv
+use mathlib.Topology.Algebra.InfiniteSum.Basic.Summable
+from mathlib.Topology.Algebra.InfiniteSum.Defs use tsum_along, ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+
+mod Filter where
+  pub from mathlib.Order.Filter.Basic.Filter use mem-i_sup
+  pub from mathlib.Order.Filter.Defs.Filter use ext
+  unfoldable pub from mathlib.Order.Filter.CountableInter.Filter use
+      of_countable_inter, of_countable_union
+
+  pub mod EventuallyEqSet where
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use symm
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-coe-sort
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+
 pub mod Measure where
-  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use le-add_left
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use le_iff, measure-univ-eq-zero
   pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
-      restrict, restrict-add-restrict-compl, restrict-eq-zero, restrict_mono
-  pub from mathlib.MeasureTheory.Measure.Sub.Measure use
-      restrict-sub-eq-restrict-sub-restrict, sub-le_iff_le-add_of_le, sub-le_of_le-add, sub_apply
-  pub from mathlib.MeasureTheory.Measure.WithDensity.Measure use with_density
+  pub from mathlib.MeasureTheory.Measure.Module.Measure use add_apply, coe-zero, finset_sum_apply
+
+mod OuterMeasure where
+  pub from mathlib.MeasureTheory.Measure.OuterMeasure.OuterMeasure use to_measure
+  pub from mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure use le-sum-caratheodory
+  unfoldable pub from mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure use sum
 
 pub mod Measure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
-    pub sub-le_iff_le-add : {μ ν ξ : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-        → μ - ν ≤ ξ ↔ μ ≤ ξ + ν
-    sub-le_iff_le-add {μ} {ν} {ξ} =
-        (λ h. obtain (exists_IsHahnDecomposition μ ν) λ s hs.
-            let m = IsHahnDecomposition.measurable_set hs in
-            let a : restrict μ s ≤ restrict ξ s + restrict ν s =
-              le_trans (IsHahnDecomposition.le_on hs) (le-add_left le_rfl) in
-            let b : restrict μ (s ᶜ) ≤ restrict ξ (s ᶜ) + restrict ν (s ᶜ) =
-              (sub-le_iff_le-add_of_le (IsHahnDecomposition.ge_on_compl hs)).0 (
-                rw (← restrict-sub-eq-restrict-sub-restrict (MeasurableSet.compl m))
-                  (restrict_mono subset_rfl h)) in
-            rw (← restrict-add-restrict-compl {μ = μ} m, ← restrict-add-restrict-compl {μ = ξ} m,
-                ← restrict-add-restrict-compl {μ = ν} m)
-              (le_of_le_of_eq (add-le-add a b) (add-add-add_comm _ _ _ _)),
-          sub-le_of_le-add)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ where
+    -- Sum of an indexed family of measures.
+    unfoldable pub sum : (μ : ι → Measure α) → Measure α
+    sum μ = OuterMeasure.to_measure (OuterMeasure.sum λ (i : ι). (μ i).to_outer_measure) (
+        le_trans (le-i_inf λ (x : ι). le-to_outer_measure-caratheodory (μ x))
+          (OuterMeasure.le-sum-caratheodory λ i. (μ i).to_outer_measure))
 
-    pub with_density-sub_of_le :
-        {μ : Measure α} {f g : α → ℝ≥0∞} ⦃fmμg : IsFiniteMeasure (with_density μ g)⦄
-        (hg : Measurable g) (hgf : g ≤ᵐ⟨ μ ⟩ f)
-        → with_density μ (f - g) ≡ with_density μ f - with_density μ g
-    unfolding EventuallyLeᵖ
-    with_density-sub_of_le {μ} {f} {g} hg hgf = ext λ s hs.
-        rw (sub_apply hs (with_density_mono hgf), with_density_apply (f - g) hs,
-          with_density_apply f hs, with_density_apply _ hs,
-          ← lintegral-sub hg
-            (of_false (simp (← with_density_apply _ hs, measure-ne-topᵖ (with_density μ g) s)))
-            (ae-restrict_of_ae hgf))
+    pub le-sum_apply : (μ : ι → Measure α) (s : Set α) → ∑' (λ (i : ι). ⟦ μ i ⟧ s) ≤ ⟦ sum μ ⟧ s
+    unfolding DFunLike.coe sum OuterMeasure.sum tsum_along
+    le-sum_apply μ s =
+        le-to_measure_apply _
+          (le_trans (le-i_inf λ (x : ι). le-to_outer_measure-caratheodory ⦃ms = mα⦄ (μ x))
+            (OuterMeasure.le-sum-caratheodory λ i. (μ i).to_outer_measure))
+          s
 
-    pub with_density-sub :
-        {μ : Measure α} {f g : α → ℝ≥0∞} ⦃fmμg : IsFiniteMeasure (with_density μ g)⦄
-        (hf : Measurable f) (hg : Measurable g)
-        → with_density μ (f - g) ≡ with_density μ f - with_density μ g
-    unfolding EventuallyEqᵖ EventuallyLeᵖ Set ◌∈ᵖ◌
-    with_density-sub {μ} {f} {g} hf hg =
-        let s = set_of λ (x : α). f x ≤ᵖ g x in
-        let ht : MeasurableSet s = MeasurableSet.le hf hg in
-        let hc = MeasurableSet.compl ht in
-        let D = with_density μ f - with_density μ g in
+    pub sum_apply : {s : Set α} (μ : ι → Measure α) (hs : MeasurableSet s)
+        → ⟦ sum μ ⟧ s ≡ ∑' λ (i : ι). ⟦ μ i ⟧ s
+    unfolding DFunLike.coe sum OuterMeasure.sum tsum_along
+    sum_apply μ hs =
+        to_measure_apply _
+          (le_trans (le-i_inf λ (x : ι). le-to_outer_measure-caratheodory ⦃ms = mα⦄ (μ x))
+            (OuterMeasure.le-sum-caratheodory λ i. (μ i).to_outer_measure))
+          hs
+
+    pub sum_apply₀ : {s : Set α} (μ : ι → Measure α) (hs : NullMeasurableSet s (sum μ))
+        → ⟦ sum μ ⟧ s ≡ ∑' λ (i : ι). ⟦ μ i ⟧ s
+    sum_apply₀ {s} μ hs =
         le_antisymm
-          (rw (← restrict-add-restrict-compl {μ = with_density μ (f - g)} ht,
-              ← restrict-add-restrict-compl {μ = D} ht)
-            let h_zero : restrict (with_density μ (f - g)) s ≡ 𝟘 = restrict-eq-zero.1 (
-                rw (with_density_apply _ ht) (
-                  (lintegral-eq-zero_iff (Measurable.sub hf hg)).1
-                    (ae-restrict_of_forall_mem ht λ x hx. in_eq (tsub-eq-zero_iff_le.1 hx)))) in
-              rw (h_zero, zero-add {M = Measure α} _)
-                let this : restrict (with_density μ (f - g)) (s ᶜ) ≤ restrict D (s ᶜ) =
-                    rw (restrict-sub-eq-restrict-sub-restrict hc) (
-                      simp (restrict-with_density hc)
-                        let this' : IsFiniteMeasure (with_density (restrict μ (s ᶜ)) g) =
-                            rw (← restrict-with_density hc)
-                              (is_finite_measure_restrict (with_density μ g) (s ᶜ)) in
-                          rw
-                            (with_density-sub_of_le ⦃fmμg = this'⦄ hg (
-                              ae-restrict_of_forall_mem hc λ _ hx.
-                                le_of_lt
-                                  (simp (Set.mem-compl_iff, not-le {α = ℝ≥0∞} {a = _}) at hx)))
-                            le_rfl) in
-                  le_trans this (le-add_left le_rfl))
-          (sub-le_of_le-add (
-            rw (← with_density-add_right {μ = μ} (f - g) hg)
-              (with_density_mono (ae_of_all μ λ x. le-tsub-add))))
+          (obtain (NullMeasurableSet.exists_measurable_subset-ae-eq hs) λ t h.
+            let (ts, (tm, ht)) = h in
+            let e : ⟦ sum μ ⟧ s ≡ ∑' (λ (i : ι). ⟦ μ i ⟧ t) =
+              measure_congr (Filter.EventuallyEqSet.symm ht) ∙ sum_apply μ tm in
+            rw e (EnnReal.tsum-le-tsum λ i. measure_mono ts))
+          (le-sum_apply μ s)
+
+    -- For the next theorem, the countability assumption is necessary. For a counterexample,
+    -- consider an uncountable space, with a distinguished point `x₀`, and the sigma-algebra made of
+    -- countable sets not containing `x₀`, and their complements. All points but `x₀` are
+    -- measurable. Consider the sum of the Dirac masses at points different from `x₀`, and
+    -- `s ≡ ｛ x₀ ｝`. For any Dirac mass δ_x, we have δ_x({x₀}) = 0, so ∑_x δ_x({x₀}) = 0. On the
+    -- other hand, the measure ∑_x δ_x gives mass one to each point different from `x₀`, so it gives
+    -- infinite mass to any measurable set containing `x₀` (as such a set is uncountable), and by
+    -- outer regularity one gets (∑_x δ_x)({x₀}) = ∞.
+
+    pub sum_apply_of_Countable :
+        ⦃cntι : Countable ι⦄ (μ : ι → Measure α) (s : Set α) → ⟦ sum μ ⟧ s ≡ ∑' λ (i : ι). ⟦ μ i ⟧ s
+    sum_apply_of_Countable μ s =
+        le_antisymm
+          (obtain (exists_measurable_superset_forall_eq μ s) λ t h.
+            let (hst, (htm, ht)) = h in
+            let e : ∑' (λ (i : ι). ⟦ μ i ⟧ t) ≤ ∑' (λ (i : ι). ⟦ μ i ⟧ s) =
+              subst (λ f. ∑' f ≤ ∑' λ (i : ι). ⟦ μ i ⟧ s) (sym (fun_ext ht)) (le_refl _) in
+            le_trans (measure_mono hst) (rw (sum_apply μ htm) e))
+          (le-sum_apply μ s)
+
+    pub le-sum : (μ : ι → Measure α) (i : ι) → μ i ≤ sum μ
+    le-sum μ i = le_iff.1 λ s hs. rw (sum_apply μ hs) (EnnReal.le-tsum i)
+
+    pub sum_apply_eq-zero : ⦃cntι : Countable ι⦄ {s : Set α} {μ : ι → Measure α}
+        → ⟦ sum μ ⟧ s ≡ 𝟘 ↔ ((i : ι) → ⟦ μ i ⟧ s ≡ 𝟘)
+    sum_apply_eq-zero {s} {μ} = rw (sum_apply_of_Countable μ s) EnnReal.tsum-eq-zero
+
+    pub sum_apply_eq-zeroᵖ : ⦃cntι : Countable ι⦄ {s : Set α} {μ : ι → Measure α}
+        → ⟦ sum μ ⟧ s ≡ᵖ 𝟘 ≡ ∀ᵖ λ (i : ι). ⟦ μ i ⟧ s ≡ᵖ 𝟘
+    sum_apply_eq-zeroᵖ {s} {μ} = eqv (sum_apply_eq-zero {s = s} {μ = μ})
+
+    pub sum_apply_eq-zero' : {s : Set α} {μ : ι → Measure α} (hs : MeasurableSet s)
+        → ⟦ sum μ ⟧ s ≡ 𝟘 ↔ ((i : ι) → ⟦ μ i ⟧ s ≡ 𝟘)
+    sum_apply_eq-zero' {μ} hs = rw (sum_apply μ hs) EnnReal.tsum-eq-zero
+
+    pub sum-eq-zero : {μ : ι → Measure α} → sum μ ≡ 𝟘 ↔ ((i : ι) → μ i ≡ 𝟘)
+    sum-eq-zero {μ} =
+        (λ e i. measure-univ-eq-zero.0 (
+            EnnReal.tsum-eq-zero.0 (sym (sum_apply μ MeasurableSet.univ) ∙ measure-univ-eq-zero.1 e)
+              i),
+          λ h. measure-univ-eq-zero.0 (
+            sum_apply μ MeasurableSet.univ
+            ∙ EnnReal.tsum-eq-zero.1 λ i. measure-univ-eq-zero.1 (h i)))
+
+    pub sum-eq-zeroᵖ : {μ : ι → Measure α} → sum μ ≡ᵖ 𝟘 ≡ ∀ᵖ λ (i : ι). μ i ≡ᵖ 𝟘
+    sum-eq-zeroᵖ {μ} = eqv (sum-eq-zero {μ = μ})
+
+    pub sum-zero : sum (λ (_ : ι). 𝟘) ≡ 𝟘
+    unfolding DFunLike.coe SummationFilter.unconditional
+    sum-zero = ext λ s hs. sum_apply _ hs ∙ tsum-zero
+
+    pub ae-sum_iff : ⦃cntι : Countable ι⦄ {μ : ι → Measure α} {p : α → Ω}
+        → ∀ᵐ (sum μ) (λ (x : α). p x) ↔ ((i : ι) → ∀ᵐ (μ i) λ (x : α). p x)
+    ae-sum_iff =
+        let e = sum_apply_eq-zero in
+        (λ h i. ae_iff.1 (e.0 (ae_iff.0 h) i), λ h. ae_iff.1 (e.1 λ i. ae_iff.0 (h i)))
+
+    pub ae-sum_iff' : {μ : ι → Measure α} {p : α → Ω} (h : MeasurableSet (set_of p))
+        → ∀ᵐ (sum μ) (λ (x : α). p x) ↔ ((i : ι) → ∀ᵐ (μ i) λ (x : α). p x)
+    unfolding Eventuallyᵖ Filter.of_countable_inter Filter.of_countable_union ae
+    ae-sum_iff' {μ} h = iff_by (eqv (sum_apply_eq-zero' {μ = μ} (MeasurableSet.compl h)))
+
+    pub sum-Fintype : ⦃ftι : Fintype ι⦄ (μ : ι → Measure α) → sum μ ≡ ∑ μ
+    sum-Fintype μ =
+        ext λ s hs. sum_apply μ hs ∙ tsum-Fintype _ ∙ sym (finset_sum_apply Finset.univ μ s)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {ι' : Type ℓ₃}
+      ⦃cι' : Coded ι'⦄ ⦃mα : MeasurableSpace α⦄ (μ : ι → ι' → Measure α) where
+    pub sum-sum : sum (λ (n : ι). sum (μ n)) ≡ sum λ (p : ι × ι'). μ p.0 p.1
+    sum-sum = ext λ s hs.
+        sum_apply (λ n. sum (μ n)) hs
+        ∙ ap (λ f. ∑' f) (fun_ext λ n. sum_apply (μ n) hs)
+        ∙ sym EnnReal.tsum-prod'
+        ∙ sym (sum_apply (λ (p : ι × ι'). μ p.0 p.1) hs)
+
+    pub sum_comm : sum (λ (n : ι). sum (μ n)) ≡ sum λ (m : ι'). sum λ (n : ι). μ n m
+    sum_comm = ext λ s hs.
+        sum_apply _ hs
+        ∙ ap (λ g. ∑' g) (fun_ext λ n. sum_apply (μ n) hs)
+        ∙ EnnReal.tsum_comm
+        ∙ sym (sum_apply _ hs ∙ ap (λ g. ∑' g) (fun_ext λ m. sum_apply (λ n. μ n m) hs))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub sum-coe-Finset {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ (s : Finset ι) (μ : ι → Measure α)
+        → sum (λ (i : ↥ s). μ i.0) ≡ ∑∈ s μ
+    sum-coe-Finset s μ = rw sum-Fintype (Finset.sum-coe-sort s μ)
+
+    pub ae-sum-eq {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃cntι : Countable ι⦄
+        (μ : ι → Measure α)
+        → ae {α = α} (sum μ) ≡ ⨆ λ (i : ι). ae (μ i)
+    unfolding Eventuallyᵖ Set
+    ae-sum-eq {ι} μ = Filter.ext λ x.
+        Iff.trans {B = (i : ι) → ∀ᵐ (μ i) x} (iff_by (eqv (ae-sum_iff {μ = μ} {p = x})))
+          (Iff.symm (iff_by (eqv (Filter.mem-i_sup {x = set_of x} {f = λ i. ae (μ i)}))))
+
+    pub sum-Bool : ⦃mα : MeasurableSpace α⦄ (μ : Bool → Measure α) → sum μ ≡ μ true + μ false
+    sum-Bool μ = rw (sum-Fintype μ, Fintype.sum-Bool μ)
+
+    pub sum-cond :
+        ⦃mα : MeasurableSpace α⦄ (μ ν : Measure α) → sum (λ (b : Bool). cond b μ ν) ≡ μ + ν
+    sum-cond μ ν = sum-Bool _
+
+    pub sum_of_IsEmpty {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃empι : IsEmpty ι⦄ (μ : ι → Measure α)
+        → sum μ ≡ 𝟘
+    sum_of_IsEmpty μ = measure-univ-eq-zero.0 (sum_apply μ MeasurableSet.univ ∙ tsum-empty)
+
+    pub sum-add-sum-compl {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ (s : Set ι) (μ : ι → Measure α)
+        → sum (λ (i : ↥ s). μ i.0) + sum (λ (i : ↥ (s ᶜ)). μ i.0) ≡ sum μ
+    sum-add-sum-compl s μ = ext λ t ht.
+        rw (add_apply, sum_apply (λ (i : ↥ s). μ i.0) ht, sum_apply (λ (i : ↥ (s ᶜ)). μ i.0) ht,
+            sum_apply μ ht)
+          (Summable.tsum-add-tsum-compl EnnReal.summable EnnReal.summable)
+
+    pub sum_congr :
+        ⦃mα : MeasurableSpace α⦄ {μ ν : ℕ → Measure α} (h : (n : ℕ) → μ n ≡ ν n) → sum μ ≡ sum ν
+    sum_congr h = grind (nat_arith, funextˢ⁰)
+
+    pub sum-add-sum {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ (μ ν : ι → Measure α)
+        → sum μ + sum ν ≡ sum λ (n : ι). μ n + ν n
+    sum-add-sum μ ν = ext λ t ht.
+        rw (add_apply, sum_apply μ ht, sum_apply ν ht, sum_apply (λ n. μ n + ν n) ht)
+          (simp add_apply (sym (Summable.tsum-add EnnReal.summable EnnReal.summable)))
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {ι' : Type ℓ₃}
+      ⦃cι' : Coded ι'⦄ ⦃mα : MeasurableSpace α⦄ where
+    pub sum-comp-equiv : (e : ι' ≃ ι) (μ : ι → Measure α) → sum (μ ∘ ⟦ e ⟧) ≡ sum μ
+    sum-comp-equiv e μ =
+        ext λ s hs. rw (sum_apply (μ ∘ ⟦ e ⟧) hs, sum_apply μ hs) (Equiv.tsum-eq e λ n. ⟦ μ n ⟧ s)
+
+    pub sum-extend-zero :
+        {f : ι → ι'} (hf : Injective f) (μ : ι → Measure α) → sum (Function.extend f μ 𝟘) ≡ sum μ
+    sum-extend-zero {f} hf μ = ext λ s hs.
+        rw (sum_apply (Function.extend f μ 𝟘) hs, sum_apply μ hs)
+          let h1 : (λ (y : ι'). ⟦ Function.extend f μ 𝟘 y ⟧ s)
+                ≡ (λ (y : ι'). Function.extend f (λ i. ⟦ μ i ⟧ s) 𝟘 y) =
+              fun_ext λ y.
+                Function.apply_extend (λ (m : Measure α). ⟦ m ⟧ s) f 𝟘 y
+                ∙ ap (λ z. Function.extend f (λ i. ⟦ μ i ⟧ s) z y)
+                    (fun_ext λ x. ap (λ g. g s) coe-zero) in
+            ap (λ z. ∑' z) h1 ∙ tsum-extend-zero hf λ i. ⟦ μ i ⟧ s
+
+-- ── rulesets
+pub ruleset simps = (Measure.sum_apply, Measure.sum-Fintype, Measure.sum_apply_eq-zero,
+    Measure.sum_apply_eq-zeroᵖ, Measure.sum-comp-equiv, Measure.ae-sum-eq, Measure.sum-eq-zero,
+    Measure.sum-eq-zeroᵖ, Measure.sum-zero, Measure.sum_of_IsEmpty, Measure.sum-extend-zero)

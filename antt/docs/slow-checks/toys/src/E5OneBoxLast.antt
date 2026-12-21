@@ -1,10 +1,25 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/5-order.md: one module, in the cheap order: `prod`, which is long to open, is declared before what it meets.
+-- Toy of docs/slow-checks/5-order.md: E5OneBoxLast in the slow order: `prod` is declared after what it meets. `plain`, `one_lemma` and `match_plain` are slow.
 data N : Type 0 where
   z : N
   s : N → N
+
+record Box : Type 0 where
+  elems : N
+
+abbrev univ : Box → N
+univ b = b.elems
+
+abbrev inst : N → Box
+inst n = record { elems = n }
+
+data Case : Type 0 where
+  case : N → Case
+
+abbrev unpack : Case → N
+unpack (case n) = n
 
 infixl 6 ◌+◌
 abbrev ◌+◌ : N → N → N
@@ -21,21 +36,6 @@ loop (s n) x = loop n (s x)
 
 abbrev prod : N → N
 prod x = loop (pow2 14) x
-
-record Box : Type 0 where
-  elems : N
-
-abbrev univ : Box → N
-univ b = b.elems
-
-abbrev inst : N → Box
-inst n = record { elems = n }
-
-data Case : Type 0 where
-  case : N → Case
-
-abbrev unpack : Case → N
-unpack (case n) = n
 
 abbrev packed : N → Case
 packed x = case (prod x)

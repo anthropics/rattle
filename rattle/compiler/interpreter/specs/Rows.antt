@@ -1,14 +1,37 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An aggregate, made from a list of its fields.
+-- The contract of `skip_to`, and what holds from one body to the next.
 
-mod Rows {𝓁} where
-from Prim.Native.Nat use ℕ
-from Rattle.interpreter.types {𝓁} use
-    language-value-Value as Value, language-value-Value-list-back as back
-from Rattle.layout.types use concrete-Concrete as Concrete
-from std.List use List
+mod Skipping {𝓁} where
+from Rattle.interpreter.specs.Holding {𝓁} use CanBegin, CanRun
+from Rattle.interpreter.types use
+    denotation-frame-Frame as Frame, denotation-frame-Label as Label,
+    denotation-frame-Untried as Untried
+from Rattle.layout.specs.Interpreting use Known
+from Rattle.stack.specs.Machine use Contract, Goes
+from Rattle.stack.types use step-Step as Step
+from Rattle.std_lemmas.specs.Owners use into_iter_items
+from RattleGenerated.Prelude use ⊤
+from RattleLemmas.Quantifiers use All
+from std.Bool use Bool
 
-abbrev pub aggregate_of : Concrete → (variant : ℕ) → List Value → (repeats held : ℕ) → Value
-aggregate_of ty variant fields repeats held = Value.Aggregate ty variant (back fields) repeats held
+abbrev pub StillRuns : (old new : Frame) → Type 0
+StillRuns old new = (known : Known) → CanRun known old → CanRun known new
+
+abbrev pub CanTry : Untried → Type 0
+CanTry untried = (known : Known) → All (λ it. CanBegin known it.0) (into_iter_items untried.bodies)
+
+abbrev pub skipping : Contract {0} Frame Label Untried Bool
+skipping = record {
+  Pre = λ _ _. ⊤;
+  Post = λ old _ new _. StillRuns old new;
+  Awaits = λ untried old _ middle _. StillRuns old middle × CanTry untried;
+}
+
+abbrev pub SearchesNext : Frame → Untried → Frame → Step Label Untried Bool → Type 0
+SearchesNext now untried new step =
+    (old : Frame) (label : Label)
+    → StillRuns old now
+    → CanTry untried
+    → Goes skipping old label new step

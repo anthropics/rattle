@@ -1,120 +1,93 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the echo server knows of `write_all`, and assumes of the foreign event loop.
-mod Interface {𝓁} where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
-from RattleAssertions.Shares use Share
-from RattleContracts.Crate {𝓁} use Exports, no_exports
-from RattleContractsTests.Io.Code use run_loop_id, write_all_id
-from RattleContractsTests.Io.Protocol {𝓁} use Wrote
-from RattleContractsTests.Support.Files use Event, has_file
-from RattleContractsTests.Support.Io {𝓁} use FileProtocol, Spells, ftrace
-from RattleDenotation.Intrinsics use as_c_callee
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Syntax use u32
-from RattleLanguage.Target use address_space
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Callee, Pointer, int, ptr
-from RattleOwnership.Atom {𝓁} use has_bytes
-from RattleOwnership.Formula {𝓁} use Formula, Row, fatom, fdeclared, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven, fsome
-from RattleOwnership.Setting {𝓁} use the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use a_usize, int_type, non_null_type, raw_pointer_type, unit_type
-from RattleSep.Statements.Scalars use usize_type
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
-from RattleTriples.Fold use Fold, partial_fold
-from native.List use length
-from std.Bool use false, true
+-- What the echo server promises: its output is always a prefix of its input, which it never writes to.
+mod Protocol {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleContractsTests.Support.Files use Event, input, output, write_error
+from RattleContractsTests.Support.Io {𝓁} use FileProtocol
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none, some
-from std.Path use ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub plainly : ℕ → Callee
-plainly id = record { id = id; generic_args = [] }
+abbrev pub received : List Event → List ℕ
+received [] = []
+received (input zero bytes ∷ rest) = bytes ++ received rest
+received (_ ∷ rest) = received rest
 
--- A buffer that spells some numbers, and the trace so far.
-pub record Sending : Type 0 where
-  pub file : ℕ
-  pub part : Share
-  pub start : Pointer
-  pub numbers : List ℕ
-  pub bytes : Bytes
-  pub so_far : List Event
+abbrev pub sent : List Event → List ℕ
+sent [] = []
+sent (output (suc zero) bytes ∷ rest) = bytes ++ sent rest
+sent (_ ∷ rest) = sent rest
 
-mod _ ⦃D : Declarations⦄ where
-  pub record MaySend (P : FileProtocol) (g : Sending) : Type 0 where
-    pub spells : Spells g.numbers g.bytes
-    pub is_small : length g.numbers < 2 ^ 31
-    pub in_space : g.start.address + length g.numbers < address_space D.target
-    pub on_file : has_file P.files g.file ≡ true
-    -- The run may stop after any write.
-    pub allowed : (done rest : List ℕ) (events : List Event)
-        → done ++ rest ≡ g.numbers
-        → Wrote g.file g.so_far done events
-        → P.Allowed events
+abbrev pub SparesInput : List Event → Type 0
+SparesInput [] = Unit {0}
+SparesInput (output zero _ ∷ _) = ⊥
+SparesInput (write_error zero _ ∷ _) = ⊥
+SparesInput (_ ∷ rest) = SparesInput rest
 
-  abbrev pub write_all_contract : FileProtocol → Contract
-  write_all_contract P = record {
-    parameters = [ int_type u32, raw_pointer_type, usize_type ];
-    result = unit_type;
-    Ghost = Sending;
-    arguments = λ g. [ int u32 (pos g.file), ptr g.start, a_usize (length g.numbers) ];
-    fold = λ _. record partial_fold { may_abort = false };
-    during = λ _. [];
-    Suits = λ _ t. t.owes ≡ [];
-    pre = λ g.
-        fgiven (MaySend P g)
-          (fatom (has_bytes g.part g.start (length g.numbers) g.bytes) ⋆ ftrace P g.so_far);
-    post = λ g _.
-        fatom (has_bytes g.part g.start (length g.numbers) g.bytes)
-        ⋆ fsome ((events : List Event) × Wrote g.file g.so_far g.numbers events) λ z. ftrace P z.0;
-  }
+abbrev pub Echoes : List Event → Type 0
+Echoes events = (waiting : List ℕ) × (sent events ++ waiting ≡ received events) × SparesInput events
 
-  pub data WriteDeclares : Callee → Row → Type (𝓁 + 1) where
-    write_all_declared :
-        (P : FileProtocol) → WriteDeclares (plainly write_all_id) (row_of (write_all_contract P))
+abbrev pub echo : FileProtocol
+echo = record { files = [ 0, 1 ]; Allowed = Echoes }
 
-abbrev pub write_exports : Exports
-write_exports = record no_exports { specs = one_triple_each WriteDeclares }
+-- Some writes to a file, short or failed, lead from one trace to another and send these bytes.
+pub data Wrote (file : ℕ) (before : List Event)
+    : (bytes : List ℕ) (after : List Event) → Type 0 where
+  not_yet : Wrote file before [] before
+  wrote : {done : List ℕ} {events : List Event} (more : List ℕ)
+      → Wrote file before done events
+      → Wrote file before (done ++ more) (events ++ [ output file more ])
+  tried : {done : List ℕ} {events : List Event} (error : ℕ)
+      → Wrote file before done events
+      → Wrote file before done (events ++ [ write_error file error ])
 
--- ---- The event loop may call back any number of times, and does nothing else that a caller can see.
+pub append_assoc : (a b c : List ℕ) → (a ++ b) ++ c ≡ a ++ (b ++ c)
+append_assoc [] b c = refl
+append_assoc (x ∷ a) b c = ap (λ rest. x ∷ rest) (append_assoc a b c)
 
-abbrev pub callback_contract : Fold → Formula → Contract
-callback_contract fold I = record {
-  parameters = [];
-  result = unit_type;
-  Ghost = Unit {0};
-  arguments = λ _. [];
-  fold = λ _. fold;
-  during = λ _. [];
-  Suits = λ _ t. t.owes ≡ [];
-  pre = λ _. I;
-  post = λ _ _. I;
-}
+pub append_nothing : (a : List ℕ) → a ++ [] ≡ a
+append_nothing [] = refl
+append_nothing (x ∷ a) = ap (λ rest. x ∷ rest) (append_nothing a)
 
-abbrev pub unmeasured : Fold → Fold
-unmeasured fold = record fold { measure = none }
+pub received_append : (a b : List Event) → received (a ++ b) ≡ received a ++ received b
+received_append [] b = refl
+received_append (input zero bytes ∷ a) b =
+    ap (λ rest. bytes ++ rest) (received_append a b) ∙ sym (append_assoc bytes _ _)
+received_append (_ ∷ a) b = received_append a b
 
-abbrev pub run_loop_contract : Fold → Formula → Contract
-run_loop_contract fold I = record {
-  parameters = [ non_null_type ];
-  result = unit_type;
-  Ghost = (p : Pointer) × (f : Callee) × (as_c_callee (ptr p) ≡ some f);
-  arguments = λ g. [ ptr g.0 ];
-  fold = λ _. unmeasured fold;
-  during = λ _. [];
-  Suits = λ _ t. t.owes ≡ [];
-  pre = λ g. fdeclared g.1 (row_of (callback_contract fold I)) I;
-  post = λ _ _. I;
-}
+pub sent_append : (a b : List Event) → sent (a ++ b) ≡ sent a ++ sent b
+sent_append [] b = refl
+sent_append (output (suc zero) bytes ∷ a) b =
+    ap (λ rest. bytes ++ rest) (sent_append a b) ∙ sym (append_assoc bytes _ _)
+sent_append (_ ∷ a) b = sent_append a b
 
-pub data Assumed : Callee → Row → Type (𝓁 + 1) where
-  run_loop_assumed : (fold : Fold) (I : Formula)
-      → Assumed (plainly run_loop_id) (row_of (run_loop_contract fold I))
+pub wrote_sends : {before : List Event} (bytes : List ℕ) (after : List Event)
+    → Wrote 1 before bytes after
+    → (sent after ≡ sent before ++ bytes) × (received after ≡ received before)
+wrote_sends _ _ not_yet = (sym (append_nothing _), refl)
+wrote_sends {before} _ _ (wrote {done} {events} more earlier) =
+    let (s, r) = wrote_sends done events earlier in
+    (sent_append events _
+        ∙ (λ i. s i ++ append_nothing more i)
+        ∙ append_assoc (sent before) done more,
+      received_append events _ ∙ append_nothing _ ∙ r)
+wrote_sends _ _ (tried {done} {events} error earlier) =
+    let (s, r) = wrote_sends done events earlier in
+    (sent_append events _ ∙ append_nothing _ ∙ s, received_append events _ ∙ append_nothing _ ∙ r)
 
-abbrev pub foreign_exports : Exports
-foreign_exports = record no_exports { specs = one_triple_each Assumed }
+pub both_spare : (a b : List Event) → SparesInput a → SparesInput b → SparesInput (a ++ b)
+both_spare [] _ _ later = later
+both_spare (output zero _ ∷ _) _ never _ = never
+both_spare (write_error zero _ ∷ _) _ never _ = never
+both_spare (_ ∷ a) b earlier later = both_spare a b earlier later
+
+pub wrote_spares : {before : List Event} (bytes : List ℕ) (after : List Event)
+    → Wrote 1 before bytes after
+    → SparesInput before
+    → SparesInput after
+wrote_spares _ _ not_yet spares = spares
+wrote_spares _ _ (wrote {done} {events} more earlier) spares =
+    both_spare events [ output 1 more ] (wrote_spares done events earlier spares) tt
+wrote_spares _ _ (tried {done} {events} error earlier) spares =
+    both_spare events [ write_error 1 error ] (wrote_spares done events earlier spares) tt

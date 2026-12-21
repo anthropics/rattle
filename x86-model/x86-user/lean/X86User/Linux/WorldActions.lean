@@ -2,109 +2,81 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Linux.External.SignalRecords
-public import X86User.Linux.Mm.FileMap
-public import X86User.Linux.Mm.Stack
-public import X86User.Linux.Signal.Pending
+public import X86.State.Translation
+public import X86User.Machine.Interface
 
-/-! What acts of the world do. -/
+/-! An address space: what the kernel has promised a process, which may be less than it has mapped.
+A frame names a page of storage. It is the same whether the page is in memory, on disk or not yet
+filled, so paging does not change the space. A kernel may give two pages the same frame. -/
 
 @[expose] public section
-namespace X86.User.Linux
+namespace X86.User
 
-/-- Bytes of a file, in the frames of their pages. -/
-def inFrames (frames : (source : Nat) → List Nat) (bytes : Bytes) : Bytes :=
-  bytes.flatMap fun y => (frames (y.1 / pageBytes)).map fun frame =>
-    (frame * pageBytes + y.1 % pageBytes, y.2)
+structure Mapping where
+  frame : Nat
+  (readable writable executable : Bool)
+  /-- An access that is not promised faults, or finds this frame or `frame`. -/
+  lingers : Option Nat
 
-def actionReads : WorldAction → State → Bytes
-  | .fileAccess file old _, x => inFrames (fun source => (x.pageCacheFrame file source).toList) old
-  | _, _ => []
+/-- By page number. -/
+abbrev AddressSpace := Table Nat (Option Mapping)
 
-def State.view (x : State) (i : Nat) (asked : U64) (signo : Signo) : TaskView :=
-  let queue := fun shared => blockable (asked &&& sigset ((x.pending.filter fun g =>
-    isFor (x.task i).tid g && g.processDirected == shared).map (·.signo)))
-  ⟨(x.task i).blocked, asked, queue false, queue true,
-    ((x.nextSignal i (blockable (sigset [signo]))).filter (·.signo == signo)).map siginfoBytes⟩
+def Mapping.allows (m : Mapping) : AccessKind → Bool
+  | .read => m.readable
+  | .write => m.writable
+  | .execute => m.executable
+  | .shadowRead | .shadowWrite => false
 
-/-- In a dying process only the mask counts. -/
-def State.shows (x : State) (i : Nat) (signo : Signo) (found : TaskView) : Bool :=
-  x.tasks.any (·.thread == i) && found.blocked == (x.task i).blocked
-    && (x.dying || found == x.view i found.asked signo)
+def AddressSpace.lookup (space : AddressSpace) (kind : AccessKind) (la : Nat) : Option PAddr :=
+  ((space.get (la / pageBytes)).filter (·.allows kind)).map fun m =>
+    m.frame * pageBytes + la % pageBytes
 
-/-- Linux may have the page mapped with these rights, or free. -/
-def MmState.mayHave (x : MmState) (prot : Option U64) (page : Nat) : Bool :=
-  match x.pages.get page, prot with
-  | none, none => true
-  | none, some _ => !x.surelyUnmapped page && !x.mustFault .read (inBytes page)
-  | some _, none => false
-  | some m, some given =>
-    let found := (mappingOf given 0 .normal).rights
-    if x.rightsExact.get page then m.rights == found else hasFlags m.rights 0#64 found
+/-- A promised access of this kind reaches each of these physical addresses. -/
+def AddressSpace.Permits (space : AddressSpace) (kind : AccessKind) (loc : Loc) : Prop :=
+  ∀ a, a ∈ loc → ∃ la, space.lookup kind la = some a
 
-/-- Linux may have one such mapping at `p`, or a gap. A stack that is `whole` is one mapping. -/
-def MmState.mayShow (x : MmState) (p : PageRange) (prot : Option U64) : Bool :=
-  let s := x.stack
-  p.toList.all (x.mayHave prot)
-    && (prot.isNone || !s.whole || p.disjoint s.pages || (p.first == s.low && p.stop == s.top))
+/-- The frame that lingers at a page. -/
+abbrev AddressSpace.lingering (space : AddressSpace) (page : Nat) : Option Nat :=
+  (space.get page).bind (·.lingers)
 
-def actionFinds : WorldAction → State → Bool
-  | .dropWakes id calm, x =>
-    (x.focus x.spaces (·.pid == id)).all fun y => calm != y.tasks.any (y.signalPending ·.thread)
-  | .take i found signo, x =>
-    found.all ((switchTo i x).shows i signo) && (signo == 0 || (switchTo i x).mayTake i)
-  | .pagingError _ signo _ _, _ => [SIGBUS, SIGSEGV].contains signo
-  | .findPages i a size prot, x =>
-    (x.focus x.spaces (·.threads.contains i)).all (·.mayShow (.of a size) prot)
-  | .wakeOrder _ threads, _ => threads.all fun j => threads.countP (· == j) == 1
-  | _, _ => true
+/-- A load where a frame lingers finds the page's own frame instead of a fault. Any refusal counts
+as not present. -/
+def AddressSpace.translate (space : AddressSpace) (la : U64) (acc : Access) : Translation :=
+  let left := (space.get (la.toNat / pageBytes)).filter (·.lingers.isSome && acc.kind == .read)
+  match space.lookup acc.kind la.toNat, left with
+  | some a, _ => .ok a
+  | none, some m => .ok (m.frame * pageBytes + la.toNat % pageBytes)
+  | none, none => .pageFault .notPresent
 
-def actionWrites : WorldAction → State → Bytes
-  | .fileAccess file _ new, x =>
-    let followers := x.pageCache ++ x.allFiles.filter (·.tracksFile)
-    inFrames (fun source => followers.filterMap (·.frameOf file source)) new
-  | _, _ => []
+/-- No promised access reaches the byte. -/
+def AddressSpace.Unreachable (space : AddressSpace) (a : PAddr) : Prop :=
+  ∀ kind la, space.lookup kind la ≠ some a
 
-/-- An act with a number that is no signal does nothing. -/
-def ifSignal (signo : Signo) (f : State → State) (x : State) : State :=
-  if validSigno signo then f x else x
+/-- Where an access that is not promised may lead: to the frame of its page, or out of the space,
+and then to the frame that lingers there, if one does. -/
+structure AddressSpace.MayMap (space : AddressSpace) (kind : AccessKind) (la : Nat) (a : PAddr) :
+    Prop where
+  refused : space.lookup kind la = none
+  offset : a % pageBytes = la % pageBytes
+  frame : (space.get (la / pageBytes)).map (·.frame) = some (a / pageBytes) ∨
+    space.Unreachable a ∧ ∀ old, space.lingering (la / pageBytes) = some old → old = a / pageBytes
 
-/-- A page is promised no more if it is cut off, or is written and may be a copy. -/
-def applyAction : WorldAction → (atOnce : Bool) → State → State
-  | .signal id g, atOnce => onPid id (ifSignal g.signo (postExternal g atOnce))
-  | .setTimer id timer state, _ => onPid id (setTimer timer state)
-  | .expire id timer state g, atOnce =>
-    onPid id (ifSignal g.signo fun x => postExternal g atOnce (setTimer timer state x))
-  | .dropPick id, _ => onPid id unpick
-  | .dropWakes id calm, _ => onPid id fun x =>
-    { x with spuriouslyWoken := if calm then [] else x.spuriouslyWoken }
-  | .take i _ signo, _ =>
-    let set := blockable (sigset [signo])
-    onProcessOf i (ifSignal signo fun x => noteTaken i (x.nextSignal i set) (dequeueSignal i set x))
-  | .spuriousWake i, atOnce => onProcessOf i fun x =>
-    let woken := { x with spuriouslyWoken := i :: x.spuriouslyWoken }
-    if atOnce then woken else setSigpending i woken
-  | .wakeOrder id threads, _ => onPid id ({ · with wakeFirst := threads })
-  | .lateEnd id, _ => onPid id ({ · with endsLate := true })
-  | .forgetFds id, _ => onPid id fun x =>
-    { x with lowestFds := false, fdLimit := none, openFiles := x.openFiles.lose }
-  | .pagingError i signo code detail, _ => onProcessOf i (forceSignal i signo code detail)
-  | .growStack i a, _ => onProcessOf i (onMm (extendStack (pageOf a)))
-  | .findPages _ _ _ _, _ | .unmodelled, _ => fun x => x
-  | .fileAccess file _ new, _ =>
-    onEachVm (setFilePageStates (fun v => v.file == file && !v.tracksFile) fun _ source old =>
-      if old.settled == .normal && new.any (·.1 / pageBytes == source) then .lost else old)
-  | .truncate file size, _ =>
-    onEachVm (setFilePageStates (·.file == file) fun v source old =>
-      if pagesFor size ≤ᵇ source then .pastEnd
-      else if old != .pastEnd then old else if v.tracksFile then .normal else .lost)
+/-- Consecutive bytes, for one kind of access. -/
+structure Buffer where
+  start : U64
+  size : Nat
+  kind : AccessKind
 
-/-- The values of `atOnce`: a signal may take effect as it arrives, and a wake may be over. -/
-def WorldAction.timings : WorldAction → List Bool
-  | .signal _ _ | .expire _ _ _ _ | .spuriousWake _ => [false, true]
-  | _ => [false]
+abbrev Buffer.word32 (a : U64) (kind : AccessKind) : Buffer := ⟨a, 4, kind⟩
 
-def actionNext (a : WorldAction) (x : State) : List State :=
-  if actionFinds a x then a.timings.map (applyAction a · x) else []
+abbrev Buffer.forStore (a : U64) (bytes : List Byte) : Buffer := ⟨a, bytes.length, .write⟩
 
-end X86.User.Linux
+def Buffer.addresses (x : Buffer) (space : AddressSpace) : List (Option PAddr) :=
+  (List.range' x.start.toNat x.size).map (space.lookup x.kind)
+
+def Buffer.accessible (x : Buffer) (space : AddressSpace) : Bool :=
+  (x.addresses space).all Option.isSome
+
+def Buffer.loc (x : Buffer) (space : AddressSpace) : Loc := (x.addresses space).filterMap fun a => a
+
+end X86.User

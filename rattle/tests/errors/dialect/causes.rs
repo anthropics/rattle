@@ -1,95 +1,67 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: the field `right` of `Pair` doesn't implement `Clone`
+  --> causes.rs:13:12
+   |
+13 |     right: Opaque,
+   |            ^^^^^^
 
-// A message names the type, the field or the variable that is at fault.
+error: the field `1` of `Word` doesn't implement `LoosePartialEq`
+  --> causes.rs:20:14
+   |
+20 |     Word(u8, Option<Opaque>),
+   |              ^^^^^^^^^^^^^^
 
-use std::cell::Cell;
+error: expected `Option<app::Opaque>`, found `Option<app::wire::Opaque>`
+  --> causes.rs:28:5
+   |
+28 |     it
+   |     ^^
 
-struct Opaque;
+error: expected `C::Item::Item`, found `C::Item`
+  --> causes.rs:35:5
+   |
+35 |     it
+   |     ^^
 
-#[derive(Clone)]
-struct Pair {
-    pub left: u8,
-    right: Opaque,
-    pub last: u8,
-}
+error: expected `&mut [u8]`, found `(&str,)`
+  --> causes.rs:39:5
+   |
+39 |     it
+   |     ^^
 
-#[derive(PartialEq)]
-enum Token {
-    End,
-    Word(u8, Option<Opaque>),
-}
+error: `Vec<Option<Opaque>, Global>` doesn't have the method `clone` of `Clone`, since `Opaque` doesn't implement `Clone`
+  --> causes.rs:43:8
+   |
+43 |     it.clone();
+   |        ^^^^^
 
-mod wire {
-    pub struct Opaque;
-}
+error: this needs a type annotation
+  --> causes.rs:63:19
+   |
+63 |     let _picked = Opaque.pick()?;
+   |                   ^^^^^^^^^^^^^^
 
-fn namesakes(it: Option<wire::Opaque>) -> Option<Opaque> {
-    it
-}
+error: this closure captures `tally`, but `&Tally` doesn't implement `Send`, since `Cell<u32>` doesn't implement `Sync`
+  --> causes.rs:77:5
+   |
+77 |     share(|| read(&tally, step));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn associated<C: IntoIterator>(it: C::Item) -> <C::Item as Iterator>::Item
-where
-    C::Item: Iterator,
-{
-    it
-}
+error: this closure changes what it captures, so it isn't `Fn`
+  --> causes.rs:82:5
+   |
+82 |     share(task);
+   |     ^^^^^^^^^^^
 
-fn wide(it: (&str,)) -> &mut [u8] {
-    it
-}
+error: `Opaque` has no method `parts` in scope
+  --> causes.rs:86:34
+   |
+86 |     if let Some((tally, _)) = it.parts() {
+   |                                  ^^^^^
 
-fn method_behind_a_bound(it: Vec<Option<Opaque>>) {
-    it.clone();
-}
+error: `Opaque` has no method `token` in scope
+  --> causes.rs:92:39
+   |
+92 |     if let Token::Word(first, _) = it.token() {
+   |                                       ^^^^^
 
-trait Pick<T> {
-    fn pick(self) -> Option<T>;
-}
-
-impl Pick<u8> for Opaque {
-    fn pick(self) -> Option<u8> {
-        None
-    }
-}
-
-impl Pick<u16> for Opaque {
-    fn pick(self) -> Option<u16> {
-        None
-    }
-}
-
-fn undecided() -> Option<()> {
-    let _picked = Opaque.pick()?;
-    None
-}
-
-struct Tally {
-    next: Option<Box<Tally>>,
-    count: Cell<u32>,
-}
-
-fn read(_tally: &Tally, _step: u32) {}
-
-fn share(_task: impl Fn() + Send) {}
-
-fn capture(step: u32, tally: Tally) {
-    share(|| read(&tally, step));
-}
-
-fn changes(mut count: u32) {
-    let task = move || count += 1;
-    share(task);
-}
-
-fn one_error(it: Opaque) {
-    if let Some((tally, _)) = it.parts() {
-        read(tally, 0);
-    }
-}
-
-fn one_more_error(it: Opaque) {
-    if let Token::Word(first, _) = it.token() {
-        let _: &u8 = first;
-    }
-}
+found 11 errors

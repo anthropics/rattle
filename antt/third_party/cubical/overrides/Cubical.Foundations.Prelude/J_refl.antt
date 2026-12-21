@@ -1,20 +1,44 @@
 -- Modified by Anthropic, 2026-12-13
 
--- J P d refl is coe along  i. P x (λ j. meet (λ _. x) i j)  and meet of a constant line is a
--- stuck composition, not x (Agda reduces refl (i ∧ j) to x; antt has no such equation). The
--- cube J_refl-D deforms that square (k = 0) into the constant one (k = 1) keeping the i = 1 side
--- at x, and a com over it carries J's coercion filler (k = 0) to the constant d (k = 1) —
--- lib/src/Path.antt's path_j_refl, with meet for conn.
-abbrev J_refl-D {ℓ} : {A : Type ℓ} → (x : A) → (k i j : 𝕀) → A
-J_refl-D x = λ k i j.
-    hcom 0 j x [ k = 0 ↦ m. meet (λ k'. x) i m | k = 1 ↦ _. x | i = 0 ↦ _. x | i = 1 ↦ _. x ]
+from cubical.Cubical.Core.Everything use ◌≡◌, meet
 
-abbrev pub J_refl {ℓ ℓ'} :
+-- Agda: transp from ~ k along P (q (i ∨ ~ k)) (comp_path_filler p q (i ∨ ~ k)), i.e. J's coercion
+-- restarted part-way. Here instead one com along a square of points of the singleton type spanned
+-- by the private J_∙-cube above: its k = 0 side is J (p ∙ q)'s own line ((p ∙ q) i, meet (p ∙ q) i), its k = 1
+-- side J p's line (p k', meet p k') followed along i by (q i, comp_path_filler p q i), and its i = 1
+-- side sits at (z, p ∙ q); the cap is J p's coercion filler and the two tubes are the coercion
+-- fillers of the two sides, so the ends are J (p ∙ q) and transport (…) (J p) exactly.
+-- J_∙-cube k i j: the open box over x with those four walls, filled along j (all four walls are
+-- fillers from Core.Everything and comp_path_filler, so it reduces to each of them on its face).
+abbrev J_∙-cube {ℓ} :
+    (A : Type ℓ)
+    → (x : A) → (y : A) → (z : A) → (p : ◌≡◌ {ℓ} {A = A} x y) → (q : ◌≡◌ {ℓ} {A = A} y z)
+    → (k i j : 𝕀) → A
+J_∙-cube A x y z p q = λ k i j. hcom 0 j x [
+  | k = 0 ↦ n. meet {A = A} (λ m. ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} p q m) i n
+  | k = 1 ↦ n. comp_path_filler {ℓ} {A = A} {x = x} {y = y} {z = z} p q i n
+  | i = 0 ↦ n. meet {A = A} (λ m. p m) k n
+  | i = 1 ↦ n. ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} p q n
+]
+
+abbrev pub J_∙ {ℓ ℓ'} :
     {A : Type ℓ}
     → {x : A} → (P : (y : A) → ◌≡◌ {ℓ} {A = A} x y → Type ℓ') → (d : P x (refl {ℓ} {A = A} {x = x}))
-    → ◌≡◌ {ℓ'} {A = P x (refl {ℓ} {A = A} {x = x})}
-        (J {ℓ, ℓ'} {A = A} {x = x} P d {y = x} (refl {ℓ} {A = A} {x = x}))
-        d
-J_refl {A = A} {x = x} P d = λ k.
-    com 0 1 (i. P (J_refl-D x k i 1) (λ j. J_refl-D x k i j)) d
-      [ k = 0 ↦ i. coe 0 i (i'. P x (λ j. meet (λ k'. x) i' j)) d | k = 1 ↦ _. d ]
+    → {y : A} → {z : A} → (p : ◌≡◌ {ℓ} {A = A} x y) → (q : ◌≡◌ {ℓ} {A = A} y z)
+    → ◌≡◌ {ℓ'} {A = P z (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} p q)}
+        (J {ℓ, ℓ'} {A = A} {x = x} P d {y = z} (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} p q))
+        (transport {ℓ'}
+          {A = P (q 0) (λ j. comp_path_filler {ℓ} {A = A} {x = x} {y = y} {z = z} p q 0 j)}
+          {B = P (q 1) (λ j. comp_path_filler {ℓ} {A = A} {x = x} {y = y} {z = z} p q 1 j)}
+          (λ i. P (q i) (λ j. comp_path_filler {ℓ} {A = A} {x = x} {y = y} {z = z} p q i j))
+          (J {ℓ, ℓ'} {A = A} {x = x} P d {y = y} p))
+J_∙ {A = A} {x = x} P d {y = y} {z = z} p q k =
+    com 0 1 (i. P (J_∙-cube A x y z p q k i 1) (λ j. J_∙-cube A x y z p q k i j))
+      (coe 0 k (k'. P (J_∙-cube A x y z p q k' 0 1) (λ j. J_∙-cube A x y z p q k' 0 j)) d)
+      [
+        | k = 0 ↦ i.
+            coe 0 i (i'. P (J_∙-cube A x y z p q 0 i' 1) (λ j. J_∙-cube A x y z p q 0 i' j)) d
+        | k = 1 ↦ i.
+            coe 0 i (i'. P (J_∙-cube A x y z p q 1 i' 1) (λ j. J_∙-cube A x y z p q 1 i' j))
+              (J {ℓ, ℓ'} {A = A} {x = x} P d {y = y} p)
+      ]

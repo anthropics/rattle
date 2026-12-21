@@ -1,16 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a bound here names a trait without meeting that trait's bounds
+  --> where_clause.rt:16:1
+   |
+16 | fn cloning<T: Cloning>() {}
+   | ^
 
-// Unlike a bound inside a supertrait, a `where` clause has to be met by the trait's users.
-
-trait Unit {
-    type Raw;
-}
-
-trait Cloning: Unit
-where
-    Self::Raw: Clone,
-{
-}
-
-fn cloning<T: Cloning>() {}
+found 1 error

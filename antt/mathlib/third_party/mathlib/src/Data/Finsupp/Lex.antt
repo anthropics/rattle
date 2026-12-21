@@ -1,755 +1,395 @@
--- Copyright (c) 2022 Damiano Testa. All rights reserved.
+-- Copyright (c) 2024 Antoine Chambert-Loir. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damiano Testa
+-- Authors: Antoine Chambert-Loir
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lexicographic order on finitely supported functions
+-- # Monomial orders
 --
--- This file defines the lexicographic order on `Finsupp`.
+-- ## Monomial orders
+--
+-- A *monomial order* is a well ordering relation on a type of the form `σ →₀ ℕ` which is compatible
+-- with addition and for which `𝟘` is the smallest element. Since several monomial orders may have
+-- to be used simultaneously, one cannot get them as instances.
+--
+-- In this formalization, they are presented as a structure `MonomialOrder` which encapsulates
+-- `to_syn`, an additive and monotone isomorphism to a linearly ordered cancellative
+-- additive commutative monoid.
+-- The entry `MonomialOrder-well_founded_lt_syn` asserts that `syn` is well founded.
+--
+-- The terminology comes from commutative algebra and algebraic geometry, especially Gröbner bases,
+-- where `c : σ →₀ ℕ` are exponents of monomials.
+--
+-- ## Examples
+--
+-- Commutative algebra defines many monomial orders, with different usefulness ranges.
+-- In this file, we provide the basic example of lexicographic ordering.
+-- For the graded lexicographic ordering, see `mathlib.Data.Finsupp.MonomialOrder.DegLex`
+--
+-- * `MonomialOrder.lex` : the lexicographic ordering on `σ →₀ ℕ`.
+--   For this, `σ` needs to be embedded with an ordering relation which satisfies `WellFoundedGt σ`.
+--   (This last property is automatic when `σ` is finite).
+--
+-- The type synonym is `Lex (σ →₀ ℕ)` and the two lemmas `MonomialOrder.lex-le_iff` and
+-- `MonomialOrder.lex-lt_iff` express the ordering as comparisons in the type `Lex (σ →₀ ℕ)`.
+--
+-- ## References
+--
+-- * [Cox, Little and O'Shea, *Ideals, varieties, and algorithms*][coxlittleoshea1997]
+-- * [Becker and Weispfenning, *Gröbner bases*][Becker-Weispfenning1993]
+--
+-- ## Note
+--
+-- In algebraic geometry, when the finitely many variables are indexed by integers, it is customary
+-- to order them using the opposite order : X_0 > X_1 > …
 
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_comm_monoid, Finsupp-has_add
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid,
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero
-from mathlib.Algebra.Group.Nat.Defs use Nat-has_one
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add, add_comm
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
-from mathlib.Algebra.Order.Group.PiLex use Pi-Lex-is_ordered_add_cancel_monoid
-from mathlib.Algebra.Order.Group.Synonym use
-    Colex-add_comm_monoid, Colex-has_add, Lex-add_comm_monoid, Lex-has_add
-from mathlib.Algebra.Order.IsBotOne use IsBotZeroClass
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid-to_add_right_mono, IsOrderedCancelAddMonoid,
-    IsOrderedCancelAddMonoid-to_add_left_reflect_le,
-    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-le-add_left, add-lt-add_left, add-lt-add_right, le_of_add-le-add_left
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono, AddLeftStrictMono, AddLeftStrictMono-encodes, AddRightMono, AddRightStrictMono,
-    AddRightStrictMono-encodes, CovariantClass-encodes
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddLeftMono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddRightMono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Covariant
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.CovariantClass
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class, zero-lt-one
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
+pub mod DegLex
+use mathlib.Algebra.Group.InjSurj.Injective
+use mathlib.Algebra.Group.Monoid.AddCommMonoid
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.Group.Monoid.AddZeroClass
+use mathlib.Algebra.Order.Group.Defs.IsOrderedAddMonoid
+from mathlib.Algebra.Order.Group.Synonym use Lex-add_comm_monoid, Lex-has_add, to_lex-add
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithBot-add
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Std
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.DFinsupp.Defs use DFinsupp-coded, Π₀◌
-from mathlib.Data.DFinsupp.Lex use
-    DFinsupp-Colex-linear_order, DFinsupp-Lex-linear_order, DFinsupp-Lex-partial_order
-use mathlib.Data.DFinsupp.Lex.DFinsupp
-from mathlib.Data.DFinsupp.Order use DFinsupp-preorder
-from mathlib.Data.Finsupp.Order use Finsupp-order_bot
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Defs.Function
-use mathlib.Order.Basic.LinearOrder
-use mathlib.Order.Basic.PartialOrder
-use mathlib.Order.BoundedOrder.Basic.IsBot
-use mathlib.Order.Defs.Lattice.Lattice
-use mathlib.Order.Defs.LinearOrder as OrderLinearOrder
-use mathlib.Order.Defs.Unbundled.IsStrictOrder
-use mathlib.Order.Defs.Unbundled.IsTrans
-from mathlib.Order.Lex use
-    Colex, Colex-coded, Lex, Lex-coded, Lex-unwrap-cast, of_colex, of_lex, of_lex·, to_colex,
-    to_lex, to_lex·
+from mathlib.Data.Finsupp.Lex use
+    Finsupp-Lex-is_ordered_cancel_add_monoid, Finsupp-Lex-linear_order, Finsupp-Lex-partial_order,
+    Finsupp-has_lt_lex
+from mathlib.Data.Finsupp.Order use Finsupp-canonically_ordered_add
+from mathlib.Data.Finsupp.WellFounded use Finsupp-Lex-well_founded_lt
+from mathlib.Instances.Parts.Data use
+    add_monoids, basics, finsupps, lattices, monoid_homs, naturals, ordered_monoids
+use mathlib.Order.Defs.LinearOrder.LinearOrder
+from mathlib.Order.Lex use Lex, Lex-coded, of_lex, to_lex, to_lex·
 use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.OrderDual.OrderDual
-from mathlib.Order.PiLex use Pi-partial_order_colex_forall, Pi-partial_order_lex_forall
-from mathlib.Order.Preorder.Finsupp use Finsupp-preorder
+from mathlib.Order.Preorder.Finsupp use Finsupp-partialorder
+from mathlib.Prelude.Algebra use
+    AddCancelCommMonoid, AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-coded,
+    AddCommMonoid-to_add_monoid, AddEquivClass-to_add_hom_class,
+    AddMonoidHomClass-to_zero_hom_class, AddZero-to_add, AddZero-to_zero, Finsupp-add_zero_class,
+    Finsupp-is_left_cancel_add, IsLeftCancelAdd, IsOrderedAddMonoid, IsOrderedCancelAddMonoid,
+    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, is_left_cancel_add_of_add_left_reflect_le,
+    le_self_add, map-add, map-zero, zero-add, ◌≃+◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Lt, SameCode-refl, Zero, ap, dec, enc, fun_ext,
-    iff_by, in_and, in_eq, in_ex, obtain, out_eq, out_ex, recode, refl, ×_encodes, Π_coded,
-    Π_encodes, Ω, ℕ, ℕ#, ∃, ∃_encodes, ∅, ≡_encodes, 𝟘, ◌+◌, ◌<ᵖ◌, ◌<ᵖ⟬◌⟭◌, ◌<◌, ◌>ᵖ◌, ◌↔◌, ◌∨ᵖ◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤ᵖ⟬◌⟭◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, U, codes, law, recode, refl, subst, ℕ, 𝟘, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Equiv-equiv_like-coe, Finset-has_empty_collection, Finsupp-coded,
-    Finsupp-fun_like, Finsupp-fun_like-coe, Injective, InvImageᵖ, IsStrictOrder,
-    Lattice-to_semilattice_inf, LinearOrder, LinearOrder-to_decidable_eq, LinearOrder-to_max,
-    LinearOrder-to_min, LinearOrder-to_ord, LinearOrder-to_partial_order, Monotone,
-    Nat-partial_order, Not-decidable, OrderBot, OrderDual, OrderDual-linear_order,
-    OrderDual-preorder, PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le,
-    Preorder-to_lt, SemilatticeInf-to_partial_order, StrictAnti, StrictAntiᵖ, StrictMono,
-    StrictMonoᵖ, Unique, Unique-inhabited, bot-le, decide, default, distrib_lattice_of_linear_order,
-    has_irrefl_lt, lt_irrefl, lt_trans, ne_of_lt, ◌ᵒᵈ, ◌→₀◌, ◌∘◌
-pub mod Finsupp where
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use fun_like, has_zero-mem-support-to_fun
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single, single-eq_of_ne, single-eq_same
-  pub from mathlib.Data.Finsupp.ToDFinsupp.Finsupp use Equiv-DFinsupp_apply
-  pub from mathlib.Order.Preorder.Finsupp.Finsupp use preorder
-  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use on_finset, zip_with
-  unfoldable pub from mathlib.Data.Finsupp.ToDFinsupp.Finsupp use Equiv-DFinsupp, to_dfinsupp
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
+    Finite-of_fintype, Finite-to_well_founded_gt, LinearOrder, LinearOrder-coded,
+    Lt-lt-trichotomous, Monotone, Nat-well_founded_lt, OrderBot, OrderBot-to_bot, PartialOrder,
+    SemilatticeInf-to_partial_order, StrictMono, Unique, Unique-fintype, Unique-inhabited,
+    WellFoundedGt, WellFoundedLt, WithBot, WithBot-bot, WithBot-coded, WithBot-order_bot,
+    WithBot-partial_order, bot-le, bot-lt_iff_ne-bot, default, eq-bot_iff, le-bot_iff, ⊥ₒ, ↑⊥◌, ◌→₀◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+mod AddEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use
+      apply_symm_apply, coded, injective, map-eq-zero_iff
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.AddEquiv use
+      with_bot_congr_apply, with_bot_congr_symm
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm
+  unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.AddEquiv use with_bot_congr
+mod Equiv where
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Order.WithBot.Equiv use with_bot_congr
 
-pub mod Pi where
-  pub from mathlib.Order.PiLex.Pi use Lex
-  pub from mathlib.Order.PiLex.Pi.Lex use «unfold» as Lex-unfold
-  unfoldable pub from mathlib.Order.PiLex.Pi use Lexᵖ
+mod Finsupp where
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use coded
+  pub from mathlib.Data.Finsupp.Lex.Finsupp use to_lex-Monotone
 
   pub mod Lex where
-    pub from mathlib.Order.PiLex.Pi.Lex use fold, iff_of_Uniqueᵖ, le_iff_of_Unique
+    pub from mathlib.Data.Finsupp.Lex.Finsupp.Lex use
+        is_ordered_cancel_add_monoid, le_iff_of_Unique, linear_order, lt_iff_of_Unique
+    pub from mathlib.Data.Finsupp.WellFounded.Finsupp.Lex use well_founded_lt
 
-mod StrictAnti where
-  pub from mathlib.Order.Monotone.Basic.StrictAnti use le_iff_ge, lt_iff_gt
-  pub from mathlib.Order.Monotone.Defs.StrictAnti use fold, «unfold»
+pub mod Lex where
+  pub from mathlib.Algebra.Order.Group.Synonym.Lex use add_comm_monoid
 
-mod StrictMono where
-  pub from mathlib.Order.Monotone.Basic.StrictMono use le_iff_le, lt_iff_lt
-  pub from mathlib.Order.Monotone.Defs.StrictMono use fold
+mod WithBot where
+  pub from mathlib.Order.WithBot.WithBot use map-eq-bot_iff
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
+  unfoldable pub from mathlib.Order.WithBot.WithBot use map
 
-mod Root where
-  pub from mathlib.Order.Lex use Lex, Colex
+-- Monomial orders : equivalence of `σ →₀ ℕ` with a well-ordered type
+pub record MonomialOrder {ℓ κ} (σ : Type ℓ) ⦃cσ : Coded σ⦄ : Type (ℓ ⊔ (κ + 1)) where
+  -- The synonym type
+  pub syn : U {κ}
+  -- `syn` is an additive commutative monoid
+  pub add_comm_monoid_syn : AddCommMonoid syn.carrier
+  -- `syn` is linearly ordered
+  pub linear_order_syn : LinearOrder syn.carrier
+  -- `syn` is a linearly ordered cancellative additive commutative monoid
+  pub is_ordered_add_monoid_syn :
+      let instance i = add_comm_monoid_syn in
+      let instance j = linear_order_syn in
+      let instance csyn = syn.coded in IsOrderedAddMonoid syn.carrier
+  -- the additive equivalence from `σ →₀ ℕ` to `syn`
+  pub to_syn : let instance i = add_comm_monoid_syn in (σ →₀ ℕ) ≃+ syn.carrier
+  -- `to_syn` is monotone
+  pub to_syn_monotone' :
+      let instance i = linear_order_syn in let instance csyn = syn.coded in Monotone ⟦ to_syn ⟧
+  -- `syn` is a well ordering
+  pub well_founded_lt_syn :
+      let instance i = linear_order_syn in
+      let instance csyn = syn.coded in WellFoundedLt syn.carrier
 
-pub mod Finsupp where
-  mod _ {ℓ κ} {α : Type ℓ} {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ (r : α → α → Ω)
-      (s : N → N → Ω) (x y : α →₀ N) where
-    unfoldable pub Lexᵖ : Ω
-    Lexᵖ = Pi.Lexᵖ r (λ _. s) ⟦ x ⟧ ⟦ y ⟧
+pub mod MonomialOrder where
+  instance pub coded {ℓ κ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ → Coded (MonomialOrder {ℓ, κ} σ)
+  coded = hlevel (codes, AddCommMonoid.coded, LinearOrder.coded, Finsupp.coded, AddEquiv.coded)
 
-    -- `Lex r s` is the lexicographic relation on `α →₀ N`, where `α` is ordered by `r`,
-    -- and `N` is ordered by `s`.
-    --
-    -- The type synonym `Lex (α →₀ N)` has an order given by
-    -- `Lex (λ a b. a <ᵖ b) (λ a b. a <ᵖ b)`.
-    abbrev pub Lex : Type 0
-    Lex = El Lexᵖ
+  pub to_syn-Monotone {ℓ κ} : {σ : Type ℓ} ⦃cσ : Coded σ⦄ (s : MonomialOrder {ℓ, κ} σ)
+      → let instance i = s.linear_order_syn in
+        let instance csyn = s.syn.coded in Monotone ⟦ s.to_syn ⟧
+  to_syn-Monotone s = s.to_syn_monotone'
 
-  pub mod Lex where
-    mod _ {ℓ κ} {α : Type ℓ} {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ {r : α → α → Ω}
-        {s : N → N → Ω} {x y : α →₀ N} where
-      pub fold : (h : Pi.Lex r (λ _. s) ⟦ x ⟧ ⟦ y ⟧) → Lex r s x y
-      unfolding Lexᵖ
-      fold h = h
+pub from MonomialOrder use coded as MonomialOrder-coded
 
-      pub «unfold» : (h : Lex r s x y) → Pi.Lex r (λ _. s) ⟦ x ⟧ ⟦ y ⟧
-      unfolding Lexᵖ
-      «unfold» h = h
+mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (o : MonomialOrder {ℓ, κ} σ) where
+  pub MonomialOrder-is_ordered_add_monoid_syn :
+      let instance io = o.add_comm_monoid_syn in
+      let instance co = o.syn.coded in
+      let instance io' = o.linear_order_syn in IsOrderedAddMonoid o.syn.carrier
+  MonomialOrder-is_ordered_add_monoid_syn = o.is_ordered_add_monoid_syn
 
-pub mod Pi where
-  pub mod Lex where
-    pub eq-Finsupp-Lex {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ {r : α → α → Ω}
-        {s : N → N → Ω} (a b : α →₀ N)
-        → Lexᵖ r (λ _. s) ⟦ a ⟧ ⟦ b ⟧ ≡ Finsupp.Lexᵖ r s a b
-    unfolding Finsupp.Lexᵖ Lexᵖ
-    eq-Finsupp-Lex a b = refl
+  pub MonomialOrder-well_founded_lt_syn :
+      let instance co = o.syn.coded in
+      let instance io = o.linear_order_syn in WellFoundedLt o.syn.carrier
+  MonomialOrder-well_founded_lt_syn = o.well_founded_lt_syn
 
-pub mod Finsupp where
-  pub mod Lex where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ where
-      pub def : {r : α → α → Ω} {s : N → N → Ω} {a b : α →₀ N}
-          → Lex r s a b
-            ↔ ∃ λ (j : α). ((d : α) → El (r d j) → ⟦ a ⟧ d ≡ ⟦ b ⟧ d) × El (s (⟦ a ⟧ j) (⟦ b ⟧ j))
-      unfolding Lexᵖ Pi.Lexᵖ
-      def = (dec, enc)
+pub mod MonomialOrder where
+  abbrev pub of_defaults {ℓ κ} :
+      {σ : Type ℓ} ⦃cσ : Coded σ⦄ (syn : Type κ) ⦃c_syn : Coded syn⦄
+      (add_comm_monoid_syn : AddCommMonoid syn) (linear_order_syn : LinearOrder syn)
+      (is_ordered_add_monoid_syn : let instance iadd_comm_monoid_syn = add_comm_monoid_syn in
+        let instance ilinear_order_syn = linear_order_syn in IsOrderedAddMonoid syn)
+      (to_syn : let instance iadd_comm_monoid_syn = add_comm_monoid_syn in (σ →₀ ℕ) ≃+ syn)
+      (to_syn_monotone : let instance ilinear_order_syn = linear_order_syn in Monotone ⟦ to_syn ⟧)
+      (well_founded_lt_syn : let instance ilinear_order_syn = linear_order_syn in WellFoundedLt syn)
+      → MonomialOrder {ℓ, κ} σ
+  of_defaults syn add_comm_monoid_syn linear_order_syn is_ordered_add_monoid_syn to_syn
+        to_syn_monotone well_founded_lt_syn =
+      record {
+        syn = ⟨ syn ⟩;
+        add_comm_monoid_syn = add_comm_monoid_syn;
+        linear_order_syn = linear_order_syn;
+        is_ordered_add_monoid_syn = is_ordered_add_monoid_syn;
+        to_syn = to_syn;
+        to_syn_monotone' = to_syn_monotone;
+        well_founded_lt_syn = well_founded_lt_syn;
+      }
 
-      pub eq-InvImage-DFinsupp-Lex : (r : α → α → Ω) (s : N → N → Ω)
-          → Lexᵖ r s ≡ InvImageᵖ (DFinsupp.Lexᵖ r λ _. s) to_dfinsupp
-      unfolding DFinsupp.Lexᵖ DFunLike.coe Lexᵖ to_dfinsupp
-      eq-InvImage-DFinsupp-Lex r s = fun_ext λ x. fun_ext λ y. refl
+  mod _ {ℓ κ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ (m : MonomialOrder {ℓ, κ} σ) where
+    pub syn-add_cancel_comm_monoid-to_is_left_cancel_add :
+        let instance im = m.add_comm_monoid_syn in IsLeftCancelAdd m.syn.carrier
+    syn-add_cancel_comm_monoid-to_is_left_cancel_add =
+        let instance im = m.add_comm_monoid_syn in
+        let instance cm = m.syn.coded in
+        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} in
+        Injective.is_left_cancel_add ⟦ AddEquiv.symm m.to_syn ⟧
+          (AddEquiv.injective (AddEquiv.symm m.to_syn)) (map-add (AddEquiv.symm m.to_syn))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ ⦃ltα : Lt α⦄
-      ⦃ltN : Lt N⦄ where
-    instance abbrev pub has_lt_lex : Lt (Root.Lex (α →₀ N))
-    has_lt_lex = record { lt = λ f g. Lexᵖ ◌<ᵖ◌ ◌<ᵖ◌ (of_lex· f) (of_lex· g) }
-
-    instance abbrev pub has_lt_colex : Lt (Root.Colex (α →₀ N))
-    has_lt_colex = record {
-      lt = λ f g. Lexᵖ ◌>ᵖ◌ ◌<ᵖ◌ (⟦ of_colex {α = α →₀ N} ⟧ f) (⟦ of_colex {α = α →₀ N} ⟧ g);
+    abbrev pub syn-add_cancel_comm_monoid : AddCancelCommMonoid m.syn.carrier
+    syn-add_cancel_comm_monoid = record {
+      to_add_comm_monoid = m.add_comm_monoid_syn;
+      to_is_left_cancel_add' =
+          unfold law in
+          let instance im = m.add_comm_monoid_syn in
+          let instance cm = m.syn.coded in
+          let instance i = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} in
+          Injective.is_left_cancel_add ⟦ AddEquiv.symm m.to_syn ⟧
+            (AddEquiv.injective (AddEquiv.symm m.to_syn)) (map-add (AddEquiv.symm m.to_syn));
     }
 
-  pub mod Lex where
-    pub lt_iff {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ ⦃ltα : Lt α⦄
-        ⦃ltN : Lt N⦄ {a b : Root.Lex (α →₀ N)}
-        → a < b
-          ↔ ∃ λ (i : α).
-            ((j : α) → j < i → ⟦ of_lex· a ⟧ j ≡ ⟦ of_lex· b ⟧ j)
-            × ⟦ of_lex· a ⟧ i < ⟦ of_lex· b ⟧ i
-    unfolding Lexᵖ Pi.Lexᵖ ◌<ᵖ◌
-    lt_iff = (dec, enc)
+    pub is_ordered_cancel_add_monoid_syn :
+        let instance im = m.add_comm_monoid_syn in
+        let instance cm = m.syn.coded in
+        let instance im' = m.linear_order_syn in IsOrderedCancelAddMonoid m.syn.carrier
+    is_ordered_cancel_add_monoid_syn =
+        let instance code₁ = m.syn.coded in
+        IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid' ⦃mα = syn-add_cancel_comm_monoid⦄
+          ⦃oα = m.linear_order_syn⦄ ⦃oamα = m.is_ordered_add_monoid_syn⦄
 
-  pub mod Colex where
-    pub lt_iff {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ ⦃ltα : Lt α⦄
-        ⦃ltN : Lt N⦄ {a b : Root.Colex (α →₀ N)}
-        → a < b
-          ↔ ∃ λ (i : α).
-            ((j : α)
-              → i < j
-              → ⟦ ⟦ of_colex {α = α →₀ N} ⟧ a ⟧ j ≡ ⟦ ⟦ of_colex {α = α →₀ N} ⟧ b ⟧ j)
-            × ⟦ ⟦ of_colex {α = α →₀ N} ⟧ a ⟧ i < ⟦ ⟦ of_colex {α = α →₀ N} ⟧ b ⟧ i
-    unfolding Lexᵖ Pi.Lexᵖ ◌<ᵖ◌
-    lt_iff = (dec, enc)
+    -- A `WithBot m.syn.carrier` version of `m.to_syn`.
+    unfoldable pub to_with_bot_syn :
+        let instance im = m.add_comm_monoid_syn in WithBot (σ →₀ ℕ) ≃+ WithBot m.syn.carrier
+    to_with_bot_syn = AddEquiv.with_bot_congr ⦃cβ = m.syn.coded⦄ ⦃addβ = _⦄ m.to_syn
 
-  pub lex_lt_of_lt_of_preorder {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ ⦃oN : Preorder N⦄
-      (r : α → α → Ω) ⦃soαr : IsStrictOrder α r⦄ {x y : α →₀ N} (hlt : x < y)
-      → ∃ λ (i : α).
-        ((j : α) → El (r j i) → ⟦ x ⟧ j ≤ ⟦ y ⟧ j × ⟦ y ⟧ j ≤ ⟦ x ⟧ j) × ⟦ x ⟧ i < ⟦ y ⟧ i
-  unfolding DFunLike.coe to_dfinsupp ◌<ᵖ◌ ◌≤ᵖ◌
-  lex_lt_of_lt_of_preorder r {x} {y} hlt =
-      DFinsupp.lex_lt_of_lt_of_Preorder r {x = to_dfinsupp x} {y = to_dfinsupp y} hlt
+    pub le-add_right : (a b : σ →₀ ℕ)
+        → let instance cm = m.syn.coded in
+          let instance im = m.linear_order_syn in
+          let instance im' = m.add_comm_monoid_syn in
+          ⟦ m.to_syn ⟧ a ≤ ⟦ m.to_syn ⟧ a + ⟦ m.to_syn ⟧ b
+    le-add_right a b =
+        let instance cm = m.syn.coded in
+        let instance im = m.linear_order_syn in
+        let instance im' = m.add_comm_monoid_syn in
+        subst (λ x. ⟦ m.to_syn ⟧ a ≤ x) (map-add m.to_syn a b)
+          (Monotone.unfold ⦃oβ = _⦄ m.to_syn_monotone' a _ le_self_add)
 
-  pub mod Lex where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ where
-      pub lt_of_lt :
-          ⦃oN : PartialOrder N⦄ (r : α → α → Ω) ⦃soαr : IsStrictOrder α r⦄ {x y : α →₀ N}
-          (hlt : x < y)
-          → Pi.Lex r (λ _ x₁ x₂. x₁ <ᵖ x₂) ⟦ x ⟧ ⟦ y ⟧
-      unfolding DFunLike.coe to_dfinsupp ◌<ᵖ◌ ◌≤ᵖ◌
-      lt_of_lt r {x} {y} hlt = DFinsupp.Lex.lt_of_lt r {x = to_dfinsupp x} {y = to_dfinsupp y} hlt
-
-      pub iff_of_Unique :
-          ⦃uqα : Unique α⦄ ⦃ltN : Lt N⦄ {r : α → α → Ω} ⦃irrr : Std.Irrefl r⦄ {x y : α →₀ N}
-          → Lex r ◌<ᵖ◌ x y ↔ ⟦ x ⟧ default < ⟦ y ⟧ default
-      unfolding Lexᵖ
-      iff_of_Unique = iff_by (simp Pi.Lex.iff_of_Uniqueᵖ)
-
-      pub lt_iff_of_Unique :
-          ⦃uqα : Unique α⦄ ⦃ltN : Lt N⦄ ⦃oα : Preorder α⦄ {x y : Root.Lex (α →₀ N)}
-          → x < y ↔ ⟦ of_lex· x ⟧ default < ⟦ of_lex· y ⟧ default
-      unfolding ◌<ᵖ◌
-      lt_iff_of_Unique = iff_of_Unique
-
-  pub mod Colex where
-    pub lt_iff_of_Unique {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ ⦃uqα : Unique α⦄
-        ⦃ltN : Lt N⦄ ⦃oα : Preorder α⦄ {x y : Root.Colex (α →₀ N)}
-        → x < y ↔ ⟦ ⟦ of_colex {α = α →₀ N} ⟧ x ⟧ default < ⟦ ⟦ of_colex {α = α →₀ N} ⟧ y ⟧ default
-    unfolding OrderDual of_colex of_lex ◌<ᵖ◌
-    lt_iff_of_Unique {α} ⦃oα⦄ = Lex.lt_iff_of_Unique ⦃oα = OrderDual.preorder α ⦃oα = oα⦄⦄
-
-  pub mod Lex where
-    instance pub is_strict_order {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄
-        ⦃oα : LinearOrder α⦄ ⦃oN : PartialOrder N⦄
-        → IsStrictOrder (Root.Lex (α →₀ N)) ◌<ᵖ◌
-    unfolding DFunLike.coe Equiv.refl Lexᵖ of_lex ◌<ᵖ◌
-    is_strict_order =
-        IsStrictOrder.mk ⦃to_irrefl = Std.Irrefl.mk λ a. lt_irrefl (⟦ a ⟧)⦄
-          ⦃to_is_trans = IsTrans.mk λ a b c. lt_trans {c = ⟦ c ⟧}⦄
-
-  from Lex use is_strict_order as Lex-is_strict_order
-
-  pub mod Colex where
-    instance pub is_strict_order {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄
-        ⦃oα : LinearOrder α⦄ ⦃oN : PartialOrder N⦄
-        → IsStrictOrder (Root.Colex (α →₀ N)) ◌<ᵖ◌
-    unfolding OrderDual of_colex of_lex ◌<ᵖ◌
-    is_strict_order {α} ⦃oα⦄ = Lex.is_strict_order ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄
-
-  from Colex use is_strict_order as Colex-is_strict_order
-
-  pub mod Lex where
-    -- The partial order on `Finsupp`s obtained by the lexicographic ordering.
-    -- See `Finsupp.Lex.linear_order` for a proof that this partial order is in fact linear.
-    instance abbrev pub partial_order {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄
-        ⦃oα : LinearOrder α⦄ ⦃oN : PartialOrder N⦄
-        → PartialOrder (Root.Lex (α →₀ N))
-    partial_order = record {
-      to_preorder = record {
-        to_le = record { le = λ x y. ⟦ of_lex· x ⟧ ≡ᵖ ⟦ of_lex· y ⟧ ∨ᵖ x <ᵖ y };
-        to_lt = has_lt_lex;
-        le_refl' =
-            unfold DFunLike.coe Equiv.refl Lexᵖ of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
-            (PartialOrder.lift (λ x. to_lex· ⟦ of_lex· x ⟧) fun_like.coe_injective').le_refl';
-        le_trans' =
-            unfold DFunLike.coe Equiv.refl Lexᵖ of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
-            (PartialOrder.lift (λ x. to_lex· ⟦ of_lex· x ⟧) fun_like.coe_injective').le_trans';
-        lt_iff_le_not_ge' =
-            unfold DFunLike.coe Equiv.refl Lexᵖ of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
-            (PartialOrder.lift (λ x. to_lex· ⟦ of_lex· x ⟧)
-              fun_like.coe_injective').lt_iff_le_not_ge';
-      };
-      le_antisymm' =
-          unfold DFunLike.coe Equiv.refl Lexᵖ of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
-          (PartialOrder.lift (λ x. to_lex· ⟦ of_lex· x ⟧) fun_like.coe_injective').le_antisymm';
-    }
-
-  from Lex use partial_order as Lex-partial_order
-
-  pub mod Colex where
-    -- The partial order on `Finsupp`s obtained by the colexicographic ordering.
-    -- See `Finsupp.Colex.linear_order` for a proof that this partial order is in fact linear.
-    instance abbrev pub partial_order {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄
-        ⦃oα : LinearOrder α⦄ ⦃oN : PartialOrder N⦄
-        → PartialOrder (Root.Colex (α →₀ N))
-    partial_order {α} {N} = record {
-      to_preorder = record {
-        to_le = record {
-          le = λ x y. ⟦ ⟦ of_colex {α = α →₀ N} ⟧ x ⟧ ≡ᵖ ⟦ ⟦ of_colex {α = α →₀ N} ⟧ y ⟧ ∨ᵖ x <ᵖ y;
-        };
-        to_lt = has_lt_colex;
-        le_refl' =
-            unfold DFunLike.coe Equiv.refl Lexᵖ of_colex to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-            (PartialOrder.lift (λ x. ⟦ to_colex {α = α → N} ⟧ ⟦ ⟦ of_colex {α = α →₀ N} ⟧ x ⟧)
-              fun_like.coe_injective').le_refl';
-        le_trans' =
-            unfold DFunLike.coe Equiv.refl Lexᵖ of_colex to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-            (PartialOrder.lift (λ x. ⟦ to_colex {α = α → N} ⟧ ⟦ ⟦ of_colex {α = α →₀ N} ⟧ x ⟧)
-              fun_like.coe_injective').le_trans';
-        lt_iff_le_not_ge' =
-            unfold DFunLike.coe Equiv.refl Lexᵖ of_colex to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-            (PartialOrder.lift (λ x. ⟦ to_colex {α = α → N} ⟧ ⟦ ⟦ of_colex {α = α →₀ N} ⟧ x ⟧)
-              fun_like.coe_injective').lt_iff_le_not_ge';
-      };
-      le_antisymm' =
-          unfold DFunLike.coe Equiv.refl Lexᵖ of_colex to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-          (PartialOrder.lift (λ x. ⟦ to_colex {α = α → N} ⟧ ⟦ ⟦ of_colex {α = α →₀ N} ⟧ x ⟧)
-            fun_like.coe_injective').le_antisymm';
-    }
-
-  from Colex use partial_order as Colex-partial_order
-
-  pub mod Lex where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄
-        ⦃oα : LinearOrder α⦄ ⦃oN : LinearOrder N⦄ where
-      pub linear_order-inj : Injective (to_lex· {α = Π₀ λ (_ : α). N} ∘ to_dfinsupp ∘ of_lex·)
-      unfolding DFunLike.coe Equiv.refl Equiv-DFinsupp of_lex to_lex
-      linear_order-inj = Equiv.injective Equiv-DFinsupp
-
-      -- The linear order on `Finsupp`s obtained by the lexicographic ordering.
-      instance abbrev pub linear_order : LinearOrder (Root.Lex (α →₀ N))
-      linear_order =
-          let instance ioN =
-            LinearOrder.lift' (to_lex· {α = Π₀ λ (_ : α). N} ∘ to_dfinsupp ∘ of_lex·)
-              linear_order-inj in
-          let lift₁ =
-            LinearOrder.lift' (to_lex· {α = Π₀ λ (_ : α). N} ∘ to_dfinsupp ∘ of_lex·)
-              linear_order-inj in
-          let l = lift₁.to_le in
-          let l' = lift₁.to_lt in
-          record lift₁ {
-            to_partial_order = partial_order;
-            le_total' =
-                unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp of_lex
-                  to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                (LinearOrder.lift' (to_lex· ∘ to_dfinsupp ∘ of_lex·)
-                  (Equiv.injective Equiv-DFinsupp)).le_total';
-            to_decidable_le = λ a b.
-                let instance ib = OrderLinearOrder.LinearOrder-to_decidable_le a b in
-                record {
-                  decide = decide (a ≤ᵖ⟬ l ⟭ b);
-                  reflects_decide' =
-                      unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp
-                        of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                      let instance ioN' =
-                        LinearOrder.lift' (to_lex· {α = Π₀ λ (_ : α). N} ∘ to_dfinsupp ∘ of_lex·)
-                          (Equiv.injective Equiv-DFinsupp) in
-                      (OrderLinearOrder.LinearOrder-to_decidable_le a b).reflects_decide';
-                };
-            to_decidable_lt = λ a b.
-                let instance ib = OrderLinearOrder.LinearOrder-to_decidable_le a b in
-                let instance ib' = OrderLinearOrder.LinearOrder-to_decidable_lt a b in
-                record {
-                  decide = decide (a <ᵖ⟬ l' ⟭ b);
-                  reflects_decide' =
-                      unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp
-                        of_lex to_lex ◌<ᵖ◌ in
-                      let instance ioN' =
-                        LinearOrder.lift' (to_lex· {α = Π₀ λ (_ : α). N} ∘ to_dfinsupp ∘ of_lex·)
-                          (Equiv.injective Equiv-DFinsupp) in
-                      (OrderLinearOrder.LinearOrder-to_decidable_lt a b).reflects_decide';
-                };
-            min_def' =
-                unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp of_lex
-                  to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                (LinearOrder.lift' (to_lex· {α = Π₀ λ (_ : α). N} ∘ to_dfinsupp ∘ of_lex·)
-                  (Equiv.injective Equiv-DFinsupp)).min_def';
-            max_def' =
-                unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp of_lex
-                  to_lex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                (LinearOrder.lift' (to_lex· {α = Π₀ λ (_ : α). N} ∘ to_dfinsupp ∘ of_lex·)
-                  (Equiv.injective Equiv-DFinsupp)).max_def';
-            compare_eq_compare_of_less_and_eq' =
-                unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp of_lex
-                  to_lex ◌<ᵖ◌ in
-                (LinearOrder.lift' (to_lex· {α = Π₀ λ (_ : α). N} ∘ to_dfinsupp ∘ of_lex·)
-                  (Equiv.injective Equiv-DFinsupp)).compare_eq_compare_of_less_and_eq';
-          }
-
-  from Lex use linear_order as Lex-linear_order
-
-  pub mod Colex where
-    -- The linear order on `Finsupp`s obtained by the colexicographic ordering.
-    instance abbrev pub linear_order {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄
-        ⦃oα : LinearOrder α⦄ ⦃oN : LinearOrder N⦄
-        → LinearOrder (Root.Colex (α →₀ N))
-    linear_order {α} {N} =
-        let lift₁ =
-          LinearOrder.lift'
-            (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-            (Injective.comp (Equiv.injective to_colex) (
-              Injective.comp
-                (rw Equiv-DFinsupp_apply at (Equiv.injective (Equiv-DFinsupp {ι = α} {M = N})))
-                (Equiv.injective of_colex))) in
-        record lift₁ {
-          to_partial_order = record {
-            to_preorder = record {
-              to_le = partial_order.to_le;
-              to_lt = has_lt_colex;
-              le_refl' =
-                  unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp
-                    of_colex to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                  (LinearOrder.lift'
-                    (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                    (Equiv.injective Equiv-DFinsupp)).le_refl';
-              le_trans' =
-                  unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp
-                    of_colex to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                  (LinearOrder.lift'
-                    (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                    (Equiv.injective Equiv-DFinsupp)).le_trans';
-              lt_iff_le_not_ge' =
-                  unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp
-                    of_colex to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                  (LinearOrder.lift'
-                    (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                    (Equiv.injective Equiv-DFinsupp)).lt_iff_le_not_ge';
-            };
-            le_antisymm' =
-                unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp
-                  of_colex to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                (LinearOrder.lift'
-                  (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                  (Equiv.injective Equiv-DFinsupp)).le_antisymm';
-          };
-          le_total' =
-              unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp of_colex
-                to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-              (LinearOrder.lift'
-                (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                (Equiv.injective Equiv-DFinsupp)).le_total';
-          to_decidable_le = λ a b. record {
-            decide = decide (◌≤ᵖ◌ ⦃i = lift₁.to_le⦄ a b) ⦃i = lift₁.to_decidable_le a b⦄;
-            reflects_decide' =
-                unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp
-                  of_colex to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-                ((LinearOrder.lift'
-                    (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                    (Equiv.injective Equiv-DFinsupp)).to_decidable_le
-                  a b).reflects_decide';
-          };
-          to_decidable_lt = λ a b. record {
-            decide = decide (◌<ᵖ◌ ⦃i = lift₁.to_lt⦄ a b) ⦃i = lift₁.to_decidable_lt a b⦄;
-            reflects_decide' =
-                unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp
-                  of_colex to_colex ◌<ᵖ◌ in
-                ((LinearOrder.lift'
-                    (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                    (Equiv.injective Equiv-DFinsupp)).to_decidable_lt
-                  a b).reflects_decide';
-          };
-          min_def' =
-              unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp of_colex
-                to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-              (LinearOrder.lift'
-                (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                (Equiv.injective Equiv-DFinsupp)).min_def';
-          max_def' =
-              unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp of_colex
-                to_colex ◌<ᵖ◌ ◌≤ᵖ◌ in
-              (LinearOrder.lift'
-                (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                (Equiv.injective Equiv-DFinsupp)).max_def';
-          compare_eq_compare_of_less_and_eq' =
-              unfold DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ Equiv-DFinsupp to_dfinsupp of_colex
-                to_colex ◌<ᵖ◌ in
-              (LinearOrder.lift'
-                (⟦ to_colex {α = Π₀ λ (_ : α). N} ⟧ ∘ to_dfinsupp ∘ ⟦ of_colex {α = α →₀ N} ⟧)
-                (Equiv.injective Equiv-DFinsupp)).compare_eq_compare_of_less_and_eq';
+    abbrev pub order_bot :
+        let instance cm = m.syn.coded in
+        let instance im = m.linear_order_syn in OrderBot m.syn.carrier
+    order_bot =
+        let instance im = m.add_comm_monoid_syn in
+        record {
+          to_bot = record { bot = 𝟘 };
+          bot_le' =
+              unfold law in
+              let instance cm = m.syn.coded in
+              let instance im = m.add_comm_monoid_syn in
+              λ a.
+                let this = le-add_right 𝟘 (⟦ AddEquiv.symm m.to_syn ⟧ a) in
+                simp (map-zero {M = σ →₀ ℕ} {N = m.syn.carrier} {F = (σ →₀ ℕ) ≃+ m.syn.carrier} _,
+                    AddEquiv.apply_symm_apply, zero-add {M = m.syn.carrier} _)
+                  at this;
         }
 
-  from Colex use linear_order as Colex-linear_order
+    pub bot-eq-zero :
+        ⊥ₒ ⦃botα = order_bot.to_bot⦄
+        ≡ 𝟘
+            ⦃i = (AddZeroClass.to_add_zero
+              ⦃i = AddMonoid.to_add_zero_class ⦃i = m.add_comm_monoid_syn.to_add_monoid⦄⦄).to_zero⦄
+    bot-eq-zero = refl
 
-  pub mod Lex where
-    pub le_iff_of_Unique {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄
-        ⦃oα : LinearOrder α⦄ ⦃uqα : Unique α⦄ ⦃oN : PartialOrder N⦄ {x y : Root.Lex (α →₀ N)}
-        → x ≤ y ↔ ⟦ of_lex· x ⟧ default ≤ ⟦ of_lex· y ⟧ default
-    unfolding DFunLike.coe Equiv.refl Lexᵖ Pi.Lexᵖ of_lex ◌<ᵖ◌ ◌≤ᵖ◌
-    le_iff_of_Unique = Pi.Lex.le_iff_of_Unique
+    pub zero-le : (a : m.syn.carrier)
+        → let instance cm = m.syn.coded in
+          let instance im = m.linear_order_syn in let instance im' = m.add_comm_monoid_syn in 𝟘 ≤ a
+    zero-le a = bot-le ⦃cα = m.syn.coded⦄ ⦃leα = _⦄ ⦃oα = order_bot⦄
 
-  pub mod Colex where
-    pub le_iff_of_Unique {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄
-        ⦃oα : LinearOrder α⦄ ⦃uqα : Unique α⦄ ⦃oN : PartialOrder N⦄ {x y : Root.Colex (α →₀ N)}
-        → x ≤ y ↔ ⟦ ⟦ of_colex {α = α →₀ N} ⟧ x ⟧ default ≤ ⟦ ⟦ of_colex {α = α →₀ N} ⟧ y ⟧ default
-    unfolding OrderDual of_colex of_lex ◌<ᵖ◌
-    le_iff_of_Unique {α} ⦃oα⦄ = Lex.le_iff_of_Unique ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄
+    pub eq-zero_iff : {a : m.syn.carrier}
+        → let instance im = m.add_comm_monoid_syn in
+          let instance cm = m.syn.coded in let instance im' = m.linear_order_syn in a ≡ 𝟘 ↔ a ≤ 𝟘
+    eq-zero_iff =
+        let instance c = m.syn.coded in
+        let instance l = m.linear_order_syn in let instance o = order_bot in eq-bot_iff
 
-  pub mod Lex where
-    pub single-StrictAnti {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄
-        → StrictAnti {β = Root.Lex (α →₀ ℕ)} λ (a : α). to_lex· (single a 1)
-    unfolding DFunLike.coe Equiv.refl of_lex to_lex ◌<ᵖ◌
-    single-StrictAnti = StrictAnti.fold ⦃oβ = _⦄ λ a b h. def.1 (
-        ∣ (a,
-          (λ d hd.
-            let ha : d < a = hd in
-            let hdb : d < b = lt_trans {c = b} ha h in
-            let n1 : d ≢ b = ne_of_lt hdb in
-            let n2 : d ≢ a = ne_of_lt ha in rw (single-eq_of_ne n1, single-eq_of_ne n2),
-          rw (single-eq_of_ne (ne_of_lt h), single-eq_same)
-            (zero-lt-one ⦃h = Nat.ne_zero_succ⦄))) ∣₁)
+    pub to_syn-eq-zero_iff : (a : σ →₀ ℕ)
+        → let instance im = m.add_comm_monoid_syn in
+          let instance cm = m.syn.coded in ⟦ m.to_syn ⟧ a ≡ 𝟘 ↔ a ≡ 𝟘
+    to_syn-eq-zero_iff a =
+        let instance code₁ = m.syn.coded in
+        let instance iσ = MonomialOrder.add_comm_monoid_syn m in AddEquiv.map-eq-zero_iff m.to_syn
 
-  pub mod Colex where
-    pub single-StrictMono {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄
-        → StrictMono λ (a : α). ⟦ to_colex {α = α →₀ ℕ} ⟧ (single a 1)
-    unfolding mathlib.Order.Lex.Lex mathlib.Order.Lex.Colex OrderDual StrictAntiᵖ StrictMonoᵖ
-        of_colex of_lex to_colex to_lex ◌<ᵖ◌
-    single-StrictMono {α} ⦃oα⦄ =
-        let d = OrderDual.linear_order α ⦃oα = oα⦄ in
-        let F = λ (x : ◌ᵒᵈ α). ⟦ to_lex {α = ◌ᵒᵈ α →₀ ℕ} ⟧ (single {α = ◌ᵒᵈ α} x 1) in
-        StrictMono.fold
-          ⦃oα = PartialOrder-to_preorder
-            ⦃i = SemilatticeInf-to_partial_order
-              ⦃i = Lattice.to_semilattice_inf
-                ⦃i = DistribLattice-to_lattice ⦃i = distrib_lattice_of_linear_order ⦃oα = oα⦄⦄⦄⦄⦄⦄
-          ⦃oβ = PartialOrder-to_preorder ⦃i = partial_order ⦃oα = oα⦄⦄⦄ {f = F}
-          λ x y h.
-            StrictAnti.unfold {β = Root.Lex (◌ᵒᵈ α →₀ ℕ)}
-              ⦃oα = (Lattice.to_semilattice_inf
-                ⦃i = (distrib_lattice_of_linear_order ⦃oα = d⦄).to_lattice⦄).to_preorder⦄
-              ⦃oβ = (Lex.partial_order ⦃oα = d⦄).to_preorder⦄ {f = F}
-              (Lex.single-StrictAnti ⦃oα = d⦄) y x (dec h)
+    pub to_syn-lt_iff_ne-zero : {a : m.syn.carrier}
+        → let instance cm = m.syn.coded in
+          let instance im = m.linear_order_syn in
+          let instance im' = m.add_comm_monoid_syn in 𝟘 < a ↔ a ≢ 𝟘
+    to_syn-lt_iff_ne-zero =
+        bot-lt_iff_ne-bot ⦃cα = m.syn.coded⦄
+          ⦃oα = (MonomialOrder.linear_order_syn m).to_partial_order⦄ ⦃oα' = order_bot⦄
 
-  pub mod Lex where
-    pub single-lt_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b : α}
-        → to_lex· (single b (ℕ# 1)) < to_lex· (single a 1) ↔ a < b
-    single-lt_iff = StrictAnti.lt_iff_gt single-StrictAnti
+    pub to_syn-StrictMono :
+        let instance cm = m.syn.coded in
+        let instance im = m.linear_order_syn in StrictMono ⟦ m.to_syn ⟧
+    to_syn-StrictMono =
+        let instance cm = m.syn.coded in
+        let instance iσ = MonomialOrder.linear_order_syn m in
+        Monotone.StrictMono-of_Injective m.to_syn_monotone' (AddEquiv.injective ⦃addN = _⦄ m.to_syn)
 
-  pub mod Colex where
-    pub single-lt_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b : α}
-        → ⟦ to_colex {α = α →₀ ℕ} ⟧ (single a 1) < ⟦ to_colex {α = α →₀ ℕ} ⟧ (single b 1) ↔ a < b
-    single-lt_iff = StrictMono.lt_iff_lt single-StrictMono
+    pub to_with_bot_syn_apply_bot : let instance cm = m.syn.coded in ⟦ to_with_bot_syn ⟧ ⊥ₒ ≡ ⊥ₒ
+    unfolding AddEquiv.with_bot_congr DFunLike.coe Equiv.with_bot_congr to_with_bot_syn WithBot.map
+    to_with_bot_syn_apply_bot = refl
 
-  pub mod Lex where
-    pub single-le_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b : α}
-        → to_lex· (single b (ℕ# 1)) ≤ to_lex· (single a 1) ↔ a ≤ b
-    single-le_iff = StrictAnti.le_iff_ge single-StrictAnti
+    pub to_with_bot_syn_symm_apply_bot :
+        let instance im = m.add_comm_monoid_syn in
+        let instance cm = m.syn.coded in ⟦ AddEquiv.symm to_with_bot_syn ⟧ ⊥ₒ ≡ ⊥ₒ
+    unfolding AddEquiv.symm AddEquiv.with_bot_congr DFunLike.coe Equiv.with_bot_congr
+        to_with_bot_syn WithBot.map
+    to_with_bot_syn_symm_apply_bot = refl
 
-  pub mod Colex where
-    pub single-le_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {a b : α}
-        → ⟦ to_colex {α = α →₀ ℕ} ⟧ (single a 1) ≤ ⟦ to_colex {α = α →₀ ℕ} ⟧ (single b 1) ↔ a ≤ b
-    single-le_iff = StrictMono.le_iff_le single-StrictMono
+    pub to_with_bot_syn_apply_eq-bot_iff : (a : WithBot (σ →₀ ℕ))
+        → let instance cm = m.syn.coded in ⟦ to_with_bot_syn ⟧ a ≡ ⊥ₒ ↔ a ≡ ⊥ₒ
+    unfolding to_with_bot_syn
+    to_with_bot_syn_apply_eq-bot_iff a =
+        rw AddEquiv.with_bot_congr_apply (WithBot.map-eq-bot_iff ⦃cβ = m.syn.coded⦄)
 
-  pub to_lex-Monotone {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ ⦃oα : LinearOrder α⦄
-      ⦃oN : PartialOrder N⦄
-      → Monotone (to_lex· {α = α →₀ N})
-  unfolding DFinsupp.Lexᵖ DFunLike.coe Equiv.refl Lexᵖ to_dfinsupp of_lex to_lex ◌<ᵖ◌ ◌≤ᵖ◌
-  to_lex-Monotone ⦃oα⦄ = Monotone.fold ⦃oα = preorder⦄ ⦃oβ = _⦄ λ a b.
-      Monotone.unfold ⦃oα = _⦄ ⦃oβ = _⦄ DFinsupp.to_lex-Monotone (to_dfinsupp a) (to_dfinsupp b)
+    pub to_with_bot_syn_apply_le-bot_iff : (a : WithBot (σ →₀ ℕ))
+        → let instance cm = m.syn.coded in
+          let instance im = m.linear_order_syn in ⟦ to_with_bot_syn ⟧ a ≤ ⊥ₒ ↔ a ≡ ⊥ₒ
+    to_with_bot_syn_apply_le-bot_iff a =
+        let instance cm = m.syn.coded in
+        let instance iσ = MonomialOrder.linear_order_syn m in
+        Iff.trans le-bot_iff (to_with_bot_syn_apply_eq-bot_iff a)
 
-  pub to_colex-Monotone {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃zeroN : Zero N⦄ ⦃oα : LinearOrder α⦄
-      ⦃oN : PartialOrder N⦄
-      → Monotone ⟦ to_colex {α = α →₀ N} ⟧
-  unfolding OrderDual of_colex of_lex to_colex to_lex ◌<ᵖ◌
-  to_colex-Monotone {α} ⦃oα⦄ = to_lex-Monotone ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄
+    pub to_with_bot_syn_apply_coe : (a : σ →₀ ℕ)
+        → let instance cm = m.syn.coded in ⟦ to_with_bot_syn ⟧ (↑⊥ a) ≡ ↑⊥ (⟦ m.to_syn ⟧ a)
+    unfolding AddEquiv.with_bot_congr DFunLike.coe Equiv.with_bot_congr to_with_bot_syn WithBot.map
+        WithBot.some
+    to_with_bot_syn_apply_coe a = refl
 
-  -- We are about to sneak in a hypothesis that might appear to be too strong. We assume
-  -- `AddLeftStrictMono` (covariant with *strict* inequality `<`) also when proving the one with the
-  -- *weak* inequality `≤`. This is actually necessary: addition on `Lex (α →₀ N)` may fail to be
-  -- monotone, when it is "just" monotone on `N`.
+    pub bot-lt-to_with_bot_syn_apply_iff : (a : WithBot (σ →₀ ℕ))
+        → let instance cm = m.syn.coded in
+          let instance im = m.linear_order_syn in ⊥ₒ < ⟦ to_with_bot_syn ⟧ a ↔ ⊥ₒ < a
+    bot-lt-to_with_bot_syn_apply_iff a =
+        let instance cm = m.syn.coded in
+        let instance iσ = MonomialOrder.linear_order_syn m in
+        Iff.trans bot-lt_iff_ne-bot
+          (Iff.trans (Iff.not (to_with_bot_syn_apply_eq-bot_iff a)) (Iff.symm bot-lt_iff_ne-bot))
 
-  pub mod Lex where
-    instance pub add_left_strict_mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddMonoid N⦄ ⦃oN : LinearOrder N⦄ ⦃alsmN : AddLeftStrictMono N⦄
-        → AddLeftStrictMono (Root.Lex (α →₀ N))
-    unfolding DFunLike.coe Equiv.refl Lexᵖ on_finset zip_with of_lex ◌<ᵖ◌
-    add_left_strict_mono {α} {N} = recode (
-        CovariantClass.mk {N = Root.Lex (α →₀ N)} {μ = ◌+◌} {r = ◌<ᵖ◌ ⦃i = has_lt_lex⦄} (
-          Covariant.fold λ x y z h. obtain (Pi.Lex-unfold h) λ a (l, k).
-            Pi.Lex.fold (∣ (a, (λ j e. ap (⟦ x ⟧ j +◌) (l j e), add-lt-add_right k (⟦ x ⟧ a))) ∣₁)))
+    pub to_with_bot_syn_symm_apply_eq-bot : (a : WithBot m.syn.carrier)
+        → let instance im = m.add_comm_monoid_syn in
+          let instance cm = m.syn.coded in ⟦ AddEquiv.symm to_with_bot_syn ⟧ a ≡ ⊥ₒ ↔ a ≡ ⊥ₒ
+    unfolding to_with_bot_syn
+    to_with_bot_syn_symm_apply_eq-bot a =
+        rw (AddEquiv.with_bot_congr_symm, AddEquiv.with_bot_congr_apply)
+          (WithBot.map-eq-bot_iff ⦃cα = m.syn.coded⦄)
 
-  from Lex use add_left_strict_mono as Lex-add_left_strict_mono
+    pub to_with_bot_syn_apply : (a : WithBot (σ →₀ ℕ))
+        → let instance cm = m.syn.coded in ⟦ to_with_bot_syn ⟧ a ≡ WithBot.map ⟦ m.to_syn ⟧ a
+    unfolding AddEquiv.with_bot_congr DFunLike.coe Equiv.with_bot_congr to_with_bot_syn WithBot.map
+    to_with_bot_syn_apply a = refl
 
-  pub mod Colex where
-    instance pub add_left_strict_mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddMonoid N⦄ ⦃oN : LinearOrder N⦄ ⦃alsmN : AddLeftStrictMono N⦄
-        → AddLeftStrictMono (Root.Colex (α →₀ N))
-    unfolding mathlib.Order.Lex.Lex OrderDual of_colex of_lex ◌<ᵖ◌
-    add_left_strict_mono {α} ⦃oα⦄ ⦃oN⦄ =
-        Lex.add_left_strict_mono ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄ ⦃oN = oN⦄
+pub mod Lex where
+  instance pub is_ordered_cancel_add_monoid {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
+      ⦃mN : AddCommMonoid N⦄ ⦃oN : PartialOrder N⦄ ⦃ocamN : IsOrderedCancelAddMonoid N⦄
+      → IsOrderedCancelAddMonoid (Lex (α →₀ N))
+  is_ordered_cancel_add_monoid = Finsupp.Lex.is_ordered_cancel_add_monoid
 
-  from Colex use add_left_strict_mono as Colex-add_left_strict_mono
+pub from Lex use is_ordered_cancel_add_monoid as Lex-is_ordered_cancel_add_monoid
 
-  pub mod Lex where
-    instance pub add_left_mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddMonoid N⦄ ⦃oN : LinearOrder N⦄ ⦃alsmN : AddLeftStrictMono N⦄
-        → AddLeftMono (Root.Lex (α →₀ N))
-    add_left_mono = AddLeftMono.of_AddLeftStrictMono _
+pub mod MonomialOrder where
+  mod _ {ℓ} {σ : Type ℓ} ⦃cσ : Coded σ⦄ ⦃oσ : LinearOrder σ⦄ where
+    -- The lexicographic order on `σ →₀ ℕ`, as a `MonomialOrder`
+    unfoldable pub lex : ⦃wfgσ : WellFoundedGt σ⦄ → MonomialOrder {ℓ, ℓ} σ
+    unfolding DFunLike.coe
+    lex =
+        of_defaults (Lex (σ →₀ ℕ)) Lex.add_comm_monoid Finsupp.Lex.linear_order
+          IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
+          (record { to_equiv = to_lex; map_add'' = recode (to_lex-add {α = σ →₀ ℕ}) })
+          Finsupp.to_lex-Monotone Finsupp.Lex.well_founded_lt
 
-  from Lex use add_left_mono as Lex-add_left_mono
+    pub lex-le_iff : ⦃wfgσ : WellFoundedGt σ⦄ {c d : σ →₀ ℕ}
+        → let instance cwfgσ = lex.syn.coded in
+          let instance i = lex.linear_order_syn in
+          ⟦ lex.to_syn ⟧ c ≤ ⟦ lex.to_syn ⟧ d ↔ to_lex· c ≤ to_lex· d
+    unfolding DFunLike.coe lex to_lex
+    lex-le_iff = Iff.rfl
 
-  pub mod Colex where
-    instance pub add_left_mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddMonoid N⦄ ⦃oN : LinearOrder N⦄ ⦃alsmN : AddLeftStrictMono N⦄
-        → AddLeftMono (Root.Colex (α →₀ N))
-    add_left_mono = AddLeftMono.of_AddLeftStrictMono _
+    pub lex-lt_iff : ⦃wfgσ : WellFoundedGt σ⦄ {c d : σ →₀ ℕ}
+        → let instance cwfgσ = lex.syn.coded in
+          let instance i = lex.linear_order_syn in
+          ⟦ lex.to_syn ⟧ c < ⟦ lex.to_syn ⟧ d ↔ to_lex· c < to_lex· d
+    unfolding DFunLike.coe lex to_lex
+    lex-lt_iff = Iff.rfl
 
-  from Colex use add_left_mono as Colex-add_left_mono
+    pub lex-lt_iff_of_Unique : ⦃uqσ : Unique σ⦄ {c d : σ →₀ ℕ}
+        → let instance cuqσ = lex.syn.coded in
+          let instance i = lex.linear_order_syn in
+          ⟦ lex.to_syn ⟧ c < ⟦ lex.to_syn ⟧ d ↔ ⟦ c ⟧ default < ⟦ d ⟧ default
+    unfolding DFunLike.coe Equiv.refl of_lex to_lex
+    lex-lt_iff_of_Unique = Iff.trans lex-lt_iff Finsupp.Lex.lt_iff_of_Unique
 
-  pub mod Lex where
-    instance pub add_right_strict_mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddMonoid N⦄ ⦃oN : LinearOrder N⦄ ⦃arsmN : AddRightStrictMono N⦄
-        → AddRightStrictMono (Root.Lex (α →₀ N))
-    unfolding DFunLike.coe Equiv.refl Lexᵖ on_finset zip_with Pi.Lexᵖ of_lex ◌<ᵖ◌
-    add_right_strict_mono {α} {N} = recode (
-        CovariantClass.mk {N = Root.Lex (α →₀ N)} {μ = Function.swap ◌+◌}
-          {r = ◌<ᵖ◌ ⦃i = has_lt_lex⦄}
-          (Covariant.fold λ f x x' h. obtain (out_ex h) λ a hi. in_ex a (
-            in_and (in_all₂ λ j ja. in_eq (ap (λ y. y + ⟦ f ⟧ j) (out_eq (hi ⬝₀ ⬝ j ⬝ ja))))
-              (add-lt-add_left (hi ⬝₁) (⟦ f ⟧ a)))))
+    pub lex-le_iff_of_Unique : ⦃uqσ : Unique σ⦄ {c d : σ →₀ ℕ}
+        → let instance cuqσ = lex.syn.coded in
+          let instance i = lex.linear_order_syn in
+          ⟦ lex.to_syn ⟧ c ≤ ⟦ lex.to_syn ⟧ d ↔ ⟦ c ⟧ default ≤ ⟦ d ⟧ default
+    unfolding DFunLike.coe Equiv.refl of_lex to_lex
+    lex-le_iff_of_Unique = Iff.trans lex-le_iff Finsupp.Lex.le_iff_of_Unique
 
-  from Lex use add_right_strict_mono as Lex-add_right_strict_mono
+-- ── rulesets
+pub ruleset simps = (MonomialOrder.to_with_bot_syn_apply_bot,
+    MonomialOrder.to_with_bot_syn_apply_eq-bot_iff, MonomialOrder.bot-lt-to_with_bot_syn_apply_iff,
+    MonomialOrder.to_with_bot_syn_symm_apply_bot, MonomialOrder.to_with_bot_syn_apply_coe,
+    MonomialOrder.zero-le, MonomialOrder.to_with_bot_syn_symm_apply_eq-bot)
 
-  pub mod Colex where
-    instance pub add_right_strict_mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddMonoid N⦄ ⦃oN : LinearOrder N⦄ ⦃arsmN : AddRightStrictMono N⦄
-        → AddRightStrictMono (Root.Colex (α →₀ N))
-    unfolding mathlib.Order.Lex.Lex mathlib.Order.Lex.Colex OrderDual of_colex of_lex ◌<ᵖ◌
-    add_right_strict_mono {α} ⦃oα⦄ ⦃oN⦄ =
-        Lex.add_right_strict_mono ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄ ⦃oN = oN⦄
-
-  from Colex use add_right_strict_mono as Colex-add_right_strict_mono
-
-  pub mod Lex where
-    instance pub add_right_mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddMonoid N⦄ ⦃oN : LinearOrder N⦄ ⦃arsmN : AddRightStrictMono N⦄
-        → AddRightMono (Root.Lex (α →₀ N))
-    add_right_mono = AddRightMono.of_AddRightStrictMono _
-
-  from Lex use add_right_mono as Lex-add_right_mono
-
-  pub mod Colex where
-    instance pub add_right_mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddMonoid N⦄ ⦃oN : LinearOrder N⦄ ⦃arsmN : AddRightStrictMono N⦄
-        → AddRightMono (Root.Colex (α →₀ N))
-    add_right_mono = AddRightMono.of_AddRightStrictMono _
-
-  from Colex use add_right_mono as Colex-add_right_mono
-
-  pub mod Lex where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddCommMonoid N⦄ ⦃oN : PartialOrder N⦄ ⦃bzN : IsBotZeroClass N⦄ where
-      instance abbrev pub order_bot : OrderBot (Root.Lex (α →₀ N))
-      order_bot = record {
-        to_bot = record { bot = 𝟘 };
-        bot_le' =
-            unfold DFunLike.coe Equiv.refl to_lex in
-            let l = preorder {ι = α} {M = N} in
-            λ x.
-              Monotone.unfold ⦃oα = l⦄ ⦃oβ = _⦄ (to_lex-Monotone {α = α} {N = N})
-                (record {
-                  support = ∅;
-                  to_fun = 𝟘;
-                  mem_support_to_fun' = has_zero-mem-support-to_fun;
-                })
-                x (bot-le ⦃leα = (preorder {ι = α} {M = N}).to_le⦄);
-      }
-
-      instance pub is_bot_zero_class : IsBotZeroClass (Root.Lex (α →₀ N))
-      is_bot_zero_class = search IsBot.bot
-
-  from Lex use order_bot as Lex-order_bot, is_bot_zero_class as Lex-is_bot_zero_class
-
-  pub mod Colex where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddCommMonoid N⦄ ⦃oN : PartialOrder N⦄ ⦃bzN : IsBotZeroClass N⦄ where
-      instance abbrev pub order_bot : OrderBot (Root.Colex (α →₀ N))
-      order_bot = record {
-        to_bot = record { bot = 𝟘 };
-        bot_le' =
-            unfold DFunLike.coe Equiv.refl to_colex in
-            λ x.
-              Monotone.unfold ⦃oα = preorder {ι = α} {M = N}⦄ ⦃oβ = _⦄
-                (to_colex-Monotone {α = α} {N = N}) 𝟘 x
-                (bot-le ⦃leα = (preorder {ι = α} {M = N}).to_le⦄);
-      }
-
-      instance pub is_bot_zero_class : IsBotZeroClass (Root.Colex (α →₀ N))
-      is_bot_zero_class = search IsBot.bot
-
-  from Colex use order_bot as Colex-order_bot, is_bot_zero_class as Colex-is_bot_zero_class
-
-  pub mod Lex where
-    instance pub is_ordered_cancel_add_monoid {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddCommMonoid N⦄ ⦃oN : PartialOrder N⦄ ⦃ocamN : IsOrderedCancelAddMonoid N⦄
-        → IsOrderedCancelAddMonoid (Root.Lex (α →₀ N))
-    unfolding DFunLike.coe Equiv.refl Lexᵖ on_finset zip_with of_lex ◌<ᵖ◌ ◌≤ᵖ◌
-    is_ordered_cancel_add_monoid {α} {N} ⦃oα⦄ =
-        IsOrderedCancelAddMonoid.mk ⦃oα = _⦄
-          ⦃to_is_ordered_add_monoid = IsOrderedAddMonoid.mk ⦃oα = _⦄
-            (λ a b h c.
-              unfold mathlib.Order.Lex.Lex in
-              add-le-add_left {α = Root.Lex (α → N)} h (DFunLike.coe c))
-            λ a b h c.
-              rw (add_comm c a, add_comm c b)
-                unfold mathlib.Order.Lex.Lex in
-                  add-le-add_left {α = Root.Lex (α → N)} h (DFunLike.coe c)⦄
-          (λ a b c h.
-            unfold mathlib.Order.Lex.Lex in le_of_add-le-add_left {α = Root.Lex (α → N)} h)
-          λ a b c h.
-            unfold mathlib.Order.Lex.Lex in
-            le_of_add-le-add_left {α = Root.Lex (α → N)} (rw (add_comm b a, add_comm c a) at h)
-
-  from Lex use is_ordered_cancel_add_monoid as Lex-is_ordered_cancel_add_monoid
-
-  pub mod Colex where
-    instance pub is_ordered_cancel_add_monoid {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃oα : LinearOrder α⦄
-        ⦃mN : AddCommMonoid N⦄ ⦃oN : PartialOrder N⦄ ⦃ocamN : IsOrderedCancelAddMonoid N⦄
-        → IsOrderedCancelAddMonoid (Root.Colex (α →₀ N))
-    unfolding of_colex of_lex ◌<ᵖ◌
-    is_ordered_cancel_add_monoid {α} ⦃oα⦄ =
-        unfold mathlib.Order.Lex.Lex mathlib.Order.Lex.Colex OrderDual in
-        Lex.is_ordered_cancel_add_monoid ⦃oα = OrderDual.linear_order α ⦃oα = oα⦄⦄
-
-  from Colex use is_ordered_cancel_add_monoid as Colex-is_ordered_cancel_add_monoid
-
-pub from Finsupp use has_lt_lex as Finsupp-has_lt_lex, has_lt_colex as Finsupp-has_lt_colex
-pub from Finsupp.Lex use
-    is_strict_order as Finsupp-Lex-is_strict_order, partial_order as Finsupp-Lex-partial_order,
-    linear_order as Finsupp-Lex-linear_order,
-    add_left_strict_mono as Finsupp-Lex-add_left_strict_mono,
-    add_left_mono as Finsupp-Lex-add_left_mono,
-    add_right_strict_mono as Finsupp-Lex-add_right_strict_mono,
-    add_right_mono as Finsupp-Lex-add_right_mono, order_bot as Finsupp-Lex-order_bot,
-    is_bot_zero_class as Finsupp-Lex-is_bot_zero_class,
-    is_ordered_cancel_add_monoid as Finsupp-Lex-is_ordered_cancel_add_monoid
-pub from Finsupp.Colex use
-    is_strict_order as Finsupp-Colex-is_strict_order, partial_order as Finsupp-Colex-partial_order,
-    linear_order as Finsupp-Colex-linear_order,
-    add_left_strict_mono as Finsupp-Colex-add_left_strict_mono,
-    add_left_mono as Finsupp-Colex-add_left_mono,
-    add_right_strict_mono as Finsupp-Colex-add_right_strict_mono,
-    add_right_mono as Finsupp-Colex-add_right_mono, order_bot as Finsupp-Colex-order_bot,
-    is_bot_zero_class as Finsupp-Colex-is_bot_zero_class,
-    is_ordered_cancel_add_monoid as Finsupp-Colex-is_ordered_cancel_add_monoid
+pub ruleset unmarked = (MonomialOrder-well_founded_lt_syn, MonomialOrder.order_bot,
+    MonomialOrder-is_ordered_add_monoid_syn, MonomialOrder.syn-add_cancel_comm_monoid,
+    MonomialOrder.is_ordered_cancel_add_monoid_syn)

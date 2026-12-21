@@ -1,158 +1,232 @@
--- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura
+-- Authors: Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Classes for commuting heterogeneous operations
+-- # Relations holding pairwise
 --
--- The three classes in this file are for two-argument functions where one input is of type `α`,
--- the output is of type `β` and the other input is of type `α` or `β`.
--- They express the property that permuting arguments of type `α` does not change the result.
+-- This file defines pairwise relations.
 --
--- ## Main definitions
+-- ## Main declarations
 --
--- * `IsSymmOp`: for `op : α → α → β`, `op a b ≡ op b a`.
--- * `LeftCommutative`: for `op : α → β → β`, `op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)`.
--- * `RightCommutative`: for `op : β → α → β`, `op (op b a₁) a₂ ≡ op (op b a₂) a₁`.
+-- * `Pairwise`: `Pairwise r` states that `r i j` for all `i ≢ j`.
+-- * `Set.Pairwise`: `Set.Pairwise s r` states that `r i j` for all `i ≢ j` with i, j ∈ s.
 
-from mathlib.Core.Core use flip
+from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Logic.Basic use not_imp_notᵖ, of_not-not
+from mathlib.Core.Core use Subsingleton
 use mathlib.Core.Core.Std
-from mathlib.Instances.Parts.Base use encodings
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.Set.Defs use Set, Set-has_membership
+from mathlib.Instances.Parts.Base use basics
+use mathlib.Logic as Up
+from mathlib.Logic.Function.Defs use Bijective, ◌on◌
+from mathlib.Order.Defs.Unbundled use comm, of_eq
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, ap, by_prf, fun_ext, in_eq, out_eq, recode, sym, Ω, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+    #', Coded, El, El-reads, Fin, ap, by_em, code_of, dec, enc, eqv, iff_by, in_eq, obtain, out_eq,
+    refl, suc, suppose_not, sym, Π_reads, Ω, ℕ, ∀ᵖ, ◌→ᵖ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≭◌, ◌⬝◌
+use std.Logic.Iff
+pub mod Bijective where
+  pub from mathlib.Logic.Function.Basic.Bijective use injective, surjective
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, succ-ne-zero, succ_inj
+pub mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use ne
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+pub mod Subsingleton where
+  pub from mathlib.Core.Core.Subsingleton use «elim»
 
--- `IsSymmOp op` where `op : α → α → β` says that `op` is a symmetric operation, i.e.
--- `op a b ≡ op b a`. It is the natural generalization of `Std.Commutative` (`β ≡ α`) and of
--- symmetric relations (`β ≡ Ω`).
-pub record IsSymmOp {ℓ κ} {α : Type ℓ} {β : Type κ} (op : α → α → β) : Type ℓ where
-  -- A symmetric operation satisfies `op a b ≡ op b a`.
-  pub symm_op' : (a b : α) → op a b ≐ op b a
+mod _ {ℓ} {α : Type ℓ} (r : α → α → Ω) where
+  unfoldable pub Pairwiseᵖ : Ω
+  Pairwiseᵖ = code_of ((i j : α) → i ≭ j → El (r i j))
 
-abbrev pub IsSymmOpᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (op : α → α → β) → Ω
-IsSymmOpᵖ op = ⟪ IsSymmOp op ⟫
+  -- A relation `r` holds pairwise if `r i j` for all `i ≢ j`.
+  abbrev pub Pairwise : Type 0
+  Pairwise = El Pairwiseᵖ
 
-pub mod IsSymmOp where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {op : α → α → β} where
-    instance abbrev pub encodes : Enc (IsSymmOp op)
-    encodes = by_prf λ x _ _. x
+pub mod Pairwise where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub fold : {r : α → α → Ω} (h : (i j : α) → i ≢ j → El (r i j)) → Pairwise r
+    unfolding Pairwiseᵖ
+    fold h = enc h
 
-    instance pub mere : Mere (IsSymmOp op)
-    mere = Root.mere λ x _ _. x
+    pub «unfold» : {r : α → α → Ω} (h : Pairwise r) (i j : α) → i ≢ j → El (r i j)
+    unfolding Pairwiseᵖ
+    «unfold» h = dec h
 
-    pub mk : (symm_op : (a b : α) → op a b ≐ op b a) → IsSymmOp op
-    mk symm_op = record { symm_op' = symm_op }
+    pub mono :
+        {r p : α → α → Ω} (hr : Pairwise r) (h : (i j : α) → El (r i j) → El (p i j)) → Pairwise p
+    unfolding Pairwiseᵖ
+    mono {p} hr h =
+        let k : (i j : α) → i ≢ j → El (p i j) = λ i j n. h i j («unfold» hr i j n) in enc k
 
-  pub intro {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {op : α → α → β}
-      (symm_op : (a b : α) → op a b ≡ op b a)
-      → IsSymmOp op
-  intro symm_op = record { symm_op' = λ a b. in_eq (symm_op a b) }
+    pub eq : {r : α → α → Ω} {a b : α} (h : Pairwise r) → ¬ El (r a b) → a ≡ b
+    eq {a} {b} h h' = suppose_not λ n. h' («unfold» h a b n)
 
-  pub symm_op {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {op : α → α → β} ⦃i : IsSymmOp op⦄
-      (a b : α)
-      → op a b ≡ op b a
-  symm_op ⦃i⦄ = recode i.symm_op'
+pub mod Subsingleton where
+  pub pairwise {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ssα : Subsingleton α⦄ {r : α → α → Ω} → Pairwise r
+  unfolding Pairwiseᵖ
+  pairwise {α} {r} =
+      let k : (i j : α) → i ≢ j → El (r i j) = λ i j n. absurd (n (Subsingleton.elim i j)) in enc k
 
-pub from IsSymmOp use encodes as IsSymmOp-encodes, mere as IsSymmOp-mere
+pub mod Injective where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → α} where
+    pub iff_Pairwise-ne : Injective f ↔ Pairwise (◌≢ᵖ◌ on f)
+    unfolding Injectiveᵖ Pairwiseᵖ
+    iff_Pairwise-ne = iff_by (simp not_imp_notᵖ)
 
--- `LeftCommutative op` where `op : α → β → β` says that `op` is a left-commutative operation,
--- i.e. `op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)`.
-pub record LeftCommutative {ℓ κ} {α : Type ℓ} {β : Type κ} (op : α → β → β) : Type (ℓ ⊔ κ) where
-  -- A left-commutative operation satisfies `op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)`.
-  pub left_comm' : (a₁ a₂ : α) (b : β) → op a₁ (op a₂ b) ≐ op a₂ (op a₁ b)
+    pub Pairwise-ne : Injective f → Pairwise (◌≢ᵖ◌ on f)
+    Pairwise-ne h = grind iff_Pairwise-ne
 
-abbrev pub LeftCommutativeᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (op : α → β → β) → Ω
-LeftCommutativeᵖ op = ⟪ LeftCommutative op ⟫
+pub mod Pairwise where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω} where
+    pub comp_of_Injective : (hr : Pairwise r) {f : β → α} (hf : Injective f) → Pairwise (r on f)
+    comp_of_Injective hr {f} hf = fold λ i j n. «unfold» hr (f i) (f j) (Injective.ne hf n)
 
-pub mod LeftCommutative where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {op : α → β → β} where
-    instance abbrev pub encodes : Enc (LeftCommutative op)
-    encodes = by_prf λ x _ _. x
+    pub of_comp_of_Surjective :
+        {f : β → α} (hr : Pairwise (r on f)) (hf : Surjective f) → Pairwise r
+    of_comp_of_Surjective {f} hr hf = fold λ i j n. obtain (Surjective.unfold hf i) λ x hx.
+        obtain (Surjective.unfold hf j)
+          λ y hy. rw (← hx, ← hy) («unfold» hr x y λ e. n (sym hx ∙ ap f e ∙ hy))
 
-    instance pub mere : Mere (LeftCommutative op)
-    mere = Root.mere λ x _ _. x
+pub mod Bijective where
+  pub Pairwise-comp_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω} {f : β → α}
+      (hf : Bijective f)
+      → Pairwise (r on f) ↔ Pairwise r
+  Pairwise-comp_iff hf = (λ hr. Pairwise.of_comp_of_Surjective hr (surjective hf),
+      λ hr. Pairwise.comp_of_Injective hr (injective hf))
 
-    pub mk :
-        (left_comm : (a₁ a₂ : α) (b : β) → op a₁ (op a₂ b) ≐ op a₂ (op a₁ b)) → LeftCommutative op
-    mk left_comm = record { left_comm' = left_comm }
+pub mod Pairwise where
+  mod _ {n : ℕ} {R : Fin (suc n) → Fin (suc n) → Ω} where
+    pub Fin-succ_iff :
+        Pairwise R
+        ↔ ((i : Fin n) → El (R (Fin.succ i) (#' 0)))
+          × (((j : Fin n) → El (R (#' 0) (Fin.succ j)))
+              × Pairwise λ (i j : Fin n). R (Fin.succ i) (Fin.succ j))
+    Fin-succ_iff =
+        (λ h. (λ i. «unfold» h _ _ (Fin.succ-ne-zero i),
+            (λ j. «unfold» h _ _ (Ne.symm (Fin.succ-ne-zero j)),
+            fold λ i j hij. «unfold» h _ _ λ e. hij (Fin.succ_inj.0 e))),
+          λ (hi, (hj, h)). fold (
+            Fin.cases (Fin.cases (λ m. absurd (m refl)) λ j _. hj j)
+              λ i. Fin.cases (λ _. hi i) λ j hij. «unfold» h i j λ e. hij (ap Fin.succ e)))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {op : α → β → β} where
-    pub intro :
-        (left_comm : (a₁ a₂ : α) (b : β) → op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)) → LeftCommutative op
-    intro left_comm = mk (recode left_comm)
+    pub Fin-succ_iff_of_IsSymm : ⦃symmR : Std.Symm R⦄
+        → Pairwise R
+          ↔ ((j : Fin n) → El (R (#' 0) (Fin.succ j)))
+            × Pairwise λ (i j : Fin n). R (Fin.succ i) (Fin.succ j)
+    Fin-succ_iff_of_IsSymm =
+        Iff.trans Fin-succ_iff
+          (λ (a, (b, c)). (b, c), λ (b, c). (λ i. (comm {r = R}).0 (b i), (b, c)))
 
-    pub left_comm : ⦃i : LeftCommutative op⦄ (a₁ a₂ : α) (b : β) → op a₁ (op a₂ b) ≡ op a₂ (op a₁ b)
-    left_comm ⦃i⦄ = recode i.left_comm'
+    pub Fin-succ_iff_of_IsSymmᵖ : ⦃symmR : Std.Symm R⦄
+        → Pairwiseᵖ R
+          ≡ ∀ᵖ (λ (j : Fin n). R (#' 0) (Fin.succ j))
+            ∧ᵖ Pairwiseᵖ λ (i j : Fin n). R (Fin.succ i) (Fin.succ j)
+    Fin-succ_iff_of_IsSymmᵖ ⦃symmR⦄ = eqv (Fin-succ_iff_of_IsSymm ⦃symmR = symmR⦄)
 
-pub from LeftCommutative use encodes as LeftCommutative-encodes, mere as LeftCommutative-mere
+pub mod Set where
+  mod _ {ℓ} {α : Type ℓ} (s : Set α) (r : α → α → Ω) where
+    unfoldable pub Pairwiseᵖ : Ω
+    Pairwiseᵖ = code_of ((x : α) → x ∈ s → (y : α) → y ∈ s → x ≭ y → El (r x y))
 
--- `RightCommutative op` where `op : β → α → β` says that `op` is a right-commutative operation,
--- i.e. `op (op b a₁) a₂ ≡ op (op b a₂) a₁`.
-pub record RightCommutative {ℓ κ} {α : Type ℓ} {β : Type κ} (op : β → α → β) : Type (ℓ ⊔ κ) where
-  -- A right-commutative operation satisfies `op (op b a₁) a₂ ≡ op (op b a₂) a₁`.
-  pub right_comm' : (b : β) (a₁ a₂ : α) → op (op b a₁) a₂ ≐ op (op b a₂) a₁
+    -- The relation `r` holds pairwise on the set `s` if `r x y` for all *distinct* `x y ∈ s`.
+    abbrev pub Pairwise : Type 0
+    Pairwise = El Pairwiseᵖ
 
-abbrev pub RightCommutativeᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (op : β → α → β) → Ω
-RightCommutativeᵖ op = ⟪ RightCommutative op ⟫
+  pub mod Pairwise where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      pub fold :
+          {s : Set α} {r : α → α → Ω} (h : (x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → El (r x y))
+          → Pairwise s r
+      unfolding Pairwiseᵖ
+      fold h = enc h
 
-pub mod RightCommutative where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {op : β → α → β} where
-    instance abbrev pub encodes : Enc (RightCommutative op)
-    encodes = by_prf λ x _ _. x
+      pub of_forall : (s : Set α) (r : α → α → Ω) (h : (a b : α) → El (r a b)) → Pairwise s r
+      unfolding Pairwiseᵖ
+      of_forall s r h =
+          let k : (x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → El (r x y) = λ x hx y hy n. h x y in
+          enc k
 
-    instance pub mere : Mere (RightCommutative op)
-    mere = Root.mere λ x _ _. x
+      pub «unfold» : {s : Set α} {r : α → α → Ω} (h : Pairwise s r) (x : α)
+          → x ∈ s
+          → (y : α) → y ∈ s
+          → x ≢ y
+          → El (r x y)
+      unfolding Pairwiseᵖ
+      «unfold» h = dec h
 
-    pub mk :
-        (right_comm : (b : β) (a₁ a₂ : α) → op (op b a₁) a₂ ≐ op (op b a₂) a₁) → RightCommutative op
-    mk right_comm = record { right_comm' = right_comm }
+      mod _ {r : α → α → Ω} where
+        pub imp_on :
+            {p : α → α → Ω} {s : Set α} (h : Pairwise s r) (hrp : Pairwise s λ a b. r a b →ᵖ p a b)
+            → Pairwise s p
+        unfolding Pairwiseᵖ
+        imp_on {p} {s} h hrp =
+            let k : (x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → El (p x y) =
+              λ x hx y hy n. «unfold» hrp x hx y hy n ⬝ «unfold» h x hx y hy n in
+            enc k
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {op : β → α → β} where
-    pub intro :
-        (right_comm : (b : β) (a₁ a₂ : α) → op (op b a₁) a₂ ≡ op (op b a₂) a₁) → RightCommutative op
-    intro right_comm = mk (recode right_comm)
+        pub imp :
+            {p : α → α → Ω} {s : Set α} (h : Pairwise s r)
+            (hpq : (a b : α) → El (r a b) → El (p a b))
+            → Pairwise s p
+        imp {p} {s} h hpq =
+            imp_on h (of_forall s _ λ a b. let k : El (r a b) → El (p a b) = hpq a b in enc k)
 
-    pub right_comm :
-        ⦃i : RightCommutative op⦄ (b : β) (a₁ a₂ : α) → op (op b a₁) a₂ ≡ op (op b a₂) a₁
-    right_comm ⦃i⦄ = recode i.right_comm'
+        pub eq :
+            {s : Set α} {a b : α} (hs : Pairwise s r) (ha : a ∈ s) (hb : b ∈ s) (h : ¬ El (r a b))
+            → a ≡ b
+        eq {a} {b} hs ha hb h = out_eq (of_not-not λ n. h («unfold» hs a ha b hb λ e. n (in_eq e)))
 
-pub from RightCommutative use encodes as RightCommutative-encodes, mere as RightCommutative-mere
+        pub iff_of_refl : {s : Set α} ⦃reflr : Std.Refl r⦄
+            → Pairwise s r ↔ ((a : α) → a ∈ s → (b : α) → b ∈ s → El (r a b))
+        unfolding Pairwiseᵖ
+        iff_of_refl {s} = (λ H a ha b hb. by_em (a ≡ b) (of_eq {r = r}) («unfold» H a ha b hb),
+            λ H.
+              let k : (x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → El (r x y) =
+                λ x hx y hy n. H x hx y hy in
+              enc k)
 
-instance pub is_symm_op_of_is_commutative {ℓ} :
-    (α : Type ℓ) (op : α → α → α) ⦃comop : Std.Commutative op⦄ → IsSymmOp op
-is_symm_op_of_is_commutative α op ⦃comop⦄ = record { symm_op' = comop.comm' }
+        pub forall₂ : {s : Set α} ⦃reflr : Std.Refl r⦄
+            → Pairwise s r
+            → {a : α} → a ∈ s
+            → {b : α} → b ∈ s
+            → El (r a b)
+        forall₂ h₁ h₂ h₃ = grind iff_of_refl
 
-pub mod IsSymmOp where
-  pub flip-eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (op : α → α → β) ⦃soop : IsSymmOp op⦄
-      → flip op ≡ op
-  unfolding flip
-  flip-eq op = fun_ext λ a. fun_ext λ b. symm_op {op = op} b a
+        pub of_forall₂ :
+            {s : Set α} (h : (a : α) → a ∈ s → (b : α) → b ∈ s → El (r a b)) → Pairwise s r
+        unfolding Pairwiseᵖ
+        of_forall₂ {s} h =
+            let k : (x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → El (r x y) =
+              λ x hx y hy n. h x hx y hy in
+            enc k
 
-mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ where
-  instance pub right_commutative_of_left_commutative :
-      {f : α → β → β} ⦃h : LeftCommutative f⦄ → RightCommutative λ (x : β) (y : α). f y x
-  right_commutative_of_left_commutative ⦃h⦄ =
-      RightCommutative.mk λ b x y. in_eq (sym (out_eq (h.left_comm' x y b)))
+      pub on_Injective {κ} :
+          {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} {f : ι → α} {s : Set α} (hs : Pairwise s r)
+          (hf : Injective f) (hfs : (x : ι) → f x ∈ s)
+          → Up.Pairwise.Pairwise (r on f)
+      unfolding Up.Pairwise.Pairwiseᵖ
+      on_Injective {ι} {r} {f} hs hf hfs =
+          let k : (i j : ι) → i ≢ j → El (r (f i) (f j)) =
+            λ i j n. «unfold» hs (f i) (hfs i) (f j) (hfs j) (Injective.ne hf n) in
+          enc k
 
-  instance pub left_commutative_of_right_commutative :
-      {f : β → α → β} ⦃h : RightCommutative f⦄ → LeftCommutative λ (x : α) (y : β). f y x
-  left_commutative_of_right_commutative ⦃h⦄ =
-      LeftCommutative.mk λ x y b. in_eq (sym (out_eq (h.right_comm' b x y)))
+pub mod Pairwise where
+  pub set_pairwise {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} (h : Pairwise r) (s : Set α) → Set.Pairwise s r
+  unfolding Set.Pairwiseᵖ
+  set_pairwise {α} {r} h s =
+      let k : (x : α) → x ∈ s → (y : α) → y ∈ s → x ≢ y → El (r x y) =
+        λ x hx y hy. Pairwise.unfold h x y in
+      enc k
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α → α} ⦃hc : Std.Commutative f⦄
-    ⦃ha : Std.Associative f⦄ where
-  instance pub left_commutative_of_commutative_of_associative : LeftCommutative f
-  left_commutative_of_commutative_of_associative = LeftCommutative.mk λ a b c. in_eq (
-      sym (Std.Associative.assoc {op = f} a b c)
-      ∙ ap (λ x. f x c) (Std.Commutative.comm {op = f} a b)
-      ∙ Std.Associative.assoc {op = f} b a c)
-
-  instance pub right_commutative_of_commutative_of_associative : RightCommutative f
-  right_commutative_of_commutative_of_associative = RightCommutative.mk λ x a b. in_eq (
-      Std.Associative.assoc {op = f} x a b
-      ∙ ap (f x) (Std.Commutative.comm {op = f} a b)
-      ∙ sym (Std.Associative.assoc {op = f} x b a))
+-- ── rulesets
+pub ruleset simps = (Subsingleton.pairwise)

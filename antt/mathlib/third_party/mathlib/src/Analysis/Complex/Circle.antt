@@ -1,887 +1,654 @@
--- Copyright (c) 2021 Heather Macbeth. All rights reserved.
+-- Copyright (c) 2021 Yourong Zang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Heather Macbeth
+-- Authors: Yourong Zang, Stefan Kebekus
 -- Modified by Anthropic, 2026-12-13
 --
--- # The circle
+-- # Conformal maps between complex vector spaces
 --
--- This file defines `Circle` to be the metric sphere (`sphere`) in `ℂ` centered at `𝟘` of radius
--- `𝟙`. We equip it with the following structure:
+-- We prove the sufficient and necessary conditions for a real-linear map between complex vector
+-- spaces to be conformal.
 --
--- * a submonoid of `ℂ`
--- * a group
--- * a topological group
+-- ## Main results
 --
--- We furthermore define `Circle.exp` to be the natural map `λ t. exp (t * I)` from `ℝ` to
--- `Circle`, and show that this map is a group homomorphism.
+-- * `IsConformalMap.Complex-linear`: a nonzero complex linear map into an arbitrary complex normed
+--   space is conformal.
 --
--- We define two additive characters onto the circle:
--- * `Real.fourier_char`: The character `λ x. exp ((# 2 * π * x) * I)` (for which we introduce the
---   notation `𝐞`). This uses the analyst convention that there is a `# 2 * π` in the exponent.
--- * `Real.prob_char`: The character `λ x. exp (x * I)`, which uses the probabilist convention that
---   there is no `# 2 * π` in the exponent.
+-- * `IsConformalMap.Complex-linear_conj`: the composition of a nonzero complex linear map with
+--   `conj` is complex linear.
 --
--- ## Implementation notes
+-- * `IsConformalMap.iff_is_Complex-or-conj_linear`: a real linear map between the complex plane is
+--   conformal iff it's complex linear or the composition of some complex linear map and `conj`.
 --
--- Because later (in `mathlib.Geometry.Manifold.Instances.Sphere`) one wants to equip the circle
--- with a smooth manifold structure borrowed from `sphere`, the underlying set is
--- `set_of λ (z : ℂ). abs (z - 𝟘) ≡ᵖ 𝟙`.
+-- * `DifferentiableAt.conformal_at` states that a real-differentiable function with a nonvanishing
+--   differential from the complex plane into an arbitrary complex-normed space is conformal at a
+--   point if it's holomorphic at that point. This is a version of Cauchy-Riemann equations.
+--
+-- * `ConformalAt.iff_DifferentiableAt-or-DifferentiableAt-comp-conj` proves that a
+--   real-differential function with a nonvanishing differential between the complex plane is
+--   conformal at a point if and only if it's holomorphic or antiholomorphic at that point.
+--
+-- * `DifferentiableWithinAt.Complex_iff_DifferentiableWithinAt-Real` and
+--   `DifferentiableAt.Complex_iff_DifferentiableAt-Real` characterize complex differentiability in
+--   terms of the classic Cauchy-Riemann equation.
+--
+-- ## Warning
+--
+-- Antiholomorphic functions such as the complex conjugate are considered as conformal functions in
+-- this file.
 
-from mathlib.Algebra.Group.AddChar use
-    AddChar, AddChar-coded, AddChar-fun_like, AddChar-fun_like-coe, AddChar-has_one
-use mathlib.Algebra.Group.AddChar.AddChar
-use mathlib.Algebra.Group.Submonoid.Defs.SubmonoidClass
-from mathlib.Algebra.Group.Submonoid.MulAction use
-    Submonoid-is_scalar_tower, Submonoid-smul, Submonoid-smul_comm_class_left,
-    Submonoid-smul_comm_class_right
-from mathlib.Algebra.Group.Subsemigroup.Defs use mul-mem
-from mathlib.Algebra.Group.Torsion use neg-eq_self
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Additive, Additive-add_monoid, Additive-coded, Additive-subtraction_monoid, Multiplicative
-use mathlib.Algebra.Group.TypeTags.Basic.Additive
-from mathlib.Algebra.Ring.CharZero use HasUniqueDiv-of_is_cancel_mul_zero_char_zero
-from mathlib.Analysis.CStarAlgebra.Classes use CommCStarAlgebra-to_normed_comm_ring
-from mathlib.Analysis.Normed.Field.UnitBall use
-    Metric-unit_sphere-comm_monoid, Metric-unit_sphere-has_zpow, sphere-is_topological_group,
-    unit_sphere_to_units
-use mathlib.Analysis.Normed.Field.UnitBall.Metric
-from mathlib.Analysis.Normed.Group.BallSphere use Set-Elem-continuous_neg
+from mathlib.Algebra.Group.IsApply use smul_apply, zero_apply
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribSMul
+from mathlib.Algebra.GroupWithZero.Action.Units use smul-inv-smul₀
+use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Analysis.CStarAlgebra.Classes use Complex-normed_space_real
+from mathlib.Analysis.Calculus.Conformal.NormedSpace use ConformalAt
+from mathlib.Analysis.Calculus.Deriv.Basic use
+    HasDerivAt, HasDerivWithinAt, deriv, deriv_within, fderiv-eq-smul-deriv
+from mathlib.Analysis.Calculus.FDeriv.Basic use fderiv-zero_of_not-DifferentiableAt
+from mathlib.Analysis.Calculus.FDeriv.Comp use fderiv-comp
+from mathlib.Analysis.Calculus.FDeriv.Defs use
+    DifferentiableAt, DifferentiableWithinAt, HasFDerivAt, HasFDerivWithinAt, fderiv, fderiv_within
+from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffWithinAt
+from mathlib.Analysis.Complex.Basic use NormedSpace-complex_to_real
+from mathlib.Analysis.Complex.Circle use Circle
+from mathlib.Analysis.Complex.Isometry use linear_isometry_complex, rotation
+use mathlib.Analysis.LocallyConvex.WithSeminorms.PolynormableSpace
+use mathlib.Analysis.Normed.Module.Basic.NormedSpace
 from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.Normed.Operator.Conformal use IsConformalMap
+from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometry, ◌≃ₗᵢ⟨◌⟩◌
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
 from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-use mathlib.Analysis.RcLike.Basic.RcLike
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
-from mathlib.Instances.Parts.Analysis use
-    basics, complex_numbers, continuous_maps, filters, monoids, real_field, sets
+use mathlib.Batteries.Logic.Eq
+from mathlib.Instances.Parts.Analysis use basics, complex_numbers
+from mathlib.LinearAlgebra.Complex.FiniteDimensional use Complex-finite_dimensional_real
+from mathlib.LinearAlgebra.Complex.Module use IsScalarTower-complex_to_real
+use mathlib.LinearAlgebra.Complex.Module.IsScalarTower
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, AddMonoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddMonoid-to_nsmul, AddMonoidHom-fun_like-coe, AddSemigroup-to_add, AddZero-to_add,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CommGroup, CommGroup-to_division_comm_monoid,
-    CommGroup-to_group, CommGroupWithZero-to_division_comm_monoid, CommMagma-to_mul,
-    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
-    Distrib-left_distrib_class, Distrib-right_distrib_class, Distrib-to_mul, DistribMulAction,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvMonoid-to_inv,
-    DivInvMonoid-to_monoid, DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_one, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
+    Algebra-to_smul_comm_class, CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid,
+    CommRing-to_comm_monoid, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
+    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvOneMonoid-to_inv_one_class,
     DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, Field-to_division_ring, Field-to_semifield,
-    Group-to_div_inv_monoid, GroupWithZero-to_division_monoid, HasDistribNeg,
-    HasDistribNeg-to_involutive_neg, Int-has_nat_cast, InvOneClass-to_inv, InvOneClass-to_one,
-    InvolutiveNeg-to_neg, InvolutiveStar-to_star, IsDomain-to_is_cancel_mul_zero, IsScalarTower,
-    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MonoidHom-fun_like-coe, MonoidWithZeroHom-fun_like-coe, MulAction,
-    MulAction-to_semigroup_action, MulOne-to_mul, MulOne-to_one, MulZeroOneClass-to_mul_one_class,
-    NSMul-to_smul, Nat-has_add, NegZeroClass-to_neg, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    DivisionSemiring-to_group_with_zero, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial,
+    InvOneClass-to_inv, InvOneClass-to_one, IsScalarTower-left, IsScalarTower-right,
+    IsScalarTower-to_smul_comm_class', LinearMap-IsScalarTower-compatible_smul',
+    LinearMap-fun_like-coe, LinearMap-has_smul, Module-to_distrib_mul_action,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_zero,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_comm_group, Ring-to_semiring, RingHom-fun_like-coe, SMulCommClass,
-    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semigroup-to_mul,
-    SemigroupAction-to_smul, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    StarAddMonoid-to_involutive_star, StarRing-to_star_add_monoid, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class, Submonoid-coded,
-    Submonoid-set_like, Submonoid-set_like-sort, Submonoid-submonoid_class, SubmonoidClass-has_pow,
-    SubmonoidClass-to_mul_mem_class, SubmonoidClass-to_mul_one_class,
-    SubmonoidClass-to_one_mem_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, Units-group, ZPow-to_pow, ZSMul-to_smul, add-mul,
-    conj, distrib_of_semiring, div-one, div_self, inv-mul_cancel₀, inv-one,
-    is_add_torsion_free_ofhas_unique_div, is_domain_of_semifield, mul-add, mul-neg, mul-one,
-    mul-smul, mul-zero, mul_assoc, mul_comm, mul_zero_class_of_semiring, neg-mul, neg-neg,
-    nsmul-eq-mul, one-mem, one-mul, one-pow, one-smul, smul-add, smul-sub, smul-zero, star,
-    sub-zero, zero-mul, ℕ↑, ℤ↑, #◌, ◌ˣ, ◌→*◌, ◌→+◌
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalSemiring-to_semigroup_with_zero,
+    Ring-to_semiring, RingHom-fun_like-coe, RingHomCompTriple-ids, RingHomInvPair-ids,
+    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-smul,
+    conj, distrib_of_semiring, inv-mul_cancel_left₀, mul-one, mul-smul, mul_comm,
+    mul_zero_class_of_semiring, smul-eq-mul, smul_comm_class_self, star_ring_end_self_apply, ◌→ₗ⟨◌⟩◌
 from mathlib.Prelude.Analysis use
-    ContinuousENorm-to_enorm, DenselyNormedField-to_normed_field,
-    ESeminormedAddMonoid-to_continuous_enorm, EnnReal-has_one, NnReal-has_one,
+    DenselyNormedField-to_nontrivially_normed_field,
     NonUnitalNormedRing-to_non_unital_seminormed_ring,
     NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup-to_normed_add_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_norm, NormedDivisionRing-to_norm_mul_class,
-    NormedDivisionRing-to_norm_one_class, NormedDivisionRing-to_normed_ring,
-    NormedField-to_metric_space, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring,
-    NormedRing-to_seminormed_ring, NormedSpace, NormedSpace-to_module,
-    NormedSpace-to_norm_smul_class, RcLike-to_densely_normed_field, Real-div_inv_monoid, Real-field,
-    Real-has_nat_cast, SeminormedAddCommGroup, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_eseminormed_add_monoid,
-    SeminormedAddGroup-to_nnnorm, SeminormedAddGroup-to_norm,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedRing-to_ring, dist-eq-norm,
-    enorm, enorm-eq-nnnorm, mem-sphere-zero_iff_norm, mem-sphere_iff_norm, mem-sphere_iff_normᵖ,
-    ne-zero_of_mem-unit-sphere, nnnorm, norm, norm-div, norm-inv, norm-ne-zero_iff, norm-neg, ℂ, ℝ,
-    𝟘ℂ, 𝟙ℝ, ‖◌‖, ‖◌‖₊, ‖◌‖ₑ, ↑ℂ◌
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAddGroup-to_add_group,
+    NormedAlgebra-to_algebra, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, NormedField-to_normed_space,
+    NormedRing-to_non_unital_normed_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
+    NormedSpace-to_module, NormedSpace-to_norm_smul_class, PolynormableSpace-continuous_smul,
+    RcLike-to_normed_algebra, Real-comm_ring, Real-densely_normed_field, Real-field,
+    Real-normed_field, Real-semiring, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, SeminormedRing-to_ring, is_normable_space, norm-eq-zero,
+    norm-inv, norm-norm, polynormable_space_of_is_normable_space, ℂ, ℝ, ‖◌‖, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Coded, El, SMul, Unwrap, Wrap, ap, ap₂, eqv, in_eq, in_refl, is_false, law, logic, recode, refl,
-    sym, ℕ, ℤ, ⇑, ⇓, ⊥ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌^◌, ◌^⟬◌⟭◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Injective, LinearOrder-to_partial_order, PartialOrder-to_preorder, Preorder-to_le, Set,
-    Set-Unwrap-cast, Set-wrap-cast, imp_self, ne_of_gt, ◌∘◌, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯
+    Coded, ap, ap₂, enc, in_eq, in_refl, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst, sym,
+    ¬_imp_symm, ∃, ∃_congr, ∨_congr, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Set, and_congr_left, smul_of_mul, ◌∘◌
 from mathlib.Prelude.Topology use
-    CompactSpace, Continuous, ContinuousNeg, Dist-dist, Filter,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalGroup,
-    IsTopologicalRing-to_is_semitopological_ring, PseudoMetricSpace-edist,
-    PseudoMetricSpace-to_bornology, PseudoMetricSpace-to_dist,
-    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
-    Real-is_topological_ring, Real-pseudo_metric_space, Subtype-metric_space,
-    Subtype-topological_space, TopologicalSpace, UniformSpace, UniformSpace-to_topological_space,
-    UniformSpace-uniformity, continuous-const-mul, continuous-mul-const, dist, map-Continuous,
-    separately_continuous_mul_of_continuous_mul, sphere, sphere-compact_space, ◌→ᶜ◌
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.FieldSimp use in_field
-from mathlib.SolverAdapter.Linarith use by_numbers
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul, Submonoid-continuous_smul
-from mathlib.Topology.Bornology.Basic use cobounded
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
-use mathlib.Topology.Defs.Basic.TopologicalSpace
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.IsometricSMul use IsIsometricSMul
-use mathlib.Topology.MetricSpace.IsometricSMul.IsIsometricSMul
-use mathlib.Topology.MetricSpace.Isometry.Isometry
+    ContinuousLinearMap, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like,
+    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_smul,
+    ContinuousLinearMap-is_zero_apply, ContinuousLinearMap-to_linear_map, ContinuousLinearMap-zero,
+    EMetricSpace-metrizable_space, IsTopologicalAddGroup-to_continuous_add,
+    MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space,
+    SeparatelyContinuousMul-to_continuous_smul, TopologicalSpace-t2_space_of_metrizable_space,
+    UniformSpace-to_topological_space, separately_continuous_mul_of_continuous_mul, ◌→L⟨◌⟩◌, ◌∘L◌
+use mathlib.Topology.Algebra.Algebra.Equiv.ContinuousAlgEquiv
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+use mathlib.Topology.Algebra.UniformMulAction.UniformContinuousConstSMul
+from mathlib.Topology.Instances.RealVectorSpace use Real-is_scalar_tower
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+use mathlib.Topology.MetricSpace.Algebra.IsBoundedSMul
 from std.Logic use ◌≢◌
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-neg, map-nsmul, map-sub, map-zsmul
+use std.Logic.Iff
 mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-of_real
-  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-add, exp-zero
-  pub from mathlib.Analysis.Complex.Norm.Complex use norm_sq-eq-norm-sq
-  pub from mathlib.Analysis.Complex.Trigonometric.Complex use exp-mul-I, norm-cos-add-sin-mul-I
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use exp-pi-mul-I
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I, inv_def, norm_sq, of_real, of_real-add, of_real-one, of_real-zero
-mod Continuous where
-  pub from mathlib.Analysis.SpecialFunctions.Exp.Continuous use cexp
-  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
-  pub from mathlib.Topology.Continuous.Continuous use comp, comp'
-mod Injective where
-  pub from mathlib.Algebra.Group.InjSurj.Injective use mul_one_class, semigroup
-  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold, «unfold»
+  pub from mathlib.Algebra.Star.Basic.Complex use conj-conj
+  pub from mathlib.Analysis.Complex.Basic.Complex use conj_cle, conj_lie
+  pub from mathlib.Basic.Complex.Basic.Complex use I, re-add-im
+  pub from mathlib.LinearAlgebra.Complex.Module.Complex use coe-smul
+  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use conj_cae
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
+  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use conj_ae
+pub mod ConformalAt where
+  pub from mathlib.Analysis.Calculus.Conformal.NormedSpace.ConformalAt use
+      fold, iff_IsConformalMap-fderiv
+mod ContinuousLinearEquiv where
+  pub from mathlib.Analysis.Calculus.FDeriv.Equiv.ContinuousLinearEquiv use
+      differentiable_at, fderiv
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      to_continuous_linear_map
+pub mod ContinuousLinearMap where
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      ext, ext_ring_iff, has_smul, map-smul, to_span_singleton_apply_map-one
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      comp, id
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.RestrictScalars.ContinuousLinearMap use
+      restrict_scalars
+pub mod DifferentiableAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use has_fderiv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.DifferentiableAt use
+      fderiv-restrict_scalars, iff_restrict_scalars, restrict_scalars
+pub mod DifferentiableWithinAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use has_fderiv_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.DifferentiableWithinAt use
+      iff_restrict_scalars, restrict_scalars, restrict_scalars-fderiv_within
+mod DistribMulAction where
+  pub from mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction use to_distrib_smul
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Action.Basic.DistribMulAction use to_add_equiv
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.DistribMulAction use to_linear_equiv
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, iff_HasFDerivAt
+mod HasDerivWithinAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use
+      deriv_within, iff_HasFDerivWithinAt
+pub mod HasFDerivAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use fderiv
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.HasFDerivAt use
+      of_restrict_scalars, restrict_scalars
+pub mod HasFDerivWithinAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.RestrictScalars.HasFDerivWithinAt use
+      of_restrict_scalars
+pub mod IsConformalMap where
+  pub from mathlib.Analysis.Normed.Operator.Conformal.IsConformalMap use
+      comp, fold, ne-zero, «unfold»
+mod LinearEquiv where
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+      of_bijective, of_injective, of_left_inverse, of_top
+mod LinearIsometry where
+  pub from mathlib.Analysis.Normed.Operator.Conformal.LinearIsometry use is_conformal_map
+  pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use ext, mk
+  unfoldable pub from mathlib.Analysis.Normed.Module.FiniteDimension.LinearIsometry use
+      to_linear_isometry_equiv
+  unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry use
+      to_continuous_linear_map
 
-mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, univ
+pub mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use has_smul, map-add, map-smul
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.LinearAlgebra.FiniteDimensional.Lemmas.LinearMap use
+      linear_equiv_of_injective
 
-  pub mod Elem where
-    pub from mathlib.Analysis.Normed.Group.BallSphere.Set.Elem use
-        continuous_neg, involutive_neg_sphere-neg-mem
+  pub mod IsScalarTower where
+    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul'
 
-mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.MulAction.Submonoid use
-      is_scalar_tower, smul_comm_class_left, smul_comm_class_right
-  pub from mathlib.Topology.Algebra.MulAction.Submonoid use continuous_smul
-  unfoldable pub from mathlib.Analysis.Normed.Field.UnitBall.Submonoid use unit_sphere
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use coded, property
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-  pub from mathlib.Topology.Defs.Induced.Subtype use topological_space
-  pub from mathlib.Topology.MetricSpace.Basic.Subtype use metric_space
-  unfoldable pub from mathlib.Data.Subtype.Subtype use map
-
-mod Units where
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use lift_right
+pub mod Real where
+  pub from mathlib.Topology.Instances.RealVectorSpace.Real use is_scalar_tower
 
 mod Root where
-  pub from mathlib.Analysis.Normed.MulAction use norm-smul
-  pub from mathlib.Prelude.Topology use Continuous
+  pub from mathlib.Prelude.Algebra use conj
 
-  pub mod Continuous where
-    pub from mathlib.Topology.Continuous.Continuous use comp
+pub mod IsConformalMap where
+  pub conj : IsConformalMap (ContinuousLinearEquiv.to_continuous_linear_map
+        (LinearIsometryEquiv.to_continuous_linear_equiv Complex.conj_lie))
+  unfolding ContinuousLinearEquiv.to_continuous_linear_map
+      LinearIsometryEquiv.to_continuous_linear_equiv
+  conj = LinearIsometry.is_conformal_map (LinearIsometryEquiv.to_linear_isometry Complex.conj_lie)
 
--- The unit circle in `ℂ`.
-unfoldable pub Circle : Type 0
-Circle = ↥ (Submonoid.unit_sphere ℂ)
-
-pub mod Circle where
-  instance unfoldable abbrev pub coded : Coded Circle
-  unfolding Circle
-  coded = Subtype.coded
-
-  unfoldable abbrev pub wrap : (x : ↥ (Submonoid.unit_sphere ℂ)) → Circle
-  unfolding Circle
-  wrap x = x
-
-  instance abbrev pub topological_space : TopologicalSpace Circle
-  topological_space = record {
-    IsOpen =
-        λ a. TopologicalSpace.IsOpenᵖ {X = ↥ (Submonoid.unit_sphere ℂ)} (⇑ λ a'. ⇓ a (wrap a'));
-    is_open_univ' = unfold Set Set.univ in Subtype.topological_space.is_open_univ';
-    is_open_inter' = unfold Circle Set in Subtype.topological_space.is_open_inter';
-    is_open_s_union' = unfold Circle Set in Subtype.topological_space.is_open_s_union';
-  }
-
-  unfoldable abbrev pub unwrap : (x : Circle) → ↥ (Submonoid.unit_sphere ℂ)
-  unfolding Circle
-  unwrap x = x
-
-  pub comm_group-mul-mem-sphere : (a a' : Circle) → (unwrap a).0 * (unwrap a').0 ∈ sphere 𝟘ℂ 𝟙
-  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  comm_group-mul-mem-sphere a a' = mul-mem {s = Submonoid.unit_sphere ℂ} (unwrap a).1 (unwrap a').1
-
-  pub comm_group-npow-mem : (a : ℕ) (a' : Circle)
-      → (⟮◌，◌⟯ {p = ◌∈ᵖ Submonoid.unit_sphere ℂ} (unwrap a').0 (
-            unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-            (⟮ (unwrap a').0 ∶ (◌∈ᵖ sphere 𝟘ℂ 𝟙) ， (unwrap a').1 ⟯).1)
-          ^ a).0
-        ∈ Submonoid.unit_sphere ℂ
-  unfolding Submonoid.unit_sphere
-  comm_group-npow-mem a a' =
-      unfold SetLike.coe ◌∈ᵖ◌ in
-      let l = SubmonoidClass.has_pow (Submonoid.unit_sphere ℂ) in
-      (⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙}
-        (((⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (unwrap a').0 (unwrap a').1).0,
-            (⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (unwrap a').0 (unwrap a').1).1)
-          ^⟬ l ⟭ a).0
-        (((⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (unwrap a').0 (unwrap a').1).0,
-            (⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (unwrap a').0 (unwrap a').1).1)
-          ^⟬ l ⟭ a).1).1
-
-  pub comm_group-inv-mem : (x : Circle) → (unwrap x).0 ⁻¹ ∈ Submonoid.unit_sphere ℂ
-  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  comm_group-inv-mem x = mem-sphere-zero_iff_norm.1 (
-      rw (norm-inv {α = ℂ} _,
-        mem-sphere-zero_iff_norm.0 (⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (unwrap x).0 (unwrap x).1).1,
-        inv-one {G = ℝ}))
-
-  pub comm_group-div-mem : (x y : Circle) → (unwrap x).0 / (unwrap y).0 ∈ Submonoid.unit_sphere ℂ
-  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  comm_group-div-mem x y = mem-sphere-zero_iff_norm.1 (
-      rw (norm-div {α = ℂ} _,
-        mem-sphere-zero_iff_norm.0 (⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (unwrap x).0 (unwrap x).1).1,
-        mem-sphere-zero_iff_norm.0 (⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (unwrap y).0 (unwrap y).1).1,
-        div-one 𝟙ℝ))
-
-  pub comm_group-mem-Sphere : (x : Circle) → (unwrap x).0 ∈ sphere 𝟘ℂ 𝟙
-  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  comm_group-mem-Sphere x = (unwrap x).1
-
-  pub comm_group-zpow-mem : (n : ℤ) (x : Circle)
-      → (⟮ (unwrap x).0 ∶ (◌∈ᵖ sphere 𝟘ℂ 𝟙) ， (unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-            (unwrap x).1) ⟯
-          ^ n).0
-        ∈ Submonoid.unit_sphere ℂ
-  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  comm_group-zpow-mem n x = (⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (unwrap x).0 (unwrap x).1 ^ n).1
-
-  -- The operations have names of their own, which unfold only where `Circle` does; elsewhere
-  -- `a * b` computes to `mul a b`, and no further.
-  unfoldable abbrev pub one : Circle
-  unfolding Circle
-  one = wrap (𝟙, one-mem (Submonoid.unit_sphere ℂ))
-
-  unfoldable abbrev pub mul : Circle → Circle → Circle
-  unfolding Circle
-  mul a b = wrap ((unwrap a).0 * (unwrap b).0, mul-mem (unwrap a).1 (unwrap b).1)
-
-  unfoldable abbrev pub npow : ℕ → Circle → Circle
-  unfolding Circle
-  npow n a = wrap ((⟮◌，◌⟯ {p = ◌∈ᵖ Submonoid.unit_sphere ℂ} (unwrap a).0 (unwrap a).1 ^ n).0,
-      comm_group-npow-mem n a)
-
-  unfoldable abbrev pub inv : Circle → Circle
-  unfolding Circle
-  inv x = wrap ((unwrap x).0 ⁻¹, comm_group-inv-mem x)
-
-  unfoldable abbrev pub div : Circle → Circle → Circle
-  unfolding Circle
-  div x y = wrap ((unwrap x).0 / (unwrap y).0, comm_group-div-mem x y)
-
-  unfoldable abbrev pub zpow : ℤ → Circle → Circle
-  unfolding Circle
-  zpow n x = wrap ((⟮◌，◌⟯ {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (unwrap x).0 (comm_group-mem-Sphere x) ^ n).0,
-      comm_group-zpow-mem n x)
-
-  instance abbrev pub comm_group : CommGroup Circle
-  comm_group = record {
-    to_group = record {
-      to_div_inv_monoid = record {
-        to_monoid = record {
-          to_one = record { one = one };
-          to_mul = record { mul = mul };
-          mul_assoc' =
-              unfold Circle in
-              (Injective.semigroup (λ (a : ↥ Submonoid.unit_sphere ℂ). a.0) Subtype.coe-Injective
-                λ _ _. in_refl).mul_assoc';
-          one_mul' =
-              unfold Circle in
-              (Injective.mul_one_class (λ (a : ↥ Submonoid.unit_sphere ℂ). a.0)
-                Subtype.coe-Injective in_refl λ _ _. in_refl).one_mul';
-          mul_one' =
-              unfold Circle in
-              (Injective.mul_one_class (λ (a : ↥ Submonoid.unit_sphere ℂ). a.0)
-                Subtype.coe-Injective in_refl λ _ _. in_refl).mul_one';
-          to_npow = record { npow = npow };
-          npow_zero' =
-              unfold Circle in
-              λ x.
-                in_eq
-                  (Injective.unfold Subtype.coe-Injective (x ^ₙ 0) 𝟙 (by_ring (reify terms) tt));
-          npow_succ' =
-              unfold Circle SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-              Metric.unit_sphere-monoid-npow-succ;
-        };
-        to_inv = record { inv = inv };
-        to_div = record { div = div };
-        to_zpow = record { zpow = zpow };
-        div_eq_mul_inv' =
-            unfold Circle SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-            Metric.unit_sphere-group-div-eq-mul-inv;
-        zpow_zero'' =
-            unfold Circle SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-            Metric.unit_sphere-group-zpow-zero';
-        zpow_succ'' =
-            unfold Circle SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-            Metric.unit_sphere-group-zpow-succ';
-        zpow_neg'' =
-            unfold Circle SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-            Metric.unit_sphere-group-zpow-neg';
-      };
-      inv_mul_cancel' =
-          unfold Circle SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-          Metric.unit_sphere-group-inv-mul_cancel;
-    };
-    mul_comm' =
-        unfold Circle SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-        Metric.unit_sphere-comm_monoid.mul_comm';
-  }
-
-  pub has_distrib_neg-coe-mem-sphere : (a : Circle) → (unwrap a).0 ∈ sphere 𝟘ℂ 𝟙
-  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  has_distrib_neg-coe-mem-sphere a = (unwrap a).1
-
-  pub has_distrib_neg-neg-mem : (a : Circle)
-      → (Subtype.map {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} {q = ◌∈ᵖ sphere 𝟘ℂ 𝟙}
-          (-◌)
-          (unfold law in
-            λ _. simp (mem-sphere_iff_norm, sub-zero {G = ℂ} _, norm-neg {E = ℂ} _, logic) tt)
-          ((unwrap a).0, unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in (unwrap a).1)).0
-        ∈ Submonoid.unit_sphere ℂ
-  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  has_distrib_neg-neg-mem a =
-      (Subtype.map {p = ◌∈ᵖ sphere 𝟘ℂ 𝟙} {q = ◌∈ᵖ sphere 𝟘ℂ 𝟙} (-◌ {α = ℂ})
-        (λ (w : ℂ).
-          let goal : w ∈ sphere 𝟘ℂ 𝟙 → - w ∈ sphere 𝟘ℂ 𝟙 =
-            coe 1 0
-              (i.
-                El (
-                  (w ∈ᵖ sphere 𝟘ℂ 𝟙
-                      ≡⟨ mem-sphere_iff_normᵖ {a = 𝟘} {b = w} ⟩ ‖ w - 𝟘 ‖ ≡ᵖ 𝟙
-                      ≡⟨ (λ i. ‖ sub-zero w i ‖ ≡ᵖ 𝟙) ⟩ ‖ w ‖ ≡ᵖ 𝟙 ∎)
-                    i)
-                → El (
-                    (- w ∈ᵖ sphere 𝟘ℂ 𝟙
-                        ≡⟨ mem-sphere_iff_normᵖ {a = 𝟘} {b = - w} ⟩ ‖ - w - 𝟘 ‖ ≡ᵖ 𝟙
-                        ≡⟨ (λ i. (ap (norm {E = ℂ}) (sub-zero (- w)) ∙ norm-neg w) i ≡ᵖ 𝟙) ⟩
-                          ‖ w ‖ ≡ᵖ 𝟙 ∎)
-                      i))
-              (recode ((imp_self {a = ‖ w ‖ ≡ 𝟙}).1 tt)) in
-          goal)
-        ((unwrap a).0, (unwrap a).1)).1
-
-  unfoldable abbrev pub neg : Circle → Circle
-  unfolding Circle
-  neg a =
-      wrap
-        ((Subtype.map {q = ◌∈ᵖ sphere 𝟘ℂ 𝟙} -◌ Set.Elem.involutive_neg_sphere-neg-mem
-            ((unwrap a).0, has_distrib_neg-coe-mem-sphere a)).0,
-          has_distrib_neg-neg-mem a)
-
-  instance abbrev pub has_distrib_neg : HasDistribNeg Circle
-  has_distrib_neg = record {
-    to_involutive_neg = record {
-      to_neg = record { neg = neg };
-      neg_neg' =
-          unfold Circle SetLike.coe Submonoid.unit_sphere Subtype.map ◌∈ᵖ◌ in
-          λ x. in_eq (Subtype.ext (neg-neg _));
-    };
-    neg_mul' =
-        unfold Circle SetLike.coe Submonoid.unit_sphere Subtype.map ◌∈ᵖ◌ in
-        λ x y. in_eq (Subtype.ext (neg-mul _ _));
-    mul_neg' =
-        unfold Circle SetLike.coe Submonoid.unit_sphere Subtype.map ◌∈ᵖ◌ in
-        λ x y. in_eq (Subtype.ext (mul-neg _ _));
-  }
-
-  instance pub continuous_neg : ContinuousNeg Circle
-  unfolding Circle Set SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  continuous_neg = Set.Elem.continuous_neg
-
-unfoldable pub from Circle use coded as Circle-coded
-pub from Circle use
-    topological_space as Circle-topological_space, comm_group as Circle-comm_group,
-    has_distrib_neg as Circle-has_distrib_neg, continuous_neg as Circle-continuous_neg
-
-pub mod Filter where
-  unfoldable abbrev pub cast_circle :
-      (x : Filter (↥ (Submonoid.unit_sphere ℂ) × ↥ (Submonoid.unit_sphere ℂ)))
-      → Filter (Circle × Circle)
-  unfolding Circle
-  cast_circle x = x
-
-pub mod Circle where
-  unfoldable abbrev pub metric_space-cast :
-      (x : Filter (↥ (Submonoid.unit_sphere ℂ))) → Filter Circle
-  unfolding Circle
-  metric_space-cast x = x
-
-  instance abbrev pub metric_space : MetricSpace Circle
-  metric_space = record {
-    to_pseudo_metric_space = record {
-      to_dist = record { dist = λ a a'. Dist-dist (unwrap a) (unwrap a') };
-      dist_self' =
-          unfold Circle dist in
-          (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).dist_self';
-      dist_comm' =
-          unfold Circle dist in
-          (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).dist_comm';
-      dist_triangle' =
-          unfold Circle dist in
-          (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).dist_triangle';
-      edist = λ a a'. PseudoMetricSpace-edist (unwrap a) (unwrap a');
-      edist_dist' =
-          unfold Circle dist in
-          (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).edist_dist';
-      to_uniform_space = record {
-        to_topological_space = topological_space;
-        uniformity = Filter.cast_circle UniformSpace-uniformity;
-        symm' =
-            unfold Circle in (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).symm';
-        comp' =
-            unfold Circle in (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).comp';
-        nhds_eq_comap_uniformity' =
-            unfold Circle Set in
-            (Subtype.metric_space {α = ℂ}
-              {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).nhds_eq_comap_uniformity';
-      };
-      uniformity_dist' =
-          unfold Circle Set dist in
-          (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).uniformity_dist';
-      to_bornology = record {
-        cobounded = metric_space-cast (cobounded (↥ (Submonoid.unit_sphere ℂ)));
-        le_cofinite' =
-            unfold Circle in
-            (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).le_cofinite';
-      };
-      cobounded_sets' =
-          unfold Circle dist in
-          (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).cobounded_sets';
-    };
-    eq_of_dist_eq_zero' =
-        unfold Circle dist in
-        (Subtype.metric_space {α = ℂ} {p = ◌∈ᵖ Submonoid.unit_sphere ℂ}).eq_of_dist_eq_zero';
-  }
-
-  pub ext : {x y : Circle} → (unwrap x).0 ≡ (unwrap y).0 → x ≡ y
-  unfolding Circle
-  ext h = Subtype.ext h
-
-  pub ext_iff : {x y : Circle} → x ≡ y ↔ (unwrap x).0 ≡ (unwrap y).0
-  ext_iff = grind ext
-
-  pub ext_iffᵖ : {x y : Circle} → x ≡ᵖ y ≡ (unwrap x).0 ≡ᵖ (unwrap y).0
-  ext_iffᵖ {x} {y} = eqv (ext_iff {x = x} {y = y})
-
-  pub coe-Injective : Injective λ (a : ↥ (Submonoid.unit_sphere ℂ)). a.0
-  coe-Injective = Injective.fold λ a b. Subtype.ext
-
-  pub coe_inj : {x y : Circle} → (unwrap x).0 ≡ (unwrap y).0 ↔ x ≡ y
-  unfolding Circle
-  coe_inj = Injective.eq_iff coe-Injective
-
-  pub norm-coe : (z : Circle) → ‖ (unwrap z).0 ‖ ≡ 𝟙
-  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  norm-coe z = mem-sphere-zero_iff_norm.0 (Subtype.property (unwrap z))
-
-  pub nnnorm-coe : (z : Circle) → ‖ (unwrap z).0 ‖₊ ≡ 𝟙
-  unfolding NnReal.mk NnReal.to_real nnnorm norm
-  nnnorm-coe z = Injective.unfold NnReal.coe-Injective _ _ (norm-coe z)
-
-  pub enorm-coe : (z : Circle) → ‖ (unwrap z).0 ‖ₑ ≡ 𝟙
-  enorm-coe z = rw (enorm-eq-nnnorm, nnnorm-coe z, EnnReal.coe-one)
-
-  pub norm_sq-coe : (z : Circle) → ⟦ Complex.norm_sq ⟧ (unwrap z).0 ≡ 𝟙
-  norm_sq-coe z = rw (Complex.norm_sq-eq-norm-sq, norm-coe z, one-pow 2)
-
-  pub coe-ne-zero : (z : Circle) → (unwrap z).0 ≢ 𝟘
-  unfolding Set SetLike.coe Submonoid.unit_sphere sphere ◌∈ᵖ◌ ◌≡ᵖ◌
-  coe-ne-zero z = ne-zero_of_mem-unit-sphere (unwrap z)
-
-  pub coe-one : (unwrap 𝟙).0 ≡ 𝟙
-  unfolding Circle
-  coe-one = refl
-
-  pub coe-eq-one : {x : Circle} → (unwrap x).0 ≡ 𝟙 ↔ x ≡ 𝟙
-  coe-eq-one = grind (coe_inj, coe-one)
-
-  pub coe-mul : (z w : Circle) → (unwrap (z * w)).0 ≡ (unwrap z).0 * (unwrap w).0
-  unfolding Circle
-  coe-mul z w = refl
-
-  pub coe-inv : (z : Circle) → (unwrap (z ⁻¹)).0 ≡ (unwrap z).0 ⁻¹
-  unfolding Circle
-  coe-inv z = refl
-
-  pub coe-inv-eq-conj : (z : Circle) → (unwrap (z ⁻¹)).0 ≡ ⟦ conj ℂ ⟧ (unwrap z).0
-  coe-inv-eq-conj z =
-      let w = (unwrap z).0 in
-      coe-inv z
-      ∙ Complex.inv_def w
-      ∙ ap (λ t. ⟦ conj ℂ ⟧ w * Complex.of_real (t ⁻¹)) (norm_sq-coe z)
-      ∙ ap (λ t. ⟦ conj ℂ ⟧ w * Complex.of_real t) inv-one
-      ∙ ap (λ t. ⟦ conj ℂ ⟧ w * t) Complex.of_real-one
-      ∙ mul-one (⟦ conj ℂ ⟧ w)
-
-  pub coe-div : (z w : Circle) → (unwrap (z / w)).0 ≡ (unwrap z).0 / (unwrap w).0
-  unfolding Circle
-  coe-div z w = refl
-
-  pub coe-pow : (z : Circle) (n : ℕ) → (unwrap (z ^ n)).0 ≡ (unwrap z).0 ^ n
-  unfolding Circle
-  coe-pow z n = refl
-
-  pub coe-zpow : (z : Circle) (n : ℤ) → (unwrap (z ^ n)).0 ≡ (unwrap z).0 ^ n
-  unfolding Circle
-  coe-zpow z n = refl
-
-  pub coe-neg : (x : Circle) → (unwrap (- x)).0 ≡ - (unwrap x).0
-  unfolding Circle Subtype.map
-  coe-neg x = refl
-
-  pub neg-ne_self : (x : Circle) → - x ≢ x
-  neg-ne_self x h = coe-ne-zero x (neg-eq_self.0 (sym (coe-neg x) ∙ ap (λ y. (unwrap y).0) h))
-
-  pub neg-ne_selfᵖ : (x : Circle) → - x ≡ᵖ x ≡ ⊥ᵖ
-  neg-ne_selfᵖ x = is_false (neg-ne_self x)
-
-  -- The inclusion `Circle → ℂ` as a monoid homomorphism.
-  unfoldable pub coe_hom : Circle →* ℂ
-  unfolding Circle
-  coe_hom = record {
-    to_one_hom = record { to_fun = λ s. s.0; map_one'' = in_eq coe-one };
-    map_mul'' = recode coe-mul;
-  }
-
-  pub coe_hom_apply : (s : ↥ (Submonoid.unit_sphere ℂ)) → ⟦ coe_hom ⟧ (wrap s) ≡ s.0
-  unfolding coe_hom DFunLike.coe
-  coe_hom_apply s = refl
-
-  -- The elements of the circle embed into the units.
-  unfoldable pub to_units : Circle →* ℂ ˣ
-  unfolding Circle SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  to_units = unit_sphere_to_units ℂ
-
-  pub to_units_apply : (z : Circle) → ⟦ to_units ⟧ z ≡ Units.mk0 (unwrap z).0 (coe-ne-zero z)
-  unfolding to_units DFunLike.coe Units.lift_right unit_sphere_to_units
-  to_units_apply z = refl
-
-  instance pub compact_space : CompactSpace Circle
-  unfolding Circle Set Set.Unwrapᵖ SetLike.coe Submonoid.unit_sphere sphere ◌∈ᵖ◌ ◌≡ᵖ◌
-  compact_space = sphere-compact_space 𝟘 𝟙
-
-  instance pub is_topological_group : IsTopologicalGroup Circle
-  unfolding Circle Set SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  is_topological_group = sphere-is_topological_group
-
-  instance abbrev pub uniform_space : UniformSpace Circle
-  uniform_space = record (metric_space.to_uniform_space) {
-    to_topological_space = topological_space;
-    uniformity = Filter.cast_circle UniformSpace-uniformity;
-  }
-
-  -- If `z` is a nonzero complex number, then `conj ℂ z / z` belongs to the unit circle.
-  unfoldable pub of_conj_div_self : (z : ℂ) (hz : z ≢ 𝟘) → Circle
-  unfolding Circle
-  of_conj_div_self z hz = (⟦ conj ℂ ⟧ z / z,
-      unfold SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ in
-        mem-sphere-zero_iff_norm.1 (
-          rw (norm-div {α = ℂ} _) (
-            _
-            ≡⟨ (λ i. RcLike.norm-conj z i / ‖ z ‖) ⟩ ‖ z ‖ / ‖ z ‖
-            ≡⟨ rw (div_self (norm-ne-zero_iff.1 hz)) ⟩ 𝟙ℝ ∎)))
-
-  pub of_conj_div_self-coe :
-      (z : ℂ) (hz : z ≢ 𝟘) → (unwrap (of_conj_div_self z hz)).0 ≡ ⟦ conj ℂ ⟧ z / z
-  unfolding of_conj_div_self
-  of_conj_div_self-coe z hz = refl
-
-  pub exp-exp-mem-unit_sphere : (t : ℝ) → Complex.exp (↑ℂ t * Complex.I) ∈ Submonoid.unit_sphere ℂ
-  unfolding SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌
-  exp-exp-mem-unit_sphere t = rw Complex.exp-mul-I (m.1 (Complex.norm-cos-add-sin-mul-I t))
+  pub Complex-linear {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃nE' : NormedSpace ℂ E⦄ {map : ℂ →L⟨ ℂ ⟩ E} (nonzero : map ≢ 𝟘)
+      → IsConformalMap ⦃nRY = nE⦄ (
+          ContinuousLinearMap.restrict_scalars ℝ ⦃modRM₂ = nE.to_module⦄
+            ⦃csmM₁ = unfold Complex.mul DFunLike.coe in
+              LinearMap.IsScalarTower.compatible_smul' ⦃smulRM = _⦄
+                ⦃stR = Real.is_scalar_tower ⦃modE = nE.to_module⦄
+                  ⦃csmE = PolynormableSpace.continuous_smul ℝ E ⦃mod𝕜E = _⦄
+                    ⦃pol𝕜E = polynormable_space_of_is_normable_space ⦃mod𝕜E = _⦄
+                      ⦃h = is_normable_space ⦃n𝕜E = nE⦄⦄⦄⦄⦄⦄
+            map)
+  Complex-linear {E} ⦃nE⦄ ⦃nE'⦄ {map} nonzero = key _ λ x.
+      unfold ContinuousLinearMap.restrict_scalars DFunLike.coe LinearMap.restrict_scalars in refl
     where
-      m : {a : ℂ} {r : ℝ} → a ∈ sphere {α = ℂ} 𝟘 r ↔ ‖ a ‖ ≡ r
-      m = mem-sphere-zero_iff_norm
+      minor₁ : ‖ ⟦ map ⟧ 𝟙 ‖ ≢ 𝟘
+      minor₁ h =
+          nonzero (ContinuousLinearMap.ext_ring_iff.1 (norm-eq-zero.0 h ∙ sym (zero_apply 𝟙)))
 
-  -- The map `λ t. exp (t * I)` from `ℝ` to the unit circle in `ℂ`.
-  unfoldable pub exp : ℝ →ᶜ Circle
-  unfolding Circle Set
-  exp = record {
-    to_fun = λ t. (Complex.exp (↑ℂ t * Complex.I), exp-exp-mem-unit_sphere t);
-    continuous_to_fun' =
-        Continuous.Subtype-mk
-          (Continuous.cexp
-            (Continuous.comp' (continuous-mul-const Complex.I) Complex.Continuous-of_real))
-          exp-exp-mem-unit_sphere;
-  }
+      li : (f : ContinuousLinearMap (RingHom.id ℝ) ℂ E ⦃modSM₂ = nE.to_module⦄)
+          → ((x : ℂ) → ⟦ f ⟧ x ≡ ⟦ map ⟧ x)
+          → LinearIsometry (RingHom.id ℝ) ℂ E ⦃modR₂E₂ = nE.to_module⦄
+      li f hf =
+          LinearIsometry.mk ⦃modR₂E₂ = nE.to_module⦄
+            (◌•◌
+              ⦃i = LinearMap.has_smul ⦃modR₂M₂ = nE.to_module⦄
+                ⦃dsmSM₂ = DistribMulAction.to_distrib_smul
+                  ⦃actMA = nE.to_module.to_distrib_mul_action⦄⦄
+                ⦃scR₂ = smul_comm_class_self ℝ E
+                  ⦃actMα = nE.to_module.to_distrib_mul_action.to_mul_action⦄⦄⦄
+              (‖ ⟦ map ⟧ 𝟙 ‖ ⁻¹) (ContinuousLinearMap-to_linear_map ⦃modSM₂ = _⦄ f))
+            λ x. in_eq (
+              ap (λ y. ‖ y ‖)
+                ((unfold DFunLike.coe in refl)
+                  ∙ ap
+                      (◌•◌ ⦃i = nE.to_module.to_distrib_mul_action.to_mul_action.to_smul⦄
+                        ((‖ ⟦ map ⟧ 𝟙 ‖) ⁻¹))
+                      (hf x
+                        ∙ ap (λ y. ⟦ map ⟧ y) (sym (smul-eq-mul x 𝟙 ∙ mul-one x))
+                        ∙ ContinuousLinearMap.map-smul map x 𝟙))
+              ∙ norm-smul ⦃smulαβ = _⦄ ⦃nsmαβ = NormedSpace.to_norm_smul_class ⦃n𝕜E = nE⦄⦄ _ _
+              ∙ ap₂ ◌*◌ (norm-inv (‖ ⟦ map ⟧ 𝟙 ‖) ∙ ap ◌⁻¹ (norm-norm (⟦ map ⟧ 𝟙))) (
+                  norm-smul ⦃nsmαβ = NormedSpace.to_norm_smul_class ⦃n𝕜E = nE'⦄⦄ x _
+                  ∙ mul_comm ‖ x ‖ (‖ ⟦ map ⟧ 𝟙 ‖))
+              ∙ inv-mul_cancel_left₀ minor₁ ‖ x ‖)
 
-  pub coe-exp : (t : ℝ) → (unwrap (⟦ exp ⟧ t)).0 ≡ Complex.exp (↑ℂ t * Complex.I)
-  unfolding exp DFunLike.coe
-  coe-exp t = refl
+      key : (f : ContinuousLinearMap (RingHom.id ℝ) ℂ E ⦃modSM₂ = nE.to_module⦄)
+          → ((x : ℂ) → ⟦ f ⟧ x ≡ ⟦ map ⟧ x)
+          → IsConformalMap ⦃nRY = nE⦄ f
+      key f hf = fold ⦃nRY = nE⦄ (
+          ∣ (‖ ⟦ map ⟧ 𝟙 ‖, (minor₁,
+            ∣ (li f hf,
+              ContinuousLinearMap.ext ⦃modR₂M₂ = nE.to_module⦄ λ x. sym (
+                smul_apply {M = ℝ}
+                  ⦃smulMβ = nE.to_module.to_distrib_mul_action.to_mul_action.to_smul⦄
+                  ⦃smulMF = ContinuousLinearMap.has_smul ⦃modR₂M₂ = nE.to_module⦄
+                    ⦃dsmS₂M₂ = DistribMulAction.to_distrib_smul
+                      ⦃actMA = nE.to_module.to_distrib_mul_action⦄⦄
+                    ⦃scR₂ = smul_comm_class_self ℝ E
+                      ⦃actMα = nE.to_module.to_distrib_mul_action.to_mul_action⦄⦄
+                    ⦃ccsmS₂M₂ = _⦄⦄
+                  ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.is_smul_apply
+                    ⦃modR₂M₂ = nE.to_module⦄
+                    ⦃dsmS₂M₂ = DistribMulAction.to_distrib_smul
+                      ⦃actMA = nE.to_module.to_distrib_mul_action⦄⦄
+                    ⦃scR₂ = smul_comm_class_self ℝ E
+                      ⦃actMα = nE.to_module.to_distrib_mul_action.to_mul_action⦄⦄
+                    ⦃ccsmS₂M₂ = UniformContinuousConstSMul.continuous_const_smul ℝ E
+                      ⦃smulMX = (DistribMulAction.to_distrib_smul
+                        ⦃actMA = nE.to_distrib_mul_action⦄).to_smul⦄
+                      ⦃uccsmMX = IsBoundedSMul.to_uniform_continuous_const_smul ⦃smulαβ = _⦄
+                        ⦃bsmαβ = NormedSpace.to_is_bounded_smul ⦃n𝕜E = nE⦄⦄⦄⦄⦄
+                  _ _ x
+                ∙ ap
+                    (◌•◌ ⦃i = nE.to_module.to_distrib_mul_action.to_mul_action.to_smul⦄
+                      (‖ ⟦ map ⟧ 𝟙 ‖))
+                    (unfold DFunLike.coe LinearIsometry.to_continuous_linear_map in refl)
+                ∙ smul-inv-smul₀ ⦃actαβ = nE.to_module.to_distrib_mul_action.to_mul_action⦄ minor₁
+                    (⟦ f ⟧ x))) ∣₁)) ∣₁)
 
-  pub exp-zero : ⟦ exp ⟧ 𝟘 ≡ 𝟙
-  unfolding Circle
-  exp-zero = Subtype.ext (
-      coe-exp 𝟘
-      ∙ ap Complex.exp (ap (◌* Complex.I) Complex.of_real-zero ∙ zero-mul Complex.I)
-      ∙ Complex.exp-zero
-      ∙ sym coe-one)
+  pub Complex-linear_conj {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      ⦃nE' : NormedSpace ℂ E⦄ {map : ℂ →L⟨ ℂ ⟩ E} (nonzero : map ≢ 𝟘)
+      → IsConformalMap ⦃nRY = nE⦄ (
+          ContinuousLinearMap.restrict_scalars ℝ ⦃modRM₂ = nE.to_module⦄
+            ⦃csmM₁ = unfold Complex.mul DFunLike.coe in
+              LinearMap.IsScalarTower.compatible_smul' ⦃smulRM = _⦄
+                ⦃stR = Real.is_scalar_tower ⦃modE = nE.to_module⦄
+                  ⦃csmE = PolynormableSpace.continuous_smul ℝ E ⦃mod𝕜E = _⦄
+                    ⦃pol𝕜E = polynormable_space_of_is_normable_space ⦃mod𝕜E = _⦄
+                      ⦃h = is_normable_space ⦃n𝕜E = nE⦄⦄⦄⦄⦄⦄
+            map
+          ∘L ContinuousLinearEquiv.to_continuous_linear_map Complex.conj_cle)
+  unfolding Complex.conj_cae ContinuousAlgEquiv.to_continuous_linear_equiv
+      LinearIsometryEquiv.to_linear_isometry
+  Complex-linear_conj ⦃nE⦄ nonzero = comp ⦃nRG = nE⦄ (Complex-linear ⦃nE = _⦄ nonzero) conj
 
-  pub exp-add : (x y : ℝ) → ⟦ exp ⟧ (x + y) ≡ ⟦ exp ⟧ x * ⟦ exp ⟧ y
-  unfolding Circle
-  exp-add x y = Subtype.ext (
-      coe-exp (x + y)
-      ∙ ap Complex.exp
-          (ap (◌* Complex.I) (Complex.of_real-add x y) ∙ add-mul (↑ℂ x) (↑ℂ y) Complex.I)
-      ∙ Complex.exp-add _ _
-      ∙ ap₂ ◌*◌ (sym (coe-exp x)) (sym (coe-exp y))
-      ∙ sym (coe-mul (⟦ exp ⟧ x) (⟦ exp ⟧ y)))
+  pub is_Complex-or-conj_linear : {g : ℂ →L⟨ ℝ ⟩ ℂ} (h : IsConformalMap g)
+      → ∃ (λ (map : ℂ →L⟨ ℂ ⟩ ℂ).
+        ContinuousLinearMap.restrict_scalars ℝ
+          ⦃csmM₁ = unfold Complex.mul DFunLike.coe in LinearMap.IsScalarTower.compatible_smul'⦄ map
+        ≡ g)
+        ∨₁ ∃ λ (map : ℂ →L⟨ ℂ ⟩ ℂ).
+          ContinuousLinearMap.restrict_scalars ℝ
+            ⦃csmM₁ = unfold Complex.mul DFunLike.coe in LinearMap.IsScalarTower.compatible_smul'⦄
+            map
+          ≡ g ∘L ContinuousLinearEquiv.to_continuous_linear_map Complex.conj_cle
+  unfolding Circle Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.to_continuous_linear_equiv
+      ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp ContinuousLinearMap.id
+      ContinuousLinearMap.restrict_scalars DFunLike.coe DistribMulAction.to_add_equiv
+      DistribMulAction.to_linear_equiv DistribSMul.to_add_monoid_hom LinearEquiv.of_bijective
+      LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+      LinearIsometry.to_continuous_linear_map LinearIsometry.to_linear_isometry_equiv
+      LinearIsometryEquiv.to_linear_isometry LinearIsometryEquiv.trans LinearMap.cod_restrict
+      LinearMap.linear_equiv_of_injective LinearMap.restrict_scalars Submodule.subtype rotation
+  is_Complex-or-conj_linear h = obtain (IsConformalMap.unfold h) λ c p. obtain p.1 λ li e.
+      let li' : ℂ ≃ₗᵢ⟨ ℝ ⟩ ℂ = LinearIsometry.to_linear_isometry_equiv li in_refl in
+      let k : LinearIsometryEquiv.to_linear_isometry li' ≡ li = LinearIsometry.ext λ x. refl in
+      obtain (linear_isometry_complex li') λ a q.
+        or_elim q
+          (λ e1. or_inl (
+            ∣ (c • a.0 • ContinuousLinearMap.id ℂ ℂ,
+              ContinuousLinearMap.ext (λ x. refl)
+                ∙ sym (
+                    e
+                    ∙ ap (λ l. c • LinearIsometry.to_continuous_linear_map l)
+                        (sym k ∙ ap LinearIsometryEquiv.to_linear_isometry e1))) ∣₁))
+          λ e1. or_inr (
+            ∣ (c • a.0 • ContinuousLinearMap.id ℂ ℂ,
+              ContinuousLinearMap.ext (λ x. sym (
+                  ap
+                    (λ y.
+                      ⟦ ContinuousLinearMap.restrict_scalars ℝ
+                          (c • a.0 • ContinuousLinearMap.id ℂ ℂ) ⟧
+                        y)
+                    (Complex.conj-conj x)))
+                ∙ ap (λ l. l ∘L ContinuousLinearEquiv.to_continuous_linear_map Complex.conj_cle)
+                    (sym (
+                      e
+                      ∙ ap (λ l. c • LinearIsometry.to_continuous_linear_map l)
+                          (sym k ∙ ap LinearIsometryEquiv.to_linear_isometry e1)))) ∣₁)
 
-  -- The map `λ t. exp (t * I)` from `ℝ` to the unit circle in `ℂ`,
-  -- considered as a homomorphism of groups.
-  unfoldable pub exp_hom : ℝ →+ Additive Circle
-  exp_hom = record {
-    to_zero_hom = record {
-      to_fun = Additive.of_mul· ∘ ⟦ exp ⟧;
-      map_zero'' = unfold Additive DFunLike.coe in in_eq exp-zero;
-    };
-    map_add'' = unfold Additive DFunLike.coe in recode exp-add;
-  }
+  -- A real continuous linear map on the complex plane is conformal if and only if the map or its
+  -- conjugate is complex linear, and the map is nonvanishing.
+  pub iff_is_Complex-or-conj_linear : {g : ℂ →L⟨ ℝ ⟩ ℂ}
+      → IsConformalMap g
+        ↔ (∃ (λ (map : ℂ →L⟨ ℂ ⟩ ℂ).
+              ContinuousLinearMap.restrict_scalars ℝ
+                ⦃csmM₁ = unfold Complex.mul DFunLike.coe in
+                  LinearMap.IsScalarTower.compatible_smul'⦄
+                map
+              ≡ g)
+            ∨₁ ∃ λ (map : ℂ →L⟨ ℂ ⟩ ℂ).
+              ContinuousLinearMap.restrict_scalars ℝ
+                ⦃csmM₁ = unfold Complex.mul DFunLike.coe in
+                  LinearMap.IsScalarTower.compatible_smul'⦄
+                map
+              ≡ g ∘L ContinuousLinearEquiv.to_continuous_linear_map Complex.conj_cle)
+          × g ≢ 𝟘
+  unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.to_continuous_linear_equiv
+      ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
+      ContinuousLinearMap.restrict_scalars LinearMap.restrict_scalars
+  iff_is_Complex-or-conj_linear {g} = (λ h. (is_Complex-or-conj_linear h, ne-zero h),
+      λ (o, h₂).
+        or_elim o
+          (λ e. obtain e λ map hm. subst IsConformalMap hm (
+            Complex-linear λ w. h₂ (
+              sym hm
+              ∙ ap (ContinuousLinearMap.restrict_scalars ℝ) w
+              ∙ ContinuousLinearMap.ext λ x. refl)))
+          λ e. obtain e λ map hm.
+            let m : g ≡ ContinuousLinearMap.restrict_scalars ℝ map
+                  ∘L ContinuousLinearEquiv.to_continuous_linear_map Complex.conj_cle =
+              ContinuousLinearMap.ext λ x.
+                ap (DFunLike.coe g) (sym (star_ring_end_self_apply x))
+                ∙ sym (ap (λ k. ⟦ k ⟧ (⟦ Root.conj ℂ ⟧ x)) hm) in
+            subst IsConformalMap (sym m) (
+              Complex-linear_conj {map = map} λ w. h₂ (
+                m
+                ∙ ap
+                    (λ k.
+                      ContinuousLinearMap.restrict_scalars ℝ k
+                      ∘L ContinuousLinearEquiv.to_continuous_linear_map Complex.conj_cle)
+                    w
+                ∙ ContinuousLinearMap.ext λ x. refl)))
 
-  pub exp_hom_apply : (a : ℝ) → ⟦ exp_hom ⟧ a ≡ (Additive.of_mul· ∘ ⟦ exp ⟧) a
-  unfolding exp_hom DFunLike.coe
-  exp_hom_apply a = refl
+-- ### Conformality of real-differentiable complex maps
 
-  pub exp-sub : (x y : ℝ) → ⟦ exp ⟧ (x - y) ≡ ⟦ exp ⟧ x / ⟦ exp ⟧ y
-  unfolding Additive exp_hom DFunLike.coe
-  exp-sub x y = AddMonoidHom.map-sub exp_hom x y
+pub mod DifferentiableAt where
+  -- A real differentiable function of the complex plane into some complex normed space `E` is
+  -- conformal at a point `z` if it is holomorphic at that point with a nonvanishing differential.
+  -- This is a version of the Cauchy-Riemann equations.
+  pub conformal_at {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {z : ℂ}
+      {f : ℂ → E} (h : DifferentiableAt ℂ f z) (hf' : deriv f z ≢ 𝟘)
+      → ConformalAt f z
+  unfolding Complex.mul DFunLike.coe deriv
+  conformal_at {z} {f} h hf' = ConformalAt.fold (
+      ∣ (ContinuousLinearMap.restrict_scalars ℝ ⦃csmM₁ = _⦄ (fderiv ℂ f z),
+        (HasFDerivAt.restrict_scalars ℝ ⦃st𝕜 = IsScalarTower.complex_to_real⦄ (has_fderiv_at h),
+        IsConformalMap.Complex-linear λ e. hf' (ContinuousLinearMap.ext_ring_iff.0 e))) ∣₁)
 
-  pub exp-neg : (x : ℝ) → ⟦ exp ⟧ (- x) ≡ (⟦ exp ⟧ x) ⁻¹
-  unfolding Additive exp_hom DFunLike.coe Multiplicative
-  exp-neg x = AddMonoidHom.map-neg exp_hom x
+pub mod ConformalAt where
+  -- A complex function is conformal if and only if the function is holomorphic or antiholomorphic
+  -- with a nonvanishing differential.
+  pub iff_DifferentiableAt-or-DifferentiableAt-comp-conj : {f : ℂ → ℂ} {z : ℂ}
+      → ConformalAt f z
+        ↔ (DifferentiableAt ℂ f z ∨₁ DifferentiableAt ℂ (f ∘ ⟦ conj ℂ ⟧) (⟦ conj ℂ ⟧ z))
+          × fderiv ℝ f z ≢ 𝟘
+  unfolding Complex.conj_ae Complex.conj_cae ContinuousAlgEquiv.to_continuous_linear_equiv
+  iff_DifferentiableAt-or-DifferentiableAt-comp-conj {f} {z} = Iff.trans iff_IsConformalMap-fderiv (
+      Iff.trans IsConformalMap.iff_is_Complex-or-conj_linear (
+        and_congr_left λ h.
+          let d = ¬_imp_symm (fderiv-zero_of_not-DifferentiableAt {𝕜 = ℝ}) h in
+          let e = subst (DifferentiableAt ℝ f) (sym (Complex.conj-conj z)) d in
+          let c = ContinuousLinearEquiv.differentiable_at {x = ⟦ conj ℂ ⟧ z} Complex.conj_cle in
+          ∨_congr (Iff.symm (DifferentiableAt.iff_restrict_scalars ℝ {𝕜' = ℂ} d)) (
+            Iff.symm (
+              Iff.trans
+                (DifferentiableAt.iff_restrict_scalars ℝ {𝕜' = ℂ}
+                  (DifferentiableAt.comp {f = ⟦ conj ℂ ⟧} (⟦ conj ℂ ⟧ z) e c))
+                (∃_congr λ _. Eq.congr refl (
+                  fderiv-comp _ e c
+                  ∙ ap₂ (λ A B. A ∘L B) (ap (fderiv ℝ f) (Complex.conj-conj z))
+                      (ContinuousLinearEquiv.fderiv Complex.conj_cle)))))))
 
-  pub exp-nsmul : (x : ℝ) (n : ℕ) → ⟦ exp ⟧ (n • x) ≡ ⟦ exp ⟧ x ^ n
-  unfolding exp_hom DFunLike.coe
-  exp-nsmul x n =
-      unfold Additive in AddMonoidHom.map-nsmul ⦃mM = SubNegMonoid-to_add_monoid⦄ exp_hom n x
+-- ### The Cauchy-Riemann Equation for Complex-Differentiable Functions
 
-  pub exp-zsmul : (x : ℝ) (z : ℤ) → ⟦ exp ⟧ (z • x) ≡ ⟦ exp ⟧ x ^ z
-  unfolding Additive exp_hom DFunLike.coe
-  exp-zsmul x z = AddMonoidHom.map-zsmul exp_hom z x
-
-  pub exp-nat_cast-mul : (x : ℝ) (n : ℕ) → ⟦ exp ⟧ (ℕ↑ n * x) ≡ ⟦ exp ⟧ x ^ n
-  exp-nat_cast-mul x n = rw (← nsmul-eq-mul n x) (exp-nsmul x n)
-
-  pub exp-int_cast-mul : (x : ℝ) (z : ℤ) → ⟦ exp ⟧ (ℤ↑ z * x) ≡ ⟦ exp ⟧ x ^ z
-  exp-int_cast-mul x z = rw (← zsmul-eq-mul x z) Circle-exp-int_cast-mulaux
+pub mod Real where
+  -- A real linear map `ℓ : ℂ →ₗ⟨ ℝ ⟩ E` respects complex scalar multiplication if it maps `I` to
+  -- `I • ℓ 𝟙`.
+  pub LinearMap-map-smul_complex {ℓ₁} :
+      {E : Type ℓ₁} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄
+      {ℓ : ℂ →ₗ⟨ ℝ ⟩ E} (h : ⟦ ℓ ⟧ Complex.I ≡ Complex.I • ⟦ ℓ ⟧ 𝟙) (a b : ℂ)
+      → ⟦ ℓ ⟧ (a • b) ≡ a • ⟦ ℓ ⟧ b
+  LinearMap-map-smul_complex {ℓ} h a b =
+      key (a • b)
+      ∙ ap (λ w. w • ⟦ ℓ ⟧ 𝟙) (smul-eq-mul a b)
+      ∙ mul-smul ⦃i = mathlib.Algebra.Group.Action.Defs.MulAction-to_semigroup_action⦄ a b (⟦ ℓ ⟧ 𝟙)
+      ∙ sym (ap (λ v. a • v) (key b))
     where
-      Circle-exp-int_cast-mulaux : ⟦ exp ⟧ (z • x) ≡ ⟦ exp ⟧ x ^ z
-      Circle-exp-int_cast-mulaux = exp-zsmul x z
+      t₂ : (r : ℝ) → ⟦ ℓ ⟧ (↑ℂ r) ≡ ↑ℂ r • ⟦ ℓ ⟧ 𝟙
+      t₂ r =
+          ap (λ w. ⟦ ℓ ⟧ w)
+            (sym (mul-one (↑ℂ r)) ∙ sym (smul-eq-mul (↑ℂ r) 𝟙) ∙ Complex.coe-smul r 𝟙)
+          ∙ LinearMap.map-smul ℓ r 𝟙
+          ∙ sym (Complex.coe-smul r (⟦ ℓ ⟧ 𝟙))
 
-  pub exp-pi-ne-one : ⟦ exp ⟧ π ≢ 𝟙
-  unfolding Circle
-  exp-pi-ne-one h =
-      let n : - 𝟙 ≢ 𝟙 = field_simp (in_field ℂ) (reify terms) found tt in
-      n (rw (coe-exp π, Complex.exp-pi-mul-I) at (ap (λ z. z.0) h))
+      t₃ : (s : ℝ) → ⟦ ℓ ⟧ (↑ℂ s * Complex.I) ≡ (↑ℂ s * Complex.I) • ⟦ ℓ ⟧ 𝟙
+      t₃ s =
+          ap (λ w. ⟦ ℓ ⟧ w) (sym (smul-eq-mul (↑ℂ s) Complex.I) ∙ Complex.coe-smul s Complex.I)
+          ∙ LinearMap.map-smul ℓ s Complex.I
+          ∙ ap (λ v. s • v) h
+          ∙ sym (Complex.coe-smul s (Complex.I • ⟦ ℓ ⟧ 𝟙))
+          ∙ sym (
+              mul-smul ⦃i = mathlib.Algebra.Group.Action.Defs.MulAction-to_semigroup_action⦄ (↑ℂ s)
+                Complex.I (⟦ ℓ ⟧ 𝟙))
 
-  mod _ {e : AddChar ℝ Circle} (x : ℝ) where
-    pub star-AddChar : star (unwrap (⟦ e ⟧ x)).0 ≡ (unwrap (⟦ e ⟧ (- x))).0
-    unfolding DFunLike.coe
-    star-AddChar = rw (AddChar.map-neg-eq-inv e x, coe-inv-eq-conj (⟦ e ⟧ x)) refl
+      key : (z : ℂ) → ⟦ ℓ ⟧ z ≡ z • ⟦ ℓ ⟧ 𝟙
+      key z =
+          subst (λ w. ⟦ ℓ ⟧ w ≡ w • ⟦ ℓ ⟧ 𝟙) (Complex.re-add-im z)
+            (LinearMap.map-add ℓ (↑ℂ z.re) (↑ℂ z.im * Complex.I)
+              ∙ ap₂ (λ p q. p + q) (t₂ z.re) (t₃ z.im)
+              ∙ sym (add-smul (↑ℂ z.re) (↑ℂ z.im * Complex.I) (⟦ ℓ ⟧ 𝟙)))
 
-    pub star_ring_end-AddChar : ⟦ conj ℂ ⟧ (unwrap (⟦ e ⟧ x)).0 ≡ (unwrap (⟦ e ⟧ (- x))).0
-    unfolding DFunLike.coe
-    star_ring_end-AddChar = star-AddChar
-
-  instance abbrev pub has_smul {ℓ} : {α : Type ℓ} ⦃smulα : SMul ℂ α⦄ → SMul Circle α
-  has_smul = record { smul = λ a. unwrap a •◌ }
-
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃smulβ : SMul ℂ β⦄ ⦃smulαβ : SMul α β⦄ where
-    instance pub smul_comm_class : ⦃scα : SMulCommClass ℂ α β⦄ → SMulCommClass Circle α β
-    unfolding Circle
-    smul_comm_class = Submonoid.smul_comm_class_left (Submonoid.unit_sphere ℂ)
-
-    instance pub smul_comm_class_right : ⦃scα : SMulCommClass α ℂ β⦄ → SMulCommClass α Circle β
-    unfolding Circle
-    smul_comm_class_right = Submonoid.smul_comm_class_right (Submonoid.unit_sphere ℂ)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance pub is_scalar_tower {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃smulα : SMul ℂ α⦄ ⦃smulβ : SMul ℂ β⦄ ⦃smulαβ : SMul α β⦄
-        ⦃stα : IsScalarTower ℂ α β⦄
-        → IsScalarTower Circle α β
-    unfolding Circle
-    is_scalar_tower = Submonoid.is_scalar_tower (Submonoid.unit_sphere ℂ)
-
-    pub mul_action-one-smul : ⦃actα : MulAction ℂ α⦄ (b : α) → 𝟙 {α = Circle} • b ≐ b
-    unfolding Circle
-    mul_action-one-smul = recode (one-smul ℂ {α = α})
-
-    instance abbrev pub mul_action : ⦃actα : MulAction ℂ α⦄ → MulAction Circle α
-    mul_action = record {
-      to_semigroup_action = record {
-        to_smul = has_smul;
-        mul_smul' = unfold Circle in λ m₁ m₂. recode (mul-smul {β = α} m₁.0 m₂.0);
-      };
-      one_smul' = mul_action-one-smul;
+pub mod LinearMap where
+  mod _ {ℓ₁} {E : Type ℓ₁} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ where
+    -- Construct a complex-linear map from a real-linear map `ℓ` that maps `I` to `I • ℓ 𝟙`.
+    unfoldable pub complex_of_real :
+        (ℓ : ℂ →ₗ⟨ ℝ ⟩ E) (h : ⟦ ℓ ⟧ Complex.I ≐ Complex.I • ⟦ ℓ ⟧ 𝟙) → ℂ →ₗ⟨ ℂ ⟩ E
+    complex_of_real ℓ h = record {
+      to_add_hom = ℓ.to_add_hom;
+      map_smul'' = unfold DFunLike.coe in enc (Real.LinearMap-map-smul_complex {ℓ = ℓ} (out_eq h));
     }
 
-  instance abbrev pub distrib_mul_action {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃actM : DistribMulAction ℂ M⦄
-      → DistribMulAction Circle M
-  distrib_mul_action {M} = record {
-    to_mul_action = mul_action;
-    smul_zero' = unfold Circle in λ r. in_eq (smul-zero r.0);
-    smul_add' = unfold Circle in λ r. recode (smul-add {A = M} r.0);
-  }
+    pub coe-complex_of_real : {ℓ : ℂ →ₗ⟨ ℝ ⟩ E} (h : ⟦ ℓ ⟧ Complex.I ≐ Complex.I • ⟦ ℓ ⟧ 𝟙)
+        → ⟦ complex_of_real ℓ h ⟧ ≡ ⟦ ℓ ⟧
+    unfolding DFunLike.coe complex_of_real
+    coe-complex_of_real h = refl
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub smul_def : ⦃smulα : SMul ℂ α⦄ (z : Circle) (a : α) → z • a ≡ (unwrap z).0 • a
-    smul_def z a = refl
+pub mod ContinuousLinearMap where
+  mod _ {ℓ₁} {E : Type ℓ₁} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ where
+    -- Construct a continuous complex-linear map from a continuous real-linear map `ℓ` that maps `I`
+    -- to `I • ℓ 𝟙`.
+    unfoldable pub complex_of_real :
+        (ℓ : ℂ →L⟨ ℝ ⟩ E) (h : ⟦ ℓ ⟧ Complex.I ≐ Complex.I • ⟦ ℓ ⟧ 𝟙) → ℂ →L⟨ ℂ ⟩ E
+    complex_of_real ℓ h = record {
+      to_linear_map = record {
+        to_add_hom = ℓ.to_add_hom;
+        map_smul'' =
+            unfold DFunLike.coe in
+            enc (Real.LinearMap-map-smul_complex {ℓ = ℓ.to_linear_map} (out_eq h));
+      };
+      cont' = ℓ.cont';
+    }
 
-    instance pub continuous_smul :
-        ⦃tα : TopologicalSpace α⦄ ⦃actα : MulAction ℂ α⦄ ⦃csmα : ContinuousSMul ℂ α⦄
-        → ContinuousSMul Circle α
-    unfolding Circle Set
-    continuous_smul = Submonoid.continuous_smul
+    pub coe-complex_of_real : {ℓ : ℂ →L⟨ ℝ ⟩ E} (h : ⟦ ℓ ⟧ Complex.I ≐ Complex.I • ⟦ ℓ ⟧ 𝟙)
+        → ⟦ complex_of_real ℓ h ⟧ ≡ ⟦ ℓ ⟧
+    unfolding complex_of_real DFunLike.coe
+    coe-complex_of_real h = refl
 
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ where
-    pub norm-smul : (u : Circle) (v : E) → ‖ u • v ‖ ≡ ‖ v ‖
-    norm-smul u v = rw (Root.norm-smul {α = ℂ} {β = E}, norm-coe u, one-mul (‖ v ‖)) refl
+pub mod DifferentiableWithinAt where
+  -- The **Cauchy-Riemann Equation**: A real-differentiable function `f` on `ℂ` is
+  -- complex-differentiable at `x` within `s` iff the derivative `fderiv_within ℝ f s x` maps `I` to
+  -- `I • (fderiv_within ℝ f s x) 𝟙`.
+  pub Complex_iff_DifferentiableWithinAt-Real {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {x : ℂ} {s : Set ℂ} (hs : UniqueDiffWithinAt ℝ s x)
+      → DifferentiableWithinAt ℂ f s x
+        ↔ DifferentiableWithinAt ℝ f s x
+          × ⟦ fderiv_within ℝ f s x ⟧ Complex.I ≡ Complex.I • ⟦ fderiv_within ℝ f s x ⟧ 𝟙
+  unfolding Complex.mul ContinuousLinearMap.complex_of_real ContinuousLinearMap.restrict_scalars
+      DFunLike.coe LinearMap.restrict_scalars
+  Complex_iff_DifferentiableWithinAt-Real {f} {x} {s} hs =
+      (λ h. (restrict_scalars ℝ h,
+          rw (← restrict_scalars-fderiv_within ℝ h hs) (
+            ap (λ v. ⟦ fderiv_within ℂ f s x ⟧ v) (sym (mul-one Complex.I))
+            ∙ ContinuousLinearMap.map-smul (fderiv_within ℂ f s x) Complex.I 𝟙)),
+        λ (h₁, h₂).
+          (iff_restrict_scalars ℝ h₁ hs).1
+            (∣ (ContinuousLinearMap.complex_of_real (fderiv_within ℝ f s x) (in_eq h₂), refl) ∣₁))
 
-    pub nnnorm-smul : (u : Circle) (v : E) → ‖ u • v ‖₊ ≡ ‖ v ‖₊
-    unfolding NnReal.mk NnReal.to_real nnnorm norm
-    nnnorm-smul u v = Injective.unfold NnReal.coe-Injective _ _ (norm-smul u v)
+pub mod HasFDerivWithinAt where
+  -- In cases where the **Cauchy-Riemann Equation** guarantees complex differentiability at `x`, the
+  -- complex derivative equals `ContinuousLinearMap.complex_of_real` of the real derivative.
+  pub complex_of_real {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {x : ℂ} {s : Set ℂ} {f' : ℂ →L⟨ ℝ ⟩ E} (h₁ : HasFDerivWithinAt f f' s x)
+      (h₂ : ⟦ f' ⟧ Complex.I ≐ Complex.I • ⟦ f' ⟧ 𝟙)
+      → HasFDerivWithinAt f (ContinuousLinearMap.complex_of_real f' h₂) s x
+  unfolding Complex.mul ContinuousLinearMap.complex_of_real ContinuousLinearMap.restrict_scalars
+      DFunLike.coe LinearMap.restrict_scalars
+  complex_of_real h₁ h₂ = of_restrict_scalars ℝ h₁ refl
 
-    pub enorm-smul : (u : Circle) (v : E) → ‖ u • v ‖ₑ ≡ ‖ v ‖ₑ
-    unfolding enorm nnnorm norm
-    enorm-smul u v = ap EnnReal.of_nn_real (nnnorm-smul u v)
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+    {x : ℂ} {s : Set ℂ} (h₁ : DifferentiableWithinAt ℝ f s x) where
+  -- In cases where the **Cauchy-Riemann Equation** guarantees complex differentiability at `x`, the
+  -- complex derivative equals `ContinuousLinearMap.complex_of_real` of the real derivative.
+  pub complex_of_real-fderiv_within :
+      (h₂ : ⟦ fderiv_within ℝ f s x ⟧ Complex.I ≐ Complex.I • ⟦ fderiv_within ℝ f s x ⟧ 𝟙)
+      (hs : UniqueDiffWithinAt ℝ s x)
+      → fderiv_within ℂ f s x ≡ ContinuousLinearMap.complex_of_real (fderiv_within ℝ f s x) h₂
+  unfolding Complex.mul ContinuousLinearMap.complex_of_real ContinuousLinearMap.restrict_scalars
+      DFunLike.coe LinearMap.restrict_scalars
+  complex_of_real-fderiv_within h₂ hs = DFunLike.ext_iff.1 λ z.
+      ap (λ g. ⟦ g ⟧ z)
+        (DifferentiableWithinAt.restrict_scalars-fderiv_within ℝ
+          ((DifferentiableWithinAt.Complex_iff_DifferentiableWithinAt-Real hs).1 (h₁, out_eq h₂))
+          hs)
 
-    instance pub is_isometric_smul : IsIsometricSMul Circle E
-    is_isometric_smul = IsIsometricSMul.mk λ c. Isometry.of_dist-eq λ x y.
-        dist-eq-norm {E = E} _ _
-        ∙ ap norm (sym (smul-sub c x y))
-        ∙ norm-smul c (x - y)
-        ∙ sym (dist-eq-norm x y)
+  -- In cases where the **Cauchy-Riemann Equation** guarantees complex differentiability at `x`, the
+  -- complex derivative equals `ContinuousLinearMap.complex_of_real` of the real derivative.
+  pub complex_of_real-HasDerivWithinAt :
+      (h₂ : ⟦ fderiv_within ℝ f s x ⟧ Complex.I ≐ Complex.I • ⟦ fderiv_within ℝ f s x ⟧ 𝟙)
+      → HasDerivWithinAt f
+          (⟦ ContinuousLinearMap.complex_of_real (fderiv_within ℝ f s x) h₂ ⟧ 𝟙)
+          s x
+  complex_of_real-HasDerivWithinAt h₂ = HasDerivWithinAt.iff_HasFDerivWithinAt.1 (
+      rw (ContinuousLinearMap.to_span_singleton_apply_map-one ℂ)
+        (HasFDerivWithinAt.complex_of_real (DifferentiableWithinAt.has_fderiv_within_at h₁) h₂))
 
-pub from Circle use
-    metric_space as Circle-metric_space, compact_space as Circle-compact_space,
-    is_topological_group as Circle-is_topological_group, uniform_space as Circle-uniform_space,
-    has_smul as Circle-has_smul, smul_comm_class as Circle-smul_comm_class,
-    smul_comm_class_right as Circle-smul_comm_class_right,
-    is_scalar_tower as Circle-is_scalar_tower, mul_action as Circle-mul_action,
-    distrib_mul_action as Circle-distrib_mul_action, continuous_smul as Circle-continuous_smul,
-    is_isometric_smul as Circle-is_isometric_smul
+  -- In cases where the **Cauchy-Riemann Equation** guarantees complex differentiability at `x`, the
+  -- complex derivative equals the real derivative.
+  pub complex_of_real-deriv_within :
+      (h₂ : ⟦ fderiv_within ℝ f s x ⟧ Complex.I ≡ Complex.I • ⟦ fderiv_within ℝ f s x ⟧ 𝟙)
+      (hs : UniqueDiffWithinAt ℂ s x)
+      → deriv_within f s x ≡ ⟦ fderiv_within ℝ f s x ⟧ 𝟙
+  unfolding ContinuousLinearMap.complex_of_real DFunLike.coe
+  complex_of_real-deriv_within h₂ hs =
+      HasDerivWithinAt.deriv_within (complex_of_real-HasDerivWithinAt (in_eq h₂)) hs
 
-pub mod Real where
-  -- The additive character from `ℝ` onto the circle, given by `λ x. exp (# 2 * π * x * I)`. Denoted
-  -- as `𝐞`. This uses the analyst convention that there is a `# 2 * π` in the exponent.
-  unfoldable pub fourier_char : AddChar ℝ Circle
-  fourier_char = record {
-    to_fun = λ z. ⟦ Circle.exp ⟧ (# 2 * π * z);
-    map_zero_eq_one'' = rw (mul-zero (# 2 * π), Circle.exp-zero) in_refl;
-    map_add_eq_mul'' = λ _ _. rw (mul-add {R = ℝ} _, Circle.exp-add) in_refl;
-  }
+pub mod DifferentiableAt where
+  -- The **Cauchy-Riemann Equation**: A real-differentiable function `f` on `ℂ` is
+  -- complex-differentiable at `x` if and only if the derivative `fderiv ℝ f x` maps `I` to
+  -- `I • (fderiv ℝ f x) 𝟙`.
+  pub Complex_iff_DifferentiableAt-Real {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {x : ℂ}
+      → DifferentiableAt ℂ f x
+        ↔ DifferentiableAt ℝ f x × ⟦ fderiv ℝ f x ⟧ Complex.I ≡ Complex.I • ⟦ fderiv ℝ f x ⟧ 𝟙
+  unfolding Complex.mul ContinuousLinearMap.complex_of_real ContinuousLinearMap.restrict_scalars
+      DFunLike.coe LinearMap.restrict_scalars deriv
+  Complex_iff_DifferentiableAt-Real {f} {x} =
+      (λ h.
+          (restrict_scalars ℝ h, rw (fderiv-restrict_scalars ℝ h) (fderiv-eq-smul-deriv Complex.I)),
+        λ (h₁, h₂).
+          (iff_restrict_scalars ℝ h₁).1
+            (∣ (ContinuousLinearMap.complex_of_real (fderiv ℝ f x) (in_eq h₂), refl) ∣₁))
 
-abbrev pub 𝐞 : AddChar ℝ Circle
-𝐞 = Real.fourier_char
+pub mod HasFDerivAt where
+  -- In cases where the **Cauchy-Riemann Equation** guarantees complex differentiability at `x`, the
+  -- complex derivative equals `ContinuousLinearMap.complex_of_real` of the real derivative.
+  pub complex_of_real-HasFDerivAt {ℓ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+      {x : ℂ} {f' : ℂ →L⟨ ℝ ⟩ E} (h₁ : HasFDerivAt f f' x)
+      (h₂ : ⟦ f' ⟧ Complex.I ≐ Complex.I • ⟦ f' ⟧ 𝟙)
+      → HasFDerivAt f (ContinuousLinearMap.complex_of_real f' h₂) x
+  unfolding Complex.mul ContinuousLinearMap.complex_of_real ContinuousLinearMap.restrict_scalars
+      DFunLike.coe LinearMap.restrict_scalars
+  complex_of_real-HasFDerivAt h₁ h₂ = of_restrict_scalars ℝ h₁ refl
 
-pub mod Real where
-  pub fourier_char_apply' : (x : ℝ) → ⟦ 𝐞 ⟧ x ≡ ⟦ Circle.exp ⟧ (# 2 * π * x)
-  unfolding DFunLike.coe fourier_char
-  fourier_char_apply' x = refl
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : ℂ → E}
+    {x : ℂ} (h₁ : DifferentiableAt ℝ f x) where
+  -- In cases where the **Cauchy-Riemann Equation** guarantees complex differentiability at `x`, the
+  -- complex derivative equals `ContinuousLinearMap.complex_of_real` of the real derivative.
+  pub complex_of_real-HasDerivAt :
+      (h₂ : ⟦ fderiv ℝ f x ⟧ Complex.I ≐ Complex.I • ⟦ fderiv ℝ f x ⟧ 𝟙)
+      → HasDerivAt f (⟦ ContinuousLinearMap.complex_of_real (fderiv ℝ f x) h₂ ⟧ 𝟙) x
+  complex_of_real-HasDerivAt h₂ = HasDerivAt.iff_HasFDerivAt.1 (
+      rw (ContinuousLinearMap.to_span_singleton_apply_map-one ℂ)
+        (HasFDerivAt.complex_of_real-HasFDerivAt (DifferentiableAt.has_fderiv_at h₁) h₂))
 
-  pub fourier_char_apply :
-      (x : ℝ) → (Circle.unwrap (⟦ 𝐞 ⟧ x)).0 ≡ Complex.exp (↑ℂ (# 2 * π * x) * Complex.I)
-  unfolding Circle.exp DFunLike.coe fourier_char
-  fourier_char_apply x = refl
+  -- In cases where the **Cauchy-Riemann Equation** guarantees complex differentiability at `x`, the
+  -- complex derivative equals the real derivative.
+  pub complex_of_real-deriv : (h₂ : ⟦ fderiv ℝ f x ⟧ Complex.I ≡ Complex.I • ⟦ fderiv ℝ f x ⟧ 𝟙)
+      → deriv f x ≡ ⟦ fderiv ℝ f x ⟧ 𝟙
+  unfolding ContinuousLinearMap.complex_of_real DFunLike.coe
+  complex_of_real-deriv h₂ = HasDerivAt.deriv (complex_of_real-HasDerivAt (in_eq h₂))
 
-  pub mod Continuous where
-    pub fourier_char : Root.Continuous ⟦ 𝐞 ⟧
-    unfolding DFunLike.coe Real.fourier_char
-    fourier_char =
-        Root.Continuous.comp (ContinuousMap.continuous Circle.exp) (continuous-const-mul (# 2 * π))
-
-  pub fourier_char-ne-one : 𝐞 ≢ 𝟙
-  unfolding AddChar.to_monoid_hom_equiv fourier_char
-  fourier_char-ne-one =
-      let c : ℝ = # 2 in
-      (DFunLike.ne_iff {β = λ _. Circle}).1 (
-        ∣ (c ⁻¹,
-          rw (mul_comm (c * π) (c ⁻¹), ← mul_assoc {G = ℝ},
-              inv-mul_cancel₀ {G₀ = ℝ} (ne_of_gt (by_numbers (over_field ℝ) (reify terms) tt)),
-              one-mul π)
-            Circle.exp-pi-ne-one) ∣₁)
-
-  -- The additive character from `ℝ` onto the circle, given by `λ x. exp (x * I)`. This uses the
-  -- probabilist convention that there is no `# 2 * π` in the exponent.
-  unfoldable pub prob_char : AddChar ℝ Circle
-  prob_char = record {
-    to_fun = ⟦ Circle.exp ⟧;
-    map_zero_eq_one'' = in_eq Circle.exp-zero;
-    map_add_eq_mul'' = recode Circle.exp-add;
-  }
-
-  pub prob_char_apply' : (x : ℝ) → ⟦ prob_char ⟧ x ≡ ⟦ Circle.exp ⟧ x
-  unfolding DFunLike.coe prob_char
-  prob_char_apply' x = refl
-
-  pub prob_char_apply :
-      (x : ℝ) → (Circle.unwrap (⟦ prob_char ⟧ x)).0 ≡ Complex.exp (↑ℂ x * Complex.I)
-  unfolding Circle.exp DFunLike.coe prob_char
-  prob_char_apply x = refl
-
-  pub mod Continuous where
-    pub prob_char : Root.Continuous ⟦ Real.prob_char ⟧
-    unfolding DFunLike.coe Real.prob_char
-    prob_char = map-Continuous Circle.exp
-
-  pub prob_char-ne-one : prob_char ≢ 𝟙
-  unfolding AddChar.to_monoid_hom_equiv prob_char
-  prob_char-ne-one = (DFunLike.ne_iff {β = λ x. Circle}).1 (∣ (π, Circle.exp-pi-ne-one) ∣₁)
-
-pub mod Circle where
-  instance abbrev pub wrap-cast : Wrap Circle
-  wrap-cast = record { Inner = ↥ (Submonoid.unit_sphere ℂ); fn = wrap }
-
-  instance abbrev pub unwrap-cast : Unwrap Circle
-  unwrap-cast = record { Inner = ↥ (Submonoid.unit_sphere ℂ); fn = unwrap }
-
-pub from Circle use wrap-cast as Circle-wrap-cast, unwrap-cast as Circle-unwrap-cast
+  -- In cases where the **Cauchy-Riemann Equation** guarantees complex differentiability at `x`, the
+  -- complex derivative equals `ContinuousLinearMap.complex_of_real` of the real derivative.
+  pub complex_of_real-fderiv : (h₂ : ⟦ fderiv ℝ f x ⟧ Complex.I ≐ Complex.I • ⟦ fderiv ℝ f x ⟧ 𝟙)
+      → ContinuousLinearMap.complex_of_real (fderiv ℝ f x) h₂ ≡ fderiv ℂ f x
+  complex_of_real-fderiv h₂ = sym (HasFDerivAt.fderiv
+        (HasFDerivAt.complex_of_real-HasFDerivAt (DifferentiableAt.has_fderiv_at h₁) h₂))
 
 -- ── rulesets
-pub ruleset simps = (Circle.coe-exp, Circle.coe-zpow, Circle.coe-inv, Circle.norm-coe,
-    Circle.norm_sq-coe, Circle.star-AddChar, Circle.star_ring_end-AddChar, Circle.coe-one,
-    Circle.exp-zero, Circle.exp-add, Circle.coe-div, Circle.coe-mul, Circle.coe-pow,
-    Circle.nnnorm-coe, Circle.coe-ne-zero, Circle.coe-neg, Circle.norm-smul, Circle.nnnorm-smul,
-    Circle.enorm-smul, Circle.to_units_apply, Circle.coe_hom_apply, Circle.exp-nat_cast-mul,
-    Circle.exp-sub, Circle.exp-int_cast-mul, Circle.enorm-coe, Circle.exp-neg,
-    Circle.of_conj_div_self-coe, Circle.exp_hom_apply)
-
-pub ruleset fun_prop = (Real.Continuous.prob_char, Real.Continuous.fourier_char)
-
-pub ruleset continuity = (Real.Continuous.prob_char, Real.Continuous.fourier_char)
+pub ruleset simps = (LinearMap.coe-complex_of_real, ContinuousLinearMap.coe-complex_of_real)

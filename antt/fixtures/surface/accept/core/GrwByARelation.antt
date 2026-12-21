@@ -1,35 +1,58 @@
 -- expect: accept
+-- nf: total
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `grw L t` (spec §4.13): the goal rewritten by a relation that is no path. The list holds the rule, the congruences that the
--- walk may go under, and the relation's transitivity and reflexivity.
-data Pr : Type 0 where
-  atom : Pr
-  sep : Pr → Pr → Pr
-  upd : Pr → Pr
+-- An implicit binder that FOLLOWS a `[φ]` binder is inserted when the application stops right
+-- after the proof (docs/elaborator/s4 §4.11, s5 "Insertion"): `k 0` at
+-- `k : (i : 𝕀) → [ i = 0 ] → {x : ℕ} → IsZ x → IsZ x` supplies the proof of `0 = 0` silently
+-- (s9 E6) AND then `{x}` as a metavariable, solved here from the expected type — were the
+-- walk to stop at the proof position, the mode switch would supply the proof later, `{x}`'s Π
+-- would then meet the expected type as a plain Π, and `usek` would be a type mismatch. (The flip side, as
+-- for any trailing implicit: `k 0` no longer meets a goal that binds `x` EXPLICITLY —
+-- reject/core/ImplicitAfterProofInserted.) The same through a cofibration VARIABLE whose hypothesis the clause assumes
+-- (`usekf`), and with two proofs in a row (`usekk`). Control: `k2`, no proof binder.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data ent : Pr → Pr → Type 0 where
-  same : (P : Pr) → ent P P
-  then : (P Q R : Pr) → ent P Q → ent Q R → ent P R
-  on-both : (P P' Q Q' : Pr) → ent P P' → ent Q Q' → ent (sep P Q) (sep P' Q')
-  on-upd : (P Q : Pr) → ent P Q → ent (upd P) (upd Q)
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc k + m = suc (k + m)
 
-abbrev via : (P Q R : Pr) → ent P Q → ent Q R → ent P R
-via P Q R h k = then P Q R h k
+data IsZ : ℕ → Type 0 where
+  isZ : IsZ zero
 
-abbrev id⊢ : (P : Pr) → ent P P
-id⊢ P = same P
+abbrev count : {x : ℕ} → IsZ x → ℕ
+count isZ = suc zero
 
-abbrev mono∗ : (P P' Q Q' : Pr) → ent P P' → ent Q Q' → ent (sep P Q) (sep P' Q')
-mono∗ P P' Q Q' h k = on-both P P' Q Q' h k
+abbrev k : (i : 𝕀) → [ i = 0 ] → {x : ℕ} → IsZ x → IsZ x
+k i h = h
 
-abbrev upd-mono : (P Q : Pr) → ent P Q → ent (upd P) (upd Q)
-upd-mono P Q h = on-upd P Q h
+abbrev usek : IsZ zero → IsZ zero
+usek = k 0
 
-ruleset table = (via, id⊢, mono∗, upd-mono)
+abbrev kf : (φ : 𝔽) → [ φ ] → {x : ℕ} → IsZ x → IsZ x
+kf φ h = h
 
-abbrev deep : (a b c d : Pr) → ent a b → ent (sep d (upd (sep b d))) c → ent (sep d (upd (sep a d))) c
-deep a b c d h k = grw (table, h) k
+abbrev usekf : (φ : 𝔽) → [ φ ] → IsZ zero → IsZ zero
+usekf φ = kf φ
 
-abbrev back : (a b c : Pr) → ent a b → ent c (upd a) → ent c (upd b)
-back a b c h k = grw (table, ← h) k
+abbrev kk : (i : 𝕀) → [ i = 0 ] → [ (i = 0) ∨ (i = 1) ] → {x : ℕ} → IsZ x → IsZ x
+kk i h = h
+
+abbrev usekk : IsZ zero → IsZ zero
+usekk = kk 0
+
+abbrev k2 : (i : 𝕀) → {x : ℕ} → IsZ x → IsZ x
+k2 i h = h
+
+abbrev usek2 : IsZ zero → IsZ zero
+usek2 = k2 0
+
+-- under a `let` too (synthesis, then the use decides `x`)
+abbrev usel : ℕ
+usel = let g = k 0 in count (g isZ)
+
+abbrev total : ℕ
+total = count (usek isZ) + count (usekf (0 = 0) isZ) + count (usekk isZ) + count (usek2 isZ) + usel

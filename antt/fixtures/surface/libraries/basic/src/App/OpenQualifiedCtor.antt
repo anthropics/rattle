@@ -1,12 +1,18 @@
--- expect: reject [ExpectedRecord] ε.@generated
+-- expect: accept
+-- nf: probe
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module App.OpenQualifiedCtor: `open X.c use …` with X.c an imported CONSTRUCTOR is refused at the open with a
--- message (its type is no record type); guards against an elaborator panic. docs/surface-syntax.md §2.2 "record" (open).
-use basic.Data.Nat
-from basic.Data.Nat use ℕ
+-- Module App.UseBlk: a name from ANOTHER module's `mod _` block, used inside this file's own
+-- block, takes its block's parameter as an ordinary argument — blocks are per file, and this
+-- file's `z` is no parameter of `Data.Blk`'s block (docs/elaborator/s4 §4.12; block identity
+-- carries the file).
+from basic.Data.Nat use ℕ, zero, suc
+use basic.Data.Blk as B
+from basic.Data.Blk use Tagged, tag
 
-open Nat.zero use ε
+mod _ (z : ℕ) where
+  abbrev atTwo : ℕ
+  atTwo = B.untag (suc (suc zero)) (tag z)
 
-abbrev z : ℕ
-z = Nat.zero
+abbrev probe : ℕ
+probe = atTwo (suc zero)

@@ -1,26 +1,31 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Values
-pub mod State
-pub mod Sharing
-pub mod Search
-pub mod Equations
-pub mod Backward
-pub from Rattle.equation_func.crate.invariants.Backward {𝓁} use
-    backward-impl-Backward-ascend, backward-impl-Backward-find, backward-impl-Backward-link
-pub from Rattle.equation_func.crate.invariants.Equations {𝓁} use
-    equations-impl-Entries-clear, equations-impl-Entries-fit, equations-impl-Entries-move_down,
-    equations-impl-Entries-store, equations-impl-Set-has, equations-impl-Set-load,
-    equations-impl-Set-load_also, equations-impl-Set-row_of
-pub from Rattle.equation_func.crate.invariants.Search {𝓁} use
-    search-impl-Search-begin, search-impl-Search-compact, search-impl-Search-descend,
-    search-impl-Search-end_round, search-impl-Search-find_ways, search-impl-Search-is_stale,
-    search-impl-Search-next_block
-pub from Rattle.equation_func.crate.invariants.Sharing {𝓁} use
-    sharing-impl-Sharing-common, sharing-impl-Sharing-grow, sharing-impl-Sharing-is_near,
-    sharing-impl-Sharing-sink_lacking, sharing-impl-Sharing-write_own
-pub from Rattle.equation_func.crate.invariants.State {𝓁} use
-    state-impl-State-edge, state-impl-State-edge_also, state-impl-State-keep
-pub from Rattle.equation_func.crate.invariants.Values {𝓁} use values-impl-Values-clear
+from RattleGenerated.Prelude use ThisTarget
+mod Backward {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+use Rattle.equation_func.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.wide_low.specs.TheConstants use BLOCKS
+
+abbrev pub backward-impl-Backward-ascend : goal.backward-impl-Backward-ascend-given {0}
+backward-impl-Backward-ascend = record {
+  loop-depth = λ now. now.depth ≤ BLOCKS;
+  loop-depth-measure = λ now. now.turns;
+}
+
+abbrev pub backward-impl-Backward-find : goal.backward-impl-Backward-find-given {0}
+backward-impl-Backward-find = record {
+  loop-k = λ now. now.k ≤ BLOCKS;
+  loop-k-measure = λ now. now.k;
+}
+
+abbrev pub backward-impl-Backward-link : goal.backward-impl-Backward-link-given {0}
+backward-impl-Backward-link = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b λ _. Unit;
+  loop-b-2 = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b λ _. Unit;
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k λ _. Unit;
+}

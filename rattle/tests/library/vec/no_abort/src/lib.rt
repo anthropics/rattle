@@ -1,24 +1,49 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Removing elements doesn't abort, even if the heap is full.
+//! A vector with no room never asks its allocator.
 
-#[total]
-pub fn remove_front(all: &mut Vec<u32>, count: usize)
-    requires { count ≤ length all.old }
-    ensures { all.new ≡ drop count all.old }
-{
-    all.drain(0..count);
+use std::alloc::{AllocError, Allocator, Global};
+
+#[derive(Clone, Copy)]
+struct Loud;
+
+unsafe impl Allocator for Loud {
+    fn allocate(&self, size: usize, align: usize) -> Result<*mut u8, AllocError> {
+        println!("allocate {}", size);
+        Global.allocate(size, align)
+    }
+
+    fn allocate_zeroed(&self, size: usize, align: usize) -> Result<*mut u8, AllocError> {
+        println!("allocate {} zeros", size);
+        Global.allocate_zeroed(size, align)
+    }
+
+    unsafe fn deallocate(&self, block: *mut u8, size: usize, align: usize) {
+        println!("deallocate {}", size);
+        unsafe { Global.deallocate(block, size, align) }
+    }
+
+    unsafe fn reallocate(
+        &self,
+        block: *mut u8,
+        size: usize,
+        new_size: usize,
+        align: usize,
+    ) -> Result<*mut u8, AllocError> {
+        println!("grow {} to {}", size, new_size);
+        unsafe { Global.reallocate(block, size, new_size, align) }
+    }
 }
 
-#[total]
-pub fn take_last(all: &mut Vec<u32>) -> Option<u32> {
-    let len = all.len();
-    all.drain(0..len).next_back()
-}
+fn main() {
+    let _unused: Vec<u64, Loud> = Vec::new_in(Loud);
 
-pub fn take_first_odd(all: &mut Vec<u32>) -> Option<u32> {
-    let len = all.len();
-    all.extract_if(0..len, |item: &mut u32| *item % 2 == 1)
-        .next()
+    let mut numbers: Vec<u64, Loud> = Vec::new_in(Loud);
+    for number in 0..5 {
+        numbers.push(number);
+    }
+    numbers.clear();
+    numbers.shrink_to_fit();
+    println!("capacity {}", numbers.capacity());
 }

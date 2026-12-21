@@ -1,491 +1,357 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Blocks and their statements.
+//! Indexing, and the pointers that evaluating an index must not change.
 
-ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, Settles };
+ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, OwesPlace, Settles };
 ghost {
   from Rattle.elaborate.specs.Internal.Walking use
-    CanExit, Has, HasAny, HasAnyTy, HasBlock, HasExpr, HasPattern, HasStatement, IsReady, Keeps,
-    scope_count
+    Has, HasAll, HasAny, HasExpr, HasTy, IsReady, Keeps
 };
-ghost { from Rattle.typeck.specs.Ids use Column, HasRun };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
 
-use crate::Error;
-use crate::draft::{Depth, ScopeId};
-use crate::exhaustive::covers_everything;
-use crate::op::{Name, Op};
-use crate::place::{Place, Use};
-use crate::subtrees::{Exprs, Patterns};
+use crate::op::Op;
+use crate::place::{Origin, Place, Step, Use};
+use crate::subtrees::Exprs;
 use crate::walk::task::Task;
 use crate::walk::tasks::{Tasks, then};
-use crate::walk::{Destination, Walk};
+use crate::walk::{Need, Walk};
 use base::Span;
-use typeck::{Expr, ExprKind, Origin, Pattern, PatternKind, Run, Statement};
-use types::{Head, Ty, Variance};
+use typeck::{Expr, ExprKind};
+use types::{Access, Head, Ty};
 
-/// What a block does after its statements.
-#[derive(Clone, Copy)]
-pub(crate) struct Block {
-    destination: Destination,
-    span: Span,
-    value: Expr,
-    /// The shift of captures' offsets before the statements.
-    shift: u32,
-    /// What kept temporaries before the block began.
-    keeper: ScopeId,
-}
+const BOXED_SLICE: &str = "alloc::boxed::slice::BoxSlice";
 
 impl<'a> Walk<'a> {
-    pub(crate) fn block(
+    /// Whether finding a place opens each box on its way, of which there is one or more, and runs no
+    /// other code.
+    pub(super) fn only_opens_boxes(&mut self, place: Expr, need: Need) -> bool
+        requires known { IsReady self.old × HasExpr self.old place }
+        ensures { Keeps self.old self.new }
+    {
+        let (mut current, mut has_box) = (place, false);
+        loop {
+            current = match self.tree.kind(current) {
+                ExprKind::Variable(_) => return has_box,
+                ExprKind::Field(base, _) | ExprKind::Deref(base) => base,
+                _ => {
+                    let Some(boxed) = self.box_around(current) else {
+                        return false;
+                    };
+                    if self.is_open(boxed, need) {
+                        return false;
+                    }
+                    has_box = true;
+                    boxed
+                }
+            };
+        }
+    }
+
+    /// Whether a use of a box can share an earlier borrow of it. An index might end that.
+    fn is_open(&mut self, boxed: Expr, need: Need) -> bool
+        requires known { IsReady self.old × HasExpr self.old boxed }
+        ensures { Keeps self.old self.new }
+    {
+        if self.open.draft.has_opened()
+            && !self.may_change_unseen(boxed)
+            && let Some(place) = self.box_place(boxed)
+        {
+            let is_written = need != Need::Read;
+            return self.open.draft.opened_content(place, is_written).is_some();
+        }
+        false
+    }
+
+    /// The `b` of `*b`, if that is a box.
+    fn box_around(&mut self, place: Expr) -> Option<Expr>
+        requires known { IsReady self.old × HasExpr self.old place }
+        ensures keeps { Keeps self.old self.new }
+        ensures typed { IfSome result (HasExpr self.old) }
+    {
+        match self.tree.kind(place) {
+            ExprKind::OverloadedDeref(owner) if self.has_deref_mut(owner).is_none() => Some(owner),
+            ExprKind::Elements(owner) if self.is_boxed_slice(self.tree.ty(owner)) => Some(owner),
+            _ => None,
+        }
+    }
+
+    fn is_boxed_slice(&self, ty: Ty) -> bool
+        requires known { IsReady self.now × HasTy self.now ty }
+    {
+        let Head::Named(id) = self.cx.types.head(ty) else {
+            return false;
+        };
+        matches!(self.cx.types.find(id), Some(item) if item.path().as_str() == BOXED_SLICE)
+    }
+
+    /// Opens the boxes of `base` after the index, which may use them or change which they are.
+    pub(super) fn index_first(
         &mut self,
         todo: &mut Tasks<'a>,
-        destination: Destination,
         span: Span,
-        statements: Run,
-        value: Expr,
+        base: Expr,
+        need: Need,
+        index: Expr,
+        ty: Ty,
     )
-        requires destination { HasAny self.old destination }
         requires known {
-            IsReady self.old
-            × HasRun self.old.tree.now Column.statements statements
-            × HasExpr self.old value
+            IsReady self.old × HasExpr self.old base × HasExpr self.old index × HasTy self.old ty
         }
-        requires todo { IsSettled self.old todo.old }
+        requires todo { OwesPlace self.old todo.old }
         ensures { Settles self.old self.new todo.new }
     {
-        let block = Block {
-            destination,
-            span,
-            value,
-            shift: self.open.shift,
-            keeper: self.open.draft.keeper(),
-        };
-        let scope = self.open.draft.open_scope(span);
+        let position = self.temporary(span, self.tree.ty(index));
+        if self.checks_at_run_time() {
+            todo.push(self, Task::CheckIndex(span));
+        }
         then!(
             self,
             todo,
             [
-                Task::Statements(block, scope, self.tree.statements(statements)),
-                Task::CloseScope(span),
+                Task::Expr(Some(position), index),
+                Task::Place(base, need.min(Need::Write)),
+                Task::Element(position, ty),
             ]
         );
     }
 
-    /// The block's value comes after the last one.
-    pub(crate) fn statements(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        block: Block,
-        mut scope: ScopeId,
-        left: &'a [Statement],
-    )
-        requires scope { scope < scope_count self.old }
-        requires known {
-            IsReady self.old × HasBlock self.old block × All (HasStatement self.old) left.now
-        }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let Some((&first, later)) = left.split_first() else {
-            self.open.shift = block.shift;
-            if self.tree.settings().late_temporaries {
-                return self.kept_by(todo, block.destination, block.value, block.keeper);
-            }
-            return self.scoped(todo, block.destination, block.value);
-        };
-        match first {
-            Statement::Expr(expr) => {
-                then!(self, todo, after self.discard(todo, expr), [
-                    Task::Statements(block, scope, later)
-                ]);
-            }
-            Statement::Let {
-                pattern,
-                written,
-                value,
-                otherwise,
-            } => {
-                // This keeps a variable out of the frame unless an `await` comes after its `let`.
-                if self.open.is_async {
-                    scope = self.open.draft.open_scope(block.span);
-                    todo.push(self, Task::CloseScope(block.span));
-                }
-                then!(
-                    self,
-                    todo,
-                    after self.let_statement(todo, scope, pattern, written, value, otherwise),
-                    [Task::Statements(block, scope, later)]
-                );
-            }
-        }
-    }
-
-    fn let_statement(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        scope: ScopeId,
-        pattern: Pattern,
-        written: Option<Ty>,
-        value: Option<Expr>,
-        otherwise: Option<Expr>,
-    )
-        requires scope { scope < scope_count self.old }
-        requires known {
-            IsReady self.old
-            × HasPattern self.old pattern
-            × HasAnyTy self.old written
-            × IfSome value (HasExpr self.old)
-            × IfSome otherwise (HasExpr self.old)
-        }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        self.declare_bindings(scope, pattern);
-        if value.is_none() {
-            self.mark_unassigned(pattern);
-        }
-
-        self.swap_sides(pattern, value, false);
-        let already_extended = self.open.draft.extended_count();
-        then!(self, todo, after self.initialize(todo, scope, pattern, written, value, otherwise), [
-            Task::FinishLet(scope, pattern, value, already_extended)
-        ]);
-    }
-
-    pub(crate) fn finish_let(
-        &mut self,
-        scope: ScopeId,
-        pattern: Pattern,
-        value: Option<Expr>,
-        already_extended: usize,
-    )
-        requires scope { scope < scope_count self.old }
-        requires known {
-            IsReady self.old × HasPattern self.old pattern × IfSome value (HasExpr self.old)
-        }
-        ensures { Keeps self.old self.new }
-    {
-        self.open.draft.truncate_extended(already_extended);
-        self.release_bindings_later(scope, pattern);
-        self.swap_sides(pattern, value, true);
-    }
-
-    pub(crate) fn require_irrefutable(&mut self, pattern: Pattern, is_valid: bool)
-        requires known { IsReady self.old × HasPattern self.old pattern }
-        ensures { Keeps self.old self.new }
-    {
-        if covers_everything(
-            &mut self.cx,
-            self.tree,
-            &[pattern],
-            self.tree.pattern_ty(pattern),
-            is_valid,
-        )
-        .is_err()
-        {
-            self.cx
-                .report(self.tree.pattern_span(pattern), Error::Refutable);
-        }
-    }
-
-    /// In `(a, b) = value`, whose `let` has only unnamed variables, the two sides count as written in
-    /// the other order. This moves the offsets of the side that comes next.
-    fn swap_sides(&mut self, pattern: Pattern, value: Option<Expr>, targets_next: bool)
-        requires known {
-            IsReady self.old × HasPattern self.old pattern × IfSome value (HasExpr self.old)
-        }
-        ensures { Keeps self.old self.new }
-    {
-        if let Some(expr) = value
-            && matches!(self.tree.pattern_kind(pattern), PatternKind::Construct(..))
-            && matches!(self.first_binding(pattern), Name::Written(name) if name.len() == 0)
-        {
-            let span = self.tree.span(expr);
-            let before = span
-                .start()
-                .saturating_sub(self.tree.pattern_span(pattern).start());
-            let change = if targets_next {
-                before.wrapping_add(span.len())
-            } else {
-                0u32.wrapping_sub(before)
-            };
-            self.open.shift = self.open.shift.wrapping_add(change);
-        }
-    }
-
-    pub(crate) fn mark_unassigned(&mut self, pattern: Pattern)
-        requires known { IsReady self.old × HasPattern self.old pattern }
-        ensures { Keeps self.old self.new }
-    {
-        for &(variable, _) in self.bindings(pattern).as_slice() {
-            let place = self.variable(variable);
-            self.open.draft.mark(place, Use::Unassigned);
-        }
-    }
-
-    fn discard(&mut self, todo: &mut Tasks<'a>, expr: Expr)
-        requires known { IsReady self.old × HasExpr self.old expr }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let (ty, span) = (self.tree.ty(expr), self.tree.span(expr));
-        self.open.draft.open_scope(span);
-        if self.cx.is_unit(ty) || self.cx.types.head(ty) == Head::Never {
-            then!(self, todo, after self.expr(todo, None, expr), [Task::CloseScope(span)]);
-        } else {
-            then!(self, todo, after self.operand(todo, expr), [
-                Task::Ignore,
-                Task::CloseScope(span),
-            ]);
-        }
-    }
-
-    fn initialize(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        scope: ScopeId,
-        pattern: Pattern,
-        written: Option<Ty>,
-        value: Option<Expr>,
-        otherwise: Option<Expr>,
-    )
-        requires scope { scope < scope_count self.old }
-        requires known {
-            IsReady self.old
-            × HasPattern self.old pattern
-            × HasAnyTy self.old written
-            × IfSome value (HasExpr self.old)
-            × IfSome otherwise (HasExpr self.old)
-        }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let span = self.tree.pattern_span(pattern);
-        if let Some(expr) = value {
-            self.extend_borrows(scope, expr);
-        }
-
-        if let PatternKind::Binding(variable, None, None) = self.tree.pattern_kind(pattern)
-            && otherwise.is_none()
-        {
-            let place = self.variable(variable);
-            if let Some(ty) = written {
-                todo.push(
-                    self,
-                    Task::Push(span, Op::Ascribe(place, Variance::Invariant, ty)),
-                );
-            }
-            if let Some(expr) = value {
-                self.bound_to = Name::Written(self.tree.variable(variable).name());
-                self.in_statement(todo, Some(place), expr);
-            }
-        } else if let Some(expr) = value {
-            if self.has_written_ref(pattern) || self.has_ref_behind_default(pattern) {
-                self.extend_place(scope, expr);
-            }
-            self.destructure(todo, scope, pattern, written, expr, otherwise);
-        } else {
-            self.require_irrefutable(pattern, true);
-            if let Some(ty) = written {
-                self.ascribe_unbound(pattern, ty);
-            }
-        }
-    }
-
-    fn destructure(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        scope: ScopeId,
-        pattern: Pattern,
-        written: Option<Ty>,
-        value: Expr,
-        otherwise: Option<Expr>,
-    )
-        requires scope { scope < scope_count self.old }
-        requires known {
-            IsReady self.old
-            × HasPattern self.old pattern
-            × HasAnyTy self.old written
-            × HasExpr self.old value
-            × IfSome otherwise (HasExpr self.old)
-        }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let Some(diverging) = otherwise else {
-            self.require_irrefutable(pattern, self.is_known_valid(value));
-            return self.match_value(todo, pattern, written, value, None);
-        };
-
-        let span = self.tree.span(diverging);
-        let earlier = self.open.draft.cleanups(scope).last().copied();
-        let matched = self.open.draft.open(span, Name::None, Op::Block);
-        let unmatched = self.open.draft.open(span, Name::None, Op::Block);
-        then!(self, todo, after self.match_value(todo, pattern, written, value, Some(unmatched)), [
-            Task::Exit(span, matched),
-            Task::Close(span),
-            // Even the temporaries that the `let` would have kept end before the `else`.
-            Task::RunCleanups(span, scope, earlier),
-            Task::Scoped(None, diverging),
-            Task::Push(span, Op::Unreachable),
-            Task::Close(span),
-        ]);
-    }
-
-    fn match_value(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        pattern: Pattern,
-        written: Option<Ty>,
-        value: Expr,
-        otherwise: Option<Depth>,
-    )
-        requires otherwise { CanExit self.old otherwise }
-        requires known {
-            IsReady self.old
-            × HasPattern self.old pattern
-            × HasAnyTy self.old written
-            × HasExpr self.old value
-        }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let span = self.tree.span(value);
-        self.open.draft.open_scope(span);
-        let need = self.need_of(pattern);
-        self.bound_to = self.first_binding(pattern);
-        let used_at = if self.uses_its_subject(pattern) {
-            span.start()
-        } else {
-            u32::MAX
-        };
-        then!(self, todo, after self.subject_place(todo, value, need, used_at), [
-            Task::MatchPlace(span, pattern, written, otherwise),
-            Task::CloseScope(span),
-        ]);
-    }
-
-    pub(crate) fn match_place(
+    pub(crate) fn indexed(
         &mut self,
         todo: &mut Tasks<'a>,
         span: Span,
-        pattern: Pattern,
-        written: Option<Ty>,
-        place: Place,
-        otherwise: Option<Depth>,
+        base: Expr,
+        found: Place,
+        index: Expr,
+        ty: Ty,
     )
-        requires place { Has self.old place }
-        requires otherwise { CanExit self.old otherwise }
+        requires found { Has self.old found }
         requires known {
-            IsReady self.old × HasPattern self.old pattern × HasAnyTy self.old written
+            IsReady self.old × HasExpr self.old base × HasExpr self.old index × HasTy self.old ty
         }
+        requires todo { OwesPlace self.old todo.old }
+        ensures { Settles self.old self.new todo.new }
+    {
+        let whole = self.array_or_contents(found);
+        let position = self.temporary(span, self.tree.ty(index));
+
+        let is_quiet = self.is_quiet(index);
+        if !is_quiet {
+            self.check_bounds(span, whole);
+        }
+
+        let slices = self.pointers_to_keep(whole);
+        let mut holders = self.freeze(span, &slices);
+        if !is_quiet {
+            self.hold_boxes(span, base, whole, &mut holders);
+        }
+
+        todo.give_place(self, found);
+        if self.checks_at_run_time() {
+            return then!(self, todo, after self.index_into(todo, span, position, index, holders), [
+                Task::CheckRowsAgain(span, whole, index),
+                Task::Element(position, ty),
+                Task::CheckIndex(span),
+            ]);
+        }
+        then!(self, todo, after self.index_into(todo, span, position, index, holders), [
+            Task::Element(position, ty)
+        ]);
+    }
+
+    /// What holds the elements of an array or a slice.
+    pub(crate) fn array_or_contents(&mut self, place: Place) -> Place
+        requires place { Has self.old place }
+        requires known { IsReady self.old }
+        ensures keeps { Keeps self.old self.new }
+        ensures has { Has self.new result }
+    {
+        if self.cx.types.head(self.ty_of(place)) == Head::Array {
+            place
+        } else {
+            self.contents(place)
+        }
+    }
+
+    /// Evaluates an index, and then thaws what was frozen for it.
+    fn index_into(
+        &mut self,
+        todo: &mut Tasks<'a>,
+        span: Span,
+        position: Place,
+        index: Expr,
+        holders: Vec<Place>,
+    )
+        requires places { Has self.old position × HasAll self.old holders }
+        requires known { IsReady self.old × HasExpr self.old index }
         requires todo { IsSettled self.old todo.old }
         ensures { Settles self.old self.new todo.new }
     {
-        self.bound_to = Name::None;
-        self.push(span, Op::Mention(place));
-        if let Some(ty) = written {
-            self.push(span, Op::Ascribe(place, Variance::Covariant, ty));
+        if holders.is_empty() {
+            return self.expr(todo, Some(position), index);
         }
-        self.match_pattern(todo, pattern, place, otherwise);
+        then!(self, todo, after self.expr(todo, Some(position), index), [Task::Thaw(span, holders)]);
     }
 
-    // `let r = &f();` keeps the temporary as long as `r`. This goes by what is written, so
-    // a borrow that a coercion adds keeps nothing.
+    /// In `x[i][j]`, `j` can't change which slice `i` was an index of.
+    fn pointers_to_keep(&self, whole: Place) -> Vec<Place>
+        requires whole { Has self.now whole }
+        requires known { IsReady self.now }
+        ensures has { HasAll self.now result }
+    {
+        let mut slices = Vec::new();
+        if let Some(earlier) = self.last_slice_element(whole) {
+            self.add_pointers_to(earlier, &mut slices);
+        }
+        slices
+    }
 
-    fn extend_borrows(&mut self, scope: ScopeId, expr: Expr)
-        requires scope { scope < scope_count self.old }
-        requires known { IsReady self.old × HasExpr self.old expr }
+    /// An index is checked when its place is used. This uses one that otherwise might not be.
+    /// It borrows as little of the element as it can, but follows no raw pointer.
+    pub(crate) fn check_bounds(&mut self, span: Span, place: Place)
+        requires place { Has self.old place }
+        requires known { IsReady self.old }
         ensures { Keeps self.old self.new }
+    {
+        let (mut part, mut current) = (place, place);
+        while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
+            if matches!(step, Step::Element(_))
+                && !self.open.draft.places().is(current, Use::InBounds)
+            {
+                let reference = self.borrowed(span, Access::Shared, part);
+                return self.used(reference);
+            }
+            if step == Step::Deref && self.cx.access(self.ty_of(parent)).is_none() {
+                part = parent;
+            }
+            current = parent;
+        }
+    }
+
+    /// Whether an expression surely gives a value, and does nothing else that can be seen.
+    pub(crate) fn is_quiet(&self, expr: Expr) -> bool
+        requires known { IsReady self.now × HasExpr self.now expr }
     {
         let mut walk = Exprs::new(self.tree, expr);
         while let Some(part) = walk.next() {
-            match self.tree.kind(self.tree.written(part)) {
-                ExprKind::Borrow(_, place) | ExprKind::Address(place) => {
-                    self.extend_place(scope, place);
-                    walk.push(place);
+            match self.tree.kind(part) {
+                ExprKind::Constant(_) | ExprKind::Variable(_) => {}
+                ExprKind::Const(id, _) if self.cx.types.literal(id).is_some() => {}
+                ExprKind::Unary(..) | ExprKind::Binary(..) | ExprKind::Index(..)
+                    if self.checks_at_run_time() => {
+                    return false;
                 }
-                ExprKind::Reborrow(pointer) => self.extend_place(scope, pointer),
-                ExprKind::Cast(inner)
-                | ExprKind::Value(inner)
-                | ExprKind::Ascribe(inner, _)
-                | ExprKind::ToSlice(inner, _)
-                | ExprKind::Block(_, inner)
-                | ExprKind::Labeled(_, inner) => walk.push(inner),
-                ExprKind::If(_, on_true, on_false) => walk.enter_both(on_true, on_false),
-                ExprKind::Construct(_, fields) | ExprKind::Update(fields, _) => {
-                    walk.enter_fields(fields)
+                ExprKind::Field(inner, _)
+                | ExprKind::Deref(inner)
+                | ExprKind::Borrow(_, inner)
+                | ExprKind::Unary(_, inner)
+                | ExprKind::Cast(inner) => walk.push(inner),
+                ExprKind::Index(left, right) | ExprKind::Binary(_, left, right) => {
+                    walk.enter_both(left, right)
                 }
-                ExprKind::Match(Origin::AsIs, _, arms) => walk.enter_bodies(arms),
-                _ => {}
+                _ => return false,
             }
         }
+        true
     }
 
-    fn extend_place(&mut self, scope: ScopeId, expr: Expr)
-        requires scope { scope < scope_count self.old }
+    /// The boxes on the way to `whole` are open already, so its index mustn't change which they are.
+    fn hold_boxes(&mut self, span: Span, expr: Expr, whole: Place, holders: &mut Vec<Place>)
+        requires places { Has self.old whole × HasAll self.old holders.old }
         requires known { IsReady self.old × HasExpr self.old expr }
-        ensures { Keeps self.old self.new }
+        ensures keeps { Keeps self.old self.new }
+        ensures holders { HasAll self.new holders.new }
     {
-        let mut current = expr;
+        let (mut current, mut inside) = (expr, whole);
         loop {
-            self.open.draft.extend(scope, current);
-            let written = self.tree.written(current);
             current = match self.tree.kind(current) {
-                _ if written != current => written,
-                ExprKind::Field(base, _)
-                | ExprKind::Index(base, _)
-                | ExprKind::Deref(base)
-                | ExprKind::OverloadedDeref(base)
-                | ExprKind::OverloadedIndex(base, _)
-                | ExprKind::Elements(base)
-                | ExprKind::Subslice(base, _)
-                | ExprKind::Borrow(_, base)
-                | ExprKind::Address(base)
-                | ExprKind::Reborrow(base) => base,
-                _ => return,
+                ExprKind::Field(base, _) | ExprKind::Index(base, _) | ExprKind::Deref(base) => base,
+                _ => {
+                    let Some(owner) = self.box_around(current) else {
+                        return;
+                    };
+                    let Some(boxed) = self.open.draft.lender_of(inside) else {
+                        return;
+                    };
+                    self.hold_box(span, boxed, holders);
+                    inside = boxed;
+                    owner
+                }
             };
         }
     }
 
-    /// Whether it writes `ref` behind a reference that no `&` matches, as the dialect allows.
-    fn has_ref_behind_default(&self, pattern: Pattern) -> bool
-        requires known { IsReady self.now × HasPattern self.now pattern }
+    fn hold_box(&mut self, span: Span, boxed: Place, holders: &mut Vec<Place>)
+        requires places { Has self.old boxed × HasAll self.old holders.old }
+        requires known { IsReady self.old }
+        ensures keeps { Keeps self.old self.new }
+        ensures holders { HasAll self.new holders.new }
     {
-        let mut walk = Patterns::new(self.tree, pattern);
-        while let Some((_, kind)) = walk.next() {
-            match kind {
-                PatternKind::Binding(variable, _, _) => {
-                    if self.tree.variable(variable).keeps_temporary() {
-                        return true;
-                    }
-                }
-                PatternKind::Deref(inner) => walk.push(inner),
-                PatternKind::Construct(_, parts)
-                | PatternKind::Slice(parts, _, _)
-                | PatternKind::Or(parts) => walk.enter(parts),
-                _ => {}
-            }
-        }
-        false
+        let mut pointers = Vec::new();
+        self.add_pointers_to(boxed, &mut pointers);
+        holders.append(&mut self.freeze(span, &pointers));
+        // If those are in another box, that one has to stay open.
+        holders.push(self.open.draft.places().root(boxed));
     }
 
-    /// Whether a pattern writes `ref`, other than behind a reference.
-    fn has_written_ref(&self, pattern: Pattern) -> bool
-        requires known { IsReady self.now × HasPattern self.now pattern }
+    /// Adds each pointer on the way to a place.
+    pub(crate) fn add_pointers_to(&self, place: Place, pointers: &mut Vec<Place>)
+        requires place { Has self.now place }
+        requires pointers { HasAll self.now pointers.old }
+        requires known { IsReady self.now }
+        ensures { HasAll self.now pointers.new }
     {
-        let mut walk = Patterns::new(self.tree, pattern);
-        while let Some((_, kind)) = walk.next() {
-            match kind {
-                PatternKind::Binding(_, Some(_), _) => return true,
-                PatternKind::Construct(_, parts)
-                | PatternKind::Slice(parts, _, true)
-                | PatternKind::Or(parts) => walk.enter(parts),
-                _ => {}
+        let mut current = place;
+        while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
+            if step == Step::Deref && !pointers.contains(&parent) {
+                pointers.push(parent);
             }
+            current = parent;
         }
-        false
+    }
+
+    /// Nothing may change these places until `thaw`.
+    pub(crate) fn freeze(&mut self, span: Span, places: &[Place]) -> Vec<Place>
+        requires places { HasAll self.old places.now }
+        requires known { IsReady self.old }
+        ensures keeps { Keeps self.old self.new }
+        ensures has { HasAll self.new result }
+    {
+        let mut holders = Vec::new();
+        for &place in places {
+            let pointee = self.ty_of(place);
+            let ty = self.cx.types.reference(Access::Shared, pointee);
+            let holder = self.temporary(span, ty);
+            self.push(span, Op::Freeze(holder, place));
+            holders.push(holder);
+        }
+        holders
+    }
+
+    pub(crate) fn thaw(&mut self, span: Span, holders: &[Place])
+        requires holders { HasAll self.old holders.now }
+        requires known { IsReady self.old }
+        ensures { Keeps self.old self.new }
+    {
+        for &holder in holders {
+            self.push(span, Op::Mention(holder));
+        }
+    }
+
+    /// The innermost element of a slice that a place is, or is reached from.
+    pub(crate) fn last_slice_element(&self, place: Place) -> Option<Place>
+        requires place { Has self.now place }
+        requires known { IsReady self.now }
+        ensures { HasAny self.now result }
+    {
+        let mut current = place;
+        while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
+            if matches!(step, Step::Element(_))
+                && self.cx.types.head(self.ty_of(parent)) != Head::Array
+            {
+                return Some(current);
+            }
+            current = parent;
+        }
+        None
     }
 }

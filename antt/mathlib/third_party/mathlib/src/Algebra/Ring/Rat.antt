@@ -1,177 +1,145 @@
--- Copyright (c) 2019 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro
+-- Authors: Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Yury Kudryashov, Neil Strickland
 -- Modified by Anthropic, 2026-12-13
 --
--- # The rational numbers are a commutative ring
---
--- This file contains the commutative ring structure on the rational numbers.
+-- # Lemmas about regular elements in rings.
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, ℤ↑, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Arithmetic.Rat use
-    Rat-has_pow_nat, has_add, has_div as Rat-has_div, has_int_cast, has_inv as Rat-has_inv, has_mul,
-    has_nat_cast, has_neg, has_pow_int, ℚ, ◌/∙◌
-from mathlib.Algebra.CharZero.Defs use CharZero
-use mathlib.Algebra.CharZero.Defs.CharZero
-from mathlib.Algebra.Group.Basic use div-pow
-from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv
-from mathlib.Algebra.Group.Int.Defs use Int-monoid
+from mathlib.Algebra.Group.Basic use right_eq-add, sub-eq-zero
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_group, AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid, sub_self
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_sub
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid-to_add, AddMonoid-to_zero, CommMonoid-to_monoid, Monoid-to_mul
-from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
-from mathlib.Algebra.Group.Semigroup use mul_comm
-from mathlib.Algebra.GroupWithZero.Defs use CommGroupWithZero, GroupWithZero-to_div_inv_monoid
-from mathlib.Algebra.GroupWithZero.Units.Basic use GroupWithZero-no_zero_divisors
-use mathlib.Algebra.Ring.Basic.NoZeroDivisors
+    AddCancelMonoid-to_add_right_cancel_monoid, AddCommMonoid-to_add_monoid,
+    AddMonoid-to_add_zero_class, AddRightCancelMonoid-to_add_right_cancel_semigroup,
+    IsDedekindFiniteMonoid, MulOne-to_one, MulOneClass-to_mul_one, mul-one, one-mul, zero-add
+from mathlib.Algebra.Group.Semigroup use
+    AddRightCancelSemigroup-to_is_right_cancel_add, Semigroup-to_mul, mul_assoc
+from mathlib.Algebra.GroupWithZero.Defs use
+    IsCancelMulZero, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NoZeroDivisors,
+    SemigroupWithZero-to_semigroup, eq-zero-or-eq-zero_of_mul-eq-zero
+use mathlib.Algebra.GroupWithZero.Defs.IsCancelMulZero
+use mathlib.Algebra.GroupWithZero.Defs.IsLeftCancelMulZero
+use mathlib.Algebra.GroupWithZero.Defs.IsRightCancelMulZero
+from mathlib.Algebra.GroupWithZero.Regular use not-IsLeftRegular-zero
+from mathlib.Algebra.Regular.Defs use
+    IsLeftRegular, IsLeftRegularᵖ, IsRegular, IsRightRegular, IsRightRegularᵖ
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_comm_monoid_with_zero, IsDomain, Semiring
-use mathlib.Algebra.Ring.Defs.CommSemiring
-from mathlib.Algebra.Ring.Int.Defs use Int-char_zero, Int-comm_ring
-from mathlib.Base.Rat use mk_rat
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Rat.Defs use
-    Rat-add_comm_group, Rat-add_comm_monoid, Rat-comm_monoid, Rat-nontrivial
-from mathlib.Instances.Parts.Algebra use basics, fields
+    Distrib-left_distrib_class, Distrib-right_distrib_class, Distrib-to_add, Distrib-to_mul,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocRing, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalSemiring-to_semigroup_with_zero, Ring,
+    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring-to_non_assoc_semiring,
+    Semiring-to_non_unital_semiring, add-mul, distrib_of_semiring, mul-add, mul-sub,
+    mul_zero_one_class_of_semiring, sub-mul
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
 from mathlib.Prelude.Base use
-    ap, ap₂, in_eq, in_refl, law, recode, suc, sym, ℕ, ℤ, 𝟘, ◌*◌, ◌+◌, ◌/◌, ◌^◌, ◌∙◌, ◌≐◌, ◌≡◌
-from std.Logic use ◌≢◌
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntPow use nat_cast-pow
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-pow
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
-  unfoldable pub from mathlib.Base.Int.Int use computes
-mod Nat where
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-pub mod Rat where
-  pub from mathlib.Algebra.Arithmetic.Rat use div_int, has_div, has_inv
-  pub from mathlib.Algebra.Arithmetic.RatLemmas use
-      add-mul, div_int-eq-div, div_int-mul-div_int, div_int-mul_right, div_int-of_nat,
-      int_cast-nat_cast, int_cast-neg, inv-div_int, mk_rat_self, mul-zero, nat_cast-add,
-      num-div_int-den, num-nat_cast, pow-succ, zero-mul, zpow-nat_cast, zpow-zero
-  pub from mathlib.Base.Rat.Rat use inv-zero, mul-add, mul-inv_cancel
-  pub from mathlib.Data.Rat.Defs.Rat use
-      add_comm_group, add_comm_monoid, comm_monoid, den-ne-zero, div_int-mul-div_int_cancel,
-      div_int-one, int_cast-eq-div_int, mk_rat-eq-div_int, nontrivial
-  unfoldable pub from mathlib.Algebra.Arithmetic.Rat use zpow
-  unfoldable pub from mathlib.Base.Rat.Rat use computes
+    Coded, El, ap, enc, sym, Π_encodes, →_encodes, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌↔◌,
+    ◌∙◌, ◌≡◌
+from mathlib.Prelude.Basic use Injectiveᵖ, Nontrivial
+use std.Logic.Iff
+pub mod IsDedekindFiniteMonoid where
+  pub from mathlib.Algebra.Group.Monoid.IsDedekindFiniteMonoid use iff
+pub mod IsRegular where
+  pub from mathlib.Algebra.Regular.Defs.IsRegular use left
 
-mod Root where
-  pub mod Rat where
-    pub from mathlib.Base.Rat.Rat use den, num
+pub mod IsLeftRegular where
+  -- Left `Mul` by a `k : α` over `Ring α` is injective, if `k` is not a zero divisor.
+  -- The class that restricts all terms of `α` to have this property is `NoZeroDivisors`.
+  pub of_non_zero-divisor {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NonUnitalNonAssocRing α⦄ (k : α)
+      (h : (x : α) → k * x ≡ 𝟘 → x ≡ 𝟘)
+      → IsLeftRegular k
+  unfolding Injectiveᵖ
+  of_non_zero-divisor {α} k h =
+      enc
+        let p : (x y : α) → k * x ≡ k * y → x ≡ y =
+            λ x y e. sub-eq-zero.0 (h _ (rw mul-sub (sub-eq-zero.1 e))) in
+          p
 
--- ### Instances
+pub mod IsRightRegular where
+  -- Right `Mul` by a `k : α` over `Ring α` is injective, if `k` is not a zero divisor.
+  -- The class that restricts all terms of `α` to have this property is `NoZeroDivisors`.
+  pub of_non_zero-divisor {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NonUnitalNonAssocRing α⦄ (k : α)
+      (h : (x : α) → x * k ≡ 𝟘 → x ≡ 𝟘)
+      → IsRightRegular k
+  unfolding Injectiveᵖ
+  of_non_zero-divisor {α} k h =
+      enc
+        let p : (x y : α) → x * k ≡ y * k → x ≡ y =
+            λ x y e. sub-eq-zero.0 (h _ (rw sub-mul (sub-eq-zero.1 e))) in
+          p
 
-pub mod Rat where
-  instance abbrev pub comm_ring : CommRing ℚ
-  comm_ring = record {
-    to_ring = record {
-      to_semiring = record {
-        to_add_comm_monoid = add_comm_monoid;
-        to_monoid = comm_monoid.to_monoid;
-        zero_mul' = unfold law in recode zero-mul;
-        mul_zero' = unfold law in recode mul-zero;
-        left_distrib' = unfold law in recode mul-add;
-        right_distrib' = unfold law in recode add-mul;
-        to_nat_cast = record { nat_cast = ℕ↑ {R = ℚ} };
-        nat_cast_zero' = unfold law in in_refl;
-        nat_cast_succ' = unfold law in λ n. in_eq (nat_cast-add n 1);
-      };
-      to_neg = add_comm_group.to_neg;
-      to_sub = add_comm_group.to_sub;
-      to_zsmul = add_comm_group.to_zsmul;
-      sub_eq_add_neg' = add_comm_group.sub_eq_add_neg';
-      zsmul_zero'' = add_comm_group.zsmul_zero'';
-      zsmul_succ'' = add_comm_group.zsmul_succ'';
-      zsmul_neg'' = add_comm_group.zsmul_neg'';
-      neg_add_cancel' = add_comm_group.neg_add_cancel';
-      to_int_cast = record { int_cast = ℤ↑ {R = ℚ} };
-      int_cast_of_nat' = unfold law in recode int_cast-nat_cast;
-      int_cast_neg_succ' = unfold Int.computes computes in λ n. in_eq (int_cast-neg (↑ℤ (n + 1)));
-    };
-    mul_comm' = comm_monoid.mul_comm';
+pub mod IsRegular where
+  pub of_ne-zero' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NonUnitalNonAssocRing α⦄ ⦃nzdα : NoZeroDivisors α⦄ {k : α}
+      (hk : k ≢ 𝟘)
+      → IsRegular k
+  of_ne-zero' {k} hk = record {
+    left' =
+        IsLeftRegular.of_non_zero-divisor k
+          λ _ h. Or.resolve_left (eq-zero-or-eq-zero_of_mul-eq-zero h) hk;
+    right' =
+        IsRightRegular.of_non_zero-divisor k
+          λ _ h. Or.resolve_right (eq-zero-or-eq-zero_of_mul-eq-zero h) hk;
   }
 
-  pub comm_group_with_zero-zpow-succ' : (x : ℕ) (x' : ℚ) → x' ^ ↑ℤ (suc x) ≐ x' ^ ↑ℤ x * x'
-  comm_group_with_zero-zpow-succ' x x' =
-      rw (zpow-nat_cast x' (suc x), zpow-nat_cast, pow-succ x' x) in_refl
+  pub iff_ne-zero' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ntα : Nontrivial α⦄ ⦃rα : NonUnitalNonAssocRing α⦄
+      ⦃nzdα : NoZeroDivisors α⦄ {k : α}
+      → IsRegular k ↔ k ≢ 𝟘
+  iff_ne-zero' = (λ hr e. not-IsLeftRegular-zero (rw e at (left hr)), of_ne-zero')
 
-  instance abbrev pub comm_group_with_zero : CommGroupWithZero ℚ
-  comm_group_with_zero = record {
-    to_comm_monoid_with_zero = CommSemiring.to_comm_monoid_with_zero;
-    to_inv = has_inv;
-    to_div = has_div;
-    to_zpow = record { zpow = λ z q. q ^ z };
-    div_eq_mul_inv' = unfold law in λ _ _. in_refl;
-    zpow_zero'' = unfold law in recode zpow-zero;
-    zpow_succ'' = comm_group_with_zero-zpow-succ';
-    zpow_neg'' = unfold Int.computes zpow in λ _ _. in_refl;
-    to_nontrivial' = nontrivial;
-    inv_zero' = unfold law in in_eq inv-zero;
-    mul_inv_cancel' = unfold law in recode mul-inv_cancel;
-  }
+pub mod NoZeroDivisors where
+  -- A ring with no zero divisors is a cancellative `MonoidWithZero`.
+  pub to_is_cancel_mul_zero' {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NonUnitalNonAssocRing α⦄ ⦃nzdα : NoZeroDivisors α⦄
+      → IsCancelMulZero α
+  to_is_cancel_mul_zero' {α} =
+      IsCancelMulZero.mk
+        ⦃to_is_left_cancel_mul_zero = IsLeftCancelMulZero.mk
+          let p : (a : α) → a ≢ 𝟘 → El (IsLeftRegularᵖ a) =
+              λ a ha. (IsRegular.of_ne-zero' ha).left' in
+            p⦄
+        ⦃to_is_right_cancel_mul_zero = IsRightCancelMulZero.mk
+          let p : (a : α) → a ≢ 𝟘 → El (IsRightRegularᵖ a) =
+              λ a ha. (IsRegular.of_ne-zero' ha).right' in
+            p⦄
 
-  instance pub is_domain : IsDomain ℚ
-  is_domain = NoZeroDivisors.to_IsDomain _
+pub mod IsDedekindFiniteMonoid where
+  -- A ring is Dedekind-finite if and only if every element has at most one right inverse.
+  pub iff_eq_of_mul_left_eq-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+      → IsDedekindFiniteMonoid α ↔ ((x y z : α) → x * y ≡ 𝟙 → x * z ≡ 𝟙 → y ≡ z)
+  iff_eq_of_mul_left_eq-one {α} =
+      Iff.trans (iff α)
+        (λ h x y z hxy hxz.
+            sym (one-mul y)
+            ∙ ap (◌* y) (sym (h x z hxz))
+            ∙ mul_assoc z x y
+            ∙ ap (z *◌) hxy
+            ∙ mul-one z,
+          λ h x y e. sym (sub-eq-zero.0 (right_eq-add.0 (
+              h x y (𝟙 - y * x + y) e (
+                rw (mul-add {R = α}, mul-sub {α = α}, ← mul_assoc x y x, e, mul-one x,
+                  one-mul {M = α} x, sub_self {G = α}, zero-add {M = α}))))))
 
-  -- The characteristic of `ℚ` is 0.
-  instance pub char_zero : CharZero ℚ
-  char_zero = CharZero.mk (
-      Injective.fold
-        λ a b hab. Nat.cast_inj.0 (sym (num-nat_cast a) ∙ ap Root.Rat.num hab ∙ num-nat_cast b))
-
-  instance abbrev pub comm_semiring : CommSemiring ℚ
-  comm_semiring = record { to_semiring = comm_ring.to_semiring; mul_comm' = comm_monoid.mul_comm' }
-
-  instance abbrev pub semiring : Semiring ℚ
-  semiring = record comm_ring.to_semiring {
-    to_add_comm_monoid = add_comm_monoid;
-    to_monoid = comm_monoid.to_monoid;
-    to_nat_cast = comm_semiring.to_nat_cast;
-  }
-
-  -- ### Miscellaneous lemmas
-
-  pub div_int-div-div_int_cancel_left : {x : ℤ} (hx : x ≢ 𝟘) (n d : ℤ) → n /∙ x / (d /∙ x) ≡ n /∙ d
-  div_int-div-div_int_cancel_left hx n d =
-      rw (div-eq-mul-inv, inv-div_int, div_int-mul-div_int_cancel hx)
-
-  pub div_int-div-div_int_cancel_right : {x : ℤ} (hx : x ≢ 𝟘) (n d : ℤ) → x /∙ n / (x /∙ d) ≡ d /∙ n
-  div_int-div-div_int_cancel_right {x} hx n d =
-      rw (div-eq-mul-inv, inv-div_int, mul_comm (div_int x n), div_int-mul-div_int_cancel hx)
-
-  pub num-div-den : (r : ℚ) → ℤ↑ (Root.Rat.num r) / ℕ↑ (Root.Rat.den r) ≡ r
-  num-div-den r = rw (← Int.cast-nat_cast (Root.Rat.den r), ← div_int-eq-div, num-div_int-den r)
-
-  pub div_int-pow : (num : ℕ) (den : ℤ) (n : ℕ) → (↑ℤ num /∙ den) ^ n ≡ ↑ℤ num ^ n /∙ den ^ n
-  div_int-pow num den n = rw (div_int-eq-div, div_int-eq-div, div-pow, Int.cast-pow, Int.cast-pow)
-
-  pub mk_rat-pow : (num den n : ℕ) → mk_rat (↑ℤ num) den ^ n ≡ mk_rat (↑ℤ num ^ n) (den ^ n)
-  mk_rat-pow num den n = rw (mk_rat-eq-div_int, mk_rat-eq-div_int, div_int-pow, Int.nat_cast-pow)
-
-  pub nat_cast-eq-div_int : (n : ℕ) → ℕ↑ n ≡ ↑ℤ n /∙ # 1
-  nat_cast-eq-div_int n = rw (← Int.cast-nat_cast n, int_cast-eq-div_int)
-
-  pub mul-den-eq-num : (q : ℚ) → q * ℕ↑ (Root.Rat.den q) ≡ ℤ↑ (Root.Rat.num q)
-  mul-den-eq-num q =
-      ap₂ ◌*◌ (sym (div_int-of_nat (Root.Rat.num q) (Root.Rat.den q) ∙ mk_rat_self q))
-        (sym (div_int-one (ℕ↑ (Root.Rat.den q)) ∙ Int.cast-nat_cast (Root.Rat.den q)))
-      ∙ div_int-mul-div_int (Root.Rat.num q) (ℕ↑ (Root.Rat.den q))
-      ∙ ap (div_int (Root.Rat.num q * ℕ↑ (Root.Rat.den q))) (mul_comm (ℕ↑ (Root.Rat.den q)) (# 1))
-      ∙ div_int-mul_right (λ e. den-ne-zero q (Nat.cast_inj.0 (e ∙ sym Nat.cast-zero)))
-      ∙ div_int-one (Root.Rat.num q)
-
-  pub den-mul-eq-num : (q : ℚ) → ℕ↑ (Root.Rat.den q) * q ≡ ℤ↑ (Root.Rat.num q)
-  den-mul-eq-num q = simp (mul-den-eq-num, mul_comm)
-
-pub from Rat use
-    comm_ring as Rat-comm_ring, comm_group_with_zero as Rat-comm_group_with_zero,
-    is_domain as Rat-is_domain, char_zero as Rat-char_zero, comm_semiring as Rat-comm_semiring,
-    semiring as Rat-semiring
-
--- ── rulesets
-pub ruleset simps = (Rat.mul-den-eq-num, Rat.div_int-pow, Rat.den-mul-eq-num, Rat.mk_rat-pow)
+  -- A ring is Dedekind-finite if and only if every element has at most one left inverse.
+  pub iff_eq_of_mul_right_eq-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+      → IsDedekindFiniteMonoid α ↔ ((x y z : α) → x * z ≡ 𝟙 → y * z ≡ 𝟙 → x ≡ y)
+  iff_eq_of_mul_right_eq-one {α} =
+      Iff.trans (iff α)
+        (λ h x y z hxz hyz.
+            sym (mul-one x)
+            ∙ ap (x *◌) (sym (h y z hyz))
+            ∙ sym (mul_assoc x z y)
+            ∙ ap (◌* y) hxz
+            ∙ one-mul y,
+          λ h x y e. sym (sub-eq-zero.0 (right_eq-add.0 (
+              h x (𝟙 - y * x + x) y e (
+                rw (add-mul {R = α}, sub-mul {α = α}, mul_assoc y x y, e, one-mul y,
+                  mul-one {M = α} y, sub_self {G = α}, zero-add {M = α}))))))

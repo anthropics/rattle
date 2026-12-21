@@ -1,787 +1,1121 @@
--- Copyright (c) 2021 Adam Topaz. All rights reserved.
+-- Copyright (c) 2023 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Calle Sönne, Adam Topaz
+-- Authors: Oliver Nash, Bhavik Mehta, Daniel Weber, Stefan Kebekus
 -- Modified by Anthropic, 2026-12-13
 --
--- # Discrete quotients of a topological space.
+-- # Discrete subsets of topological spaces
 --
--- This file defines the type of discrete quotients of a topological space,
--- denoted `DiscreteQuotient X`. To avoid quantifying over types, we model such
--- quotients as setoids whose equivalence classes are clopen.
+-- This file contains various additional properties of discrete subsets of topological spaces.
 --
--- ## Definitions
--- 1. `DiscreteQuotient X` is the type of discrete quotients of `X`. It is endowed with an
---    underlying type, which is defined as the quotient associated to the setoid in question, and
---    each such quotient is endowed with the discrete topology.
--- 2. Given `S : DiscreteQuotient X`, the projection `X → S` is denoted
---   `DiscreteQuotient.proj S`.
--- 3. When `X` is compact and `S : DiscreteQuotient X`, the space `S` is
---   endowed with a `Fintype` instance.
+-- ## Discreteness and compact sets
 --
--- ## Order structure
+-- Given a topological space `X` together with a subset `s ⊆ X`, there are two distinct concepts of
+-- "discreteness" which may hold. These are:
+--   (i) Every point of `s` is isolated (i.e., the subset topology induced on `s` is the discrete
+--       topology).
+--  (ii) Every compact subset of `X` meets `s` only finitely often (i.e., the inclusion map `s → X`
+--       tends to the cocompact filter along the cofinite filter on `s`).
 --
--- The type `DiscreteQuotient X` is endowed with an instance of a `SemilatticeInf` with `OrderTop`.
--- The partial ordering `A ≤ B` mathematically means that `DiscreteQuotient.proj B` factors through
--- `DiscreteQuotient.proj A`. The top element `⊤` is the trivial quotient, meaning that every
--- element of `X` is collapsed to a point. Given `h : A ≤ B`, the map `A → B` is
--- `DiscreteQuotient.of_le h`.
+-- When `s` is closed, the two conditions are equivalent provided `X` is locally compact and T1,
+-- see `IsClosed.Tendsto-coe-cofinite_iff`.
 --
--- Whenever `X` is a locally connected space, the type `DiscreteQuotient X` is also endowed with an
--- instance of an `OrderBot`, where the bot element `⊥ₒ` is given by the
--- `connected_component_setoid`, i.e., x ~ y means that `x` and `y` belong to the same connected
--- component. In particular, if `X` is a discrete topological space, then x ~ y is equivalent to
--- `x ≡ y`.
+-- ### Main statements
 --
--- Given `f : X →ᶜ Y`, we define a predicate `DiscreteQuotient.LeComap f A B` for
--- `A : DiscreteQuotient X` and `B : DiscreteQuotient Y`, asserting that `f` descends to `A → B`. If
--- `cond : DiscreteQuotient.LeComap h A B`, the function `A → B` is obtained by
--- `DiscreteQuotient.map f cond`.
+-- * `Tendsto.cofinite-cocompact_iff`:
+-- * `IsClosed.Tendsto-coe-cofinite_iff`:
 --
--- ## Theorems
+-- ## Co-discrete open sets
 --
--- The two main results proved in this file are:
---
--- 1. `DiscreteQuotient.eq_of_forall_proj-eq` which states that when `X` is compact, T₂, and totally
---   disconnected, any two elements of `X` are equal if their projections in `Q` agree for all
---   `Q : DiscreteQuotient X`.
---
--- 2. `DiscreteQuotient.exists_of_compat` which states that when `X` is compact, then any
---   system of elements of `Q` as `Q : DiscreteQuotient X` varies, which is compatible with
---   respect to `DiscreteQuotient.of_le`, must arise from some element of `X`.
---
--- ## Remarks
--- The constructions in this file will be used to show that any profinite space is a limit
--- of finite discrete spaces.
+-- We define the filter `Filter.codiscrete_within S`, which is the supremum of all
+-- `𝓝⟨ S ∖ ｛ x ｝ ⟩ x`. This is the filter of all open codiscrete sets within S. We also define
+-- `Filter.codiscrete` as `Filter.codiscrete_within Set.univ`, which is the filter of all open
+-- codiscrete sets in the space.
 
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nonempty.Nonempty
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Lean
-use mathlib.Core.Core.Subsingleton
-use mathlib.Data.Fintype.EquivFin.Fintype
-from mathlib.Data.Set.Finite.Range use Set-fintype_range
-from mathlib.Instances.Parts.Data use basics, finsets, lattices, sets
-use mathlib.Logic.Equiv.Set.Equiv
-use mathlib.Logic.Function.Basic.Surjective
-use mathlib.Logic.Function.Defs.Bijective
-use mathlib.Order.Basic.PartialOrder
-from mathlib.Order.Directed use SemilatticeInf-is_codirected_order
-use mathlib.Order.Directed.Directed
-from mathlib.Order.Setoid.Basic use Setoid-complete_lattice, Setoid-has_min
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Order.Filter.Basic use Filter-coframe, Filter-complete_lattice
+from mathlib.Order.Filter.Cofinite use cofinite
+from mathlib.Order.Filter.Defs use
+    EventuallyEqᵖ, Eventuallyᵖ, Filter, Filter-coded, Filter-has_bot, Filter-has_inf,
+    Filter-has_membership, Filter-has_pure, Filter-partial_order, Filter-sup_set, NeBot-encodes,
+    Tendsto, ∀ᶠ, ◌=ᶠ⟨◌⟩◌, 𝓟◌
 from mathlib.Prelude.Base use
-    Coded, El, Min, Nonempty, ap, by_em, codes, dec, enc, enc_iff, eq-false, eq-true, eq_comm, eqv,
-    fun_ext, fun_ext⁻, iff_by, in_all, in_all₃, in_eq, in_ex, in_refl, in_true, obtain, out_and,
-    out_eq, out_ex, out_iff, propext, refl, sym, via_iff, Ω, ↔_refl, ↔_symm, ↔_trans, ∃, ↥◌, ◌<ᵖ◌,
-    ◌<◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
+    Bool, Coded, El, Subtype, ap, by_em, dec, decode, enc, eqv, false, iff_by, in_all, in_and,
+    in_ex, in_left, in_not, in_refl, in_right, insert, logic, obtain, or_elim, out_and, out_eq,
+    out_ex, out_not, out_or, refl, subst, suppose_not, sym, true, Ω, ↔-true, ∀ᵖ, ∃, ∅, ∥∥₁_congr,
+    ¬ᵖ◌, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀,
+    ◌⬝₁, ◌⬝◌, ｛◌｝
 from mathlib.Prelude.Basic use
-    Bijective, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    CompleteLattice-to_bounded_order, CompleteLattice-to_lattice, Finite, Finset,
-    HasEquiv-Equivˢ⁰-encodes, Inhabited, Injective, OrderBot, OrderBot-to_bot, OrderTop,
-    OrderTop-to_top, PLift-fintype, PartialOrder, Quotient, Quotient-coded, SemilatticeInf,
-    SemilatticeInf-to_partial_order, Set, Setoid, Setoid-coded, Setoid-r, Subsingleton, Surjective,
-    classical_eq, exists_exists_eq-andᵖ, false_iff, has_equiv_of_setoid, id, le_refl, le_rfl,
-    le_trans, nonempty_of_inhabited, set_of, true_iff, ⊤, ⊥ₒ, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    CompactSpace, Continuous, ContinuousMap-fun_like-coe, DiscreteTopology,
-    DiscreteTopology-to_t2_space, IsClopen, IsClosed, IsOpen, IsOpenᵖ, IsQuotientMap,
-    Quotient-topological_space, T1Space-t0_space, T2Space, T2Space-t1_space, TopologicalSpace, ◌→ᶜ◌
-use mathlib.Topology as Up
-from mathlib.Topology.Compactness.Compact use Quotient-compact_space
-use mathlib.Topology.Compactness.Compact.IsClosed
-use mathlib.Topology.Compactness.Compact.IsCompact
-from mathlib.Topology.Connected.Basic use
-    connected_component, connected_component-eq_iff_mem, mem-connected_component
-from mathlib.Topology.Connected.Clopen use connected_component_setoid
-from mathlib.Topology.Connected.LocallyConnected use
-    DiscreteTopology-to_locally_connected_space, LocallyConnectedSpace
-from mathlib.Topology.Connected.TotallyDisconnected use
-    TotallyDisconnectedSpace, TotallySeparatedSpace-totally_disconnected_space,
-    connected_component-eq-singleton, totally_separated_space_of_zero_dimensional
-from mathlib.Topology.InductiveDimension.Classes use zero_dimensional_space_of_discrete_topology
-from mathlib.Topology.LocallyConstant.Basic use
-    IsLocallyConstant, IsLocallyConstantᵖ, LocallyConstant, LocallyConstant-fun_like-coe
-use mathlib.Topology.LocallyConstant.Basic.IsLocallyConstant
-use mathlib.Topology.Maps.Basic.IsCoinducing
-use mathlib.Topology.Order.Defs.Continuous
-use mathlib.Topology.Order.Defs.DiscreteTopology
-from mathlib.Topology.Separation.Regular use connected_component-eq-i_inter-IsClopen
-from mathlib.Topology.Sets.Closeds use Clopens, Clopens-coded
-from std.Equiv use ◌≃◌
+    Bool-finite, BooleanAlgebra-to_generalized_boolean_algebra, BoundedOrder-to_order_bot,
+    CoheytingAlgebra-to_order_top, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
+    CompleteLattice-to_conditionally_complete_lattice, CompleteSemilatticeInf-to_partial_order,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLattice-to_lattice,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_partial_order, Disjoint, Finite, Finite-encodes, Finset,
+    Finset-set_like, GeneralizedBooleanAlgebra-to_generalized_coheyting_algebra,
+    GeneralizedCoheytingAlgebra-to_lattice, Injective, MapsToᵖ, Order-Coframe-to_coheyting_algebra,
+    OrderBot-to_bot, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Set-Elem-sort,
+    Set-boolean_algebra, Set-complete_atomic_boolean_algebra, Set-has_compl,
+    Set-has_empty_collection, Set-has_insert, Set-has_inter, Set-has_le, Set-has_membership,
+    Set-has_sdiff, Set-has_singleton, Set-has_union, Set-lawful_singleton, SetLike-has_membership,
+    bi_sup_mono, compl-compl, cond, forall₂_congr, i_sup-eq-botᵖ, i_sup₂_mono, inf-eq_right,
+    inf-le-inf, inf_assoc, inf_of_le_left, inf_of_le_right, insert-empty-eq, le-i_sup₂, le-inf_iff,
+    le-top, le_antisymm, le_imp_le_of_le_of_le, le_of_eq, le_refl, le_trans, not-notᵖ, not-or,
+    not_impᵖ, pure, sdiff-le-sdiff, sdiff_self, set_of, ⊥ₒ, ⋃∈, ⨆∈, pure⟨◌⟩, ⋃◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌,
+    ◌⊆◌, ｛◌｝ˢ
+from mathlib.SolverAdapter.Logic use by_tauto, prop
+from mathlib.Topology.Closure use subset-closure
+use mathlib.Topology.ClusterPt.AccPt
+use mathlib.Topology.ClusterPt.ClusterPt
+use mathlib.Topology.Compactness.Compact.IsClosedEmbedding
+from mathlib.Topology.Constructions use
+    IsDiscrete, IsDiscrete-encodes, continuous-Subtype-val, nhds-ne-subtype-eq-bot_iff
+use mathlib.Topology.ContinuousOn.ContinuousOn
+use mathlib.Topology.ContinuousOn.ContinuousWithinAt
+from mathlib.Topology.Defs.Basic use
+    Continuous, IsClosed, IsClosed-mere, IsLocallyClosed, IsOpen, IsOpenMap, TopologicalSpace,
+    closure
+from mathlib.Topology.Defs.Filter use
+    AccPt, AccPtᵖ, ClusterPt, CompactSpace, ContinuousOn, IsCompact, MapClusterPtᵖ, Specializesᵖ,
+    WeaklyLocallyCompactSpace, cocompact, exists_IsCompact-mem-nhds, nhds_within, ◌⤳ᵖ◌, ◌⤳◌, 𝓝≠◌,
+    𝓝◌, 𝓝⟨◌⟩
+from mathlib.Topology.Defs.Induced use IsEmbedding, IsInducing, Subtype-topological_space
+use mathlib.Topology.LocallyClosed.IsLocallyClosed
+use mathlib.Topology.LocallyClosed.IsLocallyClosedAt
+from mathlib.Topology.Neighborhoods use mem-nhds_iff, mem_of_mem-nhds, nhds_within_mono
+from mathlib.Topology.NhdsWithin use
+    insert-mem-nhds_iff, mem-nhds_within, mem-nhds_within_of_mem-nhds,
+    nhds_within-eq_iff_EventuallyEqSet, nhds_within-inter', nhds_within-le-nhds,
+    nhds_within-singleton, nhds_within-univ, pure-le-nhds_within, self_mem-nhds_within
+from mathlib.Topology.Order.Defs use DiscreteTopology, nhds-induced
+from mathlib.Topology.Separation.Basic use Subtype-t1_space, T1Space
 use std.Logic.Iff
-mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
-mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use fold
-  pub from mathlib.Logic.Function.Basic.Injective use of_comp
-  pub from mathlib.Order.Lattice.Injective use semilattice_inf
-mod IsClopen where
-  pub from mathlib.Topology.Clopen.IsClopen use discrete, preimage
-  pub from mathlib.Topology.Connected.Clopen.IsClopen use connected_component-subset
-  pub from mathlib.Topology.Defs.Basic.IsClopen use «unfold»
+pub mod DiscreteTopology where
+  pub from mathlib.Topology.Order.Defs.DiscreteTopology use
+      iff_IsOpen-singleton, iff_forall_IsOpen, iff_nhds-ne
+pub mod Disjoint where
+  pub from mathlib.Order.BooleanAlgebra.Set.Disjoint use subset-compl_right
+  pub from mathlib.Order.Disjoint.Disjoint use bot_right, iff, mono_left
+pub mod Eventually where
+  pub from mathlib.Order.Filter.Cofinite.Eventually use cofinite
+  pub from mathlib.Topology.NhdsWithin.Eventually use nhds_within_iff
+
+pub mod Filter where
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use
+      Disjoint-principal_right, mem_iff_inf-principal-compl
+  pub from mathlib.Order.Filter.Basic.Filter use
+      exists_mem-subset_iff, inf-principal, inter-mem_iff, le-principal_iff, mem-i_sup,
+      mem-inf-principal, not-NeBot, principal-empty, principal-le_iff, principal-univ
+  pub from mathlib.Order.Filter.Cofinite.Filter use Disjoint-cofinite_right, mem-cofinite
+  pub from mathlib.Order.Filter.Defs.Filter use
+      has_pure, le_def, mem-principal, mp_mem, principal, univ-mem, univ-mem'
+  pub from mathlib.Order.Filter.Finite.Filter use bi_inter-mem, i_inter-mem
+  pub from mathlib.Order.Filter.Map.Filter use
+      comap-pure, map-Injective, map-comap, map-inf, map-le-map_iff, map-principal, map-pure
+  pub from mathlib.Topology.Compactness.Compact.Filter use cocompact-eq-cofinite
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use copy, map
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Tendsto-right_iff
+    pub from mathlib.Topology.Compactness.Compact.Filter.HasBasis use cocompact
+
+mod Finset where
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
+
+pub mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use compl_iff, inter, is_locally_closed, union
+  pub from mathlib.Topology.Closure.IsClosed use closure
+  pub from mathlib.Topology.ClusterPt.IsClosed use iff_ClusterPt
+  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
+  pub from mathlib.Topology.Defs.Basic.IsClosed use IsOpen-compl
+  pub from mathlib.Topology.Neighborhoods.IsClosed use compl-mem-nhds
+  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
+
+pub mod IsCompact where
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use univ
+
+pub mod IsDiscrete where
+  pub from mathlib.Topology.Constructions.IsDiscrete use iff_DiscreteTopology, mk, to_subtype
+
+pub mod IsEmbedding where
+  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
+  pub from mathlib.Topology.Defs.Induced.IsEmbedding use to_is_inducing
+
+pub mod IsInducing where
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+  pub from mathlib.Topology.ContinuousOn.IsInducing use map-nhds_within-eq
+  pub from mathlib.Topology.Inseparable.IsInducing use Specializes-iff
+  pub from mathlib.Topology.Maps.Basic.IsInducing use MapClusterPt-iff
+
 mod IsOpen where
   pub from mathlib.Topology.Basic.IsOpen use compl_iff
-  pub from mathlib.Topology.Connected.LocallyConnected.IsOpen use connected_component
   pub from mathlib.Topology.Continuous.IsOpen use preimage
-  pub from mathlib.Topology.Defs.Basic.IsOpen use inter, univ
-  pub from mathlib.Topology.Order.Defs.IsOpen use discrete
-mod IsQuotientMap where
-  pub from mathlib.Topology.Constructions.IsQuotientMap use quot-mk
-  pub from mathlib.Topology.Defs.Induced.IsQuotientMap use is_coinducing
-  pub from mathlib.Topology.Maps.Basic.IsQuotientMap use continuous
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind, mk
-  unfoldable pub from mathlib.Data.Quot.Quot use map
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use coded, mk', sound
-  pub from mathlib.Data.Quot.Quotient use
-      eq'', eqᵖ, exact', mk'', mk''-Surjective, mk-eq_iff_out, out
-  pub from mathlib.Topology.Compactness.Compact.Quotient use compact_space
-  pub from mathlib.Topology.Constructions.Quotient use topological_space
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on', map'
+  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
+  pub from mathlib.Topology.Neighborhoods.IsOpen use
+      iff_Eventually, mem-nhds, singleton_iff_nhds-eq-pure
+  pub from mathlib.Topology.NhdsWithin.IsOpen use nhds_within-eq
+  pub from mathlib.Topology.Order.Defs.IsOpen use induced_iff
+  pub from mathlib.Topology.Separation.Basic.IsOpen use singleton_of_Finite-mem-nhds
 
-mod Set where
-  pub from mathlib.Data.Fintype.Sets.Set use coe-to_finset, to_finset
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Finite.Range.Set use fintype_range
+pub mod IsOpenMap where
+  pub from mathlib.Topology.Defs.Basic.IsOpenMap use «unfold»
+  pub from mathlib.Topology.Maps.Basic.IsOpenMap use nhds-le
+
+pub mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite, Infinite, to_finite
+  pub from mathlib.Data.Set.Basic.Set use
+      inter-subset_right, inter_comm, mem-empty_iff_false, mem-inter_iff, sep-subset, subset-univ,
+      subset_def, union-empty
+  pub from mathlib.Data.Set.Defs.Set use ext, ext_iff, univ
+  pub from mathlib.Data.Set.Image.Set use
+      forall_mem-image, image-sdiff, image-singleton, image-univ, preimage_mono
   pub from mathlib.Data.Set.Insert.Set use
-      mem-singleton_iff, mem-singleton_iffᵖ, singleton-Nonempty, singleton-eq-singleton_iff
+      inter-insert_of_mem, inter-insert_of_not_mem, mem-insert_iff, mem-singleton,
+      mem-singleton_iff, singleton-subset_iff
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union-eq-i_union, union-eq-i_union
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use compl-i_union, mem-i_inter₂
   pub from mathlib.Data.Set.Operations.Set use
-      mem-imageᵖ, mem-preimage, mem-rangeᵖ, of_pred-mem-eq, range
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, inter, singleton, univ
+      mem-compl_iff, mem-compl_iffᵖ, mem-image, mem-preimage, mem-sdiff, mem-univ, of_pred-mem-eq,
+      range
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use
+      compl-empty, compl-eq-univ-sdiff, compl-inter_self, compl-sdiff, compl-univ, sdiff-inter_self,
+      sdiff_self_inter, subset-compl-singleton_iff
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use
+      Subsetᵖ, Unwrapᵖ, diff, image, inter, singleton, union
+
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_inter-eq-empty
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use univ_iff
+    pub from mathlib.Basic.Finite.Defs.Set.Finite use to_subtype
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
+        empty, induction_on, sdiff, singleton, subset
+    pub from mathlib.Topology.Separation.Basic.Set.Finite use is_closed, is_discrete
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-    pub from mathlib.Data.Set.Image.Set.Nonempty use preimage
+  pub mod Infinite where
+    pub from mathlib.Basic.Finite.Defs.Set.Infinite use fold
+    pub from mathlib.Topology.Compactness.Compact.Set.Infinite use exists_AccPt_of_subset-IsCompact
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Setoid where
-  pub from mathlib.Core.Core.Setoid use coded, rᵖ
-  pub from mathlib.Order.Setoid.Basic.Setoid use comap, refl', symm', trans'
-  pub from mathlib.Order.Setoid.Partition.Setoid use classes_inj
-  unfoldable pub from mathlib.Order.Setoid.Partition.Setoid use classes
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Subsingleton use finite
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use «unfold»
 
-mod Root where
-  pub from mathlib.Prelude.Base use refl
+mod Specializes where
+  pub from mathlib.Topology.Inseparable.Specializes use iff_mem-closure
+  pub from mathlib.Topology.Separation.Basic.Specializes use iff_eq
 
--- The type of discrete quotients of a topological space.
-pub record DiscreteQuotient {ℓ} (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ : Type ℓ where
-  pub to_setoid : Setoid X
-  pub open to_setoid use *
-  -- For every point `x`, the set of points `y` such that `x` is related to `y` is an open set.
-  pub is_open_set_of_pred_rel' :
-      let instance i = to_setoid in (x : X) → IsOpen (set_of (Setoid.rᵖ x))
+mod Subtype where
+  pub from mathlib.Core.Data.Subtype.Basic.Subtype use forall
+  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
 
-pub mod DiscreteQuotient where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    instance pub coded : Coded (DiscreteQuotient X)
-    coded = hlevel (codes, Setoid.coded)
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use eq_1, le-comap
 
-    pub ext : {x y : DiscreteQuotient X} (r : x.r ≡ y.r) → x ≡ y
-    ext {x} {y} r =
-        let h : (i : Lean.Equivalence y.r) (o : (a : X) → IsOpen (set_of (y.r a)))
-            → x ≡ record {
-              to_setoid = record { r = y.r; iseqv' = i };
-              is_open_set_of_pred_rel' = o;
-            } =
-          rw (← r) λ _ _. Root.refl in
-        h y.to_setoid.iseqv' y.is_open_set_of_pred_rel'
+pub mod DiscreteTopology where
+  pub subtype_iff {ℓ} : {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ {S : Set Y}
+      → DiscreteTopology (↥ S) ↔ ((x : Y) → x ∈ S → 𝓝≠ x ⊓ 𝓟 S ≡ ⊥ₒ)
+  subtype_iff = Iff.trans iff_nhds-ne (λ h x hx. nhds-ne-subtype-eq-bot_iff.0 (h (x, hx)),
+      λ h x. nhds-ne-subtype-eq-bot_iff.1 (h x.0 x.1))
 
-    pub ext_iff : {x y : DiscreteQuotient X} → x ≡ y ↔ x.r ≡ y.r
-    ext_iff = (ap λ z. z.r, ext)
+pub mod IsDiscrete where
+  pub iff_nhds_ne {ℓ} : {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ {S : Set Y}
+      → IsDiscrete S ↔ ((x : Y) → x ∈ S → 𝓝≠ x ⊓ 𝓟 S ≡ ⊥ₒ)
+  iff_nhds_ne = Iff.trans iff_DiscreteTopology DiscreteTopology.subtype_iff
 
-    pub IsOpen-set_of_pred-rel : (q : DiscreteQuotient X) (x : X) → IsOpen (set_of (q.r x))
-    IsOpen-set_of_pred-rel q = q.is_open_set_of_pred_rel'
+pub mod DiscreteTopology where
+  -- If a subset of a topological space has no accumulation points,
+  -- then it carries the discrete topology.
+  pub of_no_acc_pts {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {E : Set X}
+      (h : (x : X) → x ∈ E → ¬ AccPt x (𝓟 E))
+      → DiscreteTopology (↥ E)
+  unfolding AccPtᵖ
+  of_no_acc_pts h = subtype_iff.1 λ x hx. Filter.not-NeBot.0 λ nb. h x hx (enc nb)
 
-    pub to_setoid-Injective : Injective λ (a : DiscreteQuotient X). a.to_setoid
-    to_setoid-Injective = Injective.fold λ a b e. ext (ap (λ s. s.r) e)
+  pub subtype_iff' {ℓ} : {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ {S : Set Y}
+      → DiscreteTopology (↥ S) ↔ ((y : Y) → y ∈ S → ∃ λ (U : Set Y). IsOpen U × U ∩ S ≡ ｛ y ｝ˢ)
+  subtype_iff' {Y} {S} =
+      (λ d y yS.
+          obtain (IsOpen.induced_iff.0 (iff_IsOpen-singleton.0 d (y, yS)))
+            λ t p. ∣ (t, (p.0, Set.ext_iff.1 λ x. (f1 t y yS x p.1, f2 t y yS x p.1))) ∣₁,
+        λ h. iff_IsOpen-singleton.1 λ a. IsOpen.induced_iff.1 (
+          obtain (h a.0 a.1)
+            λ U p. ∣ (U, (p.0, Set.ext_iff.1 λ b. (g1 U a b p.1, g2 U a b p.1))) ∣₁))
+    where
+      f1 : (t : Set Y) (y : Y) (yS : y ∈ S) (x : Y) (e : (λ (a : ↥ S). a.0) ⁻¹' t ≡ ｛ (y, yS) ｝ˢ)
+          → x ∈ t ∩ S
+          → x ∈ ｛ y ｝ˢ
+      f1 t y yS x e hx =
+          let q = (Set.mem-inter_iff x t S).0 hx in
+          Set.mem-singleton_iff.1 (
+            ap (λ (a : ↥ S). a.0)
+              (Set.mem-singleton_iff.0 (subst (◌∈◌ {α = ↥ S} (x, q.1)) e (Set.mem-preimage.1 q.0))))
 
-    -- Construct a discrete quotient from a clopen set.
-    unfoldable pub of_is_clopen : {A : Set X} (h : IsClopen A) → DiscreteQuotient X
-    of_is_clopen {A} h = record {
-      to_setoid = record {
-        r = λ x y. x ∈ᵖ A ↔ᵖ y ∈ᵖ A;
-        iseqv' = record {
-          refl' = λ x. enc_iff (↔_refl {a = x ∈ A});
-          symm' = λ _ _ a. enc_iff (↔_symm (out_iff a));
-          trans' = λ _ _ _ a a'. enc_iff (↔_trans (out_iff a) (out_iff a'));
-        };
-      };
-      is_open_set_of_pred_rel' = λ x.
-          by_em (x ∈ A)
-            (λ hx. simp (eq-true hx, true_iff, Set.of_pred-mem-eq) (IsClopen.unfold h).1)
-            λ hx. simp (eq-false hx, false_iff, IsOpen.compl_iff) (IsClopen.unfold h).0;
-    }
+      f2 : (t : Set Y) (y : Y) (yS : y ∈ S) (x : Y) (e : (λ (a : ↥ S). a.0) ⁻¹' t ≡ ｛ (y, yS) ｝ˢ)
+          → x ∈ ｛ y ｝ˢ
+          → x ∈ t ∩ S
+      f2 t y yS x e hx =
+          subst (λ z. z ∈ t ∩ S) (sym (Set.mem-singleton_iff.0 hx))
+            ((Set.mem-inter_iff y t S).1
+              (Set.mem-preimage.0
+                  (subst (◌∈◌ {α = ↥ S} (y, yS)) (sym e) (Set.mem-singleton_iff.1 refl)),
+                yS))
 
-    pub refl : (S : DiscreteQuotient X) (x : X) → Setoid-r ⦃i = S.to_setoid⦄ x x
-    refl S x = Setoid.refl' S.to_setoid x
+      g1 :
+          (U : Set Y) (a b : ↥ S) (e : U ∩ S ≡ ｛ a.0 ｝ˢ) → b ∈ (λ (c : ↥ S). c.0) ⁻¹' U → b ∈ ｛ a ｝ˢ
+      g1 U a b e hb = Set.mem-singleton_iff.1 (
+          Injective.unfold Subtype.val-Injective b a (
+            Set.mem-singleton_iff.0 (
+              subst (λ T. b.0 ∈ T) e ((Set.mem-inter_iff b.0 U S).1 (Set.mem-preimage.0 hb, b.1)))))
 
-    pub symm : (S : DiscreteQuotient X) (x y : X)
-        → Setoid-r ⦃i = S.to_setoid⦄ x y
-        → Setoid-r ⦃i = S.to_setoid⦄ y x
-    symm S x y h = Setoid.symm' S.to_setoid h
+      g2 :
+          (U : Set Y) (a b : ↥ S) (e : U ∩ S ≡ ｛ a.0 ｝ˢ) → b ∈ ｛ a ｝ˢ → b ∈ (λ (c : ↥ S). c.0) ⁻¹' U
+      g2 U a b e hb =
+          subst (λ c. c ∈ (λ (c : ↥ S). c.0) ⁻¹' U) (sym (Set.mem-singleton_iff.0 hb))
+            (Set.mem-preimage.1
+              ((Set.mem-inter_iff a.0 U S).0
+                (subst (λ T. a.0 ∈ T) (sym e) (Set.mem-singleton_iff.1 refl))).0)
 
-    pub trans : (S : DiscreteQuotient X) (x y z : X)
-        → Setoid-r ⦃i = S.to_setoid⦄ x y
-        → Setoid-r ⦃i = S.to_setoid⦄ y z
-        → Setoid-r ⦃i = S.to_setoid⦄ x z
-    trans S x y z h₁ h₂ = Setoid.trans' S.to_setoid h₁ h₂
-
-  mod _ {ℓ} {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ (S : DiscreteQuotient X) where
-    abbrev pub topological_space_quotient : TopologicalSpace (Quotient S.to_setoid)
-    topological_space_quotient = record (Quotient.topological_space {s = S.to_setoid}) {
-      IsOpen = λ s. IsOpenᵖ (Quotient.mk' ⦃s = S.to_setoid⦄ ⁻¹' s);
-      is_open_univ' = unfold IsOpenᵖ Set Set.univ ◌∈ᵖ◌ in tX.is_open_univ';
-    }
-
-    -- The projection from `X` to the given discrete quotient.
-    unfoldable pub proj : X → Quotient S.to_setoid
-    proj a = Quotient.mk'' a
-
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (S : DiscreteQuotient X) where
-    pub fiber_eq : (x : X) → proj S ⁻¹' ｛ proj S x ｝ˢ ≡ set_of (S.r x)
-    unfolding proj Set Set.singleton ◌∈ᵖ◌
-    fiber_eq x =
-        let instance iS = S.to_setoid in
-        Set.ext λ z.
-          iff_by (eqv (eq_comm {a = proj S z} {b = proj S x}) ∙ eqv (Quotient.eq'' {a = x} {b = z}))
-
-    pub proj-Surjective : Surjective (proj S)
-    unfolding proj
-    proj-Surjective = Quotient.mk''-Surjective
-
-    pub proj-IsQuotientMap : IsQuotientMap (proj S)
-    unfolding proj Quotient Quotient.mk
-    proj-IsQuotientMap = IsQuotientMap.quot-mk
-
-    pub proj-Continuous : Continuous ⦃tY = topological_space_quotient S⦄ (proj S)
-    proj-Continuous = IsQuotientMap.continuous proj-IsQuotientMap
-
-    pub discrete_topology_quotient :
-        DiscreteTopology (Quotient S.to_setoid) ⦃t = topological_space_quotient S⦄
-    discrete_topology_quotient =
-        (DiscreteTopology.iff_IsOpen-singleton ⦃tα = topological_space_quotient S⦄).1 (
-          (Surjective.forall proj-Surjective).1 λ x.
-            (IsCoinducing.IsOpen-preimage ⦃tY = _⦄
-                (IsQuotientMap.is_coinducing ⦃tY = _⦄ proj-IsQuotientMap)).0
-              (rw (fiber_eq x) (IsOpen-set_of_pred-rel S x)))
-
-    pub proj-IsLocallyConstant : IsLocallyConstant (proj S)
-    proj-IsLocallyConstant =
-        (IsLocallyConstant.iff_Continuous ⦃dtY = discrete_topology_quotient⦄ (proj S)).1
-          proj-Continuous
-
-    pub IsClopen-preimage : (A : Set (Quotient S.to_setoid)) → IsClopen (proj S ⁻¹' A)
-    IsClopen-preimage A =
-        IsClopen.preimage (IsClopen.discrete ⦃dtX = discrete_topology_quotient⦄ A) proj-Continuous
-
-    pub IsOpen-preimage : (A : Set (Quotient S.to_setoid)) → IsOpen (proj S ⁻¹' A)
-    IsOpen-preimage A = (IsClopen.unfold (IsClopen-preimage A)).1
-
-    pub IsClosed-preimage : (A : Set (Quotient S.to_setoid)) → IsClosed (proj S ⁻¹' A)
-    IsClosed-preimage A = (IsClopen.unfold (IsClopen-preimage A)).0
-
-    pub IsClopen-set_of_pred-rel : (x : X) → IsClopen (set_of (S.r x))
-    IsClopen-set_of_pred-rel x = rw (← fiber_eq x) (IsClopen-preimage _)
+pub mod IsDiscrete where
+  -- A set `s` is discrete iff for every `y ∈ s` there is an open `u` with `u ∩ s ≡ ｛ y ｝ˢ`.
+  pub iff_forall_mem_exists_IsOpen {ℓ} :
+      {Y : Type ℓ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ {s : Set Y}
+      → IsDiscrete s ↔ ((y : Y) → y ∈ s → ∃ λ (u : Set Y). IsOpen u × u ∩ s ≡ ｛ y ｝ˢ)
+  iff_forall_mem_exists_IsOpen = Iff.trans iff_DiscreteTopology DiscreteTopology.subtype_iff'
 
   mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-    instance abbrev pub has_min : Min (DiscreteQuotient X)
-    has_min = record {
-      min = λ S₁ S₂. record {
-        to_setoid = S₁.to_setoid ⊓ S₂.to_setoid;
-        is_open_set_of_pred_rel' =
-            unfold Set Set.inter ◌∈ᵖ◌ in
-            λ x. IsOpen.inter (S₁.is_open_set_of_pred_rel' x) (S₂.is_open_set_of_pred_rel' x);
-      };
-    }
-
-    instance abbrev pub partial_order : PartialOrder (DiscreteQuotient X)
-    partial_order = PartialOrder.lift (λ a. a.to_setoid) to_setoid-Injective
-
-    pub semilattice_inf-to_setoid-le_iff :
-        (x y : DiscreteQuotient X) → y.to_setoid ≤ x.to_setoid ↔ y ≤ x
+    -- A set `s` is discrete iff for every `t ⊆ s` there is an open `u` with `u ∩ s ≡ t`.
+    -- See `iff_forall_mem_exists_IsOpen` for a similar version of this with singletons.
+    pub iff_forall_subset_exists_IsOpen :
+        {s : Set X} → IsDiscrete s ↔ ((t : Set X) → t ⊆ s → ∃ λ (u : Set X). IsOpen u × u ∩ s ≡ t)
     unfolding ◌≤ᵖ◌
-    semilattice_inf-to_setoid-le_iff _ _ = Iff.rfl
+    iff_forall_subset_exists_IsOpen {s} =
+        (λ d t ht.
+            obtain
+              (IsOpen.induced_iff.0 (
+                DiscreteTopology.iff_forall_IsOpen.0 (iff_DiscreteTopology.0 d) ((λ a. a.0) ⁻¹' t)))
+              λ u p. ∣ (u, (p.0, Set.ext_iff.1 λ x. (f1 u t x p.1, f2 u t ht x p.1))) ∣₁,
+          λ h. iff_DiscreteTopology.1 (
+            DiscreteTopology.subtype_iff'.1 λ y ys. h ｛ y ｝ˢ (
+              dec (
+                Set.Subset.fold λ x hx. subst (λ z. z ∈ s) (sym (Set.mem-singleton_iff.0 hx)) ys))))
+      where
+        f1 : (u t : Set X) (x : X) (e : (λ a. a.0) ⁻¹' u ≡ (λ (a : ↥ s). a.0) ⁻¹' t)
+            → x ∈ u ∩ s
+            → x ∈ t
+        f1 u t x e hx =
+            let q = (Set.mem-inter_iff x u s).0 hx in
+            Set.mem-preimage.0 (subst (◌∈◌ {α = ↥ s} (x, q.1)) e (Set.mem-preimage.1 q.0))
 
-    pub semilattice_inf-to_setoid-lt_iff :
-        (x y : DiscreteQuotient X) → y.to_setoid < x.to_setoid ↔ y < x
-    unfolding ◌<ᵖ◌
-    semilattice_inf-to_setoid-lt_iff _ _ = Iff.rfl
+        f2 :
+            (u t : Set X) (ht : t ⊆ s) (x : X)
+            (e : (λ (a : ↥ s). a.0) ⁻¹' u ≡ (λ (a : ↥ s). a.0) ⁻¹' t)
+            → x ∈ t
+            → x ∈ u ∩ s
+        f2 u t ht x e hx =
+            let xs = Set.Subset.unfold ht x hx in
+            (Set.mem-inter_iff x u s).1
+              (Set.mem-preimage.0 (subst (◌∈◌ {α = ↥ s} (x, xs)) (sym e) (Set.mem-preimage.1 hx)),
+                xs)
 
-    instance abbrev pub semilattice_inf : SemilatticeInf (DiscreteQuotient X)
-    semilattice_inf =
-        record (Injective.semilattice_inf (λ (a : DiscreteQuotient X). a.to_setoid)
-          to_setoid-Injective semilattice_inf-to_setoid-le_iff semilattice_inf-to_setoid-lt_iff
-          λ _ _. in_refl) { to_partial_order = partial_order }
+    -- A set `s` is discrete iff for every `t ⊆ s` there is a closed `u` with `u ∩ s ≡ t`.
+    pub iff_forall_mem_exists_IsClosed :
+        {S : Set X} → IsDiscrete S ↔ ((s : Set X) → s ⊆ S → ∃ λ (U : Set X). IsClosed U × U ∩ S ≡ s)
+    unfolding ◌≤ᵖ◌
+    iff_forall_mem_exists_IsClosed {S} =
+        Iff.trans iff_forall_subset_exists_IsOpen
+          (λ h s sS.
+              obtain (h (s ᶜ ∩ S) Set.inter-subset_right)
+                λ U p. ∣ (U ᶜ, (IsClosed.compl_iff.1 p.0, E U s p.1 sS)) ∣₁,
+            λ h s sS.
+              obtain (h (s ᶜ ∩ S) Set.inter-subset_right)
+                λ U p. ∣ (U ᶜ, (IsOpen.compl_iff.1 p.0, E U s p.1 sS)) ∣₁)
+      where
+        E : (U t : Set X) → U ∩ S ≡ t ᶜ ∩ S → t ⊆ S → U ᶜ ∩ S ≡ t
+        E U t e ts = Set.ext_iff.1 λ x.
+            (λ hx.
+                let q = (Set.mem-inter_iff x (U ᶜ) S).0 hx in
+                Classical.by_contradiction λ n.
+                  (Set.mem-compl_iff U x).0 q.0
+                    ((Set.mem-inter_iff x U S).0 (
+                      subst (λ T. x ∈ T) (sym e)
+                        ((Set.mem-inter_iff x (t ᶜ) S).1 ((Set.mem-compl_iff t x).1 n, q.1)))).0,
+              λ hx.
+                let xS = Set.Subset.unfold ts x hx in
+                (Set.mem-inter_iff x (U ᶜ) S).1
+                  ((Set.mem-compl_iff U x).1 λ xU.
+                      (Set.mem-compl_iff t x).0
+                        ((Set.mem-inter_iff x (t ᶜ) S).0
+                          (subst (λ T. x ∈ T) e ((Set.mem-inter_iff x U S).1 (xU, xS)))).0
+                        hx,
+                    xS))
 
-    pub order_top-le-top : (a : DiscreteQuotient X)
-        → a ≤ record {
-          to_setoid = ⊤;
-          is_open_set_of_pred_rel' = unfold Set.univ in λ _. IsOpen.univ;
-        }
-    unfolding Set.univ ◌≤ᵖ◌
-    order_top-le-top _ = in_all₃ λ _ _ _. in_true
+pub mod IsClosed where
+  pub of_subset-IsDiscrete-IsClosed {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s t : Set X} (sd : s ⊆ t)
+      (ht : IsDiscrete t) (tc : IsClosed t)
+      → IsClosed s
+  of_subset-IsDiscrete-IsClosed {s} sd ht tc =
+      obtain (IsDiscrete.iff_forall_mem_exists_IsClosed.0 ht s sd)
+        λ U hU. rw (← hU.1) (inter hU.0 tc)
 
-    pub order_top-is_open_set_of_pred_rel : (x : X) → IsOpen (set_of ((⊤ {α = Setoid X}).r x))
-    unfolding Set.univ
-    order_top-is_open_set_of_pred_rel _ = IsOpen.univ
+pub mod Set where
+  pub mod Subsingleton where
+    pub is_discrete {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} (hs : Subsingleton s)
+        → IsDiscrete s
+    is_discrete {s} hs = IsDiscrete.mk (
+        DiscreteTopology.subtype_iff'.1 λ y ys. ∣ (univ, (IsOpen.univ,
+          ext_iff.1 λ x.
+            (λ hx.
+                mem-singleton_iff.1
+                  (Set.Subsingleton.unfold hs x ((mem-inter_iff x univ s).0 hx).1 y ys),
+              λ hx.
+                (mem-inter_iff x univ s).1
+                  (mem-univ x, subst (λ z. z ∈ s) (sym (mem-singleton_iff.0 hx)) ys)))) ∣₁)
 
-    instance abbrev pub order_top : OrderTop (DiscreteQuotient X)
-    order_top = record {
-      to_top = record {
-        top = record {
-          to_setoid = ⊤;
-          is_open_set_of_pred_rel' = order_top-is_open_set_of_pred_rel;
-        };
-      };
-      le_top' = order_top-le-top;
-    }
+pub mod IsDiscrete where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    pub iff_nhds_within :
+        {s : Set X} → IsDiscrete s ↔ ((x : X) → x ∈ s → 𝓝⟨ s ⟩ x ≡ pure⟨ Filter.has_pure ⟩ x)
+    unfolding mathlib.Topology.Defs.Filter.nhds_within
+    iff_nhds_within =
+        simp (iff_DiscreteTopology, DiscreteTopology.iff_IsOpen-singleton,
+            IsOpen.singleton_iff_nhds-eq-pure, nhds-induced _,
+            ← Injective.eq_iff (Filter.map-Injective Subtype.val-Injective), Filter.map-pure,
+            Filter.map-comap, Subtype.range-coe-Subtype, Set.of_pred-mem-eq, Subtype.forall)
+          Iff.rfl
 
-    instance abbrev pub inhabited : Inhabited (DiscreteQuotient X)
-    inhabited = record { default = ⊤ }
+    pub nhds_within :
+        {s : Set X} → IsDiscrete s → (x : X) → x ∈ s → 𝓝⟨ s ⟩ x ≡ pure⟨ Filter.has_pure ⟩ x
+    nhds_within h₁ x h₂ = grind iff_nhds_within
 
-    pub nonempty_quotient :
-        (S : DiscreteQuotient X) ⦃neX : Nonempty X⦄ → Nonempty (Quotient S.to_setoid)
-    nonempty_quotient S ⦃neX⦄ = Nonempty.map (proj S) neX
+    pub of_nhds_within :
+        {s : Set X} (H : (x : X) → x ∈ s → 𝓝⟨ s ⟩ x ≤ pure⟨ Filter.has_pure ⟩ x) → IsDiscrete s
+    of_nhds_within H = grind (iff_nhds_within, pure-le-nhds_within, le_antisymm)
 
-    -- The quotient by `⊤ : DiscreteQuotient X` is a `Subsingleton`.
-    instance pub subsingleton_quotient_top :
-        Subsingleton (Quotient (⊤ {α = DiscreteQuotient X}).to_setoid)
-    unfolding Quotient Quotient.mk
-    subsingleton_quotient_top = Subsingleton.intro λ a b.
-        Quot.ind {β = λ q. q ≡ᵖ b}
-          (λ x.
-            Quot.ind {β = λ q. Quot.mk _ x ≡ᵖ q}
-              (λ y. in_eq (
-                Quotient.sound ⦃s = (⊤ {α = DiscreteQuotient X}).to_setoid⦄
-                  (record { out = in_true })))
-              b)
-          a
+    pub univ_iff : IsDiscrete {X = X} Set.univ ↔ DiscreteTopology X
+    univ_iff = Iff.trans iff_nhds_within (
+        Iff.trans
+          (λ h a.
+              (IsOpen.singleton_iff_nhds-eq-pure a).1
+                (rw (nhds_within-univ a) at (h a (Set.mem-univ a))),
+            λ h x _. rw (nhds_within-univ x) ((IsOpen.singleton_iff_nhds-eq-pure x).0 (h x)))
+          (Iff.symm DiscreteTopology.iff_IsOpen-singleton))
 
-  -- Comap a discrete quotient along a continuous map.
-  unfoldable pub comap {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ (f : X →ᶜ Y) (S : DiscreteQuotient Y)
-      → DiscreteQuotient X
-  comap f S = record {
-    to_setoid = Setoid.comap ⟦ f ⟧ S.to_setoid;
-    is_open_set_of_pred_rel' =
-        unfold Set ◌∈ᵖ◌ in
-        λ x. IsOpen.preimage (ContinuousMap.continuous f) (S.is_open_set_of_pred_rel' (⟦ f ⟧ x));
-  }
-
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    pub comap-id :
-        ⦃tX : TopologicalSpace X⦄ (S : DiscreteQuotient X) → comap (ContinuousMap.id X) S ≡ S
-    unfolding ContinuousMap.id DFunLike.coe comap
-    comap-id S = mathlib.Prelude.Base.refl
-
-    pub comap-comp {κ μ} :
-        {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ (g : Y →ᶜ Z) (f : X →ᶜ Y)
-        (S : DiscreteQuotient Z)
-        → comap (ContinuousMap.comp g f) S ≡ comap f (comap g S)
-    unfolding DFunLike.coe comap
-    comap-comp g f S = mathlib.Prelude.Base.refl
-
-    pub comap_mono {κ} :
-        {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ (f : X →ᶜ Y)
-        {A B : DiscreteQuotient Y} (h : A ≤ B)
-        → comap f A ≤ comap f B
-    unfolding comap ◌≤ᵖ◌
-    comap_mono f h = in_all₂ λ x y. h ⬝ (⟦ f ⟧ x) ⬝ (⟦ f ⟧ y)
-
-    mod _ ⦃tX : TopologicalSpace X⦄ where
-      -- The map induced by a refinement of a discrete quotient.
-      unfoldable pub of_le :
-          {A B : DiscreteQuotient X} (h : A ≤ B) → Quotient A.to_setoid → Quotient B.to_setoid
-      unfolding ◌≤ᵖ◌
-      of_le {B} h a = let instance iB = B.to_setoid in Quotient.map' ⦃s₁ = _⦄ id (dec h) a
-
-      pub of_le_refl : {A : DiscreteQuotient X} → of_le (le_refl A) ≡ id
-      unfolding of_le Quot.map Quotient.map'
-      of_le_refl {A} = fun_ext λ x.
-          out_eq ⦃c = Quotient.coded {s = A.to_setoid}⦄
-            (Quot.ind {β = λ x. of_le {A = A} {B = A} (le_refl A) x ≡ᵖ x} (λ _. in_refl) x)
-
-      pub of_le_refl_apply :
-          {A : DiscreteQuotient X} (a : Quotient A.to_setoid) → of_le (le_refl A) a ≡ a
-      of_le_refl_apply a = fun_ext⁻ of_le_refl a
-
-      pub of_le-of_le :
-          {A B C : DiscreteQuotient X} (h₁ : A ≤ B) (h₂ : B ≤ C) (x : Quotient A.to_setoid)
-          → of_le h₂ (of_le h₁ x) ≡ of_le (le_trans h₁ h₂) x
-      unfolding of_le Quot.map Quotient.map'
-      of_le-of_le {A} {B} {C} h₁ h₂ x = out_eq ⦃c = Quotient.coded {s = C.to_setoid}⦄ (
-          Quot.ind
-            {β = λ x.
-              of_le {A = B} {B = C} h₂ (of_le {A = A} {B = B} h₁ x)
-              ≡ᵖ of_le {A = A} {B = C} (le_trans {a = A} {b = B} {c = C} h₁ h₂) x}
-            (λ _. in_refl) x)
-
-      pub of_le-comp-of_le : {A B C : DiscreteQuotient X} (h₁ : A ≤ B) (h₂ : B ≤ C)
-          → of_le h₂ ∘ of_le h₁ ≡ of_le (le_trans h₁ h₂)
-      of_le-comp-of_le h₁ h₂ = fun_ext (of_le-of_le h₁ h₂)
-
-      pub of_le-Continuous : {A B : DiscreteQuotient X} (h : A ≤ B)
-          → Continuous ⦃tX = topological_space_quotient A⦄ ⦃tY = topological_space_quotient B⦄
-              (of_le h)
-      of_le-Continuous {A} h = Continuous.of_DiscreteTopology ⦃dtα = discrete_topology_quotient A⦄
-
-      pub of_le-proj :
-          {A B : DiscreteQuotient X} (h : A ≤ B) (x : X) → of_le h (proj A x) ≡ proj B x
-      unfolding of_le proj Quot.map Quotient.map' Quotient.mk
-      of_le-proj h x = mathlib.Prelude.Base.refl
-
-      pub of_le-comp-proj : {A B : DiscreteQuotient X} (h : A ≤ B) → of_le h ∘ proj A ≡ proj B
-      of_le-comp-proj h = fun_ext (of_le-proj h)
-
-      -- When `X` is a locally connected space, there is an `OrderBot` instance on
-      -- `DiscreteQuotient X`. The bottom element is given by `connected_component_setoid X`
-      instance abbrev pub order_bot :
-          ⦃lcX : LocallyConnectedSpace X⦄ → OrderBot (DiscreteQuotient X)
-      order_bot =
-          let instance itX = connected_component_setoid X in
-          record {
-            to_bot = record {
-              bot = record {
-                to_setoid = connected_component_setoid X;
-                is_open_set_of_pred_rel' =
-                    unfold Set ◌∈ᵖ◌ in
-                    let instance itX' = connected_component_setoid X in
-                    λ x.
-                      rw
-                        (Set.ext {a = set_of (Setoid.rᵖ x)} {b = connected_component x} λ (y : X).
-                          simp (← connected_component-eq_iff_mem) (
-                            iff_by (eqv
-                              (eq_comm {a = connected_component x} {b = connected_component y}))))
-                        IsOpen.connected_component;
-              };
-            };
-            bot_le' =
-                unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                λ S. in_all₃ λ x y h.
-                  Set.Subset.unfold
-                    (IsClopen.connected_component-subset (IsClopen-set_of_pred-rel S x) (refl S x))
-                    y (rw (out_eq h) (mem-connected_component));
-          }
-
-      pub proj-bot-eq : ⦃lcX : LocallyConnectedSpace X⦄ {x y : X}
-          → proj ⊥ₒ x ≡ proj ⊥ₒ y ↔ connected_component x ≡ connected_component y
-      unfolding proj
-      proj-bot-eq =
-          let e = Quotient.eq'' ⦃s₁ = (⊥ₒ {α = DiscreteQuotient X}).to_setoid⦄ in
-          (λ p. dec (enc (e.0 p)), λ q. e.1 (dec (enc q)))
-
-      pub proj-bot_inj : ⦃dtX : DiscreteTopology X⦄ {x y : X} → proj ⊥ₒ x ≡ proj ⊥ₒ y ↔ x ≡ y
-      proj-bot_inj {x} {y} = Iff.trans proj-bot-eq (
-          rw (connected_component-eq-singleton x, connected_component-eq-singleton y)
-            Set.singleton-eq-singleton_iff)
-
-      pub proj-bot-Injective : ⦃dtX : DiscreteTopology X⦄ → Injective (proj {X = X} ⊥ₒ)
-      proj-bot-Injective = Injective.fold λ a b. proj-bot_inj.0
-
-      pub proj-bot-Bijective : ⦃dtX : DiscreteTopology X⦄ → Bijective (proj {X = X} ⊥ₒ)
-      proj-bot-Bijective = Bijective.fold (proj-bot-Injective, proj-Surjective _)
-
-    mod _ {κ} {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-        (f : X →ᶜ Y) (A : DiscreteQuotient X) (B : DiscreteQuotient Y) where
-      unfoldable pub LeComapᵖ : Ω
-      LeComapᵖ = A ≤ᵖ comap f B
-
-      -- Given `f : X →ᶜ Y`, `LeComap f A B` is defined as
-      -- `A ≤ comap f B`. Mathematically this means that `f` descends to a morphism
-      -- `A → B`.
-      abbrev pub LeComap : Type 0
-      LeComap = El LeComapᵖ
-
-  pub mod LeComap where
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ {f : X →ᶜ Y} {A : DiscreteQuotient X}
-        {B : DiscreteQuotient Y} where
-      pub fold : (h : A ≤ comap f B) → LeComap f A B
-      unfolding LeComapᵖ
-      fold h = h
-
-      pub «unfold» : (h : LeComap f A B) → A ≤ comap f B
-      unfolding LeComapᵖ
-      «unfold» h = h
-
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-      pub id : (A : DiscreteQuotient X) → LeComap (ContinuousMap.id X) A A
-      unfolding ContinuousMap.id DFunLike.coe LeComapᵖ comap
-      id A = le_rfl
-
-      pub id_iff : {A A' : DiscreteQuotient X} → LeComap (ContinuousMap.id X) A A' ↔ A ≤ A'
-      unfolding ContinuousMap.id DFunLike.coe LeComapᵖ comap ◌≤ᵖ◌
-      id_iff = Iff.rfl
-
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ where
-      pub comp {μ} :
-          {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-          ⦃tZ : TopologicalSpace Z⦄ {f : X →ᶜ Y} {A : DiscreteQuotient X} {B : DiscreteQuotient Y}
-          {g : Y →ᶜ Z} {C : DiscreteQuotient Z}
-          → LeComap g B C
-          → LeComap f A B
-          → LeComap (ContinuousMap.comp g f) A C
-      unfolding DFunLike.coe LeComapᵖ comap ◌≤ᵖ◌
-      comp {f} h₁ h₂ = in_all₃ λ x y r. h₁ ⬝ ⟦ f ⟧ x ⬝ ⟦ f ⟧ y ⬝ (h₂ ⬝ x ⬝ y ⬝ r)
-
-      mod _ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ {f : X →ᶜ Y}
-          {A A' : DiscreteQuotient X} {B B' : DiscreteQuotient Y} where
-        pub mono : (h : LeComap f A B) (hA : A' ≤ A) (hB : B ≤ B') → LeComap f A' B'
-        unfolding LeComapᵖ
-        mono h hA hB = le_trans hA (le_trans h (comap_mono f hB))
-
-        pub mono-gcongr : (hA : A' ≤ A) (hB : B ≤ B') (h : LeComap f A B) → LeComap f A' B'
-        mono-gcongr hA hB h = mono h hA hB
+    pub univ : ⦃dtX : DiscreteTopology X⦄ → IsDiscrete {X = X} Set.univ
+    univ ⦃dtX⦄ = univ_iff.1 dtX
 
   mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tY : TopologicalSpace Y⦄ where
-    -- Map a discrete quotient along a continuous map.
-    unfoldable pub map :
-        {A : DiscreteQuotient X} {B : DiscreteQuotient Y} (f : X →ᶜ Y) (cond : LeComap f A B)
-        → Quotient A.to_setoid
-        → Quotient B.to_setoid
-    unfolding LeComapᵖ comap ◌≤ᵖ◌
-    map {A} {B} f cond a =
-        let instance iA = A.to_setoid in
-        let instance iB = B.to_setoid in Quotient.map' ⟦ f ⟧ (dec cond) a
+      ⦃tY : TopologicalSpace Y⦄ {s : Set X} {f : X → Y} (hs : IsDiscrete s) (hf : IsOpenMap f) where
+    pub image_of_IsOpenMap : (hf' : Injective f) → IsDiscrete (f '' s)
+    unfolding mathlib.Topology.Defs.Filter.nhds_within Set Set.image ◌∈ᵖ◌
+    image_of_IsOpenMap hf' =
+        of_nhds_within λ y hy. obtain (out_ex hy) λ x p. go x (out_and p).0 y (out_eq (out_and p).1)
+      where
+        go :
+            (x : X) → x ∈ s → (y : Y) → f x ≡ y → 𝓝⟨ f '' s ⟩ y ≤ pure {f = λ X. Filter X.carrier} y
+        go x hx y e =
+            rw (← e,
+                ← sym (Filter.map-inf hf')
+                  ∙ ap (Filter.map f) (nhds_within hs x hx)
+                  ∙ Filter.map-pure f x)
+              (inf-le-inf (IsOpenMap.nhds-le hf x) (le_of_eq (sym Filter.map-principal)))
 
-    mod _ {f : X →ᶜ Y} {A : DiscreteQuotient X} {B : DiscreteQuotient Y}
-        (cond : LeComap f A B) where
-      pub map-Continuous :
-          Continuous ⦃tX = topological_space_quotient A⦄ ⦃tY = topological_space_quotient B⦄
-            (map f cond)
-      map-Continuous = Continuous.of_DiscreteTopology ⦃dtα = discrete_topology_quotient A⦄
+    pub image_of_IsOpenMap_of_IsOpen : (hs' : IsOpen s) → IsDiscrete (f '' s)
+    unfolding Set Set.image ◌∈ᵖ◌
+    image_of_IsOpenMap_of_IsOpen hs' = of_nhds_within λ x a.
+        obtain {P = λ x'. x' ∈ s × f x' ≡ x} (dec a) λ (x : X) (hx, right).
+          rw (← right,
+              IsOpen.nhds_within-eq (IsOpenMap.unfold hf s hs') (in_ex x (in_and hx in_refl)),
+              ← Filter.map-pure f x, ← nhds_within hs _ hx, IsOpen.nhds_within-eq hs' hx)
+            (IsOpenMap.nhds-le hf x)
 
-      pub map-comp-proj : map f cond ∘ proj A ≡ proj B ∘ ⟦ f ⟧
-      unfolding map proj Quot.map Quotient.map' Quotient.mk
-      map-comp-proj = mathlib.Prelude.Base.refl
+pub mod IsOpenMap where
+  pub IsDiscrete-range {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃dtX : DiscreteTopology X⦄ {f : X → Y} (hf : IsOpenMap f)
+      → IsDiscrete (Set.range f)
+  IsDiscrete-range hf =
+      rw (← Set.image-univ) (IsDiscrete.image_of_IsOpenMap_of_IsOpen IsDiscrete.univ hf IsOpen.univ)
 
-      pub map-proj : (x : X) → map f cond (proj A x) ≡ proj B (⟦ f ⟧ x)
-      unfolding map proj Quot.map Quotient.map' Quotient.mk
-      map-proj x = mathlib.Prelude.Base.refl
+pub mod IsDiscrete where
+  pub image {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {s : Set X} {f : X → Y} (hs : IsDiscrete s) (hf : IsInducing f)
+      → IsDiscrete (f '' s)
+  unfolding Filter.copy Filter.map Set ◌∈ᵖ◌
+  image {s} {f} hs hf = iff_nhds_within.1 λ y hy.
+      obtain ((Set.mem-image f s y).0 hy)
+        λ x hx. rw (← hx.1, ← IsInducing.map-nhds_within-eq hf s x, nhds_within hs x hx.0) refl
 
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    pub map-id : ⦃tX : TopologicalSpace X⦄ {A : DiscreteQuotient X}
-        → map (ContinuousMap.id X) (LeComap.id A) ≡ id
-    unfolding ContinuousMap.id DFunLike.coe map Quot.map Quotient.map'
-    map-id {A} = fun_ext λ x. out_eq ⦃c = Quotient.coded {s = A.to_setoid}⦄ (
-        Quot.ind {β = λ x. map {A = A} {B = A} (ContinuousMap.id X) (LeComap.id A) x ≡ᵖ x}
-          (λ _. in_refl) x)
+pub mod IsInducing where
+  pub IsDiscrete-range {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃dtX : DiscreteTopology X⦄ {f : X → Y} (hf : IsInducing f)
+      → IsDiscrete (Set.range f)
+  IsDiscrete-range hf = rw (← Set.image-univ) (IsDiscrete.image IsDiscrete.univ hf)
 
-    pub map-comp {κ μ} :
-        {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄
-        ⦃tY : TopologicalSpace Y⦄ ⦃tZ : TopologicalSpace Z⦄ {f : X →ᶜ Y} {A : DiscreteQuotient X}
-        {B : DiscreteQuotient Y} {g : Y →ᶜ Z} {C : DiscreteQuotient Z} (h1 : LeComap g B C)
-        (h2 : LeComap f A B)
-        → map (ContinuousMap.comp g f) (LeComap.comp h1 h2) ≡ map g h1 ∘ map f h2
-    unfolding DFunLike.coe map Quot.map Quotient.map'
-    map-comp {f} {A} {B} {g} {C} h1 h2 = fun_ext λ x.
-        out_eq ⦃c = Quotient.coded {s = C.to_setoid}⦄ (
-          Quot.ind
-            {β = λ x.
-              map {A = A} {B = C} (ContinuousMap.comp g f)
-                (LeComap.comp {f = f} {A = A} {B = B} {g = g} {C = C} h1 h2) x
-              ≡ᵖ map {A = B} {B = C} g h1 (map {A = A} {B = B} f h2 x)}
-            (λ _. in_refl) x)
+pub mod IsDiscrete where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} {s : Set Y} (hs : IsDiscrete s)
+      (hf : ContinuousOn f (f ⁻¹' s)) where
+    pub preimage : (hf' : Injective f) → IsDiscrete (f ⁻¹' s)
+    unfolding Set ◌∈ᵖ◌
+    preimage hf' = of_nhds_within λ _ hx. (Filter.map-le-map_iff hf').0 (
+        rw (Filter.map-pure, ← nhds_within hs _ hx, ← Tendsto.eq_1)
+          (ContinuousWithinAt.Tendsto-nhds_within (ContinuousOn.continuous_within_at hf hx)
+            (MapsTo.preimage f s)))
 
-    mod _ {κ} {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄
-        {f : X →ᶜ Y} {A : DiscreteQuotient X} where
-      pub of_le-map :
-          {B B' : DiscreteQuotient Y} (cond : LeComap f A B) (h : B ≤ B') (a : Quotient A.to_setoid)
-          → of_le h (map f cond a) ≡ map f (LeComap.mono cond le_rfl h) a
-      unfolding map of_le Quot.map Quotient.map'
-      of_le-map {B} {B'} cond h a = out_eq ⦃c = Quotient.coded {s = B'.to_setoid}⦄ (
-          Quot.ind
-            {β = λ a.
-              of_le {A = B} {B = B'} h (map {A = A} {B = B} f cond a)
-              ≡ᵖ map {A = A} {B = B'} f
-                  (LeComap.mono {A = A} {A' = A} {B = B} {B' = B'} cond (le_rfl {a = A}) h) a}
-            (λ _. in_refl) a)
+    -- If `f` is continuous with discrete fibers, then the preimage of discrete sets are discrete.
+    pub preimage' : (H : (x : Y) → IsDiscrete (f ⁻¹' ｛ x ｝ˢ)) → IsDiscrete (f ⁻¹' s)
+    unfolding mathlib.Topology.Defs.Filter.nhds_within MapsToᵖ Set Set.singleton ◌∈ᵖ◌ ◌≡ᵖ◌
+    preimage' H = of_nhds_within λ x hx.
+        le_imp_le_of_le_of_le (le_of_eq (sym (inf-eq_right.1 nhds_within-le-nhds)))
+          (le_of_eq (nhds_within (H (f x)) x in_refl)) (inf-le-inf (le_refl (𝓝 x)) (k x hx))
+      where
+        k : (x : X) → x ∈ f ⁻¹' s → 𝓝⟨ f ⁻¹' s ⟩ x ≤ 𝓟 (f ⁻¹' ｛ f x ｝ˢ)
+        k x hx =
+            rw (← Filter.comap-pure, ← nhds_within hs (f x) hx)
+              (Tendsto.le-comap (
+                ContinuousWithinAt.Tendsto-nhds_within (ContinuousOn.continuous_within_at hf hx)
+                  (in_all₂ λ y h. h)))
 
-      pub of_le-comp-map : {B B' : DiscreteQuotient Y} (cond : LeComap f A B) (h : B ≤ B')
-          → of_le h ∘ map f cond ≡ map f (LeComap.mono cond le_rfl h)
-      of_le-comp-map cond h = fun_ext (of_le-map cond h)
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    pub eq_of_Specializes :
+        {s : Set X} (hs : IsDiscrete s) {a b : X} (hab : a ⤳ b) (ha : a ∈ s) (hb : b ∈ s) → a ≡ b
+    eq_of_Specializes {s} hs {a} {b} hab ha hb = go ⦃d = to_subtype hs⦄
+      where
+        go : ⦃d : DiscreteTopology (↥ s)⦄ → a ≡ b
+        go =
+            ap (λ z. z.0)
+              ((Specializes.iff_eq
+                  ⦃t1X = mathlib.Topology.Separation.Basic.t1_space_of_discrete_topology⦄
+                  {x = (a, ha)} {y = (b, hb)}).0
+                ((IsInducing.Specializes-iff IsInducing.subtype_val).0 hab))
 
-      pub map-of_le :
-          {A' : DiscreteQuotient X} {B : DiscreteQuotient Y} (cond : LeComap f A B) (h : A' ≤ A)
-          (c : Quotient A'.to_setoid)
-          → map f cond (of_le h c) ≡ map f (LeComap.mono cond h le_rfl) c
-      unfolding map of_le Quot.map Quotient.map'
-      map-of_le {A'} {B} cond h c = out_eq ⦃c = Quotient.coded {s = B.to_setoid}⦄ (
-          Quot.ind
-            {β = λ c.
-              map {A = A} {B = B} f cond (of_le {A = A'} {B = A} h c)
-              ≡ᵖ map {A = A'} {B = B} f
-                  (LeComap.mono {A = A} {A' = A'} {B = B} {B' = B} cond h (le_rfl {a = B})) c}
-            (λ _. in_refl) c)
+    pub is_locally_closed : ⦃t1X : T1Space X⦄ {s : Set X} (hs : IsDiscrete s) → IsLocallyClosed s
+    is_locally_closed hs = IsLocallyClosed.iff_IsLocallyClosedAt.1 λ x hx.
+        IsLocallyClosedAt.congr
+          (IsLocallyClosed.is_locally_closed_at (IsClosed.is_locally_closed IsClosed.singleton)
+            (Set.mem-singleton x))
+          (nhds_within-eq_iff_EventuallyEqSet.0
+            (nhds_within-singleton x ∙ sym (nhds_within hs x hx)))
 
-      pub map-comp-of_le :
-          {A' : DiscreteQuotient X} {B : DiscreteQuotient Y} (cond : LeComap f A B) (h : A' ≤ A)
-          → map f cond ∘ of_le h ≡ map f (LeComap.mono cond h le_rfl)
-      map-comp-of_le cond h = fun_ext (map-of_le cond h)
+pub mod Tendsto where
+  pub cofinite-cocompact_iff {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ {f : X → Y}
+      → Tendsto f cofinite (cocompact Y) ↔ ((K : Set Y) → IsCompact K → Set.Finite (f ⁻¹' K))
+  cofinite-cocompact_iff = Iff.trans (Filter.HasBasis.Tendsto-right_iff Filter.HasBasis.cocompact) (
+      forall₂_congr
+        λ K _. Iff.trans Eventually.cofinite (iff_by (simp (Set.mem-compl_iffᵖ, not-notᵖ))))
 
-    mod _ ⦃tX : TopologicalSpace X⦄ where
-      pub eq_of_forall_proj-eq :
-          ⦃t2X : T2Space X⦄ ⦃cptX : CompactSpace X⦄ ⦃tdX : TotallyDisconnectedSpace X⦄ {x y : X}
-          (h : (Q : DiscreteQuotient X) → proj Q x ≡ proj Q y)
-          → x ≡ y
-      unfolding of_is_clopen proj
-      eq_of_forall_proj-eq h = Set.mem-singleton_iff.0 (
-          rw (← connected_component-eq-singleton, connected_component-eq-i_inter-IsClopen)
-            (Set.mem-i_inter.1 λ (_, property).
-              let (hU1, hU2) = out_and property in
-              (out_iff (Quotient.exact' ⦃s₁ = _⦄ (h (of_is_clopen hU1)))).1 hU2))
+pub mod Continuous where
+  pub discrete_of_Tendsto-cofinite-cocompact {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃t1X : T1Space X⦄ ⦃wlcY : WeaklyLocallyCompactSpace Y⦄ {f : X → Y}
+      (hf' : Continuous f) (hf : Tendsto f cofinite (cocompact Y))
+      → DiscreteTopology X
+  discrete_of_Tendsto-cofinite-cocompact {f} hf' hf = DiscreteTopology.iff_IsOpen-singleton.1 λ x.
+      obtain (exists_IsCompact-mem-nhds (f x)) λ K hK. obtain (mem-nhds_iff.0 hK.1) λ U hU.
+        IsOpen.singleton_of_Finite-mem-nhds x
+          (IsOpen.mem-nhds (IsOpen.preimage hf' hU.1.0) (Set.mem-preimage.1 hU.1.1))
+          (Set.Finite.subset (Tendsto.cofinite-cocompact_iff.0 hf K hK.0) (Set.preimage_mono hU.0))
 
-      pub fiber_subset-of_le : {A B : DiscreteQuotient X} (h : A ≤ B) (a : Quotient A.to_setoid)
-          → proj A ⁻¹' ｛ a ｝ˢ ⊆ proj B ⁻¹' ｛ of_le h a ｝ˢ
-      unfolding Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
-      fiber_subset-of_le h a =
-          Set.Subset.fold λ x k. in_eq (sym (of_le-proj h x) ∙ ap (of_le h) (out_eq k))
+pub mod Tendsto where
+  pub cofinite-cocompact_of_discrete {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃dtX : DiscreteTopology X⦄ {f : X → Y}
+      (hf : Tendsto f (cocompact X) (cocompact Y))
+      → Tendsto f cofinite (cocompact Y)
+  cofinite-cocompact_of_discrete {X} hf = rw (← Filter.cocompact-eq-cofinite X) hf
 
-      pub exists_of_compat :
-          ⦃cptX : CompactSpace X⦄ (Qs : (Q : DiscreteQuotient X) → Quotient Q.to_setoid)
-          (compat : (A B : DiscreteQuotient X) (h : A ≤ B) → of_le h (Qs A) ≡ Qs B)
-          → ∃ λ (x : X). (Q : DiscreteQuotient X) → proj Q x ≡ Qs Q
-      exists_of_compat Qs compat =
-          obtain
-            (Set.Nonempty.unfold (
-              IsCompact.Nonempty-i_inter_of_Directed-Nonempty-IsCompact-IsClosed
-                (λ Q. proj Q ⁻¹' ｛ Qs Q ｝ˢ)
-                (Directed.of_IsDirected-ge
-                  λ j i hh. rw (← compat j i hh) (fiber_subset-of_le hh (Qs j)))
-                (λ Q. Set.Nonempty.preimage (Set.singleton-Nonempty (Qs Q)) (proj-Surjective Q))
-                (λ Q. IsClosed.is_compact (IsClosed-preimage Q _)) λ Q. IsClosed-preimage Q _))
-            λ x hx.
-              ∣ (x, λ Q. Set.mem-singleton_iff.0 (Set.mem-preimage.0 (Set.mem-i_inter.0 hx Q))) ∣₁
+pub mod Filter where
+  -- The filter of sets with no accumulation points inside a set `S : Set X`, implemented
+  -- as the supremum over all punctured neighborhoods within `S`.
+  unfoldable pub codiscrete_within {ℓ} :
+      {X : Type ℓ} ⦃tX : TopologicalSpace X⦄ (S : Set X) → Filter X
+  codiscrete_within {X} S = ⨆∈ S λ (x : X). 𝓝⟨ S ∖ ｛ x ｝ˢ ⟩ x
 
-      -- If `X` is a compact space, then any discrete quotient of `X` is finite.
-      pub finite_quotient :
-          (S : DiscreteQuotient X) ⦃cptX : CompactSpace X⦄ → Finite (Quotient S.to_setoid)
-      finite_quotient S =
-          let instance iS = topological_space_quotient S in
-          Set.Finite.univ_iff.0 (
-            (IsCompact.iff_Finite ⦃dtX = discrete_topology_quotient S⦄).0
-              (IsCompact.univ_iff.1 Quotient.compact_space))
+pub mod IsClosed where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    pub Tendsto-coe-cofinite_of_IsDiscrete : {s : Set X} (hs : IsClosed s) (hs' : IsDiscrete s)
+        → Tendsto (λ (a : Subtype λ (x : X). x ∈ᵖ s). a.0) cofinite (cocompact X)
+    Tendsto-coe-cofinite_of_IsDiscrete hs hs' =
+        Tendsto.cofinite-cocompact_of_discrete ⦃dtX = IsDiscrete.to_subtype hs'⦄
+          (IsClosedEmbedding.Tendsto-cocompact (IsClosedEmbedding-subtype_val hs))
 
-  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃cptX : CompactSpace X⦄ where
-    -- If `X` is a compact space, then we associate to any discrete quotient on `X` a finite set of
-    -- clopen subsets of `X`, given by the fibers of `proj`.
-    unfoldable pub finset_clopens : (d : DiscreteQuotient X) → Finset (Clopens X)
-    finset_clopens d =
-        let instance id = Fintype.of_finite (Quotient d.to_setoid) ⦃finα = finite_quotient d⦄ in
-        Set.to_finset
-          (Set.range λ (x : Quotient d.to_setoid). record {
-            carrier = proj d ⁻¹' ｛ x ｝ˢ;
-            is_clopen'' = IsClopen-preimage d ｛ x ｝ˢ;
-          })
-          ⦃fts = Set.fintype_range ⦃dα = classical_eq⦄
-            λ x. record { carrier = proj d ⁻¹' ｛ x ｝ˢ; is_clopen'' = IsClopen-preimage d ｛ x ｝ˢ }⦄
+    pub Tendsto-coe-cofinite_iff :
+        ⦃t1X : T1Space X⦄ ⦃wlcX : WeaklyLocallyCompactSpace X⦄ {s : Set X} (hs : IsClosed s)
+        → Tendsto (λ (a : Subtype λ (x : X). x ∈ᵖ s). a.0) cofinite (cocompact X) ↔ IsDiscrete s
+    Tendsto-coe-cofinite_iff hs =
+        (λ h.
+            IsDiscrete.mk
+              (Continuous.discrete_of_Tendsto-cofinite-cocompact continuous-Subtype-val h),
+          Tendsto-coe-cofinite_of_IsDiscrete hs)
 
-    -- A helper lemma to prove that `finset_clopens X` is injective, see
-    -- `DiscreteQuotient.finset_clopens_inj`.
-    pub comp-finset_clopens :
-        (((λ (t : Clopens X). t.carrier) ''◌) ∘ ⟦◌⟧ {F = Finset (Clopens X)}) ∘ finset_clopens
-        ≡ λ x. Setoid.classes x.to_setoid
-    unfolding finset_clopens proj Set Setoid.classes ◌∈ᵖ◌
-    comp-finset_clopens = fun_ext λ d.
-        let instance i = d.to_setoid in
-        let instance j = finite_quotient d in
-        let F : Quotient d.to_setoid → Clopens X =
-          λ x. record { carrier = proj d ⁻¹' ｛ x ｝ˢ; is_clopen'' = IsClopen-preimage d ｛ x ｝ˢ } in
-        Set.ext λ x. iff_by (
-          simp (Set.coe-to_finset (Set.range F),
-              Set.mem-imageᵖ (λ (t : Clopens X). t.carrier) (Set.range F) x,
-              λ (y : Clopens X). Set.mem-rangeᵖ {f = F} {x = y}, exists_exists_eq-andᵖ)
-            (propext
-              (λ h. obtain (out_ex h) λ y h. in_ex (Quotient.out y) (
-                  in_eq (
-                    Set.ext λ z.
-                      via_iff (Quotient.mk-eq_iff_out {x = z} {y = y})
-                        (simp (← out_eq h, Set.mem-singleton_iffᵖ)))),
-                λ h. obtain (out_ex h) λ y h. in_ex (proj d y) (
-                  in_eq (
-                    Set.ext λ _. iff_by (simp (Set.mem-singleton_iffᵖ, Quotient.eqᵖ, out_eq h)))))))
+    -- Criterion for a subset `S ⊆ X` to be closed and discrete in terms of the punctured
+    -- neighborhood filter at an arbitrary point of `X`. (Compare `IsDiscrete.iff_nhds_ne`.)
+    pub and-IsDiscrete_iff :
+        {S : Set X} → IsClosed S × IsDiscrete S ↔ ((x : X) → Disjoint (𝓝≠ x) (𝓟 S))
+    unfolding nhds_within
+    and-IsDiscrete_iff {S} = (λ H x. mp x (iff_ClusterPt.0 H.0 x) (IsDiscrete.iff_nhds_ne.0 H.1 x),
+        λ H. (iff_ClusterPt.1 λ a c. m1 a (ClusterPt.iff_not-Disjoint.0 c) (H a),
+          IsDiscrete.iff_nhds_ne.1 λ x _. Disjoint.iff.0 (H x)))
+      where
+        mp : (x : X)
+            → (ClusterPt x (𝓟 S) → x ∈ S)
+            → (x ∈ S → 𝓝≠ x ⊓ 𝓟 S ≡ ⊥ₒ)
+            → Disjoint (𝓝≠ x) (𝓟 S)
+        mp x c d =
+            by_em (x ∈ S) (λ xs. Disjoint.iff.1 (d xs))
+              λ n.
+                Disjoint.mono_left nhds_within-le-nhds
+                  (suppose_not λ nd. n (c (ClusterPt.iff_not-Disjoint.1 nd)))
 
-    -- `finset_clopens X` is injective.
-    pub finset_clopens_inj : Injective finset_clopens
-    finset_clopens_inj =
-        Injective.of_comp {f = ((λ (t : Clopens X). t.carrier) ''◌) ∘ SetLike.coe} (
-          rw Up.DiscreteQuotient.DiscreteQuotient.comp-finset_clopens
-            (Injective.fold λ a b h. ext (ap (λ s. s.r) (Setoid.classes_inj.1 h))))
+        m1 : (x : X) → ¬ Disjoint (𝓝 x) (𝓟 S) → Disjoint (𝓝≠ x) (𝓟 S) → x ∈ S
+        m1 x nd H = Classical.by_contradiction λ n. nd (Disjoint.iff.1 (
+              ap (𝓝 x ⊓◌) (
+                sym (inf_of_le_right (Filter.le-principal_iff.1 (Filter.mem-principal.1
+                  (Set.subset-compl-singleton_iff.1 n)))))
+              ∙ sym (inf_assoc (𝓝 x) (𝓟 (｛ x ｝ˢ ᶜ)) (𝓟 S))
+              ∙ Disjoint.iff.0 H))
 
-    -- The discrete quotients of a compact space are in bijection with a subtype of the type of
-    -- `Finset (Clopens X)`.
-    unfoldable pub equiv_finset_clopens : DiscreteQuotient X ≃ ↥ (Set.range finset_clopens)
-    equiv_finset_clopens = Equiv.of_injective finset_clopens finset_clopens_inj
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+  pub mem-codiscrete_within : {S T : Set X}
+      → S ∈ Filter.codiscrete_within T ↔ ((x : X) → x ∈ T → Disjoint (𝓝≠ x) (𝓟 (T ∖ S)))
+  unfolding Filter.codiscrete_within Set.Subsetᵖ ◌≤ᵖ◌
+  mem-codiscrete_within {S} {T} =
+      simp (Filter.mem-i_sup, mem-nhds_within, Set.mem-inter_iff, Set.mem-sdiff,
+          Filter.Disjoint-principal_right, Set.mem-compl_iff, decode, ∥∥₁_congr)
+        (iff_by (
+          simp λ (x : X) (u : Set X) (y : X).
+            out_eq {a = y ∈ᵖ u ∧ᵖ y ∈ᵖ T ∧ᵖ y ∉ᵖ ｛ x ｝ˢ →ᵖ y ∈ᵖ S}
+              {b = y ∈ᵖ u ∧ᵖ y ∉ᵖ ｛ x ｝ˢ →ᵖ ¬ᵖ (y ∈ᵖ T ∧ᵖ y ∉ᵖ S)} (by_tauto (reify prop) tt)))
 
-pub from DiscreteQuotient use
-    coded as DiscreteQuotient-coded, has_min as DiscreteQuotient-has_min,
-    partial_order as DiscreteQuotient-partial_order,
-    semilattice_inf as DiscreteQuotient-semilattice_inf, order_top as DiscreteQuotient-order_top,
-    inhabited as DiscreteQuotient-inhabited,
-    subsingleton_quotient_top as DiscreteQuotient-subsingleton_quotient_top,
-    order_bot as DiscreteQuotient-order_bot
+  -- A set `s` is codiscrete within `U` iff `s ∪ U ᶜ` is a punctured neighborhood of every point in
+  -- `U`.
+  pub mem-codiscrete_within_iff_forall_mem-nhds_ne :
+      {S T : Set X} → S ∈ Filter.codiscrete_within T ↔ ((x : X) → x ∈ T → S ∪ T ᶜ ∈ 𝓝≠ x)
+  mem-codiscrete_within_iff_forall_mem-nhds_ne =
+      Iff.trans mem-codiscrete_within
+        (simp (Filter.Disjoint-principal_right, Set.compl-sdiff) Iff.rfl)
 
-pub mod LocallyConstant {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {X : Type κ} ⦃cX : Coded X⦄
-    ⦃tX : TopologicalSpace X⦄ (f : LocallyConstant X α) where
-  -- Any locally constant function induces a discrete quotient.
-  unfoldable pub discrete_quotient : DiscreteQuotient X
-  discrete_quotient = record {
-    to_setoid = Setoid.comap ⟦ f ⟧ ⊥ₒ;
-    is_open_set_of_pred_rel' =
-        unfold DFunLike.coe IsLocallyConstantᵖ Set ◌∈ᵖ◌ in
-        λ x. f.is_locally_constant' ⬝ (⊥ₒ {α = Setoid α}).r (⟦ f ⟧ x);
-  }
+  -- A set `S` is codiscrete within `T` iff it is a punctured neighborhood within `T` of every
+  -- point of `T`.
+  pub mem-codiscrete_within_iff_forall_mem-nhds_within :
+      {S T : Set X} → S ∈ Filter.codiscrete_within T ↔ ((x : X) → x ∈ T → S ∈ 𝓝⟨ T ∖ ｛ x ｝ˢ ⟩ x)
+  unfolding Filter.codiscrete_within
+  mem-codiscrete_within_iff_forall_mem-nhds_within = simp Filter.mem-i_sup (λ h. h, λ h. h)
 
-  -- The (locally constant) function from the discrete quotient associated to a locally constant
-  -- function.
-  unfoldable pub lift :
-      LocallyConstant
-        (Quotient discrete_quotient.to_setoid)
-        α
-        ⦃tX = DiscreteQuotient.topological_space_quotient discrete_quotient⦄
-  unfolding discrete_quotient
-  lift =
-      let instance if' = (discrete_quotient).to_setoid in
-      record {
-        to_fun = λ a. Quotient.lift_on' a ⟦ f ⟧ λ _ _. id;
-        is_locally_constant' =
-            unfold IsLocallyConstantᵖ in
-            let instance if'' = (discrete_quotient).to_setoid in
-            let instance if''' = DiscreteQuotient.topological_space_quotient discrete_quotient in
-            in_all λ x.
-              IsOpen.discrete ⦃dtα = DiscreteQuotient.discrete_topology_quotient discrete_quotient⦄
-                ((λ a. Quotient.lift_on' a ⟦ f ⟧ λ _ _. id) ⁻¹' x);
-      }
+  -- At every point `x` of `T`, the punctured neighborhood filter within `T` is finer than
+  -- `Filter.codiscrete_within T`.
+  pub nhds_within-le-codiscrete_within :
+      {T : Set X} {x : X} (hx : x ∈ T) → 𝓝⟨ T ∖ ｛ x ｝ˢ ⟩ x ≤ Filter.codiscrete_within T
+  unfolding Filter.codiscrete_within
+  nhds_within-le-codiscrete_within {x} hx = le-i_sup₂ x hx
 
-  pub lift-comp-proj : ⟦ lift ⟧ ∘ DiscreteQuotient.proj discrete_quotient ≡ ⟦ f ⟧
-  unfolding DFunLike.coe DiscreteQuotient.proj lift Quotient.lift_on' Quotient.mk
-  lift-comp-proj = refl
+pub mod Eventually where
+  -- A property holds along `Filter.codiscrete_within U` iff, for every point `x` of `U`, it holds
+  -- along the punctured neighborhood of `x`, at every point of `U`.
+  pub codiscrete_within_iff_forall_Eventually-nhds_ne {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} {p : X → Ω}
+      → ∀ᶠ (Filter.codiscrete_within s) p ↔ ((x : X) → x ∈ s → ∀ᶠ (𝓝≠ x) λ y. y ∈ᵖ s →ᵖ p y)
+  unfolding Eventuallyᵖ Set Set.union ◌∈ᵖ◌
+  codiscrete_within_iff_forall_Eventually-nhds_ne {X} {s} {p} =
+      (λ h x hx. mono {f = 𝓝≠ x} (mem-codiscrete_within_iff_forall_mem-nhds_ne.0 h x hx) λ a ha.
+          let f : El (a ∈ᵖ s) → El (p a) =
+            λ has. or_elim (out_or ha) (λ hp. hp) λ hc. absurd ((Set.mem-compl_iff s a).0 hc has) in
+          enc f,
+        λ h. mem-codiscrete_within_iff_forall_mem-nhds_ne.1 λ x hx. mono {f = 𝓝≠ x} (h x hx) λ a ha.
+          by_em (El (a ∈ᵖ s)) (λ has. in_left (ha ⬝ has))
+            λ n. in_right ((Set.mem-compl_iff s a).1 n))
+    where
+      mono : {f : Filter X} {A B : Set X} → A ∈ f → ((a : X) → El (a ∈ᵖ A) → El (a ∈ᵖ B)) → B ∈ f
+      mono {f} hA g = Filter.mp_mem {f = f} hA (Filter.univ-mem' {f = f} λ a. enc (g a))
+
+pub mod EventuallyEq where
+  -- Two functions agree along `Filter.codiscrete_within U` iff, for every point `x` of `U`, they
+  -- agree along the punctured neighborhood of `x`, at every point of `U`.
+  pub codiscrete_within_iff_forall_Eventually-nhds_ne {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X}
+      {g₁ g₂ : X → Z}
+      → g₁ =ᶠ⟨ Filter.codiscrete_within s ⟩ g₂
+        ↔ ((x : X) → x ∈ s → ∀ᶠ (𝓝≠ x) λ y. y ∈ᵖ s →ᵖ g₁ y ≡ᵖ g₂ y)
+  unfolding EventuallyEqᵖ
+  codiscrete_within_iff_forall_Eventually-nhds_ne =
+      (Eventually.codiscrete_within_iff_forall_Eventually-nhds_ne.0,
+        Eventually.codiscrete_within_iff_forall_Eventually-nhds_ne.1)
+
+pub mod Eventually where
+  -- A property holds along `Filter.codiscrete_within U` iff, for every point `x` of `U`, it holds
+  -- along the punctured neighborhood within `U` of `x`.
+  pub codiscrete_within_iff_forall_Eventually-nhds_within {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X} {p : X → Ω}
+      → ∀ᶠ (Filter.codiscrete_within s) p ↔ ((x : X) → x ∈ s → ∀ᶠ (𝓝⟨ s ∖ ｛ x ｝ˢ ⟩ x) p)
+  unfolding Eventuallyᵖ
+  codiscrete_within_iff_forall_Eventually-nhds_within =
+      (mem-codiscrete_within_iff_forall_mem-nhds_within.0,
+        λ h. mem-codiscrete_within_iff_forall_mem-nhds_within.1 h)
+
+pub mod EventuallyEq where
+  -- Two functions agree along `Filter.codiscrete_within U` iff, for every point `x` of `U`, they
+  -- agree along the punctured neighborhood within `U` of `x`.
+  pub codiscrete_within_iff_forall_EventuallyEq-nhds_within {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄ {s : Set X}
+      {g₁ g₂ : X → Z}
+      → g₁ =ᶠ⟨ Filter.codiscrete_within s ⟩ g₂ ↔ ((x : X) → x ∈ s → g₁ =ᶠ⟨ 𝓝⟨ s ∖ ｛ x ｝ˢ ⟩ x ⟩ g₂)
+  unfolding EventuallyEqᵖ
+  codiscrete_within_iff_forall_EventuallyEq-nhds_within =
+      let e = Eventually.codiscrete_within_iff_forall_Eventually-nhds_within in (e.0, λ h. e.1 h)
+
+pub mem-codiscrete_within-AccPt {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {S T : Set X}
+    → S ∈ Filter.codiscrete_within T ↔ ((x : X) → x ∈ T → ¬ AccPt x (𝓟 (T ∖ S)))
+unfolding AccPtᵖ
+mem-codiscrete_within-AccPt =
+    Iff.trans mem-codiscrete_within
+      (λ h x hx a. Filter.not-NeBot.1 (Disjoint.iff.0 (h x hx)) (dec a),
+        λ h x hx. Disjoint.iff.1 (Filter.not-NeBot.0 λ nb. h x hx (enc nb)))
+
+pub mod Filter where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    -- Any set is codiscrete within itself.
+    pub self_mem-codiscrete_within : (s : Set X) → s ∈ codiscrete_within s
+    self_mem-codiscrete_within s = mem-codiscrete_within.1 λ x hx.
+        let e : 𝓟 (s ∖ s) ≡ ⊥ₒ = ap principal sdiff_self ∙ principal-empty in
+        subst (Disjoint (𝓝≠ x)) (sym e) Disjoint.bot_right
+
+    -- If a set is codiscrete within `U`, then it is codiscrete within any subset of `U`.
+    pub codiscrete_within_mono :
+        {s s₁ : Set X} (hs : s₁ ⊆ s) → codiscrete_within s₁ ≤ codiscrete_within s
+    unfolding codiscrete_within Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+    codiscrete_within_mono hs =
+        le_trans {α = Filter X} (bi_sup_mono {α = Filter X} λ i hi. hs ⬝ i ⬝ hi) (
+          i_sup₂_mono {α = Filter X}
+            λ x _. nhds_within_mono x (sdiff-le-sdiff {α = Set X} hs (le_refl {α = Set X} _)))
+
+pub mod IsDiscrete where
+  -- If `s` is codiscrete within `U`, then `s ᶜ ∩ U` has discrete topology.
+  pub of_codiscrete_within {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {U s : Set X}
+      (h : s ᶜ ∈ Filter.codiscrete_within U)
+      → IsDiscrete (s ∩ U)
+  unfolding Set Set.union ◌∈ᵖ◌
+  of_codiscrete_within {X} {U} {s} h = iff_nhds_ne.1 λ x hx.
+      let hx' = (Set.mem-inter_iff x s U).0 hx in
+      rw (← compl-compl (s ∩ U)) (
+        Filter.mem_iff_inf-principal-compl.0 (
+          mono {f = 𝓝≠ x} (mem-codiscrete_within_iff_forall_mem-nhds_ne.0 h x hx'.1) λ a ha.
+            (Set.mem-compl_iff (s ∩ U) a).1 λ m.
+              let mm = (Set.mem-inter_iff a s U).0 m in
+              or_elim (out_or ha) (λ c. (Set.mem-compl_iff s a).0 c mm.0)
+                λ c. (Set.mem-compl_iff U a).0 c mm.1))
+    where
+      mono : {f : Filter X} {A B : Set X} → A ∈ f → ((a : X) → El (a ∈ᵖ A) → El (a ∈ᵖ B)) → B ∈ f
+      mono {f} hA g = Filter.mp_mem {f = f} hA (Filter.univ-mem' {f = f} λ a. enc (g a))
+
+-- Helper lemma for `codiscrete_within_iff_locally_finite_complement_within`: A set `s` is
+-- `Filter.codiscrete_within U` iff every point `z ∈ U` has a punctured neighborhood that does not
+-- intersect `U ∖ s`.
+pub codiscrete_within_iff_locally_empty_complement_within {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s t : Set X}
+    → t ∈ Filter.codiscrete_within s
+      ↔ ((z : X) → z ∈ s → ∃ λ (τ : Set X). τ ∈ 𝓝≠ z × τ ∩ (s ∖ t) ≡ ∅)
+codiscrete_within_iff_locally_empty_complement_within {s} {t} =
+    (λ h z hz. ∣ ((s ∖ t) ᶜ, (Filter.Disjoint-principal_right.0 (mem-codiscrete_within.0 h z hz),
+        Set.compl-inter_self _)) ∣₁,
+      λ h. mem-codiscrete_within.1 λ z hz. Filter.Disjoint-principal_right.1 (
+        obtain (h z hz) λ τ p.
+          Filter.exists_mem-subset_iff.0
+            (∣ (τ, (p.0, Disjoint.subset-compl_right (Set.Disjoint.iff_inter-eq-empty.1 p.1))) ∣₁)))
+
+pub mod IsClosed where
+  -- If `U` is closed and `s` is codiscrete within `U`, then `U ∖ s` is closed.
+  pub sdiff_of_codiscrete_within {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {s t : Set X}
+      (hs : t ∈ Filter.codiscrete_within s) (hU : IsClosed s)
+      → IsClosed (s ∖ t)
+  unfolding Eventuallyᵖ Set Set.diff Set.singleton ◌∈ᵖ◌
+  sdiff_of_codiscrete_within {X} {s} {t} hs hU = IsOpen.compl_iff.0 (
+      IsOpen.iff_Eventually.1 λ x hx.
+        by_em (x ∈ s)
+          (λ hxs.
+            mono {f = 𝓝 x}
+              (Eventually.nhds_within_iff.0 (Filter.Disjoint-principal_right.0
+                  (mem-codiscrete_within.0 hs x hxs)))
+              λ a ha.
+                by_em (a ≡ x) (λ e. rw e hx)
+                  λ n. ha ⬝ (Set.mem-compl_iff ｛ x ｝ˢ a).1 λ q. n (dec q))
+          λ hxs.
+            mono {f = 𝓝 x} (compl-mem-nhds hU hxs)
+              λ a ha. (Set.mem-compl_iff (s ∖ t) a).1 λ r. (Set.mem-compl_iff s a).0 ha (r ⬝₀))
+    where
+      mono : {f : Filter X} {A B : Set X} → A ∈ f → ((a : X) → El (a ∈ᵖ A) → El (a ∈ᵖ B)) → B ∈ f
+      mono {f} hA g = Filter.mp_mem {f = f} hA (Filter.univ-mem' {f = f} λ a. in_all (g a))
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ where
+  -- In a T1Space, punctured neighborhoods are stable under removing finite sets of points.
+  pub nhds_ne_of_nhds_ne-sdiff-Finite :
+      {x : X} {U s : Set X} (hU : U ∈ 𝓝≠ x) (hs : Finite (↥ s)) → U ∖ s ∈ 𝓝≠ x
+  unfolding Set Set.Subsetᵖ Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+  nhds_ne_of_nhds_ne-sdiff-Finite {x} {s} hU hs = obtain (mem-nhds_within.0 hU) λ u' hh.
+      mem-nhds_within.1 (
+        ∣ (u' ∖ (s ∖ ｛ x ｝),
+          (IsClosed.compl_iff.0 (
+            rw Set.compl-sdiff (
+              IsClosed.union (Set.Finite.is_closed (Set.Finite.sdiff (Set.to_finite s ⦃fins = hs⦄)))
+                (IsClosed.compl_iff.1 hh.0))),
+          ((Set.mem-sdiff x).1 (hh.1.0, λ m. ((Set.mem-sdiff x).0 m).1 in_refl),
+          dec (
+            Set.Subset.fold λ a ha.
+              let h12 = (Set.mem-inter_iff a (u' ∖ (s ∖ ｛ x ｝)) (｛ x ｝ˢ ᶜ)).0 ha in
+              let h1' = (Set.mem-sdiff a).0 h12.0 in
+              (Set.mem-sdiff a).1
+                (Set.Subset.unfold hh.1.1 a ((Set.mem-inter_iff a u' (｛ x ｝ˢ ᶜ)).1 (h1'.0, h12.1)),
+                  λ as₁.
+                    h1'.1 ((Set.mem-sdiff a).1 (as₁, (Set.mem-compl_iff ｛ x ｝ˢ a).0 h12.1))))))) ∣₁)
+
+  -- In a T1Space, a set `s` is `Filter.codiscrete_within` `U` iff it has locally finite complement
+  -- within `U`. More precisely: `s` is `Filter.codiscrete_within` `U` iff every point `z ∈ U` has a
+  -- punctured neighborhood intersect `U ∖ s` in only finitely many points.
+  pub codiscrete_within_iff_locally_finite_complement_within : {s t : Set X}
+      → t ∈ Filter.codiscrete_within s
+        ↔ ((z : X) → z ∈ s → ∃ λ (τ : Set X). τ ∈ 𝓝 z × Set.Finite (τ ∩ (s ∖ t)))
+  unfolding Set.Finiteᵖ
+  codiscrete_within_iff_locally_finite_complement_within {s} {t} =
+      Iff.trans codiscrete_within_iff_locally_empty_complement_within
+        (λ h z hz. obtain (h z hz) λ τ (a, b). ∣ (insert z τ, (insert-mem-nhds_iff.1 a,
+            by_em (z ∈ s ∖ t)
+              (λ m.
+                rw (Set.inter_comm, Set.inter-insert_of_mem m, Set.inter_comm, b, insert-empty-eq z)
+                  (Set.Finite.singleton z))
+              λ m.
+                rw (Set.inter_comm, Set.inter-insert_of_not_mem m, Set.inter_comm, b)
+                  Set.Finite.empty)) ∣₁,
+          λ h z hz. obtain (h z hz) λ τ (a, b). ∣ (τ ∖ (τ ∩ (s ∖ t)),
+            (nhds_ne_of_nhds_ne-sdiff-Finite (mem-nhds_within_of_mem-nhds a) (dec b),
+            rw (Set.sdiff_self_inter, Set.sdiff-inter_self))) ∣₁)
+
+pub mod Set where
+  pub mod Subsingleton where
+    -- In a `T1Space`, every set is codiscrete within a subsingleton set.
+    pub mem-codiscrete_within {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ {s t : Set X}
+        (h : Subsingleton t)
+        → s ∈ Filter.codiscrete_within t
+    unfolding Finiteᵖ
+    mem-codiscrete_within {t} h = codiscrete_within_iff_locally_empty_complement_within.1 λ z hz.
+        ∣ (univ ∖ t, (nhds_ne_of_nhds_ne-sdiff-Finite Filter.univ-mem (dec (finite h)),
+          ext λ y.
+            (λ m.
+                let ab = (mem-inter_iff y _ _).0 m in
+                absurd (((mem-sdiff y).0 ab.0).1 ((mem-sdiff y).0 ab.1).0),
+              λ e. absurd ((mem-empty_iff_false y).0 e)))) ∣₁
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ {s : Set X} where
+  -- In a `T1Space`, complements of singleton sets are codiscrete within any set.
+  pub compl-singleton-mem-codiscrete_within : (x : X) → ｛ x ｝ˢ ᶜ ∈ Filter.codiscrete_within s
+  unfolding Set.Finiteᵖ
+  compl-singleton-mem-codiscrete_within x =
+      codiscrete_within_iff_locally_empty_complement_within.1 λ z hz. ∣ (Set.univ ∖ ｛ x ｝ˢ,
+        (nhds_ne_of_nhds_ne-sdiff-Finite Filter.univ-mem (dec (Set.Finite.singleton x)),
+        Set.ext λ y.
+          (λ m.
+              let ab = (Set.mem-inter_iff y _ _).0 m in
+              absurd (
+                ((Set.mem-sdiff y).0 ab.1).1
+                  ((Set.mem-compl_iff _ y).1 ((Set.mem-sdiff y).0 ab.0).1)),
+            λ e. absurd ((Set.mem-empty_iff_false y).0 e)))) ∣₁
+
+  -- In a `T1Space`, complements of finite sets are codiscrete within any set.
+  pub compl-Finite-mem-codiscrete_within :
+      {t : Set X} (h : Set.Finite t) → t ᶜ ∈ Filter.codiscrete_within s
+  compl-Finite-mem-codiscrete_within {t} h =
+      Set.Finite.induction_on {motive = λ t _. t ᶜ ∈ Filter.codiscrete_within s} t h
+        (rw Set.compl-empty Filter.univ-mem)
+        λ τ t _ _ h₂t.
+          let this = Set.ext {a = (insert τ t) ᶜ} {b = ｛ τ ｝ˢ ᶜ ∩ t ᶜ} λ (_ : X).
+            simp (Set.mem-compl_iff, Set.mem-insert_iff, not-or, Set.mem-inter_iff,
+                Set.mem-singleton_iff)
+              Iff.rfl in
+          simp
+            (this, Filter.inter-mem_iff, compl-singleton-mem-codiscrete_within, ↔-true h₂t, logic)
+            tt
+
+pub mod Filter where
+  -- In any topological space, the open sets with discrete complement form a filter,
+  -- defined as the supremum of all punctured neighborhoods.
+  unfoldable pub codiscrete {ℓ} : (X : Type ℓ) ⦃tX : TopologicalSpace X⦄ → Filter X
+  codiscrete X = codiscrete_within Set.univ
+
+pub mem-codiscrete {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {S : Set X}
+    → S ∈ Filter.codiscrete X ↔ ((x : X) → Disjoint (𝓝≠ x) (𝓟 (S ᶜ)))
+unfolding Filter.codiscrete
+mem-codiscrete {S} =
+    (λ h x. rw (Set.compl-eq-univ-sdiff S) (mem-codiscrete_within.0 h x (Set.mem-univ x)),
+      λ h. mem-codiscrete_within.1 λ x _. rw (← Set.compl-eq-univ-sdiff S) (h x))
+
+pub mod Disjoint where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {p : X} {s : Set X}
+      (hs : Disjoint (𝓝⟨ s ⟩ p) cofinite) where
+    pub Eventually-nhds_within-Specializes : ∀ᶠ (𝓝⟨ s ⟩ p) (◌⤳ᵖ p)
+    unfolding Eventuallyᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    Eventually-nhds_within-Specializes =
+        obtain (Filter.Disjoint-cofinite_right.0 hs) λ t (h₁t, h₂t).
+          Filter.mp_mem {f = 𝓝⟨ s ⟩ p} h₁t (
+            Filter.mp_mem {f = 𝓝⟨ s ⟩ p}
+              (nhds_within-le-nhds
+                ⬝ _
+                ⬝ ((Filter.bi_inter-mem {f = 𝓝 p}
+                      (Set.Finite.subset h₂t (rw Set.subset_def (in_all₂ λ x hx. hx ⬝₀)))).1
+                    λ y hy. IsOpen.mem-nhds (IsClosed.IsOpen-compl ⦃i = IsClosed.closure⦄) (
+                      (Set.mem-compl_iff (closure ｛ y ｝ˢ) p).1
+                        λ h. out_not (hy ⬝₁) (Specializes.iff_mem-closure.1 h))))
+              (Filter.univ-mem' {f = 𝓝⟨ s ⟩ p} λ x. in_all₂ λ hU ht. suppose_not λ n.
+                (Set.mem-compl_iff (closure ｛ x ｝ˢ) x).0
+                  (Set.mem-i_inter₂.0 hU x (in_and ht (in_not n)))
+                  (Set.singleton-subset_iff.0 subset-closure)))
+
+    pub nhds_within-eq_of_cofinite : 𝓝⟨ s ⟩ p ≡ 𝓟 (set_of (◌⤳ᵖ p) ∩ s)
+    unfolding Eventuallyᵖ Set Specializesᵖ nhds_within ◌∈ᵖ◌ ◌≤ᵖ◌
+    nhds_within-eq_of_cofinite =
+        le_antisymm
+          (simp (Filter.le-principal_iff, Filter.inter-mem_iff)
+            (Eventually-nhds_within-Specializes, self_mem-nhds_within))
+          (rw (← Filter.inf-principal) (
+            inf-le-inf {a = 𝓝 p} {b = 𝓟 set_of (◌⤳ᵖ p)} {c = 𝓟 s} {d = 𝓟 s}
+              ((Filter.principal-le_iff {f = 𝓝 p}).1
+                λ s hs. Set.Subset.fold λ x hx. mem_of_mem-nhds (hx ⬝ s ⬝ hs))
+              (le_refl (𝓟 s))))
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+  -- A set is codiscrete iff it is a punctured neighborhood of every point.
+  pub mem-codiscrete_iff_forall_mem-nhds_ne :
+      {s : Set X} → s ∈ Filter.codiscrete X ↔ ((x : X) → s ∈ 𝓝≠ x)
+  unfolding Filter.codiscrete
+  mem-codiscrete_iff_forall_mem-nhds_ne {s} =
+      (λ h x.
+          rw (Set.compl-univ, Set.union-empty s) at
+            (mem-codiscrete_within_iff_forall_mem-nhds_ne.0 h x (Set.mem-univ x)),
+        λ h.
+          mem-codiscrete_within_iff_forall_mem-nhds_ne.1
+            λ x _. rw (Set.compl-univ, Set.union-empty s) (h x))
+
+  -- At every point, the punctured neighborhood filter is finer than the codiscrete filter.
+  pub nhds_ne-le-codiscrete : (x : X) → 𝓝≠ x ≤ Filter.codiscrete X
+  unfolding Filter.codiscrete
+  nhds_ne-le-codiscrete x =
+      rw (Set.compl-eq-univ-sdiff (｛ x ｝ˢ)) (nhds_within-le-codiscrete_within (Set.mem-univ x))
+
+pub mod Eventually where
+  -- A property holds along the codiscrete filter iff it holds along the punctured neighborhood of
+  -- every point.
+  pub codiscrete_iff_forall_Eventually-nhds_ne {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ {p : X → Ω}
+      → ∀ᶠ (Filter.codiscrete X) p ↔ ((x : X) → ∀ᶠ (𝓝≠ x) p)
+  unfolding Eventuallyᵖ
+  codiscrete_iff_forall_Eventually-nhds_ne =
+      (mem-codiscrete_iff_forall_mem-nhds_ne.0, λ h. mem-codiscrete_iff_forall_mem-nhds_ne.1 h)
+
+pub mod EventuallyEq where
+  -- Two functions agree along the codiscrete filter iff they agree along the punctured neighborhood
+  -- of every point.
+  pub codiscrete_iff_forall_EventuallyEq-nhds_ne {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ ⦃tX : TopologicalSpace X⦄
+      {g₁ g₂ : X → Z}
+      → g₁ =ᶠ⟨ Filter.codiscrete X ⟩ g₂ ↔ ((x : X) → g₁ =ᶠ⟨ 𝓝≠ x ⟩ g₂)
+  unfolding EventuallyEqᵖ
+  codiscrete_iff_forall_EventuallyEq-nhds_ne =
+      (Eventually.codiscrete_iff_forall_Eventually-nhds_ne.0,
+        λ h. Eventually.codiscrete_iff_forall_Eventually-nhds_ne.1 h)
+
+pub mod IsEmbedding where
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ {f : X → Y} (hf : IsEmbedding f) {s : Set X} where
+    pub image-mem-codiscrete_within :
+        {t : Set X} → f '' s ∈ Filter.codiscrete_within (f '' t) ↔ s ∈ Filter.codiscrete_within t
+    unfolding MapClusterPtᵖ
+    image-mem-codiscrete_within =
+        simp (mem-codiscrete_within-AccPt, AccPt.principal_iff_ClusterPt, Set.forall_mem-image,
+            ← IsInducing.MapClusterPt-iff (to_is_inducing hf), Filter.map-principal,
+            Set.image-sdiff hf.injective', Set.image-singleton)
+          Iff.rfl
+
+    pub image-mem-codiscrete_within-range :
+        f '' s ∈ Filter.codiscrete_within (Set.range f) ↔ s ∈ Filter.codiscrete X
+    unfolding Filter.codiscrete
+    image-mem-codiscrete_within-range = rw (← Set.image-univ) image-mem-codiscrete_within
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+  pub mem-codiscrete-AccPt : {S : Set X} → S ∈ Filter.codiscrete X ↔ ((x : X) → ¬ AccPt x (𝓟 (S ᶜ)))
+  unfolding AccPtᵖ
+  mem-codiscrete-AccPt =
+      Iff.trans mem-codiscrete (λ h x a. Filter.not-NeBot.1 (Disjoint.iff.0 (h x)) (dec a),
+        λ h x. Disjoint.iff.1 (Filter.not-NeBot.0 λ n. h x (enc n)))
+
+  pub mem-codiscrete' : {S : Set X} → S ∈ Filter.codiscrete X ↔ IsOpen S × IsDiscrete (S ᶜ)
+  mem-codiscrete' =
+      Iff.trans mem-codiscrete
+        (Iff.trans (Iff.symm IsClosed.and-IsDiscrete_iff) (Iff.and IsClosed.compl_iff Iff.rfl))
+
+  pub compl-mem-codiscrete_iff : {S : Set X} → S ᶜ ∈ Filter.codiscrete X ↔ IsClosed S × IsDiscrete S
+  compl-mem-codiscrete_iff {S} =
+      let h : ((x : X) → Disjoint (𝓝≠ x) (𝓟 (S ᶜ ᶜ))) ↔ IsClosed S × IsDiscrete S =
+        rw (compl-compl S) (Iff.symm IsClosed.and-IsDiscrete_iff) in
+      Iff.trans mem-codiscrete h
+
+  pub codiscrete_within-le-codiscrete-inf-principal :
+      (s : Set X) → Filter.codiscrete_within s ≤ Filter.codiscrete X ⊓ 𝓟 s
+  unfolding Filter.codiscrete
+  codiscrete_within-le-codiscrete-inf-principal s =
+      le-inf_iff.1 (Filter.codiscrete_within_mono (Set.subset-univ s),
+        Filter.le-principal_iff.1 (Filter.self_mem-codiscrete_within s))
+
+  pub mem-codiscrete-subtype_iff_mem-codiscrete_within : {S : Set X} {U : Set (↥ S)}
+      → U ∈ Filter.codiscrete (↥ S) ↔ (λ s. s.0) '' U ∈ Filter.codiscrete_within S
+  unfolding Filter.codiscrete_within Set Set.diff ◌∈ᵖ◌
+  mem-codiscrete-subtype_iff_mem-codiscrete_within {U} =
+      let h = IsEmbedding.image-mem-codiscrete_within-range IsEmbedding.subtype_val {s = U} in
+      Iff.symm (rw Subtype.range-coe-Subtype at h)
+
+  pub codiscrete_within-eq-bot_iff : {S : Set X} → Filter.codiscrete_within S ≡ ⊥ₒ ↔ IsDiscrete S
+  unfolding Filter.codiscrete_within Set Set.diff Set.inter ◌∈ᵖ◌
+  codiscrete_within-eq-bot_iff {S} = iff_by (
+      simp
+        (i_sup-eq-botᵖ, eqv (IsDiscrete.iff_nhds_ne {S = S}), ← nhds_within-inter', Set.inter_comm))
+
+  pub codiscrete-le-cofinite : ⦃t1X : T1Space X⦄ → Filter.codiscrete X ≤ cofinite
+  unfolding ◌≤ᵖ◌
+  codiscrete-le-cofinite = in_all₂ λ U hU.
+      let hm : U ∈ cofinite = hU in
+      let hf = Filter.mem-cofinite.0 hm in
+      rw (← compl-compl U)
+        (compl-mem-codiscrete_iff.1 (Set.Finite.is_closed hf, Set.Finite.is_discrete hf))
+
+pub mod Set where
+  pub mod Finite where
+    pub compl-mem-codiscrete {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ {S : Set X}
+        (hs : Finite S)
+        → S ᶜ ∈ Filter.codiscrete X
+    compl-mem-codiscrete {S} hs =
+        Filter.le_def.0 codiscrete-le-cofinite (S ᶜ) (Filter.mem-cofinite.1 (rw (compl-compl S) hs))
+
+  pub mod Infinite where
+    pub of_AccPt {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ {S : Set X} {x : X}
+        (h : AccPt x (𝓟 S))
+        → Infinite S
+    of_AccPt {S} {x} h =
+        fold λ hs. mem-codiscrete-AccPt.0 (Finite.compl-mem-codiscrete hs) x (rw (compl-compl S) h)
+
+pub mod IsCompact where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    pub Finite-sdiff_of_mem-codiscrete_within :
+        {s K : Set X} (hK : IsCompact K) (hs : s ∈ Filter.codiscrete_within K) → Set.Finite (K ∖ s)
+    unfolding Set.diff
+    Finite-sdiff_of_mem-codiscrete_within {K} hK hs = suppose_not λ n.
+        obtain
+          (Set.Infinite.exists_AccPt_of_subset-IsCompact (Set.Infinite.fold n) hK
+            (Set.sep-subset K _))
+          λ x hx. mem-codiscrete_within-AccPt.0 hs x hx.0 hx.1
+
+    pub cofinite-inf-le-codiscrete_within :
+        {K : Set X} (hK : IsCompact K) → cofinite ⊓ 𝓟 K ≤ Filter.codiscrete_within K
+    unfolding Set Set.diff ◌∈ᵖ◌ ◌≤ᵖ◌
+    cofinite-inf-le-codiscrete_within hK = in_all₂ λ s hs.
+        simp (Filter.mem-inf-principal, Filter.mem-cofinite, not_impᵖ)
+          (Finite-sdiff_of_mem-codiscrete_within hK hs)
+
+    pub codiscrete_within-eq : ⦃t1X : T1Space X⦄ {K : Set X} (hK : IsCompact K)
+        → Filter.codiscrete_within K ≡ cofinite ⊓ 𝓟 K
+    codiscrete_within-eq {K} hK =
+        le_antisymm
+          (le_imp_le_of_le_of_le (le_refl _) (inf-le-inf codiscrete-le-cofinite (le_refl _))
+            (codiscrete_within-le-codiscrete-inf-principal K))
+          (cofinite-inf-le-codiscrete_within hK)
+
+pub mod IsDiscrete where
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+    -- ### Finite union of discrete closed sets
+
+    -- The union of finitely many discrete closed subsets is discrete.
+    pub i_union {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {s : ι → Set X}
+        (hs : (i : ι) → IsDiscrete (s i)) (hsc : (i : ι) → IsClosed (s i))
+        → IsDiscrete (⋃ s)
+    i_union {s} hs hsc =
+        let this : (⋃ s) ᶜ ∈ Filter.codiscrete X =
+          simp (Set.compl-i_union, Filter.i_inter-mem, compl-mem-codiscrete_iff, hsc, hs, logic)
+            tt in
+        (compl-mem-codiscrete_iff.0 this).1
+
+    -- The union of two discrete closed subsets is discrete.
+    pub union :
+        {s t : Set X} (hs : IsDiscrete s) (ht₁ : IsDiscrete t) (hsc : IsClosed s) (ht₂ : IsClosed t)
+        → IsDiscrete (s ∪ t)
+    union {s} {t} hs ht₁ hsc ht₂ = rw Set.union-eq-i_union (i_union f g)
+      where
+        f : (b : Bool) → IsDiscrete (cond b s t)
+        f false = ht₁
+        f true = hs
+
+        g : (b : Bool) → IsClosed (cond b s t)
+        g false = ht₂
+        g true = hsc
+
+    -- The union of finitely many discrete closed subsets is discrete.
+    pub bi_union {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {I : Set ι} {s : ι → Set X} (hI : Set.Finite I)
+        (hs : (i : ι) → i ∈ I → IsDiscrete (s i)) (hsc : (i : ι) → i ∈ I → IsClosed (s i))
+        → IsDiscrete (⋃∈ I s)
+    bi_union {I} {s} hI hs hsc =
+        rw (Set.bi_union-eq-i_union I λ x _. s x)
+          (i_union ⦃finι = Set.Finite.to_subtype hI⦄ (λ x. hs x.0 x.1) λ x. hsc x.0 x.1)
+
+    -- The union of finitely many discrete closed subsets is discrete.
+    pub bi_union-Finset {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ {I : Finset ι} {s : ι → Set X}
+        (hs : (i : ι) → i ∈ I → IsDiscrete (s i)) (hsc : (i : ι) → i ∈ I → IsClosed (s i))
+        → IsDiscrete (⋃∈ I s)
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    bi_union-Finset {I} hs hsc =
+        bi_union (Finset.Finite-to_set I) (λ i h. hs i ((Finset.mem-coe {s = I}).0 h))
+          λ i h. hsc i ((Finset.mem-coe {s = I}).0 h)
+
+mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
+  pub cofinite-le-codiscrete : ⦃cptX : CompactSpace X⦄ → cofinite ≤ Filter.codiscrete X
+  unfolding Filter.codiscrete
+  cofinite-le-codiscrete =
+      rw (Filter.principal-univ, inf_of_le_left {a = cofinite {α = X}} le-top) at
+        (IsCompact.cofinite-inf-le-codiscrete_within (IsCompact.univ {X = X}))
+
+  pub codiscrete-eq-cofinite :
+      ⦃t1X : T1Space X⦄ ⦃cptX : CompactSpace X⦄ → Filter.codiscrete X ≡ cofinite
+  unfolding Filter.codiscrete
+  codiscrete-eq-cofinite =
+      rw (Filter.principal-univ, inf_of_le_left {a = cofinite {α = X}} le-top) at
+        (IsCompact.codiscrete_within-eq (IsCompact.univ {X = X}))
 
 -- ── rulesets
-pub ruleset gcongr = (DiscreteQuotient.comap_mono, DiscreteQuotient.LeComap.mono-gcongr)
+pub ruleset gcongr = (Filter.codiscrete_within_mono)
 
-pub ruleset grw_rules = (DiscreteQuotient.comap_mono)
+pub ruleset grw_rules = (Filter.codiscrete_within_mono)
 
-pub ruleset simps = (DiscreteQuotient.map-of_le, DiscreteQuotient.comap-id,
-    DiscreteQuotient.proj-bot-eq, DiscreteQuotient.of_le-proj, LocallyConstant.lift-comp-proj,
-    DiscreteQuotient.of_le-map, DiscreteQuotient.map-comp-of_le, DiscreteQuotient.LeComap.id_iff,
-    DiscreteQuotient.of_le-comp-map, DiscreteQuotient.of_le_refl, DiscreteQuotient.of_le-of_le,
-    DiscreteQuotient.of_le-comp-of_le, DiscreteQuotient.map-proj, DiscreteQuotient.map-id,
-    DiscreteQuotient.of_le-comp-proj, DiscreteQuotient.map-comp-proj, DiscreteQuotient.comap-comp)
-
-pub ruleset unmarked = (DiscreteQuotient.topological_space_quotient,
-    DiscreteQuotient.discrete_topology_quotient, DiscreteQuotient.finite_quotient,
-    DiscreteQuotient.nonempty_quotient)
+pub ruleset simps = (compl-singleton-mem-codiscrete_within, Filter.self_mem-codiscrete_within,
+    codiscrete_within-eq-bot_iff, Set.Subsingleton.mem-codiscrete_within)

@@ -1,24 +1,15 @@
--- expect: reject [TypeMismatch] claim
--- theory: B6ᴰ
--- twin: accept/theory/B6ReadInTheMotive.core.antt; broken: an hcom with no tube is put round the coe
+-- expect: reject [InvalidSignature] Q
+-- theory: B6, S7
+-- twin: accept/theory/B6TheLinesIndexIsAnExternalTerm.core.antt; broken: the index is zero by β, but it holds the recursive field x (and, to type it, the sort Q)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, 19.2, clause B6: the reading IS the coe. An hcom with no tube round
--- it is another term (hcom with no tube is not its cap), so the hand-written method type is not the
--- derived one.
+-- docs/kernel/theory-data.md, row B6 with 17.3: an external term mentions no recursive field.
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data F : ℕ → Type 0 where
-  c : (n : ℕ) → F n
-  p : (h : Ext (j. ℕ) []) (i k : 𝕀) → F (h @ 1)
-    [i = 0 ↦ fcoe k 1 (z. F (h @ z)) (c (h @ k))]
-
-claim : (P : (n : ℕ) → F n → Type 0) (mc : (n : ℕ) → P n (c n))
-  (mp : (h : Ext (j. ℕ) []) → Ext (i k. P (h @ 1) (p h i k))
-    [i = 0 ↦ hcom 0 1 (P (h @ 1) (fcoe k 1 (z. F (h @ z)) (c (h @ k)))) []
-      (coe k 1 (w. P (h @ w) (fcoe k w (z. F (h @ z)) (c (h @ k)))) (mc (h @ k)))])
-  (n : ℕ) (x : F n) → P n x
-claim = λ P mc mp n x. elim F {0} P mc mp n x
+data Q : ℕ → Type 0 where
+  pt : Q zero
+  cell : (x : Q zero) → (i : 𝕀) → Q zero
+    [i = 0 ↦ fcoe 0 1 (z. Q ((the (Q zero → ℕ) (λ _. zero)) x)) x]

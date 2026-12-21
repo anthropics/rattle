@@ -1,38 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `FixedPoints`.
+-- What the library has under `Flag`.
 
-pub from mathlib.Algebra.Algebra.Subalgebra.Operations.FixedPoints use mem-subalgebra
-unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Operations.FixedPoints use
-    subalgebra, subring, subsemiring
-pub from mathlib.Algebra.Ring.Action.Submonoid.FixedPoints use
-    add_subgroup-to_add_submonoid, mem-add_subgroup, mem-add_submonoid
-unfoldable pub from mathlib.Algebra.Ring.Action.Submonoid.FixedPoints use
-    add_subgroup, add_submonoid
-pub from mathlib.FieldTheory.Fixed.FixedPoints use
-    LinearIndependent-smul_of_LinearIndependent, algebra_subtype_mem_subfield_subfield,
-    coe-algebra_map, finite_dimensional_subfield, finrank-eq-card, finrank-le-card, is_integral,
-    is_invariant_subfield_subfield, is_separable, minpoly-eq-minpoly, minpoly-eval₂, minpoly-eval₂',
-    minpoly-irreducible, minpoly-irreducible_aux, minpoly-monic, minpoly-ne-one, minpoly-of_eval₂,
-    normal, rank-le-card, smul, smul-Polynomial, smul_comm_class', smul_comm_class_subfield,
-    to_alg_aut-Bijective, to_alg_aut-Surjective, to_alg_hom-Bijective
-unfoldable pub from mathlib.FieldTheory.Fixed.FixedPoints use
-    minpoly, subfield, to_alg_aut_mul_equiv, to_alg_hom_equiv
-pub from mathlib.FieldTheory.Galois.Basic.FixedPoints use mem-intermediate_field_iff
-unfoldable pub from mathlib.FieldTheory.Galois.Basic.FixedPoints use intermediate_field
-pub from mathlib.GroupTheory.GroupAction.Defs.FixedPoints use
-    mem-subgroup, mem-submonoid, smul_comm_class_subgroup, subgroup-to_submonoid
-unfoldable pub from mathlib.GroupTheory.GroupAction.Defs.FixedPoints use subgroup, submonoid
+pub from mathlib.Algebra.Order.Group.Action.Flag.Flag use coe-smul, has_smul, mul_action
+pub from mathlib.Data.Fin.FlagRange.Flag use mem-range_fin, range_fin-carrier
+unfoldable pub from mathlib.Data.Fin.FlagRange.Flag use range_fin
+pub from mathlib.Order.Grade.Flag use
+    IsMax-coe, IsMin-coe, coe-CovBy-coe, coe-WCovBy-coe, grade-coe, grade_bounded_order_subtype_mem,
+    grade_max_order_subtype_mem, grade_min_order_subtype_mem, grade_order_subtype_mem
+pub from mathlib.Order.Preorder.Chain use Flag
+pub from mathlib.Order.Preorder.Chain.Flag use
+    IsChain-le, IsChain-lt, bot-mem, bounded_order_subtype_mem, chain', coded, coe-map, coe-mk,
+    coe-of_is_max_chain, ext, ext_iff, le-or-le, linear_order_subtype_mem, max-IsChain', max_chain,
+    mem-coe_iff, mem_iff_forall_le-or-ge, mk, mk-coe, order_bot_subtype_mem, order_top_subtype_mem,
+    partial_order, set_like, symm_map, top-mem, unique
+unfoldable pub from mathlib.Order.Preorder.Chain.Flag use map, of_is_max_chain
+pub from mathlib.Order.Zorn.Flag use exists_mem, exists_mem-mem, nonempty
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Algebra.Ring.Action.Submonoid.FixedPoints.add_subgroup-to_add_submonoid,
-      mathlib.Algebra.Ring.Action.Submonoid.FixedPoints.mem-add_subgroup,
-      mathlib.Algebra.Ring.Action.Submonoid.FixedPoints.mem-add_submonoid,
-      mathlib.FieldTheory.Fixed.FixedPoints.smul,
-      mathlib.FieldTheory.Fixed.FixedPoints.smul-Polynomial,
-      mathlib.FieldTheory.Galois.Basic.FixedPoints.mem-intermediate_field_iff,
-      mathlib.GroupTheory.GroupAction.Defs.FixedPoints.mem-subgroup,
-      mathlib.GroupTheory.GroupAction.Defs.FixedPoints.mem-submonoid,
-      mathlib.GroupTheory.GroupAction.Defs.FixedPoints.subgroup-to_submonoid)
+pub ruleset simps = (mathlib.Algebra.Order.Group.Action.Flag.Flag.coe-smul,
+    mathlib.Data.Fin.FlagRange.Flag.mem-range_fin,
+    mathlib.Data.Fin.FlagRange.Flag.range_fin-carrier, mathlib.Order.Grade.Flag.IsMax-coe,
+    mathlib.Order.Grade.Flag.IsMin-coe, mathlib.Order.Grade.Flag.coe-CovBy-coe,
+    mathlib.Order.Grade.Flag.coe-WCovBy-coe, mathlib.Order.Grade.Flag.grade-coe,
+    mathlib.Order.Preorder.Chain.Flag.coe-map, mathlib.Order.Preorder.Chain.Flag.coe-mk,
+    mathlib.Order.Preorder.Chain.Flag.coe-of_is_max_chain, mathlib.Order.Preorder.Chain.Flag.mk-coe,
+    mathlib.Order.Preorder.Chain.Flag.symm_map)

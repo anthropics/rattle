@@ -1,66 +1,141 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sleeping until a word changes.
+use core::cell::{HasKey, Seen, UnsafeCell};
+use core::marker::{Model, Owns, PhantomData};
+use os::lock::{self, RawLock};
 
-use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicU32, Ordering};
-use core::time::Duration;
-use crate::intrinsics;
-use crate::time::Instant;
+/// A `Mutex` whose values all have the same key, as a `KeyedCell`'s do. It has no level.
+///
+/// A contract sees only `.first`, the value that it was made with, so a struct's ghost field can tie the key to
+/// its other fields. `tests/programs/keyed/channel` does that.
+#[derive(Drop)]
+#[keyed_by(HasKey)]
+pub struct KeyedMutex<T: HasKey>(EntryMutex<Entry<T>>);
 
-pub(crate) const fn zero() -> AtomicU32 {
-    AtomicU32::new(0)
+impl<T: HasKey> Model for KeyedMutex<T> {
+    ghost Value = { specs.keyed_mutex.FirstValue T };
+
+    ghost KeyedMutex = { λ entry. record { first = entry.first.1 } };
 }
 
-/// Sleeps unless the word has another value by now. It may wake for no reason.
-#[partial]
-pub(crate) fn wait(word: &AtomicU32, expected: u32)
-    panics_only_if { ⊥ }
-{
-    unsafe { intrinsics::wait(&raw const *word as *const UnsafeCell<u32> as *const u32, expected) }
-}
-
-pub(crate) fn wake_all(word: &AtomicU32) {
-    intrinsics::wake_all(&raw const *word as *const UnsafeCell<u32> as *const u32)
-}
-
-/// It may pick any sleeper, so it pays no debt.
-pub(crate) fn wake_one(word: &AtomicU32) {
-    intrinsics::wake(&raw const *word as *const UnsafeCell<u32> as *const u32, 1)
-}
-
-/// Like `wait`, for at most this long.
-fn timed_wait(word: &AtomicU32, expected: u32, nanoseconds: u64) {
-    unsafe { intrinsics::timed_wait(&raw const *word as *const UnsafeCell<u32> as *const u32, expected, nanoseconds) }
-}
-
-/// It may wake early, and doesn't yield if the timeout is zero.
-pub(crate) fn wait_at_most(word: &AtomicU32, expected: u32, timeout: Duration) {
-    let nanoseconds = timeout.as_secs().saturating_mul(1_000_000_000).saturating_add(timeout.subsec_nanos() as u64);
-    if nanoseconds != 0 {
-        timed_wait(word, expected, nanoseconds);
+impl<T: HasKey> KeyedMutex<T> {
+    #[inline]
+    pub fn new(value: T) -> KeyedMutex<T>
+        ensures { result.first ≡ value }
+    {
+        let first = Seen::of(&value);
+        KeyedMutex(EntryMutex::new(Entry { first, value }))
     }
-}
 
-/// Waits for the word to have another value, and returns whether it did in time. Only the clock can tell a timeout
-/// from waking early.
-#[partial]
-#[unconfined]
-pub(crate) fn wait_timeout(word: &AtomicU32, expected: u32, timeout: Duration) -> bool {
-    let start = Instant::now();
-    wait_at_most(word, expected, timeout);
-    while word.load(Ordering::Acquire) == expected {
-        let left = timeout.saturating_sub(start.elapsed());
-        if left.is_zero() {
-            return false;
+    /// Runs `work` under the lock. There is no guard, since one that leaked could have changed the key.
+    #[inline]
+    #[partial]
+    pub fn with<R, F: FnOnce(&mut T) -> R>(&self, work: F) -> R
+        requires allowed {
+            (value : specs.MutValue T) → T-HasKey.key value.old ≡ T-HasKey.key self.now.first → F-FnOnce.pre work value
         }
-        wait_at_most(word, expected, left);
+        requires keeps_key {
+            (value : specs.MutValue T) (output : R) → T-HasKey.key value.old ≡ T-HasKey.key self.now.first
+            → F-FnOnce.post work value output → T-HasKey.key value.new ≡ T-HasKey.key value.old
+        }
+        ensures ran {
+            (value : specs.MutValue T) × (T-HasKey.key value.old ≡ T-HasKey.key self.now.first)
+            × F-FnOnce.post work value result
+        }
+        panics_only_if { (value : specs.MutValue T) × F-FnOnce.call_once-allows this-call work value panic }
+    {
+        self.0.with(work)
     }
-    true
 }
 
-/// A wait with no time at all only lets other threads run.
-pub(crate) fn yield_now() {
-    timed_wait(&zero(), 0, 0)
+/// An `impl Owns` can't cite `HasKey`. So this does, and the mutex only keeps `first` the same.
+#[derive(Drop)]
+#[keyed_by(HasKey)]
+struct Entry<T: HasKey> {
+    first: Seen<T>,
+    value: T,
+    ghost has_its_key: { T-HasKey.key value ≡ T-HasKey.key first.1 },
+}
+
+impl<T: HasKey> Entry<T> {
+    #[inline]
+    #[partial]
+    fn visit<R, F: FnOnce(&mut T) -> R>(&mut self, work: F) -> R
+        requires allowed {
+            (value : specs.MutValue T) → T-HasKey.key value.old ≡ T-HasKey.key self.old.first.1 → F-FnOnce.pre work value
+        }
+        requires keeps_key {
+            (value : specs.MutValue T) (output : R) → T-HasKey.key value.old ≡ T-HasKey.key self.old.first.1
+            → F-FnOnce.post work value output → T-HasKey.key value.new ≡ T-HasKey.key value.old
+        }
+        ensures ran {
+            (value : specs.MutValue T) × (T-HasKey.key value.old ≡ T-HasKey.key self.old.first.1)
+            × F-FnOnce.post work value result
+        }
+        ensures same { self.new.first ≡ self.old.first }
+        panics_only_if { (value : specs.MutValue T) × F-FnOnce.call_once-allows this-call work value panic }
+    {
+        work(&mut self.value)
+    }
+}
+
+/// A contract sees the entry that it was made of.
+struct EntryMutex<E> {
+    lock: UnsafeCell<RawLock>,
+    value: UnsafeCell<E>,
+    /// `os`'s lemmas are about three fields.
+    marker: PhantomData<E>,
+}
+
+unsafe impl<E> Owns for EntryMutex<E> {
+    ghost Value = { E };
+    ghost decode = { E-decode };
+    ghost agrees = { true };
+    ghost definition = { specs.keyed_mutex.definition Self-mir E-name };
+}
+
+unsafe impl<E: Send> Send for EntryMutex<E> {}
+
+unsafe impl<E: Send> Sync for EntryMutex<E> {}
+
+impl<E> EntryMutex<E> {
+    #[inline]
+    fn new(value: E) -> EntryMutex<E>
+        ensures { result ≡ value }
+    {
+        EntryMutex { lock: UnsafeCell::new(lock::unlocked()), value: UnsafeCell::new(value), marker: PhantomData }
+    }
+}
+
+impl<T: HasKey> EntryMutex<Entry<T>> {
+    #[inline]
+    #[partial]
+    fn with<R, F: FnOnce(&mut T) -> R>(&self, work: F) -> R
+        requires allowed {
+            (value : specs.MutValue T) → T-HasKey.key value.old ≡ T-HasKey.key self.now.first.1 → F-FnOnce.pre work value
+        }
+        requires keeps_key {
+            (value : specs.MutValue T) (output : R) → T-HasKey.key value.old ≡ T-HasKey.key self.now.first.1
+            → F-FnOnce.post work value output → T-HasKey.key value.new ≡ T-HasKey.key value.old
+        }
+        ensures ran {
+            (value : specs.MutValue T) × (T-HasKey.key value.old ≡ T-HasKey.key self.now.first.1)
+            × F-FnOnce.post work value result
+        }
+        panics_only_if { (value : specs.MutValue T) × F-FnOnce.call_once-allows this-call work value panic }
+    {
+        let lock = &raw const self.lock as *mut RawLock;
+        unsafe { lock::acquire(lock) };
+        let output = Entry::visit(unsafe { &mut *(&raw const self.value as *mut Entry<T>) }, work);
+        unsafe { lock::release(lock) };
+        output
+    }
+}
+
+unsafe impl<#[may_dangle] E: Drop> Drop for EntryMutex<E> {
+    fn drop(&mut self)
+        total_if { (value : E) → E-Drop.drop-total_if this-call value }
+        panics_only_if { (value : E) × E-Drop.drop-allows this-call value panic }
+        spec defaults { record { ends = λ bounds. (bounds.0).0; panics = λ cause. inl (inl cause) } };
 }

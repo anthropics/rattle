@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, zero, suc, Fin, fz, fs
-abbrev pub hf : (n : ℕ) (b : Fin n) → ℕ
-hf zero b = elim b [ ]
-hf (suc a) b = a
+from fx.src use hf
+-- the statement of clause 2: Λ = n₀ b₀ a b₁, dead binders kept
+abbrev hf-cl2 : (n₀ : ℕ) (b₀ : Fin n₀) (a : ℕ) (b₁ : Fin (suc a)) → Id ℕ (hf (suc a) b₁) a
+hf-cl2 n₀ b₀ a b₁ = refl

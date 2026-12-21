@@ -1,192 +1,118 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- When searches may be put before chains of tests.
+-- When one load may take the place of a word that is put together from loads of its bytes.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Passes.Replacing use IsBare
-from Rattle.flat.specs.Passes.Tracing use bits_of
-from Rattle.flat_ir.specs.Program use
-    Binds, Program, SameHeader, has_third, is_jump_to, is_label, op_at
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Passes.Recalling use IsBefore, Leads, spares_memory
+from Rattle.flat_ir.specs.Program use Program, SameHeader, op_at
 from Rattle.flat_ir.types use Kind, Op
-from native.Bool use eqb, leb, ltb
 from native.List use length
-from std.Bool use Bool, cond, false, not, true
+from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
-abbrev pub is_idle : Kind → Bool
-is_idle Kind.Nothing = true
-is_idle Kind.Constant = true
-is_idle Kind.Label = true
-is_idle _ = false
+-- ## Words that point into no hidden object
 
--- The operations to put before `start`, which find where a chain of tests of `value` leads.
-pub record Search : Type 0 where
-  pub op : (index : ℕ) → Op
-  pub len : ℕ
-  pub start : ℕ
-  pub value : ℕ
-  pub width : ℕ
-  -- Where the new program has the first operation, and the value.
-  pub base : ℕ
-  pub new_value : ℕ
-  -- Labels from this one on are the searches' own.
-  pub first_label : ℕ
-  pub owner : (label : ℕ) → ℕ
-  pub landing : (label : ℕ) → ℕ
-  -- Where the old program has a label.
-  pub place : (label : ℕ) → ℕ
+-- With `is_clean`, no hidden object holds such a pointer.
+abbrev pub by_operands : Kind → (first second variable is_clean : Bool) → Bool
+by_operands Kind.Constant _ _ _ _ = true
+by_operands Kind.Incoming _ _ _ _ = true
+by_operands Kind.Symbol _ _ _ _ = true
+by_operands Kind.Multiply _ _ _ _ = true
+by_operands Kind.Compare _ _ _ _ = true
+by_operands Kind.Load first _ _ is_clean = first || is_clean
+by_operands Kind.Address first _ _ _ = first
+by_operands Kind.Alu first _ _ _ = first
+by_operands Kind.Shift first _ _ _ = first
+by_operands Kind.Extend first _ _ _ = first
+by_operands Kind.Insert first second _ _ = first && second
+by_operands Kind.Select first second _ _ = first && second
+by_operands Kind.Get _ _ variable _ = variable
+by_operands _ _ _ _ _ = false
 
-mod _ (search : Search) where
-  abbrev pub is_taken : Op → (number : ℕ) → Bool
-  is_taken op number =
-      let key = bits_of (search.op (op.b - search.base)) % 256 ^ search.width in
-      cond (eqb op.x 3) (leb key number) (cond (eqb op.x 4) (eqb number key) (not (eqb number key)))
+abbrev pub may_be_plain : (is_clean : Bool) (value variable : ℕ → Bool) → Op → Bool
+may_be_plain is_clean value variable op =
+    by_operands op.kind (value op.a) (value op.b) (variable op.c) is_clean
 
-  -- Where the old program is to go on, for this number.
-  unfoldable pub exit_from : (number fuel index : ℕ) → ℕ
-  exit_from _ zero _ = search.start
-  exit_from number (suc fuel) index =
-      let op = search.op index in
-      let inside = exit_from number fuel (search.landing op.c) in
-      let away = cond (ltb op.c search.first_label) (search.place op.c) inside in
-      let next = exit_from number fuel (suc index) in
-      cond (leb search.len index) search.start (elim op.kind [
-        | Kind.Jump ↦ away
-        | Kind.Branch ↦ cond (is_taken op number) away next
-        | _ ↦ next
-      ])
+abbrev pub HidesNone : (is_clean : Bool) (value : ℕ → Bool) → Op → Type 0
+HidesNone is_clean value op =
+    op.kind ≡ Kind.Store → is_clean ≡ true → (value op.a ≡ true) ⊎ (value op.c ≡ true)
 
-  abbrev pub exit : (number : ℕ) → ℕ
-  exit number = exit_from number search.len 0
+abbrev pub IsPlainAt : (is_clean : Bool) (value variable : ℕ → Bool) (position : ℕ) → Op → Type 0
+IsPlainAt is_clean value variable position op =
+    (value position ≡ true → may_be_plain is_clean value variable op ≡ true)
+    × (op.kind ≡ Kind.Set → variable op.c ≡ true → value op.a ≡ true)
+    × HidesNone is_clean value op
 
-  mod _ (old : Program) where
-    pub record IsTest (position : ℕ) : Type 0 where
-      pub kind : (op_at old position).kind ≡ Kind.Branch
-      pub value :
-          ((op_at old position).a ≡ search.value) × ((op_at old position).width ≡ search.width)
-      pub key :
-          let it = op_at old (op_at old position).b in
-          (0 < (op_at old position).b) × (it.kind ≡ Kind.Constant) × (it.class ≤ 8)
+abbrev pub ArePlain : Program → (is_clean : Bool) (value variable : ℕ → Bool) → Type 0
+ArePlain program is_clean value variable =
+    (position : ℕ) → IsPlainAt is_clean value variable position (op_at program position)
 
-    abbrev pub key_at : (position : ℕ) → ℕ
-    key_at position = bits_of (op_at old (op_at old position).b) % 256 ^ search.width
+-- ## Pieces
 
-    -- A number that is none of the keys so far comes here, and the search sends no key past
-    -- its test.
-    pub data IsOnPath : (position : ℕ) → Type 0 where
-      begins : IsOnPath search.start
-      passes : {position : ℕ}
-          → IsOnPath position
-          → is_idle (op_at old position).kind ≡ true
-          → position < length old.ops
-          → IsOnPath (suc position)
-      falls : {position : ℕ}
-          → IsOnPath position
-          → IsTest position × ((op_at old position).x ≡ 4)
-          → exit (key_at position) ≤ position
-          → IsOnPath (suc position)
-      hops : {position : ℕ} (to : ℕ)
-          → IsOnPath position
-          → IsTest position × ((op_at old position).x ≡ 5)
-          → exit (key_at position) ≤ position
-          → (position < to) × (is_label (op_at old position).c (op_at old to) ≡ true)
-          → IsOnPath to
+-- Its offset has room for eight more.
+pub record IsWhole (whole : Op) : Type 0 where
+  pub kind : whole.kind ≡ Kind.Load
+  pub width : (whole.width ≡ 2) ⊎ (whole.width ≡ 4) ⊎ (whole.width ≡ 8)
+  pub is_unsigned : whole.c ≡ 0
+  pub offset : (whole.d + 8 ≤ 2 ^ 31) ⊎ (2 ^ 31 ≤ whole.d) × (whole.d + 1 ≤ 2 ^ 32)
 
-    abbrev pub Aims : (index label : ℕ) → Type 0
-    Aims index label =
-        (label < search.first_label)
-          × IsOnPath (search.place label)
-          × (is_label label (op_at old (search.place label)) ≡ true)
-        ⊎ (search.first_label ≤ label)
-          × ((index < search.landing label) × (search.landing label < search.len))
-          × (is_label label (search.op (search.landing label)) ≡ true)
+abbrev pub piece_of : (whole : Op) (start width class : ℕ) → Op
+piece_of whole start width class = record whole {
+  width = width;
+  class = class;
+  d = (whole.d + start) % 2 ^ 32;
+}
 
-    pub data IsPart (index : ℕ) (op : Op) : Type 0 where
-      constant : op.kind ≡ Kind.Constant → IsBare op → bits_of op < 256 ^ op.class → IsPart index op
-      label :
-          op.kind ≡ Kind.Label
-          → IsBare op
-          → (search.first_label ≤ op.c)
-            × (search.landing op.c ≡ index)
-            × (search.owner op.c ≡ search.start)
-          → IsPart index op
-      jump : op.kind ≡ Kind.Jump → IsBare op → Aims index op.c → IsPart index op
-      branch :
-          op.kind ≡ Kind.Branch
-          → (op.a ≡ search.new_value)
-            × (op.width ≡ search.width)
-            × ((op.x ≡ 3) ⊎ (op.x ≡ 4) ⊎ (op.x ≡ 5))
-          → (search.base ≤ op.b)
-            × (op.b < search.base + index)
-            × ((search.op (op.b - search.base)).kind ≡ Kind.Constant)
-          → Aims index op.c
-          → IsPart index op
+abbrev pub MovesUp : Op → (piece start : ℕ) → Type 0
+MovesUp op piece start =
+    (op.kind ≡ Kind.Shift) × (op.x ≡ 4) × (op.a ≡ piece) × (op.b ≡ 0) × (op.d ≡ 8 * start)
 
-    pub record Suits : Type 0 where
-      pub starts : IsTest search.start
-      pub is_word : (op_at old search.value).class ≤ 8
-      pub parts : (index : ℕ)
-          → index < search.len
-          → let op = search.op index in IsPart index op × (op.c < 2 ^ 32) × (op.d < 2 ^ 32)
+-- The operation puts a piece above the low bytes.
+pub data Joins (program : Program) (op : Op) (low piece start width : ℕ) : Type 0 where
+  inserts :
+      (op.kind ≡ Kind.Insert) × (op.d ≡ 0)
+      → (op.a ≡ low) × (op.b ≡ piece) × (op.x ≡ start) × (op.width ≡ width)
+      → Joins program op low piece start width
+  combines : (high : ℕ)
+      → (op.kind ≡ Kind.Alu) × (op.x ≡ 1)
+      → (op.a ≡ low) × (op.b ≡ high) ⊎ (op.a ≡ high) × (op.b ≡ low)
+      → MovesUp (op_at program high) piece start
+      → (start + width ≤ (op_at program high).width) × (start + width ≤ op.width)
+      → Joins program op low piece start width
 
--- A search for each position, most of which are empty.
-pub record Searches : Type 0 where
-  pub op : (start index : ℕ) → Op
-  pub len : (start : ℕ) → ℕ
-  pub value : (start : ℕ) → ℕ
-  pub width : (start : ℕ) → ℕ
-  pub first_label : ℕ
-  pub owner : (label : ℕ) → ℕ
-  pub landing : (label : ℕ) → ℕ
-  pub place : (label : ℕ) → ℕ
-  -- Where the new program has an old operation.
-  pub shift : (position : ℕ) → ℕ
+mod _ (program : Program) (whole : Op) (top : ℕ) where
+  -- What it loaded is still there at the top.
+  pub record IsPiece (position start width : ℕ) : Type 0 where
+    pub class : ℕ
+    pub is_word : class ≤ 8
+    pub is_op : op_at program position ≡ piece_of whole start width class
+    pub fits : start + width ≤ 8
+    pub at : ℕ
+    pub is_before : IsBefore program position at
+    pub leads : Leads program spares_memory at top
 
-mod _ (all : Searches) where
-  abbrev pub base : (start : ℕ) → ℕ
-  base start = all.shift start - all.len start
+  -- The value is the whole's low bytes.
+  pub data Gathers : (position bytes : ℕ) → Type 0 where
+    begins : {position bytes : ℕ} → IsPiece position 0 bytes → Gathers position bytes
+    adds : {position bytes : ℕ} (low piece start width : ℕ)
+        → Joins program (op_at program position) low piece start width
+        → start + width ≡ bytes
+        → Gathers low start
+        → IsPiece piece start width
+        → Gathers position bytes
 
-  abbrev pub search_at : (start : ℕ) → Search
-  search_at start = record {
-    op = all.op start;
-    len = all.len start;
-    start = start;
-    value = all.value start;
-    width = all.width start;
-    base = base start;
-    new_value = all.shift (all.value start);
-    first_label = all.first_label;
-    owner = all.owner;
-    landing = all.landing;
-    place = all.place;
-  }
-
-  abbrev pub moved : Op → Op
-  moved op = record op {
-    a = all.shift op.a;
-    b = all.shift op.b;
-    c = cond (has_third op.kind) (all.shift op.c) op.c;
-  }
-
-  abbrev pub MakesRoom : Type 0
-  MakesRoom =
-      (all.shift 0 ≡ 0)
-      × ((position : ℕ)
-          → all.shift (suc position) ≡ suc (all.shift position) + all.len (suc position))
-
-pub record Inserts (old new : Program) : Type 0 where
-  pub all : Searches
-  pub room : MakesRoom all
-  pub suits : (start : ℕ) → 0 < all.len start → Suits (search_at all start) old
+pub record Merges (old new : Program) : Type 0 where
   pub header : SameHeader old new
-  pub floats : new.is_float ≡ old.is_float
-  pub size : (length new.ops ≡ all.shift (length old.ops)) × (length new.ops < 2 ^ 31)
-  pub outside : (position : ℕ) → op_at new (all.shift position) ≡ moved all (op_at old position)
-  pub inside : (start index : ℕ)
-      → index < all.len start
-      → op_at new (base all start + index) ≡ all.op start index
-  pub labels_are_old : (label position : ℕ)
-      → Binds old position label ⊎ (is_jump_to label (op_at old position) ≡ true)
-      → label < all.first_label
+  pub same_size : (length new.ops ≡ length old.ops) × (new.is_float ≡ old.is_float)
+  pub top : ℕ
+  pub others : (position : ℕ) → ¬ (position ≡ top) → op_at new position ≡ op_at old position
+  pub same_class : (op_at new top).class ≡ (op_at old top).class
+  pub is_whole : IsWhole (op_at new top)
+  pub gathers : Gathers old (op_at new top) top top (op_at new top).width
+  pub is_clean : Bool
+  pub value : ℕ → Bool
+  pub variable : ℕ → Bool
+  pub are_plain : ArePlain old is_clean value variable
+  pub is_plain : value (op_at new top).a ≡ true

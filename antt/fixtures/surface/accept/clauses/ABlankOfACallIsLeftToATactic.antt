@@ -1,216 +1,181 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A recursive call in the list of `rw` or `cc` leaves open an argument that stands before the one that gets smaller. It is what the tactic finds where the call stands
--- (docs/elaborator/matches/s11.md, 11.2a).
+-- A recursive call leaves out an argument that unification forces, and is applied to the dimensions of a path, or stands under a face that constrains
+-- only the function's own dimensions (docs/elaborator/matches/s11.md, 11.2a).
 
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
 infix 4 ◌≡◌
-abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
-
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
+abbrev ◌≡◌ : ℕ → ℕ → Type 0
+a ≡ b = (i : 𝕀) → ℕ [ i = 0 ↦ a | i = 1 ↦ b ]
 
 data W : ℕ → Type 0 where
   mk : (n : ℕ) → W n
 
-by_rw : (m n : ℕ) → n + suc m ≡ suc (n + m)
-by_rw m zero = λ _. suc m
-by_rw m (suc n) = rw (by_rw _ n)
+data List : Type 0 where
+  nil : List
+  cons : ℕ → List → List
 
-by_cc : (m n : ℕ) → n + suc m ≡ suc (n + m)
-by_cc m zero = λ _. suc m
-by_cc m (suc n) = cc (by_cc _ n)
+data Vec : ℕ → Type 0 where
+  vnil : Vec zero
+  vcons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
 
-abbrev length : {A : Type 0} → List A → ℕ
-length nil = zero
-length (cons a l) = suc (length l)
+abbrev tail : {n : ℕ} → Vec (suc n) → Vec n
+tail (vcons a v) = v
 
-abbrev count : {A : Type 0} → ℕ → List A → ℕ
-count k nil = k
-count k (cons a l) = count (suc k) l
+abbrev length : {n : ℕ} → Vec n → ℕ
+length {n = zero} v = zero
+length {n = suc n} v = suc (length (tail v))
 
-at_another_value : {A : Type 0} (k : ℕ) (l : List A) → count k l ≡ length l + k
-at_another_value k nil = λ _. k
-at_another_value k (cons a l) = rw (at_another_value _ l) (by_rw k (length l))
+abbrev ap_suc : {a b : ℕ} → a ≡ b → suc a ≡ suc b
+ap_suc p = λ i. suc (p i)
 
-two_blanks : (m n : ℕ) → List ℕ → n + suc m ≡ suc (n + m)
-two_blanks m n nil = by_rw m n
-two_blanks m n (cons a l) = rw (two_blanks _ _ l)
+abbrev by_ap : {n : ℕ} (v : Vec n) → length v ≡ n
+by_ap {n = zero} v = λ i. zero
+by_ap {n = suc n} v = ap_suc (by_ap (tail v))
 
-after_a_forced_blank : (m : ℕ) {k : ℕ} → W k → List ℕ → (n : ℕ) → n + suc m ≡ suc (n + m)
-after_a_forced_blank m w nil n = by_rw m n
-after_a_forced_blank m {k = k} w (cons zero l) n = after_a_forced_blank m (mk (suc k)) l n
-after_a_forced_blank m w (cons (suc a) l) n = rw (after_a_forced_blank _ w l n)
+abbrev on_the_right : {n : ℕ} (v : Vec n) → length v ≡ n
+on_the_right {n = zero} v = λ i. zero
+on_the_right {n = suc n} v = λ i. suc (on_the_right (tail v) i)
 
-beside_a_forced_blank : {k : ℕ} → W k → (n m : ℕ) → n + suc m ≡ suc (n + m)
-beside_a_forced_blank w zero m = λ _. suc m
-beside_a_forced_blank {k = k} w (suc n) m = simp (beside_a_forced_blank (mk (suc k)) n _) (λ _. suc (suc (n + m)))
+abbrev one_term : (n : ℕ) (v : Vec n) → Id (length v ≡ n) (by_ap v) (on_the_right v)
+one_term n v = refl
 
-in_a_helper : (a b : ℕ) → a + suc b ≡ suc (a + b)
-in_a_helper a b = go b a
+abbrev on_the_left : {n : ℕ} (v : Vec n) → length v ≡ n
+on_the_left {n = zero} v i = zero
+on_the_left {n = suc n} v i = suc (on_the_left (tail v) i)
+
+abbrev a_square : {n : ℕ} → W n → (i j : 𝕀) → ℕ [ i = 0 ↦ zero | j = 0 ↦ zero ]
+a_square {n = zero} w = λ i j. zero
+a_square {n = suc n} w = λ i j. a_square (mk n) j i
+
+abbrev after_a_dimension : (k : ℕ) (i : 𝕀) → ((n : ℕ) → W n → ℕ) [ ]
+after_a_dimension k i zero w = k
+after_a_dimension k i (suc n) w = after_a_dimension k i _ (mk n)
+
+abbrev in_a_tube : {n : ℕ} → W n → zero ≡ zero
+in_a_tube {n = zero} w = λ i. zero
+in_a_tube {n = suc n} w = λ i. hcom 0 1 zero [ i = 0 ↦ k. in_a_tube (mk n) k | i = 1 ↦ k. in_a_tube (mk n) k ]
+
+abbrev in_a_system : {n : ℕ} → W n → ℕ
+in_a_system {n = zero} w = zero
+in_a_system {n = suc n} w = let p : (i : 𝕀) → [ i = 0 ] → ℕ = λ i. [ i = 0 ↦ in_a_system (mk n) ] in p 0
+
+abbrev under_a_cofibration : {n : ℕ} → W n → ℕ
+under_a_cofibration {n = zero} w = zero
+under_a_cofibration {n = suc n} w = let p : (φ : 𝔽) → [ φ ] → ℕ = λ φ. under_a_cofibration (mk n) in p (0 = 0)
+
+abbrev copy : ℕ → ℕ
+copy zero = zero
+copy (suc n) = suc (copy n)
+
+is_its_copy : (n : ℕ) → n ≡ copy n
+is_its_copy zero = λ i. zero
+is_its_copy (suc n) = ap_suc (is_its_copy n)
+
+abbrev the_face_fixes_it : {n : ℕ} → W n → ℕ
+the_face_fixes_it {n = zero} w = zero
+the_face_fixes_it {n = suc n} w = let q : (i : 𝕀) → [ i = 0 ] → ℕ = λ i. the_face_fixes_it (mk (is_its_copy n i)) in q 0
+
+-- The blank is `n` at one end and the pattern again at the other: it varies, whichever end is read last.
+abbrev zero_first : {n : ℕ} → List → W n → ((k : ℕ) → k ≡ suc k) → ℕ
+zero_first {n = zero} l w p = zero
+zero_first {n = suc n} nil w p = zero
+zero_first {n = suc n} (cons a l) w p = let q : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → ℕ = λ i. zero_first l (mk (p n i)) p in q 0
+
+abbrev one_first : {n : ℕ} → List → W n → ((k : ℕ) → k ≡ suc k) → ℕ
+one_first {n = zero} l w p = zero
+one_first {n = suc n} nil w p = zero
+one_first {n = suc n} (cons a l) w p = let q : (i : 𝕀) → [ i = 1 ∨ i = 0 ] → ℕ = λ i. one_first l (mk (p n i)) p in q 0
+
+data WL : List → Type 0 where
+  wl : (l : List) → WL l
+
+abbrev both_show_cons : {l : List} → WL l → ℕ → ((k : ℕ) → k ≡ suc k) → ℕ
+both_show_cons {l = nil} w n p = zero
+both_show_cons {l = cons a t} w zero p = zero
+both_show_cons {l = cons a t} w (suc n) p = let q : (i : 𝕀) → [ i = 0 ∨ i = 1 ] → ℕ = λ i. both_show_cons (wl (cons (p a i) t)) n p in q 0
+
+data Seg : Type 0 where
+  pt : Seg
+  up : Seg → Seg
+  seg : (x : Seg) (i : 𝕀) → Seg [ i = 0 ↦ up x | i = 1 ↦ up x ]
+
+data WS : Seg → Type 0 where
+  ws : (s : Seg) → WS s
+
+abbrev at_a_path_constructor : {s : Seg} → WS s → ℕ
+at_a_path_constructor {s = pt} w = zero
+at_a_path_constructor {s = up x} w = at_a_path_constructor (ws x)
+at_a_path_constructor {s = seg x i} w = hcom 0 1 (at_a_path_constructor (ws x)) [ i = 0 ↦ _. at_a_path_constructor (ws x) | i = 1 ↦ _. at_a_path_constructor (ws x) ]
+
+abbrev mutual
+  even : {n : ℕ} → W n → zero ≡ zero
+  even {n = zero} w = λ i. zero
+  even {n = suc n} w = λ i. odd (mk n) i
+
+  odd : {n : ℕ} → W n → zero ≡ zero
+  odd {n = zero} w = λ i. zero
+  odd {n = suc n} w = λ i. even (mk n) i
+
+mod _ (r : 𝕀) where
+  abbrev at_an_outer_dimension : {n : ℕ} → W n → (i : 𝕀) → ℕ [ ]
+  at_an_outer_dimension {n = zero} w = λ i. zero
+  at_an_outer_dimension {n = suc n} w = λ i. at_an_outer_dimension (mk n) r
+
+  abbrev the_face_only_spells_it : {n : ℕ} → W n → ℕ
+  the_face_only_spells_it {n = zero} w = zero
+  the_face_only_spells_it {n = suc n} w = let p : (i : 𝕀) → [ (i = 0 ∧ r = 0) ∨ i = 0 ] → ℕ = λ i. the_face_only_spells_it (mk n) in p 0
+
+abbrev the_context_holds_the_face : (r : 𝕀) → [ r = 0 ] → (k : ℕ) → ℕ
+the_context_holds_the_face r k = go (mk k)
   where
-    go : (m n : ℕ) → n + suc m ≡ suc (n + m)
-    go m zero = λ _. suc m
-    go m (suc n) = rw (go _ n)
+    go : {n : ℕ} → W n → ℕ
+    go {n = zero} w = zero
+    go {n = suc n} w = let p : (i : 𝕀) → [ i = r ] → ℕ = λ i. go (mk n) in p 0
 
-under_a_hypothesis : (r : 𝕀) → [ r = 0 ] → (a b : ℕ) → a + suc b ≡ suc (a + b)
-under_a_hypothesis r a b = before b a
+abbrev each_branch_holds_it : (r s : 𝕀) → [ r = 0 ∨ r = 1 ] → (k : ℕ) → ℕ
+each_branch_holds_it r s k = go (mk k)
   where
-    before : (m n : ℕ) → n + suc m ≡ suc (n + m)
-    before m zero = λ _. suc m
-    before m (suc n) = rw (before _ n)
+    go : {n : ℕ} → W n → ℕ
+    go {n = zero} w = zero
+    go {n = suc n} w = let p : (i : 𝕀) → [ i = r ] → ℕ = λ i. go (mk n) in zero
 
-    after : (n m : ℕ) → n + suc m ≡ suc (n + m)
-    after zero m = λ _. suc m
-    after (suc n) m = let p : n + suc m ≡ suc (n + m) = search (after n _) in λ i. suc (p i)
-
-abbrev before_a_dimension : (m : ℕ) (i : 𝕀) (n : ℕ) → n + suc m ≡ suc (n + m)
-before_a_dimension m i zero = λ _. suc m
-before_a_dimension m i (suc n) = rw (before_a_dimension _ i n)
-
--- The type of `x` forces the blank; at a constant family nothing does, and the text gives the instance of the term.
-mod _ (F : ℕ → Type 0) where
-  abbrev forced : (m : ℕ) → F m → (n : ℕ) → n + suc m ≡ suc (n + m)
-  forced m x zero = λ _. suc m
-  forced m x (suc n) = rw (forced _ x n)
-
-abbrev found : (m : ℕ) → ℕ → (n : ℕ) → n + suc m ≡ suc (n + m)
-found m x zero = λ _. suc m
-found m x (suc n) = rw (found _ x n)
-
-one_term : (m x n : ℕ) → Id (n + suc m ≡ suc (n + m)) (forced (λ _. ℕ) m x n) (found m x n)
-one_term m x n = refl
-
-record One : Type 0 where
-
-mod _ (A : Type 0) (size : A → ℕ) where
-  at_any_type : (a : A) (n : ℕ) → n + suc (size a) ≡ suc (n + size a)
-  at_any_type a zero = λ _. suc (size a)
-  at_any_type a (suc n) = rw (at_any_type _ n)
-
-mod _ (size : One → ℕ) where
-  at_one_element : (a : One) (n : ℕ) → n + suc (size a) ≡ suc (n + size a)
-  at_one_element a zero = λ _. suc (size a)
-  at_one_element a (suc n) = rw (at_one_element _ n)
-
--- `rw` takes the first part of the goal that fits. At `two_more` for `h` that is another part, so one text finds `m` here and `suc m` there.
-data Two : Type 0 where
-  two : ℕ → ℕ → Two
-
-abbrev two_more : ℕ → ℕ → ℕ
-two_more a b = a + suc (suc b)
-
-mod _ (h : ℕ → ℕ → ℕ) where
-  abbrev found_first : (m n : ℕ) → n + suc m ≡ suc (n + m)
-  found_first m zero = λ _. suc m
-  found_first m (suc n) = let q : two (h n m) (n + suc m) ≡ two (h n m) (n + suc m) = rw (found_first _ n) in λ i. suc (found_first m n i)
-
-abbrev found_elsewhere : (m n : ℕ) → n + suc m ≡ suc (n + m)
-found_elsewhere m zero = λ _. suc m
-found_elsewhere m (suc n) = let q : two (two_more n m) (n + suc m) ≡ two (two_more n m) (n + suc m) = rw (found_elsewhere _ n) in λ i. suc (found_elsewhere m n i)
-
-abbrev written_here : (m n : ℕ) → n + suc m ≡ suc (n + m)
-written_here m zero = λ _. suc m
-written_here m (suc n) = let q : two (two_more n m) (n + suc m) ≡ two (two_more n m) (n + suc m) = rw (written_here m n) in λ i. suc (written_here m n i)
-
-abbrev written_there : (m n : ℕ) → n + suc m ≡ suc (n + m)
-written_there m zero = λ _. suc m
-written_there m (suc n) = let q : two (two_more n m) (n + suc m) ≡ two (two_more n m) (n + suc m) = rw (written_there (suc m) n) in λ i. suc (written_there m n i)
-
-as_written_here : (m n : ℕ) → Id (n + suc m ≡ suc (n + m)) (found_first two_more m n) (written_here m n)
-as_written_here m n = refl
-
-as_written_there : (m n : ℕ) → Id (n + suc m ≡ suc (n + m)) (found_elsewhere m n) (written_there m n)
-as_written_there m n = refl
-
-data Tag (A : Type 0) (a : A) : Type 0 where
-  tag : Tag A a
-
-both : (l : List ℕ) → Tag ℕ (length l) → Tag (List ℕ) l → ℕ
-both l t u = zero
-
--- The call stands in a try that is dropped, and the body wants an eliminator inverted.
-a_dropped_try : (xs : List ℕ) (n : ℕ) → length xs ≡ length xs
-a_dropped_try xs zero = λ _. length xs
-a_dropped_try xs (suc n) = let z : ℕ = first_of (rw (a_dropped_try _ n), assumption) in let t : Tag ℕ (length xs) = tag in let u : Tag (List ℕ) xs = tag in let w : ℕ = both _ t (search u) in λ _. length xs
-
-in_the_first_alternative : (m n : ℕ) → n + suc m ≡ suc (n + m)
-in_the_first_alternative m zero = λ _. suc m
-in_the_first_alternative m (suc n) = first_of (rw (in_the_first_alternative _ n), assumption)
-
-beside_a_later_alternative : (m n : ℕ) → n + suc m ≡ suc (n + m)
-beside_a_later_alternative m zero = λ _. suc m
-beside_a_later_alternative m (suc n) = first_of (rw (beside_a_later_alternative _ n), cc (beside_a_later_alternative _ n))
-
--- Under `first_of` too the function is read for another value than the pattern's.
-read_after_rw : {A : Type 0} (k : ℕ) (l : List A) → count k l ≡ length l + k
-read_after_rw k nil = λ _. k
-read_after_rw k (cons a l) = first_of (rw (read_after_rw _ l, by_rw), cc)
-
-read_after_an_inner_rw : {A : Type 0} (k : ℕ) (l : List A) → count k l ≡ count k l
-read_after_an_inner_rw k nil = λ _. k
-read_after_an_inner_rw k (cons a l) = first_of (rw (let e : count (suc k) l ≡ count (suc k) l = rw (read_after_an_inner_rw _ l) in e), assumption)
-
-past_an_idle_cc : (m n : ℕ) → n + suc m ≡ suc (n + m)
-past_an_idle_cc m zero = λ _. suc m
-past_an_idle_cc m (suc n) = first_of (cc (past_an_idle_cc _ n, by_rw n n), rw (by_rw m n))
-
-mod _ (g : ℕ → ℕ) where
-  a_premise_shows_the_call : (m n : ℕ) → (k : ℕ) × (g k ≡ k → g m ≡ k)
-  a_premise_shows_the_call m zero = (m, λ h. h)
-  a_premise_shows_the_call m (suc n) = let r = a_premise_shows_the_call m n in (r.0, λ h. rw ((a_premise_shows_the_call _ n).1, h))
-
-read_after_cc : {A : Type 0} (k : ℕ) (l : List A) → count k l ≡ length l + k
-read_after_cc k nil = λ _. k
-read_after_cc k (cons a l) = first_of (cc (read_after_cc _ l, by_rw k (length l)), assumption)
-
-beside_a_check : (m n : ℕ) → W m → n + suc m ≡ suc (n + m)
-beside_a_check m zero w = λ _. suc m
-beside_a_check m (suc n) w = rw (beside_a_check _ n assumption)
-
--- Each case of a catch-all finds its own value: `suc m` at `next`, `m` at the others.
-data Step : Type 0 where
-  same : Step
-  next : Step
-  again : Step
-
-data G : Type 0 where
-  v : ℕ → G
-  e : (a : ℕ) (i : 𝕀) → G [ i = 0 ↦ v a | i = 1 ↦ v zero ]
-
-abbrev stepped : Step → ℕ → G
-stepped same m = v m
-stepped next m = v (suc m)
-stepped again m = v m
-
-abbrev Twice : G → G → Type 0
-Twice a b = let p : G × G = (a, b) in p ≡ p
-
-abbrev caught : Step → Step → (a b : ℕ) → Twice (v a) (v a)
-caught same same a b = λ _. (v a, v a)
-caught c d a b = let q : Twice (stepped c a) (v a) = rw (go a b) in λ i. ((q i).1, (q i).1)
+-- At one end the blank is a part of its pattern, at the other the pattern again.
+abbrev each_branch_reads_its_own : (r : 𝕀) → [ r = 0 ∨ r = 1 ] → ((k : ℕ) → k ≡ suc k) → ℕ
+each_branch_reads_its_own r p = go nil (mk zero)
   where
-    go : (m n : ℕ) → v m ≡ v zero
-    go m zero = e m
-    go m (suc n) = let q : Twice (stepped c m) (v m) = rw (go _ n) in λ i. hcom 0 1 (q i).1 [ i = 0 ↦ _. v m | i = 1 ↦ k. e m k ]
+    go : {n : ℕ} → List → W n → ℕ
+    go {n = zero} l w = zero
+    go {n = suc n} nil w = zero
+    go {n = suc n} (cons a l) w = go l (mk (p n r))
 
-abbrev at_the_next : (a b : ℕ) → Twice (v a) (v a)
-at_the_next a b = let q : Twice (stepped next a) (v a) = rw (go a b) in λ i. ((q i).1, (q i).1)
+data Lists : Type 0 where
+  none : Lists
+  more : List → Lists → Lists
+
+-- The last call could keep a place (11.3), but each visit, and each function of a block, is read first.
+abbrev read_before_it_keeps : (r : 𝕀) → [ r = 0 ∨ r = 1 ] → Lists → ℕ
+read_before_it_keeps r t = go (mk zero) t
   where
-    go : (m n : ℕ) → v m ≡ v zero
-    go m zero = e m
-    go m (suc n) = let q : Twice (stepped next m) (v m) = rw (go (suc m) n) in λ i. hcom 0 1 (q i).1 [ i = 0 ↦ _. v m | i = 1 ↦ k. e m k ]
+    go : {n : ℕ} → W n → Lists → ℕ
+    go {n = zero} w t = zero
+    go {n = suc n} w none = zero
+    go {n = suc n} w (more nil t) = go (mk n) t
+    go {n = suc n} w (more (cons a x) t) = go (mk n) (more x t)
 
-its_own_value : (a b : ℕ) → Id (Twice (v a) (v a)) (caught next same a b) (at_the_next a b)
-its_own_value a b = refl
+abbrev read_after_another : Lists → ℕ
+read_after_another t = go (mk zero) t
+  where
+    one : {n : ℕ} → W n → ℕ
+    one {n = zero} w = zero
+    one {n = suc n} w = one (mk n)
+
+    go : {n : ℕ} → W n → Lists → ℕ
+    go {n = zero} w t = zero
+    go {n = suc n} w none = zero
+    go {n = suc n} w (more nil t) = go (mk n) t
+    go {n = suc n} w (more (cons a x) t) = go (mk n) (more x t)

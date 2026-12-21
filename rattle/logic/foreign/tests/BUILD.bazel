@@ -1,23 +1,24 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:antt.bzl", "antt_library")
-
-antt_library(
-    name = "tests",
-    deps = [
-        "//logic/assertions",
-        "//logic/contracts",
-        "//logic/descriptions",
-        "//logic/foreign",
-        "//logic/guarantees",
-        "//logic/ownership",
-        "//logic/semantics/denotation",
-        "//logic/semantics/language",
-        "//logic/semantics/machine/tests",
-        "//logic/sep",
-        "//logic/specs",
-        "//logic/statements",
-        "//logic/types",
-    ],
-)
+{
+  "name": "RattleForeignTests",
+  "mounts": {
+    "RattleAssertions": "../../assertions",
+    "RattleContracts": "../../contracts",
+    "RattleDenotation": "../../semantics/denotation",
+    "RattleDescriptions": "../../descriptions",
+    "RattleForeign": "..",
+    "RattleGuarantees": "../../guarantees",
+    "RattleLanguage": "../../semantics/language",
+    "RattleMachineTests": "../../semantics/machine/tests",
+    "RattleOwnership": "../../ownership",
+    "RattleSep": "../../sep",
+    "RattleSpecs": "../../specs",
+    "RattleStatements": "../../statements",
+    "RattleTypes": "../../types",
+    "std": "../../../antt/lib"
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ]
+}

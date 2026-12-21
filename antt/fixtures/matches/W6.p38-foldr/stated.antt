@@ -1,15 +1,27 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+=== mem-l
+3.8 root: [A : Type 0 , x : A , xs : List A , ys : List A , a₁ : Mem A x xs ⊢ Mem A x (app xs ys)]
+11.3: node ind on a₁ (Mem A x xs); serves calls (mem-l ys p); reach Σ = (xs , ys) named by: xs (an index)
+split a₁ : Mem A x xs ; Δ₂ = () [ind, Σ = (xs , ys)]
+case mh: [A : Type 0 , x : A , xs₂ : List A , xs₃ : List A , ys₂ : List A , q₁ : lcons x xs₂ ≗ xs₃ ⊢ Mem A x (app xs₃ ys₂)]
+  in hand q₁ : lcons x xs₂ ≗ xs₃ at List A place [0]
+  Binder (scrutinee side): xs₃ ≔ lcons x xs₂ by J; Ξ = (ys₂) → [A : Type 0 , x : A , xs₂ : List A , ys₄ : List A ⊢ Mem A x (lcons x (app xs₂ ys₄))]
+  leaf of clause 0: [A : Type 0 , x : A , xs₂ : List A , ys₄ : List A ⊢ Mem A x (lcons x (app xs₂ ys₄))]
+case mt: [A : Type 0 , x : A , y₂ : A , xs₅ : List A , p₁ : Mem A x xs₅ , h₁ : (xs₁ : List A) → (ys₁ : List A) → (e₁ : Id (List A) xs₅ xs₁) → Mem A x (app xs₁ ys₁) , xs₆ : List A , ys₅ : List A , q₃ : lcons y₂ xs₅ ≗ xs₆ ⊢ Mem A x (app xs₆ ys₅)]
+  in hand q₃ : lcons y₂ xs₅ ≗ xs₆ at List A place [0]
+  Binder (scrutinee side): xs₆ ≔ lcons y₂ xs₅ by J; Ξ = (ys₅) → [A : Type 0 , x : A , y₂ : A , xs₅ : List A , p₁ : Mem A x xs₅ , h₁ : (xs₁ : List A) → (ys₁ : List A) → (e₁ : Id (List A) xs₅ xs₁) → Mem A x (app xs₁ ys₁) , ys₇ : List A ⊢ Mem A x (lcons y₂ (app xs₅ ys₇))]
+  leaf of clause 1: [A : Type 0 , x : A , y₂ : A , xs₅ : List A , p₁ : Mem A x xs₅ , h₁ : (xs₁ : List A) → (ys₁ : List A) → (e₁ : Id (List A) xs₅ xs₁) → Mem A x (app xs₁ ys₁) , ys₇ : List A ⊢ Mem A x (lcons y₂ (app xs₅ ys₇))]
+  11.8: mem-l ys p ↦ ind node on a₁; part p₁; Σ := (xs₅ , ys₇); Δ₂ := ()
+WALK clause 0: Λ has 8 binders: A₁ x₁ †xs₈ †ys₈ †a₃ xs₉ ys₉ †a₄
+WALK clause 1: Λ has 11 binders: A₂ x₂ †xs₁₀ †ys₁₀ †a₅ y₃ xs₁₁ †f3₁ ys₁₁ †a₆ f3₂
 
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-from fx.src use vfoldr
-
--- the clauses, stated of the compiler's term
-abbrev cl-vfoldr-0 : (A : Type 0) (B : ℕ → Type 0) (a₁ : (n : ℕ) → A → B n → B (suc n)) (a₂ : B zero) → Id (B zero) (vfoldr {A = A} B a₁ a₂ {n = zero} nil) (a₂)
-cl-vfoldr-0 A B a₁ a₂ = refl
-abbrev cl-vfoldr-1 : (A : Type 0) (B : ℕ → Type 0) (a₁ : (n : ℕ) → A → B n → B (suc n)) (a₂ : B zero) (k₃ : ℕ) (x₁ : A) (xs₁ : Vec A k₃) → Id (B (suc k₃)) (vfoldr {A = A} B a₁ a₂ {n = suc k₃} (cons {n = k₃} x₁ xs₁)) (a₁ k₃ x₁ (vfoldr {A = A} B a₁ a₂ {n = k₃} xs₁))
-cl-vfoldr-1 A B a₁ a₂ k₃ x₁ xs₁ = refl
-abbrev wl-vfoldr-0 : (A₁ : Type 0) (B₁ : ℕ → Type 0) (a₅ : (n : ℕ) → A₁ → B₁ n → B₁ (suc n)) (a₆ : B₁ zero) (n₆ : ℕ) (a₇ : Vec A₁ n₆) (a₈ : Vec A₁ zero) → Id (B₁ zero) (vfoldr {A = A₁} B₁ a₅ a₆ {n = zero} nil) (a₆)
-wl-vfoldr-0 A₁ B₁ a₅ a₆ n₆ a₇ a₈ = refl
-abbrev wl-vfoldr-1 : (A₂ : Type 0) (B₂ : ℕ → Type 0) (a₉ : (n : ℕ) → A₂ → B₂ n → B₂ (suc n)) (a₁₀ : B₂ zero) (n₇ : ℕ) (a₁₁ : Vec A₂ n₇) (n₈ : ℕ) (f2₁ : A₂) (f3₁ : Vec A₂ n₈) (a₁₂ : Vec A₂ (suc n₈)) (f2₂ : A₂) (f3₂ : Vec A₂ n₈) → Id (B₂ (suc n₈)) (vfoldr {A = A₂} B₂ a₉ a₁₀ {n = suc n₈} (cons {n = n₈} f2₂ f3₂)) (a₉ n₈ f2₂ (vfoldr {A = A₂} B₂ a₉ a₁₀ {n = n₈} f3₂))
-wl-vfoldr-1 A₂ B₂ a₉ a₁₀ n₇ a₁₁ n₈ f2₁ f3₁ a₁₂ f2₂ f3₂ = refl
+=== mem-r
+3.8 root: [A : Type 0 , x : A , xs : List A , ys : List A , a₇ : Mem A x ys ⊢ Mem A x (app xs ys)]
+11.3: node ind on xs (List A); serves calls (mem-r zs p); reach Σ = () named by: 
+split xs : List A ; Δ₂ = (ys , a₇) [ind, Σ = ()]
+case lnil: [A : Type 0 , x : A , ys₁₃ : List A , a₉ : Mem A x ys₁₃ ⊢ Mem A x ys₁₃]
+  leaf of clause 0: [A : Type 0 , x : A , ys₁₃ : List A , a₉ : Mem A x ys₁₃ ⊢ Mem A x ys₁₃]
+case lcons: [A : Type 0 , x : A , z₁ : A , zs₁ : List A , h₂ : (ys₁₂ : List A) → (a₈ : Mem A x ys₁₂) → Mem A x (app zs₁ ys₁₂) , ys₁₄ : List A , a₁₀ : Mem A x ys₁₄ ⊢ Mem A x (lcons z₁ (app zs₁ ys₁₄))]
+  leaf of clause 1: [A : Type 0 , x : A , z₁ : A , zs₁ : List A , h₂ : (ys₁₂ : List A) → (a₈ : Mem A x ys₁₂) → Mem A x (app zs₁ ys₁₂) , ys₁₄ : List A , a₁₀ : Mem A x ys₁₄ ⊢ Mem A x (lcons z₁ (app zs₁ ys₁₄))]
+  11.8: mem-r zs p ↦ ind node on xs; part zs₁; Σ := (); Δ₂ := (ys₁₄ , a₁₀)
+WALK clause 0: Λ has 7 binders: A₃ x₃ †xs₁₃ †ys₁₅ †a₁₁ ys₁₆ a₁₂
+WALK clause 1: Λ has 9 binders: A₄ x₄ †xs₁₄ †ys₁₇ †a₁₃ f1₁ f2₁ ys₁₈ a₁₄

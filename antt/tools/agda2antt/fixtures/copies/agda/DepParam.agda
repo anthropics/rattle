@@ -1,22 +1,23 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A parameter the declarations depend on: a record whose second field's type mentions the
--- first, a data type with such a field, and an indexed family with a parameter of its own.
-module DepParam (A : Set) (P : A → Set) where
+-- Applied at a λ that the copies' types apply: Agda shows them β-reduced.
+module DepUse where
 
-record Sig : Set where
-  constructor _,_
-  field
-    fst : A
-    snd : P fst
+open import Base
+open import DepParam ℕ (λ n → n ≡ n)
 
-data Tree : Set where
-  leaf : Tree
-  node : (a : A) → P a → Tree → Tree
+s : Sig
+s = zero , refl
 
-data Pointed (a₀ : A) : A → Set where
-  pt : Pointed a₀ a₀
+maps : (Sig → ℕ) → ℕ
+maps f = f s
 
-getFst : Sig → A
-getFst s = Sig.fst s
+use : maps Sig.fst ≡ zero
+use = refl
+
+tr : Tree
+tr = node zero refl leaf
+
+p0 : Pointed zero zero
+p0 = pt

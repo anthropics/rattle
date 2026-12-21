@@ -2,127 +2,215 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Machine.Walk
+public import X86.Config.Quirk
 public import X86.Machine.Prog
-public import X86.State.Mode
+public import X86.Sem.Interleave
 
-/-! Every memory operand is an offset into one of six segments. Segmentation checks the offset
-and adds the segment's base, giving a linear (virtual) address. In 64-bit mode all bases but
-those of FS and GS count as zero, and unused top address bits must repeat the sign ("canonical").
-A data address may first lose a tag kept in those bits, and the sign may separate user from kernel
-addresses. SDM 3A 3.4, 4.3, 4.4, 6.3 and 6.4, APM 2 4.5, 4.12 and 5.10. -/
+/-! The monad instructions are written in: reader for what is fixed during an instruction, state for
+the registers, over `Prog`. The registers are a working copy. It replaces the saved copy when the
+instruction completes and is dropped if it faults; `persist` changes the saved copy early. -/
 
 @[expose] public section
 namespace X86
 
-def Segment.allows (s : Segment) : AccessKind → Bool
-  | .read | .shadowRead => s.readable
-  | .write | .shadowWrite => s.writable
-  | .execute => true
+structure Sem.Env where
+  cpu : CpuModel
+  /-- The registers when the instruction began. -/
+  start : Regs
 
-namespace Segmentation
+/-- Instruction semantics: a tree over a working copy of the registers. -/
+def Sem (α : Type) : Type := Sem.Env → Regs → Prog (α × Regs)
 
-/-- The address fits the width that CR4.LA57 selects. -/
-def canonical (r : Regs) (la : Bits 64) : Bool := canonicalAt r.cr4.linearBits la
+instance : Monad Sem where
+  pure a := fun _ r => .ret (a, r)
+  bind m f := fun c r => (m c r).bind fun x => f x.1 c x.2
 
-abbrev lastByte (la : Bits 64) (size : Nat) : Bits 64 := la + Bits.ofNat 64 (size - 1)
+namespace Sem
 
-def canonicalRange (r : Regs) (la : Bits 64) (size : Nat) : Bool :=
-  canonical r la && canonical r (lastByte la size)
+variable {α β : Type}
 
-/-- CR4.LA57 widens a base only in long mode. -/
-def canonicalBase (r : Regs) (base : Bits 64) : Bool :=
-  if r.efer.lma then canonical r base else canonicalAt 48 base
+/-! ## Registers -/
 
-/-- The bit below the tag is copied over it. Intel keeps bit 63; AMD's tag is the top seven bits. -/
-def untag (r : Regs) (la : Bits 64) : Bits 64 :=
-  if r.efer.uaie then Bits.sext 64 (la.slice 0 57)
-  else (Bits.sext 64 (la.slice 0 (r.tagStart la))).setBit 63 la.msb
+def run (m : Sem Unit) (c : CpuModel) (r : Regs) : Prog Regs :=
+  (m ⟨c, r⟩ r).bind fun x => .ret x.2
 
-def tagged (r : Regs) (la : Bits 64) : Bool := r.ignoresTags && untag r la != la
+@[inline] def lift (t : Prog α) : Sem α := fun _ r => t.bind fun a => .ret (a, r)
 
-/-- CR4.LASS gives the lower half of the addresses to user code and the upper half to the kernel. -/
-def wrongHalf (r : Regs) (acc : Access) (la : Bits 64) : Bool :=
-  if acc.isUser then la.msb else !la.msb && (acc.isFetch || guardsUserPages r.paging acc)
+@[inline] def cpu : Sem CpuModel := fun c r => .ret (c.cpu, r)
+@[inline] def startRegs : Sem Regs := fun c r => .ret (c.start, r)
+@[inline] def regs : Sem Regs := fun _ r => .ret (r, r)
+@[inline] def modifyRegs (f : Regs → Regs) : Sem Unit := fun _ r => .ret ((), f r)
 
-def lassViolation (r : Regs) (acc : Access) (la : Bits 64) (size : Nat) : Bool :=
-  r.cr4.lass && r.efer.lma && [la, lastByte la size].any (wrongHalf r acc)
+/-- The tree of a computation on the current registers. Its changes to the working copy are
+dropped; a `persist` inside still changes the saved copy. -/
+def detach (m : Sem α) : Sem (Prog α) := fun c r => .ret ((m c r).bind fun x => .ret x.1, r)
 
-def fault : Seg → Exception
-  | .ss => .stackFault .zero
-  | _ => .generalProtection .zero
+/-- Run `m` on a copy of the working registers, and drop its changes to them. -/
+def scratch (m : Sem α) : Sem α := do lift (← detach m)
 
-abbrev refuse (seg : Seg) : Prog (Bits 64) := .exit (.raise (fault seg))
+/-- Run `m` with registers `r`, and drop its register changes. -/
+def withRegs (r : Regs) (m : Sem α) : Sem α := scratch do
+  modifyRegs fun _ => r
+  m
 
-/-- Under `d` the fault is #GP even for SS. -/
-abbrev refuseUnder (d : Choice) (seg : Seg) : Prog (Bits 64) := do
-  refuse (if ← Prog.shows d then .ds else seg)
+/-! ## Requests and exits -/
 
-def longModeBase (r : Regs) : Seg → Bits 64
-  | .fs => r.fs.base
-  | .gs => r.gs.base
-  | _ => 0#64
+def ask (q : Req) : Sem q.Ans := lift (Prog.request q)
+def askPlatform (q : PlatformReq) : Sem q.Ans := ask (.platform q)
+def raise (e : Exception) : Sem α := lift (.exit (.raise e))
+def stop (s : Stop) : Sem α := lift (.exit (.stop s))
+def stuck (reason : Unmodelled) : Sem α := lift (.exit (.stuck reason))
 
-/-- The linear address of `offset`, before any check. -/
-def start (r : Regs) (seg : Seg) (offset : Bits 64) : Bits 64 :=
-  r.addressWidth.wrap
-    ((if r.in64BitMode then longModeBase r seg else (r.segment seg).base) + offset)
+/-- A change that survives a later fault. -/
+def persist (f : Regs → Regs) : Sem Unit := do
+  ask (.persist f)
+  modifyRegs f
 
-abbrev instructionStart (r : Regs) : Bits 64 := start r .cs r.rip
+/-- Save the working registers, so a later trap sees a completed instruction. -/
+def commit : Sem Unit := do
+  let r ← regs
+  persist fun _ => r
 
-/-- Base and offset are negative, and the last byte is not. -/
-def wrapsUp (base offset : Bits 64) (size : Nat) : Bool :=
-  base.msb && offset.msb && !(lastByte (base + offset) size).msb
+/-! ## Sequencing and catching faults -/
 
-def checked (r : Regs) (seg : Seg) (la : Bits 64) (size : Nat) : Prog (Bits 64) :=
-  if canonicalRange r la size then .ret la else refuse seg
+@[inline] def when (b : Bool) (m : Sem Unit) : Sem Unit := if b then m else pure ()
+def raiseIf (b : Bool) (e : Exception) : Sem Unit := when b (raise e)
 
-/-- A data address under Intel's tags. The address of the last byte may be untagged and checked on
-its own. An access that wraps to address zero may fault (Intel erratum SRF41). -/
-def checkedData (r : Regs) (seg : Seg) (la : Bits 64) (size : Nat) : Prog (Bits 64) := do
-  let first ← checked r seg (untag r la) size
-  let last := lastByte la size
-  let refused ← if canonical r (untag r last) && Bits.ule la last then pure false
-    else .shows .lastByteChecked
-  if refused then refuse seg else pure first
+/-- Run `m`, which may fault, and drop its result. -/
+def void (m : Sem α) : Sem Unit := do
+  let _ ← m
+  pure ()
 
-/-- A data address under AMD's tags, which only DS and ES accept. SS may raise #GP instead of #SS.
-APM 2 5.10.2, AMD erratum 1453. -/
-def checkedUpper (r : Regs) (seg : Seg) (la : Bits 64) (size : Nat) : Prog (Bits 64) := do
-  let valid := [la, lastByte la size].all fun x => canonical r (untag r x)
-  if canonicalRange r la size || !valid then checked r seg la size
-  else if seg == .ds || seg == .es then do
-    let refused ← if canonicalRange r (untag r la) size then pure false else .shows .lastByteChecked
-    if refused then refuse seg else pure (untag r la)
-  else refuseUnder .taggedSsRaisesGp seg
+def mapM (f : α → Sem β) : List α → Sem (List β)
+  | [] => pure []
+  | a :: rest => do
+    let b ← f a
+    let bs ← mapM f rest
+    pure (b :: bs)
 
-/-- In 64-bit mode. -/
-def flat (r : Regs) (seg : Seg) (offset : Bits 64) (size : Nat) (kind : AccessKind) :
-    Prog (Bits 64) :=
-  let la := start r seg offset
-  if kind == .execute || !r.ignoresTags then checked r seg la size
-  else if r.efer.uaie then checkedUpper r seg la size
-  else checkedData r seg la size
+def forM (f : α → Sem Unit) : List α → Sem Unit
+  | [] => pure ()
+  | a :: rest => do
+    f a
+    forM f rest
 
-/-- Outside 64-bit mode. The 8086 modes read any code segment, and write code through CS. -/
-def segmented (r : Regs) (seg : Seg) (offset : Bits 64) (size : Nat)
-    (kind : AccessKind) : Prog (Bits 64) := do
-  let s := r.segment seg
-  let inside := s.contains offset.toNat (offset.toNat + (size - 1))
-  let loose := !inside && s.contains 0 (2 ^ 32 - 1)
-  let based := s.base.field 0 32 != 0 && kind != .execute
-  let excused ← Prog.showsIf (if based then .basedLimitWraps else .largestLimitWraps) loose
-  let allowed := s.allows kind || (r.in8086Mode && s.isCode && (seg == .cs || kind == .read))
-  if allowed && (inside || excused) then pure (start r seg offset)
-  else if seg != .ss || s.readable then refuse seg
-  else refuseUnder .nullSsRaisesGp seg
+/-- Return a fault instead of raising it. Register changes are dropped. -/
+def attempt (m : Sem α) : Sem (Sum Exception α) := do lift (Prog.attempt (← detach m))
 
-/-- The linear address of the `size` bytes at `offset` in `seg`. -/
-def linear (r : Regs) (seg : Seg) (offset : Bits 64) (size : Nat) (kind : AccessKind) :
-    Prog (Bits 64) :=
-  match r.mode with
-  | .long64 => flat r seg offset size kind
-  | _ => segmented r seg offset size kind
+/-- `none` if `m` faults or is stuck. Register changes are dropped. -/
+abbrev toOption (m : Sem α) : Sem (Option α) := do lift (Prog.toOption (← detach m))
 
-end Segmentation
+/-- Run `m`. If it faults, drop its register changes and run the handler. -/
+def onFault (m : Sem α) (handler : Exception → Sem α) : Sem α := do
+  match ← attempt (do return (← m, ← regs)) with
+  | .inl e => handler e
+  | .inr x => do
+    modifyRegs fun _ => x.2
+    pure x.1
+
+/-- Run `m`. If it faults, `first` runs before the fault is raised. -/
+abbrev beforeFault (m : Sem α) (first : Sem Unit) : Sem α :=
+  onFault m fun e => do
+    first
+    raise e
+
+def notifyHost (x : GuestNotice) : Sem Unit := do
+  when (← regs).virt.inGuest (ask (.virt (.notify x)))
+
+/-! ## Results that are left open -/
+
+abbrev anyUpTo (bound : Nat) : Sem Nat := lift (Prog.anyUpTo bound)
+
+def anyBool : Sem Bool := lift Prog.anyBool
+
+abbrev anyBoolIf (matters : Bool) : Sem Bool := if matters then anyBool else pure false
+
+def anyBits (n : Nat) : Sem (Bits n) := do
+  pure (Bits.ofNat n (← anyUpTo (2 ^ n - 1)))
+
+def anyOf (first : α) (rest : List α) : Sem α := do
+  pure (rest.getD (← anyUpTo rest.length) first)
+
+def maybe (m : Sem Unit) : Sem Unit := do when (← anyBool) m
+
+/-- As `maybe`, but the answer `false` runs `m`. -/
+def maySkip (m : Sem Unit) : Sem Unit := do when (!(← anyBool)) m
+
+/-! ## How chips differ -/
+
+def shows (d : Choice) : Sem Bool := lift (Prog.shows d)
+
+/-- `shows d` if it `matters`, and otherwise false without asking. -/
+def showsIf (d : Choice) (matters : Bool) : Sem Bool := if matters then shows d else pure false
+
+/-- `shows d`, but either answer under a hypervisor, which may carry out the step itself. -/
+def showsBare (d : Choice) : Sem Bool := do
+  if (← cpu).has .hypervisor then anyBool else shows d
+
+def whenShown (d : Choice) (m : Sem Unit) : Sem Unit := do when (← shows d) m
+
+abbrev whenShownIf (d : Choice) (matters : Bool) (m : Sem Unit) : Sem Unit :=
+  when matters (whenShown d m)
+
+def unlessShown (d : Choice) (m : Sem Unit) : Sem Unit := do when (!(← shows d)) m
+
+abbrev unlessShownIf (d : Choice) (matters : Bool) (m : Sem Unit) : Sem Unit := do
+  when (!(← showsIf d matters)) m
+
+abbrev unlessShownBare (d : Choice) (m : Sem Unit) : Sem Unit := do when (!(← showsBare d)) m
+
+/-- The `usual` answer, or under `d` the opposite. -/
+def usually (d : Choice) (usual : Bool) : Sem Bool := do pure (usual != (← shows d))
+
+/-- `usually d usual` if it `matters`, and otherwise false. -/
+def usuallyIf (d : Choice) (usual matters : Bool) : Sem Bool :=
+  if matters then usually d usual else pure false
+
+/-- Whether the processor follows `q`: chips of `q.vendor` do and others do not, and the reverse
+where `q.liftedBy` is shown. -/
+@[inline] def quirk (q : Quirk) : Sem Bool := do
+  let usual := (← cpu).hasQuirk q
+  match q.liftedBy with
+  | some d => usually d usual
+  | none => pure usual
+
+def quirkIf (q : Quirk) (matters : Bool) : Sem Bool := if matters then quirk q else pure false
+
+def whenQuirk (q : Quirk) (m : Sem Unit) : Sem Unit := do when (← quirk q) m
+
+abbrev whenQuirkIf (q : Quirk) (matters : Bool) (m : Sem Unit) : Sem Unit :=
+  when matters (whenQuirk q m)
+
+/-- An undefined result as a function of the inputs: the processor's own, or any constant. -/
+def undefinedResult (u : ChipResult) (n : Nat) : Sem (List Nat → Bits n) := do
+  if ← shows (.free u) then do
+    let x ← anyBits n
+    pure fun _ => x
+  else do pure ((← cpu).result u n)
+
+/-- The processor's own value for `f`. A value that is not `ok` is replaced by `exact`. -/
+def boundedResult (f : ChipResult) (inputs : List Nat) {n : Nat} (ok : Bits n → Bool)
+    (exact : Bits n) : Sem (Bits n) := do
+  let x := (← cpu).result f n inputs
+  pure (if ok x then x else exact)
+
+/-! ## Interleaving -/
+
+/-- Two computations whose accesses may interleave under `order`. Register changes are dropped. -/
+def parUnder (order : Choice) (x : Sem α) (y : Sem β) : Sem (α × β) := do
+  lift (Prog.par order (← detach x) (← detach y))
+
+def par (x : Sem α) (y : Sem β) : Sem (α × β) := parUnder .accessesReorder x y
+
+/-- As `parUnder`, for a list. -/
+def parAllUnder (order : Choice) (ms : List (Sem α)) : Sem (List α) := do
+  lift (Prog.parAll order (← Sem.mapM detach ms))
+
+def parAll (ms : List (Sem α)) : Sem (List α) := parAllUnder .accessesReorder ms
+
+/-- Computations whose accesses may interleave, each returning its change to the registers. -/
+def parModify (changes : List (Sem (Regs → Regs))) : Sem Unit := do
+  Sem.forM modifyRegs (← parAll changes)
+
+end Sem
 end X86

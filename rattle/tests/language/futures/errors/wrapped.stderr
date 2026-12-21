@@ -1,7 +1,11 @@
-error: this type contains itself, or this `async fn` awaits itself
- --> wrapped.rt:5:1
-  |
-5 | async fn forever() {
-  | ^
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+load("//tests:defs.bzl", "program_test")
+
+program_test(
+    name = "lent",
+    optimize_too = True,
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

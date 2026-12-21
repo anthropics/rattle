@@ -1,197 +1,113 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A type whose values depend on its bounds or constants, by the member `given` of its `impl Model`.
-//!
-//! Its own definitions have no members, so they read a model as a function of that one, `X-OfGiven`. Each
-//! mention of the type applies the function.
+//! A type's values are declared before the crate's specs, and a `Model` or an `Owns` may cite those. So the
+//! declaration takes the values of each such type that it holds, after its own parameters.
 
-use super::values::locals;
-use crate::data::{Data, Meaning};
-use crate::names::{Library, Named, apply_all, logic};
-use crate::scope::{Arguments, Sort, Value};
-use crate::stating::Stated;
+use crate::Error;
+use crate::data::{Data, built_in, declared_part, types_held};
+use crate::names::{Library, Named, logic, part_name};
+use crate::scope::{Arguments, Level, Value};
 use crate::terms::{Selection, Terms};
-use crate::traits::ghost_members;
-use crate::writing::Draft;
-use crate::{Error, Feature};
 use antt::Term;
-use types::DataRef;
+use base::{ItemId, Name};
+use std::collections::{BTreeMap, BTreeSet};
+use types::{DataRef, ItemRef};
 
-pub(super) const GIVEN: &str = "given";
+/// Those of its own crate, in the order of their paths.
+pub fn described_in<'a>(ty: DataRef<'a>, described: &[ItemId]) -> Vec<ItemRef<'a>> {
+    let (mut found, mut seen, mut pending) = (BTreeMap::new(), BTreeSet::new(), vec![ty]);
+    while let Some(next) = pending.pop() {
+        for other in types_held(next) {
+            let item = other.item();
+            if item.krate() != ty.item().krate() || built_in(item.lang()).is_some() {
+                continue;
+            }
 
-impl<'a> Terms<'a> {
-    pub fn given_of_type(&mut self, ty: DataRef<'a>, at: &Arguments<'a>) -> Result<Term, Error> {
-        let given = self.draft_given(ty, at)?;
-        self.write(given)
-    }
-
-    fn draft_given(&mut self, ty: DataRef<'a>, at: &Arguments<'a>) -> Result<Draft<'a>, Error> {
-        if self.lacks_members(at) {
-            return Err(Error::Unsupported(Feature::HeldGiven));
+            if described.contains(&item.id()) {
+                found.insert(String::from(item.path().as_str()), item);
+            } else if seen.insert(item.id()) {
+                pending.push(other);
+            }
         }
-        let item = ty.item();
-        let cited = self.draft_cite(Library::Contracts, item, "given_by", at, Selection::Values)?;
-        Ok(cited.apply(self.draft_bounds(item, at)?))
+    }
+    found.values().copied().collect()
+}
+
+/// Adds a parameter for each of those.
+pub(super) fn bind_described(binders: &mut Named, held: &[ItemRef<'_>]) -> Result<(), Error> {
+    for item in held {
+        let parameters = Terms::new(*item)?.bind(Selection::Types, 0)?;
+        binders.push(
+            &part_name(item.path(), "Value"),
+            parameters.into_pis(Term::Universe(0)),
+        );
+    }
+    Ok(())
+}
+
+/// Inside such a declaration, the values of one of the crate's types, and what follows that type's arguments.
+pub(crate) fn early_values(
+    ty: DataRef<'_>,
+    levels: &[Level],
+    described: &[ItemId],
+) -> (Term, Vec<Term>) {
+    let (item, mut held) = (ty.item(), Vec::new());
+    if let Some(name) = built_in(item.lang()) {
+        return (logic(&format!("{name}-Value")), held);
+    }
+    if described.contains(&item.id()) {
+        return (parameter_for(item), held);
     }
 
-    pub(crate) fn draft_given_source(
-        &mut self,
-        ty: DataRef<'a>,
-        at: &Arguments<'a>,
-    ) -> Result<Draft<'a>, Error> {
-        let (library, selection) = (Library::Contracts, Selection::Identity);
-        let cited = self.draft_cite(library, ty.item(), "given-source", at, selection)?;
-        Ok(cited.apply(self.draft_given(ty, at)?))
+    for other in described_in(ty, described) {
+        held.push(parameter_for(other));
     }
+    let declared = Library::Values.cite(item, declared_part(item));
+    (crate::at_levels(declared, levels), held)
 }
 
 impl<'w, 'a> Data<'w, 'a> {
-    /// What its own reader gives.
-    pub(super) fn read_values(&self) -> Term {
-        self.own(if self.definition.takes_given() {
-            "OfGiven"
-        } else {
-            "Value"
-        })
-    }
-
-    /// What takes a field's own reader to that of its values, if they differ.
-    pub(super) fn given_reader(&mut self, ty: &Value<'a>) -> Result<Option<Term>, Error> {
-        let Some(it) = ty.as_data() else {
-            return Ok(None);
-        };
-        if !it.get().takes_given() {
-            return Ok(None);
+    /// What the contracts pass for one of those parameters. It is at the levels that some field gives it.
+    pub(super) fn values_of_held(&mut self, held: ItemRef<'a>) -> Result<Term, Error> {
+        let values = Library::Contracts.cite(held.path(), "Value");
+        if held.generics().levels().is_empty() {
+            return Ok(values);
         }
-        let (at, selection) = (ty.arguments(), Selection::Types);
-        let cited = self.terms.cite(Library::Contracts, it.item(), "given-read", &at, selection)?;
-        Ok(Some(cited.apply(self.terms.given_of_type(it, &at)?)))
-    }
 
-    pub(super) fn define_given(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        let Meaning::Model(description) = self.meaning else {
-            return Ok(());
-        };
-        for it in ghost_members(description.syntax) {
-            if let Some(ty) = it.ty {
-                if self.is_recursive()
-                    || self.has_levels()
-                    || super::facts::lists_facts(description.syntax)
-                    || self.terms.scope.slots_of(Sort::Witness).is_empty()
-                        && self.terms.scope.slots_of(Sort::Const).is_empty()
-                {
-                    return Err(Error::Unsupported(Feature::Given));
+        let (mut seen, mut pending) = (BTreeSet::new(), vec![(self.ty, self.terms.scope.own())]);
+        while let Some((ty, at)) = pending.pop() {
+            for part in self.held_by_fields(ty, &at)? {
+                let Some(other) = part.as_data() else {
+                    continue;
+                };
+                if other.id() == held.id() {
+                    return Ok(crate::at_levels(values, &part.arguments().levels));
                 }
-                self.define_given_types(description.snippet_over_types(ty), stated)?;
-                self.define_given_by(super::member(description, GIVEN)?, stated)?;
-                self.define_given_makers(stated)?;
-                self.define_given_reader(stated)?;
-                self.define_given_source(stated)?;
+                if other.item().krate() == held.krate() && seen.insert(other.id()) {
+                    pending.push((other, part.arguments()));
+                }
             }
         }
-        Ok(())
+        Ok(values)
     }
 
-    fn define_part(&self, stated: &mut Stated, part: &str, binders: Named, ty: Term, body: Term) {
-        self.written
-            .define(stated, Library::Contracts, part, binders, ty, body);
-    }
-
-    /// A part at its type parameters, which are the variables from `first` on.
-    fn at_types(&self, part: &str, first: usize) -> Term {
-        apply_all(self.own(part), locals(first, self.type_slots().len()))
-    }
-
-    fn define_given_types(&mut self, ty: Term, stated: &mut Stated) -> Result<(), Error> {
-        let binders = self.terms.bind(Selection::Types, 0)?;
-        self.define_part(stated, "Given", binders, Term::Universe(0), ty);
-
-        let binders = self.terms.bind(Selection::Types, 0)?;
-        let function = Term::pi("_", self.at_types("Given", 0), self.at_types("Value", 0));
-        self.define_part(stated, "OfGiven", binders, Term::Universe(0), function);
-        Ok(())
-    }
-
-    fn define_given_by(&mut self, value: Term, stated: &mut Stated) -> Result<(), Error> {
-        let binders = self.bounds_binders()?;
-        let body = self.bounds_by_name(binders.len())?.into_lets(value);
-
-        let (mut ty, mut variable) = (self.own("Given"), 0usize);
-        for slot in self.terms.scope.slots() {
-            if slot.sort == Sort::Type {
-                ty = ty.apply(Term::Local(variable));
+    fn held_by_fields(
+        &mut self,
+        ty: DataRef<'a>,
+        at: &Arguments<'a>,
+    ) -> Result<Vec<Value<'a>>, Error> {
+        let mut all = Vec::new();
+        for (_, fields) in ty.variants() {
+            for field in &fields {
+                let value = self.terms.scope.evaluate(*field, at)?;
+                all.append(&mut self.held_types(&value));
             }
-            variable = variable.saturating_add(Selection::Values.has(slot.sort) as usize);
         }
-        self.define_part(stated, "given_by", binders, ty, body);
-        Ok(())
+        Ok(all)
     }
+}
 
-    /// `X-given-make-V T .. given fields ..`
-    fn define_given_makers(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        for (variant, typed) in self.ty.variants_with_fields() {
-            let mut binders = self.terms.bind(Selection::Types, 0)?;
-            let (given, fields) = (binders.len(), self.field_binders(&typed)?);
-            binders.push("Self-given", self.at_types("Given", 0));
-
-            let make = self.at_types(&format!("make-{}", variant.name()), 0);
-            let made = apply_all(make, locals(binders.len(), fields.len()));
-            let body = fields.lambdas(made.apply(Term::Local(given)));
-            let ty = fields.into_pis(self.at_types("Value", 0));
-            let part = format!("given-make-{}", variant.name());
-            self.define_part(stated, &part, binders, ty, body);
-        }
-        Ok(())
-    }
-
-    /// `X-given-read T .. given read`, where `read` is its own reader.
-    fn define_given_reader(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        let mut binders = self.terms.bind(Selection::Types, 0)?;
-        let given = binders.len();
-        binders.push("Self-given", self.at_types("Given", 0));
-        let read = binders.len();
-        binders.push(
-            "Self-read",
-            logic("Reader").apply(self.at_types("OfGiven", 0)),
-        );
-
-        let value = Term::Local(read)
-            .apply(Term::Local(binders.len()))
-            .apply(Term::Local(given));
-        let ty = logic("Reader").apply(self.at_types("Value", 0));
-        self.define_part(stated, "given-read", binders, ty, Term::lambda("_", value));
-        Ok(())
-    }
-
-    /// It takes what `X-source` does, and then the member.
-    fn define_given_source(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        let mut binders = Named::new()
-            .with("the-declarations", logic("Declarations"))
-            .then(self.terms.bind(Selection::Identity, 1)?);
-        let given = binders.len();
-        binders.push("Self-given", self.at_sources("Given"));
-
-        let own = apply_all(self.own("source"), locals(0, given));
-        let reader = self
-            .at_sources("given-read")
-            .apply(Term::Local(given))
-            .apply(Term::project(own, "decode").apply(Term::Local(binders.len())));
-        let own = apply_all(self.own("source"), locals(0, given));
-        let source = Named::new()
-            .with("name", Term::project(own, "name"))
-            .with("Value", self.at_sources("Value"))
-            .with("decode", Term::lambda("the-ends", reader))
-            .into_record();
-        self.define_part(stated, "given-source", binders, logic("SourceType"), source);
-        Ok(())
-    }
-
-    fn at_sources(&self, part: &str) -> Term {
-        let mut term = self.own(part);
-        for slot in &self.type_slots() {
-            term = term.apply(Term::project(self.terms.variable(slot), "Value"));
-        }
-        term
-    }
+fn parameter_for(item: ItemRef<'_>) -> Term {
+    Term::Variable(Name::new(&part_name(item.path(), "Value")))
 }

@@ -1,13 +1,14 @@
-error: `&T` has no method `Seebhcikjkmmjegne` in scope
-  --> colliding_members.rt:14:30
-   |
-14 | fn by_call<T: Tr>(t: &T) { t.Seebhcikjkmmjegne() }
-   |                              ^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this type or trait has no member `Seebhcikjkmmjegne`
-  --> colliding_members.rt:16:32
-   |
-16 | fn by_path<T: Tr>(t: &T) { Tr::Seebhcikjkmmjegne(t) }
-   |                                ^^^^^^^^^^^^^^^^^
+// In the crate `app`, these two methods have one id inside the impl.
+trait Tr {
+    fn Shbnghejhimndfpjf(&self) -> u8 { 1 }
+    fn Sadbejgojopkoamdm(&self) -> u8;
+}
 
-found 2 errors
+impl Tr for u8 {
+    fn Sadbejgojopkoamdm(&self) -> u8 { 2 }
+}
+
+fn main() -> u8 { 0u8.Shbnghejhimndfpjf() }

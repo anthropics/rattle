@@ -2,44 +2,49 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Lists {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Loans {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod NoteList
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.flat.crate.given {𝓁} as goal
-from Rattle.flat.specs.Internal.Aggregates use Fields
-from Rattle.flat.specs.Internal.Code.Entries use GoesOn
-from Rattle.flat.specs.Internal.Code.Reading use both
-from Rattle.flat.specs.Internal.Code.Sized use KeepsValues
-from Rattle.flat.specs.Internal.Flow use KeepsFlow
-from Rattle.flat.specs.Lemmas.Readers.Code.Constructing.Operands use ListsFields
-from Rattle.flat.specs.Lemmas.Readers.Code.Listing use ListsSome
+from Rattle.flat.specs.Internal.Code.Loans use IsOpenIn, OnlyNotes
+from Rattle.flat.specs.Internal.Code.Reading use IsAbout, Source, both, frame_in
+from Rattle.flat.specs.Internal.Code.Sized use AreNoted, row_total
+from Rattle.flat.specs.Internal.Existing use ScopeExists
+from Rattle.flat.specs.Lemmas.Readers.Code.Uses use HasUses, IsSparedTo
 use Rattle.goal_lemmas.specs.LargeLoops as loops
+from native.List use length
 
-abbrev pub from_code-lists-arguments : goal.from_code-lists-arguments-given {1}
-from_code-lists-arguments = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          meaning :
-              ListsSome (both now.args.r.old now.args.s.old) (both now.r.old now.s.old)
-                now.args.position now.index-initial (index-at - now.index-initial);
-          flows : KeepsFlow now.args.r.old.l.b now.r.old.l.b;
-          exists : GoesOn now.args.r.old now.r.old;
-          same : KeepsValues now.args.r.old now.args.s.old now.r.old now.s.old;
-        };
+abbrev pub from_code-loans-is_left_alone : goal.from_code-loans-is_left_alone-given {1}
+from_code-loans-is_left_alone = record {
+  loop-later = λ now.
+      loops.Ranged now.later-initial (λ at. now.later-initial ≤ now.later-end → at ≤ now.later-end)
+        now.later
+        λ later-at.
+          (source : Source)
+          → IsAbout source (both now.args.r.old now.args.s.now)
+          → now.last ≤ length (frame_in source).listing
+          → IsSparedTo source now.args.r.old now.args.is_shared now.args.position later-at;
 }
 
-abbrev pub from_code-lists-construct : goal.from_code-lists-construct-given {1}
-from_code-lists-construct = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
+abbrev pub from_code-loans-is_open : goal.from_code-loans-is_open-given {0}
+from_code-loans-is_open = record {
+  loop-scope = λ now. record {
+    meaning : IsOpenIn now.b.now now.scope;
+    exists : ScopeExists now.b.now now.scope;
+  };
+}
+
+abbrev pub from_code-loans-note_all_uses : goal.from_code-loans-note_all_uses-given {1}
+from_code-loans-note_all_uses = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. record {
           meaning :
-              (entries : Fields) × ListsFields (both now.args.r.old now.args.s.old) now.it
-                now.position (both now.r.old now.s.old) entries index-at now.is_lent;
-          flows : KeepsFlow now.args.r.old.l.b now.r.old.l.b;
-          exists : GoesOn now.args.r.old now.r.old;
-          same : KeepsValues now.args.r.old now.args.s.old now.r.old now.s.old;
+              OnlyNotes now.args.r.old now.r.old
+              × ((source : Source)
+                  → IsAbout source (both now.args.r.old now.args.s.now)
+                  → HasUses (frame_in source) now.r.old.own.last_uses position-at);
+          same : AreNoted now.r.old.own.last_uses (row_total now.args.r.old);
         };
 }

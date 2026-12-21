@@ -1,13 +1,16 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! If C ends `main`'s thread, the process lives until its other thread ends.
+load("//tests:defs.bzl", "program_test")
 
-unsafe extern "C" {
-    safe fn end_this_thread();
-}
-
-fn main() -> u8 {
-    end_this_thread();
-    1
-}
+program_test(
+    name = "overflow",
+    cc_deps = [],
+    interpret = False,
+    proved = False,
+    status = 139,  # SIGSEGV
+    deps = [
+        "//library/std",
+        "//tests/ffi/probes",
+    ],
+)

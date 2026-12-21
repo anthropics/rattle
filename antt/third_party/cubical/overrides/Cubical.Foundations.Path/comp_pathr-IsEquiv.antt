@@ -2,49 +2,41 @@
 
 from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev
 from cubical.Cubical.Foundations.Prelude use ◌∙◌, cong, refl, sym
-from cubical.Cubical.Foundations.Isomorphism use Iso, Iso-to_IsEquiv
-from cubical.Cubical.Foundations.GroupoidLaws use assoc, r_cancel, r_unit
-from cubical.Agda.Builtin.Cubical.Equiv use IsEquiv
+from cubical.Cubical.Foundations.GroupoidLaws use assoc, l_cancel, r_unit
 
--- Agda's retraction is comp_pathr_cancel (sym p), which needs sym (sym p) = p; here
--- (q ∙ p) ∙ sym p ≡ q is by the groupoid laws, the section is comp_pathr_cancel p as in Agda.
-abbrev pub comp_pathr-IsEquiv {ℓ} :
+-- Agda proves this with a 2-dimensional filler over doubleComp-faces (a system used outside a
+-- composition, which does not translate); by the groupoid laws instead: reassociate, cancel
+-- sym p ∙ p, drop the unit.
+abbrev pub comp_pathr_cancel {ℓ} :
     {A : Type ℓ}
-    → {x : A} → {y : A} → {z : A} → (p : ◌≡◌ {ℓ} {A = A} y z)
-    → IsEquiv {ℓ, ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} {B = ◌≡◌ {ℓ} {A = A} x z}
-        (λ q. ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} q p)
-comp_pathr-IsEquiv {A = A} {x = x} {y = y} {z = z} p =
-    Iso-to_IsEquiv {ℓ, ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} {B = ◌≡◌ {ℓ} {A = A} x z} record {
-      fun = λ q. ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} (q) (p);
-      inv = λ r. ◌∙◌ {ℓ} {A = A} {x = x} {y = z} {z = y} (r) (sym {ℓ} {A = A} {x = y} {y = z} (p));
-      right_inv = λ r. comp_pathr_cancel {ℓ} {A = A} {x = x} {y = z} {z = y} p r;
-      left_inv = λ q.
-          ◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y}
-            {x = ◌∙◌ {ℓ} {A = A} {x = x} {y = z} {z = y}
-              (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} (q) (p))
-              (sym {ℓ} {A = A} {x = y} {y = z} (p))}
-            {y = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q)
-              (◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = y} (p) (sym {ℓ} {A = A} {x = y} {y = z} (p)))}
-            {z = q}
-            (sym {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y}
-              {x = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q)
-                (◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = y} (p) (sym {ℓ} {A = A} {x = y} {y = z} (p)))}
-              {y = ◌∙◌ {ℓ} {A = A} {x = x} {y = z} {z = y}
-                (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} (q) (p))
-                (sym {ℓ} {A = A} {x = y} {y = z} (p))}
-              (assoc {ℓ} {A = A} {x = x} {y = y} {z = z} {w = y} q p
-                (sym {ℓ} {A = A} {x = y} {y = z} (p))))
-            (◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y}
-              {x = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q)
-                (◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = y} (p) (sym {ℓ} {A = A} {x = y} {y = z} (p)))}
-              {y = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q) (refl {ℓ} {A = A} {x = y})} {z = q}
-              (cong {ℓ, ℓ} {A = ◌≡◌ {ℓ} {A = A} y y} {B = λ u'. ◌≡◌ {ℓ} {A = A} x y}
-                {x = ◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = y} (p)
-                  (sym {ℓ} {A = A} {x = y} {y = z} (p))}
-                {y = refl {ℓ} {A = A} {x = y}}
-                (λ u'. ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q) (u'))
-                (r_cancel {ℓ} {A = A} {x = y} {y = z} p))
-              (sym {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} {x = q}
-                {y = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q) (refl {ℓ} {A = A} {x = y})}
-                (r_unit {ℓ} {A = A} {x = x} {y = y} q)));
-    }
+    → {x : A} → {y : A} → {z : A} → (p : ◌≡◌ {ℓ} {A = A} z y) → (q : ◌≡◌ {ℓ} {A = A} x y)
+    → ◌≡◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y}
+        (◌∙◌ {ℓ} {A = A} {x = x} {y = z} {z = y}
+          (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} q (sym {ℓ} {A = A} {x = z} {y = y} p))
+          p)
+        q
+comp_pathr_cancel {A = A} {x = x} {y = y} {z = z} p q =
+    ◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y}
+      {x = ◌∙◌ {ℓ} {A = A} {x = x} {y = z} {z = y}
+        (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} (q) (sym {ℓ} {A = A} {x = z} {y = y} (p))) (p)}
+      {y = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q)
+        (◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = y} (sym {ℓ} {A = A} {x = z} {y = y} (p)) (p))}
+      {z = q}
+      (sym {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y}
+        {x = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q)
+          (◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = y} (sym {ℓ} {A = A} {x = z} {y = y} (p)) (p))}
+        {y = ◌∙◌ {ℓ} {A = A} {x = x} {y = z} {z = y}
+          (◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = z} (q) (sym {ℓ} {A = A} {x = z} {y = y} (p))) (p)}
+        (assoc {ℓ} {A = A} {x = x} {y = y} {z = z} {w = y} q (sym {ℓ} {A = A} {x = z} {y = y} (p))
+          p))
+      (◌∙◌ {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y}
+        {x = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q)
+          (◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = y} (sym {ℓ} {A = A} {x = z} {y = y} (p)) (p))}
+        {y = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q) (refl {ℓ} {A = A} {x = y})} {z = q}
+        (cong {ℓ, ℓ} {A = ◌≡◌ {ℓ} {A = A} y y} {B = λ u'. ◌≡◌ {ℓ} {A = A} x y}
+          {x = ◌∙◌ {ℓ} {A = A} {x = y} {y = z} {z = y} (sym {ℓ} {A = A} {x = z} {y = y} (p)) (p)}
+          {y = refl {ℓ} {A = A} {x = y}} (λ u'. ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q) (u'))
+          (l_cancel {ℓ} {A = A} {x = z} {y = y} p))
+        (sym {ℓ} {A = ◌≡◌ {ℓ} {A = A} x y} {x = q}
+          {y = ◌∙◌ {ℓ} {A = A} {x = x} {y = y} {z = y} (q) (refl {ℓ} {A = A} {x = y})}
+          (r_unit {ℓ} {A = A} {x = x} {y = y} q)))

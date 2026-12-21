@@ -1,13 +1,25 @@
-gcd leaves 0
-rotate leaves 0
-factorial leaves 0
-fibonacci leaves 1
-count_down leaves 0
-either leaves 0
-from_a_loop leaves 0
-shared leaves 0
-dynamic leaves 1
-in_arms leaves 0
-length leaves 0
-lending stays
-subtracting stays
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:antt.bzl", "antt_library")
+
+antt_library(
+    name = "tests",
+    deps = [
+        "//compiler/backend/abi/tables/model",
+        "//compiler/backend/passes/common/theory",
+        "//compiler/backend/passes/common/theory/tests",
+        "//compiler/backend/passes/recursion/theory",
+        "//compiler/backend/refinement/behavior",
+        "//logic/guarantees",
+        "//logic/linux/calls",
+        "//logic/semantics/denotation",
+        "//logic/semantics/ieee",
+        "//logic/semantics/integers",
+        "//logic/semantics/language",
+        "//logic/semantics/machine",
+        "//logic/semantics/machine/tests",
+        "//logic/semantics/memory",
+        "//logic/semantics/trees",
+    ],
+)

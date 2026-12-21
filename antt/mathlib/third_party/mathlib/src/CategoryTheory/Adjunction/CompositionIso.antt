@@ -1,335 +1,478 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2021 Adam Topaz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Adam Topaz
 -- Modified by Anthropic, 2026-12-13
 --
--- # Compatibilities for left adjoints from compatibilities satisfied by right adjoints
+-- # Adjunctions involving evaluation
 --
--- In this file, given isomorphisms between compositions of right adjoint functors,
--- we obtain isomorphisms between the corresponding compositions of the left adjoint functors,
--- and show that the left adjoint functors satisfy properties similar to the left/right
--- unitality and the associativity of pseudofunctors if the right adjoint functors
--- satisfy the corresponding properties.
---
--- This is used in `mathlib.Algebra.Category.ModuleCat.Presheaf.Pullback` to study
--- the behavior with respect to composition of the pullback functors on presheaves
--- of modules, by reducing these definitions and properties to the (obvious) case of the
--- pushforward functors. Similar results are obtained for sheaves of modules
--- in `mathlib.Algebra.Category.ModuleCat.Sheaf.PullbackContinuous`.
+-- We show that evaluation of functors has adjoints, given the existence of (co)products.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-from mathlib.CategoryTheory.Adjunction.Mates use
-    conjugate-Iso-Equiv, conjugate-Iso-Equiv_symm_apply_hom, conjugate-Iso-Equiv_symm_apply_inv,
-    conjugate_equiv, conjugate_equiv-associator-hom, conjugate_equiv-comp,
-    conjugate_equiv-whisker_left, conjugate_equiv-whisker_right, conjugate_equiv_symm_apply_app,
-    mate_equiv
+use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EpiMono use IsSplitMono-mono, IsSplitMono-of_iso
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.Functor.EpiMono use
+    Functor-preserves_epimorphisms_of_is_left_adjoint,
+    Functor-preserves_monomorphisms_of_is_right_adjoint
+from mathlib.CategoryTheory.Limits.Shapes.Products use
+    HasCoproduct-of, HasCoproductsOfShape, HasProduct-of, HasProductsOfShape, ∏ᶜ⟨◌⟩, ∐⟨◌⟩
+use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
+use mathlib.CategoryTheory.Limits.Shapes.Products.Fan
+from mathlib.CategoryTheory.Products.Basic use evaluation
 from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, fun_ext, obtain, refl, sym, Π_encodes, ⇓, ≡_mere, ◌∙◌, ◌≡◌, ⟦◌⟧
+    Coded, El-encodes, ap, enc, fun_ext, in_all, in_all₃, in_eq, in_ex, law, out_eq, refl, sym,
+    Π_encodes, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
-    Functor-coded, Iso-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, cancel_Mono, 𝟭, ◌$₁◌, ◌≅ᶠ◌,
-    ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟹◌, ◌⥤◌
-pub mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      comp, comp-counit-app, comp-unit-app, counit_naturality, left_triangle_components,
-      left_triangle_components_assoc
-  unfoldable pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use id
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Discrete,
+    Discrete-coded, Epi, Functor-category, Functor-coded, HasColimit-encodes, HasLimit-encodes,
+    Mono, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, colimit-ι-desc,
+    colimit-ι-desc_assoc, discrete_category, get_colimit_cocone,
+    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, limit-lift,
+    limit-lift-π, limit-lift-π_assoc, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use
-      congr_map, map-comp, map-comp_assoc, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use
-      associator, left_unitor, left_unitor-hom-app, right_unitor, right_unitor-inv-app
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      iso_whisker_left, iso_whisker_right, whisker_left, whisker_right
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use
-      ext, hom-inv-id, hom-inv-id_assoc, inv-hom-id, is_iso_hom, symm
-  unfoldable pub from mathlib.CategoryTheory.HomCongr.Iso use hom_congr
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsLeftAdjoint, IsRightAdjoint
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id, mk
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_epi, map_mono
 
-pub mod Adjunction where
-  mod _ {ℓ κ} {C₀ : Type ℓ} ⦃cC₀ : Coded C₀⦄ ⦃𝒞₀ : Category {ℓ, κ} C₀⦄ {F G : 𝒞₀ ⥤ 𝒞₀} (adj : F ⊣ G)
-      (e : G ≅ᶠ 𝟭 𝒞₀) where
-    -- If a right adjoint functor is isomorphic to the identity functor,
-    -- so is the left adjoint.
-    unfoldable pub left_adjoint_id_iso : F ≅ᶠ 𝟭 𝒞₀
-    left_adjoint_id_iso = ⟦ Equiv.symm (conjugate-Iso-Equiv (id 𝒞₀) adj) ⟧ (Iso.symm e)
+  pub mod IsLeftAdjoint where
+    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsLeftAdjoint use mk
 
-    pub left_adjoint_id_iso-inv-app :
-        (X : C₀) → (⇓ left_adjoint_id_iso.inv).app X ≡ (⇓ adj.unit).app X ≫ (⇓ e.hom).app (F.obj X)
-    unfolding left_adjoint_id_iso id CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.trans
-        Iso.hom_congr conjugate-Iso-Equiv conjugate_equiv mate_equiv
-    left_adjoint_id_iso-inv-app X =
-        simp (Category.comp-id {obj = C₀}, Category.id-comp {obj = C₀}) refl
+  pub mod IsRightAdjoint where
+    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsRightAdjoint use mk
 
-    pub left_adjoint_id_iso-hom-app :
-        (X : C₀) → (⇓ left_adjoint_id_iso.hom).app X ≡ F $₁ (⇓ e.inv).app X ≫ (⇓ adj.counit).app X
-    unfolding left_adjoint_id_iso id CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.trans
-        Iso.hom_congr conjugate-Iso-Equiv conjugate_equiv mate_equiv
-    left_adjoint_id_iso-hom-app X =
-        simp (Functor.map-id, Category.comp-id {obj = C₀}, Category.id-comp {obj = C₀})
+mod Limits where
+  pub mod Pi where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use hom_ext, lift, lift-π, π
 
-    pub conjugate_equiv-left_adjoint_id_iso-hom :
-        ⟦ conjugate_equiv (id 𝒞₀) adj ⟧ left_adjoint_id_iso.hom ≡ e.inv
-    unfolding left_adjoint_id_iso
-    conjugate_equiv-left_adjoint_id_iso-hom =
-        rw (conjugate-Iso-Equiv_symm_apply_hom, Equiv.apply_symm_apply)
+  pub mod Sigma where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
+        desc, hom_ext, ι, ι-comp-desc, ι-comp-desc_assoc
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C₀ : Type ℓ₁} ⦃cC₀ : Coded C₀⦄ {C₁ : Type ℓ₂} ⦃cC₁ : Coded C₁⦄
-      {C₂ : Type ℓ₃} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₀ : Category {ℓ₁, ℓ₄} C₀⦄ ⦃𝒞₁ : Category {ℓ₂, ℓ₅} C₁⦄
-      ⦃𝒞₂ : Category {ℓ₃, ℓ₆} C₂⦄ {F₀₁ : 𝒞₀ ⥤ 𝒞₁} {F₁₂ : 𝒞₁ ⥤ 𝒞₂} {F₀₂ : 𝒞₀ ⥤ 𝒞₂} {G₁₀ : 𝒞₁ ⥤ 𝒞₀}
-      {G₂₁ : 𝒞₂ ⥤ 𝒞₁} {G₂₀ : 𝒞₂ ⥤ 𝒞₀} (adj₀₁ : F₀₁ ⊣ G₁₀) (adj₁₂ : F₁₂ ⊣ G₂₁)
-      (adj₀₂ : F₀₂ ⊣ G₂₀) where
-    -- A natural transformation `G₂₀ ⟶ G₂₁ ⋙ G₁₀` involving right adjoint functors
-    -- induces a natural transformation `F₀₁ ⋙ F₁₂ ⟶ F₀₂` between the corresponding
-    -- left adjoint functors.
-    unfoldable pub left_adjoint_comp_nat_trans : (τ₀₁₂ : G₂₀ ⟹ G₂₁ ⋙ G₁₀) → F₀₁ ⋙ F₁₂ ⟹ F₀₂
-    left_adjoint_comp_nat_trans τ₀₁₂ =
-        ⟦ Equiv.symm (conjugate_equiv adj₀₂ (comp adj₀₁ adj₁₂)) ⟧ τ₀₁₂
+pub mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use
+      Epi-of_Epi-app, Mono-of_Mono-app, comp-app, ext', id-app
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
 
-    pub left_adjoint_comp_nat_trans-app : (τ₀₁₂ : G₂₀ ⟹ G₂₁ ⋙ G₁₀) (X : C₀)
-        → (⇓ (left_adjoint_comp_nat_trans τ₀₁₂)).app X
-          ≡ F₁₂ $₁ F₀₁ $₁ (⇓ adj₀₂.unit).app X
-            ≫ F₁₂ $₁ F₀₁ $₁ (⇓ τ₀₁₂).app (F₀₂.obj X)
-            ≫ F₁₂ $₁ (⇓ adj₀₁.counit).app (G₂₁.obj (F₀₂.obj X))
-            ≫ (⇓ adj₁₂.counit).app (F₀₂.obj X)
-    unfolding left_adjoint_comp_nat_trans CategoryStruct-comp DFunLike.coe Equiv.trans Iso.hom_congr
-        conjugate_equiv mate_equiv
-    left_adjoint_comp_nat_trans-app τ₀₁₂ X = simp (Functor.map-id, Category.comp-id {obj = C₀},
-        Category.comp-id {obj = C₂}, Category.id-comp {obj = C₀}, Category.id-comp {obj = C₂},
-        comp-counit-app)
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-    -- A natural isomorphism `G₂₁ ⋙ G₁₀ ≅ G₂₀` involving right adjoint functors
-    -- induces a natural isomorphism `F₀₁ ⋙ F₁₂ ≅ F₀₂` between the corresponding
-    -- left adjoint functors.
-    unfoldable pub left_adjoint_comp_iso : (e₀₁₂ : G₂₁ ⋙ G₁₀ ≅ᶠ G₂₀) → F₀₁ ⋙ F₁₂ ≅ᶠ F₀₂
-    left_adjoint_comp_iso e₀₁₂ =
-        ⟦ Equiv.symm (conjugate-Iso-Equiv adj₀₂ (comp adj₀₁ adj₁₂)) ⟧ (Iso.symm e₀₁₂)
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  -- The left adjoint of evaluation.
+  abbrev pub evaluation_left_adjoint {κ μ ν} :
+      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D)
+      ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C)
+      → 𝒟 ⥤ 𝒞 ⥤ᶜ 𝒟
+  evaluation_left_adjoint 𝒞 𝒟 c =
+      let instance i𝒞 = 𝒞 in
+      let instance i𝒟 = 𝒟 in
+      record {
+        obj = λ d. record {
+          obj = λ t. ∐⟨ 𝒟 ⟩ λ (_ : c ⟶⟨ 𝒞 ⟩ t). d;
+          map = λ X _ f. Limits.Sigma.desc λ (g : c ⟶⟨ 𝒞 ⟩ X). Limits.Sigma.ι 𝒟 (λ _. d) (g ≫ f);
+          map_id' =
+              unfold law in
+              λ X. in_eq (
+                Limits.Sigma.hom_ext _ _ λ b.
+                  Limits.Sigma.ι-comp-desc _ b
+                  ∙ ap (Limits.Sigma.ι 𝒟 λ _. d) (Category.comp-id b)
+                  ∙ sym (Category.comp-id _));
+          map_comp' =
+              unfold law in
+              λ X Y Z f g. in_eq (
+                Limits.Sigma.hom_ext _ _ λ b.
+                  Limits.Sigma.ι-comp-desc _ b
+                  ∙ ap (Limits.Sigma.ι 𝒟 λ _. d) (sym (Category.assoc b f g))
+                  ∙ sym (
+                      Limits.Sigma.ι-comp-desc_assoc _ b _
+                      ∙ Limits.Sigma.ι-comp-desc {f = λ _. d} _ (b ≫ f)));
+        };
+        map = λ d₁ d₂ f. record {
+          out = record {
+            app = λ x. Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ x). f ≫ Limits.Sigma.ι 𝒟 (λ _. d₂) h;
+            naturality' =
+                unfold law in
+                in_all₃ λ X Y f'. in_eq (
+                  Limits.Sigma.hom_ext _ _ λ b.
+                    Limits.Sigma.ι-comp-desc_assoc _ b _
+                    ∙ Limits.Sigma.ι-comp-desc {f = λ _. d₁} _ (b ≫ f')
+                    ∙ sym (
+                        Limits.Sigma.ι-comp-desc_assoc _ b _
+                        ∙ Category.assoc _ _ _
+                        ∙ ap (f ≫◌) (Limits.Sigma.ι-comp-desc _ b)));
+          };
+        };
+        map_id' =
+            unfold law in
+            λ d. in_eq (NatTrans.ext' (
+                fun_ext λ t. rw NatTrans.id-app (
+                  Limits.Sigma.hom_ext _ _ λ b.
+                    Limits.Sigma.ι-comp-desc _ b ∙ Category.id-comp _ ∙ sym (Category.comp-id _))));
+        map_comp' =
+            unfold law in
+            λ X Y Z f g. in_eq (NatTrans.ext' (
+                fun_ext λ t. rw NatTrans.comp-app (
+                  Limits.Sigma.hom_ext _ _ λ b.
+                    Limits.Sigma.ι-comp-desc _ b
+                    ∙ Category.assoc f g _
+                    ∙ sym (
+                        Limits.Sigma.ι-comp-desc_assoc _ b _
+                        ∙ Category.assoc _ _ _
+                        ∙ ap (f ≫◌) (Limits.Sigma.ι-comp-desc _ b)))));
+      }
 
-    pub left_adjoint_comp_iso-hom-app : (e₀₁₂ : G₂₁ ⋙ G₁₀ ≅ᶠ G₂₀) (X : C₀)
-        → (⇓ (left_adjoint_comp_iso e₀₁₂).hom).app X
-          ≡ F₁₂ $₁ F₀₁ $₁ (⇓ adj₀₂.unit).app X
-            ≫ F₁₂ $₁ F₀₁ $₁ (⇓ e₀₁₂.inv).app (F₀₂.obj X)
-            ≫ F₁₂ $₁ (⇓ adj₀₁.counit).app (G₂₁.obj (F₀₂.obj X))
-            ≫ (⇓ adj₁₂.counit).app (F₀₂.obj X)
-    unfolding left_adjoint_comp_iso CategoryStruct-comp DFunLike.coe Equiv.trans Iso.hom_congr
-        conjugate-Iso-Equiv conjugate_equiv mate_equiv
-    left_adjoint_comp_iso-hom-app e₀₁₂ X = simp (Functor.map-id, Category.comp-id {obj = C₀},
-        Category.comp-id {obj = C₂}, Category.id-comp {obj = C₀}, Category.id-comp {obj = C₂},
-        comp-counit-app)
+  mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
+      ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
+    pub evaluation_left_adjoint-map-app : {x d₂ : D} (f : x ⟶⟨ 𝒟 ⟩ d₂) (y : C)
+        → (⇓ (evaluation_left_adjoint 𝒞 𝒟 c $₁ f)).app y
+          ≡ Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ y). f ≫ Limits.Sigma.ι 𝒟 (λ _. d₂) h
+    evaluation_left_adjoint-map-app f y = refl
 
-    pub left_adjoint_comp_iso-inv-app : (e₀₁₂ : G₂₁ ⋙ G₁₀ ≅ᶠ G₂₀) (X : C₀)
-        → (⇓ (left_adjoint_comp_iso e₀₁₂).inv).app X
-          ≡ F₀₂ $₁ (⇓ adj₀₁.unit).app X
-            ≫ F₀₂ $₁ G₁₀ $₁ (⇓ adj₁₂.unit).app (F₀₁.obj X)
-            ≫ F₀₂ $₁ (⇓ e₀₁₂.hom).app (F₁₂.obj (F₀₁.obj X))
-            ≫ (⇓ adj₀₂.counit).app (F₁₂.obj (F₀₁.obj X))
-    unfolding left_adjoint_comp_iso
-    left_adjoint_comp_iso-inv-app e₀₁₂ X =
-        rw (conjugate-Iso-Equiv_symm_apply_inv adj₀₂ (comp adj₀₁ adj₁₂) (Iso.symm e₀₁₂),
-          conjugate_equiv_symm_apply_app (comp adj₀₁ adj₁₂) adj₀₂ (Iso.symm e₀₁₂).inv X,
-          comp-unit-app adj₀₁ adj₁₂ X, Functor.map-comp F₀₂, Category.assoc)
+    pub evaluation_left_adjoint-obj-map : (d : D) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → (evaluation_left_adjoint 𝒞 𝒟 c).obj d $₁ f
+          ≡ Limits.Sigma.desc λ (g : c ⟶⟨ 𝒞 ⟩ X). Limits.Sigma.ι 𝒟 (λ _. d) (g ≫ f)
+    evaluation_left_adjoint-obj-map d f = refl
 
-    pub left_adjoint_comp_iso-hom : (e₀₁₂ : G₂₁ ⋙ G₁₀ ≅ᶠ G₂₀)
-        → (left_adjoint_comp_iso e₀₁₂).hom ≡ left_adjoint_comp_nat_trans e₀₁₂.inv
-    unfolding left_adjoint_comp_iso left_adjoint_comp_nat_trans DFunLike.coe conjugate-Iso-Equiv
-        conjugate_equiv
-    left_adjoint_comp_iso-hom e₀₁₂ = refl
+    pub evaluation_left_adjoint-obj-obj : (d : D) (t : C)
+        → ((evaluation_left_adjoint 𝒞 𝒟 c).obj d).obj t ≡ ∐⟨ 𝒟 ⟩ λ (_ : c ⟶⟨ 𝒞 ⟩ t). d
+    evaluation_left_adjoint-obj-obj d t = refl
 
-    pub conjugate_equiv-left_adjoint_comp_iso-inv : (e₀₁₂ : G₂₁ ⋙ G₁₀ ≅ᶠ G₂₀)
-        → ⟦ conjugate_equiv (comp adj₀₁ adj₁₂) adj₀₂ ⟧ (left_adjoint_comp_iso e₀₁₂).inv ≡ e₀₁₂.hom
-    unfolding left_adjoint_comp_iso
-    conjugate_equiv-left_adjoint_comp_iso-inv e₀₁₂ =
-        rw (conjugate-Iso-Equiv_symm_apply_inv, Equiv.apply_symm_apply)
+  -- The adjunction showing that evaluation is a right adjoint.
+  unfoldable pub evaluation_adjunction_right {κ μ ν} :
+      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D)
+      ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C)
+      → evaluation_left_adjoint 𝒞 𝒟 c ⊣ (evaluation 𝒞 𝒟).obj c
+  unfolding CategoryStruct-comp DFunLike.coe
+  evaluation_adjunction_right 𝒞 {D} ⦃cD⦄ 𝒟 ⦃cosD⦄ c =
+      let instance i𝒞 = 𝒞 in
+      let instance i𝒟 = 𝒟 in
+      Adjunction.mk_of_hom_equiv (record {
+        hom_equiv = λ d F.
+            Equiv.mk (λ f. Limits.Sigma.ι 𝒟 (λ _. d) (𝟙⟨ 𝒞 ⟩ c) ≫ (⇓ f).app c)
+              (λ f. ⇑ (record {
+                app = λ x. Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ x). f ≫ F $₁ h;
+                naturality' =
+                    enc
+                      {P = (X Y : C) (f' : X ⟶⟨ 𝒞 ⟩ Y)
+                        → (evaluation_left_adjoint 𝒞 𝒟 c).obj d $₁ f'
+                            ≫ Limits.Sigma.desc ⦃𝒞 = 𝒟⦄ (λ (h : c ⟶⟨ 𝒞 ⟩ Y). f ≫ F $₁ h)
+                          ≐ Limits.Sigma.desc (λ (h : c ⟶⟨ 𝒞 ⟩ X). f ≫ F $₁ h) ≫ F $₁ f'}
+                      λ X Y f'. in_eq (
+                        Limits.Sigma.hom_ext _ _ λ _.
+                          simp (colimit-ι-desc_assoc {J = Discrete (c ⟶⟨ 𝒞 ⟩ X)} {C = D},
+                              colimit-ι-desc, Functor.map-comp {C = C} {D = D},
+                              Category.assoc {obj = D})
+                            refl);
+              }))
+              (let ιd : (x : C) (W P : D) (p : c ⟶⟨ 𝒞 ⟩ x → W ⟶⟨ 𝒟 ⟩ P) (b : c ⟶⟨ 𝒞 ⟩ x)
+                    → Limits.Sigma.ι 𝒟 (λ _. W) b ≫ Limits.Sigma.desc p ≡ p b =
+                  λ x W P p b. colimit-ι-desc (Cofan.mk P p) (Discrete.mk b) in
+                in_all λ f. in_eq (NatTrans.ext' (
+                    fun_ext λ x. Limits.Sigma.hom_ext _ _ λ h.
+                      ιd x d _ _ h
+                      ∙ Category.assoc _ _ _
+                      ∙ ap
+                          (((get_colimit_cocone (Discrete.functor 𝒟 λ x''. d)).cocone.ι.out.app
+                              (Discrete.mk ((𝟙⟨ 𝒞 ⟩) c)))
+                            ≫◌)
+                          (sym (NatTrans.naturality (⇓ f) h))
+                      ∙ sym (Category.assoc _ _ _)
+                      ∙ ap (◌≫ (⇓ f).app x) (
+                          ιd c d _ _ (𝟙⟨ 𝒞 ⟩ c)
+                          ∙ ap (Limits.Sigma.ι 𝒟 λ _. d) (Category.id-comp h)))))
+              (in_all λ f. in_eq (
+                Limits.Sigma.ι-comp-desc {β = c ⟶⟨ 𝒞 ⟩ c} {f = λ _. d} (λ h. f ≫ F $₁ h) (𝟙⟨ 𝒞 ⟩ c)
+                ∙ ap (f ≫◌) (Functor.map-id F c)
+                ∙ Category.comp-id f));
+        hom_equiv_naturality_left_symm' =
+            let ιd : (x : C) (W P : D) (p : c ⟶⟨ 𝒞 ⟩ x → W ⟶⟨ 𝒟 ⟩ P) (b : c ⟶⟨ 𝒞 ⟩ x)
+                → Limits.Sigma.ι 𝒟 (λ _. W) b ≫ Limits.Sigma.desc p ≡ p b =
+              λ x W P p b.
+                colimit-ι-desc {F = Discrete.functor 𝒟 λ (_ : c ⟶⟨ 𝒞 ⟩ x). W} (Cofan.mk P p)
+                  (Discrete.mk b) in
+            λ X' X Y f g. in_eq (NatTrans.ext' (
+                fun_ext λ x. Limits.Sigma.hom_ext _ _ λ b.
+                  ιd x _ _ _ b
+                  ∙ sym (
+                      sym (Category.assoc _ _ _)
+                      ∙ ap (◌≫ Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ x). g ≫ Y $₁ h) (ιd x _ _ _ b)
+                      ∙ Category.assoc _ _ _
+                      ∙ ap (f ≫◌) (ιd x _ _ _ b)
+                      ∙ sym (Category.assoc _ _ _))));
+        hom_equiv_naturality_right' = λ X Y Y' f g. in_eq (
+            ap (Limits.Sigma.ι 𝒟 (λ _. X) (𝟙⟨ 𝒞 ⟩ c) ≫◌) (NatTrans.comp-app f g c)
+            ∙ sym (Category.assoc _ _ _));
+      })
 
-  mod _ {ℓ κ μ ν} {C₀ : Type ℓ} ⦃cC₀ : Coded C₀⦄ {C₁ : Type κ} ⦃cC₁ : Coded C₁⦄
-      ⦃𝒞₀ : Category {ℓ, μ} C₀⦄ ⦃𝒞₁ : Category {κ, ν} C₁⦄ where
-    pub left_adjoint_comp_iso-comp-id :
-        {F₀₁ : 𝒞₀ ⥤ 𝒞₁} {F₁₁' : 𝒞₁ ⥤ 𝒞₁} {G₁₀ : 𝒞₁ ⥤ 𝒞₀} {G₁'₁ : 𝒞₁ ⥤ 𝒞₁} (adj₀₁ : F₀₁ ⊣ G₁₀)
-        (adj₁₁' : F₁₁' ⊣ G₁'₁) (e₀₁₁' : G₁'₁ ⋙ G₁₀ ≅ᶠ G₁₀) (e₁'₁ : G₁'₁ ≅ᶠ 𝟭 𝒞₁)
-        (h : e₀₁₁' ≡ Functor.iso_whisker_right e₁'₁ G₁₀ ≪≫ Functor.left_unitor G₁₀)
-        → left_adjoint_comp_iso adj₀₁ adj₁₁' adj₀₁ e₀₁₁'
-          ≡ Functor.iso_whisker_left F₀₁ (left_adjoint_id_iso adj₁₁' e₁'₁)
-            ≪≫ Functor.right_unitor F₀₁
-    unfolding CategoryStruct-comp
-    left_adjoint_comp_iso-comp-id {F₀₁} {G₁₀} adj₀₁ adj₁₁' e₀₁₁' e₁'₁ h = rw h (
-        Iso.ext (NatTrans.ext' (
-          fun_ext λ _. simp (left_adjoint_comp_iso-hom-app, Category.id-comp {obj = C₀},
-            ← Functor.map-comp_assoc {C = C₁} {D = C₁},
-            counit_naturality {C = C₁} {D = C₀} {F = G₁₀} {G = F₀₁},
-            left_triangle_components_assoc {C = C₀} {D = C₁} {F = F₀₁} {G = G₁₀},
-            left_adjoint_id_iso-hom-app, Category.comp-id {obj = C₁}))))
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
+  pub evaluation_adjunction_right-unit-app : (X : D)
+      → (⇓ (evaluation_adjunction_right 𝒞 𝒟 c).unit).app X ≡ Limits.Sigma.ι 𝒟 (λ _. X) (𝟙⟨ 𝒞 ⟩ c)
+  unfolding Adjunction.mk' Adjunction.mk_of_hom_equiv CategoryStruct-id DFunLike.coe
+      evaluation_adjunction_right
+  evaluation_adjunction_right-unit-app X = simp (Category.comp-id {obj = D}) refl
 
-    pub left_adjoint_comp_iso-id-comp :
-        {F₀₀' : 𝒞₀ ⥤ 𝒞₀} {F₀'₁ : 𝒞₀ ⥤ 𝒞₁} {G₀'₀ : 𝒞₀ ⥤ 𝒞₀} {G₁₀' : 𝒞₁ ⥤ 𝒞₀} (adj₀₀' : F₀₀' ⊣ G₀'₀)
-        (adj₀'₁ : F₀'₁ ⊣ G₁₀') (e₀₀'₁ : G₁₀' ⋙ G₀'₀ ≅ᶠ G₁₀') (e₀'₀ : G₀'₀ ≅ᶠ 𝟭 𝒞₀)
-        (h : e₀₀'₁ ≡ Functor.iso_whisker_left G₁₀' e₀'₀ ≪≫ Functor.right_unitor G₁₀')
-        → left_adjoint_comp_iso adj₀₀' adj₀'₁ adj₀'₁ e₀₀'₁
-          ≡ Functor.iso_whisker_right (left_adjoint_id_iso adj₀₀' e₀'₀) F₀'₁
-            ≪≫ Functor.left_unitor F₀'₁
-    left_adjoint_comp_iso-id-comp {F₀₀'} {F₀'₁} {G₀'₀} {G₁₀'} adj₀₀' adj₀'₁ e₀₀'₁ e₀'₀ h = rw h (
-        Iso.ext (NatTrans.ext' (
-          fun_ext λ X₀.
-            let u = (⇓ adj₀'₁.unit).app X₀ in
-            let k = (⇓ adj₀'₁.counit).app (F₀'₁.obj X₀) in
-            let Z = G₁₀'.obj (F₀'₁.obj X₀) in
-            let ι = (⇓ e₀'₀.inv).app in
-            let ε = (⇓ adj₀₀'.counit).app in
-            let n1 : u ≫ ι Z ≡ ι X₀ ≫ G₀'₀ $₁ u = NatTrans.naturality (⇓ e₀'₀.inv) u in
-            let n2 : F₀₀' $₁ G₀'₀ $₁ u ≫ ε Z ≡ ε X₀ ≫ u = NatTrans.naturality (⇓ adj₀₀'.counit) u in
-            let t = left_triangle_components adj₀'₁ X₀ in
-            let a = F₀'₁ $₁ F₀₀' $₁ u in
-            let b = F₀'₁ $₁ F₀₀' $₁ ι Z in
-            let c = F₀'₁ $₁ ε Z in
-            let d = F₀'₁ $₁ F₀₀' $₁ ι X₀ in
-            let e = F₀'₁ $₁ F₀₀' $₁ G₀'₀ $₁ u in
-            let f = F₀'₁ $₁ ε X₀ in
-            let g = F₀'₁ $₁ u in
-            let core : a ≫ b ≫ c ≫ k ≡ F₀'₁ $₁ (F₀₀' $₁ ι X₀ ≫ ε X₀) =
-              sym (Category.assoc a b (c ≫ k))
-              ∙ ap (λ x. x ≫ c ≫ k)
-                  (sym (Functor.map-comp (F₀₀' ⋙ F₀'₁) u (ι Z))
-                    ∙ Functor.congr_map (F₀₀' ⋙ F₀'₁) n1
-                    ∙ Functor.map-comp (F₀₀' ⋙ F₀'₁) (ι X₀) (G₀'₀ $₁ u))
-              ∙ Category.assoc d e (c ≫ k)
-              ∙ ap (λ x. d ≫ x)
-                  (sym (Category.assoc e c k)
-                    ∙ ap (λ x. x ≫ k)
-                        (sym (Functor.map-comp F₀'₁ (F₀₀' $₁ G₀'₀ $₁ u) (ε Z))
-                          ∙ Functor.congr_map F₀'₁ n2
-                          ∙ Functor.map-comp F₀'₁ (ε X₀) u)
-                    ∙ Category.assoc f g k
-                    ∙ ap (λ x. f ≫ x) t
-                    ∙ Category.comp-id f)
-              ∙ sym (Functor.map-comp F₀'₁ (F₀₀' $₁ ι X₀) (ε X₀)) in
-            let A = left_adjoint_id_iso adj₀₀' e₀'₀ in
-            let p : (⇓ (Functor.iso_whisker_left G₁₀' e₀'₀ ≪≫ Functor.right_unitor G₁₀').inv).app
-                  (F₀'₁.obj X₀)
-                ≡ ι Z =
-              NatTrans.comp-app (Functor.right_unitor G₁₀').inv
-                (Functor.iso_whisker_left G₁₀' e₀'₀).inv (F₀'₁.obj X₀)
-              ∙ ap (λ x. x ≫ ι Z) (Functor.right_unitor-inv-app G₁₀' (F₀'₁.obj X₀))
-              ∙ Category.id-comp (ι Z) in
-            let q : (⇓ (Functor.iso_whisker_right A F₀'₁ ≪≫ Functor.left_unitor F₀'₁).hom).app X₀
-                ≡ F₀'₁ $₁ (F₀₀' $₁ ι X₀ ≫ ε X₀) =
-              NatTrans.comp-app (Functor.iso_whisker_right A F₀'₁).hom
-                (Functor.left_unitor F₀'₁).hom X₀
-              ∙ ap (λ x. F₀'₁ $₁ (⇓ A.hom).app X₀ ≫ x) (Functor.left_unitor-hom-app F₀'₁ X₀)
-              ∙ Category.comp-id (F₀'₁ $₁ (⇓ A.hom).app X₀)
-              ∙ Functor.congr_map F₀'₁ (left_adjoint_id_iso-hom-app adj₀₀' e₀'₀ X₀) in
-            left_adjoint_comp_iso-hom-app adj₀₀' adj₀'₁ adj₀'₁
-              (Functor.iso_whisker_left G₁₀' e₀'₀ ≪≫ Functor.right_unitor G₁₀') X₀
-            ∙ ap (λ x. a ≫ F₀'₁ $₁ F₀₀' $₁ x ≫ c ≫ k) p
-            ∙ core
-            ∙ sym q)))
+  pub evaluation_adjunction_right-counit-app-app : (Y : 𝒞 ⥤ 𝒟) (x : C)
+      → (⇓ ((⇓ (evaluation_adjunction_right 𝒞 𝒟 c).counit).app Y)).app x
+        ≡ Limits.Sigma.desc λ (h : c ⟶⟨ 𝒞 ⟩ x). Y $₁ h
+  unfolding Adjunction.mk' Adjunction.mk_of_hom_equiv evaluation_adjunction_right
+  evaluation_adjunction_right-counit-app-app Y x =
+      simp
+        (Category.id-comp {obj = D} {X = ((evaluation 𝒞 𝒟).obj c).obj Y}
+          {Y = ((mathlib.CategoryTheory.Functor.Basic.𝟭 (𝒞 ⥤ᶜ 𝒟)).obj Y).obj x})
+        refl
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₀ : Type ℓ₁} ⦃cC₀ : Coded C₀⦄ {C₁ : Type ℓ₂} ⦃cC₁ : Coded C₁⦄
-      {C₂ : Type ℓ₃} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₄} ⦃cC₃ : Coded C₃⦄ ⦃𝒞₀ : Category {ℓ₁, ℓ₅} C₀⦄
-      ⦃𝒞₁ : Category {ℓ₂, ℓ₆} C₁⦄ ⦃𝒞₂ : Category {ℓ₃, ℓ₇} C₂⦄ ⦃𝒞₃ : Category {ℓ₄, ℓ₈} C₃⦄
-      {F₀₁ : 𝒞₀ ⥤ 𝒞₁} {F₁₂ : 𝒞₁ ⥤ 𝒞₂} {F₂₃ : 𝒞₂ ⥤ 𝒞₃} where
-    pub left_adjoint_comp_nat_trans₀₁₃-eq-conjugate_equiv_symm :
-        {F₁₃ : 𝒞₁ ⥤ 𝒞₃} {F₀₃ : 𝒞₀ ⥤ 𝒞₃} {G₁₀ : 𝒞₁ ⥤ 𝒞₀} {G₂₁ : 𝒞₂ ⥤ 𝒞₁} {G₃₂ : 𝒞₃ ⥤ 𝒞₂}
-        {G₃₁ : 𝒞₃ ⥤ 𝒞₁} {G₃₀ : 𝒞₃ ⥤ 𝒞₀} (adj₀₁ : F₀₁ ⊣ G₁₀) (adj₁₂ : F₁₂ ⊣ G₂₁) (adj₂₃ : F₂₃ ⊣ G₃₂)
-        (adj₁₃ : F₁₃ ⊣ G₃₁) (adj₀₃ : F₀₃ ⊣ G₃₀) (τ₁₂₃ : G₃₁ ⟹ G₃₂ ⋙ G₂₁) (τ₀₁₃ : G₃₀ ⟹ G₃₁ ⋙ G₁₀)
-        → Functor.whisker_left F₀₁ (left_adjoint_comp_nat_trans adj₁₂ adj₂₃ adj₁₃ τ₁₂₃)
-            ≫ left_adjoint_comp_nat_trans adj₀₁ adj₁₃ adj₀₃ τ₀₁₃
-          ≡ ⟦ Equiv.symm (conjugate_equiv adj₀₃ (comp adj₀₁ (comp adj₁₂ adj₂₃))) ⟧
-              (τ₀₁₃ ≫ Functor.whisker_right τ₁₂₃ G₁₀)
-    unfolding left_adjoint_comp_nat_trans
-    left_adjoint_comp_nat_trans₀₁₃-eq-conjugate_equiv_symm adj₀₁ adj₁₂ adj₂₃ adj₁₃ adj₀₃ τ₁₂₃ τ₀₁₃ =
-        sym (Equiv.symm_apply_apply (conjugate_equiv adj₀₃ (comp adj₀₁ (comp adj₁₂ adj₂₃))) _)
-        ∙ ap (λ z. ⟦ Equiv.symm (conjugate_equiv adj₀₃ (comp adj₀₁ (comp adj₁₂ adj₂₃))) ⟧ z)
-            (sym (conjugate_equiv-comp adj₀₃ (comp adj₀₁ adj₁₃) (comp adj₀₁ (comp adj₁₂ adj₂₃)) _ _)
-              ∙ rw (Equiv.apply_symm_apply,
-                  conjugate_equiv-whisker_left adj₁₃ (comp adj₁₂ adj₂₃) adj₀₁,
-                  Equiv.apply_symm_apply))
+  pub evaluation_is_right_adjoint : Functor.IsRightAdjoint ((evaluation 𝒞 𝒟).obj c)
+  evaluation_is_right_adjoint =
+      Functor.IsRightAdjoint.mk (in_ex _ (Nonempty.intro (evaluation_adjunction_right _ _ c)))
 
-    pub left_adjoint_comp_nat_trans₀₂₃-eq-conjugate_equiv_symm :
-        {F₀₂ : 𝒞₀ ⥤ 𝒞₂} {F₀₃ : 𝒞₀ ⥤ 𝒞₃} {G₁₀ : 𝒞₁ ⥤ 𝒞₀} {G₂₁ : 𝒞₂ ⥤ 𝒞₁} {G₃₂ : 𝒞₃ ⥤ 𝒞₂}
-        {G₂₀ : 𝒞₂ ⥤ 𝒞₀} {G₃₀ : 𝒞₃ ⥤ 𝒞₀} (adj₀₁ : F₀₁ ⊣ G₁₀) (adj₁₂ : F₁₂ ⊣ G₂₁) (adj₂₃ : F₂₃ ⊣ G₃₂)
-        (adj₀₂ : F₀₂ ⊣ G₂₀) (adj₀₃ : F₀₃ ⊣ G₃₀) (τ₀₁₂ : G₂₀ ⟹ G₂₁ ⋙ G₁₀) (τ₀₂₃ : G₃₀ ⟹ G₃₂ ⋙ G₂₀)
-        → (Functor.associator F₀₁ F₁₂ F₂₃).inv
-            ≫ Functor.whisker_right (left_adjoint_comp_nat_trans adj₀₁ adj₁₂ adj₀₂ τ₀₁₂) F₂₃
-            ≫ left_adjoint_comp_nat_trans adj₀₂ adj₂₃ adj₀₃ τ₀₂₃
-          ≡ ⟦ Equiv.symm (conjugate_equiv adj₀₃ (comp adj₀₁ (comp adj₁₂ adj₂₃))) ⟧
-              (τ₀₂₃ ≫ Functor.whisker_left G₃₂ τ₀₁₂ ≫ (Functor.associator G₃₂ G₂₁ G₁₀).inv)
-    unfolding left_adjoint_comp_nat_trans
-    left_adjoint_comp_nat_trans₀₂₃-eq-conjugate_equiv_symm {G₁₀} {G₂₁} {G₃₂} adj₀₁ adj₁₂ adj₂₃ adj₀₂
-          adj₀₃ τ₀₁₂ τ₀₂₃ =
-        let instance i = Iso.is_iso_hom (Functor.associator G₃₂ G₂₁ G₁₀) in
-        let e = conjugate_equiv adj₀₂ (comp adj₀₁ adj₁₂) in
-        let e' = conjugate_equiv adj₀₃ (comp adj₀₂ adj₂₃) in
-        let c = comp adj₀₁ (comp adj₁₂ adj₂₃) in
-        obtain (Surjective.unfold (Equiv.surjective e) τ₀₁₂) λ a h. rw (← h) (
-          obtain (Surjective.unfold (Equiv.surjective e') τ₀₂₃) λ b k. rw (← k) (
-            Injective.unfold (Equiv.injective (conjugate_equiv adj₀₃ c)) _ _ (
-              rw (Equiv.symm_apply_apply e a, Equiv.symm_apply_apply e' b, Equiv.apply_symm_apply)
-                ((cancel_Mono (Functor.associator G₃₂ G₂₁ G₁₀).hom).0 (
-                  rw (Category.assoc, Category.assoc,
-                    Iso.inv-hom-id (Functor.associator G₃₂ G₂₁ G₁₀), Category.comp-id,
-                    ← conjugate_equiv-associator-hom adj₀₁ adj₁₂ adj₂₃,
-                    ← conjugate_equiv-whisker_right adj₀₂ (comp adj₀₁ adj₁₂) adj₂₃ a,
-                    conjugate_equiv-comp adj₀₃ c (comp (comp adj₀₁ adj₁₂) adj₂₃)
-                      ((Functor.associator F₀₁ F₁₂ F₂₃).inv ≫ Functor.whisker_right a F₂₃ ≫ b)
-                      (Functor.associator F₀₁ F₁₂ F₂₃).hom,
-                    Iso.hom-inv-id_assoc (Functor.associator F₀₁ F₁₂ F₂₃)
-                      (Functor.whisker_right a F₂₃ ≫ b),
-                    conjugate_equiv-comp))))))
+pub mod NatTrans where
+  -- See also the file `mathlib.CategoryTheory.Limits.FunctorCategory.EpiMono`
+  -- for a similar result under a `HasPullbacks` assumption.
+  pub Mono-iff_Mono-app' {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃cosD : (a b : C) → HasCoproductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ {F G : 𝒞 ⥤ 𝒟}
+      (η : F ⟹ G)
+      → Mono η ↔ ((c : C) → Mono ((⇓ η).app c))
+  Mono-iff_Mono-app' ⦃𝒞⦄ D ⦃𝒟⦄ η =
+      (λ h c.
+          let instance ic = evaluation_is_right_adjoint ⦃𝒞 = 𝒞⦄ D ⦃𝒟 = 𝒟⦄ c in
+          Functor.map_mono ((evaluation 𝒞 𝒟).obj c) η ⦃monof = h⦄,
+        λ a. Mono-of_Mono-app η ⦃monoα = a⦄)
 
-    pub left_adjoint_comp_nat_trans_assoc :
-        {F₀₂ : 𝒞₀ ⥤ 𝒞₂} {F₁₃ : 𝒞₁ ⥤ 𝒞₃} {F₀₃ : 𝒞₀ ⥤ 𝒞₃} {G₁₀ : 𝒞₁ ⥤ 𝒞₀} {G₂₁ : 𝒞₂ ⥤ 𝒞₁}
-        {G₃₂ : 𝒞₃ ⥤ 𝒞₂} {G₂₀ : 𝒞₂ ⥤ 𝒞₀} {G₃₁ : 𝒞₃ ⥤ 𝒞₁} {G₃₀ : 𝒞₃ ⥤ 𝒞₀} (adj₀₁ : F₀₁ ⊣ G₁₀)
-        (adj₁₂ : F₁₂ ⊣ G₂₁) (adj₂₃ : F₂₃ ⊣ G₃₂) (adj₀₂ : F₀₂ ⊣ G₂₀) (adj₁₃ : F₁₃ ⊣ G₃₁)
-        (adj₀₃ : F₀₃ ⊣ G₃₀) (τ₀₁₂ : G₂₀ ⟹ G₂₁ ⋙ G₁₀) (τ₁₂₃ : G₃₁ ⟹ G₃₂ ⋙ G₂₁)
-        (τ₀₁₃ : G₃₀ ⟹ G₃₁ ⋙ G₁₀) (τ₀₂₃ : G₃₀ ⟹ G₃₂ ⋙ G₂₀)
-        (h : τ₀₂₃ ≫ Functor.whisker_left G₃₂ τ₀₁₂
-          ≡ τ₀₁₃ ≫ Functor.whisker_right τ₁₂₃ G₁₀ ≫ (Functor.associator G₃₂ G₂₁ G₁₀).hom)
-        → Functor.whisker_left F₀₁ (left_adjoint_comp_nat_trans adj₁₂ adj₂₃ adj₁₃ τ₁₂₃)
-            ≫ left_adjoint_comp_nat_trans adj₀₁ adj₁₃ adj₀₃ τ₀₁₃
-          ≡ (Functor.associator F₀₁ F₁₂ F₂₃).inv
-            ≫ Functor.whisker_right (left_adjoint_comp_nat_trans adj₀₁ adj₁₂ adj₀₂ τ₀₁₂) F₂₃
-            ≫ left_adjoint_comp_nat_trans adj₀₂ adj₂₃ adj₀₃ τ₀₂₃
-    left_adjoint_comp_nat_trans_assoc {G₁₀} {G₂₁} {G₃₂} adj₀₁ adj₁₂ adj₂₃ adj₀₂ adj₁₃ adj₀₃ τ₀₁₂
-          τ₁₂₃ τ₀₁₃ τ₀₂₃ h =
-        rw
-          (left_adjoint_comp_nat_trans₀₁₃-eq-conjugate_equiv_symm adj₀₁ adj₁₂ adj₂₃ adj₁₃ adj₀₃ τ₁₂₃
-              τ₀₁₃,
-            left_adjoint_comp_nat_trans₀₂₃-eq-conjugate_equiv_symm adj₀₁ adj₁₂ adj₂₃ adj₀₂ adj₀₃
-              τ₀₁₂ τ₀₂₃,
-            ← Category.assoc τ₀₂₃, h, Category.assoc τ₀₁₃,
-            Category.assoc (Functor.whisker_right τ₁₂₃ G₁₀),
-            Iso.hom-inv-id {C = 𝒞₃ ⥤ 𝒞₀} (Functor.associator G₃₂ G₂₁ G₁₀),
-            Category.comp-id {obj = 𝒞₃ ⥤ 𝒞₀} (Functor.whisker_right τ₁₂₃ G₁₀))
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
+  pub evaluation_right_adjoint-map-id : (d : D) (X : C)
+      → Limits.Pi.lift (λ (g : X ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (𝟙⟨ 𝒞 ⟩ X ≫ g))
+        ≐ 𝟙⟨ 𝒟 ⟩ (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X ⟶⟨ 𝒞 ⟩ c). d)
+  evaluation_right_adjoint-map-id d X =
+      in_eq (simp (λ (g : X ⟶⟨ 𝒞 ⟩ c). out_eq (𝒞.id_comp' X c g), Limits.Pi.lift-π))
 
-    pub left_adjoint_comp_iso_assoc :
-        {F₀₂ : 𝒞₀ ⥤ 𝒞₂} {F₁₃ : 𝒞₁ ⥤ 𝒞₃} {F₀₃ : 𝒞₀ ⥤ 𝒞₃} {G₁₀ : 𝒞₁ ⥤ 𝒞₀} {G₂₁ : 𝒞₂ ⥤ 𝒞₁}
-        {G₃₂ : 𝒞₃ ⥤ 𝒞₂} {G₂₀ : 𝒞₂ ⥤ 𝒞₀} {G₃₁ : 𝒞₃ ⥤ 𝒞₁} {G₃₀ : 𝒞₃ ⥤ 𝒞₀} (adj₀₁ : F₀₁ ⊣ G₁₀)
-        (adj₁₂ : F₁₂ ⊣ G₂₁) (adj₂₃ : F₂₃ ⊣ G₃₂) (adj₀₂ : F₀₂ ⊣ G₂₀) (adj₁₃ : F₁₃ ⊣ G₃₁)
-        (adj₀₃ : F₀₃ ⊣ G₃₀) (e₀₁₂ : G₂₁ ⋙ G₁₀ ≅ᶠ G₂₀) (e₁₂₃ : G₃₂ ⋙ G₂₁ ≅ᶠ G₃₁)
-        (e₀₁₃ : G₃₁ ⋙ G₁₀ ≅ᶠ G₃₀) (e₀₂₃ : G₃₂ ⋙ G₂₀ ≅ᶠ G₃₀)
-        (h : Functor.iso_whisker_left G₃₂ e₀₁₂ ≪≫ e₀₂₃
-          ≡ Iso.symm (Functor.associator G₃₂ G₂₁ G₁₀) ≪≫ Functor.iso_whisker_right e₁₂₃ G₁₀ ≪≫ e₀₁₃)
-        → Functor.iso_whisker_left F₀₁ (left_adjoint_comp_iso adj₁₂ adj₂₃ adj₁₃ e₁₂₃)
-            ≪≫ left_adjoint_comp_iso adj₀₁ adj₁₃ adj₀₃ e₀₁₃
-          ≡ Iso.symm (Functor.associator F₀₁ F₁₂ F₂₃)
-            ≪≫ Functor.iso_whisker_right (left_adjoint_comp_iso adj₀₁ adj₁₂ adj₀₂ e₀₁₂) F₂₃
-            ≪≫ left_adjoint_comp_iso adj₀₂ adj₂₃ adj₀₃ e₀₂₃
-    unfolding left_adjoint_comp_iso left_adjoint_comp_nat_trans DFunLike.coe conjugate-Iso-Equiv
-    left_adjoint_comp_iso_assoc adj₀₁ adj₁₂ adj₂₃ adj₀₂ adj₁₃ adj₀₃ e₀₁₂ e₁₂₃ e₀₁₃ e₀₂₃ h =
-        Iso.ext (
-          left_adjoint_comp_nat_trans_assoc adj₀₁ adj₁₂ adj₂₃ adj₀₂ adj₁₃ adj₀₃ e₀₁₂.inv e₁₂₃.inv
-            e₀₁₃.inv e₀₂₃.inv
-            (simp (Category.assoc {obj = 𝒞₃ ⥤ 𝒞₀} {W = _}) at (ap (λ s. s.inv) h)))
+  pub evaluation_right_adjoint-map-comp : (d : D) (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      → Limits.Pi.lift (λ (g' : Z ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) ((f ≫ g) ≫ g'))
+        ≐ Limits.Pi.lift (λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (f ≫ g))
+          ≫ Limits.Pi.lift λ (g' : Z ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (g ≫ g')
+  evaluation_right_adjoint-map-comp d X Y Z f g =
+      simp (λ (g' : Z ⟶⟨ 𝒞 ⟩ c). out_eq (𝒞.assoc' X Y Z c f g g'))
+        (in_eq (Limits.Pi.hom_ext _ _ λ (_ : Z ⟶⟨ 𝒞 ⟩ c). simp (limit-lift-π, Category.assoc)))
+
+  pub evaluation_right_adjoint-naturality :
+      {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y) (X' Y' : C) (f' : X' ⟶⟨ 𝒞 ⟩ Y')
+      → Functor.mk
+              (λ t. ∏ᶜ⟨ 𝒟 ⟩ λ (_ : t ⟶⟨ 𝒞 ⟩ c). X)
+              (λ _ Y f. Limits.Pi.lift λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) (f ≫ g))
+              (evaluation_right_adjoint-map-id X)
+              (evaluation_right_adjoint-map-comp X)
+            $₁ f'
+          ≫ Limits.Pi.lift (λ (g : Y' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f)
+        ≐ Limits.Pi.lift (λ (g : X' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f)
+          ≫ Functor.mk
+              (λ t. ∏ᶜ⟨ 𝒟 ⟩ λ (_ : t ⟶⟨ 𝒞 ⟩ c). Y)
+              (λ _ Y'' f. Limits.Pi.lift λ (g : Y'' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. Y) (f ≫ g))
+              (evaluation_right_adjoint-map-id Y)
+              (evaluation_right_adjoint-map-comp Y)
+            $₁ f'
+  evaluation_right_adjoint-naturality {X} {Y} f X' Y' f' = in_eq (
+      Limits.Pi.hom_ext _ _ λ b.
+        Category.assoc _ _ _
+        ∙ ap (◌≫◌ _) (
+            limit-lift-π
+              (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : Y' ⟶⟨ 𝒞 ⟩ c). X)
+                λ (g : Y' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f)
+              (Discrete.mk b))
+        ∙ limit-lift-π_assoc
+            (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X' ⟶⟨ 𝒞 ⟩ c). X)
+              λ (g : Y' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) (f' ≫ g))
+            (Discrete.mk b) f
+        ∙ sym (
+            Category.assoc _ _ _
+            ∙ ap (◌≫◌ _) (
+                limit-lift-π
+                  (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X' ⟶⟨ 𝒞 ⟩ c). Y)
+                    λ (g : Y' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. Y) (f' ≫ g))
+                  (Discrete.mk b))
+            ∙ limit-lift-π
+                (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X' ⟶⟨ 𝒞 ⟩ c). X)
+                  λ (g : X' ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f)
+                (Discrete.mk (f' ≫ b))))
+
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  -- The right adjoint of evaluation.
+  abbrev pub evaluation_right_adjoint {κ μ ν} :
+      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D)
+      ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C)
+      → 𝒟 ⥤ 𝒞 ⥤ᶜ 𝒟
+  evaluation_right_adjoint 𝒞 {D} 𝒟 c =
+      let instance i𝒞 = 𝒞 in
+      let instance i𝒟 = 𝒟 in
+      record {
+        obj = λ d. record {
+          obj = λ t. ∏ᶜ⟨ 𝒟 ⟩ λ (_ : t ⟶⟨ 𝒞 ⟩ c). d;
+          map = λ _ Y f. Limits.Pi.lift λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (f ≫ g);
+          map_id' =
+              unfold law in
+              λ X. in_eq (simp (λ (g : X ⟶⟨ 𝒞 ⟩ c). out_eq (𝒞.id_comp' X c g), Limits.Pi.lift-π));
+          map_comp' =
+              unfold law in
+              λ X Y Z f g.
+                simp (λ (g' : Z ⟶⟨ 𝒞 ⟩ c). out_eq (𝒞.assoc' X Y Z c f g g'))
+                  (in_eq (
+                    Limits.Pi.hom_ext _ _ λ (_ : Z ⟶⟨ 𝒞 ⟩ c). simp (limit-lift-π, Category.assoc)));
+        };
+        map = λ X _ f. ⇑ (record {
+          app = λ x. Limits.Pi.lift λ (g : x ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f;
+          naturality' = enc (evaluation_right_adjoint-naturality ⦃𝒞 = 𝒞⦄ D c f);
+        });
+        map_id' =
+            unfold law in
+            λ X. in_eq (NatTrans.ext' (
+                fun_ext λ x. Limits.Pi.hom_ext _ _ λ g.
+                  simp (NatTrans.id-app, limit-lift-π, Category.comp-id, Category.id-comp) refl));
+        map_comp' =
+            unfold CategoryStruct-comp in
+            let lπ : (x : C) (P W : D) (p : x ⟶⟨ 𝒞 ⟩ c → P ⟶⟨ 𝒟 ⟩ W) (b : x ⟶⟨ 𝒞 ⟩ c)
+                → Limits.Pi.lift p ≫ Limits.Pi.π 𝒟 (λ _. W) b ≡ p b =
+              λ x P W p b.
+                limit-lift-π {F = Discrete.functor 𝒟 λ (_ : x ⟶⟨ 𝒞 ⟩ c). W} (Fan.mk P p)
+                  (Discrete.mk b) in
+            λ X Y Z f g. in_eq (NatTrans.ext' (
+                fun_ext λ x. Limits.Pi.hom_ext _ _ λ b.
+                  lπ x _ Z (λ h. Limits.Pi.π 𝒟 (λ _. X) h ≫ f ≫ g) b
+                  ∙ sym (
+                      Category.assoc _ _ _
+                      ∙ ap
+                          (λ t.
+                            Limits.Pi.lift (λ (h : x ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) h ≫ f) ≫ t)
+                          (lπ x _ Z (λ h. Limits.Pi.π 𝒟 (λ _. Y) h ≫ g) b)
+                      ∙ sym (Category.assoc _ _ _)
+                      ∙ ap (λ t. t ≫ g) (lπ x _ Y (λ h. Limits.Pi.π 𝒟 (λ _. X) h ≫ f) b)
+                      ∙ Category.assoc _ _ _)));
+      }
+
+  mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
+      ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
+    pub evaluation_right_adjoint-obj-obj : (d : D) (t : C)
+        → ((evaluation_right_adjoint 𝒞 𝒟 c).obj d).obj t ≡ ∏ᶜ⟨ 𝒟 ⟩ λ (_ : t ⟶⟨ 𝒞 ⟩ c). d
+    evaluation_right_adjoint-obj-obj d t = refl
+
+    pub evaluation_right_adjoint-obj-map : (d : D) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → (evaluation_right_adjoint 𝒞 𝒟 c).obj d $₁ f
+          ≡ Limits.Pi.lift λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (f ≫ g)
+    evaluation_right_adjoint-obj-map d f = refl
+
+    pub evaluation_right_adjoint-map-app : {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y) (x : C)
+        → (⇓ (evaluation_right_adjoint 𝒞 𝒟 c $₁ f)).app x
+          ≡ Limits.Pi.lift λ (g : x ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. X) g ≫ f
+    evaluation_right_adjoint-map-app f x = refl
+
+    pub evaluation_adjunction_left-naturality :
+        (F : 𝒞 ⥤ 𝒟) (d : D) (f : ((evaluation 𝒞 𝒟).obj c).obj F ⟶⟨ 𝒟 ⟩ d) (X Y : C)
+        (f' : X ⟶⟨ 𝒞 ⟩ Y)
+        → F $₁ f' ≫ Limits.Pi.lift (λ (g : Y ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f)
+          ≐ Limits.Pi.lift (λ (g : X ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f)
+            ≫ (evaluation_right_adjoint 𝒞 𝒟 c).obj d $₁ f'
+    evaluation_adjunction_left-naturality F d f X Y f' = in_eq (
+        Limits.Pi.hom_ext _ _ λ b.
+          Category.assoc _ _ _
+          ∙ ap (F $₁ f' ≫◌)
+              (limit-lift-π (Fan.mk (F.obj Y) λ (g : Y ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f) (Discrete.mk b))
+          ∙ sym (Category.assoc _ _ _)
+          ∙ ap (◌≫ f) (sym (Functor.map-comp F f' b))
+          ∙ sym (
+              limit-lift-π (Fan.mk (F.obj X) λ (g : X ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f) (Discrete.mk (f' ≫ b)))
+          ∙ ap (Limits.Pi.lift (λ (g : X ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f) ≫◌) (
+              sym (
+                limit-lift-π
+                  (Fan.mk (∏ᶜ⟨ 𝒟 ⟩ λ (_ : X ⟶⟨ 𝒞 ⟩ c). d)
+                    λ (g : Y ⟶⟨ 𝒞 ⟩ c). Limits.Pi.π 𝒟 (λ _. d) (f' ≫ g))
+                  (Discrete.mk b)))
+          ∙ sym (Category.assoc _ _ _))
+
+  -- The adjunction showing that evaluation is a left adjoint.
+  unfoldable pub evaluation_adjunction_left {κ μ ν} :
+      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D)
+      ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C)
+      → (evaluation 𝒞 𝒟).obj c ⊣ evaluation_right_adjoint 𝒞 𝒟 c
+  unfolding CategoryStruct-comp DFunLike.coe
+  evaluation_adjunction_left 𝒞 {D} 𝒟 c =
+      let instance i𝒞 = 𝒞 in
+      let instance i𝒟 = 𝒟 in
+      Adjunction.mk_of_hom_equiv (record {
+        hom_equiv = λ F d.
+            Equiv.mk
+              (λ f. ⇑ (record {
+                app = λ x. Limits.Pi.lift λ (g : x ⟶⟨ 𝒞 ⟩ c). F $₁ g ≫ f;
+                naturality' = enc (evaluation_adjunction_left-naturality D c F d f);
+              }))
+              (λ f. (⇓ f).app c ≫ Limits.Pi.π 𝒟 (λ _. d) (𝟙⟨ 𝒞 ⟩ c))
+              (in_all λ _. in_eq (
+                simp (limit-lift-π, Functor.map-id {C = C} {D = D},
+                  Category.id-comp {obj = D} {X = F.obj c} {Y = d})))
+              let πl : (x : C) (W P : D) (p : x ⟶⟨ 𝒞 ⟩ c → P ⟶⟨ 𝒟 ⟩ W) (b : x ⟶⟨ 𝒞 ⟩ c)
+                    → Limits.Pi.lift p ≫ Limits.Pi.π 𝒟 (λ _. W) b ≡ p b =
+                  λ x W P p b. limit-lift-π ⦃limitF = _⦄ (Fan.mk P p) (Discrete.mk b) in
+                in_all λ f. in_eq (NatTrans.ext' (
+                    fun_ext λ x. Limits.Pi.hom_ext ⦃prof = _⦄ _ _ λ g.
+                      πl x d _ _ g
+                      ∙ NatTrans.naturality_assoc (⇓ f) g _
+                      ∙ ap ((⇓ f).app x ≫◌) (
+                          πl c d _ _ (𝟙⟨ 𝒞 ⟩ c) ∙ ap (Limits.Pi.π 𝒟 λ _. d) (Category.comp-id g))));
+        hom_equiv_naturality_left_symm' = λ _ _ Y f g.
+            in_eq (Category.assoc ((⇓ f).app c) ((⇓ g).app c) (Limits.Pi.π 𝒟 (λ _. Y) (𝟙⟨ 𝒞 ⟩ c)));
+        hom_equiv_naturality_right' =
+            let πl : (x : C) (W P : D) (p : x ⟶⟨ 𝒞 ⟩ c → P ⟶⟨ 𝒟 ⟩ W) (b : x ⟶⟨ 𝒞 ⟩ c)
+                → Limits.Pi.lift p ≫ Limits.Pi.π 𝒟 (λ _. W) b ≡ p b =
+              λ x W P p b. limit-lift-π (Fan.mk P p) (Discrete.mk b) in
+            λ X Y Y' f g. in_eq (NatTrans.ext' (
+                fun_ext λ x. Limits.Pi.hom_ext ⦃prof = _⦄ _ _ λ b.
+                  πl x Y' _ (λ h. X $₁ h ≫ (f ≫ g)) b
+                  ∙ sym (Category.assoc _ _ _)
+                  ∙ ap (◌≫ g) (sym (πl x Y _ (λ h. X $₁ h ≫ f) b))
+                  ∙ Category.assoc _ _ _
+                  ∙ ap
+                      (limit-lift (Discrete.functor 𝒟 λ x''. Y) (Fan.mk (X.obj x) λ h. (X $₁ h) ≫ f)
+                        ≫◌)
+                      (sym (πl x Y' _ (λ h. Limits.Pi.π 𝒟 (λ _. Y) h ≫ g) b))
+                  ∙ sym (Category.assoc _ _ _)));
+      })
+
+  mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
+      ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ (c : C) where
+    pub evaluation_adjunction_left-counit-app : (Y : D)
+        → (⇓ (evaluation_adjunction_left 𝒞 𝒟 c).counit).app Y ≡ Limits.Pi.π 𝒟 (λ _. Y) (𝟙⟨ 𝒞 ⟩ c)
+    unfolding Adjunction.mk' Adjunction.mk_of_hom_equiv CategoryStruct-id evaluation_adjunction_left
+    evaluation_adjunction_left-counit-app Y = simp Category.id-comp refl
+
+    pub evaluation_adjunction_left-unit-app-app : (X : 𝒞 ⥤ 𝒟) (x : C)
+        → (⇓ ((⇓ (evaluation_adjunction_left 𝒞 𝒟 c).unit).app X)).app x
+          ≡ Limits.Pi.lift λ (g : x ⟶⟨ 𝒞 ⟩ c). X $₁ g
+    unfolding Adjunction.mk' Adjunction.mk_of_hom_equiv DFunLike.coe evaluation_adjunction_left
+    evaluation_adjunction_left-unit-app-app X x =
+        simp (Category.comp-id {obj = D} {X = X.obj x} {Y = X.obj c}) refl
+
+    pub evaluation_is_left_adjoint : Functor.IsLeftAdjoint ((evaluation 𝒞 𝒟).obj c)
+    evaluation_is_left_adjoint =
+        Functor.IsLeftAdjoint.mk (in_ex _ (Nonempty.intro (evaluation_adjunction_left _ _ c)))
+
+pub mod NatTrans where
+  -- See also the file `mathlib.CategoryTheory.Limits.FunctorCategory.EpiMono`
+  -- for a similar result under a `HasPushouts` assumption.
+  pub Epi-iff_Epi-app' {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (D : Type μ) ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {μ, ν} D⦄ ⦃posD : (a b : C) → HasProductsOfShape (a ⟶⟨ 𝒞 ⟩ b) 𝒟⦄ {F G : 𝒞 ⥤ 𝒟}
+      (η : F ⟹ G)
+      → Epi η ↔ ((c : C) → Epi ((⇓ η).app c))
+  Epi-iff_Epi-app' ⦃𝒞⦄ D ⦃𝒟⦄ η =
+      (λ h c.
+          let instance ic = evaluation_is_left_adjoint ⦃𝒞 = 𝒞⦄ D ⦃𝒟 = 𝒟⦄ c in
+          Functor.map_epi ((evaluation 𝒞 𝒟).obj c) η ⦃epif = h⦄,
+        λ a. Epi-of_Epi-app η ⦃epiα = a⦄)
 
 -- ── rulesets
-pub ruleset simps = (Adjunction.conjugate_equiv-left_adjoint_comp_iso-inv,
-    Adjunction.conjugate_equiv-left_adjoint_id_iso-hom)
+pub ruleset simps = (evaluation_adjunction_right-unit-app, evaluation_adjunction_left-counit-app,
+    evaluation_adjunction_left-unit-app-app, evaluation_adjunction_right-counit-app-app)
+
+pub ruleset unmarked = (evaluation_is_right_adjoint, evaluation_is_left_adjoint)

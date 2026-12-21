@@ -1,45 +1,63 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Comparisons and hashing with no laws, for the dialect. Code that uses them is proved safe, and no more.
-//!
-//! In the dialect, a library's name means the one in [`names`] if that has it. A method that is defined
-//! here hides the library's other methods of its name that need a lawful impl.
+//! The loops of `cmp::blocks`, for loose comparisons.
 
-mod blocks;
-mod bounds;
-mod functions;
-mod impls;
-mod integers;
-mod iterators;
-mod ranges;
-mod slices;
-mod traits;
+use super::{LoosePartialEq, LoosePartialOrd};
+use crate::cmp::blocks::{block_len, has_scalar_partial_order, is_word};
 
-pub use bounds::LooseRangeBounds;
-pub use crate::{loose_beyond_equality, loose_equality, loose_like};
-pub use functions::{max_by_key, min_by_key};
-pub use iterators::LooseIterator;
-pub use traits::{
-    LooseBuildHasher, LooseEq, LooseHash, LooseOrd, LoosePartialEq, LoosePartialOrd, hash_one, hash_with, max, min,
-};
+// ---- What is left of a long run, after the first few. Callers share these, and keep only a short loop.
 
-/// What [`names`] replaces.
-pub mod native {
-    pub use crate::cmp::{Eq, Ord, PartialEq, PartialOrd, max, max_by_key, min, min_by_key};
-    pub use crate::hash::{Hash, hash_one, hash_with};
+#[inline(never)]
+pub(super) fn contains<T: LoosePartialEq>(items: &[T], item: &T) -> bool
+    requires { 16 ≤ length items.now }
+{
+    if let Some(found) = T::contains_in_bulk(items, item) {
+        return found;
+    }
+
+    let (mut index, len) = (0, items.len());
+    while index < len {
+        if T::eq(&items[index], item) {
+            return true;
+        }
+        index += 1;
+    }
+    false
 }
 
-pub mod names {
-    pub use super::{
-        LooseEq, LooseHash, LooseOrd, LoosePartialEq, LoosePartialOrd, hash_one, hash_with, max, max_by_key, min,
-        min_by_key,
-    };
+/// Whether each element from this index on is in order after the one before. Words gain nothing from blocks.
+#[inline(never)]
+pub(super) fn is_sorted_from<A: LoosePartialOrd>(items: &[A], mut index: usize) -> bool
+    requires { 0 < index × index ≤ length items.now }
+{
+    let (len, block) = (items.len(), block_len::<A>());
+    if !is_word::<A>() && has_scalar_partial_order::<A>() {
+        'blocks: while block <= len - index && !any_descends(items, index, index + block) {
+            index += block;
+        }
+    }
+
+    while index < len {
+        if !A::le(&items[index - 1], &items[index]) {
+            return false;
+        }
+        index += 1;
+    }
+    true
 }
 
-/// The traits whose methods the dialect has with no import.
-pub mod prelude {
-    pub use super::{
-        LooseBuildHasher, LooseIterator, LooseOrd, LoosePartialEq, LoosePartialOrd, LooseRangeBounds,
-    };
+// ---- Blocks
+
+#[inline]
+fn any_descends<A: LoosePartialOrd>(items: &[A], start: usize, end: usize) -> bool
+    requires { 0 < start × start ≤ end × end ≤ length items.now }
+{
+    let (earlier, later) = (items.split_at(start - 1).1, items.split_at(start).1);
+    let (mut index, last, mut found) = (0, end - start, 0);
+    while index < last {
+        found |= !A::le(&earlier[index], &later[index]) as u64;
+        index += 1;
+    }
+    found != 0
 }

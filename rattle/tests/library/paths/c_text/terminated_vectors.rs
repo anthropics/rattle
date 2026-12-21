@@ -1,35 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-use std::error::Error;
-use std::ffi::{CString, FromVecWithNulError};
-
-fn show(bytes: &[u8]) {
-    match CString::from_vec_with_nul(bytes.to_vec()) {
-        Ok(text) => println!("{text:?} {:?}", text.as_bytes_with_nul()),
-        Err(error) => {
-            println!("{error}");
-            println!("  {error:?} {:?} {}", error.as_bytes(), error.source().is_none());
-            println!("  {:?}", error.into_bytes());
-        }
-    }
-}
-
-fn refusal(bytes: &[u8]) -> FromVecWithNulError {
-    CString::from_vec_with_nul(bytes.to_vec()).unwrap_err()
-}
-
-fn main() {
-    show(b"oak\0");
-    show(b"\0");
-    show(b"\xff\0");
-
-    show(b"");
-    show(b"oak");
-    show(b"o\0k");
-    show(b"o\0k\0");
-    show(b"\0\0");
-
-    let error = refusal(b"oak");
-    println!("{} {}", error == error.clone(), error == refusal(b"elm"));
-}
+"oak" [111, 97, 107, 0]
+"" [0]
+"\xff" [255, 0]
+data provided is not nul terminated
+  FromVecWithNulError { error_kind: NotNulTerminated, bytes: [] } [] true
+  []
+data provided is not nul terminated
+  FromVecWithNulError { error_kind: NotNulTerminated, bytes: [111, 97, 107] } [111, 97, 107] true
+  [111, 97, 107]
+data provided contains an interior nul byte at pos 1
+  FromVecWithNulError { error_kind: InteriorNul(1), bytes: [111, 0, 107] } [111, 0, 107] true
+  [111, 0, 107]
+data provided contains an interior nul byte at pos 1
+  FromVecWithNulError { error_kind: InteriorNul(1), bytes: [111, 0, 107, 0] } [111, 0, 107, 0] true
+  [111, 0, 107, 0]
+data provided contains an interior nul byte at pos 0
+  FromVecWithNulError { error_kind: InteriorNul(0), bytes: [0, 0] } [0, 0] true
+  [0, 0]
+true false

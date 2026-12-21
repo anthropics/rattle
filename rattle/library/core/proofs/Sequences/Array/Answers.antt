@@ -1,198 +1,86 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The safe functions of `array.rt`.
+-- The proofs of `array/cloning.rt`, and of the loop that it calls.
 from RattleGenerated.Prelude use ThisTarget
-mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from Rattle.core.contracts {𝓁} use array-Counting-Value as Counting, array-Mapping-Value as Mapping
+mod Cloning {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.core.crate.needs {𝓁} as needs
-from Rattle.core.specs.Lemmas.Written use impossible
-from Rattle.core.specs.Sequences.Array use All, MayStep, Steps, StepsTo, indices
-from native.List use get_elem?, length, length-eq-zero_iff, length-replicate, replicate
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use Lift
-from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.core.crate.proofs.Sequences.Array.Iter {𝓁} use all_filled
+from Rattle.core.specs.Lemmas.Traits.Clone use append-clones
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, take_next, written_next
+from Rattle.core.specs.Lemmas.Unsafe.Holes use contents_filled
+from Rattle.core.specs.Traits.Clone use AreClones, Relation
+from Rattle.core.specs.Unsafe.Slot use AreFull, contents, filled
+from native.List use set, take, take_of_length-le
+from std.List use List, [], map-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, some
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
--- ---- Calling a closure, which the state holds
+abbrev HoldClones : {T : Type 0} → Relation T → (items : List T) → List (Option T) → Type 0
+HoldClones {T} is_clone items slots =
+    (made : List T) × (slots ≡ filled made) × AreClones is_clone items made
 
-mod _ {State F A B : Type 0} (closure : State → F) (pre : F → A → Type 𝓁)
-    (post : F → A → B → F → Type 𝓁) where
-  abbrev Maps : State → A → B → State → Type 𝓁
-  Maps it item made after = post (closure it) item made (closure after)
+same_slots : {T : Type 0} {slots others : List (Option T)} (is_clone : Relation T) (items : List T)
+    → slots ≡ others
+    → HoldClones is_clone items others
+    → HoldClones is_clone items slots
+same_slots _ _ same (made, is_filled, are_clones) = (made, same ∙ is_filled, are_clones)
 
-  may_map : (it : State) (items : List A)
-      → ((earlier later : List A) (item : A) (made : List B) (state : F)
-          → items ≡ earlier ++ (item ∷ later)
-          → StepsTo post (closure it) earlier made state
-          → pre state item)
-      → MayStep (λ now. pre (closure now)) Maps it items
-  may_map _ [] _ = tt
-  may_map it (first ∷ items) allowed =
-      (allowed [] items first [] (closure it) refl (record { lower = refl }),
-        λ result next gave.
-          may_map next items λ earlier later item made state e steps.
-            allowed (first ∷ earlier) later item (result ∷ made) state (ap (λ rest. first ∷ rest) e)
-              (closure next, gave, steps))
+pub slice-slots-put_clones-loop-index-init : needs.slice-slots-put_clones-loop-index-init-goal
+slice-slots-put_clones-loop-index-init _ known = (omega, [], grind, grind)
 
-  mapped : (it : State) (items : List A) (results : List B)
-      → Steps Maps it items results
-      → Steps post (closure it) items results
-  mapped _ [] [] _ = tt
-  mapped _ (_ ∷ items) (_ ∷ results) (next, gave, later) =
-      (closure next, gave, mapped next items results later)
-  mapped _ [] (_ ∷ _) never = never
-  mapped _ (_ ∷ _) [] never = never
+pub slice-slots-put_clones-loop-index-preserved :
+    needs.slice-slots-put_clones-loop-index-preserved-goal
+slice-slots-put_clones-loop-index-preserved g known =
+    let slots = known.loop-index.slots in
+    let index = known.loop-index.index in
+    let items = known.args.items.now in
+    let clone = known.clone.result in
+    let (_, made, is_filled, are_clones) = known.loop-index.invariant in
+    let inside = at_bound slots index known.element-slots.is in
+    (omega, made ++ [ clone ],
+      ap (λ n. take n (set slots index known.borrow-put.new)) known.index.is
+        ∙ written_next slots index known.borrow-put.new inside
+        ∙ (λ i. is_filled i ++ [ known.put.ensures.value i ])
+        ∙ sym (map-append some made [ clone ]),
+      subst (λ front. AreClones g.T-Clone.is_clone front (made ++ [ clone ]))
+        (sym (ap (λ n. take n items) known.index.is ∙ take_next items index known.element-items.is))
+        (append-clones g.T-Clone.is_clone _ made [ known.element-items.value ] [ clone ] are_clones
+          (known.clone.ensures.value, tt)))
 
-mod _ {State F B : Type 0} (closure : State → F) (index : State → ℕ) (end : ℕ)
-    (pre : F → ℕ → Type 𝓁) (post : F → ℕ → B → F → Type 𝓁) where
-  abbrev MayCount : State → Unit {0} → Type 𝓁
-  MayCount it _ = index it < end × pre (closure it) (index it)
+pub slice-slots-put_clones-returns : needs.slice-slots-put_clones-returns-goal
+slice-slots-put_clones-returns g known =
+    let index = known.loop-index.index in
+    let (_, made, is_filled, are_clones) = known.loop-index.invariant in
+    (made,
+      known.end-slots
+        ∙ sym (take_of_length-le known.loop-index.slots {i = index} omega)
+        ∙ is_filled,
+      subst (λ front. AreClones g.T-Clone.is_clone front made)
+        (take_of_length-le known.args.items.now {i = index} omega) are_clones)
 
-  abbrev Counts : State → Unit {0} → B → State → Type 𝓁
-  Counts it _ made after =
-      (index after ≡ index it + 1) × post (closure it) (index it) made (closure after)
+pub array-cloning-clone_each-take_array-requires :
+    needs.array-cloning-clone_each-take_array-requires-goal
+array-cloning-clone_each-take_array-requires g known =
+    let is_clone = g.T-Clone.is_clone in
+    let items = known.args.items.now in
+    let held : HoldClones is_clone items known.if-lt16.slots = elim known.if-lt16.branch [
+      | inl it ↦ same_slots is_clone items it.slots-is it.put_clones.ensures.value
+      | inr it ↦ same_slots is_clone items it.slots-is it.clone_from.ensures.value
+    ] in
+    subst AreFull (sym held.1) (all_filled held.0)
 
-  may_count : (it : State) (turns : List (Unit {0}))
-      → index it + length turns ≡ end
-      → ((passed : ℕ) (made : List B) (state : F)
-          → index it + passed < end
-          → StepsTo post (closure it) (indices (index it) passed) made state
-          → pre state (index it + passed))
-      → MayStep MayCount Counts it turns
-  may_count _ [] _ _ = tt
-  may_count it (_ ∷ turns) fits allowed =
-      let count : index it + suc (length turns) ≡ end = fits in
-      let same : index it + 0 ≡ index it = omega in
-      ((omega, subst (pre (closure it)) same (allowed 0 [] (closure it) omega (record { lower = refl }))),
-        λ result next (moved, gave).
-          let one_more : index next ≡ suc (index it) = omega in
-          may_count next turns omega λ passed made state is_below steps.
-            let sum : index it + suc passed ≡ index next + passed = omega in
-            subst (pre state) sum (
-              allowed (suc passed) (result ∷ made) state omega
-                (closure next, gave,
-                  subst (λ start. StepsTo post (closure next) (indices start passed) made state) one_more
-                    steps)))
-
-  counted : (it : State) (turns : List (Unit {0})) (results : List B)
-      → Steps Counts it turns results
-      → Steps post (closure it) (indices (index it) (length turns)) results
-  counted _ [] [] _ = tt
-  counted it (_ ∷ turns) (_ ∷ results) (next, (moved, gave), later) =
-      let one_more : index next ≡ suc (index it) = omega in
-      (closure next, gave,
-        subst (λ start. Steps post (closure next) (indices start (length turns)) results) one_more
-          (counted next turns results later))
-  counted _ [] (_ ∷ _) never = never
-  counted _ (_ ∷ _) [] never = never
-
-pub array-from_fn : (generics : _) → needs.array-from_fn-needs generics
-array-from_fn generics =
-    let F = generics.F-FnMut in
-    let State = Counting generics.F.Value in
-    let closure = λ (it : State). it.f.old in
-    let index = λ (it : State). it.index in
-    let count = length-replicate generics.N (tt {0}) in
-    record {
-      step_through-requires = λ known.
-          may_count closure index generics.N F.pre F.post _ _ omega λ passed made state is_below steps.
-            subst (F.pre state) omega (known.requires passed made state omega steps);
-      returns = λ known.
-          subst (λ n. Steps F.post known.args.f (indices 0 n) known.step_through.result) count
-            (counted closure index generics.N F.pre F.post _ _ _ known.step_through.ensures.value);
-    }
-
-pub array-impl-T-N-map : (generics : _) → needs.array-impl-T-N-map-needs generics
-array-impl-T-N-map generics =
-    let F = generics.F-FnMut in
-    let closure = λ (it : Mapping generics.F.Value). it.f.old in
-    record {
-      step_through-requires = λ known. may_map closure F.pre F.post _ known.args.self known.requires;
-      returns = λ known. mapped closure F.pre F.post _ _ _ known.step_through.ensures.value;
-    }
-
--- ---- A reference to each element
-
-mod _ {State A B : Type 0} {post : State → ℕ → B → State → Type 𝓁} (rest : State → List A) (view : B → A)
-    (takes : (it : State) (turn : ℕ) (x : B) (after : State) → post it turn x after → rest it ≡ view x ∷ rest after)
-    where
-  still_left : (it last : State) (start count : ℕ) (made : List B)
-      → StepsTo post it (indices start count) made last
-      → length (rest it) ≡ count + length (rest last)
-  still_left _ _ _ zero [] same = grind only same.lower
-  still_left _ last start (suc count) (_ ∷ made) (next, gave, later) =
-      let first = ap length (takes _ _ _ _ gave) in
-      let others = still_left next last (suc start) count made later in
-      grind only (first, others)
-  still_left _ _ _ zero (_ ∷ _) never = impossible never
-  still_left _ _ _ (suc _) [] never = impossible never
-
-  views_all : (it : State) (turns : List ℕ) (made : List B)
-      → Steps post it turns made
-      → length made ≡ length (rest it)
-      → map view made ≡ rest it
-  views_all it [] [] _ same = grind only (same, length-eq-zero_iff (rest it))
-  views_all _ (_ ∷ turns) (x ∷ made) (next, gave, later) same =
-      let first = takes _ _ _ _ gave in
-      let count : suc (length made) ≡ suc (length (rest next)) = same ∙ ap length first in
-      ap (λ others. view x ∷ others) (views_all next turns made later omega) ∙ sym first
-  views_all _ [] (_ ∷ _) never _ = impossible never
-  views_all _ (_ ∷ _) [] never _ = impossible never
-
-at_view : {A B : Type 0} (view : B → A) (list : List B) (index : ℕ) (x : B)
-    → get_elem? list index ≡ some x
-    → get_elem? (map view list) index ≡ some (view x)
-at_view _ [] _ _ e = absurd cc
-at_view _ (_ ∷ _) zero _ e = grind only e
-at_view view (_ ∷ list) (suc index) x e = at_view view list index x e
-
-pub array-impl-T-N-each_ref : (generics : _) → needs.array-impl-T-N-each_ref-needs generics
-array-impl-T-N-each_ref _ = record {
-  from_fn-requires = λ known index made _ below steps.
-      grind (still_left (λ it. it.items.old) (λ x. x.now) (λ _ _ _ _ gave. gave.lower) _ _ 0 index made steps);
-  returns = λ known.
-      views_all (λ it. it.items.old) (λ x. x.now) (λ _ _ _ _ gave. gave.lower) _ _ _ known.from_fn.ensures.value grind
-        ∙ known.iter-items.ensures.value;
-  returns-clause-each = λ known index x found.
-      let all = views_all (λ it. it.items.old) (λ x. x.now) (λ _ _ _ _ gave. gave.lower) _ _ _
-        known.from_fn.ensures.value grind in
-      grind only (all, known.iter-items.ensures.value, at_view (λ x. x.now) known.from_fn.result index x found);
-}
-
-pub array-impl-T-N-each_mut : (generics : _) → needs.array-impl-T-N-each_mut-needs generics
-array-impl-T-N-each_mut _ = record {
-  from_fn-requires = λ known index made _ below steps.
-      grind (still_left (λ it. it.items.old.rest.old) (λ x. x.old) (λ _ _ _ _ gave. gave.lower.0) _ _ 0 index made steps);
-  returns-clause-before = λ known.
-      grind (views_all (λ it. it.items.old.rest.old) (λ x. x.old) (λ _ _ _ _ gave. gave.lower.0) _ _ _
-        known.from_fn.ensures.value grind);
-  returns-clause-after = λ known.
-      grind (views_all (λ it. it.items.old.rest.new) (λ x. x.new) (λ _ _ _ _ gave. gave.lower.1) _ _ _
-        known.from_fn.ensures.value grind);
-}
-
--- ---- Defaults
-
-each_holds :
-    {State Item Result : Type 0} (Holds : Result → Type 0) (state : State) (items : List Item)
-    (results : List Result)
-    → Steps (λ _ _ made _. Lift {0, 𝓁} (Holds made)) state items results
-    → All Holds results
-each_holds _ _ _ [] _ _ _ e = absurd cc
-each_holds _ _ [] (_ ∷ _) never _ _ _ = impossible never
-each_holds Holds _ (_ ∷ _) (result ∷ _) (_, first, _) zero x e =
-    let same : result ≡ x = cc in subst Holds same first.lower
-each_holds Holds _ (_ ∷ items) (_ ∷ results) (next, _, rest) (suc index) x e =
-    each_holds Holds next items results rest index x e
-
-pub array-traits-defaults-returns : needs.array-traits-defaults-returns-goal
-array-traits-defaults-returns generics known =
-    each_holds generics.T-Default.is_default _ _ _ known.from_fn.ensures.value
-
--- ---- Cloning
-
-pub clone-impl-Clone-for-T-N-clone :
-    (generics : _) → needs.clone-impl-Clone-for-T-N-clone-needs generics
-clone-impl-Clone-for-T-N-clone _ = record { returns = λ known. known.clone_each.ensures.value }
+pub array-cloning-clone_each-returns : needs.array-cloning-clone_each-returns-goal
+array-cloning-clone_each-returns g known =
+    let is_clone = g.T-Clone.is_clone in
+    let items = known.args.items.now in
+    let held : HoldClones is_clone items known.if-lt16.slots = elim known.if-lt16.branch [
+      | inl it ↦ same_slots is_clone items it.slots-is it.put_clones.ensures.value
+      | inr it ↦ same_slots is_clone items it.slots-is it.clone_from.ensures.value
+    ] in
+    subst (AreClones is_clone items)
+      (sym (contents_filled held.0)
+        ∙ ap contents (sym held.1 ∙ known.take_array.ensures.values)
+        ∙ contents_filled _)
+      held.2

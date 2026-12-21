@@ -1,23 +1,24 @@
--- expect: reject [DependsOnUnadmitted] useR
+-- expect: reject [DependsOnUnadmitted] g
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A hole that stands for a whole TYPE is a goal, and what has one in a signature is never admitted, not even
--- under --allow-holes (docs/elaborator/s5-metavariables.md §5.7 "As built"): here the type of a record's parameter.
--- tools/agda2antt rests on this. What antt's text has no place for (a mark of irrelevance, a level
--- as a constructor's argument) it prints as such a hole, so that the declaration is not
--- admitted at another meaning (tools/agda2antt/README.md, "WHAT HAS NO PLACE IN ANTT'S TEXT IS A
--- HOLE"). `R` has status has-holes, and `useR`, which uses it, is skipped as without the flag. That the flag IS in force is
--- shown by `k` (a hole in the body only: admitted by its signature) and `useK`.
-pub data ℕ : Type 0 where
+-- --allow-holes admits a holed BODY by its signature; a hole in a TYPE is never admitted
+-- (docs/elaborator/s5-metavariables.md §5.7 "As built"): `f`'s signature has the hole, so `f`
+-- stays unadmitted (status has-holes, signature has-holes, not `assumed`) and `g`, which uses
+-- it, is skipped exactly as without the flag. That the flag IS in force here is shown by `k`
+-- (hole in the body only: admitted by its signature) and `useK` (admitted against it).
+data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-pub record R (_ : ?) : Type 0 where
-  pub val : ℕ
+abbrev P : ℕ → Type 0
+P n = ℕ
 
-abbrev useR : Type 0
-useR = R zero
+abbrev f : P ?
+f = zero
+
+abbrev g : ℕ
+g = suc f
 
 abbrev k : ℕ
 k = ?

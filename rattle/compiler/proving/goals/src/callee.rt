@@ -1,124 +1,260 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A function that has a statement, and the logic's terms for what it offers.
+//! Statics that hold a cell, and that their author doesn't describe. `logic/typing/src/Cells.antt` has the rules.
 
-use crate::{Offer, Reach, at_levels, linking};
+use crate::uses::{of_type, tuple_arity};
+use crate::{Declared, Library, Plan, Use, Uses, mentions};
 use antt::Term;
-use statements::Summary;
-use types::{FunctionRef, Head, Item, Level};
+use base::ItemId;
+use mir::{Constant, Declaration, PackedDeclaration};
+use quote::{quote_id, quote_index};
+use statements::{Binding, Error, Named, Terms, Value, list, logic};
+use types::{Item, ItemKind, ItemRef, Items, KindRef, LangItem, ProofView, TypeRef};
 
-/// It can be any crate's.
-#[derive(Clone, Copy)]
-pub struct Callee<'a> {
-    pub function: FunctionRef<'a>,
-    pub summary: &'a Summary,
+/// An item of `RattleGlue.Cells`.
+pub fn of_cells(name: &str) -> Term {
+    quote::cite("RattleGlue", "Cells", name)
 }
 
-impl<'a> Callee<'a> {
-    pub fn item(&self) -> &'a Item {
-        self.function.item().get()
-    }
+fn of_first_values(name: &str) -> Term {
+    quote::cite("RattleGlue", "FirstValues", name)
+}
 
-    pub fn offers(&self) -> Vec<Offer> {
-        if self.lacks_requires() {
-            return Vec::new();
+/// Only a static's MIR shows a cell in a private field.
+pub(crate) fn has_a_cell(items: &Items, mir: &PackedDeclaration) -> bool {
+    let (Declaration::Static(it), Some(cell)) = (mir.get(), items.lang(LangItem::UnsafeCell)) else {
+        return false;
+    };
+
+    let mut found = Vec::new();
+    mentions::in_static(it, &mut found);
+    found.contains(&cell)
+}
+
+/// Whether a constant has a part whose type is one of the marked terms.
+fn has_value_of(whole: Constant<'_>, marked: &[bool]) -> bool {
+    for part in whole.parts() {
+        if let Constant::Aggregate(mir::Ty::Term(index), ..) = part
+            && matches!(marked.get(index as usize), Some(true))
+        {
+            return true;
         }
-        Offer::all_of(self.summary)
     }
+    false
+}
 
-    /// Whether it is foreign and unsafe, and doesn't say when it may be called. The default would assume that
-    /// it is safe at any arguments, so no proof may call it.
-    pub fn lacks_requires(&self) -> bool {
-        let summary = self.summary;
-        self.item().is_foreign_function()
-            && matches!(self.function.ty().head(), Head::Function { is_unsafe: true, .. })
-            && !summary.has_requires
-            && !summary.has_starred_requires
+fn points_to_data(mir: &PackedDeclaration) -> bool {
+    let Declaration::Static(mir::Static { initial, .. }) = mir.get() else {
+        return false;
+    };
+    for part in initial.parts() {
+        if let Constant::Static(..) | Constant::Table(_) = part {
+            return true;
+        }
     }
+    false
+}
 
-    /// Whether it has a contract about IO beside a plain one.
-    pub fn has_second_contract(&self) -> bool {
-        let summary = self.summary;
-        summary.is_plain && summary.has_io
-    }
+/// The `longest` of the logic's `WithCells`. Every repeat is written out, unless that takes too many scalars.
+pub fn longest_written_out(mir: &PackedDeclaration) -> u64 {
+    let most = limits::MAX_PROVED_SCALARS as u64;
+    let Declaration::Static(mir::Static { initial, .. }) = mir.get() else {
+        return most;
+    };
 
-    /// Whether it is an impl's method that has only its trait's default for code.
-    pub fn is_shared_default(&self) -> bool {
-        let item = self.function.item();
-        item.items().get().shared_default(item.id()).is_some()
-    }
-
-    pub fn is_locking(&self) -> bool {
-        let summary = self.summary;
-        summary.is_locking
-    }
-
-    pub fn releases_a_lock(&self) -> bool {
-        let summary = self.summary;
-        summary.releases() && !summary.is_plain
-    }
-
-    pub fn may_be_total(&self) -> bool {
-        let summary = self.summary;
-        summary.may_be_total
-    }
-
-    /// A public constant is, though its statement may be private.
-    pub fn is_exported(&self) -> bool {
-        let (summary, item) = (self.summary, self.item());
-        summary.is_exported || item.constant().is_some() && item.is_public()
-    }
-
-    /// The logic's `Use`, at these further levels.
-    pub fn use_term(&self, offer: Offer, reach: Reach, size: Term, levels: &[Level]) -> Term {
-        let name = match reach {
-            Reach::Partial => "partial_only",
-            Reach::Lower => "lower_rank",
-            Reach::Cycle => "same_rank",
-        };
-        linking("use_of")
-            .apply(linking(name))
-            .apply(self.claim_at(offer, size, levels))
-    }
-
-    /// The `Claim` of one of its offers. `size` is an `Option`, since only its own cycle sees its size.
-    pub fn claim(&self, offer: Offer, size: Term) -> Term {
-        self.claim_at(offer, size, &[])
-    }
-
-    fn claim_at(&self, offer: Offer, size: Term, levels: &[Level]) -> Term {
-        let summary = self.summary;
-        let index = if offer == Offer::Io && summary.is_plain {
-            linking("second_contract")
-        } else if self.is_shared_default() {
-            linking("inherited_index").apply(quote::quote_id(self.function.id()))
-        } else {
-            Term::Number(0)
-        };
-
-        match offer {
-            Offer::Plain | Offer::Io => linking("by_contract")
-                .apply(index)
-                .apply(at_levels(self.contract(offer), levels))
-                .apply(size),
-            Offer::Locking | Offer::Releasing => linking("by_changing").apply(at_levels(
-                self.statement("locking"),
-                levels,
+    // Each part comes with how many copies of it there are.
+    let mut pending = vec![(initial, 1u64)];
+    let mut scalars = 0u64;
+    let mut longest_listed = 0u64;
+    while let Some((part, copies)) = pending.pop() {
+        match part {
+            Constant::Aggregate(_, _, fields) if fields.len() > 0 => {
+                longest_listed = longest_listed.max(fields.len() as u64);
+                for field in fields {
+                    pending.push((field, copies));
+                }
+            }
+            Constant::Repeat(_, count, element) => pending.push((
+                element.get(),
+                copies.saturating_mul(count),
             )),
-            Offer::Rows => linking("by_written_rows")
-                .apply(at_levels(self.contract(offer), levels))
-                .apply(at_levels(self.statement("rows"), levels)),
+            _ => scalars = scalars.saturating_add(copies),
+        }
+    }
+    if scalars > most { longest_listed } else { most }
+}
+
+impl<'a> Plan<'a> {
+    /// Whether it is a written static whose first value has a cell.
+    pub(crate) fn holds_a_cell(&self, id: ItemId, mir: &PackedDeclaration) -> bool {
+        has_a_cell(self.items(), mir) && self.written_static(id).is_some()
+    }
+
+    /// Whether it is one that no reader can follow, as with a `Vec`. It starts as if it had a cell.
+    pub(crate) fn needs_a_law(&self, id: ItemId, mir: &PackedDeclaration) -> bool {
+        self.has_a_part_with_a_law(id, mir) && !points_to_data(mir)
+    }
+
+    /// Whether it is read-only just because it holds a reference, for which there is no law.
+    pub fn lacks_a_law(&self, id: ItemId) -> bool {
+        self.is_own(id)
+            && matches!(self.read_only(id), Some(it) if self.has_a_part_with_a_law(id, it.mir()))
+    }
+
+    fn has_a_part_with_a_law(&self, id: ItemId, mir: &PackedDeclaration) -> bool {
+        let Declaration::Static(mir::Static { terms, initial, .. }) = mir.get() else {
+            return false;
+        };
+        // Another crate borrows one with a value as read-only.
+        if self.written_static(id).is_none() || self.valued.contains(&id) {
+            return false;
+        }
+
+        let mut have_laws = Vec::new();
+        for term in terms {
+            have_laws.push(match term {
+                mir::Term::Named(ty, _) => self.has_foreign_law(ty),
+                _ => false,
+            });
+        }
+        have_laws.contains(&true) && has_value_of(initial, &have_laws)
+    }
+
+    fn written_static(&self, id: ItemId) -> Option<(ItemRef<'a>, TypeRef<'a>)> {
+        let item = self.closed().find(id)?;
+        match item.kind() {
+            KindRef::Static(ty) => Some((item, ty)),
+            _ => None,
         }
     }
 
-    /// The `FunctionContract` behind an offer.
-    pub fn contract(&self, offer: Offer) -> Term {
-        let has_own = offer == Offer::Io && !statements::is_main(self.item());
-        self.statement(if has_own { "io-contract" } else { "contract" })
+    /// The logic's `WithCells`.
+    pub fn cells(&self, declared: &Declared) -> Term {
+        Library::Goals.cite(self.krate(), &format!("{}-cells", declared.name()))
     }
 
-    pub(crate) fn statement(&self, part: &str) -> Term {
-        self.summary.library().cite(self.item(), part)
+    /// Its definition, if the static has one.
+    pub fn define_cells(&self, declared: &Declared) -> Result<Option<Term>, Error> {
+        let Some((item, ty)) = self.written_static(declared.id()) else {
+            return Ok(None);
+        };
+        let Some(mir) = self.mir_with_cells(declared.id()) else {
+            return Ok(None);
+        };
+        let (mut terms, ty) = evaluated(item, ty)?;
+        let name = Term::project(terms.source(&ty)?, "name");
+        let fields = Named::new()
+            .with("mir", declared.mir())
+            .with("type", under_declarations(name))
+            .with("laws", self.laws_among(self.static_uses(declared.id())))
+            .with(
+                "hidden",
+                under_declarations(self.hidden_in(&mut terms, vec![ty])),
+            )
+            .with("depth", self.law_depth())
+            .with("longest", Term::Number(longest_written_out(mir)));
+        Ok(Some(fields.into_record()))
     }
+
+    /// Just the `type` of that, for a static or a thread local of any crate.
+    pub fn define_static_type(&self, id: ItemId) -> Result<Option<Term>, Error> {
+        let Some(item) = self.closed().find(id) else {
+            return Ok(None);
+        };
+        let (KindRef::Static(ty) | KindRef::ThreadLocal(ty)) = item.kind() else {
+            return Ok(None);
+        };
+        let (mut terms, ty) = evaluated(item, ty)?;
+        Ok(Some(under_declarations(Term::project(terms.source(&ty)?, "name"))))
+    }
+
+    /// A list with the `Law` of each type that these say the ownership of.
+    pub(crate) fn laws_among(&self, uses: Uses) -> Term {
+        let mut laws = Vec::new();
+        for (it, owns) in uses {
+            if let Use::Ownership(id) = it
+                && let Some(values) = self.first_values(id)
+            {
+                laws.push(of_cells("law_for").apply(owns).apply(values));
+            }
+        }
+        list(laws)
+    }
+
+    /// A struct takes two laws: its own, and the one for its fields.
+    pub(crate) fn law_depth(&self) -> Term {
+        Term::Number(self.unseen_nesting().saturating_mul(2))
+    }
+
+    /// The logic's `FirstValues`. For a type with an `impl Owns`, its crate's `specs/` may export one.
+    fn first_values(&self, id: ItemId) -> Option<Term> {
+        if let Some(arity) = tuple_arity(id) {
+            let tuple = quote::cite("RattleDescriptions", "Tuple", "tuple_type");
+            return Some(by_fields(tuple.apply(quote_id(id)).apply(quote_index(arity)), false));
+        }
+
+        if let Some(allows) = self.values().integers_of(id) {
+            return Some(of_first_values("first_integers").apply(allows));
+        }
+
+        let item = self.items().find(id)?;
+        Some(match item.kind() {
+            ItemKind::Type(it) if it.proof_view() == ProofView::Custom => Term::OrElse(
+                Box::new(statements::Library::Specs.cite(item.path(), "first_values")),
+                Box::new(of_first_values("no_first_values")),
+            ),
+            _ if id == duration_id() => first_durations(item),
+            _ => by_fields(
+                of_type(item, "type"),
+                self.summaries().of_type(id).is_some(),
+            ),
+        })
+    }
+}
+
+pub fn duration_id() -> ItemId {
+    ItemId::root("core").child("time").child("Duration")
+}
+
+/// This law computes the invariant, so a static's author owes nothing for it.
+fn first_durations(item: &Item) -> Term {
+    let invariant = Named::new()
+        .with("is_normal", Term::Innermost(0))
+        .into_record();
+    let mut suffices = Named::new().with("lower", invariant).into_record();
+    for name in ["is_below", "ends", "model", "arguments", "D"] {
+        suffices = Term::lambda(name, suffices);
+    }
+    statements::Library::Specs
+        .cite(item.path(), "first_law")
+        .apply(of_type(item, "type").apply(logic("no_layout")))
+        .apply(suffices)
+}
+
+fn by_fields(data_type: Term, has_invariant: bool) -> Term {
+    let data_type = data_type.apply(logic("no_layout"));
+    if has_invariant {
+        return of_first_values("with_invariant").apply(data_type);
+    }
+    of_first_values("without_invariant")
+        .apply(data_type)
+        .apply(of_first_values("always"))
+}
+
+/// A static's type, with terms that go under `under_declarations`.
+fn evaluated<'a>(item: ItemRef<'a>, ty: TypeRef<'a>) -> Result<(Terms<'a>, Value<'a>), Error> {
+    let mut terms = Terms::new(item)?;
+    terms.binding = Binding::Record(1);
+    terms.declarations = 0;
+
+    let own = terms.scope.own();
+    let ty = terms.scope.evaluate(ty, &own)?;
+    Ok((terms, ty))
+}
+
+/// `λ D. body`
+fn under_declarations(body: Term) -> Term {
+    let generics = Named::new().with("generics", statements::logic("no_generics"));
+    Term::lambda("D", generics.into_lets(body))
 }

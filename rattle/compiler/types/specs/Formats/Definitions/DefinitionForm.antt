@@ -3,8 +3,8 @@
 
 from Rattle.encoding.specs.Format use Format, return
 from Rattle.encoding.specs.Primitives use one_of
-from Rattle.types.types use definition-Form as Form, definition-Form as Of-Form
+from Rattle.types.types use definition-ProofView as Of-ProofView, definition-ProofView as ProofView
 from std.List use [], ◌∷◌
 
-abbrev pub format : Format Of-Form
-format = one_of [ return Form.Unit, return Form.Tuple, return Form.Braces ]
+abbrev pub format : Format Of-ProofView
+format = one_of [ return ProofView.Plain, return ProofView.Modeled, return ProofView.Custom ]

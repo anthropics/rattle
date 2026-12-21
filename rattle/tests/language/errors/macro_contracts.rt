@@ -1,75 +1,67 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_contracts.rt:10:1
+   |
+10 | weaken!(fn of_the_caller() {});
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-// Each call breaks one rule of docs/MACROS.md.
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_contracts.rt:20:1
+   |
+20 | pass_on!(fn through_two() {});
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! weaken {
-    (fn $name:ident() $body:block) => { fn $name() requires { ⊥ } $body };
-}
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_contracts.rt:31:5
+   |
+31 |     member!();
+   |     ^^^^^^^^^^
 
-weaken!(fn of_the_caller() {});
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_contracts.rt:38:1
+   |
+38 | closure!();
+   | ^^^^^^^^^^^
 
-macro_rules! pass_on {
-    (fn $name:ident() $body:block) => { named!($name $body); };
-}
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_contracts.rt:44:1
+   |
+44 | define!();
+   | ^^^^^^^^^^
 
-macro_rules! named {
-    ($name:ident $body:block) => { fn $name() requires { ⊥ } $body };
-}
+error: a `$name` in antt text has to be a number with no sign or suffix, `true`, `false`, or a path like `specs::Order::less`
+  --> macro_contracts.rt:50:1
+   |
+50 | below!(a_sum, 1 + 2);
+   | ^^^^^^^^^^^^^^^^^^^^^
 
-pass_on!(fn through_two() {});
+error: a `$name` in antt text has to be a number with no sign or suffix, `true`, `false`, or a path like `specs::Order::less`
+  --> macro_contracts.rt:51:1
+   |
+51 | below!(a_name, result);
+   | ^^^^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! member {
-    () => { ghost weight = { 0 }; };
-}
+error: a `$name` in antt text has to be a number with no sign or suffix, `true`, `false`, or a path like `specs::Order::less`
+  --> macro_contracts.rt:52:1
+   |
+52 | below!(a_suffix, 1u8);
+   | ^^^^^^^^^^^^^^^^^^^^^^
 
-trait Weighed {
-    ghost weight: { ℕ } = { 1 };
-}
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_contracts.rt:66:1
+   |
+66 | any_kind!(keyword spec);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
 
-impl Weighed for u8 {
-    member!();
-}
+error: this macro can't write a contract here; docs/MACROS.md says where one can
+  --> macro_contracts.rt:67:1
+   |
+67 | any_kind!(separator io);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^
 
-macro_rules! closure {
-    () => { fn in_a_body() { let _ = || -> u8 ensures { result ≡ 1 } { 1 }; } };
-}
+error: a contract can't be passed to a macro
+  --> macro_contracts.rt:75:1
+   |
+75 | forgets!(fn documented() spec /** This doesn't hide the clause. */ { false } {});
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-closure!();
-
-macro_rules! define {
-    () => { macro_rules! defined { () => { fn later() requires { ⊥ } {} }; } };
-}
-
-define!();
-
-macro_rules! below {
-    ($name:ident, $limit:expr) => { fn $name() -> u8 ensures { result < $limit } { 0 } };
-}
-
-below!(a_sum, 1 + 2);
-below!(a_name, result);
-below!(a_suffix, 1u8);
-
-// These are only names, and are no error.
-macro_rules! words {
-    () => { fn words(total_if: bool, always: bool) { let _: fn(); if total_if {} if always {} } };
-}
-
-words!();
-
-macro_rules! any_kind {
-    (keyword $word:ident) => { fn labeled() $word total_if { ⊥ } {} };
-    (separator $($word:tt)*) => { fn separated() ensures $($word)ensures* { ⊥ } {} };
-}
-
-any_kind!(keyword spec);
-any_kind!(separator io);
-
-fn main() {}
-
-macro_rules! forgets {
-    ($($token:tt)*) => {};
-}
-
-forgets!(fn documented() spec /** This doesn't hide the clause. */ { false } {});
+found 11 errors

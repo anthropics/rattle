@@ -1,152 +1,138 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What symbols are likely to cost, by how often they were seen lately.
+//! The search by two tables that keep the last place of each hash.
 
-use blocks::{ALL, Blocks, NEAR, distance_extra, length_extra, length_symbol, log};
+use crate::{REACH, STRETCH, TAIL, factor, match_len, zeros};
+use blocks::Blocks;
+use bytes::load64;
 
-/// Where a table has the prices of lengths, of lengths from the greatest down, of distances by their
-/// class, and of taking a byte off a length. Those of literals come first. Only a wide plan fills the last.
-pub(crate) const LENGTHS: usize = 258;
-pub(crate) const DOWN: usize = LENGTHS + 512;
-pub(crate) const CLASSES: usize = DOWN + 259;
-pub(crate) const SHORTER: usize = CLASSES + 32;
-pub(crate) const PRICES: usize = SHORTER + 256;
-
-/// The price of a length that no match has.
-pub(crate) const NEVER: u64 = 1 << 60;
-
-#[derive(Drop)]
-pub(crate) struct Counts {
-    lately: [u32; ALL],
-    seen: [u32; ALL],
-}
-
-/// Two more than the symbol of the distance `back + 1`, or 0 for the symbol 0: a float's exponent and first digit.
+/// Notes a place, and returns how far back the last one with its hash is, less 1. An entry is the place plus
+/// other bits of the hash, so one with another hash seems far away.
 #[inline(always)]
-pub(crate) fn class(back: u32) -> u32 {
-    ((((back & 0x7fff) * 2 + 1) as i32 as f32).to_bits() >> 22).wrapping_sub(254)
-}
-
-/// A step's price, in 256ths of a bit, stands above 32 bits. `all` is the logarithm of the counts' sum.
-fn price(all: u32, count: u32, extra: usize) -> u64
-    requires { extra ≤ 13 }
+fn note(data: &[u8], at: usize, factor: u64, table: &mut [u32]) -> usize
+    requires { (at + 8 ≤ length data.now) × (0 < length table.old) }
 {
-    let bits = all.wrapping_sub(log(count));
-    let bits = if bits < 256 {
-        256
-    } else if bits > 3328 {
-        3328
-    } else {
-        bits
-    };
-    (bits as u64 + 256 * extra as u64) << 32
+    let hash = load64(data, at).wrapping_mul(factor);
+    let slot = (hash >> 49) as usize & (table.len() - 1);
+    let (old, new) = (
+        table[slot],
+        ((hash >> 16).wrapping_add(at as u64) & 0xffff_ffff) as u32,
+    );
+    table[slot] = new.wrapping_add(1);
+    new.wrapping_sub(old) as usize
 }
 
-impl Counts {
-    /// A guess from the first bytes.
-    pub(crate) fn new(data: &[u8]) -> Counts {
-        let (mut lately, len, mut i) = ([8u32; ALL], data.len().min(4096), 0);
-        'bytes: while i < len {
-            let byte = data[i] as usize;
-            lately[byte] = lately[byte].wrapping_add(2);
-            i += 1;
-        }
-        i = 0;
-        'matches: while i < 30 {
-            lately[257 + i] = ((len + 1024) / (3 * i + 3)) as u32;
-            lately[NEAR + i] = (i + 10) as u32;
-            i += 1;
-        }
-        Counts {
-            lately,
-            seen: [0; ALL],
-        }
-    }
+/// Notes a place and the one before it.
+#[inline(always)]
+fn note_two(data: &[u8], at: usize, factor: u64, table: &mut [u32])
+    requires { (1 ≤ at) × (at + 8 ≤ length data.now) × (0 < length table.old) }
+{
+    note(data, at - 1, factor, table);
+    note(data, at, factor, table);
+}
 
-    /// Adds the symbols of the newest tokens, and lets the others fade.
-    pub(crate) fn learn(&mut self, blocks: &Blocks) {
-        let (seen, mut i) = (blocks.seen(), 0);
-        'symbols: while i < ALL {
-            let new = seen[i].wrapping_sub(self.seen[i]);
-            self.lately[i] = (self.lately[i].wrapping_mul(3) / 4).wrapping_add(new << 3) | 1;
-            self.seen[i] = seen[i];
-            i += 1;
+/// Finds tokens from `at` to `stop` or beyond, and returns where they end. The table of longer keys goes first,
+/// and a short match gives way to a longer one at the next place.
+#[inline(never)]
+fn stretch(
+    data: &[u8],
+    mut at: usize,
+    stop: usize,
+    key: u64,
+    long_key: u64,
+    table: &mut [u32],
+    longs: &mut [u32],
+    blocks: &mut Blocks,
+) -> usize
+    requires ready { specs.Ready blocks.old data.now at (stop + 1) }
+    requires inside { (at ≤ stop) × (stop + types.TAIL ≤ length data.now) }
+    requires tables { (0 < length table.old) × (0 < length longs.old) }
+    ensures { specs.Passed blocks.old blocks.new stop result }
+{
+    let end = data.len();
+    'places: while at < stop {
+        let (short, long) = (note(data, at, key, table), note(data, at, long_key, longs));
+        let mut back = if long < REACH { long } else { short };
+        if back < REACH && back < at {
+            let mut len = match_len(data, at, back + 1);
+            let next = note(data, at + 1, long_key, longs);
+            if (next < REACH) & (next != back) & (len < 32) && next <= at {
+                let more = match_len(data, at + 1, next + 1);
+                if more > len {
+                    blocks.literal(data[at]);
+                    (at, back, len) = (at + 1, next, more);
+                    note(data, at, key, table);
+                }
+            }
+            if len >= 3 {
+                blocks.repeat(back + 1, len);
+                if end - at - len >= 8 {
+                    note_two(data, at + 2, key, table);
+                    note_two(data, at + len - 1, key, table);
+                    note_two(data, at + 3, long_key, longs);
+                    note_two(data, at + len - 2, long_key, longs);
+                    note(data, at + len - 1, long_key, longs);
+                }
+                at += len;
+                continue;
+            }
         }
+        blocks.literal(data[at]);
+        at += 1;
     }
+    at
+}
 
-    /// Forgets all if matches are few, since their high prices may be what keeps them away. Says whether it did.
-    pub(crate) fn doubt(&mut self) -> bool {
-        let are_few = self.sum(257, 286).wrapping_mul(32) < self.sum(0, 256);
-        if are_few {
-            self.lately = Counts::new(&[]).lately;
-        }
-        are_few
+/// Fills a table anew after its key has changed.
+fn note_window(data: &[u8], to: usize, factor: u64, table: &mut [u32])
+    requires { (to + 8 ≤ length data.now) × (0 < length table.old) }
+{
+    let mut at = to - to.min(REACH);
+    'places: while at < to {
+        note(data, at, factor, table);
+        at += 1;
     }
+}
 
-    /// Whether matches are over an eighth of literals.
-    pub(crate) fn are_mixed(&self) -> bool {
-        self.sum(257, 286).wrapping_mul(8) > self.sum(0, 256)
-    }
+/// Data with fewer tokens in 256 bytes than these gets longer keys.
+static RATES: [usize; 3] = [110, 70, 33];
 
-    /// Whether a part has had under about 256 tokens lately. A steady count is 32 times that of a part.
-    pub(crate) fn are_few(&self) -> bool {
-        self.sum(0, 286) < 32 * 256
+pub(crate) fn search(data: &[u8], blocks: &mut Blocks) -> usize
+    requires { specs.Fresh blocks.old data.now }
+    ensures { specs.Passed blocks.old blocks.new (length data.now - types.TAIL) result }
+{
+    let mut size = 256;
+    'sizes: while size < REACH && size < data.len() {
+        size *= 2;
     }
-
-    fn sum(&self, from: usize, to: usize) -> u32
-        requires { to ≤ specs.ALL }
-    {
-        let (mut i, mut sum) = (from, 0u32);
-        'symbols: while i < to {
-            sum = sum.wrapping_add(self.lately[i]);
-            i += 1;
+    let (mut table, mut longs) = (zeros(size), zeros(size));
+    // A key has 3 + class bytes, and the class follows the data.
+    let (mut at, mut since, mut tokens, mut class) = (0, 0, 0usize, 1);
+    'stretches: while data.len() - at > TAIL {
+        let was = class;
+        if at - since >= REACH {
+            let rate = tokens.wrapping_mul(256) / (at - since);
+            if class > 0 && rate > RATES[class - 1] + RATES[class - 1] / 8 {
+                class -= 1;
+            } else if class < 3 && rate < RATES[class] - RATES[class] / 8 {
+                class += 1;
+            }
+            (since, tokens) = (at, 0);
         }
-        sum
+        let len = 3 + class;
+        let (key, long_key) = (factor(len), factor((2 * len - 1).min(8)));
+        if class != was {
+            note_window(data, at, key, &mut table);
+            note_window(data, at, long_key, &mut longs);
+        }
+        let stop = at + (data.len() - at - TAIL).min(STRETCH);
+        blocks.reserve(at, stop - at + 1);
+        let room = blocks.room();
+        at = stretch(
+            data, at, stop, key, long_key, &mut table, &mut longs, blocks,
+        );
+        tokens = tokens.wrapping_add(room).wrapping_sub(blocks.room());
     }
-
-    /// Whether literals are many, and take over about 6.4 bits each under a code for literals alone.
-    pub(crate) fn are_dear(&self, were: bool) -> bool {
-        let (all, mut less, mut i) = (self.sum(0, 256), 0u32, 0);
-        'literals: while i < 256 {
-            less = less.wrapping_add(self.lately[i].wrapping_mul(log(self.lately[i])));
-            i += 1;
-        }
-        all > 8192
-            && all.wrapping_mul(log(all)).wrapping_sub(less)
-                > all.wrapping_mul(if were { 1600 } else { 1664 })
-    }
-
-    /// Below the price of a literal or a length stands how many bytes it is. A class is taken off its price.
-    pub(crate) fn price(&self, table: &mut [u64])
-        requires { types.prices-PRICES ≤ length table.old }
-    {
-        let (near, far, mut i) = (log(self.sum(0, 286)), log(self.sum(NEAR, NEAR + 30)), 0);
-        'literals: while i < 256 {
-            table[i] = price(near, self.lately[i], 0) | 1;
-            i += 1;
-        }
-        let mut lengths = [0; 29];
-        i = 0;
-        'symbols: while i < 29 {
-            lengths[i] = price(near, self.lately[257 + i], length_extra(i));
-            i += 1;
-        }
-        i = 3;
-        'lengths: while i <= 258 {
-            table[LENGTHS + i] = lengths[length_symbol(i)] | i as u64;
-            table[DOWN + 258 - i] = table[LENGTHS + i];
-            i += 1;
-        }
-        i = 0;
-        'classes: while i < 32 {
-            let symbol = if i < 2 { 0 } else { i - 2 };
-            table[CLASSES + i] = price(
-                far,
-                self.lately[NEAR + symbol],
-                distance_extra(symbol),
-            ).wrapping_sub(i as u64);
-            i += 1;
-        }
-    }
+    at
 }

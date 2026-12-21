@@ -1,10 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/5-order.md: `univ` meets `prod`, each from a module of its own. `long_line` is slow; `short_line` and `by_lemma` are the cures.
+-- Toy of docs/slow-checks/5-order.md: E5UseBoxLast with two use lines exchanged, which changes no step.
 from toys.E5Base use N
-from toys.E5Prod use prod, loop, pow2, ◌+◌
 from toys.E5Box use Box, univ
+from toys.E5Prod use prod, loop, pow2, ◌+◌
 
 inst : N → Box
 inst x = record { elems = prod x }

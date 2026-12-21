@@ -2,38 +2,24 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Part {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Reach {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.specializing.crate.needs {𝓁} as goal
-from Rattle.specializing.specs.Lemmas.Sharing use is_part
-from Rattle.specializing.specs.Lemmas.Working use in_any_order
-from RattleLemmas.Proofs.Rules use elements
-from RattleLists.Members use in_back, in_front
+from Rattle.specializing.specs.Lemmas.Walking use walks_then
 from std.Path use refl
 
-pub part-compile-returns : goal.part-compile-returns-goal
-part-compile-returns known = bridge.but known.args.fallbacks.new (
-    simp known.end-fallbacks
-      (λ is_library. record {
-        is_code =
-            let for_walk = known.in_ok-sources.field-0.declarations in
-            let for_thunks = known.in_ok-placed.field-0.declarations in
-            let listed =
-              (rw known.append.ensures.elements at
-                known.distinct-declarations.ensures.value).each in
-            rw (known.new.ensures.value, known.new-share.ensures.value, known.limits.ensures.value,
-                known.versions_in-versions.ensures.value)
-              (is_part _ _ _ _ _ _ _ for_thunks
-                (in_any_order _ _ _ known.arrange.ensures.value known.distinct.ensures.value
-                  known.distinct-2.ensures.value
-                  (record { each = λ it found. listed it (in_front for_walk for_thunks it found) })
-                  ((rw known.in_ok-sources.is at known.work-sources.ensures.value).if_library
-                    is_library))
-                known.settle_all-settled.ensures.value
-                (rw known.deref-14.ensures.value at
-                  ((rw known.in_ok-placed.is at known.place_all-placed.ensures.value) is_library))
-                (record { each = λ it found. listed it (in_back for_walk for_thunks it found) })
-                (rw known.in_ok-compiled.is at known.pieces_of-compiled.ensures.value));
-      },
+pub reach-instantiate_all-loop-walker-preserved :
+    goal.reach-instantiate_all-loop-walker-preserved-goal
+reach-instantiate_all-loop-walker-preserved known =
+    walks_then known.loop-walker.invariant known.instantiate.ensures.keeps
+
+pub reach-instantiate_all-returns-clause-keeps :
+    goal.reach-instantiate_all-returns-clause-keeps-goal
+reach-instantiate_all-returns-clause-keeps known = bridge.but known.args.named.new (
+    simp (known.end-named, known.end-walker)
+      (walks_then
+          ((simp (known.end-named, known.end-walker) at
+            (bridge.beside known.args.named.new known.loop-walker.invariant)).0)
+          known.instantiate.ensures.keeps,
         refl))

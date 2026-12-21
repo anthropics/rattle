@@ -1,272 +1,301 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Taking some entries out of a map.
+//! Inserting with no abort when memory runs out.
+//!
+//! `insert` overfills a node and then splits it, which can't stop halfway. This splits the full nodes first, from
+//! the top. Each split gets its memory before it moves anything, and leaves a tree of the same entries.
 
+ghost { from Rattle.std.specs.Collections.BTree use lookup };
 ghost {
-  from Rattle.std.specs.Collections.Extracting use EndsAt, Extracting, Extracts, StartsAt, TakesFrom
+  from Rattle.std.specs.Collections.Nodes.Balance use
+    CanCut, IsEven, IsFilled, IsFirm, IsInner, IsTree, SplitsChild, Spreads
 };
-ghost { from Rattle.std.specs.Collections.Nodes.Balance use IsTree };
-ghost { from Rattle.std.specs.Collections.Nodes.Edges use LendsRun, map_of };
-ghost { from Rattle.std.specs.Collections.Nodes.Spots use LendsRow };
-ghost { from Rattle.std.specs.Collections.Nodes use shape_of };
-ghost { from Rattle.std.specs.Collections.RawTree use IsEnd, Removes, Tests, extracting };
+ghost { from Rattle.std.specs.Collections.Nodes use Divides, shape_of };
+ghost { from Rattle.std.specs.Collections.RawTree use Alters, IsValid, KeepsValid, Searches };
 
-use super::node::Node;
-use super::position::Path;
-use super::raw::one_fewer;
+use super::by_key::find_mut;
+use super::editing::{SLACK, after_split};
+use super::node::{HALF, LEAST, MOST, Node, room_after};
 use super::row::Row;
-use super::{BTreeMap, Position, RawMap, Sorted};
-use crate::vec;
-use core::hint::select_unpredictable;
-use core::marker::Model;
-use core::ops::RangeBounds;
-
-/// The entries that are still to be tested are between these gaps.
-#[derive(Clone, Copy)]
-pub(crate) struct Untested {
-    pub(crate) start: Position,
-    pub(crate) end: Position,
-}
-
-impl Untested {
-    #[inline]
-    pub(crate) fn is_closed(self) -> bool
-        ensures { result ≡ leb self.end.field-0 self.start.field-0 }
-    {
-        self.end.0 <= self.start.0
-    }
-}
+use super::{Position, RawMap};
+use crate::collections::ord_key::{Key, Order};
+use crate::vec::{self, Vec};
+use core::mem;
 
 impl<K: Drop, V: Drop> RawMap<K, V> {
-    /// Removes the next entry that passes. It closes `rest` if the range runs out, or if more than a leaf changes. So
-    /// a caller that gets an entry and a closed `rest` has to find both gaps again.
-    #[partial]
-    #[never_panics]
-    pub(crate) fn remove_next<F>(&mut self, rest: &mut Untested, test: &mut F) -> Option<(K, V)>
-    where
-        F: FnMut(&K, &mut V) -> bool + Unconditional,
-        ensures {
-            Removes F-FnMut.post self.old self.new (rest.old.start.field-0, rest.old.end.field-0)
-                (rest.new.start.field-0, rest.new.end.field-0) test.old result test.new
-        }
-    {
-        let Untested { mut start, end } = *rest;
-        rest.start = end;
-        while start.0 < end.0 {
-            let least = self.root.least_in_leaf();
-            let (row, run) = first_run_mut(&mut self.root, start, end);
-            let Some(index) = first_passing(row, run.from, run.to, test) else {
-                start = run.until;
-                continue;
-            };
-
-            let count = row.len();
-            if !run.is_leaf || count <= least {
-                return Some(self.remove_at(run.path.after(index + 1)));
-            }
-            rest.start = run.path.after(index);
-            if run.to < count {
-                rest.end = run.path.after(run.to - 1);
-            }
-            self.len = one_fewer(self.len);
-            return Some(row.remove(index));
-        }
-        None
-    }
-}
-
-/// Where a run is in its node, and the gap after it.
-#[derive(Clone, Copy)]
-struct Found {
-    path: Path,
-    is_leaf: bool,
-    from: usize,
-    to: usize,
-    until: Position,
-}
-
-/// As a walk's `first_run`, but it lends the whole row.
-#[inline(always)]
-fn first_run_mut<K, V>(
-    root: &mut Node<K, V>,
-    start: Position,
-    end: Position,
-) -> (&mut Row<K, V>, Found)
-    requires { IsTree (shape_of root.old) × start.field-0 < end.field-0 }
-    ensures row { LendsRow root result.0 result.1.is_leaf }
-    ensures run {
-        let it = result.1 in
-        LendsRun (map_of root.old) (map_of root.new) result.0 start.field-0 end.field-0 it.path.digits it.path.shift
-            it.is_leaf it.from it.to it.until.field-0
-    }
-{
-    let (mut node, mut path, mut until) = (root, Path::root(), end);
-    loop {
-        let count = node.entries.len();
-        let from = path.index_of(start, count);
-        if node.children.len() == 0 {
-            let to = path.index_of(end, count);
-            return (
-                &mut node.entries,
-                Found {
-                    path,
-                    is_leaf: true,
-                    from,
-                    to,
-                    until,
-                },
-            );
-        }
-        let below = path.to_child(from);
-        until = select_unpredictable(from < count, below.last(), until);
-        if until.0 == start.0 {
-            let (to, until) = (from + 1, start.after());
-            return (
-                &mut node.entries,
-                Found {
-                    path,
-                    is_leaf: false,
-                    from,
-                    to,
-                    until,
-                },
-            );
-        }
-        node = vec::at_mut(&mut node.children, from);
-        path = below;
-    }
-}
-
-/// The index of the first entry that passes.
-#[partial]
-#[never_panics]
-#[inline(always)]
-fn first_passing<K, V, F>(
-    row: &mut Row<K, V>,
-    from: usize,
-    to: usize,
-    test: &mut F,
-) -> Option<usize>
-where
-    F: FnMut(&K, &mut V) -> bool + Unconditional,
-    requires { from ≤ to × to ≤ length row.old }
-    ensures keeps { length row.new ≡ length row.old }
-    ensures fails { result ≡ None → Tests F-FnMut.post row.old row.new from to test.old None test.new }
-    ensures passes {
-        (index : ℕ) → result ≡ Some index
-        → from ≤ index × index < to
-          × (entry : K × V) × Tests F-FnMut.post row.old row.new from index test.old (Some entry) test.new
-    }
-{
-    let mut index = from;
-    while index < to {
-        let (key, value) = row.at_mut(index);
-        if test(key, value) {
-            return Some(index);
-        }
-        index += 1;
-    }
-    None
-}
-
-impl<K: Ord + Drop, V: Drop> BTreeMap<K, V> {
-    /// A backward range has no entries.
-    pub fn extract_if<F, R>(&mut self, range: R, test: F) -> ExtractIf<'_, K, V, R, F>
-    where
-        F: FnMut(&K, &mut V) -> bool + Unconditional,
-        R: RangeBounds<K> + Drop,
-        ensures lends { (result.map ≡ self) × (result.range ≡ range) × (result.test ≡ test) }
-        ensures starts { StartsAt K-Ord.cmp R-RangeBounds.starts_at result }
-        ensures ends { EndsAt K-Ord.cmp R-RangeBounds.ends_at result }
-    {
-        let start = self.sorted.raw.start_at(range.start_bound());
-        let end = self.sorted.raw.end_at(range.end_bound());
-        ExtractIf {
-            map: &mut self.sorted,
-            range,
-            rest: Untested { start, end },
-            test,
-        }
-    }
-}
-
-impl<K: Ord + Drop, V: Drop> Sorted<K, V> {
-    #[partial]
-    #[never_panics]
-    pub(crate) fn remove_next<R, F>(
+    /// As `insert_by`, but it gives the entry back if there is no memory.
+    #[inline]
+    pub(super) fn try_put_by<O: Order<K>>(
         &mut self,
-        range: &R,
-        rest: &mut Untested,
-        test: &mut F,
-    ) -> Option<(K, V)>
-    where
-        R: RangeBounds<K>,
-        F: FnMut(&K, &mut V) -> bool + Unconditional,
-        requires { IsEnd K-Ord.cmp R-RangeBounds.ends_at range.now self.old rest.old.end.field-0 }
-        ensures ends { IsEnd K-Ord.cmp R-RangeBounds.ends_at range.now self.new rest.new.end.field-0 }
-        ensures extracts {
-            (last : _)
-            → Extracts K-Ord.cmp R-RangeBounds.ends_at F-FnMut.post
-                (extracting self.old last rest.old.start.field-0 rest.old.end.field-0 range.now test.old) result
-                (extracting self.new last rest.new.start.field-0 rest.new.end.field-0 range.now test.new)
+        key: K,
+        value: V,
+        order: O,
+    ) -> Result<Option<V>, (K, V)>
+        ensures puts {
+            (old : _) → result ≡ Ok old
+            → (cmp : _) → Searches (λ stored. O-Order.gives (record { now = key }, stored)) cmp (cmp key)
+            → IsValid cmp self.old
+            → (old ≡ lookup (cmp key) self.old.entries)
+              × Alters cmp self.old self.new (cmp key) (Some (key, value)) (Some value)
+        }
+        ensures drops { (old : V) → result ≡ Ok (Some old) → K-Drop.dropped key }
+        ensures refused {
+            (entry : _) → result ≡ Err entry
+            → (entry ≡ (key, value)) × (self.new.entries ≡ self.old.entries) × KeepsValid self.old self.new
+        }
+        ensures absent {
+            (entry : _) → result ≡ Err entry
+            → (cmp : _) → Searches (λ stored. O-Order.gives (record { now = key }, stored)) cmp (cmp key)
+            → IsValid cmp self.old → lookup (cmp key) self.old.entries ≡ None
         }
     {
-        let entry = self.raw.remove_next(rest, test)?;
-        if !rest.is_closed() {
-            return Some(entry);
+        let (key, value, gap) = match self.put_in_leaf(key, value, order) {
+            Ok(old) => return Ok(old),
+            Err(refused) => refused,
+        };
+        let Some(gap) = gap else {
+            return Err((key, value));
+        };
+        if !self.make_room(gap) {
+            return Err((key, value));
         }
-        *rest = self.raw.untested_after(&entry.0, range.end_bound());
-        Some(entry)
+        match self.put_in_leaf(key, value, order) {
+            Ok(old) => return Ok(old),
+            Err((key, value, _)) => return Err((key, value)),
+        }
+    }
+
+    /// It splits no node. If the leaf is full, it also gives the gap where the key belongs.
+    #[inline]
+    fn put_in_leaf<O: Order<K>>(
+        &mut self,
+        key: K,
+        value: V,
+        order: O,
+    ) -> Result<Option<V>, (K, V, Option<Position>)>
+        ensures puts {
+            (old : _) → result ≡ Ok old
+            → (cmp : _) → Searches (λ stored. O-Order.gives (record { now = key }, stored)) cmp (cmp key)
+            → IsValid cmp self.old
+            → (old ≡ lookup (cmp key) self.old.entries)
+              × Alters cmp self.old self.new (cmp key) (Some (key, value)) (Some value)
+        }
+        ensures drops { (old : V) → result ≡ Ok (Some old) → K-Drop.dropped key }
+        ensures refused {
+            (back : _) → result ≡ Err back → (back.0 ≡ key) × (back.1 ≡ value) × (self.new ≡ self.old)
+        }
+        ensures absent {
+            (back : _) → result ≡ Err back
+            → (cmp : _) → Searches (λ stored. O-Order.gives (record { now = key }, stored)) cmp (cmp key)
+            → IsValid cmp self.old → lookup (cmp key) self.old.entries ≡ None
+        }
+    {
+        let (row, place, gap, _) = find_mut(
+            &mut self.root,
+            self.insertions,
+            self.len,
+            Key(&key, order),
+        );
+        let index = match place {
+            Ok(index) => return Ok(Some(mem::replace(row.at_mut(index).1, value))),
+            Err(index) => index,
+        };
+
+        let count = row.len();
+        if count >= MOST {
+            return Err((key, value, Some(gap)));
+        }
+        if self.len == !0 {
+            return Err((key, value, None));
+        }
+        if let Err((key, value)) = row.try_insert(index, key, value) {
+            return Err((key, value, None));
+        }
+        self.insertions = self.insertions.after(index, count);
+        self.len += 1;
+        Ok(None)
+    }
+
+    /// Makes room in the gap's leaf, and returns whether there was memory for that.
+    #[inline(never)]
+    fn make_room(&mut self, mut gap: Position) -> bool
+        ensures { (self.new.entries ≡ self.old.entries) × KeepsValid self.old self.new }
+    {
+        if self.root.is_blocked(gap) {
+            let kept = cut_before(gap);
+            if !self.root.try_grow(kept) {
+                return false;
+            }
+            gap = after_split(0, kept, gap);
+        }
+        self.root.try_spread(gap)
     }
 }
 
-#[keyed_by(Ord, RangeBounds)]
-pub struct ExtractIf<'a, K: Ord, V, R: RangeBounds<K>, F> {
-    map: &'a mut Sorted<K, V>,
-    range: R,
-    rest: Untested,
-    test: F,
-
-    ghost ends: { IsEnd K-Ord.cmp R-RangeBounds.ends_at range map.old rest.end.field-0 },
+impl<K, V> Node<K, V> {
+    /// Whether it is full, and so is each node from here to the gap.
+    fn is_blocked(&self, gap: Position) -> bool
+        ensures { result ≡ true → 63 ≤ self.now.entry_count }
+    {
+        if self.entries.len() < MOST {
+            return false;
+        }
+        let (mut node, (mut digit, mut rest)) = (self, gap.split());
+        while digit < node.children.len() {
+            node = vec::at(&node.children, digit);
+            if node.entries.len() < MOST {
+                return false;
+            }
+            (digit, rest) = rest.split();
+        }
+        true
+    }
 }
 
-impl<'a, K: Ord, V, R: RangeBounds<K>, F> Model for ExtractIf<'a, K, V, R, F> {
-    ghost Value = { Extracting K V R F };
-    ghost ExtractIf = {
-        λ map range rest test. extracting map.old map.new rest.start.field-0 rest.end.field-0 range test
-    };
+impl<K: Drop, V: Drop> Node<K, V> {
+    /// Splits each node below that is blocked.
+    fn try_spread(&mut self, gap: Position) -> bool
+        requires { IsFirm (shape_of self.old) }
+        ensures keeps { self.new.all ≡ self.old.all }
+        ensures shape { Spreads (shape_of self.old) (shape_of self.new) }
+    {
+        let Some(gap) = self.try_unblock(gap) else {
+            return false;
+        };
+        let (index, rest) = gap.split();
+        if index >= self.children.len() {
+            return true;
+        }
+        vec::at_mut(&mut self.children, index).try_spread(rest)
+    }
+
+    /// Splits the gap's child if that is blocked, and returns where the gap is then.
+    fn try_unblock(&mut self, gap: Position) -> Option<Position>
+        requires { IsEven (shape_of self.old) }
+        ensures keeps { self.new.all ≡ self.old.all }
+        ensures shape { Spreads (shape_of self.old) (shape_of self.new) }
+    {
+        let (index, rest) = gap.split();
+        if index >= self.children.len() || self.entries.len() >= MOST {
+            return Some(gap);
+        }
+        if !vec::at(&self.children, index).is_blocked(rest) {
+            return Some(gap);
+        }
+        let kept = cut_before(rest);
+        if !self.try_split_child(index, kept) {
+            return None;
+        }
+        Some(after_split(index, kept, rest))
+    }
+
+    /// Splits a full root, under a new one.
+    fn try_grow(&mut self, kept: usize) -> bool
+        requires full { IsTree (shape_of self.old) × 63 ≤ self.old.entry_count }
+        requires cut { CanCut 62 kept }
+        ensures keeps { self.new.all ≡ self.old.all }
+        ensures shape { IsTree (shape_of self.new) }
+    {
+        if self.first_leaf().1.is_longest() {
+            return false;
+        }
+        let entries = mem::replace(&mut self.entries, Row::new());
+        let children = mem::replace(&mut self.children, Vec::new());
+        if let Err(lower) = self.children.try_push(Node { entries, children }) {
+            *self = lower;
+            return false;
+        }
+        if self.try_split_child(0, kept) {
+            return true;
+        }
+        self.shrink();
+        false
+    }
+
+    /// Splits a full child. An empty node holds the new child's place until nothing more can be refused.
+    fn try_split_child(&mut self, index: usize, kept: usize) -> bool
+        requires inside { IsInner (shape_of self.old) × index ≤ self.old.entry_count }
+        requires full { IsFilled index (shape_of self.old) × CanCut 62 kept }
+        ensures keeps { self.new.all ≡ self.old.all }
+        ensures inner { IsInner (shape_of self.new) }
+        ensures splits { result ≡ true → SplitsChild index 62 kept (shape_of self.old) (shape_of self.new) }
+        ensures stays { result ≡ false → self.new ≡ self.old }
+    {
+        if self.children.try_push(Node::new()).is_err() {
+            return false;
+        }
+        let child = vec::at_mut(&mut self.children, index);
+        let Some(upper) = child.try_split(kept, &mut self.entries, index) else {
+            self.children.pop();
+            return false;
+        };
+        insert_for_last(&mut self.children, index + 1, upper);
+        true
+    }
+
+    /// Keeps the first `kept` entries, moves the next to the parent's index, and returns a node of the others.
+    fn try_split(&mut self, kept: usize, parent: &mut Row<K, V>, index: usize) -> Option<Node<K, V>>
+        requires { (self.old.entry_count ≡ 63) × CanCut 62 kept × index ≤ length parent.old }
+        ensures { Divides self kept parent index result }
+    {
+        let start = kept + 1;
+        let mut children = try_blanks(self.children.len().saturating_sub(start))?;
+        let entries = self
+            .entries
+            .try_split(kept, room_after(kept) as u16, parent, index)?;
+        exchange_tail(&mut self.children, start, &mut children);
+        Some(Node { entries, children })
+    }
 }
 
-unsafe impl<
-    #[may_dangle] 'a,
-    #[may_dangle] K: Ord,
-    #[may_dangle] V,
-    #[may_dangle] R: RangeBounds<K> + Drop,
-    #[may_dangle] F: Drop,
-> Drop for ExtractIf<'a, K, V, R, F> {
-    ghost dropped = { λ it. (it.map.new ≡ it.map.old) × F-Drop.dropped it.test };
-
-    fn drop(&mut self);
-}
-
-impl<K: Ord + Drop, V: Drop, R, F> Iterator for ExtractIf<'_, K, V, R, F>
-where
-    R: RangeBounds<K>,
-    F: FnMut(&K, &mut V) -> bool + Unconditional,
+/// How many entries a full node keeps, given the gap that needs room. The reasons are `cut_for`'s.
+fn cut_before(gap: Position) -> usize
+    ensures { CanCut 62 result }
 {
-    type Item = (K, V);
-
-    ghost next_gives = { Extracts K-Ord.cmp R-RangeBounds.ends_at F-FnMut.post };
-
-    #[partial]
-    #[never_panics]
-    fn next(&mut self) -> Option<(K, V)> {
-        self.map
-            .remove_next(&self.range, &mut self.rest, &mut self.test)
+    match gap.split().0 {
+        0 => LEAST + SLACK,
+        MOST => MOST - LEAST - SLACK,
+        _ => HALF,
     }
+}
 
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (0, Some(self.map.raw.len()))
+/// So many empty nodes, with room for a node's children.
+fn try_blanks<K: Drop, V: Drop>(count: usize) -> Option<Vec<Node<K, V>>>
+    ensures { (all : _) → result ≡ Some all → length all ≡ count }
+{
+    let mut all = Vec::new();
+    if count > 0 {
+        all.try_reserve_exact(MOST + 2).ok()?;
     }
+    while all.len() < count {
+        all.try_push(Node::new()).ok()?;
+    }
+    Some(all)
+}
+
+/// Moves what follows the first `kept` elements over as many others.
+fn exchange_tail<T: Drop>(all: &mut Vec<T>, kept: usize, rest: &mut Vec<T>)
+    requires { length rest.old ≡ length all.old - kept }
+    ensures front { all.new ≡ take kept all.old }
+    ensures rest { rest.new ≡ drop kept all.old }
+{
+    if all.len() <= kept {
+        return;
+    }
+    let tail = all.as_mut_slice().split_at_mut(kept).1;
+    tail.swap_with_slice(rest.as_mut_slice());
+    all.truncate(kept);
+}
+
+/// Inserts a value, and drops the last element to make room.
+fn insert_for_last<T: Drop>(all: &mut Vec<T>, index: usize, value: T)
+    requires { index < length all.old }
+    ensures {
+        (front : List T) (last : T) → all.old ≡ front ++ [ last ] → all.new ≡ take index front ++ value ∷ drop index front
+    }
+{
+    let tail = all.as_mut_slice().split_at_mut(index).1;
+    tail.rotate_right(1);
+    tail[0] = value;
 }

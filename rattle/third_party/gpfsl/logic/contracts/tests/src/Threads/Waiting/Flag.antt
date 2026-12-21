@@ -1,225 +1,201 @@
--- Modified by Anthropic, 2026-12-14
--- See NOTICE for its origin and license.
+                              Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
 
--- A flag that one thread owes it to set, and that then carries P to the thread that spins on it.
-mod Flag {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, seen, ◌-∗◌, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Shares use whole
-from RattleContractsTests.Threads.Waiting.Histories {𝓁} use
-    Chronicle, Effect, Reacts, a_word, adds, decoded, fposted, only_reads, reacting, value_of
-from RattleLanguage.Syntax use u32
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Value, unit
-from RattleMachine.History use Message, View
-from RattleMachine.Proofs.Messages use NoneBelow
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Atom {𝓁} use has_promise, has_reason
-from RattleOwnership.Formula {𝓁} use Formula, fat, fatom, feither, fvariable, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
-from RattleOwnership.Formula.Forms {𝓁} use ffalse
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use nil
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use int_type, or_else, type_size
-from RattleSep.Derived {𝓁} use acquire, anything
-from RattleSep.Ghost {𝓁} use exclusive
-from RattleSep.Milestones {𝓁} use credit_objective, posted_twice, spend_credit
-from RattleSep.Operations.Ledger {𝓁} use
-    obligations_objective, promise_objective, promise_unheard, withdraw_promise
-from RattleSep.Operations.Reasons {𝓁} use horizon_of, none_below_parts, stale_reason
-from RattleSep.Script {𝓁} use refute
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assoc, assuming, at_join, at_mono, at_objective, at_split,
-    both_objective, comm, emp_objective, first, from_view, itself, mono, same, second, to_view, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right, or_objective
-from RattleSpecs.Proofs.SepGhost {𝓁} use variable_objective
-from RattleSpecs.Proofs.SepMilestones {𝓁} use reached_objective
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, exists_objective, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, cases, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Memory {𝓁} use obligations
-from RattleTriples.Milestones {𝓁} use credit, heard
-from RattleTriples.Obligations use News, Obligation, Tells, is_kept, is_noticed, is_visible
-from RattleTypes.Rules.Borrows {𝓁} use ghost
-from RattleTypes.Rules.Loans {𝓁} use on_ledger
-from std.Bool use false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-pub record Flag : Type 0 where
-  pub debt : Obligation
-  -- The ghost names of the rights to set it and to take what it carries.
-  pub setter : ℕ
-  pub taker : ℕ
+1. Definitions.
 
-abbrev pub fright : ℕ → Formula
-fright γ = fvariable γ whole nil
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
 
-abbrev pub fflag : ⦃D : Declarations⦄ → Flag → Formula → List Message → Formula
-fflag f P [ first_one ] = fgiven (a_word 0 ≡ value_of first_one) (fatom (has_promise f.debt false))
-fflag f P [ m, first_one ] =
-    fsome
-      ((i : ℕ) × (a_word 1 ≡ value_of m)
-        × (a_word 0 ≡ value_of first_one)
-        × i < f.debt.futex.credits)
-      λ z.
-        fposted z.0 (is_visible (suc m.access))
-        ⋆ fright f.setter
-        ⋆ feither (fat m.view P) (fright f.taker)
-fflag f P _ = ffalse
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
 
--- If it looks unset, then its setter still owes it, or the reader has missed the write.
-abbrev pub fwhy_unset : Flag → News → Formula
-fwhy_unset f news =
-    feither (ftruth (¬ (Tells news (is_kept f.debt))))
-      (fatom (has_reason news 0 f.debt.futex.credits))
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
 
-abbrev pub flooked : Flag → Formula → News → Value → Formula
-flooked f P news v =
-    feither (fgiven (a_word 0 ≡ v) (fright f.taker ⋆ fwhy_unset f news)) (fgiven (a_word 1 ≡ v) P)
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (f : Flag) (P : Formula) where
-  pub flag_objective : (messages : List Message) → Objective (mean (fflag f P messages))
-  flag_objective [ _ ] = exists_objective λ _. promise_objective _ _
-  flag_objective [ m, _ ] = exists_objective λ z.
-      both_objective (reached_objective (is_noticed z.0 (is_visible (suc m.access)))) (
-        both_objective (variable_objective _ _ _ _)
-          (or_objective (at_objective _ _) (variable_objective _ _ _ _)))
-  flag_objective _ = exists_objective λ _. emp_objective
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
 
-  abbrev pub flag_chronicle : Chronicle
-  flag_chronicle = record {
-    kept = type_size (int_type u32);
-    says = fflag f P;
-    objective = flag_objective;
-  }
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
 
-  looking : (news : News) (passed : List Message) (found : Message) (older : List Message)
-      → NoneBelow (horizon_of news) passed
-      → mean (fflag f P (passed ++ found ∷ older))
-          ∗ seen found.view
-          ∗ heard news
-          ∗ mean (fright f.taker)
-        ⇛ mean (fflag f P (passed ++ found ∷ older)) ∗ mean (flooked f P news (value_of found))
-  looking news [] found [] fresh = by do
-    begin [ "state", "_", "news", "taker" ]
-    unset ← obtain "state" itself
-    update [ "news", "state" ] [ "state" ] (ghost _ (on_ledger (promise_unheard _ _ news)))
-    unheard ← obtain "state" itself
-    finish [ "state", "taker" ] (
-        mono (give unset)
-          (choosing _ unset (alone ⨾ mono itself (give unheard ⨾ on_left _)) ⨾ on_left _))
-  looking news [] found [ first_one ] fresh = by do
-    begin [ "state", "seen", "_", "taker" ]
-    z ← obtain "state" itself
-    have [ "state" ] [ "posted", "setter", "cargo" ] itself
-    cases "cargo" itself do
-      have [ "posted", "setter", "taker" ] [ "state" ] (
-          choosing _ z (mono itself (mono itself (on_right _)))
-          ⨾ same (mean (fflag f P [ found, first_one ])))
-      finish [ "state", "cargo", "seen" ] (mono itself (choosing _ z.1 (acquire _) ⨾ on_right _))
-    refute [ "cargo", "taker" ] (exclusive _ _ _ _ _)
-  looking news [ m ] found [] fresh = by do
-    begin [ "state", "_", "news", "taker" ]
-    z ← obtain "state" itself
-    have [ "state" ] [ "reason", "state" ] (mono (posted_twice _ _) itself ⨾ assoc _ _ _)
-    have [ "reason" ] [ "reason" ] (
-        choosing _ (z.0, z.3) itself
-        ⨾ stale_reason news 0 f.debt.futex.credits m.access
-            (none_below_parts (horizon_of news) m [] fresh).0)
-    finish [ "state", "taker", "reason" ]
-        (mono (choosing _ z itself) (choosing _ z.2 (mono itself (on_right _)) ⨾ on_left _))
-  looking news [ _, _ ] found older fresh = entailed (first _ ⨾ anything)
-  looking news _ found _ fresh = entailed (first _ ⨾ anything)
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
 
-  pub looks_at_flag : (news : News) (τ : Token)
-      → Reacts flag_chronicle news true
-          (λ _ w. none ≡ w)
-          τ
-          (heard news ∗ mean (fright f.taker))
-          λ v. alive τ ∗ mean (flooked f P news v)
-  looks_at_flag news τ =
-      reacting _ _ flag_chronicle news (λ _ w. none ≡ w) (λ v. mean (flooked f P news v)) step
-    where
-      step :
-          (N : View) (passed : List Message) (found : Message) (older : List Message)
-          (w : Option Value) (after : List Message)
-          → Effect N true passed found older w after
-          → none ≡ w
-          → NoneBelow (horizon_of news) passed
-          → mean (fflag f P (passed ++ found ∷ older))
-              ∗ seen found.view
-              ∗ heard news
-              ∗ mean (fright f.taker)
-            ⇛ mean (fflag f P after) ∗ mean (flooked f P news (value_of found))
-      step N passed found older _ _ only_reads _ fresh = looking news passed found older fresh
-      step N passed found older _ _ (adds m u _ _ _ _) clash _ =
-          absurd (std.Option.none-ne-some u clash)
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
 
-  abbrev pub ready_to_set : (me : ℕ) → List Obligation → (credit_name : ℕ) → Assertion
-  ready_to_set me O i = obligations me (f.debt ∷ O) ∗ credit i ∗ mean (fright f.setter)
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
 
-  setting : (me : ℕ) (O : List Obligation) (i : ℕ) (m : Message)
-      → i < f.debt.futex.credits
-      → a_word 1 ≡ value_of m
-      → (passed : List Message) (found : Message) (older : List Message)
-      → mean (fflag f P (passed ++ found ∷ older)) ∗ ready_to_set me O i
-        ⇛ obligations me O ∗ (mean P at m.view -∗ mean (fflag f P (passed ++ m ∷ found ∷ older)))
-  setting me O i m counts is_set [] found [] = by do
-    begin [ "promise", "debts", "credit", "setter" ]
-    unset ← obtain "promise" itself
-    update [ "debts", "promise" ] [ "debts" ] (ghost _ (on_ledger (withdraw_promise _ _ _)))
-    update [ "credit" ] [ "posted" ] (spend_credit _ (is_visible (suc m.access)))
-    finish [ "debts", "posted", "setter" ] (
-        mono itself (
-          assuming _ _ _ (
-            assoc _ _ _
-            ⨾ choosing _ (i, is_set, unset, counts) (mono itself (mono itself (on_left _))))))
-  setting me O i m counts is_set [] found [ _ ] = entailed (
-      for_each_beside _ _
-        λ z. mono (second _ ⨾ first _) (second _ ⨾ second _) ⨾ exclusive _ _ _ _ _ ⨾ anything)
-  setting me O i m counts is_set [ _ ] found [] = entailed (
-      for_each_beside _ _
-        λ z. mono (second _ ⨾ first _) (second _ ⨾ second _) ⨾ exclusive _ _ _ _ _ ⨾ anything)
-  setting me O i m counts is_set [ _, _ ] found older = entailed (first _ ⨾ anything)
-  setting me O i m counts is_set _ found _ = entailed (first _ ⨾ anything)
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
 
-  -- F and the setter's token become P.
-  pub sets_flag : (me : ℕ) (O : List Obligation) (i : ℕ) (τ : Token) (F : Assertion)
-      → i < f.debt.futex.credits
-      → F ∗ alive τ ⊢ mean P
-      → Reacts flag_chronicle [] false
-          (λ _ w. some (a_word 1) ≡ w)
-          τ
-          (F ∗ ready_to_set me O i)
-          λ _. obligations me O
-  sets_flag me O i τ F counts gives N passed found older _ _ only_reads clash _ _ =
-      absurd (std.Option.none-ne-some _ (sym clash))
-  sets_flag me O i τ F counts gives N passed found older _ _ (adds m u decodes view _ _) wrote _ _ =
-      by do
-        begin [ "state", "mine" ]
-        have [ "mine" ] [ "frame", "mine" ] (
-            at_split _ _ _
-            ⨾ mono itself (
-                from_view _ (
-                  both_objective (obligations_objective _ _)
-                    (both_objective (credit_objective _) (variable_objective _ _ _ _)))))
-        update [ "state", "mine" ] [ "debts", "state" ] (
-            setting me O i m counts (ap (or_else unit) wrote ∙ decoded m decodes) passed found
-              older)
-        finish [ "debts", "state", "frame" ] (
-            assuming _ _ _ (
-              comm _ _
-              ⨾ by do
-                from [ "alive", "debts", "state", "frame" ]
-                have [ "state", "frame", "alive" ] [ "state" ] (
-                    mono itself (at_join _ _ _ ⨾ at_mono _ gives ⨾ along (λ V. mean P at V) view)
-                    ⨾ applied _)
-                exact [ "state", "debts" ] (mono itself (to_view _ (obligations_objective _ _)))))
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
+
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
+
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
+
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
+
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
+
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright [yyyy] [name of copyright owner]
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.

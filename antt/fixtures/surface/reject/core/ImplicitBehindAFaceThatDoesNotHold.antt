@@ -1,22 +1,28 @@
--- expect: reject [TypeMismatch] general
+-- expect: reject [TypeMismatch] occ
+-- message: the implicit argument {A} of `k` (`?0`, introduced at 28:7) would have to contain itself
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `k 0` inserts `u` (accept/core/ImplicitAfterProof). Off the face nothing can be inserted, and `k i` left whole would take `tt` for `u`:
--- the text and its instance at `i := 0` would differ (docs/elaborator/s5, "Insertion"). Under the face, or with the type written, it is admitted.
+-- The occurs check (docs/elaborator/s5 §5.3, condition 3 "occurs"): `k`'s `{A}` is the λ's
+-- domain, so `x : ?0`; `pair x (single x)` then asks `?0 ≡ List ?0`, which no term satisfies
+-- (a solution reaching `?0` again would make forcing loop). The comparison fails outright and the
+-- report names the metavariable by what it stands for and where it arose (§5.3 "Failed
+-- constraints") rather than showing only `?0` against `List ?0`.
 data ℕ : Type 0 where
   zero : ℕ
+  suc : ℕ → ℕ
 
-k : (i : 𝕀) → [ i = 0 ] → {u : Unit {0}} → Unit {0} → ℕ
-k i x = zero
+data List {ℓ} (A : Type ℓ) : Type ℓ where
+  nil : List A
+  cons : A → List A → List A
 
-abbrev ty : {T : Type 0} → T → Type 0
-ty {T} t = T
+abbrev single {ℓ} : {A : Type ℓ} → A → List A
+single x = cons x nil
 
-abbrev under : (i : 𝕀) (W : ([ i = 0 ] → Type 0) → ℕ) → ℕ
-under i W = W (let f = k i in ty (f tt))
+abbrev pair {ℓ} : {A : Type ℓ} → A → A → A
+pair a b = a
 
-abbrev typed : (i : 𝕀) (W : ([ i = 0 ] → Type 0) → ℕ) → ℕ
-typed i W = let f : [ i = 0 ] → Unit {0} → ℕ = k i in W (ty (f tt))
+abbrev k : {A : Type 0} → (A → A) → ℕ
+k f = zero
 
-abbrev general : (i : 𝕀) (W : ([ i = 0 ] → Type 0) → ℕ) → ℕ
-general i W = let f = k i in W (ty (f tt))
+abbrev occ : ℕ
+occ = k (λ x. pair x (single x))

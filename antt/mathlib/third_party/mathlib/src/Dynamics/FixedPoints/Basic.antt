@@ -5,199 +5,72 @@
 --
 -- # Fixed points of a self-map
 --
--- We prove some simple lemmas about `IsFixedPt` and `∘`, iteration, and `Semiconj`.
+-- In this file we define the set `Function.fixed_points` of fixed points of a function `f : α → α`.
+-- The related predicate `IsFixedPt` is defined in `mathlib.Logic.Function.Defs`.
 --
 -- ## Tags
 --
 -- fixed point
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.DivInvMonoid use zpow_rec
-from mathlib.Algebra.Group.End use Equiv-Perm-has_inv, Equiv-Perm-has_pow, Equiv-Perm-perm_group
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Data.Function use Injective, LeftInverse
-from mathlib.Core.Prelude use ◌∘◌
-from mathlib.Data.Set.Defs use Set, Set-coded, Set-has_membership, ◌''◌
-from mathlib.Data.Set.Operations use BijOn, InvOn, MapsTo, ◌⁻¹'◌
-use mathlib.Data.Set.Operations.LeftInvOn
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.Instances.Parts.Algebra use groups
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Function.Conjugate use Semiconj
-from mathlib.Logic.Function.Defs use IsFixedPt, IsFixedPtᵖ
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+from mathlib.Base.Steps use in_all₂
+from mathlib.Core.Prelude use Decidable, DecidableEq, decide, id, ◌∘◌, ◌⊆◌
+from mathlib.Data.Set.Defs use
+    Set, Set-has_inter, Set-has_le, Set-has_membership, Set-has_subset_sign, set_of
+from mathlib.Logic.Function.Defs use IsFixedPt, IsFixedPt-decidable, IsFixedPtᵖ
+use mathlib.Logic.Function.Defs.IsFixedPt
 from mathlib.Prelude.Base use
-    Coded, ap, in_eq, out_eq, refl, subst, sym, ℕ, ℤ, ◌+◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌,
-    ⟦◌⟧
+    Coded, El-coded, El-encodes, ap, enc, in_eq, in_ex, out_eq, propext, Π_encodes, ∀ᵖ, ∃ᵖ, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌
 use std.Logic.Iff
-pub mod Function where
-  pub from mathlib.Dynamics.FixedPoints.Defs.Function use mem-fixed_points
-  pub from mathlib.Logic.Function.Conjugate.Function use Commute
-  pub from mathlib.Logic.Function.Iterate.Function use iterate_fixed
-  unfoldable pub from mathlib.Dynamics.FixedPoints.Defs.Function use fixed_points
-  unfoldable pub from mathlib.Logic.Function.Conjugate.Function use Commuteᵖ
-pub mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-mod Int where
-  pub from mathlib.Base.Int.Int use rec
-  unfoldable pub from mathlib.Base.Int.Int use computes
-mod InvOn where
-  pub from mathlib.Data.Set.Function.InvOn use bij_on
-  pub from mathlib.Data.Set.Operations.InvOn use fold
-pub mod IsFixedPt where
-  pub from mathlib.Logic.Function.Defs.IsFixedPt use eq, fold
-pub mod Semiconj where
-  pub from mathlib.Logic.Function.Conjugate.Semiconj use comp-eq, eq, fold
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext_iff
-  pub from mathlib.Data.Set.Image.Set use image-iterate-eq, preimage-iterate-eq
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, subset_def
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-pub mod IsFixedPt where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} where
-    -- If `x` is a fixed point of `f` and `g`, then it is a fixed point of `f ∘ g`.
-    pub comp : {g : α → α} {x : α} (hf : IsFixedPt f x) (hg : IsFixedPt g x) → IsFixedPt (f ∘ g) x
-    unfolding IsFixedPtᵖ
-    comp hf hg = in_eq (ap f (out_eq hg) ∙ out_eq hf)
+pub mod Function where
+  -- The set of fixed points of a map `f : α → α`.
+  unfoldable pub fixed_points {ℓ} : {α : Type ℓ} (f : α → α) → Set α
+  fixed_points f = set_of λ x. IsFixedPtᵖ f x
 
-    -- If `x` is a fixed point of `f`, then it is a fixed point of `f ^⟨ n ⟩`.
-    pub iterate : {x : α} (hf : IsFixedPt f x) (n : ℕ) → IsFixedPt (f ^⟨ n ⟩) x
-    unfolding IsFixedPtᵖ
-    iterate hf n = in_eq (Function.iterate_fixed (out_eq hf) n)
+  instance abbrev pub fixed_points-decidable {ℓ} :
+      {α : Type ℓ} ⦃dα : DecidableEq α⦄ (f : α → α) (x : α) → Decidable (x ∈ᵖ fixed_points f)
+  fixed_points-decidable f x = record {
+    decide = decide (IsFixedPtᵖ f x);
+    reflects_decide' =
+        unfold fixed_points Set ◌∈ᵖ◌ in (IsFixedPt.decidable {f = f}).reflects_decide';
+  }
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- If `x` is a fixed point of `f ∘ g` and `g`, then it is a fixed point of `f`.
-    pub left_of_comp :
-        {f g : α → α} {x : α} (hfg : IsFixedPt (f ∘ g) x) (hg : IsFixedPt g x) → IsFixedPt f x
-    unfolding IsFixedPtᵖ
-    left_of_comp {f} hfg hg = in_eq (ap f (sym (out_eq hg)) ∙ out_eq hfg)
+    pub mem-fixed_points : {x : α} {f : α → α} → x ∈ fixed_points f ↔ IsFixedPt f x
+    unfolding fixed_points IsFixedPtᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+    mem-fixed_points = Iff.rfl
 
-    -- If `x` is a fixed point of `f` and `g` is a left inverse of `f`, then `x` is a fixed
-    -- point of `g`.
-    pub to_LeftInverse :
-        {f g : α → α} {x : α} (hf : IsFixedPt f x) (h : LeftInverse g f) → IsFixedPt g x
-    unfolding IsFixedPtᵖ
-    to_LeftInverse {g} {x} hf h = in_eq (ap g (sym (out_eq hf)) ∙ out_eq (h ⬝ x))
-
-    -- If `g` (semi)conjugates `fa` to `fb`, then it sends fixed points of `fa` to fixed points
-    -- of `fb`.
-    pub map {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {fa : α → α} {fb : β → β} {x : α} (hx : IsFixedPt fa x)
-        {g : α → β} (h : Semiconj g fa fb)
-        → IsFixedPt fb (g x)
-    unfolding IsFixedPtᵖ
-    map {x} hx {g} h = in_eq (sym (Semiconj.eq h x) ∙ ap g (out_eq hx))
-
-    pub apply : {f : α → α} {x : α} (hx : IsFixedPt f x) → IsFixedPt f (f x)
-    unfolding IsFixedPtᵖ
-    apply {f} hx = in_eq (ap f (out_eq hx))
-
-    pub preimage-iterate :
-        {f : α → α} {s : Set α} (h : IsFixedPt (f ⁻¹'◌) s) (n : ℕ) → IsFixedPt (f ^⟨ n ⟩ ⁻¹'◌) s
-    preimage-iterate h n = rw Set.preimage-iterate-eq (iterate h n)
-
-    pub image-iterate :
-        {f : α → α} {s : Set α} (h : IsFixedPt (f ''◌) s) (n : ℕ) → IsFixedPt (f ^⟨ n ⟩ ''◌) s
-    image-iterate h n = rw Set.image-iterate-eq (iterate h n)
-
-    pub equiv_symm :
-        {x : α} {e : Equiv.Perm α} (h : IsFixedPt ⟦ e ⟧ x) → IsFixedPt ⟦ Equiv.symm e ⟧ x
-    equiv_symm h = search (to_LeftInverse, Equiv.LeftInverse-symm)
-
-    pub equiv_symm_iff :
-        {x : α} {e : Equiv.Perm α} → IsFixedPt ⟦ Equiv.symm e ⟧ x ↔ IsFixedPt ⟦ e ⟧ x
-    equiv_symm_iff {e} = (λ h. rw (Equiv.symm_symm e) at (equiv_symm h), equiv_symm)
-
-    pub Perm-inv : {x : α} {e : Equiv.Perm α} (h : IsFixedPt ⟦ e ⟧ x) → IsFixedPt ⟦ e ⁻¹ ⟧ x
-    Perm-inv h = search equiv_symm
-
-    pub Perm-pow :
-        {x : α} {e : Equiv.Perm α} (h : IsFixedPt ⟦ e ⟧ x) (n : ℕ) → IsFixedPt ⟦ e ^ n ⟧ x
-    unfolding DFunLike.coe
-    Perm-pow h n = iterate h n
-
-    pub Perm-zpow :
-        {x : α} {e : Equiv.Perm α} (h : IsFixedPt ⟦ e ⟧ x) (n : ℤ) → IsFixedPt ⟦ e ^ n ⟧ x
-    unfolding Int.computes zpow_rec
-    Perm-zpow {x} {e} h n =
-        Int.rec {motive = λ z. IsFixedPt ⟦ e ^ z ⟧ x} (Perm-pow h)
-          (λ m. Perm-inv (Perm-pow h (m + 1))) n
-
-pub mod Function where
-  pub fixed_points_symm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {e : Equiv.Perm α}
-      → fixed_points ⟦ Equiv.symm e ⟧ ≡ fixed_points ⟦ e ⟧
-  fixed_points_symm = Set.ext_iff.1 λ x.
-      Iff.trans mem-fixed_points (Iff.trans IsFixedPt.equiv_symm_iff (Iff.symm mem-fixed_points))
-
-pub mod Injective where
-  pub IsFixedPt-apply_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} (hf : Injective f) {x : α}
-      → IsFixedPt f (f x) ↔ IsFixedPt f x
-  IsFixedPt-apply_iff hf =
-      (λ h. IsFixedPt.fold (Injective.unfold hf _ _ (IsFixedPt.eq h)), IsFixedPt.apply)
-
-pub mod Semiconj where
-  -- If `g` semiconjugates `fa` to `fb`, then it sends fixed points of `fa` to fixed points
-  -- of `fb`.
-  pub MapsTo-fixed_points {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {fa : α → α} {fb : β → β} {g : α → β}
-      (h : Semiconj g fa fb)
-      → MapsTo g (Function.fixed_points fa) (Function.fixed_points fb)
-  unfolding Function.fixed_points IsFixedPtᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
-  MapsTo-fixed_points h = MapsTo.fold λ x hx. IsFixedPt.map hx h
-
-pub mod Function where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (g : β → α) where
-    -- Any two maps `f : α → β` and `g : β → α` are inverse of each other on the sets of fixed
-    -- points of `f ∘ g` and `g ∘ f`, respectively.
-    pub InvOn-fixed_points-comp : InvOn f g (fixed_points (f ∘ g)) (fixed_points (g ∘ f))
+    pub mem-fixed_points_iff : {f : α → α} {x : α} → x ∈ fixed_points f ↔ f x ≡ x
     unfolding fixed_points IsFixedPtᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
-    InvOn-fixed_points-comp =
-        InvOn.fold (LeftInvOn.fold λ x. IsFixedPt.eq {f = f ∘ g},
-          LeftInvOn.fold λ x. IsFixedPt.eq {f = g ∘ f})
+    mem-fixed_points_iff = (out_eq, in_eq)
 
-    -- Any map `f` sends fixed points of `g ∘ f` to fixed points of `f ∘ g`.
-    pub MapsTo-fixed_points-comp : MapsTo f (fixed_points (g ∘ f)) (fixed_points (f ∘ g))
-    unfolding fixed_points Set.Unwrapᵖ ◌∈ᵖ◌
-    MapsTo-fixed_points-comp =
-        MapsTo.fold λ x hx. IsFixedPt.map hx {g = f} (Semiconj.fold λ y. refl)
+    pub mem-fixed_pointsᵖ : {x : α} {f : α → α} → x ∈ᵖ fixed_points f ≡ IsFixedPtᵖ f x
+    mem-fixed_pointsᵖ = propext mem-fixed_points
 
-  -- Given two maps `f : α → β` and `g : β → α`, `g` is a bijective map between the fixed points of
-  -- `f ∘ g` and the fixed points of `g ∘ f`. The inverse map is `f`, see
-  -- `InvOn-fixed_points-comp`.
-  pub BijOn-fixed_points-comp {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β) (g : β → α)
-      → BijOn g (fixed_points (f ∘ g)) (fixed_points (g ∘ f))
-  BijOn-fixed_points-comp f g =
-      InvOn.bij_on (InvOn-fixed_points-comp f g) (MapsTo-fixed_points-comp g f)
-        (MapsTo-fixed_points-comp f g)
+    pub fixed_points-id : fixed_points (id {α = α}) ≡ Set.univ
+    fixed_points-id = Set.ext λ x. (λ _. Set.mem-univ x, λ _. mem-fixed_points.1 (IsFixedPt.id x))
 
-  pub mod Commute where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f g : α → α} (h : Commute f g) where
-      -- If self-maps `f` and `g` commute, then they are inverse of each other on the set of fixed
-      -- points of `f ∘ g`. This is a particular case of `Function.InvOn-fixed_points-comp`.
-      pub InvOn-fixed_points-comp : InvOn f g (fixed_points (f ∘ g)) (fixed_points (f ∘ g))
-      unfolding Commuteᵖ
-      InvOn-fixed_points-comp =
-          subst (λ k. InvOn f g (fixed_points (f ∘ g)) (fixed_points k)) (sym (Semiconj.comp-eq h))
-            (Function.InvOn-fixed_points-comp f g)
+    pub inter-subset-fixed_points-comp :
+        {f g : α → α} → fixed_points f ∩ fixed_points g ⊆ fixed_points (f ∘ g)
+    inter-subset-fixed_points-comp {f} {g} =
+        let k : (x : α) → x ∈ fixed_points f ∩ fixed_points g → x ∈ fixed_points (f ∘ g) = λ x h.
+          let p = (Set.mem-inter_iff x _ _).0 h in
+          mem-fixed_points_iff.1 (ap f (mem-fixed_points_iff.0 p.1) ∙ mem-fixed_points_iff.0 p.0) in
+        rw Set.subset_def (enc k)
 
-      -- If self-maps `f` and `g` commute, then `f` is bijective on the set of fixed points of
-      -- `f ∘ g`. This is a particular case of `BijOn-fixed_points-comp`.
-      pub left_BijOn-fixed_points-comp : BijOn f (fixed_points (f ∘ g)) (fixed_points (f ∘ g))
-      unfolding Commuteᵖ
-      left_BijOn-fixed_points-comp =
-          subst (λ k. BijOn f (fixed_points k) (fixed_points (f ∘ g))) (sym (Semiconj.comp-eq h))
-            (BijOn-fixed_points-comp g f)
+    pub fixed_points-subset-range : {f : α → α} → fixed_points f ⊆ Set.range f
+    unfolding fixed_points IsFixedPtᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.range ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    fixed_points-subset-range = in_all₂ λ x hx. in_ex x hx
 
-      -- If self-maps `f` and `g` commute, then `g` is bijective on the set of fixed points of
-      -- `f ∘ g`. This is a particular case of `BijOn-fixed_points-comp`.
-      pub right_BijOn-fixed_points-comp : BijOn g (fixed_points (f ∘ g)) (fixed_points (f ∘ g))
-      unfolding Commuteᵖ
-      right_BijOn-fixed_points-comp =
-          subst (λ k. BijOn g (fixed_points (f ∘ g)) (fixed_points k)) (sym (Semiconj.comp-eq h))
-            (BijOn-fixed_points-comp f g)
+pub from Function use fixed_points-decidable as Function-fixed_points-decidable
 
 -- ── rulesets
-pub ruleset simps =
-    (IsFixedPt.equiv_symm_iff, Function.fixed_points_symm, Injective.IsFixedPt-apply_iff)
+pub ruleset simps = (Function.inter-subset-fixed_points-comp, Function.mem-fixed_points,
+    Function.mem-fixed_pointsᵖ, Function.fixed_points-id)

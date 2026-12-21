@@ -1,71 +1,156 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The queue program, and what is claimed of it.
-mod Claim {𝓁} where
-from RattleContracts.Ambient {𝓁} use only_statics
-from RattleContracts.Crate {𝓁} use Crate
-from RattleContracts.Main {𝓁} use Executable
+-- The contracts of core's `replace`, `read` and `write`.
+mod CoreInterface {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Shares use whole
+from RattleContracts.Crate {𝓁} use Exports, no_exports
 from RattleContractsTests.Io.Protocol {𝓁} use received, sent
-from RattleContractsTests.Memory.Heap.Closing {𝓁} use with_heap
-from RattleContractsTests.Memory.Heap.Impls {𝓁} use box_impls
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use plain_heap
-from RattleContractsTests.Queue.Answer use Complete, InputEnded, OnCourse
-from RattleContractsTests.Queue.CoreInterface {𝓁} use a_byte, standard_streams
-from RattleContractsTests.Queue.Mir.Ids use main_id
-from RattleContractsTests.Queue.Proofs.App {𝓁} use app_crate
-from RattleContractsTests.Queue.Proofs.Core {𝓁} use streams_crate
-from RattleContractsTests.Queue.Proofs.TaskImpls {𝓁} use task_impls
-from RattleContractsTests.Queue.Proofs.Tasks {𝓁} use tasks_crate
-from RattleContractsTests.Queue.Proofs.TreeImpls {𝓁} use tree_impls
-from RattleContractsTests.Queue.Proofs.Trees {𝓁} use trees_crate
-from RattleContractsTests.Support.Files use events_of
-from RattleContractsTests.Support.Impls {𝓁} use Earned, rules_of
-from RattleContractsTests.Support.Io {𝓁} use on_calls
-from RattleContractsTests.Support.Platform {𝓁} use all_prompt, on_linux
-from RattleContractsTests.Support.Targets use Chip
-from RattleContractsTests.Threads.Sync.JoinProof {𝓁} use join_crate
-from RattleContractsTests.Types.Objects.DynBox {𝓁} use dyn_boxes
-from RattleContractsTests.Types.SendAndSync.CellImpls {𝓁} use mutex_impls
+from RattleContractsTests.Queue.Answer use InputEnded
+from RattleContractsTests.Queue.Mir.Ids use option_type, read_id, replace_id, write_id
+from RattleContractsTests.Support.Files use Event, input, output, read_error, write_error
+from RattleContractsTests.Support.Io {𝓁} use FileProtocol, ftrace
+from RattleIntegers.Integer use pos
 from RattleLanguage.Syntax use u8
+from RattleLanguage.Types use Concrete, instance_of, next_arg, no_args
+from RattleLanguage.Value use Callee, Pointer, Value, aggregate, int, next_value, no_values, ptr
+from RattleOwnership.Builtin {𝓁} use Mut
+from RattleOwnership.Formula {𝓁} use Formula, Row, feither, fown, fpoints, ftracks, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven, fsome
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Needs use Needs
+from RattleOwnership.References use mut, reference
 from RattleOwnership.Setting {𝓁} use the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use int_type
-from RattleSep.Memory {𝓁} use no_permissions
+from RattleOwnership.Values use int_type, unit_type
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleTriples.Fold use partial_fold
-from std.Bool use false
+from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
+from RattleSpecs.Witness {𝓁} use any_caller
+from RattleTriples.Fold use Fold, partial_fold, total_fold
+from RattleTriples.Measure use no_calls
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use Lift
-from std.Option use none, some
 from std.Path use ◌≡◌
 
-abbrev pub own_impls : List Earned
-own_impls = box_impls ++ mutex_impls ++ task_impls ++ tree_impls
+abbrev pub function_at : (id : ℕ) → List Concrete → Callee
+function_at id generic_args = record { id = id; generic_args = generic_args }
 
--- The program, before the library is linked. The twins replace two of its crates.
-abbrev pub queue_alone : (joins queueing : Crate) → Chip → Executable
-queue_alone joins queueing word = record {
-  platform = on_linux word;
-  crates = [ joins, dyn_boxes plain_heap, queueing, trees_crate, app_crate, streams_crate ];
-  globals = only_statics [];
-  main = main_id;
-  result = int_type u8;
-  fold = partial_fold;
-  permissions = no_permissions;
-  outside = all_prompt;
-  protocol = on_calls (standard_streams OnCourse);
-  Returns = λ v calls.
-      let events = events_of calls in
-      Lift {0, 𝓁} ((a_byte 0 ≡ v) × InputEnded events × Complete (received events) (sent events));
-  Exits = λ _ _. Lift {0, 𝓁} ⊥;
-  rules = some (rules_of own_impls);
-  shares_log = false;
-  retires_main = false;
-  started = none;
+-- Every function of the queue program claims only safety, on any thread that owes nothing.
+abbrev pub safety : Needs
+safety = any_caller partial_fold
+
+abbrev pub a_byte : ℕ → Value
+a_byte n = int u8 (pos n)
+
+abbrev pub maybe_of : Concrete → Concrete
+maybe_of c = instance_of option_type (next_arg c no_args)
+
+abbrev pub absent : Concrete → Value
+absent c = aggregate (maybe_of c) 0 no_values
+
+abbrev pub present : Concrete → Value → Value
+present c v = aggregate (maybe_of c) 1 (next_value v no_values)
+
+-- ---- `replace`
+
+-- It makes no call, and doesn't abort.
+abbrev pub at_once : Fold
+at_once = record (total_fold no_calls) { may_abort = false }
+
+-- fn replace<'κ, T>(place: &'κ mut T, value: T) -> T ensures { result ≡ place.old ∧ place.new ≡ value }
+-- The caller picks the reference's name, the two models, and the arguments.
+abbrev pub replace_contract : Lifetime → Name → Contract
+replace_contract κ T =
+    contract [ reference, concrete_of T ] (concrete_of T)
+      (ℕ × (old value : Model) × Pointer × Value) (λ g. [ ptr g.3, g.4 ]) (λ _. any_caller at_once)
+      (λ _. κ) (λ g. fown (Mut κ T) (mut g.0 g.1) (ptr g.3) ⋆ fown T g.2 g.4)
+      λ g v.
+        fsome ((result new : Model) × (result ≡ g.1) × (new ≡ g.2))
+          λ z. fown T z.0 v ⋆ ftracks g.0 z.1
+
+-- The same function on a bare place. The caller picks the address, the old value and the new.
+abbrev pub raw_replace_contract : Concrete → Needs → Contract
+raw_replace_contract c needs =
+    contract [ reference, c ] c (Pointer × Value × Value) (λ g. [ ptr g.0, g.2 ]) (λ _. needs)
+      (λ _. []) (λ g. fpoints c whole g.0 g.1) λ g v. fgiven (g.1 ≡ v) (fpoints c whole g.0 g.2)
+
+-- ---- `read` and `write`, under a relation between the input and the output that always holds
+
+abbrev pub Always : Type 1
+Always = (consumed produced : List ℕ) → Type 0
+
+-- It reads file 0 or writes file 1.
+abbrev pub IsStandard : Event → Type 0
+IsStandard (input file _) = file ≡ 0
+IsStandard (read_error file _) = file ≡ 0
+IsStandard (output file _) = file ≡ 1
+IsStandard (write_error file _) = file ≡ 1
+IsStandard _ = ⊥
+
+abbrev pub AreStandard : List Event → Type 0
+AreStandard [] = Unit {0}
+AreStandard (event ∷ rest) = IsStandard event × AreStandard rest
+
+pub still_standard : (events : List Event) (last : Event)
+    → AreStandard events
+    → IsStandard last
+    → AreStandard (events ++ [ last ])
+still_standard [] last _ h = (h, tt)
+still_standard (_ ∷ rest) last earlier h = (earlier.0, still_standard rest last earlier.1 h)
+
+abbrev pub standard_streams : Always → FileProtocol
+standard_streams P = record {
+  files = [ 0, 1 ];
+  Allowed = λ events. AreStandard events × P (received events) (sent events);
 }
 
-abbrev pub queue_with : (joins queueing : Crate) → Chip → Executable
-queue_with joins queueing word = with_heap (queue_alone joins queueing word)
+pub record Transcript (P : Always) (consumed produced : List ℕ) (has_ended : Bool) : Type 0 where
+  pub events : List Event
+  pub standard : AreStandard events
+  pub was_read : received events ≡ consumed
+  pub was_written : sent events ≡ produced
+  pub allowed : P consumed produced
+  pub ended : has_ended ≡ true → InputEnded events
 
-abbrev pub queue_program : Chip → Executable
-queue_program = queue_with join_crate tasks_crate
+abbrev pub fstreams : Always → (consumed produced : List ℕ) (has_ended : Bool) → Formula
+fstreams P consumed produced has_ended =
+    fsome (Transcript P consumed produced has_ended) λ z. ftrace (standard_streams P) z.events
+
+abbrev pub read_contract : Always → Contract
+read_contract P =
+    contract [] (maybe_of (int_type u8))
+      ((consumed produced : List ℕ) × ((next : ℕ) → P (consumed ++ [ next ]) produced)) (λ _. [])
+      (λ _. safety) (λ _. []) (λ g. fstreams P g.0 g.1 false)
+      λ g v. feither (fgiven (absent (int_type u8) ≡ v) (fstreams P g.0 g.1 true)) (
+        fsome ((next : ℕ) × (present (int_type u8) (a_byte next) ≡ v))
+          λ z. fstreams P (g.0 ++ [ z.0 ]) g.1 false)
+
+abbrev pub write_contract : Always → Contract
+write_contract P =
+    contract [ int_type u8 ] unit_type
+      ((consumed produced : List ℕ) × (next : ℕ) × P consumed (produced ++ [ next ]))
+      (λ g. [ a_byte g.2 ]) (λ _. safety) (λ _. []) (λ g. fstreams P g.0 g.1 false)
+      λ g _. fstreams P g.0 (g.1 ++ [ g.2 ]) false
+
+pub data CoreDeclares : Callee → Row → Type (𝓁 + 1) where
+  replace_declared : (κ : Lifetime) (T : Name) (glue : Concrete)
+      → CoreDeclares
+          (function_at replace_id [ concrete_of T, glue ])
+          (row_of (replace_contract κ T))
+  raw_replace_declared : (c glue : Concrete) (needs : Needs)
+      → CoreDeclares (function_at replace_id [ c, glue ]) (row_of (raw_replace_contract c needs))
+
+abbrev pub core_exports : Exports
+core_exports = record no_exports { specs = one_triple_each CoreDeclares }
+
+-- These two are a crate of their own, since only they ask anything of the platform.
+pub data StreamsDeclares : Callee → Row → Type (𝓁 + 1) where
+  read_declared : (P : Always) → StreamsDeclares (function_at read_id []) (row_of (read_contract P))
+  write_declared :
+      (P : Always) → StreamsDeclares (function_at write_id []) (row_of (write_contract P))
+
+abbrev pub streams_exports : Exports
+streams_exports = record no_exports { specs = one_triple_each StreamsDeclares }

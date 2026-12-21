@@ -1,81 +1,96 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Conversions to and from a character that may fail.
+//! Spelling bytes as they would be in a literal.
 
-use crate::str::FromStr;
+use crate::char::Escape;
+use crate::iter::FusedIterator;
+use crate::marker::Model;
+use crate::slice::{Iter, RefSlice};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct CharTryFromError(());
+pub fn escape_default(byte: u8) -> EscapeDefault
+    ensures { result ≡ specs.escape.of_byte byte }
+{
+    EscapeDefault { rest: Escape::of_byte(byte) }
+}
 
-impl TryFrom<u32> for char {
-    type Error = CharTryFromError;
-
-    ghost try_from_gives = {
-        λ code result. elim result [ Ok it ↦ (it ≡ code) × specs.utf8.IsScalar code | Err _ ↦ ¬ specs.utf8.IsScalar code ]
-    };
-
-    #[inline]
-    fn try_from(code: u32) -> Result<char, CharTryFromError> {
-        char::from_u32(code).ok_or(CharTryFromError(()))
+impl u8 {
+    pub fn escape_ascii(self) -> EscapeDefault
+        ensures { result ≡ specs.escape.of_byte self }
+    {
+        escape_default(self)
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct TryFromCharError(());
+#[derive(Clone, Drop)]
+pub struct EscapeDefault {
+    rest: Escape,
+    ghost is_ascii: { specs.escape.AreAscii rest },
+}
 
-impl TryFrom<char> for u8 {
-    type Error = TryFromCharError;
+/// A contract sees the bytes that are left.
+impl Model for EscapeDefault {
+    ghost Value = { List ℕ };
+    ghost EscapeDefault = { λ rest. rest };
+}
 
-    ghost try_from_gives = { λ code result. elim result [ Ok it ↦ (it ≡ code) × code < 2 ^ 8 | Err _ ↦ 2 ^ 8 ≤ code ] };
+impl Iterator for EscapeDefault {
+    type Item = u8;
 
-    #[inline]
-    fn try_from(character: char) -> Result<u8, TryFromCharError> {
-        u8::try_from(character as u32)
-            .ok()
-            .ok_or(TryFromCharError(()))
+    ghost next_gives = { specs.iter.Lifted specs.iter.YieldsFirst };
+    ghost remaining = { specs.remaining.from_first λ it. it };
+
+    fn next(&mut self) -> Option<u8> {
+        Some(self.rest.next()? as u8)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.rest.len();
+        (len, Some(len))
     }
 }
 
-impl TryFrom<char> for u16 {
-    type Error = TryFromCharError;
+impl FusedIterator for EscapeDefault {}
 
-    ghost try_from_gives = { λ code result. elim result [ Ok it ↦ (it ≡ code) × code < 2 ^ 16 | Err _ ↦ 2 ^ 16 ≤ code ] };
+impl ExactSizeIterator for EscapeDefault {
+    ghost len_gives = { λ it len. len ≡ length it };
 
-    #[inline]
-    fn try_from(character: char) -> Result<u16, TryFromCharError> {
-        u16::try_from(character as u32)
-            .ok()
-            .ok_or(TryFromCharError(()))
+    fn len(&self) -> usize {
+        self.rest.len()
     }
 }
 
-#[derive(Clone, Drop, PartialEq, Eq)]
-pub struct ParseCharError {
-    was_empty: bool,
-}
-
-impl ParseCharError {
-    /// Otherwise the text had several characters.
-    pub fn was_empty(&self) -> bool {
-        self.was_empty
+impl<'a> RefSlice<'a, u8> {
+    pub fn escape_ascii(self) -> EscapeAscii<'a>
+        ensures { result ≡ record { current = []; source = self.now } }
+    {
+        EscapeAscii { current: EscapeDefault { rest: Escape::empty() }, rest: self.iter() }
     }
 }
 
-impl FromStr for char {
-    type Err = ParseCharError;
+#[derive(Clone, Drop)]
+pub struct EscapeAscii<'a> {
+    current: EscapeDefault,
+    rest: Iter<'a, u8>,
+}
 
-    ghost from_str_gives = {
-        λ text result. (c : ℕ) → result ≡ Ok c ↔ specs.utf8.IsFirst text c []
-    };
+impl<'a> Model for EscapeAscii<'a> {
+    ghost Value = { specs.spelling.Spelling (List ℕ) ℕ };
+    ghost EscapeAscii = { λ current rest. record { current = current; source = rest } };
+}
 
-    fn from_str(text: &str) -> Result<char, ParseCharError> {
-        let mut chars = text.chars();
-        match chars.next() {
-            Some(only) if chars.as_str().is_empty() => Ok(only),
-            _ => Err(ParseCharError {
-                was_empty: text.is_empty(),
-            }),
+impl Iterator for EscapeAscii<'_> {
+    type Item = u8;
+
+    ghost next_gives = { specs.iter.Lifted specs.escape.EscapesBytes };
+
+    fn next(&mut self) -> Option<u8> {
+        if self.current.len() == 0 {
+            self.current = escape_default(*self.rest.next()?);
+            return self.current.next();
         }
+        self.current.next()
     }
 }
+
+impl FusedIterator for EscapeAscii<'_> {}

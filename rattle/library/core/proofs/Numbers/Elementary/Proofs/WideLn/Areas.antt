@@ -1,247 +1,103 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The ways of `asinh` and `acosh` outside the usual ranges.
+-- The steps around the logarithm, over the rationals.
 
-from Prim.Native.Nat use suc, ℕ, ◌^◌
-use Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Atanh as Atanh
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Basics use
-    Close-zero, one, one_is, rat_size, which, zero_rounds
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Ln1p use ltb_false, ltb_true
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Roots use
-    far_radicand, literals, minus_one, near_radicand, with_root
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Tools use
-    log_least, tiny_argument, with_sign
-from Rattle.core.crate.proofs.Numbers.Elementary.Statements use Meets
-from Rattle.core.specs.Numbers.Elementary use Near64, a_nan, near
-use Rattle.core.specs.Numbers.Elementary.Functions as Functions
-from Rattle.core.specs.Numbers.Elementary.Models.Exp use small
-from Rattle.core.specs.Numbers.Elementary.Models.Log use
-    evaluate, ln_plus, ln_with_root, reciprocal, reduce, wide_acosh, wide_asinh
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use size_fits, size_val, val-negative
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use
-    asinh-neg, asinh_tiny, exp-acosh, exp-asinh, root_above, root_below, root_near_one
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Powers use ln-one, ln_unique
-from RattleFloats.Ieee use Float, binary64, fin, fits, inf, lt, nan
-from RattleFloats.Proofs.ErrorFree use Good, Held-val
-from RattleFloats.Proofs.Exact use zero_or_step
-from RattleFloats.Proofs.FloatOps use lt_iff
-from RattleFloats.Proofs.Held use Multiple-nat, Multiple-sub, Multiple_above
-use RattleFloats.Proofs.Real as Real
-from RattleFloats.Proofs.Real use rat-add, rat_mono, ℝ_algebra
-from RattleFloats.Proofs.Results use RoundsWithin-of_Close
-from RattleFloats.Proofs.RoundRat use same_val
-from RattleFloats.Rounds use RoundsWithin, bit
-from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
-use RattleFloats.Solve.Real as Solve
-from RattleFloats.Solve.Real use of_≡, to_≡
-from RattleFloats.Support.Numbers use T
-from RattleFloats.Tracking use tests
-from RattleFloats.Value use step, val
-from RattleIntegers.Integer use ℤ
-from reals.Analysis.Exp use exp
-from reals.Analysis.Sqrt use sqrt, sqrt_nonneg
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use neg, rat, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use computes, ◌//◌
-from reals.Rational.RatLaws use total, ℚ_algebra, ≤_antisymm, ≤_dec
-use reals.Solver.Order as Ord
-from std.Bool use Bool, cond, false, true
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+use Rattle.core.specs.Numbers.Elementary.Models.Double as D
+from Rattle.core.specs.Numbers.Elementary.Models.Double use Double
+use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
+from Rattle.core.crate.proofs.Numbers.Elementary.Tracked.LogArguments use
+    plain, square, square_atoms, square_claims, square_passes, total, total_atoms, total_passes,
+    up_to
+from Prim.Native.Nat use ◌^◌
+from RattleFloats.Ieee use Float
+from RattleFloats.Proofs.ErrorFree use Good
+from RattleFloats.Proofs.Tracking use accurate
+from RattleFloats.Proofs.Using use good_at, scale_of
+from RattleFloats.Solve.Rat use atom, follows, lin
+from RattleFloats.Tracked use Sized
+from RattleFloats.Tracking use look, run, zero_float
+from RattleFloats.Value use val
+from reals.Rational.Rat use abs, computes, inv, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use ℚ_algebra
+from reals.Solver.Order use abs_nonneg
+from reals.Solver.Poly use var
+from reals.Solver.Ring use eval
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
-above_small : (x : Float)
+mod _ (t j most x : ℚ) (M : 𝟘 ≤ most) where
+  plainly : abs x ≤ most → Sized [ (t, j) ] (up_to most []) x
+  plainly h =
+      let a = abs_nonneg ℚ_algebra x in
+      (lin tt (reify atom) unfold follows in tt, M, lin a (reify atom) unfold follows in tt,
+        lin h (reify atom) unfold follows in tt)
+
+  scaled : abs x ≤ most * t → Sized [ (t, j) ] (up_to most [ (1, 0) ]) x
+  scaled h =
+      let a = abs_nonneg ℚ_algebra x in
+      (lin tt (reify atom) unfold follows in tt, M, lin a (reify atom) unfold follows in tt,
+        lin h (reify atom) unfold follows in tt)
+
+pub square_near : (x c : Float) (t : ℚ)
     → Good x
-    → Q.◌≤◌ (bit 26) (val x)
-    → Good (ln_with_root x one)
-      × RoundsWithin binary64 56 (Functions.asinh (rat (val x))) (ln_with_root x one)
-      × ¬ (Functions.asinh (rat (val x)) ≡ 𝟘)
-above_small x X least =
-    let r : ℝ = rat (val x) in
-    let o = one_is.1 in
-    let P : Q.◌≤◌ Q.𝟘 (val x) = lin least (reify atom) unfold follows in tt in
-    let S = RattleFloats.Solve.Rat.square (val x) in
-    let C : Q.◌≤◌ (Q.abs (val one)) Q.𝟙 =
-      Ord.abs-≤ ℚ_algebra _ _ (lin o (reify atom) unfold follows in tt)
-        (lin o (reify atom) unfold follows in tt) in
-    let is = exp-asinh r in
-    let E = of_≡ is in
-    let a = (root_near_one r).0 in
-    let b = rat_mono _ _ least in
-    let big : 𝟙 + rat (bit 26) ≤ exp (Functions.asinh r) =
-      Solve.lin (E & a & b) (reify atom) unfold follows in tt in
-    let size = Ord.abs_of_nonneg ℚ_algebra _ P in
-    let (G, k) =
-      with_root x one X (sqrt (r * r + 𝟙)) _ (sqrt_nonneg _)
-        (root_above r ∙ ap (λ z. r * r + rat z) (sym o)) is P C
-        (lin (S & o) (reify atom) unfold follows in tt) big
-        λ most. elim (≤_dec (val x) Q.𝟙) [
-          | inl h ↦
-              far_radicand x one Q.𝟙 X one_is.0 (lin (size & h) (reify atom) unfold follows in tt) C
-                (lin tt (reify atom) unfold follows in tt)
-                (lin tt (reify atom) unfold follows in tt)
-                (lin (S & o) (reify atom) unfold follows in tt)
-          | inr h ↦
-              far_radicand x one (val x) X one_is.0 (lin size (reify atom) unfold follows in tt) C
-                (total _ _ h) most (lin (S & o) (reify atom) unfold follows in tt)
-        ] in
-    let l = log_least (Functions.asinh r) (Solve.lin big (reify atom) unfold follows in tt) in
-    (G, k,
-      λ z.
-        let z = of_≡ z in
-        Real.rat_pos (bit 31) (unfold computes in λ h. h)
-          (Solve.lin (z & l) (reify atom) unfold follows in tt))
+    → Good c
+    → abs (val x) ≤ 𝟙 * t
+    → abs (val c) ≤ 𝟙
+    → 𝟙 ≤ t
+    → t ≤ nat (2 ^ 60)
+    → let y = D.add (D.square x) (D.exactly c) in
+      Good y.0
+      × Good y.1
+      × abs (val y.0 + val y.1 - (val x * val x + val c)) ≤ 1 // (2 ^ 102) * (t * t)
+      × abs (val y.1 - 0 // 1) ≤ 5 // (2 ^ 54) * (t * t)
+unfolding run look eval
+square_near x c t X C x_most c_most least most =
+    let scale =
+      scale_of (record { most = nat (2 ^ 60); inverse = 𝟙 }) t _ (unfold computes in λ h. h) least
+        most (unfold computes in tt) unfold computes in tt in
+    let (good, (p, (q, _))) =
+      accurate (plain (nat (2 ^ 60)) 𝟙 2) square_atoms [ var 0, var 1 ] square square_claims
+        square_passes [ (t, inv t) ] [ val x, val c ] [ x, c ] (scale, tt) refl
+        (scaled t (inv t) _ _ (lin tt (reify atom) unfold follows in tt) x_most,
+          (plainly t (inv t) _ _ (lin tt (reify atom) unfold follows in tt) c_most, tt))
+        tt ((X, refl), ((C, refl), tt)) (refl, tt) in
+    (good_at (run square [ x, c ]) 10 good, good_at (run square [ x, c ]) 12 good,
+      lin p (reify atom) unfold follows in tt, lin q (reify atom) unfold follows in tt)
 
-signed_asinh : (s : Bool) (m : ℕ) (e : ℤ)
-    → Functions.asinh (rat (val (fin s m e)))
-      ≡ cond s
-          (neg (Functions.asinh (rat (val (fin false m e)))))
-          (Functions.asinh (rat (val (fin false m e))))
-signed_asinh false m e = refl
-signed_asinh true m e =
-    let v = val (fin false m e) in
-    let sum : Q.◌+◌ (Q.neg v) v ≡ Q.𝟘 = lin tt (reify atom) unfold follows in tt in
-    let z = of_≡ (sym (rat-add _ _) ∙ ap (rat {R = ℝ}) sum) in
-    let n : rat (Q.neg v) ≡ neg (rat {R = ℝ} v) =
-      to_≡ (Solve.lin z (reify atom) unfold follows in tt) in
-    ap Functions.asinh (ap rat (val-negative m e) ∙ n) ∙ asinh-neg _
-
-pub wide_asinh_finite : (s : Bool) (m : ℕ) (e : ℤ)
-    → T (fits binary64 (fin s (suc m) e))
-    → Q.◌<◌ (val (fin false (suc m) e)) (val small) ⊎ Q.◌≤◌ (bit 26) (val (fin false (suc m) e))
-    → Near64 (near (Functions.asinh (rat (val (fin s (suc m) e))))) (wide_asinh (fin s (suc m) e))
-unfolding wide_asinh
-wide_asinh_finite s m e fit outside =
-    let size = fin false (suc m) e in
-    let q = val (fin s (suc m) e) in
-    let a = size_val s (suc m) e in
-    let t = Atanh.literals.0.1 in
-    elim (which (lt size small)) [
-      | inl h ↦
-          let b : Q.◌≤◌ (val size) (val small) = total _ _ ((lt_iff size small tt tt).0 h.0) in
-          let c : Q.◌≤◌ (Q.abs q) (bit 30) = lin (a & b & t) (reify atom) unfold follows in tt in
-          let k = rat_mono _ _ c in
-          let sized = rat_size q in
-          let N = reals.Field.Size.≤±_nonneg _ _ sized in
-          let (u, v) = asinh_tiny (rat q) _ sized (Solve.lin k (reify atom) unfold follows in tt) in
-          let square : rat (Q.abs q) * rat (Q.abs q) ≤ rat {R = ℝ} (bit 60) =
-            Solve.lin (N ✕ k & k) (reify atom) unfold follows in tt in
-          rw h.1 (
-            inl (
-              tiny_argument s m e _ fit
-                (Solve.lin (u & N ✕ square & N) (reify atom) unfold follows in tt,
-                  Solve.lin (v & N ✕ square & N) (reify atom) unfold follows in tt)))
-      | inr h ↦
-          let b : Q.◌≤◌ (bit 26) (val size) = elim outside [
-            | inl g ↦ absurd (h.0 ((lt_iff size small tt tt).1 g))
-            | inr g ↦ g
-          ] in
-          let (G, k, some) = above_small size (size_fits s (suc m) e fit) b in
-          rw (h.1, signed_asinh s (suc m) e) (inl (with_sign s (suc m) e _ _ fit G some k))
-    ]
-
-at_one : ln_with_root one minus_one ≡ lit 0
-unfolding tests ln_with_root ln_plus evaluate reduce reciprocal
-at_one = refl
-
-steps : Q.◌*◌ (Q.nat (2 ^ 52)) (step binary64 1022) ≡ Q.𝟙
-unfolding computes
-steps = ≤_antisymm _ _ tt tt
-
-one_or_above :
-    (x : Float) → Good x → Q.◌≤◌ Q.𝟙 (val x) → (val x ≡ Q.𝟙) ⊎ Q.◌≤◌ (Q.◌+◌ Q.𝟙 (bit 52)) (val x)
-one_or_above x X h =
-    let a = Ord.≤-abs ℚ_algebra (val x) in
-    let m =
-      Multiple_above binary64 1022 _ (Held-val x X)
-        (lin (a & h) (reify atom) unfold follows in tt) in
-    let o =
-      subst (RattleFloats.Proofs.Exact.Multiple binary64 1022) steps
-        (Multiple-nat binary64 1022 (2 ^ 52)) in
-    let size =
-      Ord.abs_of_nonneg ℚ_algebra (Q.◌-◌ (val x) Q.𝟙) (lin h (reify atom) unfold follows in tt) in
-    elim (zero_or_step binary64 1022 _ (Multiple-sub binary64 1022 _ _ m o)) [
-      | inl e ↦ inl (lin e (reify atom) unfold follows in tt)
-      | inr g ↦ inr (lin (g & size) (reify atom) unfold follows in tt)
-    ]
-
-from_one : (x : Float)
-    → Good x
-    → Q.◌≤◌ Q.𝟙 (val x)
-    → RoundsWithin binary64 56 (Functions.acosh (rat (val x))) (ln_with_root x minus_one)
-from_one x X least =
-    let r : ℝ = rat (val x) in
-    let R = rat_mono _ _ least in
-    let is = exp-acosh r R in
-    let E = of_≡ is in
-    let root = root_below r R in
-    let S = sqrt_nonneg (r * r - 𝟙) in
-    let o = literals.0.1 in
-    elim (one_or_above x X least) [
-      | inl same ↦
-          let u = of_≡ (ap (rat {R = ℝ}) same) in
-          let f = of_≡ root in
-          let none : sqrt (r * r - 𝟙) ≤ 𝟘 =
-            Ord.≤_of_squares ℝ_algebra _ _ (Solve.lin tt (reify atom) unfold follows in tt)
-              (Solve.lin (f & u & Solve.multiple r u) (reify atom) unfold follows in tt) in
-          let e : exp (Functions.acosh r) ≡ rat Q.𝟙 =
-            to_≡ (Solve.lin (E & u & none & S) (reify atom) unfold follows in tt) in
-          let zero = sym (ln_unique Q.𝟙 _ (unfold computes in λ h. h) e) ∙ ln-one in
-          let x_is =
-            same_val binary64 x one X.1 one_is.0.1
-              (λ c. lin (c & least) (reify atom) unfold follows in tt) (same ∙ sym one_is.1) in
-          RoundsWithin-of_Close binary64 56 (bit 56) _ Q.𝟘 _
-            (ap (λ v. ln_with_root v minus_one) x_is ∙ at_one ∙ zero_rounds)
-            (Close-zero _ _ _ zero refl unfold computes in tt) (Ord.≤_refl ℚ_algebra _)
-      | inr above ↦
-          let P : Q.◌≤◌ Q.𝟘 (val x) = lin least (reify atom) unfold follows in tt in
-          let C : Q.◌≤◌ (Q.abs (val minus_one)) Q.𝟙 =
-            Ord.abs-≤ ℚ_algebra _ _ (lin o (reify atom) unfold follows in tt)
-              (lin o (reify atom) unfold follows in tt) in
-          let A = rat_mono _ _ above in
-          let f = of_≡ root in
-          let m = of_≡ (ap (rat {R = ℝ}) o) in
-          let some : rat (bit 26) ≤ sqrt (r * r - 𝟙) =
-            Ord.≤_of_squares ℝ_algebra _ _ S
-              (Solve.lin (f & A ✕ A & A) (reify atom) unfold follows in tt) in
-          let size = Ord.abs_of_nonneg ℚ_algebra _ P in
-          (with_root x minus_one X (sqrt (r * r - 𝟙)) _ S
-            (to_≡ (Solve.lin (f & m) (reify atom) unfold follows in tt)) is P C
-            (lin (above ✕ above & above & o) (reify atom) unfold follows in tt)
-            (Solve.lin (E & some & R) (reify atom) unfold follows in tt)
-            λ most. elim (≤_dec (val x) (7 // 5)) [
-              | inl h ↦ near_radicand x X above h
-              | inr h ↦
-                  let g = total _ _ h in
-                  far_radicand x minus_one (val x) X literals.0.0
-                    (lin size (reify atom) unfold follows in tt) C least most
-                    (lin (g ✕ g & g & o) (reify atom) unfold follows in tt)
-            ]).1
-    ]
-
-finite_acosh : (x : Float)
-    → Good x
-    → Near64 (cond (Q.ltb (val x) Q.𝟙) a_nan (near (Functions.acosh (rat (val x))))) (wide_acosh x)
-unfolding wide_acosh
-finite_acosh x X =
-    let o = one_is.1 in
-    elim (which (lt x one)) [
-      | inl h ↦
-          let a = (lt_iff x one X.0 tt).0 h.0 in
-          rw (h.1, ltb_true (val x) Q.𝟙 λ c. a (lin (c & o) (reify atom) unfold follows in tt)) refl
-      | inr h ↦
-          let a : Q.◌≤◌ (val one) (val x) =
-            reals.Rational.RatLaws.stable _ _ λ c. h.0 ((lt_iff x one X.0 tt).1 c) in
-          let b : Q.◌≤◌ Q.𝟙 (val x) = lin (a & o) (reify atom) unfold follows in tt in
-          rw (h.1, ltb_false (val x) Q.𝟙 b) (inl (from_one x X b))
-    ]
-
-pub wide_acosh_meets : Meets Rattle.core.specs.Numbers.Elementary.acosh wide_acosh
-unfolding wide_acosh ln_with_root
-wide_acosh_meets (nan _ _ _) _ = refl
-wide_acosh_meets (inf false) _ = refl
-wide_acosh_meets (inf true) _ = refl
-wide_acosh_meets (fin s m e) fit = finite_acosh (fin s m e) (tt, fit)
+pub sum_near : (a b : Double) (t : ℚ)
+    → Good a.0 × Good a.1 × Good b.0 × Good b.1
+    → abs (val a.0) ≤ 𝟙 * t
+    → abs (val a.1) ≤ 1 // (2 ^ 51) * t
+    → abs (val b.0) ≤ 𝟙 * t
+    → abs (val b.1) ≤ 1 // (2 ^ 51) * t
+    → 1 // 4 ≤ t
+    → t ≤ nat (2 ^ 62)
+    → let y = D.add a b in
+      let all = val a.0 + val a.1 + val b.0 + val b.1 in
+      Good y.0
+      × Good y.1
+      × abs (val y.0 + val y.1 - all) ≤ 1 // (2 ^ 100) * t
+      × abs (val y.1 - 0 // 1) ≤ 9 // (2 ^ 55) * t
+      × ((h : Float) × (l : Float) × Good h
+          × Good l
+          × (y.0 ≡ Ops.◌+◌ h l)
+          × abs (val h + val l - all) ≤ 1 // (2 ^ 100) * t)
+unfolding run look eval
+sum_near a b t (A, A', B, B') p₀ p₁ q₀ q₁ least most =
+    let scale =
+      scale_of (record { most = nat (2 ^ 62); inverse = nat 4 }) t _ (unfold computes in λ h. h)
+        least most (unfold computes in tt) unfold computes in tt in
+    let xs = [ a.0, a.1, b.0, b.1 ] in
+    let (good, (p, (q, (r, _)))) =
+      accurate (plain (nat (2 ^ 62)) (nat 4) 4) total_atoms [ var 0, var 1, var 2, var 3 ] total _
+        total_passes [ (t, inv t) ] [ val a.0, val a.1, val b.0, val b.1 ] xs (scale, tt) refl
+        (scaled t (inv t) _ _ (lin tt (reify atom) unfold follows in tt) p₀,
+          (scaled t (inv t) _ _ (lin tt (reify atom) unfold follows in tt) p₁,
+          (scaled t (inv t) _ _ (lin tt (reify atom) unfold follows in tt) q₀,
+          (scaled t (inv t) _ _ (lin tt (reify atom) unfold follows in tt) q₁, tt))))
+        tt ((A, refl), ((A', refl), ((B, refl), ((B', refl), tt)))) (refl, tt) in
+    let ys = run total xs in
+    (good_at ys 8 good, good_at ys 10 good, lin p (reify atom) unfold follows in tt,
+      lin r (reify atom) unfold follows in tt, (look zero_float ys 4, look zero_float ys 7,
+      good_at ys 4 good, good_at ys 7 good, refl, lin q (reify atom) unfold follows in tt))

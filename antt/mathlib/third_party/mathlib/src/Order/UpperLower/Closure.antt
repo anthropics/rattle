@@ -3,920 +3,1295 @@
 -- Authors: Yaël Dillies, Sara Rousta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Upper and lower closures
+-- # The complete lattice structure on `UpperSet`/`LowerSet`
 --
--- Upper (lower) closures generalize principal upper (lower) sets to arbitrary included sets.
--- Indeed, they are equivalent to a union over principal upper (lower) sets, as shown in
--- `coe-upper_closure` (`coe-lower_closure`).
+-- This file defines a completely distributive lattice structure on `UpperSet` and `LowerSet`,
+-- pulled back across the canonical injection (`carrier`, `LowerSet.carrier`) into `Set α`.
 --
--- ## Main declarations
+-- ## Notes
 --
--- * `upper_closure`: The greatest upper set containing a set.
--- * `lower_closure`: The least lower set containing a set.
+-- Upper sets are ordered by **reverse** inclusion. This convention is motivated by the fact that
+-- this makes them order-isomorphic to lower sets and antichains, and matches the convention on
+-- `Filter`.
 
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Order use basics, orders
+use mathlib.Core.Core.Std
+from mathlib.Instances.Parts.Order use basics, lattices
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Antichain use IsAntichain
-use mathlib.Order.Basic.Le
-from mathlib.Order.Bounds.Basic use
-    lower_bounds_mono_Set, not-BddAbove-univ, not-BddAbove_iff, not-BddBelow-univ, not-BddBelow_iff,
-    upper_bounds_mono_Set
+use mathlib.Order.Basic.PartialOrder
+use mathlib.Order.CompleteBooleanAlgebra.CompleteAtomicBooleanAlgebra
+use mathlib.Order.CompleteBooleanAlgebra.CompletelyDistribLattice
+use mathlib.Order.Disjoint.Codisjoint
 use mathlib.Order.Disjoint.Disjoint
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ, GaloisInsertion
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Max use
-    NoMaxOrder, NoMinOrder, no_bot_order_of_no_min_order, no_top_order_of_no_max_order
-use mathlib.Order.OrderDual.OrderDual
-use mathlib.Order.UpperLower as Up
-from mathlib.Order.UpperLower.CompleteLattice use
-    LowerSet-complete_lattice, LowerSet-completely_distrib_lattice, LowerSet-has_max,
-    LowerSet-set_like, LowerSet-set_like-coe, LowerSet-sup_set, UpperSet-complete_lattice,
-    UpperSet-completely_distrib_lattice, UpperSet-has_min, UpperSet-inf_set, UpperSet-set_like,
-    UpperSet-set_like-coe
+use mathlib.Order.Lattice.Lattice
+use mathlib.Order.RelIso.Basic.RelIso
+use mathlib.Order.UpperLower.Basic.IsLowerSet
+use mathlib.Order.UpperLower.Basic.IsUpperSet
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, enc, eqv, in_all, in_all₄, in_and, in_eq, in_ex, in_false, logicᵖ,
-    obtain, of_true, or_elim, out_eq, out_ex, propext, refl, subst, sym, ∀ᵖ, ∃, ∃_imp, ∃ᵖ, ∅,
-    ∥∥₁_map, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁,
-    ◌⬝◌, ⟦◌⟧
+    Coded, CoeFun, CoeSort, Le, Max, Min, Subtype, ap, back, enc, eqv, fun_ext, fun_ext⁻, iff_by,
+    in_all, in_and, in_eq, in_left, in_not, in_refl, in_right, in_true, logicᵖ, obtain, of_true,
+    or_elim, or_inl, or_inr, out_and, out_eq, out_false, out_not, out_or, refl, sym, Π_congr, ∀ᵖ, ∃,
+    ∃_congr, ∃ᵖ, ∃₂, ∅, ⊤ᵖ, ⊥ᵖ, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Antitone, Antitoneᵖ, BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ,
-    BooleanAlgebra-to_generalized_boolean_algebra, BoundedOrder-to_order_bot,
-    CoheytingAlgebra-to_generalized_coheyting_algebra, CoheytingAlgebra-to_order_top,
+    Bot, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Codisjoint,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteAtomicBooleanAlgebra-to_completely_distrib_lattice,
     CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_coframe, CompleteDistribLattice-to_frame,
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_lattice,
-    CompleteSemilatticeInf-to_partial_order, CompletelyDistribLattice-to_complete_distrib_lattice,
-    DecidablePred, Disjoint, DistribLattice-to_lattice, HeytingAlgebra-to_order_bot, Injectiveᵖ,
-    IsLowerSet, IsLowerSetᵖ, IsUpperSet, IsUpperSetᵖ, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, LinearOrder, LowerSet, LowerSet-coded, Mathlib-em, Maximal,
-    Maximalᵖ, Minimal, Minimalᵖ, Monotone, Monotoneᵖ, OrdConnected,
-    Order-Coframe-to_coheyting_algebra, Order-Frame-to_heyting_algebra, OrderBot-to_bot, OrderDual,
-    OrderDual-coded, OrderDual-complete_lattice, OrderDual-partial_order, OrderDual-unwrap-cast,
-    OrderIso-fun_like-coe, OrderTop-to_top, PartialOrder, Preorder, SemilatticeInf-to_partial_order,
-    Set, Set-boolean_algebra, Set-bounded_order, Set-complete_atomic_boolean_algebra,
-    Set-distrib_lattice, Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership,
-    Set-has_sdiff, Set-has_union, SetLike-has_membership, UpperSet, UpperSet-coded, bot_unique,
-    decide, distrib_lattice_of_linear_order, eq-bot_iff, eq-top_iff, ge_antisymm, ge_trans, i_inf,
-    i_sup, inf_comm, le-bot_iff, le-inf, le_antisymm, le_of_eq, le_of_lt, le_rfl, le_trans,
-    lower_bounds, not-not, sdiff-eq_left, sdiff_idem, set_of, sup-le, sup_comm, top-le_iff,
-    top_unique, upper_bounds, ⊤, ⊥ₒ, ⋃∈, ⨅∈, ⨆∈, ⋃₀◌, ⋃◌, ◌''◌, ◌∘◌, ◌≃o◌, ◌⊆ᵖ◌, ◌⊆◌, ⨅◌, ⨆◌, ｛◌｝ˢ
+    CompleteDistribLattice-to_frame, CompleteLattice, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
+    CompleteLattice-to_lattice, CompleteLinearOrder, CompleteSemilatticeInf-to_inf_set,
+    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
+    CompletelyDistribLattice, CompletelyDistribLattice-to_complete_lattice, Disjoint,
+    Equiv-equiv_like-coe, InfSet, Inhabited, Injective, Injectiveᵖ, IsLowerSet, IsUpperSet,
+    LinearOrder, LowerSet, LowerSet-coded, Order-Frame-to_heyting_algebra, OrderBot-to_bot,
+    OrderDual, OrderDual-coded, OrderDual-completely_distrib_lattice, OrderIso-fun_like-coe,
+    OrderTop-to_top, PartialOrder, Preorder, RelIso-fun_like-coe, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, Set, Set-boolean_algebra, Set-complete_atomic_boolean_algebra,
+    Set-has_compl, Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership,
+    Set-has_union, Set-order_top, SetLike, SetLike-has_membership, SupSet, Top, UpperSet,
+    UpperSet-coded, classical_eq, classical_rel, compl-compl, compl-inf, compl-sup, i_inf, i_sup,
+    s_inf, s_sup, ⊤, ⊥ₒ, ⋂∈, ⋃∈, ⨅∈, ⨆∈, ⋂◌, ⋃◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌≃o◌, ◌⊂◌, ◌⊆◌, ⨅◌, ⨆◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-sup
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use Monotone-l, fold
-pub mod IsAntichain where
-  pub from mathlib.Order.Antichain.IsAntichain use eq, to_dual
-pub mod IsLowerSet where
-  pub from mathlib.Order.Defs.Unbundled.IsLowerSet use fold, «unfold»
-  pub from mathlib.Order.UpperLower.Basic.IsLowerSet use ord_connected, sdiff_of_IsUpperSet
-pub mod IsUpperSet where
-  pub from mathlib.Order.Defs.Unbundled.IsUpperSet use fold, «unfold»
-  pub from mathlib.Order.UpperLower.Basic.IsUpperSet use ord_connected, sdiff_of_IsLowerSet
+use std.Logic.Or
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use comp, fold
+  pub from mathlib.Order.CompleteBooleanAlgebra.Injective use
+      completely_distrib_lattice_minimal_axioms
+  pub from mathlib.Order.CompleteLattice.Basic.Injective use complete_lattice
 pub mod LowerSet where
-  pub from mathlib.Order.Defs.Unbundled.LowerSet use lower'
-  pub from mathlib.Order.UpperLower.CompleteLattice.LowerSet use
-      coe-i_sup, coe-subset-coe, ext, lower, map, mem-map, set_like
-  pub from mathlib.Order.UpperLower.Principal.LowerSet use Iic
-mod Minimal where
-  pub from mathlib.Order.Defs.Unbundled.Minimal use fold, prop
-  pub from mathlib.Order.Minimal.Minimal use eq_of_ge
-pub mod OrdConnected where
-  pub from mathlib.Order.Interval.Set.OrdConnected.OrdConnected use inter, out
+  pub from mathlib.Order.Defs.Unbundled.LowerSet use lower', mk
+mod OrderDual where
+  pub from mathlib.Order.CompleteBooleanAlgebra.OrderDual use completely_distrib_lattice
+  pub from mathlib.Order.OrderDual.OrderDual use to_dual·
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use to_dual
+mod OrderIso where
+  pub from mathlib.Order.Hom.Basic.OrderIso use
+      bijective, ext, injective, monotone, symm_apply_eq, symm_symm
+  pub from mathlib.Order.Hom.Set.OrderIso use image-preimage, preimage-image
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use refl, symm, trans
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      subset-empty_iff, subset-inter, subset-union_left, subset-union_right, subset_def
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, singleton-subset_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_union-eq-bi_union
-  pub from mathlib.Data.Set.Operations.Set use mem-image
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic, mem-Ici, mem-Iic
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, diff, inter, univ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Image.Set use
+      image-compl-eq, image-id-eq, image-image, image-subset-image_iff
+  pub from mathlib.Data.Set.Lattice.Image.Set use i_inter-i_inter-eq', i_union-i_union-eq'
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      compl-i_inter, compl-i_inter₂, compl-i_union, compl-i_union₂, i_inter_exists, i_union_exists,
+      mem-i_inter₂, mem-i_union₂
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-preimage, mem-rangeᵖ
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-empty, compl-subset-compl, compl-univ
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use
+      Subsetᵖ, Unwrapᵖ, compl, image, inter, union, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
-    pub from mathlib.Data.Set.Insert.Set.Disjoint use singleton_right
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use antisymm, rfl
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
 
 pub mod UpperSet where
-  pub from mathlib.Order.Defs.Unbundled.UpperSet use upper'
-  pub from mathlib.Order.UpperLower.CompleteLattice.UpperSet use
-      coe-i_inf, coe-subset-coe, ext, map, mem-map, upper
-  pub from mathlib.Order.UpperLower.Principal.UpperSet use Ici
+  pub from mathlib.Order.Defs.Unbundled.UpperSet use mk, upper'
 
 mod Root where
-  pub from mathlib.Prelude.Basic use sdiff_idem
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  -- The greatest upper set containing a given set.
-  unfoldable pub upper_closure : (s : Set α) → UpperSet α
-  upper_closure s = record {
-    carrier = set_of λ x. ∃ᵖ λ (a : α). a ∈ᵖ s ∧ᵖ a ≤ᵖ x;
-    upper'' =
-        unfold Set ◌∈ᵖ◌ in
-        IsUpperSet.fold λ x x' hle h. enc (
-          ∃_imp {p = λ a. a ∈ s × a ≤ x} {q = λ a. a ∈ s × a ≤ x'}
-            (λ (_ : α) hx. (hx.0, le_trans hx.1 hle)) (dec h));
-  }
-
-  -- The least lower set containing a given set.
-  unfoldable pub lower_closure : (s : Set α) → LowerSet α
-  lower_closure s = record {
-    carrier = set_of λ x. ∃ᵖ λ (a : α). a ∈ᵖ s ∧ᵖ x ≤ᵖ a;
-    lower'' =
-        unfold Set ◌∈ᵖ◌ in
-        IsLowerSet.fold λ x x' hle h. enc (
-          ∃_imp {p = λ a. a ∈ s × x ≤ a} {q = λ a. a ∈ s × x' ≤ a}
-            (λ (_ : α) hx. (hx.0, ge_trans hx.1 hle)) (dec h));
-  }
-
-  pub mem-upper_closure : {s : Set α} {x : α} → x ∈ upper_closure s ↔ ∃ λ (a : α). a ∈ s × a ≤ x
-  unfolding Set.Unwrapᵖ SetLike.coe upper_closure ∃ᵖ ◌∈ᵖ◌
-  mem-upper_closure = (dec, enc)
-
-  pub mem-lower_closure : {s : Set α} {x : α} → x ∈ lower_closure s ↔ ∃ λ (a : α). a ∈ s × x ≤ a
-  unfolding Set.Unwrapᵖ SetLike.coe lower_closure ∃ᵖ ◌∈ᵖ◌
-  mem-lower_closure = (dec, enc)
-
-  pub mem-lower_closureᵖ :
-      {s : Set α} {x : α} → x ∈ᵖ lower_closure s ≡ ∃ᵖ λ (a : α). a ∈ᵖ s ∧ᵖ x ≤ᵖ a
-  mem-lower_closureᵖ {s} {x} = eqv (mem-lower_closure {s = s} {x = x})
-
-  pub coe-lower_closure : (s : Set α) → ⟦ lower_closure s ⟧ ≡ ⋃∈ s Set.Iic
-  coe-lower_closure s = Set.ext λ x.
-      simp (SetLike.mem-coe, mem-lower_closure, Set.mem-i_union)
-        (λ h. ∥∥₁_map h λ (a, p). (a, Set.mem-i_union.1 (∣ (p.0, Set.mem-Iic.1 p.1) ∣₁)),
-          λ h.
-            obtain h
-              λ a hm. obtain (Set.mem-i_union.0 hm) λ ha hi. ∣ (a, (ha, Set.mem-Iic.0 hi)) ∣₁)
-
-  pub coe-upper_closure : (s : Set α) → ⟦ upper_closure s ⟧ ≡ ⋃∈ s Set.Ici
-  coe-upper_closure s = Set.ext λ x.
-      simp (SetLike.mem-coe, mem-upper_closure, Set.mem-i_union)
-        (λ h. ∥∥₁_map h λ (a, p). (a, Set.mem-i_union.1 (∣ (p.0, Set.mem-Ici.1 p.1) ∣₁)),
-          λ h.
-            obtain h
-              λ a hm. obtain (Set.mem-i_union.0 hm) λ ha hi. ∣ (a, (ha, Set.mem-Ici.0 hi)) ∣₁)
-
-pub mod Membership {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-  instance abbrev pub mem-decidable_pred_upper_closure :
-      ⦃dαs : DecidablePred λ (x : α). ∃ᵖ λ (a : α). a ∈ᵖ s ∧ᵖ a ≤ᵖ x⦄
-      → DecidablePred λ (x : α). x ∈ᵖ upper_closure s
-  mem-decidable_pred_upper_closure ⦃dαs⦄ a = record {
-    decide = decide (∃ᵖ λ (a' : α). a' ∈ᵖ s ∧ᵖ a' ≤ᵖ a);
-    reflects_decide' = unfold Set SetLike.coe upper_closure ◌∈ᵖ◌ in (dαs a).reflects_decide';
-  }
-
-  instance abbrev pub mem-decidable_pred_lower_closure :
-      ⦃dαs : DecidablePred λ (x : α). ∃ᵖ λ (a : α). a ∈ᵖ s ∧ᵖ x ≤ᵖ a⦄
-      → DecidablePred λ (x : α). x ∈ᵖ lower_closure s
-  mem-decidable_pred_lower_closure ⦃dαs⦄ a = record {
-    decide = decide (∃ᵖ λ (a' : α). a' ∈ᵖ s ∧ᵖ a ≤ᵖ a');
-    reflects_decide' = unfold Set SetLike.coe lower_closure ◌∈ᵖ◌ in (dαs a).reflects_decide';
-  }
-
-pub from Membership use
-    mem-decidable_pred_upper_closure as Membership-mem-decidable_pred_upper_closure,
-    mem-decidable_pred_lower_closure as Membership-mem-decidable_pred_lower_closure
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  pub subset-upper_closure : {s : Set α} → s ⊆ ⟦ upper_closure s ⟧
-  unfolding Set Set.Subsetᵖ SetLike.coe upper_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  subset-upper_closure = Set.Subset.fold λ x hx. in_ex x (in_and hx (le_rfl ⦃oα = oα⦄))
-
-  pub subset-lower_closure : {s : Set α} → s ⊆ ⟦ lower_closure s ⟧
-  unfolding Set SetLike.coe lower_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  subset-lower_closure = Set.Subset.fold λ x hx. in_ex x (in_and hx (le_rfl ⦃oα = oα⦄))
-
-  pub upper_closure-min : {s t : Set α} (h : s ⊆ t) (ht : IsUpperSet t) → ⟦ upper_closure s ⟧ ⊆ t
-  unfolding Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  upper_closure-min h ht =
-      Set.Subset.fold
-        λ a ha. obtain (mem-upper_closure.0 ha) λ b p. IsUpperSet.unfold ht b a p.1 (h ⬝ b ⬝ p.0)
-
-  pub lower_closure-min : {s t : Set α} (h : s ⊆ t) (ht : IsLowerSet t) → ⟦ lower_closure s ⟧ ⊆ t
-  unfolding Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  lower_closure-min h ht =
-      Set.Subset.fold
-        λ a ha. obtain (mem-lower_closure.0 ha) λ b p. IsLowerSet.unfold ht b a p.1 (h ⬝ b ⬝ p.0)
-
-pub mod IsLowerSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub lower_closure : {s : Set α} (hs : IsLowerSet s) → ⟦ Up.Closure.lower_closure s ⟧ ≡ s
-    lower_closure hs = grind (lower_closure-min, subset-lower_closure, Set.Subset.rfl, le_antisymm)
-
-pub mod IsUpperSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub upper_closure : {s : Set α} (hs : IsUpperSet s) → ⟦ Up.Closure.upper_closure s ⟧ ≡ s
-    upper_closure hs = grind (upper_closure-min, subset-upper_closure, Set.Subset.rfl, le_antisymm)
-
-pub mod UpperSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub upper_closure : (s : UpperSet α) → Up.Closure.upper_closure ⟦ s ⟧ ≡ s
-    unfolding SetLike.coe
-    upper_closure s = UpperSet.ext (IsUpperSet.upper_closure (UpperSet.upper' s))
+  pub from mathlib.Prelude.Basic use compl-compl, compl-inf, compl-sup
 
 pub mod LowerSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub lower_closure : (s : LowerSet α) → Up.Closure.lower_closure ⟦ s ⟧ ≡ s
-    unfolding SetLike.coe
-    lower_closure s = LowerSet.ext (IsLowerSet.lower_closure (LowerSet.lower' s))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub set_like-coe-Injective : Injective λ (a : LowerSet α). a.carrier
+    set_like-coe-Injective =
+        Injective.fold λ s _ h i. record { carrier = h i; lower'' = rw (back h i) s.lower'' }
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-    ⦃oβ : Preorder β⦄ {s : Set α} (f : α ≃o β) where
-  pub upper_closure-image : upper_closure (⟦ f ⟧ '' s) ≡ ⟦ UpperSet.map f ⟧ (upper_closure s)
-  upper_closure-image = UpperSet.ext (
-      Set.ext λ x. Iff.trans SetLike.mem-coe (
-        Iff.trans mem-upper_closure (
-          Iff.trans (fw x, bw x)
-            (Iff.trans (Iff.symm mem-upper_closure)
-              (Iff.trans (Iff.symm UpperSet.mem-map) (Iff.symm SetLike.mem-coe))))))
-    where
-      fw : (x : β) → ∃ (λ a. a ∈ ⟦ f ⟧ '' s × a ≤ x) → ∃ λ a. a ∈ s × a ≤ ⟦ OrderIso.symm f ⟧ x
-      fw x h = obtain h λ a ha. obtain ((Set.mem-image ⟦ f ⟧ s a).0 ha.0) λ b hb.
-          ∣ (b, (hb.0, (OrderIso.le_symm_apply f).1 (subst (λ z. z ≤ x) (sym hb.1) ha.1))) ∣₁
+    instance abbrev pub set_like : SetLike (LowerSet α) α
+    set_like = record { coe' = λ a. a.carrier; coe_injective' = set_like-coe-Injective }
 
-      bw : (x : β) → ∃ (λ a. a ∈ s × a ≤ ⟦ OrderIso.symm f ⟧ x) → ∃ λ a. a ∈ ⟦ f ⟧ '' s × a ≤ x
-      bw x h = obtain h λ b hb. ∣ (⟦ f ⟧ b,
-          ((Set.mem-image ⟦ f ⟧ s (⟦ f ⟧ b)).1 (∣ (b, (hb.0, refl)) ∣₁),
-          (OrderIso.le_symm_apply f).0 hb.1)) ∣₁
+    instance abbrev pub set_like-sort : CoeSort (LowerSet α)
+    set_like-sort = record { sort = λ x. Subtype λ (x' : α). x' ∈ᵖ x }
 
-  pub lower_closure-image : lower_closure (⟦ f ⟧ '' s) ≡ ⟦ LowerSet.map f ⟧ (lower_closure s)
-  lower_closure-image = LowerSet.ext (
-      Set.ext λ x. Iff.trans SetLike.mem-coe (
-        Iff.trans mem-lower_closure (
-          Iff.trans (fw x, bw x)
-            (Iff.trans (Iff.symm mem-lower_closure)
-              (Iff.trans (Iff.symm LowerSet.mem-map) (Iff.symm SetLike.mem-coe))))))
-    where
-      fw : (x : β) → ∃ (λ a. a ∈ ⟦ f ⟧ '' s × x ≤ a) → ∃ λ a. a ∈ s × ⟦ OrderIso.symm f ⟧ x ≤ a
-      fw x h = obtain h λ a ha. obtain ((Set.mem-image ⟦ f ⟧ s a).0 ha.0) λ b hb.
-          ∣ (b, (hb.0, (OrderIso.symm_apply_le f).1 (subst (λ z. x ≤ z) (sym hb.1) ha.1))) ∣₁
-
-      bw : (x : β) → ∃ (λ a. a ∈ s × ⟦ OrderIso.symm f ⟧ x ≤ a) → ∃ λ a. a ∈ ⟦ f ⟧ '' s × x ≤ a
-      bw x h = obtain h λ b hb. ∣ (⟦ f ⟧ b,
-          ((Set.mem-image ⟦ f ⟧ s (⟦ f ⟧ b)).1 (∣ (b, (hb.0, refl)) ∣₁),
-          (OrderIso.symm_apply_le f).0 hb.1)) ∣₁
+pub from LowerSet use set_like as LowerSet-set_like, set_like-sort as LowerSet-set_like-sort
 
 pub mod UpperSet where
-  pub i_inf-Ici {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : Set α)
-      → ⨅∈ s Ici ≡ Up.Closure.upper_closure s
-  unfolding SetLike.coe
-  i_inf-Ici {α} s = ext (
-      simp coe-i_inf (
-        Set.ext λ x. Iff.trans Set.mem-i_union (
-          Iff.trans (fw x, bw x)
-            (Iff.trans (Iff.symm mem-upper_closure) (Iff.symm SetLike.mem-coe)))))
-    where
-      fw :
-          (x : α) → ∃ (λ (i : α). x ∈ ⋃ λ (_ : El (i ∈ᵖ s)). ⟦ Ici i ⟧) → ∃ λ (a : α). a ∈ s × a ≤ x
-      fw x h =
-          obtain h λ i hi. obtain (Set.mem-i_union.0 hi) λ m hm. ∣ (i, (m, Set.mem-Ici.0 hm)) ∣₁
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub set_like-coe-Injective : Injective λ (a : UpperSet α). a.carrier
+    set_like-coe-Injective =
+        Injective.fold λ s _ h i. record { carrier = h i; upper'' = rw (back h i) s.upper'' }
 
-      bw :
-          (x : α) → ∃ (λ (a : α). a ∈ s × a ≤ x) → ∃ λ (i : α). x ∈ ⋃ λ (_ : El (i ∈ᵖ s)). ⟦ Ici i ⟧
-      bw x h = obtain h λ a ha. ∣ (a, Set.mem-i_union.1 (∣ (ha.0, Set.mem-Ici.1 ha.1) ∣₁)) ∣₁
+    instance abbrev pub set_like : SetLike (UpperSet α) α
+    set_like = record { coe' = λ a. a.carrier; coe_injective' = set_like-coe-Injective }
+
+    instance abbrev pub set_like-sort : CoeSort (UpperSet α)
+    set_like-sort = record { sort = λ x. Subtype λ (x' : α). x' ∈ᵖ x }
+
+pub from UpperSet use set_like as UpperSet-set_like, set_like-sort as UpperSet-set_like-sort
 
 pub mod LowerSet where
-  pub i_sup-Iic {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : Set α)
-      → ⨆∈ s Iic ≡ Up.Closure.lower_closure s
-  unfolding SetLike.coe
-  i_sup-Iic {α} s = ext (
-      simp coe-i_sup (
-        Set.ext λ x. Iff.trans Set.mem-i_union (
-          Iff.trans (fw x, bw x)
-            (Iff.trans (Iff.symm mem-lower_closure) (Iff.symm SetLike.mem-coe)))))
-    where
-      fw :
-          (x : α) → ∃ (λ (i : α). x ∈ ⋃ λ (_ : El (i ∈ᵖ s)). ⟦ Iic i ⟧) → ∃ λ (a : α). a ∈ s × x ≤ a
-      fw x h =
-          obtain h λ i hi. obtain (Set.mem-i_union.0 hi) λ m hm. ∣ (i, (m, Set.mem-Iic.0 hm)) ∣₁
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    instance abbrev pub set_like-coe : CoeFun (LowerSet α)
+    set_like-coe = record { Arrow = Set α; fn = SetLike.coe }
 
-      bw :
-          (x : α) → ∃ (λ (a : α). a ∈ s × x ≤ a) → ∃ λ (i : α). x ∈ ⋃ λ (_ : El (i ∈ᵖ s)). ⟦ Iic i ⟧
-      bw x h = obtain h λ a ha. ∣ (a, Set.mem-i_union.1 (∣ (ha.0, Set.mem-Iic.1 ha.1) ∣₁)) ∣₁
+    pub ext : {s t : LowerSet α} → ⟦ s ⟧ ≡ ⟦ t ⟧ → s ≡ t
+    ext h = SetLike.ext' h
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  pub le-upper_closure : {s : Set α} {t : UpperSet α} → t ≤ upper_closure s ↔ s ⊆ ⟦ t ⟧
-  le-upper_closure {t} = (λ h. le_trans subset-upper_closure (UpperSet.coe-subset-coe.1 h),
-      λ h. UpperSet.coe-subset-coe.0 (upper_closure-min h (UpperSet.upper t)))
+    pub ext_iff : {s t : LowerSet α} → s ≡ t ↔ ⟦ s ⟧ ≡ ⟦ t ⟧
+    ext_iff = (ap λ x. ⟦ x ⟧, ext)
 
-  pub lower_closure-le : {s : Set α} {t : LowerSet α} → lower_closure s ≤ t ↔ s ⊆ ⟦ t ⟧
-  lower_closure-le {t} = (λ h. le_trans subset-lower_closure (LowerSet.coe-subset-coe.1 h),
-      λ h. LowerSet.coe-subset-coe.0 (lower_closure-min h (LowerSet.lower t)))
+pub from LowerSet use set_like-coe as LowerSet-set_like-coe
 
-  lower_closure-leᵖ : {s : Set α} {t : LowerSet α} → lower_closure s ≤ᵖ t ≡ s ⊆ᵖ ⟦ t ⟧
-  lower_closure-leᵖ = propext lower_closure-le
+pub mod UpperSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    instance abbrev pub set_like-coe : CoeFun (UpperSet α)
+    set_like-coe = record { Arrow = Set α; fn = SetLike.coe }
 
-  pub gc-upper_closure-coe :
-      GaloisConnection
-        (OrderDual.to_dual· ∘ upper_closure)
-        (⟦◌⟧ {F = UpperSet α} ∘ OrderDual.of_dual·)
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌
-  gc-upper_closure-coe = GaloisConnection.fold ⦃oα = _⦄ ⦃oβ = _⦄ λ s t. le-upper_closure
+    pub ext : {s t : UpperSet α} → ⟦ s ⟧ ≡ ⟦ t ⟧ → s ≡ t
+    ext h = search SetLike.ext'
 
-  pub gc-lower_closure-coe : GaloisConnection (lower_closure {α = α}) ⟦◌⟧
-  unfolding GaloisConnectionᵖ Set SetLike.coe lower_closure
-  gc-lower_closure-coe = of_true (simp (lower_closure-leᵖ, logicᵖ))
+    pub ext_iff : {s t : UpperSet α} → s ≡ t ↔ ⟦ s ⟧ ≡ ⟦ t ⟧
+    ext_iff = (ap λ x. ⟦ x ⟧, ext)
 
-  pub gi_upper_closure_coe-upper' :
-      (s : Set α) (hs : (⟦◌⟧ ∘ OrderDual.of_dual·) ((OrderDual.to_dual· ∘ upper_closure) s) ⊆ s)
-      (a x : α)
-      → a ≤ x
-      → a ∈ s
-      → x ∈ s
-  unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual Set SetLike.coe
-      upper_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  gi_upper_closure_coe-upper' s hs a x hab ha = Set.Subset.unfold hs x (in_ex a (in_and ha hab))
+    pub carrier-eq-coe : (s : UpperSet α) → s.carrier ≡ ⟦ s ⟧
+    unfolding SetLike.coe
+    carrier-eq-coe s = refl
 
-  -- `upper_closure` forms a reversed Galois insertion with the canonical map from upper sets to
-  -- sets.
-  unfoldable pub gi_upper_closure_coe :
-      GaloisInsertion
-        (OrderDual.to_dual· ∘ upper_closure)
-        (⟦◌⟧ {F = UpperSet α} ∘ OrderDual.of_dual·)
-  unfolding IsUpperSetᵖ
-  gi_upper_closure_coe = record {
-    choice = λ s hs.
-        OrderDual.to_dual·
-          (record { carrier = s; upper'' = enc (gi_upper_closure_coe-upper' s hs) });
-    gc' = gc-upper_closure-coe;
-    le_l_u' =
-        unfold DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌≤ᵖ◌ in
-        λ x. subset-upper_closure ⦃oα = oα⦄;
-    choice_eq' =
-        unfold DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual SetLike.coe in
-        λ s hs. in_eq (
-          ap OrderDual.to_dual·
-            (UpperSet.ext ⦃leα = _⦄ (Set.Subset.antisymm (subset-upper_closure ⦃oα = oα⦄) hs)));
-  }
+    pub upper : (s : UpperSet α) → IsUpperSet ⟦ s ⟧
+    unfolding SetLike.coe
+    upper s = upper' s
 
-  -- `lower_closure` forms a Galois insertion with the canonical map from lower sets to sets.
-  unfoldable pub gi_lower_closure_coe : GaloisInsertion (lower_closure {α = α}) ⟦◌⟧
-  unfolding IsLowerSetᵖ
-  gi_lower_closure_coe = record {
-    choice = λ s hs. record {
-      carrier = s;
-      lower'' =
-          unfold Set SetLike.coe lower_closure ◌∈ᵖ◌ ◌≤ᵖ◌ in
-          enc {P = (a x : α) → x ≤ a → a ∈ s → x ∈ s}
-            λ a x hba ha. Set.Subset.unfold hs x (in_ex a (in_and ha hba));
+    pub coe-mk : (s : Set α) (hs : IsUpperSet s) → ⟦ mk s hs ⟧ ≡ s
+    unfolding SetLike.coe
+    coe-mk s hs = refl
+
+    pub mem-mk : {s : Set α} (hs : IsUpperSet s) {a : α} → a ∈ mk s hs ↔ a ∈ s
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-mk hs = Iff.rfl
+
+pub from UpperSet use set_like-coe as UpperSet-set_like-coe
+
+pub mod LowerSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub carrier-eq-coe : (s : LowerSet α) → s.carrier ≡ ⟦ s ⟧
+    unfolding SetLike.coe
+    carrier-eq-coe s = refl
+
+    pub lower : (s : LowerSet α) → IsLowerSet ⟦ s ⟧
+    unfolding SetLike.coe
+    lower s = lower' s
+
+    pub coe-mk : (s : Set α) (hs : IsLowerSet s) → ⟦ mk s hs ⟧ ≡ s
+    unfolding SetLike.coe
+    coe-mk s hs = refl
+
+    pub mem-mk : {s : Set α} (hs : IsLowerSet s) {a : α} → a ∈ mk s hs ↔ a ∈ s
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-mk hs = Iff.rfl
+
+    instance abbrev pub has_min : Min (LowerSet α)
+    has_min = record {
+      min = λ s t. record {
+        carrier = ⟦ s ⟧ ∩ ⟦ t ⟧;
+        lower'' = unfold SetLike.coe in IsLowerSet.inter s.lower'' t.lower'';
+      };
+    }
+
+pub from LowerSet use has_min as LowerSet-has_min
+
+pub mod UpperSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    instance abbrev pub has_max : Max (UpperSet α)
+    has_max = record {
+      max = λ s t. record {
+        carrier = ⟦ s ⟧ ∩ ⟦ t ⟧;
+        upper'' = unfold SetLike.coe in IsUpperSet.inter s.upper'' t.upper'';
+      };
+    }
+
+    instance abbrev pub has_min : Min (UpperSet α)
+    has_min = record {
+      min = λ s t. record {
+        carrier = ⟦ s ⟧ ∪ ⟦ t ⟧;
+        upper'' = unfold SetLike.coe in IsUpperSet.union s.upper'' t.upper'';
+      };
+    }
+
+pub from UpperSet use has_max as UpperSet-has_max, has_min as UpperSet-has_min
+
+pub mod LowerSet where
+  instance abbrev pub has_max {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Max (LowerSet α)
+  has_max = record {
+    max = λ s t. record {
+      carrier = ⟦ s ⟧ ∪ ⟦ t ⟧;
+      lower'' = unfold SetLike.coe in IsLowerSet.union s.lower'' t.lower'';
     };
-    gc' = gc-lower_closure-coe;
-    le_l_u' = unfold ◌≤ᵖ◌ in λ x. subset-lower_closure;
-    choice_eq' =
-        unfold Set SetLike.coe lower_closure ◌∈ᵖ◌ ◌≤ᵖ◌ in
-        λ x hs. in_eq (
-          Injective.unfold LowerSet.set_like.coe_injective' _ (lower_closure x)
-            (le_antisymm subset-lower_closure hs));
   }
 
-  pub upper_closure_anti : Antitone (upper_closure {α = α})
-  unfolding Antitoneᵖ DFunLike.coe Equiv.refl Monotoneᵖ OrderDual.to_dual ◌≤ᵖ◌
-  upper_closure_anti = GaloisConnection.Monotone-l ⦃oα = _⦄ ⦃oβ = _⦄ gc-upper_closure-coe
-
-  pub lower_closure_mono : Monotone (lower_closure {α = α})
-  lower_closure_mono = grind (gc-lower_closure-coe, GaloisConnection.Monotone-l)
-
-  pub upper_closure-eq-top_iff : {s : Set α} → upper_closure s ≡ ⊤ ↔ s ≡ ∅
-  unfolding SetLike.coe
-  upper_closure-eq-top_iff = Iff.trans eq-top_iff (Iff.trans le-upper_closure Set.subset-empty_iff)
-
-  pub lower_closure-eq-bot_iff : {s : Set α} → lower_closure s ≡ ⊥ₒ ↔ s ≡ ∅
-  unfolding SetLike.coe
-  lower_closure-eq-bot_iff = Iff.trans eq-bot_iff (Iff.trans lower_closure-le Set.subset-empty_iff)
-
-  pub upper_closure-empty : upper_closure {α = α} ∅ ≡ ⊤
-  upper_closure-empty = simp upper_closure-eq-top_iff
-
-  pub lower_closure-empty : lower_closure {α = α} ∅ ≡ ⊥ₒ
-  lower_closure-empty = lower_closure-eq-bot_iff.1 refl
-
-  pub upper_closure-singleton : (a : α) → upper_closure ｛ a ｝ˢ ≡ UpperSet.Ici a
-  unfolding SetLike.coe
-  upper_closure-singleton a = UpperSet.ext (
-      Set.ext λ x. Iff.trans SetLike.mem-coe (
-        Iff.trans mem-upper_closure (
-          Iff.trans (λ h. obtain h λ b p. subst (λ c. c ≤ x) (Set.mem-singleton_iff.0 p.0) p.1,
-              λ h. ∣ (a, (Set.mem-singleton_iff.1 refl, h)) ∣₁)
-            (Iff.symm Set.mem-Ici))))
-
-  pub lower_closure-singleton : (a : α) → lower_closure ｛ a ｝ˢ ≡ LowerSet.Iic a
-  unfolding SetLike.coe
-  lower_closure-singleton a = LowerSet.ext (
-      Set.ext λ x. Iff.trans SetLike.mem-coe (
-        Iff.trans mem-lower_closure (
-          Iff.trans (λ h. obtain h λ b p. subst (λ c. c ≥ x) (Set.mem-singleton_iff.0 p.0) p.1,
-              λ h. ∣ (a, (Set.mem-singleton_iff.1 refl, h)) ∣₁)
-            (Iff.symm Set.mem-Iic))))
-
-  pub lower_closure-univ : lower_closure (Set.univ {α = α}) ≡ ⊤
-  unfolding Set Set.univ SetLike.coe ◌≤ᵖ◌
-  lower_closure-univ = top_unique subset-lower_closure
-
-  pub upper_closure-univ : upper_closure (Set.univ {α = α}) ≡ ⊥ₒ
-  unfolding SetLike.coe ◌≤ᵖ◌
-  upper_closure-univ =
-      bot_unique unfold DFunLike.coe Equiv.refl OrderDual.to_dual in subset-upper_closure ⦃oα = _⦄
-
-  pub upper_closure-union :
-      (s t : Set α) → upper_closure (s ∪ t) ≡ upper_closure s ⊓ upper_closure t
-  upper_closure-union s t =
-      let h = GaloisConnection.l-sup {a₁ = s} {a₂ = t} gc-upper_closure-coe in
-      unfold DFunLike.coe Equiv.refl OrderDual.to_dual in h
-
-  pub lower_closure-union :
-      (s t : Set α) → lower_closure (s ∪ t) ≡ lower_closure s ⊔ lower_closure t
-  lower_closure-union s t = GaloisConnection.l-sup gc-lower_closure-coe
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃oα : Preorder α⦄
-    (f : ι → Set α) where
-  pub upper_closure-i_union : upper_closure (⋃ f) ≡ ⨅ λ (i : ι). upper_closure (f i)
-  upper_closure-i_union =
-      let h = GaloisConnection.l-i_sup gc-upper_closure-coe {f = f} in
-      unfold DFunLike.coe Equiv.refl OrderDual.to_dual Set Set.i_union i_inf i_sup in h
-
-  pub lower_closure-i_union : lower_closure (⋃ f) ≡ ⨆ λ (i : ι). lower_closure (f i)
-  unfolding Set.i_union
-  lower_closure-i_union = GaloisConnection.l-i_sup gc-lower_closure-coe
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (S : Set (Set α)) where
-  pub lower_closure-s_union : lower_closure (⋃₀ S) ≡ ⨆∈ S lower_closure
-  lower_closure-s_union = simp (Set.s_union-eq-bi_union, lower_closure-i_union) refl
-
-  pub upper_closure-s_union : upper_closure (⋃₀ S) ≡ ⨅∈ S upper_closure
-  upper_closure-s_union = simp (Set.s_union-eq-bi_union, upper_closure-i_union) refl
-
-pub mod OrdConnected where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-    pub upper_closure-inter-lower_closure :
-        (h : OrdConnected s) → ⟦ upper_closure s ⟧ ∩ ⟦ lower_closure s ⟧ ≡ s
-    unfolding Set Set.Icc Set.inter SetLike.coe lower_closure upper_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-    upper_closure-inter-lower_closure h =
-        ge_antisymm (Set.subset-inter subset-upper_closure subset-lower_closure) (
-          dec (
-            Set.Subset.fold λ a ha. obtain (out_ex (ha ⬝₀)) λ b hb.
-              obtain (out_ex (ha ⬝₁))
-                λ c hc. Set.Subset.unfold (out h (hb ⬝₀) (hc ⬝₀)) a (in_and (hb ⬝₁) (hc ⬝₁))))
-
-    pub iff_upper_closure-inter-lower_closure :
-        OrdConnected s ↔ ⟦ upper_closure s ⟧ ∩ ⟦ lower_closure s ⟧ ≡ s
-    iff_upper_closure-inter-lower_closure = (upper_closure-inter-lower_closure,
-        λ h. subst OrdConnected h (
-          inter (IsUpperSet.ord_connected (UpperSet.upper _))
-            (IsLowerSet.ord_connected (LowerSet.lower _))))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-  pub upper_bounds-lower_closure : upper_bounds ⟦ lower_closure s ⟧ ≡ upper_bounds s
-  unfolding Set Set.Subsetᵖ SetLike.coe lower_closure upper_bounds ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  upper_bounds-lower_closure = le_antisymm (upper_bounds_mono_Set subset-lower_closure) (
-      in_all₄ λ a ha b hb.
-        let e : ∃ λ c. c ∈ s × b ≤ c = dec hb in
-        obtain e λ c hc. ge_trans {α = α} (ha ⬝ c ⬝ hc.0) hc.1)
-
-  pub lower_bounds-upper_closure : lower_bounds ⟦ upper_closure s ⟧ ≡ lower_bounds s
-  unfolding Set lower_bounds upper_closure ◌∈ᵖ◌
-  lower_bounds-upper_closure = le_antisymm (lower_bounds_mono_Set subset-upper_closure) (
-      rw Set.subset_def (
-        in_all₂ λ a ha.
-          let f : (c : α) → c ∈ s → a ≤ c = dec ha in
-          in_all₂ λ b hb. obtain (mem-upper_closure.0 hb) λ c hc. le_trans {α = α} (f c hc.0) hc.1))
-
-  pub bdd_above-lower_closure : BddAbove ⟦ lower_closure s ⟧ ↔ BddAbove s
-  unfolding BddAboveᵖ
-  bdd_above-lower_closure =
-      (λ h. rw upper_bounds-lower_closure at h, λ h. rw (← upper_bounds-lower_closure) at h)
-
-  pub bdd_below-upper_closure : BddBelow ⟦ upper_closure s ⟧ ↔ BddBelow s
-  unfolding BddBelowᵖ
-  bdd_below-upper_closure =
-      (λ h. rw lower_bounds-upper_closure at h, λ h. rw (← lower_bounds-upper_closure) at h)
-
-pub mod BddAbove where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-    pub lower_closure : BddAbove s → BddAbove ⟦ Up.Closure.lower_closure s ⟧
-    lower_closure h = grind bdd_above-lower_closure
-
-pub mod BddBelow where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-    pub upper_closure : BddBelow s → BddBelow ⟦ Up.Closure.upper_closure s ⟧
-    upper_closure h = grind bdd_below-upper_closure
-
-pub mod BddAbove where
-  pub of_lower_closure {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
-      → BddAbove ⟦ Up.Closure.lower_closure s ⟧
-      → BddAbove s
-  of_lower_closure h = grind bdd_above-lower_closure
-
-pub mod BddBelow where
-  pub of_upper_closure {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
-      → BddBelow ⟦ Up.Closure.upper_closure s ⟧
-      → BddBelow s
-  of_upper_closure h = grind bdd_below-upper_closure
-
-pub mod IsUpperSet where
-  pub Disjoint-lower_closure_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} (ht : IsUpperSet t)
-      → Disjoint ⟦ lower_closure s ⟧ t ↔ Disjoint s t
-  Disjoint-lower_closure_left ht = (Disjoint.mono_left subset-lower_closure,
-      λ h. Set.Disjoint.left.1 λ a ha hat.
-        obtain (mem-lower_closure.0 (SetLike.mem-coe.0 ha))
-          λ b hb. Set.Disjoint.left.0 h b hb.0 (IsUpperSet.unfold ht a b hb.1 hat))
-
-pub mod IsLowerSet where
-  pub Disjoint-upper_closure_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} (ht : IsLowerSet t)
-      → Disjoint ⟦ upper_closure s ⟧ t ↔ Disjoint s t
-  Disjoint-upper_closure_left ht = (Disjoint.mono_left subset-upper_closure,
-      λ h. Set.Disjoint.left.1 λ a ha hat.
-        obtain (mem-upper_closure.0 (SetLike.mem-coe.0 ha))
-          λ b hb. Set.Disjoint.left.0 h b hb.0 (IsLowerSet.unfold ht a b hb.1 hat))
-
-pub mod IsUpperSet where
-  pub Disjoint-lower_closure_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} (hs : IsUpperSet s)
-      → Disjoint s ⟦ lower_closure t ⟧ ↔ Disjoint s t
-  Disjoint-lower_closure_right hs =
-      (λ d. Disjoint.comm.0 ((Disjoint-lower_closure_left hs).0 (Disjoint.comm.0 d)),
-        λ d. Disjoint.comm.0 ((Disjoint-lower_closure_left hs).1 (Disjoint.comm.0 d)))
-
-pub mod IsLowerSet where
-  pub Disjoint-upper_closure_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} (hs : IsLowerSet s)
-      → Disjoint s ⟦ upper_closure t ⟧ ↔ Disjoint s t
-  Disjoint-upper_closure_right hs =
-      (λ d. Disjoint.comm.0 ((Disjoint-upper_closure_left hs).0 (Disjoint.comm.0 d)),
-        λ d. Disjoint.comm.0 ((Disjoint-upper_closure_left hs).1 (Disjoint.comm.0 d)))
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-  pub lower_closure-eq : ⟦ lower_closure s ⟧ ≡ s ↔ IsLowerSet s
-  lower_closure-eq = (λ h. subst IsLowerSet h (LowerSet.lower _), IsLowerSet.lower_closure)
-
-  pub upper_closure-eq : ⟦ upper_closure s ⟧ ≡ s ↔ IsUpperSet s
-  upper_closure-eq = grind (IsUpperSet.upper_closure, UpperSet.upper)
-
-pub mod IsAntichain where
-  pub Minimal-mem-upper_closure_iff_mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {s : Set α} {x : α}
-      (hs : IsAntichain ◌≤ᵖ◌ s)
-      → Minimal (◌∈ᵖ upper_closure s) x ↔ x ∈ s
-  Minimal-mem-upper_closure_iff_mem {s} {x} hs =
-      (λ h. obtain (mem-upper_closure.0 (Minimal.prop h)) λ a ha.
-          subst (λ z. z ∈ s)
-            (sym (Minimal.eq_of_ge h (mem-upper_closure.1 (∣ (a, (ha.0, le_of_eq refl)) ∣₁)) ha.1))
-            ha.0,
-        λ h. Minimal.fold (mem-upper_closure.1 (∣ (x, (h, le_of_eq refl)) ∣₁),
-          λ b hb hbx.
-            obtain (mem-upper_closure.0 hb) λ a ha. rw (← eq hs ha.0 h (le_trans ha.1 hbx)) ha.1))
-
-  pub Maximal-mem-lower_closure_iff_mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {s : Set α} {x : α}
-      (hs : IsAntichain ◌≤ᵖ◌ s)
-      → Maximal (◌∈ᵖ lower_closure s) x ↔ x ∈ s
-  unfolding Maximalᵖ Minimalᵖ SetLike.coe lower_closure upper_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  Maximal-mem-lower_closure_iff_mem {x} hs =
-      let h = Minimal-mem-upper_closure_iff_mem {x = OrderDual.wrap x} (to_dual hs) in
-      unfold OrderDual Set in h
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
-  pub upper_closure-eq-bot : {s : Set α} (hs : ¬ BddBelow s) → upper_closure s ≡ ⊥ₒ
-  unfolding Set Set.Subsetᵖ SetLike.coe upper_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  upper_closure-eq-bot {s} hs = le-bot_iff.0 (
-      (UpperSet.coe-subset-coe {s = ⊥ₒ} {t = upper_closure s}).0 (
-        in_all λ x.
-          in_all λ _. obtain (not-BddBelow_iff.0 hs x) λ y p. in_ex y (in_and p.0 (le_of_lt p.1))))
-
-  pub lower_closure-eq-top : {s : Set α} (hs : ¬ BddAbove s) → lower_closure s ≡ ⊤
-  unfolding Set Set.Subsetᵖ SetLike.coe lower_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  lower_closure-eq-top {s} hs = top-le_iff.0 (
-      (LowerSet.coe-subset-coe {s = ⊤} {t = lower_closure _}).0 (
-        in_all λ x.
-          in_all λ _. obtain (not-BddAbove_iff.0 hs x) λ y p. in_ex y (in_and p.0 (le_of_lt p.1))))
-
-  pub upper_closure-eq-bot_iff :
-      ⦃nmoα : NoMinOrder α⦄ {s : Set α} → upper_closure s ≡ ⊥ₒ ↔ ¬ BddBelow s
-  unfolding Set.univ SetLike.coe
-  upper_closure-eq-bot_iff =
-      (λ h₁ h₂. not-BddBelow-univ (rw h₁ at (bdd_below-upper_closure.1 h₂)), upper_closure-eq-bot)
-
-  pub lower_closure-eq-top_iff :
-      ⦃nmoα : NoMaxOrder α⦄ {s : Set α} → lower_closure s ≡ ⊤ ↔ ¬ BddAbove s
-  unfolding Set.univ SetLike.coe
-  lower_closure-eq-top_iff =
-      (λ h₁ h₂. not-BddAbove-univ (rw h₁ at (bdd_above-lower_closure.1 h₂)), lower_closure-eq-top)
-
--- ### Set Difference
+pub from LowerSet use has_max as LowerSet-has_max
 
 pub mod UpperSet where
-  -- The biggest upper subset of an upper set `s` disjoint from a set `t`.
-  unfoldable pub sdiff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : UpperSet α) (t : Set α) → UpperSet α
-  sdiff s t = record {
-    carrier = ⟦ s ⟧ ∖ ⟦ lower_closure t ⟧;
-    upper'' = IsUpperSet.sdiff_of_IsLowerSet (upper s) (LowerSet.lower (lower_closure t));
-  }
+  instance abbrev pub has_top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Top (UpperSet α)
+  has_top = record { top = record { carrier = ∅; upper'' = IsUpperSet.empty } }
+
+pub from UpperSet use has_top as UpperSet-has_top
 
 pub mod LowerSet where
-  -- The biggest lower subset of a lower set `s` disjoint from a set `t`.
-  unfoldable pub sdiff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : LowerSet α) (t : Set α) → LowerSet α
-  sdiff s t = record {
-    carrier = ⟦ s ⟧ ∖ ⟦ upper_closure t ⟧;
-    lower'' = IsLowerSet.sdiff_of_IsUpperSet (lower s) (UpperSet.upper (upper_closure t));
-  }
+  instance abbrev pub has_bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Bot (LowerSet α)
+  has_bot = record { bot = record { carrier = ∅; lower'' = IsLowerSet.empty } }
+
+pub from LowerSet use has_bot as LowerSet-has_bot
 
 pub mod UpperSet where
-  -- The biggest upper subset of an upper set `s` not containing an element `a`.
-  unfoldable pub erase {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : UpperSet α) → α → UpperSet α
-  erase s a = record {
-    carrier = ⟦ s ⟧ ∖ ⟦ LowerSet.Iic a ⟧;
-    upper'' = IsUpperSet.sdiff_of_IsLowerSet (upper s) (LowerSet.lower (LowerSet.Iic a));
-  }
+  instance abbrev pub has_bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Bot (UpperSet α)
+  has_bot = record { bot = record { carrier = Set.univ; upper'' = IsUpperSet.univ } }
+
+pub from UpperSet use has_bot as UpperSet-has_bot
 
 pub mod LowerSet where
-  -- The biggest lower subset of a lower set `s` not containing an element `a`.
-  unfoldable pub erase {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : LowerSet α) → α → LowerSet α
-  erase s a = record {
-    carrier = ⟦ s ⟧ ∖ ⟦ UpperSet.Ici a ⟧;
-    lower'' = IsLowerSet.sdiff_of_IsUpperSet (lower s) (UpperSet.upper (UpperSet.Ici a));
-  }
+  instance abbrev pub has_top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Top (LowerSet α)
+  has_top = record { top = record { carrier = Set.univ; lower'' = IsLowerSet.univ } }
+
+pub from LowerSet use has_top as LowerSet-has_top
 
 pub mod UpperSet where
-  pub coe-sdiff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : UpperSet α) (t : Set α)
-      → ⟦ sdiff s t ⟧ ≡ ⟦ s ⟧ ∖ ⟦ lower_closure t ⟧
-  unfolding Set.diff SetLike.coe sdiff
-  coe-sdiff s t = refl
+  instance abbrev pub sup_set {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → SupSet (UpperSet α)
+  sup_set {α} = record {
+    s_sup = λ S. record {
+      carrier = ⋂∈ S (⟦◌⟧ {F = UpperSet α});
+      upper'' = unfold SetLike.coe in IsUpperSet.i_inter₂ λ s _. s.upper'';
+    };
+  }
+
+pub from UpperSet use sup_set as UpperSet-sup_set
 
 pub mod LowerSet where
-  pub coe-sdiff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : LowerSet α) (t : Set α)
-      → ⟦ sdiff s t ⟧ ≡ ⟦ s ⟧ ∖ ⟦ upper_closure t ⟧
-  unfolding sdiff Set.diff SetLike.coe
-  coe-sdiff s t = refl
+  instance abbrev pub inf_set {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → InfSet (LowerSet α)
+  inf_set {α} = record {
+    s_inf = λ S. record {
+      carrier = ⋂∈ S (⟦◌⟧ {F = LowerSet α});
+      lower'' = unfold SetLike.coe in IsLowerSet.i_inter₂ λ s _. s.lower'';
+    };
+  }
+
+pub from LowerSet use inf_set as LowerSet-inf_set
 
 pub mod UpperSet where
-  pub coe-erase {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : UpperSet α) (a : α)
-      → ⟦ erase s a ⟧ ≡ ⟦ s ⟧ ∖ ⟦ LowerSet.Iic a ⟧
-  unfolding Set.diff SetLike.coe erase
-  coe-erase s a = refl
+  instance abbrev pub inf_set {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → InfSet (UpperSet α)
+  inf_set {α} = record {
+    s_inf = λ S. record {
+      carrier = ⋃∈ S (⟦◌⟧ {F = UpperSet α});
+      upper'' = unfold SetLike.coe in IsUpperSet.i_union₂ λ s _. s.upper'';
+    };
+  }
+
+pub from UpperSet use inf_set as UpperSet-inf_set
 
 pub mod LowerSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : LowerSet α) (a : α) where
-    pub coe-erase : ⟦ erase s a ⟧ ≡ ⟦ s ⟧ ∖ ⟦ UpperSet.Ici a ⟧
-    unfolding erase Set.diff SetLike.coe
-    coe-erase = refl
+  instance abbrev pub sup_set {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → SupSet (LowerSet α)
+  sup_set {α} = record {
+    s_sup = λ S. record {
+      carrier = ⋃∈ S (⟦◌⟧ {F = LowerSet α});
+      lower'' = unfold SetLike.coe in IsLowerSet.i_union₂ λ s _. s.lower'';
+    };
+  }
 
-    pub sdiff-singleton : sdiff s ｛ a ｝ˢ ≡ erase s a
-    unfolding erase sdiff
-    sdiff-singleton = ap g (upper_closure-singleton a)
-      where
-        g : UpperSet α → LowerSet α
-        g L = record {
-          carrier = ⟦ s ⟧ ∖ ⟦ L ⟧;
-          lower'' = IsLowerSet.sdiff_of_IsUpperSet (lower s) (UpperSet.upper L);
+pub from LowerSet use sup_set as LowerSet-sup_set
+
+pub mod UpperSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub partial_order-inj : Injective (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧ {F = UpperSet α})
+    unfolding SetLike.coe
+    partial_order-inj = Injective.comp (Equiv.injective OrderDual.to_dual) set_like.coe_injective'
+
+    instance abbrev pub partial_order : PartialOrder (UpperSet α)
+    partial_order = PartialOrder.lift (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) partial_order-inj
+
+    pub complete_lattice-dual-le_iff : (x y : UpperSet α)
+        → (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) x ≤ (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) y
+          ↔ x ≤ y
+    unfolding ◌≤ᵖ◌
+    complete_lattice-dual-le_iff _ _ = Iff.rfl
+
+    pub complete_lattice-dual-lt_iff : (x y : UpperSet α)
+        → (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) x < (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) y
+          ↔ x < y
+    unfolding ◌<ᵖ◌
+    complete_lattice-dual-lt_iff _ _ = Iff.rfl
+
+    pub complete_lattice-map-sup : (a b : UpperSet α)
+        → (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) (a ⊔ b)
+          ≐ (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) a ⊔ (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) b
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe
+    complete_lattice-map-sup _ _ = in_refl
+
+    pub complete_lattice-map-inf : (a b : UpperSet α)
+        → (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) (a ⊓ b)
+          ≐ (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) a ⊓ (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) b
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe
+    complete_lattice-map-inf _ _ = in_refl
+
+    pub complete_lattice-map-s_sup : (s : Set (UpperSet α))
+        → (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) (s_sup s)
+          ≐ ⨆∈ s (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧ {F = UpperSet α})
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set Set.i_inter SetLike.coe i_inf i_sup
+    complete_lattice-map-s_sup _ = in_refl
+
+    pub complete_lattice-map-s_inf : (s : Set (UpperSet α))
+        → (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧) (s_inf s)
+          ≐ ⨅∈ s (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧ {F = UpperSet α})
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set Set.i_union SetLike.coe i_inf i_sup
+    complete_lattice-map-s_inf _ = in_refl
+
+    pub complete_lattice-map-top : (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧ {F = UpperSet α}) ⊤ ≐ ⊤
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe
+    complete_lattice-map-top = in_refl
+
+    pub complete_lattice-map-bot : (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧ {F = UpperSet α}) ⊥ₒ ≐ ⊥ₒ
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe
+    complete_lattice-map-bot = in_refl
+
+    instance abbrev pub complete_lattice : CompleteLattice (UpperSet α)
+    complete_lattice =
+        let lattice =
+          Injective.complete_lattice (OrderDual.to_dual· {α = Set α} ∘ ⟦◌⟧ {F = UpperSet α})
+            partial_order-inj complete_lattice-dual-le_iff complete_lattice-dual-lt_iff
+            complete_lattice-map-sup complete_lattice-map-inf complete_lattice-map-s_sup
+            complete_lattice-map-s_inf complete_lattice-map-top complete_lattice-map-bot in
+        record lattice {
+          to_lattice = record lattice.to_lattice {
+            to_semilattice_sup = record lattice.to_semilattice_sup {
+              to_partial_order = partial_order;
+            };
+          };
         }
 
+    pub completely_distrib_lattice-min_ax : CompletelyDistribLattice.MinimalAxioms (UpperSet α)
+    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set Set.i_inter Set.i_union SetLike.coe
+        i_inf i_sup
+    completely_distrib_lattice-min_ax =
+        let l =
+          OrderDual.completely_distrib_lattice
+            ⦃lα = CompleteAtomicBooleanAlgebra.to_completely_distrib_lattice⦄ in
+        Injective.completely_distrib_lattice_minimal_axioms ⦃lα = _⦄ ⦃lβ = l.to_complete_lattice⦄
+          (CompletelyDistribLattice.MinimalAxioms.of ⦃lα = l⦄)
+          (⟦ OrderDual.to_dual {α = Set α} ⟧ ∘ SetLike.coe)
+          (Injective.comp (Equiv.injective (OrderDual.to_dual {α = Set α})) set_like.coe_injective')
+          (λ _. refl) λ _. refl
+
+    instance abbrev pub completely_distrib_lattice : CompletelyDistribLattice (UpperSet α)
+    completely_distrib_lattice =
+        record (CompletelyDistribLattice.of_minimal_axioms completely_distrib_lattice-min_ax) {
+          to_complete_lattice = complete_lattice;
+        }
+
+pub from UpperSet use
+    partial_order as UpperSet-partial_order, complete_lattice as UpperSet-complete_lattice,
+    completely_distrib_lattice as UpperSet-completely_distrib_lattice
+
+pub mod LowerSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub partial_order-inj : Injective (⟦◌⟧ {F = LowerSet α})
+    unfolding SetLike.coe
+    partial_order-inj = set_like.coe_injective'
+
+    instance abbrev pub partial_order : PartialOrder (LowerSet α)
+    partial_order = PartialOrder.lift ⟦◌⟧ partial_order-inj
+
+    pub complete_lattice-coe-subset-iff-le : (x y : LowerSet α) → ⟦ x ⟧ ⊆ ⟦ y ⟧ ↔ x ≤ y
+    unfolding ◌≤ᵖ◌
+    complete_lattice-coe-subset-iff-le _ _ = Iff.rfl
+
+    pub complete_lattice-coe-ssubset-iff-lt : (x y : LowerSet α) → ⟦ x ⟧ ⊂ ⟦ y ⟧ ↔ x < y
+    unfolding ◌<ᵖ◌
+    complete_lattice-coe-ssubset-iff-lt _ _ = Iff.rfl
+
+    pub complete_lattice-map-sup : (a b : LowerSet α) → ⟦ a ⊔ b ⟧ ≐ ⟦ a ⟧ ⊔ ⟦ b ⟧
+    unfolding SetLike.coe
+    complete_lattice-map-sup _ _ = in_refl
+
+    pub complete_lattice-map-inf : (a b : LowerSet α) → ⟦ a ⊓ b ⟧ ≐ ⟦ a ⟧ ⊓ ⟦ b ⟧
+    unfolding SetLike.coe
+    complete_lattice-map-inf _ _ = in_refl
+
+    pub complete_lattice-map-s_sup :
+        (s : Set (LowerSet α)) → ⟦ s_sup s ⟧ ≐ ⨆∈ s (⟦◌⟧ {F = LowerSet α})
+    unfolding Set.i_union SetLike.coe
+    complete_lattice-map-s_sup _ = in_refl
+
+    pub complete_lattice-map-s_inf :
+        (s : Set (LowerSet α)) → ⟦ s_inf s ⟧ ≐ ⨅∈ s (⟦◌⟧ {F = LowerSet α})
+    unfolding Set.i_inter SetLike.coe
+    complete_lattice-map-s_inf _ = in_refl
+
+    pub complete_lattice-map-top : ⟦ ⊤ {α = LowerSet α} ⟧ ≐ ⊤
+    unfolding SetLike.coe
+    complete_lattice-map-top = in_refl
+
+    pub complete_lattice-map-bot : ⟦ ⊥ₒ {α = LowerSet α} ⟧ ≐ ⊥ₒ
+    unfolding SetLike.coe
+    complete_lattice-map-bot = in_refl
+
+    instance abbrev pub complete_lattice : CompleteLattice (LowerSet α)
+    complete_lattice =
+        record (Injective.complete_lattice (⟦◌⟧ {F = LowerSet α}) partial_order-inj
+          complete_lattice-coe-subset-iff-le complete_lattice-coe-ssubset-iff-lt
+          complete_lattice-map-sup complete_lattice-map-inf complete_lattice-map-s_sup
+          complete_lattice-map-s_inf complete_lattice-map-top complete_lattice-map-bot) {
+            to_lattice =
+                record (Injective.complete_lattice (⟦◌⟧ {F = LowerSet α}) partial_order-inj
+                  complete_lattice-coe-subset-iff-le complete_lattice-coe-ssubset-iff-lt
+                  complete_lattice-map-sup complete_lattice-map-inf complete_lattice-map-s_sup
+                  complete_lattice-map-s_inf complete_lattice-map-top
+                  complete_lattice-map-bot).to_lattice {
+                    to_semilattice_sup =
+                        record (Injective.complete_lattice (⟦◌⟧ {F = LowerSet α}) partial_order-inj
+                          complete_lattice-coe-subset-iff-le complete_lattice-coe-ssubset-iff-lt
+                          complete_lattice-map-sup complete_lattice-map-inf
+                          complete_lattice-map-s_sup complete_lattice-map-s_inf
+                          complete_lattice-map-top complete_lattice-map-bot).to_semilattice_sup {
+                            to_partial_order = partial_order;
+                          };
+                  };
+          }
+
+    pub completely_distrib_lattice-min_ax : CompletelyDistribLattice.MinimalAxioms (LowerSet α)
+    unfolding Set.i_inter Set.i_union SetLike.coe
+    completely_distrib_lattice-min_ax =
+        Injective.completely_distrib_lattice_minimal_axioms
+          CompletelyDistribLattice.MinimalAxioms.of ⟦◌⟧ set_like.coe_injective' (λ _. refl)
+          λ _. refl
+
+    instance abbrev pub completely_distrib_lattice : CompletelyDistribLattice (LowerSet α)
+    completely_distrib_lattice =
+        record (CompletelyDistribLattice.of_minimal_axioms completely_distrib_lattice-min_ax) {
+          to_complete_lattice = complete_lattice;
+        }
+
+pub from LowerSet use
+    partial_order as LowerSet-partial_order, complete_lattice as LowerSet-complete_lattice,
+    completely_distrib_lattice as LowerSet-completely_distrib_lattice
+
 pub mod UpperSet where
-  pub sdiff-singleton {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : UpperSet α) (a : α)
-      → sdiff s ｛ a ｝ˢ ≡ erase s a
-  unfolding erase sdiff
-  sdiff-singleton {α} s a = ap g (lower_closure-singleton a)
+  instance abbrev pub inhabited {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → Inhabited (UpperSet α)
+  inhabited = record { default = ⊥ₒ }
+
+pub from UpperSet use inhabited as UpperSet-inhabited
+
+pub mod LowerSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    instance abbrev pub inhabited : Inhabited (LowerSet α)
+    inhabited = record { default = ⊤ }
+
+    pub coe-subset-coe : {s t : LowerSet α} → ⟦ s ⟧ ⊆ ⟦ t ⟧ ↔ s ≤ t
+    unfolding DFunLike.coe Set Set.Subsetᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    coe-subset-coe = Iff.rfl
+
+pub from LowerSet use inhabited as LowerSet-inhabited
+
+pub mod UpperSet where
+  pub coe-subset-coe {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : UpperSet α} → ⟦ s ⟧ ⊆ ⟦ t ⟧ ↔ t ≤ s
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual Set Set.Subsetᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌
+      ◌≤ᵖ◌
+  coe-subset-coe = Iff.rfl
+
+pub mod LowerSet where
+  pub coe-ssubset-coe {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : LowerSet α} → ⟦ s ⟧ ⊂ ⟦ t ⟧ ↔ s < t
+  unfolding SetLike.coe ◌<ᵖ◌ ◌≤ᵖ◌
+  coe-ssubset-coe = Iff.rfl
+
+pub mod UpperSet where
+  pub coe-ssubset-coe {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : UpperSet α} → ⟦ s ⟧ ⊂ ⟦ t ⟧ ↔ t < s
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual ◌<ᵖ◌
+  coe-ssubset-coe = Iff.rfl
+
+pub mod LowerSet where
+  pub mk-le-mk {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} (hs : IsLowerSet s) (ht : IsLowerSet t)
+      → mk t ht ≤ LowerSet.mk s hs ↔ t ⊆ s
+  unfolding Set Set.Subsetᵖ SetLike.coe ∀ᵖ ◌≤ᵖ◌
+  mk-le-mk hs ht = Iff.rfl
+
+pub mod UpperSet where
+  pub mk-le-mk {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} (hs : IsUpperSet s) (ht : IsUpperSet t)
+      → mk s hs ≤ UpperSet.mk t ht ↔ t ⊆ s
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe ◌≤ᵖ◌
+  mk-le-mk hs ht = Iff.rfl
+
+pub mod LowerSet where
+  pub mk-lt-mk {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} (hs : IsLowerSet s) (ht : IsLowerSet t)
+      → mk t ht < LowerSet.mk s hs ↔ t ⊂ s
+  unfolding Set SetLike.coe ◌<ᵖ◌ ◌∧ᵖ◌
+  mk-lt-mk hs ht = Iff.rfl
+
+pub mod UpperSet where
+  pub mk-lt-mk {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : Set α} (hs : IsUpperSet s) (ht : IsUpperSet t)
+      → mk s hs < UpperSet.mk t ht ↔ t ⊂ s
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual SetLike.coe ◌<ᵖ◌
+  mk-lt-mk hs ht = Iff.rfl
+
+pub mod LowerSet where
+  pub coe-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → ⟦ ⊥ₒ {α = LowerSet α} ⟧ ≡ ∅
+  unfolding SetLike.coe
+  coe-bot = refl
+
+pub mod UpperSet where
+  pub coe-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → ⟦ ⊤ {α = UpperSet α} ⟧ ≡ ∅
+  unfolding SetLike.coe
+  coe-top = refl
+
+pub mod LowerSet where
+  pub coe-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → ⟦ ⊤ {α = LowerSet α} ⟧ ≡ Set.univ
+  unfolding Set.univ SetLike.coe
+  coe-top = refl
+
+pub mod UpperSet where
+  pub coe-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → ⟦ ⊥ₒ {α = UpperSet α} ⟧ ≡ Set.univ
+  unfolding Set.univ SetLike.coe
+  coe-bot = refl
+
+pub mod LowerSet where
+  pub coe-eq-univ {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : LowerSet α} → ⟦ s ⟧ ≡ Set.univ ↔ s ≡ ⊤
+  unfolding Set Set.univ SetLike.coe
+  coe-eq-univ = Iff.symm SetLike.ext'_iff
+
+pub mod UpperSet where
+  pub coe-eq-univ {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : UpperSet α} → ⟦ s ⟧ ≡ Set.univ ↔ s ≡ ⊥ₒ
+  unfolding Set Set.univ SetLike.coe
+  coe-eq-univ = Iff.symm SetLike.ext'_iff
+
+pub mod LowerSet where
+  pub coe-eq-empty {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : LowerSet α} → ⟦ s ⟧ ≡ ∅ ↔ s ≡ ⊥ₒ
+  unfolding Set SetLike.coe
+  coe-eq-empty = Iff.symm SetLike.ext'_iff
+
+pub mod UpperSet where
+  pub coe-eq-empty {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : UpperSet α} → ⟦ s ⟧ ≡ ∅ ↔ s ≡ ⊤
+  unfolding Set SetLike.coe
+  coe-eq-empty = Iff.symm SetLike.ext'_iff
+
+pub mod LowerSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : LowerSet α} where
+    pub coe-eq-emptyᵖ : ⟦ s ⟧ ≡ᵖ ∅ ≡ s ≡ᵖ ⊥ₒ
+    coe-eq-emptyᵖ = eqv (coe-eq-empty {s = s})
+
+    pub coe-Nonempty : Set.Nonempty ⟦ s ⟧ ↔ s ≢ ⊥ₒ
+    coe-Nonempty = Iff.trans Set.Nonempty.iff_ne-empty (Iff.not coe-eq-empty)
+
+pub mod UpperSet where
+  pub coe-Nonempty {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : UpperSet α} → Set.Nonempty ⟦ s ⟧ ↔ s ≢ ⊤
+  coe-Nonempty = simp (coe-eq-empty, Set.Nonempty.iff_ne-empty) Iff.rfl
+
+pub mod LowerSet where
+  pub coe-inf {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s t : LowerSet α) → ⟦ s ⊓ t ⟧ ≡ ⟦ s ⟧ ∩ ⟦ t ⟧
+  unfolding Set.inter SetLike.coe
+  coe-inf s t = refl
+
+pub mod UpperSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s t : UpperSet α) where
+    pub coe-sup : ⟦ s ⊔ t ⟧ ≡ ⟦ s ⟧ ∩ ⟦ t ⟧
+    unfolding Set.inter SetLike.coe
+    coe-sup = refl
+
+    pub coe-inf : ⟦ s ⊓ t ⟧ ≡ ⟦ s ⟧ ∪ ⟦ t ⟧
+    unfolding Set.union SetLike.coe
+    coe-inf = refl
+
+pub mod LowerSet where
+  pub coe-sup {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s t : LowerSet α) → ⟦ s ⊔ t ⟧ ≡ ⟦ s ⟧ ∪ ⟦ t ⟧
+  unfolding Set.union SetLike.coe
+  coe-sup s t = refl
+
+pub mod UpperSet where
+  pub coe-s_sup {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (S : Set (UpperSet α))
+      → ⟦ s_sup S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = UpperSet α})
+  unfolding Set.i_inter SetLike.coe
+  coe-s_sup S = refl
+
+pub mod LowerSet where
+  pub coe-s_inf {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (S : Set (LowerSet α))
+      → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = LowerSet α})
+  unfolding Set.i_inter SetLike.coe
+  coe-s_inf S = refl
+
+pub mod UpperSet where
+  pub coe-s_inf {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (S : Set (UpperSet α))
+      → ⟦ s_inf S ⟧ ≡ ⋃∈ S (⟦◌⟧ {F = UpperSet α})
+  unfolding Set.i_union SetLike.coe
+  coe-s_inf S = refl
+
+pub mod LowerSet where
+  pub coe-s_sup {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (S : Set (LowerSet α))
+      → ⟦ s_sup S ⟧ ≡ ⋃∈ S (⟦◌⟧ {F = LowerSet α})
+  unfolding Set.i_union SetLike.coe
+  coe-s_sup S = refl
+
+pub mod UpperSet where
+  pub coe-i_sup {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ (f : ι → UpperSet α)
+      → ⟦ ⨆ f ⟧ ≡ ⋂ λ (i : ι). ⟦ f i ⟧
+  unfolding Set SetLike.coe i_sup
+  coe-i_sup f = of_true (simp (Set.i_inter-i_inter-eq', Set.i_inter_exists, Set.mem-rangeᵖ, logicᵖ))
+
+pub mod LowerSet where
+  pub coe-i_inf {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ (f : ι → LowerSet α)
+      → ⟦ ⨅ f ⟧ ≡ ⋂ λ (i : ι). ⟦ f i ⟧
+  unfolding Set Set.range SetLike.coe i_inf ∀ᵖ ∃ᵖ ⊤ᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
+  coe-i_inf f = of_true (simp (Set.i_inter-i_inter-eq', Set.i_inter_exists, Set.mem-rangeᵖ, logicᵖ))
+
+pub mod UpperSet where
+  pub coe-i_inf {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ (f : ι → UpperSet α)
+      → ⟦ ⨅ f ⟧ ≡ ⋃ λ (i : ι). ⟦ f i ⟧
+  unfolding Set Set.range SetLike.coe i_inf
+  coe-i_inf f = of_true (simp (Set.i_union-i_union-eq', Set.i_union_exists, Set.mem-rangeᵖ, logicᵖ))
+
+pub mod LowerSet where
+  pub coe-i_sup {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ (f : ι → LowerSet α)
+      → ⟦ ⨆ f ⟧ ≡ ⋃ λ (i : ι). ⟦ f i ⟧
+  unfolding Set Set.range SetLike.coe i_sup ∃ᵖ ⊤ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≡ᵖ◌
+  coe-i_sup f = of_true (simp (Set.i_union-i_union-eq', Set.i_union_exists, Set.mem-rangeᵖ, logicᵖ))
+
+pub mod UpperSet where
+  pub coe-i_sup₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ (f : (i : ι) → κ i → UpperSet α)
+      → ⟦ ⨆ (λ (i : ι). ⨆ (f i)) ⟧ ≡ ⋂ λ (i : ι). ⋂ λ (j : κ i). ⟦ f i j ⟧
+  coe-i_sup₂ f = simp coe-i_sup
+
+pub mod LowerSet where
+  pub coe-i_inf₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ (f : (i : ι) → κ i → LowerSet α)
+      → ⟦ ⨅ (λ (i : ι). ⨅ (f i)) ⟧ ≡ ⋂ λ (i : ι). ⋂ λ (j : κ i). ⟦ f i j ⟧
+  coe-i_inf₂ f = simp coe-i_inf refl
+
+pub mod UpperSet where
+  pub coe-i_inf₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ (f : (i : ι) → κ i → UpperSet α)
+      → ⟦ ⨅ (λ (i : ι). ⨅ (f i)) ⟧ ≡ ⋃ λ (i : ι). ⋃ λ (j : κ i). ⟦ f i j ⟧
+  coe-i_inf₂ f = simp coe-i_inf
+
+pub mod LowerSet where
+  pub coe-i_sup₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ (f : (i : ι) → κ i → LowerSet α)
+      → ⟦ ⨆ (λ (i : ι). ⨆ (f i)) ⟧ ≡ ⋃ λ (i : ι). ⋃ λ (j : κ i). ⟦ f i j ⟧
+  coe-i_sup₂ f = coe-i_sup _ ∙ ap Set.i_union (fun_ext λ i. coe-i_sup (f i))
+
+  pub not_mem-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {a : α} → a ∉ ⊥ₒ {α = LowerSet α}
+  unfolding Set.Unwrapᵖ SetLike.coe ⊥ᵖ ◌∈ᵖ◌
+  not_mem-bot h = out_false h
+
+pub mod UpperSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub not_mem-top : {a : α} → a ∉ ⊤ {α = UpperSet α}
+    unfolding Set.Unwrapᵖ SetLike.coe ⊥ᵖ ◌∈ᵖ◌
+    not_mem-top h = out_false h
+
+    pub mem-bot : {a : α} → a ∈ ⊥ₒ {α = UpperSet α}
+    unfolding Set.Unwrapᵖ Set.univ SetLike.coe ⊤ᵖ ◌∈ᵖ◌
+    mem-bot = in_true
+
+    pub mem-sup_iff : {s t : UpperSet α} {a : α} → a ∈ s ⊔ t ↔ a ∈ s × a ∈ t
+    unfolding Set.Unwrapᵖ Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
+    mem-sup_iff = (λ h. ((out_and h).0, (out_and h).1), λ (x, y). in_and x y)
+
+    pub mem-inf_iff : {s t : UpperSet α} {a : α} → a ∈ s ⊓ t ↔ a ∈ s ∨₁ a ∈ t
+    unfolding Set.Unwrapᵖ Set.union SetLike.coe ◌∈ᵖ◌ ◌∨ᵖ◌
+    mem-inf_iff = (λ h. or_elim (out_or h) or_inl or_inr, λ o. or_elim o in_left in_right)
+
+pub mod LowerSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub mem-top : {a : α} → a ∈ ⊤ {α = LowerSet α}
+    unfolding Set.Unwrapᵖ Set.univ SetLike.coe ⊤ᵖ ◌∈ᵖ◌
+    mem-top = in_true
+
+    pub mem-inf_iff : {s t : LowerSet α} {a : α} → a ∈ s ⊓ t ↔ a ∈ s × a ∈ t
+    unfolding Set.Unwrapᵖ Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
+    mem-inf_iff = (λ h. ((out_and h).0, (out_and h).1), λ (x, y). in_and x y)
+
+    pub mem-sup_iff : {s t : LowerSet α} {a : α} → a ∈ s ⊔ t ↔ a ∈ s ∨₁ a ∈ t
+    unfolding Set.Unwrapᵖ Set.union SetLike.coe ◌∈ᵖ◌ ◌∨ᵖ◌
+    mem-sup_iff = (λ h. or_elim (out_or h) or_inl or_inr, λ o. or_elim o in_left in_right)
+
+    pub mem-s_inf_iff :
+        {S : Set (LowerSet α)} {a : α} → a ∈ s_inf S ↔ ((s : LowerSet α) → s ∈ S → a ∈ s)
+    unfolding SetLike.coe ◌∈ᵖ◌
+    mem-s_inf_iff = (Set.mem-i_inter₂.0, λ h. Set.mem-i_inter₂.1 h)
+
+pub mod UpperSet where
+  pub mem-s_sup_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {S : Set (UpperSet α)} {a : α}
+      → a ∈ s_sup S ↔ ((s : UpperSet α) → s ∈ S → a ∈ s)
+  unfolding SetLike.coe ◌∈ᵖ◌
+  mem-s_sup_iff = (Set.mem-i_inter₂.0, λ h. Set.mem-i_inter₂.1 h)
+
+pub mod LowerSet where
+  pub mem-s_sup_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {S : Set (LowerSet α)} {a : α}
+      → a ∈ s_sup S ↔ ∃ λ (s : LowerSet α). s ∈ S × a ∈ s
+  mem-s_sup_iff {S} = Iff.trans (Iff.symm SetLike.mem-coe) (
+      rw (coe-s_sup S) (
+        Iff.trans Set.mem-i_union₂ (
+          ∃_congr λ s. (λ h. obtain h λ hs ha. (hs, SetLike.mem-coe.0 ha),
+            λ (hs, ha). ∣ (hs, SetLike.mem-coe.1 ha) ∣₁))))
+
+pub mod UpperSet where
+  pub mem-s_inf_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {S : Set (UpperSet α)} {a : α}
+      → a ∈ s_inf S ↔ ∃ λ (s : UpperSet α). s ∈ S × a ∈ s
+  mem-s_inf_iff {S} = Iff.trans (Iff.symm SetLike.mem-coe) (
+      rw (coe-s_inf S) (
+        Iff.trans Set.mem-i_union₂ (
+          ∃_congr λ s. (λ h. obtain h λ hs ha. (hs, SetLike.mem-coe.0 ha),
+            λ (hs, ha). ∣ (hs, SetLike.mem-coe.1 ha) ∣₁))))
+
+pub mod LowerSet where
+  pub mem-i_inf_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ {a : α}
+      {f : ι → LowerSet α}
+      → a ∈ ⨅ f ↔ ((i : ι) → a ∈ f i)
+  mem-i_inf_iff {ι} {a} {f} = Iff.trans (Iff.symm SetLike.mem-coe) h
     where
-      g : LowerSet α → UpperSet α
-      g L = record {
-        carrier = ⟦ s ⟧ ∖ ⟦ L ⟧;
-        upper'' = IsUpperSet.sdiff_of_IsLowerSet (upper s) (LowerSet.lower L);
-      }
-
-pub mod LowerSet where
-  pub sdiff-le_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : LowerSet α} {t : Set α} → sdiff s t ≤ s
-  unfolding sdiff Set.diff SetLike.coe ◌≤ᵖ◌
-  sdiff-le_left = Set.sdiff-subset
+      h : a ∈ ⟦ ⨅ (λ (i : ι). f i) ⟧ ↔ ((i : ι) → a ∈ f i)
+      h = rw (coe-i_inf f) (Iff.trans Set.mem-i_inter (Π_congr λ i. SetLike.mem-coe))
 
 pub mod UpperSet where
-  pub le-sdiff_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : UpperSet α} {t : Set α} → s ≤ sdiff s t
-  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set.diff SetLike.coe sdiff ◌≤ᵖ◌
-  le-sdiff_left = Set.sdiff-subset
+  pub mem-i_sup_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ {a : α}
+      {f : ι → UpperSet α}
+      → a ∈ ⨆ f ↔ ((i : ι) → a ∈ f i)
+  mem-i_sup_iff {f} =
+      Iff.trans (Iff.symm SetLike.mem-coe)
+        (rw (coe-i_sup f) (Iff.trans Set.mem-i_inter (Π_congr λ i. SetLike.mem-coe)))
 
 pub mod LowerSet where
-  pub erase-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : LowerSet α} {a : α} → erase s a ≤ s
-  unfolding erase Set.diff SetLike.coe ◌≤ᵖ◌
-  erase-le = Set.sdiff-subset
+  pub mem-i_sup_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ {a : α}
+      {f : ι → LowerSet α}
+      → a ∈ ⨆ f ↔ ∃ λ (i : ι). a ∈ f i
+  mem-i_sup_iff {ι} {a} {f} = Iff.trans (Iff.symm SetLike.mem-coe) h
+    where
+      h : a ∈ ⟦ ⨆ (λ (i : ι). f i) ⟧ ↔ ∥ ((i : ι) × a ∈ f i) ∥₁
+      h = rw (coe-i_sup f) (Iff.trans Set.mem-i_union (∃_congr λ i. SetLike.mem-coe))
 
 pub mod UpperSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : UpperSet α} where
-    pub le-erase : {a : α} → s ≤ erase s a
-    unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set.diff SetLike.coe erase ◌≤ᵖ◌
-    le-erase = Set.sdiff-subset
+  pub mem-i_inf_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ {a : α}
+      {f : ι → UpperSet α}
+      → a ∈ ⨅ f ↔ ∃ λ (i : ι). a ∈ f i
+  mem-i_inf_iff {ι} {a} {f} = Iff.trans (Iff.symm SetLike.mem-coe) h
+    where
+      h : a ∈ ⟦ ⨅ (λ (i : ι). f i) ⟧ ↔ ∥ ((i : ι) × a ∈ f i) ∥₁
+      h = rw (coe-i_inf f) (Iff.trans Set.mem-i_union (∃_congr λ i. SetLike.mem-coe))
 
-    pub sdiff-eq_left : {t : Set α} → sdiff s t ≡ s ↔ Disjoint ⟦ s ⟧ t
-    unfolding SetLike.coe sdiff
-    sdiff-eq_left = Iff.trans (Iff.symm SetLike.coe-Set-eq) (
-        Iff.trans mathlib.Prelude.Basic.sdiff-eq_left
-          (IsUpperSet.Disjoint-lower_closure_right (upper s)))
+  pub mem-i_sup₂_iff {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ {a : α} {f : (i : ι) → κ i → UpperSet α}
+      → a ∈ ⨆ (λ (i : ι). ⨆ (f i)) ↔ ((i : ι) (j : κ i) → a ∈ f i j)
+  mem-i_sup₂_iff = (λ h i. mem-i_sup_iff.0 (mem-i_sup_iff.0 h i),
+      λ h. mem-i_sup_iff.1 λ i. mem-i_sup_iff.1 (h i))
 
 pub mod LowerSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : LowerSet α} where
-    pub sdiff-eq_left : {t : Set α} → sdiff s t ≡ s ↔ Disjoint ⟦ s ⟧ t
-    unfolding sdiff SetLike.coe
-    sdiff-eq_left = Iff.trans (Iff.symm SetLike.coe-Set-eq) (
-        Iff.trans mathlib.Prelude.Basic.sdiff-eq_left
-          (IsLowerSet.Disjoint-upper_closure_right (lower s)))
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ {a : α} {f : (i : ι) → κ i → LowerSet α} where
+    pub mem-i_inf₂_iff : a ∈ ⨅ (λ (i : ι). ⨅ (f i)) ↔ ((i : ι) (j : κ i) → a ∈ f i j)
+    mem-i_inf₂_iff = (λ h i. mem-i_inf_iff.0 (mem-i_inf_iff.0 h i),
+        λ h. mem-i_inf_iff.1 λ i. mem-i_inf_iff.1 (h i))
 
-    pub erase-eq : {a : α} → erase s a ≡ s ↔ a ∉ s
-    erase-eq {a} =
-        rw (← sdiff-singleton s a) (
-          Iff.trans sdiff-eq_left
-            (Iff.trans Set.Disjoint.singleton_right (Iff.not SetLike.mem-coe)))
+    pub mem-i_sup₂_iff : a ∈ ⨆ (λ (i : ι). ⨆ (f i)) ↔ ∃₂ λ (i : ι) (j : κ i). a ∈ f i j
+    mem-i_sup₂_iff = Iff.trans mem-i_sup_iff (∃_congr λ i. mem-i_sup_iff)
 
 pub mod UpperSet where
-  pub erase-eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : UpperSet α} {a : α} → erase s a ≡ s ↔ a ∉ s
-  erase-eq {s} {a} =
-      rw (← sdiff-singleton s a)
-        (Iff.trans sdiff-eq_left (Iff.trans Set.Disjoint.singleton_right (Iff.not SetLike.mem-coe)))
+  pub mem-i_inf₂_iff {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ {a : α} {f : (i : ι) → κ i → UpperSet α}
+      → a ∈ ⨅ (λ (i : ι). ⨅ (f i)) ↔ ∃₂ λ (i : ι) (j : κ i). a ∈ f i j
+  mem-i_inf₂_iff = Iff.trans mem-i_inf_iff (∃_congr λ i. mem-i_inf_iff)
 
 pub mod LowerSet where
-  pub sdiff-lt_left {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : LowerSet α} {t : Set α}
-      → sdiff s t < s ↔ ¬ Disjoint ⟦ s ⟧ t
-  sdiff-lt_left = Iff.trans (Le.le-lt_iff_ne sdiff-le_left) (Iff.not sdiff-eq_left)
+  pub disjoint_coe {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : LowerSet α}
+      → Codisjoint ⟦ s ⟧ ⟦ t ⟧ ↔ Codisjoint s t
+  unfolding SetLike.coe
+  disjoint_coe =
+      Iff.trans Codisjoint.iff (Iff.trans (Iff.symm SetLike.ext'_iff) (Iff.symm Codisjoint.iff))
 
 pub mod UpperSet where
-  pub lt-sdiff_left {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : UpperSet α} {t : Set α}
-      → s < sdiff s t ↔ ¬ Disjoint ⟦ s ⟧ t
-  lt-sdiff_left = Iff.trans (Le.le-lt_iff_ne' le-sdiff_left) (Iff.not sdiff-eq_left)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub Codisjoint-coe : {s t : UpperSet α} → Codisjoint ⟦ s ⟧ ⟦ t ⟧ ↔ Disjoint s t
+    unfolding SetLike.coe
+    Codisjoint-coe =
+        Iff.trans Codisjoint.iff (Iff.trans (Iff.symm SetLike.ext'_iff) (Iff.symm Disjoint.iff))
+
+    -- ### Complement
+
+    -- The complement of an upper set as a lower set.
+    unfoldable pub compl : (s : UpperSet α) → LowerSet α
+    compl s = record { carrier = ⟦ s ⟧ ᶜ; lower'' = IsUpperSet.compl (upper s) }
 
 pub mod LowerSet where
-  pub erase-lt {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : LowerSet α} {a : α} → erase s a < s ↔ a ∈ s
-  erase-lt = Iff.trans (Le.le-lt_iff_ne erase-le) (Iff.trans (Iff.not erase-eq) not-not)
+  -- The complement of a lower set as an upper set.
+  unfoldable pub compl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s : LowerSet α) → UpperSet α
+  compl s = record { carrier = ⟦ s ⟧ ᶜ; upper'' = IsLowerSet.compl (lower s) }
 
 pub mod UpperSet where
-  pub lt-erase {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : UpperSet α} {a : α} → s < erase s a ↔ a ∈ s
-  lt-erase = Iff.trans (Le.le-lt_iff_ne' le-erase) (Iff.trans (Iff.not erase-eq) not-not)
+  pub coe-compl {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s : UpperSet α) → ⟦ compl s ⟧ ≡ ⟦ s ⟧ ᶜ
+  unfolding SetLike.coe compl
+  coe-compl s = refl
 
 pub mod LowerSet where
-  pub sdiff_idem {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : LowerSet α) (t : Set α)
-      → sdiff (sdiff s t) t ≡ sdiff s t
-  unfolding Injectiveᵖ sdiff SetLike.coe
-  sdiff_idem {α} s t = out_eq (SetLike.coe-Injective {B = α} ⬝ _ ⬝ _ ⬝ in_eq Root.sdiff_idem)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub coe-compl : (s : LowerSet α) → ⟦ compl s ⟧ ≡ ⟦ s ⟧ ᶜ
+    unfolding compl SetLike.coe
+    coe-compl s = refl
+
+    pub mem-compl_iff : {s : LowerSet α} {a : α} → a ∈ compl s ↔ a ∉ s
+    unfolding compl Set.Unwrapᵖ Set.compl SetLike.coe ◌∈ᵖ◌
+    mem-compl_iff = (out_not, λ n. in_not n)
 
 pub mod UpperSet where
-  pub sdiff_idem {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : UpperSet α) (t : Set α)
-      → sdiff (sdiff s t) t ≡ sdiff s t
-  unfolding Injectiveᵖ SetLike.coe sdiff
-  sdiff_idem {α} s t = out_eq (SetLike.coe-Injective {B = α} ⬝ _ ⬝ _ ⬝ in_eq Root.sdiff_idem)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub mem-compl_iff : {s : UpperSet α} {a : α} → a ∈ compl s ↔ a ∉ s
+    unfolding Set SetLike.coe compl ◌∈ᵖ◌
+    mem-compl_iff = iff_by refl
+
+    pub compl-compl : (s : UpperSet α) → LowerSet.compl (compl s) ≡ s
+    unfolding LowerSet.compl SetLike.coe compl
+    compl-compl s = search (ext, mathlib.Prelude.Basic.compl-compl)
 
 pub mod LowerSet where
-  pub erase_idem {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : LowerSet α) (a : α)
-      → erase (erase s a) a ≡ erase s a
-  unfolding Injectiveᵖ erase SetLike.coe
-  erase_idem {α} s a = out_eq (SetLike.coe-Injective {B = α} ⬝ _ ⬝ _ ⬝ in_eq Root.sdiff_idem)
+  pub compl-compl {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s : LowerSet α) → UpperSet.compl (compl s) ≡ s
+  unfolding compl SetLike.coe UpperSet.compl
+  compl-compl s = ext (Root.compl-compl ⟦ s ⟧)
 
 pub mod UpperSet where
-  pub erase_idem {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (s : UpperSet α) (a : α)
-      → erase (erase s a) a ≡ erase s a
-  unfolding Injectiveᵖ SetLike.coe erase
-  erase_idem {α} s a = out_eq (SetLike.coe-Injective {B = α} ⬝ _ ⬝ _ ⬝ in_eq Root.sdiff_idem)
+  pub compl-le-compl {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : UpperSet α} → compl s ≤ compl t ↔ s ≤ t
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set.Subsetᵖ SetLike.coe compl ∀ᵖ ◌≤ᵖ◌
+  compl-le-compl = Set.compl-subset-compl
 
 pub mod LowerSet where
-  pub sdiff-sup-lower_closure {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : LowerSet α} {t : Set α} (hts : t ⊆ ⟦ s ⟧)
-      (hst : (b : α) → b ∈ s → (c : α) → c ∈ t → c ≤ b → b ∈ t)
-      → sdiff s t ⊔ Up.Closure.lower_closure t ≡ s
-  unfolding sdiff Set Set.diff SetLike.coe upper_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  sdiff-sup-lower_closure {α} {s} {t} hts hst =
-      le_antisymm
-        (sup-le {α = LowerSet α}
-          {a = record { carrier = (sdiff s t).carrier; lower'' = (sdiff s t).lower'' }}
-          {b = record {
-            carrier = (Up.Closure.lower_closure t).carrier;
-            lower'' = (Up.Closure.lower_closure t).lower'';
-          }}
-          {c = record { carrier = λ x. mathlib.Base.Reads.El-reads.code; lower'' = s.lower'' }}
-          (sdiff-le_left {s = s}) ((lower_closure-le {t = s}).1 hts))
-        (dec (
-          Set.Subset.fold λ a ha.
-            or_elim (Mathlib-em (El (a ∈ᵖ t)))
-              (λ hat.
-                Set.Subset.unfold {s₁ = ⟦◌⟧ (Up.Closure.lower_closure t)}
-                  (Set.subset-union_right {s = ⟦◌⟧ (sdiff s t)}) a
-                  (Set.Subset.unfold subset-lower_closure a hat))
-              λ hat.
-                Set.Subset.unfold {s₁ = ⟦◌⟧ (sdiff s t)}
-                  (Set.subset-union_left {t = ⟦◌⟧ (Up.Closure.lower_closure t)}) a
-                  (enc {P = a ∈ ⟦ s ⟧ × ¬ (a ∈ ⟦ upper_closure t ⟧)} (ha,
-                    λ hu.
-                      obtain (dec {P = ∃ λ (b : α). b ∈ t × b ≤ a} hu)
-                        λ b hb. hat (hst a ha b hb.0 hb.1)))))
+  pub compl-le-compl {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s t : LowerSet α} → compl t ≤ compl s ↔ t ≤ s
+  unfolding DFunLike.coe Equiv.refl compl OrderDual.to_dual Set.Subsetᵖ SetLike.coe ∀ᵖ ◌≤ᵖ◌
+  compl-le-compl = Set.compl-subset-compl
 
 pub mod UpperSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : UpperSet α} {t : Set α}
-      (hts : t ⊆ ⟦ s ⟧) (hst : (b : α) → b ∈ s → (c : α) → c ∈ t → b ≤ c → b ∈ t) where
-    pub sdiff-inf-upper_closure : sdiff s t ⊓ Up.Closure.upper_closure t ≡ s
-    unfolding Set Set.diff SetLike.coe sdiff lower_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-    sdiff-inf-upper_closure =
-        ge_antisymm
-          (le-inf {c = s}
-            {a = record {
-              carrier = (sdiff s t).carrier;
-              upper'' = (sdiff record { carrier = s.carrier; upper'' = s.upper'' } t).upper'';
-            }}
-            {b = Up.Closure.upper_closure t} (le-sdiff_left {s = s})
-            ((le-upper_closure {t = record { carrier = ⟦ s ⟧; upper'' = s.upper'' }}).1 hts))
-          ((coe-subset-coe {s = s} {t = sdiff s t ⊓ Up.Closure.upper_closure t}).0 (
-            dec (
-              Set.Subset.fold λ a ha.
-                by_em (a ∈ t)
-                  (λ h.
-                    Set.Subset.unfold Set.subset-union_right a
-                      (Set.Subset.unfold subset-upper_closure a h))
-                  λ h. Set.Subset.unfold Set.subset-union_left a (
-                    dec (
-                      in_and ha (
-                        in_all λ c.
-                          obtain {P = λ b. b ∈ t × a ≤ b} (dec c)
-                            λ b (hb, hab). in_false (h (hst a (dec ha) b hb hab))))))))
-
-    pub upper_closure-inf-sdiff : Up.Closure.upper_closure t ⊓ sdiff s t ≡ s
-    unfolding SetLike.coe sdiff Up.Closure.upper_closure
-    upper_closure-inf-sdiff =
-        simp (Up.Closure.UpperSet.sdiff-inf-upper_closure, inf_comm {α = UpperSet α})
+  pub compl-sup {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s t : UpperSet α)
+      → compl (s ⊔ t) ≡ compl s ⊔ compl t
+  unfolding SetLike.coe compl
+  compl-sup s t = search (LowerSet.ext, Root.compl-inf)
 
 pub mod LowerSet where
-  pub lower_closure-sup-sdiff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : LowerSet α} {t : Set α} (hts : t ⊆ ⟦ s ⟧)
-      (hst : (b : α) → b ∈ s → (c : α) → c ∈ t → c ≤ b → b ∈ t)
-      → Up.Closure.lower_closure t ⊔ sdiff s t ≡ s
-  unfolding sdiff SetLike.coe Up.Closure.lower_closure
-  lower_closure-sup-sdiff {α} hts hst = simp (sdiff-sup-lower_closure, sup_comm {α = LowerSet α})
+  pub compl-inf {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s t : LowerSet α)
+      → compl (s ⊓ t) ≡ compl s ⊓ compl t
+  unfolding compl SetLike.coe
+  compl-inf s t = UpperSet.ext Root.compl-inf
 
 pub mod UpperSet where
-  pub erase-inf-Ici {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : UpperSet α} {a : α} (ha : a ∈ s)
-      (has : (b : α) → b ∈ s → b ≤ a → b ≡ a)
-      → erase s a ⊓ Ici a ≡ s
-  erase-inf-Ici {s} {a} ha has =
-      rw (← upper_closure-singleton a, ← sdiff-singleton s a)
-        (sdiff-inf-upper_closure (Set.singleton-subset_iff.1 (SetLike.mem-coe.1 ha))
-          λ b hb c hc hbc.
-            Set.mem-singleton_iff.1 (has b hb (rw (Set.mem-singleton_iff.0 hc) at hbc)))
+  pub compl-inf {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (s t : UpperSet α)
+      → compl (s ⊓ t) ≡ compl s ⊓ compl t
+  unfolding SetLike.coe compl
+  compl-inf s t = LowerSet.ext Root.compl-sup
 
 pub mod LowerSet where
-  pub erase-sup-Iic {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : LowerSet α} {a : α} (ha : a ∈ s)
-      (has : (b : α) → b ∈ s → a ≤ b → b ≡ a)
-      → erase s a ⊔ Iic a ≡ s
-  erase-sup-Iic {s} {a} ha has =
-      rw (← lower_closure-singleton a, ← sdiff-singleton s a)
-        (sdiff-sup-lower_closure (Set.singleton-subset_iff.1 (SetLike.mem-coe.1 ha))
-          λ b hb c hc hbc.
-            Set.mem-singleton_iff.1 (has b hb (rw (Set.mem-singleton_iff.0 hc) at hbc)))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+    pub compl-sup : (s t : LowerSet α) → compl (s ⊔ t) ≡ compl s ⊔ compl t
+    unfolding compl SetLike.coe
+    compl-sup s t = UpperSet.ext mathlib.Prelude.Basic.compl-sup
+
+    pub compl-bot : compl {α = α} ⊥ₒ ≡ ⊥ₒ
+    unfolding compl Set.univ SetLike.coe
+    compl-bot = UpperSet.ext Set.compl-empty
 
 pub mod UpperSet where
-  pub Ici-inf-erase {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : UpperSet α} {a : α} (ha : a ∈ s)
-      (has : (b : α) → b ∈ s → b ≤ a → b ≡ a)
-      → Ici a ⊓ erase s a ≡ s
-  Ici-inf-erase {s} {a} ha has = rw (inf_comm (Ici a) (erase s a)) (erase-inf-Ici ha has)
+  pub compl-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → compl {α = α} ⊤ ≡ ⊤
+  unfolding Set.univ SetLike.coe compl
+  compl-top = LowerSet.ext Set.compl-empty
 
 pub mod LowerSet where
-  pub Iic-sup-erase {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : LowerSet α} {a : α} (ha : a ∈ s)
-      (has : (b : α) → b ∈ s → a ≤ b → b ≡ a)
-      → Iic a ⊔ erase s a ≡ s
-  Iic-sup-erase {s} {a} ha has = rw (sup_comm (Iic a) (erase s a)) (erase-sup-Iic ha has)
+  pub compl-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → compl {α = α} ⊤ ≡ ⊤
+  unfolding compl SetLike.coe
+  compl-top = UpperSet.ext Set.compl-univ
+
+pub mod UpperSet where
+  pub compl-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → compl {α = α} ⊥ₒ ≡ ⊥ₒ
+  unfolding SetLike.coe compl
+  compl-bot = LowerSet.ext Set.compl-univ
+
+pub mod LowerSet where
+  pub compl-s_inf {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (S : Set (LowerSet α)) → compl (s_inf S) ≡ ⨅∈ S compl
+  unfolding compl SetLike.coe
+  compl-s_inf S = UpperSet.ext (rw UpperSet.coe-i_inf₂ (simp Set.compl-i_inter₂ refl))
+
+pub mod UpperSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ (S : Set (UpperSet α)) where
+    pub compl-s_sup : compl (s_sup S) ≡ ⨆∈ S compl
+    unfolding Set.i_union SetLike.coe compl i_sup
+    compl-s_sup = search (LowerSet.ext, LowerSet.coe-i_sup₂, Set.compl-i_inter₂)
+
+    pub compl-s_inf : compl (s_inf S) ≡ ⨅∈ S compl
+    unfolding Set.i_inter SetLike.coe compl i_inf
+    compl-s_inf = search (LowerSet.ext, LowerSet.coe-i_inf₂, Set.compl-i_union₂)
+
+pub mod LowerSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub compl-s_sup : ⦃leα : Le α⦄ (S : Set (LowerSet α)) → compl (s_sup S) ≡ ⨆∈ S compl
+    unfolding compl SetLike.coe
+    compl-s_sup S =
+        UpperSet.ext
+          (ap (λ x. x ᶜ) (coe-s_sup S) ∙ Set.compl-i_union₂ _ ∙ sym (UpperSet.coe-i_sup₂ _))
+
+    pub compl-i_inf {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ (f : ι → LowerSet α)
+        → compl (⨅ f) ≡ ⨅ λ (i : ι). compl (f i)
+    unfolding compl SetLike.coe
+    compl-i_inf f =
+        UpperSet.ext
+          (ap (λ x. x ᶜ) (coe-i_inf f) ∙ Set.compl-i_inter _ ∙ sym (UpperSet.coe-i_inf _))
+
+pub mod UpperSet where
+  pub compl-i_sup {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ (f : ι → UpperSet α)
+      → compl (⨆ f) ≡ ⨆ λ (i : ι). compl (f i)
+  unfolding Set.i_inter Set.i_union SetLike.coe compl i_sup
+  compl-i_sup f = search (LowerSet.ext, LowerSet.coe-i_sup, coe-i_sup, Set.compl-i_inter)
+
+pub mod LowerSet where
+  pub compl-i_sup {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ (f : ι → LowerSet α)
+      → compl (⨆ f) ≡ ⨆ λ (i : ι). compl (f i)
+  unfolding compl SetLike.coe
+  compl-i_sup f =
+      UpperSet.ext (ap (λ x. x ᶜ) (coe-i_sup f) ∙ Set.compl-i_union _ ∙ sym (UpperSet.coe-i_sup _))
+
+pub mod UpperSet where
+  pub compl-i_inf {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃leα : Le α⦄ (f : ι → UpperSet α)
+      → compl (⨅ f) ≡ ⨅ λ (i : ι). compl (f i)
+  unfolding Set.i_inter Set.i_union SetLike.coe compl i_inf
+  compl-i_inf f = search (LowerSet.ext, LowerSet.coe-i_inf, coe-i_inf, Set.compl-i_union)
+
+pub mod LowerSet where
+  pub compl-i_inf₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ (f : (i : ι) → κ i → LowerSet α)
+      → compl (⨅ λ (i : ι). ⨅ (f i)) ≡ ⨅ λ (i : ι). ⨅ λ (j : κ i). compl (f i j)
+  compl-i_inf₂ f = simp compl-i_inf
+
+pub mod UpperSet where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ (f : (i : ι) → κ i → UpperSet α) where
+    pub compl-i_sup₂ : compl (⨆ λ (i : ι). ⨆ (f i)) ≡ ⨆ λ (i : ι). ⨆ λ (j : κ i). compl (f i j)
+    compl-i_sup₂ = simp compl-i_sup
+
+    pub compl-i_inf₂ : compl (⨅ λ (i : ι). ⨅ (f i)) ≡ ⨅ λ (i : ι). ⨅ λ (j : κ i). compl (f i j)
+    compl-i_inf₂ = simp compl-i_inf
+
+pub mod LowerSet where
+  pub compl-i_sup₂ {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : ι → Type ℓ₃}
+      ⦃cκ : (a : ι) → Coded (κ a)⦄ ⦃leα : Le α⦄ (f : (i : ι) → κ i → LowerSet α)
+      → compl (⨆ λ (i : ι). ⨆ (f i)) ≡ ⨆ λ (i : ι). ⨆ λ (j : κ i). compl (f i j)
+  compl-i_sup₂ f = simp compl-i_sup
+
+pub mod UpperSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Upper sets are order-isomorphic to lower sets under complementation.
+    unfoldable pub Iso-LowerSet : ⦃leα : Le α⦄ → UpperSet α ≃o LowerSet α
+    Iso-LowerSet = record {
+      to_equiv =
+          Equiv.mk compl LowerSet.compl (enc (compl-compl {α = α}))
+            (enc (LowerSet.compl-compl {α = α}));
+      map_rel_iff'' = unfold DFunLike.coe in λ _ _. compl-le-compl;
+    }
+
+    pub Iso-LowerSet_apply : ⦃leα : Le α⦄ (s : UpperSet α) → ⟦ Iso-LowerSet ⟧ s ≡ compl s
+    unfolding DFunLike.coe Iso-LowerSet compl
+    Iso-LowerSet_apply s = refl
+
+    pub Iso-LowerSet_symm_apply :
+        ⦃leα : Le α⦄ (s : LowerSet α) → ⟦ RelIso.symm Iso-LowerSet ⟧ s ≡ LowerSet.compl s
+    unfolding DFunLike.coe LowerSet.compl RelIso.symm Iso-LowerSet
+    Iso-LowerSet_symm_apply s = refl
+
+    instance pub total_le : ⦃oα : LinearOrder α⦄ → Std.Total λ (x₁ x₂ : UpperSet α). x₁ ≤ᵖ x₂
+    total_le = Std.Total.intro λ s t.
+        Or.imp
+          (λ h. unfold DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual SetLike.coe ◌≤ᵖ◌ in h)
+          (λ h. unfold DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual SetLike.coe ◌≤ᵖ◌ in h)
+          (IsUpperSet.total (upper t) (upper s))
+
+    instance abbrev pub linear_order : ⦃oα : LinearOrder α⦄ → LinearOrder (UpperSet α)
+    linear_order =
+        record (Lattice.to_linear_order (UpperSet α) ⦃dα = classical_eq⦄ ⦃dα' = classical_rel⦄
+          ⦃dα'' = classical_rel⦄) { to_partial_order = partial_order }
+
+    instance abbrev pub complete_linear_order :
+        ⦃oα : LinearOrder α⦄ → CompleteLinearOrder (UpperSet α)
+    complete_linear_order = record {
+      to_complete_lattice = (completely_distrib_lattice {α = α}).to_complete_lattice;
+      to_himp = (completely_distrib_lattice {α = α}).to_himp;
+      le_himp_iff' = (completely_distrib_lattice {α = α}).le_himp_iff';
+      to_compl = (completely_distrib_lattice {α = α}).to_compl;
+      himp_bot' = (completely_distrib_lattice {α = α}).himp_bot';
+      to_sdiff = (completely_distrib_lattice {α = α}).to_sdiff;
+      sdiff_le_iff' = (completely_distrib_lattice {α = α}).sdiff_le_iff';
+      to_hnot = (completely_distrib_lattice {α = α}).to_hnot;
+      top_sdiff' = (completely_distrib_lattice {α = α}).top_sdiff';
+      to_ord = (linear_order).to_ord;
+      le_total' = (linear_order).le_total';
+      to_decidable_le = (linear_order).to_decidable_le;
+      to_decidable_eq = (linear_order).to_decidable_eq;
+      to_decidable_lt = (linear_order).to_decidable_lt;
+      compare_eq_compare_of_less_and_eq' = (linear_order).compare_eq_compare_of_less_and_eq';
+    }
+
+pub from UpperSet use
+    total_le as UpperSet-total_le, linear_order as UpperSet-linear_order,
+    complete_linear_order as UpperSet-complete_linear_order
+
+pub mod LowerSet where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ where
+    instance pub total_le : Std.Total λ (x₁ x₂ : LowerSet α). x₁ ≤ᵖ x₂
+    unfolding ◌≤ᵖ◌
+    total_le =
+        Std.Total.intro λ s t. Or.imp (λ h. h) (λ h. h) (IsLowerSet.total (lower s) (lower t))
+
+    instance abbrev pub linear_order : LinearOrder (LowerSet α)
+    linear_order =
+        record (Lattice.to_linear_order (LowerSet α) ⦃dα = classical_eq⦄ ⦃dα' = classical_rel⦄
+          ⦃dα'' = classical_rel⦄) { to_partial_order = partial_order }
+
+    instance abbrev pub complete_linear_order : CompleteLinearOrder (LowerSet α)
+    complete_linear_order = record {
+      to_complete_lattice = (completely_distrib_lattice {α = α}).to_complete_lattice;
+      to_himp = (completely_distrib_lattice {α = α}).to_himp;
+      le_himp_iff' = (completely_distrib_lattice {α = α}).le_himp_iff';
+      to_compl = (completely_distrib_lattice {α = α}).to_compl;
+      himp_bot' = (completely_distrib_lattice {α = α}).himp_bot';
+      to_sdiff = (completely_distrib_lattice {α = α}).to_sdiff;
+      sdiff_le_iff' = (completely_distrib_lattice {α = α}).sdiff_le_iff';
+      to_hnot = (completely_distrib_lattice {α = α}).to_hnot;
+      top_sdiff' = (completely_distrib_lattice {α = α}).top_sdiff';
+      to_ord = (linear_order).to_ord;
+      le_total' = (linear_order).le_total';
+      to_decidable_le = (linear_order).to_decidable_le;
+      to_decidable_eq = (linear_order).to_decidable_eq;
+      to_decidable_lt = (linear_order).to_decidable_lt;
+      compare_eq_compare_of_less_and_eq' = (linear_order).compare_eq_compare_of_less_and_eq';
+    }
+
+pub from LowerSet use
+    total_le as LowerSet-total_le, linear_order as LowerSet-linear_order,
+    complete_linear_order as LowerSet-complete_linear_order
+
+pub mod UpperSet where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+      ⦃oβ : Preorder β⦄ (f : α ≃o β) where
+    -- An order isomorphism of Preorders induces an order isomorphism of their upper sets.
+    unfoldable pub map : UpperSet α ≃o UpperSet β
+    unfolding SetLike.coe
+    map = record {
+      to_equiv =
+          Equiv.mk
+            (λ s. record { carrier = ⟦ f ⟧ '' ⟦ s ⟧; upper'' = IsUpperSet.image (upper s) f })
+            (λ t. record {
+              carrier = ⟦ f ⟧ ⁻¹' ⟦ t ⟧;
+              upper'' = IsUpperSet.preimage (upper t) (OrderIso.monotone f);
+            })
+            (in_all λ x. in_eq (ext (OrderIso.preimage-image f ⟦ x ⟧)))
+            (in_all λ x. in_eq (ext (OrderIso.image-preimage f x.carrier)));
+      map_rel_iff'' =
+          unfold DFunLike.coe Equiv.refl OrderDual.to_dual ◌≤ᵖ◌ in
+          λ a b. Set.image-subset-image_iff (OrderIso.injective f);
+    }
+
+    pub coe-map_apply : (s : UpperSet α) → ⟦ ⟦ map ⟧ s ⟧ ≡ ⟦ f ⟧ '' ⟦ s ⟧
+    unfolding DFunLike.coe Set.image SetLike.coe map
+    coe-map_apply s = refl
+
+    pub coe-map_symm_apply : (s : UpperSet β) → ⟦ ⟦ OrderIso.symm map ⟧ s ⟧ ≡ ⟦ f ⟧ ⁻¹' ⟦ s ⟧
+    unfolding DFunLike.coe OrderIso.symm RelIso.symm SetLike.coe map
+    coe-map_symm_apply s = refl
+
+pub mod LowerSet where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+      ⦃oβ : Preorder β⦄ (f : α ≃o β) where
+    -- An order isomorphism of Preorders induces an order isomorphism of their lower sets.
+    unfoldable pub map : LowerSet α ≃o LowerSet β
+    unfolding SetLike.coe
+    map = record {
+      to_equiv =
+          Equiv.mk
+            (λ s. record { carrier = ⟦ f ⟧ '' ⟦ s ⟧; lower'' = IsLowerSet.image (lower s) f })
+            (λ t. record {
+              carrier = ⟦ f ⟧ ⁻¹' ⟦ t ⟧;
+              lower'' = IsLowerSet.preimage (lower t) (OrderIso.monotone f);
+            })
+            (in_all λ x. in_eq (ext (OrderIso.preimage-image f ⟦ x ⟧)))
+            (in_all λ x. in_eq (ext (OrderIso.image-preimage f ⟦ x ⟧)));
+      map_rel_iff'' =
+          unfold DFunLike.coe in
+          λ a b.
+            Iff.trans (Iff.symm coe-subset-coe)
+              (Iff.trans (Set.image-subset-image_iff (OrderIso.injective f)) coe-subset-coe);
+    }
+
+    pub coe-map_apply : (s : LowerSet α) → ⟦ ⟦ map ⟧ s ⟧ ≡ ⟦ f ⟧ '' ⟦ s ⟧
+    unfolding DFunLike.coe map Set.image SetLike.coe
+    coe-map_apply s = refl
+
+    pub coe-map_symm_apply : (s : LowerSet β) → ⟦ ⟦ OrderIso.symm map ⟧ s ⟧ ≡ ⟦ f ⟧ ⁻¹' ⟦ s ⟧
+    unfolding DFunLike.coe map OrderIso.symm RelIso.symm SetLike.coe
+    coe-map_symm_apply s = refl
+
+  pub symm_map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      (f : α ≃o β)
+      → OrderIso.symm (map f) ≡ map (OrderIso.symm f)
+  unfolding DFunLike.coe map OrderIso.symm RelIso.symm SetLike.coe
+  symm_map f = OrderIso.ext (
+      fun_ext λ t. ext (
+        Set.ext λ x.
+          simp (Set.mem-preimage, Set.mem-image)
+            (λ h. ∣ (⟦ f ⟧ x, (h, (OrderIso.symm_apply_eq f).1 refl)) ∣₁,
+              λ h. obtain h λ y p. rw (← (OrderIso.symm_apply_eq f).0 p.1) p.0)))
+
+pub mod UpperSet where
+  pub symm_map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      (f : α ≃o β)
+      → OrderIso.symm (map f) ≡ map (OrderIso.symm f)
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm SetLike.coe map
+  symm_map f = OrderIso.ext (
+      fun_ext λ t. ext (
+        Set.ext λ x.
+          simp (Set.mem-preimage, Set.mem-image)
+            (λ h. ∣ (⟦ f ⟧ x, (h, (OrderIso.symm_apply_eq f).1 refl)) ∣₁,
+              λ h. obtain h λ y p. rw (← (OrderIso.symm_apply_eq f).0 p.1) p.0)))
+
+  pub mem-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {f : α ≃o β} {s : UpperSet α} {b : β}
+      → b ∈ ⟦ map f ⟧ s ↔ ⟦ OrderIso.symm f ⟧ b ∈ s
+  mem-map {f} =
+      rw (← OrderIso.symm_symm f, ← symm_map, OrderIso.symm_symm)
+        unfold DFunLike.coe OrderIso.symm RelIso.symm Set map ◌∈ᵖ◌ in iff_by refl
+
+pub mod LowerSet where
+  pub mem-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {f : α ≃o β} {s : LowerSet α} {b : β}
+      → b ∈ ⟦ map f ⟧ s ↔ ⟦ OrderIso.symm f ⟧ b ∈ s
+  mem-map {f} =
+      let e : map f ≡ OrderIso.symm (map (OrderIso.symm f)) =
+        rw (symm_map (OrderIso.symm f), OrderIso.symm_symm f) in
+      rw e unfold DFunLike.coe map OrderIso.symm RelIso.symm Set ◌∈ᵖ◌ in iff_by refl
+
+pub mod UpperSet where
+  pub map_refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+      → map (OrderIso.refl α) ≡ OrderIso.refl (UpperSet α)
+  unfolding DFunLike.coe Equiv.refl OrderIso.refl RelIso.refl SetLike.coe map
+  map_refl = OrderIso.ext (fun_ext λ s. ext (fun_ext⁻ Set.image-id-eq (SetLike.coe s)))
+
+pub mod LowerSet where
+  pub map_refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄
+      → map (OrderIso.refl α) ≡ OrderIso.refl (LowerSet α)
+  unfolding DFunLike.coe Equiv.refl map OrderIso.refl RelIso.refl Set.image SetLike.coe
+  map_refl = OrderIso.ext (fun_ext λ s. ext (fun_ext⁻ Set.image-id-eq _))
+
+pub mod UpperSet where
+  pub map-map {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {s : UpperSet α} (g : β ≃o γ)
+      (f : α ≃o β)
+      → ⟦ map g ⟧ (⟦ map f ⟧ s) ≡ ⟦ map (OrderIso.trans f g) ⟧ s
+  unfolding DFunLike.coe Equiv.trans OrderIso.trans RelIso.trans SetLike.coe map
+  map-map g f = ext (Set.image-image _ _ _)
+
+pub mod LowerSet where
+  pub map-map {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {s : LowerSet α} (g : β ≃o γ)
+      (f : α ≃o β)
+      → ⟦ map g ⟧ (⟦ map f ⟧ s) ≡ ⟦ map (OrderIso.trans f g) ⟧ s
+  unfolding DFunLike.coe Equiv.trans map OrderIso.trans RelIso.trans SetLike.coe
+  map-map g f = ext (Set.image-image _ _ _)
+
+pub mod UpperSet where
+  pub coe-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      (f : α ≃o β) (s : UpperSet α)
+      → ⟦ ⟦ map f ⟧ s ⟧ ≡ ⟦ f ⟧ '' ⟦ s ⟧
+  unfolding DFunLike.coe Set.image SetLike.coe map
+  coe-map f s = refl
+
+pub mod LowerSet where
+  pub coe-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      (f : α ≃o β) (s : LowerSet α)
+      → ⟦ ⟦ map f ⟧ s ⟧ ≡ ⟦ f ⟧ '' ⟦ s ⟧
+  unfolding DFunLike.coe map Set.image SetLike.coe
+  coe-map f s = refl
+
+pub mod UpperSet where
+  pub compl-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      (f : α ≃o β) (s : UpperSet α)
+      → compl (⟦ map f ⟧ s) ≡ ⟦ LowerSet.map f ⟧ (compl s)
+  unfolding DFunLike.coe Injectiveᵖ LowerSet.map Set.image SetLike.coe compl map
+  compl-map f s =
+      out_eq
+        (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (sym (Set.image-compl-eq (OrderIso.bijective f))))
+
+pub mod LowerSet where
+  pub compl-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      (f : α ≃o β) (s : LowerSet α)
+      → compl (⟦ map f ⟧ s) ≡ ⟦ UpperSet.map f ⟧ (compl s)
+  unfolding DFunLike.coe Injectiveᵖ compl map Set.image SetLike.coe UpperSet.map
+  compl-map f s =
+      out_eq
+        (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (sym (Set.image-compl-eq (OrderIso.bijective f))))
 
 -- ── rulesets
-pub ruleset simps = (mem-upper_closure, upper_closure-image, le-upper_closure,
-    upper_closure-eq-top_iff, lower_closure-le, mem-lower_closure, mem-lower_closureᵖ,
-    LowerSet.erase_idem, IsUpperSet.Disjoint-lower_closure_left,
-    IsUpperSet.Disjoint-lower_closure_right, UpperSet.sdiff-eq_left, lower_closure-union,
-    upper_bounds-lower_closure, bdd_above-lower_closure, LowerSet.sdiff_idem, lower_closure-i_union,
-    lower_closure-s_union, upper_closure-i_union, lower_closure-eq,
-    IsLowerSet.Disjoint-upper_closure_left, IsLowerSet.Disjoint-upper_closure_right,
-    upper_closure-singleton, LowerSet.sdiff-singleton, LowerSet.sdiff-eq_left, LowerSet.erase-eq,
-    lower_closure-singleton, UpperSet.sdiff-singleton, upper_closure-eq, lower_bounds-upper_closure,
-    bdd_below-upper_closure, UpperSet.upper_closure, upper_closure-empty, UpperSet.coe-sdiff,
-    UpperSet.coe-erase, LowerSet.coe-erase, LowerSet.sdiff-lt_left, LowerSet.erase-lt,
-    UpperSet.sdiff_idem, UpperSet.i_inf-Ici, lower_closure-univ, UpperSet.lt-sdiff_left,
-    LowerSet.lower_closure, upper_closure-union, UpperSet.erase_idem, UpperSet.erase-eq,
-    upper_closure-univ, lower_closure-eq-bot_iff, lower_closure-empty, lower_closure-image,
-    LowerSet.i_sup-Iic, LowerSet.coe-sdiff, upper_closure-s_union, UpperSet.lt-erase)
+pub ruleset simps = (LowerSet.lower, UpperSet.upper, LowerSet.coe-ssubset-coe, UpperSet.coe-i_inf,
+    LowerSet.mem-compl_iff, LowerSet.coe-i_sup, UpperSet.mem-compl_iff, UpperSet.coe-i_sup,
+    UpperSet.coe-ssubset-coe, UpperSet.coe-compl, LowerSet.mem-i_sup_iff, UpperSet.mem-mk,
+    LowerSet.coe-inf, UpperSet.mem-i_inf_iff, LowerSet.coe-eq-univ, LowerSet.coe-map_apply,
+    UpperSet.compl-compl, LowerSet.compl-compl, UpperSet.compl-le-compl, LowerSet.coe-i_inf,
+    UpperSet.Iso-LowerSet_apply, UpperSet.coe-inf, LowerSet.mem-s_inf_iff, LowerSet.coe-top,
+    LowerSet.compl-top, LowerSet.compl-i_inf, LowerSet.mem-s_sup_iff, UpperSet.map_refl,
+    UpperSet.Iso-LowerSet_symm_apply, LowerSet.coe-sup, LowerSet.mem-inf_iff, LowerSet.mk-lt-mk,
+    UpperSet.compl-sup, LowerSet.coe-s_sup, LowerSet.symm_map, UpperSet.mem-inf_iff,
+    UpperSet.mem-s_sup_iff, UpperSet.coe-sup, UpperSet.coe-s_sup, UpperSet.compl-inf,
+    LowerSet.compl-s_inf, UpperSet.map-map, LowerSet.coe-subset-coe, LowerSet.coe-eq-empty,
+    LowerSet.coe-eq-emptyᵖ, LowerSet.coe-Nonempty, UpperSet.coe-map_symm_apply,
+    LowerSet.compl-le-compl, LowerSet.compl-bot, UpperSet.coe-s_inf, UpperSet.symm_map,
+    UpperSet.mem-map, LowerSet.mem-mk, LowerSet.coe-s_inf, LowerSet.disjoint_coe, LowerSet.mem-map,
+    LowerSet.mk-le-mk, LowerSet.mem-sup_iff, UpperSet.compl-i_sup, LowerSet.compl-i_sup,
+    UpperSet.coe-map_apply, UpperSet.coe-eq-empty, UpperSet.coe-Nonempty, UpperSet.coe-subset-coe,
+    LowerSet.mem-i_inf_iff, LowerSet.coe-compl, UpperSet.mem-bot, UpperSet.mem-i_sup_iff,
+    UpperSet.coe-eq-univ, LowerSet.not_mem-bot, UpperSet.compl-s_sup, UpperSet.carrier-eq-coe,
+    LowerSet.mem-top, UpperSet.compl-s_inf, LowerSet.map-map, UpperSet.compl-bot,
+    LowerSet.coe-map_symm_apply, LowerSet.compl-inf, LowerSet.coe-mk, UpperSet.compl-map,
+    UpperSet.compl-i_inf, LowerSet.coe-bot, UpperSet.mk-le-mk, UpperSet.not_mem-top,
+    UpperSet.coe-bot, LowerSet.compl-map, UpperSet.coe-mk, UpperSet.Codisjoint-coe,
+    UpperSet.mem-sup_iff, UpperSet.mem-s_inf_iff, LowerSet.map_refl, UpperSet.compl-top,
+    LowerSet.compl-sup, UpperSet.mk-lt-mk, UpperSet.coe-top, LowerSet.carrier-eq-coe,
+    LowerSet.compl-s_sup)

@@ -2,62 +2,97 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplBodySet {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌
-from Rattle.machine.specs.Sizes use width
-from Rattle.mid.specs.Meaning use test as mid-specs-Meaning-test
-from Rattle.simplify_theory.specs.Uses use All, of_test
+mod ImplBodyStepping {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌%◌, ◌*◌, ◌-◌, ◌^◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.mid.specs.Ops use bin
+from Rattle.mid.types use BinOp, LaneOp
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Groups use group_of
-from Rattle.vector.specs.Lemmas.Emitting.Splats use Splat-Carries
-from Rattle.vector.specs.Lemmas.Emitting.Writing use held_on
-from Rattle.vector.specs.Lemmas.RowLines.Moments use Keeps-on, lanes_on, set_on, with
-from Rattle.vector.specs.Lemmas.RowLines.Working use step_after
-from Rattle.vector.specs.Turns.Moment use
-    Masks, Moment as vector-specs-Moment-Moment, Scene as vector-specs-Moment-Scene, Stays,
-    files_of, turns
+from Rattle.vector.specs.Groups use Splat, group_of
+from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-then, Wrote-map
+from Rattle.vector.specs.Lemmas.RowLines.Moments use Keeps-on, Keeps-then, with
+from Rattle.vector.specs.Lemmas.RowLines.Stepped use stepping_Wrote
+from Rattle.vector.specs.Turns.Moment use way_of
 from Rattle.vector_theory.specs.Carries use Carries
-from RattleLemmas.Lanes use ones_if
-from std.Bool use cond, not
-from std.List use []
+from Rattle.vector_theory.specs.Lemmas.Carrying.Lanewise use Got
+from Rattle.vector_theory.specs.Way use turn_of
+from RattleLemmas.Widths use w64
+from RattleLemmas.Words use truncate
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub body-impl-Body-set-only_if-requires : goal.body-impl-Body-set-only_if-requires-goal
-body-impl-Body-set-only_if-requires known =
-    let b = known.borrow-mask.new in
-    let mask = known.mask-mask.ensures.value in
-    let one = known.splat-one.ensures.value in
-    (set_on b known.borrow-splat.new _ mask.1.0.0 one.2.1,
-      held_on b.e known.borrow-splat.new _ one.2.1 _ mask.0, one.0.0)
-
-pub body-impl-Body-set-returns : goal.body-impl-Body-set-returns-goal
-body-impl-Body-set-returns known =
+pub body-impl-Body-stepping-returns : goal.body-impl-Body-stepping-returns-goal
+body-impl-Body-stepping-returns known =
     let b = known.args.self.old in
-    let b₁ = known.borrow-mask.new in
-    let b₂ = with b₁ known.borrow-splat.new in
-    let t = λ (σ : vector-specs-Moment-Scene) (μ : vector-specs-Moment-Moment σ) (j : ℕ).
-      mid-specs-Meaning-test (files_of σ μ j) known.args.test in
-    let first =
-      step_after b b₁ b₂ _ _
-        (λ σ μ ρ ρ'.
-          (All (Stays σ μ ρ) (of_test known.args.test [])
-            → Masks (turns σ) ρ' known.mask-mask.result (t σ μ))
-          × Carries (turns σ) ρ' (group_of known.splat-one.result) λ j. 1)
-        known.requires known.mask-mask.ensures.value.1
-        (Keeps-on b₁ known.borrow-splat.new _ known.mask-mask.ensures.value.1.0.0
-          known.splat-one.ensures.value.2.1)
-        known.splat-one.ensures.value.2
-        λ f₁ f₂ σ is μ ρ ρ₁ ρ₂ count below p q.
-          (λ st.
-              lanes_on b₁ known.mask-mask.ensures.value.1.0.0 f₁ ρ₁ ρ₂ below σ is
-                known.mask-mask.result.lanes
-                (λ j.
-                  ones_if (width known.mask-mask.result.lanes.w)
-                    (cond known.mask-mask.result.holds (t σ μ j) (not (t σ μ j))))
-                known.mask-mask.ensures.value.0 (p st),
-            Splat-Carries (turns σ) ρ₂ known.splat-one.result 1 (rw known.imm.ensures.value at q.0)
-              known.splat-one.ensures.value.1) in
-    (known.only_if.ensures.value.0.0,
-      step_after b b₂ known.args.self.new _ _ _ known.requires first known.only_if.ensures.value.1
-        known.only_if.ensures.value.2
-        λ f₁ f₂ σ is μ ρ ρ₁ ρ₂ count below p q st.
-          rw count at (q (t σ μ) (λ j. 1) (rw count (p.0 st)) (rw count p.1)))
+    let e = b.e in
+    let by = known.args.by in
+    let w = known.args.w in
+    let start = known.args.start in
+    let w₁ =
+      (simp known.end-self at
+        (bridge.beside known.args.self.new known.scalar-moved.ensures.value.1)).0 in
+    let w₂ = known.scalar-now.ensures.value.1 in
+    let w₃ = known.splat-first.ensures.value.2 in
+    let w₄ =
+      (simp known.end-self at
+        (bridge.beside known.args.self.new known.ramp-ramp.ensures.value.2)).0 in
+    let w₅ = known.wordwise.ensures.value.1 in
+    let e₁ = known.borrow-scalar.new in
+    let e₂ = known.borrow-scalar-2.new in
+    let e₃ = known.borrow-splat.new in
+    let e₄ = known.borrow-ramp.new.e in
+    let e₅ = known.borrow-wordwise.new in
+    let b₃ = with b e₃ in
+    let b₄ = known.borrow-ramp.new in
+    let added₂ = Added-then e e₁ e₂ _ _ w₁.1 w₂.1 in
+    let added₃ = Added-then e e₂ e₃ _ _ added₂ w₃.1 in
+    let keeps₃ = Keeps-on b e₃ _ known.requires.0 added₃ in
+    let keeps₅ = Keeps-then b b₃ (with b₄ e₅) keeps₃ (
+      Keeps-then b₃ b₄ (with b₄ e₅)
+        ((simp known.end-self at
+          (bridge.beside known.args.self.new known.ramp-ramp.ensures.value.1)).0)
+        (Keeps-on b₄ e₅ _
+          ((simp known.end-self at
+            (bridge.beside known.args.self.new known.ramp-ramp.ensures.value.1.0)).0)
+          w₅.1)) in
+    let first = known.splat-first.result in
+    let is_first : first.w ≡ w = known.splat-first.ensures.value.0.1 in
+    let is_ramp =
+      (simp known.end-self at
+        (bridge.beside known.args.self.new known.ramp-ramp.ensures.value.0.1)).0 in
+    let t₁ : e₁.turns ≡ e.turns = w₁.1.0.1 in
+    let t₂ : e₂.turns ≡ e.turns = w₂.1.0.1 ∙ t₁ in
+    let t₃ : e₃.turns ≡ e.turns = w₃.1.0.1 ∙ t₂ in
+    let t₄ : e₄.turns ≡ e.turns = w₄.1.0.1 ∙ t₃ in
+    let m = known.mul.result in
+    let m_is : m ≡ (by * b.trip.way) % 2 ^ 64 =
+      (simp known.end-self at (bridge.beside known.args.self.new known.mul.ensures.value)).0 in
+    bridge.but known.args.self.new (
+      simp known.end-self
+        (let w₁' =
+              Wrote-map e e₁ _
+                (λ φ ρ ρ'.
+                  ρ' known.scalar-moved.result.id
+                  ≡ bin BinOp.Mul w64 (truncate w64 (ρ b.done.id)) (truncate w64 m))
+                w₁ λ fine φ ρ ρ' below p. rw known.imm-each_step.ensures.value at p in
+            let w₃' =
+              Wrote-map e₂ e₃ _ (λ φ ρ ρ'. Splat ρ' first (ρ known.scalar-now.result.id)) w₃
+                λ fine φ ρ ρ' below p. rw known.reg.ensures.value at p.0 in
+            let w₄' =
+              Wrote-map e₃ e₄ _
+                (λ φ ρ ρ'.
+                  Carries e.turns ρ' (group_of known.ramp-ramp.result)
+                    λ j. turn_of (way_of b.trip) e.turns j * by)
+                w₄ λ fine φ ρ ρ' below p. rw t₃ at p in
+            let w₅' =
+              Wrote-map e₄ e₅ _
+                (λ φ ρ ρ'.
+                  Got e.turns φ ρ ρ' (group_of known.wordwise.result) (LaneOp.Each BinOp.Add)
+                    (group_of first) (group_of known.ramp-ramp.result))
+                w₅ λ fine φ ρ ρ' below p. rw (t₄, known.each.ensures.value) at p in
+            (rw is_first at known.wordwise.ensures.value.0, keeps₅,
+              stepping_Wrote e.turns e e₁ e₂ e₃ e₄ e₅ b.done known.scalar-moved.result
+                known.scalar-now.result start first known.ramp-ramp.result known.wordwise.result w
+                (way_of b.trip) by m (by * b.trip.way) m_is w₁' w₂ known.requires.1 w₃'
+                known.splat-first.ensures.value.1 known.splat-first.ensures.value.0.0 t₃ is_first
+                w₄' is_ramp w₅' (known.wordwise.ensures.value.0.1 ∙ is_first)),
+          refl))

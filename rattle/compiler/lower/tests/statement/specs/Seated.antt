@@ -1,173 +1,165 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Traits whose headers are written out: one with an argument and a method, and one with families.
+-- `async fn waits(timer: Timer) -> usize { let it = timer; it.await; size_of::<(Timer, Timer)>() }`
 
 from Prim.Native.Nat use ℕ
-from Prim.Native.String use String
+from Rattle.body.specs.Lowering use single, ◌+++◌, ◌≔◌
+from Rattle.body.specs.Storage use is_built, is_planned, stored
+from Rattle.body.specs.Types.Function use Function
+from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
+from Rattle.body.specs.Writer.Keeping use holds_kept
+from Rattle.body.types use
+    function-Home as Home, function-Tables as Tables, handle-Body as Body, statement-Await as Await,
+    statement-Callee as Callee, statement-Operand as Operand, statement-Statement as Statement
+from Rattle.lower.specs.BuiltIn use tuple_id
 from Rattle.lower.specs.Known use Known, known_from
-use Rattle.lower_statement_tests.specs.Bounded as bounded
-from Rattle.lower_statement_tests.specs.Bounded use source_trait, turns_trait
-from Rattle.lower_statement_tests.specs.Build use entry, ty
-from Rattle.lower_statement_tests.specs.Crate use drop_trait, item, lang, named, send_trait
-from Rattle.types.specs.Checks.Kinds use World
+from Rattle.lower_statement_tests.specs.Build use
+    declare, entry, extent, node, place, points, root, site, ty, var
+from Rattle.lower_statement_tests.specs.Library use global, lang, local
 from Rattle.types.specs.Layout.Storage use Table, no_levels
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Views use has_id
-from Rattle.types.types use
-    head-Head as Head, head-IntTy as IntTy, head-Scalar as Scalar, head-Written as Written,
-    item-GhostMembers as GhostMembers, item-ItemKind as ItemKind, item-Part as Part,
-    item-Trait as Trait, item-parameters-Parameter as Parameter,
-    item-signature-Implementation as Implementation, item-signature-Inline as Inline,
-    item-signature-Owner as Owner, table-Entry as Entry
-from RattleLanguage.Options use find
-from RattleLemmas.Options use or_else
-from RattleLemmas.Text use codes
-from std.Bool use false, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
+from Rattle.types.types use head-Head as Head, head-IntTy as IntTy, head-Scalar as Scalar
+use RattleLanguage.Syntax as Mir
+from RattleLemmas.Tests use IsTrue
+from std.Bool use false
+from std.List use List, [], ◌∷◌
 from std.Option use none as None
+from std.Path use refl
 
-abbrev pub steers_trait : ℕ
-steers_trait = 80
+abbrev pub known : Known
+known = known_from global local lang
 
-abbrev pub steer_method : ℕ
-steer_method = 81
-
-abbrev pub holds_trait : ℕ
-holds_trait = 82
-
-abbrev pub type_family : ℕ
-type_family = 83
-
-abbrev pub bounds_family : ℕ
-bounds_family = 84
-
-abbrev with : List Part → (methods : List ℕ) → Trait
-with parts methods = record {
-  is_marker = false;
-  has_contracts = false;
-  is_unsafe = false;
-  parts = Part.«Type» (codes "Self") ∷ parts;
-  methods = methods;
-  ghosts = GhostMembers.Absent;
-  constants = [];
-  final_methods = [];
-  inner_bounds = [];
-}
-
-abbrev parameters : List ℕ → List Entry
-parameters = map λ index. entry (Head.Parameter index) 0 0
-
-abbrev table : List Entry → (children : List ℕ) → Table
-table entries children = record {
-  entries = entries;
-  children = map ty children;
+-- `usize`, `Timer`, `()`, `Poll<()>`, the impl, the pair, the frame and `Poll<usize>`
+abbrev pub table : Table
+table = record {
+  entries = [ entry (Head.Scalar (Scalar.Int IntTy.Usize)) 0 0, entry (Head.Named 40) 0 0,
+      entry (Head.Scalar Scalar.Unit) 0 0, entry (Head.Named 41) 0 1, entry (Head.Impl 20) 0 0,
+      entry Head.Tuple 1 3, entry (Head.Named 42) 0 0, entry (Head.Named 41) 3 4 ];
+  children = [ ty 2, ty 1, ty 1, ty 0 ];
   lifetimes = [];
   levels = no_levels;
 }
 
--- ## A trait with an argument
+abbrev pub wait : Await
+wait = record {
+  destination = var 2;
+  future = var 1;
+  polled = var 3;
+  witness = ty 4;
+  state = 1;
+  kept = record { field-0 = extent 0 1 };
+}
 
--- `trait Steers<T>: Source { fn steer<U: Send + Turns<T>>(self, u: U) -> Self::Item; }`
-abbrev pub steers : Trait
-steers = with [ Part.Witness (ty 4) ] [ steer_method ]
+abbrev pub tables : Tables
+tables = record {
+  nodes = [ node 5 (Statement.Scope (record { field-0 = extent 0 4 }) (points 1 5)),
+      node 2 (Statement.Write (place 1) (Operand.Move (var 0))),
+      node 3 (Statement.Await wait (points 3 3)),
+      node 4 (Statement.Call (var 4) (record { field-0 = 0 }) (record { field-0 = extent 0 0 })),
+      node 5 (Statement.Return (Operand.Move (var 4))) ];
+  sites = [ site, site, site, site, site ];
+  declarations = [ declare Home.InLocal 1, declare Home.InFrame 1, declare Home.InLocal 2,
+      declare Home.InLocal 3, declare Home.InLocal 0 ];
+  places = record {
+    entries = [ root 0 1 None, root 1 1 None, root 2 2 None, root 3 3 None, root 4 0 None ];
+    roots = [ place 0, place 1, place 2, place 3, place 4 ];
+  };
+  arms = [];
+  keys = [];
+  operands = [];
+  variables = [ var 1, var 2, var 3, var 4 ];
+  types = [ ty 5 ];
+  lifetimes = [];
+  callees = [ Callee.Function 30 (record { lifetimes = extent 0 0; terms = extent 0 1 }) ];
+  written_levels = no_levels;
+  names = [];
+  flagged = [];
+  must_move = [];
+  has_freezes = false;
+}
 
-abbrev pub steers_item : Header
-steers_item =
-    item steers_trait "sample::Steers" None
-      (table
-        (parameters [ 0, 1, 2 ] ++ [ entry (Head.Bound true 0 steers_trait) 0 2,
-          entry (Head.Bound true 0 source_trait) 0 1 ])
-        [ 0, 1 ])
-      [ named "Self", named "T", Parameter.Witness (ty 3) ] 0 (ItemKind.Trait steers)
+pub is_built_lem : IsTrue (is_built (stored tables) (points 0 5))
+unfolding is_built
+is_built_lem = refl
 
-abbrev steer_item : Header
-steer_item =
-    item steer_method "sample::Steers::steer" None
-      (table
-        (parameters [ 0, 1, 2, 3, 4, 5 ] ++ [ entry (Head.Bound true 0 steers_trait) 0 2,
-          entry (Head.Bound true 0 send_trait) 2 3, entry (Head.Bound true 0 turns_trait) 2 4,
-          entry (Head.Part 1) 4 5, entry (Head.Part 1) 5 6, entry (Head.Function 0 false) 6 9 ])
-        [ 0, 1, 3, 1, 2, 9, 10, 0, 3 ])
-      [ named "Self", named "T", Parameter.Witness (ty 6), named "U", Parameter.Witness (ty 7),
-        Parameter.Witness (ty 8) ]
-      3
-      (ItemKind.Function (record {
-        owner = Owner.Trait steers_trait 0;
-        receiver = None;
-        ty = ty 11;
-        implementation = Implementation.Required;
-        is_async = false;
-        is_const = false;
-        is_test_with_result = false;
-        inline = Inline.Unmarked;
-        is_extern_c = false;
-        export = None;
-        is_asm = false;
-        is_cold = false;
-      }))
+pub is_planned_lem : IsTrue (is_planned (stored tables) (points 0 5) 1 [ var 0, var 1 ])
+unfolding is_planned
+is_planned_lem = refl
 
--- `fn waits(self) -> [Self; LATER]`, a method of `Source` whose length isn't computed.
-abbrev pub waits_item : Header
-waits_item =
-    item 85 "sample::Source::waits" None
-      (table
-        (parameters [ 0, 1 ] ++ [ entry (Head.Bound true 0 source_trait) 0 1,
-          entry (Head.Uncomputed (Scalar.Int IntTy.Usize) Written.Elsewhere 0 85) 0 0,
-          entry Head.Array 1 3, entry (Head.Function 0 false) 3 5 ])
-        [ 0, 0, 3, 4, 0 ])
-      [ named "Self", Parameter.Witness (ty 2) ] 2 steer_item.kind
+pub holds_kept_lem : IsTrue (holds_kept [ var 0, var 1 ] [] (stored tables))
+unfolding holds_kept
+holds_kept_lem = refl
 
--- ## A trait with families
+abbrev pub function : Function
+function = record {
+  table = table;
+  generics = record {
+    lifetimes = [];
+    parameters = [];
+    outlives = [];
+    defaults = [];
+    inherited = 0;
+    imported = [];
+    unwritten = [];
+    maybe_sized = [];
+    levels = record { bound = None };
+    const_types = [];
+  };
+  parameter_count = 1;
+  result = ty 0;
+  body = points 0 5;
+  tables = tables;
+  is_built = is_built_lem;
+}
 
--- `trait Holds<X> { type Of<T: Send + Drop>: 'static + Source<Item = X, Item: Drop> + Send; }`
-abbrev pub holds : Trait
-holds = with [ Part.Family type_family, Part.Family bounds_family ] []
+abbrev pub waits : Coroutine
+waits = record {
+  function = function;
+  frame = ty 6;
+  poll = ty 7;
+  shared = [];
+  is_linear = false;
+  fields = [ var 0, var 1 ];
+  awaits = [ (wait, points 3 3) ];
+  is_planned = is_planned_lem;
+  lists_awaits = refl;
+  holds_kept = holds_kept_lem;
+}
 
-abbrev pub holds_item : Header
-holds_item =
-    item holds_trait "sample::Holds" None
-      (table (parameters [ 0, 1, 2 ] ++ [ entry (Head.Bound true 0 holds_trait) 0 2 ]) [ 0, 1 ])
-      [ named "Self", named "X", Parameter.Witness (ty 3) ] 0 (ItemKind.Trait holds)
+-- The numbers of the terms for the pair, the frame and the result.
+pub record Terms : Type 0 where
+  pub pair : ℕ
+  pub frame : ℕ
+  pub poll : ℕ
 
--- Both have the outer trait's parameters, those of `Of`, and their own witness.
-abbrev family : ℕ → String → List Entry → (children : List ℕ) → Trait → Header
-family id path entries children it =
-    item id path None
-      (table
-        (parameters [ 0, 1, 2, 3, 4, 5, 6 ]
-          ++ [ entry (Head.Bound true 0 holds_trait) 0 2, entry (Head.Bound true 0 send_trait) 3 4,
-              entry (Head.Bound true 0 drop_trait) 3 4, entry (Head.Bound true 0 id) 0 6 ]
-          ++ entries)
-        ([ 0, 1, 2, 3, 4, 5, 6 ] ++ children))
-      [ named "Self", named "X", Parameter.Witness (ty 7), named "T", Parameter.Witness (ty 8),
-        Parameter.Witness (ty 9), Parameter.Witness (ty 10) ]
-      3 (ItemKind.Trait it)
+mod _ (terms : Terms) where
+  abbrev slot : ℕ → Mir.Place
+  slot = Mir.field_of (Mir.deref (Mir.copy 0) (Mir.generic terms.frame)) 0
 
-abbrev pub of_type : Trait
-of_type = with [ Part.«Type» (codes "Of") ] []
+  abbrev set_state : ℕ → Mir.Body
+  set_state state = single (Mir.store (slot 0) (Mir.constant (Mir.int Mir.u32) state))
 
--- The last entry is the type, which has to outlive `'static`.
-abbrev pub of_type_item : Header
-of_type_item = family type_family "sample::Holds::Of" [ entry (Head.Part 1) 6 7 ] [] of_type
+  abbrev give : ℕ → List Mir.Operand → Mir.Body
+  give variant fields =
+      15 ≔ Mir.construct (Mir.generic terms.poll) variant fields
+      +++ single (Mir.return (Mir.copy 15))
 
-abbrev pub of_bounds : Trait
-of_bounds = with [ Part.Witness (ty 14), Part.Witness (ty 15), Part.Witness (ty 18) ] []
+  -- What `poll` runs in state 1.
+  abbrev pub after_wait : (poll finish : ℕ) → Mir.Body
+  after_wait poll finish =
+      3 ≔ Mir.address_of (slot 2)
+      +++ single (Mir.call 5 (Mir.function poll []) [ Mir.copy 3, Mir.copy 1 ])
+      +++ 10 ≔ Mir.variant_of (Mir.copy 5)
+      +++ single (
+          Mir.switch (Mir.copy 10)
+            (Mir.arm [ 0 ] (set_state 1 +++ give 0 []) (Mir.otherwise Mir.skip)))
+      +++ 4 ≔ Mir.extract (Mir.copy 5) 1 0
+      +++ single (Mir.call 11 (Mir.function finish []) [ Mir.copy 3 ])
+      +++ 6 ≔ Mir.size_of (Mir.generic terms.pair)
+      +++ set_state 2
+      +++ give 1 [ Mir.copy 6 ]
 
--- Entries 16 and 19 are parts that it declares, and the second is a marker's witness.
-abbrev pub of_bounds_item : Header
-of_bounds_item =
-    family bounds_family "sample::Holds::Of::bounds" [ entry (Head.Apply 1) 2 6,
-        entry (Head.Part 1) 7 8, entry (Head.Binding 1) 1 2,
-        entry (Head.Bound true 0 source_trait) 8 10, entry (Head.Bound true 0 send_trait) 8 9,
-        entry (Head.Part 1) 6 7, entry (Head.Part 1) 10 11,
-        entry (Head.Bound true 0 drop_trait) 11 12, entry (Head.Part 2) 6 7 ]
-      [ 11, 12, 13, 16, 17 ] of_bounds
-
-abbrev pub world : World
-world id =
-    or_else (find (has_id id) [ steers_item, steer_item, holds_item, of_type_item, of_bounds_item ])
-      (bounded.world id)
-
-abbrev pub known : Known
-known = known_from world [] lang
+abbrev pub terms : List Mir.Term
+terms = [ Mir.named_term 40 [], Mir.type_term Mir.unit, Mir.named_term 41 [ 1 ],
+    Mir.impl_term 20 [], Mir.named_term (tuple_id 2) [ 0, 0 ], Mir.named_term 42 [],
+    Mir.type_term Mir.usize, Mir.named_term 41 [ 6 ] ]

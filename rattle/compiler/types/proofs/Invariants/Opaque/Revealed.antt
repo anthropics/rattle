@@ -2,69 +2,44 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Revealed {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Instances
-pub mod Fitting
+mod Fitting {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.types.crate.given {𝓁} as goal
 
-abbrev pub opaque-revealed-impl-Item-with_fitted_witnesses :
-    goal.opaque-revealed-impl-Item-with_fitted_witnesses-given {0}
-opaque-revealed-impl-Item-with_fitted_witnesses = record {
+abbrev pub opaque-revealed-fitting-are_alike : goal.opaque-revealed-fitting-are_alike-given {0}
+opaque-revealed-fitting-are_alike = record { loop-pending = λ now. Unit; loop-inner = λ now. Unit }
+
+abbrev pub opaque-revealed-fitting-capture : goal.opaque-revealed-fitting-capture-given {0}
+opaque-revealed-fitting-capture = record { loop-pending = λ now. Unit; loop-inner = λ now. Unit }
+
+abbrev pub opaque-revealed-fitting-capture_lifetimes :
+    goal.opaque-revealed-fitting-capture_lifetimes-given {0}
+opaque-revealed-fitting-capture_lifetimes = record { loop-pattern = λ now. Unit }
+
+abbrev pub opaque-revealed-fitting-fitted : goal.opaque-revealed-fitting-fitted-given {0}
+opaque-revealed-fitting-fitted = record {
+  loop-open = λ now.
+      loops.Ranged now.for-counter-initial
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        λ open-at. Unit;
+}
+
+abbrev pub opaque-revealed-fitting-impl-Open-a-at_bound :
+    goal.opaque-revealed-fitting-impl-Open-a-at_bound-given {0}
+opaque-revealed-fitting-impl-Open-a-at_bound = record { loop-pattern = λ now. Unit }
+
+abbrev pub opaque-revealed-fitting-may_take_a_part :
+    goal.opaque-revealed-fitting-may_take_a_part-given {0}
+opaque-revealed-fitting-may_take_a_part = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
         now.index λ index-at. Unit;
 }
 
-abbrev pub opaque-revealed-impl-Items-hides_in : goal.opaque-revealed-impl-Items-hides_in-given {0}
-opaque-revealed-impl-Items-hides_in = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
+abbrev pub opaque-revealed-fitting-open_part : goal.opaque-revealed-fitting-open_part-given {0}
+opaque-revealed-fitting-open_part = record { loop-ty = λ now. Unit }
 
-abbrev pub opaque-revealed-impl-Pass-may_replace :
-    goal.opaque-revealed-impl-Pass-may_replace-given {0}
-opaque-revealed-impl-Pass-may_replace = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub opaque-revealed-impl-Pass-run : goal.opaque-revealed-impl-Pass-run-given {0}
-opaque-revealed-impl-Pass-run = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub opaque-revealed-impl-Rewritten-numbered :
-    goal.opaque-revealed-impl-Rewritten-numbered-given {0}
-opaque-revealed-impl-Rewritten-numbered = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub opaque-revealed-impl-Rewritten-replacing :
-    goal.opaque-revealed-impl-Rewritten-replacing-given {0}
-opaque-revealed-impl-Rewritten-replacing = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub opaque-revealed-part_of_impl : goal.opaque-revealed-part_of_impl-given {0}
-opaque-revealed-part_of_impl = record {
-  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. Unit;
-}
-
-abbrev pub opaque-revealed-written_parts : goal.opaque-revealed-written_parts-given {0}
-opaque-revealed-written_parts = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
+abbrev pub opaque-revealed-fitting-takes_a_part :
+    goal.opaque-revealed-fitting-takes_a_part-given {0}
+opaque-revealed-fitting-takes_a_part = record { loop-pending = λ now. Unit }

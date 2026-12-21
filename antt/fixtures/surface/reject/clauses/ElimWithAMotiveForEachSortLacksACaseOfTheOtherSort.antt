@@ -1,9 +1,9 @@
--- expect: reject [MissingCases] a
--- message: none is written for `cons`
--- code: match-no-case-for-a-constructor-under-a-written-motive a
+-- expect: reject [ConstructorArity] a
+-- message: `np` has one explicit field and one dimension, and this pattern writes 1
+-- code: match-constructor-arity a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- With a motive for each sort every constructor of every sort has its case (matches §12.1). Here the other sort's `cons` has none.
+-- A path constructor's case binds its dimensions after its fields (matches §4.6).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -31,13 +31,14 @@ abbrev n10 : ℕ
 n10 = (n2 + n3) + (n2 + n3)
 
 mutual
-  data Tree : Type 0 where
-    leaf : ℕ → Tree
-    node : Forest → Tree
+  data K : Type 0 where
+    k0 : K
+    kn : N → K
 
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
+  data N : Type 0 where
+    lf : N
+    wr : K → N
+    np : (c : K) (i : 𝕀) → N [ i = 0 ↦ wr c | i = 1 ↦ wr c ]
 
-a : Tree → ℕ
-a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ h | nil ↦ zero ]
+a : K → ℕ
+a x = elim x as (λ _. ℕ) (λ _. ℕ) [ k0 ↦ zero | kn (n → h) ↦ h | lf ↦ zero | wr c ↦ zero | np c ↦ zero ]

@@ -1,23 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsMaxOn`.
+-- What the library has under `IsMin`.
 
-pub from mathlib.Analysis.Calculus.DerivativeTest.IsMaxOn use
-    Icc_of_deriv, Ici_of_deriv, Ico_of_deriv, Iic_of_deriv, Iio_of_deriv, Ioc_of_deriv,
-    Ioi_of_deriv, Ioo_of_deriv, univ_of_deriv
-pub from mathlib.Analysis.Calculus.LocalExtr.LineDeriv.IsMaxOn use
-    HasLineDerivAt-eq-zero, HasLineDerivWithinAt-eq-zero, line_deriv-eq-zero,
-    line_deriv_within-eq-zero
-pub from mathlib.Analysis.Convex.Extrema.IsMaxOn use
-    of_IsLocalMaxOn_of_ConcaveOn, of_IsLocalMax_of_convex_univ
-pub from mathlib.Analysis.Normed.Module.Extr.IsMaxOn use norm-add-SameRay, norm-add_self
-pub from mathlib.Order.Filter.Extr use IsMaxOn
-pub from mathlib.Order.Filter.Extr.IsMaxOn use
-    Icc_of_mono_anti, Ici_of_mono_anti, Ico_of_mono_anti, Iic_of_mono_anti, Iio_of_mono_anti,
-    Ioc_of_mono_anti, Ioi_of_mono_anti, Ioo_of_mono_anti, add, bdd_above, bicomp_mono,
-    comp-Antitone, comp_mono, comp_of_MapsTo, const, dual, dual_iff, fold, i_sup-eq, iff, iffᵖ, inf,
-    inter, is_extr_on, is_lub, max, min, neg, of_subset, preimage, sub, sup, undual, «unfold»,
-    univ_iff, univ_of_mono_anti
-pub from mathlib.Topology.Order.ExtrClosure.IsMaxOn use closure
-pub from mathlib.Topology.Order.LocalExtr.IsMaxOn use is_local_max, is_local_max_on
+pub from mathlib.Order.BoundedOrder.Basic.IsMin use bot, botᵖ, eq-bot, iff_eq-bot
+pub from mathlib.Order.Directed.IsMin use is_bot, not-IsMax, not-IsMax'
+pub from mathlib.Order.Grade.IsMin use grade, grade_iff
+pub from mathlib.Order.Interval.Finset.Basic.IsMin use finset_iio-eq
+pub from mathlib.Order.Interval.Set.Basic.IsMin use Iic-eq, Iio-eq
+pub from mathlib.Order.Irreducible.IsMin use not-SupIrred, not-SupPrime
+pub from mathlib.Order.Max use IsMin
+pub from mathlib.Order.Max.IsMin use
+    eq_of_ge, eq_of_le, fold, fst, iff_forall_not-lt, mono, not-lt, of_dual, of_dual_iff, prod_mk,
+    snd, to_dual, to_dual_iff, «unfold»
+pub from mathlib.Order.SuccPred.Basic.IsMin use le-pred, of_le-pred, of_pred-not_mem, pred-eq
+pub from mathlib.Order.SuccPred.Limit.IsMin use is_succ_prelimit, not-IsSuccLimit
+pub from mathlib.Order.WithBot.IsMin use with_top
+pub from mathlib.Topology.Order.DenselyOrdered.IsMin use of_Disjoint-nhds-Iio
+
+-- ── rulesets
+pub ruleset simps = (mathlib.Order.BoundedOrder.Basic.IsMin.bot,
+    mathlib.Order.BoundedOrder.Basic.IsMin.botᵖ, mathlib.Order.BoundedOrder.Basic.IsMin.iff_eq-bot,
+    mathlib.Order.Grade.IsMin.grade_iff, mathlib.Order.Interval.Finset.Basic.IsMin.finset_iio-eq,
+    mathlib.Order.Interval.Set.Basic.IsMin.Iio-eq, mathlib.Order.Max.IsMin.of_dual_iff,
+    mathlib.Order.Max.IsMin.to_dual_iff)

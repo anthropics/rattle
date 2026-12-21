@@ -1,292 +1,296 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Running code on terms, from one label to the next, with memory as a table of each area's elements.
+-- Operations on the general registers. One that writes 32 bits clears the 32 above them.
 
-from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from RattleAssembly.Calls use
-    AreApart, Area, Computes, Entry, Holds, IsEntry, IsExit, Leaves, Passed, Scalar, address_of,
-    area_at, areas_of, element, float, float_count, found_in, pointer, registers_at, rights_to,
-    scalar, word
-from RattleAssembly.Machine use
-    Instruction, Memory, Runs, Takes, after_label, branches, jump, jump_if, jumps, label, passes,
-    perform, performs, read, ret, returns, written
-from RattleAssembly.Operations use step_of, test
-from RattleAssembly.Proofs.Areas use
-    contains, element-kept, element-written, is_before, read-elements
-from RattleAssembly.Proofs.Lanes use joined-cong
-from RattleAssembly.State use Registers, Size, Step, bytes, done, joined, lane, load, only_if, store
-from native.Bool use eqb, eqb-eq-true_iff, leb, ltb
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from RattleAssembly.Operands use
+    Address, Operand, Shift, Width, effective, invert, is_negative, low_part, read, shifted,
+    sign_extended, signed_less, size_of, wrap
+from RattleAssembly.State use
+    Flags, Register, Registers, Size, Step, bits, bytes, done, load, only_if, rax, rdx, set_flags,
+    set_general, size64, store, unknown_flags
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, not, true, ◌||◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Contents : Type 0
-Contents = (area index : ℕ) → ℕ
+-- ## Conditions
 
--- One call of some code. The areas are the pointers' in order, then the frame, then the arguments
--- on the stack.
-pub record Job : Type 0 where
-  pub code : List Instruction
-  pub arguments : List Passed
-  pub result : Option Scalar
-  pub entry : Entry
+pub data Condition : Type 0 where
+  equal : Condition
+  not_equal : Condition
+  below : Condition
+  below_or_equal : Condition
+  above : Condition
+  above_or_equal : Condition
+  less : Condition
+  less_or_equal : Condition
+  greater : Condition
+  greater_or_equal : Condition
+  negative : Condition
+  not_negative : Condition
 
-abbrev pub job : List Instruction → List Passed → Option Scalar → Entry → Job
-job code arguments result entry = record {
-  code = code;
-  arguments = arguments;
-  result = result;
-  entry = entry;
+abbrev pub opposite : Option Bool → Option Bool
+opposite (some it) = some (not it)
+opposite none = none
+
+abbrev pub either : Option Bool → Option Bool → Option Bool
+either (some a) (some b) = some (a || b)
+either _ _ = none
+
+abbrev pub test : Condition → Flags → Option Bool
+test equal f = f.zero
+test not_equal f = opposite f.zero
+test below f = f.carry
+test below_or_equal f = either f.carry f.zero
+test above f = opposite (either f.carry f.zero)
+test above_or_equal f = opposite f.carry
+test less f = f.less
+test less_or_equal f = either f.less f.zero
+test greater f = opposite (either f.less f.zero)
+test greater_or_equal f = opposite f.less
+test negative f = f.sign
+test not_negative f = opposite f.sign
+
+abbrev pub if_known : Option Bool → Registers → (Bool → Step) → Step
+if_known (some it) _ rest = rest it
+if_known none s _ = only_if false (done s)
+
+-- ## Arithmetic
+
+pub data Binary : Type 0 where
+  plus : Binary
+  plus_carry : Binary
+  minus : Binary
+  minus_carry : Binary
+  compare : Binary
+  and_bits : Binary
+  or_bits : Binary
+  xor_bits : Binary
+
+abbrev pub flags_of : Size → (result : ℕ) (carry : Option Bool) → Flags
+flags_of size result carry = record unknown_flags {
+  carry = carry;
+  zero = some (eqb result 0);
+  sign = some (is_negative size result);
 }
 
-abbrev pub areas_in : Job → List Area
-areas_in it = areas_of it.entry it.arguments 0
+mod _ (size : Size) (to : Register) (s : Registers) where
+  abbrev pub give : (result : ℕ) (carry : Option Bool) → Step
+  give result carry = done (set_flags (flags_of size result carry) (set_general to result s))
 
-abbrev pub loaded : Size → (index count : ℕ) (elements : ℕ → ℕ) → ℕ
-loaded size index count elements =
-    cond (eqb count 1) (elements index) (joined size count λ k. elements (index + k))
+  abbrev pub give_sum : ℕ → Step
+  give_sum n = give (wrap size n) (some (leb (2 ^ bits size) n))
 
-unfoldable pub stored : Size → (index count value : ℕ) (elements : ℕ → ℕ) → ℕ → ℕ
-stored size index count value elements i =
-    cond (leb index i && ltb i (index + count)) (lane size (i - index) value) (elements i)
+  abbrev pub give_difference : ℕ → ℕ → Step
+  give_difference a b = give (wrap size (a + 2 ^ bits size - b)) (some (ltb a b))
 
-abbrev pub with_area : (area : ℕ) → (ℕ → ℕ) → Contents → Contents
-with_area area elements c k = cond (eqb k area) elements (c k)
+  abbrev pub combine : Binary → ℕ → ℕ → Step
+  combine plus a b = give_sum (a + b)
+  combine plus_carry a b = if_known s.flags.carry s λ c. give_sum (a + (b + cond c 1 0))
+  combine minus a b = give_difference a b
+  combine minus_carry a b = if_known s.flags.carry s λ c. give_difference a (b + cond c 1 0)
+  combine compare a b = done (
+      set_flags
+        (record unknown_flags {
+          carry = some (ltb a b);
+          zero = some (eqb a b);
+          less = some (signed_less size a b);
+        })
+        s)
+  combine and_bits a b = give (bit_and a b) (some false)
+  combine or_bits a b = give (bit_or a b) (some false)
+  combine xor_bits a b = give (bit_xor a b) (some false)
 
-abbrev pub IsAt : Area → (index address size : ℕ) → Type 0
-IsAt it index address size =
-    (address ≡ address_of it index)
-    × index + size / bytes it.size ≤ it.count
-    × (size ≡ bytes it.size * (size / bytes it.size))
+pub data Unary : Type 0 where
+  increment : Unary
+  decrement : Unary
+  negate : Unary
+  complement : Unary
 
--- The author says in which area an access lies, and at which element it starts.
-pub data Access (areas : List Area) (address size : ℕ) (Then : (area index : ℕ) → Type 0)
-    : Type 0 where
-  within : (area index : ℕ)
-      → IsAt (area_at areas area) index address size
-      → Then area index
-      → Access areas address size Then
+abbrev pub change : Size → Register → Registers → Unary → ℕ → Step
+change size to s increment a = give size to s (wrap size (a + 1)) s.flags.carry
+change size to s decrement a = give size to s (wrap size (a + 2 ^ bits size - 1)) s.flags.carry
+change size to s negate a = give_difference size to s 0 a
+change size to s complement a = done (set_general to (invert size a) s)
 
-abbrev pub Needs : List Area → Step → Contents → (Registers → Contents → Type 0) → Type 0
-Needs _ (done s) c Then = Then s c
-Needs areas (only_if holds next) c Then = (holds ≡ true) × Needs areas next c Then
-Needs areas (load address total next) c Then = Access areas address total λ area index.
-    let size = (area_at areas area).size in
-    Needs areas (next (loaded size index (total / bytes size) (c area))) c Then
-Needs areas (store address total value next) c Then = Access areas address total λ area index.
-    let size = (area_at areas area).size in
-    cond (area_at areas area).is_writable
-      (Needs areas next (with_area area (stored size index (total / bytes size) value (c area)) c)
-        Then)
-      ⊥
+-- ## Counting bits
 
-abbrev Shows : List Area → Memory → Contents → Type 0
-Shows areas m c = (k : ℕ) → Holds (area_at areas k) m (c k)
+unfoldable pub ones : (width n : ℕ) → ℕ
+ones zero _ = 0
+ones (suc width) n = n % 2 + ones width (n / 2)
 
-abbrev RunsFrom : Job → List Instruction → Registers → Contents → Type 0
-RunsFrom it rest s c =
-    (m : Memory)
-    → AreApart (areas_in it)
-    → Shows (areas_in it) m c
-    → Runs it.code (rights_to (areas_in it))
-        (λ s m. IsExit it.entry it.arguments it.result s λ k. element (area_at (areas_in it) k) m)
-        rest s m
+unfoldable pub leading_zeros : (width n : ℕ) → ℕ
+leading_zeros zero _ = 0
+leading_zeros (suc width) n = cond (eqb n 0) (suc width) (leading_zeros width (n / 2))
 
-pub record Finishes (it : Job) (rest : List Instruction) (s : Registers) (c : Contents)
-    : Type 0 where
-  runs : RunsFrom it rest s c
+unfoldable pub trailing_zeros : (width n : ℕ) → ℕ
+trailing_zeros zero _ = 0
+trailing_zeros (suc width) n = cond (eqb (n % 2) 0) (1 + trailing_zeros width (n / 2)) 0
 
--- From this label, the code does its job.
-abbrev pub From : Job → (n : ℕ) → Registers → Contents → Type 0
-From it n = Finishes it (after_label n it.code)
+pub data Count : Type 0 where
+  of_ones : Count
+  of_leading_zeros : Count
+  of_trailing_zeros : Count
 
-abbrev pub Branches : Option Bool → (Taken Passed : Type 0) → Type 0
-Branches none _ _ = ⊥
-Branches (some holds) Taken Passed = (holds ≡ true → Taken) × (holds ≡ false → Passed)
+abbrev pub counted : Count → (width n : ℕ) → ℕ
+counted of_ones = ones
+counted of_leading_zeros = leading_zeros
+counted of_trailing_zeros = trailing_zeros
 
--- What is left to show of the code up to the next label.
-abbrev pub Block : Job → List Instruction → Registers → Contents → Type 0
-Block _ [] _ _ = ⊥
-Block it (label _ ∷ rest) s c = Finishes it rest s c
-Block it (jump n ∷ _) s c = From it n s c
-Block it (jump_if condition n ∷ rest) s c =
-    Branches (test condition s.flags) (From it n s c) (Block it rest s c)
-Block it (ret ∷ _) s c = IsExit it.entry it.arguments it.result s c
-Block it (perform operation ∷ rest) s c =
-    Needs (areas_in it) (step_of operation s) c (Block it rest)
+-- ## Picking bits
 
-mod _ (areas : List Area) (area index count : ℕ) (m : Memory) (c : Contents)
-    (shows : Shows areas m c) (fits : index + count ≤ (area_at areas area).count) where
-  abbrev it : Area
-  it = area_at areas area
+-- The bits of `n` under the mask's ones, packed from the lowest.
+unfoldable pub extracted : (width n mask : ℕ) → ℕ
+extracted zero _ _ = 0
+extracted (suc width) n mask =
+    let rest = extracted width (n / 2) (mask / 2) in cond (eqb (mask % 2) 1) (n % 2 + 2 * rest) rest
 
-  loads : read (address_of it index) (bytes it.size * count) m ≡ loaded it.size index count (c area)
-  loads =
-      let many =
-        read-elements it index count m
-        ∙ joined-cong it.size count _ (λ k. c area (index + k))
-            λ k is_in. shows area (index + k) omega in
-      let one : count ≡ 1 → read (address_of it index) (bytes it.size * count) m ≡ c area index =
-        λ is_one.
-          ap (λ n. read (address_of it index) n m) (rw is_one omega) ∙ shows area index omega in
-      grind_qf only (many, one)
+-- The lowest bits of `n`, spread to the mask's ones.
+unfoldable pub deposited : (width n mask : ℕ) → ℕ
+deposited zero _ _ = 0
+deposited (suc width) n mask =
+    cond (eqb (mask % 2) 1) (n % 2 + 2 * deposited width (n / 2) (mask / 2))
+      (2 * deposited width n (mask / 2))
 
-  stores_own : (value : ℕ)
-      → Holds it
-          (written (address_of it index) (bytes it.size * count) value m)
-          (stored it.size index count value (c area))
-  unfolding stored
-  stores_own value i is_in =
-      let cases : (i < index ⊎ index + count ≤ i) ⊎ (index ≤ i × i < index + count) = omega in
-      elim cases [
-        | inl (inl is_below) ↦
-            element-kept it i _ _ value m
-              (λ b is_byte low high. omega (is_before it (i + 1) index omega))
-            ∙ grind_qf only (shows area i is_in, is_below)
-        | inl (inr is_above) ↦
-            element-kept it i _ _ value m (λ b is_byte low high. omega (is_before it _ _ is_above))
-            ∙ grind_qf only (shows area i is_in, is_above)
-        | inr is_inside ↦
-            ap (element it (written (address_of it index) (bytes it.size * count) value m)) omega
-            ∙ element-written it index count (i - index) value m omega
-            ∙ grind_qf only is_inside
-      ]
+pub data Pick : Type 0 where
+  and_not : Pick
+  extract : Pick
+  deposit : Pick
 
-  stores :
-      AreApart areas
-      → it.is_writable ≡ true
-      → (value : ℕ)
-      → Shows areas
-          (written (address_of it index) (bytes it.size * count) value m)
-          (with_area area (stored it.size index count value (c area)) c)
-  stores are_apart is_writable value k i is_in =
-      let cases : (k ≡ area → ⊥) ⊎ (k ≡ area) = omega in
-      elim cases [
-        | inl is_other ↦
-            element-kept (area_at areas k) i _ _ value m (λ b is_byte low high. is_other (
-              are_apart area k _ is_writable (omega (is_before it _ _ fits))
-                (contains (area_at areas k) i 1 b omega omega)))
-            ∙ grind_qf only (shows k i is_in, is_other)
-        | inr is_same ↦
-            let own = stores_own value i (rw (← is_same) is_in) in
-            subst
-              (λ k.
-                element (area_at areas k)
-                  (written (address_of it index) (bytes it.size * count) value m) i
-                ≡ with_area area (stored it.size index count value (c area)) c k i)
-              (sym is_same) (own ∙ rw ((eqb-eq-true_iff area area).1 refl))
-      ]
+abbrev pub pick : Size → Register → Registers → Pick → (n mask : ℕ) → Step
+pick size to s and_not n mask = give size to s (bit_and (invert size n) mask) (some false)
+pick size to s extract n mask = done (set_general to (extracted (bits size) n mask) s)
+pick size to s deposit n mask = done (set_general to (deposited (bits size) n mask) s)
 
-if_true : (holds : Bool) (A : Type 0) → cond holds A ⊥ → (holds ≡ true) × A
-if_true true _ a = (refl, a)
-if_true false _ never = absurd never
+abbrev pub by_lowest_one : (keeps_it : Bool) → Size → ℕ → ℕ
+by_lowest_one true size n = bit_and n (wrap size (2 ^ bits size - n))
+by_lowest_one false _ n = bit_and n (n - 1)
 
-takes : (areas : List Area)
-    → AreApart areas
-    → (step : Step) (m : Memory) (c : Contents) (Then : Registers → Contents → Type 0)
-    → Shows areas m c
-    → Needs areas step c Then
-    → (s' : Registers) × (m' : Memory) × (c' : Contents) × Takes (rights_to areas) step m s' m'
-      × Shows areas m' c'
-      × Then s' c'
-takes areas _ (done s) m c Then shows met = (s, m, c, (refl, refl), shows, met)
-takes areas are_apart (only_if _ next) m c Then shows met =
-    let later = takes areas are_apart next m c Then shows met.1 in
-    (later.0, later.1, later.2, (met.0, later.3), later.4, later.5)
-takes areas are_apart (load address total next) m c Then shows (within area index is_at met) =
-    let it = area_at areas area in
-    let same : read address total m ≡ loaded it.size index (total / bytes it.size) (c area) =
-      (λ i. read (is_at.0 i) (is_at.2 i) m) ∙ loads areas area index _ m c shows is_at.1 in
-    let later = takes areas are_apart (next (read address total m)) m c Then shows (rw same met) in
-    (later.0, later.1, later.2,
-      (λ k is_in. (area, rw is_at.0 (contains it index _ k is_at.1 (omega is_at.2))), later.3),
-      later.4, later.5)
-takes areas are_apart (store address total value next) m c Then shows
-      (within area index is_at met) =
-    let it = area_at areas area in
-    let same : written address total value m
-        ≡ written (address_of it index) (bytes it.size * (total / bytes it.size)) value m =
-      λ i. written (is_at.0 i) (is_at.2 i) value m in
-    let after = with_area area (stored it.size index (total / bytes it.size) value (c area)) c in
-    let later =
-      takes areas are_apart next (written address total value m) after Then
-        (subst (λ m. Shows areas m after) (sym same)
-          (stores areas area index _ m c shows is_at.1 are_apart (if_true it.is_writable _ met).0
-            value))
-        (if_true it.is_writable _ met).1 in
-    (later.0, later.1, later.2,
-      (λ k is_in. (area, rw is_at.0 (contains it index _ k is_at.1 (omega is_at.2)),
-          (if_true it.is_writable _ met).0),
-        later.3),
-      later.4, later.5)
+unfoldable pub reversed : (count n : ℕ) → ℕ
+reversed zero _ = 0
+reversed (suc count) n = n % 256 * 256 ^ count + reversed count (n / 256)
 
-leaves : (entry : Entry) (all : List Area) (m : Memory) (c : Contents)
-    → Shows all m c
-    → (rest : List Passed) (words k : ℕ)
-    → ((i : ℕ) → area_at all (k + i) ≡ area_at (areas_of entry rest words) i)
-    → Leaves c rest k
-    → Leaves (λ k. element (area_at all k) m) rest k
-leaves entry all m c shows [] words k same met = tt
-leaves entry all m c shows (scalar (word _ _) ∷ rest) words k same met =
-    leaves entry all m c shows rest (words + 1) k same met
-leaves entry all m c shows (scalar (float _ _) ∷ rest) words k same met =
-    leaves entry all m c shows rest words k same met
-leaves entry all m c shows (pointer _ _ _ none ∷ rest) words k same met =
-    leaves entry all m c shows rest (words + 1) (k + 1) (λ i. ap (area_at all) omega ∙ same (suc i))
-      met
-leaves entry all m c shows (pointer _ count _ (some _) ∷ rest) words k same met =
-    let counted : (area_at all k).count ≡ count =
-      ap (λ (it : Area). it.count) (ap (area_at all) omega ∙ same 0) in
-    (λ index is_in. shows k index (rw counted is_in) ∙ met.0 index is_in,
-      leaves entry all m c shows rest (words + 1) (k + 1)
-        (λ i. ap (area_at all) omega ∙ same (suc i)) met.1)
+-- ## The operations
 
-decided : (known : Option Bool) (Taken Passed : Type 0)
-    → Branches known Taken Passed
-    → ((known ≡ some true) × Taken) ⊎ ((known ≡ some false) × Passed)
-decided none _ _ never = absurd never
-decided (some true) _ _ both = inl (refl, both.0 refl)
-decided (some false) _ _ both = inr (refl, both.1 refl)
+pub data Scalar : Type 0 where
+  -- It fills the rest of the register with zeros, at any size.
+  move : Size → (to : Register) → Operand → Scalar
+  move_signed : Size → (to : Register) → Operand → Scalar
+  move_if : Condition → Width → (to : Register) → Operand → Scalar
+  move_address : (to : Register) → Address → Scalar
+  put : Size → Address → Register → Scalar
+  -- It writes only the lowest byte.
+  set_if : Condition → Register → Scalar
+  binary : Binary → Width → (to : Register) → Operand → Scalar
+  test_bits : Width → Register → Register → Scalar
+  unary : Unary → Width → Register → Scalar
+  multiply : Width → (to : Register) → Operand → Scalar
+  multiply_rax : Operand → Scalar
+  multiply_rdx : (high low : Register) → Operand → Scalar
+  shift : Shift → Width → Register → (count : ℕ) → Scalar
+  shift_by : Shift → Width → (to : Register) → Operand → (count : Register) → Scalar
+  rotate_right : Width → (to : Register) → Operand → (count : ℕ) → Scalar
+  count_bits : Count → Width → (to : Register) → Operand → Scalar
+  keep_low_bits : Width → (to : Register) → Operand → (count : Register) → Scalar
+  pick_bits : Pick → Width → (to from : Register) (mask : Operand) → Scalar
+  -- It keeps only the lowest one, or all but it.
+  lowest_one : (keeps_it : Bool) → Width → (to : Register) → Operand → Scalar
+  -- The carry is the bit as it was.
+  test_bit : (sets_it : Bool) → Width → (r index : Register) → Scalar
+  reverse_bytes : Width → Register → Scalar
+  compare_part : Size → Register → Operand → Scalar
+  test_constant : Size → Operand → ℕ → Scalar
+  multiply_constant : Width → (to : Register) → Operand → ℕ → Scalar
+  put_constant : Size → Address → ℕ → Scalar
+  -- `binary` on memory, without a carry. Only `compare` leaves flags.
+  update : Binary → Size → Address → Operand → Scalar
+  prefetch : Address → Scalar
 
-runs : (it : Job) (rest : List Instruction) (s : Registers) (c : Contents)
-    → Block it rest s c
-    → RunsFrom it rest s c
-runs it [] s c met m are_apart shows = absurd met
-runs it (label n ∷ _) s c met m are_apart shows = passes (met.runs m are_apart shows)
-runs it (jump n ∷ _) s c met m are_apart shows = jumps (met.runs m are_apart shows)
-runs it (jump_if condition n ∷ rest) s c met m are_apart shows =
-    elim (decided (test condition s.flags) (From it n s c) (Block it rest s c) met) [
-      | inl taken ↦ branches true taken.0 (taken.1.runs m are_apart shows)
-      | inr passed ↦ branches false passed.0 (runs it rest s c passed.1 m are_apart shows)
-    ]
-runs it (ret ∷ _) s c met m are_apart shows = returns (met.0, met.1,
-    leaves it.entry (areas_in it) m c shows it.arguments 0 0 (λ i. ap (area_at (areas_in it)) omega)
-      met.2)
-runs it (perform operation ∷ rest) s c met m are_apart shows =
-    let next = takes (areas_in it) are_apart (step_of operation s) m c (Block it rest) shows met in
-    performs next.0 next.1 next.3 (runs it rest next.0 next.2 next.5 next.1 are_apart next.4)
+abbrev pub spoil_flags : Registers → Step
+spoil_flags s = done (set_flags unknown_flags s)
 
-pub run : {it : Job} {rest : List Instruction} {s : Registers} {c : Contents}
-    → Block it rest s c
-    → Finishes it rest s c
-run met = record { runs = runs _ _ _ _ met }
+abbrev pub set_product : (high low : Register) → ℕ → Registers → Registers
+set_product high low n s = set_general high (n / 2 ^ 64) (set_general low (wrap size64 n) s)
 
-pub begin : {code : List Instruction} {arguments : List Passed} {result : Option Scalar}
-    → float_count arguments ≤ 8
-    → ((entry : Entry)
-        → IsEntry entry arguments
-        → Block
-            (job code arguments result entry)
-            code
-            (registers_at entry)
-            (found_in entry arguments))
-    → Computes code arguments result
-begin {code = code} {arguments = arguments} {result = result} fit met = record {
-  floats_fit = fit;
-  runs = λ entry known.
-      runs (job code arguments result entry) code _ _ (met entry known) entry.memory known.are_apart
-        known.holds;
-}
+abbrev pub rotated : Size → (n count : ℕ) → ℕ
+rotated size n count = n / 2 ^ count + n % 2 ^ count * 2 ^ (bits size - count)
+
+abbrev pub updated : Binary → Size → ℕ → ℕ → ℕ
+updated plus size a b = wrap size (a + b)
+updated minus size a b = wrap size (a + 2 ^ bits size - b)
+updated and_bits _ a b = bit_and a b
+updated or_bits _ a b = bit_or a b
+updated xor_bits _ a b = bit_xor a b
+updated _ _ a _ = a
+
+abbrev pub write_back : Size → Address → Registers → Binary → ℕ → ℕ → Step
+write_back size _ s compare a b = combine size rax s compare a b
+write_back size to s o a b =
+    store (effective to s) (bytes size) (updated o size a b) (spoil_flags s)
+
+abbrev pub with_bit : (sets_it : Bool) → Register → (n index : ℕ) → Registers → Registers
+with_bit true r n index s = set_general r (bit_or n (2 ^ index)) s
+with_bit false _ _ _ s = s
+
+abbrev pub scalar_step : Scalar → Registers → Step
+scalar_step (move size to from) s = read size from s λ n. done (set_general to n s)
+scalar_step (move_signed size to from) s =
+    read size from s λ n. done (set_general to (sign_extended size size64 n) s)
+scalar_step (move_if c w to from) s = read (size_of w) from s λ n.
+    if_known (test c s.flags) s
+      λ holds. done (set_general to (cond holds n (low_part (size_of w) to s)) s)
+scalar_step (move_address to a) s = done (set_general to (effective a s) s)
+scalar_step (put size a from) s = store (effective a s) (bytes size) (low_part size from s) (done s)
+scalar_step (set_if c r) s =
+    if_known (test c s.flags) s
+      λ holds. done (set_general r (s.general r / 256 * 256 + cond holds 1 0) s)
+scalar_step (binary o w to from) s =
+    read (size_of w) from s (combine (size_of w) to s o (low_part (size_of w) to s))
+scalar_step (test_bits w a b) s =
+    let both = bit_and (low_part (size_of w) a s) (low_part (size_of w) b s) in
+    done (set_flags (flags_of (size_of w) both (some false)) s)
+scalar_step (unary o w r) s = change (size_of w) r s o (low_part (size_of w) r s)
+scalar_step (multiply w to from) s =
+    read (size_of w) from s
+      λ n. spoil_flags (set_general to (wrap (size_of w) (low_part (size_of w) to s * n)) s)
+scalar_step (multiply_rax from) s =
+    read size64 from s λ n. spoil_flags (set_product rdx rax (s.general rax * n) s)
+scalar_step (multiply_rdx high low from) s =
+    read size64 from s λ n. done (set_product high low (s.general rdx * n) s)
+scalar_step (shift o w r count) s =
+    spoil_flags (
+      set_general r (shifted o (size_of w) (low_part (size_of w) r s) (count % bits (size_of w))) s)
+scalar_step (shift_by o w to from count) s =
+    read (size_of w) from s
+      λ n. done (set_general to (shifted o (size_of w) n (s.general count % bits (size_of w))) s)
+scalar_step (rotate_right w to from count) s =
+    read (size_of w) from s
+      λ n. done (set_general to (rotated (size_of w) n (count % bits (size_of w))) s)
+scalar_step (keep_low_bits w to from count) s =
+    read (size_of w) from s λ n. spoil_flags (set_general to (n % 2 ^ (s.general count % 256)) s)
+scalar_step (count_bits o w to from) s =
+    read (size_of w) from s λ n. spoil_flags (set_general to (counted o (bits (size_of w)) n) s)
+scalar_step (pick_bits o w to from mask) s =
+    read (size_of w) mask s (pick (size_of w) to s o (low_part (size_of w) from s))
+scalar_step (lowest_one keeps_it w to from) s =
+    read (size_of w) from s λ n. give (size_of w) to s (by_lowest_one keeps_it (size_of w) n) none
+scalar_step (test_bit sets_it w r index) s =
+    let n = low_part (size_of w) r s in
+    let k = s.general index % bits (size_of w) in
+    done (
+      set_flags (record unknown_flags { carry = some (eqb (n / 2 ^ k % 2) 1) })
+        (with_bit sets_it r n k s))
+scalar_step (reverse_bytes w r) s =
+    done (set_general r (reversed (bytes (size_of w)) (low_part (size_of w) r s)) s)
+scalar_step (compare_part size r from) s =
+    read size from s (combine size r s compare (low_part size r s))
+scalar_step (test_constant size from n) s =
+    read size from s λ a. done (set_flags (flags_of size (bit_and a (wrap size n)) (some false)) s)
+scalar_step (multiply_constant w to from n) s =
+    read (size_of w) from s
+      λ a. spoil_flags (set_general to (wrap (size_of w) (a * wrap (size_of w) n)) s)
+scalar_step (put_constant size a n) s = store (effective a s) (bytes size) (wrap size n) (done s)
+scalar_step (update o size a from) s =
+    load (effective a s) (bytes size) λ n. read size from s (write_back size a s o n)
+scalar_step (prefetch _) s = done s

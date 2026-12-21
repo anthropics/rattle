@@ -2,258 +2,379 @@
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Paul Reichert
 -- Modified by Anthropic, 2026-12-13
---
--- ## Definitions
 
-from mathlib.Core.Core use ite-eq_left, ite-eq_right
-from mathlib.Core.Data.Order.Classes use Std-IsLinearPreorder-to_is_preorder
-from mathlib.Core.Data.Order.Lemmas use Std-has_trans_le, Std-refl_le, Std-total_le
-from mathlib.Core.Data.Order.Opposite use
-    Std-OppositeOrderInstances-decidable_le_opposite,
-    Std-OppositeOrderInstances-is_linear_preorder_opposite,
-    Std-OppositeOrderInstances-lawful_order_left_leaning_max_opposite
-use mathlib.Core.Data.Order.Opposite.Le
-use mathlib.Core.Data.Order.Opposite.Max
-from mathlib.Core.Prelude use DecidableLe, id, if◌then◌else◌
-from mathlib.Core.SimpLemmas use ite-cond_congr
+from mathlib.Base.Data use Bool-coded
+from mathlib.Core.Core use and_comm
+from mathlib.Core.Data.Ord.Basic use Ord
+use mathlib.Core.Data.Ord.Basic.Ord
+from mathlib.Core.Data.Order.Classes use
+    Std-IsLinearOrder-to_is_linear_preorder, Std-IsLinearOrder-to_is_partial_order,
+    Std-IsLinearPreorder-to_is_preorder, Std-IsPartialOrder-to_is_preorder
+from mathlib.Core.Data.Order.Lemmas use Std-antisymm_le, Std-has_trans_le, Std-refl_le, Std-total_le
+from mathlib.Core.Prelude use BEq, DecidableLe, DecidableLt
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, Le, Lt, Max, Min, by_em, dec, logic, or_elim, or_inl, or_inr,
-    propext, refl, sym, ≡_mere, ◌<◌, ◌↔◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌
+    Coded, El-encodes, El-mere, Le, Lt, Max, Min, enc, in_eq, in_left, in_right, or_elim, out_eq,
+    propext, refl, ↔_trans, ∨_encodes, ◌<ᵖ◌, ◌<ᵖ⟬◌⟭◌, ◌<◌, ◌<⟬◌⟭◌, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤ᵖ⟬◌⟭◌, ◌≤◌,
+    ◌≤⟬◌⟭◌, ◌⊓◌, ◌⊓⟬◌⟭◌, ◌⊔◌, ◌⊔⟬◌⟭◌
+use std.Logic.Iff
 
-mod Std where
-  pub from mathlib.Core.Core.Std use Associative, Total
+pub mod Std where
+  pub from mathlib.Core.Core.Std use Antisymm, Asymm, Irrefl, Refl, Symm, Total
   pub from mathlib.Core.Data.Order.Classes.Std use
-      IsLinearPreorder, LawfulOrderLeftLeaningMax, LawfulOrderLeftLeaningMin, LawfulOrderLt
+      IsLinearOrder, IsLinearOrder-to_is_partial_order, IsLinearPreorder,
+      IsLinearPreorder-to_is_preorder, IsPartialOrder, IsPartialOrder-to_is_preorder, IsPreorder,
+      LawfulOrderBEq, LawfulOrderInf, LawfulOrderLeftLeaningMax, LawfulOrderLeftLeaningMin,
+      LawfulOrderLt, LawfulOrderMax, LawfulOrderMin, LawfulOrderSup
+  pub from mathlib.Core.Data.Order.ClassesExtra.Std use LawfulOrderOrd
+  pub from mathlib.Core.Data.Order.FactoriesExtra.Std use is_ge-compare, is_le-compare
   pub from mathlib.Core.Data.Order.Lemmas.Std use
-      le_of_not-ge, le_refl, le_trans, max-eq-ite, min-eq-ite, not-le
+      antisymm_le, has_trans_le, le_antisymm, le_refl, le_total, le_trans, refl_le, total_le
 
-  pub mod Associative where
-    pub from mathlib.Core.Core.Std.Associative use intro
+  pub mod Antisymm where
+    pub from mathlib.Core.Core.Std.Antisymm use mk
 
+  pub mod Asymm where
+    pub from mathlib.Core.Core.Std.Asymm use mk
+
+  pub mod Irrefl where
+    pub from mathlib.Core.Core.Std.Irrefl use mk
+
+  pub mod IsLinearOrder where
+    pub from mathlib.Core.Data.Order.Classes.Std.IsLinearOrder use mk, to_is_linear_preorder
+
+  pub mod IsLinearPreorder where
+    pub from mathlib.Core.Data.Order.Classes.Std.IsLinearPreorder use le_total, mk
+
+  pub mod IsPartialOrder where
+    pub from mathlib.Core.Data.Order.Classes.Std.IsPartialOrder use mk
+
+  pub mod IsPreorder where
+    pub from mathlib.Core.Data.Order.Classes.Std.IsPreorder use mk
+
+  pub mod LawfulOrderBEq where
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderBEq use mk
+
+  pub mod LawfulOrderInf where
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderInf use mk
+
+  pub mod LawfulOrderLeftLeaningMax where
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderLeftLeaningMax use mk
+
+  pub mod LawfulOrderLt where
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderLt use mk
+
+  pub mod LawfulOrderMax where
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderMax use mk
+
+  pub mod LawfulOrderMin where
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderMin use mk
+
+  pub mod LawfulOrderOrd where
+    pub from mathlib.Core.Data.Order.ClassesExtra.Std.LawfulOrderOrd use mk
+
+  pub mod LawfulOrderSup where
+    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderSup use mk
+
+  pub mod MaxEqOr where
+    pub from mathlib.Core.Data.Order.Classes.Std.MaxEqOr use mk
+
+  pub mod MinEqOr where
+    pub from mathlib.Core.Data.Order.Classes.Std.MinEqOr use mk
+
+  pub mod Refl where
+    pub from mathlib.Core.Core.Std.Refl use mk
+
+  pub mod Symm where
+    pub from mathlib.Core.Core.Std.Symm use mk
+
+  pub mod Total where
+    pub from mathlib.Core.Core.Std.Total use mk
+
+pub mod Le where
+  -- Inverts an `Le` instance.
+  --
+  -- The result is an `Le α` instance where `a ≤ b` holds when `le` would have
+  -- `b ≤ a` hold.
+  --
+  -- If `le` obeys laws, then `opposite le` obeys the opposite laws. For example, if `le` encodes a
+  -- linear order, then `opposite le` also encodes a linear order.
+  --
+  -- `opposite` can be used to derive maximum operations from minimum operations, since finding the
+  -- minimum in the opposite order is the same as finding the maximum in the original order.
+  unfoldable pub opposite {ℓ} : {α : Type ℓ} (le : Le α) → Le α
+  opposite le = record { le = λ a b. b ≤ᵖ⟬ le ⟭ a }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃le : Le α⦄ where
+    pub opposite_def : opposite le ≡ record { le = λ a b. b ≤ᵖ a }
+    unfolding opposite
+    opposite_def = refl
+
+    pub le-opposite_iff : {a b : α} → a ≤⟬ opposite le ⟭ b ↔ b ≤ a
+    unfolding opposite ◌≤ᵖ◌
+    le-opposite_iff = Iff.rfl
+
+    pub le-opposite_iffᵖ : {a b : α} → a ≤ᵖ⟬ opposite le ⟭ b ≡ b ≤ᵖ a
+    le-opposite_iffᵖ = propext le-opposite_iff
+
+pub mod Lt where
+  -- Inverts an `Lt` instance.
+  --
+  -- The result is an `Lt α` structure where `a < b` holds when `lt` would have `b < a` hold.
+  --
+  -- If `lt` obeys laws, then `opposite lt` obeys the opposite laws.
+  unfoldable pub opposite {ℓ} : {α : Type ℓ} (lt : Lt α) → Lt α
+  opposite lt = record { lt = λ a b. b <ᵖ⟬ lt ⟭ a }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lt : Lt α⦄ where
+    pub opposite_def : opposite lt ≡ record { lt = λ a b. b <ᵖ a }
+    unfolding opposite
+    opposite_def = refl
+
+    pub lt-opposite_iff : {a b : α} → a <⟬ opposite lt ⟭ b ↔ b < a
+    unfolding opposite ◌<ᵖ◌
+    lt-opposite_iff = Iff.rfl
+
+pub mod Min where
+  -- Creates a `Max` structure from a `Min` structure.
+  --
+  -- The result is a `Max α` structure that uses `min.min` as its `max` operation.
+  --
+  -- If `min` obeys laws, then `opposite_max min` obeys the corresponding laws for `Max`.
+  unfoldable pub opposite_max {ℓ} : {α : Type ℓ} (min : Min α) → Max α
+  opposite_max min = record { max = λ a b. a ⊓⟬ min ⟭ b }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃min : Min α⦄ where
+    pub opposite_max_def : opposite_max min ≡ record { max = ◌⊓◌ }
+    unfolding opposite_max
+    opposite_max_def = refl
+
+    pub max-opposite_max : {a b : α} → a ⊔⟬ opposite_max min ⟭ b ≡ a ⊓ b
+    unfolding opposite_max
+    max-opposite_max = refl
+
+pub mod Max where
+  -- Creates a `Min` structure from a `Max` structure.
+  --
+  -- The result is a `Min α` structure that uses `max.max` as its `min` operation.
+  --
+  -- If `max` obeys laws, then `opposite_min max` obeys the corresponding laws for `Min`.
+  unfoldable pub opposite_min {ℓ} : {α : Type ℓ} (max : Max α) → Min α
+  opposite_min max = record { min = λ a b. a ⊔⟬ max ⟭ b }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub opposite_min_def : ⦃min : Max α⦄ → opposite_min min ≡ record { min = ◌⊔◌ }
+    unfolding opposite_min
+    opposite_min_def = refl
+
+    pub min-opposite_min : ⦃max : Max α⦄ {a b : α} → a ⊓⟬ opposite_min max ⟭ b ≡ a ⊔ b
+    unfolding opposite_min
+    min-opposite_min = refl
+
+pub mod Std where
   pub mod OppositeOrderInstances where
-    unfoldable pub from mathlib.Core.Data.Order.Opposite.Std.OppositeOrderInstances use
-        decidable_le_opposite
+    -- This instance is in no set of instances: bring it in by name.
+    instance unfoldable pub decidable_le_opposite {ℓ} :
+        {α : Type ℓ} ⦃i : Le α⦄ ⦃id : DecidableLe α⦄ → DecidableLe α ⦃leα = Le.opposite i⦄
+    unfolding Le.opposite ◌≤ᵖ◌
+    decidable_le_opposite ⦃id⦄ a b = id b a
 
--- Returns either `x` or `y`, the one with the smaller value under `f`.
---
--- If `f x ≤ f y`, it returns `x`, and otherwise returns `y`.
-unfoldable pub min_on {ℓ κ} :
-    {β : Type ℓ} {α : Type κ} ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) (x y : α) → α
-min_on f x y = if f x ≤ᵖ f y then x else y
+    -- This instance is in no set of instances: bring it in by name.
+    instance unfoldable pub decidable_lt_opposite {ℓ} :
+        {α : Type ℓ} ⦃i : Lt α⦄ ⦃id : DecidableLt α⦄ → DecidableLt α ⦃ltα = Lt.opposite i⦄
+    unfolding Lt.opposite ◌<ᵖ◌
+    decidable_lt_opposite ⦃id⦄ a b = id b a
 
--- Returns either `x` or `y`, the one with the greater value under `f`.
---
--- If `f y ≤ f x`, it returns `x`, and otherwise returns `y`.
-unfoldable pub max_on {ℓ κ} :
-    {β : Type ℓ} {α : Type κ} ⦃i : Le β⦄ ⦃dβ : DecidableLe β⦄ (f : α → β) (x y : α) → α
-max_on ⦃i⦄ f x y = min_on ⦃leβ = Le.opposite i⦄ f x y
+    -- This instance is in no set of instances: bring it in by name.
+    instance pub le_refl_opposite {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Le α⦄ ⦃reflα : Refl λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+        → Refl λ (x₁ x₂ : α). x₁ ≤ᵖ⟬ Le.opposite i ⟭ x₂
+    unfolding Le.opposite ◌≤ᵖ◌
+    le_refl_opposite = Refl.mk le_refl
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  -- ## `min_on` Lemmas
+    -- This instance is in no set of instances: bring it in by name.
+    instance pub le_symm_opposite {ℓ} :
+        {α : Type ℓ} ⦃i : Le α⦄ ⦃symmα : Symm λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+        → Symm λ (x₁ x₂ : α). x₁ ≤ᵖ⟬ Le.opposite i ⟭ x₂
+    unfolding Le.opposite ◌≤ᵖ◌
+    le_symm_opposite ⦃symmα⦄ = Symm.mk λ a b. symmα.symm' b a
 
-  pub min_on-id :
-      ⦃minα : Min α⦄ ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMin α⦄
-      {x y : α}
-      → min_on id x y ≡ x ⊓ y
-  unfolding min_on
-  min_on-id = simp Std.min-eq-ite
+    -- This instance is in no set of instances: bring it in by name.
+    instance pub le_antisymm_opposite {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Le α⦄ ⦃antα : Antisymm λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+        → Antisymm λ (x₁ x₂ : α). x₁ ≤ᵖ⟬ Le.opposite i ⟭ x₂
+    unfolding Le.opposite ◌≤ᵖ◌
+    le_antisymm_opposite = Antisymm.mk λ a b hab hba. in_eq (le_antisymm hba hab)
 
-  pub max_on-id :
-      ⦃maxα : Max α⦄ ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMax α⦄
-      {x y : α}
-      → max_on id x y ≡ x ⊔ y
-  unfolding max_on
-  max_on-id ⦃maxα⦄ = simp (min_on-id ⦃minα = Max.opposite_min maxα⦄, Max.min-opposite_min)
+    -- This instance is in no set of instances: bring it in by name.
+    instance pub le_asymm_opposite {ℓ} :
+        {α : Type ℓ} ⦃i : Le α⦄ ⦃asymmα : Asymm λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+        → Asymm λ (x₁ x₂ : α). x₁ ≤ᵖ⟬ Le.opposite i ⟭ x₂
+    unfolding Le.opposite ◌≤ᵖ◌
+    le_asymm_opposite ⦃asymmα⦄ = Asymm.mk λ a b. asymmα.asymm' b a
 
-mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ where
-  mod _ ⦃dβ : DecidableLe β⦄ where
-    pub min_on-eq-or : {f : α → β} {x y : α} → min_on f x y ≡ x ∨₁ min_on f x y ≡ y
-    unfolding min_on
-    min_on-eq-or {f} {x} {y} =
-        by_em (f x ≤ f y) (λ h. or_inl (ite-eq_left h {e = y}))
-          λ n. or_inr (ite-eq_right (λ e. n (dec e)) {t = x})
+    -- This instance is in no set of instances: bring it in by name.
+    instance pub le_total_opposite {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Le α⦄ ⦃totalα : Total λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+        → Total λ (x₁ x₂ : α). x₁ ≤ᵖ⟬ Le.opposite i ⟭ x₂
+    unfolding Le.opposite ◌≤ᵖ◌
+    le_total_opposite = Total.mk λ a b. enc (le_total {a = b} {b = a})
 
-    pub min_on_self : {f : α → β} {x : α} → min_on f x x ≡ x
-    min_on_self {f} {x} =
-        or_elim min_on-eq-or (λ (h : min_on f x x ≡ x). h) λ (h : min_on f x x ≡ x). h
+    -- This instance is in no set of instances: bring it in by name.
+    instance pub le_irrefl_opposite {ℓ} :
+        {α : Type ℓ} ⦃i : Le α⦄ ⦃irrα : Irrefl λ (x₁ x₂ : α). x₁ ≤ᵖ x₂⦄
+        → Irrefl λ (x₁ x₂ : α). x₁ ≤ᵖ⟬ Le.opposite i ⟭ x₂
+    unfolding Le.opposite ◌≤ᵖ◌
+    le_irrefl_opposite ⦃irrα⦄ = Irrefl.mk irrα.irrefl'
 
-    pub min_on-eq_left : {f : α → β} {x y : α} (h : f x ≤ f y) → min_on f x y ≡ x
-    unfolding min_on
-    min_on-eq_left h = simp (ite-eq_left h)
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Le α⦄ where
+      -- This instance is in no set of instances: bring it in by name.
+      instance pub is_preorder_opposite : ⦃preα : IsPreorder α⦄ → IsPreorder α ⦃leα = Le.opposite i⦄
+      unfolding Le.opposite ◌≤ᵖ◌
+      is_preorder_opposite =
+          IsPreorder.mk ⦃leα = Le.opposite i⦄ (le_refl ⦃reflα = refl_le⦄)
+            λ a b c h g. le_trans ⦃transα = has_trans_le⦄ {c = a} g h
 
-    pub min_on-eq_right : {f : α → β} {x y : α} (h : ¬ f x ≤ f y) → min_on f x y ≡ y
-    unfolding min_on
-    min_on-eq_right h = simp (ite-eq_right h)
+      -- This instance is in no set of instances: bring it in by name.
+      instance pub is_partial_order_opposite :
+          ⦃poα : IsPartialOrder α⦄ → IsPartialOrder α ⦃leα = Le.opposite i⦄
+      unfolding Le.opposite ◌≤ᵖ◌
+      is_partial_order_opposite =
+          IsPartialOrder.mk ⦃leα = Le.opposite i⦄
+            ⦃to_is_preorder = is_preorder_opposite ⦃preα = IsPartialOrder-to_is_preorder⦄⦄
+            λ a b h g. in_eq (le_antisymm ⦃antα = antisymm_le⦄ g h)
 
-    pub min_on-eq_right_of_lt :
-        ⦃ltβ : Lt β⦄ ⦃totalβ : Std.Total λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄ ⦃lolβ : Std.LawfulOrderLt β⦄
-        {f : α → β} {x y : α} (h : f y < f x)
-        → min_on f x y ≡ y
-    min_on-eq_right_of_lt h = min_on-eq_right (Std.not-le.1 h)
+      -- This instance is in no set of instances: bring it in by name.
+      instance pub is_linear_preorder_opposite :
+          ⦃lpα : IsLinearPreorder α⦄ → IsLinearPreorder α ⦃leα = Le.opposite i⦄
+      unfolding Le.opposite ◌≤ᵖ◌
+      is_linear_preorder_opposite =
+          IsLinearPreorder.mk ⦃leα = Le.opposite i⦄
+            ⦃to_is_preorder = is_preorder_opposite ⦃preα = IsLinearPreorder-to_is_preorder⦄⦄
+            λ a b. or_elim (le_total ⦃totalα = total_le⦄ {b = b}) in_right in_left
 
-  mod _ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y : α} where
-    pub apply_min_on-le_left : f (min_on f x y) ≤ f x
-    apply_min_on-le_left =
-        by_em (f x ≤ f y) (λ h. rw (min_on-eq_left h) (Std.le_refl _))
-          λ n. rw (min_on-eq_right n) (Std.le_of_not-ge n)
+      -- This instance is in no set of instances: bring it in by name.
+      instance pub is_linear_order_opposite :
+          ⦃loα : IsLinearOrder α⦄ → IsLinearOrder α ⦃leα = Le.opposite i⦄
+      unfolding Le.opposite ◌≤ᵖ◌
+      is_linear_order_opposite =
+          IsLinearOrder.mk ⦃leα = Le.opposite i⦄
+            ⦃to_is_partial_order = is_partial_order_opposite
+              ⦃poα = IsLinearOrder-to_is_partial_order⦄⦄
+            λ a b. enc (IsLinearPreorder.le_total ⦃i = IsLinearOrder.to_is_linear_preorder⦄ b a)
 
-    pub apply_min_on-le_right : f (min_on f x y) ≤ f y
-    apply_min_on-le_right =
-        by_em (f x ≤ f y) (λ h. rw (min_on-eq_left h) h) λ n. rw (min_on-eq_right n) (Std.le_refl _)
+    -- This instance is in no set of instances: bring it in by name.
+    instance pub lawful_order_ord_opposite {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃il : Le α⦄ ⦃io : Ord α⦄ ⦃looα : LawfulOrderOrd α⦄
+        → LawfulOrderOrd α ⦃ordα = Ord.opposite io⦄ ⦃leα = Le.opposite il⦄
+    unfolding Le.opposite ◌≤ᵖ◌
+    lawful_order_ord_opposite ⦃il⦄ ⦃io⦄ =
+        LawfulOrderOrd.mk ⦃ordα = Ord.opposite io⦄ ⦃leα = Le.opposite il⦄
+          (λ a b.
+            (λ e. (is_le-compare {b = a}).0 (out_eq e), λ h. in_eq ((is_le-compare {b = a}).1 h)))
+          λ a b.
+            (λ e. (is_ge-compare {b = a}).0 (out_eq e), λ h. in_eq ((is_ge-compare {b = a}).1 h))
 
-    pub le_apply_min_on_iff : {b : β} → b ≤ f (min_on f x y) ↔ b ≤ f x × b ≤ f y
-    le_apply_min_on_iff =
-        (λ h. (Std.le_trans h apply_min_on-le_left, Std.le_trans h apply_min_on-le_right),
-          λ h.
-            or_elim min_on-eq-or (λ (h' : min_on f x y ≡ x). rw h' h.0)
-              λ (h' : min_on f x y ≡ y). rw h' h.1)
+    mod _ {ℓ} {α : Type ℓ} ⦃il : Le α⦄ where
+      -- This instance is in no set of instances: bring it in by name.
+      instance pub lawful_order_lt_opposite : ⦃it : Lt α⦄ ⦃lolα : LawfulOrderLt α⦄
+          → LawfulOrderLt α ⦃ltα = Lt.opposite it⦄ ⦃leα = Le.opposite il⦄
+      unfolding Le.opposite Lt.opposite ◌<ᵖ◌ ◌≤ᵖ◌
+      lawful_order_lt_opposite ⦃it⦄ ⦃lolα⦄ =
+          LawfulOrderLt.mk ⦃ltα = Lt.opposite it⦄ ⦃leα = Le.opposite il⦄ λ a b. lolα.lt_iff' b a
 
-    pub min_on_assoc : {z : α} → min_on f (min_on f x y) z ≡ min_on f x (min_on f y z)
-    min_on_assoc {z} =
-        by_em (f x ≤ f y)
-          (λ hxy.
-            by_em (f y ≤ f z)
-              (λ hyz. rw (min_on-eq_left hxy, min_on-eq_left hyz,
-                min_on-eq_left (Std.le_trans hxy hyz), min_on-eq_left hxy))
-              λ nyz. rw (min_on-eq_left hxy, min_on-eq_right nyz))
-          λ nxy.
-            by_em (f y ≤ f z)
-              (λ hyz. rw (min_on-eq_right nxy, min_on-eq_left hyz, min_on-eq_right nxy))
-              λ nyz. rw (min_on-eq_right nxy, min_on-eq_right nyz,
-                min_on-eq_right λ hxz. nxy (Std.le_trans hxz (Std.le_of_not-ge nyz)))
+      pub lawful_order_beq_opposite :
+          ⦃ib : BEq α⦄ ⦃lobeα : LawfulOrderBEq α⦄ → LawfulOrderBEq α ⦃leα = Le.opposite il⦄
+      unfolding Le.opposite ◌≤ᵖ◌
+      lawful_order_beq_opposite ⦃lobeα⦄ =
+          LawfulOrderBEq.mk ⦃leα = Le.opposite il⦄
+            λ a b. ↔_trans (lobeα.beq_iff_le_and_ge' a b) and_comm
 
-  instance pub associative_min_on_of_is_linear_preorder :
-      {dβ : DecidableLe β} ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β}
-      → Std.Associative (min_on ⦃dβ = dβ⦄ f)
-  associative_min_on_of_is_linear_preorder = Std.Associative.intro λ a b c. min_on_assoc ⦃dβ = _⦄
+      -- This instance is in no set of instances: bring it in by name.
+      instance pub lawful_order_inf_opposite : ⦃im : Min α⦄ ⦃loα : LawfulOrderInf α⦄
+          → LawfulOrderSup α ⦃maxα = Min.opposite_max im⦄ ⦃leα = Le.opposite il⦄
+      unfolding Le.opposite Min.opposite_max ◌≤ᵖ◌
+      lawful_order_inf_opposite ⦃im⦄ ⦃loα⦄ =
+          LawfulOrderSup.mk ⦃maxα = Min.opposite_max im⦄ ⦃leα = Le.opposite il⦄
+            λ a b c. loα.le_min_iff' c a b
 
-  pub min_apply :
-      ⦃dβ : DecidableLe β⦄ ⦃minβ : Min β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMin β⦄ {f : α → β}
-      {x y : α}
-      → f x ⊓ f y ≡ f (min_on f x y)
-  min_apply {f} {x} {y} =
-      by_em (f x ≤ f y) (λ h. rw (Std.min-eq-ite, ite-eq_left h, min_on-eq_left h))
-        λ n. rw (Std.min-eq-ite, ite-eq_right n, min_on-eq_right n)
+      pub lawful_order_min_opposite : ⦃im : Min α⦄ ⦃lomα : LawfulOrderMin α⦄
+          → LawfulOrderMax α ⦃maxα = Min.opposite_max im⦄ ⦃leα = Le.opposite il⦄
+      unfolding Le.opposite Min.opposite_max ◌≤ᵖ◌
+      lawful_order_min_opposite ⦃im⦄ ⦃lomα⦄ =
+          LawfulOrderMax.mk ⦃maxα = Min.opposite_max im⦄ ⦃leα = Le.opposite il⦄
+            ⦃to_max_eq_or = MaxEqOr.mk ⦃maxα = Min.opposite_max im⦄ lomα.to_min_eq_or.min_eq_or'⦄
+            ⦃to_lawful_order_sup = LawfulOrderSup.mk ⦃maxα = Min.opposite_max im⦄
+              ⦃leα = Le.opposite il⦄ λ a b c. lomα.to_lawful_order_inf.le_min_iff' c a b⦄
 
-  pub min_on-eq-ite :
-      ⦃dβ : DecidableLe β⦄ {f : α → β} {a b : α} → min_on f a b ≡ (if f a ≤ᵖ f b then a else b)
-  unfolding min_on
-  min_on-eq-ite = refl
+      pub lawful_order_sup_opposite : ⦃im : Max α⦄ ⦃loα : LawfulOrderSup α⦄
+          → LawfulOrderInf α ⦃minα = Max.opposite_min im⦄ ⦃leα = Le.opposite il⦄
+      unfolding Le.opposite Max.opposite_min ◌≤ᵖ◌
+      lawful_order_sup_opposite ⦃im⦄ ⦃loα⦄ =
+          LawfulOrderInf.mk ⦃minα = Max.opposite_min im⦄ ⦃leα = Le.opposite il⦄
+            λ a b c. loα.max_le_iff' b c a
 
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-  pub min_on-eq-min :
-      ⦃minα : Min α⦄ ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMin α⦄
-      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {a b : α} (hf : f a ≤ f b ↔ a ≤ b)
-      → min_on f a b ≡ a ⊓ b
-  min_on-eq-min hf = rw (min_on-eq-ite, ite-cond_congr (propext hf), Std.min-eq-ite)
+      -- This instance is in no set of instances: bring it in by name.
+      instance pub lawful_order_max_opposite : ⦃im : Max α⦄ ⦃lomα : LawfulOrderMax α⦄
+          → LawfulOrderMin α ⦃minα = Max.opposite_min im⦄ ⦃leα = Le.opposite il⦄
+      unfolding Max.opposite_min
+      lawful_order_max_opposite ⦃im⦄ ⦃lomα⦄ =
+          LawfulOrderMin.mk ⦃minα = Max.opposite_min im⦄ ⦃leα = Le.opposite il⦄
+            ⦃to_min_eq_or = MinEqOr.mk ⦃minα = Max.opposite_min im⦄ lomα.to_max_eq_or.max_eq_or'⦄
+            ⦃to_lawful_order_inf = lawful_order_sup_opposite ⦃loα = lomα.to_lawful_order_sup⦄⦄
 
-  pub min_apply_eq-min :
-      ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃minα : Min α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMin α⦄
-      ⦃minβ : Min β⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMin β⦄
-      (f : α → β) {a b : α} (hf : f a ≤ f b ↔ a ≤ b)
-      → f a ⊓ f b ≡ f (a ⊓ b)
-  min_apply_eq-min f hf = rw (min_apply {f = f}, min_on-eq-min hf)
+      pub lawful_order_left_leaning_min_opposite :
+          ⦃im : Min α⦄ ⦃lollmα : LawfulOrderLeftLeaningMin α⦄
+          → LawfulOrderLeftLeaningMax α ⦃maxα = Min.opposite_max im⦄ ⦃leα = Le.opposite il⦄
+      unfolding Le.opposite Min.opposite_max ◌≤ᵖ◌
+      lawful_order_left_leaning_min_opposite ⦃im⦄ ⦃lollmα⦄ =
+          LawfulOrderLeftLeaningMax.mk ⦃maxα = Min.opposite_max im⦄ ⦃leα = Le.opposite il⦄
+            lollmα.min_eq_left' lollmα.min_eq_right'
 
--- ## `max_on` Lemmas
+      -- This instance is in no set of instances: bring it in by name.
+      instance pub lawful_order_left_leaning_max_opposite :
+          ⦃im : Max α⦄ ⦃lollmα : LawfulOrderLeftLeaningMax α⦄
+          → LawfulOrderLeftLeaningMin α ⦃minα = Max.opposite_min im⦄ ⦃leα = Le.opposite il⦄
+      unfolding Le.opposite Max.opposite_min ◌≤ᵖ◌
+      lawful_order_left_leaning_max_opposite ⦃lollmα⦄ = record {
+        min_eq_left' = lollmα.max_eq_left';
+        min_eq_right' = lollmα.max_eq_right';
+      }
 
-pub max_on-eq-min_on {ℓ κ} :
-    {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃le : Le β⦄ ⦃dβ : DecidableLe β⦄
-    {f : α → β} {x y : α}
-    → max_on f x y ≡ min_on ⦃leβ = Le.opposite le⦄ f x y
-unfolding max_on
-max_on-eq-min_on = refl
+  from OppositeOrderInstances use
+      decidable_le_opposite as OppositeOrderInstances-decidable_le_opposite,
+      decidable_lt_opposite as OppositeOrderInstances-decidable_lt_opposite,
+      le_refl_opposite as OppositeOrderInstances-le_refl_opposite,
+      le_symm_opposite as OppositeOrderInstances-le_symm_opposite,
+      le_antisymm_opposite as OppositeOrderInstances-le_antisymm_opposite,
+      le_asymm_opposite as OppositeOrderInstances-le_asymm_opposite,
+      le_total_opposite as OppositeOrderInstances-le_total_opposite,
+      le_irrefl_opposite as OppositeOrderInstances-le_irrefl_opposite,
+      is_preorder_opposite as OppositeOrderInstances-is_preorder_opposite,
+      is_partial_order_opposite as OppositeOrderInstances-is_partial_order_opposite,
+      is_linear_preorder_opposite as OppositeOrderInstances-is_linear_preorder_opposite,
+      is_linear_order_opposite as OppositeOrderInstances-is_linear_order_opposite,
+      lawful_order_ord_opposite as OppositeOrderInstances-lawful_order_ord_opposite,
+      lawful_order_lt_opposite as OppositeOrderInstances-lawful_order_lt_opposite,
+      lawful_order_inf_opposite as OppositeOrderInstances-lawful_order_inf_opposite,
+      lawful_order_max_opposite as OppositeOrderInstances-lawful_order_max_opposite,
+      lawful_order_left_leaning_max_opposite as OppositeOrderInstances-lawful_order_left_leaning_max_opposite
 
-pub max_on-eq-or {ℓ κ} :
-    {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄
-    {f : α → β} {x y : α}
-    → max_on f x y ≡ x ∨₁ max_on f x y ≡ y
-unfolding max_on
-max_on-eq-or = simp (min_on-eq-or, logic) tt
-
-mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-  pub max_on_self : ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {x : α} → max_on f x x ≡ x
-  unfolding max_on
-  max_on_self = simp min_on_self
-
-  pub max_on-eq_left :
-      ⦃le : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {x y : α} (h : f y ≤ f x) → max_on f x y ≡ x
-  max_on-eq_left h = rw max_on-eq-min_on (min_on-eq_left ⦃leβ = _⦄ (Le.le-opposite_iff.1 h))
-
-  pub max_on-eq_right :
-      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {x y : α} (h : ¬ f y ≤ f x) → max_on f x y ≡ y
-  max_on-eq_right h =
-      rw max_on-eq-min_on (min_on-eq_right ⦃leβ = _⦄ λ g. h (Le.le-opposite_iff.0 g))
-
-  pub max_on-eq_right_of_lt :
-      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃ltβ : Lt β⦄ ⦃totalβ : Std.Total λ (x₁ x₂ : β). x₁ ≤ᵖ x₂⦄
-      ⦃lolβ : Std.LawfulOrderLt β⦄ {f : α → β} {x y : α} (h : f x < f y)
-      → max_on f x y ≡ y
-  max_on-eq_right_of_lt h = max_on-eq_right (Std.not-le.1 h)
-
-  pub left_le_apply_max_on :
-      ⦃le : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y : α}
-      → f x ≤ f (max_on f x y)
-  left_le_apply_max_on {f} {x} {y} =
-      by_em (f y ≤ f x) (λ h. rw (max_on-eq_left h) (Std.le_refl _))
-        λ n. rw (max_on-eq_right n) (Std.le_of_not-ge n)
-
-  pub right_le_apply_max_on :
-      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y : α}
-      → f y ≤ f (max_on f x y)
-  right_le_apply_max_on {f} {x} {y} =
-      by_em (f y ≤ f x) (λ h. rw (max_on-eq_left h) h) λ n. rw (max_on-eq_right n) (Std.le_refl _)
-
-  pub apply_max_on-le_iff :
-      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y : α} {b : β}
-      → f (max_on f x y) ≤ b ↔ f x ≤ b × f y ≤ b
-  apply_max_on-le_iff {f} {x} {y} =
-      by_em (f y ≤ f x) (λ h. rw (max_on-eq_left h) (λ a. (a, Std.le_trans h a), λ p. p.0))
-        λ n. rw (max_on-eq_right n) (λ a. (Std.le_trans (Std.le_of_not-ge n) a, a), λ p. p.1)
-
-  pub max_on_assoc :
-      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β} {x y z : α}
-      → max_on f (max_on f x y) z ≡ max_on f x (max_on f y z)
-  unfolding max_on
-  max_on_assoc = min_on_assoc ⦃leβ = _⦄
-
-  instance pub associative_max_on_of_is_linear_preorder :
-      ⦃leβ : Le β⦄ {dβ : DecidableLe β} ⦃lpβ : Std.IsLinearPreorder β⦄ {f : α → β}
-      → Std.Associative (max_on ⦃dβ = dβ⦄ f)
-  associative_max_on_of_is_linear_preorder = Std.Associative.intro λ a b c. max_on_assoc ⦃dβ = _⦄
-
-  pub max_apply :
-      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃maxβ : Max β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMax β⦄
-      {f : α → β} {x y : α}
-      → f x ⊔ f y ≡ f (max_on f x y)
-  unfolding max_on
-  max_apply ⦃leβ⦄ ⦃maxβ⦄ {f} {x} {y} =
-      rw Max.min-opposite_min at
-        (min_apply ⦃leβ = Le.opposite leβ⦄ ⦃minβ = Max.opposite_min maxβ⦄ {f = f} {x = x} {y = y})
-
-  pub apply_max_on :
-      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃maxβ : Max β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMax β⦄
-      {f : α → β} {x y : α}
-      → f (max_on f x y) ≡ f x ⊔ f y
-  apply_max_on {f} = sym (max_apply {f = f})
-
-  pub max_on-eq-ite : ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {a b : α}
-      → max_on f a b ≡ (if f b ≤ᵖ f a then a else b)
-  unfolding Std.OppositeOrderInstances.decidable_le_opposite max_on min_on
-  max_on-eq-ite = refl
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-  pub max_on-eq-max :
-      ⦃maxα : Max α⦄ ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMax α⦄
-      ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ {f : α → β} {a b : α} (hf : f b ≤ f a ↔ b ≤ a)
-      → max_on f a b ≡ a ⊔ b
-  max_on-eq-max hf = rw (max_on-eq-ite, ite-cond_congr (propext hf), Std.max-eq-ite)
-
-  pub max_apply_eq-max :
-      ⦃leα : Le α⦄ ⦃dα : DecidableLe α⦄ ⦃maxα : Max α⦄ ⦃lollmα : Std.LawfulOrderLeftLeaningMax α⦄
-      ⦃maxβ : Max β⦄ ⦃leβ : Le β⦄ ⦃dβ : DecidableLe β⦄ ⦃lollmβ : Std.LawfulOrderLeftLeaningMax β⦄
-      (f : α → β) {a b : α} (hf : f b ≤ f a ↔ b ≤ a)
-      → f a ⊔ f b ≡ f (a ⊔ b)
-  max_apply_eq-max f hf = rw (max_apply {f = f}, max_on-eq-max hf)
-
--- ── rulesets
-pub ruleset simps = (min_on_self, max_on_self)
+unfoldable pub from Std.OppositeOrderInstances use
+    decidable_le_opposite as Std-OppositeOrderInstances-decidable_le_opposite,
+    decidable_lt_opposite as Std-OppositeOrderInstances-decidable_lt_opposite
+pub from Std.OppositeOrderInstances use
+    le_refl_opposite as Std-OppositeOrderInstances-le_refl_opposite,
+    le_symm_opposite as Std-OppositeOrderInstances-le_symm_opposite,
+    le_antisymm_opposite as Std-OppositeOrderInstances-le_antisymm_opposite,
+    le_asymm_opposite as Std-OppositeOrderInstances-le_asymm_opposite,
+    le_total_opposite as Std-OppositeOrderInstances-le_total_opposite,
+    le_irrefl_opposite as Std-OppositeOrderInstances-le_irrefl_opposite,
+    is_preorder_opposite as Std-OppositeOrderInstances-is_preorder_opposite,
+    is_partial_order_opposite as Std-OppositeOrderInstances-is_partial_order_opposite,
+    is_linear_preorder_opposite as Std-OppositeOrderInstances-is_linear_preorder_opposite,
+    is_linear_order_opposite as Std-OppositeOrderInstances-is_linear_order_opposite,
+    lawful_order_ord_opposite as Std-OppositeOrderInstances-lawful_order_ord_opposite,
+    lawful_order_lt_opposite as Std-OppositeOrderInstances-lawful_order_lt_opposite,
+    lawful_order_inf_opposite as Std-OppositeOrderInstances-lawful_order_inf_opposite,
+    lawful_order_max_opposite as Std-OppositeOrderInstances-lawful_order_max_opposite,
+    lawful_order_left_leaning_max_opposite as Std-OppositeOrderInstances-lawful_order_left_leaning_max_opposite

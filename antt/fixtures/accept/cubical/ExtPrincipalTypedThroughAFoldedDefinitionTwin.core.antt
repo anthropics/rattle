@@ -1,12 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): the principal's type is a definition W applied, which unfolds to a path type; the two arguments of W are equal by the unit type's η under the shared head.
--- (It has no false twin: no text writes other ends after the dimension.)
+-- What a stuck form takes from its principal's type (docs/soundness-ledger.md, I6): f x @ i against f y @ i, the arguments equal only by the unit type's η; the ends are g x and g y.
+-- Twin of reject/cubical/ExtPrincipalsEqualByUnitEta.core.antt.
 
-W : (A : Type 0) (g : {} → A) → {} → Type 0
-W = λ A g u. Path A (g u) (g u)
-
-row : (A : Type 0) (g : {} → A) (f : (u : {}) → W A g u) (x y : {}) (i : 𝕀) →
+row : (A : Type 0) (g h : {} → A) (f : (u : {}) → Path A (g u) (h u)) (x y : {}) (i : 𝕀) →
   Path A (f x @ i) (f y @ i)
-row = λ A g f x y (i : 𝕀). ⟨_⟩ f x @ i
+row = λ A g h f x y (i : 𝕀). ⟨_⟩ f x @ i

@@ -2,115 +2,148 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Closed {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Constants {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.mir.specs.Items use impl_of
+from Rattle.mir.specs.Meaning use impl_constant_of
 use Rattle.specializer.crate.needs {𝓁} as goal
-from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
-from Rattle.specializer.specs.Lemmas.Policy.Shopping use same_questions, terms_stay
-from Rattle.specializer.specs.Lemmas.Terms.Changing use quietly
-from Rattle.specializer.specs.Lemmas.Terms.Growing use
-    grows_trans, head_at, stays, steps_then, steps_to, table_after
-from Rattle.specializer.specs.Lemmas.Terms.Kinds use function_is_callee
-from Rattle.specializer.specs.Lemmas.Terms.Lists use found
-from native.List use drop_left
+from Rattle.specializer.specs.Internal.Terms.Meaning use as_value, closed
+from Rattle.specializer.specs.Lemmas.Terms.Constants use argument_value, witness_parts
+from Rattle.specializer.specs.Lemmas.Terms.Growing use head_at
+from Rattle.specializer.specs.Lemmas.Terms.Kinds use function_means
+from Rattle.specializer.specs.Lemmas.Terms.Lists use found, in_at, mapped_at
+from Rattle.specializer.specs.Lemmas.Terms.Meanings use as_valued
+from Rattle.specializer.specs.Lemmas.Terms.Reading use scalar_means
+from Rattle.specializer.specs.Lemmas.Terms.Writing use const_parts
+from RattleDenotation.Constants use constant_of
+from RattleLanguage.Options use bind, is_some
+from RattleLemmas.Proofs.Rules use elements
+from RattleMirOptimizer.Proofs.Constants use is_forwarded, is_in_static, is_number
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl
+from std.Option use some
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
-pub terms-closed-answer-value-value-requires : goal.terms-closed-answer-value-value-requires-goal
-terms-closed-answer-value-value-requires known = (known.term_for-open.ensures.is_term,
-    rw known.environment-environment.ensures.value
-      (omega only (known.requires.question.instance, known.term_for-open.ensures.more)),
-    table_after known.term_for-open.ensures.steps known.requires.table)
+pub terms-constants-argument-returns-clause-is :
+    goal.terms-constants-argument-returns-clause-is-goal
+terms-constants-argument-returns-clause-is known = grind (usual, elements)
 
-pub terms-closed-answer-returns-then-value-eq4294967295-clause-steps :
-    goal.terms-closed-answer-returns-then-value-eq4294967295-clause-steps-goal
-terms-closed-answer-returns-then-value-eq4294967295-clause-steps known =
-    rw (ended_at known.args.terms known.end-terms) (record {
-      at = λ declarations table.
-          let (built, builds, _) = known.term_for-open.ensures.steps.at declarations table in
-          let (evaluated, evaluates, _) = known.value-value.ensures.steps.at declarations built (
-            rw known.environment-environment.ensures.value
-              (omega only (known.requires.question.instance, known.term_for-open.ensures.more))) in
-          (evaluated, grows_trans builds evaluates, tt);
-    })
-
-pub terms-closed-answer-as_instance-requires-clause-table :
-    goal.terms-closed-answer-as_instance-requires-clause-table-goal
-terms-closed-answer-as_instance-requires-clause-table known =
-    let (declarations, table) =
-      table_after known.term_for-open.ensures.steps known.requires.table in
-    let (evaluated, _, _) = known.value-value.ensures.steps.at declarations table (
-      rw known.environment-environment.ensures.value
-        (omega only (known.requires.question.instance, known.term_for-open.ensures.more))) in
-    table_after known.member_counts-counts.ensures.steps (declarations, evaluated)
-
-pub terms-closed-answer-returns-clause-steps : goal.terms-closed-answer-returns-clause-steps-goal
-terms-closed-answer-returns-clause-steps known = record {
-  at = λ declarations table.
-      let (built, builds, _) = known.term_for-open.ensures.steps.at declarations table in
-      let (evaluated, evaluates, _) = known.value-value.ensures.steps.at declarations built (
-        rw known.environment-environment.ensures.value
-          (omega only (known.requires.question.instance, known.term_for-open.ensures.more))) in
-      let (counted, counts, _) =
-        known.member_counts-counts.ensures.steps.at declarations evaluated in
-      let (last, checks, is_instance) = known.as_instance.ensures.steps.at declarations counted in
-      (last, grows_trans (grows_trans builds evaluates) (grows_trans counts checks), is_instance);
-}
-
-pub terms-closed-answer-returns-clause-held : goal.terms-closed-answer-returns-clause-held-goal
-terms-closed-answer-returns-clause-held known =
-    let built = known.term_for-open.ensures.more in
-    let evaluated = known.value-value.ensures.more.0 in
-    let counted = known.member_counts-counts.ensures.more in
-    let last = known.as_instance.ensures.more in
-    known.add_members.ensures.held _
-      (terms_stay (same_questions _) (omega only (built, evaluated, counted, last))
-          known.requires.held,
-        omega only (known.value-value.ensures.is_term grind_qf, counted, last),
-        omega only (known.requires.question.instance, built, evaluated, counted, last))
-
-pub terms-closed-applied-intern-requires-clause-terms :
-    goal.terms-closed-applied-intern-requires-clause-terms-goal
-terms-closed-applied-intern-requires-clause-terms known =
-    rw (known.push_all.ensures.value, known.len-start.ensures.value,
-        drop_left known.args.terms.old.pending _)
-      known.requires.terms
-
-pub terms-closed-applied-returns-clause-steps : goal.terms-closed-applied-returns-clause-steps-goal
-terms-closed-applied-returns-clause-steps known =
-    rw (ended_at known.args.terms known.end-terms)
-      (quietly _ _ _ _ refl known.intern.ensures.steps refl λ _ _ _. tt)
-
-pub terms-closed-as_instance-returns-clause-steps :
-    goal.terms-closed-as_instance-returns-clause-steps-goal
-terms-closed-as_instance-returns-clause-steps known = elim known.match-kind.branch [
-  | inl way ↦
-      rw (ended_at known.args.terms known.end-terms, way.value-is)
-        (steps_to known.is_usable.ensures.steps λ _ _ table _ usable.
-          let terms = known.borrow-is_usable.new in
-          let place =
-            head_at terms known.args.term
-              (found terms.nodes known.args.term known.known.ensures.value) in
-          ((_, place, way.in-Function.is),
-            function_is_callee known.args.term table.is_graph (_, place, way.in-Function.is)
-              (usable known.if-not-is_usable.is).0.means))
-  | inr way ↦
-      rw (ended_at known.args.terms known.end-terms, way.value-is)
-        (steps_to known.is_usable.ensures.steps λ _ _ _ _ _. tt)
+pub terms-constants-is_scalar_at-returns : goal.terms-constants-is_scalar_at-returns-goal
+terms-constants-is_scalar_at-returns known = elim known.match-argument.branch [
+  | inl way ↦ rw way.value-is λ is. rw known.in-Term.is (record {
+    within = λ _ callee _ own table has_callee grows there.
+        let terms = known.args.terms.now in
+        let argument = (rw way.in-Some.is at known.argument.ensures).is in
+        let (_, bound, _) =
+          function_means terms known.args.instance argument.node table argument.has_node
+            has_callee in
+        let (_, place, has_value) = argument_value terms argument bound in
+        let same : way.in-Some.field-0 ≡ known.args.scalar = grind_qf only is in
+        ap (λ found. bind found λ it. it)
+          (grows known.in-Term.field-0 _
+            (mapped_at some callee.generic_args known.in-Term.field-0 place))
+        ∙ sym (rw same at has_value)
+        ∙ ap (λ meant. bind meant as_value) (scalar_means terms table closed _ own there).1
+        ∙ as_valued _;
+  })
+  | inr way ↦ grind_qf
 ]
 
-pub terms-closed-member_counts-returns-else-kind-clause-steps :
-    goal.terms-closed-member_counts-returns-else-kind-clause-steps-goal
-terms-closed-member_counts-returns-else-kind-clause-steps known =
-    rw (ended_at known.args.terms known.end-terms) (stays _ λ _ _. tt)
+pub terms-constants-look_up-item-requires : goal.terms-constants-look_up-item-requires-goal
+terms-constants-look_up-item-requires known =
+    let terms = known.args.terms.now in
+    (known.ranges.terms-invariant.placed _
+        (in_at terms.nodes _ (found terms.nodes _ known.known-node.ensures.value))).has_item
+      (rw known.in-Impl.is)
 
-pub terms-closed-term_for-returns-clause-steps :
-    goal.terms-closed-term_for-returns-clause-steps-goal
-terms-closed-term_for-returns-clause-steps known = elim known.match-head.branch [
-  | inl way ↦ rw (ended_at known.args.terms way.end-terms) (stays _ λ _ _. tt)
-  | inr (inl way) ↦ steps_then way.item-item.ensures.steps way.applied.ensures.steps λ _ _ _ _ _. tt
-  | inr (inr (inl way)) ↦ grind_qf
-  | inr (inr (inr (inl way))) ↦ grind_qf
-  | inr (inr (inr (inr way))) ↦ rw (ended_at known.args.terms way.end-terms) (stays _ λ _ _. tt)
+pub terms-constants-look_up-returns-clause-leads :
+    goal.terms-constants-look_up-returns-clause-leads-goal
+terms-constants-look_up-returns-clause-leads known = elim known.match-constant.branch [
+  | inl way ↦ rw way.value-is (record {
+    is_found = λ declarations table has_value.
+        let terms = known.args.terms.now in
+        let wanted = known.args.wanted in
+        let impl = known.in-Impl-declaration.field-0 in
+        let (values, bound, is) =
+          witness_parts terms wanted.witness known.item.result known.known-node.result table
+            (found terms.nodes _ known.known-node.ensures.value) known.in-Impl.is
+            (found terms.items _ known.item.ensures.value) has_value in
+        let (has_id, has) =
+          (rw known.in_ok-item.is at known.item-item.ensures.value) declarations table.lists in
+        let declared : declarations.impls known.item.result ≡ some (impl_of impl) =
+          rw (has_id, sym known.declaration-found.ensures.value ∙ known.in-Impl-declaration.is) at
+            has.declares in
+        let at_witness =
+          ap (λ it. bind it λ own. constant_of declarations own wanted.trait_id wanted.index) is in
+        let entry = mapped_at impl_constant_of impl.constants wanted.index (
+          found impl.constants _ (
+            rw (known.clone.ensures.value, way.in-InStatic.is) at
+              (rw known.in_ok-constant.is at known.nth-constant.ensures.value))) in
+        at_witness
+        ∙ is_in_static declarations _ values _ wanted.trait_id wanted.index declared cc _ entry;
+    is_word = tt;
+  })
+  | inr (inl way) ↦ rw way.value-is (record {
+    is_found = λ declarations table has_value.
+        let terms = known.args.terms.now in
+        let wanted = known.args.wanted in
+        let impl = known.in-Impl-declaration.field-0 in
+        let (values, bound, is) =
+          witness_parts terms wanted.witness known.item.result known.known-node.result table
+            (found terms.nodes _ known.known-node.ensures.value) known.in-Impl.is
+            (found terms.items _ known.item.ensures.value) has_value in
+        let (has_id, has) =
+          (rw known.in_ok-item.is at known.item-item.ensures.value) declarations table.lists in
+        let declared : declarations.impls known.item.result ≡ some (impl_of impl) =
+          rw (has_id, sym known.declaration-found.ensures.value ∙ known.in-Impl-declaration.is) at
+            has.declares in
+        let at_witness =
+          ap (λ it. bind it λ own. constant_of declarations own wanted.trait_id wanted.index) is in
+        let entry = mapped_at impl_constant_of impl.constants wanted.index (
+          found impl.constants _ (
+            rw (known.clone.ensures.value, way.in-ConstParameter.is) at
+              (rw known.in_ok-constant.is at known.nth-constant.ensures.value))) in
+        let term = way.in_ok-term.field-0 in
+        let (value, place, has_number) =
+          argument_value terms (rw way.in_ok-term.is at way.argument-term.ensures).is bound in
+        let (number, is_number_value) =
+          const_parts table.is_graph term _
+            (head_at terms term (found terms.nodes _ way.known.ensures.value)) value has_number
+            way.in-Const.is in
+        let same =
+          way.number.ensures.value declarations number table (rw (← is_number_value) has_number) in
+        at_witness
+        ∙ is_number declarations _ values _ wanted.trait_id wanted.index declared cc _ _ entry
+            (rw (same, ← is_number_value) place);
+    is_word = omega;
+  })
+  | inr (inr way) ↦ rw way.value-is (record {
+    within = λ declarations table has_value.
+        let terms = known.args.terms.now in
+        let wanted = known.args.wanted in
+        let impl = known.in-Impl-declaration.field-0 in
+        let (values, bound, is) =
+          witness_parts terms wanted.witness known.item.result known.known-node.result table
+            (found terms.nodes _ known.known-node.ensures.value) known.in-Impl.is
+            (found terms.items _ known.item.ensures.value) has_value in
+        let (has_id, has) =
+          (rw known.in_ok-item.is at known.item-item.ensures.value) declarations table.lists in
+        let declared : declarations.impls known.item.result ≡ some (impl_of impl) =
+          rw (has_id, sym known.declaration-found.ensures.value ∙ known.in-Impl-declaration.is) at
+            has.declares in
+        let at_witness =
+          ap (λ it. bind it λ own. constant_of declarations own wanted.trait_id wanted.index) is in
+        let entry = mapped_at impl_constant_of impl.constants wanted.index (
+          found impl.constants _ (
+            rw (known.clone.ensures.value, way.in-Forwarded.is) at
+              (rw known.in_ok-constant.is at known.nth-constant.ensures.value))) in
+        let (_, place, has_next) =
+          argument_value terms (rw way.in_ok-witness.is at way.argument-witness.ensures).is bound in
+        (ap is_some has_next,
+          at_witness
+            ∙ is_forwarded declarations _ values _ wanted.trait_id wanted.index declared cc _ _ _
+                entry
+            ∙ rw (place, has_next));
+  })
 ]

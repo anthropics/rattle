@@ -1,459 +1,526 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! How some objects differ from those of the last link.
+//! Where everything is in an executable, and what room is left.
 
-use super::image::{Image, Slot};
-use super::imports::{self, Difference, Imports};
-use super::uses::{Filter, Unsettled};
-use super::write;
-use object::{
-    Batch, Contents, Data, Declaration, Definition, Object, Pointer, Relocation, Run, Symbol,
-};
-use pool::Pool;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use super::changes::is_label;
+use super::{Patch, spare};
+use crate::Rope;
+use crate::elf::{self, BUILD_ID_VALUE_OFFSET, SYMBOL_BYTES, symbols};
+use crate::layout::Layout;
+use crate::section::{POINTER_ENTRY_BYTES, Section};
+use limits::{SPARE_NAME_BYTES, SPARE_SYMBOLS};
+use object::{Contents, Declaration, Definition, Field, Marker, Object, Runtime, Symbol};
+use std::collections::HashMap;
+use std::hash::{FoldHasher, Hasher};
 
-/// An object as it was last linked.
+/// Every item's room starts and ends at a multiple of this.
+const SLOT_ALIGNMENT: u64 = 16;
+
+/// An executable is loaded at a multiple of this. Only its headers can ask for more.
+const LOAD_ALIGNMENT: u64 = 4096;
+
+/// `jmp`, with a distance of four bytes.
+const JUMP_OPCODE: u8 = 0xe9;
+
+const MARKERS: [Marker; 7] = [
+    Marker::LoadAddress,
+    Marker::PointersStart,
+    Marker::PointersEnd,
+    Marker::LocalsStart,
+    Marker::LocalsEnd,
+    Marker::FirstLocal,
+    Marker::LocalsAlign,
+];
+
 #[derive(Drop)]
-pub struct Linked {
-    object: Arc<Object>,
-    pub batches: Vec<(Batch, Filter)>,
-    pub imports: Imports,
+pub struct Image {
+    items: HashMap<u128, (Declaration, Slot)>,
+    markers: HashMap<u128, u64>,
+    spare_code: Room,
+    spare_data: Room,
+    spare_zeros: Room,
+    spare_slots: Room,
+    spare_pointers: Room,
+    spare_entries: Vec<Entry>,
+    /// What an entry in the list of pointers fills if it isn't in use.
+    unused_word: u64,
+    /// Where `.symtab` and `.strtab` are in the file.
+    entries: u64,
+    names: u64,
+    build_id: u64,
+    patches: Vec<Patch>,
 }
 
-#[partial]
-pub fn all_linked(objects: &[Arc<Object>], pool: &Pool) -> Vec<Linked> {
-    pool.map(objects, |object| Linked::new(object, pool))
+#[derive(Clone, Copy)]
+pub struct Slot {
+    pub object: usize,
+    /// Where references lead. For a function that has moved, it is a jump to its body.
+    pub address: u64,
+    pub body: Room,
+    /// Its entries in the list of pointers.
+    pub pointers: Room,
+    section: Section,
+    entry: Option<Entry>,
 }
 
-impl Linked {
-    #[partial]
-    fn new(object: &Arc<Object>, pool: &Pool) -> Self {
-        Linked {
-            object: Arc::clone(object),
-            batches: pool.map(object.batches(), |batch| with_filter(batch)),
-            imports: Imports::new(object.imports()),
-        }
+/// A loaded byte's address is also its offset in the file.
+#[derive(Clone, Copy)]
+pub struct Room {
+    pub start: u64,
+    pub len: u64,
+}
+
+const NO_ROOM: Room = Room { start: 0, len: 0 };
+
+/// A position in `.symtab`, and one in `.strtab`.
+#[derive(Clone, Copy)]
+struct Entry {
+    index: u32,
+    name: u32,
+}
+
+/// How far a walk over the definitions is in the symbol table and in the list of pointers.
+#[derive(Clone, Copy)]
+struct Cursor {
+    entry: Entry,
+    pointer: u64,
+}
+
+impl Room {
+    fn take(&mut self, len: u64, align: u64) -> Option<Room> {
+        let start = self.start.checked_next_multiple_of(align)?;
+        let end = start.checked_add(len)?;
+
+        self.len = self.start.checked_add(self.len)?.checked_sub(end)?;
+        self.start = end;
+        Some(Room { start, len })
     }
 }
 
-fn with_filter(batch: &Batch) -> (Batch, Filter) {
-    (batch.clone(), Filter::of(batch))
-}
-
-/// Also gives those symbols, in order.
-fn by_first_symbol(batches: Vec<(Batch, Filter)>) -> (Vec<u128>, HashMap<u128, (Batch, Filter)>) {
-    let (mut keys, mut all) = (Vec::new(), HashMap::with_capacity(batches.len()));
-    for it in batches {
-        let key = first_key(&it.0);
-        keys.push(key);
-        all.insert(key, it);
-    }
-    (keys, all)
-}
-
-/// No symbol has the key of an empty batch.
-fn first_key(batch: &Batch) -> u128 {
-    match batch.definitions().first() {
-        Some(first) => first.symbol().key(),
-        None => u128::MAX,
-    }
-}
-
-/// A number here is the position of an object.
-#[derive(Drop)]
-pub struct Changes {
-    removed: Vec<Batch>,
-    added: Vec<(usize, Batch)>,
-    with_new_imports: Vec<usize>,
-    imports: Difference,
-}
-
-/// What placing the new definitions leaves to do.
-#[derive(Drop)]
-struct Placed<'a> {
-    /// The old definitions that nothing has replaced yet. The image still has them.
-    earlier: HashMap<u128, &'a Definition>,
-    to_write: Vec<&'a Definition>,
-    /// Their imports have to be checked again.
-    redeclared: Vec<Symbol>,
-    /// Their uses have to be looked at again.
-    unsettled: Unsettled,
-}
-
-impl Changes {
-    /// Brings `linked` up to date. It gives `None` if the number of objects has changed.
-    pub fn take(linked: &mut Vec<Linked>, objects: &[Arc<Object>]) -> Option<Self> {
-        if linked.len() != objects.len() {
-            return None;
-        }
-
-        let mut changes = Changes {
-            removed: Vec::new(),
-            added: Vec::new(),
-            with_new_imports: Vec::new(),
-            imports: Difference {
-                added: Vec::new(),
-                dropped: HashSet::new(),
-            },
+impl Image {
+    /// `file` was linked from `objects`, the last of which is the spare room. Gives `None` if it can't be patched.
+    pub fn new(objects: &[Object], layout: &Layout<'_>, file: &Rope) -> Option<Self> {
+        // The first run has the whole link's build id, and both tables begin with a null entry.
+        let mut image = Image::empty(layout, hash(0, file.runs().first()?.parts().0));
+        let mut next = Cursor {
+            entry: Entry { index: 1, name: 1 },
+            pointer: layout.sizes().start(Section::Pointers),
         };
-        for position in 0..objects.len() {
-            changes.compare(position, &mut linked[position], &objects[position])?;
+
+        for (position, object) in objects.iter().enumerate() {
+            image.record_object(position, object, layout, &mut next)?;
         }
-        Some(changes)
+
+        image.names = image.offset_of(next.entry);
+        image.find_room()?;
+        Some(image)
     }
 
-    fn compare(&mut self, position: usize, old: &mut Linked, object: &Arc<Object>) -> Option<()> {
-        if Arc::ptr_eq(&old.object, object) {
-            return Some(());
+    fn empty(layout: &Layout<'_>, build_id: u64) -> Self {
+        Image {
+            items: HashMap::with_capacity(layout.item_count()),
+            markers: markers_of(layout),
+            spare_code: NO_ROOM,
+            spare_data: NO_ROOM,
+            spare_zeros: NO_ROOM,
+            spare_slots: NO_ROOM,
+            spare_pointers: NO_ROOM,
+            spare_entries: Vec::new(),
+            unused_word: 0,
+            entries: layout.sizes().start(Section::Bss),
+            names: 0,
+            build_id,
+            patches: Vec::new(),
         }
-        let earlier = std::mem::replace(&mut old.object, Arc::clone(object));
-
-        self.compare_batches(position, &mut old.batches, object.batches());
-        self.compare_imports(
-            position,
-            &mut old.imports,
-            earlier.imports(),
-            object.imports(),
-        )
     }
 
-    fn compare_imports(
+    fn record_object(
         &mut self,
         position: usize,
-        imports: &mut Imports,
-        old: &[Declaration],
-        new: &[Declaration],
+        object: &Object,
+        layout: &Layout<'_>,
+        next: &mut Cursor,
     ) -> Option<()> {
-        let (first, last) = same_ends(old, new);
-        let (old, new) = (&old[first..old.len() - last], &new[first..new.len() - last]);
-        if old.is_empty() && new.is_empty() {
-            return Some(());
-        }
-        self.with_new_imports.push(position);
-        imports.replace(old, new, &mut self.imports)
-    }
-
-    fn compare_batches(&mut self, position: usize, all: &mut Vec<(Batch, Filter)>, new: &[Batch]) {
-        let (first, last) = same_ends(all.as_slice(), new);
-        let mut after = all.split_off(all.len() - last);
-        let (keys, mut unmatched) = by_first_symbol(all.split_off(first));
-
-        'matching: for batch in &new[first..new.len() - last] {
-            all.push(self.find_or_add(position, batch, &mut unmatched));
-        }
-        'removing: for key in &keys {
-            if let Some((batch, _)) = unmatched.remove(key) {
-                self.removed.push(batch);
-            }
-        }
-        all.append(&mut after);
-    }
-
-    fn find_or_add(
-        &mut self,
-        position: usize,
-        batch: &Batch,
-        unmatched: &mut HashMap<u128, (Batch, Filter)>,
-    ) -> (Batch, Filter) {
-        if let Some((old, filter)) = unmatched.remove(&first_key(batch)) {
-            if old.is_shared_with(batch) {
-                return (old, filter);
-            }
-            self.add_difference(position, &old, batch);
-        } else {
-            self.added.push((position, batch.clone()));
-        }
-        with_filter(batch)
-    }
-
-    /// An edit leaves most definitions as far from the start as they were, or else from the end.
-    fn add_difference(&mut self, position: usize, old: &Batch, new: &Batch) {
-        let (these, those) = (old.definitions(), new.definitions());
-        let first = same_at_start(these, those);
-        let last = same_at_end(&these[first..], &those[first..]);
-        self.removed.push(old.part(first, these.len() - last));
-        self.added
-            .push((position, new.part(first, those.len() - last)));
-    }
-
-    /// Places and writes the new definitions. It gives the symbols whose uses have to be looked at again.
-    pub fn apply(&self, linked: &[Linked], image: &mut Image) -> Option<Unsettled> {
-        let mut placed = Placed {
-            earlier: HashMap::new(),
-            to_write: Vec::new(),
-            redeclared: Vec::new(),
-            unsettled: Unsettled::new(&self.imports.dropped, &self.with_new_imports),
-        };
-
-        placed.note_all(self.removed.as_slice())?;
-        placed.place_all(self.added.as_slice(), image)?;
-        placed.remove_rest(self.removed.as_slice(), image)?;
-
-        self.check_imports(linked, placed.redeclared.as_slice(), image)?;
-        write::definitions(placed.to_write.as_slice(), linked, image)?;
-
-        let Placed { unsettled, .. } = placed;
-        Some(unsettled)
-    }
-
-    fn check_imports(&self, linked: &[Linked], redeclared: &[Symbol], image: &Image) -> Option<()> {
-        'added: for import in &self.imports.added {
-            imports::check(import, image)?;
-        }
-        'all: for object in linked {
-            object.imports.check_some(redeclared, image)?;
-        }
-        Some(())
-    }
-}
-
-impl<'a> Placed<'a> {
-    fn note_all(&mut self, batches: &'a [Batch]) -> Option<()> {
-        for batch in batches {
-            self.note(batch.definitions())?;
-        }
-        Some(())
-    }
-
-    fn note(&mut self, definitions: &'a [Definition]) -> Option<()> {
-        for it in definitions {
-            if self.earlier.insert(it.symbol().key(), it).is_some() {
+        'batches: for batch in object.batches() {
+            if ends_in_label(batch.definitions()) {
                 return None;
             }
+            'definitions: for it in batch.definitions() {
+                self.record(position, it, address_in(layout, it.symbol())?, next)?;
+            }
         }
         Some(())
     }
 
-    fn place_all(&mut self, batches: &'a [(usize, Batch)], image: &mut Image) -> Option<()> {
-        for it in batches {
-            self.place_batch(it.0, it.1.definitions(), image)?;
-        }
-        Some(())
-    }
-
-    /// It goes backward, since a label has the address of the function after it.
-    fn place_batch(
+    #[inline(always)]
+    fn record(
         &mut self,
         object: usize,
-        definitions: &'a [Definition],
-        image: &mut Image,
+        definition: &Definition,
+        address: u64,
+        next: &mut Cursor,
     ) -> Option<()> {
-        let mut next = None;
-        for it in definitions.iter().rev() {
-            let slot = self.place(object, it, next, image)?;
-            next = if matches!(it.symbol(), Symbol::Function(_)) {
-                Some(slot.address)
+        let (contents, start) = (definition.contents(), *next);
+        *next = start.after(definition)?;
+
+        let slot = Slot {
+            object,
+            address,
+            body: Room {
+                start: address,
+                len: room_after(contents)?,
+            },
+            pointers: Room {
+                start: start.pointer,
+                len: next.pointer.wrapping_sub(start.pointer),
+            },
+            section: Section::of(contents),
+            entry: if symbols::is_listed(definition) {
+                Some(start.entry)
             } else {
                 None
-            };
+            },
+        };
+        self.insert(definition, slot)
+    }
+
+    fn find_room(&mut self) -> Option<()> {
+        self.spare_code = self.take(spare::symbol(spare::CODE))?.body;
+        self.spare_data = self.take(spare::symbol(spare::DATA))?.body;
+        self.spare_zeros = self.take(spare::symbol(spare::ZEROS))?.body;
+        self.spare_slots = self.take(spare::symbol(spare::SLOTS))?.body;
+
+        let word = self.take(spare::symbol(spare::POINTERS))?;
+        self.spare_pointers = word.pointers;
+        self.unused_word = word.address;
+        self.find_entries()
+    }
+
+    fn find_entries(&mut self) -> Option<()> {
+        for index in spare::FIRST_SYMBOL..spare::FIRST_SYMBOL + SPARE_SYMBOLS {
+            let entry = self.take(spare::symbol(index))?.entry?;
+            self.spare_entries.push(entry);
         }
         Some(())
     }
 
-    fn place(
-        &mut self,
-        object: usize,
-        definition: &'a Definition,
-        next: Option<u64>,
-        image: &mut Image,
-    ) -> Option<Slot> {
-        let symbol = definition.symbol();
-        let Some(earlier) = self.earlier.remove(&symbol.key()) else {
-            self.to_write.push(definition);
-            let slot = image.place(object, definition, None, next)?;
-            image.insert(definition, slot)?;
-            return Some(slot);
-        };
+    pub fn slot(&self, symbol: Symbol) -> Option<Slot> {
+        Some(self.items.get(&symbol.key())?.1)
+    }
 
-        let before = image.slot(symbol)?;
-        let is_redeclared = !earlier.declaration().matches(definition.declaration());
-        if is_redeclared {
-            self.redeclared.push(symbol);
-        }
-        if is_in_place(object, definition, earlier, before) {
-            if is_redeclared {
-                image.replace(definition, before);
-            }
-            return Some(before);
-        }
+    pub fn declaration(&self, symbol: Symbol) -> Option<&Declaration> {
+        Some(&self.items.get(&symbol.key())?.0)
+    }
 
-        self.to_write.push(definition);
-        let slot = image.place(object, definition, Some(before), next)?;
-        if before.address != slot.address || before.object != slot.object {
-            self.unsettled.add(symbol, before.object);
-            self.unsettled.add(symbol, slot.object);
-        }
-        image.replace(definition, slot);
+    pub fn marker(&self, symbol: Symbol) -> Option<u64> {
+        self.markers.get(&symbol.key()).copied()
+    }
+
+    pub fn take(&mut self, symbol: Symbol) -> Option<Slot> {
+        let (_, slot) = self.items.remove(&symbol.key())?;
         Some(slot)
     }
 
-    fn remove_rest(&mut self, batches: &[Batch], image: &mut Image) -> Option<()> {
-        'batches: for batch in batches {
-            'definitions: for it in batch.definitions() {
-                self.remove_if_left(it.symbol(), image)?;
-            }
-        }
-        Some(())
+    /// Gives `None` if its symbol is already defined.
+    #[inline(always)]
+    pub fn insert(&mut self, definition: &Definition, slot: Slot) -> Option<()> {
+        let earlier = self.items.insert(
+            definition.symbol().key(),
+            (definition.declaration().clone(), slot),
+        );
+        if earlier.is_none() { Some(()) } else { None }
     }
 
-    /// Its bytes stay, unused, until the next whole link.
-    fn remove_if_left(&mut self, symbol: Symbol, image: &mut Image) -> Option<()> {
-        let Some(definition) = self.earlier.remove(&symbol.key()) else {
-            return Some(());
-        };
-        let slot = image.take(symbol)?;
+    pub fn replace(&mut self, definition: &Definition, slot: Slot) {
+        self.items.insert(
+            definition.symbol().key(),
+            (definition.declaration().clone(), slot),
+        );
+    }
 
-        // A thread local would go on taking room from every stack, and a whole link needs its start.
-        if matches!(definition.contents(), Contents::ThreadLocal(..))
-            || matches!(symbol, Symbol::Runtime(_))
-        {
+    /// `next` is the address of the function right after it, if there is one.
+    pub fn place(
+        &mut self,
+        object: usize,
+        definition: &Definition,
+        old: Option<Slot>,
+        next: Option<u64>,
+    ) -> Option<Slot> {
+        let (symbol, contents) = (definition.symbol(), definition.contents());
+        let section = Section::of(contents);
+        let earlier = old.unwrap_or(Slot {
+            object,
+            address: 0,
+            body: NO_ROOM,
+            pointers: NO_ROOM,
+            section,
+            entry: None,
+        });
+
+        if matches!(earlier.section, Section::ThreadLocals) || is_fixed(symbol) {
             return None;
         }
 
-        image.unlist(slot);
-        self.redeclared.push(symbol);
-        self.unsettled.add(symbol, slot.object);
+        let (address, body) = if is_label(definition) {
+            place_label(symbol, next)?
+        } else {
+            self.place_body(symbol, contents, earlier)?
+        };
+        // The file's header has the start's address, and any object may use it without an import.
+        if matches!(symbol, Symbol::Runtime(_)) && address != earlier.address {
+            return None;
+        }
+        let pointers = self.place_pointers(entry_bytes(contents)?, earlier.pointers)?;
+        Some(Slot {
+            object,
+            address,
+            body,
+            pointers,
+            section,
+            entry: earlier.entry,
+        })
+    }
+
+    /// A function keeps its address, since it may have any number of callers. A recipe is data, which
+    /// can't leave a jump behind.
+    fn place_body(
+        &mut self,
+        symbol: Symbol,
+        contents: &Contents,
+        old: Slot,
+    ) -> Option<(u64, Room)> {
+        if LOAD_ALIGNMENT.checked_rem(contents.align())? != 0 {
+            return None;
+        }
+        if fits(contents, old) {
+            return Some((old.address, old.body));
+        }
+
+        let body = self.take_room(contents)?;
+        let is_code = matches!(
+            symbol,
+            Symbol::Function(_) | Symbol::Thunk(_) | Symbol::Runtime(_)
+        ) && matches!(contents, Contents::Code(_));
+        if !is_code || old.body.len == 0 || !matches!(old.section, Section::Text) {
+            return Some((body.start, body));
+        }
+
+        self.patch(old.address, jump(old.address, body.start));
+        Some((old.address, body))
+    }
+
+    /// What is being edited will probably grow again, so it gets half as much again.
+    fn take_room(&mut self, contents: &Contents) -> Option<Room> {
+        let size = contents.size().max(1) as u64;
+        let len = size
+            .checked_add(size / 2)?
+            .checked_next_multiple_of(SLOT_ALIGNMENT)?;
+        let align = contents.align().max(SLOT_ALIGNMENT);
+
+        match contents {
+            Contents::Code(_) => self.spare_code.take(len, align),
+            Contents::Constant(_) | Contents::Variable(_) => self.spare_data.take(len, align),
+            Contents::Zeroed(..) => self.spare_zeros.take(len, align),
+            Contents::Cache(..) => self.spare_slots.take(len, align),
+            Contents::ThreadLocal(..) => None,
+        }
+    }
+
+    fn place_pointers(&mut self, len: u64, old: Room) -> Option<Room> {
+        if len <= old.len {
+            return Some(old);
+        }
+
+        self.write_pointers(old, Vec::new());
+        self.spare_pointers.take(len, 1)
+    }
+
+    /// The rest of the room gets entries that do nothing.
+    pub fn write_pointers(&mut self, room: Room, mut entries: Vec<u8>) {
+        let unused = room.len.saturating_sub(entries.len() as u64) / POINTER_ENTRY_BYTES;
+        for _ in 0..unused {
+            elf::write_pointer_entry(&mut entries, self.unused_word, self.unused_word);
+        }
+        self.patch(room.start, entries);
+    }
+
+    /// Updates its entry in the symbol table.
+    pub fn list(&mut self, definition: &Definition, slot: Slot) -> Option<()> {
+        if !symbols::is_listed(definition) {
+            self.unlist(slot);
+            return Some(());
+        }
+
+        let entry = match slot.entry {
+            Some(entry) => entry,
+            None => self.take_entry(definition, slot)?,
+        };
+
+        let mut bytes = Vec::new();
+        symbols::write_entry(&mut bytes, definition, entry.name, slot.body.start);
+        self.patch(self.offset_of(entry), bytes);
         Some(())
     }
-}
 
-/// Something that the last link had.
-trait Earlier<New> {
-    fn is_still(&self, new: &New) -> bool;
-}
+    pub fn unlist(&mut self, slot: Slot) {
+        if let Some(entry) = slot.entry {
+            self.patch(self.offset_of(entry), vec![0; SYMBOL_BYTES as usize]);
+        }
+    }
 
-impl Earlier<Declaration> for Declaration {
-    fn is_still(&self, new: &Declaration) -> bool {
-        self.matches(new)
+    fn take_entry(&mut self, definition: &Definition, slot: Slot) -> Option<Entry> {
+        let (entry, mut name) = (self.spare_entries.pop()?, Vec::new());
+        symbols::write_name(&mut name, definition);
+        name.truncate(SPARE_NAME_BYTES);
+        self.patch(self.names.wrapping_add(entry.name as u64), name);
+
+        self.take(definition.symbol())?;
+        self.insert(
+            definition,
+            Slot {
+                entry: Some(entry),
+                ..slot
+            },
+        )?;
+        Some(entry)
+    }
+
+    fn offset_of(&self, entry: Entry) -> u64 {
+        self.entries.wrapping_add(entry.index as u64 * SYMBOL_BYTES)
+    }
+
+    pub fn patch(&mut self, offset: u64, bytes: Vec<u8>) {
+        if !bytes.is_empty() {
+            self.patches.push(Patch { offset, bytes });
+        }
+    }
+
+    /// The patches so far, with one that gives the executable a new build id.
+    pub fn take_patches(&mut self) -> Vec<Patch> {
+        let mut patches = std::mem::replace(&mut self.patches, Vec::new());
+        if !patches.is_empty() {
+            self.build_id = hash_all(self.build_id, patches.as_slice());
+            patches.push(Patch {
+                offset: BUILD_ID_VALUE_OFFSET,
+                bytes: self.build_id.to_le_bytes().to_vec(),
+            });
+        }
+        patches
     }
 }
 
-impl Earlier<Batch> for (Batch, Filter) {
-    fn is_still(&self, new: &Batch) -> bool {
-        self.0.is_shared_with(new)
+impl Cursor {
+    #[inline(always)]
+    fn after(self, definition: &Definition) -> Option<Cursor> {
+        let pointer = self
+            .pointer
+            .checked_add(entry_bytes(definition.contents())?)?;
+        if !symbols::is_listed(definition) {
+            return Some(Cursor {
+                entry: self.entry,
+                pointer,
+            });
+        }
+
+        let name = self
+            .entry
+            .name
+            .checked_add(u32::try_from(symbols::name_size(definition)).ok()?)?;
+        Some(Cursor {
+            entry: Entry {
+                index: self.entry.index.checked_add(1)?,
+                name,
+            },
+            pointer,
+        })
     }
 }
 
-/// An edit leaves most things as far from the start as they were, or else from the end. This gives how
-/// many are the same at each.
-fn same_ends<Old: Earlier<New>, New>(old: &[Old], new: &[New]) -> (usize, usize)
-    ensures { (result.0 + result.1 ≤ length old.now) × (result.0 + result.1 ≤ length new.now) }
-{
-    let (shorter, mut first, mut last) = (old.len().min(new.len()), 0, 0);
-    while first < shorter && old[first].is_still(&new[first]) {
-        first += 1;
-    }
-    while last < shorter - first && old[old.len() - 1 - last].is_still(&new[new.len() - 1 - last]) {
-        last += 1;
-    }
-    (first, last)
+#[inline(always)]
+fn entry_bytes(contents: &Contents) -> Option<u64> {
+    (contents.pointers().len() as u64).checked_mul(POINTER_ENTRY_BYTES)
 }
 
-/// How many of the first are the same. A label goes with the function after it.
-fn same_at_start(old: &[Definition], new: &[Definition]) -> usize
-    ensures { (result ≤ length old.now) × (result ≤ length new.now) }
-{
-    let mut count = 0;
-    for index in 0..old.len().min(new.len()) {
-        if !is_unchanged(&old[index], &new[index]) {
-            break;
-        }
-        if !is_label(&new[index]) {
-            count = index + 1;
-        }
+#[inline(always)]
+fn address_in(layout: &Layout<'_>, symbol: Symbol) -> Option<u64> {
+    if layout.defines(symbol) {
+        Some(layout.address(symbol))
+    } else {
+        None
     }
-    count
 }
 
-/// The same for the last.
-fn same_at_end(old: &[Definition], new: &[Definition]) -> usize
-    ensures { (result ≤ length old.now) × (result ≤ length new.now) }
-{
-    let mut count = 0;
-    for index in 0..old.len().min(new.len()) {
-        if !is_unchanged(&old[old.len() - 1 - index], &new[new.len() - 1 - index]) {
-            break;
-        }
-        if !follows_label(new, new.len() - 1 - index) {
-            count = index + 1;
+fn markers_of(layout: &Layout<'_>) -> HashMap<u128, u64> {
+    let mut all = HashMap::new();
+    for marker in MARKERS {
+        all.insert(
+            Symbol::Marker(marker).key(),
+            layout.address(Symbol::Marker(marker)),
+        );
+    }
+    all
+}
+
+/// How many bytes a whole link leaves from an item's address on.
+#[inline(always)]
+fn room_after(contents: &Contents) -> Option<u64> {
+    (contents.size() as u64).checked_next_multiple_of(SLOT_ALIGNMENT)
+}
+
+/// Such a label stands for code in a later batch, and so can change when its own batch doesn't.
+fn ends_in_label(definitions: &[Definition]) -> bool {
+    for definition in definitions.iter().rev() {
+        if let Contents::Code(_) = definition.contents() {
+            return is_label(definition);
         }
     }
-    count
+    false
 }
 
-fn follows_label(all: &[Definition], position: usize) -> bool
-    requires { position ≤ length all.now }
-{
-    0 < position && is_label(&all[position - 1])
-}
-
-fn is_unchanged(old: &Definition, new: &Definition) -> bool {
-    old.declaration().matches(new.declaration()) && is_same(old.contents(), new.contents())
-}
-
-/// Whether the file already has all of this definition in the old slot.
-fn is_in_place(object: usize, definition: &Definition, earlier: &Definition, slot: Slot) -> bool {
-    slot.object == object
-        && !is_label(definition)
-        && is_same(earlier.contents(), definition.contents())
-}
-
-/// A *label* is code with no bytes, such as the thunk of a function that needs none.
-pub fn is_label(definition: &Definition) -> bool {
-    matches!(definition.contents(), Contents::Code(code) if code.bytes().is_empty())
-}
-
-fn is_same(old: &Contents, new: &Contents) -> bool {
-    match (old, new) {
-        (Contents::Code(a), Contents::Code(b)) => {
-            a.bytes() == b.bytes() && are_same_relocations(a.relocations(), b.relocations())
-        }
-        (Contents::Constant(a), Contents::Constant(b))
-        | (Contents::Variable(a), Contents::Variable(b)) => is_same_data(a, b),
-        (Contents::Zeroed(..), Contents::Zeroed(..))
-        | (Contents::ThreadLocal(..), Contents::ThreadLocal(..))
-        | (Contents::Cache(..), Contents::Cache(..)) => {
-            old.size() == new.size() && old.align() == new.align()
-        }
+/// Of the runtime, only the start code changes, with the tables that it makes.
+fn is_fixed(symbol: Symbol) -> bool {
+    match symbol {
+        Symbol::Runtime(Runtime::Start) => false,
+        Symbol::Runtime(_) | Symbol::Marker(_) => true,
         _ => false,
     }
 }
 
-fn is_same_data(old: &Data, new: &Data) -> bool {
-    are_same_runs(old.bytes().runs(), new.bytes().runs())
-        && old.align() == new.align()
-        && are_same_pointers(old.pointers(), new.pointers())
+fn place_label(symbol: Symbol, next: Option<u64>) -> Option<(u64, Room)> {
+    let Symbol::Thunk(_) = symbol else {
+        return None;
+    };
+    Some((next?, NO_ROOM))
 }
 
-/// Equal bytes that are split differently count as different, which only costs a patch.
-fn are_same_runs(old: &[Run], new: &[Run]) -> bool {
-    for (index, a) in old.iter().enumerate() {
-        if !matches!(new.get(index), Some(b) if a.parts().0 == b.parts().0 && a.parts().1 == b.parts().1)
-        {
-            return false;
-        }
-    }
-    old.len() == new.len()
+/// A constant may be where the program can write.
+fn fits(contents: &Contents, old: Slot) -> bool {
+    let is_allowed = old.section.holds(contents)
+        || matches!(
+            (old.section, contents),
+            (Section::Data, Contents::Constant(_))
+        );
+    let is_aligned = old.body.start.checked_rem(contents.align()) == Some(0);
+    is_allowed && is_aligned && 0 < old.body.len && contents.size() as u64 <= old.body.len
 }
 
-fn are_same_pointers(old: &[Pointer], new: &[Pointer]) -> bool {
-    for (index, a) in old.iter().enumerate() {
-        if !matches!(new.get(index), Some(b) if a.offset() == b.offset() && a.target() == b.target() && a.addend() == b.addend())
-        {
-            return false;
-        }
-    }
-    old.len() == new.len()
+fn jump(from: u64, to: u64) -> Vec<u8> {
+    let mut bytes = vec![JUMP_OPCODE];
+    bytes.extend_from_slice(&Field::Near.value(from.wrapping_add(1), to).to_le_bytes());
+    bytes
 }
 
-fn are_same_relocations(old: &[Relocation<Symbol>], new: &[Relocation<Symbol>]) -> bool {
-    for (index, a) in old.iter().enumerate() {
-        if !matches!(new.get(index), Some(b) if a.offset() == b.offset() && a.field() == b.field() && a.target() == b.target())
-        {
-            return false;
-        }
+fn hash_all(mut id: u64, patches: &[Patch]) -> u64 {
+    for it in patches {
+        id = hash(id ^ it.offset(), it.bytes());
     }
-    old.len() == new.len()
+    id
+}
+
+fn hash(seed: u64, bytes: &[u8]) -> u64 {
+    let mut hasher = FoldHasher::default();
+    hasher.write_u64(seed);
+    hasher.write(bytes);
+    hasher.finish()
 }

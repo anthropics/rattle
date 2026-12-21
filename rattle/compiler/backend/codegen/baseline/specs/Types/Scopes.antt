@@ -1,9 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.assembler.types use instruction-Address as Address
-from Rattle.x64_backend.types use scopes-Target as Target
-from std.List use List
+from Rattle.mir.specs.Types.Items.ItemGenerics use Generics as item-Generics
 
-abbrev pub Scopes : Type 0
-Scopes = List Target × List Address
+abbrev pub Terms : Type 0
+Terms = item-Generics

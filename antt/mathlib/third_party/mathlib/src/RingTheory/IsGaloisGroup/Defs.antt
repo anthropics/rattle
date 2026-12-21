@@ -1,327 +1,325 @@
--- Copyright (c) 2025 Thomas Browning. All rights reserved.
+-- Copyright (c) 2024 Yakov Pechersky. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Thomas Browning
+-- Authors: Yakov Pechersky
 -- Modified by Anthropic, 2026-12-13
 --
--- # Predicate for Galois Groups
+-- # Primary submodules
 --
--- Given an action of a group `G` on an extension of fields L/K, we introduce a predicate
--- `IsGaloisGroup G K L` saying that `G` acts faithfully on `L` with fixed field `K`. In particular,
--- we do not assume that `L` is an algebraic extension of `K`.
+-- A proper submodule `S : Submodule R M` is primary iff
+--   `r • x ∈ S` implies `x ∈ S` or `∃ λ (n : ℕ). r ^ n • ⊤ ≤ S`.
 --
--- ## Implementation notes
+-- ## Main results
 --
--- We actually define `IsGaloisGroup G A B` for extensions of rings B/A, with the same definition
--- (faithful action on `B` with fixed ring `A`). This definition turns out to axiomatize a common
--- setup in algebraic number theory where a Galois group Gal(L/K) acts on an extension of subrings
--- B/A (e.g., rings of integers). In particular, there are theorems in algebraic number theory that
--- naturally assume `IsGaloisGroup G A B` and whose statements would otherwise require assuming
--- `(K L : Type ℓ) ⦃_ : Field K⦄ ⦃_ : Field L⦄ ⦃_ : Algebra K L⦄ ⦃_ : IsGalois K L⦄` (along with
--- predicates relating `K` and `L` to the rings `A` and `B`) despite `K` and `L` not appearing in
--- the conclusion.
+-- * `Submodule.IsPrimary.iff_zero-divisor-quotient_imp_nilpotent-smul`:
+--   A `N : Submodule R M` is primary if any zero divisor on `M ⧸ N` is nilpotent.
+--   See https://mathoverflow.net/questions/3910/primary-decomposition-for-modules
+--   for a comparison of this definition (a la Atiyah-Macdonald) vs "locally nilpotent" (Matsumura).
 --
--- Unfortunately, this definition of `IsGaloisGroup G A B` for extensions of rings B/A is
--- nonstandard and clashes with other notions such as the étale fundamental group. In particular, if
--- `G` is finite and `A` is integrally closed, then  `IsGaloisGroup G A B` is equivalent to B/A
--- being integral and the fields of fractions Frac(B)/Frac(A) being Galois with Galois group `G`
--- (see `IsGaloisGroup.iff_IsFractionRing`), rather than B/A being étale for instance.
+-- ## Implementation details
 --
--- But in the absence of a more suitable name, the utility of the predicate `IsGaloisGroup G A B`
--- for extensions of rings B/A seems to outweigh these terminological issues.
+-- This is a generalization of `Ideal.IsPrimary`. For brevity, pointwise operations are used to
+-- define the nilpotency of `r : R`.
+--
+-- ## References
+--
+-- * [M. F. Atiyah and I. G. Macdonald, *Introduction to commutative algebra*][atiyah-macdonald]
+--   Chapter 4, Exercise 21.
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul, eq_of_smul-eq-smul
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Subgroup.Lattice use Subgroup-has_top
-use mathlib.Algebra.Group.Subgroup.Lattice.Subgroup
-use mathlib.Algebra.Group.Submonoid.Operations.Submonoid
-from mathlib.Algebra.Ring.Action.Basic use
-    MulSemiringAction, MulSemiringAction-to_distrib_mul_action,
-    MulSemiringAction-to_mul_distrib_mul_action
-from mathlib.Algebra.Ring.Action.Subobjects use Subgroup-mul_semiring_action
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Subsemiring.Defs use Subsemiring-to_semiring
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower-left, MulAction-to_semigroup_action, SemigroupAction-to_smul, mul-smul,
+    smul_comm_class_self
+from mathlib.Algebra.Group.Basic use mul-pow
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddGroup-to_sub_neg_monoid
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_npow, Monoid-to_semigroup, NPow-to_pow
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-semilinear_map_class,
+    SemilinearMapClass-to_mul_action_semi_hom_class
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule, Submodule-coded, Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe
+from mathlib.Algebra.Module.Submodule.Lattice use
+    Submodule-complete_lattice, Submodule-has_bot, Submodule-has_min, Submodule-has_top,
+    Submodule-order_bot, Submodule-order_top
+from mathlib.Algebra.Module.Submodule.Pointwise use
+    Submodule-pointwise_add_comm_monoid, Submodule-pointwise_distrib_mul_action
+from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomSurjective-ids
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul, Ring-to_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    distrib_of_semiring
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-use mathlib.GroupTheory.GroupAction.Defs.MulAction
-from mathlib.Instances.Parts.Data use actions, add_monoids, basics, groups, ring_homs, subrings
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidWithOne-to_add_monoid, AlgEquiv-fun_like-coe, Algebra, Algebra-to_module,
-    Algebra-to_smul, CommSemiring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
-    DivInvMonoid-to_monoid, Group, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MonoidWithZero-to_mul_zero_one_class, MulEquiv-equiv_like-coe, MulOne-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, SMulCommClass, SMulZeroClass-to_smul,
-    SemigroupAction-to_smul, Semiring, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    Subgroup, Subgroup-set_like-sort, Subgroup-to_group, algebra_map, distrib_of_semiring, map-add,
-    map-mul, smul-algebra_map, smul_comm, smul_zero_class, ◌→+*◌, ◌≃*◌, ◌≃+*◌, ◌≃ₐ⟨◌⟩◌
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_monoid, Submodule-Quotient-has_module, Submodule-has_quotient
+from mathlib.Order.BoundedOrder.Lattice use inf-eq-top_iff
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, ap, by_prf, dec, enc, in_all, in_eq, in_ex, in_exists, obtain, out_eq,
-    refl, sym, Ω, ∃, ∃ᵖ, ∥∥₁_map, ↥◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use Injectiveᵖ, Set, Surjective, ⊤
+    Coded, El, El-coded, El-encodes, El-mere, El-reads, U-coded, ap, by_em, code_of, dec, enc,
+    in_all₃, insert, obtain, or_elim, or_inl, or_inr, refl, subst, sym, ×_encodes, ×_reads,
+    Π_encodes, Π_reads, Ω, ℕ, →_encodes, ∀ᵖ, ∃, ∃_encodes, ∃_reads, ∥∥₁_map, ∥∥₁_mere, ∨_encodes,
+    ∨_reads, ≡_encodes, ⊥_encodes, ⊥_reads, 𝟘, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∨₁◌, ◌≐◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    Decidable, Finset, Finset-coded, Finset-has_empty_collection, Finset-has_insert,
+    Finset-has_singleton, Finset-lawful_singleton, Finset-set_like, Lattice-to_semilattice_inf,
+    OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le, Set-has_membership,
+    SetLike-has_membership, classical_eq, eq-bot_iff, inf_idem, insert-empty-eq, ite-eq_left,
+    ite-eq_right, le_antisymm, le_rfl, smul_of_mul, ⊤, ⊥ₒ, if◌then◌else◌, ◌•⟨◌⟩◌, ｛◌｝ˢ
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+use std.Logic.Or
 
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
-  pub from mathlib.RingTheory.Invariant.Defs.Algebra use IsInvariant
+mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use eq-empty-or-Nonempty, not_mem-empty
+  pub from mathlib.Data.Finset.Insert.Finset use induction_on, mem-insert_of_mem, mem-insert_self
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf, inf-insert, inf-singleton
 
-  pub mod IsInvariant where
-    pub from mathlib.RingTheory.Invariant.Defs.Algebra.IsInvariant use intro, is_invariant, mk
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
 
-mod FaithfulSMul where
-  pub from mathlib.Algebra.Algebra.Basic.FaithfulSMul use algebra_map-Injective
-  pub from mathlib.Algebra.Group.Action.Faithful.FaithfulSMul use mk
+mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use
+      mem-radical_iff, mem-radical_of_pow-mem, radical, radical-Finset-inf, radical-eq-top,
+      radical-inf, radical-le-radical_iff, radical_mono
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime
 
-mod FixedPoints where
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Operations.FixedPoints use subsemiring
-  unfoldable pub from mathlib.Algebra.Ring.Action.Submonoid.FixedPoints use add_submonoid
+  pub mod IsPrime where
+    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use intro
+
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use mem-ker
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range-eq-top
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use subset-univ, univ-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+
+pub mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use coe-eq-univ, mem-inf
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, map, map-le_iff_le-comap
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use ker-mk_q
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q, mk_q-Surjective
+  pub from mathlib.RingTheory.Ideal.Colon.Submodule use
+      colon, colon-eq-top_iff_subset, colon-finset_inf, colon_mono, inf-colon, mem-colon,
+      mem-colon-singleton, mem-colon_iff_le
+  pub from mathlib.RingTheory.Ideal.Operations.Submodule use map_pointwise_smul
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub mod Or where
+    pub from mathlib.Core.Prelude.Or use resolve_right
 
--- `G` is a Galois group for L/K if the action of `G` on `L` is faithful with fixed field `K`.
--- In particular, we do not assume that `L` is an algebraic extension of `K`.
---
--- See the implementation notes in this file for the meaning of this definition in the case of
--- rings.
-pub record IsGaloisGroup {ℓ κ μ} (G : Type ℓ) ⦃cG : Coded G⦄ (A : Type κ) (B : Type μ)
-    ⦃cB : Coded B⦄ ⦃gG : Group G⦄ ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄
-    ⦃actGB : MulSemiringAction G B⦄ : Type (ℓ ⊔ κ ⊔ μ) where
-  pub faithful' : FaithfulSMul G B
-  pub commutes : SMulCommClass G A B
-  pub is_invariant : Algebra.IsInvariant A B G
+pub mod Submodule where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (S : Submodule R M) where
+    unfoldable pub IsPrimaryᵖ : Ω
+    IsPrimaryᵖ =
+        code_of (¬ S ≐ ⊤ × ((r : R) (x : M) → r • x ∈ S → x ∈ S ∨₁ ∃ λ (n : ℕ). r ^ n • ⊤ ≤ S))
 
-abbrev pub IsGaloisGroupᵖ {ℓ κ μ} :
-    (G : Type ℓ) ⦃cG : Coded G⦄ (A : Type κ) (B : Type μ) ⦃cB : Coded B⦄ ⦃gG : Group G⦄
-    ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄ ⦃actGB : MulSemiringAction G B⦄
-    → Ω
-IsGaloisGroupᵖ G A B = ⟪ IsGaloisGroup G A B ⟫
+    -- A proper submodule `S : Submodule R M` is primary iff
+    -- `r • x ∈ S` implies `x ∈ S` or `∃ λ (n : ℕ). r ^ n • ⊤ ≤ S`.
+    -- This generalizes `Ideal.IsPrimary`.
+    abbrev pub IsPrimary : Type 0
+    IsPrimary = El IsPrimaryᵖ
 
-pub mod IsGaloisGroup where
-  mod _ {ℓ κ μ} {G : Type ℓ} ⦃cG : Coded G⦄ {A : Type κ} {B : Type μ} ⦃cB : Coded B⦄ ⦃gG : Group G⦄
-      ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄
-      ⦃actGB : MulSemiringAction G B⦄ where
-    instance abbrev pub encodes : Enc (IsGaloisGroup G A B)
-    encodes = by_prf λ x _ _. x
+  pub mod IsPrimary where
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+      mod _ ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
+        pub «unfold» : {S : Submodule R M} (h : IsPrimary S)
+            → S ≢ ⊤ × ((r : R) (x : M) → r • x ∈ S → x ∈ S ∨₁ ∃ λ (n : ℕ). r ^ n • ⊤ ≤ S)
+        unfolding IsPrimaryᵖ
+        «unfold» h = dec h
 
-    instance pub mere : Mere (IsGaloisGroup G A B)
-    mere = Root.mere λ x _ _. x
+        pub ne-top : {S : Submodule R M} (h : IsPrimary S) → S ≢ ⊤
+        ne-top h = («unfold» h).0
 
-    pub mk :
-        (faithful : FaithfulSMul G B) (commutes : SMulCommClass G A B)
-        (is_invariant : Algebra.IsInvariant A B G)
-        → IsGaloisGroup G A B
-    mk faithful commutes is_invariant = record {
-      faithful' = faithful;
-      commutes = commutes;
-      is_invariant = is_invariant;
-    }
+        pub mem-or-mem : {S : Submodule R M} (h : IsPrimary S) {r : R} {m : M} (hrm : r • m ∈ S)
+            → m ∈ S ∨₁ r ∈ Ideal.radical (colon S Set.univ)
+        unfolding SetLike.coe
+        mem-or-mem h {r} {m} hrm =
+            Or.imp (λ x. x)
+              (λ e. Ideal.mem-radical_iff.1 (∥∥₁_map e λ (n, hn). (n, mem-colon_iff_le.1 hn)))
+              ((«unfold» h).1 r m hrm)
 
-pub from IsGaloisGroup use encodes as IsGaloisGroup-encodes, mere as IsGaloisGroup-mere
+        pub fold :
+            {S : Submodule R M}
+            (h : S ≢ ⊤ × ((r : R) (x : M) → r • x ∈ S → x ∈ S ∨₁ ∃ λ (n : ℕ). r ^ n • ⊤ ≤ S))
+            → IsPrimary S
+        unfolding IsPrimaryᵖ
+        fold h = enc h
 
-mod _ {ℓ κ μ} {G : Type ℓ} ⦃cG : Coded G⦄ {A : Type κ} {B : Type μ} ⦃cB : Coded B⦄ ⦃gG : Group G⦄
-    ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄ ⦃actGB : MulSemiringAction G B⦄
-    ⦃i : IsGaloisGroup G A B⦄ where
-  instance pub IsGaloisGroup-commutes : SMulCommClass G A B
-  IsGaloisGroup-commutes = i.commutes
+        pub inf :
+            {S T : Submodule R M} (hS : IsPrimary S) (hT : IsPrimary T)
+            (h : Ideal.radical (colon S Set.univ) ≡ Ideal.radical (colon T Set.univ))
+            → IsPrimary (S ⊓ T)
+        inf {S} {T} hS hT h = fold (λ e. («unfold» hS).0 (inf-eq-top_iff.0 e).0,
+            λ r x hx.
+              or_elim ((«unfold» hS).1 r x (mem-inf.0 hx).0)
+                (λ xs.
+                  or_elim ((«unfold» hT).1 r x (mem-inf.0 hx).1) (λ xt. or_inl (mem-inf.1 (xs, xt)))
+                    λ et. or_inr (both r (to_r T r et)))
+                λ es. or_inr (both r (rw (← h) (to_r S r es))))
+          where
+            to_r : (N : Submodule R M) (r : R)
+                → ∃ (λ (n : ℕ). r ^ n • ⊤ ≤ N)
+                → r ∈ Ideal.radical (colon N Set.univ)
+            to_r N r e = Ideal.mem-radical_iff.1 (
+                ∥∥₁_map e
+                  λ (n, hn). (n, rw (← (coe-eq-univ {R = R}).1 refl) (mem-colon_iff_le.1 hn)))
 
-  instance pub IsGaloisGroup-is_invariant : Algebra.IsInvariant A B G
-  IsGaloisGroup-is_invariant = i.is_invariant
+            fr_r : (N : Submodule R M) (r : R)
+                → r ∈ Ideal.radical (colon N Set.univ)
+                → ∃ λ (n : ℕ). r ^ n • ⊤ ≤ N
+            fr_r N r e =
+                ∥∥₁_map (Ideal.mem-radical_iff.0 e)
+                  λ (n, hn). (n, mem-colon_iff_le.0 (rw ((coe-eq-univ {R = R} {M = M}).1 refl) hn))
 
-pub mod IsGaloisGroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    pub faithful {κ μ} :
-        (A : Type κ) ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃gG : Group G⦄ ⦃sA : CommSemiring A⦄
-        ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄ ⦃actGB : MulSemiringAction G B⦄
-        ⦃i : IsGaloisGroup G A B⦄
-        → FaithfulSMul G B
-    faithful A ⦃i⦄ = i.faithful'
+            both : (r : R) → r ∈ Ideal.radical (colon T Set.univ) → ∃ λ (n : ℕ). r ^ n • ⊤ ≤ S ⊓ T
+            both r e = fr_r (S ⊓ T) r (
+                rw (inf-colon, Ideal.radical-inf, h, inf_idem (Ideal.radical (colon T Set.univ))) e)
 
-    pub of_MulEquiv {κ μ ν} :
-        {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃gG : Group G⦄ ⦃sA : CommSemiring A⦄
-        ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄ ⦃actGB : MulSemiringAction G B⦄
-        ⦃hG : IsGaloisGroup G A B⦄ {H : Type ν} ⦃cH : Coded H⦄ ⦃gH : Group H⦄
-        ⦃actHB : MulSemiringAction H B⦄ (e : H ≃* G) (he : (h : H) (x : B) → ⟦ e ⟧ h • x ≡ h • x)
-        → IsGaloisGroup H A B
-    unfolding Injectiveᵖ
-    of_MulEquiv {A} {B} {H} e he =
-        mk (FaithfulSMul.mk (dec (enc f)))
-          (SMulCommClass.intro λ x a b. rw (← he x (a • b), ← he x b) (smul_comm (⟦ e ⟧ x) a b))
-          (Algebra.IsInvariant.intro λ b h. Algebra.IsInvariant.is_invariant b λ g.
-            sym (ap (λ k. k • b) (MulEquiv.apply_symm_apply e g))
-            ∙ he (⟦ MulEquiv.symm e ⟧ g) b
-            ∙ h (⟦ MulEquiv.symm e ⟧ g))
-      where
-        f : (m₁ m₂ : H) → ((a : B) → m₁ • a ≡ m₂ • a) → m₁ ≡ m₂
-        f m₁ m₂ h = out_eq (
-            MulEquiv.injective e
-            ⬝ m₁
-            ⬝ m₂
-            ⬝ in_eq (eq_of_smul-eq-smul ⦃i = faithful A⦄ λ a. he m₁ a ∙ h a ∙ sym (he m₂ a)))
+        pub finset_inf {μ} :
+            {ι : Type μ} ⦃cι : Coded ι⦄ {s : Finset ι} {f : ι → Submodule R M} {i : ι} (hi : i ∈ s)
+            (hs : (y : ι) → y ∈ s → IsPrimary (f y))
+            (hs' : (y : ι)
+              → y ∈ s
+              → Ideal.radical (colon (f y) Set.univ) ≡ Ideal.radical (colon (f i) Set.univ))
+            → IsPrimary (Finset.inf s f)
+        finset_inf {ι} {s} {f} {i} hi hs hs' =
+            let instance d = classical_eq {α = ι} in
+            Finset.induction_on
+              {motive = λ t. El (
+                ∀ᵖ
+                  λ y. y ∈ᵖ t →ᵖ (∀ᵖ {α = ι} λ z. z ∈ᵖ t →ᵖ z ∈ᵖ s) →ᵖ IsPrimaryᵖ (Finset.inf t f))}
+              s (in_all₃ λ y h _. absurd (Finset.not_mem-empty y h))
+              (λ a t _ IH. in_all₃ λ _ _ st.
+                let S : (z : ι) → z ∈ insert a t → z ∈ s = λ z h. st ⬝ z ⬝ h in
+                let m = Finset.mem-insert_self a t in
+                or_elim (Finset.eq-empty-or-Nonempty t)
+                  (λ e.
+                    rw (e, insert-empty-eq {β = Finset ι} a, Finset.inf-singleton) (hs a (S a m)))
+                  λ n. obtain (Finset.Nonempty.unfold n) λ b hb.
+                    let k = Finset.mem-insert_of_mem {b = a} hb in
+                    let H : (x : ι)
+                        → x ∈ t
+                        → Ideal.radical (colon (f x) Set.univ)
+                          ≡ Ideal.radical (colon (f b) Set.univ) =
+                      λ x h. hs' x (S x (Finset.mem-insert_of_mem h)) ∙ sym (hs' b (S b k)) in
+                    rw (Finset.inf-insert {b = a}) (
+                      inf (hs a (S a m))
+                        (IH ⬝ b ⬝ hb ⬝ in_all₂ λ z h. st ⬝ z ⬝ Finset.mem-insert_of_mem h)
+                        (rw (colon-finset_inf, Ideal.radical-Finset-inf hb H, hs' a (S a m),
+                          hs' b (S b k)))))
+            ⬝ i
+            ⬝ hi
+            ⬝ in_all₂ λ z h. h
 
-  mod _ {ℓ κ μ} {G : Type ℓ} ⦃cG : Coded G⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃gG : Group G⦄ ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄
-      ⦃actGB : MulSemiringAction G B⦄ where
-    pub iff_of_MulEquiv {ν} :
-        {H : Type ν} ⦃cH : Coded H⦄ ⦃gH : Group H⦄ ⦃actHB : MulSemiringAction H B⦄ (e : H ≃* G)
-        (he : (h : H) (x : B) → ⟦ e ⟧ h • x ≡ h • x)
-        → IsGaloisGroup H A B ↔ IsGaloisGroup G A B
-    iff_of_MulEquiv e he =
-        (λ h. of_MulEquiv ⦃hG = h⦄ (MulEquiv.symm e) λ g x. rw (← he, MulEquiv.apply_symm_apply e),
-          λ h. of_MulEquiv ⦃hG = h⦄ e he)
+        pub IsPrime-radical-colon : {S : Submodule R M} (hI : IsPrimary S)
+            → Ideal.IsPrime (Ideal.radical (colon S Set.univ))
+        IsPrime-radical-colon {S} hI =
+            Ideal.IsPrime.intro
+              (λ e. («unfold» hI).0 (
+                coe-eq-univ.0 (Set.univ-subset_iff.0
+                  ((colon-eq-top_iff_subset Set.univ).0 (Ideal.radical-eq-top.0 e)))))
+              λ x y hxy. by_em (x ∈ Ideal.radical (colon S Set.univ)) or_inl λ hx. or_inr (
+                obtain (Ideal.mem-radical_iff.0 hxy) λ n hn. Ideal.mem-radical_iff.1 (
+                  ∣ (n,
+                    mem-colon.1 λ p _.
+                      Root.Or.resolve_right
+                        ((«unfold» hI).1 (x ^ n) (y ^ n • p) (
+                          rw (← mul-smul {α = R} {β = M}, ← mul-pow {M = R})
+                            (mem-colon.0 hn p (Set.mem-univ p))))
+                        λ e. hx (Ideal.mem-radical_of_pow-mem (to_r S (x ^ n) e))) ∣₁))
+          where
+            to_r : (N : Submodule R M) (r : R)
+                → ∃ (λ (n : ℕ). r ^ n • ⊤ ≤ N)
+                → r ∈ Ideal.radical (colon N Set.univ)
+            to_r N r e = Ideal.mem-radical_iff.1 (
+                ∥∥₁_map e
+                  λ (n, hn). (n, rw (← (coe-eq-univ {R = R}).1 refl) (mem-colon_iff_le.1 hn)))
 
-    pub top_iff : IsGaloisGroup (↥ (⊤ {α = Subgroup G})) A B ↔ IsGaloisGroup G A B
-    unfolding DFunLike.coe Subgroup.top_equiv Submonoid.top_equiv
-    top_iff = iff_of_MulEquiv ⦃gH = _⦄ Subgroup.top_equiv λ _ _. refl
+        pub radical-colon-singleton_of_not_mem :
+            {S : Submodule R M} (hI : IsPrimary S) {m : M} (hm : m ∉ S)
+            → Ideal.radical (colon S ｛ m ｝ˢ) ≡ Ideal.radical (colon S Set.univ)
+        unfolding ◌≤ᵖ◌
+        radical-colon-singleton_of_not_mem {S} hI {m} hm =
+            le_antisymm
+              (Ideal.radical-le-radical_iff.1 (
+                in_all₂ λ y hy.
+                  obtain
+                    (mathlib.Core.Prelude.Or.resolve_left
+                      ((«unfold» hI).1 y m (mem-colon-singleton.0 hy)) hm)
+                    λ n hn.
+                      let h2 : y ^ n ∈ colon S Set.univ =
+                        rw (← (coe-eq-univ {R = R}).1 refl) (mem-colon_iff_le.1 hn) in
+                      Ideal.mem-radical_iff.1 (∣ (n, h2) ∣₁)))
+              (Ideal.radical_mono
+                (colon_mono (le_rfl {α = Submodule R M}) (Set.subset-univ ｛ m ｝ˢ)))
 
-  instance pub subtype_mem_subgroup_top {ℓ κ μ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (A : Type κ) ⦃cA : Coded A⦄ (B : Type μ) ⦃cB : Coded B⦄
-      ⦃gG : Group G⦄ ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄
-      ⦃actGB : MulSemiringAction G B⦄ ⦃ggG : IsGaloisGroup G A B⦄
-      → IsGaloisGroup (↥ (⊤ {α = Subgroup G})) A B
-  subtype_mem_subgroup_top G A B ⦃ggG⦄ = top_iff.1 ggG
+        pub radical-colon-singleton-eq-ite :
+            {S : Submodule R M} (hS : IsPrimary S) (m : M) ⦃dSm : Decidable (m ∈ᵖ S)⦄
+            → Ideal.radical (colon S ｛ m ｝ˢ)
+              ≡ (if m ∈ᵖ S then ⊤ else Ideal.radical (colon S Set.univ))
+        unfolding ◌∈ᵖ◌
+        radical-colon-singleton-eq-ite {S} hS m =
+            by_em (El (m ∈ᵖ S))
+              (λ hm. rw (ite-eq_left hm) (
+                Ideal.radical-eq-top.1
+                  ((colon-eq-top_iff_subset _).1 (Set.singleton-subset_iff.1 hm))))
+              λ hm. rw (ite-eq_right hm) (radical-colon-singleton_of_not_mem hS hm)
 
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ (A : Type κ) ⦃cA : Coded A⦄ where
-    pub of_AlgEquiv {μ ν} :
-        (B : Type μ) ⦃cB : Coded B⦄ ⦃gG : Group G⦄ ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄
-        ⦃algAB : Algebra A B⦄ ⦃actGB : MulSemiringAction G B⦄ ⦃hG : IsGaloisGroup G A B⦄
-        (B' : Type ν) ⦃cB' : Coded B'⦄ ⦃sB' : Semiring B'⦄ ⦃algAB' : Algebra A B'⦄
-        ⦃actGB' : MulSemiringAction G B'⦄ (e : B ≃ₐ⟨ A ⟩ B')
-        (he : (g : G) (x : B) → ⟦ e ⟧ (g • x) ≡ g • ⟦ e ⟧ x)
-        → IsGaloisGroup G A B'
-    unfolding DFunLike.coe
-    of_AlgEquiv B B' e he =
-        let ms : (c : A) (x : B) → ⟦ e ⟧ (c • x) ≡ c • ⟦ e ⟧ x =
-          λ c x. out_eq (AlgEquiv.to_linear_equiv-map-smul' e c x) in
-        mk
-          (FaithfulSMul.mk λ m₁ m₂ h. in_eq (
-            eq_of_smul-eq-smul ⦃i = faithful A⦄ λ b.
-              Injective.unfold (AlgEquiv.injective e) _ _ (he m₁ b ∙ h (⟦ e ⟧ b) ∙ sym (he m₂ b))))
-          (SMulCommClass.mk λ g a b'. in_eq (
-            rw (← AlgEquiv.apply_symm_apply e b') (
-              ap (g •◌) (sym (ms a _))
-              ∙ sym (he g _)
-              ∙ ap ⟦ e ⟧ (smul_comm g a _)
-              ∙ ms a _
-              ∙ ap (a •◌) (he g _))))
-          (Algebra.IsInvariant.mk λ x' hx'.
-            obtain
-              (Algebra.IsInvariant.is_invariant (⟦ AlgEquiv.symm e ⟧ x') λ g.
-                Injective.unfold (AlgEquiv.injective e) _ _ (
-                  he g _
-                  ∙ ap (g •◌) (AlgEquiv.apply_symm_apply e x')
-                  ∙ hx' g
-                  ∙ sym (AlgEquiv.apply_symm_apply e x')))
-              λ a ha. in_ex a (
-                in_eq (sym (AlgEquiv.commutes e a) ∙ ap ⟦ e ⟧ ha ∙ AlgEquiv.apply_symm_apply e x')))
+      pub iff_zero-divisor-quotient_imp_nilpotent-smul :
+          ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {S : Submodule R M}
+          → IsPrimary S
+            ↔ S ≢ ⊤
+              × ((r : R) (x : M ⧸ S)
+                  → x ≢ 𝟘
+                  → r • x ≡ 𝟘
+                  → ∃ λ (n : ℕ).
+                    r ^ n
+                      •⟨ (DistribMulAction.to_distrib_smul {A = Submodule R (M ⧸ S)}).to_smul ⟩ ⊤
+                    ≡ ⊥ₒ)
+      iff_zero-divisor-quotient_imp_nilpotent-smul {S} =
+          (λ hp. ((Submodule.IsPrimary.unfold hp).0,
+              λ r x hx0 hrx. obtain (Surjective.unfold (mk_q-Surjective S) x) λ z hz.
+                or_elim
+                  ((Submodule.IsPrimary.unfold hp).1 r z
+                    ((zero_iff (r • z)).0 (LinearMap.map-smul (mk_q S) r z ∙ ap (r •◌) hz ∙ hrx)))
+                  (λ zs. absurd (hx0 (sym hz ∙ (zero_iff z).1 zs)))
+                  λ e. ∥∥₁_map e λ (n, hn). (n, (top_iff (r ^ n)).1 hn)),
+            λ (ne, P). fold (ne,
+              λ r z hrz. by_em (z ∈ S) or_inl λ nz. or_inr (
+                ∥∥₁_map
+                  (P r (⟦ mk_q S ⟧ z) (λ e. nz ((zero_iff z).0 e))
+                    (sym (LinearMap.map-smul (mk_q S) r z) ∙ (zero_iff (r • z)).1 hrz))
+                  λ (n, hn). (n, (top_iff (r ^ n)).0 hn))))
+        where
+          zero_iff : (z : M) → ⟦ mk_q S ⟧ z ≡ 𝟘 ↔ z ∈ S
+          zero_iff z = rw (ker-mk_q S) at (Iff.symm (LinearMap.mem-ker {f = mk_q S} {y = z}))
 
-    mod _ {μ ν} (A' : Type μ) ⦃cA' : Coded A'⦄ (B : Type ν) ⦃cB : Coded B⦄ ⦃gG : Group G⦄
-        ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄
-        ⦃actGB : MulSemiringAction G B⦄ ⦃hG : IsGaloisGroup G A B⦄ ⦃sA' : CommSemiring A'⦄
-        ⦃algA'B : Algebra A' B⦄ where
-      pub of_RingHom-Surjective :
-          (e : A →+* A') (he : (a : A) → ⟦ algebra_map A' B ⟧ (⟦ e ⟧ a) ≡ ⟦ algebra_map A B ⟧ a)
-          (he' : Surjective ⟦ e ⟧)
-          → IsGaloisGroup G A' B
-      of_RingHom-Surjective e he he' =
-          mk (faithful A)
-            (SMulCommClass.intro λ g a' b. obtain (Surjective.unfold he' a') λ a ha.
-              rw (← ha, Algebra.smul_def (⟦ e ⟧ a) b, Algebra.smul_def (⟦ e ⟧ a) (g • b), he a,
-                  ← Algebra.smul_def a b, ← Algebra.smul_def a (g • b))
-                (smul_comm g a b))
-            (Algebra.IsInvariant.intro
-              λ b h. ∥∥₁_map (Algebra.IsInvariant.is_invariant b h) λ (a, ha). (⟦ e ⟧ a, he a ∙ ha))
-
-      pub of_RingEquiv :
-          (e : A ≃+* A') (he : (a : A) → ⟦ algebra_map A' B ⟧ (⟦ e ⟧ a) ≡ ⟦ algebra_map A B ⟧ a)
-          → IsGaloisGroup G A' B
-      unfolding DFunLike.coe RingHomClass.to_ring_hom
-      of_RingEquiv e he =
-          of_RingHom-Surjective (RingHomClass.to_ring_hom e) he (RingEquiv.surjective e)
-
-  -- If B/A is Galois with Galois group `G`, then `A` is isomorphic to the subring of elements of
-  -- `B` fixed by `G`.
-  unfoldable pub ring_equiv_fixed_points {ℓ κ μ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (A : Type κ) ⦃cA : Coded A⦄ (B : Type μ) ⦃cB : Coded B⦄
-      ⦃gG : Group G⦄ ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄
-      ⦃actGB : MulSemiringAction G B⦄ ⦃hA : IsGaloisGroup G A B⦄ ⦃fsmAB : FaithfulSMul A B⦄
-      → A ≃+* ↥ (FixedPoints.subsemiring B G)
-  unfolding FixedPoints.add_submonoid FixedPoints.subsemiring MulAction.fixed_points Set SetLike.coe
-      ◌∈ᵖ◌
-  ring_equiv_fixed_points G A B = record {
-    to_equiv =
-        Equiv.mk to inv
-          (in_all λ x.
-            in_eq (Injective.unfold (FaithfulSMul.algebra_map-Injective A B) _ _ (spec (to x))))
-          (in_all λ x. in_eq (Subtype.ext (spec x)));
-    map_mul'' = λ x y. in_eq (Subtype.ext (map-mul {F = A →+* B} (algebra_map A B) x y));
-    map_add'' = λ x y. in_eq (Subtype.ext (map-add {F = A →+* B} (algebra_map A B) x y));
-  }
-    where
-      to : A → ↥ FixedPoints.subsemiring B G
-      to x = (⟦ algebra_map A B ⟧ x, in_all λ g. in_eq (smul-algebra_map g x))
-
-      ex : (x : ↥ FixedPoints.subsemiring B G) → El (∃ᵖ λ (a : A). ⟦ algebra_map A B ⟧ a ≡ᵖ x.0)
-      ex x =
-          enc {P = ∃ λ (a : A). ⟦ algebra_map A B ⟧ a ≡ x.0}
-            (Algebra.IsInvariant.is_invariant {G = G} x.0 (dec x.1))
-
-      inv : ↥ FixedPoints.subsemiring B G → A
-      inv x = Exists.choose (ex x)
-
-      spec : (x : ↥ FixedPoints.subsemiring B G) → ⟦ algebra_map A B ⟧ (inv x) ≡ x.0
-      spec x = out_eq (Exists.choose_spec (in_exists
-            (dec {P = ∃ λ (a : A). El (⟦ algebra_map A B ⟧ a ≡ᵖ x.0)} (ex x))))
-
-  mod _ {ℓ κ μ} (G : Type ℓ) ⦃cG : Coded G⦄ (A : Type κ) ⦃cA : Coded A⦄ (B : Type μ) ⦃cB : Coded B⦄
-      ⦃gG : Group G⦄ ⦃sA : CommSemiring A⦄ ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄
-      ⦃actGB : MulSemiringAction G B⦄ ⦃hA : IsGaloisGroup G A B⦄ ⦃fsmAB : FaithfulSMul A B⦄ where
-    pub ring_equiv_fixed_points_apply_coe :
-        (x : A) → (⟦ ring_equiv_fixed_points G A B ⟧ x).0 ≡ ⟦ algebra_map A B ⟧ x
-    unfolding DFunLike.coe ring_equiv_fixed_points
-    ring_equiv_fixed_points_apply_coe x = refl
-
-    pub algebra_map-ring_equiv_fixed_points_symm_apply : (x : ↥ (FixedPoints.subsemiring B G))
-        → ⟦ algebra_map A B ⟧ (⟦ RingEquiv.symm (ring_equiv_fixed_points G A B) ⟧ x) ≡ x.0
-    unfolding DFunLike.coe ring_equiv_fixed_points MulEquiv.symm RingEquiv.symm SetLike.coe ◌∈ᵖ◌
-    algebra_map-ring_equiv_fixed_points_symm_apply x = dec (Exists.choose_spec (enc
-          (Algebra.IsInvariant.is_invariant {A = A} {G = G} x.0 (dec x.1))))
-
-  mod _ {ℓ κ μ ν} (G : Type ℓ) ⦃cG : Coded G⦄ (A : Type κ) ⦃cA : Coded A⦄ (A' : Type μ)
-      ⦃cA' : Coded A'⦄ (B : Type ν) ⦃cB : Coded B⦄ ⦃gG : Group G⦄ ⦃sA : CommSemiring A⦄
-      ⦃sB : Semiring B⦄ ⦃algAB : Algebra A B⦄ ⦃actGB : MulSemiringAction G B⦄
-      ⦃hA : IsGaloisGroup G A B⦄ ⦃fsmAB : FaithfulSMul A B⦄ ⦃sA' : CommSemiring A'⦄
-      ⦃algA'B : Algebra A' B⦄ ⦃fsmA'B : FaithfulSMul A' B⦄ ⦃hA' : IsGaloisGroup G A' B⦄ where
-    -- If B/A and B/A' are Galois with the same Galois group, then `A ≃+* A'`.
-    unfoldable pub ring_equiv : A ≃+* A'
-    ring_equiv =
-        RingEquiv.trans (ring_equiv_fixed_points G A B)
-          (RingEquiv.symm (ring_equiv_fixed_points G A' B))
-
-    pub algebra_map-ring_equiv_apply :
-        (x : A) → ⟦ algebra_map A' B ⟧ (⟦ ring_equiv ⟧ x) ≡ ⟦ algebra_map A B ⟧ x
-    unfolding DFunLike.coe Equiv.trans ring_equiv MulEquiv.trans RingEquiv.trans
-    algebra_map-ring_equiv_apply x = rw (algebra_map-ring_equiv_fixed_points_symm_apply G A' B,
-        ring_equiv_fixed_points_apply_coe G A B)
-
-    pub algebra_map-ring_equiv_symm_apply :
-        (x : A') → ⟦ algebra_map A B ⟧ (⟦ RingEquiv.symm ring_equiv ⟧ x) ≡ ⟦ algebra_map A' B ⟧ x
-    unfolding DFunLike.coe Equiv.trans ring_equiv MulEquiv.symm MulEquiv.trans RingEquiv.symm
-        RingEquiv.trans
-    algebra_map-ring_equiv_symm_apply x = rw (algebra_map-ring_equiv_fixed_points_symm_apply G A B,
-        ring_equiv_fixed_points_apply_coe G A' B)
-
-pub from IsGaloisGroup use subtype_mem_subgroup_top as IsGaloisGroup-subtype_mem_subgroup_top
-
--- ── rulesets
-pub ruleset simps = (IsGaloisGroup.top_iff, IsGaloisGroup.ring_equiv_fixed_points_apply_coe,
-    IsGaloisGroup.algebra_map-ring_equiv_fixed_points_symm_apply,
-    IsGaloisGroup.algebra_map-ring_equiv_apply, IsGaloisGroup.algebra_map-ring_equiv_symm_apply)
+          top_iff : (t : R) → ◌•◌ t (⊤ {α = Submodule R (M ⧸ S)}) ≡ ⊥ₒ ↔ t • ⊤ ≤ S
+          top_iff t =
+              let ht : map (mk_q S) ⊤ ≡ ⊤ =
+                map-top (mk_q S) ∙ LinearMap.range-eq-top.1 (mk_q-Surjective S) in
+              let hk : comap (mk_q S) ⊥ₒ ≡ S = unfold LinearMap.ker in ker-mk_q S in
+              let hm : map (mk_q S) (t • ⊤) ≡ ◌•◌ t ⊤ =
+                map_pointwise_smul t ⊤ (mk_q S) ∙ ap (◌•◌ t) ht in
+              Iff.trans eq-bot_iff (
+                subst (λ X. X ≤ ⊥ₒ ↔ t • ⊤ ≤ S) hm
+                  (rw hk at (map-le_iff_le-comap {f = mk_q S} {p = t • ⊤} {q = ⊥ₒ})))

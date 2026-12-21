@@ -1,14 +1,49 @@
-#!/bin/bash
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-# check.sh COPY: checks what `frames` printed for the program in this folder.
-set -euo pipefail
-export DEBUGINFOD_URLS=
+//! Each function has a constant of its own, and `stacks` lists where each has to be found.
 
-llvm-dwarfdump --verify --quiet "$1"
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
 
-objdump --disassemble --no-show-raw-insn "$1" | sed -En 's/^ *([0-9a-f]+):.*\$(0xabc00.),.*/\2 0x\1/p' |
-  while read -r constant address; do
-    echo "$constant $(llvm-addr2line --exe "$1" --functions --inlines "$address" | sed -n '1~2 s/.*:://p' | paste -sd ' ')"
-  done | LC_ALL=C sort -u | diff "$(dirname "$0")/stacks" -
+use std::hint::black_box;
+
+#[inline(always)]
+fn scramble(word: u64) -> u64 {
+    (word >> 3) ^ 0xabc001
+}
+
+#[inline(always)]
+fn small(word: u64) -> Option<u64> {
+    if word == 0xabc002 {
+        None
+    } else {
+        Some(scramble(word))
+    }
+}
+
+#[inline(always)]
+fn mark(word: &mut u64) {
+    *word |= 0xabc003;
+}
+
+#[inline(always)]
+fn step(word: &mut u64, sum: u64) -> Option<u64> {
+    let next = small(sum ^ *word)?;
+    mark(word);
+    Some(next)
+}
+
+#[inline(never)]
+fn walk(words: &mut [u64]) -> u64 {
+    let mut sum = scramble(words.len() as u64);
+    for word in words {
+        sum = step(word, sum).unwrap_or(sum >> 1) & 0xabc004;
+    }
+    sum
+}
+
+fn main() -> u8 {
+    let mut words = [1, 2, 3];
+    walk(black_box(&mut words[..])) as u8
+}

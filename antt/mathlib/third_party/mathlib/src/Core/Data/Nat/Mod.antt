@@ -1,100 +1,100 @@
--- Copyright (c) 2024 Lean FRO, LLC. All rights reserved.
+-- Copyright (c) 2026 Lean FRO, LLC. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
---
--- # Further results about `mod`.
---
--- This file proves some results about `mod` that are useful for bitblasting,
--- in particular
--- `Nat.mod-mul : x % (a * b) ≡ x % a + a * (x / a % b)`
--- and its corollary
--- `Nat.mod-pow-succ : x % b ^ (k + 1) ≡ x % b ^ k + b ^ k * ((x / b ^ k) % b)`.
---
--- It contains the necessary preliminary results relating order and `*` and `/`.
 
 from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
-    has_mul as Nat-has_mul
+    has_add as Nat-has_add, has_div as Nat-has_div, has_lt as Nat-has_lt, has_mul as Nat-has_mul
 from mathlib.Base.Data use ℕ_coded
-from mathlib.Core.Prelude use Nat-has_mod, Nat-nat_pow, has_pow_nat
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Std.Pairs use PSigma
+from mathlib.Core.Core use InvImage, ite-eq_left, ite-eq_right
+from mathlib.Core.Prelude use Nat-decidable_eq, Nat-has_mod, Nat-nat_pow, dite, has_pow_nat, ite
 from mathlib.Prelude.Base use
-    ap, or_elim, refl, suc, sym, zero, ℕ, ℕ#, ≡_mere, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌↔◌, ◌∙◌, ◌≡◌
+    El, El-mere, ap, by_em, in_eq, suc, sym, zero, Σ_coded, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌,
+    ◌∙◌, ◌≡ᵖ◌, ◌≡◌
 from mathlib.Solve.Omega use nat_arith
-use std.Logic.Iff
 pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add_comm, eq-zero-or-pos, mul_assoc, mul_comm, one-mul, pow-succ, right_distrib, zero-mul,
-      zero-ne-one
-  pub from mathlib.Algebra.Arithmetic.NatDiv use
-      add-mul-div_left, add-mul-mod_self_left, div-add-mod, div-zero, mod-add-div, mod-eq_of_lt,
-      mod-zero, mul-mod_left
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd-mul_left, dvd-mul_right, mod-mod_of_dvd
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_irrefl, mul-pos, zero-lt-succ
-  pub from mathlib.Core.Prelude.Nat use mod-lt
+  pub from mathlib.Algebra.Arithmetic.Nat use pow-succ
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use mod-mul-mod, pow-mod, pow-mul, pow-two
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_mul
   unfoldable pub from mathlib.Base.Nat.Nat use pow
 
+mod WellFounded where
+  pub mod Nat where
+    pub from mathlib.Core.Wf.WellFounded.Nat use fix, fix-eq
+
 pub mod Nat where
-  pub mul-lt-mul_left : {a b c : ℕ} (a0 : 0 < a) → a * b < a * c ↔ b < c
-  mul-lt-mul_left {a = zero} a0 = absurd (lt_irrefl 0 a0)
-  mul-lt-mul_left {a = suc zero} _ = simp one-mul Iff.rfl
-  mul-lt-mul_left {a = suc (suc a)} {b} {c} _ =
-      simp (right_distrib (a + 1) 1 b, right_distrib (a + 1) 1 c, one-mul)
-        (grind (nat_arith, mul-lt-mul_left {a = suc a} {b = b} {c = c} (zero-lt-succ a)))
+  abbrev pub pow_mod-unary-step :
+      (m b e : ℕ) → ((y : PSigma λ (_ : ℕ). ℕ) → InvImage ◌<ᵖ◌ (λ x. x.1) y (b, e) → ℕ) → ℕ
+  pow_mod-unary-step m b e a =
+      dite (e ≡ᵖ 0) (λ _. 1 % m)
+        λ h.
+          let r : ℕ = a (b * b % m, e / 2) (omega nat_arith) in
+          dite (e % 2 ≡ᵖ 1) (λ _. r * b % m) λ _. r
 
-  pub mul-lt-mul_right : {a b c : ℕ} (a0 : 0 < a) → b * a < c * a ↔ b < c
-  mul-lt-mul_right {a} {b} {c} a0 = rw (mul_comm b a, mul_comm c a) (mul-lt-mul_left a0)
+  unfoldable pub pow_mod-unary : (m : ℕ) (x : PSigma λ (_ : ℕ). ℕ) → ℕ
+  pow_mod-unary m x =
+      WellFounded.Nat.fix {motive = λ _. ℕ} (λ x. x.1) (λ x. pow_mod-unary-step m x.0 x.1) x
 
-  pub lt_of_mul-lt-mul_left : {a b c : ℕ} (h : a * b < a * c) → b < c
-  lt_of_mul-lt-mul_left {a = zero} {b} {c} h =
-      absurd (lt_irrefl 0 (rw (zero-mul b, zero-mul c) at h))
-  lt_of_mul-lt-mul_left {a = suc a} h = (mul-lt-mul_left (zero-lt-succ a)).0 h
+  -- Computes `b ^ e % m` by square-and-multiply, reducing modulo `m` at each step so
+  -- that no intermediate value exceeds the square of the larger of `b` and `m`.
+  --
+  -- Because `Nat.mod` satisfies `n % 0 ≡ n`, `pow_mod b e 0` is `b ^ e`. That case is
+  -- the exception to the bound above: there the intermediates are as large as the
+  -- result.
+  --
+  -- Examples:
+  -- * `pow_mod 3 4 5 ≡ 1`
+  -- * `pow_mod 2 10 1000 ≡ 24`
+  -- * `pow_mod 3 4 0 ≡ 81`
+  unfoldable pub pow_mod : (b e m : ℕ) → ℕ
+  pow_mod b e m = pow_mod-unary m (b, e)
 
-  pub lt_of_mul-lt-mul_right : {a b c : ℕ} (h : b * a < c * a) → b < c
-  lt_of_mul-lt-mul_right {a} {b} {c} h =
-      lt_of_mul-lt-mul_left (rw (mul_comm b a, mul_comm c a) at h)
+  pub pow_mod_def : (b e m : ℕ) → pow_mod b e m ≡ b ^ e % m
+  unfolding pow_mod pow_mod-unary pow
+  pow_mod_def b e m = go (suc e) b e (omega nat_arith)
+    where
+      go : (n c d : ℕ) → d < n → pow_mod c d m ≡ c ^ d % m
+      go zero c d h = let x : ⊥ = omega nat_arith in absurd x
+      go (suc n) c zero h =
+          let st : pow_mod c 0 m ≡ 1 % m =
+            WellFounded.Nat.fix-eq (λ x. x.1) (λ x. pow_mod-unary-step m x.0 x.1) (c, 0) in
+          st
+      go (suc n) c (suc d) h =
+          let ih = go n (c * c % m) (suc d / 2) (omega nat_arith) in
+          let st : pow_mod c (suc d) m
+              ≡ ite (suc d % 2 ≡ᵖ 1) (pow_mod (c * c % m) (suc d / 2) m * c % m)
+                  (pow_mod (c * c % m) (suc d / 2) m) =
+            WellFounded.Nat.fix-eq (λ x. x.1) (λ x. pow_mod-unary-step m x.0 x.1) (c, suc d) in
+          let q : (c * c % m) ^ (suc d / 2) % m ≡ c ^ (2 * (suc d / 2)) % m =
+            sym (pow-mod (c * c) (suc d / 2) m)
+            ∙ ap (λ t. t ^ (suc d / 2) % m) (sym (pow-two c))
+            ∙ ap (◌% m) (sym (pow-mul c 2 (suc d / 2))) in
+          st
+          ∙ by_em (El (suc d % 2 ≡ᵖ 1))
+              (λ o.
+                let hod : suc (2 * (suc d / 2)) ≡ suc d = omega nat_arith in
+                ite-eq_left o {e = pow_mod (◌%◌ (◌*◌ ⦃i = has_mul⦄ c c) m) (◌/◌ (suc d) 2) m}
+                ∙ ap (λ t. t * c % m) (ih ∙ q)
+                ∙ mod-mul-mod (c ^ (2 * (suc d / 2))) c m
+                ∙ ap (◌% m) (sym (pow-succ c (2 * (suc d / 2))))
+                ∙ ap (λ t. c ^ t % m) hod)
+              λ n'.
+                let n'' : suc d % 2 ≢ 1 = λ z. n' (in_eq z) in
+                let hev : 2 * (suc d / 2) ≡ suc d = omega nat_arith in
+                ite-eq_right n'
+                  {t = ◌%◌
+                    (◌*◌ ⦃i = has_mul⦄ (pow_mod (◌%◌ (◌*◌ ⦃i = has_mul⦄ c c) m) (◌/◌ (suc d) 2) m)
+                      c)
+                    m}
+                ∙ ih
+                ∙ q
+                ∙ ap (λ t. c ^ t % m) hev
 
-  pub div-lt_of_lt-mul : {m n k : ℕ} (h : m < n * k) → m / n < k
-  div-lt_of_lt-mul {n} h = lt_of_mul-lt-mul_left {a = n} (omega nat_arith)
-
-  pub mod-mul_right_div_self : (m n k : ℕ) → m % (n * k) / n ≡ m / n % k
-  mod-mul_right_div_self m n k =
-      or_elim (eq-zero-or-pos n) (λ h. simp (h, zero-mul, mod-zero, div-zero))
-        λ hn.
-          or_elim (eq-zero-or-pos k) (λ h. grind only (h, mod-zero))
-            λ hk.
-              rw (mul_assoc, add-mul-div_left _ _ hn, add-mul-mod_self_left,
-                  mod-eq_of_lt (div-lt_of_lt-mul (mod-lt m (mul-pos hn hk))))
-                at (ap (λ x. x / n % k) (mod-add-div m (n * k)))
-
-  pub mod-mul_left_div_self : (m n k : ℕ) → m % (k * n) / n ≡ m / n % k
-  mod-mul_left_div_self m n k = rw (mul_comm k n, mod-mul_right_div_self)
-
-  pub mod-mul_right_mod : (a b c : ℕ) → a % (b * c) % b ≡ a % b
-  mod-mul_right_mod a b c = search (dvd-mul_right, mod-mod_of_dvd)
-
-  pub mod-mul_left_mod : (a b c : ℕ) → a % (b * c) % c ≡ a % c
-  mod-mul_left_mod a b c = search (mod-mod_of_dvd, dvd-mul_left)
-
-  pub mod-mul : {a b x : ℕ} → x % (a * b) ≡ x % a + a * (x / a % b)
-  mod-mul {a} {b} {x} =
-      rw (add_comm, ← div-add-mod (x % (a * b)) a, mod-mul_right_mod, mod-mul_right_div_self)
-
-  pub mod-pow-succ : {x b k : ℕ} → x % b ^ (k + 1) ≡ x % b ^ k + b ^ k * (x / b ^ k % b)
-  mod-pow-succ = rw (pow-succ, mod-mul)
-
-  pub two-pow-mod-two-eq-zero : {n : ℕ} → ℕ# 2 ^ n % 2 ≡ 0 ↔ 0 < n
+  pub pow_mod-zero : (b m : ℕ) → pow_mod b 0 m ≡ 1 % m
   unfolding pow
-  two-pow-mod-two-eq-zero {n = zero} =
-      (λ e. absurd (zero-ne-one (sym e)), λ h. absurd (lt_irrefl 0 h))
-  two-pow-mod-two-eq-zero {n = suc n} = (λ _. zero-lt-succ n, λ _. mul-mod_left (2 ^ n) 2)
+  pow_mod-zero b m = pow_mod_def _ _ _
 
-  pub two-pow-mod-two-eq-one : {n : ℕ} → ℕ# 2 ^ n % 2 ≡ 1 ↔ n ≡ 0
-  unfolding pow
-  two-pow-mod-two-eq-one {n = zero} = (λ _. refl, λ _. refl)
-  two-pow-mod-two-eq-one {n = suc n} =
-      (λ e. absurd (zero-ne-one (sym (mul-mod_left (2 ^ n) 2) ∙ e)), λ e. absurd (omega nat_arith))
-
--- ── rulesets
-pub ruleset simps = (Nat.mul-lt-mul_left, Nat.mul-lt-mul_right, Nat.two-pow-mod-two-eq-one,
-    Nat.mod-mul_right_mod, Nat.mod-mul_left_mod, Nat.two-pow-mod-two-eq-zero)
+  pub pow_mod-succ : (b e m : ℕ) → pow_mod b (e + 1) m ≡ pow_mod b e m * b % m
+  pow_mod-succ b e m = rw (pow_mod_def, pow_mod_def, pow-succ, mod-mul-mod)

@@ -2,187 +2,275 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- The iterative sets V⁰, a universe of sets that is itself a set (Gratzer, Gylterud, Mörtberg and
--- Stenholm, "The category of iterative sets in homotopy type theory and univalent foundations").
--- A code for a type, `Coded α`, is an injection into V⁰, which makes the type a set.
--- Each translated type has one.
-from ml.Base.Prop use Prf, Prf-out, prf
-from std.Equiv use Fiber, iso_to_equiv, ◌≃◌
-from std.HLevel use collapsible→set, is_prop→PathP, ×_prop, Π_prop, Σ_prop_path
-from std.HProp use IsProp-prop
-from std.Logic use Lift
-from std.Path use ap, fst_path, refl, subst, sym, ◌∙◌, ◌≡◌
+-- Short lemmas of Lean's libraries that many proofs call, proved by hand. They are stated over
+-- AnTT's own `≡`, `×`, `↔` and `→ ⊥`, and take no code that they don't need, so their uses are short.
+-- tools/translate/base/NAMES.tsv maps Lean's names to them; ⁰ is as in `Primitives`.
+from Prim.Axiom use lem
+from ml.Base.Codes use U-set
+from ml.Base.Data use Bool-rec, suc, zero, ℕ
+from ml.Base.Explicit use
+    Allᵖ, Andᵖ, Coded, El, Eqᵖ, Existsᵖ, Falseᵖ, Iffᵖ, Impᵖ, Notᵖ, Trueᵖ, U-mk, Ω, ↔ᵖ_intro,
+    ∀ᵖ_elim, ∃ᵖ_intro, ∧ᵖ_intro, ≡ᵖ_intro, ⊤ᵖ_intro, ⊥ᵖ_elim, ⊥ᵖ_intro
+from ml.Base.Logic use Nonemptyᵖ, ◌≢ᵖ◌
+from ml.Base.Nat use Nat-beq
+from ml.Base.Notation use LE, LT, ◌<◌, ◌≤◌
+from ml.Base.Primitives use
+    Eq-rec⁰, Exists-intro, Exists-rec, False-rec, HEqᵖ', HEqᵖ-elim, HEqᵖ-intro, Nonempty-intro,
+    Nonempty-rec, Point, both_hold, propext
+from ml.Base.Prop use El-prop
+from ml.Base.Quot use Quot, Quot-ind, Quot-mk
+from std.Logic use ∥∥₁_map, ◌↔◌, ◌∨₁◌
+use std.Logic.Dec
+from std.Path use PathP, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub data V∞ {ℓ} : Type (ℓ + 1) where
-  sup : (A : Type ℓ) → (A → V∞) → V∞
+pub rfl {u} : {α : Type u} {a : α} → a ≡ a
+rfl = refl
 
-abbrev pub IsEmb {ℓ κ} : {A : Type ℓ} {B : Type κ} → (A → B) → Type (ℓ ⊔ κ)
-IsEmb {B = B} f = (b : B) → IsProp (Fiber f b)
+pub Eq-symm {u} : {α : Type u} {a b : α} (h : a ≡ b) → b ≡ a
+Eq-symm h = sym h
 
-abbrev pub IsIter {ℓ} : V∞ {ℓ} → Type (ℓ + 1)
-IsIter (sup A f) = IsEmb f × ((a : A) → IsIter (f a))
+pub Eq-trans {u} : {α : Type u} {a b c : α} (h₁ : a ≡ b) (h₂ : b ≡ c) → a ≡ c
+Eq-trans h₁ h₂ = h₁ ∙ h₂
 
-IsIter-prop {ℓ} : (x : V∞ {ℓ}) → IsProp (IsIter x)
-IsIter-prop (sup A f) = ×_prop (Π_prop λ b. IsProp-prop) (Π_prop λ a. IsIter-prop (f a))
+pub Eq-subst {u} :
+    {α : Type u} {motive : α → Ω} {a b : α} (h₁ : a ≡ b) (h₂ : El (motive a)) → El (motive b)
+Eq-subst {motive} h₁ h₂ = coe 0 1 (i. El (motive (h₁ i))) h₂
 
-abbrev pub El∞ {ℓ} : V∞ {ℓ} → Type ℓ
-El∞ (sup A f) = A
+pub Eq-substr {u} : {α : Type u} {p : α → Ω} {a b : α} (h₁ : b ≡ a) (h₂ : El (p a)) → El (p b)
+Eq-substr {p} h₁ h₂ = coe 1 0 (i. El (p (h₁ i))) h₂
 
-abbrev pub elem∞ {ℓ} : (x : V∞ {ℓ}) → El∞ x → V∞ {ℓ}
-elem∞ (sup A f) = f
+pub congr_arg {u v} : {α : Type u} {β : Type v} {a₁ a₂ : α} (f : α → β) (h : a₁ ≡ a₂) → f a₁ ≡ f a₂
+congr_arg f h = λ i. f (h i)
 
-abbrev pub elem∞-iter {ℓ} : (x : V∞ {ℓ}) → IsIter x → (a : El∞ x) → IsIter (elem∞ x a)
-elem∞-iter (sup A f) h = h.1
+pub congr {u v} :
+    {α : Type u} {β : Type v} {f₁ f₂ : α → β} {a₁ a₂ : α} (h₁ : f₁ ≡ f₂) (h₂ : a₁ ≡ a₂)
+    → f₁ a₁ ≡ f₂ a₂
+congr h₁ h₂ = λ i. h₁ i (h₂ i)
 
-elem∞-emb {ℓ} : (x : V∞ {ℓ}) → IsIter x → IsEmb (elem∞ x)
-elem∞-emb (sup A f) h = h.0
+pub congr_fun {u v} :
+    {α : Type u} {β : α → Type v} {f g : (x : α) → β x} (h : f ≡ g) (a : α) → f a ≡ g a
+congr_fun h a = λ i. h i a
 
-abbrev Sub {ℓ} : V∞ {ℓ} → V∞ {ℓ} → Type (ℓ + 1)
-Sub x y = (a : El∞ x) → Fiber (elem∞ y) (elem∞ x a)
+pub congr_fun' {u v} : {α : Type u} {β : Type v} {f g : α → β} (h : f ≡ g) (a : α) → f a ≡ g a
+congr_fun' h a = λ i. h i a
 
--- Extensionality, by univalence.
-ext∞ {ℓ} : (x y : V∞ {ℓ}) → IsEmb (elem∞ x) → IsEmb (elem∞ y) → Sub x y → Sub y x → x ≡ y
-ext∞ (sup A f) (sup B g) ef eg s t =
-    λ i. sup (V i A B e) λ v. hcom 0 1 (g (vproj i v e)) [ i = 0 ↦ j. (s v).1 j | i = 1 ↦ _. g v ]
+pub Eq-mp⁰ : {α β : Ω} (h : α ≡ β) (a : El α) → El β
+Eq-mp⁰ h a = coe 0 1 (i. El (h i)) a
+
+pub Eq-mpr⁰ : {α β : Ω} (h : α ≡ β) (b : El β) → El α
+Eq-mpr⁰ h b = coe 1 0 (i. El (h i)) b
+
+pub cast⁰ : {α β : Ω} (h : α ≡ β) (a : El α) → El β
+cast⁰ h a = coe 0 1 (i. El (h i)) a
+
+pub Eq-cases_on⁰ {v} :
+    {α : Type v} {a : α} {motive : (b : α) → El (Eqᵖ α a b) → Ω} {b : α} (t : a ≡ b)
+    (m : El (motive a (≡ᵖ_intro α a a refl)))
+    → El (motive b (≡ᵖ_intro α a b t))
+Eq-cases_on⁰ {motive} t m = Eq-rec⁰ {motive = motive} m t
+
+pub Eq-ndrec_on⁰ {v} :
+    {α : Type v} {a : α} {motive : α → Ω} {b : α} (h : a ≡ b) (m : El (motive a)) → El (motive b)
+Eq-ndrec_on⁰ {motive} h m = coe 0 1 (i. El (motive (h i))) m
+
+pub Eq-ndrec_symm⁰ {v} :
+    {α : Type v} {a : α} {motive : α → Ω} (m : El (motive a)) {b : α} (h : b ≡ a) → El (motive b)
+Eq-ndrec_symm⁰ {motive} m h = coe 1 0 (i. El (motive (h i))) m
+
+pub eq_comm {u} : {α : Type u} {a b : α} → (a ≡ b) ↔ (b ≡ a)
+eq_comm = (sym, sym)
+
+pub Ne-symm {u} : {α : Type u} {a b : α} (h : a ≡ b → ⊥) → b ≡ a → ⊥
+Ne-symm h = λ e. h (sym e)
+
+pub ne_eq {u} : {α : Type u} (a b : α) → (a ≢ᵖ b) ≡ Notᵖ (Eqᵖ α a b)
+ne_eq a b = refl
+
+pub eq_of_heq {u} : {α : Type u} ⦃cα : Coded α⦄ {a a' : α} (h : El (HEqᵖ' α cα a α cα a')) → a ≡ a'
+eq_of_heq {α} ⦃cα⦄ {a} {a'} h =
+    let p : Path Point (U-mk α cα, a) (U-mk α cα, a') = HEqᵖ-elim α cα a α cα a' h in
+    subst {A = U-mk α cα ≡ U-mk α cα} (λ q. PathP (λ i. (q i).carrier) a a')
+      (U-set _ _ (λ i. (p i).0) refl) λ i. (p i).1
+
+pub heq_of_eq {u} : {α : Type u} ⦃cα : Coded α⦄ {a a' : α} (h : a ≡ a') → El (HEqᵖ' α cα a α cα a')
+heq_of_eq {α} ⦃cα⦄ {a} {a'} h = HEqᵖ-intro α cα a α cα a' λ i. (U-mk α cα, h i)
+
+pub trivial : Unit {0}
+trivial = tt
+
+pub of_eq_true : {p : Ω} (h : p ≡ Trueᵖ) → El p
+of_eq_true h = coe 1 0 (i. El (h i)) ⊤ᵖ_intro
+
+pub eq_true : {p : Ω} (h : El p) → p ≡ Trueᵖ
+eq_true {p} h = both_hold p Trueᵖ h ⊤ᵖ_intro
+
+pub eq_false : {p : Ω} (h : El p → ⊥) → p ≡ Falseᵖ
+eq_false h = propext (λ x. ⊥ᵖ_intro (h x), λ x. absurd (⊥ᵖ_elim x))
+
+pub of_eq_false : {p : Ω} (h : p ≡ Falseᵖ) → El p → ⊥
+of_eq_false h = λ x. ⊥ᵖ_elim (coe 0 1 (i. El (h i)) x)
+
+pub eq_self {u} : {α : Type u} (a : α) → Eqᵖ α a a ≡ Trueᵖ
+eq_self {α} a = eq_true (≡ᵖ_intro α a a refl)
+
+pub implies_congr⁰⁰ : {p₁ p₂ q₁ q₂ : Ω} (h₁ : p₁ ≡ p₂) (h₂ : q₁ ≡ q₂) → Impᵖ p₁ q₁ ≡ Impᵖ p₂ q₂
+implies_congr⁰⁰ h₁ h₂ = λ i. Impᵖ (h₁ i) (h₂ i)
+
+pub implies_congr⁰ {u} :
+    {p₁ : Type u} ⦃cp₁ : Coded p₁⦄ {p₂ : Type u} ⦃cp₂ : Coded p₂⦄ {q₁ q₂ : Ω}
+    (h₁ : U-mk p₁ cp₁ ≡ U-mk p₂ cp₂) (h₂ : q₁ ≡ q₂)
+    → Allᵖ p₁ (λ _. q₁) ≡ Allᵖ p₂ λ _. q₂
+implies_congr⁰ h₁ h₂ = λ i. Allᵖ (h₁ i).carrier λ _. h₂ i
+
+pub implies_congr_left⁰⁰ : {p₁ p₂ q : Ω} (h : p₁ ≡ p₂) → Impᵖ p₁ q ≡ Impᵖ p₂ q
+implies_congr_left⁰⁰ {q} h = λ i. Impᵖ (h i) q
+
+pub implies_congr_right⁰ {u} :
+    {p : Type u} {q₁ q₂ : Ω} (h : q₁ ≡ q₂) → Allᵖ p (λ _. q₁) ≡ Allᵖ p λ _. q₂
+implies_congr_right⁰ {p} h = λ i. Allᵖ p λ _. h i
+
+pub forall_congr {u} : {α : Type u} {p q : α → Ω} (h : (a : α) → p a ≡ q a) → Allᵖ α p ≡ Allᵖ α q
+forall_congr {α} h = λ i. Allᵖ α λ a. h a i
+
+pub pi_congr⁰ {u} : {α : Type u} {β β' : α → Ω} (h : (a : α) → β a ≡ β' a) → Allᵖ α β ≡ Allᵖ α β'
+pi_congr⁰ h = forall_congr h
+
+pub forall_congr' {u} : {α : Type u} {p q : α → Ω} (h : (a : α) → El (p a) ↔ El (q a))
+    → ((a : α) → El (p a)) ↔ ((a : α) → El (q a))
+forall_congr' h = (λ f a. (h a).0 (f a), λ f a. (h a).1 (f a))
+
+pub Exists-imp {u} :
+    {α : Type u} {p q : α → Ω} (h : (a : α) → El (p a) → El (q a)) (e : ∥ ((a : α) × El (p a)) ∥₁)
+    → ∥ ((a : α) × El (q a)) ∥₁
+Exists-imp h e = ∥∥₁_map e λ w. (w.0, h w.0 w.1)
+
+pub exists_congr {u} : {α : Type u} {p q : α → Ω} (h : (a : α) → El (p a) ↔ El (q a))
+    → ∥ ((a : α) × El (p a)) ∥₁ ↔ ∥ ((a : α) × El (q a)) ∥₁
+exists_congr {p} {q} h =
+    (Exists-imp {p = p} {q = q} λ a. (h a).0, Exists-imp {p = q} {q = p} λ a. (h a).1)
+
+pub Exists-elim {u} :
+    {α : Type u} {p : α → Ω} {b : Ω} (h₁ : ∥ ((x : α) × El (p x)) ∥₁)
+    (h₂ : (a : α) → El (p a) → El b)
+    → El b
+Exists-elim {α} {p} {b} h₁ h₂ = ∥∥₁_rec (El-prop b) (λ (w : (x : α) × El (p x)). h₂ w.0 w.1) h₁
+
+pub Exists-cases_on {u} :
+    {α : Type u} {p : α → Ω} {motive : El (Existsᵖ α p) → Ω} (t : ∥ ((x : α) × El (p x)) ∥₁)
+    (intro : (w : α) (h : El (p w))
+      → El (motive (∃ᵖ_intro α p (λ x. El (p x)) (λ _ k. k) (Exists-intro {p = p} w h))))
+    → El (motive (∃ᵖ_intro α p (λ x. El (p x)) (λ _ k. k) t))
+Exists-cases_on {p} {motive} t intro = Exists-rec {p = p} {motive = motive} intro t
+
+pub Nonempty-cases_on {u} :
+    {α : Type u} {motive : El (Nonemptyᵖ α) → Ω} (t : El (Nonemptyᵖ α))
+    (intro : (val : α) → El (motive (Nonempty-intro val)))
+    → El (motive t)
+Nonempty-cases_on {motive} t intro = Nonempty-rec {motive = motive} intro t
+
+pub Nonempty-elim {u} : {α : Type u} {p : Ω} (h₁ : El (Nonemptyᵖ α)) (h₂ : α → El p) → El p
+Nonempty-elim {p} h₁ h₂ = Nonempty-rec {motive = λ _. p} h₂ h₁
+
+pub And-rec⁰ :
+    {a b : Ω} {motive : El (Andᵖ a b) → Ω}
+    (intro : (left : El a) (right : El b) → El (motive (∧ᵖ_intro a b left right))) (t : El a × El b)
+    → El (motive (∧ᵖ_intro a b t.0 t.1))
+And-rec⁰ intro t = intro t.0 t.1
+
+pub And-cases_on⁰ :
+    {a b : Ω} {motive : El (Andᵖ a b) → Ω} (t : El a × El b)
+    (intro : (left : El a) (right : El b) → El (motive (∧ᵖ_intro a b left right)))
+    → El (motive (∧ᵖ_intro a b t.0 t.1))
+And-cases_on⁰ t intro = intro t.0 t.1
+
+pub Iff-rec⁰ :
+    {a b : Ω} {motive : El (Iffᵖ a b) → Ω}
+    (intro : (mp : El a → El b) (mpr : El b → El a) → El (motive (↔ᵖ_intro a b mp mpr)))
+    (t : El a ↔ El b)
+    → El (motive (↔ᵖ_intro a b t.0 t.1))
+Iff-rec⁰ intro t = intro t.0 t.1
+
+pub Iff-cases_on⁰ :
+    {a b : Ω} {motive : El (Iffᵖ a b) → Ω} (t : El a ↔ El b)
+    (intro : (mp : El a → El b) (mpr : El b → El a) → El (motive (↔ᵖ_intro a b mp mpr)))
+    → El (motive (↔ᵖ_intro a b t.0 t.1))
+Iff-cases_on⁰ t intro = intro t.0 t.1
+
+pub False-rec⁰ : (motive : El Falseᵖ → Ω) (t : ⊥) → El (motive (⊥ᵖ_intro t))
+False-rec⁰ motive t = absurd t
+
+abbrev pub False-elim {u} : {C : Type u} (h : El Falseᵖ) → C
+False-elim {C} h = False-rec (λ _. C) h
+
+pub False-elim⁰ : {C : Ω} (h : ⊥) → El C
+False-elim⁰ h = absurd h
+
+abbrev pub absurd' {v} : {a : Ω} {b : Type v} (h₁ : El a) (h₂ : El (Notᵖ a)) → b
+absurd' {a} {b} h₁ h₂ = False-rec (λ _. b) (∀ᵖ_elim (El a) (λ _. Falseᵖ) h₂ h₁)
+
+pub absurd⁰ : {a b : Ω} (h₁ : El a) (h₂ : El a → ⊥) → El b
+absurd⁰ h₁ h₂ = absurd (h₂ h₁)
+
+pub Iff-refl : (a : Ω) → El a ↔ El a
+Iff-refl a = (λ x. x, λ x. x)
+
+pub Iff-rfl : {a : Ω} → El a ↔ El a
+Iff-rfl = (λ x. x, λ x. x)
+
+pub Iff-symm : {a b : Ω} (h : El a ↔ El b) → El b ↔ El a
+Iff-symm h = (h.1, h.0)
+
+pub Iff-trans : {a b c : Ω} (h₁ : El a ↔ El b) (h₂ : El b ↔ El c) → El a ↔ El c
+Iff-trans h₁ h₂ = (λ x. h₂.0 (h₁.0 x), λ x. h₁.1 (h₂.1 x))
+
+pub Iff-of_eq : {a b : Ω} (h : a ≡ b) → El a ↔ El b
+Iff-of_eq h = (Eq-mp⁰ h, Eq-mpr⁰ h)
+
+pub no_confusion_of_nat {u} : {α : Type u} (f : α → ℕ) {a b : α} (h : a ≡ b)
+    → El (Bool-rec {motive = λ _. Ω} Falseᵖ Trueᵖ (Nat-beq (f a) (f b)))
+no_confusion_of_nat f {a} h =
+    coe 0 1 (i. El (Bool-rec {motive = λ _. Ω} Falseᵖ Trueᵖ (Nat-beq (f a) (f (h i))))) (go (f a))
   where
-    e : A ≃ B
-    e = iso_to_equiv record {
-      fun = λ a. (s a).0;
-      inv = λ b. (t b).0;
-      rinv = λ b. fst_path (eg (g b) ((s (t b).0).0, (s (t b).0).1 ∙ (t b).1) (b, refl));
-      linv = λ a. fst_path (ef (f a) ((t (s a).0).0, (t (s a).0).1 ∙ (s a).1) (a, refl));
-    }
+    go : (n : ℕ) → El (Bool-rec {motive = λ _. Ω} Falseᵖ Trueᵖ (Nat-beq n n))
+    go zero = ⊤ᵖ_intro
+    go (suc n) = go n
 
-pub record V⁰ {ℓ} : Type (ℓ + 1) where
-  pub raw : V∞ {ℓ}
-  pub iter : IsIter raw
+pub le_of_le_of_eq {u} : {α : Type u} {a b c : α} ⦃i : LE α⦄ (h₁ : a ≤ b) (h₂ : b ≡ c) → a ≤ c
+le_of_le_of_eq {a} h₁ h₂ = coe 0 1 (k. a ≤ h₂ k) h₁
 
-V⁰-path {ℓ} : (x y : V⁰ {ℓ}) → x.raw ≡ y.raw → x ≡ y
-V⁰-path x y p = λ i. record {
-  raw = p i;
-  iter = is_prop→PathP (λ j. IsIter (p j)) (λ j. IsIter-prop (p j)) x.iter y.iter i;
-}
+pub le_of_eq_of_le {u} : {α : Type u} {a b c : α} ⦃i : LE α⦄ (h₁ : a ≡ b) (h₂ : b ≤ c) → a ≤ c
+le_of_eq_of_le {c} h₁ h₂ = coe 1 0 (k. h₁ k ≤ c) h₂
 
-abbrev Same {ℓ} : V⁰ {ℓ} → V⁰ {ℓ} → Type (ℓ + 1)
-Same x y = Sub x.raw y.raw × Sub y.raw x.raw
+pub lt_of_lt_of_eq {u} : {α : Type u} {a b c : α} ⦃i : LT α⦄ (h₁ : a < b) (h₂ : b ≡ c) → a < c
+lt_of_lt_of_eq {a} h₁ h₂ = coe 0 1 (k. a < h₂ k) h₁
 
-of_same {ℓ} : (x y : V⁰ {ℓ}) → Same x y → x ≡ y
-of_same x y s =
-    V⁰-path x y (ext∞ x.raw y.raw (elem∞-emb x.raw x.iter) (elem∞-emb y.raw y.iter) s.0 s.1)
+pub lt_of_eq_of_lt {u} : {α : Type u} {a b c : α} ⦃i : LT α⦄ (h₁ : a ≡ b) (h₂ : b < c) → a < c
+lt_of_eq_of_lt {c} h₁ h₂ = coe 1 0 (k. h₁ k < c) h₂
 
-to_same {ℓ} : (x y : V⁰ {ℓ}) → x ≡ y → Same x y
-to_same x y p = subst (Same x) p (λ a. (a, refl), λ a. (a, refl))
+pub congr_arg₂ {u v w} :
+    {α : Type u} {β : Type v} {γ : Type w} (f : α → β → γ) {x x' : α} {y y' : β} (hx : x ≡ x')
+    (hy : y ≡ y')
+    → f x y ≡ f x' y'
+congr_arg₂ f hx hy = λ i. f (hx i) (hy i)
 
-Same-prop {ℓ} : (x y : V⁰ {ℓ}) → IsProp (Same x y)
-Same-prop x y = ×_prop (Π_prop λ a. elem∞-emb y.raw y.iter _) (Π_prop λ a. elem∞-emb x.raw x.iter _)
+pub funext_iff {u v} :
+    {α : Type u} {β : α → Type v} {f g : (x : α) → β x} → (f ≡ g) ↔ ((x : α) → f x ≡ g x)
+funext_iff = (λ h x i. h i x, λ h i x. h x i)
 
-pub V⁰-set {ℓ} : IsSet (V⁰ {ℓ})
-V⁰-set =
-    collapsible→set (λ x y p. of_same x y (to_same x y p))
-      λ x y p q. ap (of_same x y) (Same-prop x y (to_same x y p) (to_same x y q))
+pub have_congr' {u v} :
+    {α : Type u} {β : Type v} {a a' : α} {f f' : α → β} (h₁ : a ≡ a') (h₂ : (x : α) → f x ≡ f' x)
+    → f a ≡ f' a'
+have_congr' h₁ h₂ = λ i. h₂ (h₁ i) i
 
-raw_path_prop {ℓ} : (x : V⁰ {ℓ}) (b : V∞ {ℓ}) → IsProp (x.raw ≡ b)
-unfolding V⁰-path
-raw_path_prop x b p q =
-    let y : V⁰ = record { raw = b; iter = subst IsIter p x.iter } in
-    λ k i. (V⁰-set x y (V⁰-path x y p) (V⁰-path x y q) k i).raw
+pub have_body_congr' {u v} :
+    {α : Type u} {β : Type v} (a : α) {f f' : α → β} (h : (x : α) → f x ≡ f' x) → f a ≡ f' a
+have_body_congr' a h = h a
 
-abbrev pub El⁰ {ℓ} : V⁰ {ℓ} → Type ℓ
-El⁰ x = El∞ x.raw
+pub Quot-induction_on {u} :
+    {α : Type u} {r : α → α → Ω} {motive : Quot r → Ω} (q : Quot r)
+    (h : (a : α) → El (motive (Quot-mk r a)))
+    → El (motive q)
+Quot-induction_on {motive} q h = Quot-ind {β = motive} h q
 
-abbrev pub elem {ℓ} : (x : V⁰ {ℓ}) → El⁰ x → V⁰ {ℓ}
-elem x a = record { raw = elem∞ x.raw a; iter = elem∞-iter x.raw x.iter a }
-
--- `inj` gives an `Id`, not a path, so that `J` along it computes wherever `inj` gives `Id.refl`.
-pub record Coded {ℓ} (α : Type ℓ) : Type (ℓ + 1) where
-  pub code : α → V⁰ {ℓ}
-  pub inj : (a b : α) → Prf (code a ≡ code b) → Id α a b
-
-pub Id→path {ℓ} : (A : Type ℓ) (a b : A) → Id A a b → a ≡ b
-Id→path A a b e = J A a (λ x _. a ≡ x) refl b e
-
-pub path→Id {ℓ} : (A : Type ℓ) (a b : A) → a ≡ b → Id A a b
-path→Id A a b p = coe 0 1 (i. Id A a (p i)) Id.refl
-
-path→Id→path {ℓ} : (A : Type ℓ) (a b : A) (e : Id A a b) → path→Id A a b (Id→path A a b e) ≡ e
-unfolding path→Id Id→path
-path→Id→path A a b e =
-    J A a (λ x e. path→Id A a x (Id→path A a x e) ≡ e) (λ k. coe k 1 (_. Id A a a) Id.refl) b e
-
-pub Id-prop {ℓ} : (A : Type ℓ) → IsSet A → (a b : A) → IsProp (Id A a b)
-Id-prop A s a b e f =
-    sym (path→Id→path A a b e)
-    ∙ ap (path→Id A a b) (s a b (Id→path A a b e) (Id→path A a b f))
-    ∙ path→Id→path A a b f
-
-pub Coded→path {ℓ} : {α : Type ℓ} (c : Coded α) (a b : α) → c.code a ≡ c.code b → a ≡ b
-Coded→path {α} c a b p = Id→path α a b (c.inj a b (prf p))
-
-pub V⁰-out {ℓ} : {x y : V⁰ {ℓ}} → Prf (x ≡ y) → x ≡ y
-V⁰-out {x} {y} p = Prf-out (V⁰-set x y) p
-
--- The `inj` of this code doesn't compute.
-abbrev pub by_paths {ℓ} :
-    {α : Type ℓ} (code : α → V⁰ {ℓ}) → ((a b : α) → code a ≡ code b → a ≡ b) → Coded α
-by_paths {α} code h = record { code = code; inj = λ a b p. path→Id α a b (h a b (V⁰-out p)) }
-
-pub Coded→set {ℓ} : {α : Type ℓ} → Coded α → IsSet α
-Coded→set c =
-    collapsible→set (λ a b p. Coded→path c a b (ap c.code p))
-      λ a b p q. ap (Coded→path c a b) (V⁰-set _ _ (ap c.code p) (ap c.code q))
-
-pub code_emb {ℓ} : {α : Type ℓ} (c : Coded α) → IsEmb λ a. (c.code a).raw
-code_emb c b u v =
-    Σ_prop_path (λ a. raw_path_prop (c.code a) b)
-      (Coded→path c u.0 v.0 (V⁰-path _ _ (u.1 ∙ sym v.1)))
-
--- The set of the codes of a type's elements. `El⁰` of it computes to the type.
-abbrev pub sup⁰ {ℓ} : (α : Type ℓ) → Coded α → V⁰ {ℓ}
-sup⁰ α c = record { raw = sup α λ a. (c.code a).raw; iter = (code_emb c, λ a. (c.code a).iter) }
-
-pub elem-inj {ℓ} : (x : V⁰ {ℓ}) (a b : El⁰ x) → elem x a ≡ elem x b → a ≡ b
-elem-inj x a b p = fst_path (elem∞-emb x.raw x.iter (elem∞ x.raw b) (a, λ i. (p i).raw) (b, refl))
-
-abbrev pub El⁰-coded {ℓ} : (x : V⁰ {ℓ}) → Coded (El⁰ x)
-El⁰-coded x = by_paths (elem x) (elem-inj x)
-
--- Equal sets have the same members.
-pub member {ℓ} : {x y : V⁰ {ℓ}} → x ≡ y → (a : El⁰ x) → Fiber (elem y) (elem x a)
-member {x} p a = subst (λ w. Fiber (elem w) (elem x a)) p (a, refl)
-
--- The inclusion of a level in a higher one.
-abbrev lift∞ {ℓ κ} : V∞ {ℓ} → V∞ {ℓ ⊔ κ}
-lift∞ (sup A f) = sup (Lift {ℓ, κ} A) λ a. lift∞ {ℓ, κ} (f a.lower)
-
-sub_of_path {ℓ} : {x y : V∞ {ℓ}} → x ≡ y → Sub x y
-sub_of_path {x} p = subst (Sub x) p λ a. (a, refl)
-
-lift∞-inj {ℓ κ} : (x y : V∞ {ℓ}) → IsIter x → IsIter y → lift∞ {ℓ, κ} x ≡ lift∞ {ℓ, κ} y → x ≡ y
-lift∞-inj (sup A f) (sup B g) hx hy p =
-    ext∞ (sup A f) (sup B g) hx.0 hy.0
-      (λ a.
-        let u = sub_of_path p (record { lower = a }) in
-        (u.0.lower, sym (lift∞-inj (f a) (g u.0.lower) (hx.1 a) (hy.1 u.0.lower) (sym u.1))))
-      λ b.
-        let u = sub_of_path (sym p) (record { lower = b }) in
-        (u.0.lower, lift∞-inj (f u.0.lower) (g b) (hx.1 u.0.lower) (hy.1 b) u.1)
-
-lift∞-iter {ℓ κ} : (x : V∞ {ℓ}) → IsIter x → IsIter (lift∞ {ℓ, κ} x)
-lift∞-iter (sup A f) h =
-    (λ b u v.
-        Σ_prop_path
-          (λ a. raw_path_prop (record { raw = _; iter = lift∞-iter (f a.lower) (h.1 a.lower) }) b)
-          λ i. record {
-            lower =
-                (h.0 (f v.0.lower)
-                  (u.0.lower, lift∞-inj {ℓ, κ} _ _ (h.1 u.0.lower) (h.1 v.0.lower) (u.1 ∙ sym v.1))
-                  (v.0.lower, refl) i).0;
-          },
-      λ a. lift∞-iter (f a.lower) (h.1 a.lower))
-
-pub lift⁰ {ℓ κ} : V⁰ {ℓ} → V⁰ {ℓ ⊔ κ}
-lift⁰ x = record { raw = lift∞ {ℓ, κ} x.raw; iter = lift∞-iter x.raw x.iter }
-
-pub lift⁰-inj {ℓ κ} : (x y : V⁰ {ℓ}) → lift⁰ {ℓ, κ} x ≡ lift⁰ {ℓ, κ} y → x ≡ y
-unfolding lift⁰
-lift⁰-inj x y p = V⁰-path x y (lift∞-inj {ℓ, κ} x.raw y.raw x.iter y.iter λ i. (p i).raw)
+pub Classical-em : (p : Ω) → El p ∨₁ (El p → ⊥)
+Classical-em p = Dec.em (lem (El p) (El-prop p))

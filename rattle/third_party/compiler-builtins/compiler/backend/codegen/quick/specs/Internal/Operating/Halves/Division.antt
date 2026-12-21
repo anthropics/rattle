@@ -1,118 +1,166 @@
--- Modified by Anthropic, 2026-12-14
+// Modified by Anthropic, 2026-12-14
 
--- The programs of `src/scalars/long/division`, and what the code for them gives.
+//! The parts of a division. Each says what its operands are.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌^◌
-from Rattle.flat.specs.Internal.Existing use GivesExisting, IsIndexed, ValueExists
-from Rattle.flat.specs.Internal.Operating.Halves use one_word
-from Rattle.flat.specs.Internal.Operating.Programs use Carries, Works, last_result, over_long
-from Rattle.flat.types use builder-Builder as Builder, scalars-steps-Step as Step
-from Rattle.mid.types use BinOp
-from Rattle.o3_tracking.specs.Operations use whole
-use Rattle.o3_words.specs.Long
-from Rattle.o3_words.specs.Long use Halves, halves, magnitude, negated_by
-from RattleLanguage.Options use all
-from native.Bool use eqb, ltb
-from native.List use get_or, length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
+ghost { use Rattle.flat.specs.Internal.Operating.Halves.Division };
 
-abbrev pub negated : List Step
-negated = [ Step.Number 0, Step.Apply BinOp.Sub 3 1, Step.Apply BinOp.Sub 3 2, Step.Test 2 3 1,
-    Step.Apply BinOp.Sub 5 6, Step.Pick 12 0 3 4 1, Step.Pick 12 0 3 7 2 ]
+use crate::scalars::steps::Step;
+use crate::scalars::steps::Step::{Apply, Leading, Number, Over, OverLong, Pick, Test};
+use flat_ir::*;
+use mid::BinOp::{Add, Mul, MulHigh, Or, Shl, Shr, Sub, Xor};
 
-abbrev pub sign : List Step
-sign = [ Step.Apply BinOp.Xor 0 1 ]
+/// The sign, and the integer that is negated if the sign is negative.
+const NEGATED: [Step; 7] = [
+    Number(0),
+    Apply(Sub, 3, 1),
+    Apply(Sub, 3, 2),
+    Test(BELOW, 3, 1),
+    Apply(Sub, 5, 6),
+    Pick(LESS, 0, 3, 4, 1),
+    Pick(LESS, 0, 3, 7, 2),
+];
 
-abbrev pub short : List Step
-short = [ Step.Test 2 0 1, Step.Apply BinOp.Or 2 3 ]
+/// The high words. The last word has the quotient's sign.
+const SIGN: [Step; 1] = [Apply(Xor, 0, 1)];
 
-abbrev pub kept_unless : List Step
-kept_unless = [ Step.Number 0, Step.Pick 4 0 2 1 2 ]
+/// The dividend's high word, and the divisor. It is zero only if `UPPER` is needed.
+const SHORT: [Step; 2] = [Test(BELOW, 0, 1), Apply(Or, 2, 3)];
 
-abbrev pub upper : List Step
-upper = [ Step.Over 1 2 ]
+/// A flag and a word, which is kept if the flag is zero.
+const UNLESS: [Step; 2] = [Number(0), Pick(EQUAL, 0, 2, 1, 2)];
 
-abbrev pub narrow : List Step
-narrow = [ Step.Apply BinOp.Mul 3 2, Step.Apply BinOp.Sub 1 4, Step.OverLong 5 0 2 ]
+/// Both integers. It gives the quotient's high word, for a divisor of one word.
+const UPPER: [Step; 1] = [Over(1, 2)];
 
-abbrev pub is_narrow : List Step
-is_narrow = [ Step.Number 0, Step.Test 4 0 1 ]
+/// The dividend, a divisor of one word and that high word. It gives the low one.
+const NARROW: [Step; 3] = [Apply(Mul, 3, 2), Apply(Sub, 1, 4), OverLong(5, 0, 2)];
 
-abbrev pub wide : List Step
-wide = [ Step.Leading 3, Step.Apply BinOp.Shl 3 4, Step.Number 1, Step.Apply BinOp.Shr 2 6,
-    Step.Number 63, Step.Apply BinOp.Xor 4 8, Step.Apply BinOp.Shr 7 9, Step.Apply BinOp.Or 5 10,
-    Step.Apply BinOp.Shr 0 6, Step.Apply BinOp.Shl 1 6, Step.Number 62, Step.Apply BinOp.Shl 13 14,
-    Step.Apply BinOp.Or 12 15, Step.Apply BinOp.Shr 1 6, Step.OverLong 17 16 11,
-    Step.Apply BinOp.Shr 18 9, Step.Number 0, Step.Test 2 20 19, Step.Apply BinOp.Sub 19 21,
-    Step.Apply BinOp.MulHigh 22 2, Step.Apply BinOp.Mul 22 2, Step.Apply BinOp.Mul 22 3,
-    Step.Apply BinOp.Mul 20 2, Step.Apply BinOp.Add 25 26, Step.Apply BinOp.Add 23 27,
-    Step.Apply BinOp.Sub 0 24, Step.Apply BinOp.Sub 1 28, Step.Test 2 0 24,
-    Step.Apply BinOp.Sub 30 31, Step.Test 6 2 29, Step.Test 6 3 32, Step.Pick 4 3 32 33 34,
-    Step.Apply BinOp.Add 22 35 ]
+/// The divisor's high word.
+const IS_NARROW: [Step; 2] = [Number(0), Test(EQUAL, 0, 1)];
 
-abbrev pub finished : List Step
-finished = [ Step.Number 0, Step.Pick 4 0 4 1 2, Step.Pick 4 0 4 3 4 ]
+/// Both integers, for a divisor of two words. Half of the dividend over the divisor's top 64 bits
+/// gives a guess, which is corrected.
+const WIDE: [Step; 33] = [
+    Leading(3),
+    Apply(Shl, 3, 4),
+    Number(1),
+    Apply(Shr, 2, 6),
+    Number(63),
+    Apply(Xor, 4, 8),
+    Apply(Shr, 7, 9),
+    Apply(Or, 5, 10),
+    Apply(Shr, 0, 6),
+    Apply(Shl, 1, 6),
+    Number(62),
+    Apply(Shl, 13, 14),
+    Apply(Or, 12, 15),
+    Apply(Shr, 1, 6),
+    OverLong(17, 16, 11),
+    Apply(Shr, 18, 9),
+    Number(0),
+    Test(BELOW, 20, 19),
+    Apply(Sub, 19, 21),
+    Apply(MulHigh, 22, 2),
+    Apply(Mul, 22, 2),
+    Apply(Mul, 22, 3),
+    Apply(Mul, 20, 2),
+    Apply(Add, 25, 26),
+    Apply(Add, 23, 27),
+    Apply(Sub, 0, 24),
+    Apply(Sub, 1, 28),
+    Test(BELOW, 0, 24),
+    Apply(Sub, 30, 31),
+    Test(BELOW_OR_EQUAL, 2, 29),
+    Test(BELOW_OR_EQUAL, 3, 32),
+    Pick(EQUAL, 3, 32, 33, 34),
+    Apply(Add, 22, 35),
+];
 
-abbrev pub left : List Step
-left = [ Step.Apply BinOp.MulHigh 4 2, Step.Apply BinOp.Mul 4 2, Step.Apply BinOp.Mul 4 3,
-    Step.Apply BinOp.Mul 5 2, Step.Apply BinOp.Add 8 9, Step.Apply BinOp.Add 6 10,
-    Step.Apply BinOp.Sub 1 11, Step.Test 2 0 7, Step.Apply BinOp.Sub 12 13, Step.Number 0,
-    Step.Apply BinOp.Sub 0 7, Step.Pick 4 3 15 15 14 ]
+/// The divisor's high word, the low word of each way, and the high word of the first.
+const FINISHED: [Step; 3] = [Number(0), Pick(EQUAL, 0, 4, 1, 2), Pick(EQUAL, 0, 4, 3, 4)];
 
--- ## Words
+/// Both integers and their quotient. It gives the remainder.
+const LEFT: [Step; 12] = [
+    Apply(MulHigh, 4, 2),
+    Apply(Mul, 4, 2),
+    Apply(Mul, 4, 3),
+    Apply(Mul, 5, 2),
+    Apply(Add, 8, 9),
+    Apply(Add, 6, 10),
+    Apply(Sub, 1, 11),
+    Test(BELOW, 0, 7),
+    Apply(Sub, 12, 13),
+    Number(0),
+    Apply(Sub, 0, 7),
+    Pick(EQUAL, 3, 15, 15, 14),
+];
 
-abbrev pub four_from : List ℕ → (place : ℕ) → List ℕ
-four_from it place = [ get_or it place 0, get_or it (suc place) 0, get_or it (suc (suc place)) 0,
-    get_or it (suc (suc (suc place))) 0 ]
+#[total]
+pub fn negated() -> &'static [Step]
+    ensures { result.now ≡ Division.negated }
+{
+    &NEGATED
+}
 
--- Of a flag and four words.
-abbrev pub unless : List Step → List ℕ → ℕ
-unless steps it =
-    cond (eqb (get_or it 0 0 % 256 ^ 8) 0) (last_result one_word steps (four_from it 1)) 0
+#[total]
+pub fn sign() -> &'static [Step]
+    ensures { result.now ≡ Division.sign }
+{
+    &SIGN
+}
 
-abbrev pub natural_quotient : Halves → Halves → Halves
-natural_quotient x y =
-    let dividend = Long.unshifted x y (Long.upper x y) in
-    let low = over_long dividend.high dividend.low (Long.if_narrow y y.low (Long.top_of y)) in
-    Long.finished x y (halves low (Long.upper x y)) (Long.places y)
+#[total]
+pub fn upper() -> &'static [Step]
+    ensures { result.now ≡ Division.upper }
+{
+    &UPPER
+}
 
-abbrev pub natural_remainder : Halves → Halves → Halves
-natural_remainder x y =
-    let rest = Long.subtract x (Long.multiply (natural_quotient x y) y) in
-    halves rest.low (Long.if_narrow y 0 rest.high)
+#[total]
+pub fn short() -> &'static [Step]
+    ensures { result.now ≡ Division.short }
+{
+    &SHORT
+}
 
-abbrev pub quotient : (signed : Bool) → Halves → Halves → Halves
-quotient true x y =
-    negated_by (whole BinOp.Xor x.high y.high) (natural_quotient (magnitude x) (magnitude y))
-quotient false x y = natural_quotient x y
+#[total]
+pub fn unless() -> &'static [Step]
+    ensures { result.now ≡ Division.kept_unless }
+{
+    &UNLESS
+}
 
-abbrev pub remainder : (signed : Bool) → Halves → Halves → Halves
-remainder true x y = negated_by x.high (natural_remainder (magnitude x) (magnitude y))
-remainder false x y = natural_remainder x y
+#[total]
+pub fn narrow() -> &'static [Step]
+    ensures { result.now ≡ Division.narrow }
+{
+    &NARROW
+}
 
--- ## Code
+#[total]
+pub fn is_narrow() -> &'static [Step]
+    ensures { result.now ≡ Division.is_narrow }
+{
+    &IS_NARROW
+}
 
-abbrev pub pair_at : List ℕ → (place : ℕ) → Halves
-pair_at words place = halves (get_or words place 0) (get_or words (suc place) 0)
+#[total]
+pub fn wide() -> &'static [Step]
+    ensures { result.now ≡ Division.wide }
+{
+    &WIDE
+}
 
-abbrev pub AllExist : Builder → List ℕ → Type 0
-AllExist b values = IsIndexed b × (all (λ value. ltb value (length b.ops)) values ≡ true)
+#[total]
+pub fn finished() -> &'static [Step]
+    ensures { result.now ≡ Division.finished }
+{
+    &FINISHED
+}
 
-mod _ (old new : Builder) where
-  abbrev pub GivesBoth : ℕ × ℕ → Type 0
-  GivesBoth result = GivesExisting old new result.1 × ValueExists new result.0
-
-  abbrev pub Halve : (operands : List ℕ) (result : ℕ × ℕ) → (List ℕ → Halves) → Type 0
-  Halve operands result value =
-      Works old new operands result.0 result.1 (λ it. (value it).low) λ it. (value it).high
-
-  abbrev pub OnPairs : (x y result : ℕ × ℕ) → (Halves → Halves → Halves) → Type 0
-  OnPairs x y result value =
-      Halve [ x.0, x.1, y.0, y.1 ] result λ it. value (pair_at it 0) (pair_at it 2)
-
-  abbrev pub DividesPairs : (x y result : ℕ × ℕ) → (Halves → Halves → Halves) → Type 1
-  DividesPairs x y result value =
-      Carries old new [ x.0, x.1, y.0, y.1 ] [ result.0, result.1 ]
-        λ it. let both = value (pair_at it 0) (pair_at it 2) in [ both.low, both.high ]
+#[total]
+pub fn left() -> &'static [Step]
+    ensures { result.now ≡ Division.left }
+{
+    &LEFT
+}

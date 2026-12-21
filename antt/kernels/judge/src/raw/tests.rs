@@ -1,195 +1,353 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Small enough for Miri (miri.sh), which judges each access; those named `threads` run under many schedules.
+//! What an answer rests on, and where a body leads.
 
-use super::*;
-use crate::term::Tm;
-use crate::value::{Kind, Val};
-use std::sync::atomic::Ordering::{AcqRel, Acquire};
-use std::thread::{scope, spawn};
+use crate::data::any_node;
+use crate::globals::*;
+use crate::hash::{Map, Set};
+use crate::limit::{Res, want};
+use crate::machine::Machine;
+use crate::raw::prefetch;
+use crate::term::{Node, Tm};
+use std::cell::RefCell;
+use std::sync::atomic::Ordering::{Relaxed, Release};
 
-/// A low part and three chunks.
-const WORDS: usize = 4 * CHUNK;
-
-#[test]
-fn words_read_as_written_and_any_place_is_mapped() {
-    let words = Words::new(WORDS);
-    let mut chunk = words.chunk(false, 5).expect("room");
-    let at = words.pushed(&mut chunk, &[1, 2, 3], &[4, 5]) as usize;
-    assert_eq!(words.get(at, 5), [1, 2, 3, 4, 5]);
-    assert_eq!(words.word(at + 4 + 7 * WORDS), 5);
-    assert_eq!(as_words(words_as::<Tm>(words.get(at, 2))), [1, 2]);
-    let longest = words.get(usize::MAX, usize::MAX);
-    assert_eq!((longest.len(), longest.last()), (WORDS - 1, Some(&0)));
-    prefetch(&longest[0]);
-    let near = words.near(at + 3 * WORDS);
-    assert_eq!((near.word(1), near.run(3, 2)), (2, &[4, 5][..]));
-    let last = words.near(usize::MAX);
-    let longest = last.run(usize::MAX, usize::MAX);
-    assert_eq!((last.word(usize::MAX), longest.last()), (0, Some(&0)));
+/// The first four have the numbers of the wire.
+#[derive(Clone, Copy)]
+pub enum Read {
+    Interface,
+    /// unfolded, or found wanting; of a sealed constant: opened
+    Body,
+    Native,
+    Rank,
+    /// a definition's type or a declaration was looked at
+    Text,
+    /// a symbol was assumed; on the wire, its body was read
+    Bound,
+    /// a definition was seen to be no seal, which its body's read says too
+    Kind,
 }
 
-#[test]
-fn chunks_lie_apart_and_end() {
-    let words = Words::new(WORDS);
-    let low = std::iter::repeat_with(|| words.chunk(true, 1).expect("room"));
-    let low = Vec::from_iter(low.take(32).map(|it| it.next..it.end));
-    assert!(low.is_sorted_by(|a, b| a.end <= b.start));
-    assert!(low[30].end <= CHUNK && low[31].start == CHUNK);
-    assert!(words.chunk(false, 2 * CHUNK).is_some() && words.chunk(false, 1).is_none());
-    assert!(words.top() > WORDS && words.low_taken() == 32 << 10);
+/// On a mention of a data declaration: by a literal, a constructor or an eliminator, whose type has constructors.
+pub const LITERAL: u32 = 1 << 31;
+/// Beside that, by an eliminator, whose node holds the declaration's counts.
+pub const ELIMINATED: u32 = 1 << 30;
+pub const MARKS: u32 = LITERAL | ELIMINATED;
+
+const fn bit(kind: Read) -> u32 {
+    1 << kind as u32
 }
 
-#[test]
-fn a_draft_is_mended_taken_back_and_written_again() {
-    let words = Words::new(WORDS);
-    let [mut before, mut draft, mut after] = [(); 3].map(|()| words.chunk(false, 1).expect("room"));
-    before.next = before.end - 1;
-    let edges = [&mut before, &mut after].map(|it| words.pushed(it, &[9], &[]) as usize);
-    let kept = words.pushed(&mut draft, &[7], &[]) as usize;
-    let held = words.get(kept, 1);
-    draft.mark();
-    let at = words.pushed(&mut draft, &[1], &[2; 3000]) as usize;
-    words.mended(&mut draft, at + 3000, 3);
-    assert_eq!(words.get(at + 2999, 2), [2, 3]);
-    draft.take_back();
-    words.recycled(&mut draft);
-    assert_eq!(words.pushed(&mut draft, &[4], &[5; 2000]) as usize, at);
-    assert_eq!((words.word(at), words.word(at + 2000), held[0]), (4, 5, 7));
-    assert_eq!(edges.map(|at| words.word(at)), [9, 9]);
+/// With the interface, if it was seen to be no seal and its body was not read.
+fn told(read: u32) -> u32 {
+    let kind = read & (bit(Read::Kind) | bit(Read::Body)) == bit(Read::Kind);
+    read | (u32::from(kind) * bit(Read::Interface))
 }
 
-#[test]
-#[should_panic]
-fn what_lies_before_the_mark_is_not_mended() {
-    let words = Words::new(WORDS);
-    let mut chunk = words.chunk(false, 1).expect("room");
-    let at = words.pushed(&mut chunk, &[1], &[]);
-    chunk.mark();
-    words.mended(&mut chunk, at as usize, 2);
+#[derive(Default)]
+struct Marks {
+    /// an item's id plus one, and what was read of it; a power of two, at most half of them taken
+    rows: Vec<[u32; 2]>,
+    items: Vec<u32>,
 }
 
-/// As term.rs does: a node is found by a row of the table, or by the link of a node that was found.
-#[test]
-fn threads_find_what_others_wrote() {
-    let (words, table) = (Words::new(WORDS), zeroed::<AtomicU64>(4).expect("room"));
-    scope(|s| {
-        for k in 1..4 {
-            let (words, table) = (&words, &table);
-            s.spawn(move || {
-                let mut chunk = words.chunk(false, 1).expect("room");
-                for row in table.iter() {
-                    let own = words.pushed(&mut chunk, &[k, k, 0], &[k]);
-                    let node = row.compare_exchange(0, own.into(), AcqRel, Acquire).err();
-                    let node = node.unwrap_or(own.into()) as usize;
-                    let (head, ops) = (words.get(node, 2), words.get(node + 3, 1));
-                    let over = words.pushed(&mut chunk, &[k, k, 0], &[]);
-                    let link = words.link(node + 2);
-                    let first = link.compare_exchange(0, over, AcqRel, Acquire).err();
-                    let first = first.unwrap_or(over) as usize;
-                    assert!(head == [ops[0]; 2] && words.word(first) == words.word(first + 1));
-                }
-            });
+/// Items, each above the six bits of what was read of it.
+pub type Noted = Box<[u32]>;
+const _: () = assert!(MAX_ROWS <= 1 << 26);
+
+/// Whoever looks at an item notes it, also where the machine is only borrowed.
+#[derive(Default)]
+pub struct Reads(RefCell<Marks>);
+
+impl Marks {
+    /// The item's row, or the free row where it belongs.
+    #[inline]
+    fn row(&self, id: u32) -> usize {
+        let last = self.rows.len() - 1;
+        let mut at = (id.wrapping_mul(0x9E37_79B9) >> (last as u32).leading_zeros()) as usize;
+        while self.rows[at][0] != id + 1 && self.rows[at][0] != 0 {
+            at = (at + 1) & last;
         }
-    });
-}
-
-#[test]
-fn threads_give_back_beside_readers() {
-    let words = Words::new(WORDS);
-    let [mut read, mut draft] = [(); 2].map(|()| words.chunk(false, 1).expect("room"));
-    read.next = read.end - 2;
-    let at = words.pushed(&mut read, &[1, 2], &[]) as usize;
-    scope(|s| {
-        s.spawn(|| assert_eq!(words.get(at, 2), [1, 2]));
-        s.spawn(|| {
-            words.pushed(&mut draft, &[3], &[]);
-            draft.take_back();
-            words.recycled(&mut draft);
-        });
-    });
-}
-
-#[test]
-fn a_window_reaches_past_the_last_cell() {
-    let cells = Cells::new(1 << 10).expect("room");
-    let room = cells.room();
-    let (last, all) = (room.from(1023), room.all());
-    last[0].set(5);
-    last[0xffff].set(6);
-    room.at(usize::MAX - 1).set(7);
-    assert_eq!(
-        [all[1023].get(), all[1022].get(), last[0xffff].get()],
-        [5, 7, 6]
-    );
-    assert_eq!((room.place(last), all.len()), (1023, 1024));
-}
-
-#[test]
-#[should_panic]
-fn a_window_begins_in_its_room() {
-    Cells::new(1 << 10).expect("room").room().from(1 << 10);
-}
-
-#[test]
-fn what_is_released_is_zero_and_no_more() {
-    let cells = Cells::new(4 * page()).expect("room");
-    let all = cells.room().all();
-    let marks = || {
-        (0..all.len())
-            .step_by(61)
-            .chain([99, 100, all.len() - 8, all.len() - 7])
-    };
-    for part in [100..all.len() - 7, 100..105, 0..0, 0..all.len()] {
-        marks().for_each(|k| all[k].set(1));
-        commit(&all[part.clone()]);
-        assert!(marks().all(|k| all[k].get() == 1));
-        release(&all[part.clone()]);
-        assert!(marks().all(|k| all[k].get() == u64::from(!part.contains(&k))));
+        at
     }
-    spawn(move || cells.room().at(0).set(1))
-        .join()
-        .expect("it ends");
+
+    fn read(&self, id: u32) -> u32 {
+        self.rows[self.row(id)][1]
+    }
+
+    /// Gives the bits that are new.
+    #[inline]
+    fn mark(&mut self, id: u32, bits: u32) -> u32 {
+        let at = self.row(id);
+        let [was, read] = self.rows[at];
+        if was == 0 {
+            self.items.push(id);
+        }
+        self.rows[at] = [id + 1, read | bits];
+        if was == 0 && 2 * self.items.len() > self.rows.len() {
+            let wider = vec![[0; 2]; 4 * self.rows.len()];
+            for row in std::mem::replace(&mut self.rows, wider)
+                .into_iter()
+                .filter(|row| row[0] != 0)
+            {
+                let at = self.row(row[0] - 1);
+                self.rows[at] = row;
+            }
+        }
+        bits & !read
+    }
+
+    /// The lists of mentions that these new reads of an item bring, each with what it hands on.
+    #[inline]
+    fn brought<'g>(g: &'g Globals, id: u32, new: u32, to: &mut Vec<(&'g [u32], u32)>) {
+        use Read::*;
+        let mut bring = |named: &'g [u32], more| {
+            if let Some(word) = named.last() {
+                prefetch(word);
+                to.push((named, more));
+            }
+        };
+        if new & (bit(Text) | bit(Native)) != 0 {
+            bring(g.item(id).mentions.own(), new & bit(Native));
+        }
+        if new & bit(Body) != 0 {
+            g.body_mentions(id)
+                .into_iter()
+                .for_each(|named| bring(named, 0));
+        }
+    }
 }
 
-#[test]
-fn a_machine_outlives_all_other_holders_of_its_tables() {
-    let g = Arc::new(Globals::new(WORDS));
-    let mut first = Tied::new(g, 1 << 19).expect("room");
-    let made = |m: &mut Machine| {
-        m.begin(1 << 20, 1 << 20, 0);
-        let it = m.mk(Kind::Rec, 0, [Val::nat(1), Val::nat(2)]);
-        m.parts(it).get(1).0
-    };
-    assert_eq!(first.with(made), Val::nat(2).0);
-    let mut second = first.another(1 << 19).expect("room");
-    drop(first);
-    second.meter().begin(1, 0);
-    let ended = spawn(move || {
-        let it = second.with(made);
-        drop(second);
+impl Reads {
+    pub fn reset(&mut self) {
+        let it = self.0.get_mut();
+        if !it.items.is_empty() || it.rows.is_empty() {
+            it.items.clear();
+            it.items.shrink_to(1 << 12);
+            it.rows.clear();
+            it.rows.shrink_to(1 << 12);
+            it.rows.resize(128, [0; 2]);
+        }
+    }
+
+    pub fn new() -> Reads {
+        let mut it = Reads::default();
+        it.reset();
         it
-    });
-    assert_eq!(ended.join().expect("it ends"), Val::nat(2).0);
+    }
+
+    pub fn add(&self, other: &Reads) {
+        let (mut it, other) = (self.0.borrow_mut(), other.0.borrow());
+        (other.items.iter()).for_each(|&id| _ = it.mark(id, other.read(id)));
+    }
+
+    /// What was noted, to be handed to [`Reads::again`].
+    pub fn noted(&self) -> Noted {
+        let it = self.0.borrow();
+        (it.items.iter().map(|&id| id << 6 | told(it.read(id)) & 63)).collect()
+    }
+
+    /// The same, with the interfaces of these.
+    pub fn noted_with(&self, named: &[u32]) -> Noted {
+        (named.iter())
+            .for_each(|&it| _ = self.0.borrow_mut().mark(it & !MARKS, bit(Read::Interface)));
+        self.noted()
+    }
+
+    /// Adds what [`Reads::noted`] gave, and counts the interfaces of what is noted now in the same way.
+    pub fn again(&self, noted: &[u32]) {
+        let mut it = self.0.borrow_mut();
+        (it.rows.iter_mut()).for_each(|row| row[1] = told(row[1]));
+        (noted.iter()).for_each(|&word| _ = it.mark(word >> 6, word & 63));
+    }
+
+    #[inline]
+    pub fn note(&self, kind: Read, item: u32) {
+        self.0.borrow_mut().mark(item, bit(kind));
+    }
+
+    pub fn has(&self, kind: Read, item: u32) -> bool {
+        self.0.borrow().read(item) & bit(kind) != 0
+    }
+
+    /// All on which the answer rests, as on the wire: what was noted, the interface of what the part's terms mention
+    /// (`own`), and, in the texts that were read, the sorts of the literals and the declarations that are eliminated.
+    pub fn all<'a>(&mut self, g: &'a Globals, own: &'a [u32], mut each: impl FnMut(u8, u32)) {
+        use Read::*;
+        let it = self.0.get_mut();
+        let bound = g.bound.each_ref().map(|d| d.get().map(|d| d.0));
+        let mut lists = vec![(own, bit(Interface))];
+        for &id in &it.items {
+            prefetch(g.item(id));
+        }
+        for &id in &it.items {
+            Marks::brought(g, id, it.read(id), &mut lists);
+        }
+        let mut next = 0;
+        while let Some(&(named, more)) = lists.get(next) {
+            // (a list is in order, so that the marked words come last)
+            for &word in named.iter().rev() {
+                let id = word & !MARKS;
+                if word == id && more == 0 {
+                    break;
+                }
+                let met = (word != id || more & bit(Native) != 0) && bound.contains(&Some(id));
+                let bits = more & !bit(Native) | (u32::from(met) * bit(Native));
+                if bits != 0 || word & ELIMINATED != 0 {
+                    let new = it.mark(id, bits | bit(Interface));
+                    Marks::brought(g, id, new, &mut lists);
+                }
+            }
+            next += 1;
+        }
+        for &id in &it.items {
+            let (read, (table, outer)) = (it.read(id), g.outer(ItemId(id)));
+            // (a built-in definition may not have been named)
+            if outer == u32::MAX {
+                continue;
+            }
+            let answered =
+                table == 0 && read & bit(Native) != 0 && matches!(g.item(id).decl, Decl::Def(_));
+            let looked = read & (bit(Text) | bit(Bound)) != 0;
+            let opened = answered || read & bit(Bound) != 0;
+            let read =
+                told(read) | (u32::from(opened) * bit(Body)) | (u32::from(looked) * bit(Interface));
+            (0..4)
+                .filter(|k| read >> k & 1 == 1)
+                .for_each(|k| each(table << 2 | k, outer));
+        }
+    }
 }
 
-/// (Miri maps nothing at a given address, and other systems need not.)
-#[test]
-#[cfg(all(target_os = "linux", not(miri)))]
-fn words_grow_in_place_under_readers() {
-    let (words, last) = (Words::begin(32 * FEW, true), AtomicU32::new(0));
-    assert!(words.mask() < FEW && map(words.base.addr(), page()).is_none());
-    scope(|s| {
-        for _ in 0..4 {
-            s.spawn(|| {
-                while let Some(mut chunk) = words.chunk(false, 1) {
-                    let place = chunk.next as u32;
-                    let seen = last.swap(words.pushed(&mut chunk, &[place], &[]), AcqRel);
-                    assert_eq!(words.word(seen as usize), seen);
+impl<'h> Machine<'h> {
+    #[inline]
+    pub fn data_decl(&self, d: DataId) -> &'h Data {
+        let row = &self.datas[d.0 as usize % self.datas.len()];
+        match row.get() {
+            Some((at, it)) if at == [d.0, self.epoch] => it,
+            _ => {
+                self.reads.note(Read::Text, d.0);
+                row.set(Some(([d.0, self.epoch], self.g.data(d))));
+                self.g.data(d)
+            }
+        }
+    }
+
+    #[inline]
+    pub fn record_decl(&self, r: RecId) -> &'h Record {
+        let row = &self.records[r.0 as usize % self.records.len()];
+        match row.get() {
+            Some((at, it)) if at == [r.0, self.epoch] => it,
+            _ => {
+                self.reads.note(Read::Text, r.0);
+                row.set(Some(([r.0, self.epoch], self.g.record(r))));
+                self.g.record(r)
+            }
+        }
+    }
+}
+
+impl Globals {
+    /// It has no body, and gets none.
+    pub fn assumed(&self, d: DefId) -> bool {
+        match self.def(d).body {
+            Body::Late => self.given(d) == Given::Never,
+            body => body == Body::Axiom,
+        }
+    }
+
+    pub fn waits(&self, d: DefId) -> bool {
+        self.def(d).body == Body::Late && self.given(d) == Given::Not
+    }
+
+    fn body_mentions(&self, id: u32) -> [&[u32]; 2] {
+        let item = self.item(id);
+        match &item.decl {
+            Decl::Def(def) if def.body == Body::Late => [
+                item.mentions.own(),
+                self.gift(DefId(id))
+                    .mentions
+                    .get()
+                    .map_or(&[], |it| it.own()),
+            ],
+            Decl::Def(_) => [item.mentions.own(), item.mentions.more()],
+            _ => [&[]; 2],
+        }
+    }
+
+    /// Adds the definitions that these terms name.
+    pub fn defs_in(&self, terms: impl IntoIterator<Item = Tm>, all: &mut Vec<u32>) {
+        let seen = &mut Default::default();
+        for t in terms {
+            any_node(&self.terms, t, seen, |node| {
+                if let Node::Def(d, _) = node {
+                    all.push(d.0);
                 }
+                false
             });
         }
-    });
-    assert_eq!(words.mask() + 1, 32 * FEW);
+    }
+
+    fn named_by(&self, id: u32) -> Vec<u32> {
+        let item = self.item(id);
+        let mut all = [item.mentions.own(), self.body_mentions(id)[1]].concat();
+        if let Decl::Def(def) = &item.decl {
+            let short = |it: &Mentions, t| (!it.whole()).then_some(t);
+            let body = match (def.body, self.given(DefId(id))) {
+                (Body::Defined(t), _) => short(&item.mentions, t),
+                (_, Given::Body(t)) => {
+                    short(self.gift(DefId(id)).mentions.get().expect("given"), t)
+                }
+                _ => None,
+            };
+            self.defs_in(
+                short(&item.mentions, def.ty).into_iter().chain(body),
+                &mut all,
+            );
+        }
+        all
+    }
+
+    /// Whether these items lead to `late` through types, bodies and declarations. An item leads to none of a higher level:
+    /// its level is its id, or what `lowered` has.
+    fn lead_to(&self, late: DefId, named: &[u32], lowered: &mut Map<u32, u32>) -> bool {
+        let level = |id: u32| lowered.get(&id).copied().unwrap_or(id);
+        let (floor, mut work, mut seen) = (level(late.0), named.to_vec(), Set::default());
+        while let Some(word) = work.pop() {
+            let id = word & !MARKS;
+            if id == late.0 {
+                return true;
+            }
+            if id >= floor && level(id) >= floor && seen.insert(id) {
+                work.extend(self.named_by(id));
+            }
+        }
+        lowered.extend(seen.into_iter().map(|id| (id, floor)));
+        false
+    }
+
+    /// Refuses a body that leads back to the definition.
+    pub fn may_give(&self, d: DefId, mentions: &[u32]) -> Res {
+        let mut lowered = self.gifts.lock().unwrap_or_else(|e| e.into_inner());
+        want(!self.lead_to(d, mentions, &mut lowered), CIRCLE)
+    }
+
+    /// A body with its mentions and what is kept of them, or none for ever.
+    pub fn give(&self, d: DefId, gift: Option<(Tm, &[u32], Mentions)>) -> Res {
+        let mut lowered = self.gifts.lock().unwrap_or_else(|e| e.into_inner());
+        want(self.waits(d), "DuplicateDefinition")?;
+        let mut body = 1;
+        if let Some((t, mentions, kept)) = gift {
+            want(!self.lead_to(d, mentions, &mut lowered), CIRCLE)?;
+            self.gift(d).mentions.get_or_init(|| kept);
+            body = t.0;
+        }
+        self.gift(d).at.store(self.epoch.load(Relaxed), Relaxed);
+        self.gift(d).body.store(body, Release);
+        self.epoch.fetch_add(1, Release);
+        Ok(())
+    }
 }
+
+const CIRCLE: &str = "UnknownDefinition";

@@ -1,47 +1,73 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A flag that is raised and put back leaves no store, unless a load between may see it.
+//! Lines that wait for the arms that read them.
 
 use crate::Run;
-use crate::lines::{at, bin, branch, give, jump, load, local, open, set, store, stores, words};
+use crate::lines::{at, bin, branch, give, load, local, open, store, words};
 use machine::Width;
-use mid::{Addr, BinOp, Cond, Func, Reg, Term};
+use mid::{BinOp, Cond, Func, Inst, Reg};
 use mid_func::build;
 use mid_func::operand::{imm, reg};
 
-const CELL: Reg = Reg { id: 0 };
+const FIELD: i32 = 8;
 
-const OTHER: Reg = Reg { id: 1 };
+/// A field is loaded before two tests. One arm of each reads it, and the last way doesn't. With
+/// `stores`, a store comes between the load and the tests.
+fn field_for_two_arms(f: &mut Func, stores: bool) {
+    let entry = open(f, 3);
+    let (value, kind, other) = (Reg { id: 0 }, Reg { id: 1 }, Reg { id: 2 });
+    let (field, first, second) = (local(f), local(f), local(f));
+    let (one, rest, two, none) = (
+        build::label(f),
+        build::label(f),
+        build::label(f),
+        build::label(f),
+    );
+    load(f, Width::W64, field, at(value, FIELD));
+    if stores {
+        store(f, Width::W64, at(other, 0), imm(0));
+    }
+    branch(f, entry, words(Cond::Eq, kind, imm(1)), one, rest);
 
-/// The test after the flag is back is threaded, which takes a second round.
-fn borrows(f: &mut Func, read: Addr) {
-    let entry = open(f, 2);
-    let (free, join) = (build::label(f), build::label(f));
-    let (held, trap) = (build::label(f), build::label(f));
-    let (flag, more, taken, seen) = (local(f), local(f), local(f), local(f));
-    load(f, Width::W64, flag, at(CELL, 0));
-    set(f, taken, imm(1));
-    set(f, seen, imm(0));
-    branch(f, entry, words(Cond::Ult, flag, imm(100)), free, join);
-    build::start(f, free);
-    bin(f, BinOp::Add, more, reg(flag), imm(1));
-    store(f, Width::W64, at(CELL, 0), reg(more));
-    load(f, Width::W64, seen, read);
-    store(f, Width::W64, at(CELL, 0), reg(flag));
-    set(f, taken, imm(0));
-    jump(f, free, join);
-    build::start(f, join);
-    branch(f, join, words(Cond::Ult, taken, imm(1)), held, trap);
-    build::start(f, held);
-    give(f, held, reg(seen));
-    build::start(f, trap);
-    build::end(f, trap, Term::Stuck);
+    build::start(f, one);
+    bin(f, BinOp::Mul, first, reg(field), reg(other));
+    store(f, Width::W64, at(value, 0), reg(first));
+    give(f, one, reg(first));
+
+    build::start(f, rest);
+    branch(f, rest, words(Cond::Eq, other, imm(2)), two, none);
+
+    build::start(f, two);
+    bin(f, BinOp::Xor, second, reg(field), reg(kind));
+    store(f, Width::W32, at(value, 0), reg(second));
+    give(f, two, reg(second));
+
+    build::start(f, none);
+    give(f, none, imm(0));
 }
 
-pub fn cases(r: &mut Run) {
-    borrows(&mut r.f, at(CELL, 8));
-    assert!(stores(r.simplified(false), Width::W64) == 0);
-    borrows(&mut r.f, at(OTHER, 0));
-    assert!(stores(r.simplified(false), Width::W64) == 2);
+/// How many rows of the entry load, and how many of the other blocks.
+fn loads_by_place(f: &Func) -> (u32, u32) {
+    let mut counts = (0, 0);
+    for b in 0..f.nblocks {
+        let insts = f.blocks[b].insts;
+        for row in insts.first..insts.first + insts.len {
+            if let Inst::Load { .. } = f.insts[row as usize] {
+                if b == 0 {
+                    counts.0 += 1;
+                } else {
+                    counts.1 += 1;
+                }
+            }
+        }
+    }
+    counts
+}
+
+pub fn fields_in_arms(r: &mut Run) {
+    field_for_two_arms(&mut r.f, false);
+    assert!(loads_by_place(r.simplified(false)) == (0, 2));
+    field_for_two_arms(&mut r.f, true);
+    assert!(loads_by_place(r.simplified(false)) == (1, 0));
 }

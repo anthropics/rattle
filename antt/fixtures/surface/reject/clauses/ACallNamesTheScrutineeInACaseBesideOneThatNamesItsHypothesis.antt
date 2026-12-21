@@ -1,9 +1,11 @@
--- expect: reject [ScrutineeInCase] g
+-- expect: reject [ScrutineeInCase] h
 -- message: a case of this `elim` names its induction hypothesis
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ACallNamesTheScrutineeOfAnElimThatIsEnteredAgain.antt. The call stands in the `zero` case, which names no hypothesis itself, but also runs
--- when the other case asks for its hypothesis. Admitted, `g 2` would be 2, where the text, with `zero` read for `m`, says 1.
+-- A recursive call may name the `m` of an enclosing `elim m [ … ]` in an argument that is only compared with its induction hypothesis. Not here:
+-- through `(k → hk)` the cases also run at smaller values, where `m` is no longer `suc k`, while `h m` still uses the `m` from outside. Admitted,
+-- `h 3` would be 4, where the text, with `suc k` read for `m`, says 3. With `let r = h m in elim m [ … r … ]` it is admitted:
+-- accept/clauses/ElimLocalEliminator.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -16,6 +18,6 @@ abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + m = m
 suc n + m = suc (n + m)
 
-abbrev g : ℕ → ℕ
-g zero = zero
-g (suc m) = elim m [ zero ↦ suc (g m) | suc (k → hk) ↦ hk ]
+abbrev h : ℕ → ℕ
+h zero = zero
+h (suc m) = elim m [ zero ↦ zero | suc (k → hk) ↦ suc (hk + h m) ]

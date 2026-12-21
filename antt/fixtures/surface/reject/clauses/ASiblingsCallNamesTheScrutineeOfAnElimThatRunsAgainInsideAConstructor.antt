@@ -1,24 +1,19 @@
--- expect: reject [ScrutineeInCase] e0
--- message: a case of this `elim` names its induction hypothesis
+-- expect: reject [NotStructural] p0
+-- message: the call `p1 m` is not structural: nothing that it passes is a proper part of a pattern of the clause in which it stands
+-- code: match-not-structural p0
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As ASiblingsCallNamesTheScrutineeOfAnElimThatRunsAgain.antt, where the sibling's argument is more than a variable. Several functions on one plain
--- type, with a call that goes through the course-of-values memo (matches §11.7): the
--- argument `suc n` is read by its shape and never elaborated, so the rule for a written name is asked of each variable in it.
+-- Several functions of a `mutual` block on one plain data type. A sibling's call is read by its text against the caller's patterns, as the function's
+-- own is (matches §11.9.2). `m` is no part of the argument that `p0` matches on, so nothing says that the recursion ends.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
+  suc  : ℕ → ℕ
 
-infixl 20 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + m = m
-suc n + m = suc (n + m)
-
-abbrev mutual
-  e0 : ℕ → ℕ
-  e0 zero          = zero
-  e0 (suc zero)    = zero
-  e0 (suc (suc n)) = elim n [ zero ↦ zero | suc (k → hk) ↦ suc (hk + e1 (suc n)) ]
-  e1 : ℕ → ℕ
-  e1 zero    = zero
-  e1 (suc n) = e0 n
+mutual
+  p0 : ℕ → ℕ → ℕ
+  p0 zero          m = zero
+  p0 (suc zero)    m = p1 m
+  p0 (suc (suc n)) m = p1 n
+  p1 : ℕ → ℕ
+  p1 zero    = zero
+  p1 (suc n) = p0 n n

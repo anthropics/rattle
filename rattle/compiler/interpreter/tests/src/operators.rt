@@ -1,268 +1,232 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The operators at their edges.
+//! Types and values that grow exponentially. Each run has to end soon.
+//!
+//! ```text
+//! struct Pair<T>(T, T);
+//! enum Maybe<T> { No, Yes(T) }
+//! enum Never {}
+//! ```
 
 use crate::build::*;
-use interpreter::Fault::*;
-use interpreter::{Fault, Options, Outcome};
-use mir::Mode::*;
-use mir::UnaryOp::*;
-use mir::{BinaryOp, Format, IntTy, Rounding, Rvalue, Ty, UnaryOp};
+use interpreter::{Fault, Options, Outcome, Program};
+use limits::Limit;
+use mir::GenericArg::Known;
+use mir::{AbortKind, Intrinsic, List, Rvalue, Statement, Term, Ty, VectorOp};
 
-const I8: Ty = Ty::Int(IntTy::I8);
+const T: Ty = Ty::Term(0);
 
-const F32: Ty = Ty::Float(Format::Binary32);
-
-const F64: Ty = Ty::Float(Format::Binary64);
-
-const MAYBE: Ty = Ty::MaybeNan(Format::Binary32);
-
-const SHL: BinaryOp = BinaryOp::Shl(Strict);
-
-const SHR: BinaryOp = BinaryOp::Shr(Strict);
-
-const MIN: BinaryOp = BinaryOp::Min(Strict);
-
-const MAX: BinaryOp = BinaryOp::Max(Strict);
-
-const MINIMUM: BinaryOp = BinaryOp::Minimum(Strict);
-
-const MAXIMUM: BinaryOp = BinaryOp::Maximum(Strict);
-
-const ONE: u64 = 0x3f80_0000;
-
-const INFINITY: u64 = 0x7f80_0000;
-
-const MINUS_ZERO: u64 = 0x8000_0000;
-
-/// This one is signaling.
-const NAN: u64 = 0x7f80_0001;
-
-const A_TENTH: u64 = 0x3fb9_9999_9999_999a;
-
-/// A result's bits, or why there is none.
-type Expected = Result<u64, Fault>;
-
-fn check(ty: Ty, rvalue: Rvalue<'_>, expected: Expected) {
-    let mut f = Code::new("main", ty);
-    let value = f.bind(ty, rvalue);
-    f.returns(value);
-
-    let run = link(vec![f]).run(id("main"), &[], &Options::new());
-    let outcome = match expected {
-        Ok(bits) => Outcome::Returned(bits as u128),
-        Err(fault) => Outcome::Faulted(fault),
-    };
-    assert_eq!(run.outcome(), outcome);
+fn linked(functions: Vec<Code>) -> Program {
+    let mut program = link(functions);
+    declare_type(&mut program, "Pair", over(1, &[]), &[&[T, T]]);
+    declare_type(&mut program, "Maybe", over(1, &[]), &[&[], &[T]]);
+    declare_type(&mut program, "Never", over(0, &[]), &[]);
+    program
 }
 
-const ARITHMETIC: [(BinaryOp, Ty, u64, u64, Expected); 40] = [
-    (ADD, U8, 254, 1, Ok(255)),
-    (ADD, U8, 255, 1, Err(Overflow)),
-    (SUB, U32, 0, 1, Err(Overflow)),
-    (SUB, I8, 0xff, 127, Ok(0x80)),
-    (MUL, U64, 1 << 32, 1 << 32, Err(Overflow)),
-    (MUL, I8, 0xfd, 0xfc, Ok(12)),
-    (DIV, I8, 0xf9, 2, Ok(0xfd)),
-    (REM, I8, 0xf9, 2, Ok(0xff)),
-    (DIV, U8, 1, 0, Err(DivisionByZero)),
-    (REM, U8, 1, 0, Err(DivisionByZero)),
-    (DIV, I8, 0x80, 0xff, Err(Overflow)),
-    (REM, I8, 0x80, 0xff, Err(Overflow)),
-    (BinaryOp::Add(Wrapping), U8, 200, 100, Ok(44)),
-    (BinaryOp::Sub(Wrapping), U8, 0, 1, Ok(255)),
-    (BinaryOp::Mul(Wrapping), I8, 100, 2, Ok(0xc8)),
-    (BinaryOp::BitAnd, I8, 0xfe, 7, Ok(6)),
-    (BinaryOp::BitOr, I8, 0xf8, 11, Ok(0xfb)),
-    (BinaryOp::BitXor, I8, 0xff, 5, Ok(0xfa)),
-    (SHL, U8, 129, 1, Ok(2)),
-    (SHL, I8, 1, 7, Ok(0x80)),
-    (SHR, I8, 0xf9, 1, Ok(0xfc)),
-    (SHR, U8, 1, 8, Err(ShiftOutOfRange)),
-    (SHL, I8, 1, 0xff, Err(ShiftOutOfRange)),
-    (BinaryOp::Sub(Saturating), I8, 0x9c, 100, Ok(0x80)),
-    (BinaryOp::Rem(Wrapping), I8, 0x80, 0xff, Ok(0)),
-    (MAX, I8, 0xff, 1, Ok(1)),
-    (BinaryOp::RotateLeft, I8, 0x81, 0xff, Ok(0xc0)),
-    (
-        BinaryOp::BitDeposit,
-        U8,
-        0b101,
-        0b1101_0000,
-        Ok(0b1001_0000),
-    ),
-    (
-        BinaryOp::BitExtract,
-        U8,
-        0b1011_0000,
-        0b1101_0000,
-        Ok(0b101),
-    ),
-    (BinaryOp::CarrylessMul, U8, 0b11, 0b11, Ok(0b101)),
-    (MIN, F32, NAN, ONE, Ok(ONE)),
-    (MIN, F32, 0, MINUS_ZERO, Ok(0)),
-    (MINIMUM, F32, 0, MINUS_ZERO, Ok(MINUS_ZERO)),
-    (MAXIMUM, F32, ONE, NAN, Err(NanResult)),
-    (DIV, F32, ONE, 0, Ok(INFINITY)),
-    (DIV, F32, 0, 0, Err(NanResult)),
-    (ADD, F32, ONE, NAN, Err(NanResult)),
-    (BinaryOp::CopySign, F32, NAN, MINUS_ZERO, Ok(0xff80_0001)),
-    (BinaryOp::CopySign, MAYBE, ONE, ONE, Err(InvalidOperands)),
-    (BinaryOp::Add(Wrapping), F32, ONE, ONE, Err(InvalidOperands)),
-];
-
-#[test]
-fn arithmetic() {
-    for (op, ty, left, right, expected) in ARITHMETIC {
-        check(
-            ty,
-            Rvalue::Binary(op, ty, constant(ty, left), constant(ty, right)),
-            expected,
-        );
-    }
+fn with_little_room() -> Options {
+    let mut options = Options::new();
+    options.limits.max_interpreted_elements = 1000;
+    options
 }
 
-const COMPARISONS: [(BinaryOp, Ty, u64, u64, bool); 11] = [
-    (BinaryOp::Eq, I8, 0xff, 1, false),
-    (BinaryOp::Ne, U8, 1, 1, false),
-    (BinaryOp::Lt, I8, 0xff, 0, true),
-    (BinaryOp::Lt, I8, 0xfe, 0xff, true),
-    (BinaryOp::Le, U8, 1, 1, true),
-    (BinaryOp::Gt, U8, 3, 3, false),
-    (BinaryOp::Ge, U8, 2, 3, false),
-    (BinaryOp::Lt, Ty::Bool, 0, 1, true),
-    (BinaryOp::Eq, F32, 0, MINUS_ZERO, true),
-    (BinaryOp::Ge, F32, NAN, ONE, false),
-    (BinaryOp::Ne, MAYBE, NAN, NAN, true),
-];
-
-#[test]
-fn comparisons() {
-    for (op, ty, left, right, holds) in COMPARISONS {
-        check(
-            Ty::Bool,
-            Rvalue::Binary(op, ty, constant(ty, left), constant(ty, right)),
-            Ok(holds as u64),
-        );
-    }
+#[unconfined]
+fn ends_once(program: &Program, options: Options, expected: Outcome) {
+    assert!(outcomes(program, options, 1) == vec![expected]);
 }
 
-#[test]
-fn only_a_shift_mixes_widths() {
-    let (byte, single) = (constant(U8, 1), constant(F32, ONE));
-    check(U8, Rvalue::Binary(SHL, U8, byte, long(1)), Ok(2));
-    check(
-        U8,
-        Rvalue::Binary(ADD, U8, byte, long(1)),
-        Err(InvalidOperands),
-    );
-    check(
-        F32,
-        Rvalue::Binary(ADD, F32, single, constant(F64, 0)),
-        Err(InvalidOperands),
-    );
-}
+/// The pair goes through memory and loses a level on its way.
+///
+/// ```text
+/// fn double<T: Copy>(value: T, n: u64) -> u64 {
+///     if n == 0 { return 1; }
+///     let stored = Pair(Pair(value, value), Pair(value, value));
+///     double((*&stored).1, n - 1)
+/// }
+/// ```
+fn doubling(seed: Ty, times: u64) -> Program {
+    let mut f = Code::generic("double", 1, U64);
+    let pair = f.named("Pair", &[0]);
+    let pairs = Ty::Term(f.named("Pair", &[pair]));
+    let (value, n) = (f.parameter(T), f.parameter(U64));
+    f.begin(Scope::IfEqual(n, 0));
+    f.returns(long(1));
+    f.end();
+    let two = f.construct(Ty::Term(pair), 0, &[value, value]);
+    let four = f.construct(pairs, 0, &[two, two]);
+    let stored = f.storage(pairs);
+    f.store(stored, pairs, four);
+    let loaded = f.load(stored, pairs);
+    let second = f.bind(Ty::Term(pair), Rvalue::Extract(loaded, 0, 1));
+    let fewer = f.binary(SUB, n, long(1));
+    let result = f.call(U64, function("double", &[Known(pair)]), &[second, fewer]);
+    f.returns(result);
 
-const UNARY: [(UnaryOp, Ty, u64, Ty, Expected); 11] = [
-    (Neg, I8, 0x80, I8, Err(Overflow)),
-    (Not, I8, 5, I8, Ok(0xfa)),
-    (Neg, F32, NAN, F32, Ok(0xff80_0001)),
-    (Abs(Strict), F32, MINUS_ZERO, F32, Ok(0)),
-    (IsNan, MAYBE, NAN, Ty::Bool, Ok(1)),
-    (IsNan, F32, INFINITY, Ty::Bool, Ok(0)),
-    (Canonical, MAYBE, NAN, F32, Ok(0x7fc0_0000)),
-    (Sqrt(Strict), F32, 0x4080_0000, F32, Ok(0x4000_0000)),
-    (Sqrt(Strict), F32, 0xbf80_0000, F32, Err(NanResult)),
-    (
-        ToWhole(Strict, Rounding::TiesEven),
-        F32,
-        0x3f00_0000,
-        F32,
-        Ok(0),
-    ),
-    (
-        ToWhole(Strict, Rounding::TiesAway),
-        F32,
-        0x3f00_0000,
-        F32,
-        Ok(ONE),
-    ),
-];
-
-#[test]
-fn unary_operators() {
-    for (op, from, bits, to, expected) in UNARY {
-        check(to, Rvalue::Unary(op, from, constant(from, bits)), expected);
-    }
-}
-
-/// With `x = 1 + 2^-12`, `x * x + 2^-60` is just above a tie. In an `f64` it would round to the tie.
-#[test]
-fn mul_add_rounds_once() {
-    let (x, tiny) = (constant(F32, 0x3f80_0800), constant(F32, 0x2180_0000));
-    check(
-        F32,
-        Rvalue::MulAdd(Strict, F32, x, x, tiny),
-        Ok(0x3f80_1001),
-    );
-}
-
-#[derive(Clone, Copy)]
-enum Cast {
-    Exact,
-    Truncating,
-    Saturating,
-    Rounding,
-    Bits,
-}
-
-const CASTS: [(Cast, Ty, u64, Ty, Expected); 26] = [
-    (Cast::Exact, I8, 0xff, Ty::Isize, Ok(u64::MAX)),
-    (Cast::Exact, I8, 0xff, U8, Err(LossyCast)),
-    (Cast::Exact, Ty::Bool, 1, I8, Ok(1)),
-    (Cast::Exact, U32, 1 << 24, F32, Ok(0x4b80_0000)),
-    (Cast::Exact, U32, 1 << 25, F32, Err(LossyCast)),
-    (Cast::Exact, F32, 0xc300_0000, I8, Ok(0x80)),
-    (Cast::Exact, F32, 0x3fc0_0000, U8, Err(LossyCast)),
-    (Cast::Exact, F32, MINUS_ZERO, U8, Err(LossyCast)),
-    (Cast::Exact, F32, NAN, F64, Err(LossyCast)),
-    (Cast::Exact, F32, 1, F64, Ok(0x36a0 << 48)),
-    (Cast::Exact, F64, 0x7ff0 << 48, F32, Ok(INFINITY)),
-    (Cast::Exact, F64, A_TENTH, F32, Err(LossyCast)),
-    (Cast::Truncating, U16, 0xfffe, U8, Ok(0xfe)),
-    (Cast::Truncating, I8, 0xff, U16, Ok(0xffff)),
-    (Cast::Truncating, F32, 0xbfc0_0000, I8, Ok(0xff)),
-    (Cast::Truncating, F32, 0xbf00_0000, U8, Ok(0)),
-    (Cast::Truncating, F32, INFINITY, U64, Err(Overflow)),
-    (Cast::Truncating, F32, NAN, U8, Err(Overflow)),
-    (Cast::Saturating, F32, INFINITY, U8, Ok(255)),
-    (Cast::Saturating, MAYBE, NAN, I8, Ok(0)),
-    (Cast::Rounding, F64, A_TENTH, F32, Ok(0x3dcc_cccd)),
-    (Cast::Rounding, U32, (1 << 24) + 1, F32, Ok(0x4b80_0000)),
-    (
-        Cast::Rounding,
+    let mut main = Code::new("main", U64);
+    let first = main.term(Term::Type(seed));
+    let result = main.call(
         U64,
-        (1 << 60) + (1 << 36) + 1,
-        F32,
-        Ok(0x5d80_0001),
-    ),
-    (Cast::Rounding, MAYBE, NAN, F32, Err(NanResult)),
-    (Cast::Bits, U32, NAN, F32, Ok(NAN)),
-    (Cast::Bits, MAYBE, 0, U32, Err(InvalidOperands)),
-];
+        function("double", &[Known(first)]),
+        &[constant(seed, 0), long(times)],
+    );
+    main.returns(result);
+    linked(vec![main, f])
+}
 
 #[test]
-fn casts() {
-    for (kind, from, bits, to, expected) in CASTS {
-        let source = constant(from, bits);
-        let rvalue = match kind {
-            Cast::Exact => Rvalue::Cast(from, to, source),
-            Cast::Truncating => Rvalue::TruncatingCast(from, to, source),
-            Cast::Saturating => Rvalue::SaturatingCast(from, to, source),
-            Cast::Rounding => Rvalue::RoundingCast(Strict, from, to, source),
-            Cast::Bits => Rvalue::BitCast(from, to, source),
-        };
-        check(to, rvalue, expected);
+#[unconfined]
+fn a_value_of_no_size_takes_no_room() {
+    ends_once(
+        &doubling(Ty::Unit, 100),
+        Options::new(),
+        Outcome::Returned(1),
+    );
+    ends_once(
+        &doubling(Ty::Unit, 1000),
+        Options::new(),
+        Outcome::Aborted(AbortKind::TypeOverflow),
+    );
+}
+
+#[test]
+#[unconfined]
+fn a_value_may_have_too_many_parts() {
+    ends_once(&doubling(U8, 5), with_little_room(), Outcome::Returned(1));
+    ends_once(
+        &doubling(U8, 1000),
+        with_little_room(),
+        Outcome::NoRoomForArray,
+    );
+}
+
+/// Loads `Pair`s of `leaf`, nested this deeply, from a new page.
+fn loading(leaf: Term<'_>, depth: u32) -> Program {
+    let mut f = Code::new("main", U64);
+    let mut nested = f.term(leaf);
+    for _ in 0..depth {
+        nested = f.named("Pair", &[nested]);
     }
+    let page = f.map_pages(4096);
+    f.load(page, Ty::Term(nested));
+    f.returns(long(1));
+    linked(vec![f])
+}
+
+#[test]
+#[unconfined]
+fn a_load_may_have_too_many_parts() {
+    ends_once(
+        &loading(Term::Type(U8), 8),
+        with_little_room(),
+        Outcome::Returned(1),
+    );
+    ends_once(
+        &loading(Term::Type(U8), 9),
+        with_little_room(),
+        Outcome::NoRoomForArray,
+    );
+}
+
+#[test]
+#[unconfined]
+fn omitted_fields_still_need_values() {
+    faults(
+        &loading(Term::Named(id("Never"), List::new(&[])), 100),
+        Fault::InvalidValue,
+    );
+}
+
+#[test]
+fn a_computed_value_is_written_out() {
+    for mut program in [doubling(Ty::Unit, 100), loading(Term::Type(Ty::Unit), 100)] {
+        let computed = program.compute(id("main"), id("VALUE"), false, &with_little_room());
+        assert!(computed.value.err() == Some(Outcome::Reached(Limit::InterpretedElements)));
+    }
+}
+
+/// A pointer to `unit::<T>`, where `T` has the type below it twice at each level.
+#[test]
+fn a_computed_value_names_each_type_once() {
+    let mut f = Code::new("main", Ty::NonNull);
+    let mut nested = f.term(Term::Type(U8));
+    for _ in 0..100 {
+        nested = f.named("Both", &[nested, nested]);
+    }
+    let target = [Known(nested)];
+    let pointer = f.bind(
+        Ty::NonNull,
+        Rvalue::FunctionPointer(function("unit", &target)),
+    );
+    f.returns(pointer);
+
+    let mut program = linked(vec![f]);
+    let computed = program.compute(id("main"), id("VALUE"), false, &Options::new());
+    assert!(computed.value.is_ok());
+}
+
+/// `transmute::<Maybe<[u8; 1 << 40]>, MaybeUninit<_>>(Maybe::No)`
+#[test]
+#[unconfined]
+fn bytes_may_not_fit_in_a_block() {
+    let mut f = Code::new("main", U64);
+    let array = f.term(Term::FixedArray(U8, 1 << 40));
+    let maybe = Ty::Term(f.named("Maybe", &[array]));
+    let bytes = f.ty(Term::MaybeUninit(maybe));
+    let no = f.construct(maybe, 0, &[]);
+    f.intrinsic(bytes, Intrinsic::Transmute(maybe, bytes), &[no]);
+    f.returns(long(1));
+    ends_once(&linked(vec![f]), Options::new(), Outcome::NoRoomForArray);
+}
+
+#[test]
+#[unconfined]
+fn a_vector_may_have_too_many_lanes() {
+    for is_from_array in [false, true] {
+        let mut f = Code::new("main", U64);
+        let (array, lanes) = (
+            f.ty(Term::FixedArray(U32, 1 << 31)),
+            f.ty(Term::FixedSimd(U32, 1 << 31)),
+        );
+        let zeros = f.intrinsic(array, Intrinsic::Repeat(array), &[constant(U32, 0)]);
+        let op = if is_from_array {
+            VectorOp::FromArray(zeros)
+        } else {
+            VectorOp::LaneIndices
+        };
+        let vector = f.variable(lanes);
+        f.push(Statement::Vector(local(vector), op));
+        f.returns(long(1));
+        ends_once(&linked(vec![f]), Options::new(), Outcome::NoRoomForArray);
+    }
+}
+
+/// `struct Level0<T>(T);` and `struct Level1<T>(Level0<Pair<T>>, Level0<Maybe<T>>);` and so on.
+#[test]
+#[unconfined]
+fn a_type_may_hold_too_many_others() {
+    let mut f = Code::new("main", U64);
+    let unit = f.term(Term::Type(Ty::Unit));
+    let top = Ty::Term(f.named("Level20", &[unit]));
+    let size = f.bind(U64, Rvalue::SizeOf(top));
+    f.returns(size);
+
+    let mut program = linked(vec![f]);
+    declare_type(&mut program, "Level0", over(1, &[]), &[&[T]]);
+    for level in 0..20 {
+        let below = id(&format!("Level{level}"));
+        let terms = [
+            Term::Named(id("Pair"), List::new(&[0])),
+            Term::Named(id("Maybe"), List::new(&[0])),
+            Term::Named(below, List::new(&[1])),
+            Term::Named(below, List::new(&[2])),
+        ];
+        declare_type(
+            &mut program,
+            &format!("Level{}", level + 1),
+            over(1, &terms),
+            &[&[Ty::Term(3), Ty::Term(4)]],
+        );
+    }
+    ends_once(&program, Options::new(), Outcome::TooComplex);
 }

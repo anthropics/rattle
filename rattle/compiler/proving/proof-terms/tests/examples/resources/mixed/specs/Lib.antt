@@ -1,16 +1,39 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
+//! IO, `await`, starred clauses and statements by hand, two or more in a function.
 
-pub from Rattle.std.specs.System.Io use Own, Writes
+pub mod printing;
+pub mod waiting;
 
-from RattleOwnership.Formula use Formula, ftrue
-from std.Path use refl, ◌≡◌
+pub trait Counter {
+    fn bump(&mut self);
+}
 
--- A proof can't see through it, except by the equation.
-pub ticket {𝓁} : Formula {𝓁}
-ticket = ftrue
+/// Each `make` gives a ticket, which `spend` takes.
+#[total]
+fn make()
+    ensures* { specs.ticket }
+{}
 
-pub is_nothing {𝓁} : ticket {𝓁} ≡ ftrue
-unfolding ticket
-is_nothing = refl
+#[total]
+fn spend()
+    requires* { specs.ticket }
+{}
+
+pub fn bump_between(counter: &mut &mut dyn Counter) {
+    make();
+    counter.bump();
+    spend();
+}
+
+pub fn copy_between(flag: bool) {
+    make();
+    let mut kept = false;
+    if flag {
+        'copy: {
+            kept = flag;
+        }
+    }
+    spend();
+}

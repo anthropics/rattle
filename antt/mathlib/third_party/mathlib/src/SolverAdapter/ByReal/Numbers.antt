@@ -2,272 +2,495 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- The solver's fractions by native arithmetic, and powers of polynomials over them.
+-- `by_ordered (over_field K ⨾ h ⨾ k) (reify ordered_terms) tt`: `by_real` over a variable ordered
+-- field. Under a connective an equation goes in as a code: `enc h`, `dec (…)`.
+-- A goal that it can't read, such as `(x : K) → …` or ⊎, is refused as `NotByTheseFacts` too.
+from Prim.Axiom use lem
 use Prim.Native.Nat as N
-from Prim.Native.Nat use Ordering, compare, pred, suc, zero, ℕ
-from native.Bool use leb
-from solver.Algebra use Cast, Field, IsEq, semifield
-from solver.Exponent use by_order_ind, cond_ind, exp, exps, of_order_exp, of_then
-use solver.Laws
-use solver.NormNum.Root
+from Prim.Native.Nat use suc, ℕ
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Monoid use one-mul
+from mathlib.Algebra.Order.Field.Basic use abs-inv
+from mathlib.Algebra.Order.Group.Unbundled.Abs use
+    abs-pos, abs_nonneg, abs_of_neg, abs_of_nonneg, abs_of_nonpos, le-abs_self, neg-le-abs, ∣◌∣
+from mathlib.Algebra.Order.Group.Unbundled.Basic use neg_nonneg, sub_nonneg
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-mul-abs_self, abs-one
+from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing
+from mathlib.Base.Codes use is_set
+from mathlib.Base.Logic use El-and, El-false, El-iff, El-imp, El-or, El-true
+use mathlib.Base.Notation
+from mathlib.Base.Prop use El-prop
+from mathlib.Order.Defs.LinearOrder use
+    LinearOrder, le-max_left, le-max_right, lt_of_not-ge, max-eq_left, max-eq_right
+from mathlib.Order.Defs.PartialOrder use le_of_lt
+from mathlib.Prelude.Base use
+    Coded, El, ap, ap₂, in_eq, le_of_le_of_eq, out_eq, refl, subst, sym, transport, Ω, ↔_symm, ⊤ᵖ,
+    ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌⁻¹, ◌→ᵖ◌, ◌↔ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.ByReal.Call use refuted, solved
+from mathlib.SolverAdapter.ByReal.Casts use InTurn
+use mathlib.SolverAdapter.ByReal.Cone
+from mathlib.SolverAdapter.ByReal.Cone use Sign, cast_exps, halves, minus, same
+from mathlib.SolverAdapter.ByReal.Fold use evident, exponent, fold
+from mathlib.SolverAdapter.ByReal.Form use Form, Says, means
+from mathlib.SolverAdapter.ByReal.Instances use by_real_instances
+use mathlib.SolverAdapter.ByReal.Lower
+from mathlib.SolverAdapter.ByReal.Lower use
+    Like, at_terms, both, by_lem, by_path, given, iff, least, least-eq, mere, of, onto, summed,
+    thrice, variable
+from mathlib.SolverAdapter.ByReal.Natively use mark
+use mathlib.SolverAdapter.ByReal.Numbers
+from mathlib.SolverAdapter.ByReal.Rules use
+    Integral as W, Law, Plain as L, claims, congruent, factors, integral, odd, plain, product,
+    within
+use mathlib.SolverAdapter.ByReal.Table
+from mathlib.SolverAdapter.ByReal.Table use
+    Claim, Claims, E, Fn, Lawful, Meaning, P, Reading, naught, rule
+from mathlib.SolverAdapter.ByReal.Whole use of_sign, of_whole, one-le, sign, whole
+from mathlib.SolverAdapter.Field use field, inverse
+from mathlib.SolverAdapter.Order use field_by, ordered
+use solver.Algebra
+from solver.Algebra use Holds
+from solver.Exponent use at, cond_ind
+from solver.Facts use Facts, Passes, of_Passes
+from solver.Linarith use Times
 use solver.Numbers.Q
-from solver.Numbers.Q use Q, frac
-use solver.Numbers.Z
-from solver.Numbers.Z use Z, neg_suc, pos
-from solver.Ordered use Ordered, char_zero
-use solver.Poly
-from solver.Poly use Base, Exp, Exps, Mono, Poly, factor, nil, order_exp, sum, term, then, unit
-use solver.SemifieldLaws
-use solver.Value
-from solver.Value use base, mono, value
-from std.Bool use Bool, cond, false, true
+from solver.Ordered use Ordered
+from std.Bool use Bool, false, true, ◌&&◌
+from std.HLevel use Σ_prop_path
 from std.List use List, [], ◌∷◌
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use ◌⊎◌
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-succ
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt
+mod Odd where
+  pub from mathlib.Algebra.Order.Ring.Basic.Odd use pow-le-pow, pow-lt-pow
+  pub from mathlib.Algebra.Ring.Parity.Odd use two-mul-add-one
 
-abbrev pub sub : Q → Q → Q
-sub c d = Q.add c (Q.neg d)
+-- ---- what is read
+pub data Count : Type 0 where
+  nvar nlit : ℕ → Count
+  nsuc : Count → Count
+  nadd nmul : Count → Count → Count
 
-abbrev pub le : Q → Q → Bool
-le c d = Z.is_nonneg (Q.num (sub d c))
+pub data Term : Type 0 where
+  var lit : ℕ → Term
+  zero one : Term
+  nat : Count → Term
+  add sub mul div max min : Term → Term → Term
+  neg inv abs : Term → Term
+  raised : Term → ℕ → Term
+  pow : Term → Count → Term
 
-abbrev pub lt : Q → Q → Bool
-lt c d = Q.is_pos (sub d c)
+pub data Code : Type 0 where
+  prop : ℕ → Code
+  top bot : Code
+  and or imp same_as : Code → Code → Code
+  le lt eq : Term → Term → Code
+  nat_le nat_lt nat_eq : Count → Count → Code
 
-abbrev pub same : Q → Q → Bool
-same c d = Q.is_zero (sub d c)
+pub data Statement : Type 0 where
+  atom : ℕ → Statement
+  never : Statement
+  holds : Code → Statement
+  nat_equal : Count → Count → Statement
+  trunc : Statement → Statement
+  pair sum implies times : Statement → Statement → Statement
 
-abbrev pub floor : Q → Z
-floor (frac (pos a) d) = pos (a N./ suc d)
-floor (frac (neg_suc a) d) = neg_suc (a N./ suc d)
+pub data Given : Type 0 where
+  none : Given
+  more : Given → Statement → Given
+  equal unequal : Given → Term → Term → Given
 
-abbrev pub ceil : Q → Z
-ceil c = Z.neg (floor (Q.neg c))
+pub ruleset ordered_terms = (var, nvar, prop, atom)
 
--- the square root of a square
-abbrev pub root : Q → Q
-root (frac a d) = frac (pos (Root.sqrt (Z.abs a))) (pred (Root.sqrt (suc d)))
+-- ---- as terms and statements of the search
+abbrev pub count : Count → E
+count (nvar i) = variable Fn.nvar i
+count (nlit n) = Table.lit n
+count (nsuc a) = Table.add (count a) Table.one
+count (nadd a b) = Table.add (count a) (count b)
+count (nmul a b) = Table.mul (count a) (count b)
 
--- p ^ (k + 1), multiplied out if k is at most n
-abbrev pub expand : ℕ → Poly Q → ℕ → Poly Q
-expand n p k =
-    let out = Poly.poly_to Q.numbers p [] k in
-    cond (leb k n) out (Poly.of_base Q.numbers (sum p) [] k)
+abbrev pub term : Term → E
+term (var i) = variable Fn.var i
+term (lit n) = Table.lit n
+term zero = naught
+term one = Table.one
+term (nat a) = count a
+term (add a b) = Table.add (term a) (term b)
+term (sub a b) = Table.sub (term a) (term b)
+term (mul a b) = Table.mul (term a) (term b)
+term (div a b) = Table.div (term a) (term b)
+term (max a b) = of Fn.max (term a) (term b)
+term (min a b) = least (term a) (term b)
+term (neg a) = Table.neg (term a)
+term (inv a) = Table.inv (term a)
+term (abs a) = of Fn.abs (term a) naught
+term (raised a n) = Table.pow (term a) n
+term (pow a n) = of Fn.zpow (term a) (count n)
 
--- p ^ (k + 1). A monomial's number, if not negative, is raised natively for k up to 20000.
-abbrev pub repeat : Poly Q → ℕ → Poly Q
-repeat (term (frac (pos a) d) m nil) k =
-    let c = frac (pos (a N.^ suc k)) (pred (suc d N.^ suc k)) in
-    let fast = Poly.keep Q.numbers c (Poly.mono_to Q.numbers m [] k) nil in
-    let slow = expand 12 (term (frac (pos a) d) m nil) k in cond (leb k 20000) fast slow
-repeat (term c m (term d n q)) k = expand 12 (term c m (term d n q)) k
-repeat p k = expand 2000 p k
+abbrev pub coded : Code → Form
+coded (prop i) = Form.atom (thrice i)
+coded top = Form.top
+coded bot = Form.bot
+coded (and p q) = Form.and (coded p) (coded q)
+coded (or p q) = Form.or (coded p) (coded q)
+coded (imp p q) = Form.imp (coded p) (coded q)
+coded (same_as p q) = Form.and (Form.imp (coded p) (coded q)) (Form.imp (coded q) (coded p))
+coded (le a b) = Lower.le (term a) (term b)
+coded (lt a b) = Lower.lt (term a) (term b)
+coded (eq a b) = Lower.eq (term a) (term b)
+coded (nat_le a b) = Lower.le (count a) (count b)
+coded (nat_lt a b) = Lower.lt (count a) (count b)
+coded (nat_eq a b) = Lower.eq (count a) (count b)
 
--- (p ^ e) ^ (k + 1)
-abbrev pub raise : Poly Q → Exp → ℕ → Poly Q
-raise p [] k = repeat p k
-raise p (i ∷ e) k = Poly.poly_to Q.numbers p (i ∷ e) k
+abbrev pub form : Statement → Form
+form (atom i) = Form.atom (suc (thrice i))
+form never = Form.bot
+form (holds p) = coded p
+form (nat_equal a b) = Lower.eq (count a) (count b)
+form (trunc s) = form s
+form (pair s t) = Form.and (form s) (form t)
+form (sum s t) = Form.or (form s) (form t)
+form (implies s t) = Form.imp (form s) (form t)
+form (times s t) = Form.times (form s) (form t)
 
-abbrev pub power : Poly Q → Exps → Poly Q
-power p [] = Poly.constant Q.numbers Q.one
-power p (x ∷ s) = Poly.mul Q.numbers (raise p x.1 x.0) (power p s)
+abbrev pub claimed : Given → Form
+claimed none = Form.top
+claimed (more c s) = Form.and (claimed c) (form s)
+claimed (equal c a b) = Form.and (claimed c) (Lower.eq (term a) (term b))
+claimed (unequal c a b) = Form.and (claimed c) (Form.imp (Lower.eq (term a) (term b)) Form.bot)
 
-abbrev pub number_base : Q → Base Q
-number_base c = sum (term c unit nil)
+-- whether the statement follows from its double negation
+abbrev pub stable : Statement → Bool
+stable (atom i) = false
+stable (sum s t) = false
+stable (times s t) = false
+stable (pair s t) = stable s && stable t
+stable (implies s t) = stable t
+stable s = true
 
--- what is left of (c ^ e) ^ (k + 1) * (b ^ e) ^ (l + 1) * m, where c * b is 1
-abbrev pub rest : Ordering → Q → Exp → ℕ → Base Q → ℕ → Mono Q → Mono Q
-rest Ordering.lt c e k b l m = factor b e (l N.- suc k) m
-rest Ordering.eq c e k b l m = m
-rest Ordering.gt c e k b l m =
-    Poly.mul_mono Q.numbers (factor (number_base c) e (k N.- suc l) unit) m
+-- the goal, or ⊥ if it has no such form
+abbrev pub aim : Given → Form
+aim (more none s) = elim (stable s) [ true ↦ form s | false ↦ Form.bot ]
+aim (equal none a b) = Lower.eq (term a) (term b)
+aim (unequal none a b) = Form.imp (Lower.eq (term a) (term b)) Form.bot
+aim c = Form.bot
 
-abbrev pub undoes : Q → Exp → Base Q → Exp → Ordering
-undoes c e (sum (term d unit nil)) f = then (Q.compare (Q.mul c d) Q.one) (order_exp e f)
-undoes c e b f = Ordering.lt
+abbrev pub folded : Fn → P → P → Table.N
+folded Fn.abs x y = fold Fn.abs x y y
+folded Fn.max x y = fold Fn.max x y y
+folded Fn.zpow x y = (same (cast_exps (exponent y)) y, Numbers.power x (exponent y))
+folded f x y = (false, x)
 
--- (c ^ e) ^ (k + 1) times the monomial, whose powers of 1 / c it cancels
-abbrev pub against : Q → Exp → ℕ → Mono Q → Mono Q
-against c e k unit = factor (number_base c) e k unit
-against c e k (factor b f l m) = elim (undoes c e b f) [
-  | Ordering.eq ↦ rest (compare k l) c e k b l m
-  | _ ↦ Poly.mul_mono Q.numbers (factor b f l unit) (against c e k m)
-]
+abbrev pub reading : Reading
+reading = record { simplify = λ k. folded k.head.0 k.x k.y; turn = λ k. (Q.one, k) }
 
-abbrev pub tidy_mono : Mono Q → Mono Q
-tidy_mono unit = unit
-tidy_mono (factor (sum (term c unit nil)) e k m) = against c e k (tidy_mono m)
-tidy_mono (factor b e k m) = factor b e k (tidy_mono m)
+-- the laws that hold in any ordered field
+abbrev pub general : Law → Bool
+general (plain L.abs_bounds a b c) = true
+general (plain L.abs_cases a b c) = true
+general (plain L.abs_square a b c) = true
+general (plain L.abs_pos a b c) = true
+general (plain L.abs_scale a b c) = true
+general (plain L.max_bounds a b c) = true
+general (plain L.max_cases a b c) = true
+general (integral W.step a b c) = true
+general (product l) = true
+general (within l) = true
+general (congruent k j) = true
+general (odd s n a b) = true
+general l = false
 
-abbrev pub tidy_all : Poly Q → Poly Q
-tidy_all nil = nil
-tidy_all (term c m p) = Poly.add Q.numbers (term c (tidy_mono m) nil) (tidy_all p)
+abbrev pub claim : Table.Table → Law → Claim
+claim S l = elim (general l) [ true ↦ claims [] l | false ↦ rule [] [] ]
 
--- Two sums stand side by side, or a power (−1) ^ n is raised to a power above 1. (Inverses come
--- before sums, and sums before atoms and casts.)
-abbrev pub is_untidy_mono : Mono Q → Bool
-is_untidy_mono (factor (sum p) e k (factor (sum q) f l m)) = true
-is_untidy_mono (factor (sum (term (frac (neg_suc zero) zero) unit nil)) e (suc k) m) = true
-is_untidy_mono (factor (Poly.recip b) e k m) = is_untidy_mono m
-is_untidy_mono m = false
+abbrev pub decided : Given → Given → Bool
+decided f g = solved reading claim (λ _. Form.top) (claimed f) (aim g)
 
-abbrev pub is_untidy : Poly Q → Bool
-is_untidy nil = false
-is_untidy (term c m p) = elim (is_untidy_mono m) [ true ↦ true | false ↦ is_untidy p ]
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃c : Field K⦄ ⦃o : LinearOrder K⦄ where
+  mod _ (ρ : List K) (σ : List ℕ) where
+    abbrev pub num : Count → ℕ
+    num (nvar i) = at 0 σ i
+    num (nlit n) = n
+    num (nsuc a) = suc (num a)
+    num (nadd a b) = num a N.+ num b
+    num (nmul a b) = num a N.* num b
 
--- p without products such as 2 ^ n * (1 / 2) ^ n and (−1) ^ n * (−1) ^ n
-abbrev pub tidy : Poly Q → Poly Q
-tidy p = elim (is_untidy p) [ true ↦ tidy_all (Poly.tidy Q.numbers p) | false ↦ p ]
+    abbrev pub run : Term → K
+    run (var i) = at 𝟘 ρ i
+    run (lit n) = ℕ↑ n
+    run zero = 𝟘
+    run one = 𝟙
+    run (nat a) = ℕ↑ (num a)
+    run (add a b) = run a + run b
+    run (sub a b) = run a - run b
+    run (mul a b) = run a * run b
+    run (div a b) = run a / run b
+    run (max a b) = Notation.max (run a) (run b)
+    run (min a b) = Notation.min (run a) (run b)
+    run (neg a) = - run a
+    run (inv a) = run a ⁻¹
+    run (abs a) = ∣ run a ∣
+    run (raised a n) = run a ^ n
+    run (pow a n) = run a ^ num n
 
-suc-pred-pow : (d k : ℕ) → suc (pred (suc d N.^ k)) ≡ suc d N.^ k
-suc-pred-pow d k = go (suc d N.^ k) (native.Nat.one-le-pow k (suc d) omega)
-  where
-    go : (n : ℕ) → 1 N.≤ n → suc (pred n) ≡ n
-    go zero h = absurd omega
-    go (suc n) h = refl
+    mod _ (ψ : List Ω) where
+      abbrev pub code : Code → Ω
+      code (prop i) = at ⊤ᵖ ψ i
+      code top = ⊤ᵖ
+      code bot = ⊥ᵖ
+      code (and p q) = code p ∧ᵖ code q
+      code (or p q) = code p ∨ᵖ code q
+      code (imp p q) = code p →ᵖ code q
+      code (same_as p q) = code p ↔ᵖ code q
+      code (le a b) = run a ≤ᵖ run b
+      code (lt a b) = run a <ᵖ run b
+      code (eq a b) = run a ≡ᵖ run b
+      code (nat_le a b) = num a ≤ᵖ num b
+      code (nat_lt a b) = num a <ᵖ num b
+      code (nat_eq a b) = num a ≡ᵖ num b
 
-mod _ {ℓ κ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, κ} F.ring) where
-  infixl 65 ◌+◌
-  infixl 70 ◌*◌
-  infixr 75 ◌^◌
-  open F use
-      ring.{
-        semiring.{𝟙, ◌+◌, ◌*◌, ◌^◌, nat, recip, add-zero, mul-one, mul_assoc, mul_comm, pow-zero},
+      mod _ (θ : List (Type 0)) where
+        abbrev pub States : Statement → Type 0
+        States (atom i) = at (Unit {0}) θ i
+        States never = ⊥
+        States (holds p) = El (code p)
+        States (nat_equal a b) = num a ≡ num b
+        States (trunc s) = ∥ States s ∥₁
+        States (pair s t) = States s × States t
+        States (sum s t) = States s ⊎ States t
+        States (implies s t) = States s → States t
+        States (times s t) = Times (States s) (States t)
+
+        abbrev pub StatesAll {μ} : Given → Type (ℓ ⊔ μ)
+        StatesAll none = Unit {ℓ ⊔ μ}
+        StatesAll (more d s) = StatesAll d × States s
+        StatesAll (equal d a b) = StatesAll d × (run a ≡ run b)
+        StatesAll (unequal d a b) = StatesAll d × ¬ (run a ≡ run b)
+
+  -- what `reify` finds for the facts and the goal, and `mark ≡ mark` for `natively` to rewrite
+  abbrev pub Read {μ} : Type ℓ → Type μ → Type ((ℓ ⊔ μ) + 1)
+  Read F G =
+      (ρ : List K) × (σ : List ℕ) × (ψ : List Ω) × (θ : List (Type 0)) × (f : Given) × (g : Given)
+      × (StatesAll {0} ρ σ ψ θ f ≡ F)
+      × (StatesAll {μ} ρ σ ψ θ g ≡ (Unit {ℓ ⊔ μ} × G))
+      × (mark ≡ mark)
+
+mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃c : Field K⦄ ⦃o : LinearOrder K⦄
+    ⦃s : IsStrictOrderedRing K⦄ where
+  abbrev F : Algebra.Field K
+  F = field c
+
+  abbrev O : Ordered {ℓ, 0} F.ring
+  O = ordered c.to_comm_ring s (inverse c.to_inv)
+
+  -- the natural number that is cast to x, if there is one
+  cast_from : (x : K) → Dec ((n : ℕ) × (ℕ↑ n ≡ x))
+  cast_from x = lem _ λ u w. Σ_prop_path (λ _. is_set K _ _) (Nat.cast_inj.0 (u.1 ∙ sym w.1))
+
+  natural : K → ℕ
+  natural x = elim (cast_from x) [ yes u ↦ u.0 | no _ ↦ 0 ]
+
+  natural-eq : {x : K} (n : ℕ) → x ≡ ℕ↑ n → natural x ≡ n
+  unfolding natural
+  natural-eq {x} n e = elim (cast_from x) as (λ d. elim d [ yes u ↦ u.0 | no _ ↦ 0 ] ≡ n) [
+    | yes u ↦ Nat.cast_inj.0 (u.1 ∙ e)
+    | no m ↦ absurd (m (n, sym e))
+  ]
+
+  mod _ (ρ : List K) (σ : List ℕ) where
+    abbrev function : Fn → ℕ → K → K → K
+    function Fn.var i x y = at 𝟘 ρ i
+    function Fn.nvar i x y = ℕ↑ (at 0 σ i)
+    function Fn.abs i x y = ∣ x ∣
+    function Fn.max i x y = Notation.max x y
+    function Fn.zpow i x y = x ^ natural y
+    function f i x y = 𝟘
+
+    abbrev M : Meaning K
+    M = record {
+      apply = λ h x y _. function h.0 h.1 x y;
+      Same = ◌≐◌;
+      of_same = λ _ _. out_eq;
+      to_same = λ _ _. in_eq;
+    }
+
+    mod _ (τ : List K) where
+      abbrev v : P → K
+      v = Cone.v F O τ σ
+
+      nonneg : (p : P) → Holds (evident p) → 𝟘 ≤ v p
+      nonneg p t = Cone.of_gives F O (sign p) Sign.nonneg t (of_sign F O τ σ p)
+
+      below : (p q : P) → Holds (evident (Cone.sub q p)) → v p ≤ v q
+      below p q t = sub_nonneg.0 (subst (𝟘 ≤◌) (Cone.v-sub F O τ σ q p) (nonneg (Cone.sub q p) t))
+
+      Reads-folded : (f : Fn) (i : ℕ) (x y : P)
+          → Table.Reads F O M τ σ (folded f x y) (function f i (v x) (v y))
+      Reads-folded Fn.abs i x y =
+          Table.Reads-or_else F O M τ σ (evident x, x) _ (λ t. sym (abs_of_nonneg (nonneg x t)))
+            λ t.
+              let e = Cone.v-minus F O τ σ x in
+              e ∙ sym (abs_of_nonpos (neg_nonneg.0 (subst (𝟘 ≤◌) e (nonneg (minus x) t))))
+      Reads-folded Fn.max i x y =
+          Table.Reads-or_else F O M τ σ (evident (Cone.sub y x), y) _
+            (λ t. sym (max-eq_right (below x y t))) λ t. sym (max-eq_left (below y x t))
+      Reads-folded Fn.zpow i x y = λ t.
+          let e = sym (Cone.of_same F O τ σ _ y t) ∙ Cone.v-cast_exps F O τ σ (exponent y) in
+          Numbers.value-power F O τ σ x (exponent y) ∙ ap (v x ^◌) (sym (natural-eq _ e))
+      Reads-folded f i x y = absurd
+
+      lawful : Lawful F O M τ σ reading
+      lawful = record {
+        simplify = λ k. Reads-folded k.head.0 k.head.1 k.x k.y;
+        turn = λ k. ap (◌* Table.applied F O M τ σ k) (Cone.φ F O).cast-one ∙ one-mul _;
       }
-  from Laws F.ring.semiring use mul-pow, mul_left_comm, nat-pow, one-mul, one-pow, pow-add, pow-one
-  from SemifieldLaws (semifield F) use recip-pow
 
-  abbrev pub φ : Cast F.ring.semiring Q.numbers
-  φ = Q.casts F (char_zero O)
+      abs-factors : (l : List (Bool × P))
+          → ∣ Table.value F O M τ σ (factors (λ e. e) l) ∣
+            ≡ Table.value F O M τ σ (factors (λ e. of Fn.abs e naught) l)
+      abs-factors [] = abs-one
+      abs-factors ((true, p) ∷ l) = abs-mul _ _ ∙ ap (∣ v p ∣ *◌) (abs-factors l)
+      abs-factors ((false, p) ∷ l) = abs-mul _ _ ∙ ap₂ ◌*◌ (abs-inv _) (abs-factors l)
 
-  abbrev cast : Q → R
-  cast = Q.cast F
+      claims_hold : (S : Table.Table) (l : Law) → Claims F O M τ σ (claim S l)
+      claims_hold S (plain L.abs_bounds a b d) =
+          λ _. (abs_nonneg _, (le-abs_self _, (neg-le-abs _, tt)))
+      claims_hold S (plain L.abs_cases a b d) =
+          (λ h. (in_eq (abs_of_nonneg h), tt), λ h. (in_eq (abs_of_neg (lt_of_not-ge h)), tt))
+      claims_hold S (plain L.abs_square a b d) = λ _. (in_eq (abs-mul-abs_self _), tt)
+      claims_hold S (plain L.abs_pos a b d) = λ h. (abs-pos.1 λ e. h.0 (in_eq e), tt)
+      claims_hold S (plain L.abs_scale a b d) =
+          λ h. (in_eq (abs-mul _ _ ∙ ap (◌* ∣ v b ∣) (abs_of_nonneg h.0)), tt)
+      claims_hold S (plain L.max_bounds a b d) = λ _. (le-max_left _ _, (le-max_right _ _, tt))
+      claims_hold S (plain L.max_cases a b d) = (λ h. (in_eq (max-eq_right h), tt),
+          λ h. (in_eq (max-eq_left (le_of_lt (lt_of_not-ge h))), tt))
+      claims_hold S (integral W.step a b d) =
+          cond_ind (Claims F O M τ σ) (whole [] a)
+            (λ t h. (one-le F O (of_whole F O τ σ [] tt a t) h.0, tt)) λ _. tt
+      claims_hold S (product l) = λ _. (in_eq (abs-factors l), tt)
+      claims_hold S (within l) = λ _. (le_of_le_of_eq (le-abs_self _) (abs-factors l),
+          (le_of_le_of_eq (neg-le-abs _) (abs-factors l), tt))
+      claims_hold S (congruent k j) =
+          λ e. (in_eq λ i. function k.head.0 k.head.1 (out_eq e.0 i) (out_eq e.1.0 i), tt)
+      claims_hold S (odd true n a b) = λ e. ((Odd.pow-lt-pow (Odd.two-mul-add-one n)).1 e.0, tt)
+      claims_hold S (odd false n a b) = λ e. ((Odd.pow-le-pow (Odd.two-mul-add-one n)).1 e.0, tt)
+      claims_hold S l = λ _. tt
 
-  cast-pow :
-      (a d k : ℕ) → cast (frac (pos (a N.^ k)) (pred (suc d N.^ k))) ≡ cast (frac (pos a) d) ^ k
-  cast-pow a d k =
-      ap₂ ◌*◌ (nat-pow a k)
-        (ap recip (ap nat (suc-pred-pow d k) ∙ nat-pow (suc d) k) ∙ recip-pow _ k)
-      ∙ sym (mul-pow _ _ k)
+    abbrev value : E → K
+    value = means F O M σ
 
-  mod _ (ρ : List R) (σ : List ℕ) where
-    abbrev v : Poly Q → R
-    v = value φ ρ σ
+    n : (t : Count) → value (count t) ≡ ℕ↑ (num {K = K} ρ σ t)
+    n (nvar i) = refl
+    n (nlit k) = refl
+    n (nsuc a) = ap (◌+ 𝟙) (n a) ∙ sym (Nat.cast-succ _)
+    n (nadd a b) = ap₂ ◌+◌ (n a) (n b) ∙ sym (ap ℕ↑ (omega nat_arith) ∙ Nat.cast-add _ _)
+    n (nmul a b) = ap₂ ◌*◌ (n a) (n b) ∙ sym (Nat.cast-mul _ _)
 
-    abbrev w : Mono Q → R
-    w = mono φ ρ σ
+    r : (t : Term) → value (term t) ≡ run ρ σ t
+    r (var i) = refl
+    r (lit k) = refl
+    r zero = refl
+    r one = refl
+    r (nat a) = n a
+    r (add a b) = ap₂ ◌+◌ (r a) (r b)
+    r (sub a b) = ap₂ ◌-◌ (r a) (r b)
+    r (mul a b) = ap₂ ◌*◌ (r a) (r b)
+    r (div a b) = ap₂ ◌/◌ (r a) (r b)
+    r (max a b) = ap₂ Notation.max (r a) (r b)
+    r (min a b) = least-eq (r a) (r b)
+    r (neg a) = ap -◌ (r a)
+    r (inv a) = ap ◌⁻¹ (r a)
+    r (abs a) = ap (λ x. ∣ x ∣) (r a)
+    r (raised a k) = ap (◌^ k) (r a)
+    r (pow a k) = ap₂ ◌^◌ (r a) (natural-eq _ (n k))
 
-    abbrev to : Base Q → Exp → R
-    to b e = base φ ρ σ b ^ exp σ e
+    counts : (a b : Count)
+        → Like (num {K = K} ρ σ a ≡ num {K = K} ρ σ b) (value (count a) ≐ value (count b))
+    counts a b =
+        onto (iff (λ e. in_eq (ap ℕ↑ e), λ e. Nat.cast_inj.0 (out_eq e))) (at_terms ◌≐◌ (n a) (n b))
 
-    cancels : (x y z : R) → x * y ≡ 𝟙 → (a b : ℕ) → x ^ (a N.+ b) * (y ^ b * z) ≡ x ^ a * z
-    cancels x y z h a b =
-        ap (◌* (y ^ b * z)) (pow-add x a b)
-        ∙ mul_assoc _ _ _
-        ∙ ap (x ^ a *◌) (
-            sym (mul_assoc _ _ _)
-            ∙ ap (◌* z) (sym (mul-pow x y b) ∙ ap (◌^ b) h ∙ one-pow b)
-            ∙ one-mul z)
+    mod _ (ψ : List Ω) (θ : List (Type 0)) where
+      abbrev ν : ℕ → Type 0
+      ν = InTurn (λ i. El (at ⊤ᵖ ψ i)) (at (Unit {0}) θ) λ _. Unit {0}
 
-    mono-rest : (c : Q) (e : Exp) (k : ℕ) (b : Base Q) (l : ℕ) (m : Mono Q) (o : Ordering)
-        → compare k l ≡ o
-        → to (number_base c) e * to b e ≡ 𝟙
-        → w (rest o c e k b l m) ≡ to (number_base c) e ^ suc k * w (factor b e l m)
-    mono-rest c e k b l m Ordering.lt o h =
-        let n : suc l ≡ suc (l N.- suc k) N.+ suc k = grind in
-        sym (cancels _ _ (w m) (mul_comm _ _ ∙ h) (suc (l N.- suc k)) (suc k))
-        ∙ mul_left_comm _ _ _
-        ∙ ap (λ j. to (number_base c) e ^ suc k * (to b e ^ j * w m)) (sym n)
-    mono-rest c e k b l m Ordering.eq o h =
-        let n : k ≡ l = grind in
-        sym (ap (◌* w m) (pow-zero _) ∙ one-mul _)
-        ∙ sym (cancels _ _ (w m) h 0 (suc l))
-        ∙ ap (λ j. to (number_base c) e ^ j * w (factor b e l m)) (omega only n)
-    mono-rest c e k b l m Ordering.gt o h =
-        let n : suc (k N.- suc l) N.+ suc l ≡ suc k = grind in
-        Value.mono-mul φ ρ σ (factor (number_base c) e (k N.- suc l) unit) m
-        ∙ ap (◌* w m) (mul-one _)
-        ∙ sym (cancels _ _ (w m) h (suc (k N.- suc l)) (suc l))
-        ∙ ap (λ j. to (number_base c) e ^ j * w (factor b e l m)) n
+      abbrev Stated : Form → Type 0
+      Stated = Says F O M σ ν
 
-    of_undoes : (c : Q) (e : Exp) (b : Base Q) (f : Exp)
-        → IsEq (undoes c e b f)
-        → (e ≡ f) × (to (number_base c) e * to b e ≡ 𝟙)
-    of_undoes c e (sum (term d unit nil)) f t =
-        let u = of_then (Q.compare (Q.mul c d) Q.one) _ t in
-        let one =
-          ap₂ ◌*◌ (add-zero _ ∙ mul-one _) (add-zero _ ∙ mul-one _)
-          ∙ sym (φ.cast-mul c d)
-          ∙ φ.of_compare (Q.mul c d) Q.one u.0
-          ∙ φ.cast-one in
-        (of_order_exp e f u.1, sym (mul-pow _ _ _) ∙ ap (◌^ exp σ e) one ∙ one-pow _)
-    of_undoes c e b f t = absurd t
+      d : (p : Code) → Like (El (code ρ σ ψ p)) (Stated (coded p))
+      d (prop i) = by_path (sym (Lower.InTurn-thrice i _ _ _))
+      d top = iff El-true
+      d bot = iff El-false
+      d (and a b) = onto (iff El-and) (both (d a) (d b))
+      d (or a b) = onto (iff El-or) (mere (summed (d a) (d b)))
+      d (imp a b) = onto (iff El-imp) (given (d a) (d b))
+      d (same_as a b) = onto (iff El-iff) (both (given (d a) (d b)) (given (d b) (d a)))
+      d (le a b) = at_terms ◌≤◌ (r a) (r b)
+      d (lt a b) = at_terms ◌<◌ (r a) (r b)
+      d (eq a b) = at_terms ◌≐◌ (r a) (r b)
+      d (nat_le a b) = onto (iff (↔_symm Nat.cast-le)) (at_terms ◌≤◌ (n a) (n b))
+      d (nat_lt a b) = onto (iff (↔_symm Nat.cast-lt)) (at_terms ◌<◌ (n a) (n b))
+      d (nat_eq a b) = onto (iff (out_eq, in_eq)) (counts a b)
 
-    mono-against : (c : Q) (e : Exp) (k : ℕ) (m : Mono Q)
-        → w (against c e k m) ≡ to (number_base c) e ^ suc k * w m
-    mono-against c e k unit = refl
-    mono-against c e k (factor b f l m) =
-        let other =
-          Value.mono-mul φ ρ σ (factor b f l unit) (against c e k m)
-          ∙ ap₂ ◌*◌ (mul-one _) (mono-against c e k m)
-          ∙ mul_left_comm _ _ _ in
-        by_order_ind (λ n. w n ≡ to (number_base c) e ^ suc k * w (factor b f l m)) (undoes c e b f)
-          other
-          (λ t.
-            let u = of_undoes c e b f t in
-            mono-rest c e k b l m _ refl u.1
-            ∙ ap (λ g. to (number_base c) e ^ suc k * w (factor b g l m)) u.0)
-          other
+      like : (t : Statement) → Like (States ρ σ ψ θ t) (Stated (form t))
+      like (atom i) = by_path (sym (Lower.InTurn-thrice i _ _ _))
+      like never = by_path refl
+      like (holds p) = d p
+      like (nat_equal a b) = counts a b
+      like (trunc a) = mere (like a)
+      like (pair a b) = both (like a) (like b)
+      like (sum a b) = summed (like a) (like b)
+      like (implies a b) = given (like a) (like b)
+      like (times a b) =
+          onto (iff (λ h. (h.left, h.right), λ h. record { left = h.0; right = h.1 }))
+            (both (like a) (like b))
 
-    mono-tidy : (m : Mono Q) → w (tidy_mono m) ≡ w m
-    mono-tidy unit = refl
-    mono-tidy (factor (sum (term c unit nil)) e k m) =
-        mono-against c e k (tidy_mono m) ∙ ap (_ *◌) (mono-tidy m)
-    mono-tidy (factor b e k m) = ap (_ *◌) (mono-tidy m)
+      of_stable : (t : Statement) → Holds (stable t) → ¬ ¬ States ρ σ ψ θ t → States ρ σ ψ θ t
+      of_stable never k m = m λ a. a
+      of_stable (holds p) k m = by_lem (El-prop _) m
+      of_stable (nat_equal a b) k m = by_lem (is_set ℕ _ _) m
+      of_stable (trunc a) k m = by_lem squash₁ m
+      of_stable (pair a b) k m =
+          let u = halves (stable a) _ k in
+          (of_stable a u.0 λ x. m λ h. x h.0, of_stable b u.1 λ x. m λ h. x h.1)
+      of_stable (implies a b) k m = λ x. of_stable b k λ y. m λ h. y (h x)
+      of_stable t k m = absurd k
 
-    value-tidy_all : (p : Poly Q) → v (tidy_all p) ≡ v p
-    value-tidy_all nil = refl
-    value-tidy_all (term c m p) =
-        Value.value-add φ ρ σ (term c (tidy_mono m) nil) (tidy_all p)
-        ∙ ap₂ ◌+◌ (add-zero _ ∙ ap (cast c *◌) (mono-tidy m)) (value-tidy_all p)
+      facts : (f : Given) → StatesAll {ℓ, 0} ρ σ ψ θ f → ¬ ¬ Stated (claimed f)
+      facts none h = λ m. m tt
+      facts (more f t) h = λ m. facts f h.0 λ x. (like t).0 h.1 λ y. m (x, y)
+      facts (equal f a b) h = λ m. facts f h.0 λ x. m (x, in_eq (r a ∙ h.1 ∙ sym (r b)))
+      facts (unequal f a b) h =
+          λ m. facts f h.0 λ x. m (x, λ e. absurd (h.1 (sym (r a) ∙ out_eq e ∙ r b)))
 
-    pub value-tidy : (p : Poly Q) → v (tidy p) ≡ v p
-    value-tidy p =
-        let q = Poly.tidy Q.numbers p in
-        elim (is_untidy p) as (λ b. v (elim b [ true ↦ tidy_all q | false ↦ p ]) ≡ v p) [
-          | true ↦ value-tidy_all q ∙ Value.value-tidy φ ρ σ p
-          | false ↦ refl
-        ]
+      goal {μ} : (g : Given) → ¬ ¬ Stated (aim g) → StatesAll {ℓ, μ} ρ σ ψ θ g
+      goal (more none t) m = (tt,
+          (elim (stable t)
+              as (λ b.
+                (Holds b → Holds (stable t))
+                → ¬ ¬ Stated (elim b [ true ↦ form t | false ↦ Form.bot ])
+                → States ρ σ ψ θ t) [
+                  | true ↦ λ k x. of_stable t (k tt) λ y. x λ z. (like t).1 z y
+                  | false ↦ λ _ x. absurd (x λ z. z)
+                ])
+            (λ u. u) m)
+      goal (equal none a b) m = (tt, sym (r a) ∙ out_eq (by_lem (El-prop _) m) ∙ r b)
+      goal (unequal none a b) m = (tt, λ e. m λ x. x (in_eq (r a ∙ e ∙ sym (r b))) λ z. z)
+      goal g m = absurd (m λ z. z)
 
-    value-expand : (n : ℕ) (p : Poly Q) (k : ℕ) → v (expand n p k) ≡ (v p ^ 1) ^ suc k
-    value-expand n p k =
-        cond_ind (λ q. v q ≡ (v p ^ 1) ^ suc k) (leb k n) (λ _. Value.poly-to φ ρ σ p [] k)
-          (Value.value-base φ ρ σ (sum p) [] k)
-
-    value-repeat : (p : Poly Q) (k : ℕ) → v (repeat p k) ≡ (v p ^ 1) ^ suc k
-    value-repeat (term (frac (pos a) d) m nil) k =
-        let p = term (frac (pos a) d) m nil in
-        let c = frac (pos (a N.^ suc k)) (pred (suc d N.^ suc k)) in
-        cond_ind (λ q. v q ≡ (v p ^ 1) ^ suc k) (leb k 20000)
-          (λ _.
-            Value.value-keep φ ρ σ c (Poly.mono_to Q.numbers m [] k) nil
-            ∙ add-zero _
-            ∙ ap₂ ◌*◌ (cast-pow a d (suc k))
-                (Value.mono-to φ ρ σ m [] k ∙ ap (◌^ suc k) (pow-one _))
-            ∙ sym (mul-pow _ _ (suc k))
-            ∙ ap (◌^ suc k) (sym (pow-one _ ∙ add-zero _)))
-          (value-expand 12 p k)
-    value-repeat (term c m (term d n q)) k = value-expand 12 (term c m (term d n q)) k
-    value-repeat p k = value-expand 2000 p k
-
-    value-raise : (p : Poly Q) (e : Exp) (k : ℕ) → v (raise p e k) ≡ (v p ^ exp σ e) ^ suc k
-    value-raise p [] k = value-repeat p k
-    value-raise p (i ∷ e) k = Value.poly-to φ ρ σ p (i ∷ e) k
-
-    pub value-power : (p : Poly Q) (s : Exps) → v (power p s) ≡ v p ^ exps σ s
-    value-power p [] = Value.value-constant φ ρ σ Q.one ∙ φ.cast-one ∙ sym (pow-zero _)
-    value-power p (x ∷ s) =
-        Value.value-mul φ ρ σ (raise p x.1 x.0) (power p s)
-        ∙ ap₂ ◌*◌
-            (value-raise p x.1 x.0 ∙ sym (Laws.pow-mul F.ring.semiring _ (exp σ x.1) (suc x.0)))
-            (value-power p s)
-        ∙ sym (pow-add _ _ _)
+  pub by_ordered {μ} : {H : Type ℓ} {G : Type μ}
+      → Facts (field_by c s) H
+      → (q : Read {K = K} H G) → Passes (decided q.4 q.5)
+      → G
+  by_ordered h (ρ, σ, ψ, θ, f, g, e, e', _) t =
+      (transport e' (
+        goal {μ} ρ σ ψ θ g λ m. facts ρ σ ψ θ f (transport (sym e) h.out) λ a.
+          refuted F O (M ρ σ) σ (ν ρ σ ψ θ) reading claim (λ _. Form.top) (lawful ρ σ)
+            (λ τ S _. claims_hold ρ σ τ S) (λ _. tt) (λ _. refl) (claimed f) (aim g) (of_Passes _ t)
+            a m)).1

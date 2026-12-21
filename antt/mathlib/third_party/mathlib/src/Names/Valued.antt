@@ -1,65 +1,86 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Valued`.
+-- What the library has under `VectorBundleCore`.
 
-pub from mathlib.Topology.Algebra.Valued.LocallyCompact.Valued use
-    integer-CompactSpace-iff_CompleteSpace-and-IsDiscreteValuationRing-and-Finite-ResidueField,
-    integer-IsDiscreteValuationRing-of_CompactSpace, integer-IsPrincipalIdealRing-of_CompactSpace,
-    integer-IsUnit-iff_norm-eq-one, integer-LocallyFiniteOrder-Units-mrange_of_IsCompact-integer,
-    integer-MulArchimedean-mrange_of_IsCompact-integer,
-    integer-ProperSpace-iff_CompactSpace-integer,
-    integer-ProperSpace-iff_CompleteSpace-and-IsDiscreteValuationRing-integer-and-Finite-ResidueField,
-    integer-TotallyBounded-iff_Finite-ResidueField, integer-coe-span-singleton-eq-closed_ball,
-    integer-exists_nnnorm-lt-one, integer-exists_norm-coe-lt-one, integer-exists_norm-lt-one,
-    integer-mem_iff, integer-norm-Irreducible-lt-one, integer-norm-Irreducible-pos,
-    integer-norm-coe-unit, integer-norm-le-one, integer-norm-unit
-pub from mathlib.Topology.Algebra.Valued.NormedValued.Valued use
-    IsNonarchimedean-norm, coe-valuation-eq-RankOne-hom-comp-valuation, is_ultrametric_dist,
-    to_nontrivially_normed_field, to_normed_field, to_normed_field-norm-eq-one_iff,
-    to_normed_field-norm-le-one_iff, to_normed_field-norm-le_iff, to_normed_field-norm-lt-one_iff,
-    to_normed_field-norm-lt_iff, to_normed_field-norm_def, to_normed_field-one-le-norm_iff,
-    to_normed_field-one-lt-norm_iff, to_normed_field-one-lt-norm_iffᵖ,
-    to_normed_field-set_of_pred-mem-integer-eq-closed_ball
-pub from mathlib.Topology.Algebra.Valued.ValuationTopology use Valued
-pub from mathlib.Topology.Algebra.Valued.ValuationTopology.Valued use
-    Cauchy-iff, DiscreteTopology-of_forall_lt, DiscreteTopology-of_forall_map-eq-one,
-    HasBasis-nhds-zero, HasBasis-uniformity, IsClopen-ball, IsClopen-closed_ball, IsClopen-integer,
-    IsClopen-sphere, IsClopen-valuation_subring, IsClosed-ball, IsClosed-closed_ball,
-    IsClosed-integer, IsClosed-sphere, IsClosed-valuation_subring, IsOpen-ball, IsOpen-closed_ball,
-    IsOpen-integer, IsOpen-sphere, IsOpen-valuation_subring, coded, is_topological_Valuation,
-    is_topological_ring, locally_const, mem-nhds, mem-nhds-zero, mk, mk', to_uniform_space-eq
-pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued use
-    Continuous-Valuation, Continuous-Valuation_of_Surjective, Continuous-extension, ResidueField,
-    Valuation-IsClosedMap, closure-coe-Completion-v-lt, closure-coe-Completion-v-mul-v-lt,
-    completable, exists_coe-eq-v, extension-eq-zero_iff, extension_extends,
-    extension_valuation-to_fun, extension_valuation_apply_coe, integer,
-    is_topological_division_ring, maximal_ideal, valued_completion,
-    valued_completion-Surjective_iff, valued_completion_apply
-unfoldable pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued use
-    extension, extension_valuation, value_group₀_equiv_extension_valuation,
-    value_group₀_hom_extension_valuation
-pub from mathlib.Topology.Algebra.Valued.WithZeroMulInt.Valued use
-    Tendsto-zero-pow_of_le-exp-neg-one, Tendsto-zero-pow_of_v-lt-one,
-    exists_pow-lt_of_le-exp-neg-one
-pub mod ResidueField where
-  pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued.ResidueField use coded
+pub from mathlib.Geometry.Manifold.VectorBundle.Basic.VectorBundleCore use
+    ContMDiffOn-coord_change, IsContMDiff, IsContMDiffᵖ
+pub from mathlib.Topology.VectorBundle.Basic use VectorBundleCore
+pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore use
+    Base, Continuous-proj, ContinuousOn-coord_change, IsOpen-base_set, IsOpenMap-proj, TotalSpace,
+    add_comm_group_fiber, base_set_at, coded, coe-coord_change, coord_change-comp,
+    coord_change_linear_comp, coord_change_self, fiber_bundle, in_coordinates-eq, inhabited,
+    local_triv-continuous_linear_map_at, local_triv-coord_change-eq, local_triv-is_linear,
+    local_triv-symm_l, local_triv_apply, local_triv_at_apply, local_triv_at_apply_mk,
+    local_triv_at_def, local_triv_symm_apply, local_triv_symm_fst, mem-base_set_at,
+    mem-local_triv-source, mem-local_triv-target, mem-local_triv_at-base_set, mem-source_at,
+    mem-triv_change-source, module_fiber, proj, to_fiber_bundle_core-base_set,
+    to_fiber_bundle_core-coord_change, to_fiber_bundle_core-index_at, to_topological_space,
+    topological_space_fiber, trivialization_at, trivialization_at-continuous_linear_map_at,
+    trivialization_at-coord_change-eq, trivialization_at-symm_l, vector_bundle
+unfoldable pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore use
+    Fiber, Index, local_triv, local_triv_at, to_fiber_bundle_core, triv_change
+pub mod Base where
+  pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore.Base use coded
+pub mod Fiber where
+  pub from mathlib.Geometry.Manifold.VectorBundle.Basic.VectorBundleCore.Fiber use
+      cont_mdiff_vector_bundle
+  unfoldable pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore.Fiber use
+      coded, unwrap, wrap
+pub mod Index where
+  unfoldable pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore.Index use
+      coded, unwrap, wrap
+pub mod IsContMDiff where
+  pub from mathlib.Geometry.Manifold.VectorBundle.Basic.VectorBundleCore.IsContMDiff use
+      ContMDiffOn-coord_change, encodes, mere, mk
+pub mod TotalSpace where
+  pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore.TotalSpace use coded
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Topology.Algebra.Valued.LocallyCompact.Valued.integer-norm-coe-unit,
-    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-norm-le-one_iff,
-    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-norm-le_iff,
-    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-norm-lt-one_iff,
-    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-norm-lt_iff,
-    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-one-le-norm_iff,
-    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-one-lt-norm_iff,
-    mathlib.Topology.Algebra.Valued.NormedValued.Valued.to_normed_field-one-lt-norm_iffᵖ,
-    mathlib.Topology.Algebra.Valued.ValuedField.Valued.extension-eq-zero_iff,
-    mathlib.Topology.Algebra.Valued.ValuedField.Valued.extension_extends,
-    mathlib.Topology.Algebra.Valued.ValuedField.Valued.extension_valuation_apply_coe,
-    mathlib.Topology.Algebra.Valued.ValuedField.Valued.valued_completion_apply)
+pub ruleset continuity = (mathlib.Topology.VectorBundle.Basic.VectorBundleCore.Continuous-proj)
 
-pub ruleset unmarked =
-    (mathlib.Topology.Algebra.Valued.ValuationTopology.Valued.is_topological_ring,
-      mathlib.Topology.Algebra.Valued.ValuedField.Valued.completable,
-      mathlib.Topology.Algebra.Valued.ValuedField.Valued.is_topological_division_ring)
+pub ruleset simps = (mathlib.Topology.VectorBundle.Basic.VectorBundleCore.base_set_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.coe-coord_change,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-continuous_linear_map_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-coord_change-eq,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-symm_l,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_apply,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_apply,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_apply_mk,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_def,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_symm_apply,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_symm_fst,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv-source,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv-target,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv_at-base_set,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-source_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-triv_change-source,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-base_set,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-coord_change,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-index_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-continuous_linear_map_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-coord_change-eq,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-symm_l)
+
+pub ruleset mfld_simps = (mathlib.Topology.VectorBundle.Basic.VectorBundleCore.base_set_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.coe-coord_change,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-continuous_linear_map_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-coord_change-eq,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-symm_l,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_apply,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_apply,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_apply_mk,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_def,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_symm_apply,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_symm_fst,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv-source,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv-target,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv_at-base_set,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-source_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-triv_change-source,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-base_set,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-coord_change,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-index_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-continuous_linear_map_at,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-coord_change-eq,
+    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-symm_l)

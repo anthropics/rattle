@@ -1,810 +1,1083 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The operators that a text's header brings, with their fixities, for `antt fmt`. They are read off the texts of the modules that the header names. Nothing is checked.
+//! The options of a check, its cache directory, its listeners and its places for threads.
 
-use super::entry::GuestUse;
-use super::texts::InHand;
-use super::tree::{Found, Header, Heads, Tree, UsePath};
-use super::{
-    AXIOM_MODULE_NAME, AXIOM_SRC, DERIVE_MODULE_NAME, DERIVE_SRC, Modules, NoModules,
-    PRIM_MODULE_NAME, PRIM_SRC, ProjectModules, Resolve, is_builtin_module, native_modules,
-};
-use crate::cst::{ConDecl, Cst, Decl, Expr, FieldDecl, Item};
-use crate::hash::{TextMap, TextSet};
-use crate::project::{ModuleRef, Project};
-use crate::scope::ModuleExports;
-use crate::token::{Rw, TokIx, TokKind, Tokens};
-use antt_terms::StackBudget;
-use antt_terms::native::NativeSet;
-use antt_text::atoms;
-use antt_text::show::{Assoc, Fixity};
-use std::collections::VecDeque;
-use std::rc::Rc;
+use super::*;
 
-/// An operator's name, and its fixity if it has one. Written behind a module, its first part includes the module: `◌X.*◌`. An entry with no hole is a dotted name of which it is not known whether it begins an operator.
-pub type Operator = (String, Option<Fixity>);
-
-/// Whether the dotted `name` is the first part of one of `all`, or may be.
-pub(crate) fn may_begin_one(all: &[Operator], name: &str) -> bool {
-    (all.iter()).any(|it| atoms::atoms(&it.0).next() == Some(name))
+/// A row of [`CheckOptions::parts_of_the_goal`]: an argument of an item or a constructor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WantedArgument {
+    /// the whole name of the item or constructor
+    pub of: String,
+    pub place: ArgumentPlace,
 }
 
-/// What a fixity line states that begins with these two tokens.
-pub(crate) fn fixity(word: TokKind, level: TokKind) -> Option<Fixity> {
-    let assoc = match word {
-        TokKind::Rw(Rw::Infix) => Assoc::Non,
-        TokKind::Rw(Rw::Infixl) => Assoc::Left,
-        TokKind::Rw(Rw::Infixr) => Assoc::Right,
-        _ => return None,
-    };
-    match level {
-        TokKind::Numeral(level) => Some(Fixity { assoc, level }),
-        _ => None,
+/// Where an argument stands among those that are given, counted from 0. Implicit ones count; of a constructor, its fields alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArgumentPlace {
+    FromTheStart(usize),
+    FromTheEnd(usize),
+}
+
+/// [`CheckOptions::normal_form_of`]. The term is the largest in `chosen` that holds `tokens`, or else the smallest that holds them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TermAsked {
+    pub chosen: Span,
+    /// `chosen` without the blanks and parentheses at its ends
+    pub tokens: Span,
+    pub how: Computing,
+}
+
+impl TermAsked {
+    /// How well the term at `at` fits: the less, the better. `None`: not at all.
+    pub(crate) fn rank(&self, at: Span) -> Option<i64> {
+        let long = i64::from(at.end) - i64::from(at.start);
+        let rank = if self.chosen.covers(at) { -long } else { long };
+        at.covers(self.tokens).then_some(rank)
     }
 }
 
-/// A module, and the names to follow in its table.
-type Way = (String, Vec<String>);
-
-/// What a module's text says of operators.
-#[derive(Default)]
-struct Said {
-    /// its key in [`Reader::said`]: the module's name, or none for the text in hand
-    kept_as: String,
-    /// the names of its named blocks, behind which nothing is sure
-    blocks: TextSet<String>,
-    /// the names that lines below its header bring
-    late: TextSet<String>,
-    module: String,
-    has_children: bool,
-    /// a host fills it, or its text is empty, as a host may hand over for a module that it makes
-    unseen: bool,
-    /// those that it declares
-    own: TextMap<String, Option<Fixity>>,
-    /// the names that it declares, private ones too
-    declares: TextSet<String>,
-    /// the fields and the constructors of its types, as `Type.◌op◌`
-    members: TextMap<String, Option<Fixity>>,
-    /// the names on its fixity lines, in whatever block ([`stated`])
-    stated: TextMap<String, Option<Fixity>>,
-    header: Header,
-    found: Vec<Found>,
-    heads: Heads,
+/// How far a normal form is computed. The default: as far as a check computes at the term's place, but for the proofs inside the term.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Computing {
+    /// abstract definitions unfold too, as in `antt nf`
+    pub abstract_definitions: bool,
+    /// the proofs inside the term are computed too, as under `antt nf --proofs`
+    pub proofs: bool,
 }
 
-impl Said {
-    /// The header's leaves, but for those in named blocks; of the text in hand, also all that stand below the header.
-    fn rows(&self) -> impl DoubleEndedIterator<Item = (&UsePath, &Found)> + Clone {
-        let all = self.header.paths.iter().zip(&self.found);
-        all.filter(|it| it.0.block.as_ref().is_none_or(String::is_empty))
-    }
+/// What a caller of [`check_file_with`] wants beyond the verdicts.
+#[derive(Clone, Debug)]
+pub struct CheckOptions {
+    /// gather what the editor reads and a batch check does not: the elaborated type at every name
+    /// occurrence ([`Checked::info`], a read-back and a print per identifier), the written
+    /// signatures of the file, the prelude and the imports that its names lead into ([`Checked::signatures`]), the
+    /// resolution table, and the retained tokens and syntax tree — on for the language server
+    /// and `antt info`; off (the default) for `antt check`, whose `Checked` then has them empty
+    pub record_info: bool,
+    /// gather what `antt report FILE` alone shows of the file's declarations: which parameters of its `module _` blocks each definition uses ([`DeclReport::block_use`]), and the types
+    /// and bodies of the auxiliary definitions ([`AuxReport`]). Off by default. It costs time and no step, and nothing of it goes into the cache
+    pub for_a_report: bool,
+    /// For a host whose generated items take many parameters. Says of an item, by its whole name, whether what is passed on to it is shown as one mark, `f ‹g..› x`, in goals,
+    /// refusals and notes ([`antt_text::copy::Copier::folding_what_is_passed_on`]). Asked of a variable's name, which has no dot, it says whether `g.a.b` counts as `g.a` does. Such a print does not read back: that is the host's choice, and it owes its
+    /// users a way to the long form. A refusal's term holds the whole call as data. `None`, the default, and in antt's own front end: nothing is folded.
+    pub folds: Option<fn(&str) -> bool>,
+    /// The terms that are shown of the one file that a file check is of, or of a module that is printed, write their implicit and instance arguments, their levels and the types of their
+    /// paths. Off by default.
+    pub implicits_shown: bool,
+    /// The refusals, probes and open blanks of the one file that a file check is of get no words that cost further work: no trial runs, no computed sides, nor what a host asks
+    /// of a refusal's terms. Verdicts, kinds and places are the same. The file's records are neither read nor written. Off by default.
+    pub no_advice: bool,
+    /// For a host that chooses a hint by what heads a type. Says of a definition, by its whole name, whether the host knows it. The terms that a refusal shows are unfolded at their heads until such a
+    /// definition, a data type, a record type or a universe stands there, within [`crate::elab::HEAD_STEPS`] ([`ElabError::head_of`]). So two terms that convert without unfolding such a definition do not
+    /// have two heads. The keys of records do not hold the function, so it must not change while one build runs on one cache. `None`, the default, and in antt's own front end: nothing is told.
+    pub heads: Option<fn(&str) -> bool>,
+    /// For a host whose proofs go step by step through a type of its own: the arguments that it wants. Of the terms around a refusal that were checked against a type with a wanted argument, the
+    /// innermost counts: the refusal holds those arguments of its type, or, where one is headed by an item or a constructor of which arguments are wanted too, those
+    /// ([`crate::elab::error::Related::PartOfTheGoal`]). Under `record_info` a hole's goal holds them too. Empty, the default, and in antt's own front end: nothing is told.
+    pub parts_of_the_goal: Vec<WantedArgument>,
+    /// with `record_info`: print each of those types whole, and not up to the display's cap, within
+    /// [`crate::report::DATA_CAP`] bytes a type and these bounds — for `antt tokens`, whose reader is a program
+    pub whole_types: Option<crate::report::WholeTypes>,
+    /// With `record_info`: types are recorded only for what lies inside this stretch of the text, each with its computed form. A group that does not touch it goes as in a
+    /// check, installed from its record or elaborated and recorded. `None`, the default, and in a print: all types, and no records.
+    pub types_within: Option<Span>,
+    /// With `record_info`, in a print: the types at names also in their computed forms ([`crate::print::Typed::here_computed`]). Each costs a small task.
+    pub computed_types: bool,
+    /// With `record_info`: a term of the text whose normal form is put among [`Checked::info`] ([`crate::ide::Surface::normal_form`]).
+    pub normal_form_of: Option<TermAsked>,
+    /// the limits every kernel task of the check opens with (antt-terms `store::Limits`;
+    /// the value store's budget) — elaborating a declaration is one task, the
+    /// kernel's check of it another: the stack budget of the thread the check runs on
+    /// (`antt_terms::with_large_stack` hands it over; under `StackBudget::UNLIMITED` no stack is
+    /// probed), so a declaration that recurses deeper is refused with `ResourceLimit` instead of
+    /// overflowing; the step limit, so one that would not come back is refused within seconds; the
+    /// memory budget
+    pub limits: antt_terms::store::Limits,
+    /// `antt check --allow-holes` (`docs/elaborator/s5-metavariables.md`
+    /// §5.7): a definition whose SIGNATURE elaborated hole-free and meta-free but whose
+    /// body ended with holes (and no undetermined implicit) is admitted by that signature alone,
+    /// as a kernel definition with no body (`Globals::add_assumed_definition`: a rigid head that
+    /// never unfolds), so that everything after it is elaborated and checked against it instead
+    /// of being skipped. Its own status stays `has-holes`; the file's verdict is at best
+    /// "accepted with holes". Off: a declaration with a hole is not given to the kernel and its
+    /// users are skipped (`DependsOnUnadmitted`).
+    ///
+    /// A text's definition that was refused for its body stands in the same way, and stays refused.
+    ///
+    /// In a run that meets no hole and no refusal, in its own groups or in a module it imports, the option
+    /// changes at most the key of each group's record (`key_prefix`). Below a hole, a later group
+    /// that looks at the holed definition or a user of it, or shares a name with one, can fare
+    /// otherwise.
+    pub allow_holes: bool,
+    /// whether the project's interfaces are taken, and the outputs of steps in `cache_below` as interfaces
+    pub interfaces: crate::interface::Taken,
+    /// `--allow-native-ext …`:
+    /// the native extensions enabled for this check, selected by the host from its registry. The
+    /// session carries the set from the start (`Globals::with_natives`) as part of its identity, and
+    /// elaborates and binds each enabled extension's module ([`NATIVE_MODULE_PREFIX`]).
+    /// A session over a project enables beside these what the project's file names, out of this set's registry
+    /// ([`natives_of`]). The default is the empty set of the empty registry: no flag, and no
+    /// extension to be had, so that a project whose file names one is refused.
+    pub natives: antt_terms::native::NativeSet,
+    /// The axioms that the check accepts. What it was asked for is refused where it declares or rests on another
+    /// ([`ModuleReport::not_accepted`]). Nothing is elaborated, checked or saved otherwise for it.
+    pub axioms: AcceptedAxioms,
+    /// Where checked-module artifacts live (`crate::artifact`; docs/packaging.md §4 "first
+    /// form"): when `Some`, a module of the graph — a file check's import, a library check's own
+    /// module or dependency — is loaded from its artifact there (its elaboration skipped, its
+    /// kernel items admitted on trust: `crate::artifact`, TRUST) whenever one is valid for its current source and imports, and every
+    /// module elaborated from source with all declarations admitted has its artifact (re)written;
+    /// the one file a file check is OF is always elaborated. `None`: no
+    /// reading or writing (the default).
+    pub cache: Option<Cache>,
+    /// Directories of checked files that this check READS WHERE THEY LIE AND NEVER WRITES, beneath `cache`.
+    /// A module's checked file is looked for at its place in the cache's own directory, and then
+    /// in each of these that may hold the module ([`Below::may_hold`]), in order. The first file that is met is the
+    /// module's; but in a check that holds a part, a module for which a lower step states a hash is read from these alone, if one of
+    /// them has a file. It is judged, and then trusted, as a file of the cache's own directory is, by the same code, but for
+    /// what parts bring ([`crate::carried`]): in a check that holds a part it is held to a hash of all that its
+    /// items rest on, if its step stated one, in place of its reads of a part's rows and items; and one that was written over a part is
+    /// forgiven what goes by the whole of that module, if it lies in a step's output: an archive, or a directory with the folder `carried`. All that the check writes goes to the cache's own directory: a module's
+    /// checked file, the refreshed copy of one whose `--@ reaches` line is out of date (of a lower step's file: none in a check that holds
+    /// a part, and none of one that was written over parts), the marker that takes a bad one's place (and from then on hides the
+    /// file below), and every record pack. A pack is looked for here only under `allow_holes`, where the cache's own directory has no
+    /// usable one of the module. Except under `record_info`, the built-in modules are loaded from the first of
+    /// these that may hold `Prim`, is no archive, and has `records/built-in`, which a check with nothing below writes. For a step of a build, which is
+    /// handed the outputs of earlier steps to read and has one place to write. Without `cache` nothing is read
+    /// from these. Empty: as before there were any.
+    pub cache_below: Vec<Below>,
+    /// What the libraries that plug-ins make pass on ([`crate::passes`]). They are searched only for an item that no module which the text reaches passes on.
+    pub passes: Vec<crate::passes::Table>,
+    /// For a step of a build: which modules are the step's OWN. With a `cache`, the check writes, into the
+    /// folder `carried` of the cache's own directory, a PART of each other module under a plug-in's root that they mention ([`crate::carried`]),
+    /// or hands it back ([`Own::hands_back`]), and [`LibraryChecked::carried`] says of which modules. Such a check opens its own modules, and of
+    /// the others what it needs. A step that hands on statements alone calls no module its own, and shows what it checks. `None`: nothing is written.
+    pub carry: Option<Own>,
+    /// how kernel items are encoded for the cache (`crate::artifact::ItemEncoder`): antt-text's
+    /// encoder, unless a test substitutes a wrong one
+    pub item_encoder: crate::artifact::ItemEncoder,
+    /// Whether the caller of [`check_modules`], [`check_library`], [`check_path`] or their kin will read [`LibraryChecked::globals`] or
+    /// its `table` afterward. If not, a module whose cached file holds when it is judged apart from the session is left UNOPENED unless
+    /// the run elaborates or asks something after it. Under `record_info` all is opened (over parts, what a module that is checked reaches), except in an editor's analysis of one text over a cache and in a print; under `allow_holes`, every module whose file states a hole or that reaches one. Of a module that such a run opens after all, the
+    /// definitions are loaded that are asked for (`crate::by_need`): so the session holds a part of it.
+    /// If the caller will read them, every module that can be loaded is. Over parts that is what was carried, and [`Self::by_statement`] still leaves bodies in their files.
+    pub session_wanted: bool,
+    /// Whether, of an abstract definition that is loaded so, the body is left in its file until a group can unfold it. On by default.
+    pub by_statement: bool,
+    /// Of a module, by its whole name and by whether the check met a file for it, here or below, valid or not (a source-only mark too): whether the check keeps records for incremental reuse, and reads those that it finds (`crate::records`). By them a later check over `cache` installs
+    /// the unchanged groups of an edited module. Yes for all by default. A host can say no where it throws the directory away, or where an edit leaves few groups as they were. Verdicts, steps, checked files and parts stay the same;
+    /// [`DeclReport::record`] says that no record was asked for. A host that says no of every module, even of one with a file, is taken to throw the directory away: the check begins no record of what was judged there, so a later check visits every module.
+    /// Of the one file that a file check is of, no checked file is looked for: there the second argument is `true`.
+    pub keeps_records: fn(&str, bool) -> bool,
+    /// Whether the module of that name gets a checked file and records. Say no only of one at which no file below looks: such a file could not be held to it, and would be refused.
+    /// An own module ([`CheckOptions::carry`]) gets a file all the same, and so does one that may lie in a directory below; what is written of those that look at it may serve no later check.
+    pub keeps_files: fn(&str) -> bool,
+    /// Given a module's whole name and whether the check was asked for it: whether the caller shows the goals of its holes. Yes for all by default, and always for the one file that a file check is of. Where not, goals
+    /// may be only counted ([`crate::report::Goal::counted`]), which spares most of what a hole costs. A check that shows them elaborates such declarations again, but takes a file from below as it is.
+    pub shows_goals: fn(&str, bool) -> bool,
+    /// Of a module, by its whole name: whether its report is to list the calls of tactics ([`ModuleReport::tactic_calls`]). No for all by default. A checked file without the list is made
+    /// again. One that lies below is taken without it, but is visited in every run.
+    pub lists_tactics: fn(&str) -> bool,
+    /// Whom the check tells, while it runs, what has become of each module that it has come to ([`Progress`], [`Event`]).
+    /// It is told, and gives nothing back: the check says, counts and writes the same with it and without.
+    /// `None` (the default): nobody.
+    pub progress: Option<Progress>,
+    /// With two or more, modules and bodies are checked side by side on threads (docs/parallelism.md). What is said and written is what one thread says and writes, but for the
+    /// exceptions listed there. `None` (the default): on the thread that calls.
+    pub places: Option<std::sync::Arc<dyn Places>>,
+    /// The kernel that decides. `None` (the default): the judge, whose word alone [`kernel::is_clean`] takes. The cache serves a check with what was made under the same name, but
+    /// for parts and interfaces, which are taken whoever checked them.
+    pub kernel: Option<kernel::Given>,
+}
 
-    /// What its fixity lines state of an operator that its `use` lines bring.
-    fn restated(&self, name: &str) -> Option<Fixity> {
-        let brought = self.rows().any(|it| it.0.local == name);
-        self.stated.get(name).copied()?.filter(|_| brought)
-    }
+/// Which axioms a check accepts, by their whole names ([`RestedOn::whole_name`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AcceptedAxioms {
+    /// Those that the project file names ([`crate::project::Project::axioms`]), and these. The default, with none of these.
+    TheProjectsAnd(Vec<String>),
+    /// these alone, whatever the project file names
+    Only(Vec<String>),
+}
 
-    /// Where a leaf of this header leads. Its first name may stand for an item that another leaf brings, as in `use M.{R}` and `use R.{◌+◌}`. If it stands for an item and
-    /// for a module, there are two ways, and the item's, which is to be tried first, is the last.
-    fn ways(&self, path: &UsePath, found: &Found) -> Result<Vec<Way>, String> {
-        let nearer = path.places.last().and_then(|place| self.heads.get(place));
-        // (A line among the declarations may begin at a named block. What else the text declares is no module and covers none, so it counts only where the line leads nowhere.)
-        let first = antt_text::show::first_name(&path.whole);
-        let (a_block, declared) = (self.blocks.contains(first), self.declares.contains(first));
-        let own = match found.module {
-            Ok(_) => a_block && declared,
-            Err(_) => a_block || declared,
-        };
-        if own && path.block.is_some() && !path.rooted {
-            let rest = path.whole.split('.').map(String::from).collect();
-            return Ok(vec![(self.kept_as.clone(), rest)]);
+impl Default for AcceptedAxioms {
+    fn default() -> AcceptedAxioms {
+        AcceptedAxioms::TheProjectsAnd(Vec::new())
+    }
+}
+
+impl AcceptedAxioms {
+    /// What a session over `project` accepts.
+    fn over(&self, project: Option<&crate::project::Project>) -> AcceptedAxioms {
+        match (self, project) {
+            (AcceptedAxioms::TheProjectsAnd(names), Some(project)) => {
+                AcceptedAxioms::Only([&names[..], &project.axioms[..]].concat())
+            }
+            _ => self.clone(),
         }
-        let way = |through: Option<&String>, found: &Found, names: usize| {
-            let below = through.and_then(|it| it.strip_prefix(&found.written)?.strip_prefix('.'));
-            let rest = below.into_iter().flat_map(|it| it.split('.'));
-            let rest = rest.chain(path.whole.split('.').skip(names));
-            let module = found.module.clone().map_err(|why| why.words())?;
-            Ok((module, rest.map(String::from).collect()))
-        };
-        let item = nearer.and_then(|it| it.item.as_ref());
-        let brings_it = (self.rows().filter(|_| item.is_some()))
-            .find(|(other, led)| other.local == first && brings_an_item(other, led));
-        let own = way(nearer.map(|it| &it.path), found, found.names);
-        let behind_the_item = brings_it.map(|(_, led)| way(item, led, 1));
-        [own].into_iter().chain(behind_the_item).collect()
     }
 
-    /// The module whose names a glob of this header brings. `None`: it leads to no module below this one, so the checker refuses it and it brings nothing (docs/packaging.md §1.1).
-    fn globbed<'f>(&self, found: &'f Found) -> Result<Option<&'f String>, String> {
-        let below =
-            |it: &&String| **it != self.module && ModuleExports::seen_whole_from(&self.module, it);
-        match &found.module {
-            // (one that ends at a named block leads to the block's module, of which nothing is sure)
-            Ok(_) => Ok((found.denotes.as_ref().or(found.ends_in.as_ref())).filter(below)),
-            Err(why) if self.has_children => Err(why.words()),
-            Err(_) => Ok(None),
-        }
-    }
-}
-
-fn brings_an_item(path: &UsePath, found: &Found) -> bool {
-    path.groups > 0 && !found.all
-}
-
-/// Why a text is not formatted. `at`: what could not be followed.
-fn stopped(at: &str, why: &str) -> String {
-    format!(
-        "lines are broken by the fixities of operators, which antt reads off the modules that `use` lines name. Mend what stops it at {at}: {why}"
-    )
-}
-
-struct Reader<'r, 'm> {
-    tree: Tree,
-    resolve: &'r mut Resolve<'m>,
-    /// every extension that the host has, enabled or not: a layout does not turn on which are
-    natives: NativeSet,
-    stack: StackBudget,
-    said: TextMap<String, Rc<Said>>,
-    /// it is not known which module the text in hand is
-    astray: bool,
-}
-
-/// The operators that are in scope in `src`, the text of `module`, by its header and the prelude, less those that the text cannot be using. Of `natives` only the registry counts.
-/// `Err`, in words for the text's writer: the text spells a part of an operator whose declaration cannot be found or read. Or it declares something, and one of its globs
-/// cannot be followed to its end: any name may be a part of an operator from there. `src` may be newer than what `resolve` has for `module`, and counts in its place.
-pub fn brought(
-    module: &str,
-    src: &str,
-    resolve: &mut Resolve<'_>,
-    natives: NativeSet,
-    stack: StackBudget,
-) -> Result<Vec<Operator>, String> {
-    let text = std::sync::Arc::<str>::from(src).into();
-    let resolve = &mut InHand::new(resolve, module, &text);
-    brought_to((module, true), src, resolve, natives, stack)
-}
-
-/// [`brought`]. Unless `its_own`, `src` only stands where `module` does, whose children are those of its own text, and nothing is sure that is read off a file.
-fn brought_to(
-    (module, its_own): (&str, bool),
-    src: &str,
-    resolve: &mut Resolve<'_>,
-    natives: NativeSet,
-    stack: StackBudget,
-) -> Result<Vec<Operator>, String> {
-    // (a text that does not parse is the formatter's to refuse)
-    let Ok((toks, cst)) = crate::parse_file_with(src, stack, &resolve.plugins()) else {
-        return Ok(Vec::new());
-    };
-    let mut reader = Reader::new(resolve, natives, stack);
-    reader.astray = !its_own;
-    let (above, below) = (cst.uses(), cst.uses_in_the_body());
-    let (from, to) = (above.len(), above.len() + below.len());
-    let mut header = Header::with_the_leaves(src, &toks, &cst, &[above, below].concat());
-    // (the header's paths don't go by what is brought below it, which counts as one block with no name)
-    (header.paths[from..to].iter_mut()).for_each(|it| it.block = Some(String::new()));
-    if its_own && reader.resolve.children_given(module).is_none() {
-        reader.tree.seed(module, &header.mods);
-    }
-    let mut said = reader.said((module, false), header, (src, &toks, &cst));
-    Rc::get_mut(&mut said).expect("just made").kept_as.clear();
-    reader.said.insert(String::new(), Rc::clone(&said));
-    if said.header.alone {
-        return Ok(Vec::new());
-    }
-    let of_kind = |kind: TokKind| toks.toks.iter().filter(move |t| t.kind == kind);
-    let names: TextSet<&str> = of_kind(TokKind::Name).map(|t| t.span.text(src)).collect();
-    // (the names in a body of imported syntax are seen by its plug-in alone)
-    let hides_names = of_kind(TokKind::SyntaxBody).next().is_some();
-    let on_its_line = |path: &UsePath| {
-        let at = path.places.last().map_or(0, |place| place.start);
-        let (line, _) = crate::span::LineMap::new(src).line_col(src, at);
-        match (path.whole.strip_suffix(".*")).filter(|_| path.local.is_empty()) {
-            Some(module) => format!("the glob of `{module}` (line {line})"),
-            None => format!("`{}` (line {line})", path.whole),
-        }
-    };
-    let spelled = |part: &str| hides_names || names.contains(part);
-    let mut all = reader.passed_on(Rc::clone(&said), &spelled, &on_its_line)?;
-    all.extend(reader.behind_modules(&said, (src, &toks, &cst), &names));
-    Ok(all)
-}
-
-/// [`brought`] for the terms of a host's text, into which the leaves of its `use` trees bring names ([`crate::plugin::use_tree_at`]). `module` is the one that the host fills from
-/// that text. A leaf may name a record's field, `lib.M.{Record.◌op◌}`. The terms are not at hand, so every operator is looked for.
-pub fn brought_by_leaves(
-    module: &str,
-    leaves: &[GuestUse],
-    resolve: &mut Resolve<'_>,
-    natives: NativeSet,
-    stack: StackBudget,
-) -> Result<Vec<Operator>, String> {
-    let mut reader = Reader::new(resolve, natives, stack);
-    let header = Header::of_items_among(leaves);
-    let found = reader.tree.find_all(&header, module, reader.resolve);
-    let said = Rc::new(Said {
-        kept_as: String::new(),
-        blocks: TextSet::default(),
-        late: TextSet::default(),
-        module: module.to_string(),
-        has_children: false,
-        unseen: false,
-        own: TextMap::default(),
-        declares: TextSet::default(),
-        members: TextMap::default(),
-        stated: TextMap::default(),
-        header,
-        found,
-        heads: Heads::default(),
-    });
-    reader.passed_on(said, &|_| true, &|path| format!("`{}`", path.whole))
-}
-
-/// [`brought`] for the file at `path`, in the project that governs it. No `mod` line has to lead to the file, and one that lies outside the project's sources is read as
-/// the root module's text is. With no project only the built-in modules can be read. `Err` also where the file's own project file, which names the edition, is refused.
-pub fn of_file(
-    path: &std::path::Path,
-    src: &str,
-    natives: NativeSet,
-    stack: StackBudget,
-) -> Result<Vec<Operator>, String> {
-    Project::own_file_is_read(path)?;
-    let alone = || brought_to(("Main", false), src, &mut NoModules, natives, stack);
-    let project = match Project::locate(path) {
-        Ok(Some(project)) => project,
-        Ok(None) => return alone(),
-        Err(why) => return alone().map_err(|_| stopped("the project file", &why)),
-    };
-    let own = (project.module_of(path)).filter(|module| project.usable_module(module).is_ok());
-    let module = own.clone().unwrap_or(ModuleRef {
-        library: 0,
-        name: String::new(),
-    });
-    let name = project.name_of(&module);
-    let mut modules = ProjectModules::new(project, module.library);
-    if own.is_none() {
-        return brought_to((&name, false), src, &mut modules, natives, stack);
-    }
-    // (it may have no file yet)
-    if let Some(kept) = modules.kept() {
-        kept.keeps_texts(true);
-        kept.keep_text(&name, path, &src.into());
-    }
-    brought(&name, src, &mut modules, natives, stack)
-}
-
-/// The operators that a text declares for its module, sorted.
-pub(crate) fn declared(src: &str, toks: &Tokens, cst: &Cst) -> Vec<Operator> {
-    let (names, stated) = (cst.declares().into_iter(), stated(src, toks));
-    let names = names.map(|name| toks.text(src, name));
-    let own: TextSet<&str> = names.filter(|name| atoms::has_a_hole(name)).collect();
-    let operator = |name: &str| (name.to_string(), stated.get(name).copied().flatten());
-    own.into_sorted().map(operator).collect()
-}
-
-/// The names on the text's fixity lines. Of several lines for one name the outermost counts: a block may give one to a parameter of that name. None counts if they associate differently.
-fn stated(src: &str, toks: &Tokens) -> TextMap<String, Option<Fixity>> {
-    let mut outermost = TextMap::<&str, (usize, Fixity)>::default();
-    let (mut depth, mut unsure) = (0, TextSet::default());
-    for (k, pair) in toks.toks.windows(2).enumerate() {
-        match (pair[0].kind, fixity(pair[0].kind, pair[1].kind)) {
-            (TokKind::VOpen, _) => depth += 1,
-            (TokKind::VClose, _) => depth -= 1,
-            (_, Some(stated)) => {
-                let names = (k as u32 + 2..).map(TokIx);
-                for name in names.take_while(|t| toks.kind(*t) == TokKind::Name) {
-                    let name = toks.text(src, name);
-                    let found = outermost.entry(name).or_insert((depth, stated));
-                    unsure.extend((found.1.assoc != stated.assoc).then_some(name));
-                    if depth < found.0 {
-                        *found = (depth, stated);
-                    }
+    /// The accepted axioms, but for those of a built-in module that don't lie under `entry`, each with the libraries that its statement can reach. Of adjacent axioms of one library, only the first stays, unless just one of them lies under `entry`.
+    /// `entry`: as for [`prelude::prelude_over`].
+    pub(super) fn with_their_reach(
+        &self,
+        (project, entry): (
+            Option<(&crate::project::Project, Option<usize>)>,
+            Option<&str>,
+        ),
+        plugins: &crate::plugin::Plugins,
+    ) -> Vec<(String, crate::interface::Reached)> {
+        use antt_text::show::first_name;
+        let (AcceptedAxioms::TheProjectsAnd(mut names) | AcceptedAxioms::Only(mut names)) =
+            self.over(project.map(|it| it.0));
+        let below = crate::scope::ModuleExports::seen_whole_from;
+        let in_hand = |name: &str| entry.is_some_and(|it| below(it, name));
+        let is_built_in = |it: (&str, &str)| is_builtin_module(it.0);
+        names.retain(|it| in_hand(it) || !it.rsplit_once('.').is_some_and(is_built_in));
+        names.dedup_by(|a, b| (first_name(a), in_hand(a)) == (first_name(b), in_hand(b)));
+        let reached = |name: &str| {
+            // (a host can give an entry any name, so the name doesn't show what it can reach)
+            let (project, own) = project.filter(|_| entry != Some(""))?;
+            let its = project.library(first_name(name));
+            let own = own.filter(|_| in_hand(name) || its.is_none());
+            let mut todo = Vec::from_iter(its.into_iter().chain(own));
+            let mut met = std::collections::BTreeSet::new();
+            while let Some(it) = todo.pop().map(|it| &project.libraries[it]) {
+                // (a plug-in states its imports by module name, so `deps` may not bound what its library reaches)
+                (it.src().is_some() || plugins.lack(&it.name)).then_some(())?;
+                if met.insert(it.name.clone()) {
+                    todo.extend(&it.deps);
                 }
             }
-            _ => {}
-        }
-    }
-    let sure = |name, it| (!unsure.contains(name)).then_some(it);
-    (outermost.into_sorted())
-        .map(|(name, found)| (name.to_string(), sure(name, found.1)))
-        .collect()
-}
-
-fn blocks(src: &str, toks: &Tokens, cst: &Cst) -> TextSet<String> {
-    TextSet::from_iter(cst.decls.iter().filter_map(|d| match d {
-        Decl::Module { name, .. } => Some(toks.text(src, (*name)?).to_string()),
-        _ => None,
-    }))
-}
-
-fn members(
-    src: &str,
-    toks: &Tokens,
-    cst: &Cst,
-    own: &TextMap<String, Option<Fixity>>,
-) -> TextMap<String, Option<Fixity>> {
-    let stated = stated(src, toks);
-    let at_the_top = cst.file.iter().map(|d| (*d, String::new()));
-    let (mut found, mut work) = (TextMap::default(), Vec::from_iter(at_the_top));
-    let text = |name: TokIx| toks.text(src, name);
-    while let Some((d, block)) = work.pop() {
-        let mut inside = |name: TokIx| {
-            let fixity = stated.get(text(name)).copied().flatten();
-            (!block.is_empty()).then(|| found.insert(format!("{block}{}", text(name)), fixity));
+            Some(met)
         };
-        match cst.decl(d) {
-            Decl::Marked { inner, .. } => work.push((*inner, block)),
-            Decl::Module {
-                name: Some(name),
-                body,
-                ..
-            } => {
-                let block = format!("{block}{}.", text(*name));
-                work.extend(body.items.iter().map(|d| (*d, block.clone())));
-            }
-            Decl::Module { body, .. } | Decl::Mutual(body) => {
-                work.extend(body.items.iter().map(|d| (*d, block.clone())))
-            }
-            Decl::Sig { name, .. } => inside(*name),
-            Decl::Data(data) => {
-                for con in &data.cons.items {
-                    let ConDecl::Con { names, .. } = con else {
-                        continue;
-                    };
-                    for name in names.iter().map(|name| text(*name)) {
-                        let stated = own.get(name).or(stated.get(name)).copied().flatten();
-                        found.extend(
-                            (!block.is_empty()).then(|| (format!("{block}{name}"), stated)),
-                        );
-                        found.insert(format!("{block}{}.{name}", text(data.name)), stated);
-                    }
-                }
-            }
-            Decl::Record(record) => {
-                let field = |name: TokIx| format!("{block}{}.{}", text(record.name), text(name));
-                for item in &record.fields.items {
-                    match item {
-                        FieldDecl::Field { name, .. } => _ = found.entry(field(*name)).or_default(),
-                        FieldDecl::Fixity(line) => {
-                            let stated = fixity(toks.kind(line.kw), toks.kind(line.level));
-                            found.extend(line.names.iter().map(|name| (field(*name), stated)));
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
+        Vec::from_iter(names.iter().map(|it| (it.clone(), reached(it))))
     }
-    found
+
+    /// Those of `axioms` that are not named. (Asked of what [`AcceptedAxioms::over`] gave.)
+    pub(super) fn lacks(&self, mut axioms: Vec<RestedOn>) -> Vec<RestedOn> {
+        let (AcceptedAxioms::TheProjectsAnd(names) | AcceptedAxioms::Only(names)) = self;
+        axioms.retain(|axiom| !names.contains(&axiom.whole_name()));
+        axioms
+    }
 }
 
-impl<'r, 'm> Reader<'r, 'm> {
-    fn new(resolve: &'r mut Resolve<'m>, natives: NativeSet, stack: StackBudget) -> Self {
-        let registry = natives.registry();
-        Reader {
-            tree: Tree::new(stack),
-            resolve,
-            natives: (registry.select(&registry.names().join(","))).unwrap_or_default(),
-            stack,
-            said: TextMap::default(),
-            astray: false,
+/// The native extensions of a check of `project`: those that the host enabled (`host`: for `antt`, the flag
+/// `--allow-native-ext`) and those that the project file names ([`crate::project::Project::native_extensions`]).
+/// The file's list is held to the flag's rules by itself: every name is an extension of the
+/// host's registry and is named once, and what a named extension requires is named too. `Err` says in words what
+/// is wrong with it. So a host that has no extensions built in refuses a project that names one, and does not ignore the key.
+///
+/// Every function of this crate that opens a session asks this itself of the project that its resolver gives
+/// ([`Modules::project`]), so that no host can forget to. A host asks it too where it wants the refusal before
+/// anything is checked, or the set to print.
+pub fn natives_of(
+    host: antt_terms::native::NativeSet,
+    project: Option<&crate::project::Project>,
+) -> Result<antt_terms::native::NativeSet, String> {
+    use antt_terms::native::NativeSelectError as E;
+    let Some(project) = project.filter(|p| !p.native_extensions.is_empty()) else {
+        return Ok(host);
+    };
+    let (registry, key) = (host.registry(), crate::project::NATIVE_EXTENSIONS);
+    let bad = |what: String| format!("{}: \"{key}\" {what}", project.file.display());
+    let unknown = |name: &str| match registry.names() {
+        known if known.is_empty() => bad(format!(
+            "names {name:?}, and this program has no native extension built in, so it cannot check this project"
+        )),
+        known => bad(format!(
+            "names {name:?}, and there is no native extension of that name; the available ones are {}",
+            known.join(", ")
+        )),
+    };
+    // (each name by itself first: the registry's own reader takes a comma inside one for two names)
+    if let Some(name) = (project.native_extensions.iter()).find(|n| registry.get(n).is_none()) {
+        return Err(unknown(name));
+    }
+    let in_words = |e: E| match e {
+        // (not met: each name was found just above)
+        E::EmptyName { spec: name } | E::Unknown { name, .. } => unknown(&name),
+        E::NamedTwice { name } => bad(format!("names {name:?} twice")),
+        E::MissingRequirement { name, requires } => bad(format!(
+            "names {name:?}, which requires {requires:?}; name it too"
+        )),
+    };
+    let named = (registry.select(&project.native_extensions.join(","))).map_err(in_words)?;
+    // (each of the two sets has what its extensions require, so their union has)
+    let mut all = host.names();
+    all.extend(named.names().into_iter().filter(|n| !host.contains(n)));
+    registry.select(&all.join(",")).map_err(in_words)
+}
+
+/// In what words a reader is told who enabled a native extension ([`enabled_by`]). The command `antt` has a flag for it and reads the
+/// project from a file. A program that embeds antt may have neither: it gives words of its own, or takes those that name neither.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Enablers {
+    /// what is said after the names of the extensions that the project names
+    pub project: String,
+    /// what is said after the names of the extensions of the host's own set
+    pub host: String,
+}
+
+impl Enablers {
+    /// The words of the command `antt`: `"native-extensions" in the project file`, `--allow-native-ext`.
+    pub fn of_antt() -> Enablers {
+        Enablers {
+            project: format!(
+                "\"{}\" in the project file",
+                crate::project::NATIVE_EXTENSIONS
+            ),
+            host: "--allow-native-ext".to_string(),
         }
     }
 
-    /// Whether `path` may lead elsewhere from where the text is checked.
-    fn may_stray(&self, path: &UsePath) -> bool {
-        self.astray && antt_text::show::first_name(&path.whole) != PRIM_MODULE_NAME
+    /// Words that name no flag and no file: `by the project's "native-extensions"`, `by the program that runs antt`.
+    pub fn of_a_host() -> Enablers {
+        Enablers {
+            project: format!("by the project's \"{}\"", crate::project::NATIVE_EXTENSIONS),
+            host: "by the program that runs antt".to_string(),
+        }
+    }
+}
+
+/// Which of the enabled extensions `names` the project enabled, and which the host did (`host`: its own set), in `by`'s words. In
+/// those of [`Enablers::of_antt`]: `list: "native-extensions" in the project file; nat: --allow-native-ext`.
+pub fn enabled_by(
+    names: &[&'static str],
+    host: antt_terms::native::NativeSet,
+    by: &Enablers,
+) -> String {
+    let (by_host, by_project): (Vec<&str>, Vec<&str>) =
+        names.iter().partition(|n| host.contains(n));
+    [(by_project, &by.project), (by_host, &by.host)]
+        .into_iter()
+        .filter(|(names, _)| !names.is_empty())
+        .map(|(names, by)| format!("{}: {by}", names.join(", ")))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+impl CheckOptions {
+    /// Whether groups may be installed from records, and leave records.
+    pub(super) fn has_records(&self) -> bool {
+        !self.record_info || self.types_within.is_some()
     }
 
-    fn said(
-        &mut self,
-        (module, built): (&str, bool),
-        header: Header,
-        (src, toks, cst): (&str, &Tokens, &Cst),
-    ) -> Rc<Said> {
-        let given = self.resolve.children_given(module);
-        let own = declared(src, toks, cst).into_iter().collect();
-        Rc::new(Said {
-            kept_as: module.to_string(),
-            blocks: blocks(src, toks, cst),
-            late: (cst.uses_in_the_body().iter())
-                .filter_map(|it| Some(toks.text(src, it.local()).rsplit('.').next()?.to_string()))
-                .collect(),
-            module: module.to_string(),
-            has_children: !given.as_ref().unwrap_or(&header.mods).is_empty(),
-            unseen: built || cst.file.is_empty(),
-            declares: (cst.declares().into_iter())
-                .map(|name| toks.text(src, name).to_string())
-                .collect(),
-            members: members(src, toks, cst, &own),
-            stated: stated(src, toks),
-            own,
-            found: self.tree.find_all(&header, module, self.resolve),
-            heads: Heads::clone(&self.tree.heads(module)),
-            header,
-        })
+    pub(super) fn writes_an_interface(&self) -> bool {
+        self.carry.as_ref().is_some_and(|own| own.interface)
     }
 
-    fn built_in(&self, module: &str) -> Option<&'static str> {
-        match module {
-            PRIM_MODULE_NAME => Some(PRIM_SRC),
-            AXIOM_MODULE_NAME => Some(AXIOM_SRC),
-            DERIVE_MODULE_NAME => Some(DERIVE_SRC),
-            super::COF_MODULE_NAME => Some(""),
-            _ => (native_modules(self.natives).iter())
-                .find_map(|(_, m)| (m.name == module).then_some(m.source)),
+    /// These options for a session over `project`: its native extensions enabled beside these ([`natives_of`]), and its axioms accepted.
+    pub(super) fn over(
+        &self,
+        project: Option<&crate::project::Project>,
+    ) -> Result<CheckOptions, ElabError> {
+        match natives_of(self.natives, project) {
+            Ok(natives) => Ok(CheckOptions {
+                natives,
+                axioms: self.axioms.over(project),
+                ..self.clone()
+            }),
+            Err(why) => Err(ElabError::of(
+                Span { start: 0, end: 0 },
+                crate::matter::scope::Finding::NativeExtensionsOfTheProjectRefused {
+                    why: found::said_of_the_native_extensions(&why),
+                },
+            )),
         }
     }
 
-    fn of(&mut self, module: &str) -> Result<Rc<Said>, String> {
-        if let Some(said) = self.said.get(module) {
-            return Ok(Rc::clone(said));
+    /// A batch check under `limits`: nothing recorded for an editor, no holes allowed, no native
+    /// extension and no axiom but the project file's, no cache.
+    pub fn under(limits: antt_terms::store::Limits) -> CheckOptions {
+        CheckOptions {
+            record_info: false,
+            implicits_shown: false,
+            no_advice: false,
+            for_a_report: false,
+            folds: None,
+            heads: None,
+            parts_of_the_goal: Vec::new(),
+            whole_types: None,
+            types_within: None,
+            computed_types: false,
+            normal_form_of: None,
+            limits,
+            allow_holes: false,
+            interfaces: Default::default(),
+            natives: Default::default(),
+            axioms: Default::default(),
+            cache: None,
+            cache_below: Vec::new(),
+            passes: Vec::new(),
+            carry: None,
+            item_encoder: Default::default(),
+            session_wanted: true,
+            by_statement: true,
+            keeps_records: |_, _| true,
+            keeps_files: |_| true,
+            shows_goals: |_, _| true,
+            lists_tactics: |_| false,
+            progress: None,
+            places: None,
+            kernel: None,
         }
-        let (built, src): (_, std::sync::Arc<str>) = match self.built_in(module) {
-            Some(src) => (false, src.into()),
-            None if is_builtin_module(module) => {
-                return Err(format!("no native extension ships a module `{module}`"));
-            }
-            // (what stands round a leaf marked `syntax` comes here unchecked, and may be no module's name)
-            None => match self.resolve.no_module(module) {
-                Some(why) => return Err(format!("module `{module}`: {why}")),
-                None => (self.resolve.read(module)).map(|it| (it.is_built(), it.src))?,
-            },
-        };
-        let (toks, cst) = crate::parse_file_with(&src, self.stack, &self.resolve.plugins())
-            .map_err(|e| format!("{module}:{}", e.render(&src)))?;
-        let header = Header::of_cst(&src, &toks, &cst);
-        let said = self.said((module, built), header, (&src, &toks, &cst));
-        self.said.insert(module.to_string(), Rc::clone(&said));
-        Ok(said)
     }
 
-    /// [`Said::globbed`]. Refused if it ends at a row for another module's named block.
-    fn globbed(&mut self, said: &Said, found: &Found) -> Result<Option<String>, String> {
-        let below = said.globbed(found)?.cloned();
-        match below.as_ref().filter(|_| found.denotes.is_none()) {
-            Some(it) if self.of(it)?.blocks.is_empty() => {
-                let it = crate::names::written(it);
-                Err(format!(
-                    "the glob leads to a block that `{it}` passes on, which the formatter can't read"
-                ))
-            }
-            _ => Ok(below),
+    /// [`CheckOptions::under`] the default limits on the thread whose budget `stack` is.
+    pub fn on(stack: antt_terms::StackBudget) -> CheckOptions {
+        let limits = antt_terms::store::Limits::on(stack);
+        CheckOptions::under(limits)
+    }
+
+    /// Tells whoever listens ([`CheckOptions::progress`]).
+    pub(super) fn tell(&self, event: Event<'_>) {
+        if let Some(Progress(hears)) = &self.progress {
+            hears(event);
         }
     }
 
-    /// The operators that the leaves of a text's header bring and of which some part is `spelled`; then those that its globs bring, which the leaves cover; then the prelude's.
-    /// A glob brings those of its module, and those that the module's `pub` lines bring.
-    fn passed_on(
-        &mut self,
-        text: Rc<Said>,
-        spelled: &dyn Fn(&str) -> bool,
-        named: &dyn Fn(&UsePath) -> String,
-    ) -> Result<Vec<Operator>, String> {
-        let (mut all, mut seen) = (Vec::new(), TextSet::default());
-        // each module with the glob of the text that leads to it
-        let mut todo = vec![(Rc::clone(&text), None)];
-        while let Some((said, glob)) = todo.pop() {
-            let inside = said.members.sorted().filter(|_| !said.blocks.is_empty());
-            let inside = inside.filter_map(|it| Some((it.0.rsplit('.').next()?.to_string(), None)));
-            all.extend(inside.filter(|it| glob.is_some() && atoms::has_a_hole(&it.0)));
-            for (name, _) in glob.iter().flat_map(|_| said.own.sorted()) {
-                let way = (said.module.clone(), vec![name.clone()]);
-                all.push((name.clone(), self.fixity_of(vec![way]).unwrap_or(None)));
-            }
-            let rows = said.header.paths.iter().zip(&said.found).enumerate();
-            for (k, (path, found)) in rows
-                .filter(|(_, (it, _))| !it.syntax && it.block.as_ref().is_none_or(String::is_empty))
-            {
-                if glob.is_some() && !path.public {
-                    continue;
-                }
-                let leaf = glob.unwrap_or(k);
-                let stops = |why: String| stopped(&named(&text.header.paths[leaf]), &why);
-                if path.local.is_empty() {
-                    // (the lines of the text's own block are among these)
-                    let first = antt_text::show::first_name(&path.whole);
-                    if (path.rooted || !said.blocks.contains(first))
-                        && let Some(below) = self.globbed(&said, found).map_err(stops)?
-                        && seen.insert(below.clone())
+    /// Tells whoever listens that the turns of these modules are over, in their order ([`Event::Done`]). `more`: how many are expected after them.
+    pub(super) fn tell_of(&self, reports: &[ModuleReport], more: usize) {
+        let to_come = (more..more + reports.len()).rev();
+        // (with nobody to tell, no verdict is worked out)
+        for (m, to_come) in (reports.iter().zip(to_come)).filter(|_| self.progress.is_some()) {
+            self.tell(Event::Done {
+                module: &m.name,
+                library: m.library.as_deref(),
+                origin: &m.origin,
+                verdict: m.verdict(),
+                to_come,
+            });
+        }
+    }
+
+    /// These options, with a listener from which `module`'s events are hidden, and `module` left out of `to_come`.
+    pub(super) fn telling_nothing_of(&self, module: &str) -> CheckOptions {
+        let module = module.to_string();
+        let progress = self.progress.clone().map(|Progress(hears)| {
+            Progress::to(move |mut event| {
+                match &mut event {
+                    Event::Begun { module: it } | Event::Done { module: it, .. }
+                        if *it == module =>
                     {
-                        todo.push((self.of(&below).map_err(stops)?, Some(leaf)));
+                        return;
                     }
-                } else if atoms::has_a_hole(&path.local) && atoms::atoms(&path.local).any(spelled) {
-                    let fixity = match said.restated(&path.local) {
-                        Some(fixity) => Some(fixity),
-                        None => match (said.ways(path, found)).and_then(|it| self.fixity_of(it)) {
-                            // (below the header it may begin at a name that only its place explains)
-                            Err(_) if path.block.is_some() => None,
-                            read => read.map_err(stops)?,
-                        },
-                    };
-                    // (a wrong reading of this one would change what a text means: `crate::fmt::lists`)
-                    let sure = |it: &Fixity| {
-                        path.local != crate::scope::LIST_CONS
-                            || !self.may_stray(path)
-                                && (said.ways(path, found))
-                                    .and_then(|ways| self.all_associate(ways, it.assoc))
-                                    == Ok(true)
-                    };
-                    all.push((path.local.clone(), fixity.filter(sure)));
+                    Event::Done { to_come, .. } => *to_come = to_come.saturating_sub(1),
+                    Event::Begun { .. } | Event::StartsOver => {}
                 }
-            }
+                hears(event);
+            })
+        });
+        CheckOptions {
+            progress,
+            ..self.clone()
         }
-        all.extend(self.of(PRIM_MODULE_NAME)?.own.clone().into_sorted());
-        Ok(all)
+    }
+}
+
+/// Whom a check tells of its progress ([`CheckOptions::progress`]): a function of the caller's, which is handed each [`Event`] as it
+/// happens. Every function of this crate that takes [`CheckOptions`] and comes to modules tells: [`check_modules`], [`check_library`],
+/// [`check_project`] and their kin, [`print_modules`], and, of the modules that are imported, a check of one file and
+/// [`entry::Entry::open`]. Of the file that a check of one file is of, nothing is told: the
+/// call's answer is its report.
+///
+/// WHERE IT IS CALLED. On the thread that called the check, and so never twice at once, with however many jobs the check runs.
+/// That thread waits until it returns. Modules that are being walked on other threads ([`CheckOptions::places`]) go on meanwhile.
+///
+/// WHAT IT CANNOT DO. It is handed shared references and gives nothing back. It is called while its thread checks no declaration, so
+/// no step and no declaration's time is counted while it runs. It is in no key of the cache. So verdicts, reports, steps and
+/// the cache's files are the same with it and without.
+///
+/// WHAT IS THE CALLER'S OWN AFFAIR. A panic in it is not caught: it unwinds out of the check, to the caller. The files that the
+/// check had written to the cache by then are whole. What other threads have begun is waited for.
+/// Nothing is promised of a call from inside it that opens a session of this crate's. It must be `Send` and `Sync` so that the
+/// options stay so, and not because another thread calls it.
+///
+/// A CHECK THAT GIVES NO ANSWER. A check can end with no reports after it has told of modules: it unwinds (a limit that is met while no
+/// declaration is being checked, a bug, the listener's own panic), or its second attempt is refused its session ([`SessionRefused`]). What was told
+/// then stands for nothing.
+#[derive(Clone)]
+pub struct Progress(std::sync::Arc<dyn Fn(Event<'_>) + Send + Sync>);
+
+impl Progress {
+    /// `hears` is told.
+    pub fn to(hears: impl Fn(Event<'_>) + Send + Sync + 'static) -> Progress {
+        Progress(std::sync::Arc::new(hears))
+    }
+}
+
+impl std::fmt::Debug for Progress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Progress")
+    }
+}
+
+/// What a check tells while it runs ([`Progress`]). After the last [`Event::StartsOver`], all but `to_come` is final: it is what the check's answer says too.
+///
+/// A check takes the modules one after another, each after those that it imports: that is a module's TURN. In it the module is loaded
+/// from its checked file, left unopened over that file, checked from source, or stopped, and at its end the module's report is made.
+#[derive(Clone, Copy, Debug)]
+pub enum Event<'r> {
+    /// The declarations of `module` begin to be checked from source: each group is elaborated, or installed from the cache's records.
+    /// [`Event::Done`] follows when the module's turn is over, which can be minutes later.
+    ///
+    /// It comes at most once for a module in an attempt, also where the module's turn begins again because its text names, by a path, a
+    /// module that has not had its turn: it is told when that is settled. For a module that a plug-in fills it comes before the plug-in is
+    /// asked to. It is told only of a module that is checked from source: not of one that is
+    /// loaded from its checked file or left unopened, nor of one that is stopped before its names are read (its text does not parse,
+    /// say). One that is visited and stops at a `use` line has begun.
+    ///
+    /// Where modules are walked side by side ([`CheckOptions::places`]), several can have begun at one time, ahead of their turns.
+    Begun { module: &'r str },
+    /// The turn of `module` is over. It comes once for each module in an attempt, a module after those that it imports: for the modules that the attempt visits as their turns
+    /// end, which is the order of the reports in a check on one thread that does not go by the record of what was judged; and then, in the order of their reports, for the roots that stand as judged
+    /// ([`crate::artifact::Validity::StandsAsJudged`]) or stopped, and that nothing visited reaches, which have no turn. The modules that are told (after [`Event::StartsOver`], if that comes) are those of [`LibraryChecked::modules`] and
+    /// [`LibraryChecked::opened_for_nothing`] together; of [`Checked::modules`] and [`Checked::opened_for_nothing`]; or of
+    /// [`entry::Finished::imported`] and [`entry::Finished::opened_for_nothing`]. So that a module was told is no sign that it bears on any verdict. A root that could not be loaded is told after all the others that were visited; and where no
+    /// session can be had for the roots (the project's file names a native extension that the host has not), each root is told, as stopped.
+    ///
+    /// `module`, `library` and `origin` are the fields [`ModuleReport::name`], [`ModuleReport::library`] and [`ModuleReport::origin`] of its
+    /// report, and `verdict` is [`ModuleReport::verdict`]: the module's on its own, whatever became of what it imports. (One exception: of a
+    /// root that was not loaded, [`check_project`] fills the library in afterward, and here it is `None`.) If `origin` says that the
+    /// module's checked file was written, the file is in the cache by now.
+    Done {
+        module: &'r str,
+        library: Option<&'r str>,
+        origin: &'r ModuleOrigin,
+        verdict: Verdict,
+        /// How many more modules the attempt expects to tell of. It is an estimate, which can rise or fall: a path in a text can lead to more, and a root that needs no look is counted only at the end.
+        to_come: usize,
+    },
+    /// The check starts over ([`LibraryChecked::first_attempt`]): every module is told again. What was told before is
+    /// of [`FirstAttempt::modules`]; a check of one file does not hand that back. It can come more than once in a call.
+    StartsOver,
+}
+
+/// For this crate's tests of what the session does when antt's own invariant breaks: the named
+/// declaration's elaboration panics at the named place. `check_with_fault` and
+/// `check_file_with_fault` take one, and [`with_planted_fault`] gives one to the roads that take none; they and this
+/// struct exist only in the crate's own test build: no flag, no environment variable.
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Fault {
+    pub(crate) declaration: String,
+    pub(crate) at: FaultAt,
+}
+
+/// What carries a test's `Fault` to the session: nothing at all outside the crate's test build.
+#[derive(Clone)]
+pub(crate) struct TestFault(#[cfg(test)] pub(super) Option<Fault>);
+
+impl Default for TestFault {
+    #[cfg(not(test))]
+    fn default() -> TestFault {
+        TestFault()
     }
 
-    /// The operators that the text's dotted names begin. `names`: those that it writes with no dot.
-    fn behind_modules(
-        &mut self,
-        text: &Said,
-        (src, toks, cst): (&str, &Tokens, &Cst),
-        names: &TextSet<&str>,
-    ) -> Vec<Operator> {
-        let items = cst.exprs().iter().flat_map(|term| match term {
-            Expr::Seq(items) => &items[..],
-            _ => &[],
-        });
-        let dotted = items.filter_map(|it| match it {
-            Item::QName(t) => Some(*t),
-            _ => None,
-        });
-        let read = |t: TokIx| {
-            let names = toks.text(src, t);
-            let behind = names.strip_prefix("package.");
-            crate::scope::PathRead {
-                names: behind.unwrap_or(names).to_string(),
-                rooted: behind.is_some(),
-                at: toks.span(t),
-                after_a_refusal: false,
-            }
-        };
-        let mut read = Vec::from_iter(dotted.map(read));
-        read.retain(|it| !atoms::has_a_hole(&it.names));
-        let mut header = text.header.clone();
-        let below = |it| UsePath {
-            block: Some(String::new()),
-            ..it
-        };
-        (header.paths).extend(
-            UsePath::all_read_as_paths(src, &read)
-                .into_iter()
-                .map(below),
-        );
-        let with = Said {
-            module: text.module.clone(),
-            found: self.tree.find_all(&header, &text.module, self.resolve),
-            heads: Heads::clone(&self.tree.heads(&text.module)),
-            header,
-            ..Said::default()
-        };
-        let (lines, mut all) = (text.header.paths.len(), Vec::new());
-        // (with no block of names, one is in doubt if several lines bring it, or if a path of the header, a child or a library has it too)
-        let header = Vec::from_iter(cst.uses().iter().map(|it| it.whole(src, toks)));
-        let mut named = TextSet::from_iter(text.header.mods.iter().map(|it| &*it.name));
-        let brought = text.header.paths.iter().map(|it| &*it.local);
-        let mut twice = TextSet::from_iter(brought.filter(|it| !named.insert(*it)));
-        twice.extend(header.iter().map(|it| antt_text::show::first_name(it)));
-        let late = |it: &str, path: &UsePath| {
-            let nearer = path.places.last().and_then(|place| with.heads.get(place));
-            text.late.contains(it)
-                && (toks.in_blocks.get().is_some()
-                    || twice.contains(it)
-                    || nearer.is_some_and(|it| it.covers_a_library))
-        };
-        for (path, found) in with.header.paths.iter().zip(&with.found).skip(lines) {
-            let rooted = if path.rooted { "package." } else { "" };
-            let written = format!("{rooted}{}", path.whole);
-            let first = antt_text::show::first_name(&path.whole);
-            // (what leads to no module is a value's field, if the text can have bound the value)
-            let a_value = !path.rooted && !named.contains(first) && names.contains(first);
-            let those = match with.ways(path, found) {
-                _ if text.blocks.contains(first) || late(first, path) => None,
-                Ok(mut ways) => self.at_the_end_of(ways.swap_remove(0)),
-                Err(_) => a_value.then(Vec::new),
-            };
-            let part = path.whole.rsplit('.').next().expect("a name");
-            let whole = |(name, fixity): Operator| (name.replacen(part, &written, 1), fixity);
-            let unsure = those.is_none() || self.may_stray(path);
-            all.extend(those.into_iter().flatten().map(whole));
-            all.extend(unsure.then_some((written, None)));
+    /// The fault that the test has planted on this thread, if it has ([`with_planted_fault`]).
+    #[cfg(test)]
+    fn default() -> TestFault {
+        TestFault(PLANTED.with_borrow(Clone::clone))
+    }
+}
+
+/// `run`, with `fault` given to every session that is begun on this thread meanwhile and is handed no fault of its own: so
+/// also to those of the roads that take none, which are the editor's, the fillings', a host's entry and the built-ins.
+#[cfg(test)]
+pub(crate) fn with_planted_fault<R>(fault: Fault, run: impl FnOnce() -> R) -> R {
+    struct Restore(Option<Fault>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            PLANTED.set(self.0.take());
         }
-        all
+    }
+    let _restore = Restore(PLANTED.replace(Some(fault)));
+    FIRED.set(false);
+    run()
+}
+
+/// The places in a declaration's elaboration where a test's `Fault` can be put.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FaultAt {
+    /// at the group's first look at a row
+    Signature,
+    /// where the group first puts an item
+    Body,
+    /// before the group's tree is made for the core
+    Lowering,
+    /// where a part of that name is read from its bytes
+    Decoding,
+    /// where what the run found is put into words
+    Wording,
+    /// after that, outside its task
+    Worded,
+    /// inside the core
+    At(antt_tree::looks::Door),
+    /// not a panic: a limit is met there
+    ALimitAt(antt_tree::looks::Door, antt_values::Limit),
+    /// where what the run found is told, and only if types are recorded for the editor
+    Recording,
+    /// where the row of a name `breaks` is looked at
+    ALook,
+    /// not a panic: the core says that its check of the terms that it filled in has broken
+    Holding,
+    /// as [`FaultAt::Body`], of a data declaration
+    Data,
+    /// as [`FaultAt::Body`], of a record declaration
+    Record,
+    /// in the small task that computes the normal form shown for one of the declaration's holes
+    NormalForm,
+    /// in the small task before it, which computes the hole's computed form
+    ComputedForm,
+    /// not a panic, and of the whole file, whatever declaration is named: no eliminator is shown as a call
+    NoCallShown,
+    /// not a panic by itself, and of every module, whatever declaration is named: the scope check that elaborates nothing forgets the last
+    /// module that its names asked for, and the names that spell that module's whole path, so that it disagrees with the real one
+    NamesAloneForget,
+    /// not a panic, and of every module, whatever declaration is named: wherever a module has been fetched for a path of the text, the scope check that elaborates nothing forgets
+    /// the last name that it read as a path, so that an edge comes and goes and the module's readings do not settle
+    NamesAloneWavers,
+    /// not a panic by itself, and of every module, whatever declaration is named: the scope check that elaborates nothing calls unused the
+    /// very leaves of the header's `use` lines that it has used, so that it disagrees with the real one
+    NamesAloneMiscall,
+    /// not a panic by itself: the audit of the calls that are shown is handed each call of the declaration's normal forms with its first two
+    /// arguments exchanged
+    AWrongCallShown,
+    /// not a panic by itself: the core stopped before it had told anything of its run
+    Telling,
+    /// the same, at a limit, and the core says so
+    TellingAtALimit,
+    /// as [`FaultAt::Signature`], of an `open` (named as the group is: its first opened name)
+    Open,
+    /// as [`FaultAt::Body`], and only in a trial run of the unfolding help
+    Trial,
+    /// as [`FaultAt::ALook`], and only the first time that it is come to under one [`with_planted_fault`]: so a run that follows goes through
+    Once,
+    /// not a panic: the kernel's verdict on this function's own definition, its auxiliaries
+    /// admitted, is replaced by a refusal (of a `mutual` block: on the member named)
+    Door,
+    /// while the items of the group's record are loaded in place of elaborating it
+    Install,
+    /// not a panic: the install of the group's record, its items loaded, ends as if one of them
+    /// had met a limit when it was checked again
+    InstallLimit,
+    /// not a panic: this group of the checked file, named by its first declared name, reaches the
+    /// session's entry with a mention of a global moved past the session's rows, as a bug in the
+    /// scope checker might leave it; the entry's own checks then refuse it
+    SpoiledGroup,
+    /// not a panic: the incremental key's walk over this group, named by its first declared name,
+    /// answers that it ran out of stack
+    KeyOutOfStack,
+    /// not a panic: while this group is elaborated, the table row of the name `unread` is looked at
+    /// and no read of it is recorded, as a bug in the elaborator might
+    UnrecordedRead,
+    /// not a panic: the lines that the report shows of this auxiliary definition are
+    /// printed on a budget that leaves them 1 MiB of stack (the definition by its kernel name)
+    AuxiliaryLines,
+    /// not a panic: the record that is made of this group counts as not read back, as if the cache's writer and reader disagreed
+    RecordNotReadBack,
+    /// likewise the checked file that is made of a module, which is named in the declaration's place
+    FileNotReadBack,
+    /// likewise the file of records that is saved for a module, or for the file that is checked, which is named in the declaration's place
+    PackNotReadBack,
+    /// while a host's group is printed, after its admission ([`crate::print`])
+    Printing,
+}
+
+/// The artifact cache a check reads and writes ([`CheckOptions::cache`]).
+///
+/// WHAT IT HOLDS IS TRUSTED (`crate::artifact`, TRUST; docs/packaging.md
+/// §4.3a). The kernel items of a module loaded from a VALID artifact are admitted on the verdicts
+/// that the artifact records, with no kernel check. Valid is docs/packaging.md §4.3a "Loading"'s
+/// rule: digest intact, this build's kernel id, the current source's hash, and lines naming the content
+/// hashes that this session holds for the modules looked at, or else export sets as recorded and every recorded
+/// read of other modules unchanged. So are the items of a declaration group installed from the
+/// record pack of a module ELABORATED this run: the checked file, or an import or project module
+/// whose artifact was not valid. What a module elaborated from source ELABORATES is checked. The
+/// session says what it took so: `Globals::trust_report`, [`ModuleOrigin::Artifact`],
+/// [`DeclReport::reused`]. One session over a directory that is new and empty finds nothing there
+/// to take.
+#[derive(Clone, Debug)]
+pub struct Cache {
+    /// the directory (created on first write)
+    pub dir: std::path::PathBuf,
+    /// extra threads (0: none): when not 0, a module's record pack is saved on a thread of its own
+    /// while the next module is checked ([`PackSaver`]), and texts are read ahead on this thread and up to seven more
+    pub threads: usize,
+}
+
+impl Cache {
+    /// The longest module name, in bytes, that is written out in a cached file's name. The file
+    /// systems that we run on allow file names of at most 255 bytes, and the longest name made here
+    /// is a record pack's temporary (`crate::atomic_write`): this many bytes, the 12 of
+    /// `.decls.oantt`, and at most 48 more (`.tmp.`, a process id of at most 10 digits, a dot, a
+    /// number of at most 32 hex digits).
+    pub const LONGEST_NAME_SPELLED: usize = 128;
+
+    /// Where the checked file of the module `name` lies: `<dir>/<library>.<module>.oantt`, or
+    /// `<dir>/long/<digest>.oantt` ([`Cache::file_in`]). It goes by the module's name alone
+    /// (crate::artifact, NAMES), so a check finds what another wrote wherever
+    /// the two found the module's source.
+    pub fn path_of(&self, name: &str) -> std::path::PathBuf {
+        Self::file_in(self.dir.clone(), name, ".oantt")
     }
 
-    /// [`Self::beginning_with`] where the way ends, through rows that denote modules. None behind a declared item.
-    fn at_the_end_of(&mut self, (mut module, mut rest): Way) -> Option<Vec<Operator>> {
-        // (modules may pass a name round in a circle)
-        for _ in 0..32 {
-            let (first, more) = match &rest[..] {
-                [] => return Some(Vec::new()),
-                [part] => return self.beginning_with(&module, part),
-                [first, more @ ..] => (first, more),
-            };
-            let said = self.of(&module).ok().filter(|it| !it.unseen)?;
-            let rows = Vec::from_iter(said.rows().filter(|it| it.0.local == *first));
-            let globs = said.rows().any(|it| it.0.local.is_empty());
-            let (path, found) = match (&rows[..], said.declares.contains(first)) {
-                ([], true) if !said.blocks.contains(first) => return Some(Vec::new()),
-                (&[row], false) if !(globs && brings_an_item(row.0, row.1)) => row,
-                // (an item and a module may share a name)
-                _ => return None,
-            };
-            let (to, there) = said.ways(path, found).ok()?.swap_remove(0);
-            (module, rest) = (to, [&there, more].concat());
+    /// Where a run without `--allow-holes` keeps its file of the module `name` while the file at [`Cache::path_of`] is one that only runs under the flag can take.
+    pub(crate) fn second_place_of(&self, name: &str) -> std::path::PathBuf {
+        Self::file_in(self.dir.join(WITHOUT_HOLES), name, ".oantt")
+    }
+
+    /// Where the record of what was judged lies (docs/packaging.md §4.3a): `<dir>/judged`. A host that gives each run a directory of its own carries this file in and
+    /// out with the checked files. With the file gone, a check visits every module that it is asked for.
+    pub fn judged_path(&self) -> std::path::PathBuf {
+        self.dir.join(crate::judged::FILE)
+    }
+
+    /// Where the record of what runs under `--allow-holes` have judged lies: `<dir>/judged-with-holes`. It is to such runs what [`Cache::judged_path`] is to the
+    /// others, and a host carries it in and out likewise. (Such a run also READS the other record, here and in each directory of [`CheckOptions::cache_below`]; and a run without the flag reads this one.)
+    pub fn judged_with_holes_path(&self) -> std::path::PathBuf {
+        self.dir.join(crate::judged::Of::WithHoles.file())
+    }
+
+    /// Where the record pack of the module `name` lies (`crate::records`):
+    /// `<dir>/records/<library>.<module>.decls.oantt`, or `<dir>/records/long/<digest>.decls.oantt`.
+    /// (In a folder of their own: beside the checked files, the pack of a module `X` would be the
+    /// checked file of a module `X.decls`.)
+    pub fn records_path_of(&self, name: &str) -> std::path::PathBuf {
+        Self::file_in(self.dir.join("records"), name, ".decls.oantt")
+    }
+
+    /// `<folder>/<name><ending>`; for a name of over [`Cache::LONGEST_NAME_SPELLED`] bytes,
+    /// `<folder>/long/<the name's sha256, 64 hex digits><ending>`, so that no length of name makes a
+    /// file name that the file system refuses. The two forms lie in two
+    /// folders, and a module's name holds no `/`, so neither can be taken for the other. Whose file
+    /// a found file is goes by the module and the library that it names inside, never by where it
+    /// lies: a checked file and a pack that name another module are declined.
+    pub(super) fn file_in(
+        folder: std::path::PathBuf,
+        name: &str,
+        ending: &str,
+    ) -> std::path::PathBuf {
+        if name.len() <= Self::LONGEST_NAME_SPELLED {
+            return folder.join(format!("{name}{ending}"));
         }
+        let digest = crate::artifact::sha256(name.as_bytes());
+        let digest = digest.strip_prefix("sha256:").unwrap_or(&digest);
+        folder.join("long").join(format!("{digest}{ending}"))
+    }
+
+    /// Every folder in which a cached file can lie, and so a temporary that an interrupted write left.
+    pub fn folders(&self) -> [std::path::PathBuf; 8] {
+        let (records, carried) = (self.dir.join("records"), self.dir.join(below::CARRIED));
+        let second = self.dir.join(WITHOUT_HOLES);
+        [
+            self.dir.clone(),
+            self.dir.join("long"),
+            records.join("long"),
+            records,
+            carried.join("long"),
+            carried,
+            second.join("long"),
+            second,
+        ]
+    }
+}
+
+/// The folder of [`Cache::second_place_of`].
+const WITHOUT_HOLES: &str = "without-holes";
+
+/// The module name that [`check_file`] and [`check_file_with`] give the text that they check.
+pub const TEXT_MODULE: &str = "scratch.T";
+
+/// A module's two hashes ([`SoFar::table_hash`]): of its `pub` rows, and of its whole table.
+pub(super) type ViewHashes = [std::cell::OnceCell<String>; 2];
+
+/// The name of the session's own library, if it has one.
+pub(super) fn own_library<'r>(resolve: &'r Resolve<'_>) -> Option<&'r str> {
+    let (project, root) = resolve.project()?;
+    Some(&project.libraries[root?].name)
+}
+
+/// How many threads may work at once, and whether one is free ([`CheckOptions::places`]). [`Threads`] are those of the `antt` binary.
+pub trait Places: Send + Sync {
+    /// How many there are.
+    fn jobs(&self) -> usize;
+
+    /// For tests: the modules' jobs are done on the thread that checks, one by one, in an order that this number draws. And a walk's functions share no nodes.
+    fn draws(&self) -> Option<u64> {
         None
     }
 
-    /// The operators in the table of `module` whose first part is `part`. `None`: the table cannot be read off texts, or has that name too, which the text may or may not see.
-    fn beginning_with(&mut self, module: &str, part: &str) -> Option<Vec<Operator>> {
-        let (mut todo, mut seen, mut all) =
-            (vec![module.to_string()], TextSet::default(), Vec::new());
-        let mut a_name = false;
-        while let Some(below) = todo.pop() {
-            let said = (self.of(&below).ok()).filter(|it| !it.unseen && it.blocks.is_empty())?;
-            let brought = said.rows().map(|it| &it.0.local);
-            a_name |= said.declares.contains(part) || brought.clone().any(|it| it == part);
-            let names = said.own.sorted().map(|it| it.0).chain(brought);
-            let begins = |name: &&String| atoms::atoms(name).next() == Some(part);
-            for name in names.filter(|it| atoms::has_a_hole(it)).filter(begins) {
-                let way = (module.to_string(), vec![name.clone()]);
-                all.push((name.clone(), self.fixity_of(vec![way]).ok()?));
-            }
-            for (path, found) in said.rows() {
-                if path.local.is_empty() && !path.syntax {
-                    let globbed = self.globbed(&said, found).ok()?;
-                    todo.extend(globbed.filter(|it| seen.insert(it.clone())));
-                }
-            }
-        }
-        (all.is_empty() || !a_name).then_some(all)
+    /// Whether one has been free for a while, and memory is not short.
+    fn one_is_idle(&self) -> bool;
+
+    /// Whether [`Places::take`] has lately found none free, or memory is short.
+    fn one_is_wanted(&self) -> bool;
+
+    /// Whether there is memory for one more walk through a module beside `_walks` others.
+    fn have_room_beside(&self, _walks: usize) -> bool {
+        true
     }
 
-    /// Whether every fixity line that could be meant for what a leaf names has this association: each line for the name that it has in a module, in each module on any way.
-    /// The checker goes by one of them. No, too, if a module on a way is unseen, or a row is reached by two paths.
-    fn all_associate(&mut self, mut todo: Vec<Way>, assoc: Assoc) -> Result<bool, String> {
-        let mut seen = TextMap::default();
-        while let Some((module, rest)) = todo.pop() {
-            let (Some(first), Some(name)) = (rest.first(), rest.last()) else {
-                continue;
-            };
-            let row = format!("{module}.{first}");
-            match seen.insert(format!("{row}.{name}"), rest.clone()) {
-                Some(before) if before == rest => continue,
-                // (it may be growing without end)
-                Some(_) => return Ok(false),
-                None => {}
-            }
-            if rest.len() > 1 && self.built_in(&row).is_some() {
-                todo.push((row, rest[1..].to_vec()));
-                continue;
-            }
-            let said = self.of(&module)?;
-            let otherwise = |it: &Option<Fixity>| it.is_none_or(|it| it.assoc != assoc);
-            if said.unseen
-                || !said.blocks.is_empty()
-                || said.late.contains(name)
-                || said.stated.get(name).is_some_and(otherwise)
-            {
-                return Ok(false);
-            }
-            todo.push((module, vec![name.clone()]));
-            for (path, found) in said.rows() {
-                if path.local.is_empty() {
-                    todo.extend(self.globbed(&said, found)?.map(|it| (it, rest.clone())));
-                } else if path.local == *first && !(rest.len() > 2 && brings_an_item(path, found)) {
-                    // (not three names behind an item's row: no member has members)
-                    let ways = said.ways(path, found)?.into_iter();
-                    todo.extend(ways.map(|(to, there)| (to, [&there, &rest[1..]].concat())));
-                }
-            }
-        }
-        Ok(true)
+    /// For how many of `most` more threads there is memory.
+    fn room_for(&self, most: usize) -> usize {
+        let room = |n: &usize| self.have_room_beside(*n);
+        (1..=most).rev().find(room).unwrap_or(0)
     }
 
-    /// The fixity of what a leaf names ([`Said::ways`]): an operator, or a type's member that is one. A plain name has none, and is not looked for.
-    fn fixity_of(&mut self, mut todo: Vec<Way>) -> Result<Option<Fixity>, String> {
-        let (from, wanted) = (todo[0].0.clone(), todo[0].1.join("."));
-        if wanted.is_empty() {
-            return Err("that is a module's path, and names no operator".to_string());
-        }
-        let (mut end, mut unread, mut plain) = (String::new(), None, false);
-        let (mut seen, mut bare, mut on_the_way) = (TextSet::default(), VecDeque::new(), true);
-        while let Some((module, rest)) = todo.pop().or_else(|| {
-            on_the_way = false;
-            bare.pop_front()
-        }) {
-            let (Some(first), Some(name)) = (rest.first(), rest.last()) else {
-                continue;
-            };
-            let row = format!("{module}.{first}");
-            // (a row is followed once for a name: modules may pass a name round in a circle)
-            if !seen.insert(format!("{row}.{name}")) {
-                continue;
-            }
-            // (no `mod` line declares a child of a native extension's module)
-            if rest.len() > 1 && self.built_in(&row).is_some() {
-                todo.push((row, rest[1..].to_vec()));
-                continue;
-            }
-            let said = match self.of(&module) {
-                Ok(said) => said,
-                // (it may still be found behind another glob)
-                Err(why) => {
-                    unread = unread.or(Some(why));
-                    continue;
-                }
-            };
-            let path = rest.join(".");
-            if on_the_way {
-                end = format!("`{path}` in `{module}`");
-            }
-            plain |= !atoms::has_a_hole(name) || !said.blocks.is_empty();
-            if let Some(fixity) = (said.members.get(&path)).or(said.own.get(&path)) {
-                // (a constructor with no fixity line has that of those with which it shares its name)
-                let shared = (said
-                    .rows()
-                    .filter(|_| fixity.is_none() && said.own.contains_key(name)))
-                .find(|(it, found)| it.local == *name && brings_an_item(it, found));
-                match shared {
-                    Some((path, found)) => todo.extend(said.ways(path, found)?),
-                    None => return Ok(*fixity),
-                }
-                continue;
-            }
-            if let Some(fixity) = said.restated(&path) {
-                return Ok(Some(fixity));
-            }
-            // (the last thing to try: a module may pass a type's constructor on under another name, and that name is then a member of the type)
-            if rest.len() > 1 {
-                bare.push_back((module.clone(), vec![name.clone()]));
-            }
-            // (a line in a named block of the header)
-            let inside = said.header.paths.iter().zip(&said.found).filter(|(it, _)| {
-                it.block.as_ref() == Some(first) && rest.get(1) == Some(&it.local)
-            });
-            for ways in inside.filter_map(|(path, found)| said.ways(path, found).ok()) {
-                todo.extend(
-                    (ways.into_iter()).map(|(to, there)| (to, [&there, &rest[2..]].concat())),
-                );
-            }
-            let rows = said.rows();
-            let mut named = Vec::from_iter(rows.clone().filter(|(it, _)| it.local == *first));
-            // (an item and a module may share the name: the item's row is followed first)
-            named.sort_by_key(|(path, found)| brings_an_item(path, found));
-            let none = named.is_empty();
-            let globs = rows.filter(|(path, _)| none && path.local.is_empty());
-            for (path, found) in globs.rev().chain(named) {
-                if path.local.is_empty() {
-                    match self.globbed(&said, found) {
-                        Ok(below) => todo.extend(below.map(|it| (it, rest.clone()))),
-                        Err(why) => unread = unread.or(Some(why)),
-                    }
-                    continue;
-                }
-                match said.ways(path, found) {
-                    Ok(ways) => todo.extend(
-                        (ways.into_iter()).map(|(to, there)| (to, [&there, &rest[1..]].concat())),
-                    ),
-                    Err(why) => unread = unread.or(Some(why)),
-                }
-            }
-        }
-        // (a way led to a plain name, which a line renames to an operator, and no fixity line names that; or to a module whose blocks may have it)
-        if plain && unread.is_none() {
-            return Ok(None);
-        }
-        Err(
-            unread.unwrap_or_else(|| match end == format!("`{wanted}` in `{from}`") {
-                true => format!("`{from}` declares no `{wanted}`"),
-                false => {
-                    format!("`{wanted}` of `{from}` leads to no declaration: the way ends at {end}")
-                }
-            }),
-        )
+    /// Whether the bodies of a module for which all wait may go before other modules' jobs, though no place is idle.
+    fn lend_to_bodies(&self) -> bool {
+        false
     }
+
+    /// Whether there is memory to read files before they are needed.
+    fn have_room_to_fetch(&self) -> bool {
+        true
+    }
+
+    /// The number of a place that was free and is now taken.
+    fn take(&self) -> Option<usize>;
+
+    fn give_back(&self, place: usize);
+
+    /// How long a module's walk runs before it asks for help.
+    fn alone_for(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(30)
+    }
+}
+
+impl std::fmt::Debug for dyn Places {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} place(s)", self.jobs())
+    }
+}
+
+/// [`Places`] that go by the clock and by the memory that is left.
+pub struct Threads {
+    /// of each place: since when it is free, or [`Threads::TAKEN`]
+    free_since: Vec<AtomicU64>,
+    /// when one was last wanted in vain
+    wanted: AtomicU64,
+    began: std::time::Instant,
+    left: Box<dyn Fn() -> Option<u64> + Send + Sync>,
+    /// when that was last asked, and what it said
+    last_left: [AtomicU64; 2],
+    /// when a job last stood idle for want of memory, and about how long jobs have done so in all
+    held_back: [AtomicU64; 2],
+    lend: bool,
+}
+
+impl Threads {
+    const TAKEN: u64 = u64::MAX / 2;
+    /// After this many milliseconds a free place counts as idle, a failed `take` is forgotten, and memory is looked at again.
+    const A_WHILE: u64 = 20;
+    /// How much memory one more walk, and one more helper, may come to hold in a long proof.
+    const A_WALK: u64 = 256 << 20;
+    const A_BODY: u64 = 1 << 30;
+
+    /// Under a limit on address space or data there are no more `jobs` than have room for their stacks ([`antt_text::Pool::new`]). `left`: how many bytes the process may still take, if that is known (`antt_meter::left`).
+    pub fn new(jobs: usize, left: impl Fn() -> Option<u64> + Send + Sync + 'static) -> Threads {
+        let jobs = antt_text::Pool::new(jobs).helpers().max(1);
+        Threads {
+            free_since: (0..jobs).map(|_| AtomicU64::new(0)).collect(),
+            wanted: AtomicU64::new(0),
+            began: std::time::Instant::now(),
+            left: Box::new(left),
+            last_left: Default::default(),
+            held_back: Default::default(),
+            lend: false,
+        }
+    }
+
+    /// [`Places::lend_to_bodies`], while memory is left for it. A check then ends sooner, and may hold more at its peak.
+    pub fn lending(self) -> Threads {
+        Threads { lend: true, ..self }
+    }
+
+    /// Milliseconds since they were made, and a while more.
+    fn now(&self) -> u64 {
+        self.began.elapsed().as_millis() as u64 + Threads::A_WHILE
+    }
+
+    fn left(&self) -> u64 {
+        let ([when, left], now) = (&self.last_left, self.now());
+        let then = when.load(SeqCst);
+        // (one thread asks, and the others go by the last answer; until there is a first answer, every thread asks)
+        if then + Threads::A_WHILE <= now
+            && (then == 0 || when.compare_exchange(then, now, SeqCst, SeqCst).is_ok())
+        {
+            left.store((self.left)().unwrap_or(u64::MAX), SeqCst);
+            when.fetch_max(now, SeqCst);
+        }
+        left.load(SeqCst)
+    }
+
+    /// A job stands idle for want of memory. After some five seconds of that it is said, once.
+    fn a_job_is_held_back(&self) {
+        let ([last, in_all], now) = (&self.held_back, self.now());
+        let more = now.saturating_sub(last.swap(now, SeqCst)).min(1000);
+        let before = in_all.fetch_add(more, SeqCst);
+        if before < 5000 && before + more >= 5000 {
+            crate::report::say(format_args!(
+                "antt: memory is short, so some of the {} jobs wait at times: {} MiB are left to take. Under `ulimit -v` or `ulimit -d` each job's stack counts as 1 GiB",
+                self.jobs(),
+                self.left() >> 20
+            ));
+        }
+    }
+}
+
+impl Places for Threads {
+    fn jobs(&self) -> usize {
+        self.free_since.len()
+    }
+
+    fn one_is_idle(&self) -> bool {
+        let now = self.now();
+        let idle = |it: &AtomicU64| it.load(SeqCst) + Threads::A_WHILE <= now;
+        self.free_since.iter().any(idle) && !self.one_is_wanted()
+    }
+
+    fn one_is_wanted(&self) -> bool {
+        let short = self.left() < Threads::A_BODY;
+        if short {
+            self.a_job_is_held_back();
+        }
+        short || self.now() < self.wanted.load(SeqCst) + Threads::A_WHILE
+    }
+
+    /// (Those that run are counted as if they had not grown yet.)
+    fn have_room_beside(&self, walks: usize) -> bool {
+        let room = self.left() / (walks as u64 + 1) >= Threads::A_WALK;
+        if !room && walks < self.jobs() {
+            self.a_job_is_held_back();
+        }
+        room
+    }
+
+    fn room_for(&self, most: usize) -> usize {
+        let walks = (self.left() / Threads::A_WALK).saturating_sub(1);
+        walks.min(most as u64) as usize
+    }
+
+    fn lend_to_bodies(&self) -> bool {
+        // (each thread may have a body in hand)
+        self.lend && self.jobs() >= 4 && self.left() / (self.jobs() as u64 + 1) >= Threads::A_BODY
+    }
+
+    fn have_room_to_fetch(&self) -> bool {
+        self.left() >= Threads::A_WALK
+    }
+
+    fn take(&self) -> Option<usize> {
+        let if_free = |now: u64| (now < Threads::TAKEN).then_some(Threads::TAKEN);
+        let free = |it: &AtomicU64| it.try_update(SeqCst, SeqCst, if_free).is_ok();
+        let place = self.free_since.iter().position(free);
+        if place.is_none() {
+            self.wanted.store(self.now(), SeqCst);
+        }
+        place
+    }
+
+    fn give_back(&self, place: usize) {
+        self.free_since[place].store(self.now(), SeqCst);
+    }
+}
+
+/// What elaborating the module `k` weighs in [`to_come::ToCome`], if it is `stale`: a constant, its text's length, and what its plug-in says
+/// ([`crate::plugin::BuiltModule::work`]), cut down so that no chain's sum overflows.
+pub(super) fn work_of(graph: &DepGraph, stale: &[bool], k: usize) -> Option<usize> {
+    let text = &graph.mods[k].text;
+    let built = (text.plugin.as_ref()).and_then(|it| it.built.as_deref());
+    let said = built.map_or(0, |it| it.work.min(u32::MAX as usize));
+    stale[k].then(|| 2000 + text.src.len() + said)
+}
+
+impl<'c> Road<'c> {
+    pub(super) fn named(self) -> Option<&'c str> {
+        match self {
+            Road::Named(module, _) => Some(module),
+            _ => None,
+        }
+    }
+
+    /// Whether the check loads all that it can.
+    pub(super) fn opens_all(self, opts: &CheckOptions) -> bool {
+        let by_need = matches!(self, Road::Named(..) | Road::Printing { .. });
+        opts.session_wanted || opts.record_info && !by_need
+    }
+
+    /// (An editor's session, and one that gathers or prints, goes on one thread.)
+    pub(super) fn places(self, opts: &CheckOptions) -> Option<std::sync::Arc<dyn Places>> {
+        let side_by_side = matches!(self, Road::Alone | Road::Named(..)) && !opts.record_info;
+        #[cfg(test)]
+        if let Some(drawn) = walks::drawn_for_all_tests().filter(|_| side_by_side) {
+            return Some(drawn);
+        }
+        (opts.places.clone()).filter(|it| side_by_side && it.jobs() > 1)
+    }
+
+    /// The same for work that only reads files ahead. An editor's session over a cache has that one's threads for it, and so has one that prints for a name.
+    pub(super) fn places_to_read(self, opts: &CheckOptions) -> Option<std::sync::Arc<dyn Places>> {
+        let alone = matches!(self, Road::Named(_, it) if opts.record_info || it.wanted.is_some());
+        let editors = (opts.cache.as_ref()).filter(|_| alone);
+        let jobs = editors.map(|it| it.threads + 1).filter(|&jobs| jobs > 1);
+        (self.places(opts)).or_else(|| Some(std::sync::Arc::new(Threads::new(jobs?, || None)) as _))
+    }
+
+    /// How many threads the check may use beside its own.
+    pub(super) fn helpers(self, opts: &CheckOptions) -> usize {
+        self.places_to_read(opts).map_or(0, |it| it.jobs() - 1)
+    }
+}
+
+/// Threads that are joined when this is dropped, which raises a helper's panic unless this thread unwinds. A handle that is dropped detaches its thread, which is avoided here.
+#[derive(Default)]
+pub(crate) struct Helpers<'s>(pub Vec<std::thread::ScopedJoinHandle<'s, ()>>);
+
+impl Drop for Helpers<'_> {
+    fn drop(&mut self) {
+        let ended = Vec::from_iter(self.0.drain(..).map(|it| it.join()));
+        if let Some(Err(panic)) = ended.into_iter().find(Result::is_err)
+            && !std::thread::panicking()
+        {
+            std::panic::resume_unwind(panic);
+        }
+    }
+}
+
+/// `work` of each of `all`, in their order, on this thread and on some of `helpers` more, which have ended when it returns. (At most 8 threads, with 8 things each at least: the work is short.)
+pub(super) fn side_by_side<A: Send, B: Send>(
+    helpers: usize,
+    all: Vec<A>,
+    work: impl Fn(A) -> B + Sync,
+) -> Vec<B> {
+    let each = all.len().div_ceil(helpers.min(7) + 1).max(8);
+    let mut all = all.into_iter().peekable();
+    let mut shares = Vec::new();
+    while all.peek().is_some() {
+        shares.push(std::sync::Mutex::new(Vec::from_iter(
+            all.by_ref().take(each),
+        )));
+    }
+    let work = |share: &std::sync::Mutex<Vec<A>>| -> Vec<B> {
+        let share = std::mem::take(&mut *share.lock().expect("held only here"));
+        share.into_iter().map(&work).collect()
+    };
+    std::thread::scope(|s| {
+        let thread = || std::thread::Builder::new().stack_size(antt_terms::STACK_BYTES);
+        let begun: Vec<_> = (shares.iter().enumerate())
+            .map(|(n, share)| (n > 0).then(|| thread().spawn_scoped(s, || work(share)).ok()))
+            .collect();
+        // (the first share is this thread's, and so is one for which no thread can be had)
+        (shares.iter().zip(begun))
+            .flat_map(|(share, begun)| match begun.flatten() {
+                Some(thread) => (thread.join()).unwrap_or_else(|it| std::panic::resume_unwind(it)),
+                None => work(share),
+            })
+            .collect()
+    })
 }

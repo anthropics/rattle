@@ -1,276 +1,235 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What owning or sharing a `Block` gives.
-mod Laws {𝓁} where
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.alloc.specs.Lemmas.Blocks {𝓁} use block_defining
-from Rattle.core.specs.Lemmas.Threads.AtomicSharing {𝓁} use struct_value
-from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use values_defining, values_subtype
-from Rattle.core.specs.Lemmas.Unsafe.Memory.Slots {𝓁} use Slot, slot_type
-from Rattle.core.specs.Unsafe.Memory use size_of, values_at
-use Rattle.core.types {𝓁} as core
+-- Where a block's two columns lie.
+from RattleGenerated.Prelude use ThisTarget
+mod Layout {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use max, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use IsRun
+from Rattle.core.specs.Lemmas.Unsafe.Memory.Slots {𝓁} use AreSlots, Slot
+from Rattle.core.specs.Sequences.Slice use AreParts
+from Rattle.core.specs.Unsafe.Memory use IsAddressable, IsSize, align_of, element, size_of
+use Rattle.std.crate.needs {𝓁} as needs
 from Rattle.std.specs.Collections.Nodes.Rows.Block use
-    IsBase, IsBlock, base, definition, first_key, key_slots, remains, shortcut, start_in,
-    value_slots, values_after
-use Rattle.std.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Quantifiers use exists, given
-from RattleAssertions.Shares use Share, whole
-from RattleDescriptions.DataType {𝓁} use fixed_in, parameters_in
-from RattleDescriptions.Derived {𝓁} use arguments_of
-from RattleFloats.Code use twice
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Formula {𝓁} use Definition, Formula, fown, ◌⋆◌
-from RattleOwnership.Formula.Binders use fgiven
-from RattleOwnership.Formula.Forms {𝓁} use flent_place, fplace
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use defining, mean, own, place, shared
-from RattleOwnership.Model use Model, listed, number, pair
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, arg_0, args, concrete_of, fixed, item, nothing, sub_args, sub_fixed, sub_item,
-    sub_nothing
-from RattleOwnership.Place {𝓁} use points, remainder
+    IsBase, IsBlock, alignment, base, decode, distance as distance_for, key_slots, nowhere, padding,
+    start_in, usable, value_slots, values_after
+from Rattle.std.specs.Collections.Nodes.Rows use IsSized
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌⊢◌
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Place.Alignments use IsAlignment
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use HasType, HasVariants, field_pointer, non_null_type
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Fields {𝓁} use fields_points, points_fields
-from RattleSep.Places.Typing use the_variant
-from RattleSep.Script {𝓁} use both_twice
-from RattleSep.Statements.Scalars use as_raw, typed_raw
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, assoc', comm, forget, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleSep.Places.Alignments use alignment_bounds, either_number, less_aligned, sum_aligned
+from RattleSep.Places.Arrays {𝓁} use element_aligned
+from RattleSep.Places.Typing use align_fits, alignment_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along
 from RattleTriples.Locations use offset_by
-from RattleTypes.Builtin.Shared {𝓁} use
-    both_included, freeze_bytes, lent_place, place_lent, readable
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Name {𝓁} use same_concrete
-from RattleTypes.Rules.Borrows {𝓁} use
-    borrow_close, borrow_iff, borrow_open, borrow_split, fractured_included, fractured_twice
-from RattleTypes.Rules.Ownership {𝓁} use Shares, look, pack, share, unpack
-from RattleTypes.Setting {𝓁} use borrow
-from RattleTypes.Slice.Elements {𝓁} use
-    places, shared_places, shared_places_below, shared_places_included, shared_places_twice,
-    unlisted_listed
-from native.List use length
-from std.Bool use false
+from native.List use drop, length, length-drop, lengths
+from native.Nat use
+    add-mod-mod, add-mul, mod-add-mod, mod-lt, mod_self, mul-le-mul_right, mul-mod-mod, zero-mod
+from reals.Analysis.Pi use π
 from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Block : (K V : Name) → Name
-Block = types.collections-btree_map-block-Block-name
+is_padded : (bytes align : ℕ) → 0 < align → (bytes + padding bytes align) % align ≡ 0
+is_padded bytes align positive =
+    let fills : bytes % align + (align - bytes % align) ≡ align = omega only (mod-lt bytes positive) in
+    add-mod-mod bytes _ align ∙ sym (mod-add-mod bytes align _) ∙ ap (λ n. n % align) fills ∙ mod_self align
 
-abbrev pub block_model : (start shortcut : ℕ) (ks vs : List Model) → Model
-block_model start shortcut ks vs = pair (pair (number start) (number shortcut)) (pair (listed ks) (listed vs))
+mod _ {a b : ℕ} (for_keys : IsAlignment a) (for_values : IsAlignment b) where
+  pub is_alignment : IsAlignment (max a b)
+  is_alignment = either_number IsAlignment a b (λ _. for_keys) λ _. for_values
 
-sub_slot : {U T : Name} → Subtype U T → Subtype (Slot U) (Slot T)
-sub_slot {U} {T} below =
-    let Of = λ (c : Concrete).
-      item (slot_type c) core.slot-Slot-head.id
-        (args (arg_0 (arguments_of (Slot (item c 0 nothing)))) (args T nothing)) in
-    subst (λ c. Subtype (Slot U) (Of c)) (same_concrete below)
-      (sub_item (sub_args sub_fixed (sub_args below sub_nothing)))
+  pub suits_both : (address : ℕ) → address % max a b ≡ 0 → (address % a ≡ 0) × (address % b ≡ 0)
+  suits_both address aligned =
+      (less_aligned address for_keys is_alignment omega aligned,
+        less_aligned address for_values is_alignment omega aligned)
+
+pub collections-btree_map-block-padding-returns-then-key_size-eq0 :
+    needs.collections-btree_map-block-padding-returns-then-key_size-eq0-goal
+collections-btree_map-block-padding-returns-then-key_size-eq0 it =
+    let (capacity, align) : ℕ × ℕ = (it.args.capacity, it.args.value_align) in
+    let none_over : capacity * (it.args.key_size % align) ≡ 0 = grind in
+    let is_aligned =
+      sym (mul-mod-mod capacity it.args.key_size align) ∙ ap (λ n. n % align) none_over ∙ zero-mod align in
+    let all : align - capacity * it.args.key_size % align ≡ align = omega only is_aligned in
+    sym (ap (λ n. n % align) all ∙ mod_self align)
+
+-- What a caller says of the start and the capacity.
+pub by_size : {K V : Type 0} {start capacity : ℕ} (key : Ends → Model → K) (value : Ends → Model → V) (π : Ends)
+    (m : Model)
+    → start_in m ≤ length (key_slots m)
+    → IsSized (decode key value π m) start capacity
+    → (start ≡ start_in m) × (capacity ≡ length (key_slots m))
+by_size _ _ _ _ inside (is_start, is_capacity, _) = (sym is_start, grind only (lengths, inside, is_start, is_capacity))
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub block_meaning : Name → Definition
-  block_meaning a =
-      let it = parameters_in types.collections-btree_map-block-Block-head a in
-      definition (fixed_in a).self (it.type 0) (it.type 1)
+  abbrev pub IsAligned : (K V : Name) → Pointer → Type 0
+  IsAligned K V p = p.address % alignment (concrete_of K) (concrete_of V) ≡ 0
 
-  -- The layout is apart from the names here, so that a subtype can change one at a time.
-  mod _ (key value : Concrete) (K V : Name) (m : Model) (p : Pointer) where
-    abbrev pub keys_from : Pointer
-    keys_from = base key value (start_in m) p
+  pub is_inside : {K V : Name} {capacity : ℕ} (p : Pointer) (start : ℕ)
+      → start ≤ capacity
+      → IsBase (concrete_of K) (concrete_of V) (base (concrete_of K) (concrete_of V) start p) capacity
+      → start * size_of K < p.address × IsAddressable p
+  is_inside {K} _ _ inside it =
+      (omega only it.not_null,
+        omega only (it.not_null, it.in_space, mul-le-mul_right (size_of K) inside))
 
-    abbrev pub values_from : Pointer
-    values_from = values_after key value keys_from (length (key_slots m))
+  mod _ {K V : Name} {p : Pointer} {capacity : ℕ} (keys : AreSlots K) (values : AreSlots V)
+      (it : IsBase (concrete_of K) (concrete_of V) p capacity) (is_aligned : IsAligned K V p) where
+    both_aligned : (p.address % align_of K ≡ 0) × (p.address % align_of V ≡ 0)
+    both_aligned =
+        suits_both (alignment_of S.valid_target keys.laid.inner) (alignment_of S.valid_target values.laid.inner)
+          p.address is_aligned
 
-    abbrev pub fcolumns : Formula
-    fcolumns =
-        values_at (Slot K) keys_from (key_slots m)
-        ⋆ values_at (Slot V) values_from (value_slots m)
-        ⋆ remains key value keys_from (length (key_slots m))
+    pub key_run : IsRun K p capacity
+    key_run = record {
+      has_layout = keys.laid.inner;
+      aligned = both_aligned.0;
+      not_null = it.not_null;
+      in_space = omega only it.in_space;
+    }
 
-    abbrev pub shared_columns : Lifetime → Assertion
-    shared_columns κ =
-        shared_places (Slot K) κ keys_from (key_slots m) ∗ shared_places (Slot V) κ values_from (value_slots m)
-
-  abbrev pub fblock : (K V : Name) → Model → Pointer → Formula
-  fblock K V m p =
-      fgiven (IsBlock (concrete_of K) (concrete_of V) m p) (fcolumns (concrete_of K) (concrete_of V) K V m p)
-
-  abbrev pub columns_at : (K V : Name) (ks vs : List Model) (p : Pointer) (capacity : ℕ) → Assertion
-  columns_at K V ks vs p capacity =
-      places (Slot K) p ks
-      ∗ places (Slot V) (values_after (concrete_of K) (concrete_of V) p capacity) vs
-      ∗ mean (remains (concrete_of K) (concrete_of V) p capacity)
-
-  pub from_columns : (K V : Name) (start kept : ℕ) (ks vs : List Model) (p q : Pointer) (capacity : ℕ)
-      → (length ks ≡ capacity) × (length vs ≡ capacity) × start ≤ capacity
-      → IsBase (concrete_of K) (concrete_of V) q capacity
-      → q ≡ base (concrete_of K) (concrete_of V) start p
-      → kept ≡ shortcut (concrete_of K) (concrete_of V) start capacity
-      → columns_at K V ks vs q capacity ⊢ mean (fblock K V (block_model start kept ks vs) p)
-  from_columns K V start kept ks vs _ _ _ (counts, is_even, inside) facts is is_right =
-      let keys = sym (unlisted_listed ks) in
-      give (is_even, inside, facts, is_right)
-      ⨾ along
-          (λ (z : List Model × List Model × Pointer × ℕ).
-            given
-              ((length z.1 ≡ z.3) × start ≤ z.3 × IsBase (concrete_of K) (concrete_of V) z.2 z.3
-                × (kept ≡ shortcut (concrete_of K) (concrete_of V) start z.3))
-              (columns_at K V z.0 z.1 z.2 z.3))
-          λ i. (keys i, sym (unlisted_listed vs) i, is i, (sym counts ∙ ap length keys) i)
-
-  block_defined : (K V : Name) (m : Model) (p : Pointer) → mean (fblock K V m p) ⊢ defining (fblock K V m p)
-  block_defined K V m _ = for_each λ facts.
-      mono (values_defining (Slot K) _ (key_slots m)) (
-        mono (values_defining (Slot V) _ (value_slots m))
-          (either (on_left _) (mono itself (block_defining _ _ _) ⨾ on_right _)))
-      ⨾ give facts
-
-  block_varies : (own_part K V : Name) (m : Model) (v : Value) (b : Name)
-      → Subtype b (args (fixed own_part) (args K (args V nothing)))
-      → mean ((block_meaning b).owned m v) ⊢ mean (fblock K V m (first_key v))
-  block_varies _ K V m v _ (sub_args sub_fixed (sub_args for_keys (sub_args for_values sub_nothing))) =
-      (for_each λ facts.
-        mono (values_subtype _ (key_slots m) (sub_slot for_keys))
-          (mono (values_subtype _ (value_slots m) (sub_slot for_values)) itself)
-        ⨾ give facts)
-      ⨾ along
-          (λ (c : Concrete × Concrete).
-            mean (fgiven (IsBlock c.0 c.1 m (first_key v)) (fcolumns c.0 c.1 K V m (first_key v))))
-          λ i. (same_concrete for_keys i, same_concrete for_values i)
-
-  share_column : {β : Lifetime} (W : Assertion) (σ : Token) (T : Name) → σ.lifetime ⊑ β
-      → (p : Pointer) (ms : List Model)
-      → Update (world W) (borrow β (values_at T p ms) ∗ alive σ) (shared_places T β p ms ∗ alive σ)
-  share_column _ _ _ _ _ [] = entailed (mono forget itself)
-  share_column {β} W σ T lasts p (m ∷ rest) = by do
-    let q = offset_by p (size_of T)
-    begin [ "both" ]
-    update [ "both" ] [ "first", "rest" ] (borrow_split W σ (fplace T m p) (values_at T q rest) lasts)
-    update [ "rest" ] [ "rest", "alive" ] (share_column {β = β} W σ T lasts q rest)
-    update [ "first", "alive" ] [ "first", "alive" ]
-        (borrow_iff W σ (fplace T m p) (flent_place T whole m p) lasts (place_lent m p T) (lent_place m p T))
-    update [ "first" ] [ "first" ] (share W β T whole m p)
-    finish [ "first", "rest", "alive" ] (assoc' _ _ _)
-
-  mod _ (defined : Defines types.collections-btree_map-block-Block-head.id block_meaning)
-      (K V : Name) where
-    abbrev self : Concrete
-    self = concrete_of (Block K V)
-
-    pub block_in : (m : Model) (v : Value) → mean (fblock K V m (first_key v)) ⊢ own (Block K V) m v
-    block_in m v = block_defined K V m (first_key v) ⨾ pack m v defined self (arguments_of (Block K V))
-
-    pub block_out : (m : Model) (v : Value) → own (Block K V) m v ⊢ mean (fblock K V m (first_key v))
-    block_out m v = unpack self m v defined (arguments_of (Block K V)) (block_varies _ K V m v)
-
-    abbrev view_by : (key value : Concrete) → Lifetime → Model → Pointer → Assertion
-    view_by key value κ m p =
-        exists λ (z : (v : Value) × HasType self v × IsBlock key value m (first_key v)).
-          readable self κ p z.0 ∗ shared_columns key value K V m (first_key z.0) κ
-
-    abbrev pub block_view : Lifetime → Model → Pointer → Assertion
-    block_view κ m p = mean ((definition self K V).lent κ m p)
-
-    block_shares : (ϝ κ : Lifetime) (m : Model) (p : Pointer) (b : Name) (β : Lifetime)
-        → Subtype b (arguments_of (Block K V))
-        → Shares (item self types.collections-btree_map-block-Block-head.id b) (block_meaning b) ϝ κ β m p
-            (block_view κ m p)
-    block_shares ϝ κ m p _ β
-        (sub_args sub_fixed (sub_args {a = T} for_keys (sub_args {a = U} for_values sub_nothing))) =
-        let b = args (arg_0 (arguments_of (Block K V))) (args T (args U nothing)) in
-        let It = item self types.collections-btree_map-block-Block-head.id b in
-        let key = concrete_of T in
-        let value = concrete_of U in
+    pub value_run : IsRun V (values_after (concrete_of K) (concrete_of V) p capacity) capacity
+    value_run =
+        let (bytes, align) : ℕ × ℕ = (capacity * size_of K, align_of V) in
+        let positive = (alignment_bounds (alignment_of S.valid_target values.laid.inner)).0 in
+        let regrouped : p.address + bytes + padding bytes align ≡ p.address + (bytes + padding bytes align) =
+          omega only in
         record {
-          begins = λ r W σ lasts _. by do
-            begin [ "both" ]
-            update [ "both" ] [ "all" ] (freeze_bytes W σ It r m p lasts)
-            v ← obtain "all" itself
-            typed ← obtain "all" itself
-            have [ "all" ] [ "bytes", "borrow", "alive" ] itself
-            let opens = unpack self m v defined b (block_varies _ T U m v)
-            update [ "borrow", "alive" ] [ "opened", "block" ] (borrow_open W σ (fown It m v) lasts)
-            facts ← learn [ "block" ] (opens ⨾ for_each λ h. forget ⨾ give h)
-            update [ "opened", "block" ] [ "borrow" ] (borrow_close W β σ (fown It m v))
-            update [ "borrow" ] [ "borrow" ] (
-                borrow_iff W σ (fown It m v) (fcolumns key value T U m (first_key v)) lasts
-                  (opens ⨾ for_each λ _. itself)
-                  (give facts ⨾ block_defined T U m (first_key v) ⨾ pack m v defined self b))
-            let ks = keys_from key value T U m (first_key v)
-            let vs = values_from key value T U m (first_key v)
-            let Later = values_at (Slot U) vs (value_slots m)
-            let Rest = remains {𝓁} key value ks (length (key_slots m))
-            update [ "borrow" ] [ "keys", "borrow" ]
-                (borrow_split W σ (values_at (Slot T) ks (key_slots m)) (Later ⋆ Rest) lasts)
-            update [ "borrow" ] [ "values", "_", "alive" ] (borrow_split W σ Later Rest lasts)
-            update [ "keys", "alive" ] [ "keys", "alive" ] (share_column W σ (Slot T) lasts ks (key_slots m))
-            update [ "values", "alive" ] [ "values", "alive" ] (share_column W σ (Slot U) lasts vs (value_slots m))
-            have [ "bytes", "keys", "values" ] [ "view" ] itself
-            finish [ "view", "alive" ] (mono (choosing _ (v, typed, facts) itself) itself);
-          begins_pinned = tt;
-          twice = for_each λ z.
-              both_twice (fractured_twice _ _) (
-                both_twice (shared_places_twice (Slot T) β _ (key_slots m))
-                  (shared_places_twice (Slot U) β _ (value_slots m)))
-              ⨾ mono (choosing _ z itself) (choosing _ z itself);
-          shortens =
-              comm _ _
-              ⨾ (for_each_beside _ _ λ z. choosing _ z (
-                  comm _ _
-                  ⨾ both_included κ β _ _ (fractured_included κ β _) (
-                      both_included κ β _ _
-                        (shared_places_included (Slot T) κ β _ (key_slots m)
-                          ⨾ shared_places_below (sub_slot for_keys) (⊑_refl {α = κ}) _ (key_slots m))
-                        (shared_places_included (Slot U) κ β _ (value_slots m)
-                          ⨾ shared_places_below (sub_slot for_values) (⊑_refl {α = κ}) _ (value_slots m)))))
-              ⨾ along (λ (c : Concrete × Concrete). view_by c.0 c.1 κ m p)
-                  λ i. (same_concrete for_keys i, same_concrete for_values i);
+          has_layout = values.laid.inner;
+          aligned =
+              ap (λ n. n % align) regrouped
+              ∙ sum_aligned align p.address _ both_aligned.1 (is_padded bytes align positive);
+          not_null = omega only it.not_null;
+          in_space = omega only it.in_space;
         }
 
-    pub look_block : {κ : Lifetime} (τ : Token) (m : Model) (p : Pointer)
-        → τ.lifetime ⊑ κ
-        → shared (Block K V) κ m p ∗ alive τ ⇛ block_view κ m p ∗ alive τ
-    look_block {κ} τ m p lasts =
-        look self τ m p _ defined (arguments_of (Block K V)) lasts (block_shares τ.lifetime κ m p)
+  -- The slots of a column from its start on, which can be a slice.
+  pub record IsTail (T : Name) (column : Pointer) (ms : List Model) (start : ℕ) (p : Pointer) (count : ℕ) : Type 0 where
+    pub inside : start ≤ length ms
+    pub begins : element (Slot T) column start ≡ p
+    pub counts : length (drop start ms) ≡ count
+    pub parts : AreParts (Slot T) p (length (drop start ms))
 
-  -- ---- Its one field
+  is_tail : {T : Name} {column : Pointer} {capacity : ℕ} (ms : List Model) (start address : ℕ)
+      → AreSlots T
+      → IsRun T column capacity
+      → (length ms ≡ capacity) × start ≤ capacity × IsSize (capacity * size_of T)
+      → column.address + start * size_of T ≡ address
+      → IsTail T column ms start (record column { address = address }) (capacity - start)
+  is_tail {T} {column} {capacity} ms start address slots run (counts, inside, is_small) is =
+      let count = length (drop start ms) in
+      let total : start + count ≡ capacity = omega only (counts, inside, length-drop start ms) in
+      let bytes : start * size_of T + count * size_of (Slot T) ≡ capacity * size_of T =
+        ap (λ n. start * size_of T + count * n) slots.laid.size
+        ∙ sym (add-mul start count (size_of T))
+        ∙ ap (λ n. n * size_of T) total in
+      let begins = ap (λ n. column.address + start * n) slots.laid.size ∙ is in
+      let aligned =
+        element_aligned S.valid_target (concrete_of (Slot T)) column.address
+          (ap (λ n. column.address % n) slots.laid.align ∙ run.aligned) start in
+      record {
+        inside = omega only (inside, counts);
+        begins = λ i. record column { address = begins i };
+        counts = omega only total;
+        parts =
+            (omega only (is, run.not_null), ap (λ n. n % align_of (Slot T)) (sym begins) ∙ aligned,
+              omega only (is, bytes, run.in_space), omega only (bytes, is_small));
+      }
 
-  abbrev pub pointing : Concrete → Pointer → Value
-  pointing c p = aggregate c 0 (to_values [ ptr p ])
+  abbrev pub distance : (K V : Name) (start capacity : ℕ) → ℕ
+  distance K V = distance_for (concrete_of K) (concrete_of V)
 
-  mod _ {c : Concrete} (declared : HasVariants c false [ [ non_null_type ] ]) where
-    pub is_pointing : {v : Value} → HasType c v → v ≡ pointing c (first_key v)
-    is_pointing typed =
-        let (_, is, each) = struct_value declared typed in
-        subst (λ v. v ≡ pointing c (first_key v)) is
-          (ap (λ v. aggregate c 0 (to_values [ v ])) (typed_raw (as_raw each.0)).0)
+  pub both_tails : {K V : Name} (m : Model) (p : Pointer)
+      → AreSlots K
+      → AreSlots V
+      → IsAligned K V (base (concrete_of K) (concrete_of V) (start_in m) p)
+      → IsBlock (concrete_of K) (concrete_of V) m p
+      → let start = start_in m in
+        let capacity = length (key_slots m) in
+        let q = base (concrete_of K) (concrete_of V) start p in
+        IsTail K q (key_slots m) start p (capacity - start)
+        × IsTail V (values_after (concrete_of K) (concrete_of V) q capacity) (value_slots m) start
+            (offset_by p (distance K V start capacity)) (capacity - start)
+  both_tails {K} {V} m p keys values is_aligned (is_even, inside, it, _) =
+      (is_tail (key_slots m) (start_in m) p.address keys (key_run keys values it is_aligned)
+          (refl, inside, omega only it.is_small) (omega only it.not_null),
+        is_tail (value_slots m) (start_in m) (p.address + distance K V (start_in m) (length (key_slots m))) values
+          (value_run keys values it is_aligned) (is_even, inside, omega only it.is_small)
+          (omega only (it.not_null, mul-le-mul_right (size_of K) inside)))
 
-    abbrev pub field_at : Share → (place p : Pointer) → Assertion
-    field_at q place p = points non_null_type q (field_pointer c 0 0 place) (ptr p) ∗ remainder c q place 0
+  -- ---- An empty block lends its slices from an address that suits them.
 
-    pub field_in : (q : Share) (place p : Pointer) → field_at q place p ⊢ points c q place (pointing c p)
-    field_in q place p = fields_points q place (the_variant declared 0 refl) (ptr p, tt)
+  abbrev pub lent_from : (K V : Name) (capacity : ℕ) → Pointer → Pointer
+  lent_from K V capacity p =
+      record p { address = usable p.address capacity (alignment (concrete_of K) (concrete_of V)) }
 
-    pub field_out : (q : Share) (place : Pointer) {v : Value} → HasType c v
-        → points c q place v ⊢ field_at q place (first_key v)
-    field_out q place {v} typed =
-        along (points c q place) (is_pointing typed)
-        ⨾ points_fields q place (the_variant declared 0 refl) (ptr (first_key v), tt)
+  abbrev pub IsLendable : (K V : Name) → Model → (p r : Pointer) → Type 0
+  IsLendable K V m p r =
+      IsBlock (concrete_of K) (concrete_of V) m r × IsAligned K V (base (concrete_of K) (concrete_of V) (start_in m) r)
+      × ((r ≡ p) ⊎ (length (key_slots m) ≡ 0))
 
-    pub field_back : (q : Share) (place : Pointer) {v : Value} → HasType c v
-        → field_at q place (first_key v) ⊢ points c q place v
-    field_back q place {v} typed = field_in q place (first_key v) ⨾ along (points c q place) (sym (is_pointing typed))
+  pub is_lendable : {K V : Name} (m : Model) (p : Pointer)
+      → AreSlots K
+      → AreSlots V
+      → IsBlock (concrete_of K) (concrete_of V) m p
+      → IsLendable K V m p (lent_from K V (length (key_slots m)) p)
+  is_lendable {K} {V} m p keys values (is_even, inside, it, is_right) =
+      let (capacity, align) : ℕ × ℕ = (length (key_slots m), alignment (concrete_of K) (concrete_of V)) in
+      let address = usable p.address capacity align in
+      let cases : (((nowhere % align ≡ 0) ⊎ (0 < capacity)) × (p.address ≡ address))
+          ⊎ ((capacity ≡ 0) × (align ≡ address)) = grind only in
+      elim cases [
+        | inl (suits, same) ↦
+            subst (λ n. IsLendable K V m p (record p { address = n })) same
+              ((is_even, inside, it, is_right), it.aligned suits, inl refl)
+        | inr (empty, moved) ↦
+            let at_first : start_in m ≡ 0 = omega only (inside, empty) in
+            let skipped : start_in m * size_of K ≡ 0 = ap (λ n. n * size_of K) at_first ∙ omega only in
+            let positive = (alignment_bounds (alignment_of S.valid_target keys.laid.inner)).0 in
+            let key_fits = align_fits S.valid_target keys.laid.inner in
+            let value_fits = align_fits S.valid_target values.laid.inner in
+            let begins : align - start_in m * size_of K ≡ align = omega only skipped in
+            let suits = ap (λ n. n % align) begins ∙ mod_self align in
+            subst (λ n. IsLendable K V m p (record p { address = n })) moved
+              ((is_even, inside, record {
+                  is_small = it.is_small;
+                  is_near = it.is_near;
+                  not_null = omega only (skipped, positive);
+                  in_space = omega only (skipped, key_fits, value_fits, it.is_small);
+                  aligned = λ _. suits;
+                }, is_right),
+                suits, inr empty)
+      ]
+
+  -- No slots are anywhere.
+  pub elsewhere : (At : Pointer → List Model → Assertion)
+      → ((p q : Pointer) → At p [] ⊢ At q [])
+      → (p q : Pointer) (ms : List Model) → (p ≡ q) ⊎ (length ms ≡ 0)
+      → At p ms ⊢ At q ms
+  elsewhere At _ _ _ ms (inl same) = along (λ y. At y ms) same
+  elsewhere _ empty p q [] (inr _) = empty p q
+  elsewhere _ _ _ _ (_ ∷ _) (inr never) = absurd (grind only never)
+
+  abbrev pub AreAlike : (p q : Pointer) (count : ℕ) → Type 0
+  AreAlike p q count = ((p ≡ q) ⊎ (count ≡ 0)) × ((q ≡ p) ⊎ (count ≡ 0))
+
+  pub columns_move : (K V : Name) (m : Model) (p r : Pointer)
+      → length (value_slots m) ≡ length (key_slots m)
+      → (r ≡ p) ⊎ (length (key_slots m) ≡ 0)
+      → let keys = base (concrete_of K) (concrete_of V) (start_in m) in
+        let values = λ (y : Pointer). values_after (concrete_of K) (concrete_of V) (keys y) (length (key_slots m)) in
+        ((count : ℕ) → count ≡ length (key_slots m) → AreAlike (keys p) (keys r) count)
+        × ((count : ℕ) → count ≡ length (value_slots m) → AreAlike (values p) (values r) count)
+  columns_move K V m _ _ _ (inl same) =
+      let keys = base (concrete_of K) (concrete_of V) (start_in m) in
+      let values = λ (y : Pointer). values_after (concrete_of K) (concrete_of V) (keys y) (length (key_slots m)) in
+      (λ _ _. (inl (ap keys (sym same)), inl (ap keys same)), λ _ _. (inl (ap values (sym same)), inl (ap values same)))
+  columns_move _ _ _ _ _ is_even (inr empty) =
+      (λ _ is. (inr (is ∙ empty), inr (is ∙ empty)),
+        λ _ is. (inr (is ∙ is_even ∙ empty), inr (is ∙ is_even ∙ empty)))

@@ -2,79 +2,59 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Inferred {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Written
-pub mod Variance
-pub mod Unused
-pub mod Size
-pub mod Rounds
-pub mod Plain
-pub mod Outlives
-pub mod Marker
-pub mod Known
-pub mod Ghosts
-pub mod DropUse
-pub mod DefaultOnly
-pub mod Contents
-pub mod Arity
-from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+mod Arity {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    inferred-field_types-given, inferred-ids_at-given, inferred-impl-Unvisited-among-given,
-    inferred-impl-Unvisited-take_first-given, inferred-in_dependency_order-given,
-    inferred-push_in_order-given, inferred-with_answers-given
-from Rattle.types.specs.Fits use HasVariants, IsVersion
-from Rattle.types.specs.Ranges use HasAll
-from RattleLemmas.Quantifiers use All
-from std.Path use ◌≡◌
+    inferred-arity-are_in_scope-given, inferred-arity-are_on_parameters-given,
+    inferred-arity-check_each-given, inferred-arity-has_its_bounds-given,
+    inferred-arity-has_its_markers-given, inferred-arity-parameters_of-given
+from Rattle.resolve.specs.Arities use AreOnParameters, HasArityAt, IsWithin, lifetimes_needed
+from Rattle.types.specs.Checks.Kinds use lifetime_count, parameter_count
+from Rattle.types.specs.Ranges use HasAll, count
+from RattleLemmas.Quantifiers use AllWithin
 
-abbrev pub inferred-field_types : inferred-field_types-given {0}
-inferred-field_types = record {
-  loop-variant = λ now.
-      loops.Counted now.variant-iterator-initial now.variant-iterator λ variant-index.
-        (table : _) → HasVariants table now.definition.now.variants → HasAll table now.types;
-  loop-field = λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index.
-      (table : _) → HasVariants table now.definition.now.variants → HasAll table now.types;
+abbrev pub inferred-arity-are_in_scope : inferred-arity-are_in_scope-given {0}
+inferred-arity-are_in_scope = record {
+  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
+      AllWithin (λ it. lifetimes_needed it ≤ lifetime_count now.item.now) now.lifetimes.now 0
+        it-index;
 }
 
-abbrev pub inferred-ids_at : inferred-ids_at-given {0}
-inferred-ids_at = record {
-  loop-index =
-      λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index. Unit;
+abbrev pub inferred-arity-are_on_parameters : inferred-arity-are_on_parameters-given {0}
+inferred-arity-are_on_parameters = record {
+  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index.
+      AllWithin (λ it. it.0 < parameter_count now.item.now) now.conditions.now 0 it-index;
 }
 
-abbrev pub inferred-impl-Unvisited-among : inferred-impl-Unvisited-among-given {0}
-inferred-impl-Unvisited-among = record {
+abbrev pub inferred-arity-check_each : inferred-arity-check_each-given {0}
+inferred-arity-check_each = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. now.all.end ≡ now.end;
+        now.index
+        λ index-at.
+          (k : ℕ)
+          → k < index-at
+          → HasArityAt now.definitions.now.items now.item.now (record { index = k });
 }
 
-abbrev pub inferred-impl-Unvisited-take_first : inferred-impl-Unvisited-take_first-given {0}
-inferred-impl-Unvisited-take_first = record {
-  loop-at = λ now.
-      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
-        λ at-at. now.self.old.end ≡ now.self-initial.old.end;
+abbrev pub inferred-arity-has_its_bounds : inferred-arity-has_its_bounds-given {0}
+inferred-arity-has_its_bounds = record {
+  loop-bound = λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index.
+      AllWithin (IsWithin (lifetime_count now.item.now) (count now.item.now.table))
+        now.item.now.generics.outlives 0 bound-index;
 }
 
-abbrev pub inferred-in_dependency_order : inferred-in_dependency_order-given {0}
-inferred-in_dependency_order = record {
+abbrev pub inferred-arity-has_its_markers : inferred-arity-has_its_markers-given {0}
+inferred-arity-has_its_markers = record {
+  loop-rule = λ now. loops.Counted now.rule-iterator-initial now.rule-iterator λ rule-index.
+      AllWithin (λ rule. AreOnParameters now.item.now rule.1) now.definition.now.markers 0
+        rule-index;
+}
+
+abbrev pub inferred-arity-parameters_of : inferred-arity-parameters_of-given {0}
+inferred-arity-parameters_of = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. (now.unvisited.end ≡ now.end) × All (λ it. it < now.end) now.ordered;
-}
-
-abbrev pub inferred-push_in_order : inferred-push_in_order-given {0}
-inferred-push_in_order = record {
-  loop-stack = λ now.
-      (now.unvisited.old.end ≡ now.unvisited-initial.old.end)
-      × All (λ it. it < now.unvisited-initial.old.end) now.ordered.old
-      × All (λ it. it.0 < now.unvisited-initial.old.end) now.stack;
-}
-
-abbrev pub inferred-with_answers : inferred-with_answers-given {0}
-inferred-with_answers = record {
-  loop-rule = λ now.
-      loops.Counted now.rule-iterator-initial now.rule-iterator
-        λ rule-index. IsVersion now.draft-initial.header now.draft.header;
+        now.index λ index-at. HasAll now.item.now.table now.all;
 }

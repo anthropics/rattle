@@ -1,83 +1,46 @@
-error: a generic type may not live long enough
-  --> forwarding.rt:16:47
-   |
-16 | fn bad_holds_another_type<T, U>(t: T, u: U) { wants(t, Holder(u)) }
-   |                                               ^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a lifetime may not live long enough
-  --> forwarding.rt:17:80
-   |
-17 | fn bad_holds_another_borrow<'t, 'u>(t: *mut &'t u8, u: *mut &'u u8) { wants(t, Holder(u)) }
-   |                                                                                ^^^^^^^^^
+#![dialect(Rust)]
 
-error: a borrowed value doesn't live long enough
-  --> forwarding.rt:22:91
-   |
-22 | fn bad_named_is_not_bound<'a>(_v: &'a u8) { let get = |b: &'a u8| *b; let x = 1; get(&x); }
-   |                                                                                           ^
-note: the borrow is at forwarding.rt:22:86
-   |
-22 | fn bad_named_is_not_bound<'a>(_v: &'a u8) { let get = |b: &'a u8| *b; let x = 1; get(&x); }
-   |                                                                                      ^^
+// Code may assume the `T: 'static` that a `Kept<T>` implies only if its callers show that.
 
-error: a lifetime may not live long enough
-  --> forwarding.rt:23:66
-   |
-23 | fn bad_elided_is_not_named<'a>(v: &'a u8) -> &'a u8 { let get = |b: &u8| -> &'a u8 { b }; get(v) }
-   |                                                                  ^
+struct Kept<T: 'static>(T);
 
-error: a lifetime may not live long enough
-  --> forwarding.rt:23:66
-   |
-23 | fn bad_elided_is_not_named<'a>(v: &'a u8) -> &'a u8 { let get = |b: &u8| -> &'a u8 { b }; get(v) }
-   |                                                                  ^
+fn needs<T: 'static>() {}
 
-error: a generic type may not live long enough
-  --> forwarding.rt:32:76
-   |
-32 | fn bad_method<T, X: for<'a> Explains<'a, T, &'a T>>(t: T) -> &'static u8 { X::cast(t) }
-   |                                                                            ^^^^^^^^^^
+// A method's result
 
-error: a generic type may not live long enough
-  --> forwarding.rt:33:61
-   |
-33 | fn bad_supertrait<T, X: for<'a> Explains<'a, T, &'a T>>() { casts::<T, X>() }
-   |                                                             ^^^^^^^^^^^^^^^
+trait Wrap: Sized { fn wrap(self) -> Kept<Self>; }
 
-error: a generic type may not live long enough
-  --> forwarding.rt:34:102
-   |
-34 | fn bad_dyn<T, X: for<'a> Tells<'a, T, Why = &'a T>>(x: &X) { let _wider: &dyn for<'a> Tells<'a, T> = x; }
-   |                                                                                                      ^
+fn method<T: Wrap + 'static>(it: T) { it.wrap(); }
+fn bad_method<T: Wrap>(it: T) { it.wrap(); }
 
-error: a lifetime may not live long enough
-  --> forwarding.rt:48:34
-   |
-48 | fn bad_associated_type(x: &u8) { gives::<_, u8>(x) }
-   |                                  ^^^^^^^^^^^^^^^^^
+trait Family { type Of<X>; }
+trait Gives<U> { fn give(&self) -> Kept<U>; }
 
-error: a lifetime may not live long enough
-  --> forwarding.rt:49:28
-   |
-49 | fn bad_self_type(x: &u8) { gives::<_, Option<&&u8>>(x) }
-   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn bad_family<T: Family, G: Gives<T::Of<u8>>>(it: G) { it.give(); }
 
-error: a generic type may not live long enough
-  --> forwarding.rt:50:32
-   |
-50 | fn bad_with_no_lifetime<T>() { keeps::<Holder<T>>() }
-   |                                ^^^^^^^^^^^^^^^^^^^^
+// A future's output
 
-error: a generic type may not live long enough
-  --> forwarding.rt:51:35
-   |
-51 | fn bad_outlives_itself<U>(u: U) { twice(Holder(u)) }
-   |                                   ^^^^^^^^^^^^^^^^
+async fn output<T: 'static>(it: T) -> Kept<T> { Kept(it) }
+async fn passed_on<T>(it: Kept<T>) -> Kept<T> { it }
+async fn bad_output<T>() -> Option<Kept<T>> { loop {} }
 
-error: a generic type may not live long enough
-  --> forwarding.rt:68:69
-   |
-68 | fn bad_omitted_binding<T, X: for<'a> Tells<'a, T, Why = &'a T>>() { passes_open::<T, X>() }
-   |                                                                     ^^^^^^^^^^^^^^^^^^^^^
+// An impl's header
 
-found 13 errors
+trait Tagged<A>: Sized { fn run(self); }
+impl<U> Tagged<*const Kept<U>> for U { fn run(self) { needs::<U>() } }
+
+fn header<T: 'static>(it: T) { it.run() }
+fn bad_header<T>(it: T) { it.run() }
+
+trait Items<A>: Sized { fn items(self); }
+impl<I: DoubleEndedIterator> Items<Kept<I::Item>> for I { fn items(self) { needs::<I::Item>() } }
+
+fn item(all: &[u8]) { all.iter().copied().items() }
+fn bad_item(all: &[u8]) { all.iter().items() }
+
+trait Alone { fn alone(); }
+impl<T> Alone for &'static T { fn alone() { needs::<T>() } }
+impl<T> Alone for Kept<T> { fn alone() { needs::<T>() } }

@@ -1,320 +1,387 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Finding a scope's table.
+-- Entering and leaving a scope.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌
-from Rattle.assembler.specs.Assembler use Placement
-from Rattle.assembler.specs.Lemmas.Running use already, run_load_address
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core, load, set_register
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.x64_refinement.specs.Instructions use Rax, Rdi, Rdx, Rsi
-from Rattle.x64_refinement.specs.Internal.Frame use Plan, repr_of_shape, tables_home
-from Rattle.x64_refinement.specs.Internal.Generic use entering_scope, is_flat
-from Rattle.x64_refinement.specs.Internal.Instance use IsTableOf, home_at
-from Rattle.x64_refinement.specs.Internal.Uses use body_uses
-from Rattle.x64_refinement.specs.Internal.Witness use FindScopeTable, SuitsScope, scope_plan
+from Rattle.x64_refinement.specs.Convention use bytes_from
+from Rattle.x64_refinement.specs.Internal.Frame use is_placed, local_ty
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, MayBuild, Shared, assuming, frame_base, the_context, the_declarations
-from Rattle.x64_refinement.specs.Lemmas.Changes use AreNamed, IsInside
-from Rattle.x64_refinement.specs.Lemmas.Control.Inner use same_layout
-from Rattle.x64_refinement.specs.Lemmas.Control.Witness use IsScopeTable, is_longer, joins_in_turn
-from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, bounds, is_open, kept
-from Rattle.x64_refinement.specs.Lemmas.Operands use run_load_scalar
-from Rattle.x64_refinement.specs.Lemmas.Tables.Arguments use points_to_table
-from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use
-    own_table_of, reads_at, run_load_known, same_declarations
-from Rattle.x64_refinement.specs.Lemmas.Tables.Routines use
-    allows_building, both_true, can_call_from, seeing, serve, served_ready
-from Rattle.x64_refinement.specs.Lemmas.Tables.Terms use keeps_type
-from RattleDenotation.Context use Context, type_layout
-from RattleDenotation.Denotation use can_enter, can_start, of_trait, with_terms
-use RattleDenotation.Expressions
-from RattleDenotation.Expressions use Locals, as_witness, read_generic
-from RattleFunction.Operations use IsOverflowing, resumed
+    Activation, Advances, DescribedIn, HoldsIn, Shared, advances_reflexive, advances_transitive,
+    frame_base, stack_limit, still_holds, still_represents, the_context, the_declarations
+from Rattle.x64_refinement.specs.Lemmas.Invariant use
+    HasResultPart, IsFrame, IsInRoom, IsOwn, IsScope, IsTaken, Scope, local_place, result_part,
+    the_start
+from Rattle.x64_refinement.specs.Lemmas.Values use value_size
+from RattleDenotation.Context use has_type
+from RattleDenotation.Expressions use Locals
 from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Layout use layout_of
-from RattleLanguage.Options use all, bind, is_some
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Syntax use
-    Body, Operand, Term, TraitId, Ty, from_table, function, generic, local_types
-from RattleLanguage.Types use Concrete, Declarations, from_args, instantiate, witness_of
-from RattleMachine.Thread use Computation
-from RattleTables.Prepared use Serves, address_of
-use RattleTables.Proofs.Lists as TableLists
-from RattleTables.Queries use scope_query
-from RattleTables.Requests use Home, Needs, has_layouts, in_argument, in_slot
-from RattleTables.Stored use Tables
-from RattleTables.Table use IsIn, Item, Table, globals, scope_table
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌++◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleFunction.Proofs.Frame use Grows, InFrame, Slots, grows_reflexive
+from RattleLanguage.Bytes use in_range, is_inside
+from RattleLanguage.Syntax use Local
+from RattleLanguage.Value use Value
+from RattleLists.Cases use same_some
+from RattleMemory.Memory use Memory
+from native.Bool use leb, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.Logic use inl, inr
+from std.Option use Option, some
+from std.Path use refl, subst, ◌∙◌, ◌≡◌
 
-of_trait_is_same : (declarations : Declarations) (trait : TraitId) (found witness : Concrete)
-    → of_trait declarations trait found ≡ some witness
-    → found ≡ witness
-of_trait_is_same declarations trait (witness_of id arguments) _ is_found =
-    let (impl, _, in_impl) = bind_found (declarations.impls id) _ is_found in
-    let (_, _, is_same) =
-      bind_found (instantiate declarations impl.generics (from_args arguments)) _ in_impl in
-    (only_if_found (eqb impl.trait trait) (witness_of id arguments) is_same).1
-of_trait_is_same _ _ _ _ never = absurd (cc only never)
+mod _ {linked : Linked} {this : Activation linked} (scope : Scope this) where
+  -- Another scope of the same call.
+  abbrev pub rescoped : (depth bottom : ℕ) → Slots → (pinned : ℕ → Option ℕ) → Scope this
+  rescoped depth bottom blocks pinned = record {
+    places = scope.places;
+    depth = depth;
+    bottom = bottom;
+    blocks = blocks;
+    pinned = pinned;
+    since = scope.since;
+    rooms = scope.rooms;
+    outcome = scope.outcome;
+  }
 
-mod _ {linked : Linked} (this : Activation linked) (own : Plan) (terms : List Term)
-    (variables : List Ty) (body : Body) (witness : Concrete) {id : ℕ}
-    (suits : SuitsScope this.plan (scope_plan this.plan own terms variables body) id terms) where
-  abbrev inside : Context
-  inside = with_terms (the_context this) witness terms
+  -- The scope takes more room, and has nothing in it yet.
+  abbrev pub widened : (depth bottom : ℕ) → Scope this
+  widened depth bottom = rescoped depth bottom scope.blocks scope.pinned
 
-  abbrev has_layout : Ty → Bool
-  has_layout ty = is_some (type_layout inside ty)
+  abbrev pub is_added : (depth bottom address : ℕ) → Bool
+  is_added depth bottom address =
+      leb (frame_base this) (address + depth) && ltb (address + scope.depth) (frame_base this)
+      || leb bottom address && ltb address scope.bottom
 
-  abbrev inner_types : List Ty
-  inner_types = this.plan.f.parameters ++ (this.plan.f.variables ++ variables)
+  -- The scope takes more room, and keeps the bytes that are there.
+  abbrev pub pinning : (depth bottom : ℕ) (bytes : ℕ → ℕ) → Scope this
+  pinning depth bottom bytes =
+      rescoped depth bottom scope.blocks λ address.
+        cond (is_added depth bottom address) (some (bytes address)) (scope.pinned address)
 
-  same_entry :
-      can_enter inside inner_types ≡ can_enter inside (local_types this.plan.f ++ variables)
-  same_entry =
-      ap (can_enter inside) (joins_in_turn this.plan.f.parameters this.plan.f.variables variables)
+  -- The scope remembers what the thread shared at some time.
+  abbrev pub watching : Shared → Scope this
+  watching shared = record scope { since = some shared }
 
-  -- The runtime aborts only if MIR does.
-  cannot_enter :
-      can_start (the_context this) this.plan.f ≡ true
-      → all is_some inside.environment
-          && has_layouts this.host.linking.executable.program.declarations inside.environment
-              own.needs.required
-        ≡ false
-      → can_enter inside inner_types ≡ false
-  cannot_enter was_started fails =
-      by_test (can_enter inside inner_types)
-        (λ can.
-          let (have_values, have_layouts) = both_true (all is_some inside.environment) _ can in
-          let had_result : is_some (type_layout (the_context this) this.plan.f.result) ≡ true =
-            grind_qf only was_started in
-          let has_result =
-            ap is_some (
-              same_layout this inside.environment (is_longer this own terms variables body witness)
-                this.plan.f.result had_result)
-            ∙ had_result in
-          let holds : has_layouts (the_declarations this) inside.environment own.needs.required
-              ≡ true =
-            TableLists.holds_of_all _ own.needs.required λ index term found.
-              elim (suits.only_locals term (TableLists.is_in_at _ index found)) [
-                | inl is_result ↦ ap has_layout is_result ∙ has_result
-                | inr is_local ↦
-                    let (place, is_at) = TableLists.index_of inner_types (generic term) is_local in
-                    TableLists.holds_at has_layout inner_types have_layouts place is_at
-              ] in
-          let wrong : false ≡ true =
-            sym fails
-            ∙ (λ i.
-                have_values i
-                && has_layouts (same_declarations this i) inside.environment own.needs.required)
-            ∙ holds in
-          absurd (cc only wrong))
-        λ cannot. cannot
+  -- The scope keeps the bytes that are in the rooms.
+  abbrev pub holding : (bytes : ℕ → ℕ) → Scope this
+  holding bytes = record scope { rooms = some bytes }
 
-  is_table_of : (enclosing : Table)
-      → IsTableOf this.host.linking.executable this.plan.nest.item this.environment enclosing
-      → IsTableOf this.host.linking.executable own.nest.item inside.environment
-          (scope_table id witness enclosing)
-  is_table_of enclosing outer =
-      let has_needs = (this.has_scopes.are_linked id own.needs suits.is_listed).0 in
+  abbrev marked : Option Shared → Option (ℕ → ℕ) → Scope this
+  marked since rooms = record scope { since = since; rooms = rooms }
+
+  abbrev pub CanWiden : (depth bottom : ℕ) → Type 0
+  CanWiden depth bottom =
+      (scope.depth ≤ depth)
+      × (depth ≤ this.plan.greatest_depth)
+      × (stack_limit this ≤ bottom)
+      × (bottom ≤ scope.bottom)
+      × (bottom % 16 ≡ 0)
+
+  pub local_place-rescoped :
+      (depth bottom : ℕ) (blocks : Slots) (pinned : ℕ → Option ℕ) (local : Local)
+      → local_place (rescoped depth bottom blocks pinned) local ≡ local_place scope local
+  unfolding local_place
+  local_place-rescoped _ _ _ _ _ = refl
+
+  pub local_place-outcome : (outcome : Option Local) (local : Local)
+      → local_place (record scope { outcome = outcome }) local ≡ local_place scope local
+  unfolding local_place
+  local_place-outcome _ _ = refl
+
+  local_place-marked : (since : Option Shared) (rooms : Option (ℕ → ℕ)) (local : Local)
+      → local_place (marked since rooms) local ≡ local_place scope local
+  unfolding local_place
+  local_place-marked _ _ _ = refl
+
+mod _ {linked : Linked} {this : Activation linked} {scope : Scope this}
+    (is_scope : IsScope scope) where
+  pub can_deepen : (depth : ℕ)
+      → scope.depth ≤ depth
+      → depth ≤ this.plan.greatest_depth
+      → CanWiden scope depth scope.bottom
+  can_deepen depth is_deeper has_room = omega only (is_deeper, has_room, is_scope.has_bottom)
+
+  pub can_lower : (bottom : ℕ)
+      → (stack_limit this ≤ bottom) × (bottom ≤ scope.bottom) × (bottom % 16 ≡ 0)
+      → CanWiden scope scope.depth bottom
+  can_lower bottom has_room = omega only (has_room, is_scope.has_depth)
+
+  -- What a scope has taken isn't in the room that it adds.
+  pub taken_is_not_added : (depth bottom : ℕ)
+      → CanWiden scope depth bottom
+      → (start end address : ℕ) → IsTaken scope start end
+      → (start ≤ address) × (address < end)
+      → is_added scope depth bottom address ≡ false
+  taken_is_not_added depth bottom can start end address is_taken is_inside =
+      grind_qf only (can, is_taken, is_inside, is_scope.has_depth, is_scope.has_bottom.1,
+        scope.places.is_ordered)
+
+  pub is_widened :
+      (depth bottom : ℕ) → CanWiden scope depth bottom → IsScope (widened scope depth bottom)
+  is_widened depth bottom can = record {
+    has_depth = omega only (can, is_scope.has_depth);
+    has_bottom = omega only (can, is_scope.has_bottom);
+    has_blocks = λ id part is_block. omega only (can, is_scope.has_blocks id part is_block);
+    has_pinned = λ address n is_pinned.
+        let (is_taken, is_apart) = is_scope.has_pinned address n is_pinned in
+        (omega only (can, is_taken), is_apart);
+    spares_buffers = λ address among.
+        let it = is_scope.spares_buffers address among in
+        record { no_pin = it.no_pin; no_block = it.no_block };
+    has_outcome = is_scope.has_outcome;
+  }
+
+  pub stays_pinned : (depth bottom : ℕ) (bytes : ℕ → ℕ)
+      → CanWiden scope depth bottom
+      → (address n : ℕ) → scope.pinned address ≡ some n
+      → (pinning scope depth bottom bytes).pinned address ≡ some n
+  stays_pinned depth bottom bytes can address n is_pinned = grind_qf only (is_pinned,
+      taken_is_not_added depth bottom can address (address + 1) address
+        (is_scope.has_pinned address n is_pinned).0 (omega only))
+
+  pub is_pinning : (depth bottom : ℕ) (bytes : ℕ → ℕ)
+      → CanWiden scope depth bottom
+      → IsScope (pinning scope depth bottom bytes)
+  is_pinning depth bottom bytes can =
+      let wide = is_widened depth bottom can in
       record {
-        is_item = ap some (sym suits.is_inner.0);
-        is_nested =
-            (ap (λ (found : Option Needs). bind found λ it. it.within) has_needs
-                ∙ suits.has_header.0
-                ∙ sym outer.is_item,
-              outer.is_nested);
-        has_environment =
-            (λ i. bind (has_needs i) λ (it : Needs). bind (outer.has_environment i) λ environment.
-              some
-                (with_terms
-                  (record { declarations = same_declarations this i; environment = environment })
-                  witness it.generics.terms).environment)
-            ∙ ap (λ it. some (with_terms (the_context this) witness it).environment)
-                suits.has_header.1;
+        has_depth = wide.has_depth;
+        has_bottom = wide.has_bottom;
+        has_blocks = wide.has_blocks;
+        has_pinned = λ address n is_pinned.
+            by_test (is_added scope depth bottom address)
+              (λ added.
+                (grind_qf only
+                    (added, is_scope.has_depth, is_scope.has_bottom, scope.places.is_ordered),
+                  λ id part is_block.
+                    by_test (in_range part.addresses address)
+                      (λ inside. absurd (
+                        cc only (added,
+                          taken_is_not_added depth bottom can _ _ address
+                            (is_scope.has_blocks id part is_block) (grind_qf only inside))))
+                      λ outside. outside))
+              λ old. wide.has_pinned address n (grind_qf only (is_pinned, old));
+        spares_buffers = λ address among.
+            let it = is_scope.spares_buffers address among in
+            let is_old : is_added scope depth bottom address ≡ false =
+              grind_qf only (can, among.0, among.1, is_scope.has_bottom) in
+            record {
+              no_pin = λ n is_pinned. it.no_pin n (rw is_old at is_pinned);
+              no_block = it.no_block;
+            };
+        has_outcome = is_scope.has_outcome;
       }
 
-  mod _ (shared : Shared) (address : ℕ) (enclosing : Table)
-      (serves : Serves this.host.linking.executable shared.tables.view inside.environment address
-        (scope_table id witness enclosing)
-        own.needs) where
-    has_a_layout : (ty : Ty) → IsIn ty inner_types → is_flat ty ≡ true → has_layout ty ≡ true
-    has_a_layout (generic term) is_local _ =
-        elim (TableLists.inspect (this.plan.shapes.shape (generic term))) [
-          | inl is_open ↦
-              let (index, is_at) = TableLists.index_of own.needs.required term (
-                suits.requires_open (generic term) term (inr is_local)
-                  (ap (repr_of_shape this.plan.shapes term) is_open)) in
-              TableLists.holds_at (λ it. has_layout (generic it)) own.needs.required
-                (ap (λ it. has_layouts it inside.environment own.needs.required)
-                    (sym (same_declarations this))
-                  ∙ serves.required)
-                index is_at
-          | inr (shape, has_shape) ↦
-              let (type, is_type, describes) =
-                this.has_shapes.shape (generic term) shape has_shape in
-              ap (λ found. is_some (bind found (layout_of (the_declarations this))))
-                (keeps_type (the_declarations this).target inside.environment this.environment
-                  (is_longer this own terms variables body witness) (generic term) type is_type)
-              ∙ ap is_some (this.has_shapes.layout shape type describes).1
-        ]
-    has_a_layout (Ty.array _ _) _ never = absurd (cc only never)
-    has_a_layout (Ty.simd _ _) _ never = absurd (cc only never)
-    has_a_layout (Ty.named _) _ never = absurd (cc only never)
-    has_a_layout (Ty.maybe_uninit _) _ never = absurd (cc only never)
-    has_a_layout _ _ _ = refl
+mod _ {linked : Linked} {this : Activation linked} {scope : Scope this} {locals : Locals}
+    {shared : Shared} {bytes : ℕ → ℕ} (frame : IsFrame scope locals shared bytes) where
+  -- The general rule. MIR may have made or freed a block.
+  pub with_scope : (depth bottom : ℕ) (blocks : Slots) (pinned : ℕ → Option ℕ) (memory : Memory)
+      → IsScope (rescoped scope depth bottom blocks pinned)
+      → Grows this.host.setting shared.memory memory
+      → InFrame (the_start this) (DescribedIn this shared.tables) blocks memory bytes
+      → ((address n : ℕ) → pinned address ≡ some n → bytes address ≡ n)
+      → IsFrame
+          (rescoped scope depth bottom blocks pinned)
+          locals
+          (record shared { memory = memory })
+          bytes
+  with_scope depth bottom blocks pinned memory is_scope grows in_frame has_pinned =
+      let advances : Advances this shared (record shared { memory = memory }) = record {
+        memory = grows;
+        tables = (advances_reflexive {this = this} {shared = shared}).tables;
+      } in
+      record {
+        is_scope = is_scope;
+        in_frame = in_frame;
+        has_tables = frame.has_tables;
+        has_seen = frame.has_seen;
+        has_return_address = frame.has_return_address;
+        saves_rbp = frame.saves_rbp;
+        has_own_table = frame.has_own_table;
+        has_result_address = frame.has_result_address;
+        has_buffers = frame.has_buffers;
+        has_pinned = has_pinned;
+        has_advanced =
+            λ old is_since. advances_transitive (frame.has_advanced old is_since) advances;
+        keeps_rooms = frame.keeps_rooms;
+        has_values = λ local value is_set.
+            let old = frame.has_values local value is_set in
+            record {
+              can_hold = old.can_hold;
+              holds = λ is_there.
+                  rw (local_place-rescoped scope depth bottom blocks pinned local)
+                    (still_holds advances (old.holds is_there));
+              is_extended = λ is_scalar is_there.
+                  still_represents advances _ value (old.is_extended is_scalar is_there);
+              is_out = λ is_out. still_holds advances (old.is_out is_out);
+              is_away = λ lent.
+                  let loan = old.is_away lent in
+                  record {
+                    points = loan.points;
+                    is_above = loan.is_above;
+                    is_callers = loan.is_callers;
+                    holds = still_holds advances loan.holds;
+                  };
+            };
+      }
 
-    is_scope_table :
-        AreNamed this (body_uses body)
-        → shared.tables.view.table_at address ≡ some (scope_table id witness enclosing)
-        → IsTableOf this.host.linking.executable this.plan.nest.item this.environment enclosing
-        → IsScopeTable this own terms variables body witness shared address
-    is_scope_table are_named is_at outer =
-        let have_values : all is_some inside.environment ≡ true =
-          TableLists.holds_of_all is_some inside.environment λ index _ found.
-            sym (ap (λ (it : Option (Option Concrete)). is_some (bind it λ one. one)) found)
-            ∙ serves.has_values index (omega only suits.has_header.2)
-                (TableLists.is_inside inside.environment index found) in
+  pub with_pins : (depth bottom : ℕ)
+      → CanWiden scope depth bottom
+      → IsFrame (pinning scope depth bottom bytes) locals shared bytes
+  with_pins depth bottom can =
+      with_scope depth bottom _ _ shared.memory (is_pinning frame.is_scope depth bottom bytes can)
+        grows_reflexive frame.in_frame
+        λ address n is_pinned.
+          by_test (is_added scope depth bottom address) (λ added. grind_qf only (is_pinned, added))
+            λ old. frame.has_pinned address n (grind_qf only (is_pinned, old))
+
+mod _ {linked : Linked} {this : Activation linked} {scope : Scope this} {locals : Locals}
+    {shared : Shared} {bytes : ℕ → ℕ} (is_scope : IsScope scope) (depth bottom : ℕ) where
+  pub without_pins : (old : ℕ → ℕ)
+      → CanWiden scope depth bottom
+      → IsFrame (pinning scope depth bottom old) locals shared bytes
+      → IsFrame scope locals shared bytes
+  without_pins old can inner =
+      with_scope inner scope.depth scope.bottom scope.blocks scope.pinned shared.memory is_scope
+        grows_reflexive inner.in_frame
+        λ address n is_pinned.
+          inner.has_pinned address n
+            (stays_pinned is_scope depth bottom old can address n is_pinned)
+
+  pub pinned_byte : (old : ℕ → ℕ)
+      → IsFrame (pinning scope depth bottom old) locals shared bytes
+      → (address : ℕ) → is_added scope depth bottom address ≡ true
+      → (bytes address ≡ old address) × IsOwn (pinning scope depth bottom old) address
+  pinned_byte old inner address added =
+      let is_pinned : (pinning scope depth bottom old).pinned address ≡ some (old address) =
+        rw added in
+      (inner.has_pinned address (old address) is_pinned, inr (inr (inl (old address, is_pinned))))
+
+mod _ {linked : Linked} {this : Activation linked} {scope : Scope this} {locals : Locals}
+    {shared : Shared} {bytes : ℕ → ℕ} where
+  with_marks : (since : Option Shared) (rooms : Option (ℕ → ℕ))
+      → IsFrame scope locals shared bytes
+      → ((old : Shared) → since ≡ some old → Advances this old shared)
+      → (this.lends ≡ true
+          → (old : ℕ → ℕ) → rooms ≡ some old
+          → (address : ℕ) → IsInRoom this scope.places address
+          → bytes address ≡ old address)
+      → IsFrame (marked scope since rooms) locals shared bytes
+  with_marks since rooms frame has_advanced keeps_rooms = record {
+    is_scope = record {
+      has_depth = frame.is_scope.has_depth;
+      has_bottom = frame.is_scope.has_bottom;
+      has_blocks = frame.is_scope.has_blocks;
+      has_pinned = frame.is_scope.has_pinned;
+      spares_buffers = λ address among.
+          let it = frame.is_scope.spares_buffers address among in
+          record { no_pin = it.no_pin; no_block = it.no_block };
+      has_outcome = frame.is_scope.has_outcome;
+    };
+    in_frame = frame.in_frame;
+    has_tables = frame.has_tables;
+    has_seen = frame.has_seen;
+    has_return_address = frame.has_return_address;
+    saves_rbp = frame.saves_rbp;
+    has_own_table = frame.has_own_table;
+    has_result_address = frame.has_result_address;
+    has_buffers = frame.has_buffers;
+    has_pinned = frame.has_pinned;
+    has_advanced = has_advanced;
+    keeps_rooms = keeps_rooms;
+    has_values = λ local value is_set.
+        let old = frame.has_values local value is_set in
         record {
-          may_enter =
-              sym same_entry
-              ∙ ap (λ b. b && all has_layout inner_types) have_values
-              ∙ TableLists.holds_of_all has_layout inner_types λ index ty found.
-                let is_local = TableLists.is_in_at inner_types index found in
-                has_a_layout ty is_local (suits.are_flat ty is_local);
-          has_pointer = λ function local is_used.
-              this.is_part.has_pointer function local (are_named.each _ is_used);
-          has_scopes = record {
-            are_linked = this.has_scopes.are_linked;
-            if_plain = λ it. absurd (cc only (it.0, suits.is_inner.1));
-          };
-          is_instance = record {
-            unless_plain =
-                λ _. (scope_table id witness enclosing, is_at, is_table_of enclosing outer);
-            laid_out = λ term ty which.
-                serves.laid_out term
-                  (elim which [
-                    | inl is_required ↦ is_required
-                    | inr is_open ↦ suits.requires_open (generic term) term is_open.0 is_open.1
-                  ])
-                  ty;
-            asked = λ home request is_asked.
-                let (n, is_filled, answers) = serves.asked home request is_asked in
-                let same : (it : Home)
-                    → home_at own address it
-                      ≡ address_of (scope_table id witness enclosing) address it =
-                  elim [
-                    | in_argument _ ↦ omega only
-                    | in_slot index ↦
-                        ap (λ b. cond b (address + 8 * index) (address - (16 + 8 * index)))
-                          suits.is_inner.1
-                        ∙ omega only
-                  ] in
-                let by_plan : (it : Home)
-                    → home_at (scope_plan this.plan own terms variables body) address it
-                      ≡ home_at own address it =
-                  elim [ in_argument _ ↦ refl | in_slot _ ↦ refl ] in
-                (n, ap shared.tables.view.word (by_plan home ∙ same home) ∙ is_filled, answers);
-          };
-        }
+          can_hold = old.can_hold;
+          holds = rw (local_place-marked scope since rooms local) old.holds;
+          is_extended = old.is_extended;
+          is_out = old.is_out;
+          is_away = old.is_away;
+        };
+  }
 
--- MIR waits to reserve the scope's tables, and will abort if it can't enter.
-pub run_find_scope_table :
-    (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
-    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals}
-    → Ready scope scope.bottom locals h.shared (kept s)
-    → (own : Plan) (terms : List Term) (variables : List Ty) (body : Body) (table : Operand)
-      (witness : Concrete)
-    → FindScopeTable this.plan
-        (scope_plan this.plan own terms variables body)
-        terms table at from to
-    → AreNamed this (body_uses body)
-    → IsInside this aim.frames
-    → MayBuild h
-    → (trait : TraitId)
-    → bind
-        (read_generic (the_context this) locals (from_table table))
-        (of_trait (the_declarations this) trait)
-      ≡ some witness
-    → (can_enter
-            (with_terms (the_context this) witness terms)
-            (local_types this.plan.f ++ variables)
-          ≡ false
-        → IsOverflowing (resumed tree this.site.callers))
-    → ((tables : Tables) (t : Core)
-        → Ready scope scope.bottom locals (seeing tables h).shared (kept t)
-        → IsScopeTable this own terms variables body witness
-            (seeing tables h).shared
-            (t.register Rax)
-        → At aim tree (seeing tables h) to t)
-    → At aim tree h from s
-run_find_scope_table at {this} {aim} {h} {from} to {s} {scope} ready own terms variables body table
-      witness it are_named is_running may_build trait is_witness may_abort rest =
-    assuming {aim = aim} {h = h} {pc = from} {s = s} λ well_formed _.
-      let executable = this.host.linking.executable in
-      let suits = it.suits in
-      let code = it.code in
-      let frame = own_table_of h s ready well_formed in
-      let word = load 8 (frame_base this - 8) s.bytes in
-      let (has_needs, has_recipe) = this.has_scopes.are_linked it.id own.needs suits.is_listed in
-      let outside : (enclosing : Table) × IsTableOf executable this.plan.nest.item this.environment
-            enclosing
-          × (((item : Item) × (enclosing ≡ globals item))
-              ⊎ (h.shared.tables.view.table_at word ≡ some enclosing)) =
-        elim suits.has_outer [
-          | inl is_plain ↦ (globals this.plan.nest.item, this.has_scopes.if_plain is_plain,
-              inl (this.plan.nest.item, refl))
-          | inr (is_generic, has_table) ↦
-              let found = (frame.is_instance has_table).unless_plain is_generic in
-              (found.0, found.2, inr found.1)
-        ] in
-      let inner = is_table_of this own terms variables body witness suits outside.0 outside.1 in
-      let environment = (with_terms (the_context this) witness terms).environment in
-      let (opened, is_read, is_same) =
-        bind_found (read_generic (the_context this) _ (from_table table)) _ is_witness in
-      let (value, has_value, is_table) =
-        bind_found (Expressions.read (the_context this) _ table) as_witness (
-          is_read
-          ∙ ap some (of_trait_is_same (the_declarations this) trait opened witness is_same)) in
-      run_load_scalar at _ ready Rdx table value code.first has_value λ vtable represents.
-        let first = set_register Rdx vtable s in
-        run_load_known first word code.rest.first
-          (reads_at this h first tables_home (frame_base this - 8) _
-            (omega only (frame.has_rbp, bounds this)) frame.can_read refl)
-          (record {
-            from =
-                run_load_address code.rest.rest.first
-                  (serve at {aim = aim} to
-                    (set_register Rdi (at.image.address (Symbol.Recipe it.id))
-                      (set_register Rsi word first))
-                    (can_call_from h ready well_formed) true
-                    (scope_query it.id witness outside.0 own.needs environment) entering_scope
-                    (λ _. none) code.rest.rest.rest refl is_running
-                    (allows_building this _ h may_build) (λ _ _ wrong. absurd (cc only wrong))
-                    (record {
-                      may_run_out = refl;
-                      is_nested = inner.is_nested;
-                      has_recipe = has_recipe;
-                      has_needs = has_needs;
-                      has_environment = inner.has_environment;
-                      may_abort = λ fails. already (inl (may_abort (
-                            sym (same_entry this own terms variables body witness suits)
-                            ∙ cannot_enter this own terms variables body witness suits
-                                scope.places.has_started fails)));
-                    },
-                      (points_to_table this h.shared vtable value witness represents
-                        is_table).own.is_vtable,
-                      outside.2)
-                    λ tables t served answer. rest tables t (served_ready served ready) (
-                      is_scope_table this own terms variables body witness suits
-                        (seeing tables h).shared (t.register Rax) outside.0
-                        (answer.1 own.needs environment has_needs inner.has_environment) are_named
-                        answer.0 outside.1)).from;
-          })
+  pub with_outcome : (outcome : Option Local)
+      → IsFrame scope locals shared bytes
+      → ((local : Local)
+          → outcome ≡ some local
+          → (is_placed this.plan local ≡ true)
+            × ((value : Value)
+                → has_type (the_context this) value (local_ty this.plan local) ≡ true
+                → value_size (the_declarations this) value ≤ (result_part this).size)
+            × HasResultPart this)
+      → ((local : Local) (value : Value)
+          → locals local ≡ some value
+          → outcome ≡ some local
+          → HoldsIn this shared value (bytes_from (result_part this).start bytes))
+      → IsFrame (record scope { outcome = outcome }) locals shared bytes
+  with_outcome outcome frame has_outcome are_out = record {
+    is_scope = record {
+      has_depth = frame.is_scope.has_depth;
+      has_bottom = frame.is_scope.has_bottom;
+      has_blocks = frame.is_scope.has_blocks;
+      has_pinned = frame.is_scope.has_pinned;
+      spares_buffers = λ address among.
+          let it = frame.is_scope.spares_buffers address among in
+          record { no_pin = it.no_pin; no_block = it.no_block };
+      has_outcome = has_outcome;
+    };
+    in_frame = frame.in_frame;
+    has_tables = frame.has_tables;
+    has_seen = frame.has_seen;
+    has_return_address = frame.has_return_address;
+    saves_rbp = frame.saves_rbp;
+    has_own_table = frame.has_own_table;
+    has_result_address = frame.has_result_address;
+    has_buffers = frame.has_buffers;
+    has_pinned = frame.has_pinned;
+    has_advanced = frame.has_advanced;
+    keeps_rooms = frame.keeps_rooms;
+    has_values = λ local value is_set.
+        let old = frame.has_values local value is_set in
+        record {
+          can_hold = old.can_hold;
+          holds = rw (local_place-outcome scope outcome local) old.holds;
+          is_extended = old.is_extended;
+          is_out = are_out local value is_set;
+          is_away = old.is_away;
+        };
+  }
+
+  pub with_watch :
+      IsFrame scope locals shared bytes → IsFrame (watching scope shared) locals shared bytes
+  with_watch frame =
+      with_marks (some shared) scope.rooms frame
+        (λ old is_since.
+          subst (λ it. Advances this it shared) (same_some is_since) advances_reflexive)
+        frame.keeps_rooms
+
+  pub with_hold :
+      IsFrame scope locals shared bytes → IsFrame (holding scope bytes) locals shared bytes
+  with_hold frame =
+      with_marks scope.since (some bytes) frame frame.has_advanced λ _ old is_held address _.
+        subst (λ (it : ℕ → ℕ). bytes address ≡ it address) (same_some is_held) refl
+
+pub without_watch :
+    {linked : Linked} {this : Activation linked} {scope : Scope this} {earlier locals : Locals}
+    {old shared : Shared} {old_bytes bytes : ℕ → ℕ}
+    → IsFrame scope earlier old old_bytes
+    → IsFrame (watching scope old) locals shared bytes
+    → IsFrame scope locals shared bytes × Advances this old shared
+without_watch {scope} {old} before inner =
+    let advances = inner.has_advanced old refl in
+    (with_marks scope.since scope.rooms inner
+        (λ older is_since. advances_transitive (before.has_advanced older is_since) advances)
+        inner.keeps_rooms,
+      advances)
+
+pub without_hold :
+    {linked : Linked} {this : Activation linked} {scope : Scope this} {earlier locals : Locals}
+    {old shared : Shared} {old_bytes bytes : ℕ → ℕ}
+    → IsFrame scope earlier old old_bytes
+    → IsFrame (holding scope old_bytes) locals shared bytes
+    → IsFrame scope locals shared bytes
+without_hold {scope} {old_bytes} before inner =
+    with_marks scope.since scope.rooms inner inner.has_advanced
+      λ lends older is_held address inside.
+        inner.keeps_rooms lends old_bytes refl address inside
+        ∙ before.keeps_rooms lends older is_held address inside

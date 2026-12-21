@@ -3,69 +3,62 @@
 -- Authors: Kim Morrison, Reid Barton
 -- Modified by Anthropic, 2026-12-13
 --
--- # Filtered colimits in the category of types.
+-- # Images in the category of types
 --
--- We give a characterization of the equality in filtered colimits in `Type` as a lemma
--- `Types.FilteredColimit.colimit-eq_iff`:
--- `colimit-ι F i xi ≡ colimit-ι F j xj ↔ ∃₃ λ k (f : i ⟶ k) (g : j ⟶ k). (F $₁ f) xi ≡ (F $₁ g)
--- xj`.
+-- In this file, it is shown that the category of types has categorical images,
+-- and that these agree with the range of a function.
 
+from mathlib.Algebra.Arithmetic.NatPrelude use Le-encodes as Nat-Le-encodes, has_le as Nat-has_le
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use Unwrap, Wrap
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
+use mathlib.CategoryTheory.Comma.Arrow.Arrow
 use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
 use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.Filtered.Basic use IsFilteredOrEmpty
-use mathlib.CategoryTheory.Filtered.Basic.IsFiltered
-use mathlib.CategoryTheory.Filtered.Basic.IsFilteredOrEmpty
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Types.Basic.Iso
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+from mathlib.CategoryTheory.Limits.Shapes.Images use
+    HasImage, HasImageMaps, HasImages, IsImage, MonoFactorization, MonoFactorization-coded
+use mathlib.CategoryTheory.Limits.Shapes.Images.HasImage
+use mathlib.CategoryTheory.Limits.Shapes.Images.HasImageMap
+use mathlib.CategoryTheory.Limits.Shapes.Images.HasImageMaps
+use mathlib.CategoryTheory.Limits.Shapes.Images.HasImages
+use mathlib.CategoryTheory.Limits.Shapes.Images.MonoFactorization
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use strong_epi_of_is_iso
+use mathlib.CategoryTheory.Types.Basic.Epi
+use mathlib.CategoryTheory.Types.Basic.Mono
+use mathlib.Core.Classical.Classical
 use mathlib.Core.Classical.Exists
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Data.Function.Injective
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Relation.Relation
-from mathlib.Logic.Small.Defs use Shrink-coded, equiv_shrink
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Subtype.Subtype
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Quot-coded, U, U-coded, ap, code_of, dec, enc, eqv,
-    fun_ext, iff_by, in_eq, in_ex, in_refl, obtain, obtain₂, obtain₃, out_all, out_eq, out_ex,
-    propext, refl, subst⁻¹, sym, witness₂, witness₃, Π_encodes, Ω, ⇓, ∃_encodes, ∃_reads, ∃₂, ∃₂ᵖ,
-    ∃₃, ∃₃ᵖ, ∥∥₁_mere, ≡_encodes, ≡_mere, ≡_reads, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Sigma, Sigma-coded
+    Coded, El, El-coded, El-encodes, SameCode-refl, U, U-coded, ap, dec, enc, fun_ext, in_all₃,
+    in_eq, in_ex, in_refl, out_eq, recode, refl, subst⁻¹, suc, zero, Π_coded, Π_encodes, Σ_coded, ℕ,
+    ⇓, ∃_encodes, ∃ᵖ, ≡_encodes, ≡_mere, ↥◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use
+    Inhabited, Nat-preorder, Opposite-coded, Set, Set-Elem-sort, Set-has_membership, Surjective,
+    default, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone,
-    Functor-coded, HasColimit, IsColimit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    TypeCat-Fun-concrete_category, TypeCat-Fun-concrete_category-coe, TypeCat-Fun-fun_like,
-    colimit-ι, types, types_congr_hom, ↾◌, ⌜◌⌝, ◌$₁◌, ◌≫◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use std.Logic.Iff
-
+    Category-opposite, Category-to_category_struct, CategoryStruct-comp, Cone, Functor-coded,
+    IsLimit, Mono, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
+    TypeCat-Fun-concrete_category, TypeCat-Fun-concrete_category-coe, TypeCat-Fun-fun_like-coe,
+    types, hom⟨◌⟩, ↾◌, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌, ◌⟶◌, ◌⥤◌
 mod Functor where
   pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor use
-      ColimitType, ColimitTypeRel, ι_colimit_type, ι_colimit_type-eq_iffᵖ
-  unfoldable pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor use ColimitTypeRelᵖ
-  unfoldable pub from mathlib.CategoryTheory.Limits.Types.Colimits.Functor use cocone_types_equiv
+  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Functor use sections
 
-  pub mod ColimitType where
-    pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor.ColimitType use coded
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat, le-succ
 
-  pub mod ColimitTypeRel where
-    pub from mathlib.CategoryTheory.Limits.Types.ColimitType.Functor.ColimitTypeRel use «unfold»
+  pub mod Le where
+    pub from mathlib.Algebra.Arithmetic.NatPrelude.Le use rec
 
-mod Lean where
-  pub from mathlib.Core.Core.Lean use Equivalence
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range, range_factorization
 
-  pub mod Equivalence where
-    pub from mathlib.Logic.Relation.Lean.Equivalence use EqvGen-iff
-
-mod NatTrans where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.NatTrans use naturality_apply
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub mod Elem where
+    pub from mathlib.Data.Set.CoeSort.Set.Elem use coded
 
 mod TypeCat where
   pub mod Fun where
@@ -73,331 +66,204 @@ mod TypeCat where
         concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, ext
 
 pub mod Types where
-  pub from mathlib.CategoryTheory.Limits.Types.Colimits.Types use
-      JointlySurjective-of_IsColimit, colimit_cocone, colimit_cocone_is_colimit
-
-  pub mod Small where
-    pub from mathlib.CategoryTheory.Limits.Types.Colimits.Types.Small use ColimitType_of_HasColimit
+  pub from mathlib.CategoryTheory.Limits.Types.Limits.Types use limit_cone
+  unfoldable pub from mathlib.CategoryTheory.Limits.Types.Limits.Types use limit_cone_is_limit
 
 pub mod Types where
-  pub mod FilteredColimit where
-    mod _ {ℓ κ μ} {J : Type ℓ} ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝)
-        (x y : Sigma λ (j : J). (F.obj j).carrier) where
-      unfoldable pub Relᵖ : Ω
-      Relᵖ = code_of (
-          ∃₃ λ (k : J) (f : x.fst ⟶⟨ 𝒥 ⟩ k) (g : y.fst ⟶⟨ 𝒥 ⟩ k).
-            ⟦ F $₁ f ⟧ x.snd ≡ ⟦ F $₁ g ⟧ y.snd)
+  -- the image of a morphism in Type is just `Set.range f`
+  unfoldable pub Image {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ (f : ⟨ α ⟩ ⟶ ⟨ β ⟩) → Type ℓ
+  Image f = ↥ (Set.range ⟦ f ⟧)
 
-      -- An alternative relation on `Sigma λ j. F.obj j`,
-      -- which generates the same equivalence relation as we use to define the colimit in `Type`
-      -- above, but that is more convenient when working with filtered colimits.
-      --
-      -- Elements in `F.obj j` and `F.obj j'` are equivalent if there is some `k : J` to the right
-      -- where their images are equal.
-      abbrev pub Rel : Type 0
-      Rel = El Relᵖ
+  pub mod Image where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ where
+      instance unfoldable abbrev pub coded : {f : ⟨ α ⟩ ⟶ ⟨ β ⟩} → Coded (Image f)
+      unfolding Image
+      coded = Set.Elem.coded
 
-    pub mod Rel where
-      mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-        pub fold {μ} :
-            {F : 𝒥 ⥤ ⌜ U {μ} ⌝} {x y : Sigma λ (j : J). (F.obj j).carrier}
-            (h : ∃₃ λ (k : J) (f : x.fst ⟶⟨ 𝒥 ⟩ k) (g : y.fst ⟶⟨ 𝒥 ⟩ k).
-              ⟦ F $₁ f ⟧ x.snd ≡ ⟦ F $₁ g ⟧ y.snd)
-            → Rel F x y
-        unfolding Relᵖ
-        fold {F} h = enc ⦃d = ∃_encodes ⦃a = λ k. let instance ck = (F.obj k).coded in ∃_encodes⦄⦄ h
+      unfoldable abbrev pub wrap : {f : ⟨ α ⟩ ⟶ ⟨ β ⟩} (x : ↥ (Set.range ⟦ f ⟧)) → Image f
+      unfolding Image
+      wrap x = x
 
-        pub of_ColimitTypeRel {μ} : (F : 𝒥 ⥤ ⌜ U {μ} ⌝) (x y : Sigma λ (j : J). (F.obj j).carrier)
-            → Functor.ColimitTypeRel F x y
-            → Rel F x y
-        unfolding CategoryStruct-id DFunLike.coe
-        of_ColimitTypeRel F x y h =
-            obtain (Functor.ColimitTypeRel.unfold h)
-              λ f h. fold (witness₃ y.fst f (𝟙⟨ 𝒥 ⟩ y.fst) (rw (Functor.map-id F y.fst) (sym h)))
+      pub inhabited-default_mem-range :
+          (f : ⟨ α ⟩ ⟶ ⟨ β ⟩) ⦃inhα : Inhabited α⦄ → ⟦ f ⟧ default ∈ Set.range ⟦ f ⟧
+      unfolding Set Set.range ◌∈ᵖ◌
+      inhabited-default_mem-range f = in_ex default in_refl
 
-        pub «unfold» {μ} :
-            {F : 𝒥 ⥤ ⌜ U {μ} ⌝} {x y : Sigma λ (j : J). (F.obj j).carrier} (h : Rel F x y)
-            → ∃₃ λ (k : J) (f : x.fst ⟶⟨ 𝒥 ⟩ k) (g : y.fst ⟶⟨ 𝒥 ⟩ k).
-              ⟦ F $₁ f ⟧ x.snd ≡ ⟦ F $₁ g ⟧ y.snd
-        unfolding Relᵖ
-        «unfold» {F} h =
-            dec ⦃d = ∃_encodes ⦃a = λ k. let instance ck = (F.obj k).coded in ∃_encodes⦄⦄ h
+      instance abbrev pub inhabited : (f : ⟨ α ⟩ ⟶ ⟨ β ⟩) ⦃inhα : Inhabited α⦄ → Inhabited (Image f)
+      inhabited f = record { default = wrap (⟦ f ⟧ default, inhabited-default_mem-range f) }
 
-    mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝) where
-      pub EqvGen-ColimitTypeRel_of_Rel : (x y : Sigma λ (j : J). (F.obj j).carrier)
-          → Rel F x y
-          → Relation.EqvGen (Functor.ColimitTypeRelᵖ F) x y
-      unfolding Functor.ColimitTypeRelᵖ
-      EqvGen-ColimitTypeRel_of_Rel x y h = obtain (Rel.unfold h) λ k h1. obtain h1 λ f h2.
-          obtain h2 λ g e.
-            Relation.EqvGen.trans x (Sigma.mk k _) y (Relation.EqvGen.rel x _ (in_ex f in_refl))
-              (Relation.EqvGen.symm y _ (Relation.EqvGen.rel y _ (in_ex g (in_eq e))))
+      unfoldable abbrev pub unwrap : {f : ⟨ α ⟩ ⟶ ⟨ β ⟩} (x : Image f) → ↥ (Set.range ⟦ f ⟧)
+      unfolding Image
+      unwrap x = x
 
-      mod _ (t : Cocone F)
-          (hsurj : (x : t.pt.carrier)
-            → El (∃₂ᵖ λ (i : J) (xi : (F.obj i).carrier). x ≡ᵖ ⟦ (⇓ t.ι).app i ⟧ xi)) where
-        pub is_colimit_of-uniq :
-            (hf : (x : t.pt.carrier)
-              → x ≐ ⟦ (⇓ t.ι).app (Exists.choose (hsurj x)) ⟧ (
-                  Exists.choose ⦃cα = (F.obj (Exists.choose (hsurj x))).coded⦄
-                    (Exists.choose_spec (hsurj x))))
-            (s : Cocone F) (m : t.pt ⟶ s.pt)
-            → ((j : J) → (⇓ t.ι).app j ≫ m ≡ (⇓ s.ι).app j)
-            → m ≐ ↾◌ ⦃cX = t.pt.coded⦄ ⦃cY = s.pt.coded⦄ λ x.
-              ⟦ (⇓ s.ι).app (Exists.choose (hsurj x)) ⟧ (
-                Exists.choose ⦃cα = (F.obj (Exists.choose (hsurj x))).coded⦄
-                  (Exists.choose_spec (hsurj x)))
-        unfolding DFunLike.coe
-        is_colimit_of-uniq hf =
-            let instance code₁ = t.pt.coded in
-            λ s.
-              let instance cs = s.pt.coded in
-              λ m hm. in_eq (
-                ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                  (TypeCat.Fun.ext (
-                    fun_ext λ x.
-                      let instance cx = (F.obj (Exists.choose (hsurj x))).coded in
-                      subst⁻¹
-                        (λ x'.
-                          ⟦ m ⟧ x'
-                          ≡ ⟦ (⇓ s.ι).app (Exists.choose (hsurj x)) ⟧
-                              (Exists.choose (Exists.choose_spec (hsurj x))))
-                        (out_eq (hf x))
-                        (sym (
-                            CategoryTheory.comp_apply
-                              ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                              ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _ _)
-                          ∙ types_congr_hom (hm (Exists.choose (hsurj x)))
-                              (Exists.choose (Exists.choose_spec (hsurj x)))))))
+      -- the inclusion of `Image f` into the target
+      unfoldable pub ι : (f : ⟨ α ⟩ ⟶ ⟨ β ⟩) → ⟨ Image f ⟩ ⟶ ⟨ β ⟩
+      ι f = ↾ λ a. (unwrap a).0
 
-        pub is_colimit_of-fac :
-            (hinj : (i j : J) (xi : (F.obj i).carrier) (xj : (F.obj j).carrier)
-              → ⟦ (⇓ t.ι).app i ⟧ xi ≡ ⟦ (⇓ t.ι).app j ⟧ xj
-              → El
-                  (∃₃ᵖ λ (k : J) (f : i ⟶⟨ 𝒥 ⟩ k) (g : j ⟶⟨ 𝒥 ⟩ k). ⟦ F $₁ f ⟧ xi ≡ᵖ ⟦ F $₁ g ⟧ xj))
-            (hf : (x : t.pt.carrier)
-              → x ≐ ⟦ (⇓ t.ι).app (Exists.choose (hsurj x)) ⟧ (
-                  Exists.choose ⦃cα = (F.obj (Exists.choose (hsurj x))).coded⦄
-                    (Exists.choose_spec (hsurj x))))
-            (s : Cocone F) (j : J)
-            → (⇓ t.ι).app j
-                ≫ ↾◌ ⦃cX = t.pt.coded⦄ ⦃cY = s.pt.coded⦄ (λ x.
-                  ⟦ (⇓ s.ι).app (Exists.choose (hsurj x)) ⟧ (
-                    Exists.choose ⦃cα = (F.obj (Exists.choose (hsurj x))).coded⦄
-                      (Exists.choose_spec (hsurj x))))
-              ≐ (⇓ s.ι).app j
-        unfolding CategoryStruct-comp DFunLike.coe
-        is_colimit_of-fac hinj hf s j =
-            let instance code₃ = (F.obj j).coded in
-            let instance code₂ = s.pt.coded in
-            let instance code₁ = t.pt.coded in
-            in_eq (
-              ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                (TypeCat.Fun.ext (
-                  fun_ext λ y.
-                    obtain (out_ex (hinj _ j _ y (sym (out_eq (hf (⟦ (⇓ t.ι).app j ⟧ y)))))) λ k h₁.
-                      obtain (out_ex h₁) λ l h₂. obtain (out_ex h₂) λ g e.
-                        sym (
-                          types_congr_hom ⦃cX = _⦄
-                            (NatTrans.naturality (⇓ s.ι) l ∙ Category.comp-id _) _)
-                        ∙ ap ⟦ (⇓ s.ι).app k ⟧ (out_eq ⦃c = (F.obj k).coded⦄ e)
-                        ∙ types_congr_hom (NatTrans.naturality (⇓ s.ι) g ∙ Category.comp-id _) y)))
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {f : ⟨ α ⟩ ⟶ ⟨ β ⟩} where
+      instance abbrev pub wrap-cast : Wrap (Image f)
+      wrap-cast = record { Inner = ↥ (Set.range ⟦ f ⟧); fn = wrap }
 
-    -- Recognizing filtered colimits of types.
-    unfoldable pub is_colimit_of {ℓ κ μ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝) (t : Cocone F)
-        (hsurj : (x : t.pt.carrier)
-          → El (∃₂ᵖ λ (i : J) (xi : (F.obj i).carrier). x ≡ᵖ ⟦ (⇓ t.ι).app i ⟧ xi))
-        (hinj : (i j : J) (xi : (F.obj i).carrier) (xj : (F.obj j).carrier)
-          → ⟦ (⇓ t.ι).app i ⟧ xi ≡ ⟦ (⇓ t.ι).app j ⟧ xj
-          → El (∃₃ᵖ λ (k : J) (f : i ⟶⟨ 𝒥 ⟩ k) (g : j ⟶⟨ 𝒥 ⟩ k). ⟦ F $₁ f ⟧ xi ≡ᵖ ⟦ F $₁ g ⟧ xj))
-        → IsColimit t
-    is_colimit_of {J} F t hsurj hinj = record {
-      desc = λ s. ↾◌ ⦃cX = t.pt.coded⦄ ⦃cY = s.pt.coded⦄ λ x.
-          ⟦ (⇓ s.ι).app (Exists.choose (hsurj x)) ⟧ (
-            Exists.choose ⦃cα = (F.obj (Exists.choose (hsurj x))).coded⦄
-              (Exists.choose_spec (hsurj x)));
+      instance abbrev pub unwrap-cast : Unwrap (Image f)
+      unwrap-cast = record { Inner = ↥ (Set.range ⟦ f ⟧); fn = unwrap }
+
+  from Image use coded as Image-coded, inhabited as Image-inhabited
+
+  instance pub mono_image_ι {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ (f : ⟨ α ⟩ ⟶ ⟨ β ⟩) → Mono (Image.ι f)
+  unfolding Image.ι
+  mono_image_ι f = unfold DFunLike.coe Image in (Mono.iff_Injective _).1 Subtype.val-Injective
+
+  pub mod Image where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {f : ⟨ α ⟩ ⟶ ⟨ β ⟩}
+        (F' : MonoFactorization f) where
+      -- the universal property for the image factorization
+      unfoldable pub lift : ⟨ Image f ⟩ ⟶ F'.I
+      unfolding Set Set.range Image ◌∈ᵖ◌
+      lift = ↾◌ ⦃cY = F'.I.coded⦄ λ x.
+          ⟦ F'.e ⟧
+            (Classical.indefinite_description (λ (x' : α). ⟦ f ⟧ x' ≡ᵖ (unwrap {f = f} x).0) x.1).0
+
+      pub lift_fac : lift ≫ F'.m ≡ ι f
+      unfolding CategoryStruct-comp DFunLike.coe Set.range Image lift ι ◌∈ᵖ◌
+      lift_fac =
+          ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+            ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            (TypeCat.Fun.ext (
+              fun_ext λ x.
+                let c = Classical.indefinite_description (λ x'. ⟦ f ⟧ x' ≡ᵖ x.0) x.1 in
+                subst⁻¹ (λ x'. ⟦ x' ⟧ c.0 ≡ (hom⟨ TypeCat.Fun.concrete_category ⟩ (ι f)).to_fun x)
+                  (MonoFactorization.fac F') (out_eq c.1)))
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ where
+    -- the factorization of any morphism in Type through a mono.
+    abbrev pub mono_factorization : (f : ⟨ α ⟩ ⟶ ⟨ β ⟩) → MonoFactorization f
+    mono_factorization f = record {
+      I = ⟨ Image f ⟩;
+      m = Image.ι f;
+      m_mono = mono_image_ι f;
+      e = ↾ λ a. Image.wrap (Set.range_factorization ⟦ f ⟧ a);
       fac' =
-          is_colimit_of-fac F t hsurj hinj
-            λ x. Exists.choose_spec ⦃cα = _⦄ (Exists.choose_spec (hsurj x));
-      uniq' =
-          is_colimit_of-uniq F t hsurj
-            λ x. Exists.choose_spec ⦃cα = _⦄ (Exists.choose_spec (hsurj x));
+          unfold CategoryStruct-comp DFunLike.coe Set.range_factorization Image Image.ι in in_refl;
     }
 
-    -- Recognizing filtered colimits of types. The injectivity condition here is
-    -- slightly easier to check as compared to `is_colimit_of`.
-    unfoldable pub is_colimit_of' {ℓ κ μ} :
-        {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝)
-        ⦃foeJ : IsFilteredOrEmpty 𝒥⦄ (t : Cocone F)
-        (hsurj : (x : t.pt.carrier)
-          → El (∃₂ᵖ λ (i : J) (xi : (F.obj i).carrier). x ≡ᵖ ⟦ (⇓ t.ι).app i ⟧ xi))
-        (hinj : (i : J) (x y : (F.obj i).carrier)
-          → ⟦ (⇓ t.ι).app i ⟧ x ≡ ⟦ (⇓ t.ι).app i ⟧ y
-          → El (∃₂ᵖ λ (k : J) (f : i ⟶⟨ 𝒥 ⟩ k). ⟦ F $₁ f ⟧ x ≡ᵖ ⟦ F $₁ f ⟧ y))
-        → IsColimit t
-    is_colimit_of' ⦃𝒥⦄ F t hsurj hinj = is_colimit_of F t hsurj λ i j xi xj h.
-        let l = IsFiltered.left_to_max 𝒥 i j in
-        let r = IsFiltered.right_to_max 𝒥 i j in
-        obtain
-          (out_ex (
-            hinj (IsFiltered.max 𝒥 i j) (⟦ F $₁ l ⟧ xi) (⟦ F $₁ r ⟧ xj) (
-              simp
-                (NatTrans.naturality_apply ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
-                    ⦃conDFD = TypeCat.Fun.concrete_category⦄ {G = (Functor.const 𝒥 ⌜ U ⌝).obj t.pt},
-                  h,
-                  CategoryTheory.id_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄ {X = _}))))
-          λ k hk. obtain (out_ex hk) λ g hg. in_ex k (
-            in_ex (l ≫ g) (
-              in_ex (r ≫ g) (
-                simp (types_congr_hom ⦃cX = _⦄ ⦃cY = (F.obj k).coded⦄ (Functor.map-comp F l g),
-                    CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                      ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄ {X = _},
-                    types_congr_hom ⦃cX = _⦄ ⦃cY = _⦄ (Functor.map-comp F r g))
-                  hg)))
+    -- the factorization through a mono has the universal property of the image.
+    unfoldable pub is_image : (f : ⟨ α ⟩ ⟶ ⟨ β ⟩) → IsImage (mono_factorization f)
+    is_image f = record { lift = Image.lift; lift_fac' = recode (Image.lift_fac {f = f}) }
 
-    pub mod Rel where
-      mod _ {ℓ κ μ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ U {μ} ⌝)
-          ⦃foeJ : IsFilteredOrEmpty 𝒥⦄ where
-        pub equiv : Lean.Equivalence (Relᵖ F)
-        equiv = record {
-          refl' = λ x. fold (witness₃ x.fst (𝟙⟨ 𝒥 ⟩ x.fst) (𝟙⟨ 𝒥 ⟩ x.fst) refl);
-          symm' = λ _ _ x. obtain₃ («unfold» x) λ k f g h. fold (witness₃ k g f (sym h));
-          trans' = λ x y z x' x''. obtain₃ («unfold» x') λ k f g h.
-              obtain₃ («unfold» x'') λ k' f' g' h'.
-                obtain₃ (IsFilteredOrEmpty.cocone-objs k k') λ _ fl gl _.
-                  obtain₂ (IsFilteredOrEmpty.cocone_maps (g ≫ fl) (f' ≫ gl)) λ m n hn. fold (
-                    witness₃ m (f ≫ fl ≫ n) (g' ≫ gl ≫ n) (
-                      c f (fl ≫ n) x.snd
-                      ∙ ap (λ t. ⟦ F $₁ (fl ≫ n) ⟧ t) h
-                      ∙ sym (c g (fl ≫ n) y.snd)
-                      ∙ ap (λ e. ⟦ F $₁ e ⟧ y.snd)
-                          (sym (Category.assoc g fl n) ∙ hn ∙ Category.assoc f' gl n)
-                      ∙ c f' (gl ≫ n) y.snd
-                      ∙ ap (λ t. ⟦ F $₁ (gl ≫ n) ⟧ t) h'
-                      ∙ sym (c g' (gl ≫ n) z.snd)));
-        }
-          where
-            c : {a b d : J} (p : a ⟶⟨ 𝒥 ⟩ b) (q : b ⟶⟨ 𝒥 ⟩ d) (t : (F.obj a).carrier)
-                → ⟦ F $₁ (p ≫ q) ⟧ t ≡ ⟦ F $₁ q ⟧ (⟦ F $₁ p ⟧ t)
-            c {a} p q t =
-                types_congr_hom ⦃cX = (F.obj a).coded⦄ ⦃cY = _⦄ (Functor.map-comp F p q) t
-                ∙ CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _ t
+    instance pub has_image : (f : ⟨ α ⟩ ⟶ ⟨ β ⟩) → HasImage f
+    has_image f = HasImage.mk record { F = mono_factorization f; is_image = is_image f }
 
-        pub eq-EqvGen-ColimitTypeRel : Relᵖ F ≡ Relation.EqvGenᵖ (Functor.ColimitTypeRelᵖ F)
-        unfolding ◌≤ᵖ◌
-        eq-EqvGen-ColimitTypeRel =
-            let instance cF = Sigma.coded ⦃cβ = λ j. (F.obj j).coded⦄ in
-            fun_ext λ a. fun_ext λ b. propext (EqvGen-ColimitTypeRel_of_Rel F a b,
-              λ k.
-                (Lean.Equivalence.EqvGen-iff equiv).0
-                  (out_all (Relation.EqvGen.mono (dec (enc (of_ColimitTypeRel F))) ⬝ a ⬝ b) k))
+  instance pub has_images_type {ℓ} : HasImages ⌜ U {ℓ} ⌝
+  has_images_type = HasImages.mk λ X Y. has_image ⦃cα = X.coded⦄ ⦃cβ = Y.coded⦄
 
-    mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ where
-      pub colimit-eq_iff_aux {μ} :
-          (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃foeJ : IsFilteredOrEmpty 𝒥⦄ ⦃colF : HasColimit F⦄ {i j : J}
-          {xi : (F.obj i).carrier} {xj : (F.obj j).carrier}
-          → let instance k = Small.ColimitType_of_HasColimit F in
-            ⟦ (⇓ (colimit_cocone F).ι).app i ⟧ xi ≡ ⟦ (⇓ (colimit_cocone F).ι).app j ⟧ xj
-            ↔ Rel F (Sigma.mk i xi) (Sigma.mk j xj)
-      unfolding DFunLike.coe Functor.cocone_types_equiv
-      colimit-eq_iff_aux F {i} {xi} =
-          let c = Functor.ColimitType.coded in
-          let S = Small.ColimitType_of_HasColimit F in
-          let E = equiv_shrink (Functor.ColimitType F) ⦃cα = c⦄ ⦃smallα = S⦄ in
-          iff_by (
-            rw (← Injective.eq_iffᵖ ⦃cβ = c⦄ (Equiv.injective ⦃cβ = c⦄ (Equiv.symm ⦃cα = c⦄ E)),
-              Equiv.symm_apply_apply ⦃cα = c⦄ E (Functor.ι_colimit_type F i xi),
-              Equiv.symm_apply_apply ⦃cα = c⦄, Functor.ι_colimit_type-eq_iffᵖ,
-              Rel.eq-EqvGen-ColimitTypeRel F))
+  instance pub has_image_maps_type {ℓ} : HasImageMaps ⌜ U {ℓ} ⌝
+  unfolding Set Set.range Image Image.ι ◌∈ᵖ◌
+  has_image_maps_type = HasImageMaps.mk λ f.
+      let instance cf = (Arrow.left f).coded in
+      let instance cf' = (Arrow.right f).coded in
+      λ g.
+        let instance cg = (Arrow.left g).coded in
+        let instance cg' = (Arrow.right g).coded in
+        λ st.
+          HasImageMap.transport st (mono_factorization (Arrow.hom f)) (is_image (Arrow.hom g))
+            (↾ λ x.
+              let c = Classical.choose x.1 in
+              (⟦ Arrow.Hom.right st ⟧ x.0,
+                in_ex (⟦ Arrow.Hom.left st ⟧ c) (
+                  in_eq
+                    unfold CategoryStruct-comp DFunLike.coe in
+                      ap (λ h. ⟦ h ⟧ c) (Arrow.Hom.w st)
+                      ∙ ap ⟦ Arrow.Hom.right st ⟧ (out_eq (Classical.choose_spec x.1)))))
+            unfold CategoryStruct-comp DFunLike.coe in refl
 
-      pub IsColimit-eq_iff {μ} :
-          (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃foeJ : IsFilteredOrEmpty 𝒥⦄ {t : Cocone F} (ht : IsColimit t)
-          {i j : J} {xi : (F.obj i).carrier} {xj : (F.obj j).carrier}
-          → ⟦ (⇓ t.ι).app i ⟧ xi ≡ ⟦ (⇓ t.ι).app j ⟧ xj
-            ↔ ∃₃ λ (k : J) (f : i ⟶⟨ 𝒥 ⟩ k) (g : j ⟶⟨ 𝒥 ⟩ k). ⟦ F $₁ f ⟧ xi ≡ ⟦ F $₁ g ⟧ xj
-      unfolding CategoryStruct-comp DFunLike.coe Relᵖ
-      IsColimit-eq_iff F {t} ht {i} {j} {xi} {xj} =
-          let instance ct = t.pt.coded in
-          let hc : HasColimit F =
-            HasColimit.mk' (Nonempty.intro (record { cocone = t; is_colimit = ht })) in
-          let instance sm = Small.ColimitType_of_HasColimit F ⦃colF = hc⦄ in
-          let instance cc = (colimit_cocone F).pt.coded in
-          let c = colimit_cocone_is_colimit F in
-          let e = IsColimit.cocone_point_unique_up_to_iso ht c in
-          let k : (a : J) (x : (F.obj a).carrier)
-              → ⟦ e.hom ⟧ (⟦ (⇓ t.ι).app a ⟧ x) ≡ ⟦ (⇓ (colimit_cocone F).ι).app a ⟧ x =
-            λ a.
-              types_congr_hom ⦃cX = (F.obj a).coded⦄
-                (IsColimit.comp-cocone_point_unique_up_to_iso-hom ht c a) in
-          let a = colimit-eq_iff_aux F ⦃colF = hc⦄ {xi = xi} {xj = xj} in
-          Iff.trans (Iff.symm (Injective.eq_iff (Equiv.injective (Iso.to_equiv e)))) (
-            Iff.trans (λ p. sym (k i xi) ∙ p ∙ k j xj, λ q. k i xi ∙ q ∙ sym (k j xj))
-              (iff_by
-                ⦃b = ∃_encodes
-                  ⦃a = λ k.
-                    ∃_encodes ⦃a = λ _. ∃_encodes ⦃a = λ _. ≡_encodes ⦃c = (F.obj k).coded⦄⦄⦄⦄⦄
-                (eqv a)))
+  mod _ {ℓ} {F : ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝}
+      (hF : (n : ℕ) → Surjective ⟦ F $₁ (hom_of_le (Nat.le-succ n)) ᵒᵖ₁ ⟧) where
+    pub limit_of_surjections_surjective-preimage-exists_preimage :
+        (n : ℕ) (x : (F.obj (n ᵒᵖ₀)).carrier)
+        → El (
+            ∃ᵖ λ (a : (F.obj ((suc n) ᵒᵖ₀)).carrier).
+              ⟦ F $₁ (hom_of_le (Nat.le-succ n)) ᵒᵖ₁ ⟧ a ≡ᵖ x)
+    limit_of_surjections_surjective-preimage-exists_preimage n x =
+        let instance cn = (F.obj (n ᵒᵖ₀)).coded in
+        enc (Surjective.unfold ⦃cα = (F.obj (suc n ᵒᵖ₀)).coded⦄ (hF n) x)
 
-      pub IsColimit-eq_iff' {μ} :
-          ⦃foeJ : IsFilteredOrEmpty 𝒥⦄ {F : 𝒥 ⥤ ⌜ U {μ} ⌝} {t : Cocone F} (ht : IsColimit t) {i : J}
-          (x y : (F.obj i).carrier)
-          → ⟦ (⇓ t.ι).app i ⟧ x ≡ ⟦ (⇓ t.ι).app i ⟧ y
-            ↔ ∃₂ λ (j : J) (f : i ⟶⟨ 𝒥 ⟩ j). ⟦ F $₁ f ⟧ x ≡ ⟦ F $₁ f ⟧ y
-      IsColimit-eq_iff' {F} ht {i} x y =
-          Iff.trans (IsColimit-eq_iff F ht)
-            (λ a. obtain₃ a λ k f g h.
-                let c : k ⟶⟨ 𝒥 ⟩ IsFiltered.coeq f g = IsFiltered.coeq_hom f g in
-                let m : i ⟶⟨ 𝒥 ⟩ IsFiltered.coeq f g = ◌≫◌ f c in
-                witness₂ (IsFiltered.coeq f g) m (
-                  rw
-                    (types_congr_hom ⦃cX = (F.obj i).coded⦄
-                        ⦃cY = (F.obj (IsFiltered.coeq f g)).coded⦄ (Functor.map-comp F f c) x,
-                      CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄ (F $₁ f)
-                        (F $₁ c) x,
-                      h,
-                      ← CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄ (F $₁ g)
-                        (F $₁ c) y,
-                      ← types_congr_hom ⦃cX = (F.obj i).coded⦄
-                        ⦃cY = (F.obj (IsFiltered.coeq f g)).coded⦄ (Functor.map-comp F g c) y,
-                      IsFiltered.coeq_condition f g)),
-              λ a. obtain₂ a λ j f. witness₃ j f f)
+    unfoldable pub limit_of_surjections_surjective-preimage :
+        (F.obj (0 ᵒᵖ₀)).carrier → (n : ℕ) → (F.obj (n ᵒᵖ₀)).carrier
+    limit_of_surjections_surjective-preimage a zero = a
+    limit_of_surjections_surjective-preimage a (suc n') =
+        Exists.choose ⦃cα = (F.obj (record { unop = suc n' })).coded⦄ (
+          limit_of_surjections_surjective-preimage-exists_preimage n'
+            (limit_of_surjections_surjective-preimage a n'))
 
-      pub colimit-eq_iff {μ} :
-          (F : 𝒥 ⥤ ⌜ U {μ} ⌝) ⦃foeJ : IsFilteredOrEmpty 𝒥⦄ ⦃colF : HasColimit F⦄ {i j : J}
-          {xi : (F.obj i).carrier} {xj : (F.obj j).carrier}
-          → ⟦ colimit-ι F i ⟧ xi ≡ ⟦ colimit-ι F j ⟧ xj
-            ↔ ∃₃ λ (k : J) (f : i ⟶⟨ 𝒥 ⟩ k) (g : j ⟶⟨ 𝒥 ⟩ k). ⟦ F $₁ f ⟧ xi ≡ ⟦ F $₁ g ⟧ xj
-      colimit-eq_iff F = grind IsColimit-eq_iff
+    -- Auxiliary lemma.
+    pub Surjective-π-app-zero_of_Surjective-map_aux :
+        Surjective ⟦ (⇓ (limit_cone F).π).app (0 ᵒᵖ₀) ⟧
+    unfolding Functor.sections Set limit_of_surjections_surjective-preimage ◌∈ᵖ◌ ◌≤ᵖ◌
+    Surjective-π-app-zero_of_Surjective-map_aux =
+        Surjective.fold ⦃cα = (limit_cone F).pt.coded⦄ ⦃cβ = C 0⦄ λ a. ∣ ((λ x. P a x.unop,
+            in_all₃ λ j k f. in_eq (K a k.unop j.unop (dec f.out.unop.out.lower.down))),
+          unfold DFunLike.coe in refl) ∣₁
+      where
+        C : (n : ℕ) → Coded (F.obj (n ᵒᵖ₀)).carrier
+        C n = (F.obj (n ᵒᵖ₀)).coded
 
-      pub JointlySurjective-of_IsColimit₂ {μ} :
-          ⦃foeJ : IsFilteredOrEmpty 𝒥⦄ {F : 𝒥 ⥤ ⌜ U {μ} ⌝} {t : Cocone F} (ht : IsColimit t)
-          (x₁ x₂ : t.pt.carrier)
-          → ∃₃ λ (j : J) (x₁' x₂' : (F.obj j).carrier).
-            ⟦ (⇓ t.ι).app j ⟧ x₁' ≡ x₁ × ⟦ (⇓ t.ι).app j ⟧ x₂' ≡ x₂
-      unfolding CategoryStruct-comp DFunLike.coe
-      JointlySurjective-of_IsColimit₂ {t} ht x₁ x₂ =
-          obtain₂ (JointlySurjective-of_IsColimit ht x₁) λ j₁ y₁ h₁. rw (← h₁) (
-            obtain₂ (JointlySurjective-of_IsColimit ht x₂) λ j₂ y₂ h₂. rw (← h₂) (
-              witness₃ (IsFiltered.max 𝒥 j₁ j₂) _ _
-                (ConcreteCategory.congr_hom ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                    (Cocone.w t (IsFiltered.left_to_max 𝒥 j₁ j₂)) y₁,
-                  ConcreteCategory.congr_hom ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                    ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                    (Cocone.w t (IsFiltered.right_to_max 𝒥 j₁ j₂)) y₂)))
+        P : (F.obj (0 ᵒᵖ₀)).carrier → (n : ℕ) → (F.obj (n ᵒᵖ₀)).carrier
+        P = limit_of_surjections_surjective-preimage
+
+        R : (a : (F.obj (0 ᵒᵖ₀)).carrier) (m : ℕ) (h : m ≤ m)
+            → ⟦ F $₁ (hom_of_le h ᵒᵖ₁) ⟧ (P a m) ≡ P a m
+        R a m h =
+            ap (λ g. ⟦ g ⟧ (P a m)) (ap (◌$₁◌ F) refl ∙ Functor.map-id F (m ᵒᵖ₀))
+            ∙ CategoryTheory.id_apply ⦃𝒞 = types⦄ ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+                ⦃conCFC = TypeCat.Fun.concrete_category⦄ _
+
+        S : (a : (F.obj (0 ᵒᵖ₀)).carrier) (m p : ℕ) (h : m ≤ p) (k : m ≤ suc p)
+            → ⟦ F $₁ (hom_of_le k ᵒᵖ₁) ⟧ (P a (suc p)) ≡ ⟦ F $₁ (hom_of_le h ᵒᵖ₁) ⟧ (P a p)
+        S a m p h k =
+            let instance c = C p in
+            ap (λ g. ⟦ g ⟧ (P a (suc p)))
+              (ap (◌$₁◌ F) (
+                  let e : hom_of_le k ᵒᵖ₁ ≡ hom_of_le (Nat.le-succ p) ᵒᵖ₁ ≫ hom_of_le h ᵒᵖ₁ =
+                    refl in
+                  e)
+                ∙ Functor.map-comp F _ _)
+            ∙ CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+                ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _ _
+            ∙ ap (λ y. ⟦ F $₁ (hom_of_le h ᵒᵖ₁) ⟧ y)
+                (out_eq (
+                  Exists.choose_spec ⦃cα = C (suc p)⦄
+                    (enc (Surjective.unfold ⦃cα = C (suc p)⦄ (hF p) (P a p)))))
+
+        K : (a : (F.obj (0 ᵒᵖ₀)).carrier) (m n : ℕ) (h : m ≤ n)
+            → ⟦ F $₁ (hom_of_le h ᵒᵖ₁) ⟧ (P a n) ≡ P a m
+        K a m n h =
+            Nat.Le.rec ⦃m_motive = λ _ _. ≡_mere ⦃c = C m⦄⦄ (R a m _)
+              (λ p q ih. S a m p q.out _ ∙ ih) (dec h)
+
+  -- Given surjections ⋯ ⟶ Xₙ₊₁ ⟶ Xₙ ⟶ ⋯ ⟶ X₀, the projection map lim Xₙ ⟶ X₀ is surjective.
+  pub Surjective-π-app-zero_of_Surjective-map {ℓ} :
+      {F : ⌜ ℕ ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {ℓ} ⌝} {c : Cone F} (hc : IsLimit c)
+      (hF : (n : ℕ) → Surjective ⟦ F $₁ (hom_of_le (Nat.le-succ n)) ᵒᵖ₁ ⟧)
+      → Surjective ⟦ (⇓ c.π).app (0 ᵒᵖ₀) ⟧
+  unfolding IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism IsLimit.unique_up_to_iso
+      limit_cone_is_limit
+  Surjective-π-app-zero_of_Surjective-map {F} {c} hc hF =
+      unfold DFunLike.coe in
+      let L = (limit_cone F).pt in
+      let i = IsLimit.cone_point_unique_up_to_iso hc (limit_cone_is_limit F) in
+      Surjective.comp ⦃cα = c.pt.coded⦄ ⦃cβ = L.coded⦄
+        ⦃cγ = (F.obj ((Nat.has_of_nat 0).of_nat ᵒᵖ₀)).coded⦄ {f = ⟦ i.hom ⟧}
+        (Surjective-π-app-zero_of_Surjective-map_aux hF)
+        (simp (← Epi.iff_Surjective) (strong_epi_of_is_iso i.hom ⦃isof = Iso.is_iso_hom i⦄).epi)
+
+pub from Types.Image use wrap-cast as Types-Image-wrap-cast, unwrap-cast as Types-Image-unwrap-cast
+unfoldable pub from Types.Image use coded as Types-Image-coded
+pub from Types.Image use inhabited as Types-Image-inhabited
+pub from Types use
+    mono_image_ι as Types-mono_image_ι, has_image as Types-has_image,
+    has_images_type as Types-has_images_type, has_image_maps_type as Types-has_image_maps_type

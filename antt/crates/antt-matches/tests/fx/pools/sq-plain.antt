@@ -1,16 +1,22 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-sq : S¹ → S¹ → C → ℕ
-sq base base (pt n) = suc n
-sq base base (node c) = sq base base c
-sq base base (seg n j) = suc n
-sq base (loop l) (pt n) = suc n
-sq base (loop l) (node c) = sq base (loop l) c
-sq base (loop l) (seg n j) = suc n
-sq (loop k) base (pt n) = suc n
-sq (loop k) base (node c) = sq (loop k) base c
-sq (loop k) base (seg n j) = suc n
-sq (loop k) (loop l) (pt n) = suc n
-sq (loop k) (loop l) (node c) = sq (loop k) (loop l) c
-sq (loop k) (loop l) (seg n j) = suc n
+sq : S¹ → Su → C → ℕ
+sq base no (pt n) = suc n
+sq base no (node c) = sq base no c
+sq base no (seg n j) = suc n
+sq base so (pt n) = suc n
+sq base so (node c) = sq base so c
+sq base so (seg n j) = suc n
+sq base (me a l) (pt n) = suc n
+sq base (me a l) (node c) = sq base (me a l) c
+sq base (me a l) (seg n j) = suc n
+sq (loop k) no (pt n) = suc n
+sq (loop k) no (node c) = sq (loop k) no c
+sq (loop k) no (seg n j) = suc n
+sq (loop k) so (pt n) = suc n
+sq (loop k) so (node c) = sq (loop k) so c
+sq (loop k) so (seg n j) = suc n
+sq (loop k) (me a l) (pt n) = suc n
+sq (loop k) (me a l) (node c) = sq (loop k) (me a l) c
+sq (loop k) (me a l) (seg n j) = suc n

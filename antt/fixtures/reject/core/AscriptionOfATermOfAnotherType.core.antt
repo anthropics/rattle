@@ -1,13 +1,11 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `the A t` infers A once t checks against A: "the standard bidirectional recipe" (docs/kernel/core.md, "Raw syntax").
--- Type 0 is no element of Two. The ascription's own type is the one asked for, so nothing else refuses it.
--- Twin: accept/core/AscriptionOfATermOfAnotherTypeTwin.
+-- White space is required after the dot that ends a binder's names (crates/antt-text/src/lib.rs,
+-- "λ x y. t"). With a bracket tight after it the dot is neither a binder's nor a projection's.
 
-data Two : Type 0 where
-  a : Two
-  b : Two
+N : Type 1
+N = Type 0
 
-bad : Two
-bad = the Two (Type 0)
+q : N → N
+q = λ p.(p)

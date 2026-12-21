@@ -1,206 +1,238 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Results of integer operations on lanes.
-use X86.Arith.Lanes.{
-  leadingZeros, mapLanes, reverseLanes, saturateSigned, saturateUnsigned, zipLanes,
-}
-use X86.Arith.Scalar.{PlainShift-op, ShiftOp-apply, Sign-product, Sign-toInt, negateIf}
+-- Results, flags and conditions of integer operations.
+use X86.Arith.Lanes.{leadingZeros, trailingZeros}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareInt, ◌<ᵇ◌}
-use X86.Base.Size.{Size, bits as Size-bits}
+use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
+use X86.Base.Size.{Size}
 use X86.Init.{
-  Bool, Int, Nat, [], addBits, addInt, addNat, divNat, eqBits, false, max, min, modNat, mulBits,
-  mulInt, mulNat, subBits, subInt, subNat, true, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌*◌,
-  ◌+++◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌^^^◌, ◌^◌, ◌|||◌, ◌∷◌,
+  Bool, Int, Nat, addBits, addNat, eqBits, eqBool, eqNat, false, min, modNat, mulBits, mulNat,
+  subBits, subNat, true, !◌, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌&&◌, ◌*◌, ◌+++◌, ◌+◌, ◌-◌,
+  ◌<<<◌, ◌==◌, ◌>>>◌, ◌^^^◌, ◌|||◌, ◌||◌,
 }
+use X86.State.Control.{Flag, Flags}
+use X86.Std.BitVec
 use X86.Std.List
-use X86.Syntax.General.{PlainShift, Sign}
-use X86.Syntax.General.Sign.{signed, unsigned}
-use X86.Syntax.Simd.{
-  BitSum, IntPredicate, LogicOp, MaskOp, Narrowing, Overflow, PackedOp, PackedUnaryOp, PairwiseOp,
-  PmaddOp, SlidingSumOp,
+use X86.Std.Nat
+use X86.Syntax.General.{
+  Adjusted, AdxOp, AluOp, BlsOp, BtOp, CarryOp, Direction, LoopOp, PlainShift, ShiftOp, Sign,
+  SourceCond, UnaryOp,
 }
-use X86.Syntax.Simd.IntPredicate.{
-  above, aboveOrEqual, always, below, belowOrEqual, disjoint, equal, greater, greaterOrEqual, less,
-  lessOrEqual, never, notEqual, overlap,
+use X86.Syntax.General.AdxOp.{adcx, adox}
+use X86.Syntax.General.AluOp.{add, and, or, sub, xor}
+use X86.Syntax.General.BlsOp.{blsi, blsmsk, blsr}
+use X86.Syntax.General.BtOp.{btc, btr, bts}
+use X86.Syntax.General.CarryOp.{adc, sbb}
+use X86.Syntax.General.LoopOp.{loop, loope, loopne}
+use X86.Syntax.General.PlainShift.{sar, shl, shr}
+use X86.Syntax.General.ShiftOp.{rol, ror, sar, shl, shr}
+use X86.Syntax.General.SourceCond.{always, cond, never}
+use X86.Syntax.General.UnaryOp.{dec, inc, neg}
+use X86.Syntax.Operand.{Cond, Half}
+use X86.Syntax.Operand.Cond.{
+  above, aboveOrEqual, below, belowOrEqual, equal, greater, greaterOrEqual, less, lessOrEqual,
+  negative, noOverflow, nonNegative, notEqual, overflow, parityEven, parityOdd,
 }
-use X86.Syntax.Simd.LogicOp.{and, andn, or, xor}
-use X86.Syntax.Simd.MaskOp.{kadd, kand, kandn, kor, kxnor, kxor}
-use X86.Syntax.Simd.Narrowing.{saturate, truncate}
-use X86.Syntax.Simd.PackedOp.{
-  padd, padds, pand, pandn, pavg, pmax, pmin, pmuldq, pmulh, pmulhrs, pmull, por, psign, psub,
-  psubs, pxor, shiftv,
+
+unfoldable pub AluOp-apply : {n : Nat} (a b : Bits n) → AluOp → Bits n
+AluOp-apply a b add = a + b
+AluOp-apply a b sub = a - b
+AluOp-apply a b and = a &&& b
+AluOp-apply a b or = a ||| b
+AluOp-apply a b xor = a ^^^ b
+
+unfoldable pub CarryOp-apply : {n : Nat} (carry : Bool) (a b : Bits n) → CarryOp → Bits n
+CarryOp-apply {n} carry a b adc = a + b + Bits.ofBool n carry
+CarryOp-apply {n} carry a b sbb = a - b - Bits.ofBool n carry
+
+unfoldable pub UnaryOp-apply : {n : Nat} (a : Bits n) → UnaryOp → Bits n
+UnaryOp-apply {n} a inc = a + 1 # n
+UnaryOp-apply {n} a dec = a - 1 # n
+UnaryOp-apply a neg = BitVec.neg a
+
+unfoldable pub Adjusted-apply : {n : Nat} (a correction : Bits n) → Adjusted → Bits n
+Adjusted-apply a correction Adjusted.sum = a + correction
+Adjusted-apply a correction Adjusted.difference = a - correction
+
+-- How many low bits of a shift count are used.
+unfoldable pub countBits : Size → Nat
+countBits Size.b64 = 6
+countBits _ = 5
+
+unfoldable pub ShiftOp-apply : {n : Nat} (a : Bits n) (k : Nat) → ShiftOp → Bits n
+ShiftOp-apply {n} a k shl = a <<< min k n
+ShiftOp-apply a k shr = a >>> k
+ShiftOp-apply a k sar = Bits.sshiftRight a k
+ShiftOp-apply {n} a k rol = (a <<< (k % n)) ||| (a >>> (n - k % n))
+ShiftOp-apply {n} a k ror = (a >>> (k % n)) ||| (a <<< (n - k % n))
+
+unfoldable pub PlainShift-op : PlainShift → ShiftOp
+PlainShift-op shl = shl
+PlainShift-op shr = shr
+PlainShift-op sar = sar
+
+module _ {n : Nat} (a x : Bits n) (k : Nat) where
+  unfoldable pub ShiftOp-carry : ShiftOp → Bool
+  ShiftOp-carry shl = k ≤ᵇ n && Bits.bit a (n - k)
+  ShiftOp-carry shr = Bits.bit a (k - 1)
+  ShiftOp-carry sar = Bits.bit a (min (k - 1) (n - 1))
+  ShiftOp-carry rol = Bits.bit x 0
+  ShiftOp-carry ror = Bits.msb x
+
+unfoldable pub Direction-pick : {α : Type 0} (left right : α) → Direction → α
+Direction-pick left right Direction.left = left
+Direction-pick left right Direction.right = right
+
+unfoldable pub Sign-pick : {α : Type 0} (unsigned signed : α) → Sign → α
+Sign-pick unsigned signed Sign.unsigned = unsigned
+Sign-pick unsigned signed Sign.signed = signed
+
+unfoldable pub Half-pick : {α : Type 0} (low high : α) → Half → α
+Half-pick low high Half.low = low
+Half-pick low high Half.high = high
+
+unfoldable pub Adjusted-pick : {α : Type 0} (sum difference : α) → Adjusted → α
+Adjusted-pick sum difference Adjusted.sum = sum
+Adjusted-pick sum difference Adjusted.difference = difference
+
+-- The carry rotates as the top bit of a wider word.
+unfoldable pub Direction-rotateWithCarry :
+    {n : Nat} (carry : Bool) (a : Bits n) (k : Nat) → Direction → Bits (1 + n)
+Direction-rotateWithCarry carry a k Direction.left = ShiftOp-apply (Bits.ofBool 1 carry +++ a) k rol
+Direction-rotateWithCarry carry a k Direction.right =
+    ShiftOp-apply (Bits.ofBool 1 carry +++ a) k ror
+
+-- Shift `a` by `k ≤ n`, filling from `b`.
+unfoldable pub Direction-shiftIn : {n : Nat} (a b : Bits n) (k : Nat) → Direction → Bits n
+Direction-shiftIn {n} a b k Direction.left = Bits.slice (a +++ b) (n - k) n
+Direction-shiftIn {n} a b k Direction.right = Bits.slice (b +++ a) k n
+
+unfoldable pub Direction-lastOut : {n : Nat} (a : Bits n) (k : Nat) → Direction → Bool
+Direction-lastOut {n} a k Direction.left = Bits.bit a (n - k)
+Direction-lastOut a k Direction.right = Bits.bit a (k - 1)
+
+unfoldable pub Sign-extend : {n : Nat} (m : Nat) (x : Bits n) → Sign → Bits m
+Sign-extend m x Sign.unsigned = Bits.zext m x
+Sign-extend m x Sign.signed = Bits.sext m x
+
+unfoldable pub Sign-toInt : {n : Nat} (x : Bits n) → Sign → Int
+Sign-toInt x Sign.unsigned = Int.ofNat (Bits.toNat x)
+Sign-toInt x Sign.signed = Bits.toInt x
+
+unfoldable pub Sign-negative : {n : Nat} (x : Bits n) → Sign → Bool
+Sign-negative x Sign.unsigned = false
+Sign-negative x Sign.signed = Bits.msb x
+
+-- `x` does not fit in `m` bits.
+unfoldable pub Sign-overflows : {n : Nat} (sign : Sign) (m : Nat) (x : Bits n) → Bool
+Sign-overflows {n} sign m x = Sign-extend n (Bits.zext m x) sign != x
+
+unfoldable pub Sign-product : {n : Nat} (sign : Sign) (a b : Bits n) → Bits (2 * n)
+Sign-product {n} sign a b = Sign-extend (2 * n) a sign * Sign-extend (2 * n) b sign
+
+unfoldable pub negateIf : {n : Nat} (b : Bool) (x : Bits n) → Bits n
+negateIf b x = if b then BitVec.neg x else x
+
+unfoldable pub Sign-magnitude : {n : Nat} (sign : Sign) (m : Nat) (x : Bits n) → Bits m
+Sign-magnitude sign m x = negateIf (Sign-negative x sign) (Sign-extend m x sign)
+
+-- PF is the even parity of bits 0 to 7.
+unfoldable pub resultFlags : {n : Nat} (x : Bits n) (f : Flags) → Flags
+resultFlags {n} x f = record f {
+  zf = x == 0 # n;
+  sf = Bits.msb x;
+  pf = List.length (List.filter (Bits.bit x) (List.range 8)) % 2 == 0;
 }
-use X86.Syntax.Simd.PackedUnaryOp.{pabs, vbitrev, vplzcnt, vpopcnt}
-use X86.Syntax.Simd.PairwiseOp.{phaddd, phaddsw, phaddw, phsubd, phsubsw, phsubw}
 
-unfoldable pub Sign-saturate : (n : Nat) (v : Int) → Sign → Bits n
-Sign-saturate n v unsigned = saturateUnsigned n v
-Sign-saturate n v signed = saturateSigned n v
+-- Flags after `x = a + b`, with or without a carry in.
+unfoldable pub addFlags : {n : Nat} (a b x : Bits n) (f : Flags) → Flags
+addFlags a b x f = record (resultFlags x f) {
+  cf = Bits.msb ((a &&& b) ||| ((a ||| b) &&& ~~~ x));
+  af = Bits.bit (a ^^^ b ^^^ x) 4;
+  of = Bits.msb ((a ^^^ x) &&& (b ^^^ x));
+}
 
-unfoldable pub Narrowing-apply : {n : Nat} (w : Nat) (x : Bits n) → Narrowing → Bits w
-Narrowing-apply w x truncate = Bits.zext w x
-Narrowing-apply w x (saturate signed) = saturateSigned w (Bits.toInt x)
-Narrowing-apply w x (saturate unsigned) = saturateUnsigned w (Int.ofNat (Bits.toNat x))
+-- Flags after `x = a - b`, with or without a borrow in.
+unfoldable pub subFlags : {n : Nat} (a b x : Bits n) (f : Flags) → Flags
+subFlags a b x f = record (resultFlags x f) {
+  cf = Bits.msb ((~~~ a &&& b) ||| ((~~~ a ||| b) &&& x));
+  af = Bits.bit (a ^^^ b ^^^ x) 4;
+  of = Bits.msb ((a ^^^ b) &&& (a ^^^ x));
+}
 
-unfoldable pub PackedOp-apply : {n : Nat} (a b : Bits n) → PackedOp → Bits n
-PackedOp-apply a b padd = a + b
-PackedOp-apply a b psub = a - b
-PackedOp-apply a b pand = a &&& b
-PackedOp-apply a b pandn = ~~~ a &&& b
-PackedOp-apply a b por = a ||| b
-PackedOp-apply a b pxor = a ^^^ b
-PackedOp-apply {n} a b pavg = Bits.ofNat n ((Bits.toNat a + Bits.toNat b + 1) / 2)
-PackedOp-apply a b pmull = a * b
-PackedOp-apply {n} a b (padds sign) = Sign-saturate n (Sign-toInt a sign + Sign-toInt b sign) sign
-PackedOp-apply {n} a b (psubs sign) = Sign-saturate n (Sign-toInt a sign - Sign-toInt b sign) sign
-PackedOp-apply a b (pmin sign) = if Sign-toInt a sign <ᵇ Sign-toInt b sign then a else b
-PackedOp-apply a b (pmax sign) = if Sign-toInt a sign <ᵇ Sign-toInt b sign then b else a
-PackedOp-apply {n} a b (pmulh sign) = Bits.slice (Sign-product sign a b) n n
-PackedOp-apply {n} a b pmulhrs =
-    Bits.slice (Sign-product signed a b + Bits.ofNat (2 * n) (2 ^ (n - 2))) (n - 1) n
-PackedOp-apply {n} a b (pmuldq sign) =
-    Bits.zext n (Sign-product sign (Bits.zext (n / 2) a) (Bits.zext (n / 2) b))
-PackedOp-apply {n} a b psign = if b == 0 # n then 0 # n else negateIf (Bits.msb b) a
-PackedOp-apply a b (shiftv op) = ShiftOp-apply a (Bits.toNat b) op
+abbrev pub compareFlags : {n : Nat} (a b : Bits n) → Flags → Flags
+compareFlags a b = subFlags a b (a - b)
 
-unfoldable pub LogicOp-packedOp : LogicOp → PackedOp
-LogicOp-packedOp and = pand
-LogicOp-packedOp andn = pandn
-LogicOp-packedOp or = por
-LogicOp-packedOp xor = pxor
+unfoldable pub CarryOp-flags : {n : Nat} (a b x : Bits n) (f : Flags) → CarryOp → Flags
+CarryOp-flags a b x f adc = addFlags a b x f
+CarryOp-flags a b x f sbb = subFlags a b x f
 
-unfoldable pub PackedUnaryOp-apply : {n : Nat} (a : Bits n) → PackedUnaryOp → Bits n
-PackedUnaryOp-apply a pabs = negateIf (Bits.msb a) a
-PackedUnaryOp-apply {n} a vplzcnt = Bits.ofNat n (leadingZeros a)
-PackedUnaryOp-apply {n} a vpopcnt = Bits.ofNat n (List.length (Bits.onePositions a))
-PackedUnaryOp-apply a vbitrev = reverseLanes 1 a
+unfoldable pub AdxOp-read : (f : Flags) → AdxOp → Bool
+AdxOp-read f adcx = f.cf
+AdxOp-read f adox = f.of
 
-unfoldable pub PairwiseOp-op : PairwiseOp → PackedOp
-PairwiseOp-op phaddw = padd
-PairwiseOp-op phaddd = padd
-PairwiseOp-op phsubw = psub
-PairwiseOp-op phsubd = psub
-PairwiseOp-op phaddsw = padds signed
-PairwiseOp-op phsubsw = psubs signed
+unfoldable pub AdxOp-flag : AdxOp → Flag
+AdxOp-flag adcx = Flag.cf
+AdxOp-flag adox = Flag.of
 
--- `f` on each pair of neighbouring lanes of `a`, then of `b`.
-unfoldable pub pairwise : {n : Nat} (w : Nat) (f : Bits w → Bits w → Bits w) (a b : Bits n) → Bits n
-pairwise {n} w f a b =
-    Bits.ofLanes n w λ i. f (Bits.lane (b +++ a) w (2 * i)) (Bits.lane (b +++ a) w (2 * i + 1))
+unfoldable pub UnaryOp-flags : {n : Nat} (a x : Bits n) (f : Flags) → UnaryOp → Flags
+UnaryOp-flags {n} a x f inc = record (addFlags a (1 # n) x f) { cf = f.cf }
+UnaryOp-flags {n} a x f dec = record (subFlags a (1 # n) x f) { cf = f.cf }
+UnaryOp-flags {n} a x f neg = subFlags (0 # n) a x f
 
-unfoldable pub sumLanes : {n : Nat} (w : Nat) (f : Bits w → Bits w → Int) (a b : Bits n) → Int
-sumLanes {n} w f a b =
-    List.foldl (λ total i. total + f (Bits.lane a w i) (Bits.lane b w i)) (Int.ofNat 0)
-      (List.range (n / w))
+unfoldable pub Cond-holds : (f : Flags) → Cond → Bool
+Cond-holds f overflow = f.of
+Cond-holds f noOverflow = ! f.of
+Cond-holds f below = f.cf
+Cond-holds f aboveOrEqual = ! f.cf
+Cond-holds f equal = f.zf
+Cond-holds f notEqual = ! f.zf
+Cond-holds f belowOrEqual = f.cf || f.zf
+Cond-holds f above = ! (f.cf || f.zf)
+Cond-holds f negative = f.sf
+Cond-holds f nonNegative = ! f.sf
+Cond-holds f parityEven = f.pf
+Cond-holds f parityOdd = ! f.pf
+Cond-holds f less = f.sf != f.of
+Cond-holds f greaterOrEqual = f.sf == f.of
+Cond-holds f lessOrEqual = f.zf || f.sf != f.of
+Cond-holds f greater = ! f.zf && f.sf == f.of
 
-unfoldable pub dotProduct : {n : Nat} (w : Nat) (left right : Sign) (a b : Bits n) → Int
-dotProduct w left right a b = sumLanes w (λ x y. Sign-toInt x left * Sign-toInt y right) a b
+unfoldable pub SourceCond-holds : (f : Flags) → SourceCond → Bool
+SourceCond-holds f always = true
+SourceCond-holds f never = false
+SourceCond-holds f (cond c) = Cond-holds f c
 
--- The sum of the absolute differences of unsigned bytes.
-unfoldable pub byteDistance : {n : Nat} (w : Nat) (a b : Bits n) → Bits w
-byteDistance w a b = Bits.ofInt w (
-    sumLanes 8
-      (λ x y. Int.ofNat (max (Bits.toNat x) (Bits.toNat y) - min (Bits.toNat x) (Bits.toNat y))) a
-      b)
+unfoldable pub LoopOp-continues : (f : Flags) → LoopOp → Bool
+LoopOp-continues f loop = true
+LoopOp-continues f loope = f.zf
+LoopOp-continues f loopne = ! f.zf
 
-unfoldable pub PmaddOp-apply : {n : Nat} (a b : Bits n) → PmaddOp → Bits n
-PmaddOp-apply {n} a b PmaddOp.pmaddwd = Bits.ofInt n (dotProduct 16 signed signed a b)
-PmaddOp-apply {n} a b PmaddOp.pmaddubsw = saturateSigned n (dotProduct 8 unsigned signed a b)
+-- How many bits come before the first set bit, counting from this end.
+unfoldable pub Half-zeros : {n : Nat} (x : Bits n) → Half → Nat
+Half-zeros x Half.low = trailingZeros x
+Half-zeros x Half.high = leadingZeros x
 
--- The 128-bit block numbered `block`. MPSADBW has three control bits for even blocks and three
--- for odd ones.
-unfoldable pub SlidingSumOp-apply :
-    (control : Bits 8) (block : Nat) (a b : Bits 128) → SlidingSumOp → Bits 128
-SlidingSumOp-apply control block a b SlidingSumOp.mpsadbw =
-    let select = Bits.slice control (3 * (block % 2)) 3 in
-    let fixed = Bits.lane b 32 (Bits.field select 0 2) in
-    Bits.ofLanes 128 16
-      λ i. byteDistance 16 (Bits.slice a (32 * Bits.field select 2 1 + 8 * i) 32) fixed
-SlidingSumOp-apply control block a b SlidingSumOp.vdbpsadbw =
-    let shuffled = Bits.ofLanes 128 32 λ i. Bits.lane b 32 (Bits.field control (2 * i) 2) in
-    Bits.ofLanes 128 16 λ i.
-      byteDistance 16 (Bits.lane a 32 (i / 2)) (Bits.slice shuffled (64 * (i / 4) + 8 * (i % 4)) 32)
+unfoldable pub BlsOp-apply : {n : Nat} (x : Bits n) → BlsOp → Bits n
+BlsOp-apply x blsi = x &&& BitVec.neg x
+BlsOp-apply {n} x blsmsk = x ^^^ (x - 1 # n)
+BlsOp-apply {n} x blsr = x &&& (x - 1 # n)
 
--- A product is unsigned only if both factors are.
-unfoldable pub Sign-times : Sign → Sign → Sign
-Sign-times unsigned right = right
-Sign-times signed _ = signed
+unfoldable pub BlsOp-carry : {n : Nat} (x : Bits n) → BlsOp → Bool
+BlsOp-carry {n} x blsi = x != 0 # n
+BlsOp-carry {n} x blsmsk = x == 0 # n
+BlsOp-carry {n} x blsr = x == 0 # n
 
-unfoldable pub Overflow-add : {n : Nat} (sign : Sign) (a : Bits n) (v : Int) → Overflow → Bits n
-Overflow-add {n} sign a v Overflow.wrap = a + Bits.ofInt n v
-Overflow-add {n} sign a v Overflow.saturate = Sign-saturate n (Sign-toInt a sign + v) sign
+unfoldable pub lowBits : {n : Nat} (x : Bits n) (count : Nat) → Bits n
+lowBits {n} x count = Bits.zext n (Bits.zext count x)
 
-unfoldable pub product52 : (a b : Bits 64) → Bits 104
-product52 a b = Sign-product unsigned (Bits.zext 52 a) (Bits.zext 52 b)
+unfoldable pub BtOp-apply : {n : Nat} (a : Bits n) (k : Nat) → BtOp → Bits n
+BtOp-apply a k bts = Bits.setBit a k true
+BtOp-apply a k btr = Bits.setBit a k false
+BtOp-apply a k btc = Bits.setBit a k (! Bits.bit a k)
 
-unfoldable pub BitSum-apply : {n : Nat} (a b : Bits n) → BitSum → Bits n
-BitSum-apply a b BitSum.or = a ||| b
-BitSum-apply a b BitSum.xor = a ^^^ b
-
--- Rows are 16-bit lanes. The set bits of a left row pick the right rows to add.
-unfoldable pub BitSum-multiplyAdd : (sum : BitSum) (old left right : Bits 256) → Bits 256
-BitSum-multiplyAdd sum old left right =
-    zipLanes 16
-      (λ row picks.
-        List.foldl (λ total k. BitSum-apply total (Bits.lane right 16 k) sum) row
-          (Bits.onePositions picks))
-      old left
-
--- The smallest unsigned word, then the first position that holds it.
-unfoldable pub minimumWord : (x : Bits 128) → Bits 128
-minimumWord x =
-    let better : Nat → Nat → Nat =
-      λ best i. if Bits.ult (Bits.lane x 16 i) (Bits.lane x 16 best) then i else best in
-    let best = List.foldl better 0 (List.range 8) in
-    Bits.ofList 128 [ Bits.lane x 16 best, Bits.ofNat 16 best ]
-
-unfoldable pub shiftLanes : {n : Nat} (shift : PlainShift) (lane : Size) (x count : Bits n) → Bits n
-shiftLanes shift lane x count =
-    mapLanes (Size-bits lane) (λ a. ShiftOp-apply a (Bits.field count 0 64) (PlainShift-op shift)) x
-
-unfoldable pub MaskOp-apply : {n : Nat} (a b : Bits n) → MaskOp → Bits n
-MaskOp-apply a b kadd = a + b
-MaskOp-apply a b kand = a &&& b
-MaskOp-apply a b kandn = ~~~ a &&& b
-MaskOp-apply a b kor = a ||| b
-MaskOp-apply a b kxnor = ~~~ (a ^^^ b)
-MaskOp-apply a b kxor = a ^^^ b
-
-unfoldable pub IntPredicate-holds : {n : Nat} (a b : Bits n) → IntPredicate → Bool
-IntPredicate-holds a b equal = a == b
-IntPredicate-holds a b notEqual = a != b
-IntPredicate-holds a b less = Bits.slt a b
-IntPredicate-holds a b lessOrEqual = Bits.sle a b
-IntPredicate-holds a b greater = Bits.slt b a
-IntPredicate-holds a b greaterOrEqual = Bits.sle b a
-IntPredicate-holds a b below = Bits.ult a b
-IntPredicate-holds a b belowOrEqual = Bits.ule a b
-IntPredicate-holds a b above = Bits.ult b a
-IntPredicate-holds a b aboveOrEqual = Bits.ule b a
-IntPredicate-holds a b never = false
-IntPredicate-holds a b always = true
-IntPredicate-holds {n} a b overlap = a &&& b != 0 # n
-IntPredicate-holds {n} a b disjoint = a &&& b == 0 # n
-
-unfoldable pub filled : (w : Nat) (b : Bool) → Bits w
-filled w b = if b then Bits.allOnes w else 0 # w
-
--- Bit `i` is `bit i` for `i` below `count`, and zero above.
-unfoldable pub gatherBits : (m count : Nat) (bit : Nat → Bool) → Bits m
-gatherBits m count bit = Bits.ofFlags m (List.map (λ i. (i, bit i)) (List.range count))
-
--- The top bit of each lane.
-unfoldable pub signBits : {n : Nat} (w : Nat) (x : Bits n) → Bits 64
-signBits {n} w x = gatherBits 64 (n / w) λ i. Bits.msb (Bits.lane x w i)
-
--- Each lane lists the lower lanes equal to it.
-unfoldable pub conflicts : {n : Nat} (w : Nat) (x : Bits n) → Bits n
-conflicts {n} w x = Bits.ofLanes n w λ i. gatherBits w i λ j. Bits.lane x w j == Bits.lane x w i
-
--- The lanes of `x` that equal some lane of `y`.
-unfoldable pub occursIn : {n : Nat} (w : Nat) (x y : Bits n) → Bits 64
-occursIn {n} w x y =
-    gatherBits 64 (n / w) λ i. List.any (List.range (n / w)) λ j. Bits.lane x w i == Bits.lane y w j
+unfoldable pub Half-firstSet : {n : Nat} (x : Bits n) → Half → Nat
+Half-firstSet x Half.low = trailingZeros x
+Half-firstSet x Half.high = Nat.log2 (Bits.toNat x)

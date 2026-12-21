@@ -1,107 +1,72 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A refusal that was kept says what a fresh check says. The fixtures that are refused are checked as whole libraries, over an empty cache and again; and each module
-//! whose refusals were kept is held to that first check, and some to a check of the module alone, with no cache: so the words do not go by what else the session holds.
+//! Cost guard: beside a hole the blanks that dropped tries of a look-up have split stay listed, and the end of each later clause
+//! looks for laws only among those that its own text has split. Nor does it look again at calls that have met over a hole.
 
-mod common;
+use antt_elab::session::{Status, check_file};
 
-#[path = "common/seen.rs"]
-mod seen;
+fn cases_after_a_long_look_up(cases: usize) -> String {
+    let names = Vec::from_iter((0..cases).map(|k| format!("k{k}"))).join(" ");
+    let long = "(dbl ".repeat(11) + "(s z)" + &")".repeat(11);
+    format!(
+        "data N : Type 0 where\n  z : N\n  s : N → N\n\
+         record S : Type 0 where\n  a : N\n  b : N\n\
+         record D (a b c : N) : Type 0 where\n  v : N\n\
+         instance d0 : D z z z\nd0 = record {{ v = z }}\n\
+         instance ds : {{n : N}} ⦃q : D n z z⦄ → D (s n) z z\nds = record {{ v = z }}\n\
+         instance dx : {{p : S}} → D p.a (s z) p.b\ndx = record {{ v = z }}\n\
+         abbrev dbl : N → N\ndbl z = z\ndbl (s n) = s (s (dbl n))\n\
+         get : (a : N) ⦃d : D a z z⦄ → N\nget a = a\n\
+         data K : Type 0 where\n  {names} : K\n\
+         f : K → N\nf k0 = ?\nf k1 = get {long}\nf _ = z\n"
+    )
+}
 
-use antt_elab::session::{DeclReport, ModuleReport, RecordUse, Status};
-
-/// All of what was not admitted, but how it came and how long it took.
-fn amiss(m: &ModuleReport) -> Vec<String> {
-    let amiss =
-        |d: &&DeclReport| !matches!(d.status, Status::Admitted | Status::Axiom) && !d.assumed;
-    (m.decls.iter().filter(amiss).cloned())
-        .map(|mut d| {
-            (d.counters.elab_micros, d.counters.kernel_micros) = (0, 0);
-            (d.reused, d.record) = (false, RecordUse::NotAsked);
-            format!("{d:?}")
-        })
-        .collect()
+fn a_hole_in_each_case(cases: usize) -> String {
+    let names = Vec::from_iter((0..cases).map(|k| format!("k{k}")));
+    let spec = Vec::from_iter((0..40).map(|k| format!("P (g {k} a c)"))).join(" × ");
+    let case = |k| format!("f P {k} = with P ? (λ p. p)\n");
+    format!(
+        "data N : Type 0 where\n  z : N\n  s : N → N\n\
+         abbrev g : N → N → N → N\ng k a c = a\n\
+         abbrev Spec : (N → Type 0) → N → N → Type 0\nSpec P a c = {spec}\n\
+         with : (P : N → Type 0) (c : N) {{x : N}} → (Spec P x c → Spec P 1 c) → N\nwith P c p = z\n\
+         data K : Type 0 where\n  {} : K\n\
+         f : (P : N → Type 0) → K → N\n{}",
+        names.join(" "),
+        String::from_iter(names.iter().map(case)),
+    )
 }
 
 #[test]
-fn kept_refusals_say_what_a_fresh_check_says() {
-    let root = seen::antt_root().join("fixtures/surface");
-    let cache = std::env::temp_dir().join(format!("antt-kept-refusals-{}", std::process::id()));
-    let kept = antt_terms::with_large_stack(move |stack| {
-        let mut kept = 0;
-        for (name, holes) in [("reject", false), ("report", false), ("report", true)] {
-            let file = root.join(name).join(antt_elab::project::PROJECT_FILE);
-            let project = antt_elab::project::Project::read(&file).expect("a project file");
-            let lib = 0;
-            let check = || {
-                let opts = antt_elab::session::CheckOptions {
-                    session_wanted: false,
-                    ..seen::options(stack, Some((&cache.join(holes.to_string()), 1)), holes)
-                };
-                antt_elab::session::check_library(&project, lib, opts).expect("a session")
-            };
-            let (cold, warm) = (check(), check());
-            for (cold, warm) in cold.modules.iter().zip(&warm.modules) {
-                let whole = |m: &ModuleReport| (m.name.clone(), m.verdict(), amiss(m));
-                assert_eq!(whole(cold), whole(warm), "cold, and warm");
-                if warm.origin.taken_from_its_file().is_some() && !amiss(warm).is_empty() {
-                    kept += 1;
-                    // (one in five, for time)
-                    if kept % 5 != 0 {
-                        continue;
-                    }
-                    let alone = antt_elab::session::check_modules(
-                        std::slice::from_ref(&warm.name),
-                        &mut antt_elab::session::ProjectModules::new(project.clone(), lib),
-                        seen::options(stack, None, holes),
-                    )
-                    .expect("a session");
-                    let alone = alone.module(&warm.name).expect("reported");
-                    assert_eq!(whole(alone), whole(warm), "alone, and kept");
-                }
-            }
-        }
-        let _ = std::fs::remove_dir_all(cache);
-        kept
+fn later_clauses_do_not_pay_for_calls_that_met_over_a_hole() {
+    antt_terms::with_large_stack(|_| {
+        let steps = [20, 80].map(|cases| {
+            let c = check_file(
+                &a_hole_in_each_case(cases),
+                antt_terms::StackBudget::UNLIMITED,
+            );
+            let d = c.decls.iter().find(|d| d.name == "f").expect("f");
+            assert_eq!(d.status, Status::HasHoles, "{:?}", d.errors);
+            d.steps.elaboration
+        });
+        println!("{steps:?} elaboration steps");
+        assert!(steps[1] < 6 * steps[0], "{steps:?}");
     });
-    assert!(kept > 500, "the refusals of {kept} modules were kept");
 }
 
-/// `antt check DIR` counts what was kept as it counted it when it was made.
 #[test]
-fn a_second_check_of_a_folder_counts_alike() {
-    let dir = std::env::temp_dir().join(format!("antt-kept-counts-{}", std::process::id()));
-    std::fs::create_dir_all(dir.join("src")).expect("a directory");
-    for (file, text) in [
-        ("antt-project.json", r#"{"name":"t"}"#),
-        ("src/Hole.antt", "abbrev pub h : Type 1\nh = ?\n"),
-        ("src/Blank.antt", "axiom pub u : Type 1 → _\n"),
-        ("src/Bad.antt", "abbrev bad : Type 0\nbad = Type 0\n"),
-    ] {
-        common::write(dir.join(file), text).expect("written");
-    }
-    let check = || {
-        let out = std::process::Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", dir.join("cache"))
-            .arg("check")
-            .arg(&dir)
-            .output()
-            .expect("antt runs");
-        String::from_utf8_lossy(&out.stderr).into_owned()
-    };
-    let (cold, warm) = (check(), check());
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(warm.contains("4 unchanged"), "{warm}");
-    for said in [
-        "0 declaration(s) admitted, 3 not",
-        "1 with undetermined implicits",
-    ] {
-        let count = |run: &str| run.matches(said).count();
-        assert!(
-            count(&cold) > 0 && count(&cold) == count(&warm),
-            "{said}\n{cold}\n{warm}"
-        );
-    }
-    assert!(!warm.contains("admitted by their signatures"), "{warm}");
+fn later_clauses_do_not_pay_for_what_an_earlier_one_has_split() {
+    antt_terms::with_large_stack(|_| {
+        let steps = [4, 200].map(|cases| {
+            let text = cases_after_a_long_look_up(cases);
+            let c = check_file(&text, antt_terms::StackBudget::UNLIMITED);
+            let d = c.decls.iter().find(|d| d.name == "f").expect("f");
+            assert_eq!(d.status, Status::HasHoles, "{:?}", d.errors);
+            d.steps.elaboration
+        });
+        println!("{steps:?} elaboration steps");
+        assert!(steps[1] < steps[0] + 60_000, "{steps:?}");
+    });
 }

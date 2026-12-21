@@ -2,20 +2,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Build {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Regs {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.ids.specs.Rows use rows
+from Rattle.mid.specs.Shape use operands_regs
+from Rattle.mid.types use Reg-Type as Reg
 use Rattle.mid_func.crate.given {𝓁} as goal
-from Rattle.mid_func.specs.Copied use Pushed_cases, up_to
+from Rattle.mid_func.specs.Filled use Added
 from native.List use take
+from std.List use map
 
-abbrev pub build-copy_cases : goal.build-copy_cases-given {0}
-build-copy_cases = record {
+abbrev pub regs-impl-Regs-put_operands : goal.regs-impl-Regs-put_operands-given {0}
+regs-impl-Regs-put_operands = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at.
           (k-at ≤ now.run.len)
-          × Pushed_cases now.out-initial.old now.out.old (up_to now.first now.out.old.ncases)
-              (take k-at (rows now.f.now.cases now.run));
+          × Added now.self-initial.old now.self.old
+              (operands_regs (take k-at (rows now.f.now.operands now.run)));
+}
+
+abbrev pub regs-writes : goal.regs-writes-given {0}
+regs-writes = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ now.results.len)
+          × Added now.out-initial.old now.out.old
+              (map (λ (x : Reg). x.id) (take k-at (rows now.f.now.results now.results)));
 }

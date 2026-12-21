@@ -1,166 +1,89 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Shares of a segment and of a page, and what anyone may know of a segment.
-mod Shares {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from Rattle.heap.crate.proofs.Laws.Basics {𝓁} use
-    Halves, below_one, below_twice, both_halves, later_halves, points_halves, token_halves
-from Rattle.heap.crate.proofs.Laws.Lists {𝓁} use map_append
-from Rattle.heap.crate.proofs.Laws.Log {𝓁} use log_add, logged_twice
-from Rattle.heap.specs.Layout use IsSegment, Page, Segment, field, page_model, segment_field
-from Rattle.heap.specs.Log {𝓁} use log, logged
-from Rattle.heap.specs.Basics use has_size, share
-from Rattle.heap.specs.Pages use
-    Logged, backs, housed, in_log, known, life_share, logged_model, mapped, named, owner,
-    page_share, reserved, segment_share, shared_back, shared_top, words
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update
-from RattleAssertions.Quantifiers use truth
-from RattleOwnership.Formula {𝓁} use ftrue
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use Model, left_of, number, number_of, pair, right_of
-from RattleOwnership.Values use a_usize
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Word {𝓁} use fword_for
-from RattleSep.Script {𝓁} use both_twice, ◌▸◌
-from RattleSep.Statements.Scalars use usize_type
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, forget, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use entailed
-from RattleTypes.Rules.Borrows {𝓁} use fractured_twice
-from RattleTypes.Rules.Words {𝓁} use word_for_twice
+-- Where a block lies, and the arithmetic of aligning inside it.
+mod Spans {𝓁} where
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Unsafe.Span use IsSpan
+from Rattle.heap.specs.Layout use
+    IsBlock, IsSegment, IsShape, Page, Segment, block_at, page_end, page_start
+from Rattle.heap.specs.Sizes use extent, header, segment_size, tail
+from RattleLanguage.Types use Declarations
 from native.Bool use eqb
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from native.Nat use
+    add-mod-mod, add-mul, dvd_of_mod-eq-zero, dvd_trans, mod-add-mod, mod-eq-zero_of_dvd, mod-lt,
+    mod_self, mul-le-mul_right, mul-mod_left, mul_comm, zero-mod
+from std.Bool use cond, false, true
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev nth : ℕ → Model → ℕ
-nth zero m = number_of (left_of m)
-nth (suc k) m = nth k (right_of m)
+pub divides_trans : (a b c : ℕ) → a % b ≡ 0 → b % c ≡ 0 → a % c ≡ 0
+divides_trans a b c first_divides second_divides =
+    mod-eq-zero_of_dvd c
+      (dvd_trans c (dvd_of_mod-eq-zero c second_divides) (dvd_of_mod-eq-zero b first_divides))
 
-abbrev segment_from : Model → Segment
-segment_from m = record {
-  block = nth 0 m;
-  mapping = nth 1 m;
-  address = nth 2 m;
-  page_shift = nth 3 m;
-  page_size = nth 4 m;
-  page_count = nth 5 m;
-  atom = nth 6 m;
-  mapped = nth 7 m;
-}
+multiple_of_16 : (i n : ℕ) → n % 16 ≡ 0 → i * n % 16 ≡ 0
+multiple_of_16 i n e = divides_trans (i * n) n 16 (mul-mod_left i n) e
 
-abbrev page_from : Model → Page
-page_from m = record {
-  segment = segment_from (left_of m);
-  index = nth 0 (right_of m);
-  block_size = nth 1 (right_of m);
-  bin = nth 2 (right_of m);
-  life = nth 3 (right_of m);
-  mode = nth 4 (right_of m);
-}
+abbrev pub padding : (address align : ℕ) → ℕ
+padding address align = (align - address % align) % align
 
-abbrev logged_from : Model → Logged
-logged_from (pair (number _) rest) = mapped (segment_from rest)
-logged_from m = housed (page_from m)
+pub padding_less : (address align : ℕ) → 0 < align → padding address align < align
+padding_less address align = mod-lt (align - address % align)
 
-logged_again : (x : Logged) → logged_from (logged_model x) ≡ x
-logged_again (mapped _) = refl
-logged_again (housed _) = refl
+pub no_padding : (align : ℕ) → padding 0 align ≡ 0
+no_padding align =
+    let e : align - 0 % align ≡ align = omega (zero-mod align) in
+    ap (λ n. n % align) e ∙ mod_self align
 
-pub same_page : (P Q : Page) → page_model P ≡ page_model Q → P ≡ Q
-same_page P Q e = ap page_from e
+pub rounded_up : (address align : ℕ) → 0 < align → (address + padding address align) % align ≡ 0
+rounded_up address align positive =
+    let less = mod-lt address positive in
+    let e : address % align + (align - address % align) ≡ align = omega in
+    add-mod-mod address (align - address % align) align
+    ∙ sym (mod-add-mod address align (align - address % align))
+    ∙ ap (λ n. n % align) e
+    ∙ mod_self align
 
-pub same_logged : (x y : Logged) → logged_model x ≡ logged_model y → x ≡ y
-same_logged x y e = sym (logged_again x) ∙ ap logged_from e ∙ logged_again y
+page_size_aligned : {shift size count : ℕ} → IsShape shift size count → size % 16 ≡ 0
+page_size_aligned (inl (_, e, _)) = omega
+page_size_aligned (inr (inl (_, e, _))) = omega
+page_size_aligned (inr (inr (_, e, _))) = omega
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub segment_halves : (s : Segment) → Halves (segment_share s)
-  segment_halves s = both_halves _ _ (token_halves s.atom) (points_halves _ _ _)
+pub all_pages : {shift size count : ℕ} → IsShape shift size count → size * count ≡ segment_size
+all_pages (inl h) i = h.1 i * h.2 i
+all_pages (inr (inl h)) i = h.1 i * h.2 i
+all_pages (inr (inr h)) i = h.1 i * h.2 i
 
-  pub life_halves : (P : Page) → Halves (life_share P)
-  life_halves P =
-      let half : (k n : ℕ) → Halves λ i. has_size (share (suc i)) (field P k) n = λ k n.
-        record {
-          split = λ i. (points_halves usize_type (field P k) (a_usize n)).split (suc i);
-          join = λ i. (points_halves usize_type (field P k) (a_usize n)).join (suc i);
-        } in
-      both_halves _ _ (token_halves P.life) (
-        both_halves (λ n. has_size (share (suc n)) (field P 11) (reserved P))
-          (λ n. has_size (share (suc n)) (field P 12) P.bin) (half 11 (reserved P)) (half 12 P.bin))
+page_start_aligned : (s : Segment) (j : ℕ) → s.page_size % 16 ≡ 0 → page_start s j % 16 ≡ 0
+page_start_aligned s j e = elim (eqb j 0) as (λ b. cond b header (j * s.page_size) % 16 ≡ 0) [
+  | true ↦ refl
+  | false ↦ multiple_of_16 j s.page_size e
+]
 
-  pub page_halves : (P : Page) → Halves (page_share P)
-  page_halves P = both_halves _ _ (points_halves _ _ _) (
-      both_halves _ _ (points_halves _ _ _) (
-        both_halves _ _ (life_halves P)
-          (later_halves (segment_share P.segment) (1 + P.index) (segment_halves P.segment))))
+mod _ ⦃D : Declarations⦄ where
+  pub page_within : {s : Segment}
+      → IsSegment s
+      → (j : ℕ) → j < s.page_count
+      → (j + 1) * s.page_size ≤ segment_size × page_end s j ≤ extent
+  page_within {s} it j inside =
+      let Fits = λ (size : ℕ).
+        let next = (j + 1) * size in
+        next ≤ segment_size × next - next / segment_size * tail ≤ extent in
+      elim it.shape [
+        | inl (_, size, count) ↦ subst Fits (sym size) omega
+        | inr (inl (_, size, count)) ↦ subst Fits (sym size) omega
+        | inr (inr (_, size, count)) ↦ subst Fits (sym size) omega
+      ]
 
-  pub backs_twice : (s : Segment) → mean (backs s) ⊢ mean (backs s) ∗ mean (backs s)
-  unfolding backs
-  backs_twice s = for_each λ valid.
-      both_twice (word_for_twice _ _ _ _)
-        (below_twice s.page_count (shared_back s) λ j. word_for_twice _ _ _ _)
-      ⨾ mono (give valid) (give valid)
-
-  pub backs_segment : (s : Segment) → mean (backs s) ⊢ truth (IsSegment s)
-  unfolding backs
-  backs_segment s = for_each λ valid. forget ⨾ give valid
-
-  pub backs_owner : (s : Segment)
-      → mean (backs s)
-        ⊢ mean (fword_for [ s.atom ] usize_type (segment_field s 7) (owner (mapped s)))
-  unfolding backs
-  backs_owner s = for_each λ _. first _
-
-  pub backs_word :
-      (s : Segment) (j : ℕ) → j < s.page_count → mean (backs s) ⊢ mean (shared_back s j)
-  unfolding backs
-  backs_word s j l = for_each λ _. second _ ⨾ below_one s.page_count j _ l
-
-  pub words_twice : (P : Page) → mean (words P) ⊢ mean (words P) ∗ mean (words P)
-  unfolding words
-  words_twice P =
-      both_twice (word_for_twice _ _ _ _)
-        (both_twice (word_for_twice _ _ _ _) (fractured_twice _ _))
-
-  pub words_in : (P : Page)
-      → mean (fword_for [ P.life ] usize_type (field P 7) (owner (housed P)))
-          ∗ mean (shared_top P)
-          ∗ mean (named P)
-        ⊢ mean (words P)
-  unfolding words
-  words_in P = itself
-
-  pub words_owner : (P : Page)
-      → mean (words P) ⊢ mean (fword_for [ P.life ] usize_type (field P 7) (owner (housed P)))
-  unfolding words
-  words_owner P = first _
-
-  pub words_top : (P : Page) → mean (words P) ⊢ mean (shared_top P)
-  unfolding words
-  words_top P = second _ ⨾ first _
-
-  pub words_name : (P : Page) → mean (words P) ⊢ mean (named P)
-  unfolding words
-  words_name P = second _ ⨾ second _
-
-  pub known_twice : (P : Page) → mean (known P) ⊢ mean (known P) ∗ mean (known P)
-  known_twice P = both_twice (backs_twice P.segment) (words_twice P)
-
-  pub in_log_twice :
-      (x : Logged) (id : ℕ) → mean (in_log x id) ⊢ mean (in_log x id) ∗ mean (in_log x id)
-  in_log_twice x id = by_case (eqb id 0)
-    where
-      by_case : (b : Bool) → let P = mean (cond b ftrue (logged id (logged_model x))) in P ⊢ P ∗ P
-      by_case true = alone
-      by_case false = logged_twice id (logged_model x)
-
-  pub add_to_history : {W : Assertion} (id : ℕ) (history : List Logged) (x : Logged)
-      → Update W (mean (log id (map logged_model history))) (
-          mean (log id (map logged_model (history ++ [ x ]))) ∗ mean (logged id (logged_model x)))
-  add_to_history id history x =
-      log_add id _ (logged_model x)
-      ▸ entailed (
-          mono (along (λ l. mean (log id l)) (sym (map_append logged_model history [ x ]))) itself)
+  pub block_span : (P : Page) (i : ℕ) → IsBlock P i → IsSpan (block_at P i) P.block_size 16
+  block_span P i (is_page, fits) =
+      let s = P.segment in
+      let it = is_page.segment in
+      let within = page_within it P.index is_page.index in
+      record {
+        aligned = omega (it.aligned, page_start_aligned s P.index (page_size_aligned it.shape),
+            multiple_of_16 i P.block_size is_page.block_size.1);
+        not_null = omega it.is_place.not_null;
+        in_space = omega (it.before_end, it.in_space, add-mul i 1 P.block_size);
+      }

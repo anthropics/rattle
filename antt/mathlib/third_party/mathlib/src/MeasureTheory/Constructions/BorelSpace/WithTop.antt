@@ -1,126 +1,155 @@
 -- Copyright (c) 2025 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
+-- Authors: Rémy Degenne, Peter Pfaffelhuber
 -- Modified by Anthropic, 2026-12-13
 --
--- # Borel measurable space on `WithTop`
+-- # Cylinders with closed compact bases
 --
--- For `ι` a linear order with the order topology, we define the Borel measurable space on
--- `WithTop ι`. We then prove that the natural inclusion `ι → WithTop ι` is measurable, and that the
--- function `WithTop.untop_a : WithTop ι → ι` (which sends `⊤` to an arbitrary element of `ι`) is
--- measurable.
+-- We define the set of all cylinders with closed compact bases. Those sets play a role in the
+-- proof of Kolmogorov's extension theorem.
+--
+-- ## Main definitions
+--
+-- * `closed_compact_cylinders X`: the set of all cylinders of `(i : _) → X i` based on closed
+--   compact sets.
 --
 -- ## Main statements
 --
--- * `WithTop.Measurable-of_Measurable-comp-coe`: if `f : WithTop ι → α` is such that f composed
---   with the inclusion of ι into `WithTop ι` is measurable, then `f` is measurable.
--- * `Measurable.WithTop-coe`: the inclusion `λ (x : ι). ↑⊤ x` of ι into `WithTop ι` is measurable.
--- * `Measurable.untop_d`: for `d : ι`, the function `WithTop.untop_d d : WithTop ι → ι` is
---   measurable.
--- * `Measurable.untop_a`: the function `WithTop.untop_a : WithTop ι → ι` is measurable.
+-- * `mem-measurable_cylinders_of_mem-closed_compact_cylinders`: in a topological space with second
+--   countable topology and measurable open sets, a set in `closed_compact_cylinders X` is a
+--   measurable cylinder.
 
-from mathlib.Base.Codes use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Sum.Basic.Sum
-use mathlib.Data.Set.Restrict.Set
-from mathlib.Instances.Parts.Topology use encodings, lattices, separation, sets
-use mathlib.Logic.Equiv.Option.Equiv
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Homeomorph
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    Subtype-measurable_space, Sum-measurable_space
-from mathlib.MeasureTheory.MeasurableSpace.Embedding use ◌≃ᵐ◌
-use mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv
-from mathlib.MeasureTheory.MeasurableSpace.Instances use PUnit-measurable_space
-from mathlib.Prelude.Base use Coded, El-coded, Nonempty, in_refl, Σ_coded, ↥◌, ◌≢ᵖ◌, ◌⊎◌
+use mathlib.Core.Classical.Exists
+from mathlib.MeasureTheory.Constructions.Cylinders use
+    cylinder, cylinder-empty, measurable_cylinders, mem-measurable_cylinders
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use MeasurableSpace-pi
+from mathlib.Prelude.Base use
+    Coded, El, El-coded, El-encodes, El-mere, dec, enc, obtain, refl, sym, witness₂, ×_encodes,
+    Π_coded, Σ_coded, ↔_mp, ∃_encodes, ∃ᵖ, ∃₂, ∃₂ᵖ, ∅, ∥∥₁_mere, ≡_encodes, ↥◌, ◌↔◌, ◌∈◌, ◌∧ᵖ◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, LinearOrder, PUnit-coded, SemilatticeInf-to_partial_order, Sum-coded,
-    WithTop, WithTop-coded, WithTop-linear_order, WithTop-top, set_of, ⊤, ↑⊤◌
-from mathlib.Prelude.Measure use
-    BorelSpace, BorelSpace-opens_measurable, Measurable, MeasurableSpace,
-    OpensMeasurableSpace-to_measurable_singleton_class, Subtype-borel_space, borel
-from mathlib.Prelude.Topology use OrderTopology, Subtype-topological_space, TopologicalSpace
-from mathlib.Topology.Order.WithTop use
-    TopologicalSpace-order_topology_with_top, TopologicalSpace-with_top_of_order_topology
-pub mod Measurable where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      fun-sum, inl, of_Measurable_on_compl-singleton
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use comp, const, id
-mod Option where
-  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
-pub mod WithTop where
-  pub from mathlib.Order.WithBot.WithTop use untop_a
-  pub from mathlib.Topology.Order.WithTop.WithTop use Continuous-coe
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
-  unfoldable pub from mathlib.Topology.Order.WithTop.WithTop use ne_top_homeomorph
+    Finite-of_fintype, Finite-to_countable, Finset, Finset-Subtype-fintype, Finset-coded,
+    Finset-has_empty_collection, Finset-set_like, Finset-set_like-sort, Set, Set-coded,
+    Set-has_empty_collection, Set-has_membership, SetLike-has_membership, ⋃◌, ｛◌｝ˢ
+from mathlib.Prelude.Measure use MeasurableSpace, OpensMeasurableSpace, Pi-opens_measurable_space
+from mathlib.Prelude.Topology use
+    IsClosed, IsClosed-encodes, IsClosedᵖ, IsCompact, IsCompactᵖ, Pi-topological_space,
+    SecondCountableTopology, TopologicalSpace
+use mathlib.Topology.Compactness.Compact.IsCompact
+mod IsClosed where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed use measurable_set
+  pub from mathlib.Topology.Basic.IsClosed use empty
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
 
-pub mod WithTop where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
-      ⦃otι : OrderTopology ι⦄ where
-    instance abbrev pub measurable_space : MeasurableSpace (WithTop ι)
-    measurable_space = borel (WithTop ι)
+mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (X : ι → Type κ) ⦃cX : (a : ι) → Coded (X a)⦄
+    ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ where
+  -- The set of all cylinders based on closed compact sets. Note that such a set is closed, but
+  -- not compact in general (for instance, the whole space is always a closed compact cylinder).
+  unfoldable pub closed_compact_cylinders : Set (Set ((i : ι) → X i))
+  closed_compact_cylinders = ⋃ λ (s : Finset ι). ⋃ λ (S : Set ((i : ↥ s) → X i.0)).
+      ⋃ λ (_ : El (IsClosedᵖ S)). ⋃ λ (_ : IsCompact S). ｛ cylinder s S ｝ˢ
 
-    instance pub borel_space : BorelSpace (WithTop ι)
-    borel_space = BorelSpace.mk in_refl
+  pub empty-mem-closed_compact_cylinders : ∅ {α = Set ((i : ι) → X i)} ∈ closed_compact_cylinders
+  unfolding closed_compact_cylinders
+  empty-mem-closed_compact_cylinders =
+      let c : IsClosed {X = (i : ↥ (∅ {α = Finset ι})) → X i.0} ∅ = IsClosed.empty in
+      Set.mem-i_union.1 (
+        ∣ (∅,
+          Set.mem-i_union.1 (
+            ∣ (∅,
+              Set.mem-i_union.1 (
+                ∣ (enc c,
+                  Set.mem-i_union.1 (
+                    ∣ (IsCompact.empty,
+                      Set.mem-singleton_iff.1 (sym (cylinder-empty _))) ∣₁)) ∣₁)) ∣₁)) ∣₁)
 
-    mod _ ⦃msι : MeasurableSpace ι⦄ ⦃borelι : BorelSpace ι⦄ where
-      -- Measurable equivalence between the non-top elements of `WithTop ι` and `ι`.
-      unfoldable pub MeasurableEquiv-ne_top_equiv : ↥ (set_of λ (r : WithTop ι). r ≢ᵖ ⊤) ≃ᵐ ι
-      MeasurableEquiv-ne_top_equiv = Homeomorph.to_measurable_equiv (ne_top_homeomorph ι)
+mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+    ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ where
+  pub mem-closed_compact_cylinders : (t : Set ((i : ι) → X i))
+      → t ∈ closed_compact_cylinders X
+        ↔ ∃₂ λ (s : Finset ι) (S : Set ((i : ↥ s) → X i.0)).
+          IsClosed S × (IsCompact S × t ≡ cylinder s S)
+  unfolding closed_compact_cylinders
+  mem-closed_compact_cylinders t =
+      (λ h. obtain (Set.mem-i_union.0 h) λ s h1. obtain (Set.mem-i_union.0 h1) λ S h2.
+          obtain (Set.mem-i_union.0 h2) λ hc h3.
+            obtain (Set.mem-i_union.0 h3)
+              λ hk h4. ∣ (s, ∣ (S, (dec hc, (hk, Set.mem-singleton_iff.0 h4))) ∣₁) ∣₁,
+        λ h. obtain h λ s h1. obtain h1 λ S p. Set.mem-i_union.1 (
+          ∣ (s,
+            Set.mem-i_union.1 (
+              ∣ (S,
+                Set.mem-i_union.1 (
+                  ∣ (enc p.0,
+                    Set.mem-i_union.1 (∣ (p.1.0, Set.mem-singleton_iff.1 p.1.1) ∣₁)) ∣₁)) ∣₁)) ∣₁))
 
-      pub Measurable-of_Measurable-comp-coe {κ} :
-          {α : Type κ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {f : WithTop ι → α}
-          (h : Measurable λ (p : ι). f (↑⊤ p))
-          → Measurable f
-      unfolding DFunLike.coe Homeomorph.to_measurable_equiv MeasurableEquiv.symm Set.dom_restrict
-          MeasurableEquiv-ne_top_equiv ne_top_homeomorph
-      Measurable-of_Measurable-comp-coe h = Measurable.of_Measurable_on_compl-singleton ⊤ (
-          (MeasurableEquiv.Measurable-comp_iff
-              (MeasurableEquiv.symm MeasurableEquiv-ne_top_equiv)).0
-            h)
+  mod _ {t : Set ((i : ι) → X i)} (ht : t ∈ closed_compact_cylinders X) where
+    pub closed_compact_cylinders-finset-exists_of_mem : El (
+        ∃₂ᵖ λ (s : Finset ι) (S : Set ((i : ↥ s) → X i.0)).
+          IsClosedᵖ S ∧ᵖ IsCompactᵖ S ∧ᵖ t ≡ᵖ cylinder s S)
+    closed_compact_cylinders-finset-exists_of_mem = enc ((mem-closed_compact_cylinders _).0 ht)
 
-      pub Measurable-untop_d : (d : ι) → Measurable (untop_d d)
-      unfolding rec_top_coe untop_d
-      Measurable-untop_d d = Measurable-of_Measurable-comp-coe Measurable.id
+    -- A finset `s` such that `t ≡ cylinder s S`. `S` is given by
+    -- `closed_compact_cylinders-set`.
+    unfoldable pub closed_compact_cylinders-finset : Finset ι
+    closed_compact_cylinders-finset = Exists.choose (enc ((mem-closed_compact_cylinders _).0 ht))
 
-      pub Measurable-untop_a : ⦃neι : Nonempty ι⦄ → Measurable (untop_a {α = ι})
-      Measurable-untop_a = Measurable-untop_d _
+    closed_compact_cylinders-set-exists_closed_compact : El (
+        ∃ᵖ
+          λ (S : Set
+              ((i : ↥ (Exists.choose closed_compact_cylinders-finset-exists_of_mem)) → X i.0)).
+            IsClosedᵖ S
+            ∧ᵖ IsCompactᵖ S
+            ∧ᵖ t ≡ᵖ cylinder (Exists.choose closed_compact_cylinders-finset-exists_of_mem) S)
+    closed_compact_cylinders-set-exists_closed_compact =
+        Exists.choose_spec (enc (↔_mp (mem-closed_compact_cylinders _) ht))
 
-      pub Measurable-coe : Measurable λ (x : ι). ↑⊤ x
-      Measurable-coe = Continuous.measurable Continuous-coe
+mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+  -- A set `S` such that `t ≡ cylinder s S`. `s` is given by
+  -- `closed_compact_cylinders-finset`.
+  unfoldable pub closed_compact_cylinders-set {κ} :
+      {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+      {t : Set ((i : ι) → X i)} (ht : t ∈ closed_compact_cylinders X)
+      → Set ((i : ↥ (closed_compact_cylinders-finset ht)) → X i.0)
+  unfolding closed_compact_cylinders-finset
+  closed_compact_cylinders-set ht =
+      Exists.choose (Exists.choose_spec (enc (↔_mp (mem-closed_compact_cylinders _) ht)))
 
-pub from WithTop use
-    measurable_space as WithTop-measurable_space, borel_space as WithTop-borel_space
+  mod _ {κ} {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃tX : (i : ι) → TopologicalSpace (X i)⦄
+      {t : Set ((i : ι) → X i)} (ht : t ∈ closed_compact_cylinders X) where
+    pub closed_compact_cylinders-is_closed : IsClosed (closed_compact_cylinders-set ht)
+    unfolding closed_compact_cylinders-set
+    closed_compact_cylinders-is_closed =
+        dec (Exists.choose_spec (closed_compact_cylinders-set-exists_closed_compact ht) ⬝₀)
 
-pub mod Measurable where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
-      ⦃otι : OrderTopology ι⦄ ⦃msι : MeasurableSpace ι⦄ ⦃borelι : BorelSpace ι⦄ {α : Type κ}
-      ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
-    pub WithTop-coe : {f : α → ι} (hf : Measurable f) → Measurable λ (x : α). ↑⊤ (f x)
-    WithTop-coe hf = comp WithTop.Measurable-coe hf
+    pub closed_compact_cylinders-is_compact : IsCompact (closed_compact_cylinders-set ht)
+    unfolding closed_compact_cylinders-set
+    closed_compact_cylinders-is_compact =
+        (Exists.choose_spec (closed_compact_cylinders-set-exists_closed_compact ht) ⬝₁) ⬝₀
 
-    pub untop_d : (d : ι) {f : α → WithTop ι} (hf : Measurable f)
-        → Measurable λ (x : α). WithTop.untop_d d (f x)
-    untop_d d hf = comp (WithTop.Measurable-untop_d d) hf
+    pub closed_compact_cylinders-eq-cylinder :
+        t ≡ cylinder (closed_compact_cylinders-finset ht) (closed_compact_cylinders-set ht)
+    unfolding closed_compact_cylinders-set
+    closed_compact_cylinders-eq-cylinder = dec (
+        Exists.choose_spec (Exists.choose_spec (enc ((mem-closed_compact_cylinders _).0 ht))) ⬝₁ ⬝₁)
 
-    pub untop_a : ⦃neι : Nonempty ι⦄ {f : α → WithTop ι} (hf : Measurable f)
-        → Measurable λ (x : α). WithTop.untop_a (f x)
-    untop_a hf = untop_d _ hf
+  mod _ {κ} {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄
+      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ where
+    pub cylinder-mem-closed_compact_cylinders :
+        (s : Finset ι) (S : Set ((i : ↥ s) → X i.0)) (hS_closed : IsClosed S)
+        (hS_compact : IsCompact S)
+        → cylinder s S ∈ closed_compact_cylinders X
+    cylinder-mem-closed_compact_cylinders s S hS_closed hS_compact =
+        (mem-closed_compact_cylinders _).1 (witness₂ s S (hS_closed, (hS_compact, refl)))
 
-pub mod WithTop where
-  -- Measurable equivalence between `WithTop ι` and `ι ⊎ Unit`.
-  unfoldable pub measurable_equiv_sum {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃oι : LinearOrder ι⦄ ⦃tι : TopologicalSpace ι⦄
-      ⦃otι : OrderTopology ι⦄ ⦃msι : MeasurableSpace ι⦄ ⦃borelι : BorelSpace ι⦄
-      → WithTop ι ≃ᵐ (ι ⊎ Unit {0})
-  unfolding DFunLike.coe Equiv.option_equiv_sum_punit Option.elim Sum.elim some
-  measurable_equiv_sum {ι} = record {
-    to_equiv = Equiv.option_equiv_sum_punit ι;
-    measurable_to_fun' = Measurable-of_Measurable-comp-coe Measurable.inl;
-    measurable_inv_fun' = Measurable.fun-sum Measurable-coe Measurable.const;
-  }
-
--- ── rulesets
-pub ruleset fun_prop = (Measurable.untop_d, Measurable.WithTop-coe, Measurable.untop_a)
+    pub mem-measurable_cylinders_of_mem-closed_compact_cylinders :
+        ⦃msX : (i : ι) → MeasurableSpace (X i)⦄ ⦃sctX : (i : ι) → SecondCountableTopology (X i)⦄
+        ⦃omX : (i : ι) → OpensMeasurableSpace (X i)⦄ {t : Set ((i : ι) → X i)}
+        (ht : t ∈ closed_compact_cylinders X)
+        → t ∈ measurable_cylinders X
+    mem-measurable_cylinders_of_mem-closed_compact_cylinders {t} ht =
+        (mem-measurable_cylinders t).1 (
+          witness₂ _ _ (IsClosed.measurable_set (closed_compact_cylinders-is_closed ht),
+            closed_compact_cylinders-eq-cylinder ht))

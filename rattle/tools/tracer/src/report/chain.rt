@@ -1,70 +1,118 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The longest chain. From the run's end, it follows each wait back to the thread that ended it.
+//! Writes the Trace Event Format, which many viewers read.
 
 #![dialect(Rust)]
 
-use super::tables::{cell, end_row, heading};
-use super::{largest, milliseconds, title};
-use crate::replay::{Run, Stretch};
-use std::collections::HashMap;
+use super::{chain, labeled, phase_name, title};
+use crate::replay::{Run, Sample, Stretch};
 
-/// In order of time. In the gaps, a thread was waking or starting.
-pub fn stretches(run: &Run) -> Vec<Stretch> {
-    let (mut chain, mut next) = (Vec::new(), Some(run.end));
-    while let Some(end) = next {
-        let thread = &run.threads[end.thread];
-        let earlier = thread.wakeups.partition_point(|it| it.time <= end.time);
-        let start = if earlier == 0 {
-            0
-        } else {
-            thread.wakeups[earlier - 1].time
-        };
-        next = if earlier == 0 {
-            None
-        } else {
-            Some(thread.wakeups[earlier - 1].cause)
-        };
+/// The row of the longest chain, above the threads'.
+const CHAIN: usize = 0;
 
-        let mut count = thread.stretches.partition_point(|it| it.start < end.time);
-        while count > 0 && thread.stretches[count - 1].end > start {
-            count -= 1;
-            let mut stretch = thread.stretches[count];
-            stretch.start = stretch.start.max(start);
-            stretch.end = stretch.end.min(end.time);
-            chain.push(stretch);
+pub fn json(run: &Run) -> String {
+    let mut text = String::from("{\"traceEvents\":[");
+    name_row(&mut text, CHAIN, "longest chain");
+    for stretch in joined(chain::stretches(run)) {
+        add_zone(&mut text, run, CHAIN, &title(run, stretch.context), stretch);
+    }
+
+    for index in 0..run.threads.len() {
+        name_row(&mut text, index + 1, "thread");
+        for zone in &run.threads[index].zones {
+            let name = labeled(run, run.names.text(zone.name), zone.stretch.context.label);
+            add_zone(&mut text, run, index + 1, &name, zone.stretch);
         }
     }
-    chain.reverse();
-    chain
+
+    add_counter(&mut text, "busy threads", &run.busy);
+    add_counter(&mut text, "live bytes", &run.live);
+    for name in 0..run.sums.len() {
+        add_counter(&mut text, run.names.text(name), &run.sums[name]);
+    }
+
+    // The last event has a comma after it.
+    text.pop();
+    text.push_str("\n]}\n");
+    text
 }
 
-pub fn describe(text: &mut String, run: &Run, rows: usize) {
-    let (mut firsts, mut times, mut places, mut sum) = (Vec::new(), Vec::new(), HashMap::new(), 0);
-    for stretch in stretches(run) {
-        let key = (stretch.context.phase, stretch.context.label);
-        let place = places.get(&key).copied().unwrap_or(firsts.len());
-        if place == firsts.len() {
-            places.insert(key, place);
-            firsts.push(stretch);
-            times.push(0u64);
+/// Joins neighbors that differ only in their state.
+fn joined(stretches: Vec<Stretch>) -> Vec<Stretch> {
+    let mut joined: Vec<Stretch> = Vec::new();
+    for stretch in stretches {
+        let count = joined.len();
+        if count > 0
+            && joined[count - 1].context == stretch.context
+            && joined[count - 1].end == stretch.start
+        {
+            joined[count - 1].end = stretch.end;
+        } else {
+            joined.push(stretch);
         }
-        times[place] += stretch.end - stretch.start;
-        sum += stretch.end - stretch.start;
     }
+    joined
+}
 
-    let waking = milliseconds(run.end.time - sum);
-    heading(
+fn name_row(text: &mut String, row: usize, name: &str) {
+    add_event(
         text,
-        &format!("The longest chain's largest parts, in ms. Starting and waking took {waking}"),
-        "from time",
+        'M',
+        row,
+        "thread_name",
+        &format!("\"args\":{{\"name\":{}}}", quoted(name)),
     );
-    let mut shown = largest(&times, rows);
-    shown.sort();
-    for place in shown {
-        cell(text, &milliseconds(firsts[place].start));
-        cell(text, &milliseconds(times[place]));
-        end_row(text, &title(run, firsts[place].context));
+}
+
+fn add_zone(text: &mut String, run: &Run, row: usize, name: &str, stretch: Stretch) {
+    let (start, length) = (
+        microseconds(stretch.start),
+        microseconds(stretch.end - stretch.start),
+    );
+    let phase = quoted(phase_name(run, stretch.context.phase));
+    add_event(
+        text,
+        'X',
+        row,
+        name,
+        &format!("\"ts\":{start},\"dur\":{length},\"cat\":{phase}"),
+    );
+}
+
+fn add_counter(text: &mut String, name: &str, samples: &[Sample]) {
+    for sample in samples {
+        let (time, value) = (microseconds(sample.time), sample.value);
+        add_event(
+            text,
+            'C',
+            CHAIN,
+            name,
+            &format!("\"ts\":{time},\"args\":{{\"value\":{value}}}"),
+        );
     }
+}
+
+fn add_event(text: &mut String, kind: char, row: usize, name: &str, rest: &str) {
+    let name = quoted(name);
+    text.push_str(
+        &format!("\n{{\"ph\":\"{kind}\",\"pid\":1,\"tid\":{row},\"name\":{name},{rest}}},"),
+    );
+}
+
+fn microseconds(nanoseconds: u64) -> String {
+    format!("{}.{:03}", nanoseconds / 1000, nanoseconds % 1000)
+}
+
+fn quoted(text: &str) -> String {
+    let mut quoted = String::from("\"");
+    for it in text.chars() {
+        if it < ' ' || it == '"' || it == '\\' {
+            quoted.push_str(&format!("\\u{:04x}", it as u32));
+        } else {
+            quoted.push(it);
+        }
+    }
+    quoted.push('"');
+    quoted
 }

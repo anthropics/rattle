@@ -1,120 +1,159 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the shapes of a body say of it, and what is asked of the exits that leave it.
+-- What each step of measuring is given, and what it owes.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.mir_optimizer.specs.Traversal.Walking use IsLeaf
-from Rattle.mir_optimizer.types use passes-control-shapes-Shape as Shape
-from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Syntax use
-    Arms, Body, Statement, arm, assign, block, exit, loop, otherwise, skip, switch, with_storage,
-    with_witness, ◌⨾◌
-from RattleMirOptimizer.Copying use is_skip
-from native.List use length
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir_optimizer.specs.Control.Leaving use has_shape
+from Rattle.mir_optimizer.specs.Control.Shapes use
+    AddsArms, AddsCompound, AddsRest, AreNeeded, CanMeasure, CanMeasureArms, CanMeasureStatement,
+    IsNested, Rises, local_count
+from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped
+from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
+from Rattle.mir_optimizer.specs.Traversal.Writing use arm_bodies
+from Rattle.mir_optimizer.specs.Types.Control.PassesControlShapesMeasurer use Measurer
+from Rattle.mir_optimizer.types use
+    passes-control-shapes-Arms as Arms, passes-control-shapes-Candidate as Candidate,
+    passes-control-shapes-Frame as Frame, passes-control-shapes-Nest as Nest,
+    passes-control-shapes-Open as Open, passes-control-shapes-Outer as Outer,
+    passes-control-shapes-Rest as Rest, passes-control-shapes-Shape as Shape,
+    passes-control-shapes-Target as Target
+from Rattle.stack.specs.Pieces use Ends, Pieces
+from Rattle.stack.types use step-Step as Step
+from RattleLanguage.Syntax use Statement, ◌⨾◌
+from native.List use length, set
+from std.Bool use Bool, cond, true
 from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option
 from std.Path use ◌≡◌
 
-abbrev pub has_shape : Statement → Bool
-has_shape (with_storage _ _ _) = true
-has_shape (with_witness _ _ _ _ _) = true
-has_shape (Statement.cond _ _ _) = true
-has_shape (switch _ _) = true
-has_shape (block _) = true
-has_shape (loop _) = true
-has_shape _ = false
+abbrev pub IsReady : Measurer → Rest → Type 0
+IsReady it rest = IsNested it rest.nest × CanMeasure it (body_of rest.body)
 
--- Only assignments come before a branch.
-abbrev pub leads_to_test : Body → Bool
-leads_to_test skip = false
-leads_to_test (assign _ _ ⨾ rest) = leads_to_test rest
-leads_to_test (Statement.cond _ _ _ ⨾ _) = true
-leads_to_test (switch _ _ ⨾ _) = true
-leads_to_test _ = false
+abbrev pub IsDone : (old : Measurer) → Rest → (new : Measurer) → Type 0
+IsDone old rest new = AddsRest old new rest.nest rest.candidate (body_of rest.body)
 
-abbrev pub starts_copied : List Shape → Bool
-starts_copied [] = false
-starts_copied (first ∷ _) = first.is_copied
+abbrev pub CanBegin : Measurer → Statement → Rest → Type 0
+CanBegin it first rest = (has_shape first ≡ true) × CanMeasureStatement it first × IsReady it rest
 
-abbrev pub MayCopy : Body → List Shape → Type 0
-MayCopy body shapes = starts_copied shapes ≡ true → leads_to_test body ≡ true
+abbrev pub IsDoneAfter : (old : Measurer) → Statement → Rest → (new : Measurer) → Type 0
+IsDoneAfter old first rest new =
+    AddsRest old new rest.nest rest.candidate (first ⨾ body_of rest.body)
 
--- The first shape, those inside it, and those after them.
-pub record Split (shapes : List Shape) : Type 0 where
-  pub own : Shape
-  pub inside : List Shape
-  pub after : List Shape
-  pub parts : shapes ≡ own ∷ (inside ++ after)
-  pub count : own.inside ≡ length inside
+-- The rest of the outer body can be measured, with this many locals and targets.
+abbrev pub CanFollow : (locals targets : ℕ) → Outer → Type 0
+CanFollow locals targets outer =
+    ((outer.nest.ending ≤ targets) × (outer.nest.near ≤ targets))
+    × (IsScoped locals (body_of outer.body) × IsTame targets (body_of outer.body))
 
--- What is asked of an exit, by its depth from the body. It is last if it gets where the body's end
--- does, and here if it is in no storage of the body.
-abbrev pub Rule : Type 1
-Rule = (depth : ℕ) (is_last is_here : Bool) → Type 0
+-- `P` came to hold, and then the rest of the outer body was measured.
+pub record Then (P : Measurer → Type 0) (outer : Outer) (new : Measurer) : Type 0 where
+  pub middle : Measurer
+  pub first : P middle
+  pub candidate : Option Candidate
+  pub later : AddsRest middle new outer.nest candidate (body_of outer.body)
 
-abbrev pub no_exit : Rule
-no_exit _ _ _ = ⊥
+pub record Opens (old new : Measurer) (opened : Open) : Type 0 where
+  pub plain : Shape
+  pub shapes : new.shapes ≡ old.shapes ++ [ plain ]
+  pub number : opened.number ≡ length old.shapes
+  pub targets : new.targets ≡ old.targets
+  pub locals : local_count new ≡ local_count old
 
-abbrev pub any_exit : Rule
-any_exit _ _ _ = ⊤
+pub record Begins (old new : Measurer) (first : Statement) (rest : Rest) (outer : Outer)
+    (nest : Nest) : Type 0 where
+  pub opens : Opens old new outer.opened
+  pub nested : IsNested old nest
+  pub follows : CanFollow (local_count old) (length old.targets) outer
+  pub leads : (last : Measurer)
+      → Then (λ middle. AddsCompound old middle nest outer.opened.is_copied first) outer last
+      → IsDoneAfter old first rest last
 
-abbrev pub last_if : Bool → Rule → Rule
-last_if test P depth is_last = P depth (test && is_last)
+pub record OpensScope (old new : Measurer) (nest : Nest) (is_block : Bool) (deeper : Nest)
+    : Type 0 where
+  pub target : Target
+  pub targets : new.targets ≡ old.targets ++ [ target ]
+  pub shapes : new.shapes ≡ old.shapes
+  pub locals : local_count new ≡ local_count old
+  pub ending : deeper.ending ≡ cond is_block (nest.ending + 1) 0
+  pub near : deeper.near ≡ nest.near + 1
 
-abbrev pub is_tail : Shape → (rest : Body) → Bool
-is_tail own rest = is_skip rest && not own.is_copied
+abbrev pub closed : Measurer → Open → Shape → Shape
+closed it opened shape = record shape {
+  inside = length it.shapes - opened.number - 1;
+  is_copied = opened.is_copied;
+}
 
-abbrev pub IsMarked : Shape → (is_last is_here : Bool) → Type 0
-IsMarked own is_last is_here =
-    (is_last ≡ false → own.needs_block ≡ true) × (is_here ≡ false → own.is_pinned ≡ true)
+-- The shape ends, with these targets left around it.
+pub record Closes (old : Measurer) (around : List Target) (opened : Open) (shape : Shape)
+    (new : Measurer) : Type 0 where
+  pub shapes : new.shapes ≡ set old.shapes opened.number (closed old opened shape)
+  pub targets : Rises around new.targets
+  pub locals : local_count new ≡ local_count old
 
-abbrev pub in_block : Shape → Rule → Rule
-in_block own _ zero = IsMarked own
-in_block own P (suc depth) = last_if (not own.is_pinned) P depth
+-- The innermost target, and those around it.
+pub record Scope (it : Measurer) : Type 0 where
+  pub around : List Target
+  pub last : Target
+  pub parts : it.targets ≡ around ++ [ last ]
 
-abbrev pub in_loop : Rule → Rule
-in_loop _ zero = any_exit 0
-in_loop P (suc depth) = last_if false P depth
+abbrev pub IsOpen : Measurer → Open → Type 0
+IsOpen it opened = opened.number < length it.shapes
 
-abbrev pub in_storage : Rule → Rule
-in_storage P depth _ _ = P depth false false
+abbrev pub CanEnd : Measurer → Outer → Type 0
+CanEnd it outer = IsOpen it outer.opened × CanFollow (local_count it) (length it.targets) outer
 
-abbrev pub LeafObeys : Rule → Statement → Type 0
-LeafObeys P (exit depth) = P depth true true
-LeafObeys _ it = IsLeaf 0 it
+abbrev pub CanEndScope : Measurer → Outer → (ending : ℕ) → Type 0
+CanEndScope it outer ending =
+    (around : ℕ) × (length it.targets ≡ suc around)
+    × (ending ≤ around)
+    × IsOpen it outer.opened
+    × CanFollow (local_count it) around outer
 
--- The shapes are those of the body, and each exit meets the rule.
-unfoldable mutual
-  pub Obeys : Rule → Body → List Shape → Type 0
-  Obeys _ skip _ = ⊤
-  Obeys P (it ⨾ rest) shapes =
-      cond (has_shape it)
-        ((split : Split shapes) × ObeysInside (last_if (is_tail split.own rest) P) it split.own
-            split.inside
-          × MayCopy rest split.after
-          × Obeys P rest split.after)
-        (LeafObeys P it × Obeys P rest shapes)
+abbrev pub CanBranch : Measurer → Arms → Type 0
+CanBranch it arms =
+    (IsNested it arms.nest × CanMeasureArms it (arm_bodies arms.branch)) × CanEnd it arms.outer
 
-  pub ObeysInside : Rule → Statement → (own : Shape) (inside : List Shape) → Type 0
-  ObeysInside P (block body) own inside = Obeys (in_block own P) body inside
-  ObeysInside P (loop body) _ inside = Obeys (in_loop P) body inside
-  ObeysInside P (with_storage _ _ body) _ inside = Obeys (in_storage P) body inside
-  ObeysInside P (Statement.cond _ on_true on_false) _ inside =
-      (first : Split inside) × Obeys P on_true first.inside
-      × ((second : Split first.after) × Obeys P on_false second.inside × ⊤)
-  ObeysInside P (switch _ arms) _ inside = CasesObey P arms inside
-  ObeysInside _ _ _ _ = ⊥
+abbrev pub Resumes : Measurer → Frame → Type 0
+Resumes it (Frame.Block outer ending) = CanEndScope it outer ending
+Resumes it (Frame.Loop outer _) = CanEndScope it outer 0
+Resumes it (Frame.Storage outer) = CanEnd it outer
+Resumes it (Frame.Arm opened arms) = IsOpen it opened × CanBranch it arms
 
-  pub CasesObey : Rule → Arms → List Shape → Type 0
-  CasesObey P (arm _ body rest) shapes =
-      (split : Split shapes) × Obeys P body split.inside × CasesObey P rest split.after
-  CasesObey P (otherwise body) shapes = (split : Split shapes) × Obeys P body split.inside × ⊤
+mod _ (old : Measurer) (opened : Open) where
+  abbrev pub EndsBlock : (ending : ℕ) (new : Measurer) → Type 0
+  EndsBlock ending new =
+      (scope : Scope old) × (edges : ℕ) × Closes old scope.around opened
+        (record scope.last.shape { edges = edges }) new
+      × (scope.last.shape.is_pinned ≡ true → AreNeeded new.targets ending)
 
-unfoldable pub ArmsObey : Rule → List Body → List Shape → Type 0
-ArmsObey _ [] _ = ⊤
-ArmsObey P (body ∷ rest) shapes =
-    (split : Split shapes) × Obeys P body split.inside × ArmsObey P rest split.after
+  abbrev pub EndsLoop : (new : Measurer) → Type 0
+  EndsLoop new = (scope : Scope old) × (shape : Shape) × Closes old scope.around opened shape new
 
-abbrev pub IsShaped : Body → List Shape → Type 0
-IsShaped = Obeys any_exit
+  abbrev pub EndsPlain : (new : Measurer) → Type 0
+  EndsPlain new = (shape : Shape) × Closes old old.targets opened shape new
+
+abbrev pub EndsArms : (old : Measurer) → Arms → (new : Measurer) → Type 0
+EndsArms old arms new =
+    (inside : Measurer) × AddsArms old inside arms.nest (arm_bodies arms.branch)
+    × Then (EndsPlain inside arms.outer.opened) arms.outer new
+
+abbrev pub After : (old : Measurer) → Frame → (new : Measurer) → Type 0
+After old (Frame.Block outer ending) = Then (EndsBlock old outer.opened ending) outer
+After old (Frame.Loop outer _) = Then (EndsLoop old outer.opened) outer
+After old (Frame.Storage outer) = Then (EndsPlain old outer.opened) outer
+After old (Frame.Arm opened arms) =
+    λ new. (middle : Measurer) × EndsPlain old opened middle × EndsArms middle arms new
+
+-- These ignore the counts of edges, since no contract depends on one.
+abbrev pub measuring : Pieces Measurer Rest Frame ℕ
+measuring = record {
+  Pre = IsReady;
+  Post = λ old task new _. IsDone old task new;
+  Resumes = λ it frame _. Resumes it frame;
+  After = λ old frame _ new _. After old frame new;
+}
+
+abbrev pub Leads : (Goal : Measurer → Type 0) (now : Measurer) → Step Rest Frame ℕ → Type 0
+Leads Goal = Ends measuring λ new _. Goal new

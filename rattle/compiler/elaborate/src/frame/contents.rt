@@ -1,166 +1,83 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The types whose values a future may hold while it isn't running, which decide its markers.
+//! Which small variables are worth copying.
 //!
-//! Those are its parameters', and those of the variables that an `await` keeps. One that was never
-//! borrowed doesn't count once it is dead or surely moved, though it may still have room in the frame.
+//! An `await` that suspends copies its locals to the frame, and back when it resumes. A variable that
+//! lives in the frame costs nothing then, but each of its uses goes through memory.
 
 ghost { from Rattle.elaborate.specs.Internal.Drafting use Has };
 
 use crate::draft::Draft;
-use crate::drops::moves::Fullness;
 use crate::frame::Liveness;
-use crate::place::{Origin, Place, Step, Use};
-use body::Variable;
-use std::collections::{HashMap, HashSet};
-use types::Ty;
+use crate::op::{Op, Value};
+use crate::place::{Origin, Place, Use};
+use limits::MAX_COPIES_AT_AWAIT;
+use std::collections::HashSet;
 
-#[derive(Drop)]
-pub(crate) struct Contents {
-    /// The variables that are borrowed anywhere, in whole or in part.
-    borrowed: HashSet<usize>,
-    /// The residents that no `await` has held yet, by their variables.
-    residents: HashMap<u32, Place>,
-    /// Those with a part that is written alone.
-    written_in_parts: HashSet<usize>,
-    /// For each variable, the last `await` that would release it, and whether it was surely moved there.
-    released_at: HashMap<usize, (usize, bool)>,
-    seen: HashSet<Ty>,
-    types: Vec<Ty>,
-}
-
-impl Contents {
-    pub fn new() -> Self {
-        Contents {
-            borrowed: HashSet::new(),
-            residents: HashMap::new(),
-            written_in_parts: HashSet::new(),
-            released_at: HashMap::new(),
-            seen: HashSet::new(),
-            types: Vec::new(),
-        }
-    }
-
-    pub fn of(draft: &Draft) -> Self {
-        let (mut it, places) = (Contents::new(), draft.places());
-        for parameter in draft.parameters() {
-            it.add(draft, parameter.place);
-        }
-
-        // A place comes after the one that it is in.
-        for index in (0..places.len()).rev() {
-            it.note_uses(draft, places.at(index));
-        }
-        it
-    }
-
-    pub fn add(&mut self, draft: &Draft, variable: Place)
-        requires { Has draft.now variable }
-    {
-        let ty = draft.places().ty(variable);
-        if self.seen.insert(ty) {
-            self.types.push(ty);
-        }
-    }
-
-    pub fn note_resident(&mut self, variable: Variable, place: Place) {
-        self.residents.insert(variable.index(), place);
-    }
-
-    /// An unpacked enum is empty, though its fields may not be.
-    pub fn note_released(
-        &mut self,
-        draft: &Draft,
-        variable: Place,
-        position: usize,
-        fullness: Fullness,
-    )
-        requires { Has draft.now variable }
-    {
-        let is_moved = fullness == Fullness::Empty && !draft.places().is(variable, Use::Unpacked);
-        self.released_at
-            .insert(variable.index(), (position, is_moved));
-    }
-
-    /// Of the variables that the `await` at this position keeps.
-    pub fn add_residents(
-        &mut self,
-        draft: &Draft,
-        liveness: &Liveness,
-        kept: &[Variable],
-        position: usize,
-    ) {
-        for variable in kept {
-            if let Some(&place) = self.residents.get(&variable.index())
-                && place.index() < draft.places().len() as usize
-                && self.may_have_value(draft, liveness, place, position)
+/// The variables of a loop that never awaits are copied first, and then those that cross only one.
+pub(super) fn not_worth_copying(draft: &Draft, liveness: &Liveness) -> HashSet<usize> {
+    let (mut counts, mut found) = (vec![0; liveness.awaits().len()], HashSet::new());
+    let in_scope = awaits_in_scope(draft, liveness);
+    for is_hot in [true, false] {
+        for index in 0..draft.places().len() {
+            let variable = draft.places().at(index);
+            if may_move(draft, liveness, variable)
+                && liveness.is_hot(variable) == is_hot
+                && let Some(crossed) = counts.get_mut(liveness.awaits_crossed(variable))
+                && !try_copying(crossed, is_hot)
+                // In the frame it would keep its field to the end of its scope.
+                && matches!(in_scope.get(variable.index()), Some(&all) if all / 2 <= crossed.len())
             {
-                self.residents.remove(&variable.index());
-                self.add(draft, place);
+                found.insert(variable.index());
             }
         }
     }
+    found
+}
 
-    pub fn types(&self) -> &[Ty] {
-        &self.types
+/// Proofs count a loop's turns by the locals that it tests, and temporaries may have to be in locals.
+fn may_move(draft: &Draft, liveness: &Liveness, variable: Place) -> bool
+    requires { Has draft.now variable }
+{
+    let places = draft.places();
+    places.is(variable, Use::Suspended)
+        && !places.is(variable, Use::Shared)
+        && !places.is(variable, Use::Lent)
+        && !places.is(variable, Use::Dropped)
+        && !liveness.is_tested(variable)
+        && matches!(places.origin(variable), Origin::Variable(it) if it.name.len() > 0)
+}
+
+/// `crossed` has how many copies each of its `await`s makes so far.
+fn try_copying(crossed: &mut [u32], is_hot: bool) -> bool {
+    if (crossed.len() > 1 && !is_hot) || crossed.contains(&MAX_COPIES_AT_AWAIT) {
+        return false;
     }
-
-    fn may_have_value(
-        &self,
-        draft: &Draft,
-        liveness: &Liveness,
-        variable: Place,
-        position: usize,
-    ) -> bool
-        requires { Has draft.now variable }
-    {
-        let (places, is_borrowed) = (draft.places(), self.borrowed.contains(&variable.index()));
-        let has_begun = liveness.has_begun(variable, position);
-        match self.released_at.get(&variable.index()) {
-            Some(&(at, true)) if at == position => return is_borrowed && has_begun,
-            Some(&(at, false)) if at == position => {}
-            // Its `let` hasn't finished.
-            _ if self.is_bound_whole(draft, variable) => return false,
-            _ => {}
-        }
-
-        // Only a `let` with no value, or what is left of a box or an array, can get one later in a loop
-        // and bring it to the next turn.
-        let is_brought = places.is(variable, Use::OutlastsTurn)
-            && liveness.begins_in_loop_around(variable, position);
-        if !has_begun && !is_brought && !places.is(variable, Use::Unassigned) {
-            return false;
-        }
-        is_borrowed
-            || liveness.is_live(variable, position)
-            || places.is(variable, Use::DroppedFrom)
-            || places.is(variable, Use::HoldsTracked)
+    for count in crossed {
+        *count = count.saturating_add(1);
     }
+    true
+}
 
-    fn is_bound_whole(&self, draft: &Draft, variable: Place) -> bool
-        requires { Has draft.now variable }
-    {
-        matches!(draft.places().origin(variable), Origin::Variable(it) if it.name.len() > 0)
-            && !self.written_in_parts.contains(&variable.index())
+/// By place.
+fn awaits_in_scope(draft: &Draft, liveness: &Liveness) -> Vec<usize> {
+    let mut counts = vec![0usize; draft.places().len() as usize];
+    for &position in liveness.awaits() {
+        count_in_scope(draft, position, &mut counts);
     }
+    counts
+}
 
-    fn note_uses(&mut self, draft: &Draft, place: Place)
-        requires { Has draft.now place }
-    {
-        let places = draft.places();
-        if places.is(place, Use::Shared) || places.is(place, Use::Lent) {
-            self.borrowed.insert(place.index());
-        }
-        let parent = match places.origin(place) {
-            Origin::Inside(parent, step) if step != Step::Deref => parent,
-            _ => return,
-        };
-        if self.borrowed.contains(&place.index()) {
-            self.borrowed.insert(parent.index());
-        }
-        if places.is(place, Use::Written) || self.written_in_parts.contains(&place.index()) {
-            self.written_in_parts.insert(parent.index());
+fn count_in_scope(draft: &Draft, position: usize, counts: &mut [usize]) {
+    let Some((Op::Await { live, .. }, _, _)) = draft.op(position) else {
+        return;
+    };
+    for &value in draft.values(live) {
+        if let Value::Copy(variable) = value
+            && let Some(count) = counts.get_mut(variable.index())
+        {
+            *count = count.saturating_add(1);
         }
     }
 }

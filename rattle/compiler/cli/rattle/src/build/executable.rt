@@ -1,141 +1,67 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The executable of an incremental build, which each link patches if it can.
+//! Specializes a session's program as a fresh build does, which leaves out some code that nothing uses.
+//! So an error there mustn't fail the session either.
 
-use super::stamp::Stamp;
+use super::crates::Crate;
+use super::kept::Kept;
+use crate::{bodies, config};
+use backend::Generator;
 use cli::arguments::Arguments;
-use cli::{disk, steps};
-use codegen::{Program, Seen};
-use link::{Patch, Update};
+use cli::exports::Export;
+use cli::{messages, steps};
 use object::Object;
+use objects::{Afterward, Policy};
 use pool::Pool;
-use std::fs::{self, File, OpenOptions};
-use std::io;
-use std::os::unix::fs::FileExt;
+use std::collections::HashSet;
 use std::sync::Arc;
-
-#[derive(Drop)]
-pub struct Executable {
-    path: String,
-    /// Its name during a build, and after one that fails.
-    partial: String,
-    /// What the last link left.
-    last: Option<(Program, Stamp)>,
-    /// None of these needs an image.
-    standalone: Seen,
-}
-
-impl Executable {
-    #[never_panics]
-    pub fn new(path: &str) -> Self {
-        Executable {
-            path: String::from(path),
-            partial: disk::partial_path(path),
-            last: None,
-            standalone: Seen::new(),
-        }
-    }
-
-    /// Call this first, so that the old executable can't pass for that of a build that fails or crashes.
-    #[never_panics]
-    #[unconfined]
-    pub fn set_aside(&self) -> Result<(), String> {
-        if !fs::metadata(&self.path).is_ok_and(|old| old.is_file()) {
-            return Ok(());
-        }
-        fs::rename(&self.path, &self.partial).map_err(|error| disk::cannot(
-            "move", &self.path, &error,
-        ))
-    }
-
-    #[never_panics]
-    #[unconfined]
-    pub fn link(
-        &mut self,
-        objects: Vec<Arc<Object>>,
-        arguments: &Arguments<'_>,
-        pool: &Pool,
-    ) -> Result<(), String> {
-        self.check_needs_no_image(&objects)?;
-
-        let mut program = match self.take_patchable() {
-            Some(program) => program,
-            None => Program::new(arguments.crate_name, arguments.limits, arguments.runtime()),
-        };
-        match program.link_shared(objects, pool) {
-            Ok(update) => self.write(&update)?,
-            Err(error) => return Err(steps::link_error(arguments, &error)),
-        }
-
-        if let Some(stamp) = Stamp::of(fs::symlink_metadata(&self.path)) {
-            self.last = Some((program, stamp));
-        }
-        Ok(())
-    }
-
-    #[never_panics]
-    #[unconfined]
-    pub fn clean_up(&self) -> Result<(), String> {
-        disk::remove_old(&self.partial)
-    }
-
-    #[never_panics]
-    fn check_needs_no_image(&mut self, objects: &[Arc<Object>]) -> Result<(), String> {
-        let added = Object::from_batches(self.standalone.take_new(objects), Vec::new());
-        let outcome = steps::check_needs_no_image(&[added]);
-
-        if outcome.is_err() {
-            self.standalone = Seen::new();
-        }
-        outcome
-    }
-
-    /// The file has to be as the last link left it. It can't be opened while it is running.
-    #[never_panics]
-    #[unconfined]
-    fn take_patchable(&mut self) -> Option<Program> {
-        let (program, stamp) = self.last.take()?;
-        if Stamp::of(fs::symlink_metadata(&self.partial))? == stamp && self.open().is_ok() {
-            Some(program)
-        } else {
-            None
-        }
-    }
-
-    #[never_panics]
-    #[unconfined]
-    fn open(&self) -> io::Result<File> {
-        OpenOptions::new().write(true).open(&self.partial)
-    }
-
-    #[never_panics]
-    #[unconfined]
-    fn write(&self, update: &Update) -> Result<(), String> {
-        match update {
-            Update::Whole(bytes) => {
-                self.clean_up()?;
-                disk::write_executable(&self.path, bytes)
-            }
-            Update::Patches(patches) => self
-                .patch(patches)
-                .map_err(|error| disk::cannot("write", &self.path, &error)),
-        }
-    }
-
-    #[never_panics]
-    #[unconfined]
-    fn patch(&self, patches: &[Patch]) -> io::Result<()> {
-        write_patches(&self.open()?, patches)?;
-        fs::rename(&self.partial, &self.path)
-    }
-}
 
 #[never_panics]
 #[unconfined]
-fn write_patches(file: &File, patches: &[Patch]) -> io::Result<()> {
-    for patch in patches {
-        file.write_all_at(patch.bytes(), patch.offset())?;
+pub fn objects(
+    listed: &[Crate<'_>],
+    crates: &[Option<Kept>],
+    arguments: &Arguments<'_>,
+    pool: &Pool,
+) -> Result<Vec<Arc<Object>>, String> {
+    let policy = match config::of(arguments).generator() {
+        Generator::Quick(policy) => policy,
+        Generator::Baseline | Generator::Optimizing => Policy::with_exposed(0),
+    };
+    let (mut objects, mut versions, mut imported) = (Vec::new(), Vec::new(), HashSet::new());
+    let (mut own, mut exports) = (Vec::new(), Vec::new());
+    for it in listed {
+        let Some(Some(kept)) = crates.get(it.position) else {
+            continue;
+        };
+        if let (Some(stem), Some(object)) = (it.built(), &kept.object) {
+            let (exported, export) = Export::open(&format!("{stem}.rtg"), arguments.limits)?;
+            exports.push(export);
+            imported.extend(object.imports().iter().filter_map(|it| it.symbol().item()));
+            let mut recorded = kept.versions.copy();
+            recorded.add_dependency(&exported);
+            versions.push(recorded);
+            objects.push(Arc::clone(object));
+        } else if let Some(specialized) = &kept.specialized {
+            own.extend(specialized.bodies());
+        }
     }
-    Ok(())
+    steps::check_versions(&versions)?;
+
+    let below = [bodies::read_reached(&own, &exports, pool)?];
+    match objects::compile_reached(
+        arguments.crate_name,
+        imported,
+        &own,
+        &below,
+        policy,
+        arguments.limits,
+        Afterward::GoesOn,
+        pool,
+    ) {
+        Ok(compiled) => objects.push(Arc::new(bodies::noted(compiled, arguments.wants_notes())?)),
+        Err(error) => return Err(format!("error: {}", messages::build_error(&error, "main"))),
+    }
+    Ok(objects)
 }

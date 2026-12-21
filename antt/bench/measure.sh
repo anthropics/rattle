@@ -1,98 +1,206 @@
-#!/usr/bin/env bash
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-# bench/measure.sh — repeatable timing/memory table for the evaluator's benchmark set.
-#
-#   bench/measure.sh BIN [RUNS]          # BIN = a release 'antt' binary; RUNS defaults to 5
-#   EXTRA="f1.antt f2.antt" ...          # extra files, each measured as 'antt check FILE'
-#   PERF=1 ...                           # also perf-record nat-rec n64kR and memo-shared, top 20
-#
-# Per workload, RUNS runs under /usr/bin/time. Columns: wall-clock time (lower median, with
-# min–max), user+sys CPU time (lower median), "admit": the sum of the per-item admission times
-# 'antt check --timings' reports — wall-clock too, just without process start-up, parsing and
-# printing (lower median) and peak resident set size (max over runs; for a multi-file row, the
-# largest single process, not a sum; MB = KiB/1000, as bench/README.md counts). Wall,
-# cpu and admit all move with the machine's load, so measure the two binaries being compared
-# back to back and quote ranges; peak RSS barely moves.
-#
-# To compare a change: build base and change into two binaries (separate CARGO_TARGET_DIRs,
-# same flags — the repo's .cargo/config.toml sets -Ctarget-cpu for x86-64, so build both from
-# inside the checkout) and run this on each. Paths must not contain spaces or quotes. If the base
-# tree comes from `git archive`, touch its sources before building into a target directory that
-# has built anything before: archive stamps every file with the commit time, and cargo then takes
-# an older build for fresh — the "base" binary silently stays whatever was built there last.
-set -euo pipefail
-shopt -s inherit_errexit # the $(…) re-runs below fail the script too, not just the timed runs
-BIN=$(realpath -e "${1:?usage: bench/measure.sh BIN [RUNS]}")
-RUNS=${2:-5}
-EXTRA_FILES=()
-for f in ${EXTRA:-}; do EXTRA_FILES+=("$(realpath -e "$f")"); done
-cd "$(dirname "$0")/.."
-TIME=/usr/bin/time
-TMP=$(mktemp -d /tmp/measure-XXXX)
-trap 'rm -rf "$TMP"' EXIT
-label='(set-up)'
-trap 'echo "measure.sh: failed at line $LINENO, workload $label" >&2' ERR
+-- 50 proofs that each force `fib 20` twice (= 6765, via two differently-spelled 20s): with a per-task
+-- memo every proof's check recomputes both; a session-wide memo computed them once.
+-- Eliminator-only evaluation benchmark ("the first real exercise of
+-- eliminator-only evaluation performance"). Not a fixture: nothing here has a pinned verdict;
+-- bench/README.md says how to run it and what was measured.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-workloads=()
-workloads+=("nat-rec n64k|nf bench/nat-rec.core.antt n64k")
-workloads+=("nat-rec n64kR|nf bench/nat-rec.core.antt n64kR")
-workloads+=("memo-shared|check bench/memo-shared.core.antt")
-# every accept fixture, one process each, in sequence — the sum is the workload
-ACCEPT=$(find fixtures/accept -name '*.antt' | sort | tr '\n' ' ')
-workloads+=("fixtures/accept ($(wc -w <<<"$ACCEPT") files)|@each check $ACCEPT")
-if [[ -d bench/workload ]]; then
-  for f in $(find bench/workload -name '*.antt' | sort); do workloads+=("$f|check $f"); done
-fi
-for f in "${EXTRA_FILES[@]}"; do workloads+=("$(basename "$f")|check $f"); done
+data PUnit {ℓ} : Type ℓ where
+  tt : PUnit
 
-echo "binary: $BIN (built $(stat -c %y "$BIN" | cut -d. -f1)); runs: $RUNS; host $(hostname), $(nproc) cpus, loadavg $(cut -d' ' -f1-3 /proc/loadavg)"
-echo
-echo "| workload | wall s | cpu s | admit ms (wall) | peak RSS MB |"
-echo "|---|---|---|---|---|"
-STATS=$(cat <<'PY'
-import sys, statistics as st
-label, admit = sys.argv[1:3]
-rows = [list(map(float, l.split())) for l in sys.stdin if l.strip()]
-wall = [r[0] for r in rows]; cpu = [r[1] + r[2] for r in rows]; rss = [r[3] for r in rows]
-print(f"| {label} | {st.median_low(wall):.2f} [{min(wall):.2f}–{max(wall):.2f}] | {st.median_low(cpu):.2f} | {admit} | {max(rss)/1000:.1f} |")
-PY
-)
-lower_median() { sort -n | awk '{ a[NR] = $1 } END { if (NR) print a[int((NR + 1) / 2)]; else print "-" }'; }
-for w in "${workloads[@]}"; do
-  label=${w%%|*}; cmd=${w#*|}
-  if [[ $cmd == @each* ]]; then
-    sub=${cmd#@each }; verb=${sub%% *}
-    # a failing file fails the row (set -e inside the loop script)
-    script="set -e; for f in ${sub#* }; do '$BIN' $verb \"\$f\" >/dev/null; done"
-  else
-    verb=${cmd%% *}
-    script="exec '$BIN' $cmd >/dev/null"
-  fi
-  : >"$TMP/samples"
-  for ((i = 0; i < RUNS; i++)); do
-    # time's report goes to its own file; the workload's stderr stays visible
-    if ! $TIME -o "$TMP/time" -f '%e %U %S %M' bash -c "$script"; then
-      echo "measure.sh: workload '$label' FAILED (command: $cmd)" >&2
-      exit 1
-    fi
-    tail -1 "$TMP/time" >>"$TMP/samples"
-  done
-  admit=-
-  if [[ $verb == check ]]; then
-    tscript=${script// check / check --timings }
-    admit=$(for ((i = 0; i < RUNS; i++)); do bash -c "${tscript//>\/dev\/null/}" 2>/dev/null \
-        | awk -F'\t' '$3 ~ /^[0-9]+$/ { s += $3 } END { print s / 1000 }'; done | lower_median)
-  fi
-  python3 -c "$STATS" "$label" "$admit" <"$TMP/samples"
-done
+Below {ℓ} : (P : ℕ → Type ℓ) → ℕ → Type ℓ
+Below = λ P n. elim ℕ {ℓ + 1} (λ _. Type ℓ) (PUnit {ℓ}) (λ k B. {fst : P k; snd : B}) n
 
-if [[ -n ${PERF:-} ]]; then
-  for w in "nat-rec-n64kR|nf bench/nat-rec.core.antt n64kR" "memo-shared|check bench/memo-shared.core.antt"; do
-    label=${w%%|*}; read -r -a perf_args <<< "${w#*|}"
-    perf record -q -o "$TMP/perf.data" -F 2000 -g -- "$BIN" "${perf_args[@]}" >/dev/null 2>&1 || true
-    echo; echo "== perf top 20 by self time, $label =="
-    perf report -i "$TMP/perf.data" --no-children --stdio 2>/dev/null | grep -E '^ +[0-9.]+%' | head -20 || true
-  done
-fi
+below {ℓ} : (P : ℕ → Type ℓ) → ((n : ℕ) → Below {ℓ} P n → P n) → (n : ℕ) → Below {ℓ} P n
+below = λ P F n. elim ℕ {ℓ} (λ n. Below {ℓ} P n) tt (λ k b. record {fst = F k b; snd = b}) n
+
+rec {ℓ} : (P : ℕ → Type ℓ) → ((n : ℕ) → Below {ℓ} P n → P n) → (n : ℕ) → P n
+rec = λ P F n. F n (below {ℓ} P F n)
+
+add : ℕ → ℕ → ℕ
+add = λ m n. elim ℕ {0} (λ _. ℕ) n (λ k ih. suc ih) m
+
+double : ℕ → ℕ
+double = rec {0} (λ _. ℕ) (λ n. elim ℕ {0} (λ n. Below {0} (λ _. ℕ) n → ℕ) (λ _. zero) (λ k _ b. suc (suc b.fst)) n)
+
+doubleE : ℕ → ℕ
+doubleE = λ n. elim ℕ {0} (λ _. ℕ) zero (λ k ih. suc (suc ih)) n
+
+fib : ℕ → ℕ
+fib = rec {0} (λ _. ℕ) (λ n. elim ℕ {0} (λ n. Below {0} (λ _. ℕ) n → ℕ) (λ _. zero) (λ k _. elim ℕ {0} (λ k. Below {0} (λ _. ℕ) (suc k) → ℕ) (λ _. suc zero) (λ j _ b. add b.snd.fst b.fst) k) n)
+
+EqN : ℕ → ℕ → Type 1
+EqN = λ m n. (P : ℕ → Type 0) → P m → P n
+
+five : ℕ
+five = suc (suc (suc (suc (suc zero))))
+
+ten : ℕ
+ten = add five five
+
+twenty : ℕ
+twenty = add ten ten
+
+twenty2 : ℕ
+twenty2 = add five (add ten five)
+
+big : ℕ
+big = fib twenty
+
+big2 : ℕ
+big2 = fib twenty2
+
+q0 : EqN big big2
+q0 = λ P p. p
+
+q1 : EqN big big2
+q1 = λ P p. p
+
+q2 : EqN big big2
+q2 = λ P p. p
+
+q3 : EqN big big2
+q3 = λ P p. p
+
+q4 : EqN big big2
+q4 = λ P p. p
+
+q5 : EqN big big2
+q5 = λ P p. p
+
+q6 : EqN big big2
+q6 = λ P p. p
+
+q7 : EqN big big2
+q7 = λ P p. p
+
+q8 : EqN big big2
+q8 = λ P p. p
+
+q9 : EqN big big2
+q9 = λ P p. p
+
+q10 : EqN big big2
+q10 = λ P p. p
+
+q11 : EqN big big2
+q11 = λ P p. p
+
+q12 : EqN big big2
+q12 = λ P p. p
+
+q13 : EqN big big2
+q13 = λ P p. p
+
+q14 : EqN big big2
+q14 = λ P p. p
+
+q15 : EqN big big2
+q15 = λ P p. p
+
+q16 : EqN big big2
+q16 = λ P p. p
+
+q17 : EqN big big2
+q17 = λ P p. p
+
+q18 : EqN big big2
+q18 = λ P p. p
+
+q19 : EqN big big2
+q19 = λ P p. p
+
+q20 : EqN big big2
+q20 = λ P p. p
+
+q21 : EqN big big2
+q21 = λ P p. p
+
+q22 : EqN big big2
+q22 = λ P p. p
+
+q23 : EqN big big2
+q23 = λ P p. p
+
+q24 : EqN big big2
+q24 = λ P p. p
+
+q25 : EqN big big2
+q25 = λ P p. p
+
+q26 : EqN big big2
+q26 = λ P p. p
+
+q27 : EqN big big2
+q27 = λ P p. p
+
+q28 : EqN big big2
+q28 = λ P p. p
+
+q29 : EqN big big2
+q29 = λ P p. p
+
+q30 : EqN big big2
+q30 = λ P p. p
+
+q31 : EqN big big2
+q31 = λ P p. p
+
+q32 : EqN big big2
+q32 = λ P p. p
+
+q33 : EqN big big2
+q33 = λ P p. p
+
+q34 : EqN big big2
+q34 = λ P p. p
+
+q35 : EqN big big2
+q35 = λ P p. p
+
+q36 : EqN big big2
+q36 = λ P p. p
+
+q37 : EqN big big2
+q37 = λ P p. p
+
+q38 : EqN big big2
+q38 = λ P p. p
+
+q39 : EqN big big2
+q39 = λ P p. p
+
+q40 : EqN big big2
+q40 = λ P p. p
+
+q41 : EqN big big2
+q41 = λ P p. p
+
+q42 : EqN big big2
+q42 = λ P p. p
+
+q43 : EqN big big2
+q43 = λ P p. p
+
+q44 : EqN big big2
+q44 = λ P p. p
+
+q45 : EqN big big2
+q45 = λ P p. p
+
+q46 : EqN big big2
+q46 = λ P p. p
+
+q47 : EqN big big2
+q47 = λ P p. p
+
+q48 : EqN big big2
+q48 = λ P p. p
+
+q49 : EqN big big2
+q49 = λ P p. p

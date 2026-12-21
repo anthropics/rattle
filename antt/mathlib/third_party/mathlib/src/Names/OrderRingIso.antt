@@ -1,36 +1,42 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `OrderRingIso`.
+-- What the library has under `OrderType`.
 
-pub from mathlib.Algebra.Order.Archimedean.Hom.OrderRingIso use
-    apply_eq_self, eq_refl, subsingleton_left, subsingleton_right
-pub from mathlib.Algebra.Order.Hom.Ring use OrderRingIso
-pub from mathlib.Algebra.Order.Hom.Ring.OrderRingIso use
-    apply_symm_apply, coded, coe-OrderIso_refl, coe-mk, coe-to_order_iso, coe-to_order_ring_hom,
-    coe-to_order_ring_hom_refl, coe-to_ring_equiv, equiv_like, ext, ext_iff, inhabited,
-    lt_symm_apply, map-le-map_iff', mk, mk-coe, order_iso_class, refl_apply, ring_equiv_class,
-    self_trans_symm, symm_Bijective, symm_apply_apply, symm_apply_lt, symm_symm, symm_trans_self,
-    to_fun-eq-coe, to_order_iso-eq-coe, to_order_ring_hom-Injective, to_order_ring_hom-eq-coe,
-    to_ring_equiv_refl, trans_apply, trans_to_ring_equiv, trans_to_ring_equiv_aux
-unfoldable pub from mathlib.Algebra.Order.Hom.Ring.OrderRingIso use
-    refl, symm, to_order_iso, to_order_ring_hom, trans
+pub from mathlib.Order.Types.Arithmetic.OrderType use
+    add_monoid, card-Monotone, card-one, card-type, card-zero, card_mono, has_add, has_hadd,
+    has_hmul, has_mul, has_of_nat, left_distrib_class, monoid, type-Lex-prod, type-Lex-sum,
+    zero_le_one_class
+unfoldable pub from mathlib.Order.Types.Arithmetic.OrderType use card, eta, theta
+unfoldable pub from mathlib.Order.Types.Defs use OrderType
+pub from mathlib.Order.Types.Defs.OrderType use
+    bot-eq-zero, has_one, has_zero, induction_on, induction_on₂, induction_on₃, inhabited, lift-id,
+    lift-id', lift-lift, lift-type-eq_iff, lift-type-le_iff, lift-uzero, lift_on-type,
+    lift_on₂-type, ne_zero, nontrivial, not-lt-zero, order_bot, pos_iff_ne-zero, setoid,
+    type-ToType, type-ULift, type-eq-one, type-eq-type, type-eq-zero, type-le-type,
+    type-le-type_iff, type-lt-type, type-ne-zero, type-ne-zero_iff, type_congr, type_nat,
+    type_of_IsEmpty, type_of_unique, zero-le
+unfoldable pub from mathlib.Order.Types.Defs.OrderType use
+    ToType, coded, lift, lift_on, lift_on₂, omega0, preorder, type, unwrap
+pub mod ToType where
+  unfoldable pub from mathlib.Order.Types.Defs.OrderType.ToType use coded, linear_order
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Order.Hom.Ring.OrderRingIso.apply_symm_apply,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.coe-OrderIso_refl,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.coe-mk,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.coe-to_order_iso,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.coe-to_order_ring_hom,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.coe-to_order_ring_hom_refl,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.coe-to_ring_equiv,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.refl_apply,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.self_trans_symm,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.symm_apply_apply,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.symm_symm,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.symm_trans_self,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.to_order_iso-eq-coe,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.to_order_ring_hom-eq-coe,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.to_ring_equiv_refl,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.trans_apply,
-    mathlib.Algebra.Order.Hom.Ring.OrderRingIso.trans_to_ring_equiv_aux)
+pub ruleset simps = (mathlib.Order.Types.Arithmetic.OrderType.card-one,
+    mathlib.Order.Types.Arithmetic.OrderType.card-type,
+    mathlib.Order.Types.Arithmetic.OrderType.card-zero,
+    mathlib.Order.Types.Arithmetic.OrderType.type-Lex-prod,
+    mathlib.Order.Types.Arithmetic.OrderType.type-Lex-sum,
+    mathlib.Order.Types.Defs.OrderType.lift-id, mathlib.Order.Types.Defs.OrderType.lift-lift,
+    mathlib.Order.Types.Defs.OrderType.lift-uzero, mathlib.Order.Types.Defs.OrderType.lift_on-type,
+    mathlib.Order.Types.Defs.OrderType.lift_on₂-type,
+    mathlib.Order.Types.Defs.OrderType.not-lt-zero,
+    mathlib.Order.Types.Defs.OrderType.pos_iff_ne-zero, mathlib.Order.Types.Defs.OrderType.type_nat,
+    mathlib.Order.Types.Defs.OrderType.type-ToType, mathlib.Order.Types.Defs.OrderType.type-ULift,
+    mathlib.Order.Types.Defs.OrderType.type-ne-zero,
+    mathlib.Order.Types.Defs.OrderType.type_of_IsEmpty,
+    mathlib.Order.Types.Defs.OrderType.type_of_unique, mathlib.Order.Types.Defs.OrderType.zero-le)
+
+pub ruleset gcongr = (mathlib.Order.Types.Arithmetic.OrderType.card_mono)
+
+pub ruleset grw_rules = (mathlib.Order.Types.Arithmetic.OrderType.card_mono)

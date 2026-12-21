@@ -1,218 +1,364 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The laws of `Alike`. Proofs about code need only these, and never open it.
+-- Live types and witnesses have the same parts, variants and methods in both programs.
 
-from RattleDenotation.Denotation use aborting, or_fault, reserving
-from RattleDenotation.Operations use Call, Op, Room, abort, reserve
-from RattleLanguage.Syntax use AbortKind
-from RattleMirOptimizer.Proofs.Refinement use then
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Root
-from RattlePruning.Proofs.Alike use
-    Alike, AlikeRoots, InStep, both_choose, both_fault, both_perform, both_return
-from RattlePruning.Proofs.Live use Agree, LiveAnswer, LiveOp, Scene
-from RattleTrees.Node use Arity, Choice, choose, fault, fin, op, ◌⊕◌
-from RattleTrees.Proofs.Tree use again, iterate_unfold, root-bind, root-node
-from RattleTrees.Tree use iterate, node, pure, root, trigger, ◌>>=◌
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleDenotation.Constants use by_static, by_table, constant_in, constant_of
+from RattleDenotation.Context use concrete
+from RattleDenotation.Denotation use of_trait
+from RattleDenotation.Expressions use impl_of, method_of
+from RattleLanguage.Options use bind, only_if, traverse
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use
+    FunctionId, Generics, Impl, ImplId, StaticId, Term, TermIndex, TraitId, Ty, TypeDefinition,
+    TypeId
+from RattleLanguage.Types use
+    Concrete, Environment, GenericArgs, a_const, add_terms, apply_witness, array_of, as_const,
+    concrete_term, environment_by, fits_usize, from_args, instance_of, instantiate, lookup,
+    next_arg, no_args, part_of, simd_of, to_args, variants_of, witness_of
+from RattleLanguage.Value use Callee
+from RattlePruning.Fields use in_fields, trimmed
+from RattlePruning.Names use in_term, in_type
+from RattlePruning.Proofs.Fields use fields_by, same_fields
+from RattlePruning.Proofs.Live use
+    Agree, Anything, Every, Live, LiveArgs, LiveCallee, LiveHeld, LiveNames, LiveTerms, LiveType,
+    Scene, Shown, from_type, new, old, old_context
+from RattlePruning.Proofs.Options use
+    Holds, agree_bind, agree_cond, agree_itself, agree_none, agree_only_if, agree_some,
+    agree_traverse, every_both, every_cons, every_gathered, every_head, every_left, every_map,
+    every_repeat, every_right, every_tail, everything, holds_at, if_found, is_found, no_element,
+    only_if_holds, whatever
+from RattlePruning.Selections use a_method
+from RattleTables.Table use gather
+from native.Bool use eqb, eqb-eq-true_iff
+from native.List use get_elem?, length
 from std.Bool use Bool, cond, false, true
-from std.Logic use inl, inr, ◌⊎◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst⁻¹, sym, transport, ◌∙◌, ◌≡◌
 
-abbrev pub Either : {A B : Type 0} → (A → Type 0) → (B → Type 0) → A ⊎ B → Type 0
-Either Again _ (inl a) = Again a
-Either _ Done (inr b) = Done b
+mod _ (scene : Scene) where
+  pub record LiveImpl (it : Impl) : Type 0 where
+    pub terms : LiveNames scene (gather in_term it.generics.terms)
+    pub methods : (index : ℕ) (method : FunctionId × List TermIndex)
+        → get_elem? it.methods index ≡ some method
+        → scene.Selected (a_method it.trait index)
+        → Live scene method.0
+    pub constants : (index : ℕ) (found : StaticId)
+        → get_elem? it.constants index ≡ some (Mir.in_static found)
+        → Shown scene found
 
-mod _ {scene : Scene} {A : Type 0} {Q : A → Type 0} {R : Code A → Code A → Type 0} where
-  in_step_at :
-      {n n' m m' : Root A} → n' ≡ n → m' ≡ m → InStep scene Q R n m → InStep scene Q R n' m'
-  in_step_at {n} {m'} p q h =
-      subst (λ it. InStep scene Q R it m') (sym p) (subst (InStep scene Q R n) (sym q) h)
-
-  in_step_weaken : {R' : Code A → Code A → Type 0} {n m : Root A}
-      → ((t s : Code A) → R t s → R' t s)
-      → InStep scene Q R n m
-      → InStep scene Q R' n m
-  in_step_weaken _ (both_return a q) = both_return a q
-  in_step_weaken _ both_fault = both_fault
-  in_step_weaken next (both_choose arity t s h) = both_choose arity t s λ x. next _ _ (h x)
-  in_step_weaken next (both_perform o t s live h) =
-      both_perform o t s live λ x holds. next _ _ (h x holds)
-
-  in_step_then :
-      {B : Type 0} {Q' : B → Type 0} {R' : Code B → Code B → Type 0} (f g : A → Code B)
-      {n m : Root A}
-      → ((a : A) → Q a → InStep scene Q' R' (root (f a)) (root (g a)))
-      → ((t s : Code A) → R t s → R' (t >>= f) (s >>= g))
-      → InStep scene Q R n m
-      → InStep scene Q' R' (then n f) (then m g)
-  in_step_then _ _ results _ (both_return a q) = results a q
-  in_step_then _ _ _ _ both_fault = both_fault
-  in_step_then _ _ _ next (both_choose arity t s h) = both_choose arity _ _ λ x. next _ _ (h x)
-  in_step_then _ _ _ next (both_perform o t s live h) =
-      both_perform o _ _ live λ x holds. next _ _ (h x holds)
-
-mod _ {scene : Scene} {A : Type 0} {Q : A → Type 0} where
-  pub roots_at :
-      {n n' m m' : Root A} → n' ≡ n → m' ≡ m → AlikeRoots scene Q n m → AlikeRoots scene Q n' m'
-  roots_at p q h = record { Related = h.Related; closed = h.closed; now = in_step_at p q h.now }
-
-  -- What comes after a step is alike again.
-  pub alike_later : {n m : Root A} (it : AlikeRoots scene Q n m) (t s : Code A)
-      → it.Related t s
-      → Alike scene Q t s
-  alike_later it t s r = record { Related = it.Related; closed = it.closed; now = it.closed t s r }
-
-  pub last_step : {n m : Root A} → InStep scene Q (λ _ _. ⊥) n m → AlikeRoots scene Q n m
-  last_step now = record { Related = λ _ _. ⊥; closed = λ _ _ never. absurd never; now = now }
-
-  -- One step, to any of a family of alike trees.
-  pub one_step : {I : Type 0} (t s : I → Code A) {n m : Root A}
-      → ((i : I) → Alike scene Q (t i) (s i))
-      → ((R : Code A → Code A → Type 0) → ((i : I) → R (t i) (s i)) → InStep scene Q R n m)
-      → AlikeRoots scene Q n m
-  one_step {I} t s h first = record {
-    Related = R;
-    closed = closed;
-    now = first R λ i. inl (i, refl, refl);
+  pub impls_agree :
+      (id : ImplId) → Live scene id → Agree LiveImpl ((new scene).impls id) ((old scene).impls id)
+  impls_agree id live = record {
+    same = (scene.keeps id live).impl;
+    holds = if_found LiveImpl _ λ it found. record {
+      terms = record { at = λ name. scene.covers.of_impl id it name live found };
+      methods = λ index method. scene.covers.of_method id it index method live found;
+      constants = λ index static. scene.covers.of_constant id it index static live found;
+    };
   }
-    where
-      R : Code A → Code A → Type 0
-      R u v = ((i : I) × (u ≡ t i) × (v ≡ s i)) ⊎ ((i : I) × (h i).Related u v)
 
-      closed : (u v : Code A) → R u v → InStep scene Q R (root u) (root v)
-      closed u v (inl (i, p, q)) =
-          in_step_at (ap root p) (ap root q) (in_step_weaken (λ _ _ it. inr (i, it)) (h i).now)
-      closed u v (inr (i, r)) = in_step_weaken (λ _ _ it. inr (i, it)) ((h i).closed u v r)
+  pub record LiveDefinition (it : TypeDefinition) : Type 0 where
+    pub terms : LiveNames scene (gather in_term (trimmed it).terms)
+    pub variants : Every (Every λ ty. LiveNames scene (in_type ty)) it.variants
 
-  pub roots_op : (o : (Op ⊕ Call).Operation) (t s : (Op ⊕ Call).Answer o → Code A)
-      → LiveOp scene o
-      → ((answer : (Op ⊕ Call).Answer o)
-          → LiveAnswer scene o answer
-          → Alike scene Q (t answer) (s answer))
-      → AlikeRoots scene Q (op o t) (op o s)
-  roots_op o t s live h =
-      one_step {I = (answer : (Op ⊕ Call).Answer o) × LiveAnswer scene o answer} (λ i. t i.0)
-        (λ i. s i.0) (λ i. h i.0 i.1)
-        λ _ r. both_perform o t s live λ answer holds. r (answer, holds)
-
-  pub alike_at : {t t' s s' : Code A} → t' ≡ t → s' ≡ s → Alike scene Q t s → Alike scene Q t' s'
-  alike_at p q = roots_at (ap root p) (ap root q)
-
-  pub alike_fault : Alike scene Q (node fault) (node fault)
-  alike_fault = roots_at (root-node _) (root-node _) (last_step both_fault)
-
-  pub alike_pure : (a : A) → Q a → Alike scene Q (pure a) (pure a)
-  alike_pure a q = roots_at (root-node _) (root-node _) (last_step (both_return a q))
-
-  pub alike_abort : (kind : AbortKind) → Alike scene Q (aborting kind) (aborting kind)
-  alike_abort kind =
-      roots_at (root-node _) (root-node _)
-        (roots_op (inl (abort kind)) absurd absurd tt λ never. absurd never)
-
-  pub alike_op : (o : (Op ⊕ Call).Operation) (t s : (Op ⊕ Call).Answer o → Code A)
-      → LiveOp scene o
-      → ((answer : (Op ⊕ Call).Answer o)
-          → LiveAnswer scene o answer
-          → Alike scene Q (t answer) (s answer))
-      → Alike scene Q (node (op o t)) (node (op o s))
-  alike_op o t s live h = roots_at (root-node _) (root-node _) (roots_op o t s live h)
-
-  pub alike_choose : (arity : Arity) (t s : Choice arity → Code A)
-      → ((choice : Choice arity) → Alike scene Q (t choice) (s choice))
-      → Alike scene Q (node (choose arity t)) (node (choose arity s))
-  alike_choose arity t s h =
-      roots_at (root-node _) (root-node _) (one_step t s h λ _ r. both_choose arity t s r)
-
-  pub alike_or_fault : (t s : Option A) → Agree Q t s → Alike scene Q (or_fault t) (or_fault s)
-  alike_or_fault _ (some a) it = alike_at (ap or_fault it.same) refl (alike_pure a it.holds)
-  alike_or_fault _ none it = alike_at (ap or_fault it.same) refl alike_fault
-
-  pub alike_cond : (test test' : Bool) (a a' b b' : Code A)
-      → test ≡ test'
-      → Alike scene Q a a'
-      → Alike scene Q b b'
-      → Alike scene Q (cond test a b) (cond test' a' b')
-  alike_cond _ true a _ b _ same first _ = alike_at (ap (λ it. cond it a b) same) refl first
-  alike_cond _ false a _ b _ same _ second = alike_at (ap (λ it. cond it a b) same) refl second
-
-  pub alike_reserving : (needed : Bool) (room room' : Room) (t s : Code A)
-      → room ≡ room'
-      → LiveOp scene (inl (reserve room'))
-      → Alike scene Q t s
-      → Alike scene Q (reserving needed room t) (reserving needed room' s)
-  alike_reserving true _ room' t s same live h =
-      alike_at (ap (λ it. reserving true it t) same) refl
-        (alike_op (inl (reserve room')) (λ _. t) (λ _. s) live λ _ _. h)
-  alike_reserving false _ _ _ _ _ _ h = h
-
-  pub alike_bind : {B : Type 0} {R : B → Type 0} (t s : Code A) (f g : A → Code B)
-      → Alike scene Q t s
-      → ((a : A) → Q a → Alike scene R (f a) (g a))
-      → Alike scene R (t >>= f) (s >>= g)
-  alike_bind {B} {R} t s f g first second = record {
-    Related = S;
-    closed = closed;
-    now = in_step_at (root-bind t f) (root-bind s g) (bound first.now);
+  pub definitions_agree : (id : TypeId)
+      → Live scene id
+      → Agree LiveDefinition ((new scene).types id) ((old scene).types id)
+  definitions_agree id live = record {
+    same = (scene.keeps id live).type;
+    holds = if_found LiveDefinition _ λ it found.
+        let names : LiveNames scene (in_fields it) = record {
+          at = λ _ listed. from_type scene id it live found listed;
+        } in
+        let variants = every_gathered (gather in_type) it.variants (every_right _ _ names) in
+        record {
+          terms = every_left _ _ names;
+          variants = record {
+            at = λ fields listed. every_gathered in_type fields (variants.at fields listed);
+          };
+        };
   }
-    where
-      S : Code B → Code B → Type 0
-      S u v =
-          ((t : Code A) × (s : Code A) × first.Related t s × (u ≡ (t >>= f)) × (v ≡ (s >>= g)))
-          ⊎ ((a : A) × (q : Q a) × (second a q).Related u v)
 
-      bound :
-          {n m : Root A} → InStep scene Q first.Related n m → InStep scene R S (then n f) (then m g)
-      bound =
-          in_step_then f g (λ a q. in_step_weaken (λ _ _ it. inr (a, q, it)) (second a q).now)
-            λ t s r. inl (t, s, r, refl, refl)
+  pub from_args_is_live : (arguments : GenericArgs)
+      → LiveArgs scene arguments
+      → Every (LiveType scene) (from_args arguments)
+  from_args_is_live no_args _ = no_element
+  from_args_is_live (next_arg _ rest) live = every_cons live.0 (from_args_is_live rest live.1)
 
-      closed : (u v : Code B) → S u v → InStep scene R S (root u) (root v)
-      closed u v (inl (t, s, r, p, q)) =
-          in_step_at (ap root p ∙ root-bind t f) (ap root q ∙ root-bind s g)
-            (bound (first.closed t s r))
-      closed u v (inr (a, q, r)) =
-          in_step_weaken (λ _ _ it. inr (a, q, it)) ((second a q).closed u v r)
+  pub to_args_is_live :
+      (list : List Concrete) → Every (LiveType scene) list → LiveArgs scene (to_args list)
+  to_args_is_live [] _ = tt
+  to_args_is_live (_ ∷ rest) live = (every_head live, to_args_is_live rest (every_tail live))
 
-  -- `Q` is the loop's invariant.
-  pub alike_iterate : {B : Type 0} {R : B → Type 0} (f g : A → Code (A ⊎ B))
-      → ((a : A) → Q a → Alike scene (Either Q R) (f a) (g a))
-      → (a : A) → Q a
-      → Alike scene R (iterate f a) (iterate g a)
-  alike_iterate {B} {R} f g body a q = record {
-    Related = S;
-    closed = closed;
-    now = closed _ _ (inl (a, q, refl, refl));
-  }
-    where
-      S : Code B → Code B → Type 0
-      S u v =
-          ((a : A) × Q a × (u ≡ iterate f a) × (v ≡ iterate g a))
-          ⊎ ((a : A) × (q : Q a) × (t : Code (A ⊎ B)) × (s : Code (A ⊎ B)) × (body a q).Related t s
-              × (u ≡ (t >>= again f))
-              × (v ≡ (s >>= again g)))
+  pub lookup_is_live : (terms : Environment) (index : TermIndex)
+      → LiveTerms scene terms
+      → Holds (LiveType scene) (lookup terms index)
+  lookup_is_live terms index live = agree_bind _ _ _ _ (holds_at terms index live) agree_itself
 
-      at_end : (x : A ⊎ B) → Either Q R x → InStep scene R S (root (again f x)) (root (again g x))
-      at_end (inl a) q =
-          in_step_at (root-node _) (root-node _)
-            (both_choose (fin 0) _ _ λ _. inl (a, q, refl, refl))
-      at_end (inr b) q = in_step_at (root-node _) (root-node _) (both_return b q)
+  pub lookups_are_live : (terms : Environment) (indices : List TermIndex)
+      → LiveTerms scene terms
+      → Holds (Every (LiveType scene)) (traverse (lookup terms) indices)
+  lookups_are_live terms indices live =
+      agree_traverse _ _ indices (everything indices) λ index _. lookup_is_live terms index live
 
-      bound : (a : A) (q : Q a) {n m : Root (A ⊎ B)}
-          → InStep scene (Either Q R) (body a q).Related n m
-          → InStep scene R S (then n (again f)) (then m (again g))
-      bound a q = in_step_then (again f) (again g) at_end λ t s r. inr (a, q, t, s, r, refl, refl)
+  -- It is the same in both contexts by `refl`.
+  pub concrete_is_live : (terms : Environment) (ty : Ty)
+      → LiveTerms scene terms
+      → LiveNames scene (in_type ty)
+      → Holds (LiveType scene) (concrete (old_context scene terms) ty)
+  concrete_is_live terms (Mir.array ty _) live names =
+      agree_bind _ _ _ _ (concrete_is_live terms ty live names) λ _ it. agree_some _ it
+  concrete_is_live terms (Mir.simd ty _) live names =
+      agree_bind _ _ _ _ (concrete_is_live terms ty live names) λ _ it. agree_some _ it
+  concrete_is_live terms (Mir.maybe_uninit ty) live names =
+      agree_bind _ _ _ _ (concrete_is_live terms ty live names) λ _ it. agree_some _ it
+  concrete_is_live _ (Mir.named _) _ names = agree_some _ (every_head names, tt)
+  concrete_is_live terms (Mir.generic index) live _ = lookup_is_live terms index live
+  concrete_is_live _ _ _ _ = agree_some _ no_element
 
-      closed : (u v : Code B) → S u v → InStep scene R S (root u) (root v)
-      closed u v (inl (a, q, p, p')) =
-          in_step_at (ap root (p ∙ iterate_unfold f a) ∙ root-bind (f a) (again f))
-            (ap root (p' ∙ iterate_unfold g a) ∙ root-bind (g a) (again g))
-            (bound a q (body a q).now)
-      closed u v (inr (a, q, t, s, r, p, p')) =
-          in_step_at (ap root p ∙ root-bind t (again f)) (ap root p' ∙ root-bind s (again g))
-            (bound a q ((body a q).closed t s r))
+  applied_is_live : (more : List Concrete) (witness : Concrete)
+      → Every (LiveType scene) more
+      → LiveType scene witness
+      → Holds (LiveType scene) (apply_witness more witness)
+  applied_is_live more (witness_of _ arguments) others live =
+      agree_some _
+        (live.0, to_args_is_live _ (every_both _ more (from_args_is_live arguments live.1) others))
+  applied_is_live _ _ _ _ = agree_none
 
-pub alike_trigger : {scene : Scene} (o : (Op ⊕ Call).Operation)
-    → LiveOp scene o
-    → Alike scene (LiveAnswer scene o) (trigger o) (trigger o)
-alike_trigger o live = alike_op o pure pure live λ answer holds. alike_pure answer holds
+  with_count : (terms : Environment) (element count : TermIndex) (make : Concrete → ℕ → Concrete)
+      → LiveTerms scene terms
+      → ((ty : Concrete) (n : ℕ) → LiveType scene ty → LiveType scene (make ty n))
+      → Holds (LiveType scene) (
+          bind
+            (lookup terms element)
+            λ ty. bind (bind (lookup terms count) as_const) λ n. some (make ty n))
+  with_count terms element count make live makes =
+      agree_bind _ _ _ _ (lookup_is_live terms element live) λ ty it.
+        agree_bind _ _ _ _ (whatever (bind (lookup terms count) as_const))
+          λ n _. agree_some _ (makes ty n it)
+
+  mod _ (f g : Concrete → ℕ → Option Concrete)
+      (parts : (witness : Concrete) (index : ℕ)
+        → LiveType scene witness
+        → Agree (LiveType scene) (f witness index) (g witness index)) where
+    terms_agree : (terms : Environment) (term : Term)
+        → LiveTerms scene terms
+        → LiveNames scene (in_term term)
+        → Agree
+            (LiveType scene)
+            (concrete_term (old scene).target f terms term)
+            (concrete_term (old scene).target g terms term)
+    terms_agree terms (Mir.type_term ty) live names = concrete_is_live terms ty live names
+    terms_agree terms (Mir.named_term _ indices) live names =
+        agree_bind _ _ _ _ (lookups_are_live terms indices live)
+          λ arguments it. agree_some _ (every_head names, to_args_is_live arguments it)
+    terms_agree _ (Mir.const_term n) _ _ =
+        agree_only_if (fits_usize (old scene).target n) _ (a_const n) refl tt
+    terms_agree terms (Mir.array_term element count) live _ =
+        with_count terms element count array_of live λ _ _ it. it
+    terms_agree terms (Mir.simd_term lane count) live _ =
+        with_count terms lane count simd_of live λ _ _ it. it
+    terms_agree terms (Mir.impl_term _ indices) live names =
+        agree_bind _ _ _ _ (lookups_are_live terms indices live)
+          λ arguments it. agree_some _ (every_head names, to_args_is_live arguments it)
+    terms_agree terms (Mir.part_term witness index) live _ =
+        agree_bind _ _ _ _ (lookup_is_live terms witness live) λ found it. parts found index it
+    terms_agree terms (Mir.apply_term witness indices) live _ =
+        agree_bind _ _ _ _ (lookups_are_live terms indices live) λ more others.
+          agree_bind _ _ _ _ (lookup_is_live terms witness live)
+            λ found it. applied_is_live more found others it
+
+    additions_agree : (more : List Term) (terms : Environment)
+        → LiveNames scene (gather in_term more)
+        → LiveTerms scene terms
+        → (add_terms (old scene).target f more terms ≡ add_terms (old scene).target g more terms)
+          × LiveTerms scene (add_terms (old scene).target g more terms)
+    additions_agree [] _ _ live = (refl, live)
+    additions_agree (term ∷ rest) terms names live =
+        let first = terms_agree terms term live (every_left _ _ names) in
+        let later =
+          additions_agree rest _ (every_right _ _ names)
+            (every_both terms _ live (every_cons first.holds no_element)) in
+        (ap (λ it. add_terms (old scene).target f rest (terms ++ [ it ])) first.same ∙ later.0,
+          later.1)
+
+    environments_agree : (generics : Generics) (arguments : List Concrete)
+        → LiveNames scene (gather in_term generics.terms)
+        → Every (LiveType scene) arguments
+        → Agree
+            (LiveTerms scene)
+            (environment_by (old scene).target f generics arguments)
+            (environment_by (old scene).target g generics arguments)
+    environments_agree generics arguments names live =
+        let test = eqb (length arguments) generics.parameter_count in
+        let it =
+          additions_agree generics.terms (map some arguments) names
+            (every_map some arguments (λ _ own. own) live) in
+        record {
+          same = ap (only_if test) it.0;
+          holds = only_if_holds (LiveTerms scene) test _ it.1;
+        }
+
+  pub parts_agree : (depth : ℕ) (witness : Concrete) (index : ℕ)
+      → LiveType scene witness
+      → Agree
+          (LiveType scene)
+          (part_of (new scene) depth witness index)
+          (part_of (old scene) depth witness index)
+  parts_agree (suc depth) (witness_of id arguments) index live =
+      agree_bind _ _ _ _ (impls_agree id live.0) λ impl own.
+        agree_bind _ _ _ _
+          (environments_agree (λ w i. part_of (new scene) depth w i)
+            (λ w i. part_of (old scene) depth w i) (λ w i. parts_agree depth w i) impl.generics _
+            own.terms (from_args_is_live arguments live.1))
+          λ terms it.
+            agree_bind _ _ _ _ (whatever (get_elem? impl.parts index))
+              λ term _. lookup_is_live terms term it
+  parts_agree _ _ _ _ = agree_none
+
+  pub added_terms_agree : (more : List Term) (terms : Environment)
+      → LiveNames scene (gather in_term more)
+      → LiveTerms scene terms
+      → let by_old =
+          add_terms
+            (old scene).target
+            (part_of (old scene) (old scene).limits.max_type_depth)
+            more terms in
+        (add_terms
+            (old scene).target
+            (part_of (new scene) (new scene).limits.max_type_depth)
+            more terms
+          ≡ by_old)
+        × LiveTerms scene by_old
+  added_terms_agree = additions_agree _ _ (parts_agree (old scene).limits.max_type_depth)
+
+  pub instances_agree : (generics : Generics) (arguments : List Concrete)
+      → LiveNames scene (gather in_term generics.terms)
+      → Every (LiveType scene) arguments
+      → Agree
+          (LiveTerms scene)
+          (instantiate (new scene) generics arguments)
+          (instantiate (old scene) generics arguments)
+  instances_agree = environments_agree _ _ (parts_agree (old scene).limits.max_type_depth)
+
+  field_types_agree : (it : TypeDefinition) (arguments : List Concrete)
+      → LiveDefinition it
+      → Every (LiveType scene) arguments
+      → Agree
+          (Every (Every (LiveType scene)))
+          (fields_by (new scene) it it.generics arguments)
+          (fields_by (old scene) it it.generics arguments)
+  field_types_agree it arguments own live =
+      transport
+        (λ i.
+          Agree (Every (Every (LiveType scene))) (sym (same_fields (new scene) it arguments) i)
+            (sym (same_fields (old scene) it arguments) i))
+        (agree_bind _ _ _ _ (instances_agree (trimmed it) arguments own.terms live) λ terms all.
+          agree_traverse _ _ it.variants own.variants λ fields names.
+            agree_traverse _ _ fields names λ ty named. concrete_is_live terms ty all named)
+
+  pub variants_agree : (ty : Concrete)
+      → LiveType scene ty
+      → Agree
+          (Every (Every (LiveType scene)))
+          (variants_of (new scene) ty)
+          (variants_of (old scene) ty)
+  variants_agree (array_of element count) live =
+      agree_some _ (every_cons (every_repeat count element live) no_element)
+  variants_agree (simd_of lane count) live =
+      agree_some _ (every_cons (every_repeat count lane live) no_element)
+  variants_agree (instance_of id arguments) live =
+      agree_bind _ _ _ _ (definitions_agree id live.0)
+        λ definition own. field_types_agree definition _ own (from_args_is_live arguments live.1)
+  variants_agree _ _ = agree_none
+
+  pub witness_impls_agree : (witness : Concrete)
+      → LiveType scene witness
+      → Agree LiveImpl (impl_of (new scene) witness) (impl_of (old scene) witness)
+  witness_impls_agree (witness_of id _) live = impls_agree id live.0
+  witness_impls_agree _ _ = agree_none
+
+  pub same_impl : (witness : Concrete)
+      → LiveType scene witness
+      → impl_of (new scene) witness ≡ impl_of (old scene) witness
+  same_impl witness live = (witness_impls_agree witness live).same
+
+  if_same_trait : (own trait : TraitId) (test : Bool) (callee : Callee)
+      → eqb own trait ≡ test
+      → (own ≡ trait → LiveCallee scene callee)
+      → Holds (LiveCallee scene) (only_if test callee)
+  if_same_trait own trait true callee same live =
+      agree_some callee (live ((eqb-eq-true_iff own trait).0 same))
+  if_same_trait _ _ false _ _ _ = agree_none
+
+  pub methods_agree : (witness : Concrete) (trait : TraitId) (index : ℕ) (more : List Concrete)
+      → scene.Selected (a_method trait index)
+      → LiveType scene witness
+      → Every (LiveType scene) more
+      → Agree
+          (LiveCallee scene)
+          (method_of (new scene) witness trait index more)
+          (method_of (old scene) witness trait index more)
+  methods_agree (witness_of id arguments) trait index more chosen live others =
+      agree_bind _ _ _ _ (impls_agree id live.0) λ impl own.
+        agree_bind _ _ _ _
+          (instances_agree impl.generics _ own.terms (from_args_is_live arguments live.1))
+          λ terms it. agree_bind _ _ _ _ (is_found (get_elem? impl.methods index)) λ entry found.
+            agree_bind _ _ _ _ (lookups_are_live terms entry.1 it) λ first firsts.
+              if_same_trait impl.trait trait _ _ refl λ same.
+                (own.methods index entry found
+                    (subst⁻¹ (λ it. scene.Selected (a_method it index)) same chosen),
+                  every_both first more firsts others)
+  methods_agree _ _ _ _ _ _ _ = agree_none
+
+  mutual
+    pub constants_agree : (witness : Concrete) (trait : TraitId) (index : ℕ)
+        → LiveType scene witness
+        → Agree
+            (LiveHeld scene)
+            (constant_of (new scene) witness trait index)
+            (constant_of (old scene) witness trait index)
+    constants_agree (witness_of id arguments) trait index live =
+        agree_bind _ _ _ _ (impls_agree id live.0) λ impl own.
+          agree_bind {P = λ it. get_elem? impl.constants index ≡ some it} _ _ _ _
+            (agree_cond (eqb impl.trait trait) _ _ _ _ _ refl
+              (is_found (get_elem? impl.constants index)) agree_none)
+            (elim [
+              | Mir.in_static found ↦
+                  λ is. agree_some (by_static found) (own.constants index found is)
+              | Mir.forwarded parameter other which ↦
+                  λ _. forwarded_agree arguments parameter other which live.1
+              | Mir.const_parameter parameter ↦ λ _.
+                  agree_bind _ _ _ _
+                    (whatever (bind (get_elem? (from_args arguments) parameter) as_const))
+                    λ n _. agree_some (by_table n) tt
+            ])
+    constants_agree _ _ _ _ = agree_none
+
+    forwarded_agree : (arguments : GenericArgs) (parameter : ℕ) (trait : TraitId) (index : ℕ)
+        → LiveArgs scene arguments
+        → Agree
+            (LiveHeld scene)
+            (constant_in (new scene) arguments parameter trait index)
+            (constant_in (old scene) arguments parameter trait index)
+    forwarded_agree (next_arg first _) zero trait index live =
+        constants_agree first trait index live.0
+    forwarded_agree (next_arg _ rest) (suc parameter) trait index live =
+        forwarded_agree rest parameter trait index live.1
+    forwarded_agree no_args _ _ _ _ = agree_none
+
+  pub traits_agree : (trait : TraitId) (witness : Concrete)
+      → LiveType scene witness
+      → Agree
+          (LiveType scene)
+          (of_trait (new scene) trait witness)
+          (of_trait (old scene) trait witness)
+  traits_agree trait (witness_of id arguments) live =
+      agree_bind _ _ _ _ (impls_agree id live.0) λ impl own.
+        agree_bind _ _ _ _
+          (instances_agree impl.generics _ own.terms (from_args_is_live arguments live.1))
+          λ _ _. agree_only_if (eqb impl.trait trait) _ (witness_of id arguments) refl live
+  traits_agree _ _ _ = agree_none

@@ -1,22 +1,39 @@
--- expect: reject [TypeMismatch] thm
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A head form is kept only in calls that were made under the faces where it was computed. `id x`, made under i = 0, returns x, which
--- was made off the face. Under the face it comes to `a`; x must not keep that.
--- twin: accept/evaluation/HeadFormOffTheFaceTwin.core.antt; broken: the last use is off the face.
-data T : Type 0 where
-  a : T
-  b : T
+-- Two induction hypotheses on fields that stand under a let differ if the fields do.
 
-id : T → T
-id = λ x. x
+data B : Type 0 where
+  tt : B
+  ff : B
 
-point : Path T a b → 𝕀 → T
-point = λ q (r : 𝕀). q @ r
+axiom A : Type 0
 
-thm : (p : Path T a b) (i : 𝕀) (Q : T → Type 0) → Q a → T
-thm = λ p (i : 𝕀) Q q.
-  let x : T = point p i in
-  let on : [i = 0] → Q (id x) = λ [i = 0]. q in
-  let off : Q x = q in
-  a
+axiom a : A
+
+axiom b : A
+
+axiom s : A → A
+
+data L : Type 0 where
+  nil : L
+  cons : L → L
+
+axiom h : A → L
+
+axiom g : B → B
+
+f : L → B
+f = λ x. elim L {0} (λ _. B) tt (λ _ r. g r) x
+
+mk : A → L
+mk = λ y. cons (let z : A = s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (y)))))))))))))))))))))))))))))))))))))))) in h z)
+
+mk2 : A → L
+mk2 = λ y. mk y
+
+f2 : L → B
+f2 = λ x. f x
+
+t : (P : B → Type 0) → P (f (mk a)) → P (f2 (mk2 b))
+t = λ P x. x

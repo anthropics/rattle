@@ -1,61 +1,174 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Moving the bits of a number. Place 0 is the lowest. See `Bits.antt`.
+//! Casts and constants. See `Operators.antt`.
+//!
+//! Each takes the type to make, with `usize` and `isize` resolved.
 
-pub(crate) fn bit_at(bits: u128, place: u32) -> bool {
-    bits.unbounded_shr(place) & 1 == 1
-}
+ghost { from Rattle.interpreter.specs.Holding use IsPlain };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Results use IfOk };
 
-/// How many of the places below this one are set.
-fn rank(mask: u128, place: u32) -> u32 {
-    (mask & !u128::MAX.unbounded_shl(place)).count_ones()
-}
+use crate::language::floats::{self, Float, FloatTy};
+use crate::language::integer::Integer;
+use crate::language::operators::{exact, float_result};
+use crate::language::value::{Pointer, Value};
+use crate::outcome::{Fault, require};
+use mir::{Format, IntTy, Mode, Ty};
 
-/// The low bits, spread over the places where the mask is set.
-pub(crate) fn deposited(bits: u128, mask: u128) -> u128 {
-    let mut spread = 0;
-    for place in 0..128u32 {
-        if bit_at(mask, place) && bit_at(bits, rank(mask, place)) {
-            spread |= 1 << place;
-        }
-    }
-    spread
-}
-
-/// The bits where the mask is set, packed into the low places.
-pub(crate) fn extracted(bits: u128, mask: u128) -> u128 {
-    let mut packed = 0;
-    for place in 0..128u32 {
-        if bit_at(mask & bits, place) {
-            packed |= 1u128.unbounded_shl(rank(mask, place));
-        }
-    }
-    packed
-}
-
-/// A product whose additions are exclusive ors: its low bits, and those from `width` up.
-pub(crate) fn carryless_product(width: u32, a: u128, b: u128) -> (u128, u128) {
-    let (mut low, mut high) = (0, 0);
-    for place in 0..width {
-        if bit_at(b, place) {
-            low ^= a.unbounded_shl(place);
-            high ^= a.unbounded_shr(width - place);
-        }
-    }
-    (low, high)
-}
-
-/// Shifts `high` and `low` to the right as one number, by at most the width of one. The caller
-/// keeps only that many bits.
-pub(crate) fn funnel_right(width: u32, high: u128, low: u128, amount: u32) -> u128
-    requires { amount ≤ width }
+fn cast_int<level l>(to: Ty, a: Integer) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
 {
-    high.unbounded_shl(width - amount) | low.unbounded_shr(amount)
+    if let Ty::Int(ty) = to {
+        require(a.fits(ty), Fault::LossyCast)?;
+        return Ok(Value::Int(ty, a));
+    }
+
+    let ty = FloatTy::of(to)?;
+    require(floats::has_no_gaps_to(ty.format, a), Fault::LossyCast)?;
+    float_result(Mode::Strict, ty, floats::nearest(ty.format, a))
 }
 
-pub(crate) fn funnel_left(width: u32, high: u128, low: u128, amount: u32) -> u128
-    requires { amount ≤ width }
+/// The integer that a float is exactly. There is none for -0.
+fn whole(a: Float) -> Result<Integer, Fault> {
+    let integer = floats::truncate(a.number()).ok_or(Fault::LossyCast)?;
+    let is_exact = a.number().trunc() == a.number()
+        && integer.is_negative() == a.is_sign_negative();
+    require(
+        is_exact && floats::has_no_gaps_to(a.ty().format, integer),
+        Fault::LossyCast,
+    )?;
+    Ok(integer)
+}
+
+fn cast_float<level l>(to: Ty, a: Float) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
 {
-    funnel_right(width, high, low, width - amount)
+    if let Ty::Int(_) = to {
+        return cast_int(to, whole(a)?);
+    }
+
+    let rounded = Float::new(FloatTy::of(to)?, a.number());
+    require(rounded.number() == a.number(), Fault::LossyCast)?;
+    Ok(Value::Float(rounded))
+}
+
+/// Loses nothing, so it takes no NaN.
+pub(crate) fn cast_value<level l>(to: Ty, value: &Value) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    match (to, value) {
+        (Ty::Int(ty), Value::Bool(a)) => Ok(Value::Int(ty, Integer::natural(*a as u64))),
+        (_, Value::Int(_, a)) => cast_int(to, *a),
+        (_, Value::Float(a)) => cast_float(to, *a),
+        _ => Err(Fault::InvalidOperands),
+    }
+}
+
+/// Keeps an integer's low bits, or drops a float's fraction. What is left of a float has to fit.
+pub(crate) fn truncated_value<level l>(to: Ty, value: &Value) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    match (to, value) {
+        (Ty::Int(ty), Value::Int(_, a)) => Ok(Value::Int(ty, a.wrap(ty))),
+        (Ty::Int(_), Value::Bool(_)) => cast_value(to, value),
+        (Ty::Int(ty), Value::Float(a)) => exact(
+            ty,
+            floats::truncate(a.number()).ok_or(Fault::Overflow)?,
+        ),
+        _ => Err(Fault::InvalidOperands),
+    }
+}
+
+/// Drops a float's fraction, and stops at the ends of the range. A NaN gives 0.
+pub(crate) fn saturated_value<level l>(to: Ty, value: &Value) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    match (to, value) {
+        (Ty::Int(ty), Value::Int(_, a)) => Ok(Value::Int(ty, a.clamp(ty))),
+        (Ty::Int(ty), Value::Float(a)) => {
+            let whole = floats::truncate(a.number()).unwrap_or(Integer::natural(0));
+            Ok(Value::Int(ty, whole.clamp(ty)))
+        }
+        _ => Err(Fault::InvalidOperands),
+    }
+}
+
+/// From an integer or a float to the nearest float.
+pub(crate) fn rounded_value<level l>(mode: Mode, to: Ty, value: &Value) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    let ty = FloatTy::of(to)?;
+    require(
+        mode != Mode::AnyNan || !ty.is_maybe_nan,
+        Fault::InvalidOperands,
+    )?;
+
+    match value {
+        Value::Int(_, a) => float_result(mode, ty, floats::nearest(ty.format, *a)),
+        Value::Float(a) => float_result(mode, ty, a.number()),
+        _ => Err(Fault::InvalidOperands),
+    }
+}
+
+/// The integer type of a float's bits.
+fn bits_type(format: Format) -> IntTy {
+    match format {
+        Format::Binary32 => IntTy::U32,
+        Format::Binary64 => IntTy::U64,
+    }
+}
+
+/// Between a `float` and its bits.
+pub(crate) fn reinterpreted_value<level l>(to: Ty, value: &Value) -> Result<Value, Fault>
+    logic l
+    ensures { IfOk result (IsPlain {l}) }
+{
+    let is_allowed = match (to, value) {
+        (Ty::Int(ty), Value::Float(a)) => !a.ty().is_maybe_nan && ty == bits_type(a.ty().format),
+        (Ty::Float(format), Value::Int(ty, _)) => *ty == bits_type(format),
+        _ => false,
+    };
+    require(is_allowed, Fault::InvalidOperands)?;
+    value
+        .bits()
+        .and_then(|bits| constant_value(to, bits))
+        .ok_or(Fault::InvalidOperands)
+}
+
+fn float_constant<level l>(ty: FloatTy, bits: u128) -> Option<Value>
+    logic l
+    ensures { IfSome result (IsPlain {l}) }
+{
+    let pattern = Integer::new(false, bits);
+    if !pattern.fits(bits_type(ty.format)) {
+        return None;
+    }
+    Some(Value::Float(Float::from_bits(ty, pattern.to_u64()?)))
+}
+
+pub(crate) fn constant_value<level l>(ty: Ty, bits: u128) -> Option<Value>
+    logic l
+    ensures { IfSome result (IsPlain {l}) }
+{
+    match ty {
+        Ty::Unit if bits == 0 => Some(Value::Unit),
+        Ty::Bool if bits < 2 => Some(Value::Bool(bits == 1)),
+        Ty::Int(ty) if bits.unbounded_shr(ty.width()) == 0 => Some(Value::Int(
+            ty,
+            Integer::from_bits(ty, bits),
+        )),
+        Ty::Float(format) => float_constant(FloatTy::plain(format), bits),
+        Ty::MaybeNan(format) => float_constant(FloatTy::maybe_nan(format), bits),
+        Ty::RawPointer => Some(Value::Pointer(Pointer::without_provenance(u64::try_from(
+            bits,
+        ).ok()?))),
+        _ => None,
+    }
 }

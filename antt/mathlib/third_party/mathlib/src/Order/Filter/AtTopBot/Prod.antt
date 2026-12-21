@@ -1,184 +1,164 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2019 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Jeremy Avigad, Yury Kudryashov, Patrick Massot
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # `at_top` and `at_bot` filters on products
+-- # Convergence to ±infinity in ordered rings
 
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Core.Core.Subsingleton
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Order.Directed use IsCodirectedOrder, IsDirectedOrder
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, neg-neg
+from mathlib.Algebra.Group.Monoid use
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, pow-zero
+from mathlib.Algebra.GroupWithZero.Basic use zero-pow
+from mathlib.Algebra.GroupWithZero.Defs use
+    MonoidWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MulZeroOneClass-to_mul_zero_class
+from mathlib.Algebra.Order.GroupWithZero.Basic use le-mul_of_one-le_left, le_self_pow₀
+from mathlib.Algebra.Order.GroupWithZero.Defs use
+    MulPosStrictMono-to_mul_pos_reflect_le, PosMulStrictMono-to_pos_mul_reflect_le,
+    le_of_mul-le-mul_left, le_of_mul-le-mul_right
+from mathlib.Algebra.Order.Ring.Defs use
+    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
+    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing,
+    IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_mul_pos_strict_mono,
+    IsStrictOrderedRing-to_no_max_order, IsStrictOrderedRing-to_nontrivial,
+    IsStrictOrderedRing-to_pos_mul_strict_mono, no_min_order_of_nontrivial
+from mathlib.Algebra.Ring.Defs use
+    NonAssocRing-to_non_unital_non_assoc_ring, Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring,
+    Semiring, Semiring-to_monoid_with_zero, neg-mul-eq-mul-neg, neg-mul-eq-neg-mul, neg-mul-neg
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Instances.Parts.Algebra use encodings, lattices, rings
+from mathlib.Order.Directed use SemilatticeSup-is_directed_order
+from mathlib.Order.Filter.AtTopBot.Basic use Filter-at_top_ne_bot
 from mathlib.Order.Filter.AtTopBot.Defs use at_bot, at_top
-from mathlib.Order.Filter.Basic use Filter-complete_lattice, Filter-unique
-from mathlib.Order.Filter.Defs use Filter, Filter-coded, Tendsto, ∀ᶠ, ∀ᶠᵖ, ◌×ᶠ◌
+from mathlib.Order.Filter.Defs use EventuallyEqᵖ, EventuallyLeᵖ, Filter, Tendsto, ◌=ᶠ⟨◌⟩◌
+from mathlib.Order.Max use no_bot_order_of_no_min_order, no_top_order_of_no_max_order
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, in_and, in_true, or_elim, out_and, subst, Σ_coded, Ω, ∃, ∃_congr, ∥∥₁_map,
-    ≡_mere, ◌↔◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+    Coded, El-coded, ap, fun_ext, in_eq, out_and, recode, subst, suc, sym, zero, ℕ, ∃, ∥∥₁_map, 𝟘,
+    𝟙, -◌, ◌*◌, ◌-◌, ◌<◌, ◌^◌, ◌↔◌, ◌∙◌, ◌≤◌, ◌≥◌
 from mathlib.Prelude.Basic use
-    Finset, Finset-coded, Finset-partial_order, PartialOrder-to_preorder, Preorder, Preorder-to_le,
-    Prod-is_empty_left, Prod-is_empty_right, Prod-preorder, Set, Unique-subsingleton, classical_eq,
-    i_inf-prod, i_inf_comm
-use std.Logic.Iff
-pub mod Eventually where
-  pub from mathlib.Order.Filter.Prod.Eventually use curry
-
+    LinearOrder, Nat-distrib_lattice, Nat-inhabited, Nat-preorder, Nontrivial-to_nonempty,
+    PartialOrder, SemilatticeInf-to_partial_order, le_of_lt, nonempty_of_inhabited
+from std.Logic use ◌≢◌
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ge-at_top, gt-at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use and, exists, mono, mp
 pub mod Filter where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Filter use at_bot-basis, at_top-basis
-  pub from mathlib.Order.Filter.Defs.Filter use map
-  pub from mathlib.Order.Filter.Prod.Filter use
-      prod-i_inf_left, prod-i_inf_right, prod-map-map-eq, prod-principal-principal
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Eventually-iff, prod_self
-
-mod Finset where
-  pub from mathlib.Data.Finset.Image.Finset use image
-  pub from mathlib.Data.Finset.Prod.Finset use product-subset-product, subset-product
-
-mod Monotone where
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Monotone use Tendsto-at_top-at_top
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
-
-mod Prod where
-  pub from mathlib.Basic.IsEmpty.Defs.Prod use is_empty_left, is_empty_right
-  pub from mathlib.Core.Core.Prod use map
-
-mod Set where
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
+  pub from mathlib.Order.Filter.AtTopBot.Disjoint.Filter use Disjoint-at_top-at_bot
+  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Filter use
+      not-Tendsto-const-at_bot, not-Tendsto-const-at_top
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot-at_top, neg-at_top-at_bot
+  pub from mathlib.Order.Filter.AtTopBot.Tendsto.Tendsto use at_top, at_top_mono'
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, eventually, id, not-Tendsto
+mod Root where
+  pub from mathlib.Order.Filter.AtTopBot.Defs use at_top
 
 pub mod Tendsto where
-  pub from mathlib.Order.Filter.Prod.Tendsto use prod_map, prod_mk
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use id
+  pub at_top-mul-at_top₀ {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃sα : Semiring α⦄
+      ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄ {l : Filter β} {f g : β → α}
+      (hf : Tendsto f l Root.at_top) (hg : Tendsto g l Root.at_top)
+      → Tendsto (λ x. f x * g x) l Root.at_top
+  unfolding EventuallyLeᵖ
+  at_top-mul-at_top₀ {l} {f} {g} hf hg =
+      at_top_mono' l
+        (Eventually.mp (eventually hf (Eventually.ge-at_top 𝟙)) (
+          Eventually.mono (eventually hg (Eventually.ge-at_top 𝟘))
+            λ a. recode (le-mul_of_one-le_left {a = f a} {b = g a})))
+        hg
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃oα : PartialOrder α⦄
+      ⦃orα : IsOrderedRing α⦄ where
+    pub mul_self_at_top : Tendsto (λ (x : α). x * x) Root.at_top Root.at_top
+    mul_self_at_top = at_top-mul-at_top₀ id id
+
+    -- The monomial function x^n tends to +∞ at +∞ for any positive natural `n`.
+    -- A version for positive real powers exists as `Tendsto.rpow-at_top`.
+    pub pow-at_top : {n : ℕ} (hn : n ≢ 0) → Tendsto (λ (x : α). x ^ n) Root.at_top Root.at_top
+    unfolding EventuallyLeᵖ
+    pow-at_top hn =
+        at_top_mono' mathlib.Order.Filter.AtTopBot.Defs.at_top
+          (Eventually.mono (Eventually.ge-at_top 𝟙) λ x hx. le_self_pow₀ hx hn) id
 
 pub mod Filter where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ where
-    pub prod-at_bot-at_bot-eq : at_bot {α = α} ×ᶠ at_bot {α = β} ≡ at_bot
-    unfolding Set Set.Iic Set.prod at_bot ◌∈ᵖ◌ ◌≤ᵖ◌
-    prod-at_bot-at_bot-eq =
-        or_elim (IsEmpty.or-Nonempty α)
-          (λ h. let instance i = Prod.is_empty_left {β = β} ⦃empα = h⦄ in Subsingleton.elim _ _)
-          λ h.
-            or_elim (IsEmpty.or-Nonempty β)
-              (λ e.
-                let instance i = Prod.is_empty_right {α = α} ⦃empβ = e⦄ in Subsingleton.elim _ _)
-              λ e.
-                simp (prod-i_inf_right, prod-i_inf_left, prod-principal-principal,
-                    i_inf-prod {β = α} {γ = β})
-                  i_inf_comm
-
-    pub prod-at_top-at_top-eq : at_top {α = α} ×ᶠ at_top {α = β} ≡ at_top
-    unfolding Set Set.Ici Set.prod at_top ◌∈ᵖ◌ ◌≤ᵖ◌
-    prod-at_top-at_top-eq =
-        or_elim (IsEmpty.or-Nonempty α)
-          (λ h. let instance i = Prod.is_empty_left {β = β} ⦃empα = h⦄ in Subsingleton.elim _ _)
-          λ h.
-            or_elim (IsEmpty.or-Nonempty β)
-              (λ e.
-                let instance i = Prod.is_empty_right {α = α} ⦃empβ = e⦄ in Subsingleton.elim _ _)
-              λ e.
-                simp (prod-i_inf_right, prod-i_inf_left, prod-principal-principal,
-                    i_inf-prod {β = α} {γ = β})
-                  i_inf_comm
+  pub zero-pow-EventuallyEq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MonoidWithZero α⦄
+      → (λ (n : ℕ). 𝟘 {α = α} ^ n) =ᶠ⟨ at_top ⟩ λ _. 𝟘
+  unfolding EventuallyEqᵖ
+  zero-pow-EventuallyEq =
+      Eventually.at_top.1 (∣ (1, λ n hn. in_eq (zero-pow (Nat.one-le_iff_ne-zero.0 hn))) ∣₁)
 
 pub mod Tendsto where
-  pub finset_prod-at_top {ℓ κ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄
-      → Tendsto (λ (p : Finset ι × Finset ι'). p.0 ×ˢᶠ p.1) at_top at_top
-  unfolding ◌∧ᵖ◌ ◌≤ᵖ◌
-  finset_prod-at_top {ι} {ι'} =
-      let instance d = classical_eq {α = ι} in
-      let instance e = classical_eq {α = ι'} in
-      Monotone.Tendsto-at_top-at_top
-        (Monotone.fold λ p q hpq. Finset.product-subset-product (hpq ⬝₀) (hpq ⬝₁))
-        λ b. ∣ ((Finset.image (λ a. a.0) b, Finset.image (λ a. a.1) b), Finset.subset-product) ∣₁
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ ⦃rα : Ring α⦄ ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄ {l : Filter β}
+        {f g : β → α} where
+      pub at_top-mul-at_bot₀ : (hf : Tendsto f l Root.at_top) (hg : Tendsto g l at_bot)
+          → Tendsto (λ x. f x * g x) l at_bot
+      at_top-mul-at_bot₀ hf hg =
+          subst (λ h. Tendsto h l at_bot)
+            (fun_ext λ x. neg-mul-eq-mul-neg (f x) (- g x) ∙ ap (f x *◌) (neg-neg (g x)))
+            (comp neg-at_top-at_bot (at_top-mul-at_top₀ hf (comp neg-at_bot-at_top hg)))
+
+      pub at_bot-mul-at_top₀ : (hf : Tendsto f l at_bot) (hg : Tendsto g l Root.at_top)
+          → Tendsto (λ x. f x * g x) l at_bot
+      at_bot-mul-at_top₀ hf hg =
+          let t = at_top-mul-at_top₀ (comp neg-at_bot-at_top hf) hg in
+          subst (λ k. Tendsto k l at_bot)
+            (fun_ext λ x. ap -◌ (sym (neg-mul-eq-neg-mul (f x) (g x))) ∙ neg-neg (f x * g x))
+            (comp neg-at_top-at_bot t)
+
+      pub at_bot-mul-at_bot₀ : (hf : Tendsto f l at_bot) (hg : Tendsto g l at_bot)
+          → Tendsto (λ x. f x * g x) l Root.at_top
+      at_bot-mul-at_bot₀ hf hg =
+          subst (λ h. Tendsto h l Root.at_top) (fun_ext λ x. neg-mul-neg (f x) (g x))
+            (at_top-mul-at_top₀ (comp neg-at_bot-at_top hf) (comp neg-at_bot-at_top hg))
+
+    mod _ ⦃sα : Semiring α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄ {l : Filter β}
+        {f : β → α} {c : α} (hc : 𝟘 < c) where
+      pub at_top_of_const-mul₀ :
+          (hf : Tendsto (λ x. c * f x) l Root.at_top) → Tendsto f l Root.at_top
+      at_top_of_const-mul₀ hf =
+          at_top.1 λ b. Eventually.mono (at_top.0 hf (c * b)) λ x hx. le_of_mul-le-mul_left hx hc
+
+      pub at_top_of_mul-const₀ :
+          (hf : Tendsto (λ x. f x * c) l Root.at_top) → Tendsto f l Root.at_top
+      at_top_of_mul-const₀ hf =
+          at_top.1 λ b. Eventually.mono (at_top.0 hf (b * c)) λ x hx. le_of_mul-le-mul_right hx hc
+
+  pub pow-at_top_iff {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : Semiring α⦄ ⦃oα : LinearOrder α⦄
+      ⦃sorα : IsStrictOrderedRing α⦄ {n : ℕ}
+      → Tendsto (λ (x : α). x ^ n) Root.at_top Root.at_top ↔ n ≢ 0
+  pow-at_top_iff =
+      (λ h hn. Filter.not-Tendsto-const-at_top 𝟙 Root.at_top (simp pow-zero at (simp hn at h)),
+        pow-at_top)
 
 pub mod Filter where
-  mod _ {ℓ κ μ ν} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : Type μ}
-      ⦃cβ₁ : Coded β₁⦄ {β₂ : Type ν} ⦃cβ₂ : Coded β₂⦄ ⦃oβ₁ : Preorder β₁⦄ ⦃oβ₂ : Preorder β₂⦄
-      (u₁ : β₁ → α₁) (u₂ : β₂ → α₂) where
-    pub prod-map-at_top-eq : map u₁ at_top ×ᶠ map u₂ at_top ≡ map (Prod.map u₁ u₂) at_top
-    prod-map-at_top-eq = rw (prod-map-map-eq {f₁ = at_top} {f₂ = at_top} {m₁ = u₁} {m₂ = u₂},
-        prod-at_top-at_top-eq {α = β₁} {β = β₂})
+  pub not-Tendsto-pow-at_top-at_bot {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ ⦃oα : LinearOrder α⦄ ⦃sorα : IsStrictOrderedRing α⦄
+      {n : ℕ}
+      → ¬ Tendsto (λ (x : α). x ^ n) at_top at_bot
+  not-Tendsto-pow-at_top-at_bot {n = zero} =
+      subst (λ h. ¬ Tendsto h at_top at_bot) (fun_ext λ x. sym (pow-zero x))
+        (not-Tendsto-const-at_bot 𝟙 at_top)
+  not-Tendsto-pow-at_top-at_bot {n = suc m} =
+      Tendsto.not-Tendsto (Tendsto.pow-at_top (Nat.succ-ne-zero m)) Disjoint-at_top-at_bot
 
-    pub prod-map-at_bot-eq : map u₁ at_bot ×ᶠ map u₂ at_bot ≡ map (Prod.map u₁ u₂) at_bot
-    prod-map-at_bot-eq = rw (prod-map-map-eq {f₁ = at_bot} {f₂ = at_bot} {m₁ = u₁} {m₂ = u₂},
-        prod-at_bot-at_bot-eq {α = β₁} {β = β₂})
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : LinearOrder R⦄
+    ⦃sorR : IsStrictOrderedRing R⦄ (a : R) where
+  pub exists_lt-mul_self : ∃ λ (x : R). x ≥ 𝟘 × a < x * x
+  exists_lt-mul_self =
+      ∥∥₁_map
+        (Eventually.exists (
+          Eventually.and (Eventually.ge-at_top 𝟘)
+            (Tendsto.eventually Tendsto.mul_self_at_top (Eventually.gt-at_top a))))
+        λ (x, p). (x, ((out_and p).0, (out_and p).1))
 
-pub mod Tendsto where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub at_bot-diagonal :
-        ⦃oα : Preorder α⦄ → Tendsto (λ (a : α). (a, a)) at_bot (at_bot {α = α × α})
-    at_bot-diagonal = rw (← Filter.prod-at_bot-at_bot-eq) (prod_mk id id)
+  pub exists_le-mul_self : ∃ λ (x : R). x ≥ 𝟘 × a ≤ x * x
+  exists_le-mul_self = ∥∥₁_map exists_lt-mul_self λ (x, (h0, h1)). (x, (h0, le_of_lt h1))
 
-    pub at_top-diagonal :
-        ⦃oα : Preorder α⦄ → Tendsto (λ (a : α). (a, a)) at_top (at_top {α = α × α})
-    at_top-diagonal = rw (← Filter.prod-at_top-at_top-eq) (prod_mk id id)
-
-    mod _ {κ μ} {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃oγ : Preorder γ⦄
-        {F : Filter α} {G : Filter β} {f : α → γ} {g : β → γ} where
-      pub prod-map-prod-at_bot : (hf : Tendsto f F at_bot) (hg : Tendsto g G at_bot)
-          → Tendsto (Prod.map f g) (F ×ᶠ G) at_bot
-      prod-map-prod-at_bot hf hg = rw (← Filter.prod-at_bot-at_bot-eq) (prod_map hf hg)
-
-      pub prod-map-prod-at_top : (hf : Tendsto f F at_top) (hg : Tendsto g G at_top)
-          → Tendsto (Prod.map f g) (F ×ᶠ G) at_top
-      prod-map-prod-at_top hf hg = rw (← Filter.prod-at_top-at_top-eq) (prod_map hf hg)
-
-    mod _ {κ} {γ : Type κ} ⦃cγ : Coded γ⦄ ⦃oα : Preorder α⦄ ⦃oγ : Preorder γ⦄ {f g : α → γ} where
-      pub prod-at_bot : (hf : Tendsto f at_bot at_bot) (hg : Tendsto g at_bot at_bot)
-          → Tendsto (Prod.map f g) at_bot at_bot
-      prod-at_bot hf hg =
-          subst (λ F. Tendsto (Prod.map f g) F at_bot) Filter.prod-at_bot-at_bot-eq
-            (prod-map-prod-at_bot hf hg)
-
-      pub prod-at_top : (hf : Tendsto f at_top at_top) (hg : Tendsto g at_top at_top)
-          → Tendsto (Prod.map f g) at_top at_top
-      prod-at_top hf hg =
-          subst (λ F. Tendsto (Prod.map f g) F at_top) Filter.prod-at_top-at_top-eq
-            (prod-map-prod-at_top hf hg)
-
-pub mod Eventually where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃neα : Nonempty α⦄ ⦃oα : Preorder α⦄ where
-    pub at_bot-prod_self : ⦃coα : IsCodirectedOrder α⦄ {p : α × α → Ω}
-        → ∀ᶠ at_bot p ↔ ∃ λ (a : α). (k l : α) → k ≤ a → l ≤ a → El (p (k, l))
-    unfolding Set.Unwrapᵖ Set.prod ◌∈ᵖ◌ ◌∧ᵖ◌
-    at_bot-prod_self = rw (← Filter.prod-at_bot-at_bot-eq) (
-        Iff.trans (Filter.HasBasis.Eventually-iff (Filter.HasBasis.prod_self Filter.at_bot-basis))
-          (λ e. ∥∥₁_map e λ (a, (_, h)).
-              (a, λ k l hk hl. h (k, l) (in_and (Set.mem-Iic.1 hk) (Set.mem-Iic.1 hl))),
-            λ e. ∥∥₁_map e λ (a, h). (a, (in_true,
-              λ x hx. h x.0 x.1 (Set.mem-Iic.0 (out_and hx).0) (Set.mem-Iic.0 (out_and hx).1)))))
-
-    pub at_top-prod_self : ⦃doα : IsDirectedOrder α⦄ {p : α × α → Ω}
-        → ∀ᶠ at_top p ↔ ∃ λ (a : α). (k l : α) → a ≤ k → a ≤ l → El (p (k, l))
-    unfolding Set Set.Ici Set.prod ◌∈ᵖ◌
-    at_top-prod_self =
-        Iff.trans
-          (Filter.HasBasis.Eventually-iff (
-            rw (Filter.prod-at_top-at_top-eq {α = α} {β = α}) at
-              (Filter.HasBasis.prod_self (Filter.at_top-basis {α = α}))))
-          (λ h. ∥∥₁_map h λ (a, b). (a, λ k l hk hl. b.1 (k, l) (in_and hk hl)),
-            λ h. ∥∥₁_map h λ (a, f). (a, (in_true, λ x hx. f x.0 x.1 (hx ⬝₀) (hx ⬝₁))))
-
-    pub at_top-prod_self' : ⦃doα : IsDirectedOrder α⦄ {p : α × α → Ω}
-        → ∀ᶠ at_top p ↔ ∃ λ (a : α). (k : α) → a ≤ k → (l : α) → a ≤ l → El (p (k, l))
-    at_top-prod_self' =
-        Iff.trans at_top-prod_self (∃_congr λ a. (λ f k hk l. f k l hk, λ f k l hk. f k hk l))
-
-    pub at_bot-prod_self' : ⦃coα : IsCodirectedOrder α⦄ {p : α × α → Ω}
-        → ∀ᶠ at_bot p ↔ ∃ λ (a : α). (k : α) → k ≤ a → (l : α) → l ≤ a → El (p (k, l))
-    at_bot-prod_self' =
-        Iff.trans at_bot-prod_self (λ e. ∥∥₁_map e λ (a, h). (a, λ k hk l. h k l hk),
-          λ e. ∥∥₁_map e λ (a, h). (a, λ k l hk. h k hk l))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-      ⦃oβ : Preorder β⦄ {p : α × β → Ω} where
-    pub at_top-curry : (hp : ∀ᶠ at_top p) → ∀ᶠ at_top λ (k : α). ∀ᶠᵖ at_top λ (l : β). p (k, l)
-    at_top-curry hp = curry (rw (← Filter.prod-at_top-at_top-eq) at hp)
-
-    pub at_bot-curry : (hp : ∀ᶠ at_bot p) → ∀ᶠ at_bot λ (k : α). ∀ᶠᵖ at_bot λ (l : β). p (k, l)
-    at_bot-curry hp = curry (rw (← Filter.prod-at_bot-at_bot-eq) at hp)
+-- ── rulesets
+pub ruleset simps = (Tendsto.pow-at_top_iff)

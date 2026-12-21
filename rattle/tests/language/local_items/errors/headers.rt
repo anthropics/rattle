@@ -1,12 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: an item in a body can't use the generic parameters around it
+ --> headers.rt:9:18
+  |
+9 |     type Alias = T;
+  |                  ^
 
-struct T;
+error: an item in a body can't use the generic parameters around it
+  --> headers.rt:11:23
+   |
+11 |     type Array = [u8; N];
+   |                       ^
 
-const N: usize = 1;
-
-fn f<T, const N: usize>() {
-    type Alias = T;
-
-    type Array = [u8; N];
-}
+found 2 errors

@@ -1,24 +1,27 @@
--- expect: reject [TypeMismatch] double-one
--- message: `double` does not unfold here: if the body needs it, name it on an `unfolding` line under this declaration's signature
+-- expect: reject [TypeMismatch] shut
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.14: `double` is abstract, as every definition is that has no mark, and this declaration does not say
--- `unfolding double`: to it `double (suc zero)` is stuck, in the very file that declares `double`.
--- twin: accept/opaque/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.antt; its `double-one`; broken: the `unfolding` line is gone
+-- The constant that a form of a block stands for computes only where what the form names is unfolded (docs/elaborator/s4 §4.15).
+-- twin: accept/opaque/UnfoldInAMutualBlock.antt; its `computes`, over a smaller block; broken: no `unfolding` line
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+data Id (A : Type 0) (a : A) : A → Type 0 where
+  refl : Id A a a
 
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
+infixl 6 ◌+◌
+◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
 
-double : ℕ → ℕ
-double zero = zero
-double (suc n) = suc (suc (double n))
+abbrev mutual
+  f : ℕ → ℕ
+  f zero = unfold ◌+◌ in zero + zero
+  f (suc n) = g n
+  g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = f n
 
-abbrev double-one : double (suc zero) ≡ suc (suc zero)
-double-one = refl
+shut : Id ℕ (g (suc zero)) zero
+shut = refl

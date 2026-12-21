@@ -1,289 +1,151 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The invariant meets what the back end owes.
+-- From a jump's code to the code of the block that it names.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.o3_emission.specs.Internal.Holds use Holds, IsLeaving
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.ids.types use Label
+from Rattle.o3_emission.specs.Internal.Holds use Does, Holds
 from Rattle.o3_emission.specs.Internal.Setup use
-    Setup, ShownAt, Stands, address_at, base, body_rsp, entry_rsp, frame, low, measure, opened_rsp,
-    scene, seen
-from Rattle.o3_emission.specs.Internal.Tracks use Opening, Room, Tracks
-from Rattle.o3_emission.specs.Lemmas.Beginning use begins, is_placed
-from Rattle.o3_emission.specs.Lemmas.Calls.Atomics use aimed_performs
-from Rattle.o3_emission.specs.Lemmas.Checking use checks, checks_late
-from Rattle.o3_emission.specs.Lemmas.Geometry use begins_at_once, is_in_place, opens_at_once, top_is
-from Rattle.o3_emission.specs.Lemmas.Leaving use returns_perform
-from Rattle.o3_emission.specs.Lemmas.Opening use Stage, lowers, makes
-from Rattle.o3_emission.specs.Lemmas.Opening.Fresh use prologue_is_fresh
-from Rattle.o3_emission.specs.Lemmas.Opening.Keeping use after_bump
-from Rattle.o3_emission.specs.Lemmas.Positions use first_is_not_bare, next_position
+    AreMatched, CodeAt, Setup, Stands, frame, low, measure, scene, seen
+from Rattle.o3_emission.specs.Internal.Tracks use Tracks
+from Rattle.o3_emission.specs.Lemmas.Quiet use IsAt, Moves, jumps, passes_label
 from Rattle.o3_emission.specs.Lemmas.Runs use recount, runs_then
-from Rattle.o3_emission.specs.Lemmas.Showing use is_inside, tracks_shows
-from Rattle.o3_emission.specs.Lemmas.Simulation use does
-from Rattle.o3_emission.specs.Lemmas.Single.Bumping use bump
-from Rattle.o3_emission.specs.Lemmas.Standing use
-    can_operate, lowered, may_be_bare, shown_below, shown_lowered, stance, stands_low
-from Rattle.o3_emission.specs.Rewritten use MayBeBare, TakesFrame, is_load, position
-from Rattle.o3_emission.specs.Stances use
-    Level, Spares, Stance, allows, bare, either, framed, is_bare, stacking
-from Rattle.o3_interface.specs.Boundary use HasOpened, IsAtEntry, Overflows, entry_words
-from Rattle.o3_interface.specs.Emitted use Emitted, Performs, Runs
-from Rattle.o3_interface.specs.Frame use GrantsFrame, Shows, limit_of
-from Rattle.o3_interface.specs.Held use Held
-from Rattle.wide_low.specs.Meaning use initial
-from Rattle.wide_run.specs.Run use Bytes, Junk
-from Rattle.wide_x64_low.specs.Low use State
-from Rattle.x64.specs.Exec use meaning
-from Rattle.x64.specs.State use Core, rsp
-from Rattle.x64.types use AluOp
+from Rattle.o3_emission.specs.Lemmas.Showing use is_inside
+from Rattle.o3_emission.specs.Lemmas.Weight use weighs_less, weighs_one_less
+from Rattle.o3_interface.specs.Emitted use Performs, Runs
+from Rattle.wide_low.specs.Graph use jmp
+from Rattle.wide_low.specs.Meaning use finish, state, step
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.wide_x64_low.specs.Low use Code, Regs
+from Rattle.x64.specs.State use Core
+from Rattle.x64_asm.types use Item
+from Rattle.x64_layout_theory.specs.Laid use At, Each, Item_at
 from Rattle.x86_processor.specs.Instruction use Registers
 from RattleFunction.Processor use Cpu
-from RattleIntegers.Integer use ℤ
-from RattleLemmas.Proofs.Memory use update_other, update_same
-from RattleLemmas.Proofs.Processor use IsWellFormed-set_gpr
-from std.Bool use Bool, false, false≢true, true
+from RattleLanguage.Proofs.Options use index_in_bounds
+from native.List use get_elem?, length
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, fun_ext, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (it : Setup) where
-  abbrev HasBegun : Cpu Registers → Type 0
-  HasBegun cpu =
-      HasOpened (frame it) cpu
-      × (rank : ℕ) × (junk : Junk) × Holds it rank
-          ((low it).enter (base it) (entry_words (frame it)) junk) cpu.bytes cpu
+pub each_at : {A : Type 0} (Fact : A → Type 0) (list : List A) (i : ℕ) (it : A)
+    → Each Fact list
+    → get_elem? list i ≡ some it
+    → Fact it
+each_at _ [] _ it _ found = absurd (none-ne-some it found)
+each_at Fact (first ∷ _) zero it (holds, _) found = subst Fact (some-injective first it found) holds
+each_at Fact (_ ∷ rest) (suc i) it (_, more) found = each_at Fact rest i it more found
 
-  abbrev OverflowsOrBegins : Cpu Registers → Type 0
-  OverflowsOrBegins cpu = Overflows (frame it) cpu ⊎ HasBegun cpu
+mod _ (it : Setup) (block : ℕ) (code : Code) (registers : Regs) (first : ℕ → ℕ) (bytes : Bytes)
+    (readable writable : ℕ → Bool) (found : get_elem? it.function.blocks block ≡ some code) where
+  abbrev Entered : (rank count : ℕ) → Cpu Registers → Type 0
+  Entered rank count later =
+      (new_rank : ℕ) × ((0 < count) ⊎ (new_rank < rank))
+      × Holds it new_rank (state code registers first) bytes later
 
-  starts_second : TakesFrame it.items it.size → it.laid.start ≡ 1
-  starts_second takes =
-      opens_at_once takes it.laid.opens (begins_at_once takes it.laid.begins).1
-        (is_in_place it takes).1
+  inside : (i : ℕ) (cpu : Cpu Registers) (rest : CodeAt it i code.0 code.1)
+      → IsAt it registers first bytes i cpu
+      → Holds it (measure it i rest) (state code registers first) bytes cpu
+  inside _ _ rest (_, tracks, shown) =
+      is_inside it rest
+        (each_at (λ (own : Code). AreMatched it own.0) _ block code it.rewritten.matches found)
+        tracks shown
 
-  is_above_limit :
-      Room it
-      → (it.rewritten.known it.laid.start).is_checked ≡ true
-      → limit_of it.x86.setting ≤ body_rsp it
-  is_above_limit room checked = elim (it.rewritten.is_tested _ checked) [
-    | inl at_entry ↦ room.is_above_limit at_entry
-    | inr (later, takes) ↦ absurd (omega only (later, starts_second takes))
-  ]
+  falls_inside : (own : Code) (i rank : ℕ) (cpu : Cpu Registers)
+      → get_elem? it.function.blocks block ≡ some own
+      → IsAt it registers first bytes i cpu
+      → (rest : CodeAt it i own.0 own.1) → measure it i rest < rank
+      → Entered rank 0 cpu
+  falls_inside own i rank cpu is_own here =
+      subst
+        (λ (other : Code).
+          (rest : CodeAt it i other.0 other.1) → measure it i rest < rank → Entered rank 0 cpu)
+        (some-injective code own (sym found ∙ is_own))
+        λ rest falls. (_, inr falls, inside i cpu rest here)
 
-  has_begun : (cpu : Cpu Registers)
-      → Room it
-      → (core : Core) → Opening it (body_rsp it) core
-      → Stands it it.laid.start core cpu
-      → HasBegun cpu
-  has_begun cpu room core opening stands =
-      let shown = stands.is_shown in
-      let (junk, tracks) = begins it core room opening in
-      let registers = initial it.places it.function (base it) (entry_words (frame it)) junk in
-      (record {
-        is_placed = is_placed it room;
-        keeps_bytes = λ address outside.
-            shown.bytes address
-            ∙ opening.keeps_bytes address
-                (grind_qf only (outside, room.entered.is_on_stack, top_is it));
-      },
-        measure it it.laid.start it.laid.entry, junk,
-        is_inside it it.laid.entry tt
-          (subst⁻¹ (λ bytes. Tracks it registers registers.gpr bytes core) (fun_ext shown.bytes)
-            tracks)
-          stands)
+  after_move : (rank other j : ℕ) (cpu : Cpu Registers)
+      → Moves it registers first bytes readable writable cpu j
+      → ((later : Cpu Registers)
+          → IsAt it registers first bytes j later
+          → Runs (scene it) readable writable (Entered other) 0 later)
+      → Runs (scene it) readable writable (Entered rank) 0 cpu
+  after_move _ _ _ _ moves rest = runs_then moves λ count later _ (moved, there).
+      recount count (λ _ _ _ above _ (new_rank, _, holds). (new_rank, inl omega, holds))
+        (rest later there)
 
-  mod _ (is_prompt : is_bare (stance it 1) ≡ false) where
-    allows_frame : (here : Stance) → stance it it.laid.start ≡ here → allows here Level.below ≡ true
-    allows_frame framed _ = refl
-    allows_frame either _ = refl
-    allows_frame bare is_it =
-        let starts = starts_second (may_be_bare it _ is_it).0 in
-        absurd (cc only (is_prompt, ap is_bare (rw starts at is_it)))
-    allows_frame (stacking _ _) is_it =
-        let is_up = ap is_bare is_it in
-        let starts = starts_second (it.rewritten.may_be_bare _ is_up).1.0 in
-        absurd (cc only (is_prompt, rw starts at is_up))
-
-    has_framed : (cpu : Cpu Registers)
-        → Room it
-        → (core : Core) → Opening it (body_rsp it) core
-        → ShownAt it (address_at it it.laid.start) core cpu
-        → HasBegun cpu
-    has_framed cpu room core opening shown = has_begun cpu room core opening (record {
-      level = Level.below;
-      is_known = record {
-        is_allowed = allows_frame _ refl;
-        may_be_bare = λ never. absurd (false≢true never);
-        is_above_limit = is_above_limit room;
-      };
-      has_base = λ is_based. inr (prologue_is_fresh it _ omega is_based);
-      is_shown = shown_below it core opening.has_rsp shown;
-    })
-
-  lowering_names_rsp : (amount : ℤ) → ¬ Spares (bump AluOp.Sub amount)
-  unfolding meaning
-  lowering_names_rsp _ spares = spares.0.0 refl
-
-  second_is_not_stacking :
-      (is_popping : Bool) (height : ℕ) → ¬ (stance it 1 ≡ stacking is_popping height)
-  second_is_not_stacking _ _ is_it = by_first _ refl
-    where
-      takes : TakesFrame it.items it.size
-      takes = (it.rewritten.may_be_bare 1 (ap is_bare is_it)).1.0
-
-      by_first : (here : Stance) → ¬ (stance it 0 ≡ here)
-      by_first framed is_here = elim (can_operate it 0 _ _ takes.1 framed is_here) [
-        | inl flowing ↦ false≢true (rw (is_here, is_it) at flowing.0)
-        | inr (inl (_, is_delayed, _, _)) ↦ cc only (is_it, is_delayed)
-        | inr (inr (_, popped)) ↦ false≢true (ap is_load popped.is_load)
-      ]
-      by_first either is_here =
-          lowering_names_rsp takes.0 (can_operate it 0 _ _ takes.1 either is_here).0
-      by_first bare is_here = cc only (first_is_not_bare it, ap is_bare is_here)
-      by_first (stacking _ _) is_here = cc only (first_is_not_bare it, ap is_bare is_here)
-
-  -- The instruction that takes the frame is left out.
-  mod _ (is_delayed : stance it 1 ≡ bare) where
-    may : MayBeBare it.function it.items it.size
-    may = may_be_bare it 1 is_delayed
-
-    is_left_out : (here : Stance)
-        → stance it 0 ≡ here
-        → (stance it 0 ≡ framed) × (it.rewritten.is_late ≡ false)
-    is_left_out framed is_here = elim (can_operate it 0 _ _ may.0.1 framed is_here) [
-      | inl flowing ↦ absurd (false≢true (rw (is_here, is_delayed) at flowing.0))
-      | inr (inl (_, _, early, _)) ↦ (is_here, early)
-      | inr (inr (_, popped)) ↦ absurd (false≢true (ap is_load popped.is_load))
-    ]
-    is_left_out bare is_here = absurd (cc only (first_is_not_bare it, ap is_bare is_here))
-    is_left_out (stacking _ _) is_here = absurd (cc only (first_is_not_bare it, ap is_bare is_here))
-    is_left_out either is_here =
-        absurd (lowering_names_rsp may.0.0 (can_operate it 0 _ _ may.0.1 either is_here).0)
-
-    is_early : it.rewritten.is_late ≡ false
-    is_early = (is_left_out _ refl).1
-
-    has_delayed : (cpu : Cpu Registers)
-        → Room it
-        → (core : Core) → Opening it (entry_rsp it) core
-        → ShownAt it (address_at it 0) core cpu
-        → HasBegun cpu
-    has_delayed cpu room core opening shown =
-        let stays = (is_in_place it may.0).0 in
-        let opened : opened_rsp it ≡ entry_rsp it = rw stays refl in
-        let next = next_position it 0 _ may.0.1 (inr (inr is_early)) in
-        let same : position it.rewritten 1 ≡ position it.rewritten 0 =
-          omega only (rw ((is_left_out _ refl).0, is_delayed) at next) in
-        has_begun cpu room (lowered it core)
-          (after_bump it opening
-            (record {
-              fits =
-                  IsWellFormed-set_gpr core rsp _ opening.fits
-                    (omega only (stands_low it room Level.below));
-              has_rsp = update_same core.gpr rsp _;
-              gprs = update_other core.gpr rsp _;
-              xmms = refl;
-              bytes = refl;
-            })
-            λ _ lowers. absurd (cc only (stays, lowers)))
-          (record {
-            level = Level.above;
-            is_known = record {
-              is_allowed = rw (starts_second may.0, is_delayed) refl;
-              may_be_bare = λ _. may;
-              is_above_limit = is_above_limit room;
-            };
-            has_base = λ is_based. inr (prologue_is_fresh it _ omega is_based);
-            is_shown =
-                rw (starts_second may.0, same)
-                  (shown_lowered it Level.above core (opening.has_rsp ∙ sym opened) shown);
-          })
-
-  makes_frame :
-      (readable writable : ℕ → Bool) (cpu : Cpu Registers) (room : Room it)
-      (grants : GrantsFrame (frame it) readable writable) (early : it.rewritten.is_late ≡ false)
-      (is_prompt : is_bare (stance it 1) ≡ false)
-      → Stage it room readable writable grants early is_prompt (entry_rsp it) 0 cpu
-      → Runs (scene it) readable writable (λ _. OverflowsOrBegins) 0 cpu
-  makes_frame readable writable cpu room grants early is_prompt entered =
-      runs_then (lowers it room readable writable grants early is_prompt cpu entered)
-        λ count lowered_cpu _ lowered.
+  after_label : (rank i : ℕ) (cpu : Cpu Registers) {label : Label}
+      → Item_at it.items i (Item.Here label)
+      → IsAt it registers first bytes i cpu
+      → ((later : Cpu Registers)
+          → IsAt it registers first bytes (suc i) later
+          → Runs (scene it) readable writable (Entered rank) 0 later)
+      → Runs (scene it) readable writable (Entered rank) 0 cpu
+  after_label _ i cpu item here rest =
+      runs_then (passes_label it registers first bytes readable writable cpu i item here)
+        λ count later _ there.
           recount count
-            (λ _ _ last _ _ (core, opening, shown).
-              inr (has_framed is_prompt last room core opening shown))
-            (makes it room readable writable grants early is_prompt lowered_cpu lowered)
+            (λ _ _ _ _ below (new_rank, why, holds). (new_rank,
+              elim why [ inl moved ↦ inl (omega only (moved, below)) | inr falls ↦ inr falls ],
+              holds))
+            (rest later there)
 
-  -- From `checks`, `lowers` and `makes`, or `checks_late`, and then `begins`, at layout's entry.
-  opens : (readable writable : ℕ → Bool)
-      → IsAtEntry (frame it)
-      → GrantsFrame (frame it) readable writable
-      → Runs (scene it) readable writable (λ _. OverflowsOrBegins) 0 it.start
-  opens readable writable entered grants = by_stance _ refl
-    where
-      by_timing : (is_late : Bool)
-          → it.rewritten.is_late ≡ is_late
-          → is_bare (stance it 1) ≡ false
-          → Runs (scene it) readable writable (λ _. OverflowsOrBegins) 0 it.start
-      by_timing true late is_prompt =
-          runs_then (checks_late it readable writable late is_prompt entered) λ _ cpu _ checked.
-            Runs.arrives (elim checked [
-              | inl overflows ↦ inl overflows
-              | inr (room, core, opening, shown) ↦
-                  inr (has_framed is_prompt cpu room core opening shown)
-            ])
-      by_timing false early is_prompt =
-          runs_then (checks it readable writable early entered) λ count cpu _ checked.
-            elim checked [
-              | inl overflows ↦ Runs.arrives (inl overflows)
-              | inr (room, core, opening, shown) ↦
-                  recount count (λ _ _ _ _ _ begun. begun)
-                    (makes_frame readable writable cpu room grants early is_prompt
-                      (core, opening, shown))
-            ]
+  arrives : (i rank : ℕ) (cpu : Cpu Registers) (jump : CodeAt it i [] (jmp block))
+      → measure it i jump ≤ rank
+      → IsAt it registers first bytes i cpu
+      → Runs (scene it) readable writable (Entered rank) 0 cpu
+  arrives i rank cpu (At.passes item rest) ranked here = after_label rank i cpu item here λ later.
+      arrives (suc i) rank later rest
+        (omega only (ranked, weighs_less it.weight (length it.items) i (suc i) omega))
+  arrives i rank cpu (At.jumps {j = j} item target rest) _ here =
+      after_move rank (measure it j rest) j cpu
+        (jumps it registers first bytes readable writable cpu i j item target here)
+        λ later. arrives j (measure it j rest) later rest omega
+  arrives i rank cpu (At.falls home) ranked here =
+      let own = it.is_weight block i home in
+      let fewer =
+        weighs_one_less it.weight (length it.items) i (index_in_bounds _ i _ own.has_label) in
+      after_label rank i cpu own.has_label here λ later there. Runs.arrives (
+        falls_inside own.code (suc i) rank later own.is_block there own.rest
+          (omega only (ranked, fewer, own.is_light)))
+  arrives i rank cpu (At.into is_own rest) ranked here =
+      Runs.arrives (falls_inside _ i rank cpu is_own here rest omega)
 
-      by_stance : (second : Stance)
-          → stance it 1 ≡ second
-          → Runs (scene it) readable writable (λ _. OverflowsOrBegins) 0 it.start
-      by_stance bare is_delayed =
-          runs_then (checks it readable writable (is_early is_delayed) entered) λ _ cpu _ checked.
-            Runs.arrives (elim checked [
-              | inl overflows ↦ inl overflows
-              | inr (room, core, opening, shown) ↦
-                  inr (has_delayed is_delayed cpu room core opening shown)
-            ])
-      by_stance (stacking _ _) is_it = absurd (second_is_not_stacking _ _ is_it)
-      by_stance framed is_it = by_timing _ refl (ap is_bare is_it)
-      by_stance either is_it = by_timing _ refl (ap is_bare is_it)
+mod _ (it : Setup) {i block rank : ℕ} (jump : CodeAt it i [] (jmp block))
+    (is_ranked : measure it i jump ≤ rank) where
+  pub enters :
+      (code : Code) (registers : Regs) (first : ℕ → ℕ) (bytes : Bytes) (core : Core)
+      (cpu : Cpu Registers) (readable writable : ℕ → Bool)
+      → get_elem? it.function.blocks block ≡ some code
+      → Tracks it registers first bytes core
+      → Stands it i core cpu
+      → Runs
+          (scene it)
+          readable writable
+          (λ count later.
+            (new_rank : ℕ) × ((0 < count) ⊎ (new_rank < rank))
+            × Holds it new_rank (state code registers first) bytes later)
+          0 cpu
+  enters code registers first bytes core cpu readable writable found tracks shown =
+      arrives it block code registers first bytes readable writable found i rank cpu jump is_ranked
+        (core, tracks, shown)
 
-  shows : (rank : ℕ) (state : State) (bytes : Bytes) (cpu : Cpu Registers)
-      → Holds it rank state bytes cpu
-      → Shows (frame it) bytes cpu
-  shows _ _ _ _ (inl inside) = tracks_shows it inside.stands inside.tracks
-  shows _ _ _ _ (inr (inl leaving)) = leaving.shows
-  shows _ _ _ _ (inr (inr aimed)) = tracks_shows it aimed.stands aimed.tracks
-
-  leaves : (rank : ℕ) (held : Held) (state : State) (bytes : Bytes) (cpu : Cpu Registers)
-      → IsLeaving it state bytes cpu
-      → Performs
-          (frame it)
-          (low it)
-          (Holds it)
-          rank held bytes cpu
-          ((low it).act state (seen it held bytes))
-  leaves rank held state bytes cpu leaving =
-      rw (leaving.has_no_lines, leaving.ends)
-        (returns_perform it state.regs state.first bytes rank held cpu leaving.returns)
-
-  pub is_emitted : Emitted (frame it) (low it)
-  is_emitted = record {
-    Holds = Holds it;
-    opens = opens;
-    shows = shows;
-    performs = λ rank held state bytes cpu avoids holds. elim holds [
-      | inl inside ↦
-          (does it inside.item rank inside.code inside.is_ranked).out state.regs state.first bytes
-            inside.core cpu held inside.matched inside.tracks inside.stands avoids
-      | inr (inl leaving) ↦ leaves rank held state bytes cpu leaving
-      | inr (inr aimed) ↦ aimed_performs it rank held state bytes cpu aimed
-    ];
+  pub jmp_does : Does it i [] (jmp block) rank
+  unfolding step finish
+  jmp_does = record {
+    out = λ registers first bytes core cpu held _ tracks shown _.
+        let by_code : (found : Option Code)
+            → get_elem? it.function.blocks block ≡ found
+            → Performs (frame it) (low it) (Holds it) rank held bytes cpu
+                (step it.places it.function [] (jmp block) registers first (seen it held bytes)) =
+          elim [
+            | none ↦ λ missing. rw missing tt
+            | some code ↦ λ found. rw found λ readable writable _ _.
+                runs_then
+                  (enters code registers first bytes core cpu readable writable found tracks shown)
+                  λ _ _ _ entered. Runs.arrives (λ _. 0, entered.0, entered.1, entered.2)
+          ] in
+        by_code _ refl;
   }

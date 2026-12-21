@@ -1,20 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a reference can't have an impl of `Clone`
+  --> copied.rs:10:1
+   |
+10 | impl Clone for &mut (dyn Own + 'static) {
+   | ^
 
-// Two copies could both change what they point to.
+error: neither the trait nor the type is from this crate
+  --> copied.rs:16:1
+   |
+16 | impl Copy for &mut (dyn Own + 'static) {}
+   | ^
 
-use std::pin::Pin;
+error: neither the trait nor the type is from this crate
+  --> copied.rs:18:1
+   |
+18 | impl Copy for Pin<&mut (dyn Own + 'static)> {}
+   | ^
 
-trait Own {}
-
-impl Clone for &mut (dyn Own + 'static) {
-    fn clone(&self) -> Self {
-        unreachable!()
-    }
-}
-
-impl Copy for &mut (dyn Own + 'static) {}
-
-impl Copy for Pin<&mut (dyn Own + 'static)> {}
-
-fn main() {}
+found 3 errors

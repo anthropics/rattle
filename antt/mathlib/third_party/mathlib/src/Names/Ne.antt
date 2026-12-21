@@ -1,21 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Ne`.
+-- What the library has under `NeBot`.
 
-pub from mathlib.Algebra.Arithmetic.IntLemmas.Ne use eq_1
-pub from mathlib.Algebra.GroupWithZero.Units.Basic.Ne use is_unit
-pub from mathlib.Base.Lemmas.Ne use symm
-pub from mathlib.Basic.Logic.Basic.Ne use
-    dite-eq_left_iff, dite-eq_right_iff, dite-ne_left_iff, dite-ne_right_iff, ite-eq_left_iff,
-    ite-eq_right_iff, ite-ne_left_iff, ite-ne_right_iff, ne-or-ne
-pub from mathlib.Core.Core.Ne use intro, irrefl
-pub from mathlib.NumberTheory.Flt.Polynomial.Ne use IsUnit-C
-pub from mathlib.Order.Basic.Ne use
-    ge_iff_gt, is_equiv_compl, le_iff_lt, lt_of_le, lt_of_le', not-ge-or-not-le, not-le-or-not-ge
-pub from mathlib.Order.BoundedOrder.Basic.Ne use bot-lt, bot-lt', lt-top, lt-top'
-pub from mathlib.Order.Defs.Unbundled.Ne use has_irrefl, has_symm
-pub from mathlib.Order.Lattice.Ne use inf-lt-or-inf-lt, lt-sup-or-lt-sup
-pub from mathlib.Order.RelClasses.Ne use ssubset_of_subset
-pub from mathlib.Topology.Separation.Basic.Ne use
-    nhds_within-compl-singleton, nhds_within-sdiff-singleton
+pub from mathlib.Order.Filter.Basic.NeBot use
+    Nonempty-of_mem, mono, mono-gcongr, ne, nonempty, not-Disjoint, of_le
+pub from mathlib.Order.Filter.Defs use NeBot
+pub from mathlib.Order.Filter.Defs.NeBot use encodes, iff, iffᵖ, mere, mk, ne', ne'ᵖ
+pub from mathlib.Order.Filter.Map.NeBot use
+    comap_of_image-mem, comap_of_range-mem, comap_of_surj, inf-comap_iff_map, inf-comap_iff_map',
+    inf-comap_iff_map'ᵖ, map, mapᵖ, of_comap, of_map
+pub from mathlib.Order.Filter.NAry.NeBot use map₂, of_map₂_left, of_map₂_right
+pub from mathlib.Order.Filter.Pi.NeBot use coprodᵢ
+pub from mathlib.Order.Filter.Pointwise.NeBot use
+    add, div, div-zero_nonneg, inv, inv_iff, le-one_iff, mul, mul-zero_nonneg, neg, neg_iff,
+    nonneg_sub, nonpos_iff, of_add_left, of_add_right, of_div_left, of_div_right, of_mul_left,
+    of_mul_right, of_sdiv_left, of_sdiv_right, of_smul-Filter, of_smul_left, of_smul_right,
+    of_sub_left, of_sub_right, of_vadd-Filter, of_vadd_left, of_vadd_right, of_vsub_left,
+    of_vsub_right, one-le-div, sdiv, smul, smul-Filter, smul-zero_nonneg, sub, vadd, vadd-Filter,
+    vsub, zero-div_nonneg, zero-mul_nonneg, zero-smul_nonneg
+pub from mathlib.Order.Filter.Prod.NeBot use prod
+pub from mathlib.Order.Filter.Ultrafilter.Defs.NeBot use eq-pure_iff, le-pure_iff
+
+-- ── rulesets
+pub ruleset gcongr = (mathlib.Order.Filter.Basic.NeBot.mono-gcongr)
+
+pub ruleset simps =
+    (mathlib.Order.Filter.Pointwise.NeBot.inv_iff, mathlib.Order.Filter.Pointwise.NeBot.neg_iff)

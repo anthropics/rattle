@@ -1,200 +1,230 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether a goal is plainly a proposition, and whether it asks for a value. `search` asks both, and so does a call.
+//! Powers, opened to products by the form of their exponents.
 
-use crate::Tc;
-use crate::omega::kit::{Kit, Piece};
-use antt_values::cube::FIELDS;
-use antt_values::globals::{Data, Field};
-use antt_values::{Cx, DataId, Node, Run, Val, View};
+use super::proof::{Of, P};
+use super::splits::Split;
+use super::terms::{Head, N};
+use super::{Search, Try};
+use crate::int::Int;
+use crate::omega::kit::K;
 
-/// How many parts are looked at, and how many more once a family is met.
-const PARTS: u32 = 64;
-const FOR_FAMILIES: u32 = 200;
+/// `c ^ (a + b)` with a numeral `a` is opened only if `c ^ a` has no more bits than about this.
+const BITS: i128 = 4_096;
+/// How many factors are taken out of a power at a time.
+const FACTORS: usize = 3;
+/// Powers of one base are related if their exponents differ by no more; a number up to this has few values.
+const APART: i128 = 8;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Is {
-    AProposition,
-    ASet,
-    /// it holds nothing to compute with
-    NoValue,
-}
+impl Search<'_, '_, '_> {
+    fn base_and_exponent(&self, n: N) -> (N, N) {
+        (self.kid(n, 0), self.kid(n, 1))
+    }
 
-/// Whether the goal is a proposition by its form: through records and the ends of functions, each part is an order, an empty type,
-/// a truncation, or a path in what is plainly a set.
-pub fn is_plainly_a_proposition(tc: &mut Tc, (cx, goal): (Cx, Val), pieces: &[Piece]) -> bool {
-    Kit::of(tc, pieces).is_some_and(|kit| a_proposition(tc, &kit, cx, goal))
-}
+    fn small(&self, n: N) -> Option<i128> {
+        self.numeral(n)?.to_i128()
+    }
 
-/// Whether no proof of the goal holds a value that other text could compute with: each part is plainly a proposition, a stuck type
-/// that is applied, or a path that cannot be a loop.
-pub fn asks_for_no_value(tc: &mut Tc, (cx, goal): (Cx, Val), pieces: &[Piece]) -> bool {
-    Kit::of(tc, pieces).is_some_and(|kit| no_value(tc, &kit, cx, goal))
-}
+    /// Whether anything was added.
+    pub fn take_in_a_power(&mut self, n: N) -> bool {
+        self.products.powers.push(n);
+        self.by_its_own_form(n)
+    }
 
-pub fn a_proposition(tc: &mut Tc, kit: &Kit, cx: Cx, ty: Val) -> bool {
-    each_part(tc, kit.le.0, (cx, ty), Is::AProposition)
-}
+    /// A numeral's power at a successor is opened at once; all else waits for its means.
+    fn by_its_own_form(&mut self, n: N) -> bool {
+        let (c, e) = self.base_and_exponent(n);
+        let less = (self.numeral(c).filter(|it| it.is_pos())).map(|it| it - &Int::ONE);
+        let (step, means) = (self.head(e) == Head::Suc, self.how.means);
+        let open = self.numeral(e).is_none();
+        let plain = open && self.operation(e) != Some(K::Add);
+        if !self.call.for_search {
+            let wants = &mut self.met.wants;
+            wants.more |= step && less.is_none() && !self.ground;
+            wants.exponents |= less.is_some() || !plain || step && self.ground;
+            wants.widest |= open;
+        }
+        let due = means.exponents || step && (means.more || self.numeral(c).is_some());
+        let added = due && self.opened(n, e);
+        let Some(less) = less.filter(|_| means.exponents && self.products.of_powers.insert((n, n)))
+        else {
+            return added;
+        };
+        let (less, one) = (self.numeral_term(&less), self.numeral_term(&Int::ONE));
+        let (at, says) = ([less, e].map(|it| self.term(it)), self.order(one, n));
+        let ty = self.ty(says);
+        let by = self.by(K::PowPos, &at, Of::Type(ty));
+        self.know_an_order(one, n, by);
+        true
+    }
 
-pub fn no_value(tc: &mut Tc, kit: &Kit, cx: Cx, ty: Val) -> bool {
-    each_part(tc, kit.le.0, (cx, ty), Is::NoValue)
-}
+    /// A theorem of `arith` at these numbers, as a path.
+    fn by_path(&mut self, k: K, at: &[N], [a, b]: [N; 2]) -> P {
+        let at = Vec::from_iter(at.iter().map(|&it| self.term(it)));
+        self.by(k, &at, Of::Path(a, b))
+    }
 
-/// A truncation: one sort, no index, and a constructor that joins any two elements.
-fn truncates(tc: &Tc, data: &Data) -> bool {
-    let bare = |it: &Field| matches!(it, Field::Rec { doms, .. } if doms.is_empty());
-    let joins = |c: &antt_values::globals::Con| {
-        // (variables under the two fields and the dimension)
-        let ends = Vec::from_iter(c.boundary.iter().map(|it| tc.m.terms.var(it[1])));
-        c.dims == 1
-            && c.fields.len() == 2
-            && c.fields.iter().all(bare)
-            && c.boundary
+    /// The path from `c ^ e` to what it is by the form of `e`.
+    fn by_its_exponent(&mut self, c: N, e: N) -> Option<P> {
+        let power = |s: &mut Self, k| s.operate(K::Pow, &[c, k]);
+        if self.operation(e) == Some(K::Add) {
+            let (a, b) = (self.kid(e, 0), self.kid(e, 1));
+            let bits = (self.numeral(c)).map_or(0, |it| i128::from(it.bits().div_ceil(8) * 8));
+            let cheap = |it| {
+                self.small(it)
+                    .is_some_and(|k| k <= BITS && bits * k <= BITS)
+            };
+            ([a, b]
                 .iter()
-                .all(|it| matches!(tc.m.node(it[0]), Node::Eq(..)))
-            && (ends == [Some(1), Some(2)] || ends == [Some(2), Some(1)])
-    };
-    data.sorts.len() == 1 && data.sorts[0].indices.is_empty() && data.cons.iter().any(joins)
-}
+                .all(|&it| self.numeral(it).is_none() || cheap(it)))
+            .then_some(())?;
+            let (whole, both) = (power(self, e), [power(self, a), power(self, b)]);
+            let to = self.operate(K::Mul, &both);
+            return Some(self.by_path(K::PowSum, &[c, a, b], [whole, to]));
+        }
+        // (the exponent and those below it, as far as successors show)
+        let mut down = vec![e];
+        while let Some(&k) = down.last().filter(|_| down.len() <= FACTORS) {
+            down.push(match self.small(k) {
+                Some(k @ 1..) if k <= FACTORS as i128 => self.numeral_term(&Int::from(k - 1)),
+                None if self.head(k) == Head::Suc => self.kid(k, 0),
+                _ => break,
+            });
+        }
+        let last = down.pop()?;
+        let (least, one) = (power(self, last), self.numeral_term(&Int::ONE));
+        let first = match self.small(last) {
+            Some(0) => self.by_path(K::PowNone, &[c], [least, one]),
+            _ if down.is_empty() => return None,
+            _ => self.refl(least),
+        };
+        let step = |(less, j): (P, N), &k: &N| {
+            let (whole, (power, product)) = (power(self, k), self.ends_of(less));
+            let [from, to] = [power, product].map(|it| self.operate(K::Mul, &[c, it]));
+            let first = self.by_path(K::PowStep, &[c, j], [whole, from]);
+            if from == to {
+                return (first, k);
+            }
+            let then = self.along(from, &[(1, less)], to);
+            (self.trans(&[first, then]), k)
+        };
+        Some(down.iter().rev().fold((first, last), step).0)
+    }
 
-fn each_part(tc: &mut Tc, le: DataId, (cx, whole): (Cx, Val), is: Is) -> bool {
-    let (mut todo, mut left, mut met_a_family) = (vec![(cx, whole, is)], PARTS, false);
-    let mut sets = Vec::new();
-    while let Some((cx, ty, is)) = todo.pop() {
-        if left == 0 {
+    /// Opens the power, once, by the form of `e`, which is the same as its exponent.
+    fn opened(&mut self, n: N, e: N) -> bool {
+        let (c, own) = self.base_and_exponent(n);
+        if self.products.opened_to.get(&n).is_some() || !self.products.of_powers.insert((n, e)) {
             return false;
         }
-        left -= 1;
-        let ty = tc.m.force(ty);
-        match tc.m.view(ty) {
-            View::Record(..) | View::RecTy(..) => {
-                todo.extend(
-                    entries(tc, cx, ty, FIELDS)
-                        .into_iter()
-                        .map(|it| (it.0, it.1, is)),
-                );
+        let Some(mut path) = self.by_its_exponent(c, e) else {
+            return false;
+        };
+        if own != e {
+            let by = self.explain(own, e);
+            path = self.at_the_exponent(n, by, path);
+        }
+        self.open_by(n, path);
+        true
+    }
+
+    fn open_by(&mut self, n: N, path: P) {
+        self.see_and_join(path);
+        self.products.opened_to.insert(n, path);
+        for (m, factors) in self.monomials() {
+            self.without_powers(m, &factors);
+        }
+    }
+
+    /// The path from the power along `by`, which begins at its exponent, and on along `then`.
+    fn at_the_exponent(&mut self, n: N, by: P, then: P) -> P {
+        let to = self.ends_of(then).0;
+        let first = self.along(n, &[(1, by)], to);
+        self.trans(&[first, then])
+    }
+
+    /// A late means. Whether anything was added.
+    pub fn late_powers(&mut self) -> Try<bool> {
+        let all = self.products.powers.so_far();
+        let added = all.iter().filter(|&&n| self.by_its_own_form(n)).count() > 0;
+        if added || !self.how.means.widest {
+            return Ok(added);
+        }
+        let by_the_class = |&n: &N| {
+            let form = (self.form(self.kid(n, 1))).filter(|&it| self.head(it) == Head::Suc);
+            form.is_some_and(|it| self.opened(n, it))
+        };
+        Ok(all.iter().any(by_the_class) || self.exponents_apart(&all)?)
+    }
+
+    /// The next case for which `exponents_apart` asks. Else, for a numeral's power with a wrong value: its exponent is proved to be a
+    /// numeral (`Ok`), or a split is asked for on a number that it names, which has few values or, under `Means::widest`, the value 0.
+    pub fn a_small_exponent(&mut self) -> Try<Option<Result<(), Split>>> {
+        if let Some(&(k, sum)) = self.products.apart.get(self.products.apart_asked.at()) {
+            self.products.apart_asked.0 += 1;
+            return Ok(Some(Err(Split::Equal(k, sum))));
+        } else if !self.how.means.exponents {
+            return Ok(None);
+        }
+        for n in self.products.powers.so_far() {
+            let (c, e) = self.base_and_exponent(n);
+            if self.numeral(c).is_none() || self.operated(n) == Some(self.value(n)) {
+                continue;
             }
-            View::Pi(..) => {
-                let Some((dom, _)) = tc.term_pi(ty) else {
-                    return false;
-                };
-                let (cx, x) = tc.m.assume(cx, dom);
-                todo.push((cx, tc.m.pi_cod(ty, x), is));
-            }
-            View::Ext(..) => {
-                let Some((_, _, line)) = tc.ends(ty) else {
-                    return false;
-                };
-                if is != Is::NoValue {
-                    todo.push((cx, line, Is::ASet));
-                } else if may_be_a_loop(tc, cx, line) {
-                    return false;
+            let (most, sum) = (self.numeral_term(&Int::from(APART)), self.lin(e));
+            let open = (sum.terms.iter().map(|it| it.0)).find(|&x| self.form(x).is_none());
+            let value = self.value(open.unwrap_or(e));
+            let (zero, value) = (value.is_zero(), self.numeral_term(&value));
+            match open {
+                Some(x) if zero && self.how.means.widest || self.follows_le(x, most)?.is_some() => {
+                    return Ok(Some(Err(Split::Equal(x, value))));
                 }
-            }
-            View::Data(d, _, _, args) => {
-                let data = tc.m.data(d);
-                if d == le || data.cons.is_empty() && data.info().plain || truncates(tc, data) {
-                    continue;
-                } else if is != Is::ASet
-                    || data.sorts.len() > 1
-                    || data.cons.iter().any(|c| c.dims > 0)
+                None if !self.same(e, value)
+                    && let Some(p) = self.follows_eq(e, value)? =>
                 {
-                    return false;
+                    self.see_and_join(p);
+                    return Ok(Some(Ok(())));
                 }
-                let params = args.to(data.params.len());
-                if (sets.iter()).any(|it: &(DataId, Run)| it.0 == d && it.1.same(params)) {
+                _ => {}
+            }
+        }
+        Ok(None)
+    }
+
+    /// Relates two powers of one base whose exponents differ by a small number. If they only may, a case is asked for, once for each
+    /// exponent.
+    fn exponents_apart(&mut self, all: &[N]) -> Try<bool> {
+        for &n in all {
+            for &m in all {
+                if self.products.opened_to.get(&n).is_some() {
+                    break;
+                }
+                self.toil(1);
+                let ((c, k), (base, j)) = (self.base_and_exponent(n), self.base_and_exponent(m));
+                let key = (n, m, self.way.depth.0);
+                if n == m || !self.same(c, base) || self.products.held_apart.contains(&key) {
                     continue;
                 }
-                sets.push((d, params));
-                let family = !data.info().plain;
-                if family {
-                    left += FOR_FAMILIES * u32::from(!std::mem::replace(&mut met_a_family, true));
-                    let indices = entries(tc, cx, ty, antt_values::cube::INDICES);
-                    todo.extend(indices.into_iter().map(|it| (it.0, it.1, is)));
+                let apart = &self.value(k) - &self.value(j);
+                if !matches!(apart.to_i128(), Some(1..=APART)) {
+                    continue;
                 }
-                for (c, info) in (0..).zip(&data.info().cons) {
-                    let fields = match family {
-                        true => at_each_constant(tc, cx, ty, c),
-                        false => vec![entries(tc, cx, ty, c)],
-                    };
-                    for all in fields {
-                        let own = all.into_iter().zip(&info.recs).filter(|it| it.1.is_none());
-                        todo.extend(own.map(|(it, _)| (it.0, it.1, is)));
-                    }
+                self.products.held_apart.insert(key);
+                let apart = self.numeral_term(&apart);
+                let sum = self.operate(K::Add, &[j, apart]);
+                if let Some(by) = self.follows_eq(k, sum)?
+                    && let Some(then) = self.by_its_exponent(c, sum)
+                {
+                    let path = self.at_the_exponent(n, by, then);
+                    self.open_by(n, path);
+                    return Ok(true);
+                } else if self.products.apart.iter().all(|it| it.0 != k) {
+                    self.products.apart.push((k, sum));
+                    return Ok(true);
                 }
             }
-            View::App(..) | View::Elim(..) if is == Is::NoValue => {}
-            View::Rigid(.., args) if is == Is::NoValue && !args.is_empty() => {}
-            _ => return false,
         }
+        Ok(false)
     }
-    true
-}
-
-/// Through the ends of functions, it is a universe, or data with path constructors that is no truncation; or it is too long to tell.
-fn may_be_a_loop(tc: &mut Tc, mut cx: Cx, mut ty: Val) -> bool {
-    for _ in 0..PARTS {
-        let Some((dom, pi)) = tc.term_pi(ty) else {
-            break;
-        };
-        let x;
-        (cx, x) = tc.m.assume(cx, dom);
-        ty = tc.m.pi_cod(pi, x);
-    }
-    let ty = tc.m.force(ty);
-    match tc.m.view(ty) {
-        View::Type(_) | View::Pi(..) => true,
-        View::Data(d, ..) => {
-            let data = tc.m.data(d);
-            data.cons.iter().any(|c| c.dims > 0) && !truncates(tc, data)
-        }
-        _ => false,
-    }
-}
-
-/// The types of a telescope, each under variables for those before it.
-fn entries(tc: &mut Tc, mut cx: Cx, ty: Val, which: u32) -> Vec<(Cx, Val)> {
-    let (mut all, mut at) = (Vec::new(), Vec::new());
-    for k in 0..tc.m.tele(ty, which).len() {
-        let (it, x) = (tc.m.entry_type(ty, which, k, |_, j| at[j]), Val::NONE);
-        all.push((cx, it));
-        at.push(x);
-        (cx, at[k]) = tc.m.assume(cx, it);
-    }
-    all
-}
-
-/// The same for a constructor's fields, once for each constant of the first field that is of an enumeration and named by a later type.
-fn at_each_constant(tc: &mut Tc, cx: Cx, ty: Val, c: u32) -> Vec<Vec<(Cx, Val)>> {
-    let (plain, tele) = (entries(tc, cx, ty, c), tc.m.tele(ty, c));
-    let named = tc.m.named_later(tele);
-    let constants = |(k, it): (usize, &(Cx, Val))| {
-        let head = tc.m.force(it.1);
-        let View::Data(d, ..) = tc.m.view(head) else {
-            return None;
-        };
-        let data = tc.m.data(d);
-        let bare = data.info().closed
-            && data.info().plain
-            && data.sorts.len() == 1
-            && data.cons.iter().all(|c| c.fields.is_empty());
-        (named[k] && bare).then_some((k, data.first_con.0, data.cons.len() as u32))
-    };
-    let Some((at, first, many)) = plain.iter().enumerate().find_map(constants) else {
-        return vec![plain];
-    };
-    let each = |constant| {
-        let (mut cx, mut all, mut values) = (cx, Vec::new(), Vec::new());
-        for k in 0..tele.len() {
-            let it = tc.m.entry_type(ty, c, k, |_, j| values[j]);
-            all.push((cx, it));
-            values.push(Val::con0(constant));
-            if k != at {
-                (cx, values[k]) = tc.m.assume(cx, it);
-            }
-        }
-        all
-    };
-    (first..first + many).map(each).collect()
 }

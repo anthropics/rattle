@@ -1,431 +1,300 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A value that lies between the marks on each side of a float rounds to it.
+-- Each series of `nearest/series.rt` is near the sum of its first terms.
 
-use Prim.Native.Nat as N
-from Prim.Native.Nat use
-    suc, zero, ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌/◌ as ◌/ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌ as ◌^ℕ◌,
-    ◌≤◌ as ◌≤ℕ◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use real, real-within
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Differences use either
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Measure use two, two-is
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Marks use
-    place-huge, place-infinite, place-is, place-range, place-suc, place-tiny, place-zero,
-    place_mono, signed-within
-from Rattle.core.crate.proofs.Numbers.Floats.Rounding use nearest_above, nearest_below, nearest_tie
-from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use exp-ln
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp_above, exp_neg_small
-use Rattle.core.specs.Numbers.Elementary as It
-from Rattle.core.specs.Numbers.Elementary use Near64, Nearest64
-from Rattle.core.specs.Numbers.Elementary.Curves use value
-from Rattle.core.specs.Numbers.Elementary.Functions use ln
-from Rattle.core.specs.Numbers.Elementary.Marks use Exceeds, IsBetween, digits, place, power, twos
-from Rattle.core.specs.Numbers.Limbs use number
-from Rattle.core.specs.Numbers.Rounding use IsJustAbove, IsNearest, IsSize
-use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary64, fin, inf, nan, of_bits
-from RattleFloats.Proofs.FloatOps use HasVal-of_HasValue, val-zero
-from RattleFloats.Proofs.Fractions use //_le_iff, //_pos, //_same, by_fraction, nat-mul-//
-from RattleFloats.Proofs.Real use dense, rat-add, rat_mono
-from RattleFloats.Proofs.RoundRat use round_rat-//, round_rat-neg
-from RattleFloats.Proofs.Rounds use Rounds-one, Rounds-overflow, Rounds-underflow
-from RattleFloats.Rounds use Float-set, Rounds, round_rat
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌ as ◌+ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use
+    real, real-series, real-term
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Series use
+    series, term, weighted
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.About use About
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use ◌≤±◌
+from Rattle.core.specs.Numbers.Elementary.Series use
+    Cos, Cosh, Exp, ExpM1, NegCos, One, Series, Sin, Sinh, coefficient, has, subtracts, sum_at
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, rat_reflects
 from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, ◌&◌, ◌✕◌
 use RattleFloats.Solve.Real as S
-from RattleFloats.Solve.Real use of_≡
-from RattleFloats.Support.Numbers use eqb, leb
-from RattleFloats.Value use HasVal, IsFinite, signed, val
-from RattleIeee.Float use is_nan
-from RattleIeee.Round use odd
-from RattleSep.Proofs.Ieee.Exact use odd_sign
-from RattleSep.Proofs.Ieee.Fits use down_pos, up_pos
-from native.Bits use two-pow-pos
-from native.Decide use dec_le, ℕ_discrete
-from native.Nat use mul-pos
-from reals.Analysis.Exp use exp, exp-zero, exp_lower, exp_nonneg, exp_reflects, exp_upper
+from RattleFloats.Solve.Real use of_≡, to_≡
+from RattleFloats.Support.Numbers use eqb
+from RattleFloats.Value use signed
+from native.Decide use le_ind
+from reals.Analysis.Exp use Converges-exp, exp
+use reals.Analysis.Series as Power
+from reals.Analysis.Trig use cos, sin, wave, wave-Unitary
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
 use reals.Field.CompleteField as R
-from reals.Field.CompleteField use ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌≤±◌ as ◌≤±ℝ◌, ◌≤◌ as ◌≤ℝ◌
-from reals.Rational.Rat use nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatLaws use //_nonneg, nat-add, nat-mul, ≤_dec
-from std.Bool use Bool, cond, false, true
-from std.HLevel use Π_prop
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from reals.Field.CompleteField use Converges, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌≤◌ as ◌≤ℝ◌
+from reals.Field.Sequence use
+    Converges-add, Converges-between, Converges-const, Converges-later, Converges-le, Converges-lim,
+    Converges-mul, Converges-of_tail, Converges-shift
+from reals.Field.Sum use sum
+from reals.Rational.Rat use nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatFacts use nat-suc
+from reals.Rational.RatLaws use //-mul, //_nonneg, nat_mono, total, ℚ_algebra
+from reals.Solver.Order use mul_cancel
+from std.Bool use Bool, cond, false, not, true
+from std.Path use ap, ap₂, fun_ext, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-over : (n : ℕ) → n // (2 ^ℕ 1075) ≡ nat n * 1 // (2 ^ℕ 1075)
-over n = ap (λ it. it // (2 ^ℕ 1075)) {y = n *ℕ 1} omega ∙ sym (nat-mul-// n 1 _)
+pub term-suc : (u : ℚ) (k : ℕ) → nat (suc k) * term u (suc k) ≡ u * term u k
+term-suc u k =
+    lin (multiple (u * term u k) (//-mul 1 (suc k) omega)) (reify atom) unfold follows in tt
 
--- ---- The float with the bits c is m * 2 ^ k least floats
+mod _ (u : ℚ) (positive : 𝟘 ≤ u) where
+  pub term_nonneg : (k : ℕ) → 𝟘 ≤ term u k
+  term_nonneg zero = lin tt (reify atom) unfold follows in tt
+  term_nonneg (suc k) =
+      lin (positive ✕ term_nonneg k ✕ //_nonneg 1 (suc k)) (reify atom) unfold follows in tt
 
-mod _ (c : ℕ) (finite : c <ℕ 0x7ff0000000000000) where
-  abbrev k : ℕ
-  k = twos (c *ℕ 2)
+  pub series_mono : (k j : ℕ) → series u k ≤ series u (k +ℕ j)
+  series_mono k j =
+      le_ind {n = k} (λ n. series u k ≤ series u n) (lin tt (reify atom) unfold follows in tt)
+        (λ n _ h. lin (h & term_nonneg n) (reify atom) unfold follows in tt) (k +ℕ j) omega
 
-  abbrev m : ℕ
-  m = c -ℕ k *ℕ 2 ^ℕ 52
+  term-later : (k j : ℕ) → term u (k +ℕ j) ≤ term u k * term u j
+  term-later k zero =
+      let same : term u (k +ℕ 0) ≡ term u k = ap (term u) omega in
+      lin same (reify atom) unfold follows in tt
+  term-later k (suc j) =
+      let same : term u (k +ℕ suc j) ≡ term u (suc (k +ℕ j)) =
+        ap (term u) {y = suc (k +ℕ j)} omega in
+      let it : term u (suc (k +ℕ j)) ≤ term u k * term u (suc j) =
+        mul_cancel ℚ_algebra _ _ (nat (suc j))
+          (λ h. lin (h & nat-suc j & //_nonneg j 1) (reify atom) unfold follows in tt)
+          (lin
+            (term-suc u (k +ℕ j)
+              & multiple (term u k) (term-suc u j)
+              & positive ✕ term-later k j
+              & nat_mono (suc j) (suc (k +ℕ j)) omega ✕ term_nonneg (suc (k +ℕ j)))
+            (reify atom) unfold follows in tt) in
+      lin (same & it) (reify atom) unfold follows in tt
 
-  mark_at : (i : ℕ) (q : ℚ)
-      → q ≡ place (c *ℕ 2) + nat i * two k * 1 // (2 ^ℕ 1075)
-      → q ≡ ((2 *ℕ m +ℕ i) *ℕ 2 ^ℕ k) // (2 ^ℕ 1075)
-  mark_at i q e =
-      let count : nat (2 *ℕ m +ℕ i) ≡ nat (digits (c *ℕ 2)) + nat i =
-        ap nat omega ∙ nat-add (digits (c *ℕ 2)) i in
+  series-later : (k j : ℕ) → series u (k +ℕ j) ≤ series u k + term u k * series u j
+  series-later k zero =
+      let same : series u (k +ℕ 0) ≡ series u k = ap (series u) omega in
+      lin same (reify atom) unfold follows in tt
+  series-later k (suc j) =
+      let same : series u (k +ℕ suc j) ≡ series u (suc (k +ℕ j)) =
+        ap (series u) {y = suc (k +ℕ j)} omega in
+      lin (same & series-later k j & term-later k j) (reify atom) unfold follows in tt
+
+  pub series-≤-exp : (k : ℕ) → real (series u k) ≤ℝ exp (real u)
+  series-≤-exp k =
+      Converges-le _ _ _ _ (Converges-const _)
+        (Converges-later _ _ (λ j. k +ℕ j) (λ j. omega) (Converges-exp (real u)))
+        λ j.
+          S.lin (rat_mono _ _ (series_mono k j) & of_≡ (real-series u (k +ℕ j))) (reify atom)
+            unfold follows in tt
+
+  pub series-capped : (cap : ℚ) → exp (real u) ≤ℝ real cap → (k : ℕ) → series u k ≤ cap
+  series-capped cap h k =
+      rat_reflects _ _ (S.lin (h & series-≤-exp k) (reify atom) unfold follows in tt)
+
+  pub exp-≤-series : (cap : ℚ)
+      → exp (real u) ≤ℝ real cap
+      → (k : ℕ) → exp (real u) ≤ℝ real (series u k + term u k * cap)
+  exp-≤-series cap h k =
+      Converges-le _ _ _ _ (Converges-later _ _ (λ j. k +ℕ j) (λ j. omega) (Converges-exp (real u)))
+        (Converges-const _)
+        λ j.
+          S.lin
+            (of_≡ (real-series u (k +ℕ j))
+              & rat_mono (series u (k +ℕ j)) (series u k + term u k * cap) (
+                  lin (series-later k j & term_nonneg k ✕ series-capped cap h j) (reify atom)
+                    unfold follows in tt))
+            (reify atom) unfold follows in tt
+
+abbrev pub Sums : (ℕ → ℚ) → ℚ → ℝ → Type 0
+Sums c u total = Converges (λ k. real (weighted c u k)) total
+
+pub partial-is : (c : ℕ → ℚ) (u : ℚ) (k : ℕ) → Power.partial c k (real u) ≡ real (weighted c u k)
+partial-is c u zero = unfold Power.partial sum in refl
+partial-is c u (suc k) = to_≡ (
+    S.lin
+      (of_≡ (Power.partial-suc c k (real u))
+        & of_≡ (partial-is c u k)
+        & S.multiple (real (c k)) (of_≡ (real-term u k))
+        & of_≡ (rat-add (weighted c u k) (c k * term u k))
+        & of_≡ (rat-mul (c k) (term u k)))
+      (reify atom) unfold follows in tt)
+
+pub sums-series : (c same : ℕ → ℚ) (h : Power.Unitary c)
+    → ((k : ℕ) → c k ≡ same k)
+    → (u : ℚ) → Sums same u (Power.series c h (real u))
+unfolding Power.series
+sums-series c same h e u =
+    subst (λ it. Converges it (Power.series c h (real u)))
+      (fun_ext λ k. partial-is c u k ∙ ap (λ it. real (weighted it u k)) (fun_ext e))
+      (Converges-lim _ (Power.partial-Cauchy c h (real u)))
+
+-- ---- Two terms later
+
+parity : (k : ℕ) → suc (suc k) % 2 ≡ k % 2
+parity k = omega
+
+flipped : (has a b : Bool) → a ≡ not b → cond has (signed a 𝟙) 𝟘 ≡ neg (cond has (signed b 𝟙) 𝟘)
+flipped false _ _ _ = ring (reify atom) unfold alike in tt
+flipped true _ false e = rw e refl
+flipped true _ true e = rw e (ring (reify atom) unfold alike in tt)
+
+is_sine : (k : ℕ) → wave k ≡ coefficient Sin k
+unfolding wave
+is_sine zero = refl
+is_sine (suc zero) = refl
+is_sine (suc (suc k)) =
+    ap neg (is_sine k)
+    ∙ sym (rw (parity k) (flipped _ (subtracts Sin (suc (suc k))) (subtracts Sin k) grind_qf))
+
+is_cosine : (k : ℕ) → wave (suc k) ≡ coefficient Cos k
+unfolding wave
+is_cosine zero = refl
+is_cosine (suc zero) = ring (reify atom) unfold alike in tt
+is_cosine (suc (suc k)) =
+    ap neg (is_cosine k)
+    ∙ sym (rw (parity k) (flipped _ (subtracts Cos (suc (suc k))) (subtracts Cos k) grind_qf))
+
+abbrev alternating : ℕ → ℚ
+alternating zero = 𝟙
+alternating (suc k) = neg (alternating k)
+
+halves : (k : ℕ)
+    → (nat 2 * coefficient Cosh k ≡ 𝟙 + alternating k)
+      × (nat 2 * coefficient Sinh k ≡ 𝟙 - alternating k)
+halves zero = lin tt (reify atom) unfold follows in tt
+halves (suc zero) = lin tt (reify atom) unfold follows in tt
+halves (suc (suc k)) = rw (parity k) (lin (halves k) (reify atom) unfold follows in tt)
+
+term-neg : (u : ℚ) (k : ℕ) → term (neg u) k ≡ alternating k * term u k
+term-neg u zero = ring (reify atom) unfold alike in tt
+term-neg u (suc k) =
+    lin (multiple (u * 1 // suc k) (term-neg u k)) (reify atom) unfold follows in tt
+
+pub real-neg : (q : ℚ) → real (neg q) ≡ R.neg (real q)
+real-neg q = to_≡ (
+    S.lin (of_≡ (sym (rat-add q (neg q)) ∙ ap real {y = 𝟘} (ring (reify atom) unfold alike in tt)))
+      (reify atom) unfold follows in tt)
+
+mod _ (u : ℚ) (c : ℕ → ℚ) (up down more : ℚ) (first : c 0 ≡ up + down + more)
+    (later : (k : ℕ) → c (suc k) ≡ up + down * alternating (suc k)) where
+  in_exponentials :
+      (k : ℕ) → weighted c u (suc k) ≡ up * series u (suc k) + down * series (neg u) (suc k) + more
+  in_exponentials zero = lin first (reify atom) unfold follows in tt
+  in_exponentials (suc k) =
       lin
-        (e
-          & place-is (c *ℕ 2)
-          & nat-mul (2 *ℕ m +ℕ i) (2 ^ℕ k)
-          & multiple (nat (2 *ℕ m +ℕ i)) (two-is k)
-          & multiple (two k) count)
-        (reify atom) (unfold follows in tt)
-      ∙ sym (over ((2 *ℕ m +ℕ i) *ℕ 2 ^ℕ k))
+        (in_exponentials k
+          & multiple (term u (suc k)) (later k)
+          & multiple down (term-neg u (suc k)))
+        (reify atom) unfold follows in tt
 
-  halfway : place (suc (c *ℕ 2)) ≡ ((2 *ℕ m +ℕ 1) *ℕ 2 ^ℕ k) // (2 ^ℕ 1075)
-  halfway = mark_at 1 _ (lin (place-suc (c *ℕ 2)) (reify atom) unfold follows in tt)
+  of_exponentials : (it : ℝ)
+      → real up *ℝ exp (real u) +ℝ real down *ℝ exp (R.neg (real u)) +ℝ real more ≡ it
+      → Sums c u it
+  of_exponentials it e =
+      let part = λ (a x : ℚ).
+        Converges-mul _ _ _ _ (Converges-const (real a))
+          (Converges-shift _ _ (Converges-exp (real x))) in
+      Converges-of_tail _ it 1 (
+        subst₂ Converges
+          (fun_ext λ k.
+            ap₂ (λ a b. real up *ℝ a +ℝ real down *ℝ b +ℝ real more) (real-series u (suc k))
+              (real-series (neg u) (suc k))
+            ∙ sym (
+                ap (λ n. real (weighted c u n)) {x = 1 +ℕ k} {y = suc k} omega
+                ∙ ap real (in_exponentials k)
+                ∙ rat-add _ _
+                ∙ ap (λ a. a +ℝ real more) (rat-add _ _ ∙ ap₂ ◌+ℝ◌ (rat-mul _ _) (rat-mul _ _))))
+          (ap (λ a. real up *ℝ exp (real u) +ℝ real down *ℝ exp a +ℝ real more) (real-neg u) ∙ e)
+          (Converges-add _ _ _ _ (Converges-add _ _ _ _ (part up u) (part down (neg u)))
+            (Converges-const (real more))))
 
-  next : place (suc (suc (c *ℕ 2))) ≡ ((2 *ℕ m +ℕ 2) *ℕ 2 ^ℕ k) // (2 ^ℕ 1075)
-  next =
-      let same : two (twos (suc (c *ℕ 2))) ≡ two k = ap two omega in
-      mark_at 2 _ (
-        lin (place-suc (c *ℕ 2) & place-suc (suc (c *ℕ 2)) & same) (reify atom)
-          unfold follows in tt)
+is_later : (k : ℕ) → eqb (suc k) 0 ≡ false
+is_later k = grind_qf
 
-  found : (a d bits same : ℕ)
-      → 0 <ℕ d
-      → IsNearest binary64 a d bits
-      → bits ≡ same
-      → round_rat binary64 (a // d) ≡ of_bits binary64 same
-  found a d bits same positive h e =
-      round_rat-// binary64 a d positive
-      ∙ sym (unfold IsNearest IsSize in h.0)
-      ∙ ap (of_bits binary64) e
+sums : (it : Series) (u : ℚ) → Sums (coefficient it) u (sum_at it (real u))
+sums One u =
+    of_exponentials u _ 𝟘 𝟘 𝟙 (ring (reify atom) unfold alike in tt)
+      (λ k. rw (is_later k) (ring (reify atom) unfold alike in tt)) _
+      (S.ring (reify atom) unfold alike in tt)
+sums Exp u =
+    of_exponentials u _ 𝟙 𝟘 𝟘 (ring (reify atom) unfold alike in tt)
+      (λ k. ring (reify atom) unfold alike in tt) _ (S.ring (reify atom) unfold alike in tt)
+sums ExpM1 u =
+    of_exponentials u _ 𝟙 𝟘 (neg 𝟙) (ring (reify atom) unfold alike in tt)
+      (λ k. rw (is_later k) (ring (reify atom) unfold alike in tt)) _
+      (S.ring (reify atom) unfold alike in tt)
+sums Sinh u =
+    of_exponentials u _ (1 // 2) (neg (1 // 2)) 𝟘 (ring (reify atom) unfold alike in tt)
+      (λ k. lin (halves (suc k)) (reify atom) unfold follows in tt) _
+      (S.ring (reify atom) unfold alike in tt)
+sums Cosh u =
+    of_exponentials u _ (1 // 2) (1 // 2) 𝟘 (ring (reify atom) unfold alike in tt)
+      (λ k. lin (halves (suc k)) (reify atom) unfold follows in tt) _
+      (S.ring (reify atom) unfold alike in tt)
+sums Sin u = unfold sin in sums-series _ _ _ is_sine u
+sums Cos u = unfold cos in sums-series _ _ _ is_cosine u
+sums NegCos u =
+    let unitary : Power.Unitary λ k. neg (wave (suc k)) =
+      λ k. lin (wave-Unitary (suc k)) (reify atom) unfold follows in tt in
+    subst (Sums (coefficient NegCos) u)
+      (unfold cos in
+        Power.series-neg _ _ (λ k. wave-Unitary (suc k)) unitary (λ k. real-neg _) (real u))
+      (sums-series _ _ unitary
+        (λ k.
+          ap neg (is_cosine k) ∙ sym (flipped _ (subtracts NegCos k) (subtracts Cos k) grind_qf))
+        u)
 
-  abbrev Settles : ℚ → Type 0
-  Settles q =
-      place (c *ℕ 2) ≤ q
-      → q < place (suc (suc (c *ℕ 2)))
-      → (is_up : Bool) → cond is_up (place (suc (c *ℕ 2)) < q) (q < place (suc (c *ℕ 2)))
-      → round_rat binary64 q ≡ of_bits binary64 (cond is_up (suc c) c)
+-- ---- What the first terms leave
 
-  settles : (q : ℚ) → 𝟘 ≤ q → Settles q
-  settles =
-      by_fraction Settles (λ q. Π_prop λ _. Π_prop λ _. Π_prop λ _. Π_prop λ _. Float-set _ _)
-        λ a d positive from below.
-          decided m k a d positive refl refl
-            (subst (λ it. it ≤ a // d) (mark_at 0 _ (ring (reify atom) unfold alike in tt)) from)
-            (subst (λ it. a // d < it) next below)
-    where
-      just_above : (n t a d : ℕ)
-          → 0 <ℕ d
-          → n ≡ m
-          → t ≡ k
-          → ((2 *ℕ n +ℕ 0) *ℕ 2 ^ℕ t) // (2 ^ℕ 1075) ≤ a // d
-          → a // d < ((2 *ℕ n +ℕ 2) *ℕ 2 ^ℕ t) // (2 ^ℕ 1075)
-          → IsJustAbove binary64 a d n t
-      just_above n t a d positive e g from below =
-          let under : ¬ ((2 *ℕ n +ℕ 2) *ℕ 2 ^ℕ t *ℕ d ≤ℕ a *ℕ 2 ^ℕ 1075) =
-            λ h. below ((//_le_iff _ (2 ^ℕ 1075) a d omega positive).1 h) in
-          record {
-            significand = record { fits = omega only e; normal = λ h. omega only (e, g, h) };
-            reach = omega only (g, finite);
-            from = omega only ((//_le_iff _ (2 ^ℕ 1075) a d omega positive).0 from);
-            below = omega only under;
-          }
+pub stretched :
+    {v : ℝ} {q e : ℚ} → About v q e → (c : ℚ) → 𝟘 ≤ c → About (real c *ℝ v) (c * q) (c * e)
+stretched {v} {q} {e} it c positive = record {
+  is =
+      S.lin (it.is ✕ rat_mono _ _ positive & of_≡ (rat-mul c q) & of_≡ (rat-mul c e)) (reify atom)
+        unfold follows in tt;
+}
 
-      decided : (n t a d : ℕ)
-          → 0 <ℕ d
-          → n ≡ m
-          → t ≡ k
-          → ((2 *ℕ n +ℕ 0) *ℕ 2 ^ℕ t) // (2 ^ℕ 1075) ≤ a // d
-          → a // d < ((2 *ℕ n +ℕ 2) *ℕ 2 ^ℕ t) // (2 ^ℕ 1075)
-          → (is_up : Bool)
-          → cond is_up (place (suc (c *ℕ 2)) < a // d) (a // d < place (suc (c *ℕ 2)))
-          → round_rat binary64 (a // d) ≡ of_bits binary64 (cond is_up (suc c) c)
-      decided n t a d positive e g from below true h =
-          let side : ¬ (a *ℕ 2 ^ℕ 1075 ≤ℕ (2 *ℕ n +ℕ 1) *ℕ 2 ^ℕ t *ℕ d) =
-            λ it. h (rw (halfway, ← e, ← g) ((//_le_iff a d _ (2 ^ℕ 1075) positive omega).1 it)) in
-          found a d _ (suc c) positive
-            (nearest_above binary64 a d n t positive (just_above n t a d positive e g from below)
-              (omega only side))
-            (omega only (e, g, finite))
-      decided n t a d positive e g from below false h =
-          let side : ¬ ((2 *ℕ n +ℕ 1) *ℕ 2 ^ℕ t *ℕ d ≤ℕ a *ℕ 2 ^ℕ 1075) =
-            λ it. h (rw (halfway, ← e, ← g) ((//_le_iff _ (2 ^ℕ 1075) a d omega positive).1 it)) in
-          found a d _ c positive
-            (nearest_below binary64 a d n t positive (just_above n t a d positive e g from below)
-              (omega only side))
-            (omega only (e, g, finite))
+sign-size : (has subtracts : Bool) → cond has (signed subtracts 𝟙) 𝟘 ≤± 𝟙
+sign-size false _ = lin tt (reify atom) unfold follows in tt
+sign-size true false = lin tt (reify atom) unfold follows in tt
+sign-size true true = lin tt (reify atom) unfold follows in tt
 
-  pub at_tie : round_rat binary64 (place (suc (c *ℕ 2))) ≡ of_bits binary64 (c +ℕ c % 2)
-  at_tie = ap (round_rat binary64) halfway ∙ to_even m k refl refl
-    where
-      to_even : (n t : ℕ)
-          → n ≡ m
-          → t ≡ k
-          → round_rat binary64 (((2 *ℕ n +ℕ 1) *ℕ 2 ^ℕ t) // (2 ^ℕ 1075))
-            ≡ of_bits binary64 (c +ℕ c % 2)
-      to_even n t e g =
-          let a = (2 *ℕ n +ℕ 1) *ℕ 2 ^ℕ t in
-          let above : IsJustAbove binary64 a (2 ^ℕ 1075) n t = record {
-            significand = record { fits = omega only e; normal = λ h. omega only (e, g, h) };
-            reach = omega only (g, finite);
-            from = omega;
-            below = omega only (two-pow-pos t);
-          } in
-          found a (2 ^ℕ 1075) _ (c +ℕ c % 2) omega
-            (nearest_tie binary64 a (2 ^ℕ 1075) n t omega above omega) (omega only (e, g, finite))
-
-  pub finite_bits : (s : Bool) (b : ℕ)
-      → leb (2 ^ℕ 63) b ≡ s
-      → b % 2 ^ℕ 63 ≡ c
-      → HasVal (of_bits binary64 b) (signed s (place (c *ℕ 2)))
-  finite_bits s b sign size =
-      let same : of_bits binary64 b ≡ odd 53 s m k 1074 =
-        either (ℕ_discrete (b % 2 ^ℕ 63 /ℕ 2 ^ℕ 52) 0)
-          (λ e.
-            let digits : m ≡ b % 2 ^ℕ 52 = omega only (e, size) in
-            let none : k ≡ 0 = omega only (e, size) in rw (sign, e, digits, none) refl)
-          λ e.
-            let field : b % 2 ^ℕ 63 /ℕ 2 ^ℕ 52 ≡ suc k = omega only (e, size) in
-            let ordinary : eqb (suc k) 2047 ≡ false = grind_qf in
-            let digits : 2 ^ℕ 52 +ℕ b % 2 ^ℕ 52 ≡ m = omega only (e, size) in
-            rw (sign, field, ordinary, digits) refl in
-      let (number, value) = HasVal-of_HasValue _ _ _ (2 ^ℕ 1074) omega (odd_sign 53 s m k 1074) in
-      (rw same number,
-        ap val same
-          ∙ value
-          ∙ ap (signed s) (
-              doubled m (2 ^ℕ k)
-              ∙ sym (mark_at 0 (place (c *ℕ 2)) (ring (reify atom) unfold alike in tt))))
-    where
-      doubled : (n p : ℕ) → (n *ℕ p) // (2 ^ℕ 1074) ≡ ((2 *ℕ n +ℕ 0) *ℕ p) // (2 ^ℕ 1075)
-      doubled n p = //_same _ _ _ _ omega omega omega
-
-pub not_finite : (b : ℕ)
-    → 0x7ff0000000000000 ≤ℕ b % 2 ^ℕ 63
-    → (b % 2 ^ℕ 63 ≡ 0x7ff0000000000000 → of_bits binary64 b ≡ inf (leb (2 ^ℕ 63) b))
-      × (0x7ff0000000000000 <ℕ b % 2 ^ℕ 63 → is_nan (of_bits binary64 b) ≡ true)
-not_finite b h =
-    let field : b % 2 ^ℕ 63 /ℕ 2 ^ℕ 52 ≡ 2047 = omega only h in
-    (λ e. let rest : b % 2 ^ℕ 52 ≡ 0 = omega only e in rw (field, rest) refl,
-      λ e.
-        let some : ¬ (b % 2 ^ℕ 52 ≡ 0) = λ g. omega only (e, g) in
-        let rest : eqb (b % 2 ^ℕ 52) 0 ≡ false = grind_qf in rw (field, rest) refl)
-
--- ---- Rounding
-
-rounds_to : (b : ℕ) (q : ℚ)
-    → b ≤ℕ 0x7ff0000000000000
-    → place (b *ℕ 2 -ℕ 1) < q
-    → q < place (N.min (b *ℕ 2 +ℕ 1) 0xffe0000000000000)
-    → round_rat binary64 q ≡ of_bits binary64 b
-rounds_to b q within above below =
-    let positive : 𝟘 ≤ q =
-      lin (above & place-zero & place_mono 0 (b *ℕ 2 -ℕ 1) omega) (reify atom)
-        unfold follows in tt in
-    elim (≤_dec (place (b *ℕ 2)) q) [
-      | inl h ↦
-          let finite : ¬ (0x7ff0000000000000 ≤ℕ b) = λ e.
-            lin
-              (h
-                & below
-                & place_mono (N.min (b *ℕ 2 +ℕ 1) 0xffe0000000000000) (b *ℕ 2) (omega only e))
-              (reify atom) unfold follows in tt in
-          let under : q < place (suc (b *ℕ 2)) =
-            lin (below & place_mono (N.min (b *ℕ 2 +ℕ 1) 0xffe0000000000000) (suc (b *ℕ 2)) omega)
-              (reify atom) unfold follows in tt in
-          settles b (omega only finite) q positive h
-            (lin (under & place_mono (suc (b *ℕ 2)) (suc (suc (b *ℕ 2))) omega) (reify atom)
-              unfold follows in tt)
-            false under
-      | inr h ↦
-          let some : ¬ (b ≡ 0) = λ e.
-            lin (h & above & place_mono (b *ℕ 2) (b *ℕ 2 -ℕ 1) (omega only e)) (reify atom)
-              unfold follows in tt in
-          let c = b -ℕ 1 in
-          settles c (omega only within) q positive
-            (lin (above & place_mono (c *ℕ 2) (b *ℕ 2 -ℕ 1) omega) (reify atom)
-              unfold follows in tt)
-            (lin (h & place_mono (b *ℕ 2) (suc (suc (c *ℕ 2))) omega) (reify atom)
-              unfold follows in tt)
-            true
-            (lin (above & place_mono (suc (c *ℕ 2)) (b *ℕ 2 -ℕ 1) (omega only some)) (reify atom)
-              unfold follows in tt)
-          ∙ ap (of_bits binary64) {x = suc c} {y = b} (omega only some)
-    ]
-
-pub rounds_between : (v : ℝ) (b : ℕ)
-    → ¬ (v ≤ℝ real 𝟘)
-    → IsBetween v b
-    → Rounds binary64 v (of_bits binary64 b)
-      × (v ≤ℝ real (nat 746) → Rounds binary64 (R.neg v) (F.neg (of_bits binary64 b)))
-unfolding Rounds Exceeds
-rounds_between v b positive it =
-    (λ go.
-        around
-          (λ large.
-            either (ℕ_discrete b 0x7ff0000000000000)
-              (λ e.
-                subst (Rounds binary64 v) (sym (ap (of_bits binary64) e))
-                  (Rounds-overflow binary64 v (
-                    S.lin (large & of_≡ (ap real place-infinite)) (reify atom)
-                      unfold follows in tt))
-                  go)
-              λ e. it.below (omega only (e, it.within)) (
-                S.lin
-                  (large
-                    & rat_mono _ _
-                        (place_mono (b *ℕ 2 +ℕ 1) 0xffe0000000000000 (omega only (e, it.within))))
-                  (reify atom) unfold follows in tt))
-          λ lo hi _ a c down up. go (lo, hi, a, c, down, up),
-      λ small go.
-        around
-          (λ large.
-            S.lin (small & large & of_≡ (ap real place-infinite)) (reify atom) unfold follows in tt)
-          λ lo hi some a c down up. go (neg hi, neg lo,
-            S.lin (c & opposite hi) (reify atom) unfold follows in tt,
-            S.lin (a & opposite lo) (reify atom) unfold follows in tt,
-            round_rat-neg binary64 hi
-                (λ e. positive (S.lin (c & of_≡ (ap real e)) (reify atom) unfold follows in tt))
-              ∙ ap F.neg up,
-            round_rat-neg binary64 lo some ∙ ap F.neg down))
+pub sums_near : (c : ℕ → ℚ) (u cap : ℚ) (limit : ℝ)
+    → ((k : ℕ) → c k ≤± 𝟙)
+    → Sums c u limit
+    → 𝟘 ≤ u
+    → exp (real u) ≤ℝ real cap
+    → (k : ℕ) → About limit (weighted c u k) (term u k * cap)
+sums_near c u cap limit small converges positive capped k =
+    let part = weighted c u k in
+    let (low, high) =
+      Converges-between _ _ (Converges-later _ _ (λ j. k +ℕ j) (λ j. omega) converges) 0
+        (real (part - term u k * cap)) (real (part + term u k * cap))
+        λ j _.
+          let facts =
+            later (k +ℕ j) omega
+            & series-later u positive k j
+            & term_nonneg u positive k ✕ series-capped u positive cap capped j in
+          (rat_mono _ _ (lin facts (reify atom) unfold follows in tt),
+            rat_mono _ _ (lin facts (reify atom) unfold follows in tt)) in
+    record {
+      is =
+          S.lin
+            (low
+              & high
+              & of_≡ (rat-sub part (term u k * cap))
+              & of_≡ (rat-add part (term u k * cap)))
+            (reify atom) unfold follows in tt;
+    }
   where
-    opposite : (q : ℚ) → real q +ℝ real (neg q) ≤±ℝ real 𝟘
-    opposite q =
-        S.lin
-          (of_≡ (sym (rat-add q (neg q)) ∙ ap real {y = 𝟘} (ring (reify atom) unfold alike in tt)))
-          (reify atom) unfold follows in tt
+    later : (n : ℕ) → k ≤ℕ n → weighted c u n - weighted c u k ≤± series u n - series u k
+    later =
+        le_ind {n = k} (λ n. weighted c u n - weighted c u k ≤± series u n - series u k)
+          (lin tt (reify atom) unfold follows in tt)
+          λ n _ h. lin (h & small n ✕ term_nonneg u positive n) (reify atom) unfold follows in tt
 
-    least : ℚ
-    least = place (b *ℕ 2 -ℕ 1)
-
-    most : ℚ
-    most = place (N.min (b *ℕ 2 +ℕ 1) 0xffe0000000000000)
-
-    above : ¬ (v ≤ℝ real least)
-    above h =
-        either (dec_le 1 b) (λ e. it.above e h)
-          λ e. positive (
-            S.lin
-              (h
-                & rat_mono least 𝟘 (
-                    lin (place-zero & place_mono (b *ℕ 2 -ℕ 1) 0 (omega only e)) (reify atom)
-                      unfold follows in tt))
-              (reify atom) unfold follows in tt)
-
-    around :
-        ¬ (real (place 0xffe0000000000000) ≤ℝ v)
-        → ¬ (
-            (lo hi : ℚ)
-            → ¬ (lo ≡ 𝟘)
-            → real lo ≤ℝ v
-            → v ≤ℝ real hi
-            → round_rat binary64 lo ≡ of_bits binary64 b
-            → round_rat binary64 hi ≡ of_bits binary64 b
-            → ⊥)
-    around finite go =
-        let below : ¬ (real most ≤ℝ v) = λ h.
-          either (dec_le 0x7ff0000000000000 b)
-            (λ e. finite (
-              S.lin (h & rat_mono _ most (place_mono 0xffe0000000000000 _ (omega only e)))
-                (reify atom) unfold follows in tt))
-            λ e. it.below (omega only e) (
-              S.lin (h & rat_mono _ most (place_mono (b *ℕ 2 +ℕ 1) _ (omega only e))) (reify atom)
-                unfold follows in tt) in
-        dense (real (1 // 2) *ℝ (real least +ℝ v)) v (S.lin above (reify atom) unfold follows in tt)
-          λ (lo, a, c).
-            dense v (real (1 // 2) *ℝ (real most +ℝ v))
-              (S.lin below (reify atom) unfold follows in tt)
-              λ (hi, d, e).
-                let past : least < lo =
-                  λ h. S.lin (rat_mono _ _ h & a & above) (reify atom) unfold follows in tt in
-                go lo hi
-                  (λ none.
-                    lin (none & past & place-zero & place_mono 0 (b *ℕ 2 -ℕ 1) omega) (reify atom)
-                      unfold follows in tt)
-                  c d
-                  (rounds_to b lo it.within past
-                    λ h. S.lin (rat_mono _ _ h & c & below) (reify atom) unfold follows in tt)
-                  (rounds_to b hi it.within
-                    (λ h. S.lin (rat_mono _ _ h & d & above) (reify atom) unfold follows in tt)
-                    λ h. S.lin (rat_mono _ _ h & e & below) (reify atom) unfold follows in tt)
-
--- ---- Outcomes
-
-pub exp_of_finite :
-    (x r : Float) (q : ℚ) → HasVal x q → Rounds binary64 (exp (real q)) r → Nearest64 (It.exp x) r
-exp_of_finite (nan _ _ _) _ _ h _ = absurd h.0
-exp_of_finite (inf _) _ _ h _ = absurd h.0
-exp_of_finite (fin s m e) r q h k = subst (λ it. Rounds binary64 (exp (real it)) r) (sym h.1) k
-
-pub exp_of_tiny : (s : Bool) (h : ℕ)
-    → h ≤ℕ 0x7920000000000000
-    → Rounds binary64 (power s h) (of_bits binary64 0x3ff0000000000000)
-exp_of_tiny s h small =
-    let x = real (signed s (place h)) in
-    let size = real-within _ _ (
-      signed-within s (place h) (1 // (2 ^ℕ 54)) (
-        lin (place-zero & place-tiny & place_mono 0 h omega & place_mono _ _ small) (reify atom)
-          unfold follows in tt)) in
-    Rounds-one binary64 _ (S.lin (size & exp_lower x) (reify atom) unfold follows in tt) (
-      S.lin (size & size.0 ✕ size.1 & exp_upper x (S.lin size (reify atom) unfold follows in tt))
-        (reify atom) unfold follows in tt)
-
-pub exp_of_huge : (s : Bool) (h : ℕ)
-    → 0x810e980000000000 ≤ℕ h
-    → Rounds binary64 (power s h) (of_bits binary64 (cond s 0 0x7ff0000000000000))
-exp_of_huge false h large =
-    let least =
-      rat_mono (1491 // 2) (place h)
-        (lin (place-huge & place_mono _ _ large) (reify atom) unfold follows in tt) in
-    Rounds-overflow binary64 _ (
-      S.lin (exp_above 1075 (real (place h)) (S.lin least (reify atom) unfold follows in tt))
-        (reify atom) unfold follows in tt)
-exp_of_huge true h large =
-    let x = real (neg (place h)) in
-    let most =
-      rat_mono (neg (place h)) (neg (1491 // 2))
-        (lin (place-huge & place_mono _ _ large) (reify atom) unfold follows in tt) in
-    Rounds-underflow binary64 _ (exp_nonneg x) (
-      S.lin (exp_neg_small x _ (exp_above 1075 _ (S.lin most (reify atom) unfold follows in tt)))
-        (reify atom) unfold follows in tt)
-
-pub ln_of_positive :
-    (x r : Float) (q : ℚ) → HasVal x q → 𝟘 < q → Rounds binary64 (ln q) r → Nearest64 (It.ln x) r
-ln_of_positive (nan _ _ _) _ _ h _ _ = absurd h.0
-ln_of_positive (inf _) _ _ h _ _ = absurd h.0
-ln_of_positive (fin s zero e) _ _ h positive _ =
-    absurd (positive (lin (h.1 & val-zero s e) (reify atom) unfold follows in tt))
-ln_of_positive (fin true (suc m) e) _ _ h positive _ =
-    let size : val (fin true (suc m) e) ≡ neg ((suc m *ℕ F.up e) // F.down e) =
-      unfold val in refl in
-    absurd (positive
-      (lin (h.1 & size & //_nonneg (suc m *ℕ F.up e) (F.down e)) (reify atom) unfold follows in tt))
-ln_of_positive (fin false (suc m) e) r q h _ k = subst (λ it. Rounds binary64 (ln it) r) (sym h.1) k
-
--- Where the outcome is exact, both contracts say the same.
-pub ln_of_other :
-    (x r : Float) → (IsFinite x → val x ≤ 𝟘) → Near64 (It.ln x) r → Nearest64 (It.ln x) r
-ln_of_other (nan _ _ _) _ _ k = k
-ln_of_other (inf false) _ _ k = k
-ln_of_other (inf true) _ _ k = k
-ln_of_other (fin _ zero _) _ _ k = k
-ln_of_other (fin true (suc _) _) _ _ k = k
-ln_of_other (fin false (suc m) e) _ h _ = absurd (
-    //_pos (suc m *ℕ F.up e) _ (mul-pos {m = suc m} omega (up_pos e)) (down_pos e)
-      unfold val in h tt)
-
-pub ln_of_one : Rounds binary64 (ln 𝟙) (of_bits binary64 0)
-unfolding Rounds
-ln_of_one go =
-    let same =
-      of_≡ (exp-ln 𝟙 (lin tt (reify atom) unfold follows in tt)) & of_≡ (exp-zero {R = ℝ}) in
-    let none =
-      settles 0 omega 𝟘 (lin tt (reify atom) unfold follows in tt)
-        (lin place-zero (reify atom) unfold follows in tt)
-        (lin (place-range 2 (omega, omega)) (reify atom) unfold follows in tt) false
-        (lin (place-range 1 (omega, omega)) (reify atom) unfold follows in tt) in
-    go (𝟘, 𝟘, exp_reflects _ _ (S.lin same (reify atom) unfold follows in tt),
-      exp_reflects _ _ (S.lin same (reify atom) unfold follows in tt), none, none)
+pub first_terms : (it : Series) (u cap : ℚ)
+    → 𝟘 ≤ u
+    → exp (real u) ≤ℝ real cap
+    → (k : ℕ) → About (sum_at it (real u)) (weighted (coefficient it) u k) (term u k * cap)
+first_terms it u cap = sums_near _ u cap _ (λ k. sign-size (has it k) (subtracts it k)) (sums it u)

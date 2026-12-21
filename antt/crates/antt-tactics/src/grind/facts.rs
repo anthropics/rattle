@@ -1,1004 +1,447 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The facts of a case: what each brings, when records are opened, and how a proof at hand is found.
+//! What follows from a split in all its cases, and so is known with no branching: the one case that agrees with a match's known
+//! result, the constant to which both cases come, and bounds that each case yields.
 
-use super::list::Listed;
-use super::proof::{Of, P, Pf, Under, V};
-use super::says::{Says, St, Statement};
+use super::cases::{Shape, Step};
+use super::facts::From;
+use super::proof::{Of, P, Under};
+use super::says::{Says, St};
 use super::search::Goal;
-use super::terms::{Brought, Code, Head, N};
-use super::told::Count;
+use super::splits::Split;
+use super::terms::{Head, N};
 use super::told::OrBroken;
-use super::trail::{Lists, Number, Once, Stack, Table, kept, undone};
+use super::trail::kept;
 use super::{Search, Stop, Try};
 use crate::omega::kit::K;
-use antt_values::cube::FIELDS;
-use antt_values::{Entry, Map, Name, RecId, Set, Sort, Tag, Val, View};
+use antt_values::{ConId, Set, Tag, Val, View};
+use std::rc::Rc;
 
-/// The most records at hand in one case.
-const RECORDS: u64 = 25_000;
-/// The most records of data that a case opens.
-const DATA: usize = 64;
-/// The steps in which to tell whether a record is large or two types convert; more for types of one text, or a part of the goal.
-const A_LOOK: u64 = 2_000;
-const CONVERTS: u64 = 20_000;
-/// So many facts of the goal's shape are held against it by their parts.
-const ALIKE: usize = 8;
-/// A *chain* is a record that opens a field which is a record again. So many links of it are near.
-const NEAR: u32 = 4;
-/// Opening a record counts as so much work for each new term, and as so much at most.
-const A_TERM: u64 = 300;
-const A_RECORD: u64 = 1_000;
-/// The work at which the goal is first attempted on part of a chain; the steps and splits of an attempt; the steps of all that fail.
-const FIRST_ATTEMPT: u64 = 100_000;
-const AN_ATTEMPT: u64 = 40_000;
-const FEW_SPLITS: u64 = 6;
-const ALL_ATTEMPTS: u64 = 240_000;
+/// The steps in which a case of a match has to show its head, and a case of a split the orders that it states.
+const A_LOOK: u64 = 500;
+/// Cases are gone through for bounds if so many sums are open, or more terms than that; so many bounds are tried for each split.
+const MANY: usize = 4;
+const BOUNDS: usize = 12;
+/// A split with more cases is not gone through.
+const CASES: usize = 6;
+/// The steps that the looks which find no bound may take in a search.
+const IN_VAIN: u64 = 8_000;
+/// The steps in which a bound has to follow in a case.
+const A_BOUND: u64 = 1_000;
 
-/// How chains of records are read.
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Chains {
-    #[default]
-    ByLayers,
-    /// an opened field is read with its record
-    Whole,
-    /// the same, and far down the chain the other fields wait
-    Near,
-}
-
-/// The attempts on part of a chain.
-#[derive(Default)]
-pub struct Chain {
-    toll: u64,
-    attempts: u32,
-    lost: u64,
-    /// the text's records at any depth, how many have been gone through, and their fields by the shapes of their types
-    records: Vec<Fact>,
-    walked: usize,
-    fields: Map<(u8, u32), Vec<Fact>>,
-    /// the answers of `is_large`
-    large: Map<Val, bool>,
-}
-
-/// The steps within which a hypothesis is read at once.
-const QUICK: u64 = 30_000;
-/// How often functions are taken at the goal's variables ahead of the splits.
-const EARLY: u64 = 32;
-/// With how many types that are written otherwise a type is compared.
-const WRITINGS: usize = 12;
-
-undone! {
-    pub struct Facts {
-        /// hypotheses that were not read within `QUICK`, and how many of them have come in since
-        slow: Stack<Fact>,
-        waited: Number,
-        /// how often a function was taken at a variable of the goal
-        at_variables: Number,
-        /// all that the case knows, in order
-        pub all: Stack<Fact>,
-        /// the sums among them
-        pub sums: Stack<(St, P)>,
-        /// the functions among them, which premises.rs and keys.rs take up
-        pub functions: Stack<Fact>,
-        /// those that are terms of the text and bind a variable
-        of_the_text: Once<P>,
-        /// the records among them, and how many have been opened
-        records: Stack<Fact>,
-        pub opened: Number,
-        /// how far they have been gone through for those that the goal binds
-        goals_opened: Number,
-        /// for a field that its record opens: how many such fields lead to it; the records that were opened ahead of their layer
-        links: Table<P, u32>,
-        in_place: Once<P>,
-        /// the declared records that are keys, and the types at hand of those that are not
-        keyed: Once<RecId>,
-        named: Lists<RecId, St>,
-        /// those of the latter that package laws or have a private field, and how many of these are in sight
-        predicates: Stack<St>,
-        predicates_seen: Number,
-        /// records that state nothing, which are opened once data is asked for
-        data: Stack<Fact>,
-        data_opened: Number,
-        /// the records that wait until nothing else helps
-        large: Stack<Fact>,
-        pub large_opened: Number,
-        /// the first proof of each statement, and of each type as a term
-        by_statement: Table<St, P>,
-        by_type: Table<N, Fact>,
-        /// how many facts are sorted by shape; for each shape, how many have their types in the graph
-        typed: Number,
-        by_shape: Lists<(u8, u32), Fact>,
-        shapes_typed: Table<(u8, u32), usize>,
-        /// how many joins have been looked at, and the stuck types whose proofs were read at what they compute to
-        joins: Number,
-        read_anew: Once<N>,
-        /// how many terms in sight have been looked at; the calls in constructors' fields and those that are projected, and how many
-        /// of each are facts
-        looked_at: Number,
-        calls: [Once<N>; 2],
-        calls_known: [Number; 2],
-        /// which function was taken at which of the goal's variables
-        taken: Once<(P, V)>,
-        /// the functions that were asked whether their ends drop the argument
-        dropped: Once<P>,
-        /// for what a function gave at such a variable, the first variable at which it is taken in turn
-        taken_from: Table<P, usize>,
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct Fact {
-    pub says: St,
-    pub by: P,
-    pub from: From,
-}
-
-/// Where a fact comes from.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum From {
-    /// by its place in `Call::list`
-    List(u32),
-    /// a variable in reach, by its level, or a field of one
-    Reach(u32),
-    /// a field of a large record, by the level of that variable
-    Large(u32),
-    Goal,
-    Case,
-    Instance,
+/// What a match comes to at one constructor.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Branch {
+    Con(ConId),
+    Term(N),
+    Empty,
+    Untold,
 }
 
 impl Search<'_, '_, '_> {
-    /// Takes in the entries that are facts, then the variables in reach, the last bound first.
-    pub fn know_the_text(&mut self) -> Try {
-        let (call, cx) = (self.call, self.call.cx);
-        for (k, it) in (0..).zip(&call.list) {
-            let f = &it.function;
-            let whole = !(it.is_a_lemma || it.bare && it.filled.is_some());
-            let whole = whole.then(|| self.tc.at_level_0(cx, (f.term, f.ty), &f.levels));
-            for (term, ty) in whole.into_iter().chain(it.filled) {
-                let (says, by) = (self.stated(ty), self.pf(Pf::Tm(term), Of::Type(ty)));
-                // (a lemma ends in a statement, also one whose variables are all looked up)
-                if !(it.bare && it.filled.is_some() && self.says(says) == Says::Data) {
-                    self.know(says, by, From::List(k))?;
-                }
-            }
-        }
-        let listed = |it: &Listed| {
-            self.tc
-                .m
-                .terms
-                .var(it.function.term)
-                .map(|x| cx.depth - 1 - x)
-        };
-        let listed = Set::from_iter(call.list.iter().filter_map(listed));
-        for l in (self.tc.reach.clone().into_iter().rev()).filter(|&l| l < cx.depth) {
-            let a_term = matches!(self.tc.m.entry_at(cx, l), Entry::Var | Entry::Let);
-            if !a_term || !self.tc.in_sight(l) || listed.contains(&l) {
-                continue;
-            }
-            let (ty, x) = (self.tc.m.type_at(cx, l), self.tc.var(cx, l));
-            let (says, by) = (self.stated(ty), self.pf(Pf::Tm(x), Of::Type(ty)));
-            let an_instance = (self.tc.entries.get(l as usize)).is_some_and(|it| it.instance);
-            let (mark, from) = (self.mark(), From::Reach(l));
-            let steps = if !self.reads_at_length() {
-                QUICK
-            } else {
-                self.tc.room()
+    fn branches(&mut self, whole: N, of: N) -> Rc<[Branch]> {
+        kept!(self.of_splits.branches, whole, {
+            let (on, args) = (self.kid(of, 0), self.spine(whole).1);
+            let (ty, mut all) = (self.type_head(on), Vec::new());
+            let (frame, moves) = (self.node(of).val, self.is_leaned_on(of, 0));
+            let plain = self.has_plain_cases(on);
+            let (terms, args) = (&args, Vec::from_iter(args.iter().map(|&n| self.shown(n))));
+            let Some((data, sort)) = self.data_of(ty) else {
+                unreachable!("data")
             };
-            let read = self.at_a_look(steps, |s| {
-                let laws = an_instance && s.says(says) == Says::Record && s.has_operations(ty);
-                if !(laws || s.is_large(ty)) {
-                    return s.know(says, by, from);
+            for (con, k) in data.cons.iter().zip(0..).filter(|it| it.0.sort == sort) {
+                // (at another type the case would be computed, and the arguments put, at the wrong type)
+                if moves || !plain {
+                    all.push(Branch::Untold);
+                    continue;
                 }
-                let from = From::Large(l);
-                if !laws && s.tells_of_the_goal(says, l) {
-                    return s.know(says, by, from);
-                }
-                s.facts.large.push(Fact { says, by, from });
-                Ok(())
-            });
-            if read.transpose()?.is_none() {
-                self.back(&mark);
-                // (no count may decide which value is chosen)
-                match !self.reads_at_length() {
-                    true => self.facts.slow.push(Fact { says, by, from }),
-                    false => self.know(says, by, from)?,
-                }
-            } else if self.clashes_at_sight() {
-                break;
-            }
-        }
-        Ok(())
-    }
-
-    /// Takes in the next hypothesis that is slow to read, once the rest has nothing to add and before lemmas are taken at terms.
-    pub fn know_what_is_slow(&mut self) -> Try<bool> {
-        let Some(&it) = self.facts.slow.get(self.facts.waited.at()) else {
-            return Ok(false);
-        };
-        self.facts.waited.0 += 1;
-        let brought = Brought {
-            by_the_text: true,
-            ..Default::default()
-        };
-        let outer = std::mem::replace(&mut self.terms.brought, brought);
-        self.know(it.says, it.by, it.from)?;
-        self.terms.brought = outer;
-        Ok(true)
-    }
-
-    pub fn in_type_0(&mut self, ty: Val) -> bool {
-        let zero = self.tc.m.level_nat(0);
-        self.tc.m.sort_of(self.cx.depth, ty) == Sort::Kan(zero)
-    }
-
-    /// It lies in `Type 0` where all level parameters are 0, so it holds no type.
-    fn is_low(&mut self, ty: Val) -> bool {
-        let (sort, terms) = (self.tc.m.sort_of(self.cx.depth, ty), self.tc.m.terms);
-        matches!(sort, Sort::Kan(l) if terms.level_constant(l) == 0 && terms.level_pairs(l).all(|it| it.1 == 0))
-    }
-
-    /// A record above `Type 0` with a field that is a function or another such record.
-    fn has_operations(&mut self, ty: Val) -> bool {
-        let head = self.force(ty);
-        !self.in_type_0(head)
-            && (self.each_entry(head, FIELDS).into_iter()).any(|field| {
-                let field = self.force(field);
-                field.tag() == antt_values::Tag::Pi
-                    || self.is_a_record(field) && !self.in_type_0(field)
-            })
-    }
-
-    /// The goal names the variable, which is a link of a chain of records that open the one before, or any record for `grind_qf`, which
-    /// takes no laws. It does not wait, though its laws do.
-    fn tells_of_the_goal(&mut self, it: St, level: u32) -> bool {
-        let (head, cx) = (self.former(it), self.call.cx);
-        let View::Record(r, ..) = self.view(head) else {
-            return false;
-        };
-        let fields = self.tc.m.tele(head, FIELDS).len() as u32;
-        (self.ground || (0..fields).any(|k| self.tc.looks_through(r, k))) && {
-            let (goal, x) = (self.tc.m.quote(cx, self.call.goal), cx.depth - 1 - level);
-            self.tc.m.terms.mentions(goal, x, x + 1)
-        }
-    }
-
-    /// For a goal in `Type 0`: a record above it, unless it is low, only lifts one field, or its fields up there end in stuck types
-    /// or in records that are lifted. In doubt it is large.
-    fn is_large(&mut self, ty: Val) -> bool {
-        let is_a_record = |s: &Self, head| s.is_a_record(head);
-        let head = self.force(ty);
-        if !is_a_record(self, head) || self.in_type_0(head) || !self.in_type_0(self.call.goal) {
-            return false;
-        } else if self.how.means.lifted_wait {
-            return true;
-        } else if let Some(&known) = self.chain.large.get(&head) {
-            return known;
-        }
-        let look = |s: &mut Self| {
-            let mut todo = Vec::from_iter((!s.is_low(head)).then_some(head));
-            while let Some(record) = todo.pop() {
-                let mut fields = s.each_entry(record, FIELDS);
-                let several = fields.len() > 1;
-                fields.retain(|&it| !s.is_low(it));
-                if several && fields.is_empty() && record == head {
-                    return true;
-                }
-                for field in fields {
-                    let mut end = s.force(field);
-                    while let Some((dom, pi)) = s.tc.term_pi(end).filter(|it| s.is_low(it.0)) {
-                        end = s.end_at_a_variable(pi, dom);
-                        end = s.force(end);
+                let head = self.tc.a_look(A_LOOK, |tc| {
+                    let mut fields = Vec::new();
+                    for j in 0..con.fields.len() {
+                        let ty = tc.m.entry_type(ty, k, j, |_, i| fields[i]);
+                        fields.push(tc.rigid(ty).1);
                     }
-                    if is_a_record(s, end) {
-                        todo.push(end);
-                    } else if !end.neutral() {
-                        return true;
+                    let value = tc.m.con_value(ConId(data.first_con.0 + k), &fields);
+                    let it = tc.m.replay(frame, value);
+                    let it = tc.m.apps(it, args.iter().copied());
+                    tc.m.force(it)
+                });
+                let head = head.or_broken(&self.broken).unwrap_or(Val::NONE);
+                all.push(match self.view(head) {
+                    View::Con(c, _) => Branch::Con(c),
+                    View::Data(..) if self.tc.m.is_an_empty_type(head) => Branch::Empty,
+                    _ if let Some(&n) = terms.iter().find(|&&n| self.node(n).val == head) => {
+                        Branch::Term(n)
                     }
-                }
-            }
-            false
-        };
-        let began = self.steps();
-        let is = self.at_a_look(A_LOOK, look);
-        let took = self.steps() - began;
-        self.tc.gives_back(took);
-        self.until += took;
-        self.met.lifted |= is == Some(false);
-        self.chain.large.insert(head, is != Some(false));
-        is != Some(false)
-    }
-
-    /// Takes in a fact, by what it says.
-    pub fn know(&mut self, says: St, by: P, from: From) -> Try {
-        self.probe();
-        self.has_steps()?;
-        if self.how.means.determined && self.is_open(says) {
-            if let Says::Each | Says::Record = self.says(says) {
-                self.facts.records.push(Fact { says, by, from });
-            }
-            return Ok(());
-        }
-        let (it, first) = (Fact { says, by, from }, self.first_to_say(says));
-        let said = self.says(says);
-        // (two hypotheses of one type may give two values)
-        let another = said == Says::ForAll
-            && matches!(self.proofs.row(by).is, Pf::Tm(_))
-            && self.facts.of_the_text.insert(by);
-        if self.facts.by_statement.get(&first).is_none() {
-            self.facts.by_statement.insert(first, by);
-        } else if !(another
-            || matches!(
-                said,
-                Says::Record | Says::Sum | Says::Data | Says::Opaque | Says::Implies(..)
-            )
-            || said == Says::Each && self.holds_a_value_with_facts(says))
-        {
-            return Ok(());
-        }
-        self.toil(4);
-        self.facts.all.push(it);
-        match said {
-            Says::Le(a, b) => {
-                self.see_statement(says);
-                self.know_an_order(a, b, by);
-            }
-            Says::Eq(a, b) => {
-                self.see_statement(says);
-                let path = self.as_path(by, a, b);
-                self.join(path);
-            }
-            Says::Empty => {
-                let empty = self.former(says);
-                self.clashes(by, empty);
-            }
-            Says::Implies(premise, end) if self.is_bottom(end) => match self.says(premise) {
-                Says::Le(a, b) => {
-                    let (above, sides) = (self.suc(b), [self.term(a), self.term(b), by]);
-                    let less = self.order(above, a);
-                    let by = self.by(K::NotLe, &sides, Of::Type(self.ty(less)));
-                    self.know(less, by, from)?;
-                }
-                Says::Eq(a, b) => {
-                    self.see_statement(premise);
-                    self.apart(a, b, by, self.kit.absurd);
-                }
-                _ => self.facts.functions.push(it),
-            },
-            Says::Implies(..) | Says::ForAll => self.facts.functions.push(it),
-            Says::Each | Says::Record => {
-                if self.is_a_statement(says)? {
-                    self.note_its_name(says);
-                    self.facts.records.push(it);
-                } else {
-                    self.facts.data.push(it);
-                }
-            }
-            Says::Sum => self.facts.sums.push((says, by)),
-            Says::Opaque => {
-                self.see_statement(says);
-                self.file_by_type(it);
-                let ty = self.type_term(says);
-                self.as_it_has_computed(ty)?;
-                if self.truncates(says).is_some() && !self.call.for_search {
-                    self.met.wants.proofs = true;
-                    self.propositions.truncated.push(it);
-                }
-            }
-            Says::Data | Says::Cube => {}
-        }
-        Ok(())
-    }
-
-    /// Among its fields, or theirs, stands a dependent record, so two elements of this type say different things.
-    fn holds_a_value_with_facts(&mut self, whole: St) -> bool {
-        let (mut todo, mut left) = (vec![whole], 64);
-        while let Some(it) = todo.pop().filter(|_| left > 0) {
-            left -= 1;
-            let head = self.force(self.ty(it));
-            match self.is_a_record(head).then(|| self.says(it)) {
-                Some(Says::Each) => todo.extend(self.parts(it).iter()),
-                Some(Says::Record) => return true,
-                _ => {}
-            }
-        }
-        false
-    }
-
-    /// A new variable of this type, which is a fact.
-    pub fn assume(&mut self, place: Under, name: Name, ty: Val, from: From) -> Try<(V, Val)> {
-        let (x, value) = self.bind(place, name, ty);
-        let (says, by) = (self.stated(ty), self.variable(x));
-        self.know(says, by, from).map(|()| (x, value))
-    }
-
-    /// The type of a declared record at hand comes into sight once a key asks for it; that of a predicate also at a dead end.
-    fn note_its_name(&mut self, it: St) {
-        let head = self.former(it);
-        let View::Record(r, ..) = self.view(head) else {
-            return;
-        };
-        if self.facts.keyed.contains(&r) {
-            return self.see_the_name(it);
-        }
-        self.facts.named.push(r, it);
-        if self.predicate(it).is_some() || self.has_a_private_field(head) {
-            self.facts.predicates.push(it);
-        }
-    }
-
-    /// A key is a type of this record, so the types at hand come into sight.
-    pub fn note_a_key(&mut self, r: RecId) {
-        if self.facts.keyed.insert(r) {
-            for it in self.facts.named.get(&r).to_vec() {
-                self.see_the_name(it);
-            }
-        }
-    }
-
-    /// Files the fact under its type as a term, by which `at_hand` finds it.
-    fn file_by_type(&mut self, it: Fact) {
-        let n = self.type_term(it.says);
-        self.add(n);
-        if self.facts.by_type.get(&n).is_none() {
-            self.facts.by_type.insert(n, it);
-        }
-    }
-
-    pub fn is_a_former(&self, n: N) -> bool {
-        use Head::*;
-        matches!(
-            self.head(n),
-            Data(..) | Record(..) | Path | Type(_) | Code(self::Code::Pi | self::Code::RecTy, _)
-        )
-    }
-
-    /// Takes in what new terms in sight and joined classes mean for the facts. Whether a fact was added.
-    pub fn take_in_what_is_new(&mut self) -> Try<bool> {
-        let before = self.facts.all.len();
-        while let Some(&n) = self.equal.seen.get(self.facts.looked_at.at()) {
-            self.facts.looked_at.0 += 1;
-            if let head @ (Head::Proj(_) | Head::Con(_)) = self.head(n) {
-                for k in 0..self.fields(n).len() {
-                    let (call, projected) = (self.kid(n, k), matches!(head, Head::Proj(_)));
-                    if matches!(self.head(call), Head::App | Head::Const(..)) {
-                        self.facts.calls[usize::from(projected)].insert(call);
-                    }
-                }
-            }
-        }
-        while let Some(&(_, root)) = self.equal.joined.get(self.facts.joins.at()) {
-            self.facts.joins.0 += 1;
-            if self.form(root).is_some_and(|it| self.is_a_former(it)) {
-                for n in self.class(root) {
-                    self.toil(1);
-                    self.as_it_has_computed(n)?;
-                }
-            }
-        }
-        Ok(self.facts.all.len() > before)
-    }
-
-    /// Reads the fact at this stuck type anew, at the type former that is known equal to it.
-    fn as_it_has_computed(&mut self, n: N) -> Try {
-        if let Some(&it) = self.facts.by_type.get(&n)
-            && !self.is_a_former(n)
-            && let Some(form) = self.form(n).filter(|&it| self.is_a_former(it))
-            && self.facts.read_anew.insert(n)
-        {
-            let (path, ty) = (self.explain(n, form), self.shown(form));
-            let (says, by) = (self.stated(ty), self.moved(path, it.by, ty));
-            self.know(says, by, it.from)?;
-        }
-        Ok(())
-    }
-
-    /// A fact that says just this.
-    pub fn known(&mut self, it: St) -> Option<P> {
-        let first = self.first_to_say(it);
-        self.facts.by_statement.get(&first).copied()
-    }
-
-    /// A fact is filed under this type.
-    pub fn is_held(&self, ty: N) -> bool {
-        self.facts.by_type.get(&ty).is_some()
-    }
-
-    /// A proof at hand of a type that is the same as this one; of several, the one that was noted first.
-    pub fn at_hand(&mut self, it: St) -> Option<P> {
-        self.at_hand_so(it, false)
-    }
-
-    /// `whole`: it is a part of the goal, which is worth comparing with more facts of its shape, and for longer.
-    pub fn at_hand_so(&mut self, it: St, whole: bool) -> Option<P> {
-        match self.says(it) {
-            Says::Opaque => {}
-            // (`grind` chooses no type)
-            Says::Data if !self.ground && self.former(it).as_universe().is_some() => return None,
-            _ if let known @ Some(_) = self.known(it) => return known,
-            Says::Le(..) | Says::Eq(..) | Says::Empty | Says::Cube => return None,
-            _ => {
-                let shape = loop {
-                    let shape = self.sort_the_facts(it);
-                    if let Some(shape) = shape {
-                        let all = self.facts.by_shape.get(&shape).to_vec();
-                        if let found @ Some(_) = self.converts_with_one_of(it, all, whole) {
-                            return found;
+                    View::Nat(_) | View::Var(_) | View::Proj(..) if head.tag() != Tag::Flex => {
+                        let it = self.read(head, Val::NONE);
+                        match self.node(it).holes {
+                            true => Branch::Untold,
+                            false => Branch::Term(it),
                         }
                     }
-                    if !self.open_data(it).ok()? {
-                        break shape?;
+                    _ => Branch::Untold,
+                });
+            }
+            Rc::<[Branch]>::from(all)
+        })
+    }
+
+    /// A match whose result is known, or that is a type with an element at hand, tells the form of what it waits for. Whether a fact
+    /// was added.
+    pub fn invert_matches(&mut self) -> Try<bool> {
+        let mut found = false;
+        for &(whole, of) in self.waiting().iter() {
+            let (on, form) = (self.kid(of, 0), self.form(whole));
+            found |= form.is_none() && self.ground && self.all_cases_agree(whole, of)?;
+            if form.is_none() && !self.is_held(whole)
+                || self.form(on).is_some()
+                || self.splits.asked.contains(&whole)
+                || self.waits_its_turn(whole)
+                || !self.may_be_split(on)
+            {
+                continue;
+            }
+            let all = self.branches(whole, of);
+            let stays = |s: &Self, it| match (it, form) {
+                (Branch::Con(c), Some(form)) if c == s.kit.suc => {
+                    !s.numeral(form).is_some_and(|it| it.is_zero())
+                }
+                (Branch::Con(c), Some(form)) => {
+                    !matches!(s.head(form), Head::Con(d) if c != d && s.has_no_paths(c))
+                }
+                (Branch::Term(n), Some(form)) => !s.forms_differ(n, form),
+                (Branch::Empty, None) => false,
+                _ => true,
+            };
+            let left = Vec::from_iter((0..all.len()).filter(|&k| stays(self, all[k])));
+            let compares = self.is_compare(on);
+            if left.len() > 1 + usize::from(compares) {
+                continue;
+            }
+            self.splits.asked.insert(whole);
+            let says = match left[..] {
+                [] => self.stated(self.kit.absurd),
+                [k] => match self.a_constant(on, k) {
+                    Some(it) => self.equation(on, it),
+                    None if self.is_recursive(on) && self.recurs(of) => continue,
+                    // (a value that a match on flat data gives is told whole by a split on that)
+                    None if matches!(self.head(on), Head::Elim(_))
+                        && self.is_flat(self.kid(on, 0)) =>
+                    {
+                        continue;
                     }
-                };
-                self.type_the_facts(shape);
-            }
-        }
-        let n = self.type_term(it);
-        // (the arguments of a record that is sought whole compute along the equations)
-        match whole && matches!(self.head(n), Head::Record(..)) {
-            true => self.see(n),
-            false => self.add(n),
-        }
-        self.follow().ok()?;
-        let class = self.class(n);
-        self.toil(class.len() as u64);
-        let held = (class.into_iter()).filter_map(|m| Some((self.facts.by_type.get(&m)?.by, m)));
-        let (first, m) = held.min()?;
-        let path = self.explain(m, n);
-        Some(self.moved(path, first, self.ty(it)))
-    }
-
-    /// Where data is asked for, opens the first `DATA` records that state nothing. Whether one was shut.
-    fn open_data(&mut self, asked: St) -> Try<bool> {
-        let shut = |s: &Self| s.facts.data_opened.at() < s.facts.data.len().min(DATA);
-        let due = shut(self) && !self.is_a_statement(asked)?;
-        while due && shut(self) {
-            let record = self.facts.data[self.facts.data_opened.at()];
-            self.facts.data_opened.0 += 1;
-            self.open(record)?;
-        }
-        Ok(due)
-    }
-
-    /// A fact of the same record or function type, once its parts have computed, or at records that are equal field by field.
-    pub fn at_equal_records(&mut self, it: St) -> Try<Option<P>> {
-        let (shape, head) = (self.former_of(it), self.former(it));
-        let declared = self.view(head);
-        let near = self.facts.by_shape.get(&shape).iter().take(ALIKE);
-        let near = Vec::from_iter(
-            near.filter(|_| matches!(declared, View::Record(..) | View::RecTy(..) | View::Pi(..)))
-                .copied(),
-        );
-        if !near.is_empty() {
-            // (arguments compute along the equations once they are in sight)
-            let mark = self.mark();
-            for says in near.iter().map(|it| it.says).chain([it]) {
-                let n = self.type_term(says);
-                self.kids(n)
-                    .to_vec()
-                    .into_iter()
-                    .for_each(|it| self.see(it));
-            }
-            let found = self.at_hand_so(it, true);
-            self.back(&mark);
-            if found.is_some() {
-                return Ok(found);
-            }
-        }
-        for fact in near {
-            let [m, n] = [fact.says, it].map(|it| self.type_term(it));
-            let mut joined = self.head(m) == self.head(n);
-            self.add(m);
-            self.add(n);
-            for (k, (a, b)) in self.side_by_side(m, n).into_iter().enumerate() {
-                let ty = self.type_head(a);
-                joined = joined
-                    && (self.same(a, b)
-                        || self.is_a_record(ty)
-                            && self.have_one_type(m, k, a, b)
-                            && self.equal_outright(a, b, 0)?.is_ok());
-            }
-            if joined {
-                return Ok(self.at_hand_so(it, true));
-            }
-        }
-        Ok(None)
-    }
-
-    /// Functions, records, sums and data are sorted by shape only once one is asked for. The shape asked for, if a fact has it.
-    fn sort_the_facts(&mut self, asked: St) -> Option<(u8, u32)> {
-        while let Some(&it) = self.facts.all.get(self.facts.typed.at()) {
-            self.facts.typed.0 += 1;
-            let head = self.former(it.says);
-            match self.says(it.says) {
-                Says::Le(..) | Says::Eq(..) | Says::Empty | Says::Cube | Says::Opaque => {}
-                Says::Data if head.tag() != Tag::Data => {}
-                Says::Data
-                    if self.tc.m.parts(head).len() == 2 && !self.constants_of(head).is_empty() => {}
+                    None => {
+                        self.splits.forced.push(on);
+                        continue;
+                    }
+                },
                 _ => {
-                    let shape = self.former_of(it.says);
-                    self.facts.by_shape.push(shape, it);
+                    let (a, b) = (self.kid(on, 0), self.kid(on, 1));
+                    if whole == of && left.iter().all(|&k| matches!(all[k], Branch::Con(_))) {
+                        self.splits.settled.insert(of);
+                    }
+                    match left[..] {
+                        [0, 1] => self.order(a, b),
+                        [1, 2] => self.order(b, a),
+                        _ => {
+                            let it = self.equation(a, b);
+                            self.denial(it)
+                        }
+                    }
                 }
+            };
+            let proved =
+                self.in_each_case(Split::Term(on), (says, true), &mut |s| s.at_sight(on, says));
+            if let Ok(p) = proved {
+                self.know(says, p, From::Case)?;
+                found = true;
             }
+            self.has_steps()?;
         }
-        let shape = self.former_of(asked);
-        (!self.facts.by_shape.get(&shape).is_empty()).then_some(shape)
+        Ok(found)
     }
 
-    /// A field of the text's records, at any depth, whose type converts: found by types alone, with no fact taken in.
-    pub fn a_field_that_converts(&mut self, asked: St, steps: u64) -> Try<Option<P>> {
-        let (text, until) = (self.former_of(asked), self.steps() + steps);
-        if self.chain.records.is_empty() && !self.how.means.determined {
-            let all = self.facts.records.iter();
-            let roots = all.filter(|it| matches!(self.proofs.row(it.by).is, Pf::Tm(_)));
-            self.chain.records = roots.copied().collect();
+    /// A match on one of two constants, applied to arguments, is the constant to which both cases come. Whether that was new.
+    fn all_cases_agree(&mut self, whole: N, of: N) -> Try<bool> {
+        let on = self.kid(of, 0);
+        if whole == of || self.form(on).is_some() || !self.has_two_constants(on) {
+            return Ok(false);
         }
-        let mut tried = 0;
+        let (c, to) = match self.branches(whole, of)[..] {
+            [Branch::Con(c), Branch::Term(n)] | [Branch::Term(n), Branch::Con(c)] => (c, n),
+            _ => return Ok(false),
+        };
+        let constant = |&it: &N| self.head(it) == Head::Con(c) && self.kids(it).is_empty();
+        let Some(to) = self.form(to).filter(constant) else {
+            return Ok(false);
+        };
+        let says = self.equation(whole, to);
+        let proved = self.in_each_case(Split::Term(on), (says, false), &mut |s| {
+            s.follow()?;
+            match s.clash() {
+                Some(no) => Ok(s.absurd(no, s.ty(says))),
+                None if s.same(whole, to) => Ok(s.explain(whole, to)),
+                None => Err(Stop::Open(None)),
+            }
+        });
+        proved.map_or(Ok(false), |p| self.know(says, p, From::Case).map(|()| true))
+    }
+
+    /// Constructor number `k` of the term's type, if it has no field.
+    fn a_constant(&mut self, on: N, k: usize) -> Option<N> {
+        let ty = self.type_head(on);
+        let (data, sort) = self.data_of(ty)?;
+        let mut own = data.cons.iter().zip(0..).filter(|it| it.0.sort == sort);
+        let (_, at) = own.nth(k).filter(|it| it.0.fields.is_empty())?;
+        let value = self.tc.m.con_value(ConId(data.first_con.0 + at), &[]);
+        Some(self.read(value, ty))
+    }
+
+    /// Follows the equations and what they make of the facts, without the arithmetic.
+    fn follow_the_facts(&mut self) -> Try {
         loop {
-            let all = self
-                .chain
-                .fields
-                .get(&text)
-                .map_or(&[][..], |it| &it[tried..]);
-            tried += all.len();
-            if let found @ Some(_) = self.converts_with_one_of(asked, all.to_vec(), true) {
-                return Ok(found);
-            }
-            let next = self.chain.records.get(self.chain.walked);
-            let Some(&record) = next.filter(|_| self.steps() < until) else {
-                return Ok(None);
-            };
-            let (of, mut found) = (self.former(record.says), Vec::new());
-            for k in 0..self.tc.m.tele(of, FIELDS).len() {
-                if self.is_public(of, k) {
-                    let field = self.field(record, k);
-                    let its = self.former(field.says);
-                    let enter = self.is_a_record(its) && self.is_a_statement(field.says)?;
-                    found.extend((enter || its.tag() == Tag::Pi).then_some((field, enter)));
-                }
-            }
-            self.chain.walked += 1;
-            for (field, enter) in found {
-                let shape = self.former_of(field.says);
-                self.chain.fields.entry(shape).or_default().push(field);
-                self.chain.records.extend(enter.then_some(field));
+            self.follow()?;
+            if self.clash().is_some() || !self.take_in_what_is_new()? {
+                return Ok(());
             }
         }
     }
 
-    /// A known equation between values that begin as `a` and `b` do, and convert with them, though not all of them is read.
-    pub fn an_equation_at_hand(&mut self, it: St, a: N, b: N) -> Option<P> {
-        let first = |s: &Self, n| {
-            s.fields(n)
-                .first()
-                .filter(|_| matches!(s.head(n), Head::Con(_)))
-                .copied()
+    /// In a case of `on`: a proof of the statement from a clash, or from the form of `on`.
+    fn at_sight(&mut self, on: N, says: St) -> Try<P> {
+        self.follow_the_facts()?;
+        let ty = self.ty(says);
+        if let Some(no) = self.clash() {
+            return Ok(self.absurd(no, ty));
+        }
+        // (with the steps or the terms used up, the value of the case was not read)
+        let (form, said) = (self.form(on).ok_or(Stop::Open(None))?, self.says(says));
+        let is = self.explain(on, form);
+        match said {
+            Says::Eq(_, to) if to == form => return Ok(is),
+            Says::Le(..) | Says::Implies(..) => {}
+            _ => return Err(Stop::Open(None)),
+        }
+        let Head::Con(c) = self.head(form) else {
+            unreachable!("an answer of compare")
         };
-        let begins = |s: &Self, x, y| {
-            s.head(x) == s.head(y)
-                && first(s, x)
-                    .zip(first(s, y))
-                    .is_some_and(|(u, v)| s.same(u, v))
+        let [a, b] = [0, 1].map(|k| self.kid(on, k));
+        let [x, y] = [a, b].map(|n| self.term(n));
+        let answer = self.tc.m.con_ref(c).at as usize;
+        // (the answer that was left out has to clash)
+        let left_out = match said {
+            Says::Le(less, _) => a != b && answer == 2 * usize::from(less == a),
+            _ => answer == 1,
         };
-        first(self, a).and(first(self, b))?;
-        let mut all = self.facts.all.so_far();
-        self.toil(all.len() as u64);
-        all.retain(|fact| matches!(self.says(fact.says), Says::Eq(x, y) if begins(self, a, x) && begins(self, b, y)));
-        let p = self.converts_with_one_of(it, all, true)?;
-        Some(self.as_path(p, a, b))
+        if left_out {
+            return Err(Stop::Open(None));
+        }
+        let told = [K::CompareLt, K::CompareEq, K::CompareGt][answer];
+        let told = self.by(told, &[x, y, is], Of::Untold);
+        let Says::Le(less, more) = said else {
+            return Ok(self.a_denial(answer / 2, [x, y], &[told], Of::Type(ty)));
+        };
+        let (contrary, up) = (self.below(more, less), less == a);
+        let no = self.assuming(contrary, &mut |s, p| {
+            let (which, proofs) = match (answer, up) {
+                (1, _) => (usize::from(up), [p, told]),
+                (_, true) => (2, [told, p]),
+                _ => (2, [p, told]),
+            };
+            s.a_denial(which, [x, y], &proofs, Of::Type(s.kit.absurd))
+        });
+        let sides = if up { [x, y, no] } else { [y, x, no] };
+        Ok(self.by(K::ByContra, &sides, Of::Type(ty)))
     }
 
-    fn converts_with_one_of(&mut self, asked: St, all: Vec<Fact>, whole: bool) -> Option<P> {
-        let head = self.former(asked);
-        self.toil(all.len() as u64);
-        let says = self.says(asked);
-        let binds = matches!(says, Says::Record | Says::ForAll);
-        let (alike, mut others): (Vec<_>, _) = all.into_iter().partition(|it| {
-            let its = self.former(it.says);
-            self.tc.m.aux(its) == self.tc.m.aux(head)
+    /// Where many splits are open: takes in the orders that one case of a split states and all its cases yield.
+    pub fn bound_all_cases(&mut self, goal: Goal, sums: &[usize], awaited: &[N]) -> Try<bool> {
+        if sums.len() < MANY && awaited.len() <= MANY || self.of_splits.in_vain > IN_VAIN {
+            return Ok(false);
+        }
+        let mut all = Vec::new();
+        for &(whole, of) in self.waiting().iter() {
+            let (n, it) = (self.kid(of, 0), Split::Term(self.kid(of, 0)));
+            self.toil(all.len() as u64 / 32);
+            if !(all.contains(&it) || self.of_splits.unbounded.contains(&it) || self.is_compare(n))
+                && (self.is_held(whole) || self.is_a_number(whole))
+                && self.is_flat(n)
+            {
+                all.push(it);
+            }
+        }
+        all.truncate(all.len() * usize::from(all.len() > MANY));
+        let sums = sums
+            .iter()
+            .filter(|_| sums.len() >= MANY)
+            .map(|&k| self.facts.sums[k]);
+        all.splice(..0, sums.map(|(says, by)| Split::Sum(says, by)));
+        all.retain(|it| {
+            !self.splits.bounded.contains(it) && !self.of_splits.unbounded.contains(it)
         });
-        let kind = std::mem::discriminant(&says);
-        others.retain(|it| (binds || whole) && std::mem::discriminant(&self.says(it.says)) == kind);
-        let most = WRITINGS * if self.may_be_put_off() { 1 } else { 100 };
-        let converts = |it: &Fact| {
-            let known = kept!(self.statements.convert, (asked, it.says, whole), {
-                let (depth, its) = (self.cx.depth as usize, self.former(it.says));
-                let one_text = self.tc.m.aux(its) == self.tc.m.aux(head);
-                let steps = if one_text || whole { CONVERTS } else { A_LOOK };
-                let left = self.until.saturating_sub(self.steps()) / 8;
-                let steps = if self.reads_at_length() && one_text {
-                    steps.max(left)
-                } else {
-                    steps
-                };
-                self.tc.a_look(steps, |tc| tc.m.conv_ty(depth, head, its))
+        all.retain(|&it| match it {
+            Split::Sum(says, _) => {
+                (self.sides_named(says).into_iter()).any(|n| self.is_a_number(n))
+            }
+            _ => true,
+        });
+        let (mut todo, mut found) = (Vec::from_iter(all.into_iter().rev()), false);
+        let mut failed = Vec::<(Split, Vec<N>)>::new();
+        while let Some(it) = (todo.pop()).filter(|_| self.of_splits.in_vain <= IN_VAIN) {
+            self.splits.bounded.insert(it);
+            let began = self.steps();
+            let (named, bounded) = self.bounds_of(it, goal)?;
+            if named.is_empty() {
+                self.of_splits.unbounded.insert(it);
+            }
+            self.of_splits.in_vain += u64::from(bounded.is_empty()) * (self.steps() - began);
+            // (a split may need the bound of another, whichever was met first)
+            let meets =
+                |s: &Self, its: &[N]| its.iter().any(|&n| bounded.iter().any(|&m| s.same(n, m)));
+            todo.extend(
+                failed
+                    .extract_if(.., |it| meets(self, &it.1))
+                    .map(|it| it.0),
+            );
+            self.toil((failed.len() * bounded.len()) as u64);
+            found |= !bounded.is_empty();
+            failed.extend(bounded.is_empty().then_some((it, named)));
+        }
+        Ok(found)
+    }
+
+    /// The unknowns of these numbers.
+    fn unknowns(&self, of: impl Iterator<Item = (N, N)>) -> Vec<N> {
+        let (mut todo, mut all) = (Vec::from_iter(of.flat_map(|(a, b)| [a, b])), Vec::new());
+        let mut met = Set::default();
+        while let Some(n) = todo.pop().filter(|_| all.len() < 64) {
+            match self.head(n) {
+                Head::Num(_) => {}
+                _ if !met.insert(n) => {}
+                Head::Suc | Head::Op(_) => todo.extend(self.kids(n)),
+                _ => all.push(n),
+            }
+        }
+        all
+    }
+
+    /// The unknowns in the orders that the cases state, and those for which a bound was found.
+    fn bounds_of(&mut self, it: Split, goal: Goal) -> Try<(Vec<N>, Vec<N>)> {
+        let bottom = self.stated(self.kit.absurd);
+        let (shape, mut wanted) = (self.shape(it, bottom), Vec::new());
+        for k in 0..shape.len() {
+            let look = |s: &mut Self| {
+                s.under(|s, at| s.stated_in((it, goal), &shape, (k, at), &mut wanted))
+            };
+            if shape.len() > CASES || !self.a_try(A_LOOK, look).unwrap_or(false) {
+                return Ok(Default::default());
+            }
+        }
+        wanted.retain(|&(a, b)| {
+            let says = self.order(a, b);
+            let here = [a, b].into_iter().all(|n| self.is_in_scope(self.shown(n)));
+            here && self.known(says).is_none()
+        });
+        wanted.truncate(BOUNDS);
+        let named = self.unknowns(wanted.iter().copied());
+        let mut proofs = vec![Some(Vec::<(Step, P)>::new()); wanted.len()];
+        for k in 0..shape.len() {
+            if proofs.iter().all(Option::is_none) {
+                return Ok((named, Vec::new()));
+            }
+            self.under(|s, place| {
+                let step = s.enter(it, &shape, k, place)?;
+                (wanted.iter()).for_each(|&(a, b)| [a, b].into_iter().for_each(|n| s.see(n)));
+                s.open_the_case()?;
+                s.settle()?;
+                for (&(a, b), so_far) in wanted.iter().zip(&mut proofs) {
+                    let says = s.order(a, b);
+                    let p = match s.clash() {
+                        _ if so_far.is_none() => continue,
+                        Some(no) => Some(s.absurd(no, s.ty(says))),
+                        None if s.value(a) <= s.value(b) => {
+                            (s.a_try(A_BOUND, |s| s.follows_le(a, b))).unwrap_or(None)
+                        }
+                        None => None,
+                    };
+                    match (p, so_far.as_mut()) {
+                        (Some(p), Some(all)) => all.push((step.clone(), p)),
+                        _ => *so_far = None,
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        let mut found = Vec::new();
+        for (&(a, b), each) in wanted.iter().zip(proofs) {
+            let (Some(each), says) = (each, self.order(a, b)) else {
+                continue;
+            };
+            let alone = each.iter().find(|it| !self.proofs.names(it.1, it.0.place));
+            let p = match alone {
+                Some(it) => it.1,
+                None => self.by_each_case(&shape, self.ty(says), each),
+            };
+            self.know(says, p, From::Case)?;
+            found.push((a, b));
+        }
+        Ok((named, self.unknowns(found.into_iter())))
+    }
+
+    fn open_the_case(&mut self) -> Try {
+        loop {
+            self.follow_the_facts()?;
+            if self.clash().is_some() || !self.open_a_layer()? {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Adds to `to` the orders that the case states between terms from outside it, an equation as two. Whether it states any, or is absurd.
+    fn stated_in(
+        &mut self,
+        (it, goal): (Split, Goal),
+        shape: &Shape,
+        (k, place): (usize, Under),
+        to: &mut Vec<(N, N)>,
+    ) -> Try<bool> {
+        let (facts, joined) = (self.facts.all.len(), self.equal.joined.len());
+        self.enter(it, shape, k, place)?;
+        self.open_the_case()?;
+        if let Some(no) = self.clash() {
+            let no = self.absurd(no, self.ty(goal.is));
+            self.teaches(goal, no);
+            return Ok(true);
+        }
+        let mut pairs = Vec::new();
+        for k in facts..self.facts.all.len() {
+            if let Says::Le(a, b) = self.says(self.facts.all[k].says) {
+                pairs.push((a, b));
+            }
+        }
+        for k in joined..self.equal.joined.len() {
+            let (a, b) = self.equal.joined[k];
+            if self.is_a_number(a) {
+                pairs.extend([(a, b), (b, a)]);
+            }
+        }
+        let any = !pairs.is_empty();
+        for (a, b) in pairs {
+            let outside = |s: &Self, n| !s.proofs.has(s.needs(n), place);
+            let [a, b] = [a, b].map(|n| match outside(self, n) {
+                true => Some(n),
+                false => self.class(n).into_iter().find(|&m| outside(self, m)),
             });
-            known.or_broken(&self.broken) == Some(true)
-        };
-        let last = others.into_iter().rev().take(most);
-        let found = alike.into_iter().chain(last).find(converts)?;
-        // (of functions that state the same and end in no value, the first)
-        let first = (says == Says::ForAll).then(|| self.known(found.says));
-        let first =
-            (first.flatten()).filter(|&p| p != found.by && !self.held_inside(asked).a_value);
-        Some(first.unwrap_or(found.by))
-    }
-
-    /// The types of the facts that have the shape of this one.
-    pub fn types_at_hand(&mut self, it: St) -> Vec<N> {
-        let shape = self.sort_the_facts(it);
-        let all = shape.map_or(Vec::new(), |it| self.facts.by_shape.get(&it).to_vec());
-        all.into_iter().map(|it| self.type_term(it.says)).collect()
-    }
-
-    fn type_the_facts(&mut self, shape: (u8, u32)) {
-        let from = self.facts.shapes_typed.get(&shape);
-        let to = self.facts.by_shape.get(&shape).len();
-        for k in from.copied().unwrap_or(0)..to {
-            self.file_by_type(self.facts.by_shape.get(&shape)[k]);
-            self.facts.shapes_typed.insert(shape, k + 1);
-        }
-    }
-
-    /// The shape of a type: its former, which types that are the same share.
-    pub fn former_of(&mut self, it: St) -> (u8, u32) {
-        let head = self.former(it);
-        match self.view(head) {
-            View::RecTy(labels, _) => (0, labels.0),
-            View::Record(r, ..) => (1, r.0),
-            View::Data(d, ..) => (2, d.0),
-            _ => (3, head.tag() as u32),
-        }
-    }
-
-    /// Field `k` of a record at hand, with its type.
-    pub fn field(&mut self, of: Fact, k: usize) -> Fact {
-        let head = self.former(of.says);
-        let label = self.tc.m.terms.labels(self.tc.m.labels(head))[k];
-        let (says, whole) = match self.says(of.says) {
-            Says::Each => (self.parts(of.says)[k], of.by),
-            _ => {
-                let whole = self.as_value(of.by, self.ty(of.says));
-                let ty = self.tc.m.field_type(head, whole, k);
-                // (a proof may get another variable in another case, and the field's type names this one)
-                let by = match self.is_written(of.by) {
-                    true => of.by,
-                    false => self.val(whole, self.ty(of.says)),
-                };
-                (self.as_brought(of.says, |s| s.stated(ty)), by)
-            }
-        };
-        let by = self.pf(Pf::Proj(whole, label), Of::Type(self.ty(says)));
-        Fact { says, by, ..of }
-    }
-
-    fn open(&mut self, it: Fact) -> Try {
-        if self.facts.records.len() as u64 > self.tc.more(RECORDS) {
-            return Err(Stop::Count(Count::Records));
-        }
-        self.probe();
-        let (head, before, began) = (self.former(it.says), self.terms.len(), self.steps());
-        let links = self.facts.links.get(&it.by).copied().unwrap_or(0);
-        for k in 0..self.tc.m.tele(head, FIELDS).len() {
-            if !self.is_public(head, k) {
-                continue;
-            }
-            let field = self.field(it, k);
-            let opened = matches!(self.view(head), View::Record(r, ..) if self.tc.looks_through(r, k as u32));
-            if !opened && links >= NEAR && self.how.means.chains == Chains::Near {
-                self.facts.large.push(field);
-                continue;
-            }
-            let records = self.facts.records.len();
-            self.know(field.says, field.by, field.from)?;
-            if opened && self.facts.records.len() > records {
-                self.facts.links.insert(field.by, links + 1);
-                let way = match links + 1 < NEAR {
-                    true => Chains::Whole,
-                    false => Chains::Near,
-                };
-                self.met.chains = self.met.chains.max(way);
-                if self.how.means.chains != Chains::ByLayers && self.facts.in_place.insert(field.by)
-                {
-                    self.open(field)?;
-                }
-            }
-        }
-        let new = (self.terms.len() - before) as u64;
-        self.chain.toll += (new * A_TERM).clamp(8, A_RECORD).max(self.steps() - began);
-        Ok(())
-    }
-
-    /// While a long chain of records is being opened, the goal is attempted on what is open, at doubling intervals.
-    pub fn on_part_of_a_chain(&mut self, goal: Goal) -> Option<P> {
-        let (now, it, work) = (self.steps(), &self.chain, self.chain.toll);
-        let due = work >= FIRST_ATTEMPT << it.attempts && it.lost + AN_ATTEMPT <= ALL_ATTEMPTS;
-        let next = self.facts.records.get(self.facts.opened.at());
-        let of_the_text = next.is_some_and(|it| !matches!(it.from, From::Case | From::Instance));
-        if !due || !of_the_text || self.tries > 0 || self.ground || self.witnesses.unopened.0 {
-            return None;
-        }
-        while work >= FIRST_ATTEMPT << self.chain.attempts {
-            self.chain.attempts += 1;
-        }
-        let found = self.a_try(AN_ATTEMPT, |s| {
-            (s.witnesses.unopened.0, s.way.last_split.0) = (true, s.used.splits + FEW_SPLITS);
-            s.close(goal)
-        });
-        if found.is_err() {
-            let lost = self.steps() - now;
-            self.tc.gives_back(lost);
-            (self.chain.lost, self.until) = (self.chain.lost + lost, self.until + lost);
-        }
-        found.ok()
-    }
-
-    pub fn records_at_hand(&self) -> Vec<Fact> {
-        self.facts.records.so_far()
-    }
-
-    pub fn has_shut_records(&self) -> bool {
-        self.facts.opened.at() < self.facts.records.len()
-    }
-
-    /// A record that the goal does not bind is shut.
-    pub fn has_shut_hypotheses(&self) -> bool {
-        (self.facts.records[self.facts.opened.at()..].iter()).any(|it| it.from != From::Goal)
-    }
-
-    /// Opens the records that the goal binds, ahead of the others. Whether there was one.
-    pub fn open_the_goals(&mut self) -> Try<bool> {
-        let (from, to) = (self.facts.goals_opened.at(), self.facts.records.len());
-        let mut more = false;
-        for k in from.max(self.facts.opened.at())..to {
-            let it = self.facts.records[k];
-            self.facts.goals_opened.0 = k as u64 + 1;
-            if it.from == From::Goal && self.facts.in_place.insert(it.by) {
-                self.open(it)?;
-                more = true;
-            }
-        }
-        Ok(more)
-    }
-
-    /// Opens one layer of the records at hand. Whether there was one.
-    pub fn open_a_layer(&mut self) -> Try<bool> {
-        let (from, to) = (self.facts.opened.at(), self.facts.records.len());
-        for k in from..to {
-            self.facts.opened.0 += 1;
-            if !self.facts.in_place.contains(&self.facts.records[k].by) {
-                self.open(self.facts.records[k])?;
-            }
-        }
-        self.of_splits.opened = self.of_splits.opened.max(to);
-        Ok(from < to)
-    }
-
-    pub fn has_large_records(&self) -> bool {
-        self.facts.large_opened.at() < self.facts.large.len()
-    }
-
-    /// The type of one that is shut is not determined.
-    pub fn a_large_record_is_open(&mut self) -> bool {
-        let mut shut = self.facts.large_opened.at()..self.facts.large.len();
-        shut.any(|k| self.is_open(self.facts.large[k].says))
-    }
-
-    /// It names a blank. A type that names a variable of another place cannot be written to see that.
-    fn is_open(&mut self, it: St) -> bool {
-        let ty = self.ty(it);
-        match self.is_in_scope(ty) {
-            true => self.tc.is_open(self.cx, ty),
-            false => self.tc.m.first_open(ty).is_some(),
-        }
-    }
-
-    pub fn open_large_records(&mut self) -> Try<bool> {
-        let (from, to) = (self.facts.large_opened.at(), self.facts.large.len());
-        for k in from..to {
-            self.facts.large_opened.0 += 1;
-            let it = self.facts.large[k];
-            self.know(it.says, it.by, it.from)?;
-        }
-        Ok(from < to)
-    }
-
-    /// Brings the types of predicates into sight. A call of which a projection is in sight is a record at hand; one that proves an
-    /// equation or an order, and stands in a constructor's field, is a fact once proofs count.
-    pub fn fields_of_calls(&mut self) -> Try<bool> {
-        let (before, seen) = (self.facts.all.len(), self.equal.seen.len());
-        while let Some(&it) = self.facts.predicates.get(self.facts.predicates_seen.at()) {
-            self.facts.predicates_seen.0 += 1;
-            self.see_the_name(it);
-        }
-        for projected in [true, false] {
-            let at = usize::from(projected);
-            let due = projected
-                || self.how.means.proofs
-                || !(self.met.wants.proofs || self.call.for_search);
-            while let Some(&call) = self.facts.calls[at]
-                .all()
-                .get(self.facts.calls_known[at].at())
-                .filter(|_| due)
+            if let (Some(a), Some(b)) = (a, b)
+                && a != b
+                && !self.numeral(a).is_some_and(|it| it.is_zero())
+                && !to.contains(&(a, b))
             {
-                self.toil(1);
-                let ty = self.type_of(call);
-                let says = self.stated(ty);
-                let states = match projected {
-                    true => self.is_a_statement(says)?,
-                    false => {
-                        ty != Val::NONE && matches!(self.says(says), Says::Le(..) | Says::Eq(..))
-                    }
-                };
-                if states && !projected && !self.how.means.proofs {
-                    self.met.wants.proofs = true;
-                    break;
-                } else if states {
-                    let (by, from) = (self.pf(Pf::Term(call), Of::Type(ty)), From::Case);
-                    match projected && self.is_large(ty) {
-                        true => self.facts.large.push(Fact { says, by, from }),
-                        false => self.know(says, by, from)?,
-                    }
-                }
-                self.facts.calls_known[at].0 += 1;
+                to.push((a, b));
             }
         }
-        Ok(self.facts.all.len() > before || self.equal.seen.len() > seen)
-    }
-
-    /// For `grind_qf`: takes each function at hand at each variable of its domain that the goal binds, and what that gives at later
-    /// variables only. `early`: no more than `EARLY` times.
-    pub fn at_the_goals_variables(&mut self, early: bool) -> Try<bool> {
-        let before = self.facts.all.len();
-        // (ahead of the splits there is room for few, so those that were met last go first)
-        let (had, mut k) = (self.facts.functions.len(), 0);
-        while let Some(&f) = (self.facts.functions)
-            .get(if early && k < had { had - 1 - k } else { k })
-            .filter(|_| self.ground)
-        {
-            k += 1;
-            self.toil(1 + self.way.bound.len() as u64);
-            let Statement {
-                head,
-                says: Says::ForAll,
-                ..
-            } = self.statement(f.says)
-            else {
-                continue;
-            };
-            let (dom, cx) = (self.tc.m.pi_dom(head), self.cx);
-            // (an argument that the end drops is met by any element)
-            if !early
-                && self.facts.dropped.insert(f.by)
-                && self
-                    .tc
-                    .a_look(A_LOOK, |tc| tc.nothing_depends_on_it(cx, head))
-                    .or_broken(&self.broken)
-                    == Some(true)
-                && let asked = self.stated(dom)
-                && let Some(arg) = self.some_datum(asked)
-            {
-                let value = self.as_value(arg, dom);
-                let end = self.tc.m.pi_cod(head, value);
-                let (says, by) = (self.stated(end), self.app(f.by, &[arg], Of::Type(end)));
-                self.know(says, by, From::Instance)?;
-            }
-            let first = self.facts.taken_from.get(&f.by).copied();
-            for at in first.unwrap_or(0)..self.way.bound.len() {
-                let x = self.way.bound[at];
-                let (value, ty) = (self.proofs.var(x).val, self.proofs.var(x).ty);
-                if early && self.facts.at_variables.0 >= EARLY {
-                    return Ok(self.facts.all.len() > before);
-                } else if self.facts.taken.insert((f.by, x)) && self.one_type(dom, ty) {
-                    self.facts.at_variables.0 += 1;
-                    let (end, arg) = (self.tc.m.pi_cod(head, value), self.variable(x));
-                    let (says, by) = (self.stated(end), self.app(f.by, &[arg], Of::Type(end)));
-                    self.facts.taken_from.insert(by, at + 1);
-                    self.know(says, by, From::Instance)?;
-                }
-            }
-        }
-        Ok(self.facts.all.len() > before)
+        Ok(any)
     }
 }

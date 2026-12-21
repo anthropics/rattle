@@ -1,16 +1,12 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/extension-types.md §12, "The type of a stuck term", the row `n a`: `B[a/x]`, where `ty(n)` is `(x : A) → B`.
+-- A stuck coe is in its line's far end (docs/kernel/extension-types.md, section 12).
 
-once : (A : Type 0) (g : A → A) (f : (x : A) → Path A x (g x)) (a : A) → Path A (f a @ 1) (g a)
-once = λ A g f a. ⟨_⟩ g a
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-twice : (A : Type 0) (f : (x y : A) → Path A y x) (a b : A) → Path A (f a b @ 0) b
-twice = λ A f a b. ⟨_⟩ b
-
-at-a-dimension : (A : Type 0) (h : 𝕀 → A) (f : (k : 𝕀) → Path A (h k) (h k)) (k : 𝕀) → Path A (f k @ 0) (h k)
-at-a-dimension = λ A h f (k : 𝕀). ⟨_⟩ h k
-
-out : (A : Type 0) (φ : 𝔽) (g : (y : A) → Sub A [φ ↦ y]) (y : A) → [φ] → Path A (out_s (g y)) y
-out = λ A (φ : 𝔽) g y. λ [φ]. ⟨_⟩ y
+row : (a b c d : ℕ) (P : Path (Type 0) (Path ℕ c d) (Path ℕ a b)) (x : Path ℕ c d)
+  → Path ℕ (elim ℕ {0} (λ _. Path ℕ a b) (coe 0 1 (z. P @ z) x) (λ _ h. ⟨i⟩ h @ i) (suc zero) @ 0) a
+row = λ a b c d P x. ⟨_⟩ a

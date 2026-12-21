@@ -1,20 +1,28 @@
--- Copyright (c) 2022 Lars König.
--- Authors: Lars König, Mario Carneiro, Michael Sammler. Apache-2.0.
+-- Copyright (c) 2026 Michael Sammler.
+-- Authors: Michael Sammler. Apache-2.0.
 -- Modified by Anthropic, 2026-12-13
 
--- seplogic.ProofMode.Tactics.LeftRight
-from seplogic.Bi.Class use BiClass
-from seplogic.Bi.DerivedLaws use or_intro_left_trans, or_intro_right_trans
-from seplogic.ProofMode.Classes use FromOr
+-- seplogic.ProofMode.Tactics.Mod
+from seplogic.Bi.Class use BiClass, wand_intro
+from seplogic.Bi.DerivedLaws use sep_comm, sep_mono_right
+from seplogic.ProofMode.Classes use ElimModal
+from std.Bool use Bool
 
 mod _ {u ℓ} {PROP : Type u} (𝔅 : BiClass {u, ℓ} PROP) where
-  open 𝔅.base use Entails as ◌⊢◌
+  open 𝔅.base use Entails as ◌⊢◌, sep as ◌∗◌, wand as ◌-∗◌
 
   infix 20 ◌⊢◌
-  from seplogic.Bi.ClassNotation 𝔅 use ◌⨾◌
+  infixr 35 ◌∗◌
+  infixr 25 ◌-∗◌
+  from seplogic.Bi.ClassNotation 𝔅 use ◌⨾◌, □?
 
-  pub from_or_l : {P Q A1 A2 : PROP} → FromOr 𝔅 Q A1 A2 → P ⊢ A1 → P ⊢ Q
-  from_or_l {P} {Q} {A1} {A2} inst h1 = or_intro_left_trans 𝔅 {P = P} {Q = A1} {R = A2} h1 ⨾ inst
-
-  pub from_or_r : {P Q A1 A2 : PROP} → FromOr 𝔅 Q A1 A2 → P ⊢ A2 → P ⊢ Q
-  from_or_r {P} {Q} {A1} {A2} inst h1 = or_intro_right_trans 𝔅 {P = P} {Q = A1} {R = A2} h1 ⨾ inst
+  pub «mod» : {e : PROP} {Φ : Type ℓ} (p p' : Bool) (A A' : PROP) {Q Q' : PROP}
+      → ElimModal 𝔅 Φ p p' A A' Q Q'
+      → e ∗ □? p' A' ⊢ Q'
+      → Φ
+      → e ∗ □? p A ⊢ Q
+  «mod» {e} {Φ} p p' A A' {Q} {Q'} he h1 hΦ =
+      (sep_comm 𝔅 {P = e} {Q = □? p A}).mp
+      ⨾ sep_mono_right 𝔅 {P = □? p A} {Q = e} {Q' = □? p' A' -∗ Q'}
+          (wand_intro 𝔅 {P = e} {Q = □? p' A'} {R = Q'} h1)
+      ⨾ he hΦ

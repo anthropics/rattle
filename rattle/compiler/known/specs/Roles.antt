@@ -1,88 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each row of evidence shows, and what each argument is for. A step only adds to these.
+-- The words for contracts of code that reads types.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.known.specs.Needs use declared_for, declared_in, parameters_in
+from Rattle.known.specs.Witnesses use witnesses_in
+from Rattle.known.specs.World use IsReadable, Reach, reach_of
+from Rattle.known.types use items-Known as Known, scope-Home as Home, scope-Scope as Scope
 from Rattle.types.specs.Checks.Kinds use
-    IsA, TakesTypes, World, family_at, parameter_count, part_shows, trait_in
-from Rattle.types.specs.Closure.Mentions use bound_of
+    HasArguments, IsPlain, World, family_at, impl_shows, part_shows, shows
+from Rattle.types.specs.Internal.Marks use marks_of
 from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Table use node_at
+from Rattle.types.specs.Table use Has, node_at
 from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.specs.Views use world_of
 from Rattle.types.types use
-    closed-Sort as Sort, item-Generics as Generics, item-parameters-Parameter as Parameter
+    head-Head as Head, head-Lifetime as Lifetime, item-Generics as Generics,
+    item-parameters-Outlives as Outlives, table-Ty as Ty
 from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Options use IsSomeAnd, and_then, map_or
-from native.Bool use eqb
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none as None, some as Some
+from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd, and_then
+from RattleLemmas.Quantifiers use All
+from native.List use drop, get_elem?, length
+from std.Bool use cond, false
+from std.List use List, []
+from std.Option use Option, some as Some
 from std.Path use ◌≡◌
 
--- An argument, less its regions, and with a trait for its evidence.
-pub data Role : Type 0 where
-  plain : Role
-  witness : (trait : Option ℕ) → Role
-  fixed : (part : ℕ) → Role
-  fixed_at : (part types : ℕ) → Role
-  fixed_witness : (part : ℕ) (trait : Option ℕ) → Role
-  fixed_in : (part inner : ℕ) → Role
+abbrev pub seen_by : Known → World
+seen_by known = world_of known.items.now known.local.now
 
-pub record Rows : Type 0 where
-  pub traits : List ℕ
-  pub roles : List Role
+abbrev pub seen : Scope → World
+seen scope = seen_by scope.items
 
--- The trait that each parameter asks for, if it is a witness.
-unfoldable pub asked : Table → Generics → List (Option ℕ)
-asked table generics =
-    map (λ (it : Parameter). and_then (trait_in table) (bound_of it)) generics.parameters
+abbrev pub reach_by : Known → Reach
+reach_by known = reach_of known.items.now known.marks.now.value known.local.now
 
-unfoldable pub asked_by : World → (item : ℕ) → List (Option ℕ)
-asked_by world id = map_or (λ (it : Header). asked it.table it.generics) (world id) []
+abbrev pub reach : Scope → Reach
+reach scope = reach_by scope.items
 
--- ## What later steps keep
+abbrev pub Opens : Scope → Home → Type 0
+Opens scope home = IsReadable (reach scope) home.table.now home.generics.now
 
-abbrev pub is_trait : Option ℕ → Option ℕ → Bool
-is_trait (Some first) (Some second) = eqb first second
-is_trait _ _ = false
+abbrev pub CanRead : Scope → Home → Ty → Type 0
+CanRead scope home ty = Opens scope home × Has home.table.now ty
 
-abbrev pub same_trait : Option ℕ → Option ℕ → Bool
-same_trait None None = true
-same_trait first second = is_trait first second
+-- No type names more than the generics declare.
+abbrev pub IsDeclaredIn : Home → Type 0
+IsDeclaredIn home =
+    (ty : Ty)
+    → Has home.table.now ty
+    → (parameters_in home.table.now ty ≤ length home.generics.now.parameters)
+      × (declared_in home.table.now ty ≤ length home.generics.now.lifetimes)
+      × (witnesses_in home.table.now home.generics.now ty ≤ length home.generics.now.parameters)
+      × (ty.index + 1 < 2 ^ 32)
 
-abbrev pub is_role : Role → Option Role → Bool
-is_role plain (Some plain) = true
-is_role (witness trait) (Some (witness other)) = same_trait trait other
-is_role (fixed part) (Some (fixed other)) = eqb part other
-is_role (fixed_at part types) (Some (fixed_at other count)) = eqb part other && eqb types count
-is_role (fixed_witness part trait) (Some (fixed_witness other shown)) =
-    eqb part other && same_trait trait shown
-is_role (fixed_in part inner) (Some (fixed_in other within)) = eqb part other && eqb inner within
-is_role _ _ = false
-
-abbrev pub count_filled : List Role → (start : ℕ) → List (Option ℕ) → ℕ
-count_filled _ _ [] = 0
-count_filled roles start (None ∷ rest) = suc (count_filled roles (suc start) rest)
-count_filled roles start (Some trait ∷ rest) =
-    cond (is_role (witness (Some trait)) (get_elem? roles start))
-      (suc (count_filled roles (suc start) rest)) 0
-
-pub data Question : Type 0 where
-  how_many : (start : ℕ) (wanted : List (Option ℕ)) → Question
-  is_of : (evidence : ℕ) (trait : Option ℕ) → Question
-  is_for : (argument : ℕ) → Role → Question
-
--- One number for each, so that one inequality says what is kept.
-unfoldable pub answer : Rows → Question → ℕ
-answer rows (how_many start wanted) = count_filled rows.roles start wanted
-answer rows (is_of evidence trait) = cond (is_trait trait (get_elem? rows.traits evidence)) 1 0
-answer rows (is_for argument role) = cond (is_role role (get_elem? rows.roles argument)) 1 0
-
--- How many of the parameters, from the first on, have the witness that they ask for.
-abbrev pub filled : Rows → (start : ℕ) (wanted : List (Option ℕ)) → ℕ
-filled rows start wanted = answer rows (how_many start wanted)
-
-abbrev pub IsFor : Rows → (argument : ℕ) → Role → Type 0
-IsFor rows argument role = 0 < answer rows (is_for argument role)
+abbrev pub IsStatedIn : Home → Outlives → Type 0
+IsStatedIn home (Outlives.Lifetime longer shorter) =
+    (declared_for longer ≤ length home.generics.now.lifetimes)
+    × (declared_for shorter ≤ length home.generics.now.lifetimes)
+IsStatedIn home (Outlives.«Type» ty shorter) =
+    Has home.table.now ty × (declared_for shorter ≤ length home.generics.now.lifetimes)

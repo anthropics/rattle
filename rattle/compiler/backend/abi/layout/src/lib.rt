@@ -1,59 +1,101 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Works out MIR's types, witnesses and layouts at compile time.
-//!
-//! Generic code is compiled once, so a type may depend on parameters whose values aren't known.
-//! `Layouts` gives a function the layouts that are the same for all of their values, such as that of
-//! `Vec<T>`. It leaves out a type whose fields mention an associated type or an array length that
-//! depends on a parameter, since that term may have no value. `Types` is for an interpreter, which
-//! knows the arguments.
-//!
-//! There is no table for a whole crate, so functions compile in parallel and depend only on the
-//! declarations that they reach. If a type's layout doesn't depend on its arguments, it is worked
-//! out once and kept in its `Item`. Others, such as `Option<u8>`, are laid out by each function.
-//!
-//! Every answer is proved to be the semantics' own, on x86-64 (`specs/Layouts.antt`), if the `Items`
-//! name their `source`, as a verdict's do. That there is an answer wherever there should be is only
-//! tested.
+//! `Items`, with whether they may have kept their layouts.
 
-#![targets("x86_64-linux")]
-#![total]
-#![never_panics]
+ghost { from Rattle.layout.specs.Internal.Memos use Has };
+ghost { from Rattle.layout.specs.Internal.Unshared use unshared_source };
+ghost { from Rattle.layout.specs.Sources use Source };
+ghost { from RattleLanguage.Types use Declarations };
+ghost { from RattleLemmas.Options use IfSome };
 
-mod composite;
-mod concrete;
-mod environment;
-mod error;
-mod evaluate;
-mod fields;
-mod gaps;
-mod held;
-mod interner;
-mod item;
-mod kept;
-mod layout;
-mod layouts;
-mod lookup;
-mod memo;
-mod parts;
-mod repr;
-mod shape;
-mod spares;
-mod table;
-mod tags;
-mod third_party;
-mod types;
-mod unused;
-mod variant;
-mod waiting;
+use crate::item::{Item, ItemMap, Items};
+use base::ItemId;
+use limits::CompilationConfig;
 
-pub use concrete::{Concrete, Former};
-pub use environment::Environment;
-pub use error::{Error, Missing};
-pub use item::{Item, ItemMap, Items};
-pub use layout::Layout;
-pub use layouts::{Kind, Layouts, ShapeId};
-pub use repr::{is_order, is_supported};
-pub use shape::{Shape, Tag};
-pub use types::{Types, View};
+pub(crate) trait Lookup<'a> {
+    ghost source: { Source Self };
+
+    // Whether an item may have kept its layout.
+    ghost shares: { Bool };
+
+    fn get(&mut self, id: ItemId) -> Option<&'a Item>
+        ensures precedes { source.precedes self.old self.new }
+        ensures item {
+            IfSome result λ item. (program : Declarations)
+              → source.is_in self.new program
+              → (item.now.id ≡ id) × Has program item.now
+        }
+        ensures unshared { shares ≡ false → IfSome result λ item. item.now.root ≡ None };
+
+    fn limits(&self) -> CompilationConfig
+        ensures {
+            (program : Declarations) → source.is_in self.now program → program.limits ≡ result
+        };
+
+    /// How many parts one lookup may visit.
+    fn max_parts(&self) -> u32;
+}
+
+impl<'a, S: Items<'a>> Lookup<'a> for S {
+    ghost source = { S-Items.source };
+
+    ghost shares = { true };
+
+    #[inline]
+    fn get(&mut self, id: ItemId) -> Option<&'a Item> {
+        Items::get(self, id)
+    }
+
+    #[inline]
+    fn limits(&self) -> CompilationConfig {
+        Items::limits(self)
+    }
+
+    /// The terms of one item are as they were written, so they are never given up on.
+    #[inline]
+    fn max_parts(&self) -> u32 {
+        u32::MAX
+    }
+}
+
+#[inline]
+pub(crate) fn max_type_depth<'a, S: Lookup<'a>>(items: &S) -> u32
+    ensures {
+        (program : Declarations)
+        → S-Lookup.source.is_in items.now program
+        → program.limits.max_type_depth ≡ result
+    }
+{
+    items.limits().max_type_depth()
+}
+
+/// A fixed set of items, none of which has kept its layout.
+#[derive(Clone, Copy)]
+pub(crate) struct Unshared<'a> {
+    pub(crate) map: &'a ItemMap,
+}
+
+impl<'a> Lookup<'a> for Unshared<'a> {
+    ghost source = { unshared_source };
+
+    ghost shares = { false };
+
+    #[inline]
+    fn get(&mut self, id: ItemId) -> Option<&'a Item> {
+        let map: &'a ItemMap = self.map;
+        map.note_unshared();
+        map.find(id)
+    }
+
+    #[inline]
+    fn limits(&self) -> CompilationConfig {
+        self.map.limits()
+    }
+
+    /// A run can build a witness whose parts lead to exponentially many others.
+    #[inline]
+    fn max_parts(&self) -> u32 {
+        self.map.limits().max_held_types()
+    }
+}

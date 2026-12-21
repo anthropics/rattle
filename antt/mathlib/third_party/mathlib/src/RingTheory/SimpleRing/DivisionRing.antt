@@ -1,128 +1,113 @@
--- Copyright (c) 2026 Yunzhou Xie. All rights reserved.
+-- Copyright (c) 2024 Jujian Zhang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Edison Xie
+-- Authors: Jujian Zhang
 -- Modified by Anthropic, 2026-12-13
 --
--- ## Simple modules over division rings
--- This file contains some results about simple modules over division rings.
+-- # Simple ring and fields
 --
--- # Main results
---
--- * `DivisionRing.Nonempty-LinearEquiv_of_IsSimpleModule` : There is an unique simple module over
---   a division ring, up to isomorphism.
--- * `IsSimpleModule.iff_eq-zero-or-Injective` : A module is simple if and only if it is nontrivial
---   and every linear map from it is either zero or injective, this is the module analog of
---   `RingHom.injective`
--- * `IsSimpleModule.obj_of_IsEquivalence` : If `M` is a simple module over a ring `R`, and
---   `e : ModuleCat R ⥤ ModuleCat S` is an equivalence of categories, then `e.obj M` is a simple
---   module over `S`.
---
--- ## Tags
--- Noncommutative algebra, simple module, division ring
+-- ## Main results
+-- - `IsSimpleRing.IsField-center`: the center of a simple ring is a field.
+-- - `IsSimpleRing.iff_IsField`: a commutative ring is simple if and only if it is a field.
 
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier-coded, ModuleCat-coded, ModuleCat-is_add_comm_group,
-    ModuleCat-is_module, ModuleCat-module_category, ModuleCat-preadditive, ↥ᴹ◌
-use mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat
-use mathlib.CategoryTheory.Equivalence.Functor
-use mathlib.Core.Prelude.Or
-from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
-from mathlib.Order.Atoms use IsSimpleOrder-to_nontrivial, eq-bot-or-eq-top
-use mathlib.Order.Atoms.IsSimpleOrder
+use mathlib.Algebra.Field.Equiv.MulEquiv
+use mathlib.Algebra.Field.IsField.IsField
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Ring.Subring.Basic use Subring-comm_ring_subtype_mem_center, Subring-has_top
+use mathlib.Algebra.Ring.Subring.Basic.Subring
+from mathlib.Algebra.Ring.Subring.Defs use
+    Subring-coded, Subring-set_like, Subring-set_like-sort, Subring-subring_class,
+    SubringClass-to_non_assoc_ring, SubringClass-to_subsemiring_class
+from mathlib.Algebra.Ring.Subsemiring.Defs use
+    AddSubmonoidWithOneClass-to_one_mem_class, SubsemiringClass-add_submonoid_with_one_class,
+    SubsemiringClass-to_add_submonoid_class, SubsemiringClass-to_comm_semiring
+use mathlib.Core.Core.Subtype
+use mathlib.Data.Set.Operations.Set
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddMonoid-to_add_zero_class,
-    AddZeroClass-to_add_zero, DivisionRing, DivisionRing-to_division_semiring, DivisionRing-to_ring,
-    HasQuotient-Quotient-coded, LinearMap-fun_like-coe, LinearMap-has_zero, Module, Ring,
-    Ring-to_add_comm_group, Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_module,
-    Semiring-to_non_assoc_semiring, Submodule-coded, Submodule-complete_lattice, Submodule-has_bot,
-    Submodule-nontrivial, Submodule-order_bot, Submodule-partial_order, Submodule-set_like, ◌→ₗ⟨◌⟩◌,
-    ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌, ◌⧸◌
+    AddCommGroup-to_division_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one, AddSubmonoidClass-to_zero_mem_class,
+    CommMagma-to_mul, CommRing, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_semiring,
+    Distrib-left_distrib_class, Distrib-to_add, Distrib-to_mul, Field-to_division_ring, IsField,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NegZeroClass-to_neg,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalSemiring-to_semigroup_with_zero,
+    OneMemClass-one, Ring, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
+    SemigroupWithZero-to_semigroup, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, ZeroMemClass-zero, distrib_of_semiring, mul-add,
+    mul-neg, mul-one, mul-zero, mul_assoc, mul_comm, mul_zero_one_class_of_semiring, one-mul,
+    zero-ne-one
 from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, Nonempty, SameCode-refl, U, nonempty_elim, obtain, or_elim, or_inl,
-    or_inr, recode, sym, ∥∥₁_mere, ∨_encodes, ≡_encodes, 𝟘, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, Injective, Nontrivial,
-    OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, SetLike-has_membership
-from mathlib.Prelude.Category use Preadditive-preadditive_has_zero_morphisms, ◌⥤◌
-from mathlib.RingTheory.Ideal.Basic use Ideal-is_simple_order
-from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule
+    Coded, El-coded, El-encodes, El-mere, SameCode-refl, ap, ap₂, obtain, sym, Π_encodes, Σ_coded,
+    →_encodes, ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, ⊥_encodes, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈◌,
+    ◌∙◌, ◌≡◌
+from mathlib.Prelude.Basic use Set-has_membership, SetLike-has_membership
+from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring, IsSimpleRing-nontrivial
+use mathlib.RingTheory.SimpleRing.Basic.DivisionRing
+from mathlib.RingTheory.SimpleRing.Defs use IsSimpleRing
+from mathlib.RingTheory.TwoSidedIdeal.Basic use TwoSidedIdeal-set_like
+use mathlib.RingTheory.TwoSidedIdeal.Basic.TwoSidedIdeal
+pub mod IsSimpleRing where
+  pub from mathlib.RingTheory.SimpleRing.Basic.IsSimpleRing use one-mem_of_ne-zero-mem
 
-mod Ideal where
-  pub mod IsMaximal where
-    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use ne-top
+pub mod IsSimpleRing where
+  pub IsField-center {ℓ} : (A : Type ℓ) ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ ⦃srA : IsSimpleRing A⦄
+      → IsField (↥ (Subring.center A))
+  IsField-center A =
+      IsField.intro
+        (∣ (𝟘, ∣ (𝟙, λ e. zero-ne-one {α = A} ⦃h = NeZero.one⦄ (ap (λ s. s.0) e)) ∣₁) ∣₁) mul_comm
+        λ a ha.
+          let x = a.0 in
+          let hx : (g : A) → g * x ≡ x * g = Subring.mem-center_iff.0 a.1 in
+          let S = Set.range λ z. x * z in
+          let into : (y : A) → (∃ λ z. x * z ≡ y) → y ∈ S = λ y. Set.mem-range.1 in
+          let outof : (y : A) → y ∈ S → ∃ λ z. x * z ≡ y = λ y. Set.mem-range.0 in
+          let mk =
+            TwoSidedIdeal.mem-mk' S (into 𝟘 (∣ (𝟘, mul-zero x) ∣₁))
+              (λ u v hu hv. obtain (outof u hu) λ c hc.
+                obtain (outof v hv)
+                  λ d hd. into (u + v) (∣ (c + d, mul-add x c d ∙ ap₂ (λ s t. s + t) hc hd) ∣₁))
+              (λ u hu.
+                obtain (outof u hu) λ c hc. into (- u) (∣ (- c, mul-neg x c ∙ ap (λ s. - s) hc) ∣₁))
+              (λ u v hv. obtain (outof v hv) λ c hc. into (u * v) (
+                ∣ (u * c,
+                  sym (mul_assoc x u c)
+                    ∙ ap (◌* c) (sym (hx u))
+                    ∙ mul_assoc u x c
+                    ∙ ap (u *◌) hc) ∣₁))
+              λ u v hu.
+                obtain (outof u hu)
+                  λ c hc. into (u * v) (∣ (c * v, sym (mul_assoc x c v) ∙ ap (◌* v) hc) ∣₁) in
+          obtain
+            (outof 𝟙 (
+              (mk 𝟙).0 (
+                one-mem_of_ne-zero-mem _ (λ e. ha (Subtype.ext e))
+                  ((mk x).1 (into x (∣ (𝟙, mul-one x) ∣₁))))))
+            λ y hy. ∣ ((y,
+                Subring.mem-center_iff.1 λ g.
+                  ap (◌* y) (sym (one-mul g) ∙ ap (◌* g) (sym hy))
+                  ∙ ap (λ t. t * g * y) (sym (hx y))
+                  ∙ mul_assoc (y * x) g y
+                  ∙ mul_assoc y x (g * y)
+                  ∙ ap (y *◌) (
+                      sym (mul_assoc x g y)
+                      ∙ ap (◌* y) (sym (hx g))
+                      ∙ mul_assoc g x y
+                      ∙ ap (g *◌) hy
+                      ∙ mul-one g)),
+              Subtype.ext hy) ∣₁
 
-pub mod IsSimpleModule where
-  pub from mathlib.RingTheory.SimpleModule.Basic.IsSimpleModule use iff, iff_quot-IsMaximal
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot, ker-eq-top
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Simple where
-  pub from mathlib.Algebra.Category.ModuleCat.Simple.Simple use iff_IsSimpleModule'
-  pub from mathlib.CategoryTheory.Simple.Simple use obj
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coded
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use
-      Nontrivial-iff, complete_lattice, nontrivial, order_bot
-  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use quot_equiv_of_eq_bot, ker-mk_q
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use has_quotient
-  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
-
-  pub mod Quotient where
-    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use add_comm_group, has_module
-
-pub mod DivisionRing where
-  pub Nonempty-LinearEquiv_of_IsSimpleModule {ℓ κ} :
-      (S : Type ℓ) ⦃cS : Coded S⦄ ⦃rS : DivisionRing S⦄ (N : Type κ) ⦃cN : Coded N⦄
-      ⦃gN : AddCommGroup N⦄ ⦃modSN : Module S N⦄ ⦃smSN : IsSimpleModule S N⦄
-      → Nonempty (N ≃ₗ⟨ S ⟩ S)
-  Nonempty-LinearEquiv_of_IsSimpleModule S N ⦃smSN⦄ =
-      obtain (IsSimpleModule.iff_quot-IsMaximal.0 smSN) λ I (hI, right). nonempty_elim right λ e.
-        Nonempty.intro (
-          e
-          ≪≫ₗ Submodule.quot_equiv_of_eq_bot I
-              (Or.resolve_right (recode (eq-bot-or-eq-top I)) (Ideal.IsMaximal.ne-top hI)))
-
-pub mod IsSimpleModule where
-  pub iff_eq-zero-or-Injective {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modRM : Module R M⦄
-      → IsSimpleModule R M
-        ↔ Nontrivial M
-          × ((N : U {κ})
-              → let instance cN = N.coded in
-                (i : AddCommGroup N.carrier)
-                → let instance i' = i in
-                  (i : Module R N.carrier)
-                  → let instance j = i in (f : M →ₗ⟨ R ⟩ N.carrier) → f ≡ 𝟘 ∨₁ Injective ⟦ f ⟧)
-  iff_eq-zero-or-Injective R M = (
-    λ hM. ((Submodule.Nontrivial-iff R).0 hM.to_nontrivial,
-        λ N g m f.
-          let instance cN = N.coded in
-          let instance gN = g in
-          let instance modN = m in
-          or_elim (eq-bot-or-eq-top ⦃i = hM.to_is_simple_order⦄ (LinearMap.ker f))
-            (λ h. or_inr (LinearMap.ker-eq-bot.0 h)) λ h. or_inl (LinearMap.ker-eq-top.0 h)),
-    λ (hM1, hM2). (iff R M).1 (
-        IsSimpleOrder.intro ⦃to_nontrivial = (Submodule.Nontrivial-iff R).1 hM1⦄ λ p.
-          -- the quotient map M → M ⧸ p has kernel p
-          or_elim
-            (hM2 ⟨ M ⧸ p ⟩ (Submodule.Quotient.add_comm_group p) (Submodule.Quotient.has_module p)
-              (Submodule.mk_q p))
-            (λ h. or_inr (sym (Submodule.ker-mk_q p) ∙ LinearMap.ker-eq-top.1 h))
-            λ h. or_inl (sym (Submodule.ker-mk_q p) ∙ LinearMap.ker-eq-bot.1 h)),
-  )
-
-  pub obj_of_IsEquivalence {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : Ring R⦄ ⦃rS : Ring S⦄
-      (e : ModuleCat.module_category {ℓ, μ} R ⥤ ModuleCat.module_category {κ, ν} S)
-      ⦃eque : Functor.IsEquivalence e⦄ (M : ModuleCat R) ⦃smRM : IsSimpleModule R (↥ᴹ M)⦄
-      → IsSimpleModule S (↥ᴹ (e.obj M))
-  obj_of_IsEquivalence e M ⦃smRM⦄ =
-      simp (← Simple.iff_IsSimpleModule')
-        (Simple.obj e M ⦃simX = simp (← Simple.iff_IsSimpleModule') at smRM⦄)
+  pub iff_IsField {ℓ} : (A : Type ℓ) ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ → IsSimpleRing A ↔ IsField A
+  iff_IsField A =
+      (λ x.
+          MulEquiv.is_field (rw (← Subring.center-eq-top A) (IsField-center A ⦃srA = x⦄))
+            (RingEquiv.to_mul_equiv (RingEquiv.symm Subring.top_equiv)),
+        λ h. let instance ih = IsField.to_field h in DivisionRing.is_simple_ring A)

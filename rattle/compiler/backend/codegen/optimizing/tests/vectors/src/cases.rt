@@ -1,323 +1,278 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A case is one operation on vectors, in a function of its own.
+//! The program around the cases. It runs each on many operands and hashes what they give.
 
-use crate::pools::{Pool, bits_in, type_name};
-use crate::writer::{Shape, WORD, Writer};
+use crate::cases::{Case, Input, Style, TURNS};
+use crate::pools::{PERIOD, Pool, bits_in, words};
+use crate::writer::{Shape, WORD, WRAP, Writer, item};
+use base::ItemId;
+use mir::BinaryOp::{Add, Eq, Mul, Ne, Rem, RotateLeft};
+use mir::Mode::{Strict, Wrapping};
 use mir::Operand::{Constant, Copy};
 use mir::{
-    BinaryOp, Format, List, Local, Mask, Mode, Operand, PackedFunction, Rvalue, Statement, Ty,
-    UnaryOp, VectorOp,
+    ConstantBuf, Declaration, Format, FunctionRef, Generics, IntTy, Intrinsic, List, Operand,
+    PackedDeclaration, PackedFunction, Repr, Rvalue, Statement, Static, SystemCall, Term, TermBuf,
+    Ty, TypeDefinition, UnaryOp, VariantBuf, VectorOp,
 };
+use test_programs::{Fixed, Program};
 
-/// A static that holds how often a loop turns.
-pub const TURNS: u64 = 21;
+const NAMES: u64 = 22;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Conversion {
-    Plain,
-    Truncating,
-    Saturating,
-    Rounding(Mode),
-    Bits,
-}
+const DRIVE: u64 = 23;
 
-#[derive(Clone, Copy, Debug)]
-pub enum Op {
-    Same,
-    Unary(UnaryOp, Ty),
-    Binary(BinaryOp, Ty),
-    MulAdd(Mode, Ty),
-    Cast(Conversion, Ty, Ty),
-    ChooseBits(Format),
-    Test(BinaryOp, Ty),
-    IsNan(Ty),
-    Indices,
-    Select,
-    SelectByBits,
-    Fold(BinaryOp),
-    GetLane,
-    SetLane,
-    Shuffle,
-    Swizzle(Option<u32>),
-    Bitmask,
-    Reinterpret,
-    /// Nothing but the way in and the way out.
-    Moved,
-    /// The bitmask of a test, whose mask has lanes of the second type.
-    Probe(BinaryOp, Ty, Ty),
-    /// Selects the first or the last operand, by a test of the first two.
-    Chosen(BinaryOp, Ty, Ty),
-}
+const REPORT: u64 = 24;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Input {
-    Absent,
-    Vector(Ty, u32, Pool),
-    /// A scalar that is known only at run time.
-    Loaded(Ty, Pool),
-    Constant(Ty, u64),
-}
+const FIRST_POOL: u64 = 1000;
 
-impl Input {
-    pub fn shape(self) -> Option<Shape> {
-        match self {
-            Input::Vector(ty, count, _) => Some(Shape::Vector(ty, count)),
-            Input::Loaded(ty, _) => Some(Shape::Scalar(ty)),
-            _ => None,
-        }
-    }
+/// A case has two ids, for its entry and for the function that takes values.
+pub const FIRST_CASE: u64 = 10_000;
 
-    fn name(self) -> String {
-        match self {
-            Input::Absent => String::new(),
-            Input::Vector(ty, count, _) => format!(" {}x{}", type_name(ty), count),
-            Input::Loaded(ty, _) => format!(" {}", type_name(ty)),
-            Input::Constant(ty, bits) => format!(" {}_{}", bits, type_name(ty)),
-        }
-    }
-}
+/// The largest result, and a word past it.
+const ROOM: Shape = Shape::Array(WORD, 9);
 
-/// How the operands come and where the result goes. A number is the operand that the result replaces.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Style {
-    Loaded(Option<usize>),
-    Passed(Option<usize>),
-    Wrapped,
-    /// The first operand is the second too.
-    Doubled(Option<usize>),
-    Looped(usize),
-}
+const POINTER: Shape = Shape::Scalar(Ty::NonNull);
 
-#[derive(Drop)]
-pub struct Case {
-    pub op: Op,
-    pub inputs: [Input; 3],
-    pub result: Shape,
-    pub indices: Vec<u32>,
-    pub style: Style,
-    /// The width of the floats whose NaNs may have any bits, or 0.
-    pub nan_width: u32,
-    /// The case that the interpreter runs to tell what this one gives.
-    pub leader: usize,
-}
+const NUMBER: Shape = Shape::Scalar(WORD);
 
-impl Case {
-    pub fn name(&self) -> String {
-        let mut name = format!("{:?} {:?}", self.style, self.op);
-        for input in self.inputs {
-            name.push_str(&input.name());
-        }
-        match self.result {
-            Shape::Vector(ty, count) => name.push_str(&format!(" -> {}x{}", type_name(ty), count)),
-            _ => name.push_str(" -> scalar"),
-        }
-        if !self.indices.is_empty() {
-            name.push_str(&format!(" {:?}", self.indices));
-        }
-        name
-    }
+const UNIT: Shape = Shape::Scalar(Ty::Unit);
 
-    /// What each operand is, and the size of a vector.
-    pub fn kind(&self) -> String {
-        let (mut kind, mut bytes) = (String::new(), 0);
-        for input in self.inputs {
-            match input {
-                Input::Absent => {}
-                Input::Vector(..) => kind.push('v'),
-                Input::Loaded(..) => kind.push('s'),
-                Input::Constant(..) => kind.push('c'),
-            }
-        }
-        for shape in [
-            self.inputs[1].shape(),
-            self.inputs[0].shape(),
-            Some(self.result),
-        ] {
-            if let Some(Shape::Vector(ty, count)) = shape {
-                bytes = bits_in(ty) / 8 * count;
-            }
-        }
-        format!("{} {} bytes", kind, bytes)
-    }
-
-    pub fn is_passed(&self) -> bool {
-        matches!(self.style, Style::Passed(_) | Style::Wrapped)
-    }
-
-    /// Takes a pointer for each operand and one for the result.
-    pub fn entry(&self, passed_to: u64) -> PackedFunction {
-        let mut writer = Writer::new(&[Shape::Scalar(Ty::NonNull); 4]);
-        let mut operands = [Constant(Ty::Unit, 0); 3];
-        let mut arguments = Vec::new();
-        for at in 0..3 {
-            operands[at] = fetch(&mut writer, self.inputs[at], Copy(at as u32));
-            if let Some(shape) = self.inputs[at].shape() {
-                arguments.push(self.wrap(&mut writer, shape, operands[at]));
-            }
-        }
-
-        let result = if self.is_passed() {
-            let returned = writer.call(self.outer(self.result), passed_to, &arguments);
-            self.unwrap(&mut writer, self.result, returned)
-        } else {
-            self.apply(&mut writer, operands)
-        };
-        put(&mut writer, self.result, result, Copy(3));
-        writer.finish(Shape::Scalar(Ty::Unit), Constant(Ty::Unit, 0))
-    }
-
-    /// Takes and gives values.
-    pub fn passed(&self) -> PackedFunction {
-        let mut parameters = Vec::new();
-        for input in self.inputs {
-            if let Some(shape) = input.shape() {
-                parameters.push(self.outer(shape));
-            }
-        }
-
-        let mut writer = Writer::new(&parameters);
-        let (mut operands, mut next) = ([Constant(Ty::Unit, 0); 3], 0);
-        for at in 0..3 {
-            if let Some(shape) = self.inputs[at].shape() {
-                operands[at] = self.unwrap(&mut writer, shape, Copy(next));
-                next += 1;
-            } else if let Input::Constant(ty, bits) = self.inputs[at] {
-                operands[at] = Constant(ty, bits);
-            }
-        }
-        let result = self.apply(&mut writer, operands);
-        let result = self.wrap(&mut writer, self.result, result);
-        writer.finish(self.outer(self.result), result)
-    }
-
-    fn outer(&self, shape: Shape) -> Shape {
-        match (self.style, shape) {
-            (Style::Wrapped, Shape::Vector(ty, count)) => Shape::Wrapped(ty, count),
-            _ => shape,
-        }
-    }
-
-    fn wrap(&self, writer: &mut Writer, shape: Shape, value: Operand) -> Operand {
-        let outer = self.outer(shape);
-        if outer == shape {
-            return value;
-        }
-        let ty = writer.ty(outer);
-        writer.compute(outer, Rvalue::Construct(ty, 0, List::new(&[value])))
-    }
-
-    fn unwrap(&self, writer: &mut Writer, shape: Shape, value: Operand) -> Operand {
-        if self.outer(shape) == shape {
-            return value;
-        }
-        writer.compute(shape, Rvalue::Extract(value, 0, 0))
-    }
-
-    fn apply(&self, writer: &mut Writer, mut operands: [Operand; 3]) -> Operand {
-        let over = match self.style {
-            Style::Loaded(over) | Style::Passed(over) | Style::Doubled(over) => over,
-            Style::Looped(over) => Some(over),
-            Style::Wrapped => None,
-        };
-        if let Style::Doubled(_) = self.style {
-            operands[1] = operands[0];
-        }
-        let local = match over.map(|at| operands[at]) {
-            Some(Copy(local)) => local,
-            _ => writer.local(self.result),
-        };
-
-        if let Style::Looped(_) = self.style {
-            let pointer = writer.static_pointer(TURNS);
-            let turns = writer.load(pointer, Shape::Scalar(WORD));
-            let counter = writer.open_loop();
-            self.operate(writer, local, operands);
-            writer.close_loop(counter, Constant(WORD, 1), turns);
-        } else {
-            self.operate(writer, local, operands);
-        }
-        Copy(local)
-    }
-
-    fn operate(&self, writer: &mut Writer, local: Local, operands: [Operand; 3]) {
-        let [a, b, c] = operands;
-        let op = match self.op {
-            Op::Same => VectorOp::EachLane(Rvalue::Operand(a)),
-            Op::Unary(op, ty) => VectorOp::EachLane(Rvalue::Unary(op, ty, a)),
-            Op::Binary(op, ty) => VectorOp::EachLane(Rvalue::Binary(op, ty, a, b)),
-            Op::MulAdd(mode, ty) => VectorOp::EachLane(Rvalue::MulAdd(mode, ty, a, b, c)),
-            Op::Cast(how, from, to) => VectorOp::EachLane(cast(how, from, to, a)),
-            Op::ChooseBits(format) => VectorOp::EachLane(Rvalue::ChooseBits(format, a)),
-            Op::Test(op, ty) => VectorOp::AllOnesIf(Rvalue::Binary(op, ty, a, b)),
-            Op::IsNan(ty) => VectorOp::AllOnesIf(Rvalue::Unary(UnaryOp::IsNan, ty, a)),
-            Op::Indices => VectorOp::LaneIndices,
-            Op::Select => VectorOp::Select(Mask::TopBits(a), b, c),
-            Op::SelectByBits => VectorOp::Select(Mask::SetBits(a), b, c),
-            Op::Fold(op) => VectorOp::Fold(op, a, b),
-            Op::GetLane => VectorOp::GetLane(a, b),
-            Op::SetLane => VectorOp::SetLane(a, b, c),
-            Op::Shuffle => VectorOp::Shuffle(a, b, List::new(&self.indices)),
-            Op::Swizzle(block) => VectorOp::Swizzle(block, a, b),
-            Op::Bitmask => VectorOp::ToBitmask(a),
-            Op::Reinterpret => VectorOp::Reinterpret(a),
-            Op::Moved => return writer.set(local, Rvalue::Operand(a)),
-            Op::Probe(op, ty, mask) => VectorOp::ToBitmask(self.tested(writer, op, ty, mask, a, b)),
-            Op::Chosen(op, ty, mask) => {
-                let flags = self.tested(writer, op, ty, mask, a, b);
-                VectorOp::Select(Mask::TopBits(flags), a, c)
-            }
-        };
-        writer.push(Statement::Vector(local, op));
-    }
-
-    /// Spreads a scalar first, as the library does.
-    fn tested(
-        &self,
-        writer: &mut Writer,
-        op: BinaryOp,
-        ty: Ty,
-        mask: Ty,
-        left: Operand,
-        right: Operand,
-    ) -> Operand {
-        let Input::Vector(_, count, _) = self.inputs[0] else {
-            return left;
-        };
-        let spread = VectorOp::EachLane(Rvalue::Operand(right));
-        let right = writer.vector(Shape::Vector(ty, count), spread);
-        let test = VectorOp::AllOnesIf(Rvalue::Binary(op, ty, left, right));
-        writer.vector(Shape::Vector(mask, count), test)
-    }
-}
-
-fn cast<'a>(how: Conversion, from: Ty, to: Ty, value: Operand) -> Rvalue<'a> {
-    match how {
-        Conversion::Plain => Rvalue::Cast(from, to, value),
-        Conversion::Truncating => Rvalue::TruncatingCast(from, to, value),
-        Conversion::Saturating => Rvalue::SaturatingCast(from, to, value),
-        Conversion::Rounding(mode) => Rvalue::RoundingCast(mode, from, to, value),
-        Conversion::Bits => Rvalue::BitCast(from, to, value),
-    }
-}
-
-fn fetch(writer: &mut Writer, input: Input, pointer: Operand) -> Operand {
-    match input {
-        Input::Absent => Constant(Ty::Unit, 0),
-        Input::Constant(ty, bits) => Constant(ty, bits),
-        Input::Loaded(ty, _) => writer.load(pointer, Shape::Scalar(ty)),
-        Input::Vector(ty, count, _) => {
-            let array = writer.load(pointer, Shape::Array(ty, count));
-            writer.vector(Shape::Vector(ty, count), VectorOp::FromArray(array))
-        }
-    }
-}
-
-fn put(writer: &mut Writer, shape: Shape, value: Operand, pointer: Operand) {
-    let Shape::Vector(ty, count) = shape else {
-        return writer.store(pointer, shape, value);
+/// With no hashes to expect, it runs the leaders and prints theirs. Otherwise it prints the name of
+/// each case that gives another, and then `y`.
+pub fn program(cases: &[Case], expected: Option<&[u64]>) -> Program {
+    let mut program = Program {
+        functions: Vec::new(),
+        declarations: Vec::new(),
     };
-    let array = writer.vector(Shape::Array(ty, count), VectorOp::ToArray(value));
-    writer.store(pointer, Shape::Array(ty, count), array);
+    let (mut pools, mut names) = (Vec::new(), Vec::new());
+    let mut main = Writer::new(&[]);
+
+    for at in 0..cases.len() {
+        let case = &cases[at];
+        if expected.is_none() && case.leader != at {
+            continue;
+        }
+        let id = FIRST_CASE + 2 * at as u64;
+        add(&mut program, id, case.entry(id + 1));
+        if case.is_passed() {
+            add(&mut program, id + 1, case.passed());
+        }
+        let hash = run(&mut main, &mut pools, case, id);
+        let wanted = expected.map_or(0, |hashes| hashes[at]);
+        report(&mut main, &mut names, hash, wanted, &case.name());
+    }
+    if expected.is_some() {
+        report(&mut main, &mut names, Constant(WORD, 1), 0, "y");
+    }
+
+    let byte = Ty::Int(IntTy::U8);
+    let main = main.finish(Shape::Scalar(byte), Constant(byte, 0));
+    program.functions.push((Fixed::Main.id(), main));
+    add(&mut program, DRIVE, drive());
+    add(&mut program, REPORT, reporter(expected.is_some()));
+
+    program.declarations.push(wrapper());
+    program.declarations.push(table(TURNS, &[3]));
+    program.declarations.push(table(NAMES, &names));
+    for at in 0..pools.len() {
+        let (pool, ty) = pools[at];
+        let id = FIRST_POOL + at as u64;
+        program.declarations.push(table(id, &words(pool, ty)));
+    }
+    program
+}
+
+fn add(program: &mut Program, id: u64, function: PackedFunction) {
+    program.functions.push((item(id), function));
+}
+
+fn run(main: &mut Writer, pools: &mut Vec<(Pool, Ty)>, case: &Case, id: u64) -> Operand {
+    let callee = FunctionRef::Function(item(id), List::new(&[]));
+    let mut arguments = vec![main.compute(POINTER, Rvalue::FunctionPointer(callee))];
+    let (mut step, mut next_step) = (PERIOD, PERIOD);
+
+    for at in 0..3 {
+        let (pool, ty, count) = match case.inputs[at] {
+            Input::Vector(ty, count, pool) => (pool, ty, count),
+            Input::Loaded(ty, pool) => (pool, ty, 1),
+            _ => (Pool::Edges, Ty::Unit, 0),
+        };
+        let is_read = count > 0 && !(at == 1 && matches!(case.style, Style::Doubled(_)));
+        // Lanes that are only moved needn't meet each value of the other operand.
+        let least = if pool == Pool::Distinct {
+            PERIOD / 2
+        } else {
+            1
+        };
+        if is_read && at == 0 {
+            step = count.max(least);
+        } else if is_read {
+            let own = if step == 1 || step == PERIOD {
+                count
+            } else {
+                1
+            };
+            next_step = next_step.min(own.max(least));
+        }
+        let known = pools.iter().position(|it| it.0 == pool && it.1 == ty);
+        let index = known.unwrap_or(pools.len());
+        if known.is_none() {
+            pools.push((pool, ty));
+        }
+        arguments.push(main.static_pointer(FIRST_POOL + index as u64));
+        arguments.push(Constant(WORD, bits_in(ty) as u64 / 8));
+    }
+
+    let bytes = match case.result {
+        Shape::Vector(ty, count) => bits_in(ty) / 8 * count,
+        _ => 8,
+    };
+    for number in [step, next_step, (bytes + 7) / 8 + 1, case.nan_width] {
+        arguments.push(Constant(WORD, number as u64));
+    }
+    main.call(NUMBER, DRIVE, &arguments)
+}
+
+fn report(main: &mut Writer, names: &mut Vec<u64>, hash: Operand, wanted: u64, name: &str) {
+    let (start, line) = (8 * names.len() as u64, format!("{}\n", name));
+    for bytes in line.as_bytes().chunks(8) {
+        let mut word = 0u64;
+        for &byte in bytes.iter().rev() {
+            word = word << 8 | byte as u64;
+        }
+        names.push(word);
+    }
+    let arguments = [
+        hash,
+        Constant(WORD, wanted),
+        Constant(WORD, start),
+        Constant(Ty::Usize, line.len() as u64),
+    ];
+    main.call(UNIT, REPORT, &arguments);
+}
+
+/// Takes the case, each pool with the size of its lanes, the steps through the first two, the
+/// words to hash and the width of the floats.
+fn drive() -> PackedFunction {
+    let mut writer = Writer::new(&[
+        POINTER, POINTER, NUMBER, POINTER, NUMBER, POINTER, NUMBER, NUMBER, NUMBER, NUMBER, NUMBER,
+    ]);
+    let (hash, done) = (writer.local(NUMBER), writer.local(UNIT));
+    writer.set(hash, Rvalue::Operand(Constant(WORD, 0)));
+
+    let room = writer.local(POINTER);
+    writer.open();
+    let (ty, filler) = (writer.ty(ROOM), [Constant(WORD, 0x1122_3344_5566_7788); 9]);
+    let filled = writer.compute(ROOM, Rvalue::Construct(ty, 0, List::new(&filler)));
+    writer.store(Copy(room), ROOM, filled);
+
+    let first = writer.open_loop();
+    let second = writer.open_loop();
+    let tripled = writer.words(Mul(Strict), Copy(second), Constant(WORD, 3));
+    let sum = writer.words(Add(Strict), tripled, Copy(first));
+    let third = writer.words(Rem(Strict), sum, Constant(WORD, PERIOD as u64));
+
+    let mut arguments = Vec::new();
+    for (pool, lane) in [(1, Copy(first)), (3, Copy(second)), (5, third)] {
+        let bytes = writer.words(Mul(Strict), lane, Copy(pool + 1));
+        arguments.push(writer.offset(Copy(pool), bytes));
+    }
+    arguments.push(Copy(room));
+    let callee = FunctionRef::Indirect(Copy(0));
+    writer.push(Statement::Call(done, callee, List::new(&arguments)));
+
+    for (format, width) in [(Format::Binary32, 32), (Format::Binary64, 64)] {
+        let test = Rvalue::Binary(Eq, WORD, Copy(10), Constant(WORD, width as u64));
+        let applies = writer.compute(Shape::Scalar(Ty::Bool), test);
+        writer.open();
+        make_canonical(&mut writer, Copy(room), Ty::Float(format), 512 / width);
+        writer.close_if(applies);
+    }
+
+    let at = writer.open_loop();
+    let bytes = writer.words(Mul(Strict), Copy(at), Constant(WORD, 8));
+    let pointer = writer.offset(Copy(room), bytes);
+    let word = writer.load(pointer, NUMBER);
+    let turned = writer.words(RotateLeft, Copy(hash), Constant(WORD, 23));
+    let sum = writer.words(Add(Wrapping), turned, word);
+    let key = Constant(WORD, 0x9E37_79B9_7F4A_7C15);
+    writer.set(hash, Rvalue::Binary(Mul(Wrapping), WORD, sum, key));
+    writer.close_loop(at, Constant(WORD, 1), Copy(9));
+
+    writer.close_loop(second, Copy(8), Constant(WORD, PERIOD as u64));
+    writer.close_loop(first, Copy(7), Constant(WORD, PERIOD as u64));
+    writer.close_storage(room, ROOM);
+    writer.finish(NUMBER, Copy(hash))
+}
+
+fn make_canonical(writer: &mut Writer, pointer: Operand, ty: Ty, count: u32) {
+    let (array, vector) = (Shape::Array(ty, count), Shape::Vector(ty, count));
+    let loaded = writer.load(pointer, array);
+    let lanes = writer.vector(vector, VectorOp::FromArray(loaded));
+    let each = Rvalue::Unary(UnaryOp::Canonical, ty, lanes);
+    let canonical = writer.vector(vector, VectorOp::EachLane(each));
+    let elements = writer.vector(array, VectorOp::ToArray(canonical));
+    writer.store(pointer, array, elements);
+}
+
+/// Takes a hash, the one to expect, and where the name is.
+fn reporter(is_checking: bool) -> PackedFunction {
+    let mut writer = Writer::new(&[NUMBER, NUMBER, NUMBER, Shape::Scalar(Ty::Usize)]);
+    if is_checking {
+        let test = Rvalue::Binary(Ne, WORD, Copy(0), Copy(1));
+        let differs = writer.compute(Shape::Scalar(Ty::Bool), test);
+        writer.open();
+        let names = writer.static_pointer(NAMES);
+        let name = writer.offset(names, Copy(2));
+        write(&mut writer, name, Copy(3));
+        writer.close_if(differs);
+    } else {
+        let room = writer.local(POINTER);
+        writer.open();
+        writer.store(Copy(room), NUMBER, Copy(0));
+        write(&mut writer, Copy(room), Constant(Ty::Usize, 8));
+        writer.close_storage(room, NUMBER);
+    }
+    writer.finish(UNIT, Constant(Ty::Unit, 0))
+}
+
+fn write(writer: &mut Writer, start: Operand, length: Operand) {
+    let operands = [Constant(Ty::Usize, 1), start, length];
+    let call = Intrinsic::SystemCall(SystemCall::new(b"write"));
+    writer.compute(
+        Shape::Scalar(Ty::Isize),
+        Rvalue::Intrinsic(call, List::new(&operands)),
+    );
+}
+
+fn wrapper() -> (ItemId, PackedDeclaration) {
+    let mut variants = VariantBuf::new();
+    variants.push(&List::new(&[Ty::Term(0)]));
+    let definition = TypeDefinition {
+        generics: Generics {
+            parameter_count: 1,
+            terms: List::empty(),
+        },
+        variants: variants.as_list(),
+        repr: Repr::default(),
+        hides_niche: false,
+    };
+    let declaration = PackedDeclaration::new(&Declaration::Type(definition));
+    (item(WRAP), declaration)
+}
+
+fn table(id: u64, words: &[u64]) -> (ItemId, PackedDeclaration) {
+    let (mut terms, mut elements) = (TermBuf::new(), ConstantBuf::new());
+    let ty = Ty::Term(terms.push(&Term::FixedArray(WORD, words.len() as u64)));
+    for &word in words {
+        elements.push(&mir::Constant::Scalar(WORD, word as u128));
+    }
+    let own = Static {
+        id: item(id),
+        terms: terms.as_list(),
+        ty,
+        initial: mir::Constant::Aggregate(ty, 0, elements.as_constants()),
+        writable: true,
+    };
+    (own.id, PackedDeclaration::new(&Declaration::Static(own)))
 }

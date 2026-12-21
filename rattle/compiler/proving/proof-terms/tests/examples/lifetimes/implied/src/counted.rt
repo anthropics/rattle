@@ -1,34 +1,37 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An impl's `&'a T` implies `T: 'a` if a method's own bound fixes `'a`.
+//! A drop assumes the `'b: 'a` that its type implies, and whoever holds the value shows it.
 
-trait Each {
-    type Item;
+struct Guard<'a, 'b>(&'a mut Option<&'b u8>);
 
-    fn each<F: FnOnce(Self::Item) -> u8 + Drop>(&self, work: F) -> u8;
-}
+impl Guard<'_, '_> {
+    fn clear(&mut self) {
+        *self.0 = None;
+    }
 
-trait Count<A> {
-    fn count<I: Each<Item = A>>(all: &I) -> u8;
-
-    fn has_none<I: Each<Item = A>>(all: &I) -> bool {
-        Self::count(all) == 0
+    fn is_set(&self) -> bool {
+        self.0.is_some()
     }
 }
 
-struct Counter;
-
-impl<'a, T> Count<&'a T> for Counter {
-    fn count<I: Each<Item = &'a T>>(all: &I) -> u8 {
-        all.each(|_| 1)
+impl Drop for Guard<'_, '_> {
+    fn drop(&mut self) {
+        self.clear();
     }
 }
 
-fn count_with<A, C: Count<A>, I: Each<Item = A>>(all: &I) -> u8 {
-    C::count(all)
-}
+#[derive(Drop)]
+struct Outer<'a, 'b>(Option<Guard<'a, 'b>>);
 
-fn counted<'a, T: 'a, I: Each<Item = &'a T>>(all: &I) -> u8 {
-    count_with::<&'a T, Counter, I>(all)
+fn end_outer(_outer: Outer<'_, '_>) {}
+
+fn in_closures(byte: u8) -> bool {
+    let mut slot = Some(&byte);
+    let guard = Guard(&mut slot);
+    let inner = move || guard.is_set();
+    let outer = move || inner();
+    let was_set = outer();
+    core::mem::drop(outer);
+    was_set
 }

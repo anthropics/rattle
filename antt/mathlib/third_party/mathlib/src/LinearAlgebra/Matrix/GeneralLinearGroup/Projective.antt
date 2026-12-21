@@ -1,555 +1,179 @@
--- Copyright (c) 2026 Yury G. Kudryashov. All rights reserved.
+-- Copyright (c) 2023 Xavier Roblot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury G. Kudryashov, Edison Xie
+-- Authors: Xavier Roblot
 -- Modified by Anthropic, 2026-12-13
 --
--- # Projective general linear group
+-- # Gershgorin's circle theorem
 --
--- In this file we define `Matrix.ProjGenLinGroup n R` as the quotient of `Gl n R` by its center,
--- written PGL(n, R) in comments.
+-- This file gives the proof of Gershgorin's circle theorem `eigenvalue_mem-ball` on the eigenvalues
+-- of matrices and some applications.
 --
--- ## Main definitions
+-- ## References
 --
--- * `Sl.to_pgl` is the natural map from SL(n, R) to PGL(n, R).
---
--- * `Matrix.ProjectiveSpecialLinearGroup.to_pgl` is the natural
---   inclusion from PSL(n, R) to PGL(n, R).
---
--- * `Matrix.ProjectiveSpecialLinearGroup.iso_psl_of_alg_closed` is an isomorphism between
---   PGL(n, F) and PSL(n, F) in the case of an algebraically closed field.
+-- * https://en.wikipedia.org/wiki/Gershgorin_circle_theorem
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-use mathlib.Algebra.Group.Action.Defs.Monoid
-use mathlib.Algebra.Group.Action.End.MulAction
-from mathlib.Algebra.Group.End use Function-End-coded, Function-End-monoid
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Even use Evenᵖ
-use mathlib.Algebra.Group.InjSurj.Group
-from mathlib.Algebra.Group.Units.Basic use Units-unique
-from mathlib.Algebra.Group.Units.Defs use Units-computes
-use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-use mathlib.Algebra.Order.Ring.Basic.Even
-use mathlib.Algebra.Quotient.HasQuotient
-from mathlib.Base.Notation use Unwrap, Wrap
+use mathlib.Algebra.Group.DivInvMonoid as GroupDivInvMonoid
+use mathlib.Algebra.Group.DivInvMonoid.SubNegZeroMonoid
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+use mathlib.Algebra.Notation.Pi.Defs.Pi
+from mathlib.Base.Notation use ⟦◌⟧
+from mathlib.Base.Real use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.IsEmpty.Basic use not-Nonempty_iffᵖ
-from mathlib.Basic.Sign.Basic use sign_hom
-from mathlib.Basic.Sign.Defs use SignType, SignType-coded, SignType-comm_group_with_zero, sign-pos
-use mathlib.Basic.Sign.Defs.SignType
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
-use mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosed
-from mathlib.GroupTheory.Coset.Defs use QuotientGroup-inhabited_quotient_subgroup
-from mathlib.GroupTheory.Subgroup.Center use Subgroup-normal_center
-from mathlib.Instances.Parts.Ring use
-    actions, basics, domains, fields, finiteness, lattices, matrices, monoid_homs, subgroups, units
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-subsingleton_of_empty_right
-from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs use Gl
-from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup use
-    Matrix-SpecialLinearGroup-coded, Sl, Sl-group
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+from mathlib.Data.ENat.Basic use ENat-has_one, ENat-preorder
+from mathlib.Data.Matrix.Mul use dot_product
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-self
+from mathlib.LinearAlgebra.Matrix.Defs use
+    Matrix, Matrix-add_comm_monoid, Matrix-coded, Matrix-has_module, Matrix-unwrap-cast
+from mathlib.LinearAlgebra.StdBasis use Module-Free-function
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddZero-to_zero, Algebra-id, CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
-    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivisionRing-to_ring, Field, Field-to_comm_ring,
-    Group, Group-to_division_monoid, HasQuotient-Quotient, HasQuotient-Quotient-coded,
-    InvOneClass-to_one, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero, Monoid,
-    Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup,
-    MonoidHomClass-to_mul_hom_class, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulAction, MulOne-to_mul, MulOne-to_one, Nat-has_add, NegZeroClass-to_zero,
-    Ring-to_add_comm_group, Semifield-to_comm_semiring, SemigroupAction-to_smul,
-    Semiring-to_monoid_with_zero, Units-group, map-mul, mul-eq-one_iff_eq-inv,
-    nontrivial_of_char_zero, one-mul, one-smul, smul-smul, zero-pow, ◌ˣ, ◌→*◌, ◌→+*◌, ◌≃*◌, ◌⧸◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddGroup-to_sub_neg_monoid, Algebra-id, Algebra-to_smul_comm_class, CommRing-to_comm_semiring,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, DFinsupp-equiv_like_linear_equiv,
+    Distrib-to_mul, DistribMulAction-to_mul_action, DivisionRing-to_ring, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Function-smul_comm_class,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_pos_mul_mono,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, LinearMap-add_comm_monoid, LinearMap-coded,
+    LinearMap-has_module, Module-to_distrib_mul_action, Monoid-to_semigroup,
+    MulAction-to_semigroup_action, MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_semigroup_with_zero, Pi-Function-has_module, Pi-add_comm_group,
+    Pi-add_comm_monoid, Ring-to_add_comm_group, Ring-to_semiring, RingHomInvPair-ids,
+    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupAction-to_smul,
+    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, Submodule-coded,
+    Submodule-has_bot, Submodule-partial_order, Submodule-set_like,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    distrib_of_semiring, is_domain_of_semifield, le_of_mul-le-mul_right, mul-le-mul_of_nonneg_left,
+    mul_zero_class_of_semiring, neg-sub, sub-mul, sub-zero, ∑∈, ∑◌
+from mathlib.Prelude.Analysis use
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup-to_normed_add_group,
+    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedField, NormedField-to_field, NormedField-to_norm,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, Real-field, Real-has_le,
+    Real-has_lt, Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring,
+    Real-linear_order, Real-partial_order, Real-preorder, Real-semilattice_sup,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, mem-closed_ball_iff_norm',
+    norm-le-zero_iff, norm-mul, norm-neg, norm-pos_iff, norm-sum-le, norm_nonneg, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, El, Mere, Nonempty, Nonemptyᵖ, ap, ap₂, dec, enc, fun_ext, in_all, in_and, in_eq, in_ex,
-    in_refl, obtain, out_eq, refl, sym, via, ↔_mpr, ∃, ∃ᵖ, ≡_encodes, 𝟘, 𝟙, ◌*◌, ◌^ₙ◌, ◌^◌, ◌•◌,
-    ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+    Coded, ap, dec, fun_ext, fun_ext⁻, obtain, or_elim, subst, sym, Π_coded, ℚ_coded, →_encodes, ⇓,
+    ∃, ∥∥₁_mere, ≡_encodes, ⊥_encodes, ⊥_mere, 𝟘, -◌, ◌*◌, ◌-◌, ◌<◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    Bijectiveᵖ, DecidableEq, Fact, Fintype, Injective, IsEmpty-encodes, LinearOrder,
-    LinearOrder-to_decidable_lt, Quotient, SemilatticeInf-to_partial_order, Surjective, diteᶜ,
-    le_of_eq
+    DecidableEq, EquivLike-to_fun_like, Finite-of_fintype, Fintype, OrderHom-fun_like-coe,
+    PartialOrder-to_preorder, Preorder-to_le, Set-has_membership, SetLike-has_membership, le_of_eq,
+    le_trans, ne_comm, ne_of_lt, not-lt, ⊥ₒ
+from mathlib.Topology.MetricSpace.Pseudo.Defs use closed_ball
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Con where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.Con use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.Con use lift
-mod Gl where
-  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Gl use
-      coe-scalar, det, det-Surjective, det-scalar, det·, scalar, val-det_apply
-  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Basic.Gl use
-      center-eq-range-scalar, map-center-le
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Gl use map
-pub mod Matrix where
-  pub from mathlib.Data.Matrix.Basic.Matrix use scalar_apply
-  pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal
-  pub from mathlib.Data.Matrix.Mul.Matrix use smul-eq-mul-diagonal
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use coded, subsingleton_of_empty_right
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det, det-smul
-  pub from mathlib.LinearAlgebra.Matrix.ProjectiveSpecialLinearGroup.Matrix use
-      ProjectiveSpecialLinearGroup
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Matrix use SpecialLinearGroup
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, ext, id
-  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use
-      ker, mem-ker, mem-range, range-le-ker_iff
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use induction_on
-  pub from mathlib.Data.Quot.Quotient use mk-Surjective
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
-mod QuotientGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use induction_on, left_rel, mk
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use
-      Injective-lift_iff, ker-mk', map-id, mk'-eq-mk'
-  unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use lift, map, mk'
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, id
-  unfoldable pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix
-pub mod Sl where
-  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Basic.Sl use to_gl-mem-center_iff
-  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use coe_to_gl-det
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use to_gl
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use ext
-  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap-id
-  pub from mathlib.GroupTheory.Subgroup.Center.Subgroup use center
-mod Surjective where
-  pub from mathlib.Basic.Unique.Surjective use subsingleton
-  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
-  pub from mathlib.Logic.Function.Basic.Surjective use to_Subsingleton
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use
-      coded, ext, group, mul-inv, val-mul, val-one, val-pow-eq-pow-val
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0, ne-zero, val-mk0
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-erase-eq-sub
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use sum-mul
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
+  pub from mathlib.Data.Finset.Erase.Finset use erase
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use exists_mem-eq-sup', le-sup'
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+mod LinearMap where
+  pub from mathlib.LinearAlgebra.Determinant.LinearMap use bot-lt-ker_of_det-eq-zero, det-to_lin'
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix'
+mod Matrix where
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det, det-transpose
+  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use mul_vec
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of, transpose
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use mul_vec_bilin, to_lin'
 
-pub mod Matrix where
-  -- Projective general linear group PGL(n, R)
-  -- defined as the quotient of the general linear group by its center.
-  unfoldable pub ProjGenLinGroup {ℓ κ} :
-      (n : Type ℓ) ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ (R : Type κ) ⦃cR : Coded R⦄
-      ⦃rR : CommRing R⦄
-      → Type (ℓ ⊔ κ)
-  ProjGenLinGroup n R = Gl n R ⧸ Subgroup.center (Gl n R)
+mod Module where
+  pub mod End where
+    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use
+        HasEigenvalue, eigenspace-zero, mem-eigenspace_iff
+    unfoldable pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use HasUnifEigenvectorᵖ
 
-  pub mod ProjGenLinGroup where
-    mod _ {ℓ} {n : Type ℓ} ⦃cn : Coded n⦄ {ftn : Fintype n} where
-      instance unfoldable abbrev pub coded {κ} :
-          {dn : DecidableEq n} {R : Type κ} ⦃cR : Coded R⦄ {rR : CommRing R}
-          → Coded (ProjGenLinGroup n ⦃ftn = ftn⦄ ⦃dn = dn⦄ R ⦃rR = rR⦄)
-      unfolding ProjGenLinGroup
-      coded = HasQuotient.Quotient-coded
+    pub mod HasEigenvalue where
+      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvalue use
+          exists_HasEigenvector, iff
 
-      mod _ {κ} {a : DecidableEq n} {R : Type κ} ⦃cR : Coded R⦄ {rR : CommRing R} where
-        unfoldable abbrev pub wrap :
-            (x : let instance ia = a in
-              let instance iftn = ftn in let instance irR = rR in Gl n R ⧸ Subgroup.center (Gl n R))
-            → ProjGenLinGroup n ⦃ftn = ftn⦄ ⦃dn = a⦄ R ⦃rR = rR⦄
-        unfolding ProjGenLinGroup
-        wrap x = x
+mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {n : Type κ} ⦃cn : Coded n⦄ ⦃fK : NormedField K⦄
+    ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ where
+  -- **Gershgorin's circle theorem**: for any eigenvalue `μ` of a square matrix `A`, there exists an
+  -- index `k` such that `μ` lies in the closed ball of center the diagonal term `A k k` and of
+  -- radius the sum of the norms ∑_{j ≠ k} ‖A k j‖.
+  pub eigenvalue_mem-ball :
+      {A : Matrix n n K} {μ : K}
+      (hμ : Module.End.HasEigenvalue (⟦ Matrix.to_lin' {R = K} {m = n} {n = n} ⟧ A) μ)
+      → ∃ λ (k : n). μ ∈ closed_ball (⇓ A k k) (∑∈ (Finset.erase Finset.univ k) λ j. ‖ ⇓ A k j ‖)
+  unfolding Module.End.HasUnifEigenvectorᵖ
+  eigenvalue_mem-ball {A} {μ} hμ =
+      obtain (Module.End.HasEigenvalue.exists_HasEigenvector hμ) λ v hv.
+        let hnz : v ≢ 𝟘 {α = n → K}
+              ⦃i = GroupDivInvMonoid.NegZeroClass-to_zero
+                ⦃i = SubNegZeroMonoid.to_neg_zero_class⦄⦄ =
+          dec (hv ⬝₁) in
+        or_elim (IsEmpty.or-Nonempty n) (λ e. absurd (hnz (fun_ext λ j. absurd (e.false' j))))
+          λ ne.
+            let instance ine = ne in
+            obtain (Finset.exists_mem-eq-sup' Finset.univ-Nonempty λ i. ‖ v i ‖) λ i hi.
+              let hle : (j : n) → ‖ v j ‖ ≤ ‖ v i ‖ = λ j.
+                le_trans {α = ℝ} (Finset.le-sup' (λ i. ‖ v i ‖) (Finset.mem-univ j))
+                  (le_of_eq hi.1) in
+              let pos : 𝟘 < ‖ v i ‖ = (norm-pos_iff {E = K}).1 λ e. hnz (
+                fun_ext λ j.
+                  rw (Pi.zero_apply {M = λ _. K} j)
+                    (norm-le-zero_iff.0 (le_trans (hle j) (norm-le-zero_iff.1 e)))) in
+              let ev : ∑ (λ j. ⇓ A i j * v j) ≡ μ * v i =
+                unfold DFunLike.coe LinearMap.to_matrix' Matrix Matrix.mul_vec Matrix.mul_vec_bilin
+                  Matrix.to_lin' dot_product in
+                fun_ext⁻ (Module.End.mem-eigenspace_iff.0 (hv ⬝₀)) i in
+              let h2 =
+                rw (← Finset.sum-erase-eq-sub {G = K} {f = λ x. ⇓ A i x * v x} (Finset.mem-univ i))
+                  at (neg-sub (∑ λ j. ⇓ A i j * v j) (⇓ A i i * v i)) in
+              let e : (⇓ A i i - μ) * v i
+                  ≡ -◌
+                      ⦃i = GroupDivInvMonoid.NegZeroClass-to_neg
+                        ⦃i = SubNegZeroMonoid.to_neg_zero_class⦄⦄
+                      (∑∈ (Finset.erase Finset.univ i) λ j. ⇓ A i j * v j) =
+                sub-mul _ _ _ ∙ ap (λ t. ⇓ A i i * v i - t) (sym ev) ∙ sym h2 in
+              let bd : ‖ ⇓ A i i - μ ‖ * ‖ v i ‖
+                  ≤ (∑∈ (Finset.erase Finset.univ i) λ j. ‖ ⇓ A i j ‖) * ‖ v i ‖ =
+                le_trans {α = ℝ}
+                  (le_of_eq (sym (norm-mul {α = K} _ _) ∙ ap ‖◌‖ e ∙ norm-neg {E = K} _))
+                  (le_trans {α = ℝ} (norm-sum-le {ι = n} {E = K} _ _) (
+                    rw (Finset.sum-mul {ι = n} {R = ℝ}) (
+                      Finset.sum-le-sum λ j _.
+                        le_trans (le_of_eq (norm-mul (⇓ A i j) (v j)))
+                          (mul-le-mul_of_nonneg_left (hle j) (norm_nonneg (⇓ A i j)))))) in
+              ∣ (i, mem-closed_ball_iff_norm'.1 (le_of_mul-le-mul_right bd pos)) ∣₁
 
-        unfoldable abbrev pub unwrap : (x : ProjGenLinGroup n ⦃ftn = ftn⦄ ⦃dn = a⦄ R ⦃rR = rR⦄)
-            → let instance iftn = ftn in
-              let instance ia = a in let instance irR = rR in Gl n R ⧸ Subgroup.center (Gl n R)
-        unfolding ProjGenLinGroup
-        unwrap x = x
+  -- If `A` is a row strictly dominant diagonal matrix, then its determinant is nonzero.
+  pub det-ne-zero_of_sum_row_lt-diag :
+      {A : Matrix n n K}
+      (h : (k : n) → ∑∈ (Finset.erase Finset.univ k) (λ j. ‖ ⇓ A k j ‖) < ‖ ⇓ A k k ‖)
+      → Matrix.det A ≢ 𝟘
+  det-ne-zero_of_sum_row_lt-diag {A} h hd =
+      obtain
+        (eigenvalue_mem-ball {A = A} (
+          Module.End.HasEigenvalue.iff.1 (
+            subst (λ S. S ≢ ⊥ₒ)
+              (sym (Module.End.eigenspace-zero
+                  (DFunLike.coe (Matrix.to_lin' {R = K} {m = n} {n = n}) A)))
+              (ne_comm.0 (ne_of_lt (LinearMap.bot-lt-ker_of_det-eq-zero
+                  (LinearMap.det-to_lin' A ∙ hd)))))))
+        λ k hk. not-lt.1 (rw (sub-zero (⇓ A k k)) at (mem-closed_ball_iff_norm'.0 hk)) (h k)
 
-    mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ {R : Type κ}
-        ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      instance abbrev pub wrap-cast : Wrap (ProjGenLinGroup n R)
-      wrap-cast = record { Inner = Gl n R ⧸ Subgroup.center (Gl n R); fn = wrap }
-
-      instance abbrev pub unwrap-cast : Unwrap (ProjGenLinGroup n R)
-      unwrap-cast = record { Inner = Gl n R ⧸ Subgroup.center (Gl n R); fn = unwrap }
-
-    mod _ {ℓ κ} (n : Type ℓ) ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ {dn : DecidableEq n} (R : Type κ)
-        ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-      pub group-wrap_unwrap : (a : ProjGenLinGroup n ⦃dn = dn⦄ R) → wrap (unwrap a) ≐ a
-      unfolding ProjGenLinGroup
-      group-wrap_unwrap _ = in_refl
-
-      pub group-unwrap_wrap :
-          let instance idn = dn in
-          (b : Gl n R ⧸ Subgroup.center (Gl n R)) → unwrap (wrap {a = dn} {rR = rR} b) ≐ b
-      unfolding ProjGenLinGroup
-      group-unwrap_wrap _ = in_refl
-
-    abbrev group-along {ℓ κ} :
-        (n : Type ℓ) ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ {dn : DecidableEq n} (R : Type κ)
-        ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-        → Group (ProjGenLinGroup n ⦃dn = dn⦄ R)
-    group-along n R = Group.along wrap unwrap (group-wrap_unwrap n R) (group-unwrap_wrap n R)
-
-    instance unfoldable abbrev pub group {ℓ κ} :
-        (n : Type ℓ) ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ {dn : DecidableEq n} (R : Type κ)
-        ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-        → Group (ProjGenLinGroup n ⦃dn = dn⦄ R)
-    unfolding ProjGenLinGroup
-    group n {dn} R = group-along n {dn = dn} R
-
-    mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
-        ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ where
-      -- The natural projection from `Gl n R` to PGL n R.
-      unfoldable pub mk : Gl n R →* ProjGenLinGroup n R
-      unfolding ProjGenLinGroup
-      mk = QuotientGroup.mk' (Subgroup.center (Gl n R))
-
-      pub mk-Surjective : Surjective ⟦ mk ⟧
-      unfolding DFunLike.coe mk MonoidHom.mk' QuotientGroup.mk'
-      mk-Surjective =
-          Quotient.mk-Surjective
-            ⦃cα = Units.coded ⦃cα = Matrix.coded ⦃cm = cn⦄ ⦃cn = cn⦄ ⦃cα = cR⦄⦄ ⦃mα = _⦄⦄
-            {s = QuotientGroup.left_rel
-              ⦃cα = Units.coded ⦃cα = Matrix.coded ⦃cm = cn⦄ ⦃cn = cn⦄ ⦃cα = cR⦄⦄ ⦃mα = _⦄⦄
-              ⦃gα = Units.group ⦃cα = Matrix.coded ⦃cm = cn⦄ ⦃cn = cn⦄ ⦃cα = cR⦄⦄ ⦃mα = _⦄⦄
-              (Subgroup.center (Gl n ⦃cn = cn⦄ R ⦃cR = cR⦄)
-                ⦃cG = Units.coded ⦃cα = Matrix.coded ⦃cm = cn⦄ ⦃cn = cn⦄ ⦃cα = cR⦄⦄ ⦃mα = _⦄⦄
-                ⦃gG = _⦄)}
-
-      pub mk-eq-mk_iff' : {g₁ g₂ : Gl n R}
-          → ⟦ mk ⟧ g₁ ≡ ⟦ mk ⟧ g₂ ↔ ∃ λ (z : Gl n R). z ∈ Subgroup.center (Gl n R) × g₁ * z ≡ g₂
-      unfolding ProjGenLinGroup mk
-      mk-eq-mk_iff' = QuotientGroup.mk'-eq-mk' (Subgroup.center (Gl n R))
-
-      pub mk-eq-mk_iff : {g₁ g₂ : Gl n R}
-          → ⟦ mk ⟧ g₁ ≡ ⟦ mk ⟧ g₂ ↔ ∃ λ (u : R ˣ). g₁ * ⟦ Gl.scalar n {R = R} ⟧ u ≡ g₂
-      mk-eq-mk_iff =
-          Iff.trans mk-eq-mk_iff'
-            (λ h. obtain h λ z p.
-                obtain (MonoidHom.mem-range.0 (rw Gl.center-eq-range-scalar at p.0))
-                  λ u e. ∣ (u, rw e p.1) ∣₁,
-              λ h. obtain h λ u e. ∣ (⟦ Gl.scalar n {R = R} ⟧ u,
-                (rw Gl.center-eq-range-scalar (MonoidHom.mem-range.1 (∣ (u, refl) ∣₁)), e)) ∣₁)
-
-      pub ker-mk : MonoidHom.ker mk ≡ Subgroup.center (Gl n R)
-      unfolding ProjGenLinGroup mk
-      ker-mk = QuotientGroup.ker-mk' _
-
-      pub mk-eq-one : {g : Gl n R} → ⟦ mk ⟧ g ≡ 𝟙 ↔ g ∈ Subgroup.center (Gl n R)
-      mk-eq-one = Iff.trans (Iff.symm MonoidHom.mem-ker) (rw ker-mk Iff.rfl)
-
-      pub mk-one : ⟦ mk ⟧ 𝟙 ≡ 𝟙
-      unfolding DFunLike.coe mk MonoidHom.mk' QuotientGroup.mk'
-      mk-one = refl
-
-      pub mk-scalar : (u : R ˣ) → ⟦ mk ⟧ (⟦ Gl.scalar n {R = R} ⟧ u) ≡ 𝟙
-      mk-scalar u = MonoidHom.mem-ker.0 (
-          rw (ker-mk, Gl.center-eq-range-scalar {R = R} {n = n})
-            (MonoidHom.mem-range.1 (∣ (u, refl) ∣₁)))
-
-      pub induction_on {μ} :
-          {motive : ProjGenLinGroup n R → Type μ}
-          ⦃m_motive : (a : ProjGenLinGroup n R) → Mere (motive a)⦄ (g : ProjGenLinGroup n R)
-          (mk : (g : Gl n R) → motive (⟦ Matrix.ProjGenLinGroup.mk ⟧ g))
-          → motive g
-      unfolding DFunLike.coe Matrix.ProjGenLinGroup.mk MonoidHom.mk' QuotientGroup.mk'
-      induction_on {motive} g mk =
-          Quotient.induction_on
-            ⦃cα = Units.coded ⦃cα = Matrix.coded ⦃cm = cn⦄ ⦃cn = cn⦄ ⦃cα = cR⦄⦄ ⦃mα = _⦄⦄
-            {s = QuotientGroup.left_rel
-              ⦃cα = Units.coded ⦃cα = Matrix.coded ⦃cm = cn⦄ ⦃cn = cn⦄ ⦃cα = cR⦄⦄ ⦃mα = _⦄⦄
-              ⦃gα = Units.group ⦃cα = Matrix.coded ⦃cm = cn⦄ ⦃cn = cn⦄ ⦃cα = cR⦄⦄ ⦃mα = _⦄⦄
-              (Subgroup.center (Gl n ⦃cn = cn⦄ R ⦃cR = cR⦄)
-                ⦃cG = Units.coded ⦃cα = Matrix.coded ⦃cm = cn⦄ ⦃cn = cn⦄ ⦃cα = cR⦄⦄ ⦃mα = _⦄⦄
-                ⦃gG = _⦄)}
-            {motive = motive} g mk
-
-  from ProjGenLinGroup use coded as ProjGenLinGroup-coded, group as ProjGenLinGroup-group
-
-pub from Matrix.ProjGenLinGroup use
-    wrap-cast as Matrix-ProjGenLinGroup-wrap-cast, unwrap-cast as Matrix-ProjGenLinGroup-unwrap-cast
-unfoldable pub from Matrix.ProjGenLinGroup use coded as Matrix-ProjGenLinGroup-coded
-unfoldable pub from Matrix.ProjGenLinGroup use group as Matrix-ProjGenLinGroup-group
-
-pub mod Sl where
-  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
-      ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ where
-    -- The natural map from SL(n, R) to PGL(n, R) by composing the maps from `Sl` to `Gl` and the
-    -- quotient map from `Gl` to PGL.
-    abbrev pub to_pgl : Sl n R →* Matrix.ProjGenLinGroup n R
-    to_pgl = MonoidHom.comp Matrix.ProjGenLinGroup.mk to_gl
-
-    pub to_pgl-ker : MonoidHom.ker to_pgl ≡ Subgroup.center (Sl n R)
-    unfolding DFunLike.coe
-    to_pgl-ker = Subgroup.ext λ x.
-        Iff.trans MonoidHom.mem-ker
-          (Iff.trans Matrix.ProjGenLinGroup.mk-eq-one (to_gl-mem-center_iff x))
-
-pub mod Matrix where
-  pub mod ProjectiveSpecialLinearGroup where
-    mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
-        ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ where
-      -- The natural inclusion map from PSL(n, R) to PGL(n, R) induced by the inclusion
-      -- map from SL(n, R) to GL(n, R).
-      unfoldable pub to_pgl : ProjectiveSpecialLinearGroup n R →* ProjGenLinGroup n R
-      to_pgl =
-          QuotientGroup.lift (Subgroup.center (Sl n R)) Sl.to_pgl (le_of_eq (sym Sl.to_pgl-ker))
-
-      pub to_pgl-mk : (g : Sl n R)
-          → ⟦ to_pgl ⟧ (QuotientGroup.mk g)
-            ≡ ⟦ ProjGenLinGroup.mk {n = n} {R = R} ⟧ (⟦ Sl.to_gl {n = n} {R = R} ⟧ g)
-      unfolding Con.lift Con.lift_on DFunLike.coe to_pgl Quotient.lift_on' Quotient.mk
-          QuotientGroup.lift
-      to_pgl-mk g = refl
-
-      pub to_pgl-Injective : Injective ⟦ to_pgl ⟧
-      unfolding to_pgl
-      to_pgl-Injective = (QuotientGroup.Injective-lift_iff _ _ _).1 (sym Sl.to_pgl-ker)
-
-      pub to_pgl_surj_of_roots :
-          (hR : (r : R ˣ) → ∃ λ (k : R ˣ). k ^ Fintype.card n ≡ r) → Surjective ⟦ to_pgl ⟧
-      unfolding SpecialLinearGroup
-      to_pgl_surj_of_roots hR = Surjective.fold λ g.
-          ProjGenLinGroup.induction_on
-            {motive = λ g. ∃ λ (x : ProjectiveSpecialLinearGroup n R). ⟦ to_pgl ⟧ x ≡ g} g
-            λ g. obtain (hR ((⟦ Gl.det {n = n} {R = R} ⟧ g) ⁻¹)) λ r hr.
-              ∣ (QuotientGroup.mk (r.val • g.val, in_eq (h2 g r hr)), step g r (h2 g r hr)) ∣₁
-        where
-          h2 : (g : Gl n R) (r : R ˣ)
-              → r ^ Fintype.card n ≡ (⟦ Gl.det {n = n} {R = R} ⟧ g) ⁻¹
-              → det (r.val • g.val) ≡ 𝟙
-          h2 g r hr =
-              det-smul g.val r.val
-              ∙ sym (ap₂ ◌*◌ (Units.val-pow-eq-pow-val r (Fintype.card n)) (Gl.val-det_apply g))
-              ∙ sym (Units.val-mul (r ^ Fintype.card n) (⟦ Gl.det {n = n} {R = R} ⟧ g))
-              ∙ ap (λ (u : R ˣ). u.val) (mul-eq-one_iff_eq-inv.1 hr)
-              ∙ Units.val-one
-
-          k1 : (g : Gl n R) (r : R ˣ) (e : det (r.val • g.val) ≡ 𝟙)
-              → (⟦ Sl.to_gl {n = n} {R = R} ⟧ (r.val • g.val, in_eq e)).val ≡ r.val • g.val
-          k1 g r e = unfold DFunLike.coe Sl.to_gl in refl
-
-          k3 : (c : R) (M : Matrix n n R) → M * diagonal (λ _. c) ≡ c • M
-          k3 c M = sym (smul-eq-mul-diagonal M c)
-
-          k2 : (r : R ˣ) (g : Gl n R) → (r.val • g.val) * diagonal (λ _. (r ⁻¹).val) ≡ g.val
-          k2 r g =
-              Algebra.smul-mul_assoc r.val g.val _
-              ∙ ap (r.val •◌) (k3 (r ⁻¹).val g.val)
-              ∙ smul-smul
-                  ⦃actMα = mathlib.LinearAlgebra.Matrix.Defs.Matrix.mul_action
-                    ⦃actRα = Monoid.to_mul_action R⦄⦄
-                  r.val (r ⁻¹).val g.val
-              ∙ ap (◌• g.val) (Units.mul-inv r)
-              ∙ one-smul R
-                  ⦃actMα = mathlib.LinearAlgebra.Matrix.Defs.Matrix.mul_action
-                    ⦃actRα = Monoid.to_mul_action R⦄⦄
-                  g.val
-
-          step : (g : Gl n R) (r : R ˣ) (e : det (r.val • g.val) ≡ 𝟙)
-              → ⟦ to_pgl ⟧ (QuotientGroup.mk (r.val • g.val, in_eq e))
-                ≡ ⟦ ProjGenLinGroup.mk {n = n} {R = R} ⟧ g
-          step g r e =
-              let x : Gl n R = ⟦ Sl.to_gl {n = n} {R = R} ⟧ (r.val • g.val, in_eq e) in
-              rw (to_pgl-mk (◌•◌ r.val g.val, in_eq e)) (
-                ProjGenLinGroup.mk-eq-mk_iff.1 (
-                  ∣ (r ⁻¹,
-                    Units.ext (
-                      Units.val-mul x (⟦ Gl.scalar n {R = R} ⟧ (r ⁻¹))
-                      ∙ ap₂ ◌*◌ (k1 g r e) (Gl.coe-scalar {n = n} (r ⁻¹) ∙ scalar_apply (r ⁻¹).val)
-                      ∙ k2 r g)) ∣₁))
-
-      pub to_pgl_surj_iff : ⦃nen : Nonempty n⦄
-          → Surjective ⟦ to_pgl ⟧ ↔ ((r : R ˣ) → ∃ λ (k : R ˣ). k ^ Fintype.card n ≡ r)
-      to_pgl_surj_iff =
-          (λ h r. obtain (Surjective.unfold (Gl.det-Surjective {n = n} {R = R}) r) λ A hA.
-              obtain (Surjective.unfold h (⟦ ProjGenLinGroup.mk {n = n} {R = R} ⟧ A)) λ X hX.
-                let g =
-                  QuotientGroup.induction_on
-                    {C = λ X. El (
-                      ⟦ to_pgl ⟧ X ≡ᵖ ⟦ ProjGenLinGroup.mk {n = n} {R = R} ⟧ A
-                      →ᵖ ∃ᵖ λ (k : R ˣ). k ^ Fintype.card n ≡ᵖ r)}
-                    X
-                    λ Y. in_all λ hY.
-                      obtain
-                        ((ProjGenLinGroup.mk-eq-mk_iff {g₁ = ⟦ Sl.to_gl {n = n} {R = R} ⟧ Y}
-                            {g₂ = A}).0
-                          (sym (to_pgl-mk Y) ∙ out_eq hY))
-                        λ u' hu.
-                          let d = Gl.det {n = n} {R = R} in
-                          let s = ⟦ d ⟧ (⟦ Gl.scalar n {R = R} ⟧ u') in
-                          let e : ⟦ d ⟧
-                                (⟦ Sl.to_gl {n = n} {R = R} ⟧ Y * ⟦ Gl.scalar n {R = R} ⟧ u')
-                              ≡ ⟦ d ⟧ A =
-                            ap ⟦ d ⟧ hu in
-                          in_ex u' (
-                            in_eq (
-                              sym (Gl.det-scalar {n = n} {R = R} u')
-                              ∙ sym (one-mul {M = R ˣ} s)
-                              ∙ ap (◌* s) (sym (Sl.coe_to_gl-det {n = n} {R = R} Y))
-                              ∙ sym (
-                                  map-mul {F = Gl n R →* R ˣ} d (⟦ Sl.to_gl {n = n} {R = R} ⟧ Y)
-                                    (⟦ Gl.scalar n {R = R} ⟧ u'))
-                              ∙ e
-                              ∙ hA)) in
-                dec (g ⬝ enc hX),
-            to_pgl_surj_of_roots)
-
-    mod _ {ℓ} {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ where
-      -- An isomorphism between PGL(n, F) and PSL(n, F) in the case of an algebraically closed field
-      -- induced from the natural inclusion map.
-      unfoldable pub iso_psl_of_alg_closed_of_nonempty {κ} :
-          ⦃nen : Nonempty n⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃acF : IsAlgClosed F⦄
-          → ProjGenLinGroup n F ≃* ProjectiveSpecialLinearGroup n F
-      unfolding Bijectiveᵖ
-      iso_psl_of_alg_closed_of_nonempty {F} = MulEquiv.symm (
-          MulEquiv.of_bijective (to_pgl {n = n} {R = F}) (
-            in_and to_pgl-Injective (
-              to_pgl_surj_of_roots λ r.
-                obtain (IsAlgClosed.exists_pow-Nat-eq r.val Fintype.card-pos) λ x hx.
-                  let z : x ^ₙ Fintype.card n ≢ 𝟘 = λ a. Units.ne-zero r (sym hx ∙ a) in
-                  let hx' : x ≢ 𝟘 = λ a. z (rw a (zero-pow Fintype.card-ne-zero)) in
-                  ∣ (Units.mk0 x hx',
-                    Units.ext (rw (Units.val-pow-eq-pow-val {α = F}, Units.val-mk0) hx)) ∣₁)))
-
-      -- An isomorphism between PGL(n, F) and PSL(n, F) in the case of an algebraically closed field
-      -- induced from the natural inclusion map where when `n` is empty it gives a junk isomorphism.
-      unfoldable pub iso_psl_of_alg_closed {κ} :
-          {F : Type κ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃acF : IsAlgClosed F⦄
-          → ProjGenLinGroup n F ≃* ProjectiveSpecialLinearGroup n F
-      unfolding Bijectiveᵖ
-      iso_psl_of_alg_closed {F} =
-          diteᶜ (Nonemptyᵖ n) (λ h. iso_psl_of_alg_closed_of_nonempty ⦃nen = h⦄)
-            λ h. MulEquiv.symm (
-              MulEquiv.of_bijective (to_pgl {n = n} {R = F})
-                let instance ih =
-                    subsingleton_of_empty_right {m = n} {n = n} {α = F}
-                      ⦃empn = via h (simp not-Nonempty_iffᵖ)⦄ in
-                  in_and to_pgl-Injective (
-                    Surjective.to_Subsingleton
-                      ⦃ssβ = Surjective.subsingleton ProjGenLinGroup.mk-Surjective⦄
-                      ⟦ to_pgl {n = n} {R = F} ⟧))
-
-  pub mod ProjGenLinGroup where
-    mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
-        ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ where
-      -- Lift a monoid homomorphism `f : Gl n R →* M` that vanishes on all scalar matrices
-      -- to a homomorphism from PGL(n, R).
-      unfoldable pub lift {μ} :
-          {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (f : Gl n R →* M)
-          (hf : MonoidHom.comp f (Gl.scalar n) ≐ 𝟙)
-          → ProjGenLinGroup n R →* M
-      unfolding ProjGenLinGroup
-      lift f hf =
-          QuotientGroup.lift (Subgroup.center (Gl n R)) f
-            (rw Gl.center-eq-range-scalar (↔_mpr (MonoidHom.range-le-ker_iff _ _) (dec hf)))
-
-      pub lift-mk {μ} :
-          {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {f : Gl n R →* M}
-          (hf : MonoidHom.comp f (Gl.scalar n) ≐ 𝟙) (g : Gl n R)
-          → ⟦ lift f hf ⟧ (⟦ mk {n = n} {R = R} ⟧ g) ≡ ⟦ f ⟧ g
-      unfolding Con.lift Con.lift_on DFunLike.coe lift mk MonoidHom.mk' Quotient Quotient.lift_on'
-          Quotient.mk QuotientGroup.lift QuotientGroup.mk'
-      lift-mk hf g = refl
-
-      pub lift-comp-mk {μ} :
-          {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {f : Gl n R →* M}
-          (hf : MonoidHom.comp f (Gl.scalar n) ≐ 𝟙)
-          → MonoidHom.comp (lift f hf) mk ≡ f
-      unfolding Con.lift Con.lift_on DFunLike.coe lift mk MonoidHom.mk' Quotient Quotient.lift_on'
-          Quotient.mk QuotientGroup.lift QuotientGroup.mk'
-      lift-comp-mk hf = refl
-
-      pub mul_action_of_gl-comp-scalar-eq-one {μ} :
-          {α : Type μ} ⦃cα : Coded α⦄ ⦃actnR : MulAction (Gl n R) α⦄
-          (h : (u : R ˣ) (a : α) → ⟦ Gl.scalar n {R = R} ⟧ u • a ≐ a)
-          → MonoidHom.comp (MulAction.to_end_hom {M = Gl n R} {α = α}) (Gl.scalar n) ≐ 𝟙
-      unfolding DFunLike.coe MulAction.to_end_hom
-      mul_action_of_gl-comp-scalar-eq-one h = in_eq (MonoidHom.ext λ u. fun_ext λ a. dec (h u a))
-
-      -- Given an action of `Gl n R` such that the scalar matrices act trivially,
-      -- define an action of PGL n R.
-      abbrev pub mul_action_of_gl {μ} :
-          {α : Type μ} ⦃cα : Coded α⦄ ⦃actnR : MulAction (Gl n R) α⦄
-          (h : (u : R ˣ) (a : α) → ⟦ Gl.scalar n {R = R} ⟧ u • a ≐ a)
-          → MulAction (ProjGenLinGroup n R) α
-      mul_action_of_gl h =
-          MulAction.of_end_hom (lift MulAction.to_end_hom (mul_action_of_gl-comp-scalar-eq-one h))
-
-      pub mk-smul {μ} :
-          {α : Type μ} ⦃cα : Coded α⦄ ⦃actnR : MulAction (Gl n R) α⦄
-          (h : (u : R ˣ) (a : α) → ⟦ Gl.scalar n {R = R} ⟧ u • a ≐ a) (g : Gl n R) (a : α)
-          → let instance ih = mul_action_of_gl h in ⟦ mk {n = n} {R = R} ⟧ g • a ≡ g • a
-      unfolding Con.lift Con.lift_on DFunLike.coe lift mk MonoidHom.mk' MulAction.to_end_hom
-          Quotient.lift_on' QuotientGroup.lift QuotientGroup.mk'
-      mk-smul h g a = refl
-
-      -- The monoid hom between PGL(n, R) and PGL(n, S) induced by a
-      -- ring homomorphism `f : R →+* S`.
-      unfoldable pub map {μ} : {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (f : R →+* S)
-          → ProjGenLinGroup n R →* ProjGenLinGroup n S
-      unfolding ProjGenLinGroup
-      map {S} f =
-          QuotientGroup.map (Subgroup.center (Gl n R)) (Subgroup.center (Gl n S)) (Gl.map f)
-            (Gl.map-center-le f)
-
-      pub map-id : map (RingHom.id R) ≡ MonoidHom.id (ProjGenLinGroup n R)
-      unfolding DFunLike.coe Equiv.refl Gl.map map Matrix.map of MonoidHom.mk' RingHom.map_matrix
-          Units.map
-      map-id = QuotientGroup.map-id _ (le_of_eq (sym (Subgroup.comap-id _)))
-
-      pub map-mk {μ} : {S : Type μ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (f : R →+* S) (g : Gl n R)
-          → ⟦ map f ⟧ (⟦ mk {n = n} {R = R} ⟧ g) ≡ ⟦ mk {n = n} {R = S} ⟧ (⟦ Gl.map {n = n} f ⟧ g)
-      unfolding Con.lift Con.lift_on DFunLike.coe map mk MonoidHom.mk' Quotient Quotient.lift_on'
-          Quotient.mk QuotientGroup.lift QuotientGroup.map QuotientGroup.mk'
-      map-mk f g = refl
-
-    mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
-        ⦃dn : DecidableEq n⦄ ⦃rR : CommRing R⦄ where
-      pub map-comp {μ ν} :
-          {S : Type μ} ⦃cS : Coded S⦄ {T : Type ν} ⦃cT : Coded T⦄ ⦃rS : CommRing S⦄
-          ⦃rT : CommRing T⦄ (f : R →+* S) (g : S →+* T)
-          → map {n = n} (RingHom.comp g f) ≡ MonoidHom.comp (map g) (map f)
-      unfolding Con.lift Con.lift_on DFunLike.coe Equiv.refl Gl.map HasQuotient-Quotient map mk
-          Matrix.map of MonoidHom.mk' Quotient Quotient.lift_on' Quotient.mk QuotientGroup.lift
-          QuotientGroup.map QuotientGroup.mk' RingHom.map_matrix Units.map
-      map-comp ⦃cS⦄ ⦃cT⦄ ⦃rT⦄ f g =
-          let c₁ = coded ⦃cn = cn⦄ ⦃cR = cR⦄ {rR = rR} in
-          let c₃ = coded ⦃cn = cn⦄ ⦃cR = cT⦄ {rR = rT} in
-          MonoidHom.ext ⦃cM = c₁⦄ ⦃cN = c₃⦄ ⦃moM = _⦄ ⦃moN = _⦄ λ x. dec ⦃d = ≡_encodes ⦃c = c₃⦄⦄ (
-            induction_on ⦃cn = cn⦄ ⦃cR = cR⦄
-              {motive = λ y. El (
-                ⟦◌⟧ (map ⦃cn = cn⦄ ⦃cR = cR⦄ ⦃cS = cT⦄ (RingHom.comp g f)) y
-                ≡ᵖ ⟦◌⟧
-                    (MonoidHom.comp ⦃moM = _⦄ ⦃moN = _⦄ ⦃moP = _⦄
-                      (map ⦃cn = cn⦄ ⦃cR = cS⦄ ⦃cS = cT⦄ g) (map ⦃cn = cn⦄ ⦃cR = cR⦄ ⦃cS = cS⦄ f))
-                    y)}
-              x λ _. in_refl)
-
-      mod _ ⦃hn : Fact (Evenᵖ (Fintype.card n))⦄ ⦃oR : LinearOrder R⦄
-          ⦃sorR : IsStrictOrderedRing R⦄ where
-        -- In case of an even dimension, the sign of the determinant of g ∈ PGL(n, R) is
-        -- well-defined.
-        unfoldable pub sign_det : ProjGenLinGroup n R →* SignType ˣ
-        unfolding DFunLike.coe MonoidHom.mk' Units.map sign_hom Units-computes
-        sign_det =
-            lift
-              (MonoidHom.comp (Units.map (MonoidWithZeroHom.to_monoid_hom (sign_hom {α = R})))
-                Gl.det)
-              (in_eq (
-                MonoidHom.ext λ u'.
-                  Units.ext
-                    (rw (Gl.det-scalar u') (sign-pos (Even.pow-pos hn.out' (Units.ne-zero u'))))))
-
-        pub sign_det-mk : (g : Gl n R)
-            → ⟦ sign_det ⟧ (⟦ mk {n = n} {R = R} ⟧ g)
-              ≡ ⟦ Units.map (MonoidWithZeroHom.to_monoid_hom (sign_hom {α = R})) ⟧ (Gl.det· g)
-        unfolding Con.lift Con.lift_on DFunLike.coe lift mk sign_det MonoidHom.mk' Quotient
-            Quotient.lift_on' Quotient.mk QuotientGroup.lift QuotientGroup.mk'
-        sign_det-mk g = refl
-
-        pub val-sign_det-mk : (g : Gl n R)
-            → (⟦ sign_det ⟧ (⟦ mk {n = n} {R = R} ⟧ g)).val ≡ SignType.sign· (Gl.det· g).val
-        unfolding Con.lift Con.lift_on DFunLike.coe lift mk sign_det MonoidHom.mk' Quotient.lift_on'
-            QuotientGroup.lift QuotientGroup.mk' Units.map sign_hom
-        val-sign_det-mk g = refl
-
--- ── rulesets
-pub ruleset simps = (Matrix.ProjGenLinGroup.lift-mk, Matrix.ProjGenLinGroup.ker-mk,
-    Matrix.ProjGenLinGroup.mk-eq-one, Matrix.ProjGenLinGroup.map-mk,
-    Matrix.ProjectiveSpecialLinearGroup.to_pgl-mk, Matrix.ProjGenLinGroup.mk-one,
-    Matrix.ProjGenLinGroup.mk-scalar, Matrix.ProjGenLinGroup.map-id,
-    Matrix.ProjGenLinGroup.lift-comp-mk, Matrix.ProjGenLinGroup.val-sign_det-mk)
+  -- If `A` is a column strictly dominant diagonal matrix, then its determinant is nonzero.
+  pub det-ne-zero_of_sum_col_lt-diag :
+      {A : Matrix n n K}
+      (h : (k : n) → ∑∈ (Finset.erase Finset.univ k) (λ i. ‖ ⇓ A i k ‖) < ‖ ⇓ A k k ‖)
+      → Matrix.det A ≢ 𝟘
+  unfolding DFunLike.coe Equiv.refl Matrix.of Matrix.transpose
+  det-ne-zero_of_sum_col_lt-diag {A} h =
+      rw (← Matrix.det-transpose A) (det-ne-zero_of_sum_row_lt-diag h)

@@ -1,757 +1,560 @@
--- Copyright (c) 2025 Monica Omar. All rights reserved.
+-- Copyright (c) 2021 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Monica Omar
+-- Authors: Eric Wieser, Frédéric Dupuis
 -- Modified by Anthropic, 2026-12-13
 --
--- # Intrinsic star operation on linear maps
+-- # The star operation, bundled as a star-linear equiv
 --
--- This file defines the star operation on linear maps: `(star f) x ≡ star (f (star x))`.
--- This corresponds to a map being star-preserving, i.e., a map is self-adjoint iff it
--- is star-preserving.
---
--- ## Implementation notes
---
--- Because there is a global `star` instance on `H →ₗ⟨ 𝕜 ⟩ H` (defined as the linear map adjoint on
--- finite-dimensional Hilbert spaces), which is mathematically distinct from this `star`, we provide
--- this instance on `WithConv (E →ₗ⟨ R ⟩ F)`.
---
--- The reason we chose `WithConv` is because together with the convolution product from
--- `mathlib.RingTheory.Coalgebra.Convolution`, we get a ⋆-algebra when
--- `star (WithConv.to_conv comul) ≡ WithConv.to_conv (comm ∘ comul)`.
+-- We define `star_linear_equiv`, which is the star operation bundled as a star-linear map.
+-- It is defined on a star algebra `A` over the base ring `R`.
 
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_smul, algebra_map
 use mathlib.Algebra.Algebra.Defs.Algebra
-from mathlib.Algebra.Algebra.Pi use Function-algebra
-from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum, spectrum-mem_iff
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-use mathlib.Algebra.Group.Units.Defs.Units
-use mathlib.Algebra.Ring.Basic.AddMonoidHom
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair
-from mathlib.Algebra.Ring.CompTypeclasses.RingHomInvPair use ids as RingHomInvPair-ids
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #⟨◌⟩
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.Field.Defs use
+    DivisionRing, DivisionRing-to_division_semiring, DivisionRing-to_rat_cast, DivisionRing-to_ring,
+    DivisionSemiring, DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring
+from mathlib.Algebra.Group.Action.Defs use
+    MulAction-to_semigroup_action, SemigroupAction-to_smul, mul-smul
+from mathlib.Algebra.Group.Basic use
+    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    add-add-add_comm, add-add-sub_cancel, neg-sub, sub-add, sub-neg-eq-add, sub-sub-eq-add-sub
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, add-neg_cancel, sub_self
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvOneMonoid-to_inv_one_class, InvOneClass-to_inv, NegZeroClass-to_neg,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid
+from mathlib.Algebra.Group.Equiv.Defs use
+    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like,
+    AddEquivClass-add_monoid_hom_class
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+from mathlib.Algebra.Group.Idempotent use IsIdempotentElem, IsIdempotentElemᵖ
+use mathlib.Algebra.Group.Invertible.Basic.Commute
+from mathlib.Algebra.Group.Invertible.Defs use Invertible, ⅟◌
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
+    MulOne-to_one, MulOneClass-to_mul_one, add-zero, zero-add
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add, Commuteᵖ,
+    SemiconjByᵖ, Semigroup-to_mul, add_comm
+from mathlib.Algebra.Group.Subgroup.Defs use
+    AddSubgroup-add_subgroup_class, AddSubgroup-coded, AddSubgroup-set_like,
+    AddSubgroup-set_like-sort, AddSubgroupClass-to_add_submonoid_class
+from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_add_comm_monoid
+use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul, smul-add, smul-neg, smul-sub, smul-zero
+from mathlib.Algebra.GroupWithZero.Basic use GroupWithZero-to_division_monoid
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
+from mathlib.Algebra.Module.Basic use
+    inv_of-two-smul-add-inv_of-two-smul, map-inv-int_cast-smul, map-inv-nat_cast-smul
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
+from mathlib.Algebra.Module.Equiv.Defs use
+    LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌, ◌≃ₛₗ⟨◌，◌⟩◌
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-fun_like-coe, LinearMap-has_zero, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+from mathlib.Algebra.Module.NatInt use map-int_cast-smul, map-nat_cast-smul
+from mathlib.Algebra.Module.Rat use map-NnRat-smul, map-Rat-smul, map-rat_cast-smul
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module, Submodule-set_like,
+    Submodule-set_like-sort
+use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
+from mathlib.Algebra.Notation.Defs use star
+from mathlib.Algebra.Ring.CompTypeclasses use
+    RingHomCompTriple-ids, RingHomInvPair-ids, RingHomInvPair-triples₂
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, CommSemiring-to_semiring, Distrib-to_mul,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring, Ring-to_add_group_with_one,
+    Ring-to_semiring, Semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    distrib_of_semiring
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Algebra.Ring.Pi use Pi-non_unital_non_assoc_semiring, Pi-semiring
-use mathlib.Algebra.Star.Basic.StarModule
-from mathlib.Algebra.Star.Module use star_linear_equiv
-from mathlib.Algebra.Star.Pi use Pi-star_add_monoid, Pi-star_module, Pi-star_ring
-from mathlib.Algebra.Star.Pointwise use Set-involutive_star, Set-star
-from mathlib.Algebra.Star.SelfAdjoint use IsSelfAdjoint, IsSelfAdjointᵖ
-use mathlib.Algebra.Star.SelfAdjoint.IsSelfAdjoint
-from mathlib.Algebra.Star.TensorProduct use
-    TensorProduct-has_star, TensorProduct-involutive_star, TensorProduct-star_add_monoid,
-    TensorProduct-star_module
-from mathlib.Algebra.WithConv use
-    WithConv, WithConv-add_comm_monoid, WithConv-add_group, WithConv-add_monoid, WithConv-coded,
-    WithConv-distrib_mul_action, WithConv-has_module, WithConv-mul_action
-use mathlib.Algebra.WithConv.WithConv
-from mathlib.Base.Encode use the
+from mathlib.Algebra.Ring.Rat use Rat-semiring
+from mathlib.Algebra.Star.Basic use
+    InvolutiveStar-to_star, RingHomInvPair-star_ring_end, StarAddMonoid,
+    StarAddMonoid-to_involutive_star, StarModule, StarMul, StarMul-to_involutive_star, StarRing,
+    StarRing-to_star_add_monoid, TrivialStar, conj, star-add, star-mul, star-one, star-smul,
+    star-star, star-sub, star_add_equiv, star_add_equiv_apply, star_inj, star_trivial
+from mathlib.Algebra.Star.Rat use NnRat-star_ring, Rat-star_ring
+from mathlib.Algebra.Star.SelfAdjoint use
+    IsSelfAdjoint, IsSelfAdjointᵖ, self_adjoint, self_adjoint-mem_iff,
+    self_adjoint-module_subtype_mem_add_subgroup, self_adjoint-star-val-eq, skew_adjoint,
+    skew_adjoint-mem_iff, skew_adjoint-module_subtype_mem_add_subgroup, skew_adjoint-smul-mem,
+    skew_adjoint-star-val-eq
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+from mathlib.Basic.FunLike.Equiv use EquivLike-to_fun_like
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Core.Data.Function use Injective
 use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.List
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Ring use
-    algebras, basics, class_codes, direct_sums, function_orders, linear_maps, matrices, rings, sets,
-    star_rings, tensor_products
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix
-use mathlib.Logic.Function.Basic.Involutive
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_zero, Algebra-id,
-    Algebra-to_smul, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommSemiring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_non_unital_comm_semiring, Function-smul_comm_class, InvolutiveStar,
-    IsScalarTower, IsScalarTower-to_smul_comm_class, IsUnit, LinearMap-add_monoid,
-    LinearMap-distrib_mul_action, LinearMapClass, Module, Module-End-algebra, Module-End-monoid,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-add_comm_monoid, RingHomCompTriple-right_ids, RingHomInvPair-star_ring_end,
-    RingHomInvPair-triples₂, SMulCommClass, SMulZeroClass-to_smul, SemigroupAction-to_smul,
-    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring, Semiring-to_add_comm_monoid, Star,
-    StarAddMonoid, StarAddMonoid-to_involutive_star, StarHomClass, StarModule, StarRing,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Submodule-set_like, Units-has_inv, algebra_map,
-    conj, map-add, map-star, star, star-add, star-eq_iff_star-eq, star-mul, star-one, star-smul,
-    star-star, star-sub, star-zero, star_add_equiv, ◌ˣ, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌∘ₛₗ◌, ◌∘ₛₗ⟨◌⟩◌, ◌⊗ₜ⟨◌⟩◌,
-    ◌⊗⟨◌⟩◌
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_int_cast
+use mathlib.Data.Nat.Cast.Commute.Nat
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one
+from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
+from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.Parts.Data use encodings, pairs, sets
+use mathlib.Logic.Function.Defs.Function
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, dec, decode, enc, iff_by, in_eq, law, obtain, recode, refl, subst, sym, ↔_refl,
-    ⇓, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Finite-of_fintype, Fintype, FunLike, Injectiveᵖ, Involutive
-from mathlib.RingTheory.Coalgebra.Basic use
-    Coalgebra, Coalgebra-to_coalgebra_struct, CoalgebraStruct, CommSemiring-is_cocomm,
-    CommSemiring-to_coalgebra, Pi-coalgebra, Pi-coalgebra_struct, Pi-is_cocomm
-use mathlib.RingTheory.Coalgebra.Basic.Coalgebra
-use mathlib.RingTheory.Coalgebra.Basic.CommSemiring
-from mathlib.RingTheory.Coalgebra.Convolution use
-    LinearMap-conv_mul, LinearMap-conv_non_unital_non_assoc_semiring
-use std.Logic.Iff
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
+    Coded, El-coded, Mul, ap, enc, in_all, in_eq, out_eq, recode, refl, sym, Σ_coded, ℕ, ℤ, ↔_mpr,
+    𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
 
 mod Equiv where
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun
 
   pub mod Perm where
     unfoldable pub from mathlib.Algebra.Star.Basic.Equiv.Perm use star
 
+pub mod IsSelfAdjoint where
+  pub from mathlib.Algebra.Star.SelfAdjoint.IsSelfAdjoint use all, smul, star-eq
+
 mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use injective, symm
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use
-      arrow_congr, arrow_congr_add_equiv, of_linear_map
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm, to_add_equiv
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
 
 pub mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul', mul'_apply
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, ext_ring, id
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix'-to_lin'
-  pub from mathlib.LinearAlgebra.Pi.LinearMap use pi_ext'
-  pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton, to_span_singleton_apply
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor, l_tensor-tmul
-  pub from mathlib.RingTheory.Coalgebra.Convolution.LinearMap use conv_mul_def
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      mul_left, mul_right, of_class, restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compl₂, compr₂ₛₗ, flip, lcompₛₗ, llcomp, mk₂, mk₂', mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix'
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use single
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use r_tensor
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, id
+  pub from mathlib.LinearAlgebra.Prod.LinearMap use prod_ext
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use coprod, fst, inl, inr, prod, snd
 
-pub mod Matrix where
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, ext_iff, ext_iffᵖ
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin'
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of
+mod Prod where
+  pub from mathlib.Algebra.Group.Prod.Prod use add_comm_monoid
+  pub from mathlib.Algebra.Module.Prod.Prod use has_module
+  pub from mathlib.Core.Ext.Prod use ext
 
-pub mod Module where
-  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
+pub mod StarModule where
+  pub from mathlib.Algebra.Star.Basic.StarModule use intro, mk
 
-  pub mod End where
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use mul-eq-comp
-    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use eigenspace, mem-eigenspace_iff
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-pub mod Pi where
-  pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single
-  pub from mathlib.Algebra.Star.Basic.Pi use star-single
-  pub from mathlib.RingTheory.Coalgebra.Basic.Pi use comul-single
-
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
-
-mod Set where
-  pub from mathlib.Algebra.Star.Pointwise.Set use mem-star
-  pub from mathlib.Data.Set.Defs.Set use ext
-
-pub mod TensorProduct where
-  pub from mathlib.Algebra.Star.TensorProduct.TensorProduct use star-tmul
-  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      comm, comm_comm, comm_tmul, ext'
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use has_module, is_scalar_tower
-  pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use
-      map-comp_comm_eq, map-tmul, map_comm
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      curry, lcurry, lift, lift-equiv, lift_add_hom, lift_aux
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use congr, map
-
-  pub mod AlgebraTensorModule where
-    pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        curry-Injective
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        curry
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use property
 
 mod Root where
-  pub from mathlib.Prelude.Algebra use IsUnit
+  pub from mathlib.Algebra.Algebra.Defs use algebra_map
+  pub from mathlib.Algebra.Notation.Defs use star
 
-  pub mod IsUnit where
-    pub from mathlib.Algebra.Group.Units.Defs.IsUnit use «unfold»
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+  mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ where
+    pub star-nat_cast-smul :
+        ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM' : StarAddMonoid M⦄
+        (n : ℕ) (x : M)
+        → star (ℕ↑ {R = R} n • x) ≡ ℕ↑ {R = R} n • star x
+    star-nat_cast-smul n x =
+        sym (star_add_equiv_apply _)
+        ∙ map-nat_cast-smul star_add_equiv R R n x
+        ∙ ap (◌•◌ {M = R} (ℕ↑ n)) (star_add_equiv_apply x)
 
-pub mod LinearMap where
-  pub intrinsic_star-map-add' {ℓ κ μ} :
-      {R : Type ℓ} {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄
-      ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mE' : StarAddMonoid E⦄ ⦃mF : AddCommMonoid F⦄
-      ⦃modRF : Module R F⦄ ⦃mF' : StarAddMonoid F⦄ (f : WithConv (E →ₗ⟨ R ⟩ F)) (x y : E)
-      → star (⟦ f.of_conv ⟧ (star (x + y)))
-        ≐ star (⟦ f.of_conv ⟧ (star x)) + star (⟦ f.of_conv ⟧ (star y))
-  intrinsic_star-map-add' f _ _ = in_eq (simp (star-add, map-add))
+    pub star-int_cast-smul :
+        ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃mM : StarAddMonoid M⦄ (n : ℤ)
+        (x : M)
+        → star (ℤ↑ {R = R} n • x) ≡ ℤ↑ {R = R} n • star x
+    star-int_cast-smul n x =
+        sym (star_add_equiv_apply _)
+        ∙ map-int_cast-smul star_add_equiv R R n x
+        ∙ ap (◌•◌ {M = R} (ℤ↑ n)) (star_add_equiv_apply x)
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-      ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-      ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄ where
-    pub intrinsic_star-map-smul' : (f : WithConv (E →ₗ⟨ R ⟩ F)) (m : R) (x : E)
-        → star (⟦ f.of_conv ⟧ (star (m • x))) ≐ ⟦ RingHom.id R ⟧ m • star (⟦ f.of_conv ⟧ (star x))
-    unfolding DFunLike.coe
-    intrinsic_star-map-smul' f = λ m x. in_eq (
-        rw (star-smul m x,
-            map-smul {F = E →ₗ⟨ R ⟩ F} {M = R} {X = E} {Y = F}
-              ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ f.of_conv,
-            star-smul {R = R}, star-star {R = R})
-          refl)
+    pub star-inv-nat_cast-smul :
+        ⦃sR : DivisionSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+        ⦃mM' : StarAddMonoid M⦄ (n : ℕ) (x : M)
+        → star ((ℕ↑ {R = R} n) ⁻¹ • x) ≡ (ℕ↑ {R = R} n) ⁻¹ • star x
+    unfolding DFunLike.coe star_add_equiv
+    star-inv-nat_cast-smul n x = map-inv-nat_cast-smul (star_add_equiv {R = M}) R R n x
 
-    -- The intrinsic star operation on linear maps `E →ₗ⟨ R ⟩ F` defined by
-    -- `(star f) x ≡ star (f (star x))`.
-    instance abbrev pub intrinsic_star : Star (WithConv (E →ₗ⟨ R ⟩ F))
-    intrinsic_star = record {
-      star = λ f. record {
-        of_conv = record {
-          to_add_hom = record {
-            to_fun = λ x. star (⟦ f.of_conv ⟧ (star x));
-            map_add'' = intrinsic_star-map-add' f;
-          };
-          map_smul'' = unfold law in enc (intrinsic_star-map-smul' f);
-        };
+    pub star-inv-int_cast-smul :
+        ⦃rR : DivisionRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃mM : StarAddMonoid M⦄
+        (n : ℤ) (x : M)
+        → star ((ℤ↑ {R = R} n) ⁻¹ • x) ≡ (ℤ↑ {R = R} n) ⁻¹ • star x
+    star-inv-int_cast-smul n x =
+        sym (star_add_equiv_apply _)
+        ∙ map-inv-int_cast-smul star_add_equiv R R n x
+        ∙ ap (◌•◌ {M = R} (ℤ↑ n ⁻¹)) (star_add_equiv_apply x)
+
+    pub star-rat_cast-smul :
+        ⦃rR : DivisionRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃mM : StarAddMonoid M⦄
+        (n : ℚ) (x : M)
+        → star (ℚ↑ {R = R} n • x) ≡ ℚ↑ {R = R} n • star x
+    star-rat_cast-smul n x =
+        sym (star_add_equiv_apply _)
+        ∙ map-rat_cast-smul star_add_equiv R R n x
+        ∙ ap (◌•◌ {M = R} (ℚ↑ n)) (star_add_equiv_apply x)
+
+  -- Note that this lemma holds for an arbitrary `ℚ≥0`-action, rather than merely one coming from a
+  -- `DivisionSemiring`. See `star-nnqsmul`.
+  pub star-NnRat-smul :
+      ⦃mR : AddCommMonoid R⦄ ⦃mR' : StarAddMonoid R⦄ ⦃modR : Module ℚ≥0 R⦄ (q : ℚ≥0) (x : R)
+      → star (q • x) ≡ q • star x
+  star-NnRat-smul q x =
+      sym (star_add_equiv_apply _)
+      ∙ map-NnRat-smul star_add_equiv q x
+      ∙ ap (λ y. q • y) (star_add_equiv_apply x)
+
+  -- Note that this lemma holds for an arbitrary `ℚ`-action, rather than merely one coming from a
+  -- `DivisionRing`. See `star-qsmul`.
+  pub star-Rat-smul :
+      ⦃gR : AddCommGroup R⦄ ⦃mR : StarAddMonoid R⦄ ⦃modR : Module ℚ R⦄ (q : ℚ) (x : R)
+      → star (q • x) ≡ q • star x
+  unfolding DFunLike.coe star_add_equiv
+  star-Rat-smul q x = map-Rat-smul (star_add_equiv {R = R}) q x
+
+  -- Note that this lemma holds for an arbitrary `ℚ≥0`-action, rather than merely one coming from a
+  -- `DivisionSemiring`. See `star-NnRat-smul`.
+  pub star-nnqsmul :
+      ⦃mR : AddCommMonoid R⦄ ⦃mR' : StarAddMonoid R⦄ ⦃modR : Module ℚ≥0 R⦄ (q : ℚ≥0) (x : R)
+      → star (q • x) ≡ q • star x
+  star-nnqsmul q x = star-NnRat-smul _ _
+
+  -- Note that this lemma holds for an arbitrary `ℚ`-action, rather than merely one coming from a
+  -- `DivisionRing`. See `star-Rat-smul`.
+  pub star-qsmul : ⦃gR : AddCommGroup R⦄ ⦃mR : StarAddMonoid R⦄ ⦃modR : Module ℚ R⦄ (q : ℚ) (x : R)
+      → star (q • x) ≡ q • star x
+  star-qsmul q x = star-Rat-smul _ _
+
+pub mod StarAddMonoid {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+  instance pub to_star_module_nn_rat :
+      ⦃mR : AddCommMonoid R⦄ ⦃modR : Module ℚ≥0 R⦄ ⦃mR' : StarAddMonoid R⦄ → StarModule ℚ≥0 R
+  to_star_module_nn_rat = StarModule.intro λ q x. star-NnRat-smul q x
+
+  instance pub to_star_module_rat :
+      ⦃gR : AddCommGroup R⦄ ⦃modR : Module ℚ R⦄ ⦃mR : StarAddMonoid R⦄ → StarModule ℚ R
+  to_star_module_rat = StarModule.mk λ r a. in_eq (star-Rat-smul r a)
+
+pub from StarAddMonoid use
+    to_star_module_nn_rat as StarAddMonoid-to_star_module_nn_rat,
+    to_star_module_rat as StarAddMonoid-to_star_module_rat
+
+mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄
+    ⦃rR : StarRing R⦄ ⦃mA : AddCommMonoid A⦄ ⦃mA' : StarAddMonoid A⦄ ⦃modRA : Module R A⦄
+    ⦃smRA : StarModule R A⦄ where
+  -- If `A` is a module over a commutative `R` with compatible actions,
+  -- then `star` is a semilinear equivalence.
+  unfoldable pub star_linear_equiv : A ≃ₛₗ⟨ conj R ， conj R ⟩ A
+  star_linear_equiv = record {
+    to_linear_map = record {
+      to_add_hom = record {
+        to_fun = star_add_equiv.to_equiv.0;
+        map_add'' = recode (AddEquiv.map-add' (star_add_equiv {R = A}));
       };
-    }
+      map_smul'' =
+          unfold DFunLike.coe Equiv.Perm.star star_add_equiv in enc (star-smul {R = R} {A = A});
+    };
+    inv_fun = Equiv.inv_fun star_add_equiv.to_equiv;
+    left_inv' = equiv_left star_add_equiv.to_equiv;
+    right_inv' = equiv_right star_add_equiv.to_equiv;
+  }
 
-    pub intrinsic_star_apply : (f : WithConv (E →ₗ⟨ R ⟩ F)) (x : E)
-        → ⟦ (star f).of_conv ⟧ x ≡ star (⟦ f.of_conv ⟧ (star x))
-    unfolding DFunLike.coe
-    intrinsic_star_apply f x = refl
+  pub star_linear_equiv_apply : (a : A) → ⟦ star_linear_equiv ⟧ a ≡ star a
+  unfolding DFunLike.coe Equiv.Perm.star star_add_equiv star_linear_equiv
+  star_linear_equiv_apply a = refl
 
-    pub intrinsic_involutive_star-star-Involutive : Involutive (star {R = WithConv (E →ₗ⟨ R ⟩ F)})
-    intrinsic_involutive_star-star-Involutive = Involutive.fold λ _.
-        WithConv.ext (ext λ _. simp (intrinsic_star_apply, star-star {R = E}, star-star {R = F}))
+  pub to_add_equiv-star_linear_equiv : LinearEquiv.to_add_equiv star_linear_equiv ≡ star_add_equiv
+  unfolding star_add_equiv star_linear_equiv
+  to_add_equiv-star_linear_equiv = refl
 
-    -- The involutive intrinsic star structure on linear maps.
-    instance abbrev pub intrinsic_involutive_star : InvolutiveStar (WithConv (E →ₗ⟨ R ⟩ F))
-    intrinsic_involutive_star = record {
-      to_star = intrinsic_star;
-      star_involutive' = intrinsic_involutive_star-star-Involutive;
-    }
+  pub symm_star_linear_equiv : LinearEquiv.symm star_linear_equiv ≡ star_linear_equiv
+  unfolding DFunLike.coe star_add_equiv star_linear_equiv
+  symm_star_linear_equiv = refl
 
-    -- The intrinsic star additive monoid structure on linear maps.
-    instance abbrev pub intrinsic_star_add_monoid : StarAddMonoid (WithConv (E →ₗ⟨ R ⟩ F))
-    intrinsic_star_add_monoid = record {
-      to_involutive_star = intrinsic_involutive_star;
-      star_add' =
-          unfold DFunLike.coe WithConv.equiv in
-          λ _ _. in_eq (WithConv.ext (ext λ _. simp star-add));
-    }
+mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
+    ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
+    ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ where
+  -- The self-adjoint elements of a star module, as a submodule.
+  unfoldable pub self_adjoint-submodule : Submodule R A
+  self_adjoint-submodule = record {
+    to_add_submonoid = (self_adjoint A).to_add_submonoid;
+    smul_mem'' =
+        unfold Set self_adjoint ◌∈ᵖ◌ in
+        in_all₂ λ x _. in_all (IsSelfAdjoint.smul (IsSelfAdjoint.all x));
+  }
 
-  pub mod IntrinsicStar where
-    -- A linear map is self-adjoint (with respect to the intrinsic star) iff it is star-preserving.
-    pub IsSelfAdjoint-iff_map-star {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-        ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄ (f : WithConv (E →ₗ⟨ R ⟩ F))
-        → IsSelfAdjoint f ↔ ((x : E) → ⟦ f.of_conv ⟧ (star x) ≡ star (⟦ f.of_conv ⟧ x))
-    unfolding DFunLike.coe
-    IsSelfAdjoint-iff_map-star f =
-        (λ h x.
-            let e : star (⟦ f.of_conv ⟧ (star x)) ≡ ⟦ f.of_conv ⟧ x =
-              ap (λ g. ⟦ g.of_conv ⟧ x) (IsSelfAdjoint.unfold h) in
-            sym (star-eq_iff_star-eq.0 e),
-          λ h. IsSelfAdjoint.fold (WithConv.ext (ext λ x. star-eq_iff_star-eq.1 (sym (h x)))))
+  -- The skew-adjoint elements of a star module, as a submodule.
+  unfoldable pub skew_adjoint-submodule : Submodule R A
+  skew_adjoint-submodule = record {
+    to_add_submonoid = (skew_adjoint A).to_add_submonoid;
+    smul_mem'' = unfold SetLike.coe ◌∈ᵖ◌ in in_all₂ λ r x. in_all (skew_adjoint-smul-mem r);
+  }
 
-pub from LinearMap use
-    intrinsic_star as LinearMap-intrinsic_star,
-    intrinsic_involutive_star as LinearMap-intrinsic_involutive_star,
-    intrinsic_star_add_monoid as LinearMap-intrinsic_star_add_monoid
+mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
+    ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
+    ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+  pub self_adjoint_part-mem-self_adjoint : (x : A) → ⅟ (#⟨ R ⟩ 2) • (x + star x) ∈ self_adjoint A
+  self_adjoint_part-mem-self_adjoint x = self_adjoint-mem_iff.1 (
+      rw (star-smul {R = R} {A = A}, star_trivial (⅟ #⟨ R ⟩ 2), star-add {R = A}, star-star {R = A},
+        add_comm {G = A} (star x) x))
 
-pub mod IntrinsicStar where
-  -- A star-preserving linear map is self-adjoint (with respect to the intrinsic star).
-  pub StarHomClass-is_self_adjoint {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-      ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-      ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄ {S : Type ν} ⦃cS : Coded S⦄
-      ⦃flS : FunLike S E F⦄ ⦃lmS : LinearMapClass S R E F⦄ ⦃shS : StarHomClass S E F⦄ {f : S}
-      → IsSelfAdjoint (WithConv.to_conv (LinearMap.of_class f ⦃smF = lmS⦄))
-  unfolding DFunLike.coe LinearMap.of_class
-  StarHomClass-is_self_adjoint {f} =
-      (LinearMap.IntrinsicStar.IsSelfAdjoint-iff_map-star _).1 (map-star f)
+  -- The self-adjoint part of an element of a star module, as a linear map.
+  unfoldable pub self_adjoint_part : A →ₗ⟨ R ⟩ ↥ (self_adjoint A)
+  unfolding Commuteᵖ DFunLike.coe SemiconjByᵖ
+  self_adjoint_part = record {
+    to_add_hom = record {
+      to_fun = λ x. (⅟ #⟨ R ⟩ 2 • (x + star x),
+          ↔_mpr self_adjoint-mem_iff (
+            rw (star-smul {R = R} {A = A}, star_trivial (⅟ #⟨ R ⟩ 2), star-add {R = A},
+              star-star {R = A}, add_comm {G = A} (star x) x)));
+      map_add'' = λ x y. in_eq (Subtype.ext (
+            rw (star-add x y, add-add-add_comm x y (star x) (star y), smul-add {M = R} {A = A})
+              refl));
+    };
+    map_smul'' = in_all₂ λ r x. in_eq (Subtype.ext (
+          rw (star-smul r x, star_trivial r, ← smul-add r x, ← mul-smul {α = R} {β = A} _,
+              out_eq (Commute.inv_of_left {a = r} ⦃invb = inst⦄ (Nat.cast-Commute 2 r)), mul-smul r)
+            refl));
+  }
 
-pub mod LinearMap where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    mod _ {μ ν} {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄
-        ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄
-        ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄
-        {G : Type ν} ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ ⦃modRG : Module R G⦄
-        ⦃mG' : StarAddMonoid G⦄ ⦃smRG : StarModule R G⦄ where
-      pub intrinsic_star-comp : (f : WithConv (E →ₗ⟨ R ⟩ F)) (g : WithConv (G →ₗ⟨ R ⟩ E))
-          → star (WithConv.to_conv (f.of_conv ∘ₗ g.of_conv))
-            ≡ WithConv.to_conv ((star f).of_conv ∘ₗ (star g).of_conv)
-      unfolding DFunLike.coe
-      intrinsic_star-comp f g =
-          WithConv.ext
-            (ext λ x. ap (λ z. star (⟦ f.of_conv ⟧ z)) (sym (star-star (⟦ g.of_conv ⟧ (star x)))))
+  pub self_adjoint_part_apply_coe :
+      (x : A) → (⟦ self_adjoint_part ⟧ x).0 ≡ ⅟ (#⟨ R ⟩ 2) • (x + star x)
+  unfolding DFunLike.coe self_adjoint_part
+  self_adjoint_part_apply_coe x = refl
 
-      pub intrinsic_star-comp' : (f : E →ₗ⟨ R ⟩ F) (g : G →ₗ⟨ R ⟩ E)
-          → star (WithConv.to_conv (f ∘ₗ g))
-            ≡ WithConv.to_conv
-                ((star (WithConv.to_conv f)).of_conv ∘ₗ (star (WithConv.to_conv g)).of_conv)
-      intrinsic_star-comp' f g = intrinsic_star-comp _ _
+  pub skew_adjoint_part-mem-skew_adjoint : (x : A) → ⅟ (#⟨ R ⟩ 2) • (x - star x) ∈ skew_adjoint A
+  skew_adjoint_part-mem-skew_adjoint x = simp (skew_adjoint-mem_iff, star-smul {R = R} {A = A},
+      star_trivial {R = R}, star-sub {R = A}, star-star {R = A}, ← smul-neg {M = R} {A = A} _,
+      neg-sub {α = A} _)
 
-    pub intrinsic_star-id :
-        ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-        ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄
-        → star (WithConv.to_conv (id {R = R} {M = E})) ≡ WithConv.to_conv id
-    unfolding DFunLike.coe
-    intrinsic_star-id = search (WithConv.ext, star-star, ext)
+  -- The skew-adjoint part of an element of a star module, as a linear map.
+  unfoldable pub skew_adjoint_part : A →ₗ⟨ R ⟩ ↥ (skew_adjoint A)
+  unfolding Commuteᵖ SemiconjByᵖ
+  skew_adjoint_part = record {
+    to_add_hom = record {
+      to_fun = λ x. (⅟ #⟨ R ⟩ 2 • (x - star x),
+          simp (skew_adjoint-mem_iff, star-smul {R = R} {A = A}, star_trivial {R = R},
+            star-sub {R = A}, star-star {R = A}, ← smul-neg {M = R} {A = A} _, neg-sub {α = A} _));
+      map_add'' = λ _ _. in_eq (Subtype.ext (
+            simp (star-add, ← smul-add {M = R} {A = A} _, sub-add {α = A} _,
+              sub-sub-eq-add-sub {α = A} _)));
+    };
+    map_smul'' = in_all₂ λ r _. in_eq (Subtype.ext (
+          simp (star-smul {R = R} {A = A}, star_trivial {R = R}, ← smul-sub {M = R} {A = A} _,
+            ← mul-smul {α = R} {β = A} _, RingHom.id_apply,
+            out_eq {A = R} (Commute.inv_of_right ⦃invb = inst⦄ (Nat.Commute-cast r 2)))));
+  }
 
-    pub intrinsic_star-zero {μ} :
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄
-        ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄
-        ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄
-        → star {R = WithConv (E →ₗ⟨ R ⟩ F)} 𝟘 ≡ 𝟘
-    intrinsic_star-zero = star-zero _
+  pub skew_adjoint_part_apply_coe :
+      (x : A) → (⟦ skew_adjoint_part ⟧ x).0 ≡ ⅟ (#⟨ R ⟩ 2) • (x - star x)
+  unfolding DFunLike.coe skew_adjoint_part
+  skew_adjoint_part_apply_coe x = refl
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃sE : NonUnitalNonAssocSemiring E⦄ ⦃rE : StarRing E⦄ ⦃modRE : Module R E⦄
-      ⦃smRE : StarModule R E⦄ ⦃scR : SMulCommClass R E E⦄ ⦃stR : IsScalarTower R E E⦄ where
-    pub intrinsic_star-mul_left :
-        (x : E) → star (WithConv.to_conv (mul_left R x)) ≡ WithConv.to_conv (mul_right R (star x))
-    unfolding AddMonoidHom.mul_left AddMonoidHom.mul_right DFunLike.coe mul_left mul_right
-    intrinsic_star-mul_left x = WithConv.ext (ext λ y. rw (star-mul, star-star) refl)
+pub mod StarModule where
+  pub self_adjoint_part-add-skew_adjoint_part {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄ ⦃smR : StarMul R⦄
+      ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄ ⦃mA : StarAddMonoid A⦄
+      ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (x : A)
+      → (⟦ self_adjoint_part R {A = A} ⟧ x).0 + (⟦ skew_adjoint_part R {A = A} ⟧ x).0 ≡ x
+  self_adjoint_part-add-skew_adjoint_part R {A} x = rw (self_adjoint_part_apply_coe R x,
+      skew_adjoint_part_apply_coe R x, smul-sub {M = R} {A = A} _ x (star x),
+      smul-add {M = R} {A = A} _ x (star x), add-add-sub_cancel {G = A} _ _ _,
+      inv_of-two-smul-add-inv_of-two-smul {M = A} R x)
 
-    pub intrinsic_star-mul_right :
-        (x : E) → star (WithConv.to_conv (mul_right R x)) ≡ WithConv.to_conv (mul_left R (star x))
-    intrinsic_star-mul_right x =
-        star-eq_iff_star-eq.1 (rw (star-star x) at (intrinsic_star-mul_left (star x)))
+pub mod IsSelfAdjoint where
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
+      ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
+      ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ {x : A}
+      (hx : IsSelfAdjoint x) where
+    pub coe-self_adjoint_part_apply : (⟦ self_adjoint_part R {A = A} ⟧ x).0 ≡ x
+    coe-self_adjoint_part_apply = rw (self_adjoint_part_apply_coe R x, star-eq hx, smul-add _ x x,
+        inv_of-two-smul-add-inv_of-two-smul R x)
 
-  pub intrinsic_star-mul' {ℓ κ} :
-      {R' : Type ℓ} ⦃cR' : Coded R'⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR' : CommSemiring R'⦄
-      ⦃rR' : StarRing R'⦄ ⦃sE : NonUnitalNonAssocSemiring E⦄ ⦃rE : StarRing E⦄
-      ⦃modR'E : Module R' E⦄ ⦃smR'E : StarModule R' E⦄ ⦃scR' : SMulCommClass R' E E⦄
-      ⦃stR' : IsScalarTower R' E E⦄
-      → star (WithConv.to_conv (mul' R' E))
-        ≡ WithConv.to_conv (mul' R' E ∘ₗ (TensorProduct.comm R' E E).to_linear_map)
-  unfolding DFunLike.coe
-  intrinsic_star-mul' {E} = WithConv.ext (
-      TensorProduct.ext' λ a b. rw (TensorProduct.star-tmul, mul'_apply, TensorProduct.comm_tmul,
-        mul'_apply, star-mul {R = E}, star-star {R = E}, star-star {R = E}))
+    pub self_adjoint_part_apply :
+        ⟦ self_adjoint_part R {A = A} ⟧ x ≡ (x, unfold Set SetLike.coe self_adjoint ◌∈ᵖ◌ in hx)
+    self_adjoint_part_apply = Subtype.ext coe-self_adjoint_part_apply
 
-  instance pub intrinsic_star_module {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-      ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
-      ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄ ⦃scR : SMulCommClass R R F⦄
-      → StarModule R (WithConv (E →ₗ⟨ R ⟩ F))
-  unfolding DFunLike.coe WithConv.equiv
-  intrinsic_star_module {R} {E} {F} = StarModule.mk λ r f. in_eq (WithConv.ext (
-        ext
-          λ x. simp (intrinsic_star_apply {R = R} {E = E} {F = F}, star-smul {R = R} {A = F}) refl))
+unfoldable abbrev pub self_adjoint_part-comp-subtype-self_adjoint-cast {ℓ κ} :
+    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃sα₁ : Semiring α₁⦄
+    ⦃smα₁ : StarMul α₁⦄ ⦃tsα₁ : TrivialStar α₁⦄ ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄
+    ⦃mα₂ : StarAddMonoid α₂⦄ ⦃smα₁α₂ : StarModule α₁ α₂⦄
+    (x : ↥ (self_adjoint-submodule α₁ α₂) →ₗ⟨ α₁ ⟩ ↥ (self_adjoint-submodule α₁ α₂))
+    → ↥ (self_adjoint-submodule α₁ α₂) →ₗ⟨ α₁ ⟩ ↥ (self_adjoint α₂)
+unfolding SetLike.coe self_adjoint-submodule ◌∈ᵖ◌
+self_adjoint_part-comp-subtype-self_adjoint-cast x = x
 
-pub from LinearMap use intrinsic_star_module as LinearMap-intrinsic_star_module
+pub self_adjoint_part-comp-subtype-self_adjoint {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄ ⦃smR : StarMul R⦄
+    ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄ ⦃mA : StarAddMonoid A⦄
+    ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+    → self_adjoint_part R ∘ₗ Submodule.subtype (self_adjoint-submodule R A)
+      ≡ self_adjoint_part-comp-subtype-self_adjoint-cast LinearMap.id
+unfolding DFunLike.coe Submodule.subtype self_adjoint-submodule
+self_adjoint_part-comp-subtype-self_adjoint R =
+    LinearMap.ext
+      λ x. unfold Set SetLike.coe self_adjoint ◌∈ᵖ◌ in IsSelfAdjoint.self_adjoint_part_apply R x.1
 
-pub mod TensorProduct where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄ ⦃sR : CommSemiring R⦄
-      ⦃rR : StarRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃mE' : StarAddMonoid E⦄ ⦃modRE : Module R E⦄
-      ⦃smRE : StarModule R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃mF' : StarAddMonoid F⦄ ⦃modRF : Module R F⦄
-      ⦃smRF : StarModule R F⦄ ⦃mG : AddCommMonoid G⦄ ⦃mG' : StarAddMonoid G⦄ ⦃modRG : Module R G⦄
-      ⦃smRG : StarModule R G⦄ ⦃mH : AddCommMonoid H⦄ ⦃mH' : StarAddMonoid H⦄ ⦃modRH : Module R H⦄
-      ⦃smRH : StarModule R H⦄ (f : WithConv (E →ₗ⟨ R ⟩ F)) (g : WithConv (G →ₗ⟨ R ⟩ H)) where
-    pub intrinsic_star-map :
-        star (WithConv.to_conv (map f.of_conv g.of_conv))
-        ≡ WithConv.to_conv (map (star f).of_conv (star g).of_conv)
-    intrinsic_star-map = WithConv.ext (
-        ext' λ a b.
-          LinearMap.intrinsic_star_apply (WithConv.to_conv (map f.of_conv g.of_conv)) _
-          ∙ ap (λ z. star (⟦ map f.of_conv g.of_conv ⟧ z)) (star-tmul a b)
-          ∙ ap star (map-tmul _ _ _ _)
-          ∙ star-tmul _ _
-          ∙ ap₂ (λ u v. u ⊗ₜ⟨ R ⟩ v) (sym (LinearMap.intrinsic_star_apply f a))
-              (sym (LinearMap.intrinsic_star_apply g b))
-          ∙ sym (map-tmul _ _ a b))
+pub mod IsSelfAdjoint where
+  pub skew_adjoint_part_apply {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄ ⦃smR : StarMul R⦄
+      ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄ ⦃mA : StarAddMonoid A⦄
+      ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ {x : A} (hx : IsSelfAdjoint x)
+      → ⟦ skew_adjoint_part R {A = A} ⟧ x ≡ 𝟘
+  skew_adjoint_part_apply R {A} {x} hx = Subtype.ext (
+      rw (skew_adjoint_part_apply_coe R x, star-eq hx, sub_self x)
+        (smul-zero {M = R} _
+          ∙ sym (
+              ZeroMemClass.coe-zero
+                ⦃hA = mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass-to_zero_mem_class⦄
+                (skew_adjoint A))))
 
-    pub star-map_apply_eq-map-intrinsic_star : (x : E ⊗⟨ R ⟩ G)
-        → star (⟦ map f.of_conv g.of_conv ⟧ x) ≡ ⟦ map (star f).of_conv (star g).of_conv ⟧ (star x)
-    star-map_apply_eq-map-intrinsic_star x =
-        simp (LinearMap.intrinsic_star_apply {R = R} {E = E ⊗⟨ R ⟩ G} {F = F ⊗⟨ R ⟩ H} _,
-            star-star {R = E ⊗⟨ R ⟩ G} _)
-          at (ap (λ x'. ⟦ x'.of_conv ⟧ (star x)) intrinsic_star-map)
+mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
+    ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
+    ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+  pub skew_adjoint_part-comp-subtype-self_adjoint :
+      skew_adjoint_part R ∘ₗ Submodule.subtype (self_adjoint-submodule R A) ≡ 𝟘
+  unfolding DFunLike.coe Set SetLike.coe Submodule.subtype self_adjoint self_adjoint-submodule ◌∈ᵖ◌
+  skew_adjoint_part-comp-subtype-self_adjoint =
+      LinearMap.ext ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄
+        λ x. IsSelfAdjoint.skew_adjoint_part_apply R (Subtype.property x)
 
-pub mod LinearMap where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ where
-    mod _ {ν} {G : Type ν} ⦃cG : Coded G⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄
-        ⦃mE : AddCommMonoid E⦄ ⦃mE' : StarAddMonoid E⦄ ⦃modRE : Module R E⦄ ⦃smRE : StarModule R E⦄
-        ⦃mF : AddCommMonoid F⦄ ⦃mF' : StarAddMonoid F⦄ ⦃modRF : Module R F⦄ ⦃smRF : StarModule R F⦄
-        ⦃mG : AddCommMonoid G⦄ ⦃mG' : StarAddMonoid G⦄ ⦃modRG : Module R G⦄
-        ⦃smRG : StarModule R G⦄ where
-      pub intrinsic_star-l_tensor : (f : WithConv (F →ₗ⟨ R ⟩ G))
-          → star (WithConv.to_conv (l_tensor E f.of_conv))
-            ≡ WithConv.to_conv (l_tensor E (star f).of_conv)
-      intrinsic_star-l_tensor f = WithConv.ext (
-          TensorProduct.ext' λ a b.
-            intrinsic_star_apply (WithConv.to_conv (l_tensor E f.of_conv)) (a ⊗ₜ⟨ R ⟩ b)
-            ∙ ap (λ z. star (⟦ l_tensor E f.of_conv ⟧ z)) (TensorProduct.star-tmul a b)
-            ∙ ap star (l_tensor-tmul E f.of_conv (star a) (star b))
-            ∙ TensorProduct.star-tmul (star a) (⟦ f.of_conv ⟧ (star b))
-            ∙ ap₂ (λ u v. u ⊗ₜ⟨ R ⟩ v) (star-star a) (sym (intrinsic_star_apply f b))
-            ∙ sym (l_tensor-tmul E (star f).of_conv a b))
+  pub self_adjoint_part-comp-subtype-skew_adjoint :
+      self_adjoint_part R ∘ₗ Submodule.subtype (skew_adjoint-submodule R A) ≡ 𝟘
+  unfolding DFunLike.coe Set SetLike.coe Submodule.subtype skew_adjoint skew_adjoint-submodule ◌∈ᵖ◌
+  self_adjoint_part-comp-subtype-skew_adjoint =
+      LinearMap.ext ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄ λ x. Subtype.ext (
+        rw (self_adjoint_part_apply_coe R x.0, out_eq x.1, add-neg_cancel x.0)
+          (smul-zero {M = R} _))
 
-      pub intrinsic_star-r_tensor : (f : WithConv (E →ₗ⟨ R ⟩ F))
-          → star (WithConv.to_conv (r_tensor G f.of_conv))
-            ≡ WithConv.to_conv (r_tensor G (star f).of_conv)
-      unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
-          DFunLike.coe Equiv.Perm.star Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of
-          FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list Injectiveᵖ
-          LinearEquiv.of_linear_map compl₂ compr₂ₛₗ flip lcompₛₗ llcomp mk₂ mk₂' mk₂'ₛₗ r_tensor
-          restrict_scalars to_add_monoid_hom to_add_monoid_hom' List.foldl Quotient.lift_on'
-          Quotient.mk TensorProduct.AlgebraTensorModule.curry TensorProduct.congr
-          TensorProduct.curry TensorProduct.lcurry TensorProduct.lift TensorProduct.lift-equiv
-          TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.map TensorProduct.mk
-          TensorProduct.tmul star_add_equiv star_linear_equiv
-      intrinsic_star-r_tensor f =
-          let l = TensorProduct.has_module ⦃modRN = modRG⦄ in
-          let l' = TensorProduct.is_scalar_tower ⦃modRN = modRG⦄ in
-          WithConv.ext (dec (
-            TensorProduct.AlgebraTensorModule.curry-Injective ⦃modRP = l⦄ ⦃modAP = l⦄ ⦃stR' = l'⦄
-            ⬝ (star (WithConv.to_conv (r_tensor G f.of_conv))).of_conv
-            ⬝ r_tensor G (star f).of_conv
-            ⬝ in_eq (
-                ext ⦃modSM₃ = _⦄ λ x.
-                  ext ⦃modSM₃ = _⦄
-                    λ x'. ap (λ y. star (⟦ f.of_conv ⟧ (star x)) ⊗ₜ⟨ R ⟩ y) (star-star x'))))
+unfoldable abbrev pub skew_adjoint_part-comp-subtype-skew_adjoint-cast {ℓ κ} :
+    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃sα₁ : Semiring α₁⦄
+    ⦃smα₁ : StarMul α₁⦄ ⦃tsα₁ : TrivialStar α₁⦄ ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄
+    ⦃mα₂ : StarAddMonoid α₂⦄ ⦃smα₁α₂ : StarModule α₁ α₂⦄
+    (x : ↥ (skew_adjoint-submodule α₁ α₂) →ₗ⟨ α₁ ⟩ ↥ (skew_adjoint-submodule α₁ α₂))
+    → ↥ (skew_adjoint-submodule α₁ α₂) →ₗ⟨ α₁ ⟩ ↥ (skew_adjoint α₂)
+unfolding SetLike.coe skew_adjoint-submodule ◌∈ᵖ◌
+skew_adjoint_part-comp-subtype-skew_adjoint-cast x = x
 
-    pub intrinsic_star-eq-comp :
-        ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃mE' : StarAddMonoid E⦄
-        ⦃modRE : Module R E⦄ ⦃smRE : StarModule R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃mF' : StarAddMonoid F⦄
-        ⦃modRF : Module R F⦄ ⦃smRF : StarModule R F⦄ (f : WithConv (E →ₗ⟨ R ⟩ F))
-        → star f
-          ≡ WithConv.to_conv (
-              (star_linear_equiv R).to_linear_map
-              ∘ₛₗ f.of_conv
-              ∘ₛₗ⟨ conj R ⟩ (star_linear_equiv R).to_linear_map)
-    unfolding DFunLike.coe star_add_equiv star_linear_equiv
-    intrinsic_star-eq-comp f = refl
-
-  pub mod IntrinsicStar where
-    pub star_linear_equiv-eq-arrow_congr {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃mE : AddCommMonoid E⦄ ⦃mE' : StarAddMonoid E⦄
-        ⦃modRE : Module R E⦄ ⦃smRE : StarModule R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃mF' : StarAddMonoid F⦄
-        ⦃modRF : Module R F⦄ ⦃smRF : StarModule R F⦄
-        → star_linear_equiv R
-          ≡ LinearEquiv.trans {σ₂₃ = conj R} {σ₃₂ = conj R} ⦃re₁₂ = _⦄ ⦃re₂₁ = _⦄
-              (WithConv.linear_equiv R (E →ₗ⟨ R ⟩ F))
-              (LinearEquiv.trans ⦃re₂₃ = _⦄ ⦃re₃₂ = _⦄
-                (LinearEquiv.arrow_congr
-                  (conj R)
-                  (conj R)
-                  (star_linear_equiv R)
-                  (star_linear_equiv R))
-                (LinearEquiv.symm ⦃re₁ = _⦄ ⦃re₂ = _⦄ (WithConv.linear_equiv R (E →ₗ⟨ R ⟩ F))))
-    unfolding DFunLike.coe Equiv.trans LinearEquiv.arrow_congr LinearEquiv.arrow_congr_add_equiv
-        LinearEquiv.trans WithConv.add_equiv WithConv.linear_equiv star_add_equiv star_linear_equiv
-    star_linear_equiv-eq-arrow_congr = refl
-
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ where
-    pub intrinsic_star-to_span_singleton {κ} :
-        ⦃mE : AddCommMonoid E⦄ ⦃mE' : StarAddMonoid E⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄
-        ⦃mS : StarAddMonoid S⦄ ⦃smS : StarModule S S⦄ ⦃modSE : Module S E⦄ ⦃smSE : StarModule S E⦄
-        (a : E)
-        → star (WithConv.to_conv (to_span_singleton S E a))
-          ≡ WithConv.to_conv (to_span_singleton S E (star a))
-    intrinsic_star-to_span_singleton {S} a = WithConv.ext (ext_ring (
-          rw (intrinsic_star_apply, to_span_singleton_apply, to_span_singleton_apply,
-              star-smul {R = S} {A = E}, star-star {R = S})
-            refl))
-
-    pub intrinsic_star-smul_right {κ μ} :
-        {F : Type κ} ⦃cF : Coded F⦄ ⦃mE : AddCommMonoid E⦄ ⦃mE' : StarAddMonoid E⦄
-        ⦃mF : AddCommMonoid F⦄ ⦃mF' : StarAddMonoid F⦄ {S : Type μ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄
-        ⦃mS : StarAddMonoid S⦄ ⦃smS : StarModule S S⦄ ⦃modSE : Module S E⦄ ⦃smSE : StarModule S E⦄
-        ⦃modSF : Module S F⦄ ⦃smSF : StarModule S F⦄ (f : WithConv (E →ₗ⟨ S ⟩ S)) (x : F)
-        → star (WithConv.to_conv (smul_right f.of_conv x))
-          ≡ WithConv.to_conv (smul_right (star f).of_conv (star x))
-    unfolding DFunLike.coe smul_right
-    intrinsic_star-smul_right {S} f x = WithConv.ext (
-        ext λ y.
-          intrinsic_star_apply (WithConv.to_conv (smul_right f.of_conv x)) y
-          ∙ star-smul {R = S} _ _
-          ∙ ap (◌• star x) (sym (intrinsic_star_apply f y)))
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃sA : NonUnitalNonAssocSemiring A⦄
-      ⦃modRA : Module R A⦄ ⦃scR : SMulCommClass R A A⦄ ⦃stR : IsScalarTower R A A⦄ ⦃rA : StarRing A⦄
-      ⦃smRA : StarModule R A⦄ ⦃mC : AddCommMonoid C⦄ ⦃modRC : Module R C⦄ ⦃mC' : StarAddMonoid C⦄
-      ⦃smRC : StarModule R C⦄ where
-    pub intrinsic_star-conv_mul :
-        ⦃coaRC : CoalgebraStruct R C⦄
-        (h : star (WithConv.to_conv Coalgebra.comul)
-          ≡ WithConv.to_conv ((TensorProduct.comm R C C).to_linear_map ∘ₗ Coalgebra.comul))
-        (f g : WithConv (C →ₗ⟨ R ⟩ A))
-        → star (f * g) ≡ star g * star f
-    unfolding DFunLike.coe
-    intrinsic_star-conv_mul h f g =
-        ap star (conv_mul_def f g)
-        ∙ intrinsic_star-comp' (mul' R A)
-            (TensorProduct.map f.of_conv g.of_conv ∘ₗ Coalgebra.comul {R = R} {A = C})
-        ∙ WithConv.ext (
-            ext λ x.
-              ap
-                (λ (k : WithConv (C →ₗ⟨ R ⟩ A ⊗⟨ R ⟩ A)).
-                  ⟦ (star (WithConv.to_conv (mul' R A))).of_conv ⟧ (⟦ k.of_conv ⟧ x))
-                (intrinsic_star-comp' (TensorProduct.map f.of_conv g.of_conv)
-                  (Coalgebra.comul {R = R} {A = C}))
-              ∙ ap
-                  (λ (k : WithConv (A ⊗⟨ R ⟩ A →ₗ⟨ R ⟩ A)). ⟦ k.of_conv ⟧ (
-                    ⟦ (star (WithConv.to_conv (TensorProduct.map f.of_conv g.of_conv))).of_conv ⟧
-                      (⟦ (star (WithConv.to_conv (Coalgebra.comul {R = R} {A = C}))).of_conv ⟧ x)))
-                  (intrinsic_star-mul' {R' = R} {E = A})
-              ∙ ap
-                  (λ (k : WithConv (C ⊗⟨ R ⟩ C →ₗ⟨ R ⟩ A ⊗⟨ R ⟩ A)). ⟦ mul' R A ⟧ (
-                    ⟦ (TensorProduct.comm R A A).to_linear_map ⟧ (
-                      ⟦ k.of_conv ⟧ (
-                        ⟦ (star (WithConv.to_conv (Coalgebra.comul {R = R} {A = C}))).of_conv ⟧
-                          x))))
-                  (TensorProduct.intrinsic_star-map f g)
-              ∙ ap
-                  (λ (k : WithConv (C →ₗ⟨ R ⟩ C ⊗⟨ R ⟩ C)). ⟦ mul' R A ⟧ (
-                    ⟦ (TensorProduct.comm R A A).to_linear_map ⟧
-                      (⟦ TensorProduct.map (star f).of_conv (star g).of_conv ⟧ (⟦ k.of_conv ⟧ x))))
-                  h
-              ∙ ap (λ y. ⟦ mul' R A ⟧ (⟦ (TensorProduct.comm R A A).to_linear_map ⟧ y))
-                  (ap
-                    (λ (k : C ⊗⟨ R ⟩ C →ₗ⟨ R ⟩ A ⊗⟨ R ⟩ A).
-                      ⟦ k ⟧ (⟦ Coalgebra.comul {R = R} {A = C} ⟧ x))
-                    (TensorProduct.map-comp_comm_eq (star f).of_conv (star g).of_conv))
-              ∙ ap ⟦ mul' R A ⟧ (TensorProduct.comm_comm R A A _))
-        ∙ sym (conv_mul_def (star g) (star f))
-
-    -- The convolutive intrinsic star ring on linear maps from coalgebras
-    -- to ⋆-algebras, given that `star (WithConv.to_conv comul) ≡ WithConv.to_conv (comm ∘ₗ comul)`.
-    --
-    -- In finite-dimensional C⋆-algebras, under the GNS construction, and the adjoint
-    -- coalgebra, we get this hypothesis.
-    abbrev pub conv_intrinsic_star_ring :
-        ⦃coaRC : Coalgebra R C⦄
-        (h : star (WithConv.to_conv Coalgebra.comul)
-          ≐ WithConv.to_conv ((TensorProduct.comm R C C).to_linear_map ∘ₗ Coalgebra.comul))
-        → StarRing (WithConv (C →ₗ⟨ R ⟩ A))
-    conv_intrinsic_star_ring h = record {
-      to_star_mul = record {
-        to_involutive_star = StarAddMonoid-to_involutive_star;
-        star_mul' = recode (intrinsic_star-conv_mul (dec h));
-      };
-      star_add' = intrinsic_star_add_monoid.star_add';
-    }
-
-  pub intrinsic_star-single {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ {n : Type κ}
-      ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ {B : n → Type μ} ⦃cB : (a : n) → Coded (B a)⦄
-      ⦃mB : (i : n) → AddCommMonoid (B i)⦄ ⦃modRB : (i : n) → Module R (B i)⦄
-      ⦃mB' : (i : n) → StarAddMonoid (B i)⦄ ⦃smRB : (i : n) → StarModule R (B i)⦄ (i : n)
-      → star (WithConv.to_conv (single R B i)) ≡ WithConv.to_conv (single R B i)
-  unfolding DFunLike.coe single
-  intrinsic_star-single i =
-      WithConv.ext (ext λ x. Pi.star-single i (star x) ∙ ap (Pi.single i) (star-star x))
-
-pub mod Pi where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ {n : Type κ}
-      ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ where
-    pub intrinsic_star-comul {μ} :
-        {B : n → Type μ} ⦃cB : (a : n) → Coded (B a)⦄ ⦃mB : (i : n) → AddCommMonoid (B i)⦄
-        ⦃modRB : (i : n) → Module R (B i)⦄ ⦃mB' : (i : n) → StarAddMonoid (B i)⦄
-        ⦃smRB : (i : n) → StarModule R (B i)⦄ ⦃ftn : Fintype n⦄
-        ⦃coaRB : (i : n) → CoalgebraStruct R (B i)⦄
-        (h : (i : n)
-          → star (WithConv.to_conv Coalgebra.comul)
-            ≡ WithConv.to_conv
-                ((TensorProduct.comm R (B i) (B i)).to_linear_map ∘ₗ Coalgebra.comul))
-        → star (WithConv.to_conv Coalgebra.comul)
-          ≡ WithConv.to_conv (
-              (TensorProduct.comm R ((i : n) → B i) ((i : n) → B i)).to_linear_map
-              ∘ₗ Coalgebra.comul)
-    unfolding DFunLike.coe LinearMap.single Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_right
-        Nat.sub
-    intrinsic_star-comul {B} h = WithConv.ext (
-        LinearMap.pi_ext' λ i. LinearMap.ext λ x.
-          ap (λ y. star (⟦ Coalgebra.comul {R = R} {A = (j : n) → B j} ⟧ y)) (star-single i x)
-          ∙ ap star (comul-single i (star x))
-          ∙ TensorProduct.star-map_apply_eq-map-intrinsic_star _ _ _
-          ∙ ap
-              (λ (s : WithConv (B i →ₗ⟨ R ⟩ ((j : n) → B j))).
-                ⟦ TensorProduct.map s.of_conv s.of_conv ⟧
-                  (star (⟦ Coalgebra.comul {R = R} {A = B i} ⟧ (star x))))
-              (LinearMap.intrinsic_star-single i)
-          ∙ ap ⟦ TensorProduct.map (LinearMap.single R B i) (LinearMap.single R B i) ⟧
-              (ap (λ (k : WithConv (B i →ₗ⟨ R ⟩ B i ⊗⟨ R ⟩ B i)). ⟦ k.of_conv ⟧ x) (h i))
-          ∙ TensorProduct.map_comm (LinearMap.single R B i) (LinearMap.single R B i)
-              (⟦ Coalgebra.comul {R = R} {A = B i} ⟧ x)
-          ∙ ap ⟦ (TensorProduct.comm R ((j : n) → B j) ((j : n) → B j)).to_linear_map ⟧
-              (sym (comul-single i x)))
-
-    pub intrinsic_star-comul-CommSemiring : ⦃ftn : Fintype n⦄
-        → star (WithConv.to_conv Coalgebra.comul)
-          ≡ WithConv.to_conv
-              ((TensorProduct.comm R (n → R) (n → R)).to_linear_map ∘ₗ Coalgebra.comul)
-    unfolding DFunLike.coe
-    intrinsic_star-comul-CommSemiring = intrinsic_star-comul λ _.
-        rw (Coalgebra.comm_comp-comul R R) (
-          WithConv.ext (LinearMap.ext_ring (
-            ap (λ (r : R). star (⟦ Coalgebra.comul {R = R} {A = R} ⟧ r)) (star-one R)
-            ∙ ap star (CommSemiring.comul_apply R 𝟙)
-            ∙ TensorProduct.star-tmul 𝟙 𝟙
-            ∙ ap₂ (λ (a b : R). TensorProduct.tmul R a b) (star-one R) (star-one R)
-            ∙ sym (CommSemiring.comul_apply R 𝟙))))
-
-    pub conv_intrinsic_star_ring_comm_semiring-star-comul : ⦃ftn : Fintype n⦄
-        → star (WithConv.to_conv Coalgebra.comul)
-          ≐ WithConv.to_conv
-              ((TensorProduct.comm R (n → R) (n → R)).to_linear_map ∘ₗ Coalgebra.comul)
-    conv_intrinsic_star_ring_comm_semiring-star-comul = in_eq (
-        simp (intrinsic_star-comul-CommSemiring, the (Coalgebra.comm_comp-comul R (n → R)),
-          the (Coalgebra.comm_comp-comul R (n → R))))
-
-  -- The intrinsic star convolutive ring on linear maps from `n → R` to `m → R`.
-  instance abbrev pub conv_intrinsic_star_ring_comm_semiring {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ {n : Type κ}
-      ⦃cn : Coded n⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ {m : Type μ} ⦃cm : Coded m⦄
-      → StarRing (WithConv ((n → R) →ₗ⟨ R ⟩ (m → R)))
-  conv_intrinsic_star_ring_comm_semiring =
-      LinearMap.conv_intrinsic_star_ring conv_intrinsic_star_ring_comm_semiring-star-comul
-
-pub from Pi use conv_intrinsic_star_ring_comm_semiring as Pi-conv_intrinsic_star_ring_comm_semiring
+pub skew_adjoint_part-comp-subtype-skew_adjoint {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄ ⦃smR : StarMul R⦄
+    ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄ ⦃mA : StarAddMonoid A⦄
+    ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+    → skew_adjoint_part R ∘ₗ Submodule.subtype (skew_adjoint-submodule R A)
+      ≡ skew_adjoint_part-comp-subtype-skew_adjoint-cast LinearMap.id
+unfolding DFunLike.coe Set SetLike.coe Submodule.subtype skew_adjoint skew_adjoint-submodule ◌∈ᵖ◌
+skew_adjoint_part-comp-subtype-skew_adjoint R =
+    LinearMap.ext ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄ λ x.
+      Subtype.ext
+        let hx : star x.0 ≡ - x.0 = out_eq x.1 in
+          rw (skew_adjoint_part_apply_coe R x.0, hx, sub-neg-eq-add x.0 x.0)
+            (smul-add {M = R} _ x.0 x.0 ∙ inv_of-two-smul-add-inv_of-two-smul R x.0)
 
 pub mod LinearMap where
-  pub to_matrix'-intrinsic_star {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {m : Type κ} ⦃cm : Coded m⦄ {n : Type μ} ⦃cn : Coded n⦄
-      ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄
-      (f : WithConv ((m → R) →ₗ⟨ R ⟩ (n → R)))
-      → ⟦ to_matrix' {R = R} {m = n} {n = m} ⟧ (star f).of_conv
-        ≡ Matrix.map (⟦ to_matrix' {R = R} {m = n} {n = m} ⟧ f.of_conv) star
-  unfolding DFunLike.coe Equiv.refl to_matrix' Matrix.map Matrix.of
-  to_matrix'-intrinsic_star {R} {m} f =
-      Matrix.ext λ _ _. simp (Pi.star-single {ι = m} {R = λ _. R} _, the (star-one R))
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃sα₁ : Semiring α₁⦄
+      ⦃smα₁ : StarMul α₁⦄ ⦃tsα₁ : TrivialStar α₁⦄ ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄
+      ⦃mα₂ : StarAddMonoid α₂⦄ ⦃smα₁α₂ : StarModule α₁ α₂⦄ where
+    unfoldable abbrev pub cast_skew_adjoint :
+        (x : ↥ (skew_adjoint-submodule α₁ α₂) →ₗ⟨ α₁ ⟩ α₂) → ↥ (skew_adjoint α₂) →ₗ⟨ α₁ ⟩ α₂
+    unfolding SetLike.coe skew_adjoint-submodule ◌∈ᵖ◌
+    cast_skew_adjoint x = x
 
-  pub mod IntrinsicStar where
-    -- A linear map f from m → R to n → R is self-adjoint (with respect to the intrinsic star) iff
-    -- its corresponding matrix under `LinearMap.to_matrix'` has all self-adjoint elements. So
-    -- star-preserving maps correspond to their matrices containing only self-adjoint elements.
-    pub IsSelfAdjoint-iff_to_matrix' {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {m : Type κ} ⦃cm : Coded m⦄ {n : Type μ} ⦃cn : Coded n⦄
-        ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄
-        (f : WithConv ((m → R) →ₗ⟨ R ⟩ (n → R)))
-        → IsSelfAdjoint f ↔ (
-            (i : n) (j : m)
-            → IsSelfAdjoint (⇓ (⟦ to_matrix' {R = R} {m = n} {n = m} ⟧ f.of_conv) i j))
-    unfolding DFunLike.coe Equiv.refl IsSelfAdjointᵖ to_matrix' Matrix.map Matrix.of
-    IsSelfAdjoint-iff_to_matrix' {R} {m} {n} f =
-        let l = RingHomInvPair.ids {R₁ = R} in
-        simp (WithConv.ext_iff,
-            ← Injective.eq_iff
-              (LinearEquiv.injective ⦃re₁ = _⦄ ⦃re₂ = _⦄ (to_matrix' {R = R} {m = n} {n = m}))
-              {a = (star f).of_conv} {b = f.of_conv},
-            to_matrix'-intrinsic_star, ← Matrix.ext_iff, decode)
-          ↔_refl
+    unfoldable abbrev pub cast_self_adjoint :
+        (x : ↥ (self_adjoint-submodule α₁ α₂) →ₗ⟨ α₁ ⟩ α₂) → ↥ (self_adjoint α₂) →ₗ⟨ α₁ ⟩ α₂
+    unfolding SetLike.coe self_adjoint-submodule ◌∈ᵖ◌
+    cast_self_adjoint x = x
 
-pub mod Matrix where
-  pub intrinsic_star-to_lin' {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {m : Type κ} ⦃cm : Coded m⦄ {n : Type μ} ⦃cn : Coded n⦄
-      ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄
-      (A : Matrix n m R)
-      → star (WithConv.to_conv (⟦ to_lin' {R = R} {m = n} {n = m} ⟧ A))
-        ≡ WithConv.to_conv (⟦ to_lin' {R = R} {m = n} {n = m} ⟧ (map A (star {R = R})))
-  unfolding DFunLike.coe Matrix map
-  intrinsic_star-to_lin' {R} {m} {n} A = simp (WithConv.ext_iff,
-      ← Injective.eq_iff
-        (LinearEquiv.injective ⦃re₁ = _⦄ ⦃re₂ = _⦄ (LinearMap.to_matrix' {R = R} {m = n} {n = m})),
-      LinearMap.to_matrix'-intrinsic_star, LinearMap.to_matrix'-to_lin')
+pub mod StarModule where
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : Semiring R⦄
+      ⦃smR : StarMul R⦄ ⦃tsR : TrivialStar R⦄ ⦃gA : AddCommGroup A⦄ ⦃modRA : Module R A⦄
+      ⦃mA : StarAddMonoid A⦄ ⦃smRA : StarModule R A⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+    -- The decomposition of elements of a star module into their self- and skew-adjoint parts,
+    -- as a linear equivalence.
+    unfoldable pub decompose_prod_adjoint : A ≃ₗ⟨ R ⟩ (↥ (self_adjoint A) × ↥ (skew_adjoint A))
+    unfolding DFunLike.coe Function.prod LinearMap.coprod LinearMap.fst LinearMap.inl LinearMap.inr
+        LinearMap.prod LinearMap.snd SetLike.coe Submodule.subtype self_adjoint-submodule
+        skew_adjoint-submodule ◌∈ᵖ◌
+    decompose_prod_adjoint =
+        LinearEquiv.of_linear_map ⦃mM₂ = _⦄ ⦃module_M₂ = _⦄
+          (LinearMap.prod ⦃mM₂ = _⦄ ⦃mM₃ = _⦄ ⦃modRM₂ = _⦄ ⦃modRM₃ = _⦄
+            (self_adjoint_part R {A = A}) (skew_adjoint_part R {A = A}))
+          (LinearMap.coprod ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modRM = _⦄ ⦃modRM₂ = _⦄
+            (Submodule.subtype (self_adjoint-submodule R A))
+            (Submodule.subtype (skew_adjoint-submodule R A)))
+          (in_eq (
+            LinearMap.prod_ext ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modRM₂ = _⦄ ⦃modRM₃ = _⦄
+              (LinearMap.ext ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄ λ x.
+                Prod.ext
+                  (Subtype.ext (
+                    rw (add-zero x.0, self_adjoint_part_apply_coe R, self_adjoint-star-val-eq,
+                        smul-add)
+                      (inv_of-two-smul-add-inv_of-two-smul R x.0)))
+                  (Subtype.ext (
+                    rw (add-zero x.0, skew_adjoint_part_apply_coe R, self_adjoint-star-val-eq,
+                      sub_self, smul-zero))))
+              (LinearMap.ext ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄ λ x.
+                Prod.ext
+                  (Subtype.ext (
+                    rw (zero-add x.0, self_adjoint_part_apply_coe R, skew_adjoint-star-val-eq,
+                      add-neg_cancel, smul-zero)))
+                  (Subtype.ext (
+                    rw (zero-add x.0, skew_adjoint_part_apply_coe R, skew_adjoint-star-val-eq,
+                        sub-neg-eq-add, smul-add)
+                      (inv_of-two-smul-add-inv_of-two-smul R x.0))))))
+          (in_eq (LinearMap.ext (self_adjoint_part-add-skew_adjoint_part R)))
 
-  -- Given a matrix `A`, `Matrix.to_lin' A` is self-adjoint (with respect to the intrinsic star)
-  -- iff all its elements are self-adjoint.
-  pub IntrinsicStar-IsSelfAdjoint-to_lin'_iff {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {m : Type κ} ⦃cm : Coded m⦄ {n : Type μ} ⦃cn : Coded n⦄
-      ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃ftm : Fintype m⦄ ⦃dm : DecidableEq m⦄
-      (A : Matrix n m R)
-      → IsSelfAdjoint (WithConv.to_conv (⟦ to_lin' {R = R} {m = n} {n = m} ⟧ A))
-        ↔ ((i : n) (j : m) → IsSelfAdjoint (⇓ A i j))
-  unfolding DFunLike.coe Equiv.refl IsSelfAdjointᵖ map of
-  IntrinsicStar-IsSelfAdjoint-to_lin'_iff {R} {m} {n} A =
-      simp (intrinsic_star-to_lin', WithConv.to_conv-inj_eq,
-          EmbeddingLike.apply_eq_iff_eqᵖ {α = Matrix n m R}, ← ext_iffᵖ)
-        (iff_by refl)
+    pub decompose_prod_adjoint_symm_apply : (a : ↥ (self_adjoint A) × ↥ (skew_adjoint A))
+        → ⟦ LinearEquiv.symm decompose_prod_adjoint ⟧ a
+          ≡ ⟦ LinearMap.cast_self_adjoint (Submodule.subtype (self_adjoint-submodule R A)) ⟧ a.0
+            + ⟦ LinearMap.cast_skew_adjoint (Submodule.subtype (skew_adjoint-submodule R A)) ⟧ a.1
+    unfolding LinearEquiv.of_linear_map decompose_prod_adjoint
+    decompose_prod_adjoint_symm_apply a = refl
 
-pub mod Module where
-  pub mod End where
-    -- Intrinsic star operation for `(End R E) ˣ`.
-    instance abbrev pub Units-intrinsic_star {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
-        ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mE' : StarAddMonoid E⦄
-        ⦃smRE : StarModule R E⦄
-        → Star (WithConv ((End R E) ˣ))
-    Units-intrinsic_star = record {
-      star = λ f. record {
-        of_conv = record {
-          val = (star (WithConv.to_conv f.of_conv.val)).of_conv;
-          inv = (star (WithConv.to_conv (f.of_conv ⁻¹).val)).of_conv;
-          val_inv' =
-              unfold law in
-              rw (mul-eq-comp, ← Injective.eq_iffᵖ WithConv.to_conv-Injective,
-                  ← LinearMap.intrinsic_star-comp' f.of_conv.val (f.of_conv ⁻¹).val)
-                (in_eq (simp (Units.mul-inv f.of_conv, LinearMap.intrinsic_star-id)));
-          inv_val' =
-              unfold law in
-              rw (mul-eq-comp, ← Injective.eq_iffᵖ WithConv.to_conv-Injective,
-                  ← LinearMap.intrinsic_star-comp' (f.of_conv ⁻¹).val f.of_conv.val)
-                (in_eq (simp (Units.inv-mul f.of_conv, LinearMap.intrinsic_star-id)));
-        };
-      };
-    }
+    pub decompose_prod_adjoint_apply : (i : A)
+        → ⟦ decompose_prod_adjoint ⟧ i
+          ≡ (⟦ self_adjoint_part R {A = A} ⟧ i, ⟦ skew_adjoint_part R {A = A} ⟧ i)
+    unfolding LinearEquiv.of_linear_map decompose_prod_adjoint
+    decompose_prod_adjoint_apply i = refl
 
-    pub mod IsUnit where
-      mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃sR : Semiring R⦄
-          ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
-          ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄ where
-        pub intrinsic_star :
-            {f : WithConv (End R E)} (hf : Root.IsUnit f.of_conv) → Root.IsUnit (star f).of_conv
-        intrinsic_star hf = obtain (Root.IsUnit.unfold hf) λ u hu.
-            let this : Root.IsUnit (star (WithConv.to_conv u.val)).of_conv =
-              Units.is_unit (star (WithConv.to_conv u)).of_conv in
-            simp hu at this
+pub algebra_map-star_comm {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄
+    ⦃sA : Semiring A⦄ ⦃smA : StarMul A⦄ ⦃algRA : Algebra R A⦄ ⦃smRA : StarModule R A⦄ (r : R)
+    → ⟦ algebra_map R A ⟧ (star r) ≡ star (⟦ algebra_map R A ⟧ r)
+algebra_map-star_comm {R} {A} r = rw (Algebra.algebra_map-eq-smul-one (star r),
+    Algebra.algebra_map-eq-smul-one {R = R} {A = A} r, star-smul {R = R} {A = A} r 𝟙, star-one A)
 
-        pub intrinsic_star_iff :
-            {f : WithConv (End R E)} → Root.IsUnit (star f).of_conv ↔ Root.IsUnit f.of_conv
-        intrinsic_star_iff {f} =
-            (λ h. subst (λ g. Root.IsUnit (WithConv.of_conv g)) (star-star f) (intrinsic_star h),
-              intrinsic_star)
+pub mod IsSelfAdjoint where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub algebra_map {κ} :
+        (A : Type κ) ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃sA : Semiring A⦄
+        ⦃smA : StarMul A⦄ ⦃algRA : Algebra R A⦄ ⦃smRA : StarModule R A⦄ {r : R}
+        (hr : IsSelfAdjoint r)
+        → IsSelfAdjoint (⟦ Root.algebra_map R A ⟧ r)
+    unfolding IsSelfAdjointᵖ
+    algebra_map A {r} hr = in_eq (
+        sym (algebra_map-star_comm r)
+        ∙ ap (λ y. ⟦ mathlib.Algebra.Algebra.Defs.algebra_map R A ⟧ y) (star-eq hr))
 
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rR : CommRing R⦄
-        ⦃isR : InvolutiveStar R⦄ ⦃gV : AddCommGroup V⦄ ⦃mV : StarAddMonoid V⦄ ⦃modRV : Module R V⦄
-        ⦃smRV : StarModule R V⦄ (f : WithConv (End R V)) where
-      pub mem-eigenspace-intrinsic_star_iff : (α : R) (x : V)
-          → x ∈ eigenspace (star f).of_conv α ↔ star x ∈ eigenspace f.of_conv (star α)
-      unfolding DFunLike.coe
-      mem-eigenspace-intrinsic_star_iff α x = Iff.trans mem-eigenspace_iff (
-          Iff.trans star-eq_iff_star-eq (
-            Iff.trans (λ h. sym h ∙ star-smul α x, λ h. star-smul α x ∙ sym h)
-              (Iff.symm mem-eigenspace_iff)))
+    pub algebra_map_iff {κ} :
+        {A : Type κ} ⦃cA : Coded A⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄ ⦃sA : Semiring A⦄
+        ⦃smA : StarMul A⦄ ⦃algRA : Algebra R A⦄ ⦃smRA : StarModule R A⦄ {r : R}
+        (h : Injective ⟦ Root.algebra_map R A ⟧)
+        → IsSelfAdjoint (⟦ Root.algebra_map R A ⟧ r) ↔ IsSelfAdjoint r
+    unfolding IsSelfAdjointᵖ
+    algebra_map_iff {A} {r} h =
+        (λ hr. in_eq (Injective.unfold h (star r) r (algebra_map-star_comm r ∙ star-eq hr)),
+          algebra_map A)
 
-      pub spectrum-intrinsic_star : spectrum R (star f).of_conv ≡ star (spectrum R f.of_conv)
-      unfolding DFunLike.coe
-      spectrum-intrinsic_star = Set.ext λ x.
-          let A = Algebra.algebra_map-eq-smul-one in
-          let e =
-            ap (λ z. (star (WithConv.to_conv (z - f.of_conv))).of_conv) (A (star x))
-            ∙ LinearMap.ext (λ v'. simp (star-sub, star-smul {R = R} {A = V}, star-star) refl)
-            ∙ ap (λ z. z - (star f).of_conv) (sym (A x)) in
-          let K : mathlib.Prelude.Algebra.IsUnit (⟦ algebra_map R (End R V) ⟧ x - (star f).of_conv)
-              ↔ mathlib.Prelude.Algebra.IsUnit (⟦ algebra_map R (End R V) ⟧ (star x) - f.of_conv) =
-            rw (← e) Module.End.IsUnit.intrinsic_star_iff in
-          Iff.trans spectrum-mem_iff
-            (Iff.trans (Iff.not K) (Iff.symm (Iff.trans Set.mem-star spectrum-mem_iff)))
+pub mod IsIdempotentElem {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃smR : StarMul R⦄
+    {a : R} where
+  pub star_iff : IsIdempotentElem (Root.star a) ↔ IsIdempotentElem a
+  unfolding IsIdempotentElemᵖ
+  star_iff = (λ h. in_eq (star_inj.0 (rw (star-mul a a) (out_eq h))),
+      λ h. in_eq (rw (← star-mul a a, out_eq h) refl))
 
-  from End use Units-intrinsic_star as End-Units-intrinsic_star
-
-pub from Module.End use Units-intrinsic_star as Module-End-Units-intrinsic_star
+  pub star : IsIdempotentElem a → IsIdempotentElem (Root.star a)
+  star h = grind star_iff
 
 -- ── rulesets
-pub ruleset simps = (LinearMap.intrinsic_star-single, Pi.intrinsic_star-comul-CommSemiring,
-    LinearMap.intrinsic_star-id, IntrinsicStar.StarHomClass-is_self_adjoint,
-    Module.End.IsUnit.intrinsic_star_iff, LinearMap.intrinsic_star-to_span_singleton,
-    Module.End.spectrum-intrinsic_star, LinearMap.intrinsic_star_apply)
+pub ruleset simps = (star-Rat-smul, symm_star_linear_equiv, to_add_equiv-star_linear_equiv,
+    self_adjoint_part_apply_coe, skew_adjoint_part_apply_coe,
+    StarModule.decompose_prod_adjoint_symm_apply, skew_adjoint_part-comp-subtype-skew_adjoint,
+    algebra_map-star_comm, star-NnRat-smul, star-inv-nat_cast-smul, star_linear_equiv_apply,
+    star-inv-int_cast-smul, StarModule.decompose_prod_adjoint_apply, star-nat_cast-smul,
+    self_adjoint_part-comp-subtype-self_adjoint, self_adjoint_part-comp-subtype-skew_adjoint,
+    skew_adjoint_part-comp-subtype-self_adjoint, star-rat_cast-smul, star-int_cast-smul)

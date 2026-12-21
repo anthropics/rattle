@@ -1,149 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A private part of seplogic.Bi.Instance, which passes its names on. It stands apart since a module below seplogic.Bi.Instance needs it.
-from seplogic.Bi.Basic use
-    Entails-prop, SepProp, and-elim_l, and-elim_r, and_intro, exists_elim, exists_intro,
-    forall_elim, forall_intro, impl_elim, impl_intro, or-intro_l, or-intro_r, or_elim, pure_intro
-use seplogic.Bi.Basic.Entails
-from seplogic.Bi.Class use BiBase, BiBase-BiEntails
-from seplogic.Bi.Connectives use
-    emp-sep_elim, emp-sep_intro, sep_assoc, sep_comm, sep_mono, wand_elim, wand_intro
-use seplogic.Bi.Instance.Defs.SepPropCore as SepProp
-from seplogic.Bi.Persistently use
-    AtCore, persistently, persistently-and, persistently-emp, persistently_idem, persistently_mono
-from seplogic.Ra.Basic use Ra, core-op_self, to_pcs
-from seplogic.Ra.Pcs use Pcs, op-le_left
+-- seplogic.Bi.Lift — assertions of a smaller algebra read in a larger one
+mod Base
+mod Defs
+mod Lemmas
+pub mod Storable
+from collections.Part use Part
+from seplogic.Bi.Basic use SProp-set, SepProp
+pub from seplogic.Bi.Lift.Base use
+    Emb-le_of_le, Emb-mem-op-image, Pcs-op_regroup, UEmb-le-op_of_le-le, Ura-le_iff_exists
+unfoldable pub from seplogic.Bi.Lift.Base use Emb-LandsIn, Lifts, UEmb-LandsIn
+pub use seplogic.Bi.Lift.Defs.IsFactor
+unfoldable pub from seplogic.Bi.Lift.Defs.IsFactor use IsFactor
+pub use seplogic.Bi.Lift.Defs.Retract
+pub from seplogic.Bi.Lift.Defs.Retract use Retract
+pub use seplogic.Bi.Lift.Defs.SepProp
+pub use seplogic.Bi.Lift.Defs.StorableL as Storableˡ
+unfoldable pub from seplogic.Bi.Lift.Lemmas use Storableˡ
+from seplogic.Ra.Basic use Ra, to_pcs
+from seplogic.Ra.Constructions use Emb, UEmb
+use seplogic.Ra.Constructions.Emb
+use seplogic.Ra.Constructions.UEmb
+from seplogic.Ra.Pcs use Pcs, le
 from seplogic.Ra.Ura use Ura, to_ra
-from std.HLevel use Unit-prop
-from std.Logic use ∥∥₁_elim, ∥∥₁_map
+from std.Logic use ∥∥₁_map, ∥∥₁_prop
+from std.Path use ap, refl, ◌≡◌
 
-mod _ {ℓ} {M : Type ℓ} (𝓤 : Ura M) where
-  open 𝓤 use op as ◌·◌
+mod _ {ℓk ℓm} {K : Type ℓk} {M : Type ℓm} (◌·ᴷ◌ : K → K → Part {ℓk, ℓk} K) (εᴷ : K)
+    (◌·ᴹ◌ : M → M → Part {ℓm, ℓm} M) (εᴹ : M) where
+  pub Emb-LandsIn-refl : (υ : UEmb K M ◌·ᴷ◌ εᴷ ◌·ᴹ◌ εᴹ) → UEmb-LandsIn ◌·ᴷ◌ εᴷ ◌·ᴷ◌ εᴷ ◌·ᴹ◌ εᴹ υ υ
+  Emb-LandsIn-refl υ k = ∣ (k, refl) ∣₁
 
-  infixl 70 ◌·◌
-  abbrev 𝓡 : Ra M
-  𝓡 = to_ra 𝓤
+mod _ {ℓa ℓb ℓk ℓm} {A : Type ℓa} {B : Type ℓb} {K : Type ℓk} {M : Type ℓm}
+    (◌·ᴬ◌ : A → A → Part {ℓa, ℓa} A) (◌·ᴮ◌ : B → B → Part {ℓb, ℓb} B)
+    (◌·ᴷ◌ : K → K → Part {ℓk, ℓk} K) (εᴷ : K) (◌·ᴹ◌ : M → M → Part {ℓm, ℓm} M) (εᴹ : M) where
+  pub Emb-LandsIn-trans_left :
+      (υ : UEmb K M ◌·ᴷ◌ εᴷ ◌·ᴹ◌ εᴹ) (μ : Emb A B ◌·ᴬ◌ ◌·ᴮ◌) (F : Emb B M ◌·ᴮ◌ ◌·ᴹ◌)
+      → Emb-LandsIn ◌·ᴮ◌ ◌·ᴷ◌ εᴷ ◌·ᴹ◌ εᴹ F υ
+      → Emb-LandsIn ◌·ᴬ◌ ◌·ᴷ◌ εᴷ ◌·ᴹ◌ εᴹ (Emb.trans ◌·ᴬ◌ ◌·ᴮ◌ ◌·ᴹ◌ μ F) υ
+  Emb-LandsIn-trans_left υ μ F h a = h (μ.to_fun a)
 
-  abbrev 𝓟 : Pcs M
-  𝓟 = to_pcs 𝓡
+mod _ {ℓa ℓb ℓk ℓm} {A : Type ℓa} {B : Type ℓb} {K : Type ℓk} {M : Type ℓm}
+    (◌·ᴬ◌ : A → A → Part {ℓa, ℓa} A) (◌·ᴮ◌ : B → B → Part {ℓb, ℓb} B) (εᴮ : B)
+    (◌·ᴷ◌ : K → K → Part {ℓk, ℓk} K) (εᴷ : K) (◌·ᴹ◌ : M → M → Part {ℓm, ℓm} M) (εᴹ : M) where
+  pub Emb-LandsIn-trans_right :
+      (μ : Emb A B ◌·ᴬ◌ ◌·ᴮ◌) (κ : UEmb K B ◌·ᴷ◌ εᴷ ◌·ᴮ◌ εᴮ) (F : UEmb B M ◌·ᴮ◌ εᴮ ◌·ᴹ◌ εᴹ)
+      → Emb-LandsIn ◌·ᴬ◌ ◌·ᴷ◌ εᴷ ◌·ᴮ◌ εᴮ μ κ
+      → Emb-LandsIn ◌·ᴬ◌ ◌·ᴷ◌ εᴷ ◌·ᴹ◌ εᴹ
+          (Emb.trans ◌·ᴬ◌ ◌·ᴮ◌ ◌·ᴹ◌ μ F.to_emb)
+          (UEmb.trans ◌·ᴷ◌ εᴷ ◌·ᴮ◌ εᴮ ◌·ᴹ◌ εᴹ κ F)
+  unfolding UEmb.trans
+  Emb-LandsIn-trans_right μ κ F h a = ∥∥₁_map (h a) λ t. (t.0, ap F.to_emb.to_fun t.1)
 
-  abbrev SProp : Type _
-  SProp = SepProp M ◌·◌
+mod _ {ℓn ℓm} {N : Type ℓn} {M : Type (ℓn ⊔ ℓm)} (𝓤ᴺ : Ura N) (𝓤ᴹ : Ura M) where
+  open 𝓤ᴺ use op as ◌·ᴺ◌, one as εᴺ
+  open 𝓤ᴹ use op as ◌·ᴹ◌, one as εᴹ
 
-  AtCore-prop' : (P : SProp) (a : M) → IsProp (AtCore 𝓡 P a)
-  AtCore-prop' P a = (persistently 𝓡 P).holds_prop a
+  infixl 70 ◌·ᴺ◌ ◌·ᴹ◌
+  abbrev SPropᴺ : Type _
+  SPropᴺ = SepProp N ◌·ᴺ◌
 
-  abbrev BB : BiBase SProp
-  BB = SepProp.inst_bi_base 𝓡
+  abbrev SPropᴹ : Type _
+  SPropᴹ = SepProp M ◌·ᴹ◌
 
-  pub fld_Entails_prop : (P Q : SProp) → IsProp (BB.Entails P Q)
-  fld_Entails_prop = Entails-prop ◌·◌
+  mod _ (ι : UEmb N M ◌·ᴺ◌ εᴺ ◌·ᴹ◌ εᴹ) where
+    abbrev pub Storable : SPropᴹ → Type ((ℓn ⊔ ℓm) + 1)
+    Storable Q = ∥ ((P : SPropᴺ) × (SepProp.lift {ℓn, ℓm} 𝓤ᴺ 𝓤ᴹ ι P ≡ Q)) ∥₁
 
-  pub fld_Entails_refl : (P : SProp) → BB.Entails P P
-  fld_Entails_refl = Entails.refl ◌·◌
+    pub Storable-prop : (Q : SPropᴹ) → IsProp (Storable Q)
+    Storable-prop Q = ∥∥₁_prop
 
-  pub fld_Entails_trans : (P Q R : SProp) → BB.Entails P Q → BB.Entails Q R → BB.Entails P R
-  fld_Entails_trans = λ P Q R. Entails.trans ◌·◌ {P = P} {Q = Q} {R = R}
+mod _ {ℓ} {N M : Type ℓ} (𝓤ᴺ : Ura N) (𝓤ᴹ : Ura M) where
+  open 𝓤ᴺ use op as ◌·ᴺ◌, one as εᴺ
+  open 𝓤ᴹ use op as ◌·ᴹ◌, one as εᴹ
 
-  pub fld_pure_intro : (φ : Type ℓ) (φp : IsProp φ) (P : SProp) → φ → BB.Entails P (BB.pure φ φp)
-  fld_pure_intro = λ φ φp P. pure_intro ◌·◌ {φ = φ} {φprop = φp} {P = P}
+  infixl 70 ◌·ᴺ◌ ◌·ᴹ◌
+  𝓡ₘ' : Ra M
+  𝓡ₘ' = to_ra 𝓤ᴹ
 
-  pub fld_pure_elim' : (φ : Type ℓ) (φp : IsProp φ) (P : SProp)
-      → (φ → BB.Entails (BB.pure Unit Unit-prop) P)
-      → BB.Entails (BB.pure φ φp) P
-  fld_pure_elim' = λ φ φp P h. record { apply = λ a hφ. (h hφ).apply a tt }
+  𝓟ₙ' : Pcs N
+  𝓟ₙ' = to_pcs (to_ra 𝓤ᴺ)
 
-  pub fld_and_intro : (P Q R : SProp) → BB.Entails P Q → BB.Entails P R → BB.Entails P (BB.and Q R)
-  fld_and_intro = λ P Q R. and_intro ◌·◌ {P = P} {Q = Q} {R = R}
+  𝓟ₘ' : Pcs M
+  𝓟ₘ' = to_pcs (to_ra 𝓤ᴹ)
 
-  pub fld_and_elim_l : (P Q : SProp) → BB.Entails (BB.and P Q) P
-  fld_and_elim_l = λ P Q. and-elim_l ◌·◌ {P = P} Q
+  ◌≼ₘ'◌ : M → M → Type ℓ
+  a ≼ₘ' b = le ◌·ᴹ◌ a b
 
-  pub fld_and_elim_r : (P Q : SProp) → BB.Entails (BB.and P Q) Q
-  fld_and_elim_r = λ P Q. and-elim_r ◌·◌ P {Q = Q}
+  ◌≼ₙ'◌ : N → N → Type ℓ
+  a ≼ₙ' b = le ◌·ᴺ◌ a b
 
-  pub fld_or_intro_l : (P Q : SProp) → BB.Entails P (BB.or P Q)
-  fld_or_intro_l = λ P Q. or-intro_l ◌·◌ {P = P} Q
+  infix 50 ◌≼ₘ'◌ ◌≼ₙ'◌
+  abbrev SPropᴺ' : Type _
+  SPropᴺ' = SepProp N ◌·ᴺ◌
 
-  pub fld_or_intro_r : (P Q : SProp) → BB.Entails Q (BB.or P Q)
-  fld_or_intro_r = λ P Q. or-intro_r ◌·◌ P {Q = Q}
+  abbrev SPropᴹ' : Type _
+  SPropᴹ' = SepProp M ◌·ᴹ◌
 
-  pub fld_or_elim : (P Q R : SProp) → BB.Entails P R → BB.Entails Q R → BB.Entails (BB.or P Q) R
-  fld_or_elim = λ P Q R. or_elim ◌·◌ {P = P} {Q = Q} {R = R}
+  mod _ (ι : UEmb N M ◌·ᴺ◌ εᴺ ◌·ᴹ◌ εᴹ) where
+    abbrev liftˡ : SPropᴺ' → SPropᴹ'
+    liftˡ P = SepProp.lift {ℓ, ℓ} 𝓤ᴺ 𝓤ᴹ ι P
 
-  pub fld_imp_intro : (P Q R : SProp) → BB.Entails (BB.and P Q) R → BB.Entails P (BB.imp Q R)
-  fld_imp_intro = λ P Q R. impl_intro 𝓟 {P = P} Q {R = R}
+    pub Storableˡ-prop : (Q : SPropᴹ') → IsProp (Storableˡ 𝓤ᴺ 𝓤ᴹ ι Q)
+    Storableˡ-prop Q = SProp-set ◌·ᴹ◌ (liftˡ (SepProp.pull 𝓤ᴺ 𝓤ᴹ ι Q)) Q
 
-  pub fld_imp_elim : (P Q R : SProp) → BB.Entails P (BB.imp Q R) → BB.Entails (BB.and P Q) R
-  fld_imp_elim = λ P Q R. impl_elim 𝓟 {P = P} Q {R = R}
-
-  pub fld_forall_intro : (α : Type ℓ) (P : SProp) (Φ : α → SProp)
-      → ((x : α) → BB.Entails P (Φ x))
-      → BB.Entails P (BB.forall α Φ)
-  fld_forall_intro = λ α P Φ. forall_intro ◌·◌ {α = α} {P = P} {Φ = Φ}
-
-  pub fld_forall_elim : (α : Type ℓ) (Φ : α → SProp) (x : α) → BB.Entails (BB.forall α Φ) (Φ x)
-  fld_forall_elim = λ α Φ x. forall_elim ◌·◌ {α = α} Φ x
-
-  pub fld_exists_intro : (α : Type ℓ) (Φ : α → SProp) (x : α) → BB.Entails (Φ x) (BB.exists α Φ)
-  fld_exists_intro = λ α Φ x. exists_intro ◌·◌ {α = α} Φ x
-
-  pub fld_exists_elim : (α : Type ℓ) (Q : SProp) (Φ : α → SProp)
-      → ((x : α) → BB.Entails (Φ x) Q)
-      → BB.Entails (BB.exists α Φ) Q
-  fld_exists_elim = λ α Q Φ. exists_elim ◌·◌ {α = α} {Q = Q} Φ
-
-  pub fld_sep_mono : (P P' Q Q' : SProp)
-      → BB.Entails P P'
-      → BB.Entails Q Q'
-      → BB.Entails (BB.sep P Q) (BB.sep P' Q')
-  fld_sep_mono = λ P P' Q Q'. sep_mono 𝓟 {P = P} {P' = P'} {Q = Q} {Q' = Q'}
-
-  pub fld_sep_symm : (P Q : SProp) → BB.Entails (BB.sep P Q) (BB.sep Q P)
-  fld_sep_symm = λ P Q. sep_comm 𝓟 P Q
-
-  pub fld_sep_assoc_l : (P Q R : SProp) → BB.Entails (BB.sep (BB.sep P Q) R) (BB.sep P (BB.sep Q R))
-  fld_sep_assoc_l = λ P Q R. sep_assoc 𝓟 P Q R
-
-  pub fld_emp-sep : (P : SProp) → BiBase-BiEntails BB (BB.sep BB.emp P) P
-  fld_emp-sep = λ P. record { mp = emp-sep_elim 𝓟 {P = P}; mpr = emp-sep_intro 𝓤 {P = P} }
-
-  pub fld_wand_intro : (P Q R : SProp) → BB.Entails (BB.sep P Q) R → BB.Entails P (BB.wand Q R)
-  fld_wand_intro = λ P Q R. wand_intro 𝓟 {P = P} Q {R = R}
-
-  pub fld_wand_elim : (P Q R : SProp) → BB.Entails P (BB.wand Q R) → BB.Entails (BB.sep P Q) R
-  fld_wand_elim = λ P Q R. wand_elim 𝓟 {P = P} Q {R = R}
-
-  pub fld_persistently_mono :
-      (P Q : SProp) → BB.Entails P Q → BB.Entails (BB.persistently P) (BB.persistently Q)
-  fld_persistently_mono =
-      λ P Q h. record { apply = λ a k. (persistently_mono 𝓡 {P = P} {P' = Q} h).apply a k }
-
-  pub fld_persistently_idem_2 :
-      (P : SProp) → BB.Entails (BB.persistently P) (BB.persistently (BB.persistently P))
-  fld_persistently_idem_2 = λ P. persistently_idem 𝓡 P
-
-  pub fld_persistently-emp_2 : BB.Entails BB.emp (BB.persistently BB.emp)
-  fld_persistently-emp_2 = record { apply = λ a k. (persistently-emp 𝓤).1.apply a k }
-
-  pub fld_persistently_absorb_l :
-      (P Q : SProp) → BB.Entails (BB.sep (BB.persistently P) Q) (BB.persistently P)
-  fld_persistently_absorb_l = λ P Q. record {
-    apply = λ a k.
-        ∥∥₁_elim k (AtCore-prop' P a) λ s. (persistently 𝓡 P).mono s.0 a (op-le_left ◌·◌ s.2) s.3;
-  }
-
-  pub fld_persistently-and_l :
-      (P Q : SProp) → BB.Entails (BB.and (BB.persistently P) Q) (BB.sep P Q)
-  fld_persistently-and_l =
-      λ P Q. record { apply = λ a k. ∣ (k.0.0, a, core-op_self 𝓡 k.0.1, k.0.2, k.1) ∣₁ }
-
-  pub fld_persistently-and_2 : (P Q : SProp)
-      → BB.Entails (BB.and (BB.persistently P) (BB.persistently Q)) (BB.persistently (BB.and P Q))
-  fld_persistently-and_2 = λ P Q. record { apply = λ a k. (persistently-and 𝓡 P Q).1.apply a k }
-
-  pub fld_persistently_exists_1 : (α : Type ℓ) (Φ : α → SProp)
-      → BB.Entails (BB.persistently (BB.exists α Φ)) (BB.exists α λ (x : α). BB.persistently (Φ x))
-  fld_persistently_exists_1 =
-      λ α Φ. record { apply = λ a k. ∥∥₁_map k.2 λ t. (t.0, (k.0, k.1, t.1)) }
+-- ════════════════════════════════ Three algebras: lifting twice, storability along an embedding landing in another ════════════════════════════════
+-- N ≤ M ≤ K by levels (each join absorbing the previous); the lift vectors are written (the joins do not determine them)
+-- This section is declared in modules below this file: `SepProp`, `Storableˡ`, `Storable`.

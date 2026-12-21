@@ -1,769 +1,694 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whole functions in antt's own surface text, read by the model's reader and compiled by the whole
-//! crate: the texts by which section 4 was attacked (the specification's L/…), each with what it must
-//! give. A clause "holds" where its statement's two sides convert at open arguments.
+//! The equations, step by step (section 7); the opening in the equations (8.2).
+//!
+//! [`equations`] takes the equations that stand in Δ strictly left to right (7.0). Of the one in hand
+//! it asks the steps in one fixed order, and the first whose guard says yes acts:
+//!
+//! | step | rule | where |
+//! |---|---|---|
+//! | One element | 7.1 | `discharge` |
+//! | Record at an opened place | 7.2a, with 7.2 | `discharge` |
+//! | Refute: conflict, cycle | 7.4 | `refute` |
+//! | Field | 7.5, with 7.9 and 8.2 | `solve` |
+//! | Binder | 7.6, with 7.9 and 8.2 | `solve` |
+//! | Heads | 7.7 | `heads` |
+//! | Record by the sides | 7.2b, with 7.2 | `discharge` |
+//! | Stuck | 7.8 | here |
+//!
+//! **A guard's "no" passes to the next step; a premise's "no" is stuck** (7.0): the match is refused,
+//! and no later step and no other direction is tried. 7.11 argues for every pair of steps that the
+//! falling through is no choice; so a guard here asks exactly what its rule's guard names. Nothing is
+//! passed over, and nothing is asked again.
+//!
+//! **An equation at a record type is solved whole where it can be.** Record is one step, with one term and one change of state
+//! (7.2), under two guards: so Field and Binder are reached at a record type, and a variable there is solved by one J, whatever
+//! the number of the record's fields. It is taken apart only at an opened place; where each side is shut, and so can become no
+//! variable at any instance (2.3e); and where what was to live before the variable hangs past it at every instance, which is the
+//! one kind of "no" of a premise that passes on (7.5, 7.6).
+//!
+//! Each step that fires is made as a record of [`crate::deriv`] from the tokens of its premises, and
+//! changes the state by [`State::bind_again`]: what it binds again, Ξ, stands last (3.9, (iv)).
 
+use std::cell::Cell;
 use std::rc::Rc;
 
-use super::compile;
-use crate::judge;
-use crate::model::read::{Program, Serve};
-use crate::model::{M, Model};
-use crate::rec;
-use crate::text::Function;
-use crate::why::Ended;
+use crate::deriv::{Frame, Opening, OpeningParts, Outcome, Step};
+use crate::judge::{self, AllStay, Elements, Formed, Head, LivesBefore, MoreThanOne, Witnessed};
+use crate::sem::{
+    Ask, Asked, At, Bound, Client, Field, Hint, Lv, Premise, Rule, Segment, Sem, Side, SortOf,
+    Tele, TypeHead, Typed, Types, V, Var,
+};
+use crate::state::{
+    CaseInHand, Entry, EquationAt, FieldNow, NodeKind, Parts, Role, State, Variable,
+};
 
-/// Reads a text into the program, with this crate for the compiler. `Err` has the refusal's variant, or
-/// what the reader could not read.
-fn read(p: &mut Program, text: &str) -> Result<(), String> {
-    let serve: Serve = Rc::new(rec::serve::<Model>);
-    let mut compile = |m: &mut Model, f: &Function<M>| {
-        compile(m, f).map_err(|ended| match ended {
-            Ended::Refused(failed) => failed.into_parts().0.name().to_owned(),
-            Ended::Stopped(_) => "stopped".to_owned(),
-        })
-    };
-    let read = p.read(text, &serve, &mut compile);
-    // what the reader itself said of a body that it could not read, or of a call that was refused
-    match (read, p.m.said_outside.take(), p.m.refused_call.take()) {
-        (Err(_), _, Some(call)) => Err(format!("a call: {}", call.into_parts().0.name())),
-        (Err(_), Some(said), None) => Err(format!("a body: {said}")),
-        (read, _, _) => read,
+use crate::text::{FieldLabel, Form, Labels, PatStep};
+use crate::why::{
+    Arose, Ended, HeadKind, Invariant, Made, Near, Stuck, StuckAt, ValueKind, Why, WhyEntry,
+};
+
+mod discharge;
+mod heads;
+mod refute;
+mod solve;
+
+use solve::Said;
+
+#[cfg(test)]
+mod tests;
+
+/// Takes the equations that stand in Δ, left to right, strictly and at once (7.0): One element, Record
+/// at an opened place, Refute, Field, Binder, Heads, Record by the sides, Stuck. The new binders are made in the scope in which this
+/// is called, so the caller builds *rest* there. *Yes* gives the state with no equation left, with
+/// [`State::case`] taken down and the case's [`Role::Field`] entries reset to [`Role::Argument`];
+/// *refuted* gives the steps; *stuck* is a refusal (5.3, 7.8).
+pub fn equations<S: Sem>(s: &mut S, mut st: State<S::T>) -> Made<S, Outcome<S::T>> {
+    let mut steps = Vec::new();
+    let (mut goal_level, mut solved_whole) = (None, Vec::new());
+    while let Some(q) = st.equation_in_hand() {
+        let mut hand = InHand::new(&st, q, goal_level, solved_whole);
+        if let Went::Refuted = take(s, &mut st, &mut hand, &mut steps)? {
+            return Ok(Outcome::Refuted { steps });
+        }
+        check_the_state(s, &st, Rule::Lowering, hand.at)?;
+        goal_level = hand.known_goal_level.get();
+        solved_whole = hand.solved_whole;
     }
+    take_the_case_down(&mut st);
+    Ok(Outcome::Yes {
+        state: Box::new(st),
+        steps,
+    })
 }
 
-/// A program with these declarations.
-fn program(declarations: &str) -> Program {
-    let mut p = Program::new();
-    read(&mut p, declarations).expect("the declarations are read");
-    p
+/// ONE opening (8.1): the change of state and the record, for a tuple pattern in the tree (`slots`:
+/// the components get slots, as parts of x's) and for the equations (8.2, where no pattern is
+/// written, and x's slot only turns indirect).
+///
+/// The caller has asked what the text owes (that T's head form is a record type of the pattern's
+/// arity) and 15.2's premise, with x in hand and under the copy of ALL that is movable after x:
+/// nothing is left out of an opening. Here G is asked to be a Kan type (15.4). Then x leaves Δ; the
+/// components stand where x stood; everything goes through `[⟨c̄⟩/x]`; Ξ, every movable entry after
+/// x, is bound again and stands last. The components of an opened field are fields of the case in its
+/// stead, those of a reach's copy or of an index variable are what it was (3.7). No node is recorded.
+///
+/// The new binders are made in the scope in which this is called. `by` is the rule that opens, `at`
+/// the text on whose account it does.
+pub fn open<S: Sem>(
+    s: &mut S,
+    st: &mut State<S::T>,
+    x: Var<S>,
+    stays: AllStay<S::T>,
+    slots: bool,
+    by: Asked,
+    at: At<S>,
+) -> Made<S, Opening<S::T>> {
+    let level = goal_level(s, st, at, by.rule)?;
+    open_knowing(s, st, x, stays, slots, by, at, level)
 }
 
-/// The statements read so far that do not hold.
-fn failing(p: &Program) -> Vec<&str> {
-    let failing = p.statements.iter().filter(|(_, holds)| !holds);
-    failing.map(|(name, _)| name.as_str()).collect()
-}
+/// [`open`], G's level being known.
+fn open_knowing<S: Sem>(
+    s: &mut S,
+    st: &mut State<S::T>,
+    x: Var<S>,
+    stays: AllStay<S::T>,
+    slots: bool,
+    by: Asked,
+    at: At<S>,
+    goal_level: Lv<S>,
+) -> Made<S, Opening<S::T>> {
+    let position = st.position(x).expect("x is live (3.4)");
+    let opened = st
+        .variable(x)
+        .expect("what is opened is a variable")
+        .clone();
+    let ty = Typed::a_type(opened.bound.ty);
+    // Whoever opens x has asked that its type is a record type (8.1; 8.2: x has a component).
+    let asked = Asked::new(by.rule, Premise::TypeHead);
+    let no_record = |s: &mut S| st.broken(s, Invariant::Telescope, at);
+    let Formed::Record { fields, tele, .. } = st.formed(s, ty.value, asked, at, no_record)?.0
+    else {
+        return Err(no_record(s).into());
+    };
+    let components = components(s, &opened, &fields, &tele);
+    let components = st.asked(components, s, by, &[ty], at)?;
+    let bounds: Vec<Bound<S::T>> = components.iter().map(|c| c.bound).collect();
+    let values: Vec<V<S>> = bounds.iter().map(|c| c.value).collect();
+    let tuple = s.tuple(ty.value, &values);
 
-const NAT: &str = "
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data Fin : ℕ → Type 0 where
-  fz : (n : ℕ) → Fin (suc n)
-  fs : (n : ℕ) → Fin n → Fin (suc n)
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)
-data D : ℕ → Type 0 where
-  c0 : (m : ℕ) → D m
-  c : (m : ℕ) → D m → D m
-data E : ℕ → ℕ → Type 0 where
-  e : (k : ℕ) → E k k
-  e2 : (a b : ℕ) → E a b → E a b
-";
-
-#[test]
-fn a_call_in_a_body_moves_the_column_and_the_verdict() {
-    // 4.3; L/F1a. With the call: `ind` on column 3 with a reach; in `c`, n° ≔ m; n's patterns go to m's
-    // slot by row 5; column 2 is taken.
-    let mut p = program(NAT);
-    let with_the_call = "
-f : (n : ℕ) → (b : Fin n) → D n → ℕ
-f n b (c0 m) = zero
-f (suc n) (fz k) (c m r) = f (suc n) (fz k) r
-f (suc n) (fs k i) (c m r) = zero
-cl-0 : (n : ℕ) (b : Fin n) → Id ℕ (f n b (c0 n)) zero
-cl-0 n b = refl
-cl-1 : (n : ℕ) (r : D (suc n)) → Id ℕ (f (suc n) (fz n) (c (suc n) r)) (f (suc n) (fz n) r)
-cl-1 n r = refl
-cl-2 : (n : ℕ) (i : Fin n) (r : D (suc n)) → Id ℕ (f (suc n) (fs n i) (c (suc n) r)) zero
-cl-2 n i r = refl
-";
-    assert_eq!(read(&mut p, with_the_call), Ok(()));
-    assert!(
-        p.statements.len() == 3 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
-    // L/F1b. With `zero` for the call there is no node: m ≔ n, column 1 is taken, and its case `zero`
-    // has no clause.
-    let without = "
-g : (n : ℕ) → (b : Fin n) → D n → ℕ
-g n b (c0 m) = zero
-g (suc n) (fz k) (c m r) = zero
-g (suc n) (fs k i) (c m r) = zero
-";
-    assert_eq!(read(&mut p, without), Err("MissingCase".to_owned()));
-}
-
-#[test]
-fn one_set_of_clauses_in_two_orders_gives_terms_that_convert() {
-    // L/O3, L/O4, L/O34: `rec` on the last column at the root, so n° ≔ ȳ; beneath the split at `e`, k's
-    // slot and m's slot both hold ȳ, which has no slot of its own.
-    let mut p = program(
-        "
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data E2 : ℕ → ℕ → Type 0 where
-  e : (k : ℕ) → E2 k k
-  e' : (a b : ℕ) → E2 a b
-data L : ℕ → Type 0 where
-  l0 : L zero
-  l1 : (k : ℕ) → L k → L (suc k)
-",
-    );
-    let two_orders = "
-f : (n m x : ℕ) → E2 n m → L n → ℕ
-f n m zero (e (suc k)) (l1 j v) = f j j zero (e j) v
-f n m zero (e zero) l0 = zero
-f n (suc c) (suc b) (e k) (l1 j v) = zero
-f n zero (suc b) (e k) l0 = zero
-f n m x (e' a b) v = zero
-g : (n m x : ℕ) → E2 n m → L n → ℕ
-g n (suc c) (suc b) (e k) (l1 j v) = zero
-g n zero (suc b) (e k) l0 = zero
-g n m zero (e (suc k)) (l1 j v) = g j j zero (e j) v
-g n m zero (e zero) l0 = zero
-g n m x (e' a b) v = zero
-cl-0 : (j : ℕ) (v : L j) → Id ℕ (f (suc j) (suc j) zero (e (suc j)) (l1 j v)) (f j j zero (e j) v)
-cl-0 j v = refl
-cl-2 : (j b : ℕ) (v : L j) → Id ℕ (f (suc j) (suc j) (suc b) (e (suc j)) (l1 j v)) zero
-cl-2 j b v = refl
-same : (n m x : ℕ) (t : E2 n m) (v : L n) → Id ℕ (f n m x t v) (g n m x t v)
-same n m x t v = refl
-";
-    assert_eq!(read(&mut p, two_orders), Ok(()));
-    assert!(
-        p.statements.len() == 3 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
-}
-
-const HL: &str = "
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data ⊤ : Type 0 where
-  tt : ⊤
-data Fin : ℕ → Type 0 where
-  fz : (n : ℕ) → Fin (suc n)
-  fs : (n : ℕ) → Fin n → Fin (suc n)
-the : (A : Type 0) → A → A
-the A x = x
-HL : ℕ → Type 0
-HL n = elim n as (λ _. Type 0) [ zero ↦ ⊤ | suc (k → h) ↦ ℕ × h ]
-";
-
-#[test]
-fn a_family_of_types_by_clauses() {
-    // L/hl3's own HL: clauses at the goal `Type 0`, with a call in a body
-    let mut p = program(HL);
-    let by_clauses = "
-HL' : ℕ → Type 0
-HL' zero = ⊤
-HL' (suc n) = ℕ × HL' n
-";
-    assert_eq!(read(&mut p, by_clauses), Ok(()));
-}
-
-#[test]
-fn a_tuple_at_a_type_with_no_head_form_is_refused_and_its_two_remedies_are_admitted() {
-    // 4.5. Column 2 is the leftmost that qualifies by the text, and its type `HL n` has no head form.
-    let mut p = program(HL);
-    let get = "
-get : (n : ℕ) → HL n → Fin n → ℕ
-get n (x , xs) (fz k) = x
-get n (x , xs) (fs k i) = get k xs i
-";
-    assert_eq!(read(&mut p, get), Err("ExpectedRecord".to_owned()));
-    // The column that shows n stands first.
-    let exchanged = "
-get' : (n : ℕ) → Fin n → HL n → ℕ
-get' n (fz k) (x , xs) = x
-get' n (fs k i) (x , xs) = get' k i xs
-cl-1 : (k x : ℕ) (xs : HL k) → Id ℕ (get' (suc k) (fz k) (x , xs)) x
-cl-1 k x xs = refl
-cl-2 : (k x : ℕ) (xs : HL k) (i : Fin k) → Id ℕ (get' (suc k) (fs k i) (x , xs)) (get' k i xs)
-cl-2 k x xs i = refl
-false : (k x : ℕ) (xs : HL k) → Id ℕ (get' (suc k) (fz k) (x , xs)) k
-false k x xs = refl
-";
-    assert_eq!(read(&mut p, exchanged), Ok(()));
-    assert_eq!(failing(&p), ["false"]);
-    // Or n is matched, with an absurd clause at zero.
-    let matched = "
-get'' : (n : ℕ) → HL n → Fin n → ℕ
-get'' zero h i = elim i [ ]
-get'' (suc n) (x , xs) (fz k) = x
-get'' (suc n) (x , xs) (fs k i) = get'' n xs i
-cl-1'' : (k x : ℕ) (xs : HL k) → Id ℕ (get'' (suc k) (x , xs) (fz k)) x
-cl-1'' k x xs = refl
-cl-2'' : (k x : ℕ) (xs : HL k) (i : Fin k) → Id ℕ (get'' (suc k) (x , xs) (fs k i)) (get'' k xs i)
-cl-2'' k x xs i = refl
-";
-    assert_eq!(read(&mut p, matched), Ok(()));
-    assert_eq!(failing(&p), ["false"]);
-}
-
-#[test]
-fn patterns_that_row_5_sends_on() {
-    // L/R5, with the constructors' implicit fields written. r8 and r11 are rightly refused.
-    let admitted = [
-        "
-r1 : (n : ℕ) → D n → ℕ
-r1 n (c0 zero) = zero
-r1 n (c0 (suc k)) = k
-r1 n (c m r) = r1 m r
-r1-1 : (k : ℕ) → Id ℕ (r1 (suc k) (c0 (suc k))) k
-r1-1 k = refl
-r1-2 : (m : ℕ) (r : D m) → Id ℕ (r1 m (c m r)) (r1 m r)
-r1-2 m r = refl
-",
-        "
-r2 : (n : ℕ) → D n → ℕ
-r2 zero (c0 zero) = zero
-r2 (suc a) (c0 (suc b)) = b
-r2 n (c m r) = zero
-r2-1 : (b : ℕ) → Id ℕ (r2 (suc b) (c0 (suc b))) b
-r2-1 b = refl
-",
-        "
-r3 : (n : ℕ) → D n → ℕ
-r3 zero (c zero r) = r3 zero r
-r3 (suc a) (c (suc b) r) = r3 (suc a) r
-r3 n (c0 m) = m
-r3-1 : (a : ℕ) (r : D (suc a)) → Id ℕ (r3 (suc a) (c (suc a) r)) (r3 (suc a) r)
-r3-1 a r = refl
-",
-        "
-r4 : (n : ℕ) → Fin n → D n → ℕ
-r4 n i (c0 zero) = elim i [ ]
-r4 n i (c0 (suc k)) = k
-r4 n i (c m r) = zero
-r4-1 : (k : ℕ) (i : Fin (suc k)) → Id ℕ (r4 (suc k) i (c0 (suc k))) k
-r4-1 k i = refl
-",
-        "
-r6 : (a b : ℕ) → E a b → ℕ
-r6 a b (e zero) = zero
-r6 a b (e (suc k)) = k
-r6 a b (e2 a2 b2 t) = zero
-r6-1 : (k : ℕ) → Id ℕ (r6 (suc k) (suc k) (e (suc k))) k
-r6-1 k = refl
-",
-        "
-r7 : (a b : ℕ) → E a b → ℕ
-r7 (suc x) (suc y) (e k) = x
-r7 zero zero (e k) = zero
-r7 a b (e2 a2 b2 t) = zero
-r7-0 : (x : ℕ) → Id ℕ (r7 (suc x) (suc x) (e (suc x))) x
-r7-0 x = refl
-",
-        "
-r10 : (a b : ℕ) → E a b → Fin a → ℕ
-r10 a b (e k) (fz j) = k
-r10 a b (e k) (fs j i) = k
-r10 zero b (e2 a2 b2 t) i = elim i [ ]
-r10 (suc a) b (e2 a2 b2 t) i = zero
-r10-0 : (j : ℕ) → Id ℕ (r10 (suc j) (suc j) (e (suc j)) (fz j)) (suc j)
-r10-0 j = refl
-",
-    ];
-    for text in admitted {
-        let mut p = program(NAT);
-        assert_eq!(read(&mut p, text), Ok(()), "{text}");
-        assert!(
-            !p.statements.is_empty() && failing(&p).is_empty(),
-            "{text} {:?}",
-            failing(&p)
+    put_the_witnesses_of_what_stays(s, st, at, &stays, by.rule)?;
+    if let (Role::Field { position, path }, Some(case)) = (&opened.role, &mut st.case)
+        && let (field, []) = case.fields[*position].reach_mut(path)
+    {
+        let spared = matches!(field, FieldNow::Spared(_));
+        let part = |c: &Bound<S::T>| match spared {
+            true => FieldNow::Spared(c.var),
+            false => FieldNow::Unsolved(c.var),
+        };
+        *field = FieldNow::Opened(
+            fields
+                .iter()
+                .copied()
+                .zip(bounds.iter().map(part))
+                .collect(),
         );
     }
-    let refused = [
-        "
-r8 : (n : ℕ) → Vec ℕ n → D n → ℕ
-r8 n v (c0 zero) = zero
-r8 n nil (c0 (suc k)) = k
-r8 n (cons j x t) (c0 (suc k)) = x
-r8 n v (c m r) = zero
-",
-        "
-r11 : (a b : ℕ) → E a b → ℕ
-r11 (suc x) y (e zero) = x
-r11 zero y (e k) = zero
-r11 a b (e2 a2 b2 t) = zero
-",
-    ];
-    for text in refused {
-        let mut p = program(NAT);
-        assert_eq!(read(&mut p, text), Err("Unreachable".to_owned()), "{text}");
+    let slot = st.label.slot_of(x);
+    let xi = st.movable_after(position, &[]);
+    st.leaves_before(x, &Vec::from_iter(bounds.iter().map(|c| c.var)));
+    let goal = st.goal;
+    let again = st.bind_again(s, vec![(x, tuple)], &[x], &xi, by);
+    let again = st.asked(again, s, by, &[ty], at)?;
+    // In a statement nothing leaves, and "binders for the fields are appended" (13.4, 6): they stand after all that
+    // stood, the dead x among it, and in front of the copies that the opening has just made.
+    let position = match st.nothing_leaves() {
+        true => st.delta.len() - again.new.len(),
+        false => position,
+    };
+    st.insert(
+        position,
+        components.into_iter().map(Entry::Variable).collect(),
+    );
+    if let (true, Some(slot)) = (slots, slot) {
+        let parts = bounds
+            .iter()
+            .map(|c| (st.label).add_whole(c.value, Some(c.ty), Some(c.var), false))
+            .collect();
+        st.label.row_mut(slot).parts = Parts::Tuple(parts, labels(s, &fields, at));
+    }
+    Ok(Opening::new(
+        stays,
+        OpeningParts {
+            x: opened.bound,
+            fields,
+            components: bounds,
+            frame: Frame {
+                xi: again.old,
+                goal,
+                goal_level,
+            },
+            rebound: again.new,
+        },
+    ))
+}
+
+/// The labels of a record type's fields, read on account of the text `at`; a tuple's, if they are the places in order (8.1).
+pub(crate) fn labels<S: Sem>(s: &S, fields: &[Field<S>], at: At<S>) -> Labels<S::T> {
+    let all = || (fields.iter().enumerate()).map(|(k, f)| s.label_of(*f, k));
+    match all().enumerate().all(|(k, it)| it == FieldLabel::Place(k)) {
+        true => Labels::places(),
+        false => all().map(|label| (label, at)).collect(),
     }
 }
 
-#[test]
-fn the_worked_example_of_section_4() {
-    let mut p = program(NAT);
-    let lookup = "
-lookup : (A : Type 0) (n : ℕ) → Vec A n → Fin n → A
-lookup A n (cons m x xs) (fz k) = x
-lookup A n (cons m x xs) (fs k i) = lookup A m xs i
-";
-    assert_eq!(read(&mut p, lookup), Err("MissingCase".to_owned()));
-    let with_the_absurd_clause = "
-lookup' : (A : Type 0) (n : ℕ) → Vec A n → Fin n → A
-lookup' A n nil i = elim i [ ]
-lookup' A n (cons m x xs) (fz k) = x
-lookup' A n (cons m x xs) (fs k i) = lookup' A m xs i
-cl-1 : (A : Type 0) (m : ℕ) (x : A) (xs : Vec A m) → Id A (lookup' A (suc m) (cons m x xs) (fz m)) x
-cl-1 A m x xs = refl
-cl-2 : (A : Type 0) (m : ℕ) (x : A) (xs : Vec A m) (i : Fin m) → Id A (lookup' A (suc m) (cons m x xs) (fs m i)) (lookup' A m xs i)
-cl-2 A m x xs i = refl
-";
-    assert_eq!(read(&mut p, with_the_absurd_clause), Ok(()));
-    assert!(
-        p.statements.len() == 2 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
+/// c̄: a fresh variable for each field, at its type over the earlier ones.
+fn components<S: Sem>(
+    s: &mut S,
+    opened: &Variable<S::T>,
+    fields: &[Field<S>],
+    tele: &Tele<S::T>,
+) -> Ask<Vec<Variable<S::T>>> {
+    let mut components: Vec<Variable<S::T>> = Vec::new();
+    for (k, f) in fields.iter().enumerate() {
+        let earlier: Vec<V<S>> = components.iter().map(|c| c.bound.value).collect();
+        let ty = s.tele_type(tele, &earlier)?;
+        let role = match &opened.role {
+            Role::Field { position, path } => Role::Field {
+                position: *position,
+                path: path.iter().chain([f]).copied().collect(),
+            },
+            role @ (Role::Copy { .. } | Role::Index { .. }) => role.clone(),
+            _ => Role::Component,
+        };
+        components.push(Variable {
+            sort: s.sort(ty)?,
+            bound: Bound::fresh(s, ty, Hint::Component(*f)),
+            role,
+            place: (opened.place.as_ref()).map(|p| p.then(PatStep::Tuple(k, s.label_of(*f, k)))),
+        });
+    }
+    Ok(components)
 }
 
-#[test]
-fn row_6_a_constructor_pattern_at_a_component_opens_the_variable() {
-    // `a ≔ p.0` by Field; the patterns on a meet a component of the live p: p is opened as a node of the
-    // tree, the patterns go to the component's slot, and it is split.
-    let mut p = program(NAT);
-    let text = "
-data At : ℕ → ℕ → Type 0 where
-  atp : (a b : ℕ) → At a b
-ap4 : (p : ℕ × ℕ) → At (p.0) (p.1) → ℕ
-ap4 p (atp zero b) = b
-ap4 p (atp (suc a) b) = a
-cl-0 : (b : ℕ) → Id ℕ (ap4 (zero , b) (atp zero b)) b
-cl-0 b = refl
-cl-1 : (a b : ℕ) → Id ℕ (ap4 (suc a , b) (atp (suc a) b)) a
-cl-1 a b = refl
-";
-    assert_eq!(read(&mut p, text), Ok(()));
-    assert!(
-        p.statements.len() == 2 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
+/// What came of the equation in hand, if it was not stuck.
+enum Went {
+    /// A step has acted, and the first equation that now stands in Δ is in hand.
+    On,
+    /// Refute has closed the case.
+    Refuted,
 }
 
-#[test]
-fn law_2_at_a_tuple_pattern_whose_slot_becomes_a_live_variable_at_the_instance() {
-    // 4.7's run text L2-law: t n z (c (p , r)) fz = p at W (h a z), a in Γ. At the base the field's value
-    // `h a z` is no variable; at a := zero it IS z. Row 1 opens nothing at either, so the later
-    // `n ≔ zero` binds (z) at both, and the base's term at the instance converts with the instance's.
-    let mut p = program(
-        "
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data W : (ℕ × ℕ) → Type 0 where
-  c : (w : ℕ × ℕ) → W w
-data Fz : ℕ → Type 0 where
-  fz : Fz zero
-h : ℕ → (ℕ × ℕ) → (ℕ × ℕ)
-h a p = elim a as (λ _. ℕ × ℕ) [ zero ↦ p | suc (k → hk) ↦ (p.1 , p.0) ]
-",
-    );
-    let text = "
-ti : (n : ℕ) (z : ℕ × ℕ) → W (h zero z) → Fz n → ℕ
-ti n z (c (p , r)) fz = p
-ti-cl : (z : ℕ × ℕ) → Id ℕ (ti zero z (c z) fz) (z.0)
-ti-cl z = refl
-mod _ (a : ℕ) where
-  tb : (n : ℕ) (z : ℕ × ℕ) → W (h a z) → Fz n → ℕ
-  tb n z (c (p , r)) fz = p
-  tb-cl : (z : ℕ × ℕ) → Id ℕ (tb zero z (c (h a z)) fz) ((h a z).0)
-  tb-cl z = refl
-";
-    assert_eq!(read(&mut p, text), Ok(()));
-    assert!(
-        p.statements.len() == 2 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
-    let (base, instance) = (p.value("tb").unwrap(), p.value("ti").unwrap());
-    let (a, zero) = (p.outer("a").unwrap(), p.term("zero", None).unwrap());
-    let ty = p
-        .functions
-        .iter()
-        .find(|(name, _)| name == "ti")
-        .unwrap()
-        .1
-        .ty;
-    let Ok(at_sigma) = p.m.instance(base, &[(a, zero)]) else {
-        panic!("stopped")
+/// 7.0's order, asked of the equation in hand.
+fn take<S: Sem>(
+    s: &mut S,
+    st: &mut State<S::T>,
+    hand: &mut InHand<S>,
+    steps: &mut Vec<Step<S::T>>,
+) -> Made<S, Went> {
+    let ty = hand.q.equation.ty;
+    // T's head form picks among the steps, and nothing is split, opened or recursed on at T: at none the equation goes
+    // on to the steps that read a side (2.2's named exception).
+    let by = Asked::new(Rule::OneElement, Premise::TypeHead);
+    let head = judge::type_head_or_none(s, ty);
+    let (head, elements) = st.asked(head, s, by, &[Typed::a_type(ty)], hand.at)?;
+    hand.at_a_record = discharge::has_fields(&head);
+    // 2.6 is not asked at a data type or a universe: it goes without η at an empty type, neither has another, and 7.11 relies on
+    // 7.1's never firing there.
+    let more_than_one = match elements {
+        Elements::MoreThanOne(more) => more,
+        Elements::NotAsked(of) => match discharge::one_element(s, st, hand, of)? {
+            Ok(step) => {
+                steps.push(step);
+                return Ok(Went::On);
+            }
+            Err(more) => more,
+        },
     };
-    let Ok(law) = judge::converts(&mut p.m, at_sigma, instance, ty) else {
-        panic!("stopped")
+    // 7.2a; and the rest of a longer record, whose parent chose. Neither side is read.
+    if let Some(by) = discharge::apart_by_its_place(st, &hand.q, &head) {
+        steps.push(discharge::record(s, st, hand, &head, by)?);
+        return Ok(Went::On);
+    }
+    // T has more than one element, so a side's head form may be asked (2.3).
+    let mut sides = Sides::unasked(more_than_one);
+    if let Some(step) = refute::refute(s, st, hand, &head, &mut sides)? {
+        steps.push(step);
+        return Ok(Went::Refuted);
+    }
+    let said = match solve::field(s, st, hand, &mut sides, steps)? {
+        Said::No => solve::binder(s, st, hand, &mut sides, steps)?,
+        said => said,
     };
-    assert!(law.is_ok());
+    match said {
+        Said::No => {}
+        Said::Solved => return Ok(Went::On),
+        Said::Apart(by) => {
+            // Where an opening has gone before, it has bound q again, and T's head form is read anew, at the new telescope.
+            let head = match hand.opening {
+                Some(_) => {
+                    let asked = Asked::new(Rule::Record, Premise::TypeHead);
+                    let ty = Typed::a_type(hand.q.equation.ty);
+                    let anew = judge::type_head_or_none(s, ty.value);
+                    st.asked(anew, s, asked, &[ty], hand.at)?.0
+                }
+                None => head,
+            };
+            steps.push(discharge::record(s, st, hand, &head, by)?);
+            return Ok(Went::On);
+        }
+    }
+    if let Some(step) = heads::heads(s, st, hand, &head, &mut sides)? {
+        steps.push(step);
+        return Ok(Went::On);
+    }
+    // 7.2b. At a record type its no is stuck.
+    if let Some(by) = discharge::apart_by_the_sides(s, st, hand, &head, &mut sides)? {
+        steps.push(discharge::record(s, st, hand, &head, by)?);
+        return Ok(Went::On);
+    }
+    Err(no_step(s, st, hand, &head, &mut sides)?)
 }
 
-#[test]
-fn what_the_text_owes_at_a_tuple_and_at_a_split() {
-    let refusals = [
-        // L/tup, p1 has a flat type of three parts; here the arity differs the other way
-        ("p3 : (ℕ × ℕ) → ℕ\np3 (a , b , c) = c\n", "TupleArity"),
-        ("p5 : ℕ → ℕ\np5 (a , b) = a\n", "ExpectedRecord"),
-        ("p6 : (ℕ × ℕ) → ℕ\np6 zero = zero\n", "NotData"),
-        // L/tup, q2
-        (
-            "q2 : ℕ → ℕ\nq2 zero = zero\nq2 (suc a b) = a\n",
-            "ConstructorArity",
-        ),
-        // L/d2, a4
-        ("a4 : ℕ → ℕ\na4 x = zero\na4 y = zero\n", "Overlap"),
-        (
-            "n1 : ℕ → ℕ\nn1 zero = zero\nn1 (a , b) = zero\n",
-            "NotExactSplit",
-        ),
-        (
-            "n2 : ℕ → ℕ\nn2 zero = zero\nn2 (suc n) = n\nn2 x = x\n",
-            "CoversNothing",
-        ),
-        ("m1 : ℕ → ℕ\nm1 zero = zero\n", "MissingCase"),
-    ];
-    for (text, refusal) in refusals {
-        let mut p = program(NAT);
-        assert_eq!(read(&mut p, text), Err(refusal.to_owned()), "{text}");
+/// When no equation is left the case is no longer in hand, and its fields "are variables like any
+/// other" (3.7). A hypothesis, a `Below` argument, a reach's copy and an index variable keep their
+/// roles: sections 11 and 12 read them beneath the case.
+fn take_the_case_down<T: Types>(st: &mut State<T>) {
+    st.case = None;
+    for entry in &mut st.delta {
+        if let Entry::Variable(v) = entry
+            && let Role::Field { .. } = v.role
+        {
+            v.role = Role::Argument;
+        }
     }
 }
 
-#[test]
-fn law_2_where_a_slot_further_left_becomes_the_variable_that_row_5_seeks_a_slot_for() {
-    // `rec` on the last column, so m° ≔ ȳ, which has no slot of its own. In the case `c`: n° ≔ g k, then
-    // k ≔ ȳ. So n's slot holds `g ȳ`, and m's and k's hold ȳ. The patterns on k go to ȳ by row 5. At
-    // g := λ x. x, n's slot IS ȳ too. Were ȳ given the leftmost slot that holds it, it would stand after
-    // b's column at the base and before it at the instance, and the two trees would split in two orders.
-    let mut p = program(
-        "
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
-data E (g : ℕ → ℕ) : ℕ → ℕ → Type 0 where
-  c : (k : ℕ) → E g (g k) k
-  c' : (a b : ℕ) → E g a b
-data L : ℕ → Type 0 where
-  l0 : L zero
-  l1 : (k : ℕ) → L k → L (suc k)
-idn : ℕ → ℕ
-idn x = x
-",
-    );
-    let text = "
-fi : (n : ℕ) (b : Bool) (m : ℕ) → E idn n m → L m → ℕ
-fi n true m (c (suc j)) (l1 i v) = fi (idn i) true i (c i) v
-fi n true m (c zero) l0 = zero
-fi n false m (c (suc j)) (l1 i v) = i
-fi n false m (c zero) l0 = zero
-fi n b m (c' x y) v = zero
-mod _ (g : ℕ → ℕ) where
-  fb : (n : ℕ) (b : Bool) (m : ℕ) → E g n m → L m → ℕ
-  fb n true m (c (suc j)) (l1 i v) = fb (g i) true i (c i) v
-  fb n true m (c zero) l0 = zero
-  fb n false m (c (suc j)) (l1 i v) = i
-  fb n false m (c zero) l0 = zero
-  fb n b m (c' x y) v = zero
-  cl-0 : (i : ℕ) (v : L i) → Id ℕ (fb (g (suc i)) true (suc i) (c (suc i)) (l1 i v)) (fb (g i) true i (c i) v)
-  cl-0 i v = refl
-  cl-2 : (i : ℕ) (v : L i) → Id ℕ (fb (g (suc i)) false (suc i) (c (suc i)) (l1 i v)) i
-  cl-2 i v = refl
-";
-    assert_eq!(read(&mut p, text), Ok(()));
-    assert!(
-        p.statements.len() == 2 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
-    let (base, instance) = (p.value("fb").unwrap(), p.value("fi").unwrap());
-    let (g, idn) = (p.outer("g").unwrap(), p.value("idn").unwrap());
-    let ty = p
-        .functions
+// ---------------------------------------------------------------------------------------------
+// What every step has in hand
+// ---------------------------------------------------------------------------------------------
+
+/// How a part of the equations ends, if not with what it was to make.
+type EndedOf<S> = Ended<<S as Sem>::T, <S as Sem>::Here>;
+
+/// The equation in hand (7.0), with what a refusal tells of it (7.8).
+struct InHand<S: Sem> {
+    /// q, its sides, T and its place. An opening (8.2) binds q again, and then this is read anew.
+    q: EquationAt<S::T>,
+    /// The span of the split, or of the recursion node, that put the equation.
+    at: At<S>,
+    /// The component's path, from the moment when 8.2 is at work: a refusal then says that it arose
+    /// at an opening (8, "What it refuses").
+    opening: Option<Vec<Field<S>>>,
+    /// T's head form is a record type with one field or more; false until it has been asked. (An opening puts `⟨c̄⟩` for p in T,
+    /// and a head form is kept.)
+    at_a_record: bool,
+    /// The variables at record types that this run's equations have solved whole so far, each as it stood when it was solved.
+    /// It decides nothing: a refusal tells it, for its advice.
+    solved_whole: Vec<WhyEntry<S::T>>,
+    /// G's level, once a step of this case has asked for it.
+    known_goal_level: Cell<Option<Lv<S>>>,
+}
+
+impl<S: Sem> InHand<S> {
+    fn new(
+        st: &State<S::T>,
+        q: EquationAt<S::T>,
+        goal_level: Option<Lv<S>>,
+        solved_whole: Vec<WhyEntry<S::T>>,
+    ) -> InHand<S> {
+        let at = match case_of(st, &q) {
+            Some(case) => case.at,
+            None => st.node(q.equation.put_by).at,
+        };
+        InHand {
+            q,
+            at,
+            opening: None,
+            at_a_record: false,
+            solved_whole,
+            known_goal_level: Cell::new(goal_level),
+        }
+    }
+
+    /// G's level, from the free [`goal_level`], kept once it is known. The steps change G by
+    /// substitution alone, and no substitution changes a sort (15.1): so it is asked at most once in
+    /// each run of [`equations`], by the first step that comes to this premise.
+    fn goal_level(&self, s: &mut S, st: &State<S::T>, rule: Rule) -> Made<S, Lv<S>> {
+        if let Some(level) = self.known_goal_level.get() {
+            return Ok(level);
+        }
+        let level = goal_level(s, st, self.at, rule)?;
+        self.known_goal_level.set(Some(level));
+        Ok(level)
+    }
+
+    /// q's own binder.
+    fn var(&self) -> Var<S> {
+        self.q.q.var
+    }
+
+    /// A side of the equation, at T: T is homogeneous once the equation is in hand (7.0).
+    fn side(&self, side: Side) -> Typed<V<S>> {
+        let value = match side {
+            Side::Target => self.q.equation.target.value,
+            Side::Scrutinee => self.q.equation.scrutinee.value,
+        };
+        Typed {
+            value,
+            ty: self.q.equation.ty,
+        }
+    }
+}
+
+/// The case in hand, if the equation is one of its own, or a part of one (3.7). A recursion node's
+/// equations have none (11.7).
+fn case_of<'a, T: Types>(st: &'a State<T>, q: &EquationAt<T>) -> Option<&'a CaseInHand<T>> {
+    st.case
+        .as_ref()
+        .filter(|case| case.node == q.equation.put_by)
+}
+
+/// Whether a `rec` node has put the equation, or that of which it is a part (11.7).
+fn put_by_a_rec_node<T: Types>(st: &State<T>, q: &EquationAt<T>) -> bool {
+    matches!(st.node(q.equation.put_by).kind, NodeKind::Rec(_))
+}
+
+/// The two sides' head forms (2.3), each asked when a guard first names it, and once.
+struct Sides<T: Types> {
+    /// T, which has more than one element.
+    at: MoreThanOne<T>,
+    target: Option<Rc<Head<T>>>,
+    scrutinee: Option<Rc<Head<T>>>,
+}
+
+impl<T: Types> Sides<T> {
+    fn unasked(at: MoreThanOne<T>) -> Sides<T> {
+        Sides {
+            at,
+            target: None,
+            scrutinee: None,
+        }
+    }
+
+    /// The head form of a side; `rule` is the step whose guard asks.
+    fn head<S: Sem<T = T>>(
+        &mut self,
+        s: &mut S,
+        st: &State<T>,
+        hand: &InHand<S>,
+        side: Side,
+        rule: Rule,
+    ) -> Made<S, Rc<Head<T>>> {
+        let known = match side {
+            Side::Target => &mut self.target,
+            Side::Scrutinee => &mut self.scrutinee,
+        };
+        if let Some(head) = known {
+            return Ok(head.clone());
+        }
+        let value = hand.side(side);
+        let head = judge::value_head(s, value.value, &self.at);
+        let by = Asked::new(rule, Premise::ValueHead);
+        let head = Rc::new(st.asked(head, s, by, &[value], hand.at)?);
+        *known = Some(head.clone());
+        Ok(head)
+    }
+}
+
+/// 7.8: the match is refused. `chosen` is w or f, if one was chosen.
+fn stuck<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    hand: &InHand<S>,
+    chosen: Option<Var<S>>,
+    at: StuckAt<S::T>,
+) -> EndedOf<S> {
+    let arose = if let Some(path) = &hand.opening {
+        Arose::Opening(path.clone())
+    } else if put_by_a_rec_node(st, &hand.q) {
+        Arose::RecNode
+    } else {
+        match st.label.form {
+            Form::Clauses => Arose::Split,
+            Form::LocalElim => Arose::LocalElim,
+            Form::Statement => Arose::Statement,
+        }
+    };
+    let why = Why::Stuck(Box::new(Stuck {
+        equation: hand.q.equation.clone(),
+        constructor: case_of(st, &hand.q).map(|case| case.declared.cons[case.con].con),
+        split: hand.at,
+        arose,
+        chosen: chosen.map(|x| st.told_of(x)),
+        at_a_record: hand.at_a_record,
+        solved_whole: hand.solved_whole.clone(),
+        at,
+    }));
+    st.refused(s, why, hand.at).into()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Premises that every step shares
+// ---------------------------------------------------------------------------------------------
+
+/// "G is a Kan type" (15.4), a premise of every step; its level goes into the step's motive (9.5).
+fn goal_level<S: Sem>(s: &mut S, st: &State<S::T>, at: At<S>, rule: Rule) -> Made<S, Lv<S>> {
+    let by = Asked::new(rule, Premise::GoalSort);
+    let sort = match st.goal_sort_of_a_statement() {
+        Some(sort) => Ok(sort),
+        None => s.sort(st.goal),
+    };
+    match st.asked(sort, s, by, &[Typed::a_type(st.goal)], at)? {
+        SortOf::Kan(level) => Ok(level),
+        SortOf::Pretype => {
+            let why = Why::GoalIsAPretype {
+                goal: st.goal,
+                node: by,
+            };
+            Err(st.refused(s, why, at).into())
+        }
+    }
+}
+
+/// What a step with q in hand binds again, and what its copy takes (7.0, 6.3): Ξ is every movable
+/// entry after q; ρ_q copies q and Ξ.
+fn after_the_equation<S: Sem>(st: &State<S::T>, hand: &InHand<S>) -> (Vec<Var<S>>, Segment<S::T>) {
+    let position = st.position(hand.var()).expect("q is live (3.4)");
+    let xi = st.movable_after(position, &[]);
+    (xi, st.copy_from(hand.var(), None, &[]))
+}
+
+/// 15.2's premise: the type of every variable that stays after the variable in hand lives before it.
+/// It is asked before a step's own premises (7.0). A "no" is stuck.
+fn what_stays<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    hand: &InHand<S>,
+    in_hand: Var<S>,
+    rule: Rule,
+    from: &Segment<S::T>,
+    chosen: Option<Var<S>>,
+) -> Made<S, AllStay<S::T>> {
+    let by = Asked::new(rule, Premise::Stays);
+    let answer = judge::what_stays(s, st, in_hand, by, from);
+    match st.asked(answer, s, by, &[], hand.at)? {
+        Ok(all) => Ok(all),
+        Err((entry, no)) => {
+            let at = StuckAt::Stays {
+                entry: st.told_of(entry.var),
+                not_before: Box::new(no.told(st)),
+            };
+            Err(stuck(s, st, hand, chosen, at))
+        }
+    }
+}
+
+/// The witness's second and third clients (17.3): the type of an entry that keeps its place, while
+/// what it may still spell leaves Δ or is bound again, is put in the state as its witness (15.2). It
+/// is run once the step's premises have all said yes, and decides nothing (17.2).
+pub(crate) fn put_the_witnesses<S: Sem>(
+    s: &mut S,
+    st: &mut State<S::T>,
+    at: At<S>,
+    entries: &[Var<S>],
+    yeses: &[LivesBefore<S::T>],
+    client: Client,
+    rule: Rule,
+) -> Made<S, Vec<Witnessed<S::T>>> {
+    debug_assert!(entries.len() == yeses.len());
+    // In a statement there is no witness: every name that a value can spell is bound in Λ (13.4, 8).
+    if st.nothing_leaves() {
+        let as_they_stand = yeses.iter().cloned();
+        return Ok(as_they_stand
+            .map(|yes| judge::as_it_stands(st, yes))
+            .collect());
+    }
+    let by = Asked::new(rule, Premise::Witness);
+    let mut all = Vec::new();
+    for (x, yes) in entries.iter().zip(yeses) {
+        let of = Typed::a_type(yes.subject().ty());
+        let witnessed = judge::witness(s, yes.clone(), client);
+        let witnessed = match st.asked(witnessed, s, by, &[of], at)? {
+            Ok(witnessed) => witnessed,
+            Err(fault) => return Err(st.refused(s, Why::Internal(fault), at).into()),
+        };
+        let position = st
+            .position(*x)
+            .expect("the entry keeps its place (6.3, 15.2)");
+        if let Entry::Variable(v) = &mut st.delta[position] {
+            v.bound.ty = witnessed.witness();
+        }
+        all.push(witnessed);
+    }
+    Ok(all)
+}
+
+/// [`put_the_witnesses`] for all that stays after the variable in hand.
+pub(crate) fn put_the_witnesses_of_what_stays<S: Sem>(
+    s: &mut S,
+    st: &mut State<S::T>,
+    at: At<S>,
+    stays: &AllStay<S::T>,
+    rule: Rule,
+) -> Made<S, ()> {
+    let position = st
+        .position(stays.before())
+        .expect("the variable in hand is live (3.4)");
+    let entries: Vec<Var<S>> = st
+        .variables_that_stay_after(position)
         .iter()
-        .find(|(name, _)| name == "fi")
-        .unwrap()
-        .1
-        .ty;
-    let Ok(at_sigma) = p.m.instance(base, &[(g, idn)]) else {
-        panic!("stopped")
+        .map(|b| b.var)
+        .collect();
+    put_the_witnesses(s, st, at, &entries, stays.yeses(), Client::Stays, rule)?;
+    Ok(())
+}
+
+/// 3.9: "A debug build checks (i) to (iii) after every step": after a step of section 7, and after the change of state
+/// at a case's start and at a `rec` node. `rule` is whose change it was.
+pub(crate) fn check_the_state<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    rule: Rule,
+    at: At<S>,
+) -> Made<S, ()> {
+    if cfg!(debug_assertions) {
+        let by = Asked::new(rule, Premise::Invariant);
+        let checked = st.check(s);
+        if let Err(fault) = st.asked(checked, s, by, &[], at)? {
+            return Err(st.refused(s, Why::Internal(fault), at).into());
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// 7.8: no step's guard said yes
+// ---------------------------------------------------------------------------------------------
+
+fn no_step<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    hand: &InHand<S>,
+    head: &TypeHead<S::T>,
+    sides: &mut Sides<S::T>,
+) -> Made<S, EndedOf<S>> {
+    // Binder's guard has asked both.
+    let target = sides.head(s, st, hand, Side::Target, Rule::Heads)?;
+    let scrutinee = sides.head(s, st, hand, Side::Scrutinee, Rule::Heads)?;
+    // What is near is for the words, and is sought in the second run alone (18.2, 18.3).
+    let near = if s.seeking() {
+        what_is_near(s, st, hand, head, &sides.at, &target, &scrutinee)?
+    } else {
+        None
     };
-    let Ok(law) = judge::converts(&mut p.m, at_sigma, instance, ty) else {
-        panic!("stopped")
+    let at = StuckAt::NoStep {
+        ty_head: HeadKind::from(head),
+        target_head: ValueKind::from(&*target),
+        scrutinee_head: ValueKind::from(&*scrutinee),
+        near,
     };
-    assert!(law.is_ok());
+    Ok(stuck(s, st, hand, None, at))
 }
 
-#[test]
-fn a_tuple_and_a_constructor_on_one_slot_lose_no_clause() {
-    // In the case `c3`, m ≔ n, and the first clause's `zero` goes by row 5 to n's slot, at which that
-    // clause wrote a tuple. The other clauses fill every case, so nothing else would notice.
-    let mut p = program(NAT);
-    let text = "
-data D3 : ℕ → Type 0 where
-  c3 : (m : ℕ) → D3 m
-  c4 : (m : ℕ) → D3 m
-f : (n : ℕ) → D3 n → ℕ
-f (a , b) (c3 zero) = zero
-f zero (c3 m) = zero
-f (suc k) (c3 m) = k
-f n (c4 m) = m
-";
-    assert_eq!(read(&mut p, text), Err("ExpectedRecord".to_owned()));
-}
-
-#[test]
-fn a_name_beside_a_tuple_reads_the_record() {
-    // 8.1: "one that writes a name or a blank there has blanks at them, and its name's slot reads ⟨c̄⟩"
-    let mut p = program(NAT);
-    let text = "
-g : (ℕ × ℕ) → ℕ → (ℕ × ℕ)
-g q zero = q
-g (a , b) (suc k) = (b , a)
-cl-0 : (q : ℕ × ℕ) → Id (ℕ × ℕ) (g q zero) q
-cl-0 q = refl
-cl-1 : (a b k : ℕ) → Id (ℕ × ℕ) (g (a , b) (suc k)) (b , a)
-cl-1 a b k = refl
-";
-    assert_eq!(read(&mut p, text), Ok(()));
-    assert!(
-        p.statements.len() == 2 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
-}
-
-#[test]
-fn row_6_holds_at_an_open_variable() {
-    let mut p = program(NAT);
-    let text = "
-data E1 : ℕ → Type 0 where
-  c1 : (m : ℕ) → E1 m
-f : (z : ℕ × ℕ) → E1 (z.0) → ℕ
-f z (c1 zero) = zero
-f z (c1 (suc k)) = k
-cl-0 : (b : ℕ) → Id ℕ (f (zero , b) (c1 zero)) zero
-cl-0 b = refl
-cl-1 : (k b : ℕ) → Id ℕ (f (suc k , b) (c1 (suc k))) k
-cl-1 k b = refl
-";
-    assert_eq!(read(&mut p, text), Ok(()));
-    assert!(
-        p.statements.len() == 2 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
-}
-
-#[test]
-fn the_cycles_search_passes_over_another_live_variable() {
-    // 7.4. In `t ≃ nd u t` the field u stands after t, so it does not live before t; it IS a live variable other than
-    // t, and is passed over; the next field IS t.
-    let mut p = program(NAT);
-    let by_an_argument = "
-data ⊥ : Type 0 where
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
-data T : Type 0 where
-  lf : T
-  nd : T → T → T
-ne : (t u : T) → Eq T t (nd u t) → ⊥
-ne t u w = elim w [ ]
-";
-    assert_eq!(read(&mut p, by_an_argument), Ok(()));
-    // Where the other variable is the constructor's own field, no order of the arguments would help.
-    let by_a_field = "
-data Sub : T → T → Type 0 where
-  sub : (x y : T) → Sub x (nd y x)
-ne' : (t : T) → Sub t t → ⊥
-ne' t s = elim s [ ]
-";
-    assert_eq!(read(&mut p, by_a_field), Ok(()));
-    // A field that is none of the kinds still ends the search.
-    let stuck = "
-ne'' : (g : T → T) (t : T) → Eq T t (nd (g t) t) → ⊥
-ne'' g t w = elim w [ ]
-";
-    assert!(matches!(read(&mut p, stuck), Err(why) if why.starts_with("Stuck.")));
-}
-
-#[test]
-fn a_column_at_which_no_call_can_descend_is_not_asked_for_its_type() {
-    // 11.3, 1 before 3. At column 2 the call's text is a proper part of the pattern at no X (`λ x. x` against `suc q`;
-    // `pt n` against `zero`), so the column is no candidate, and that its type has no head form at the root refuses
-    // nothing. The recursion is on column 3.
-    let mut p = program(NAT);
-    let by_a_field = "
-T : ℕ → Type 0
-T zero = ℕ → ℕ
-T (suc n) = ℕ
-data P : Type 0 where
-  mk : (n : ℕ) → T n → P
-pn : P → ℕ
-pn (mk n g) = n
-f : (p : P) → T (pn p) → ℕ → ℕ
-f (mk zero g) q zero = zero
-f (mk zero g) q (suc k) = zero
-f (mk (suc a) y) zero zero = zero
-f (mk (suc a) y) (suc q) zero = zero
-f (mk (suc a) y) zero (suc k) = zero
-f (mk (suc a) y) (suc q) (suc k) = f (mk zero (λ x. x)) (λ x. x) k
-cl-6 : (a y q k : ℕ) → Id ℕ (f (mk (suc a) y) (suc q) (suc k)) (f (mk zero (λ x. x)) (λ x. x) k)
-cl-6 a y q k = refl
-";
-    assert_eq!(read(&mut p, by_a_field), Ok(()));
-    let by_the_first_column = "
-pt : (n : ℕ) → T (suc n)
-pt n = zero
-g : (n : ℕ) → T n → ℕ → ℕ
-g zero h k = zero
-g (suc n) zero zero = zero
-g (suc n) zero (suc k) = g (suc n) (pt n) k
-g (suc n) (suc y) k = zero
-cl-3 : (n k : ℕ) → Id ℕ (g (suc n) zero (suc k)) (g (suc n) (pt n) k)
-cl-3 n k = refl
-";
-    assert_eq!(read(&mut p, by_the_first_column), Ok(()));
-    assert!(
-        p.statements.len() == 2 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
-    // A column at which the call does descend by the text is asked, and is refused.
-    let asked = "
-h : (n : ℕ) → T n → ℕ
-h zero g = zero
-h (suc n) zero = zero
-h (suc n) (suc y) = h (suc n) y
-";
-    assert_eq!(read(&mut p, asked), Err("NotData".to_owned()));
-}
-
-#[test]
-fn columns_whose_types_a_later_column_would_show() {
-    // f2 has a tuple in every clause, of another arity in each case; f3 a constructor in every clause. Column 2
-    // qualifies by the text and has no head form: refused. With the column that shows n first: admitted.
-    let mut p = program(NAT);
-    let families = "
-U : ℕ → Type 0
-U n = elim n as (λ _. Type 0) [ zero ↦ ℕ × ℕ | suc (k → h) ↦ ℕ × ℕ × ℕ ]
-W : ℕ → Type 0
-W n = elim n as (λ _. Type 0) [ zero ↦ ℕ | suc (k → h) ↦ ℕ ]
-";
-    assert_eq!(read(&mut p, families), Ok(()));
-    let f2 = "
-f2 : (n : ℕ) → U n → Vec ℕ n → ℕ
-f2 n (a , b) nil = a
-f2 n (a , b , d) (cons k y t) = d
-";
-    assert_eq!(read(&mut p, f2), Err("ExpectedRecord".to_owned()));
-    let f3 = "
-f3 : (n : ℕ) → W n → Vec ℕ n → ℕ
-f3 n zero nil = zero
-f3 n (suc x) nil = x
-f3 n zero (cons k y t) = y
-f3 n (suc x) (cons k y t) = x
-";
-    assert_eq!(read(&mut p, f3), Err("NotData".to_owned()));
-    let exchanged = "
-f2' : (n : ℕ) → Vec ℕ n → U n → ℕ
-f2' n nil (a , b) = a
-f2' n (cons k y t) (a , b , d) = d
-f2-0 : (a b : ℕ) → Id ℕ (f2' zero nil (a , b)) a
-f2-0 a b = refl
-f2-1 : (a b d k y : ℕ) (t : Vec ℕ k) → Id ℕ (f2' (suc k) (cons k y t) (a , b , d)) d
-f2-1 a b d k y t = refl
-f3' : (n : ℕ) → Vec ℕ n → W n → ℕ
-f3' n nil zero = zero
-f3' n nil (suc x) = x
-f3' n (cons k y t) zero = y
-f3' n (cons k y t) (suc x) = x
-f3-1 : (x : ℕ) → Id ℕ (f3' zero nil (suc x)) x
-f3-1 x = refl
-f3-2 : (k y : ℕ) (t : Vec ℕ k) → Id ℕ (f3' (suc k) (cons k y t) zero) y
-f3-2 k y t = refl
-";
-    assert_eq!(read(&mut p, exchanged), Ok(()));
-    assert!(
-        p.statements.len() == 4 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
-}
-
-#[test]
-fn absurd_clauses() {
-    let mut p = program(NAT);
-    // L/d2, a3: m ≔ x leaves x's slot direct: an absurd split of x, both of whose cases are refuted.
-    // L/R5, r9: the one case of `Id ℕ n (suc n)` is refuted by a cycle. (The column at `One` is for the
-    // reader's sake, which takes a definition whose one clause has variables alone for a λ.)
-    let admitted = "
-data G : Fin zero → Type 0 where
-  g0 : (x : Fin zero) → G x
-a3 : (x : Fin zero) → G x → ℕ
-a3 x (g0 m) = elim x [ ]
-data One : Type 0 where
-  one : One
-r9 : One → (n : ℕ) → Id ℕ n (suc n) → ℕ
-r9 one n q = elim q [ ]
-";
-    assert_eq!(read(&mut p, admitted), Ok(()));
-    // every case of an absurd split must be refuted
-    let missing = "
-b1 : One → (n : ℕ) → Fin n → ℕ
-b1 one n i = elim i [ ]
-";
-    assert_eq!(read(&mut p, missing), Err("MissingCase".to_owned()));
-}
-
-#[test]
-fn a_tuple_at_a_type_with_no_head_form_is_refused_at_a_direct_slot_and_at_an_indirect_one() {
-    let mut p = program(HL);
-    // 4.5: k's slot is direct.
-    let direct = "
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
-w : (n : ℕ) (h k : HL n) → Eq (HL n) h k → ℕ
-w n h (x , xs) rfl = x
-";
-    assert_eq!(read(&mut p, direct), Err("ExpectedRecord".to_owned()));
-    // 4.7: the field h is solved by k, so its slot is indirect, and holds k : HL n.
-    let indirect = "
-data P (n : ℕ) : HL n → Type 0 where
-  mk : (h : HL n) → P n h
-v : (n : ℕ) (k : HL n) → P n k → ℕ
-v n k (mk (x , xs)) = x
-";
-    assert_eq!(read(&mut p, indirect), Err("ExpectedRecord".to_owned()));
-    // With n shown first both are admitted, and it does not matter on which of the two variables that `rfl` makes one
-    // the author writes the tuple.
-    let shown = "
-f : (n : ℕ) → Fin n → (h k : HL n) → Eq (HL n) h k → ℕ
-f n (fz j) (x , xs) k rfl = x
-f n (fs j i) (x , xs) k rfl = x
-g : (n : ℕ) → Fin n → (h k : HL n) → Eq (HL n) h k → ℕ
-g n (fz j) h (x , xs) rfl = x
-g n (fs j i) h (x , xs) rfl = x
-cl-0 : (j x : ℕ) (xs : HL j) → Id ℕ (f (suc j) (fz j) (x , xs) (x , xs) rfl) x
-cl-0 j x xs = refl
-cl-0' : (j x : ℕ) (xs : HL j) → Id ℕ (g (suc j) (fz j) (x , xs) (x , xs) rfl) x
-cl-0' j x xs = refl
-";
-    assert_eq!(read(&mut p, shown), Ok(()));
-    assert!(
-        p.statements.len() == 2 && failing(&p).is_empty(),
-        "{:?}",
-        failing(&p)
-    );
+/// 18.3's `Near`, at `NoStep`: a head constructor on each side where the guards of 7.4 and 7.7 are
+/// closed by the declaration; sides that convert (7.10); a cycle at no live variable of Δ (7.4).
+fn what_is_near<S: Sem>(
+    s: &mut S,
+    st: &State<S::T>,
+    hand: &InHand<S>,
+    head: &TypeHead<S::T>,
+    more_than_one: &MoreThanOne<S::T>,
+    target: &Head<S::T>,
+    scrutinee: &Head<S::T>,
+) -> Made<S, Option<Near>> {
+    let by = Asked::new(Rule::Heads, Premise::Guard);
+    let (v, u) = (hand.side(Side::Target), hand.side(Side::Scrutinee));
+    if let TypeHead::Data { sort, .. } = head
+        && let (Head::Con { .. }, Head::Con { .. }) = (target, scrutinee)
+    {
+        let declared = s.declared(*sort, hand.at);
+        let declared = st.asked(declared, s, by, &[], hand.at)?;
+        if declared.paths_in_the_signature {
+            return Ok(Some(Near::HeadsAtPathConstructors));
+        }
+        if declared.indices > 0 {
+            return Ok(Some(Near::HeadsAtAnIndexedFamily));
+        }
+    }
+    let same = judge::converts(s, v.value, u.value, v.ty);
+    if st.asked(same, s, by, &[v, u], hand.at)?.is_ok() {
+        return Ok(Some(Near::TheSidesConvert));
+    }
+    const LAYERS: usize = 8;
+    let within = match (target, scrutinee) {
+        (Head::Con { fields, .. }, _) => refute::holds(s, fields, u, more_than_one, LAYERS),
+        (_, Head::Con { fields, .. }) => refute::holds(s, fields, v, more_than_one, LAYERS),
+        _ => Ok(false),
+    };
+    Ok(st
+        .asked(within, s, by, &[v, u], hand.at)?
+        .then_some(Near::ACycleAtNoLiveVariable))
 }

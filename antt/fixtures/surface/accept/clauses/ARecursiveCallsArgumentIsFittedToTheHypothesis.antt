@@ -1,11 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The call `f (dbl m) k (pt (dbl m)) nil` varies the first, third and fourth arguments, with `m` a blank that `e` decides as `suc zero` after the
--- call. The recursion is on `k`, the second argument; its reach starts at `n` (matches §11.3, §11.5), and the call is typed as an ordinary
--- application of `f` (§9.7). Guards against a refusal as `NotStructural`, and against a
--- hypothesis applied to a term at a type that the term lacks, on which the evaluator broke. With `m` decided as `zero`:
--- ARecursiveCallsArgumentIsFittedToTheHypothesisTwin.
+-- ARecursiveCallsArgumentIsFittedToTheHypothesis with `m` decided as `zero`. `F (dbl ?m) ≟ F zero` then holds, and the argument is let through.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -35,5 +31,5 @@ abbrev «use» : (n : ℕ) → F n → ℕ
 
 abbrev f : (n : ℕ) → ℕ → (x : F n) → Vec ℕ («use» n x) → ℕ
 f zero zero x v = zero
-f zero (suc k) x v = let m : ℕ = _ in let r : ℕ = f (dbl m) k (pt (dbl m)) nil in let e : Eq ℕ m (suc zero) = rfl in r
+f zero (suc k) x v = let m : ℕ = _ in let r : ℕ = f (dbl m) k (pt (dbl m)) nil in let e : Eq ℕ m zero = rfl in r
 f (suc n) k x v = zero

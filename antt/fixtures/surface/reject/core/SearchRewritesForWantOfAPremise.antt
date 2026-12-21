@@ -1,9 +1,8 @@
 -- expect: reject [NoProofFound] claim
--- message: `back-if` fits a part of the goal, and was not applied there: no proof was found of its premise `Ok s`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `search` rewrites by an equation only where it proves the equation's premises, and a refusal names the premise that was wanted.
--- twin: accept/core/SearchRewrites.antt; its `by-a-hypothesis`; broken: the hypothesis `Ok s` is gone
+-- `search` rewrites goals and not hypotheses: the goal holds nothing to rewrite.
+-- twin: accept/core/SearchRewrites.antt; its `no-path`; broken: what wants rewriting stands in a hypothesis
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -30,5 +29,5 @@ back-if : (s : St) → Ok s → Path St (back s) s
 unfolding back
 back-if s o = λ _. s
 
-claim : (s : St) → Path ℕ (back s).x s.x
-claim s = search back-if
+claim : (P : ℕ → Type 0) (m : ℕ) → P (back (record { x = zero; k = m })).x → P zero
+claim P m h = search back-is

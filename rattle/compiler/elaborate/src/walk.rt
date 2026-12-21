@@ -1,529 +1,318 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Turning a typed tree into drafts: one for the function, and one for each closure in it.
-//!
-//! `reference/src/Elaboration/Temporaries.antt` says how long temporaries live.
+//! A call's arguments. A `&mut` that the source left implicit is only reserved in its turn, and
+//! borrowed after the others, so that they can read the place, as in `v.push(v.len())`.
 
-ghost { from Rattle.elaborate.specs.Internal.Balance use IsPlain };
-ghost { from Rattle.elaborate.specs.Internal.Ends use run_end };
-ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, OwesClose, Settles };
-ghost { from Rattle.elaborate.specs.Internal.Trees use Agree };
+ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, OwesValues, Settles };
 ghost {
   from Rattle.elaborate.specs.Internal.Walking use
-    CanGo, GoesOn, Has, HasCleanups, HasExpr, HasNothingOpen, HasOp, HasOperands, HasRvalue, HasTy,
-    HasTys, HasValue, HasValues, IsReady, Keeps, depth_of, scope_count, sizes
+    CanDeliver, Has, HasCallee, HasExpr, HasReservation, HasReservations, HasValue, IsReady, Keeps
 };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Quantifiers use All };
 
-mod arguments;
-mod array_patterns;
-mod assignments;
-mod bindings;
-mod boxes;
-mod calls;
-mod control;
-mod effects;
-mod exprs;
-mod functions;
-pub(crate) mod guards;
-mod lets;
-mod matches;
-mod nested;
-mod operations;
-mod orderings;
-mod paths;
-mod patterns;
-mod places;
-mod raw_writes;
-mod shuffles;
-pub(crate) mod slice_patterns;
-mod slices;
-mod splits;
-mod task;
-mod tasks;
-mod turns;
-mod variants;
-
-use crate::Error;
-use crate::context::Context;
-use crate::draft::{Cleanup, Depth, Draft, ScopeId};
-use crate::op::{List, Name, Op, Rvalue, Value};
-use crate::place::{Local, Place, Use};
+use crate::op::{Callee, Name, Op, Rvalue, Value};
+use crate::place::{Origin, Place, Step};
+use crate::walk::task::Task;
+use crate::walk::tasks::{Tasks, then};
+use crate::walk::{Delivery, Need, Walk};
+use crate::{Error, Flaw};
 use base::Span;
-pub(crate) use places::Need;
-use std::collections::HashSet;
-use task::Task;
-use tasks::{Tasks, then};
-use typeck::{ClosedTree, Expr, Pattern};
-use types::Ty;
+use typeck::{Expr, ExprKind};
+use types::{Access, Head, LangItem};
 
-/// Up to this many operands are each looked for among the cleanups.
-const FEW_OPERANDS: usize = 8;
-
-/// Where a value goes. A `()` goes nowhere.
-pub(crate) type Destination = Option<Place>;
-
-/// An expression, where its value goes, and the name for its statement's goals.
 #[derive(Clone, Copy)]
-pub(crate) struct Delivery {
-    destination: Destination,
-    expr: Expr,
-    name: Name,
+struct Reservation {
+    place: Place,
+    /// Whether it is what a slice or a `dyn` pointer points to.
+    is_wide: bool,
+    /// Keeps the place reserved while it is in use.
+    holder: Place,
+    argument: Place,
+    /// Of the statement that reserves it.
+    position: usize,
 }
 
-/// How control leaves the open statements before their ends.
-#[derive(Clone, Copy)]
-pub(crate) enum Way {
-    Exit(Depth),
-    Return(Value),
-    /// The coroutine is dropped at an `await`.
-    Cancel,
-}
-
-/// The function or closure that is being drafted.
+/// What the earlier arguments of a call leave for the later ones.
 #[derive(Drop)]
-pub(crate) struct Open {
-    draft: Draft,
-    /// The values that the pattern being bound has taken apart. Only their payloads can be moved.
-    unpacked: Vec<Place>,
-    /// Those that a `name @` will take, once its pattern is bound.
-    named: Vec<Place>,
-    /// Those of guards that are written once for each alternative.
-    shared_lets: Vec<Pattern>,
-    /// What is added, wrapping, to a capture's offset to give its place in the order.
-    shift: u32,
-    /// Nothing jumps out past this depth, where a `finally` block starts.
-    floor: Depth,
-    is_async: bool,
-    /// Whether an `async` closure's future changes or takes what only one call can give it.
-    lends: bool,
+pub(crate) struct Arguments {
+    span: Span,
+    reserved: Vec<Reservation>,
 }
 
-impl Open {
-    fn new(draft: Draft) -> Self
-        ensures { result.draft ≡ draft }
+impl Arguments {
+    fn new(span: Span) -> Self
+        ensures { result.reserved ≡ [] }
     {
-        Open {
-            draft,
-            unpacked: Vec::new(),
-            named: Vec::new(),
-            shared_lets: Vec::new(),
-            shift: 0,
-            floor: 0,
-            is_async: false,
-            lends: false,
+        Arguments {
+            span,
+            reserved: Vec::new(),
         }
     }
-}
-
-#[derive(Drop)]
-pub(crate) struct Walk<'a> {
-    pub(crate) cx: Context<'a>,
-    tree: &'a ClosedTree<'a>,
-    /// False in a constant, a static or a promoted value, outside its closures.
-    pub(crate) is_run_time: bool,
-    /// The closures that become function pointers.
-    pub(crate) coerced: Vec<u32>,
-    open: Open,
-    /// The alternatives that stand for their whole `|`, while a guard is tried for them.
-    chosen: Vec<Pattern>,
-    /// Once a guard of the innermost `match` has found them, some arms that between them look at
-    /// every place that any of its arms does.
-    watched: Option<Vec<usize>>,
-    /// The variable that the next call or operator is bound to, which names its goals.
-    bound_to: Name,
-    /// The innermost expression that is itself a scope for temporaries, and whether the operands that
-    /// are being evaluated are its own.
-    outermost: Option<Expr>,
-    is_outermost: bool,
-    /// The span of each `prove!`'s clause.
-    clauses: Vec<Span>,
 }
 
 impl<'a> Walk<'a> {
-    pub fn new(mut cx: Context<'a>, tree: &'a ClosedTree<'a>) -> Self
-        requires { Agree cx.types tree.now }
-        ensures closed { HasNothingOpen result }
-        ensures known {
-            IsReady result × (result.cx.types ≡ cx.types) × (result.tree.now ≡ tree.now)
-        }
-    {
-        let draft = cx.memory.draft();
-        Walk {
-            is_run_time: cx.is_function(),
-            coerced: Vec::new(),
-            cx,
-            tree,
-            open: Open::new(draft),
-            chosen: Vec::new(),
-            watched: None,
-            bound_to: Name::None,
-            outermost: None,
-            is_outermost: false,
-            clauses: Vec::new(),
-        }
-    }
-
-    /// For another function of the same tree.
-    pub fn start_draft(&mut self)
-        requires known { IsReady self.old }
-        ensures typed { GoesOn self.old self.new }
-        ensures closed { HasNothingOpen self.new }
-    {
-        let next = Open::new(self.cx.memory.draft());
-        let Open { draft, .. } = std::mem::replace(&mut self.open, next);
-        self.cx.memory.recycle_draft(draft);
-    }
-
-    pub fn take_clauses(&mut self) -> Vec<Span>
-        requires known { IsReady self.old }
-        ensures typed { GoesOn self.old self.new }
-    {
-        std::mem::replace(&mut self.clauses, Vec::new())
-    }
-
-    pub fn finish(self) -> Context<'a>
-        ensures { result.types ≡ self.cx.types }
-    {
-        let Walk { mut cx, open, .. } = self;
-        cx.memory.recycle_draft(open.draft);
-        cx
-    }
-
-    fn run(&mut self, mut todo: Tasks<'a>)
-        requires { IsSettled self.old todo }
-        ensures { GoesOn self.old self.new × HasNothingOpen self.new }
-    {
-        let outside = self.is_outermost;
-        while todo.run_next(self) {}
-        self.is_outermost = outside;
-    }
-
-    fn push(&mut self, span: Span, op: Op)
-        requires op { HasOp self.old op × IsPlain op }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        self.open.draft.push(span, op);
-    }
-
-    fn assign(&mut self, span: Span, place: Place, rvalue: Rvalue)
-        requires place { Has self.old place }
-        requires rvalue { HasRvalue self.old rvalue }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        self.push(span, Op::Assign(place, rvalue));
-    }
-
-    fn type_list(&mut self, types: &[Ty]) -> List
-        requires known { IsReady self.old × HasTys self.old types.now }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { run_end result ≤ (sizes self.new).types }
-    {
-        self.cx.list_types(&mut self.open.draft, types)
-    }
-
-    fn ty_of(&self, place: Place) -> Ty
-        requires place { Has self.now place }
-        requires known { IsReady self.now }
-        ensures typed { HasTy self.now result }
-    {
-        self.open.draft.places().ty(place)
-    }
-
-    // Temporaries
-
-    fn temporary_in(&mut self, scope: ScopeId, span: Span, ty: Ty) -> Place
-        requires scope { scope < scope_count self.old }
-        requires known { IsReady self.old × HasTy self.old ty }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { Has self.new result }
-    {
-        self.open.draft.declare(scope, unnamed(span), ty)
-    }
-
-    fn temporary(&mut self, span: Span, ty: Ty) -> Place
-        requires known { IsReady self.old × HasTy self.old ty }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { Has self.new result }
-    {
-        let scope = self.open.draft.innermost_scope();
-        self.temporary_in(scope, span, ty)
-    }
-
-    /// A new temporary with this value, for a statement that is about to use it.
-    fn computed(&mut self, span: Span, ty: Ty, rvalue: Rvalue) -> Value
-        requires rvalue { HasRvalue self.old rvalue }
-        requires known { IsReady self.old × HasTy self.old ty }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { HasValue self.new result }
-    {
-        let place = self.temporary(span, ty);
-        self.assign(span, place, rvalue);
-        self.pending(place)
-    }
-
-    /// An operand that is dropped if the scope is left before it is used.
-    fn pending(&mut self, temporary: Place) -> Value
-        requires temporary { Has self.old temporary }
-        requires known { IsReady self.old }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { HasValue self.new result }
-    {
-        if self.needs_release(self.ty_of(temporary)) {
-            let scope = self.open.draft.innermost_scope();
-            let cleanup = if self.is_outermost {
-                Cleanup::Release(temporary)
-            } else {
-                Cleanup::Waiting(temporary)
-            };
-            self.open.draft.schedule(scope, cleanup);
-            self.open.draft.mark(temporary, Use::Pending);
-        }
-        Value::Move(temporary)
-    }
-
-    /// Whether an operand of this type waits to be released.
-    #[inline(always)]
-    fn needs_release(&self, ty: Ty) -> bool
-        requires known { IsReady self.now × HasTy self.now ty }
-    {
-        // A coroutine's frame keeps exactly what is waiting to be released.
-        self.open.is_async || !self.cx.is_plainly_trivial(ty)
-    }
-
-    fn release_later(&mut self, scope: ScopeId, variable: Place)
-        requires scope { scope < scope_count self.old }
-        requires variable { Has self.old variable }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        self.open.draft.schedule(scope, Cleanup::Release(variable));
-    }
-
-    #[inline(always)]
-    fn used(&mut self, value: Value)
-        requires value { HasValue self.old value }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        if let Value::Move(place) = value
-            && self.open.draft.places().is(place, Use::Pending)
-        {
-            self.open.draft.unschedule(place);
-        }
-    }
-
-    fn use_all(&mut self, values: &[Value]) -> List
-        requires values { HasValues self.old values.now }
-        requires known { IsReady self.old }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { HasOperands self.new result }
-    {
-        if values.len() > FEW_OPERANDS {
-            let pending = self.pending_among(values);
-            self.open.draft.unschedule_all(pending);
-            return self.open.draft.add_values(values);
-        }
-
-        // `unschedule` searches from the end of the cleanups.
-        for index in (0..values.len()).rev() {
-            self.used(values[index]);
-        }
-        self.open.draft.add_values(values)
-    }
-
-    fn pending_among(&self, values: &[Value]) -> HashSet<usize>
-        requires { HasValues self.now values.now }
-    {
-        let mut pending = HashSet::new();
-        for &value in values {
-            if let Value::Move(place) = value
-                && self.open.draft.places().is(place, Use::Pending)
-            {
-                pending.insert(place.index());
-            }
-        }
-        pending
-    }
-
-    // Leaving scopes
-
-    fn close_scope(&mut self, todo: &mut Tasks<'a>, span: Span)
-        requires is_open { 1 < depth_of self.old }
-        requires known { IsReady self.old }
-        requires todo { OwesClose self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let scope = self.open.draft.innermost_scope();
-        if self.open.draft.is_reachable() && !self.open.draft.cleanups(scope).is_empty() {
-            let cleanups = self.open.draft.cleanups_since(scope, None);
-            let later = self.release_until_finally(end_of(span), cleanups.as_slice());
-            if !later.is_empty() {
-                return then!(self, todo, after self.clean_up_later(todo, end_of(span), later), [
-                    Task::Close(span)
-                ]);
-            }
-        }
-        self.open.draft.close(span);
-    }
-
-    fn jump(&mut self, todo: &mut Tasks<'a>, span: Span, target: Depth)
-        requires target { target < depth_of self.old }
-        requires known { IsReady self.old }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        if target < self.open.floor {
-            self.cx.report(span, Error::JumpOutOfFinally);
-            return;
-        }
-        self.leave(todo, span, Way::Exit(target));
-    }
-
-    /// Runs the cleanups of each scope that is left, from the innermost out, and then writes the way out.
-    fn leave(&mut self, todo: &mut Tasks<'a>, span: Span, way: Way)
-        requires way { CanGo self.old way }
-        requires known { IsReady self.old }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        self.leave_from(todo, span, self.open.draft.depth(), way);
-    }
-
-    /// Like `leave`, from the scope around the statement at `inner`.
-    fn leave_from(&mut self, todo: &mut Tasks<'a>, span: Span, inner: Depth, way: Way)
-        requires way { CanGo self.old way }
-        requires inner { inner ≤ depth_of self.old }
-        requires known { IsReady self.old }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let outermost = if let Way::Exit(target) = way {
-            target
-        } else {
-            0
-        };
-        let tail_end = self.tail_end(outermost, inner, way);
-        let mut depth = inner;
-        while depth > tail_end && self.open.draft.is_reachable() {
-            depth -= 1;
-            if let Some(scope) = self.open.draft.scope_at(depth)
-                && !self.open.draft.cleanups(scope).is_empty()
-            {
-                let cleanups = self.open.draft.cleanups_since(scope, None);
-                let later = self.release_until_finally(span, cleanups.as_slice());
-                if !later.is_empty() {
-                    return then!(self, todo, after self.clean_up_later(todo, span, later), [
-                        Task::LeaveFrom(span, depth, way)
-                    ]);
-                }
-            }
-        }
-
-        self.open
-            .draft
-            .release_before_exit(span, outermost, tail_end);
-        match way {
-            Way::Exit(target) => self.open.draft.exit(span, target),
-            Way::Return(value) => self.push(span, Op::Return(value)),
-            Way::Cancel => {}
-        }
-    }
-
-    /// The releases of the scopes outside this depth may be shared with other exits.
-    fn tail_end(&self, outermost: Depth, inner: Depth, way: Way) -> Depth
-        requires { (outermost ≤ depth_of self.now) × (inner ≤ depth_of self.now) }
-        ensures { result ≤ depth_of self.now }
-    {
-        // Nothing can jump out of an `await`, and an opening's scope has to see each release.
-        let is_last_return = self.open.draft.depth() == 1;
-        if is_last_return || matches!(way, Way::Cancel) || !self.cx.openings.is_empty() {
-            return outermost;
-        }
-        self.open.draft.first_finally(outermost, inner)
-    }
-
-    /// Those of one scope, from the latest back to `end`.
-    fn run_cleanups(
+    pub(crate) fn call_with(
         &mut self,
         todo: &mut Tasks<'a>,
-        span: Span,
-        scope: ScopeId,
-        end: Option<Cleanup>,
+        to: Delivery,
+        callee: Callee,
+        exprs: &'a [Expr],
     )
-        requires scope { scope < scope_count self.old }
-        requires known { IsReady self.old }
+        requires known {
+            IsReady self.old
+            × CanDeliver self.old to
+            × HasCallee self.old callee
+            × All (HasExpr self.old) exprs.now
+        }
         requires todo { IsSettled self.old todo.old }
         ensures { Settles self.old self.new todo.new }
     {
-        let cleanups = self.open.draft.cleanups_since(scope, end);
-        let later = self.release_until_finally(span, cleanups.as_slice());
-        self.clean_up_later(todo, span, later);
+        let span = self.tree.span(to.expr);
+        then!(self, todo, after self.arguments(todo, Arguments::new(span), exprs), [
+            Task::FinishCall(to, callee, exprs.len())
+        ]);
     }
 
-    /// Releases what comes before the first `finally` block, and gives the rest. A waiting operand
-    /// belongs to its own expression, so all of those go first.
-    fn release_until_finally<'c>(&mut self, span: Span, cleanups: &'c [Cleanup]) -> &'c [Cleanup]
-        requires cleanups { HasCleanups self.old cleanups.now }
-        requires known { IsReady self.old }
+    /// The reserved borrows take effect after the last one.
+    pub(crate) fn arguments(&mut self, todo: &mut Tasks<'a>, mut it: Arguments, left: &'a [Expr])
+        requires it { HasReservations self.old it.reserved }
+        requires known { IsReady self.old × All (HasExpr self.old) left.now }
+        requires todo { OwesValues (length left.now) self.old todo.old }
+        ensures { Settles self.old self.new todo.new }
+    {
+        for index in 0..left.len() {
+            let (expr, later) = (left[index], &left[index + 1..]);
+            let value = if let Some(inner) = self.lent_by(expr) {
+                let Some(found) = self.short_path(inner) else {
+                    return then!(self, todo, after self.place(todo, inner, Need::Write), [
+                        Task::Reserve(it, expr, later)
+                    ]);
+                };
+                self.reserve(expr, found, later, &mut it.reserved)
+            } else {
+                let is_last = it.reserved.is_empty() && self.is_used_in_place(expr, later);
+                match self.start_operand(expr, is_last) {
+                    Ok(value) => value,
+                    Err(rest) if later.is_empty() && it.reserved.is_empty() => {
+                        return self.finish_operand(todo, expr, rest);
+                    }
+                    Err(rest) => {
+                        return then!(
+                        self,
+                        todo,
+                        after self.finish_operand(todo, expr, rest),
+                        [Task::Arguments(it, later)]
+                    );
+                    }
+                }
+            };
+            todo.give_value(self, value);
+        }
+
+        for &reservation in &it.reserved {
+            self.activate(it.span, reservation);
+        }
+    }
+
+    pub(crate) fn reserve_and_go_on(
+        &mut self,
+        todo: &mut Tasks<'a>,
+        mut it: Arguments,
+        expr: Expr,
+        found: Place,
+        later: &'a [Expr],
+    )
+        requires it { HasReservations self.old it.reserved }
+        requires found { Has self.old found }
+        requires known {
+            IsReady self.old × HasExpr self.old expr × All (HasExpr self.old) later.now
+        }
+        requires todo { OwesValues (length later.now + 1) self.old todo.old }
+        ensures { Settles self.old self.new todo.new }
+    {
+        let value = self.reserve(expr, found, later, &mut it.reserved);
+        todo.give_value(self, value);
+        self.arguments(todo, it, later);
+    }
+
+    /// Reserves a place for as long as `later` runs. The reference is valid once a task has
+    /// finished the `Arguments`.
+    pub(super) fn reserve_during(
+        &mut self,
+        expr: Expr,
+        found: Place,
+        later: Expr,
+    ) -> (Arguments, Value)
+        requires found { Has self.old found }
+        requires known { IsReady self.old × HasExpr self.old expr × HasExpr self.old later }
         ensures keeps { Keeps self.old self.new }
-        ensures has { HasCleanups self.new result.now }
+        ensures reserved { HasReservations self.new result.0.reserved }
+        ensures has { HasValue self.new result.1 }
     {
-        for &cleanup in cleanups {
-            if let Cleanup::Waiting(place) = cleanup {
-                self.push(span, Op::Release(place));
-            }
-        }
+        let mut it = Arguments::new(self.tree.span(expr));
 
-        for index in 0..cleanups.len() {
-            match cleanups[index] {
-                Cleanup::Waiting(_) => {}
-                Cleanup::Release(place) => self.open.draft.push(span, Op::Release(place)),
-                Cleanup::Finally(_) => return &cleanups[index..],
-            }
-        }
-        &[]
+        // A write through a raw pointer could change where the place is, so then it is borrowed at once.
+        let may_move = matches!(self.lent_by(expr), Some(place) if self.has_raw_pointer(place));
+        let value = [later];
+        let during: &[Expr] = if may_move { &[] } else { &value };
+
+        let reference = self.reserve(expr, found, during, &mut it.reserved);
+        (it, reference)
     }
 
-    fn clean_up_later(&mut self, todo: &mut Tasks<'a>, span: Span, cleanups: &[Cleanup])
-        requires cleanups { HasCleanups self.old cleanups.now }
+    fn lent_by(&self, argument: Expr) -> Option<Expr>
+        requires known { IsReady self.now × HasExpr self.now argument }
+        ensures typed { IfSome result (HasExpr self.now) }
+    {
+        match self.tree.kind(argument) {
+            ExprKind::Reserve(place) => Some(place),
+            ExprKind::Reborrow(pointer)
+                if self.cx.is_exclusive(self.tree.ty(argument))
+                    && !matches!(
+                        self.tree.kind(pointer),
+                        ExprKind::Elements(_) | ExprKind::Subslice(..)
+                    )
+                    && self.cx.lang_of(self.tree.ty(pointer)) != Some(LangItem::BoxDyn) => Some(
+                pointer,
+            ),
+            _ => None,
+        }
+    }
+
+    fn reserve(
+        &mut self,
+        expr: Expr,
+        found: Place,
+        later: &[Expr],
+        reserved: &mut Vec<Reservation>,
+    ) -> Value
+        requires reserved { HasReservations self.old reserved.old }
+        requires known {
+            IsReady self.old
+            × HasExpr self.old expr
+            × Has self.old found
+            × All (HasExpr self.old) later.now
+        }
+        ensures keeps { Keeps self.old self.new }
+        ensures reserved { HasReservations self.new reserved.new }
+        ensures has { HasValue self.new result }
+    {
+        let (ty, span) = (self.tree.ty(expr), self.tree.span(expr));
+        let is_dyn = matches!(
+            self.cx.lang_of(self.ty_of(found)),
+            Some(LangItem::MutDyn | LangItem::PinDyn)
+        );
+        let mut place = self.out_of_element(span, found, is_dyn);
+        let is_wide = self.cx.access(ty).is_none();
+        let borrow = if is_wide {
+            place = self.lent_contents(span, Access::Unique, place);
+            Rvalue::Reborrow(Access::Unique, place)
+        } else {
+            self.borrow(span, Access::Unique, place)
+        };
+        if !self.may_read(later, place)
+            || self.is_behind_raw_pointer(place)
+            || !self.open.draft.is_reachable()
+        {
+            return self.computed(span, ty, borrow);
+        }
+
+        if !self.are_quiet(later) {
+            self.check_bounds(span, place);
+        }
+
+        let (holder, argument) = (self.temporary(span, ty), self.temporary(span, ty));
+        let position = self
+            .open
+            .draft
+            .append(span, Name::None, Op::Reserve(holder, place));
+        reserved.push(Reservation {
+            place,
+            is_wide,
+            holder,
+            argument,
+            position,
+        });
+        Value::Move(argument)
+    }
+
+    /// If an argument changed where the place is, the borrow stays in its turn.
+    fn activate(&mut self, span: Span, it: Reservation)
+        requires it { HasReservation self.old it }
         requires known { IsReady self.old }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
+        ensures { Keeps self.old self.new }
     {
-        for index in (0..cleanups.len()).rev() {
-            match cleanups[index] {
-                Cleanup::Waiting(_) => {}
-                Cleanup::Release(place) => todo.push(self, Task::Push(span, Op::Release(place))),
-                Cleanup::Finally(block) => todo.push(self, Task::RunFinally(block)),
+        let rvalue = if it.is_wide {
+            Rvalue::Reborrow(Access::Unique, it.place)
+        } else {
+            Rvalue::Borrow(Access::Unique, it.place)
+        };
+        let borrow = Op::Assign(it.argument, rvalue);
+        if self.open.draft.changes_a_pointer_to(it.place, it.position)
+            || self.may_redirect(it.place, it.position)
+        {
+            if !self.open.draft.replace(it.position, borrow) {
+                self.cx.flaw(span, Flaw::UnbalancedDraft);
             }
+            if self.open.draft.awaits_since(it.position) {
+                self.cx.report(span, Error::AwaitAfterChangedReceiver);
+            }
+        } else {
+            self.push(span, Op::Mention(it.holder));
+            if !it.is_wide {
+                self.note_unpin(span, Access::Unique, it.place);
+            }
+            self.push(span, borrow);
         }
     }
 
-    fn run_finally(&mut self, todo: &mut Tasks<'a>, block: Expr)
-        requires known { IsReady self.old × HasExpr self.old block }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
+    fn are_quiet(&self, exprs: &[Expr]) -> bool
+        requires known { IsReady self.now × All (HasExpr self.now) exprs.now }
     {
-        let floor = self.open.floor;
-        self.open.floor = self.open.draft.depth();
-        then!(self, todo, after self.scoped(todo, None, block), [Task::RestoreFloor(floor)]);
+        for &expr in exprs {
+            if !self.is_quiet(expr) {
+                return false;
+            }
+        }
+        true
     }
-}
 
-pub(crate) fn unnamed(span: Span) -> Local {
-    Local {
-        name: Span::new(span.start(), 0),
-        span,
-        is_mutable: true,
+    fn may_read(&self, later: &[Expr], place: Place) -> bool
+        requires place { Has self.now place }
+        requires known { IsReady self.now × All (HasExpr self.now) later.now }
+    {
+        let root = self.open.draft.places().root(place);
+        for &expr in later {
+            let is_apart = match self.tree.kind(expr) {
+                ExprKind::Constant(_) => true,
+                ExprKind::Variable(variable) => match self.open.draft.variable(variable) {
+                    Some(other) => self.open.draft.places().root(other) != root,
+                    None => false,
+                },
+                _ => false,
+            };
+            if !is_apart {
+                return true;
+            }
+        }
+        false
     }
-}
 
-pub(crate) fn end_of(span: Span) -> Span {
-    Span::new(
-        span.start().saturating_add(span.len().saturating_sub(1)),
-        span.len().min(1),
-    )
+    pub(crate) fn is_behind_raw_pointer(&self, place: Place) -> bool
+        requires place { Has self.now place }
+        requires known { IsReady self.now }
+    {
+        let mut current = place;
+        while let Origin::Inside(parent, step) = self.open.draft.places().origin(current) {
+            if step == Step::Deref
+                && matches!(self.cx.types.head(self.ty_of(parent)), Head::Pointer { .. })
+            {
+                return true;
+            }
+            current = parent;
+        }
+        false
+    }
 }

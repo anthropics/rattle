@@ -1,203 +1,134 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Stores of the words of long items wait for the last of them, so that the loads between come
-//! first.
+//! A shift to the right of which only low bits are read. They come from the middle of the number,
+//! so lanes that reach that far will do, and the sign plays no part.
 
-ghost { from Rattle.vector.specs.Groups use Held };
-ghost {
-  from Rattle.vector.specs.Turns.Moment use
-    Awaits, Did, Gets, Keeps, Knows, Placed, Set, Stored, scene_of
-};
-ghost { from Rattle.vector.specs.Parts use part_of };
-ghost { from Rattle.vector.specs.Turns.Ranged use Spaced, stride_of };
-ghost { from Rattle.vector.specs.View use len_of };
-ghost { from Rattle.vector.types use ranges-parts-Part as Part };
+ghost { from Rattle.machine.specs.Sizes use size };
+ghost { from Rattle.mid.specs.Ops use bin };
+ghost { from Rattle.vector.specs.Groups use Held, Ready as IsReady, Shaped, Wrote, group_of };
+ghost { from Rattle.vector.specs.Lanes.Middle use Reaches, bits_from };
+ghost { from Rattle.vector.specs.Turns.Bounds use Filled, Shapely };
+ghost { from Rattle.vector.specs.Turns.Moment use Pure, Set, Stays, turns, value_of };
+ghost { from Rattle.vector.specs.View use Found };
+ghost { from Rattle.vector_theory.specs.Carries use Carries };
 ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Words use truncate as cut };
 
 use crate::body::Body;
-use crate::groups::Group;
-use crate::ranges::parts::{Waiting, is_free, is_whole, place_of, with_part};
-use crate::rows::spaced::store_field;
-use machine::Width;
-use mid::{Addr, Inst};
+use crate::bounds::Bounds;
+use crate::groups::{Emitter, Group, is_wider};
+use crate::turn::Turn;
+use crate::widths::signed::{sar_width, signed_fit};
+use crate::widths::{fit, narrower, scaled, wider};
+use machine::{Size, Width};
+use mid::{BinOp, Func, LaneSet, Operand, VectorOp};
+use support::word;
 
-/// The stores from the row on that fill the first words of its item, if no other store lies among
-/// them and a load does.
-fn item_of(b: &Body, row: usize, addr: Addr) -> Option<Waiting>
-    requires { Set b.now × (row < len_of b.now.f.now b.now.t.now) }
-    ensures {
-        IfSome result
-          λ x. (x.row ≡ row) × (length x.parts ≡ 4) × ((i : ℕ) → part_of x i ≡ Option.none)
-    }
+/// The narrowest lanes that have the `w` bits from `count` on.
+fn reaching(op: BinOp, s: Size, count: u64, w: Width) -> Option<Width>
+    ensures { IfSome result (Reaches op s count w) }
 {
-    let mut x = Waiting {
-        row,
-        w: Width::W64,
-        all: 0,
-        low: b.p.ranges.first_store(b.f, b.t, row, addr.disp),
-        parts: [None; 4],
-    };
-    let (mut places, mut loads, mut waits) = (0u32, false, false);
-    for later in row..b.t.len() {
-        match b.t.row(b.f, later) {
-            Inst::Load { .. } => loads = true,
-            Inst::Store { addr: at, .. } => {
-                let place = place_of(at, x);
-                if place >= 4 || !b.p.ranges.is_along(later, row) {
-                    break;
-                }
-                places |= 1 << place;
-                waits |= loads;
-            }
-            _ => {}
-        }
-    }
-    x.all = places.count_ones() as usize;
-    if waits && places & places.wrapping_add(1) == 0 {
-        Some(x)
-    } else {
-        None
-    }
-}
-
-/// The lanes that the row stores.
-fn lanes_of(x: Waiting, row: usize) -> Option<Group>
-    requires { length x.parts ≡ 4 }
-    ensures {
-        IfSome result
-          λ g. (i : ℕ) × (p : Part) × (part_of x i ≡ Option.some p) × (p.row ≡ row) × (g ≡ p.lanes)
-    }
-{
-    for i in 0..4 {
-        if let Some(part) = x.parts[i] {
-            if part.row == row {
-                return Some(part.lanes);
-            }
+    let (part, whole) = (word::bits(w) as u64, word::bits(word::width_of(s)) as u64);
+    if op == BinOp::Shr || op == BinOp::Sar {
+        if part < whole && count <= whole - part {
+            let at = if part + count <= 16 {
+                Width::W16
+            } else if part + count <= 32 {
+                Width::W32
+            } else {
+                Width::W64
+            };
+            return Some(at);
         }
     }
     None
 }
 
-/// Makes the store of the row, if it is one.
-fn put(b: &mut Body, x: Waiting, row: usize, end: usize)
-    requires {
-        Set b.old
-        × (row < len_of b.old.f.now b.old.t.now)
-        × Awaits b.old (Option.some x)
-        × (b.old.waiting ≡ Option.none)
-    }
-    ensures {
-        Keeps b.old b.new
-        × Did b.old b.new
-            (λ σ μ ρ m.
-              Knows σ μ b.old.groups ρ
-              × Stored σ μ Option.none row ρ m
-              × ((i : ℕ) (p : Part) → part_of x i ≡ Option.some p → Placed σ μ x i p end ρ))
-            (λ σ μ m ρ' m'. Stored σ μ Option.none (row + 1) ρ' m')
-    }
+/// The lanes in which the shift has its operand whole.
+fn holding(
+    f: &Func,
+    t: &Turn,
+    b: &Bounds,
+    set: &LaneSet,
+    op: BinOp,
+    s: Size,
+    lhs: Operand,
+    count: u64,
+    w: Width,
+) -> Width
+    requires { Found f.now t.now × Shapely b.now × Filled b.now f.now t.now }
 {
-    let Inst::Store { addr, .. } = b.t.row(b.f, row) else {
-        return;
-    };
-    let Some(lanes) = lanes_of(x, row) else {
-        return b.e.need(false);
-    };
-    if !b.p.ranges.is_spaced(row) {
-        return b.e.need(false);
+    let whole = word::width_of(s);
+    if op == BinOp::Sar {
+        let holds = wider(w, signed_fit(f, t, b, whole, lhs, lhs));
+        return sar_width(set, whole, holds, count);
     }
-    store_field(b, row, addr, lanes);
+    if scaled(f, t, b, lhs, count).is_some() {
+        return w;
+    }
+    narrower(whole, wider(w, fit(b.of(f, t, lhs))))
 }
 
-/// Makes the stores that wait, in the order of their rows.
-fn flush(b: &mut Body, x: Waiting, end: usize)
-    requires {
-        Set b.old
-        × (end ≤ len_of b.old.f.now b.old.t.now)
-        × (x.row ≤ end)
-        × Awaits b.old (Option.some x)
-        × (b.old.waiting ≡ Option.none)
-    }
-    ensures {
-        Keeps b.old b.new
-        × Did b.old b.new
-            (λ σ μ ρ m. Knows σ μ b.old.groups ρ × Stored σ μ (Option.some x) end ρ m)
-            (λ σ μ m ρ' m'. Stored σ μ Option.none end ρ' m')
-    }
+/// The lanes for the operand, if they are narrower than those that hold it, or spare a shift of
+/// signed words, which takes four lines.
+pub fn find(
+    f: &Func,
+    t: &Turn,
+    b: &Bounds,
+    set: &LaneSet,
+    op: BinOp,
+    s: Size,
+    lhs: Operand,
+    count: u64,
+    w: Width,
+) -> Option<Width>
+    requires { Found f.now t.now × Shapely b.now × Filled b.now f.now t.now }
+    ensures { IfSome result (Reaches op s count w) }
 {
-    for row in x.row..end {
-        put(b, x, row, end);
+    let at = reaching(op, s, count, w)?;
+    let held = holding(f, t, b, set, op, s, lhs, count, w);
+    let is_long = op == BinOp::Sar && held == Width::W64;
+    if is_wider(held, w) && (is_wider(held, at) || is_long) {
+        return Some(at);
     }
+    None
 }
 
-/// Places the store in its item, and stores the item if that was the last of it.
-fn park(b: &mut Body, row: usize, addr: Addr, lanes: Group, x: Waiting)
-    requires {
-        Set b.old
-        × (row < len_of b.old.f.now b.old.t.now)
-        × Held b.old.e lanes
-        × Awaits b.old (Option.some x)
-        × (b.old.waiting ≡ Option.none)
-    }
+fn lines(e: &mut Emitter, a: Group, count: u64, w: Width) -> Group
+    requires { IsReady e.old × Held e.old a }
     ensures {
-        Set b.new
-        × (scene_of b.new ≡ scene_of b.old)
-        × (b.new.groups ≡ b.old.groups)
-        × (b.new.tips ≡ b.old.tips)
-        × (b.new.sums ≡ b.old.sums)
-        × Did b.old b.new
-            (λ σ μ ρ m.
-              Knows σ μ b.old.groups ρ
-              × Stored σ μ (Option.some x) row ρ m
-              × Gets σ μ row addr lanes ρ)
-            (λ σ μ m ρ' m'. Stored σ μ b.new.waiting (row + 1) ρ' m')
+        Shaped e.new result w
+        × Wrote e.old e.new (λ φ ρ ρ'. (f : ℕ → ℕ)
+            → Carries e.old.turns ρ (group_of a) f
+            → Carries e.old.turns ρ' (group_of result) (λ j. bits_from a.w (f j) count))
     }
 {
-    let place = place_of(addr, x);
-    if lanes.w != x.w
-        || x.row > row
-        || place >= x.all
-        || place >= 4
-        || !b.p.ranges.is_along(row, x.row)
-        || !is_free(x, place)
-    {
-        return b.e.need(false);
-    }
-    let now = with_part(x, place, row, lanes);
-    if !is_whole(now) {
-        b.waiting = Some(now);
-        return;
-    }
-    flush(b, now, row + 1);
+    let moved = e.shift(VectorOp::Shr, a, count);
+    e.resized(moved, w, word::mask(a.w))
 }
 
-pub fn store(b: &mut Body, row: usize, addr: Addr, lanes: Group)
-    requires {
-        Set b.old
-        × (row < len_of b.old.f.now b.old.t.now)
-        × Held b.old.e lanes
-        × Spaced (stride_of b.old.p.now.ranges row)
-    }
+pub fn emit(
+    b: &mut Body,
+    op: BinOp,
+    s: Size,
+    lhs: Operand,
+    count: u64,
+    w: Width,
+    at: Width,
+) -> Group
+    requires { Set b.old × Reaches op s count w at }
     ensures {
-        Set b.new
-        × (scene_of b.new ≡ scene_of b.old)
-        × (b.new.groups ≡ b.old.groups)
-        × (b.new.tips ≡ b.old.tips)
-        × (b.new.sums ≡ b.old.sums)
-        × Did b.old b.new
-            (λ σ μ ρ m.
-              Knows σ μ b.old.groups ρ
-              × Stored σ μ b.old.waiting row ρ m
-              × Gets σ μ row addr lanes ρ)
-            (λ σ μ m ρ' m'. Stored σ μ b.new.waiting (row + 1) ρ' m')
+        Held b.new.e result
+        × Pure b.old b.new (λ σ μ ρ ρ'.
+          Stays σ μ ρ lhs
+          → Carries
+              (turns σ)
+              ρ'
+              (group_of result)
+              (λ j. bin op (size s) (cut (size s) (value_of σ μ lhs j)) (cut (size s) count)))
     }
 {
-    let Some(x) = b.waiting else {
-        let Some(first) = item_of(b, row, addr) else {
-            return store_field(b, row, addr, lanes);
-        };
-        return park(b, row, addr, lanes, first);
-    };
-    b.waiting = None;
-    park(b, row, addr, lanes, x);
+    let a = b.value(lhs, at);
+    lines(&mut b.e, a, count, w)
 }

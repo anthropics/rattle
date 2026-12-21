@@ -1,643 +1,352 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A jump table of a switch: the rows numbered from 0, and the tree's node that ends in it.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+-- The tree of a switch: each way to end a block of the tree, from what the pass's functions leave.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.expand_theory.specs.Choosing use
-    Chooses, Inside, Numbered, Picks, Rebased, Rising, SameBelow, Sorted, Stays, case_at, cases_of,
-    else_of, key_at, no_case, sorted_from, to_at, with_cases
-from Rattle.expand_theory.specs.Lemmas.Running use Hand-lines, Lines-then, lines_none
+    Chooses, Inside, Leads, Picks, PicksAt, Stays, cases_of, else_of, else_term
+from Rattle.expand_theory.specs.Lemmas.Parked use
+    Writes-park, Writes-patch, ended_as, parked, patched
+from Rattle.expand_theory.specs.Lemmas.Running use Open-Pushed
 from Rattle.expand_theory.specs.Lemmas.Steps use
-    Adds-Lines, Fills-of, Goes-of, ends_labeled, ends_of, prefix-closed, prefix-labeled,
-    prefix-opened, step_fewer, step_of_lem, step_so, step_then
-from Rattle.expand_theory.specs.Lemmas.Switches.Cases use
-    Lacks, cases_later, run, target-Lacks, target_found
-from Rattle.expand_theory.specs.Lemmas.Switches.Nodes use no_lt, tested_ugt, yes_lt
-from Rattle.expand_theory.specs.Lemmas.Switches.Picking use
-    Picks-at_block, Picks-branch_at, Picks-weaken, against, number_of, picks_at_one
-from Rattle.expand_theory.specs.Lemmas.Switches.Sorting use Sorting, get_of_get_or
-from Rattle.expand_theory.specs.Lemmas.Switches.Spans use Rising-le
-from Rattle.expand_theory.specs.Lemmas.Switches.Switch use picks_switch, picks_table
-from Rattle.expand_theory.specs.Lemmas.Switches.Tree use Node, Stays-Lines
-from Rattle.expand_theory.specs.Running use Kept, Leaves, Lines, Olds
-from Rattle.ids.types use Case, Label, Run
+    Goes-of, Goes-so, Kept-then, prefix-closed, step_End, step_label, step_of_lem, step_so,
+    step_start, step_then
+from Rattle.expand_theory.specs.Lemmas.Switches.Picking use Picks-at_block, picks_at_one
+from Rattle.expand_theory.specs.Lemmas.Switches.Switch use picks_jump, picks_stuck
+from Rattle.expand_theory.specs.Running use Goes, Kept, Lines, Olds
+from Rattle.ids.types use Label, Run
 from Rattle.lower_build.specs.Emits use Whole
-from Rattle.lower_build.specs.Lemmas.Pushes use Writes-later, get_set_other, prefix_then, rows_stay
-from Rattle.lower_build.specs.Lemmas.Steps use Extends-back
-from Rattle.lower_build.specs.Written use Prefix
-from Rattle.mid.specs.Graph use End, Graph, Line, branch, end_of, otherwise, switch
-from Rattle.mid.specs.Grown use
-    CasesStay, Sized, block_row, case_row, closed, labeled, no_block, opened
+from Rattle.lower_build.specs.Lemmas.Ends use Grows-same, Grows-then, here_in
+from Rattle.lower_build.specs.Lemmas.Pushes use prefix_here, prefix_then
+from Rattle.lower_build.specs.Lemmas.Steps use Extends-back, Hand-End, Hand-label
+from Rattle.lower_build.specs.Walk use Waits
+from Rattle.lower_build.specs.Written use Extends, Grows, Hand, Prefix, Writes, Written, block_code
+from Rattle.mid.specs.Graph use Code, End, Graph, Line, end_of, jump, stuck
+from Rattle.mid.specs.Grown use block_row, closed, labeled, no_block, opened
 from Rattle.mid.specs.Meaning use Regs, target
-from Rattle.mid.types use Cond, Func, Otherwise, Reg-Type as Reg, Term
+from Rattle.mid.types use Block-Type as Block, Func, Otherwise, Term
 from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from RattleLemmas.Proofs.Tests use
+    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
 from RattleLemmas.Tests use Passes
-from native.Decide use dec_lt, ℕ_discrete
-from native.List use get_elem?, get_or, get_or-set_same, length
+from native.Bool use eqb
+from native.Decide use ℕ_discrete
+from native.List use get_elem?, get_or-set_same, length
 from std.Bool use Bool
-from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.List use List, []
+from std.Logic use ◌≢◌
 from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- lines and an end in the block in hand
-pub Node-Lines :
-    (o g o' : Func) (h on : ℕ) (cs : List (ℕ × ℕ)) (d : Option ℕ) (In : Regs → Type 0)
-    (ls : List Line) (t : Term) (e : End)
-    → Lines o g ls
-    → (Whole o' → o' ≡ closed g h t)
-    → ((f : Func) → Prefix (closed g h t) f → end_of f t ≡ e)
-    → ((old : ℕ → Bool) (G G' : Graph)
+-- The rest of a node: from the block parked at o, the legs were written, and the node's code picks.
+abbrev pub Legs : ℕ → Func → Func → ℕ → List (ℕ × ℕ) → Option ℕ → (Regs → Type 0) → Code → Type 0
+Legs n o o' on cs d In c = Goes o o' none λ w w'.
+    (w'.here ≡ none)
+    × ((old : ℕ → Bool) (G G' : Graph)
+        → Olds old n
+        → Passes (old on)
+        → Extends w' G'
+        → Picks old G G' cs d on In c)
+
+-- A node of the tree: lines, an end that waits for the legs, and the end that the legs make known.
+abbrev pub Node : Func → Func → ℕ → ℕ → List (ℕ × ℕ) → Option ℕ → (Regs → Type 0) → Type 0
+Node o o' h on cs d In = Goes o o' (some h) λ w w'.
+    (w'.here ≡ none)
+    × ((old : ℕ → Bool) (G G' : Graph)
         → Olds old o.nregs
         → Passes (old on)
-        → Picks old G G' cs d on In (ls, e))
+        → Extends w' G'
+        → (c : Code) × Hand w G' c × Picks old G G' cs d on In c)
+
+pub node_of :
+    (o g g₁ g₂ o' : Func) (h on : ℕ) (cs : List (ℕ × ℕ)) (d : Option ℕ) (In : Regs → Type 0)
+    (ls : List Line) (t : Term) (e : End)
+    → Lines o g ls
+    → (Whole g₁ → g₁ ≡ closed g h Term.Stuck)
+    → Legs o.nregs g₁ g₂ on cs d In (ls, e)
+    → Stays g₁ g₂ g₁.nblocks
+    → (o' ≡ patched g₂ h t)
+    → ((f : Func) → Prefix g₂ f → end_of f t ≡ e)
     → Node o o' h on cs d In
-Node-Lines o g o' h on cs d In ls t e lines at stable picks = Goes-of o o' (some h) _ (
-    step_so o.nblocks o o' _ _ _
-      (ends_of o.nblocks o g o' h ls t e (Adds-Lines o.nblocks o g (some h) ls lines) at stable)
-      λ w u here (gone, hand).
-        (gone, λ old G G' below known ext. ((ls, e), hand G' ext, picks old G G' below known)))
+node_of o g g₁ g₂ o' h on cs d In ls t e lines parking legs stays at stable whole =
+    let w₂ : Whole g₂ = rw at at whole in
+    let y = legs w₂ in
+    let is₁ = parking y.0 in
+    let wg : Whole g = rw is₁ at y.0 in
+    let x = lines.0 wg in
+    let k = (lines.1 wg).2 in
+    let prefix₁ : Prefix g g₁ = rw is₁ (prefix-closed g h Term.Stuck) in
+    let prefix₂ : Prefix g g₂ = prefix_then prefix₁ y.1 in
+    let patch_prefix : Prefix g₂ (patched g₂ h t) = record {
+      insts = λ i l. refl;
+      operands = λ i l. refl;
+      results = λ i l. refl;
+      cases = λ i l. refl;
+      counts = (omega, omega, omega, omega, omega);
+    } in
+    let kept₁ : Kept g g₁ = rw is₁ (omega, refl, refl) in
+    let kept₂ : Kept g₂ o' = rw at (omega, refl, refl) in
+    (x.0, rw at (prefix_then x.1 (prefix_then prefix₂ patch_prefix)),
+      Kept-then o g o' k (Kept-then g g₂ o' (Kept-then g g₁ g₂ kept₁ y.2) kept₂),
+      λ w s op here.
+        let (v, sv, pushed) = x.3 w s in
+        let here_v : v.here ≡ some h = pushed.here ∙ here in
+        let open_v = Open-Pushed w v ls pushed op in
+        let hand = sv.hand h here_v in
+        let parked_writes : Writes g₁ (parked v) = rw is₁ (Writes-park g v h here_v open_v sv) in
+        let (v₂, s₂, op₂, grows₂, waited₂, (gone₂, holds)) =
+          y.3 (parked v) parked_writes (λ l e. absurd (none-ne-some l e)) refl in
+        let h_waits : Waits (parked v) h =
+          (open_v h here_v, λ e. absurd (none-ne-some h e), omega (hand.0, sv.count)) in
+        let waits₂ = waited₂ h h_waits in
+        let inside : h < g₂.nblocks = omega (waits₂.2, s₂.count) in
+        let same_row : block_row g₂ h ≡ block_row g₁ h =
+          stays w₂ h (omega (h_waits.2, parked_writes.count))
+            λ e. omega (h_waits.2, parked_writes.count) in
+        let closed_row : block_row (closed g h Term.Stuck) h ≡ record {
+          insts = record {
+            first = (block_row g h).insts.first;
+            len = g.ninsts - (block_row g h).insts.first;
+          };
+          term = Term.Stuck;
+        } =
+          get_or-set_same g.blocks h _ no_block (omega (sv.room.1, hand.0)) in
+        let code : (f' : Func)
+            → Prefix g₂ f'
+            → block_row f' h ≡ record { insts = (block_row g₂ h).insts; term = t }
+            → block_code f' h ≡ (v.lines, e) =
+          λ f' p r.
+            let row₁ : block_row g₁ h ≡ record {
+              insts = record {
+                first = (block_row g h).insts.first;
+                len = g.ninsts - (block_row g h).insts.first;
+              };
+              term = Term.Stuck;
+            } =
+              rw is₁ closed_row in
+            let first_is : (block_row g₂ h).insts ≡ record {
+              first = (block_row g h).insts.first;
+              len = g.ninsts - (block_row g h).insts.first;
+            } =
+              ap (λ (b : Block). b.insts) (same_row ∙ row₁) in
+            rw (r, first_is, hand.2 f' (prefix_then prefix₂ p), stable f' p) refl in
+        let w' = ended_as v₂ h (v.lines, e) in
+        let patched_writes : Writes o' w' =
+          rw at (Writes-patch g₂ v₂ h t (v.lines, e) gone₂ waits₂.0 inside s₂ code) in
+        let grows₃ : Grows v₂ w' =
+          (λ l c q. elim (ℕ_discrete l h) [
+            | yes same ↦ absurd (none-ne-some c (sym waits₂.0 ∙ rw same at q))
+            | no other ↦ rw (false_unless_Passes (eqb l h) λ u. other (eq_of_Passes-eqb l h u)) q
+          ],
+            omega) in
+        let grows₀ : Grows w (parked v) = (λ l c q. rw pushed.ended q, pushed.area) in
+        (w', patched_writes, λ l q. absurd (none-ne-some l (sym gone₂ ∙ q)),
+          Grows-then w v₂ w' (Grows-then w (parked v) v₂ grows₀ grows₂) grows₃,
+          λ u k.
+            let other : u ≢ h = λ same. k.1 (rw same here) in
+            let at_v : Waits (parked v) u =
+              (rw pushed.ended k.0, λ e. absurd (none-ne-some u e), rw pushed.named k.2) in
+            let at_v₂ = waited₂ u at_v in
+            (rw (false_unless_Passes (eqb u h) λ t'. other (eq_of_Passes-eqb u h t')) at_v₂.0,
+              λ e. at_v₂.1 e, at_v₂.2),
+          (gone₂,
+          λ old G G' below known ext.
+            let found : get_elem? G'.blocks h ≡ some (v.lines, e) =
+              ext.0 h (v.lines, e) (rw (true_of_Passes (eqb h h) (Passes-eqb_self h)) refl) in
+            ((ls, e), rw (here, ← pushed.lines) found,
+              holds old G G' below known (Extends-back v₂ w' G' grows₃ ext)))))
 
--- the index is the number less least, in the rows of the table
-index_is :
-    (x least v : ℕ) → least ≤ x → x < 2 ^ 64 → v ≡ (x + 2 ^ 64 - least) % 2 ^ 64 → v ≡ x - least
-index_is x least v a b e = omega
+-- the end of a block of the tree that needs no other block
+pub Node-End :
+    (o o' : Func) (h on : ℕ) (cs : List (ℕ × ℕ)) (d : Option ℕ) (In : Regs → Type 0) (t : Term)
+    (e : End)
+    → (Whole o' → o' ≡ closed o h t)
+    → ((f : Func) → Prefix (closed o h t) f → end_of f t ≡ e)
+    → ((old : ℕ → Bool) (G G' : Graph) → Picks old G G' cs d on In ([], e))
+    → Node o o' h on cs d In
+Node-End o o' h on cs d In t e at stable picks = Goes-of o o' (some h) _ (
+    step_so o.nblocks o o' _ _ _ (step_End o.nblocks o o' h t e at stable) λ w u here is.
+      (rw is (here_in w.here w e refl),
+        λ old G G' below known ext. (([], e), Hand-End w G' e (rw is at ext), picks old G G')))
 
-mod _ (o o₁ o₂ : Func) (on index : Reg) (ot : Otherwise) (r rr : Run) (lo hi least : ℕ)
-    (numbered : Numbered o o₁ r least ot rr) (whole₁ : Whole o₁)
-    (rebased : Rebased o₁ o₂ on least index) where
-  abbrev most : ℕ
-  most = key_at o (r.first + r.len - 1)
+-- no rows: the block goes where a number with no key goes
+pub Chooses-none : (o o' : Func) (h on : ℕ) (ot : Otherwise) (r : Run) (lo hi : ℕ)
+    → r.len ≡ 0
+    → (Whole o' → o' ≡ closed o h (else_term ot))
+    → Chooses o o' h on ot r lo hi
+Chooses-none o o' h on Otherwise.Stuck r lo hi none_left at =
+    Node-End o o' h on (cases_of o r) none (Inside on lo hi) Term.Stuck stuck at (λ f p. refl)
+      λ old G G'.
+        picks_stuck old G G' (cases_of o r) none on (Inside on lo hi)
+          λ ρ l known picked. none-ne-some l (rw none_left at picked)
+Chooses-none o o' h on (Otherwise.Goto g) r lo hi none_left at =
+    Node-End o o' h on (cases_of o r) (some g.id) (Inside on lo hi) (Term.Jump g) (jump g.id) at
+      (λ f p. refl)
+      λ old G G'.
+        picks_jump old G G' (cases_of o r) (some g.id) on (Inside on lo hi) g.id
+          λ ρ l known picked. sym (some-injective _ _ (rw none_left at picked))
 
-  abbrev jump_term : Term
-  jump_term = Term.Switch index rr Otherwise.Stuck
+-- each number that is left goes to one block
+pub Chooses-jump : (o o' : Func) (h on : ℕ) (ot : Otherwise) (r : Run) (lo hi : ℕ) (to : Label)
+    → (Whole o' → o' ≡ closed o h (Term.Jump to))
+    → ((x l : ℕ) → lo ≤ x → x ≤ hi → target (cases_of o r) (else_of ot) x ≡ some l → l ≡ to.id)
+    → Chooses o o' h on ot r lo hi
+Chooses-jump o o' h on ot r lo hi to at one =
+    Node-End o o' h on (cases_of o r) (else_of ot) (Inside on lo hi) (Term.Jump to) (jump to.id) at
+      (λ f p. refl)
+      λ old G G'.
+        picks_jump old G G' (cases_of o r) (else_of ot) on (Inside on lo hi) to.id
+          λ ρ l known picked. one (ρ on % 2 ^ 64) l known.0 known.1 picked
 
-  abbrev jump_end : End
-  jump_end = switch index.id (cases_of o₁ rr) none
+-- ---- the legs
+pub Goes-same : (o : Func) (h : Option ℕ) (P : Written → Written → Type 0)
+    → ((w : Written) → w.here ≡ h → P w w)
+    → Goes o o h P
+Goes-same o h P p whole = (whole, prefix_here o, (omega, refl, refl),
+    λ w s op at. (w, s, op, Grows-same w, λ x k. k, p w at))
 
-  -- what the block of the table does, of each number that the table has
-  pub Picks-rows : (old : ℕ → Bool) (G G' : Graph) (In : Regs → Type 0)
-      → ((ρ : Regs) (l : ℕ)
-          → In ρ
-          → target (cases_of o r) (else_of ot) (number_of on ρ) ≡ some l
-          → (least ≤ number_of on ρ) × (number_of on ρ ≤ most))
-      → ((ρ : Regs) → In ρ → number_of index ρ ≡ (number_of on ρ + 2 ^ 64 - least) % 2 ^ 64)
-      → Picks old G G' (cases_of o r) (else_of ot) on.id In ([], jump_end)
-  Picks-rows old G G' In bounds val =
-      picks_table old G G' (cases_of o r) (else_of ot) on.id In index.id (cases_of o₁ rr)
-        λ ρ l known picked.
-          let (a, b) = bounds ρ l known picked in
-          let word : number_of on ρ < 2 ^ 64 = omega in
-          rw (index_is (number_of on ρ) least (number_of index ρ) a word (val ρ known))
-            ((numbered.1 whole₁).1 (number_of on ρ) l a b picked)
+-- a label that is there already
+pub Leads-one : (o : Func) (on : ℕ) (ot : Otherwise) (r : Run) (lo hi t : ℕ)
+    → ((x l : ℕ) → lo ≤ x → x ≤ hi → target (cases_of o r) (else_of ot) x ≡ some l → l ≡ t)
+    → Leads o o on ot r lo hi t
+Leads-one o on ot r lo hi t one = Goes-same o none _ λ w gone. (gone,
+    λ old G G' below known ext.
+      picks_at_one old G G' (else_of ot) on (cases_of o r) (Inside on lo hi) t
+        λ ρ l k picked. one (ρ on % 2 ^ 64) l k.0 k.1 picked)
 
-  -- Each number that the source may choose for is in the table: the block ends in it.
-  pub Chooses-table : (o' : Func) (h : ℕ)
-      → (Whole o' → o' ≡ closed o₂ h jump_term)
-      → Whole o₂
-      → ((ρ : Regs) (l : ℕ)
-          → Inside on.id lo hi ρ
-          → target (cases_of o r) (else_of ot) (number_of on ρ) ≡ some l
-          → (least ≤ number_of on ρ) × (number_of on ρ ≤ most))
-      → Chooses o o' h on.id ot r lo hi
-  Chooses-table o' h at whole₂ bounds =
-      let ls = rebased.0 in
-      let prefix : Prefix o₁ o₂ = (rebased.1.0 whole₂).1 in
-      let inside = (numbered.1 whole₁).0 in
-      Node-Lines o o₂ o' h on.id (cases_of o r) (else_of ot) (Inside on.id lo hi) ls jump_term
-        jump_end (Lines-then o o₁ o₂ [] ls numbered.0 rebased.1) at
-        (λ f p.
-          ap (λ (cs : List (ℕ × ℕ)). switch index.id cs none)
-            (cases_later o₁ f rr (prefix_then prefix (prefix_then (prefix-closed o₂ h jump_term) p))
-              inside))
-        λ old G G' below known. rw (append-nil ls) at (
-          rebased.2 whole₂ old G G' (cases_of o r) (else_of ot) ([], jump_end) lo hi
-            (λ x t. let near = below x t in omega ((numbered.0.0 whole₁).2)) known
-            (Picks-rows old G G' _ (λ ρ l k picked. bounds ρ l k.0 picked) λ ρ k. k.1))
-
-  -- Numbers outside the table go to one block: a test sends them there, and the table ends a block
-  -- of its own.
-  pub Chooses-tested : (o₃ o₄ o₅ o₆ : Func) (h : ℕ) (to inside : Label)
-      → else_of ot ≡ some to.id
-      → Whole o₂
-      → least ≤ most
-      → most < 2 ^ 64
-      → (Whole o₃ → (o₃ ≡ labeled o₂) × (inside.id ≡ o₂.nblocks) × (o₂.nblocks < length o₂.blocks))
-      → (Whole o₄
-          → o₄ ≡ closed o₃ h (Term.Branch (against Cond.Ugt index (most - least)) to inside))
-      → (o₅ ≡ opened o₄ inside.id)
-      → (Whole o₆ → o₆ ≡ closed o₅ inside.id jump_term)
-      → ((x : ℕ) → (x < least) ⊎ (most < x) → target (cases_of o r) (else_of ot) x ≡ some to.id)
-      → Chooses o o₆ h on.id ot r lo hi
-  Chooses-tested o₃ o₄ o₅ o₆ h to inside goes whole₂ order top label ended started last outside
-        whole =
-      let small : most - least < 2 ^ 64 = omega in
-      let ls = rebased.0 in
-      let t = against Cond.Ugt index (most - least) in
-      let branch_end = branch t to.id inside.id in
-      let l = inside.id in
-      let n = suc l in
-      let m = o.nblocks in
-      let w₅ : Whole o₅ = rw (last whole) at whole in
-      let w₄ : Whole o₄ = rw started at w₅ in
-      let w₃ : Whole o₃ = rw (ended w₄) at w₄ in
-      let (at₃, is₃, room₃) = label w₃ in
-      let lines = Lines-then o o₁ o₂ [] ls numbered.0 rebased.1 in
-      let y₂ = lines.0 whole₂ in
-      let blocks₂ = (lines.1 whole₂).1 in
-      let beyond : m ≤ l = omega in
-      let prefix₂ : Prefix o₁ o₂ = (rebased.1.0 whole₂).1 in
-      let inside_rows = (numbered.1 whole₁).0 in
-      let prefix₅ : Prefix o₂ o₅ =
-        rw (started, ended w₄, at₃)
-          (prefix_then (prefix-labeled o₂) (
-            prefix_then (prefix-closed (labeled o₂) h (Term.Branch t to inside))
-              (prefix-opened _ l))) in
-      let first_half =
-        ends_labeled o o₂ o₃ o₃ o₄ h l ls [] (Term.Branch t to inside) branch_end
-          (Adds-Lines n o o₂ (some h) ls lines) label
-          (Adds-Lines n o₃ o₃ (some h) [] (lines_none o₃)) ended λ f p. refl in
-      let second_half =
-        Fills-of m o₄ o₅ o₅ o₆ l [] jump_term jump_end (λ x. beyond) started
-          (Adds-Lines m o₅ o₅ (some l) [] (lines_none o₅)) last
-          λ f p.
-            ap (λ (cs : List (ℕ × ℕ)). switch index.id cs none)
-              (cases_later o₁ f rr
-                (prefix_then prefix₂
-                  (prefix_then prefix₅ (prefix_then (prefix-closed o₅ l jump_term) p)))
-                inside_rows) in
-      Goes-of o o₆ (some h) _
-        (step_so m o o₆ _ _ _
-          (step_then m o o₄ o₆ _ _ _ _ (step_fewer n m o o₄ _ _ (λ x. omega) first_half) second_half
-            λ w v here (gone, hand, waits). (gone, waits))
-          λ w u here (v, (gone, hand, waits), went, (gone', holds)). (gone',
-            λ old G G' below known ext.
-              let found = holds G' ext in
-              let In : Regs → Type 0 = λ ρ.
-                Inside on.id lo hi ρ
-                × (number_of index ρ ≡ (number_of on ρ + 2 ^ 64 - least) % 2 ^ 64) in
-              ((ls ++ [], branch_end), hand G' (Extends-back v u G' went.1 ext),
-                rebased.2 whole₂ old G G' (cases_of o r) (else_of ot) ([], branch_end) lo hi
-                  (λ x t. let near = below x t in omega ((numbered.0.0 whole₁).2)) known
-                  (Picks-branch_at old G G' (else_of ot) on.id (cases_of o r) In t to.id l
-                    (picks_at_one old G G' (else_of ot) on.id (cases_of o r) _ to.id
-                      λ ρ l' k picked.
-                        let over =
-                          yes_lt (most - least) (number_of index ρ)
-                            (sym (tested_ugt index (most - least) ρ small) ∙ k.1) in
-                        let val = k.0.1 in
-                        let word : number_of on ρ < 2 ^ 64 = omega in
-                        let out : (number_of on ρ < least) ⊎ (most < number_of on ρ) =
-                          elim (dec_lt (number_of on ρ) least) [
-                            | yes low ↦ inl low
-                            | no not_low ↦ inr omega
-                          ] in
-                        some-injective _ _ (sym picked ∙ outside (number_of on ρ) out))
-                    (Picks-at_block old G G' (else_of ot) on.id (cases_of o r) _ l ([], jump_end)
-                      found
-                      (Picks-rows old G G' _
-                        (λ ρ l' k picked.
-                          let under =
-                            no_lt (most - least) (number_of index ρ)
-                              (sym (tested_ugt index (most - least) ρ small) ∙ k.1) in
-                          let val = k.0.1 in
-                          let word : number_of on ρ < 2 ^ 64 = omega in (omega, omega))
-                        λ ρ k. k.0.1))))))
-        whole
-
--- ---- rows of cases: what a step that only adds rows leaves
-pub Lines-rows : (o o' : Func)
-    → (Whole o'
-        → Whole o
-          × Prefix o o'
-          × (o'.blocks ≡ o.blocks)
-          × (o'.nblocks ≡ o.nblocks)
-          × (o'.ninsts ≡ o.ninsts)
-          × Kept o o')
-    → Lines o o' []
-Lines-rows o o' same =
-    (λ whole.
-        let (before, p, blocks, nblocks, ninsts, k) = same whole in
-        (before, p, k.0,
-          λ w s. (w, Writes-later o o' w s p whole blocks nblocks ninsts k.1,
-            record {
-              here = refl;
-              lines = sym (append-nil w.lines);
-              ended = refl;
-              named = refl;
-              area = omega;
-            })),
-      λ whole. let (before, p, blocks, nblocks, ninsts, k) = same whole in (blocks, nblocks, k))
-
-pub Lines-case : (o o' : Func) (c : Case)
-    → o.ncases < length o.cases
-    → (Whole o' → o' ≡ case_row o c)
-    → Lines o o' []
-Lines-case o o' c room at = Lines-rows o o' λ whole.
-    let is = at whole in
-    (rw is at whole,
-      rw is (record {
-        insts = λ i l. refl;
-        operands = λ i l. refl;
-        results = λ i l. refl;
-        cases = λ i l. get_set_other o.cases o.ncases i c l;
-        counts = (omega, omega, omega, omega, omega);
-      }),
-      rw is refl, rw is refl, rw is refl, (rw is omega, rw is refl, rw is refl))
-
--- the rows from F on are keyed from 0, and each leads where the run led, for the number that it
--- stands for
-abbrev pub Numbering : Func → Func → Run → ℕ → Otherwise → ℕ → ℕ → Type 0
-Numbering o₀ o r least ot F key =
-    (o.ncases ≡ F + key)
-    × ((j : ℕ) → j < key → key_at o (F + j) ≡ j)
-    × ((j l : ℕ)
-        → j < key
-        → target (cases_of o₀ r) (else_of ot) (j + least) ≡ some l
-        → to_at o (F + j) ≡ l)
-
-pub Numbering-start :
-    (o : Func) (r : Run) (least : ℕ) (ot : Otherwise) → Numbering o o r least ot o.ncases 0
-Numbering-start o r least ot = (omega, λ j l. absurd omega, λ j l' l e. absurd omega)
-
--- one row more, with the next key
-pub Numbering-row : (o₀ o o' : Func) (r : Run) (least : ℕ) (ot : Otherwise) (F key : ℕ) (to : Label)
-    → Numbering o₀ o r least ot F key
-    → o.ncases < length o.cases
-    → (o' ≡ case_row o (record { key = key; to = to }))
-    → ((l : ℕ) → target (cases_of o₀ r) (else_of ot) (key + least) ≡ some l → to.id ≡ l)
-    → Numbering o₀ o' r least ot F (key + 1)
-Numbering-row o₀ o o' r least ot F key to (count, keys, tos) room at leads =
-    let c : Case = record { key = key; to = to } in
-    let top : case_at o' o.ncases ≡ c = rw at (get_or-set_same o.cases o.ncases c no_case room) in
-    let old : (j : ℕ) → j < key → case_at o' (F + j) ≡ case_at o (F + j) =
-      λ j l. rw at (get_or-set_other o.cases o.ncases (F + j) c no_case λ e. omega) in
-    (rw at omega,
-      λ j l. elim (ℕ_discrete j key) [
-        | yes same ↦ rw (same, ← count) (ap (λ (x : Case). x.key) top)
-        | no other ↦ ap (λ (x : Case). x.key) (old j omega) ∙ keys j omega
-      ],
-      λ j l' below e. elim (ℕ_discrete j key) [
-        | yes same ↦ rw (same, ← count) (ap (λ (x : Case). x.to.id) top ∙ leads l' (rw same at e))
-        | no other ↦ ap (λ (x : Case). x.to.id) (old j omega) ∙ tos j l' omega e
-      ])
-
--- the block of a number that has no key
-abbrev pub GapIs : Otherwise → Label → Type 0
-GapIs Otherwise.Stuck g = Unit {0}
-GapIs (Otherwise.Goto t) g = g ≡ t
-
-pub gap_row : (o : Func) (r : Run) (ot : Otherwise) (gap : Label) (x l : ℕ)
-    → r.first + r.len ≤ length o.cases
-    → Lacks o r.first r.len x
-    → GapIs ot gap
-    → target (cases_of o r) (else_of ot) x ≡ some l
-    → gap.id ≡ l
-gap_row o r Otherwise.Stuck gap x l room lacks is e =
-    absurd (none-ne-some l (sym (target-Lacks o r.first r.len x none room lacks) ∙ e))
-gap_row o r (Otherwise.Goto t) gap x l room lacks is e =
-    rw is (some-injective _ _ (sym (target-Lacks o r.first r.len x (some t.id) room lacks) ∙ e))
-
--- the row with the key
-pub key_row : (o : Func) (r : Run) (d : Option ℕ) (p l : ℕ)
-    → r.first + r.len ≤ length o.cases
-    → Rising o r
-    → r.first ≤ p
-    → p < r.first + r.len
-    → target (cases_of o r) d (key_at o p) ≡ some l
-    → to_at o p ≡ l
-key_row o r d p l room rising far near e = some-injective _ _ (
-    sym (
-      target_found o r.first r.len (key_at o p) p d room far near refl
-        λ j u v same. let less = rising.1 j p u v near in omega)
-    ∙ e)
-
--- the whole table
-pub Numbered-of : (o o' : Func) (r rr : Run) (least : ℕ) (ot : Otherwise) (F key : ℕ)
-    → Lines o o' []
-    → o'.ncases ≤ length o'.cases
-    → (Whole o'
-        → Numbering o o' r least ot F key
-          × (key_at o (r.first + r.len - 1) < key + least)
-          × (rr.first ≡ F)
-          × (rr.len ≡ key))
-    → Numbered o o' r least ot rr
-Numbered-of o o' r rr least ot F key lines room all = (lines,
-    λ whole.
-      let ((count, keys, tos), top, first_is, len_is) = all whole in
-      (omega,
-        λ x l far near e.
-          let j = x - least in
-          let below : j < key = omega in
-          let at : j + least ≡ x = omega in
-          let same : to_at o' (F + j) ≡ l = tos j l below (rw at e) in
-          let run_is : cases_of o' rr ≡ cases_of o' (run F key) = rw (first_is, len_is) refl in
-          rw run_is (
-            target_found o' F key j (F + j) none omega omega omega (keys j below) (λ i u v e'.
-              let k = i - F in let a : F + k ≡ i = omega in let b = rw a at (keys k omega) in omega)
-            ∙ ap some same)))
-
--- ---- the rows that sorted leaves
-prefix_cases : (o : Func) (cs : List Case) (n : ℕ)
-    → o.ncases ≤ n
-    → ((i : ℕ) → i < o.ncases → get_elem? cs i ≡ get_elem? o.cases i)
-    → Prefix o (with_cases o cs n)
-prefix_cases o cs n more rows = record {
-  insts = λ i l. refl;
-  operands = λ i l. refl;
-  results = λ i l. refl;
-  cases = rows;
-  counts = (omega, omega, omega, omega, omega);
-}
-
-pub Lines-SameBelow : (o₀ o : Func)
-    → Sized o₀
-    → Sized o
-    → o₀.ncases ≤ o.ncases
-    → (Whole o → Whole o₀ × SameBelow o₀.ncases o₀ o)
-    → Lines o₀ o []
-Lines-SameBelow o₀ o sized₀ sized more all = Lines-rows o₀ o λ whole.
-    let (before, (same, rows)) = all whole in
-    let p : Prefix o₀ (with_cases o₀ o.cases o.ncases) =
-      prefix_cases o₀ o.cases o.ncases more λ i l.
-        get_of_get_or o.cases o₀.cases i no_case (omega (sized.cases, sized₀.cases, sized₀.ncases))
-          (omega (sized₀.cases, sized₀.ncases)) (rows i l) in
-    (before, subst (λ (x : Func). Prefix o₀ x) (sym same) p, ap (λ (x : Func). x.blocks) same,
-      ap (λ (x : Func). x.nblocks) same, ap (λ (x : Func). x.ninsts) same,
-      (omega (ap (λ (x : Func). x.nregs) same), ap (λ (x : Func). x.area) same,
-      ap (λ (x : Func). x.params) same))
-
-pub Sorted-of : (f : Func) (cases : Run) (o₀ o : Func) (r : Run)
-    → Sized o₀
-    → Sized o
-    → (Whole o → Sorting f cases o₀ o₀.ncases o cases.len)
-    → o₀.ncases ≤ o.ncases
-    → r.first ≡ o₀.ncases
-    → r.len ≡ o.ncases - o₀.ncases
-    → Sorted f cases o₀ o r
-Sorted-of f cases o₀ o r sized₀ sized all more first_is len_is =
-    (Lines-SameBelow o₀ o sized₀ sized more λ whole. ((all whole).0, (all whole).1),
-      λ whole.
-        let (before, same_rows, settled, targets) = all whole in
-        let is : r ≡ sorted_from o o₀.ncases = rw (first_is, len_is) refl in
-        (first_is, rw is settled.1, λ d x. rw is (targets d x)))
-
--- ---- the loop of rows
--- o has the rows up to key, and the rows of the run before k are passed
-abbrev pub Rowing : Func → Func → Run → ℕ → Otherwise → ℕ → ℕ → ℕ → Type 0
-Rowing o₀ o r least ot F key k =
-    Sized o
-    × CasesStay o₀ o
-    × ((i : ℕ) → r.first ≤ i → i < r.first + k → key_at o₀ i < key + least)
-    × (Whole o → Numbering o₀ o r least ot F key × Lines o₀ o [])
-
-pub Rowing-start :
-    (o : Func) (r : Run) (least : ℕ) (ot : Otherwise) → Sized o → Rowing o o r least ot o.ncases 0 0
-Rowing-start o r least ot sized = (sized, (omega, λ i l. refl), λ i u v. absurd omega,
-    λ w. (Numbering-start o r least ot, lines_none o))
-
--- a row more
-pub Rowing-push : (o₀ o o' : Func) (r : Run) (least : ℕ) (ot : Otherwise) (F key k : ℕ) (to : Label)
-    → Rowing o₀ o r least ot F key k
-    → Sized o'
-    → (Whole o' → o' ≡ case_row o (record { key = key; to = to }))
-    → CasesStay o o'
-    → ((l : ℕ) → target (cases_of o₀ r) (else_of ot) (key + least) ≡ some l → to.id ≡ l)
-    → (Whole o' → o.ncases < length o.cases)
-    → Rowing o₀ o' r least ot F (key + 1) k
-Rowing-push o₀ o o' r least ot F key k to (sized, (more, rows), passed, state) sized' at stay leads
-      room =
-    (sized', (omega stay.0, λ i l. stay.1 i omega ∙ rows i l),
-      λ i u v. let less = passed i u v in omega,
-      λ whole.
-        let is = at whole in
-        let free = room whole in
-        let before : Whole o = rw is at whole in
-        let (numbering, lines) = state before in
-        (Numbering-row o₀ o o' r least ot F key to numbering free is leads,
-          Lines-then o₀ o o' [] [] lines (Lines-case o o' (record { key = key; to = to }) free at)))
-
-get_or_of_get : {A : Type 0} (a b : List A) (i : ℕ) (d : A)
-    → get_elem? a i ≡ get_elem? b i
-    → get_or a i d ≡ get_or b i d
-get_or_of_get [] [] i d e = refl
-get_or_of_get [] (y ∷ ys) zero d e = absurd (none-ne-some y e)
-get_or_of_get [] (y ∷ ys) (suc i) d e = get_or_of_get [] ys i d e
-get_or_of_get (x ∷ xs) [] zero d e = absurd (none-ne-some x (sym e))
-get_or_of_get (x ∷ xs) [] (suc i) d e = get_or_of_get xs [] i d e
-get_or_of_get (x ∷ xs) (y ∷ ys) zero d e = some-injective _ _ e
-get_or_of_get (x ∷ xs) (y ∷ ys) (suc i) d e = get_or_of_get xs ys i d e
-
--- the rows that stay read the same
-pub case_stays : (o o' : Func) (i : ℕ) → CasesStay o o' → i < o.ncases → case_at o' i ≡ case_at o i
-case_stays o o' i stay l = get_or_of_get o'.cases o.cases i no_case (stay.1 i l)
-
-pub cases_stay : (o o' : Func) (r : Run)
-    → CasesStay o o'
-    → r.first + r.len ≤ o.ncases
-    → cases_of o' r ≡ cases_of o r
-cases_stay o o' r stay room =
-    ap (map λ (c : Case). (c.key, c.to.id)) (rows_stay o.cases o'.cases r λ i l. stay.1 i omega)
-
--- what has been done so far, as what the next rows go on from
-pub Rowing-rebase : (o₀ o₁ : Func) (r : Run) (least : ℕ) (ot : Otherwise) (F key k : ℕ)
-    → r.first + r.len ≤ o₀.ncases
-    → k ≤ r.len
-    → Rowing o₀ o₁ r least ot F key k
-    → Rowing o₁ o₁ r least ot F key k
-Rowing-rebase o₀ o₁ r least ot F key k room near (sized, stay, passed, state) = (sized,
-    (omega, λ i l. refl),
-    λ i u v. rw (ap (λ (c : Case). c.key) (case_stays o₀ o₁ i stay omega)) (passed i u v),
-    λ whole.
-      let ((count, keys, tos), lines) = state whole in
-      ((count, keys, λ j l b e. tos j l b (rw (cases_stay o₀ o₁ r stay room) at e)), lines_none o₁))
-
-pub Rowing-join : (o₀ o₁ o : Func) (r : Run) (least : ℕ) (ot : Otherwise) (F key k key' k' : ℕ)
-    → r.first + r.len ≤ o₀.ncases
-    → k' ≤ r.len
-    → Rowing o₀ o₁ r least ot F key k
-    → Rowing o₁ o r least ot F key' k'
-    → (Whole o → Whole o₁)
-    → Rowing o₀ o r least ot F key' k'
-Rowing-join o₀ o₁ o r least ot F key k key' k' room near (sized₁, stay₁, passed₁, state₁)
-      (sized, stay, passed, state) back =
-    (sized, (omega (stay₁.0, stay.0), λ i l. stay.1 i (omega stay₁.0) ∙ stay₁.1 i l),
-      λ i u v. rw (sym (ap (λ (c : Case). c.key) (case_stays o₀ o₁ i stay₁ omega))) (passed i u v),
-      λ whole.
-        let ((count, keys, tos), lines) = state whole in
-        let (numbering₁, lines₁) = state₁ (back whole) in
-        ((count, keys, λ j l b e. tos j l b (rw (sym (cases_stay o₀ o₁ r stay₁ room)) at e)),
-          Lines-then o₀ o₁ o [] [] lines₁ lines))
-
-pub Rising-stays : (o o' : Func) (r : Run) → CasesStay o o' → Rising o r → Rising o' r
-Rising-stays o o' r stay rising = (omega (stay.0, rising.0),
-    λ i j u v w.
-      let same_i = ap (λ (c : Case). c.key) (case_stays o o' i stay (omega rising.0)) in
-      let same_j = ap (λ (c : Case). c.key) (case_stays o o' j stay (omega rising.0)) in
-      rw (same_i, same_j) (rising.1 i j u v w))
-
--- the block of a number between two keys
-pub gap_leads : (o : Func) (r : Run) (ot : Otherwise) (gap : Label) (least key k l : ℕ)
-    → r.first + r.len ≤ length o.cases
-    → Rising o r
-    → k < r.len
-    → ((i : ℕ) → r.first ≤ i → i < r.first + k → key_at o i < key + least)
-    → key + least < key_at o (r.first + k)
-    → GapIs ot gap
-    → target (cases_of o r) (else_of ot) (key + least) ≡ some l
-    → gap.id ≡ l
-gap_leads o r ot gap least key k l room rising near passed below is e =
-    gap_row o r ot gap (key + least) l room
-      (λ i u v same. elim (dec_lt i (r.first + k)) [
-        | yes early ↦ let less = passed i u early in omega
-        | no late ↦
-            let more = Rising-le o r.first r.len (r.first + k) i rising omega omega v in omega
-      ])
-      is e
-
--- one row of the run more is passed
-pub Rowing-more : (o₀ o : Func) (r : Run) (least : ℕ) (ot : Otherwise) (F key k : ℕ)
-    → Rowing o₀ o r least ot F key k
-    → key_at o₀ (r.first + k) < key + least
-    → Rowing o₀ o r least ot F key (k + 1)
-Rowing-more o₀ o r least ot F key k (sized, stay, passed, state) top = (sized, stay,
-    λ i u v. elim (ℕ_discrete i (r.first + k)) [
-      | yes same ↦ rw same top
-      | no other ↦ passed i u omega
-    ],
-    state)
-
--- the room that push_case found
-pub pushed_room :
-    (o o' : Func) (c : Case) → Sized o → Sized o' → (o' ≡ case_row o c) → o.ncases < length o.cases
-pushed_room o o' c sized sized' at =
-    let count : o'.ncases ≡ o.ncases + 1 = ap (λ (x : Func). x.ncases) at in
-    omega (sized'.ncases, sized.cases)
-
-pub Outside-below :
-    (o : Func) (r : Run) (x : ℕ) → Rising o r → x < key_at o r.first → Lacks o r.first r.len x
-Outside-below o r x rising below i u v same =
-    let low = Rising-le o r.first r.len r.first i rising omega u v in omega
-
-pub Outside-above : (o : Func) (r : Run) (x : ℕ)
-    → Rising o r
-    → key_at o (r.first + r.len - 1) < x
-    → Lacks o r.first r.len x
-Outside-above o r x rising above i u v same =
-    let top = Rising-le o r.first r.len i (r.first + r.len - 1) rising u omega omega in omega
-
--- a number with a row lies between the first key and the last
-pub keyed_between : (o : Func) (r : Run) (x l : ℕ)
-    → r.first + r.len ≤ length o.cases
-    → Rising o r
-    → 0 < r.len
-    → target (cases_of o r) none x ≡ some l
-    → (key_at o r.first ≤ x) × (x ≤ key_at o (r.first + r.len - 1))
-keyed_between o r x l room rising some_rows e =
-    (elim (dec_lt x (key_at o r.first)) [
-      | yes below ↦ absurd (
-          none-ne-some l
-            (sym (target-Lacks o r.first r.len x none room (Outside-below o r x rising below)) ∙ e))
-      | no not_below ↦ omega
-    ],
-      elim (dec_lt (key_at o (r.first + r.len - 1)) x) [
-        | yes above ↦ absurd (
-            none-ne-some l (
-              sym (target-Lacks o r.first r.len x none room (Outside-above o r x rising above))
-              ∙ e))
-        | no not_above ↦ omega
-      ])
-
--- the rows of the blocks that a node with a table leaves alone
-pub table_Stays :
-    (o o₁ o₂ o' : Func) (on index : Reg) (ot : Otherwise) (r rr : Run) (least h : ℕ) (t : Term)
-    → Numbered o o₁ r least ot rr
-    → Rebased o₁ o₂ on least index
-    → (Whole o' → o' ≡ closed o₂ h t)
-    → Stays o o' h
-table_Stays o o₁ o₂ o' on index ot r rr least h t numbered rebased at whole x near other =
-    let is = at whole in
-    let w₂ : Whole o₂ = rw is at whole in
-    let lines = Lines-then o o₁ o₂ [] rebased.0 numbered.0 rebased.1 in
-    let row : block_row o' x ≡ block_row o₂ x =
-      rw is (get_or-set_other o₂.blocks h x _ no_block other) in
-    row ∙ Stays-Lines o o₂ rebased.0 h lines w₂ x near other
-
-pub tested_Stays :
-    (o o₁ o₂ o₃ o₄ o₅ o₆ : Func) (on index : Reg) (ot : Otherwise) (r rr : Run) (least h l : ℕ)
-    (t u : Term)
-    → Numbered o o₁ r least ot rr
-    → Rebased o₁ o₂ on least index
-    → (Whole o₃ → (o₃ ≡ labeled o₂) × (l ≡ o₂.nblocks) × (o₂.nblocks < length o₂.blocks))
-    → (Whole o₄ → o₄ ≡ closed o₃ h t)
-    → (o₅ ≡ opened o₄ l)
-    → (Whole o₆ → o₆ ≡ closed o₅ l u)
-    → Stays o o₆ h
-tested_Stays o o₁ o₂ o₃ o₄ o₅ o₆ on index ot r rr least h l t u numbered rebased label ended started
-      last whole x near other =
-    let is₆ = last whole in
-    let w₅ : Whole o₅ = rw is₆ at whole in
-    let w₄ : Whole o₄ = rw started at w₅ in
-    let is₄ = ended w₄ in
-    let w₃ : Whole o₃ = rw is₄ at w₄ in
-    let (at₃, is_l, room) = label w₃ in
-    let w₂ : Whole o₂ = rw at₃ at w₃ in
-    let lines = Lines-then o o₁ o₂ [] rebased.0 numbered.0 rebased.1 in
-    let count = (lines.1 w₂).1 in
-    let new : x ≢ l = λ e. omega in
-    let row₆ : block_row o₆ x ≡ block_row o₅ x =
-      rw is₆ (get_or-set_other o₅.blocks l x _ no_block new) in
-    let row₅ : block_row o₅ x ≡ block_row o₄ x =
-      rw started (get_or-set_other o₄.blocks l x _ no_block new) in
-    let row₄ : block_row o₄ x ≡ block_row o₃ x =
-      rw is₄ (get_or-set_other o₃.blocks h x _ no_block other) in
-    let row₃ : block_row o₃ x ≡ block_row o₂ x =
-      rw at₃ (get_or-set_other o₂.blocks o₂.nblocks x _ no_block λ e. omega) in
-    row₆ ∙ row₅ ∙ row₄ ∙ row₃ ∙ Stays-Lines o o₂ rebased.0 h lines w₂ x near other
-
-pub else_same : (f : Func) (ot : Otherwise) → otherwise f ot ≡ else_of ot
-else_same f Otherwise.Stuck = refl
-else_same f (Otherwise.Goto l) = refl
-
--- the rows sorted, then the tree: the end of the block in hand
-pub Leaves-Sorted :
-    (f : Func) (cases : Run) (o o₁ o' : Func) (h : ℕ) (on : Reg) (ot : Otherwise) (r : Run)
-    → Sorted f cases o o₁ r
-    → Chooses o₁ o' h on.id ot r 0 (2 ^ 64 - 1)
-    → Leaves o o' h (end_of f (Term.Switch on cases ot))
-Leaves-Sorted f cases o o₁ o' h on ot r sorted tree whole =
-    let y = tree whole in
-    let (first_is, rising, targets) = sorted.1 y.0 in
+-- a new block that the tree fills
+pub Leads-Tree : (o o₁ o₂ o₃ : Func) (on : ℕ) (ot : Otherwise) (r : Run) (lo hi l : ℕ)
+    → (Whole o₁ → (o₁ ≡ labeled o) × (l ≡ o.nblocks) × (o.nblocks < length o.blocks))
+    → (o₂ ≡ opened o₁ l)
+    → Chooses o₂ o₃ l on ot r lo hi
+    → Leads o o₃ on ot r lo hi l
+Leads-Tree o o₁ o₂ o₃ on ot r lo hi l label started tree whole =
+    let y₃ = tree whole in
+    let w₂ = y₃.0 in
+    let w₁ : Whole o₁ = rw started at w₂ in
+    let (at₁, is, room) = label w₁ in
     let m = o.nblocks in
-    let up = (sorted.0.1 y.0).2.0 in
-    let source = cases_of f cases in
-    Goes-of o o' (some h) _
-      (step_so m o o' _ _ _
-        (step_then m o o₁ o' _ _ _ _ (Adds-Lines m o o₁ (some h) [] sorted.0)
-          (step_of_lem m o₁ o' (some h) _ tree) λ w v here p. p.here ∙ here)
-        λ w u here (v, added, went, (gone, holds)). (gone,
-          λ old G below read G' ext.
+    let more : o.nregs ≤ o₂.nregs = rw (started, at₁) omega in
+    let same : cases_of o₂ r ≡ cases_of o r = rw (started, at₁) refl in
+    Goes-of o o₃ none _
+      (step_so m o o₃ _ _ _
+        (step_then m o o₂ o₃ _ _ _ _
+          (step_then m o o₁ o₂ _ _ _ _ (step_label m o o₁ none l label)
+            (step_start m o₁ o₂ l (λ x. omega) started) λ w v gone p. (p.0.here ∙ gone, p.1))
+          (step_of_lem m o₂ o₃ (some l) _ tree) λ w v gone (x, p, went, is_v). rw is_v refl)
+        λ w u gone (v, (v₀, p, went₀, is_v), went, (gone', holds)). (gone',
+          λ old G G' below known ext.
             let (c, hand, picks) =
-              holds old G G' (λ x t. let near = below x t in omega) read.0 ext in
-            (c, Hand-lines w v [] G' c added.here added.lines hand,
-              rw (else_same f ot) (
-                picks_switch old G G' (cases_of o₁ r) (else_of ot) on.id c source read.0
-                  (targets (else_of ot))
-                  (Picks-weaken old G G' (else_of ot) on.id (cases_of o₁ r) (cases_of o₁ r)
-                    (Inside on.id 0 (2 ^ 64 - 1)) (λ ρ. Unit {0}) c (λ ρ k. (omega, omega))
-                    (λ ρ l k p. p) picks)))))
+              holds old G G' (λ x t. let near = below x t in omega) known ext in
+            Picks-at_block old G G' (else_of ot) on (cases_of o r) (Inside on lo hi) l c
+              (Hand-label v₀ G' l c (rw is_v at hand)) (rw same at picks)))
       whole
 
--- rows of a run, in a function that goes on
-pub Rising-part : (o g : Func) (r : Run) (a b : ℕ)
-    → Rising o r
-    → Prefix o g
-    → r.first ≤ a
-    → a + b ≤ r.first + r.len
-    → Rising g (run a b)
-Rising-part o g r a b rising p far near =
-    let stay : (i : ℕ) → r.first ≤ i → i < r.first + r.len → key_at g i ≡ key_at o i = λ i u v.
-      ap (λ (c : Case). c.key)
-        (get_or_of_get g.cases o.cases i no_case (p.cases i (omega rising.0))) in
-    (omega (rising.0, p.counts.3),
-      λ i j u v w. rw (stay i omega omega, stay j omega omega) (rising.1 i j omega v omega))
+-- two legs in turn
+pub Legs-two :
+    (n : ℕ) (g₁ g₂ g₃ : Func) (on : ℕ) (ot : Otherwise) (r₁ r₂ : Run) (lo₁ hi₁ t₁ lo₂ hi₂ t₂ : ℕ)
+    (cs : List (ℕ × ℕ)) (In : Regs → Type 0) (c : Code)
+    → (Whole g₃ → n ≤ g₁.nregs)
+    → Leads g₁ g₂ on ot r₁ lo₁ hi₁ t₁
+    → Leads g₂ g₃ on ot r₂ lo₂ hi₂ t₂
+    → ((old : ℕ → Bool) (G G' : Graph)
+        → PicksAt old G G' (cases_of g₁ r₁) (else_of ot) on (Inside on lo₁ hi₁) t₁
+        → PicksAt old G G' (cases_of g₂ r₂) (else_of ot) on (Inside on lo₂ hi₂) t₂
+        → Picks old G G' cs (else_of ot) on In c)
+    → Legs n g₁ g₃ on cs (else_of ot) In c
+Legs-two n g₁ g₂ g₃ on ot r₁ r₂ lo₁ hi₁ t₁ lo₂ hi₂ t₂ cs In c regs leg₁ leg₂ both whole =
+    let y₂ = leg₂ whole in
+    let y₁ = leg₁ y₂.0 in
+    let enough = regs whole in
+    let m = g₁.nblocks in
+    Goes-of g₁ g₃ none _
+      (step_so m g₁ g₃ _ _ _
+        (step_then m g₁ g₂ g₃ _ _ _ _ (step_of_lem m g₁ g₂ none _ leg₁)
+          (step_of_lem m g₂ g₃ none _ leg₂) λ w v gone p. p.0)
+        λ w u gone (v, (gone₁, holds₁), went, (gone₂, holds₂)). (gone₂,
+          λ old G G' below known ext.
+            both old G G'
+              (holds₁ old G G' (λ x t. let near = below x t in omega) known
+                (Extends-back v u G' went.1 ext))
+              (holds₂ old G G' (λ x t. let near = below x t in omega y₁.2.0) known ext)))
+      whole
+
+-- one leg
+pub Legs-one :
+    (n : ℕ) (g₁ g₂ : Func) (on : ℕ) (ot : Otherwise) (r : Run) (lo hi t : ℕ) (cs : List (ℕ × ℕ))
+    (In : Regs → Type 0) (c : Code)
+    → (Whole g₂ → n ≤ g₁.nregs)
+    → Leads g₁ g₂ on ot r lo hi t
+    → ((old : ℕ → Bool) (G G' : Graph)
+        → Olds old n
+        → Passes (old on)
+        → PicksAt old G G' (cases_of g₁ r) (else_of ot) on (Inside on lo hi) t
+        → Picks old G G' cs (else_of ot) on In c)
+    → Legs n g₁ g₂ on cs (else_of ot) In c
+Legs-one n g₁ g₂ on ot r lo hi t cs In c regs leg so whole =
+    let enough = regs whole in
+    Goes-so g₁ g₂ none _ _ leg
+      (λ w v gone (gone', holds). (gone',
+        λ old G G' below known ext.
+          so old G G' below known
+            (holds old G G' (λ x u. let near = below x u in omega) known ext)))
+      whole
+
+-- ---- the rows of the blocks that a step leaves alone
+pub Stays-same : (o : Func) (h : ℕ) → Stays o o h
+Stays-same o h whole x l other = refl
+
+pub Stays-Lines : (o o' : Func) (ls : List Line) (h : ℕ) → Lines o o' ls → Stays o o' h
+Stays-Lines o o' ls h lines whole x l other = rw (lines.1 whole).0 refl
+
+pub Stays-closed : (o o' : Func) (h : ℕ) (t : Term) → (Whole o' → o' ≡ closed o h t) → Stays o o' h
+Stays-closed o o' h t at whole x l other =
+    rw (at whole) (get_or-set_other o.blocks h x _ no_block other)
+
+-- a new block that the tree fills leaves the old ones
+pub leads_Stays : (o o₁ o₂ o₃ : Func) (l : ℕ)
+    → (Whole o₁ → (o₁ ≡ labeled o) × (l ≡ o.nblocks) × (o.nblocks < length o.blocks))
+    → (o₂ ≡ opened o₁ l)
+    → (Whole o₃ → Whole o₂)
+    → Stays o₂ o₃ l
+    → Stays o o₃ o.nblocks
+leads_Stays o o₁ o₂ o₃ l label started back tree whole x near other =
+    let w₂ = back whole in
+    let w₁ : Whole o₁ = rw started at w₂ in
+    let (at₁, is, room) = label w₁ in
+    let more : x < o₂.nblocks = rw (started, at₁) omega in
+    let row₂ : block_row o₂ x ≡ block_row o₁ x =
+      rw started (get_or-set_other o₁.blocks l x _ no_block λ e. other (e ∙ is)) in
+    let row₁ : block_row o₁ x ≡ block_row o x =
+      rw at₁ (get_or-set_other o.blocks o.nblocks x _ no_block other) in
+    tree whole x more (λ e. other (e ∙ is)) ∙ row₂ ∙ row₁
+
+-- a node changes the block in hand and no other that was there
+pub Node-Stays : (o g g₁ g₂ o' : Func) (h : ℕ) (t : Term) (ls : List Line)
+    → Lines o g ls
+    → (Whole g₁ → g₁ ≡ closed g h Term.Stuck)
+    → (Whole g₂ → Whole g₁)
+    → Stays g₁ g₂ g₁.nblocks
+    → (o' ≡ patched g₂ h t)
+    → Stays o o' h
+Node-Stays o g g₁ g₂ o' h t ls lines parking back stays at whole x near other =
+    let w₂ : Whole g₂ = rw at at whole in
+    let w₁ = back w₂ in
+    let is₁ = parking w₁ in
+    let wg : Whole g = rw is₁ at w₁ in
+    let (blocks, nblocks, kept) = lines.1 wg in
+    let same_count : g₁.nblocks ≡ o.nblocks = rw is₁ nblocks in
+    let row₃ : block_row o' x ≡ block_row g₂ x =
+      rw at (get_or-set_other g₂.blocks h x _ no_block other) in
+    let row₂ : block_row g₁ x ≡ block_row g x =
+      rw is₁ (get_or-set_other g.blocks h x _ no_block other) in
+    let row₁ : block_row g x ≡ block_row o x = rw blocks refl in
+    row₃ ∙ stays w₂ x omega (λ e. omega) ∙ row₂ ∙ row₁
+
+-- no rows: what a jump to the block of the other numbers needs
+pub Leads-empty : (o : Func) (on : ℕ) (ot : Otherwise) (r : Run) (lo hi t : ℕ)
+    → r.len ≡ 0
+    → else_of ot ≡ some t
+    → Leads o o on ot r lo hi t
+Leads-empty o on ot r lo hi t none_left goes =
+    Leads-one o on ot r lo hi t λ x l u v e. sym (some-injective _ _ (sym goes ∙ rw none_left at e))

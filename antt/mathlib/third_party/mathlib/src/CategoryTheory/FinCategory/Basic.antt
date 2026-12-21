@@ -3,106 +3,200 @@
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # Finite categories
---
--- A category is finite in this sense if it has finitely many objects, and finitely many morphisms.
+-- Casts for `mathlib.CategoryTheory.FinCategory.Basic`.
 
 from mathlib.Base.Std.Lifts use ULift
-use mathlib.Basic.Opposite.Opposite
+use mathlib.Basic.SetLike.Basic.SetLike
 from mathlib.CategoryTheory.Category.ULift use ULiftHom, ULiftHom-coded
 use mathlib.CategoryTheory.Category.ULift.ULiftHom
-from mathlib.CategoryTheory.Opposites use op_equiv
 use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Data.Fintype.Basic.ULift
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use Coded, El-mere, U-coded, codes, dec, Π_coded, Σ_coded, ◌⬝◌
+use mathlib.Data.Finset.Defs.Finset
+use mathlib.Data.Multiset.Defs.Multiset
+from mathlib.Prelude.Base use
+    Coded, El, L-back, L-then, P-line, P-sym, U, U-coded, in_eq, law, path_j, subst, ⇑, ⇓, ◌∈ᵖ◌,
+    ◌≡ᵖ◌, ◌≡◌, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Finite, Finite-of_subsingleton, Fintype, Fintype-coded, Opposite-coded, Subsingleton-encodes,
-    ULift-coded, ULift-fintype, ◌ᵒᵖ
+    Finset, Finset-set_like, Fintype, Multiset, Multiset-coded, Quotient, Set,
+    SetLike-has_membership, ULift-coded
 from mathlib.Prelude.Category use
-    Category-opposite, Discrete, Discrete-coded, Discrete-subsingleton_discrete_hom,
-    Quiver-Hom-coded, SmallCategory, discrete_category, discrete_equiv, ulift_category, ◌ᵠ, ◌⟶ₛ◌,
-    ◌⟶⟨◌⟩◌
-mod Finite where
-  pub from mathlib.Basic.Finite.Defs.Finite use of_equiv
-  pub from mathlib.Data.Fintype.EquivFin.Finite use of_subsingleton
-mod Fintype where
-  pub from mathlib.CategoryTheory.FinCategory.BasicCasts.Fintype use
-      via_u_lift_hom, via_u_lift_hom_ulift, via_ulift_category
-  pub from mathlib.Data.Fintype.Defs.Fintype use coded
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
-  pub from mathlib.Data.Fintype.OfMap.Fintype use of_equiv
+    Category-to_category_struct, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
+    SmallCategory, ulift_category, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌
+mod Box where
+  pub from mathlib.Base.Exact.Paths.Box use path
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec, rec_refl
 
-instance abbrev pub discrete_fintype {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → Fintype (Discrete α)
-discrete_fintype {α} = Fintype.of_equiv α (Equiv.symm discrete_equiv)
+pub mod Fintype where
+  unfoldable abbrev pub cast_ulift_hom {ℓ κ} :
+      {α : Type ℓ} (x : Finset (ULift {κ, ℓ} α)) → Finset (ULiftHom {ℓ ⊔ κ, κ} (ULift {κ, ℓ} α))
+  unfolding ULiftHom
+  cast_ulift_hom x = x
 
-pub mod Discrete where
-  instance pub finite {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ → Finite (Discrete α)
-  finite {α} = Finite.of_equiv α (Equiv.symm discrete_equiv)
-
-pub from Discrete use finite as Discrete-finite
-
-instance unfoldable pub discrete_hom_fintype {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ (X Y : Discrete α) → Fintype (X ⟶ₛ Y)
-discrete_hom_fintype X Y = Fintype.of_finite (X ⟶ₛ Y)
-
--- A category with a `Fintype` of objects, and a `Fintype` for each morphism space.
-pub record FinCategory {ℓ} (J : Type ℓ) ⦃𝒥 : SmallCategory J⦄ : Type ℓ where
-  pub fintype_obj : Fintype J
-  pub fintype_hom : (j j' : J) → Fintype (j ⟶⟨ 𝒥 ⟩ j')
-
-pub mod FinCategory where
-  instance pub coded {ℓ} : {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ → Coded (FinCategory J)
-  coded = hlevel (codes, Fintype.coded, Quiver.Hom-coded)
-
-pub from FinCategory use coded as FinCategory-coded
-
-instance abbrev pub FinCategory-fintype_obj {ℓ} :
-    {J : Type ℓ} ⦃a : SmallCategory J⦄ ⦃i : FinCategory J⦄ → Fintype J
-FinCategory-fintype_obj ⦃i⦄ = i.fintype_obj
-
-instance abbrev pub FinCategory-fintype_hom {ℓ} :
-    {J : Type ℓ} ⦃a : SmallCategory J⦄ ⦃i : FinCategory J⦄ (j j' : J) → Fintype (j ⟶⟨ a ⟩ j')
-FinCategory-fintype_hom ⦃i⦄ j j' = i.fintype_hom j j'
-
-pub mod FinCategory where
-  abbrev pub of_defaults {ℓ} :
-      {J : Type ℓ} ⦃𝒥 : SmallCategory J⦄ (fintype_obj : Fintype J)
-      (fintype_hom : (j j' : J) → Fintype (j ⟶⟨ 𝒥 ⟩ j'))
-      → FinCategory J
-  of_defaults fintype_obj fintype_hom = record {
-    fintype_obj = fintype_obj;
-    fintype_hom = fintype_hom;
+  abbrev pub via_u_lift_hom_ulift {ℓ κ} :
+      {α : Type ℓ} (x : Fintype (ULift {κ, ℓ} α)) → Fintype (ULiftHom {ℓ ⊔ κ, κ} (ULift {κ, ℓ} α))
+  via_u_lift_hom_ulift x = record {
+    elems = cast_ulift_hom x.elems;
+    complete' = unfold ULiftHom in x.complete';
   }
 
-instance abbrev pub fin_category_discrete_of_fintype {ℓ} :
-    (J : Type ℓ) ⦃cJ : Coded J⦄ ⦃ftJ : Fintype J⦄ → FinCategory (Discrete J)
-fin_category_discrete_of_fintype J = FinCategory.of_defaults discrete_fintype discrete_hom_fintype
+  abbrev pub cast_ulift_hom_hom {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃a : SmallCategory α⦄ {b c : ULiftHom {ℓ ⊔ κ, κ} (ULift {κ, ℓ} α)}
+      (x : Multiset (ULift {κ, ℓ} (ULiftHom.obj_down b ⟶⟨ ulift_category a ⟩ ULiftHom.obj_down c)))
+      → Multiset (b ⟶⟨ ULiftHom.category ⦃𝒞 = ulift_category {ℓ, ℓ, κ} a⦄ ⟩ c)
+  cast_ulift_hom_hom ⦃a⦄ {b} {c} x = Eq.rec {motive = λ x _. x.carrier} x (
+      in_eq (
+        P-line U λ i.
+          let x' : U =
+            L-back U
+              (λ i.
+                Quiver.Hom-path {i = (ULiftHom.category ⦃𝒞 = ulift_category a⦄).to_quiver} {a = b}
+                  {b = c} i)
+              i in
+          let instance cx = x'.coded in ⟨ Multiset x'.carrier ⟩))
 
-abbrev pub fin_category_of_fintype_of_is_thin {ℓ} :
-    {J : Type ℓ} ⦃ftJ : Fintype J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃thinJ : Quiver.IsThin (𝒥 ᵠ)⦄
-    → FinCategory J
-fin_category_of_fintype_of_is_thin ⦃ftJ⦄ ⦃𝒥⦄ ⦃thinJ⦄ = FinCategory.of_defaults ftJ λ j j'.
-    Fintype.of_finite (j ⟶⟨ 𝒥 ⟩ j') ⦃finα = Finite.of_subsingleton ⦃ssα = dec (thinJ.out ⬝ j ⬝ j')⦄⦄
+  abbrev pub via_u_lift_hom {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃a : SmallCategory α⦄ {b c : ULiftHom {ℓ ⊔ κ, κ} (ULift {κ, ℓ} α)}
+      (x : Fintype (ULift {κ, ℓ} (ULiftHom.obj_down b ⟶⟨ ulift_category a ⟩ ULiftHom.obj_down c)))
+      → Fintype (b ⟶⟨ ULiftHom.category ⦃𝒞 = ulift_category {ℓ, ℓ, κ} a⦄ ⟩ c)
+  via_u_lift_hom ⦃a⦄ {b} {c} x = record {
+    elems = record {
+      val = cast_ulift_hom_hom x.elems.val;
+      nodup' =
+          unfold law in
+          let go : (A B : U) (p : A ≡ B)
+                (e : El (
+                  (let instance cA = A.coded in ⟨ Multiset A.carrier ⟩)
+                  ≡ᵖ let instance cB = B.coded in ⟨ Multiset B.carrier ⟩))
+                (m : Multiset A.carrier)
+              → Multiset.Nodup m
+              → Multiset.Nodup (Eq.rec {motive = λ y _. y.carrier} m e) =
+            λ A B.
+              path_j
+                (λ B' p'.
+                  (e : El (
+                    (let instance cA = A.coded in ⟨ Multiset A.carrier ⟩)
+                    ≡ᵖ let instance cB = B'.coded in ⟨ Multiset B'.carrier ⟩))
+                  (m : Multiset A.carrier)
+                  → Multiset.Nodup m
+                  → Multiset.Nodup (Eq.rec {motive = λ y _. y.carrier} m e))
+                λ e m h.
+                  rw
+                    (Eq.rec_refl U _ (let instance cA = A.coded in ⟨ Multiset A.carrier ⟩)
+                      (λ y _. y.carrier) m e)
+                    h in
+          let instance ia = ULiftHom.category ⦃𝒞 = ulift_category a⦄ in
+          go _ _
+            (P-sym U ⟨ b ⟶ₛ c ⟩ (ia.Hom b c) (
+              Box.path (b ⟶ₛ c) (ia.Hom b c).carrier (ia.Hom b c).coded ⇓ ⇑ (λ y _. y) (λ y _. y)
+                Quiver.Hom-coded.inj))
+            _ x.elems.val (Finset.nodup x.elems);
+    };
+    complete' =
+        unfold Multiset Multiset.Memᵖ Quotient Set SetLike.coe ◌∈ᵖ◌ in
+        let gen : (X Y : U) (q : Path U X Y) (s : let instance cx = X.coded in Multiset X.carrier)
+            → ((z : X.carrier) → El (Multiset.Memᵖ s z))
+            → (y : Y.carrier)
+            → El (
+                Multiset.Memᵖ
+                  (Eq.rec {motive = λ w _. w.carrier} s
+                    (in_eq λ i. let instance cq = (q i).coded in ⟨ Multiset (q i).carrier ⟩))
+                  y) =
+          λ X Y q s h.
+            path_j
+              (λ Y' q'.
+                (y : Y'.carrier)
+                → El (
+                    Multiset.Memᵖ
+                      (Eq.rec {motive = λ w _. w.carrier} s
+                        (in_eq λ i. let instance cq = (q' i).coded in ⟨ Multiset (q' i).carrier ⟩))
+                      y))
+              (λ y.
+                rw
+                  (Eq.rec_refl _ _ (let instance cx = X.coded in ⟨ Multiset X.carrier ⟩)
+                    (λ (w : U) _. w.carrier) s)
+                  (h y))
+              q in
+        let H = ULiftHom.category ⦃𝒞 = ulift_category a⦄ in
+        gen _ _
+          (P-sym U ⟨ ◌⟶ₛ◌ ⦃𝒞 = H⦄ b c ⟩ (H.Hom b c) (
+            Box.path (◌⟶ₛ◌ ⦃𝒞 = H⦄ b c) (H.Hom b c).carrier (H.Hom b c).coded ⇓ ⇑ (λ w _. w)
+              (λ w _. w) Quiver.Hom-coded.inj))
+          x.elems.val x.complete';
+  }
 
--- The opposite of a finite category is finite.
-instance abbrev pub fin_category_opposite {ℓ} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃finJ : FinCategory J⦄ → FinCategory (J ᵒᵖ)
-fin_category_opposite {J} ⦃𝒥⦄ =
-    FinCategory.of_defaults (Fintype.of_equiv J Opposite.equiv_to_opposite)
-      λ j j'. Fintype.of_equiv (j'.unop ⟶⟨ 𝒥 ⟩ j.unop) (Equiv.symm (op_equiv 𝒥 j j'))
+  abbrev pub cast_ulift_category_hom {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃a : SmallCategory α⦄ {b c : ULiftHom {ℓ ⊔ κ, κ} (ULift {κ, ℓ} α)}
+      (x : Multiset ((ULiftHom.obj_down b).lower ⟶⟨ a ⟩ (ULiftHom.obj_down c).lower))
+      → Multiset (ULiftHom.obj_down b ⟶⟨ ulift_category a ⟩ ULiftHom.obj_down c)
+  cast_ulift_category_hom ⦃a⦄ {b} {c} x = Eq.rec {motive = λ x _. x.carrier} x (
+      in_eq (
+        P-line U λ i.
+          let x' : U =
+            L-then U
+              (λ i.
+                Quiver.Hom-path {i = a.to_quiver} {a = (ULiftHom.obj_down b).lower}
+                  {b = (ULiftHom.obj_down c).lower} i)
+              (λ i.
+                L-then U
+                  (λ i.
+                    L-back U
+                      (λ i.
+                        Quiver.Hom-path {i = a.to_quiver} {a = (ULiftHom.obj_down b).lower}
+                          {b = (ULiftHom.obj_down c).lower} i)
+                      i)
+                  (λ i.
+                    L-back U
+                      (λ i.
+                        Quiver.Hom-path {i = (ulift_category a).to_quiver} {a = ULiftHom.obj_down b}
+                          {b = ULiftHom.obj_down c} i)
+                      i)
+                  i)
+              i in
+          let instance cx = x'.coded in ⟨ Multiset x'.carrier ⟩))
 
--- Applying `ULift` to morphisms and objects of a category preserves finiteness.
-instance abbrev pub fin_category_ulift {ℓ κ} :
-    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : SmallCategory J⦄ ⦃finJ : FinCategory J⦄
-    → FinCategory
-        (ULiftHom (ULift J))
-        ⦃𝒥 = ULiftHom.category {ℓ ⊔ κ, ℓ, κ} ⦃𝒞 = ulift_category {ℓ, ℓ, κ} 𝒥⦄⦄
-fin_category_ulift {J} ⦃𝒥⦄ =
-    FinCategory.of_defaults ⦃𝒥 = _⦄ (Fintype.via_u_lift_hom_ulift (ULift.fintype J)) λ x x'.
-      Fintype.via_u_lift_hom
-        (ULift.fintype _ ⦃ftα = Fintype.via_ulift_category (FinCategory-fintype_hom _ _)⦄)
-
--- ── rulesets
-pub ruleset unmarked = (fin_category_of_fintype_of_is_thin)
+  abbrev pub via_ulift_category {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃a : SmallCategory α⦄ {b c : ULiftHom {ℓ ⊔ κ, κ} (ULift {κ, ℓ} α)}
+      (x : Fintype ((ULiftHom.obj_down b).lower ⟶⟨ a ⟩ (ULiftHom.obj_down c).lower))
+      → Fintype (ULiftHom.obj_down b ⟶⟨ ulift_category a ⟩ ULiftHom.obj_down c)
+  via_ulift_category ⦃a⦄ {b} {c} x = record {
+    elems = record {
+      val = cast_ulift_category_hom x.elems.val;
+      nodup' =
+          unfold law in
+          let Mot : U → U → Type ℓ = λ A B.
+            let instance cA = A.coded in
+            let instance cB = B.coded in
+            (m : Multiset A.carrier) (t : El (⟨ Multiset A.carrier ⟩ ≡ᵖ ⟨ Multiset B.carrier ⟩))
+            → Multiset.Nodup m
+            → Multiset.Nodup (Eq.rec {motive = λ x _. x.carrier} m t) in
+          let base : (A : U) → Mot A A = λ A m t h.
+            let instance cA = A.coded in
+            rw (Eq.rec_refl U _ ⟨ Multiset A.carrier ⟩ (λ x _. x.carrier) m t) h in
+          let gen : (A B : U) → A ≡ B → Mot A B = λ A B q. subst (Mot A) q (base A) in
+          let H = (ulift_category a).Hom (ULiftHom.obj_down b) (ULiftHom.obj_down c) in
+          gen _ _
+            (P-sym U _ _ (
+              Box.path (ULiftHom.obj_down b ⟶⟨ ulift_category a ⟩ ULiftHom.obj_down c) H.carrier
+                H.coded ⇓ ⇑ (λ x _. x) (λ x _. x) Quiver.Hom-coded.inj))
+            x.elems.val _ x.elems.nodup';
+    };
+    complete' =
+        unfold Set SetLike.coe ◌∈ᵖ◌ in
+        let Mot : U → U → Type ℓ = λ A B.
+          let instance cA = A.coded in
+          let instance cB = B.coded in
+          (m : Multiset A.carrier) (t : El (⟨ Multiset A.carrier ⟩ ≡ᵖ ⟨ Multiset B.carrier ⟩))
+          → ((y : A.carrier) → El (Multiset.Memᵖ m y))
+          → (y : B.carrier) → El (Multiset.Memᵖ (Eq.rec {motive = λ x _. x.carrier} m t) y) in
+        let base : (A : U) → Mot A A = λ A m t h.
+          let instance cA = A.coded in
+          rw (Eq.rec_refl U _ ⟨ Multiset A.carrier ⟩ (λ x _. x.carrier) m t) h in
+        let gen : (A B : U) → A ≡ B → Mot A B = λ A B q. subst (Mot A) q (base A) in
+        λ x'.
+          let H = (ulift_category a).Hom (ULiftHom.obj_down b) (ULiftHom.obj_down c) in
+          gen _ _
+            (P-sym U _ _ (
+              Box.path (ULiftHom.obj_down b ⟶⟨ ulift_category a ⟩ ULiftHom.obj_down c) H.carrier
+                H.coded ⇓ ⇑ (λ x _. x) (λ x _. x) Quiver.Hom-coded.inj))
+            x.elems.val _ x.complete' x';
+  }

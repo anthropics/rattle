@@ -1,13 +1,21 @@
-error: this depends on itself, or on an item that has an error
-  --> own_supertrait.rt:12:7
-   |
-12 | trait Plain: Takes<Box<dyn Plain>> {}
-   |       ^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this depends on itself, or on an item that has an error
-  --> own_supertrait.rt:14:7
-   |
-14 | trait Bound: Base
-   |       ^^^^^
+use std::future::Future;
+use std::pin::Pin;
 
-found 2 errors
+trait Named: Future<Output = u8> {}
+
+fn unpinned<'a>(it: Pin<&'a mut dyn Named>) -> &'a mut dyn Future<Output = u8> {
+    it
+}
+
+fn sent(it: Pin<Box<dyn Named>>) -> Pin<Box<dyn Future<Output = u8> + Send>> {
+    it
+}
+
+fn longer<'a>(it: Pin<Box<dyn Named + 'a>>) -> Pin<Box<dyn Future<Output = u8>>> {
+    it
+}
+
+fn main() {}

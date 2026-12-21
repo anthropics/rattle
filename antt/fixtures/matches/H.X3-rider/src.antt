@@ -2,8 +2,10 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, zero, suc, Bool, true, false
+from fx.src use pgh
 
--- spec-c-texts/X2-pretype-goal-clauses: one pattern; what is left of the type, ℕ → (i : 𝕀) → ℕ, is a pretype, so 3.8's rider (15.4) brings n and i into Δ
-abbrev pub pgh : Bool → ℕ → (i : 𝕀) → ℕ
-pgh true = λ n i. n
-pgh false = λ n i. zero
+cl-1 : (n : ℕ) (i : 𝕀) → Id ℕ (pgh true n i) n
+cl-1 n i = refl
+
+cl-2 : (n : ℕ) (i : 𝕀) → Id ℕ (pgh false n i) zero
+cl-2 n i = refl

@@ -1,8 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A node has as many boxes, and a row as many balls, as an AVX2 register has floats.
+load("//bazel:rules.bzl", "rattle_library")
+load("//examples/ray_tracer:processor.bzl", "PROCESSOR")
 
-#![total]
-
-pub const LANES: usize = 8;
+rattle_library(
+    name = "machine",
+    processor = PROCESSOR,
+    tags = ["manual"],
+    target_compatible_with = select({
+        "//examples/ray_tracer:is_wide": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//examples/ray_tracer/kernel",
+        "//examples/ray_tracer/routine",
+    ],
+)

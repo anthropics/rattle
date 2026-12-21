@@ -1,39 +1,31 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A function while it is being optimized, apart from its body.
+//! A function once it is optimized.
 
-use crate::table::Table;
-use crate::terms::Terms;
-use mir::{Local, Ty};
-use mir_library::Declarations;
+use mir::PackedFunction;
+use mir_library::Hint;
 
 #[derive(Drop)]
-pub struct Draft<'a> {
-    pub terms: Terms<'a>,
-    /// The parameters come first. Passes only add locals, and unused ones are dropped at the end.
-    pub locals: Table<Ty>,
-    pub parameter_count: u32,
-    pub result: Ty,
+pub struct Finished {
+    pub function: PackedFunction,
+    pub summary: Summary,
 }
 
-impl<'a> Draft<'a> {
-    pub fn new(declarations: &'a Declarations) -> Self
-        ensures { result.terms.0 ≡ declarations.now.items }
-    {
-        Draft {
-            terms: Terms::new(declarations),
-            locals: Table::new(),
-            parameter_count: 0,
-            result: Ty::Unit,
-        }
-    }
-
-    #[inline]
-    pub fn fresh(&mut self, ty: Ty) -> Local
-        ensures local { result ≡ length self.old.locals }
-        ensures draft { self.new ≡ record self.old { locals = self.old.locals ++ [ ty ] } }
-    {
-        self.locals.push(ty)
-    }
+/// What its callers weigh.
+#[derive(Clone, Copy)]
+pub struct Summary {
+    pub hint: Hint,
+    /// What inlining it costs, with its frame. A function with no size is never inlined.
+    pub size: Option<u32>,
+    /// The same, even if its callers don't wait for it.
+    pub last_size: Option<u32>,
+    /// About how many instructions it takes.
+    pub cost: u32,
+    /// The bytes of its storages beyond those of its parameters.
+    pub storage_bytes: u64,
+    /// The bytes of its largest storage.
+    pub buffer_bytes: u64,
+    /// How deeply its loops nest.
+    pub loop_depth: u32,
 }

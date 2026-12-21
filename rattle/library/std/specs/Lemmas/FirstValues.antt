@@ -1,125 +1,95 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A mutex in a static starts unlocked, and has no level.
-mod FirstValues {𝓁} where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌-◌
-from Rattle.core.specs.Threads.Guarded use value_in
-from Rattle.os.specs.Guarded use lock_in
-from Rattle.os.specs.Lemmas.Lock.Sharing {𝓁} use at_rest_defining, unlocked_at_rest
-from Rattle.os.specs.Lemmas.Semaphore {𝓁} use semaphore_defining, unlocked_semaphore
-from Rattle.os.specs.Lock.Whole use at_rest, unlocked_lock
-from Rattle.os.specs.Semaphore.Whole {𝓁} use semaphore_at_rest
-use Rattle.std.specs.Collections.Linked.Owning as linked
-use Rattle.std.specs.Collections.Nodes.Rows.Block as block
-from Rattle.std.specs.Concurrency.Mutex use definition, number_in, raw_level
-use Rattle.std.specs.Concurrency.RwLock {𝓁} as rw_lock
-use Rattle.std.types {𝓁} as types
-from RattleDescriptions.DataType {𝓁} use fixed_in, parameter_in
-from RattleGenerated.Statics.FirstValues {𝓁} use FirstValues, computes_to, outright
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use nil
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Setting {𝓁} use the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use type_align, type_size
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.Statements.Scalars use space_at_least
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, along, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use entailed
-from native.Nat use mod_self, zero-mod
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+-- For an impl of `Display` that says what it shows. These spell out `Writes` and `WritesSome`, so that
+-- their parts can be inferred.
 
-abbrev pub content : (arguments : Name) → Name
-content a = parameter_in types.sync-mutex-Mutex-head a 0
+from Prim.Native.Nat use ℕ
+from Rattle.std.specs.Fmt use Appends, AppendsSome, Formatter, Text, exactly, message
+from std.Bool use Bool, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌
+from std.Option use some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub kind : (arguments : Name) → Name
-kind a = parameter_in types.sync-mutex-Mutex-head a 1
+mod _ {Passes Says IsPlain IsOk StaysPlain : Type 0} {Appends : List ℕ → Type 0} where
+  -- From a call such as `pad`.
+  pub writes_some : {text : Text} (bytes : List ℕ)
+      → Passes × (Says → IsPlain → IsOk → StaysPlain × Appends bytes)
+      → text bytes
+      → Passes × (Says → IsPlain → IsOk → StaysPlain × ((it : List ℕ) × text it × Appends it))
+  writes_some bytes (passes, writes) fits =
+      (passes, λ says plain ok. let it = writes says plain ok in (it.0, (bytes, fits, it.1)))
 
-abbrev pub sync-mutex-Mutex-first_values :
-    FirstValues λ D a. definition ⦃D = D⦄ (fixed_in a).self (content a) (kind a)
-sync-mutex-Mutex-first_values = record {
-  of_value = λ _ a v. record outright {
-    parts = [ (content a, value_in v) ];
-    demand = λ _. computes_to Value (unlocked_lock {𝓁}) (lock_in v);
-  };
-  owns = λ a v models each is_unlocked.
-      let level = raw_level (number_in (kind a) nil) in
-      each.0
-      ▸ entailed (
-          choosing _ (models (content a) (value_in v)) (
-            alone
-            ⨾ mono itself (
-                unlocked_at_rest level
-                ⨾ along (λ w. mean (at_rest level w)) is_unlocked.lower
-                ⨾ at_rest_defining level (lock_in v))));
-}
+  -- From a `write!`.
+  pub weakened : {text other : Text}
+      → Passes × (Says → IsPlain → IsOk → StaysPlain × ((it : List ℕ) × text it × Appends it))
+      → ((bytes : List ℕ) → text bytes → other bytes)
+      → Passes × (Says → IsPlain → IsOk → StaysPlain × ((it : List ℕ) × other it × Appends it))
+  weakened (passes, writes) implies = (passes,
+      λ says plain ok.
+        let (still, (bytes, fits, appends)) = writes says plain ok in
+        (still, (bytes, implies bytes fits, appends)))
 
-abbrev pub rw_content : (arguments : Name) → Name
-rw_content a = parameter_in types.sync-rw_lock-RwLock-head a 0
+-- ---- Several writes to a `String`, which causes no error
 
-abbrev pub rw_kind : (arguments : Name) → Name
-rw_kind a = parameter_in types.sync-rw_lock-RwLock-head a 1
+-- `Shows` and `Writes`, with `is_ok` of the result for the result.
+mod _ (is_ok : Bool) (before after : Formatter (List ℕ)) where
+  abbrev Did : (Added : Type 0) → Type 0
+  Did Added =
+      (true ≡ true → (after.out.new ≡ before.out.new) × ((true ≡ true) × (is_ok ≡ false → some false ≡ some true)))
+      × (true ≡ true → before.is_plain ≡ true → is_ok ≡ true → (after.is_plain ≡ true) × Added)
 
-abbrev pub sync-rw_lock-RwLock-first_values :
-    FirstValues λ D a. rw_lock.definition ⦃D = D⦄ (fixed_in a).self (rw_content a) (rw_kind a)
-sync-rw_lock-RwLock-first_values = record {
-  of_value = λ _ a v. record outright {
-    parts = [ (rw_content a, value_in v) ];
-    demand = λ _. computes_to Value (unlocked_lock {𝓁}) (lock_in v);
-  };
-  owns = λ a v models each is_unlocked.
-      let level = raw_level (number_in (rw_kind a) nil) in
-      each.0
-      ▸ entailed (
-          choosing _ (models (rw_content a) (value_in v)) (
-            alone
-            ⨾ mono itself (
-                unlocked_semaphore level
-                ⨾ along (λ w. mean (semaphore_at_rest level w)) is_unlocked.lower
-                ⨾ semaphore_defining level (lock_in v))));
-}
+  abbrev pub Showed : Text → Type 0
+  Showed text = Did (AppendsSome (λ it. some it) text before.out.old after.out.old)
 
--- A linked list starts with no nodes.
-abbrev pub collections-linked_list-blocks-Blocks-first_values : FirstValues λ D a.
-    linked.definition ⦃D = D⦄ (parameter_in types.collections-linked_list-blocks-Blocks-head a 0)
-collections-linked_list-blocks-Blocks-first_values =
-    record { of_value = λ _ _ _. outright; owns = λ _ _ _ _ _. entailed itself }
+  abbrev pub Wrote : List ℕ → Type 0
+  Wrote bytes = Did (Appends (λ it. some it) bytes before.out.old after.out.old)
 
-pub is_empty_block : ⦃D : Declarations⦄ {key value : Concrete} (p : Pointer)
-    → p.address ≡ block.nowhere
-    → block.IsBlock key value nil p
-is_empty_block ⦃D⦄ {key} {value} p is_nowhere =
-    let align = type_align value in
-    let no_keys : 0 * type_size key ≡ 0 = omega only in
-    let no_gap : block.gap key value 0 ≡ 0 = grind only (no_keys, zero-mod align, mod_self align) in
-    let is_base : p.address - 0 * type_size key ≡ block.nowhere = omega only is_nowhere in
-    let space = space_at_least D.target in
-    (refl, omega only, record {
-      is_small = omega only (no_gap, space);
-      is_near = λ _. omega only no_gap;
-      not_null = omega only is_nowhere;
-      in_space = omega only (no_gap, space, is_nowhere);
-      aligned = elim [
-        | inl is_aligned ↦ ap (λ n. n % block.alignment key value) is_base ∙ is_aligned
-        | inr any ↦ absurd (omega only any)
-      ];
-    }, grind only no_gap)
+-- What has been written since `start`. It serves as a loop's invariant, and `auto` gets `fmt`'s clause from it.
+pub record HasShown (text : Text) (start now : Formatter (List ℕ)) : Type 0 where
+  pub lends : now.out.new ≡ start.out.new
+  pub adds : start.is_plain ≡ true
+      → (now.is_plain ≡ true) × (bytes : List ℕ) × text bytes × (now.out.old ≡ start.out.old ++ bytes)
 
-abbrev pub collections-btree_map-block-Block-first_values : FirstValues λ D a.
-    let parameter = parameter_in types.collections-btree_map-block-Block-head a in
-    block.definition ⦃D = D⦄ (fixed_in a).self (parameter 0) (parameter 1)
-collections-btree_map-block-Block-first_values = record {
-  of_value = λ _ _ v. record outright { demand = λ _. computes_to ℕ (block.first_key v).address block.nowhere };
-  owns = λ _ v _ _ met.
-      entailed (
-        add_emp
-        ⨾ mono itself (add_emp ⨾ mono itself (give refl ⨾ on_left _))
-        ⨾ give (is_empty_block (block.first_key v) met.lower));
-}
+pub nothing_yet : {text : Text} {start : Formatter (List ℕ)} → text [] → HasShown text start start
+nothing_yet {start = start} fits =
+    record { lends = refl; adds = λ plain. (plain, [], fits, sym (append-nil start.out.old)) }
+
+mod _ {ok : Bool} {start middle end : Formatter (List ℕ)} {so_far text : Text} where
+  -- After a `write!`, or a call of another `fmt`.
+  pub then_shown : {next : Text}
+      → HasShown so_far start middle
+      → Showed ok middle end next
+      → ((front back : List ℕ) → so_far front → next back → text (front ++ back))
+      → HasShown text start end
+  then_shown earlier (passes, writes) joins =
+      let kept = passes refl in
+      let is_fine : ok ≡ true = grind only kept in
+      record {
+        lends = kept.0 ∙ earlier.lends;
+        adds = λ plain.
+          let (still, front, fits, is) = earlier.adds plain in
+          let (ends_plain, (back, fits_too, appends)) = writes refl still is_fine in
+          (ends_plain, front ++ back, joins front back fits fits_too,
+            grind only (is, appends middle.out.old refl, append_assoc));
+      }
+
+  -- After a call such as `write_str`.
+  pub then_written : {bytes : List ℕ}
+      → HasShown so_far start middle
+      → Wrote ok middle end bytes
+      → ((front : List ℕ) → so_far front → text (front ++ bytes))
+      → HasShown text start end
+  then_written {bytes} earlier wrote joins =
+      then_shown {next = exactly bytes} earlier (writes_some bytes wrote refl)
+        λ front _ fits is. rw is (joins front fits)
+
+-- The same for a `message`, which is enough to rule out a panic in `format!`.
+mod _ {ok : Bool} {start middle end : Formatter (List ℕ)} where
+  pub also_shown : {next : Text}
+      → HasShown message start middle → Showed ok middle end next → HasShown message start end
+  also_shown earlier showed = then_shown earlier showed λ _ _ _ _. tt
+
+  pub also_written : {bytes : List ℕ}
+      → HasShown message start middle → Wrote ok middle end bytes → HasShown message start end
+  also_written earlier wrote = then_written earlier wrote λ _ _. tt

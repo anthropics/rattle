@@ -1,148 +1,136 @@
+-- Copyright (c) 2020 Microsoft Corporation. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Leonardo de Moura, Mario Carneiro
 -- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Author: Leonardo de Moura
--- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
+-- Copyright (c) 2016 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro,
---   Kim Morrison
--- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
--- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro,
---   Yury Kudryashov
+-- Authors: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 
--- std.List.Basic — the first laws of lists that `Perm`'s lemmas need: of `++`, of `∷` (injective, by a code on pairs of lists), of `length`, `count_p` and `erase`. std.List passes these names on.
--- tools/carry-text reads the signatures of this file before those of std.List.
-from std.HLevel use Unit-prop, ×_prop
-from std.List.Defs use List, Sublist, Sublistᴰ, [], count_p, erase, filter, length, ◌++◌, ◌∷◌
-from std.Logic use Lift, if_neg, if_pos, ite, ◌↔◌
-from std.Nat use suc, suc-ne-zero, zero, ℕ
-from std.Path use Path, ap, path_j, refl, subst, subst_refl, sym, ◌∙◌, ◌≡◌
+-- std.List.Defs — the type of lists and the functions on which `Memᴰ`, `Permᴰ` and `Perm` stand. std.List passes these names on.
+-- A module cannot pass on a type that is spelled like its own child, so the modules `Memᴰ`, `Permᴰ` and `Perm` stand one step down.
+pub mod Forall2
+pub mod IsChain
+pub mod IsChainCore
+pub mod IsChainMore
+pub mod Lex
+pub mod LexD
+pub mod MemD
+pub mod Nodup
+pub mod Pairwise
+pub mod Perm
+pub mod PermD
+pub mod Sublist
+pub mod SublistD
+pub mod Subperm
+pub mod SubpermCore
+pub mod SubpermMore
+from std.Logic use ite
+from std.Nat use le_of_suc-le-suc, not-suc-le-zero, suc, zero, ℕ, ◌<◌
+from std.Option use Option, Option-elim
+from std.Path use ◌≡◌
+
+infixr 67 ◌∷◌
+pub data List {ℓ} (A : Type ℓ) : Type ℓ where
+  [] : List A
+  ◌∷◌ : A → List A → List A
 
 mod _ {ℓ} {A : Type ℓ} where
-  pub append-nil : (l : List A) → l ++ [] ≡ l
-  append-nil [] = refl
-  append-nil (x ∷ xs) = ap {B = List A} (λ r. x ∷ r) (append-nil xs)
+  -- Init/Prelude: List.length; Init/Data/List/Basic: List.append (++), set in terms of the structural definition; List.map; List.foldr; reverse_aux / reverse
+  abbrev pub length : List A → ℕ
+  length [] = zero
+  length (x ∷ xs) = suc (length xs)
 
-  pub append_assoc : (l₁ l₂ l₃ : List A) → l₁ ++ l₂ ++ l₃ ≡ l₁ ++ (l₂ ++ l₃)
-  append_assoc [] l₂ l₃ = refl
-  append_assoc (x ∷ xs) l₂ l₃ = ap {B = List A} (λ r. x ∷ r) (append_assoc xs l₂ l₃)
+  infixl 65 ◌++◌
+  abbrev pub ◌++◌ : List A → List A → List A
+  [] ++ ys = ys
+  (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
 
-mod _ {ℓ} {A : Type ℓ} where
-  code : List A → List A → Type ℓ
-  code [] [] = Unit
-  code [] (y ∷ ys) = Lift ⊥
-  code (x ∷ xs) [] = Lift ⊥
-  code (x ∷ xs) (y ∷ ys) = (x ≡ y) × code xs ys
+  abbrev pub foldr {κ} : {B : Type κ} → (A → B → B) → B → List A → B
+  foldr f b [] = b
+  foldr f b (x ∷ xs) = f x (foldr f b xs)
 
-  code_refl : (l : List A) → code l l
-  unfolding code
-  code_refl [] = tt
-  code_refl (x ∷ xs) = (refl, code_refl xs)
+  abbrev pub reverse_aux : List A → List A → List A
+  reverse_aux [] r = r
+  reverse_aux (x ∷ xs) r = reverse_aux xs (x ∷ r)
 
-  encode : (l m : List A) → l ≡ m → code l m
-  unfolding code
-  encode l m p = subst (code l) p (code_refl l)
+  abbrev pub reverse : List A → List A
+  reverse xs = reverse_aux xs []
 
-  decode : (l m : List A) → code l m → l ≡ m
-  unfolding code
-  decode [] [] c = refl
-  decode [] (y ∷ ys) c = absurd c.lower
-  decode (x ∷ xs) [] c = absurd c.lower
-  decode (x ∷ xs) (y ∷ ys) c = λ i. c.0 i ∷ decode xs ys c.1 i
+  -- Init/Data/List/Basic: filter (p : α → Bool) — here over a decision of a predicate (d : (a : A) → Dec (p a)), as we render DecidablePred
+  abbrev pub filter {κ} : {p : A → Type κ} → ((a : A) → Dec (p a)) → List A → List A
+  filter d [] = []
+  filter d (x ∷ xs) = ite {C = List A} (d x) (x ∷ filter d xs) (filter d xs)
 
-  decode_refl : (l : List A) → decode l l (code_refl l) ≡ refl
-  unfolding code_refl decode
-  decode_refl [] = refl
-  decode_refl (x ∷ xs) =
-      ap {B = Path (List A) (x ∷ xs) (x ∷ xs)} (λ (q : xs ≡ xs) i. x ∷ q i) (decode_refl xs)
-
-  decode-encode : (l m : List A) (p : l ≡ m) → decode l m (encode l m p) ≡ p
-  unfolding encode
-  decode-encode l m p =
-      path_j (λ m p. decode l m (encode l m p) ≡ p)
-        (ap (decode l l) (subst_refl (code l) {x = l} (code_refl l)) ∙ decode_refl l) p
-
-  code_prop : IsSet A → (l m : List A) → IsProp (code l m)
-  unfolding code
-  code_prop Aset [] [] = Unit-prop
-  code_prop Aset [] (y ∷ ys) = λ u v. absurd u.lower
-  code_prop Aset (x ∷ xs) [] = λ u v. absurd u.lower
-  code_prop Aset (x ∷ xs) (y ∷ ys) = ×_prop (Aset x y) (code_prop Aset xs ys)
-
-  pub is_set : IsSet A → IsSet (List A)
-  unfolding code
-  is_set Aset l m p q =
-      sym (decode-encode l m p)
-      ∙ ap (decode l m) (code_prop Aset l m (encode l m p) (encode l m q))
-      ∙ decode-encode l m q
-
-  pub nil≢cons : {x : A} {xs : List A} → Path (List A) [] (x ∷ xs) → ⊥
-  unfolding code
-  nil≢cons {x} {xs} e = (encode [] (x ∷ xs) e).lower
-
-  unfoldable pub cons≢nil : {x : A} {xs : List A} → Path (List A) (x ∷ xs) [] → ⊥
-  unfolding encode code_refl
-  cons≢nil {x} {xs} e = (encode (x ∷ xs) [] e).lower
-
-  pub head-eq_of_cons-eq : {x y : A} {xs ys : List A} → Path (List A) (x ∷ xs) (y ∷ ys) → x ≡ y
-  unfolding code
-  head-eq_of_cons-eq {x} {y} {xs} {ys} e = (encode (x ∷ xs) (y ∷ ys) e).0
-
-  pub tail-eq_of_cons-eq : {x y : A} {xs ys : List A} → Path (List A) (x ∷ xs) (y ∷ ys) → xs ≡ ys
-  unfolding code
-  tail-eq_of_cons-eq {x} {y} {xs} {ys} e = decode xs ys (encode (x ∷ xs) (y ∷ ys) e).1
-
-  pub cons-eq-cons :
-      {x y : A} {xs ys : List A} → Path (List A) (x ∷ xs) (y ∷ ys) ↔ ((x ≡ y) × (xs ≡ ys))
-  cons-eq-cons = (λ e. (head-eq_of_cons-eq e, tail-eq_of_cons-eq e), λ k i. k.0 i ∷ k.1 i)
-
-  pub length-eq-zero_iff : {l : List A} → (length l ≡ zero) ↔ (l ≡ [])
-  length-eq-zero_iff {l = []} = (λ _. refl, λ _. refl)
-  length-eq-zero_iff {l = x ∷ xs} =
-      (λ e. absurd (suc-ne-zero (length xs) e), λ e. absurd (cons≢nil e))
+mod _ {ℓ κ} {A : Type ℓ} {B : Type κ} where
+  abbrev pub map : (A → B) → List A → List B
+  map f [] = []
+  map f (x ∷ xs) = f x ∷ map f xs
 
 mod _ {ℓ} {A : Type ℓ} where
-  pub Sublistᴰ-refl : (l : List A) → Sublistᴰ l l
-  Sublistᴰ-refl [] = Sublistᴰ.slnil
-  Sublistᴰ-refl (a ∷ l) = Sublistᴰ.cons-cons refl (Sublistᴰ-refl l)
+  -- Init/Data/List/Basic: Sublist — l₁ <+ l₂ (l₁ is l₂ with some elements deleted), Lean's inductive predicate `inductive Sublist : List α → List α → Prop | slnil : Sublist [] [] | cons a :
+  -- Sublist l₁ l₂ → Sublist l₁ (a :: l₂) | cons_cons a : Sublist l₁ l₂ → Sublist (a :: l₁) (a :: l₂)` — in Mem's two layers: the data family
+  -- Sublistᴰ l₁ l₂ of DERIVATIONS (which positions of l₂ are kept: [a] <+ [a, a] two ways, so not a proposition) under the truncation Sublist l₁ l₂ that bears mathlib's name.
+  -- cons_cons carries the path a ≡ b between the two heads rather than repeating one field across both target indices, as Memᴰ.head carries its path (every target index a cons
+  -- of fresh fields, so a match only ever asks list injectivity) — for uniformity with Memᴰ and for matches where both heads are rigid (an enclosing clause's variables), not out of need
+  -- here: Lean's verbatim cons_cons is admitted in every match below and in Data.List.Basic's sublist rows at comparable cost.
+  -- The elements are implicit in the ᴰ constructors (the targets supply them) and explicit (a), after the auto-bound {l₁ l₂}, in the proposition-level Sublist.cons /
+  -- Sublist.cons-cons, as Lean's. No <+ notation (names only, as Mem and Subset). The matches proper, one per index shape — .eq-nil (right index []), .cases_cons (right index
+  -- a cons: Init/Data/List/Sublist's sublist_cons_iff read left to right, its ∃ r the computed Σ), .cases_cons-cons (both a cons: cons_sublist_cons', Mathlib's, as the computed sum) —
+  -- and, at variable indices, Init/Data/List/Sublist's nil_sublist / Sublist.refl (l) (recursion on the list), Sublist.length_le, eq_of_length, subset, trans by recursion on the
+  -- derivation as there (trans on the second, matching the first as well in the cons_cons cases and composing the two carried paths, as Lean's proof matches h₁ there — never
+  -- transporting a derivation along an index path: a subst into the family is a coercion that does not compute away); everything else consumes their sums
+  pub data Sublistᴰ : List A → List A → Type ℓ where
+    slnil : Sublistᴰ [] []
+    cons : {a : A} {l₁ l₂ : List A} → Sublistᴰ l₁ l₂ → Sublistᴰ l₁ (a ∷ l₂)
+    cons-cons : {a b : A} {l₁ l₂ : List A} → a ≡ b → Sublistᴰ l₁ l₂ → Sublistᴰ (a ∷ l₁) (b ∷ l₂)
 
-  pub Sublist-refl : (l : List A) → Sublist l l
-  Sublist-refl l = ∣ Sublistᴰ-refl l ∣₁
+  abbrev pub Sublist : List A → List A → Type ℓ
+  Sublist l₁ l₂ = ∥ Sublistᴰ l₁ l₂ ∥₁
+
+mod _ {ℓ} {A : Type ℓ} where
+  abbrev pub get_elem : (l : List A) (i : ℕ) → i < length l → A
+  get_elem [] i h = absurd (not-suc-le-zero h)
+  get_elem (a ∷ l) zero h = a
+  get_elem (a ∷ l) (suc i) h = get_elem l i (le_of_suc-le-suc h)
+
+mod _ {ℓ} {A : Type ℓ} where
+  abbrev pub replicate : ℕ → A → List A
+  replicate zero a = []
+  replicate (suc n) a = a ∷ replicate n a
+
+mod _ {ℓ κ} {A : Type ℓ} {B : Type κ} where
+  unfoldable pub filter_map : (A → Option B) → List A → List B
+  unfolding Option-elim
+  filter_map f [] = []
+  filter_map f (a ∷ l) = Option-elim (f a) (filter_map f l) λ b. b ∷ filter_map f l
 
 mod _ {ℓ κ} {A : Type ℓ} {p : A → Type κ} (d : (a : A) → Dec (p a)) where
-  pub count_p-eq-length-filter : (l : List A) → count_p {p = p} d l ≡ length (filter d l)
-  count_p-eq-length-filter [] = refl
-  count_p-eq-length-filter (y ∷ ys) = step (d y) (count_p-eq-length-filter ys)
-    where
-      step : (e : Dec (p y))
-          → count_p {p = p} d ys ≡ length (filter d ys)
-          → ite {C = ℕ} e (suc (count_p {p = p} d ys)) (count_p {p = p} d ys)
-            ≡ length (ite {C = List A} e (y ∷ filter d ys) (filter d ys))
-      step (yes py) h = ap suc h
-      step (no ny) h = h
+  abbrev pub erase_p : List A → List A
+  erase_p [] = []
+  erase_p (a ∷ l) = ite {C = List A} (d a) l (a ∷ erase_p l)
 
 mod _ {ℓ} {A : Type ℓ} (dec : (x y : A) → Dec (x ≡ y)) where
-  -- Init/Data/List/Erase: erase_comm (a b : α) {l} : (l.erase a).erase b = (l.erase b).erase a — l explicit here (under erase only, §4.11); by recursion with both head decisions abstracted
-  pub erase_comm :
-      (a b : A) (l : List A) → erase dec (erase dec l a) b ≡ erase dec (erase dec l b) a
-  erase_comm a b [] = refl
-  erase_comm a b (x ∷ xs) = step (dec x a) (dec x b) (erase_comm a b xs)
-    where
-      step : (e₁ : Dec (x ≡ a)) (e₂ : Dec (x ≡ b))
-          → (erase dec (erase dec xs a) b ≡ erase dec (erase dec xs b) a)
-          → erase dec (ite {C = List A} e₁ xs (x ∷ erase dec xs a)) b
-            ≡ erase dec (ite {C = List A} e₂ xs (x ∷ erase dec xs b)) a
-      step (yes p) (yes q) ih = ap (λ (z : A). erase dec xs z) (sym q ∙ p)
-      step (yes p) (no n) ih =
-          sym (if_pos {C = List A} (dec x a) p (erase dec xs b) (x ∷ erase dec (erase dec xs b) a))
-      step (no n) (yes q) ih =
-          if_pos {C = List A} (dec x b) q (erase dec xs a) (x ∷ erase dec (erase dec xs a) b)
-      step (no n) (no n') ih =
-          if_neg {C = List A} (dec x b) n' (erase dec xs a) (x ∷ erase dec (erase dec xs a) b)
-          ∙ ap {B = List A} (λ (t : List A). x ∷ t) ih
-          ∙ sym
-              (if_neg {C = List A} (dec x a) n (erase dec xs b) (x ∷ erase dec (erase dec xs b) a))
+  abbrev pub erase : List A → A → List A
+  erase l b = erase_p (λ x. dec x b) l
+
+  unfoldable pub diff : List A → List A → List A
+  diff l₁ [] = l₁
+  diff l₁ (a ∷ l₂) = diff (erase l₁ a) l₂
+
+mod _ {ℓ} {A : Type ℓ} where
+  abbrev pub erase_idx : List A → ℕ → List A
+  erase_idx [] i = []
+  erase_idx (a ∷ l) zero = l
+  erase_idx (a ∷ l) (suc n) = a ∷ erase_idx l n
+
+mod _ {ℓ κ} {A : Type ℓ} {p : A → Type κ} (d : (a : A) → Dec (p a)) where
+  abbrev pub count_p : List A → ℕ
+  count_p [] = zero
+  count_p (x ∷ xs) = ite {C = ℕ} (d x) (suc (count_p xs)) (count_p xs)
+
+mod _ {ℓ} {A : Type ℓ} (dec : (x y : A) → Dec (x ≡ y)) where
+  abbrev pub count : A → List A → ℕ
+  count a l = count_p {p = λ (x : A). x ≡ a} (λ x. dec x a) l

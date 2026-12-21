@@ -1,198 +1,404 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Congruences, `(X ↔ Y) → (F X ↔ F Y)`: they carry a function through a former that is no function type or product.
+//! One round of ↔ steps: from the outside in, through function types, products and congruences.
 
-use super::Converses;
-use super::carry::{Part, Step, pair, tuple};
-use super::round::Walk;
-use crate::lemma::{Arg, argument_of};
-use crate::matcher::{Binds, Last};
-use crate::no::Res;
-use crate::rules::{Equation, Gives};
-use crate::simp::apply::{Applies, Instance, Place, Why};
+use super::carry::{self, By, Part, Step, Tail};
+use super::congruence;
+use crate::no::{self, Res};
+use crate::rules::{Gives, Round, Rules};
+use crate::simp::apply::{Instance, Place};
+use crate::simp::once;
+use crate::simp::rounds::{Fired, Refused};
 use crate::tc::Tc;
 use crate::walk::Way;
-use antt_values::{Binder, Cx, Tm, Val};
+use antt_values::{Cx, Labels, Map, Name, Node, Scope, Set, Sort, Tm, Val, View};
 
-/// The premises that lead inside.
-pub struct Congruence(Vec<Premise>);
-
-/// A premise `X ↔ Y` between two arguments, of which the side that is found shows just `X`. The numbers count among the arguments.
-#[derive(Clone, Copy)]
-struct Premise {
-    at: usize,
-    shown: usize,
-    other: usize,
-    /// it is `Y ↔ X`
-    turned: bool,
+/// What a round of ↔ steps gives.
+pub struct Mapped {
+    /// A checked function with its type ascribed: from what is left to what stood, or, `forward`, the other way.
+    pub map: Tm,
+    pub left: Val,
+    pub fired: Vec<Fired>,
+    /// what `Fired::around` points into
+    pub ways: Vec<(Way, usize)>,
 }
 
-pub fn of<'e>(tc: &mut Tc, it: &'e Equation) -> Option<&'e Congruence> {
-    let look = || {
-        // (a side that computes to its variable would lead to the place again)
-        (it.gives == Gives::Iff && it.of.open.len() > 2 && it.heads.last != Last::Any)
-            .then_some(())?;
-        let (args, mut shows) = (&it.of.args, None);
-        let mut premise = |(at, arg): (usize, &Arg)| {
-            let (a, b) = tc.converse(tc.cx, arg.open()?.ty)?;
-            let [a, b] = [a, b].map(|side| {
-                let side = tc.fold(side);
-                tc.key_of(side)
-            });
-            let shows = shows.get_or_insert_with(|| it.of.shown_in(tc, it.from));
-            let turned = shows.of(b?).is_some();
-            let [a, b] = [argument_of(args, a?)?, argument_of(args, b?)?];
-            let [shown, other] = if turned { [b, a] } else { [a, b] };
-            let is_shown = |j: usize| args[j].open().is_some_and(|it| shows.of(it.key).is_some());
-            (is_shown(shown) && !is_shown(other)).then_some(Premise {
-                at,
-                shown,
-                other,
-                turned,
-            })
-        };
-        let all = Vec::from_iter(args.iter().enumerate().filter_map(&mut premise));
-        (!all.is_empty()).then_some(Congruence(all))
+/// One round over the type `ty`. `None`: nothing was rewritten.
+pub fn round(
+    tc: &mut Tc,
+    rules: &mut Rules,
+    (cx, ty): (Cx, Val),
+    forward: bool,
+) -> Res<Option<Result<Mapped, Refused>>> {
+    let mut walk = Walk {
+        rules,
+        steps: Vec::new(),
+        quiet: Set::default(),
+        seen: Map::default(),
+        ways: Vec::new(),
+        inside: usize::MAX,
+        first: true,
     };
-    it.known.congruence.get_or_init(look).as_ref()
+    let whole = walk.place(tc, cx, ty, Way::ROOT)?;
+    let Some(k) = whole.filter(|_| !walk.rules.gave_up) else {
+        return Ok(None);
+    };
+    let (map, step) = (carry::function(tc, &walk.steps, k, forward), &walk.steps[k]);
+    let (left, typed) = (step.left, step.typed);
+    let (fired, ways) = (carry::fired(walk.steps, k), walk.ways);
+    let stood = tc.m.quote(cx, ty);
+    let [from, to] = match forward {
+        true => [stood, left],
+        false => [left, stood],
+    };
+    let to = tc.m.shift(to, 1);
+    let arrow = tc.m.out().pi(Name(0), from, to);
+    if !typed {
+        // (what stood is typed already)
+        let refused = match tc.sort(cx, left) {
+            Ok(_) => {
+                let arrow = tc.m.eval_in(cx.env, arrow);
+                let refused = tc.check(cx, map, arrow).is_err();
+                refused.then_some(no::Part::Kernel(cx, map, arrow))
+            }
+            Err(_) => Some(no::Part::Kernel(cx, arrow, Val::NONE)),
+        };
+        if let Some(kernel) = refused {
+            return Ok(Some(Err(Refused {
+                by: once(fired.iter().map(|it| it.equation)),
+                a_function: true,
+                kernel,
+            })));
+        }
+    }
+    let (map, left) = (tc.mk(Node::The(arrow, map)), tc.m.eval_in(cx.env, left));
+    Ok(Some(Ok(Mapped {
+        map,
+        left,
+        fired,
+        ways,
+    })))
 }
 
-/// By the first congruence among these equations beneath which something changes, and which is typed at what that leaves.
-pub fn through(walk: &mut Walk, tc: &mut Tc, all: &[usize], at: &Place, way: Way) -> Res<Part> {
-    let equations = walk.rules.has.equations.clone();
-    for &n in all {
-        let it = &equations[n];
-        let Some(leads) = of(tc, it) else {
-            continue;
+/// The function of a round applied to a term, written as a `let`, so that the kernel forms no function type and checks the term against
+/// a stated type. `infers`: the result has to tell its type.
+pub fn applied(tc: &mut Tc, map: Tm, term: Tm, infers: bool) -> Tm {
+    let Node::The(arrow, f) = tc.m.node(map) else {
+        unreachable!("the function of a round")
+    };
+    let Node::Pi(from, to) = tc.m.node(arrow) else {
+        unreachable!("its type")
+    };
+    let mut body = match tc.m.node(f) {
+        Node::Lam(_, body) => body,
+        _ => {
+            let (f, x) = (tc.m.shift(f, 1), tc.m.out().var(0));
+            tc.app(f, &[x])
+        }
+    };
+    if infers {
+        body = tc.mk(Node::The(to, body));
+    }
+    let x = tc.m.name("x");
+    tc.m.out().let_in(x, from, term, body)
+}
+
+pub struct Walk<'r> {
+    pub rules: &'r mut Rules,
+    pub steps: Vec<Step>,
+    /// types in which nothing is rewritten, wherever they stand
+    quiet: Set<Val>,
+    /// what became of a type in a context
+    seen: Map<(Val, Val), Part>,
+    /// the way to each place that was entered, with the number of the place around it; and the number of the one in hand
+    ways: Vec<(Way, usize)>,
+    inside: usize,
+    /// nothing has been rewritten yet
+    first: bool,
+}
+
+impl Walk<'_> {
+    /// What becomes of the type `ty` of `cx`.
+    pub fn place(&mut self, tc: &mut Tc, cx: Cx, ty: Val, way: Way) -> Res<Part> {
+        tc.m.deeper();
+        if tc.steps() > self.rules.breaks_off_at() {
+            self.rules.gives_up();
+        }
+        let folded = tc.fold(ty);
+        if self.rules.gave_up || self.quiet.contains(&folded) {
+            return Ok(None);
+        }
+        if let Some(&known) = self.seen.get(&(folded, cx.env.list)) {
+            // (so that what lies around it does not count as quiet)
+            self.rules.kept.asked += 1;
+            return Ok(known);
+        }
+        let asked = (self.rules.kept.asked, tc.look_ups());
+        let around = std::mem::replace(&mut self.inside, self.ways.len());
+        self.ways.push((way, around));
+        let came = self.anew(tc, cx, ty, way)?;
+        self.inside = around;
+        if came.is_none() && asked == (self.rules.kept.asked, tc.look_ups()) {
+            self.quiet.insert(folded);
+        } else {
+            self.seen.insert((folded, cx.env.list), came);
+        }
+        Ok(came)
+    }
+
+    fn anew(&mut self, tc: &mut Tc, cx: Cx, ty: Val, way: Way) -> Res<Part> {
+        let at = at(cx, ty);
+        let may_fit = self.may_fit(tc, ty);
+        if let Some(step) = self.by_a_lemma(tc, &may_fit, &at, way)? {
+            return Ok(Some(step));
+        }
+        let head = tc.m.force(ty);
+        match tc.m.view(head) {
+            View::Pi(..) => self.arrow(tc, cx, ty, way),
+            View::RecTy(labels, fields) => {
+                let all = (tc.m.scope_of(head), fields);
+                let flat = fields.len() > 2 && labels == tc.m.out().positions(fields.len());
+                if flat && let Some(step) = self.tail(tc, (cx, ty), all, way)? {
+                    return Ok(Some(step));
+                }
+                self.fields(tc, (cx, ty), labels, all, way)
+            }
+            _ => congruence::through(self, tc, &may_fit, &at, way),
+        }
+    }
+
+    fn may_fit(&mut self, tc: &mut Tc, ty: Val) -> Vec<usize> {
+        let heads = tc.heads(None, ty);
+        (self.rules.has.equations).may_fit(tc, Round::Iff, (&heads, false), None)
+    }
+
+    /// By the first of these equations that applies and is no congruence.
+    fn by_a_lemma(&mut self, tc: &mut Tc, all: &[usize], at: &Place, way: Way) -> Res<Part> {
+        let equations = self.rules.has.equations.clone();
+        for &n in all {
+            if congruence::of(tc, &equations[n]).is_some() {
+                continue;
+            }
+            let Some(by) = self.rules.tried_at(tc, n, at, self.first)? else {
+                continue;
+            };
+            let left = match equations[n].gives {
+                Gives::Proof => unit(tc, at),
+                _ => Some(tc.m.quote(at.cx, by.to)),
+            };
+            if let Some(left) = left {
+                return Ok(Some(self.made(n, at, way, (by, left), Vec::new())));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The step by an instance. `beneath`: the steps that a congruence takes in.
+    pub fn made(
+        &mut self,
+        equation: usize,
+        at: &Place,
+        way: Way,
+        (by, left): (Instance, Tm),
+        beneath: Vec<usize>,
+    ) -> usize {
+        let (it, proof) = (&self.rules.has.equations[equation], by.proof);
+        self.first = false;
+        let (own, around) = self.ways[self.inside];
+        let fired = Fired {
+            equation,
+            at: *at,
+            way,
+            around: if own == way { around } else { self.inside },
+            by,
+            put: Tm::default(),
+            end: Tm::default(),
         };
-        let Some(noted) = walk.rules.fit(tc, n, at) else {
-            continue;
+        let by = By::Lemma {
+            proof,
+            pair: it.gives != Gives::Proof,
+            turned: it.back,
+            fired: fired.into(),
+            beneath,
         };
-        let Some(shown) = shown(tc, it, leads, at, &noted) else {
-            continue;
+        self.step((at.cx, at.v), left, by)
+    }
+
+    fn step(&mut self, (cx, stood): (Cx, Val), left: Tm, by: By) -> usize {
+        let typed = |beneath: &[usize]| beneath.iter().all(|&k| self.steps[k].typed);
+        let typed = matches!(&by, By::Lemma { pair: true, beneath, .. } if typed(beneath));
+        self.steps.push(Step {
+            cx,
+            stood,
+            left,
+            by,
+            typed,
+        });
+        self.steps.len() - 1
+    }
+
+    /// What is left of a part, or the part as it stands.
+    fn left(&self, tc: &mut Tc, (part, cx, stood): (Part, Cx, Val)) -> Tm {
+        part.map_or_else(|| tc.m.quote(cx, stood), |k| self.steps[k].left)
+    }
+
+    fn arrow(&mut self, tc: &mut Tc, cx: Cx, ty: Val, way: Way) -> Res<Part> {
+        let Some((dom, pi)) = tc.term_pi(ty) else {
+            return Ok(None);
         };
-        let mut parts = Vec::with_capacity(shown.len());
-        for (&x, premise) in shown.iter().zip(&leads.0) {
-            parts.push(walk.place(tc, at.cx, x, way.further(premise.at as u32))?);
+        let (inner, x) = tc.m.assume_so(cx, dom, true);
+        let cod = tc.m.pi_cod(pi, x);
+        let to = self.place(tc, inner, cod, way.further(1))?;
+        let named = |tc: &Tc, t| tc.m.terms.mentions(t, 0, 1);
+        // (a blank's text takes all the variables around it, though its solution may name none)
+        let is_named = to.is_some_and(|k| named(tc, self.steps[k].left))
+            || tc.mentions_its_variable(pi)
+                && (!tc.m.terms.rooted(tc.m.text_in(pi)) || {
+                    let written = tc.m.quote(inner, cod);
+                    named(tc, written)
+                });
+        let from = match is_named {
+            true => None,
+            false => self.place(tc, cx, dom, way.further(0))?,
+        };
+        if from.is_none() && to.is_none() {
+            return Ok(None);
+        }
+        let [a, b] = [(from, cx, dom), (to, inner, cod)].map(|it| self.left(tc, it));
+        let name = tc.m.terms.binder(tc.m.text_in(pi));
+        let left = tc.m.out().pi(name, a, b);
+        Ok(Some(self.step((cx, ty), left, By::Arrow(name, from, to))))
+    }
+
+    /// A product's last fields as a pair, the longest run first, under the fields before them.
+    fn tail(
+        &mut self,
+        tc: &mut Tc,
+        (cx, ty): (Cx, Val),
+        (mut scope, fields): (Scope, &[Tm]),
+        way: Way,
+    ) -> Res<Part> {
+        let (mut inner, mut before, mut may_fit) = (cx, Vec::new(), None);
+        for k in 0..fields.len() - 1 {
+            let rest = match fields[k + 1..] {
+                [last] => last,
+                ref rest => record(tc, rest),
+            };
+            let pair = record(tc, &[fields[k], rest]);
+            let pair = tc.m.eval_in(scope, pair);
+            let all = may_fit.get_or_insert_with(|| self.may_fit(tc, pair));
+            if all.is_empty() {
+                break;
+            }
+            let way = if k == 0 { way } else { way.further(k as u32) };
+            if let Some(tail) = self.by_a_lemma(tc, all, &at(inner, pair), way)? {
+                let rest = (tail, self.steps[tail].left);
+                let (left, by) = in_place_of_a_tail(tc, &before, fields.len(), rest);
+                return Ok(Some(self.step((cx, ty), left, by)));
+            }
+            let its = tc.m.later_in(scope, fields[k]);
+            before.push((inner, its));
+            let x;
+            (inner, x) = tc.m.assume_so(inner, its, true);
+            scope = tc.m.push_on(scope, x);
+        }
+        Ok(None)
+    }
+
+    /// Each field that no later one names, as it stands or as it is left, from the last. If some field is named, all are bound, and serve
+    /// as hypotheses.
+    fn fields(
+        &mut self,
+        tc: &mut Tc,
+        (cx, ty): (Cx, Val),
+        labels: Labels,
+        (mut scope, fields): (Scope, &[Tm]),
+        way: Way,
+    ) -> Res<Part> {
+        let (named, mut inner) = (tc.m.named_later(fields), cx);
+        let (binds, mut places) = (named.contains(&true), Vec::with_capacity(fields.len()));
+        for &field in fields {
+            let (its, mut x) = (tc.m.later_in(scope, field), Val::DEAD);
+            places.push((inner, its));
+            if binds {
+                (inner, x) = tc.m.assume_so(inner, its, true);
+            }
+            scope = tc.m.push_on(scope, x);
+        }
+        let mut parts: Vec<Part> = vec![None; fields.len()];
+        for k in (0..fields.len()).rev().filter(|&k| !named[k]) {
+            let names = |(part, x): (&Part, u32)| {
+                part.is_some_and(|it| tc.m.terms.mentions(self.steps[it].left, x, x + 1))
+            };
+            if !(binds && parts[k + 1..].iter().zip(0..).any(names)) {
+                parts[k] = self.place(tc, places[k].0, places[k].1, way.further(k as u32))?;
+            }
         }
         if parts.iter().all(Option::is_none) {
-            continue;
+            return Ok(None);
         }
-        let beneath = Vec::from_iter(leads.0.iter().copied().zip(shown).zip(parts));
-        match applied(tc, (it, noted), at, &walk.steps, &beneath) {
-            Ok(by) => {
-                let left = tc.m.quote(at.cx, by.to);
-                let beneath = beneath.iter().filter_map(|it| it.1).collect();
-                return Ok(Some(walk.made(n, at, way, (by, left), beneath)));
-            }
-            Err(Some(why)) => walk.rules.told.not_applied(n, why),
-            Err(None) => {}
-        }
-    }
-    Ok(None)
-}
-
-/// What the place shows for the premises' sides, if these are types.
-fn shown(
-    tc: &mut Tc,
-    it: &Equation,
-    leads: &Congruence,
-    at: &Place,
-    noted: &Binds,
-) -> Option<Vec<Val>> {
-    let one = |premise: &Premise| {
-        let x = noted.of(it.of.args[premise.shown].open()?.key)?;
-        let its = tc.type_in(at.cx, x)?;
-        tc.m.force(its).as_universe().map(|_| x)
-    };
-    leads.0.iter().map(one).collect()
-}
-
-/// Each premise with the type that its side shows, and what has become of that.
-type Beneath = [((Premise, Val), Part)];
-
-fn universe(tc: &mut Tc, cx: Cx, ty: Val) -> Option<Val> {
-    let level = tc.m.sort_of(cx.depth, ty).level().ok()?;
-    Some(tc.m.universe_at(level))
-}
-
-/// The instance at what has become of the premises' sides. Their proofs are not checked here: each is a checked instance, or is
-/// checked with the round's function.
-fn applied(
-    tc: &mut Tc,
-    (it, mut noted): (&Equation, Binds),
-    at: &Place,
-    steps: &[Step],
-    beneath: &Beneath,
-) -> Result<Instance, Option<Why>> {
-    const DOES_NOT_TAKE: Option<Why> = Some(Why::CongruenceDoesNotTake);
-    let (of, cx, depth) = (&it.of, at.cx, at.cx.depth as usize);
-    let inside = |j| beneath.iter().any(|it| j == it.0.0.at || j == it.0.0.other);
-    let unshown = |(j, arg): (usize, &Arg)| {
-        (arg.open()).is_some_and(|var| noted.of(var.key).or(of.proposed[j]).is_none()) && !inside(j)
-    };
-    if of.args.iter().enumerate().any(unshown) {
-        return Err(Some(Why::CongruenceNotShown));
-    }
-    let mut proofs: Vec<Option<Tm>> = vec![None; of.args.len()];
-    for &((premise, x), part) in beneath {
-        let var = of.args[premise.other].open().ok_or(None)?;
-        let y = part.map_or(x, |k| tc.m.later_in(cx.env, steps[k].left));
-        if let Some(had) = noted.of(var.key) {
-            let same = tc.m.conv_ty(depth, had, y);
-            same.then_some(()).ok_or(DOES_NOT_TAKE)?;
-        } else {
-            let universe = universe(tc, cx, y).ok_or(DOES_NOT_TAKE)?;
-            let takes = of.levels.is_empty()
-                || tc.instance(cx, of.vars(false), (var.ty, universe), &mut noted);
-            takes.then_some(()).ok_or(DOES_NOT_TAKE)?;
-            noted.terms.push((var.key, y));
-        }
-        proofs[premise.at] = Some(match part {
-            Some(k) => pair(tc, steps, k, premise.turned),
-            None => {
-                let (x, body) = (tc.m.name("x"), tc.m.out().var(0));
-                let same = tc.m.out().lam(x, Binder::Term, body);
-                tuple(tc, &[same; 2])
-            }
-        });
-    }
-    let own = (of.levels_by(tc, cx, &noted)).ok_or(Some(Why::LevelNotShown))?;
-    let (head, mut ty) = tc.lemma_at(cx, of, &own).ok_or(None)?;
-    let ill_typed = || Some(Why::ill_typed(of));
-    let mut args = Vec::with_capacity(of.args.len());
-    for (j, arg) in of.args.iter().enumerate() {
-        let (dom, pi) = tc.term_pi(ty).ok_or(None)?;
-        let (x, written) = match (proofs[j], *arg) {
-            (Some(proof), _) => (tc.m.later_in(cx.env, proof), proof),
-            // (it was held to its type when the list was read, but for the levels)
-            (None, Arg::Settled(x)) if own.is_empty() || tc.held(cx, x, dom) => {
-                (x, tc.m.quote_at(cx, x, dom))
-            }
-            (None, Arg::Settled(_)) => return Err(ill_typed()),
-            (None, Arg::Open(var)) => {
-                let x = noted.of(var.key).or(of.proposed[j]).ok_or(None)?;
-                let side = |it: &((Premise, _), _)| j == it.0.0.shown || j == it.0.0.other;
-                let held = match beneath.iter().any(side) {
-                    true => universe(tc, cx, x).is_some_and(|it| tc.m.conv_ty(depth, it, dom)),
-                    false => tc.held(cx, x, dom),
-                };
-                held.then_some(()).ok_or_else(ill_typed)?;
-                (x, tc.m.quote_at(cx, x, dom))
-            }
+        let under_those_before = |((part, (at, stood)), depth): ((_, (Cx, _)), u32)| {
+            let it = self.left(tc, (part, at, stood));
+            tc.m.shift(it, depth - at.depth)
         };
-        ty = tc.m.pi_cod(pi, x);
-        args.push(written);
+        let all = parts.iter().copied().zip(places).zip(cx.depth..);
+        let all = Vec::from_iter(all.map(under_those_before));
+        let left = tc.mk(Node::RecTy(labels, &all));
+        let by = By::Fields(labels, parts, binds);
+        Ok(Some(self.step((cx, ty), left, by)))
     }
-    let (a, b) = tc.converse(cx, ty).ok_or(None)?;
-    let (from, to) = if it.back { (b, a) } else { (a, b) };
-    tc.m.conv_ty(depth, at.v, from).then_some(()).ok_or(None)?;
-    Ok(Instance {
-        proof: tc.app(head, &args),
-        to,
-        by_eta: noted.shown_by_eta,
-        used: of.settled_by.clone(),
-        served: Default::default(),
-    })
+}
+
+fn at(cx: Cx, v: Val) -> Place {
+    Place {
+        cx,
+        v,
+        ty: Val::NONE,
+        part: None,
+        inside: false,
+    }
+}
+
+fn record(tc: &mut Tc, fields: &[Tm]) -> Tm {
+    let labels = tc.m.out().positions(fields.len());
+    tc.mk(Node::RecTy(labels, fields))
+}
+
+/// What is left of a product of `of` fields: `rest` behind the fields `before`. What three fields or more have become is spread out,
+/// if it is written as a product.
+fn in_place_of_a_tail(
+    tc: &mut Tc,
+    before: &[(Cx, Val)],
+    of: usize,
+    (step, rest): (usize, Tm),
+) -> (Tm, By) {
+    let from = before.len();
+    let mut all = Vec::from_iter(before.iter().map(|it| tc.m.quote(it.0, it.1)));
+    match tc.m.node(rest) {
+        Node::RecTy(labels, fields @ [_, _, ..])
+            if from > 0 && of - from > 2 && labels == tc.m.out().positions(fields.len()) =>
+        {
+            all.extend(fields)
+        }
+        _ => all.push(rest),
+    }
+    let left = if from == 0 { rest } else { record(tc, &all) };
+    let tail = Tail {
+        from,
+        of,
+        into: all.len() - from,
+        step,
+    };
+    (left, By::Tail(tail))
+}
+
+/// `Unit` at the level of the place.
+fn unit(tc: &mut Tc, at: &Place) -> Option<Tm> {
+    let Sort::Kan(level) = tc.m.sort_of(at.cx.depth, at.v) else {
+        return None;
+    };
+    let unit = tc.m.record_id(tc.looks.prim()?.unit);
+    let levels = tc.m.levels(&[level]);
+    Some(tc.m.reference(Node::Record(unit, levels)))
 }

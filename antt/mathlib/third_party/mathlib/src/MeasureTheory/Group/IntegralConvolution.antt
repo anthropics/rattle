@@ -1,114 +1,181 @@
--- Copyright (c) 2025 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2022 Floris van Doorn. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
+-- Authors: Floris van Doorn
 -- Modified by Anthropic, 2026-12-13
 --
--- # Bochner integrals of convolutions
+-- # Lebesgue Integration on Groups
 --
--- This file contains results about the Bochner integrals of convolutions of measures.
---
--- ## Main statements
---
--- * `Integrable.conv_iff`: A function is integrable with respect to the convolution `μ ∗ ν` iff
---   the function `λ y. f (x + y)` is integrable with respect to `ν` for `μ`-almost every `x` and
---   the function `λ x. ∫∂ ν λ y. ‖ f (x + y) ‖` is integrable with respect to `μ`.
--- * `integral-conv`: if `f` is integrable with respect to the convolution `μ ∗ ν`, then
---   `∫∂ (μ ∗ ν) (λ x. f x) ≡ ∫∂ μ λ x. ∫∂ ν λ y. f (x + y)`.
+-- We develop properties of integrals with a group as domain.
+-- This file contains properties about Lebesgue integration.
 
-from mathlib.Algebra.Group.Monoid use
-    AddMonoid, AddZero-to_add, Monoid, Monoid-to_mul_one_class, MulOne-to_mul,
-    MulOneClass-to_mul_one
-from mathlib.Instances.Parts.Measure use add_monoids, basics, measures, normed_groups
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
-from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
-use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
-from mathlib.MeasureTheory.Group.Arithmetic use MeasurableAdd₂, MeasurableMul₂
-from mathlib.MeasureTheory.Group.Convolution use ◌∗ₘ◌, ◌∗◌
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral-map, ∫∂
-from mathlib.MeasureTheory.Integral.Prod use integral-prod
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SFinite
-from mathlib.Prelude.Analysis use
-    InnerProductSpace-to_normed_space, NormedAddCommGroup, NormedAddCommGroup-to_norm, NormedSpace,
-    Real-inner_product_space_real, Real-normed_add_comm_group, Real-normed_field, Real-rc_like,
-    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ, ‖◌‖
-from mathlib.Prelude.Base use Coded, out_and, ◌*◌, ◌+◌, ◌↔◌, ◌∧ᵖ◌, ◌≡◌
-from mathlib.Prelude.Measure use AeMeasurable, Measurable, MeasurableSpace, Measure, ∀ᵐ
+use mathlib.Algebra.Group.Action.Basic.AddAction
+use mathlib.Algebra.Group.Action.Basic.MulAction
+from mathlib.Algebra.Group.Units.Equiv use to_add_units, to_units
+use mathlib.Algebra.Group.Units.Equiv.AddUnits
+use mathlib.Algebra.Group.Units.Equiv.Equiv
+use mathlib.Algebra.Group.Units.Equiv.Units
+from mathlib.Basic.EnnReal.Basic use EnnReal-coded, EnnReal-has_zero, ℝ≥0∞
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.MeasureTheory.Group.Arithmetic use
+    MeasurableAdd, MeasurableInv, MeasurableMul, MeasurableNeg
+use mathlib.MeasureTheory.Group.MeasurableEquiv.MeasurableEquiv
+from mathlib.MeasureTheory.Group.Measure use
+    is_open_pos_measure_of_add_left_invariant_of_regular,
+    is_open_pos_measure_of_mul_left_invariant_of_regular, map-add_left_eq_self,
+    map-add_right_eq_self, map-mul_left_eq_self, map-mul_right_eq_self
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-eq-zero_iff, ∫⁻∂
+from mathlib.MeasureTheory.Integral.Lebesgue.Map use lintegral-map-equiv
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe
+from mathlib.MeasureTheory.Measure.Module use Measure-has_zero
+from mathlib.Prelude.Algebra use
+    AddGroup, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddMonoid-to_add_zero_class, AddZero-to_add, AddZeroClass-to_add_zero, DivInvMonoid-to_div,
+    DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionMonoid-to_involutive_inv, Group, Group-to_div_inv_monoid, Group-to_division_monoid,
+    InvOneClass-to_inv, InvolutiveInv, InvolutiveInv-to_inv, InvolutiveNeg, InvolutiveNeg-to_neg,
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOneClass-to_mul_one, Pi-has_zero,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubtractionMonoid-to_involutive_neg,
+    div-eq-mul-inv, sub-eq-add-neg
+from mathlib.Prelude.Base use
+    Coded, ap, fun_ext, refl, sym, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Measure use
+    BorelSpace, BorelSpace-opens_measurable, EnnReal-borel_space, EnnReal-measurable_space,
+    MeasurableSpace, Measure, Measure-coded
+from mathlib.Prelude.Topology use
+    Continuous, IsTopologicalAddGroup, IsTopologicalGroup, TopologicalSpace
+from mathlib.Topology.Order.Real use EnnReal-t2_space, EnnReal-topological_space
 use std.Logic.Iff
-mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Group.Arithmetic.AeMeasurable use fun-add, fun-mul
-  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use fst, snd
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use id
-pub mod Integrable where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use map-measure, «unfold»
-  pub from mathlib.MeasureTheory.Integral.Prod.Integrable use prod_iff
-mod Measurable where
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use fun-add, fun-mul
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use fst, snd
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use id'
+mod Continuous where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use measurable
+  pub from mathlib.MeasureTheory.Measure.OpenPos.Continuous use ae-eq_iff_eq
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use zero
 mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
-  pub from mathlib.MeasureTheory.Measure.Prod.Measure use prod
-  unfoldable pub from mathlib.MeasureTheory.Group.Convolution.Measure use conv, mconv
+  pub from mathlib.MeasureTheory.Group.Defs.Measure use
+      IsAddLeftInvariant, IsAddRightInvariant, IsMulLeftInvariant, IsMulRightInvariant
+  pub from mathlib.MeasureTheory.Group.Measure.Measure use
+      IsInvInvariant, IsNegInvariant, map-inv-eq_self, map-neg-eq_self
+  pub from mathlib.MeasureTheory.Measure.Regular.Measure use Regular
 
-pub mod Integrable where
-  pub mconv_iff {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃mM' : Monoid M⦄
-      ⦃mM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ ⦃gF : NormedAddCommGroup F⦄
-      {μ ν : Measure M} {f : M → F} ⦃sfν : SFinite ν⦄ (hf : AeStronglyMeasurable f (μ ∗ₘ ν))
-      → Integrable f (μ ∗ₘ ν)
-        ↔ ∀ᵐ μ (λ (x : M). Integrableᵖ (λ y. f (x * y)) ν)
-          × Integrable (λ x. ∫∂ ν λ y. ‖ f (x * y) ‖) μ
-  unfolding Measure.mconv
-  mconv_iff {M} {μ} {ν} hf =
-      let hm : Measurable (λ (x : M × M). x.0 * x.1) =
-        Measurable.fun-mul (Measurable.fst Measurable.id') (Measurable.snd Measurable.id') in
-      let hφ : AeMeasurable (λ (x : M × M). x.0 * x.1) (Measure.prod μ ν) =
-        AeMeasurable.fun-mul (AeMeasurable.fst AeMeasurable.id)
-          (AeMeasurable.snd AeMeasurable.id) in
-      Iff.trans (map-measure hf hφ) (prod_iff (AeStronglyMeasurable.comp-Measurable hf hm))
+mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃msG : MeasurableSpace G⦄ where
+  -- The Lebesgue integral of a function with respect to an inverse invariant measure is
+  -- invariant under the change of variables x ↦ x⁻¹.
+  pub lintegral-inv-eq_self :
+      ⦃iiG : InvolutiveInv G⦄ ⦃miG : MeasurableInv G⦄ {μ : Measure G}
+      ⦃iiμ : Measure.IsInvInvariant μ⦄ (f : G → ℝ≥0∞)
+      → ∫⁻∂ μ (λ x. f (x ⁻¹)) ≡ ∫⁻∂ μ f
+  lintegral-inv-eq_self {μ} f = sym (
+      rw (MeasurableEquiv.inv_apply G, Measure.map-inv-eq_self μ) at
+        (lintegral-map-equiv {μ = μ} f (MeasurableEquiv.inv G)))
 
-  pub conv_iff {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃mM' : AddMonoid M⦄
-      ⦃mM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ ⦃gF : NormedAddCommGroup F⦄
-      {μ ν : Measure M} {f : M → F} ⦃sfν : SFinite ν⦄ (hf : AeStronglyMeasurable f (μ ∗ ν))
-      → Integrable f (μ ∗ ν)
-        ↔ ∀ᵐ μ (λ (x : M). Integrableᵖ (λ y. f (x + y)) ν)
-          × Integrable (λ x. ∫∂ ν λ y. ‖ f (x + y) ‖) μ
-  unfolding Measure.conv
-  conv_iff {M} {μ} {ν} hf =
-      let hm : Measurable (λ (x : M × M). x.0 + x.1) =
-        Measurable.fun-add (Measurable.fst Measurable.id') (Measurable.snd Measurable.id') in
-      let hφ : AeMeasurable (λ (x : M × M). x.0 + x.1) (Measure.prod μ ν) =
-        AeMeasurable.fun-add (AeMeasurable.fst AeMeasurable.id)
-          (AeMeasurable.snd AeMeasurable.id) in
-      Iff.trans (map-measure hf hφ) (prod_iff (AeStronglyMeasurable.comp-Measurable hf hm))
+  -- The Lebesgue integral of a function with respect to an inverse invariant measure is
+  -- invariant under the change of variables x ↦ -x.
+  pub lintegral-neg-eq_self :
+      ⦃inG : InvolutiveNeg G⦄ ⦃mnG : MeasurableNeg G⦄ {μ : Measure G}
+      ⦃niμ : Measure.IsNegInvariant μ⦄ (f : G → ℝ≥0∞)
+      → ∫⁻∂ μ (λ x. f (- x)) ≡ ∫⁻∂ μ f
+  lintegral-neg-eq_self {μ} f = sym (
+      rw (MeasurableEquiv.neg_apply G, Measure.map-neg-eq_self μ) at
+        (lintegral-map-equiv {μ = μ} f (MeasurableEquiv.neg G)))
 
-pub integral-conv {ℓ κ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃mM' : AddMonoid M⦄
-    ⦃mM : MeasurableSpace M⦄ ⦃maM : MeasurableAdd₂ M⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃nF : NormedSpace ℝ F⦄ {μ ν : Measure M} {f : M → F} ⦃sfμ : SFinite μ⦄ ⦃sfν : SFinite ν⦄
-    (hf : Integrable f (μ ∗ ν))
-    → ∫∂ (μ ∗ ν) f ≡ ∫∂ μ λ x. ∫∂ ν λ y. f (x + y)
-unfolding Measure.conv
-integral-conv {M} {μ} {ν} {f} hf =
-    let hφ : AeMeasurable (λ (x : M × M). x.0 + x.1) (Measure.prod μ ν) =
-      AeMeasurable.fun-add (AeMeasurable.fst AeMeasurable.id) (AeMeasurable.snd AeMeasurable.id) in
-    let hs : AeStronglyMeasurable f (Measure.map (λ (x : M × M). x.0 + x.1) (Measure.prod μ ν)) =
-      (Integrable.unfold hf).0 in
-    rw
-      (integral-map hφ hs, integral-prod (λ z. f (z.0 + z.1)) ((Integrable.map-measure hs hφ).0 hf))
+  -- Translating a function by left-multiplication does not change its Lebesgue integral
+  -- with respect to a left-invariant measure.
+  pub lintegral-mul_left_eq_self :
+      ⦃gG : Group G⦄ ⦃mmG : MeasurableMul G⦄ {μ : Measure G} ⦃mliμ : Measure.IsMulLeftInvariant μ⦄
+      (f : G → ℝ≥0∞) (g : G)
+      → ∫⁻∂ μ (λ x. f (g * x)) ≡ ∫⁻∂ μ f
+  unfolding DFunLike.coe MeasurableEquiv.mul_left MeasurableEquiv.smul MulAction.to_perm
+  lintegral-mul_left_eq_self {μ} f g =
+      let e : ⟦ MeasurableEquiv.mul_left g ⟧ ≡ (λ x. g * x) = refl in
+      sym (
+        rw (e, map-mul_left_eq_self μ) at
+          (lintegral-map-equiv {μ = μ} f (MeasurableEquiv.mul_left g)))
 
-pub integral-mconv {ℓ κ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃mM' : Monoid M⦄
-    ⦃mM : MeasurableSpace M⦄ ⦃mmM : MeasurableMul₂ M⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃nF : NormedSpace ℝ F⦄ {μ ν : Measure M} {f : M → F} ⦃sfμ : SFinite μ⦄ ⦃sfν : SFinite ν⦄
-    (hf : Integrable f (μ ∗ₘ ν))
-    → ∫∂ (μ ∗ₘ ν) f ≡ ∫∂ μ λ x. ∫∂ ν λ y. f (x * y)
-unfolding Integrableᵖ Measure.mconv ◌∧ᵖ◌
-integral-mconv {M} {μ} {ν} {f} hf =
-    let hφ : AeMeasurable (λ (x : M × M). x.0 * x.1) (Measure.prod μ ν) =
-      AeMeasurable.fun-mul (AeMeasurable.fst AeMeasurable.id) (AeMeasurable.snd AeMeasurable.id) in
-    let hs : AeStronglyMeasurable f (Measure.map (λ (x : M × M). x.0 * x.1) (Measure.prod μ ν)) =
-      (out_and hf).0 in
-    rw
-      (integral-map hφ hs, integral-prod (λ z. f (z.0 * z.1)) ((Integrable.map-measure hs hφ).0 hf))
+  -- Translating a function by left-addition does not change its Lebesgue integral with
+  -- respect to a left-invariant measure.
+  pub lintegral-add_left_eq_self :
+      ⦃gG : AddGroup G⦄ ⦃maG : MeasurableAdd G⦄ {μ : Measure G}
+      ⦃aliμ : Measure.IsAddLeftInvariant μ⦄ (f : G → ℝ≥0∞) (g : G)
+      → ∫⁻∂ μ (λ x. f (g + x)) ≡ ∫⁻∂ μ f
+  unfolding AddAction.to_perm DFunLike.coe MeasurableEquiv.add_left MeasurableEquiv.vadd
+  lintegral-add_left_eq_self {μ} f g =
+      let e : ⟦ MeasurableEquiv.add_left g ⟧ ≡ (λ x. g + x) = refl in
+      sym (
+        rw (e, map-add_left_eq_self μ) at
+          (lintegral-map-equiv {μ = μ} f (MeasurableEquiv.add_left g)))
+
+  -- Translating a function by right-multiplication does not change its Lebesgue integral
+  -- with respect to a right-invariant measure.
+  pub lintegral-mul_right_eq_self :
+      ⦃gG : Group G⦄ ⦃mmG : MeasurableMul G⦄ {μ : Measure G} ⦃mriμ : Measure.IsMulRightInvariant μ⦄
+      (f : G → ℝ≥0∞) (g : G)
+      → ∫⁻∂ μ (λ x. f (x * g)) ≡ ∫⁻∂ μ f
+  unfolding DFunLike.coe Equiv.mul_right MeasurableEquiv.mul_right Units.mul_right to_units
+  lintegral-mul_right_eq_self {μ} f g =
+      let e : ⟦ MeasurableEquiv.mul_right g ⟧ ≡ (λ x. x * g) = refl in
+      sym (
+        rw (e, map-mul_right_eq_self μ) at
+          (lintegral-map-equiv {μ = μ} f (MeasurableEquiv.mul_right g)))
+
+  -- Translating a function by right-addition does not change its Lebesgue integral with
+  -- respect to a right-invariant measure.
+  pub lintegral-add_right_eq_self :
+      ⦃gG : AddGroup G⦄ ⦃maG : MeasurableAdd G⦄ {μ : Measure G}
+      ⦃ariμ : Measure.IsAddRightInvariant μ⦄ (f : G → ℝ≥0∞) (g : G)
+      → ∫⁻∂ μ (λ x. f (x + g)) ≡ ∫⁻∂ μ f
+  unfolding AddUnits.add_right DFunLike.coe Equiv.add_right MeasurableEquiv.add_right to_add_units
+  lintegral-add_right_eq_self {μ} f g =
+      let e : ⟦ MeasurableEquiv.add_right g ⟧ ≡ (λ x. x + g) = refl in
+      sym (
+        rw (e, map-add_right_eq_self μ) at
+          (lintegral-map-equiv {μ = μ} f (MeasurableEquiv.add_right g)))
+
+  pub lintegral-sub_right_eq_self :
+      ⦃gG : AddGroup G⦄ ⦃maG : MeasurableAdd G⦄ {μ : Measure G}
+      ⦃ariμ : Measure.IsAddRightInvariant μ⦄ (f : G → ℝ≥0∞) (g : G)
+      → ∫⁻∂ μ (λ x. f (x - g)) ≡ ∫⁻∂ μ f
+  lintegral-sub_right_eq_self f g = simp sub-eq-add-neg (lintegral-add_right_eq_self f (- g))
+
+  pub lintegral-div_right_eq_self :
+      ⦃gG : Group G⦄ ⦃mmG : MeasurableMul G⦄ {μ : Measure G} ⦃mriμ : Measure.IsMulRightInvariant μ⦄
+      (f : G → ℝ≥0∞) (g : G)
+      → ∫⁻∂ μ (λ x. f (x / g)) ≡ ∫⁻∂ μ f
+  lintegral-div_right_eq_self f g =
+      rw (fun_ext λ x. ap f (div-eq-mul-inv x g)) (lintegral-mul_right_eq_self f (g ⁻¹))
+
+  pub lintegral-div_left_eq_self :
+      ⦃gG : Group G⦄ ⦃mmG : MeasurableMul G⦄ ⦃miG : MeasurableInv G⦄ {μ : Measure G}
+      ⦃mliμ : Measure.IsMulLeftInvariant μ⦄ ⦃iiμ : Measure.IsInvInvariant μ⦄ (f : G → ℝ≥0∞) (g : G)
+      → ∫⁻∂ μ (λ x. f (g / x)) ≡ ∫⁻∂ μ f
+  lintegral-div_left_eq_self f g =
+      rw (fun_ext λ x. ap f (div-eq-mul-inv g x))
+        (lintegral-inv-eq_self (λ x. f (g * x)) ∙ lintegral-mul_left_eq_self f g)
+
+  pub lintegral-sub_left_eq_self :
+      ⦃gG : AddGroup G⦄ ⦃maG : MeasurableAdd G⦄ ⦃mnG : MeasurableNeg G⦄ {μ : Measure G}
+      ⦃aliμ : Measure.IsAddLeftInvariant μ⦄ ⦃niμ : Measure.IsNegInvariant μ⦄ (f : G → ℝ≥0∞) (g : G)
+      → ∫⁻∂ μ (λ x. f (g - x)) ≡ ∫⁻∂ μ f
+  lintegral-sub_left_eq_self f g =
+      simp sub-eq-add-neg (lintegral-neg-eq_self (λ y. f (g + y)) ∙ lintegral-add_left_eq_self f g)
+
+  -- For nonzero regular left invariant measures, the integral of a continuous nonnegative function
+  -- `f` is 0 iff `f` is 0.
+  pub lintegral-eq-zero_of_IsMulLeftInvariant :
+      ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄ ⦃tgG : IsTopologicalGroup G⦄ ⦃borelG : BorelSpace G⦄
+      {μ : Measure G} ⦃mliμ : Measure.IsMulLeftInvariant μ⦄ ⦃regμ : Measure.Regular μ⦄
+      ⦃nzμ : NeZero μ⦄ {f : G → ℝ≥0∞} (hf : Continuous f)
+      → ∫⁻∂ μ f ≡ 𝟘 ↔ f ≡ 𝟘
+  lintegral-eq-zero_of_IsMulLeftInvariant {μ} hf =
+      Iff.trans (lintegral-eq-zero_iff (Continuous.measurable hf))
+        (Continuous.ae-eq_iff_eq μ hf Continuous.zero)
+
+  -- For nonzero regular left invariant measures, the integral of a continuous nonnegative
+  -- function `f` is 0 iff `f` is 0.
+  pub lintegral-eq-zero_of_IsAddLeftInvariant :
+      ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄ ⦃tagG : IsTopologicalAddGroup G⦄
+      ⦃borelG : BorelSpace G⦄ {μ : Measure G} ⦃aliμ : Measure.IsAddLeftInvariant μ⦄
+      ⦃regμ : Measure.Regular μ⦄ ⦃nzμ : NeZero μ⦄ {f : G → ℝ≥0∞} (hf : Continuous f)
+      → ∫⁻∂ μ f ≡ 𝟘 ↔ f ≡ 𝟘
+  lintegral-eq-zero_of_IsAddLeftInvariant {μ} hf =
+      Iff.trans (lintegral-eq-zero_iff (Continuous.measurable hf))
+        (Continuous.ae-eq_iff_eq μ hf Continuous.zero)

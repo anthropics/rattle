@@ -1,8 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this uses a type that is too large, nests too deeply or holds too many others
+ --> static_too_large.rt:8:1
+  |
+8 | static NOTHING: Option<Huge> = None;
+  | ^
 
-struct Huge([u8; 4398046511104], [u8; 4398046511104]);
-
-unsafe impl Sync for Huge {}
-
-static NOTHING: Option<Huge> = None;
+found 1 error

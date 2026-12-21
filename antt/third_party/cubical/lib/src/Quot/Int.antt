@@ -1,295 +1,170 @@
--- Modified by Anthropic, 2026-12-15
+-- Modified by Anthropic, 2026-12-13
 
--- The integers as differences of natural numbers (HoTT Book §6.10; cubical Agda's
--- Data.Int.MoreInts.DiffInt): pairs (a, b), read a − b, up to a + d ≡ c + b. Addition and negation are
--- written on pairs with no case distinction, and the group laws come from ℕ's laws of addition. The
--- quotient is isomorphic, as a group, to `Int`'s ℤ (two copies of ℕ), so by univalence equal to it.
-from std.Algebra use Group, GroupIso
-from std.Algebra.Int use ℤ+_group
-from std.Equiv use Iso, iso_to_equiv
-from std.HLevel use Σ_set
-from std.Int use negsuc, pos, pred_ℤ, suc_ℤ, ℤ, ℤ_set, ◌+ℤ◌
-from std.Logic use Equivalence
-from std.Nat use
-    add_assoc, add_comm, add_left_cancel, add_left_comm, suc, suc-add, zero, zero-add, ℕ,
-    ℕ_discrete, ℕ_set, ◌+◌
-from std.Path use ap, ap₂, refl, subst, sym, transport, ◌∙◌, ◌≡◌
-from std.Quot use Quot-set, eq, ind, lift, mk, ◌/◌
-from std.Quot.Lemmas use Normalizer, discrete, effective, ind₂, ind₃, map, map₂, representative
-from std.Univalence use iso_to_path, ua-β
+-- The structure identity principle: two types with structure that are equivalent in a way that
+-- preserves the structure are EQUAL, so whatever is proved of the one holds of the other.
+--
+-- The definitions are those of the agda/cubical library (`Cubical.Foundations.Structure` and
+-- `Cubical.Foundations.Sip`) and of section 3.1 of Carlo Angiuli, Evan Cavallo, Anders Mörtberg and
+-- Max Zeuner, "Internalizing Representation Independence with Univalence", POPL 2021,
+-- arXiv:2009.05547. The principle itself is older: that paper cites section 9.8 of the HoTT Book
+-- for it. `sip` is the map from structured equivalences to paths, and `Sip` the paper's Theorem 3.1:
+-- that map is an equivalence.
+--
+-- What the principle buys. Whoever has two representations proves an algebraic statement only: an
+-- equivalence, and that it is a homomorphism. They never meet a path over `ua`. That a notion of
+-- homomorphism is univalent is proved once for a KIND of structure and serves every pair of
+-- representations. And the path that comes out carries any family over that kind of structure.
+--
+-- The child Binary has the worked case.
+pub mod Binary
+from std.Equiv use
+    Cosingl-contr, IsEquiv, comp_equiv, comp_iso, cosingl_p_contr, equiv_to_iso, fiberwise_IsEquiv,
+    id_equiv, inv_iso, iso_to_equiv, Σ_cong_equiv_fst, Σ_cong_equiv_snd, Σ_path_equiv, ◌≃◌
+from std.HLevel.Hierarchy use IsOfHLevel, Iso-hlevel
+from std.Nat use zero
+from std.Path use PathP, refl, subst⁻¹, ◌≡◌
+from std.Univalence use
+    equiv_j, ua, ua-glue_op₂, ua-glue_path, ua-id_equiv, ua_path_p_iso, univalence_iso
 
-add-add-add_comm : (a b c d : ℕ) → a + b + (c + d) ≡ a + c + (b + d)
-add-add-add_comm a b c d =
-    add_assoc a b (c + d) ∙ ap (a +◌) (add_left_comm b c d) ∙ sym (add_assoc a c (b + d))
+-- a type together with a structure on it
+abbrev pub TypeWithStr {ℓ ℓ'} : (Type ℓ → Type ℓ') → Type ((ℓ + 1) ⊔ ℓ')
+TypeWithStr S = (X : Type ℓ) × S X
 
-abbrev pub Diff : Type 0
-Diff = ℕ × ℕ
+-- what it is for an equivalence of the types to preserve the structures
+abbrev pub StrEquiv {ℓ ℓ' ℓ''} : (Type ℓ → Type ℓ') → Type (((ℓ + 1) ⊔ ℓ') ⊔ (ℓ'' + 1))
+StrEquiv S = (A B : TypeWithStr S) → A.0 ≃ B.0 → Type ℓ''
 
-infix 4 ◌~◌
-unfoldable pub ◌~◌ : Diff → Diff → Type 0
-x ~ y = x.0 + y.1 ≡ y.0 + x.1
+-- a structured equivalence: an equivalence with a proof that it preserves the structures
+-- (agda/cubical's `A ≃[ ι ] B`)
+abbrev pub StructuredEquiv {ℓ ℓ' ℓ''} :
+    {S : Type ℓ → Type ℓ'} → StrEquiv {ℓ, ℓ', ℓ''} S → (A B : TypeWithStr S) → Type (ℓ ⊔ ℓ'')
+StructuredEquiv ι A B = (e : A.0 ≃ B.0) × ι A B e
 
-abbrev pub ℤ' : Type 0
-ℤ' = Diff / ◌~◌
+-- ι is UNIVALENT: to preserve the structures is to have a path between them over `ua e`
+abbrev pub UnivalentStr {ℓ ℓ' ℓ''} :
+    (S : Type ℓ → Type ℓ') → StrEquiv {ℓ, ℓ', ℓ''} S → Type (((ℓ + 1) ⊔ ℓ') ⊔ ℓ'')
+UnivalentStr S ι = (A B : TypeWithStr S) (e : A.0 ≃ B.0) → ι A B e ≃ PathP (λ i. S (ua e i)) A.1 B.1
 
--- It is an equivalence relation valued in propositions. Transitivity adds the two equations and
--- cancels the sum of the middle pair's two components.
-pub ~_prop : (x y : Diff) → IsProp (x ~ y)
-unfolding ◌~◌
-~_prop x y = ℕ_set _ _
+-- from a structured equivalence to a path
+unfoldable pub sip {ℓ ℓ' ℓ''} : {S : Type ℓ → Type ℓ'} {ι : StrEquiv {ℓ, ℓ', ℓ''} S}
+    → UnivalentStr S ι
+    → (A B : TypeWithStr S) → StructuredEquiv ι A B
+    → A ≡ B
+sip θ A B f = λ i. (ua f.0 i, (θ A B f.0).0 f.1 i)
 
-~_trans : (x y z : Diff) → x ~ y → y ~ z → x ~ z
-unfolding ◌~◌
-~_trans x y z r s = add_left_cancel (y.0 + y.1) (
-    ap (◌+ (x.0 + z.1)) (add_comm y.0 y.1)
-    ∙ add-add-add_comm y.1 y.0 x.0 z.1
-    ∙ ap (◌+ (y.0 + z.1)) (add_comm y.1 x.0)
-    ∙ ap₂ ◌+◌ r s
-    ∙ ap ((y.0 + x.1) +◌) (add_comm z.0 y.1)
-    ∙ add-add-add_comm y.0 x.1 y.1 z.0
-    ∙ ap ((y.0 + y.1) +◌) (add_comm x.1 z.0))
+-- The principle (the paper's Theorem 3.1): structured equivalences ARE paths. In three steps: θ in
+-- each fiber, `ua` on the base, and a pair of paths for a path of pairs.
+unfoldable pub Sip {ℓ ℓ' ℓ''} : {S : Type ℓ → Type ℓ'} {ι : StrEquiv {ℓ, ℓ', ℓ''} S}
+    → UnivalentStr S ι
+    → (A B : TypeWithStr S) → StructuredEquiv ι A B ≃ (A ≡ B)
+unfolding univalence_iso comp_iso Σ_cong_equiv_snd Σ_cong_equiv_fst Σ_path_equiv
+Sip {S = S} θ A B = comp_equiv (Σ_cong_equiv_snd (θ A B)) (
+    comp_equiv
+      (Σ_cong_equiv_fst {A' = A.0 ≡ B.0} (λ p. PathP (λ i. S (p i)) A.1 B.1)
+        (iso_to_equiv (inv_iso univalence_iso)))
+      Σ_path_equiv)
 
-pub ~-Equivalence : Equivalence ◌~◌
-unfolding ◌~◌
-~-Equivalence = record { refl = λ x. refl; symm = λ x y r. sym r; trans = ~_trans }
+-- Its function is `sip`, by computation. So `sip` is an equivalence
+unfoldable pub sip-IsEquiv {ℓ ℓ' ℓ''} :
+    {S : Type ℓ → Type ℓ'} {ι : StrEquiv {ℓ, ℓ', ℓ''} S} (θ : UnivalentStr S ι)
+    (A B : TypeWithStr S)
+    → IsEquiv (sip θ A B)
+unfolding Sip sip
+sip-IsEquiv θ A B = (Sip θ A B).1
 
--- so equal classes are classes of related pairs, and equality of differences is decidable
-pub ℤ'_effective : (x y : Diff) → ◌≡◌ {A = ℤ'} (mk x) (mk y) → x ~ y
-ℤ'_effective = effective ~_prop ~-Equivalence
+-- A criterion, agda/cubical's `SNS→UnivalentStr`: it is enough to look at identity equivalences. ι
+-- is univalent if, for every type X and structures s and t on it, the type of proofs that the
+-- identity of X preserves them is equivalent to `s ≡ t`. By equivalence induction. The hypothesis is
+-- that library's form of Martín Escardó's "standard notion of structure" ("Introduction to
+-- Univalent Foundations of Mathematics with Agda", arXiv:1911.00580), with which it is
+-- interchangeable. A path made through it computes, at a price.
+unfoldable pub sns→univalent {ℓ ℓ' ℓ''} : (S : Type ℓ → Type ℓ') (ι : StrEquiv {ℓ, ℓ', ℓ''} S)
+    → ((X : Type ℓ) (s t : S X) → ι (X, s) (X, t) (id_equiv X) ≃ (s ≡ t))
+    → UnivalentStr S ι
+sns→univalent S ι h A B e =
+    equiv_j {B = B.0} (λ X e'. (s : S X) → ι (X, s) B e' ≃ PathP (λ i. S (ua e' i)) s B.1)
+      (λ s.
+        subst⁻¹ {A = B.0 ≡ B.0} (λ p. ι (B.0, s) B (id_equiv B.0) ≃ PathP (λ i. S (p i)) s B.1)
+          ua-id_equiv (h B.0 s B.1))
+      e A.1
 
-unfoldable pub ℤ'_discrete : Discrete ℤ'
-unfolding ◌~◌
-ℤ'_discrete = discrete ~_prop ~-Equivalence λ x y. ℕ_discrete _ _
+-- The criterion, with a map of one's own. Under the same hypothesis EVERY family of maps, from
+-- proofs that e preserves the structures to paths between them over `ua e`, is a family of
+-- equivalences. So an author may write the map outright, for the sake of what will be computed
+-- through it, and owe nothing more than the criterion asks. `sip` uses the map alone, and here the
+-- map is φ by computation. Equivalence induction proves only that φ is an equivalence: at the
+-- identity both total spaces are contractible, and `fiberwise_IsEquiv` does the rest. The idea is in
+-- Escardó's notes, at the end of their module `sip`: `canonical-map-equiv-criterion`.
+-- There the map goes from paths
+-- to proofs of preservation, and at the identity only.
+unfoldable pub sns→univalent_by {ℓ ℓ' ℓ''} : (S : Type ℓ → Type ℓ') (ι : StrEquiv {ℓ, ℓ', ℓ''} S)
+    → ((X : Type ℓ) (s t : S X) → ι (X, s) (X, t) (id_equiv X) ≃ (s ≡ t))
+    → ((A B : TypeWithStr S) (e : A.0 ≃ B.0) → ι A B e → PathP (λ i. S (ua e i)) A.1 B.1)
+    → UnivalentStr S ι
+unfolding IsOfHLevel
+sns→univalent_by S ι h φ A B e = (φ A B e,
+    equiv_j {B = B.0} (λ X e'. (s : S X) → IsEquiv (φ (X, s) B e'))
+      (fiberwise_IsEquiv (λ s. φ (B.0, s) B (id_equiv B.0))
+        (Iso-hlevel zero (inv_iso (equiv_to_iso (Σ_cong_equiv_snd λ s. h B.0 s B.1)))
+          (Cosingl-contr B.1))
+        (cosingl_p_contr (λ i. S (ua (id_equiv B.0) i)) B.1))
+      e A.1)
 
--- addition and negation on pairs, and that they respect the relation
-abbrev add : Diff → Diff → Diff
-add x y = (x.0 + y.0, x.1 + y.1)
+-- Pointed types, outright: a path over `ua e` from a to b IS a path from `e.0 a` to b. At ℕ and
+-- `Bin`, to compute through a path that `sip` makes from this cost a sixteenth or less of what it cost
+-- through the same instance made by the criterion.
+unfoldable pub PointedStr {ℓ} : Type ℓ → Type ℓ
+PointedStr X = X
 
-add_respˡ : (x x' y : Diff) → x ~ x' → add x y ~ add x' y
-unfolding ◌~◌
-add_respˡ x x' y r =
-    add-add-add_comm x.0 y.0 x'.1 y.1 ∙ ap (◌+ (y.0 + y.1)) r ∙ add-add-add_comm x'.0 x.1 y.0 y.1
+unfoldable pub PointedEquiv {ℓ} : StrEquiv {ℓ, ℓ, ℓ} PointedStr
+unfolding PointedStr
+PointedEquiv A B e = e.0 A.1 ≡ B.1
 
-add_respʳ : (x y y' : Diff) → y ~ y' → add x y ~ add x y'
-unfolding ◌~◌
-add_respʳ x y y' r =
-    add-add-add_comm x.0 y.0 x.1 y'.1 ∙ ap ((x.0 + x.1) +◌) r ∙ add-add-add_comm x.0 x.1 y'.0 y.1
+unfoldable pub pointed_univalent {ℓ} : UnivalentStr {ℓ, ℓ, ℓ} PointedStr PointedEquiv
+unfolding PointedEquiv
+pointed_univalent A B e = iso_to_equiv (inv_iso (ua_path_p_iso e A.1 B.1))
 
-abbrev neg : Diff → Diff
-neg x = (x.1, x.0)
+-- Raw monoids: a point and a binary operation, with no laws
+pub record RawMonoidStr {ℓ} (X : Type ℓ) : Type ℓ where
+  infixl 70 ◌·◌
+  pub ε : X
+  pub ◌·◌ : X → X → X
 
-neg_resp : (x x' : Diff) → x ~ x' → neg x ~ neg x'
-unfolding ◌~◌
-neg_resp x x' r = add_comm x.1 x'.0 ∙ sym r ∙ add_comm x.0 x'.1
+abbrev pub RawMonoid {ℓ} : Type (ℓ + 1)
+RawMonoid = TypeWithStr RawMonoidStr
 
-infixl 65 ◌+'◌
-unfoldable pub ◌+'◌ : ℤ' → ℤ' → ℤ'
-unfolding map₂ add_respʳ add_respˡ add-add-add_comm
-◌+'◌ = map₂ add add_respʳ add_respˡ
+-- an equivalence preserves them if it is a homomorphism
+unfoldable pub RawMonoidEquiv {ℓ} : StrEquiv {ℓ, ℓ, ℓ} RawMonoidStr
+RawMonoidEquiv A B e =
+    (e.0 A.1.ε ≡ B.1.ε) × ((x y : A.0) → e.0 (A.1.◌·◌ x y) ≡ B.1.◌·◌ (e.0 x) (e.0 y))
 
-unfoldable pub neg' : ℤ' → ℤ'
-unfolding map neg_resp
-neg' = map neg neg_resp
+-- From a proof that e is a homomorphism to a path between the structures over `ua e`, outright: the
+-- point by `ua-glue_path`, the operation by `ua-glue_op₂`.
+unfoldable pub raw_monoid_over {ℓ} : (A B : RawMonoid {ℓ}) (e : A.0 ≃ B.0)
+    → RawMonoidEquiv A B e
+    → PathP (λ i. RawMonoidStr (ua e i)) A.1 B.1
+unfolding RawMonoidEquiv ua-glue_op₂
+raw_monoid_over A B e h =
+    λ i. record { ε = ua-glue_path e h.0 i; ◌·◌ = ua-glue_op₂ e {g = B.1.◌·◌} h.1 i }
 
-unfoldable pub 0' : ℤ'
-0' = mk (zero, zero)
+-- It is an equivalence by the criterion, whose hypothesis is here function extensionality, field by
+-- field.
+unfoldable pub raw_monoid_univalent {ℓ} : UnivalentStr {ℓ, ℓ, ℓ} RawMonoidStr RawMonoidEquiv
+unfolding sns→univalent_by raw_monoid_over
+raw_monoid_univalent =
+    sns→univalent_by RawMonoidStr RawMonoidEquiv
+      (λ X s t. iso_to_equiv record {
+        fun = λ h i. record { ε = h.0 i; ◌·◌ = λ x y. h.1 x y i };
+        inv = λ p. (λ i. (p i).ε, λ x y i. (p i).◌·◌ x y);
+        rinv = λ p. refl;
+        linv = λ h. refl;
+      })
+      raw_monoid_over
 
--- The laws. Each is a proposition, so it is enough to show it on classes. There most hold already
--- of the pairs; only the inverse laws use the relation.
-pub +'_assoc : (x y z : ℤ') → (x +' y) +' z ≡ x +' (y +' z)
-unfolding ◌+'◌
-+'_assoc =
-    ind₃ (λ x y z. Quot-set _ _) λ a b c i. mk (add_assoc a.0 b.0 c.0 i, add_assoc a.1 b.1 c.1 i)
-
-pub +'_comm : (x y : ℤ') → x +' y ≡ y +' x
-unfolding ◌+'◌
-+'_comm = ind₂ (λ x y. Quot-set _ _) λ a b i. mk (add_comm a.0 b.0 i, add_comm a.1 b.1 i)
-
-pub +'_idl : (x : ℤ') → 0' +' x ≡ x
-unfolding 0' ◌+'◌
-+'_idl = ind (λ x. Quot-set _ _) λ a i. mk (zero-add a.0 i, zero-add a.1 i)
-
-pub +'_idr : (x : ℤ') → x +' 0' ≡ x
-unfolding 0' ◌+'◌
-+'_idr = ind (λ x. Quot-set _ _) λ a. refl
-
-pub +'_invl : (x : ℤ') → neg' x +' x ≡ 0'
-unfolding ◌~◌ 0' ◌+'◌ neg'
-+'_invl =
-    ind (λ x. Quot-set _ _)
-      λ a. eq (add (neg a) a) (zero, zero) (add_comm a.1 a.0 ∙ sym (zero-add (a.0 + a.1)))
-
-pub +'_invr : (x : ℤ') → x +' neg' x ≡ 0'
-unfolding ◌~◌ 0' ◌+'◌ neg'
-+'_invr =
-    ind (λ x. Quot-set _ _)
-      λ a. eq (add a (neg a)) (zero, zero) (add_comm a.0 a.1 ∙ sym (zero-add (a.1 + a.0)))
-
-unfoldable pub ℤ'_group : Group ℤ'
-unfolding ◌+'◌ neg'
-ℤ'_group = record {
-  is_set = Quot-set;
-  ε = 0';
-  ◌·◌ = ◌+'◌;
-  inv = neg';
-  assoc = +'_assoc;
-  idl = +'_idl;
-  idr = +'_idr;
-  invl = +'_invl;
-  invr = +'_invr;
-}
-
--- Against `Int`'s ℤ. The difference of two naturals, as an integer:
-infix 65 ◌⊖◌
-unfoldable pub ◌⊖◌ : ℕ → ℕ → ℤ
-zero ⊖ zero = pos zero
-suc a ⊖ zero = pos (suc a)
-zero ⊖ suc b = negsuc b
-suc a ⊖ suc b = a ⊖ b
-
--- a common summand cancels
-pub ⊖_cancel : (k a b : ℕ) → (k + a) ⊖ (k + b) ≡ a ⊖ b
-unfolding ◌⊖◌
-⊖_cancel zero a b = ap₂ ◌⊖◌ (zero-add a) (zero-add b)
-⊖_cancel (suc k) a b = ap₂ ◌⊖◌ (suc-add k a) (suc-add k b) ∙ ⊖_cancel k a b
-
--- so related pairs have one difference, with no case distinction
-⊖_resp : (x y : Diff) → x ~ y → x.0 ⊖ x.1 ≡ y.0 ⊖ y.1
-unfolding ◌~◌
-⊖_resp x y r =
-    sym (⊖_cancel y.1 x.0 x.1)
-    ∙ ap (◌⊖ (y.1 + x.1)) (add_comm y.1 x.0 ∙ r ∙ add_comm y.0 x.1)
-    ∙ ap ((x.1 + y.0) ⊖◌) (add_comm y.1 x.1)
-    ∙ ⊖_cancel x.1 y.0 y.1
-
-unfoldable pub to_ℤ : ℤ' → ℤ
-unfolding ◌⊖◌ ⊖_resp
-to_ℤ = lift ℤ_set (λ x. x.0 ⊖ x.1) ⊖_resp
-
-pub to_ℤ-mk : (a b : ℕ) → to_ℤ (mk (a, b)) ≡ a ⊖ b
-unfolding to_ℤ
-to_ℤ-mk a b = refl
-
-canon : ℤ → Diff
-canon (pos n) = (n, zero)
-canon (negsuc n) = (zero, suc n)
-
-canon_related : (a b : ℕ) → (a, b) ~ canon (a ⊖ b)
-unfolding ◌~◌ ◌⊖◌ canon
-canon_related zero zero = refl
-canon_related (suc a) zero = refl
-canon_related zero (suc b) = refl
-canon_related (suc a) (suc b) = suc-add a (canon (a ⊖ b)).1 ∙ ap suc (canon_related a b)
-
-unfoldable pub from_ℤ : ℤ → ℤ'
-unfolding canon
-from_ℤ k = mk (canon k)
-
-to_ℤ-from_ℤ : (k : ℤ) → to_ℤ (from_ℤ k) ≡ k
-unfolding from_ℤ to_ℤ
-to_ℤ-from_ℤ (pos zero) = refl
-to_ℤ-from_ℤ (pos (suc n)) = refl
-to_ℤ-from_ℤ (negsuc n) = refl
-
-from_ℤ-⊖ : (a b : ℕ) → from_ℤ (a ⊖ b) ≡ mk (a, b)
-unfolding from_ℤ
-from_ℤ-⊖ a b = sym (eq (a, b) (canon (a ⊖ b)) (canon_related a b))
-
-unfoldable pub ℤ'-Iso-ℤ : Iso ℤ' ℤ
-unfolding to_ℤ from_ℤ to_ℤ-from_ℤ from_ℤ-⊖ canon_related
-ℤ'-Iso-ℤ = record {
-  fun = to_ℤ;
-  inv = from_ℤ;
-  rinv = to_ℤ-from_ℤ;
-  linv = ind (λ x. Quot-set _ _) λ a. from_ℤ-⊖ a.0 a.1;
-}
-
-unfoldable pub ℤ'≡ℤ : ℤ' ≡ ℤ
-unfolding ℤ'-Iso-ℤ
-ℤ'≡ℤ = iso_to_path ℤ'-Iso-ℤ
-
--- which map the two are: their types alone are met by any bijection
-pub ℤ'-Iso-ℤ_apply : (x : ℤ') → ℤ'-Iso-ℤ.fun x ≡ to_ℤ x
-unfolding ℤ'-Iso-ℤ
-ℤ'-Iso-ℤ_apply x = refl
-
-pub transport-ℤ'≡ℤ : (x : ℤ') → transport ℤ'≡ℤ x ≡ to_ℤ x
-unfolding ℤ'≡ℤ
-transport-ℤ'≡ℤ x = ua-β (iso_to_equiv ℤ'-Iso-ℤ) x
-
--- The group of differences, carried to ℤ along that path. The cases on the sign are paid once, in the
--- isomorphism, and not once for each law.
-unfoldable pub ℤ_group_carried : Group ℤ
-unfolding ℤ'≡ℤ ℤ'_group
-ℤ_group_carried = subst Group ℤ'≡ℤ ℤ'_group
-
--- It computes: 2 + (−3) is −1, and −(−1) is 1.
-carried_sum : ℤ_group_carried.◌·◌ (pos 2) (negsuc 2) ≡ negsuc 0
-unfolding ℤ_group_carried
-carried_sum = refl
-
-carried_inv : ℤ_group_carried.inv (negsuc 0) ≡ pos 1
-unfolding ℤ_group_carried
-carried_inv = refl
-
--- The isomorphism is one of groups, onto `Algebra.Int`'s `ℤ+_group`. So the carried operation is `Int`'s addition.
-suc-⊖ : (a b : ℕ) → suc a ⊖ b ≡ suc_ℤ (a ⊖ b)
-unfolding ◌⊖◌
-suc-⊖ zero zero = refl
-suc-⊖ (suc a) zero = refl
-suc-⊖ zero (suc zero) = refl
-suc-⊖ zero (suc (suc b)) = refl
-suc-⊖ (suc a) (suc b) = suc-⊖ a b
-
-⊖-suc : (a b : ℕ) → a ⊖ suc b ≡ pred_ℤ (a ⊖ b)
-unfolding ◌⊖◌
-⊖-suc zero zero = refl
-⊖-suc zero (suc b) = refl
-⊖-suc (suc zero) zero = refl
-⊖-suc (suc (suc a)) zero = refl
-⊖-suc (suc a) (suc b) = ⊖-suc a b
-
-⊖_+pos : (a b c : ℕ) → (a + c) ⊖ b ≡ (a ⊖ b) +ℤ pos c
-⊖_+pos a b zero = refl
-⊖_+pos a b (suc c) = suc-⊖ (a + c) b ∙ ap suc_ℤ (⊖_+pos a b c)
-
-⊖_+negsuc : (a b d : ℕ) → a ⊖ (b + suc d) ≡ (a ⊖ b) +ℤ negsuc d
-⊖_+negsuc a b zero = ⊖-suc a b
-⊖_+negsuc a b (suc d) = ⊖-suc a (b + suc d) ∙ ap pred_ℤ (⊖_+negsuc a b d)
-
-⊖-+ : (a b c d : ℕ) → (a + c) ⊖ (b + d) ≡ (a ⊖ b) +ℤ (c ⊖ d)
-unfolding ◌⊖◌
-⊖-+ a b zero zero = refl
-⊖-+ a b (suc c) zero = ⊖_+pos a b (suc c)
-⊖-+ a b zero (suc d) = ⊖_+negsuc a b d
-⊖-+ a b (suc c) (suc d) = ⊖-+ a b c d
-
-pub to_ℤ-+' : (x y : ℤ') → to_ℤ (x +' y) ≡ to_ℤ x +ℤ to_ℤ y
-unfolding ◌+'◌ to_ℤ
-to_ℤ-+' = ind₂ (λ x y. ℤ_set _ _) λ a b. ⊖-+ a.0 a.1 b.0 b.1
-
-unfoldable pub ℤ'-GroupIso-ℤ : GroupIso ℤ' ℤ ℤ'_group ℤ+_group
-unfolding ℤ'_group ℤ'-Iso-ℤ ℤ+_group
-ℤ'-GroupIso-ℤ = record { iso = ℤ'-Iso-ℤ; pres = to_ℤ-+' }
-
-pub ℤ'-GroupIso-ℤ_apply : (x : ℤ') → ℤ'-GroupIso-ℤ.iso.fun x ≡ to_ℤ x
-unfolding ℤ'-GroupIso-ℤ
-ℤ'-GroupIso-ℤ_apply x = refl
-
-pub carried_+ : (m n : ℤ) → ℤ_group_carried.◌·◌ m n ≡ m +ℤ n
-unfolding ℤ_group_carried
-carried_+ m n = to_ℤ-+' (from_ℤ m) (from_ℤ n) ∙ ap₂ ◌+ℤ◌ (to_ℤ-from_ℤ m) (to_ℤ-from_ℤ n)
-
--- Each class has a chosen member, (n, 0) or (0, n + 1): the relation has a normalizer, so the
--- quotient has a function back to pairs (`Quot.Lemmas`, "Split quotients").
-unfoldable pub ~_normalizer : Normalizer ◌~◌
-unfolding canon ◌⊖◌ canon_related ⊖_resp
-~_normalizer = record {
-  nf = λ x. canon (x.0 ⊖ x.1);
-  nf_related = λ x. canon_related x.0 x.1;
-  nf_respects = λ x y r. ap canon (⊖_resp x y r);
-}
-
-representative_of_5−7 : representative (Σ_set ℕ_set λ _. ℕ_set) ~_normalizer (mk (5, 7)) ≡ (0, 2)
-unfolding representative ~_normalizer
-representative_of_5−7 = refl
+-- What makes a raw monoid a commutative monoid. The carrier is to be a set, as in `Algebra`'s
+-- `Group`, so that the equations are propositions. (The left unit law follows from `idr` and `comm`.)
+pub record CommMonoidLaws {ℓ} (M : RawMonoid {ℓ}) : Type ℓ where
+  pub is_set : IsSet M.0
+  pub idr : (a : M.0) → M.1.◌·◌ a M.1.ε ≡ a
+  pub comm : (a b : M.0) → M.1.◌·◌ a b ≡ M.1.◌·◌ b a
+  pub assoc : (a b c : M.0) → M.1.◌·◌ (M.1.◌·◌ a b) c ≡ M.1.◌·◌ a (M.1.◌·◌ b c)

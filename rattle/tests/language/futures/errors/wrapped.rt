@@ -1,7 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this type contains itself, or this `async fn` awaits itself
+ --> wrapped.rt:5:1
+  |
+5 | async fn forever() {
+  | ^
 
-// `map` holds the future that it is given, though its signature doesn't say so.
-async fn forever() {
-    tasks::map(forever(), |()| ()).await
-}
+found 1 error

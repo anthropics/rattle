@@ -1,42 +1,33 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-/// What a task does next.
-#[derive(Drop)]
-pub enum Step<Task, Frame, Value> {
-    /// Ends with this value.
-    Done(Value),
-    /// Ends with this task's value.
-    Tail(Task),
-    /// Runs this task, and then resumes the frame with its value.
-    Call(Task, Frame),
-}
+load("//bazel:rules.bzl", "rattle_library")
+load("//bazel:rules.bzl", "rattle_test")
+load("//tests:defs.bzl", "theorem_test")
 
-impl<Task, Frame, Value, Error> Step<Task, Frame, Result<Value, Error>> {
-    ghost { from Rattle.stack.specs.Machine use or_error };
+rattle_library(
+    name = "stack_tests",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:front_logic",
+    deps = [
+        "//compiler/base/stack",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//library/std",
+    ],
+)
 
-    /// An error ends the task, so that a function that makes a step can use `?`.
-    #[inline(always)]
-    pub fn or_error(step: Result<Self, Error>) -> Self
-        ensures { result ≡ or_error step }
-    {
-        match step {
-            Ok(step) => step,
-            Err(error) => Step::Done(Err(error)),
-        }
-    }
-}
+theorem_test(
+    name = "stack_tests_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":stack_tests.tests",
+)
 
-impl<Task, Frame, Value> Step<Task, Frame, Option<Value>> {
-    ghost { from Rattle.stack.specs.Machine use or_none };
-
-    #[inline(always)]
-    pub fn or_none(step: Option<Self>) -> Self
-        ensures { result ≡ or_none step }
-    {
-        match step {
-            Some(step) => step,
-            None => Step::Done(None),
-        }
-    }
-}
+rattle_test(
+    name = "stack_tests_run",
+    args = ["600"],
+    const_eval = True,
+    crate = ":stack_tests",
+    proved = False,
+)

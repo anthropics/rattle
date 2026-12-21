@@ -1,416 +1,358 @@
--- Copyright (c) 2025 Sina Hazratpour. All rights reserved.
+-- Copyright (c) 2025 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sina Hazratpour, Joël Riou, Fernando Chu
+-- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # (Co)limits in a preorder category
+-- # (Co)limit presentations
 --
--- We provide basic results about (co)limits in the associated category of a preordered type.
--- - We show that a functor `F` has a (co)limit iff it has a greatest lower bound (least upper
---   bound).
--- - We show maximal (minimal) elements correspond to terminal (initial) objects.
--- - We show that (co)products correspond to infima (suprema).
+-- Let `J` and `C` be categories and `X : C`. We define type `ColimitPresentation 𝒞 𝒥 X` that
+-- contains the data of objects `Dⱼ` and natural maps `sⱼ : Dⱼ ⟶ X` that make `X` the colimit of the
+-- `Dⱼ`.
+--
+-- (See `mathlib.CategoryTheory.Presentable.ColimitPresentation` for the construction of a
+-- presentation of a colimit of objects that are equipped with presentations.)
+--
+-- ## Main definitions:
+--
+-- - `ColimitPresentation`: A colimit presentation of `X` over `J` is a diagram
+--   {Dᵢ} in `C` and natural maps `sᵢ : Dᵢ ⟶ X` making `X` into the colimit of the `Dᵢ`.
+-- - `LimitPresentation`: A limit presentation of `X` over `J` is a diagram
+--   {Dᵢ} in `C` and natural maps `sᵢ : X ⟶ Dᵢ` making `X` into the limit of the `Dᵢ`.
 
-from mathlib.Base.Steps use in_all₂
-from mathlib.CategoryTheory.Category.Preorder use
-    Preorder-small_category, Preorder-subsingleton_hom, hom_of_le, le_of_hom, unique_from_bot,
-    unique_to_top
-use mathlib.CategoryTheory.Category.Preorder.Le
-use mathlib.CategoryTheory.Category.Preorder.Quiver
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
+from mathlib.CategoryTheory.IsConnected use is_connected_of_nonempty_and_subsingleton
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan use BinaryCofan, BinaryFan
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
-use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct-of, HasBinaryCoproducts, HasBinaryProduct-of, HasBinaryProducts, coprod-inl,
-    coprod-inr, coprod_is_coprod, prod-fst, prod-snd, prod_is_prod
-from mathlib.CategoryTheory.Limits.Shapes.IsTerminal use IsInitial, IsTerminal
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-use mathlib.CategoryTheory.Limits.Shapes.Products.Fan
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use
-    HasInitial, HasTerminal, initial_is_initial, terminal_is_terminal
-use mathlib.CategoryTheory.Limits.Shapes.Terminal.HasInitial
-use mathlib.CategoryTheory.Limits.Shapes.Terminal.HasTerminal
-use mathlib.Order.CompleteLattice.Basic.IsGlb
-use mathlib.Order.CompleteLattice.Basic.IsLub
-from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, dec, enc, in_all, in_all₃, in_and, in_refl, law, obtain, out_eq,
-    out_ex, refl, subst, Π_encodes, ⇓, ∀ᵖ, ∃, ∃_encodes, ≡_encodes, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
-    ◌⬝₀, ◌⬝₁, ◌⬝◌
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.Cones.Cone
+from mathlib.CategoryTheory.Limits.Connected use is_colimit_const_cocone, is_limit_const_cone
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+from mathlib.Instances.Parts.Order use basics, orders
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Base use Coded, PUnit, codes, in_eq, in_refl, refl, sym, ⇓, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bot-bot, CompleteLattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteSemilatticeInf-to_inf_set,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set, IsGlb, IsGlbᵖ,
-    IsGreatestᵖ, IsLeastᵖ, IsLub, IsLubᵖ, OrderBot, OrderBot-to_bot, OrderTop, OrderTop-to_top,
-    PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, SemilatticeInf,
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup, SemilatticeSup-to_max,
-    SemilatticeSup-to_partial_order, Set, Set-has_membership, Unique-inhabited, i_inf-le,
-    inf-le_left, inf-le_right, le-i_sup, le-inf, le-sup_left, le-sup_right, lower_bounds,
-    nonempty_of_inhabited, sup-le, upper_bounds, ⊤, ⊥ₒ, ⨅◌, ⨆◌
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
+    CompleteSemilatticeInf-to_partial_order, Equiv-equiv_like-coe, PUnit-complete_boolean_algebra,
+    PUnit-subsingleton_punit, nonempty_of_inhabited
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, Cocone, ColimitCocone, Cone, Discrete-coded, Functor-category,
-    Functor-coded, HasColimit, HasColimit-encodes, HasColimit-mere, HasLimit, HasLimit-encodes,
-    HasLimit-mere, IsColimit, IsLimit, LimitCone, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
-    WalkingPair, WalkingPair-coded, colimit-is_colimit, diagram-Iso-pair, discrete_category,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, limit-is_limit, ⌜◌⌝ₛ,
-    ◌⥤◌
-pub mod IsInitial where
-  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial use of_unique, to
-pub mod IsTerminal where
-  pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use of_unique
+    Category, Category-to_category_struct, CategoryStruct-comp, Cocone, Cone, Functor-category,
+    Functor-coded, HasColimit, HasLimit, IsColimit, IsColimit-coded, IsLimit, IsLimit-coded,
+    PreservesColimitsOfShape, PreservesColimitsOfShape-preserves_colimit, PreservesLimitsOfShape,
+    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, colimit,
+    colimit-is_colimit, get_colimit_cocone, get_limit_cone, is_colimit_of_preserves,
+    is_limit_of_preserves, limit, limit-is_limit, 𝟙ᶠ, ⌜◌⌝ₛ, ◌$₁◌, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌,
+    ◌⟹◌, ◌⥤◌
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final, Initial
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_left, whisker_right
+  unfoldable pub from mathlib.CategoryTheory.Functor.Const.Functor use const_comp
+
+  pub mod Final where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Final use is_colimit_whisker_equiv
+
+  pub mod Initial where
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use is_limit_whisker_equiv
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-pub mod Preorder where
-  pub from mathlib.CategoryTheory.Category.Preorder.Preorder use small_category
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range_self
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
 mod Root where
-  pub mod IsTerminal where
-    pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsTerminal use from
+  pub from mathlib.Prelude.Category use colimit, limit
 
-pub mod Preorder where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃oC : Preorder C⦄ {J : Type κ} where
-    mod _ {μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {κ, μ} J⦄ (F : 𝒥 ⥤ ⌜ C ⌝ₛ) where
-      pub cone_of_lower_bound-le-obj :
-          {x : C} (h : x ∈ lower_bounds (Set.range F.obj)) (i : J) → x ≤ F.obj i
-      unfolding Set lower_bounds ◌∈ᵖ◌
-      cone_of_lower_bound-le-obj h i = h ⬝ F.obj i ⬝ Set.mem-range_self i
+-- A colimit presentation of `X` over `J` is a diagram {Dᵢ} in `C` and natural maps
+-- `sᵢ : Dᵢ ⟶ X` making `X` into the colimit of the `Dᵢ`.
+pub record ColimitPresentation {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+    {J : Type μ} ⦃cJ : Coded J⦄ (𝒥 : Category {μ, ν} J) (X : C) : Type (ν ⊔ ℓ ⊔ κ ⊔ μ) where
+  -- The diagram {Dᵢ}.
+  pub diag : 𝒥 ⥤ 𝒞
+  -- The natural maps `sᵢ : Dᵢ ⟶ X`.
+  pub ι : diag ⟹ (Functor.const 𝒥 𝒞).obj X
+  -- `X` is the colimit of the `Dᵢ` via `sᵢ`.
+  pub is_colimit : IsColimit ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ (Cocone.mk ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ X ι)
 
-      -- The cone associated to a lower bound of a functor.
-      abbrev pub cone_of_lower_bound : {x : C} (h : x ∈ lower_bounds (Set.range F.obj)) → Cone F
-      cone_of_lower_bound {x} h = record {
-        pt = x;
-        π = record {
-          out = record {
-            app = λ i. hom_of_le (cone_of_lower_bound-le-obj h i);
-            naturality' = unfold CategoryStruct-comp lower_bounds in in_all₃ λ _ _ _. in_refl;
-          };
-        };
-      }
-
-      pub cone_of_lower_bound-pt :
-          {x : C} (h : x ∈ lower_bounds (Set.range F.obj)) → (cone_of_lower_bound h).pt ≡ x
-      cone_of_lower_bound-pt h = refl
-
-      pub cone_of_lower_bound-π-app : {x : C} (h : x ∈ lower_bounds (Set.range F.obj)) (i : J)
-          → (⇓ (cone_of_lower_bound h).π).app i
-            ≡ hom_of_le unfold Set lower_bounds ◌∈ᵖ◌ in h ⬝ F.obj i ⬝ Set.mem-range_self i
-      cone_of_lower_bound-π-app h i = refl
-
-      -- The point of a cone is a lower bound.
-      pub cone_pt-mem-lower_bounds : (c : Cone F) → c.pt ∈ lower_bounds (Set.range F.obj)
-      unfolding Set.Unwrapᵖ Set.range lower_bounds ∀ᵖ ◌∈ᵖ◌
-      cone_pt-mem-lower_bounds c =
-          in_all₂ λ a h.
-            obtain (dec h) λ i p. subst (λ z. El (c.pt ≤ᵖ z)) p (Quiver.Hom-le ((⇓ c.π).app i))
-
-      -- If a cone is a limit, its point is a glb.
-      pub IsGlb-of_IsLimit : {c : Cone F} (h : IsLimit c) → IsGlb (Set.range F.obj) c.pt
-      unfolding IsGlbᵖ IsGreatestᵖ Set upper_bounds ◌∈ᵖ◌
-      IsGlb-of_IsLimit {c} h =
-          in_and (cone_pt-mem-lower_bounds c)
-            (in_all₂ λ x k. Quiver.Hom-le (h.lift (cone_of_lower_bound k)))
-
-      -- If the point of cone is a glb, the cone is a limit.
-      unfoldable pub is_limit_of_is_glb :
-          (c : Cone F) (h : IsGlb (Set.range F.obj) c.pt) → IsLimit c
-      unfolding IsGlbᵖ IsGreatestᵖ Set upper_bounds ◌∈ᵖ◌
-      is_limit_of_is_glb c h = record {
-        lift = λ d. Le.le-hom (h ⬝₁ ⬝ d.pt ⬝ cone_pt-mem-lower_bounds d);
-        fac' = unfold CategoryStruct-comp Set in λ _ _. in_refl;
-        uniq' = λ _ _ _. in_refl;
-      }
-
-    pub limit_cone_of_is_glb-mem-lower_bounds {μ} :
-        ⦃𝒥 : Category {κ, μ} J⦄ (F : 𝒥 ⥤ ⌜ C ⌝ₛ) {pt : C} (h : IsGlb (Set.range F.obj) pt)
-        → pt ∈ lower_bounds (Set.range F.obj)
-    unfolding IsGlbᵖ IsGreatestᵖ
-    limit_cone_of_is_glb-mem-lower_bounds F h = h ⬝₀
-
-    mod _ {μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {κ, μ} J⦄ (F : 𝒥 ⥤ ⌜ C ⌝ₛ) where
-      -- The limit cone for a functor `F : 𝒥 ⥤ 𝒞` to a preorder when `pt : C`
-      -- is the greatest lower bound of `Set.range F.obj`
-      abbrev pub limit_cone_of_is_glb : {pt : C} (h : IsGlb (Set.range F.obj) pt) → LimitCone F
-      limit_cone_of_is_glb h = record {
-        cone = cone_of_lower_bound F (limit_cone_of_is_glb-mem-lower_bounds F h);
-        is_limit =
-            is_limit_of_is_glb F (cone_of_lower_bound F (limit_cone_of_is_glb-mem-lower_bounds F h))
-              h;
-      }
-
-      pub limit_cone_of_is_glb-is_limit : {pt : C} (h : IsGlb (Set.range F.obj) pt)
-          → (limit_cone_of_is_glb h).is_limit
-            ≡ is_limit_of_is_glb F (cone_of_lower_bound F unfold IsGlbᵖ IsGreatestᵖ in h ⬝₀) h
-      limit_cone_of_is_glb-is_limit h = refl
-
-      pub limit_cone_of_is_glb-cone : {pt : C} (h : IsGlb (Set.range F.obj) pt)
-          → (limit_cone_of_is_glb h).cone
-            ≡ cone_of_lower_bound F {x = pt} unfold IsGlbᵖ IsGreatestᵖ in h ⬝₀
-      limit_cone_of_is_glb-cone h = refl
-
-      -- A functor has a limit iff there exists a glb.
-      pub HasLimit-iff_has_glb : HasLimit F ↔ ∃ λ (x : C). IsGlb (Set.range F.obj) x
-      HasLimit-iff_has_glb = (λ hl. ∣ (_, IsGlb-of_IsLimit F (limit-is_limit F ⦃limitF = hl⦄)) ∣₁,
-          λ e. obtain e λ x h. HasLimit.mk' (Nonempty.intro (limit_cone_of_is_glb h)))
-
-      pub cocone_of_upper_bound-obj-le :
-          {x : C} (h : x ∈ upper_bounds (Set.range F.obj)) (i : J) → F.obj i ≤ x
-      unfolding Set upper_bounds ◌∈ᵖ◌
-      cocone_of_upper_bound-obj-le h i = h ⬝ F.obj i ⬝ Set.mem-range_self i
-
-      -- The cocone associated to an upper bound of a functor.
-      abbrev pub cocone_of_upper_bound : {x : C} (h : x ∈ upper_bounds (Set.range F.obj)) → Cocone F
-      cocone_of_upper_bound {x} h = record {
-        pt = x;
-        ι = record {
-          out = record {
-            app = λ i. hom_of_le (cocone_of_upper_bound-obj-le h i);
-            naturality' = unfold CategoryStruct-comp upper_bounds in in_all₃ λ _ _ _. in_refl;
-          };
-        };
-      }
-
-      pub cocone_of_upper_bound-ι-app : {x : C} (h : x ∈ upper_bounds (Set.range F.obj)) (i : J)
-          → (⇓ (cocone_of_upper_bound h).ι).app i
-            ≡ hom_of_le unfold Set upper_bounds ◌∈ᵖ◌ in h ⬝ F.obj i ⬝ Set.mem-range_self i
-      cocone_of_upper_bound-ι-app h i = refl
-
-      pub cocone_of_upper_bound-pt :
-          {x : C} (h : x ∈ upper_bounds (Set.range F.obj)) → (cocone_of_upper_bound h).pt ≡ x
-      cocone_of_upper_bound-pt h = refl
-
-      -- The point of a cocone is an upper bound.
-      pub CoconePt-mem-upper_bounds : (c : Cocone F) → c.pt ∈ upper_bounds (Set.range F.obj)
-      unfolding Set.Unwrapᵖ Set.range upper_bounds ◌∈ᵖ◌
-      CoconePt-mem-upper_bounds c = in_all₂ λ x h.
-          obtain (out_ex h)
-            λ i p. let r : F.obj i ≤ c.pt = Quiver.Hom-le ((⇓ c.ι).app i) in rw (out_eq p) at r
-
-      -- If a cocone is a colimit, its point is a lub.
-      pub IsLub-of_IsColimit : {c : Cocone F} (h : IsColimit c) → IsLub (Set.range F.obj) c.pt
-      unfolding IsLeastᵖ IsLubᵖ Set lower_bounds ◌∈ᵖ◌
-      IsLub-of_IsColimit {c} h =
-          in_and (CoconePt-mem-upper_bounds c)
-            (in_all₂ λ x k. Quiver.Hom-le (h.desc (cocone_of_upper_bound k)))
-
-      -- If the point of cocone is a lub, the cocone is a colimit.
-      unfoldable pub is_colimit_of_is_lub :
-          (c : Cocone F) (h : IsLub (Set.range F.obj) c.pt) → IsColimit c
-      unfolding IsLeastᵖ IsLubᵖ Set lower_bounds ◌∈ᵖ◌
-      is_colimit_of_is_lub c h = record {
-        desc = λ d. Le.le-hom (h ⬝₁ ⬝ d.pt ⬝ CoconePt-mem-upper_bounds d);
-        fac' = unfold CategoryStruct-comp Set in λ _ _. in_refl;
-        uniq' = λ _ _ _. in_refl;
-      }
-
-    pub colimit_cocone_of_is_lub-mem-upper_bounds {μ} :
-        ⦃𝒥 : Category {κ, μ} J⦄ (F : 𝒥 ⥤ ⌜ C ⌝ₛ) {pt : C} (h : IsLub (Set.range F.obj) pt)
-        → pt ∈ upper_bounds (Set.range F.obj)
-    unfolding IsLeastᵖ IsLubᵖ
-    colimit_cocone_of_is_lub-mem-upper_bounds F h = h ⬝₀
-
-    mod _ {μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {κ, μ} J⦄ (F : 𝒥 ⥤ ⌜ C ⌝ₛ) where
-      -- The colimit cocone for a functor `F : 𝒥 ⥤ 𝒞` to a preorder when `pt : C`
-      -- is the least upper bound of `Set.range F.obj`
-      abbrev pub colimit_cocone_of_is_lub :
-          {pt : C} (h : IsLub (Set.range F.obj) pt) → ColimitCocone F
-      colimit_cocone_of_is_lub h = record {
-        cocone = cocone_of_upper_bound F (colimit_cocone_of_is_lub-mem-upper_bounds F h);
-        is_colimit =
-            is_colimit_of_is_lub F
-              (cocone_of_upper_bound F (colimit_cocone_of_is_lub-mem-upper_bounds F h)) h;
-      }
-
-      pub colimit_cocone_of_is_lub-cocone : {pt : C} (h : IsLub (Set.range F.obj) pt)
-          → (colimit_cocone_of_is_lub h).cocone
-            ≡ cocone_of_upper_bound F {x = pt} unfold IsLeastᵖ IsLubᵖ in h ⬝₀
-      colimit_cocone_of_is_lub-cocone h = refl
-
-      pub colimit_cocone_of_is_lub-is_colimit : {pt : C} (h : IsLub (Set.range F.obj) pt)
-          → (colimit_cocone_of_is_lub h).is_colimit
-            ≡ is_colimit_of_is_lub F (cocone_of_upper_bound F unfold IsLeastᵖ IsLubᵖ in h ⬝₀) h
-      colimit_cocone_of_is_lub-is_colimit h = refl
-
-      -- A functor has a colimit iff there exists a lub.
-      pub HasColimit-iff_has_lub : HasColimit F ↔ ∃ λ (x : C). IsLub (Set.range F.obj) x
-      HasColimit-iff_has_lub =
-          (λ hl. ∣ (_, IsLub-of_IsColimit F (colimit-is_colimit F ⦃colF = hl⦄)) ∣₁,
-            λ e. obtain e λ x h. HasColimit.mk' (Nonempty.intro (colimit_cocone_of_is_lub h)))
-
-pub mod IsTerminal where
-  -- A terminal object in a preorder `C` is top element for `C`.
-  abbrev pub order_top {ℓ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃oC : Preorder C⦄ {X : C} (t : IsTerminal ⌜ C ⌝ₛ X) → OrderTop C
-  order_top {X} t = record {
-    to_top = record { top = X };
-    le_top' = unfold law in λ Y. (⇓ (Root.IsTerminal.from t Y)).lower.down;
-  }
-
-pub mod Preorder where
-  -- A preorder with a terminal object has a greatest element.
-  abbrev pub order_top_of_has_terminal {ℓ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃oC : Preorder C⦄ ⦃terC : HasTerminal ⌜ C ⌝ₛ⦄ → OrderTop C
-  order_top_of_has_terminal {C} = IsTerminal.order_top (terminal_is_terminal ⌜ C ⌝ₛ)
-
-  -- If `C` is a preorder with top, then `⊤` is a terminal object.
-  unfoldable pub is_terminal_top {ℓ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃oC : Preorder C⦄ ⦃oC' : OrderTop C⦄ → IsTerminal ⌜ C ⌝ₛ ⊤
-  is_terminal_top C = IsTerminal.of_unique ⌜ C ⌝ₛ ⊤
-
-  instance pub has_terminal {ℓ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃oC : Preorder C⦄ ⦃oC' : OrderTop C⦄ → HasTerminal ⌜ C ⌝ₛ
-  has_terminal = HasTerminal.of_unique ⊤
-
-pub from Preorder use has_terminal as Preorder-has_terminal
-
-pub mod IsInitial where
-  -- An initial object in a preorder `C` is bottom element for `C`.
-  abbrev pub order_bot {ℓ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃oC : Preorder C⦄ {X : C} (t : IsInitial ⌜ C ⌝ₛ X) → OrderBot C
-  order_bot {X} t = record {
-    to_bot = record { bot = X };
-    bot_le' = unfold law in λ Y. (⇓ (to t Y)).lower.down;
-  }
-
-pub mod Preorder where
-  -- A preorder with an initial object has a least element.
-  abbrev pub order_bot_of_has_initial {ℓ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃oC : Preorder C⦄ ⦃iniC : HasInitial ⌜ C ⌝ₛ⦄ → OrderBot C
-  order_bot_of_has_initial {C} = IsInitial.order_bot (initial_is_initial ⌜ C ⌝ₛ)
-
-  -- If `C` is a preorder with bot, then `⊥ₒ` is an initial object.
-  unfoldable pub is_initial_bot {ℓ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃oC : Preorder C⦄ ⦃oC' : OrderBot C⦄ → IsInitial ⌜ C ⌝ₛ ⊥ₒ
-  is_initial_bot C = IsInitial.of_unique ⌜ C ⌝ₛ ⊥ₒ
-
+pub mod ColimitPresentation where
   mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    instance pub has_initial : ⦃oC : Preorder C⦄ ⦃oC' : OrderBot C⦄ → HasInitial ⌜ C ⌝ₛ
-    has_initial = HasInitial.of_unique Bot-bot
+    instance pub coded {κ μ ν} :
+        {𝒞 : Category {ℓ, κ} C} {J : Type μ} ⦃cJ : Coded J⦄ {𝒥 : Category {μ, ν} J} {X : C}
+        → Coded (ColimitPresentation 𝒞 𝒥 X)
+    coded = hlevel (codes, Functor.coded, Quiver.Hom-coded, IsColimit.coded)
 
-    -- A family of limiting binary fans on a partial order induces an inf-semilattice structure on
-    -- it.
-    abbrev pub semilattice_inf_of_is_limit_binary_fan :
-        ⦃oC : PartialOrder C⦄ (c : (X Y : C) → BinaryFan ⌜ C ⌝ₛ X Y)
-        (h : (X Y : C) → IsLimit (c X Y))
-        → SemilatticeInf C
-    semilattice_inf_of_is_limit_binary_fan ⦃oC⦄ c h = record {
-      to_partial_order = oC;
-      inf = λ X Y. (c X Y).pt;
-      inf_le_left' = unfold law in λ X Y. le_of_hom (BinaryFan.fst (c X Y));
-      inf_le_right' = unfold law in λ X Y. le_of_hom (BinaryFan.snd (c X Y));
-      le_inf' =
-          unfold law in
-          λ _ x x' le_fst le_snd.
-            (⇓ (BinaryFan.IsLimit.lift (h x x') (Le.le-hom le_fst) (Le.le-hom le_snd))).lower.down;
+    mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄
+        {X : C} (pres : ColimitPresentation 𝒞 𝒥 X) where
+      pub w : {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) → pres.diag $₁ f ≫ (⇓ pres.ι).app j ≡ (⇓ pres.ι).app i
+      w f = NatTrans.naturality (⇓ pres.ι) f ∙ Category.comp-id _
+
+      pub w_assoc :
+          {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) {Z : C} (h : ((Functor.const 𝒥 𝒞).obj X).obj j ⟶⟨ 𝒞 ⟩ Z)
+          → pres.diag $₁ f ≫ (⇓ pres.ι).app j ≫ h ≡ (⇓ pres.ι).app i ≫ h
+      w_assoc f h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (w f) h
+
+      -- The cocone associated to a colimit presentation.
+      abbrev pub cocone : Cocone pres.diag
+      cocone = record { pt = X; ι = pres.ι }
+
+      pub has_colimit : HasColimit pres.diag
+      has_colimit = search Nonempty.intro
+
+    -- The canonical colimit presentation of any object over a point.
+    abbrev pub self {κ μ} : (𝒞 : Category {ℓ, κ} C) (X : C) → ColimitPresentation 𝒞 ⌜ PUnit {μ} ⌝ₛ X
+    self 𝒞 X = record {
+      diag = (Functor.const ⌜ PUnit ⌝ₛ 𝒞).obj X;
+      ι = 𝟙ᶠ ((Functor.const ⌜ PUnit ⌝ₛ 𝒞).obj X);
+      is_colimit = is_colimit_const_cocone ⌜ PUnit ⌝ₛ 𝒞 X;
     }
 
-  -- If a partial order has binary products, then it is an inf-semilattice
-  abbrev pub semilattice_inf_of_has_binary_products {ℓ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃oC : PartialOrder C⦄ ⦃bpC : HasBinaryProducts ⌜ C ⌝ₛ⦄
-      → SemilatticeInf C
-  semilattice_inf_of_has_binary_products C =
-      semilattice_inf_of_is_limit_binary_fan
-        (λ x x'. BinaryFan.mk (prod-fst ⌜ C ⌝ₛ {X = x} {Y = x'}) (prod-snd ⌜ C ⌝ₛ {X = x} {Y = x'}))
-        λ X Y. prod_is_prod ⌜ C ⌝ₛ X Y
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub self_ι {μ} : (X : C) → (self {κ, μ} 𝒞 X).ι ≡ 𝟙ᶠ ((Functor.const ⌜ PUnit ⌝ₛ 𝒞).obj X)
+      self_ι X = refl
 
-  -- A family of colimiting binary cofans on a partial order induces a sup-semilattice structure on
-  -- it.
-  abbrev pub semilattice_sup_of_is_colimit_binary_cofan {ℓ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃oC : PartialOrder C⦄ (c : (X Y : C) → BinaryCofan ⌜ C ⌝ₛ X Y)
-      (h : (X Y : C) → IsColimit (c X Y))
-      → SemilatticeSup C
-  semilattice_sup_of_is_colimit_binary_cofan ⦃oC⦄ c h = record {
-    to_partial_order = oC;
-    sup = λ X Y. (c X Y).pt;
-    le_sup_left' = unfold law in λ X Y. le_of_hom (BinaryCofan.inl (c X Y));
-    le_sup_right' = unfold law in λ X Y. le_of_hom (BinaryCofan.inr (c X Y));
-    sup_le' =
-        unfold law in
-        λ x x' _ le_inl le_inr.
-          (⇓
-            (BinaryCofan.IsColimit.desc (h x x') (Le.le-hom le_inl) (Le.le-hom le_inr))).lower.down;
-  }
+      pub self_diag {μ} : (X : C) → (self {κ, μ} 𝒞 X).diag ≡ (Functor.const ⌜ PUnit ⌝ₛ 𝒞).obj X
+      self_diag X = refl
 
-  -- If a partial order has binary coproducts, then it is a sup-semilattice
-  abbrev pub semilattice_sup_of_has_binary_coproducts {ℓ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃oC : PartialOrder C⦄ ⦃bcC : HasBinaryCoproducts ⌜ C ⌝ₛ⦄
-      → SemilatticeSup C
-  semilattice_sup_of_has_binary_coproducts C =
-      semilattice_sup_of_is_colimit_binary_cofan
-        (λ x x'.
-          BinaryCofan.mk (coprod-inl ⌜ C ⌝ₛ {X = x} {Y = x'}) (coprod-inr ⌜ C ⌝ₛ {X = x} {Y = x'}))
-        λ X Y. coprod_is_coprod ⌜ C ⌝ₛ X Y
+      -- If `F : 𝒥 ⥤ 𝒞` is a functor that has a colimit, then this is the obvious
+      -- colimit presentation of `colimit F`.
+      unfoldable pub colimit {μ ν} :
+          {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (F : 𝒥 ⥤ 𝒞) ⦃colF : HasColimit F⦄
+          → ColimitPresentation 𝒞 𝒥 (Root.colimit F)
+      colimit F = record {
+        diag = F;
+        ι = (get_colimit_cocone F).cocone.ι;
+        is_colimit = colimit-is_colimit F;
+      }
 
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃}
+      ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₃, ℓ₄} J⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X) {D : Type ℓ₅}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ (F : 𝒞 ⥤ 𝒟) where
+    pub map-w : (j : J)
+        → (⇓ (Functor.map_cocone F (Cocone.mk X P.ι)).ι).app j
+            ≫ (Iso.refl 𝒟 (Functor.map_cocone F (Cocone.mk X P.ι)).pt).hom
+          ≐ (⇓ (Functor.whisker_right P.ι F ≫ (Functor.const_comp 𝒥 X F).hom)).app j
+    unfolding Functor.const_comp
+    map-w _ = in_eq (simp (Category.comp-id, NatTrans.comp-app))
+
+    -- If `F` preserves colimits of shape `J`, it maps colimit presentations of `X` to
+    -- colimit presentations of F(X).
+    abbrev pub map : ⦃pcosJF : PreservesColimitsOfShape 𝒥 F⦄ → ColimitPresentation 𝒟 𝒥 (F.obj X)
+    map = record {
+      diag = P.diag ⋙ F;
+      ι = Functor.whisker_right P.ι F ≫ (Functor.const_comp 𝒥 X F).hom;
+      is_colimit =
+          IsColimit.of_iso_colimit (is_colimit_of_preserves F P.is_colimit)
+            (Cocone.ext (Iso.refl 𝒟 (Functor.map_cocone F (Cocone.mk X P.ι)).pt) map-w);
+    }
+
+    pub map-ι : ⦃pcosJF : PreservesColimitsOfShape 𝒥 F⦄
+        → map.ι ≡ Functor.whisker_right P.ι F ≫ (Functor.const_comp 𝒥 X F).hom
+    map-ι = refl
+
+    pub map-diag : ⦃pcosJF : PreservesColimitsOfShape 𝒥 F⦄ → map.diag ≡ P.diag ⋙ F
+    map-diag = refl
+
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+      ⦃𝒥 : Category {μ, ν} J⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X) where
+    -- If `P` is a colimit presentation of `X`, it is possible to define another
+    -- colimit presentation of `X` where `P.diag` is replaced by an isomorphic functor.
+    abbrev pub change_diag : {F : 𝒥 ⥤ 𝒞} (e : F ≅ᶠ P.diag) → ColimitPresentation 𝒞 𝒥 X
+    change_diag {F} e = record {
+      diag = F;
+      ι = e.hom ≫ P.ι;
+      is_colimit =
+          Equiv.inv_fun (IsColimit.precompose_hom_equiv e (record { pt = X; ι = P.ι }))
+            P.is_colimit;
+    }
+
+    pub change_diag-diag : {F : 𝒥 ⥤ 𝒞} (e : F ≅ᶠ P.diag) → (change_diag e).diag ≡ F
+    change_diag-diag e = refl
+
+    pub change_diag-ι : {F : 𝒥 ⥤ 𝒞} (e : F ≅ᶠ P.diag) → (change_diag e).ι ≡ e.hom ≫ P.ι
+    change_diag-ι e = refl
+
+    pub of_iso-w : {Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) (j : J)
+        → (⇓ P.ι).app j ≫ e.hom ≐ (⇓ (P.ι ≫ Functor.const 𝒥 𝒞 $₁ e.hom)).app j
+    unfolding CategoryStruct-comp
+    of_iso-w e _ = in_refl
+
+    -- Map a colimit presentation under an isomorphism.
+    abbrev pub of_iso : {Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → ColimitPresentation 𝒞 𝒥 Y
+    of_iso e = record {
+      diag = P.diag;
+      ι = P.ι ≫ Functor.const 𝒥 𝒞 $₁ e.hom;
+      is_colimit = IsColimit.of_iso_colimit P.is_colimit (Cocone.ext e (of_iso-w e));
+    }
+
+    pub of_iso-diag : {Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → (of_iso e).diag ≡ P.diag
+    of_iso-diag e = refl
+
+    pub of_iso-ι : {Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → (of_iso e).ι ≡ P.ι ≫ Functor.const 𝒥 𝒞 $₁ e.hom
+    of_iso-ι e = refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃}
+      ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₃, ℓ₄} J⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X)
+      {J' : Type ℓ₅} ⦃cJ' : Coded J'⦄ ⦃𝒥' : Category {ℓ₅, ℓ₆} J'⦄ (F : 𝒥' ⥤ 𝒥)
+      ⦃finalF : Functor.Final F⦄ where
+    -- Change the index category of a colimit presentation.
+    abbrev pub reindex : ColimitPresentation 𝒞 𝒥' X
+    reindex = record {
+      diag = F ⋙ P.diag;
+      ι = Functor.whisker_left F P.ι;
+      is_colimit =
+          ⟦ Equiv.symm (Functor.Final.is_colimit_whisker_equiv F (Cocone.mk X P.ι)) ⟧ P.is_colimit;
+    }
+
+    pub reindex-diag : reindex.diag ≡ F ⋙ P.diag
+    reindex-diag = refl
+
+    pub reindex-ι : reindex.ι ≡ Functor.whisker_left F P.ι
+    reindex-ι = refl
+
+pub from ColimitPresentation use coded as ColimitPresentation-coded
+
+-- A limit presentation of `X` over `J` is a diagram {Dᵢ} in `C` and natural maps
+-- `sᵢ : X ⟶ Dᵢ` making `X` into the limit of the `Dᵢ`.
+pub record LimitPresentation {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
+    {J : Type μ} ⦃cJ : Coded J⦄ (𝒥 : Category {μ, ν} J) (X : C) : Type (ν ⊔ ℓ ⊔ κ ⊔ μ) where
+  -- The diagram {Dᵢ}.
+  pub diag : 𝒥 ⥤ 𝒞
+  -- The natural maps `sᵢ : X ⟶ Dᵢ`.
+  pub π : (Functor.const 𝒥 𝒞).obj X ⟹ diag
+  -- `X` is the limit of the `Dᵢ` via `sᵢ`.
+  pub is_limit : IsLimit ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ (Cone.mk ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ X π)
+
+pub mod LimitPresentation where
   mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- The infimum of two elements in a preordered type is a binary product in
-    -- the category associated to this preorder.
-    unfoldable pub is_limit_binary_fan : ⦃lC : SemilatticeInf C⦄ (X Y : C)
-        → IsLimit (BinaryFan.mk (hom_of_le inf-le_left) (hom_of_le (inf-le_right {a = X} {b = Y})))
-    unfolding CategoryStruct-comp
-    is_limit_binary_fan X Y =
-        BinaryFan.is_limit_mk
-          (λ s. hom_of_le (le-inf (le_of_hom (BinaryFan.fst s)) (le_of_hom (BinaryFan.snd s))))
-          (λ _. in_refl) (λ _. in_refl) λ _ _ _ _. in_refl
+    instance pub coded {κ μ ν} :
+        {𝒞 : Category {ℓ, κ} C} {J : Type μ} ⦃cJ : Coded J⦄ {𝒥 : Category {μ, ν} J} {X : C}
+        → Coded (LimitPresentation 𝒞 𝒥 X)
+    coded = hlevel (codes, Functor.coded, Quiver.Hom-coded, IsLimit.coded)
 
-    instance pub has_binary_products : ⦃lC : SemilatticeInf C⦄ → HasBinaryProducts ⌜ C ⌝ₛ
-    has_binary_products = HasLimitsOfShape.mk (dec (
-          in_all λ F. enc (
-            HasLimit.of_iso
-              ⦃limitF = HasLimit.mk' (Nonempty.intro (record {
-                cone = _;
-                is_limit =
-                    is_limit_binary_fan (F.obj (Discrete.mk WalkingPair.left))
-                      (F.obj (Discrete.mk WalkingPair.right));
-              }))⦄
-              (Iso.symm (diagram-Iso-pair F)))))
+    mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄
+        {X : C} (pres : LimitPresentation 𝒞 𝒥 X) where
+      pub w : {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) → (⇓ pres.π).app i ≫ pres.diag $₁ f ≡ (⇓ pres.π).app j
+      w f = sym (NatTrans.naturality (⇓ pres.π) f) ∙ Category.id-comp _
 
-    -- The supremum of two elements in a preordered type is a binary coproduct
-    -- in the category associated to this preorder.
-    unfoldable pub is_colimit_binary_cofan : ⦃lC : SemilatticeSup C⦄ (X Y : C)
-        → IsColimit
-            (BinaryCofan.mk (hom_of_le le-sup_left) (hom_of_le (le-sup_right {a = X} {b = Y})))
-    unfolding CategoryStruct-comp
-    is_colimit_binary_cofan X Y =
-        BinaryCofan.is_colimit_mk
-          (λ s. hom_of_le (sup-le (le_of_hom (BinaryCofan.inl s)) (le_of_hom (BinaryCofan.inr s))))
-          (λ _. in_refl) (λ _. in_refl) λ _ _ _ _. in_refl
+      pub w_assoc : {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) {Z : C} (h : pres.diag.obj j ⟶⟨ 𝒞 ⟩ Z)
+          → (⇓ pres.π).app i ≫ pres.diag $₁ f ≫ h ≡ (⇓ pres.π).app j ≫ h
+      w_assoc f h = rw (← Category.assoc) (Reassoc.eq-whisker' (w f) h)
 
-    instance pub has_binary_coproducts : ⦃lC : SemilatticeSup C⦄ → HasBinaryCoproducts ⌜ C ⌝ₛ
-    has_binary_coproducts = HasColimitsOfShape.mk (dec (
-          in_all λ F. enc (
-            HasColimit.of_iso
-              ⦃colF = HasColimit.mk' (Nonempty.intro (record {
-                cocone = _;
-                is_colimit =
-                    is_colimit_binary_cofan (F.obj (Discrete.mk WalkingPair.left))
-                      (F.obj (Discrete.mk WalkingPair.right));
-              }))⦄
-              (diagram-Iso-pair F))))
+      -- The cone associated to a limit presentation.
+      abbrev pub cone : Cone pres.diag
+      cone = record { pt = X; π = pres.π }
 
-    mod _ {κ} ⦃lC : CompleteLattice C⦄ {ι : Type κ} ⦃cι : Coded ι⦄ (X : ι → C) where
-      -- The product of elements in a complete lattice is the infimum.
-      unfoldable pub is_limit_i_inf : IsLimit (Fan.mk (⨅ X) λ (i : ι). hom_of_le (i_inf-le X i))
-      is_limit_i_inf =
-          is_limit_of_is_glb (Discrete.functor ⌜ C ⌝ₛ X)
-            (Fan.mk (⨅ X) λ i. hom_of_le (i_inf-le X i))
-            (simp (Discrete.range-functor ⦃𝒞 = small_category C⦄ {I = ι} _) IsGlb.i_inf)
+      pub has_limit : HasLimit pres.diag
+      has_limit = search Nonempty.intro
 
-      -- The coproduct of elements in a complete lattice is the supremum.
-      unfoldable pub is_colimit_i_sup :
-          IsColimit (Cofan.mk (⨆ X) λ (i : ι). hom_of_le (le-i_sup X i))
-      is_colimit_i_sup =
-          is_colimit_of_is_lub (Discrete.functor ⌜ C ⌝ₛ X)
-            (Cofan.mk (⨆ X) λ i. hom_of_le (le-i_sup X i))
-            (rw (Discrete.range-functor {ℓ, ℓ, κ} X) IsLub.i_sup)
+    -- The canonical limit presentation of any object over a point.
+    abbrev pub self {κ μ} : (𝒞 : Category {ℓ, κ} C) (X : C) → LimitPresentation 𝒞 ⌜ PUnit {μ} ⌝ₛ X
+    self 𝒞 X = record {
+      diag = (Functor.const ⌜ PUnit ⌝ₛ 𝒞).obj X;
+      π = 𝟙ᶠ ((Functor.const ⌜ PUnit ⌝ₛ 𝒞).obj X);
+      is_limit = is_limit_const_cone ⌜ PUnit ⌝ₛ 𝒞 X;
+    }
 
-pub from Preorder use
-    has_initial as Preorder-has_initial, has_binary_products as Preorder-has_binary_products,
-    has_binary_coproducts as Preorder-has_binary_coproducts
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub self_π {μ} : (X : C) → (self {κ, μ} 𝒞 X).π ≡ 𝟙ᶠ ((Functor.const ⌜ PUnit ⌝ₛ 𝒞).obj X)
+      self_π X = refl
+
+      pub self_diag {μ} : (X : C) → (self {κ, μ} 𝒞 X).diag ≡ (Functor.const ⌜ PUnit ⌝ₛ 𝒞).obj X
+      self_diag X = refl
+
+      -- If `F : 𝒥 ⥤ 𝒞` is a functor that has a limit, then this is the obvious
+      -- limit presentation of `limit F`.
+      unfoldable pub limit {μ ν} :
+          {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (F : 𝒥 ⥤ 𝒞) ⦃limitF : HasLimit F⦄
+          → LimitPresentation 𝒞 𝒥 (Root.limit F)
+      limit F = record { diag = F; π = (get_limit_cone F).cone.π; is_limit = limit-is_limit F }
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃}
+      ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₃, ℓ₄} J⦄ {X : C} (P : LimitPresentation 𝒞 𝒥 X) {D : Type ℓ₅}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ (F : 𝒞 ⥤ 𝒟) where
+    pub map-w : (j : J)
+        → (⇓ (Functor.map_cone F (Cone.mk X P.π)).π).app j
+          ≐ (Iso.refl 𝒟 (Functor.map_cone F (Cone.mk X P.π)).pt).hom
+            ≫ (⇓ ((Functor.const_comp 𝒥 X F).inv ≫ Functor.whisker_right P.π F)).app j
+    unfolding Functor.const_comp
+    map-w _ = in_eq (simp (NatTrans.comp-app, Category.id-comp))
+
+    -- If `F` preserves limits of shape `J`, it maps limit presentations of `X` to
+    -- limit presentations of F(X).
+    abbrev pub map : ⦃plosJF : PreservesLimitsOfShape 𝒥 F⦄ → LimitPresentation 𝒟 𝒥 (F.obj X)
+    map = record {
+      diag = P.diag ⋙ F;
+      π = (Functor.const_comp 𝒥 X F).inv ≫ Functor.whisker_right P.π F;
+      is_limit =
+          IsLimit.of_iso_limit (is_limit_of_preserves F P.is_limit)
+            (Cone.ext (Iso.refl 𝒟 (Functor.map_cone F (Cone.mk X P.π)).pt) map-w);
+    }
+
+    pub map-π : ⦃plosJF : PreservesLimitsOfShape 𝒥 F⦄
+        → map.π ≡ (Functor.const_comp 𝒥 X F).inv ≫ Functor.whisker_right P.π F
+    map-π = refl
+
+    pub map-diag : ⦃plosJF : PreservesLimitsOfShape 𝒥 F⦄ → map.diag ≡ P.diag ⋙ F
+    map-diag = refl
+
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+      ⦃𝒥 : Category {μ, ν} J⦄ {X : C} (P : LimitPresentation 𝒞 𝒥 X) where
+    -- If `P` is a limit presentation of `X`, it is possible to define another
+    -- limit presentation of `X` where `P.diag` is replaced by an isomorphic functor.
+    abbrev pub change_diag : {F : 𝒥 ⥤ 𝒞} (e : F ≅ᶠ P.diag) → LimitPresentation 𝒞 𝒥 X
+    change_diag {F} e = record {
+      diag = F;
+      π = P.π ≫ e.inv;
+      is_limit =
+          Equiv.inv_fun (IsLimit.postcompose_hom_equiv (Iso.symm e) (record { pt = X; π = P.π }))
+            P.is_limit;
+    }
+
+    pub change_diag-diag : {F : 𝒥 ⥤ 𝒞} (e : F ≅ᶠ P.diag) → (change_diag e).diag ≡ F
+    change_diag-diag e = refl
+
+    pub change_diag-π : {F : 𝒥 ⥤ 𝒞} (e : F ≅ᶠ P.diag) → (change_diag e).π ≡ P.π ≫ e.inv
+    change_diag-π e = refl
+
+    -- Map a limit presentation under an isomorphism.
+    abbrev pub of_iso : {Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → LimitPresentation 𝒞 𝒥 Y
+    of_iso e = record {
+      diag = P.diag;
+      π = Functor.const 𝒥 𝒞 $₁ e.inv ≫ P.π;
+      is_limit =
+          IsLimit.of_iso_limit P.is_limit
+            (Cone.ext e λ _. in_eq (simp (NatTrans.comp-app, Iso.hom-inv-id_assoc)));
+    }
+
+    pub of_iso-π : {Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → (of_iso e).π ≡ Functor.const 𝒥 𝒞 $₁ e.inv ≫ P.π
+    of_iso-π e = refl
+
+    pub of_iso-diag : {Y : C} (e : X ≅⟨ 𝒞 ⟩ Y) → (of_iso e).diag ≡ P.diag
+    of_iso-diag e = refl
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃}
+      ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₃, ℓ₄} J⦄ {X : C} (P : LimitPresentation 𝒞 𝒥 X) {J' : Type ℓ₅}
+      ⦃cJ' : Coded J'⦄ ⦃𝒥' : Category {ℓ₅, ℓ₆} J'⦄ (F : 𝒥' ⥤ 𝒥) ⦃iniF : Functor.Initial F⦄ where
+    -- Change the index category of a limit presentation.
+    abbrev pub reindex : LimitPresentation 𝒞 𝒥' X
+    reindex = record {
+      diag = F ⋙ P.diag;
+      π = Functor.whisker_left F P.π;
+      is_limit =
+          ⟦ Equiv.symm (Functor.Initial.is_limit_whisker_equiv F (Cone.mk X P.π)) ⟧ P.is_limit;
+    }
+
+    pub reindex-diag : reindex.diag ≡ F ⋙ P.diag
+    reindex-diag = refl
+
+    pub reindex-π : reindex.π ≡ Functor.whisker_left F P.π
+    reindex-π = refl
+
+pub from LimitPresentation use coded as LimitPresentation-coded

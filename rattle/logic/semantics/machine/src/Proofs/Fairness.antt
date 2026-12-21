@@ -1,152 +1,89 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A program that may deadlock has a fair run that never halts. And to prove termination, it is
--- enough to look at runs that are given by their threads and worlds.
+-- The rules that make acquire and release useful.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
-from RattleDenotation.Operations use Invocation
-from RattleDenotation.Program use Program
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
 from RattleLanguage.Options use all
-from RattleMachine.Fairness use
-    IsFair, MayHang, NeverHalts, Run, Terminates, access_count, is_runnable, missed_writes
-from RattleMachine.History use Message
-from RattleMachine.Machine use
-    Deadlocked, MayDeadlock, Starts, State, Step, Steps, first_step, halted, has_ended, is_asleep,
-    is_blocked, no_steps, pauses, running
-from RattleMachine.Thread use Thread
-from RattleMachine.World use World
-from native.Bool use leb
-from native.List use get_elem?
-from std.Bool use Bool, cond, false, false≢true, not, true, ◌||◌
-from std.List use List, []
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleMachine.History use
+    Access, History, Message, View, conflict, message_at_age, record_access, sees_conflicts
+from RattleMemory.Memory use ThreadId
+from RattleMemory.Proofs.Memory use IfDone
+from RattleMemory.Result use done, impossible, require, ◌>>◌
+from native.List use get_elem?, length, take
+from std.Bool use Bool, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌↔◌, ◌⊎◌
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (program : Program) (may_hang : MayHang) where
-  -- A run that never halts, and in the end does nothing.
-  pub record RestsFrom (first : State) : Type 0 where
-    pub run : Run program
-    pub starts : first ≡ run.state 0
-    pub endless : NeverHalts run
-    pub since : ℕ
-    pub rests : (time : ℕ)
-        → since ≤ time
-        → ((id : ℕ) → is_runnable may_hang (run.state time) id ≡ false)
-          × (missed_writes (run.step time) ≡ [])
+passes_seen : (view : View) (messages : List Message) (seen_age age : ℕ) (seen : Message)
+    → get_elem? messages seen_age ≡ some seen
+    → view seen.access ≡ true
+    → seen_age < age
+    → all (λ (newer : Message). not (view newer.access)) (take age messages) ≡ false
+passes_seen _ [] _ _ seen found _ _ = absurd (none-ne-some seen found)
+passes_seen _ (_ ∷ _) _ zero _ _ _ older = absurd omega
+passes_seen view (first ∷ rest) zero (suc age) seen found is_seen _ = grind_qf
+passes_seen view (first ∷ rest) (suc seen_age) (suc age) seen found is_seen older =
+    grind_qf only (passes_seen view rest seen_age age seen found is_seen omega)
 
-  -- If no thread is runnable, it is fair to pause forever.
-  at_rest : (threads : List Thread) (world : World)
-      → ((id : ℕ) → is_runnable may_hang (running threads world) id ≡ false)
-      → RestsFrom (running threads world)
-  at_rest threads world rests = record {
-    run = record { state = λ _. running threads world; step = λ _. pauses _ };
-    starts = refl;
-    endless = λ _. (threads, world, refl);
-    since = 0;
-    rests = λ _ _. (rests, refl);
-  }
+-- Coherence: a thread that has seen a message can't read an older one.
+pub no_older_message : (view : View) (messages : List Message) (seen_age age : ℕ) (seen : Message)
+    → get_elem? messages seen_age ≡ some seen
+    → view seen.access ≡ true
+    → seen_age < age
+    → message_at_age view age messages ≡ impossible
+no_older_message view messages seen_age age seen found is_seen older =
+    rw (passes_seen view messages seen_age age seen found is_seen older)
 
-  abbrev IsRunning : State → Type 0
-  IsRunning state = (threads : List Thread) × (world : World) × (state ≡ running threads world)
+and_implies : (a b c : Bool) → ((not a || b) && c ≡ true) ↔ ((a ≡ true → b ≡ true) × (c ≡ true))
+and_implies true b c = (grind_qf, λ both. ap₂ ◌&&◌ (both.0 refl) both.1)
+and_implies false _ _ = (λ holds. (λ never. absurd (false≢true never), holds), λ both. both.1)
 
-  was_running :
-      (before after : State) → Step program before after → IsRunning after → IsRunning before
-  was_running (running threads world) _ _ _ = (threads, world, refl)
-  was_running (halted _ _) _ (pauses _) still = still
+pub sees_conflicts_iff : (view : View) (new : Access) (first : ℕ) (accesses : List Access)
+    → (sees_conflicts view new first accesses ≡ true) ↔ (
+        (i : ℕ) (old : Access)
+        → get_elem? accesses i ≡ some old
+        → conflict old new ≡ true
+        → view (first + i) ≡ true)
+sees_conflicts_iff _ _ _ [] = (λ _ _ old found. absurd (none-ne-some old found), λ _. refl)
+sees_conflicts_iff view new first (head ∷ rest) =
+    let later = sees_conflicts_iff view new (first + 1) rest in
+    let parts =
+      and_implies (conflict head new) (view first) (sees_conflicts view new (first + 1) rest) in
+    let here : first + 0 ≡ first = omega in
+    let shift : (i : ℕ) → first + suc i ≡ first + 1 + i = omega in
+    (λ sees. elim [
+      | zero ↦ λ old found clash.
+          ap view here
+          ∙ (parts.0 sees).0 (ap (λ it. conflict it new) (some-injective head old found) ∙ clash)
+      | suc i ↦ λ old found clash. ap view (shift i) ∙ later.0 (parts.0 sees).1 i old found clash
+    ],
+      λ each. parts.1 (λ clash. ap view (sym here) ∙ each 0 head refl clash,
+        later.1 λ i old found clash. ap view (sym (shift i)) ∙ each (suc i) old found clash))
 
-  mod _ (before : State) (run : Run program) (first : Step program before (run.state 0)) where
-    abbrev longer_states : ℕ → State
-    longer_states zero = before
-    longer_states (suc time) = run.state time
+-- An access that doesn't fault happens after every earlier one that it conflicts with.
+pub conflicts_are_ordered :
+    (me : ThreadId) (new : Access) (history : History) (number : ℕ) (old : Access)
+    → get_elem? history.accesses number ≡ some old
+    → conflict old new ≡ true
+    → IfDone (record_access me new history) λ _. history.views me number ≡ true
+conflicts_are_ordered me new history number old found conflicting =
+    by_races (sees_conflicts (history.views me) new 0 history.accesses) _ refl
+  where
+    by_races : (b : Bool) (after : History)
+        → sees_conflicts (history.views me) new 0 history.accesses ≡ b
+        → IfDone (require b >> done after) λ _. history.views me number ≡ true
+    by_races false _ _ = tt
+    by_races true _ sees =
+        let same : number ≡ 0 + number = omega in
+        ap (history.views me) same
+        ∙ (sees_conflicts_iff (history.views me) new 0 history.accesses).0 sees number old found
+            conflicting
 
-    abbrev longer : Run program
-    longer = record {
-      state = longer_states;
-      step = elim [ zero ↦ first | suc time ↦ run.step time ];
-    }
-
-  pub after_steps :
-      {before after : State} → Steps program before after → RestsFrom after → RestsFrom before
-  after_steps (no_steps _) rest = rest
-  after_steps {before} (first_step step more) rest =
-      let it = after_steps more rest in
-      let first = subst (Step program before) it.starts step in
-      record {
-        run = longer before it.run first;
-        starts = refl;
-        endless = elim [
-          | zero ↦ was_running before (it.run.state 0) first (it.endless 0)
-          | suc time ↦ it.endless time
-        ];
-        since = suc it.since;
-        rests = elim [
-          | zero ↦ λ never. absurd (omega only never)
-          | suc time ↦ λ late. it.rests time (omega only late)
-        ];
-      }
-
-  pub resting_is_fair : {first : State} (it : RestsFrom first) → IsFair may_hang it.run
-  resting_is_fair it = record {
-    to_threads = λ id now. (now + it.since, omega,
-        λ runnable. absurd (false≢true (sym ((it.rests (now + it.since) omega).0 id) ∙ runnable)));
-    to_writes = λ now. (it.since,
-        λ time late.
-          ap (all λ (write : Message). leb (access_count (it.run.state now)) write.access)
-            (it.rests time late).1);
-  }
-
-  none_runnable : (threads : List Thread) (world : World)
-      → Deadlocked (running threads world)
-      → (id : ℕ) (found : Option Thread) → get_elem? threads id ≡ found
-      → is_runnable may_hang (running threads world) id ≡ false
-  none_runnable _ _ _ _ none missing = rw missing
-  none_runnable _ world stuck id (some thread) present = rw present (
-      by_cases (is_asleep world id) (is_blocked world id) (may_hang thread) (has_ended id thread)
-        (stuck id thread present))
-    where
-      by_cases : (asleep blocked hangs ended : Bool)
-          → cond asleep blocked ended ≡ true
-          → not (cond asleep blocked (hangs || ended)) ≡ false
-      by_cases _ _ _ _ = grind_qf
-
-  pub from_deadlock : (state : State) → Deadlocked state → RestsFrom state
-  from_deadlock (running threads world) stuck =
-      at_rest threads world λ id. none_runnable threads world stuck id _ refl
-  from_deadlock (halted _ _) never = absurd never
-
-  pub never_deadlocks :
-      (main : Invocation) → Terminates program main (IsFair may_hang) → ¬ (MayDeadlock program main)
-  never_deadlocks main terminates (_, last, starts, steps, stuck) =
-      let it = after_steps steps (from_deadlock last stuck) in
-      terminates it.run (subst (Starts program main) it.starts starts) (resting_is_fair it)
-        it.endless
-
-pub record EndlessRun (program : Program) : Type 0 where
-  pub threads : (time : ℕ) → List Thread
-  pub world : (time : ℕ) → World
-  pub step : (time : ℕ)
-      → Step program
-          (running (threads time) (world time))
-          (running (threads (suc time)) (world (suc time)))
-
-abbrev pub as_run : {program : Program} → EndlessRun program → Run program
-as_run it = record { state = λ time. running (it.threads time) (it.world time); step = it.step }
-
-pub by_endless_runs : (program : Program) (main : Invocation) (Assumed : Run program → Type 0)
-    → ((it : EndlessRun program)
-        → Starts program main ((as_run it).state 0)
-        → ¬ (Assumed (as_run it)))
-    → Terminates program main Assumed
-by_endless_runs program main Assumed refutes run starts assumed endless =
-    let Refuted = λ (state : ℕ → State).
-      (step : (time : ℕ) → Step program (state time) (state (suc time)))
-      → Starts program main (state 0)
-      → ¬ (Assumed (record { state = state; step = step })) in
-    let threads = λ (time : ℕ). (endless time).0 in
-    let world = λ (time : ℕ). (endless time).1 in
-    let same : ◌≡◌ {A = ℕ → State} run.state (λ time. running (threads time) (world time)) =
-      λ i time. (endless time).2 i in
-    subst Refuted (sym same)
-      (λ step. refutes (record { threads = threads; world = world; step = step })) run.step starts
-      assumed
+-- A thread forgets nothing, and has seen its own access.
+pub views_grow : (me : ThreadId) (new : Access) (history : History) (id : ThreadId) (number : ℕ)
+    → (history.views id number ≡ true) ⊎ ((id ≡ me) × (number ≡ length history.accesses))
+    → IfDone (record_access me new history) λ after. after.views id number ≡ true
+views_grow me new history id number seen = grind_qf

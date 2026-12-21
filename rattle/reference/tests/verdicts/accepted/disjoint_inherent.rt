@@ -3,14 +3,5 @@
 
 //= valid
 
-struct W<T>(T);
-impl W<u8> {
-    fn f() {}
-}
-impl W<u16> {
-    fn f() {}
-}
-impl<T> W<T> {
-    fn g() {}
-}
+fn f(g: &dyn Fn(&dyn Fn() -> u8) -> bool, h: &dyn Fn() -> u8) -> bool { g(h) }
 fn main() -> u8 { 0 }

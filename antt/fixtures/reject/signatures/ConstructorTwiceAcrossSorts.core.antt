@@ -1,16 +1,14 @@
--- expect: reject [DuplicateDefinition] Even
+-- expect: reject [DuplicateDefinition] D
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The unit of constructor-name sharing is the declaration, not the sort: the two sorts of one
--- mutual signature may not each have a `step` (docs/kernel/signatures.md, "Names": a
--- declaration's sorts and constructors take distinct names). That is the surface language's
--- existing rule for a `mutual` block (docs/elaborator/s3 (4)) carried to the kernel — a choice,
--- the stricter and later-relaxable one, not something the theory forces: `Even.step`/`Odd.step`
--- would stay unambiguous. Across declarations the same spelling is fine
--- (accept/signatures/SharedConstructorNames.core.antt); reject/signatures/
--- ConstructorTwiceForSort.core.antt is the one-sort case of this rule.
+-- Constructors of DIFFERENT declarations may share a name; one declaration's may not — `D.c`
+-- would denote two constructors and no spelling could tell them apart (docs/kernel/signatures.md,
+-- "Names": a declaration's sorts and constructors take distinct names). The declaration is
+-- refused for the second `c` before anything of it is checked — also when, as here, nothing
+-- mentions `c` (the rule is decided on the names, not on a use). Same rule across the sorts of
+-- one signature: reject/signatures/ConstructorTwiceAcrossSorts.core.antt; across declarations the
+-- spelling is shared freely: accept/signatures/SharedConstructorNames.core.antt.
 
-data Even | Odd : Type 0 where
-  zero : Even
-  step : Odd → Even
-  step : Even → Odd
+data D : Type 0 where
+  c : D
+  c : D → D

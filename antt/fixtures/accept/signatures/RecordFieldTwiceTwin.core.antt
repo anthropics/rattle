@@ -1,12 +1,15 @@
 -- expect: accept
+-- twin: at Type (α+1) it fits; and a Type-0 field fits a Type-α record (0 ⊔ α = α).
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The two fields have different names.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-data Two : Type 0 where
-  a : Two
-  b : Two
+record R {α} : Type (α + 1) where
+  T : Type α
+  n : ℕ
 
-record R : Type 0 where
-  f : Two
-  g : Two
+record S {α} (A : Type α) : Type α where
+  a : A
+  n : ℕ

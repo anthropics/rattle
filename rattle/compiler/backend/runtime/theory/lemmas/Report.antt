@@ -1,278 +1,184 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The routine for a report builds a list of one buffer on its stack, and passes that to Linux.
+-- What the routines have in common: calling Linux, and returning.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Follows use Chip, core_of
-from Rattle.assembler.specs.Lemmas.Bytes use low_bytes-suc
-from Rattle.assembler.specs.Lemmas.Running use processor_of
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core, set_register, stored
-from Rattle.assembler.types use R10, R8, R9, Rax, Rdi, Rdx, Rsi, Rsp
-from Rattle.linux.specs.Lemmas.Listed use find_vectored, word_from
-from Rattle.runtime.specs.Routines use ReportCode
-from Rattle.runtime_theory.specs.Built use IsBuilt
-from Rattle.runtime_theory.specs.Lemmas.Asking use asks, on_result
-from Rattle.runtime_theory.specs.Lemmas.Bridge use At, shows_itself
-from Rattle.runtime_theory.specs.Lemmas.Requests use
-    Goal, HasFrame, IsRequest, Returning, SameOn, in_frame, other_word, requests_with, resume,
-    returns_last, same_word, task_of
-from Rattle.runtime_theory.specs.Lemmas.Runs use Performs, Site, finds, plainly, stores, ◌◁◌
-from Rattle.runtime_theory.specs.Lemmas.SystemCalls use AreHeld, one_more_shared
-from Rattle.runtime_theory.specs.Lemmas.Threads use site_of
-from Rattle.runtime_theory.specs.Lemmas.Vectored use bind_found
-from Rattle.runtime_theory.specs.Linux use Means, to_use_list
-from Rattle.x64_refinement.specs.Interface use Interface, abi_for
-from RattleCallTable.Linux.External.Signature use Param
-from RattleDenotation.Platform use Footprint
-from RattleFunction.Processor use Cpu, Routine
-from RattleIntegers.Integer use pos, ℤ
-from RattleLanguage.Bytes use Bytes, Range, range
-from RattleLanguage.Syntax use i64, u64
-from RattleLanguage.Value use Pointer, Value, fits, from_bits, int, ptr
-from RattleLemmas.Digits use of_digits
-from RattleLinux.Proofs use by_list
-from RattleLinux.SystemCalls use report
-from RattleLinux.Translation use Kind, add_operands, add_or_skip, kind_of, no_load, room_size, wide
-from RattleLinux.Vectored use with_flags
-from RattleMemory.Memory use Memory
-from RattleThreads.Build use Build, Region
-from RattleThreads.Kernel use Transfer, bytes_in, finds_transfer, in_ranges
-from RattleThreads.Stubs use
-    AllShared, DoesCall, HasBuilt, Knowledge, ReturnsValue, scratch_of, transfer_of, with_built
-from native.Bool use eqb, leb, ltb
-from native.List use get_or
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inr
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Fragment, Is, Label, ◌▹◌
+from Rattle.assembler.specs.Follows use AllPass
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong, load_unchanged, stored_writes
+from Rattle.assembler.specs.Loaded use IsUserAddress
+from Rattle.assembler.specs.Machine use Core, compared, load, set_flags, set_register, stored
+from Rattle.assembler.types use R11, Rax, Rcx, Ret, Rsp, Syscall
+from Rattle.runtime.specs.Routines use Calls, JumpsIfFailed
+from Rattle.runtime_theory.specs.Lemmas.Runs use
+    Has, Performs, Runs, Site, Task, branches, goes_on, plainly, regroups, stops, ◌◁◌
+from Rattle.runtime_theory.specs.Linux use IsAt, Names
+from Rattle.x64_refinement.specs.Convention use callee_saved
+from RattleFunction.Processor use Image
+from RattleLanguage.Bytes use range
+from RattleLanguage.Value use fits
+from RattleMemory.Result use Result
+from std.Bool use Bool, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ap, refl, ◌≡◌
 
-abbrev report_list : Core → Range
-report_list start = range (start.register Rsp - 16) 16
+abbrev pub Goal : Type 1
+Goal = (pc : ℕ) → Core → Type 0
 
-abbrev with_report_list : Core → (address : ℕ) → ℕ
-with_report_list start =
-    stored 8 (start.register Rsp - 8) (start.register Rsi)
-      (stored 8 (start.register Rsp - 16) (start.register Rdi) start.bytes)
+abbrev pub SameOn : (scratch : ℕ → Bool) (old new : ℕ → ℕ) → Type 0
+SameOn scratch old new = (address : ℕ) → scratch address ≡ true → new address ≡ old address
 
-abbrev report_words : Core → List ℕ
-report_words start = [ 328, 2, start.register Rsp - 16, 1, 2 ^ 64 - 1, 0, 0 ]
+pub same_word : {scratch : ℕ → Bool} {address : ℕ} (old new : ℕ → ℕ)
+    → SameOn scratch old new
+    → AllPass scratch (range address 8)
+    → load 8 address new ≡ load 8 address old
+same_word {address} old new same inside =
+    load_cong 8 address address old new λ i below.
+      ap (λ byte. byte % 256) (same (address + i) (inside.each (address + i) omega omega))
 
-abbrev find_report : Core → (bytes : ℕ → ℕ) → Option Transfer
-find_report start =
-    find_vectored (false, with_flags)
-      λ i. get_or [ 2, start.register Rsp - 16, 1, 2 ^ 64 - 1, 0 ] i 0
-
-means_report : (start : Core) → Means (report_words start) (finds_transfer (find_report start))
-means_report _ = to_use_list (by_list (false, with_flags)) refl
-
--- ## The code
-
-abbrev asking : Core → Core
-asking start = set_register Rax 328 (
-    set_register R9 0 (
-      set_register R8 0 (
-        set_register R10 (2 ^ 64 - 1) (
-          set_register Rdx 1
-            (set_register Rsi (start.register Rsp - 16) (set_register Rdi 2 start))))))
-
-mod _ (site : Site) {scratch : ℕ → Bool} {start : Core} (frame : HasFrame scratch start) where
-  abbrev AfterReport : (result : ℕ) → Goal
-  AfterReport result pc s =
-      SameOn scratch (with_report_list start) s.bytes
-      × Returning site.image scratch start (λ it. it ≡ result) pc s
-
-  runs_report :
-      Performs
-        (task_of site scratch (IsRequest site.image scratch (report_words start) AfterReport))
-        ReportCode start
-  runs_report =
-      let top = start.register Rsp in
-      stores (top - 16) (omega only frame.is_low) (in_frame frame _ omega)
-      ◁ stores (top - 8) (omega only frame.is_low) (in_frame frame _ omega)
-      ◁ plainly
-      ◁ finds (top - 16) (omega only frame.is_low)
-      ◁ plainly
-      ◁ plainly
-      ◁ plainly
-      ◁ plainly
-      ◁ requests_with refl λ result other _ same _ _ code. (same,
-          (returns_last {site = site} {s = resume result other (asking start)}
-              {Result = λ it. it ≡ result} frame (refl, refl,
-                same_word (with_report_list start) other.bytes same (in_frame frame top omega)
-                  ∙ other_word top (top - 8) _ _ (omega only frame.is_low)
-                  ∙ other_word top (top - 16) _ _ (omega only frame.is_low))
-              refl).from
-            code)
-
-list_is_scratch : {scratch : ℕ → Bool} {start : Core}
-    → HasFrame scratch start
-    → (address : ℕ) → in_ranges [ report_list start ] address ≡ true
-    → scratch address ≡ true
-list_is_scratch frame address inside =
-    frame.is_scratch address (grind_qf only inside) (grind_qf only (inside, frame.is_low.0))
-
--- ## What Linux finds
-
-spells_word : (count start word : ℕ) (old new : ℕ → ℕ)
-    → ((address : ℕ)
-        → start ≤ address
-        → address < start + count
-        → new address ≡ stored count start word old address)
-    → of_digits 256 (bytes_in new start count) ≡ word % 256 ^ count
-unfolding stored
-spells_word zero _ _ _ _ _ = omega
-spells_word (suc count) start word old new same =
-    let low : new start ≡ word % 256 = grind_qf only (same start omega omega) in
-    omega only (low, low_bytes-suc count word,
-      spells_word count (suc start) (word / 256) old new λ address above below.
-        grind_qf only (above, same address (omega only above) (omega only below)))
-
-is_below : (count start word : ℕ) (old : ℕ → ℕ) (address : ℕ)
-    → address < start
-    → stored count start word old address ≡ old address
-unfolding stored
-is_below zero _ _ _ _ _ = refl
-is_below (suc count) start word old address below =
-    grind_qf only (below, is_below count (start + 1) (word / 256) old address (omega only below))
-
-has_list : (start : Core) (bytes : ℕ → ℕ)
-    → 16 ≤ start.register Rsp × start.register Rdi < 2 ^ 64 × start.register Rsi < 2 ^ 64
-    → HasBuilt [ report_list start ] (with_report_list start) bytes
-    → (word_from bytes (start.register Rsp - 16) ≡ start.register Rdi)
-      × (word_from bytes (start.register Rsp - 16 + 8) ≡ start.register Rsi)
-unfolding word_from
-has_list start bytes bounds same =
-    let top = start.register Rsp in
-    let middle = stored 8 (top - 16) (start.register Rdi) start.bytes in
-    let is_next : top - 16 + 8 ≡ top - 8 = omega only bounds in
-    let text =
-      spells_word 8 (top - 16) (start.register Rdi) start.bytes bytes λ address above below.
-        same address (grind_qf only (above, below))
-        ∙ is_below 8 (top - 8) (start.register Rsi) middle address (omega only (below, bounds)) in
-    let size =
-      spells_word 8 (top - 8) (start.register Rsi) middle bytes
-        λ address above below. same address (grind_qf only (above, below, bounds.0)) in
-    (text ∙ omega only bounds, (λ i. word_from bytes (is_next i)) ∙ size ∙ omega only bounds)
-
-abbrev text_footprint : Pointer → (size : ℕ) → Footprint
-text_footprint text size = record {
-  arguments = [ size ];
-  sent = [ record { start = text; size = size * 1 } ];
-  filled = [];
+-- After a system call, `rax` has its result. `rcx`, `r11` and all but the registers are as in `other`.
+abbrev pub resume : (result : ℕ) (other before : Core) → Core
+resume result other before = record other {
+  register =
+      (set_register Rax result (
+        set_register Rcx (other.register Rcx)
+          (set_register R11 (other.register R11) before))).register;
 }
 
-abbrev text_kind : Kind
-text_kind = kind_of room_size (Param.inCounted 1)
+-- The next instruction makes this system call, and the goal holds of whatever it returns.
+pub record IsRequest (image : Image) (scratch : ℕ → Bool) (words : List ℕ)
+    (Then : (result : ℕ) → Goal) (pc : ℕ) (s : Core) : Type 0 where
+  pub call : IsAt image Syscall pc
+  pub names : Names words s.register
+  pub after : (result : ℕ) (other : Core)
+      → result < 2 ^ 64
+      → SameOn scratch s.bytes other.bytes
+      → Then result call.next (resume result other s)
 
-abbrev no_footprint : Footprint
-no_footprint = record { arguments = []; sent = []; filled = [] }
+abbrev pub CallsLinux :
+    Image → (scratch : ℕ → Bool) (words : List ℕ) (Then : (result : ℕ) → Goal) → Goal
+CallsLinux image scratch words Then =
+    Runs image scratch scratch (IsRequest image scratch words Then)
 
-has_size : (first : Value) (rest : List Value) (before after : Footprint)
-    → add_operands (first ∷ rest) 2 [ wide ] rest before ≡ some after
-    → (size : ℕ) × (rest ≡ [ int u64 (pos size) ])
-has_size _ [ int u64 (pos size) ] _ _ _ = (size, refl)
-has_size _ _ _ _ never = absurd (grind_qf only never)
+abbrev pub saved_registers : Core → List ℕ
+saved_registers s = map s.register callee_saved
 
-mod _ (start : Core) (memory : Memory) (word : ℕ → ℕ) (header list : Bytes) (footprint : Footprint)
-    (are_passed : (word 0 ≡ start.register Rdi) × (word 1 ≡ start.register Rsi))
-    (bounds : 16 ≤ start.register Rsp
-      × start.register Rdi < 2 ^ 64
-      × start.register Rsi < 2 ^ 64) where
-  abbrev FindsReport : Footprint → Type 0
-  FindsReport it =
-      (AllShared memory it.sent × AllShared memory it.filled)
-      × ((bytes : ℕ → ℕ)
-          → HasBuilt [ report_list start ] (with_report_list start) bytes
-          → find_report start bytes
-            ≡ some (with_built [ report_list start ] (no_load, no_load) (transfer_of "report" it)))
+-- The routine that began as `start` has returned, with such a result.
+pub record IsBack (start : Core) (Result : ℕ → Type 0) (pc : ℕ) (s : Core) : Type 0 where
+  pub is_back :
+      (pc ≡ load 8 (start.register Rsp) start.bytes) × (s.register Rsp ≡ start.register Rsp + 8)
+  pub keeps_registers : saved_registers s ≡ saved_registers start
+  pub has_result : Result (s.register Rax)
 
-  abbrev IsReportNamed : List Value → Type 0
-  IsReportNamed operands =
-      AreHeld operands memory word
-      → report.footprint header list operands ≡ some footprint
-      → FindsReport footprint
+abbrev pub Returning : Image → (scratch : ℕ → Bool) (start : Core) (Result : ℕ → Type 0) → Goal
+Returning image scratch start Result = Runs image scratch scratch (IsBack start Result)
 
-  text_is_named : (text : Pointer) (size : ℕ) (test : Bool)
-      → ltb 0 (size * 1) || eqb text.address 1 ≡ test
-      → IsReportNamed [ ptr text, int u64 (pos size) ]
-  text_is_named _ _ false fails _ found = absurd (none-ne-some footprint (rw fails at found))
-  text_is_named text size true passes holds found =
-      let (is_text, is_shared) = holds 0 (ptr text) omega refl in
-      let is_size = holds 1 (int u64 (pos size)) omega refl in
-      let times_one : size * 1 ≡ size = omega only in
-      let may_list : ltb 0 size || leb text.address 1 ≡ true = grind_qf only passes in
-      subst FindsReport (some-injective (text_footprint text size) footprint (rw passes at found))
-        ((one_more_shared memory _ [] is_shared λ _ _ never. cc only never,
-            λ _ _ never. cc only never),
-          λ bytes same.
-            let has = has_list start bytes bounds same in
-            rw (has.0 ∙ sym are_passed.0 ∙ is_text, has.1 ∙ sym are_passed.1 ∙ is_size, may_list,
-              times_one))
+-- A routine may use its return address and the two words below it.
+pub record HasFrame (scratch : ℕ → Bool) (start : Core) : Type 0 where
+  pub is_low : (16 ≤ start.register Rsp) × IsUserAddress (start.register Rsp + 8)
+  pub is_scratch : (address : ℕ)
+      → start.register Rsp - 16 ≤ address
+      → address < start.register Rsp + 8
+      → scratch address ≡ true
+  pub can_return : IsUserAddress (load 8 (start.register Rsp) start.bytes)
 
-  report_is_named : (operands : List Value) → IsReportNamed operands
-  report_is_named (ptr text ∷ rest) holds found =
-      let (whole, is_whole, _) =
-        bind_found
-          (add_operands (ptr text ∷ rest) 2 [ text_kind, wide ] (ptr text ∷ rest) no_footprint) _
-          found in
-      let (before, _, later) =
-        bind_found (add_or_skip (ptr text ∷ rest) text_kind (ptr text) no_footprint) _ is_whole in
-      let (size, is_last) = has_size (ptr text) rest before whole later in
-      subst⁻¹ (λ it. IsReportNamed (ptr text ∷ it)) is_last (text_is_named text size _ refl) holds
-        found
-  report_is_named _ _ never = absurd (none-ne-some footprint never)
+pub in_frame : {scratch : ℕ → Bool} {start : Core}
+    → HasFrame scratch start
+    → (address : ℕ) → (start.register Rsp - 16 ≤ address) × (address ≤ start.register Rsp)
+    → AllPass scratch (range address 8)
+in_frame frame _ inside = record {
+  each = λ address above below. frame.is_scratch address omega omega;
+  is_low = omega only (inside, frame.is_low);
+}
 
--- ## The routine
+-- The routine could return now.
+abbrev pub IsIntact : (start s : Core) → Type 0
+IsIntact start s =
+    (s.register Rsp ≡ start.register Rsp)
+    × (saved_registers s ≡ saved_registers start)
+    × (load 8 (start.register Rsp) s.bytes ≡ load 8 (start.register Rsp) start.bytes)
 
-mod _ {chip : Chip} {interface : Interface} {linked : Linked}
-    {build : Build (processor_of chip (abi_for chip interface))}
-    (built : IsBuilt chip interface linked build) (region : Region) (known : Knowledge build)
-    (start : Cpu chip.Registers) (values : List Value) where
-  pub does_report : (operands : List Value) (held : ℕ → ℕ)
-      → let routine = Routine.system_call "report" in
-        let first = core_of chip start in
-        let scratch = scratch_of build region known routine values start in
-        (held 0 ≡ first.register Rdi) × (held 1 ≡ first.register Rsi)
-        → AreHeld operands known.memory held
-        → built.routines.has_call "report" ≡ true
-        → build.host.image.entry routine ≡ some (chip.program_counter start.registers)
-        → HasFrame scratch first
-        → ((result : ℤ) (word pc : ℕ) (s : Core)
-            → fits i64 result ≡ true
-            → word < 2 ^ 64
-            → from_bits i64 word ≡ result
-            → Returning build.host.image scratch first (λ it. it ≡ word) pc s
-            → At chip (ReturnsValue build region known routine values start (int i64 result)) pc s)
-        → DoesCall build region known routine values start "report" operands report
-  does_report operands held are_passed holds has is_at frame gives =
-      let first = core_of chip start in
-      let is_word = built.follows.are_words start.registers in
-      let code = built.routines.report has in
-      let site = site_of build.host.image built.has_code code in
-      let is_there =
-        some-injective _ _ (sym (built.entry (Routine.system_call "report") refl) ∙ is_at) in
-      let runs = rw is_there at ((runs_report site frame).from code.meets) in
-      (λ _ never. cc only never,
-        λ header _ _. (λ _ never. cc only never,
-          λ listed footprint _ found.
-            let (shared, has_transfer) =
-              report_is_named first known.memory held header listed footprint are_passed
-                (frame.is_low.0, is_word Rdi, is_word Rsi) operands holds found in
-            inr (refl, shared.0, shared.1, none, λ _ never. cc only never, [ report_list first ],
-              with_report_list first,
-              λ address inside. (list_is_scratch frame address inside, refl), find_report first,
-              λ bytes same _ _ _. has_transfer bytes same,
-              asks built _ runs (means_report first)
-                (λ _ waiting.
-                  (λ address inside.
-                      ap (λ bytes. bytes address) waiting.same_bytes
-                      ∙ (waiting.request.after 0 waiting.s omega λ _ _. refl).0 address
-                          (list_is_scratch frame address inside),
-                    tt,
-                    λ result is_i64.
-                      on_result built result _ waiting λ word pc s is_small is_result next.
-                        gives result word pc s is_i64 is_small is_result next.1))
-                start.registers (shows_itself built.follows start))))
+abbrev pub mmap_words : (flags size : ℕ) → List ℕ
+mmap_words flags size = [ 9, 0, size, 0x3, flags, 2 ^ 64 - 1, 0 ]
+
+pub other_word : (address other word : ℕ) (bytes : ℕ → ℕ)
+    → (address + 8 ≤ other) ⊎ (other + 8 ≤ address)
+    → load 8 address (stored 8 other word bytes) ≡ load 8 address bytes
+other_word address other word bytes = load_unchanged 8 address (stored_writes 8 other word bytes)
+
+abbrev pub task_of : Site → (scratch : ℕ → Bool) → Goal → Task
+task_of site scratch Then = record {
+  site = site;
+  readable = scratch;
+  writable = scratch;
+  Then = Then;
+}
+
+mod _ {site : Site} {scratch : ℕ → Bool} {s : Core} where
+  pub requests_with : {number : ℕ} {Rest : Fragment} {words : List ℕ} {Then : (result : ℕ) → Goal}
+      → Names words (set_register Rax number s).register
+      → ((result : ℕ) (other : Core)
+          → result < 2 ^ 64
+          → SameOn scratch s.bytes other.bytes
+          → (from to : ℕ) → Rest site.at from to
+          → Then result from (resume result other (set_register Rax number s)))
+      → Performs
+          (task_of site scratch (IsRequest site.image scratch words Then))
+          (Calls number ▹ Rest)
+          s
+  requests_with names next = regroups ◁ plainly ◁ record {
+    from = λ code. stops (record {
+      call = record { at = site.at; has_code = site.has_code; next = code.middle; is = code.first };
+      names = names;
+      after = λ result other fits same. next result other fits same _ _ code.rest;
+    });
+  }
+
+  pub requests : {number : ℕ} {Rest : Fragment} {words : List ℕ} {Next : (result : ℕ) → Goal}
+      → Names words (set_register Rax number s).register
+      → ((result : ℕ) (other : Core)
+          → result < 2 ^ 64
+          → SameOn scratch s.bytes other.bytes
+          → Performs
+              (task_of site scratch (Next result))
+              Rest
+              (resume result other (set_register Rax number s)))
+      → Performs
+          (task_of site scratch (
+            IsRequest site.image scratch words
+              λ result. Runs site.image scratch scratch (Next result)))
+          (Calls number ▹ Rest)
+          s
+  requests names next =
+      requests_with names λ result other fits same _ _ code. (next result other fits same).from code
+
+  mod _ {start : Core} {Result : ℕ → Type 0} (frame : HasFrame scratch start)
+      (intact : IsIntact start s) (has_result : Result (s.register Rax)) where
+    pub returns_last : Performs (task_of site scratch (IsBack start Result)) (Is Ret) s
+    returns_last = record {
+      from = λ code.
+          goes_on site.has_code code (rw (intact.0, intact.2) frame.can_return)
+            (rw intact.0 (in_frame frame _ omega))
+            λ _. stops (record {
+              is_back = (rw (intact.0, intact.2), rw intact.0);
+              keeps_registers = intact.1;
+              has_result = has_result;
+            });
+    }
+
+    pub returns :
+        {Rest : Fragment} → Performs (task_of site scratch (IsBack start Result)) (Is Ret ▹ Rest) s
+    returns = record { from = λ code. returns_last.from code.first }
+
+pub checks : {task : Task} {Rest Other : Fragment} {s : Core} {label : Label}
+    → Has Rest label Other
+    → s.register Rax < 2 ^ 64
+    → let next = set_flags (compared (s.register Rax) 0) s in
+      (2 ^ 63 ≤ s.register Rax → Performs task Other next)
+      → (s.register Rax < 2 ^ 63 → Performs task Rest next)
+      → Performs task (JumpsIfFailed label ▹ Rest) s
+checks has fits failed succeeded = regroups (plainly (
+      branches has refl (λ less. failed (grind_qf only (less, fits)))
+        λ more. succeeded (grind_qf only (more, fits))))

@@ -1,278 +1,419 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the passes over Low ask of x86-64.
+//! What the passes over Low ask of an operation on 256 bits.
 
-#![targets("x86_64-linux")]
-#![total]
-
-mod bit_ops;
-mod fold;
-mod long;
-mod operands;
-mod ops;
-mod regs;
-mod rename;
-
+ghost { from Rattle.low_func.specs.Named use Grew, Names4 };
+ghost { from Rattle.low_pairs.specs.Pairing use Filled, Fresh };
 ghost { from Rattle.wide_x64_low.specs.Low use x64 };
-ghost { use Rattle.x64_machine.specs.Named };
+ghost { from Rattle.x64.types use Op-Type as Op };
+ghost { from Rattle.x64_machine.specs.Named use long_reads, long_writes };
+ghost { from Rattle.x64_machine.specs.Same use Once };
 
+use crate::operands::{address, read_lane, read_xm, same_grow};
+use crate::{regs, rename};
 use low_func::regs::Locs;
 use low_func::rename::Renaming;
-use low_func::target::{Asks, Constant, Fold, Machine, Odds};
-use low_pairs::{Paired, Pairs};
-use machine::{Reg, Width};
-use wide_x64_low::FIRST_VIRTUAL;
-use x64::{AluOp, Cond, Imm, Mem, Op, RSP, Rm, Xm};
-use x64_convention::KEPT;
+use low_pairs::Pairs;
+use machine::Vreg;
+use x64::Long;
+use x64_support::same_whole;
 
-pub struct X64;
-
-impl Machine for X64 {
-    type Op = Op;
-
-    type Cond = Cond;
-
-    ghost target = { x64 };
-
-    ghost op_reads = { Named.op_reads };
-
-    ghost op_writes = { Named.op_writes };
-
-    fn first_virtual() -> u32 {
-        FIRST_VIRTUAL
-    }
-
-    fn stack_pointer() -> Reg {
-        RSP
-    }
-
-    fn kept() -> &'static [u32] {
-        &KEPT
-    }
-
-    fn is_kept(n: u32) -> bool {
-        x64_convention::is_kept(n)
-    }
-
-    /// With the stack pointer, the numbers from 16 to 31, which name no register.
-    fn reserved() -> u64 {
-        0xffff_0000_ffff_0000 | 1 << RSP.n
-    }
-
-    fn reads(op: Op, out: &mut Locs) {
-        regs::op_reads(op, out);
-    }
-
-    fn writes(op: Op, out: &mut Locs) {
-        regs::op_writes(op, out);
-    }
-
-    fn renamed(op: Op, names: &Renaming) -> Op {
-        rename::op(names, op)
-    }
-
-    fn constant(op: Op) -> Option<Constant> {
-        if let Op::Const { dst, value } = op {
-            Some(Constant { dst, value })
-        } else {
-            None
+pub fn reads(op: Long, out: &mut Locs)
+    requires { out.old.len + 4 ≤ 272 }
+    ensures len_bound { out.new.len ≤ out.old.len + 4 }
+    ensures grew { Grew out.old out.new (long_reads op) }
+{
+    match op {
+        Long::Vector { first, src, .. } => {
+            out.vector(first);
+            regs::xm_read(out, src);
         }
-    }
-
-    fn frame_address(op: Op) -> Option<Reg> {
-        match op {
-            Op::Lea {
-                dst,
-                src: Mem::Base { base, .. },
-                ..
-            } if base.n == RSP.n => Some(dst),
-            _ => None,
-        }
-    }
-
-    fn answer(op: Op) -> Option<Reg> {
-        match op {
-            Op::Set {
-                dst: Rm::Reg { reg },
-                ..
-            } => Some(reg),
-            _ => None,
-        }
-    }
-
-    fn setting(constant: Constant) -> Option<Op> {
-        let Constant { dst, value } = constant;
-        Some(Op::Const { dst, value })
-    }
-
-    fn fold(op: Op) -> Fold {
-        fold::fold_of(op)
-    }
-
-    fn asks_nonzero(last: Option<Op>, cond: Cond) -> Option<bool> {
-        match cond {
-            Cond::Ne if compares_with_zero(last) => Some(true),
-            Cond::E if compares_with_zero(last) => Some(false),
-            _ => None,
-        }
-    }
-
-    fn asks_one(last: Option<Op>, cond: Cond) -> Option<bool> {
-        match cond {
-            Cond::E if compares_with_one(last) => Some(true),
-            Cond::Ne if compares_with_one(last) => Some(false),
-            _ => None,
-        }
-    }
-}
-
-fn compares_with_one(last: Option<Op>) -> bool {
-    let Some(
-        Op::AluImm {
-            op: AluOp::Cmp,
-            dst: Rm::Mem { .. },
-            imm,
-        },
-    ) = last
-    else {
-        return false;
-    };
-    matches!(
-        imm,
-        Imm::I8 { bits: 1 } | Imm::I16 { bits: 1 } | Imm::I32 { bits: 1 } | Imm::I64 { value: 1 }
-    )
-}
-
-fn compares_with_zero(last: Option<Op>) -> bool {
-    match last {
-        Some(
-            Op::Test {
-                w: Width::W64,
-                a: Rm::Reg { reg },
-                b,
-            },
-        ) => reg.n == b.n,
-        Some(
-            Op::AluImm {
-                op: AluOp::Cmp,
-                imm: Imm::I64 { value },
-                ..
-            },
-        ) => value == 0,
-        _ => false,
-    }
-}
-
-impl Paired for X64 {
-    fn pair(p: &mut Pairs, before: Op, after: Op) {
-        ops::pair(p, before, after);
-    }
-
-    fn pair_conds(p: &mut Pairs, before: Cond, after: Cond) {
-        p.alike = before == after;
-        p.nreads = 0;
-    }
-}
-
-/// Sizes and counts are mostly below this, or any greater number that they are compared with.
-const SMALL_WORD: u32 = 16;
-
-/// The same for narrower numbers, which may be characters.
-const LAST_ASCII: u32 = 127;
-
-/// What a comparison with the number asks.
-fn asks_of(imm: Imm, cond: Cond) -> Asks {
-    let is_limit = match imm {
-        Imm::I8 { bits } => bits as u32 >= LAST_ASCII,
-        Imm::I16 { bits } => bits as u32 >= LAST_ASCII,
-        Imm::I32 { bits } => bits >= LAST_ASCII,
-        Imm::I64 { value } => value < 0 || value as u32 >= SMALL_WORD,
-    };
-    match cond {
-        Cond::E => Asks::Equal,
-        Cond::Ne => Asks::Unequal,
-        Cond::B | Cond::Be if is_limit => Asks::Usual,
-        Cond::Ae | Cond::A if is_limit => Asks::Unusual,
-        _ => Asks::Other,
-    }
-}
-
-/// What a comparison of two values asks.
-fn asks_between(w: Width, cond: Cond) -> Asks {
-    match (w, cond) {
-        (Width::W64, Cond::E) => Asks::Same,
-        (Width::W64, Cond::Ne) => Asks::Different,
-        (_, Cond::E) => Asks::Equal,
-        (_, Cond::Ne) => Asks::Unequal,
-        _ => Asks::Other,
-    }
-}
-
-impl Odds for X64 {
-    fn asks(last: Op, cond: Cond) -> Asks {
-        match last {
-            Op::AluImm {
-                op: AluOp::Cmp,
-                imm,
-                ..
-            } => asks_of(imm, cond),
-            Op::Alu {
-                op: AluOp::Cmp,
-                w,
-                ..
-            }
-            | Op::AluTo {
-                op: AluOp::Cmp,
-                w,
-                ..
-            } => asks_between(w, cond),
-            // A float is compared with itself to find a NaN.
-            Op::Ucomis {
-                a,
-                b: Xm::Xmm { xmm },
-                ..
-            } if a.n == xmm.n => match cond {
-                Cond::Ae | Cond::Np => Asks::Usual,
-                Cond::B | Cond::P => Asks::Unusual,
-                _ => Asks::Other,
-            },
-            _ => Asks::Other,
-        }
-    }
-
-    fn offsets(op: Op, last: Op) -> bool {
-        let Op::AluImm {
-            dst: Rm::Reg { reg },
+        Long::Mix {
+            dst,
+            first,
+            src,
             ..
-        } = last
-        else {
-            return false;
-        };
-        match op {
-            Op::Lea {
-                dst,
-                src: Mem::Base { .. },
-                ..
-            }
-            | Op::AluImm {
-                op: AluOp::Add | AluOp::Sub,
-                dst: Rm::Reg { reg: dst },
-                ..
-            } => dst.n == reg.n,
-            _ => false,
+        } => {
+            out.vector(dst);
+            out.vector(first);
+            regs::xm_read(out, src);
         }
+        Long::Load { src, .. } => regs::address(out, src),
+        Long::Store { dst, src } => {
+            out.vector(src);
+            regs::address(out, dst);
+        }
+        Long::Insert { first, src, .. } => {
+            out.vector(first);
+            out.vector(src);
+        }
+        Long::Move { src, .. }
+        | Long::Shift { src, .. }
+        | Long::Pshufd { src, .. }
+        | Long::Extract { src, .. }
+        | Long::Signs { src, .. }
+        | Long::Vpermq { src, .. } => out.vector(src),
+        Long::Widen { src, .. } | Long::WidenFloats { src, .. } => regs::xm_read(out, src),
+        Long::Broadcast { src, .. } => regs::lane_read(out, src),
+        Long::Grow { src, .. } => out.vector(src),
     }
+}
 
-    fn clears(op: Op) -> bool {
-        match op {
-            Op::Alu {
-                op: AluOp::Xor,
-                dst,
-                src: Rm::Reg { reg },
-                ..
-            } => dst.n == reg.n,
-            _ => false,
+pub fn writes(op: Long, out: &mut Locs)
+    requires { out.old.len + 2 ≤ 272 }
+    ensures len_bound { out.new.len ≤ out.old.len + 2 }
+    ensures grew { Grew out.old out.new (long_writes op) }
+{
+    match op {
+        Long::Store { .. } => {}
+        Long::Signs { dst, .. } => out.gpr(dst),
+        Long::Vector { dst, .. }
+        | Long::Load { dst, .. }
+        | Long::Move { dst, .. }
+        | Long::Shift { dst, .. }
+        | Long::Pshufd { dst, .. }
+        | Long::Insert { dst, .. }
+        | Long::Extract { dst, .. }
+        | Long::Vpermq { dst, .. }
+        | Long::Widen { dst, .. }
+        | Long::Broadcast { dst, .. }
+        | Long::Grow { dst, .. }
+        | Long::Mix { dst, .. }
+        | Long::WidenFloats { dst, .. } => out.vector(dst),
+    }
+}
+
+pub fn renamed(names: &Renaming, op: Long) -> Long
+    requires { Names4 names.now }
+{
+    match op {
+        Long::Vector {
+            by,
+            dst,
+            first,
+            src,
+        } => Long::Vector {
+            by,
+            dst: names.vector(dst),
+            first: names.vector(first),
+            src: rename::xm(names, src),
+        },
+        Long::Mix { f, dst, first, src } => Long::Mix {
+            f,
+            dst: names.vector(dst),
+            first: names.vector(first),
+            src: rename::xm(names, src),
+        },
+        Long::Load { dst, src } => Long::Load {
+            dst: names.vector(dst),
+            src: rename::address(names, src),
+        },
+        Long::Store { dst, src } => Long::Store {
+            dst: rename::address(names, dst),
+            src: names.vector(src),
+        },
+        Long::Move { dst, src } => Long::Move {
+            dst: names.vector(dst),
+            src: names.vector(src),
+        },
+        Long::Shift {
+            op,
+            w,
+            dst,
+            src,
+            count,
+        } => Long::Shift {
+            op,
+            w,
+            dst: names.vector(dst),
+            src: names.vector(src),
+            count,
+        },
+        Long::Pshufd { dst, src, order } => Long::Pshufd {
+            dst: names.vector(dst),
+            src: names.vector(src),
+            order,
+        },
+        Long::Insert {
+            dst,
+            first,
+            src,
+            high,
+        } => Long::Insert {
+            dst: names.vector(dst),
+            first: names.vector(first),
+            src: names.vector(src),
+            high,
+        },
+        Long::Extract { dst, src } => Long::Extract {
+            dst: names.vector(dst),
+            src: names.vector(src),
+        },
+        Long::Signs { w, dst, src } => Long::Signs {
+            w,
+            dst: names.gpr(dst),
+            src: names.vector(src),
+        },
+        Long::Vpermq { dst, src, order } => Long::Vpermq {
+            dst: names.vector(dst),
+            src: names.vector(src),
+            order,
+        },
+        Long::WidenFloats { ints, dst, src } => Long::WidenFloats {
+            ints,
+            dst: names.vector(dst),
+            src: rename::xm(names, src),
+        },
+        Long::Widen {
+            signed,
+            from,
+            dst,
+            src,
+        } => Long::Widen {
+            signed,
+            from,
+            dst: names.vector(dst),
+            src: rename::xm(names, src),
+        },
+        Long::Broadcast { w, dst, src } => Long::Broadcast {
+            w,
+            dst: names.vector(dst),
+            src: rename::lane(names, src),
+        },
+        Long::Grow {
+            signed,
+            from,
+            to,
+            dst,
+            src,
+        } => Long::Grow {
+            signed,
+            from,
+            to,
+            dst: names.vector(dst),
+            src: names.vector(src),
+        },
+    }
+}
+
+fn one(p: &mut Pairs, alike: bool, dst: Vreg, dst2: Vreg, src: Vreg, src2: Vreg)
+    requires nreads_bound { p.old.nreads < 4 }
+    requires nwrites_bound { p.old.nwrites < 2 }
+    ensures { Once p.old p.new alike dst dst2 src src2 }
+{
+    p.alike = alike;
+    p.read_xmm(src, src2);
+    p.write_xmm(dst, dst2);
+}
+
+pub fn pair(p: &mut Pairs, before: Long, after: Long)
+    requires { Fresh p.old }
+    ensures { Filled x64 (Op.Long before) (Op.Long after) p.new }
+{
+    match before {
+        Long::Vector {
+            by,
+            dst,
+            first,
+            src,
+        } => {
+            if let Long::Vector {
+                by: by2,
+                dst: dst2,
+                first: first2,
+                src: src2,
+            } = after
+            {
+                p.alike = same_whole(by, by2);
+                p.read_xmm(first, first2);
+                read_xm(p, src, src2);
+                p.write_xmm(dst, dst2);
+            }
+        }
+        Long::Mix { f, dst, first, src } => {
+            if let Long::Mix {
+                f: f2,
+                dst: dst2,
+                first: first2,
+                src: src2,
+            } = after
+            {
+                p.alike = f == f2;
+                p.read_xmm(dst, dst2);
+                p.read_xmm(first, first2);
+                read_xm(p, src, src2);
+                p.write_xmm(dst, dst2);
+            }
+        }
+        Long::Load { dst, src } => {
+            if let Long::Load {
+                dst: dst2,
+                src: src2,
+            } = after
+            {
+                p.alike = true;
+                address(p, src, src2);
+                p.write_xmm(dst, dst2);
+            }
+        }
+        Long::Store { dst, src } => {
+            if let Long::Store {
+                dst: dst2,
+                src: src2,
+            } = after
+            {
+                p.alike = true;
+                address(p, dst, dst2);
+                p.read_xmm(src, src2);
+            }
+        }
+        Long::Move { dst, src } => {
+            if let Long::Move {
+                dst: dst2,
+                src: src2,
+            } = after
+            {
+                one(p, true, dst, dst2, src, src2);
+            }
+        }
+        Long::Shift {
+            op,
+            w,
+            dst,
+            src,
+            count,
+        } => {
+            if let Long::Shift {
+                op: op2,
+                w: w2,
+                dst: dst2,
+                src: src2,
+                count: count2,
+            } = after
+            {
+                let alike = op == op2 && w == w2 && count == count2;
+                one(p, alike, dst, dst2, src, src2);
+            }
+        }
+        Long::Pshufd { dst, src, order } => {
+            if let Long::Pshufd {
+                dst: dst2,
+                src: src2,
+                order: order2,
+            } = after
+            {
+                one(p, order == order2, dst, dst2, src, src2);
+            }
+        }
+        Long::Insert {
+            dst,
+            first,
+            src,
+            high,
+        } => {
+            if let Long::Insert {
+                dst: dst2,
+                first: first2,
+                src: src2,
+                high: high2,
+            } = after
+            {
+                p.read_xmm(first, first2);
+                one(p, high == high2, dst, dst2, src, src2);
+            }
+        }
+        Long::Extract { dst, src } => {
+            if let Long::Extract {
+                dst: dst2,
+                src: src2,
+            } = after
+            {
+                one(p, true, dst, dst2, src, src2);
+            }
+        }
+        Long::Signs { w, dst, src } => {
+            if let Long::Signs {
+                w: w2,
+                dst: dst2,
+                src: src2,
+            } = after
+            {
+                p.alike = w == w2;
+                p.read_xmm(src, src2);
+                p.write(dst, dst2);
+            }
+        }
+        Long::Vpermq { dst, src, order } => {
+            if let Long::Vpermq {
+                dst: dst2,
+                src: src2,
+                order: order2,
+            } = after
+            {
+                one(p, order == order2, dst, dst2, src, src2);
+            }
+        }
+        Long::WidenFloats { ints, dst, src } => {
+            if let Long::WidenFloats {
+                ints: ints2,
+                dst: dst2,
+                src: src2,
+            } = after
+            {
+                p.alike = ints == ints2;
+                read_xm(p, src, src2);
+                p.write_xmm(dst, dst2);
+            }
+        }
+        Long::Widen {
+            signed,
+            from,
+            dst,
+            src,
+        } => {
+            if let Long::Widen {
+                signed: signed2,
+                from: from2,
+                dst: dst2,
+                src: src2,
+            } = after
+            {
+                p.alike = signed == signed2 && from == from2;
+                read_xm(p, src, src2);
+                p.write_xmm(dst, dst2);
+            }
+        }
+        Long::Broadcast { w, dst, src } => {
+            if let Long::Broadcast {
+                w: w2,
+                dst: dst2,
+                src: src2,
+            } = after
+            {
+                p.alike = w == w2;
+                read_lane(p, src, src2);
+                p.write_xmm(dst, dst2);
+            }
+        }
+        Long::Grow {
+            signed,
+            from,
+            to,
+            dst,
+            src,
+        } => {
+            if let Long::Grow {
+                signed: signed2,
+                from: from2,
+                to: to2,
+                dst: dst2,
+                src: src2,
+            } = after
+            {
+                let alike = same_grow(signed, from, to, signed2, from2, to2);
+                one(p, alike, dst, dst2, src, src2);
+            }
         }
     }
 }

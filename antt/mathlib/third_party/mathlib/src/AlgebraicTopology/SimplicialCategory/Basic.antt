@@ -3,69 +3,84 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Simplicial categories
+-- # The category of simplicial objects is simplicial
 --
--- A simplicial category is a category `C` that is enriched over the
--- category of simplicial sets in such a way that morphisms in
--- `C` identify to the `0`-simplices of the enriched hom.
+-- In `mathlib.CategoryTheory.Functor.FunctorHom`, it was shown that a category of functors
+-- `𝒞 ⥤ 𝒟` is enriched over a suitable category `𝒞 ⥤ Type ℓ` of functors to types.
 --
--- ## References
--- * [Daniel G. Quillen, *Homotopical algebra*, II §1][quillen-1967]
+-- In this file, we deduce that `SimplicialObject D` is enriched over `SSet {κ} D`
+-- (when `D : Type ℓ` and `Category {_, κ} D`) and that `SimplicialObject D`
+-- is actually a simplicial category. In particular, the category of simplicial
+-- sets is a simplicial category.
 
 from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
-from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSet, SSetᶜ
-use mathlib.AlgebraicTopology.SimplicialSet.Monoidal.SSet
-from mathlib.Basic.Opposite use ◌ᵒᵖ₀
-from mathlib.CategoryTheory.Enriched.Basic use e_comp
-from mathlib.CategoryTheory.Enriched.Ordinary.Basic use
-    EnrichedOrdinaryCategory, EnrichedOrdinaryCategory-coded, e_hom_equiv, e_hom_functor
-use mathlib.CategoryTheory.Enriched.Ordinary.Basic.EnrichedOrdinaryCategory
+    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category
+from mathlib.AlgebraicTopology.SimplicialCategory.Basic use SimplicialCategory
+from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject, SimplicialObjectᶜ
+from mathlib.AlgebraicTopology.SimplicialSet.Basic use SSetᶜ
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.Enriched.Basic use EnrichedCategory, e_comp, e_id
+use mathlib.CategoryTheory.Functor.FunctorHom.Functor
+use mathlib.CategoryTheory.Limits.Types.Products.Types
 from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
     CartesianMonoidalCategory-to_semi_cartesian_monoidal_category,
     SemiCartesianMonoidalCategory-to_monoidal_category
-use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
-from mathlib.CategoryTheory.Monoidal.FunctorCategory use
-    Monoidal-functor_category_monoidal, Monoidal-functor_category_monoidal_struct
+from mathlib.CategoryTheory.Monoidal.Category use MonoidalCategory-to_monoidal_category_struct
+from mathlib.CategoryTheory.Monoidal.FunctorCategory use Monoidal-functor_category_monoidal
 from mathlib.CategoryTheory.Monoidal.Types.Basic use types_cartesian_monoidal_category
-from mathlib.Instances.Parts.Category use categories
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use Coded, U, U-coded
-from mathlib.Prelude.Category use Category, types, ⌜◌⌝, ⌜◌⌝ₛ, ◌ᵒᵖᶜ, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
-from std.Equiv use ◌≃◌
+from mathlib.Prelude.Base use Coded, El-encodes, U, U-coded, in_refl, Π_encodes
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Opposite-coded
+from mathlib.Prelude.Category use
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp, Functor-category,
+    Functor-coded, Quiver-Hom-coded, Quiver-Hom-wrap-cast, types, ⌜◌⌝, ⌜◌⌝ₛ, ◌ᵒᵖᶜ
 
--- A simplicial category is a category `C` that is enriched over the
--- category of simplicial sets in such a way that morphisms in
--- `C` identify to the `0`-simplices of the enriched hom.
-abbrev pub SimplicialCategory {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) → Type (ℓ ⊔ (κ + 1))
-SimplicialCategory 𝒞 = EnrichedOrdinaryCategory (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) 𝒞
+mod BinaryFan where
+  pub mod IsLimit where
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryFan.IsLimit use
+        lift'
 
-pub mod SimplicialCategory where
-  abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (SimplicialCategory 𝒞)
-  coded = EnrichedOrdinaryCategory.coded
+mod Enriched where
+  pub mod Functor where
+    pub from mathlib.CategoryTheory.Functor.FunctorHom.Enriched.Functor use enriched_category
 
-  mod _ {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃simC : SimplicialCategory 𝒞⦄ where
-    -- Abbreviation for the enriched hom of a simplicial category.
-    abbrev pub s_hom : (K L : C) → SSet {κ}
-    s_hom K L = simC.Hom K L
+mod Monoidal where
+  pub mod FunctorCategory where
+    unfoldable pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal.FunctorCategory use
+        tensor_hom
 
-    -- Abbreviation for the enriched composition in a simplicial category.
-    abbrev pub s_hom_comp :
-        (K L M : C) → MonoidalCategory.tensor_obj (SSetᶜ {κ}) (s_hom K L) (s_hom L M) ⟹ s_hom K M
-    s_hom_comp K L M =
-        e_comp (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) ⦃enrVC = simC.to_enriched_category⦄ K L M
+pub mod SimplicialObject where
+  instance abbrev pub enriched_category_sset {ℓ κ} :
+      {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ, κ} D⦄
+      → EnrichedCategory (SSetᶜ {κ}) (SimplicialObject 𝒟)
+  enriched_category_sset = Enriched.Functor.enriched_category
 
-    -- The bijection between the morphisms from `K` to `L` and the 0-simplices of
-    -- `s_hom K L` for all objects `K` and `L` in a simplicial category.
-    unfoldable pub hom_equiv' : (K L : C) → K ⟶⟨ 𝒞 ⟩ L ≃ ((s_hom K L).obj (⦋ 0 ⦌ ᵒᵖ₀)).carrier
-    hom_equiv' K L =
-        Equiv.trans ⦃cγ = ((s_hom K L).obj (record { unop = record { len = 0 } })).coded⦄
-          (e_hom_equiv (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) 𝒞) (SSet.unit_hom_equiv (s_hom K L))
+  instance abbrev pub simplicial_category {ℓ κ} :
+      {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ, κ} D⦄ → SimplicialCategory (SimplicialObjectᶜ 𝒟)
+  simplicial_category ⦃𝒟⦄ = record {
+    to_enriched_category = enriched_category_sset;
+    hom_equiv = λ _ _. Equiv.symm (Functor.nat_trans_equiv (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒟);
+    hom_equiv_id' = unfold e_id in λ _. in_refl;
+    hom_equiv_comp' =
+        unfold BinaryFan.IsLimit.lift' CategoryStruct-comp DFunLike.coe Functor.HomObj.comp
+          Functor.HomObj.of_nat_trans Functor.nat_trans_equiv Monoidal.FunctorCategory.tensor_hom
+          Types.binary_product_limit e_comp in
+        λ _ _ _ _ _. in_refl;
+  }
 
-  -- The bifunctor `𝒞 ᵒᵖᶜ ⥤ 𝒞 ⥤ SSet {κ}` which sends `K : C ᵒᵖ` and `L : C` to
-  -- `s_hom K.unop L`.
-  abbrev pub s_hom_functor {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃simC : SimplicialCategory 𝒞⦄
-      → 𝒞 ᵒᵖᶜ ⥤ 𝒞 ⥤ᶜ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝
-  s_hom_functor 𝒞 = e_hom_functor (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) 𝒞
+  instance abbrev pub simplicial_category_sset {ℓ} : SimplicialCategory (SSetᶜ {ℓ})
+  simplicial_category_sset = record {
+    to_enriched_category = enriched_category_sset;
+    hom_equiv = λ _ _. Equiv.symm (Functor.nat_trans_equiv (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) ⌜ U ⌝);
+    hom_equiv_id' = unfold e_id in λ _. in_refl;
+    hom_equiv_comp' =
+        unfold BinaryFan.IsLimit.lift' CategoryStruct-comp DFunLike.coe Functor.HomObj.comp
+          Functor.HomObj.of_nat_trans Functor.nat_trans_equiv Monoidal.FunctorCategory.tensor_hom
+          Types.binary_product_limit e_comp in
+        λ _ _ _ _ _. in_refl;
+  }
+
+pub from SimplicialObject use
+    enriched_category_sset as SimplicialObject-enriched_category_sset,
+    simplicial_category as SimplicialObject-simplicial_category,
+    simplicial_category_sset as SimplicialObject-simplicial_category_sset

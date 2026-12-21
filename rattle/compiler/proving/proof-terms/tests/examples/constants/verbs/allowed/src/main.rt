@@ -1,17 +1,22 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Constants that hold other crates' private types.
+//! A type that holds private types, for `allowed` to compute constants of.
 
-use std::net::Ipv4Addr;
-use verbs::Verb;
+#[derive(Clone, Copy)]
+struct Code([u8; 2]);
 
-const GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 1);
+#[derive(Clone, Copy)]
+enum Kind {
+    Get,
+    Other(Code),
+}
 
-static ALLOWED: [Verb; 2] = [verbs::GET, verbs::other([1, 2])];
+#[derive(Clone, Copy)]
+pub struct Verb(Kind);
 
-fn serve(_: Ipv4Addr, _: &[Verb; 2]) {}
+pub const GET: Verb = Verb(Kind::Get);
 
-fn main() {
-    serve(GROUP, &ALLOWED);
+pub const fn other(code: [u8; 2]) -> Verb {
+    Verb(Kind::Other(Code(code)))
 }

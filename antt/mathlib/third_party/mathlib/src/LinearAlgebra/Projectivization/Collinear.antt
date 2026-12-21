@@ -1,313 +1,324 @@
--- Copyright (c) 2026 Yunzhou Xie. All rights reserved.
+-- Copyright (c) 2024 Thomas Browning. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Edison Xie, Bhavik Mehta
+-- Authors: Thomas Browning
 -- Modified by Anthropic, 2026-12-13
 --
--- # Collinearity in Projective Space
+-- # Dot Product and Cross Product on Projective Spaces
 --
--- This file defines collinearity of points in projective space and proves
--- the uniqueness of the line through two distinct points.
+-- This file defines the dot product and cross product on projective spaces.
 --
--- ## Main Results
---
--- * `Projectivization.IsCollinear`: A family of points in projective space is collinear if there
---   exists a submodule of dimension at most 2 containing all points in the family.
--- * `Projectivization.line_unique`: Given two distinct points in projective space, there is a
---   unique line (submodule of dimension 2) containing both points.
---
--- ## Tags
--- Projective space, collinearity, projective geometry
+-- ## Definitions
+-- - `Projectivization.Orthogonal v w` is defined as vanishing of the dot product.
+-- - `Projectivization.cross v w` for `v w : ℙ F (Fin 3 → F)` is defined as the cross product of
+--   `v` and `w` provided that `v ≢ w`. If `v ≡ w`, then the cross product would be zero, so we
+--   instead define `Projectivization.cross v v ≡ v`.
 
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Fin.VecNotation use []ᵥ, !⟨◌，◌⟩
-use mathlib.Data.Fin.VecNotation.Matrix
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Instances.Parts.Ring use
-    add_groups, basics, cardinals, class_codes, naturals, orders, sets, submodules
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.LinearAlgebra.Dimension.Constructions use finrank-span-eq-card
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.Dimension.Subsingleton use rank-Subsingleton'
-from mathlib.LinearAlgebra.FiniteDimensional.Basic use finrank-span-singleton
-use mathlib.LinearAlgebra.FiniteDimensional.Basic.FiniteDimensional
-from mathlib.LinearAlgebra.InvariantBasisNumber use IsNoetherianRing-strong_rank_condition
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-from mathlib.LinearAlgebra.Projectivization.Basic use Projectivization-coded, ℙ
-from mathlib.LinearAlgebra.Projectivization.Subspace use
-    Projectivization-Subspace-coded, Projectivization-Subspace-complete_lattice,
-    Projectivization-Subspace-partial_order, Projectivization-Subspace-set_like,
-    Projectivization-Subspace-set_like-coe
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Hom.Bounded use map-bot
-from mathlib.Order.Hom.BoundedLattice use SupBotHomClass-to_bot_hom_class
-from mathlib.Order.Hom.CompleteLattice use
-    CompleteLatticeHomClass-tos_sup_hom_class, OrderIsoClass-to_complete_lattice_hom_class,
-    SSupHomClass-to_sup_bot_hom_class
+use mathlib.Algebra.Field.Defs.Field
+from mathlib.Algebra.Group.Action.Units use
+    Units-has_smul, Units-is_scalar_tower, Units-mul_action, Units-smul_comm_class_left
+from mathlib.Algebra.Group.Units.Defs use Units-computes
+from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-distrib_mul_action, Pi-distrib_smul
+from mathlib.Algebra.GroupWithZero.Action.Units use
+    Units-distrib_mul_action, Units-distrib_smul_units
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
+from mathlib.Base.Notation use
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Data.Matrix.Mul use
+    dot_product-smul, dot_product-zero, dot_product_comm, smul-dot_product, ◌⬝ᵥ◌
+use mathlib.Data.Set.Operations.Set
+use mathlib.GroupTheory.GroupAction.Defs.MulAction
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.LinearAlgebra.CrossProduct use
+    cross_anticomm, cross_product, cross_product-ne-zero_iff_LinearIndependent, cross_self,
+    dot_self_cross
+use mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent
+from mathlib.LinearAlgebra.Matrix.DotProduct use dot_product-eq-zero_iff
+from mathlib.LinearAlgebra.Pi use LinearMap-CompatibleSMul-pi
+from mathlib.LinearAlgebra.Projectivization.Basic use
+    Projectivization, Projectivization-coded, projectivization_setoid, ℙ
+use mathlib.Order.Setoid.Basic.Setoid
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddMonoidWithOne-to_add_monoid, CommSemiring-to_semiring, DivisionRing,
-    DivisionRing-to_division_semiring, DivisionRing-to_nontrivial, DivisionRing-to_ring, Module,
-    Module-Finite-encodes, NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
-    Ring-to_semiring, Semiring-to_non_assoc_semiring, Submodule, Submodule-add_comm_group,
-    Submodule-unique_bot, is_bot_zero_class, zero-le, #◌, ◌∙ₛ◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_division_add_comm_monoid,
+    AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
+    Algebra-to_smul_comm_class, CommGroup-to_comm_monoid, CommMagma-to_mul,
+    CommMonoid-to_comm_semigroup, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_non_unital_comm_ring, CommSemigroup-to_comm_magma, CommSemiring-to_semiring,
+    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_monoid, DivisionRing-to_ring, Field,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Function-has_smul,
+    Function-smul_comm_class, Group-to_div_inv_monoid, IsScalarTower-right,
+    LinearMap-CompatibleSMul-units, LinearMap-IsScalarTower-compatible_smul,
+    LinearMap-add_comm_group, LinearMap-add_comm_monoid, LinearMap-add_monoid,
+    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-distrib_mul_action,
+    LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-has_smul,
+    LinearMap-is_scalar_tower, Module-to_distrib_mul_action, Monoid-to_mul_action,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MulAction-to_semigroup_action, MulOne-to_mul,
+    MulOneClass-to_mul_one, MulZeroClass-to_zero, NegZeroClass-to_zero,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-Function-has_module,
+    Pi-add_comm_group, Pi-add_comm_monoid, Pi-add_group, Pi-add_monoid, Pi-has_zero,
+    Pi-is_scalar_tower, Pi-mul_action, Pi-neg_zero_class, Pi-subtraction_monoid,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, SemigroupAction-to_smul, Semiring-to_add_comm_monoid,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, Units-coded, Units-comm_group, Units-group,
+    Units-has_mul, Units-monoid, distrib_of_semiring, map-neg, mul_zero_class_of_semiring,
+    neg-ne-zero, neg-zero, smul-eq-zero_iff_eq, smul-eq-zero_iff_eqᵖ, smul-smul, ◌ˣ, ◌→ₗ⟨◌⟩◌, ⟦◌⟧₂
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, enc, encoded, eq_self, in_all, in_all₃, in_eq, logicᵖ, obtain,
-    obtain₂, of_true, or_elim, out_eq, out_or, subst, sym, Ω, ℕ, ∃, ∅, 𝟘, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, Fin, IntCast-coded, Inv-coded,
+    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
+    One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, Subtype, U-coded, Unit-encodes,
+    Unit-mere, VAdd-coded, Zero-coded, ap, ap₂, by_em, dec, enc, in_eq, in_ex, in_not, obtain,
+    or_elim, out_eq, out_ex, out_not, refl, suppose_not, sym, ×_encodes, ×_mere, Π_coded, Π_encodes,
+    Π_mere, Σ_coded, Ω, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_mere, ∨_encodes,
+    ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, ¬ᵖ◌, ◌*◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
-    ConditionallyCompleteLattice-to_lattice, Fin-fintype, Finite-Set-finite_insert,
-    Finite-of_fintype, Lattice-to_semilattice_sup, OrderBot-to_bot, OrderIso-equiv_like,
-    OrderIso-fun_like, OrderIso-fun_like-coe, OrderIso-order_iso_class, RelIso-coded,
-    SemilatticeSup-to_max, SemilatticeSup-to_partial_order, Set, Set-fintype_singleton,
-    Unique-subsingleton, le_trans, lt_of_le_of_lt, ⊥ₒ, ◌⊆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ,
-    ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.RingTheory.PrincipalIdealDomain use
-    DivisionSemiring-is_principal_ideal_ring, PrincipalIdealRing-is_noetherian_ring
-use mathlib.SetTheory.Cardinal.Basic.Cardinal
-from mathlib.Solve.Omega use nat_arith
+    DecidableEq, False-decidable, Fin-coded, Fin-fintype, Fintype, Fintype-decidable_pi_fintype,
+    HasEquiv-Equivˢ⁰-encodes, HasEquiv-Equivˢ⁰-mere, Set, Subtype-coded, True-decidable, dite,
+    dite-eq_left, dite-eq_right, eq-or-ne, has_equiv_of_setoid, mt, not_forall, smul_of_mul
 from std.Logic use ◌≢◌
-
-mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.Basic.Module use rank
-  pub from mathlib.LinearAlgebra.Dimension.Finrank.Module use finrank-le_of_rank-le
-  pub from mathlib.LinearAlgebra.Dimension.Free.Module use rank-lt-aleph0_iff
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-
-  pub mod Finite where
-    pub from mathlib.LinearAlgebra.Dimension.Free.Module.Finite use of_finrank-eq-succ
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use span_of_Finite
+use std.Logic.Iff
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+mod Pi where
+  pub from mathlib.Algebra.Group.Pi.Basic.Pi use add_comm_group
+  pub from mathlib.Algebra.Module.Pi.Pi use Function-has_module
+pub mod Projectivization where
+  pub from mathlib.LinearAlgebra.Projectivization.Basic.Projectivization use
+      coded, ind, mk-eq-mk_iff'
+  unfoldable pub from mathlib.LinearAlgebra.Projectivization.Basic.Projectivization use mk
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use lift₂
+  pub from mathlib.Data.Quot.Quotient use mk''
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use map₂
+mod Root where
+  pub from mathlib.LinearAlgebra.CrossProduct use cross_self
 
 pub mod Projectivization where
-  pub from mathlib.LinearAlgebra.Projectivization.Basic.Projectivization use ind, mk
-  pub from mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization use Subspace
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {m : Type κ} ⦃cm : Coded m⦄
+      ⦃ftm : Fintype m⦄ where
+    unfoldable pub Orthogonalᵖ : ℙ F (m → F) → ℙ F (m → F) → Ω
+    unfolding MulAction.orbit MulAction.orbit_rel Projectivization Set Set.range ◌∈ᵖ◌
+    Orthogonalᵖ a b =
+        let instance icm = projectivization_setoid F (m → F) in
+        Quotient.lift₂ (λ v w. v.0 ⬝ᵥ w.0 ≡ᵖ 𝟘)
+          (λ _ _ _ _ x x'. obtain (out_ex x.out) λ _ h1. obtain (out_ex x'.out) λ _ h2.
+            simp (← out_eq h1) (
+              simp (← out_eq h2) (
+                simp (dot_product-smul {m = m} {R = F ˣ} {α = F} _) (
+                  simp (smul-dot_product {m = m} {R = F ˣ} {α = F} _) (
+                    simp (smul-smul {M = F ˣ} {α = F} _)
+                      (in_eq (simp (smul-eq-zero_iff_eqᵖ {α = F ˣ} {β = F} _))))))))
+          a b
 
-  pub mod Independent where
-    pub from mathlib.LinearAlgebra.Projectivization.Independence.Projectivization.Independent use
-        mk_iff_LinearIndependent, pair_iff_ne, pair_iff_neᵖ
+    -- Orthogonality on the projective plane.
+    abbrev pub Orthogonal : ℙ F (m → F) → ℙ F (m → F) → Type 0
+    Orthogonal a b = El (Orthogonalᵖ a b)
 
-  pub mod Subspace where
-    pub from mathlib.LinearAlgebra.Projectivization.Subspace.Projectivization.Subspace use submodule
+  pub mod Orthogonal where
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {m : Type κ} ⦃cm : Coded m⦄
+        ⦃ftm : Fintype m⦄ where
+      pub mk : {v w : m → F} (hv : v ≢ 𝟘) (hw : w ≢ 𝟘)
+          → Orthogonal (Projectivization.mk F v hv) (Projectivization.mk F w hw) ↔ v ⬝ᵥ w ≡ 𝟘
+      unfolding Orthogonalᵖ Projectivization.mk Quotient.mk
+      mk hv hw = (out_eq, in_eq)
 
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use to_finite
-  pub from mathlib.Data.Set.Basic.Set use empty-subset
-  pub from mathlib.Data.Set.Card.Set use ncard, ncard-eq-two
-  pub from mathlib.Data.Set.Insert.Set use insert-eq_of_mem, mem-singleton_iff, singleton-subset_iff
-  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
-  unfoldable pub from mathlib.Data.Set.Defs.Set use insert, singleton
+      pub comm : {v w : ℙ F (m → F)} → Orthogonal v w ↔ Orthogonal w v
+      comm {v} {w} =
+          ind {P = λ v. Orthogonal v w ↔ Orthogonal w v}
+            (λ v hv.
+              ind
+                {P = λ w.
+                  Orthogonal (Projectivization.mk F v hv) w
+                  ↔ Orthogonal w (Projectivization.mk F v hv)}
+                (λ w _. simp (mk, dot_product_comm v w) Iff.rfl) w)
+            v
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+    mod _ {κ} {m : Type κ} ⦃cm : Coded m⦄ ⦃ftm : Fintype m⦄ (v : ℙ F (m → F)) where
+      pub exists_not_self_Orthogonal : ∃ λ (w : ℙ F (m → F)). ¬ Orthogonal v w
+      exists_not_self_Orthogonal = dec (
+          ind {P = λ a. El (∃ᵖ λ b. ¬ᵖ Orthogonalᵖ a b)}
+            (λ a ha.
+              obtain (not_forall.0 λ H. ha (dot_product-eq-zero_iff.0 λ u. out_eq (H u))) λ u hu.
+                in_ex (mk F u λ e. hu (in_eq (rw (e, dot_product-zero a) refl))) (
+                  in_not λ o. hu (in_eq
+                      ((Orthogonal.mk ha λ e. hu (in_eq (rw (e, dot_product-zero a) refl))).0 o))))
+            v)
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use eq-empty-or-singleton
+      pub exists_not-Orthogonal_self : ∃ λ (w : ℙ F (m → F)). ¬ Orthogonal w v
+      exists_not-Orthogonal_self =
+          obtain exists_not_self_Orthogonal λ w hw. ∣ (w, λ o. hw (Orthogonal.comm.0 o)) ∣₁
 
-mod Submodule where
-  pub from mathlib.LinearAlgebra.FiniteDimensional.Basic.Submodule use eq_of_le_of_finrank-eq
-  pub from mathlib.LinearAlgebra.Projectivization.Subspace.Submodule use
-      mk-mem-projectivization_iff, mk-mem-projectivization_iffᵖ, projectivization
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
-      mem-span_of_mem, mem-span_of_memᵖ, span, span-le
+    pub mk-eq-mk_iff_cross_product-eq-zero : {v w : Fin 3 → F} (hv : v ≢ 𝟘) (hw : w ≢ 𝟘)
+        → mk F v hv ≡ mk F w hw ↔ ⟦ cross_product ⟧₂ v w ≡ 𝟘
+    mk-eq-mk_iff_cross_product-eq-zero {v} {w} hv hw =
+        (λ e. suppose_not λ n. obtain ((mk-eq-mk_iff' F v w hv hw).0 e) (
+            (LinearIndependent.pair_iff' hw).0 (
+              cross_product-ne-zero_iff_LinearIndependent.0
+                (rw (← cross_anticomm v w) (neg-ne-zero.1 n)))),
+          λ e. suppose_not λ n.
+            neg-ne-zero.0
+              (rw (cross_anticomm v w) (
+                cross_product-ne-zero_iff_LinearIndependent.1 (
+                  (LinearIndependent.pair_iff' hw).1
+                    λ a ha. n ((mk-eq-mk_iff' F v w hv hw).1 (∣ (a, ha) ∣₁)))))
+              e)
 
-pub mod Projectivization where
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ (S : Set (ℙ K V)) where
-    unfoldable pub IsCollinearᵖ : Ω
-    IsCollinearᵖ = encoded (
-        ∃ λ (M : Subspace K V).
-          Module.Finite K (↥ (⟦ Subspace.submodule {K = K} {V = V} ⟧ M))
-          × (finrank K (↥ (⟦ Subspace.submodule {K = K} {V = V} ⟧ M)) ≤ 2 × S ⊆ ⟦ M ⟧))
+    mod _ ⦃dF : DecidableEq F⦄ where
+      -- Cross product on the projective plane.
+      unfoldable pub cross : ℙ F (Fin 3 → F) → ℙ F (Fin 3 → F) → ℙ F (Fin 3 → F)
+      unfolding Projectivization Units-computes
+      cross a b =
+          let instance ifF = projectivization_setoid F (Fin 3 → F) in
+          Quotient.map₂
+            (λ v w.
+              dite (⟦ cross_product ⟧₂ v.0 w.0 ≡ᵖ 𝟘) (λ _. v) λ h. (⟦ cross_product ⟧₂ v.0 w.0, h))
+            (λ x x' hx y y' hy.
+              let r =
+                Setoid.comap-rel (λ (z : Subtype λ (v : Fin 3 → F). v ≢ᵖ 𝟘). z.0)
+                  (MulAction.orbit_rel (F ˣ) (Fin 3 → F)) in
+              obtain (MulAction.mem-orbit_iff.0 (MulAction.orbit_rel_apply.0 ((r x x').0 hx.out)))
+                λ c hc.
+                  obtain
+                    (MulAction.mem-orbit_iff.0 (MulAction.orbit_rel_apply.0 ((r y y').0 hy.out)))
+                    λ d hd.
+                      let p1 : ⟦ cross_product ⟧₂ x.0 y.0
+                          ≡ ⟦ cross_product ⟧₂ (c.val • x'.0) (d.val • y'.0) =
+                        ap₂ (λ u v. ⟦ cross_product {R = F} ⟧₂ u v) (sym hc) (sym hd) in
+                      let p2 : ⟦ cross_product {R = F} ⟧₂ (c.val • x'.0) (d.val • y'.0)
+                          ≡ c.val • ⟦ cross_product {R = F} ⟧₂ x'.0 (d.val • y'.0) =
+                        ap (λ f. ⟦ f ⟧ (d.val • y'.0)) (LinearMap.map-smul cross_product c.val x'.0)
+                        ∙ LinearMap.smul_apply c.val (⟦ cross_product {R = F} ⟧ x'.0)
+                            (d.val • y'.0) in
+                      let p3 : c.val • ⟦ cross_product {R = F} ⟧₂ x'.0 (d.val • y'.0)
+                          ≡ (c.val * d.val) • ⟦ cross_product {R = F} ⟧₂ x'.0 y'.0 =
+                        ap (λ z. c.val • z)
+                          (LinearMap.map-smul (⟦ cross_product {R = F} ⟧ x'.0) d.val y'.0)
+                        ∙ smul-smul c.val d.val _ in
+                      let e : ⟦ cross_product {R = F} ⟧₂ x.0 y.0
+                          ≡ (c * d) • ⟦ cross_product ⟧₂ x'.0 y'.0 =
+                        p1 ∙ p2 ∙ p3 in
+                      by_em (El (⟦ cross_product ⟧₂ x'.0 y'.0 ≡ᵖ 𝟘))
+                        (λ h.
+                          rw (dite-eq_left (in_eq (e ∙ (smul-eq-zero_iff_eq (c * d)).1 (out_eq h))),
+                              dite-eq_left h)
+                            hx)
+                        λ n.
+                          let n' : El (⟦ cross_product ⟧₂ x.0 y.0 ≢ᵖ 𝟘) =
+                            in_not
+                              λ z. n (in_eq ((smul-eq-zero_iff_eq (c * d)).0 (sym e ∙ out_eq z))) in
+                          rw (dite-eq_right (out_not n'), dite-eq_right n)
+                            (record {
+                              out =
+                                  (r (⟦ cross_product ⟧₂ x.0 y.0, n')
+                                      (⟦ cross_product ⟧₂ x'.0 y'.0, in_not n)).1
+                                    (MulAction.orbit_rel_apply.1 (MulAction.mem-orbit_iff.1
+                                        (∣ (c * d, sym e) ∣₁)));
+                            }))
+            a b
 
-    -- If there exists a submodule of dimension at most `2` containing all points in
-    -- `S`, then `S` is collinear. The finite-dimensionality is required so that this notion is
-    -- meaningful even when `V` is infinite-dimensional.
-    abbrev pub IsCollinear : Type 0
-    IsCollinear = El IsCollinearᵖ
-
-    pub IsCollinear_iff :
-        IsCollinear ↔ ∃ λ (M : Subspace K V).
-          Module.Finite K (↥ (⟦ Subspace.submodule {K = K} {V = V} ⟧ M))
-          × (finrank K (↥ (⟦ Subspace.submodule {K = K} {V = V} ⟧ M)) ≤ 2 × S ⊆ ⟦ M ⟧)
-    unfolding IsCollinearᵖ
-    IsCollinear_iff = (dec, enc)
-
-    pub IsCollinear_iff_rank :
-        IsCollinear ↔ ∃ λ (M : Subspace K V).
-          Module.rank K (↥ (⟦ Subspace.submodule {K = K} {V = V} ⟧ M)) ≤ # 2 × S ⊆ ⟦ M ⟧
-    IsCollinear_iff_rank =
-        (λ h. obtain ((IsCollinear_iff).0 h) λ M hM.
-            ∣ (M, ((FiniteDimensional.finrank-le_iff_rank-le ⦃fdKV = hM.0⦄).0 hM.1.0, hM.1.1)) ∣₁,
-          λ h. (IsCollinear_iff).1 (
-            obtain h λ M hM. ∣ (M,
-              (Module.rank-lt-aleph0_iff.0 (lt_of_le_of_lt hM.0 Cardinal.of_nat-lt-aleph0),
-              (Module.finrank-le_of_rank-le hM.0, hM.1))) ∣₁))
-
-  pub mod IsCollinear where
-    mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
-        ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ where
-      pub empty : IsCollinear {K = K} {V = V} ∅
-      empty = (IsCollinear_iff_rank _).1 (
-          ∣ (⊥ₒ,
-            (subst (λ r. r ≤ # 2)
-              (sym (
-                ap {A = Submodule K V} (λ t. Module.rank K (↥ t)) (map-bot _)
-                ∙ rank-Subsingleton' K _))
-              zero-le,
-            Set.empty-subset _)) ∣₁)
-
-      pub fold :
-          {S : Set (ℙ K V)}
-          (h : ∃ λ (M : Subspace K V).
-            Module.Finite K (↥ (⟦ Subspace.submodule {K = K} {V = V} ⟧ M))
-            × (finrank K (↥ (⟦ Subspace.submodule {K = K} {V = V} ⟧ M)) ≤ 2 × S ⊆ ⟦ M ⟧))
-          → IsCollinear S
-      unfolding IsCollinearᵖ
-      fold h = enc h
-
-      pub «unfold» : {S : Set (ℙ K V)} (h : IsCollinear S)
-          → ∃ λ (M : Subspace K V).
-            Module.Finite K (↥ (⟦ Subspace.submodule {K = K} {V = V} ⟧ M))
-            × (finrank K (↥ (⟦ Subspace.submodule {K = K} {V = V} ⟧ M)) ≤ 2 × S ⊆ ⟦ M ⟧)
-      unfolding IsCollinearᵖ
-      «unfold» h = dec h
-
-      pub subset : (s t : Set (ℙ K V)) (hst : s ⊆ t) (h : IsCollinear t) → IsCollinear s
-      subset s t hst h =
-          fold (obtain («unfold» h) λ M hM. ∣ (M, (hM.0, (hM.1.0, le_trans hst hM.1.1))) ∣₁)
-
-      pub singleton' : (a : ℙ K V) → IsCollinear ｛ a ｝ˢ
-      singleton' a =
-          ind {P = λ a. El (IsCollinearᵖ ｛ a ｝ˢ)}
-            (λ v' hv.
-              let S = Subspace.submodule ⦃modKV = modKV⦄ in
-              let e = OrderIso.apply_symm_apply S (K ∙ₛ v') in
-              fold (
-                ∣ (⟦ OrderIso.symm S ⟧ (K ∙ₛ v'),
-                  (subst (λ t. Module.Finite K (↥ t)) (sym e)
-                    (Module.Finite.span_of_Finite K (Set.to_finite _)),
-                  (subst (λ t. finrank K (↥ t) ≤ 2) (sym e)
-                    (subst (λ n. n ≤ 2) (sym (finrank-span-singleton hv)) (omega nat_arith)),
-                  simp (Set.singleton-subset_iff, SetLike.mem-coe,
-                      Submodule.mk-mem-projectivization_iff _ hv)
-                    (Submodule.mem-span_of_mem (simp Set.mem-singleton_iff))))) ∣₁))
-            a
-
-      pub subsingleton : (S : Set (ℙ K V)) (hS : Set.Subsingleton S) → IsCollinear S
-      subsingleton S hS =
-          or_elim (Set.Subsingleton.eq-empty-or-singleton hS) (λ e. rw e empty)
-            λ h. obtain h λ x e. rw e (singleton' x)
-
-    mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
-        ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ where
-      pub pair : (a b : ℙ K V) → IsCollinear ｛ a ， b ｝ˢ
-      unfolding Set Set.insert Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
-      pair a b =
-          by_em (a ≡ b)
+      pub cross-mk : {v w : Fin 3 → F} (hv : v ≢ 𝟘) (hw : w ≢ 𝟘)
+          → cross (mk F v hv) (mk F w hw)
+            ≡ dite
+                (⟦ cross_product ⟧₂ v w ≡ᵖ 𝟘)
+                (λ _. mk F v hv)
+                λ h. mk F (⟦ cross_product ⟧₂ v w) (dec h)
+      unfolding cross mk Quotient.map₂
+      cross-mk {v} {w} hv hw =
+          let proj_coded =
+            coded {rK = Field.to_division_ring} {gV = Pi.add_comm_group}
+              {modKV = Pi.Function-has_module (Fin 3) F F} in
+          by_em (⟦ cross_product ⟧₂ v w ≡ 𝟘)
             (λ h.
-              subst (λ x. IsCollinear ｛ x ， b ｝ˢ) (sym h)
-                (subst IsCollinear
-                  (sym (Set.insert-eq_of_mem {s = ｛ b ｝ˢ} (of_true (simp eq_self))))
-                  (singleton' b)))
-            λ h.
-              ind {P = λ a. El (a ≢ᵖ b →ᵖ IsCollinearᵖ ｛ a ， b ｝ˢ)}
-                (λ v hv. in_all (
-                  ind {P = λ b. El (mk K v hv ≢ᵖ b →ᵖ IsCollinearᵖ ｛ mk K v hv ， b ｝ˢ)}
-                    (λ w hw. in_all λ h. fold (
-                      ∣ (
-                        let s = Submodule.span K ｛ v ， w ｝ˢ in
-                        let e = OrderIso.apply_symm_apply Subspace.submodule s in
-                        (⟦ Submodule.projectivization ⦃modKV = modKV⦄ ⟧ s,
-                          (subst (λ t. Module.Finite K (↥ t)) (sym e)
-                            (Module.Finite.span_of_Finite K (Set.to_finite _)),
-                          (subst (λ t. finrank K (↥ t) ≤ 2) (sym e)
-                            (subst (λ n. n ≤ 2)
-                              (sym (
-                                ap (λ t. finrank K (↥ Submodule.span K t))
-                                  (sym (Matrix.range-cons-cons-empty v w []ᵥ))
-                                ∙ finrank-span-eq-card (
-                                    simp (Independent.mk_iff_LinearIndependent hv hw) at
-                                      (simp (← Independent.pair_iff_neᵖ) at h))
-                                ∙ Fintype.card-Fin 2))
-                              (Std.le_refl {α = ℕ} 2)),
-                          dec (
-                            Set.Subset.fold λ _ hs.
-                              or_elim (out_or hs)
-                                (λ h. rw (out_eq h) (
-                                  of_true (
-                                    simp (Submodule.mk-mem-projectivization_iffᵖ _ hv,
-                                      Submodule.mem-span_of_memᵖ {s = ｛ v ， w ｝ˢ} {x = v}
-                                        (of_true (simp logicᵖ))))))
-                                λ h. rw (out_eq h) (
-                                  of_true (
-                                    simp (Submodule.mk-mem-projectivization_iffᵖ _ hw,
-                                      Submodule.mem-span_of_memᵖ {s = ｛ v ， w ｝ˢ} {x = w}
-                                        (of_true (simp logicᵖ)))))))))) ∣₁))
-                    b ⬝◌))
-                a
-              ⬝ enc h
+              ap (Quotient.mk'' {s₁ = projectivization_setoid F (Fin 3 → F)})
+                (dite-eq_left (enc h) {t = λ _. (v, enc hv)} {e = λ h. (⟦ cross_product ⟧₂ v w, h)})
+              ∙ sym (
+                  dite-eq_left (enc h) ⦃cα = proj_coded⦄ {t = λ _. mk F v hv}
+                    {e = λ h. mk F (⟦ cross_product ⟧₂ v w) (dec h)}))
+            λ n.
+              ap (Quotient.mk'' {s₁ = projectivization_setoid F (Fin 3 → F)}) (
+                dite-eq_right (λ m. n (dec m)) {t = λ _. (v, enc hv)}
+                  {e = λ h. (⟦ cross_product ⟧₂ v w, h)})
+              ∙ sym (
+                  dite-eq_right (λ m. n (dec m)) ⦃cα = proj_coded⦄ {t = λ _. mk F v hv}
+                    {e = λ h. mk F (⟦ cross_product ⟧₂ v w) (dec h)})
 
-      pub of_card-eq-two : (S : Set (ℙ K V)) (hS : Set.ncard S ≡ 2) → IsCollinear S
-      of_card-eq-two S hS = obtain₂ (Set.ncard-eq-two.0 hS) λ x y h. rw h.1 (pair x y)
+      pub cross-mk_of_cross-eq-zero :
+          {v w : Fin 3 → F} (hv : v ≢ 𝟘) (hw : w ≢ 𝟘) (h : ⟦ cross_product ⟧₂ v w ≡ 𝟘)
+          → cross (mk F v hv) (mk F w hw) ≡ mk F v hv
+      cross-mk_of_cross-eq-zero {v} {w} hv hw h =
+          cross-mk hv hw
+          ∙ dite-eq_left (in_eq h) {t = λ _. mk F v hv}
+              {e = λ k. mk F (⟦ cross_product ⟧₂ v w) (dec k)}
 
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃rK : DivisionRing K⦄
-      ⦃gV : AddCommGroup V⦄ ⦃modKV : Module K V⦄ where
-    pub line_unique' :
-        {u v : V} (hu : u ≢ 𝟘) (hv : v ≢ 𝟘) (huv : LinearIndependent K !⟨ u ， v ⟩)
-        (p : Submodule K V) (hp1 : finrank K (↥ p) ≡ 2)
-        (hp2 : mk K u hu ∈ ⟦ Submodule.projectivization {K = K} {V = V} ⟧ p)
-        (hp3 : mk K v hv ∈ ⟦ Submodule.projectivization {K = K} {V = V} ⟧ p)
-        → p ≡ Submodule.span K ｛ u ， v ｝ˢ
-    unfolding Set Set.insert ◌∈ᵖ◌ ◌≤ᵖ◌
-    line_unique' {u} {v} hu hv huv p hp1 hp2 hp3 = sym (
-        Submodule.eq_of_le_of_finrank-eq ⦃fdKV = Module.Finite.of_finrank-eq-succ hp1⦄
-          (Submodule.span-le.1 (dec (
-              Set.Subset.fold λ x hx.
-                or_elim (out_or hx)
-                  (λ e.
-                    let h : x ≡ u = dec e in
-                    rw h (SetLike.mem-coe.1 ((Submodule.mk-mem-projectivization_iff _ hu).0 hp2)))
-                  λ e.
-                    let h : x ≡ v = Set.mem-singleton_iff.0 (dec e) in
-                    rw h (SetLike.mem-coe.1 ((Submodule.mk-mem-projectivization_iff _ hv).0 hp3)))))
-          (ap (λ t. finrank K (↥ Submodule.span K t)) (sym (Matrix.range-cons-cons-empty u v []ᵥ))
-            ∙ finrank-span-eq-card huv
-            ∙ Fintype.card-Fin 2
-            ∙ sym hp1))
+      pub cross-mk_of_cross-ne-zero :
+          {v w : Fin 3 → F} (hv : v ≢ 𝟘) (hw : w ≢ 𝟘) (h : ⟦ cross_product ⟧₂ v w ≢ 𝟘)
+          → cross (mk F v hv) (mk F w hw) ≡ mk F (⟦ cross_product ⟧₂ v w) h
+      cross-mk_of_cross-ne-zero {v} {w} hv hw h =
+          cross-mk hv hw
+          ∙ dite-eq_right (λ e. h (dec e)) {t = λ _. mk F v hv}
+              {e = λ h. mk F (⟦ cross_product ⟧₂ v w) (dec h)}
 
-    pub line_unique :
-        {x y : ℙ K V} (hxy : x ≢ y) (p q : Submodule K V) (hp1 : finrank K (↥ p) ≡ 2)
-        (hq1 : finrank K (↥ q) ≡ 2) (hp2 : x ∈ ⟦ Submodule.projectivization {K = K} {V = V} ⟧ p)
-        (hp3 : y ∈ ⟦ Submodule.projectivization {K = K} {V = V} ⟧ p)
-        (hq2 : x ∈ ⟦ Submodule.projectivization {K = K} {V = V} ⟧ q)
-        (hq3 : y ∈ ⟦ Submodule.projectivization {K = K} {V = V} ⟧ q)
-        → p ≡ q
-    line_unique {x} {y} hxy p q hp1 hq1 hp2 hp3 hq2 hq3 =
-        let S = Submodule.projectivization ⦃modKV = modKV⦄ in
-        dec (
-          ind {P = λ x. El (x ≢ᵖ y →ᵖ x ∈ᵖ ⟦ S ⟧ p →ᵖ x ∈ᵖ ⟦ S ⟧ q →ᵖ p ≡ᵖ q)}
-            (λ v' hv. in_all₃ λ a b c.
-              ind {P = λ y. El (mk K v' hv ≢ᵖ y →ᵖ y ∈ᵖ ⟦ S ⟧ p →ᵖ y ∈ᵖ ⟦ S ⟧ q →ᵖ p ≡ᵖ q)}
-                (λ w hw. in_all₃ λ d e f.
-                  let h =
-                    (Independent.mk_iff_LinearIndependent hv hw).0
-                      ((Independent.pair_iff_ne _ _).1 (dec d)) in
-                  in_eq (
-                    line_unique' hv hw h p hp1 (dec b) (dec e)
-                    ∙ sym (line_unique' hv hw h q hq1 (dec c) (dec f))))
-                y
-              ⬝ a
-              ⬝ hp3
-              ⬝ hq3)
-            x
-          ⬝ enc hxy
-          ⬝ hp2
-          ⬝ hq2)
+      pub cross_self : (v : ℙ F (Fin 3 → F)) → cross v v ≡ v
+      cross_self v = dec (
+          ind {P = λ p. El (cross p p ≡ᵖ p)}
+            (λ v hv. enc (cross-mk_of_cross-eq-zero hv hv (Root.cross_self v))) v)
 
--- ── rulesets
-pub ruleset simps = (Projectivization.IsCollinear.empty, Projectivization.IsCollinear.singleton')
+      pub cross-mk_of_ne : {v w : Fin 3 → F} (hv : v ≢ 𝟘) (hw : w ≢ 𝟘) (h : mk F v hv ≢ mk F w hw)
+          → cross (mk F v hv) (mk F w hw)
+            ≡ mk F (⟦ cross_product ⟧₂ v w) (mt (mk-eq-mk_iff_cross_product-eq-zero hv hw).1 h)
+      cross-mk_of_ne hv hw h = cross-mk_of_cross-ne-zero hv hw _
+
+      pub cross_comm : (v w : ℙ F (Fin 3 → F)) → cross v w ≡ cross w v
+      cross_comm v w =
+          or_elim (eq-or-ne v w) (λ h. rw (← h))
+            (ind {P = λ v. v ≢ w → cross v w ≡ cross w v}
+              (λ v hv.
+                ind {P = λ w. mk F v hv ≢ w → cross (mk F v hv) w ≡ cross w (mk F v hv)}
+                  (λ w hw h.
+                    rw (cross-mk_of_ne hv hw h, cross-mk_of_ne _ _ (Ne.symm h))
+                      ((mk-eq-mk_iff_cross_product-eq-zero
+                          (mt (mk-eq-mk_iff_cross_product-eq-zero hv hw).1 h)
+                          (mt (mk-eq-mk_iff_cross_product-eq-zero hw hv).1 (Ne.symm h))).1
+                        (rw (← cross_anticomm v w,
+                          map-neg {G = Fin 3 → F} {H = Fin 3 → F}
+                            {F = (Fin 3 → F) →ₗ⟨ F ⟩ (Fin 3 → F)} _,
+                          Root.cross_self, neg-zero {G = Fin 3 → F}))))
+                  w)
+              v)
+
+      pub cross-Orthogonal_left : {v w : ℙ F (Fin 3 → F)} (h : v ≢ w) → Orthogonal (cross v w) v
+      cross-Orthogonal_left {v} {w} h =
+          ind {P = λ v. v ≢ w → Orthogonal (cross v w) v}
+            (λ v hv.
+              ind {P = λ w. mk F v hv ≢ w → Orthogonal (cross (mk F v hv) w) (mk F v hv)}
+                (λ _ hw h. rw (cross-mk_of_ne _ _ h) (
+                  (Orthogonal.mk (mt (mk-eq-mk_iff_cross_product-eq-zero hv hw).1 h) hv).1
+                    (rw (dot_product_comm _, dot_self_cross))))
+                w)
+            v h
+
+      pub cross-Orthogonal_right : {v w : ℙ F (Fin 3 → F)} (h : v ≢ w) → Orthogonal (cross v w) w
+      cross-Orthogonal_right {v} {w} h = rw (cross_comm v w) (cross-Orthogonal_left (Ne.symm h))
+
+  pub mod Orthogonal where
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq F⦄
+        {v w : ℙ F (Fin 3 → F)} (h : v ≢ w) where
+      pub cross_left : Orthogonal v (cross v w)
+      cross_left = comm.0 (cross-Orthogonal_left h)
+
+      pub cross_right : Orthogonal w (cross v w)
+      cross_right = comm.0 (cross-Orthogonal_right h)

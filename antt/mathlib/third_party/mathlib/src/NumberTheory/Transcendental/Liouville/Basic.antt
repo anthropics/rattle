@@ -3,416 +3,282 @@
 -- Authors: Damiano Testa, Jujian Zhang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Liouville's theorem
+-- # Liouville constants
 --
--- This file contains a proof of Liouville's theorem stating that all Liouville numbers are
--- transcendental.
+-- This file contains a construction of a family of Liouville numbers, indexed by a natural number
+-- `m`. The most important property is that they are examples of transcendental real numbers. This
+-- fact is recorded in `Transcendental.liouville_number`.
 --
--- To obtain this result, there is first a proof that Liouville numbers are irrational and two
--- technical lemmas. These lemmas exploit the fact that a polynomial with integer coefficients takes
--- integer values at integers. When evaluating at a rational number, we can clear denominators and
--- obtain precise inequalities that ultimately allow us to prove transcendence of Liouville numbers.
+-- More precisely, for a real number `m`, Liouville's constant is ∑ᵢ₌₀^∞(1 / m^(i!)). The series
+-- converges only for `𝟙 < m`. However, there is no restriction on `m`, since, if the series does
+-- not converge, then the sum of the series is defined to be zero.
+--
+-- We prove that, for `m ∈ ℕ` satisfying `2 ≤ m`, Liouville's constant associated to `m`
+-- is a transcendental number. Classically, the Liouville number for `m ≡ 2` is the one called
+-- "Liouville's constant".
+--
+-- ## Implementation notes
+--
+-- The indexing `m` is eventually a natural number satisfying `2 ≤ m`. However, we prove the first
+-- few lemmas for `m ∈ ℝ`.
 
-from mathlib.Algebra.Field.Basic use div-sub-div
-from mathlib.Algebra.Order.Archimedean.Basic use pow_unbounded_of_one-lt
-from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
-from mathlib.Algebra.Order.Module.Defs use
-    IsOrderedModule-to_pos_smul_mono, IsStrictOrderedModule-to_is_ordered_module,
-    IsStrictOrderedRing-to_is_strict_ordered_module
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Polynomial.DenomsClearable use one-le-pow-mul-abs-eval-div
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real-coded
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Finset.Dedup.Multiset
-use mathlib.Data.Finset.Defs.Finset
-use mathlib.Data.Int.CharZero.RingHom
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-preorder
-from mathlib.NumberTheory.Real.Irrational use Irrational
-use mathlib.NumberTheory.Real.Irrational.Irrational
-use mathlib.Order.Filter.Extr.IsMaxOn
+use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Field.Basic use div-add-div
+from mathlib.Algebra.Order.Monoid.NatCast use one-le-two
+from mathlib.Analysis.SpecificLimits.Basic use tsum_geometric_of_lt-one
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.Parts.Analysis use
+    add_monoids, basics, groups_with_zero, integers, naturals, normed_groups, ordered_rings, orders,
+    real_numbers, topological_rings
+use mathlib.NumberTheory.Transcendental.Liouville as Up
+from mathlib.NumberTheory.Transcendental.Liouville.Basic use Liouville
+use mathlib.Order.Monotone.Defs.StrictAnti
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
-    CommGroupWithZero-to_group_with_zero, CommRing-to_comm_semiring,
-    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
-    DivInvMonoid-to_div, DivisionSemiring-to_group_with_zero, Field-to_semifield,
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, GroupWithZero-to_div_inv_monoid,
-    GroupWithZero-to_monoid_with_zero, Int-add_comm_monoid, Int-add_group, Int-comm_ring,
-    Int-has_le, Int-has_lt, Int-has_mul, Int-has_nat_cast, Int-has_sub, Int-has_zero_of_of_nat,
-    Int-ring, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    Module-to_distrib_mul_action, Monoid-to_npow, MonoidWithZero-to_mul_zero_one_class,
-    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
-    MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-has_add,
-    Nat-has_lt, Nat-has_mul, Nat-monoid, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_add_comm_group_with_one, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    AddCommMagma-to_add, AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
+    AddSemigroup-to_add, AddZero-to_add, CommMagma-to_mul, CommRing-to_non_unital_comm_ring,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-left_distrib_class,
+    Distrib-right_distrib_class, Distrib-to_mul, DivisionSemiring-to_group_with_zero,
+    Field-to_semifield, Int-comm_ring, Int-has_one_of_of_nat, Int-monoid,
+    IsStrictOrderedRing-to_zero_le_one_class, MonoidWithZero-to_mul_zero_one_class,
+    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-comm_semiring, Nat-mul_one_class,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Polynomial-coded, Polynomial-has_zero,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le, Real-archimedean,
-    Real-conditionally_complete_linear_order, Real-floor_ring, Ring-to_add_group_with_one,
-    Ring-to_int_algebra, Ring-to_semiring, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, abs-div,
-    abs-neg, abs-pos, abs_nonneg, abs_of_pos, algebra_map, div-eq-div_iff, div-le_iff₀,
-    div-lt-div_iff₀, le-add_iff_nonneg_left, le-div_iff₀, lt-div_iff₀', mul-le-mul_of_nonneg_left,
-    mul-le-mul_of_nonneg_right, mul-pos, mul_assoc, mul_comm, mul_nonneg,
-    mul_zero_class_of_semiring, one-add-one-eq-two, one-div-le, one-div-pos,
-    one-le-mul_of_one-le_of_one-le, one-le-pow₀, one-mul, pow-add, pow-le-pow_left₀, pow-pos,
-    sub-eq-zero, zero-le-one, zero-sub, ℕ↑, ℤ↑, #◌, ↑ℤ◌, ∣◌∣, ◌[X]
+    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_group_with_one, Ring-to_int_algebra,
+    Ring-to_semiring, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
+    abs_of_pos, add-mul, add-sub_cancel_left, distrib_of_semiring, div-eq-div_iff, div-le-div_iff₀,
+    div-lt-one, div-pos, inv-pow, le_self_add, le_self_pow₀, mul-add-one, mul-inv,
+    mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-one-div, mul-pos, mul_comm, one-div,
+    one-div-pow-StrictAnti, one-div-pow-le-one-div-pow_of_le, one-lt-pow₀, one-mul, pow-add,
+    pow-mul, pow-pos, sub-one-div-inv-le-two, sub_self, zero-lt-one, ℕ↑, ℤ↑, ∑∈, #◌, ∣◌∣
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
-    NontriviallyNormedField-to_normed_field, NormedField-to_field, NormedField-to_normed_space,
-    RcLike-to_densely_normed_field, Real-add_comm_group, Real-comm_ring, Real-decidable_eq,
-    Real-densely_normed_field, Real-division_ring, Real-field, Real-has_int_cast, Real-has_le,
-    Real-has_lt, Real-has_max, Real-has_mul, Real-has_nat_cast, Real-has_one, Real-has_rat_cast,
-    Real-has_zero, Real-is_domain, Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice,
-    Real-linear_order, Real-nontrivial, Real-norm, Real-normed_add_comm_group, Real-partial_order,
-    Real-preorder, Real-rc_like, Real-ring, Real-semigroup, ℝ, ‖◌‖
+    Real-add_comm_group, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
+    Real-normed_add_comm_group, ℝ
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, El-reads, U-coded, ap, ap₂, by_em, code_of, dec, enc,
-    max, obtain, obtain₂, or_inl, subst, suc, sym, ×_encodes, ×_reads, Π_encodes, Π_reads, Σ_coded,
-    Ω, ℕ, ℚ_coded, ℤ, ℤ_coded, →_encodes, ∃, ∃_encodes, ∃_reads, ∃₂, ∥∥₁_map, ∥∥₁_mere, ≡_encodes,
-    ⊥_encodes, ⊥_mere, ⊥_reads, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≐◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Finite-of_fintype, Finset-set_like-coe, FinsetCoe-fintype,
-    Lattice-to_semilattice_inf, Nat-linear_order, Nat-preorder, PartialOrder-to_preorder,
-    Preorder-to_le, SemilatticeInf-to_partial_order, Set, Set-has_membership,
-    distrib_lattice_of_linear_order, le-max_left, le-max_right, le_of_lt, le_trans, lt-max_iff,
-    lt_irrefl, lt_of_le_of_lt, lt_of_lt_of_le, ne_of_gt, not-le
-from mathlib.Prelude.Topology use
-    IsTopologicalRing-to_is_topological_semiring, PseudoMetricSpace, PseudoMetricSpace-to_dist,
-    PseudoMetricSpace-to_uniform_space, Real-is_topological_ring, Real-order_topology,
-    Real-pseudo_metric_space, UniformSpace-to_topological_space, closed_ball, closed_ici_topology,
-    dist, dist_nonneg
+    ap, ap₂, in_all, obtain, refl, subst, suc, sym, witness₂, zero, ℕ, ℤ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌<≡⟨◌⟩◌, ◌<◌, ◌^◌, ◌⁻¹, ◌∎, ◌∙◌, ◌∣◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌
+from mathlib.Prelude.Basic use le_of_lt, le_rfl, le_trans, lt_of_lt_of_le, lt_trans, ne_of_gt
 from mathlib.RingTheory.Algebraic.Defs use Transcendental
-use mathlib.RingTheory.Algebraic.Defs.IsAlgebraic
-use mathlib.RingTheory.Algebraic.Defs.Transcendental
-from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
-from mathlib.Tactic.Lift use Int-can_lift
-use mathlib.Tactic.Lift.CanLift
-use mathlib.Tactic.NormNum.Result.NormNum
-from mathlib.Topology.Algebra.Order.Group use continuous-abs
-from mathlib.Topology.Order.Compact use ConditionallyCompleteLinearOrder-to_compact_icc_space
-use mathlib.Topology.Order.Compact.IsCompact
-from mathlib.Topology.Order.T5 use OrderTopology-t5_space
-from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
-mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use comp
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
-mod Convex where
-  pub from mathlib.Analysis.Calculus.MeanValue.Convex use norm-image-sub-le_of_norm-deriv-le
-  pub from mathlib.Analysis.Convex.Basic.Convex use icc
+from mathlib.SolverAdapter.Linarith use by_numbers, linarith
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Tactic.Positivity.Core.Positivity
+from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, ∑'◌
+from mathlib.Topology.Algebra.InfiniteSum.Ring use tsum-mul_right
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-succ, sum-singleton
+  pub from mathlib.Data.Finset.Range.Finset use range, range-one
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use nat_cast-succ-pos
-  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-of_nat_of_zero-le
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs, cast-le, cast-lt, cast-pos
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-of_nat, cast-one, cast-sub
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Basic.Metric use
-      exists_closed_ball-inter-eq-singleton_of_IsDiscrete
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
-      mem-closed_ball', mem-closed_ball_self
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-pow
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+pub mod Liouville where
+  pub from mathlib.NumberTheory.Transcendental.Liouville.Basic.Liouville use fold, transcendental
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use mul-lt-mul-pow-succ
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
   pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-succ
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
-mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-lt, cast-pos'
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use
+      add-factorial-succ-le-factorial-add-succ, add-factorial-succ-lt-factorial-add-succ,
+      factorial-ne-zero, factorial-pos, factorial-succ, self_le-factorial
+  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
 
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      coe-aeval-eq-eval, eval-map-algebra_map
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative·
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use map-Injective
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval, map, map-zero
-  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use mem-roots, roots
-  pub from mathlib.Analysis.Calculus.Deriv.Polynomial.Polynomial use deriv, differentiable_at
-  pub from mathlib.Topology.Algebra.Polynomial.Polynomial use Continuous-aeval
+mod NormNum where
+  pub mod IsNat where
+    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
 
-  pub mod IsRoot where
-    pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial.IsRoot use fold
+mod Summable where
+  pub from mathlib.Analysis.SpecificLimits.Basic.Summable use one-div-pow_of_le
+  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.Summable use
+      Nat-add_iff, sum-add-tsum-Nat-add
+  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use tsum-lt-tsum, tsum-pos
 
-mod Rat where
-  pub from mathlib.Algebra.Arithmetic.Rat.Rat use reduced
-  pub from mathlib.Algebra.Arithmetic.Rat use den-nz
-  pub from mathlib.Algebra.Field.Defs.Rat use cast-mk'
-  pub from mathlib.Base.Rat.Rat use den, num
-  pub from mathlib.Batteries.Classes.RatCast.Rat use cast
-  pub from mathlib.Data.Rat.Defs.Rat use mk'-num-den
+-- For a real number `m`, Liouville's constant is
+-- ∑ᵢ₌₀^∞(1 / m^(i!)).
+-- The series converges only for `𝟙 < m`. However, there is no restriction on `m`, since,
+-- if the series does not converge, then the sum of the series is defined to be zero.
+unfoldable pub liouville_number : (m : ℝ) → ℝ
+liouville_number m = ∑' λ (i : ℕ). 𝟙 / m ^ i !
 
-mod Real where
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use closed_ball-eq-Icc, dist-eq
+pub mod LiouvilleNumber where
+  -- `partial_sum` is the sum of the first `k + 1` terms of Liouville's constant,
+  -- i.e.
+  -- ∑ᵢ₌₀ᵏ(1 / m^(i!)).
+  unfoldable pub partial_sum : (m : ℝ) (k : ℕ) → ℝ
+  partial_sum m k = ∑∈ (Finset.range (k + 1)) λ i. 𝟙 / m ^ i !
 
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use to_finite
-  pub from mathlib.Data.Set.Basic.Set use mem-inter
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-range
+  -- `remainder` is the sum of the series of the terms in `liouville_number m`
+  -- starting from `k + 1`, i.e ∑ᵢ₌ₖ₊₁^∞(1 / m^(i!)).
+  unfoldable pub remainder : (m : ℝ) (k : ℕ) → ℝ
+  remainder m k = ∑' λ (i : ℕ). 𝟙 / m ^ (i + (k + 1)) !
 
-  pub mod Finite where
-    pub from mathlib.Topology.Separation.Basic.Set.Finite use is_discrete
+  -- We start with simple observations.
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+  pub summable : {m : ℝ} (hm : 𝟙 < m) → Summableᵘ λ (i : ℕ). 𝟙 / m ^ i !
+  summable hm = Summable.one-div-pow_of_le hm Nat.self_le-factorial
 
-unfoldable pub Liouvilleᵖ : (x : ℝ) → Ω
-Liouvilleᵖ x =
-    code_of
-      ((n : ℕ) → ∃₂ λ (a b : ℤ). # 1 < b × (¬ x ≐ ℤ↑ a / ℤ↑ b × ∣ x - ℤ↑ a / ℤ↑ b ∣ < 𝟙 / ℤ↑ b ^ n))
+  pub remainder-Summable :
+      {m : ℝ} (hm : 𝟙 < m) (k : ℕ) → Summableᵘ λ (i : ℕ). 𝟙 / m ^ (i + (k + 1)) !
+  remainder-Summable hm k = (Summable.Nat-add_iff (k + 1)).1 (summable hm)
 
--- A Liouville number is a real number `x` such that for every natural number `n`, there exist a, b
--- ∈ ℤ with `𝟙 < b` such that 0 < |x - a/b| < 1/bⁿ.
--- In the implementation, the condition `x ≢ a / b` replaces the traditional equivalent
--- `𝟘 < ∣ x - a / b ∣`.
-abbrev pub Liouville : (x : ℝ) → Type 0
-Liouville x = El (Liouvilleᵖ x)
+  pub remainder-pos : {m : ℝ} (hm : 𝟙 < m) (k : ℕ) → 𝟘 < remainder m k
+  unfolding remainder
+  remainder-pos {m} hm k = Summable.tsum-pos (remainder-Summable hm k) (λ i. le_of_lt (d i)) 0 (d 0)
+    where
+      p1 : 𝟘 < 𝟙 {α = ℝ}
+      p1 = Positivity.pos_of_IsNat (NormNum.IsNat.of_nat ℝ Nat.cast-one) refl
+
+      d : (i : ℕ) → 𝟘 < 𝟙 / m ^ (i + (k + 1)) !
+      d i = div-pos p1 (pow-pos (lt_trans p1 hm) _)
+
+  pub partial_sum-succ :
+      (m : ℝ) (n : ℕ) → partial_sum m (n + 1) ≡ partial_sum m n + 𝟙 / m ^ (n + 1) !
+  unfolding partial_sum
+  partial_sum-succ m n = Finset.sum-range-succ _ _
+
+  -- Split the sum defining a Liouville number into the first `k` terms and the rest.
+  pub partial_sum-add-remainder :
+      {m : ℝ} (hm : 𝟙 < m) (k : ℕ) → partial_sum m k + remainder m k ≡ liouville_number m
+  unfolding partial_sum remainder liouville_number
+  partial_sum-add-remainder hm k = Summable.sum-add-tsum-Nat-add (k + 1) (summable hm)
+
+  -- We now prove two useful inequalities, before collecting everything together.
+
+  -- An upper estimate on the remainder. This estimate works with `m ∈ ℝ` satisfying `𝟙 < m` and is
+  -- stronger than the estimate `LiouvilleNumber.remainder-lt` below. However, the latter estimate
+  -- is more useful for the proof.
+  pub remainder-lt' :
+      (n : ℕ) {m : ℝ} (m1 : 𝟙 < m) → remainder m n < (𝟙 - 𝟙 / m) ⁻¹ * (𝟙 / m ^ (n + 1) !)
+  unfolding remainder ◌≤ᵖ◌
+  remainder-lt' n {m} m1 =
+      let m0 : 𝟘 < m = lt_trans (zero-lt-one ⦃h = NeZero.char_zero_one⦄) m1 in
+      _
+      <≡⟨ Summable.tsum-lt-tsum {i = 2}
+          (in_all λ b.
+            one-div-pow-le-one-div-pow_of_le {a = m} (le_of_lt m1) {m = b + (n + 1) ! }
+              {n = (b + (n + 1)) ! } (Nat.add-factorial-succ-le-factorial-add-succ b n))
+          (StrictAnti.unfold (one-div-pow-StrictAnti m1) (2 + (n + 1) !) ((2 + (n + 1)) !)
+            (Nat.add-factorial-succ-lt-factorial-add-succ {i = 2} n (le_rfl {α = ℕ} {a = 2})))
+          (remainder-Summable m1 n)
+          (Summable.one-div-pow_of_le {f = ◌+ (n + 1) ! } m1
+            λ x. le_self_add {a = x} {b = (n + 1) ! }) ⟩
+        ∑' (λ (i : ℕ). 𝟙 / m ^ (i + (n + 1) !))
+      ≡⟨ simp (pow-add {M = ℝ} _, one-div {G = ℝ} _, mul-inv {α = ℝ} _, inv-pow {α = ℝ} _) ⟩
+        ∑' (λ (i : ℕ). (𝟙 / m) ^ i * (𝟙 / m ^ (n + 1) !))
+      ≡⟨ tsum-mul_right {f = (𝟙 / m) ^◌} {a = 𝟙 / m ^ (n + 1) ! } ⟩
+        ∑' (λ (i : ℕ). (𝟙 / m) ^ i) * (𝟙 / m ^ (n + 1) !)
+      ≡⟨ rw (
+          tsum_geometric_of_lt-one
+            (le_of_lt (div-pos {a = 𝟙} (by_numbers (over_field ℝ) (reify terms) tt) m0))
+            ((div-lt-one m0).1 m1)) ⟩
+        (𝟙 - 𝟙 / m) ⁻¹ * (𝟙 / m ^ (n + 1) !) ∎
+
+  pub aux_calc :
+      (n : ℕ) {m : ℝ} (hm : # 2 ≤ m) → (𝟙 - 𝟙 / m) ⁻¹ * (𝟙 / m ^ (n + 1) !) ≤ 𝟙 / (m ^ n !) ^ n
+  unfolding Nat.factorial
+  aux_calc n {m} hm =
+      let m0 : 𝟘 < m = lt_of_lt_of_le (by_numbers (over_field ℝ) (reify terms) tt) hm in
+      let e : (n + 1) ! ≡ n ! * (n + 1) = mul_comm (suc n) (n !) in
+      le_trans
+        (mul-le-mul_of_nonneg_right (sub-one-div-inv-le-two hm)
+          (le_of_lt (div-pos {a = 𝟙} (by_numbers (over_field ℝ) (reify terms) tt) (pow-pos m0 _))))
+        (rw (mul-one-div {G = ℝ} _, e, ← pow-mul {M = ℝ} _)
+          ((div-le-div_iff₀ (pow-pos m0 _) (pow-pos m0 _)).1 (
+            rw (one-mul {M = ℝ} _) (
+              rw (mul-add-one (n !) n, pow-add {M = ℝ} _ _ _, mul_comm (# 2) (m ^ (n ! * n)))
+                (mul-le-mul_of_nonneg_left
+                  (le_trans hm (
+                    le_self_pow₀ (le_trans (one-le-two {α = ℝ}) hm)
+                      (ne_of_gt (Nat.factorial-pos n))))
+                  (le_of_lt (pow-pos m0 _)))))))
+
+  -- An upper estimate on the remainder. This estimate works with `m ∈ ℝ` satisfying `# 2 ≤ m` and
+  -- is weaker than the estimate `remainder-lt'` above. However, this estimate is
+  -- more useful for the proof.
+  pub remainder-lt : (n : ℕ) {m : ℝ} (m2 : # 2 ≤ m) → remainder m n < 𝟙 / (m ^ n !) ^ n
+  remainder-lt n m2 =
+      lt_of_lt_of_le (remainder-lt' n (linarith (over_field ℝ ⨾ m2) (reify terms) found tt))
+        (aux_calc n m2)
+
+  -- Starting from here, we specialize to the case in which `m` is a natural number.
+
+  -- The sum of the `k` initial terms of the Liouville number to base `m` is a ratio of natural
+  -- numbers where the denominator is `m ^ k !`.
+  pub partial_sum-eq_rat :
+      {m : ℕ} (hm : 0 < m) (k : ℕ) → ∃ λ (p : ℕ). partial_sum (ℕ↑ m) k ≡ ℕ↑ p / ℕ↑ (m ^ k !)
+  partial_sum-eq_rat {m} hm zero = ∣ (1,
+      let e : partial_sum (ℕ↑ m) 0 ≡ ∑∈ (Finset.range 1) (λ i. 𝟙 / ℕ↑ m ^ i !) =
+          unfold partial_sum in refl in
+        rw (e, Finset.range-one, Finset.sum-singleton, Nat.cast-pow {α = ℝ} m,
+          Nat.cast-one {R = ℝ})) ∣₁
+  partial_sum-eq_rat {m} hm (suc k) =
+      let instance i = NeZero.char_zero_one {M = ℝ} in
+      obtain (partial_sum-eq_rat hm k) λ p_k h_k. ∣ (
+        let pow_pos' = pow-pos {M₀ = ℝ} {a = ℕ↑ m} (Nat.cast-pos'.1 hm) ((k + 1) !) in
+        let p0 : 𝟘 < ℕ↑ {R = ℝ} (m ^ k !) = Nat.cast-pos'.1 (pow-pos hm (k !)) in
+        let fact : (k + 1) ! ≡ k * k ! + k ! =
+          rw (Nat.factorial-succ k, add-mul k 1 (k !), one-mul (k !)) in
+        (p_k * m ^ (k * k !) + 1,
+          rw (partial_sum-succ, h_k,
+              div-add-div (ℕ↑ {R = ℝ} p_k) 𝟙 (ne_of_gt p0) (ne_of_gt pow_pos'))
+            ((div-eq-div_iff (ne_of_gt (mul-pos p0 pow_pos'))
+                (ne_of_gt (Nat.cast-pos'.1 (pow-pos hm ((k + 1) !))))).1
+              (simp (Nat.cast-add {R = ℝ} _, Nat.cast-mul {α = ℝ} _, Nat.cast-pow {α = ℝ} _,
+                  Nat.cast-one {R = ℝ}, fact, pow-add {M = ℝ} _)
+                (by_ring (reify terms) tt))))) ∣₁
 
 pub mod Liouville where
-  pub fold :
-      {x : ℝ}
-      (h : (n : ℕ) → ∃₂ λ (a b : ℤ). 𝟙 < b × (x ≢ ℤ↑ a / ℤ↑ b × ∣ x - ℤ↑ a / ℤ↑ b ∣ < 𝟙 / ℤ↑ b ^ n))
-      → Liouville x
-  unfolding Liouvilleᵖ
-  fold h = enc h
-
-  pub «unfold» : {x : ℝ} (h : Liouville x) (n : ℕ)
-      → ∃₂ λ (a b : ℤ). 𝟙 < b × (x ≢ ℤ↑ a / ℤ↑ b × ∣ x - ℤ↑ a / ℤ↑ b ∣ < 𝟙 / ℤ↑ b ^ n)
-  unfolding Liouvilleᵖ
-  «unfold» h = dec h
-
-  pub irrational : {x : ℝ} (h : Liouville x) → Irrational x
-  irrational {x} h = Irrational.fold λ r. obtain (Set.mem-range.0 r) λ q hq.
-      main (Rat.num q) (Rat.den q) (Rat.den-nz q) (
-        sym hq
-        ∙ ap Rat.cast (sym (Rat.mk'-num-den q))
-        ∙ Rat.cast-mk' (Rat.num q) (Rat.den q) (Rat.den-nz q) (Rat.reduced q))
+  pub liouville_number :
+      {m : ℕ} (hm : 2 ≤ m) → Liouville (Up.LiouvilleNumber.liouville_number (ℕ↑ m))
+  liouville_number {m} hm = Liouville.fold λ n.
+      obtain (LiouvilleNumber.partial_sum-eq_rat h0 n) λ p hp.
+        let hpos = LiouvilleNumber.remainder-pos m1 n in
+        let hsum = LiouvilleNumber.partial_sum-add-remainder m1 n in
+        let m2 : # 2 ≤ ℕ↑ {R = ℝ} m = Nat.cast-le.1 hm in
+        let cb : ℤ↑ {R = ℝ} (ℕ↑ {R = ℤ} m ^ n !) ≡ ℕ↑ m ^ n ! =
+          Int.cast-pow {R = ℝ} (ℕ↑ m) (n !) ∙ ap (λ z. z ^ n !) (Int.cast-nat_cast {R = ℝ} m) in
+        let eq : ℤ↑ {R = ℝ} (ℕ↑ {R = ℤ} p) / ℤ↑ (ℕ↑ {R = ℤ} m ^ n !)
+            ≡ LiouvilleNumber.partial_sum (ℕ↑ m) n =
+          ap₂ (λ a b. a / b) (Int.cast-nat_cast {R = ℝ} p) (cb ∙ sym (Nat.cast-pow {α = ℝ} m (n !)))
+          ∙ sym hp in
+        let e2 : ∣ Up.LiouvilleNumber.liouville_number (ℕ↑ m)
+              - ℤ↑ (ℕ↑ {R = ℤ} p) / ℤ↑ (ℕ↑ {R = ℤ} m ^ n !) ∣
+            ≡ LiouvilleNumber.remainder (ℕ↑ m) n =
+          ap (λ z. ∣ Up.LiouvilleNumber.liouville_number (ℕ↑ m) - z ∣) eq
+          ∙ ap (λ z. ∣ z - LiouvilleNumber.partial_sum (ℕ↑ m) n ∣) (sym hsum)
+          ∙ ap (λ z. ∣ z ∣)
+              (add-sub_cancel_left (LiouvilleNumber.partial_sum (ℕ↑ m) n)
+                (LiouvilleNumber.remainder (ℕ↑ m) n))
+          ∙ abs_of_pos hpos in
+        let e3 : 𝟙 / ℤ↑ {R = ℝ} (ℕ↑ {R = ℤ} m ^ n !) ^ n ≡ 𝟙 / (ℕ↑ m ^ n !) ^ n =
+          ap (λ z. 𝟙 / z ^ n) cb in
+        witness₂ (ℕ↑ p) (ℕ↑ m ^ n !) (one-lt-pow₀ mZ1 (Nat.factorial-ne-zero n),
+          (λ e. ne_of_gt hpos (
+            sym (
+              add-sub_cancel_left (LiouvilleNumber.partial_sum (ℕ↑ m) n)
+                (LiouvilleNumber.remainder (ℕ↑ m) n))
+            ∙ ap (λ z. z - LiouvilleNumber.partial_sum (ℕ↑ m) n) (hsum ∙ e ∙ eq)
+            ∙ sub_self (LiouvilleNumber.partial_sum (ℕ↑ m) n)),
+          subst (λ z. z < 𝟙 / ℤ↑ {R = ℝ} (ℕ↑ {R = ℤ} m ^ n !) ^ n) (sym e2)
+            (subst (λ z. LiouvilleNumber.remainder (ℕ↑ m) n < z) (sym e3)
+              (LiouvilleNumber.remainder-lt n m2))))
     where
-      fin2 : (e n b : ℕ) → 0 < e → 1 < n → ℕ↑ {R = ℝ} e * ℕ↑ n ^ (b + 1) < ℕ↑ b * ℕ↑ n → ⊥
-      fin2 e n b hap q1 a1 =
-          not-le.1
-            (Nat.cast-lt.0
-              (rw (← Nat.cast-pow {α = ℝ}, ← Nat.cast-mul {α = ℝ}, ← Nat.cast-mul {α = ℝ}) at a1))
-            (le_of_lt (Nat.mul-lt-mul-pow-succ hap q1))
+      h1 : 1 < m
+      h1 = omega nat_arith
 
-      fin : (c q : ℤ) (b : ℕ)
-          → c ≢ 𝟘
-          → # 1 < q
-          → ℤ↑ {R = ℝ} (∣ c ∣) * ℤ↑ q ^ (b + 1) < ℕ↑ b * ℤ↑ q
-          → ⊥
-      fin c q b c0 q1 a1 =
-          obtain
-            (CanLift.prf {coe' = λ n. ↑ℤ n} {cond = λ z. # 0 ≤ᵖ z} q (omega (nat_arith, int_arith)))
-            λ n hn. obtain (CanLift.prf {cond = λ z. # 0 ≤ᵖ z} (∣ c ∣) (abs_nonneg c)) λ e he.
-              let hc : 𝟘 < ↑ℤ e = rw (← he) at (abs-pos.1 c0) in
-              let hap : 0 < e = omega (nat_arith, int_arith) in
-              let q1n : 1 < n = omega (nat_arith, int_arith) in
-              fin2 e n b hap q1n (rw (← he, ← hn, Int.cast-nat_cast, Int.cast-nat_cast) at a1)
+      h0 : 0 < m
+      h0 = omega nat_arith
 
-      stage : (a p q : ℤ) (b : ℕ)
-          → b ≢ 0
-          → # 1 < q
-          → ℤ↑ {R = ℝ} a / ℕ↑ b ≢ ℤ↑ p / ℤ↑ q
-          → (∣ ℤ↑ {R = ℝ} a / ℕ↑ b - ℤ↑ p / ℤ↑ q ∣) < 𝟙 / ℤ↑ q ^ (b + 1)
-          → ⊥
-      stage a p q b bN0 q1 a0 a1 =
-          let qz : # 0 < q = omega (nat_arith, int_arith) in
-          let qR0 : 𝟘 < ℤ↑ {R = ℝ} q = (Int.cast-pos ⦃h = NeZero.char_zero_one⦄).1 qz in
-          let b0 : ℕ↑ b ≢ 𝟘 = Nat.cast-ne-zero.1 bN0 in
-          let bpos : 0 < b = omega nat_arith in
-          let bq0 : 𝟘 < ℕ↑ {R = ℝ} b * ℤ↑ q = mul-pos (Nat.cast-pos.1 bpos) qR0 in
-          let ad : (∣ (ℤ↑ {R = ℝ} a * ℤ↑ q - ℕ↑ b * ℤ↑ p) / (ℕ↑ b * ℤ↑ q) ∣)
-              ≡ (∣ ℤ↑ {R = ℝ} a * ℤ↑ q - ℕ↑ b * ℤ↑ p ∣) / (∣ ℕ↑ {R = ℝ} b * ℤ↑ q ∣) =
-            abs-div (ℤ↑ {R = ℝ} a * ℤ↑ q - ℕ↑ b * ℤ↑ p) (ℕ↑ b * ℤ↑ q) in
-          let eb : (∣ ℕ↑ {R = ℝ} b * ℤ↑ q ∣) ≡ ℕ↑ b * ℤ↑ q = abs_of_pos bq0 in
-          let h2 : (∣ ℤ↑ {R = ℝ} a * ℤ↑ q - ℕ↑ b * ℤ↑ p ∣) * ℤ↑ q ^ (b + 1)
-              < 𝟙 * (∣ ℕ↑ {R = ℝ} b * ℤ↑ q ∣) =
-            (div-lt-div_iff₀ (abs-pos.1 (ne_of_gt bq0)) (pow-pos qR0 (b + 1))).0 (
-              subst (λ t. t < 𝟙 / ℤ↑ {R = ℝ} q ^ (b + 1))
-                (ap (λ t. ∣ t ∣) (div-sub-div (ℤ↑ {R = ℝ} a) (ℤ↑ p) b0 (ne_of_gt qR0)) ∙ ad) a1) in
-          let a1' : (∣ ℤ↑ {R = ℝ} a * ℤ↑ q - ℕ↑ b * ℤ↑ p ∣) * ℤ↑ q ^ (b + 1) < ℕ↑ b * ℤ↑ q =
-            subst (λ t. (∣ ℤ↑ {R = ℝ} a * ℤ↑ q - ℕ↑ b * ℤ↑ p ∣) * ℤ↑ q ^ (b + 1) < t)
-              (ap (𝟙 *◌) eb ∙ one-mul (ℕ↑ {R = ℝ} b * ℤ↑ q)) h2 in
-          let a0' : a * q - ↑ℤ b * p ≢ 𝟘 = λ e.
-            let e' : ℤ↑ {R = ℝ} a * ℤ↑ q ≡ ℕ↑ b * ℤ↑ p =
-              rw (Int.cast-mul, Int.cast-mul, Int.cast-nat_cast) at
-                ((Int.cast_inj {α = ℝ}).1 (sub-eq-zero.0 e)) in
-            a0 ((div-eq-div_iff b0 (ne_of_gt qR0)).1 (e' ∙ mul_comm (ℕ↑ b) (ℤ↑ p))) in
-          let E : ℤ↑ {R = ℝ} (∣ a * q - ↑ℤ b * p ∣) ≡ (∣ ℤ↑ {R = ℝ} a * ℤ↑ q - ℕ↑ b * ℤ↑ p ∣) =
-            Int.cast-abs
-            ∙ ap (λ t. ∣ t ∣)
-                (Int.cast-sub (a * q) (↑ℤ b * p)
-                  ∙ ap₂ (λ u v. u - v) (Int.cast-mul a q)
-                      (Int.cast-mul (↑ℤ b) p ∙ ap (λ t. t * ℤ↑ {R = ℝ} p) (Int.cast-nat_cast b))) in
-          fin (a * q - ↑ℤ b * p) q b a0' q1
-            (subst (λ t. t * ℤ↑ {R = ℝ} q ^ (b + 1) < ℕ↑ {R = ℝ} b * ℤ↑ q) (sym E) a1')
+      mZ1 : 𝟙 {α = ℤ} < ℕ↑ m
+      mZ1 = rw (← Nat.cast-one) (Nat.cast-lt.1 h1)
 
-      main : (a : ℤ) (b : ℕ) → b ≢ 0 → x ≡ ℤ↑ a / ℕ↑ b → ⊥
-      main a b bN0 hx =
-          obtain₂ («unfold» h (b + 1))
-            λ p q hpq. stage a p q b bN0 hpq.0 (rw hx at hpq.1.0) (rw hx at hpq.1.1)
+      m1 : 𝟙 {α = ℝ} < ℕ↑ m
+      m1 = rw (← Nat.cast-one) (Nat.cast-lt.1 h1)
 
-  -- Let `Z, N` be types, let `R` be a metric space, let `α : R` be a point and let `j : Z → N → R`
-  -- be a function. We aim to estimate how close we can get to `α`, while staying in the image of
-  -- `j`. The points `j z a` of `R` in the image of `j` come with a "cost" equal to `d a`. As we get
-  -- closer to `α` while staying in the image of `j`, we are interested in bounding the quantity
-  -- `d a * dist α (j z a)` from below by a strictly positive amount `𝟙 / A`: the intuition is that
-  -- approximating well `α` with the points in the image of `j` should come at a high cost. The
-  -- hypotheses on the function `f : R → R` provide us with sufficient conditions to ensure our
-  -- goal. The first hypothesis is that `f` is Lipschitz at `α`: this yields a bound on the
-  -- distance. The second hypothesis is specific to the Liouville argument and provides the missing
-  -- bound involving the cost function `d`.
-  --
-  -- This lemma collects the properties used in the proof of
-  -- `Liouville.exists_pos-Real_of_Irrational-root`. It is stated in more general form than needed:
-  -- in the intended application, `Z ≡ ℤ`, `N ≡ ℕ`, `R ≡ ℝ`, d a = (a + 1)^(deg f),
-  -- `j z a ≡ z / (a + 𝟙)`, f ∈ ℤ[x], `α` is an irrational root of `f`, `ε` is small, `M` is a bound
-  -- on the Lipschitz constant of `f` near `α`, `n` is the degree of the polynomial `f`.
-  pub exists_one-le-pow-mul-dist {ℓ κ μ} :
-      {Z : Type ℓ} ⦃cZ : Coded Z⦄ {N : Type κ} ⦃cN : Coded N⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃metR : PseudoMetricSpace R⦄ {d : N → ℝ} {j : Z → N → R} {f : R → R} {α : R} {ε M : ℝ}
-      (d0 : (a : N) → 𝟙 ≤ d a) (e0 : 𝟘 < ε)
-      (B : (y : R) → y ∈ closed_ball α ε → dist (f α) (f y) ≤ dist α y * M)
-      (L : (z : Z) (a : N) → j z a ∈ closed_ball α ε → 𝟙 ≤ d a * dist (f α) (f (j z a)))
-      → ∃ λ (A : ℝ). 𝟘 < A × ((z : Z) (a : N) → 𝟙 ≤ d a * (dist α (j z a) * A))
-  unfolding Set closed_ball ◌∈ᵖ◌
-  exists_one-le-pow-mul-dist {j} {α} {ε} {M} d0 e0 B L =
-      let me0 : 𝟘 < max (𝟙 / ε) M =
-        (lt-max_iff {a = 𝟙 / ε} {b = M} {c = 𝟘}).1 (or_inl (one-div-pos.1 e0)) in
-      ∣ (max (𝟙 / ε) M, (me0,
-        λ z a.
-          by_em (𝟙 ≤ dist α (j z a) * max (𝟙 / ε) M) (one-le-mul_of_one-le_of_one-le (d0 a)) λ dm1.
-            let this : j z a ∈ closed_ball α ε =
-              (Metric.mem-closed_ball' {x = j z a} {y = α} {ε = ε}).0 (
-                le_trans ((le-div_iff₀ me0).1 (le_of_lt (not-le.0 dm1)))
-                  ((one-div-le me0 e0).1 (le-max_left _ M))) in
-            le_trans (L z a this) (
-              mul-le-mul_of_nonneg_left
-                (le_trans (B (j z a) this)
-                  (mul-le-mul_of_nonneg_left (le-max_right (𝟙 / ε) M) (dist_nonneg {x = α})))
-                (le_trans (zero-le-one {α = ℝ}) (d0 a))))) ∣₁
-
-  pub exists_pos-Real_of_Irrational-root :
-      {α : ℝ} (ha : Irrational α) {f : ℤ [X]} (f0 : f ≢ 𝟘)
-      (fa : Polynomial.eval α (Polynomial.map (algebra_map ℤ ℝ) f) ≡ 𝟘)
-      → ∃ λ (A : ℝ).
-        𝟘 < A
-        × ((a : ℤ) (b : ℕ)
-            → 𝟙 ≤ (ℕ↑ b + 𝟙) ^ Polynomial.nat_degree f * (∣ α - ℤ↑ a / (ℕ↑ b + 𝟙) ∣ * A))
-  exists_pos-Real_of_Irrational-root {α} ha {f} f0 fa =
-      obtain
-        (Metric.exists_closed_ball-inter-eq-singleton_of_IsDiscrete
-          (Set.Finite.is_discrete (Set.to_finite _)) (r fa))
-        λ ζ (z0, U).
-          let am =
-            rw Real.closed_ball-eq-Icc at (Metric.mem-closed_ball_self {x = α} (le_of_lt z0)) in
-          obtain
-            (IsCompact.exists_IsMaxOn IsCompact.icc (Set.Nonempty.fold (∣ (α, am) ∣₁)) (
-              Continuous.continuous_on
-                (Continuous.comp continuous-abs (Polynomial.Continuous-aeval D))))
-            λ xm (_, hM).
-              let M = ∣ Polynomial.eval xm D ∣ in
-              ∥∥₁_map
-                (exists_one-le-pow-mul-dist {j = λ z a. ℤ↑ z / (ℕ↑ a + 𝟙)}
-                  {f = λ y. Polynomial.eval y fR} {α = α} {M = M} d0 z0
-                  (λ y hy.
-                    rw (Real.dist-eq (Polynomial.eval α fR) (Polynomial.eval y fR),
-                        Real.dist-eq α y, mul_comm (∣ α - y ∣) M)
-                      (rw (Real.norm-eq-abs (Polynomial.eval α fR - Polynomial.eval y fR),
-                          Real.norm-eq-abs (α - y))
-                        at
-                        (Convex.norm-image-sub-le_of_norm-deriv-le {C = M}
-                          (λ _ _. Polynomial.differentiable_at fR)
-                          (λ x h.
-                            subst (λ t. ‖ t ‖ ≤ M) (sym (Polynomial.deriv {x = x} fR))
-                              (rw (Real.norm-eq-abs _) (
-                                rw (← Polynomial.coe-aeval-eq-eval x,
-                                    ← Polynomial.coe-aeval-eq-eval xm)
-                                  (IsMaxOn.iff.0 hM x h))))
-                          (Convex.icc _ _) (rw Real.closed_ball-eq-Icc at hy) am)))
-                  λ z a hq.
-                    let e : ℤ↑ {R = ℝ} (↑ℤ suc a) ≡ ℕ↑ a + 𝟙 =
-                      Int.cast-nat_cast (suc a) ∙ Nat.cast-add a 1 ∙ ap (ℕ↑ a +◌) Nat.cast-one in
-                    let q = Polynomial.eval (ℤ↑ z / (ℕ↑ a + 𝟙)) fR in
-                    rw (Real.dist-eq (Polynomial.eval α fR) q, fa, zero-sub q, abs-neg q, ← e)
-                      (one-le-pow-mul-abs-eval-div (Int.nat_cast-succ-pos a) λ hy.
-                        Irrational.ne-rational ha z (↑ℤ suc a) (
-                          sym (Set.mem-singleton_iff.0
-                            (rw U at (Set.mem-inter (rw (← e) at hq) (r hy)))))))
-                λ (A, (hA, hh)). (A, (hA, λ a b. rw Real.dist-eq at (hh a b)))
-    where
-      fR : ℝ [X]
-      fR = Polynomial.map (algebra_map ℤ ℝ) f
-
-      D : ℝ [X]
-      D = Polynomial.derivative· fR
-
-      fR0 : fR ≢ 𝟘
-      fR0 e =
-          Injective.ne (Polynomial.map-Injective (algebra_map ℤ ℝ) (RingHom.Injective-Int _)) f0
-            (e ∙ sym (Polynomial.map-zero _))
-
-      r : {x : ℝ} → Polynomial.eval x fR ≡ 𝟘 → x ∈ ⟦ Multiset.to_finset (Polynomial.roots fR) ⟧
-      r h = Finset.mem-coe.1 (Multiset.mem-to_finset.1
-            ((Polynomial.mem-roots fR0).1 (Polynomial.IsRoot.fold h)))
-
-      d0 : (a : ℕ) → ◌≤◌ {α = ℝ} 𝟙 ((ℕ↑ a + 𝟙) ^ Polynomial.nat_degree f)
-      d0 a = one-le-pow₀ (
-          (le-add_iff_nonneg_left ⦃arrlα = AddGroup.add_right_reflect_le_of_add_right_mono⦄ 𝟙).1
-            (Nat.cast_nonneg a))
-
-  -- **Liouville's Theorem**
-  pub transcendental : {x : ℝ} (lx : Liouville x) → Transcendental ℤ x
-  transcendental {x} lx = Transcendental.fold λ halg.
-      obtain (IsAlgebraic.unfold halg) λ f (f0, ef0).
-        obtain
-          (exists_pos-Real_of_Irrational-root (irrational lx) f0
-            (Polynomial.eval-map-algebra_map f x ∙ ef0))
-          λ A (hA, h).
-            let t : ◌<◌ {α = ℤ} (# 1) (# 2) = omega (nat_arith, int_arith) in
-            let o2 : 𝟙 {α = ℝ} < 𝟙 + 𝟙 =
-              rw (one-add-one-eq-two, ← Int.cast-of_nat 2 ⦃altn = NormNum.at_least_two 0⦄,
-                  ← Int.cast-one {R = ℝ})
-                ((Int.cast-lt ⦃h = NeZero.one⦄).1 t) in
-            obtain (pow_unbounded_of_one-lt A o2) λ r hn.
-              obtain₂ («unfold» lx (r + Polynomial.nat_degree f)) λ a b (b1, (_, a1)).
-                let b0 : 𝟘 < ℤ↑ {R = ℝ} b =
-                  (Int.cast-pos ⦃h = NeZero.one⦄).1 (omega (nat_arith, int_arith)) in
-                let two_le : 𝟙 + 𝟙 ≤ ℤ↑ {R = ℝ} b =
-                  rw (one-add-one-eq-two, ← Int.cast-of_nat 2 ⦃altn = NormNum.at_least_two 0⦄)
-                    ((Int.cast-le ⦃h = NeZero.one⦄).1 (omega (nat_arith, int_arith))) in
-                let c : # 0 ≤ b - # 1 = omega (nat_arith, int_arith) in
-                lt_irrefl (ℤ↑ b ^ Polynomial.nat_degree f * ∣ x - ℤ↑ a / ℤ↑ b ∣) (
-                  lt_of_lt_of_le
-                    ((lt-div_iff₀' hA).1 (
-                      lt_of_le_of_lt
-                        (mul-le-mul_of_nonneg_right
-                          (le_trans (le_of_lt hn)
-                            (pow-le-pow_left₀ (le_trans zero-le-one (le_of_lt o2)) two_le r))
-                          (mul_nonneg (le_of_lt (pow-pos b0 _)) (abs_nonneg _)))
-                        (rw (pow-add {M = ℝ}, mul_assoc {G = ℝ}) at
-                          ((lt-div_iff₀' (pow-pos b0 _)).0 a1))))
-                    (obtain (Int.eq-of_nat_of_zero-le c) λ m e.
-                      let e' : b ≡ ↑ℤ (suc m) = omega (nat_arith, int_arith) in
-                      rw (e', Int.cast-nat_cast {R = ℝ} (suc m), Nat.cast-succ {R = ℝ} m)
-                        ((div-le_iff₀ hA).1 (rw (mul_assoc {G = ℝ}) (h a m)))))
+pub mod Transcendental where
+  pub liouville_number :
+      {m : ℕ} (hm : 2 ≤ m) → Transcendental ℤ (Up.LiouvilleNumber.liouville_number (ℕ↑ m))
+  liouville_number hm = Liouville.transcendental (Liouville.liouville_number hm)

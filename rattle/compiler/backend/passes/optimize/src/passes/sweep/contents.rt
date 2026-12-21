@@ -1,261 +1,214 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a body has in it, so that a pass with nothing to work on isn't run.
+//! Collects what the statements ask of each local's fate, and then decides the fates.
 
-ghost { from Rattle.mir.specs.Bodies use statement_of };
-ghost { from Rattle.mir.specs.Meaning use operand_of, place_of, rvalue_of };
 ghost {
-  from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, NamesOnly, PlaceNames, below
+  from Rattle.mir_optimizer.specs.Locals.Census use
+    AreOrderly, AssignedAs, JoinBelow, Meets, as_list, assigned_again, fate_in, fate_of, is_needed,
+    read_again
 };
-ghost { from RattleLanguage.Proofs.Options use All };
-ghost { from RattleMirOptimizer.Promote.Reads use operands_of };
-ghost { from std.List use map };
+ghost { from Rattle.mir_optimizer.specs.Propagating.Facts use Every };
+ghost { from Rattle.mir_optimizer.types use passes-sweep-usages-Assigned as Assigned };
 
-use mir::{FunctionRef, GenericArg, List, Local, Operand, Place, Projection, Rvalue, Statement};
+use crate::table::Table;
+use mir::Local;
 
 #[derive(Clone, Copy)]
-pub struct Contents {
-    /// A load from storage whose address stays here, or a store to it.
-    pub uses_storage: bool,
-    /// An access to any storage, at an index that is in a local.
-    pub has_index: bool,
-    /// A value may be both put together and taken apart.
-    pub has_parts: bool,
-    /// A branch or an exit.
-    pub has_control: bool,
-    /// A call through a pointer or a table.
-    pub has_late_call: bool,
-    /// An address inside storage whose variant was read.
-    pub lends_tested: bool,
+pub enum Fate {
+    /// No statement that stays reads the local.
+    Dead,
+    Live,
+    /// Its only use is to be copied to this local at once, which is assigned in its place.
+    Joined(Local),
 }
 
-impl Contents {
-    pub const ANY: Contents = Contents {
-        uses_storage: true,
-        has_index: true,
-        has_parts: true,
-        has_control: true,
-        has_late_call: true,
-        lends_tested: true,
-    };
+/// By the statements that are known to stay.
+#[derive(Clone, Copy)]
+pub enum Read {
+    Never,
+    /// Only by a copy, just after it is assigned.
+    ByCopy,
+    Otherwise,
 }
 
-/// It sees the statements in order.
+#[derive(Clone, Copy)]
+pub enum Assigned {
+    Never,
+    /// Once, and the next statement copies it to this local.
+    ThenCopied(Local),
+    Otherwise,
+}
+
+#[derive(Clone, Copy)]
+pub struct Usage {
+    read: Read,
+    assigned: Assigned,
+    /// The start of a list of what is read to assign it, until something reads it.
+    sources: Option<u32>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Source {
+    local: Local,
+    is_copied: bool,
+    rest: Option<u32>,
+}
+
 #[derive(Drop)]
-pub struct Inventory {
-    pub found: Contents,
-    usages: Vec<Usage>,
-    has_storage: bool,
-    /// For each local, which of the marks below it has.
-    marks: Vec<u8>,
-    ghost count: { length marks ≡ length usages },
+pub struct Usages {
+    locals: Table<Usage>,
+    sources: Table<Source>,
+    /// The lists of sources that have turned out to be read.
+    waiting: Table<u32>,
+    ghost orderly: { AreOrderly locals sources waiting },
 }
 
-const BUILT: u8 = 1;
+impl Usages {
+    ghost { from Rattle.mir_optimizer.specs.Locals.Sweeping use Narrows, Solves };
 
-const OPENED: u8 = 2;
-
-const COPIED: u8 = 4;
-
-#[derive(Clone, Copy)]
-enum Usage {
-    Value,
-    Unused,
-    Accessed,
-    /// Its variant was read, so an arm that lends it may never run.
-    Tested,
-    Lent,
-}
-
-impl Inventory {
-    pub fn new(local_count: u32) -> Self
-        ensures { length result.usages ≡ local_count }
+    pub fn new(count: u32) -> Self
+        ensures { length result.locals ≡ count }
     {
-        Inventory {
-            found: Contents {
-                uses_storage: false,
-                has_index: false,
-                has_parts: false,
-                has_control: false,
-                has_late_call: false,
-                lends_tested: false,
-            },
-            usages: vec![Usage::Value; local_count as usize],
-            has_storage: false,
-            marks: vec![0; local_count as usize],
-        }
-    }
-
-    pub fn storage(&mut self, pointer: Local)
-        requires { pointer < length self.old.usages }
-        ensures { length self.new.usages ≡ length self.old.usages }
-    {
-        self.has_storage = true;
-        if let Usage::Value = self.usages[pointer as usize] {
-            self.usages[pointer as usize] = Usage::Unused;
-        }
-    }
-
-    pub fn contents(&self) -> Contents {
-        let is_used = |it: &Usage| matches!(it, Usage::Accessed | Usage::Tested);
-        Contents {
-            uses_storage: self.has_storage && self.usages.iter().any(is_used),
-            has_parts: self.has(BUILT | OPENED)
-                || (self.has(BUILT | COPIED) && self.has(OPENED | COPIED)),
-            ..self.found
-        }
-    }
-
-    fn has(&self, marks: u8) -> bool {
-        self.marks.iter().any(|it| it & marks == marks)
-    }
-
-    #[inline]
-    fn mark(&mut self, local: Local, mark: u8)
-        requires { local < length self.old.usages }
-        ensures { length self.new.usages ≡ length self.old.usages }
-    {
-        self.marks[local as usize] |= mark;
-    }
-
-    /// For an assignment that stays.
-    #[inline]
-    pub fn keep(&mut self, target: Local, rvalue: &Rvalue<'_>)
-        requires target { target < length self.old.usages }
-        requires names {
-            All (IsAllowed (below (length self.old.usages))) (operands_of (rvalue_of rvalue.now))
-        }
-        ensures { length self.new.usages ≡ length self.old.usages }
-    {
-        self.mark_parts(target, rvalue);
-        if self.has_storage {
-            self.lend_to(rvalue);
-        }
-    }
-
-    #[inline]
-    fn mark_parts(&mut self, target: Local, rvalue: &Rvalue<'_>)
-        requires target { target < length self.old.usages }
-        requires names {
-            All (IsAllowed (below (length self.old.usages))) (operands_of (rvalue_of rvalue.now))
-        }
-        ensures { length self.new.usages ≡ length self.old.usages }
-    {
-        match rvalue {
-            Rvalue::Construct(..) => self.mark(target, BUILT),
-            Rvalue::Extract(Operand::Copy(whole), ..) | Rvalue::VariantOf(Operand::Copy(whole)) => {
-                self.mark(*whole, OPENED)
-            }
-            Rvalue::Operand(Operand::Copy(source)) => {
-                self.mark(target, COPIED);
-                self.mark(*source, COPIED);
-            }
-            _ => {}
-        }
-    }
-
-    #[inline]
-    fn lend_to(&mut self, rvalue: &Rvalue<'_>)
-        requires {
-            All (IsAllowed (below (length self.old.usages))) (operands_of (rvalue_of rvalue.now))
-        }
-        ensures { length self.new.usages ≡ length self.old.usages }
-    {
-        match rvalue {
-            Rvalue::Operand(value) | Rvalue::Cast(_, _, value) => self.lend(*value),
-            Rvalue::Construct(_, _, values) => self.lend_each(values.clone()),
-            Rvalue::Intrinsic(_, values) => self.lend_each(values.clone()),
-            Rvalue::AddressOf(place) if !self.is_tested(place.pointer) => self.lend(place.pointer),
-            Rvalue::AddressOf(_) => self.found.lends_tested = true,
-            _ => {}
-        }
-    }
-
-    #[inline]
-    pub fn leaf(&mut self, leaf: &Statement<'_>)
-        requires { NamesOnly (below (length self.old.usages)) (statement_of leaf.now) }
-        ensures { length self.new.usages ≡ length self.old.usages }
-    {
-        match leaf {
-            Statement::Assign(_, Rvalue::Load(place)) => self.access(place, Usage::Accessed),
-            Statement::Assign(_, Rvalue::VariantAt(place)) => self.access(place, Usage::Tested),
-            Statement::Store(place, value) => {
-                self.access(place, Usage::Accessed);
-                self.lend(*value);
-            }
-            Statement::Call(_, callee, arguments) => {
-                self.found.has_late_call |= is_late(callee);
-                self.lend_each(arguments.clone());
-            }
-            Statement::Exit(_) => self.found.has_control = true,
-            _ => {}
-        }
-    }
-
-    fn access(&mut self, place: &Place<'_>, usage: Usage)
-        requires { PlaceNames (below (length self.old.usages)) (place_of place.now) }
-        ensures { length self.new.usages ≡ length self.old.usages }
-    {
-        let Operand::Copy(pointer) = place.pointer else {
-            return;
+        let unused = Usage {
+            read: Read::Never,
+            assigned: Assigned::Never,
+            sources: None,
         };
-        match self.usages[pointer as usize] {
-            Usage::Value => return,
-            Usage::Unused | Usage::Accessed => self.usages[pointer as usize] = usage,
-            Usage::Tested | Usage::Lent => {}
+        Usages {
+            locals: Table::filled(count, unused),
+            sources: Table::with_room(count),
+            waiting: Table::with_room(16),
         }
-        self.found.has_index |= has_index(place);
     }
 
-    fn is_tested(&self, pointer: Operand) -> bool
-        requires { IsAllowed (below (length self.now.usages)) (operand_of pointer) }
+    /// A statement that stays reads the local.
+    #[inline]
+    pub fn need(&mut self, local: Local, is_copied: bool)
+        requires { local < length self.old.locals }
+        ensures narrows { Narrows self.old self.new λ fate. Meets fate local is_copied }
+        ensures count { length self.new.locals ≡ length self.old.locals }
     {
-        let Operand::Copy(local) = pointer else {
-            return false;
+        let usage = self.locals.item(local);
+        wait_for(usage.sources, &mut self.waiting);
+        let needed = Usage {
+            read: read_again(usage.read, is_copied),
+            assigned: usage.assigned,
+            sources: None,
         };
-        matches!(self.usages[local as usize], Usage::Tested)
+        self.locals.put(local, needed);
     }
 
-    fn lend_each(&mut self, mut values: List<'_, Operand>)
-        requires { All (IsAllowed (below (length self.old.usages))) (map operand_of values) }
-        ensures { length self.new.usages ≡ length self.old.usages }
-    {
-        if self.has_storage {
-            'values: while let Some(value) = values.next() {
-                self.lend(value);
-            }
+    /// The statement that reads the local stays if its target is read.
+    #[inline]
+    pub fn need_for(&mut self, target: Local, local: Local, is_copied: bool)
+        requires target { target < length self.old.locals }
+        requires local { local < length self.old.locals }
+        ensures narrows {
+            Narrows self.old self.new
+              λ fate. is_needed (fate target) ≡ true → Meets fate local is_copied
         }
+        ensures count { length self.new.locals ≡ length self.old.locals }
+    {
+        let usage = self.locals.item(target);
+        let Read::Never = usage.read else {
+            return self.need(local, is_copied);
+        };
+        let first = self.sources.push(Source {
+            local,
+            is_copied,
+            rest: usage.sources,
+        });
+        let longer = Usage {
+            read: Read::Never,
+            assigned: usage.assigned,
+            sources: Some(first),
+        };
+        self.locals.put(target, longer);
     }
 
     #[inline]
-    fn lend(&mut self, value: Operand)
-        requires { IsAllowed (below (length self.old.usages)) (operand_of value) }
-        ensures { length self.new.usages ≡ length self.old.usages }
+    pub fn assign(&mut self, local: Local, how: Assigned)
+        requires local { local < length self.old.locals }
+        requires copy {
+            (copy : ℕ) → how ≡ Assigned.ThenCopied copy → copy < length self.old.locals
+        }
+        ensures narrows { Narrows self.old self.new λ fate. AssignedAs how (fate local) }
+        ensures count { length self.new.locals ≡ length self.old.locals }
     {
-        let Operand::Copy(local) = value else {
-            return;
+        let usage = self.locals.item(local);
+        let assigned = Usage {
+            read: usage.read,
+            assigned: assigned_again(usage.assigned, how),
+            sources: usage.sources,
         };
-        match self.usages[local as usize] {
-            Usage::Value => {}
-            _ => self.usages[local as usize] = Usage::Lent,
+        self.locals.put(local, assigned);
+    }
+
+    /// The fewest locals live that the statements allow.
+    pub fn fates(mut self) -> Table<Fate>
+        ensures solves { Solves (fate_in result) self }
+        ensures count { length result ≡ length self.locals }
+        ensures below { Every (JoinBelow (length result)) result }
+    {
+        self.settle();
+        let mut fates = Table::with_room(self.locals.len());
+        for local in 0..self.locals.len() {
+            fates.push(decide(self.locals.item(local)));
+        }
+        fates
+    }
+
+    fn settle(&mut self)
+        ensures narrows { Narrows self.old self.new λ _. ⊤ }
+        ensures count { length self.new.locals ≡ length self.old.locals }
+        ensures done { self.new.waiting ≡ [] }
+    {
+        while let Some(first) = self.waiting.pop() {
+            let source = self.sources.item(first);
+            wait_for(source.rest, &mut self.waiting);
+            self.need(source.local, source.is_copied);
         }
     }
 }
 
-fn has_index(place: &Place<'_>) -> bool {
-    let mut steps = place.projections.clone();
-    while let Some(step) = steps.next() {
-        if matches!(step, Projection::Element(Operand::Copy(_))) {
-            return true;
-        }
+#[inline]
+fn wait_for(list: Option<u32>, waiting: &mut Table<u32>)
+    ensures { waiting.new ≡ waiting.old ++ as_list list }
+{
+    if let Some(first) = list {
+        waiting.push(first);
     }
-    false
 }
 
-fn is_late(callee: &FunctionRef<'_>) -> bool {
-    !matches!(
-        callee,
-        FunctionRef::Function(..) | FunctionRef::Method(GenericArg::Known(_), ..)
-    )
+#[inline]
+fn read_again(before: Read, is_copied: bool) -> Read
+    ensures { result ≡ read_again before is_copied }
+{
+    match before {
+        Read::Otherwise => Read::Otherwise,
+        _ if is_copied => Read::ByCopy,
+        _ => Read::Otherwise,
+    }
+}
+
+#[inline]
+fn assigned_again(before: Assigned, how: Assigned) -> Assigned
+    ensures { result ≡ assigned_again before how }
+{
+    match before {
+        Assigned::Never => how,
+        _ => Assigned::Otherwise,
+    }
+}
+
+#[inline]
+fn decide(usage: Usage) -> Fate
+    ensures { result ≡ fate_of usage.read usage.assigned }
+{
+    match (usage.read, usage.assigned) {
+        (Read::Never, _) => Fate::Dead,
+        (Read::ByCopy, Assigned::ThenCopied(copy)) => Fate::Joined(copy),
+        _ => Fate::Live,
+    }
 }

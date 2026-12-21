@@ -1,105 +1,103 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Pruning, plain accesses, and the optimizer.
+-- A program that is made plain stays closed.
 
 from Prim.Native.Nat use ℕ
-from Rattle.codegen.specs.Closed use IsClosed
-from Rattle.codegen.specs.Lemmas.Closed use correct_is_closed
-from Rattle.codegen.specs.Program use IsBuiltFrom, program_of
-use Rattle.inlined.specs.Lemmas.Closed as optimized
-from Rattle.link.specs.Loading use file_of
-from Rattle.linux.specs.Executable use IsCompiledFrom, IsExecutableOf
-from Rattle.linux.specs.Lemmas.Claim use executable_meets_claim
-from Rattle.one_thread.specs.Lemmas.Closed use stays_closed
-from Rattle.one_thread.specs.Plain use AreMadePlainAndOptimized, WholeChain
-from Rattle.pruned.specs.Lemmas.Theorem use pruned_build, replaced_executable
-from RattleBehavior.Behavior use Source
-from RattleBehavior.Budget use RuntimeConfig
+from Rattle.codegen.specs.Closed use
+    HasFunction, HasHeadOf, IsClosed, arms_names, body_names, generics_of, statement_names
 from RattleDenotation.Program use Program
-from RattleGuarantees.Crates use CrateCode
-from RattleGuarantees.Guarantee use main_call
-from RattleLanguage.Limits use CompilationConfig
-from RattleLanguage.Options use is_some
-from RattleLinux.SystemCalls use linux_calls
-from RattleMirOptimizer.Proofs.BlockIds.Linux use linux_ignores_ids
-from RattleMirOptimizer.Proofs.Lists use in_either, in_left, in_right
-from RattleMirOptimizer.Proofs.Optimized use optimizing_composes, optimizing_needs_no_more
-from RattleOneThread.Proofs.Theorem use making_plain_composes, making_plain_needs_no_more
+from RattleLanguage.Options use bind, is_some
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use
+    Arms, Body, Function, FunctionId, FunctionRef, Statement, Term, Ty, local_types
+from RattleMirOptimizer.Inlined use Functions, with_functions
+from RattleMirOptimizer.Operands use with_body
+from RattleOneThread.Plain use
+    IsMadePlain, PlainArms, PlainBody, PlainFunction, PlainStatement, both_missing, in_arm,
+    in_block, in_cond, in_loop, in_otherwise, in_storage, in_switch, in_witness, keeping,
+    made_plain, no_statements, plain_compare_exchange, plain_fetch, plain_swap, replacing, staying
+from RattleTables.Table use IsIn, Item, function_item
+from native.List use length
 from std.List use List, ◌++◌
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, sym
+from std.Option use Option, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (limits : CompilationConfig) (config : RuntimeConfig) (first plain last : List CrateCode)
-    (main : ℕ) (bytes : List ℕ) (it : AreMadePlainAndOptimized limits first plain last main)
-    (built : IsBuiltFrom limits config last main bytes) where
-  abbrev under : Program → Source
-  under program = record { program = program; main = main_call main; config = config }
+mutual
+  same_statement_names : {count : ℕ} {types : List Ty} {old new : Statement}
+      → PlainStatement count types old new
+      → statement_names new ≡ statement_names old
+  same_statement_names (staying _) = refl
+  same_statement_names (in_storage inner) = same_body_names inner
+  same_statement_names (in_witness _ _) = refl
+  same_statement_names (in_cond first second) =
+      λ i. same_body_names first i ++ same_body_names second i
+  same_statement_names (in_switch arms) = same_arms_names arms
+  same_statement_names (in_block inner) = same_body_names inner
+  same_statement_names (in_loop inner) = same_body_names inner
 
-  last_is_closed : IsClosed (program_of limits plain) → IsClosed (program_of limits last)
-  last_is_closed closed =
-      let changed = it.passes.changed in
-      let shared = it.passes.shared in
-      subst IsClosed (sym it.last_rest) (
-        optimized.stays_closed (changed ++ shared)
-          (λ id. elim (it.passes.others id) [
-            | inl p ↦ inl (in_left id changed shared p)
-            | inr (_, inl p) ↦ inl (in_right id changed shared p)
-            | inr (_, inr p) ↦ inr p
-          ])
-          (λ id listed _. elim (in_either id changed shared listed) [
-            | inl p ↦ ap is_some (it.passes.derived id p).1
-            | inr p ↦ ap is_some (it.passes.still_shared id p).1
-          ])
-          (λ id f listed. it.names id f (in_either id changed shared listed)) closed)
+  same_body_names : {count : ℕ} {types : List Ty} {old new : Body}
+      → PlainBody count types old new
+      → body_names new ≡ body_names old
+  same_body_names no_statements = refl
+  same_body_names (keeping first rest) = λ i. same_statement_names first i ++ same_body_names rest i
+  same_body_names (replacing (plain_swap _ _ _ _ _ _ _ _) rest) = same_body_names rest
+  same_body_names (replacing (plain_fetch _ _ _ _ _ _ _ _ _ _ _ _) rest) = same_body_names rest
+  same_body_names (replacing (plain_compare_exchange _ _ _ _ _ _ _ _ _ _ _) rest) =
+      same_body_names rest
 
-  runs_as_plain :
-      IsClosed (program_of limits plain)
-      → IsExecutableOf (under (program_of limits plain)) (file_of bytes)
-  runs_as_plain closed =
-      replaced_executable _ _ (file_of bytes) refl
-        (λ _ _.
-          optimizing_composes _ (program_of limits plain) (program_of limits last).functions
-            (main_call main) it.passes (λ _. refl) linux_ignores_ids)
-        (λ _ _.
-          optimizing_needs_no_more _ (program_of limits plain) (program_of limits last).functions
-            (main_call main) it.passes (λ _. refl) linux_ignores_ids)
-        (λ _ needed. needed)
-        (subst (λ (p : Program). IsExecutableOf (under p) (file_of bytes)) it.last_rest
-          (built.is_compiled (last_is_closed closed)).is_executable)
+  same_arms_names : {count : ℕ} {types : List Ty} {old new : Arms}
+      → PlainArms count types old new
+      → arms_names new ≡ arms_names old
+  same_arms_names (in_arm first rest) = λ i. same_body_names first i ++ same_arms_names rest i
+  same_arms_names (in_otherwise inner) = same_body_names inner
 
-  compiled :
-      IsClosed (program_of limits first)
-      → IsCompiledFrom config (program_of limits first) main (file_of bytes)
-  compiled closed =
-      let source = program_of limits first in
-      record {
-        is_for_linux = (refl, refl);
-        has_signature = it.has_signature;
-        is_executable =
-            replaced_executable _ _ (file_of bytes) refl
-              (λ _ _.
-                making_plain_composes _ source (program_of limits plain).functions (main_call main)
-                  it.is_plain)
-              (λ _ _.
-                making_plain_needs_no_more _ source (program_of limits plain).functions
-                  (main_call main) it.is_plain)
-              (λ _ needed. needed)
-              (subst (λ (p : Program). IsExecutableOf (under p) (file_of bytes)) it.plain_rest
-                (runs_as_plain (
-                  subst IsClosed (sym it.plain_rest)
-                    (stays_closed source (program_of limits plain).functions it.is_plain closed))));
-      }
+same_look : {A : Type 0} (look : Function → A) {old new : Option Function}
+    → ((f : Function) (more : List Ty) (body : Body)
+        → PlainBody (length (local_types f)) (local_types f ++ more) f.body body
+        → look (with_body f more body) ≡ look f)
+    → PlainFunction old new
+    → bind new (λ f. some (look f)) ≡ bind old λ f. some (look f)
+same_look _ _ both_missing = refl
+same_look _ same (made_plain f more body _ plain) = ap some (same f more body plain)
 
-  pub built_from_first : IsBuiltFrom limits config first main bytes
-  built_from_first = record {
-    meets = λ _ verified.
-        executable_meets_claim verified (file_of bytes)
-          (compiled (correct_is_closed limits linux_calls first verified.typed verified.loads));
-    is_compiled = compiled;
+same_presence : {old new : Option Function} → PlainFunction old new → is_some new ≡ is_some old
+same_presence both_missing = refl
+same_presence (made_plain _ _ _ _ _) = refl
+
+mod _ (source : Program) (functions : Functions) (it : IsMadePlain source functions) where
+  abbrev target : Program
+  target = with_functions source functions
+
+  still_there : (id : FunctionId) → HasFunction source id → HasFunction target id
+  still_there id has = same_presence (it.each id) ∙ has
+
+  same_head : (term : Term) → HasHeadOf source term → HasHeadOf target term
+  same_head (Term.named_term _ _) p = p
+  same_head _ p = p
+
+  same_generics : (item : Item) → generics_of target item ≡ generics_of source item
+  same_generics (function_item id) =
+      same_look (λ (f : Function). f.generics) (λ _ _ _ _. refl) (it.each id)
+  same_generics _ = refl
+
+  pub stays_closed : IsClosed source → IsClosed target
+  stays_closed closed = record {
+    terms = λ item generics term found listed.
+        same_head term (closed.terms item generics term (sym (same_generics item) ∙ found) listed);
+    methods = λ id own entry p q. still_there entry.0 (closed.methods id own entry p q);
+    bodies = λ caller id g arguments found listed.
+        let look = λ (f : Function). body_names f.body in
+        let same =
+          sym (same_look look (λ _ _ _ plain. same_body_names plain) (it.each caller))
+          ∙ ap (λ own. bind own λ f. some (look f)) found in
+        let (f, had, is) = bind_found (source.functions caller) (λ f. some (look f)) same in
+        still_there id (
+          closed.bodies caller id f arguments had (
+            subst (IsIn (FunctionRef.function id arguments))
+              (sym (some-injective (look f) (look g) is)) listed));
+    static_terms = λ item term p q. same_head term (closed.static_terms item term p q);
+    static_functions =
+        λ item entry p q. still_there entry.0 (closed.static_functions item entry p q);
+    static_values = closed.static_values;
   }
-
-pub whole_chain : WholeChain
-whole_chain limits config source pruned plain last main bytes prunes middle built =
-    pruned_build limits config source pruned main bytes prunes
-      (built_from_first limits config pruned plain last main bytes middle built)

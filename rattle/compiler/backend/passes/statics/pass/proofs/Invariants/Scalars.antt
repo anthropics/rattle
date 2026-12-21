@@ -2,38 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Scalars {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.folded.specs.Folded use statics_of
-from Rattle.folded.specs.Listed use AreAmong, IsAmong
+mod Steady {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.static_loads.crate.given {𝓁} as goal
-from Rattle.static_loads.specs.Scalars use AreListed
-from RattleLanguage.Syntax use Static
-from RattleTables.Table use IsIn
-from std.List use List
+from Rattle.static_loads.specs.Scalars use known_in
+from std.Option use none
+from std.Path use ◌≡◌
 
-abbrev pub scalars-add_all : goal.scalars-add_all-given {0}
-scalars-add_all = record {
-  loop-named = λ now. loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
-      (statics : List Static)
-      → AreAmong now.declarations.now statics
-      → AreListed now.found-initial.old statics
-      → AreListed now.found.old statics;
+abbrev pub steady-spares_first : goal.steady-spares_first-given {0}
+steady-spares_first = record {
+  loop-local = λ now.
+      loops.Ranged now.local-initial (λ at. now.local-initial ≤ now.local-end → at ≤ now.local-end)
+        now.local λ local-at. (x : ℕ) → x < local-at → known_in now.steady.now x ≡ none;
 }
 
-abbrev pub scalars-statics : goal.scalars-statics-given {0}
-scalars-statics = record {
-  loop-unit = λ now.
-      loops.Counted now.unit-iterator-initial now.unit-iterator
-        λ unit-index. AreListed now.found (statics_of now.units.now);
-}
-
-abbrev pub scalars-statics_among : goal.scalars-statics_among-given {0}
-scalars-statics_among = record {
-  loop-declaration = λ now.
-      loops.Counted now.declaration-iterator-initial now.declaration-iterator λ declaration-index.
-        (statics : List Static)
-        → ((it : _) → IsIn it now.declarations.now → IsAmong it.now statics)
-        → AreListed now.found statics;
+abbrev pub steady-steady_in : goal.steady-steady_in-given {0}
+steady-steady_in = record {
+  loop-parameter = λ now.
+      loops.Ranged now.parameter-initial
+        (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
+        λ parameter-at. Unit;
+  loop-walk = λ now. Unit;
 }

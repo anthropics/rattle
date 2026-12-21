@@ -1,80 +1,77 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A future whose body mentions its own type. Its name has only its lifetimes and numbers.
-mod Recursion {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Async.Citations {𝓁} use CarriesTypes
-from RattleChecker.Async.Function {𝓁} use IsHidden
-from RattleChecker.Async.Hidden {𝓁} use
-    AsyncDerivation, AsyncFunction, after_parameters, future_name, hidden_arguments,
-    hidden_definition, name_arguments
-from RattleDescriptions.Use {𝓁} use ownership
-from RattleLanguage.Types use Declarations
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, field_names, name_at, only_fixed
-from RattleOwnership.Formula {𝓁} use Definition, ftrue
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use number, number_of
-from RattleOwnership.Name {𝓁} use
-    Name, a_model, arg_0, arg_1, args, datum, datum_of, fixed, region, region_of
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleTyping.Entry {𝓁} use Entry, Subject, givens
-from RattleTyping.Givens {𝓁} use UsesAbout, by_use_about
-from std.List use List
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
+-- The code that a poll runs from each `await`'s label.
+mod Resuming {𝓁} where
+from Prim.Native.Nat use suc, ℕ
+from RattleChecker.Async.Lowering {𝓁} use resume_code, task_code
+from RattleChecker.Function.Bodies use code_after, code_inside
+from RattleChecker.Lowering {𝓁} use code, statement_count, step_code
+from RattleChecker.Steps {𝓁} use
+    Arms, Steps, TaskStep, arm, await, block, branch, branch_on_flag, cut, in_task, loop, next,
+    numbered, opening, otherwise, scope, switch
+from RattleChecker.Tables {𝓁} use Tables
+from RattleDenotation.Coroutine use append
+use RattleLanguage.Syntax as Mir
+from std.List use List, [], ◌++◌, ◌∷◌
 
--- ---- Writing its name, and reading that back
+-- Given the rest of the innermost body, this gives all the code that is left to run.
+abbrev pub Outward : Type 0
+Outward = Mir.Body → Mir.Body
 
-abbrev pub generics_name : List Name → Name
-generics_name = field_names
+abbrev pub out_past : (later : Mir.Body) → Outward → Outward
+out_past later outward part = outward (append part later)
 
-abbrev pub lifetime_generic : Lifetime → Name
-lifetime_generic = region
+abbrev pub out_of_a_block : (later : Mir.Body) → Outward → Outward
+out_of_a_block later outward part = outward (Mir.seq (Mir.block part) later)
 
-abbrev pub number_generic : ℕ → Name
-number_generic n = datum (a_model (number n))
+mod _ (P : Tables) where
+  abbrev pub resumption : TaskStep → (rest : Mir.Body) → Outward → List (ℕ × Mir.Body)
+  resumption (await a _) rest outward = [ (a.state, outward (resume_code P a rest)) ]
+  resumption _ _ _ = []
 
-abbrev pub generic_lifetime : (generics : Name) → ℕ → Lifetime
-generic_lifetime generics i = region_of (name_at generics i)
+  abbrev pub code_past : (rest : Steps) (original : Mir.Body) → Mir.Body
+  code_past rest original = code P rest (code_after 1 original)
 
-abbrev pub generic_number : (generics : Name) → ℕ → ℕ
-generic_number generics i = elim (datum_of (name_at generics i)) [ a_model m ↦ number_of m | _ ↦ 0 ]
+  abbrev mutual
+    -- Each `await`'s state, with its code. There is none in a `scope`.
+    pub resumptions : Steps → (original : Mir.Body) → Outward → List (ℕ × Mir.Body)
+    resumptions (next step rest) original outward =
+        resumptions rest (code_after (statement_count (step_code P step Mir.skip)) original) outward
+    resumptions (numbered _ rest) original outward = resumptions rest original outward
+    resumptions (cut _ rest) original outward = resumptions rest original outward
+    resumptions (in_task step rest) original outward =
+        let later = code_after (statement_count (task_code P step Mir.skip)) original in
+        resumption step (code P rest later) outward ++ resumptions rest later outward
+    resumptions (branch _ on_true on_false _ rest) original outward =
+        let inner = out_past (code_past rest original) outward in
+        (resumptions on_true (code_inside 0 original) inner
+          ++ resumptions on_false (code_inside 1 original) inner)
+        ++ resumptions rest (code_after 1 original) outward
+    resumptions (branch_on_flag _ _ if_set if_clear _ rest) original outward =
+        let inner = out_past (code_past rest original) outward in
+        (resumptions if_set (code_inside 0 original) inner
+          ++ resumptions if_clear (code_inside 1 original) inner)
+        ++ resumptions rest (code_after 1 original) outward
+    resumptions (switch _ _ arms _ rest) original outward =
+        arm_resumptions arms (λ i. code_inside i original)
+          (out_past (code_past rest original) outward)
+        ++ resumptions rest (code_after 1 original) outward
+    resumptions (block body _ rest) original outward =
+        resumptions body (code_inside 0 original) (out_of_a_block (code_past rest original) outward)
+        ++ resumptions rest (code_after 1 original) outward
+    resumptions (scope _ _ _ _ rest) original outward =
+        resumptions rest (code_after 1 original) outward
+    resumptions (opening _ _ _ rest) original outward =
+        resumptions rest (code_after 1 (code_after 2 original)) outward
+    resumptions (loop _ _ body) original outward =
+        let again =
+          Mir.seq (Mir.loop (code P body (code_inside 0 original))) (code_after 1 original) in
+        resumptions body (code_inside 0 original) (out_of_a_block again outward)
+    resumptions _ _ _ = []
 
-abbrev pub named_by_generics : Name → Option Name
-named_by_generics = some
-
-abbrev pub named_by_body : Option Name
-named_by_body = none
-
--- ---- Its definition
-
--- The function is written down with this in the definition's place, since it never looks there.
-abbrev pub not_yet_defined : Declarations → Name → Definition
-not_yet_defined _ _ = record { owned = λ _ _. ftrue; lent = λ _ _ _. ftrue; pinned = none }
-
--- All that the definition reads.
-abbrev pub defining : AsyncFunction → AsyncDerivation × Name
-defining f = (f.derivation, hidden_arguments f)
-
-mod _ (function : Declarations → (generics : Name) → AsyncFunction) where
-  abbrev pub recursive_definition : Declarations → Name → Definition
-  recursive_definition D all =
-      let f = function D (arg_1 (only_fixed all)) in
-      hidden_definition f.derivation D (fixed (args (arg_0 (only_fixed all)) (hidden_arguments f)))
-
-  mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-    pub its_recursive_type : {subject : Subject} (e : Entry subject) (f : AsyncFunction)
-        → defining (function S.declarations (name_arguments f f.generics)) ≡ defining f
-        → UsesAbout (givens e) (future_name f) (ownership f.id recursive_definition)
-        → CarriesTypes f
-        → IsHidden e f
-    its_recursive_type e f same used carries = record {
-      definition = recursive_definition S.declarations;
-      defines = by_use_about (givens e) (future_name f) (ownership f.id recursive_definition) used;
-      is_derived =
-          λ i. hidden_definition (same i).0 S.declarations (fixed (after_parameters f (same i).1));
-      carries = carries;
-    }
+    pub arm_resumptions : Arms → (originals : ℕ → Mir.Body) → Outward → List (ℕ × Mir.Body)
+    arm_resumptions (arm _ body others) originals outward =
+        resumptions body (originals 0) outward
+        ++ arm_resumptions others (λ i. originals (suc i)) outward
+    arm_resumptions (otherwise body) originals outward = resumptions body (originals 0) outward

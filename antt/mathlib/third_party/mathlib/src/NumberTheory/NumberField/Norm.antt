@@ -1,232 +1,347 @@
--- Copyright (c) 2022 Riccardo Brasca. All rights reserved.
+-- Copyright (c) 2024 Fabrizio Barroero. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Riccardo Brasca, Eric Rodriguez
+-- Authors: Fabrizio Barroero
 -- Modified by Anthropic, 2026-12-13
 --
--- # Norm in number fields
+-- # The Product Formula for number fields
 --
--- Given a finite extension of number fields, we define the norm morphism as a function between the
--- rings of integers.
+-- In this file we prove the Product Formula for number fields: for any non-zero element `x` of a
+-- number field `K`, we have ∏ |x|ᵥ=1 where the product runs over the equivalence classes of
+-- absolute values of `K`. The |⬝|ᵥ are normalized as follows:
+-- - for the infinite places, |⬝|ᵥ is the absolute value on `K` induced by the corresponding field
+--   embedding in `ℂ` and the usual absolute value on `ℂ`;
+-- - for the finite places and a non-zero `x`, |x|ᵥ is equal to the norm of the corresponding
+--   maximal ideal of `𝓞 K` raised to the power of the `v`-adic valuation of `x`.
 --
--- ## Main definitions
--- * `RingOfIntegers.norm K` : `Algebra.norm` as a morphism `(𝓞 L) →* (𝓞 K)`.
+-- ## Main Results
 --
--- ## Main results
--- * `RingOfIntegers.dvd-norm` : if L/K is a finite Galois extension of fields, then, for all
---   `x : 𝓞 L` we have that `x ∣ ⟦ algebra_map (𝓞 K) (𝓞 L) ⟧ (⟦ RingOfIntegers.norm ⟧ x)`.
+-- * `FinitePlace.prod-eq-inv-abs-norm`: for any non-zero element `x` of a number field
+--   `K`, the product ∏ |x|ᵥ of the absolute values of `x` associated to the finite places of `K` is
+--   equal to the inverse of the norm of `x`.
+-- * `NumberField.prod-abs-eq-one`: for any non-zero element `x` of a number field `K`, we have
+--   ∏ |x|ᵥ=1, where the product runs over the equivalence classes of absolute values of `K`.
+--
+-- ## Tags
+-- number field, embeddings, places, infinite places, finite places, product formula
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Arithmetic.Rat use has_int_cast, ℚ
-from mathlib.Algebra.Field.Rat use Rat-division_ring
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use non_zero_divisors
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Rat use Rat-comm_ring
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
-from mathlib.Base.Notation use ◌≢◌
+from mathlib.Algebra.Algebra.Operations use Submodule-idem_semiring, Submodule-non_unital_semiring
+from mathlib.Algebra.Algebra.Rat use DivisionRing-to_rat_algebra
+from mathlib.Algebra.Arithmetic.Rat use has_inv, has_mul, ℚ
+from mathlib.Algebra.BigOperators.Finprod use
+    finprod, finprod-comp-equiv, finprod-div_distrib, finprod-eq-one_of_forall_eq-one,
+    finprod-mul_distrib, ∏ᶠ◌
+from mathlib.Algebra.CharZero.Infinite use CharZero-infinite
+from mathlib.Algebra.Field.Rat use Rat-division_ring, Rat-field
+from mathlib.Algebra.FiniteSupport.Defs use HasFiniteMulSupport, HasFiniteMulSupportᵖ
+use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use non_zero_divisors-ne-zero
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀
+use mathlib.Algebra.Notation.Support.Function
+from mathlib.Algebra.Order.Kleene use IdemCommSemiring-to_comm_semiring, IdemSemiring-to_semiring
+from mathlib.Algebra.Order.Ring.Rat use Rat-is_ordered_add_monoid
+from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-lattice, Rat-linear_order, Rat-preorder
+from mathlib.Algebra.Ring.Rat use Rat-char_zero, Rat-comm_ring
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Rat use ℚ_coded
+from mathlib.Base.Real use Real-coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Data.Set.Defs.Set
-from mathlib.FieldTheory.Fixed use AlgEquiv-fintype
-from mathlib.FieldTheory.Galois.Basic use IsGalois
-use mathlib.FieldTheory.Galois.Basic.IsGalois
-from mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure use
-    AlgebraicClosure, AlgebraicClosure-algebra, AlgebraicClosure-coded, AlgebraicClosure-field,
-    AlgebraicClosure-is_alg_closure, AlgebraicClosure-is_scalar_tower
-use mathlib.FieldTheory.IsAlgClosed.Basic.IsAlgClosure
-from mathlib.FieldTheory.Normal.Closure use
-    normal_closure-algebra, normal_closure-is_finite_dimensional,
-    normal_closure-is_scalar_tower_left
-use mathlib.FieldTheory.Normal.Closure.IntermediateField
-from mathlib.FieldTheory.Normal.Defs use Normal
-from mathlib.FieldTheory.Separable use Algebra-IsSeparable-is_algebraic
-use mathlib.FieldTheory.Tower.FiniteDimensional
-from mathlib.Instances.Parts.CommutativeAlgebra use
-    algebra_homs, algebras, coded_types, commutative_algebra, domains, fields,
-    linear_ordered_monoids, monoid_homs, naturals, number_algebras, subobject_classes
-use mathlib.LinearAlgebra.Dimension.Finite.Module
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.NumberTheory.NumberField as Up
 from mathlib.NumberTheory.NumberField.Basic use
-    NumberField, NumberField-ring_of_integers_algebra, NumberField-to_char_zero, RingOfIntegers,
-    RingOfIntegers-algebra, RingOfIntegers-coded, RingOfIntegers-comm_ring, RingOfIntegers-fg,
-    RingOfIntegers-free_int, RingOfIntegers-is_localization_algebra_map, 𝓞◌
+    NumberField, NumberField-to_char_zero, NumberField-to_finite_dimensional,
+    RingOfIntegers-algebra, RingOfIntegers-char_zero, RingOfIntegers-coded,
+    RingOfIntegers-comm_ring, RingOfIntegers-fg, RingOfIntegers-free_int,
+    RingOfIntegers-has_finite_quotients, RingOfIntegers-is_dedekind_domain,
+    RingOfIntegers-is_fraction_ring, RingOfIntegers-nontrivial, 𝓞◌
+use mathlib.NumberTheory.NumberField.Basic.RingOfIntegers
+from mathlib.NumberTheory.NumberField.Completion.FinitePlace use
+    FinitePlace, FinitePlace-coded, FinitePlace-fun_like, FinitePlace-fun_like-coe,
+    FinitePlace-monoid_with_zero_hom_class,
+    NumberField-HeightOneSpectrum-normed_field_valued_adic_completion
+from mathlib.NumberTheory.NumberField.InfinitePlace.Basic use
+    InfinitePlace, InfinitePlace-fintype, InfinitePlace-fun_like-coe
+use mathlib.NumberTheory.NumberField.InfinitePlace.Basic.InfinitePlace
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddMonoid-Fg-to_module_finite_int,
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, CharZero, CommMonoid-to_monoid,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, DivisionRing-to_ring,
-    Field, Field-to_comm_ring, Int-comm_ring, IsScalarTower, IsUnit,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring-to_add_comm_group,
-    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    SubNegZeroMonoid-to_sub_neg_monoid, algebra_map, map-pow, pos_iff_ne-zero, ℤ↑, ∏∈, ◌→*◌, ◌→+*◌
+    AddCommGroup-to_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoid-Fg-to_module_finite_int, AddMonoidWithOne-to_nat_cast, Algebra-id, Algebra-to_module,
+    CharZero, CommGroupWithZero-to_division_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_ring, CommSemiring-to_comm_monoid, CommSemiring-to_comm_monoid_with_zero,
+    CommSemiring-to_semiring, Distrib-to_mul, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
+    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_monoid,
+    DivisionMonoid-to_involutive_inv, DivisionRing-to_div_inv_monoid, DivisionRing-to_rat_cast,
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, Ideal, Int-comm_ring, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsScalarTower-right, Monoid-to_mul_one_class,
+    Monoid-to_npow, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
+    MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class, MonoidWithZeroHom-fun_like,
+    MonoidWithZeroHomClass-to_zero_hom_class, MulOne-to_mul, MulOneClass-to_mul_one,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-non_assoc_semiring,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
+    NonUnitalSemiring-to_semigroup_with_zero, Real-floor_ring, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Ring-to_int_algebra, Ring-to_semiring, RingHom, RingHom-coded,
+    RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_monoid_with_zero_hom_class, Semifield-to_comm_group_with_zero,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupWithZero-to_semigroup,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, Submodule-coded,
+    Submodule-set_like, abs, abs-div, abs-eq-zero, algebra_map, distrib_of_semiring,
+    div-mul_cancel₀, eq-div_of_mul-eq, inv-eq_iff_eq-inv, inv-eq_of_mul-eq-one_left,
+    inv-inv-div-inv, is_domain_of_semifield, map-mul, map-zero, mul-inv_cancel₀,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, pow-zero, semigroup_dvd, zero-div,
+    ℕ↑, ℤ↑, ∏◌, ∣◌∣, ◌→*◌
+from mathlib.Prelude.Analysis use
+    NormedField-to_norm, Real-add_group, Real-field, Real-has_int_cast, Real-has_inv,
+    Real-has_nat_cast, Real-has_one, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order,
+    Real-monoid, Real-partial_order, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, ap, in_eq, in_ex, refl, subst, sym, ℤ, ↥◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set, classical_eq
-from mathlib.RingTheory.IntegralClosure.Algebra.Basic use
-    Algebra-IsIntegral-of_finite, integral_closure
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
-from mathlib.RingTheory.Localization.FractionRing use Rat-is_fraction_ring
-use std.Logic.Iff
+    Coded, El-encodes, El-mere, ap, ap₂, fun_ext, obtain₂, refl, subst, suppose_not, sym, Π_encodes,
+    ℤ, ℤ_coded, ∨_em, ≡_encodes, ≡_mere, 𝟘, 𝟙, ◌*◌, ◌/◌, ◌^◌, ◌⁻¹, ◌∈ᵖ◌, ◌∙◌, ◌∣◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DistribLattice-to_lattice, Set, Set-has_membership, SetLike-has_membership,
+    distrib_lattice_of_linear_order, ｛◌｝ˢ
+from mathlib.RingTheory.DedekindDomain.AdicValuation use HeightOneSpectrum-AdicCompletion-field
+from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
+from mathlib.RingTheory.DedekindDomain.Ideal.Basic use Ideal-unique_factorization_monoid
+from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use HeightOneSpectrum-coded
+from mathlib.RingTheory.Ideal.Operations use
+    Ideal-decidable_eq_associates, Ideal-decidable_irreducible_associates, Ideal-idem_comm_semiring
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+use mathlib.RingTheory.UniqueFactorizationDomain.FactorSet.Associates
+from std.Logic use ◌≢◌
+mod Algebra where
+  pub from mathlib.NumberTheory.NumberField.Norm.Algebra use coe-norm_int
+  pub from mathlib.RingTheory.Norm.Basic.Algebra use norm-eq-zero_iff
+  pub from mathlib.RingTheory.Norm.Defs.Algebra use norm
+pub mod FinitePlace where
+  pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.FinitePlace use
+      HasFiniteMulSupport-int, embedding, equiv_height_one_spectrum,
+      equiv_height_one_spectrum_symm_apply, norm-eq-one_iff_not_mem
+mod HeightOneSpectrum where
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.HeightOneSpectrum use irreducible
+  unfoldable pub from mathlib.RingTheory.DedekindDomain.Factorization.HeightOneSpectrum use
+      max_pow_dividing
+mod Ideal where
+  pub from mathlib.RingTheory.DedekindDomain.Factorization.Ideal use
+      Finite-factors, finprod-HeightOneSpectrum-factorization
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use dvd-span-singleton
+  pub from mathlib.RingTheory.Ideal.Norm.AbsNorm.Ideal use
+      abs_norm, abs_norm-eq-one_iff, abs_norm-span-singleton, abs_norm·
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use one-eq-top
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span
+mod Int where
+  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use abs-eq-nat_abs
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-eq-zero
 
-pub mod Algebra where
-  pub from mathlib.RingTheory.Localization.NormTrace.Algebra use
-      norm-localization, trace-localization
-  pub from mathlib.RingTheory.Norm.Defs.Algebra use norm, norm-algebra_map
-  pub from mathlib.RingTheory.Norm.Transitivity.Algebra use norm-eq-prod_automorphisms, norm-norm
-  pub from mathlib.RingTheory.Trace.Defs.Algebra use trace
-  unfoldable pub from mathlib.Algebra.Algebra.BasicCasts.Algebra use of_subsemiring-cast
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Algebra use cast_subalgebra_hom
+mod Module where
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.Basis.VectorSpace.Module.Free use of_division_ring
 
-  pub mod IsIntegral where
-    pub from mathlib.RingTheory.Norm.Transitivity.Algebra.IsIntegral use norm
+mod MonoidHom where
+  pub from mathlib.Algebra.BigOperators.Finprod.MonoidHom use map-finprod_of_preimage-one
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, comp_apply
 
-  pub mod IsSeparable where
-    pub from mathlib.FieldTheory.Separable.Algebra.IsSeparable use of_integral
+mod Nat where
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-one
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast_ring_hom
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
 
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use mul-prod-erase
-  pub from mathlib.Data.Finset.Erase.Finset use erase
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+pub mod NumberField where
+  pub mod HeightOneSpectrum where
+    pub from mathlib.NumberTheory.NumberField.Completion.FinitePlace.NumberField.HeightOneSpectrum use
+        embedding-mul-abs_norm
 
-mod IsIntegral where
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Basic.IsIntegral use map
-  pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.IsIntegral use prod
+mod Rat where
+  pub from mathlib.Algebra.Arithmetic.Rat use has_int_cast
+  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-eq-zero, cast-inv, cast-mul
+  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-int_cast
+  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-abs
 
-mod IsUnit where
-  pub from mathlib.Algebra.Divisibility.Units.IsUnit use of_dvd-IsUnit
-  pub from mathlib.Algebra.Group.Commute.Units.IsUnit use pow_iff
-  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
+mod Set where
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
 
-pub mod RingOfIntegers where
-  pub from mathlib.NumberTheory.NumberField.Basic.RingOfIntegers use ext, ext_iff, val
-  unfoldable pub from mathlib.NumberTheory.NumberField.Basic.RingOfIntegers use
-      algebra_of_algebra-cast, map_ring_hom, restrict, restrict_monoid_hom
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset
 
-pub mod Algebra where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ (x : 𝓞 K) where
-    pub coe-norm_int : ℤ↑ (⟦ norm ℤ {S = 𝓞 K} ⟧ x) ≡ ⟦ norm ℚ {S = K} ⟧ (RingOfIntegers.val x)
-    unfolding DFunLike.coe
-    coe-norm_int = sym (norm-localization ℤ (non_zero_divisors ℤ) x)
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Pointwise.Submodule use zero-eq-bot
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span-eq-bot
 
-    pub coe-trace_int : ℤ↑ (⟦ trace ℤ (𝓞 K) ⟧ x) ≡ ⟦ trace ℚ K ⟧ (RingOfIntegers.val x)
-    unfolding DFunLike.coe
-    coe-trace_int = sym (trace-localization ℤ (non_zero_divisors ℤ) x)
+pub mod FinitePlace where
+  -- For any non-zero `x` in `𝓞 K`, the product of `w x`, where `w` runs over `FinitePlace K`, is
+  -- equal to the inverse of the absolute value of `Algebra.norm ℤ x`.
+  pub prod-eq-inv-abs-norm_int {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {x : 𝓞 K}
+      (h_x_nezero : x ≢ 𝟘)
+      → ∏ᶠ (λ (w : FinitePlace K). ⟦ w ⟧ (RingOfIntegers.val x))
+        ≡ (∣ ℤ↑ (⟦ Algebra.norm ℤ {S = 𝓞 K} ⟧ x) ∣) ⁻¹
+  unfolding HasFiniteMulSupportᵖ HeightOneSpectrum.max_pow_dividing
+  prod-eq-inv-abs-norm_int {K} {x} h_x_nezero =
+      sym (finprod-comp-equiv (Equiv.symm equiv_height_one_spectrum))
+      ∙ ap finprod (fun_ext λ v. equiv_height_one_spectrum_symm_apply v _)
+      ∙ sym (inv-eq_of_mul-eq-one_left (
+          sym (finprod-mul_distrib hf hg)
+          ∙ finprod-eq-one_of_forall_eq-one
+              λ v. NumberField.HeightOneSpectrum.embedding-mul-abs_norm K ⦃ddR = dd⦄ v h_x_nezero))
+      ∙ ap (λ t. t ⁻¹) (sym hB)
+    where
+      dd : IsDedekindDomain (𝓞 K)
+      dd = RingOfIntegers.is_dedekind_domain K
 
-pub mod RingOfIntegers where
-  mod _ {ℓ κ} {L : Type ℓ} ⦃cL : Coded L⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ where
-    pub norm-norm-IsIntegral : (x : 𝓞 L)
-        → IsIntegral ℤ (
-            ⟦ MonoidHom.comp {M = 𝓞 L}
-                (Algebra.norm K {S = L})
-                (MonoidHom.of_class (algebra_map (𝓞 L) L)) ⟧
-              x)
-    unfolding DFunLike.coe RingOfIntegers Set SetLike.coe Subsemiring.of_class Subsemiring.subtype
-        integral_closure ◌∈ᵖ◌
-    norm-norm-IsIntegral x = Algebra.IsIntegral.norm K x.1
+      hI : Ideal.span ｛ x ｝ˢ ≢ 𝟘
+      hI e =
+          h_x_nezero
+            (Submodule.span-eq-bot.0 (e ∙ Submodule.zero-eq-bot) x (Set.mem-singleton_iff.1 refl))
 
-    -- `Algebra.norm` as a morphism between the rings of integers.
-    unfoldable pub norm : 𝓞 L →* 𝓞 K
-    norm =
-        restrict_monoid_hom
-          (MonoidHom.comp (Algebra.norm K) (MonoidHom.of_class (algebra_map (𝓞 L) L)))
-          norm-norm-IsIntegral
+      φ : Ideal (𝓞 K) →* ℝ
+      φ =
+          MonoidHom.comp (RingHom.to_monoid_hom (Nat.cast_ring_hom ℝ))
+            (MonoidWithZeroHom.to_monoid_hom (Ideal.abs_norm ⦃ddS = dd⦄))
 
-    pub coe-norm : (x : 𝓞 L) → val (⟦ norm ⟧ x) ≡ ⟦ Algebra.norm K {S = L} ⟧ (val x)
-    unfolding Algebra.of_subsemiring-cast DFunLike.coe norm restrict restrict_monoid_hom
-        Subsemiring.subtype
-    coe-norm x = refl
+      φa : (I : Ideal (𝓞 K)) → ⟦ φ ⟧ I ≡ ℕ↑ (Ideal.abs_norm· ⦃ddS = dd⦄ I)
+      φa I = MonoidHom.comp_apply _ _ I ∙ unfold DFunLike.coe in refl
 
-    pub coe-algebra_map-norm : (x : 𝓞 L)
-        → val (⟦ algebra_map (𝓞 K) (𝓞 L) ⟧ (⟦ norm ⟧ x))
-          ≡ ⟦ algebra_map K L ⟧ (⟦ Algebra.norm K {S = L} ⟧ (val x))
-    unfolding DFunLike.coe norm map_ring_hom restrict restrict_monoid_hom Subsemiring.subtype
-    coe-algebra_map-norm x = refl
+      hB :
+          ∣ ℤ↑ {R = ℝ} (⟦ Algebra.norm ℤ {S = 𝓞 K} ⟧ x) ∣
+          ≡ ∏ᶠ λ v. ℕ↑ (
+              Ideal.abs_norm· ⦃ddS = dd⦄
+                (HeightOneSpectrum.max_pow_dividing ⦃ddR = dd⦄ v (Ideal.span ｛ x ｝ˢ)))
+      hB =
+          sym Int.cast-abs
+          ∙ ap ℤ↑ (Int.abs-eq-nat_abs _)
+          ∙ Int.cast-nat_cast _
+          ∙ ap ℕ↑ (
+              sym (Ideal.abs_norm-span-singleton ⦃ddS = dd⦄ ⦃freeS = RingOfIntegers.free_int K⦄ x)
+              ∙ ap (Ideal.abs_norm· ⦃ddS = dd⦄)
+                  (sym (Ideal.finprod-HeightOneSpectrum-factorization ⦃ddR = dd⦄ hI)))
+          ∙ sym (φa _)
+          ∙ MonoidHom.map-finprod_of_preimage-one φ
+              (λ I e.
+                (Ideal.abs_norm-eq-one_iff ⦃ddS = dd⦄).0 (Nat.cast-eq-one.0 (sym (φa I) ∙ e))
+                ∙ sym Ideal.one-eq-top)
+              _
+          ∙ ap finprod (fun_ext λ v. φa _)
 
-    pub algebra_map-norm-algebra_map : (x : 𝓞 K)
-        → ⟦ algebra_map (𝓞 K) K ⟧ (⟦ norm ⟧ (⟦ algebra_map (𝓞 K) (𝓞 L) ⟧ x))
-          ≡ ⟦ Algebra.norm K {S = L} ⟧ (⟦ algebra_map K L ⟧ (⟦ algebra_map (𝓞 K) K ⟧ x))
-    unfolding norm map_ring_hom restrict restrict_monoid_hom
-    algebra_map-norm-algebra_map x = refl
+      hf :
+          HasFiniteMulSupport
+            λ v. ‖ ⟦ embedding {K = K} ⦃ddR = dd⦄ v ⟧ (⟦ algebra_map (𝓞 K) K ⟧ x) ‖
+      hf = Set.Finite.subset (Ideal.Finite-factors ⦃ddR = dd⦄ hI) (
+          Function.mul_support-subset_iff.1 λ v hv.
+            unfold Set ◌∈ᵖ◌ in
+            (Ideal.dvd-span-singleton ⦃ddA = dd⦄).1
+              (suppose_not λ n. hv ((norm-eq-one_iff_not_mem K ⦃ddR = dd⦄ v x).1 n)))
 
-    pub norm-algebra_map : (x : 𝓞 K) → ⟦ norm ⟧ (⟦ algebra_map (𝓞 K) (𝓞 L) ⟧ x) ≡ x ^ finrank K L
-    norm-algebra_map x = ext_iff.1 (
-        rw (Up.Norm.RingOfIntegers.algebra_map-norm-algebra_map,
-          Algebra.norm-algebra_map {S = L} (⟦ algebra_map (𝓞 K) K ⟧ x),
-          map-pow {G = 𝓞 K} {H = K} {F = 𝓞 K →+* K} _))
+      hg : HasFiniteMulSupport λ v. ℕ↑ {R = ℝ} (
+          Ideal.abs_norm· ⦃ddS = dd⦄
+            (HeightOneSpectrum.max_pow_dividing ⦃ddR = dd⦄ v (Ideal.span ｛ x ｝ˢ)))
+      hg = Set.Finite.subset (Ideal.Finite-factors ⦃ddR = dd⦄ hI) (
+          Function.mul_support-subset_iff.1 λ v hv.
+            unfold Set ◌∈ᵖ◌ in
+            (Associates.count-ne-zero_iff_dvd ⦃ufmα = _⦄ hI
+                (HeightOneSpectrum.irreducible ⦃ddR = dd⦄ v)).0
+              λ h. hv (
+                ap ℕ↑ (
+                  ap (Ideal.abs_norm· ⦃ddS = dd⦄)
+                    (ap (λ n. v.as_ideal ^ n) h ∙ pow-zero _ ∙ Ideal.one-eq-top)
+                  ∙ (Ideal.abs_norm-eq-one_iff ⦃ddS = dd⦄).1 refl)
+                ∙ Nat.cast-one))
 
-    -- If L/K is a finite Galois extension of fields, then, for all `x : 𝓞 L` we have that
-    -- `x ∣ ⟦ algebra_map (𝓞 K) (𝓞 L) ⟧ (⟦ norm ⟧ x)`.
-    pub dvd-norm : ⦃fdKL : FiniteDimensional K L⦄ ⦃galKL : IsGalois K L⦄ (x : 𝓞 L)
-        → x ∣ ⟦ algebra_map (𝓞 K) (𝓞 L) ⟧ (⟦ norm ⟧ x)
-    unfolding AlgEquiv.refl Algebra.cast_subalgebra_hom Algebra.of_subsemiring-cast DFunLike.coe
-        Equiv.refl MulEquiv.refl RingEquiv.refl RingOfIntegers algebra_of_algebra-cast Set
-        Set.Unwrapᵖ SetLike.coe Subsemiring.subtype integral_closure ◌∈ᵖ◌ ◌∣ᵖ◌
-    dvd-norm x =
-        let w : 𝓞 L =
-          unfold RingOfIntegers Set Set.Unwrapᵖ Set.wrap in
-          (∏∈ (Finset.erase ⦃dα = classical_eq⦄ Finset.univ (AlgEquiv.refl {R = K} {A₁ = L}))
-              λ σ. ⟦ σ ⟧ (val x),
-            IsIntegral.prod _ λ σ _. IsIntegral.map {R = ℤ} {A = K} σ x.1) in
-        in_ex w (
-          in_eq (ext (
-            coe-algebra_map-norm x
-            ∙ Algebra.norm-eq-prod_automorphisms K (val x)
-            ∙ sym (
-                Finset.mul-prod-erase ⦃dι = classical_eq⦄ Finset.univ (λ σ. ⟦ σ ⟧ (val x))
-                  (Finset.mem-univ (AlgEquiv.refl {R = K} {A₁ = L})))
-            ∙ refl)))
+  -- For any non-zero `x` in `K`, the product of `w x`, where `w` runs over `FinitePlace K`, is
+  -- equal to the inverse of the absolute value of `Algebra.norm ℚ x`.
+  pub prod-eq-inv-abs-norm {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {x : K} (h_x_nezero : x ≢ 𝟘)
+      → ∏ᶠ (λ (w : FinitePlace K). ⟦ w ⟧ x) ≡ ℚ↑ ((∣ ⟦ Algebra.norm ℚ {S = K} ⟧ x ∣) ⁻¹)
+  prod-eq-inv-abs-norm {K} {x} h_x_nezero =
+      obtain₂ (IsFractionRing.div_surjective (𝓞 K) x) λ a b hab.
+        let hb = non_zero_divisors-ne-zero {M₀ = 𝓞 K} hab.0 in
+        let ha : a ≢ 𝟘 = λ e. h_x_nezero (
+          sym hab.1
+          ∙ ap (λ (t : 𝓞 K). ⟦ algebra_map (𝓞 K) K ⟧ t / ⟦ algebra_map (𝓞 K) K ⟧ b) e
+          ∙ ap (λ (t : K). t / ⟦ algebra_map (𝓞 K) K ⟧ b)
+              (map-zero {M = 𝓞 K} {N = K} (algebra_map (𝓞 K) K))
+          ∙ zero-div {G₀ = K} (⟦ algebra_map (𝓞 K) K ⟧ b)) in
+        subst
+          (λ (z : K).
+            ∏ᶠ (λ (w : FinitePlace K). ⟦ w ⟧ z) ≡ ℚ↑ (∣ ⟦ Algebra.norm ℚ {S = K} ⟧ z ∣ ⁻¹))
+          hab.1 (main a b ha hb)
+    where
+      gen : {R : Type 0} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃czR : CharZero R⦄ (p qa qb : ℚ) (na nb : ℤ)
+          → ℤ↑ ⦃icR = Rat.has_int_cast⦄ na ≡ qa
+          → ℤ↑ ⦃icR = Rat.has_int_cast⦄ nb ≡ qb
+          → p * qb ≡ qa
+          → qb ≢ 𝟘
+          → ℚ↑ {R = R} p
+            ≡ ℤ↑ ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄ na
+              / ℤ↑ ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄ nb
+      gen {R} p qa qb na nb ea eb ∨_em hq =
+          eq-div_of_mul-eq {G₀ = R}
+            (λ (e : ℤ↑ ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄ nb ≡ 𝟘).
+              hq (sym eb ∙ (Int.cast-eq-zero {α = ℚ}).1 ((Int.cast-eq-zero {α = R}).0 e)))
+            (ap (λ (t : R). ℚ↑ p * t)
+                (sym (Rat.cast-int_cast {α = R} nb) ∙ ap (λ (t : ℚ). ℚ↑ {R = R} t) eb)
+              ∙ sym (Rat.cast-mul {α = R} p qb)
+              ∙ ap (λ (t : ℚ). ℚ↑ {R = R} t) (∨_em ∙ sym ea)
+              ∙ Rat.cast-int_cast {α = R} na)
 
-    pub IsUnit-norm_of_IsGalois : ⦃fdKL : FiniteDimensional K L⦄ ⦃galKL : IsGalois K L⦄ {x : 𝓞 L}
-        → IsUnit (⟦ norm ⟧ x) ↔ IsUnit x
-    IsUnit-norm_of_IsGalois {x} =
-        (λ hx. IsUnit.of_dvd-IsUnit (dvd-norm x) (IsUnit.map (algebra_map (𝓞 K) (𝓞 L)) hx),
-          IsUnit.map norm)
+      gen2 : (p : ℚ) (u v : ℝ)
+          → Path ℝ (ℚ↑ p) (u / v)
+          → Path ℝ ((∣ u ∣) ⁻¹ / (∣ v ∣) ⁻¹) (ℚ↑ ((∣ p ∣) ⁻¹))
+      gen2 p u v k =
+          (inv-eq_iff_eq-inv {G = ℝ}).0 (inv-inv-div-inv {α = ℝ} (∣ u ∣) (∣ v ∣))
+          ∙ sym (
+              Rat.cast-inv {α = ℝ} (∣ p ∣)
+              ∙ ap (λ (t : ℝ). t ⁻¹)
+                  (Rat.cast-abs {K = ℝ} p ∙ ap (abs {α = ℝ}) k ∙ abs-div {α = ℝ} u v))
 
-  pub norm-norm {ℓ κ μ} :
-      {L : Type ℓ} ⦃cL : Coded L⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ (F : Type μ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃algKF : Algebra K F⦄
-      ⦃fdKF : FiniteDimensional K F⦄ ⦃algFL : Algebra F L⦄ ⦃fdFL : FiniteDimensional F L⦄
-      ⦃stK : IsScalarTower K F L⦄ (x : 𝓞 L)
-      → ⟦ norm {L = F} K ⟧ (⟦ norm {L = L} F ⟧ x) ≡ ⟦ norm {L = L} K ⟧ x
-  norm-norm {L} K F x = ext_iff.1 (
-      rw (coe-norm K (⟦ norm {L = L} F ⟧ x), coe-norm F x, coe-norm,
-        Algebra.norm-norm {R = K} {S = F} {A = L}))
+      key : (a b : 𝓞 K)
+          → b ≢ 𝟘
+          → Path ℝ
+              (ℚ↑ (⟦ Algebra.norm ℚ {S = K} ⟧ (RingOfIntegers.val a / RingOfIntegers.val b)))
+              (ℤ↑ (⟦ Algebra.norm ℤ {S = 𝓞 K} ⟧ a) / ℤ↑ (⟦ Algebra.norm ℤ {S = 𝓞 K} ⟧ b))
+      key a b hb =
+          gen {R = ℝ} _ _ _ _ _ (Algebra.coe-norm_int a) (Algebra.coe-norm_int b)
+            (sym (
+                map-mul {M = K} {N = ℚ} (Algebra.norm ℚ {S = K})
+                  (RingOfIntegers.val a / RingOfIntegers.val b) (RingOfIntegers.val b))
+              ∙ ap (λ (t : K). ⟦ Algebra.norm ℚ {S = K} ⟧ t)
+                  (div-mul_cancel₀ {G₀ = K} (RingOfIntegers.val a)
+                    ((RingOfIntegers.coe-ne-zero_iff {K = K}).1 hb)))
+            λ e. (RingOfIntegers.coe-ne-zero_iff {K = K}).1 hb (
+              (Algebra.norm-eq-zero_iff {R = ℚ} {S = K}
+                  ⦃freeRS = Module.Free.of_division_ring ℚ K⦄).0
+                e)
 
-  pub IsUnit-norm {ℓ κ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄
-      ⦃algKF : Algebra K F⦄ ⦃fdKF : FiniteDimensional K F⦄ ⦃czK : CharZero K⦄ {x : 𝓞 F}
-      → IsUnit (⟦ norm {L = F} K ⟧ x) ↔ IsUnit x
-  IsUnit-norm K {F} {x} =
-      let C = AlgebraicClosure F in
-      let N = IntermediateField.normal_closure K F C in
-      let instance dFL = FiniteDimensional.right K F (↥ N) in
-      let instance sKF = Algebra.IsSeparable.of_integral K F in
-      let instance nKC : Normal K C = IsAlgClosure.normal K C in
-      let instance gKL = IsGalois.normal_closure_of_is_separable K F C in
-      let instance gFL = IsGalois.tower_top_of_IsGalois K F (↥ N) in
-      let hn : finrank F (↥ N) ≢ 0 = pos_iff_ne-zero.0 Module.finrank-pos in
-      let y : 𝓞 (↥ N) = ⟦ algebra_map (𝓞 F) (𝓞 (↥ N)) ⟧ x in
-      let q : ⟦ norm {L = ↥ N} F ⟧ y ≡ x ^ finrank F (↥ N) = norm-algebra_map F x in
-      let p : ⟦ norm {L = ↥ N} K ⟧ y ≡ ⟦ norm {L = F} K ⟧ x ^ finrank F (↥ N) =
-        sym (norm-norm K F y)
-        ∙ ap (λ z. ⟦ norm {L = F} K ⟧ z) q
-        ∙ map-pow (norm K) x (finrank F (↥ N)) in
-      let e0 : IsUnit (⟦ norm {L = F} K ⟧ x) ↔ IsUnit (⟦ norm {L = F} K ⟧ x ^ finrank F (↥ N)) =
-        Iff.symm (IsUnit.pow_iff hn) in
-      let e1 : IsUnit (⟦ norm {L = F} K ⟧ x ^ finrank F (↥ N)) ↔ IsUnit (⟦ norm {L = ↥ N} K ⟧ y) =
-        subst (λ z. IsUnit z ↔ IsUnit (⟦ norm {L = ↥ N} K ⟧ y)) p Iff.rfl in
-      let e2 : IsUnit (⟦ norm {L = ↥ N} K ⟧ y) ↔ IsUnit y = IsUnit-norm_of_IsGalois K in
-      let e3 : IsUnit y ↔ IsUnit (⟦ norm {L = ↥ N} F ⟧ y) = Iff.symm (IsUnit-norm_of_IsGalois F) in
-      let e4 : IsUnit (⟦ norm {L = ↥ N} F ⟧ y) ↔ IsUnit (x ^ finrank F (↥ N)) =
-        subst (λ z. IsUnit (⟦ norm {L = ↥ N} F ⟧ y) ↔ IsUnit z) q Iff.rfl in
-      let e5 : IsUnit (x ^ finrank F (↥ N)) ↔ IsUnit x = IsUnit.pow_iff hn in
-      Iff.trans e0 (Iff.trans e1 (Iff.trans e2 (Iff.trans e3 (Iff.trans e4 e5))))
+      main : (a b : 𝓞 K)
+          → a ≢ 𝟘
+          → b ≢ 𝟘
+          → ∏ᶠ (λ (w : FinitePlace K). ⟦ w ⟧ (RingOfIntegers.val a / RingOfIntegers.val b))
+            ≡ ℚ↑ (∣ ⟦ Algebra.norm ℚ {S = K} ⟧ (RingOfIntegers.val a / RingOfIntegers.val b) ∣ ⁻¹)
+      main a b ha hb =
+          ap (finprod {M = ℝ} {α = FinitePlace K}) (
+            fun_ext λ (w : FinitePlace K).
+              map-div₀ {G₀ = K} {G₀' = ℝ} w (RingOfIntegers.val a) (RingOfIntegers.val b))
+          ∙ finprod-div_distrib {G = ℝ} (HasFiniteMulSupport-int ha) (HasFiniteMulSupport-int hb)
+          ∙ ap₂ (λ (s t : ℝ). s / t) (prod-eq-inv-abs-norm_int ha) (prod-eq-inv-abs-norm_int hb)
+          ∙ gen2 _ _ _ (key a b hb)
 
--- ── rulesets
-pub ruleset simps = (RingOfIntegers.coe-norm)
+pub mod NumberField where
+  -- The Product Formula for the Number Field `K`.
+  pub prod-abs-eq-one {ℓ} :
+      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃nfK : NumberField K⦄ {x : K} (h_x_nezero : x ≢ 𝟘)
+      → ∏ (λ (w : InfinitePlace K). ⟦ w ⟧ x ^ InfinitePlace.mult w)
+          * ∏ᶠ (λ (w : FinitePlace K). ⟦ w ⟧ x)
+        ≡ 𝟙
+  prod-abs-eq-one {K} {x} h_x_nezero =
+      ap₂ ◌*◌ (InfinitePlace.prod-eq-abs-norm x) (FinitePlace.prod-eq-inv-abs-norm h_x_nezero)
+      ∙ ap (ℚ↑ (∣ ⟦ Algebra.norm ℚ {S = K} ⟧ x ∣) *◌)
+          (Rat.cast-inv (∣ ⟦ Algebra.norm ℚ {S = K} ⟧ x ∣))
+      ∙ mul-inv_cancel₀ ne
+    where
+      ne : Path ℝ (ℚ↑ (∣ ⟦ Algebra.norm ℚ {S = K} ⟧ x ∣)) 𝟘 → ⊥
+      ne e = h_x_nezero (
+          (Algebra.norm-eq-zero_iff ⦃freeRS = Module.Free.of_division_ring ℚ K⦄).0
+            (abs-eq-zero.0 (Rat.cast-eq-zero.0 e)))

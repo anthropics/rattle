@@ -1,124 +1,34 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! A function that is passed by name keeps its contract.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.closures.contracts use call-Generics, map-Generics
+from Rattle.closures.crate.needs use
+    call-needs, count-closure-1-FnMut-call_mut-needs, count-needs, map-needs
 
-#![total]
-
-fn apply<F: Fn(u8) -> u8 + Drop>(function: F, x: u8) -> u8
-    requires { F-Fn.pre function x }
-    ensures { F-Fn.post function x result }
-{
-    function(x)
+pub count {𝓁} : count-needs {𝓁}
+count = record {
+  inc-requires = λ _. omega;
+  overflow_add-result = λ known.
+      omega (known.inc.ensures.value.lower.counts, known.inc.ensures.value.lower.keeps, known.end-inc.0);
+  returns = λ known.
+      omega (known.inc.ensures.value.lower.counts, known.inc.ensures.value.lower.keeps, known.end-inc.0);
 }
 
-fn next(x: u8) -> u8
-    requires { x < 255 }
-    ensures { result ≡ x + 1 }
-{
-    x + 1
+pub count-closure-1-FnMut-call_mut {𝓁} : count-closure-1-FnMut-call_mut-needs {𝓁}
+count-closure-1-FnMut-call_mut = record {
+  overflow_add-n = λ known. omega known.requires;
+  returns = λ known. record {
+    lower = record {
+      counts = λ i. (known.end-value i).n.old;
+      keeps = λ i. (known.end-value i).n.new;
+    };
+  };
 }
 
-pub fn eight() -> u8
-    ensures { result ≡ 8 }
-{
-    apply(next, 7)
-}
+pub call {𝓁} : (generics : call-Generics {𝓁}) → call-needs {𝓁} generics
+call _ = record { action-requires = λ known. known.requires }
 
-#[track_caller]
-fn located(x: u8) -> u8
-    ensures { result ≡ x }
-{
-    x
-}
-
-/// The closure passes a location that no clause names.
-pub fn tracked() -> u8
-    ensures { result ≡ 5 }
-{
-    apply(located, 5)
-}
-
-fn update<F: FnOnce(&mut u8, u8)>(function: F, slot: &mut u8)
-    requires { F-FnOnce.pre function (slot, 3) }
-    ensures { F-FnOnce.post function (slot, 3) tt }
-{
-    function(slot, 3)
-}
-
-fn store(slot: &mut u8, value: u8)
-    requires { slot.old < value }
-    ensures { slot.new ≡ value }
-{
-    *slot = value;
-}
-
-pub fn lent() -> u8
-    ensures { result ≡ 3 }
-{
-    let mut slot = 0;
-    update(store, &mut slot);
-    slot
-}
-
-fn with<T, R, F: FnMut(T) -> R + Drop + Unconditional>(mut function: F, value: T) -> R {
-    function(value)
-}
-
-fn discard<T: Drop>(_: T) {}
-
-pub trait Weight {
-    fn weight(&self) -> u8;
-}
-
-impl Weight for bool {
-    fn weight(&self) -> u8 {
-        1
-    }
-}
-
-/// Each of these ends if the function's own bounds do, so there is no goal.
-pub fn by_bounds<T: Drop + Weight>(value: T) {
-    with(T::weight, &value);
-    with(Weight::weight, &true);
-    with(discard, value);
-}
-
-fn small(x: u8)
-    total_if { x < 4 }
-    panics_only_if { 2 < x }
-{}
-
-fn at<F: FnOnce(u8) + Unconditional>(function: F, x: u8)
-    total_if { F-FnOnce.call_once-total_if this-call function x }
-    panics_only_if { F-FnOnce.call_once-allows this-call function x panic }
-{
-    function(x)
-}
-
-pub fn conditional() {
-    at(small, 1)
-}
-
-#[partial]
-fn quiet(x: u8) -> u8
-    spec { λ run. total (λ _ _. no_effects) (λ _ x. 0 < x) run (λ _ x result. result ≡ x) }
-{
-    x
-}
-
-/// A spec's conditions are at every call, and at some.
-#[partial]
-pub fn specified() -> u8
-    ensures { result ≡ 1 }
-{
-    apply(quiet, 1)
-}
-
-fn keep<level m, F: FnOnce<m>(u8) -> u8 + Drop>(_: F) {}
-
-/// The closure's level is below the logic's, and then the function that it names has a level.
-pub fn leveled() {
-    keep::<0, _>(next);
-    with(keep::<0, _>, |x: u8| x);
-}
+pub map {𝓁} : (generics : map-Generics {𝓁}) → map-needs {𝓁} generics
+map _ = record { function-requires = λ known. known.requires known.in-Some.field-0 }

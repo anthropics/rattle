@@ -1,124 +1,126 @@
+//===----------------------------------------------------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
 // Modified by Anthropic, 2026-12-14
 
-use crate::fs::File;
-use crate::fs::control::to_offset;
-use crate::io::{self, Errno, Error, message};
+//! Hard and symbolic links.
+
+use crate::env;
+use crate::fs::extended::{self, AT_SYMLINK_NOFOLLOW};
+use crate::fs::file::AT_FDCWD;
+use crate::fs::status::STATUS_BYTES;
+use crate::fs::system::{PATH_BYTES, USUAL_PATH_BYTES, start_of, to_string, to_unit};
+use crate::fs::{AsPath, Metadata, metadata};
+use crate::ffi::{OsString, RefOsStr};
+use crate::io::{self, Error, ErrorKind};
+use crate::os::fd::checked;
 use crate::os::linux;
+use crate::path::{PathBuf, RefPath};
+use crate::vec::Vec;
 
-const INTERRUPTED: u16 = 4;
-const INVALID_ARGUMENT: Errno = Errno(22);
+/// Linux's own limit for one path.
+const MAX_LINKS: u32 = 40;
+const TOO_MANY_LINKS: i32 = 40;
 
-/// These leave the file's position where it is.
-pub trait FileExt {
-    #[unconfined]
-    fn read_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<usize>;
-
-    #[unconfined]
-    fn write_at(&self, bytes: &[u8], offset: u64) -> io::Result<usize>;
-
-    /// Panics if `read_at` claims more bytes than there is room for.
-    #[partial]
-    #[unconfined]
-    fn read_exact_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<()> {
-        let (mut rest, mut offset) = (buffer, offset);
-        while rest.len() > 0 {
-            match self.read_at(rest, offset) {
-                Ok(0) => return Err(Error::with_message(message!(UnexpectedEof, "failed to fill whole buffer"))),
-                Ok(count) if count <= rest.len() => {
-                    rest = rest.split_at_mut(count).1;
-                    offset = after(offset, count);
-                }
-                Ok(_) => abort(),
-                Err(error) => error.unless_interrupted()?,
-            }
-        }
-        Ok(())
-    }
-
-    #[unconfined]
-    fn write_all_at(&self, bytes: &[u8], offset: u64) -> io::Result<()>;
-}
-
-/// Linux refuses an offset long before this saturates.
-fn after(offset: u64, count: usize) -> u64 {
-    offset.saturating_add(u64::try_from(count).unwrap_or(u64::MAX))
-}
-
-impl FileExt for File {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
-        read_at(self.descriptor(), buffer, offset)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_exact_at(&self, buffer: &mut [u8], offset: u64) -> io::Result<()> {
-        let (mut rest, mut offset) = (buffer, offset);
-        while rest.len() > 0 {
-            match read_at(self.descriptor(), rest, offset) {
-                Ok(0) => return Err(Error::with_message(message!(UnexpectedEof, "failed to fill whole buffer"))),
-                Ok(count) => {
-                    rest = rest.split_at_mut(count).1;
-                    offset = after(offset, count);
-                }
-                Err(error) => error.unless_interrupted()?,
-            }
-        }
-        Ok(())
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write_at(&self, bytes: &[u8], offset: u64) -> io::Result<usize> {
-        io::described(write_at(self.descriptor(), bytes, offset))
-    }
-
-    #[partial]
-    #[unconfined]
-    fn write_all_at(&self, bytes: &[u8], offset: u64) -> io::Result<()>
-        panics_only_if { ⊥ }
-    {
-        let (mut rest, mut offset) = (bytes, offset);
-        while rest.len() > 0 {
-            match write_at(self.descriptor(), rest, offset) {
-                Ok(0) => return Err(Error::with_message(message!(WriteZero, "failed to write whole buffer"))),
-                Ok(count) => {
-                    rest = rest.split_at(count).1;
-                    // If this saturates, Linux refuses the next write.
-                    offset = offset.saturating_add(count as u64);
-                }
-                Err(Errno(INTERRUPTED)) => {}
-                Err(errno) => return Err(Error::from_errno(errno)),
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Fills the start of the buffer, and returns how many bytes that was.
 #[partial]
 #[never_panics]
 #[unconfined]
-fn read_at(file: u32, buffer: &mut [u8], offset: u64) -> io::Result<usize>
-    ensures same_length { length buffer.new ≡ length buffer.old }
-    ensures at_most { (count : ℕ) → result ≡ Ok count → count ≤ length buffer.old }
-{
-    io::described(io::decode(linux::pread64(file, buffer, to_offset(offset)?)))
+pub fn hard_link<P: AsPath + Drop, Q: AsPath + Drop>(original: P, link: Q) -> io::Result<()> {
+    let (original, link) = (to_string(original)?, to_string(link)?);
+    to_unit(linux::linkat(AT_FDCWD, original.as_slice(), AT_FDCWD, link.as_slice(), 0))
 }
 
-/// Writes the start of the bytes, and returns how many that was.
 #[partial]
+#[never_panics]
 #[unconfined]
-fn write_at(file: u32, bytes: &[u8], offset: u64) -> Result<usize, Errno>
-    ensures { (count : ℕ) → result ≡ Ok count → count ≤ length bytes.now }
-    panics_only_if { ⊥ }
-{
-    let Ok(offset) = usize::try_from(offset) else {
-        return Err(INVALID_ARGUMENT);
-    };
-    io::decode(linux::pwrite64(file, bytes, offset))
+pub fn symlink<P: AsPath + Drop, Q: AsPath + Drop>(original: P, link: Q) -> io::Result<()> {
+    let (original, link) = (to_string(original)?, to_string(link)?);
+    to_unit(linux::symlink(original.as_slice(), link.as_slice()))
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn read_link<P: AsPath + Drop>(path: P) -> io::Result<PathBuf> {
+    let (path, mut usual) = (to_string(path)?, [0; USUAL_PATH_BYTES as usize]);
+    let count = checked(linux::readlink(path.as_slice(), &mut usual, USUAL_PATH_BYTES))?;
+    if count < usual.len() {
+        return Ok(PathBuf::from(RefOsStr::from_bytes(usual.split_at(count).0)));
+    }
+
+    // Linux cuts a target that doesn't fit.
+    let mut longest = [0; PATH_BYTES as usize];
+    let count = checked(linux::readlink(path.as_slice(), &mut longest, PATH_BYTES))?;
+    Ok(PathBuf::from(RefOsStr::from_bytes(start_of(&longest, count))))
+}
+
+/// Like `metadata`, but it describes a symbolic link itself.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn symlink_metadata<P: AsPath + Drop>(path: P) -> io::Result<Metadata> {
+    let path = to_string(path)?;
+    if let Some(answer) = extended::status(AT_FDCWD, path.as_slice(), AT_SYMLINK_NOFOLLOW) {
+        return extended::described(answer);
+    }
+    let mut status = [0; STATUS_BYTES];
+    to_unit(linux::lstat(path.as_slice(), &mut status))?;
+    Ok(Metadata::of(&status))
+}
+
+/// A broken symbolic link doesn't exist.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn exists<P: AsPath + Drop>(path: P) -> io::Result<bool> {
+    match metadata(path.as_ref()) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// An absolute path to the same file, with no `..` or symbolic link.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn canonicalize<P: AsPath + Drop>(path: P) -> io::Result<PathBuf> {
+    // Components don't show that `file/` or `file/..` is an error.
+    let path = path.as_ref();
+    metadata(path)?;
+
+    let mut resolved = if path.is_absolute() { PathBuf::new() } else { env::current_dir()? };
+    let (mut pending, mut links) = (Vec::new(), 0);
+    push_reversed(&mut pending, path);
+
+    while let Some(name) = pending.pop() {
+        if name.as_os_str().as_bytes() == "..".as_bytes() {
+            resolved.pop();
+            continue;
+        }
+        resolved.push(name);
+        if symlink_metadata(&resolved)?.is_symlink() {
+            if links >= MAX_LINKS {
+                return Err(Error::from_raw_os_error(TOO_MANY_LINKS));
+            }
+            links += 1;
+            push_reversed(&mut pending, read_link(&resolved)?.as_path());
+            resolved.pop();
+        }
+    }
+    Ok(resolved)
+}
+
+#[partial]
+#[never_panics]
+fn push_reversed(pending: &mut Vec<OsString>, path: RefPath<'_>) {
+    for name in path.iter().rev() {
+        if name.as_bytes() != ".".as_bytes() {
+            pending.push(name.to_os_string());
+        }
+    }
 }

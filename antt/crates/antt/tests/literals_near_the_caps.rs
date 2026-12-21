@@ -1,77 +1,59 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Native literals whose texts are about as long as a display's cap, in refusals, in goals, two in one term, and strings. With debug assertions antt
-//! holds a copy's layout against the plain printer's text, and each hover against a second print of it that has no cap. So it is enough here that nothing is caught.
-use antt_elab::session::{CheckOptions, check_file_with};
-use antt_terms::native::NativeRegistry;
+//! A system, or a composition's tubes, can have more parts than fit in sixteen bits. The kernel
+//! keeps such parts in one run (`Terms::args`), and a length or an index that wrapped anywhere on
+//! the way would show it only the first few: what it admitted would not be the term that was
+//! written. Each program here is wrong in ONE part, and is well typed if the run is read as its
+//! length modulo 2¹⁶. Its honest twin is not refused for that part. The texts are made here, at half
+//! a megabyte each, and not kept as fixtures.
 
+/// The kind of the error with which the core text `src` is refused, or "admitted".
+fn refused_with(src: String) -> String {
+    antt_terms::with_large_stack(move |stack| {
+        let mut session = antt_elab::session::kernel::core_session(stack);
+        match session.load(&src) {
+            Ok(_) => String::from("admitted"),
+            Err(e) => e.kind.name(),
+        }
+    })
+}
+
+/// A system of 2¹⁵ + 1 clauses is a run of 2¹⁶ + 2 parts, which wraps to its first clause. The
+/// second clause holds a type where an element is due.
 #[test]
-fn the_prints_of_a_literal_agree_at_every_cap() {
-    antt_terms::with_large_stack(|stack| {
-        let natives = NativeRegistry::new(antt_native::ALL)
-            .select("nat,char,string")
-            .expect("three extensions");
-        let nat = "from Prim.Native.Nat use ℕ, suc, ◌^◌\n\n";
-        let string = "from Prim.Native.String use String\n\n";
-        let mut texts: Vec<(String, String)> = Vec::new();
-        // (`suc (10 ^ k)` has k + 1 digits; the longest text that stands in a message's quotation has 4,046 bytes, in a goal's text 65,486)
-        for k in [
-            3990, 4000, 4020, 4030, 4034, 4036, 4038, 4040, 4042, 4044, 4045, 4046, 4047, 4090,
-            4096, 5000, 30000, 65470, 65480, 65490, 70000, 100000,
-        ] {
-            let n = format!("suc (10 ^ {k})");
-            texts.push((
-                format!("refusal {k}"),
-                format!("{nat}x : Id ℕ ({n}) 7\nx = refl\n"),
-            ));
-            texts.push((
-                format!("goal {k}"),
-                format!("{nat}g : Id ℕ ({n}) 7\ng = ?a\n"),
-            ));
-            texts.push((
-                format!("two {k}"),
-                format!("{nat}x : (P : ℕ → Type 0) → P ({n}) → P (suc ({n}))\nx P p = p\n"),
-            ));
-        }
-        for k in [1500, 2000, 2015, 2020, 2030, 4000, 32700, 32735, 32740] {
-            let ty = format!("(f : ℕ → ℕ → ℕ) → Id ℕ (f (suc (10 ^ {k})) (suc (10 ^ {k}))) 7");
-            texts.push((format!("pair {k}"), format!("{nat}g : {ty}\ng f = ?a\n")));
-            texts.push((
-                format!("pair refused {k}"),
-                format!("{nat}g : {ty}\ng f = refl\n"),
-            ));
-        }
-        for n in [
-            4030, 4036, 4040, 4044, 4046, 4050, 5000, 65470, 65480, 65486, 65490, 70000,
-        ] {
-            let ty = format!("Id String \"{}\" \"b\"", "a".repeat(n));
-            texts.push((
-                format!("string {n}"),
-                format!("{string}x : {ty}\nx = refl\n"),
-            ));
-            texts.push((
-                format!("string goal {n}"),
-                format!("{string}g : {ty}\ng = ?a\n"),
-            ));
-        }
-        for (name, text) in &texts {
-            let mut options = CheckOptions::on(stack);
-            options.natives = natives;
-            options.allow_holes = true;
-            options.record_info = true;
-            let checked = check_file_with(text, options);
-            assert!(checked.stopped.is_none(), "{name}: stopped");
-            let caught = checked.all_caught();
-            let first = caught
-                .first()
-                .map(|(_, c)| format!("{c:?}"))
-                .unwrap_or_default();
-            assert!(
-                caught.is_empty(),
-                "{name}: {}",
-                first.chars().take(400).collect::<String>()
-            );
-        }
-    });
+fn the_second_of_32_769_clauses_is_checked() {
+    let clauses = |second: &str| {
+        let mut s = format!("i = 0 ↦ x | i = 0 ↦ {second}");
+        s.push_str(&" | i = 0 ↦ x".repeat((1 << 15) - 1));
+        s
+    };
+    let text = |second: &str| {
+        format!(
+            "t : (A : Type 0) (x : A) (i : 𝕀) → [ i = 0 ] → A\n\
+             t = λ A x (i : 𝕀). λ [ i = 0 ]. [ {} ]\n",
+            clauses(second)
+        )
+    };
+    assert_eq!(refused_with(text("A")), "TypeMismatch");
+    assert_ne!(refused_with(text("x")), "TypeMismatch", "the honest twin");
+}
+
+/// A composition's run is four parts and two for each tube. With 2¹⁵ tubes it wraps to the four: a
+/// composition with no tube. The first tube differs from the cap.
+#[test]
+fn the_first_of_32_768_tubes_is_checked() {
+    let text = |first: &str| {
+        format!(
+            "t : (A : Type 0) (x y : A) (i : 𝕀) → A\n\
+             t = λ A x y (i : 𝕀). hcom 0 1 A [ i = 0 ↦ j. {first}{} ] x\n",
+            " | i = 0 ↦ j. x".repeat((1 << 15) - 1)
+        )
+    };
+    assert_eq!(refused_with(text("y")), "BoundaryMismatch");
+    assert_ne!(
+        refused_with(text("x")),
+        "BoundaryMismatch",
+        "the honest twin"
+    );
 }

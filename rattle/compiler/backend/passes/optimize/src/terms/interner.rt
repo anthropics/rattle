@@ -1,153 +1,147 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Gives each closed term one number.
+//! What kind of type a term is, and which witness a table holds.
 
+ghost { from Rattle.mir.specs.Meaning use ty_of };
 ghost {
   from Rattle.mir_optimizer.specs.Terms use
-    AreBelow, Explains, HasArguments, IsHead, IsInOrder, MapsBelow, Means
+    HasOutline, IsTrueIn, IsTypeBelow, KeepsItems, Knows, Learns, count_of
 };
-ghost { from Rattle.mir_optimizer.types use terms-node-Node as Node };
-ghost { from RattleDenotation.Context use Context };
+ghost { from Rattle.mir_optimizer.types use terms-fact-Fact as Fact };
+ghost { from RattleDenotation.Context use concrete };
+ghost { from RattleLanguage.Syntax use TypeDefinition as Definition };
+ghost { from RattleLanguage.Types use Concrete, maybe_uninit_of, simd_of };
 ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from native.List use get_elem? as slice_get };
+ghost { from RattleLemmas.Tests use IsFalse, IsTrue };
+ghost { from RattleMirOptimizer.Propagate use IsArray as IsArrayOf, IsVector };
+ghost { from RattlePlans.Plan use IsArray };
+ghost { from std.Option use none, some };
 
-use super::TermId;
-use super::node::{Head, Node, hash_of, mix};
-use crate::table::{at, next_index};
-use std::collections::HashMap;
-use std::marker::Model;
+use super::evaluate::first_of;
+use super::fields::{definition, named_term};
+use super::{Head, TermId, Terms};
+use crate::passes::common::is_same_type;
+use crate::table::try_u32;
+use mir::Ty;
 
-#[derive(Drop)]
-pub struct Interner {
-    nodes: Vec<Node>,
-    by_hash: HashMap<u64, TermId>,
-    ghost invariant: { MapsBelow (length nodes) by_hash },
-}
-
-impl Model for Interner {
-    ghost Value = { List Node };
-
-    ghost Interner = {
-        λ nodes by_hash. nodes
-    };
-}
-
-impl Interner {
-    pub fn new() -> Self
-        ensures { IsInOrder result }
-    {
-        Interner {
-            nodes: Vec::new(),
-            by_hash: HashMap::new(),
-        }
+/// Whether the type is anything but an array, or a struct or an enum that has all its fields'
+/// values, as `char` doesn't.
+pub fn is_restricted(terms: &Terms<'_>, ty: Ty) -> bool
+    requires { IsTypeBelow (count_of terms.now) ty }
+    ensures {
+        Knows terms.now
+          λ c. IsFalse result → (it : Definition) × HasOutline c ty it × (it.repr.valid ≡ none)
     }
-
-    pub fn len(&self) -> usize
-        ensures { result ≡ length self.now }
-    {
-        self.nodes.len()
-    }
-
-    #[inline]
-    pub fn get(&self, term: TermId) -> &Node
-        requires { term < length self.now }
-        ensures { slice_get self.now term ≡ Some result.now }
-    {
-        at(self.nodes.as_slice(), term as usize)
-    }
-
-    #[inline]
-    pub fn find(&self, hash: u64) -> Option<TermId>
-        ensures { IfSome result λ term. term < length self.now }
-    {
-        let term = self.by_hash.get(&hash)?;
-        Some(*term)
-    }
-
-    pub fn intern(&mut self, head: Head, arguments: &[TermId]) -> TermId
-        requires head { IsHead head }
-        requires arguments { AreBelow (length self.old) arguments.now }
-        requires count { HasArguments head (length arguments.now) }
-        ensures grows { length self.old ≤ length self.new }
-        ensures has { result < length self.new }
-        ensures in_order { IsInOrder self.old → IsInOrder self.new }
-        ensures means {
-            (c : Context)
-            → Explains c self.new
-            → Explains c self.old × Means c result head arguments.now
-        }
-    {
-        let (hash, depth) = self.measure(head, arguments);
-        if let Some(term) = self.find_same(hash, head, arguments) {
-            return term;
-        }
-        self.add(Node {
-            head,
-            arguments: arguments.to_vec(),
-            hash,
-            depth,
-        })
-    }
-
-    fn measure(&self, head: Head, arguments: &[TermId]) -> (u64, u32)
-        requires head { IsHead head }
-        requires arguments { AreBelow (length self.now) arguments.now }
-    {
-        let (mut hash, mut depth) = (hash_of(head), 0);
-        for argument in arguments {
-            let node = self.get(*argument);
-            hash = mix(hash, node.hash);
-            depth = node.depth.saturating_add(1).max(depth);
-        }
-        (hash, depth)
-    }
-
-    /// Terms with the same hash take the keys that follow it, so each term has one number.
-    fn find_same(&self, hash: u64, head: Head, arguments: &[TermId]) -> Option<TermId>
-        ensures has { IfSome result λ term. term < length self.now }
-        ensures means {
-            IfSome result
-              λ term. (c : Context) → Explains c self.now → Means c term head arguments.now
-        }
-    {
-        let mut key = hash;
-        loop {
-            let term = self.find(key)?;
-            if is_same(self.get(term), head, arguments) {
-                return Some(term);
-            }
-            key = key.wrapping_add(1);
-        }
-    }
-
-    fn free_key(&self, hash: u64) -> u64 {
-        let mut key = hash;
-        while self.find(key).is_some() {
-            key = key.wrapping_add(1);
-        }
-        key
-    }
-
-    fn add(&mut self, node: Node) -> TermId
-        requires head { IsHead node.head }
-        requires arguments { AreBelow (length self.old) node.arguments }
-        requires count { HasArguments node.head (length node.arguments) }
-        ensures term { result ≡ length self.old }
-        ensures nodes { self.new ≡ self.old ++ [ node ] }
-        ensures in_order { IsInOrder self.old → IsInOrder self.new }
-    {
-        let term = next_index(self.nodes.len());
-        let key = self.free_key(node.hash);
-        self.by_hash.insert(key, term);
-        self.nodes.push(node);
-        term
-    }
-}
-
-fn is_same(node: &Node, head: Head, arguments: &[TermId]) -> bool
-    ensures { IsTrue result → (node.now.head ≡ head) × (node.now.arguments ≡ arguments.now) }
 {
-    (node.head == head) & (node.arguments.as_slice() == arguments)
+    if let Some(_count) = array_length(terms, ty) {
+        return false;
+    }
+    match definition(terms, ty) {
+        Some(found) => found.repr.valid.is_some(),
+        None => true,
+    }
+}
+
+pub fn array_length(terms: &Terms<'_>, ty: Ty) -> Option<u32>
+    requires { IsTypeBelow (count_of terms.now) ty }
+    ensures { Knows terms.now λ c. IfSome result (IsArray c (ty_of ty)) }
+{
+    let term = named_term(terms, ty)?;
+    match terms.head(term) {
+        Head::Array(count) => try_u32(count as usize),
+        _ => None,
+    }
+}
+
+/// What a `MaybeUninit` holds.
+pub fn inside_uninit(terms: &Terms<'_>, ty: Ty) -> Option<Ty>
+    requires { IsTypeBelow (count_of terms.now) ty }
+    ensures has { IfSome result (IsTypeBelow (count_of terms.now)) }
+    ensures inside {
+        Knows terms.now λ c. IfSome result λ it. (own : Concrete)
+          → concrete c (ty_of it) ≡ some own
+          → concrete c (ty_of ty) ≡ some (maybe_uninit_of own)
+    }
+{
+    let term = named_term(terms, ty)?;
+    let (head, arguments) = terms.unpack(term);
+    match head {
+        Head::MaybeUninit => Some(terms.to_ty(first_of(&arguments))),
+        _ => None,
+    }
+}
+
+/// The length of `array`, if its elements have this type.
+pub fn length_of(terms: &Terms<'_>, array: Ty, element: Ty) -> Option<u32>
+    requires { IsTypeBelow (count_of terms.now) array }
+    ensures { Knows terms.now λ c. IfSome result (IsArrayOf c (ty_of array) (ty_of element)) }
+{
+    let count = array_length(terms, array)?;
+    let own = terms.element(array)?;
+    if is_same_type(own, element) {
+        Some(count)
+    } else {
+        None
+    }
+}
+
+pub fn is_maybe_uninit(terms: &Terms<'_>, ty: Ty) -> bool
+    requires { IsTypeBelow (count_of terms.now) ty }
+    ensures {
+        Knows terms.now λ c.
+          IsTrue result
+          → (inner : Concrete) × (concrete c (ty_of ty) ≡ some (maybe_uninit_of inner))
+    }
+{
+    let Some(term) = named_term(terms, ty) else {
+        return false;
+    };
+    match terms.head(term) {
+        Head::MaybeUninit => true,
+        _ => false,
+    }
+}
+
+pub fn is_vector(terms: &Terms<'_>, ty: Ty) -> bool
+    requires { IsTypeBelow (count_of terms.now) ty }
+    ensures {
+        Knows terms.now λ c.
+          IsTrue result
+          → (lane : Concrete) × (count : ℕ) × (concrete c (ty_of ty) ≡ some (simd_of lane count))
+    }
+{
+    let Some(term) = named_term(terms, ty) else {
+        return false;
+    };
+    match terms.head(term) {
+        Head::Simd(_) => true,
+        _ => false,
+    }
+}
+
+/// The type of a vector's lanes, and how many it has.
+pub fn lanes_of(terms: &Terms<'_>, ty: Ty) -> Option<(Ty, u32)>
+    requires { IsTypeBelow (count_of terms.now) ty }
+    ensures { Knows terms.now λ c. IfSome result λ it. IsVector c (ty_of ty) (ty_of it.0) it.1 }
+{
+    let term = named_term(terms, ty)?;
+    let Head::Simd(count) = terms.head(term) else {
+        return None;
+    };
+    Some((terms.element(ty)?, count))
+}
+
+/// The witness that a table of this one has at the position.
+pub fn part_of_table(terms: &mut Terms<'_>, witness: TermId, position: u32) -> Option<TermId>
+    requires { witness < count_of terms.old }
+    ensures learns {
+        Learns terms.old terms.new
+          λ c. IsTrueIn c (Fact.Part witness position c.declarations.limits.max_type_depth result)
+    }
+    ensures items { KeepsItems terms.old terms.new }
+    ensures has { IfSome result λ term. term < count_of terms.new }
+{
+    let depth = terms.max_type_depth();
+    terms.part(witness, position, depth)
 }

@@ -1,7 +1,8 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/extension-types.md §12, the rule of `out_s`: `Γ ⊢ t ⇒ A [φ ↦ u]`.
+-- `out_s` takes an element of a subtype (docs/kernel/cubical.md, "The judgmental layer: partial elements, subtypes,
+-- splits"). `a` is an element of a variable type.
 
-bad : (A : Type 0) (a : A) → A
-bad = λ A a. out_s a
+t : (A : Type 0) (α : 𝔽) → A → A
+t = λ A (α : 𝔽) a. out_s a

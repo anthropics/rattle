@@ -1,30 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The index `pz n` is `zero` whatever `n` is, so a call that moves `n` is still at the recursive field's own index, and the index equation holds by
--- `refl`. antt refuses it (NotStructural). `chk` has what the function would compute.
+-- The fixture of accept/clauses of that name with an `unfold … in` at the clause's head, so that nothing is carried from the reading of the clause as
+-- written (matches §11.2, §11.8) and its blank is truly open at the call.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+dd : ℕ → ℕ
+dd n = n
 
-abbrev pz : ℕ → ℕ
-pz zero = zero
-pz (suc n) = zero
+data Id (A : Type 0) (a : A) : A → Type 0 where
+  refl : Id A a a
 
-data T5 : ℕ → Type 0 where
-  e0 : {b : ℕ} → T5 b
-  e1 : {b : ℕ} → T5 b → T5 b
+abbrev idw : ℕ → ℕ → ℕ
+idw zero x = x
+idw (suc b) x = x
 
-data W5 : Type 0 where
-  mk5 : (n : ℕ) → T5 (pz n) → W5
+data D : ℕ → Type 0 where
+  dd2 : (k : ℕ) → D k
+  dd3 : (k : ℕ) → D k
 
-abbrev g : W5 → ℕ
-g (mk5 n e0) = zero
-g (mk5 zero (e1 p)) = zero
-g (mk5 (suc k) (e1 p)) = suc (g (mk5 (suc (suc k)) p))
-
-abbrev chk : Eq ℕ (g (mk5 (suc zero) (e1 (e1 (e0 {b = zero}))))) (suc (suc zero))
-chk = rfl
+abbrev f : (y : ℕ) → D (suc y) → ℕ → ℕ
+f y (dd2 _) zero = y
+f y (dd2 _) (suc m) = let z0 : ℕ = unfold dd in zero in let b : ℕ = _ in let r : ℕ = f (idw b zero) (dd3 (suc (idw b zero))) m in let e : Id ℕ b zero = refl in r
+f y (dd3 _) zero = y
+f y (dd3 _) (suc m) = y

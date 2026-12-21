@@ -1,142 +1,176 @@
--- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Author: Leonardo de Moura
--- Modified by Anthropic, 2026-12-13
+                              Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
 
--- std.WellFounded's `Prod`: the names of that namespace, written `Prod.Lexᴰ`, `Prod.Lexᴰ-left`.
-from std.HLevel use ⊥_prop
-from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_map, ◌↔◌, ◌∨₁◌, ◌⊎◌
-use std.Logic.Or
-from std.Nat use eq-or-lt_of_le, ℕ, ◌<◌, ◌≤◌
-from std.Path use refl, subst, ◌≡◌
-from std.WellFounded use Acc-prop, WellFoundedRelation
-from std.WellFounded.Defs.Acc use Acc
-use std.WellFounded.Defs.Subrelation
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
--- ════════════════════════════════════════════════════════════════════════════════════════════
--- Init/WF.lean:275–376  namespace Prod: the lexicographic order on pairs and the relational product, well-founded when their components are. `Prod.Lex` is an inductive
--- PREDICATE whose derivations are not unique (`left` and `right` overlap where ra relates equal first components), so it comes in Logic.Relation's two layers
--- — a data family `Prod.Lexᴰ ra rb : α × β → α × β → Type` of derivations, Lean's own type, under Lean's name for its truncation
--- `Prod.Lex ra rb`. A helper that matches a derivation takes the TARGET pair as one variable of its own and reads its components by projection, never as a
--- pair `(xa, xb)` built from two variables — index equations between two tuples have no unification step yet. `RProd`, one constructor
--- determined by its indices, is simply the product `ra a₁ a₂ × rb b₁ b₂` (as `∧` is `×`), no family. Accessibility being a proposition, the mere step is eliminated
--- into it (Acc-prop). These relations live at the carriers' levels too (ℓ ⊔ ℓ' ⊔ κ ⊔ κ': the family's constructors bind the points) — the second carrier's ℓ' being
--- a level `lex_def`'s formula taken as the definition would not mention.
--- ════════════════════════════════════════════════════════════════════════════════════════════
-pub data Lexᴰ {ℓ ℓ' κ κ'} {α : Type ℓ} {β : Type ℓ'} (ra : α → α → Type κ) (rb : β → β → Type κ')
-    : α × β → α × β → Type (ℓ ⊔ ℓ' ⊔ κ ⊔ κ') where
-  Lexᴰ-left : {a₁ : α} (b₁ : β) {a₂ : α} (b₂ : β) → ra a₁ a₂ → Lexᴰ ra rb (a₁, b₁) (a₂, b₂)
-  Lexᴰ-right : (a : α) {b₁ b₂ : β} → rb b₁ b₂ → Lexᴰ ra rb (a, b₁) (a, b₂)
+1. Definitions.
 
-mod _ {ℓ ℓ' κ κ'} {α : Type ℓ} {β : Type ℓ'} (ra : α → α → Type κ) (rb : β → β → Type κ') where
-  -- :286 protected inductive Prod.Lex : α × β → α × β → Prop — the proposition; :332 inductive RProd | intro {a₁ b₁ a₂ b₂} (h₁ : ra a₁ a₂) (h₂ : rb b₁ b₂) : RProd (a₁, b₁) (a₂, b₂) — the product, its
-  -- constructor the pair (ra rb explicit in it: the product determines neither, §4.11)
-  abbrev pub Lex : α × β → α × β → Type (ℓ ⊔ ℓ' ⊔ κ ⊔ κ')
-  Lex p q = ∥ Lexᴰ ra rb p q ∥₁
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
 
-  abbrev pub RProd : α × β → α × β → Type (κ ⊔ κ')
-  RProd p q = ra p.0 q.0 × rb p.1 q.1
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
 
-  pub RProd-intro : {a₁ a₂ : α} {b₁ b₂ : β} → ra a₁ a₂ → rb b₁ b₂ → RProd (a₁, b₁) (a₂, b₂)
-  RProd-intro h₁ h₂ = (h₁, h₂)
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
 
-mod _ {ℓ ℓ' κ κ'} {α : Type ℓ} {β : Type ℓ'} {ra : α → α → Type κ} {rb : β → β → Type κ'} where
-  pub Lex-left : {a₁ : α} (b₁ : β) {a₂ : α} (b₂ : β) → ra a₁ a₂ → Lex ra rb (a₁, b₁) (a₂, b₂)
-  Lex-left b₁ b₂ h = ∣ Lexᴰ-left b₁ b₂ h ∣₁
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
 
-  pub Lex-right : (a : α) {b₁ b₂ : β} → rb b₁ b₂ → Lex ra rb (a, b₁) (a, b₂)
-  Lex-right a h = ∣ Lexᴰ-right a h ∣₁
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
 
-  -- :298 Prod.lex_def {p q : α × β} : Prod.Lex r s p q ↔ r p.1 q.1 ∨ p.1 = q.1 ∧ s p.2 q.2 — on derivations the sum, on the proposition the mere disjunction
-  pub Lexᴰ-def : {p q : α × β} → Lexᴰ ra rb p q ↔ ra p.0 q.0 ⊎ ((p.0 ≡ q.0) × rb p.1 q.1)
-  Lexᴰ-def {p} {q} = (out, into p q)
-    where
-      out : {p q : α × β} → Lexᴰ ra rb p q → ra p.0 q.0 ⊎ ((p.0 ≡ q.0) × rb p.1 q.1)
-      out (Lexᴰ-left b₁ b₂ h) = inl h
-      out (Lexᴰ-right a h) = inr (refl, h)
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
 
-      into : (p q : α × β) → ra p.0 q.0 ⊎ ((p.0 ≡ q.0) × rb p.1 q.1) → Lexᴰ ra rb p q
-      into p q (inl h) = Lexᴰ-left p.1 q.1 h
-      into p q (inr eh) = subst (λ (a : α). Lexᴰ ra rb p (a, q.1)) eh.0 (Lexᴰ-right p.0 eh.1)
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
 
-  pub Lex-def : {p q : α × β} → Lex ra rb p q ↔ ra p.0 q.0 ∨₁ ((p.0 ≡ q.0) × rb p.1 q.1)
-  Lex-def {p} {q} = (λ e. ∥∥₁_map e Lexᴰ-def.0, λ o. ∥∥₁_map o Lexᴰ-def.1)
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
 
-  -- :307 instance : DecidableRel (Prod.Lex r s) from [DecidableEq α] [DecidableRel r] [DecidableRel s] — over explicit decisions (no instance arguments), Lean's case order
-  pub Lex-decidable_rel :
-      ((a a' : α) → Dec (a ≡ a'))
-      → ((a a' : α) → Dec (ra a a'))
-      → ((b b' : β) → Dec (rb b b'))
-      → (p q : α × β) → Dec (Lex ra rb p q)
-  Lex-decidable_rel αdec rdec sdec p q = by_r (rdec p.0 q.0)
-    where
-      by_s : p.0 ≡ q.0 → Dec (rb p.1 q.1) → ¬ ra p.0 q.0 → Dec (Lex ra rb p q)
-      by_s e (yes h) n = yes (Lex-def.1 (Or.inr {B = (p.0 ≡ q.0) × rb p.1 q.1} (e, h)))
-      by_s e (no m) n = no λ l. Or.elim ⊥_prop (Lex-def.0 l) n λ t. m t.1
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
 
-      by_eq : Dec (p.0 ≡ q.0) → ¬ ra p.0 q.0 → Dec (Lex ra rb p q)
-      by_eq (yes e) n = by_s e (sdec p.1 q.1) n
-      by_eq (no ne) n = no λ l. Or.elim ⊥_prop (Lex-def.0 l) n λ t. ne t.0
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
 
-      by_r : Dec (ra p.0 q.0) → Dec (Lex ra rb p q)
-      by_r (yes h) = yes (Lex-def.1 (Or.inl h))
-      by_r (no n) = by_eq (αdec p.0 q.0) n
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
 
--- :324 Lex.right' {a₁ : Nat} {b₁ : β} (h₁ : a₁ ≤ a₂) (h₂ : rb b₁ b₂) : Prod.Lex Nat.lt rb (a₁, b₁) (a₂, b₂) — rb explicit as Lean's (its section's variable); over std.Nat's ℕ and its eq-or-lt_of_le
-mod _ {ℓ' κ'} {β : Type ℓ'} (rb : β → β → Type κ') where
-  pub Lex-right' :
-      {a₁ : ℕ} {b₁ : β} {a₂ : ℕ} {b₂ : β} → a₁ ≤ a₂ → rb b₁ b₂ → Lex ◌<◌ rb (a₁, b₁) (a₂, b₂)
-  Lex-right' {a₁} {b₁} {a₂} {b₂} h₁ h₂ = pick (eq-or-lt_of_le h₁)
-    where
-      pick : (a₁ ≡ a₂) ⊎ (a₁ < a₂) → Lex ◌<◌ rb (a₁, b₁) (a₂, b₂)
-      pick (inl e) = subst (λ (a : ℕ). Lex ◌<◌ rb (a₁, b₁) (a, b₂)) e (Lex-right a₁ h₂)
-      pick (inr l) = Lex-left b₁ b₂ l
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
 
--- :341 lexAccessible (aca : Acc ra a) (acb : ∀ b, Acc rb b) (b) : Acc (Prod.Lex ra rb) (a, b) — Lean's nested induction, by the eliminator twice; the mere step eliminated into the
--- proposition Acc; :353 lex (ha hb : WellFoundedRelation) : WellFoundedRelation (α × β) (:357 the instance = lex); :361 RProd-sub_Lex; :367 rprod
-mod _ {ℓ ℓ' κ κ'} {α : Type ℓ} {β : Type ℓ'} {ra : α → α → Type κ} {rb : β → β → Type κ'} where
-  abbrev pub lex_accessible :
-      {a : α} → Acc ra a → ((b : β) → Acc rb b) → (b : β) → Acc (Lex ra rb) (a, b)
-  lex_accessible aca acb = elim aca as (λ xa _. (b : β) → Acc (Lex ra rb) (xa, b)) [
-    | Acc.intro xa (ha → iha) ↦ λ b. inner xa iha (acb b)
-  ]
-    where
-      -- (the step's target pair q one variable of the helper's own, its components read by projection: a pair `(xa, xb)` of variables is not an index the clause compiler unifies)
-      step : {q : α × β} (p : α × β)
-          → Lexᴰ ra rb p q
-          → ((y : α) → ra y q.0 → (b : β) → Acc (Lex ra rb) (y, b))
-          → ((y : β) → rb y q.1 → Acc (Lex ra rb) (q.0, y))
-          → Acc (Lex ra rb) p
-      step p (Lexᴰ-left {a₁ = a₁} b₁ b₂ h) iha ihb = iha a₁ h b₁
-      step p (Lexᴰ-right a {b₁ = b₁} h) iha ihb = ihb b₁ h
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
 
-      inner : (xa : α)
-          → ((y : α) → ra y xa → (b : β) → Acc (Lex ra rb) (y, b))
-          → {xb : β} → Acc rb xb
-          → Acc (Lex ra rb) (xa, xb)
-      inner xa iha acxb = elim acxb as (λ xb _. Acc (Lex ra rb) (xa, xb)) [
-        | Acc.intro xb (hb → ihb) ↦
-            Acc.intro (xa, xb) λ p lt. ∥∥₁_elim lt Acc-prop λ d. step p d iha ihb
-      ]
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
 
-  pub RProd-sub_Lex : (p q : α × β) → RProd ra rb p q → Lex ra rb p q
-  RProd-sub_Lex p q h = Lex-left p.1 q.1 h.0
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
 
-mod _ {ℓ ℓ' κ κ'} {α : Type ℓ} {β : Type ℓ'} where
-  abbrev pub lex :
-      WellFoundedRelation {ℓ, κ} α
-      → WellFoundedRelation {ℓ', κ'} β
-      → WellFoundedRelation {ℓ ⊔ ℓ', ℓ ⊔ ℓ' ⊔ κ ⊔ κ'} (α × β)
-  lex ha hb = record {
-    rel = Lex ha.rel hb.rel;
-    wf = record { apply = λ p. lex_accessible (ha.wf.apply p.0) hb.wf.apply p.1 };
-  }
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
 
-  pub rprod :
-      WellFoundedRelation {ℓ, κ} α
-      → WellFoundedRelation {ℓ', κ'} β
-      → WellFoundedRelation {ℓ ⊔ ℓ', κ ⊔ κ'} (α × β)
-  rprod ha hb = record {
-    rel = RProd ha.rel hb.rel;
-    wf = Subrelation.wf RProd-sub_Lex (lex ha hb).wf;
-  }
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS

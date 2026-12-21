@@ -1,61 +1,27 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `PositiveLinearMap`.
+-- What the library has under `Positivity`.
 
-pub from mathlib.Algebra.Order.Module.PositiveLinearMap use PositiveLinearMap
-pub from mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap use
-    add_comm_monoid, coded, coe-to_linear_map, comp-id, comp-zero, comp_apply, comp_assoc, ext,
-    ext_iff, fun_like, has_add, has_smul, has_zero, id-comp, id_apply, is_add_apply,
-    is_smul_apply_nat, is_zero_apply, linear_map_class, map-smul_of_tower, map_nonneg, mk,
-    monotone', order_hom_class, to_linear_map-Injective, to_linear_map-add, to_linear_map-comp,
-    to_linear_map-id, to_linear_map-nsmul, to_linear_map-zero, to_linear_map_inj, to_order_hom,
-    to_order_hom-comp, to_order_hom-id, zero-comp
-unfoldable pub from mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap use
-    comp, id, mk₀, of_class
-pub from mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap use
-    Gns, cauchy_schwarz_mul-star, cauchy_schwarz_star-mul, completion-left_mul_map_pre_gns-map-smul,
-    gns_non_unital_star_alg_hom-map-one, gns_non_unital_star_alg_hom_apply,
-    gns_non_unital_star_alg_hom_apply_coe, gns_star_alg_hom_apply, left_mul_map_pre_gns-mul-eq-comp,
-    left_mul_map_pre_gns_apply, norm-map-mul-star-le, norm-map-mul-star-sq-le, norm-map-star-mul-le,
-    norm-map-star-mul-sq-le, of_pre_gns-to_pre_gns, pre_gn_spre_inner_prod_space,
-    to_pre_gns-of_pre_gns
-unfoldable pub from mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap use
-    PreGns, gns_non_unital_star_alg_hom, gns_star_alg_hom, left_mul_map_pre_gns, of_pre_gns,
-    to_pre_gns
-pub from mathlib.Analysis.CStarAlgebra.PositiveLinearMap.PositiveLinearMap use
-    apply_le_of_IsSelfAdjoint, continuous_linear_map_class_complex, exists_norm_apply_le,
-    norm_apply_le_of_nonneg
-pub mod Gns where
-  pub from mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.Gns use coded
-pub mod PreGns where
-  pub from mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.PreGns use
-      add_comm_group, has_module, inner_def, inner_product_space, norm-sq, norm_def, norm_def',
-      seminormed_add_comm_group
-  unfoldable pub from mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.PreGns use
-      coded, unwrap, wrap
-
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.coe-to_linear_map,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.comp-id,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.comp-zero,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.comp_apply,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.id-comp,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.id_apply,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.map-smul_of_tower,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_linear_map-comp,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_linear_map-id,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_linear_map_inj,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_order_hom-comp,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.to_order_hom-id,
-      mathlib.Algebra.Order.Module.PositiveLinearMap.PositiveLinearMap.zero-comp,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.gns_non_unital_star_alg_hom_apply_coe,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.gns_star_alg_hom_apply,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.left_mul_map_pre_gns-mul-eq-comp,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.left_mul_map_pre_gns_apply,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.of_pre_gns-to_pre_gns,
-      mathlib.Analysis.CStarAlgebra.GelfandNaimarkSegal.PositiveLinearMap.to_pre_gns-of_pre_gns)
-
-pub ruleset unmarked =
-    (mathlib.Analysis.CStarAlgebra.PositiveLinearMap.PositiveLinearMap.continuous_linear_map_class_complex)
+pub from mathlib.Algebra.Order.BigOperators.Ring.Finset.Positivity use prod-ne-zero
+pub from mathlib.Algebra.Order.Field.Basic.Positivity use
+    div-ne-zero_of_ne-zero_of_pos, div-ne-zero_of_pos_of_ne-zero, div_nonneg_of_nonneg_of_pos,
+    div_nonneg_of_pos_of_nonneg, zpow-zero-pos
+pub from mathlib.Algebra.Order.Floor.Extended.Positivity use nat_ceil-pos
+pub from mathlib.Algebra.Order.Floor.Ring.Positivity use
+    Int-ceil-pos, Int-floor_nonneg, Int-floor_nonneg_of_pos, Nat-ceil-pos
+pub from mathlib.Algebra.Order.Module.Field.Positivity use
+    smul-ne-zero_of_ne-zero_of_pos, smul-ne-zero_of_pos_of_ne-zero, smul_nonneg_of_nonneg_of_pos,
+    smul_nonneg_of_pos_of_nonneg, smul_nonneg_of_pos_of_pos
+pub from mathlib.Analysis.Complex.Order.Positivity use
+    of_real-ne-zero_of_ne-zero, of_real-pos, of_real_nonneg
+pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Positivity use
+    log-nz_of_IsNnRat, log-nz_of_IsRat-neg, log-pos_of_IsNat, log-pos_of_IsNnRat,
+    log-pos_of_IsRat-neg, log-pos_of_is_neg_nat, log_nonneg_of_IsNat, log_nonneg_of_is_neg_nat
+pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.Positivity use
+    sinh-ne-zero_of_ne-zero, sinh-pos_of_pos, sinh_nonneg_of_nonneg
+pub from mathlib.Basic.NnReal.Defs.Positivity use NnReal-coe-pos, nnabs-pos_of_pos
+pub from mathlib.NumberTheory.LucasLehmer.Positivity use mersenne-pos_of_pos
+pub from mathlib.Tactic.Positivity.Basic.Positivity use
+    abs-pos_of_ne-zero, ite_nonneg, ite_nonneg_of_pos_of_nonneg, le-min_of_lt_of_le
+pub from mathlib.Tactic.Positivity.Core.Positivity use nonneg_of_IsNat, pos_of_IsNat

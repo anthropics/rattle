@@ -1,36 +1,36 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An indexed sort with a RECURSIVE path constructor — propositional truncation per index:
--- sq n x y i : Tr A n with faces the recursive arguments x, y : Tr A n (the closed boundary
--- grammar, docs/kernel/signatures.md R2/R4; faces typed at the target's index, cf.
--- reject/indexed-families/PathConstructorFaceWrongFiber.core.antt). The loop method is a dependent path
--- between the HYPOTHESES of x and y (docs/kernel/eliminators.md: in the dependent boundary
--- interpretation "recursive variables [are read] as their hypothesis variables"), and ι on
--- `sq … r` is `(m_sq …) @ r` (docs/kernel/hits.md "This stage"). sq-β pins that at a variable i
--- against the method applied by hand; face0 pins that the constructor computes to its face.
+-- An INFINITARY recursive field whose instance index mentions both an earlier external field and
+-- the infinitary binders: lim f g d : X (f d) with g : (k j : ℕ) → X (f (add k j)) (docs/kernel/
+-- signatures.md R1: inside an infinitary argument type the binders of the enclosing →ext's are in
+-- scope for the index, as in Acc's `R y x`). Its induction hypothesis is a function (docs/kernel/
+-- eliminators.md: ((y:A) →ext a)ᴰ g = (y:A) → aᴰ (g y)), here λ k j. elim … (f (add k j)) (g k j);
+-- depth folds through it and depth-β pins ι by refl, which checks only if the hypothesis is the
+-- eliminator at exactly that index.
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
 
-data Tr (A : Type 0) : ℕ → Type 0 where
-  inc : (n : ℕ) → A → Tr A n
-  sq  : (n : ℕ) → (x : Tr A n) → (y : Tr A n) → (i : 𝕀) → Tr A n [i = 0 ↦ x | i = 1 ↦ y]
+add : ℕ → ℕ → ℕ
+add = λ m n. elim ℕ {0} (λ _. ℕ) n (λ _ ih. suc ih) m
 
--- recursion into a family of "propositions" given by a constant-path witness
-rec : (A : Type 0) (B : ℕ → Type 0) (f : (n : ℕ) → A → B n)
-    → (bprop : (n : ℕ) (b c : B n) → Path (B n) b c)
-    → (n : ℕ) → Tr A n → B n
-rec = λ A B f bprop n t.
-  elim Tr {0} A (λ n _. B n) (λ n a. f n a) (λ n x hx y hy. bprop n hx hy) n t
+data X : ℕ → Type 0 where
+  pt  : (n : ℕ) → X n
+  lim : (f : ℕ → ℕ) → ((k : ℕ) → (j : ℕ) → X (f (add k j))) → (d : ℕ) → X (f d)
 
-sq-β : (A : Type 0) (B : ℕ → Type 0) (f : (n : ℕ) → A → B n)
-     → (bprop : (n : ℕ) (b c : B n) → Path (B n) b c)
-     → (n : ℕ) (x y : Tr A n) (i : 𝕀)
-     → Path (B n) (rec A B f bprop n (sq A n x y i))
-                  (bprop n (rec A B f bprop n x) (rec A B f bprop n y) @ i)
-sq-β = λ A B f bprop n x y (i : 𝕀). ⟨_⟩ rec A B f bprop n (sq A n x y i)
+depth : (n : ℕ) → X n → ℕ
+depth = λ n x. elim X {0} (λ _ _. ℕ) (λ _. zero) (λ f g ih d. suc (ih zero d)) n x
 
--- the faces compute: sq at 0 is x
-face0 : (A : Type 0) (n : ℕ) (x y : Tr A n) → Path (Tr A n) (sq A n x y 0) x
-face0 = λ A n x y. ⟨_⟩ x
+data Id (A : Type 0) (a : A) : A → Type 0 where
+  refl : Id A a a
+
+depth-β : (f : ℕ → ℕ) (g : (k j : ℕ) → X (f (add k j))) (d : ℕ)
+        → Id ℕ (depth (f d) (lim f g d)) (suc (depth (f (add zero d)) (g zero d)))
+depth-β = λ f g d. refl
+
+ex : X (suc (suc zero))
+ex = lim (λ x. suc x) (λ k j. pt (suc (add k j))) (suc zero)
+
+depth-ex : Id ℕ (depth (suc (suc zero)) ex) (suc zero)
+depth-ex = refl

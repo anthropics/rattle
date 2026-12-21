@@ -1,79 +1,63 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The same where a type has a bound's associated type in it, or is hidden by a `dyn`.
+//! `Option` and the types like it answer by their fields, and each other value is dropped once.
 
-fn shorten<T: Drop>(mut all: Vec<T>) -> usize {
+#![dialect(Rust)]
+
+use std::cmp::Reverse;
+use std::mem::needs_drop;
+use std::ops::{Bound, ControlFlow};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::Poll;
+
+static DROPS: AtomicUsize = AtomicUsize::new(0);
+
+struct Loud;
+
+impl Drop for Loud {
+    fn drop(&mut self) {
+        DROPS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+const IN_A_CONSTANT: [bool; 2] = [needs_drop::<Option<u8>>(), needs_drop::<Result<u8, Loud>>()];
+
+/// Drops three values that `make` gives, in generic code.
+fn count<T>(name: &str, make: impl Fn() -> T) {
+    let before = DROPS.load(Ordering::Relaxed);
+    let mut all = vec![make(), make(), make()];
     all.truncate(1);
-    all.len()
+    drop(all);
+    let drops = DROPS.load(Ordering::Relaxed) - before;
+    println!("{name}: {} {drops}", needs_drop::<T>());
 }
 
-trait Source {
-    type Item: Drop;
-
-    fn make(&self) -> Self::Item;
+fn count_forms<T>(make: impl Fn() -> T) {
+    count("some", || Some(make()));
+    count("none", || None::<T>);
+    count("ok", || Ok::<T, u8>(make()));
+    count("err", || Err::<u8, T>(make()));
+    count("either", || Err::<T, T>(make()));
+    count("beside", || Ok::<T, Loud>(make()));
+    count(
+        "nested",
+        || Some(Ok::<_, ()>((Some(make()), [Some(make())]))),
+    );
+    count("boxed", || Some(Box::new(make())));
+    count("ready", || Poll::Ready(make()));
+    count("reverse", || Reverse(make()));
+    count("break", || ControlFlow::<T, u8>::Break(make()));
+    count("continue", || ControlFlow::<u8, T>::Continue(make()));
+    count("bound", || Bound::Included(make()));
+    count("range", || make()..make());
+    count("from", || make()..);
+    count("to", || ..make());
+    count("through", || ..=make());
 }
 
-impl Source for u8 {
-    type Item = Box<u8>;
-
-    fn make(&self) -> Box<u8> {
-        Box::new(*self)
-    }
-}
-
-fn of_closure<S: Source>(source: &S) -> usize {
-    let item = source.make();
-    shorten(vec![move || item])
-}
-
-fn of_block<S: Source>(source: &S) -> usize {
-    let item = source.make();
-    shorten(vec![async move { item }])
-}
-
-async fn later<S: Source>(item: S::Item) -> S::Item {
-    item
-}
-
-fn of_future<S: Source>(source: &S) -> usize {
-    shorten(vec![later::<S>(source.make())])
-}
-
-trait Sink {
-    fn take<T: Drop>(&self, value: T) -> usize;
-}
-
-impl Sink for u8 {
-    fn take<T: Drop>(&self, value: T) -> usize {
-        shorten(vec![value])
-    }
-}
-
-trait Twin: Drop {
-    fn twin(&self) -> Self;
-}
-
-impl Twin for Box<u8> {
-    fn twin(&self) -> Box<u8> {
-        Box::new(**self)
-    }
-}
-
-fn of_hidden<S: Sink>(sink: &S, object: &dyn Twin) -> usize {
-    sink.take(object.twin())
-}
-
-fn boxed_again(object: &dyn Twin) -> Box<dyn Twin + '_> {
-    Box::new(object.twin())
-}
-
-fn main() -> u8 {
-    let object = Box::new(1u8);
-    let all = of_closure(&1u8)
-        & of_block(&1u8)
-        & of_future(&1u8)
-        & of_hidden(&1u8, &object)
-        & shorten(vec![boxed_again(&object)]);
-    if all == 1 { 0 } else { 1 }
+fn main() {
+    count_forms(|| 1u8);
+    count_forms(|| Loud);
+    println!("{IN_A_CONSTANT:?}");
 }

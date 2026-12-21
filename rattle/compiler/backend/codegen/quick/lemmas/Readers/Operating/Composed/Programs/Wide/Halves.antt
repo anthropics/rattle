@@ -1,60 +1,162 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The programs for a product and two more numbers, as two halves.
+-- A result's bytes are those of its number.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Operating.Programs use last_result, low_result
-from Rattle.flat.specs.Internal.Operating.Wide use narrow_halves, whole_halves
-from Rattle.flat.specs.Internal.Scalars use type_for
-from Rattle.flat.types use scalars-steps-Step as Step
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.x64_refinement.specs.Internal.Frame use an_int
-from RattleLanguage.Syntax use IntTy, i8, u64
-from RattleLanguage.Value use is_signed, width
-from native.Nat use mul-le-mul
-from std.Bool use false
-from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
+from Rattle.flat.specs.Internal.Operating.Vectors use two_words
+from Rattle.flat.specs.Internal.Operating.Wide use IsHeld, IsResult
+from Rattle.flat.specs.Internal.Scalars use IsWordOf, type_for
+from Rattle.flat.specs.Lemmas.Readers.Operating.Holding use spells_low
+from Rattle.flat.specs.Ready use IsFormOf
+from Rattle.flat.types use data-Type as Data-Type
+from Rattle.flat_rules.specs.Reading.Known use Run, reader_of
+from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Acting use is_for_x86
+from Rattle.o3_rules.specs.Lemmas.Values.Numbers use image_of_holds, image_of_number, on_x86
+from Rattle.o3_tracking.specs.Numbers use provenance_of
+from Rattle.x64_refinement.specs.Convention use type_of
+from Rattle.x64_refinement.specs.Internal.Frame use Scalar
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use long
+from Rattle.x64_refinement.specs.Lemmas.Values use
+    Represents, holds_of_represents, scalar_of, size_of_layout
+from RattleFunction.Agreement use IsPublic
+from RattleIeee.Float use binary32
+from RattleIntegers.Integer use ℤ
+from RattleLanguage.Bytes use digits
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Types use Declarations, scalar
+from RattleLanguage.Value use Value, fits, no_provenance, to_bits
+from RattleLists.Cases use same_some
+from std.Bool use Bool, false, true
+from std.List use []
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub AreBelow : (limit a b c d : ℕ) → Type 0
-AreBelow limit a b c d = (a < limit) × (b < limit) × (c < limit) × (d < limit)
+mod _ (declarations : Declarations) (for_x86 : declarations.target ≡ x86_64) where
+  form_of_kind : (value : Value) (kind : Scalar)
+      → scalar_of value ≡ some kind
+      → IsFormOf declarations (type_of value) (type_for kind)
+  form_of_kind (Value.int Mir.u128 _) _ never = absurd (cc only never)
+  form_of_kind (Value.int Mir.i128 _) _ never = absurd (cc only never)
+  form_of_kind (Value.int _ _) _ is =
+      rw (← same_some is)
+        (record {
+          size = refl;
+          is_small = omega only;
+          wide = false;
+          form = refl;
+          fits = inr (inr (omega only));
+        })
+  form_of_kind (Value.bool _) _ is =
+      rw (← same_some is)
+        (record {
+          size = refl;
+          is_small = omega only;
+          wide = false;
+          form = refl;
+          fits = inr (inr (omega only));
+        })
+  form_of_kind (Value.float binary32 _) _ is =
+      rw (← same_some is)
+        (record {
+          size = refl;
+          is_small = omega only;
+          wide = false;
+          form = refl;
+          fits = inr (inr (omega only));
+        })
+  form_of_kind (Value.float _ _) _ is =
+      rw (← same_some is)
+        (record {
+          size = refl;
+          is_small = omega only;
+          wide = false;
+          form = refl;
+          fits = inr (inr (omega only));
+        })
+  form_of_kind (Value.maybe_nan binary32 _) _ is =
+      rw (← same_some is)
+        (record {
+          size = refl;
+          is_small = omega only;
+          wide = false;
+          form = refl;
+          fits = inr (inr (omega only));
+        })
+  form_of_kind (Value.maybe_nan _ _) _ is =
+      rw (← same_some is)
+        (record {
+          size = refl;
+          is_small = omega only;
+          wide = false;
+          form = refl;
+          fits = inr (inr (omega only));
+        })
+  form_of_kind (Value.ptr _) _ is = rw (← same_some is) (record {
+    size = sym (
+        size_of_layout declarations (scalar Mir.raw_pointer) _
+          (on_x86 declarations for_x86 Mir.raw_pointer));
+    is_small = omega only;
+    wide = false;
+    form = refl;
+    fits = inr (inr (omega only));
+  })
+  form_of_kind _ _ never = absurd (cc only never)
 
-pub record Halves (own : IntTy) (steps : List Step) (a b c d : ℕ) : Type 0 where
-  pub low :
-      low_result (type_for (an_int own)) steps [ a, b, c, d ] % 2 ^ 64
-      ≡ (a * b + c + d) % 2 ^ width own
-  pub high :
-      last_result (type_for (an_int own)) steps [ a, b, c, d ] % 2 ^ 64
-      ≡ (a * b + c + d) / 2 ^ width own
-  pub is_short : (a * b + c + d) / 2 ^ width own < 2 ^ width own
+is_public : (value : Value) (word : ℕ)
+    → provenance_of value ≡ no_provenance
+    → IsWordOf word value
+    → Represents (IsPublic (λ _. Unit) []) word value
+is_public (Value.ptr _) _ plain (small, same, _) = (small, same, rw plain tt)
+is_public _ _ _ is_word = is_word
 
-greatest_product : (limit a b : ℕ) → (a < limit) × (b < limit) → a * b ≤ (limit - 1) * (limit - 1)
-greatest_product limit _ _ below =
-    mul-le-mul {n₂ = limit - 1} {m₂ = limit - 1} (omega only below.0) (omega only below.1)
-
-pub halves_narrow : (own : IntTy) (a b c d : ℕ)
-    → (width own ≤ 32) × (is_signed own ≡ false)
-    → AreBelow (2 ^ width own) a b c d
-    → Halves own narrow_halves a b c d
-unfolding bin
-halves_narrow i8 _ _ _ _ never _ = absurd (cc only never.1)
-halves_narrow own a b _ _ kind below =
-    let most = greatest_product (2 ^ width own) a b (below.0, below.1) in
-    let same : (a % 256 ^ 8 ≡ a) × (b % 256 ^ 8 ≡ b) = grind_qf only (kind, below) in
+pub is_held : (it : Run) (ty : Data-Type) (n : ℕ) (value : Value)
+    → IsResult ty n value
+    → IsHeld it ty (n % 2 ^ 64 % 256 ^ ty.size) value
+is_held it ty n value (is_new, is_word) =
+    let declarations = it.context.declarations in
+    let for_x86 = is_for_x86 (reader_of it) in
+    let (kind, is_kind, same) = is_new.0 in
+    let form : IsFormOf declarations (type_of value) ty =
+      rw same (form_of_kind declarations for_x86 value kind is_kind) in
+    let other = image_of_holds (
+      holds_of_represents declarations for_x86 (λ _. Unit) [] _ value
+        (is_public value _ is_new.1 is_word)) in
+    let spells = spells_low ty value _ is_new is_word in
+    let (image, is_image, also) =
+      image_of_number declarations for_x86 _ value _ other spells.is_number in
+    let size = form.size ∙ size_of_layout declarations (type_of value) _ other.has_layout in
     record {
-      low = rw (same.0, same.1) (grind_qf only (kind, below, most));
-      high = rw (same.0, same.1) (grind_qf only (kind, below, most));
-      is_short = grind_qf only (kind, below, most);
+      image = image;
+      is_image = is_image;
+      form = form;
+      bytes = λ i inside. also.each i (rw (← size) inside) ∙ sym (spells.each i inside);
     }
 
-pub halves_whole : (a b c d : ℕ) → AreBelow (2 ^ 64) a b c d → Halves u64 whole_halves a b c d
-unfolding bin compare
-halves_whole a b _ _ below =
-    let most = greatest_product (2 ^ 64) a b (below.0, below.1) in
-    let same : (a % 256 ^ 8 ≡ a) × (b % 256 ^ 8 ≡ b) = omega only below in
-    record {
-      low = rw (same.0, same.1) (omega only below);
-      high = rw (same.0, same.1) (grind_qf only (below, most));
-      is_short = omega only (below, most);
-    }
+pub long_is_held : (it : Run) (signed : Bool) (n : ℤ)
+    → fits (long signed) n ≡ true
+    → IsHeld it two_words (to_bits (long signed) n) (Value.int (long signed) n)
+long_is_held it true n in_range = record {
+  image = digits (to_bits Mir.i128 n) no_provenance;
+  is_image = record {
+    layout = _;
+    nans = 0;
+    has_layout = on_x86 it.context.declarations (is_for_x86 (reader_of it)) (Mir.int Mir.i128);
+    encodes = rw in_range;
+  };
+  form = record { size = refl; is_small = omega only; wide = false; form = refl; fits = inl refl };
+  bytes = λ _ _. refl;
+}
+long_is_held it false n in_range = record {
+  image = digits (to_bits Mir.u128 n) no_provenance;
+  is_image = record {
+    layout = _;
+    nans = 0;
+    has_layout = on_x86 it.context.declarations (is_for_x86 (reader_of it)) (Mir.int Mir.u128);
+    encodes = rw in_range;
+  };
+  form = record { size = refl; is_small = omega only; wide = false; form = refl; fits = inl refl };
+  bytes = λ _ _. refl;
+}

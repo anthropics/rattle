@@ -1,202 +1,132 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Steps of listing or replaying a leaf add up.
+-- Copies of one value at either end of a list, and what holds of each item of one.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌
-from Rattle.codegen.specs.Lemmas.Lists use map_both
-from Rattle.mir.specs.Bodies use Body
-from Rattle.mir.specs.Meaning use operand_of, project, ty_of
-from Rattle.mir.types use rvalue-Projection as Projection
-from Rattle.specializer.specs.Internal.Leaves use
-    Adds, CanRemake, Gives, IsLeaf, IsLeafValue, ReplaysLeaf, ReplaysRvalue, as_type, has_terms,
-    rvalue_has_terms
-from Rattle.specializer.specs.Internal.Nested.Writing use Appends
-from Rattle.specializer.specs.Types.MappingMentions use Mentions
-from Rattle.specializer.specs.Types.MappingReplay use Replay
-from RattleLanguage.Options use is_some
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Operand, Rvalue, Statement, VectorOp, assign, vector
-use RattleSpecializer.Leaves
-from RattleSpecializer.Leaves use Mention, Parts, leaf_parts, rvalue_parts, target_of, vector_parts
-from native.List use length, length-append
-from std.Bool use Bool, false≢true, true, true≢false
-from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.specializer.specs.Internal.Lists use IsRead, grown, overwritten
+from Rattle.specializer.specs.Lemmas.Terms.Lists use found
+from RattleLemmas.Options use IfSome, MatchOption
+from RattleLists.Cases use same_found
+from RattleLists.Elements use at_below, found_in_take, is_below, or_is, same_or_set
+from RattleLists.Members use at_in, in_at, in_front, in_front_or_last, last_is_in
+from RattleTables.Table use IsIn
+from native.List use
+    drop, get_elem?, get_elem? as slice_get, get_or, length, length-append, length-replicate,
+    replicate, set, take
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option as Maybe, none, none as None, some, some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} where
-  pub regroup : (xs ys zs : List A) → (xs ++ ys) ++ zs ≡ xs ++ (ys ++ zs)
-  regroup [] _ _ = refl
-  regroup (first ∷ rest) ys zs = ap (λ it. first ∷ it) (regroup rest ys zs)
+mod _ {A : Type 0} (value : A) where
+  unfolding replicate
 
-pub assigned : (target : ℕ) (it : Rvalue) {found : Parts Rvalue}
-    → rvalue_parts it ≡ some found
-    → leaf_parts (assign target it)
-      ≡ some (Leaves.parts (assign 0 found.left) found.operands found.mentions)
-assigned _ _ are_parts = rw are_parts refl
+  pub not_grown :
+      (items : List A) (count : ℕ) → count ≤ length items → items ≡ grown items count value
+  not_grown items count enough =
+      let none_more : count - length items ≡ 0 = omega only enough in
+      rw none_more (sym (append-nil items))
 
-pub of_assigned : (target : ℕ) (it : Rvalue) → IsLeaf (assign target it) → IsLeafValue it
-of_assigned _ it is_leaf = by_parts (rvalue_parts it) refl
-  where
-    by_parts : (found : Option (Parts Rvalue)) → rvalue_parts it ≡ found → IsLeafValue it
-    by_parts (some _) same = rw same refl
-    by_parts none same = absurd (true≢false (sym (rw same at is_leaf)))
+  pub grown_length : (items : List A) (count : ℕ)
+      → length (grown items count value) ≡ length items + (count - length items)
+  grown_length items count =
+      omega only (length-append items (replicate (count - length items) value),
+        length-replicate (count - length items) value)
 
-pub of_vector :
-    (target : ℕ) (op : VectorOp) → is_some (vector_parts op) ≡ true → IsLeaf (vector target op)
-of_vector target op has = by_parts (vector_parts op) refl
-  where
-    by_parts :
-        (found : Option (Parts VectorOp)) → vector_parts op ≡ found → IsLeaf (vector target op)
-    by_parts (some _) same = rw same refl
-    by_parts none same = absurd (true≢false (sym (rw same at has)))
+  pub set_next : (count : ℕ) (items : List A)
+      → count < length (replicate count value ++ drop count items)
+      → set (replicate count value ++ drop count items) count value
+        ≡ replicate (suc count) value ++ drop (suc count) items
+  set_next zero [] never = absurd (omega only never)
+  set_next zero (_ ∷ _) _ = refl
+  set_next (suc count) [] inside =
+      ap (λ rest. value ∷ rest) (nothing_more count (omega only inside))
+    where
+      nothing_more : (count : ℕ)
+          → count < length (replicate count value ++ [])
+          → set (replicate count value ++ []) count value ≡ replicate (suc count) value ++ []
+      nothing_more zero never = absurd (omega only never)
+      nothing_more (suc count) inside =
+          ap (λ rest. value ∷ rest) (nothing_more count (omega only inside))
+  set_next (suc count) (_ ∷ items) inside =
+      ap (λ rest. value ∷ rest) (set_next count items (omega only inside))
 
-pub adds_nothing : (it : Mentions) → Adds it it [] []
-adds_nothing _ = record { has_operands = sym (append-nil _); has_types = sym (append-nil _) }
+  pub drop_grown :
+      (count : ℕ) (items : List A) → drop count (grown items count value) ≡ drop count items
+  drop_grown zero items = sym (not_grown items 0 omega)
+  drop_grown (suc count) [] =
+      let same : suc count - length {A = A} [] ≡ suc count = omega in rw same (dropped count)
+    where
+      dropped : (count : ℕ) → drop count (replicate count value) ≡ []
+      dropped zero = refl
+      dropped (suc count) = dropped count
+  drop_grown (suc count) (first ∷ items) =
+      let same : suc count - length (first ∷ items) ≡ count - length items = omega in
+      rw same (drop_grown count items)
 
-pub adds_more : {a b c : Mentions} {first second : List Operand} {earlier later : List Mention}
-    → Adds a b first earlier
-    → Adds b c second later
-    → Adds a c (first ++ second) (earlier ++ later)
-adds_more {a} {first = first} {second} {earlier} {later} p q = record {
-  has_operands =
-      q.has_operands
-      ∙ ap (λ it. it ++ second) p.has_operands
-      ∙ regroup (map operand_of a.operands) first second;
-  has_types =
-      q.has_types
-      ∙ ap (λ it. it ++ map as_type later) p.has_types
-      ∙ regroup (map ty_of a.types) (map as_type earlier) (map as_type later)
-      ∙ ap (λ it. map ty_of a.types ++ it) (sym (map_both as_type earlier later));
-}
+mod _ {A : Type 0} (items : List A) (index : ℕ) {item : A} where
+  pub is_read : (other : A) → item ≡ get_or items index other → IsRead items index item
+  is_read other is inside =
+      let (_, there) = at_below items index inside in
+      there ∙ ap some (sym (is ∙ or_is items index other there))
 
-pub adds_operands : {a b c : Mentions} {first second : List Operand} {mentions : List Mention}
-    → Adds a b first mentions
-    → Adds b c second []
-    → Adds a c (first ++ second) mentions
-adds_operands {mentions = mentions} p q = rw (append-nil mentions) at (adds_more p q)
+  pub as_read : {own : A} → IsRead items index item → get_elem? items index ≡ some own → item ≡ own
+  as_read read there = same_found (read (is_below items index there)) there
 
-pub gives_nothing : (kind : Bool) (it : Replay) → Gives kind it it [] []
-gives_nothing _ _ = record {
-  has_operands = refl;
-  has_mentions = refl;
-  same_target = refl;
-  counts = (omega, omega);
-}
+pub overwritten_alike :
+    {A : Type 0} (old new : List A) → length new ≡ length old → overwritten old new ≡ new
+overwritten_alike [] [] _ = refl
+overwritten_alike [] (_ ∷ _) never = absurd (omega only never)
+overwritten_alike (_ ∷ _) [] never = absurd (omega only never)
+overwritten_alike (_ ∷ old) (first ∷ new) same =
+    ap (λ rest. first ∷ rest) (overwritten_alike old new (omega only same))
 
-pub gives_more :
-    {kind : Bool} {a b c : Replay} {first second : List Operand} {earlier later : List Mention}
-    → Gives kind a b first earlier
-    → Gives kind b c second later
-    → Gives kind a c (first ++ second) (earlier ++ later)
-gives_more {first = first} {second} {earlier} {later} p q = record {
-  has_operands =
-      p.has_operands ∙ ap (λ it. first ++ it) q.has_operands ∙ sym (regroup first second _);
-  has_mentions =
-      p.has_mentions ∙ ap (λ it. earlier ++ it) q.has_mentions ∙ sym (regroup earlier later _);
-  same_target = q.same_target ∙ p.same_target;
-  counts = omega only (p.counts, q.counts, length-append first second, length-append earlier later);
-}
+-- ## What holds of each item
 
-pub gives_operands :
-    {kind : Bool} {a b c : Replay} {first second : List Operand} {mentions : List Mention}
-    → Gives kind a b first mentions
-    → Gives kind b c second []
-    → Gives kind a c (first ++ second) mentions
-gives_operands {mentions = mentions} p q = rw (append-nil mentions) at (gives_more p q)
+pub if_found {𝓁} : {A : Type 0} (P : A → Type 𝓁) (items : List A) (index : ℕ) (result : Maybe A)
+    → result ≡ slice_get items index
+    → ((it : A) → get_elem? items index ≡ some it → P it)
+    → IfSome result P
+if_found _ _ _ None _ _ = tt
+if_found _ items index (Some it) is holds = holds it (found items index (sym is))
 
-abbrev AreAsMany : {A : Type 0} (made source : Parts A) → Type 0
-AreAsMany made source =
-    (length made.operands ≡ length source.operands)
-    × (length made.mentions ≡ length source.mentions)
+mod _ {A : Type 0} (P : A → Type 0) (items : List A) (each : (it : A) → IsIn it items → P it) where
+  pub each_pushed : (last : A) → P last → (it : A) → IsIn it (items ++ [ last ]) → P it
+  each_pushed last holds it listed = elim (in_front_or_last items last it listed) [
+    | inl was ↦ each it was
+    | inr is ↦ subst P (sym is) holds
+  ]
 
-pub are_parts : {A : Type 0} (from : Replay) (found : Option (Parts A))
-    → CanRemake from found
-    → is_some found ≡ true
-are_parts _ (some _) _ = refl
-are_parts _ none never = absurd never
+  pub each_set : (index : ℕ) (new : A) → P new → (it : A) → IsIn it (set items index new) → P it
+  each_set index new holds it listed =
+      let (at, there) = at_in (set items index new) listed in
+      elim (same_or_set items index at new there) [
+        | inl (_, is) ↦ subst P is holds
+        | inr (_, was) ↦ each it (in_at items at was)
+      ]
 
-pub can_assign : (from : Replay) (it : Rvalue)
-    → CanRemake from (leaf_parts (assign 0 it))
-    → CanRemake from (rvalue_parts it)
-can_assign from it can = by_parts (rvalue_parts it) refl
-  where
-    by_parts : (found : Option (Parts Rvalue)) → rvalue_parts it ≡ found → CanRemake from found
-    by_parts (some _) same = rw same at can
-    by_parts none same = rw same at can
+  pub each_taken : (count : ℕ) (it : A) → IsIn it (take count items) → P it
+  each_taken count it listed =
+      let (at, there) = at_in (take count items) listed in
+      each it (in_at items at (found_in_take items count at there).1)
 
-pub replays_rvalue :
-    {old new : Replay} {before after : Body} {it : Rvalue} {source parts : Parts Rvalue}
-    (made : Rvalue)
-    → Appends before after (assign old.target made)
-    → rvalue_parts it ≡ some source
-    → rvalue_parts made ≡ some parts
-    → parts.left ≡ source.left
-    → Gives (rvalue_has_terms it) old new parts.operands parts.mentions
-    → AreAsMany parts source
-    → ReplaysRvalue old new before after it
-replays_rvalue made appends is_source are_parts same_form gives counts = record {
-  made = made;
-  old_parts = _;
-  new_parts = _;
-  are_parts = (is_source, are_parts);
-  remakes = record { same_form = same_form; gives = gives; same_counts = counts };
-  appends = appends;
-}
+  pub each_left : (left more : List A) → items ≡ left ++ more → (it : A) → IsIn it left → P it
+  each_left left more is it listed = each it (rw is (in_front left more it listed))
 
-pub replays_leaf :
-    {old new : Replay} {before after : Body} {it : Statement} {source parts : Parts Statement}
-    (made : Statement)
-    → Appends before after made
-    → target_of made ≡ old.target
-    → leaf_parts it ≡ some source
-    → leaf_parts made ≡ some parts
-    → parts.left ≡ source.left
-    → Gives (has_terms it) old new parts.operands parts.mentions
-    → AreAsMany parts source
-    → ReplaysLeaf old new before after it
-replays_leaf made appends has_target is_source are_parts same_form gives counts = record {
-  made = made;
-  old_parts = _;
-  new_parts = _;
-  are_parts = (is_source, are_parts);
-  remakes = record { same_form = same_form; gives = gives; same_counts = counts };
-  has_target = has_target;
-  appends = appends;
-}
+  pub each_found : (index : ℕ) → IfSome (slice_get items index) P
+  each_found index = if_found P items index _ refl λ it there. each it (in_at items index there)
 
--- ## A load that is copied
+  pub each_popped : (left : List A) (result : Maybe A)
+      → MatchOption result ((items ≡ []) × (left ≡ [])) (λ last. items ≡ left ++ [ last ])
+      → IfSome result P × ((it : A) → IsIn it left → P it)
+  each_popped _ None (_, is_empty) = (tt, λ it listed. absurd (subst (IsIn it) is_empty listed))
+  each_popped left (Some last) is =
+      (each last (rw is (last_is_in left last)), each_left left [ last ] is)
 
-abbrev steps_in : Mir.Place → ℕ
-steps_in (Mir.deref _ _) = 0
-steps_in (Mir.field_of place _ _) = suc (steps_in place)
-steps_in (Mir.element_of place _) = suc (steps_in place)
-steps_in (Mir.further place _) = suc (steps_in place)
-steps_in (Mir.unaligned place) = suc (steps_in place)
-
-counts_steps : (place : Mir.Place) (steps : List Projection)
-    → steps_in (project place steps) ≡ steps_in place + length steps
-counts_steps _ [] = omega only
-counts_steps place (Projection.Field variant index ∷ rest) =
-    omega only (counts_steps (Mir.field_of place variant index) rest)
-counts_steps place (Projection.Element index ∷ rest) =
-    omega only (counts_steps (Mir.element_of place (operand_of index)) rest)
-counts_steps place (Projection.Further count ∷ rest) =
-    omega only (counts_steps (Mir.further place (operand_of count)) rest)
-counts_steps place (Projection.Unaligned ∷ rest) =
-    omega only (counts_steps (Mir.unaligned place) rest)
-
-has_one_step : (place : Mir.Place) → IsLeafValue (Mir.load place) → steps_in place ≡ 1
-has_one_step (Mir.unaligned (Mir.deref _ _)) _ = refl
-has_one_step _ never = absurd (false≢true never)
-
-pub only_unaligned : (pointer : Mir.Operand) (ty : Mir.Ty) (steps : List Projection)
-    → IsLeafValue (Mir.load (project (Mir.deref pointer ty) steps))
-    → steps ≡ [ Projection.Unaligned ]
-only_unaligned _ _ [ Projection.Unaligned ] _ = refl
-only_unaligned _ _ [] never = absurd (false≢true never)
-only_unaligned _ _ [ _ ] never = absurd (false≢true never)
-only_unaligned pointer ty (first ∷ second ∷ rest) is =
-    let all = first ∷ second ∷ rest in
-    absurd (omega only (has_one_step _ is, counts_steps (Mir.deref pointer ty) all))
+pub or_other : {A : Type 0} (items : List A) (index : ℕ) (other : A)
+    → get_elem? items index ≡ none
+    → get_or items index other ≡ other
+or_other [] _ _ _ = refl
+or_other (_ ∷ _) zero _ never = absurd (cc only never)
+or_other (_ ∷ rest) (suc index) other missing = or_other rest index other missing

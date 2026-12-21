@@ -2,45 +2,40 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Generated {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Tactics
-pub mod Parametric
-pub mod Order
-pub mod Inferred
-pub mod ByHand
-pub mod Answers
-from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.prover.crate.given {𝓁} as goal
-from RattleLemmas.Quantifiers use All
-from native.List use length
-from std.Path use ◌≡◌
 
-abbrev pub generated-beside : goal.generated-beside-given {0}
-generated-beside = record {
-  loop-position = λ now. All (λ pair. pair.0 < length now.bodies.now) now.position-iterator;
+abbrev pub generated-answers-impl-Answers-answer_once :
+    goal.generated-answers-impl-Answers-answer_once-given {0}
+generated-answers-impl-Answers-answer_once = record {
+  loop-claims = λ now. Unit;
+  loop-part = λ now. Unit;
 }
 
-abbrev pub generated-blame_invariants : goal.generated-blame_invariants-given {0}
-generated-blame_invariants = record { loop-error = λ now. Unit }
-
-abbrev pub generated-functions_of : goal.generated-functions_of-given {0}
-generated-functions_of = record {
-  loop-id = λ now.
-      loops.Counted now.id-iterator-initial now.id-iterator
-        λ id-index. length now.functions ≡ id-index;
+abbrev pub generated-answers-impl-Answers-answers_any :
+    goal.generated-answers-impl-Answers-answers_any-given {0}
+generated-answers-impl-Answers-answers_any = record {
+  loop-goal = λ now. loops.Counted now.goal-iterator-initial now.goal-iterator λ goal-index. Unit;
 }
 
-abbrev pub generated-prove_all : goal.generated-prove_all-given {0}
-generated-prove_all = record {
-  loop-round = λ now. All (λ cut. cut.end ≤ length now.items.now) now.round-iterator;
-  loop-item = λ now. Unit;
-  loop-outcome = λ now. Unit;
-  loop-it = λ now. Unit;
+abbrev pub generated-answers-impl-Answers-explain :
+    goal.generated-answers-impl-Answers-explain-given {0}
+generated-answers-impl-Answers-explain = record {
+  loop-error = λ now. Unit;
+  loop-attempt =
+      λ now. loops.Counted now.attempt-iterator-initial now.attempt-iterator λ attempt-index. Unit;
+  loop-attempt-2 = λ now.
+      loops.Counted now.attempt-iterator-initial now.attempt-iterator λ attempt-2-index. Unit;
 }
 
-abbrev pub generated-ranged : goal.generated-ranged-given {0}
-generated-ranged = record {
-  loop-function = λ now.
-      loops.Counted now.function-iterator-initial now.function-iterator λ function-index. Unit;
+abbrev pub generated-answers-impl-Answers-fill : goal.generated-answers-impl-Answers-fill-given {0}
+generated-answers-impl-Answers-fill = record { loop-it = λ now. Unit; loop-parameter = λ now. Unit }
+
+abbrev pub generated-answers-impl-Attempt-goals_left :
+    goal.generated-answers-impl-Attempt-goals_left-given {0}
+generated-answers-impl-Attempt-goals_left = record {
+  loop-goal = λ now. loops.Counted now.goal-iterator-initial now.goal-iterator λ goal-index. Unit;
+  loop-line = λ now. Unit;
 }

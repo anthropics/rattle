@@ -1,14 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-from Rattle.core.specs.Lemmas.Numbers.Integers.Ring use *ℤ-+ℤ, *ℤ_assoc
-use Rattle.ring.crate.needs {𝓁} as needs
+//! Each function needs a law of multiplication.
 
-pub volume-returns : needs.volume-returns-goal
-volume-returns it = grind (*ℤ_assoc it.args.a it.args.b it.args.c)
+#![total]
+#![never_panics]
 
-pub shared_factor-returns : needs.shared_factor-returns-goal
-shared_factor-returns it = grind (*ℤ-+ℤ it.args.a it.args.b it.args.c)
+pub fn volume(a: i64, b: i64, c: i64) -> Option<i64>
+    ensures { (it : _) → result ≡ Some it → it ≡ a *ℤ (b *ℤ c) }
+{
+    a.checked_mul(b)?.checked_mul(c)
+}
+
+pub fn shared_factor(a: i64, b: i64, c: i64) -> Option<i64>
+    ensures { (it : _) → result ≡ Some it → it ≡ a *ℤ b +ℤ a *ℤ c }
+{
+    a.checked_mul(b.checked_add(c)?)
+}

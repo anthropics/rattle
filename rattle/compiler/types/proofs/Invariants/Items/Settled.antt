@@ -2,44 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Settled {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Placed
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Placed {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.types.crate.given {𝓁} as goal
-from Rattle.types.specs.Internal.Shared use ArePlaced, KnowsLibraries
-from native.List use get_elem?, length
-from std.Option use some as Some
+from Rattle.types.specs.Internal.Placed use Adds, AreAdded, CoversFirst, IsEven, PlacesUpTo
+from std.Bool use true
 from std.Path use ◌≡◌
 
-abbrev pub items-settled-impl-Items-count_known :
-    goal.items-settled-impl-Items-count_known-given {0}
-items-settled-impl-Items-count_known = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. KnowsLibraries now.self.now now.self.now.libraries index-at;
-}
-
-abbrev pub items-settled-impl-Items-finds_each : goal.items-settled-impl-Items-finds_each-given {0}
-items-settled-impl-Items-finds_each = record {
+abbrev pub items-settled-placed-impl-Placed-a-add :
+    goal.items-settled-placed-impl-Placed-a-add-given {0}
+items-settled-placed-impl-Placed-a-add = record {
   loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. ArePlaced now.self.now now.library now.ids.now.keys position-at;
+      let library = now.args.library.now in
+      Adds now.args.self.old now.self.old now.args.number library
+      × (IsEven now.args.self.old
+        → CoversFirst now.self.old library now.args.number (now.args.is_part ≡ true) now.ids.now
+          now.position);
 }
 
-abbrev pub items-settled-impl-Items-knows_library :
-    goal.items-settled-impl-Items-knows_library-given {0}
-items-settled-impl-Items-knows_library = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
+abbrev pub items-settled-placed-impl-Placed-a-of :
+    goal.items-settled-placed-impl-Placed-a-of-given {0}
+items-settled-placed-impl-Placed-a-of = record {
+  loop-number = λ now.
+      PlacesUpTo now.args.libraries.now now.args.pair now.args.parts.now now.placed now.number;
 }
 
-abbrev pub items-settled-impl-Items-start_with : goal.items-settled-impl-Items-start_with-given {0}
-items-settled-impl-Items-start_with = record {
-  libraries = λ now.
-      loops.Counted now.libraries-iterator-initial now.libraries-iterator
-        λ libraries-index. length now.self.old.added ≡ 0;
-  langs-2 = λ now.
-      loops.Counted now.langs-iterator-initial now.langs-iterator
-        λ langs-2-index. length now.self.old.added ≡ 0;
+abbrev pub items-settled-placed-add_new : goal.items-settled-placed-add_new-given {0}
+items-settled-placed-add_new = record {
+  loop-position = λ now. AreAdded now.args.index.old now.index.old now.args.ids.now now.position;
 }

@@ -1,35 +1,18 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//bazel:rules.bzl", "rattle_test")
-load("//tests:defs.bzl", "theorem_test")
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Root
+pub from Rattle.mir_tests.crate.invariants.Root {𝓁} use arms_size, body_size
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌
+from Rattle.mir.specs.Bodies use Body, arms_with, body_of
+use Rattle.mir.specs.Size as sizes
+from Rattle.mir.specs.Types.BodyArm use Arm
+from std.List use List
 
-rattle_library(
-    name = "mir_tests",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:front_logic",
-    deps = [
-        "//compiler/base",
-        "//compiler/encoding",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/mir",
-        "//library/std",
-    ],
-)
+abbrev pub body_size-size : Body → ℕ
+body_size-size body = 2 * sizes.body_size (body_of body)
 
-theorem_test(
-    name = "mir_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":mir_tests.tests",
-)
-
-rattle_test(
-    name = "mir_tests_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":mir_tests",
-    proved = False,
-)
+abbrev pub arms_size-size : List Arm → Body → ℕ
+arms_size-size arms otherwise = 2 * sizes.arms_size (arms_with body_of arms otherwise) + 1

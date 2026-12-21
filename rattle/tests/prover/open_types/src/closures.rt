@@ -1,28 +1,47 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A closure may have a `for<'a>` bound's associated type, at one lifetime.
+//! A `for<'a>` bound is also asked at each `'a` if a generic method's own bound names its arguments.
 
-use crate::{Map, MapsAny, Same};
+use std::iter::Sum;
 
-pub fn returned_and_taken<M: for<'a> Map<&'a u8>>(map: &M) -> Option<u8> {
-    let local = 1u8;
-    Some(&local).map(|it| map.map(it)).map(|_| 2)
+pub fn total<T: for<'a> Sum<&'a T>>(all: &[T]) -> T {
+    all.iter().sum()
 }
 
-pub fn captured<M: for<'a> Map<&'a u8>>(map: &M) -> Option<()> {
-    let local = 1u8;
-    let out = map.map(&local);
-    Some(2u8).map(|_| drop(out))
+pub fn append<C: for<'a> Extend<&'a u8>>(to: &mut C, number: u32) {
+    to.extend(number.to_le_bytes().iter())
 }
 
-pub fn by_a_supertrait<M: MapsAny>(map: &M) -> bool {
-    let local = 1u8;
-    Some(&local).map(|it| map.map(it)).is_some()
+pub trait Number: for<'a> Sum<&'a Self> {}
+
+impl Number for f64 {}
+
+pub fn by_a_supertrait<T: Number>(all: &[T]) -> T {
+    total(all)
 }
 
-pub fn meets_each() {
-    returned_and_taken(&Same);
-    captured(&Same);
-    by_a_supertrait(&Same);
+pub trait Accepts<I>: Drop {
+    fn accepts(&self, input: I) -> bool;
+
+    fn or<P: Accepts<I>>(self, other: P) -> (Self, P) {
+        (self, other)
+    }
+}
+
+impl<'a> Accepts<&'a u8> for u8 {
+    fn accepts(&self, input: &'a u8) -> bool {
+        *self == *input
+    }
+}
+
+pub fn leaves_one_unused<P: for<'a> Accepts<&'a u8>>(parser: &P) -> bool {
+    let local = 1u8;
+    parser.accepts(&local)
+}
+
+pub fn meets_each(bytes: &mut Vec<u8>, all: &[f64]) -> f64 {
+    append(bytes, 1);
+    leaves_one_unused(&1u8);
+    by_a_supertrait(all)
 }

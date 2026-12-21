@@ -2,23 +2,57 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Derived {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Forms {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+from Rattle.encoding.specs.Lemmas.Rules use formats
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.resolve.crate.needs {𝓁} use
-    resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-all-goal,
-    resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-made-goal
-from Rattle.resolve.specs.Lemmas.Tasks use of_each
-from Rattle.resolve.specs.Presence use AreMade, Replaces
-from RattleLemmas.Quantifiers use All
+    resolver-forms-impl-Encode-for-Form-decode-returns-goal,
+    resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-2-goal,
+    resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-3-goal,
+    resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-goal,
+    resolver-forms-impl-Encode-for-Form-encode-returns-goal,
+    resolver-forms-impl-Encode-for-Shape-decode-returns-goal,
+    resolver-forms-impl-Encode-for-Shape-decode-returns-in_err-decode-2-goal,
+    resolver-forms-impl-Encode-for-Shape-decode-returns-in_err-decode-goal,
+    resolver-forms-impl-Encode-for-Shape-encode-returns-goal
+from std.Path use refl
 
-pub resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-all :
-    resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-all-goal
-resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-all known =
-    of_each (λ it. All (Replaces known.args.self.old.definitions.items) it.edited) _
-      known.map-batches.result known.map-batches.ensures.value λ _ _ it. it.lower.0
+pub resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode :
+    resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-goal
+resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
 
-pub resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-made :
-    resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-made-goal
-resolver-derived-impl-Resolver-s-derive_methods-add_and_replace-requires-clause-made known =
-    of_each (λ it. AreMade known.args.self.old.definitions.items it.made) _ known.map-batches.result
-      known.map-batches.ensures.value λ _ _ it. it.lower.1
+pub resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-2 :
+    resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-2-goal
+resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-2 known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+
+pub resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-3 :
+    resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-3-goal
+resolver-forms-impl-Encode-for-Form-decode-returns-in_err-decode-3 known = grind formats
+
+pub resolver-forms-impl-Encode-for-Form-decode-returns :
+    resolver-forms-impl-Encode-for-Form-decode-returns-goal
+resolver-forms-impl-Encode-for-Form-decode-returns known = grind formats
+
+pub resolver-forms-impl-Encode-for-Form-encode-returns :
+    resolver-forms-impl-Encode-for-Form-encode-returns-goal
+resolver-forms-impl-Encode-for-Form-encode-returns known = grind formats
+
+pub resolver-forms-impl-Encode-for-Shape-decode-returns-in_err-decode :
+    resolver-forms-impl-Encode-for-Shape-decode-returns-in_err-decode-goal
+resolver-forms-impl-Encode-for-Shape-decode-returns-in_err-decode known =
+    bridge.but known.args.input.new (simp known.end-input (grind formats, refl))
+
+pub resolver-forms-impl-Encode-for-Shape-decode-returns-in_err-decode-2 :
+    resolver-forms-impl-Encode-for-Shape-decode-returns-in_err-decode-2-goal
+resolver-forms-impl-Encode-for-Shape-decode-returns-in_err-decode-2 known = grind formats
+
+pub resolver-forms-impl-Encode-for-Shape-decode-returns :
+    resolver-forms-impl-Encode-for-Shape-decode-returns-goal
+resolver-forms-impl-Encode-for-Shape-decode-returns known = grind formats
+
+pub resolver-forms-impl-Encode-for-Shape-encode-returns :
+    resolver-forms-impl-Encode-for-Shape-encode-returns-goal
+resolver-forms-impl-Encode-for-Shape-encode-returns known = grind formats

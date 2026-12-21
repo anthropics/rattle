@@ -1,35 +1,49 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `E 2 zero 1` meets `E (dbl ?k) ?H ?k`. `2 ≟ dbl ?k` must wait for the blank `k`, and so must the second place, whose type names the first.
--- The third place, `1 ≟ ?k`, has a type of its own: it is compared, and decides `k`.
+-- A case waits on a field, or on a second blank, and no constructor there gives the other side (docs/elaborator/s5 §5.3, "Cases inside cases").
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data List : Type 0 where
+  nil : List
+  cons : ℕ → List → List
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+data Tag (A : Type 0) (a : A) : Type 0 where
+  tag : Tag A a
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+abbrev by : {A B : Type 0} (f : A → B) (a : A) → Tag B (f a) → A
+by f a t = a
 
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
+abbrev half : List → ℕ
+half nil = zero
+half (cons x nil) = zero
+half (cons x (cons y r)) = suc (half r)
 
-data D : (n : ℕ) → F n → Type 0 where
-  mk : (n : ℕ) (x : F n) → D n x
+abbrev take : ℕ → List → List
+take zero l = nil
+take (suc n) nil = nil
+take (suc n) (cons x r) = cons x (take n r)
 
-data E : (n : ℕ) → F n → ℕ → Type 0 where
-  mkE : (n : ℕ) (x : F n) (m : ℕ) → E n x m
+data Box : Type 0 where
+  box : ℕ × List → Box
 
-abbrev pick : (n : ℕ) → {H : F n} → (m : ℕ) → (E n H m → ℕ) → ℕ
-pick n {H = H} m f = «use» n H
+abbrev inside : Box → ℕ
+inside (box (a, nil)) = zero
+inside (box (a, cons x r)) = suc a
 
-abbrev good : ℕ
-good = let k : ℕ = _ in let r : ℕ = pick (dbl k) k (λ (z : E (suc (suc zero)) zero (suc zero)). zero) in let e2 : Eq ℕ r zero = rfl in zero
+abbrev taken : (n : ℕ) (l : List) → Tag List (take n l) → ℕ × List
+taken n l t = (n, l)
+
+abbrev two-deep : (l : List) → Tag ℕ (half l) → List
+two-deep l t = by half _ t
+
+abbrev two-blanks : (n : ℕ) (l : List) → Tag List (take n l) → ℕ × List
+two-blanks n l t = taken _ _ t
+
+abbrev in-a-pair : (b : Box) → Tag ℕ (inside b) → Box
+in-a-pair b t = by inside _ t
+
+found : (n : ℕ) (l : List) (b : Box) → Tag List (two-deep l tag) → Tag (ℕ × List) (two-blanks n l tag) → Tag Box (in-a-pair b tag) → Tag List l × Tag (ℕ × List) (n, l) × Tag Box b
+found n l b t u v = (t, u, v)

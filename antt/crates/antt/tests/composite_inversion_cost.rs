@@ -1,69 +1,48 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cost guard: transporting along an n-fold composite of univalence lines inverted as ONE path
-//! (`sym (ua e ∙ ua e ∙ … ∙ ua e)`) grows about linearly in n. It guards against ≈×5.6 kernel steps
-//! per factor, which is the cost if `coe` at a formal composite builds Õ's true tube as a
-//! line under a fresh binder and instantiates it afterward, so the postponed coercions inside
-//! are forced one dimension up — where no face of the inner composite holds and its whole
-//! construction runs, whose own tubes do the same one dimension further up
-//! (as built). Written over the surface library (Bool.Negation's `not_equiv`, a
-//! real equivalence: with an abstract one the backward map is neutral and nothing beneath it is
-//! forced, so the cascade does not show), checked as a module of lib/ in memory. Steps are the
-//! kernel's deterministic count, so the bound is exact in kind: five factors may cost at most four
-//! times two factors (linear ≈ 2×; the cascade ≈ 175×). It depends on lib's `sym`/`◌∙◌`
-//! being compositions at the universe and on `not_equiv` being concrete; if either changes, the
-//! two-versus-one assertion is the only tripwire left and the test should be rebuilt on whatever
-//! then exercises nested composites of type lines.
+//! Contexts share what they know of how goals are shown (`antt_elab::elab::Display`: which binders are hidden, which are
+//! hypotheses that no pattern names). A nest of matches adds to that at each match and every context keeps its own. It lives
+//! outside the value store, so no limit sees it. Copied whole at every match it costs the square of the nest's depth: 32,768
+//! matches with eight recursive fields each, admitted, took 7.3 GB. So this test reads the process's own peak memory.
+//!
+//! Its own test binary with ONE test, so that nothing else moves that peak.
 
-use std::path::Path;
-
-fn steps_of(checked: &antt_elab::session::Checked, name: &str) -> u64 {
-    let d = checked
-        .decls
-        .iter()
-        .find(|d| d.name == name)
-        .unwrap_or_else(|| panic!("no declaration {name}: {:?}", checked.decls));
-    assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
-    d.steps.kernel
+/// The most memory the process has held so far, in bytes (`VmHWM` in `/proc/self/status`); `None`
+/// where there is no such file.
+fn peak_memory() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|l| l.starts_with("VmHWM:"))?;
+    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kib * 1024)
 }
 
+/// 8,192 such matches. The process peaks at 688 MB, and in proportion at other depths: 366 MB at half, 1,320 MB at twice. Where the peak
+/// cannot be read the test says so and checks nothing.
 #[test]
-fn inverting_an_n_fold_composite_of_ua_lines_is_linear() {
-    antt_terms::with_large_stack(|stack| {
-        // notⁿ backward from true: even n → true, odd n → false
-        let word = |n: usize| vec!["ua not_equiv"; n].join(" ∙ ");
-        let src = format!(
-            "from std.Path use ◌≡◌, refl, sym, transport, ◌∙◌\nfrom std.Bool use true, false\nfrom std.Bool.Negation use not_equiv\nfrom std.Univalence use ua\n\n\
-             abbrev pub t1 : transport (sym ({})) true ≡ false\nunfolding transport\nt1 = refl\n\n\
-             abbrev pub t2 : transport (sym ({})) true ≡ true\nunfolding transport\nt2 = refl\n\n\
-             abbrev pub t5 : transport (sym ({})) true ≡ false\nunfolding transport\nt5 = refl\n",
-            word(1),
-            word(2),
-            word(5)
-        );
-        // a module of lib/ that exists only in memory: its imports resolve against lib's project
-        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/antt-project.json");
-        let project = antt_elab::project::Project::read(&project)
-            .unwrap_or_else(|e| panic!("lib's project file: {e}"));
-        let mut lib = antt_elab::session::ProjectModules::new(project, 0);
+fn a_deep_nest_of_matches_with_many_hypotheses_takes_memory_in_proportion() {
+    antt_process_sys::no_huge_pages(); // as antt does when it starts: where a machine hands them out, they raise the peak
+    const DEPTH: usize = 8_192;
+    let src = format!(
+        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata T8 : Type 0 where\n  leaf : T8\n  node : T8 → T8 → T8 → T8 → T8 → T8 → T8 → T8 → T8\n\nabbrev f : T8 → ℕ\nf t = {}zero{}\n",
+        "elim (node t t t t t t t t) [ leaf ↦ zero | node a b c d e g h i ↦ ".repeat(DEPTH),
+        " ]".repeat(DEPTH)
+    );
+    antt_terms::with_large_stack(move |stack| {
         let opts = antt_elab::session::CheckOptions::on(stack);
-        let name = "std.CompositeInversionCost";
-        let checked = antt_elab::session::check_with(&src, name, &mut lib, opts);
+        let checked = antt_elab::session::check_file_with(&src, opts);
         assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
-        let (s1, s2, s5) = (
-            steps_of(&checked, "t1"),
-            steps_of(&checked, "t2"),
-            steps_of(&checked, "t5"),
-        );
-        assert!(
-            s2 > s1,
-            "two factors ({s2}) should cost more than one ({s1})"
-        );
-        assert!(
-            s5 < 4 * s2,
-            "five factors inverted as one path cost {s5} kernel steps to check, two cost {s2}: more than 4× — \
-             coe at a formal composite is forcing its postponed tube coercions a dimension up again"
-        );
+        let admitted =
+            |d: &antt_elab::session::DeclReport| d.status == antt_elab::session::Status::Admitted;
+        assert!(checked.decls.iter().all(admitted), "the nest is well typed");
     });
+    let Some(peak) = peak_memory() else {
+        println!("no /proc/self/status here: nothing measured");
+        return;
+    };
+    println!("{DEPTH} matches with eight recursive fields: the process peaked at {peak} bytes");
+    assert!(
+        peak < 900 << 20,
+        "checking {DEPTH} nested matches with eight recursive fields each took the process to {peak} bytes, over the ceiling of 900 MiB: something is copied whole at every match again. Look at `Cx::displaying` and the collections of `Display` (crates/antt-elab/src/elab/mod.rs)."
+    );
 }

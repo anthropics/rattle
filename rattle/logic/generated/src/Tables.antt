@@ -1,19 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A search tree, in which a crate leaves its exports.
+-- What quoted MIR cites, besides MIR's own constructors.
 
-mod Tables {𝓁} where
-from Prim.Native.Nat use ℕ
-from std.List use List, ◌++◌
+from Prim.Native.Char use Char, char
+from Prim.Native.Nat use compare, lt, ℕ
+from Prim.Native.String use String
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
-pub data Table {ℓ} (X : Type ℓ) : Type ℓ where
-  leaf : List X → Table X
-  fork : (least_high_id : ℕ) (low high : Table X) → Table X
-  -- The link adds these to a crate's table.
-  above : List X → Table X → Table X
+abbrev pub nil {ℓ} : {A : Type ℓ} → List A
+nil = []
 
-abbrev pub entries {ℓ} : {X : Type ℓ} → Table X → List X
-entries (leaf all) = all
-entries (fork _ low high) = entries low ++ entries high
-entries (above added rest) = added ++ entries rest
+abbrev pub cons {ℓ} : {A : Type ℓ} → A → List A → List A
+cons first rest = first ∷ rest
+
+abbrev pub char_of : ℕ → Char
+char_of n = (elim (compare n 0xd800) as (λ order. compare n 0xd800 ≡ order → Char) [
+  | lt ↦ λ is_small. char n (rw is_small tt)
+  | _ ↦ λ _. "?"
+]) refl
+
+abbrev pub string_of : List ℕ → String
+string_of [] = ""
+string_of (code ∷ rest) = String.◌∷◌ (char_of code) (string_of rest)
+
+abbrev pub the_instance {ℓ} : (A : Type ℓ) ⦃it : A⦄ → A
+the_instance _ ⦃it⦄ = it

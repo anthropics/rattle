@@ -1,118 +1,52 @@
 -- expect: accept
+-- nf: three
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `record r { f = e }` is the literal whose other fields are those of `r` (spec §4.6).
-from Prim use Id, refl
+-- A Σ-typed placeholder split on a projection (§5.2's η-split) and then solved at a non-linear
+-- spine: the field metavariables' TYPES must be read back through solved metavariables, or their
+-- syntactic readers (the pruned type's variable mentions) see a folded `?T x̄` that appears to
+-- mention everything and refuse (unify.rs split_record).
+-- Second (`gCycle`, `testCycle`): a cycle through a solved implicit's TYPE, which the occurs check
+-- rightly allows — `?A := W (?x).T` with `?x : R ?A` — must not send the unifier's per-implicit
+-- reach cache into unbounded recursion (it follows solutions only);
+-- and (`kCyc`, `tCyc`) the same cycle at one remove: `?x : ?A`, `?A := ?P ?x` recorded unchecked.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data N : Type 0 where
-  z : N
-  s : N → N
-
-data Vec (A : Type 0) : N → Type 0 where
-  nil : Vec A z
-  cons : {n : N} → A → Vec A n → Vec A (s n)
-
-abbrev Path : (A : Type 0) → A → A → Type 0
+abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
 Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-record W : Type 0 where
-  acked : N
-  next : N
-  window : N
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → Path A a a
+refl {a = a} = λ _. a
 
-record Sized (A : Type 0) : Type 0 where
-  len : N
-  tag : N
-  items : Vec A len
+abbrev el : (T : Type 0) → (m : (a : T) × T) → T → (a : T) × T
+el T m t = m
 
-mk : N → W
-mk n = record { acked = n; next = n; window = n }
+abbrev g : (n k : ℕ) → Path ℕ n zero → Path ℕ k zero → ℕ
+g n k p q = n
 
-as-literal : (w : W) (n : N) → Id W (record w { acked = n }) (record { acked = n; next = w.next; window = w.window })
-as-literal w n = refl
+abbrev h : ℕ → ℕ
+h x = let f : ℕ → (a : ℕ) × ℕ = λ y. el _ _ zero in g (f x).0 (f x).1 refl refl
 
-nothing-given : (w : W) → Id W (record w {}) w
-nothing-given w = refl
+abbrev three : ℕ
+three = suc (suc (suc zero))
 
-set-set : (w : W) (n m : N) → Id W (record (record w { acked = n }) { acked = m }) (record w { acked = m })
-set-set w n m = refl
+data W (X : Type 0) : Type 0 where
+  w : X → W X
 
--- it states its type
-get-set : (w : W) (n : N) → Id N (record w { acked = n }).acked n
-get-set w n = refl
+pub record R (A : Type 0) : Type 1 where
+  pub T : Type 0
+  pub a : A
 
-of-a-call : (n : N) → Id N (record (mk n) { next = z }).acked (mk n).acked
-of-a-call n = refl
+abbrev gCycle : {A : Type 0} → {x : R A} → (y : R A) → Path (R A) x y → Path (Type 0) A (W x.T) → (d : A) → Path A x.a d → Path (Type 0) A A → ℕ
+gCycle y p q d r s = zero
 
--- a value that can only be checked
-of-a-literal : W
-of-a-literal = record (record { acked = z; next = z; window = z }) { next = s z }
+abbrev testCycle : ℕ
+testCycle = gCycle (record { T = ℕ ; a = _ }) refl refl (w zero) refl refl
 
--- a field whose type names another
-retag : {A : Type 0} → Sized A → Sized A
-retag v = record v { tag = z }
+abbrev kCyc : {A : Type 0} {x : A} (P : A → Type 0) → Path (Type 0) A (P x) → (y : A) → Path A y x → Path (A → Type 0) P (λ _. ℕ) → ℕ
+kCyc P e y q s = zero
 
-push : {A : Type 0} → A → Sized A → Sized A
-push a v = record v { len = s v.len; items = cons a v.items }
-
-same-length : {A : Type 0} → Sized A → Sized A
-same-length v = record v { len = v.len }
-
--- at record types with no name
-middle : N × N × N → N × N × N
-middle p = record p { 1 = z }
-
-labeled : record { x : N; y : N } → record { x : N; y : N }
-labeled p = record p { y = z }
-
-record Outer : Type 0 where
-  w : W
-  k : N
-
-nested : Outer → Outer
-nested o = record o { w = record o.w { acked = z } }
-
--- a label gives the field that the projection by it reads
-dotted : (o : Outer) → Id Outer (record o { w.acked = z; k = z; w.next = z }) (record o { w = record o.w { acked = z; next = z }; k = z })
-dotted o = refl
-
-record Through : Type 0 where
-  o : Outer
-  open o use k, w.{acked as ack}
-  pair : N × W
-  n : N
-  sized : Vec N n × N
-
-opened : (t : Through) → Id Through (record t { k = z; ack = z }) (record t { o.k = z; o.w.acked = z })
-opened t = refl
-
-get-put : (t : Through) (n : N) → Id N (record t { pair.1.next = n }).pair.1.next n
-get-put t n = refl
-
-put-get : (t : Through) → Id Through (record t { o.w.next = t.o.w.next }) t
-put-get t = refl
-
-put-put : (t : Through) (n m : N) → Id Through (record (record t { ack = n }) { o.w.acked = m }) (record t { ack = m })
-put-put t n m = refl
-
-beside-a-field-that-stays : Through → Through
-beside-a-field-that-stays t = record t { n = t.n; sized.1 = z }
-
-numbered : (N × N) × N → (N × N) × N
-numbered p = record p { «0».1 = z }
-
-in-another-base : Through → Through
-in-another-base t = record t { pair.0x1.next = z; sized.01 = z }
-
-of-a-field : (N → Outer) → W
-of-a-field g = record (g z).w { acked = z }
-
-along : {a b : N} (n : N) → Path N a b → Path W (record (mk n) { acked = a }) (record (mk n) { acked = b })
-along n p = λ i. record (mk n) { acked = p i }
-
-out-of-a-subtype : (w : W) (φ : 𝔽) → W [ φ ↦ w ] → N
-out-of-a-subtype w φ v = (record v { acked = z }).next
-
-count : N → W → W
-count z w = w
-count (s n) w = record (count n w) { acked = s n }
+abbrev tCyc : ℕ
+tCyc = kCyc _ refl zero refl refl

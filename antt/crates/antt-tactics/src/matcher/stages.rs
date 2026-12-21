@@ -1,210 +1,299 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A call in the pattern, held against the calls through which the place unfolds.
+//! The types of values, and values with notes put in.
 
-use super::Way;
-use super::fit::{At, Fit, Mark};
-use crate::calls::Made;
-use crate::tc::Tc;
-use antt_values::{Cx, DefId, Machine, Tag, Val, View};
-use std::mem::replace;
-use std::rc::Rc;
+use super::{Key, Var};
+use crate::tc::{RIGID, Tc};
+use antt_values::value::{META, OPEN};
+use antt_values::{
+    BlankId, Cx, FIELDS, Kind, Level, Machine, Map, Node, Reach, Ren, Run, Tag, Tm, Val, View,
+};
 
-/// The steps in which a place has to compute, for a fit at what has fired.
-const TO_COMPUTE: u64 = 100_000;
+/// How many constructors and records of a value are held to their types one by one.
+const AT_SIGHT: u32 = 64;
 
-/// The calls of a whole way, in the order of their names.
-fn by_name(tc: &mut Tc, way: &Way) -> Vec<(u32, usize, usize)> {
-    let each = |j| (way.name(tc, j), j);
-    let mut all = Vec::from_iter((0..way.calls.len()).map(each).map(|((d, n), j)| (d, n, j)));
-    all.sort_unstable();
-    tc.m.holds_beside(size_of_val(&all[..]));
-    all
+/// What this file keeps for a call.
+#[derive(Default)]
+pub(super) struct Kept {
+    reach: Reach,
 }
 
-/// The first call of the place, from number `j` on, that has this definition, and this number of frames if one is given. The place is unfolded no further.
-fn like(
-    tc: &mut Tc,
-    (d, n): (u32, Option<usize>),
-    t: Val,
-    mut j: usize,
-) -> Option<(Rc<Way>, usize)> {
-    let is = |it: (u32, usize)| it.0 == d && n.is_none_or(|n| n == it.1);
-    loop {
-        let its = tc.way(t, j + 1);
-        if its.end.is_some() {
-            let by_name = its.by_name.get_or_init(|| by_name(tc, &its));
-            let from = by_name.partition_point(|&it| it < (d, n.unwrap_or(0), j));
-            let &(d, n, j) = by_name.get(from)?;
-            return is((d, n)).then_some((its, j));
+/// Notes to be put into values. These are read under one more variable for each of a pattern's, and evaluated at what stands for it.
+pub(super) struct Writing<'x> {
+    ren: Ren,
+    values: Vec<Val>,
+    /// the blanks that have notes, each with the number of its own arguments and its place in `values`
+    blanks: Vec<(BlankId, u32, u32)>,
+    levels: &'x [(u32, Level)],
+}
+
+impl Writing<'_> {
+    /// Of a term under its variables.
+    pub fn value(&self, tc: &mut Tc, t: Tm) -> Val {
+        tc.m.eval_with(self.ren.home().env, &self.values, t)
+    }
+
+    /// From now on this stands for variable number `k`.
+    pub fn put(&mut self, k: usize, var: &Var, note: Val) {
+        self.values[k] = note;
+        if let Key::Blank(id) = var.key {
+            self.blanks.push((id, var.own, k as u32));
         }
-        if is(its.name(tc, j)) {
-            return Some((its, j));
-        }
-        j += 1;
     }
 }
 
-/// Of a whole way that is much longer than the place's: the calls, in order, whose definitions the place passes through too or that are local.
-/// At the others there is nothing to do, and a walk over them would be paid by no step.
-fn shared(tc: &mut Tc, ours: &Way, t: Val) -> Option<Vec<usize>> {
-    let its = tc.way(t, 0);
-    let few = its.calls.len() + tc.locals.len();
-    (ours.end.is_some() && its.end.is_some() && ours.calls.len() > 4 * few).then_some(())?;
-    let by_name = ours.by_name.get_or_init(|| by_name(tc, ours));
-    let mut defs = Vec::from_iter(its.calls.iter().map(|it| tc.m.aux(it.0)));
-    defs.extend(tc.locals.iter().map(|it| it.0));
-    defs.sort_unstable();
-    defs.dedup();
-    let from = |d| by_name.partition_point(|it| it.0 < d);
-    let named = defs.iter().flat_map(|&d| &by_name[from(d)..from(d + 1)]);
-    let mut all = Vec::from_iter(named.map(|it| it.2));
-    all.sort_unstable();
-    Some(all)
-}
+impl<'h> Tc<'_, 'h> {
+    /// The value as a term of `cx`; `None` if it names a variable that is not there, such as a rigid one.
+    pub fn reading(&mut self, cx: Cx, v: Val) -> Option<Tm> {
+        self.m.read(&Ren::own(cx), v).ok()
+    }
 
-impl Fit<'_> {
-    /// The pattern has a folded call at its head. Pairs of calls rank by the pattern's stage, then by the place's, and head forms come last.
-    /// By normal forms no pair is read. Where a clause has fired, the fit is set aside for a late match from the next stage.
-    pub fn calls(&mut self, tc: &mut Tc, cx: Cx, (p, t): (Val, Val), at: At) -> bool {
-        if self.vars.sides {
-            return self.as_written(tc, cx, p, t);
+    /// Whether a rigid variable stands in the value, with nothing computed.
+    pub fn names_a_rigid(&mut self, v: Val) -> bool {
+        let began = self.m.meter.spent();
+        let reach = self.m.reach(v, &mut self.matcher.types.reach);
+        // (each value that is new to the table has cost a unit)
+        let new = (self.m.meter.spent() - began) as usize;
+        self.m.holds_beside(size_of::<(Val, u32)>() * new);
+        reach > RIGID
+    }
+
+    /// The value with the notes put in for variables and levels, evaluated in `cx`. A variable with no note stays. `None` if it names a rigid variable outside `vars`.
+    pub fn written_in(
+        &mut self,
+        cx: Cx,
+        v: Val,
+        vars: &[Var],
+        terms: &[(Key, Val)],
+        levels: &[(u32, Level)],
+    ) -> Option<Val> {
+        if v.flags() & (OPEN | META) == 0 && levels.is_empty() {
+            return Some(v);
         }
-        let (mut k, mut ahead, fired) = (0, None, self.fired);
-        let ours = loop {
-            let ours = tc.way(p, k + 1);
-            // (the first unfolding of a match is mostly the last, and costs less than a look at the results)
-            let by_results = k > 0 && replace(&mut self.has_unfolded, true);
-            if k >= ours.calls.len() {
-                break ours;
+        let mut writing = self.writing(cx, vars, levels);
+        for (k, var) in vars.iter().enumerate() {
+            if let Some(&(_, note)) = terms.iter().find(|it| it.0 == var.key) {
+                writing.put(k, var, note);
             }
-            let (mark, mut j, mut known) = (self.mark(), 0, None);
-            let whole = |tc: &mut Tc, v, way: &Way, k| if k == 0 { v } else { tc.whole_at(way, k) };
-            let mut stage = |tc: &mut Tc| *known.get_or_insert_with(|| whole(tc, p, &ours, k));
-            let (is_a_stage, (d, n)) = (self.is_a_stage(tc, ours.calls[k].0), ours.name(tc, k));
-            if by_results
-                && is_a_stage
-                && like(tc, (d, None), t, 0).is_some()
-                && let Some(fit) = self.results_fit(tc, cx, p, t)
-                && let stage = fit.then(|| stage(tc))
-                && stage.is_none_or(|it| self.is_plainly_closed(tc, it))
-            {
-                return fit;
-            }
-            while is_a_stage && let Some((its, next)) = like(tc, (d, Some(n)), t, j) {
-                let both = (!self.b.by_normal_forms).then(|| (stage(tc), whole(tc, t, &its, next)));
-                if both.is_some_and(|both| self.pair(tc, cx, both)) {
-                    let has_fired = !self.b.in_a_type && self.has_fired(tc, mark);
-                    if !fired.is_some_and(|it| has_fired && it.asked() && computes(tc, t)) {
-                        return true;
-                    }
-                    self.back_to(mark);
-                    let (next, late) = (stage(tc), replace(&mut self.b.late, true));
-                    let next = tc.unfolding(next);
-                    let yes = self.fit(tc, cx, (next, t), at);
-                    self.b.late = late;
-                    return yes;
+        }
+        self.write_in(&writing, v)
+    }
+
+    /// With no note yet.
+    pub(super) fn writing<'x>(
+        &mut self,
+        cx: Cx,
+        vars: &[Var],
+        levels: &'x [(u32, Level)],
+    ) -> Writing<'x> {
+        let (mut ren, mut values) = (Ren::own(cx), Vec::new());
+        for (var, at) in vars.iter().zip(cx.depth..) {
+            values.push(match var.key {
+                Key::Rigid(l) => {
+                    ren.extra.level(l, at);
+                    self.m.var(l as usize, var.ty)
                 }
-                if self.is_over(tc) {
-                    return false;
-                }
-                if both.is_none() && its.end.is_some() {
-                    break;
-                }
-                j = next + 1;
-            }
-            if is_a_stage {
-                self.followed = t;
-            }
-            k += 1;
-            if k == 2 && is_a_stage {
-                ahead = shared(tc, &ours, t);
-            }
-            if let Some(ahead) = &ahead {
-                let next = ahead.get(ahead.partition_point(|&it| it < k));
-                k = next.copied().unwrap_or(ours.calls.len());
-            }
+                Key::Blank(_) => Val::NONE,
+            });
+        }
+        self.m.forget_renamings();
+        (ren.dst, ren.stamp) = (cx.depth + values.len() as u32, self.m.stamp());
+        Writing {
+            ren,
+            values,
+            blanks: Vec::new(),
+            levels,
+        }
+    }
+
+    pub(super) fn write_in(&mut self, it: &Writing, v: Val) -> Option<Val> {
+        let t = self.written_over(it, v)?;
+        Some(it.value(self, t))
+    }
+
+    /// The value as a term under the writing's variables.
+    pub(super) fn written_over(&mut self, it: &Writing, v: Val) -> Option<Tm> {
+        let mut t = self.m.read(&it.ren, v).ok()?;
+        if self.m.terms.hole(t) {
+            t = without_blanks(self.m, t, &|id| {
+                let blank = it.blanks.iter().find(|it| it.0 == id)?;
+                Some((blank.1, it.values.len() as u32 - 1 - blank.2))
+            });
+        }
+        Some(self.with_levels(t, it.levels))
+    }
+
+    /// The type that a folded call, a stuck value or a formal composite carries.
+    pub fn own_type(&mut self, v: Val) -> Option<Val> {
+        match self.m.kind_of(v)? {
+            Kind::FHCom | Kind::HComType => Some(self.m.part(v, 2)),
+            _ if v.neutral() => self.m.type_of(v).some(),
+            _ => None,
+        }
+    }
+
+    /// A type for any value that tells one: [`Tc::own_type`], the universe of a universe or a declared type, else by inference.
+    /// `None` for λs, records, constructors, and what rests on an untyped variable.
+    pub fn type_in(&mut self, cx: Cx, v: Val) -> Option<Val> {
+        let v = self.fold(v);
+        let told = self.own_type(v).or_else(|| self.universe_of(cx, v));
+        let untold = matches!(
+            self.m.view(v),
+            View::Lam(..) | View::Rec(..) | View::Con(..)
+        );
+        if told.is_some() || untold || v.neutral() {
+            return told;
+        }
+        let t = self.reading(cx, v).filter(|&t| self.m.infers(t))?;
+        self.infer(cx, t).ok()
+    }
+
+    /// Of a universe or a declared type: the universe in which it lies.
+    fn universe_of(&mut self, cx: Cx, v: Val) -> Option<Val> {
+        let (View::Type(_) | View::Data(..) | View::Record(..)) = self.m.view(v) else {
+            return None;
         };
-        let end = ours.end.expect("the end of a way");
-        let around = self.came_by.replace(ours);
-        let yes = self.fit(tc, cx, (end, t), at);
-        self.came_by = around;
-        yes
+        let l = self.m.sort_of(cx.depth, v).level().ok()?;
+        Some(self.m.universe_at(l))
     }
 
-    /// Of the declaration's own definitions only `where` functions are stages, unless the caller has them unfolded.
-    fn is_a_stage(&mut self, tc: &mut Tc, call: Val) -> bool {
-        let d = DefId(tc.m.aux(call));
-        if !tc.locals.contains(&d) {
+    /// Whether the value has the type.
+    pub fn is_of(&mut self, cx: Cx, v: Val, ty: Val) -> bool {
+        let v = self.fold(v);
+        if let Some(own) = self.own_type(v) {
+            return self.m.conv_ty(cx.depth as usize, own, ty);
+        }
+        if self.universe_of(cx, v) == Some(self.m.force(ty)) {
             return true;
         }
-        let is = tc.made(d) == Made::Where;
-        self.b.opens_wheres.1 |= is;
-        is && !self.b.opens_wheres.0
+        let t = self.m.read_at(&Ren::own(cx), v, ty, cx.depth);
+        t.is_ok_and(|t| self.check(cx, t, ty).is_ok())
     }
 
-    /// Between two sides a call fits the same call alone.
-    pub fn as_written(&mut self, tc: &mut Tc, cx: Cx, p: Val, t: Val) -> bool {
-        let named = |tc: &mut Tc, v| match tc.spine(v).map(|it| tc.m.view(it.head))? {
-            View::Call(d, ..) | View::Rigid(d, ..) => Some(d),
-            _ => None,
+    /// The same, made cheap for constructors and records, and true of what is headed by a variable that was bound without a type.
+    pub fn held(&mut self, cx: Cx, v: Val, ty: Val) -> bool {
+        self.held_at_sight(cx, v, ty)
+            .unwrap_or_else(|| self.is_of(cx, v, ty))
+    }
+
+    /// The answer of [`Tc::held`], if the value need not be checked whole.
+    fn held_at_sight(&mut self, cx: Cx, v: Val, ty: Val) -> Option<bool> {
+        let v = self.fold(v);
+        if self.is_untyped(v) {
+            return Some(true);
+        }
+        self.held_by_fields(cx, (v, ty), &mut { AT_SIGHT })
+    }
+
+    /// Whether it is stuck on a variable that was bound without a type.
+    fn is_untyped(&mut self, v: Val) -> bool {
+        v.stuck() && self.m.type_of(v) == Val::NONE && {
+            let head = self.head_of(v);
+            head.tag() == Tag::Var && self.m.type_of(head) == Val::NONE
+        }
+    }
+
+    /// Of what is built by record values and constructors with no index from literals and neutral values. `left`: how many more of
+    /// the former may be gone into.
+    fn held_by_fields(&mut self, cx: Cx, (v, ty): (Val, Val), left: &mut u32) -> Option<bool> {
+        self.m.deeper();
+        *left = left.checked_sub(1)?;
+        let (ty, which, all) = self.fields_at(v, ty)?;
+        // (a field's type is well formed once the fields before it are held)
+        for k in 0..all.len() {
+            let its = self.m.entry_type(ty, which, k, |_, j| all.get(j));
+            let x = self.fold(all.get(k));
+            let held = match x.tag() {
+                Tag::Con | Tag::Con0 | Tag::Rec => self.held_by_fields(cx, (x, its), left)?,
+                _ if Machine::is_literal(x) => self.is_of(cx, x, its),
+                _ if self.is_untyped(x) => true,
+                _ => {
+                    let own = self.own_type(x)?;
+                    self.m.conv_ty(cx.depth as usize, own, its)
+                }
+            };
+            if !held {
+                return Some(false);
+            }
+        }
+        Some(true)
+    }
+
+    /// Of a record value, or a constructor with no index, that has the form which `ty` asks for: the head form of `ty`, which of its telescopes has the fields, and these.
+    fn fields_at(&mut self, v: Val, ty: Val) -> Option<(Val, u32, Run<'h>)> {
+        let (View::Rec(_, all) | View::Con(_, all)) = self.m.view(v) else {
+            return None;
         };
-        let its = tc.called(t).or_else(|| named(tc, t));
-        named(tc, p) == its && self.arguments(tc, cx, p, t)
+        let ty = self.m.force(ty);
+        match (self.m.view(v), self.m.view(ty)) {
+            (View::Rec(labels, _), View::RecTy(..) | View::Record(..)) => {
+                (labels == self.m.labels(ty)).then_some((ty, FIELDS, all))
+            }
+            (View::Con(c, _), View::Data(d, sort, ..)) => {
+                let (its, _, con, _) = self.m.con_of(c);
+                let fits = d == its && con.sort == sort && self.m.indices(ty).is_empty();
+                fits.then(|| (ty, self.m.con_ref(c).at, all))
+            }
+            _ => None,
+        }
     }
 
-    /// The levels and frames of two calls of one definition.
-    fn arguments(&mut self, tc: &mut Tc, cx: Cx, p: Val, t: Val) -> bool {
-        let (Some(p), Some(t)) = (tc.spine(p), tc.spine(t)) else {
+    /// [`Tc::held`] with a memory that the caller keeps: a value in `known` at a type that converts needs no check. If `notes`, and the value was found there
+    /// or had to be checked whole, its fields are entered with their types, so that a long value is not checked again at each tail.
+    pub fn held_in_turn(
+        &mut self,
+        cx: Cx,
+        (v, ty): (Val, Val),
+        known: &mut Map<Val, Val>,
+        notes: bool,
+    ) -> bool {
+        let v = self.fold(v);
+        let had = known.get(&v).copied();
+        if !had.is_some_and(|had| self.m.conv_ty(cx.depth as usize, had, ty)) {
+            if let Some(held) = self.held_at_sight(cx, v, ty) {
+                return held;
+            }
+            if !self.is_of(cx, v, ty) {
+                return false;
+            }
+        }
+        if notes && let Some((ty, which, all)) = self.fields_at(v, ty) {
+            for k in 0..all.len() {
+                let its = self.m.entry_type(ty, which, k, |_, j| all.get(j));
+                known.insert(self.fold(all.get(k)), its);
+            }
+        }
+        true
+    }
+
+    /// Of a stuck head form: its type is a data type, or is headed by a variable.
+    pub fn has_no_eta(&mut self, v: Val) -> bool {
+        let Some(ty) = self.own_type(v) else {
             return false;
         };
-        p.frames.len() == t.frames.len()
-            && self.levels(tc, p.head, t.head)
-            && self.frames(tc, cx, (&p, 0), (&t, 0))
-    }
-
-    /// The same. If they do not fit, their notes are taken back, and so is a miss.
-    fn pair(&mut self, tc: &mut Tc, cx: Cx, (p, t): (Val, Val)) -> bool {
-        let (mark, missed) = (self.mark(), self.b.missed.projected);
-        let yes = self.arguments(tc, cx, p, t);
-        if !yes {
-            self.b.missed.projected = missed;
-            self.back_to(mark);
-        }
-        yes
-    }
-
-    /// One of the notes since the mark is a constructor with fields.
-    fn has_fired(&mut self, tc: &mut Tc, mark: Mark) -> bool {
-        (mark.terms..self.b.terms.len()).any(|k| tc.has_fields(self.b.terms[k].1))
-    }
-
-    /// If both compute to results without parts, at a type without η, whether these fit. That decides: the stages that are left are paired only for their notes.
-    fn results_fit(&mut self, tc: &mut Tc, cx: Cx, p: Val, t: Val) -> Option<bool> {
-        let its = tc.m.force(t);
-        self.has_no_parts(tc, its).then_some(())?;
-        let ours = tc.m.force(p);
-        self.has_no_parts(tc, ours).then_some(())?;
-        (!its.stuck() || tc.has_no_eta(its)).then_some(())?;
-        Some(self.fit(tc, cx, (ours, its), At::Unknown))
-    }
-
-    /// A literal, a bare constructor, or a variable or field of one.
-    fn has_no_parts(&self, tc: &mut Tc, v: Val) -> bool {
-        let mut head = v;
-        while let View::Proj(..) = tc.m.view(head) {
-            head = tc.m.below(head);
-        }
-        let sought = |key| self.vars.of(key).is_some();
-        match head.tag() {
-            Tag::Var => !tc.key_of(head).is_some_and(sought),
-            tag => tag == Tag::Con0 || Machine::is_literal(v),
-        }
+        let ty = self.m.force(ty);
+        ty.tag() == Tag::Data || ty.stuck() && self.head_of(ty).tag() == Tag::Var
     }
 }
 
-/// Within the steps that a fit at what has fired may take.
-fn computes(tc: &mut Tc, t: Val) -> bool {
-    tc.within(TO_COMPUTE, |tc| tc.m.force(t)).is_some()
+/// The term with a variable for each blank of which `put` gives the number of its own arguments, which go with it, and the variable's index.
+fn without_blanks(m: &mut Machine, t: Tm, put: &dyn Fn(BlankId) -> Option<(u32, u32)>) -> Tm {
+    m.meter.probe();
+    m.rewrite(t, &mut |m, t, under| {
+        if !m.terms.hole(t) {
+            return Some(t);
+        }
+        let (head, args) = m.terms.applied(t);
+        let Node::Blank(id) = m.node(head) else {
+            return None;
+        };
+        let (own, x) = put(id)?;
+        // (with none of its own it is met when the walk comes to the head)
+        let rest = args.get(own as usize..).filter(|_| own > 0 || head == t)?;
+        let further = |id| put(id).map(|(own, x)| (own, x + under));
+        let rest = Vec::from_iter(rest.iter().map(|&it| without_blanks(m, it, &further)));
+        let x = m.out().var(x + under);
+        Some(m.out().app(x, &rest))
+    })
 }

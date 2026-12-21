@@ -1,140 +1,110 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What an impl may do with private types and traits.
+//! Types that contain each other have to do so at the same levels.
 
-use crate::definitions::supertraits::push_supertraits;
-use crate::names::Target;
-use crate::{Definitions, Error};
-use base::ItemId;
-use types::{Head, Item, ItemKind, Origin, Table, Ty, Visibility};
+ghost { from Rattle.types.specs.Table use Has };
 
-pub(super) fn check_privacy(definitions: &Definitions, item: &Item) -> Result<(), Error> {
-    let Some((trait_id, parts)) = written_bound(item) else {
-        return Ok(());
-    };
-    if item.is_named_impl() && is_sealed(definitions, trait_id) {
-        return Err(Error::SealedTrait);
-    }
+use crate::inferred::field_types;
+use crate::scope::declared_levels;
+use base::{ItemId, SmallVec};
+use std::collections::{HashMap, HashSet};
+use types::{Head, Item, ItemKind, Items, Level, Table, Ty, levels_at};
+use walk::Preorder;
 
-    // Whoever can name an impl's header can name its associated types.
-    for &limit in &private_to(definitions, item.table(), chosen(item.table(), parts, true)) {
-        if !is_any_inside(definitions, &limits_of_header(definitions, item), limit) {
-            return Err(Error::PrivateInPublic);
-        }
-    }
-    Ok(())
-}
+type Levels = Vec<Option<Level>>;
 
-/// A written impl's trait, with its arguments and associated types.
-fn written_bound(item: &Item) -> Option<(ItemId, &[Ty])> {
-    let table = item.table();
-    if let ItemKind::Impl(it) = item.kind()
-        && it.origin() == Origin::Written
-        && let Some(bound) = it.implements()
-        && table.has(bound)
-        && let Head::Bound { trait_id, .. } = table.head_at(bound)
-    {
-        return Some((trait_id, table.children_at(bound)));
-    }
-    None
-}
-
-/// Either the associated types, or the arguments.
-fn chosen(table: &Table, parts: &[Ty], are_associated: bool) -> Vec<Ty> {
-    let mut all = Vec::new();
-    for &part in parts {
-        if table.has(part) && matches!(table.head_at(part), Head::Binding(_)) == are_associated {
-            all.push(part);
-        }
-    }
-    all
-}
-
-/// A generic associated type's hidden impl goes by the impl that it is written in.
-fn limits_of_header(definitions: &Definitions, item: &Item) -> Vec<ItemId> {
-    let id = match definitions.home(item.id()) {
-        Some(home) => home.owner.unwrap_or(item.id()),
-        None => item.id(),
-    };
-    if let Some(outer) = definitions.items().find(id)
-        && let Some((trait_id, parts)) = written_bound(outer)
-    {
-        let mut modules = private_to(
-            definitions,
-            outer.table(),
-            chosen(outer.table(), parts, false),
-        );
-        modules.extend(limit_of(definitions, trait_id));
-        return modules;
-    }
-    Vec::new()
-}
-
-fn is_any_inside(definitions: &Definitions, modules: &[ItemId], outer: ItemId) -> bool {
-    for &module in modules {
-        if definitions
-            .names()
-            .can_see(module, Visibility::Within(outer))
-        {
-            return true;
-        }
-    }
-    false
-}
-
-/// For each type and trait in these terms that isn't public, the module that it is private to.
-fn private_to(definitions: &Definitions, table: &Table, mut pending: Vec<Ty>) -> Vec<ItemId> {
-    let mut modules = Vec::new();
-    while let Some(ty) = pending.pop() {
-        if table.has(ty) && !matches!(table.head_at(ty), Head::Impl(_) | Head::BuiltIn(_)) {
-            if let Head::Named(id) | Head::Bound { trait_id: id, .. } = table.head_at(ty) {
-                modules.extend(limit_of(definitions, id));
-            }
-            pending.extend_from_slice(table.children_at(ty));
-        }
-    }
-    modules
-}
-
-fn limit_of(definitions: &Definitions, id: ItemId) -> Option<ItemId> {
-    match definitions.items().find(id)?.visibility() {
-        Visibility::Within(module) if definitions.is_local(id) => Some(module),
-        _ => None,
-    }
-}
-
-/// Whether another crate's trait has a supertrait that only that crate can name. Its author then expects
-/// to know all of its impls.
-fn is_sealed(definitions: &Definitions, trait_id: ItemId) -> bool {
-    let Some(declared) = definitions.items().find(trait_id) else {
+/// Whether the type, or one that both contains it and is contained in it, is there at two lists of levels.
+pub(super) fn changes_levels(items: &Items, start: &Item) -> bool {
+    let own = declared_levels(start.generics().levels().len());
+    if own.is_empty() {
         return false;
-    };
-    let mut pending = Vec::new();
-    if !definitions.is_local(trait_id) {
-        push_supertraits(declared, &mut pending);
     }
-    let mut seen = walk::Seen::new();
-    while let Some(id) = pending.pop() {
-        if seen.is_new(id)
-            && let Some(supertrait) = definitions.items().find(id)
-            && supertrait.krate() == declared.krate()
-        {
-            if !has_name(definitions, id) {
-                return true;
+
+    let ring = ring_of(items, start);
+    let (mut found, mut left): (HashMap<ItemId, Levels>, _) = (HashMap::new(), vec![start.id()]);
+    found.insert(start.id(), own.as_slice().to_vec());
+    while let Some(id) = left.pop() {
+        let (Some(item), Some(outer)) = (items.find(id), found.get(&id).cloned()) else {
+            continue;
+        };
+        for &(inner, ty) in mentions(item).as_slice() {
+            if !ring.contains(&inner) {
+                continue;
             }
-            push_supertraits(supertrait, &mut pending);
+            let levels = instance(items, inner, item.table().levels(ty), &outer);
+            match found.get(&inner) {
+                Some(earlier) if *earlier != levels => return true,
+                Some(_) => {}
+                None => {
+                    found.insert(inner, levels);
+                    left.push(inner);
+                }
+            }
         }
     }
     false
 }
 
-/// An interface has only the names that a path from its root reaches.
-fn has_name(definitions: &Definitions, id: ItemId) -> bool {
-    for binding in definitions.names().all() {
-        if binding.target == Target::Item(id) && binding.name.as_str() != "_" {
-            return true;
+fn instance(items: &Items, id: ItemId, written: &[Option<Level>], outer: &Levels) -> Levels {
+    let bare = Some(Level::LOGIC);
+    let mut levels = levels_at(written, outer, bare).as_slice().to_vec();
+    if let Some(item) = items.find(id) {
+        levels.resize(item.generics().levels().len(), bare);
+    }
+    levels
+}
+
+/// The types that it leads to, and that lead back to it.
+fn ring_of(items: &Items, start: &Item) -> HashSet<ItemId> {
+    let mut holders: HashMap<ItemId, Vec<ItemId>> = HashMap::new();
+    let mut left = vec![start.id()];
+    while let Some(id) = left.pop() {
+        let Some(item) = items.find(id) else {
+            continue;
+        };
+        for &(inner, _) in mentions(item).as_slice() {
+            if !holders.contains_key(&inner) && inner != start.id() {
+                left.push(inner);
+            }
+            holders.entry(inner).or_insert(Vec::new()).push(id);
         }
     }
-    false
+
+    let mut ring = HashSet::new();
+    left.push(start.id());
+    while let Some(id) = left.pop() {
+        if ring.insert(id)
+            && let Some(outer) = holders.get(&id)
+        {
+            left.extend_from_slice(outer);
+        }
+    }
+    ring
+}
+
+/// Each struct or enum in its fields' types.
+fn mentions(item: &Item) -> SmallVec<(ItemId, Ty)> {
+    let (mut found, table) = (SmallVec::new(), item.own_table());
+    let ItemKind::Type(definition) = item.kind() else {
+        return found;
+    };
+    for &field in &field_types(definition) {
+        if table.has(field) {
+            add_mentions(table, field, &mut found);
+        }
+    }
+    found
+}
+
+fn add_mentions(table: &Table, ty: Ty, found: &mut SmallVec<(ItemId, Ty)>)
+    requires { Has table.now ty }
+{
+    let mut walk = Preorder::new(ty);
+    while let Some(part) = walk.next() {
+        if let Head::Named(id) = table.head_at(part) {
+            found.push((id, part));
+        }
+        walk.enter(table.children_at(part));
+    }
 }

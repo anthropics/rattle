@@ -1,695 +1,818 @@
--- Copyright (c) 2020 Anne Baanen. All rights reserved.
+-- Copyright (c) 2019 Simon Hudon. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anne Baanen, Eric Wieser
+-- Authors: Simon Hudon
 -- Modified by Anthropic, 2026-12-13
 --
--- # Matrix and vector notation
+-- # Finitely enumerable types
 --
--- This file defines notation for vectors and matrices. Given `a b c d : α`, the notation allows us
--- to write `!⟨ a ， b ， c ， d ⟩ : Fin 4 → α`. Nesting vectors gives coefficients of a matrix, so
--- `!⟨ !⟨ a ， b ⟩ ， !⟨ c ， d ⟩ ⟩ : Fin 2 → Fin 2 → α`.
---
--- ## Main definitions
---
--- * `Matrix.vec_empty` is the empty vector (or `0` by `n` matrix) `[]ᵥ`
--- * `Matrix.vec_cons` prepends an entry to a vector, so `!⟨ a ， b ⟩` is
---   `Matrix.vec_cons a (Matrix.vec_cons b Matrix.vec_empty)`
---
--- ## Notation
---
--- The main new notation is `!⟨ a ， b ⟩`, which stands for
--- `Matrix.vec_cons a (Matrix.vec_cons b Matrix.vec_empty)`.
+-- Class for finitely enumerable types. The property is stronger
+-- than `Fintype` in that it assigns each element a rank in a finite
+-- enumeration.
 
-from mathlib.Algebra.Arithmetic.Fin use has_add as Fin-has_add, has_of_nat as Fin-has_of_nat
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Base.Notation use ◌≢◌
+pub mod Option
+from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
+from mathlib.Base.Std.Lifts use ULift
+from mathlib.Base.Std.Pairs use PSigma
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.IsEmpty.Defs use Fin-is_empty'
-from mathlib.Basic.Unique use Fin-unique
-use mathlib.Basic.Unique.Unique
-from mathlib.Batteries.Logic use eq_rec_constant
-from mathlib.Core.Core use cast-eq, dite-eq_left, dite-eq_right
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use Fin-decidable_eq, Nat-dec_lt, Nat-has_mod, dite, infer_instance, ◌∘◌
-from mathlib.Core.SimpLemmas use dite-eq_right_of_eq-false, dite_congr
-from mathlib.Data.Nat.Basic use Nat-linear_order
-from mathlib.Data.Set.Defs use Set-has_empty_collection, Set-has_union, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.Instances.Parts.Order use basics, orders
-use mathlib.Logic.Equiv.Basic.Equiv
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-from mathlib.Order.Defs.LinearOrder use LinearOrder-to_partial_order, not-lt
+use mathlib.Basic.Logic.Basic.Exists
+from mathlib.Basic.SProd use SProd-sprod
+use mathlib.Batteries.Logic.Eq
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Data.SInt.Basic use
+    Int16, Int16-coded, Int16-decidable_eq, Int32, Int32-coded, Int32-decidable_eq, Int64,
+    Int64-coded, Int64-decidable_eq, Int8, Int8-coded, Int8-decidable_eq
+from mathlib.Core.Data.ULift use ULift-decidable_eq
+use mathlib.Core.Prelude.BitVec
+use mathlib.Core.Prelude.Decidable
+use mathlib.Core.Prelude.PUnit
+use mathlib.Data.Fintype.Basic.Unique
+from mathlib.Data.List.Defs use List-has_sprod
+from mathlib.Data.List.Monad use List-monad
+from mathlib.Data.Sigma.Basic use PSigma-decidable_eq⁰, PSigma-decidable_eq⁰⁰, Sigma-decidable_eq
+from mathlib.Instances.Parts.Base use basics, lists
+use mathlib.Logic.Function.Basic.Function
 from mathlib.Prelude.Base use
-    #', Coded, Fin, ap, dec, enc, eq_comm, fun_ext, fun_ext⁻, in_all, in_eq, in_not, in_refl,
-    out_eq, out_false, out_not, propext, refl, subst, suc, sym, zero, ¬ᵖ_elim, ℕ, ℕ#, ∀ᵖ, ∅,
-    ∥∥₁_congr, ∨_congr, ≡ᵖ_intro, -◌, ◌%◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Solve.Omega use nat_arith
+    Coded, El, El-prop, Empty, Fin, List, Nonempty, PEmpty, PUnit, Subtype, ap, ap₂, by_em, codes,
+    dec, enc, eq-true, fun_ext, iff_by, in_all, in_eq, in_ex, in_refl, insert, law, logic, none,
+    obtain, or_elim, or_inl, or_inr, out_ex, out_false, out_not, refl, some, subst, sym, Ω, ℕ,
+    ↔-false, ↔_mpr, ∃, ∃ᵖ, ∅, ∨-false, ⊤ᵖ, ◌++◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    BitVec, BitVec-coded, BitVec-decidable_eq, Decidable, Decidable-coded, Decidable-subsingleton,
+    DecidableEq, DecidablePred, DecidableRel, Empty-coded, Empty-decidable_eq, Equiv-coded,
+    Equiv-equiv_like-coe, Equiv-equiv_subsingleton_dom, Fin-decidable_eq, Fin-fintype,
+    Fin-is_empty', Fin-unique, Finset, Finset-coded, Finset-decidable_eq,
+    Finset-has_empty_collection, Finset-has_insert, Finset-set_like, Fintype,
+    Fintype-decidable_pi_fintype, Function-decidable_eq_pfun, Injective, IsEmpty,
+    IsEmpty-subsingleton, Nat-nat_pow, Nat-preorder, PEmpty-coded, PEmpty-decidable_eq,
+    PUnit-decidable_eq, Pi-subsingleton, Prod-decidable_eq, Quotient, Quotient-coded,
+    Quotient-decidable_eq, SetLike-has_membership, Setoid, Sigma, Subtype-decidable_eq,
+    Sum-decidable_eq, Surjective, Trunc, UInt16, UInt16-coded, UInt16-decidable_eq, UInt32,
+    UInt32-coded, UInt32-decidable_eq, UInt64, UInt64-coded, UInt64-decidable_eq, UInt8,
+    UInt8-coded, UInt8-decidable_eq, Unique, Unique-fintype, Unique-inhabited, Unique-subsingleton,
+    beq_of_decidable_eq, decidable_eq_of_subsingleton, default, dite, exists_and_leftᵖ, exists_eq,
+    exists_eq_leftᵖ, exists_prop_decidable, has_equiv_of_setoid, has_pow_nat, heq-eq-eq,
+    infer_instance, lawful_beq_of_decidable_eq, ne_of_gt, or-false, subsingleton_prop, true-and,
+    ◌>>=⟨◌⟩◌, ◌∘◌, ◌≈ᵖ◌
+from std.Equiv use ◌≃◌
+from std.List use [], ◌∷◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use cast, elim0, succ
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use
-      exists_Fin-succ, forall_Fin-one, forall_Fin-two, nat_add-sub_nat-cast, succ-ne-zero,
-      succ-succ-ne-one, val-add, zero-eq-one_iff
+use std.Logic.Or
+mod Equiv where
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      PSigma-Equiv-Sigma, coded, decidable_eq, equiv_of_is_empty, injective, mk, of_unique, symm,
+      symm_apply_apply, symm_symm
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans, ulift
+mod False where
+  pub from mathlib.Base.Lemmas.False use «elim»
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use ext
   pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Core.Prelude.Fin use law, mk
-  pub from mathlib.Data.Fin.Tuple.Basic.Fin use
-      cons-snoc-eq-snoc-cons, cons-succ, cons_inj, cons_self_tail, forall_iff_succ
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use
-      add_cases, cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use append, cons, snoc, tail
+  pub from mathlib.Core.Prelude.Fin use coded, mk
+  pub from mathlib.Data.Fin.Embedding.Fin use equiv_iff_eq
+mod Finset where
+  pub from mathlib.Data.Finset.Basic.Finset use insert-erase-eq-insert
+  pub from mathlib.Data.Finset.Empty.Finset use eq-empty_iff_forall_not_memᵖ
+  pub from mathlib.Data.Finset.Erase.Finset use erase, erase-eq_self, mem-erase
+  pub from mathlib.Data.Finset.Image.Finset use map, mem-map-equiv
+  pub from mathlib.Data.Finset.Insert.Finset use insert-eq_self, mem-insert
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+mod Fintype where
+  pub from mathlib.Data.Fintype.Card.Fintype use card, card-eq-zero_iff, card-pos_iff, card_congr'
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use
+      card-eq-one_iff_Nonempty-Unique, trunc_equiv_fin
+mod Int16 where
+  pub from mathlib.Core.Data.SInt.Basic.Int16 use decidable_eq, of_bit_vec, to_bit_vec
+  pub from mathlib.Core.Data.SInt.Lemmas.Int16 use of_bit_vec-to_bit_vec, to_bit_vec-of_bit_vec
+mod Int32 where
+  pub from mathlib.Core.Data.SInt.Basic.Int32 use decidable_eq, of_bit_vec, to_bit_vec
+  pub from mathlib.Core.Data.SInt.Lemmas.Int32 use of_bit_vec-to_bit_vec, to_bit_vec-of_bit_vec
+mod Int64 where
+  pub from mathlib.Core.Data.SInt.Basic.Int64 use decidable_eq, of_bit_vec, to_bit_vec
+  pub from mathlib.Core.Data.SInt.Lemmas.Int64 use of_bit_vec-to_bit_vec, to_bit_vec-of_bit_vec
+mod Int8 where
+  pub from mathlib.Core.Data.SInt.Basic.Int8 use decidable_eq, of_bit_vec, to_bit_vec
+  pub from mathlib.Core.Data.SInt.Lemmas.Int8 use of_bit_vec-to_bit_vec, to_bit_vec-of_bit_vec
 
-mod Grind where
-  pub mod Fin where
-    pub from mathlib.Core.Grind.Homo.Fin.Grind.Fin use eq_iff_val-eq, val-OfNat-of_nat
+pub mod List where
+  pub from mathlib.Core.Data.List.Attach.List use attach, mem-attach
+  pub from mathlib.Core.Data.List.Basic.List use Nodup, filter_map, idx_of
+  pub from mathlib.Core.Data.List.FinRange.List use fin_range, mem-fin_range
+  pub from mathlib.Core.Data.List.Find.List use get_elem-idx_of, idx_of-lt-length_iff
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      mem-append, mem-cons, mem-consᵖ, mem-filter_map, mem-flat_map, mem-flat_mapᵖ, mem-map,
+      mem-map_of_mem, mem-mapᵖ, not-mem-nil, not-mem-nilᵖ
+  pub from mathlib.Core.Prelude.List use flat_map, get, length, map
+  pub from mathlib.Data.List.Dedup.List use mem-dedup, nodup-dedup
+  pub from mathlib.Data.List.Monad.List use monad
+  pub from mathlib.Data.List.Pi.List use mem-pi, pi
+  pub from mathlib.Data.List.ProdSigma.List use mem-product
+  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use pw_filter
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+  unfoldable pub from mathlib.Data.List.Defs.List use dedup
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le_of_not-lt, lt_of_succ-lt-succ, zero-add
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mod-eq-sub-mod, mod-eq_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      add-lt-add_iff_right, add-mod-mod, add-succ-lt-add, mod-add-mod
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-lt-zero, zero-lt-succ
-  pub from mathlib.Core.Prelude.Nat use dec_lt
-  unfoldable pub from mathlib.Base.Nat.Nat use pred, shift_right, sub
+  pub mod Nodup where
+    pub from mathlib.Core.Data.List.Nat.Pairwise.List.Nodup use fin_range, idx_of-get_elem
+    pub from mathlib.Data.List.Nodup.List.Nodup use map
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use union-empty
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use range-eq-empty
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, singleton-union
-  pub from mathlib.Data.Set.Operations.Set use mem-range, range
+mod PSigma where
+  pub from mathlib.Core.Core.PSigma use mk
+  pub from mathlib.Data.Sigma.Basic.PSigma use decidable_eq⁰, decidable_eq⁰⁰
+
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use induction_on
+  pub from mathlib.Data.Quot.Quotient use mk''
+
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+
+mod UInt16 where
+  pub from mathlib.Core.Data.UInt.Basic.UInt16 use of_fin
+  pub from mathlib.Core.Data.UInt.BasicAux.UInt16 use to_fin
+  pub from mathlib.Core.Data.UInt.Lemmas.UInt16 use of_fin-to_fin, to_fin-of_fin
+  pub from mathlib.Core.Prelude.UInt16 use decidable_eq
+
+mod UInt32 where
+  pub from mathlib.Core.Data.UInt.Basic.UInt32 use of_fin
+  pub from mathlib.Core.Data.UInt.BasicAux.UInt32 use to_fin
+  pub from mathlib.Core.Data.UInt.Lemmas.UInt32 use of_fin-to_fin, to_fin-of_fin
+  pub from mathlib.Core.Prelude.UInt32 use decidable_eq
+
+mod UInt64 where
+  pub from mathlib.Core.Data.UInt.Basic.UInt64 use of_fin
+  pub from mathlib.Core.Data.UInt.BasicAux.UInt64 use to_fin
+  pub from mathlib.Core.Data.UInt.Lemmas.UInt64 use of_fin-to_fin, to_fin-of_fin
+  pub from mathlib.Core.Prelude.UInt64 use decidable_eq
+
+mod UInt8 where
+  pub from mathlib.Core.Data.UInt.Basic.UInt8 use of_fin
+  pub from mathlib.Core.Data.UInt.BasicAux.UInt8 use to_fin
+  pub from mathlib.Core.Data.UInt.Lemmas.UInt8 use of_fin-to_fin, to_fin-of_fin
+  pub from mathlib.Core.Prelude.UInt8 use decidable_eq
+
+pub mod ULift where
+  pub from mathlib.Core.Data.ULift.ULift use decidable_eq
+  pub from mathlib.Core.Prelude.ULift use up
 
 mod Root where
-  pub from mathlib.Prelude.Base use Fin
+  pub from mathlib.Prelude.Basic use Finset
+  pub from mathlib.Base.Std.Pairs use PSigma
 
-  pub mod Fin where
-    pub from mathlib.Algebra.Arithmetic.Fin use elim0, succ, cast
-    pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons, snoc, append
-    pub from mathlib.Core.Prelude.Fin use mk, law
-    pub from mathlib.Algebra.Arithmetic.FinLemmas use exists_Fin-succ
-    pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub mod Finset where
+    pub from mathlib.Data.Finset.Empty.Finset use eq-empty_iff_forall_not_memᵖ
+    pub from mathlib.Data.Finset.Insert.Finset use mem-insert, insert-eq_self
+    pub from mathlib.Data.Finset.Erase.Finset use erase, mem-erase, erase-eq_self
+    pub from mathlib.Data.Finset.Basic.Finset use insert-erase-eq-insert
+    pub from mathlib.Data.Finset.Image.Finset use map, mem-map-equiv
+    pub from mathlib.Data.Fintype.Defs.Finset use univ, mem-univ
 
-pub mod Matrix where
-  -- `[]ᵥ` is the vector with no entries.
-  unfoldable pub vec_empty {ℓ} : {α : Type ℓ} → Root.Fin 0 → α
-  vec_empty a = Root.Fin.elim0 a
+  pub mod Option where
+    pub from mathlib.Core.Data.Option.Lemmas.Option use dite-none_right_eq-some
 
-  -- `vec_cons h t` prepends an entry `h` to a vector `t`.
-  --
-  -- The inverse functions are `Matrix.vec_head` and `Matrix.vec_tail`. The notation !⟨ a, b, … ⟩
-  -- stands for `vec_cons` a (`vec_cons` b …).
-  unfoldable pub vec_cons {ℓ} :
-      {α : Type ℓ} {n : ℕ} (h : α) (t : Root.Fin n → α) → Root.Fin (suc n) → α
-  vec_cons {α} h t a = Root.Fin.cons {α = λ _. α} h t a
+  pub mod PSigma where
+    pub from mathlib.Data.Sigma.Basic.PSigma use decidable_eq⁰, decidable_eq⁰⁰
+    pub from mathlib.Core.Core.PSigma use mk
 
-infixr 67 ◌::ᵥ◌
-abbrev pub ◌::ᵥ◌ {ℓ} : {α : Type ℓ} {n : ℕ} → α → (v : Fin n → α) → Fin (suc n) → α
-◌::ᵥ◌ a v b = Matrix.vec_cons a v b
+-- `FinEnum α` means that `α` is finite and can be enumerated in some order,
+-- i.e. `α` has an explicit bijection with `Fin n` for some n.
+pub record FinEnum {ℓ} (α : Type ℓ) : Type ℓ where
+  -- `FinEnum-card` is the cardinality of the `FinEnum`
+  pub card : ℕ
+  -- `FinEnum-equiv` states that type `α` is in bijection with `Fin card`,
+  -- the size of the `FinEnum`
+  pub equiv : α ≃ Fin card
+  pub dec_eq : DecidableEq α
 
-pub mod Matrix where
-  pub vec_cons-eq_1 {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} (h : α) (t : Root.Fin n → α) → h ::ᵥ t ≡ Root.Fin.cons h t
-  unfolding vec_cons
-  vec_cons-eq_1 h t = refl
+pub mod FinEnum where
+  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (FinEnum α)
+  coded = hlevel (codes, Fin.coded, Equiv.coded, Decidable.coded)
 
-abbrev pub !⟨◌⟩ {ℓ} : {α : Type ℓ} → α → Fin (suc 0) → α
-!⟨◌⟩ a b = Matrix.vec_cons a Matrix.vec_empty b
+  abbrev pub mk {ℓ} :
+      {α : Type ℓ} (card : ℕ) (equiv : α ≃ Fin card) ⦃dec_eq : DecidableEq α⦄ → FinEnum α
+  mk card equiv ⦃dec_eq⦄ = record { card = card; equiv = equiv; dec_eq = dec_eq }
 
-abbrev pub !⟨◌，◌⟩ {ℓ} : {α : Type ℓ} → α → (b : α) → Fin (suc (suc 0)) → α
-!⟨◌，◌⟩ a b c = Matrix.vec_cons a !⟨ b ⟩ c
+pub from FinEnum use coded as FinEnum-coded
 
-pub mod Matrix where
-  mod _ {ℓ} {α : Type ℓ} {n : ℕ} (v : Root.Fin (suc n) → α) where
-    -- `vec_head v` gives the first entry of the vector `v`
-    unfoldable pub vec_head : α
-    vec_head = v (#' 0)
+abbrev pub FinEnum-card {ℓ} : (α : Type ℓ) ⦃i : FinEnum α⦄ → ℕ
+FinEnum-card α ⦃i⦄ = i.card
 
-    -- `vec_tail v` gives a vector consisting of all entries of `v` except the first
-    unfoldable pub vec_tail : Root.Fin n → α
-    vec_tail a = (v ∘ Root.Fin.succ) a
+mod _ {ℓ} {α : Type ℓ} ⦃i : FinEnum α⦄ where
+  abbrev pub FinEnum-equiv : α ≃ Fin (FinEnum-card α)
+  FinEnum-equiv = i.equiv
 
-abbrev pub []ᵥ {ℓ} : {α : Type ℓ} → Fin 0 → α
-[]ᵥ a = Matrix.vec_empty a
+  instance abbrev pub FinEnum-dec_eq : DecidableEq α
+  FinEnum-dec_eq = i.dec_eq
 
-pub mod Matrix where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub empty-eq : (v : Root.Fin 0 → α) → v ≡ []ᵥ
-    empty-eq v = grind nat_arith
+pub mod FinEnum where
+  -- transport a `FinEnum` instance across an equivalence
+  abbrev pub of_equiv {ℓ κ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃feα : FinEnum α⦄ (h : β ≃ α)
+      → FinEnum β
+  of_equiv α h = record {
+    card = FinEnum-card α;
+    equiv = Equiv.trans h FinEnum-equiv;
+    dec_eq = Equiv.decidable_eq (Equiv.trans h FinEnum-equiv);
+  }
 
-    pub head-Fin-const : {n : ℕ} (a : α) → vec_head {n = n} (λ _. a) ≡ a
-    unfolding vec_head
-    head-Fin-const a = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (xs : List α)
+      (h : (x : α) → x ∈ xs) where
+    pub of_nodup_list-is_lt : (x : α) → List.idx_of x xs < List.length xs
+    of_nodup_list-is_lt x = List.idx_of-lt-length_iff.1 (h x)
 
-    pub cons-val-zero : {m : ℕ} (x : α) (u : Root.Fin m → α) → (x ::ᵥ u) (#' 0) ≡ x
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons
-    cons-val-zero x u = refl
+    pub of_nodup_list-left_inv : (x : α)
+        → List.get xs
+            (Fin.mk (List.idx_of x xs) unfold law in ↔_mpr List.idx_of-lt-length_iff (h x))
+          ≐ x
+    of_nodup_list-left_inv _ = in_eq (simp List.get_elem-idx_of)
 
-    pub cons-val-zero' :
-        {m : ℕ} (h : 0 < suc m) (x : α) (u : Root.Fin m → α) → (x ::ᵥ u) (Root.Fin.mk 0 h) ≡ x
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons
-    cons-val-zero' h x u = refl
+    pub of_nodup_list-right_inv : (h' : List.Nodup xs) (i : Fin (List.length xs))
+        → Fin.mk
+            (List.idx_of (List.get xs i) xs)
+            (unfold law in ↔_mpr List.idx_of-lt-length_iff (h _))
+          ≐ i
+    of_nodup_list-right_inv h' i =
+        in_eq (Fin.ext (grind only (List.Nodup.idx_of-get_elem h' _ (Fin.is_lt i))))
 
-    pub cons-val-succ :
-        {m : ℕ} (x : α) (u : Root.Fin m → α) (i : Root.Fin m) → (x ::ᵥ u) (Root.Fin.succ i) ≡ u i
-    unfolding vec_cons
-    cons-val-succ x u i = mathlib.Data.Fin.Tuple.Basic.Fin.cons-succ {α = λ _. α} x u i
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+    -- create a `FinEnum` instance from an exhaustive list without duplicates
+    abbrev pub of_nodup_list : (xs : List α) (h : (x : α) → x ∈ xs) (h' : List.Nodup xs) → FinEnum α
+    of_nodup_list xs h h' = record {
+      card = List.length xs;
+      equiv =
+          Equiv.mk (λ x. Fin.mk (List.idx_of x xs) (of_nodup_list-is_lt xs h x)) (List.get xs)
+            (in_all (of_nodup_list-left_inv xs h)) (in_all (of_nodup_list-right_inv xs h h'));
+      dec_eq = dα;
+    }
 
-    pub cons-val-succ' : {m i : ℕ} (h : suc i < suc m) (x : α) (u : Root.Fin m → α)
-        → (x ::ᵥ u) (Root.Fin.mk (suc i) h) ≡ u (Root.Fin.mk i (Nat.lt_of_succ-lt-succ h))
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons
-    cons-val-succ' h x u = refl
+    mod _ (xs : List α) (h : (x : α) → x ∈ xs) where
+      pub of_list-mem-dedup : (x : α) → x ∈ List.dedup xs
+      of_list-mem-dedup x = simp List.mem-dedup (h x)
 
-  pub mod Fin where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      -- In cases where we are already mixing the declarations for dependent tuples and
-      -- non-dependent tuples, we can simplify to the non-dependent tuples.
-      pub cons-vec_empty : (x : α) → Root.Fin.cons x []ᵥ ≡ !⟨ x ⟩
-      unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-          vec_cons
-      cons-vec_empty x = refl
+      -- create a `FinEnum` instance from an exhaustive list; duplicates are removed
+      abbrev pub of_list : FinEnum α
+      of_list = of_nodup_list (List.dedup xs) of_list-mem-dedup (List.nodup-dedup xs)
 
-      -- Simplify `Fin.snoc` to `vec_cons` in this case.
-      pub snoc-vec_empty : (x : α) → Root.Fin.snoc []ᵥ x ≡ !⟨ x ⟩
-      unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-          mathlib.Algebra.Arithmetic.FinLemmas.induction
-          mathlib.Algebra.Arithmetic.FinLemmas.induction-go mathlib.Data.Fin.Tuple.Basic.Fin.snoc
-          vec_cons
-      snoc-vec_empty x =
-          fun_ext
-            λ i. rw (mathlib.Algebra.Arithmetic.FinLemmas.Fin.one-eq-zero i) (cast-eq in_refl x)
+      pub card-of_list : of_list.card ≡ List.length (List.dedup xs)
+      card-of_list = refl
 
-      -- In cases where we are already mixing the declarations for dependent tuples and
-      -- non-dependent tuples, we can simplify to the non-dependent tuples. This allows us to
-      -- simplify `Fin.cons (# 5) !⟨ 𝟙 ， # 3 ， # 7 ⟩` to `!⟨ # 5 ， 𝟙 ， # 3 ， # 7 ⟩`.
-      pub cons-vec_cons :
-          {n : ℕ} (x y : α) (p : Root.Fin n → α) → Root.Fin.cons x (y ::ᵥ p) ≡ x ::ᵥ y ::ᵥ p
-      unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-          vec_cons
-      cons-vec_cons x y p = refl
+  -- create an exhaustive list of the values of a given type
+  unfoldable pub to_list {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ → List α
+  to_list α = List.map ⟦ Equiv.symm (FinEnum-equiv {α = α}) ⟧ (List.fin_range (FinEnum-card α))
 
-      -- We push `Fin.snoc` inside `vec_cons`. This allows us to simplify e.g.
-      -- `Fin.snoc !⟨ 𝟙 ， # 3 ， # 7 ⟩ (# 5)` to `!⟨ 𝟙 ， # 3 ， # 7 ， # 5 ⟩`.
-      pub snoc-vec_cons : {n : ℕ} (x y : α) (p : Root.Fin n → α)
-          → Root.Fin.snoc (y ::ᵥ p) x ≡ y ::ᵥ Root.Fin.snoc p x
-      unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-          vec_cons
-      snoc-vec_cons x y p = sym (mathlib.Data.Fin.Tuple.Basic.Fin.cons-snoc-eq-snoc-cons y p x)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ where
+    pub mem-to_list : (x : α) → x ∈ to_list α
+    unfolding to_list
+    mem-to_list x = List.mem-map.1 (
+        ∣ (⟦ FinEnum-equiv {α = α} ⟧ x, (List.mem-fin_range _,
+          Equiv.symm_apply_apply FinEnum-equiv x)) ∣₁)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {m : ℕ} (x : α) (u : Root.Fin m → α) where
-    pub head-cons : vec_head (x ::ᵥ u) ≡ x
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons vec_head
-    head-cons = refl
+    pub Nodup-to_list : List.Nodup (to_list α)
+    unfolding to_list
+    Nodup-to_list = List.Nodup.map (Equiv.injective _) (List.Nodup.fin_range _)
 
-    pub tail-cons : vec_tail (x ::ᵥ u) ≡ u
-    unfolding vec_cons vec_tail
-    tail-cons = fun_ext (mathlib.Data.Fin.Tuple.Basic.Fin.cons-succ {α = λ _. α} x u)
+    pub mem-to_listᵖ : (x : α) → x ∈ᵖ to_list α ≡ ⊤ᵖ
+    mem-to_listᵖ x = eq-true (mem-to_list x)
 
-pub mod Fin where
-  pub tail-vec_cons {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} (x : α) (t : Fin n → α) → tail (x ::ᵥ t) ≡ t
-  unfolding cases cons induction induction-go tail Matrix.vec_cons
-  tail-vec_cons x t = refl
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- create a `FinEnum` instance using a surjection
+    abbrev pub of_surjective :
+        (f : β → α) ⦃dα : DecidableEq α⦄ ⦃feβ : FinEnum β⦄ (h : Surjective f) → FinEnum α
+    of_surjective f h =
+        of_list (List.map f (to_list β))
+          λ x. simp (List.mem-map, mem-to_list, logic) (Surjective.unfold h x)
 
-pub mod Matrix where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub empty-val' {κ} : {n' : Type κ} ⦃cn' : Coded n'⦄ (j : n') → (λ i. []ᵥ {α = n' → α} i j) ≡ []ᵥ
-    empty-val' j = empty-eq _
+    -- create a `FinEnum` instance using an injection
+    abbrev pub of_injective :
+        (f : α → β) ⦃dα : DecidableEq α⦄ ⦃feβ : FinEnum β⦄ (h : Injective f) → FinEnum α
+    of_injective f h = of_list (List.filter_map (Function.partial_inv f) (to_list β)) λ x.
+        simp (List.mem-filter_map, mem-to_list, logic) (∣ (f x, Function.partial_inv_left h x) ∣₁)
 
-    pub cons-head-tail : {m : ℕ} (u : Root.Fin (suc m) → α) → vec_head u ::ᵥ vec_tail u ≡ u
-    unfolding mathlib.Data.Fin.Tuple.Basic.Fin.tail vec_cons vec_head vec_tail
-    cons-head-tail u = fun_ext (fun_ext⁻ (mathlib.Data.Fin.Tuple.Basic.Fin.cons_self_tail u))
+pub mod ULift where
+  instance abbrev pub fin_enum {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ → FinEnum (ULift {κ, ℓ} α)
+  fin_enum {α} = record {
+    card = FinEnum-card α;
+    equiv = Equiv.trans Equiv.ulift FinEnum-equiv;
+    dec_eq = λ a b. decidable_eq a b;
+  }
 
-    pub range-cons :
-        {n : ℕ} (x : α) (u : Root.Fin n → α) → Set.range (x ::ᵥ u) ≡ ｛ x ｝ˢ ∪ Set.range u
-    range-cons x u = Set.ext λ y.
-        simp (Set.mem-range, eq_comm, Root.Fin.exists_Fin-succ, cons-val-zero, eq_comm {b = x},
-            cons-val-succ, Set.singleton-union, Set.mem-insert_iff, ∥∥₁_congr, ∨_congr)
-          Iff.rfl
+pub from ULift use fin_enum as ULift-fin_enum
 
-    pub range-empty : (u : Root.Fin 0 → α) → Set.range u ≡ ∅
-    range-empty u = Set.range-eq-empty _
+pub mod FinEnum where
+  pub card-ULift {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃feα : FinEnum (ULift {κ, ℓ} α)⦄ ⦃feα' : FinEnum α⦄
+      → feα.card ≡ FinEnum-card α
+  card-ULift ⦃feα⦄ = Fin.equiv_iff_eq.0 (Nonempty.intro (
+        Equiv.trans (Equiv.trans (Equiv.symm (FinEnum-equiv ⦃i = feα⦄)) Equiv.ulift) FinEnum-equiv))
 
-    pub range-cons-empty : (x : α) (u : Root.Fin 0 → α) → Set.range (x ::ᵥ u) ≡ ｛ x ｝ˢ
-    range-cons-empty x u = rw (range-cons, range-empty, Set.union-empty)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ where
+    pub equiv-up {κ} :
+        (a : α) → ⟦ FinEnum-equiv {α = ULift {κ, ℓ} α} ⟧ (ULift.up a) ≡ ⟦ FinEnum-equiv {α = α} ⟧ a
+    unfolding DFunLike.coe Equiv.trans Equiv.ulift
+    equiv-up a = refl
 
-    pub range-cons-cons-empty :
-        (x y : α) (u : Root.Fin 0 → α) → Set.range (x ::ᵥ y ::ᵥ u) ≡ ｛ x ， y ｝ˢ
-    range-cons-cons-empty x y u = rw (range-cons, range-cons-empty, Set.singleton-union)
+    pub equiv-down {κ} : (a' : ULift {κ, ℓ} α)
+        → ⟦ FinEnum-equiv {α = α} ⟧ a'.lower ≡ ⟦ FinEnum-equiv {α = ULift {κ, ℓ} α} ⟧ a'
+    unfolding DFunLike.coe Equiv.trans Equiv.ulift
+    equiv-down a' = refl
 
-    pub vec_cons-const : {n : ℕ} (a : α) → ◌::ᵥ◌ {n = n} a (λ _. a) ≡ λ _. a
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons
-    vec_cons-const a = fun_ext (
-        (mathlib.Data.Fin.Tuple.Basic.Fin.forall_iff_succ {P = λ j. (a ::ᵥ λ _. a) j ≡ a}).1
-          (refl, cons-val-succ a _))
+    pub up-equiv_symm {κ} : (i : Fin (FinEnum-card α))
+        → ULift.up (⟦ Equiv.symm (FinEnum-equiv {α = α}) ⟧ i)
+          ≡ ⟦ Equiv.symm (FinEnum-equiv {α = ULift {κ, ℓ} α}) ⟧ i
+    unfolding DFunLike.coe Equiv.trans Equiv.ulift
+    up-equiv_symm i = refl
 
-    pub vec-single-eq-const : (a : α) → !⟨ a ⟩ ≡ λ _. a
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons
-    vec-single-eq-const a = fun_ext ((Unique.forall_iff {p = λ y. (a ::ᵥ []ᵥ) y ≡ a}).1 refl)
+    pub down-equiv_symm {κ} : (i : Fin (FinEnum-card α))
+        → (⟦ Equiv.symm (FinEnum-equiv {α = ULift {κ, ℓ} α}) ⟧ i).lower
+          ≡ ⟦ Equiv.symm (FinEnum-equiv {α = α}) ⟧ i
+    unfolding DFunLike.coe Equiv.trans Equiv.ulift
+    down-equiv_symm i = refl
 
-    -- The vector with entries a, b, … evaluated at 1 is equal to `b`.
-    pub cons-val-one : {m : ℕ} (x : α) (u : Root.Fin (suc m) → α) → (x ::ᵥ u) (#' 1) ≡ u (#' 0)
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons
-    cons-val-one x u = refl
+  instance abbrev pub pempty {ℓ} : FinEnum (PEmpty {ℓ})
+  pempty = of_list [] λ x. absurd (elim x [ ])
 
-    pub cons-val-two :
-        {m : ℕ} (x : α) (u : Root.Fin (suc (suc m)) → α) → (x ::ᵥ u) (#' 2) ≡ vec_head (vec_tail u)
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons vec_head vec_tail
-    cons-val-two x u = refl
+  pub card-pempty {ℓ} : FinEnum-card (PEmpty {ℓ}) ≡ 0
+  unfolding List.dedup List.foldr List.pw_filter
+  card-pempty = refl
 
-    pub cons-val-three : {m : ℕ} (x : α) (u : Root.Fin (suc (suc (suc m))) → α)
-        → (x ::ᵥ u) (#' 3) ≡ vec_head (vec_tail (vec_tail u))
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons vec_head vec_tail
-    cons-val-three x u = refl
+  instance abbrev pub empty : FinEnum Empty
+  empty = of_list [] λ x. elim x [ ]
 
-    pub cons-val-four : {m : ℕ} (x : α) (u : Root.Fin (suc (suc (suc (suc m)))) → α)
-        → (x ::ᵥ u) (#' 4) ≡ vec_head (vec_tail (vec_tail (vec_tail u)))
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons vec_head vec_tail
-    cons-val-four x u = refl
+  pub card-empty : FinEnum-card Empty ≡ 0
+  unfolding List.dedup List.foldr List.pw_filter
+  card-empty = refl
 
-    pub cons-val-Fin-one : (x : α) (u : Root.Fin 0 → α) (i : Root.Fin 1) → (x ::ᵥ u) i ≡ x
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons
-    cons-val-Fin-one x u i =
-        (mathlib.Algebra.Arithmetic.FinLemmas.forall_Fin-one {p = λ j. (x ::ᵥ u) j ≡ x}).1 refl i
+  instance abbrev pub punit {ℓ} : FinEnum (PUnit {ℓ})
+  punit =
+      of_list [ PUnit.unit ]
+        λ x. simp (List.mem-cons, ↔-false (List.not-mem-nil {a = x}), ∨-false, logic) tt
 
-    pub cons-Fin-one : (x : α) (u : Root.Fin 0 → α) → x ::ᵥ u ≡ λ _. x
-    cons-Fin-one x u = simp cons-val-Fin-one
+  pub card-punit {ℓ} : FinEnum-card (PUnit {ℓ}) ≡ 1
+  unfolding List.dedup List.foldr List.pw_filter
+  card-punit = refl
 
-    pub vec_cons_inj : {n : ℕ} {x y : α} {u v : Root.Fin n → α} → x ::ᵥ u ≡ y ::ᵥ v ↔ x ≡ y × u ≡ v
-    unfolding vec_cons
-    vec_cons_inj = mathlib.Data.Fin.Tuple.Basic.Fin.cons_inj
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃feα : FinEnum α⦄
+      ⦃feβ : FinEnum β⦄ where
+    instance abbrev pub prod : FinEnum (α × β)
+    prod =
+        of_list (SProd-sprod (to_list α) (to_list β))
+          λ (_, _). simp (List.mem-product, mem-to_list, logic) tt
 
-  -- ### `bit0` and `bit1` indices
+    instance abbrev pub sum : FinEnum (α ⊎ β)
+    sum = of_list (List.map Sum.inl (to_list α) ++ List.map Sum.inr (to_list β)) (elim [
+      | Sum.inl a ↦ List.mem-append.1 (or_inl (List.mem-map.1 (∣ (a, (mem-to_list a, refl)) ∣₁)))
+      | Sum.inr b ↦ List.mem-append.1 (or_inr (List.mem-map.1 (∣ (b, (mem-to_list b, refl)) ∣₁)))
+    ])
 
-  -- `vec_append ho u v` appends two vectors of lengths `m` and `n` to produce one of length
-  -- `o ≡ m + n`. This is a variant of `Fin.append` with an additional `ho` argument.
-  unfoldable pub vec_append {ℓ} :
-      {α : Type ℓ} {m n o : ℕ} (ho : o ≐ m + n) (u : Root.Fin m → α) (v : Root.Fin n → α)
-      → Root.Fin o
-      → α
-  vec_append ho u v a = (Root.Fin.append u v ∘ Root.Fin.cast ho) a
+  instance abbrev pub fin : {n : ℕ} → FinEnum (Fin n)
+  fin {n} = of_list (List.fin_range n) List.mem-fin_range
 
-  pub vec_append-eq-ite-sub-lt :
-      {m n o : ℕ} (ho : o ≐ m + n) (i : Root.Fin o) (h : ¬ i.val < m) → i.val - m < n
-  vec_append-eq-ite-sub-lt ho i h = omega only (nat_arith, out_eq ho, in_not h, Root.Fin.is_lt i)
+  pub card-Fin : {n : ℕ} ⦃fen : FinEnum (Fin n)⦄ → fen.card ≡ n
+  card-Fin ⦃fen⦄ = Fin.equiv_iff_eq.0 (Nonempty.intro (Equiv.symm (FinEnum-equiv ⦃i = fen⦄)))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub vec_append-eq-ite : {m n o : ℕ} (ho : o ≐ m + n) (u : Root.Fin m → α) (v : Root.Fin n → α)
-        → vec_append ho u v ≡ λ i.
-            dite
-              (i.val <ᵖ m)
-              (λ h. u (Root.Fin.mk i.val h))
-              λ h. v (Root.Fin.mk (i.val - m) (vec_append-eq-ite-sub-lt ho i (out_not h)))
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.add_cases mathlib.Data.Fin.Tuple.Basic.Fin.append
-        vec_append
-    vec_append-eq-ite {m} {n} ho u v = fun_ext λ i.
-        ap (dite (i.val <ᵖ m) λ h. u (mathlib.Core.Prelude.Fin.mk i.val (dec h))) (
-          fun_ext λ h. eq_rec_constant _ (
-            in_eq (
-              mathlib.Algebra.Arithmetic.FinLemmas.nat_add-sub_nat-cast {n = m} {m = n}
-                (Nat.le_of_not-lt (dec h)))))
+  instance abbrev pub Quotient-enum {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ (s : Setoid α)
+      ⦃dα : let instance is = s in DecidableRel λ (x₁ x₂ : α). x₁ ≈ᵖ x₂⦄
+      → FinEnum (Quotient s)
+  Quotient-enum {α} s =
+      let instance is = s in
+      of_surjective Quotient.mk'' (
+        Surjective.fold λ x.
+          Quotient.induction_on {motive = λ x. ∃ λ (a : α). Quotient.mk'' a ≡ x} x
+            λ x. ∣ (x, refl) ∣₁)
 
-    pub vec_append_apply_zero :
-        {m n o : ℕ} (ho : o + 1 ≐ m + 1 + n) (u : Root.Fin (m + 1) → α) (v : Root.Fin n → α)
-        → vec_append ho u v (#' 0) ≡ u (#' 0)
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.add_cases mathlib.Data.Fin.Tuple.Basic.Fin.append
-        vec_append
-    vec_append_apply_zero ho u v = refl
+  pub mod Finset where
+    -- enumerate all finite sets of a given type
+    unfoldable pub enum {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ → List α → List (Root.Finset α)
+    enum [] = [ ∅ ]
+    enum {α} (x ∷ xs) =
+        ◌>>=⟨◌⟩◌ {β = Root.Finset α} (enum xs) (List.monad {ℓ}).to_bind
+          λ (r : Root.Finset α). [ r, insert x r ]
 
-    pub empty-vec_append :
-        {n : ℕ} (v : Root.Fin n → α) → vec_append (in_eq (sym (Nat.zero-add n))) []ᵥ v ≡ v
-    unfolding Nat.Subtype.denumerable Nat.pred Nat.shift_right Nat.sub
-    empty-vec_append {n} v =
-        vec_append-eq-ite (in_eq (sym (Nat.zero-add n))) (vec_empty {α = α}) v
-        ∙ fun_ext λ i.
-          dite-eq_right_of_eq-false {dc = Nat.dec_lt i.val 0}
-            {t = λ h. vec_empty {α = α} (mathlib.Core.Prelude.Fin.mk i.val h)}
-            {e = λ h. v (
-              mathlib.Core.Prelude.Fin.mk (i.val - 0)
-                (vec_append-eq-ite-sub-lt (in_eq (sym (Nat.zero-add n))) i (out_not h)))}
-            (propext (λ h. absurd (Nat.not-lt-zero i.val h), λ b. absurd (out_false b)))
+    pub mem-enum {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (s : Root.Finset α) (xs : List α)
+        → s ∈ enum xs ↔ ((x : α) → x ∈ s → x ∈ xs)
+    unfolding enum
+    mem-enum _ [] = iff_by (
+        simp
+          (List.mem-consᵖ, Root.Finset.eq-empty_iff_forall_not_memᵖ, List.not-mem-nilᵖ, or-false))
+    mem-enum s (x ∷ xs) =
+        (λ h y hy. obtain (List.mem-flat_map.0 h) λ a (ha, hs).
+            let I = (mem-enum a xs).0 ha in
+            or_elim (List.mem-cons.0 hs) (λ e. List.mem-cons.1 (or_inr (I y (rw e at hy))))
+              λ h2.
+                or_elim (List.mem-cons.0 h2)
+                  (λ e.
+                    List.mem-cons.1 (Or.imp (λ z. z) (I y) (Root.Finset.mem-insert.0 (rw e at hy))))
+                  λ n. absurd (List.not-mem-nil n),
+          λ hs. List.mem-flat_map.1 (
+            ∣ (Root.Finset.erase s x,
+              ((mem-enum (Root.Finset.erase s x) xs).1 λ y hy.
+                let m = Root.Finset.mem-erase.0 hy in
+                or_elim (List.mem-cons.0 (hs y m.1)) (λ e. absurd (m.0 e)) λ z. z,
+              by_em (x ∈ s)
+                (λ hx. List.mem-cons.1 (or_inr (List.mem-cons.1 (or_inl (sym
+                    (Root.Finset.insert-erase-eq-insert ∙ Root.Finset.insert-eq_self.1 hx))))))
+                λ n. List.mem-cons.1 (or_inl (sym (Root.Finset.erase-eq_self.1 n))))) ∣₁))
 
-    pub vec_append-empty : {n : ℕ} (v : Root.Fin n → α) → vec_append in_refl v []ᵥ ≡ v
-    vec_append-empty {n} v =
-        vec_append-eq-ite in_refl v []ᵥ
-        ∙ fun_ext λ i.
-          dite-eq_left (Root.Fin.is_lt i) {t = λ x. v (Root.Fin.mk i.val x)}
-            {e = λ x. []ᵥ (
-              Root.Fin.mk (i.val - n) (
-                vec_append-eq-ite-sub-lt (≡ᵖ_intro ℕ (n + 0) (n + 0) refl) i
-                  (¬ᵖ_elim (i.val <ᵖ n) x)))}
+    instance abbrev pub fin_enum {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ → FinEnum (Root.Finset α)
+    fin_enum {α} = of_list (enum (to_list α)) λ _. simp (mem-enum, mem-to_list, logic) tt
 
-  pub cons-vec_append-pred-eq-add : {m n o : ℕ} (ho : o + 1 ≐ m + 1 + n) → o ≐ m + n
-  cons-vec_append-pred-eq-add ho = in_eq (omega only (nat_arith, out_eq ho))
-
-  pub cons-vec_append {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {m n o : ℕ} (ho : o + 1 ≐ m + 1 + n) (x : α) (u : Root.Fin m → α)
-      (v : Root.Fin n → α)
-      → vec_append ho (x ::ᵥ u) v ≡ x ::ᵥ vec_append (cons-vec_append-pred-eq-add ho) u v
-  unfolding mathlib.Algebra.Arithmetic.FinLemmas.add_cases mathlib.Data.Fin.Tuple.Basic.Fin.append
-      mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-      mathlib.Algebra.Arithmetic.FinLemmas.induction
-      mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_append vec_cons
-  cons-vec_append {m} {n} {o} ho x u v = fun_ext λ i. g i.val (Root.Fin.law i)
-    where
-      fv : (a b : ℕ) (p : a ≡ b) (ha : a < n) (hb : b < n)
-          → v (Root.Fin.mk a ha) ≡ v (Root.Fin.mk b hb)
-      fv a b p ha hb =
-          subst (λ b'. (hb' : b' < n) → v (Root.Fin.mk a ha) ≡ v (Root.Fin.mk b' hb')) p (λ _. refl)
-            hb
-
-      g : (k : ℕ) (h : k < o + 1)
-          → vec_append ho (x ::ᵥ u) v (Root.Fin.mk k h)
-            ≡ (x ::ᵥ vec_append (cons-vec_append-pred-eq-add ho) u v) (Root.Fin.mk k h)
-      g zero h =
-          rw (fun_ext⁻ (vec_append-eq-ite ho (x ::ᵥ u) v) (Root.Fin.mk zero h),
-              dite-eq_left (Nat.zero-lt-succ m))
-            refl
-      g (suc k) h =
-          let l = Nat.add-lt-add_iff_right {k = 1} {n = k} {m = m} in
-          let c : (k + 1 <ᵖ m + 1) ≡ (k <ᵖ m) = propext l in
-          let e : k + 1 - (m + 1) ≡ k - m = omega nat_arith in
-          fun_ext⁻ (vec_append-eq-ite ho (x ::ᵥ u) v) (Root.Fin.mk (suc k) h)
-          ∙ dite_congr {db = infer_instance} c (λ _. refl) (λ _. fv _ _ e _ _)
-          ∙ sym (
-              fun_ext⁻ (vec_append-eq-ite (cons-vec_append-pred-eq-add ho) u v)
-                (Root.Fin.mk k (Nat.lt_of_succ-lt-succ h)))
-
-  mod _ {ℓ} {α : Type ℓ} {m n : ℕ} (hm : m ≐ n + n) (v : Root.Fin m → α) (k : Root.Fin n) where
-    -- `vec_alt0 hm v` gives a vector with half the length of `v`, with only alternate elements
-    -- (even-numbered).
-    unfoldable pub vec_alt0 : α
-    vec_alt0 = v (Root.Fin.mk (k.val + k.val) (omega only (nat_arith, out_eq hm, Root.Fin.is_lt k)))
-
-    -- `vec_alt1 hm v` gives a vector with half the length of `v`, with only alternate elements
-    -- (odd-numbered).
-    unfoldable pub vec_alt1 : α
-    vec_alt1 = v (
-        Root.Fin.mk (k.val + k.val + 1)
-          (rw (out_eq hm) (Nat.add-succ-lt-add (Root.Fin.is_lt k) (Root.Fin.is_lt k))))
+  from Finset use fin_enum as Finset-fin_enum
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub vec_alt0-vec_append :
-        {n : ℕ} (v : Root.Fin n → α) → vec_alt0 in_refl (vec_append in_refl v v) ≡ v ∘ λ n. n + n
-    unfolding vec_alt0
-    vec_alt0-vec_append {n} v = fun_ext λ i.
-        fun_ext⁻ (vec_append-eq-ite in_refl v v) _
-        ∙ dite (i.val + i.val <ᵖ n)
-            (λ h. rw (dite-eq_left h) (
-              ap v (
-                (Grind.Fin.eq_iff_val-eq _ _).1 (
-                  sym (Nat.mod-eq_of_lt h)
-                  ∙ sym (mathlib.Algebra.Arithmetic.FinLemmas.val-add i i)))))
-            λ h. rw (dite-eq_right (out_not h)) (
-              ap v (
-                (Grind.Fin.eq_iff_val-eq _ _).1
-                  let hn = not-lt.0 (out_not h) in
-                    let l : i.val + i.val - n < n = omega nat_arith in
-                    sym (Nat.mod-eq-sub-mod hn ∙ Nat.mod-eq_of_lt l)
-                    ∙ sym (mathlib.Algebra.Arithmetic.FinLemmas.val-add i i)))
+    instance abbrev pub Subtype-fin_enum :
+        ⦃feα : FinEnum α⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ → FinEnum (Subtype p)
+    Subtype-fin_enum p =
+        of_list (List.filter_map (λ x. dite (p x) (λ h. some (x, h)) λ _. none) (to_list α)) λ x.
+          List.mem-filter_map.1 (
+            ∣ (x.0, (mem-to_list x.0,
+              (Root.Option.dite-none_right_eq-some {dp = infer_instance}).1 (∣ (x.1, refl) ∣₁))) ∣₁)
 
-    pub vec_alt1-vec_append : {n : ℕ} (v : Root.Fin (n + 1) → α)
-        → vec_alt1 in_refl (vec_append in_refl v v) ≡ v ∘ λ n. n + n + #' 1
-    unfolding vec_alt1
-    vec_alt1-vec_append {n} v = fun_ext λ i.
-        fun_ext⁻ (vec_append-eq-ite in_refl v v) _
-        ∙ dite (i.val + i.val + 1 <ᵖ n + 1)
-            (λ h. rw (dite-eq_left h) (fv _ _ (sym (Nat.mod-eq_of_lt h) ∙ sym (r i)) _))
-            λ h. rw (dite-eq_right (out_not h)) (
-              fv _ _
-                (let hn = not-lt.0 (out_not h) in
-                  let l : i.val + i.val + 1 - (n + 1) < n + 1 = omega nat_arith in
-                  sym (Nat.mod-eq-sub-mod hn ∙ Nat.mod-eq_of_lt l) ∙ sym (r i))
-                _)
-      where
-        r : (i : mathlib.Prelude.Base.Fin (n + 1))
-            → (i + i + #' 1).val ≡ (i.val + i.val + 1) % (n + 1)
-        r i =
-            rw (mathlib.Algebra.Arithmetic.FinLemmas.val-add,
-                mathlib.Algebra.Arithmetic.FinLemmas.val-add, Grind.Fin.val-OfNat-of_nat,
-                Nat.mod-add-mod, Nat.add-mod-mod)
-              refl
+    instance abbrev pub has_sigma {κ} :
+        (β : α → Type κ) ⦃cβ : (a : α) → Coded (β a)⦄ ⦃feα : FinEnum α⦄
+        ⦃feβ : (a : α) → FinEnum (β a)⦄
+        → FinEnum (Sigma β)
+    has_sigma β =
+        of_list (List.flat_map (λ a. List.map (Sigma.mk a) (to_list (β a))) (to_list α)) λ x.
+          simp (List.mem-flat_mapᵖ, mem-to_listᵖ, List.mem-mapᵖ, Sigma.mk-inj_eq, true-and,
+              exists_and_leftᵖ, exists_eq_leftᵖ, heq-eq-eq)
+            (enc (exists_eq {a' = x.snd}))
 
-        fv : (a : ℕ) (j : mathlib.Prelude.Base.Fin (n + 1)) (p : a ≡ j.val) (ha : a < n + 1)
-            → v (mathlib.Core.Prelude.Fin.mk a ha) ≡ v j
-        fv a j p ha =
-            subst
-              (λ b.
-                (hb : b < n + 1)
-                → v (mathlib.Core.Prelude.Fin.mk a ha) ≡ v (mathlib.Core.Prelude.Fin.mk b hb))
-              p (λ _. refl) (mathlib.Core.Prelude.Fin.law j)
+  pub mod PSigma where
+    instance abbrev pub fin_enum {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃feα : FinEnum α⦄
+        ⦃feβ : (a : α) → FinEnum (β a)⦄
+        → FinEnum (Root.PSigma β)
+    fin_enum {β} = of_equiv (Sigma β) (Equiv.PSigma-Equiv-Sigma β)
 
-    mod _ {m n : ℕ} (hm : m + 2 ≐ n + 1 + (n + 1)) (v : Root.Fin (m + 2) → α) where
-      pub vec_head-vec_alt0 : vec_head (vec_alt0 hm v) ≡ v (#' 0)
-      unfolding vec_alt0 vec_head
-      vec_head-vec_alt0 = refl
+    instance abbrev pub fin_enum_prop_left {ℓ} :
+        {α : Ω} {β : El α → Type ℓ} ⦃cβ : (a : El α) → Coded (β a)⦄
+        ⦃feβ : (a : El α) → FinEnum (β a)⦄ ⦃dα : Decidable α⦄
+        → FinEnum (Root.PSigma β)
+    fin_enum_prop_left {α} {β} ⦃dα⦄ =
+        dite α
+          (λ h.
+            of_list
+              ⦃dα = λ a b.
+                Root.PSigma.decidable_eq⁰ {β = β} ⦃h₁ = λ a b. decidable_eq_of_subsingleton a b⦄ a
+                  b⦄
+              (List.map (Root.PSigma.mk h) (to_list (β h)))
+              λ (a, b). List.mem-map_of_mem (mem-to_list b))
+          λ h.
+            of_list
+              ⦃dα = λ a b.
+                Root.PSigma.decidable_eq⁰ {β = β} ⦃h₁ = λ a b. decidable_eq_of_subsingleton a b⦄ a
+                  b⦄
+              [] λ (a, _). absurd (out_not h a)
 
-      pub vec_head-vec_alt1 : vec_head (vec_alt1 hm v) ≡ v (#' 1)
-      unfolding vec_alt1 vec_head
-      vec_head-vec_alt1 = refl
+    instance abbrev pub fin_enum_prop_right {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ {β : α → Ω} ⦃dβ : (a : α) → Decidable (β a)⦄
+        → FinEnum (Root.PSigma λ (a : α). El (β a))
+    fin_enum_prop_right {β} =
+        of_equiv (Subtype β)
+          (Equiv.mk (λ x. (x.0, x.1)) (λ x. (x.0, x.1)) (in_all λ _. in_refl) (in_all λ _. in_refl))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {n : ℕ} (x : α) (u : Root.Fin n → α)
-      (i : Root.Fin (n + 1)) where
-    pub cons-vec-bit0-eq-alt0 :
-        (x ::ᵥ u) (i + i) ≡ vec_alt0 in_refl (vec_append in_refl (x ::ᵥ u) (x ::ᵥ u)) i
-    cons-vec-bit0-eq-alt0 = sym (fun_ext⁻ (vec_alt0-vec_append (x ::ᵥ u)) i)
+    instance abbrev pub fin_enum_prop_prop :
+        {α : Ω} {β : El α → Ω} ⦃dα : Decidable α⦄ ⦃dβ : (a : El α) → Decidable (β a)⦄
+        → FinEnum (Root.PSigma λ (a : El α). El (β a))
+    fin_enum_prop_prop {β} =
+        dite (∃ᵖ λ a. β a)
+          (λ h.
+            of_list
+              ⦃dα = λ a b.
+                Root.PSigma.decidable_eq⁰⁰ ⦃h₁ = λ a b. decidable_eq_of_subsingleton a b⦄
+                  ⦃h₂ = λ a a'' b. decidable_eq_of_subsingleton a'' b⦄ a b⦄
+              [ (Exists.fst (out_ex h), Exists.snd (out_ex h)) ]
+              λ x. grind only (List.mem-cons, ↔-false _, ∨-false, logic, El-prop))
+          λ h.
+            of_list
+              ⦃dα = λ a b.
+                Root.PSigma.decidable_eq⁰⁰ ⦃h₁ = λ a b. decidable_eq_of_subsingleton a b⦄
+                  ⦃h₂ = λ a a'' b. decidable_eq_of_subsingleton a'' b⦄ a b⦄
+              [] λ a. absurd (out_false (h ⬝ in_ex a.0 a.1))
 
-    pub cons-vec-bit1-eq-alt1 :
-        (x ::ᵥ u) (i + i + #' 1) ≡ vec_alt1 in_refl (vec_append in_refl (x ::ᵥ u) (x ::ᵥ u)) i
-    cons-vec-bit1-eq-alt1 = sym (fun_ext⁻ (vec_alt1-vec_append (x ::ᵥ u)) i)
-
-  pub cons-vec_alt0-pred-pred-eq-add : {m n : ℕ} (h : m + 1 + 1 ≐ n + 1 + (n + 1)) → m ≐ n + n
-  cons-vec_alt0-pred-pred-eq-add h = in_eq (omega only (nat_arith, out_eq h))
-
-  pub cons-vec_alt0 {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {m n : ℕ} (h : m + 1 + 1 ≐ n + 1 + (n + 1)) (x y : α)
-      (u : Root.Fin m → α)
-      → vec_alt0 h (x ::ᵥ y ::ᵥ u) ≡ x ::ᵥ vec_alt0 (cons-vec_alt0-pred-pred-eq-add h) u
-  unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-      mathlib.Algebra.Arithmetic.FinLemmas.induction
-      mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_alt0 vec_cons
-  cons-vec_alt0 {α} {m} {n} h x y u = fun_ext λ i. g i.val (Root.Fin.law i)
-    where
-      cg : {p a b : ℕ} (f : Root.Fin p → α) (e : a ≡ b) (ha : a < p)
-          → f (Root.Fin.mk a ha) ≡ f (Root.Fin.mk b (subst (λ z. z < p) e ha))
-      cg f e ha = ap f ((Grind.Fin.eq_iff_val-eq _ _).1 e)
-
-      g : (k : ℕ) (hk : k < n + 1)
-          → vec_alt0 {n = n + 1} h (x ::ᵥ y ::ᵥ u) (Root.Fin.mk k hk)
-            ≡ (x ::ᵥ vec_alt0 (cons-vec_alt0-pred-pred-eq-add h) u) (Root.Fin.mk k hk)
-      g zero hk = refl
-      g (suc k) hk =
-          let e : suc k + k ≡ suc (k + k) = omega nat_arith in
-          let ha : suc k + k < suc m = omega nat_arith in cg (y ::ᵥ u) e ha
-
-  pub empty-vec_alt0 {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ {h : ℕ# 0 ≐ 0 + 0} → vec_alt0 h ([]ᵥ {α = α}) ≡ []ᵥ
-  empty-vec_alt0 α = fun_ext λ k. Root.Fin.elim0 k
-
-  pub cons-vec_alt1 {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {m n : ℕ} (h : m + 1 + 1 ≐ n + 1 + (n + 1)) (x y : α)
-      (u : Root.Fin m → α)
-      → vec_alt1 h (x ::ᵥ y ::ᵥ u) ≡ y ::ᵥ vec_alt1 (cons-vec_alt0-pred-pred-eq-add h) u
-  unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-      mathlib.Algebra.Arithmetic.FinLemmas.induction
-      mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_alt1 vec_cons
-  cons-vec_alt1 {α} {n} h x y u = fun_ext λ i. g i.val (Root.Fin.law i)
-    where
-      cg : {p a b : ℕ} (f : Root.Fin p → α) (e : a ≡ b) {ha : a < p}
-          → f (Root.Fin.mk a ha) ≡ f (Root.Fin.mk b (subst (λ z. z < p) e ha))
-      cg f e = ap f ((Grind.Fin.eq_iff_val-eq _ _).1 e)
-
-      g : (k : ℕ) (hk : k < n + 1)
-          → vec_alt1 {n = n + 1} h (x ::ᵥ y ::ᵥ u) (Root.Fin.mk k hk)
-            ≡ (y ::ᵥ vec_alt1 (cons-vec_alt0-pred-pred-eq-add h) u) (Root.Fin.mk k hk)
-      g zero hk = refl
-      g (suc k) hk = let e : suc k + k ≡ suc (k + k) = omega nat_arith in cg u e
-
-  pub empty-vec_alt1 {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ {h : ℕ# 0 ≐ 0 + 0} → vec_alt1 h ([]ᵥ {α = α}) ≡ []ᵥ
-  empty-vec_alt1 α = fun_ext λ k. Root.Fin.elim0 k
+  from PSigma use
+      fin_enum as PSigma-fin_enum, fin_enum_prop_left as PSigma-fin_enum_prop_left,
+      fin_enum_prop_right as PSigma-fin_enum_prop_right,
+      fin_enum_prop_prop as PSigma-fin_enum_prop_prop
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub const-fin1-eq : (x : α) → (λ _. x) ≡ !⟨ x ⟩
-    const-fin1-eq x = simp cons-Fin-one
+    instance abbrev pub subtype_mem_list_of_decidable_eq :
+        ⦃dα : DecidableEq α⦄ (xs : List α) → FinEnum (Subtype λ (x : α). x ∈ᵖ xs)
+    subtype_mem_list_of_decidable_eq xs = of_list (List.attach xs) (List.mem-attach xs)
 
-    -- ### Interaction between cons and `Equiv.swap`
+    instance abbrev pub fintype : ⦃feα : FinEnum α⦄ → Fintype α
+    fintype = record {
+      elems = Root.Finset.map (Equiv.to_embedding (Equiv.symm FinEnum-equiv)) Root.Finset.univ;
+      complete' =
+          unfold law in
+          λ _. simp (Root.Finset.mem-map-equiv, Equiv.symm_symm) (Root.Finset.mem-univ _);
+    }
 
-    pub cons-cons-comp-swap-zero-one : {n : ℕ} (a b : α) (x : Root.Fin n → α)
-        → (a ::ᵥ b ::ᵥ x) ∘ ⟦ Equiv.swap (#' {α = Root.Fin (suc (suc n))} 0) (#' 1) ⟧
-          ≡ b ::ᵥ a ::ᵥ x
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons
-    cons-cons-comp-swap-zero-one {n} a b x = fun_ext λ j. go j.val (mathlib.Core.Prelude.Fin.law j)
-      where
-        go : (i : ℕ) (h : i < suc (suc n))
-            → ((a ::ᵥ b ::ᵥ x)
-                  ∘ ⟦ Equiv.swap (#' {α = mathlib.Prelude.Base.Fin (suc (suc n))} 0) (#' 1) ⟧)
-                (mathlib.Core.Prelude.Fin.mk i h)
-              ≡ (b ::ᵥ a ::ᵥ x) (mathlib.Core.Prelude.Fin.mk i h)
-        go zero h =
-            let e : (mathlib.Core.Prelude.Fin.mk 0 h) ≡ #' 0 =
-              (Grind.Fin.eq_iff_val-eq _ _).1 refl in
-            rw (e, Equiv.swap_apply_left) refl
-        go (suc zero) h =
-            let e : (mathlib.Core.Prelude.Fin.mk 1 h) ≡ #' 1 =
-              (Grind.Fin.eq_iff_val-eq _ _).1 refl in
-            rw (e, Equiv.swap_apply_right) refl
-        go (suc (suc i)) h =
-            let hi : i < n = omega nat_arith in
-            let r = mathlib.Core.Prelude.Fin.mk i hi in
-            let e : (mathlib.Core.Prelude.Fin.mk (suc (suc i)) h)
-                ≡ mathlib.Algebra.Arithmetic.Fin.succ (mathlib.Algebra.Arithmetic.Fin.succ r) =
-              (Grind.Fin.eq_iff_val-eq _ _).1 refl in
-            rw e (
-              ap (a ::ᵥ b ::ᵥ x) (
-                Equiv.swap_apply_of_ne_of_ne
-                  (mathlib.Algebra.Arithmetic.FinLemmas.succ-ne-zero
-                    (mathlib.Algebra.Arithmetic.Fin.succ r))
-                  (mathlib.Algebra.Arithmetic.FinLemmas.succ-succ-ne-one r)))
+    -- The enumeration merely adds an ordering, leaving the cardinality as is.
+    pub card-eq-fintype_card :
+        ⦃feα : FinEnum α⦄ ⦃ftα : Fintype α⦄ → feα.card ≡ Fintype.card α ⦃ftα = ftα⦄
+    unfolding Trunc
+    card-eq-fintype_card ⦃feα⦄ ⦃ftα⦄ = dec (
+        Quotient.induction_on {motive = λ _. El (feα.card ≡ᵖ Fintype.card α ⦃ftα = ftα⦄)}
+          (Fintype.trunc_equiv_fin α ⦃dα = feα.dec_eq⦄ ⦃ftα = _⦄)
+          λ h. in_eq (Fin.equiv_iff_eq.0 (Nonempty.intro (Equiv.trans (Equiv.symm feα.equiv) h))))
 
-    pub cons-swap : {n : ℕ} (a : α) (x : Root.Fin n → α) (i j : Root.Fin n)
-        → a ::ᵥ x ∘ ⟦ Equiv.swap i j ⟧
-          ≡ (a ::ᵥ x) ∘ ⟦ Equiv.swap (Root.Fin.succ i) (Root.Fin.succ j) ⟧
-    unfolding DFunLike.coe Equiv.swap Equiv.swap_core mathlib.Algebra.Arithmetic.FinLemmas.cases
-        mathlib.Data.Fin.Tuple.Basic.Fin.cons mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go vec_cons
-    cons-swap {n} a x i j = fun_ext λ k. g k.val (mathlib.Core.Prelude.Fin.law k)
-      where
-        z : (t : mathlib.Prelude.Base.Fin n) (hv : 0 < n + 1)
-            → mathlib.Core.Prelude.Fin.mk 0 hv ≢ mathlib.Algebra.Arithmetic.Fin.succ t
-        z t hv e = let e' = (Grind.Fin.eq_iff_val-eq _ _).0 e in omega nat_arith
+    -- Any two enumerations of the same type have the same length.
+    pub card_unique : (e₁ e₂ : FinEnum α) → e₁.card ≡ e₂.card
+    card_unique e₁ e₂ =
+        card-eq-fintype_card ⦃feα = e₁⦄ ⦃ftα = fintype ⦃feα = e₁⦄⦄
+        ∙ Fintype.card_congr' ⦃ftα = fintype ⦃feα = e₁⦄⦄ ⦃ftβ = fintype ⦃feα = e₂⦄⦄ refl
+        ∙ sym (card-eq-fintype_card ⦃feα = e₂⦄ ⦃ftα = fintype ⦃feα = e₂⦄⦄)
 
-        sn : {p q : mathlib.Prelude.Base.Fin n}
-            → p ≢ q
-            → mathlib.Algebra.Arithmetic.Fin.succ p ≢ mathlib.Algebra.Arithmetic.Fin.succ q
-        sn c e = c (
-            (Grind.Fin.eq_iff_val-eq _ _).1
-              let e' = (Grind.Fin.eq_iff_val-eq _ _).0 e in omega nat_arith)
+    mod _ ⦃feα : FinEnum α⦄ where
+      -- A type indexable by `Fin 0` is empty and vice versa.
+      pub card-eq-zero_iff : FinEnum-card α ≡ 0 ↔ IsEmpty α
+      card-eq-zero_iff = Iff.trans (Eq.congr_left card-eq-fintype_card) Fintype.card-eq-zero_iff
 
-        s : (k : mathlib.Prelude.Base.Fin n)
-            → (a ::ᵥ (x ∘ ⟦ Equiv.swap i j ⟧)) (mathlib.Algebra.Arithmetic.Fin.succ k)
-              ≡ ((a ::ᵥ x)
-                    ∘ ⟦ Equiv.swap
-                        (mathlib.Algebra.Arithmetic.Fin.succ i)
-                        (mathlib.Algebra.Arithmetic.Fin.succ j) ⟧)
-                  (mathlib.Algebra.Arithmetic.Fin.succ k)
-        s k =
-            dite (k ≡ᵖ i)
-              (λ e.
-                let q : k ≡ i = out_eq e in
-                cons-val-succ a (x ∘ ⟦ Equiv.swap i j ⟧) k
-                ∙ ap (λ t. x (⟦ Equiv.swap i j ⟧ t)) q
-                ∙ ap x (Equiv.swap_apply_left i j)
-                ∙ sym (cons-val-succ a x j)
-                ∙ ap (a ::ᵥ x) (
-                    sym (Equiv.swap_apply_left (Root.Fin.succ i) (Root.Fin.succ j))
-                    ∙ ap (λ t. ⟦ Equiv.swap (Root.Fin.succ i) (Root.Fin.succ j) ⟧ (Root.Fin.succ t))
-                        (sym q)))
-              λ e.
-                dite (k ≡ᵖ j)
-                  (λ f.
-                    let q : k ≡ j = out_eq f in
-                    cons-val-succ a (x ∘ ⟦ Equiv.swap i j ⟧) k
-                    ∙ ap (λ t. x (⟦ Equiv.swap i j ⟧ t)) q
-                    ∙ ap x (Equiv.swap_apply_right i j)
-                    ∙ sym (cons-val-succ a x i)
-                    ∙ ap (a ::ᵥ x) (
-                        sym (Equiv.swap_apply_right (Root.Fin.succ i) (Root.Fin.succ j))
-                        ∙ ap
-                            (λ t.
-                              ⟦ Equiv.swap (Root.Fin.succ i) (Root.Fin.succ j) ⟧ (Root.Fin.succ t))
-                            (sym q)))
-                  λ f.
-                    let n1 : k ≢ i = λ q. out_not e (in_eq q) in
-                    let n2 : k ≢ j = λ q. out_not f (in_eq q) in
-                    cons-val-succ a (x ∘ ⟦ Equiv.swap i j ⟧) k
-                    ∙ ap x (Equiv.swap_apply_of_ne_of_ne n1 n2)
-                    ∙ sym (cons-val-succ a x k)
-                    ∙ ap (a ::ᵥ x) (sym (Equiv.swap_apply_of_ne_of_ne (sn n1) (sn n2)))
+      -- Any enumeration of an empty type has length 0.
+      pub card-eq-zero : ⦃empα : IsEmpty α⦄ → FinEnum-card α ≡ 0
+      card-eq-zero ⦃empα⦄ = card-eq-zero_iff.1 empα
 
-        g : (v : ℕ) (hv : v < n + 1)
-            → (a ::ᵥ (x ∘ ⟦ Equiv.swap i j ⟧)) (Root.Fin.mk v hv)
-              ≡ ((a ::ᵥ x) ∘ ⟦ Equiv.swap (Root.Fin.succ i) (Root.Fin.succ j) ⟧) (Root.Fin.mk v hv)
-        g zero hv = sym (ap (a ::ᵥ x) (Equiv.swap_apply_of_ne_of_ne (z i hv) (z j hv)))
-        g (suc v) hv = s (Root.Fin.mk v (Nat.lt_of_succ-lt-succ hv))
+      -- A type indexable by `Fin n` with positive `n` is inhabited and vice versa.
+      pub card-pos_iff : 0 < FinEnum-card α ↔ Nonempty α
+      card-pos_iff = rw card-eq-fintype_card Fintype.card-pos_iff
 
-    pub Injective-pair_iff_ne : {x y : α} → Injective !⟨ x ， y ⟩ ↔ x ≢ y
-    unfolding mathlib.Algebra.Arithmetic.FinLemmas.cases mathlib.Data.Fin.Tuple.Basic.Fin.cons
-        mathlib.Algebra.Arithmetic.FinLemmas.induction
-        mathlib.Algebra.Arithmetic.FinLemmas.induction-go Injectiveᵖ vec_cons ∀ᵖ
-    Injective-pair_iff_ne {x} {y} =
-        (λ hi e.
-            let q : suc (suc 0) ≡ 1 =
-              mathlib.Algebra.Arithmetic.FinLemmas.zero-eq-one_iff.0
-                (Injective.unfold hi (#' 0) (#' 1) e) in
-            omega nat_arith,
-          λ ne. in_all (
-            mathlib.Algebra.Arithmetic.FinLemmas.forall_Fin-two.1
-              (in_all
-                  (mathlib.Algebra.Arithmetic.FinLemmas.forall_Fin-two.1 (enc h00, enc (h01 ne))),
-                in_all
-                  (mathlib.Algebra.Arithmetic.FinLemmas.forall_Fin-two.1 (enc (h10 ne), enc h11)))))
-      where
-        h00 : x ≡ x → #' {α = mathlib.Prelude.Base.Fin 2} 0 ≡ #' 0
-        h00 _ = refl
+      -- Any non-empty enumeration has at least one element.
+      pub card-pos : ⦃neα : Nonempty α⦄ → 0 < FinEnum-card α
+      card-pos ⦃neα⦄ = card-pos_iff.1 neα
 
-        h01 : x ≢ y → x ≡ y → #' {α = mathlib.Prelude.Base.Fin 2} 0 ≡ #' 1
-        h01 ne e = absurd (ne e)
+      -- No non-empty enumeration has 0 elements.
+      pub card-ne-zero : ⦃neα : Nonempty α⦄ → FinEnum-card α ≢ 0
+      card-ne-zero = ne_of_gt card-pos
 
-        h10 : x ≢ y → y ≡ x → #' {α = mathlib.Prelude.Base.Fin 2} 1 ≡ #' 0
-        h10 ne e = absurd (ne (sym e))
+  -- Any enumeration of a type with unique inhabitant has length 1.
+  pub card-eq-one {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ ⦃uqα : Unique α⦄ → FinEnum-card α ≡ 1
+  card-eq-one α ⦃uqα⦄ =
+      card-eq-fintype_card ⦃ftα = Unique.fintype⦄
+      ∙ (Fintype.card-eq-one_iff_Nonempty-Unique ⦃ftα = Unique.fintype⦄).1 (Nonempty.intro uqα)
 
-        h11 : y ≡ y → #' {α = mathlib.Prelude.Base.Fin 2} 1 ≡ #' 1
-        h11 _ = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance abbrev pub unique_of_is_empty : ⦃empα : IsEmpty α⦄ → Unique (FinEnum α)
+    unique_of_is_empty = record {
+      to_inhabited = record {
+        default = record {
+          card = 0;
+          equiv = Equiv.equiv_of_is_empty α (Fin 0);
+          dec_eq = λ a b. decidable_eq_of_subsingleton a b;
+        };
+      };
+      uniq' =
+          unfold law in
+          let g : (n : ℕ)
+              → n ≡ 0
+              → (q : α ≃ Fin n) (d : DecidableEq α)
+              → mk n q ⦃dec_eq = d⦄ ≡ record {
+                card = 0;
+                equiv = Equiv.equiv_of_is_empty α (Fin 0);
+                dec_eq = λ a b. decidable_eq_of_subsingleton a b;
+              } =
+            λ n h.
+              subst
+                (λ m.
+                  (q : α ≃ Fin m) (d : DecidableEq α)
+                  → mk m q ⦃dec_eq = d⦄ ≡ record {
+                    card = 0;
+                    equiv = Equiv.equiv_of_is_empty α (Fin 0);
+                    dec_eq = λ a b. decidable_eq_of_subsingleton a b;
+                  })
+                (sym h)
+                λ q d.
+                  ap₂ (λ (q : α ≃ Fin 0) (d : DecidableEq α). mk 0 q ⦃dec_eq = d⦄)
+                    (Subsingleton.all_eq q _) (Subsingleton.all_eq d _) in
+          λ e. in_eq (g e.card (card-eq-zero ⦃feα = e⦄) e.equiv e.dec_eq);
+    }
 
-abbrev pub !⟨◌，◌，◌⟩ {ℓ} : {α : Type ℓ} → α → (b c : α) → Fin (suc (suc (suc 0))) → α
-!⟨◌，◌，◌⟩ a b c d = Matrix.vec_cons a !⟨ b ， c ⟩ d
+    -- An empty type has a trivial enumeration.
+    abbrev pub of_is_empty : ⦃empα : IsEmpty α⦄ → FinEnum α
+    of_is_empty = default
 
-abbrev pub !⟨◌，◌，◌，◌⟩ {ℓ} : {α : Type ℓ} → α → (b c d : α) → Fin (suc (suc (suc (suc 0)))) → α
-!⟨◌，◌，◌，◌⟩ a b c d x = Matrix.vec_cons a !⟨ b ， c ， d ⟩ x
+    instance abbrev pub has_unique : ⦃uqα : Unique α⦄ → Unique (FinEnum α)
+    has_unique = record {
+      to_inhabited = record {
+        default = record {
+          card = 1;
+          equiv = Equiv.of_unique α (Fin 1);
+          dec_eq = λ a b. decidable_eq_of_subsingleton a b;
+        };
+      };
+      uniq' =
+          unfold law in
+          let g : (n : ℕ)
+              → n ≡ 1
+              → (q : α ≃ Fin n) (d : DecidableEq α)
+              → mk n q ⦃dec_eq = d⦄ ≡ record {
+                card = 1;
+                equiv = Equiv.of_unique α (Fin 1);
+                dec_eq = λ a b. decidable_eq_of_subsingleton a b;
+              } =
+            λ n h.
+              subst
+                (λ m.
+                  (q : α ≃ Fin m) (d : DecidableEq α)
+                  → mk m q ⦃dec_eq = d⦄ ≡ record {
+                    card = 1;
+                    equiv = Equiv.of_unique α (Fin 1);
+                    dec_eq = λ a b. decidable_eq_of_subsingleton a b;
+                  })
+                (sym h)
+                λ q d.
+                  ap₂ (λ (q : α ≃ Fin 1) (d : DecidableEq α). mk 1 q ⦃dec_eq = d⦄)
+                    (Subsingleton.all_eq q _) (Subsingleton.all_eq d _) in
+          λ e. in_eq (g e.card (card-eq-one α ⦃feα = e⦄) e.equiv e.dec_eq);
+    }
 
-abbrev pub !⟨◌，◌，◌，◌，◌⟩ {ℓ} :
-    {α : Type ℓ} → α → (b c d e : α) → Fin (suc (suc (suc (suc (suc 0))))) → α
-!⟨◌，◌，◌，◌，◌⟩ a b c d e x = Matrix.vec_cons a !⟨ b ， c ， d ， e ⟩ x
+    -- A type with unique inhabitant has a trivial enumeration.
+    abbrev pub of_unique : ⦃uqα : Unique α⦄ → FinEnum α
+    of_unique = default
 
-abbrev pub !⟨◌，◌，◌，◌，◌，◌⟩ {ℓ} :
-    {α : Type ℓ} → α → (b c d e f : α) → Fin (suc (suc (suc (suc (suc (suc 0)))))) → α
-!⟨◌，◌，◌，◌，◌，◌⟩ a b c d e f x = Matrix.vec_cons a !⟨ b ， c ， d ， e ， f ⟩ x
+  instance abbrev pub has_uint8 : FinEnum UInt8
+  has_uint8 = record {
+    card = 2 ^ₙ 8;
+    equiv =
+        Equiv.mk UInt8.to_fin UInt8.of_fin (in_all λ x. in_eq (UInt8.of_fin-to_fin x))
+          (in_all λ _. in_eq (simp UInt8.to_fin-of_fin));
+    dec_eq = UInt8.decidable_eq;
+  }
+
+  instance abbrev pub has_uint16 : FinEnum UInt16
+  has_uint16 = record {
+    card = 2 ^ₙ 16;
+    equiv =
+        Equiv.mk UInt16.to_fin UInt16.of_fin (in_all λ x. in_eq (UInt16.of_fin-to_fin x))
+          (in_all λ _. in_eq (UInt16.to_fin-of_fin _));
+    dec_eq = UInt16.decidable_eq;
+  }
+
+  instance abbrev pub has_uint32 : FinEnum UInt32
+  has_uint32 = record {
+    card = 2 ^ₙ 32;
+    equiv =
+        Equiv.mk UInt32.to_fin UInt32.of_fin (in_all λ x. in_eq (UInt32.of_fin-to_fin x))
+          (in_all λ x. in_eq (UInt32.to_fin-of_fin x));
+    dec_eq = UInt32.decidable_eq;
+  }
+
+  instance abbrev pub has_uint64 : FinEnum UInt64
+  has_uint64 = record {
+    card = 2 ^ₙ 64;
+    equiv =
+        Equiv.mk UInt64.to_fin UInt64.of_fin (in_all λ x. in_eq (UInt64.of_fin-to_fin x))
+          (in_all λ x. in_eq (UInt64.to_fin-of_fin x));
+    dec_eq = UInt64.decidable_eq;
+  }
+
+  instance abbrev pub has_int8 : FinEnum Int8
+  has_int8 = record {
+    card = 2 ^ₙ 8;
+    equiv =
+        Equiv.mk ((λ a. a.to_fin) ∘ Int8.to_bit_vec) (Int8.of_bit_vec ∘ BitVec.of_fin)
+          (in_all λ x. in_eq (Int8.of_bit_vec-to_bit_vec x))
+          (in_all λ x. in_eq (ap (λ a. a.to_fin) (Int8.to_bit_vec-of_bit_vec _)));
+    dec_eq = Int8.decidable_eq;
+  }
+
+  instance abbrev pub has_int16 : FinEnum Int16
+  has_int16 = record {
+    card = 2 ^ₙ 16;
+    equiv =
+        Equiv.mk ((λ a. a.to_fin) ∘ Int16.to_bit_vec) (Int16.of_bit_vec ∘ BitVec.of_fin)
+          (in_all λ x. in_eq (Int16.of_bit_vec-to_bit_vec x))
+          (in_all λ _. in_eq (ap (λ a. a.to_fin) (Int16.to_bit_vec-of_bit_vec _)));
+    dec_eq = Int16.decidable_eq;
+  }
+
+  instance abbrev pub has_int32 : FinEnum Int32
+  has_int32 = record {
+    card = 2 ^ₙ 32;
+    equiv =
+        Equiv.mk ((λ a. a.to_fin) ∘ Int32.to_bit_vec) (Int32.of_bit_vec ∘ BitVec.of_fin)
+          (in_all λ x. in_eq (Int32.of_bit_vec-to_bit_vec x))
+          (in_all λ x. in_eq (ap (λ a. a.to_fin) (Int32.to_bit_vec-of_bit_vec (BitVec.of_fin x))));
+    dec_eq = Int32.decidable_eq;
+  }
+
+  instance abbrev pub has_int64 : FinEnum Int64
+  has_int64 = record {
+    card = 2 ^ₙ 64;
+    equiv =
+        Equiv.mk ((λ a. a.to_fin) ∘ Int64.to_bit_vec) (Int64.of_bit_vec ∘ BitVec.of_fin)
+          (in_all λ x. in_eq (Int64.of_bit_vec-to_bit_vec x))
+          (in_all λ x. in_eq (ap (λ a. a.to_fin) (Int64.to_bit_vec-of_bit_vec (BitVec.of_fin x))));
+    dec_eq = Int64.decidable_eq;
+  }
+
+  instance abbrev pub bit_vec : (n : ℕ) → FinEnum (BitVec n)
+  bit_vec n = record {
+    card = 2 ^ n;
+    equiv = Equiv.mk (λ s. s.to_fin) BitVec.of_fin (in_all λ _. in_refl) (in_all λ _. in_refl);
+    dec_eq = BitVec.decidable_eq;
+  }
+
+  pub card-UInt8 : FinEnum-card UInt8 ≡ 2 ^ₙ 8
+  card-UInt8 = refl
+
+  pub card-UInt16 : FinEnum-card UInt16 ≡ 2 ^ₙ 16
+  card-UInt16 = refl
+
+  pub card-UInt32 : FinEnum-card UInt32 ≡ 2 ^ₙ 32
+  card-UInt32 = refl
+
+  pub card-UInt64 : FinEnum-card UInt64 ≡ 2 ^ₙ 64
+  card-UInt64 = refl
+
+  pub card-Int8 : FinEnum-card Int8 ≡ 2 ^ₙ 8
+  card-Int8 = refl
+
+  pub card-Int16 : FinEnum-card Int16 ≡ 2 ^ₙ 16
+  card-Int16 = refl
+
+  pub card-Int32 : FinEnum-card Int32 ≡ 2 ^ₙ 32
+  card-Int32 = refl
+
+  pub card-Int64 : FinEnum-card Int64 ≡ 2 ^ₙ 64
+  card-Int64 = refl
+
+  pub card-BitVec : (n : ℕ) → FinEnum-card (BitVec n) ≡ 2 ^ n
+  card-BitVec n = refl
+
+pub from FinEnum use
+    pempty as FinEnum-pempty, empty as FinEnum-empty, punit as FinEnum-punit, prod as FinEnum-prod,
+    sum as FinEnum-sum, fin as FinEnum-fin, Quotient-enum as FinEnum-Quotient-enum,
+    Subtype-fin_enum as FinEnum-Subtype-fin_enum, has_sigma as FinEnum-has_sigma,
+    subtype_mem_list_of_decidable_eq as FinEnum-subtype_mem_list_of_decidable_eq,
+    fintype as FinEnum-fintype, unique_of_is_empty as FinEnum-unique_of_is_empty,
+    has_unique as FinEnum-has_unique, has_uint8 as FinEnum-has_uint8,
+    has_uint16 as FinEnum-has_uint16, has_uint32 as FinEnum-has_uint32,
+    has_uint64 as FinEnum-has_uint64, has_int8 as FinEnum-has_int8, has_int16 as FinEnum-has_int16,
+    has_int32 as FinEnum-has_int32, has_int64 as FinEnum-has_int64, bit_vec as FinEnum-bit_vec
+pub from FinEnum.Finset use fin_enum as FinEnum-Finset-fin_enum
+pub from FinEnum.PSigma use
+    fin_enum as FinEnum-PSigma-fin_enum, fin_enum_prop_left as FinEnum-PSigma-fin_enum_prop_left,
+    fin_enum_prop_right as FinEnum-PSigma-fin_enum_prop_right,
+    fin_enum_prop_prop as FinEnum-PSigma-fin_enum_prop_prop
+
+pub mod List where
+  pub mem-pi-to_list {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄
+      ⦃feβ : (a : α) → FinEnum (β a)⦄ (xs : List α) (f : (a : α) → a ∈ xs → β a)
+      → f ∈ pi xs λ x. FinEnum.to_list (β x)
+  mem-pi-to_list xs f = (mem-pi _ f).1 λ i hi. FinEnum.mem-to_list _
+
+  pub mod Pi where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃feα : FinEnum α⦄ where
+      -- enumerate all functions whose domain and range are finitely enumerable
+      unfoldable pub enum {κ} :
+          (β : α → Type κ) ⦃cβ : (a : α) → Coded (β a)⦄ ⦃feβ : (a : α) → FinEnum (β a)⦄
+          → List ((a : α) → β a)
+      enum β =
+          map (λ f x. f x (FinEnum.mem-to_list x))
+            (pi (FinEnum.to_list α) λ x. FinEnum.to_list (β x))
+
+      mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃feβ : (a : α) → FinEnum (β a)⦄ where
+        pub mem-enum : (f : (a : α) → β a) → f ∈ enum β
+        unfolding enum
+        mem-enum f = mem-map.1 (∣ (λ a _. f a, (mem-pi-to_list _ _, refl)) ∣₁)
+
+        instance abbrev pub fin_enum : FinEnum ((a : α) → β a)
+        fin_enum = FinEnum.of_list (enum β) mem-enum
+
+  from Pi use fin_enum as Pi-fin_enum
+
+  instance abbrev pub pfun_fin_enum :
+      (p : Ω) ⦃dp : Decidable p⦄ (α : El p → Type 0) ⦃cα : (a : El p) → Coded (α a)⦄
+      ⦃feα : (hp : El p) → FinEnum (α hp)⦄
+      → FinEnum ((hp : El p) → α hp)
+  pfun_fin_enum p α =
+      dite p
+        (λ hp.
+          FinEnum.of_list (map (λ x _. x) (FinEnum.to_list (α hp)))
+            λ x. mem-map.1 (∣ (x hp, (FinEnum.mem-to_list (x hp), refl)) ∣₁))
+        λ hp.
+          FinEnum.of_list [ λ hp'. False.elim (hp ⬝ hp') ]
+            λ x. mem-cons.1 (or_inl (fun_ext λ hp'. absurd (out_false (hp ⬝ hp'))))
+
+pub from List.Pi use fin_enum as List-Pi-fin_enum
+pub from List use pfun_fin_enum as List-pfun_fin_enum
 
 -- ── rulesets
-pub ruleset simps = (Matrix.cons-val-succ, Matrix.range-cons, Matrix.range-empty,
-    Matrix.cons-val-zero, Matrix.vec_cons_inj, Matrix.tail-cons, Matrix.cons-val-succ',
-    Matrix.cons-vec_append, Matrix.Fin.snoc-vec_cons, Matrix.vec_append_apply_zero,
-    Matrix.cons-val-Fin-one, Matrix.Injective-pair_iff_ne, Matrix.Fin.snoc-vec_empty,
-    Matrix.cons-vec_alt0, Matrix.empty-vec_alt0, Fin.tail-vec_cons, Matrix.cons-val-one,
-    Matrix.vec_head-vec_alt0, Matrix.vec_head-vec_alt1, Matrix.empty-vec_append,
-    Matrix.empty-vec_alt1, Matrix.Fin.cons-vec_empty, Matrix.cons-head-tail, Matrix.head-cons,
-    Matrix.head-Fin-const, Matrix.cons-vec_alt1, Matrix.vec_append-empty,
-    Matrix.cons-cons-comp-swap-zero-one, Matrix.Fin.cons-vec_cons)
+pub ruleset simps = (FinEnum.mem-to_list, FinEnum.mem-to_listᵖ, FinEnum.Nodup-to_list,
+    FinEnum.card-pempty, FinEnum.card-ULift, FinEnum.equiv-down, FinEnum.Finset.mem-enum,
+    FinEnum.card-Fin, FinEnum.card-empty, FinEnum.equiv-up, FinEnum.up-equiv_symm,
+    FinEnum.card-punit, FinEnum.down-equiv_symm)

@@ -1,107 +1,87 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Long multiplication, shifts and powers of two, at every width.
+-- The integers that clauses speak of are a commutative ring.
 
-from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Numbers.Unsigned use IsNextPowerOfTwo, IsPowerOfTwo
-from native.Bits use
-    bin_ind, bit_and-two-pow-sub-one, bit_and_self, bit_and_step, two-pow-le-two-pow,
-    two-pow-lt-two-pow, two-pow-pos
-from native.Nat use
-    div-add-mod, div-eq_of_lt, mod-eq_of_lt, mod_self, mul-mod_left, mul_assoc, mul_comm, pow-add,
-    pow-le-pow_left, pow-suc
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ◌*◌, ◌+◌
+from RattleIntegers.Integer use neg_ℤ, negative_part, pos, positive_part, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌
+from RattleIntegers.Proofs.Integer use
+    eq_of_parts, integers, negative_part-mul, negative_part-neg, positive_part-mul,
+    positive_part-neg
+from std.Path use ap, ◌∙◌, ◌≡◌
 
--- ---- Long multiplication
+-- This subtracts nothing, so it can be multiplied out.
++ℤ_parts : (a b : ℤ)
+    → positive_part (a +ℤ b) + negative_part a + negative_part b
+      ≡ negative_part (a +ℤ b) + positive_part a + positive_part b
++ℤ_parts _ _ = omega integers
 
-by_digits : (unit a x b y : ℕ)
-    → (a * unit + x) * (b * unit + y) ≡ a * b * (unit * unit) + (x * b + a * y) * unit + x * y
-by_digits unit a x b y = grind
+ruleset products = (positive_part-mul, negative_part-mul, positive_part-neg, negative_part-neg)
 
-pub long_product : (unit p q : ℕ)
-    → p * q
-      ≡ p / unit * (q / unit) * (unit * unit)
-        + (p % unit * (q / unit) + p / unit * (q % unit)) * unit
-        + p % unit * (q % unit)
-long_product unit p q = (λ i. digits p i * digits q i) ∙ by_digits unit (p / unit) _ (q / unit) _
-  where
-    digits : (n : ℕ) → n ≡ n / unit * unit + n % unit
-    digits n = sym (div-add-mod n unit) ∙ ap (λ it. it + n % unit) (mul_comm unit (n / unit))
+pub +ℤ_comm : (a b : ℤ) → a +ℤ b ≡ b +ℤ a
++ℤ_comm a b = eq_of_parts _ _ (omega only (+ℤ_parts a b, +ℤ_parts b a))
 
--- ---- Shifts and exponents
+pub +ℤ_assoc : (a b c : ℤ) → (a +ℤ b) +ℤ c ≡ a +ℤ (b +ℤ c)
++ℤ_assoc a b c =
+    eq_of_parts _ _
+      (omega only (+ℤ_parts a b, +ℤ_parts (a +ℤ b) c, +ℤ_parts b c, +ℤ_parts a (b +ℤ c)))
 
-pub shifted_out : (bits x n : ℕ) → bits ≤ n → x < 2 ^ bits → (x * 2 ^ n % 2 ^ bits ≡ 0) × (x / 2 ^ n ≡ 0)
-shifted_out bits x n far fits = (
-  ap (λ it. x * 2 ^ it % 2 ^ bits) (let goal : n ≡ (n - bits) + bits = omega in goal)
-  ∙ ap (λ it. it % 2 ^ bits)
-      (ap (λ it. x * it) (pow-add 2 (n - bits) bits) ∙ sym (mul_assoc x (2 ^ (n - bits)) (2 ^ bits)))
-  ∙ mul-mod_left (x * 2 ^ (n - bits)) (2 ^ bits),
-  div-eq_of_lt (let more = two-pow-le-two-pow bits n far in omega),
-)
+pub zero-+ℤ : (a : ℤ) → pos 0 +ℤ a ≡ a
+zero-+ℤ a = eq_of_parts _ _ (omega only (+ℤ_parts (pos 0) a))
 
-pub small_exponent : (base n : ℕ) → 2 ≤ base → base ^ n < 2 ^ 128 → n < 128
-small_exponent base n large fits =
-    let either : (n < 128) ⊎ (128 ≤ n) = grind in
-    elim either [
-      | inl small ↦ small
-      | inr far ↦
-        let more = two-pow-le-two-pow 128 n far in let above = pow-le-pow_left large n in omega
-    ]
+pub +ℤ-zero : (a : ℤ) → a +ℤ pos 0 ≡ a
++ℤ-zero a = +ℤ_comm a (pos 0) ∙ zero-+ℤ a
 
--- ---- Powers of two
+pub -ℤ_self : (a : ℤ) → a -ℤ a ≡ pos 0
+-ℤ_self a =
+    eq_of_parts _ _ (omega only (+ℤ_parts a (neg_ℤ a), positive_part-neg a, negative_part-neg a))
 
-from_test : (x : ℕ) → 0 < x → bit_and x (x - 1) ≡ 0 → IsPowerOfTwo x
-from_test = bin_ind (λ x. 0 < x → bit_and x (x - 1) ≡ 0 → IsPowerOfTwo x) (λ never _. absurd omega) step
-  where
-    step : (x : ℕ)
-        → (0 < x / 2 → bit_and (x / 2) (x / 2 - 1) ≡ 0 → IsPowerOfTwo (x / 2))
-        → 0 < x → bit_and x (x - 1) ≡ 0 → IsPowerOfTwo x
-    step x below positive clear =
-        let parts = bit_and_step x (x - 1) in
-        let either : (x % 2 ≡ 0) ⊎ (x % 2 ≡ 1) = grind in
-        elim either [
-          | inl even ↦
-            let half : (x - 1) / 2 ≡ x / 2 - 1 = omega in
-            let same = ap (bit_and (x / 2)) half in
-            let it = below omega omega in
-            (suc it.0, let power = it.1 in let next = pow-suc 2 it.0 in omega)
-          | inr odd ↦
-            let half : (x - 1) / 2 ≡ x / 2 = omega in
-            let same = ap (bit_and (x / 2)) half ∙ bit_and_self (x / 2) in
-            (0, omega)
-        ]
+pub neg_ℤ-neg_ℤ : (a : ℤ) → neg_ℤ (neg_ℤ a) ≡ a
+neg_ℤ-neg_ℤ _ = eq_of_parts _ _ (simp products omega)
 
-pub power_of_two_test : (x : ℕ)
-    → ((0 < x) × (bit_and x (x - 1) ≡ 0) × IsPowerOfTwo x)
-      ⊎ (¬ ((0 < x) × (bit_and x (x - 1) ≡ 0)) × ¬ IsPowerOfTwo x)
-power_of_two_test x =
-    let either : ((0 < x) × (bit_and x (x - 1) ≡ 0)) ⊎ ¬ ((0 < x) × (bit_and x (x - 1) ≡ 0)) = grind in
-    elim either [
-      | inl holds ↦ inl (holds.0, holds.1, from_test x holds.0 holds.1)
-      | inr fails ↦ inr (fails, λ power. fails (
-          let positive = two-pow-pos power.0 in let is = power.1 in omega,
-          ap (λ it. bit_and it (it - 1)) power.1
-          ∙ bit_and-two-pow-sub-one power.0 (2 ^ power.0) ∙ mod_self (2 ^ power.0)))
-    ]
+pub neg_ℤ-+ℤ : (a b : ℤ) → neg_ℤ (a +ℤ b) ≡ neg_ℤ a +ℤ neg_ℤ b
+neg_ℤ-+ℤ a b = eq_of_parts _ _ (
+    omega only (+ℤ_parts a b, +ℤ_parts (neg_ℤ a) (neg_ℤ b), positive_part-neg a,
+      negative_part-neg a, positive_part-neg b, negative_part-neg b, positive_part-neg (a +ℤ b),
+      negative_part-neg (a +ℤ b)))
 
-pub next_power : (bits x n : ℕ)
-    → 0 < bits
-    → 2 ^ n ≤ x - 1
-    → x - 1 < 2 ^ n * 2
-    → (n < bits - 1 → IsNextPowerOfTwo x (1 * 2 ^ (n + 1) % 2 ^ bits)) × (bits - 1 ≤ n → 2 ^ bits / 2 < x)
-next_power zero x n never _ _ = absurd omega
-next_power (suc less) x n _ low high =
-    let next : 2 ^ (n + 1) ≡ 2 ^ n * 2 = ap (λ it. 2 ^ it) (let goal : n + 1 ≡ suc n = omega in goal) ∙ pow-suc 2 n in
-    let positive = two-pow-pos n in
-    (
-      λ fits.
-        let small = two-pow-lt-two-pow (n + 1) (suc less) omega in
-        let whole : 1 * 2 ^ (n + 1) % 2 ^ suc less ≡ 1 * 2 ^ (n + 1) = mod-eq_of_lt omega in
-        ((n + 1, omega), omega, omega),
-      λ far. let more = two-pow-le-two-pow less n omega in let top = pow-suc 2 less in omega,
-    )
+pub *ℤ_comm : (a b : ℤ) → a *ℤ b ≡ b *ℤ a
+*ℤ_comm _ _ = eq_of_parts _ _ (simp products omega)
 
-pub ruleset more = (auto, small_exponent)
+pub *ℤ_assoc : (a b c : ℤ) → (a *ℤ b) *ℤ c ≡ a *ℤ (b *ℤ c)
+*ℤ_assoc _ _ _ = eq_of_parts _ _ (simp products omega)
+
+pub one-*ℤ : (a : ℤ) → pos 1 *ℤ a ≡ a
+one-*ℤ a = eq_of_parts _ _ (omega only (positive_part-mul (pos 1) a, negative_part-mul (pos 1) a))
+
+pub *ℤ-one : (a : ℤ) → a *ℤ pos 1 ≡ a
+*ℤ-one a = *ℤ_comm a (pos 1) ∙ one-*ℤ a
+
+pub zero-*ℤ : (a : ℤ) → pos 0 *ℤ a ≡ pos 0
+zero-*ℤ a = eq_of_parts _ _ (omega only (positive_part-mul (pos 0) a, negative_part-mul (pos 0) a))
+
+pub *ℤ-zero : (a : ℤ) → a *ℤ pos 0 ≡ pos 0
+*ℤ-zero a = *ℤ_comm a (pos 0) ∙ zero-*ℤ a
+
+pub neg_ℤ-*ℤ : (a b : ℤ) → neg_ℤ a *ℤ b ≡ neg_ℤ (a *ℤ b)
+neg_ℤ-*ℤ _ _ = eq_of_parts _ _ (simp products omega)
+
+pub *ℤ-neg_ℤ : (a b : ℤ) → a *ℤ neg_ℤ b ≡ neg_ℤ (a *ℤ b)
+*ℤ-neg_ℤ _ _ = eq_of_parts _ _ (simp products omega)
+
+pub *ℤ-+ℤ : (a b c : ℤ) → a *ℤ (b +ℤ c) ≡ a *ℤ b +ℤ a *ℤ c
+*ℤ-+ℤ a b c =
+    let inner = +ℤ_parts b c in
+    eq_of_parts _ _ (
+      omega only (ap (positive_part a *◌) inner, ap (negative_part a *◌) inner,
+        +ℤ_parts (a *ℤ b) (a *ℤ c), positive_part-mul a (b +ℤ c), negative_part-mul a (b +ℤ c),
+        positive_part-mul a b, negative_part-mul a b, positive_part-mul a c, negative_part-mul a c))
+
+pub +ℤ-*ℤ : (a b c : ℤ) → (a +ℤ b) *ℤ c ≡ a *ℤ c +ℤ b *ℤ c
++ℤ-*ℤ a b c = *ℤ_comm (a +ℤ b) c ∙ *ℤ-+ℤ c a b ∙ λ i. *ℤ_comm c a i +ℤ *ℤ_comm c b i
+
+pub *ℤ-sub : (a b c : ℤ) → a *ℤ (b -ℤ c) ≡ a *ℤ b -ℤ a *ℤ c
+*ℤ-sub a b c = *ℤ-+ℤ a b (neg_ℤ c) ∙ ap (a *ℤ b +ℤ◌) (*ℤ-neg_ℤ a c)
+
+pub -ℤ-*ℤ : (a b c : ℤ) → (a -ℤ b) *ℤ c ≡ a *ℤ c -ℤ b *ℤ c
+-ℤ-*ℤ a b c = +ℤ-*ℤ a (neg_ℤ b) c ∙ ap (a *ℤ c +ℤ◌) (neg_ℤ-*ℤ b c)

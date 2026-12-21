@@ -1,54 +1,47 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A reference to a future is a future, which polls the one that it borrows and leaves it with its owner.
+//! Advice for the processor or an optimizer. Only `black_box` and `spin_loop` do anything yet.
 
-use crate::future::{DynFuture, Future};
-use crate::object::PinDyn;
-use crate::task::{Context, Poll};
+use crate::intrinsics;
 
-impl<'a, level m, F: Future<m> + Unpin> Future<m> for &'a mut F {
-    type Output = F::Output;
-
-    ghost reaches = {
-        λ start now result. F-Future.reaches start.old now.old result × Lift {0, m} (now.new ≡ start.new)
-    };
-    ghost finished = { λ it. Lift {0, m} (it.new ≡ it.old) };
-    ghost suspends = { λ it. F-Future.suspends it.old };
-
-    #[inline]
-    fn poll(&pin mut self, context: &mut Context<'_>) -> Poll<F::Output> {
-        F::poll(&pin mut **self, context)
-    }
-
-    fn finish(pin self) {}
+/// An optimizer keeps the work that gives the value, and assumes nothing of the result.
+#[inline]
+pub const fn black_box<T>(value: T) -> T
+    ensures { result ≡ value }
+{
+    intrinsics::black_box(value)
 }
 
-impl<'a, level m, F: Future<m>> Future<m> for &'a pin mut F {
-    type Output = F::Output;
-
-    ghost reaches = {
-        λ start now result. F-Future.reaches start.old now.old result × Lift {0, m} (now.new ≡ start.new)
-    };
-    ghost finished = { λ it. Lift {0, m} (it.new ≡ it.old) };
-    ghost suspends = { λ it. F-Future.suspends it.old };
-
-    #[inline]
-    fn poll(&pin mut self, context: &mut Context<'_>) -> Poll<F::Output> {
-        F::poll(&pin mut **self, context)
-    }
-
-    fn finish(pin self) {}
+#[inline]
+pub fn spin_loop() {
+    intrinsics::spin_loop()
 }
 
-impl<D: DynFuture> Future for PinDyn<'_, D> {
-    type Output = D::Output;
+#[inline]
+pub const fn cold_path() {}
 
-    #[partial]
-    #[inline]
-    fn poll(&pin mut self, context: &mut Context<'_>) -> Poll<D::Output> {
-        D::poll((*self).as_mut(), context)
+#[inline]
+pub fn select_unpredictable<T: Drop>(condition: bool, if_true: T, if_false: T) -> T
+    ensures { result ≡ cond condition if_true if_false }
+{
+    if condition { if_true } else { if_false }
+}
+
+#[inline]
+pub const unsafe fn unreachable_unchecked() -> !
+    requires { ⊥ }
+    ensures { ⊥ }
+{
+    // The compiler writes MIR's `unreachable` after any value of this type.
+    unsafe { intrinsics::load(0 as *const !) };
+}
+
+#[inline]
+pub const unsafe fn assert_unchecked(condition: bool)
+    requires { condition ≡ true }
+{
+    if !condition {
+        unsafe { unreachable_unchecked() };
     }
-
-    fn finish(pin self) {}
 }

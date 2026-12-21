@@ -1,175 +1,313 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Freeing a block, by whether this heap has its page.
+-- `local::free_page`.
 from RattleGenerated.Prelude use ThisTarget
-mod FreeBlock {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ
+mod FreePage {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌<◌
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use rewriting_latest
 use Rattle.heap.crate.goals {𝓁} as goals
 from Rattle.heap.crate.proofs.Calling.Bodies {𝓁} use call, leave
-from Rattle.heap.crate.proofs.Calling.Calls {𝓁} use to_page_free_local
-from Rattle.heap.crate.proofs.Calling.Finding {𝓁} use to_page_was_free
-from Rattle.heap.crate.proofs.Calling.LocalCalls {𝓁} use to_local_retire
-from Rattle.heap.crate.proofs.Calling.LocalEntries {𝓁} use in_local_free_block
+from Rattle.heap.crate.proofs.Calling.Calls {𝓁} use
+    to_queue_push, to_queue_remove, to_segment_is_filled, to_segment_of, to_segment_owner,
+    to_segment_return_page, to_segment_unmap
+from Rattle.heap.crate.proofs.Calling.Left {𝓁} use
+    to_abandoned_reclaim_known, to_lending_hand_back_blank
+from Rattle.heap.crate.proofs.Calling.Lent {𝓁} use to_lent_keep, to_lent_keep_medium
+from Rattle.heap.crate.proofs.Calling.LocalCalls {𝓁} use to_local_queue_of
+from Rattle.heap.crate.proofs.Calling.LocalEntries {𝓁} use in_local_free_page
 from Rattle.heap.crate.proofs.Calling.Meeting {𝓁} use meet, meeting
-from Rattle.heap.crate.proofs.Calling.Pages {𝓁} use to_page_owner
-from Rattle.heap.crate.proofs.Calling.Recent {𝓁} use in_local_free_quickly
-from Rattle.heap.crate.proofs.Calling.Run {𝓁} use to_run_free_other
+from Rattle.heap.crate.proofs.Calling.Pages {𝓁} use
+    in_local_free_lent, to_local_free_lent, to_page_clear
+from Rattle.heap.crate.proofs.Calling.Tally {𝓁} use to_lent_count_unfilled
 from Rattle.heap.crate.proofs.Laws.Basics {𝓁} use cond_out
-from Rattle.heap.crate.proofs.Local.Books {𝓁} use lent, lent_then
-from Rattle.heap.crate.proofs.Local.Parts {𝓁} use bin_living, known_words, permit_segment
+from Rattle.heap.crate.proofs.Laws.Fields {𝓁} use masked_page, page_index
+from Rattle.heap.crate.proofs.Laws.Lists {𝓁} use map_append
+from Rattle.heap.crate.proofs.Laws.Shares {𝓁} use backs_segment, backs_twice
+from Rattle.heap.crate.proofs.Local.Books {𝓁} use
+    bin_is_small, books, books_end, books_restate, books_sound, books_together, finding_segment,
+    first_segment, headers, lent, located, share_lives, taking_segment, unqueuing
+from Rattle.heap.crate.proofs.Local.Growing {𝓁} use queue_place
+from Rattle.heap.crate.proofs.Local.Parts {𝓁} use bin_field, blank_segment
 from Rattle.heap.crate.proofs.Local.State {𝓁} use
-    finding_page, queued_blocks, state_id, state_sound, unfocus
-from Rattle.heap.specs.Basics use has_flag
-from Rattle.heap.specs.Layout use Page, field
-from Rattle.heap.specs.Pages use living, may_have
-from Rattle.heap.specs.Segments use page_in
-from Rattle.heap.specs.Sizes use full
-from Rattle.heap.specs.State use Local, full_page, queued_page, running
+    dropping, framed, framed_apart, framed_id, framed_lent, framed_together, holding_in,
+    holding_out, queuing_segment
+from Rattle.heap.crate.proofs.Local.Valid {𝓁} use not_all_used, test_of_fits
+from Rattle.heap.crate.proofs.Page.Laws {𝓁} use blocks_page
+from Rattle.heap.crate.proofs.Segment.Statuses {𝓁} use status_here
+from Rattle.heap.crate.proofs.Shared {𝓁} use all_ones
+from Rattle.heap.specs.Layout use IsShape, Segment, header_of, page_at, page_header
+use Rattle.heap.specs.Lent as Lent
+from Rattle.heap.specs.Pages use backs, blank, blocks, may_own
+from Rattle.heap.specs.Queue {𝓁} use queue, unlinked
+from Rattle.heap.specs.Segments use Entry, Status, segment, unstacked, unused, with_status
+from Rattle.heap.specs.State use Local, Pages, Phase, local_field, queue_for, without
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists
+from RattleLanguage.Target use address_space
+from RattleLanguage.Value use Pointer, ptr
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use a_usize
 from RattleSep.Obtaining use learn
+from RattleSep.Places.Typing use place_non_null
 from RattleSep.Statements.Accesses {𝓁} use loading, loading_from
 from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Steps {𝓁} use assigning, branching, returning
+from RattleSep.Statements.Effects {𝓁} use addressing, addressing_part, in_bounds
+from RattleSep.Statements.Steps {𝓁} use
+    arriving, assigning, branching, computing, joining, returning, rewriting, unchanging
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assoc, assoc', assuming, comm, first, itself, mono, rotate, ◌⨾◌
+    along, applied, assuming, first, itself, mono, same, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
 from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, there_is
-from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, have, update, ◌>>=◌, ◌>>◌
 from native.Bool use eqb
-from std.Bool use Bool, cond, false, true
-from std.List use [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from std.Bool use Bool, false
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, sym, ◌≡◌
+
+count_by_shift : {shift size count : ℕ}
+    → IsShape shift size count
+    → (shift ≡ 16 → count ≡ 32) × (shift ≡ 19 → count ≡ 4)
+count_by_shift (inl h) = (λ _. h.2, λ e. absurd (omega h.0))
+count_by_shift (inr (inl h)) = (λ e. absurd (omega h.0), λ _. h.2)
+count_by_shift (inr (inr h)) = (λ e. absurd (omega h.0), λ e. absurd (omega h.0))
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  mod _ (H : Local) (q : ℕ) (P : Page) where
-    abbrev flag : Bool → Assertion
-    flag b = mean (has_flag (field P 13) b)
+  -- The segment leaves its queue.
+  releasing : (H : Local) (phase : Phase) (pages : Pages) (s : Segment) (j : ℕ)
+      → located H phase pages s
+        ⊢ exists λ (z : (ℕ → Status) × List Pointer × List Pointer).
+          let e : Entry = record { segment = s; status = z.0 } in
+          mean (segment e)
+          ∗ mean (unstacked s)
+          ∗ lent
+              (mean (queue (queue_for H e) (z.1 ++ header_of s ∷ z.2)))
+              (mean (queue (queue_for H e) (z.1 ++ z.2)))
+              (books H phase [ with_status e j unused ] pages)
+  releasing H phase pages s j = for_each λ (filled, earlier, status, later). by do
+    let e : Entry = record { segment = s; status = status }
+    let links = λ (b : Bool) (l : List Pointer). mean (queue (first_segment H b) l)
+    from [ "queue", "ledger" ]
+    fits ← obtain "ledger" (taking_segment H phase pages filled earlier e later)
+    let chosen = test_of_fits filled e fits
+    have [ "ledger" ] [ "segment", "unstacked", "ledger" ] itself
+    have [ "queue" ] [ "queue" ] (
+        along (links filled) (map_append _ earlier (e ∷ later))
+        ⨾ along (λ b. links b (headers earlier ++ header_of s ∷ headers later)) (sym chosen))
+    have [ "ledger" ] [ "books" ] (
+        assuming _ _ _ (
+          mono itself (
+            along (λ b. links b (headers earlier ++ headers later)) chosen
+            ⨾ along (links filled) (sym (map_append _ earlier later)))
+          ⨾ books_together H phase _ _ filled _
+          ⨾ books_restate H phase pages e j unused))
+    exact [ "segment", "unstacked", "queue", "books" ]
+        (there_is _ (status, headers earlier, headers later))
 
-    queued_flag :
-        mean (queued_page H q P)
-        ⊢ lent (flag (eqb q full)) (flag (eqb q full)) (mean (queued_page H q P))
-    queued_flag = comm _ _ ⨾ mono (by_test (eqb q full)) itself ⨾ lent_then _ _ _ _ _ (comm _ _)
-      where
-        in_the_middle : (A F B C : Assertion) → A ∗ (F ∗ B) ∗ C ⊢ lent F F (A ∗ (F ∗ B) ∗ C)
-        in_the_middle _ _ _ _ =
-            mono itself (assoc _ _ _)
-            ⨾ rotate _ _ _
-            ⨾ mono itself (assuming _ _ _ (comm _ _ ⨾ rotate _ _ _ ⨾ mono itself (assoc' _ _ _)))
-
-        by_test : (b : Bool)
-            → let page = mean (cond b (full_page H P) (page_in P q)) in
-              page ⊢ lent (flag b) (flag b) page
-        by_test true =
-            for_each
-              λ z. in_the_middle _ _ _ _ ⨾ alone ⨾ lent_then _ _ _ _ _ (first _ ⨾ there_is _ z)
-        by_test false = in_the_middle _ _ _ _
-
-    queued_living :
-        mean (queued_page H q P)
-        ⊢ lent (mean (living P)) (mean (living P)) (mean (queued_page H q P))
-    queued_living = comm _ _ ⨾ mono (by_test (eqb q full)) itself ⨾ lent_then _ _ _ _ _ (comm _ _)
-      where
-        by_test : (b : Bool)
-            → let page = mean (cond b (full_page H P) (page_in P q)) in
-              page ⊢ lent (mean (living P)) (mean (living P)) page
-        by_test true =
-            for_each λ z. mono (bin_living P z.0) itself ⨾ lent_then _ _ _ _ _ (there_is _ z)
-        by_test false = mono (bin_living P q) itself ⨾ lent_then _ _ _ _ _ itself
-
-  pub local-free_block-by_hand : goals.local-free_block
-  local-free_block-by_hand = in_local_free_block λ _ _ here _ H phase P i draining no_parking. do
-    have [ "pre" ] [ "known", "block", "state" ] itself
-    have [ "block" ] [ "permit", "bytes" ] itself
-    have [ "known" ] [ "known", "copy" ] (known_words P)
-    id ← call (to_page_owner here refl P i) [ "copy", "permit" ] "owner" refl itself
-    have [ "owner" ] [ "logged", "permit" ] itself
-    sound ← learn [ "state" ] (state_sound H phase [])
-    loading_from _ _ _ "state" refl (state_id H phase [])
+  pub local-free_page-by_hand : goals.local-free_page
+  local-free_page-by_hand = in_local_free_page λ _ _ here _ H phase P bin at. do
+    let s = P.segment
+    let j = P.index
+    have [ "pre" ] [ "focus", "known", "bin", "mode", "blocks" ] itself
+    have [ "known" ] [ "backs", "_" ] itself
+    small ← learn [ "bin" ] (bin_is_small P bin)
+    is_page ← learn [ "blocks" ] (there_is (λ n. mean (blocks P n)) 0 ⨾ blocks_page P)
+    (in_range, is) ← obtain "focus" itself
+    let pages = at.queues
+    let front = at.front
+    let back = at.back
+    let gone = without at bin
+    let close = holding_in H phase gone gone
+    have [ "focus" ] [ "frame", "pages" ] (holding_out H phase pages gone)
+    have [ "frame" ] [ "queues", "books" ] (framed_apart H phase [] pages)
+    sound ← learn [ "books" ] (books_sound H phase pages [])
+    have [ "queues" ] [ "queue", "queues" ] (unqueuing H pages bin in_range front P back is)
+    past_copies refl
+    _ ← call (to_segment_of here refl (page_at P)) [] "_" refl itself
+    rewriting_latest refl (ap ptr (masked_page is_page.segment j (page_index is_page)))
+    place ← learn [ "queue" ] (queue_place _ _)
+    past_copies refl
+    loading_from _ _ _ "bin" refl (bin_field P bin)
+    addressing_part refl (in_bounds bin 98 omega) (place_non_null place)
+    addressing refl place
+    past_copies refl
+    _ ← call (to_queue_remove here refl _ _ _ (page_at P)) [ "queue" ] "queue" refl itself
+    have [ "queue" ] [ "queue", "page link" ] itself
+    have [ "queues", "queue" ] [ "queues" ] (applied _)
+    was_free ← call (to_page_clear here refl P bin) [ "bin", "mode", "blocks" ] "page" refl itself
+    have [ "page" ] [ "page", "ended" ] itself
+    have [ "queues", "books", "ended" ] [ "frame" ] (
+        mono itself (books_end H phase pages bin front P back small is)
+        ⨾ framed_together H phase [] gone)
+    have [ "backs" ] [ "backs", "copy" ] (backs_twice s)
+    have [ "page" ] [ "part", "page" ] (blank_segment s j)
+    id ← call (to_segment_owner here refl s (suc j)) [ "copy", "part" ] "part" refl itself
+    have [ "part" ] [ "logged", "part" ] itself
+    loading_from _ _ _ "frame" refl (framed_id H phase [] gone)
     assigning refl
     is_own ← branching refl λ _. do
-      _ ← call (to_run_free_other here refl P i id) [ "known", "permit", "bytes" ] "_" refl itself
+      have [ "page", "part" ] [ "page" ] (applied _)
+      have [ "frame" ] [ "lent", "frame" ] (framed_lent H phase [] gone)
+      addressing refl sound.0
+      _ ←
+          call (to_local_free_lent here refl s j (local_field H 8) was_free is_page.index)
+            [ "lent", "backs", "page link", "page" ] "lent" refl itself
+      have [ "frame", "lent" ] [ "frame" ] (applied _)
       returning refl
-      leave _ [ "state" ] refl tt refl itself
-    let own_id : id ≡ H.id = grind
+      leave _ [ "frame", "pages" ] refl tt refl close
+    let own_id : id ≡ H.id = grind only is_own
     let has_id : eqb H.id 0 ≡ false = grind sound.1
     have [ "logged" ] [ "logged" ]
-        (along (λ n. mean (may_have P n)) own_id ⨾ cond_out false _ _ has_id)
-    update [ "state", "logged", "permit" ] [ "found" ] (finding_page H phase P i no_parking)
-    q ← obtain "found" itself
-    have [ "found" ] [ "focus", "page", "permit" ] (assoc _ _ _)
-    have [ "permit" ] [ "part", "permit" ] (permit_segment P i)
+        (along (λ n. mean (may_own s n)) own_id ⨾ cond_out false _ _ has_id)
+    have [ "frame" ] [ "queues", "books" ] (framed_apart H phase [] gone)
+    update [ "books", "logged", "part" ] [ "books", "part" ]
+        (finding_segment H phase gone s _ (share_lives s (suc j)))
+    have [ "page", "part" ] [ "page" ] (applied _)
+    (status, earlier, later) ← obtain "books" (releasing H phase gone s j)
+    let e : Entry = record { segment = s; status = status }
+    let freed = with_status e j unused
+    have [ "books" ] [ "segment", "unstacked", "segments", "books" ] itself
+    _ ← call (to_segment_is_filled here refl e) [ "segment" ] "segment" refl itself
+    _ ← call (to_local_queue_of here refl H e sound.0) [ "segment" ] "segment" refl itself
+    past_copies refl
+    _ ←
+        call (to_queue_remove here refl earlier later _ (header_of s)) [ "segments" ] "segments"
+          refl itself
+    have [ "segments" ] [ "segments", "link" ] itself
+    have [ "queues", "books", "segments" ] [ "frame" ]
+        (mono itself (applied _) ⨾ framed_together H phase _ gone)
+    _ ←
+        call (to_segment_return_page here refl e j is_page.index) [ "segment", "page link", "page" ]
+          "segment" refl itself
+    have [ "segment" ] [ "known", "used", "count", "rest" ] itself
+    loading _ _ "count" refl itself
+    loading _ _ "used" refl itself
+    have [ "known", "used", "count", "rest" ] [ "segment" ] itself
+    assigning refl
+    let counted = record unchanging { holds = λ _. framed H phase [ freed ] gone }
+    in_use ← branching refl λ is_empty. do
+      assigning refl
+      _ ← joining counted [ "frame" ] "frame" do
+        _ ← branching refl λ _. do
+          have [ "frame" ] [ "lent", "frame" ] (framed_lent H phase [ freed ] gone)
+          addressing refl sound.0
+          let most = address_space S.declarations.target - 1
+          computing {v = a_usize most} refl (all_ones S.declarations.target.pointer_size)
+          _ ←
+              call (to_lent_count_unfilled here refl (local_field H 8) s.page_count most) [ "lent" ]
+                "lent" refl itself
+          arriving tt [ "frame", "lent" ] refl (applied _) itself tt
+        arriving tt [ "frame" ] refl itself itself tt
+      _ ←
+          call (to_segment_unmap here refl freed (grind_qf only is_empty))
+            [ "segment", "unstacked", "link" ] "dead" refl itself
+      have [ "frame", "dead" ] [ "frame" ] (dropping H phase freed gone)
+      returning refl
+      leave _ [ "frame", "pages" ] refl tt refl close
+    _ ← joining counted [ "frame" ] "frame" do
+      _ ← branching refl λ _. do
+        have [ "frame" ] [ "lent", "frame" ] (framed_lent H phase [ freed ] gone)
+        addressing refl sound.0
+        past_copies refl
+        _ ←
+            call (to_lent_count_unfilled here refl (local_field H 8) s.page_count 1) [ "lent" ]
+              "lent" refl itself
+        arriving tt [ "frame", "lent" ] refl (applied _) itself tt
+      arriving tt [ "frame" ] refl itself itself tt
+    others ← obtain "frame" (
+        queuing_segment H phase false freed gone (grind_qf only in_use,
+            not_all_used s.page_count j freed.status is_page.index (status_here e j unused)))
+    have [ "frame" ] [ "segments", "frame" ] itself
+    addressing refl sound.0
+    past_copies refl
+    _ ←
+        call (to_queue_push here refl others _ (header_of s)) [ "segments", "link" ] "segments" refl
+          itself
+    have [ "frame", "segments", "segment", "unstacked" ] [ "frame" ] (applied _)
+    returning refl
+    leave _ [ "frame", "pages" ] refl tt refl close
+
+  -- What a refusal gives back may be known by another name.
+  abbrev still_blank : Pointer → (Segment → Type 0) → Assertion
+  still_blank p Fits =
+      exists λ (z : (s : Segment) × (j : ℕ) × j < s.page_count × (p ≡ page_header s j) × Fits s).
+        mean (unlinked p) ∗ mean (backs z.0) ∗ mean (blank z.0 z.1)
+
+  pub local-free_lent-by_hand : goals.local-free_lent
+  local-free_lent-by_hand = in_local_free_lent λ _ _ here _ s j lodgings was_free inside. do
+    let page = page_header s j
+    let IsMedium = λ (t : Segment). s.page_shift ≡ 19 → t.page_count ≡ 4
+    have [ "pre" ] [ "lent", "backs", "link", "page" ] itself
+    valid ← learn [ "backs" ] (backs_segment s)
+    let (if_small, if_medium) = count_by_shift valid.shape
+    have [ "page" ] [ "part", "page" ] (blank_segment s j)
     have [ "part" ] [ "token", "shift" ] itself
     loading _ _ "shift" refl itself
-    have [ "permit", "token", "shift" ] [ "permit" ] (applied _)
-    assigning refl
-    have [ "page" ] [ "living", "page" ] (queued_living H q P)
-    _ ← call (to_page_was_free here refl P) [ "living" ] "living" refl itself
-    have [ "page", "living" ] [ "blocks", "page" ] (applied _ ⨾ queued_blocks H q P)
-    assigning refl
-    assigning refl
-    _ ← call (to_page_free_local here refl P i) [ "blocks", "permit", "bytes" ] "blocks" refl itself
-    have [ "page", "blocks" ] [ "page" ] (applied _)
-    meeting 1 [ "page" ] "page" (mean (queued_page H q P)) λ retiring. do
-      loading_from _ _ _ "page" refl (queued_flag H q P)
+    have [ "page", "token", "shift" ] [ "page" ] (applied _)
+    have [ "lent", "link", "backs", "page" ] [ "all" ] itself
+    let not_kept = mean (Lent.lent lodgings) ∗ still_blank page IsMedium
+    let as_it_was =
+        mono itself (choosing _ (s, j, inside, refl, if_medium) itself) ⨾ same not_kept
+    meeting 0 [ "all" ] "all" not_kept λ not_small.
+        do
+          past_copies refl
+          assigning refl
+          _ ← branching refl λ is_small. do
+            let small : s.page_shift ≡ 16 = grind only is_small
+            _ ← branching refl λ _. do
+              is_kept ←
+                  call (to_lent_keep here refl lodgings page) [ "all" ] "all" refl
+                    (mono itself (choosing _ ((s, j, inside, if_small small), refl) itself))
+              refused ← branching refl λ _. do
+                returning refl
+                leave _ [ "all" ] refl tt refl (first _)
+              have [ "all" ] [ "all" ] (
+                  mono itself (
+                    cond_out false _ _ refused
+                    ⨾ for_each λ z.
+                      choosing _ (z.0.0, z.0.1, z.0.2, z.1, λ e. absurd omega) itself
+                      ⨾ same (still_blank page IsMedium)))
+              meet not_small refl itself
+            have [ "all" ] [ "all" ] as_it_was
+            meet not_small refl itself
+          have [ "all" ] [ "all" ] as_it_was
+          meet not_small refl itself
+    let either_way = mean (Lent.lent lodgings) ∗ still_blank page λ _. Unit {0}
+    let whatever_size : not_kept ⊢ either_way =
+        mono itself (for_each λ z. choosing _ (z.0, z.1, z.2, z.3, tt) itself)
+    meeting 0 [ "all" ] "all" either_way λ not_medium. do
+      past_copies refl
       assigning refl
-      _ ← branching refl λ _. meet retiring refl itself
-      have [ "page" ] [ "blocks", "page" ] (queued_blocks H q P)
-      used ← obtain "blocks" itself
-      have [ "blocks" ] [ "used", "lists" ] itself
-      loading _ _ "used" refl itself
-      have [ "page", "used", "lists" ] [ "page" ] (mono itself (choosing _ used itself) ⨾ applied _)
-      assigning refl
-      _ ← branching refl λ _. meet retiring refl itself
-      returning refl
-      leave _ [ "focus", "page" ] refl tt refl (unfocus H phase q P)
-    _ ← call (to_local_retire here refl H phase P q) [ "focus", "page" ] "state" refl itself
-    returning refl
-    leave _ [ "state" ] refl tt refl itself
-
-  pub local-free_quickly-by_hand : goals.local-free_quickly
-  local-free_quickly-by_hand = in_local_free_quickly λ _ _ here _ H P i. do
-    have [ "pre" ] [ "known", "block", "state" ] itself
-    have [ "block" ] [ "permit", "bytes" ] itself
-    have [ "known" ] [ "known", "copy" ] (known_words P)
-    id ← call (to_page_owner here refl P i) [ "copy", "permit" ] "owner" refl itself
-    have [ "owner" ] [ "logged", "permit" ] itself
-    sound ← learn [ "state" ] (state_sound H running [])
-    loading_from _ _ _ "state" refl (state_id H running [])
-    assigning refl
-    is_own ← branching refl λ _. do
-      past_copies refl
-      returning refl
-      leave _ [ "state", "known", "permit", "bytes" ] refl false refl itself
-    let own_id : id ≡ H.id = grind
-    let has_id : eqb H.id 0 ≡ false = grind sound.1
-    have [ "logged" ] [ "logged" ]
-        (along (λ n. mean (may_have P n)) own_id ⨾ cond_out false _ _ has_id)
-    update [ "state", "logged", "permit" ] [ "found" ] (finding_page H running P i λ no. no)
-    q ← obtain "found" itself
-    have [ "found" ] [ "focus", "page", "permit" ] (assoc _ _ _)
-    loading_from _ _ _ "page" refl (queued_flag H q P)
-    _ ← branching refl λ _. do
-      have [ "focus", "page" ] [ "state" ] (unfocus H running q P)
-      past_copies refl
-      returning refl
-      leave _ [ "state", "known", "permit", "bytes" ] refl false refl itself
-    have [ "page" ] [ "blocks", "page" ] (queued_blocks H q P)
-    _ ← call (to_page_free_local here refl P i) [ "blocks", "permit", "bytes" ] "blocks" refl itself
-    used ← obtain "blocks" itself
-    have [ "blocks" ] [ "used", "lists" ] itself
-    loading _ _ "used" refl itself
-    have [ "page", "used", "lists" ] [ "page" ] (mono itself (choosing _ used itself) ⨾ applied _)
-    assigning refl
-    _ ← branching refl λ _. do
-      _ ← call (to_local_retire here refl H running P q) [ "focus", "page" ] "state" refl itself
-      past_copies refl
-      returning refl
-      leave _ [ "state" ] refl true refl alone
+      _ ← branching refl λ is_medium. do
+        let medium : s.page_shift ≡ 19 = grind only is_medium
+        is_kept ←
+            call (to_lent_keep_medium here refl lodgings page) [ "all" ] "all" refl (
+              mono itself (for_each λ z. choosing _ ((z.0, z.1, z.2, z.4 medium), z.3) itself))
+        refused ← branching refl λ _. do
+          returning refl
+          leave _ [ "all" ] refl tt refl (first _)
+        have [ "all" ] [ "all" ] (
+            mono itself (
+              cond_out false _ _ refused
+              ⨾ for_each λ z. choosing _ (z.0.0, z.0.1, z.0.2, z.1, tt) itself)
+            ⨾ same either_way)
+        meet not_medium refl itself
+      have [ "all" ] [ "all" ] whatever_size
+      meet not_medium refl itself
+    have [ "all" ] [ "lent", "page" ] itself
+    (t, k, within, is, _) ← obtain "page" itself
+    have [ "page" ] [ "link", "backs", "page" ]
+        (mono (along (λ q. mean (unlinked q)) is) itself)
+    rewriting 2 refl (ap ptr is)
+    _ ←
+        call (to_lending_hand_back_blank here refl t k within) [ "backs", "link", "page" ] "_" refl
+          itself
     past_copies refl
+    assigning refl
+    _ ← call (to_abandoned_reclaim_known here refl s.address) [] "_" refl itself
     returning refl
-    leave _ [ "focus", "page" ] refl true refl (unfocus H running q P ⨾ alone)
+    leave _ [ "lent" ] refl tt refl itself

@@ -1,223 +1,138 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A piece's words have the bytes of its job.
+-- The sections, and where their bytes are in the file.
 
-from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
-from Rattle.link.types use Text
-from Rattle.object.specs.Code use little_endian
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.link.specs.Internal.Bytes use HasAt
+from Rattle.link.specs.Lemmas.Bytes use HasAt-left, HasAt-move, HasAt-right, HasAt-self
+from Rattle.link.types use Bss, Data, Rodata, Text, ThreadLocals, section-Section as Section
 from Rattle.object.specs.Object use Definition
 from Rattle.object.specs.Types.Contents use Contents
-from Rattle.object.types use contents-Contents as Kinds
-from RattleLanguage.Options use bind
-from RattleLanguage.Proofs.Options use bind_found
+from Rattle.object.types use Start, symbol-Symbol as Symbol
+from RattleLanguage.Options use all, is_some
+from RattleLanguage.Proofs.Options use only_if_found
 from RattleLemmas.Lists use flat_map
-from RattleMini.Code use
-    Code, both, bytes_before, bytes_in as number, bytes_of, failure, is_valid, need, of_size,
-    size_of
-from RattleMini.Item use Item
-from RattleMini.Linker use Job, bytes_for, items, jobs, pack, piece, piece_for, quick_piece_for
-from RattleMini.Linker.Directory use Batch, Entry, Hints, entries_of
-from RattleMini.Linker.Quick use
-    Stream, code_before, flush, flush_if_long, lay_code, padded_words, without_bytes, words_of
-from RattleMini.Linker.Slots use definition_at, is_fine, is_from_runtime, lay, named, slot_for
-from RattleMini.Symbols use symbol_at
-from RattleMiniProof.Link.Claim use bytes_in
-from RattleMiniProof.Link.Pieces use unpacks
-from RattleMiniProof.Machine.Encoder use no_bytes, two_parts
-from RattleMiniProof.Machine.Placed use bytes_before-append, has_size
-from native.Bool use eqb
-from native.List use get_elem?, replicate
-from native.Nat use div-add-mod
-from std.Bool use Bool, false, not, true, ◌&&◌
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
-abbrev spelled : Stream → List ℕ
-spelled it = little_endian it.size it.number ++ flat_map bytes_in it.words
-
-cut : (size more n : ℕ)
-    → little_endian (size + more) n ≡ little_endian size n ++ little_endian more (n / 256 ^ size)
-cut size more n =
-    let same : n ≡ n % 256 ^ size + 256 ^ size * (n / 256 ^ size) =
-      omega only (div-add-mod n (256 ^ size)) in
-    ap (little_endian (size + more)) same ∙ two_parts size more n (n / 256 ^ size)
-
-low_part : (size n : ℕ) → little_endian size (n % 256 ^ size) ≡ little_endian size n
-low_part size n =
-    let count : size ≡ size + 0 = omega in
-    let value : n % 256 ^ size ≡ n % 256 ^ size + 256 ^ size * 0 = omega in
-    (λ i. little_endian (count i) (value i))
-    ∙ two_parts size 0 n 0
-    ∙ ap (little_endian size n ++◌) (no_bytes 0)
-    ∙ append-nil (little_endian size n)
-
-spells_words : (count n : ℕ) (rest : List ℕ)
-    → flat_map bytes_in (words_of count n rest)
-      ≡ little_endian (8 * count) n ++ flat_map bytes_in rest
-unfolding words_of
-spells_words zero n rest = sym (ap (◌++ flat_map bytes_in rest) (no_bytes n))
-spells_words (suc count) n rest =
-    let size : 8 + 8 * count ≡ 8 * suc count = omega in
-    let high = n / 256 ^ 8 in
-    (λ i. low_part 8 n i ++ spells_words count high rest i)
-    ∙ sym (append_assoc (little_endian 8 n) (little_endian (8 * count) high) _)
-    ∙ ap (◌++ flat_map bytes_in rest)
-        (sym (cut 8 (8 * count) n) ∙ ap (λ it. little_endian it n) size)
-
-flushes : (it : Stream) → spelled (flush it) ≡ spelled it
-unfolding flush
-flushes it =
-    let left = it.size % 8 in
-    let high = it.number / 256 ^ left in
-    let size : left + 8 * (it.size / 8) ≡ it.size = omega in
-    (λ i. low_part left it.number i ++ spells_words (it.size / 8) high it.words i)
-    ∙ sym (append_assoc (little_endian left it.number) (little_endian (8 * (it.size / 8)) high) _)
-    ∙ ap (◌++ flat_map bytes_in it.words)
-        (sym (cut left (8 * (it.size / 8)) it.number) ∙ ap (λ n. little_endian n it.number) size)
-
-may_flush : (it : Stream) → spelled (flush_if_long it) ≡ spelled it
-unfolding flush_if_long
-may_flush it = by_order (compare it.size 64)
-  where
-    by_order : (order : Ordering)
-        → spelled (elim order as (λ _. Stream) [ Ordering.lt ↦ it | _ ↦ flush it ]) ≡ spelled it
-    by_order Ordering.lt = refl
-    by_order _ = flushes it
-
-spells_code : (code : Code) (rest : Stream)
-    → spelled (code_before code rest) ≡ bytes_before code (spelled rest)
-unfolding code_before bytes_before
-spells_code (of_size size (number n)) rest =
-    may_flush _
-    ∙ ap (◌++ flat_map bytes_in rest.words) (two_parts size rest.size n rest.number)
-    ∙ append_assoc (little_endian size n) (little_endian rest.size rest.number) _
-spells_code (of_size _ (both first second)) rest =
-    spells_code first (code_before second rest) ∙ ap (bytes_before first) (spells_code second rest)
-spells_code (of_size _ (need _)) _ = refl
-spells_code (of_size _ failure) _ = refl
-
-zeros : (count : ℕ) → little_endian count 0 ≡ replicate count 0
-unfolding little_endian replicate
-zeros zero = refl
-zeros (suc count) = ap (λ it. 0 ∷ it) (zeros count)
-
-pads : (code : Code) (padding : ℕ) (later words : List ℕ)
-    → padded_words code padding later ≡ some words
-    → flat_map bytes_in words ≡ bytes_of code ++ (replicate padding 0 ++ flat_map bytes_in later)
-unfolding padded_words
-pads code padding later words =
-    let start : Stream = record { size = padding; number = 0; words = later } in
-    let all = flush (code_before code start) in
-    by_size all.size all.number all.words (
-      flushes (code_before code start)
-      ∙ spells_code code start
-      ∙ bytes_before-append code _
-      ∙ ap (λ it. bytes_of code ++ (it ++ flat_map bytes_in later)) (zeros padding))
-  where
-    by_size : {bytes : List ℕ} (size n : ℕ) (own : List ℕ)
-        → little_endian size n ++ flat_map bytes_in own ≡ bytes
-        → (elim size as (λ _. Option (List ℕ)) [ zero ↦ some own | suc _ ↦ none ]) ≡ some words
-        → flat_map bytes_in words ≡ bytes
-    by_size zero n own same found =
-        ap (flat_map bytes_in) (sym (some-injective own words found))
-        ∙ sym (ap (◌++ flat_map bytes_in own) (no_bytes n))
-        ∙ same
-    by_size (suc _) _ _ _ never = absurd (cc only never)
-
-abbrev pub as_contents : Code → Contents
-as_contents code = Kinds.Code (record { bytes = bytes_of code; relocations = [] })
+from RattleMini.Item use Item, routine_item
+from RattleMini.Linker use
+    are_distinct, batches_in, bytes_for, is_placed, is_whole, jobs, jobs_in, padding, pointer_bytes,
+    pointers
+from RattleMini.Linker.Directory use Hints, end_of_image, in_pages, offset_of, places, start_of
+from RattleMini.Linker.Header use header_page
+from RattleMiniProof.Link.Entries use entries_in
+from RattleMiniProof.Link.Pieces use
+    Yields, items_are_run, pointers_are_listed, pointers_at, yields_both
+from RattleMiniProof.Link.Slots use IsRun
+from native.List use length, length-append, length-replicate
+from std.Bool use true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, some-injective
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
 mod _ (hints : Hints) (runtime : Unit {0} → List Definition)
-    (define : Item → (offset : ℕ) → Option Contents) (code_for : Item → (offset : ℕ) → Option Code)
-    (agree : (item : Item) (offset : ℕ) (code : Code)
-      → code_for item offset ≡ some code
-      → (is_valid code ≡ true) × (define item offset ≡ some (as_contents code))) where
-  lays : (end cursor : ℕ) (entries : List Entry) (words : List ℕ)
-      → lay_code hints code_for end cursor entries ≡ some words
-      → lay hints runtime define Text end cursor entries ≡ some (flat_map bytes_in words)
-  unfolding lay_code lay definition_at is_fine replicate
-  lays end cursor [] words = by_test (eqb cursor end)
-    where
-      by_test : (test : Bool)
-          → (elim test as (λ _. Option (List ℕ)) [ true ↦ some [] | false ↦ none ]) ≡ some words
-          → (elim test as (λ _. Option (List ℕ)) [ true ↦ some [] | false ↦ none ])
-            ≡ some (flat_map bytes_in words)
-      by_test true found = ap (λ it. some (flat_map bytes_in it)) (some-injective [] words found)
-      by_test false never = absurd (cc only never)
-  lays end cursor (first ∷ rest) words = λ found.
-      let (code, has_code, more) = bind_found (code_for first.item first.offset) _ found in
-      by_test code (agree _ _ code has_code) (lays end (cursor + slot_for (size_of code) 1) rest) _
-        refl more
-    where
-      by_test : (code : Code)
-          → (is_valid code ≡ true) × (define first.item first.offset ≡ some (as_contents code))
-          → let next = cursor + slot_for (size_of code) 1 in
-            ((later : List ℕ)
-              → lay_code hints code_for end next rest ≡ some later
-              → lay hints runtime define Text end next rest ≡ some (flat_map bytes_in later))
-            → (test : Bool)
-            → not (is_from_runtime first.item)
-                && (eqb first.offset cursor
-                    && is_fine hints Text cursor (size_of code) first (without_bytes first))
-              ≡ test
-            → (elim test as (λ _. Option (List ℕ)) [
-              | true ↦
-                  bind
-                    (lay_code hints code_for end next rest)
-                    (padded_words code (next - (first.offset + size_of code)))
-              | false ↦ none
-            ])
-              ≡ some words
-            → lay hints runtime define Text end cursor (first ∷ rest)
-              ≡ some (flat_map bytes_in words)
-      by_test code (valid, defined) others true passes found =
-          let next = cursor + slot_for (size_of code) 1 in
-          let (later, has_later, padded) =
-            bind_found (lay_code hints code_for end next rest) _ found in
-          let is_own : is_from_runtime first.item ≡ false = grind_qf only passes in
-          let fine : is_fine hints Text cursor (size_of code) first
-                (named (symbol_at first.item first.offset) (as_contents code))
-              ≡ true =
-            grind_qf only passes in
-          let no_gap : first.offset - cursor ≡ 0 = grind_qf only passes in
-          let same_size : eqb (size_of code) (size_of code) ≡ true = grind_qf in
-          rw (is_own, defined, has_size code valid, fine, others later has_later, same_size, no_gap)
-            (ap some (sym (pads code _ later words padded)))
-      by_test _ _ _ false _ never = absurd (cc only never)
+    (define : Item → (offset : ℕ) → Option Contents) where
+  abbrev pub Fills : Section → (size : ℕ) (bytes : List ℕ) → Type 0
+  Fills section size =
+      IsRun hints runtime define section (start_of hints.sizes section)
+        (start_of hints.sizes section + size) (entries_in hints section)
 
-  slowly : (job : Job) (words : List ℕ)
-      → piece_for hints runtime define job ≡ some words
-      → bytes_for hints runtime define job ≡ some (flat_map bytes_in words)
-  unfolding piece_for
-  slowly job words found =
-      let (own, has_own, packed) = bind_found (bytes_for hints runtime define job) pack found in
-      has_own ∙ ap some (sym (unpacks own words packed))
+  pub record HasSections (bytes : List ℕ) : Type 0 where
+    pub body : List ℕ
+    pub is_file : bytes ≡ header_page hints.sizes (offset_of hints (Symbol.Runtime Start)) ++ body
+    pub has_length : 4096 + length body ≡ start_of hints.sizes Bss
+    pub has_pointers :
+        let listed = flat_map (pointers_at hints runtime define) (entries_in hints Data) in
+        HasAt body 0 listed × (length listed ≡ hints.sizes.pointers)
+    pub rodata : List ℕ
+    pub text : List ℕ
+    pub variables : List ℕ
+    pub is_rodata :
+        Fills Rodata hints.sizes.rodata rodata
+        × HasAt body (start_of hints.sizes Rodata - 4096) rodata
+    pub is_text :
+        Fills Text hints.sizes.text text × HasAt body (start_of hints.sizes Text - 4096) text
+    pub are_variables :
+        Fills Data hints.sizes.variables variables
+        × HasAt body (start_of hints.sizes Data - 4096) variables
+    pub bss : Fills Bss hints.sizes.bss []
+    pub locals : Fills ThreadLocals hints.sizes.locals []
+    pub is_small : end_of_image hints.sizes + 8 * 4096 < 2 ^ 31
+    pub has_start : is_some (places hints (routine_item Start)) ≡ true
+    pub has_runtime :
+        (are_distinct (runtime tt) ≡ true) × (all (is_placed hints) (runtime tt) ≡ true)
 
-  either_way : (job : Job) (words : List ℕ)
-      → quick_piece_for hints runtime define code_for job ≡ some words
-      → bytes_for hints runtime define job ≡ some (flat_map bytes_in words)
-  unfolding quick_piece_for bytes_for
-  either_way (items Text batch) words = by_found batch _ refl
-    where
-      by_found : (batch : Batch) (quick : Option (List ℕ))
-          → lay_code hints code_for batch.end batch.start (entries_of batch) ≡ quick
-          → (elim quick as (λ _. Option (List ℕ)) [
-            | some it ↦ some it
-            | none ↦ piece_for hints runtime define (items Text batch)
-          ])
-            ≡ some words
-          → bytes_for hints runtime define (items Text batch) ≡ some (flat_map bytes_in words)
-      by_found batch (some _) laid found = lays _ _ (entries_of batch) words (laid ∙ found)
-      by_found batch none _ found = slowly (items Text batch) words found
-  either_way job words = slowly job words
+  -- Some jobs, and then the padding of their section.
+  padded : (first rest : List RattleMini.Linker.Job) (size : ℕ) {whole bytes : List ℕ} {at : ℕ}
+      → Yields hints runtime define (first ++ padding size ∷ rest) bytes
+      → HasAt whole at bytes × (at + length bytes ≡ length whole)
+      → (own later : List ℕ) × Yields hints runtime define first own
+        × Yields hints runtime define rest later
+        × HasAt whole at own
+        × (length own ≡ size
+            → HasAt whole (at + in_pages size) later
+              × (at + in_pages size + length later ≡ length whole))
+  unfolding bytes_for
+  padded first rest size {whole} {bytes} {at} yields has =
+      let (own, more, is_own, (zeros, later, has_zeros, is_later, split), same) =
+        yields_both hints runtime define first (padding size ∷ rest) bytes yields in
+      let is_all : bytes ≡ own ++ (zeros ++ later) = same ∙ ap (λ it. own ++ it) split in
+      let count : length zeros ≡ in_pages size - size =
+        sym (ap length (some-injective _ zeros has_zeros))
+        ∙ length-replicate {A = ℕ} (in_pages size - size) 0 in
+      let there = rw is_all at has.0 in
+      (own, later, is_own, is_later, HasAt-left own _ there,
+        λ long.
+          (HasAt-move (HasAt-right zeros later (HasAt-right own _ there))
+              (omega only (long, count)),
+            omega only (has.1, long, count, ap length is_all, length-append own (zeros ++ later),
+              length-append zeros later)))
 
-  pub piece_has_bytes : (index : ℕ) (words : List ℕ)
-      → piece hints runtime define code_for index ≡ some words
-      → (job : Job) × (get_elem? (jobs hints) index ≡ some job)
-        × (bytes_for hints runtime define job ≡ some (flat_map bytes_in words))
-  unfolding piece
-  piece_has_bytes index words found =
-      let (job, is_job, has_words) = bind_found (get_elem? (jobs hints) index) _ found in
-      (job, is_job, either_way job words has_words)
+  pub has_sections :
+      (bytes : List ℕ) → Yields hints runtime define (jobs hints) bytes → HasSections bytes
+  unfolding jobs bytes_for is_whole
+  has_sections bytes (page, body, has_page, yields, is_file) =
+      let (whole, is_page) = only_if_found (is_whole hints (runtime tt)) _ has_page in
+      let run = λ (section : Section) (size : ℕ).
+        items_are_run hints runtime define section (start_of hints.sizes section)
+          (start_of hints.sizes section + size) (batches_in hints section) in
+      let (a, after_a, is_a, rest_a, has_a, next_a) =
+        padded (map pointers (batches_in hints Data)) _ hints.sizes.pointers {at = 0} yields
+          (HasAt-self body, omega) in
+      let (listed, counted) = pointers_are_listed hints runtime define _ a is_a in
+      let sum : pointer_bytes (batches_in hints Data) ≡ hints.sizes.pointers =
+        grind_qf only whole in
+      let (b, after_b, is_b, rest_b, has_b, next_b) =
+        padded (jobs_in hints Rodata) _ hints.sizes.rodata rest_a (next_a (counted ∙ sum)) in
+      let rodata = run Rodata hints.sizes.rodata b (grind_qf only whole) is_b in
+      let (c, after_c, is_c, rest_c, has_c, next_c) =
+        padded (jobs_in hints Text) _ hints.sizes.text rest_b
+          (next_b (omega only (rodata.in_file refl).0)) in
+      let text = run Text hints.sizes.text c (grind_qf only whole) is_c in
+      let (d, after_d, is_d, rest_d, has_d, next_d) =
+        padded (jobs_in hints Data) _ hints.sizes.variables rest_c
+          (next_c (omega only (text.in_file refl).0)) in
+      let variables = run Data hints.sizes.variables d (grind_qf only whole) is_d in
+      let (e, f, is_e, is_f, last) =
+        yields_both hints runtime define (jobs_in hints Bss) (jobs_in hints ThreadLocals) after_d
+          rest_d in
+      let bss = run Bss hints.sizes.bss e (grind_qf only whole) is_e in
+      let locals = run ThreadLocals hints.sizes.locals f (grind_qf only whole) is_f in
+      let no_more : length after_d ≡ 0 = rw (last, bss.not_in_file refl, locals.not_in_file refl) in
+      record {
+        body = body;
+        is_file = is_file ∙ ap (λ it. it ++ body) (sym is_page);
+        has_length = omega only (no_more, (next_d (omega only (variables.in_file refl).0)).1);
+        has_pointers = rw (← listed) (has_a, counted ∙ sum);
+        rodata = b;
+        text = c;
+        variables = d;
+        is_rodata = (rodata, HasAt-move has_b omega);
+        is_text = (text, HasAt-move has_c omega);
+        are_variables = (variables, HasAt-move has_d omega);
+        bss = subst⁻¹ (Fills Bss hints.sizes.bss) (sym (bss.not_in_file refl)) bss;
+        locals =
+            subst⁻¹ (Fills ThreadLocals hints.sizes.locals) (sym (locals.not_in_file refl)) locals;
+        is_small = grind_qf only whole;
+        has_start = grind_qf only whole;
+        has_runtime = grind_qf only whole;
+      }

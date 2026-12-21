@@ -1,1175 +1,661 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A message as data (`crate::matter`): what a Rust caller gets, and the audits that hold the words and the error to it.
+//! The cubical findings, each on a real text, as `tests/matter_decl.rs` holds those of declarations: the error's place, and every field of the report's `matter`.
 
-use crate::matter::Matter;
-use crate::matter::nested_recursion::{Around, Finding as Nested};
-use crate::matter::not_strictly_positive::Finding as NotPositive;
-use crate::matter::type_mismatch::Finding as Mismatch;
-use crate::message::{Door, Since};
-use crate::session::{CheckOptions, Checked, check_file_with};
+use super::matter_decl::{NAT, admitted, bare, first_error, hold};
+use serde_json::{Value, json};
 
-fn check(src: &'static str) -> Checked {
-    antt_terms::with_large_stack(move |stack| check_file_with(src, CheckOptions::on(stack)))
+/// `ℕ`, `Bool`, two functions with implicit arguments that a λ's binder leaves open, equivalences, and two indexed families.
+fn with(text: &str) -> String {
+    format!(
+        "{NAT}data Bool : Type 0 where\n  true false : Bool\n\n\
+         abbrev app : {{A B : Type 0}} → (A → B) → A → B\napp f a = f a\n\n\
+         abbrev app1 : {{A : Type 0}} {{B : Type 1}} → (A → B) → A → B\napp1 f a = f a\n\n\
+         abbrev Path : (A : Type 0) → A → A → Type 0\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\n\
+         abbrev Fib : (A B : Type 0) (f : A → B) (b : B) → Type 0\nFib A B f b = (a : A) × Path B (f a) b\n\n\
+         abbrev Contr : (C : Type 0) → Type 0\nContr C = (c : C) × ((x : C) → Path C x c)\n\n\
+         abbrev Eqv : (A B : Type 0) → Type 0\nEqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))\n\n\
+         data Fam : ℕ → Type 0 where\n  v0 : Fam zero\n\n\
+         data Bx (A : Type 0) : ℕ → Type 0 where\n  bx : Bx A zero\n\n{text}\n"
+    )
 }
 
-const ROSE: &str = "data List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\ndata T : Type 0 where\n  leaf : T\n  node : List T → T\n";
-
-/// A caller matches on the value and reads no word. EVERY FIELD IS ASSERTED: nothing else reads those that no word prints.
-#[test]
-fn a_caller_gets_the_finding_as_a_value() {
-    let c = check(ROSE);
-    let t = (c.decls.iter()).find(|d| d.name == "T").expect("declared");
-    let e = &t.errors[0];
-    let Some(Matter::NestedRecursion(finding)) = e.message.matter() else {
-        panic!("no matter: {}", e.words())
-    };
-    let Nested::InsideAnotherType {
-        declared,
-        written,
-        around: Around::Data {
-            named,
-            constructors,
-        },
-    } = &**finding
-    else {
-        panic!("{finding:?}")
-    };
-    assert_eq!(written.text(), Some("List T"));
-    assert_eq!(declared.0[0].spelled(), "T");
-    assert_eq!(
-        (named.spelled(), named.whole(), named.is_out_of_reach()),
-        ("List", Some("scratch.T.List"), false)
-    );
-    let of_each: Vec<_> = (constructors.iter())
-        .map(|c| (c.spelled(), c.whole()))
-        .collect();
-    assert_eq!(
-        of_each,
-        [
-            ("nil", Some("scratch.T.nil")),
-            ("cons", Some("scratch.T.cons"))
-        ]
-    );
-    let matter = e.message.matter().expect("above");
-    assert_eq!(
-        (matter.code(), matter.kind()),
-        ("nested-recursion", e.kind.clone())
-    );
-    assert!(!e.reclassed());
-    assert_eq!(e.message.since(), Since::Whole);
-    // (and as the report writes it)
-    let written = in_the_report(e);
-    assert_eq!(written["matter"]["code"], "nested-recursion");
-    assert_eq!(written["matter"]["around"]["form"], "data");
-    assert_eq!(
-        written["matter"]["around"]["named"],
-        serde_json::json!({"spelled": "List", "whole": "scratch.T.List", "module": "scratch.T"})
-    );
-    // (each name of the list has its module too)
-    let constructors = written["matter"]["around"]["constructors"]
-        .as_array()
-        .expect("a list");
-    assert!(
-        !constructors.is_empty() && constructors.iter().all(|c| c["module"] == "scratch.T"),
-        "{constructors:?}"
-    );
-    assert_eq!(written["matter"]["written"], "List T");
-    assert!(written["matter"].get("since").is_none() && written["matter"].get("added").is_none());
-}
-
-/// An error's `terms` and `matter` as the report writes them, a place as its two bytes.
-fn in_the_report(e: &crate::elab::error::ElabError) -> serde_json::Value {
-    let mut o = serde_json::json!({});
-    crate::report::terms_json(&mut o, &e.message);
-    crate::report::matter_json(&mut o, &e.message, &|at| {
-        serde_json::json!([at.start, at.end])
-    });
-    o
-}
-
-/// A value as large as its declaration: the report's `matter` keeps to its budget, ends the list early and says so. The value itself is whole. A name is never cut.
-#[test]
-fn the_reports_matter_keeps_to_its_budget() {
-    let constructors: String = (0..1000).map(|k| format!("  c{k} : W A\n")).collect();
-    let text = format!(
-        "data W (A : Type 0) : Type 0 where\n{constructors}\ndata T : Type 0 where\n  leaf : T\n  node : W T → T\n"
-    );
-    let c = check(Box::leak(text.into_boxed_str()));
-    let t = (c.decls.iter()).find(|d| d.name == "T").expect("declared");
-    let Some(Matter::NestedRecursion(finding)) = t.errors[0].message.matter() else {
-        panic!("no matter")
-    };
-    let Nested::InsideAnotherType {
-        around: Around::Data { constructors, .. },
-        ..
-    } = &**finding
-    else {
-        panic!("{}", t.errors[0].words())
-    };
-    assert_eq!(constructors.len(), 1000);
-    let written = in_the_report(&t.errors[0]);
-    assert_eq!(written["matter"]["cut"], true);
-    let listed = written["matter"]["around"]["constructors"]
-        .as_array()
-        .expect("a list");
-    assert!(
-        !listed.is_empty() && listed.len() < 1000,
-        "{}",
-        listed.len()
-    );
-    // (the budget is of text; the keys and brackets around it are some few times as much)
-    assert!(written["matter"].to_string().len() < 8 * crate::report::MATTER_CAP);
-    // (and an ordinary one is not cut)
-    let c = check(MISMATCH);
-    let x = (c.decls.iter()).find(|d| d.name == "x").expect("declared");
-    assert!(in_the_report(&x.errors[0])["matter"].get("cut").is_none());
-}
-
-/// The report's `matter`: a term is a place in the error's `terms`; a clause has its form, hyphened; what later code added is told; and a message with no matter has no key.
-#[test]
-fn the_report_writes_a_matter_with_its_terms_by_their_places() {
-    let c = check(MISMATCH);
-    let x = (c.decls.iter()).find(|d| d.name == "x").expect("declared");
-    let written = in_the_report(&x.errors[0]);
-    assert_eq!(
-        written["matter"],
-        serde_json::json!({
-            "code": "type-of-a-term",
-            "expected": {"term": 0},
-            "actual": {"term": 1},
-            "a_cube_and_lines": null,
-            "reason": [],
-            "quoted_so_far": false,
-        })
-    );
-    assert_eq!(
-        (&written["terms"][0]["text"], &written["terms"][1]["text"]),
-        (&serde_json::json!("ℕ"), &serde_json::json!("𝔹"))
-    );
-    // (words that are no data were added: the key says so, and the matter stays)
-    let mut more = x.errors[0].clone();
-    more.message.append(" and more");
-    assert_eq!(in_the_report(&more)["matter"]["since"], "says-more");
-    // (a message that was made of words)
-    let plain =
-        crate::elab::error::ElabError::new(x.errors[0].kind.clone(), x.errors[0].span, "words");
-    assert!(in_the_report(&plain).get("matter").is_none());
-}
-
-/// What stands around the type, where no word prints its name: a record is named as a data type is, by its whole name, and as an operator by the operator.
-#[test]
-fn a_record_around_the_type_is_named_as_a_data_type_is() {
-    for (field, spelled, whole) in [
-        ("R T", "R", "scratch.T.R"),
-        ("(T ⊠ T)", "◌⊠◌", "scratch.T.◌⊠◌"),
-    ] {
-        let text = format!(
-            "record R (A : Type 0) : Type 0 where\n  f : A\n\ninfixr 5 ◌⊠◌\nrecord ◌⊠◌ (A B : Type 0) : Type 0 where\n  l : A\n  r : B\n\ndata T : Type 0 where\n  leaf : T\n  node : {field} → T\n"
-        );
-        let c = check(Box::leak(text.into_boxed_str()));
-        let t = (c.decls.iter()).find(|d| d.name == "T").expect("declared");
-        let Some(Matter::NestedRecursion(finding)) = t.errors[0].message.matter() else {
-            panic!("no matter: {}", t.errors[0].words())
-        };
-        let Nested::InsideAnotherType {
-            around: Around::Record { named },
-            ..
-        } = &**finding
-        else {
-            panic!("{finding:?}")
-        };
-        assert_eq!(
-            (named.spelled(), named.whole()),
-            (spelled, Some(whole)),
-            "{field}"
-        );
-    }
-}
-
-/// A call that changes a finished message says so, and by which door; the matter stays what was found.
-#[test]
-fn a_message_that_was_added_to_says_so() {
-    let mut m = crate::message::Message::of(NotPositive::LeftOfAnArrow);
-    assert_eq!(m.since(), Since::Whole);
-    let before = m.to_string();
-    m.append(" — and more");
-    assert_eq!(
-        (m.since(), m.changed_by()),
-        (Since::SaysMore, &[Door::Append][..])
-    );
-    assert_eq!(m.to_string(), format!("{before} — and more"));
-    assert!(
-        matches!(m.matter(), Some(Matter::NotStrictlyPositive(f)) if **f == NotPositive::LeftOfAnArrow)
-    );
-    // a message of code that is not converted has none
-    let old = crate::message::Message::from(before.clone());
-    assert!(old.matter().is_none() && old.since() == Since::Whole);
-    // and says the same as the converted one
-    assert_eq!(crate::message::Message::of(NotPositive::LeftOfAnArrow), old);
-    // the plain reading of a message that shows no call is the reading: nothing has changed, and nothing is marked
-    let plain = crate::message::Message::of(NotPositive::LeftOfAnArrow).plain();
-    assert_eq!(plain.since(), Since::Whole);
-    // nor does a call that was given nothing, or finds nothing to take out, mark anything
-    let mut untouched = crate::message::Message::of(NotPositive::LeftOfAnArrow);
-    untouched.append(crate::message::Parts::default());
-    untouched.drop_the_hints_on_unfolding();
-    assert_eq!(untouched.since(), Since::Whole);
-}
-
-/// The audit is seen to fire: words that were changed with no word of it are caught where the message is spelled.
-#[test]
-fn the_audit_catches_words_that_were_changed_unseen() {
-    let mut m = crate::message::Message::of(NotPositive::LeftOfAnArrow);
-    m.change_unseen();
-    let caught = std::panic::catch_unwind(move || m.to_string());
-    // (in a build that does not audit, nothing looks, and nothing panics)
-    assert_eq!(caught.is_err(), crate::message::AUDITED);
-}
-
-/// Old beside new: a converted place whose words differ from what the old expression made is caught, by a second source.
-#[test]
-fn a_converted_place_that_says_other_than_it_did_is_caught() {
-    use crate::elab::error::ElabError;
-    let at = crate::span::Span::new(0, 1);
-    let same = crate::message::Message::of(NotPositive::LeftOfAnArrow).to_string();
-    let e = ElabError::of_checked(at, NotPositive::LeftOfAnArrow, || same.into());
-    assert!(e.message.matter().is_some());
-    let caught = std::panic::catch_unwind(move || {
-        ElabError::of_checked(at, NotPositive::LeftOfAnArrow, || "other words".into())
-    });
-    assert_eq!(caught.is_err(), crate::message::AUDITED);
-}
-
-const MISMATCH: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata 𝔹 : Type 0 where\n  tt : 𝔹\n\nb : 𝔹\nb = tt\n\nx : ℕ\nx = b\n";
-
-/// The commonest error: a typed root.
-#[test]
-fn a_type_mismatch_has_its_two_types_as_data() {
-    let c = check(MISMATCH);
-    let x = (c.decls.iter()).find(|d| d.name == "x").expect("declared");
-    let e = &x.errors[0];
-    let Some(Matter::TypeMismatch(finding)) = e.message.matter() else {
-        panic!("no matter: {}", e.words())
-    };
-    let Mismatch::OfATerm {
-        expected,
-        actual,
-        a_cube_and_lines,
-        reason,
-        quoted_so_far,
-    } = &**finding
-    else {
-        panic!("{finding:?}")
-    };
-    let print = |t: &crate::matter::ShownTerm| match t {
-        crate::matter::ShownTerm::Term(t) => crate::message::antt_syntax::term(t),
-        other => panic!("{other:?}"),
-    };
-    assert_eq!(
-        (
-            &*print(expected),
-            &*print(actual),
-            *a_cube_and_lines,
-            *quoted_so_far
-        ),
-        ("ℕ", "𝔹", None, false)
-    );
-    assert!(reason.0.is_empty(), "{reason:?}");
-    assert_eq!(e.message.matter().expect("above").code(), "type-of-a-term");
-    assert!(
-        e.words()
-            .contains("expected type `ℕ`, but this has type `𝔹`"),
-        "{}",
-        e.words()
-    );
-    // (of two short types there is nothing to say on where they differ as printed: nothing was added, and nothing is noted)
-    assert!(e.message.added().is_empty(), "{:?}", e.message.added());
-    assert_eq!(
-        e.message.since(),
-        Since::Whole,
-        "{}: {:?}",
-        e.words(),
-        e.message.changed_by()
-    );
-    assert!(!e.reclassed());
-}
-
-/// A definition with holes behind a mismatch: the hint names it, and the finding's reason has it as an item, with the whole name that no word prints.
-#[test]
-fn a_definition_with_holes_behind_a_mismatch_is_an_item_of_the_reason() {
-    let c = antt_terms::with_large_stack(move |stack| {
-        check_file_with(
-            "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata P : ℕ → Type 0 where\n  p : (n : ℕ) → P n\n\nm : ℕ\nm = ?\n\nt : P m → P zero\nt x = x\n",
-            CheckOptions {
-                allow_holes: true,
-                ..CheckOptions::on(stack)
-            },
-        )
-    });
-    let t = (c.decls.iter()).find(|d| d.name == "t").expect("declared");
-    let Some(Matter::TypeMismatch(finding)) = t.errors[0].message.matter() else {
-        panic!("no matter: {}", t.errors[0].words())
-    };
-    let Mismatch::OfATerm { reason, .. } = &**finding else {
-        panic!("{finding:?}")
-    };
-    let holed = (reason.0.iter()).find_map(|clause| match clause {
-        crate::matter::reason::Clause::StandBySignature { definitions, .. } => Some(definitions),
-        _ => None,
-    });
-    let [m] = holed.expect("told").as_slice() else {
-        panic!("{reason:?}")
-    };
-    assert_eq!(
-        (m.spelled(), m.whole(), m.is_out_of_reach()),
-        ("m", Some("scratch.T.m"), false)
-    );
-    assert!(
-        t.errors[0]
-            .words()
-            .contains("`m` stands by its signature alone"),
-        "{}",
-        t.errors[0].words()
-    );
-}
-
-/// A definition that does not unfold behind a mismatch: the hint names it, and the finding's reason has it as an item, with what a trial run adds to the line and where the refusal
-/// stands, which no word prints as such.
-#[test]
-fn a_definition_that_does_not_unfold_is_an_item_of_the_reason() {
-    use crate::matter::reason::Clause;
-    let c = check(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata P : ℕ → Type 0 where\n  p : (n : ℕ) → P n\n\ntwo : ℕ\ntwo = suc (suc zero)\n\nwants : P (suc zero) → ℕ\nwants x = zero\n\nt : P two → ℕ\nt x = wants x\n",
-    );
-    let t = (c.decls.iter()).find(|d| d.name == "t").expect("declared");
-    let Some(Matter::TypeMismatch(finding)) = t.errors[0].message.matter() else {
-        panic!("no matter: {}", t.errors[0].words())
-    };
-    let Mismatch::OfATerm { reason, .. } = &**finding else {
-        panic!("{finding:?}")
-    };
-    let [
-        Clause::DoNotUnfold {
-            may_be_unfolded,
-            a_trial_unfolds,
-            in_a_body,
-            native,
-            laws,
-            barred,
-        },
-    ] = reason.0.as_slice()
-    else {
-        panic!("{reason:?}")
-    };
-    let [two] = may_be_unfolded.as_slice() else {
-        panic!("{may_be_unfolded:?}")
-    };
-    assert_eq!(
-        (two.named.spelled(), two.named.whole(), two.block.len()),
-        ("two", Some("scratch.T.two"), 0)
-    );
-    let tried: Vec<_> = a_trial_unfolds.iter().map(|item| item.whole()).collect();
-    assert_eq!(tried, [Some("scratch.T.two")]);
-    assert!(*in_a_body && native.is_empty() && laws.is_none() && barred.is_empty());
-    assert!(
-        t.errors[0].words().contains("`two` does not unfold here"),
-        "{}",
-        t.errors[0].words()
-    );
-}
-
-/// Forms of a reason that few texts reach, each through a plain mismatch of the declaration `t`: which clauses the reason has, in which order, and the
-/// fields by which the forms differ.
-#[test]
-fn the_forms_of_a_reason_that_few_texts_reach() {
-    use crate::matter::reason::{Clause, Solvers, Unnamed};
-    let reason = |text: &'static str| -> Vec<Clause> {
-        let c = antt_terms::with_large_stack(move |stack| {
-            check_file_with(
-                text,
-                CheckOptions {
-                    allow_holes: true,
-                    ..CheckOptions::on(stack)
-                },
-            )
-        });
-        let t = (c.decls.iter()).find(|d| d.name == "t").expect("declared");
-        let Some(Matter::TypeMismatch(finding)) = t.errors[0].message.matter() else {
-            panic!("no matter: {}", t.errors[0].words())
-        };
-        let Mismatch::OfATerm { reason, .. } = &**finding else {
-            panic!("{finding:?}")
-        };
-        reason.0.clone()
-    };
-    let solvers = |clauses: &[Clause]| match clauses.first() {
-        Some(Clause::WhyDifferent { why }) => (**why).clone(),
-        other => panic!("{other:?}"),
-    };
-    let forms = |clauses: &[Clause]| -> Vec<&'static str> {
-        clauses.iter().map(crate::matter::Shaped::variant).collect()
-    };
-    // two uses of one metavariable at different arguments had to be equal
-    let found = solvers(&reason(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata P : ℕ → Type 0 where\n  mk : (n : ℕ) → P n\n\nabbrev idP : (n : ℕ) → P n\nidP n = mk n\n\nabbrev both3 : {n : ℕ} → P n → P n → P n → ℕ\nboth3 p q r = zero\n\nabbrev hole : {n : ℕ} → P n\nhole {n} = mk n\n\nabbrev ap2 : (ℕ → ℕ → ℕ) → ℕ\nap2 g = g zero zero\n\nabbrev t : ℕ\nt = let g : (a : ℕ) → P _ = λ a. hole in ap2 (λ u v. both3 (g u) (g v) (idP u))\n",
-    ));
-    assert!(
-        matches!(
-            &found,
-            Solvers::OutOfScope {
-                intersected: true,
-                ..
-            }
-        ),
-        "{found:?}"
-    );
-    // two prunings, each for another metavariable's sake
-    let found = solvers(&reason(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata P : ℕ → Type 0 where\n  mk : (n : ℕ) → P n\n\ndata R : ℕ → Type 0 where\n  mkR : (n : ℕ) → R n\n\nabbrev idP : (n : ℕ) → P n\nidP n = mk n\n\nabbrev top : {j : ℕ} → ((x : ℕ) → R j → ℕ) → ℕ\ntop f = zero\n\nabbrev mid : {k : ℕ} → ((y : ℕ) → R k → ℕ) → ℕ\nmid f = zero\n\nabbrev low2 : {n : ℕ} → R (suc n) → R (suc n) → P n → ℕ\nlow2 r s p = zero\n\nabbrev t : ℕ\nt = top (λ x r. mid (λ y s. low2 s r (idP y)))\n",
-    ));
-    assert!(
-        matches!(&found, Solvers::OutOfScope { seen_also_by, intersected: false, .. } if seen_also_by.len() == 2),
-        "{found:?}"
-    );
-    // what a nested action gave; the open place of a section; what the text binds as `_`
-    let blank = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata P : ℕ → Type 0 where\n  mk : (n : ℕ) → P n\n\nabbrev idP : (n : ℕ) → P n\nidP n = mk n\n\nt : (n : ℕ) → P (suc n)\nt _ = idP zero\n";
-    for (text, wanted) in [
-        (blank, "BoundAsABlank"),
-        (
-            "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata Vec (A : Type 0) : ℕ → Type 0 where\n  vnil : Vec A zero\n  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)\n\ndata M (A : Type 0) : Type 0 where\n  ret : A → M A\n\nabbrev ◌>>=◌ : {A B : Type 0} → M A → (A → M B) → M B\n◌>>=◌ (ret a) f = f a\n\nabbrev get : ℕ → M ℕ\nget n = ret n\n\nabbrev th : (n : ℕ) → Vec ℕ n → ℕ\nth n v = n\n\nabbrev t : Vec ℕ zero → M ℕ\nt v = do ret (th (← get zero) v)\n",
-            "GivenByAnAction",
-        ),
-        (
-            "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata W : ℕ → Type 0 where\n  w0 : (n : ℕ) → W n\n\ninfixl 6 ◌⊕◌\n◌⊕◌ : (x : ℕ) → W x → ℕ\nx ⊕ w = x\n\nt : W zero → ℕ → ℕ\nt v = (◌⊕ v)\n",
-            "PlaceOfASection",
-        ),
-    ] {
-        let clauses = reason(text);
-        let variables = (clauses.iter()).find_map(|clause| match clause {
-            Clause::NotInScope { variables } => Some(variables),
-            _ => None,
-        });
-        let [one] = variables.expect("told").as_slice() else {
-            panic!("{clauses:?}")
-        };
-        assert_eq!(crate::matter::Shaped::variant(one), wanted);
-        if let Unnamed::BoundAsABlank { at, .. } = one {
-            let at = at.at();
-            assert_eq!(&blank[at.start as usize..at.end as usize], "_");
-            assert_eq!(
-                at.start as usize,
-                blank.find("t _").expect("the clause") + 2
-            );
-        }
-    }
-    // a definition with holes, told among other clauses: after two that are text, and before another hint, each of the two a part of its own
-    assert_eq!(
-        forms(&reason(
-            "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata Vec (A : Type 0) : ℕ → Type 0 where\n  vnil : Vec A zero\n  vcons : {n : ℕ} → A → Vec A n → Vec A (suc n)\n\ndata V2 : ℕ → ℕ → Type 0 where\n  v2 : (a b : ℕ) → V2 a b\n\nabbrev m : ℕ\nm = ?\n\nabbrev k : (a b : ℕ) → Vec ℕ a → V2 a m → V2 b zero → ℕ\nk a b v x y = a\n\nabbrev t : {n : ℕ} → Vec ℕ n → V2 zero zero → ℕ\nt v w = k _ _ v w w\n"
-        )),
-        ["WhatIsShown", "NotInScope", "StandBySignature"]
-    );
-    assert_eq!(
-        forms(&reason(
-            "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata V2 : ℕ → ℕ → Type 0 where\n  v2 : (a b : ℕ) → V2 a b\n\nc : ℕ\nc = zero\n\nabbrev m : ℕ\nm = ?\n\nabbrev t : V2 c m → V2 zero zero\nt x = x\n"
-        )),
-        ["StandBySignature", "DoNotUnfold"]
-    );
-}
-
-/// [`check`] of `entry` beside other modules, each by its name and its text.
-fn check_beside(modules: &[(&str, &str)], entry: &str) -> Checked {
-    let modules: crate::hash::Map<String, String> = (modules.iter())
-        .map(|(name, text)| (name.to_string(), text.to_string()))
-        .collect();
-    let entry = entry.to_string();
-    antt_terms::with_large_stack(move |stack| {
-        crate::session::check_with(
-            &entry,
-            crate::session::TEXT_MODULE,
-            &mut crate::session::MemoryModules(modules),
-            CheckOptions::on(stack),
-        )
+/// The metavariable `?0` that stands for the implicit `{A}` of `head`, as `clauses::Open` is written.
+fn the_implicit_a_of(head: &str) -> Value {
+    json!({
+        "shown_as": "?0",
+        "stands_for": { "a_part": false, "of": { "form": "implicit", "binder": bare("A"), "head": bare(head) } },
+        "introduced_at": format!("{head} (λ…"),
     })
 }
 
-/// The elaborator's names say which module declares the item: another module's, or the checked text's own.
-#[test]
-fn a_name_of_the_elaborators_has_the_module_that_declares_the_item() {
-    use crate::matter::constructor_of_wrong_type::Finding as Wrong;
-    let c = check_beside(
-        &[
-            (
-                "N",
-                "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n",
-            ),
-            ("M", "pub data 𝔹 : Type 0 where\n  true : 𝔹\n  false : 𝔹\n"),
-        ],
-        "from N use ℕ, zero\nfrom M use 𝔹, true\n\ndata Own : Type 0 where\n  own : Own\n\na : 𝔹\na = zero\n\nb : ℕ\nb = true\n\nc : ℕ\nc = own\n",
-    );
-    assert!(
-        c.stopped.is_none(),
-        "{:?}",
-        c.stopped.as_ref().map(|e| e.words().into_owned())
-    );
-    fn names(datum: &dyn crate::matter::Datum, out: &mut Vec<(String, Option<String>)>) {
-        match datum.data() {
-            crate::matter::Data::Name(item) => {
-                if let Some(whole) = item.whole() {
-                    out.push((whole.to_string(), item.module().map(str::to_string)));
-                }
-            }
-            crate::matter::Data::Many(items) => items.into_iter().for_each(|item| names(item, out)),
-            crate::matter::Data::Shaped(shaped) => shaped.fields(&mut |_, field| names(field, out)),
-            _ => {}
-        }
-    }
-    let named = |declaration: &str| -> Vec<(String, Option<String>)> {
-        let d = (c.decls.iter())
-            .find(|d| d.name == declaration)
-            .expect("declared");
-        let matter =
-            (d.errors[0].message.matter()).unwrap_or_else(|| panic!("{}", d.errors[0].words()));
-        assert!(
-            matches!(matter, Matter::ConstructorOfWrongType(f) if matches!(**f, Wrong::OfAnotherDataType { .. })),
-            "{matter:?}"
-        );
-        let mut out = Vec::new();
-        matter.fields(&mut |_, field| names(field, &mut out));
-        out
-    };
-    let of = |module: &str, name: &str| (format!("{module}.{name}"), Some(module.to_string()));
-    let (a, b, own) = (named("a"), named("b"), named("c"));
-    assert!(a.contains(&of("N", "ℕ")), "{a:?}");
-    assert!(b.contains(&of("M", "𝔹")), "{b:?}");
-    assert!(
-        own.contains(&of(crate::session::TEXT_MODULE, "Own")),
-        "{own:?}"
-    );
+/// The metavariable `?0` that stands for a blank.
+fn the_blank() -> Value {
+    json!({ "shown_as": "?0", "stands_for": { "a_part": false, "of": { "form": "blank" } }, "introduced_at": "_" })
 }
 
-/// Of an item of antt's built-in modules the module is told by the name, and by the children that the native extensions list.
+/// `clauses::Undetermined` of a metavariable that waits for no other.
+fn undetermined(which: Value) -> Value {
+    json!({ "which": which, "waits_for": null, "decided_by": { "not_yet_data": "what-decides-a-metavariable" } })
+}
+
+/// `clauses::Undetermined` of `?2`, the term `y` that waits for its type, which waits for the blank `?0`.
+fn waits_for_the_blank() -> Value {
+    json!({
+        "which": { "shown_as": "?2", "stands_for": { "a_part": false, "of": { "form": "term-that-waits", "written": "y" } }, "introduced_at": "y" },
+        "waits_for": the_blank(),
+        "decided_by": { "not_yet_data": "what-decides-a-metavariable" },
+    })
+}
+
+/// What alone makes the type a pretype is that it is a type of lines (`clauses::OnlyLines`).
+fn lines() -> Value {
+    json!({ "form": "lines" })
+}
+
+/// A variable where a dimension or a cofibration is read.
 #[test]
-fn the_module_of_a_built_in_item() {
-    for (whole, module) in [
-        ("Prim.Dec", Some("Prim")),
-        ("Prim.Dec.elim", Some("Prim")),
-        ("Prim.Axiom.Lem", Some("Prim.Axiom")),
-        ("Prim.Native.Nat.◌+◌", Some("Prim.Native.Nat")),
-        ("Prim.Native.Nat.R.field", Some("Prim.Native.Nat")),
-        ("Prim.Native.Nat.min", Some("Prim.Native.Nat")),
-        ("Prim.Native.Nat.min.zero", Some("Prim.Native.Nat.min")),
-        ("Prim.Native.Nat.min.@where.go", Some("Prim.Native.Nat")),
-        ("Prim.Native.Nat.min.@unfold-1", Some("Prim.Native.Nat")),
-        ("Prim.Native.Nat.min.@1", Some("Prim.Native.Nat")),
-        ("Prim.Native.Nat.min.1", Some("Prim.Native.Nat.min")),
+fn a_variable_that_is_no_dimension_and_no_cofibration() {
+    hold(&[
         (
-            "Prim.Native.Nat.min.zero.@where.go",
-            Some("Prim.Native.Nat.min"),
+            &with("t : ℕ → ℕ\nt n = hcom 0 1 zero [ n = 0 ↦ _. zero ]"),
+            "n = 0",
+            json!({ "code": "interval-variable-expected", "actual": "ℕ", "reason": [] }),
         ),
-        ("Prim.Derive.refl", Some("Prim.Derive")),
-        ("Prim", None),
-    ] {
-        let found = crate::session::builtin_module_of(whole, &["Prim.Native.Nat.min"]);
-        assert_eq!(found, module, "{whole}");
-    }
-    // (and on a real text: the data type that declares `yes`)
-    let c = check(
-        "data Dec (A : Type 0) : Type 0 where\n  ok : Dec A\n\ndata ℕ : Type 0 where\n  zero : ℕ\n\nt : Dec ℕ\nt = yes\n",
-    );
-    let t = (c.decls.iter()).find(|d| d.name == "t").expect("declared");
-    let owners = &in_the_report(&t.errors[0])["matter"]["of"];
-    assert_eq!(owners[0]["whole"], "Prim.Dec", "{owners}");
-    assert_eq!(owners[0]["module"], "Prim", "{owners}");
-}
-
-/// What does not unfold, over several modules, where the words show less than the data: two functions that read alike, from two `mutual` blocks, are told in the order of what is said of
-/// them, each with its block's whole names; and what this module may not unfold is told by the module, in the order of the names between their backticks.
-#[test]
-fn what_does_not_unfold_is_told_by_block_and_by_module() {
-    use crate::matter::reason::Clause;
-    const N: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\npub data V2 : ℕ → ℕ → Type 0 where\n  v2 : (a b : ℕ) → V2 a b\n\npub data V6 : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0 where\n  v6 : (a b c d e f : ℕ) → V6 a b c d e f\n";
-    let shut = |c: &Checked| -> Clause {
-        let bad = (c.decls.iter())
-            .find(|d| d.name == "bad")
-            .expect("declared");
-        let Some(Matter::TypeMismatch(finding)) = bad.errors[0].message.matter() else {
-            panic!("no matter: {}", bad.errors[0].words())
-        };
-        let Mismatch::OfATerm { reason, .. } = &**finding else {
-            panic!("{finding:?}")
-        };
-        let found = (reason.0.iter()).find(|clause| matches!(clause, Clause::DoNotUnfold { .. }));
-        found.expect("told").clone()
-    };
-    let wholes = |items: &[crate::matter::NamedItem]| -> Vec<String> {
-        (items.iter())
-            .map(|item| item.whole().expect("known").to_string())
-            .collect()
-    };
-    let c = check_beside(
-        &[
-            ("N", N),
-            (
-                "A",
-                "from N use ℕ, zero, suc\n\nunfoldable mutual\n  pub f : ℕ → ℕ\n  f zero = zero\n  f (suc m) = a m\n  pub a : ℕ → ℕ\n  a zero = zero\n  a (suc m) = f m\n",
-            ),
-            (
-                "B",
-                "from N use ℕ, zero, suc\n\nunfoldable mutual\n  pub f : ℕ → ℕ\n  f zero = zero\n  f (suc m) = a' m\n  pub a' : ℕ → ℕ\n  a' zero = zero\n  a' (suc m) = f m\n",
-            ),
-        ],
-        "from N use ℕ, zero, V2\n\nbad : V2 (A.f zero) (B.f zero) → V2 zero zero\nbad x = x\n",
-    );
-    let Clause::DoNotUnfold {
-        may_be_unfolded,
-        a_trial_unfolds,
-        barred,
-        ..
-    } = shut(&c)
-    else {
-        unreachable!()
-    };
-    // ("`f` and `a'`" comes before "`f` and `a`": an apostrophe sorts before a backtick)
-    let told: Vec<(Option<&str>, Vec<String>)> = (may_be_unfolded.iter())
-        .map(|one| (one.named.whole(), wholes(&one.block)))
-        .collect();
-    assert_eq!(
-        told,
-        [
-            (Some("B.f"), vec!["B.f".to_string(), "B.a'".to_string()]),
-            (Some("A.f"), vec!["A.f".to_string(), "A.a".to_string()]),
-        ]
-    );
-    // (what a trial run adds to the line, in the order in which the walk over the terms meets them)
-    assert_eq!(wholes(&a_trial_unfolds), ["B.f", "A.f"]);
-    assert!(barred.is_empty());
-    let plain = |names: &[&str]| -> String {
-        let each = (names.iter()).map(|n| format!("pub {n} : ℕ\n{n} = zero\n\n"));
-        format!("from N use ℕ, zero\n\n{}", each.collect::<String>())
-    };
-    let c = check_beside(
-        &[
-            ("N", N),
-            ("A", &plain(&["a", "a'"])),
-            ("B", &plain(&["b", "b'"])),
-        ],
-        "from N use ℕ, zero, V6\nfrom A use a, a'\nfrom B use b, b'\n\nbad : V6 a' a b b' zero zero → V6 zero zero zero zero zero zero\nbad x = x\n",
-    );
-    let Clause::DoNotUnfold {
-        may_be_unfolded,
-        a_trial_unfolds,
-        native,
-        laws,
-        barred,
-        ..
-    } = shut(&c)
-    else {
-        unreachable!()
-    };
-    assert!(may_be_unfolded.is_empty() && a_trial_unfolds.is_empty());
-    assert!(native.is_empty() && laws.is_none());
-    let told: Vec<(Option<&str>, Vec<String>)> = (barred.iter())
-        .map(|one| (one.module.whole(), wholes(&one.definitions)))
-        .collect();
-    assert_eq!(
-        told,
-        [
-            (Some("A"), vec!["A.a'".to_string(), "A.a".to_string()]),
-            (Some("B"), vec!["B.b'".to_string(), "B.b".to_string()]),
-        ]
-    );
-}
-
-/// Which laws a native operation that does not compute is to be rewritten by.
-#[test]
-fn the_laws_of_a_native_operation_go_by_the_operations() {
-    use crate::matter::reason::NativeLaws;
-    use crate::report::native_laws;
-    assert_eq!(
-        native_laws(["Prim.Native.Nat.◌+◌", "Prim.Native.Nat.div"]),
-        NativeLaws::UnaryClauses
-    );
-    assert_eq!(
-        native_laws(["Prim.Native.Nat.div", "Prim.Native.Text.length"]),
-        NativeLaws::OfTheNumbers
-    );
-    assert_eq!(
-        native_laws(["Prim.Native.Text.length"]),
-        NativeLaws::OfItsModule
-    );
-}
-
-/// A constructor's argument lets a call give the expected type: where that is another data type, no index is named.
-#[test]
-fn another_data_type_that_a_call_gives_late_is_told_as_two_types() {
-    let c = check(
-        "data Ty : Type 0 where\n  base : Ty\n\ndata List (A : Type 0) : Type 0 where\n  lcons : A → List A → List A\n\n\
-         data P : Ty → Type 0 where\n  p : P base\n\ndata Two (A B : Type 0) : Type 0 where\n  two : A → B → Two A B\n\n\
-         abbrev at : (A : Type 0) → A → Ty\nat A a = base\n\n\
-         fewer : Ty → List Ty → Ty\nfewer B G = (λ (x : _). at (search (Ty)) (lcons B x)) G\n\n\
-         more : Ty → List Ty → Ty\nmore B G = (λ (x : _). at (search (Two Ty Ty)) (lcons B x)) G\n\n\
-         indexed : Ty → List Ty → Ty\nindexed B G = (λ (x : _). at (search (P base)) (lcons B x)) G\n",
-    );
-    for (name, given) in [
-        ("fewer", "Ty"),
-        ("more", "Two Ty Ty"),
-        ("indexed", "P base"),
-    ] {
-        let e = &(c.decls.iter())
-            .find(|d| d.name == name)
-            .expect("declared")
-            .errors[0];
-        let code = e.message.matter().map(|matter| matter.code());
-        assert_eq!(code, Some("type-of-a-term"), "{}", e.words());
-        let both = format!("expected type `{given}`, but this has type `List Ty`");
-        assert!(e.words().contains(&both), "{}", e.words());
-    }
-}
-
-/// What the session says of a constructor's index and the expected type's is data too, as in the test below of two types.
-#[test]
-fn what_the_two_indices_compute_to_is_an_addition() {
-    use crate::matter::{Added, Compared, SideIs};
-    let c = check(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nabbrev one : ℕ\none = suc zero\n\nabbrev two : ℕ\ntwo = suc one\n\ndata P : ℕ → Type 0 where\n  p : P one\n\nt : P two\nt = p\n",
-    );
-    let t = (c.decls.iter()).find(|d| d.name == "t").expect("declared");
-    let message = &t.errors[0].message;
-    assert_eq!(
-        message.matter().map(|matter| matter.code()),
-        Some("index-of-a-constructor")
-    );
-    assert_eq!(message.since(), Since::Whole, "{}", t.errors[0].words());
-    let Some(Added::WhatTheyCompute {
-        compared: Compared::Indices,
-        one,
-        other,
-        ..
-    }) = message.added().last()
-    else {
-        panic!("{:?}: {}", message.added(), t.errors[0].words())
-    };
-    assert_eq!(
-        (&one.is, &other.is),
-        (&SideIs::OfTheConstructor, &SideIs::OfTheExpectedType)
-    );
-}
-
-/// What the session puts before a mismatch's sentence, on what the two types compute to, is data: the message stays whole, and the two normal forms are terms of the addition, which
-/// the refusal's own fields do not have.
-#[test]
-fn what_the_two_types_compute_to_is_an_addition() {
-    use crate::matter::{Added, Compared, SideIs, Told};
-    let c = check(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata P : ℕ → Type 0 where\n  p : (n : ℕ) → P n\n\nabbrev one : ℕ\none = suc zero\n\nabbrev two : ℕ\ntwo = suc one\n\nt : P one → P two\nt x = x\n",
-    );
-    let t = (c.decls.iter()).find(|d| d.name == "t").expect("declared");
-    let message = &t.errors[0].message;
-    assert_eq!(message.since(), Since::Whole, "{}", t.errors[0].words());
-    let Some(Added::WhatTheyCompute {
-        compared: Compared::Types,
-        one,
-        other,
-        told,
-    }) = message.added().last()
-    else {
-        panic!("{:?}: {}", message.added(), t.errors[0].words())
-    };
-    assert_eq!((&one.is, &other.is), (&SideIs::Expected, &SideIs::Found));
-    assert!(one.computed && other.computed);
-    let spelled = |term: &crate::matter::ShownTerm| -> String {
-        crate::message::antt_syntax::part(&term.part()).to_string()
-    };
-    assert_eq!(*told, Told::Whole);
-    assert_eq!(
-        (&*spelled(&one.term), &*spelled(&other.term)),
-        ("P 2", "P 1")
-    );
-    // (and as the report writes it: the two are among the error's terms)
-    let written = in_the_report(&t.errors[0]);
-    let added = written["matter"]["added"].as_array().expect("a list");
-    let last = added.last().expect("one");
-    assert_eq!(last["form"], "what-they-compute");
-    assert_eq!(last["compared"]["form"], "types");
-    assert!(last["one"]["term"]["term"].is_u64() && last["other"]["term"]["term"].is_u64());
-    assert!(written["matter"].get("since").is_none());
-    // (a side that holds something undetermined is not computed: it is told as it is quoted, and the datum says so)
-    let c = check(
-        "data 𝔹 : Type 0 where\n  true : 𝔹\n  false : 𝔹\n\nabbrev T : 𝔹 → Type 0\nT true = 𝔹\nT false = 𝔹 → 𝔹\n\naxiom any : {A : Type 0} → A → A\n\nx : T true\nx = any\n",
-    );
-    let x = (c.decls.iter()).find(|d| d.name == "x").expect("declared");
-    let Some(Added::WhatTheyCompute { one, other, .. }) = x.errors[0].message.added().last() else {
-        panic!("{:?}: {}", x.errors[0].message.added(), x.errors[0].words())
-    };
-    assert_eq!((one.computed, other.computed), (true, false));
-    assert_eq!(spelled(&one.term), "𝔹");
-    // (replayed, it follows an emptied clause)
-    let mut emptied = crate::message::Message::of(NotPositive::LeftOfAnArrow);
-    emptied.begin_as_printed(
-        format!("{} two: ", crate::report::AS_PRINTED),
-        String::new(),
-    );
-    emptied.begin_otherwise_as_printed(String::new());
-    (x.errors[0].message.added().last().expect("above")).apply(&mut emptied);
-    let nothing = crate::message::Part::AsPrinted(String::new());
-    assert_eq!(emptied.found()[0], nothing);
-    // (the other form, the one pair in which two long normal forms differ: `tests::unlike`)
-}
-
-/// What the session does afterward to a mismatch's hint on a definition that does not unfold is data too, and the message stays whole: a trial run with the definition unfolded is
-/// refused no more, so its line leads; or, computed, the two sides differ whatever unfolds, so the hint is taken out of the words, while the matter still has its clause.
-#[test]
-fn what_becomes_of_a_hint_on_unfolding_is_an_addition() {
-    use crate::matter::reason::Clause;
-    use crate::matter::{Added, WhyDropped};
-    const HEAD: &str = "data 𝔹 : Type 0 where\n  true : 𝔹\n  false : 𝔹\n\ndata ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nT : 𝔹 → Type 0\nT true = 𝔹\nT false = ℕ\n\nabbrev K : Type 0 → Type 0 → Type 0\nK a b = a\n\n";
-    let refusal = |rest: &str| {
-        let c = check(Box::leak(format!("{HEAD}{rest}").into_boxed_str()));
-        let x = (c.decls.iter()).find(|d| d.name == "x").expect("declared");
-        x.errors[0].clone()
-    };
-    let hinted = |e: &crate::elab::error::ElabError| {
-        let Some(Matter::TypeMismatch(finding)) = e.message.matter() else {
-            panic!("no matter: {}", e.words())
-        };
-        let Mismatch::OfATerm { reason, .. } = &**finding else {
-            panic!("{}", e.words())
-        };
-        (reason.0.iter()).any(|clause| matches!(clause, Clause::DoNotUnfold { .. }))
-    };
-    // (with `T` unfolded the declaration is admitted)
-    let e = refusal("x : ℕ → T false\nx n = n\n");
-    assert!(
-        hinted(&e) && e.words().contains("does not unfold here"),
-        "{}",
-        e.words()
-    );
-    let borne = (e.message.added().iter()).find_map(|added| match added {
-        Added::TheLineOfATrialThatPassed { line } => Some(line),
-        _ => None,
-    });
-    let [t] = borne.expect("noted").as_slice() else {
-        panic!("{:?}", e.message.added())
-    };
-    assert_eq!((t.spelled(), t.whole()), ("T", Some("scratch.T.T")));
-    assert_eq!(
-        e.message.since(),
-        Since::Whole,
-        "{:?}",
-        e.message.changed_by()
-    );
-    assert!(
-        (e.message.found().iter()).any(|part| matches!(part, crate::message::Part::ToDo(_))),
-        "{:?}",
-        e.message.found()
-    );
-    // (the type as it is quoted shows `T`; computed, the two are `𝔹 × 𝔹` and `ℕ × 𝔹`, and no line helps)
-    let e = refusal("x : ℕ × 𝔹 → K 𝔹 (T true) × 𝔹\nx n = n\n");
-    assert!(
-        hinted(&e) && !e.words().contains("does not unfold here"),
-        "{}",
-        e.words()
-    );
-    assert!(
-        (e.message.added().iter()).any(|added| matches!(
-            added,
-            Added::HintsOnUnfoldingDropped {
-                why: WhyDropped::NothingWaits
-            }
-        )),
-        "{:?}",
-        e.message.added()
-    );
-    assert_eq!(
-        e.message.since(),
-        Since::Whole,
-        "{:?}",
-        e.message.changed_by()
-    );
-    // (In the report the entry that takes the hint back is not what a long field crowds out of the key's budget: here the hint names 120 long names.)
-    let name = |k: usize| format!("d{k}{}", "x".repeat(150));
-    let sealed: String = (0..120)
-        .map(|k| format!("{0} : 𝔹\n{0} = true\n\n", name(k)))
-        .collect();
-    let all = (0..120).fold("𝔹".to_string(), |rest, k| {
-        format!("P {} × ({rest})", name(k))
-    });
-    let e = refusal(&format!(
-        "data P : 𝔹 → Type 0 where\n  mk : (b : 𝔹) → P b\n\n{sealed}x : ℕ × 𝔹 → K 𝔹 ({all}) × 𝔹\nx n = n\n"
-    ));
-    assert!(hinted(&e), "{}", e.words());
-    let written = in_the_report(&e);
-    assert_eq!(written["matter"]["cut"], true);
-    let added = written["matter"]["added"].as_array().into_iter().flatten();
-    assert!(
-        { added }.any(|entry| entry["form"] == "hints-on-unfolding-dropped"),
-        "{}",
-        written["matter"]["added"]
-    );
-}
-
-/// Two types that the message's cap cuts, and that part beyond it: the clause in front is made of the two printed further, and the entry holds those, which no word prints whole.
-#[test]
-fn where_two_long_types_part_further_on_is_an_addition() {
-    use crate::matter::Added;
-    let long = "l".repeat(200);
-    let nest = |inmost: &str| {
-        format!(
-            "{}{inmost}{}",
-            format!("({long} ").repeat(40),
-            ")".repeat(40)
-        )
-    };
-    let text = format!(
-        "data T : Type 0 where\n  a : T\n  b : T\n  {long} : T → T\n\ndata Q : T → Type 0 where\n  q : (x : T) → Q x\n\nt : Q {} → Q {}\nt x = x\n",
-        nest("a"),
-        nest("b")
-    );
-    let c = check(Box::leak(text.into_boxed_str()));
-    let t = (c.decls.iter()).find(|d| d.name == "t").expect("declared");
-    let message = &t.errors[0].message;
-    let Some(Added::WhereTheSidesDifferFurtherOn {
-        expected,
-        actual,
-        expected_further,
-        actual_further,
-    }) = message.added().first()
-    else {
-        panic!("{:?}", message.changed_by())
-    };
-    let spelled = |term: &crate::matter::ShownTerm| -> String {
-        crate::message::antt_syntax::part(&term.part()).to_string()
-    };
-    // (as they are quoted the two read alike; printed further they part, at `b` and `a`)
-    assert_eq!(spelled(expected), spelled(actual));
-    assert!(spelled(expected_further).len() > spelled(expected).len());
-    assert_ne!(spelled(expected_further), spelled(actual_further));
-    assert_eq!(message.since(), Since::Whole, "{:?}", message.changed_by());
-    // (spelled, so that the audit makes the message again of its matter and entries)
-    assert!(
-        t.errors[0].words().starts_with("as printed, "),
-        "{}",
-        t.errors[0].words()
-    );
-    // WHERE THE LONGER PRINTS SAY NOTHING, here for a name with a backtick further on, the clause is made of the two as they are quoted, the expected one first.
-    let nest = |inmost: &str| {
-        format!(
-            "{}{inmost}{}",
-            format!("({long} ").repeat(40),
-            ")".repeat(40)
-        )
-    };
-    let text = format!(
-        "data T : Type 0 where\n  a : T\n  b : T\n  «x`y» : T\n  {long} : T → T\n\ndata W : T → T → Type 0 where\n  w : (x y : T) → W x y\n\nt : W a {0} → W b {0}\nt x = x\n",
-        nest("«x`y»")
-    );
-    let c = check(Box::leak(text.into_boxed_str()));
-    let t = (c.decls.iter()).find(|d| d.name == "t").expect("declared");
-    let message = &t.errors[0].message;
-    assert!(
-        matches!(
-            message.added().first(),
-            Some(Added::WhereTheSidesDifferFurtherOn { .. })
-        ),
-        "{:?}",
-        message.changed_by()
-    );
-    // (both are long, so the pair at which conversion parts them leads)
-    assert_eq!(
-        message.since(),
-        Since::SaysMore,
-        "{:?}",
-        message.changed_by()
-    );
-    let said = t.errors[0].words();
-    // (which term stands at which label: the expected type has `b`, the text's has `a`. That the replay has them so too is held by the audit, since the error was spelled)
-    assert!(
-        said.contains("; as printed, ")
-            && said.contains("`b` (expected)")
-            && said.contains("`a` (found)"),
-        "{}",
-        preview_of(&said)
-    );
-}
-
-/// The first 400 bytes of a long sentence, for a failing assert.
-fn preview_of(said: &str) -> &str {
-    let mut end = said.len().min(400);
-    while !said.is_char_boundary(end) {
-        end -= 1;
-    }
-    &said[..end]
-}
-
-/// A refusal that is told anew, as antt's own fault, is a finding that HOLDS the old message, whole: its words stand in the new sentence, all else that it held is the new
-/// message's, and its own matter is there to be read. Told anew a second time, the innermost keeps its words alone: two levels and no more.
-#[test]
-fn a_refusal_told_anew_holds_the_old_message() {
-    use crate::matter::internal::Finding as Internal;
-    // (a mismatch with a hint that a trial bears out: so the old message has a matter, entries, and a part that leads the lines)
-    let c = check(
-        "data 𝔹 : Type 0 where\n  true : 𝔹\n  false : 𝔹\n\ndata ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\nT : 𝔹 → Type 0\nT true = 𝔹\nT false = ℕ\n\nx : ℕ → T false\nx n = n\n",
-    );
-    let x = (c.decls.iter()).find(|d| d.name == "x").expect("declared");
-    let old = x.errors[0].clone();
-    let (old_words, old_entries) = (old.words().into_owned(), old.message.added().len());
-    assert!(old_entries > 0, "{old_words}");
-    let anew = |e: crate::elab::error::ElabError| {
-        e.told_anew(|refusal| Internal::ImportedModuleStoppedOnAFaultOfAntt { refusal })
-    };
-    let told = anew(old.clone());
-    assert_eq!(told.kind, crate::elab::error::ElabErrorKind::Internal);
-    assert!(!told.reclassed());
-    assert_eq!(
-        (told.span, &told.related, &told.sides),
-        (old.span, &old.related, &old.sides)
-    );
-    // (spelled: so the audit makes the message again of its matter)
-    let said = told.words().into_owned();
-    assert_eq!(said, old_words);
-    assert_eq!(told.message.since(), Since::Whole);
-    assert_eq!(told.message.advice(), old.message.advice());
-    let held = |e: &crate::elab::error::ElabError| match e.message.matter() {
-        Some(Matter::Internal(finding)) => match &**finding {
-            Internal::ImportedModuleStoppedOnAFaultOfAntt { refusal } => refusal.clone(),
-            other => panic!("{other:?}"),
-        },
-        _ => panic!("no matter of Internal's"),
-    };
-    let inner = held(&told);
-    assert_eq!(*inner.message(), old.message);
-    assert_eq!(*inner.kind(), old.kind);
-    assert_eq!(
-        inner.message().matter().map(Matter::code),
-        Some("type-of-a-term")
-    );
-    assert_eq!(inner.message().added().len(), old_entries);
-    // (in the report: the old matter under the field, and its terms are among the error's own)
-    let written = in_the_report(&told);
-    let within = &written["matter"]["refusal"]["matter"];
-    assert_eq!(
-        written["matter"]["code"],
-        "imported-module-stopped-on-a-fault-of-antt"
-    );
-    assert_eq!(within["code"], "type-of-a-term");
-    assert_eq!(written["matter"]["refusal"]["kind"], "TypeMismatch");
-    assert!(
-        within["expected"]["term"].is_u64() && within["actual"]["term"].is_u64(),
-        "{within}"
-    );
-    assert!(
-        within["added"]
-            .as_array()
-            .is_some_and(|all| all.len() == old_entries),
-        "{within}"
-    );
-    // TWICE: what the second holds has a matter that holds a message, so it is held with its words alone
-    let twice = anew(told.clone());
-    assert!(twice.words().ends_with(&said), "{}", twice.words());
-    assert!(held(&twice).message().matter().is_none());
-    assert_eq!(
-        in_the_report(&twice)["matter"]["refusal"]["matter"],
-        serde_json::Value::Null
-    );
-}
-
-/// THE TWO SIDES SWAPPED IN THE DATA, while the sentence reads right: the audit of the error catches it, since the error has its own two sides.
-#[test]
-fn two_types_swapped_in_the_data_are_caught() {
-    let c = check(MISMATCH);
-    let x = (c.decls.iter()).find(|d| d.name == "x").expect("declared");
-    let good = x.errors[0].clone();
-    let Some(Matter::TypeMismatch(finding)) = good.message.matter() else {
-        panic!("no matter")
-    };
-    let Mismatch::OfATerm {
-        expected,
-        actual,
-        a_cube_and_lines,
-        reason,
-        quoted_so_far,
-    } = (**finding).clone()
-    else {
-        panic!("{finding:?}")
-    };
-    let mut swapped = good.clone();
-    swapped.message = crate::message::Message::of(Mismatch::OfATerm {
-        expected: actual,
-        actual: expected,
-        a_cube_and_lines,
-        reason,
-        quoted_so_far,
-    });
-    let caught = std::panic::catch_unwind(move || swapped.words().into_owned());
-    assert_eq!(caught.is_err(), crate::message::AUDITED);
-    let _ = good.words();
-}
-
-/// Two long types that differ in one argument: the clause in front is an addition that is data too, and the audit makes it again.
-#[test]
-fn the_clause_on_where_two_types_differ_is_an_addition_that_is_data() {
-    let c = check(
-        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata AFamilyOverTwoNaturalNumbersWithAVeryLongName : ℕ → ℕ → Type 0 where\n  mk : (n m : ℕ) → AFamilyOverTwoNaturalNumbersWithAVeryLongName n m\n\nabbrev takes : (n : ℕ) → AFamilyOverTwoNaturalNumbersWithAVeryLongName (suc (suc n)) (suc n) → ℕ\ntakes n p = zero\n\nabbrev only : (n : ℕ) → AFamilyOverTwoNaturalNumbersWithAVeryLongName (suc (suc n)) n → ℕ\nonly n p = takes n p\n",
-    );
-    let only = (c.decls.iter())
-        .find(|d| d.name == "only")
-        .expect("declared");
-    let e = &only.errors[0];
-    assert!(
-        e.words()
-            .starts_with("as printed, the two types differ only where"),
-        "{}",
-        e.words()
-    );
-    assert!(
-        matches!(e.message.matter(), Some(Matter::TypeMismatch(_))),
-        "{}",
-        e.words()
-    );
-    assert!(
-        matches!(
-            e.message.added(),
-            [crate::matter::Added::WhereTheSidesDiffer { .. }, ..]
-        ),
-        "{:?}",
-        e.message.added()
-    );
-    if crate::message::AUDITED && e.message.since() == Since::Whole {
-        use std::sync::atomic::Ordering::Relaxed;
-        let before = crate::message::LOOKS_WITH_AN_ADDITION.load(Relaxed);
-        let _ = e.words();
-        assert!(crate::message::LOOKS_WITH_AN_ADDITION.load(Relaxed) > before);
-    }
-}
-
-/// The other finding of the family, with its fields.
-#[test]
-fn what_is_headed_by_no_type_is_told_with_its_fields() {
-    let c = check("data T : Type 0 where\n  leaf : T\n  node : (T , T) → T\n");
-    let t = (c.decls.iter()).find(|d| d.name == "T").expect("declared");
-    let e = &t.errors[0];
-    let Some(Matter::NotASignature(finding)) = e.message.matter() else {
-        panic!("no matter: {}", e.words())
-    };
-    let crate::matter::not_a_signature::Finding::NotAFieldsForm { declared, written } = &**finding
-    else {
-        panic!("{finding:?}")
-    };
-    // (the author's tokens, joined anew on one line: `Elab::source_of`)
-    assert_eq!(written.text(), Some("(T, T)"));
-    assert_eq!(
         (
-            declared.0.len(),
-            declared.0[0].spelled(),
-            declared.0[0].whole()
+            &with("t : ℕ → ℕ\nt n = hcom 0 1 zero [ n ↦ _. zero ]"),
+            "n",
+            json!({ "code": "cofibration-variable-expected", "actual": "ℕ", "reason": [] }),
         ),
-        (1, "T", None)
+        (
+            &with("t : ℕ\nt = app (λ i. hcom 0 1 zero [ i = 0 ↦ _. zero ]) zero"),
+            "i = 0",
+            json!({ "code": "interval-variable-of-an-open-type", "waits_on": the_implicit_a_of("app") }),
+        ),
+        (
+            &with("t : Type 0\nt = app1 (λ φ. [ φ ] → ℕ) zero"),
+            "[ φ ]",
+            json!({ "code": "cofibration-variable-of-an-open-type", "waits_on": the_implicit_a_of("app1") }),
+        ),
+        // (while a later field's type is read, a recursive field is no variable of the kernel's context)
+        (
+            &format!(
+                "{NAT}data S : Type 0 where\n  base : S\n  c : (x : S) → ((i : 𝕀) → ℕ [ x = 0 ↦ zero ]) → S\n"
+            ),
+            "x = 0",
+            json!({ "code": "not-an-interval-variable" }),
+        ),
+        (
+            &format!(
+                "{NAT}data S : Type 0 where\n  base : S\n  c : (x : S) → ((i : 𝕀) → ℕ [ x ↦ zero ]) → S\n"
+            ),
+            "x",
+            json!({ "code": "not-a-cofibration-variable" }),
+        ),
+    ]);
+}
+
+/// An extension type's family and faces.
+#[test]
+fn an_extension_types_family_and_faces() {
+    let written = |face: &str| json!({ "face": face, "dimensions": [bare("i")], "family": { "form": "as-written", "text": "ℕ → ℕ" }, "body": "λ n. n" });
+    hold(&[
+        (
+            &with("T : Type 0\nT = (i : 𝕀) → 𝕀 [ ]"),
+            "𝕀",
+            json!({ "code": "family-of-an-extension-type-in-no-universe", "family_is": { "form": "interval" }, "only_lines": null }),
+        ),
+        (
+            &with("T : Type 0\nT = (i : 𝕀) → ((j : 𝕀) → ℕ) [ ]"),
+            "(j : 𝕀) → ℕ",
+            json!({ "code": "family-of-an-extension-type-in-no-universe", "family_is": { "form": "pretype" }, "only_lines": lines() }),
+        ),
+        (
+            &with("T : Type 0\nT = (i : 𝕀) → ℕ [ i = 0 ∧ i = 1 ↦ zero ]"),
+            "i = 0 ∧ i = 1",
+            json!({ "code": "dead-face-of-an-extension-type", "face": "i = 0 ∧ i = 1" }),
+        ),
+        (
+            &with("T : (φ : 𝔽) → Type 0\nT φ = (i : 𝕀) → (ℕ → ℕ) [ φ ↦ λ n. n ]"),
+            "φ",
+            json!({ "code": "face-mentions-a-cofibration-variable", "written": written("φ") }),
+        ),
+        (
+            &with("T : (k : 𝕀) → Type 0\nT k = (i : 𝕀) → (ℕ → ℕ) [ k = 0 ↦ λ n. n ]"),
+            "k = 0",
+            json!({ "code": "face-mentions-an-outer-dimension", "outer": bare("k"), "after_a_forall": false, "written": written("k = 0") }),
+        ),
+        (
+            &with(
+                "T : (k : 𝕀) → Type 0\nT k = (i : 𝕀) → (ℕ → ℕ) [ ∀ j. (j = 0 ∨ k = 0) ↦ λ n. n ]",
+            ),
+            "∀ j. (j = 0 ∨ k = 0)",
+            json!({ "code": "face-mentions-an-outer-dimension", "outer": bare("k"), "after_a_forall": true, "written": written("k = 0") }),
+        ),
+    ]);
+}
+
+/// A system that does not cover what it must.
+#[test]
+fn a_system_that_does_not_cover() {
+    hold(&[
+        (
+            &with("t : (i : 𝕀) → ℕ\nt i = [ i = 0 ↦ zero ]"),
+            "[ i = 0 ↦ zero ]",
+            json!({ "code": "faces-do-not-cover-the-context", "together": "i = 0" }),
+        ),
+        (
+            &with("t : (i : 𝕀) → [ i = 0 ] → ℕ\nt i = [ ]"),
+            "[ ]",
+            json!({ "code": "empty-system-at-a-partial-type", "needed": "i = 0" }),
+        ),
+        (
+            &with("t : (i j : 𝕀) → [ j = 0 ] → ℕ\nt i j = [ i = 0 ↦ zero ]"),
+            "[ i = 0 ↦ zero ]",
+            json!({ "code": "faces-do-not-cover-a-partial-type", "needed": "j = 0" }),
+        ),
+        (
+            &with("t : (i j k : 𝕀) → [ i = 0 ∨ j = 0 ∨ k = 0 ] → ℕ\nt i j k = [ i = 0 ↦ zero ]"),
+            "[ i = 0 ↦ zero ]",
+            json!({ "code": "faces-do-not-cover-branches-of-a-partial-type", "needed": "i = 0 ∨ (j = 0 ∨ k = 0)", "bare": ["j = 0", "k = 0"] }),
+        ),
+        (
+            &with("t : (i : 𝕀) → [ 0 = 0 ] → ℕ\nt i = [ i = 0 ↦ zero ]"),
+            "[ i = 0 ↦ zero ]",
+            json!({ "code": "faces-do-not-cover-where-one-must-be-defined", "needed": null }),
+        ),
+        (
+            &with("t : (i : 𝕀) → [ 0 = 0 ] → ℕ\nt i = [ ]"),
+            "[ ]",
+            json!({ "code": "empty-system-where-one-must-be-defined", "needed": null }),
+        ),
+    ]);
+}
+
+/// V types, `vin` and `vproj`.
+#[test]
+fn v_types_and_their_elements() {
+    hold(&[
+        (
+            &with("T : (e : ℕ) (j : 𝕀) → Type 0\nT e j = V j ℕ ((i : 𝕀) → ℕ) e"),
+            "(i : 𝕀) → ℕ",
+            json!({ "code": "b-of-a-v-type-in-no-universe", "b_is": { "form": "pretype" }, "only_lines": lines() }),
+        ),
+        (
+            &with("t : (e : Eqv ℕ ℕ) (j k : 𝕀) → V j ℕ ℕ e\nt e j k = vin k zero (e.0 zero)"),
+            "k",
+            json!({ "code": "vin-at-another-dimension", "written": "k", "of_the_type": "j" }),
+        ),
+        (
+            &with("t : (e : Eqv ℕ ℕ) (j k : 𝕀) → V j ℕ ℕ e → ℕ\nt e j k y = vproj k y e"),
+            "k",
+            json!({ "code": "vproj-at-another-dimension", "written": "k", "of_the_type": "j" }),
+        ),
+        (
+            &with("t : ℕ\nt = vin 0 zero zero"),
+            "vin 0 zero zero",
+            json!({ "code": "vin-at-no-v-type", "expected": "ℕ", "reason": [] }),
+        ),
+        (
+            &with("t : ℕ\nt = app (λ x. zero) (vin 0 zero zero)"),
+            "vin 0 zero zero",
+            json!({ "code": "vin-at-an-open-type", "undetermined": undetermined(the_implicit_a_of("app")) }),
+        ),
+        (
+            &with("t : (e : Eqv ℕ ℕ) → ℕ\nt e = vproj 0 zero e"),
+            "zero",
+            json!({ "code": "vproj-of-no-v-type", "actual": "ℕ", "reason": [] }),
+        ),
+        (
+            &with("t : ℕ\nt = app (λ v. vproj 0 v zero) _"),
+            "v",
+            json!({ "code": "vproj-of-an-open-type", "undetermined": undetermined(the_implicit_a_of("app")) }),
+        ),
+        (
+            &with("t : (e : Eqv ℕ ℕ) (j : 𝕀) → V j ℕ ℕ e\nt e j = vin j zero zero"),
+            "zero",
+            json!({ "code": "second-component-of-a-vin", "face": "j = 0", "want": "e.0 0", "got": "0", "reason": [] }),
+        ),
+        (
+            &with("t : (e f : Eqv ℕ ℕ) (j : 𝕀) → V j ℕ ℕ e → ℕ\nt e f j y = vproj j y f"),
+            "vproj j y f",
+            json!({ "code": "equivalence-of-a-vproj-is-another", "given": "f", "of_the_type": "e", "reason": [] }),
+        ),
+    ]);
+}
+
+/// Compositions and coercions: their lines, where they land, their tubes.
+#[test]
+fn compositions_and_coercions() {
+    hold(&[
+        (
+            &with("t : ((j : 𝕀) → ℕ) → (j : 𝕀) → ℕ\nt l = coe 0 1 (i. (j : 𝕀) → ℕ) l"),
+            "(j : 𝕀) → ℕ",
+            json!({ "code": "line-of-a-coe-in-no-universe", "line_is": { "form": "pretype" }, "only_lines": lines() }),
+        ),
+        (
+            &with("t : ((j : 𝕀) → ℕ) → (j : 𝕀) → ℕ\nt l = com 0 1 (i. (j : 𝕀) → ℕ) l [ ]"),
+            "(j : 𝕀) → ℕ",
+            json!({ "code": "line-of-a-com-in-no-universe", "line_is": { "form": "pretype" }, "only_lines": lines() }),
+        ),
+        (
+            &with("t : Bool\nt = com 0 1 (i. ℕ) zero [ ]"),
+            "com 0 1 (i. ℕ) zero [ ]",
+            json!({ "code": "com-lands-elsewhere", "actual": "ℕ", "expected": "Bool", "reason": [] }),
+        ),
+        (
+            &with("t : (i : 𝕀) → ℕ\nt = hcom 0 1 (λ i. zero) [ ]"),
+            "hcom 0 1 (λ i. zero) [ ]",
+            json!({ "code": "hcom-in-a-pretype", "expected": "𝕀 → ℕ", "only_lines": lines() }),
+        ),
+        (
+            &with("t : (i : 𝕀) → ℕ\nt i = hcom 0 1 zero [ i = 0 ↦ k. suc zero ]"),
+            "suc zero",
+            json!({ "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "1", "start": "k = 0", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with("t : (i : 𝕀) → ℕ\nt i = com 0 1 (_. ℕ) zero [ i = 0 ↦ _. suc zero ]"),
+            "suc zero",
+            json!({ "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "com" }, "face": "i = 0", "got": "1", "start": "0", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with(
+                "t : (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → ℕ\nt i j = [ i = 0 ↦ zero | j = 0 ↦ suc zero ]",
+            ),
+            "suc zero",
+            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "system" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "1", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with("T : Type 0\nT = (i j : 𝕀) → ℕ [ i = 0 ↦ zero | j = 0 ↦ suc zero ]"),
+            "suc zero",
+            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "extension-type" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "1", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+    ]);
+}
+
+/// A pair at a composite type.
+#[test]
+fn a_pair_at_a_composite_type() {
+    let t1 = "abbrev T1 : 𝕀 → Type 0\nT1 i = hcom 0 1 ℕ [ i = 0 ↦ _. ℕ ]\n\n";
+    hold(&[
+        (
+            &with(&format!(
+                "{t1}t : (i : 𝕀) → T1 i\nt i = (zero , zero , zero)"
+            )),
+            "(zero , zero , zero)",
+            json!({ "code": "tuple-at-a-composite-type", "components": 3 }),
+        ),
+        (
+            &with(&format!(
+                "{t1}t : (i : 𝕀) → T1 i\nt i = ([ i = 0 ↦ suc zero ] , zero)"
+            )),
+            "([ i = 0 ↦ suc zero ] , zero)",
+            json!({ "code": "cap-of-a-pair-at-a-composite-type", "face": "i = 0", "want": "1", "got": "0", "reason": [] }),
+        ),
+        // (the cap is stuck on a blank, so that whether it is each side coerced back waits, and the two sides are compared)
+        (
+            &with(
+                "abbrev pick3 : ℕ → ℕ → ℕ\npick3 zero m = m\npick3 (suc k) m = zero\n\n\
+                 abbrev T2 : 𝕀 → 𝕀 → Type 0\nT2 i j = hcom 0 1 ℕ [ i = 0 ↦ _. ℕ | j = 0 ↦ _. ℕ ]\n\n\
+                 abbrev kT : (i j : 𝕀) → T2 i j → (c : ℕ) → Path ℕ c zero → ℕ\nkT i j x c e = zero\n\n\
+                 t : (m : ℕ) → 𝕀 → 𝕀 → ℕ\nt m = λ i j. let c : ℕ = _ in kT i j ([ i = 0 ↦ suc m | j = 0 ↦ m ], pick3 c m) c (λ _. zero)",
+            ),
+            "([ i = 0 ↦ suc m | j = 0 ↦ m ], pick3 c m)",
+            json!({ "code": "sides-of-a-pair-at-a-composite-type-disagree", "face": "j = 0", "earlier": "i = 0", "got": "m", "want": "suc m", "reason": [] }),
+        ),
+    ]);
+}
+
+/// `fcoe` and `tcoe`.
+#[test]
+fn the_two_coercions_of_a_data_type() {
+    hold(&[
+        (
+            &with("t : (ℕ → ℕ) → ℕ → ℕ\nt f = fcoe 0 1 (z. ℕ → ℕ) f"),
+            "ℕ → ℕ",
+            json!({ "code": "line-of-an-fcoe-is-no-data-type", "line": "ℕ → ℕ", "reason": [] }),
+        ),
+        (
+            &with("t : ℕ\nt = fcoe 0 1 (z. ℕ) zero"),
+            "ℕ",
+            json!({ "code": "fcoe-at-a-data-type-without-indices", "data_type": admitted("ℕ") }),
+        ),
+        (
+            &with("t : ℕ\nt = fcoe 0 1 (z. _) zero"),
+            "_",
+            json!({ "code": "line-of-an-fcoe-is-open", "undetermined": undetermined(the_blank()) }),
+        ),
+        (
+            &with(
+                "t : (P : 𝕀 → Type 0) → Bx (P 0) zero → Bx (P 1) zero\nt P b = fcoe 0 1 (z. Bx (P z) zero) b",
+            ),
+            "Bx (P z) zero",
+            json!({ "code": "fcoe-varies-the-parameters", "data_type": admitted("Bx"), "actual": "Bx (P z) 0", "dimension": bare("z"), "expected": "Bx (P 0) 0", "reason": [] }),
+        ),
+        (
+            &with("t : (ℕ → ℕ) → ℕ → ℕ\nt f = tcoe 0 1 (z. ℕ) f"),
+            "f",
+            json!({ "code": "tcoe-of-no-data-type", "actual": "ℕ → ℕ", "reason": [] }),
+        ),
+        (
+            &with("t : ℕ\nt = tcoe 0 1 (z. ℕ) zero"),
+            "zero",
+            json!({ "code": "tcoe-at-a-data-type-without-indices", "data_type": admitted("ℕ") }),
+        ),
+        (
+            &with("t : ℕ\nt = app (λ x. tcoe 0 1 (z. Fam) x) _"),
+            "x",
+            json!({ "code": "tcoe-of-an-open-type", "undetermined": undetermined(the_implicit_a_of("app")) }),
+        ),
+        (
+            &with("t : Fam zero → Fam zero\nt v = tcoe 0 1 (z. ℕ) v"),
+            "ℕ",
+            json!({ "code": "line-of-a-tcoe-is-another", "data_type": admitted("Fam"), "line": "ℕ", "reason": [] }),
+        ),
+        (
+            &with(
+                "abbrev pick : {T : Type 1} → T → T\npick x = x\n\nt : Fam zero → Fam zero\nt v = tcoe 0 1 (z. pick _) v",
+            ),
+            "pick _",
+            json!({ "code": "line-of-a-tcoe-is-open", "data_type": admitted("Fam"), "undetermined": undetermined(json!({ "shown_as": "?1", "stands_for": { "a_part": false, "of": { "form": "blank" } }, "introduced_at": "_" })) }),
+        ),
+        (
+            &with(
+                "data Box (A : Type 0) : A → Type 0 where\n  box : (a : A) → Box A a\n\nt : (A : Type 0) (a : A) → Box A a → Box A a\nt A a x = tcoe 0 1 (i. Box _) x",
+            ),
+            "x",
+            json!({ "code": "tcoe-may-begin-elsewhere", "actual": "Box A a", "expected": "Box (?0 A a x 0) a", "reason": [{ "form": "what-is-shown", "shown": [{ "form": "blank", "shown_as": "?0", "at": "_" }], "decided": [] }] }),
+        ),
+        (
+            &with("t : (A B : Type 0) → Bx A zero → Bx B zero\nt A B b = tcoe 0 1 (z. Bx B) b"),
+            "b",
+            json!({ "code": "tcoe-begins-elsewhere", "actual": "Bx A 0", "expected": "Bx B 0", "reason": [] }),
+        ),
+    ]);
+}
+
+/// A type whose faces' agreement waits; and an `unfolding` line that names what was not admitted.
+#[test]
+fn what_waits_and_what_was_not_admitted() {
+    hold(&[
+        (
+            &with(
+                "abbrev dbl : ℕ → ℕ\ndbl zero = zero\ndbl (suc n) = suc (suc (dbl n))\n\nt : (F : ℕ → Type 0) (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → [ i = 0 ↦ 𝕀 → F zero | j = 0 ↦ 𝕀 → F (dbl _) ]\nt F i j = t F i j",
+            ),
+            "𝕀 → F (dbl _)",
+            json!({ "code": "agreement-of-faces-waits", "waits_for": undetermined(the_blank()) }),
+        ),
+        (
+            &with("bad : ℕ\nbad = true\n\nt : ℕ\nunfolding bad\nt = zero"),
+            "bad",
+            json!({ "code": "unfolding-of-what-was-not-admitted", "item": bare("bad") }),
+        ),
+    ]);
+}
+
+/// What the elaborator refuses ahead of the kernel has the kernel's own kind, the one that its variant names: in the error, and in the matter.
+#[test]
+fn the_kernels_very_kind_comes_back() {
+    use crate::elab::error::ElabErrorKind as EK;
+    use antt_terms::ErrorKind as K;
+    let rows = [
+        (
+            "T : Type 0\nT = (i : 𝕀) → ℕ [ i = 0 ∧ i = 1 ↦ zero ]",
+            K::ExtBoundaryScope,
+        ),
+        (
+            "T : (k : 𝕀) → Type 0\nT k = (i : 𝕀) → ℕ [ k = 0 ↦ zero ]",
+            K::ExtBoundaryScope,
+        ),
+        (
+            "T : (φ : 𝔽) → Type 0\nT φ = (i : 𝕀) → ℕ [ φ ↦ zero ]",
+            K::ExtBoundaryScope,
+        ),
+        (
+            "t : (i : 𝕀) → ℕ\nt i = [ i = 0 ↦ zero ]",
+            K::CofibrationNotEntailed,
+        ),
+        (
+            "t : (i : 𝕀) → [ i = 0 ] → ℕ\nt i = [ ]",
+            K::CofibrationNotEntailed,
+        ),
+        (
+            "t : (i j : 𝕀) → [ j = 0 ] → ℕ\nt i j = [ i = 0 ↦ zero ]",
+            K::CofibrationNotEntailed,
+        ),
+        (
+            "t : (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → ℕ\nt i j = [ i = 0 ↦ zero ]",
+            K::CofibrationNotEntailed,
+        ),
+        (
+            "t : (i : 𝕀) → [ 0 = 0 ] → ℕ\nt i = [ i = 0 ↦ zero ]",
+            K::CofibrationNotEntailed,
+        ),
+        (
+            "t : (i : 𝕀) → [ 0 = 0 ] → ℕ\nt i = [ ]",
+            K::CofibrationNotEntailed,
+        ),
+        (
+            "t : (e : Eqv ℕ ℕ) (j k : 𝕀) → V j ℕ ℕ e\nt e j k = vin k zero (e.0 zero)",
+            K::ExpectedVType,
+        ),
+        (
+            "t : (e : Eqv ℕ ℕ) (j k : 𝕀) → V j ℕ ℕ e → ℕ\nt e j k y = vproj k y e",
+            K::TypeMismatch,
+        ),
+        ("t : (i : 𝕀) → ℕ\nt = hcom 0 1 (λ i. zero) [ ]", K::NotKan),
+        // (the session's, of a definition that is derived for a `data` declaration)
+        (
+            "data E : Type 16777216 where\n  ez : E\n  es : E → E",
+            K::LevelTooLarge,
+        ),
+        // (the kernel's own refusal)
+        (
+            "data T : Type 0 where\n  c : Type 0 → T",
+            K::InvalidSignature,
+        ),
+    ];
+    // (Four more are found at a limit, which no text here meets at the default limits: `tests/matter_session.rs` holds their kind.)
+    let at_a_limit = 4;
+    let variants = crate::matter::kernel_rejected::Finding::VARIANTS.len() - at_a_limit;
+    assert_eq!(rows.len(), variants);
+    let mut codes = std::collections::BTreeSet::new();
+    for (text, kind) in rows {
+        let e = first_error(&with(text)).unwrap_or_else(|why| panic!("{why}: {text}"));
+        let matter = e
+            .message
+            .matter()
+            .unwrap_or_else(|| panic!("no matter: {text}"));
+        let kind = EK::KernelRejected(kind);
+        assert_eq!((&e.kind, &matter.kind()), (&kind, &kind), "{text}");
+        codes.insert(matter.code());
+    }
+    // (each variant of the home once)
+    assert_eq!(codes.len(), variants, "{codes:?}");
+}
+
+/// The kernel's own refusal, under whichever kind it has.
+#[test]
+fn the_kernels_own_refusal_is_data() {
+    use crate::elab::error::ElabError;
+    let refused = |kind: &str| {
+        json!({ "code": "refused-by-the-kernel", "whose": [],
+            "refused": { "kind": kind, "sentence": { "not_yet_data": "sentence-of-the-kernel" }, "shows": [], "limit": null } })
+    };
+    hold(&[
+        (
+            &with("data T : Type 0 where\n  c : Type 0 → T"),
+            "T",
+            refused("InvalidSignature"),
+        ),
+        (
+            &with(
+                "data T : Type 0 where\n  a : T\n  b : T\n  p : (i j : 𝕀) → T [ i = 0 ↦ a | j = 0 ↦ b ]",
+            ),
+            "a",
+            refused("BoundaryMismatch"),
+        ),
+    ]);
+    // (at a limit that whoever runs antt may raise, the message says so of itself, and is whole)
+    let mut stopped = antt_text::refusal::Refusal::new(antt_terms::ErrorKind::ResourceLimit, "NO");
+    stopped.limit = Some(antt_terms::store::Resource::Steps);
+    let e = ElabError::of_kernel(&stopped, crate::span::Span::default());
+    assert!(e.message.raising().eq([crate::message::RunLimit::Steps]));
+    assert_eq!(e.message.since(), crate::message::Since::Whole);
+}
+
+/// Two parts of one former that differ where both hold: each former; a face that the context gives already is left out; a text at `[φ ∨ ψ] → A`.
+#[test]
+fn parts_that_disagree() {
+    let p = "(p : Path ℕ zero (suc zero))";
+    hold(&[
+        (
+            &with(&format!(
+                "t : {p} (i j : 𝕀) → ℕ\nt p i j = hcom 0 1 zero [ i = 0 ↦ k. zero | j = 0 ↦ k. p k ]"
+            )),
+            "p k",
+            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "hcom" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "p k", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with(&format!(
+                "t : {p} (i j : 𝕀) → ℕ\nt p i j = com 0 1 (_. ℕ) zero [ i = 0 ↦ k. zero | j = 0 ↦ k. p k ]"
+            )),
+            "p k",
+            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "com" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "p k", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with("T : (i j : 𝕀) → Type 0\nT i j = ℕ [ i = 0 ↦ zero | j = 0 ↦ suc zero ]"),
+            "suc zero",
+            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "subtype" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "1", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with("t : (i : 𝕀) → ℕ\nt i = [ 0 = 0 ↦ zero | 0 = 0 ↦ suc zero ]"),
+            "suc zero",
+            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "system" }, "face": null, "earlier": null, "got": "1", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with(&format!(
+                "t : {p} (i : 𝕀) → [ i = 0 ] → ℕ\nt p i = [ i = 0 ↦ hcom 0 1 zero [ 0 = 0 ↦ k. zero | i = 0 ↦ k. p k ] ]"
+            )),
+            "p k",
+            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "hcom" }, "face": null, "earlier": null, "got": "p k", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with(
+                "t : (G : 𝕀 → 𝕀 → Type 0) (l1 : ℕ → (j : 𝕀) → G 0 j) (l2 : (i : 𝕀) → G i 0) (i j : 𝕀) → ℕ → ℕ\nt G l1 l2 i j x = let r : [ 0 = i ∨ 0 = j ] → G i j = search (l1 x j, l2 i) in zero",
+            ),
+            "search (l1 x j, l2 i)",
+            json!({ "code": "text-differs-between-alternatives", "waited": null, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "l2 0", "want": "l1 x 0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with(
+                "t : (G : 𝕀 → 𝕀 → Type 0) (l1 : (j : 𝕀) → G 0 j) (l2 : (i : 𝕀) → G i 0) (i j : 𝕀) (F : G i j → Type 0) → [ 0 = i ∨ 0 = j ] → F (search (l1 j, l2 i))\nt G l1 l2 i j F = ?",
+            ),
+            "[ 0 = i ∨ 0 = j ] → F (search (l1 j, l2 i))",
+            json!({ "code": "type-differs-under-the-faces", "one": "F (l1 j)", "other": "F (l2 i)" }),
+        ),
+        (
+            &with(
+                "t : (G : 𝕀 → 𝕀 → Type 0) (l1 : (j : 𝕀) → G 0 j) (l2 : (i : 𝕀) → G i 0) (i j : 𝕀) (F : G i j → Type 0) → [ 0 = i ∨ 0 = j ] → 𝕀 → F (search (l1 j, l2 i))\nt G l1 l2 i j F = ?",
+            ),
+            "[ 0 = i ∨ 0 = j ] → 𝕀 → F (search (l1 j, l2 i))",
+            json!({ "code": "type-differs-under-the-faces", "one": "𝕀 → F (l1 j)", "other": "𝕀 → F (l2 i)" }),
+        ),
+    ]);
+}
+
+/// The hypotheses that no pattern names, each shown as its call, and a metavariable that waits for another.
+#[test]
+fn hypotheses_without_a_name_and_what_waits_for_another() {
+    let waits = "abbrev G : ℕ → Type 1\nG zero = Type 0 → Type 0\nG (suc n) = Type 0\n\n";
+    hold(&[
+        (
+            &with(
+                "abbrev h3 : ℕ → ℕ → (i : 𝕀) → ℕ [ ]\nh3 zero m = λ i. zero\nh3 (suc n) m = λ i. let p : (ℕ → ℕ) → ℕ = λ k. h3 n (k m) i in let x : ℕ = p (λ z. z) in hcom 0 1 zero [ i = 0 ↦ _. x | i = 1 ↦ _. zero ]",
+            ),
+            "x",
+            json!({ "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "h3 n m 0", "start": "0", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        // (under a nearer binder of the function's spelling the call is shown by another name, and the refusal says which function that is)
+        (
+            &with(
+                "abbrev h3 : ℕ → (i : 𝕀) → ℕ [ ]\nh3 zero = λ i. zero\nh3 (suc n) = λ i. let x : ℕ = h3 n i in let h3 : ℕ = zero in hcom 0 1 zero [ i = 0 ↦ _. x | i = 1 ↦ _. zero ]",
+            ),
+            "x",
+            json!({
+                "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "h3' n 0", "start": "0", "want": "0", "unnamed": [],
+                "reason": [{ "form": "not-in-scope", "variables": [{ "form": "hidden-function", "function": bare("h3"), "shown_as": bare("h3'") }] }],
+            }),
+        ),
+        // (a plain call is shown as the call, and no hypothesis is listed)
+        (
+            &with(
+                "abbrev h3 : ℕ → (i : 𝕀) → ℕ [ ]\nh3 zero = λ i. zero\nh3 (suc n) = λ i. hcom 0 1 zero [ i = 0 ↦ _. h3 n i | i = 1 ↦ _. zero ]",
+            ),
+            "h3 n i",
+            json!({ "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "h3 n 0", "start": "0", "want": "0", "unnamed": [], "reason": [] }),
+        ),
+        (
+            &with(&format!(
+                "{waits}t : ℕ\nt = let m : ℕ = _ in let A : Type 0 = (let y : G m = ℕ in y) in let v : A = _ in vproj 0 v zero"
+            )),
+            "v",
+            json!({ "code": "vproj-of-an-open-type", "undetermined": waits_for_the_blank() }),
+        ),
+        (
+            &with(&format!(
+                "{waits}t : ℕ\nt = let m : ℕ = _ in let A : Type 0 = (let y : G m = ℕ in y) in let v : A = vin 0 zero zero in zero"
+            )),
+            "vin 0 zero zero",
+            json!({ "code": "vin-at-an-open-type", "undetermined": waits_for_the_blank() }),
+        ),
+    ]);
+    // (two hypotheses; later code adds to this message what the two sides compute to, and that is data: so it says no more than its matter and what is listed as added)
+    let text = with(
+        "data Tr : Type 0 where\n  lf : Tr\n  nd : Tr → Tr → Tr\n\nabbrev pl : ℕ → ℕ → ℕ\npl zero m = m\npl (suc n) m = suc (pl n m)\n\nabbrev h4 : Tr → ℕ → (i : 𝕀) → ℕ [ ]\nh4 lf m = λ i. zero\nh4 (nd a b) m = λ i. let p : (ℕ → ℕ) → ℕ = λ k. h4 a (k m) i in let q : (ℕ → ℕ) → ℕ = λ k. h4 b (k m) i in let x : ℕ = p (λ z. z) in let y : ℕ = q (λ z. z) in hcom 0 1 zero [ i = 0 ↦ _. pl x y | i = 1 ↦ _. zero ]",
     );
-    assert_eq!(
-        e.message.matter().expect("above").code(),
-        "field-not-of-the-form"
-    );
+    hold(&[(
+        &text,
+        "pl x y",
+        json!({
+            "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "pl (h4 a m 0) (h4 b m 0)", "start": "0", "want": "0",
+            "unnamed": [], "reason": [],
+            "added": [{
+                "form": "what-they-compute", "compared": { "form": "values" }, "told": { "form": "whole" },
+                "one": { "is": { "form": "this-part-of", "former": { "form": "hcom" } }, "term": "pl (h4 a m 0) (h4 b m 0)", "computed": true },
+                "other": { "is": { "form": "the-cap" }, "term": "0", "computed": true },
+            }],
+        }),
+    )]);
+}
+
+/// What two parts that disagree compute to, told after the task: which side is which is data too (`matter::SideIs`). Each side is quoted as a call of an `abbrev`, so that it computes to
+/// something other than it is quoted as.
+#[test]
+fn which_part_each_computed_side_is() {
+    let ab = |text: &str| with(&format!("abbrev ab : ℕ → ℕ\nab n = suc n\n\n{text}"));
+    let computed = |is: Value, term: &str| json!({ "is": is, "term": term, "computed": true });
+    let added = |one: Value, other: Value| json!([{ "form": "what-they-compute", "compared": { "form": "values" }, "one": computed(one, "2"), "other": computed(other, "1"), "told": { "form": "whole" } }]);
+    hold(&[
+        (
+            &ab("t : (i : 𝕀) → ℕ\nt i = hcom 0 1 (ab zero) [ i = 0 ↦ j. ab (suc zero) ]"),
+            "ab (suc…",
+            json!({
+                "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "ab 1", "start": "j = 0", "want": "ab 0", "unnamed": [], "reason": [],
+                "added": added(json!({ "form": "this-part-of", "former": { "form": "hcom" } }), json!({ "form": "the-cap" })),
+            }),
+        ),
+        (
+            &ab("T : (i k : 𝕀) → Type 0\nT i k = ℕ [ i = 0 ↦ ab zero | k = 0 ↦ ab (suc zero) ]"),
+            "ab (suc…",
+            json!({
+                "code": "parts-disagree", "waited": null, "former": { "form": "subtype" }, "face": "k = 0 ∧ i = 0", "earlier": "i = 0", "got": "ab 1", "want": "ab 0", "unnamed": [], "reason": [],
+                "added": added(
+                    json!({ "form": "this-part-of", "former": { "form": "subtype" } }),
+                    json!({ "form": "earlier-part-of", "former": { "form": "subtype" } }),
+                ),
+            }),
+        ),
+    ]);
 }

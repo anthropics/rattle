@@ -1,11 +1,19 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! In plain Rattle, the bounds say what may be dropped.
 
-program_test(
-    name = "binders",
-    # It has forms that proofs don't support yet.
-    proved = False,
-    deps = ["//library/std"],
-)
+#![dialect(Rattle)]
+
+pub fn count<T>(list: &T) -> usize
+where
+    for<'a> &'a T: IntoIterator,
+    for<'a> <&'a T as IntoIterator>::Item: Drop,
+    for<'a> <&'a T as IntoIterator>::IntoIter: Drop,
+{
+    let mut count: usize = 0;
+    for _ in list {
+        count = count.wrapping_add(1);
+    }
+    count
+}

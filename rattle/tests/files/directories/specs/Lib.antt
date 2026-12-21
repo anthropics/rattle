@@ -1,27 +1,37 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- It makes, opens and removes only "made". It lists and closes only what it has opened.
+//! Makes the directory `made`, lists it and removes it, under a claim. Its status is how many entries it saw.
 
-from Prim.Native.Nat use ℕ
-pub from Rattle.std.specs.System.Files use Kept
-from Rattle.std.specs.System.Fs.Clauses use IsClose, IsOpen
-from Rattle.std.specs.System.Fs.Control use IsListing
-from Rattle.std.specs.System.Fs.Paths use IsDirCreation, IsDirRemoval
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Io.Sessions use Log, no_calls, then_call
-from std.List use List, [], ◌∷◌
+use std::fs::File;
+use std::fs::logged::{Logged, Names};
+use std::io;
 
-abbrev pub made : List ℕ
-made = [ 109, 97, 100, 101, 0 ]
+fn count(entries: &[u8]) -> u8 {
+    let mut count = 0u8;
+    for _name in Names::new(entries) {
+        count = count.saturating_add(1);
+    }
+    count
+}
 
-pub data IsExpected (call : Exchange) : Type 0 where
-  makes : IsDirCreation made call → IsExpected call
-  opens : IsOpen made call → IsExpected call
-  lists : (descriptor size : ℕ) → IsListing descriptor size call → IsExpected call
-  closes : (descriptor : ℕ) → IsClose descriptor call → IsExpected call
-  removes : IsDirRemoval made call → IsExpected call
+fn visit() -> io::Result<u8>
+    always io { specs.Kept specs.AllExpected io.log }
+{
+    File::create_dir("made")?;
+    let mut directory = File::open("made")?;
+    let mut entries = [0; 256];
+    let size = Logged::read_entries(&mut directory, &mut entries)?;
+    directory.close()?;
+    File::remove_dir("made")?;
+    Ok(count(entries.get(..size).unwrap_or(&[])))
+}
 
-abbrev pub AllExpected : Log → Type 0
-AllExpected no_calls = Unit {0}
-AllExpected (then_call earlier _ call) = AllExpected earlier × IsExpected call
+fn main() -> u8
+    always io { specs.Kept specs.AllExpected io.log }
+{
+    match visit() {
+        Ok(count) => count,
+        Err(_) => 255,
+    }
+}

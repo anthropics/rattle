@@ -1,12 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `descriptions/src/Generics/GenericMethod.antt`.
+-- What proofs need about `descriptions/src/Generics/Promise.antt`.
+from RattleOwnership.Model use Model, pair
 
-mod GenericMethod {𝓁} where
-from RattleDenotation.Operations use Builtin
-from RattleDescriptions.Calls use Wanted
-from std.Bool use Bool, false
-
-abbrev pub partially : (may : Builtin → Bool) → Wanted
-partially may = record { is_total = false; may = may }
+abbrev pub mark_with : (borrowing taking dropping : Model) → Model
+mark_with borrowing taking dropping = pair borrowing (pair taking dropping)

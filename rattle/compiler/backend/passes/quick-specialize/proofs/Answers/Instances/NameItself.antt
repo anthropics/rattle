@@ -2,31 +2,36 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod NameItself {𝓁} ⦃this_target : ThisTarget⦄ where
+mod TakeWaiting {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.specializer.crate.needs {𝓁} as goal
-from Rattle.specializer.specs.Lemmas.Naming use function_has_item, function_is_term, has_own_name
-from Rattle.specializer.specs.Lemmas.Terms.Lists use found, or_is
-from Rattle.specializer.specs.Lemmas.Terms.Recorded use was_recorded
+from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
+from Rattle.specializer.specs.Lemmas.Lists use each_popped
 
-pub instances-name_itself-look-function-requires :
-    goal.instances-name_itself-look-function-requires-goal
-instances-name_itself-look-function-requires known =
-    let (_, _, callee, recorded) = known.requires in
-    let calls = (was_recorded known.args.terms.now known.args.term recorded).1 in
-    function_is_term known.args.terms.now known.unwrapped.result
-      (known.unwrapped.ensures.value callee calls)
+pub instances-take_waiting-invariant_of-g : goal.instances-take_waiting-invariant_of-g-goal
+instances-take_waiting-invariant_of-g known = record {
+  planned = grind_qf;
+  has_targets = grind_qf;
+  targeted = grind_qf;
+  joined = grind_qf;
+  visited = grind_qf;
+  queued =
+      (each_popped _ _ known.ranges.g-invariant.queued _ known.pop.result
+        known.pop.ensures.value).1;
+  opened = grind_qf;
+  buying = grind_qf;
+  has_bought = grind_qf;
+  spanned = grind_qf;
+  has_names = grind_qf;
+  has_owners = grind_qf;
+  has_links = grind_qf;
+  linked = grind_qf;
+  surveyed = grind_qf;
+}
 
-pub instances-name_itself-item-requires : goal.instances-name_itself-item-requires-goal
-instances-name_itself-item-requires known =
-    let (_, table, callee, recorded) = known.requires in
-    let calls = (was_recorded known.args.terms.now known.args.term recorded).1 in
-    function_has_item known.args.terms.now known.unwrapped.result _ table
-      known.look-function.ensures.value (known.unwrapped.ensures.value callee calls)
-
-pub instances-name_itself-returns : goal.instances-name_itself-returns-goal
-instances-name_itself-returns known = λ _ callee table calls.
-    let items = known.args.terms.now.items in
-    rw (← or_is items _ 0 (found items _ known.item.ensures.value)) (
-      has_own_name known.args.terms.now known.unwrapped.result _ 0 table
-        known.look-function.ensures.value (known.unwrapped.ensures.value callee calls))
+pub instances-take_waiting-returns-clause-is_record :
+    goal.instances-take_waiting-returns-clause-is_record-goal
+instances-take_waiting-returns-clause-is_record known =
+    rw (ended_at known.args.g known.end-g) (
+      (each_popped _ _ known.ranges.g-invariant.queued _ known.pop.result
+        known.pop.ensures.value).0)

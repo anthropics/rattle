@@ -1,436 +1,124 @@
-# Native extensions: the contract, and how to write one
+# AnTT: the overview
 
-*For whoever reads or writes a native extension for AnTT. After a claim, "(run)" says that a run showed it, "(read)" that it was read in the code, "(argued)" that it rests on an argument alone. A run that a test repeats names the test.*
+The long form of `README.md`. Paths are from AnTT's folder.
 
-**Where this stands.** An extension which breaks its duty costs transitivity and subject reduction. Enabled extensions are trusted. With an honest extension both laws follow from its duty, by argument; the duty is sampled and not proved. So the kernel gets no rule against an extension that breaks the contract; the contract stands here, in one place; AnTT warns of the breaches that it can see.
+Research preview. Not maintained and not accepting contributions.
 
-**Which kernel.** The main kernel (`kernels/judge`) and the proved one have their own code for `nat`, `char` and `string`. The main one owes the duties below and is trusted to keep them; the proved one checks the laws of each operation where it is bound. They and the elaborator know no other literals, so a session with another extension that has literals is refused. "The kernel" on this page is the old one, which is not published: the checks at each payload and call that duties 3 and 9 name are its alone, and the toy of section 6 runs under it alone.
+Copyright 2026 Anthropic PBC
 
-## 1. What an extension is
+AnTT is a proof assistant for predicative Cartesian cubical type theory: cooltt's cofibrations and extension types, V types, and Cavallo and Harper's indexed higher inductive types, under a small Agda with Rust's modules and tactics as terms.
+It is written in Rust for work on verification, with agents as its users.
+Unlike Cubical Agda it has a separate kernel, with eliminators alone and no metavariables, which checks every term that the elaborator and the tactics write.
+It has two implementations of that kernel, both **only days old**. The main one (`kernels/judge`) gives the verdicts of `antt check`. The proved one (`kernels/proved`) rechecks finished files in `antt-core`; it is slower on long computations, and a theorem in Lean, which is not published, says that it accepts no proof of ⊥ that rests on no axiom and nothing on trust (below). The old kernel, which decided until December, is not published; `crates/antt-terms` holds a session's terms and tables.
+The core of the elaborator and the tactics are **as new as the main kernel**: they were rewritten for speed, and the code that they replace is gone.
+Conversion is typed. Tests, not a proof, hold the kernels to their laws: conversion is an equivalence relation and stable under substitution, and computing keeps types. Most of those tests are not published.
+Rattle, a systems language with contracts, checks all its proofs with AnTT. The figures on Rattle here come from an earlier, unpublished version, whose logic of 52,000 declarations checked with an empty cache in under a minute at eight jobs, under the old kernel.
+This page holds for the copy that it stands in. To build it: `cargo build --release -p antt -p antt-core`, which makes both programs in the folder `target`; the last section has more. The record of attacks, row by row, is [`docs/soundness-record.md`](soundness-record.md).
 
-A native extension gives ONE data type, with no parameters or indices, a fast representation. It has two halves, which ship together.
+## What AnTT has
 
-- **The module**, a text in AnTT's surface language named `Prim.Native.<Name>`. It declares the data type by its constructors and defines each operation by clauses. It may have child modules, for lemmas (section 7, step 2). The kernel checks it like a user's file. It says what everything MEANS.
-- **The Rust**, a value that implements the two traits of `crates/antt-terms/src/native.rs`. It says how a closed value of the type is held as bytes. And it computes some of the module's definitions, the *operations*, on such values.
-
-Where an operation is applied to such values, the kernel calls the Rust and takes its answer. **It never compares that answer with the module's definition.** That is the trust.
-
-**The contract in one sentence: for each operation, the module's definition, with that definition unfolded and nothing else, computes at every literal to the answer that the Rust gives.**
-
-The words that the duties use:
-- *Literal, payload.* A closed constructor term of the type is held as a *literal*: a byte string, its *payload*, in an encoding that the extension chooses. The kernel opens a literal again wherever a rule needs a constructor.
-- *Abstract* is what a definition is unless it is marked. Its clauses are shut to everything else, the rest of its own file too. A declaration that needs them says `unfolding f` under its signature, and only `f`'s own module and the modules below it may say so. *`abbrev`:* a definition so marked unfolds everywhere. *`unfoldable`:* any module that can name a definition so marked may say `unfolding` (`primer-language.md`, §4.11).
-- *Session:* one run of AnTT, from its built-in modules to the last check. *Bound:* when a session with the extension on starts, it checks the module and its children, and THEN ties the data type and each operation's name to the Rust. Only from then on does the kernel take the Rust's answers.
-- `f` is an operation, and `u` its definition as the kernel holds it.
-
-## 2. The contract
-
-Each duty is a sentence that can be kept or broken. After it: what AnTT does about it, and what a breach costs.
-
-1. **Every method is a pure function of its arguments: the same answer on every thread and in every run.** Trusted. A verdict, a step count or a cached file could otherwise differ between runs (argued).
-2. **Each value has exactly one canonical payload, and to peel any payload all the way ends in a finite constructor term.** Trusted: the kernel compares literals by their bytes. Two payloads for one value cost transitivity. An endless one is a new element of the type, and costs consistency (argued).
-3. **`peel` and `construct` undo each other, stay within `shape` and give canonical payloads, at every constructor and all canonical fields.** Checked on each payload that the kernel meets, in every build, by a panic (read). So a machine word will not do for a type with no largest value.
-4. **`parse` gives canonical payloads only, and `parse(print(b))` is `Some(b)`.** The first half is checked: a written literal that `is_canonical` refuses is refused (`InvalidLiteral`, read). The second is trusted: if it is broken, printed text does not read back.
-5. **At every canonical payload each proof field's type computes, in every file, to a record type with no fields.** So `is_canonical` and the module's predicate are one set. The old kernel checks it where a literal is opened, by a panic; until then the literal is believed, and a verdict can rest on it. The main kernel asserts it of each character that a checked term writes or folds, once a task, and of U+0000 when `char` is bound; literals of items on trust are believed (read).
-6. **The value: where `f` alone is unfolded, `u` at any literals computes to what `reduce` answers.** Trusted. It cannot be checked in general: to check that the native sum is the clauses' sum is to run the clauses. Another value costs consistency (run: section 3).
-7. **Never stuck: `u` computes through no axiom or hole, and through no abstract definition that `f` does not unfold. Another bound operation is allowed: at literals it answers.** It is a part of duty 6, since a stuck term is no value. Warned of (section 4). The cost: section 3.
-8. **Shut outside its module and the module's children: `f` is abstract, not `abbrev`, and neither `f` nor a definition that unfolds `f` is `unfoldable`.** Warned of. A breach of this alone costs nothing (run for `nat`'s sum; argued beyond). With a breach of duty 7 it brings that breach's cost into users' files (run: section 3).
-9. **`reduce` answers at all canonical payloads with a value of the result type, and counts an enumeration's constructors in the module's order.** That the answer is of the type is checked at each call, by a panic (read). The order is trusted: it is a case of duty 6.
-10. **`cost` depends on the arguments alone, and is in proportion to the work that `reduce` will do.** Trusted. It is charged before `reduce` runs, and nothing else bounds the time that a call takes (read).
-11. *Of whoever binds:* **the Rust is bound to the module that it was written for.** AnTT's own sessions bind by name, and a registry refuses an extension that names something outside the module that ships with it. A Rust host that calls the kernel's two binding functions itself answers for it: the kernel tests names, types and shapes, and bound to another body an honest extension gives a closed element of an empty type (read: the head of `ScalarLiterals`).
-
-## 3. What a breach of duties 6 to 8 costs
-
-There are two equations for `f`. `f ≡ u` holds where `f` is unfolded. `f 2 3 ≡ 5`, the Rust's answer, holds everywhere once `f` is bound. Inside the module and its children only the first holds, because they are checked before `f` is bound. Outside only the second does, because no surface text there may unfold `f`. Where both hold, `f 2 3` has two ways to compute, and only duty 6 says that they agree.
-
-| | what is lost | where it shows |
+| | | see |
 |---|---|---|
-| a WRONG value (duty 6) | consistency: a closed proof of `⊥` is admitted (run) | in any file, with nothing unfolded |
-| a STUCK definition (duty 7) | congruence, transitivity, subject reduction, and the rule that a term of type `A` has every type equal to `A` (run); not consistency, if `u` is right with everything unfolded (argued) | only where both equations hold |
-| open outside the module (duty 8) | nothing (run for `nat`'s sum; argued beyond) | |
-| stuck AND open outside | the same as for stuck (run) | in users' files |
+| Theory | Π (`λ`), n-ary records with η, η at an empty type, prenex levels (`Type ℓ`), paths and extension types over `𝕀` and `𝔽` (`∀ ∧ ∨`), `coe`, `hcom`, `com` (at data `fcoe`, `tcoe`; in the universe `cap`), univalence that computes, `Id` with exact `J` | `docs/kernel/theory.md` |
+| Data | `data`: indexed, `mutual` and higher inductive, so quotients and truncations; `record`, with update, `as` and `open` | primer §4.4, §4.5 |
+| Matches | dependent, deep and overlapping clauses, record patterns with `..`, list literals (`[ a, b ]`), `pattern abbrev`, `elim`, structural recursion, `where`, `let … in`, `do` | primer §4.1, §4.5, §4.6 |
+| Inference | Miller patterns, by design no guess outside a tactic's call; lower bounds on levels, `{ℓ (h ≥ ℓ + 1)}`; type classes as instance arguments `⦃x : A⦄`, `instance` and named sets of them (`instances`); holes that print their goals | primer §2, §4.2, §4.3 |
+| Unfolding | abstract by default: `unfolding` (also of a named list), `unfold … in`, `abbrev`, `unfoldable` | primer §4.11 |
+| Classical logic | `axiom`s that a project accepts by name; excluded middle for propositions and choice for sets are built-in ones | primer §1, §4.8 |
+| Modules | `use`, `from`, `mod`, `pub`, `package`, named blocks (`mod X Γ where`), sections (`mod _`; `module` is an old spelling), applied modules (`use M t`, `use M ..`), mounted libraries, mixfix operators (`infix`, `infixl`, `infixr`) | primer §4.7, §4.8 |
+| Tactics | rewriting (`rw`, `rw⁻¹`, `simp` with a `ruleset`, `grw` by relations), `search`, `assumption`, congruence closure (`cc`), linear arithmetic (`omega`), `grind` and `grind_qf` for equations, cases and arithmetic at once, `hlevel`, `reify` (expressions for a verified solver), `first_of`; `only` keeps a search to its list | `docs/primer-tactics.md` |
+| Native values | big naturals, characters and strings, if a project switches them on | `docs/native-extensions.md` |
+| Commands | `check`, `report` (JSON), `print`, `nf`, `type`, `info`, `tokens`, `fmt`, `lsp`, `interface` (for a build in steps); a second program, `antt-core`, checks finished files again with no elaborator | `docs/tooling.md`, `docs/core-checker.md` |
+| Scale | a cache by declaration with early cut-off; modules and proofs as tasks on a pool of threads (`-j`); limits on steps and memory, which as a rule end with exit status 3 (a tactic that passes its own count, or lacks an instance that met a limit, refuses with 1) | `docs/packaging.md`, `docs/parallelism.md` |
+| Speed | preliminary figures: on the synthetic benchmarks ported from smalltt (most of them) at or ahead of Lean and Agda, five to six times ahead of smalltt on evaluation and up to about 4.5 times behind it on elaboration; no machine words, arrays or machine code; the main kernel runs long computations as bytecode | `bench/README.md` |
+| Embedding | a builder of terms; plug-ins that supply modules, syntax and tactics; errors as data; an export for outside checkers (the programs here import nothing from Lean) | `crates/antt-elab/src/plugin.rs` |
+| Libraries | `lib`, the standard library, after Lean's core, with the Dedekind reals and analysis over them, and ports of parts of Agda's cubical library, mathlib and an Iris-style separation logic: some <!--library-lines-->146,871<!----> lines; the folder `mathlib` has a translation of nearly all of Mathlib, on classical axioms | `lib/README.md`, `port/` |
 
-So a stuck definition costs all three of the laws that AnTT holds equality to (`kernel/sealed.md`, "The three laws"): an equivalence relation, subject reduction, stability under conversion. In surface text either breach alone costs nothing (run for `nat`'s sum; argued beyond), and the two together cost these. Through the kernel's Rust API, or in an input of `antt-core`, a stuck definition alone costs them: after the binding either can bring an item that assumes what `unfolding f` assumes. The kernel has no rule against that. Appendix A has each run.
+**Absent by design:** `Prop` and irrelevance (but any two elements of a data type with no index and no constructor in its block, such as `⊥`, are equal by definition, and so are two proofs of `¬ A`), K and UIP, cumulativity, connections and reversal, coercions, tactic scripts, macros and reflection, `with`, copatterns, `deriving` (`hlevel` does its work).
+**Absent:** inductive-inductive and inductive-recursive types; tactics written in AnTT; support for native extensions of a host's own (the interface is there, on trust).
+**Absent, with a way round:** nested types (a mutual copy, or a fixed point from the library), coinduction (M-types, `std.M`), general recursion (well-founded, or fuel), `ring` and `linarith` as tactics (they are solvers written in AnTT, in `lib/solver`), an import from Lean (port by hand, or use the separate translator of proof terms that comes with the Mathlib and GRH demo).
+Univalence does not make AnTT accept what is false of sets: numbers, lists and their like are provably sets.
 
-## 4. What AnTT checks, what it warns of, what it trusts
+## What a verdict rests on
 
-**Checked when the session starts:** the shapes of the data type and of each operation's type, and more: Appendix B. **Checked on each payload and answer that the kernel meets:** duties 3 and 9, the first half of 4, and 5 where a literal is opened. **Trusted:** duties 1, 2, 6, 10 and 11, the second half of 4, and in 9 the order of an enumeration's constructors. The kernel sees no breach of a trusted duty, and no report shows one.
+"Trusted" and "on trust" mean assumed and unproved, wherever they stand below.
+Code lines, without comments and tests, counted on <!--counted-->2026-12-16<!----> by `tools/front-page/counts.py`.
 
-**The warning** (`crates/antt-elab/src/session/native_walk.rs`). When a session has bound an extension, ours or anyone's, it walks the kernel's table from each operation's entry, through all that each item MENTIONS: definitions with their types, data and record declarations. It warns, with the chain of names by which it came there, of
-- a definition with no body (its kind, in a report: `Assumed`);
-- an abstract definition that the operation does not unfold (`Abstract`);
-- a bare *symbol* that does not hold where the operation is unfolded (`Symbol`; a symbol is what an `unfolding` line assumes; only a host that builds kernel terms can write one bare);
-- an operation that is not abstract (`NotAbstract`), or that text outside the module and its children can unfold (`OpenedOutside`).
-
-The last is our addition to what they asked for. An operation that is not abstract is walked too, with nothing unfolded.
-
-It refuses nothing: the session starts, no verdict, exit status or hash moves, and `trust.clean` is what it was.
-
-**Where it is said.**
-- `antt check`, of a file or of a folder, prints each warning once, in every run that opens a session: as `antt: warning: …`, on standard output, after all that it says of the files there. (The summary follows on standard error.)
-- `antt report` has them as data in `trust.native_warnings`. The list is there wherever `trust.native_extensions` names an extension, and is empty where nothing is warned of. An entry has `kind`, `extension`, `operation`, `through` (the chain) and `message` (the words). The kinds `Assumed`, `Abstract` and `Symbol` also have `met`: what the definition reaches. `OpenedOutside` has `by`: the definitions that an `unfolding` line outside the module can name. `NotAbstract` has neither. Each name is the kernel's whole name.
-- A Rust host reads `Table::native_warnings` from the table of a `Checked` or a `LibraryChecked`. `report::native_warning_text` makes the words, and `report::native_warnings_json` the report's list.
-- `antt nf`, `type`, `info`, `print` and `tokens`, and the editor, do not say it (run, but for the editor).
-- A run that opens no session binds nothing and walks nothing, so it says nothing, whatever the flag names (run): a file that does not parse, or that is no module of a library; a project whose libraries are all missing or empty, or whose first cannot be listed; a core text (`.core.antt`). Silence from such a run says nothing about the extension.
-
-No test shows a warning as the `antt` command prints it: the command holds only the extensions that ship, and they draw none. It was run once, on a build whose `Nat.antt` sent the sum through an abstract `hidden` and marked the sum `unfoldable`. Twelve checks, of a file and of a folder, at `-j 1` and `-j 4`, with the cache cold, warm and off, each printed the two warnings once, as the last lines on standard output. The reports of the file and of the folder listed the two. With the extension off nothing was printed, and the report had no such key. Another 40 roads that print were run, with three extensions broken at once: refusals, holes, a step limit met, a check that starts over. None printed a warning twice, out of place or on standard error.
-
-One, as its words are made (run: a test pins them), for a sum that goes through an abstract `hidden`:
-
-> native extension `nat`, operation `Prim.Native.Nat.◌+◌`: at literals antt takes the extension's answer and does not compare it with the operation's definition, which may get stuck there: through `Prim.Native.Nat.◌+◌.@unfolding` it reaches `Prim.Native.Nat.hidden`, which is abstract and which the operation does not unfold. Where the operation is unfolded, equality may then fail to be transitive, and a term may lose its type as it computes (antt's docs/native-extensions.md, duty 7). Mark `Prim.Native.Nat.hidden` `abbrev`, or name it on the operation's `unfolding` line, or write the operation without it.
-
-The first name of the chain is AnTT's own name for the body of `◌+◌`.
-
-*On seeing one:* mark the helper that it names `abbrev`, or name it on the operation's `unfolding` line; take `unfoldable`, or the operation's own `abbrev`, off. A helper that stands in another extension's module can be named on the line only if it is `unfoldable` there (section 1, *Abstract*): else write the operation without it. That extension's bound operations are allowed. The walk goes by what is abstract and not by where it stands, so the same mends silence a warning about something that stands only in a type.
-
-*What it does not cover.* A wrong VALUE. And it is stricter than duty 7: it goes by what is mentioned, so it may name a thing that is never computed through: one that stands only in a type; a lemma applied at an end of its path, where its type gives the value; a symbol on one side of an `∨` whose other side holds (run). That a definition of which it says nothing never gets stuck is argued, not proved (section 9).
-
-## 5. How it is switched on, and what a user sees
-
-By the flag, `antt check --allow-native-ext nat FILE`, several names with commas (`nat,char`), or by the project file's key, `"native-extensions": ["nat"]` at the top of `antt-project.json`. The two join: a run has what either names. What an extension requires has to be named in the same list: nothing is enabled implicitly.
-
-**No run with an extension on is clean.** `antt check`'s summary says `native code enabled (nat: --allow-native-ext)`, and in how many checks it answered (run). In `antt report`, `trust.clean` is false; `trust.native_extensions` and `trust.native_operations` say what was enabled and bound; `trust.native_answers` names each item in whose own check the extension answered.
-
-## 6. A toy: one bit
-
-These files are a whole extension. Two tests, which are not published, hold copies of them to this page letter for letter, and run what is said of them here. The toy is not in the `antt` command's list, and the main kernel does not know its literals: the test elaborates its modules with nothing bound, and binds it in a session of the old kernel.
-
-The module, `Bit.antt`:
-
-```
--- The `bit` extension's module. The kernel checks every declaration here as it checks a user's.
--- Keep the constructors' order: the extension counts them by position (off = #0, on = #1).
-pub data Bit : Type 0 where
-  off : Bit
-  on : Bit
-
--- a helper of `xor`. It is an `abbrev`, so it computes wherever `xor` does.
-abbrev pub flip : Bit → Bit
-flip off = on
-flip on = off
-
--- (native) These two clauses are what `xor` MEANS. It is abstract: outside this module it computes at literals alone.
-pub xor : Bit → Bit → Bit
-xor off b = b
-xor on b = flip b
-
--- a second data type of the module. It is an enumeration, so an operation may answer in it.
-pub data Same : Type 0 where
-  differ : Same
-  agree : Same
-
--- (native) Clauses may match on several arguments.
-pub same : Bit → Bit → Same
-same off off = agree
-same off on = differ
-same on off = differ
-same on on = agree
-
--- a lemma for a clause with no variable. (The other three are alike.)
-abbrev pub same-off-off : (i : 𝕀) → Same [ i = 0 ↦ same off off | i = 1 ↦ agree ]
-unfolding same
-same-off-off = λ _. agree
-```
-
-Its child, `Bit/xor.antt`:
-
-```
--- A child of the module: each clause of `xor` as a lemma, for the users who cannot unfold it.
-from Prim.Native.Bit use Bit, flip, xor
-
-abbrev pub off : (b : Bit) → (i : 𝕀) → Bit [ i = 0 ↦ xor Bit.off b | i = 1 ↦ b ]
-unfolding xor
-off b = λ _. b
-
-abbrev pub on : (b : Bit) → (i : 𝕀) → Bit [ i = 0 ↦ xor Bit.on b | i = 1 ↦ flip b ]
-unfolding xor
-on b = λ _. flip b
-```
-
-The Rust, `bit.rs`:
-
-```rust
-use antt_terms::native::{Field, NativeExtension, NativeModule, Peeled, Produced, ScalarLiterals};
-
-/// The `bit` extension: a value with no state.
-#[derive(Debug)]
-pub struct Bit;
-
-impl NativeExtension for Bit {
-    fn name(&self) -> &'static str {
-        "bit"
-    }
-    fn summary(&self) -> &'static str {
-        "one bit: use Prim.Native.Bit for its Bit, with xor and same computed by Rust at literals (trusted: Rust's ^ and == agree with the checked module)"
-    }
-    fn scalar(&self) -> Option<&dyn ScalarLiterals> {
-        Some(self)
-    }
-    fn module(&self) -> Option<NativeModule> {
-        Some(NativeModule {
-            name: "Prim.Native.Bit",
-            source: include_str!("Bit.antt"),
-        })
-    }
-    fn children(&self) -> &'static [NativeModule] {
-        &[NativeModule {
-            name: "Prim.Native.Bit.xor",
-            source: include_str!("Bit/xor.antt"),
-        }]
-    }
-}
-
-/// The payload of a literal is one byte, 0 or 1: the constructor's position.
-impl ScalarLiterals for Bit {
-    fn sort(&self) -> &'static str {
-        "Prim.Native.Bit.Bit"
-    }
-    fn shape(&self) -> &'static [&'static [Field]] {
-        &[&[], &[]]
-    }
-    fn witness(&self) -> Vec<u8> {
-        vec![0]
-    }
-    fn peel(&self, bytes: &[u8]) -> Peeled {
-        Peeled {
-            con: u32::from(bytes[0]),
-            fields: Vec::new(),
-        }
-    }
-    fn construct(&self, con: u32, _fields: &[&[u8]]) -> Vec<u8> {
-        vec![u8::try_from(con).expect("the kernel asks within the shape")]
-    }
-    fn is_canonical(&self, bytes: &[u8]) -> bool {
-        matches!(bytes, [0 | 1])
-    }
-    fn print(&self, bytes: &[u8]) -> String {
-        bytes[0].to_string()
-    }
-    fn parse(&self, text: &str) -> Option<Vec<u8>> {
-        match text {
-            "0" => Some(vec![0]),
-            "1" => Some(vec![1]),
-            _ => None,
-        }
-    }
-    fn ops(&self) -> &'static [&'static str] {
-        &["Prim.Native.Bit.xor", "Prim.Native.Bit.same"]
-    }
-    fn reduce(&self, op: usize, args: &[&[u8]]) -> Produced {
-        let (a, b) = (args[0][0], args[1][0]);
-        match op {
-            0 => Produced::Lit(vec![a ^ b]),
-            // (`differ` is #0, `agree` is #1)
-            _ => Produced::Con(u32::from(a == b)),
-        }
-    }
-}
-```
-
-A user's file, in core text, checked by the old kernel with `bit` on:
-
-```
-data Id (A : Type 0) (a : A) : A → Type 0 where
-  idr : Id A a a
-
--- admitted: a closed constructor term is a literal, and at literals Rust answers
-answered : Id "Prim.Native.Bit.Bit" ("Prim.Native.Bit.xor" "Prim.Native.Bit.on" "Prim.Native.Bit.on") "Prim.Native.Bit.off"
-answered = idr
-
--- admitted: an answer in an enumeration is its constructor
-alike : Id "Prim.Native.Bit.Same" ("Prim.Native.Bit.same" "Prim.Native.Bit.on" "Prim.Native.Bit.on") "Prim.Native.Bit.agree"
-alike = idr
-
--- refused: `b` is no literal, and `xor` is sealed here
-stuck : (b : "Prim.Native.Bit.Bit") → Id "Prim.Native.Bit.Bit" ("Prim.Native.Bit.xor" "Prim.Native.Bit.off" b) b
-stuck = λ b. idr
-```
-
-*Which duty is kept where.* 2 to 4: the payloads are `[0]` and `[1]`, and the test goes through both. 6: `^` is `xor`'s two clauses and `==` is `same`'s four, and the test asks the kernel about each at all four inputs. 7: `flip` is an `abbrev`. Were it not, then with `xor` alone unfolded `xor on on` would stop at `flip on`: the kernel finds the term stuck (run: `the_toy_with_an_abstract_helper_is_stuck`). 8: `xor` and `same` have no mark but `pub`. 9: `reduce` answers at all four, and counts `differ`, `agree` as the module declares them. 10: the default, one step.
-
-## 7. Writing one, step by step
-
-**Step 1: the identity** (`NativeExtension`). `name`: what the flag and the reports call it, in lowercase ASCII letters, digits and `-`. `summary`: one line for `antt --help`; say what is trusted. `requires`: the names of the extensions that yours builds on (`char` requires `nat`). The name need not match the module's. `scalar` and `module`: the two halves. `children`: step 2.
-
-**Step 2: the module.** The language: `primer-language.md`, and `surface-syntax.md` for its grammar. What an author of a module needs of it:
-- *Marks* stand before the name, in this order: `unfoldable`, `abbrev`, `pub`. `pub` lets other modules name the thing. Mark a helper `pub` if a lemma's type names it: a user has to be able to write it.
-- *Clauses* may match on any of the arguments; a later clause may have a name or `_` where one above it has a constructor (`primer.md`, §4.5). A variable that a clause does not use draws no complaint, unless it is spelled like a constructor, or nearly so.
-- *An `unfolding` line* stands between a signature and its clauses, and may name several definitions: `unfolding f g`. It holds for the checking of that one body. On an operation it says which abstract helpers the operation computes through.
-- *A lemma* `abbrev pub l : … ` with `unfolding f` gives nobody the right to unfold `f`. Outside the module it is as shut as `f` is, and only its type is used.
-- *`(i : 𝕀) → T [ i = 0 ↦ x | i = 1 ↦ y ]`* is the type of the paths in `T` from `x` to `y`: AnTT's equality. `λ _. x` proves it where `x` and `y` compute to the same.
-- The module may declare further data types and definitions. A comment such as `-- (native)` means nothing to AnTT. There is no header line.
-
-What holds of an extension's module in particular:
-- Its name is `Prim.Native.` and ONE more segment.
-- It sees the prelude, and by `use` the modules of the extensions that stand BEFORE yours in the list of step 5 and are enabled.
-- Every declaration must be admitted: an `axiom`, a hole or a refusal keeps every session with the extension on from starting (run: `a_module_with_an_axiom_or_a_hole_does_not_start`).
-- While it is checked nothing of YOURS is bound, so write your type's values with constructors there, not literals. The extensions before yours are bound already: `Char.antt` writes `nat`'s numerals, and its `compare` answers there.
-- The kernel checks it at the start of every session with the extension on, also where it comes from the cache. Keep it small, and put further lemmas into an ordinary library, as `lib/native` is for `nat`.
-- Export each clause of an operation as a lemma, proved under `unfolding`: at anything but literals that is all that a user has.
-- A family of lemmas can stand in a *child module*. `children` lists them, each under its whole name, the module's and one more segment, with its text; no `mod` line declares them. They are checked in that order, after the module and before anything of yours is bound (run: `a_child_module_is_checked_before_the_binding_and_walked_after_it`). A child names the module by `use` lines, sees its private names and the children before it, and may unfold the operations. It may be spelled like a definition of the module, and not like a record or a data type. All that is said here of the module holds of it too. A user writes `use Prim.Native.Bit.xor`, and then `xor.off`.
-- A child `M` may bring *core text*, listed in `children` as `M.core` (so no child is named `core`). The kernel checks it just before `M`'s own text, with no elaboration, so a large body of proofs is quick to load. The data types, constructors and definitions that it names directly under `M` are public there, with explicit arguments and no fixity. It may have no axiom, record or level parameter. `Prim.Native.Nat.Arith` is made so (`tools/arith/make.sh`).
-
-**Step 3: the literals** (`ScalarLiterals`).
-- `sort`: the data type's whole name, which begins with the module's: `Prim.Native.Bit.Bit`.
-- `shape`: for each constructor, in the order declared, what each field is. `Field::Own` is the type itself (`suc : ℕ → ℕ` is `[Own]`). `Field::Of("nat")` is the type of an extension bound earlier. (`nat`'s payload, if you build on it: the number's bytes, the least significant first, with no zero byte at the end; zero is the empty string.) `Field::Proof` is a *proof field*: it has no payload, and duty 5 is about it (`char : (n : ℕ) → IsScalar n → Char` is `[Of("nat"), Proof]`).
-- `peel`: one constructor layer of a payload: which constructor, and its fields' payloads, proof fields left out. `construct`: the inverse. `is_canonical`: whether bytes are a payload.
-- `witness`: one payload. At the binding the kernel opens it all the way down, to see that the type has an element without literals.
-- `print` and `parse`: a literal as text. In the surface language a literal is written as a numeral or as a quoted text, and means what the expected type says. `parse` is handed the number in decimal digits (`0x1f` as `31`, `1_000` as `1000`, `b'a'` as `97`; a decimal numeral keeps its leading zeros), or the quoted text with its quotes. Several texts may give one payload. `None` says that the text is no literal of yours, and the declaration that wrote it is refused. `print`'s text is what messages and goals show for a literal. Core text (`.core.antt`) cannot write a literal, but in a module that an extension ships.
-
-**Step 4: the operations.**
-- `ops`: the whole names of the definitions that you compute; an operator with its holes, `Prim.Native.Nat.◌+◌`. `reduce` and `cost` know an operation by its place in this list.
-- The definition's type must be WRITTEN `S₁ → … → Sₖ → R`, with at least one argument and no level parameter. Each `Sᵢ` is a type that carries literals, yours or one bound earlier. `R` is such a type, or an *enumeration*: a data type that is in no `mutual` block, has no parameters, and whose constructors have no fields (`nat`'s `Ordering`, the toy's `Same`). It may stand in your module.
-- `reduce`: `Produced::Lit(payload)` where `R` carries literals, `Produced::Con(k)` for constructor number `k` of an enumeration, counted from 0.
-- `cost`: the default is 1. A call too dear for the step limit never runs: `nat` charges `u64::MAX` for a power that may pass 2³⁰ bits.
-
-**Step 5: register it.** In `crates/antt-native`: the Rust as `src/<name>.rs`, the module's text as `modules/<Name>.antt`, and an entry in the list `ALL` of `src/lib.rs`, after what it requires, with `comes_with_antt` returning true. The `antt` command builds its registry from that list. (A host of its own builds one over its own list: `NativeRegistry::new`. Runs under registries whose added extensions state different names, requirements, operations or modules, or stand in another order, share no checked file or record pack. Two that differ only in Rust code do share them, so give each its own cache folder. Give all steps of a build one registry, because what a step hands on doesn't say under which it was made.) One with literals also wants its code in both kernels and in the elaborator's values (`native.rs` of `kernels/judge` and of `crates/antt-values`; in the proved kernel with its proof), and its sort in `session/kernel.rs`. A cached file is good for one build of AnTT alone, so no cache keeps the answers of an older `reduce` (read: `crates/antt-elab/src/artifact.rs`, "VALIDITY").
-
-Three extensions ship there: `nat` (num-bigint's naturals), `char` and `string` (Rust's). Read them beside this page. (`list` is a name so far, and binds nothing.)
-
-## 8. How our three are held to it, and how to hold yours
-
-| what | looks at | cannot see |
+| for | it rests on | lines |
 |---|---|---|
-| the warning, at every session's start | duties 7 and 8, for all inputs at once | values |
-| our test of the duties (not published) | duty 6 itself, for each of our 20 operations at sampled and edge literals, asked of the kernel and of the reference checker, which trusts no extension; that the warning is silent on the three and speaks on modules that break duty 7 or 8 | inputs between the samples; a number past some hundreds of thousands on which the clauses recurse |
-| `crates/antt/tests/native_ops_law.rs`, `native_text_law.rs` | the values, against a copy of each module in which everything is an `abbrev` | a stuck definition |
-| `crates/antt-native/tests/nat_second_oracle`, `crates/antt/tests/native_ops_large.rs`; seven known answers that `nat` is asked at each binding | `nat`'s values at large numbers, against other arithmetic | a stuck definition |
-| the unit tests in `crates/antt-native/src` | duties 2 to 4; `char`'s go over every character | |
+| "this term has this type", under `--no-cache` | the main kernel (its own heap, a compiler to bytecode and its interpreter; `unsafe` in one file and four calls of it), the code that hands it the terms (`door` in antt-text, `wire` in antt-bytes, `crates/antt-elab/src/session/kernel.rs`), the tables of `crates/antt-terms`, which admit, name and order items and refuse circles among promised bodies, seven built-in definitions that only a test checks, the tables' arena crate, rustc with std's threads and atomics, the allocator; meant to be the same at any `-j` (`docs/parallelism.md` has the exceptions) | <!--judge-->17,238<!----> + <!--wire-->8,233<!----> |
+| native values | the main kernel's own code for them, counted above, and beneath it `num-bigint` | |
+| the cache, on by default | its folder, the reader of checked files, the rules for what may be skipped | <!--reader-->5,453<!----> + <!--cache-->18,601<!---->, and part of <!--session-->50,574<!----> |
+| "none of these finished terms proves ⊥", by `antt-core` (that they are typed by AnTT's own rules rests on all of that kernel's code) | the statement of the proved kernel's theorem; its driver, memory and large numbers, with `num-bigint`; that its heuristics depend on their arguments alone; Charon, Aeneas and Lean's kernel; that program with the code that rewrites a file's items for the kernel; for what it prints, also the tables above and antt-text's writer and printer of core text; rustc and the allocator; not the main kernel, the cache's rules, or the elaborator and its session | <!--unproved-->1,586<!----> and <!--advice-->4,179<!----> of heuristics and filters, of <!--proved-->16,574<!---->; <!--core-->2,985<!----> for the verdict + <!--printer-->16,138<!----> for the print |
+| "this text means this term" | the elaborator and any plug-in, as in Lean and Agda; `antt print` shows the term | <!--elaborator-->410,123<!----> |
 
-All of these ran before every change.
+Neither kernel has a checker of termination, positivity or coverage: functions arrive as eliminators, and the grammar of signatures allows strictly positive data alone. In the main kernel the check of signatures and the derivation of eliminators are trusted code, and the last part that it came to decide alone; it types what it derives at each declaration, up to a bound on steps.
+A fault in the elaborator or a tactic cannot get an ill-typed term past a sound kernel (text under a false face is not typed), but it can change which statement is proved.
+Verdicts are vouched for on x86-64 Linux builds with overflow checks, and on no other target: those have had no more than trial runs. A host that links the crates has to set `overflow-checks = true` in its own profile. Declarations that take tens of GiB are little tested, and not each count of 32 bits outside the kernels is checked: bound a run by `--process-memory` to what its text should need. On macOS AnTT compiles, but is untested, and has neither the cache, the watch on memory nor the proved kernel. A 32-bit build has run only under WebAssembly, with a stand-in for `libc` that is not in the tree.
+`antt report` lists what a run took on trust: cached items, axioms, holes, extensions, and interface files. Interface files from different builds (one that was left over counts), or with a module checked in two steps, can prove ⊥ together unless `--recheck-links` is on, which also holds an accepted axiom to its text. That option does not see every step that was not run again, so it can pass a text that today's sources make false; and it binds `antt check`, not what `type`, `nf` and `print` answer. Without it, and in a host's steps that are not linked, an axiom is trusted by its name, so a step that was made before a change in what it states can carry a false statement. **For a verdict of record, use an empty cache folder of its own (`ANTT_CACHE_DIR`, an absolute path; never a folder that holds sources, since a check deletes there), or `--no-cache`: stale yeses over a kept cache are known.** Let nothing change under such a run: no source, project file or output. **Besides these, we know of some open ways to a false statement, all but a stale build in made-up texts or builds;** `docs/soundness-record.md` counts and lists them. Most need no host. One is in paths: a file that lies very deep, behind some 40 links, in a closed folder or below a module that does not parse is not seen, so a mount, a left-over interface or a second file of its module can stand over it; a check of the project's folder refuses the mount alone, and a link inside the project that goes while the check runs lets that library's axioms pass with a note. One is a class: what AnTT fills in, in or beneath an allowed axiom's statement (a tactic's term, an instance, an implicit argument, the constant of an `unfold … in`), can differ, so that the axiom reads otherwise in another run (by its route, its cache or its limits), and contrived texts have given ⊥ so, from source under `--no-cache` too. **So with an axiom that is not built in (Mathlib's `eps` is one), a check over interfaces of the axiom's library, or of one beneath it (`std` too), can accept a false statement, linked or not, with or without a tactic, and with nothing stale: it can't vouch for that axiom. Have those libraries as folders in every step.** And an axiom that was mended can pass that option in its old form, by steps that were not run again. One is a class too: in some corners a name, an operator, a fixity or an import is read otherwise than the rules say, as where an operator is hidden or refused at that place. A print may not show it. ⊥ came from made-up texts alone. Any text that is misread, by AnTT or by its reader, can give ⊥ if it stands in or beneath an allowed axiom's statement: read what `antt print --standalone` shows of the theorem itself (a listed name, asked for alone, can lead to another library's item, and `antt type` can print a name that means another). Read it again after an edit below: by the rules alone, a name or an operator that comes or goes there, or a fixity that changes, can change what an axiom's text means, and the axiom stays allowed by its name. And ⊥ can pass the link with no axiom if an interface or a record was being overwritten in place while a run read it: replace such a file by a rename. And a check of a folder below a library's root can leave out the axioms of a module that a file there passes on whole, and count its theorems as admitted: check the library's `src`. A check of `src` or of a file does not list the axioms of a dependency's module that a file passes on whole and no text uses; a check of the project's folder refuses them if that library lies inside it, and else names them in a note; `antt-core` lists them. Control characters in the names of a stranger's folders can hide or forge lines: read the standard output alone of `print`, and of `antt report`, by a program, in place of the check's lines. The others are for hosts. Over their steps ⊥ can also pass the link with no axiom, by a race or by sums that end alike. A statement can be spelled otherwise over interfaces than over sources: with an `unfold … in` a text may then pass on one road alone, and where the statement rests on a tactic's call, or on an instance or an implicit argument that is filled in beside such a form, it can mean something else. Where data is asked for, a tactic can take a value with no note, and another past a count. So keep tactics' calls out of statements; in and beneath an axiom's, in any library, write out what AnTT would fill in, with no call, looked-up instance or `unfold … in`; and after a change in a lower step rebuild every step above it, into an empty folder that no other run writes. `antt-core --show` prints each axiom as the files state it, and passes what follows from it. An axiom that only unused text or a `ruleset` names can go unlisted; nothing admitted rests on it. Go by the exit status of a whole `antt check` or `antt report`: `type`, `nf`, `print` and a module's own row may answer beside a refusal. The long form is `docs/what-accepted-says.md`.
 
-**Yours, in AnTT's tree.** A change under `crates/antt-native` owes `./devloop.sh --landing --kernel`.
-1. Write unit tests for duties 2 to 4 beside your Rust: over every payload, if there are few.
-2. Add the extension to `ALL`. Two tests then fail until you have done what they ask: `antt-native`'s own test pins the list of names, and so does `crates/antt/tests/cli_native_flag.rs`, in the words that `--allow-native-ext` prints when its list is missing.
-3. `antt check --allow-native-ext <name>` on any module of a library that parses prints the warnings on duties.
+## How it has been attacked
 
+**The main kernel has days of attack behind it, not months, and may have holes.** It was written in December, from the rule pages and the reference checker below. It gives the old kernel's verdicts on `lib`, the ports and some 800,000 items of users' proofs, on 1.4 million questions (fixtures, mutants, instances of the laws, texts of past attacks) and on 5 million random ones; some 50 million more, judged by their generators or by two other kernels, drew no wrong verdict. It was tested against those verdicts while it was written, with half of the 1.4 million not in view. Of 1,553 faults planted in the old kernel the suite catches 1,537, and of 7,081 planted in the main one, before it had its compiler, 4,710; most of the rest are argued to be harmless. It still missed the twelve wrong yeses that attacks and readings then drew from its drafts, and five from the trunk, **four of them proofs of ⊥**; all are mended. Three later devices for speed let ⊥ be proved in their drafts (one from core text, two by a host's calls), and were dropped. It can also stop at a limit, or use much memory, on texts that the old one answers. No person has read it line by line. The newest rule, η at an empty type, has hours of attack behind it. The kernel's table of terms, the reuse of its memory and its bound on reading an item are hours old (no rule changed), and most of the runs above came before them.
+**The new elaborator has less behind it still.** It decides which statement a text means, and no second program checks that. Its core was written from the specification. When it replaced the old elaborator, no statement moved, up to conversion, in `lib`, the ports or the users' code that we hold, tens of millions of items. Later changes respelled one statement and some dozens of proofs of the Mathlib library (all convert), and four proofs outside it had to be mended. At that time, on 94,552 texts of past attacks, half a percent of the declarations newly passed, a fifth of a percent were newly refused, and some 840 terms moved in meaning, all through a tactic's call; some 500 could not be compared. Attacks drew some 380 kinds of text from its drafts, and as many from later changes, that meant another term or passed against a rule; counted by cause, 139 reached the trunk; some can make an allowed axiom state ⊥ (above). The tactics `rw`, `simp`, `grw`, `search`, `omega`, `cc`, `grind`, `grind_qf` and `first_of` are newer still, with hours of attack behind them, and don't find all that earlier versions did. Named blocks, the look-up of names, sets of instances and the rule by which the look-up of instances ends are a day or two old, and how blanks are solved and instances are looked up has changed since; odd text inside a block meets known faults. Some 150 everyday shapes are known to be refused, slow or badly told, nearly all with a way round: write the argument that is left out. Some long chains meet the step limit far sooner than before: a `do` block that is inferred forward, at some 25 branches or 190 mixed binds, if a rule's type holds a λ over its implicit arguments, and 3,000 to 6,000 `let`s whose left-out indices grow; `docs/slow-checks.md` has the ways round. An argument that shows only inside a proof of `⊥` or `¬ A` should be written, because all such proofs are equal; tactics still go by their spelling. Read the statement that `antt-core --show` prints.
+**For a verdict that matters, recheck with the proved kernel,** which `antt-core` (below) runs alone; a build by `tools/cfg/recheck.toml` asks it after each yes, which the theorem doesn't cover. Its rules are translated from Rust to Lean, and the theorem says: a set of definitions that it accepts, with no axiom and nothing taken on trust beneath them, has a model, so none of them proves ⊥ (that is stated of unsealed definitions whose type is an empty type itself; of a seal or an alias it follows from the model, on paper). The theorem is about its own rules, which are looser than AnTT's on universe levels, sealing and annotations (its code checks these, which is tested only) and stricter elsewhere, so the consistency of AnTT's own rules doesn't follow. It gives no model under any axiom, so none for classical libraries or the Mathlib demo. It says nothing of a no or of the main kernel, and meets a real run through a driver that is described by hand and an unproved test of its premises. The kernel was written from the main one's code, so where the theorem is silent it is no independent judge. It accepts `lib`, the ports and Mathlib as translated terms, an earlier version accepted the users' code that we ran, and on 1.4 million test questions it gave the main kernel's verdicts, but for eight that it left unanswered. Its `unsafe` code passes Miri (not over a heap that grows) and a stress build, and has had little attack. It may meet a limit on long computations. The code that rewrites files for it, and how its threads share a table, are new, and have had hours of attack at most. Neither the proof nor our patches of the translators are published, so you have our word for it (`docs/kernel/proved.md`).
 
-## 9. What is not shown
+The next paragraph and list are history. They are of the old kernel, which decided until December, the cache and the old elaborator; the table after them counts old and new. The old kernel and the proved one both rechecked our libraries every night.
 
-- **That the laws follow from the duties is argued, not proved.** `kernel/sealed.md`, "The three laws", joins the two ways in which `f` at literals computes by duty 6. It is no proof of confluence.
-- **That a definition of which the warning says nothing never gets stuck is argued,** by an induction that is written down nowhere yet. Published canonicity for closed terms does not cover it: a symbol is a free variable of the logic of faces, so the induction has to run over contexts that hold such variables. At `hcom` at a type that carries literals it has not been argued through. No counterexample is known.
-- **Duty 6 is sampled for our three, and for nobody else.**
-- **That no breach of duty 7 shows in surface text while duty 8 is kept is run for the roads of Appendix A, and argued beyond them.** Not tried: a Rust host's own resolver or plug-in that names a module below `Prim.Native.<Name>`.
-- **Stability under substitution, and under restriction to a face, with a stuck definition:** not shown either way.
-- **Where an honest operation is unfolded, its definition still runs by its clauses.** At a huge literal a comparison through `u` can stop at the step limit where the same through `f` answers (argued). That is a limit met, and no wrong verdict.
+**In three months of attack no build with the old kernel has been seen to admit, from text and under a clean trust report, a statement that is false as the kernel holds it.** (Clean means that nothing came from the cache and that no axiom, hole or native extension is in; with AnTT's own numbers and strings on, none has been seen either.) One text would have, by extrapolation, at a raised step limit and some 215 GB; it was cured on Sep 29. All this is tested, not proved. Each figure has its row in `docs/soundness-record.md`; nightly ones are of 2026-12-07.
 
-## Appendix A: the runs
+- **A reference checker** of some 9,900 lines, which is not published, written from the documents, rechecked every night all of `lib` and the ports (100,661 items; four of the libraries in `lib`'s folders go in a second run, which leaves 15 items unanswered) and Rattle's logic (181,777): none refused; in the logic 1,318 unanswered at its limits, and 11,123 yeses rest on those. A run under the new elaborator gave much the same. It can see faults of the old kernel's code, not of the rules: it shared the one of Nov 27. It is no independent judge of the main kernel, whose writers read it and took its texts of the rules for `coe` and `hcom`. Its independence has 68 logged limits (nine took from the kernel's side, eight from running AnTT, four are edits made with the kernel in view), and it has had 18 known wrong yeses, one a proof of false.
+- **The laws above** are asked of every definition of `lib` and the ports: 13.5 million instances decided a night, none violated, 0.9 million undecided or skipped.
+- **Tests:** <!--accept-->2,423<!----> texts that must pass, <!--reject-->1,928<!----> that must be refused. Of 179 faults planted in the kernel and its reader at their blind spots 57 were caught on Oct 2, and 165 on Oct 10, once tests were written for them. Of 149 more, planted on Nov 25 in lines newer than Oct 10, 130 were caught, and 145 once tests were written. The nets outside the kernel are thinner than that: of 112 cases where a bug planted in the elaborator had an effect, nothing in AnTT saw 41, and 25 of them admitted a statement false as written (Nov 11); in the cache tests caught 13 of 21 planted faults (Nov 22).
+- **Attacks by AI agents** ran daily from Sep 3 to Oct 15, and on risky changes since (a reread of whole mechanisms on Nov 27, and the attacks that followed it, drew 139 of the wrong yeses below), and each night some 270,000 altered texts and 280,000 values are checked. Rattle's own audit has found no wrong yes in the kernel.
 
-In the kernel an abstract `f` is a *sealed constant* `f : A [ψ ↦ u]`. `ψ`, its *face*, is a conjunction of symbols, and `f ≡ u` holds only where `ψ` is assumed (`kernel/sealed.md`).
+A *wrong yes* is a text that was accepted and should not have been, or that meant another term than it reads. We know of 591 on the trunk since Aug 31 (a lower bound), nearly all found by our own attacks on made-up text. Not counted: faults caught in drafts, misread texts that the record gives no row (its class E280), and a Rust caller's misuse of the kernel's API (16 rows in the record).
 
-**A wrong value** (run once). With `zero + n = suc n` put into `Nat.antt`, the kernel admitted a closed `bottom : ⊥`. A test holds that its sampling finds that module.
+| what happened | since Aug 31 | open | met by users |
+|---|---|---|---|
+| **a false statement was checked** | **31**: 4 in the main kernel (closed proofs of ⊥: two from core text, one of them also from ordinary source, and two by 32-bit numbers that wrap, both also from ordinary source, given tens of GiB of memory); 1 in the old (32-bit counters that wrap, shown only with narrowed counters); 5 by the elaborator (a mount that was served another folder, an axiom that reads two ways, a name that fell back on a field, two ways in which an operator is read as another, one of which stands for a class); 21 over the cache (a root whose look fails, old parts that could not be moved away, a file that passes for another by a literal, a made collision of a checksum, a Rust host in a race with a rebuild, a host's session that only prints, two runs of `antt check` in a race over one folder, a kept folder whose lower modules were checked apart, seven mixes of checked files from two states of the sources or two roads, a race of threads over a warm cache, two stale lists of a facade's axioms, two extensions of a host over one folder, two ways in which an axiom reads otherwise in another run) | **8** (above); two of them are classes, and a stale yes is left of one | 0 |
+| the cache gave a stale yes, or another answer than a fresh check | 84 | 21 | 1, as terms that differ and convert |
+| a text meant another term than it reads (a few read as a proof of false, and some gave ⊥ under an allowed axiom) | 167 | 65 | 2 in audits, 1 in everyday use |
+| a tactic's choice moved with spelling, order, the cache or an option | 148 | 78 | 1 in an audit |
+| a rule wasn't enforced, and nothing false or misread followed | 161 | 82 | 0 |
 
-**Stuck, through the kernel's Rust API** (run, three scratch tests in the kernel's own harness). `f` is sealed over `u = λ m n. g (a m n)` and bound to the native sum. `a` is an honest sum. `g` is the identity, sealed under a symbol of its own. `h = λ k. k 2 3`, and `P` is ℕ at every numeral. With `ψ` assumed:
-- `f ≡ u` holds and `f 2 3 ≡ u 2 3` does not: no congruence.
-- `h u ≡ h f` and `h f ≡ 5` hold and `h u ≡ 5` does not: no transitivity. Among six terms eight triples break it there, and none does with nothing assumed.
-- `zero : P (h f)` and `λ x. x : P (h f) → P (h u)` are admitted and `zero : P (h u)` is refused: typing is not stable under conversion of the type. That function applied to `zero` is admitted, and what it computes to is that same `zero`: no subject reduction.
-- With `g` open, or with `f` not bound, nothing breaks.
+**Four of them are the old kernel's own admissions from text:** three in September, none in October, one on Nov 27, since cured: it broke laws and could panic; nothing false was drawn from it, and no real text is known to write its form. Five more are the main kernel's: three by devices for speed, within hours of its landing (an abstract definition was seen through, and ⊥ was proved twice), and two proofs of ⊥ by numbers that wrap, which our own attacks had missed.
+**Over a fifth of them were found in two days,** by the reread above, and about a third in one day, by attacks on the old and the new elaborator side by side. Under the reread's mends, and checked again with AnTT's internals flipped, no statement of `lib`, the ports or Rattle's folder moved. Three estimates put what was left in the old code at 150 to 200 (their ranges run from 60 to 600): one to eight false statements through the cache or hosts, none to two faults in the kernel. By month: 17, 25, 200 and 349; the record has them by layer.
+The counts are lower bounds, above all before Nov 2. One of the elaborator's (Oct 7) was kernel code answering a false equation during elaboration; no admission is known to have leaned on it.
+We keep lists, which are not published, of some 750 open faults, and of some 1,200 from the attacks since the new elaborator came, mostly right programs refused, costs and poor messages; none is known to admit an ill-typed item from text.
+**Against:** AnTT is three months old, both kernels and the elaborator's core are days old, no checker here was written apart from the main kernel, and there are few users; it was written and attacked by one family of models, and no outside person has audited it; the cache is its weakest part; decidability and canonicity of the rules for V and composite types, η at an empty type, and the combination of the parts lie outside every published theorem, so none says that the whole is consistent; by our argument the model that the rest leans on refutes `lem`, so that `lem` and `ac` are consistent with the rules is expected, not proved.
+Apart from that theorem, agents of ours have proved, in Agda and in Lean, that transcriptions of most of these rules are consistent. The proofs are unpublished, leave out declared records, general data and sealing, and don't speak of the kernel's code.
 
-**In surface text** (run). One file outside the module, with `nat` on: `◌⊕◌`, an `abbrev` with the very clauses of the module's sum; `h k = k 2 3`; `P zero = ℕ`, `P (suc n) = P n`; and nine claims, each under `unfolding ◌+◌`.
-- *The module as it ships:* all nine are refused: `◌+◌` cannot be unfolded there.
-- *The sum marked `unfoldable`:* the session starts, and all nine are admitted.
-- *The sum through an abstract identity* (`zero + n = hidden n`)*, not marked:* all nine are refused, as for the shipped one. With the nine `unfolding` lines taken off, only `h ◌+◌ ≡ 5` is admitted, which the Rust answers: of each law's claims the first is refused already.
-- *Both:* the session starts. `◌+◌ ≡ ◌⊕◌` is admitted and `2 + 3 ≡ 2 ⊕ 3` refused. `h ◌⊕◌ ≡ h ◌+◌` and `h ◌+◌ ≡ 5` are admitted and `h ◌⊕◌ ≡ 5` refused. `cast x = x : P (h ◌+◌) → P (h ◌⊕◌)` and `cast zero` are admitted, and `zero` is refused at the same type.
-- *The same three refusals by two other roads:* the sum not marked, and a definition `twice` that unfolds it marked `unfoldable`, with `unfolding twice` outside; and the sum marked `abbrev`, with nothing unfolded outside.
+## Beside other systems
 
-**Other roads to a place where both equations hold** (run once, on a build of AnTT with debug assertions).
-- *A module below the extension's,* which would have the right to unfold: no user's project can make one, and the extension's own children are checked before the binding. A library named `Prim`, a library named `Prim.Native.Nat`, and folders `Prim/Native/Nat/` under another library are each refused before anything is checked.
-- *Core text,* which can write a symbol: with the flag on, a core text does not see the extension's module or its symbols (`UnboundName`). One that declares the same names itself gets `f ≡ u` under its symbol, and not `2 + 3 ≡ 5`, with the flag or without: `antt check` binds nothing in a core file. (`antt-core` does bind, and its inputs see the symbols, so both equations can hold there: section 3.)
-- *An axiom or a hole:* none can stand in an extension's module (section 7, step 2), and the built-in modules that it can `use` declare none (read). So that part of duty 7 can be broken only by a Rust host that binds by the kernel's calls.
+Every system here has had soundness bugs, many found in 2026 by hunts with AI models. The counts are no ranking: projects label differently, and a long list also shows years of scrutiny.
+Hold the alternative to the same bar. Lean's, Agda's and Verus's own checkers are unverified code, as our main kernel is. Verified checkers exist for Lean; ours is proved for rules of its own, and the proof is unpublished.
 
-## Appendix B: what refuses to start
+| | since | kernel; whole, in code lines | its own public record | rechecked by |
+|---|---|---|---|---|
+| AnTT | 2026 | <!--judge-->17,238<!---->; <!--whole-->501,743<!----> | above | a kernel that is proved consistent for rules of its own; the proof is unpublished |
+| Lean | 2013 | 5,850, or 20,000 with its runtime; 219,000 | 8 soundness fixes named in the releases of August and September 2026 ([4.33](https://lean-lang.org/doc/reference/latest/releases/v4.33.0/), [4.34](https://lean-lang.org/doc/reference/latest/releases/v4.34.0/)) | [25 other checkers](https://arena.lean-lang.org/), 14 through Mathlib, two with proofs: the strongest here |
+| Agda | 1999 | none: type checker 52,925; 104,000 | [21 consistency issues](https://www.stackage.org/package/Agda) closed in 2.9.0, 13 of them labeled `false` and `artificial` (found by search) | nothing in use |
+| Verus | 2021 | none: 115,471, with Z3 and rustc | at least 97 issues [labeled soundness](https://github.com/verus-lang/verus/labels/soundness), specs and tools among them | nothing that we found |
 
-Each is a fault of the extension, not of the files checked (read).
-- *When the registry is built, by a panic:* two extensions of one name; a name spelled otherwise than in step 1; a requirement that names no registered extension, or the extension itself; a `sort` or a name in `ops` that lies outside the extension's own module; more than 32 extensions.
-- *When the flag or the key is read:* an unknown name, a name given twice, a requirement not named.
-- *When the session starts:* a module's name of another form than in step 2; a module that does not parse, scope or elaborate, or in which some declaration is not admitted; a child's name of another form than in step 2, or one that its parent already bears as a module, a record or a data type; children listed by an extension that ships no module; a core text with no child, or with what it may not have; no data type of the name `sort`, or no definition of a name in `ops`; and what the two binding calls refuse, next.
-- *At the binding of the literals* (`Globals::bind_native_literals`): the type has several sorts, parameters, level parameters, indices or a path constructor; its constructors' fields are not `shape`; a proof field's type reaches a definition that has no body to compute by and is no bound operation; the witness is not canonical or does not open.
-- *At the binding of an operation* (`Globals::bind_native_op`): the definition is assumed; it has level parameters; its type is not as in step 4.
+How grave were Lean's eight? Five matter to whoever checks untrusted proofs. By its own notes and fixes, beside our old kernel's four above:
 
-## Appendix C: the interface, as `crates/antt-terms/src/native.rs` has it
+| a false statement can be accepted | Lean, Jul to Sep 2026 | AnTT's old kernel, Sep to Nov |
+|---|---|---|
+| from a crafted term in an exported proof (for AnTT, in text that the kernel reads) | 4, each shown to prove `False` | 0; three ill-typed texts passed, and nothing false was found from them |
+| by a counter that overflows | 1, with 18 GB; "could be extended" to `False` | 1, with 215 GB and a raised step limit; shown only on a narrowed counter |
 
-Without its comments. A test holds this listing to the source.
+The right column is the old kernel's record. The main one has two cases of the first row, one of which could also be written in ordinary source, and two of the second, both from ordinary source.
+The other three don't reach an exported proof and are left out, as misuse of our Rust API is. All eight need metaprogramming or a crafted input, and none comes from ordinary source.
+One of the five was found in a fake proof about Collatz, and two also passed a build of the outside checker nanoda.
+At least four came from outside hunters, and ours from our own attacks and Rattle's readers. `docs/soundness-record.md` lists them.
 
-```rust
-pub trait NativeExtension: Send + Sync + fmt::Debug + 'static {
-    fn name(&self) -> &'static str;
-    fn requires(&self) -> &'static [&'static str] {
-        &[]
-    }
-    fn summary(&self) -> &'static str;
-    fn scalar(&self) -> Option<&dyn ScalarLiterals> {
-        None
-    }
-    fn module(&self) -> Option<NativeModule> {
-        None
-    }
-    fn children(&self) -> &'static [NativeModule] {
-        &[]
-    }
-    fn comes_with_antt(&self) -> bool {
-        false
-    }
-}
+## Where to go next
 
-#[derive(Clone, Copy, Debug)]
-pub struct NativeModule {
-    pub name: &'static str,
-    pub source: &'static str,
-}
-
-pub trait ScalarLiterals: Send + Sync {
-    fn sort(&self) -> &'static str;
-    fn shape(&self) -> &'static [&'static [Field]];
-    fn witness(&self) -> Vec<u8>;
-    fn peel(&self, bytes: &[u8]) -> Peeled;
-    fn construct(&self, con: u32, fields: &[&[u8]]) -> Vec<u8>;
-    fn is_canonical(&self, bytes: &[u8]) -> bool;
-    fn print(&self, bytes: &[u8]) -> String;
-    fn parse(&self, text: &str) -> Option<Vec<u8>>;
-    fn ops(&self) -> &'static [&'static str] {
-        &[]
-    }
-    fn reduce(&self, op: usize, _args: &[&[u8]]) -> Produced {
-        unimplemented!("the extension lists operation #{op} in `ops` but does not define `reduce`")
-    }
-    fn cost(&self, _op: usize, _args: &[&[u8]]) -> u64 {
-        1
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Field {
-    Own,
-    Of(&'static str),
-    Proof,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Produced {
-    Lit(Vec<u8>),
-    Con(u32),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Peeled {
-    pub con: u32,
-    pub fields: Vec<Vec<u8>>,
-}
-```
-
-**What the kernel promises of the arguments that it passes** (read: `crates/antt-terms/src/eval.rs`, `peel_lit`, `fold_con`, `intern_lit`, `native_answer`; `check.rs`, the scope pass).
-- `peel`, `print`, `reduce` and `cost` see canonical payloads only. A written literal has passed `is_canonical`, and so has every payload that your own methods gave back, but for the test of duty 3: what `construct` gives goes to `peel`, and what `peel` gives goes to `construct`, before `is_canonical` is asked of it. Only `is_canonical` and `parse` see arbitrary input.
-- `reduce` and `cost` get an `op` that is a place in `ops`, and one payload for each argument of the bound definition's type, each of that argument's type.
-- `construct` gets a `con` within `shape`, and one canonical payload for each field that is no proof field. It is asked only where each proof field's type has computed to the record type with no fields. Where it has not, the constructor stays a constructor: `λ p. char 55296 p` is honest text and no literal.
-- `con`, in `Peeled`, `construct` and `Produced::Con`, counts the constructors from 0 in the order in which the module declares them. **No check at the binding can see two constructors with the same fields change places.** That is a breach of duty 6.
-- A panic in your code unwinds through the kernel as a failed check of the kernel's own does: where a load is checked in parallel it is caught for the item in hand, and at a call that admits one item it goes on to the caller (read: `peel_lit`'s comment). What the `antt` command then prints has not been tried.
-
-## Appendix D: what registering `bit` would change
-
-| file | change |
-|---|---|
-| `crates/antt-native/src/bit.rs` | the Rust above, with `include_str!("../modules/Bit.antt")`, and so for the child |
-| `crates/antt-native/modules/Bit.antt`, `Bit/xor.antt` | the module and its child, above |
-| `crates/antt-native/src/lib.rs` | `pub mod bit;`, and `&bit::Bit` as a further entry of `pub const ALL: &[ExtensionRef] = &[&nat::Nat, &list::List, &char::Char, &string::Text];`; the test below it pins `r.names()` |
-| our test of the duties, `samples` | an arm `Some(("Prim.Native.Bit", _)) => …` that gives all four pairs, each as `Sample::new(vec!["0".to_string(), "1".to_string()], 0)`: the literals as `parse` reads them, and roughly how many layers of recursion the sample asks of the second checker |
-| `docs/listing.md` | your payload's encoding, at `lit` |
+To write AnTT, start at `docs/primer.md`; the index is `docs/README.md`. The old kernel and the reference checker, which some pages name, are not published.
+Build it by `cargo build --release -p antt -p antt-core`, with Rust 1.99 and a C compiler (`rust-toolchain.toml` pins a nightly of 1.99, which rustup fetches; 15 to 18 minutes, much of that on one thread, and 9 GiB), or by `tools/pgo/build.sh`, whose `antt` checks a tenth or more faster; the folders, the gate (`./devloop.sh`) and each command are in `docs/layout.md`.
+To recheck with the proved kernel, and leave the elaborator out, check a project's `src` into an empty cache folder (that leaves out a mounted library which no text imports, also where it fills a `mod` line; a check of the project's folder brings all that it mounts, with its axioms) and run `antt-core --show NAME FOLDER`, with `--allow-native-ext` and `--allow-axioms` for what the project file enables and accepts: that kernel checks every finished term again, and the theorem's statement and axioms are printed; `--kernel new` has the main kernel do it, and `both` each (`docs/core-checker.md`).
+Files that are ported from other projects lie under `third_party/`, with a link at their place in the tree (`NOTICE.md` names them). Copy `lib/` whole and with `cp -rL`, and `port/` and the Mathlib folder beside it if you use them (the libraries mount each other by relative paths), or keep `third_party/` beside `lib/` and `port/`, and name such a file by its place, not by its real path.
+`editors/` has a TextMate and a tree-sitter grammar, and `antt lsp` is a language server (`docs/tooling.md`); there is no editor client of ours, nor an input method for the Unicode signs.
+Where a message asks you to report a fault of AnTT, it means to whoever maintains your copy.
+A test (`crates/antt/tests/front_page.rs`) fails if a keyword, tactic or command is missing above.

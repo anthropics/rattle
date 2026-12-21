@@ -1,37 +1,39 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this `async` closure can't lend what it captures to its future yet, so it is only `FnOnce`
+  --> async_closures.rs:11:5
+   |
+11 |     each(async || count += 1);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-//! An `async` closure doesn't lend its captures to its future.
+error: an `async` closure can't lend what it owns to its future yet, so capture a reference to this, or move it out in the body
+  --> async_closures.rs:14:24
+   |
+14 | fn changes_its_own(mut count: u8) {
+   |                        ^^^^^
 
-use std::future::Future;
+error: an `async` closure can't lend what it owns to its future yet, so capture a reference to this, or move it out in the body
+  --> async_closures.rs:20:15
+   |
+20 | fn only_reads(name: String) {
+   |               ^^^^
 
-fn each<F: FnMut() -> R, R: Future>(_: F) {}
+error: a value is dropped while it is borrowed
+  --> async_closures.rs:29:1
+   |
+29 | }
+   | ^
+note: the borrow is at async_closures.rs:27:22
+   |
+27 |     let call = async || name.len();
+   |                      ^^^^^^^^^^^^^
 
-fn changes(mut count: u8) {
-    each(async || count += 1);
-}
+error: this value may have been moved
+  --> async_closures.rs:34:10
+   |
+34 |     drop(call());
+   |          ^^^^
+note: the move is at async_closures.rs:33:10
+   |
+33 |     drop(call());
+   |          ^^^^
 
-fn changes_its_own(mut count: u8) {
-    let mut call = async move || count += 1;
-    drop(call());
-    drop(call());
-}
-
-fn only_reads(name: String) {
-    let call = async move || name.len();
-    drop(call());
-}
-
-fn outlives() -> impl Future<Output = usize> {
-    let name = String::new();
-    let call = async || name.len();
-    call()
-}
-
-fn calls_twice(mut count: u8) {
-    let mut call = async || count += 1;
-    drop(call());
-    drop(call());
-}
-
-fn main() {}
+found 5 errors

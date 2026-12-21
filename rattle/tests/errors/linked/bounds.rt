@@ -1,16 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this doesn't have the lifetimes and bounds of what it defines
+ --> bounds.rt:4:1
+  |
+4 | #[unsafe(defines(low::read))]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-#[unsafe(defines(low::read))]
-fn lasting(_value: &(impl Copy + 'static)) {}
+error: this doesn't have the signature of the function that it defines
+ --> bounds.rt:7:1
+  |
+7 | #[unsafe(defines(low::read))]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-#[unsafe(defines(low::read))]
-fn sendable(_value: &(impl Copy + Send)) {}
+error: this doesn't have the signature of the function that it defines
+  --> bounds.rt:10:1
+   |
+10 | #[unsafe(defines(low::next))]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-#[unsafe(defines(low::next))]
-fn assuming(value: u8) -> u8
-where
-    u8: Iterator,
-{
-    value
-}
+found 3 errors

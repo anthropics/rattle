@@ -1,27 +1,40 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Facts of every index, as a loop gathers them.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from RattleLemmas.Proofs.Tests use le_of_Passes-not-ltb, lt_of_Passes-ltb
-from native.Bool use ltb
-from native.List use get_or, length
-from std.Bool use false, true
-from std.List use List, [], ◌∷◌
-from std.Path use refl, subst, ◌≡◌
+-- The product of two signed words, by its halves. N is the number of words, and s and t say which factors are negative.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌
+from native.Nat use add-mul, mul-add
+from std.Bool use Bool, cond, false, true
+from std.Path use ◌≡◌
 
-pub either : (P : Type 0) (k n : ℕ) → (k < n → P) → (n ≤ k → P) → P
-either P k n p q =
-    elim (ltb k n) as (λ b. ltb k n ≡ b → P) [
-      | true ↦ λ e. p (lt_of_Passes-ltb k n (rw e tt))
-      | false ↦ λ e. q (le_of_Passes-not-ltb k n (rw e tt))
-    ]
-      refl
+-- the word at twice the width
+abbrev pub spread : ℕ → Bool → ℕ → ℕ
+spread N s a = cond s (a + (N * N - N)) a
 
-pub upto : (P : ℕ → Type 0) (i : ℕ) → ((k : ℕ) → k < i → P k) → P i → (k : ℕ) → k < i + 1 → P k
-upto P i below here k h = either (P k) k i (below k) λ l. let e : i ≡ k = omega in subst P e here
+abbrev pub upper : ℕ → Bool → Bool → ℕ → ℕ → ℕ
+upper N s t a b = ((a * b / N + N - cond s b 0) % N + N - cond t a 0) % N
 
-pub beyond : (l : List ℕ) (k : ℕ) → length l ≤ k → get_or l k 0 ≡ 0
-beyond [] k h = refl
-beyond (x ∷ xs) zero h = absurd omega
-beyond (x ∷ xs) (suc k) h = beyond xs k omega
+abbrev pub Halves : ℕ → Type 0
+Halves N =
+    (s t : Bool) (a b : ℕ)
+    → a < N
+    → b < N
+    → spread N s a * spread N t b % (N * N) ≡ upper N s t a b * N + a * b % N
+
+square : (a b N : ℕ) → a < N → b < N → a * b < N * N
+square a b N h k = grind
+
+both : (a b K : ℕ) → (a + K) * (b + K) ≡ a * b + a * K + (K * b + K * K)
+both a b K = rw (add-mul a K (b + K), mul-add a b K, mul-add K b K)
+
+pub halves32 : Halves 4294967296
+halves32 false false a b h k = let m = square a b _ h k in omega
+halves32 true false a b h k = let m = square a b _ h k in rw (add-mul a _ b) omega
+halves32 false true a b h k = let m = square a b _ h k in rw (mul-add a b _) omega
+halves32 true true a b h k = let m = square a b _ h k in rw (both a b _) omega
+
+pub halves64 : Halves 18446744073709551616
+halves64 false false a b h k = let m = square a b _ h k in omega
+halves64 true false a b h k = let m = square a b _ h k in rw (add-mul a _ b) omega
+halves64 false true a b h k = let m = square a b _ h k in rw (mul-add a b _) omega
+halves64 true true a b h k = let m = square a b _ h k in rw (both a b _) omega

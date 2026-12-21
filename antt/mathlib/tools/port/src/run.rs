@@ -1,609 +1,630 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! tr run DUMP OUT BASE [-r ROOT,…] [-m MODULE-PREFIX,…] [-n FIRST-MODULES] [--show NAME]: the passes, and the drafts.
-use crate::base;
-use crate::decl::*;
+//! tr seal DUMP OUT BASE: casts where a signature or an open body needs a sealed definition to unfold, as a file for TR_SEAL.
+//! The first round (TR_WRAPS) declares D.wrap and D.unwrap for each sealed type D. A later round puts them in, and D.cast_H where they do not serve:
+//! each declaration anew, over what the round before made of the others, until two rounds agree.
 use crate::env::*;
-use crate::items;
-use crate::level::{self, ItemId};
-use crate::out::*;
-use crate::print;
-use crate::table;
-use crate::tr::*;
+use crate::kernel::*;
+use crate::term::{N::*, *};
 use crate::util::*;
-use std::io::Write;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
-fn scan_base(dir: &std::path::Path, module: &str, m: &mut Map<String, String>) {
-    for e in std::fs::read_dir(dir).unwrap().flatten() {
-        let (p, n) = (e.path(), e.file_name().to_string_lossy().to_string());
-        if p.is_dir() { scan_base(&p, &format!("{module}.{n}"), m); continue }
-        let Some(n) = n.strip_suffix(".antt") else { continue };
-        let here = format!("{module}.{n}");
-        for l in std::fs::read_to_string(&p).unwrap().lines() {
-            let w: Vec<&str> = l.split_whitespace().collect();
-            let Some(k) = w.iter().take(4).position(|&x| x == "pub") else { continue };
-            if w[..k].iter().any(|x| !["instance", "pattern", "unfoldable", "abbrev", "axiom"].contains(x)) { continue }
-            let name = match w.get(k + 1) { Some(&"from" | &"use" | &"mod") | None => continue, Some(&"data" | &"record" | &"ruleset") => w[k + 2], Some(x) => x };
-            if base::open_module(&here) { m.insert(name.into(), here.clone()); }
+struct New { open: bool, id: Name, name: String, levels: Vec<Name>, ty: Vec<[u32; 2]>, val: Vec<[u32; 2]> }
+/// The definitions that alone make a deep cast needed: no head and no type among them.
+/// Each with the declaration that has the cast. Only base/LOOSE.txt unseals a library's definitions; OUT.cand lists the candidates for it.
+static LOOSE: Mutex<Vec<(Name, Name)>> = Mutex::new(vec![]);
+static NEW: Mutex<Vec<(u64, New)>> = Mutex::new(vec![]);
+/// The casts that were named before (TR_CASTS) get the same names again.
+static GIVEN: std::sync::LazyLock<Set<String>> = std::sync::LazyLock::new(|| std::env::var("TR_CASTS").ok().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default().lines().filter_map(|l| l.split('\t').next()).map(String::from).collect());
+#[derive(Default)]
+struct S { /** it enters proofs, and declares nothing */ inside: bool, /** only boxed types are cast */ only: bool, /** all shut types are cast, by what stands before this module */ wide: Option<u32>, naming: bool, inf2: Map<E, (E, u32)>, chk2: Map<(E, E), (E, u32)>, bare: bool, cx: Cx, inf: Map<E, (E, u32)>, chk: Map<(E, E), (E, u32)>, casts: u32, deep: u32, at: Name }
+type Bs = Vec<(Name, Bi)>;
+/// Bodies that take the function of a bundled map as its field, so that two roads to one instance meet.
+const BARE: &str = "GroupSeminorm.toSeminormedGroup AddGroupSeminorm.toSeminormedAddGroup AbsoluteValue.toNormedRing AbsoluteValue.toNormedField Inner.rclikeToReal";
+
+fn part(c: Name, s: &str) -> Option<Name> { find(&format!("{}.{s}", show(c))).filter(|&k| env().casts.contains(&k)) }
+impl S {
+    fn forget(&mut self) { self.inf.clear(); self.chk.clear(); self.inf2.clear(); self.chk2.clear() }
+    fn mode(&self) -> u8 { if self.only { SOFT } else { SOFT | LESS } }
+    fn open<R>(&mut self, f: impl FnOnce(&mut Cx) -> R) -> R { let m = self.mode(); self.cx.quiet(|c| c.in_mode(m, f)) }
+    fn unboxes(&mut self, a: E, b: E) -> bool { boxes() && { let m = self.cx.mark(); self.cx.defeq(a, b); let t = self.cx.take(m); self.cx.unboxes(t) } }
+    fn whnf(&mut self, t: E) -> E { self.open(|c| c.whnf(t)) }
+    fn same(&mut self, a: E, b: E) -> bool { let m = self.mode(); a == b || self.cx.quiet(|c| c.bounded(2_000_000, |c| c.in_mode(m, |c| c.deq(a, b)))) == Some(true) }
+    /// Lean finds them equal, and not without a sealed definition.
+    fn needs(&mut self, a: E, b: E) -> bool {
+        if a == b { return false }
+        let m = self.cx.mark();
+        if !self.cx.defeq(a, b) { return false }
+        let t = self.cx.take(m);
+        if self.only { return self.cx.unboxes(t) }
+        if self.wide.is_some() { return self.cx.shut_names(t).iter().any(|&c| shut_type(c)) && !self.same(a, b) }
+        self.cx.shut_names(t).iter().any(|&c| sealed(c)) && !self.same(a, b)
+    }
+    fn fresh(&mut self, ty: E, es: &[E]) -> E { let l = self.cx.above(es).max(self.cx.level(ty) + 1); self.cx.local(l, ty, 0) }
+    fn close(&mut self, old: E, lam: bool, x: E, b: E) -> E {
+        let (t, b) = (self.cx.local_type(x), self.cx.abstr(b, &[x]));
+        self.cx.remk(old, if lam { Lam(t, b) } else { Pi(t, b) })
+    }
+    /// w has a sealed type at its head: the cast's head at the parameters, and what w unfolds to.
+    fn step(&mut self, w: E, which: &str) -> Option<(E, E)> {
+        let (h, xs) = self.cx.spine(w);
+        let Const(c, ls) = self.cx.n(h) else { return None };
+        if if self.only { boxed(c).is_none() } else { self.inside && self.wide.is_none() && show(c) != "Quiver.Hom" } { return None }
+        let k = part(c, which)?;
+        if env().binders(decl(k).ty).len() < xs.len() + 1 || env().binders(decl(c).ty).len() != xs.len() { return None }
+        let f = self.cx.mk(Const(k, ls));
+        let f = self.cx.apps(f, &xs);
+        let t = self.cx.infer(f);
+        let Pi(a, b) = self.cx.n(t) else { return None };
+        Some((f, if which == "wrap" { a } else { b }))
+    }
+    fn chain(&mut self, t: E, which: &str) -> Vec<(E, E)> {
+        let mut r = vec![(0, t)];
+        while r.len() < 6 { let w = self.whnf(r.last().unwrap().1); let Some(s) = self.step(w, which) else { break }; r.push(s) }
+        r
+    }
+    /// f : t, cast until the head of its type is as wanted.
+    fn expose(&mut self, mut f: E, t: E, ok: impl Fn(&Cx, E) -> bool) -> (E, E) {
+        if ok(&self.cx, t) { return (f, t) }
+        let ch = self.chain(t, "unwrap");
+        for i in 0..ch.len() {
+            let w = self.whnf(ch[i].1);
+            if !ok(&self.cx, w) { continue }
+            for s in &ch[1..=i] { f = self.cx.app(s.0, f); self.casts += 1 }
+            return (f, w);
         }
+        let m = self.cx.mark();
+        let w = self.cx.whnf(t);
+        let tr = self.cx.take(m);
+        if !self.cx.shut_names(tr).iter().any(|&c| if self.wide.is_some() { shut_type(c) } else { sealed(c) }) || self.only && !self.cx.unboxes(tr) { return (f, w) }
+        (self.deep(f, t, w), w)
     }
-}
-/// The size of the item's value; 0 if it has none.
-fn size(i: ItemId) -> usize { match decl(level::item_mask(i).0).kind { Kind::Thm(v) | Kind::Def(v, _) | Kind::Opaque(v) => env().size(v), _ => 0 } }
-/// f on each of todo, in chunks that don't depend on the number of threads.
-fn each(threads: usize, todo: &[ItemId], deep: bool, open: Option<&'static Set<ItemId>>, f: impl Fn(&mut Tr, usize) + Sync) {
-    chunked(threads, todo.len(), |k| 500 + if deep { size(todo[k]) } else { 0 }, 15_000, || { let mut t = Tr::new(); t.open = open; t }, f)
-}
-/// The largest first, so that none is left for the end; the rest in order, for the caches.
-fn by_size(todo: &mut Vec<ItemId>) {
-    todo.sort_by_cached_key(|&i| std::cmp::Reverse(Some(size(i)).filter(|&s| s > 20_000)));
-}
-/// The names in a proof and on its unfolding line.
-fn globals(o: &Out, b: A, s: &Slot) -> Vec<String> {
-    let (mut r, mut seen, mut todo): (Set<String>, Set<A>, Vec<A>) = (s.unfolding.iter().cloned().collect(), Set::default(), vec![b]);
-    while let Some(a) = todo.pop() {
-        if a == NONE || !seen.insert(a) { continue }
-        if let AN::Global(g, _) = o.n(a) { let g = o.text(g).trim_start_matches('\u{3}'); if !r.contains(g) && g != s.name && !matches!(g, "_" | "𝕀" | "𝔽") && !g.starts_with('\u{1}') { r.insert(g.into()); } }
-        o.parts(o.n(a), |x| todo.push(x));
+    /// The type of an inductive family, with its indices written out where a sealed type hides them.
+    fn arity(&mut self, t: E) -> E {
+        let (mut xs, mut r) = self.cx.open_pis(t, 1, usize::MAX);
+        let w = self.whnf(r);
+        if matches!(self.cx.n(w), Pi(..) | Sort(_)) { return t }
+        loop {
+            r = self.cx.quiet(|c| c.whnf(r));
+            let Pi(a, b) = self.cx.n(r) else { break };
+            xs.push(self.cx.local(xs.len() as u32 + 1, a, 0));
+            r = self.cx.inst(b, &xs[xs.len() - 1..]);
+        }
+        self.cx.bind(Pi, &xs, r)
     }
-    let mut r: Vec<String> = r.into_iter().collect();
-    r.sort();
-    r
-}
-fn module_of(i: ItemId) -> u32 { decl(level::item_mask(i).0).module }
-
-/// The files: in each module every item after what it names.
-fn files<'a>(order: &[ItemId], deps: &dyn Fn(ItemId) -> &'a Vec<ItemId>) -> Map<u32, Vec<ItemId>> {
-    let (mut by_module, mut seen): (Map<u32, Vec<ItemId>>, Set<ItemId>) = Default::default();
-    for &r in order {
-        if !seen.insert(r) { continue }
-        let mut stack = vec![(r, 0)];
-        while let Some((i, k)) = stack.pop() {
-            match deps(i).get(k) {
-                Some(&d) => { stack.push((i, k + 1)); if module_of(d) == module_of(i) && seen.insert(d) { stack.push((d, 0)) } }
-                None => by_module.entry(module_of(i)).or_default().push(i),
+    /// The type of a constructor, over the parameters as its type has them, where the two differ by a sealed type.
+    fn uniform(&mut self, t: E, ind: Name, ls: Ls, params: usize) -> E {
+        let u = self.cx.const_type(ind, ls);
+        let (xs, _) = self.cx.open_pis(u, 1, params);
+        let (mut r, mut other) = (t, false);
+        for i in 0..xs.len() {
+            let Pi(a, b) = self.cx.n(r) else { return t };
+            let (a, own) = (self.cx.inst(a, &xs[..i]), self.cx.local_type(xs[i]));
+            other |= self.needs(own, a);
+            r = b
+        }
+        if !other { return t }
+        let r = self.cx.inst(r, &xs);
+        self.cx.bind(Pi, &xs, r)
+    }
+    fn ty(&mut self, a: E) -> E { let a = self.inf(a); let t = self.cx.infer(a); self.expose(a, t, |c, w| matches!(c.n(w), Sort(_))).0 }
+    fn inf(&mut self, e: E) -> E {
+        if !matches!(self.cx.n(e), App(..) | Lam(..) | Pi(..) | Let(..) | Proj(..)) { return e }
+        if let Some(&(r, n)) = self.inf.get(&e) { self.casts += n; return r }
+        deep();
+        let was = self.casts;
+        let r = if !self.inside && self.cx.is_proof(e) { e } else { match self.cx.n(e) {
+            Let(a, v, b) if self.inside && self.cx.is_prop(a) => self.have(e, a, v, b, None),
+            Pi(a, b) | Lam(a, b) => {
+                let lam = matches!(self.cx.n(e), Lam(..));
+                let a = self.ty(a);
+                let x = self.fresh(a, &[e]);
+                let b = self.cx.inst(b, &[x]);
+                let b = if lam { self.inf(b) } else { self.ty(b) };
+                self.close(e, lam, x, b)
             }
+            Let(_, v, b) => { let b = self.cx.inst(b, &[v]); self.inf(b) }
+            Proj(s, i, x) => {
+                let x = self.inf(x);
+                let x = if self.cx.is_proof(x) { x } else { let t = self.cx.infer(x); self.expose(x, t, |c, w| c.head_const(w) == Some(s)).0 };
+                self.cx.mk(Proj(s, i, x))
+            }
+            _ => {
+                let (h, xs) = self.cx.spine(e);
+                match self.cx.n(h) {
+                    Lam(a, _) if !(self.inside && self.cx.is_prop(a)) => { let r = self.cx.beta(h, if self.inside { &xs[..1] } else { &xs }); let r = self.cx.apps(r, if self.inside { &xs[1..] } else { &[] }); self.inf(r) }
+                    Const(c, _) if self.bare && self.barer(c, &xs).is_some() => { let r = self.barer(c, &xs).unwrap(); self.casts += 1; self.inf(r) }
+                    Let(a, v, b) if !(self.inside && self.cx.is_prop(a)) => { let b = self.cx.inst(b, &[v]); let r = self.cx.beta(b, &xs); self.inf(r) }
+                    Const(k, _) if self.left_type(k, &xs).is_some() => { let t = self.left_type(k, &xs).unwrap(); let ys = [t, self.inf(xs[1]), self.chk(xs[2], t)]; self.casts += 1; self.cx.apps(h, &ys) }
+                    Const(k, _) if self.collapse(k, &xs).is_some() => { let ys = self.collapse(k, &xs).unwrap(); let r = self.cx.apps(h, &ys); self.casts += 1; self.inf(r) }
+                    _ => {
+                        let mut f = self.inf(h);
+                        let (mut t, mut done) = (self.cx.infer(f), vec![]);
+                        for x in xs {
+                            if !matches!(self.cx.n(t), Pi(..)) {
+                                t = self.cx.inst(t, &done); done.clear();
+                                (f, t) = self.expose(f, t, |c, w| matches!(c.n(w), Pi(..)));
+                            }
+                            let Pi(d, b) = self.cx.n(t) else { crate::fail!("seal", "no function") };
+                            let d = self.cx.inst(d, &done);
+                            let y = self.chk(x, d);
+                            f = self.cx.app(f, y); done.push(y); t = b
+                        }
+                        f
+                    }
+                }
+            }
+        } };
+        let r = if self.casts == was { e } else { r };
+        self.inf.insert(e, (r, (self.casts > was) as u32));
+        r
+    }
+    fn have(&mut self, e: E, a: E, v: E, b: E, want: Option<E>) -> E {
+        let a = self.ty(a);
+        let (v, x) = (self.chk(v, a), self.fresh(a, &[e, want.unwrap_or(e)]));
+        let b = self.cx.inst(b, &[x]);
+        let b = match want { Some(w) => self.chk(b, w), None => self.inf(b) };
+        let b = self.cx.abstr(b, &[x]);
+        self.cx.remk(e, Let(a, v, b))
+    }
+    /// The function of a bundled map, or the set of a subobject, at an instance that is known.
+    fn barer(&mut self, c: Name, xs: &[E]) -> Option<E> {
+        let at = match show(c) { "DFunLike.coe" => 3, "SetLike.coe" => 2, _ => return None };
+        let i = *xs.get(at).filter(|_| xs.len() > at + 1)?;
+        let f = self.open(|c| c.reduce_proj(0, i, false))?;
+        Some(self.cx.beta(f, &xs[at + 1..]))
+    }
+    /// The type of an equation's left side, if it or the written type is a box other than Quiver.Hom, or the written type is arrows over one, and the two are equal only through a shut definition. The equation moves there, so its left side has no cast.
+    fn left_type(&mut self, k: Name, xs: &[E]) -> Option<E> {
+        if self.inside || xs.len() != 3 || !boxes() || show(k) != "Eq" || self.cx.is_proof(xs[1]) { return None }
+        let (want, a) = (self.ty(xs[0]), self.inf(xs[1]));
+        let t = self.cx.infer(a);
+        // the type, or the type of the ends of an arrow
+        let [(p, x), (q, y)] = [want, t].map(|e| { let w = self.whnf(e); let (h, ys) = self.cx.spine(w); match self.cx.n(h) { Const(c, _) if show(c) == "Quiver.Hom" && !ys.is_empty() => (true, self.whnf(ys[0])), _ => (false, w) } });
+        let [written, left] = [x, y].map(|e| self.cx.head_const(e).is_some_and(|c| boxed(c).is_some_and(|b| b.ty == c) && show(c) != "Quiver.Hom"));
+        // an equation of arrows moves only if the written type has boxed ends
+        (p == q && (written || left && !p) && self.needs(t, want)).then_some(t)
+    }
+    /// A field that is given as the head of that field at another instance is that instance's field.
+    fn collapse(&mut self, k: Name, xs: &[E]) -> Option<Vec<E>> {
+        let Kind::Ctor { ind, params, fields, .. } = decl(k).kind else { return None };
+        if xs.len() != params + fields || !decl(ind).class || !env().heads.iter().any(|&h| show(h).rsplit_once('.').unwrap().0 == show(ind)) { return None }
+        let Kind::Ind(Ind { fields: Some(labels), .. }) = &decl(ind).kind else { return None };
+        let mut ys = xs.to_vec();
+        for i in 0..fields {
+            let (mut b, mut n) = (xs[params + i], 0);
+            while let Lam(_, r) = self.cx.n(b) { b = r; n += 1 }
+            let (h, zs) = self.cx.spine(b);
+            let Const(c, _) = self.cx.n(h) else { continue };
+            if !env().heads.contains(&c) || show(c) != format!("{}.{}", show(ind), show(labels[i])) || zs.len() != params + 1 + n { continue }
+            if (0..n).any(|j| self.cx.n(zs[params + 1 + j]) != Var((n - 1 - j) as u32)) || zs[..=params].iter().any(|&z| self.cx.loose(z) > 0) { continue }
+            if (0..params).all(|j| self.same(zs[j], xs[j])) { ys[params + i] = self.cx.mk(Proj(ind, i as u32, zs[params])) }
+        }
+        (ys != xs).then_some(ys)
+    }
+    fn chk(&mut self, e: E, want: E) -> E {
+        if let Some(&(r, n)) = self.chk.get(&(e, want)) { self.casts += n; return r }
+        let was = self.casts;
+        let r = self.chk_new(e, want);
+        let r = if self.casts == was { e } else { r };
+        self.chk.insert((e, want), (r, (self.casts > was) as u32));
+        r
+    }
+    fn chk_new(&mut self, e: E, want: E) -> E {
+        let proof = self.cx.is_proof(e);
+        if proof && !self.inside {
+            if !boxes() { return e }
+            // before the rounds agree, a proof may meet terms with no casts, at a high price
+            let (limit, m, casts) = (self.cx.k.limit, self.cx.mark(), self.casts);
+            self.cx.k.limit = limit.min(self.cx.k.steps + if std::env::var_os("TR_NAMED").is_some() { 40_000_000 } else { 2_000_000 });
+            let r = self.within(|s| attempt(|| s.chk(e, want)).unwrap_or(e));
+            (self.cx.k.limit, self.cx.k.mode) = (limit, 0);
+            self.cx.drop_to(m);
+            if r == e { self.casts = casts }
+            return r;
+        }
+        if let Let(a, v, b) = self.cx.n(e) { if self.inside && self.cx.is_prop(a) { return self.have(e, a, v, b, Some(want)) } let b = self.cx.inst(b, &[v]); return self.chk(b, want) }
+        if let Lam(a, b) = self.cx.n(e) {
+            let w = if let Pi(..) = self.cx.n(want) { want } else { self.whnf(want) };
+            if let Pi(a2, b2) = self.cx.n(w) {
+                let a = self.ty(a);
+                let other = !(self.inside && !self.only && self.cx.is_prop(a)) && self.needs(a2, a);
+                let x = self.fresh(if other { a2 } else { a }, &[e, w]);
+                let y = if other { self.casts += 1; self.cast(x, a2, a, 5) } else { x };
+                let (b, b2) = (self.cx.inst(b, &[y]), self.cx.inst(b2, &[x]));
+                let b = self.chk(b, b2);
+                return self.close(e, true, x, b);
+            }
+            if let Some((f, u)) = self.step(w, "wrap") { let r = self.chk(e, u); self.casts += 1; return self.cx.app(f, r) }
+        }
+        let r = self.inf(e);
+        if proof && !self.only { return r }
+        let t = self.cx.infer(r);
+        if proof { return self.proof_cast(r, t, want, 12) }
+        if !self.needs(t, want) { return r }
+        self.cast(r, t, want, 5)
+    }
+    fn along(&mut self, mut a: E, outs: &[(E, E)]) -> E { for s in outs { a = self.cx.app(s.0, a); self.casts += 1 } a }
+    fn back(&mut self, mut a: E, ins: &[(E, E)]) -> E { for s in ins.iter().rev() { a = self.cx.app(s.0, a); self.casts += 1 } a }
+    /// a : from, where to is wanted.
+    fn cast(&mut self, a: E, from: E, to: E, fuel: u32) -> E {
+        if boxes() && self.cx.is_prop(to) { return self.within(|s| s.proof_cast(a, from, to, 12)) }
+        if self.same(from, to) || self.cx.is_prop(to) { return a }
+        let (fs, ts) = (self.chain(from, "unwrap"), self.chain(to, "wrap"));
+        let mut pairs: Vec<(usize, usize)> = (0..fs.len()).flat_map(|i| (0..ts.len()).map(move |j| (i, j))).collect();
+        pairs.sort_by_key(|p| p.0 + p.1);
+        for &(i, j) in &pairs[1..] { if self.same(fs[i].1, ts[j].1) { let a = self.along(a, &fs[1..=i]); return self.back(a, &ts[1..=j]) } }
+        if fuel > 0 { for &(i, j) in &pairs {
+            let (f, t) = (self.whnf(fs[i].1), self.whnf(ts[j].1));
+            if let (Pi(d, b), Pi(d2, b2)) = (self.cx.n(f), self.cx.n(t)) {
+                let a = self.along(a, &fs[1..=i]);
+                let x = self.fresh(d2, &[a, f, t]);
+                let y = self.cast(x, d2, d, fuel - 1);
+                let (b, b2, r) = (self.cx.inst(b, &[y]), self.cx.inst(b2, &[x]), self.cx.beta(a, &[y]));
+                let r = self.cast(r, b, b2, fuel - 1);
+                let named = self.cx.binder.get(&t).copied();
+                let (bt, body) = (self.cx.local_type(x), self.cx.abstr(r, &[x]));
+                let r = self.cx.mk(Lam(bt, body));
+                if let Some(n) = named { self.cx.binder.entry(r).or_insert(n); }
+                self.casts += 1;
+                return self.back(r, &ts[1..=j]);
+            }
+            let ((h, _), (g, ps)) = (self.cx.spine(f), self.cx.spine(t));
+            let (Const(s, _), Const(s2, ls)) = (self.cx.n(h), self.cx.n(g)) else { continue };
+            let Kind::Ind(ind) = &decl(s).kind else { continue };
+            if s != s2 { continue }
+            let (k, xs) = self.cx.spine(a);
+            let built = match self.cx.n(k) { Const(k, _) if i == 0 => matches!(decl(k).kind, Kind::Ctor { ind: x, params, fields, .. } if x == s && xs.len() == params + fields && ind.indices == 0).then_some(k), _ => None };
+            let eta = ind.structure_like() && ci(s).eta && (decl(s).class || show(s) == "Subtype" || show(s) == "Prod" || self.unboxes(from, to));
+            let Some(k) = built.or(eta.then(|| ind.ctors[0])) else { continue };
+            let whole = self.along(a, &fs[1..=i]);
+            if let (Some(_), None, true) = (self.wide, built, decl(s).class && show(s) != "Decidable") {
+                let r = self.declared(whole, fs[i].1, ts[j].1, true);
+                return if r == whole { a } else { self.back(r, &ts[1..=j]) };
+            }
+            if self.inside && !self.only && self.wide.is_none() && built.is_none() { continue }
+            // once the rounds agree (TR_NAMED), an outermost structure is named too
+            let outer = !decl(s).class && !matches!(show(s), "Subtype" | "Prod") && !self.only && !self.naming && std::env::var_os("TR_NAMED").is_some();
+            let named = built.is_none() && (outer || decl(s).class && show(s) != "Decidable") && !self.inside;
+            let naming = self.naming;
+            self.naming |= named;
+            let a = if named { self.fresh(fs[i].1, &[fs[i].1, ts[j].1]) } else { whole };
+            let (mut u, mut ys) = (self.cx.const_type(k, ls), ps.clone());
+            for _ in 0..ps.len() { let Pi(_, b) = self.cx.n(u) else { unreachable!() }; u = b }
+            while let Pi(d, b) = self.cx.n(u) {
+                let (d, n) = (self.cx.inst(d, &ys), ys.len());
+                let y = if built.is_some() { self.chk(xs[n], d) } else {
+                    let at = (n - ps.len()) as u32;
+                    let (p, pt) = (self.cx.mk(Proj(s, at, a)), self.cx.field_type(f, at, a));
+                    self.cast(p, pt, d, if decl(s).class { fuel } else { fuel - 1 })
+                };
+                ys.push(y); u = b
+            }
+            self.naming = naming;
+            let k = self.cx.mk(Const(k, ls));
+            let mut r = self.cx.apps(k, &ys);
+            if named { r = self.declare(whole, fs[i].1, ts[j].1, Some((a, r))) }
+            self.casts += 1;
+            return self.back(r, &ts[1..=j]);
+        } }
+        self.deep(a, from, to)
+    }
+    /// In a proof.
+    fn within(&mut self, f: impl FnOnce(&mut S) -> E) -> E {
+        if self.inside { return f(self) }
+        let only = std::mem::replace(&mut self.only, true);
+        self.inside = true;
+        std::mem::swap(&mut self.inf, &mut self.inf2); std::mem::swap(&mut self.chk, &mut self.chk2);
+        let r = f(self);
+        std::mem::swap(&mut self.inf, &mut self.inf2); std::mem::swap(&mut self.chk, &mut self.chk2);
+        (self.inside, self.only) = (false, only);
+        r
+    }
+    /// A proof of from, as one of to, by the connectives.
+    fn proof_cast(&mut self, a: E, from: E, to: E, fuel: u32) -> E {
+        if fuel == 0 || !self.needs(from, to) { return a }
+        let (f, t) = (self.whnf(from), self.whnf(to));
+        let id = |s: &mut S, p: E, a: E| { let z = s.cx.lzero(); s.cx.call("id", &[z], &[p, a]) };
+        self.casts += 1;
+        if let (Pi(d, b), Pi(d2, b2)) = (self.cx.n(f), self.cx.n(t)) {
+            let x = self.fresh(d2, &[a, f, t]);
+            let y = if self.cx.is_prop(d) { self.proof_cast(x, d2, d, fuel - 1) } else if self.needs(d2, d) { self.cast(x, d2, d, 5) } else { x };
+            let a = id(self, f, a);
+            let (b, b2, r) = (self.cx.inst(b, &[y]), self.cx.inst(b2, &[x]), self.cx.app(a, y));
+            let r = self.proof_cast(r, b, b2, fuel - 1);
+            let r = self.cx.bind(Lam, &[x], r);
+            return id(self, t, r);
+        }
+        let ((h, xs), (g, ys)) = (self.cx.spine(f), self.cx.spine(t));
+        let (Const(c, _), Const(c2, _)) = (self.cx.n(h), self.cx.n(g)) else { return a };
+        if c != c2 { return a }
+        let a = id(self, f, a);
+        match show(c) {
+            "Eq" if self.needs(xs[0], ys[0]) => {
+                let x = self.fresh(xs[0], &[a, f, t]);
+                let y = self.cast(x, xs[0], ys[0], 5);
+                if y == x { return a }
+                let (k, u, v) = (self.cx.bind(Lam, &[x], y), self.cx.sort_of(xs[0]), self.cx.sort_of(ys[0]));
+                let r = self.cx.call("congrArg", &[u, v], &[xs[0], ys[0], xs[1], xs[2], k, a]);
+                let (l, m) = (self.cx.beta(k, &xs[1..2]), self.cx.beta(k, &xs[2..3]));
+                let p = self.cx.call("Eq", &[v], &[ys[0], l, m]);
+                id(self, p, r)
+            }
+            "And" | "Iff" => {
+                let k = if show(c) == "And" { "And.intro" } else { "Iff.intro" };
+                let (mut u, mut zs) = (self.cx.call(k, &[], &ys), vec![]);
+                for i in 0..2 { let (p, pt, ty) = (self.cx.mk(Proj(c, i, a)), self.cx.field_type(f, i, a), self.cx.infer(u)); let Pi(d, _) = self.cx.n(ty) else { return a }; let z = self.proof_cast(p, pt, d, fuel - 1); zs.push(z); u = self.cx.app(u, z) }
+                u
+            }
+            "Exists" => {
+                let x = self.fresh(xs[0], &[a, f, t]);
+                let px = self.cx.beta(xs[1], &[x]);
+                let hx = self.fresh(px, &[a, f, t, x]);
+                let y = if self.cx.is_prop(xs[0]) { self.proof_cast(x, xs[0], ys[0], fuel - 1) } else if self.needs(xs[0], ys[0]) { self.cast(x, xs[0], ys[0], 5) } else { x };
+                let qy = self.cx.beta(ys[1], &[y]);
+                let z = self.proof_cast(hx, px, qy, fuel - 1);
+                let (u, v) = (self.cx.sort_of(xs[0]), self.cx.sort_of(ys[0]));
+                let r = self.cx.call("Exists.intro", &[v], &[ys[0], ys[1], y, z]);
+                let r = self.cx.bind(Lam, &[x, hx], r);
+                self.cx.call("Exists.elim", &[u], &[xs[0], xs[1], t, a, r])
+            }
+            _ => a,
         }
     }
-    by_module
+    /// The cast that the seal has declared, at a; else a.
+    fn declared(&mut self, a: E, from: E, to: E, open: bool) -> E {
+        let y = self.fresh(from, &[from, to]);
+        let r = attempt(|| self.declare(a, from, to, open.then_some((y, y)))).unwrap_or(a);
+        self.casts += (r != a) as u32;
+        r
+    }
+    fn deep(&mut self, a: E, from: E, to: E) -> E {
+        if self.wide.is_some() { return if self.cx.is_proof(a) { a } else { self.declared(a, from, to, false) } }
+        if self.inside { return if self.only && !self.cx.is_proof(a) { self.casts += 1; self.cx.lean_cast(a, to) } else { a } }
+        let cx = &mut self.cx;
+        let m = cx.mark();
+        cx.defeq(from, to);
+        let t = cx.take(m);
+        let why: Vec<Name> = cx.shut_names(t).into_iter().filter(|&c| sealed(c)).collect();
+        if logs("seal") { eprintln!("why {} {} | {} | {}", show(self.at), why.iter().map(|&c| show(c)).collect::<Vec<_>>().join(" "), cx.show(from, 3), cx.show(to, 3)) }
+        let cast = |c: Name| show(c).contains(".cast_") && env().casts.contains(&c) || show(c).starts_with("TrSeal.new_");
+        if why.iter().all(|&c| cast(c) || !env().casts.contains(&c) && !env().heads.contains(&c) && part(c, "wrap").is_none()) { LOOSE.lock().unwrap().extend(why.iter().filter(|&&c| !cast(c)).map(|&c| (c, self.at))) }
+        self.casts += 1; self.deep += 1;
+        self.declare(a, from, to, None)
+    }
+    /// A function from 'from' to 'to', at a: the identity, sealed; or the body over its variable, open.
+    fn declare(&mut self, a: E, from: E, to: E, body: Option<(E, E)>) -> E {
+        let cx = &mut self.cx;
+        let (mut xs, mut todo, mut seen) = (vec![], vec![from, to], Set::default());
+        while let Some(e) = todo.pop() {
+            if cx.level(e) == 0 || !seen.insert(e) { continue }
+            if let Local(_, t, _) = cx.n(e) { xs.push(e); todo.push(t) } else { cx.n(e).map(|x, _| { todo.push(x); x }); }
+        }
+        xs.sort_by_key(|&x| cx.level(x));
+        let (y, r) = body.unwrap_or_else(|| { let l = cx.above(&[from, to]); let y = cx.local(l, from, 0); (y, y) });
+        let (open, pool) = (body.is_some(), if body.is_some() { "TrSeal.open_" } else { "TrSeal.new_" });
+        let all = [&xs[..], &[y]].concat();
+        let (ty, val) = (cx.bind(Pi, &all, to), cx.bind(Lam, &all, r));
+        let word = |s: &str| env().ids[s];
+        let mut bs: Bs = xs.iter().map(|&x| {
+            let mut t = cx.local_type(x);
+            while let Pi(_, b) = cx.n(t) { t = b }
+            if matches!(cx.n(t), Sort(_)) { (word("α"), Bi::Implicit) } else if cx.head_const(t).is_some_and(|c| decl(c).class) { (word("inst"), Bi::Implicit) } else { (word("a"), Bi::Implicit) }
+        }).collect();
+        bs.push((word("x"), Bi::Explicit));
+        let mut levels = vec![];
+        let t = cx.export(ty, &bs, &mut levels, true);
+        let v = cx.export(val, &bs, &mut levels, true);
+        let h = cx.shape_hash(&t) ^ open as u64;
+        let id = {
+            let mut g = NEW.lock().unwrap();
+            let heads = [to, from].iter().find_map(|&e| cx.head_const(e).filter(|&c| !show(c).starts_with("TrSeal.")));
+            if let Some(n) = g.iter().find(|n| n.0 == h) { n.1.id } else {
+                // six digits of the hash may be another cast's
+                let names: Vec<String> = (0..6).map(|k| format!("{}.{}_{:06x}", heads.map_or("TrSeal", |c| show(c)), if open { "via" } else { "cast" }, h >> 8 * k & 0xffffff)).collect();
+                let mine = |n: &&String| find(n).is_some_and(|c| cx.shape_hash(env().cells(*env().before.get(&(c, false)).unwrap_or(&decl(c).ty))) ^ open as u64 == h);
+                if let Some(at) = self.wide {
+                    let Some(c) = names.iter().find(mine).and_then(|n| find(n)).filter(|&c| decl(c).module < at) else { return a };
+                    let ls: Vec<L> = levels.iter().map(|&p| cx.lmk(LN::Param(p))).collect();
+                    let f = cx.konst(c, &ls);
+                    return cx.apps(f, &[&xs[..], &[a]].concat());
+                }
+                let free = |n: &&String| find(n).is_none() && g.iter().all(|x| x.1.name != **n);
+                let name = names.iter().find(|n| GIVEN.contains(n.as_str()) && (mine(n) || free(n))).or(names.iter().find(mine)).or(names.iter().find(free)).unwrap().clone();
+                let id = find(&name).unwrap_or_else(|| named(&format!("{pool}{}", g.len())));
+                g.push((h, New { open, id, name, levels: (1..=levels.len()).map(|k| word(&format!("u_{k}"))).collect(), ty: t, val: v }));
+                id
+            }
+        };
+        let ls: Vec<L> = levels.iter().map(|&p| cx.lmk(LN::Param(p))).collect();
+        let f = cx.konst(id, &ls);
+        if show(id).starts_with(pool) { cx.define(f, ty, val) }
+        let f = self.cx.apps(f, &xs);
+        self.cx.app(f, a)
+    }
+}
+
+pub fn enters() -> bool {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| !env().casts.is_empty());
+    *ON
+}
+/// The proof e of p, in the module at, with the casts of morphisms in its data that statements have.
+pub fn inside(cx: &mut Cx, at: u32, e: E, p: E) -> E {
+    if !enters() || find("Quiver.Hom").is_none_or(|c| decl(c).module > at) { return e }
+    let mut s = S { inside: true, only: boxes(), ..Default::default() };
+    std::mem::swap(&mut s.cx, cx);
+    let (m, least, mode) = (s.cx.mark(), std::mem::take(&mut s.cx.k.minimize), s.cx.k.mode);
+    if !s.only { s.cx.allow(vec![]); s.cx.deny() }
+    s.cx.k.mode = 0;
+    let r = attempt(|| s.chk(e, p));
+    if !s.only { s.cx.undeny(); s.cx.allow(vec![]) }
+    s.cx.drop_to(m);
+    (s.cx.k.minimize, s.cx.k.mode) = (least, mode);
+    std::mem::swap(&mut s.cx, cx);
+    r.unwrap_or(e)
+}
+/// For a readable proof: casts at all shut types, so that its line need not open them.
+pub fn inside_all(cx: &mut Cx, at: u32, e: E, p: E) -> E {
+    let mut s = S { inside: true, wide: Some(at), ..Default::default() };
+    std::mem::swap(&mut s.cx, cx);
+    let (m, least, mode) = (s.cx.mark(), std::mem::take(&mut s.cx.k.minimize), std::mem::take(&mut s.cx.k.mode));
+    s.cx.deny_types(true);
+    let r = attempt(|| s.chk(e, p));
+    s.cx.deny_types(false);
+    s.cx.drop_to(m);
+    (s.cx.k.minimize, s.cx.k.mode) = (least, mode);
+    std::mem::swap(&mut s.cx, cx);
+    r.unwrap_or(e)
+}
+/// x as a term of the type 'to', with all but the boxes open.
+pub fn rebox(cx: &mut Cx, x: E, to: E) -> E {
+    let mut s = S { inside: true, only: true, ..Default::default() };
+    std::mem::swap(&mut s.cx, cx);
+    let (m, mode, from) = (s.cx.mark(), std::mem::take(&mut s.cx.k.mode), s.cx.local_type(x));
+    let r = attempt(|| { let r = s.cast(x, from, to, 5); let t = s.cx.infer(r); s.cx.bears(t, to).then_some(r) }).ok().flatten();
+    s.cx.drop_to(m);
+    s.cx.k.mode = mode;
+    std::mem::swap(&mut s.cx, cx);
+    r.unwrap_or_else(|| cx.lean_cast(x, to))
+}
+pub fn inside_type(cx: &mut Cx, t: E) -> E {
+    let mut s = S { inside: true, only: true, ..Default::default() };
+    std::mem::swap(&mut s.cx, cx);
+    let (m, least, mode) = (s.cx.mark(), std::mem::take(&mut s.cx.k.minimize), std::mem::take(&mut s.cx.k.mode));
+    let r = attempt(|| s.inf(t));
+    s.cx.drop_to(m);
+    (s.cx.k.minimize, s.cx.k.mode) = (least, mode);
+    std::mem::swap(&mut s.cx, cx);
+    r.unwrap_or(t)
 }
 pub fn main(args: &[String]) {
     let t0 = std::time::Instant::now();
-    let (out, based) = (&args[0], &args[1]);
-    let opt = |k: &str| args.iter().position(|a| a == k).map(|i| args[i + 1].clone());
-    base::load(&format!("{based}/NAMES.tsv"));
-    level::load_base(&format!("{based}/NAMES.tsv"));
-    crate::inst::load(based);
-    crate::names::init(based);
-    let _ = std::fs::create_dir_all(out);
-    let _ = std::fs::write(format!("{out}/casts.tsv"), crate::names::names().casts());
-    let _ = std::fs::write(format!("{out}/labels.tsv"), crate::names::moved_labels());
-    crate::pretty::read_base(&[format!("{based}/src"), format!("{based}/notation")]);
-    let mut fixed: Map<String, String> = Map::default();
-    scan_base(std::path::Path::new(&format!("{based}/src")), "ml", &mut fixed);
-    for n in ["Path", "Unit", "tt", "⊥", "¬◌", "∥◌∥₁", "𝕀", "_", "absurd", "IsProp", "IsSet", "∣◌∣₁", "squash₁"] { fixed.insert(n.into(), "Prim".into()); }
-    for (n, m) in [("by_law", "Codes"), ("prf", "Prop"), ("Prf-out", "Prop"), ("≤_coded", "Notation"), ("<_coded", "Notation"), ("∣_coded", "Notation"), ("⊆_coded", "Notation"), ("⊂_coded", "Notation")] { fixed.insert(n.into(), format!("ml.Base.{m}")); }
-    fixed.insert("◌≡◌".into(), "std.Path".into());
-    for n in ["∀ᵖ", "∃ᵖ", "◌≡ᵖ◌", "◌∧ᵖ◌", "◌∨ᵖ◌", "◌↔ᵖ◌", "¬ᵖ◌", "⊤ᵖ", "⊥ᵖ"] { fixed.insert(n.into(), "ml.Base.Logic".into()); }
-    for n in ["◌↔◌", "◌∨₁◌"] { fixed.insert(n.into(), "std.Logic".into()); }
-    for (n, m) in crate::dec::FIXED { fixed.insert(n.to_string(), m.to_string()); }
-    for c in items::all_constants() { for r in base::all(c) { if r.part != "fields" { fixed.insert(r.antt.clone(), r.module.clone()); } } }
-    if !table::held() { for (m, ns) in crate::dec_arith::ADAPTER { for n in ns.split(' ') { fixed.insert(n.into(), format!("ml.SolverAdapter.{m}")); } } }
-    let first: usize = opt("-n").map_or(usize::MAX, |n| n.parse().unwrap());
-    let roots: Vec<ItemId> = if sigs::on() { sigs::roots() } else if let Some(r) = opt("-r").or(opt("--show")) { r.split(',').map(named).collect() } else {
-        let ms = opt("-m");
-        env().modules.iter().take(first).filter(|m| ms.as_ref().is_none_or(|p| p.split(',').any(|p| m.name.starts_with(p)))).flat_map(|m| m.decls.iter().copied()).filter(|&c| !crate::dec_arith::predicts(c)).filter(|c| !env().twinned.contains_key(c) && !incidental(*c) && (!support(*c) || decl(*c).proj.is_some())).collect()
-    };
-    // these are also written at Prop, though nothing may use them there
-    let more = ["Trunc.mk", "Trunc.ind", "Trunc.induction_on", "Trunc.nonempty", "Squash.mk", "Squash.ind"].iter().filter_map(|s| find(s)).filter(|c| roots.contains(c)).map(|c| level::item(c, 1));
-    let all = table::held() && opt("-r").is_none();
-    let roots: Vec<ItemId> = if all { let mut v: Vec<ItemId> = table::kept().chain(sigs::roots()).collect(); v.sort(); v } else { roots.iter().copied().chain(more).collect() };
-    let threads = items::threads();
-    if table::on() { eprintln!("{} items in the library's table", table::items().len()) }
-    let mut order = items::closure_of(&roots, threads, &base::valueless);
-    eprintln!("{} items to translate ({:.1} s)", order.len(), t0.elapsed().as_secs_f64());
-    let renew = |t: &mut Tr| if t.cx.nodes.len() > 20_000_000 { let o = t.open; *t = Tr::new(); t.open = o };
-
-    let running: &'static Mutex<Map<ItemId, (std::time::Instant, &str)>> = Box::leak(Default::default());
-    std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_secs(20));
-        for (&i, s) in running.lock().unwrap().iter() { if s.0.elapsed().as_secs() > 15 { eprintln!("  running {} s: {} ({})", s.0.elapsed().as_secs(), level::show_item(i), s.1) } }
-    });
-    // Pass 1: what signatures and bodies need. Items that the translation names beyond the closure join it.
-    let mut needs: Map<ItemId, (Vec<ItemId>, Vec<ItemId>)> = Map::default();
-    let mut known: Set<ItemId> = order.iter().copied().collect();
-    let mut todo = order.clone();
-    let more = |used: Vec<ItemId>, known: &mut Set<ItemId>| -> Vec<ItemId> {
-        let new: Vec<ItemId> = used.into_iter().filter(|i| !known.contains(i)).collect();
-        if new.is_empty() { return new }
-        items::closure_of(&new, threads, &base::valueless).into_iter().filter(|&i| known.insert(i)).collect()
-    };
-    let hard = Mutex::new(vec![]);
-    let first_pass = |todo: &[ItemId], needs: &mut Map<ItemId, (Vec<ItemId>, Vec<ItemId>)>| -> Vec<ItemId> {
-        let res = Mutex::new((vec![], Set::default()));
-        each(threads, todo, false, None, |t, k| {
-            renew(t);
-            running.lock().unwrap().insert(todo[k], (std::time::Instant::now(), "needs"));
-            let d = t.translate(todo[k], false);
-            running.lock().unwrap().remove(&todo[k]);
-            let mut g = res.lock().unwrap();
-            g.0.push((todo[k], if table::has(todo[k]) { Default::default() } else { (d.sig_needs, d.data_needs) }));
-            g.1.extend(t.l.used.iter().map(|u| u.0));
-            if d.fail.is_some_and(|f| f.kind == "hard-data") && !table::has(todo[k]) { hard.lock().unwrap().push(level::item_mask(todo[k]).0) }
+    crate::base::load(&format!("{}/NAMES.tsv", args[1]));
+    let all = crate::items::all_constants();
+    let own = |cx: &mut Cx, c: Name| { let ls: Vec<L> = decl(c).levels.iter().map(|&p| cx.lmk(LN::Param(p))).collect(); cx.levels(&ls) };
+    let mut out = SealFile::default();
+    let fresh: Vec<Name> = all.iter().copied().filter(|&c| sealed(c) && env().former(decl(c).ty) == Some(true) && ["wrap", "unwrap"].iter().all(|s| find(&format!("{}.{s}", show(c))).is_none()) && crate::base::all(c).is_empty()).collect();
+    let lib = crate::table::constants();
+    if std::env::var_os("TR_WRAPS").is_some() {
+        parallel(crate::items::threads(), env().unfolded.len(), Cx::default, |cx, k| {
+            let (c, old) = env().unfolded[k];
+            cx.begin(5_000_000);
+            let same = attempt(|| { let ls = own(cx, c); let l = cx.ls(ls); let (a, b) = (cx.import(old, &decl(c).levels, &l), cx.const_value(c, ls).unwrap()); cx.defeq(a, b) });
+            if !matches!(same, Ok(true)) { println!("seal: TR_REFOLD changes {}: its instance belongs in base/refold/SKIP.txt", show(c)); *cx = Cx::default() }
         });
-        let (r, used) = res.into_inner().unwrap();
-        needs.extend(r);
-        used.into_iter().collect()
-    };
-    loop {
-        while !todo.is_empty() {
-            let used = first_pass(&todo, &mut needs);
-            todo = more(used, &mut known);
-            order.extend(&todo);
-        }
-        let new: Vec<Name> = std::mem::take(&mut *hard.lock().unwrap()).into_iter().filter(|&c| !crate::paths::repaired(c)).collect();
-        if new.is_empty() { break }
-        eprintln!("{} more are repaired", new.len());
-        crate::paths::FOUND.write().unwrap().extend(new);
-        let used = first_pass(&order, &mut needs);
-        todo = more(used, &mut known);
-        order.extend(&todo);
-    }
-    let _ = std::fs::create_dir_all(out);
-    let _ = std::fs::write(format!("{out}/repaired.txt"), crate::paths::FOUND.read().unwrap().iter().map(|&c| format!("{}\n", show(c))).collect::<String>());
-    // The client's definitions whose bodies need nothing that stays shut.
-    if let Ok(p) = std::env::var("TR_OWN_OUT") {
-        let mut own: Set<ItemId> = order.iter().copied().filter(|&i| { let d = decl(level::item_mask(i).0); !table::has(i) && !base::is_base(i) && matches!(d.kind, Kind::Def(..)) && d.red != Red::Irreducible }).collect();
-        loop {
-            let shut = |j: &ItemId| !own.contains(j) && base::row(*j, "main").map_or(table::open(*j) != Some(true), |r| r.open == "unfoldable");
-            let out: Vec<ItemId> = own.iter().copied().filter(|i| needs[i].1.iter().any(shut)).collect();
-            if out.is_empty() { break }
-            for i in out { own.remove(&i); }
-        }
-        let mut v: Vec<&str> = order.iter().map(|&i| level::item_mask(i).0).filter(|c| own.contains(c)).map(show).collect();
-        v.sort(); v.dedup();
-        eprintln!("{} definitions may be open", v.len());
-        return std::fs::write(p, v.join("\n") + "\n").unwrap();
-    }
-    let close = |needs: &Map<ItemId, (Vec<ItemId>, Vec<ItemId>)>, order: &[ItemId]| {
-        let mut open: Set<ItemId> = Set::default();
-        let mut stack: Vec<ItemId> = order.iter().copied().filter(|&i| open_by_mark(level::item_mask(i).0)).collect();
-        let marked = stack.len();
-        stack.extend(needs.values().flat_map(|n| &n.0));
-        // OPEN.txt: what all of Mathlib opens, so that what is open doesn't depend on the roots
-        let list = std::fs::read_to_string(format!("{based}/OPEN.txt")).unwrap_or_default();
-        let list: Set<&str> = list.lines().collect();
-        // the fields of a derived instance, so that it meets the instance that it was derived from
-        stack.extend(order.iter().filter(|&&i| { let s = show(level::item_mask(i).0); list.contains(s) || crate::derive::element(level::item_mask(i).0) || s.rsplit('.').next().unwrap().starts_with("_aux_") }));
-        stack.extend(order.iter().filter(|&&i| env().own_open.contains(&level::item_mask(i).0)));
-        let mut left: Set<ItemId> = Set::default();
-        if table::on() { stack.retain(|&i| !table::has(i)); stack.extend(needs.values().flat_map(|n| &n.0)); stack.extend(order.iter().filter(|&&i| table::open(i) == Some(true))) }
-        while let Some(i) = stack.pop() { if table::open(i) == Some(true) { open.insert(i); } else if table::has(i) || sealed(level::item_mask(i).0) { left.insert(i); } else if open.insert(i) { if let Some(n) = needs.get(&i) { stack.extend(&n.1) } } }
-        if !left.is_empty() {
-            let has = |v: &[ItemId]| v.iter().filter(|x| left.contains(x)).map(|&x| level::show_item(x)).collect::<Vec<_>>().join(",");
-            let rows: Vec<String> = order.iter().filter_map(|i| { let n = needs.get(i)?; let (a, b) = (has(&n.0), if open.contains(i) { has(&n.1) } else { String::new() }); (!a.is_empty() || !b.is_empty()).then(|| format!("{}\t{a}\t{b}\n", level::show_item(*i))) }).collect();
-            eprintln!("{} items need a sealed definition", rows.len());
-            let _ = std::fs::create_dir_all(out);
-            std::fs::write(format!("{out}/unsealed.tsv"), rows.concat()).unwrap();
-        }
-        eprintln!("{} items, {} unfold everywhere ({marked} by Lean's attributes) ({:.1} s)", order.len(), open.len(), t0.elapsed().as_secs_f64());
-        &*Box::leak(Box::new(open))
-    };
-    let mut open: &'static Set<ItemId> = close(&needs, &order);
-    crate::names::CLOSED.store(true, std::sync::atomic::Ordering::Relaxed);
-    crate::note::init(open);
-    crate::names::CLOSED.store(false, std::sync::atomic::Ordering::Relaxed);
-    if let Ok(p) = std::env::var("TR_OPEN_OUT") {
-        let mut v: Vec<&str> = open.iter().map(|&i| level::item_mask(i).0).filter(|&c| !open_by_mark(c)).map(show).collect();
-        v.sort(); v.dedup();
-        return std::fs::write(p, v.join("\n") + "\n").unwrap();
-    }
-    crate::kernel::set_open(open.iter().map(|&i| level::item_mask(i).0));
-
-    // Pass 2: the text.
-    #[derive(Default)]
-    struct Text { unit: Mutex<Option<(crate::trim::Unit, Vec<(ItemId, &'static str)>)>>, lines: Vec<String>, names: Vec<String>, declared: Vec<String>, deps: Vec<ItemId>, /// the items of which it names what the library lacks
-        lacking: Vec<ItemId>, extra: Vec<ItemId>, fail: Option<Fail>, micros: u64 }
-    let mut texts: Map<ItemId, Text> = Map::default();
-    let show_only = opt("--show");
-    // TR_EXACT: no readable text beside the exact one
-    let exact = std::env::var_os("TR_EXACT").is_some();
-    // The client's exact text waits until all is translated (trim.rs).
-    let waits = crate::cases::on() && !table::held();
-    // deep: proofs are translated. With TR_NOPROOF they aren't printed, but still say what they name.
-    let proofs = std::env::var_os("TR_NOPROOF").is_none();
-    let one_item = |t: &mut Tr, i: ItemId, deep: bool| -> Text {
-            // The names of binders are those that were met first, so a readable text begins afresh.
-            if !exact { let (o, s) = (t.open, std::mem::take(&mut t.shapes)); *t = Tr::new(); (t.open, t.shapes) = (o, s) } else { renew(t) }
-            let start = std::time::Instant::now();
-            running.lock().unwrap().insert(i, (start, "term"));
-            clock(true);
-            crate::dec::IDLE.set(exact);
-            let mut d = crate::split::translate(t, i, deep);
-            clock(true);
-            running.lock().unwrap().insert(i, (start, "print"));
-            let c = level::item_mask(i).0;
-            let mut here: Map<String, String> = Map::default();
-            let own = crate::names::module_of(i);
-            for &(u, part) in &t.l.used { if base::row(u, part).is_some() { continue } here.insert(base::item_name(u, part), crate::names::module_of(u)); }
-            let unfolds = t.l.split.unfolds.clone();
-            let none = |k: u32| unfolds[k as usize].clone();
-            let opts = print::Opts::new(&none);
-            d.slots.retain(|s| !table::present(&s.name));
-            if table::on() {
-                // lemmas that nothing names
-                let parts = |s: &Slot| { let mut v: Vec<A> = s.binders.iter().map(|b| b.ty).chain([s.result]).collect(); match &s.body { Body::Term(b) => v.push(*b), Body::Record(f) => v.extend(f.iter().map(|x| x.2)), Body::Data { ctors, .. } => v.extend(ctors.iter().map(|x| x.1)), _ => {} } v };
-                let mut named: Set<String> = Set::default();
-                let stays = |s: &Slot| s.kind != "aux" || !exact && crate::names::names().is_found(&s.name);
-                for s in d.slots.iter().rev() { if stays(s) || named.contains(&s.name) { for a in parts(s) { named.extend(globals(&t.l.o, a, s)) } } }
-                d.slots.retain(|s| stays(s) || named.contains(&s.name));
+        let mut cx = Cx::default();
+        for &c in &fresh {
+            let ls = own(&mut cx, c);
+            let (t, v) = (cx.const_type(c, ls), cx.const_value(c, ls).unwrap());
+            let mut bs: Bs = env().binders(decl(c).ty).into_iter().map(|b| (b.0, Bi::Implicit)).collect();
+            let (xs, _) = cx.open_pis(t, 1, bs.len());
+            let f = cx.mk(Const(c, ls));
+            let (shut, open) = (cx.apps(f, &xs), cx.beta(v, &xs));
+            bs.push((env().ids["x"], Bi::Explicit));
+            for (s, a, b) in [("wrap", open, shut), ("unwrap", shut, open)] {
+                let y = cx.local(xs.len() as u32 + 1, a, 0);
+                let ys = [&xs[..], &[y]].concat();
+                let (ty, val) = (cx.bind(Pi, &ys, b), cx.bind(Lam, &ys, y));
+                let (ty, val) = (cx.export(ty, &bs, &mut vec![], false), cx.export(val, &bs, &mut vec![], false));
+                out.add(0, &format!("{}.{s}", show(c)), &decl(c).levels, &ty, &val, &|n| show(n).to_string());
             }
-            t.begin_types();
-            if waits {
-                d.slots.retain(|s| s.kind != "data" || base::twin_home(&s.name).is_none());
-                let steps = t.cx.k.steps;
-                for s in &mut d.slots { *s = t.with_types(s) }
-                let parts = |s: &Slot| { let mut v: Vec<A> = s.binders.iter().map(|b| b.ty).chain([s.result]).collect(); match &s.body { Body::Term(b) => v.push(*b), Body::Record(f) => v.extend(f.iter().map(|x| x.2)), Body::Data { ctors, .. } => v.extend(ctors.iter().map(|x| x.1)), _ => {} } v };
-                let written: Set<String> = d.slots.iter().flat_map(|s| parts(s).into_iter().flat_map(|a| globals(&t.l.o, a, s)).collect::<Vec<_>>()).chain(unfolds.iter().flatten().cloned()).collect();
-                t.types_use(written.iter());
-                let lacking = t.l.used.iter().filter(|u| !base::is_base(u.0) && { let n = base::item_name(u.0, u.1); written.contains(&n) && !table::present(&n) }).map(|u| u.0).collect();
-                let mut deps: Vec<ItemId> = t.l.used.iter().map(|u| u.0).filter(|&u| u != i).collect();
-                deps.sort(); deps.dedup();
-                let mut u = crate::trim::Unit { o: std::mem::take(&mut t.l.o), slots: std::mem::take(&mut d.slots), unfolds: unfolds.clone(), steps };
-                u.rebuild(&Map::default());
-                clock(false);
-                running.lock().unwrap().remove(&i);
-                return Text { unit: Mutex::new(Some((u, t.l.used.iter().copied().collect()))), deps, lacking, extra: d.extra_needs, fail: d.fail, micros: start.elapsed().as_micros() as u64, ..Default::default() };
-            }
-            let of = |n: &str| if table::present(n) { "ml.@lib".to_string() } else { base::twin_home(n).map(String::from).or_else(|| here.get(n).or(fixed.get(n)).cloned()).or_else(|| crate::names::names().home(n)).unwrap_or(own.clone()) };
-            let range = decl(c).range.unwrap_or((0, 0));
-            let (mut declared, mut written): (Vec<String>, Set<String>) = Default::default();
-            let (mut lines, mut names) = (vec![], vec![]);
-            let (mut named, mut holes): (Map<String, Vec<String>>, Set<String>) = Default::default();
-            for s in &d.slots { if s.kind == "aux" { crate::pretty::register(&t.l.o, s) } }
-            if !proofs { for s in &mut d.slots { if let (Body::Term(b), "thm" | "aux", 0) = (&s.body, s.kind, s.mutual) { holes.insert(s.name.clone()); named.insert(s.name.clone(), globals(&t.l.o, *b, s)); (s.body, s.kind) = (Body::Hole, "thm"); s.unfolding.clear() } } }
-            d.slots.retain(|s| s.kind != "data" || base::twin_home(&s.name).is_none());
-            // the exact text of the lemmas that split.rs has cut out of the proof
-            let (mut k2, mut cut) = (0, 0);
-            while k2 < d.slots.len() {
-                let g = d.slots[k2].mutual;
-                let n = if g == 0 { 1 } else { d.slots[k2..].iter().take_while(|s| s.mutual == g).count() };
-                if exact { d.slots[k2] = t.with_types(&d.slots[k2]) }
-                let one = |ss: &[Slot]| attempt(|| if g == 0 { print::emit(&t.l.o, &ss[0], &opts) } else { print::emit_mutual(&t.l.o, &ss.iter().collect::<Vec<_>>(), &opts) });
-                let e = one(&d.slots[k2..k2 + n]).or_else(|f| { d.fail = Some(f); d.slots[k2].body = Body::Hole; d.slots[k2].abbrev = false; one(&d.slots[k2..k2 + n]) });
-                if let Ok(mut e) = e {
-                    if let Some(u) = named.remove(&e.name) { e.term_uses = u }
-                    t.types_use(e.uses.iter().chain(&e.term_uses));
-                    names.push(e.name.clone());
-                    if table::on() { written.extend(e.uses.iter().chain(&e.term_uses).filter(|n| !table::present(n)).cloned()) }
-                    declared.push(e.name.clone()); declared.extend(e.names.iter().filter(|n| **n != e.name).cloned());
-                    if show_only.as_deref() == Some(show(c)) { println!("{}\n{}{}\n", e.sig, e.body, e.term) }
-                    let piece = d.slots[k2].kind == "aux" && d.slots[k2].binders.is_empty() && !t.l.rterms.contains_key(&e.name);
-                    let with_cut = e.term.len() + if d.slots[k2].kind == "thm" && !e.lean.is_empty() { cut } else { 0 };
-                    if piece { cut += e.sig.len() + e.term.len() }
-                    let mut more = String::new();
-                    if g == 0 && !exact {
-                        let mut s = d.slots[k2].clone();
-                        if let (Some(&r), false) = (t.l.rterms.get(&s.name), holes.contains(&s.name)) { s.body = Body::Term(r); t.rline(&mut s); s.unfolding.sort() }
-                        crate::rec::before(t, &mut s);
-                        let from = s;
-                        let mut s = crate::note::readable(t, &from);
-                        if let (Some(l), true) = (crate::note::fixity_line(&s.name), crate::note::row(c).is_some()) { more.push_str(",\"pre\":"); print::quote(&l, &mut more) }
-                        let length = |r: &Result<(print::Emitted, String), Fail>| r.as_ref().map_or(usize::MAX, |a| a.0.term.len() + crate::dec_arith::helpers(&a.0.term_uses));
-                        let mut best = crate::pretty::fields(&mut t.l.o, &s, &none, &of);
-                        // A form that stands where antt refuses it gives way to its lemma.
-                        while { let (n, r) = (t.l.rec.banned.len(), std::mem::take(&mut t.l.o.refused)); t.l.rec.banned.extend(r); t.l.rec.banned.len() > n } {
-                            s = crate::note::readable(t, &from);
-                            best = crate::pretty::fields(&mut t.l.o, &s, &none, &of);
-                        }
-                        if matches!(d.slots[k2].body, Body::Term(_)) && t.l.rterms.contains_key(&s.name) {
-                            for (r, l) in t.l.ralts.remove(&s.name).unwrap_or_default() {
-                                let mut s = d.slots[k2].clone();
-                                t.l.rlines.insert(s.name.clone(), l);
-                                s.body = Body::Term(r); t.rline(&mut s); s.unfolding.sort();
-                                crate::rec::before(t, &mut s);
-                                let s = crate::note::readable(t, &s);
-                                let other = crate::pretty::fields(&mut t.l.o, &s, &none, &of);
-                                if length(&other) < length(&best) { best = other }
-                            }
-                        }
-                        // A decompiled proof that is longer than the exact one gives way to the exact one in notation, if that is shorter.
-                        if t.l.rterms.contains_key(&s.name) && !e.term.is_empty() && best.as_ref().map_or(true, |r| r.0.term.len() > with_cut) {
-                            let mut s = d.slots[k2].clone();
-                            crate::rec::before(t, &mut s);
-                            let s = crate::note::readable(t, &s);
-                            let other = crate::pretty::fields(&mut t.l.o, &s, &none, &of);
-                            if length(&other) < length(&best) { best = other }
-                        }
-                        // And without notation, where that spoils the sharing.
-                        if !e.term.is_empty() && best.as_ref().map_or(true, |r| r.0.term.len() > with_cut) {
-                            let bare = Slot { body: d.slots[k2].body.clone(), unfolding: d.slots[k2].unfolding.clone(), ..s.clone() };
-                            let other = crate::pretty::fields(&mut t.l.o, &bare, &none, &of);
-                            if length(&other) < length(&best) { best = other }
-                        }
-                        if best.is_err() && !e.term.is_empty() { best = crate::pretty::fields(&mut t.l.o, &Slot { body: Body::Hole, kind: "thm", unfolding: vec![], ..s.clone() }, &none, &of) }
-                        match best {
-                            Ok((r, m)) => { if show_only.as_deref() == Some(show(c)) { println!("{}\n{}{}\n", r.sig, r.body, r.term) } more.push_str(&m) }
-                            Err(f) => eprintln!("readable {}: {} {}", s.name, f.kind, f.msg),
-                        }
-                    }
-                    lines.push(print::json(&e, range, &of, &more))
+        }
+        out.write(&args[0]);
+        return println!("seal: casts for {} types", fresh.len());
+    }
+    let res = Mutex::new(vec![]);
+    let make = || { let mut s = S::default(); s.cx.deny(); s };
+    let todo: Vec<Name> = all.iter().copied().filter(|&c| crate::base::all(c).is_empty() && !lib.contains_key(show(c)) && !show(c).starts_with("TrSeal.new_") && !show(c).starts_with("TrSeal.open_")).collect();
+    // whole modules for each state, so that the result doesn't depend on the threads
+    let mut weight = vec![0; todo.len()];
+    let mut from = 0;
+    for k in 0..todo.len() { if todo.get(k + 1).is_none_or(|&c| decl(c).module != decl(todo[k]).module) { weight[k] = k + 1 - from; from = k + 1 } }
+    chunked(crate::items::threads(), todo.len(), |k| weight[k], 400, make, |s, k| {
+        if s.cx.nodes.len() > 6_000_000 { *s = make() }
+        let (c, d) = (todo[k], decl(todo[k]));
+        s.cx.begin(50_000_000);
+        let deep = s.deep;
+        (s.at, s.naming) = (c, false);
+        let r = attempt(|| {
+            let ls = own(&mut s.cx, c);
+            let l = s.cx.ls(ls);
+            let raw = *env().before.get(&(c, false)).unwrap_or(&d.ty);
+            let mut t = s.cx.import(raw, &d.levels, &l);
+            t = s.cx.refold(c, raw, t, "");
+            if let Kind::Thm(_) = d.kind { t = s.cx.decast(c, ls, None, raw, t) }
+            let (plain, repaired) = (t, crate::paths::repaired(c));
+            if repaired { t = s.cx.repair(t, None) }
+            if let Kind::Ind(_) = d.kind { t = s.arity(t) }
+            if let Kind::Ctor { ind, params, .. } = d.kind { t = s.uniform(t, ind, ls, params) }
+            let t2 = s.inf(t);
+            let ty = (t2 != plain).then(|| s.cx.export(t2, &env().binders(d.ty), &mut vec![], false));
+            let val = match d.kind {
+                Kind::Def(raw, _) if (!sealed(c) || boxes() && !env().casts.contains(&c)) && !s.cx.is_prop(t) => {
+                    let raw = *env().before.get(&(c, true)).unwrap_or(&raw);
+                    let v = s.cx.import(raw, &d.levels, &l);
+                    let v = s.cx.refold(c, raw, v, "");
+                    let v = s.cx.decast(c, ls, Some(t), raw, v);
+                    let w = if repaired { let t = s.cx.const_type(c, ls); s.cx.repair(v, Some(t)) } else { v };
+                    let mut r = t2;
+                    while let Pi(_, b) = s.cx.n(r) { r = b }
+                    s.bare = BARE.split(' ').any(|b| b == show(c)) || d.instance && s.cx.head_const(r).is_some_and(|h| matches!(show(h), "DFunLike" | "FunLike" | "EquivLike" | "SetLike"));
+                    s.only = sealed(c);
+                    if s.bare || s.only { s.forget() }
+                    let v2 = s.chk(w, t2);
+                    if std::mem::take(&mut s.only) { s.forget() }
+                    if std::mem::take(&mut s.bare) { s.forget() }
+                    (v2 != v).then(|| s.cx.export(v2, &env().binders(raw), &mut vec![], false))
                 }
-                k2 += n;
-            }
-            clock(false);
-            running.lock().unwrap().remove(&i);
-            let bytes: usize = lines.iter().map(|l: &String| l.len()).sum();
-            if bytes > 1_500_000 { eprintln!("  large: {} {bytes} bytes, {} Lean nodes, {} AnTT nodes, {} variables", level::show_item(i), match decl(c).kind { Kind::Thm(v) | Kind::Def(v, _) => env().size(v), _ => 0 }, t.l.o.nodes.len(), t.l.o.vars.len()) }
-            let lacking = t.l.used.iter().filter(|u| table::on() && !base::is_base(u.0) && written.contains(&base::item_name(u.0, u.1))).map(|u| u.0).collect();
-            let mut deps: Vec<ItemId> = t.l.used.iter().map(|u| u.0).filter(|&u| u != i).collect();
-            deps.sort(); deps.dedup();
-            Text { unit: Default::default(), lines, names, declared, deps, lacking, extra: d.extra_needs, fail: d.fail, micros: start.elapsed().as_micros() as u64 }
-    };
-    // What fails outside the translation goes without its proof, or is a failure of the item alone.
-    let safe = |t: &mut Tr, i: ItemId| -> Text {
-        attempt(|| one_item(t, i, true)).or_else(|f| { eprintln!("item {}: {} {}", level::show_item(i), f.kind, f.msg); attempt(|| one_item(t, i, false)).map(|mut x| { x.fail = Some(f); x }) })
-            .unwrap_or_else(|f| Text { fail: Some(f), ..Default::default() })
-    };
-    todo = order.clone();
-    let mut wanted: Set<ItemId> = if !table::held() || all { roots.iter().copied().collect() } else {
-        items::closure_of(&roots, threads, &|i| base::is_base(i) || matches!(decl(level::item_mask(i).0).kind, Kind::Thm(_))).into_iter().filter(|&i| table::has(i)).collect()
-    };
-    let mut registered: Set<ItemId> = Set::default();
-    while !todo.is_empty() {
-        if table::on() {
-            let new: Vec<ItemId> = order.iter().copied().filter(|&i| registered.insert(i)).collect();
-            each(threads, &new, false, Some(open), |t, k| { renew(t); let d = t.translate(new[k], false); for s in &d.slots { crate::pretty::register(&t.l.o, s) } });
-            if !table::held() { wanted.extend(order.iter().filter(|&&i| !table::has(i) && !table::library_module(module_of(i)))) }
-            todo.retain(|i| wanted.contains(i));
-        }
-        by_size(&mut todo);
-        if !table::on() {
-            each(threads, &todo, false, Some(open), |t, k| { renew(t); running.lock().unwrap().insert(todo[k], (std::time::Instant::now(), "register")); clock(true); let d = t.translate(todo[k], false); for s in &d.slots { clock_for(5); if let Err(f) = attempt(|| crate::pretty::register(&t.l.o, s)) { eprintln!("register {}: {} {}", s.name, f.kind, f.msg) } } clock(false); running.lock().unwrap().remove(&todo[k]); });
-        }
-        crate::pretty::REGISTERED.store(true, std::sync::atomic::Ordering::Relaxed);
-        if !table::on() { *crate::stated::KNOWN.write().unwrap() = Some(order.iter().copied().collect()) }
-        let res: Vec<OnceLock<Text>> = todo.iter().map(|_| OnceLock::new()).collect();
-        each(threads, &todo, true, Some(open), |t, k| { let _ = res[k].set(safe(t, todo[k])); });
-        let (mut used, mut lacking): (Set<ItemId>, Set<ItemId>) = Default::default();
-        for (k, r) in res.into_iter().enumerate() { let r = r.into_inner().unwrap(); used.extend(&r.deps); lacking.extend(&r.lacking); needs.entry(todo[k]).or_default().0.extend(&r.extra); texts.insert(todo[k], r); }
-        todo = more(used.into_iter().collect(), &mut known);
-        let mut fresh = todo.clone();
-        while !fresh.is_empty() { let used = first_pass(&fresh, &mut needs); fresh = more(used, &mut known); todo.extend(&fresh) }
-        order.extend(&todo);
-        // A name that has become open does no harm on an unfolding line, so only its own text is made again.
-        let again = close(&needs, &order);
-        todo.extend(order.iter().filter(|i| texts.contains_key(i) && again.contains(i) && !open.contains(i)));
-        open = again;
-        let mut lacking: Vec<ItemId> = lacking.into_iter().filter(|&i| wanted.insert(i)).collect();
-        lacking.sort();
-        for i in lacking { if !todo.contains(&i) { todo.push(i) } }
-    }
-    if table::on() { order.retain(|i| texts.contains_key(i)); let have: Set<ItemId> = order.iter().copied().collect(); for t in texts.values_mut() { t.deps.retain(|d| have.contains(d)) } }
-    let mut closed: Vec<String> = vec![];
-    if waits {
-        use crate::trim::*;
-        /// A proof takes long if it has more nodes than this, or if its item took more steps to translate.
-        const LARGE: usize = 3000;
-        const DEAR: u64 = 300_000;
-        let (mut all, mut seen): (Vec<ItemId>, Set<ItemId>) = Default::default();
-        for &r in &order {
-            if !seen.insert(r) { continue }
-            let mut stack = vec![(r, 0)];
-            while let Some((i, k)) = stack.pop() { match texts[&i].deps.get(k) { Some(&d) => { stack.push((i, k + 1)); if seen.insert(d) { stack.push((d, 0)) } } None => all.push(i) } }
-        }
-        all.retain(|i| texts[i].unit.lock().unwrap().is_some());
-        let mut units: Vec<_> = all.iter().map(|i| Mutex::new(texts[i].unit.lock().unwrap().take().unwrap())).collect();
-        let shown = |i: ItemId| roots.contains(&i) || show(level::item_mask(i).0) == "Bridge.model";
-        // A name that became open after its user was translated leaves the unfolding line.
-        let free: Set<String> = units.iter_mut().flat_map(|u| u.get_mut().unwrap().0.slots.iter().filter(|s| s.abbrev && s.unfolding.is_empty()).map(|s| s.name.clone())).collect();
-        let mut dropped = Dropped::default();
-        for (k, u) in units.iter_mut().enumerate() {
-            let u = &mut u.get_mut().unwrap().0;
-            for l in u.slots.iter_mut().map(|s| &mut s.unfolding).chain(&mut u.unfolds) { l.retain(|x| !free.contains(x)) }
-            u.analyze(&mut dropped, shown(all[k]));
-        }
-        parallel(threads, all.len(), || (), |_, k| units[k].lock().unwrap().0.rebuild(&dropped));
-        let units: Vec<_> = units.into_iter().map(|u| u.into_inner().unwrap()).collect();
-        // A proof that Lean took out of a definition goes back, if it has one call, whose arguments are distinct variables.
-        let slots: Vec<(usize, usize)> = units.iter().enumerate().flat_map(|(k, u)| (0..u.0.slots.len()).map(move |j| (k, j))).collect();
-        let slot = |s: u32| { let (k, j) = slots[s as usize]; &units[k].0.slots[j] };
-        let ids: Map<&str, u32> = (0..slots.len() as u32).map(|s| (&*slot(s).name, s)).collect();
-        let steps: Set<&str> = fixed.iter().filter(|x| ["Aliases", "Cases", "Short", "Lemmas", "Explicit"].iter().any(|m| x.1.ends_with(m)) && !x.0.ends_with('ᵖ') && !x.0.contains("coded") && x.0 != "U-mk").map(|x| &**x.0).collect();
-        let proves = |x: &str| ids.get(x).map_or(steps.contains(x), |&s| matches!(slot(s).kind, "thm" | "aux"));
-        let calls: Vec<OnceLock<Vec<(u32, u32, String, usize)>>> = all.iter().map(|_| OnceLock::new()).collect();
-        parallel(threads, all.len(), || (), |_, k| { let _ = calls[k].set(units[k].0.calls(&|_| true, &|x| ids.get(x).copied(), &proves)); });
-        // Of the theorems, only those that the roots, a definition or an instance need are written.
-        let (mut named, mut live): (Map<(usize, usize), Vec<u32>>, _) = (Map::default(), vec![false; slots.len()]);
-        for (k, c) in calls.iter().enumerate() { for x in c.get().unwrap() { named.entry((k, x.3)).or_default().push(x.0) } }
-        let mut todo: Vec<u32> = (0..slots.len() as u32).filter(|&s| !matches!(slot(s).kind, "thm" | "aux") || slot(s).instance || shown(all[slots[s as usize].0]) && !slot(s).lean.is_empty()).collect();
-        while let Some(s) = todo.pop() { if !std::mem::replace(&mut live[s as usize], true) { todo.extend(named.get(&slots[s as usize]).into_iter().flatten()) } }
-        let (mut count, mut from) = (vec![0u32; slots.len()], Map::default());
-        for (k, c) in calls.iter().enumerate() { for x in c.get().unwrap() { if live[ids[&*units[k].0.slots[x.3].name] as usize] { count[x.0 as usize] += 1; from.insert(x.0, (k, x)); } } }
-        let (mut moved, mut more, mut grown): (Map<&str, (usize, usize)>, Map<usize, Vec<usize>>, Map<(usize, usize), usize>) = Default::default();
-        for (id, &(k, j)) in slots.iter().enumerate() {
-            let (c, s, u) = (level::item_mask(all[k]).0, slot(id as u32), &units[k].0);
-            if count[id] != 1 || !show(c).rsplit('.').next().unwrap().starts_with("_proof_") || decl(c).range.is_some() { continue }
-            let (user, call) = from[&(id as u32)];
-            if call.1 as usize != s.binders.len() || call.2.split(", ").any(|l| l.contains(' ') || l.starts_with(|c: char| c.is_ascii_digit())) { continue }
-            let Some(size) = u.movable(j).map(|x| x + grown.get(&(k, j)).unwrap_or(&0)) else { continue };
-            let (room, own) = (grown.entry((user, call.3)).or_default(), units[user].0.size(call.3));
-            if size > LARGE || u.steps > DEAR || *room + size + own > if units[user].0.slots[call.3].kind == "thm" && own <= LARGE { LARGE } else { 4 * LARGE } { continue }
-            *room += size;
-            let inner = more.get(&k).cloned().unwrap_or_default();
-            moved.insert(&s.name, (k, j)); more.entry(user).or_default().extend([&[k], &inner[..]].concat());
-        }
-        eprintln!("{} declarations lose unused codes, {} auxiliary proofs replace their one call, {} theorems aren't needed ({:.1} s)", dropped.len(), moved.len(), live.iter().filter(|&&x| !x).count(), t0.elapsed().as_secs_f64());
-        // The slots that are written, with the names in them.
-        let made: Vec<OnceLock<Option<Unit>>> = all.iter().map(|_| OnceLock::new()).collect();
-        parallel(threads, all.len(), || (), |_, k| { let _ = made[k].set(more.get(&k).map(|_| units[k].0.with_bodies(&|x| moved.get(x).map(|&(k, j)| (&units[k].0, j))))); });
-        let heres: Vec<Vec<(ItemId, &str)>> = (0..all.len()).map(|k| units[k].1.iter().chain(more.get(&k).iter().flat_map(|m| m.iter().flat_map(|&j| &units[j].1))).copied().collect()).collect();
-        let owner: Map<String, ItemId> = slots.iter().enumerate().filter(|&(s, _)| live[s] && !moved.contains_key(&*slot(s as u32).name)).flat_map(|(s, &(k, _))| {
-            let (s, i) = (slot(s as u32), all[k]);
-            [s.name.clone()].into_iter().chain(match &s.body { Body::Data { ctors, .. } => ctors.iter().map(|c| c.0.clone()).collect(), _ => vec![] }).map(move |n| (n, i))
-        }).collect();
-        let _ = print::PLAIN.set(slots.iter().map(|&(k, j)| (all[k], &units[k].0.slots[j])).filter(|x| x.1.kind == "thm" && !x.1.instance && x.1.mutual == 0 && !shown(x.0)).map(|x| x.1.name.clone()).collect());
-        drop((moved, ids));
-        let units: Vec<Mutex<Unit>> = units.into_iter().zip(made).map(|(u, m)| { let mut u = m.into_inner().unwrap().unwrap_or(u.0); u.slots.retain(|s| owner.contains_key(&s.name)); Mutex::new(u) }).collect();
-        // Closed terms that stand in many slots get names.
-        let (mut entries, mut defined, least): (_, Vec<_>, _);
-        (entries, least) = (crate::closed::Entries::default(), crate::closed::PLACES);
-        {
-            // for each term: in how many slots, and the smallest item that has it
-            let tally = |stop: &(dyn Fn(u64) -> bool + Sync)| {
-                let sum: Mutex<Map<u64, (u32, (usize, usize))>> = Default::default();
-                parallel(threads, all.len(), || (), |_, k| {
-                    let (xs, size) = { let u = units[k].lock().unwrap(); (crate::closed::found(&u, stop), u.o.nodes.len()) };
-                    let mut g = sum.lock().unwrap();
-                    for x in xs { let e = g.entry(x).or_insert((0, (size, k))); *e = (e.0 + 1, e.1.min((size, k))) }
-                });
-                sum.into_inner().unwrap()
+                _ => None,
             };
-            let mut set = tally(&|_| false);
-            set.retain(|_, e| e.0 >= least);
-            for _ in 0..2 { let hits = tally(&|x| set.contains_key(&x)); set.retain(|x, _| hits.get(x).is_some_and(|e| e.0 * 2 >= least)) }
-            let from: Vec<usize> = set.values().map(|e| e.1.1).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-            let (items, res): (Vec<ItemId>, Vec<OnceLock<_>>) = (from.iter().map(|&k| all[k]).collect(), from.iter().map(|_| OnceLock::new()).collect());
-            each(threads, &items, true, Some(open), |t, k| {
-                renew(t);
-                crate::dec::IDLE.set(true);
-                crate::split::translate(t, items[k], true);
-                let slots = t.closed_slots();
-                let mut u = Unit { o: std::mem::take(&mut t.l.o), slots, unfolds: vec![], steps: 0 };
-                u.rebuild(&dropped);
-                let (sh, mut seen) = (crate::closed::shapes(&u.o), Set::default());
-                let hash = |s: &Slot| if let Body::Term(b) = s.body { sh[b as usize].0 } else { 0 };
-                u.slots.retain(|s| set.get(&hash(s)).is_some_and(|e| e.1.1 == from[k]) && seen.insert(hash(s)));
-                let xs: Vec<u64> = u.slots.iter().map(hash).collect();
-                for (s, &x) in u.slots.iter_mut().zip(&xs) { s.name = crate::closed::name(x) }
-                let _ = res[k].set((items[k], u, xs, t.l.used.iter().copied().collect::<Vec<_>>()));
-            });
-            let place: Map<ItemId, (u32, usize)> = files(&order, &|i| &texts[&i].deps).iter().flat_map(|(&m, is)| is.iter().enumerate().map(move |(k, &i)| (i, (m, k)))).collect();
-            defined = res.into_iter().map(|x| x.into_inner().unwrap()).collect();
-            for (_, u, xs, _) in &mut defined {
-                for (k, &x) in xs.iter().enumerate() {
-                    let Some(names) = u.settle(k) else { continue };
-                    let after = names.iter().filter_map(|g| owner.get(g)).copied().max_by_key(|i| place[i]);
-                    let (s, Body::Term(b)) = (&u.slots[k], &u.slots[k].body) else { unreachable!() };
-                    let at_hand = |g: &String| owner.get(g).map_or_else(|| table::present(g) || fixed.contains_key(g) || base::twin_home(g).is_some(), |i| after.is_some_and(|a| place[i] <= place[&a]));
-                    if globals(&u.o, *b, s).iter().chain(&globals(&u.o, s.result, s)).all(at_hand) { entries.add(x, crate::closed::Entry { levels: s.levels.join(", "), after }, &u.o, *b) }
-                }
-            }
-            eprintln!("{} closed terms repeat, {} get names ({:.1} s)", set.len(), entries.by_hash.len(), t0.elapsed().as_secs_f64());
-        }
-        let homes: Map<String, String> = entries.by_hash.iter().map(|(&x, e)| (crate::closed::name(x), e.after.map_or("ml.Closed".into(), crate::names::module_of))).collect();
-        let emit = |i: ItemId, u: &mut Unit, used: &[(ItemId, &'static str)]| {
-            let (c, own) = (level::item_mask(i).0, crate::names::module_of(i));
-            let here: Map<String, String> = used.iter().filter(|u| base::row(u.0, u.1).is_none()).map(|u| (base::item_name(u.0, u.1), crate::names::module_of(u.0))).collect();
-            let of = |n: &str| if table::present(n) { "ml.@lib".to_string() } else { base::twin_home(n).map(String::from).or_else(|| here.get(n).or(fixed.get(n)).or(homes.get(n)).cloned()).or_else(|| crate::names::names().home(n)).unwrap_or(own.clone()) };
-            let (o, ss, unfolds) = (&u.o, &mut u.slots, &u.unfolds);
-            let none = |k: u32| unfolds[k as usize].clone();
-            let opts = print::Opts::new(&none);
-            // A theorem that is shut is three items for antt's kernel, each with the statement; one that is open is one.
-            for s in ss.iter_mut() { if let (Body::Term(b), "thm" | "aux" | "opaque", true) = (&s.body, s.kind, s.unfolding.is_empty() && s.mutual == 0 && !s.instance && !shown(i)) { s.abbrev |= u.steps <= DEAR && o.dag_size(&[*b]) <= LARGE } }
-            let (mut lines, mut names, mut fail, mut j) = (vec![], vec![], None, 0);
-            while j < ss.len() {
-                let g = ss[j].mutual;
-                let n = if g == 0 { 1 } else { ss[j..].iter().take_while(|s| s.mutual == g).count() };
-                let one = |ss: &[Slot]| attempt(|| if g == 0 { print::emit(o, &ss[0], &opts) } else { print::emit_mutual(o, &ss.iter().collect::<Vec<_>>(), &opts) });
-                let e = one(&ss[j..j + n]).or_else(|f| { fail = Some(f); ss[j].body = Body::Hole; ss[j].abbrev = false; one(&ss[j..j + n]) });
-                if let Ok(e) = e { names.push(e.name.clone()); lines.push(print::json(&e, decl(c).range.unwrap_or((0, 0)), &of, "")) }
-                j += n;
-            }
-            (lines, names, fail)
-        };
-        let res: Vec<OnceLock<(Vec<String>, Vec<String>, Option<Fail>)>> = all.iter().map(|_| OnceLock::new()).collect();
-        parallel(threads, all.len(), || (), |_, k| {
-            let mut u = units[k].lock().unwrap();
-            if !entries.by_hash.is_empty() && !shown(all[k]) { u.name_closed(&entries, all[k]) }
-            let _ = res[k].set(emit(all[k], &mut u, &heres[k]));
+            (ty, val)
         });
-        for (k, r) in res.into_iter().enumerate() { let (r, t) = (r.into_inner().unwrap(), texts.get_mut(&all[k]).unwrap()); (t.lines, t.names) = (r.0, r.1); if r.2.is_some() { t.fail = r.2 } }
-        let mut lines = vec![];
-        for (i, mut u, xs, used) in defined {
-            u.name_closed(&entries, ItemId::MAX);
-            for (x, l) in xs.iter().zip(emit(i, &mut u, &used).0) { if let Some(e) = entries.by_hash.get(x) { lines.push((*x, e.after, l)) } }
+        match r {
+            Ok((None, None)) => {}
+            Ok(r) => res.lock().unwrap().push((c, r, s.deep > deep)),
+            Err(f) => { eprintln!("seal {}: {} {}", show(c), f.kind, f.msg.chars().take(200).collect::<String>()); *s = make() }
         }
-        lines.sort();
-        let at: Map<String, usize> = lines.iter().enumerate().map(|(k, m)| (crate::closed::name(m.0), k)).collect();
-        let mut done = vec![false; lines.len()];
-        for k in 0..lines.len() {
-            let mut stack = vec![(k, false)];
-            while let Some((k, ready)) = stack.pop() {
-                if ready { match lines[k].1 { Some(i) => &mut texts.get_mut(&i).unwrap().lines, None => &mut closed }.push(lines[k].2.clone()); continue }
-                if std::mem::replace(&mut done[k], true) { continue }
-                stack.push((k, true));
-                stack.extend(lines[k].2.match_indices("closed-").filter_map(|(i, _)| at.get(lines[k].2.get(i..i + 19)?)).map(|&j| (j, false)));
-            }
-        }
-    }
-    eprintln!("translated ({:.1} s)", t0.elapsed().as_secs_f64());
-    crate::rec::report();
-    if !table::on() {
-        let mut todo: Vec<ItemId> = order.iter().copied().filter(|&i| { let c = level::item_mask(i).0; !incidental(c) && (!support(c) || decl(c).proj.is_some()) }).chain(roots.iter().copied()).collect();
-        let mut kept: Set<ItemId> = todo.iter().copied().collect();
-        while let Some(i) = todo.pop() { if let Some(t) = texts.get(&i) { todo.extend(t.deps.iter().filter(|&&d| kept.insert(d))) } }
-        let n = order.len();
-        order.retain(|i| kept.contains(i));
-        eprintln!("{} of Lean's auxiliary items are named by nothing", n - order.len());
-    }
-    let by_module = files(&order, &|i| &texts[&i].deps);
-    let _ = std::fs::remove_dir_all(format!("{out}/draft"));
-    std::fs::create_dir_all(format!("{out}/draft")).unwrap();
-    // A lemma that goes by what it states belongs to the first item that has it, and is named after it.
-    let (mut ms, mut again): (Vec<&u32>, Vec<ItemId>) = (by_module.keys().collect(), vec![]);
-    ms.sort();
-    for &i in ms.into_iter().flat_map(|m| &by_module[m]) {
-        let new: Vec<&String> = texts[&i].names.iter().filter(|n| n.contains("-found_")).collect();
-        for n in &new { if crate::names::names().found(n.to_string()) == **n { let user = base::item_name(i, "main"); crate::names::names().name_found(n, if user.contains('◌') { "inst" } else { &user }) } }
-        if !new.is_empty() { again.push(i) }
-    }
-    if !again.is_empty() {
-        let res: Vec<OnceLock<Text>> = again.iter().map(|_| OnceLock::new()).collect();
-        each(threads, &again, true, Some(open), |t, k| { let _ = res[k].set(safe(t, again[k])); });
-        for (k, r) in res.into_iter().enumerate() { texts.insert(again[k], r.into_inner().unwrap()); }
-        let _ = std::fs::write(format!("{out}/casts.tsv"), crate::names::names().casts());
-    }
-    for is in by_module.values() {
-        let mut found: Set<String> = Set::default();
-        for i in is {
-            let t = texts.get_mut(i).unwrap();
-            let again: Vec<String> = t.names.iter().filter(|n| crate::names::names().is_found(n) && !found.insert(n.to_string())).cloned().collect();
-            t.lines.retain(|l| !again.iter().any(|n| l[9..].strip_prefix(n.as_str()).is_some_and(|r| r.starts_with('"'))));
-            t.names.retain(|n| !again.contains(n)); t.declared.retain(|n| !again.contains(n));
-        }
-    }
-    if !closed.is_empty() { std::fs::write(format!("{out}/draft/Closed.jsonl"), format!("{{\"module\":\"Closed\",\"lean_file\":\"\",\"order\":0}}\n{}\n", closed.join("\n"))).unwrap() }
-    let mods: Vec<u32> = by_module.keys().copied().collect();
-    parallel(threads, mods.len(), || (), |_, k| {
-        let m = &env().modules[mods[k] as usize];
-        let is = &by_module[&mods[k]];
-        if is.iter().all(|i| texts[i].lines.is_empty()) { return }
-        let name = table::client_module(mods[k], &crate::names::names().module(&m.name));
-        let mut f = std::io::BufWriter::new(std::fs::File::create(format!("{out}/draft/{name}.jsonl")).unwrap());
-        writeln!(f, "{{\"module\":\"{name}\",\"lean_file\":\"{}.lean\",\"order\":{}}}", m.name.replace('.', "/"), mods[k]).unwrap();
-        for i in is { for l in &texts[i].lines { writeln!(f, "{l}").unwrap() } }
     });
-    let mut f = std::io::BufWriter::new(std::fs::File::create(format!("{out}/fail.tsv")).unwrap());
-    let mut kinds: Map<&str, u32> = Map::default();
-    for &i in &order {
-        if let Some(x) = &texts[&i].fail {
-            *kinds.entry(x.kind).or_default() += 1;
-            let fail_name = base::item_name(i, "main");
-            writeln!(f, "{}\t{}\t{}\t{fail_name}", level::show_item(i), x.kind, x.msg.replace(['\n', '\t'], " ").chars().take(400).collect::<String>()).unwrap()
-        }
+    let (mut res, mut new) = (res.into_inner().unwrap(), NEW.lock().unwrap());
+    res.sort_by_key(|r| show(r.0));
+    new.sort_by(|a, b| a.1.name.cmp(&b.1.name));
+    // a cast of the round before that a text still names
+    let (cx, mut have): (Cx, Set<Name>) = (Cx::default(), new.iter().map(|n| n.1.id).collect());
+    let mut todo: Vec<Name> = res.iter().flat_map(|r| [&r.1.0, &r.1.1]).flatten().chain(new.iter().flat_map(|n| [&n.1.ty, &n.1.val])).flat_map(|t| named_in(t)).collect();
+    while let Some(c) = todo.pop() {
+        let open = env().vias.contains(&c);
+        if !open && (!env().casts.contains(&c) || !show(c).contains(".cast_")) || lib.contains_key(show(c)) || !have.insert(c) { continue }
+        let d = decl(c);
+        let Kind::Def(v, _) = d.kind else { continue };
+        let [ty, val] = [*env().before.get(&(c, false)).unwrap_or(&d.ty), v].map(|r| env().cells(r).to_vec());
+        todo.extend(named_in(&ty));
+        todo.extend(named_in(&val));
+        new.push((0, New { open, id: c, name: show(c).into(), levels: d.levels.clone(), ty, val }));
     }
-    drop(f);
-    std::fs::write(format!("{out}/changed.tsv"), crate::decast::changed()).unwrap();
-    if table::held() { std::fs::write(format!("{out}/held.tsv"), sigs::table()).unwrap() }
-    let mut f = std::io::BufWriter::new(std::fs::File::create(format!("{out}/open.tsv")).unwrap());
-    for &i in &order { if open.contains(&i) && !open_by_mark(level::item_mask(i).0) { writeln!(f, "{}", level::show_item(i)).unwrap() } }
-    if !table::on() { table::write(&format!("{out}/interface.tsv"), &order.iter().filter(|&&i| !base::is_base(i)).map(|&i| (i, open.contains(&i), texts[&i].declared.clone())).collect::<Vec<_>>()) }
-    let bytes: usize = texts.values().flat_map(|t| &t.lines).map(|l| l.len()).sum();
-    let mut slow: Vec<(u64, ItemId)> = texts.iter().map(|(&i, t)| (t.micros, i)).collect();
-    slow.sort_by(|a, b| b.cmp(a));
-    println!("tr: {} items, {} MB, failures by kind {:?} (see fail.tsv), {:.1} s; slowest {}", order.len(), bytes >> 20, kinds, t0.elapsed().as_secs_f64(),
-        slow.iter().take(5).map(|s| format!("{} {:.1} s", level::show_item(s.1), s.0 as f64 / 1e6)).collect::<Vec<_>>().join(", "));
+    let real: Map<Name, &str> = new.iter().map(|n| (n.1.id, &n.1.name[..])).collect();
+    let name = |n: Name| real.get(&n).map_or(show(n).to_string(), |s| s.to_string());
+    for (_, n) in new.iter() { out.add(if n.open { 3 } else { 0 }, &n.name, &n.levels, &n.ty, &n.val, &name) }
+    let (mut nt, mut nv) = (0, 0);
+    for (c, (t, v), deep) in &res {
+        if *deep { eprintln!("deep {}", show(*c)) }
+        if logs("seal") { for (k, x) in [("type", t), ("value", v)] { if let Some(x) = x { eprintln!("casts {k} {} {}", show(*c), named_in(x).into_iter().filter(|u| real.contains_key(u) || env().casts.contains(u)).map(name).collect::<Vec<_>>().join(" ")) } } }
+        if let Some(t) = t { nt += 1; out.add(1, show(*c), &[], t, &[], &name) }
+        if let Some(v) = v { nv += 1; out.add(2, show(*c), &[], &[], v, &name) }
+    }
+    out.write(&args[0]);
+    let mut rows = String::new();
+    for (c, (t, v), _) in &res { rows += &format!("{} {:x} {:x}\n", show(*c), t.as_ref().map_or(0, |t| cx.shape_hash(t)), v.as_ref().map_or(0, |t| cx.shape_hash(t))) }
+    std::fs::write(format!("{}.rows", args[0]), rows).unwrap();
+    let mut causes = std::mem::take(&mut *LOOSE.lock().unwrap());
+    causes.sort(); causes.dedup();
+    let library = |c: Name| { let m = &env().modules[decl(c).module as usize].name; LIBRARIES.split(' ').any(|p| m.split('.').next() == Some(p)) };
+    let mut count: Map<Name, (u32, u32)> = Map::default();
+    for &(c, at) in &causes { if library(c) && library(at) { count.entry(c).or_default().0 += 1 } }
+    for &c in &all { if library(c) && decl(c).range.is_some() { for u in env().constants(decl(c).ty) { if let Some(n) = count.get_mut(&u) { n.1 += 1 } } } }
+    std::fs::write(format!("{}.cand", args[0]), count.iter().map(|(&c, n)| format!("{}\t{}\t{}\n", show(c), n.0, n.1)).collect::<String>()).unwrap();
+    let mut loose: Vec<&str> = causes.iter().map(|x| x.0).filter(|&c| !library(c)).chain(env().loose.iter().copied()).map(show).collect();
+    loose.sort(); loose.dedup();
+    std::fs::write(format!("{}.loose", args[0]), loose.iter().map(|s| format!("{s}\n")).collect::<String>()).unwrap();
+    println!("seal: {nt} types, {nv} values, {} instances, {} new casts, {} declarations with deep casts ({:.1} s)", new.iter().filter(|n| n.1.open).count(), new.iter().filter(|n| !n.1.open).count(), res.iter().filter(|r| r.2).count(), t0.elapsed().as_secs_f64());
 }

@@ -3,765 +3,625 @@
 -- Authors: Aaron Anderson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Miscellaneous arithmetic Functions
---
--- This file defines some simple examples of arithmetic functions (functions `ℕ → R` vanishing at
--- `0`, considered as a ring under Dirichlet convolution). Note that the Von Mangoldt and Möbius
--- functions are in separate files.
+-- # The Möbius function and Möbius inversion
 --
 -- ## Main Definitions
 --
--- * `ArithmeticFunction.sigma k` is the arithmetic function such that
---   `ArithmeticFunction.sigma k x ≡ ∑∈ (Nat.divisors x) λ y. y ^ k` for `0 < x`.
--- * `ArithmeticFunction.pow k` is the arithmetic function such that
---   `ArithmeticFunction.pow k x ≡ x ^ k` for `0 < x`.
--- * `ArithmeticFunction.id` is the identity arithmetic function on `ℕ`.
--- * `ArithmeticFunction.card_distinct_factors n` is the number of distinct prime factors of `n`.
--- * `ArithmeticFunction.card_factors n` is the number of prime factors of `n` counted with
---   multiplicity.
+-- * `ArithmeticFunction.moebius` is the Möbius function, written μ in comments.
 --
--- ## Notation
+-- ## Main Results
 --
--- The arithmetic functions σ, ω and Ω have Greek letter names.
+-- * Several forms of Möbius inversion:
+-- * `ArithmeticFunction.sum-eq_iff_sum-mul-moebius-eq` for functions to a `CommRing`
+-- * `ArithmeticFunction.sum-eq_iff_sum-smul-moebius-eq` for functions to an `AddCommGroup`
+-- * `ArithmeticFunction.prod-eq_iff_prod-pow-moebius-eq` for functions to a `CommGroup`
+-- * `ArithmeticFunction.prod-eq_iff_prod-pow-moebius-eq_of_nonzero` for functions to a
+--   `CommGroupWithZero`
+-- * And variants that apply when the equalities only hold on a set `S : Set ℕ` such that
+--   `m ∣ n → n ∈ S → m ∈ S`:
+-- * `ArithmeticFunction.sum-eq_iff_sum-mul-moebius-eq_on` for functions to a `CommRing`
+-- * `ArithmeticFunction.sum-eq_iff_sum-smul-moebius-eq_on` for functions to an `AddCommGroup`
+-- * `ArithmeticFunction.prod-eq_iff_prod-pow-moebius-eq_on` for functions to a `CommGroup`
+-- * `ArithmeticFunction.prod-eq_iff_prod-pow-moebius-eq_on_of_nonzero` for functions to a
+--   `CommGroupWithZero`
 --
 -- ## Tags
 --
 -- arithmetic functions, dirichlet convolution, divisors
 
-use mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp
-from mathlib.Algebra.GcdMonoid.Basic use
-    StrongNormalizationMonoid-to_normalization_monoid, strong_normalization_monoid
-from mathlib.Algebra.Group.Nat.Units use Nat-unique_add_units, Nat-unique_units
-from mathlib.Algebra.GroupWithZero.Divisibility use zero-dvd_iff
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
+use mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset
+from mathlib.Algebra.Group.Invertible.Defs use Invertible
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible-encodes
+from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
+from mathlib.Algebra.Group.Torsion use pow-eq-one_iff
+from mathlib.Algebra.Group.TypeTags.Basic use Additive, Additive-add_comm_group
 from mathlib.Algebra.IsPrimePow use IsPrimePow
-from mathlib.Algebra.Squarefree.Basic use Squarefree
+use mathlib.Algebra.IsPrimePow.IsPrimePow
+from mathlib.Algebra.Order.Ring.Abs use abs-one, abs-pow
+from mathlib.Algebra.Ring.Commute use neg-one-pow-eq-or, neg-one-sq
+from mathlib.Algebra.Squarefree.Basic use Squarefree, Squarefreeᵖ, not-Squarefree-zero
+use mathlib.Algebra.Squarefree.Basic.Irreducible
 use mathlib.Algebra.Squarefree.Basic.Squarefree
+from mathlib.Base.Encode use the
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Batteries.Logic.Function
-use mathlib.Core.Prelude.And
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Finset.Dedup.List
+use mathlib.Data.Int.Cast.Basic.Int
+from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Data.Nat.Squarefree use Nat-decidable_pred_squarefree
 from mathlib.Instances.Parts.Data use
-    basics, finsets, lattices, linear_ordered_monoids, naturals, ordered_rings, semirings
-use mathlib.NumberTheory.ArithmeticFunction as Up
+    add_groups, basics, groups_with_zero, integers, lattices, linear_ordered_monoids, modules,
+    monoid_homs, naturals, sets, units
 from mathlib.NumberTheory.ArithmeticFunction.Defs use
-    ArithmeticFunction, ArithmeticFunction-add, ArithmeticFunction-fun_like-coe,
-    ArithmeticFunction-has_mul
+    ArithmeticFunction, ArithmeticFunction-add, ArithmeticFunction-add_comm_monoid,
+    ArithmeticFunction-coded, ArithmeticFunction-comm_ring, ArithmeticFunction-fun_like,
+    ArithmeticFunction-fun_like-coe, ArithmeticFunction-has_module_self, ArithmeticFunction-has_mul,
+    ArithmeticFunction-has_smul, ArithmeticFunction-one, ArithmeticFunction-semiring
 from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid, AddUnits-coded, AddZero-to_zero,
-    CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
-    CommSemiring, CommSemiring-to_comm_monoid_with_zero, Monoid-to_mul_one_class,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulOne-to_one,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-comm_monoid,
-    Nat-comm_monoid_with_zero, Nat-comm_semiring, Nat-lawful_identity_hmul, Nat-mul_left_mono,
-    Nat-semigroup_with_zero, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, Units-coded, dvd_refl, mul-le-mul',
-    mul-ne-zero, mul-one, mul-pos_iff_of_pos_leftᵖ, mul-zero, one-mul, one-ne-zero, one-pow,
-    pos_iff_ne-zero, pow-mul, pow-ne-zero, pow-one, pow-succ, pow-zero, smul-eq-mul, zero-mul,
-    zero-ne-one, zero-pow, ℕ↑, ∏∈, ∑∈, ∣◌∣
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_int_module, AddCommGroupWithOne-to_add_group_with_one,
+    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddZero-to_zero, CommGroup, CommGroup-to_group, CommGroupWithZero,
+    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoid-to_monoid,
+    CommMonoidWithZero-to_comm_monoid, CommRing, CommRing-to_comm_semiring,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring,
+    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, GroupWithZero-to_div_inv_monoid,
+    Int-add_comm_group, Int-comm_ring, Int-monoid, IsStrictOrderedRing-to_is_ordered_ring,
+    Monoid-to_mul_one_class, Monoid-to_semigroup, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulZeroOneClass-to_mul_zero_class,
+    Nat-comm_monoid, Nat-comm_monoid_with_zero, Nat-comm_semiring, Nat-has_unique_roots,
+    Nat-monoid_with_zero, NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocRing,
+    NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Ring,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, Semigroup-to_mul,
+    SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, abs-neg,
+    abs-zero, distrib_of_semiring, is_mul_torsion_free_of_has_unique_roots, map-prod, mul-smul,
+    mul-zero, mul_comm, neg-add_cancel, neg-eq-zero, nonpos_iff_eq-zero, one-ne-zero, one-pow,
+    one-smul, pow-add, pow-mul, pow-one, pow-zero, zero-le-one, zero-mul, zero-pow, ℤ#, ℤ↑, ∏∈, ∑∈,
+    #◌, -#◌, ∣◌∣, ◌ˣ
 from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, dec, enc, fun_ext, in_all, in_and, in_eq, in_refl, is_true, logic, logicᵖ,
-    obtain, or_elim, or_inl, or_inr, out_eq, out_false, propext, refl, subst, suc, sym, via, zero,
-    ℕ, ℕ#, ↔-false, 𝟘, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∖◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, ap₂, by_em, dec, enc, eqv, fun_ext, iff_by, in_eq, in_refl, in_true, law,
+    obtain₂, or_elim, or_inl, or_inr, out_eq, propext, refl, subst, suc, suppose_not, sym, via_iff,
+    zero, Π_congr, Ω, ℕ, ℕ#, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹,
+    ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    And-decidable, Finset, Finsupp-fun_like-coe, LinearOrder-to_partial_order, Multiset,
-    Nat-nontrivial, SemilatticeInf-to_partial_order, Std-LawfulIdentity-to_lawful_right_identity,
-    Unique-subsingleton, eq-or-ne, id, ite-cond_congr, ite-eq_left, ite-eq_right, ite-eq_right_iff,
-    ite-eq_right_of_eq-false, ite_congr, le_of_eq, le_refl, le_trans, ne_of_gt,
-    ne_of_mem_of_not-mem, not-le, true-and, if◌then◌else◌, ◌on◌, ♯◌
-from mathlib.RingTheory.UniqueFactorizationDomain.Nat use Nat-unique_factorization_monoid
-use mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid
+    Finset, Finset-set_like, Nat-nontrivial, SemilatticeInf-to_partial_order, Set,
+    Unique-subsingleton, dite, dite-eq_left, gt_iff_lt, imp_congr_right, ite, ite-eq_left,
+    ite-eq_left_of_eq-true, ite-eq_right, ite_congr, lt_self_iff_false, ne_of_gt, not-lt,
+    if◌then◌else◌
 from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Tactic.Contrapose.Contrapose
 use std.Logic.Iff
 
 pub mod ArithmeticFunction where
   pub from mathlib.NumberTheory.ArithmeticFunction.Defs.ArithmeticFunction use
-      IsMultiplicative, add_apply, ext, map-zero, mul_apply, nat_coe_nat
+      IsMultiplicative, coe-coe, ext, ext_iff, int_coe-mul, int_coe-one, int_coe_apply, map-zero,
+      of_int, one_apply_ne, smul_apply
+  pub from mathlib.NumberTheory.ArithmeticFunction.Misc.ArithmeticFunction use
+      card_factors, card_factors-mul, card_factors-one, card_factors_apply_Prime,
+      prod_prime_factors_apply
   pub from mathlib.NumberTheory.ArithmeticFunction.Zeta.ArithmeticFunction use
-      ppow, ppow-zero, ppow_apply, zeta-mul_apply
+      coe-mul-zeta_apply, coe-zeta-mul_apply, coe-zeta-smul_apply, pmul_apply, zeta, zeta_apply_ne
   unfoldable pub from mathlib.NumberTheory.ArithmeticFunction.Defs.ArithmeticFunction use
-      IsMultiplicativeᵖ, nat_to_arithmetic_function
-  unfoldable pub from mathlib.NumberTheory.ArithmeticFunction.Zeta.ArithmeticFunction use zeta
+      nat_to_arithmetic_function
 
   pub mod IsMultiplicative where
     pub from mathlib.NumberTheory.ArithmeticFunction.Defs.ArithmeticFunction.IsMultiplicative use
-        IsMultiplicative-factorization, fold, iff_ne-zero, map-prod_of_subset-prime_factors, mul,
-        «unfold»
+        iff_ne-zero, int_cast, map-mul_of_coprime, map-one, mul, nat_cast, one
+    pub from mathlib.NumberTheory.ArithmeticFunction.Misc.ArithmeticFunction.IsMultiplicative use
+        prod_prime_factors-add_of_Squarefree
     pub from mathlib.NumberTheory.ArithmeticFunction.Zeta.ArithmeticFunction.IsMultiplicative use
-        ppow, zeta
+        pmul, zeta
 
 mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-cons, prod-union, prod_congr, sum-cons, sum-const, sum-eq-zero_iff, sum-filter,
-      sum-singleton, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
-      prod-empty, prod-val, sum-empty, sum-map
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum-product, sum_comm
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum, prod-add
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
-  pub from mathlib.Data.Finset.Card.Finset use card-le-one, card-range, card-singleton
-  pub from mathlib.Data.Finset.Defs.Finset use ext, mem-coe
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
-  pub from mathlib.Data.Finset.Insert.Finset use coe-cons, cons_induction_on
-  pub from mathlib.Data.Finset.Powerset.Finset use mem-powerset
-  pub from mathlib.Data.Finset.Prod.Finset use mem-product
-  pub from mathlib.Data.Finset.Range.Finset use range
-  pub from mathlib.Data.Finset.SDiff.Finset use sdiff-subset
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ioc, mem-Ioc, mem-Iocᵖ
+      prod_congr, sum-range-succ', sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq'
+  pub from mathlib.Data.Finset.Range.Finset use mem-range
   unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, sum
-  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
 
-mod IsPrimePow where
-  pub from mathlib.Algebra.IsPrimePow.IsPrimePow use pow
-  pub from mathlib.Data.Nat.Factorization.PrimePow.IsPrimePow use iff_card-prime_factors-eq-one
+mod IsUnit where
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use iff_eq-one
+  pub from mathlib.Algebra.Squarefree.Basic.IsUnit use squarefree
 
-mod List where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.List use sum-to_finset-count-eq-length
-  pub from mathlib.Core.Data.List.Basic.List use length-append
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      length-eq-one_iff, length-eq-zero_iff, length-pos_iff, mem-singleton, prod-singleton
-  pub from mathlib.Core.Prelude.List use length
-  pub from mathlib.Data.Finset.Card.List use card-to_finset
-  pub from mathlib.Data.List.Dedup.List use dedup-eq-nil, dedup-nil, dedup-sublist, nodup-dedup
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use pw_filter
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
-  unfoldable pub from mathlib.Data.Finset.Dedup.List use to_finset
-  unfoldable pub from mathlib.Data.List.Defs.List use dedup
-
-  pub mod Disjoint where
-    pub from mathlib.Data.List.Dedup.List.Disjoint use dedup-append
-
-  pub mod Nodup where
-    pub from mathlib.Data.List.Dedup.List.Nodup use dedup
-
-  pub mod Perm where
-    pub from mathlib.Core.Data.List.Perm.List.Perm use length-eq
-    pub from mathlib.Data.List.Dedup.List.Perm use dedup
-
-  pub mod Sublist where
-    pub from mathlib.Core.Data.List.Sublist.List.Sublist use eq_of_length
-
-mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod-cons, sum-cons
-  pub from mathlib.Data.Multiset.AddSub.Multiset use card-add
-  pub from mathlib.Data.Multiset.Defs.Multiset use coe-card
-  pub from mathlib.Data.Multiset.MapFold.Multiset use map-cons
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use induction_on
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, sum
-  unfoldable pub from mathlib.Data.Finsupp.Multiset.Multiset use to_finsupp
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
-
-pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add-one-ne-zero, mul-le-mul_right, mul_comm, pow-le-pow_left, pow-le-pow_right
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime, Coprimeᵖ
-  pub from mathlib.Algebra.Arithmetic.NatDiv use div-le_self, mul-div-le, mul-div_cancel_left
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      div-le-div_right, le-one_iff_eq-zero-or-eq-one, pow-eq-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
-  pub from mathlib.Core.Prelude.Nat use decidable_eq
-  pub from mathlib.Data.Nat.Factorization.Defs.Nat use
-      prime_factors_list-count-eq, support-factorization
-  pub from mathlib.Data.Nat.Factors.Nat use
-      perm-prime_factors_list-mul_of_Coprime, prime_factors_list, prime_factors_list-Prime,
-      prime_factors_list-eq-nil, prime_factors_list-ne-nil, prime_factors_list-one,
-      prime_factors_list-zero, prod-prime_factors_list
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq_right
+  pub from mathlib.Core.Prelude.Nat use dec_lt
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  pub from mathlib.Data.Nat.Factorization.Induction.Nat use rec_on_pos_prime_pos_coprime
+  pub from mathlib.Data.Nat.Init.Nat use succ-pos'
   pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
-  pub from mathlib.Data.Nat.PrimeFin.Nat use prime_factors-mul, prime_factors-one, to_finset-factors
-  pub from mathlib.Data.Nat.Squarefree.Nat use
-      divisors-filter-Squarefree_of_Squarefree, prod-prime_factors-sdiff_of_Squarefree,
-      sum-divisors-filter-Squarefree
   pub from mathlib.NumberTheory.Divisors.Nat use
-      card-divisors-le_self, divisor-le, divisors-Prime-pow, divisors-one, divisors-zero,
-      divisors_antidiagonal, divisors_antidiagonal-eq-prod-filter_of_le, mem-divisors,
-      mem-divisors_self, one-mem-divisors, pos_of_mem-divisors, sum-div-divisors,
-      sum-divisors_antidiagonal
-  pub from mathlib.Order.Interval.Finset.Nat.Nat use card-Ioc
-  pub from mathlib.RingTheory.UniqueFactorizationDomain.Nat.Nat use factors-eq
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, sub
-  unfoldable pub from mathlib.Data.Nat.Factorization.Defs.Nat use factorization
+      divisors, divisors_antidiagonal, dvd_of_mem-divisors, pos_of_mem-divisors,
+      snd-mem-divisors_of_mem-antidiagonal, sum-divisors-Prime-pow, sum-divisors_antidiagonal'
+  unfoldable pub from mathlib.Base.Nat.Nat use pow
+  unfoldable pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
   unfoldable pub from mathlib.Data.Nat.PrimeFin.Nat use prime_factors
-  unfoldable pub from mathlib.NumberTheory.Divisors.Nat use divisors
-
-  pub mod Coprime where
-    pub from mathlib.Data.Nat.Factors.Nat.Coprime use prime_factors_list-Disjoint
-    pub from mathlib.Data.Nat.Gcd.BigOperators.Nat.Coprime use prod_right
-    pub from mathlib.Data.Nat.PrimeFin.Nat.Coprime use Disjoint-prime_factors
 
   pub mod Prime where
-    pub from mathlib.Algebra.IsPrimePow.Nat.Prime use is_prime_pow
     pub from mathlib.Data.Nat.Factors.Nat.Prime use of_mem-prime_factors_list
-    pub from mathlib.Data.Nat.PrimeFin.Nat.Prime use of_mem-prime_factors
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-one, ne-zero
 
   pub mod Squarefree where
-    pub from mathlib.Data.Nat.Squarefree.Nat.Squarefree use iff_Nodup-prime_factors_list
+    pub from mathlib.Data.Nat.Squarefree.Nat.Squarefree use mul, pow_iff
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Set where
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff
-  pub from mathlib.Logic.Pairwise.Set use Pairwise, Pairwiseᵖ
-
-  pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
-
-mod Root where
-  pub from mathlib.Prelude.Basic use id
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use val_inj, val_injᵖ
+  pub from mathlib.Algebra.Group.Units.Hom.Units use coe_hom, coe_hom_apply, val-zpow-eq-zpow-val
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0, val-mk0
 
 pub mod ArithmeticFunction where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : CommMonoidWithZero R⦄ where
-    -- The map n ↦ ∏_{p ∣ n} f(p) as an arithmetic function
-    unfoldable pub prod_prime_factors : (f : ℕ → R) → ArithmeticFunction R
-    unfolding ArithmeticFunction
-    prod_prime_factors f = record {
-      to_fun = λ d. if d ≡ᵖ 0 then 𝟘 else ∏∈ (Nat.prime_factors d) f;
-      map_zero'' =
-          in_eq (ite-eq_left {h = Nat.decidable_eq 0 0} in_refl {e = ∏∈ (Nat.prime_factors 0) f});
-    }
-
-    pub prod_prime_factors_apply :
-        {f : ℕ → R} {n : ℕ} (hn : n ≢ 0) → ⟦ prod_prime_factors f ⟧ n ≡ ∏∈ (Nat.prime_factors n) f
-    unfolding prod_prime_factors DFunLike.coe
-    prod_prime_factors_apply hn = ite-eq_right (λ x. hn (dec x)) {t = 𝟘}
-
-  pub mod IsMultiplicative where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-      pub prod_prime_factors : ⦃mR : CommMonoidWithZero R⦄ (f : ℕ → R)
-          → IsMultiplicative (ArithmeticFunction.prod_prime_factors f)
-      prod_prime_factors f = iff_ne-zero.1 (
-          simp (prod_prime_factors_apply {n = 1} (simp (↔-false one-ne-zero, logic) tt),
-              Nat.prime_factors-one, Finset.prod-empty, logic)
-            λ x y hx hy hxy.
-              let hxy₀ : x * y ≢ 0 = mul-ne-zero hx hy in
-              rw (prod_prime_factors_apply hxy₀, prod_prime_factors_apply hx,
-                prod_prime_factors_apply hy, Nat.prime_factors-mul hx hy,
-                ← Finset.prod-union (Nat.Coprime.Disjoint-prime_factors hxy)))
-
-      pub prod_prime_factors-add_of_Squarefree :
-          ⦃sR : CommSemiring R⦄ {f g : ArithmeticFunction R} (hf : IsMultiplicative f)
-          (hg : IsMultiplicative g) {n : ℕ} (hn : Squarefree n)
-          → ⟦ ArithmeticFunction.prod_prime_factors ⟦ f + g ⟧ ⟧ n ≡ ⟦ f * g ⟧ n
-      unfolding List.to_finset Nat.prime_factors
-      prod_prime_factors-add_of_Squarefree {f} {g} hf hg {n} hn =
-          rw (prod_prime_factors_apply (Squarefree.ne-zero hn), mul_apply,
-              Nat.sum-divisors_antidiagonal λ a b. ⟦ f ⟧ a * ⟦ g ⟧ b,
-              ← Nat.divisors-filter-Squarefree_of_Squarefree hn,
-              Nat.sum-divisors-filter-Squarefree (Squarefree.ne-zero hn), Nat.factors-eq)
-            (ap (Finset.prod (Nat.prime_factors n)) (fun_ext λ i. add_apply)
-              ∙ Finset.prod-add _ _ _
-              ∙ Finset.sum_congr refl λ t ht.
-                let e : Multiset.prod t.val ≡ ∏∈ t (λ a. a) =
-                  Finset.prod-val t ∙ ap (Finset.prod t) Function.id_def in
-                rw (e, ← Nat.prod-prime_factors-sdiff_of_Squarefree hn (Finset.mem-powerset.0 ht),
-                    map-prod_of_subset-prime_factors hf n t (Finset.mem-powerset.0 ht),
-                    map-prod_of_subset-prime_factors hg n (Nat.prime_factors n ∖ t)
-                      (Finset.sdiff-subset {t = t}))
-                  refl)
-
-  -- The identity on `ℕ` as an `ArithmeticFunction`.
-  unfoldable pub id : ArithmeticFunction ℕ
+  -- `moebius` is the Möbius function, written μ in comments. If `n` is squarefree
+  -- with an even number of distinct prime factors, μ n = 1. If `n` is squarefree with an odd number
+  -- of distinct prime factors, μ n = -1. If `n` is not squarefree, μ n = 0.
+  unfoldable pub moebius : ArithmeticFunction ℤ
   unfolding ArithmeticFunction
-  id = record { to_fun = Root.id; map_zero'' = in_refl }
-
-  pub id_apply : {x : ℕ} → ⟦ id ⟧ x ≡ x
-  unfolding id DFunLike.coe
-  id_apply = refl
-
-  pub mod IsMultiplicative where
-    pub id : IsMultiplicative ArithmeticFunction.id
-    unfolding ArithmeticFunction.id DFunLike.coe
-    id = fold (refl, λ m n _. refl)
-
-  -- `pow k n ≡ n ^ k`, except `pow 0 0 ≡ 0`.
-  unfoldable pub pow : (k : ℕ) → ArithmeticFunction ℕ
-  pow k = ppow id k
-
-  pub pow_apply : {k n : ℕ} → ⟦ pow k ⟧ n ≡ (if k ≡ᵖ 0 ∧ᵖ n ≡ᵖ 0 then 0 else n ^ k)
-  unfolding ArithmeticFunction id pow zeta DFunLike.coe Nat.pow
-  pow_apply {k = zero} {n} =
-      let e : pow 0 ≡ zeta = ppow-zero ∙ nat_coe_nat _ in
-      rw e (
-        ite_congr {c = ◌≡ᵖ◌ {A = ℕ} 0 0 ∧ᵖ ◌≡ᵖ◌ {A = ℕ} n 0} (propext (in_and in_refl, λ h. h ⬝₁))
-          (λ _. refl) λ _. refl)
-  pow_apply {k = suc k} {n} =
-      ppow_apply {k = suc k} (omega nat_arith)
-      ∙ sym (
-          ite-eq_right_of_eq-false {dc = And.decidable {q = n ≡ᵖ 0}} 0 (n ^ suc k) (
-            propext
-              (λ h. absurd (
-                  subst {A = ℕ} (λ m. elim m [ zero ↦ ⊥ | suc j ↦ Unit {0} ])
-                    (out_eq (◌⬝₀ {p = suc k ≡ᵖ 0} h)) tt),
-                λ h. absurd (out_false h))))
-
-  pub pow-zero-eq-zeta : pow 0 ≡ zeta
-  unfolding zeta DFunLike.coe Nat.pow
-  pow-zero-eq-zeta = ext λ n.
-      simp (pow_apply,
-        ite-cond_congr {b = ℕ# 0 ≡ᵖ 0 ∧ᵖ n ≡ᵖ 0} {c = n ≡ᵖ 0} {y = n ^ₙ 0} (simp logicᵖ))
-
-  pub pow-one-eq-id : pow 1 ≡ id
-  unfolding id DFunLike.coe
-  pow-one-eq-id = ext λ n.
-      rw (pow_apply, ite-eq_right_iff.1 λ h. absurd (one-ne-zero (out_eq (h ⬝₀))), pow-one n) refl
-
-  pub is_multiplicative-pow : {k : ℕ} → IsMultiplicative (pow k)
-  unfolding pow
-  is_multiplicative-pow = grind (IsMultiplicative.id, IsMultiplicative.ppow)
-
-  -- `sigma k n` is the sum of the `k`th powers of the divisors of `n`
-  unfoldable pub sigma : (k : ℕ) → ArithmeticFunction ℕ
-  unfolding ArithmeticFunction
-  sigma k = record {
-    to_fun = λ n. ∑∈ (Nat.divisors n) (◌^ k);
-    map_zero'' = in_eq (simp (Nat.divisors-zero, Finset.sum-empty));
+  moebius = record {
+    to_fun = λ n. if Squarefreeᵖ n then (-# 1) ^ DFunLike.coe {β = λ _. ℕ} card_factors n else # 0;
+    map_zero'' = in_eq (simp (ite-eq_right not-Squarefree-zero));
   }
 
-  pub sigma_apply : {k n : ℕ} → ⟦ sigma k ⟧ n ≡ ∑∈ (Nat.divisors n) (◌^ k)
-  unfolding sigma DFunLike.coe
-  sigma_apply = refl
+  pub moebius_apply_of_Squarefree :
+      {n : ℕ} (h : Squarefree n) → ⟦ moebius ⟧ n ≡ (-# 1) ^ ⟦ card_factors ⟧ n
+  unfolding moebius DFunLike.coe
+  moebius_apply_of_Squarefree h = ite-eq_left h {e = ℤ# 0}
 
-  pub sigma-eq-zero : {k n : ℕ} → ⟦ sigma k ⟧ n ≡ 0 ↔ n ≡ 0
-  sigma-eq-zero {n} =
-      or_elim (eq-or-ne n 0) (λ e. rw (e, map-zero) (λ _. refl, λ _. refl))
-        λ hn.
-          (λ h. absurd (
-              hn
-                (Nat.pow-eq-zero.0 (
-                  Finset.sum-eq-zero_iff.0 (rw sigma_apply at h) n
-                    (Nat.mem-divisors.1 (dvd_refl n, hn)))).0),
-            λ h. absurd (hn h))
+  pub moebius-eq-zero_of_not-Squarefree : {n : ℕ} (h : ¬ Squarefree n) → ⟦ moebius ⟧ n ≡ 𝟘
+  unfolding moebius DFunLike.coe
+  moebius-eq-zero_of_not-Squarefree {n} h = ite-eq_right h {t = (- (ℤ# 1)) ^ (⟦ card_factors ⟧ n)}
 
-  pub sigma-pos_iff : {k n : ℕ} → 0 < ⟦ sigma k ⟧ n ↔ 0 < n
-  sigma-pos_iff =
-      Iff.trans pos_iff_ne-zero (Iff.trans (Iff.not sigma-eq-zero) (Iff.symm pos_iff_ne-zero))
-
-  pub sigma_apply_Prime-pow : {k p i : ℕ} (hp : Nat.Prime p)
-      → ⟦ sigma k ⟧ (p ^ i) ≡ ∑∈ (Finset.range (i + 1)) λ j. p ^ (j * k)
-  unfolding DFunLike.coe
-  sigma_apply_Prime-pow {k} {p} {i} hp =
-      rw (sigma_apply, Nat.divisors-Prime-pow hp i, Finset.sum-map)
-        (Finset.sum_congr refl λ j _. sym (pow-mul p j k))
-
-  pub sigma-one_apply : (n : ℕ) → ⟦ sigma 1 ⟧ n ≡ ∑∈ (Nat.divisors n) λ d. d
-  unfolding sigma DFunLike.coe Finset.sum
-  sigma-one_apply n = simp (pow-one {M = ℕ})
-
-  pub sigma-one_apply_Prime-pow :
-      {p i : ℕ} (hp : Nat.Prime p) → ⟦ sigma 1 ⟧ (p ^ i) ≡ ∑∈ (Finset.range (i + 1)) (p ^◌)
-  sigma-one_apply_Prime-pow {p} hp =
-      rw (sigma_apply_Prime-pow hp) (Finset.sum_congr refl λ j _. ap (p ^◌) (mul-one j))
-
-  pub sigma-eq-sum-div : (k n : ℕ) → ⟦ sigma k ⟧ n ≡ ∑∈ (Nat.divisors n) λ d. (n / d) ^ k
-  sigma-eq-sum-div k n = rw (sigma_apply, ← Nat.sum-div-divisors n λ d. d ^ k)
-
-  pub sigma-zero_apply : (n : ℕ) → ⟦ sigma 0 ⟧ n ≡ ♯ (Nat.divisors n)
-  unfolding sigma DFunLike.coe Finset.card Nat.divisors
-  sigma-zero_apply n = simp (Finset.sum-const, mul-one {M = ℕ}, pow-zero {M = ℕ})
-
-  pub sigma-zero_apply_Prime-pow : {p i : ℕ} (hp : Nat.Prime p) → ⟦ sigma 0 ⟧ (p ^ i) ≡ i + 1
-  sigma-zero_apply_Prime-pow {p} hp =
-      rw (sigma_apply_Prime-pow hp,
-          Finset.sum_congr refl λ j _. ap (p ^◌) (mul-zero j) ∙ pow-zero p, Finset.sum-const,
-          Finset.card-range)
-        (omega nat_arith)
-
-  pub sigma-one : (k : ℕ) → ⟦ sigma k ⟧ 1 ≡ 1
-  sigma-one k =
-      rw (sigma_apply, Nat.divisors-one, Finset.sum-singleton {M = ℕ} (λ d. d ^ k) 1, one-pow k)
-
-  pub sigma-pos : (k n : ℕ) (hn0 : n ≢ 0) → 0 < ⟦ sigma k ⟧ n
-  sigma-pos k n hn0 = sigma-pos_iff.1 (pos_iff_ne-zero.1 hn0)
-
-  pub sigma_mono : (k k' n : ℕ) (hk : k ≤ k') → ⟦ sigma k ⟧ n ≤ ⟦ sigma k' ⟧ n
-  sigma_mono k k' n hk =
-      rw (sigma_apply, sigma_apply)
-        (Finset.sum-le-sum λ d hd. Nat.pow-le-pow_right (Nat.pos_of_mem-divisors hd) hk)
-
-  pub zeta-mul-pow-eq-sigma : {k : ℕ} → zeta * pow k ≡ sigma k
-  zeta-mul-pow-eq-sigma {k} = ext λ x.
-      rw (zeta-mul_apply, sigma_apply)
-        (Finset.sum_congr refl λ d hd. rw pow_apply (
-          (ite-eq_right_iff {p = k ≡ᵖ 0 ∧ᵖ d ≡ᵖ 0}).1 λ h.
-            let e : d ≡ 0 = out_eq (h ⬝₁) in
-            absurd (
-              (Nat.mem-divisors.0 hd).1
-                (zero-dvd_iff.0 (subst (λ y. y ∣ x) e (Nat.mem-divisors.0 hd).0)))))
-
-  pub mod IsMultiplicative where
-    pub sigma : {k : ℕ} → IsMultiplicative (ArithmeticFunction.sigma k)
-    sigma = rw (← zeta-mul-pow-eq-sigma) (mul zeta is_multiplicative-pow)
-
-  pub sigma-eq-prod-prime_factors-sum-range-factorization-pow-mul : {k n : ℕ} (hn : n ≢ 0)
-      → ⟦ sigma k ⟧ n
-        ≡ ∏∈
-            (Nat.prime_factors n)
-            λ p. ∑∈ (Finset.range (⟦ Nat.factorization n ⟧ p + 1)) λ i. p ^ (i * k)
-  unfolding Finsupp.prod
-  sigma-eq-prod-prime_factors-sum-range-factorization-pow-mul {k} {n} hn =
-      IsMultiplicative.IsMultiplicative-factorization (sigma k) IsMultiplicative.sigma hn
-      ∙ Finset.prod_congr (Nat.support-factorization n)
-          λ x h. sigma_apply_Prime-pow (Nat.Prime.of_mem-prime_factors h)
-
-  -- A crude upper bound: σ_k(n) ≤ n ^ (k + 1).
-  pub sigma-le-pow-succ : (k n : ℕ) → ⟦ sigma k ⟧ n ≤ n ^ (k + 1)
-  unfolding Nat.pow
-  sigma-le-pow-succ k n = rw sigma_apply (
-      le_trans (Finset.sum-le-sum λ d hd. Nat.pow-le-pow_left (Nat.divisor-le hd) k)
-        let c = Nat.mul-le-mul_right (n ^ k) (Nat.card-divisors-le_self n) in
-          rw (Finset.sum-const (n ^ k), smul-eq-mul, Nat.mul_comm (n ^ k) n) c)
-
-pub mod Nat where
-  pub card-divisors :
-      {n : ℕ} (hn : n ≢ 0) → ♯ (divisors n) ≡ ∏∈ (prime_factors n) λ x. ⟦ factorization n ⟧ x + 1
-  unfolding Finsupp.prod
-  card-divisors {n} hn =
-      sym (ArithmeticFunction.sigma-zero_apply n)
-      ∙ ArithmeticFunction.IsMultiplicative.IsMultiplicative-factorization
-          (ArithmeticFunction.sigma 0) ArithmeticFunction.IsMultiplicative.sigma hn
-      ∙ Finset.prod_congr (support-factorization n)
-          λ x h. ArithmeticFunction.sigma-zero_apply_Prime-pow (Prime.of_mem-prime_factors h)
-
-  pub divisors-card-eq-one_iff : (n : ℕ) → ♯ (divisors n) ≡ 1 ↔ n ≡ 1
-  unfolding Finset.card Finset.empty Multiset.card Multiset.of_list Multiset.zero
-  divisors-card-eq-one_iff n =
-      (λ h.
-          or_elim (eq-or-ne n 0) (λ e. absurd (zero-ne-one (rw (e, divisors-zero) at h)))
-            λ hn. sym (
-              Finset.card-le-one.0 (le_of_eq h) 1 (one-mem-divisors.1 hn) n
-                (mem-divisors_self n hn)),
-        λ h. rw (h, divisors-one, Finset.card-singleton {α = ℕ} 1))
-
-pub mod ArithmeticFunction where
-  -- `ArithmeticFunction.sigma-eq-one_iff` is to be preferred.
-  sigma-zero-eq-one_iff : (n : ℕ) → ⟦ sigma 0 ⟧ n ≡ 1 ↔ n ≡ 1
-  sigma-zero-eq-one_iff n = rw (sigma-zero_apply n) (Nat.divisors-card-eq-one_iff n)
-
-  pub sigma-eq-one_iff : (k n : ℕ) → ⟦ sigma k ⟧ n ≡ 1 ↔ n ≡ 1
-  sigma-eq-one_iff k n =
-      (λ h.
-          by_em (n ≡ 0) (λ e. absurd (zero-ne-one (rw (e, map-zero) at h)))
-            λ ne.
-              (sigma-zero-eq-one_iff n).0
-                let a = sigma-pos 0 n ne in
-                  let b = sigma_mono 0 k n (Nat.zero-le k) in omega nat_arith,
-        λ e. rw (e, sigma-one k))
-
-pub mod Nat where
-  pub sum-divisors : {n : ℕ} (hn : n ≢ 0)
-      → ∑∈ (divisors n) (λ d. d)
-        ≡ ∏∈ (prime_factors n) λ p. ∑∈ (Finset.range (⟦ factorization n ⟧ p + 1)) (p ^◌)
-  unfolding Finsupp.prod
-  sum-divisors {n} hn =
-      sym (ArithmeticFunction.sigma-one_apply n)
-      ∙ ArithmeticFunction.IsMultiplicative.IsMultiplicative-factorization
-          (ArithmeticFunction.sigma 1) ArithmeticFunction.IsMultiplicative.sigma hn
-      ∙ Finset.prod_congr (support-factorization n)
-          λ x h. ArithmeticFunction.sigma-one_apply_Prime-pow (Prime.of_mem-prime_factors h)
-
-pub mod ArithmeticFunction where
-  -- `card_factors n` is the number of prime factors of `n`.
-  unfoldable pub card_factors : ArithmeticFunction ℕ
-  unfolding ArithmeticFunction
-  card_factors = record {
-    to_fun = λ n. List.length (Nat.prime_factors_list n);
-    map_zero'' = in_eq (simp Nat.prime_factors_list-zero);
-  }
-
-  pub card_factors_apply : {n : ℕ} → ⟦ card_factors ⟧ n ≡ List.length (Nat.prime_factors_list n)
-  unfolding card_factors DFunLike.coe
-  card_factors_apply = refl
-
-  pub card_factors-zero : ⟦ card_factors ⟧ 0 ≡ 0
-  card_factors-zero = map-zero
-
-  pub card_factors-one : ⟦ card_factors ⟧ 1 ≡ 0
-  unfolding card_factors DFunLike.coe
-  card_factors-one = rw Nat.prime_factors_list-one
-
-  pub card_factors-eq-zero_iff_eq-zero-or-one : {n : ℕ} → ⟦ card_factors ⟧ n ≡ 0 ↔ n ≡ 0 ∨₁ n ≡ 1
-  card_factors-eq-zero_iff_eq-zero-or-one {n} =
-      rw card_factors_apply (Iff.trans List.length-eq-zero_iff (Nat.prime_factors_list-eq-nil n))
-
-  pub card_factors-pos_iff_one-lt : {n : ℕ} → 0 < ⟦ card_factors ⟧ n ↔ 1 < n
-  card_factors-pos_iff_one-lt {n} =
-      rw card_factors_apply (Iff.trans List.length-pos_iff (Nat.prime_factors_list-ne-nil n))
-
-  pub card_factors-eq-one_iff_Prime : {n : ℕ} → ⟦ card_factors ⟧ n ≡ 1 ↔ Nat.Prime n
-  card_factors-eq-one_iff_Prime {n} =
-      rw card_factors_apply
-        (go n, λ h. List.length-eq-one_iff.1 (∣ (n, Nat.prime_factors_list-Prime h) ∣₁))
-    where
-      go : (m : ℕ) → List.length (Nat.prime_factors_list m) ≡ 1 → Nat.Prime m
-      go zero h = absurd (zero-ne-one (rw ((Nat.prime_factors_list-eq-nil 0).1 (or_inl refl)) at h))
-      go (suc m) h = obtain (List.length-eq-one_iff.0 h) λ x hx.
-          let e : x ≡ suc m =
-            rw (hx, List.prod-singleton) at (Nat.prod-prime_factors_list (Nat.add-one-ne-zero m)) in
-          rw (← e)
-            (Nat.Prime.of_mem-prime_factors_list {n = suc m} (rw hx (List.mem-singleton.1 refl)))
-
-  pub card_factors-mul : {m n : ℕ} (m0 : m ≢ 0) (n0 : n ≢ 0)
-      → ⟦ card_factors ⟧ (m * n) ≡ ⟦ card_factors ⟧ m + ⟦ card_factors ⟧ n
-  card_factors-mul {m} {n} m0 n0 = rw (card_factors_apply, card_factors_apply, card_factors_apply,
-      ← Multiset.coe-card (Nat.prime_factors_list (m * n)), ← Nat.factors-eq (m * n),
-      UniqueFactorizationMonoid.normalized_factors-mul m0 n0, Nat.factors-eq m, Nat.factors-eq n,
-      Multiset.card-add, Multiset.coe-card, Multiset.coe-card)
-
-  pub card_factors-Multiset-prod : {s : Multiset ℕ} (h0 : Multiset.prod s ≢ 0)
-      → ⟦ card_factors ⟧ (Multiset.prod s) ≡ Multiset.sum (Multiset.map ⟦ card_factors ⟧ s)
-  unfolding List.foldr Multiset.foldr Multiset.map Multiset.prod Multiset.sum Multiset.zero
-  card_factors-Multiset-prod {s} h0 = dec (
-      Multiset.induction_on
-        {p = λ s. El (
-          Multiset.prod s ≢ᵖ 0
-          →ᵖ ⟦ card_factors ⟧ (Multiset.prod s) ≡ᵖ Multiset.sum (Multiset.map ⟦ card_factors ⟧ s))}
-        s (in_all λ _. in_eq (simp card_factors-one))
-        (λ a s ih. in_all λ h.
-          let hp : a * Multiset.prod s ≢ 0 = rw (← Multiset.prod-cons a s) (dec h) in
-          let ha : a ≢ 0 = λ e. hp (rw e (zero-mul (Multiset.prod s))) in
-          let hs : Multiset.prod s ≢ 0 = λ e. hp (rw e (mul-zero a)) in
-          in_eq (
-            rw (Multiset.prod-cons, card_factors-mul ha hs, Multiset.map-cons, Multiset.sum-cons,
-              out_eq (ih ⬝ enc hs))))
-      ⬝ enc h0)
-
-  pub card_factors_apply_Prime : {p : ℕ} (hp : Nat.Prime p) → ⟦ card_factors ⟧ p ≡ 1
-  card_factors_apply_Prime hp = grind (nat_arith, card_factors-eq-one_iff_Prime)
-
-  pub card_factors-pow : {m k : ℕ} → ⟦ card_factors ⟧ (m ^ k) ≡ k * ⟦ card_factors ⟧ m
-  unfolding Nat.pow
-  card_factors-pow {m} {k} = by_em (m ≡ 0) (λ hm. rw hm (z k)) λ hm. go hm k
-    where
-      z : (j : ℕ) → ⟦ card_factors ⟧ (0 ^ j) ≡ j * ⟦ card_factors ⟧ 0
-      z zero = rw map-zero card_factors-one
-      z (suc j) = rw (zero-pow (Nat.add-one-ne-zero j), map-zero, mul-zero) refl
-
-      go : m ≢ 0 → (j : ℕ) → ⟦ card_factors ⟧ (m ^ j) ≡ j * ⟦ card_factors ⟧ m
-      go hm zero = rw (pow-zero m, zero-mul) card_factors-one
-      go hm (suc j) =
-          rw (pow-succ m j, card_factors-mul (pow-ne-zero j hm) hm, go hm j) (grind nat_arith)
-
-  pub card_factors_apply_Prime-pow : {p k : ℕ} (hp : Nat.Prime p) → ⟦ card_factors ⟧ (p ^ k) ≡ k
-  card_factors_apply_Prime-pow hp = rw (card_factors-pow, card_factors_apply_Prime hp, mul-one) refl
-
-  pub card_factors-eq-sum-factorization :
-      {n : ℕ} → ⟦ card_factors ⟧ n ≡ Finsupp.sum (Nat.factorization n) λ _ k. k
-  unfolding card_factors DFunLike.coe Finsupp.sum List.to_finset Multiset.to_finsupp
-      Nat.factorization
-  card_factors-eq-sum-factorization =
-      simp (← List.sum-to_finset-count-eq-length, Nat.prime_factors_list-count-eq)
-
-  -- `card_distinct_factors n` is the number of distinct prime factors of `n`.
-  unfoldable pub card_distinct_factors : ArithmeticFunction ℕ
-  unfolding ArithmeticFunction
-  card_distinct_factors = record {
-    to_fun = λ n. List.length (List.dedup (Nat.prime_factors_list n));
-    map_zero'' = in_eq (simp (Nat.prime_factors_list-zero, List.dedup-nil));
-  }
-
-  pub card_distinct_factors-zero : ⟦ card_distinct_factors ⟧ 0 ≡ 0
-  card_distinct_factors-zero = map-zero
-
-  pub card_distinct_factors-one : ⟦ card_distinct_factors ⟧ 1 ≡ 0
-  unfolding card_distinct_factors DFunLike.coe List.dedup List.foldr List.pw_filter
-  card_distinct_factors-one = ap (λ l. List.length (List.dedup l)) Nat.prime_factors_list-one
-
-  pub card_distinct_factors_apply :
-      {n : ℕ} → ⟦ card_distinct_factors ⟧ n ≡ List.length (List.dedup (Nat.prime_factors_list n))
-  unfolding card_distinct_factors DFunLike.coe List.dedup List.foldr List.pw_filter
-  card_distinct_factors_apply = refl
-
-  pub card_distinct_factors-eq-zero : {n : ℕ} → ⟦ card_distinct_factors ⟧ n ≡ 0 ↔ n ≤ 1
-  card_distinct_factors-eq-zero {n} = rw card_distinct_factors_apply (
-      Iff.trans List.length-eq-zero_iff (
-        Iff.trans (List.dedup-eq-nil _) (
-          Iff.trans (Nat.prime_factors_list-eq-nil n) (Iff.symm Nat.le-one_iff_eq-zero-or-eq-one))))
-
-  pub card_distinct_factors-pos : {n : ℕ} → 0 < ⟦ card_distinct_factors ⟧ n ↔ 1 < n
-  card_distinct_factors-pos =
-      grind (nat_arith, pos_iff_ne-zero, card_distinct_factors-eq-zero, not-le)
-
-  pub card_distinct_factors-eq-card_factors_iff_Squarefree :
-      {n : ℕ} (h0 : n ≢ 0) → ⟦ card_distinct_factors ⟧ n ≡ ⟦ card_factors ⟧ n ↔ Squarefree n
-  card_distinct_factors-eq-card_factors_iff_Squarefree h0 =
-      rw (card_distinct_factors_apply, card_factors_apply)
-        (Iff.trans
-          (λ h. rw (← List.Sublist.eq_of_length (List.dedup-sublist _) h) (List.nodup-dedup _),
-            λ h. rw (List.Nodup.dedup h) refl)
-          (Iff.symm (Nat.Squarefree.iff_Nodup-prime_factors_list h0)))
-
-  pub card_distinct_factors-eq-one_iff : {n : ℕ} → ⟦ card_distinct_factors ⟧ n ≡ 1 ↔ IsPrimePow n
-  card_distinct_factors-eq-one_iff {n} =
-      let e : ♯ (Nat.prime_factors n) ≡ List.length (List.dedup (Nat.prime_factors_list n)) =
-        ap (λ s. ♯ s) (sym (Nat.to_finset-factors n))
-        ∙ List.card-to_finset (Nat.prime_factors_list n) in
-      rw (card_distinct_factors_apply, ← e) (Iff.symm IsPrimePow.iff_card-prime_factors-eq-one)
-
-  pub card_distinct_factors_apply_Prime-pow :
-      {p k : ℕ} (hp : Nat.Prime p) (hk : k ≢ 0) → ⟦ card_distinct_factors ⟧ (p ^ k) ≡ 1
-  card_distinct_factors_apply_Prime-pow hp hk =
-      card_distinct_factors-eq-one_iff.1 (IsPrimePow.pow (Nat.Prime.is_prime_pow hp) hk)
-
-  pub card_distinct_factors_apply_Prime :
-      {p : ℕ} (hp : Nat.Prime p) → ⟦ card_distinct_factors ⟧ p ≡ 1
-  card_distinct_factors_apply_Prime hp =
-      card_distinct_factors-eq-one_iff.1 (Nat.Prime.is_prime_pow hp)
-
-  pub card_distinct_factors-mul : {m n : ℕ} (h : Nat.Coprime m n)
-      → ⟦ card_distinct_factors ⟧ (m * n)
-        ≡ ⟦ card_distinct_factors ⟧ m + ⟦ card_distinct_factors ⟧ n
-  card_distinct_factors-mul h =
-      rw (card_distinct_factors_apply, card_distinct_factors_apply, card_distinct_factors_apply,
-          List.Perm.length-eq (List.Perm.dedup (Nat.perm-prime_factors_list-mul_of_Coprime h)),
-          List.Disjoint.dedup-append (Nat.Coprime.prime_factors_list-Disjoint h),
-          List.length-append)
+  pub moebius_apply_one : ⟦ moebius ⟧ 1 ≡ 𝟙
+  moebius_apply_one =
+      rw (moebius_apply_of_Squarefree (IsUnit.squarefree (IsUnit.iff_eq-one.1 refl)),
+          card_factors-one, pow-zero)
         refl
 
-  pub card_distinct_factors-prod {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {s : Finset ι} {f : ι → ℕ}
-      (h : Set.Pairwise ⟦ s ⟧ (Nat.Coprimeᵖ on f))
-      → ⟦ card_distinct_factors ⟧ (∏∈ s f) ≡ ∑∈ s λ i. ⟦ card_distinct_factors ⟧ (f i)
-  unfolding Finset.empty Finset.prod Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.prod
-      Multiset.sum Multiset.zero
-  card_distinct_factors-prod {s} {f} h = out_eq (
-      Finset.cons_induction_on
-        {motive = λ s. El (
-          Set.Pairwiseᵖ ⟦ s ⟧ (Nat.Coprimeᵖ on f)
-          →ᵖ (⟦ card_distinct_factors ⟧ (∏∈ s f) ≡ᵖ ∑∈ s λ i. ⟦ card_distinct_factors ⟧ (f i)))}
-        s (in_all λ _. in_eq card_distinct_factors-one)
-        (λ a t ha ih. in_all λ hp. in_eq (
-          rw (Finset.prod-cons ha, Finset.sum-cons ha,
-              card_distinct_factors-mul (
-                Nat.Coprime.prod_right λ i hi.
-                  Set.Pairwise.unfold hp a (rw Finset.coe-cons (Set.mem-insert_iff.1 (or_inl refl)))
-                    i (rw Finset.coe-cons (Set.mem-insert_iff.1 (or_inr (Finset.mem-coe.1 hi))))
-                    (Ne.symm (ne_of_mem_of_not-mem hi ha))),
-              out_eq (
-                ih
-                ⬝ Set.Pairwise.fold λ x hx y hy.
-                  Set.Pairwise.unfold hp x (rw Finset.coe-cons (Set.mem-insert_iff.1 (or_inr hx))) y
-                    (rw Finset.coe-cons (Set.mem-insert_iff.1 (or_inr hy)))))
-            refl))
-      ⬝ h)
+  pub moebius-ne-zero_iff_Squarefree : {n : ℕ} → ⟦ moebius ⟧ n ≢ 𝟘 ↔ Squarefree n
+  moebius-ne-zero_iff_Squarefree {n} =
+      (λ h. suppose_not λ n'. h (moebius-eq-zero_of_not-Squarefree n'),
+        λ h e.
+          or_elim (neg-one-pow-eq-or ℤ (⟦ card_factors ⟧ n))
+            (λ a. one-ne-zero (sym a ∙ sym (moebius_apply_of_Squarefree h) ∙ e))
+            λ b. one-ne-zero (neg-eq-zero.0 (sym b ∙ sym (moebius_apply_of_Squarefree h) ∙ e)))
 
-  pub sum-Ioc-zeta : (N : ℕ) → ∑∈ (Finset.Ioc 0 N) ⟦ zeta ⟧ ≡ N
-  unfolding zeta DFunLike.coe Nat.sub
-  sum-Ioc-zeta N =
-      Finset.sum_congr refl (λ n hn. z n (Finset.mem-Ioc.0 hn).0)
-      ∙ Finset.sum-const 1
-      ∙ rw (Nat.card-Ioc 0 N, smul-eq-mul, mul-one) refl
+  pub moebius-eq-or : (n : ℕ) → ⟦ moebius ⟧ n ≡ 𝟘 ∨₁ ⟦ moebius ⟧ n ≡ 𝟙 ∨₁ ⟦ moebius ⟧ n ≡ -# 1
+  moebius-eq-or n =
+      by_em (Squarefree n)
+        (λ h. or_inr (rw (moebius_apply_of_Squarefree h) (neg-one-pow-eq-or ℤ _)))
+        λ h. or_inl (moebius-eq-zero_of_not-Squarefree h)
+
+  pub moebius-ne-zero_iff_eq-or :
+      {n : ℕ} → ⟦ moebius ⟧ n ≢ 𝟘 ↔ ⟦ moebius ⟧ n ≡ 𝟙 ∨₁ ⟦ moebius ⟧ n ≡ -# 1
+  moebius-ne-zero_iff_eq-or {n} = (λ h. or_elim (moebius-eq-or n) (λ z. absurd (h z)) λ x. x,
+      λ h z. or_elim h (λ a. one-ne-zero (sym a ∙ z)) λ b. one-ne-zero (neg-eq-zero.0 (sym b ∙ z)))
+
+  mod _ {l : ℕ} (hl : Squarefree l) where
+    pub moebius-sq-eq-one_of_Squarefree : ⟦ moebius ⟧ l ^ₙ 2 ≡ 𝟙
+    moebius-sq-eq-one_of_Squarefree =
+        rw (moebius_apply_of_Squarefree hl, ← pow-mul {M = ℤ}, mul_comm {G = ℕ}, pow-mul {M = ℤ},
+            neg-one-sq {R = ℤ}, one-pow {M = ℤ})
+          refl
+
+    pub abs-moebius-eq-one_of_Squarefree : ∣ ⟦ moebius ⟧ l ∣ ≡ 𝟙
+    abs-moebius-eq-one_of_Squarefree = simp (moebius_apply_of_Squarefree hl, abs-pow {α = ℤ} _,
+        abs-neg, the (abs-one {α = ℤ}), one-pow {M = ℤ} _)
+
+  pub moebius-sq : {n : ℕ} → ⟦ moebius ⟧ n ^ₙ 2 ≡ (if Squarefreeᵖ n then 𝟙 else 𝟘)
+  moebius-sq {n} =
+      by_em (Squarefree n) (λ h. rw (ite-eq_left h) (moebius-sq-eq-one_of_Squarefree h))
+        λ h.
+          rw (ite-eq_right h, moebius-eq-zero_of_not-Squarefree h) (zero-pow λ e. omega nat_arith)
+
+  pub abs-moebius : {n : ℕ} → ∣ ⟦ moebius ⟧ n ∣ ≡ (if Squarefreeᵖ n then 𝟙 else 𝟘)
+  abs-moebius {n} =
+      by_em (El (Squarefreeᵖ n))
+        (λ h. rw (ite-eq_left h) (abs-moebius-eq-one_of_Squarefree (dec h)))
+        λ h. rw (ite-eq_right h, moebius-eq-zero_of_not-Squarefree λ s. h (enc s), abs-zero)
+
+  pub abs-moebius-le-one : {n : ℕ} → ∣ ⟦ moebius ⟧ n ∣ ≤ 𝟙
+  abs-moebius-le-one {n} = rw abs-moebius (
+      by_em (El (Squarefreeᵖ n)) (λ h. rw (ite-eq_left h) (Std.le_refl _))
+        λ h. rw (ite-eq_right h) zero-le-one)
+
+  pub moebius_apply_Prime : {p : ℕ} (hp : Nat.Prime p) → ⟦ moebius ⟧ p ≡ -# 1
+  unfolding Nat.Primeᵖ
+  moebius_apply_Prime hp = rw (moebius_apply_of_Squarefree (Irreducible.squarefree (dec hp)),
+      card_factors_apply_Prime hp, pow-one)
+
+  pub moebius_apply_Prime-pow :
+      {p k : ℕ} (hp : Nat.Prime p) (hk : k ≢ 0) → ⟦ moebius ⟧ (p ^ k) ≡ (if k ≡ᵖ 1 then -# 1 else 𝟘)
+  moebius_apply_Prime-pow {k} hp hk =
+      by_em (El (k ≡ᵖ 1))
+        (λ h. rw (ite-eq_left h, out_eq h, pow-one {M = ℕ}) (moebius_apply_Prime hp))
+        λ h. rw (ite-eq_right h) (
+          moebius-eq-zero_of_not-Squarefree
+            λ s. h (in_eq ((Nat.Squarefree.pow_iff (Nat.Prime.ne-one hp) hk).0 s).1))
+
+  pub moebius_apply_IsPrimePow-not-Prime :
+      {n : ℕ} (hn : IsPrimePow n) (hn' : ¬ Nat.Prime n) → ⟦ moebius ⟧ n ≡ 𝟘
+  moebius_apply_IsPrimePow-not-Prime {n} hn hn' =
+      obtain₂ ((IsPrimePow.Nat_iff n).0 hn) λ p k (hp, (hk, e)).
+        rw (← e, moebius_apply_Prime-pow hp (ne_of_gt hk),
+            ite-eq_right λ k1. hn' (
+              rw (← e)
+                let k2 : k ≡ 1 = dec k1 in
+                  subst (λ j. Nat.Prime (p ^ j)) (sym k2) (subst Nat.Prime (sym (pow-one p)) hp)))
+          refl
+
+  pub mod IsMultiplicative where
+    pub moebius : IsMultiplicative ArithmeticFunction.moebius
+    moebius = iff_ne-zero.1 (moebius_apply_one,
+        λ m n hm hn hmn.
+          by_em (Squarefree (m * n))
+            (λ h.
+              let s = (Nat.Squarefree.mul hmn).0 h in
+              rw (moebius_apply_of_Squarefree h, moebius_apply_of_Squarefree s.0,
+                  moebius_apply_of_Squarefree s.1, card_factors-mul hm hn, pow-add)
+                refl)
+            λ h. rw (moebius-eq-zero_of_not-Squarefree h) (
+              by_em (Squarefree m)
+                (λ a.
+                  rw (moebius-eq-zero_of_not-Squarefree λ b. h ((Nat.Squarefree.mul hmn).1 (a, b)))
+                    (sym (mul-zero _)))
+                λ a. rw (moebius-eq-zero_of_not-Squarefree a) (sym (zero-mul _))))
+
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+      pub prod_prime_factors-one-add_of_Squarefree :
+          ⦃sR : CommSemiring R⦄ {f : ArithmeticFunction R} (h_mult : IsMultiplicative f) {n : ℕ}
+          (hn : Squarefree n)
+          → ∏∈ (Nat.prime_factors n) (λ p. 𝟙 + ⟦ f ⟧ p) ≡ ∑∈ (Nat.divisors n) ⟦ f ⟧
+      unfolding nat_to_arithmetic_function DFunLike.coe Nat.prime_factors
+      prod_prime_factors-one-add_of_Squarefree {f} h_mult hn =
+          rw (← coe-zeta-mul_apply {f = f},
+              ← prod_prime_factors-add_of_Squarefree (nat_cast zeta) h_mult hn,
+              prod_prime_factors_apply (Squarefree.ne-zero hn))
+            (Finset.prod_congr refl λ _ hp.
+              rw
+                (zeta_apply_ne (Nat.Prime.ne-zero (Nat.Prime.of_mem-prime_factors_list
+                      (List.mem-to_finset.0 hp))),
+                  Nat.cast-one {R = R}))
+
+      pub prod_prime_factors-one-sub_of_Squarefree :
+          ⦃rR : CommRing R⦄ (f : ArithmeticFunction R) (hf : IsMultiplicative f) {n : ℕ}
+          (hn : Squarefree n)
+          → ∏∈ (Nat.prime_factors n) (λ p. 𝟙 - ⟦ f ⟧ p)
+            ≡ ∑∈ (Nat.divisors n) λ d. ℤ↑ (⟦ ArithmeticFunction.moebius ⟧ d) * ⟦ f ⟧ d
+      unfolding Nat.prime_factors
+      prod_prime_factors-one-sub_of_Squarefree f hf {n} hn =
+          Finset.prod_congr refl (λ p hp.
+            rw (pmul_apply, int_coe_apply,
+                moebius_apply_Prime (Nat.Prime.of_mem-prime_factors_list (List.mem-to_finset.0 hp)),
+                Int.cast-neg {R = R}, Int.cast-one {R = R})
+              (by_ring (reify terms) tt))
+          ∙ prod_prime_factors-one-add_of_Squarefree (pmul (int_cast moebius) hf) hn
+          ∙ ap (Finset.sum (Nat.divisors n))
+              (fun_ext λ d. pmul_apply ∙ ap (◌* ⟦ f ⟧ d) int_coe_apply)
+
+  pub moebius-mul-coe-zeta : moebius * nat_to_arithmetic_function zeta ≡ 𝟙
+  unfolding Nat.pow
+  moebius-mul-coe-zeta = ext λ n. out_eq (
+      Nat.rec_on_pos_prime_pos_coprime
+        (λ p k hp hk. in_eq (
+          coe-mul-zeta_apply
+          ∙ Nat.sum-divisors-Prime-pow hp
+          ∙ Finset.sum-range-succ' _ k
+          ∙ ap₂ ◌+◌
+              (Finset.sum_congr refl (λ x _.
+                  moebius_apply_Prime-pow {k = x + 1} hp (λ e. omega nat_arith)
+                  ∙ ite_congr
+                      (propext (λ h. in_eq ((Nat.add-eq_right {a = x} {b = 1}).0 (out_eq h)),
+                        λ h. in_eq ((Nat.add-eq_right {a = x} {b = 1}).1 (out_eq h))))
+                      (λ _. refl) λ _. refl)
+                ∙ Finset.sum-ite-eq' _ 0 (λ _. - # 1)
+                ∙ ite-eq_left_of_eq-true _ 𝟘 (propext (λ _. in_true, λ _. Finset.mem-range.1 hk)))
+              (IsMultiplicative.map-one IsMultiplicative.moebius)
+          ∙ neg-add_cancel 𝟙
+          ∙ sym
+              (one_apply_ne λ e. or_elim (pow-eq-one_iff.0 e) (Nat.Prime.ne-one hp) (ne_of_gt hk))))
+        (in_eq (map-zero ∙ sym map-zero))
+        (in_eq (IsMultiplicative.map-one M ∙ sym (IsMultiplicative.map-one IsMultiplicative.one)))
+        (λ a b _ _ hab ha hb. in_eq (
+          IsMultiplicative.map-mul_of_coprime M (out_eq hab)
+          ∙ ap₂ ◌*◌ (out_eq ha) (out_eq hb)
+          ∙ sym (IsMultiplicative.map-mul_of_coprime IsMultiplicative.one (out_eq hab))))
+        n)
     where
-      z : (n : ℕ) → 0 < n → ⟦ zeta ⟧ n ≡ 1
-      z zero h = absurd (ne_of_gt h refl)
-      z (suc m) h = refl
+      M : IsMultiplicative (moebius * nat_to_arithmetic_function zeta)
+      M =
+          IsMultiplicative.mul IsMultiplicative.moebius
+            (IsMultiplicative.nat_cast IsMultiplicative.zeta)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (f : ArithmeticFunction R) where
-    pub sum-Ioc-mul-eq-sum-prod-filter : (g : ArithmeticFunction R) (N : ℕ)
-        → ∑∈ (Finset.Ioc 0 N) ⟦ f * g ⟧
-          ≡ ∑∈
-              (Finset.filter (λ x. x.0 * x.1 ≤ᵖ N) (Finset.Ioc 0 N ×ˢᶠ Finset.Ioc 0 N))
-              λ x. ⟦ f ⟧ x.0 * ⟦ g ⟧ x.1
-    unfolding ArithmeticFunction DFunLike.coe
-    sum-Ioc-mul-eq-sum-prod-filter g N =
-        let e : ∑∈ (Finset.Ioc 0 N)
-              (λ n. ∑∈ (Nat.divisors_antidiagonal n) λ x. ⟦ f ⟧ x.0 * ⟦ g ⟧ x.1)
-            ≡ ∑∈ (Finset.Ioc 0 N) λ n.
-              ∑∈ (Finset.filter (λ x. x.0 * x.1 ≡ᵖ n) (Finset.Ioc 0 N ×ˢᶠ Finset.Ioc 0 N))
-                λ x. ⟦ f ⟧ x.0 * ⟦ g ⟧ x.1 =
-          Finset.sum_congr refl λ _ hn. rw (
-            Nat.divisors_antidiagonal-eq-prod-filter_of_le (ne_of_gt (Finset.mem-Ioc.0 hn).0)
-              (Finset.mem-Ioc.0 hn).1) in
-        e
-        ∙ simp Finset.sum-filter (
-            rw Finset.sum_comm (
-              Finset.sum_congr refl λ x h.
-                let k = simp (Finset.mem-product, Finset.mem-Ioc) at h in
-                simp (Finset.sum-ite-eq {ι = ℕ} {M = R} _,
-                  ite-cond_congr {b = x.0 * x.1 ∈ᵖ Finset.Ioc 0 N} {c = x.0 * x.1 ≤ᵖ N}
-                    {x = ⟦ f ⟧ x.0 * ⟦ g ⟧ x.1} {y = 𝟘}
-                    (simp
-                      (Finset.mem-Iocᵖ, mul-pos_iff_of_pos_leftᵖ k.0.0, is_true k.1.0, true-and)))))
+  pub coe-zeta-mul-moebius : nat_to_arithmetic_function zeta * moebius ≡ 𝟙
+  coe-zeta-mul-moebius =
+      rw (mul_comm (nat_to_arithmetic_function zeta) moebius, moebius-mul-coe-zeta)
 
-    pub sum-Ioc-mul-eq-sum-sum : (g : ArithmeticFunction R) (N : ℕ)
-        → ∑∈ (Finset.Ioc 0 N) ⟦ f * g ⟧
-          ≡ ∑∈ (Finset.Ioc 0 N) λ n. ⟦ f ⟧ n * ∑∈ (Finset.Ioc 0 (N / n)) ⟦ g ⟧
-    sum-Ioc-mul-eq-sum-sum g N =
-        rw (Up.Misc.ArithmeticFunction.sum-Ioc-mul-eq-sum-prod-filter, Finset.sum-filter,
-            Finset.sum-product)
-          (Finset.sum_congr refl λ n hn.
-            let E : Finset.filter (λ y. n * y ≤ᵖ N) (Finset.Ioc 0 N) ≡ Finset.Ioc 0 (N / n) =
-              Finset.ext λ a.
-                (λ h.
-                    let p = Finset.mem-filter.0 h in
-                    let q : n * a / n ≤ N / n = Nat.div-le-div_right p.1 in
-                    Finset.mem-Ioc.1 ((Finset.mem-Ioc.0 p.0).0,
-                      rw (Nat.mul-div_cancel_left a (Finset.mem-Ioc.0 hn).0) at q),
-                  λ h.
-                    let r = Finset.mem-Ioc.0 h in
-                    Finset.mem-filter.1 (Finset.mem-Ioc.1 (r.0, le_trans r.1 (Nat.div-le_self N n)),
-                      le_trans (mul-le-mul' (le_refl n) r.1) (Nat.mul-div-le N n))) in
-            sym (
-              Finset.mul-sum _ _ _
-              ∙ Finset.sum_congr (sym E) (λ _ _. refl)
-              ∙ Finset.sum-filter (λ y. n * y ≤ᵖ N) _))
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub coe-moebius-mul-coe-zeta :
+        ⦃rR : Ring R⦄ → of_int {R = R} moebius * nat_to_arithmetic_function zeta ≡ 𝟙
+    coe-moebius-mul-coe-zeta = rw (← coe-coe, ← int_coe-mul, moebius-mul-coe-zeta) int_coe-one
 
-    pub sum-Ioc-mul-zeta-eq-sum : (N : ℕ)
-        → ∑∈ (Finset.Ioc 0 N) ⟦ f * nat_to_arithmetic_function zeta ⟧
-          ≡ ∑∈ (Finset.Ioc 0 N) λ n. ⟦ f ⟧ n * ℕ↑ (N / n)
-    unfolding nat_to_arithmetic_function DFunLike.coe
-    sum-Ioc-mul-zeta-eq-sum N =
-        sum-Ioc-mul-eq-sum-sum (nat_to_arithmetic_function zeta) N
-        ∙ Finset.sum_congr refl λ n _.
-          ap (⟦ f ⟧ n *◌) (
-            sym (Nat.cast-sum (Finset.Ioc 0 (N / n)) λ m. ⟦ zeta ⟧ m)
-            ∙ ap ℕ↑ (sum-Ioc-zeta (N / n)))
+    pub coe-zeta-mul-coe-moebius :
+        ⦃rR : Ring R⦄ → nat_to_arithmetic_function {R = R} zeta * of_int moebius ≡ 𝟙
+    coe-zeta-mul-coe-moebius = rw (← coe-coe, ← int_coe-mul, coe-zeta-mul-moebius, int_coe-one)
 
-  -- An O(N) formula for the sum of the number of divisors function.
-  pub sum-Ioc-sigma0-eq-sum-div :
-      (N : ℕ) → ∑∈ (Finset.Ioc 0 N) ⟦ sigma 0 ⟧ ≡ ∑∈ (Finset.Ioc 0 N) (N /◌)
-  unfolding nat_to_arithmetic_function zeta DFunLike.coe
-  sum-Ioc-sigma0-eq-sum-div N =
-      rw (← zeta-mul-pow-eq-sigma, pow-zero-eq-zeta)
-        (via (sum-Ioc-mul-zeta-eq-sum zeta N) (
-          simp
-            let a : ∑∈ (Finset.Ioc 0 N) (N /◌) ≡ ∑∈ (Finset.Ioc 0 N) λ n. ⟦ zeta ⟧ n * ℕ↑ (N / n) =
-                Finset.sum_congr refl λ x h.
-                  sym (
-                    rw (ite-eq_right λ e. ne_of_gt (Finset.mem-Ioc.0 h).0 (out_eq e), one-mul _)) in
-              a))
+    instance abbrev pub invertible_nat_to_arithmetic_function_zeta :
+        ⦃rR : CommRing R⦄ → Invertible (nat_to_arithmetic_function {R = R} zeta)
+    invertible_nat_to_arithmetic_function_zeta = record {
+      inv_of = of_int moebius;
+      inv_of_mul_self' = unfold law in in_eq coe-moebius-mul-coe-zeta;
+      mul_inv_of_self' = unfold law in in_eq coe-zeta-mul-coe-moebius;
+    }
 
-pub mod Nat where
-  pub mod Coprime where
-    pub card-divisors-mul :
-        {m n : ℕ} (hmn : Coprime m n) → ♯ (divisors (m * n)) ≡ ♯ (divisors m) * ♯ (divisors n)
-    unfolding ArithmeticFunction.IsMultiplicativeᵖ ◌∧ᵖ◌
-    card-divisors-mul h =
-        simp (← ArithmeticFunction.sigma-zero_apply)
-          (out_eq (ArithmeticFunction.IsMultiplicative.sigma ⬝₁ ⬝ _ ⬝ _ ⬝ h))
+    -- A unit in `ArithmeticFunction R` that evaluates to `ArithmeticFunction.zeta`, with inverse
+    -- `moebius`.
+    unfoldable pub zeta_unit : ⦃rR : CommRing R⦄ → (ArithmeticFunction R) ˣ
+    zeta_unit = record {
+      val = nat_to_arithmetic_function zeta;
+      inv = of_int moebius;
+      val_inv' = in_eq coe-zeta-mul-coe-moebius;
+      inv_val' = in_eq coe-moebius-mul-coe-zeta;
+    }
 
-    pub sum-divisors-mul : {m n : ℕ} (hmn : Coprime m n)
-        → ∑∈ (divisors (m * n)) (λ d. d) ≡ ∑∈ (divisors m) (λ d. d) * ∑∈ (divisors n) λ d. d
-    sum-divisors-mul h = simp (← ArithmeticFunction.sigma-one_apply) (
-        (ArithmeticFunction.IsMultiplicative.unfold ArithmeticFunction.IsMultiplicative.sigma).1 _ _
-          h)
+    pub coe-zeta_unit : ⦃rR : CommRing R⦄ → zeta_unit.val ≡ nat_to_arithmetic_function zeta
+    unfolding zeta_unit
+    coe-zeta_unit = refl
+
+    pub inv-zeta_unit : ⦃rR : CommRing R⦄ → (zeta_unit ⁻¹).val ≡ of_int moebius
+    unfolding zeta_unit
+    inv-zeta_unit = refl
+
+    -- Möbius inversion for functions to an `AddCommGroup`.
+    pub sum-eq_iff_sum-smul-moebius-eq : ⦃gR : AddCommGroup R⦄ {f g : ℕ → R}
+        → ((n : ℕ) → n > 0 → ∑∈ (Nat.divisors n) f ≡ g n) ↔ (
+            (n : ℕ) → n > 0 → ∑∈ (Nat.divisors_antidiagonal n) (λ x. ⟦ moebius ⟧ x.0 • g x.1) ≡ f n)
+    sum-eq_iff_sum-smul-moebius-eq {f} {g} =
+        (λ h n.
+            (hC n).0
+              (ext_iff.0 (B (F f) (F g) moebius-mul-coe-zeta (ext_iff.1 λ m. (hA m).0 (h m))) n),
+          λ h n.
+            (hA n).1
+              (ext_iff.0 (B (F g) (F f) coe-zeta-mul-moebius (ext_iff.1 λ m. (hC m).1 (h m))) n))
+      where
+        F : (ℕ → R) → ArithmeticFunction R
+        F h =
+            unfold ArithmeticFunction in
+            record { to_fun = λ x. ite (x ≡ᵖ 0) 𝟘 (h x); map_zero'' = in_refl }
+
+        FA : (h : ℕ → R) (n : ℕ) → ⟦ F h ⟧ n ≡ ite (n ≡ᵖ 0) 𝟘 (h n)
+        FA h n = unfold ArithmeticFunction DFunLike.coe in refl
+
+        e0 : (h : ℕ → R) (x : ℕ) → 0 < x → ⟦ F h ⟧ x ≡ h x
+        e0 h x p = FA h x ∙ ite-eq_right (λ e. ne_of_gt p (out_eq e)) {t = 𝟘 {α = R}}
+
+        e1 : (n : ℕ)
+            → ⟦ nat_to_arithmetic_function {R = ℤ} zeta • F f ⟧ (suc n)
+              ≡ ∑∈ (Nat.divisors (suc n)) f
+        e1 n =
+            coe-zeta-smul_apply {R = ℤ}
+            ∙ Finset.sum_congr refl λ x hx. e0 f x (Nat.pos_of_mem-divisors hx)
+
+        e3 : (n : ℕ)
+            → ⟦ moebius • F g ⟧ (suc n)
+              ≡ ∑∈ (Nat.divisors_antidiagonal (suc n)) λ x. ⟦ moebius ⟧ x.0 • g x.1
+        e3 n =
+            smul_apply {R = ℤ}
+            ∙ Finset.sum_congr refl λ x hx.
+              ap (λ y. ⟦ moebius ⟧ x.0 • y)
+                (e0 g x.1 (Nat.pos_of_mem-divisors (Nat.snd-mem-divisors_of_mem-antidiagonal hx)))
+
+        B : {a b : ArithmeticFunction ℤ} (x y : ArithmeticFunction R)
+            → a * b ≡ 𝟙
+            → b • x ≡ y
+            → a • y ≡ x
+        B {a} {b} x y e h = rw (← h, ← mul-smul a b x, e, one-smul (ArithmeticFunction ℤ) x)
+
+        hA : (n : ℕ)
+            → (n > 0 → ∑∈ (Nat.divisors n) f ≡ g n)
+              ↔ ⟦ nat_to_arithmetic_function {R = ℤ} zeta • F f ⟧ n ≡ ⟦ F g ⟧ n
+        hA zero =
+            (λ _. map-zero ∙ sym map-zero, λ _ h. absurd ((lt_self_iff_false 0).0 (gt_iff_lt.0 h)))
+        hA (suc n) = (λ h. e1 n ∙ h (gt_iff_lt.1 Nat.succ-pos') ∙ sym (e0 g (suc n) Nat.succ-pos'),
+            λ h _. sym (e1 n) ∙ h ∙ e0 g (suc n) Nat.succ-pos')
+
+        hC : (n : ℕ)
+            → ⟦ moebius • F g ⟧ n ≡ ⟦ F f ⟧ n
+              ↔ (n > 0 → ∑∈ (Nat.divisors_antidiagonal n) (λ x. ⟦ moebius ⟧ x.0 • g x.1) ≡ f n)
+        hC zero =
+            (λ _ h. absurd ((lt_self_iff_false 0).0 (gt_iff_lt.0 h)), λ _. map-zero ∙ sym map-zero)
+        hC (suc n) = (λ h _. sym (e3 n) ∙ h ∙ e0 f (suc n) Nat.succ-pos',
+            λ h. e3 n ∙ h (gt_iff_lt.1 Nat.succ-pos') ∙ sym (e0 f (suc n) Nat.succ-pos'))
+
+    -- Möbius inversion for functions to a `Ring`.
+    pub sum-eq_iff_sum-mul-moebius-eq : ⦃rR : NonAssocRing R⦄ {f g : ℕ → R}
+        → ((n : ℕ) → n > 0 → ∑∈ (Nat.divisors n) f ≡ g n) ↔ (
+            (n : ℕ)
+            → n > 0
+            → ∑∈ (Nat.divisors_antidiagonal n) (λ x. ℤ↑ (⟦ moebius ⟧ x.0) * g x.1) ≡ f n)
+    sum-eq_iff_sum-mul-moebius-eq = simp (← zsmul-eq-mul {α = R}) sum-eq_iff_sum-smul-moebius-eq
+
+    -- Möbius inversion for functions to a `CommGroup`.
+    pub prod-eq_iff_prod-pow-moebius-eq : ⦃gR : CommGroup R⦄ {f g : ℕ → R}
+        → ((n : ℕ) → n > 0 → ∏∈ (Nat.divisors n) f ≡ g n) ↔ (
+            (n : ℕ) → n > 0 → ∏∈ (Nat.divisors_antidiagonal n) (λ x. g x.1 ^ ⟦ moebius ⟧ x.0) ≡ f n)
+    unfolding Additive DFunLike.coe Finset.prod Finset.sum Multiset.prod Multiset.sum
+    prod-eq_iff_prod-pow-moebius-eq = sum-eq_iff_sum-smul-moebius-eq
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    -- Möbius inversion for functions to a `CommGroupWithZero`.
+    pub prod-eq_iff_prod-pow-moebius-eq_of_nonzero :
+        ⦃gR : CommGroupWithZero R⦄ {f g : ℕ → R} (hf : (n : ℕ) → 0 < n → f n ≢ 𝟘)
+        (hg : (n : ℕ) → 0 < n → g n ≢ 𝟘)
+        → ((n : ℕ) → n > 0 → ∏∈ (Nat.divisors n) f ≡ g n) ↔ (
+            (n : ℕ) → n > 0 → ∏∈ (Nat.divisors_antidiagonal n) (λ x. g x.1 ^ ⟦ moebius ⟧ x.0) ≡ f n)
+    prod-eq_iff_prod-pow-moebius-eq_of_nonzero {f} {g} hf hg =
+        let F : ℕ → R ˣ = λ i. dite (0 <ᵖ i) (λ h. Units.mk0 (f i) (hf i (dec h))) λ _. 𝟙 in
+        let G : ℕ → R ˣ = λ i. dite (0 <ᵖ i) (λ h. Units.mk0 (g i) (hg i (dec h))) λ _. 𝟙 in
+        Iff.trans
+          (Iff.trans
+            (Π_congr λ n. imp_congr_right λ hn. iff_by (
+              rw
+                (dite-eq_left {c = 0 <ᵖ n} {h = Nat.dec_lt 0 n} hn
+                    {t = λ h. Units.mk0 (g n) (hg n (dec h))} {e = λ _. 𝟙},
+                  ← Units.val_injᵖ, ← Units.coe_hom_apply {M = R} (∏∈ (Nat.divisors n) F),
+                  map-prod (Units.coe_hom R) F (Nat.divisors n), Units.val-mk0 (hg n hn),
+                  Finset.prod_congr {g = λ x. ⟦ Units.coe_hom R ⟧ (F x)} refl λ x hx.
+                    rw
+                      (dite-eq_left {c = 0 <ᵖ x} {h = Nat.dec_lt 0 x} (Nat.pos_of_mem-divisors hx)
+                          {α = R ˣ} {t = λ x'. Units.mk0 (f x) (hf x (dec x'))},
+                        Units.coe_hom_apply
+                          (Units.mk0 (f x) (hf x (dec (Nat.pos_of_mem-divisors hx)))),
+                        Units.val-mk0 (hf x (Nat.pos_of_mem-divisors hx))))))
+            (prod-eq_iff_prod-pow-moebius-eq {f = F} {g = G}))
+          (Π_congr λ n. imp_congr_right λ hn. iff_by (
+            rw
+              (dite-eq_left {c = 0 <ᵖ n} {h = Nat.dec_lt 0 n} hn
+                  {t = λ h. Units.mk0 (f n) (hf n (dec h))} {e = λ _. 𝟙},
+                ← Units.val_injᵖ {α = R},
+                ← Units.coe_hom_apply {M = R}
+                  (∏∈ (Nat.divisors_antidiagonal n) λ x. G x.1 ^ ⟦ moebius ⟧ x.0),
+                map-prod (Units.coe_hom R) _ (Nat.divisors_antidiagonal n), Units.val-mk0 (hf n hn),
+                Finset.prod_congr {g = λ x. g x.1 ^ ⟦ moebius ⟧ x.0} refl λ x hx.
+                  let c = Nat.pos_of_mem-divisors (Nat.snd-mem-divisors_of_mem-antidiagonal hx) in
+                  rw
+                    (dite-eq_left {c = 0 <ᵖ x.1} {h = Nat.dec_lt 0 x.1} c {α = R ˣ}
+                        {t = λ x'. Units.mk0 (g x.1) (hg x.1 (dec x'))},
+                      Units.coe_hom_apply, Units.val-zpow-eq-zpow-val {α = R} _,
+                      Units.val-mk0 (hg x.1 c)))))
+
+    mod _ ⦃gR : AddCommGroup R⦄ {f g : ℕ → R} (s : Set ℕ)
+        (hs : (m n : ℕ) → m ∣ n → n ∈ s → m ∈ s) where
+      -- Möbius inversion for functions to an `AddCommGroup`, where the equalities only hold on a
+      -- well-behaved set.
+      pub sum-eq_iff_sum-smul-moebius-eq_on :
+          ((n : ℕ) → n > 0 → n ∈ s → ∑∈ (Nat.divisors n) f ≡ g n) ↔ (
+            (n : ℕ)
+            → n > 0
+            → n ∈ s
+            → ∑∈ (Nat.divisors_antidiagonal n) (λ x. ⟦ moebius ⟧ x.0 • g x.1) ≡ f n)
+      sum-eq_iff_sum-smul-moebius-eq_on =
+          (λ h n hn hnP.
+              Nat.sum-divisors_antidiagonal' (λ a b. ⟦ moebius ⟧ a • g b)
+              ∙ Finset.sum_congr refl (λ d hd.
+                ap (λ v. ⟦ moebius ⟧ (n / d) • v)
+                  (sym
+                    (h d (Nat.pos_of_mem-divisors hd) (hs d n (Nat.dvd_of_mem-divisors hd) hnP))))
+              ∙ sym (Nat.sum-divisors_antidiagonal' λ a b. ⟦ moebius ⟧ a • ∑∈ (Nat.divisors b) f)
+              ∙ sum-eq_iff_sum-smul-moebius-eq.0 (λ _ _. refl) n hn,
+            λ h n hn hnP.
+              Finset.sum_congr refl (λ d hd.
+                sym (h d (Nat.pos_of_mem-divisors hd) (hs d n (Nat.dvd_of_mem-divisors hd) hnP)))
+              ∙ sum-eq_iff_sum-smul-moebius-eq.1 (λ _ _. refl) n hn)
+
+      pub sum-eq_iff_sum-smul-moebius-eq_on' : (hs₀ : ℕ# 0 ∉ s)
+          → ((n : ℕ) → n ∈ s → ∑∈ (Nat.divisors n) f ≡ g n) ↔ (
+              (n : ℕ)
+              → n ∈ s
+              → ∑∈ (Nat.divisors_antidiagonal n) (λ x. ⟦ moebius ⟧ x.0 • g x.1) ≡ f n)
+      sum-eq_iff_sum-smul-moebius-eq_on' hs₀ =
+          let this : (P : ℕ → Ω)
+              → ((n : ℕ) → n ∈ s → El (P n)) ↔ ((n : ℕ) → n > 0 → n ∈ s → El (P n)) =
+            λ _. Π_congr λ _. (λ h _. h,
+              λ h hn.
+                h
+                  (Contrapose.contrapose₂
+                    (simp (not-lt {α = ℕ} {a = _}) λ hs₀. rw (nonpos_iff_eq-zero.0 hs₀) at hn) hs₀)
+                  hn) in
+          via_iff sum-eq_iff_sum-smul-moebius-eq_on (
+            grind only (eqv (this λ n. ∑∈ (Nat.divisors n) f ≡ᵖ g n),
+              eqv
+                (this λ n. ∑∈ (Nat.divisors_antidiagonal n) (λ x. ⟦ moebius ⟧ x.0 • g x.1) ≡ᵖ f n)))
+
+    -- Möbius inversion for functions to a `Ring`, where the equalities only hold on a well-behaved
+    -- set.
+    pub sum-eq_iff_sum-mul-moebius-eq_on :
+        ⦃rR : NonAssocRing R⦄ {f g : ℕ → R} (s : Set ℕ) (hs : (m n : ℕ) → m ∣ n → n ∈ s → m ∈ s)
+        → ((n : ℕ) → n > 0 → n ∈ s → ∑∈ (Nat.divisors n) f ≡ g n) ↔ (
+            (n : ℕ)
+            → n > 0
+            → n ∈ s
+            → ∑∈ (Nat.divisors_antidiagonal n) (λ x. ℤ↑ (⟦ moebius ⟧ x.0) * g x.1) ≡ f n)
+    sum-eq_iff_sum-mul-moebius-eq_on s hs =
+        simp (← zsmul-eq-mul {α = R}) (sum-eq_iff_sum-smul-moebius-eq_on s hs)
+
+    -- Möbius inversion for functions to a `CommGroup`, where the equalities only hold on a
+    -- well-behaved set.
+    pub prod-eq_iff_prod-pow-moebius-eq_on :
+        ⦃gR : CommGroup R⦄ {f g : ℕ → R} (s : Set ℕ) (hs : (m n : ℕ) → m ∣ n → n ∈ s → m ∈ s)
+        → ((n : ℕ) → n > 0 → n ∈ s → ∏∈ (Nat.divisors n) f ≡ g n) ↔ (
+            (n : ℕ)
+            → n > 0
+            → n ∈ s
+            → ∏∈ (Nat.divisors_antidiagonal n) (λ x. g x.1 ^ ⟦ moebius ⟧ x.0) ≡ f n)
+    unfolding Additive DFunLike.coe Finset.prod Finset.sum Multiset.prod Multiset.sum
+    prod-eq_iff_prod-pow-moebius-eq_on s hs = sum-eq_iff_sum-smul-moebius-eq_on s hs
+
+  -- Möbius inversion for functions to a `CommGroupWithZero`, where the equalities only hold on
+  -- a well-behaved set.
+  pub prod-eq_iff_prod-pow-moebius-eq_on_of_nonzero {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : CommGroupWithZero R⦄ (s : Set ℕ)
+      (hs : (m n : ℕ) → m ∣ n → n ∈ s → m ∈ s) {f g : ℕ → R} (hf : (n : ℕ) → n > 0 → f n ≢ 𝟘)
+      (hg : (n : ℕ) → n > 0 → g n ≢ 𝟘)
+      → ((n : ℕ) → n > 0 → n ∈ s → ∏∈ (Nat.divisors n) f ≡ g n) ↔ (
+          (n : ℕ)
+          → n > 0
+          → n ∈ s
+          → ∏∈ (Nat.divisors_antidiagonal n) (λ x. g x.1 ^ ⟦ moebius ⟧ x.0) ≡ f n)
+  prod-eq_iff_prod-pow-moebius-eq_on_of_nonzero {R} s hs {f} {g} hf hg =
+      let m = prod-eq_iff_prod-pow-moebius-eq_on {f = U f hf} {g = U g hg} s hs in
+      Iff.trans
+        (Π_congr λ n. imp_congr_right λ hn. imp_congr_right λ _.
+          rw (← Q (Nat.divisors n) (U f hf) f λ x hx. vU f hf x (Nat.pos_of_mem-divisors hx),
+              ← vU g hg n hn)
+            Units.val_inj)
+        (Iff.trans m (
+          Π_congr λ n. imp_congr_right λ hn. imp_congr_right λ _.
+            rw
+              (← Q (Nat.divisors_antidiagonal n) (λ x. U g hg x.1 ^ ⟦ moebius ⟧ x.0)
+                  (λ x. g x.1 ^ ⟦ moebius ⟧ x.0)
+                  λ x hx. rw (Units.val-zpow-eq-zpow-val (U g hg x.1) _,
+                    vU g hg x.1
+                      (Nat.pos_of_mem-divisors (Nat.snd-mem-divisors_of_mem-antidiagonal hx))),
+                ← vU f hf n hn)
+              (Iff.symm Units.val_inj)))
+    where
+      U : (h : ℕ → R) → ((n : ℕ) → n > 0 → h n ≢ 𝟘) → ℕ → R ˣ
+      U h hh n = dite (0 <ᵖ n) (λ c. Units.mk0 (h n) (hh n (dec c))) λ _. 𝟙
+
+      vU : (h : ℕ → R) (hh : (n : ℕ) → n > 0 → h n ≢ 𝟘) (n : ℕ) → n > 0 → (U h hh n).val ≡ h n
+      vU h hh n hn = rw (dite-eq_left hn) (Units.val-mk0 _)
+
+      Q : {ι : Type 0} ⦃cι : Coded ι⦄ (t : Finset ι) (k : ι → R ˣ) (h : ι → R)
+          → ((x : ι) → x ∈ t → (k x).val ≡ h x)
+          → (∏∈ t k).val ≡ ∏∈ t h
+      Q t k h e =
+          sym (Units.coe_hom_apply _)
+          ∙ map-prod (Units.coe_hom R) k t
+          ∙ Finset.prod_congr refl λ x hx. Units.coe_hom_apply _ ∙ e x hx
+
+pub from ArithmeticFunction use
+    invertible_nat_to_arithmetic_function_zeta as ArithmeticFunction-invertible_nat_to_arithmetic_function_zeta
 
 -- ── rulesets
-pub ruleset simps = (ArithmeticFunction.sigma-one,
-    ArithmeticFunction.card_factors-eq-zero_iff_eq-zero-or-one,
-    ArithmeticFunction.card_distinct_factors-eq-zero, ArithmeticFunction.sigma-eq-zero,
-    ArithmeticFunction.pow_apply, Nat.divisors-card-eq-one_iff,
-    ArithmeticFunction.prod_prime_factors_apply,
-    ArithmeticFunction.card_distinct_factors_apply_Prime-pow,
-    ArithmeticFunction.card_factors-pos_iff_one-lt, ArithmeticFunction.sigma-pos_iff,
-    ArithmeticFunction.card_factors-one, ArithmeticFunction.card_factors-eq-one_iff_Prime,
-    ArithmeticFunction.id_apply, ArithmeticFunction.card_distinct_factors_apply_Prime,
-    ArithmeticFunction.card_distinct_factors-pos, ArithmeticFunction.sigma-eq-one_iff,
-    ArithmeticFunction.card_factors_apply_Prime, ArithmeticFunction.card_distinct_factors-one,
-    ArithmeticFunction.card_factors_apply_Prime-pow)
+pub ruleset simps = (ArithmeticFunction.moebius_apply_of_Squarefree,
+    ArithmeticFunction.moebius-eq-zero_of_not-Squarefree, ArithmeticFunction.moebius-mul-coe-zeta,
+    ArithmeticFunction.coe-zeta-mul-moebius, ArithmeticFunction.coe-zeta-mul-coe-moebius,
+    ArithmeticFunction.coe-moebius-mul-coe-zeta, ArithmeticFunction.coe-zeta_unit,
+    ArithmeticFunction.inv-zeta_unit)

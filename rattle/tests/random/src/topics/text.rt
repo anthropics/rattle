@@ -1,139 +1,131 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Literals, the methods of text and characters, parsing and formatting.
+//! Threads, locks, atomics and shared ownership, in cases whose logs don't depend on the schedule.
+//!
+//! A case either runs one thread at a time, or mutes the log and shows only totals.
 
 pub const RULES: &str = "
 part:
-    pub use std::fmt::{self, Debug, Display, Formatter, Write}; $nothing*0 $part_@favorite_feature
-run: $statement_@favorite_feature*5
-favorite_feature: method method edit letter parse format format derived derived match
-part_match:
-    pub const T: &str = \"a\"; pub const B: &[u8] = b\"a\"; pub const W: i128 = -1 << 64; pub const O: Option<u8> = Some(97); pub const A: [u8; 2] = [97, 98];
-part_method:
-part_edit:
-part_letter:
-part_parse:
-part_format:
+    pub use std::{cell::{Cell, RefCell}, sync::{Arc, Mutex, MutexGuard, atomic::{AtomicU32, AtomicUsize, Ordering}}, thread::{self, Builder, JoinHandle}}; $lock*1 $join*1 $part_@favorite_feature
+lock:
+    pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap() }
+join:
+    pub fn join<T>(h: JoinHandle<T>) -> T { h.join().unwrap() }
+run: $run_@favorite_feature
+favorite_feature: owners owners relay relay race race turns atomic local crossing crossing
+small: 0 1 2 3
+item: loud($small)
+capture: $nothing move
 
-text: \"$piece$piece$piece$piece\" \"$piece$piece$piece$piece$piece$piece\" \"$piece$piece\" \"$piece\"
-piece: $favorite_piece $favorite_piece $any_piece $any_piece a $nothing
-favorite_piece: a a , \\x20 \\n \\r\\n é Σ aa ab
-any_piece: a b A Z 0 9 , \\x20 \\t \\n \\r \\0 \\\\ \\\" \\' \\x7f \\x0b \\x0c \\x1c é ß İ ǅ Σ ς ﬁ 中 😀 \\u{a0} \\u{85} \\u{301} \\u{200b} \\u{2028} \\u{feff} \\u{e000} \\u{10ffff}
-letter: 'a' 'a' ',' '\\x20' '\\n' 'é' 'Σ' '$any_piece' '\\'' '\"' char::from_u32($code).unwrap_or('?')
-code: $digit$digit $digit$digit$digit $digit$digit$digit$digit $digit$digit$digit$digit$digit 1$digit$digit$digit$digit$digit 0xd7ff 0xd800 0x110000
-digit: 0 1 2 3 4 5 6 7 8 9
-small: 0 1 1 2 3 4
-range: $small..$small ..$small $small.. $small..=$small ..=$small ..=usize::MAX
-pattern: $letter $letter \"$piece\" \"$piece\" \"$piece$piece\" &String::from(\"$piece\") char::$class |c:char|seen(c)<$letter
-class: is_alphabetic is_numeric is_alphanumeric is_lowercase is_uppercase is_whitespace
-ascii_class: is_ascii is_ascii_digit is_ascii_lowercase is_ascii_uppercase is_ascii_alphabetic is_ascii_alphanumeric is_ascii_punctuation is_ascii_control is_ascii_whitespace to_ascii_lowercase to_ascii_uppercase
+part_owners:
+    pub struct Here(pub usize); impl Drop for Here { fn drop(&mut self) { show(&(self.0 == self as *mut Here as usize)) } }
+run_owners:
+    let mut a = Arc::new($content); let mut b = a.clone(); let mut c = Arc::new($content); let m = Mutex::new($content); $owning*10 show(&*a); $nothing*0 show(&*b);
+favorite_content: $item ($item,$item) vec![$item,$item] Some(Box::new($item)) () 7u8 [9u128;3] (1u8,$item,2u128)
+content: $favorite_content
+owner: a b c
+owning: $owner=$owner.clone(); $owner=Arc::clone(&$owner); $owner=Arc::new($content); drop($owner); show(&Arc::ptr_eq(&$owner,&$owner)); show(&Arc::into_inner($owner)); show(&Arc::into_inner($owner.clone())); show(&(*$owner).clone()); show($owner.as_ref()); *lock(&m)=$content; show(&*lock(&m)); show(&lock(&m).clone()); show(&($owner==$owner));
+    *Arc::make_mut(&mut $owner) = $content;
+    show(&Arc::make_mut(&mut $owner));
+    std::mem::swap(Arc::make_mut(&mut $owner), &mut lock(&m));
+    let _v = vec![$owner.clone(); $small];
+    let _v = Arc::new($owner.clone());
+    { let _ = lock(&m); let g = lock(&m); show(&*g); drop(g); lock(&m); }
+    { let v = $owner.clone(); $owner = join(thread::spawn(move || { let mut v = v; *Arc::make_mut(&mut v) = $content; v })); }
+    thread::scope(|s| { s.spawn($capture|| { $owning*2 }); });
+    let v = $shelter(Mutex::new(Here(0))); { let mut g = lock(&v); g.0 = &raw const *g as usize; }
+shelter: $nothing Arc::new Box::new
 
-statement_method: show(&$text.split_at_checked($small)); show(&$text.replacen($pattern,\"-\",$small)); drain($text.$pieces); show(&$text.$pieces.collect::<Vec<_>>()); show(&$text.$plain_method()); show(&$text.$search($pattern)); show(&$text.$search($pattern)); drain($text.$pieces); drain($text.$pieces.rev()); show(&$text.$pieces.count()); show(&$text.get($range)); show(&&$text[$range]); show(&$text.split_at($small)); show(&$text.is_char_boundary($small)); show(&$text.replace($pattern,\"-\")); show(&$text.repeat($small)); show(&$text.cmp($text)); show(&$text.eq_ignore_ascii_case($text)); show(&[$text;$small].join($text)); show(&[$text,$text].concat()); show(b\"a\\x80$piece\"); show(&std::str::from_utf8(&$bytes).map_err(|e|(e.valid_up_to(),e.error_len(),format!(\"{e}{e:?}\")))); show(&String::from_utf8($bytes.to_vec()).map_err(|e|format!(\"{e}{e:?}\")));
-    { let mut p = $text.$pieces; show(&(p.next(), p.next_back(), p.next())); drain(p.clone()); }
-    show(&($text $comparison $text));
-    show(&(String::from($text) $comparison String::from($text)));
-    match \"$piece\" { \"$piece\" => say($N), \"$piece\" | \"$piece\" => say($N), _ => say($N) }
-    match \"$piece\".as_bytes() { b\"a\" => say($N), [b'a', ..] => say($N), [.., 128..] => say($N), _ => say($N) }
-comparison: == != < >=
-plain_method: is_ascii len trim trim_start trim_end to_lowercase to_uppercase to_ascii_lowercase to_ascii_uppercase as_bytes to_string
-search: starts_with ends_with strip_prefix strip_suffix contains find rfind split_once rsplit_once trim_matches trim_start_matches trim_end_matches
-pieces: match_indices($pattern) rsplit($pattern) rsplitn($small,$pattern) splitn($small,$pattern) split_ascii_whitespace() split_inclusive($pattern) split_terminator($pattern) chars() bytes() char_indices() lines() lines() split_whitespace() split($pattern) split($pattern) matches($pattern)
-bytes: [$byte,$byte,$byte,$byte] [$byte,$byte]
-byte: 0x41u8 0x80 0x80 0x8f 0x90 0x9f 0xa0 0xbf 0xc0 0xc2 0xe0 0xed 0xef 0xf0 0xf4 0xf5
+part_relay:
+run_relay:
+    let (mut a, mut b, mut n) = ($item, ($item, $item), 0u8); let m = Arc::new(Mutex::new(vec![$item])); $relaying*4 show(&(&a, n)); $nothing*0 show(&b); $nothing*0 show(&*lock(&m));
+relaying:
+    show(&join(thread::spawn($work)));
+    { let m = m.clone(); let h = thread::spawn($work); let _v = join(h); say($N); }
+    { let m = m.clone(); join($builder.spawn($work).unwrap()); }
+    show(&thread::scope(|s| { let v = $result; s.spawn($capture|| { $action*3 }); v }));
+    thread::scope(|s| { $builder.spawn_scoped(s, $capture|| { $action*3 }).unwrap(); });
+    thread::scope(|s| { let g = lock(&m); s.spawn(|| { lock(&m); $action*2 }); say($N); show(&*g); });
+    { let w: Box<dyn FnOnce() -> Loud + Send> = Box::new(move || { $action*2 $item }); show(&join(thread::spawn(move || w()))); }
+    for _ in 0..2 { $relaying*1 }
+builder: Builder::new() Builder::new().stack_size($stack)
+stack: 300000 1<<20 (1<<24)+1
+work:
+    move || { $action*3 $result }
+    $capture|| { $action*2 $result }
+action: say($N); n+=1; a=$item; b.0=$item; b.1.key+=1; show(&a); show(&b.1); show(&n); drop(a); drop(b.0); lock(&m).push($item); show(&lock(&m).pop()); $relaying
+    let _v = $item;
+    show(&[n; 20000].iter().count());
+    assert!(n < 2);
+result: () n $item a b.1 ($item,1u128) vec![$item] [n;40] 1.5f32 String::from(\"s\")
 
-statement_edit:
-    { let mut s = String::from($text); $edit*3 show(&s); }
-edit: drain(s.drain($range)); s.drain($range); s.replace_range($range,$text); s.retain(|c|seen(c)<$letter); s.make_ascii_uppercase(); s.make_ascii_lowercase(); s.push($letter); s.push_str($text); show(&s.pop()); s.truncate($small); show(&s.split_off($small)); s.insert($small,$letter); s.insert_str($small,$text); show(&s.remove($small)); s+=$text; s=s.clone()+&s; s.extend($text.$pieces); s=s.$pieces.collect(); show(&&s[$range]); write!(s,\"{:$options}\",$shown).unwrap(); writeln!(s).unwrap();
+part_race:
+run_race:
+    mute(); let (m, o) = (Arc::new(Mutex::new((0u64, 0u64, Vec::new()))), Arc::new(Mutex::new(Arc::new($item)))); let (x, y) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicUsize::new(0))); $racing*2 let g = lock(&m); let v: &Vec<Loud> = &g.2; show(&(g.0, g.1, v.len())); show(&(x.load(Ordering::SeqCst), y.load(Ordering::SeqCst)));
+racing:
+    thread::scope(|s| { let last = Arc::new($item); for t in 0..$threads { let (m, o, x, y, last) = (&m, &o, &x, &y, last.clone()); s.spawn(move || { $rounds }); } if Arc::into_inner(last).is_some() { x.fetch_add(1, $order); } });
+    { let last = Arc::new($item); let start = |t: u64| { let (m, o, x, y, last) = (m.clone(), o.clone(), x.clone(), y.clone(), last.clone()); thread::spawn(move || { $rounds }) }; let (g, h, k) = (start(0), start(1), start(2)); join(h); join(k); join(g); }
+threads: 2u64 3u64 8u64 40u64
+rounds:
+    for r in 0..$count { $racing_step*3 } if Arc::into_inner(last).is_some() { x.fetch_add(1, $order); }
+count: 1u64 20u64 300u64
+racing_step: x.fetch_add(3,$order); y.fetch_add(usize::MAX,$order); lock(&m).2.push($item); *lock(&o)=Arc::new($item); drop(last.clone());
+    { let mut g = lock(&m); assert!(g.0 == g.1); g.0 += t + r; g.1 = g.0; }
+    { let mut g = lock(&m); let v = lock(&o).clone(); g.2.push((*v).clone()); }
+    { lock(&m).2.push($item); let v = lock(&m).2.pop(); assert!(v.is_some()); }
+    { let mut v = lock(&o).clone(); Arc::make_mut(&mut v).key = 1; *lock(&o) = v; }
+    y.fetch_update($order, $reading, |v| Some(v.wrapping_add(7))).ok();
+    loop { let v = y.load($reading); if y.compare_exchange(v, v.wrapping_add(2), $order, $reading).is_ok() { break; } }
+    { let v = vec![t; (r * r % 5000) as usize]; assert!(v.iter().all(|w| *w == t)); }
+    if r == 0 { let x = Arc::clone(&x); join(thread::spawn(move || x.fetch_add(5, $order))); }
+order: $reading Ordering::Release Ordering::AcqRel
+reading: Ordering::Relaxed Ordering::Acquire Ordering::SeqCst
 
-statement_letter: show(&$letter.$class()); show(&$letter.$ascii_class()); show(&$letter); drain($letter.to_lowercase()); drain($letter.to_uppercase()); show(&$letter.to_digit($radix)); show(&char::from_digit($digit$digit,$radix)); show(&$letter.len_utf8()); drain($letter..=$letter); drain(($letter..$letter).rev()); show(&char::from($byte)); println!(\"{:$options}|\",$letter.to_uppercase());
-    show(&($letter as u8).$ascii_class());
-    show(&($letter as $integer_type));
-    { let mut b = [7; 4]; $letter.encode_utf8(&mut b); show(&b); }
-    match $letter { 'a'..='z' => say($N), '\\u{80}'..=char::MAX => say($N), _ => say($N) }
-radix: 1 2 10 16 36 37
+part_turns:
+    pub use std::sync::Condvar; $waiting*1
+waiting:
+    pub fn wait<'a, T>(c: &Condvar, g: MutexGuard<'a, T>) -> MutexGuard<'a, T> { c.wait(g).unwrap() }
+run_turns:
+    let (m, c, n) = (&Mutex::new(0u64), &Condvar::new(), $threads); thread::scope(|s| { for t in 0..n { s.spawn(move || { for _ in 0..$small * 5 { let mut g = lock(m); while *g % n != t { g = wait(c, g); } show(&t); *g += 1; $notifying } }); } }); show(&*lock(m));
+notifying: c.notify_all(); drop(g);c.notify_all();
 
-statement_parse:
-    show(&\"$sign$numeral\".parse::<$integer_type>().map_err(|e| format!(\"{e:$options} {e:?}\")));
-    show(&\"$sign$decimal\".parse::<$float_type>().map_err(|e| format!(\"{e:$options} {e:#?}\")));
-    show(&(|| -> Result<$integer_type, Box<dyn std::error::Error>> { if $small == 1 { Err($text)? } Ok(\"$sign$numeral\".parse()?) })().map_err(|e| format!(\"{e:$options} {e:?}\")));
-integer_type: u8 i8 u16 i16 u32 i32 u64 i64 usize isize u128 i128
-float_type: f32 f64
-sign: $nothing $nothing $nothing - - + +- \\x20
-numeral: $digits $digits $nothing 127 128 255 256 32768 2147483648 9223372036854775808 18446744073709551615 18446744073709551616 170141183460469231731687303715884105727 170141183460469231731687303715884105728 170141183460469231731687303715884105729 340282366920938463463374607431768211455 340282366920938463463374607431768211456 $digits$junk 0000000000000000000000$digit
-junk: x _ . é \\x20
-digits: $digit $digit$digits $digit$digit$digit$digits $digits$digits$digits
-decimal: $digits $digits.$digits $digits.$digits .$digits $digits. $digits.$digits$exponent $digits$exponent . inf Infinity NaN nan infinit $nothing $digits$junk 2.4703282292062327e-324 1.7976931348623158e308 16777217.0000000001
-exponent: e$digit e-$digit E+$digit$digit e-$digit$digit e-3$digit$digit e$digits e
+part_atomic:
+run_atomic:
+    let x = $favorite_atomic::new($number); $atomic_step*8 show(&x.load($reading));
+favorite_atomic: AtomicU32 AtomicUsize
+number: 0 1 2 !0 !1 1<<31
+atomic_step: show(&x.load($reading)); x.store($number,$writing); show(&x.swap($number,$order)); show(&x.$fetching($number,$order)); show(&x.compare_exchange($number,$number,$order,$reading)); show(&x.fetch_update($order,$reading,|v|seen(v).checked_sub($number))); show(&x.into_inner());
+writing: Ordering::Relaxed Ordering::Release Ordering::SeqCst
+fetching: fetch_add fetch_add fetch_add fetch_sub
 
-statement_format:
-    println!(\"{:$options}|\", $shown);
-    println!(\"{:$options?}|\", $debugged);
-    println!(\"{:$options?}|\", $debugged);
-    println!(\"{:$options$base}|\", $integer);
-    println!(\"{:$alignment$counted}|{}\", $small, $shown, $small);
-    { let (w, v) = ($small, $float); println!(\"{{{v:w`}}} {1:.w`} {} {0:?}\", $shown, $shown); }
-counted: 2` .* 2`.* .2` 02`
-options: $nothing $alignment$plus$alternate$zero$width$precision $alignment$plus$alternate$zero$width$precision $alternate $width $precision
-alignment: $nothing $nothing $nothing < ^ > *< é^ 0>
-plus: $nothing $nothing +
-alternate: $nothing $nothing #
-zero: $nothing $nothing 0
-width: $nothing 1 4 7 12
-precision: $nothing $nothing .0 .1 .2 .20
-base: x X b o x? X?
-integer: 0 $digit$digit -$digit$digit $integer_type::MAX $integer_type::MIN &7u8
-float: $finite$float_type $finite$float_type -$finite$float_type $float_type::$limit f64::from_bits($digits<<4$digit) f32::from_bits($digits<<1$digit)
-finite: $digit.$digits $digits.5 0.0 0.5 0.25 0.95 9.995 1e15 1e16 1e21 1e-4 1e-5 1e-7 $digit.$digits$literal_exponent
-literal_exponent: e$digit e-$digit e2$digit e-3$digit
-limit: MAX MIN_POSITIVE EPSILON NAN INFINITY NEG_INFINITY
-shown: $integer $float $float $text $letter true String::from($text) Box::new($shown) format_args!(\"{}\",$shown) format_args!(\"ab\")
-debugged: $shown $shown () Some($debugged) None::<u8> Ok::<_,u8>($debugged) ($debugged,) ($debugged,$debugged) [$debugged;$small] vec![$debugged] ($integer..$integer) 1.cmp(&2)
+part_local:
+    access::thread_local! { #[uses(std::alloc::Global)] static A: Loud = loud(1); static N: u32 = note(9, 5); } // twin: thread_local! { static A: Cell<Loud> = Cell::new(loud(1)); static N: Cell<u32> = Cell::new(note(9, 5)); } $nothing*0 $accessor
+accessor:
+    pub fn a(v: Loud) -> Loud { A.replace(v) } pub fn n(v: u32) -> u32 { N.replace(v) }
+run_local:
+    show(&n($N)); $local_thread*3 show(&n($N));
+local_thread:
+    show(&join(thread::spawn({ let v = $item; move || { show(&v); $local_step*3 $item } })));
+local_step: show(&n($N)); show(&a($item)); a(a($item)); $local_thread
 
-part_derived:
-    #[derive(Debug)] pub struct Unit; #[derive(Debug)] pub struct Tuple<A, B>(pub A, pub B); #[derive(Debug)] pub struct Named<A, B> { pub a: A, pub b: B } #[derive(Debug)] pub enum E<A> { Bare, Round(), Curly {}, One(A), Field { a: A } } $nothing*0 pub struct Own<A>(pub A); impl<A: Debug> Debug for Own<A> { fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result { $writing*2 Ok(()) } } impl<A: Debug> Display for Own<A> { fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result { $writing*2 Ok(()) } }
-writing: self.0.fmt(f)?; f.pad($text)?; f.write_str($text)?; f.write_char($letter)?; write!(f,\"{:$options?}\",self.0)?; writeln!(f,\"a\")?; f.pad_integral($small>1,\"0z\",\"12\")?; write!(f,\"{:?}\",(f.fill(),f.width(),f.precision(),f.alternate(),f.sign_plus(),f.sign_aware_zero_pad()))?; f.debug_struct(\"S\").field(\"a\",&self.0).field(\"b\",&$debugged).finish()?; f.debug_tuple(\"$piece\").field(&self.0).finish()?; f.debug_list().entries([&self.0;$small]).finish()?; f.debug_set().entry(&self.0).finish()?; f.debug_map().entry(&self.0,&$debugged).finish()?; Display::fmt(&$shown,f)?; f.write_fmt(format_args!(\"{}\",$shown))?;
-    if $digit == 0 { return Err(fmt::Error); }
-own: Unit Tuple($inner,$inner) Named{a:$inner,b:$inner} E::<u8>::Bare E::<u8>::Round() E::<u8>::Curly{} E::One($inner) E::Field{a:$inner} Own($inner) Own($inner) [$inner] ($inner,$inner)
-inner: $debugged $own
-statement_derived:
-    show(&format!(\"{:$options?}\", $own));
-    show(&format!(\"{:#?}\", $own));
-    show(&format!(\"{:$options}\", Own($inner)));
-    show(&Own($inner).to_string());
-    { let mut s = String::new(); show(&write!(s, \"<{}>\", Own($inner)).is_ok()); show(&s); }
-
-statement_match:
-    for v in [$subject, $subject, $subject, $subject, $subject] { match $looked_at { $arm*6 $fallback*1 } }
-looked_at: v v v &v
-fallback: _=>say($N), _=>say($N), _=>say($N), $nothing
-favorite_first: text bytes array wide letter option
-favorite_second: text bytes bytes array wide letter option
-subject: ($subject_@favorite_first,$subject_@favorite_second)
-arm:
-    ($first, $second) => say($N),
-    ($first, $second) if note($N, $small > 1) => say($N),
-    ($first, $second) | ($first, $second) => say($N),
-    (x @ ($first), $second) => show(&x),
-    ($first, $binding) => show(&x),
-    ($first, $binding | $binding) => show(&x),
-first: _ $case_@favorite_first $case_@favorite_first $case_@favorite_first $first|$first
-second: _ _ $case_@favorite_second $case_@favorite_second $second|$second
-binding: [x,..] [..,x] [_,x,..] [$case_byte,..,x] [x,$case_byte] Some(x)
-    [x @ .., $case_byte]
-    [$case_byte, x @ ..]
-    [_, x @ .., _]
-subject_text: \"\" \"a\" \"ab\" \"b\" \"é\"
-case_text: \"\" \"a\" \"ab\" \"b\" \"\\u{e9}\" T
-subject_bytes: $subject_text.as_bytes() \"aba\".as_bytes()
-case_bytes: [] b\"a\" b\"ab\" B [$case_byte] $case_array $case_array $case_array
-subject_array: [97u8,98] [98,97] [97,97]
-case_array: [$case_byte,$case_byte] [$case_byte,..] [..,$case_byte] [$case_byte,..,$case_byte] [..] A
-case_byte: _ 97 b'b' 97|98 98..=255 0..=b'a'
-subject_wide: 0i128 -1 W W+1 -W i128::MIN i128::MAX
-case_wide: 0 -1 W W..=-1 i128::MIN..=W 0..=0xffff_ffff_ffff_ffff 1..=i128::MAX
-subject_letter: 'a' 'z' 'é' '\\u{d7ff}' '\\u{e000}' char::MAX
-case_letter: 'a' 'a'..='z' '\\0'..='\\u{d7ff}' '\\u{e000}'..=char::MAX 'é'
-subject_option: None::<u8> Some(97) Some(98)
-case_option: None O Some($case_byte) Some($case_byte)
+part_crossing:
+    pub struct W<X>(pub X); pub struct U<X>(pub X); $nothing*0 $promise*2 pub trait Hidden {} impl<X> Hidden for W<X> {} pub fn hide<X>(x: X) -> impl Hidden { W(x) }
+promise:
+    $unsafety impl<X: $marker> $marker for U<X> {}
+unsafety: unsafe unsafe unsafe $nothing
+marker: Send Sync Send Sync Copy
+run_crossing: $crossing*4
+crossing:
+    { let o = $item; let v = $crosser; if false { join(thread::spawn($capture|| { $crossing_use; })); } }
+    { let o = $item; let mut v = $crosser; if false { thread::scope(|s| { s.spawn($capture|| { $crossing_use; }); $crossing_use; }); } }
+    { let o = $item; if false { thread::scope(|s| { let mut v = $crosser; s.spawn($capture|| { $crossing_use; }); }); } }
+    { let o = $item; if false { join(thread::spawn($capture|| $crosser)); } }
+    { let o = $item; if false { thread::scope(|s| { s.spawn(|| $crosser); }); } }
+crossing_use: same(&v,&v) same(&v,&v) drop(v) same(&v.0,&v.0) drop(v.0) same(&*v,&*v) v=$crosser
+crosser: $item &o Cell::new(1u8) RefCell::new(1u8) std::ptr::null_mut::<u8>() lock(leak(Mutex::new($crosser))) $carrier($crosser) $carrier($crosser) $carrier($crosser) $carrier($crosser) &*leak($crosser) ($crosser,1u8) vec![$crosser] vec![$crosser].into_iter() leak(vec![$crosser]).iter() leak(vec![$crosser]).iter_mut() leak(RefCell::new($crosser)).try_borrow().ok()
+    (Box::new($crosser) as Box<dyn Any$object_marker>)
+    { let w = $crosser; move || same(&w, &w) }
+object_marker: $nothing +Send +Sync +Send+Sync
+carrier: Arc::new Arc::new Mutex::new Box::new W U U Some leak hide
 ";

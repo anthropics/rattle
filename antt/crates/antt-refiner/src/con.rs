@@ -1,1486 +1,802 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Constructors (s4 §4.5).
+//! What a name stands for at the head of a call (s4 §4.2, §4.11, §4.12; s6 §6.7).
 
-use crate::call::{Applied, Const, End, Give, Gives, Head, Infers, Leading, Prefix};
-use crate::drive::blames_the_text;
+use crate::call::{Const, Head, Infers, Leading, Prefix};
 use crate::fit::LevelArgs;
 use crate::rules::of_a_term;
-use crate::told::blank;
-use crate::unify::Compared;
-use crate::wait::{Late, On, Role, Site, Speaks, Until, When};
-use crate::{Called, Cx, El, Goal, Out, Res};
+use crate::told::sym;
+use crate::{Cx, El, Named, Out, Res};
+use antt_tree::finding::parts::Unleveled;
 use antt_tree::finding::{
-    Aside, Blank, BlankOrigin, CannotInfer, ConstructorOfWrongType, DependsOnUnadmitted,
-    ExpectedFunctionType, Matter, Meets, Thing, TypeMismatch, parts::InACall, parts::Solvers,
-    parts::Unleveled,
+    Aside, CannotInfer, DependsOnUnadmitted, LevelOrigin, Matter, NotASignature,
+    NotStrictlyPositive, NotYetSupported, RewriteNeedsPath, Scope, Thing, TypeMismatch,
+    Unsupported,
 };
-use antt_tree::made::Shows;
-use antt_tree::rows::{Kernel, Kind};
-use antt_tree::syntax::{Arg, ArgKind, List, Marks, Tm as Text, TmId};
+use antt_tree::ids::{Ref, Table};
+use antt_tree::rows::{Block, How, Kernel, Kind, Row};
+use antt_tree::syntax::{
+    Arg, ArgKind, DeclId, Derived, LevelId, List, Passes, Tm as Text, TmId, Var,
+};
 use antt_tree::{Finding, Item, Place};
 use antt_values::hash::Map;
-use antt_values::kept::{TYPE_OF_CON, of_item};
-use antt_values::value::atom_bit;
-use antt_values::{
-    Binder, BitSet, BlankId, ConId, DataId, DefId, Held, Lenv, Machine, Name, Node, Open, Ren,
-    Scope, Tm, Val, View,
-};
+use antt_values::{DefId, Held, Level, Name, Node, Tm, Val};
 
 #[derive(Default)]
 pub struct State {
     known: Map<Item, Known>,
-    /// a short constructor's λ is being tried, for words
-    as_a_lambda: bool,
+    /// of each text; 0 until it is asked
+    infers: Vec<u8>,
+    chooses: Vec<Option<bool>>,
+    /// the parameters of the blocks around
+    blocks: Vec<Var>,
+    /// their types leave something for each declaration to decide
+    pub left_open: bool,
+    /// for each of them: more than a level was open when it had been read
+    pub of_no_known_type: Vec<bool>,
 }
 
 impl State {
-    pub fn again(self) -> State {
-        let known = crate::drive::emptied(self.known);
+    pub fn again(mut self) -> State {
+        self.infers.clear();
         State {
-            known,
-            as_a_lambda: false,
+            known: crate::drive::emptied(self.known),
+            infers: self.infers,
+            ..State::default()
         }
     }
 }
 
-/// What a call needs of a constructor.
+/// What a call needs of an item.
 #[derive(Clone, Copy)]
 struct Known {
-    item: Item,
-    con: ConId,
-    sort: (DataId, u32),
-    /// closed: over the parameters and the fields, to the target, or the dimensions and the target
+    what: Const,
     ty: Tm,
     levels: u32,
+    bounded: bool,
     /// the levels and parameters of the blocks that the group shares with it
     shared: (u32, u32),
-    params: u32,
-    fields: u32,
-    explicit: u32,
-    dims: u32,
-    /// its type has no parameter, level or index
-    plain: bool,
     skeleton: u32,
+    /// what a use from inside all its blocks stands for: its body, under their parameters
+    twin: Option<Tm>,
+    /// of a use that writes no level, in the group's blocks
+    bare: Option<LevelArgs>,
 }
 
-impl Known {
-    fn prefix(self, levels: LevelArgs, leading: Leading, at: Place) -> Prefix {
-        let what = if self.dims == 0 {
-            Const::Con
-        } else {
-            Const::PathCon
-        };
-        Prefix {
-            head: Head::Const(what(self.con), self.ty, levels, leading),
-            skeleton: self.skeleton,
-            thing: Thing::Item(self.item),
-            at,
-        }
-    }
-}
-
-/// What the expected type ends in, behind its binders.
-#[derive(Clone, Copy)]
-struct Behind {
-    terms: u32,
-    dims: u32,
-    /// what stands behind the binders of terms
-    cube: Val,
-    end: Val,
-}
-
-/// A constructor as it is written.
-#[derive(Clone, Copy)]
-struct Written<'g> {
-    e: TmId,
-    name: Place,
-    cons: List<Item>,
-    gives: Gives<'g>,
-    /// how many explicit arguments, and how many places that a section leaves open, which `gives` does not hold
-    explicit: u32,
-    open: u32,
-    /// it is not written by its name in the blocks around, so they give it nothing
-    fresh: bool,
-}
-
-impl Written<'_> {
-    fn here(&self, it: Known) -> Known {
-        let shared = if self.fresh { (0, 0) } else { it.shared };
-        Known { shared, ..it }
-    }
-}
-
-/// The function type over the parameters and the fields.
-fn over_fields(m: &mut Machine, con: ConId, end: Tm) -> Tm {
-    let (_, data, own, info) = m.con_of(con);
-    let all = (data.names.iter().zip(&data.params)).chain(own.names.iter().zip(&info.fields));
-    all.rev()
-        .fold(end, |cod, (&x, &dom)| m.out().pi(x, dom, cod))
+/// What a use of a name passes without writing it.
+pub struct Silent {
+    /// the levels and parameters of shared blocks
+    pub shared: (u32, u32),
+    /// further levels
+    pub levels: Vec<Level>,
+    pub leading: Leading,
+    /// how many places of the telescope that fills
+    pub places: u32,
 }
 
 impl El<'_, '_> {
-    /// None: its data type was not admitted.
-    fn known_con(&mut self, g: Item) -> Option<Known> {
-        if let Some(&known) = self.calls.cons.known.get(&g) {
-            return Some(known);
+    fn known(&mut self, g: Item, at: Place) -> Res<Known> {
+        if let Some(&known) = self.calls.heads.known.get(&g) {
+            return Ok(known);
         }
-        let row = self.looks.row(g);
-        let Kernel::Con(id) = row.kernel else {
-            return None;
-        };
-        let con = self.m.con_id(id.data, id.con);
-        let shared = (row.shared_with(&self.looks.around().blocks)).unwrap_or_default();
-        let (d, data, own, info) = self.m.con_of(con);
-        let (params, fields) = (data.params.len() as u32, info.fields.len() as u32);
-        let ty = match &info.path {
-            Some(path) => path.ty,
-            None => {
-                let find = |m: &mut Machine| {
-                    let levels = m.out().identity(data.levels);
-                    let sort = m.reference(Node::Data(d, own.sort, levels));
-                    let param = |k| m.out().var(params + fields - 1 - k);
-                    let args = Vec::from_iter((0..params).map(param));
-                    let target = m.out().app(sort, &[&args[..], &info.target].concat());
-                    over_fields(m, con, target)
-                };
-                let keep = |m: &mut Machine, _| {
-                    let ty = find(m);
-                    [m.keep_term(ty).0.into(), 0]
-                };
-                let kept = of_item(self.m, |m| m, (TYPE_OF_CON, DefId(con.0), Held::NONE), keep);
-                kept.map_or_else(|| find(self.m), |it| Tm(it[0] as u32))
+        let (row, none) = (self.looks.row(g), antt_values::Levels::NONE);
+        let what = match row.kernel {
+            Kernel::Def(d) | Kernel::Sealed(d) | Kernel::Field(d) => Const::Def(self.m.def_id(d)),
+            Kernel::Sort(s) => Const::Data(self.m.data_id(s.data), s.sort),
+            Kernel::Record(r) => Const::Record(self.m.record_id(r)),
+            Kernel::Set => {
+                let ruleset = Thing::Item(g);
+                return Err(RewriteNeedsPath::RulesetAsATerm { ruleset }.at(at));
+            }
+            Kernel::Tactic(_) => {
+                let tactic = Thing::Item(g);
+                return Err(CannotInfer::TacticAsATerm { tactic }.at(at));
+            }
+            Kernel::Unadmitted => {
+                let item = Thing::Item(g);
+                return Err(DependsOnUnadmitted::NotAdmitted { item }.at(at));
+            }
+            Kernel::Con(_) | Kernel::Symbol(_) => {
+                return Err(Finding::internal(
+                    at,
+                    "a global name stands for a constructor or a symbol",
+                ));
             }
         };
-        let implicit = row.telescope.iter().take(fields as usize).flatten().count() as u32;
-        let indexed = !data.sorts[own.sort as usize].indices.is_empty();
-        let known = Known {
-            item: g,
-            con,
-            sort: (d, own.sort),
-            ty,
-            levels: data.levels,
-            shared,
-            params,
-            fields,
-            explicit: fields - implicit,
-            dims: own.dims,
-            plain: data.levels + params == 0 && !indexed,
-            skeleton: self.skeleton_of_row(g, 0),
-        };
-        self.calls.cons.known.insert(g, known);
-        Some(known)
-    }
-
-    pub fn is_plain_con(&mut self, cons: List<Item>) -> bool {
-        matches!(self.tree[cons], [g] if self.known_con(g).is_some_and(|it| it.plain))
-    }
-
-    /// The constructor of the data type `ty`, by its place there, and what is written for each field.
-    pub fn fields_written(
-        &mut self,
-        cons: List<Item>,
-        args: List<Arg>,
-        ty: Val,
-    ) -> Option<(u32, Vec<Option<TmId>>)> {
-        let View::Data(d, sort, ..) = self.m.view(ty) else {
-            return None;
-        };
-        let all = self.tree[cons].iter();
-        let known = (all.filter_map(|&g| self.known_con(g)))
-            .find(|it| it.sort == (d, sort) && it.dims == 0)?;
-        let mut written = self.tree[args].iter().filter_map(|a| match a.kind {
-            ArgKind::Explicit(e) => Some(e),
-            _ => None,
-        });
-        let places = self.places(known.skeleton).chain(std::iter::repeat(None));
-        let each = |it: Option<_>| if it.is_none() { written.next() } else { None };
-        let all = places.take(known.fields as usize).map(each).collect();
-        Some((known.con.0 - self.m.data(d).first_con.0, all))
-    }
-
-    /// One constructor, at all its fields and dimensions, to which no block around gives parameters.
-    pub fn is_applied_whole(&mut self, cons: List<Item>, args: List<Arg>) -> bool {
-        let written = self.tree[args]
-            .iter()
-            .filter(|a| matches!(a.kind, ArgKind::Explicit(_)));
-        let whole =
-            |it: Known| it.shared == (0, 0) && written.count() as u32 == it.explicit + it.dims;
-        matches!(self.tree[cons], [g] if self.known_con(g).is_some_and(whole))
-    }
-
-    pub fn con_infers(&mut self, cons: List<Item>, args: List<Arg>) -> Infers {
-        if !self.is_applied_whole(cons, args) {
-            return Infers::No;
-        }
-        let it = self.known_con(self.tree[cons][0]).expect("one constructor");
-        match it.levels + it.params == 0 && !self.may_leave_out(it.skeleton) {
-            true => Infers::Yes,
-            false => Infers::ByItsGoal,
-        }
-    }
-
-    fn written_con<'g>(
-        &mut self,
-        e: TmId,
-        h: TmId,
-        gives: Gives<'g>,
-        open: u32,
-    ) -> Res<Written<'g>> {
-        let name = self.tree.at(h);
-        let Text::Con(cons) = self.tree[h] else {
-            let Text::OwnCon(d, k) = self.tree[h] else {
-                unreachable!("a constructor")
-            };
-            let member = Thing::OwnCon(d, k);
-            return Err(
-                antt_tree::finding::Unsupported::RefersToItsOwnDeclarationGroup { member }.at(name),
-            );
-        };
-        let text = &self.tree[gives.text];
-        if let Some(first) = text
-            .first()
-            .filter(|a| matches!(a.kind, ArgKind::Levels(_)))
-        {
-            if let [g] = self.tree[cons]
-                && self.known_con(g).is_some_and(|it| it.fields + it.dims == 0)
-            {
-                let (constructor, call) = (Thing::Item(g), self.tree.at(e));
-                let it = TypeMismatch::TooManyArgumentsForThisConstructor { constructor, call };
-                return Err(it.at(first.upto));
+        let ty = match what {
+            Const::Def(d) => self.m.type_text(d),
+            Const::Data(d, sort) => self.m.data(d).info().sorts[sort as usize].former_ty,
+            Const::Record(r) => {
+                let node = self.m.reference(Node::Record(r, none));
+                self.m.type_of_reference(node).expect("a record's type")
             }
-            let after = Unleveled::Constructor;
-            return Err(TypeMismatch::TakesNoLevelArguments { after }.at(first.upto));
-        }
-        let explicit = text
-            .iter()
-            .filter(|a| matches!(a.kind, ArgKind::Explicit(_)));
-        let more = (gives.more.iter()).filter(|a| matches!(a.0, Give::Text(_) | Give::Have(..)));
-        Ok(Written {
-            e,
-            name,
-            cons,
-            gives,
-            explicit: (explicit.count() + more.count()) as u32,
-            open,
-            fresh: self.is_apart_from_its_blocks(h),
-        })
-    }
-
-    pub fn is_apart_from_its_blocks(&self, h: TmId) -> bool {
-        self.tree.marks(h).has(Marks::WHOLE_PATH)
-    }
-
-    /// The data type `ty` has the levels and parameters of the blocks around.
-    fn in_its_blocks(&mut self, cx: Cx, known: Known, ty: Val, at: Place) -> Res {
-        let shared = self.shared_here(cx, known.item, known.shared);
-        if shared == (0, 0) {
-            return Ok(());
-        }
-        let levels = self.m.levels_at(ty);
-        let mut levels = self.m.terms.levels(levels).to_vec();
-        let own = self.levels_left_out(cx, known.item, shared.0, shared, at)?;
-        levels[..shared.0 as usize].copy_from_slice(self.m.terms.levels(own.all));
-        let lv = Lenv::new(self.m.levels(&levels), cx.k.held());
-        let mut args = self.m.parts(ty).from(2).to_vec();
-        for k in 0..shared.1 as usize {
-            let dom = match self.calls.heads.left_open {
-                true => {
-                    let dom = self.m.data(known.sort.0).params[k];
-                    self.m.eval_with(Scope::empty(lv), &args[..k], dom)
-                }
-                false => Val::NONE,
-            };
-            args[k] = self.block_parameter_at(cx, k, dom, at)?;
-        }
-        let own = self.m.data_value(known.sort.0, known.sort.1, lv, &args);
-        let refuse = move |el: &mut El<'_, '_>, reason| {
-            TypeMismatch::BareConstructorAtOtherParameters {
-                constructor: Thing::Item(known.item),
-                expected: el.show(cx, ty),
-                reason,
-            }
-            .at(at)
-        };
-        let site = Site::new(cx, at, Late::Says(std::rc::Rc::new(refuse)));
-        self.same(site, None, [ty, own], false, refuse).map(drop)
-    }
-
-    /// The one constructor of that name.
-    fn only_con(&mut self, w: &Written) -> Res<Option<Known>> {
-        let (all, call) = (&self.tree[w.cons], self.tree.at(w.e));
-        let known = all
-            .iter()
-            .map(|&g| self.known_con(g))
-            .collect::<Option<Vec<_>>>();
-        let unadmitted =
-            || DependsOnUnadmitted::DataTypeOfAConstructorNotAdmitted { call }.at(w.name);
-        Ok(known
-            .ok_or_else(unadmitted)?
-            .pop()
-            .filter(|_| all.len() == 1)
-            .map(|it| w.here(it)))
-    }
-
-    fn behind_binders(&mut self, cx: Cx, ty: Val) -> Behind {
-        let (mut terms, mut dims, mut end) = (0, 0, self.m.former(ty));
-        let mut cube = end;
-        loop {
-            let depth = cx.depth() + terms + dims;
-            cube = if dims == 0 { end } else { cube };
-            let next = match self.m.view(end) {
-                View::Pi(..) => {
-                    let dom = self.m.pi_dom(end);
-                    match self.m.view(dom) {
-                        View::Interval => dims += 1,
-                        View::CofSort | View::ProofSort(_) => break,
-                        _ if dims > 0 => break,
-                        _ => terms += 1,
-                    }
-                    let x = self.m.variable(depth, dom).1;
-                    self.m.pi_cod(end, x)
-                }
-                View::Ext(n, ..) => {
-                    let at = self.m.new_dims(depth, end);
-                    dims += n;
-                    self.m.family(end, at)
-                }
-                _ => break,
-            };
-            end = self.m.former(next);
-        }
-        Behind {
-            terms,
-            dims,
-            cube,
-            end,
-        }
-    }
-
-    /// The type shows fewer binders, and what stands behind them is stuck on a hole.
-    pub fn a_hole_binds_the_rest(&mut self, cx: Cx, ty: Val, binders: u32) -> bool {
-        self.sketch && {
-            let behind = self.behind_binders(cx, ty);
-            behind.terms + behind.dims < binders && self.is_a_holes(behind.end)
-        }
-    }
-
-    pub fn check_con(&mut self, cx: Cx, e: TmId, h: TmId, gives: Gives, goal: Goal) -> Res<Out> {
-        if gives.more.is_empty() {
-            self.now.around += 1;
-            let found = self.chain(cx, e, goal);
-            self.now.around -= 1;
-            if let Some(out) = found? {
-                return Ok(out);
-            }
-        }
-        let w = self.written_con(e, h, gives, 0)?;
-        self.check_written(cx, w, goal)
-    }
-
-    /// Constructors of data types with no index at just their fields, each the last field of the one before.
-    /// It is a loop, however long the literal is. None: the text is no such constructor.
-    fn chain(&mut self, mut cx: Cx, mut e: TmId, goal: Goal) -> Res<Option<Out>> {
-        self.m.meter.probe();
-        let (mut open, mut ty, want) = (Vec::new(), goal.ty, goal.want);
-        let goal = |ty, named| Goal {
-            want: want || named,
-            ..Goal::part(ty)
-        };
-        let mut last = loop {
-            let (h, args) = self.head_and_args(e);
-            let form = match self.tree[h] {
-                Text::Con(_) => self.m.former(ty),
-                _ => self.m.open(ty),
-            };
-            let known = match (self.tree[h], self.m.view(form)) {
-                (Text::Con(cons), View::Data(d, sort, ..)) => (self.tree[cons].iter())
-                    .filter_map(|&g| self.known_con(g))
-                    .find(|it| it.sort == (d, sort) && it.dims == 0 && it.explicit == it.fields),
-                _ => None,
-            };
-            let written = |a: &Arg| matches!(a.kind, ArgKind::Explicit(_));
-            let whole =
-                |it: &Known| args.len() as u32 == it.fields && self.tree[args].iter().all(written);
-            let known =
-                known.filter(|it| it.fields > 0 && whole(it) && self.m.indices(form).is_empty());
-            let Some(known) = known else {
-                let Some(&(call, known, _, _, so_far, _)) = open.last() else {
-                    return Ok(None);
-                };
-                let (moves, found) = (self.m.moves(), self.check(cx, e, goal(ty, false)));
-                break found
-                    .map_err(|no| self.in_a_field(cx, (call, e), known, so_far, moves, no))?;
-            };
-            if !open.is_empty() {
-                self.m.a_rule();
-                cx = self.arrived(cx, e);
-            }
-            if !self.is_apart_from_its_blocks(h) {
-                self.in_its_blocks(cx, known, form, self.tree.at(h))?;
-            }
-            let (info, at) = (
-                self.m.con_of(known.con).3,
-                Scope::empty(Lenv::of(self.m.part(form, 0))),
-            );
-            let (mut values, mut terms, call, own) =
-                (self.m.params(form).to_vec(), Vec::new(), e, ty);
-            for (k, arg) in self.tree[args].iter().enumerate() {
-                let ArgKind::Explicit(field) = arg.kind else {
-                    unreachable!()
-                };
-                (e, ty) = (field, self.m.eval_with(at, &values, info.fields[k]));
-                if k + 1 < args.len() {
-                    let (moves, found) =
-                        (self.m.moves(), self.check(cx, e, goal(ty, info.named[k])));
-                    let out = found.map_err(|no| {
-                        let so_far = (at, self.m.mk_tuple(values.iter().copied()));
-                        self.in_a_field(cx, (call, e), known, so_far, moves, no)
-                    })?;
-                    values.push(out.val.some().unwrap_or(Val::STAR));
-                    terms.push(out.tm);
-                }
-            }
-            let so_far = (at, self.m.mk_tuple(values));
-            open.push((call, known, cx, terms, so_far, own));
-        };
-        while let Some((e, known, cx, mut terms, (at, so_far), ty)) = open.pop() {
-            terms.push(last.tm);
-            let fields = self.m.parts(so_far).from(known.params as usize).iter();
-            last.val = match want {
-                true => self
-                    .m
-                    .con_value(known.con, &Vec::from_iter(fields.chain([last.val]))),
-                false => Val::NONE,
-            };
-            last.tm = self.mk(Node::Con(known.con, &terms));
-            if self.mode.hovers {
-                let it = (Thing::Item(known.item), known.skeleton, known.ty);
-                self.hover_link((cx, e), it, (at, so_far), &terms);
-            }
-            if !open.is_empty() {
-                self.hover_node(cx, e, Shows::Checked, last.tm, ty);
-            }
-            self.mark_read(e);
-            self.mark_read_as(e, last.tm);
-            if self.mode.asked.goals && !open.is_empty() {
-                self.note_the_goal(cx, e, ty);
-            }
-            if !open.is_empty() {
-                self.hover_node(cx, e, Shows::Checked, last.tm, ty);
-            }
-            self.stands_at(last.tm, self.tree.at(e));
-        }
-        Ok(Some(last))
-    }
-
-    /// The refusal of a field, with the constructor at the parameters and fields before it.
-    #[cold]
-    fn in_a_field(
-        &mut self,
-        cx: Cx,
-        (call, field): (TmId, TmId),
-        known: Known,
-        (at, before): (Scope, Val),
-        moves: u32,
-        no: Finding,
-    ) -> Finding {
-        let before = self.m.parts(before).to_vec();
-        let past = |t, _| match self.m.node(t) {
-            Node::Pi(_, cod) => cod,
             _ => unreachable!(),
         };
-        let ty = before.iter().fold(known.ty, past);
-        let ty = self.m.eval_with(at, &before, ty);
-        no.within(InACall {
-            call: self.tree.at(call),
-            argument: self.tree.at(field),
-            head: Thing::Item(known.item),
-            ty: self.show(cx, ty),
-            solved: self.m.moves() != moves,
+        let shared = row.shared_with(&self.looks.around().blocks);
+        let shared = shared.unwrap_or_default();
+        let known = Known {
+            what,
+            ty,
+            levels: row.level_names.len() as u32,
+            bounded: !self.bounds_of(g).is_empty(),
+            shared,
+            skeleton: self.skeleton_of_row(g, 0),
+            twin: self.twin_of(row, shared.1),
+            bare: None,
+        };
+        self.calls.heads.known.insert(g, known);
+        Ok(known)
+    }
+
+    /// A use of `g` has `d` at its head: itself, or its twin, which takes so many arguments in place of so many parameters.
+    pub fn cited_by(&mut self, g: Item, d: DefId) -> Option<[usize; 2]> {
+        let known = self.calls.heads.known.get(&g)?;
+        let twin = known
+            .twin
+            .map(|it| antt_values::data::spine(self.m.terms, it));
+        match twin.filter(|it| self.m.terms.def(it.0).is_some_and(|it| it.0 == d)) {
+            Some((_, kept)) => Some([known.shared.1 as usize, kept.len()]),
+            None => matches!(known.what, Const::Def(it) if it == d).then_some([0; 2]),
+        }
+    }
+
+    /// The call of its twin that the body of an abbreviation is, if it leaves some of its blocks' parameters unused.
+    fn twin_of(&mut self, row: &Row, shared: u32) -> Option<Tm> {
+        let Kernel::Def(wire) = row.kernel else {
+            return None;
+        };
+        let mine = &self.looks.around().blocks;
+        let inside = |(a, b): (&Block, &Block)| (a.file, a.number) == (b.file, b.number);
+        let all = row.blocks.len() <= mine.len() && row.blocks.iter().zip(mine).all(inside);
+        if shared == 0 || !all || row.axiom {
+            return None;
+        }
+        let name = self.looks.name_of(Ref(Table::Def, wire));
+        self.looks
+            .name_taken(&antt_tree::names::Made::Abbrev.below(name))
+            .then_some(())?;
+        let d = self.m.def_id(wire);
+        let body = self.m.body_text(d, Held::NONE)?;
+        (0..shared).try_fold(body, |t, _| match self.m.node(t) {
+            Node::Lam(_, body) => Some(body),
+            _ => None,
         })
     }
 
-    fn check_written(&mut self, cx: Cx, w: Written, goal: Goal) -> Res<Out> {
-        self.m.meter.probe();
-        let (behind, at) = (self.behind_binders(cx, goal.ty), self.tree.at(w.e));
-        if w.open > behind.terms && (behind.dims > 0 || !behind.end.stuck()) {
-            return Err(self.leaves_more_open(cx, &w, goal, behind.terms));
-        }
-        let View::Data(d, sort, ..) = self.m.view(behind.end) else {
-            if let Some(b) = self.m.blocker(behind.end) {
-                return self.con_at_an_open_type(cx, w, goal, behind, b);
-            }
-            let expected = self.show(cx, goal.ty);
-            return Err(ConstructorOfWrongType::AtNoDataType { expected }.at(at));
+    /// The name as a use of it stands here, if it has a twin: itself, the parameters that it is passed, and the call of the twin.
+    pub fn twin_here(&mut self, name: TmId) -> Option<(DefId, usize, Tm)> {
+        let Text::Global(g, passes) = self.tree[name] else {
+            return None;
         };
-        let mut all = self.tree[w.cons].iter();
-        let of_it = |&g| (self.known_con(g).filter(|it| it.sort == (d, sort))).map(|it| w.here(it));
-        let Some(known) = all.find_map(of_it) else {
-            let (call, expected) = (at, self.show(cx, goal.ty));
-            return Err(ConstructorOfWrongType::OfAnotherDataType { call, expected }.at(w.name));
+        let row = self.looks.row(g);
+        let shared = row.shared_with(&self.looks.around().blocks)?.1;
+        let call = (passes.steps.is_empty()).then(|| self.twin_of(row, shared))??;
+        let Kernel::Def(wire) = row.kernel else {
+            return None;
         };
-        if known.dims > 0 {
-            return self.check_path_con(cx, w, known, goal, behind);
-        }
-        if behind.dims > 0 {
-            return Err(TypeMismatch::PointConstructorAtAPath {
-                constructor: Thing::Item(known.item),
-                expected: self.show(cx, goal.ty),
-                own: None,
-            }
-            .at(at));
-        }
-        match self.lacks_fields(&w, known) && self.missing(known, w.explicit) == behind.terms {
-            true => self.check_function_form(cx, w, known, goal),
-            false => self.check_point(cx, w, known, goal, behind.terms),
-        }
+        Some((self.m.def_id(wire), shared as usize, call))
     }
 
-    /// A point constructor, in no section, that lacks explicit arguments.
-    fn lacks_fields(&self, w: &Written, known: Known) -> bool {
-        known.dims == 0
-            && w.explicit < known.explicit
-            && !matches!(self.tree[w.e], Text::Section(..))
+    /// From this place on there is an implicit one that no look-up fills.
+    pub fn may_leave_out(&self, skeleton: u32) -> bool {
+        self.places(skeleton).flatten().any(|it| !it.instance)
     }
 
-    fn check_function_form(&mut self, cx: Cx, w: Written, known: Known, goal: Goal) -> Res<Out> {
-        let found = self.as_its_function(cx, w, known, goal);
-        found.map_err(|no| self.as_its_lambda(cx, w, known, goal, no))
-    }
-
-    /// For words: the refusal that the λ over its missing fields would get; if that λ fits, the refusal says so.
-    #[cold]
-    fn as_its_lambda(&mut self, cx: Cx, w: Written, it: Known, goal: Goal, no: Finding) -> Finding {
-        let whole = matches!(
-            no.matter,
-            Matter::TypeMismatch(TypeMismatch::OfATerm { .. })
-        );
-        if !self.wording || !whole || no.at != self.tree.at(w.e) || self.calls.cons.as_a_lambda {
-            return no;
-        }
-        // (what has been read may have told another type)
-        let (left, behind) = (
-            self.missing(it, w.explicit),
-            self.behind_binders(cx, goal.ty),
-        );
-        let own =
-            matches!(self.m.view(behind.end), View::Data(d, sort, ..) if (d, sort) == it.sort);
-        if (behind.terms, behind.dims) != (left, 0) || !own && !behind.end.stuck() {
-            return no;
-        }
-        let (trial, mark) = (self.begin_trial(), self.mark());
-        self.calls.cons.as_a_lambda = true;
-        let its = self.check_point(cx, w, it, goal, left).err();
-        self.calls.cons.as_a_lambda = false;
-        // (a signature's implicit places want binders of their own)
-        let fits = its.is_none() && self.still_waiting(mark).is_empty() && goal.ahead == 0;
-        let no = self.refusal_of(trial, its.filter(blames_the_text), no);
-        match fits {
-            true => no.aside(Aside::ItsLambdaFits(Thing::Item(it.item), left)),
-            false => no,
-        }
-    }
-
-    /// It is the function of its signature, and meets the goal as a name does. The goal binds the fields that remain, and the term is the
-    /// constructor over them.
-    fn as_its_function(&mut self, cx: Cx, w: Written, known: Known, goal: Goal) -> Res<Out> {
-        let left = self.missing(known, w.explicit);
-        let (inner, names, end) = self.past_binders(cx, goal.ty, left);
-        // (all is read at the depth of the term's body, out of the binders' reach)
-        let apart = (self.m).restate(inner.k, &Vec::from_iter(cx.depth()..inner.depth()));
-        let apart = self.with_values(inner, apart);
-        let end = self.m.former(end);
-        let shown = matches!(self.m.view(end), View::Data(d, sort, ..) if (d, sort) == known.sort);
-        // (what fills a hole may name no binder, so until then it is read as its λ)
-        let mut open = Vec::new();
-        if shown && self.sketch {
-            self.open_in_value(end, &mut open);
-        }
-        if (open.iter()).any(|&on| matches!(on, On::Blank(b) if self.role(b) == Role::Hole)) {
-            return self.check_point(cx, w, known, goal, left);
-        }
-        if shown {
-            self.in_its_blocks(inner, known, end, w.name)?;
-        }
-        let mut prefix = match shown {
-            true => self.con_outside([apart, inner], known, (end, cx.depth()), w.name)?,
-            false => self.stating(apart, known, w.name)?,
-        };
-        if let Head::Const(what, ..) = &mut prefix.head {
-            *what = Const::Short(known.con);
-        }
-        let body = (self.apply(apart, w.e, prefix, w.gives, End::Check(goal), false)?)
-            .out
-            .tm;
-        let lam = |t, &x| self.m.out().lam(x, Binder::Term, t);
-        Ok(Out::term(names.iter().rev().fold(body, lam)))
-    }
-
-    /// The constructor at the parameters of `ty`, its data type, as they are outside the binders, which begin at level `from`.
-    /// `Val::STAR` stands for a parameter that is left to be found.
-    fn con_outside(
+    /// What a use here passes without writing it. `passes`: none for a use from outside the blocks.
+    pub fn passed_silently(
         &mut self,
-        [apart, inner]: [Cx; 2],
-        known: Known,
-        (ty, from): (Val, u32),
+        cx: Cx,
+        g: Item,
+        all: (u32, u32),
+        passes: Option<Passes>,
+        at: Place,
+    ) -> Res<Silent> {
+        let shared = match passes {
+            None => (0, 0),
+            Some(_) => self.shared_here(cx, g, all),
+        };
+        let mut it = Silent {
+            shared,
+            levels: Vec::new(),
+            leading: Leading::Blocks(shared.1),
+            places: shared.1,
+        };
+        if let Some(passes) = passes.filter(|p| !p.steps.is_empty()) {
+            self.passed_by_lines(cx, g, passes, &mut it, at)?;
+        }
+        Ok(it)
+    }
+
+    /// The levels and parameters of the blocks that this place shares with the item; `all`: of the group's.
+    pub fn shared_here(&mut self, cx: Cx, g: Item, all: (u32, u32)) -> (u32, u32) {
+        match self.ambient(cx).header {
+            k @ 1.. if all != (0, 0) => {
+                let around = &self.looks.around().blocks[..k as usize - 1];
+                self.looks.row(g).shared_with(around).unwrap_or_default()
+            }
+            _ => all,
+        }
+    }
+
+    pub fn set_block_parameters(&mut self, params: Vec<Var>) {
+        self.calls.heads.blocks = params;
+    }
+
+    pub fn block_parameter(&mut self, cx: Cx, k: usize, at: Place) -> Res<(Out, Val)> {
+        if self.calls.heads.blocks.is_empty() {
+            let tree = self.tree;
+            let binders = tree[tree.blocks].iter().flat_map(|b| &tree[b.params]);
+            self.calls.heads.blocks = binders.flat_map(|b| &tree[b.vars]).copied().collect();
+        }
+        let mut named = self.named(cx, self.calls.heads.blocks[k]);
+        while let Some(Named::Subject(case)) = named {
+            named = Some(self.matches.outside(case));
+        }
+        self.as_named(cx, named, at)
+    }
+
+    /// The value of block parameter `k` where `dom` is wanted, which may decide what the blocks have left open.
+    pub fn block_parameter_at(&mut self, cx: Cx, k: usize, dom: Val, at: Place) -> Res<Val> {
+        let it = self.block_parameter(cx, k, at)?;
+        if !self.calls.heads.left_open {
+            return Ok(it.0.val);
+        }
+        Ok(self.as_block_parameter(cx, k, it, dom, at)?.val)
+    }
+
+    /// Block parameter `k`, which is `it`, at the type `dom`.
+    pub fn as_block_parameter(
+        &mut self,
+        cx: Cx,
+        k: usize,
+        it: (Out, Val),
+        dom: Val,
+        at: Place,
+    ) -> Res<Out> {
+        let met = self.guarded(cx, dom, at, |el| el.meet_or(cx, at, it, dom, of_a_term));
+        met.map_err(|no| match no.matter {
+            Matter::TypeMismatch(TypeMismatch::OfATerm { .. }) => {
+                no.aside(Aside::OfABlocksParameter(self.calls.heads.blocks[k]))
+            }
+            _ => no,
+        })
+    }
+
+    /// The first `n` block parameters, as the item takes them.
+    pub fn block_parameters_for(&mut self, cx: Cx, g: Item, n: u32, at: Place) -> Res<Vec<Val>> {
+        let mut ty = match self.calls.heads.left_open {
+            true if self.looks.row(g).kernel != Kernel::Unadmitted => {
+                let text = self.known(g, at)?.ty;
+                self.m.closed(cx.k.env.lv, text)
+            }
+            _ => Val::NONE,
+        };
+        let each = |k| {
+            let Some(pi) = ty.some().map(|ty| self.m.former(ty)) else {
+                return Ok(self.block_parameter(cx, k, at)?.0.val);
+            };
+            let dom = self.m.pi_dom(pi);
+            let x = self.block_parameter_at(cx, k, dom, at)?;
+            ty = self.m.pi_cod(pi, x);
+            Ok(x)
+        };
+        (0..n as usize).map(each).collect()
+    }
+
+    /// A written variable, with its value and type.
+    pub fn variable(&mut self, cx: Cx, x: Var, at: Place) -> Res<(Out, Val)> {
+        let mut named = self.named(cx, x);
+        while let Some(Named::Subject(case)) = named {
+            named = Some(self.subject_named(cx, case, at)?);
+        }
+        self.as_named(cx, named, at)
+    }
+
+    fn as_named(&mut self, cx: Cx, named: Option<Named>, at: Place) -> Res<(Out, Val)> {
+        match named {
+            Some(Named::Level(l)) => match self.at_level(cx, l) {
+                (Out { val: Val::DEAD, .. }, Val::STAR) => {
+                    Err(NotASignature::RecursiveFieldInAnExternalArgument.at(at))
+                }
+                found => Ok(found),
+            },
+            Some(it) if let Some([tm, ty]) = it.written(self.m, cx.k) => {
+                let val = self.m.later_in(tm.cx.env, tm.tm);
+                let (ty, tm) = (self.m.eval_in(ty.cx.env, ty.tm), self.m.weaken(tm, cx.k));
+                Ok((Out { tm, val }, ty))
+            }
+            _ => Err(NotStrictlyPositive::TypeOfAFieldMentionsTheDeclaration.at(at)),
+        }
+    }
+
+    /// The entry of this level.
+    pub fn at_level(&mut self, cx: Cx, level: u32) -> (Out, Val) {
+        let tm = self.m.out().var(cx.index(level));
+        let val = self.m.value_at(cx.k, level);
+        (Out { tm, val }, self.m.type_at(cx.k, level))
+    }
+
+    /// Takes the level arguments off the front.
+    fn written_levels(&self, args: &mut List<Arg>) -> Option<List<LevelId>> {
+        let ArgKind::Levels(levels) = self.tree[*args].first()?.kind else {
+            return None;
+        };
+        *args = args.skip(1);
+        Some(levels)
+    }
+
+    /// The levels of the item `g`, which takes `all`: the given ones, then what is written or unknown.
+    fn level_args(
+        &mut self,
+        cx: Cx,
+        (g, all, bounded): (Item, u32, bool),
+        given: &Silent,
+        written: Option<List<LevelId>>,
+        at: Place,
+    ) -> Res<LevelArgs> {
+        let takes = all - given.shared.0 - given.levels.len() as u32;
+        if let Some(written) = written.filter(|w| w.len() as u32 != takes) {
+            let (of, given) = (Thing::Item(g), written.len() as u32);
+            return Err(TypeMismatch::WrongNumberOfLevelArguments { of, takes, given }.at(at));
+        }
+        let (mut levels, mut left_out) = (Vec::new(), 0);
+        for k in 0..all {
+            let made = self.m.blanks_made();
+            let l = match (
+                k.checked_sub(given.shared.0),
+                k.checked_sub(all - takes),
+                written,
+            ) {
+                (None, ..) => self.m.level_param(k),
+                (Some(j), None, _) => given.levels[j as usize],
+                (_, Some(j), Some(w)) => self.level(cx, self.tree[w][j as usize], at)?,
+                _ => {
+                    left_out += 1;
+                    levels.push(self.m.level_nat(0));
+                    continue;
+                }
+            };
+            let new = made != self.m.blanks_made();
+            levels.push(if bounded {
+                self.joined(g, &levels, l, new)
+            } else {
+                l
+            });
+        }
+        let all = self.m.levels(&levels);
+        let derived = false;
+        Ok(LevelArgs {
+            all,
+            left_out,
+            bounded,
+            derived,
+        })
+    }
+
+    /// The level arguments where the text writes none and no line passes any.
+    pub fn levels_left_out(
+        &mut self,
+        cx: Cx,
+        g: Item,
+        all: u32,
+        shared: (u32, u32),
+        at: Place,
+    ) -> Res<LevelArgs> {
+        if all == 0 {
+            return Ok(LevelArgs::NONE);
+        }
+        let (levels, leading, places) = (Vec::new(), Leading::Blocks(shared.1), shared.1);
+        let given = Silent {
+            shared,
+            levels,
+            leading,
+            places,
+        };
+        let bounded = !self.bounds_of(g).is_empty();
+        self.level_args(cx, (g, all, bounded), &given, None, at)
+    }
+
+    /// The bounds of the level parameters that the item takes; a member's are those of its type.
+    fn bounds_of(&self, g: Item) -> &[(u32, antt_tree::ids::Level)] {
+        match self.looks.row(g).kind {
+            Kind::Con { sort: of } | Kind::Field { record: of, .. } => {
+                &self.looks.row(of).level_bounds
+            }
+            _ => &self.looks.row(g).level_bounds,
+        }
+    }
+
+    /// The bound of the parameter that comes after these arguments.
+    pub fn bound_at(&mut self, g: Item, earlier: &[Level]) -> Option<Level> {
+        let mut bounds = self.bounds_of(g).iter();
+        let (_, bound) = bounds.find(|b| b.0 as usize == earlier.len())?.clone();
+        let least = self.m.level(bound.n, Vec::new());
+        Some(bound.params.iter().fold(least, |l, &(p, by)| {
+            let raised = self.raised(earlier[p as usize], by);
+            self.m.level_max(l, raised)
+        }))
+    }
+
+    /// A parameter with a bound is passed its join with the bound. `open`: `l` is a new blank.
+    pub fn joined(&mut self, g: Item, earlier: &[Level], l: Level, open: bool) -> Level {
+        let Some(bound) = self.bound_at(g, earlier) else {
+            return l;
+        };
+        if let Some((p, _)) = self.m.terms.atom(l).filter(|it| open && it.1 == 0) {
+            self.bound_level(p, bound);
+        }
+        self.m.level_max(bound, l)
+    }
+
+    pub fn raised(&mut self, l: Level, by: u64) -> Level {
+        self.m.out().level_raised(l, by, 0)
+    }
+
+    fn global(
+        &mut self,
+        cx: Cx,
+        g: Item,
+        passes: Option<Passes>,
+        args: &mut List<Arg>,
         at: Place,
     ) -> Res<Prefix> {
-        let (mut prefix, mut all) = (self.con_at(known, ty, at), self.m.params(ty).to_vec());
-        let (lv, params) = (
-            Lenv::of(self.m.part(ty, 0)),
-            &self.m.data(known.sort.0).params,
-        );
-        // (those that a later type names, and those that are not known to be as they are shown)
-        let (mut named, mut left) = (BitSet::NONE, BitSet::NONE);
-        for (k, &dom) in params.iter().enumerate() {
-            (self.m.variables_in(dom).iter()).for_each(|x| named.add(k - 1 - x));
-        }
-        for (k, &dom) in params.iter().enumerate() {
-            let (shown, named) = (all[k], named.has(k));
-            // (it has its type only at those before it as they are shown)
-            let waits = (self.m.variables_in(dom).iter()).any(|x| left.has(k - 1 - x));
-            // (what is compared with one that is stuck on a blank would wait)
-            let outside = self.m.reach(shown, &mut self.matches.reach) <= from;
-            let head = (!named && shown.meta()).then(|| match outside {
-                true => self.m.open(shown),
-                false => self.m.former(shown),
-            });
-            let stuck = head.filter(|&it| !it.waits() && self.m.blocker(it).is_some());
-            let bare = stuck.is_none_or(|it| matches!(self.m.view(it), View::Blank(..)));
-            if !waits && bare && outside {
-                continue;
-            }
-            if waits || stuck.is_some() {
-                all[k] = Val::STAR;
-                left.add(k);
-                continue;
-            }
-            let (con, part) = (prefix.thing, Thing::Position(k as u32));
-            let dom = self.m.eval_with(Scope::empty(lv), &all[..k], dom);
-            let applied = false;
-            let origin = BlankOrigin::StatedByCon { con, part, applied };
-            all[k] = self.blank(apart, dom, at, origin, Role::Free).1.val;
-            // (what differs is told of the whole type)
-            let site = Site::new(inner, at, Late::Types);
-            let held = self.compare(site, Some(dom), all[k], shown, false)?;
-            if !matches!(held, Compared::Held) {
-                left.add(k);
-            }
-        }
-        if let Head::Const(.., leading) = &mut prefix.head {
-            *leading = Leading::Shown(self.m.mk_tuple(all));
-        }
-        Ok(prefix)
-    }
-
-    /// The first binders of the type, so many at most: where they are bound, their names, and what stands behind them.
-    fn past_binders(&mut self, mut cx: Cx, mut ty: Val, most: u32) -> (Cx, Vec<Name>, Val) {
-        let mut names = Vec::new();
-        while (names.len() as u32) < most
-            && let pi = self.m.former(ty)
-            && let View::Pi(..) = self.m.view(pi)
-        {
-            let (dom, name) = (self.m.pi_dom(pi), self.m.terms.binder(self.m.text_in(pi)));
-            let x;
-            (cx, x) = self.bind(cx, Called::Hint(name), dom);
-            // (what does not name the binder does not hold it)
-            let named = matches!(self.m.view(pi), View::Pi(_, cod) if self.m.names_inner(cod, 1));
-            ty = self.m.pi_cod(pi, if named { x } else { Val::ZERO });
-            names.push(name);
-        }
-        (cx, names, ty)
-    }
-
-    #[cold]
-    fn leaves_more_open(&mut self, cx: Cx, w: &Written, goal: Goal, binds: u32) -> Finding {
-        let (open, expected) = (w.open, self.show(cx, goal.ty));
-        let it = ExpectedFunctionType::SectionLeavesMoreOpenThanIsBound {
-            open,
-            expected,
-            binds,
+        let known = self.known(g, at)?;
+        let silent = self.passed_silently(cx, g, known.shared, passes, at)?;
+        let written = self.written_levels(args);
+        let bare = written.is_none() && silent.shared == known.shared && silent.levels.is_empty();
+        let levels = match known.bare.filter(|_| bare) {
+            Some(levels) => levels,
+            None => self.level_args(cx, (g, known.levels, known.bounded), &silent, written, at)?,
         };
-        it.at(self.tree.at(w.e))
-    }
-
-    /// Behind so many binders stands its data type, or an open type, which it says.
-    fn check_point(
-        &mut self,
-        cx: Cx,
-        w: Written,
-        known: Known,
-        goal: Goal,
-        binders: u32,
-    ) -> Res<Out> {
-        let (fits, at) = (
-            self.fits_the_binders(cx, &w, known, goal, binders),
-            self.tree.at(w.e),
-        );
-        if w.open > binders {
-            return Err(self.leaves_more_open(cx, &w, goal, binders));
+        if bare && known.bare.is_none() {
+            self.calls.heads.known.get_mut(&g).expect("known").bare = Some(levels);
         }
-        self.under_binders(cx, w, goal, binders, &mut |el, inner, gives, rest| {
-            let mut ty = el.m.former(rest.ty);
-            if let (true, (d, sort)) = (ty.stuck(), known.sort) {
-                let indices = &el.m.data(d).sorts[sort as usize].indices;
-                let from = el.m.blocker(ty).map(blank);
-                let (lv, args) = el.stated_anew(inner, known, (indices, from), at)?;
-                let own = el.m.data_value(d, sort, lv, &args);
-                el.builds((inner, at), known, (cx, goal.ty), [ty, own])?;
-                ty = own;
-            }
-            el.in_its_blocks(inner, known, ty, w.name)?;
-            let prefix = el.con_at(known, ty, w.name);
-            // what is written is told before the count
-            if let Err(no) = &fits {
-                el.apply(inner, w.e, prefix, gives, End::Keep, false)?;
-                return Err(no.clone());
-            }
-            let end = End::Check(rest);
-            Ok(el.apply(inner, w.e, prefix, gives, end, rest.want)?.out)
-        })
-    }
-
-    /// The constructor at the levels and parameters of `ty`, its data type.
-    fn con_at(&mut self, known: Known, ty: Val, at: Place) -> Prefix {
-        let all = self.m.levels_at(ty);
-        let levels = LevelArgs {
-            all,
-            ..LevelArgs::NONE
-        };
-        known.prefix(levels, Leading::ParamsOf(ty), at)
-    }
-
-    /// The constructor at levels and parameters that are to be found, but for those of the blocks around.
-    fn stating(&mut self, cx: Cx, known: Known, at: Place) -> Res<Prefix> {
-        let shared = self.shared_here(cx, known.item, known.shared);
-        self.lifts.stating_in = Some(cx);
-        let levels = self.levels_left_out(cx, known.item, known.levels, shared, at)?;
-        Ok(known.prefix(levels, Leading::Stated(shared.1, known.params), at))
-    }
-
-    /// How many levels and parameters a constructor's type has from the blocks around.
-    pub fn of_its_blocks(&self, con: Thing) -> (u32, u32) {
-        let Thing::Item(g) = con else {
-            return (0, 0);
-        };
-        let Kind::Con { sort } = self.looks.row(g).kind else {
-            return (0, 0);
-        };
-        let shared = self
-            .looks
-            .row(sort)
-            .shared_with(&self.looks.around().blocks);
-        shared.unwrap_or_default()
-    }
-
-    /// How many fields there are from the first on that lacks a written argument.
-    fn missing(&mut self, known: Known, written: u32) -> u32 {
-        let implicit = self.places(known.skeleton).map(|it| it.is_some());
-        let all = implicit
-            .chain(std::iter::repeat(false))
-            .take(known.fields as usize);
-        let explicit = all.enumerate().filter(|it| !it.1).nth(written as usize);
-        explicit.map_or(0, |it| known.fields - it.0 as u32)
-    }
-
-    /// The written arguments and so many binders fill the fields.
-    fn fits_the_binders(
-        &mut self,
-        cx: Cx,
-        w: &Written,
-        known: Known,
-        goal: Goal,
-        binders: u32,
-    ) -> Res {
-        let (at, written) = (self.tree.at(w.e), w.explicit + w.open);
-        let constructor = Thing::Item(known.item);
-        if written > known.explicit {
-            let explicit = |a: &Arg| match a.kind {
-                ArgKind::Explicit(e) => Some(self.tree.at(e)),
-                _ => None,
+        let mut head = Head::Const(known.what, known.ty, levels, silent.leading);
+        if let Some(call) = (known.twin).filter(|_| silent.shared == known.shared) {
+            let (f, kept) = antt_values::data::spine(self.m.terms, call);
+            let (twin, mut values) = (self.m.terms.def(f).expect("a twin").0, Vec::new());
+            let met = match self.calls.heads.left_open {
+                true => self.block_parameters_for(cx, g, known.shared.1, at)?,
+                false => Vec::new(),
             };
-            let first = self.tree[w.gives.text]
-                .iter()
-                .filter_map(explicit)
-                .nth(known.explicit as usize);
-            return Err(TypeMismatch::TooManyArgumentsForThisConstructor {
-                constructor,
-                call: at,
+            for x in kept {
+                let k = known.shared.1 - 1 - self.m.terms.var(x).expect("a parameter");
+                values.push(match met.get(k as usize) {
+                    Some(&it) => it,
+                    None => self.block_parameter(cx, k as usize, at)?.0.val,
+                });
             }
-            .at(first.unwrap_or(at)));
+            let (ty, kept) = (self.m.type_text(twin), self.m.mk_tuple(values));
+            head = Head::Const(Const::Def(twin), ty, levels, Leading::Passed(kept));
         }
-        let takes = w.open + self.missing(known, written);
-        if takes == binders {
-            return Ok(());
-        }
-        let expected = self.show(cx, goal.ty);
-        Err(match takes > binders {
-            true => TypeMismatch::ConstructorGivenTooFewArguments {
-                constructor,
-                expected,
-            },
-            false => TypeMismatch::ConstructorDoesNotFitTheBinders {
-                constructor,
-                expected,
-            },
-        }
-        .at(at))
-    }
-
-    /// Under so many binders of the goal, whose variables fill the open places and follow the written arguments.
-    fn under_binders(
-        &mut self,
-        cx: Cx,
-        w: Written,
-        goal: Goal,
-        binders: u32,
-        rest: &mut dyn FnMut(&mut Self, Cx, Gives, Goal) -> Res<Out>,
-    ) -> Res<Out> {
-        if binders == 0 {
-            return rest(self, cx, w.gives, goal);
-        }
-        let ((mut inner, names, ty), at) =
-            (self.past_binders(cx, goal.ty, binders), self.tree.at(w.e));
-        if w.open == binders {
-            inner = self.has_open_places(inner, binders);
-        }
-        let bound = Vec::from_iter((cx.depth()..inner.depth()).map(|l| self.at_level(inner, l)));
-        let mut bound = bound.into_iter();
-        let mut more = Vec::from(w.gives.more);
-        for (give, _) in &mut more {
-            if let Give::Have(x, _) = give {
-                x.tm = self.weaken(x.tm, cx, inner);
-            }
-        }
-        if let (Text::Section(_, places), true) = (self.tree[w.e], more.is_empty()) {
-            more.extend(self.tree[places].iter().map(|place| {
-                match place {
-                    Some(e) => (Give::Text(*e), at),
-                    None => bound
-                        .next()
-                        .map(|(x, a)| (Give::Have(x, a), at))
-                        .expect("a binder"),
-                }
-            }));
-        }
-        more.extend(bound.map(|(x, a)| (Give::Have(x, a), at)));
-        let gives = Gives {
-            more: &more,
-            ..w.gives
-        };
-        let body = rest(self, inner, gives, Goal::part(ty))?.tm;
-        let lam = |t, &x| self.m.out().lam(x, Binder::Term, t);
-        Ok(Out::term(names.iter().rev().fold(body, lam)))
-    }
-
-    /// Of a path constructor of one dimension: over the parameters and the fields, to the type of the path that it is.
-    fn line_type(&mut self, known: Known) -> Tm {
-        let (.., own, info) = self.m.con_of(known.con);
-        let target = info.path.as_ref().expect("a path constructor").target;
-        let (end, i) = (
-            Node::Ext(1, target, &own.boundary),
-            &own.names[own.fields.len()..],
-        );
-        let end = self.m.out().named(end, i);
-        over_fields(self.m, known.con, end)
-    }
-
-    fn check_path_con(
-        &mut self,
-        cx: Cx,
-        w: Written,
-        known: Known,
-        goal: Goal,
-        behind: Behind,
-    ) -> Res<Out> {
-        let at = self.tree.at(w.e);
-        let bare = behind.terms + behind.dims == 0;
-        let short = known.dims == 1 && behind.dims > 0 && w.explicit + w.open <= known.explicit;
-        let dims = cx.depth() + behind.terms..cx.depth() + behind.terms + behind.dims;
-        // the data type as it is outside the binders, if it names none of them
-        let outside = |el: &mut Self| {
-            let (src, stamp) = (dims.end, el.m.stamp());
-            let t =
-                el.m.read(
-                    &Ren {
-                        src,
-                        stamp,
-                        ..Ren::own(cx.k)
-                    },
-                    behind.end,
-                )
-                .ok()?;
-            let ty = el.eval(cx, t);
-            Some(el.m.former(ty))
-        };
-        let free = |i| behind.end.flags() & atom_bit(i) == 0;
-        // its parameters name no dimension that it takes, so a corner of the cube tells them
-        let at_a_corner = |el: &mut Self, r| {
-            let mut ty = behind.cube;
-            loop {
-                ty = match el.m.view(ty) {
-                    View::Ext(n, ..) => {
-                        let corner = el.m.mk_tuple(vec![r; n as usize]);
-                        el.m.family(ty, el.m.parts(corner))
-                    }
-                    View::Pi(a, _) if matches!(el.m.node(a), Node::Interval) => el.m.pi_cod(ty, r),
-                    _ => break,
-                };
-                ty = el.m.former(ty);
-            }
-            let ty = el.read_anew(cx, ty);
-            let ty = el.m.former(ty);
-            let data = matches!(el.m.view(ty), View::Data(d, sort, ..) if (d, sort) == known.sort);
-            (data && el.m.open_in(ty) == Open::Nothing).then_some(ty)
-        };
-        let mut args = self.tree[w.gives.text].iter();
-        let chooses = args.any(|a| matches!(a.kind, ArgKind::Explicit(e) if self.may_choose(e)));
-        let apart = match behind.terms {
-            0 if chooses && !dims.clone().all(free) => {
-                at_a_corner(self, Val::ZERO).or_else(|| at_a_corner(self, Val::ONE))
-            }
-            _ if behind.end.stuck() || !dims.clone().all(free) => None,
-            0 => Some(behind.end),
-            _ if w.open == 0 => outside(self),
-            _ => None,
-        };
-        let binders = w.open.min(behind.terms);
-        if w.open > binders {
-            return Err(self.leaves_more_open(cx, &w, goal, binders));
-        }
-        let mut after = None;
-        let found = self.under_binders(cx, w, goal, binders, &mut |el, cx, gives, goal| {
-            let prefix = match apart {
-                Some(ty) => {
-                    el.in_its_blocks(cx, known, ty, w.name)?;
-                    el.con_at(known, ty, w.name)
-                }
-                None => el.stating(cx, known, w.name)?,
-            };
-            let end = if bare { End::Synth } else { End::More };
-            let written = el.apply(cx, w.e, prefix, gives, end, true)?;
-            after = (binders == 0).then_some(written.out.val);
-            el.expanded(cx, cx, w.e, known, written, goal)
-        })?;
-        if short && !self.has_its_faces(known, behind.cube) {
-            let part = after.map(|it| self.m.force(it));
-            let own = match part
-                .filter(|&it| self.m.kind_of(it) == Some(antt_values::Kind::PathConPart))
-            {
-                Some(part) => {
-                    let (line, given) = (self.line_type(known), self.m.parts(part));
-                    let whole = self.m.closed(Lenv::of(given.get(0)), line);
-                    self.m.along(whole, given.from(1), false)
-                }
-                None => match self.function_form(cx, known, w.name)?.head {
-                    Head::Term(_, whole) => whole,
-                    _ => unreachable!(),
-                },
-            };
-            return Err(of_a_term(self.show(cx, goal.ty), self.show(cx, own), None).at(at));
-        }
-        Ok(found)
-    }
-
-    /// The type is a cube of one dimension with a face at just those ends at which the constructor has one, and none between.
-    fn has_its_faces(&mut self, known: Known, cube: Val) -> bool {
-        let View::Ext(1, _, theirs) = self.m.view(cube) else {
-            return false;
-        };
-        let (own, at) = (
-            &self.m.con_of(known.con).2.boundary,
-            Scope::empty(Lenv::NONE),
-        );
-        let [own, theirs] = [&own[..], theirs].map(|faces| {
-            [Val::ZERO, Val::ONE, Val::dim(0)].map(|r| {
-                faces
-                    .iter()
-                    .any(|f| self.m.eval_with(at, &[r], f[0]) == Val::TOP)
-            })
-        });
-        own == theirs
-    }
-
-    /// A path constructor at what is written in `outer`, applied to the binders and dimensions of the goal.
-    fn expanded(
-        &mut self,
-        outer: Cx,
-        cx: Cx,
-        e: TmId,
-        known: Known,
-        it: Applied,
-        goal: Goal,
-    ) -> Res<Out> {
-        self.m.meter.probe();
-        let (ty, at) = (self.m.former(goal.ty), self.tree.at(e));
-        match self.m.view(ty) {
-            View::Pi(..) => {
-                let (dom, name) = (self.m.pi_dom(ty), self.m.terms.binder(self.m.text_in(ty)));
-                let (inner, x) = self.bind(cx, Called::Hint(name), dom);
-                let cod = Goal::part(self.m.pi_cod(ty, x));
-                let body = self.expanded(outer, inner, e, known, it, cod)?.tm;
-                let binder = if dom == Val::INTERVAL {
-                    Binder::Dim
-                } else {
-                    Binder::Term
-                };
-                Ok(Out::term(self.m.out().lam(name, binder, body)))
-            }
-            View::Ext(n, ..) => {
-                let own = self.m.terms.dimensions(self.m.text_in(ty));
-                let name = |k| Called::Hint(own.get(k).copied().unwrap_or(Name(0)));
-                let names = Vec::from_iter((0..n as usize).map(name));
-                let (goal, what) = (
-                    Goal { ty, ..goal },
-                    (Meets::PathConstructorExpanded, at, outer.depth()),
-                );
-                self.of_cube(cx, goal, &names, what, &mut |el, inner, goal| {
-                    el.expanded(outer, inner, e, known, it, goal)
-                })
-            }
-            _ => {
-                let tm = self.weaken(it.out.tm, outer, cx);
-                let (mut out, mut found) = (Out { tm, ..it.out }, it.ty);
-                for level in outer.depth()..cx.depth() {
-                    let pi = self.m.former(found);
-                    if !matches!(self.m.view(pi), View::Pi(..)) {
-                        return Err(TypeMismatch::ExpectedTypeBindsMoreThanTheConstructorTakes {
-                            constructor: Thing::Item(known.item),
-                            has: self.show(cx, found),
-                            remaining: cx.depth() - level,
-                            reaching: self.show(cx, ty),
-                        }
-                        .at(at));
-                    }
-                    let (x, a) = self.at_level(cx, level);
-                    let prefix = Prefix {
-                        head: Head::Term(out, pi),
-                        skeleton: 0,
-                        thing: Thing::Item(known.item),
-                        at,
-                    };
-                    let (text, more) = (List::EMPTY, &[(Give::Have(x, a), at)][..]);
-                    let next = self.apply(cx, e, prefix, Gives { text, more }, End::Keep, true);
-                    let next = next.map_err(|no| match no.matter {
-                        Matter::TypeMismatch(TypeMismatch::ConstructorUsedAsAFunction {
-                            constructor,
-                            wants,
-                            binds,
-                            ..
-                        }) => TypeMismatch::ConstructorUsedAsAFunction {
-                            constructor,
-                            field: level - outer.depth(),
-                            wants,
-                            binds,
-                        }
-                        .at(at),
-                        _ => no,
-                    })?;
-                    (out, found) = (next.out, next.ty);
-                }
-                let late = Late::Types;
-                self.same(
-                    Site::new(cx, at, late),
-                    None,
-                    [found, ty],
-                    true,
-                    |el, reason| {
-                        let (expected, actual) = (el.show(cx, ty), el.show(cx, found));
-                        match reason.as_deref() {
-                            Some(Solvers::OutOfScope { .. }) => TypeMismatch::OfATerm {
-                                expected,
-                                actual,
-                                reason,
-                            },
-                            _ => TypeMismatch::OfAPathConstructorApplication {
-                                expected,
-                                actual,
-                                reason,
-                            },
-                        }
-                        .at(at)
-                    },
-                )?;
-                Ok(out)
-            }
-        }
-    }
-
-    /// A constructor against a type that is still open (s4 §4.5).
-    fn con_at_an_open_type(
-        &mut self,
-        cx: Cx,
-        w: Written,
-        goal: Goal,
-        behind: Behind,
-        b: BlankId,
-    ) -> Res<Out> {
-        self.m.meter.probe();
-        let (at, direct) = (self.tree.at(w.e), behind.terms + behind.dims == 0);
-        // (behind binders, the type may yet choose one of several that is admitted)
-        let only = match direct || w.cons.len() == 1 {
-            true => self.only_con(&w)?,
-            false => None,
-        };
-        let mut short = None;
-        if let Some(known) = only {
-            let (written, point) = (w.explicit + w.open, known.dims == 0);
-            let fits = w.explicit + behind.terms == known.explicit + known.dims
-                && (direct || point && w.open + self.missing(known, written) == behind.terms);
-            // (it has one type if it leaves nothing out beneath a binder, as no path constructor does but in a section)
-            let one = known.levels + known.params == 0
-                && (known.explicit == known.fields || !point && w.open == 0);
-            let takes = w.open + self.missing(known, written) + known.dims;
-            let whole =
-                behind.dims > 0 || behind.terms + written.saturating_sub(known.explicit) >= takes;
-            if point && behind.dims > 0 {
-                let (d, sort) = known.sort;
-                let indices = &self.m.data(d).sorts[sort as usize].indices;
-                let (lv, args) = self.stated_anew(cx, known, (indices, Some(blank(b))), at)?;
-                let own = self.m.data_value(d, sort, lv, &args);
-                let own = Some(self.show(cx, own));
-                let expected = self.show(cx, goal.ty);
-                let (constructor, binders) = (Thing::Item(known.item), behind.terms + behind.dims);
-                return Err(match fits || known.plain {
-                    true => TypeMismatch::PointConstructorAtAPath {
-                        constructor,
-                        expected,
-                        own,
-                    },
-                    false => {
-                        TypeMismatch::PointConstructorAtATypeEndingInAPath { expected, binders }
-                    }
-                }
-                .at(at));
-            }
-            let lacks = self.lacks_fields(&w, known);
-            if lacks && behind.terms == takes {
-                return self.check_function_form(cx, w, known, goal);
-            }
-            let all = !point && w.open == 0 && written >= known.explicit + known.dims;
-            let refines = fits && point && !known.plain && self.role(b) != Role::Hole;
-            if refines || !direct && (fits || all || known.plain && (whole || known.dims > 1)) {
-                return match point {
-                    true => self.check_point(cx, w, known, goal, behind.terms),
-                    false => self.check_path_con(cx, w, known, goal, behind),
-                };
-            } else if direct && fits {
-                let it = self.synth_written(cx, w, goal.want)?;
-                if known.plain {
-                    return self.meet(cx, w.e, it.out, it.ty, goal);
-                }
-                self.builds((cx, at), known, (cx, goal.ty), [goal.ty, it.ty])?;
-                return Ok(it.out);
-            }
-            let prefix = !self.tree.marks(w.e).has(Marks::OPERATOR);
-            let states = match point {
-                true => prefix || w.explicit < known.explicit,
-                false => direct && (known.plain && known.dims == 1 && prefix || w.open > 0),
-            };
-            if states && one || lacks && behind.terms < takes {
-                let it = self.synth_written(cx, w, goal.want)?;
-                return self.meet(cx, w.e, self.as_checked(w.e, it.out), it.ty, goal);
-            }
-            if states && point && takes <= behind.terms {
-                return self.check_point(cx, w, known, goal, behind.terms);
-            }
-            if states && point && self.is_a_function(cx, goal.ty, takes, at)? {
-                return self.check_point(cx, w, known, goal, takes);
-            }
-            short = (states && point).then_some((known, takes));
-        }
-        let (more, text) = (w.gives.more.to_vec(), w.gives.text);
-        let w = Written {
-            gives: Gives { text, more: &[] },
-            ..w
-        };
-        let go = move |el: &mut El<'_, '_>, when| {
-            let w = Written {
-                gives: Gives { text, more: &more },
-                ..w
-            };
-            let (expected, undetermined) = (|el: &mut El| el.show(cx, goal.ty), blank(b));
-            match when {
-                When::Ready => el.check_written(cx, w, goal),
-                When::Last
-                    if let Some((known, takes)) = short
-                        && el.is_a_function(cx, goal.ty, takes, at)? =>
-                {
-                    el.check_point(cx, w, known, goal, takes)
-                }
-                When::Last if only.is_none() && direct => {
-                    let (call, expected) = (at, expected(el));
-                    let it = CannotInfer::SharedConstructorAtAnOpenType {
-                        call,
-                        expected,
-                        undetermined,
-                    };
-                    Err(it.at(w.name))
-                }
-                When::Last => {
-                    let expected = expected(el);
-                    Err(CannotInfer::ConstructorAtAnOpenType {
-                        expected,
-                        undetermined,
-                    }
-                    .at(at))
-                }
-            }
-        };
-        let speaks = match self.role(b) {
-            Role::Hole if only.is_some() => Speaks::Never,
-            _ => Speaks::Refuses,
-        };
-        self.wait(cx, goal.ty, at, Until::Head(behind.end), speaks, go)
-    }
-
-    /// The type of what takes so many arguments: the blank behind its binders is a function type over new blanks. `false`: it is no bare blank.
-    pub fn is_a_function(&mut self, mut cx: Cx, ty: Val, takes: u32, at: Place) -> Res<bool> {
-        let (mut end, depth) = (self.m.former(ty), cx.depth());
-        while let View::Pi(..) = self.m.view(end) {
-            let (dom, x);
-            dom = self.m.pi_dom(end);
-            (cx, x) = self.bind(cx, Called::Hint(Name(0)), dom);
-            let cod = self.m.pi_cod(end, x);
-            end = self.m.former(cod);
-        }
-        if cx.depth() >= depth + takes || !self.is_an_applied_blank(end) {
-            return Ok(false);
-        }
-        let what = BlankOrigin::TypeOfBinder {
-            binder: Thing::None,
-        };
-        let (mut inner, mut doms, made) = (cx, Vec::new(), self.m.blanks_made()[0]);
-        for _ in cx.depth()..depth + takes {
-            let dom = self.type_blank(inner, at, what, Role::Free).1;
-            inner = self.bind(inner, Called::Hint(Name(0)), dom.val).0;
-            doms.push(dom.tm);
-        }
-        let cod = self.type_blank(inner, at, what, Role::Free).1.tm;
-        for b in made..self.m.blanks_made()[0] {
-            self.left_unsaid(cx, On::Blank(BlankId(b)), (Thing::None, at));
-        }
-        let pi = self.m.out().pis(&doms, cod);
-        let pi = self.eval(cx, pi);
-        let held = self.same(
-            Site::new(cx, at, Late::Types),
-            None,
-            [end, pi],
-            false,
-            |el, why| of_a_term(el.show(cx, end), el.show(cx, pi), why).at(at),
-        )?;
-        Ok(held)
-    }
-
-    /// Blanks for the levels and parameters of the type that a constructor states, and for `more`.
-    fn stated_anew(
-        &mut self,
-        cx: Cx,
-        known: Known,
-        (more, from): (&[Tm], Option<Blank>),
-        at: Place,
-    ) -> Res<(Lenv, Vec<Val>)> {
-        let before = self.m.blanks_made()[1];
-        let prefix = self.stating(cx, known, at)?;
-        let Head::Const(_, ty, levels, Leading::Stated(shared, _)) = prefix.head else {
-            unreachable!()
-        };
-        let scope = Scope::empty(Lenv::new(levels.all, cx.k.held()));
-        let mut c = self.call(&prefix, ty, levels, scope, None);
-        self.make_all_levels(&mut c);
-        let made = before..self.m.blanks_made()[1];
-        (self.told.refined_levels).extend(made.filter_map(|k| Some((k, from?))));
-        let (lv, mut all) = (self.instance(&mut c), Vec::new());
-        for &dom in self.m.data(known.sort.0).params.iter().chain(more) {
-            let (con, k) = (prefix.thing, all.len() as u32);
-            let dom = self.m.eval_with(Scope::empty(lv), &all, dom);
-            all.push(if k < shared {
-                self.block_parameter_at(cx, k as usize, dom, at)?
-            } else {
-                let part = Thing::Position(k);
-                let origin = match from {
-                    Some(from) => BlankOrigin::Refined { from, part },
-                    None => BlankOrigin::StatedByCon {
-                        con,
-                        part,
-                        applied: false,
-                    },
-                };
-                let (b, out) = self.blank(cx, dom, at, origin, Role::Free);
-                if k < self.of_its_blocks(con).1 {
-                    self.left_unsaid(cx, On::Blank(b), (con, at));
-                }
-                out.val
-            });
-        }
-        Ok((lv, all))
-    }
-
-    /// The open type is the data type that the constructor builds.
-    fn builds(
-        &mut self,
-        (cx, at): (Cx, Place),
-        known: Known,
-        whole: (Cx, Val),
-        both: [Val; 2],
-    ) -> Res {
-        let refuse = |el: &mut Self, reason| {
-            let (expected, actual) = (el.show(whole.0, whole.1), el.show(cx, both[1]));
-            match known.plain {
-                true => TypeMismatch::PlainConstructorBuildsAnotherType {
-                    expected,
-                    actual,
-                    reason,
-                },
-                false => TypeMismatch::ConstructorBuildsAnotherType {
-                    constructor: Thing::Item(known.item),
-                    builds: actual,
-                    expected,
-                    reason,
-                },
-            }
-            .at(at)
-        };
-        let late = Late::Types;
-        // (its term has no parameters, so the kernel does not compare them)
-        self.same(Site::new(cx, at, late), None, both, false, refuse)
-            .map(drop)
-    }
-
-    /// A constructor with no type to go by (s4 §4.5). `keeps`: short of arguments, it keeps the implicit places that are next.
-    pub fn synth_con(
-        &mut self,
-        cx: Cx,
-        e: TmId,
-        h: TmId,
-        gives: Gives,
-        (keeps, want): (bool, bool),
-    ) -> Res<Applied> {
-        let w = self.written_con(e, h, gives, 0)?;
-        self.synth_to(cx, w, if keeps { End::Keep } else { End::Synth }, want)
-    }
-
-    fn synth_written(&mut self, cx: Cx, w: Written, want: bool) -> Res<Applied> {
-        self.synth_to(cx, w, End::Synth, want)
-    }
-
-    /// `end`: of its function form.
-    fn synth_to(&mut self, cx: Cx, w: Written, end: End, want: bool) -> Res<Applied> {
-        let at = self.tree.at(w.e);
-        if w.open > 0 {
-            let ((out, ty), skeleton) = (self.synth_section(cx, w.e)?, 0);
-            return Ok(Applied { out, ty, skeleton });
-        }
-        let Some(known) = self.only_con(&w)? else {
-            return Err(CannotInfer::ConstructorNeedsItsType { call: at }.at(w.name));
-        };
-        if w.explicit > known.explicit && known.dims == 0 {
-            return Err(TypeMismatch::TooManyArgumentsForAConstructor.at(at));
-        }
-        let (prefix, end) = if w.explicit >= known.explicit + known.dims {
-            (self.stating(cx, known, w.name)?, End::Synth)
-        } else if known.dims == 0 || known.dims == 1 && !self.tree.marks(w.e).has(Marks::OPERATOR) {
-            (self.function_form(cx, known, w.name)?, end)
-        } else {
-            return Err(CannotInfer::PathConstructorShortOfItsDimensions.at(at));
-        };
-        self.hover_head(cx, w.e, prefix);
-        self.apply(cx, w.e, prefix, w.gives, end, want)
-    }
-
-    /// The term of `e` for a place that has a type: a constructor's name states none there.
-    pub fn as_checked(&self, e: TmId, out: Out) -> Out {
-        match (self.tree[e], self.m.node(out.tm)) {
-            (Text::Con(_), Node::The(_, tm)) => Out { tm, ..out },
-            _ => out,
-        }
-    }
-
-    /// The function of all its fields, with its type stated.
-    fn function_form(&mut self, cx: Cx, known: Known, at: Place) -> Res<Prefix> {
-        let (lv, params) = self.stated_anew(cx, known, (&[], None), at)?;
-        let whole = if known.dims == 0 {
-            known.ty
-        } else {
-            self.line_type(known)
-        };
-        let past = |t, _| match self.m.node(t) {
-            Node::Pi(_, cod) => cod,
-            _ => unreachable!(),
-        };
-        let text = (0..known.params).fold(whole, past);
-        let ty = self.m.eval_with(Scope::empty(lv), &params, text);
-        let (depth, names) = (known.fields + known.dims, &self.m.con_of(known.con).2.names);
-        let vars = Vec::from_iter((0..depth).rev().map(|x| self.m.out().var(x)));
-        let body = if known.dims == 0 {
-            self.mk(Node::Con(known.con, &vars))
-        } else {
-            let f = self.m.reference(Node::PathCon(known.con, lv.levels()));
-            let param = |&p: &Val| {
-                let (t, here) = (self.quote(cx, p), cx.depth());
-                let moved = self.m.moved_by(t, [here, here + depth, here], &|_, _| None);
-                moved.expect("every level stays")
-            };
-            let args = [Vec::from_iter(params.iter().map(param)), vars].concat();
-            let body = self.m.out().app(f, &args);
-            (self.m.out()).named(Node::ExtLam(body), &names[known.fields as usize..])
-        };
-        let stated = self.quote(cx, ty);
-        let lam = |t, &x| self.m.out().lam(x, Binder::Term, t);
-        let tm = names[..known.fields as usize].iter().rev().fold(body, lam);
-        let tm = self.mk(Node::The(stated, tm));
         Ok(Prefix {
-            head: Head::Term(Out::term(tm), ty),
-            skeleton: known.skeleton,
-            thing: Thing::Item(known.item),
+            head,
+            skeleton: self.past(known.skeleton, silent.places),
+            thing: Thing::Item(g),
             at,
         })
     }
 
-    /// A section of the constructor `h` against a type (s4 §4.5).
-    pub fn check_con_section(&mut self, cx: Cx, e: TmId, h: TmId, goal: Goal) -> Res<Out> {
-        let Text::Section(_, places) = self.tree[e] else {
-            unreachable!()
-        };
-        let open = self.tree[places].iter().filter(|it| it.is_none()).count() as u32;
-        let (text, more) = (List::EMPTY, &[][..]);
-        let mut w = self.written_con(e, h, Gives { text, more }, open)?;
-        w.explicit = places.len() as u32 - open;
-        self.check_written(cx, w, goal)
+    /// The parameters of the blocks that a use of the name passes, if it has a twin here.
+    pub fn kept_by_its_twin(&mut self, g: Item) -> Option<Vec<usize>> {
+        let known = *self.calls.heads.known.get(&g)?;
+        let kept = antt_values::data::spine(self.m.terms, known.twin?).1;
+        let place = |x| Some((known.shared.1 - 1 - self.m.terms.var(x)?) as usize);
+        kept.into_iter().map(place).collect()
     }
 
-    /// The head over which a section of the constructor `h` states its type.
-    pub fn con_function(&mut self, cx: Cx, e: TmId, h: TmId) -> Res<Prefix> {
-        let (text, more) = (List::EMPTY, &[][..]);
-        let w = self.written_con(e, h, Gives { text, more }, 0)?;
-        if let [g] = self.tree[w.cons]
-            && let (None, Kind::Con { sort }) = (self.known_con(g), self.looks.row(g).kind)
-        {
-            let item = Thing::Item(sort);
-            return Err(DependsOnUnadmitted::NotAdmitted { item }.at(self.tree.at(e)));
-        }
-        match self.only_con(&w)? {
-            Some(known) if known.dims == 0 => self.function_form(cx, known, w.name),
-            _ => Err(CannotInfer::SectionOfAConstructorStatesNoType.at(self.tree.at(e))),
-        }
-    }
-
-    #[cold]
-    pub fn lands_elsewhere(
+    fn derived(
         &mut self,
-        (cx, at): (Cx, Place),
-        constructor: Thing,
-        [target, expected]: [Val; 2],
-        reason: antt_tree::finding::Why,
-    ) -> Finding {
-        TypeMismatch::IndexOfAConstructor {
-            constructor,
-            target: self.show(cx, target),
-            expected: self.show(cx, expected),
-            reason,
+        cx: Cx,
+        (g, which): (Item, Derived),
+        passes: Option<Passes>,
+        args: &mut List<Arg>,
+        at: Place,
+    ) -> Res<Prefix> {
+        let (row, sort) = (self.looks.row(g), Thing::Item(g));
+        let Kernel::Sort(kernel) = row.kernel else {
+            return Err(
+                DependsOnUnadmitted::DerivedDefinitionsOfWhatWasNotAdmitted { sort }.at(at),
+            );
+        };
+        let Some(all) = self.looks.derived(kernel) else {
+            let data = self.m.data_id(kernel.data);
+            return Err(match self.m.data(data).cons.iter().any(|c| c.dims > 0) {
+                true => NotYetSupported::NothingIsDerivedForTheSort { sort }.at(at),
+                false => DependsOnUnadmitted::DerivedDefinitionsWereRefused { sort }.at(at),
+            });
+        };
+        let con = |c| match self.looks.row(c).kernel {
+            Kernel::Con(c) => Some(c.con),
+            _ => None,
+        };
+        let found = match which {
+            Derived::NoConfusion => all.no_confusion,
+            Derived::NoConfusionFn => all.no_confusion_fn,
+            Derived::Diag => all.diag,
+            Derived::BelowTy => all.below_ty,
+            Derived::Below => all.below,
+            Derived::RecBelow => all.rec,
+            Derived::IsSet => all.is_set,
+            Derived::Discrete => all.discrete,
+            Derived::Ap(c) => all.ap.iter().find(|it| Some(it.0) == con(c)).map(|it| it.1),
+            Derived::Tail(c, d) => {
+                let tails = all.tails.iter().find(|it| Some(it.0) == con(c));
+                tails.and_then(|it| Some(it.1.iter().find(|t| t.0 == d)?.1))
+            }
+        };
+        let Some(d) = found else {
+            return Err(match which {
+                _ if all.rec.is_none() => {
+                    NotYetSupported::NothingIsDerivedForTheSort { sort }.at(at)
+                }
+                Derived::Discrete if all.is_set.is_some() => {
+                    Unsupported::NoDecisionOverAFunctionField { sort }.at(at)
+                }
+                Derived::Tail(c, position) if all.diag.is_some() => {
+                    let constructor = Thing::Item(c);
+                    Scope::NoTailHelperAtThePosition {
+                        constructor,
+                        position,
+                    }
+                    .at(at)
+                }
+                _ => NotYetSupported::NoConfusionNotDerivedForAnIndexedFamily { sort }.at(at),
+            });
+        };
+        let (d, known) = (self.m.def_id(d), self.known(g, at)?);
+        let silent = self.passed_silently(cx, g, known.shared, passes, at)?;
+        let (ty, all) = (self.m.type_text(d), self.m.levels_of(d));
+        let written = self.written_levels(args);
+        let mut levels = self.level_args(cx, (g, all, known.bounded), &silent, written, at)?;
+        levels.derived = true;
+        let data = self.m.data_id(kernel.data);
+        let own = self.m.data(data).params.len();
+        let places = Vec::from_iter(
+            self.places(known.skeleton)
+                .take(own)
+                .skip(silent.places as usize),
+        );
+        Ok(Prefix {
+            head: Head::Const(Const::Def(d), ty, levels, silent.leading),
+            skeleton: self.skeleton(&places),
+            thing: sort,
+            at,
+        })
+    }
+
+    /// The function that is being compiled, as the variable that stands for it.
+    pub fn compiled_head(
+        &mut self,
+        cx: Cx,
+        h: TmId,
+        d: DeclId,
+        args: &mut List<Arg>,
+    ) -> Option<Prefix> {
+        let level = self.being_compiled(cx, d)?;
+        self.written_levels(args);
+        let (out, ty) = self.at_level(cx, level);
+        Some(Prefix {
+            head: Head::Term(out, ty),
+            skeleton: self.skeleton_of(d),
+            thing: Thing::Decl(d),
+            at: self.tree.at(h),
+        })
+    }
+
+    /// The head `h`, which is no constructor, with the level arguments taken off `args`. `want`: its value.
+    pub fn head(&mut self, cx: Cx, h: TmId, args: &mut List<Arg>, want: bool) -> Res<Prefix> {
+        let at = self.tree.at(h);
+        let (out, ty, skeleton, thing, after) = match self.tree[h] {
+            Text::Global(g, passes) => return self.global(cx, g, Some(passes), args, at),
+            Text::FromOutside(g) => return self.global(cx, g, None, args, at),
+            Text::Derived {
+                sort,
+                which,
+                from_outside,
+                passes,
+            } => {
+                let passes = (!from_outside).then_some(passes);
+                return self.derived(cx, (sort, which), passes, args, at);
+            }
+            Text::Sibling(d) => {
+                let member = Thing::Decl(d);
+                return Err(Unsupported::RefersToItsOwnDeclarationGroup { member }.at(at));
+            }
+            Text::Var(_) if self.built_as_a_dimension(h) => {
+                return Err(CannotInfer::DimensionWhereATermIsRead.at(at));
+            }
+            Text::Var(x) => {
+                let (out, ty) = self.variable(cx, x, at)?;
+                let after = Some(Unleveled::Variable);
+                (out, ty, self.skeleton_of_var(x), Thing::Var(x), after)
+            }
+            Text::Where(g) => {
+                let (out, ty, skeleton) = self.where_head(cx, g, at)?;
+                let after = Some(Unleveled::WhereBoundFunction);
+                (out, ty, skeleton, Thing::Decl(g), after)
+            }
+            Text::Proj(r, _) | Text::ProjN(r, ..) => {
+                let (out, ty) = self.synth(cx, r, true)?;
+                return self.projected(cx, h, out, ty);
+            }
+            Text::Hole { .. } if self.written_levels(args).is_some() => {
+                let after = Unleveled::Hole;
+                return Err(TypeMismatch::TakesNoLevelArguments { after }.at(at));
+            }
+            _ => {
+                let (mut out, ty) = self.synth(cx, h, want)?;
+                if !self.m.infers(out.tm) {
+                    let stated = self.quote(cx, ty);
+                    out.tm = self.mk(Node::The(stated, out.tm));
+                }
+                (out, ty, 0, Thing::None, None)
+            }
+        };
+        if let Some(after) = after
+            && self.written_levels(args).is_some()
+        {
+            return Err(TypeMismatch::TakesNoLevelArguments { after }.at(at));
         }
-        .at(at)
+        let head = Head::Term(out, ty);
+        Ok(Prefix {
+            head,
+            skeleton,
+            thing,
+            at,
+        })
+    }
+
+    /// The projection `h` of a term in hand.
+    pub fn projected(&mut self, cx: Cx, h: TmId, out: Out, ty: Val) -> Res<Prefix> {
+        let ((out, ty, skeleton), at) = (self.project(cx, h, out, ty)?, self.tree.at(h));
+        self.mark_read(h);
+        Ok(Prefix {
+            head: Head::Term(out, ty),
+            skeleton,
+            thing: match self.told.field.take() {
+                Some(row) => Thing::Field(row, h),
+                None => Thing::None,
+            },
+            at,
+        })
+    }
+
+    /// Of a definition that is no field: its type as it is written, and its implicit places.
+    pub fn declared_type(&mut self, h: TmId) -> Option<(Tm, u32)> {
+        let (Text::Global(g, _) | Text::FromOutside(g)) = self.tree[h] else {
+            return None;
+        };
+        let known = self.known(g, self.tree.at(h)).ok()?;
+        let inside = self.passed_places(h, known);
+        let ty = (0..inside).try_fold(known.ty, |t, _| match self.m.node(t) {
+            Node::Pi(_, cod) => Some(cod),
+            _ => None,
+        })?;
+        matches!(self.looks.row(g).kernel, Kernel::Def(_) | Kernel::Sealed(_))
+            .then(|| (ty, self.past(known.skeleton, inside)))
+    }
+
+    /// How many places a use of the name fills with nothing written.
+    fn passed_places(&mut self, h: TmId, known: Known) -> u32 {
+        match self.tree[h] {
+            Text::Global(g, passes) => self.terms_given(g, passes).unwrap_or(known.shared.1),
+            _ => 0,
+        }
+    }
+
+    /// Only the result type determines the implicit argument of this name.
+    pub fn by_result(&mut self, head: Thing, name: Name) -> bool {
+        let (Thing::Item(g) | Thing::Field(g, _)) = head else {
+            return false;
+        };
+        let (row, skeleton) = (self.looks.row(g), self.skeleton_of_row(g, 0));
+        let place = (self.places(skeleton)).position(|it| it.is_some_and(|it| it.name == name));
+        place.and_then(|k| *row.determined.get(k)?) == Some(How::ByResult)
+    }
+
+    /// How far the text can do without a type to be checked against. It orders work and decides nothing.
+    pub fn infers(&mut self, e: TmId) -> Infers {
+        self.calls.heads.infers.resize(self.tree.tms(), 0);
+        if self.calls.heads.infers[e.ix()] == 0 {
+            self.m.meter.probe();
+            self.calls.heads.infers[e.ix()] = self.infers_anew(e) as u8 + 1;
+        }
+        [Infers::Yes, Infers::ByItsGoal, Infers::No][self.calls.heads.infers[e.ix()] as usize - 1]
+    }
+
+    /// The text holds what goes by the type that it meets, where that is open: a constructor that would state a type or its block's
+    /// parameters, a section, a tactic's call, a hole. Such text is not read before its domain.
+    pub fn may_choose(&mut self, e: TmId) -> bool {
+        self.calls.heads.chooses.resize(self.tree.tms(), None);
+        if let Some(known) = self.calls.heads.chooses[e.ix()] {
+            return known;
+        }
+        self.m.meter.probe();
+        let (tree, (h, args)) = (self.tree, self.head_and_args(e));
+        let mut found = match tree[h] {
+            Text::Con(cons) => !self.is_applied_whole(cons, args),
+            it => matches!(it, Text::Section(..) | Text::Call(_) | Text::Hole { .. }),
+        };
+        let its_name = |k| k == h && matches!(tree[h], Text::Con(_));
+        tree.kids(e, |k| found = found || !its_name(k) && self.may_choose(k));
+        *self.calls.heads.chooses[e.ix()].insert(found)
+    }
+
+    fn infers_anew(&mut self, e: TmId) -> Infers {
+        let (h, args) = self.head_and_args(e);
+        match self.tree[h] {
+            Text::Global(g, _) | Text::FromOutside(g) => match self.known(g, self.tree.at(h)) {
+                Ok(known) if args.is_empty() && known.levels > known.shared.0 => Infers::ByItsGoal,
+                Ok(known)
+                    if let passed = self.passed_places(h, known)
+                        && self.may_leave_out(self.past(known.skeleton, passed)) =>
+                {
+                    Infers::ByItsGoal
+                }
+                _ => Infers::Yes,
+            },
+            Text::Con(cons) => self.con_infers(cons, args),
+            Text::Sibling(d) | Text::Where(d) if args.is_empty() && self.skeleton_of(d) != 0 => {
+                Infers::ByItsGoal
+            }
+            Text::Proj(..) | Text::ProjN(..) if self.is_printed_blank(e) => Infers::No,
+            Text::Let { body, .. } | Text::RecordUpdate(body, _) => self.infers(body),
+            Text::Section(h, _) if matches!(self.tree[h], Text::Con(_)) => Infers::No,
+            Text::Section(..) | Text::Derived { .. } => Infers::ByItsGoal,
+            Text::Elim { motives, .. } if motives.is_empty() => Infers::No,
+            Text::Lam(..)
+            | Text::Tuple(_)
+            | Text::RecordLit(_)
+            | Text::End(_)
+            | Text::Numeral(_)
+            | Text::Text(_)
+            | Text::Hole { .. }
+            | Text::Blank
+            | Text::Sys(_)
+            | Text::Hcom { .. }
+            | Text::Vin(_)
+            | Text::Unfold(..)
+            | Text::Call(_) => Infers::No,
+            _ => Infers::Yes,
+        }
+    }
+
+    /// A level argument that is left out of a definition derived for `sort`, whose name stands at `at`.
+    pub fn derived_level_left_out(&mut self, sort: Item, k: usize, at: Place) -> Level {
+        let row = self.looks.row(sort);
+        let last = match row.kernel {
+            Kernel::Sort(it) => self.looks.derived(it).map(|it| &it.kappa),
+            _ => None,
+        };
+        let name = row.level_names.get(k).or(last).expect("it is derived");
+        let (head, param) = (Thing::Written(at), Thing::Bare(sym(self.m.name(name))));
+        self.level_blank(at, LevelOrigin::Argument { head, param })
+    }
+
+    /// A level argument that is left out.
+    pub fn level_left_out(&mut self, head: Thing, k: usize, at: Place) -> Level {
+        let origin = self.of_a_level_left_out(head, k);
+        self.level_blank(at, origin)
+    }
+
+    pub fn of_a_level_left_out(&mut self, head: Thing, k: usize) -> LevelOrigin {
+        let row = if let Thing::Item(g) = head {
+            Some(self.looks.row(g))
+        } else {
+            None
+        };
+        let param = match row.and_then(|row| row.level_names.get(k)) {
+            Some(name) => Thing::Bare(sym(self.m.name(name))),
+            None => Thing::Position(k as u32),
+        };
+        match row.map(|row| row.kind) {
+            Some(Kind::Con { sort }) => {
+                let (con, of) = (head, Thing::Item(sort));
+                LevelOrigin::StatedByCon { con, of, param }
+            }
+            _ => LevelOrigin::Argument { head, param },
+        }
     }
 }

@@ -1,25 +1,18 @@
-error: a `const` block can't use a variable from outside it
- --> const_blocks.rs:5:13
-  |
-5 |     const { number }
-  |             ^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a constant can't depend on a generic parameter, except to forward a bound's constant, or its impl's const parameter (a `usize` in a trait's impl)
- --> const_blocks.rs:9:21
-  |
-9 |     const { assert!(N > 0) }
-  |                     ^
+//! A constant can't see a location, which would differ if each use ran its body again.
 
-error: computing this constant panics or allocates
-  --> const_blocks.rs:12:1
-   |
-12 | fn never_runs() -> Option<String> {
-   | ^
+#![dialect(Rust)]
 
-error: closures, and pointers to functions with a `pin` parameter or over 16 parameters, in a length, a const argument, a discriminant or a generic function's `const` block aren't supported yet
-  --> const_blocks.rs:17:27
-   |
-17 |     let closure = const { || 1 };
-   |                           ^^^^
+use core::panicking::{Location, caller};
 
-found 4 errors
+#[track_caller]
+const fn is_placed() -> bool {
+    matches!(caller(), Location::At(..))
+}
+
+#[track_caller]
+fn placed() -> (String, Location) {
+    const { (String::new(), caller()) }
+}

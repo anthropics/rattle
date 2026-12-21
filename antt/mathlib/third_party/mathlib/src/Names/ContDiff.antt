@@ -1,143 +1,130 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ContDiff`.
+-- What the library has under `ContDiffAt`.
 
-pub from mathlib.Analysis.Calculus.AddTorsor.AffineMap.ContDiff use line_map
-pub from mathlib.Analysis.Calculus.BumpFunction.Basic.ContDiff use cont_diff_bump
-pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff use
-    ContinuousLinearMap-comp, comp-ContinuousLinearMap, const, fun-id, id,
-    of_ContDiffOn-i_union_of_IsOpen, of_ContDiffOn-union_of_IsOpen, of_Subsingleton, prod_assoc,
-    prod_assoc_symm, prod_mk, zero-fun
-pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff use
-    ContDiff-fderiv_apply, clm-comp, clm_apply, comp, comp-ContDiffAt, comp-ContDiffOn,
-    comp-ContDiffWithinAt, comp₂, comp₂-ContDiffAt, comp₂-ContDiffOn, comp₂-ContDiffWithinAt, comp₃,
-    comp₃-ContDiffOn, fderiv, fderiv-succ, fderiv_apply, fderiv_right, fst, fst', fun-comp,
-    fun-comp-ContDiffOn, iterated_fderiv_right, iterated_fderiv_right', prod_iff, smul_right, snd,
-    snd'
-pub from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff
-pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use
-    Continuous-fderiv, Continuous-fderiv_apply, Continuous-iterated_fderiv,
-    Continuous-iterated_fderiv', Continuous-zero, Differentiable-iterated_fderiv,
-    Differentiable-one, Nat_iff_Continuous-Differentiable, all_iff_nat, analytic_on_nhd,
-    cont_diff_at, cont_diff_on, cont_diff_within_at, continuous, differentiable, ftaylor_series,
-    iff_ContDiffAt, iff_Continuous-Differentiable, iff_forall_Nat-le, iff_ftaylor_series, infty,
-    infty_iff_fderiv, of_Differentiable-iterated_fderiv, of_le, of_succ, omega_iff_AnalyticOnNhd,
-    one_iff_HasFDerivAt, one_iff_fderiv, one_of_succ, succ_iff_HasFDerivAt, succ_iff_fderiv, zero
-pub from mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiff use
-    Continuous-deriv, Continuous-deriv-one, Differentiable-deriv-two, deriv', infty_iff_deriv,
-    iterate-deriv, iterate-deriv', one_iff_deriv, succ_iff_deriv
-pub from mathlib.Analysis.Calculus.ContDiff.FiniteDimension.ContDiff use
-    clm_apply_iff, succ_iff_fderiv_apply
-pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff use
-    add, apply, apply_apply, const-smul, div, div-const, fun-div, fun-inv, fun-smul, inv, mul, neg,
-    pi, pi', pow, prod, prod', prod_map, prod_mk_left, prod_mk_right, restrict_scalars, single,
-    smul, smul-const, sub, sum, update
-pub from mathlib.Analysis.Calculus.ContDiff.RcLike.ContDiff use
-    LipschitzWith-of_HasCompactSupport, has_strict_deriv_at, has_strict_fderiv_at, locally_lipschitz
-pub from mathlib.Analysis.Calculus.ContDiff.WithLp.ContDiff use PiLp_apply, pi_lp, pi_lp'
-pub from mathlib.Analysis.Calculus.Deriv.Abs.ContDiff use abs
-pub from mathlib.Analysis.Calculus.IteratedDeriv.Defs.ContDiff use
-    Continuous-iterated_deriv, Continuous-iterated_deriv', Differentiable-iterated_deriv,
-    Differentiable-iterated_deriv', Nat-succ_iff_ContDiff-one-iterated_deriv,
-    Nat_iff_iterated_deriv, iff_iterated_deriv, of_Differentiable-iterated_deriv
-pub from mathlib.Analysis.Calculus.SmoothSeries.ContDiff use tsum, tsum_of_Eventually
-pub from mathlib.Analysis.Calculus.VectorField.ContDiff use lie_bracket-vector_field
-pub from mathlib.Analysis.Complex.RealDeriv.ContDiff use Real-of_Complex
-pub from mathlib.Analysis.Fourier.FourierTransformDeriv.ContDiff use fourier_pow_smul_right
-pub from mathlib.Analysis.InnerProductSpace.Calculus.ContDiff use
+pub from mathlib.Analysis.Analytic.IteratedFDeriv.ContDiffAt use
+    dom_dom_congr-iterated_fderiv, iterated_fderiv-comp-Perm
+pub from mathlib.Analysis.Calculus.AddTorsor.AffineMap.ContDiffAt use line_map
+pub from mathlib.Analysis.Calculus.BumpFunction.Basic.ContDiffAt use cont_diff_bump
+pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffAt use
+    ContinuousLinearMap-comp, const, fun-id, id, of_Subsingleton, prod_mk
+pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt use
+    ContinuousAt-fderiv, ContinuousAt-iterated_fderiv, clm-comp, clm_apply, comp,
+    comp-ContDiffWithinAt, comp-ContDiffWithinAt_of_eq, comp₂, comp₂-ContDiffWithinAt, fderiv,
+    fderiv-succ, fderiv_right, fderiv_right_succ, fst, fst', fst'', fun-comp, iterated_fderiv_right,
+    prod_iff, smul_right, snd, snd', snd''
+pub from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiffAt
+pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt use
+    DifferentiableAt-iterated_fderiv, DifferentiableAt-one, analytic_at, congr_of_EventuallyEq,
+    cont_diff_on, cont_diff_within_at, continuous_at, differentiable_at, eventually, fold, infty,
+    of_le, one_iff, succ_iff_HasFDerivAt, «unfold», zero
+pub from mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiffAt use deriv_within
+pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt use
+    add, apply, const-smul, div, div-const, fun-div, fun-inv, fun-smul, inv, map-inverse, mul, neg,
+    pi, pi', pow, prod, prod', prod_map, prod_map', restrict_scalars, ring_inverse, smul,
+    smul-const, sub, sum
+pub from mathlib.Analysis.Calculus.ContDiff.RcLike.ContDiffAt use
+    exists_LipschitzOnWith, exists_LipschitzOnWith_of_nnnorm-lt, has_strict_deriv_at,
+    has_strict_deriv_at', has_strict_fderiv_at, has_strict_fderiv_at'
+pub from mathlib.Analysis.Calculus.ContDiff.RestrictScalars.ContDiffAt use
+    restrict_scalars-iterated_fderiv, restrict_scalars-iterated_fderiv-EventuallyEq
+pub from mathlib.Analysis.Calculus.ContDiff.WithLp.ContDiffAt use PiLp_apply, pi_lp, pi_lp'
+pub from mathlib.Analysis.Calculus.ContDiffHolder.Pointwise.ContDiffAt use
+    cont_diff_pointwise_holder_at
+pub from mathlib.Analysis.Calculus.Deriv.Abs.ContDiffAt use abs
+pub from mathlib.Analysis.Calculus.FDeriv.Norm.ContDiffAt use
+    ContDiffAt-norm-smul, ContDiffAt-norm_of_smul, norm-smul_iff
+pub from mathlib.Analysis.Calculus.FDeriv.Symmetric.ContDiffAt use
+    IsSymmSndFDerivAt-of_omega, is_symm_snd_fderiv_at
+pub from mathlib.Analysis.Calculus.ImplicitContDiff.ContDiffAt use
+    ContDiffAt-implicit_function, Eventually-apply_eq_iff_implicit_function,
+    Eventually-apply_implicit_function, HasStrictFDerivAt-implicit_function,
+    implicit_function_apply_self, implicit_function_def
+unfoldable pub from mathlib.Analysis.Calculus.ImplicitContDiff.ContDiffAt use implicit_function
+pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.ContDiff.ContDiffAt use
+    image-mem-to_open_partial_homeomorph-target, local_inverse_apply_image,
+    mem-to_open_partial_homeomorph-source, to_local_inverse, to_open_partial_homeomorph-coe
+unfoldable pub from mathlib.Analysis.Calculus.InverseFunctionTheorem.ContDiff.ContDiffAt use
+    local_inverse, to_open_partial_homeomorph
+pub from mathlib.Analysis.Calculus.TaylorIntegral.ContDiffAt use deriv-fderiv-add-smul
+pub from mathlib.Analysis.Calculus.VectorField.ContDiffAt use lie_bracket-vector_field
+pub from mathlib.Analysis.Complex.RealDeriv.ContDiffAt use Real-of_Complex
+pub from mathlib.Analysis.InnerProductSpace.Calculus.ContDiffAt use
     dist, euclidean, inner, norm, norm-sq
-pub from mathlib.Analysis.InnerProductSpace.EuclideanDist.ContDiff use euclidean_dist
-pub from mathlib.Analysis.InnerProductSpace.NormPow.ContDiff use norm-rpow
-pub from mathlib.Analysis.SpecialFunctions.Arsinh.ContDiff use arsinh
-pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.ContDiff use cexp, exp
-pub from mathlib.Analysis.SpecialFunctions.Log.Deriv.ContDiff use log
-pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.ContDiff use
+pub from mathlib.Analysis.InnerProductSpace.Harmonic.Constructions.ContDiffAt use harmonic_at
+pub from mathlib.Analysis.InnerProductSpace.Laplacian.ContDiffAt use
+    laplacian-add, laplacian-add-nhds, laplacian-clm-comp_left, laplacian-clm-comp_left_nhds,
+    laplacian-sub, laplacian-sub-nhds, laplacian_within-add-nhds_within,
+    laplacian_within-sub-nhds_within
+pub from mathlib.Analysis.Ode.ExistUnique.ContDiffAt use
+    exists_Eventually-eq-HasDerivAt,
+    exists_forall_mem-closed_ball_exists_eq_forall_mem-Ioo-HasDerivAt,
+    exists_forall_mem-closed_ball_exists_eq_forall_mem-Ioo-HasDerivAt₀
+pub from mathlib.Analysis.SpecialFunctions.Arsinh.ContDiffAt use arsinh
+pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.ContDiffAt use cexp, exp
+pub from mathlib.Analysis.SpecialFunctions.Log.Deriv.ContDiffAt use log
+pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.ContDiffAt use
     rpow, rpow-const_of_le, rpow-const_of_ne
-pub from mathlib.Analysis.SpecialFunctions.Sigmoid.ContDiff use sigmoid
-pub from mathlib.Analysis.SpecialFunctions.Sqrt.ContDiff use sqrt
-pub from mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv.ContDiff use arctan
-pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.ContDiff use ccos, cos, csin, sin
-pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.ContDiff use
+pub from mathlib.Analysis.SpecialFunctions.Sqrt.ContDiffAt use sqrt
+pub from mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv.ContDiffAt use arctan
+pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.ContDiffAt use ccos, cos, csin, sin
+pub from mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp.ContDiffAt use
     ccosh, cosh, csinh, sinh
-pub from mathlib.Geometry.Diffeology.Basic.ContDiff use d_smooth, is_plot
-pub from mathlib.Geometry.Euclidean.Inversion.Calculus.ContDiff use inversion
-pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContDiff use
-    comp-ContMDiff, comp-ContMDiffAt, comp-ContMDiffWithinAt, cont_mdiff
-pub from mathlib.Geometry.Manifold.Instances.Sphere.ContDiff use stereo_inv_fun_aux
-pub from mathlib.Geometry.Manifold.VectorField.LieBracket.ContDiff use mlie_bracket-vector_field
-pub from mathlib.MeasureTheory.Integral.CircleIntegral.ContDiff use circle_map
-pub from mathlib.MeasureTheory.Measure.CharacteristicFunction.TaylorExpansion.ContDiff use
-    char_fun, char_fun'
-pub from mathlib.NumberTheory.ZetaValues.ContDiff use bernoulli_fun
+pub from mathlib.Geometry.Euclidean.Inversion.Calculus.ContDiffAt use inversion
+pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContDiffAt use
+    comp-ContMDiffAt, comp-ContMDiffWithinAt, cont_mdiff_at
 
 -- ── rulesets
-pub ruleset fun_prop = (mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff.const,
-    mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff.fun-id,
-    mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff.id,
-    mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff.prod_mk,
-    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff.clm-comp,
-    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff.clm_apply,
-    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff.fderiv-succ,
-    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff.fst,
-    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff.fun-comp,
-    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff.fun-comp-ContDiffOn,
-    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff.iterated_fderiv_right',
-    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff.smul_right,
-    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff.snd,
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff,
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.Continuous-iterated_fderiv',
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.Continuous-zero,
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.Differentiable-one,
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.cont_diff_at,
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.cont_diff_on,
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.cont_diff_within_at,
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.continuous,
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.differentiable,
-    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.of_le,
-    mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiff.Continuous-deriv-one,
-    mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiff.Differentiable-deriv-two,
-    mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiff.deriv',
-    mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiff.iterate-deriv,
-    mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiff.iterate-deriv',
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.add,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.apply,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.const-smul,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.div,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.div-const,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.fun-div,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.fun-inv,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.fun-smul,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.inv,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.mul,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.neg,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.pi',
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.pow,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.prod,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.prod',
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.prod_map,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.prod_mk_left,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.prod_mk_right,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.smul,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.smul-const,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.sub,
-    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff.sum,
-    mathlib.Analysis.Calculus.ContDiff.WithLp.ContDiff.pi_lp',
-    mathlib.Analysis.Calculus.ContDiff.WithLp.ContDiff.PiLp_apply,
-    mathlib.Analysis.Calculus.IteratedDeriv.Defs.ContDiff.Continuous-iterated_deriv',
-    mathlib.Analysis.Calculus.IteratedDeriv.Defs.ContDiff.Differentiable-iterated_deriv',
-    mathlib.Analysis.SpecialFunctions.Arsinh.ContDiff.arsinh,
-    mathlib.Analysis.SpecialFunctions.ExpDeriv.ContDiff.cexp,
-    mathlib.Analysis.SpecialFunctions.ExpDeriv.ContDiff.exp,
-    mathlib.Analysis.SpecialFunctions.Log.Deriv.ContDiff.log,
-    mathlib.Analysis.SpecialFunctions.Pow.Deriv.ContDiff.rpow,
-    mathlib.Analysis.SpecialFunctions.Pow.Deriv.ContDiff.rpow-const_of_le,
-    mathlib.Analysis.SpecialFunctions.Pow.Deriv.ContDiff.rpow-const_of_ne,
-    mathlib.Analysis.SpecialFunctions.Sigmoid.ContDiff.sigmoid,
-    mathlib.Analysis.SpecialFunctions.Sqrt.ContDiff.sqrt,
-    mathlib.Geometry.Diffeology.Basic.ContDiff.d_smooth,
-    mathlib.Geometry.Diffeology.Basic.ContDiff.is_plot,
-    mathlib.MeasureTheory.Measure.CharacteristicFunction.TaylorExpansion.ContDiff.char_fun,
-    mathlib.MeasureTheory.Measure.CharacteristicFunction.TaylorExpansion.ContDiff.char_fun')
+pub ruleset fun_prop = (mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffAt.const,
+    mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffAt.fun-id,
+    mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffAt.id,
+    mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffAt.prod_mk,
+    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt.clm-comp,
+    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt.clm_apply,
+    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt.fderiv-succ,
+    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt.fst,
+    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt.fun-comp,
+    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt.smul_right,
+    mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt.snd,
+    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt,
+    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt.DifferentiableAt-one,
+    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt.cont_diff_within_at,
+    mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt.continuous_at,
+    mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiffAt.deriv_within,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.add,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.apply,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.const-smul,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.div,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.div-const,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.fun-div,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.fun-inv,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.fun-smul,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.inv,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.map-inverse,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.mul,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.neg,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.pi',
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.pow,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.prod,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.prod',
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.prod_map,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.prod_map',
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.ring_inverse,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.smul,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.smul-const,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.sub,
+    mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt.sum,
+    mathlib.Analysis.Calculus.ContDiff.WithLp.ContDiffAt.pi_lp',
+    mathlib.Analysis.Calculus.ContDiff.WithLp.ContDiffAt.PiLp_apply,
+    mathlib.Analysis.SpecialFunctions.Arsinh.ContDiffAt.arsinh,
+    mathlib.Analysis.SpecialFunctions.ExpDeriv.ContDiffAt.cexp,
+    mathlib.Analysis.SpecialFunctions.ExpDeriv.ContDiffAt.exp,
+    mathlib.Analysis.SpecialFunctions.Log.Deriv.ContDiffAt.log,
+    mathlib.Analysis.SpecialFunctions.Pow.Deriv.ContDiffAt.rpow,
+    mathlib.Analysis.SpecialFunctions.Pow.Deriv.ContDiffAt.rpow-const_of_le,
+    mathlib.Analysis.SpecialFunctions.Pow.Deriv.ContDiffAt.rpow-const_of_ne,
+    mathlib.Analysis.SpecialFunctions.Sqrt.ContDiffAt.sqrt)
 
-pub ruleset simps = (mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff.zero)
+pub ruleset simps =
+    (mathlib.Analysis.Calculus.InverseFunctionTheorem.ContDiff.ContDiffAt.to_open_partial_homeomorph-coe)

@@ -1,10 +1,11 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data W : Type 0 where
-  w0 : W
-  w1 : W → W
-  p : (i : 𝕀) → W [ i = 0 ↦ w0 | i = 1 ↦ w0 ]
+from Prelude use ℕ, zero, suc, W, w0, w1, p
+
+abbrev pub g : W → ℕ
+g w0 = zero
+g (w1 w0) = zero
+g (w1 (w1 t)) = suc (g t)
+g (w1 (p i)) = zero
+g (p i) = zero

@@ -1,20 +1,20 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
 -- # Adjoint lifting
 --
--- This file gives two constructions for building left adjoints: the adjoint triangle theorem and
+-- This file gives two constructions for building right adjoints: the adjoint triangle theorem and
 -- the adjoint lifting theorem.
 --
--- The adjoint triangle theorem concerns a functor `U : ℬ ⥤ 𝒞` with a left adjoint `F` such that
--- each component ε_X : FUX ⟶ X of the counit is a regular epi. Then for any category `A` with
--- coequalizers of reflexive pairs, a functor `R : 𝒜 ⥤ ℬ` has a left adjoint if (and only if) the
--- composite `R ⋙ U` does. Note that the condition on `U` regarding `ε_X` is automatically satisfied
--- in the case when `U` is a monadic functor, giving the corollary:
--- `IsRightAdjoint-triangle_lift_monadic`, i.e. if `U` is monadic, `A` has reflexive coequalizers
--- then `R : 𝒜 ⥤ ℬ` has a left adjoint provided `R ⋙ U` does.
+-- The adjoint triangle theorem concerns a functor `F : ℬ ⥤ 𝒜` with a right adjoint `U` such that
+-- each component η_X : X ⟶ UFX of the unit is a regular mono. Then for any category `C` with
+-- equalizers of coreflexive pairs, a functor `L : 𝒞 ⥤ ℬ` has a right adjoint if (and only if) the
+-- composite `L ⋙ F` does. Note that the condition on `F` regarding `η_X` is automatically satisfied
+-- in the case when `F` is a comonadic functor, giving the corollary:
+-- `IsLeftAdjoint-triangle_lift_comonadic`, i.e. if `F` is comonadic, `C` has coreflexive equalizers
+-- then `L : 𝒞 ⥤ ℬ` has a right adjoint provided `L ⋙ F` does.
 --
 -- The adjoint lifting theorem says that given a commutative square of functors (up to isomorphism):
 --
@@ -23,18 +23,18 @@
 --     A → B
 --   U ↓   ↓ V
 --     C → D
---       R
+--       L
 -- ```
 --
--- where `V` is monadic, `U` has a left adjoint, and `A` has reflexive coequalizers, then if `R` has
--- a left adjoint then `Q` has a left adjoint.
+-- where `V` is comonadic, `U` has a right adjoint, and `A` has coreflexive equalizers, then if `L`
+-- has a right adjoint then `Q` has a right adjoint.
 --
 -- ## Implementation
 --
 -- It is more convenient to prove this theorem by assuming we are given the explicit adjunction
 -- rather than just a functor known to be a right adjoint. In comments, we write `(η, ε)` for the
 -- unit and counit of the adjunction `adj₁ : F ⊣ U` and `(ι, δ)` for the unit and counit of the
--- adjunction `adj₂ : F' ⊣ R ⋙ U`.
+-- adjunction `adj₂ : L ⋙ F ⊣ U'`.
 --
 -- ## References
 -- * https://ncatlab.org/nlab/show/adjoint+triangle+theorem
@@ -42,52 +42,52 @@
 -- * Adjoint Lifting Theorems for Categories of Algebras (PT Johnstone, 1975)
 -- * A unified approach to the lifting of adjoints (AJ Power, 1988)
 
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
-use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
-use mathlib.CategoryTheory.Adjunction.Basic.Equivalence
-use mathlib.CategoryTheory.Adjunction.Lifting as Up
+from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_left_adjoint_of_is_equivalence, ◌⊣◌
 use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
 from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    WalkingParallelPair-coded, coequalizer, parallel_pair, walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
+    Fork, WalkingParallelPair-coded, equalizer, parallel_pair, walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
 from mathlib.CategoryTheory.Limits.Shapes.Reflexive use
-    HasReflexiveCoequalizers, HasReflexiveCoequalizers-has_coeq, IsReflexivePair
-use mathlib.CategoryTheory.Limits.Shapes.Reflexive.IsReflexivePair
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use RegularEpi
-use mathlib.CategoryTheory.Limits.Shapes.RegularMono.RegularEpi
+    HasCoreflexiveEqualizers, HasCoreflexiveEqualizers-has_eq, IsCoreflexivePair
+use mathlib.CategoryTheory.Limits.Shapes.Reflexive.IsCoreflexivePair
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use RegularMono
+use mathlib.CategoryTheory.Limits.Shapes.RegularMono.RegularMono
 from mathlib.CategoryTheory.Monad.Adjunction use
-    MonadicRightAdjoint, is_equivalence_monad_comparison, monadic_adjunction
+    ComonadicLeftAdjoint, comonadic_adjunction, is_equivalence_comonad_comparison
 from mathlib.CategoryTheory.Monad.Algebra use
-    CategoryTheory-Monad-Algebra-coded, CategoryTheory-Monad-Algebra-eilenberg_moore
-use mathlib.Combinatorics.Quiver.Basic.Quiver
+    Comonad-Coalgebra-coded, Comonad-Coalgebra-eilenberg_moore
 use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Ext.Subtype
 from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, U, ap, dec, eq_comm, eq_commᵖ, eqv, iff_by, in_all, in_and, in_eq,
-    in_ex, in_refl, out_eq, refl, sym, Π_encodes, Σ_coded, ⇓, ≡_encodes, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ⟦◌⟧
+    Coded, El-coded, El-encodes, ap, dec, eq_commᵖ, iff_by, in_and, in_eq, in_ex, in_refl, out_eq,
+    refl, sym, Π_encodes, Σ_coded, ⇓, ≡_encodes, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Epi, Functor-category,
-    Functor-coded, HasColimit, HasColimit-encodes, IsColimit, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, cancel_Epi, cancel_Epiᵖ, colimit-is_colimit, 𝟭,
-    ◌$₁◌, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, Category-to_category_struct, Functor-category, Functor-coded,
+    Functor-is_equivalence_inv, HasLimit, HasLimit-encodes, IsLimit, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, cancel_Monoᵖ, limit-is_limit, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≫◌,
+    ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌
 from std.Equiv use ◌≃◌
+mod Adjunction where
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
+      adjunction_of_equiv_right, counit_naturality, hom_equiv, hom_equiv-counit, hom_equiv-unit,
+      hom_equiv_naturality_left, hom_equiv_naturality_right_symm, is_left_adjoint,
+      left_triangle_components, left_triangle_components_assoc, of_is_left_adjoint, of_nat_iso_left,
+      right_adjoint_of_equiv, right_triangle_components, unit_naturality, unit_naturality_assoc
+  pub from mathlib.CategoryTheory.Monad.Adjunction.Adjunction use to_comonad
 
-mod CategoryTheory where
-  pub mod Monad where
-    pub from mathlib.CategoryTheory.Monad.Adjunction.CategoryTheory.Monad use comparison
-    pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad use adj, adj-counit
-    pub from mathlib.CategoryTheory.Monad.Coequalizer.CategoryTheory.Monad use
-        beck_algebra_coequalizer
+mod Comonad where
+  pub from mathlib.CategoryTheory.Monad.Adjunction.Comonad use comparison
+  pub from mathlib.CategoryTheory.Monad.Algebra.Comonad use adj, adj-unit
+  pub from mathlib.CategoryTheory.Monad.Equalizer.Comonad use beck_coalgebra_equalizer
 
-    pub mod FreeCoequalizer where
-      pub from mathlib.CategoryTheory.Monad.Coequalizer.CategoryTheory.Monad.FreeCoequalizer use
-          bottom_map, condition, top_map
-      unfoldable pub from mathlib.CategoryTheory.Monad.Coequalizer.CategoryTheory.Monad.FreeCoequalizer use
-          π
+  pub mod CofreeEqualizer where
+    pub from mathlib.CategoryTheory.Monad.Equalizer.Comonad.CofreeEqualizer use
+        bottom_map, condition, top_map
+    unfoldable pub from mathlib.CategoryTheory.Monad.Equalizer.Comonad.CofreeEqualizer use ι
 
 mod Equiv where
   pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv-apply_mem
@@ -96,487 +96,412 @@ mod Equiv where
   unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use
-      IsRightAdjoint, is_right_adjoint_comp, left_adjoint
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsLeftAdjoint, is_left_adjoint_comp
   pub from mathlib.CategoryTheory.Equivalence.Functor use as_equivalence, inv
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use
-      comp-map, map-comp, map-comp_assoc, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use right_unitor
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use left_unitor
   pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left
 
-  pub mod IsRightAdjoint where
-    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsRightAdjoint use mk
+  pub mod IsLeftAdjoint where
+    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsLeftAdjoint use mk
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-
-pub mod LiftLeftAdjoint where
-  -- To show that ε_X is a coequalizer for (FUε_X, ε_FUX), it suffices to assume it's always a
-  -- coequalizer of something (i.e. a regular epi).
-  unfoldable pub counit_coequalizes {ℓ κ μ ν} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃ℬ : Category {ℓ, μ} B⦄
-      ⦃𝒞 : Category {κ, ν} C⦄ {U : ℬ ⥤ 𝒞} {F : 𝒞 ⥤ ℬ} (adj₁ : F ⊣ U)
-      (h : (X : B) → RegularEpi ((⇓ adj₁.counit).app X)) (X : B)
-      → IsColimit (
-          Cofork.of_π
-            ((⇓ adj₁.counit).app X)
-            (in_eq (Adjunction.counit_naturality adj₁ ((⇓ adj₁.counit).app X))))
-  counit_coequalizes {B} ⦃ℬ⦄ {U} {F} adj₁ h X = Cofork.IsColimit.mk' _ λ s.
-      let d = RegularEpi.desc' (h X) (Cofork.π s) (
-        rw (← cancel_Epiᵖ ((⇓ adj₁.counit).app (h X).W) ⦃epif = ep (h X).W⦄,
-            ← Adjunction.counit_naturality_assoc adj₁ (h X).left (Cofork.π s), ← Cofork.condition,
-            ← Functor.map-comp_assoc, ← Functor.map-comp, RegularEpi.w, Functor.map-comp,
-            Functor.map-comp_assoc, Cofork.condition, ← Adjunction.counit_naturality_assoc)
-          in_refl) in
-      (d.0,
-        in_and d.1 (
-          in_all λ m. in_all λ hm. in_eq (
-            (cancel_Epi ((⇓ adj₁.counit).app X) ⦃epif = ep X⦄).0
-              (out_eq hm ∙ sym (out_eq ⦃c = Quiver.Hom-coded {i = ℬ.to_quiver}⦄ d.1)))))
+pub mod LiftRightAdjoint where
+  -- To show that η_X is an equalizer for (UFη_X, η_UFX), it suffices to assume it's always an
+  -- equalizer of something (i.e. a regular mono).
+  unfoldable pub unit_equalizes {ℓ κ μ ν} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃𝒜 : Category {ℓ, μ} A⦄
+      ⦃ℬ : Category {κ, ν} B⦄ {U : 𝒜 ⥤ ℬ} {F : ℬ ⥤ 𝒜} (adj₁ : F ⊣ U)
+      (h : (X : B) → RegularMono ((⇓ adj₁.unit).app X)) (X : B)
+      → IsLimit (
+          Fork.of_ι
+            ((⇓ adj₁.unit).app X)
+            (in_eq (Adjunction.unit_naturality adj₁ ((⇓ adj₁.unit).app X))))
+  unit_equalizes {U} {F} adj₁ h X = Fork.IsLimit.mk' _ λ s.
+      let (l, e) = RegularMono.lift' (h X) (Fork.ι s) (w s) in
+      (l,
+        in_and e (
+          in_all₂ λ m hm.
+            simp
+              (← cancel_Monoᵖ ((⇓ adj₁.unit).app X) ⦃monof = RegularMono.mono (h X)⦄ {g = m}
+                {h = l})
+              (in_eq (out_eq hm ∙ sym (out_eq e)))))
     where
-      ep : (Y : B) → Epi ((⇓ adj₁.counit).app Y)
-      ep Y = RegularEpi.epi _ (h Y)
+      w : (s : Fork (U $₁ F $₁ (⇓ adj₁.unit).app X) ((⇓ adj₁.unit).app ((F ⋙ U).obj X)))
+          → Fork.ι s ≫ (h X).left ≐ Fork.ι s ≫ (h X).right
+      w s =
+          rw (← cancel_Monoᵖ ((⇓ adj₁.unit).app (h X).Z) ⦃monof = RegularMono.mono (h (h X).Z)⦄,
+              Category.assoc (Fork.ι s) (h X).left ((⇓ adj₁.unit).app (h X).Z),
+              ← Adjunction.unit_naturality adj₁ (h X).left, ← Category.assoc, ← Fork.condition s,
+              Category.assoc, ← Functor.map-comp U, ← Functor.map-comp F, RegularMono.w,
+              Functor.map-comp, Functor.map-comp, Fork.condition_assoc s (U $₁ F $₁ (h X).right),
+              Category.assoc (Fork.ι s) (h X).right ((⇓ adj₁.unit).app (h X).Z),
+              ← Adjunction.unit_naturality adj₁ (h X).right)
+            in_refl
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃}
-      ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄
-      {U : ℬ ⥤ 𝒞} {F : 𝒞 ⥤ ℬ} (R : 𝒜 ⥤ ℬ) (F' : 𝒞 ⥤ 𝒜) (adj₁ : F ⊣ U) (adj₂ : F' ⊣ R ⋙ U) where
-    -- (Implementation)
-    -- To construct the left adjoint, we use the coequalizer of F' U ε_Y with the composite
-    --
-    -- `F' U F U X ⟶ F' U F U R F' U X ⟶ F' U R F' U X ⟶ F' U X`
-    --
-    -- where the first morphism is F' U F ι_UX, the second is F' U ε_RF'UX, and the third is δ_F'UX.
-    -- We will show that this coequalizer exists and that it forms the object map for a left adjoint
-    -- to `R`.
-    unfoldable pub other_map : (X : B) → F'.obj (U.obj (F.obj (U.obj X))) ⟶⟨ 𝒜 ⟩ F'.obj (U.obj X)
-    other_map X =
-        F'
-          $₁ U
-          $₁ (F $₁ (⇓ adj₂.unit).app (U.obj X) ≫ (⇓ adj₁.counit).app (R.obj (F'.obj (U.obj X))))
-        ≫ (⇓ adj₂.counit).app (F'.obj (U.obj X))
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} where
+    mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
+        ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {U : 𝒜 ⥤ ℬ} {F : ℬ ⥤ 𝒜} (L : 𝒞 ⥤ ℬ) (U' : 𝒜 ⥤ 𝒞) (adj₁ : F ⊣ U)
+        (adj₂ : L ⋙ F ⊣ U') where
+      -- (Implementation)
+      -- To construct the right adjoint, we use the equalizer of U' F η_X with the composite
+      --
+      -- `U' F X ⟶ U' F L U' F X ⟶ U' F U F L U' F X ⟶ U' F U F X`
+      --
+      -- where the first morphism is ι_U'FX, the second is U' F η_LU'FX and the third is U' F U
+      -- δ_FX. We will show that this equalizer exists and that it forms the object map for a right
+      -- adjoint to `L`.
+      unfoldable pub other_map : (X : B) → U'.obj (F.obj X) ⟶⟨ 𝒞 ⟩ U'.obj (F.obj (U.obj (F.obj X)))
+      other_map X =
+          (⇓ adj₂.unit).app (U'.obj (F.obj X))
+          ≫ U'
+            $₁ F
+            $₁ ((⇓ adj₁.unit).app (L.obj (U'.obj (F.obj X))) ≫ U $₁ (⇓ adj₂.counit).app (F.obj X))
 
-    -- (F'Uε_X, `other_map X`) is a reflexive pair: in particular if `A` has reflexive
-    -- coequalizers then this pair has a coequalizer.
-    pub is_reflexive_pair_map_app_counit_other_map :
-        (X : B) → IsReflexivePair (F' $₁ U $₁ (⇓ adj₁.counit).app X) (other_map X)
-    is_reflexive_pair_map_app_counit_other_map X =
-        IsReflexivePair.mk' (F' $₁ (⇓ adj₁.unit).app (U.obj X))
-          (rw (← Functor.map-comp F', Adjunction.right_triangle_components adj₁, Functor.map-id F'))
-          unfold Up.Left.LiftLeftAdjoint.other_map in
-            rw (← Functor.map-comp_assoc F', Functor.map-comp U,
-              Adjunction.unit_naturality_assoc adj₁, Adjunction.right_triangle_components adj₁,
-              Category.comp-id, Adjunction.left_triangle_components adj₂)
+      -- (U'Fη_X, `other_map X`) is a coreflexive pair: in particular if `C` has
+      -- coreflexive equalizers then this pair has an equalizer.
+      pub is_coreflexive_pair_map_app_unit_other_map :
+          (X : B) → IsCoreflexivePair (U' $₁ F $₁ (⇓ adj₁.unit).app X) (other_map X)
+      unfolding other_map
+      is_coreflexive_pair_map_app_unit_other_map X =
+          IsCoreflexivePair.mk' (U' $₁ (⇓ adj₁.counit).app (F.obj X))
+            (simp (← Functor.map-comp, Adjunction.left_triangle_components, Functor.map-id))
+            (simp (Category.assoc, ← Functor.map-comp)
+              (simp (Functor.map-comp, Category.assoc, Adjunction.counit_naturality,
+                  Adjunction.left_triangle_components_assoc)
+                (Adjunction.right_triangle_components adj₂ _)))
 
-    -- Construct the object part of the desired left adjoint as the coequalizer of F'Uε_Y with
-    -- `other_map`.
-    abbrev pub construct_left_adjoint_obj : ⦃rcA : HasReflexiveCoequalizers 𝒜⦄ (Y : B) → A
-    construct_left_adjoint_obj Y =
-        let instance iY = is_reflexive_pair_map_app_counit_other_map Y in
-        coequalizer (F' $₁ U $₁ (⇓ adj₁.counit).app Y) (other_map Y)
+      -- Construct the object part of the desired right adjoint as the equalizer of U'Fη_Y with
+      -- `other_map`.
+      abbrev pub construct_right_adjoint_obj : ⦃ceC : HasCoreflexiveEqualizers 𝒞⦄ (Y : B) → C
+      construct_right_adjoint_obj Y =
+          let instance iY = is_coreflexive_pair_map_app_unit_other_map Y in
+          equalizer (U' $₁ F $₁ (⇓ adj₁.unit).app Y) (other_map Y)
 
-    pub construct_left_adjoint_equiv-other_map-comp_iff :
-        (Y : A) (X : B) (f : F'.obj (U.obj X) ⟶⟨ 𝒜 ⟩ Y)
-        → F' $₁ U $₁ (⇓ adj₁.counit).app X ≫ f ≐ other_map X ≫ f
-          ↔ U $₁ (F $₁ ⟦ Adjunction.hom_equiv adj₂ (U.obj X) Y ⟧ f ≫ (⇓ adj₁.counit).app (R.obj Y))
-            ≐ U $₁ (⇓ adj₁.counit).app X ≫ ⟦ Adjunction.hom_equiv adj₂ (U.obj X) Y ⟧ f
-    construct_left_adjoint_equiv-other_map-comp_iff Y X f =
-        rw
-          (← Injective.eq_iffᵖ
-              (Equiv.injective (Adjunction.hom_equiv adj₂ (U.obj ((U ⋙ F).obj X)) Y)),
-            eq_commᵖ, Adjunction.hom_equiv_naturality_left {G = R ⋙ U}, o, Category.assoc,
-            Adjunction.hom_equiv_naturality_left adj₂, ← Adjunction.counit_naturality adj₂ f,
-            Adjunction.hom_equiv_naturality_left adj₂ ((R ⋙ U) $₁ f),
-            Adjunction.hom_equiv-unit adj₂ ((R ⋙ U).obj Y) Y,
-            Adjunction.right_triangle_components adj₂ Y, Category.comp-id, ← Functor.map-comp U,
-            Category.assoc, ← Adjunction.counit_naturality)
+      pub construct_right_adjoint_equiv-comm_iff_symm_hom_equiv :
+          (Y : C) (X : B) (f : Y ⟶⟨ 𝒞 ⟩ U'.obj (F.obj X))
+          → f ≫ U' $₁ F $₁ (⇓ adj₁.unit).app X ≐ f ≫ other_map X
+            ↔ F
+                $₁ ((⇓ adj₁.unit).app (L.obj Y)
+                    ≫ U $₁ ⟦ Equiv.symm (Adjunction.hom_equiv adj₂ Y (F.obj X)) ⟧ f)
+              ≐ ⟦ Equiv.symm (Adjunction.hom_equiv adj₂ Y (F.obj X)) ⟧ f ≫ F $₁ (⇓ adj₁.unit).app X
+      unfolding other_map
+      construct_right_adjoint_equiv-comm_iff_symm_hom_equiv Y X f =
+          rw
+            (← Injective.eq_iffᵖ
+                (Equiv.injective (Adjunction.hom_equiv adj₂ Y (F.obj (U.obj (F.obj X))))),
+              eq_commᵖ,
+              ← Adjunction.hom_equiv_naturality_right_symm adj₂ f (F $₁ (⇓ adj₁.unit).app X),
+              Adjunction.hom_equiv-unit adj₂ Y (F.obj (U.obj (F.obj X))),
+              ← Adjunction.unit_naturality_assoc adj₂ f (
+                U'
+                $₁ F
+                $₁ ((⇓ adj₁.unit).app (L.obj (U'.obj (F.obj X)))
+                    ≫ U $₁ (⇓ adj₂.counit).app (F.obj X))),
+              Adjunction.hom_equiv-counit adj₂ Y (F.obj X) f)
+            (iff_by
+              (simp (Functor.map-comp, Adjunction.unit_naturality_assoc, Equiv.apply_symm_apply)))
+
+    pub construct_right_adjoint_equiv-comm_iff_hom_equiv {ℓ₄ ℓ₅ ℓ₆} :
+        ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {U : 𝒜 ⥤ ℬ}
+        {F : ℬ ⥤ 𝒜} (L : 𝒞 ⥤ ℬ) (adj₁ : F ⊣ U) (Y : C) (X : B) (g : F.obj (L.obj Y) ⟶⟨ 𝒜 ⟩ F.obj X)
+        → F $₁ ((⇓ adj₁.unit).app (L.obj Y) ≫ U $₁ g) ≐ g ≫ F $₁ (⇓ adj₁.unit).app X
+          ↔ ⟦ Adjunction.hom_equiv adj₁ (L.obj Y) (F.obj X) ⟧ g ≫ U $₁ F $₁ (⇓ adj₁.unit).app X
+            ≐ ⟦ Adjunction.hom_equiv adj₁ (L.obj Y) (F.obj X) ⟧ g
+              ≫ (⇓ adj₁.unit).app (U.obj (F.obj X))
+    construct_right_adjoint_equiv-comm_iff_hom_equiv ⦃ℬ⦄ {U} {F} L adj₁ Y X g =
+        rw (eq_commᵖ,
+            ← Injective.eq_iffᵖ (
+              Equiv.injective
+                (Adjunction.hom_equiv adj₁ ((𝟭 ℬ).obj (L.obj Y)) (F.obj (U.obj (F.obj X))))),
+            Adjunction.hom_equiv-unit, Adjunction.hom_equiv-unit, Adjunction.hom_equiv-unit)
           (iff_by (
-            simp (Adjunction.counit_naturality, Functor.map-comp,
-              Adjunction.hom_equiv-unit {G = R ⋙ U}, Category.assoc)))
-      where
-        o :
-            other_map X
-            ≡ F'
-                $₁ U
-                $₁ (F $₁ (⇓ adj₂.unit).app (U.obj X)
-                    ≫ (⇓ adj₁.counit).app (R.obj (F'.obj (U.obj X))))
-              ≫ (⇓ adj₂.counit).app (F'.obj (U.obj X))
-        o = unfold Up.Left.LiftLeftAdjoint.other_map in refl
+            simp (Functor.map-comp, Adjunction.unit_naturality_assoc, Adjunction.unit_naturality,
+              Category.assoc)))
 
-  pub construct_left_adjoint_equiv-counit-comp-iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {A : Type ℓ₁} {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
-      ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {U : ℬ ⥤ 𝒞}
-      {F : 𝒞 ⥤ ℬ} (R : 𝒜 ⥤ ℬ) (adj₁ : F ⊣ U) (Y : A) (X : B) (g : U.obj X ⟶⟨ 𝒞 ⟩ U.obj (R.obj Y))
-      → U $₁ (F $₁ g ≫ (⇓ adj₁.counit).app (R.obj Y)) ≐ U $₁ (⇓ adj₁.counit).app X ≫ g
-        ↔ F $₁ U $₁ (⇓ adj₁.counit).app X
-            ≫ ⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y)) ⟧ g
-          ≐ (⇓ adj₁.counit).app ((U ⋙ F).obj X)
-            ≫ ⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y)) ⟧ g
-  construct_left_adjoint_equiv-counit-comp-iff {U} {F} R adj₁ Y X g =
-      rw
-        (← Injective.eq_iffᵖ (
-            Equiv.injective (Equiv.symm
-              (Adjunction.hom_equiv adj₁ (U.obj (F.obj (U.obj X))) (R.obj Y)))),
-          Adjunction.hom_equiv-counit, Adjunction.hom_equiv-counit, Adjunction.hom_equiv-counit,
-          Functor.map-comp F, Category.assoc, Functor.map-comp U, Functor.map-comp F,
-          Category.assoc, Adjunction.counit_naturality adj₁,
-          Adjunction.counit_naturality_assoc adj₁)
-        (iff_by (eqv (
-            eq_comm
-              {a = (⇓ adj₁.counit).app (F.obj (U.obj X)) ≫ F $₁ g ≫ (⇓ adj₁.counit).app (R.obj Y)}
-              {b = F $₁ U $₁ (⇓ adj₁.counit).app X ≫ F $₁ g ≫ (⇓ adj₁.counit).app (R.obj Y)})))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃}
-      ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄
-      {U : ℬ ⥤ 𝒞} {F : 𝒞 ⥤ ℬ} where
-    -- The homset equivalence which helps show that `R` is a right adjoint.
-    unfoldable pub construct_left_adjoint_equiv :
-        (R : 𝒜 ⥤ ℬ) (F' : 𝒞 ⥤ 𝒜) (adj₁ : F ⊣ U) (adj₂ : F' ⊣ R ⋙ U)
-        ⦃rcA : HasReflexiveCoequalizers 𝒜⦄ (h : (X : B) → RegularEpi ((⇓ adj₁.counit).app X))
-        (Y : A) (X : B)
-        → construct_left_adjoint_obj R F' adj₁ adj₂ X ⟶⟨ 𝒜 ⟩ Y ≃ X ⟶⟨ ℬ ⟩ R.obj Y
-    construct_left_adjoint_equiv R F' adj₁ adj₂ h Y X =
-        let instance iX = is_reflexive_pair_map_app_counit_other_map R F' adj₁ adj₂ X in
-        let c = (⇓ adj₁.counit).app in
-        let s = F' $₁ U $₁ c X in
-        let o = other_map R F' adj₁ adj₂ X in
-        Equiv.trans
-          (Equiv.trans
+    mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
+        ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {U : 𝒜 ⥤ ℬ} {F : ℬ ⥤ 𝒜} where
+      -- The homset equivalence which helps show that `L` is a left adjoint.
+      unfoldable pub construct_right_adjoint_equiv :
+          (L : 𝒞 ⥤ ℬ) (U' : 𝒜 ⥤ 𝒞) (adj₁ : F ⊣ U) (adj₂ : L ⋙ F ⊣ U')
+          ⦃ceC : HasCoreflexiveEqualizers 𝒞⦄ (h : (X : B) → RegularMono ((⇓ adj₁.unit).app X))
+          (Y : C) (X : B)
+          → Y ⟶⟨ 𝒞 ⟩ construct_right_adjoint_obj L U' adj₁ adj₂ X ≃ L.obj Y ⟶⟨ ℬ ⟩ X
+      unfolding other_map
+      construct_right_adjoint_equiv L U' adj₁ adj₂ ⦃ceC⦄ h Y X =
+          let m = other_map L U' adj₁ adj₂ X in
+          let a = U' $₁ F $₁ (⇓ adj₁.unit).app X in
+          Equiv.trans
             (Equiv.trans
-              (Cofork.IsColimit.hom_iso
-                (colimit-is_colimit (parallel_pair s o)
-                  ⦃colF = HasColimit.dec (parallel_pair s o)
-                    (HasReflexiveCoequalizers-has_coeq s o).out⦄)
-                Y)
-              (Equiv.subtype_equiv {q = λ g. U $₁ (F $₁ g ≫ c (R.obj Y)) ≡ᵖ U $₁ c X ≫ g}
-                (Adjunction.hom_equiv adj₂ (U.obj X) Y)
-                (construct_left_adjoint_equiv-other_map-comp_iff R F' adj₁ adj₂ Y X)))
-            (Equiv.subtype_equiv {q = λ z. F $₁ U $₁ c X ≫ z ≡ᵖ c ((U ⋙ F).obj X) ≫ z}
-              (Equiv.symm (Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y)))
-              λ g.
-                rw
-                  (← Injective.eq_iffᵖ
-                      (Equiv.injective (Equiv.symm
-                          (Adjunction.hom_equiv adj₁ (U.obj (F.obj (U.obj X))) (R.obj Y))))
-                      {a = U $₁ (F $₁ g ≫ c (R.obj Y))} {b = U $₁ c X ≫ g},
-                    Adjunction.hom_equiv-counit, Adjunction.hom_equiv-counit,
-                    Adjunction.hom_equiv-counit, Functor.map-comp F, Category.assoc,
-                    Functor.map-comp U, Functor.map-comp F, Category.assoc,
-                    Adjunction.counit_naturality adj₁, Adjunction.counit_naturality_assoc adj₁)
-                  (λ e. in_eq (sym (out_eq e)), λ e. in_eq (sym (out_eq e)))))
-          (Equiv.symm (Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y)))
+              (Equiv.trans
+                (Fork.IsLimit.hom_iso
+                  (limit-is_limit (parallel_pair a m)
+                    ⦃limitF = dec
+                      (ceC.has_eq _ _ a m
+                        (is_coreflexive_pair_map_app_unit_other_map L U' adj₁ adj₂ X)).out⦄)
+                  Y)
+                (Equiv.subtype_equiv (Equiv.symm (Adjunction.hom_equiv adj₂ Y (F.obj X))) λ f.
+                  rw
+                    (← Injective.eq_iffᵖ
+                        (Equiv.injective (Adjunction.hom_equiv adj₂ Y (F.obj (U.obj (F.obj X))))),
+                      eq_commᵖ,
+                      ← Adjunction.hom_equiv_naturality_right_symm adj₂ f
+                        (F $₁ (⇓ adj₁.unit).app X),
+                      Adjunction.hom_equiv-unit adj₂ Y (F.obj (U.obj (F.obj X))),
+                      ← Adjunction.unit_naturality_assoc adj₂ f (
+                        U'
+                        $₁ F
+                        $₁ ((⇓ adj₁.unit).app (L.obj (U'.obj (F.obj X)))
+                            ≫ U $₁ (⇓ adj₂.counit).app (F.obj X))),
+                      Adjunction.hom_equiv-counit adj₂ Y (F.obj X) f)
+                    (iff_by (
+                      simp (Functor.map-comp, Adjunction.unit_naturality_assoc,
+                        Equiv.apply_symm_apply)))))
+              (Equiv.subtype_equiv (Adjunction.hom_equiv adj₁ (L.obj Y) (F.obj X))
+                (construct_right_adjoint_equiv-comm_iff_hom_equiv L adj₁ Y X)))
+            (Equiv.symm (Fork.IsLimit.hom_iso (unit_equalizes adj₁ h X) (L.obj Y)))
 
-    pub construct_left_adjoint_equiv_apply-has_colimit :
-        {R : 𝒜 ⥤ ℬ} {F' : 𝒞 ⥤ 𝒜} (adj₁ : F ⊣ U) (adj₂ : F' ⊣ R ⋙ U)
-        ⦃rcA : HasReflexiveCoequalizers 𝒜⦄ (X : B)
-        → HasColimit (parallel_pair (F' $₁ U $₁ (⇓ adj₁.counit).app X) (other_map R F' adj₁ adj₂ X))
-    construct_left_adjoint_equiv_apply-has_colimit {R} {F'} adj₁ adj₂ ⦃rcA⦄ X =
-        dec
-          (rcA.has_coeq (F'.obj (U.obj ((U ⋙ F).obj X))) (F'.obj (U.obj ((𝟭 ℬ).obj X)))
-            (F' $₁ U $₁ (⇓ adj₁.counit).app X) (other_map R F' adj₁ adj₂ X)
-            (is_reflexive_pair_map_app_counit_other_map R F' adj₁ adj₂ X)).out
+      pub construct_right_adjoint_equiv_symm_apply-equalizes :
+          (L : 𝒞 ⥤ ℬ) (U' : 𝒜 ⥤ 𝒞) (adj₁ : F ⊣ U) (adj₂ : L ⋙ F ⊣ U')
+          (h : (X : B) → RegularMono ((⇓ adj₁.unit).app X)) (Y : C) (X : B) (a : L.obj Y ⟶⟨ ℬ ⟩ X)
+          → ⟦ Adjunction.hom_equiv adj₂ Y (F.obj X) ⟧ (
+                ⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (L.obj Y) (F.obj X)) ⟧
+                  (⟦ Fork.IsLimit.hom_iso (unit_equalizes adj₁ h X) (L.obj Y) ⟧ a).0)
+              ≫ U' $₁ F $₁ (⇓ adj₁.unit).app X
+            ≐ ⟦ Adjunction.hom_equiv adj₂ Y (F.obj X) ⟧ (
+                ⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (L.obj Y) (F.obj X)) ⟧
+                  (⟦ Fork.IsLimit.hom_iso (unit_equalizes adj₁ h X) (L.obj Y) ⟧ a).0)
+              ≫ other_map L U' adj₁ adj₂ X
+      construct_right_adjoint_equiv_symm_apply-equalizes L U' adj₁ adj₂ h Y X a =
+          let z = ⟦ Fork.IsLimit.hom_iso (unit_equalizes adj₁ h X) (L.obj Y) ⟧ a in
+          let e₁ = Adjunction.hom_equiv adj₁ (L.obj Y) (F.obj X) in
+          let e₂ = Adjunction.hom_equiv adj₂ Y (F.obj X) in
+          let g = ⟦ Equiv.symm e₁ ⟧ z.0 in
+          let back : ⟦ Equiv.symm e₂ ⟧ (⟦ e₂ ⟧ g) ≡ g = (Equiv.symm_apply_eq e₂).1 refl in
+          (construct_right_adjoint_equiv-comm_iff_symm_hom_equiv L U' adj₁ adj₂ Y X (⟦ e₂ ⟧ g)).1 (
+            rw back (
+              (construct_right_adjoint_equiv-comm_iff_hom_equiv L adj₁ Y X g).1
+                (rw (Equiv.apply_symm_apply e₁) z.1)))
 
-    pub construct_left_adjoint_equiv_apply :
-        (R : 𝒜 ⥤ ℬ) (F' : 𝒞 ⥤ 𝒜) (adj₁ : F ⊣ U) (adj₂ : F' ⊣ R ⋙ U)
-        ⦃rcA : HasReflexiveCoequalizers 𝒜⦄ (h : (X : B) → RegularEpi ((⇓ adj₁.counit).app X))
-        (Y : A) (X : B) (a : construct_left_adjoint_obj R F' adj₁ adj₂ X ⟶⟨ 𝒜 ⟩ Y)
-        → let instance iX = construct_left_adjoint_equiv_apply-has_colimit adj₁ adj₂ X in
-          ⟦ construct_left_adjoint_equiv R F' adj₁ adj₂ h Y X ⟧ a
-          ≡ ⟦ Equiv.symm (Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y)) ⟧
-              (⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y)) ⟧ (
-                  ⟦ Adjunction.hom_equiv adj₂ (U.obj X) Y ⟧
-                    (⟦ Cofork.IsColimit.hom_iso
-                        (colimit-is_colimit (
-                          parallel_pair
-                            (F' $₁ U $₁ (⇓ adj₁.counit).app X)
-                            (other_map R F' adj₁ adj₂ X)))
-                        Y ⟧
-                      a).0),
-                Equiv.subtype_equiv-apply_mem
-                  {q = λ z.
-                    F $₁ U $₁ (⇓ adj₁.counit).app X ≫ z
-                    ≡ᵖ (⇓ adj₁.counit).app (F.obj (U.obj X)) ≫ z}
-                  (Equiv.symm (Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y)))
-                  (construct_left_adjoint_equiv-counit-comp-iff R adj₁ Y X)
-                  (⟦ Adjunction.hom_equiv adj₂ (U.obj X) Y ⟧
-                      (⟦ Cofork.IsColimit.hom_iso
-                          (colimit-is_colimit (
-                            parallel_pair
-                              (F' $₁ U $₁ (⇓ adj₁.counit).app X)
-                              (other_map R F' adj₁ adj₂ X)))
-                          Y ⟧
-                        a).0,
+      pub construct_right_adjoint_equiv_symm_apply-has_limit :
+          {L : 𝒞 ⥤ ℬ} {U' : 𝒜 ⥤ 𝒞} (adj₁ : F ⊣ U) (adj₂ : L ⋙ F ⊣ U')
+          ⦃ceC : HasCoreflexiveEqualizers 𝒞⦄ (X : B)
+          → HasLimit (parallel_pair (U' $₁ F $₁ (⇓ adj₁.unit).app X) (other_map L U' adj₁ adj₂ X))
+      construct_right_adjoint_equiv_symm_apply-has_limit {L} {U'} adj₁ adj₂ ⦃ceC⦄ X =
+          dec
+            (ceC.has_eq (U'.obj (F.obj ((𝟭 ℬ).obj X))) (U'.obj (F.obj ((F ⋙ U).obj X)))
+              (U' $₁ F $₁ (⇓ adj₁.unit).app X) (other_map L U' adj₁ adj₂ X)
+              (is_coreflexive_pair_map_app_unit_other_map L U' adj₁ adj₂ X)).out
+
+      mod _ (L : 𝒞 ⥤ ℬ) (U' : 𝒜 ⥤ 𝒞) (adj₁ : F ⊣ U) (adj₂ : L ⋙ F ⊣ U')
+          ⦃ceC : HasCoreflexiveEqualizers 𝒞⦄ (h : (X : B) → RegularMono ((⇓ adj₁.unit).app X)) where
+        pub construct_right_adjoint_equiv_symm_apply : (Y : C) (X : B) (a : L.obj Y ⟶⟨ ℬ ⟩ X)
+            → let instance iX = construct_right_adjoint_equiv_symm_apply-has_limit adj₁ adj₂ X in
+              ⟦ Equiv.symm (construct_right_adjoint_equiv L U' adj₁ adj₂ h Y X) ⟧ a
+              ≡ ⟦ Equiv.symm (
+                    Fork.IsLimit.hom_iso
+                      (limit-is_limit (
+                        parallel_pair
+                          (U' $₁ F $₁ (⇓ adj₁.unit).app X)
+                          (other_map L U' adj₁ adj₂ X)))
+                      Y) ⟧
+                  (⟦ Adjunction.hom_equiv adj₂ Y (F.obj X) ⟧ (
+                      ⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (L.obj Y) (F.obj X)) ⟧
+                        (⟦ Fork.IsLimit.hom_iso (unit_equalizes adj₁ h X) (L.obj Y) ⟧ a).0),
+                    construct_right_adjoint_equiv_symm_apply-equalizes L U' adj₁ adj₂ h Y X a)
+        unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans construct_right_adjoint_equiv
+        construct_right_adjoint_equiv_symm_apply Y X a = refl
+
+        pub construct_right_adjoint_equiv_apply :
+            (Y : C) (X : B) (a : Y ⟶⟨ 𝒞 ⟩ construct_right_adjoint_obj L U' adj₁ adj₂ X)
+            → let instance iX = construct_right_adjoint_equiv_symm_apply-has_limit adj₁ adj₂ X in
+              ⟦ construct_right_adjoint_equiv L U' adj₁ adj₂ h Y X ⟧ a
+              ≡ ⟦ Equiv.symm (Fork.IsLimit.hom_iso (unit_equalizes adj₁ h X) (L.obj Y)) ⟧
+                  (⟦ Adjunction.hom_equiv adj₁ (L.obj Y) (F.obj X) ⟧ (
+                      ⟦ Equiv.symm (Adjunction.hom_equiv adj₂ Y (F.obj X)) ⟧
+                        (⟦ Fork.IsLimit.hom_iso
+                            (limit-is_limit (
+                              parallel_pair
+                                (U' $₁ F $₁ (⇓ adj₁.unit).app X)
+                                (other_map L U' adj₁ adj₂ X)))
+                            Y ⟧
+                          a).0),
                     Equiv.subtype_equiv-apply_mem
                       {q = λ a.
-                        U $₁ (F $₁ a ≫ (⇓ adj₁.counit).app (R.obj Y))
-                        ≡ᵖ U $₁ (⇓ adj₁.counit).app X ≫ a}
-                      (Adjunction.hom_equiv adj₂ (U.obj X) Y)
-                      (construct_left_adjoint_equiv-other_map-comp_iff R F' adj₁ adj₂ Y X)
-                      (⟦ Cofork.IsColimit.hom_iso
-                          (colimit-is_colimit (
-                            parallel_pair
-                              (F' $₁ U $₁ (⇓ adj₁.counit).app X)
-                              (other_map R F' adj₁ adj₂ X)))
-                          Y ⟧
-                        a)))
-    unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans construct_left_adjoint_equiv
-    construct_left_adjoint_equiv_apply R F' adj₁ adj₂ h Y X a = refl
+                        a ≫ U $₁ F $₁ (⇓ adj₁.unit).app X
+                        ≡ᵖ a ≫ (⇓ adj₁.unit).app (U.obj (F.obj X))}
+                      (Adjunction.hom_equiv adj₁ (L.obj Y) (F.obj X))
+                      (construct_right_adjoint_equiv-comm_iff_hom_equiv L adj₁ Y X)
+                      (⟦ Equiv.symm (Adjunction.hom_equiv adj₂ Y (F.obj X)) ⟧
+                          (⟦ Fork.IsLimit.hom_iso
+                              (limit-is_limit (
+                                parallel_pair
+                                  (U' $₁ F $₁ (⇓ adj₁.unit).app X)
+                                  (other_map L U' adj₁ adj₂ X)))
+                              Y ⟧
+                            a).0,
+                        Equiv.subtype_equiv-apply_mem
+                          {q = λ b.
+                            F $₁ ((⇓ adj₁.unit).app (L.obj Y) ≫ U $₁ b)
+                            ≡ᵖ b ≫ F $₁ (⇓ adj₁.unit).app X}
+                          (Equiv.symm (Adjunction.hom_equiv adj₂ Y (F.obj X)))
+                          (construct_right_adjoint_equiv-comm_iff_symm_hom_equiv L U' adj₁ adj₂ Y X)
+                          (⟦ Fork.IsLimit.hom_iso
+                              (limit-is_limit (
+                                parallel_pair
+                                  (U' $₁ F $₁ (⇓ adj₁.unit).app X)
+                                  (other_map L U' adj₁ adj₂ X)))
+                              Y ⟧
+                            a)))
+        unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans construct_right_adjoint_equiv
+        construct_right_adjoint_equiv_apply Y X a = refl
 
-    pub construct_left_adjoint_equiv_symm_apply-coequalizes :
-        (R : 𝒜 ⥤ ℬ) (F' : 𝒞 ⥤ 𝒜) (adj₁ : F ⊣ U) (adj₂ : F' ⊣ R ⋙ U)
-        (h : (X : B) → RegularEpi ((⇓ adj₁.counit).app X)) (Y : A) (X : B) (a : X ⟶⟨ ℬ ⟩ R.obj Y)
-        → F' $₁ U $₁ (⇓ adj₁.counit).app X
-            ≫ ⟦ Equiv.symm (Adjunction.hom_equiv adj₂ (U.obj X) Y) ⟧ (
-                ⟦ Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y) ⟧
-                  (⟦ Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y) ⟧ a).0)
-          ≐ other_map R F' adj₁ adj₂ X
-            ≫ ⟦ Equiv.symm (Adjunction.hom_equiv adj₂ (U.obj X) Y) ⟧ (
-                ⟦ Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y) ⟧
-                  (⟦ Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y) ⟧ a).0)
-    unfolding Adjunction.hom_equiv CategoryStruct-comp DFunLike.coe other_map
-    construct_left_adjoint_equiv_symm_apply-coequalizes R F' adj₁ adj₂ h Y X a =
-        in_eq
-          (go _ (out_eq (⟦ Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y) ⟧ a).1))
-      where
-        l3 : (w : U.obj X ⟶⟨ 𝒞 ⟩ U.obj (R.obj Y))
-            → (⇓ adj₂.unit).app (U.obj X) ≫ U $₁ R $₁ (F' $₁ w ≫ (⇓ adj₂.counit).app Y) ≡ w
-        l3 w = rw (Functor.map-comp R, Functor.map-comp U, ← Category.assoc,
-            Adjunction.unit_naturality adj₂ w, Category.assoc,
-            Adjunction.right_triangle_components adj₂, Category.comp-id)
-
-        c : (v : F'.obj (U.obj X) ⟶⟨ 𝒜 ⟩ Y)
-            → (⇓ adj₂.counit).app (F'.obj (U.obj X)) ≫ v ≡ F' $₁ U $₁ R $₁ v ≫ (⇓ adj₂.counit).app Y
-        c v = sym (Adjunction.counit_naturality adj₂ v)
-
-        go : (z : F.obj (U.obj X) ⟶⟨ ℬ ⟩ R.obj Y)
-            → F $₁ U $₁ (⇓ adj₁.counit).app X ≫ z ≡ (⇓ adj₁.counit).app (F.obj (U.obj X)) ≫ z
-            → F' $₁ U $₁ (⇓ adj₁.counit).app X
-                ≫ F' $₁ ((⇓ adj₁.unit).app (U.obj X) ≫ U $₁ z)
-                ≫ (⇓ adj₂.counit).app Y
-              ≡ (F'
-                    $₁ U
-                    $₁ (F $₁ (⇓ adj₂.unit).app (U.obj X)
-                        ≫ (⇓ adj₁.counit).app (R.obj (F'.obj (U.obj X))))
-                  ≫ (⇓ adj₂.counit).app (F'.obj (U.obj X)))
-                ≫ F' $₁ ((⇓ adj₁.unit).app (U.obj X) ≫ U $₁ z)
-                ≫ (⇓ adj₂.counit).app Y
-        go z hz = rw (← Functor.map-comp_assoc F', ← Category.assoc,
-            ← Adjunction.unit_naturality adj₁ (U $₁ (⇓ adj₁.counit).app X), Category.assoc,
-            ← Functor.map-comp U, hz, Functor.map-comp U,
-            Adjunction.right_triangle_components_assoc, Category.assoc, c,
-            ← Functor.map-comp_assoc F', ← Functor.map-comp U, Category.assoc,
-            ← Adjunction.counit_naturality adj₁, ← Functor.map-comp_assoc F, l3,
-            Functor.map-comp_assoc F, Adjunction.counit_naturality adj₁ z,
-            Adjunction.left_triangle_components_assoc)
-
-    mod _ (R : 𝒜 ⥤ ℬ) (F' : 𝒞 ⥤ 𝒜) (adj₁ : F ⊣ U) (adj₂ : F' ⊣ R ⋙ U)
-        ⦃rcA : HasReflexiveCoequalizers 𝒜⦄ (h : (X : B) → RegularEpi ((⇓ adj₁.counit).app X)) where
-      pub construct_left_adjoint_equiv_symm_apply : (Y : A) (X : B) (a : X ⟶⟨ ℬ ⟩ R.obj Y)
-          → let instance iX = construct_left_adjoint_equiv_apply-has_colimit adj₁ adj₂ X in
-            ⟦ Equiv.symm (construct_left_adjoint_equiv R F' adj₁ adj₂ h Y X) ⟧ a
-            ≡ ⟦ Equiv.symm (
-                  Cofork.IsColimit.hom_iso
-                    (colimit-is_colimit (
-                      parallel_pair
-                        (F' $₁ U $₁ (⇓ adj₁.counit).app X)
-                        (other_map R F' adj₁ adj₂ X)))
-                    Y) ⟧
-                (⟦ Equiv.symm (Adjunction.hom_equiv adj₂ (U.obj X) Y) ⟧ (
-                    ⟦ Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y) ⟧
-                      (⟦ Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y) ⟧ a).0),
-                  construct_left_adjoint_equiv_symm_apply-coequalizes R F' adj₁ adj₂ h Y X a)
-      unfolding DFunLike.coe Equiv.subtype_equiv Equiv.trans construct_left_adjoint_equiv
-      construct_left_adjoint_equiv_symm_apply Y X a = refl
-
-      pub construct_left_adjoint-equiv_naturality :
-          (X : B) (Y Y' : A) (g : Y ⟶⟨ 𝒜 ⟩ Y')
-          (h' : construct_left_adjoint_obj R F' adj₁ adj₂ X ⟶⟨ 𝒜 ⟩ Y)
-          → ⟦ construct_left_adjoint_equiv R F' adj₁ adj₂ h Y' X ⟧ (h' ≫ g)
-            ≐ ⟦ construct_left_adjoint_equiv R F' adj₁ adj₂ h Y X ⟧ h' ≫ R $₁ g
-      construct_left_adjoint-equiv_naturality X Y Y' g h' = in_eq (
-          construct_left_adjoint_equiv_apply R F' adj₁ adj₂ h Y' X (h' ≫ g)
-          ∙ (Equiv.symm_apply_eq
-                (Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y'))).1
-              (Subtype.ext_iff.1 (
-                nat _ _ (Cofork.IsColimit.hom_iso_natural _ g h')
-                ∙ ap (λ z. z ≫ R $₁ g)
-                    (sym (
-                      ap
-                        (λ w.
-                          (⟦ Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y) ⟧
-                            w).0)
-                        (construct_left_adjoint_equiv_apply R F' adj₁ adj₂ h Y X h')
-                      ∙ ap (λ w. w.0)
-                          (Equiv.apply_symm_apply
-                            (Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y)) _)))
-                ∙ sym (Cofork.IsColimit.hom_iso_natural (counit_coequalizes adj₁ h X) (R $₁ g) _))))
-        where
-          nat : (k : F'.obj (U.obj X) ⟶⟨ 𝒜 ⟩ Y) (k₁ : F'.obj (U.obj X) ⟶⟨ 𝒜 ⟩ Y')
-              → k₁ ≡ k ≫ g
-              → ⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y')) ⟧
-                  (⟦ Adjunction.hom_equiv adj₂ (U.obj X) Y' ⟧ k₁)
-                ≡ ⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y)) ⟧
-                    (⟦ Adjunction.hom_equiv adj₂ (U.obj X) Y ⟧ k)
-                  ≫ R $₁ g
-          nat k k₁ e =
-              rw (e, Adjunction.hom_equiv_naturality_right adj₂ k g, Adjunction.hom_equiv-counit,
-                  Adjunction.hom_equiv-counit, Functor.map-comp, Category.assoc, Category.assoc,
-                  Functor.comp-map, Adjunction.counit_naturality adj₁ (R $₁ g))
-                refl
-
-      -- Construct the left adjoint to `R`, with object map
-      -- `construct_left_adjoint_obj`.
-      unfoldable pub construct_left_adjoint : ℬ ⥤ 𝒜
-      construct_left_adjoint =
-          Adjunction.left_adjoint_of_equiv {G = R}
-            (λ X Y. construct_left_adjoint_equiv R F' adj₁ adj₂ h Y X)
-            λ X Y Y' g h'. in_eq (go X Y Y' g h')
-        where
-          go :
-              (X : B) (Y Y' : A) (g : Y ⟶⟨ 𝒜 ⟩ Y')
-              (h' : construct_left_adjoint_obj R F' adj₁ adj₂ X ⟶⟨ 𝒜 ⟩ Y)
-              → ⟦ construct_left_adjoint_equiv R F' adj₁ adj₂ h Y' X ⟧ (h' ≫ g)
-                ≡ ⟦ construct_left_adjoint_equiv R F' adj₁ adj₂ h Y X ⟧ h' ≫ R $₁ g
-          go X Y Y' g h' =
-              construct_left_adjoint_equiv_apply R F' adj₁ adj₂ h Y' X (h' ≫ g)
-              ∙ (Equiv.symm_apply_eq
-                    (Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y'))).1
-                  (Subtype.ext (
-                    ap
-                      (λ z.
-                        ⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y')) ⟧
-                          (⟦ Adjunction.hom_equiv adj₂ (U.obj X) Y' ⟧ z))
-                      (Cofork.IsColimit.hom_iso_natural _ g h')
-                    ∙ ap ⟦ Equiv.symm (Adjunction.hom_equiv adj₁ (U.obj X) (R.obj Y')) ⟧
-                        (Adjunction.hom_equiv_naturality_right adj₂ _ g)
-                    ∙ Adjunction.hom_equiv_naturality_right_symm adj₁ _ (R $₁ g)
+        pub construct_right_adjoint-naturality_left_symm :
+            (X Y : C) (Y' : B) (g : X ⟶⟨ 𝒞 ⟩ Y) (h' : L.obj Y ⟶⟨ ℬ ⟩ Y')
+            → ⟦ Equiv.symm (construct_right_adjoint_equiv L U' adj₁ adj₂ h X Y') ⟧ (L $₁ g ≫ h')
+              ≐ g ≫ ⟦ Equiv.symm (construct_right_adjoint_equiv L U' adj₁ adj₂ h Y Y') ⟧ h'
+        construct_right_adjoint-naturality_left_symm X Y Y' g h' =
+            let e1 = construct_right_adjoint_equiv_symm_apply X Y' (L $₁ g ≫ h') in
+            let e2 = construct_right_adjoint_equiv_symm_apply Y Y' h' in
+            let instance iY = construct_right_adjoint_equiv_symm_apply-has_limit adj₁ adj₂ Y' in
+            let ht =
+              limit-is_limit
+                (parallel_pair (U' $₁ F $₁ (⇓ adj₁.unit).app Y') (other_map L U' adj₁ adj₂ Y')) in
+            in_eq (
+              e1
+              ∙ (Equiv.symm_apply_eq (Fork.IsLimit.hom_iso ht X)).1 (
+                  Subtype.ext_iff.1 (sym (
+                    Fork.IsLimit.hom_iso_natural ht g _
+                    ∙ ap (λ z. g ≫ z.0) (Equiv.apply_symm_apply (Fork.IsLimit.hom_iso ht Y) _)
                     ∙ sym (
-                        Cofork.IsColimit.hom_iso_natural (counit_coequalizes adj₁ h X) (R $₁ g) _
-                        ∙ ap (λ z. z.0 ≫ R $₁ g)
-                            (Equiv.apply_symm_apply
-                              (Cofork.IsColimit.hom_iso (counit_coequalizes adj₁ h X) (R.obj Y))
-                              _))))
-              ∙ sym (
-                  ap (λ z. z ≫ R $₁ g) (construct_left_adjoint_equiv_apply R F' adj₁ adj₂ h Y X h'))
+                        rw (Fork.IsLimit.hom_iso_natural (unit_equalizes adj₁ h Y') (L $₁ g) h',
+                          Adjunction.hom_equiv-counit adj₁ (L.obj X) (F.obj Y'),
+                          Functor.map-comp F (L $₁ g), Category.assoc,
+                          ← Adjunction.hom_equiv-counit adj₁ (L.obj Y) (F.obj Y'),
+                          Adjunction.hom_equiv_naturality_left adj₂ g)))))
+              ∙ ap (λ k. g ≫ k) (sym e2))
 
--- The adjoint triangle theorem: Suppose `U : ℬ ⥤ 𝒞` has a left adjoint `F` such that each counit
--- ε_X : FUX ⟶ X is a regular epimorphism. Then if a category `A` has coequalizers of reflexive
--- pairs, then a functor `R : 𝒜 ⥤ ℬ` has a left adjoint if the composite `R ⋙ U` does.
---
--- Note the converse is true (with weaker assumptions), by `Adjunction.comp`.
--- See https://ncatlab.org/nlab/show/adjoint+triangle+theorem
-pub IsRightAdjoint-triangle_lift {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
-    ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {U : ℬ ⥤ 𝒞}
-    {F : 𝒞 ⥤ ℬ} (R : 𝒜 ⥤ ℬ) (adj₁ : F ⊣ U) (h : (X : B) → RegularEpi ((⇓ adj₁.counit).app X))
-    ⦃rcA : HasReflexiveCoequalizers 𝒜⦄ ⦃raRU : Functor.IsRightAdjoint (R ⋙ U)⦄
-    → Functor.IsRightAdjoint R
-unfolding LiftLeftAdjoint.construct_left_adjoint
-IsRightAdjoint-triangle_lift {U} R adj₁ h =
-    let G = Functor.left_adjoint (R ⋙ U) in
-    let a = Adjunction.of_is_right_adjoint (R ⋙ U) in
-    Functor.IsRightAdjoint.mk (
-      in_ex (LiftLeftAdjoint.construct_left_adjoint R G adj₁ a h) (
-        Nonempty.intro (
-          Adjunction.adjunction_of_equiv_left
-            (λ x y.
-              let e = LiftLeftAdjoint.construct_left_adjoint_equiv R G adj₁ a h y x in
-              (e.0, λ z. (((e.1 z).0.0, (e.1 z).0.1), (e.1 z).1)))
-            (LiftLeftAdjoint.construct_left_adjoint-equiv_naturality R G adj₁ a h))))
+        -- Construct the right adjoint to `L`, with object map
+        -- `construct_right_adjoint_obj`.
+        unfoldable pub construct_right_adjoint : ℬ ⥤ 𝒞
+        construct_right_adjoint =
+            Adjunction.right_adjoint_of_equiv {F = L}
+              (λ X Y. Equiv.symm (construct_right_adjoint_equiv L U' adj₁ adj₂ h X Y))
+              construct_right_adjoint-naturality_left_symm
 
-mod _ {ℓ₁ ℓ₂} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ where
-  -- If `R ⋙ U` has a left adjoint, the domain of `R` has reflexive coequalizers and `U` is a
-  -- monadic functor, then `R` has a left adjoint.
-  -- This is a special case of `IsRightAdjoint-triangle_lift` which is often more useful in
-  -- practice.
-  pub IsRightAdjoint-triangle_lift_monadic {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
-      ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ (U : ℬ ⥤ 𝒞) ⦃rcA : HasReflexiveCoequalizers 𝒜⦄
-      ⦃mraU : MonadicRightAdjoint U⦄ {R : 𝒜 ⥤ ℬ} ⦃raRU : Functor.IsRightAdjoint (R ⋙ U)⦄
-      → Functor.IsRightAdjoint R
-  unfolding CategoryTheory.Monad.FreeCoequalizer.π
-  IsRightAdjoint-triangle_lift_monadic U {R} =
-      let K = CategoryTheory.Monad.comparison (monadic_adjunction U) in
-      let instance e = is_equivalence_monad_comparison U in
-      let instance r = IsRightAdjoint-triangle_lift (R ⋙ K) (CategoryTheory.Monad.adj _) λ X.
-        rw (CategoryTheory.Monad.adj-counit _) (record {
-          W = _;
-          left = CategoryTheory.Monad.FreeCoequalizer.top_map X;
-          right = CategoryTheory.Monad.FreeCoequalizer.bottom_map X;
-          w' = in_eq (CategoryTheory.Monad.FreeCoequalizer.condition X);
-          is_colimit = CategoryTheory.Monad.beck_algebra_coequalizer X;
-        }) in
-      let instance ki : Functor.IsRightAdjoint ((R ⋙ K) ⋙ Functor.inv K) =
-        Functor.is_right_adjoint_comp
-          ⦃raG = Adjunction.is_right_adjoint (Equivalence.to_adjunction
-              (Functor.as_equivalence K))⦄ in
-      Adjunction.is_right_adjoint (
-        Adjunction.of_nat_iso_right (Adjunction.of_is_right_adjoint ((R ⋙ K) ⋙ Functor.inv K)) (
-          Iso.trans (Functor.iso_whisker_left R (Iso.symm (Functor.as_equivalence K).unit_iso))
-            (Functor.right_unitor R)))
+mod _ {ℓ₁} {A : Type ℓ₁} ⦃cA : Coded A⦄ where
+  -- The adjoint triangle theorem: Suppose `U : 𝒜 ⥤ ℬ` has a left adjoint `F` such that each unit
+  -- η_X : X ⟶ UFX is a regular monomorphism. Then if a category `C` has equalizers of coreflexive
+  -- pairs, then a functor `L : 𝒞 ⥤ ℬ` has a right adjoint if the composite `L ⋙ F` does.
+  --
+  -- Note the converse is true (with weaker assumptions), by `Adjunction.comp`.
+  -- See https://ncatlab.org/nlab/show/adjoint+triangle+theorem
+  pub IsLeftAdjoint-triangle_lift {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄
+      ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {U : 𝒜 ⥤ ℬ} {F : ℬ ⥤ 𝒜} (L : 𝒞 ⥤ ℬ)
+      (adj₁ : F ⊣ U) (h : (X : B) → RegularMono ((⇓ adj₁.unit).app X))
+      ⦃ceC : HasCoreflexiveEqualizers 𝒞⦄ ⦃laLF : Functor.IsLeftAdjoint (L ⋙ F)⦄
+      → Functor.IsLeftAdjoint L
+  unfolding LiftRightAdjoint.construct_right_adjoint
+  IsLeftAdjoint-triangle_lift {F} L adj₁ h =
+      let a = Adjunction.of_is_left_adjoint (L ⋙ F) in
+      Functor.IsLeftAdjoint.mk (
+        in_ex (LiftRightAdjoint.construct_right_adjoint L _ adj₁ a h) (
+          Nonempty.intro (
+            Adjunction.adjunction_of_equiv_right
+              (λ X Y. Equiv.symm (LiftRightAdjoint.construct_right_adjoint_equiv L _ adj₁ a h X Y))
+              (LiftRightAdjoint.construct_right_adjoint-naturality_left_symm L _ adj₁ a h))))
 
-  mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄
-      ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {D : Type ℓ₇} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₇, ℓ₈} D⦄ (Q : 𝒜 ⥤ ℬ) (V : ℬ ⥤ 𝒟) (U : 𝒜 ⥤ 𝒞) (R : 𝒞 ⥤ 𝒟)
-      (comm : U ⋙ R ≅ᶠ Q ⋙ V) where
-    -- Suppose we have a commutative square of functors
-    --
-    -- ```
-    --       Q
-    --     A → B
-    --   U ↓   ↓ V
-    --     C → D
-    --       R
-    -- ```
-    --
-    -- where `U` has a left adjoint, `A` has reflexive coequalizers and `V` has a left adjoint such
-    -- that each component of the counit is a regular epi.
-    -- Then `Q` has a left adjoint if `R` has a left adjoint.
-    --
-    -- See https://ncatlab.org/nlab/show/adjoint+lifting+theorem
-    pub IsRightAdjoint-square-lift :
-        ⦃raU : Functor.IsRightAdjoint U⦄ ⦃raV : Functor.IsRightAdjoint V⦄
-        ⦃raR : Functor.IsRightAdjoint R⦄
-        (h : (X : B) → RegularEpi ((⇓ (Adjunction.of_is_right_adjoint V).counit).app X))
-        ⦃rcA : HasReflexiveCoequalizers 𝒜⦄
-        → Functor.IsRightAdjoint Q
-    IsRightAdjoint-square-lift h =
-        let instance i = Adjunction.is_right_adjoint (
-          Adjunction.of_nat_iso_right
-            (Adjunction.of_is_right_adjoint (U ⋙ R) ⦃h = Functor.is_right_adjoint_comp {G = R}⦄)
-            comm) in
-        IsRightAdjoint-triangle_lift Q (Adjunction.of_is_right_adjoint V) h
+  -- If `L ⋙ F` has a right adjoint, the domain of `L` has coreflexive equalizers and `F` is a
+  -- comonadic functor, then `L` has a right adjoint.
+  -- This is a special case of `IsLeftAdjoint-triangle_lift` which is often more useful in practice.
+  pub IsLeftAdjoint-triangle_lift_comonadic {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {B : Type ℓ₂} ⦃cB : Coded B⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄
+      ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄ ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ (F : ℬ ⥤ 𝒜)
+      ⦃ceC : HasCoreflexiveEqualizers 𝒞⦄ ⦃claF : ComonadicLeftAdjoint F⦄ {L : 𝒞 ⥤ ℬ}
+      ⦃laLF : Functor.IsLeftAdjoint (L ⋙ F)⦄
+      → Functor.IsLeftAdjoint L
+  unfolding Comonad.CofreeEqualizer.ι
+  IsLeftAdjoint-triangle_lift_comonadic F {L} =
+      let instance e = is_equivalence_comonad_comparison F in
+      let K = Comonad.comparison (comonadic_adjunction F) in
+      let L' = L ⋙ K in
+      let instance la =
+        IsLeftAdjoint-triangle_lift L'
+          (Comonad.adj (Adjunction.to_comonad (comonadic_adjunction F)))
+          λ X. rw Comonad.adj-unit (record {
+            Z = _;
+            left = Comonad.CofreeEqualizer.top_map X;
+            right = Comonad.CofreeEqualizer.bottom_map X;
+            w' = in_eq (Comonad.CofreeEqualizer.condition X);
+            is_limit = Comonad.beck_coalgebra_equalizer X;
+          }) in
+      Adjunction.is_left_adjoint (
+        Adjunction.of_nat_iso_left
+          (Adjunction.of_is_left_adjoint (L' ⋙ Functor.inv K)
+            ⦃h = Functor.is_left_adjoint_comp L' (Functor.inv K)⦄)
+          (Iso.trans (Functor.iso_whisker_left L (Iso.symm (Functor.as_equivalence K).unit_iso))
+            (Functor.left_unitor L)))
 
-    -- Suppose we have a commutative square of functors
-    --
-    -- ```
-    --       Q
-    --     A → B
-    --   U ↓   ↓ V
-    --     C → D
-    --       R
-    -- ```
-    --
-    -- where `U` has a left adjoint, `A` has reflexive coequalizers and `V` is monadic.
-    -- Then `Q` has a left adjoint if `R` has a left adjoint.
-    --
-    -- See https://ncatlab.org/nlab/show/adjoint+lifting+theorem
-    pub IsRightAdjoint-square-lift_monadic :
-        ⦃rcA : HasReflexiveCoequalizers 𝒜⦄ ⦃raU : Functor.IsRightAdjoint U⦄
-        ⦃mraV : MonadicRightAdjoint V⦄ ⦃raR : Functor.IsRightAdjoint R⦄
-        → Functor.IsRightAdjoint Q
-    IsRightAdjoint-square-lift_monadic =
-        let instance i = Adjunction.is_right_adjoint (
-          Adjunction.of_nat_iso_right
-            (Adjunction.of_is_right_adjoint (U ⋙ R) ⦃h = Functor.is_right_adjoint_comp {G = R}⦄)
-            comm) in
-        IsRightAdjoint-triangle_lift_monadic V
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {A : Type ℓ₁} ⦃cA : Coded A⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄
+    {C : Type ℓ₃} ⦃cC : Coded C⦄ ⦃𝒜 : Category {ℓ₁, ℓ₄} A⦄ ⦃ℬ : Category {ℓ₂, ℓ₅} B⦄
+    ⦃𝒞 : Category {ℓ₃, ℓ₆} C⦄ {D : Type ℓ₇} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₇, ℓ₈} D⦄ (Q : 𝒜 ⥤ ℬ)
+    (V : ℬ ⥤ 𝒟) (U : 𝒜 ⥤ 𝒞) (L : 𝒞 ⥤ 𝒟) (comm : U ⋙ L ≅ᶠ Q ⋙ V) where
+  -- Suppose we have a commutative square of functors
+  --
+  -- ```
+  --       Q
+  --     A → B
+  --   U ↓   ↓ V
+  --     C → D
+  --       L
+  -- ```
+  --
+  -- where `U` has a right adjoint, `A` has coreflexive equalizers and `V` has a right adjoint such
+  -- that each component of the unit is a regular mono. Then `Q` has a right adjoint if `L` has a
+  -- right adjoint.
+  --
+  -- See https://ncatlab.org/nlab/show/adjoint+lifting+theorem
+  pub IsLeftAdjoint-square-lift :
+      ⦃laU : Functor.IsLeftAdjoint U⦄ ⦃laV : Functor.IsLeftAdjoint V⦄
+      ⦃laL : Functor.IsLeftAdjoint L⦄
+      (h : (X : B) → RegularMono ((⇓ (Adjunction.of_is_left_adjoint V).unit).app X))
+      ⦃ceA : HasCoreflexiveEqualizers 𝒜⦄
+      → Functor.IsLeftAdjoint Q
+  IsLeftAdjoint-square-lift r =
+      let instance i = Adjunction.is_left_adjoint (
+        Adjunction.of_nat_iso_left
+          (Adjunction.of_is_left_adjoint (U ⋙ L) ⦃h = Functor.is_left_adjoint_comp U L⦄) comm) in
+      IsLeftAdjoint-triangle_lift Q (Adjunction.of_is_left_adjoint V) r
+
+  -- Suppose we have a commutative square of functors
+  --
+  -- ```
+  --       Q
+  --     A → B
+  --   U ↓   ↓ V
+  --     C → D
+  --       L
+  -- ```
+  --
+  -- where `U` has a right adjoint, `A` has coreflexive equalizers and `V` is comonadic. Then `Q`
+  -- has a right adjoint if `L` has a right adjoint.
+  --
+  -- See https://ncatlab.org/nlab/show/adjoint+lifting+theorem
+  pub IsLeftAdjoint-square-lift_comonadic :
+      ⦃ceA : HasCoreflexiveEqualizers 𝒜⦄ ⦃laU : Functor.IsLeftAdjoint U⦄
+      ⦃claV : ComonadicLeftAdjoint V⦄ ⦃laL : Functor.IsLeftAdjoint L⦄
+      → Functor.IsLeftAdjoint Q
+  IsLeftAdjoint-square-lift_comonadic =
+      let instance i = Adjunction.is_left_adjoint (
+        Adjunction.of_nat_iso_left
+          (Adjunction.of_is_left_adjoint (U ⋙ L) ⦃h = Functor.is_left_adjoint_comp U L⦄) comm) in
+      IsLeftAdjoint-triangle_lift_comonadic V
 
 -- ── rulesets
-pub ruleset unmarked = (LiftLeftAdjoint.is_reflexive_pair_map_app_counit_other_map)
+pub ruleset unmarked = (LiftRightAdjoint.is_coreflexive_pair_map_app_unit_other_map)
 
-pub ruleset simps = (LiftLeftAdjoint.construct_left_adjoint_equiv_apply,
-    LiftLeftAdjoint.construct_left_adjoint_equiv_symm_apply)
+pub ruleset simps = (LiftRightAdjoint.construct_right_adjoint_equiv_symm_apply,
+    LiftRightAdjoint.construct_right_adjoint_equiv_apply)

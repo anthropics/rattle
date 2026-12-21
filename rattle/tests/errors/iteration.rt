@@ -1,47 +1,67 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `RangeTo<i32>` doesn't implement `IntoIterator`
+ --> iteration.rt:7:14
+  |
+7 |     for _ in ..3 {}
+  |              ^^^
 
-// Each of these is a mistake.
+error: `RangeFrom<u8>` doesn't implement `DoubleEndedIterator<Item = u8>`
+  --> iteration.rt:11:13
+   |
+11 |     (0u8..).rev();
+   |             ^^^
 
-fn not_iterable() {
-    for _ in ..3 {}
-}
+error: `Range<u64>` doesn't have the method `len` of `ExactSizeIterator`, since `u64` doesn't implement `CountedStep`
+  --> iteration.rt:15:15
+   |
+15 |     (0..3u64).len()
+   |               ^^^
 
-fn no_end() {
-    (0u8..).rev();
-}
+error: `Range<u8>` doesn't implement `Iterator<Item = &_>`
+  --> iteration.rt:19:14
+   |
+19 |     (0..3u8).copied();
+   |              ^^^^^^
 
-fn too_long_to_count() -> usize {
-    (0..3u64).len()
-}
+error: this pattern may not match
+  --> iteration.rt:23:9
+   |
+23 |     for 1 in 0..3 {}
+   |         ^
 
-fn not_references() {
-    (0..3u8).copied();
-}
+error: a variable that isn't `mut` is assigned twice
+  --> iteration.rt:28:17
+   |
+28 |         index = 1;
+   |                 ^
 
-fn refutable() {
-    for 1 in 0..3 {}
-}
+error: this value may have been moved
+  --> iteration.rt:35:14
+   |
+35 |     for _ in range {}
+   |              ^^^^^
+note: the move is at iteration.rt:34:14
+   |
+34 |     for _ in range {}
+   |              ^^^^^
 
-fn assigns_the_variable() {
-    for index in 0..3u8 {
-        index = 1;
-    }
-}
+error: this is assigned while it is borrowed
+  --> iteration.rt:40:9
+   |
+40 |         items[0] = *item;
+   |         ^^^^^^^^^^^^^^^^
+note: the borrow is at iteration.rt:39:17
+   |
+39 |     for item in items.iter() {
+   |                 ^^^^^
 
-fn iterates_twice() {
-    let range = 0..3u8;
-    for _ in range {}
-    for _ in range {}
-}
+error: a borrowed value doesn't live long enough
+  --> iteration.rt:47:1
+   |
+47 | }
+   | ^
+note: the borrow is at iteration.rt:46:5
+   |
+46 |     items.iter().filter(|item| **item > 0).map(|item| item).rev().next()
+   |     ^^^^^
 
-fn changes_the_items(items: &mut [u8; 2]) {
-    for item in items.iter() {
-        items[0] = *item;
-    }
-}
-
-fn item_outlives_the_array() -> Option<&'static u8> {
-    let items = [1];
-    items.iter().filter(|item| **item > 0).map(|item| item).rev().next()
-}
+found 9 errors

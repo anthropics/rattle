@@ -1,12 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, T3, t3, apQ, ncQ, ap3, nc3
-abbrev pub f·hand : (p : ℕ × ℕ × ℕ) → T3 p → ℕ
-f·hand p x = (elim x as (λ y x'. (q : Id (ℕ × ℕ × ℕ) y p) → ℕ)
-  [ t3 a b c ↦ λ q. J (ℕ × ℕ × ℕ) (a , b , c) (λ p' _. ℕ) b p q ]) refl
--- the clauses, stated of the hand-written term
-abbrev cl-1 : (a b c : ℕ) → Id ℕ (f·hand (a , b , c) (t3 a b c)) b
-cl-1 a b c = refl
-abbrev cl-2 : (p : ℕ × ℕ × ℕ) → Id ℕ (f·hand p (t3 p.0 p.1 p.2)) p.1
-cl-2 p = refl
+{
+ "functions": [
+  "f"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "5.1",
+  "5.2",
+  "7.0 Binder is asked at a record type",
+  "7.6 scrutinee's side, at a record of three fields",
+  "7.6 block",
+  "7.9 J",
+  "8.3",
+  "9.3",
+  "9.4",
+  "9.7"
+ ],
+ "derivation": "split x (Δ₁ = p, Δ₂ empty); case t3: Binder at the record type: u IS p; the block a , b , c is left out; p ≔ (a , b , c) by J, Ξ empty; leaf b",
+ "term_by": "a hand"
+}

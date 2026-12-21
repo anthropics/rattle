@@ -1,19 +1,44 @@
--- expect: reject [MissingCases] f
+-- expect: reject [NotStructural] a
+-- message: or give a motive for each type of the block and a case for each constructor of each: `elim e as P Q [ … ]`
+-- code: match-hypothesis-where-no-motive-is-written a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- matches §10.1: the constructor's own index, `dbl n`, is no shape, so a match with nested patterns at
--- `G n` goes by index equations. An `elim` with no cases is no such match: at a variable index every constructor is possible, and its case is the missing one, which can be written.
--- twin: accept/clauses/WhetherAnIndexIsAVariableIsAskedUpToConversionTwin.antt; its `computed-index`; broken: the case is left out
+-- ONE motive is the scrutinee's sort's, and nothing is computed at the other sort: its hypothesis has type `Unit`, and naming it stays refused
+-- (matches §12.4).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+infixl 6 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
 
-data G : ℕ → Type 0 where
-  g0 : (n : ℕ) → G (dbl n)
+infixl 7 ◌*◌
+abbrev ◌*◌ : ℕ → ℕ → ℕ
+zero * n = zero
+suc m * n = n + m * n
 
-f : (n : ℕ) → G n → ℕ
-f n v = elim v [ ]
+abbrev n1 : ℕ
+n1 = suc zero
+
+abbrev n2 : ℕ
+n2 = suc n1
+
+abbrev n3 : ℕ
+n3 = suc n2
+
+abbrev n10 : ℕ
+n10 = (n2 + n3) + (n2 + n3)
+
+mutual
+  data Tree : Type 0 where
+    leaf : ℕ → Tree
+    node : Forest → Tree
+
+  data Forest : Type 0 where
+    nil : Forest
+    cons : Tree → Forest → Forest
+
+a : Tree → ℕ
+a t = elim t as (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ zero ]

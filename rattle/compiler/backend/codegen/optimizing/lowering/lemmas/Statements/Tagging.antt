@@ -1,318 +1,392 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The variant of an operand's value.
+-- Values that pass between open and closed locals.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.layout.specs.Internal.Functions use StandsFor
-from Rattle.layout.specs.Shape use Matches
-from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
-from Rattle.layout.specs.Types.Shape use Shape
-from Rattle.mid.specs.Meaning use Regs, effect, operand
-from Rattle.mid.types use Inst, Operand as Word
-from Rattle.mir.specs.Meaning use operand_of, ty_of
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mid.specs.Meaning use Regs, address
+from Rattle.mid.types use Addr
+from Rattle.mir.specs.Meaning use operand_of
 from Rattle.mir.types use rvalue-Operand as Operand
-from Rattle.o3_graph.types use Graph
 from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Builtins.Acting use is_for_x86
-from Rattle.o3_rules.specs.Lemmas.Images.Parts use tag_of_image
-from Rattle.o3_rules.specs.Lemmas.Values.Accesses use Whole, variant_of_rule
-from Rattle.o3_rules.specs.Lemmas.Values.Accessing use finds_past_pause
-from Rattle.o3_rules.specs.Lemmas.Values.Numbers use same_number
-from Rattle.o3_rules.specs.Lemmas.Values.Operands use is_read
-from Rattle.o3_rules.specs.Lemmas.Values.Setting use sets_by_putting
-from Rattle.o3_tracking.specs.Activation use Describes, Stands, setting as setting_of
-from Rattle.o3_tracking.specs.Admitting use is_closed
-from Rattle.o3_tracking.specs.Known use IsSettled, Known, Run, Scope, Shows, this
-use Rattle.o3_tracking.specs.Operands as Tracked
-from Rattle.o3_tracking.specs.Operands use image_of
+from Rattle.o3_rules.specs.Lemmas.Open.Assigning use size_of_typed
+from Rattle.o3_rules.specs.Lemmas.Open.Offers use offer_ends, offer_in_reach
+from Rattle.o3_rules.specs.Lemmas.Open.Taking use apart_by, assigns_by_putting, lies_beside_home
+from Rattle.o3_rules.specs.Lemmas.Open.Updating use stack_ends_low, stack_is_low
+from Rattle.o3_rules.specs.Lemmas.Values.Putting use IsDue, PutsGiven
+from Rattle.o3_rules.specs.Lemmas.Within use finds_less, finds_seeing
+from Rattle.o3_rules.specs.Lemmas.Writing use still_stands
+from Rattle.o3_tracking.specs.Activation use Stands
+from Rattle.o3_tracking.specs.Admitting use IsFree, is_closed
+from Rattle.o3_tracking.specs.Assigning use Takes
+use Rattle.o3_tracking.specs.Homes
+from Rattle.o3_tracking.specs.Homes use address_of
+from Rattle.o3_tracking.specs.Known use Known, Scope, Shows, base, is_home_of, size_of, this
+from Rattle.o3_tracking.specs.Operands use image_of, operand_size
+from Rattle.o3_tracking.specs.Shared.Loans use Source as Lender
+from Rattle.o3_tracking.specs.Shared.Taking use HasPart
+from Rattle.to_mid.specs.Internal.Aggregates use StandsIn
 from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
-from Rattle.to_mid.specs.Internal.Code use Instructions, Writes
-from Rattle.to_mid.specs.Internal.Moves use IsReadable, IsWordOf, Nowhere
-from Rattle.to_mid.specs.Internal.Operands use HasShape, IsDenoted
-from Rattle.to_mid.specs.Internal.Places use HasFields
-from Rattle.to_mid.specs.Internal.Places.Accesses use ReadsVariant, only
-from Rattle.to_mid.specs.Internal.Places.Tags use
-    Bounds, IsSomeVariant, IsVariant, TagsFit, variant_for
-from Rattle.to_mid.specs.Internal.Statements use
-    Achieves, Fits, IsReady, owned_in, register_of, setting
-from Rattle.to_mid.specs.Internal.Temporaries use ComputesWhen, IsStart, World
-from Rattle.to_mid.specs.Lemmas.Building.Temporaries use always, then_when
-from Rattle.to_mid.specs.Lemmas.Moving.Assigning use stands_for_found
-from Rattle.to_mid.specs.Lemmas.Moving.Putting use puts_achieve, shows_when_kept, world_of
-from Rattle.to_mid.specs.Lemmas.Moving.Rules use Keeps, moves_by_computing, moves_then
-from Rattle.to_mid.specs.Lemmas.Moving.Values use byte_of_slice, is_sliced, slice_is_readable
-from Rattle.to_mid.specs.Lemmas.Statements.Admitted use Admitted, within_area
-from Rattle.to_mid.specs.Lemmas.Statements.Loading use
-    number_is_put, same_variants, spares_register, variant_number
-from Rattle.to_mid.specs.Lemmas.Statements.Reaching use moves_setting
-from Rattle.to_mid.specs.Lemmas.Values.Denoting use denoted, denotes_when
-from Rattle.to_mid.specs.Lemmas.Values.Later use is_blank
-from Rattle.to_mid.specs.Lemmas.Values.Slots use same_type
+from Rattle.to_mid.specs.Internal.Gathering use of_pieces
+use Rattle.to_mid.specs.Internal.Locals
+from Rattle.to_mid.specs.Internal.Locals use IsSpilledNear, StaysInArea
+from Rattle.to_mid.specs.Internal.Moves use
+    Advanced, Assigns, IsReadable, IsScratch, Matches, Nowhere, Spills, byte_of, mentions, nothing,
+    padded, pieces_in, start_of
+from Rattle.to_mid.specs.Internal.Operands use Copies, Denotes, Sets
+from Rattle.to_mid.specs.Internal.Places use Addresses, is_based
+from Rattle.to_mid.specs.Internal.Shared.Taking use FindsInArea
+from Rattle.to_mid.specs.Internal.Slots use IsInArea
+from Rattle.to_mid.specs.Internal.Statements use Achieves, IsReady, Setting, setting
+from Rattle.to_mid.specs.Internal.Temporaries use
+    World, address_at, address_in, count, is_earlier_address
+from Rattle.to_mid.specs.Lemmas.Building.Acting use acts_by_moving
+from Rattle.to_mid.specs.Lemmas.Building.Bridging use extends, same_pieces, still_ready, still_value
+from Rattle.to_mid.specs.Lemmas.Building.Finding.Passes use achieves_by_acting
+from Rattle.to_mid.specs.Lemmas.Building.Sequencing use conclude_later
+from Rattle.to_mid.specs.Lemmas.Building.Temporaries use
+    always, always_in, computes_nothing, in_any_area
+from Rattle.to_mid.specs.Lemmas.Moving.Assigning use AreRight, assigns_achieve, stands_for_found
+from Rattle.to_mid.specs.Lemmas.Moving.Keeping use
+    Avoids, in_memory, in_registers, in_sight, is_kept, own_home, stays_in_home, written_from
+from Rattle.to_mid.specs.Lemmas.Moving.Putting use
+    IsFound, after_computing, shows_when_kept, world_of
+from Rattle.to_mid.specs.Lemmas.Moving.Rules use
+    advances_then, computing_advances, moves_by_computing, moves_less, moves_then
+from Rattle.to_mid.specs.Lemmas.Moving.Values use kept_address, same_address
+from Rattle.to_mid.specs.Lemmas.Statements.Constructing use stands_in
+from Rattle.to_mid.specs.Lemmas.Statements.Operating use copies_operand
+from Rattle.to_mid.specs.Lemmas.Values.Denoting use denoted
 from Rattle.to_mid.types use
-    builder-Builder as Builder, function-Lowering as Lowering, value-Value as Held
+    builder-Builder as Builder, function-Lowering as Lowering, value-Source as Source,
+    value-Value as Held
 from Rattle.wide_run.specs.Run use Bytes
-from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Internal.Shapes use variant_with
-from Rattle.x64_refinement.specs.Lemmas.Places.Arrangement use tag_is_inside, tag_of_shape
-from Rattle.x64_refinement.specs.Lemmas.Places.Digits use HasDigits, digits_of_read
-from Rattle.x64_refinement.specs.Lemmas.Places.Wholes use aggregate_has_layout, aggregate_type
-from Rattle.x64_refinement.specs.Lemmas.Values use value_size
 from RattleDenotation.Expressions use read
-from RattleFunction.Agreement use IsWellFormed
-from RattleFunction.Proofs.Blocks use by_test
-use RattleLanguage.Bytes as Mir
-from RattleLanguage.Bytes use byte_number, from_offset, read_digits
-from RattleLanguage.Layout use shape_of
-use RattleLanguage.Layout.Shapes
-from RattleLanguage.Options use bind
-from RattleLanguage.Proofs.Options use bind_found
-use RattleLanguage.Syntax
-from RattleLanguage.Types use concrete_type
-from RattleLanguage.Value use aggregate, uninit
-from RattleLemmas.Options use MatchOption
-from RattleLemmas.Proofs.Memory use update_same
-from native.Bool use ltb
-from std.Bool use false, true
+from RattleLanguage.Value use Value
+from native.List use get_elem?
+from std.Bool use Bool, false, false≢true, true
 from std.List use [], ◌∷◌
-from std.Logic use inl
-from std.Option use none, some, some as Some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## A value's tag
+-- One value fills the home.
+fills : (home value : Held) (IsRight : (i found : ℕ) → Type 0) (world : World) (regs : Regs)
+    → value.size ≡ home.size
+    → IsReadable world regs value
+    → Avoids world regs home value
+    → ((i found : ℕ)
+        → i < home.size
+        → ((n : ℕ) → byte_of world regs value i ≡ some n → found ≡ n)
+        → IsRight i found)
+    → AreRight home [ (0, value) ] IsRight world regs
+fills _ value _ _ _ same readable avoids each = record {
+  each = elim [
+    | zero ↦ λ part found.
+        rw (← some-injective (0, value) part found) (readable, omega only same, inl avoids)
+    | suc _ ↦ λ _ never. absurd (cc only never)
+  ];
+  are_disjoint = λ _. elim [
+    | zero ↦ λ _ _ _ _ never. absurd (omega only never)
+    | suc _ ↦ λ _ _ _ never _. absurd (cc only never)
+  ];
+  is_right = λ i found inside has.
+      each i found inside λ n. has 0 (0, value) i n refl (omega only (inside, same), omega only);
+}
 
-are_initialized : (size n i : ℕ) (bytes : Mir.Bytes)
-    → read_digits size bytes ≡ some n
-    → i < size
-    → ¬ (bytes i ≡ uninit)
-are_initialized zero _ _ _ _ never = absurd (omega only never)
-are_initialized (suc _) _ zero bytes found _ = λ blank. cc only (rw blank at found)
-are_initialized (suc size) _ (suc i) bytes found inside =
-    let (_, _, rest) = bind_found (byte_number (bytes 0)) _ found in
-    let (high, is_high, _) = bind_found (read_digits size λ j. bytes (suc j)) _ rest in
-    are_initialized size high i (λ j. bytes (suc j)) is_high (omega only inside)
+-- ## A closed local takes what is offered
 
-record HasTag (shape : Shape) (variant size : ℕ) (image : Mir.Bytes) : Type 0 where
-  number : ℕ
-  is_inside : shape.tag.offset + shape.tag.size ≤ size
-  is_read : read_digits shape.tag.size (from_offset shape.tag.offset image) ≡ some number
-  is_variant : variant_for shape number ≡ some variant
-  fit : TagsFit shape (256 ^ shape.tag.size)
+pub takes_from_memory :
+    (old new : Lowering) (middle : Builder) (local : ℕ) (home : Held) (place from : Addr)
+    → IsReady old
+    → setting new ≡ setting old
+    → get_elem? old.homes local ≡ some home
+    → (is_based place ≡ true) × (is_earlier_address (count old.out) place ≡ true)
+    → ((i : ℕ) (it : Homes.Piece)
+        → get_elem? (pieces_in middle home) i ≡ some it
+        → mentions from it.register ≡ false)
+    → Addresses old.out middle from (λ regs. address_in regs place)
+    → Assigns middle new.out home
+        [ (0, record { source = Source.Memory from; start = 0; size = home.size }) ]
+    → Achieves old new λ it _ first last.
+      IsFree it local
+      → (scope : Scope) (lender : Lender) (is_whole : Bool) → scope.owned local ≡ none
+      → Takes it scope
+          (taken_by old.out)
+          first last
+          (record { local = local; source = lender; is_whole = is_whole })
+          place scope.loans
+takes_from_memory old new middle local home place from ready same is_home (based, earlier) is_clear
+      (from_based, moves) assigns =
+    let source : Held = record { source = Source.Memory from; start = 0; size = home.size } in
+    let computes = always _ moves in
+    let early = (computing_advances computes).0 in
+    let late = assigns.1.advances in
+    let same_run =
+      same_pieces (extends late) home
+        (still_value (extends early) home (ready.homes local home is_home).0) in
+    let is_ready = still_ready old new ready same (extends (advances_then early late)) in
+    let listed = ap (λ (own : Setting). get_elem? own.fixed.homes local) same ∙ is_home in
+    assigns_achieve old new middle local home [ (0, source) ] _ _ ready same is_home computes
+      assigns
+      λ it graph _ _ fits later assigning free scope _ _ is_free known now _ value ty image start _
+          exists is_typed is_image offered.
+        let closed = free.is_closed in
+        let size = (fits.has_homes local home closed is_home).0 in
+        let offers = rw (← size) at offered in
+        assigns_by_putting {it = it} local value ty image is_free closed fits.are_covered exists
+          is_typed is_image
+          λ own deep due.
+            assigning own known now value _ _ deep due free
+              λ regs last bytes is_at shows (keeps, found).
+                let valid = due.is_valid in
+                let settled = due.is_settled in
+                let world = world_of new it graph now bytes in
+                let begins : address_at world last from + 0 ≡ start = omega only (is_at, found,
+                  offers.is_word, in_any_area world.area last from from_based,
+                  in_any_area world.area last place based,
+                  kept_address (count old.out) world.area regs last place earlier
+                    λ register below. keeps register (inl below)) in
+                fills home source _ world last refl
+                  (rw begins (offer_ends valid settled offers,
+                      λ i inside. (offer_in_reach valid settled offers i inside).0),
+                    shows.0.are_bytes)
+                  (record {
+                    pieces = λ _ i piece is_piece. is_clear i piece (rw same_run at is_piece);
+                    bytes = λ first other has_start has_other.
+                        rw (← some-injective _ other has_other, begins)
+                          (apart_by (λ at. is_home_of it local at ≡ true) start first home.size
+                            (lies_beside_home local start home.size _ _ valid settled closed
+                              offers.lies)
+                            λ i inside.
+                              stays_in_home new is_ready it graph later own known now _ valid
+                                settled local home (closed, listed) free.is_written last bytes
+                                shows.1.pins first (first + i) has_start (grind_qf only inside));
+                  })
+                  λ i byte inside is_byte.
+                    rw (is_byte _ refl, begins) (offers.stands last bytes shows i inside)
 
-has_tag :
-    {pass : Lowering} {it : Run} {graph : Graph} {scope : Scope} {known : Known} {now : MirState}
-    (source : Operand) (id : ShapeId) (shape : Shape) (whole : Whole)
-    → Fits it graph pass
-    → IsSettled it scope known now
-    → is_closed it.plan.is_open (operand_of source) ≡ true
-    → HasShape pass source id
-    → HasFields pass.layouts.now (Some id) shape
-    → read it.context known.locals (operand_of source) ≡ some (aggregate whole.0 whole.1 whole.2)
-    → HasTag shape whole.1
-        (value_size it.context.declarations (aggregate whole.0 whole.1 whole.2))
-        (image_of it.context known (operand_of source))
-unfolding variant_with
-has_tag {pass} {it} {known = known} source id shape (ty, variant, fields) fits settled closed
-      (written, is_written, has_id) has_fields found =
-    let program = it.context.declarations in
-    let image = image_of it.context known (operand_of source) in
-    let own = is_read (operand_of source) _ (is_for_x86 it) settled found in
-    let typed = rw (← same_type fits (operand_of source) closed, ← is_written) at own.is_typed in
-    let (other, is_other, stands) = fits.is_sound.shape written id has_id in
-    let same : other ≡ ty = some-injective other ty (
-      sym is_other
-      ∙ ap (λ target. concrete_type target it.context.environment (ty_of written))
-          (sym (is_for_x86 it))
-      ∙ aggregate_type it.context (ty_of written) ty variant fields typed) in
-    let described = subst (StandsFor pass.layouts.now program id) same stands in
-    let (laid_out, has_shape, _) =
-      subst
-        (λ answer. MatchOption answer (shape_of program ty ≡ none) λ first.
-          (second : Shapes.Shape) × (shape_of program ty ≡ some second) × Matches first second)
-        (sym has_fields) (fits.is_sound.get id ty described) in
-    let ((offset, size), variants, fit) =
-      same_variants fits (Some id) shape ty laid_out has_fields described has_shape in
-    let part = tag_of_shape program (is_for_x86 it) ty laid_out has_shape in
-    let (number, is_number, decodes) =
-      bind_found (read_digits laid_out.tag.size (from_offset laid_out.tag.start image))
-        (variant_with program ty)
-        (rw (← part) at
-          (tag_of_image program (is_for_x86 it) ty variant fields image own.is_image)) in
-    record {
-      number = number;
-      is_inside = omega only (offset, size,
-          rw (← part) at (
-            tag_is_inside program (is_for_x86 it) ty
-              (aggregate_has_layout it.context (ty_of written) ty variant fields typed)));
-      is_read = rw (offset, size) is_number;
-      is_variant =
-          variants number
-          ∙ ap (λ found. bind found λ (it : Shapes.Shape). Shapes.variant_of_tag it number)
-              (sym has_shape)
-          ∙ decodes;
-      fit = rw size fit;
-    }
+-- Nothing is asked of the bytes.
+pub sets_uninit : (old new : Lowering) (local size : ℕ)
+    → IsReady old
+    → ((home : Held) → get_elem? old.homes local ≡ some home → size ≡ home.size)
+    → Sets old new local (of_pieces (record { first = 0; len = 0 }) 0 size)
+    → Achieves old new λ it _ from to.
+      IsFree it local
+      → (scope : Scope) (known : Known) (now : MirState) (value : Value)
+      → scope.depth ≤ old.out.depth
+      → IsDue it scope local known now value
+      → PutsGiven it scope local known now from to (λ _ _. Unit) λ _ _. Unit
+sets_uninit old new local size ready has_size (home, is_home, same, assigns) =
+    assigns_achieve old new old.out local home _ _ _ ready same is_home (computes_nothing old.out)
+      assigns
+      λ _ _ _ _ _ _ assigning closed scope known now value deep due.
+        assigning scope known now value _ _ deep due closed λ _ last _ _ _ _.
+          fills home _ _ _ last (has_size home is_home)
+            (tt, λ _ _ _ _ never. absurd (cc only never))
+            (record {
+              pieces = λ _ _ _ _ _ _ never. absurd (cc only never);
+              bytes = λ _ _ _ never. absurd (cc only never);
+            })
+            λ _ _ _ _. tt
 
-tag_digits :
-    (it : Run) (now : MirState) (shape : Shape) {variant size : ℕ} {image : Mir.Bytes}
-    (tag : HasTag shape variant size image) (word : ℕ)
-    → ((i : ℕ)
-        → i < shape.tag.size
-        → Stands (this it) now (image (shape.tag.offset + i)) (word_bytes word i))
-    → (tag.number < 256 ^ shape.tag.size) × HasDigits shape.tag.size tag.number (word_bytes word)
-tag_digits it now shape tag word stand =
-    digits_of_read (Describes (this it) now) now.memory shape.tag.size tag.number _ _ tag.is_read
-      λ i inside. (stand i inside, omega only)
+pub puts_operand : (old new : Lowering) (local : ℕ) (source : Operand)
+    → Copies old new local source
+    → (setting new ≡ setting old)
+      × (IsReady old
+          → Achieves old new λ it _ from to.
+            IsFree it local × (is_closed it.plan.is_open (operand_of source) ≡ true)
+            → (scope : Scope) (known : Known) (now : MirState) (value result : Value)
+            → scope.depth ≤ old.out.depth
+            → IsDue it scope local known now result
+            → read it.context known.locals (operand_of source) ≡ some value
+            → operand_size it (operand_of source) ≡ size_of it local
+            → PutsGiven it scope local known now from to
+                (λ _ _. Unit)
+                λ i. Stands (this it) now (image_of it.context known (operand_of source) i))
+puts_operand old new local source (middle, held, denotes, (home, found, kept, assigns)) =
+    let (so_far, computes) = stands_in old old middle source held refl (omega only) denotes in
+    let same = kept ∙ so_far in
+    let is_home = ap (λ (it : Setting). get_elem? it.fixed.homes local) (sym so_far) ∙ found in
+    let advances = advances_then (computing_advances computes).0 assigns.1.advances in
+    (same,
+      λ ready.
+        assigns_achieve old new middle.out local home [ (0, held) ] _ _ ready same is_home computes
+          assigns
+          λ _ _ _ _ fits later assigning (closed, is_shut) scope known now value result deep due
+              is_value sizes.
+            assigning scope known now result _ _ deep due closed λ _ last bytes _ shows (_, stands).
+              copies_operand ready same advances fits later due closed is_home last bytes source
+                held value shows is_shut is_value stands sizes)
 
--- ## The statement
+-- ## A part of a closed local
 
-mod _ (old new : Lowering) (ready : IsReady old) (same : setting new ≡ setting old) (local : ℕ)
-    (is_free : owned_in old.owned local ≡ none) (source : Operand) (middle : Builder) (word : Word)
-    (sets : Writes middle new.out (Instructions [ Inst.Move (register_of local) word ])) where
-  abbrev pub Lowers : Type 1
-  Lowers =
-      Achieves old new (Admitted old (Syntax.assign local (Syntax.variant_of (operand_of source))))
+spilled_in_area : (held : Held) (start : Addr)
+    → (held.start ≡ 0) × IsInArea held
+    → (held.size < 2 ^ 31) × IsSpilledNear held start
+    → (depth : ℕ) × (start ≡ Locals.in_area depth) × (depth + held.size < 2 ^ 31)
+spilled_in_area record { source = Source.Memory at; .. } _ (whole, inside) (_, near) =
+    let (depth, is_at, (_, small)) = inside at refl in
+    (depth + 0, rw whole at ((near.in_place at refl).is_at depth is_at (omega only (whole, small))),
+      omega only small)
+spilled_in_area _ _ _ (small, near) = near.in_temporary refl small
 
-  mod _ (id : ShapeId) (shape : Shape) (has_shape : HasShape old source id)
-      (has_fields : HasFields old.layouts.now (Some id) shape) (early : Builder)
-      (bounds : Bounds early middle shape word) where
-    decoding : (Needs Found : World → Regs → Type 0)
-        → ComputesWhen old.out early Needs Found
-        → ((it : Run) (graph : Graph) (scope : Scope) (known : Known) (now : MirState)
-              (any_bytes bytes : Bytes) (regs : Regs) (whole : Whole)
-            → Fits it graph old
-            → IsStart old.out.pieces new.out.pieces
-            → IsSettled it scope known now
-            → IsWellFormed (setting_of it.call) now.memory any_bytes
-            → is_closed it.plan.is_open (operand_of source) ≡ true
-            → let value = aggregate whole.0 whole.1 whole.2 in
-              read it.context known.locals (operand_of source) ≡ some value
-              → HasTag shape whole.1
-                  (value_size it.context.declarations value)
-                  (image_of it.context known (operand_of source))
-              → Shows it known now regs bytes
-              → Found (world_of new it graph now bytes) regs
-              → Needs (world_of new it graph now bytes) regs × (operand regs word ≡ whole.1))
-        → Lowers
-    unfolding effect
-    decoding Needs Found computes decodes =
-        let own = register_of local in
-        let taken = taken_by old.out in
-        let Both = λ (world : World) (regs : Regs).
-          Needs world regs × (Found world regs → IsSomeVariant shape (operand regs word)) in
-        let bounded =
-          then_when Both Found computes bounds (λ _ _ both. both) λ _ _ found _. found in
-        let first = moves_by_computing bounded (only own) Nowhere in
-        let last =
-          moves_setting (only own) Nowhere (λ _ _. Unit) (Inst.Move own word) own
-            (λ _ regs. operand regs word) sets (λ _. refl) (λ _. grind_qf) λ _ _ _. refl in
-        let Gives = λ (world : World) (regs new_regs : Regs) (_ : Bytes).
-          (later : Regs) × Keeps old.out middle regs later
-          × Found world later
-          × (new_regs local ≡ operand later word) in
-        let moves = moves_then Gives first last λ _ _ later _ _ _ _ (_, keeps, found). record {
-          needs = tt;
+pub finds_in_area :
+    (old middle : Lowering) (spilled last : Builder) (source : Operand) (held : Held) (offset : ℕ)
+    (start part : Addr)
+    → Denotes old middle source held
+    → Spills middle.out spilled held start
+    → Advanced spilled last start offset part
+    → (held.size < 2 ^ 31) × IsSpilledNear held start × StaysInArea start offset part
+    → FindsInArea old (record middle { out = last }) source offset part
+finds_in_area old middle spilled last source held offset start part denotes (is_early, spills)
+      (_, advanced) (short, spills_near, stays) =
+    let (same, computes) = stands_in old old middle source held refl (omega only) denotes in
+    let Found : World → Regs → Type 0 = λ world regs. StandsIn old world regs source held in
+    let new = record middle { out = last } in
+    let moves =
+      moves_then
+        (λ world regs final bytes.
+          (own : Regs) × (later : Regs) × IsFound old.out middle.out Found world regs own
+          × ((start_of world own held ≡ some (address_at world later start))
+              ⊎ ((0 < world.room)
+                  × IsScratch middle.out spilled world (address_at world later start)
+                      (padded held.size)))
+          × Matches world own held (λ i. bytes (address_at world later start + i))
+          × (address_at world final part ≡ (address_at world later start + offset) % 2 ^ 64))
+        (moves_less nothing Nowhere _ _ (after_computing computes spills)
+          λ _ _ _ needs. (needs, λ _ kept. kept, λ _ (_, _, never). never, λ _ _ _ gave. gave))
+        (moves_by_computing (always_in _ advanced) nothing Nowhere)
+        λ world _ later _ _ _ _ (own, is_found, gave). record {
+          needs = λ _ _ _. tt;
           may = λ _ never. never;
-          gives = λ _ _ _ (_, is_set). (later, keeps, found, rw is_set (update_same later local _));
+          gives = λ final _ _ (unchanged, kept, is_at). (own, later, is_found, gave.0,
+              rw unchanged gave.1,
+              rw
+                (← kept_address (count spilled) world.area later final start is_early
+                  λ register below. kept register (inl below))
+                is_at);
         } in
-        puts_achieve old new local moves _ ready same
-          λ it graph from to fits at_end puts _ admits _.
-            let closed : it.plan.is_open local ≡ false = grind_qf only admits.is_closed in
-            let is_shut : is_closed it.plan.is_open (operand_of source) ≡ true =
-              grind_qf only admits.is_closed in
-            within_area (Syntax.assign local (Syntax.variant_of (operand_of source))) λ inside.
-              variant_of_rule taken taken local is_free (omega only, omega only, inside)
-                (operand_of source) (λ _ _ _ _. Unit)
-                (λ _ _ _ _ _ _. finds_past_pause _ (inl refl) λ _ _ _ _. tt)
-                λ known whole now found.
-                  sets_by_putting it taken _ _ known now _ local _ closed fits.are_covered
-                    λ scope deep due.
-                      let (is_number, has_one, short) =
-                        variant_number fits local closed due whole.1 refl in
-                      let (image, is_image, is_put) =
-                        number_is_put fits local closed due whole.1 is_number (has_one, short) in
-                      let tag =
-                        has_tag source id shape whole fits due.is_settled is_shut has_shape
-                          has_fields found in
-                      (tt, image, is_image,
-                        puts scope known now _ _ _ deep due
-                          (spares_register fits local closed due short)
-                          λ regs bytes shows _.
-                            let result = λ (later : Regs) (keeps : Keeps old.out middle regs later).
-                              decodes it graph scope known now due.any_bytes bytes later whole fits
-                                moves.advances.pieces due.is_settled due.is_valid is_shut found tag
-                                (shows_when_kept ready same at_end due middle regs later bytes
-                                  last.advances.registers keeps shows) in
-                            record {
-                              needs = λ later keeps computed.
-                                  let (needs, is) = result later keeps computed in
-                                  (needs, λ _. (tag.number, rw is tag.is_variant));
-                              may = λ _ never. absurd never;
-                              meets = λ _ _ _ never. never;
-                              keeps = λ _ _ _ _ _ _ never. absurd never;
-                              gives = λ new_regs new_bytes (later, keeps, computed, is_set).
-                                  is_put new_regs new_bytes
-                                    (is_set ∙ (result later keeps computed).1) tt;
-                            })
-
-  pub variant_anywhere :
-      (before : Lowering) → before.out ≡ middle → ReadsVariant old before source word → Lowers
-  variant_anywhere before is_before it =
-      let (_, denoting) = denotes_when old it.middle source it.whole it.denotes in
-      let shape = it.shape in
-      let Denoted = IsDenoted old source it.whole in
-      let Needs = λ (world : World) (regs : Regs). IsReadable world regs it.part in
-      let Read = λ (world : World) (regs : Regs).
-        Denoted world regs
-        × (Needs world regs
-            → it.part.size ≤ 8
-            → IsWordOf world regs it.part (operand regs it.bits)) in
-      let Found = λ (world : World) (regs : Regs).
-        Read world regs
-        × IsVariant shape (256 ^ shape.tag.size) (operand regs it.bits) (operand regs word) in
-      decoding it.id shape it.has_shape it.has_fields it.decoded (rw is_before at it.bounds) Needs
-        Found
-        (then_when Needs Found
-          (then_when Needs Read denoting it.reads (λ _ _ needs. (tt, λ _. needs))
-            λ _ _ first last. (first, last))
-          (always _ it.decodes) (λ _ _ needs. (needs, λ _. tt)) λ _ _ first last. (first, last))
-        λ run graph _ known now _ bytes regs whole fits pieces settled valid closed found tag shows
-            ((is_denoted, reads), decoded).
-          let world = world_of new run graph now bytes in
-          let value = aggregate whole.0 whole.1 whole.2 in
-          let offset = shape.tag.offset in
-          let size = shape.tag.size in
-          let spelled =
-            denoted ready fits settled valid _ pieces shows source it.whole value closed found
-              is_denoted in
-          let (from_start, blank) =
-            is_blank ready fits settled valid world regs it.whole source value closed found
-              is_denoted in
-          let held : (i : ℕ) → i < size → offset + i < it.whole.size = λ i early.
-            by_test (ltb (offset + i) it.whole.size) (λ inside. grind_qf only inside)
-              λ beyond. absurd (
-                are_initialized size tag.number i _ tag.is_read early (
-                  blank (offset + i)
-                    (grind_qf only (beyond, early, tag.is_inside, spelled.has_size)))) in
-          let within : offset + size ≤ it.whole.size =
-            by_test (ltb 0 size)
-              (λ some_bytes.
-                let last : size - 1 < size = grind_qf only some_bytes in
-                omega only (last, held (size - 1) last))
-              λ no_bytes. grind_qf only (no_bytes, tag.is_inside, spelled.has_size, it.is_near) in
-          let is_part =
-            is_sliced it.whole _ _ it.part it.is_part (omega only (from_start, it.is_near)) in
-          let readable : IsReadable world regs it.part =
-            rw is_part (slice_is_readable world regs it.whole _ size within spelled.is_readable) in
-          let has_size : it.part.size ≡ size = ap (λ (part : Held). part.size) is_part in
-          let is_word = reads readable (omega only (has_size, it.is_short)) in
-          let bits = operand regs it.bits in
-          let (small, digits) = tag_digits run now shape tag bits λ i early.
-            stands_for_found (Stands (this run) now) _ _ _ tt
-              (spelled.each (offset + i) (omega only (early, tag.is_inside)))
-              λ n is_byte.
-                is_word.matches.each i n (omega only (early, has_size))
-                  (rw is_part (byte_of_slice world regs it.whole _ size i ∙ is_byte)) in
-          let is_tag : bits ≡ tag.number =
-            sym (same_number size tag.number bits small (rw has_size at is_word.is_clean) digits) in
-          (readable, decoded whole.1 tag.fit (rw is_tag small) (rw is_tag tag.is_variant))
+    let grows : count middle.out ≤ count last =
+      omega only
+        (spills.advances.registers, (computing_advances (always_in _ advanced)).0.registers) in
+    let level : middle.out.depth ≡ old.out.depth = (computing_advances computes).1 in
+    let fixed : IsReady old
+        → (local : ℕ) → source ≡ Operand.Copy local
+        → IsInArea held
+        → offset ≤ held.size
+        → (area : ℕ) (regs : Regs) → address area regs part ≡ address area (λ _. 0) part =
+      λ ready local is_copy inside near area regs.
+        let (_, whole, _) = ready.homes local held (rw is_copy at denotes).1 in
+        let (depth, is_at, small) =
+          spilled_in_area held start (whole, inside) (short, spills_near) in
+        let is_part = stays.is_at depth is_at (omega only (small, near)) in
+        same_address area (λ _. 0) regs part λ _ uses. absurd (cc only (rw is_part at uses)) in
+    (same,
+      λ ready.
+        conclude_later _ (achieves_by_acting ready same (acts_by_moving moves))
+          λ it graph _ _ fits after moved local is_copy (closed, unseen). record {
+            finds = λ known now tree value size is_value inside.
+                finds_seeing λ scope deep settled sees.
+                  let has = settled.values local value is_value in
+                  let due : IsDue it scope local known now value = record {
+                    is_settled = settled;
+                    any_bytes = sees.bytes;
+                    is_valid = sees.well_formed;
+                    ty = has.ty;
+                    exists = has.exists;
+                    is_typed = has.is_typed;
+                  } in
+                  let spelled =
+                    λ (regs own : Regs) (bytes : Bytes) (shows : Shows it known now regs bytes)
+                        (found : IsFound old.out middle.out Found (world_of new it graph now bytes)
+                          regs own).
+                      denoted ready fits settled sees.well_formed _ moves.advances.pieces
+                        (shows_when_kept ready same after due middle.out regs own bytes grows
+                          found.0 shows)
+                        source held value (rw (is_copy, closed) refl) (rw is_copy is_value)
+                        found.1.0 in
+                  let is_ready = still_ready old new ready same (extends moves.advances) in
+                  let origin = address (base it) (λ _. 0) part in
+                  finds_less
+                    (moved known now tree _
+                      (HasPart it local known old.out.depth offset size part now)
+                      (λ regs bytes shows _ own found.
+                        (spelled regs own bytes shows found).is_readable)
+                      λ regs bytes final later_bytes shows _ _
+                          (own, later, found, lies, matches, is_at).
+                        let world = world_of new it graph now bytes in
+                        let first = address_at world later start in
+                        let is_home : get_elem? old.homes local ≡ some held =
+                          (rw is_copy at found.1.0).1 in
+                        let (whole, _, planned) = fits.has_homes local held closed is_home in
+                        let pins =
+                          (shows_when_kept ready same after due middle.out regs own bytes grows
+                            found.0 shows).1.pins in
+                        let place : (first + held.size < 2 ^ 64)
+                            × ((address_of (base it) it.pin (it.plan.home local) ≡ some first)
+                                ⊎ ((base it + old.out.depth ≤ first)
+                                    × (first + held.size ≤ base it + it.call.scene.area))) =
+                          elim lies [
+                            | inl at_home ↦
+                                elim (is_kept new is_ready it graph after scope known now _
+                                  sees.well_formed settled local held (closed,
+                                    ap (λ (own : Setting). get_elem? own.fixed.homes local) same
+                                      ∙ is_home)) [
+                                        | in_registers _ nowhere _ ↦
+                                            absurd (cc only (sym (nowhere own bytes) ∙ at_home))
+                                        | in_memory begin is_written _ there _ ↦
+                                            let is_first = sym (there own bytes pins) ∙ at_home in
+                                            let found_home : address_of (base it) it.pin
+                                                  (it.plan.home local)
+                                                ≡ some first =
+                                              (written_from it _ begin is_written).0 ∙ is_first in
+                                            (omega only (whole, it.call.is_placed.is_inside,
+                                                it.call.is_below,
+                                                settled.is_placed.homes_are_inside local first
+                                                  found_home,
+                                                stack_is_low it sees.well_formed,
+                                                stack_ends_low it sees.well_formed),
+                                              inl found_home)
+                                        | in_sight _ is_it _ _ _ ↦
+                                            absurd (false≢true (sym (rw is_it at unseen)))
+                                      ]
+                            | inr (_, scratch) ↦ (omega only scratch.can_write.0,
+                                inr (
+                                  omega only (scratch.is_above, scratch.is_below.1, level,
+                                    fits.has_graph.has_area)))
+                          ] in
+                        let is_fixed =
+                          fixed ready local is_copy (own_home it old.out held _ unseen planned).1
+                            (omega only (whole, inside)) (base it) final in
+                        let begins : origin ≡ first + offset =
+                          omega only (is_at, is_fixed, place.0, whole, inside) in
+                        record {
+                          is_at = is_fixed;
+                          lies = elim place.1 [
+                            | inl at_home ↦ rw at_home (grind_qf only (begins, whole, inside))
+                            | inr above ↦ grind_qf only (begins, whole, inside, above)
+                          ];
+                          stands = λ i early.
+                              let within : offset + i < held.size =
+                                omega only (early, whole, inside) in
+                              let at : origin + i ≡ first + (offset + i) = omega only begins in
+                              rw at (
+                                stands_for_found (Stands (this it) now) _ _ _ tt
+                                  (rw is_copy at (
+                                    (spelled regs own bytes shows found).each (offset + i) (
+                                      omega only (within, whole,
+                                        size_of_typed it local has.ty value has.exists
+                                          has.is_typed))))
+                                  λ n. matches.each (offset + i) n within);
+                        })
+                    (λ _ _ _ given. given)
+                    λ _ later is_later _. (tt, refl, tt,
+                      λ _ _ _ gave. record {
+                        is_at = gave.is_at;
+                        lies = gave.lies;
+                        stands = λ i early.
+                            still_stands it now later is_later.memory is_later.tables _ _
+                              (gave.stands i early);
+                      });
+          })

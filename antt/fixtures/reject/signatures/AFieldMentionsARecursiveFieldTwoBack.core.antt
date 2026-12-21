@@ -1,14 +1,9 @@
--- expect: reject [NotStrictlyPositive] D
+-- expect: reject [MetaInKernel] R
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A field's type is judged without the recursive fields, however far back they stand (docs/kernel/theory-data.md, S3).
--- twin: accept/signatures/TwoInfinitaryDomainsTwin.core.antt; broken: the last field's type is a recursive field
+-- The walk comes before typing, and does not ask whether a face can hold, so it covers dead positions too
+-- (docs/kernel/interface.md, "The walk"). The hole stands under i = 0 and i = 1 together. Nothing is typed there, so
+-- the walk is the only test that it gets.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data Empty : Type 0 where
-
-data D : Type 0 where
-  c : (x : D) → (n : ℕ) → (y : x) → D
+record R (A : Type 0) : Type 0 where
+  f : Ext (i. hcom 0 1 (Type 0) [i = 0 ↦ z. hcom 0 1 (Type 0) [i = 1 ↦ z. ?] A] A) []

@@ -1,234 +1,523 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How a thunk gives its result back.
+-- How a short thunk passes its arguments on, from register to register.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use ForEach, Is, Placement, ◌▹◌
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Lemmas.Bytes use load-lt, load_cong
 from Rattle.assembler.specs.Lemmas.Running use set_register-same
-from Rattle.assembler.specs.Loaded use IsUserAddress, Linked
-from Rattle.assembler.specs.Machine use Core, effective, load, set_register
+from Rattle.assembler.specs.Loaded use Linked
+from Rattle.assembler.specs.Machine use Core, load, set_register, set_xmm, xmm_number
 from Rattle.x64_refinement.specs.Convention use
-    Passing, by_address, bytes_from, in_float, in_many_words, in_two_words, in_word,
-    result_register, returning_by_size, word_bytes
-from Rattle.x64_refinement.specs.Instructions use
-    Lea, Mem, Mov, R11, Rax, Rbp, Rdx, Register, Ret, Rsp, Xmm0
-from Rattle.x64_refinement.specs.Internal.Frame use above
+    HasArgument, HasArguments, IsInCaller, Passing, Slot, Taken, after_argument, after_arguments,
+    arguments_end, by_address, float_register, float_slot, in_float, in_two_words, in_word,
+    next_slot, next_word, not_passed, slot_word, stack_slot, take_next, take_slot, type_of,
+    word_bytes, word_passing, word_register, word_slot
+from Rattle.x64_refinement.specs.Instructions use R10, R11
+from Rattle.x64_refinement.specs.Internal.Frame use own_signature
 from Rattle.x64_refinement.specs.Internal.Thunk use
-    GiveResult, NeedsNoTable, Returning, as_it_is, frame_word, from_float, parameter_total,
-    spilled_if_small
+    Conversion, Every, IsFixed, IsRegister, IsSafe, MakeWord, MakeWords, Move, MoveAll, Spares, Way,
+    all_moves, first_moves, from_address, goes_down, in_order, last_moves, move, moves_for,
+    spilled_if_scalar, unconverted, words_taken
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, CanRead, DescribedIn, Heap, HoldsIn, assuming, at_address, at_core,
-    entry_core, frame_base, go, stack_limit, the_declarations
-from Rattle.x64_refinement.specs.Lemmas.Calls.Returning use
-    keeps_result, large_by_address, position-result_register, result_in, result_keeps_frame, spread,
-    spread_by_size
-from Rattle.x64_refinement.specs.Lemmas.Control.Continuations use ending
-from Rattle.x64_refinement.specs.Lemmas.Invariant use Kept, bounds, kept, the_start
-from Rattle.x64_refinement.specs.Lemmas.Prologue.Opening use read_private
+    Activation, Aim, At, at_address, entry_core, go, the_declarations
+from Rattle.x64_refinement.specs.Lemmas.Calls.Returning use two_word_bytes
+from Rattle.x64_refinement.specs.Lemmas.Invariant use arguments_top, bounds, kept
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Opening use first_heap, read_private
 from Rattle.x64_refinement.specs.Lemmas.Prologue.Parameters use ◌&◌
-from Rattle.x64_refinement.specs.Lemmas.Thunks.Forwarding use byte_of_word
-from Rattle.x64_refinement.specs.Lemmas.Thunks.Saving use
-    HasExitWords, frame_word_is, table_place, thunk_bottom
+from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use reads_at, run_load_known
+from Rattle.x64_refinement.specs.Lemmas.Thunks.Forwarding use
+    Converts, HasTop, StandsIn, argument_word, byte_of_word, dropping_address, dropping_word,
+    keeping_address, keeping_word, loading_word, loading_words, making_float, not_spilling,
+    spilling_word, was_private, word_signature
+from Rattle.x64_refinement.specs.Lemmas.Thunks.Saving use KeepsAbove
+from Rattle.x64_refinement.specs.Lemmas.Thunks.Slots use
+    float_registers_differ, outgoing_word, takes_a_word, word_is_next, word_register_is_free,
+    word_registers_differ, words_taken_is
 from Rattle.x64_refinement.specs.Lemmas.Values use holds_moves, value_size
-from RattleFunction.Agreement use IsWellFormed
-from RattleFunction.Proofs.Blocks use by_equality
-from RattleFunction.Proofs.Frame use InFrame, is_spill, no_slots
-from RattleLanguage.Bytes use end_of
+from RattleFunction.Proofs.Blocks use by_test
+from RattleLanguage.Bytes use Range, end_of, range
 from RattleLanguage.Syntax use TermIndex
 from RattleLanguage.Value use Value
+from RattleLists.Cases use of_cond
 from RattleMachine.Thread use Computation
-from std.List use List
-from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub returned_bytes : Passing → (address : ℕ) → Core → ℕ → ℕ
-returned_bytes passing address s = elim passing [
-  | by_address ↦ bytes_from address s.bytes
-  | in_float ↦ word_bytes (s.xmm Xmm0)
-  | in_two_words ↦ word_bytes (s.register Rax + 2 ^ 64 * s.register Rdx)
-  | in_many_words _ ↦ spread s
-  | _ ↦ word_bytes (s.register Rax)
-]
+-- ## Lists
 
-as_result_in : (passing : Passing) (address : ℕ) (s : Core)
-    → result_in passing address s ≡ returned_bytes passing address s
-as_result_in by_address _ _ = refl
-as_result_in _ _ _ = refl
+mod _ {A : Type 0} (Holds : A → Type 0) where
+  joined :
+      (front back : List A) → Every Holds front → Every Holds back → Every Holds (front ++ back)
+  joined [] _ _ later = later
+  joined (_ ∷ rest) back each later = (each.0, joined rest back each.1 later)
 
--- How the direct call's result, of this size, becomes the thunk's.
-pub data Gives (Found : TermIndex → Type 0) (size : ℕ)
-    : (outer inner : Passing) → Returning → Type 0 where
-  keeping : (way : Passing) → Gives Found size way way as_it_is
-  taking_float : Gives Found size in_word in_float from_float
-  spilling : (term : TermIndex) (outer : Passing)
-      → Found term
-      → (size ≤ 56) × (outer ≡ returning_by_size size)
-      → Gives Found size outer by_address (spilled_if_small term)
-  not_spilled : (term : TermIndex)
-      → Found term
-      → 56 < size
-      → Gives Found size by_address by_address (spilled_if_small term)
+  parted :
+      (front back : List A) → Every Holds (front ++ back) → Every Holds front × Every Holds back
+  parted [] _ each = (tt, each)
+  parted (_ ∷ rest) back each =
+      let (early, later) = parted rest back each.1 in ((each.0, early), later)
 
--- Where the direct call is told to put its result.
-abbrev pub result_address :
-    {linked : Linked} → Activation linked → (outer : Passing) → Returning → ℕ
-result_address this by_address _ = (entry_core this).register R11
-result_address this _ (spilled_if_small _) = table_place this - 48
-result_address this _ _ = (entry_core this).register R11
+  with_both : (Also Result : A → Type 0) (list : List A)
+      → Every Holds list
+      → Every Also list
+      → ((it : A) → Holds it → Also it → Result it)
+      → Every Result list
+  with_both _ _ [] _ _ _ = tt
+  with_both Also Result (first ∷ rest) each also gives =
+      (gives first each.0 also.0, with_both Also Result rest each.1 also.1 gives)
 
-pub spill_address :
-    {linked : Linked} (this : Activation linked) (size : ℕ) (outer : Passing) (term : TermIndex)
-    → (size ≤ 56) × (outer ≡ returning_by_size size)
-    → result_address this outer (spilled_if_small term) ≡ table_place this - 48
-spill_address _ size by_address _ facts =
-    absurd (omega only (facts.0, large_by_address size (sym facts.1)))
-spill_address _ _ _ _ _ = refl
+mod _ (Holds : Move → Type 0) where
+  on_its_side : (it : Move) (is_first : Bool)
+      → Holds it
+      → Every Holds (cond is_first [ it ] []) × Every Holds (cond is_first [] [ it ])
+  on_its_side _ true holds = ((holds, tt), tt)
+  on_its_side _ false holds = (tt, (holds, tt))
 
-pub callers_address :
-    {linked : Linked} (this : Activation linked) (outer : Passing) (way : Returning)
-    → NeedsNoTable way
-    → (entry_core this).register R11 ≡ result_address this outer way
-callers_address _ _ (spilled_if_small _) never = absurd never
-callers_address _ by_address _ _ = refl
-callers_address _ _ _ _ = refl
+  from_its_side : (it : Move) (is_first : Bool)
+      → Every Holds (cond is_first [ it ] [])
+      → Every Holds (cond is_first [] [ it ])
+      → Holds it
+  from_its_side _ true early _ = early.0
+  from_its_side _ false _ late = late.0
+
+  into_sides : (moves : List Move)
+      → Every Holds moves
+      → Every Holds (first_moves moves) × Every Holds (last_moves moves)
+  into_sides [] _ = (tt, tt)
+  into_sides (it ∷ rest) each =
+      let (early, late) = on_its_side it (goes_down it.source it.slot) each.0 in
+      let (firsts, lasts) = into_sides rest each.1 in
+      (joined Holds _ _ early firsts, joined Holds _ _ lasts late)
+
+  from_sides : (moves : List Move)
+      → Every Holds (first_moves moves)
+      → Every Holds (last_moves moves)
+      → Every Holds moves
+  from_sides [] _ _ = tt
+  from_sides (it ∷ rest) firsts lasts =
+      let is_first = goes_down it.source it.slot in
+      let (early, more) = parted Holds (cond is_first [ it ] []) _ firsts in
+      let (fewer, late) = parted Holds (last_moves rest) _ lasts in
+      (from_its_side it is_first early late, from_sides rest more fewer)
+
+  into_order : (moves : List Move) → Every Holds moves → Every Holds (in_order moves)
+  into_order moves each =
+      let (firsts, lasts) = into_sides moves each in joined Holds _ _ firsts lasts
+
+  out_of_order : (moves : List Move) → Every Holds (in_order moves) → Every Holds moves
+  out_of_order moves each =
+      let (firsts, lasts) = parted Holds (first_moves moves) _ each in from_sides moves firsts lasts
+
+abbrev Fits : Move → Type 0
+Fits it = it.source < 6 × IsRegister it.slot
+
+all_fit : (moves : List Move) → IsSafe moves → Every Fits moves
+all_fit [] _ = tt
+all_fit (_ ∷ rest) safe = (safe.0, all_fit rest safe.2)
+
+-- `rdi` can't take a pair's first word while the second is still to be read through it.
+pub clobbering_is_refused :
+    ¬ IsSafe [ move 0 (from_address 0) (word_slot 0), move 0 (from_address 8) (word_slot 1) ]
+clobbering_is_refused safe = safe.1.0.1 refl
+
+-- ## No word goes on the stack
+
+stays_off_stack :
+    (slot : Slot) (taken : Taken) → IsRegister slot → (take_slot slot taken).stack ≡ taken.stack
+stays_off_stack (word_slot _) _ _ = refl
+stays_off_stack (float_slot _) _ _ = refl
+stays_off_stack (stack_slot _) _ never = absurd never
+
+one_is_off_stack : (conversion : Conversion) (passing : Passing) (index : ℕ) (taken : Taken)
+    → Every Fits (moves_for conversion passing index taken)
+    → (after_argument passing taken).stack ≡ taken.stack
+one_is_off_stack _ not_passed _ _ _ = refl
+one_is_off_stack _ in_two_words _ taken fit =
+    stays_off_stack _ (take_next in_word taken) fit.1.0.1 ∙ stays_off_stack _ taken fit.0.1
+one_is_off_stack _ _ _ taken fit = stays_off_stack _ taken fit.0.1
+
+all_are_off_stack : (ways : List Way) (index : ℕ) (taken : Taken)
+    → Every Fits (all_moves ways index taken)
+    → (after_arguments (map (λ (way : Way). way.1) ways) taken).stack ≡ taken.stack
+all_are_off_stack [] _ _ _ = refl
+all_are_off_stack (way ∷ rest) index taken fit =
+    let (own, later) = parted Fits (moves_for way.0 way.1 index taken) _ fit in
+    all_are_off_stack rest (suc index) _ later ∙ one_is_off_stack way.0 way.1 index taken own
+
+pub uses_no_stack : (ways : List Way) (taken : Taken) (at : Placement) (from to : ℕ)
+    → MoveAll (all_moves ways 0 taken) at from to
+    → (after_arguments (map (λ (way : Way). way.1) ways) taken).stack ≡ taken.stack
+uses_no_stack ways taken _ _ _ code =
+    all_are_off_stack ways 0 taken (out_of_order Fits _ (all_fit _ code.fact))
+
+-- ## Registers
+
+other_word : (target source word : ℕ) (s : Core)
+    → (target < 6) × (source < 6)
+    → ¬ (word_slot target ≡ word_slot source)
+    → (set_register (word_register target) word s).register (word_register source)
+      ≡ s.register (word_register source)
+other_word target source word s small differs =
+    by_test (ltb source target)
+      (λ is_below. word_registers_differ source target _ _ (grind_qf only (is_below, small)))
+      λ is_above.
+        let same : target ≡ source → ⊥ = λ it. differs (ap word_slot it) in
+        let flipped =
+          word_registers_differ target source 1 0 (grind_qf only (is_above, same, small)) in
+        grind_qf only flipped
+
+other_float : (target other word : ℕ) (s : Core)
+    → (target < 8) × (other < 8)
+    → ¬ (float_slot target ≡ float_slot other)
+    → (set_xmm (float_register target) word s).xmm (float_register other)
+      ≡ s.xmm (float_register other)
+other_float target other word s small differs =
+    by_test (ltb other target)
+      (λ is_below. float_registers_differ other target _ _ (grind_qf only (is_below, small)))
+      λ is_above.
+        let same : target ≡ other → ⊥ = λ it. differs (ap float_slot it) in
+        let flipped =
+          float_registers_differ target other 1 0 (grind_qf only (is_above, same, small)) in
+        grind_qf only flipped
+
+leaves_scratch : (index word : ℕ) (s : Core)
+    → let t = set_register (word_register index) word s in
+      (t.register R10 ≡ s.register R10) × (t.register R11 ≡ s.register R11)
+leaves_scratch (suc (suc (suc (suc (suc _))))) _ _ = (refl, refl)
+leaves_scratch _ _ _ = (refl, refl)
+
+abbrev pub held : Core → Slot → ℕ
+held = outgoing_word 0
+
+-- Only the slot has changed.
+record Sets (slot : Slot) (s t : Core) : Type 0 where
+  same : kept t ≡ kept s
+  scratch : (t.register R10 ≡ s.register R10) × (t.register R11 ≡ s.register R11)
+  others : (other : Slot) → IsRegister other → ¬ (slot ≡ other) → held t other ≡ held s other
+
+sets_word : (target word : ℕ) (s : Core)
+    → target < 6
+    → Sets (word_slot target) s (set_register (word_register target) word s)
+sets_word target word s small = record {
+  same = word_register_is_free target word s;
+  scratch = leaves_scratch target word s;
+  others = elim [
+    | word_slot other ↦ λ fits. other_word target other word s (small, fits)
+    | float_slot _ ↦ λ _ _. refl
+    | stack_slot _ ↦ λ never. absurd never
+  ];
+}
+
+mod _ {linked : Linked} (this : Activation linked) where
+  abbrev WasInCaller : Range → Type 0
+  WasInCaller =
+      IsInCaller this.host.setting (word_signature this) (entry_core this)
+        (StandsIn this this.start.tables) (was_private this)
+
+  abbrev made : Move → ℕ
+  made it = elim it.conversion [
+    | from_address offset ↦ load 8 (argument_word this it.source + offset) this.start.cpu.bytes
+    | _ ↦ argument_word this it.source
+  ]
+
+  abbrev CanRead : (source : ℕ) → Conversion → Type 0
+  CanRead source (from_address offset) = WasInCaller (range (argument_word this source + offset) 8)
+  CanRead _ _ = Unit
+
+  abbrev CanMake : Move → Type 0
+  CanMake it = CanRead it.source it.conversion
+
+  abbrev HasSource : Core → Move → Type 0
+  HasSource s it = held s (word_slot it.source) ≡ held (entry_core this) (word_slot it.source)
+
+  abbrev pub IsMade : (Slot → ℕ) → Move → Type 0
+  IsMade word it = word it.slot ≡ made it
+
+  came_in_register :
+      (index : ℕ) → index < 6 → held (entry_core this) (word_slot index) ≡ argument_word this index
+  came_in_register index small =
+      let counts = words_taken_is index in
+      let word = slot_word this.host.setting (word_signature this) (entry_core this) in
+      of_cond (λ slot. held (entry_core this) (word_slot index) ≡ word slot)
+        (ltb (words_taken index).words 6) _ _
+        (λ _.
+          let same : index ≡ (words_taken index).words = omega only (counts, small) in
+          ap (λ it. word (word_slot it)) same)
+        λ wrong. absurd (grind_qf only (wrong, counts, small))
 
 mod _ (at : Placement) (this : Activation at.image) (aim : Aim this) (tree : Computation)
-    (h : Heap) where
-  pub record IsEnding (bytes : ℕ → ℕ) (rbp : ℕ) (others : List ℕ) : Type 0 where
-    pub has_rbp : rbp ≡ frame_base this
-    pub keeps_others : others ≡ (kept (entry_core this)).others
-    pub has_words : HasExitWords this bytes
-    pub has_return_address :
-        load 8 (frame_base this + 8) bytes ≡ load 8 (frame_base this + 8) this.start.cpu.bytes
-    pub in_frame :
-        InFrame (the_start this) (DescribedIn this h.shared.tables) no_slots h.shared.memory bytes
+    (has_top : HasTop this) where
+  makes_word : (source : ℕ) (conversion : Conversion) (slot : Slot) (from to : ℕ) (s : Core)
+      → source < 6 × IsRegister slot
+      → KeepsAbove this s.bytes
+      → held s (word_slot source) ≡ argument_word this source
+      → CanRead this source conversion
+      → MakeWord source conversion slot at from to
+      → ((t : Core)
+          → Sets slot s t
+          → IsMade this (held t) (record { source = source; conversion = conversion; slot = slot })
+          → At aim tree (first_heap this) to t)
+      → At aim tree (first_heap this) from s
+  makes_word source unconverted (word_slot target) from to s fits _ has_word _ code rest =
+      by_test (eqb source target)
+        (λ is_there.
+          let same : target ≡ source = grind_qf only is_there in
+          at_address (rw is_there at code) (
+            rest s (record { same = refl; scratch = (refl, refl); others = λ _ _ _. refl })
+              (ap (λ it. held s (word_slot it)) same ∙ has_word)))
+        λ is_elsewhere. go (rw is_elsewhere at code) tt tt refl (
+          rest _ (sets_word target _ s fits.1)
+            (set_register-same (word_register target) _ s ∙ has_word))
+  makes_word source (from_address offset) (word_slot target) from to s fits keeps has_word in_caller
+        code rest =
+      let address = argument_word this source + offset in
+      let limits = bounds this & has_top & in_caller.is_above in
+      run_load_known s (load 8 address this.start.cpu.bytes) code
+        (reads_at this (first_heap this) s _ address _ (omega only (limits, has_word))
+          (read_private this (first_heap this) address 8
+            λ a here. in_caller.each a (grind_qf only here))
+          (load_cong 8 address address this.start.cpu.bytes s.bytes
+            λ i within. ap (◌% 256) (keeps _ (omega only (limits, within)))))
+        (rest _ (sets_word target _ s fits.1) (set_register-same (word_register target) _ s))
+  makes_word source unconverted (float_slot target) from to s fits _ has_word _ code rest =
+      let word = s.register (word_register source) in
+      let is_itself : (a x y : ℕ) → cond (eqb a a) x y ≡ x = λ a x y. grind_qf only tt in
+      go code tt tt refl (
+        rest (set_xmm (float_register target) word s)
+          (record {
+            same = refl;
+            scratch = (refl, refl);
+            others = elim [
+              | word_slot _ ↦ λ _ _. refl
+              | float_slot other ↦ λ small. other_float target other word s (fits.1, small)
+              | stack_slot _ ↦ λ never. absurd never
+            ];
+          })
+          (is_itself (xmm_number (float_register target)) _ _ ∙ has_word))
+  makes_word _ _ _ _ _ _ _ _ _ _ code _ = absurd code.fact
 
-  abbrev pub Ends : Core → Type 0
-  Ends s = IsEnding s.bytes (s.register Rbp) (kept s).others
+  makes_words : (moves : List Move) (from to : ℕ) (s : Core)
+      → IsSafe moves
+      → KeepsAbove this s.bytes
+      → Every (HasSource this s) moves
+      → Every (CanMake this) moves
+      → MakeWords moves at from to
+      → ((t : Core)
+          → kept t ≡ kept s
+          → (t.register R10 ≡ s.register R10) × (t.register R11 ≡ s.register R11)
+          → ((slot : Slot)
+              → IsRegister slot
+              → Every (λ (it : Move). ¬ (slot ≡ it.slot)) moves
+              → held t slot ≡ held s slot)
+          → Every (IsMade this (held t)) moves
+          → At aim tree (first_heap this) to t)
+      → At aim tree (first_heap this) from s
+  makes_words [] from to s _ _ _ _ code rest =
+      at_address code (rest s refl (refl, refl) (λ _ _ _. refl) tt)
+  makes_words (first ∷ moves) from to s (fits, spares, safe) keeps sources can code rest =
+      makes_word first.source first.conversion first.slot from code.middle s fits keeps
+        (sources.0 ∙ came_in_register this first.source fits.0) can.0 code.first
+        λ t sets is_made.
+          let found =
+            with_both (Spares first) Fits
+              (λ (it : Move). held t (word_slot it.source) ≡ held s (word_slot it.source)) moves
+              spares (all_fit moves safe)
+              λ it apart small. sets.others (word_slot it.source) small.0 apart.1 in
+          makes_words moves code.middle to t safe
+            (subst (KeepsAbove this) (λ i. (sym sets.same i).bytes) keeps)
+            (with_both _ (HasSource this s) (HasSource this t) moves found sources.1
+              λ _ still before. still ∙ before)
+            can.1 code.rest
+            λ u same scratch others all_made.
+              rest u (same ∙ sets.same) (scratch.0 ∙ sets.scratch.0, scratch.1 ∙ sets.scratch.1)
+                (λ slot small apart.
+                  others slot small apart.1 ∙ sets.others slot small λ it. apart.0 (sym it))
+                (others first.slot fits.1 (
+                      with_both (Spares first) (Spares first) _ moves spares spares
+                        λ _ apart _. apart.0)
+                    ∙ is_made,
+                  all_made)
 
-  mod _ (fits : stack_limit this + 80 + 32 * parameter_total this.plan ≤ frame_base this) where
-    reads_own : (s : Core)
-        → Ends s
-        → IsWellFormed this.host.setting h.shared.memory s.bytes
-        → (address : ℕ) → (thunk_bottom this ≤ address) × (address ≤ frame_base this + 8)
-        → CanRead this h address 8
-    reads_own s ending well_formed address inside = read_private this h address 8 λ a here.
-        let limits : (this.host.setting.stack.start ≤ a) × (a < end_of this.host.setting.stack) =
-          omega only (here, inside, fits, bounds this) in
-        is_spill ending.in_frame well_formed a (omega only (here, inside, bounds this))
-          (grind_qf only limits) λ _ _ never. cc only never
+  mod _ (Head : TermIndex → Bool → Type 0) where
+    abbrev pub EachConverts : List Way → List Value → Type 0
+    EachConverts [] [] = Unit
+    EachConverts (way ∷ ways) (value ∷ values) =
+        Converts Head (value_size (the_declarations this) value) (word_passing (type_of value))
+          way.1 way.0
+        × EachConverts ways values
+    EachConverts _ _ = ⊥
 
-    loads_words : (from : ℕ) (s : Core)
-        → Ends s
-        → (count to : ℕ) → count ≤ 7
-        → ForEach count
-            (λ index. Is (
-              Mov
-                (result_register index)
-                (Mem (frame_word (parameter_total this.plan + 9 - index)))))
-            at from to
-        → ((register : Register → ℕ)
-            → kept (record s { register = register }) ≡ kept s
-            → ((index : ℕ)
-                → index < count
-                → register (result_register index)
-                  ≡ load 8 (table_place this - 48 + 8 * index) s.bytes)
-            → At aim tree h to (record s { register = register }))
-        → At aim tree h from s
-    loads_words _ s _ zero _ _ code rest =
-        at_address code (rest s.register refl λ _ never. absurd (omega only never))
-    loads_words from s ending (suc count) to inside code rest =
-        loads_words from s ending count code.middle (omega only inside) code.first
-          λ register keeps so_far. assuming λ well_formed _.
-            let t = record s { register = register } in
-            let r = result_register count in
-            let still : Ends t =
-              subst⁻¹ (λ (k : Kept). IsEnding k.bytes k.rbp k.others) keeps ending in
-            let address = effective (frame_word (parameter_total this.plan + 9 - count)) t in
-            let is_address : address ≡ table_place this - 48 + 8 * count =
-              frame_word_is this t _ still.has_rbp (omega only (fits, inside))
-              ∙ omega only (fits, inside) in
-            let word = load 8 address s.bytes in
-            go code.rest tt
-              (reads_own t still well_formed address (omega only (is_address, fits, inside))) refl
-              (rest (set_register r word t).register (result_keeps_frame count word t ∙ keeps)
-                λ index within.
-                  by_equality index count
-                    (λ same.
-                      rw same (set_register-same r word t ∙ ap (λ a. load 8 a s.bytes) is_address))
-                    λ differs.
-                      keeps_result r word t index
-                        (omega only (differs, within, inside, position-result_register count))
-                      ∙ so_far index (omega only (differs, within)))
+    abbrev Came : Passing → Value → (index : ℕ) → Type 0
+    Came outer value index =
+        HasArgument this.host.setting (word_signature this) (entry_core this)
+          (StandsIn this this.start.tables) (was_private this) outer value (words_taken index)
 
-    pub gives_result :
-        (Found : TermIndex → Type 0) (value : Value) {outer inner : Passing} {way : Returning}
-        → Gives Found (value_size (the_declarations this) value) outer inner way
-        → (from to : ℕ) (s : Core) → Ends s
-        → GiveResult this.plan way at from to
-        → HoldsIn this h.shared value (returned_bytes inner (result_address this outer way) s)
+    abbrev AllCame : List Value → Taken → Type 0
+    AllCame values =
+        HasArguments this.host.setting (word_signature this) (entry_core this)
+          (StandsIn this this.start.tables) (was_private this)
+          (map (λ value. word_passing (type_of value)) values) values
+
+    part_of : {whole : Range}
+        → WasInCaller this whole
+        → (part : Range) → (whole.start ≤ part.start) × (end_of part ≤ end_of whole)
+        → WasInCaller this part
+    part_of before part inside = record {
+      is_above = omega only (before.is_above, inside);
+      each = λ a within. before.each a (grind_qf only (within, inside));
+    }
+
+    can_make : (value : Value) {outer inner : Passing} {conversion : Conversion}
+        → Converts Head (value_size (the_declarations this) value) outer inner conversion
+        → (index : ℕ) (taken : Taken) → IsFixed conversion
+        → Came outer value index
+        → Every (CanMake this) (moves_for conversion inner index taken)
+    can_make _ (dropping_word _) _ _ _ _ = tt
+    can_make _ (dropping_address _) _ _ _ _ = tt
+    can_make _ (loading_word size) _ _ _ given = (part_of given.0 _ (omega only size), tt)
+    can_make _ (loading_words size) _ _ _ given =
+        (part_of given.0 _ (omega only size), (part_of given.0 _ (omega only size), tt))
+    can_make _ (spilling_word _ _ _) _ _ never _ = absurd never
+    can_make _ (not_spilling _ _) _ _ never _ = absurd never
+    can_make _ _ _ _ _ _ = (tt, tt)
+
+    next_came : (value : Value) (values : List Value) (index : ℕ)
+        → AllCame (value ∷ values) (words_taken index)
+        → AllCame values (words_taken (suc index))
+    next_came value values index given =
+        subst (AllCame values) (takes_a_word (type_of value) (words_taken index)) given.1
+
+    can_make_all : (ways : List Way) (values : List Value) (index : ℕ) (taken : Taken)
+        → EachConverts ways values
+        → Every (λ (way : Way). IsFixed way.0) ways
+        → AllCame values (words_taken index)
+        → Every (CanMake this) (all_moves ways index taken)
+    can_make_all [] _ _ _ _ _ _ = tt
+    can_make_all (_ ∷ _) [] _ _ never _ _ = absurd never
+    can_make_all (way ∷ ways) (value ∷ values) index taken converts fixed given =
+        joined (CanMake this) _ _ (can_make value converts.0 index taken fixed.0 given.0) (
+          can_make_all ways values (suc index) _ converts.1 fixed.1
+            (next_came value values index given))
+
+    -- The direct call's first state.
+    mod _ (u : Core) (keeps : KeepsAbove this u.bytes)
+        (ends_low : arguments_end this.host.setting (own_signature this.plan) u
+          ≤ arguments_top this) where
+      abbrev seen : Slot → ℕ
+      seen = slot_word this.host.setting (own_signature this.plan) u
+
+      passes : (value : Value) {outer inner : Passing} {conversion : Conversion}
+          → Converts Head (value_size (the_declarations this) value) outer inner conversion
+          → (index : ℕ) (taken : Taken) → IsFixed conversion
+          → Came outer value index
+          → Every (IsMade this seen) (moves_for conversion inner index taken)
+          → HasArgument this.host.setting
+              (own_signature this.plan)
+              u
+              (StandsIn this this.start.tables)
+              (was_private this)
+              inner value taken
+      passes _ (dropping_word _) _ _ _ _ _ = tt
+      passes _ (dropping_address _) _ _ _ _ _ = tt
+      passes _ keeping_word _ _ _ given is_made =
+          holds_moves _ given λ i _. ap (λ it. word_bytes it i) is_made.0
+      passes _ making_float _ _ _ given is_made =
+          holds_moves _ given λ i _. ap (λ it. word_bytes it i) is_made.0
+      passes _ keeping_address index _ _ given is_made =
+          let limits = bounds this & has_top & given.0.is_above in
+          (record {
+            is_above = omega only (limits, ends_low, is_made.0);
+            each = λ a within. given.0.each a (rw is_made.0 at within);
+          },
+            holds_moves _ given.1 λ i within.
+              ap (λ it. u.bytes (it + i)) is_made.0 ∙ keeps _ (omega only (within, limits)))
+      passes _ (loading_word size) index _ _ given is_made = holds_moves _ given.1 λ i within.
+          let same : argument_word this index + 0 + i ≡ argument_word this index + i =
+            omega only size in
+          ap (λ it. word_bytes it i) is_made.0
+          ∙ byte_of_word _ i _ this.is_valid.has_bytes (omega only (within, size))
+          ∙ ap this.start.cpu.bytes same
+      passes _ (loading_words size) index _ _ given (is_low, (is_high, _)) =
+          let address = argument_word this index in
+          let low = load 8 (address + 0) this.start.cpu.bytes in
+          let high = load 8 (address + 8) this.start.cpu.bytes in
+          holds_moves _ given.1 λ i within.
+            (λ j. word_bytes (is_low j + 2 ^ 64 * is_high j) i)
+            ∙ two_word_bytes low high i (load-lt 8 _ _)
+            ∙ of_cond (λ n. n ≡ this.start.cpu.bytes (address + i)) (ltb i 8) (word_bytes low i)
+                (word_bytes high (i - 8))
+                (λ early.
+                  let same : address + 0 + i ≡ address + i = omega only size in
+                  byte_of_word _ i _ this.is_valid.has_bytes (grind_qf only early)
+                  ∙ ap this.start.cpu.bytes same)
+                λ is_late.
+                  let late : 8 ≤ i = grind_qf only is_late in
+                  let same : address + 8 + (i - 8) ≡ address + i = omega only late in
+                  byte_of_word _ (i - 8) _ this.is_valid.has_bytes (omega only (within, size))
+                  ∙ ap this.start.cpu.bytes same
+      passes _ (spilling_word _ _ _) _ _ never _ _ = absurd never
+      passes _ (not_spilling _ _) _ _ never _ _ = absurd never
+
+      passes_all : (ways : List Way) (values : List Value) (index : ℕ) (taken : Taken)
+          → EachConverts ways values
+          → Every (λ (way : Way). IsFixed way.0) ways
+          → AllCame values (words_taken index)
+          → Every (IsMade this seen) (all_moves ways index taken)
+          → HasArguments this.host.setting
+              (own_signature this.plan)
+              u
+              (StandsIn this this.start.tables)
+              (was_private this)
+              (map (λ (way : Way). way.1) ways)
+              values taken
+      passes_all [] _ _ _ _ _ _ _ = tt
+      passes_all (_ ∷ _) [] _ _ never _ _ _ = absurd never
+      passes_all (way ∷ ways) (value ∷ values) index taken converts fixed given all_made =
+          let (own, later) =
+            parted (IsMade this seen) (moves_for way.0 way.1 index taken) _ all_made in
+          (passes value converts.0 index taken fixed.0 given.0 own,
+            passes_all ways values (suc index) _ converts.1 fixed.1
+              (next_came value values index given) later)
+
+    pub moves_all : (ways : List Way) (taken : Taken) (from to : ℕ) (s : Core)
+        → EachConverts ways this.site.arguments
+        → Every (λ (way : Way). IsFixed way.0) ways
+        → AllCame this.site.arguments (words_taken 0)
+        → KeepsAbove this s.bytes
+        → ((index : ℕ) → held s (word_slot index) ≡ held (entry_core this) (word_slot index))
+        → MoveAll (all_moves ways 0 taken) at from to
         → ((t : Core)
-            → Ends t
-            → HoldsIn this h.shared value (returned_bytes outer ((entry_core this).register R11) t)
-            → At aim tree h to t)
-        → At aim tree h from s
-    gives_result _ value (keeping way) from to s ending code holds rest = at_address code (
-        rest s ending (
-          subst⁻¹ (λ a. HoldsIn this h.shared value (returned_bytes way a s))
-            (callers_address this way as_it_is tt) holds))
-    gives_result _ _ taking_float from to s ending code holds rest =
-        go code tt tt refl (rest (set_register Rax (s.xmm Xmm0) s) ending holds)
-    gives_result _ _ (not_spilled _ _ _) from to s ending code holds rest =
-        loads_words from s ending 7 to (omega only) code λ register keeps _.
-          rest _ (subst⁻¹ (λ (k : Kept). IsEnding k.bytes k.rbp k.others) keeps ending) holds
-    gives_result _ value (spilling term outer _ facts) from to s ending code holds rest =
-        let size = value_size (the_declarations this) value in
-        let start = table_place this - 48 in
-        let r11 = (entry_core this).register R11 in
-        loads_words from s ending 7 to (omega only) code λ register keeps loaded.
-          assuming λ well_formed words.
-            let t = record s { register = register } in
-            rest t (subst⁻¹ (λ (k : Kept). IsEnding k.bytes k.rbp k.others) keeps ending) (
-              holds_moves _ holds λ i within.
-                let here : start + 8 * (i / 8) + i % 8 ≡ start + i = omega only in
-                ap (λ it. returned_bytes it r11 t i) facts.1
-                ∙ ap (λ it. it i) (sym (as_result_in (returning_by_size size) r11 t))
-                ∙ sym (spread_by_size size r11 t i (within, facts.0, words.register Rax))
-                ∙ ap (λ word. word_bytes word (i % 8))
-                    (loaded (i / 8) (omega only (within, facts.0)))
-                ∙ byte_of_word _ (i % 8) s.bytes well_formed.has_bytes (omega only)
-                ∙ ap s.bytes here
-                ∙ ap (λ a. s.bytes (a + i)) (sym (spill_address this size outer term facts)))
-
-    pub leaves_thunk : (from to : ℕ) (s : Core)
-        → Ends s
-        → (Is (Lea Rsp (above Rbp 8)) ▹ Is (Mov Rbp (Mem (above Rbp 0))) ▹ Is Ret) at from to
-        → At aim tree h (load 8 ((entry_core this).register Rsp) this.start.cpu.bytes) (
-            set_register Rsp ((entry_core this).register Rsp + 8) (
-              set_register Rbp
-                ((entry_core this).register Rbp)
-                (set_register Rsp ((entry_core this).register Rsp) s)))
-        → At aim tree h from s
-    leaves_thunk from to s ending code rest = assuming λ well_formed _.
-        let limits = bounds this & ending.has_rbp & fits in
-        let top = effective (above Rbp 8) s in
-        let base = effective (above Rbp 0) s in
-        let is_top : top ≡ frame_base this + 8 = omega only limits in
-        let is_base : base ≡ frame_base this = omega only limits in
-        let has_rsp = sym (is_top ∙ (bounds this).1) in
-        let has_rbp = sym (ending.has_words 0 base refl (omega only is_base)) in
-        let is_back =
-          ap (λ a. load 8 a s.bytes) is_top
-          ∙ ending.has_return_address
-          ∙ ap (λ a. load 8 a this.start.cpu.bytes) (bounds this).1 in
-        go code.first tt tt refl (
-          go code.rest.first tt (reads_own s ending well_formed base (omega only is_base)) refl (
-            go code.rest.rest
-              (subst⁻¹ IsUserAddress is_back this.is_entry.is_call.passes.can_return)
-              (reads_own s ending well_formed top (omega only is_top)) refl
-              (at_address (sym is_back) (
-                at_core
-                  (λ i.
-                    set_register Rsp (has_rsp i + 8)
-                      (set_register Rbp (has_rbp i) (set_register Rsp (has_rsp i) s)))
-                  rest))))
+            → kept t ≡ kept s
+            → (t.register R10 ≡ s.register R10) × (t.register R11 ≡ s.register R11)
+            → ((u : Core)
+                → KeepsAbove this u.bytes
+                → arguments_end this.host.setting (own_signature this.plan) u ≤ arguments_top this
+                → ((slot : Slot)
+                    → IsRegister slot
+                    → slot_word this.host.setting (own_signature this.plan) u slot ≡ held t slot)
+                → HasArguments this.host.setting
+                    (own_signature this.plan)
+                    u
+                    (StandsIn this this.start.tables)
+                    (was_private this)
+                    (map (λ (way : Way). way.1) ways)
+                    this.site.arguments taken)
+            → At aim tree (first_heap this) to t)
+        → At aim tree (first_heap this) from s
+    moves_all ways taken from to s converts fixed given keeps has_words code rest =
+        let moves = all_moves ways 0 taken in
+        let fit = all_fit _ code.fact in
+        makes_words (in_order moves) from to s code.fact keeps
+          (with_both Fits Fits (HasSource this s) _ fit fit λ it _ _. has_words it.source)
+          (into_order (CanMake this) moves
+            (can_make_all ways this.site.arguments 0 taken converts fixed given))
+          code.code
+          λ t same scratch _ all_made. rest t same scratch λ u still ends_low sees.
+            passes_all u still ends_low ways this.site.arguments 0 taken converts fixed given (
+              out_of_order (IsMade this (seen u still ends_low)) moves (
+                with_both Fits (IsMade this (held t)) _ _ fit all_made
+                  λ it small is_made. sees it.slot small.1 ∙ is_made))

@@ -1,1506 +1,849 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2023 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # The equalizer diagram sheaf condition for a presieve
+-- # Equivalences of sheaf categories
 --
--- In `mathlib.CategoryTheory.Sites.IsSheafFor` it is defined what it means for a presheaf to be a
--- sheaf *for* a particular presieve. In this file we provide equivalent conditions in terms of
--- equalizer diagrams.
+-- Given a site `(C, J)` and a category `D` which is equivalent to `C`, with `C` and `D` possibly
+-- large and possibly in different universes, we transport the Grothendieck topology `J` on `C` to
+-- `D` and prove that the sheaf categories are equivalent.
 --
--- * In `Equalizer.Presieve.sheaf_condition`, the sheaf condition at a presieve is shown to be
---   equivalent to that of https://stacks.math.columbia.edu/tag/00VM (and combined with
---   `Presieve.IsSheaf.pretopology`, this shows the notions of `Presieve.IsSheaf` are exactly
---   equivalent.)
+-- We also prove that sheafification and the property `GrothendieckTopology.HasSheafCompose`
+-- transport nicely over this equivalence, and apply it to essentially small sites. We also prove
+-- the existence of sufficiently small limits in the sheaf category on the essentially small site.
 --
--- * In `Equalizer.Sieve.equalizer-SheafCondition`, the sheaf condition at a sieve is shown to be
---   equivalent to that of Equation (3) p. 122 in Maclane-Moerdijk [MM92].
+-- ## Main definitions
 --
--- ## References
+-- * `Equivalence.sheaf_congr` is the equivalence of sheaf categories.
 --
--- * [MM92]: *Sheaves in geometry and logic*, Saunders MacLane, and Ieke Moerdijk:
---   Chapter III, Section 4.
--- * https://stacks.math.columbia.edu/tag/00VL (sheaves on a pretopology or site)
+-- * `Equivalence.transport_and_sheafify` is the functor which takes a presheaf on `C`,
+--   transports it over the equivalence to `D`, sheafifies there and then transports back to `C`.
+--
+-- * `Equivalence.transport_sheafification_adjunction`: `Equivalence.transport_and_sheafify` is
+--   left adjoint to the functor taking a sheaf to its underlying presheaf.
+--
+-- * `small_sheafify` is the functor which takes a presheaf on an essentially small site
+--   `(C, J)`, transports to a small model, sheafifies there and then transports back to `C`.
+--
+-- * `small_sheafification_adjunction`: `small_sheafify` is left adjoint to the functor
+--   taking a sheaf to its underlying presheaf.
 
-from mathlib.Base.Notation use Unwrap, Wrap
-from mathlib.Basic.ExistsUnique use ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
-use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.Opposite.Opposite
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
+from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence, ◌⊣◌
+from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_limits_of_size
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EssentiallySmall use Discrete-small
-use mathlib.CategoryTheory.Functor.Basic.Functor
-from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    WalkingParallelPair-coded, walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    HasProduct, HasProduct-encodes, HasProduct-of, ∏ᶜ⟨◌⟩
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullbacks, pullback, pullback-condition, pullback-cone, pullback-fst,
-    pullback-is_limit, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PullbackCone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PullbackCone
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
-from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve, Sieve-complete_lattice
-from mathlib.CategoryTheory.Sites.Sieves.Presieve use
-    Presieve, Presieve-complete_lattice, Presieve-has_pairwise_pullbacks
-use mathlib.CategoryTheory.Types.Basic.Iso
-use mathlib.Core.Core.Sigma
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Basic use small_pi, small_prod
-from mathlib.Logic.Small.Defs use Shrink-coded, Small, equiv_shrink
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use StructuredArrowᶜ
+from mathlib.CategoryTheory.EssentiallySmall use
+    EssentiallySmall, SmallModel-coded, equiv_small_model, small_category_small_model
+use mathlib.CategoryTheory.EssentiallySmall.SmallModel
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    PreservesFiniteLimits, PreservesFiniteLimits-preserves_finite_limits,
+    PreservesLimits-preserves_finite_limits
+use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesFiniteLimits
+use mathlib.CategoryTheory.Limits.Preserves.Finite.PreservesLimits
+from mathlib.CategoryTheory.Localization.Bousfield use ObjectProperty-respects_iso_is_local
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.CategoryTheory.MorphismProperty.Composition use
+    MorphismProperty-has_of_postcomp_property_isomorphisms,
+    MorphismProperty-has_of_precomp_property_isomorphisms
+from mathlib.CategoryTheory.Sites.CoverPreserving use CoverPreserving
+from mathlib.CategoryTheory.Sites.DenseSubsite.Basic use
+    Functor-IsDenseSubsite-encodes, Functor-IsDenseSubsite-is_cocontinuous,
+    Functor-IsDenseSubsite-is_continuous
+from mathlib.CategoryTheory.Sites.DenseSubsite.InducedTopology use
+    Functor-is_dense_subsite_induced_topology, Functor-locally_cover_dense_of_is_cover_dense
+from mathlib.CategoryTheory.Sites.Grothendieck use
+    GrothendieckTopology, GrothendieckTopology-dfun_like-coe
+from mathlib.CategoryTheory.Sites.LocallyFullyFaithful use
+    Functor-IsLocallyFaithful-of_faithful, Functor-IsLocallyFull-of_full
+from mathlib.CategoryTheory.Sites.Sheaf use Sheaf, Sheafᶜ, sheaf_to_presheaf
+use mathlib.CategoryTheory.Sites.Sheaf.Sheaf
+from mathlib.CategoryTheory.Sites.Sheafification use
+    HasSheafify, has_weak_sheafify_of_has_sheafify, preserves_finite_limits_presheaf_to_sheaf',
+    presheaf_to_sheaf, sheafification_adjunction
+use mathlib.CategoryTheory.Sites.Sheafification.HasSheafify
+from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve-coded, Sieve-complete_lattice
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Category use categories, complete_lattices, encodings
+use mathlib.Logic.Function.Basic.Bijective
+use mathlib.Order.GaloisConnection.Defs.GaloisCoinsertion
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, Subtype, U, ap, dec, fun_ext, fun_ext⁻, in_all, in_eq, law, out_eq, recode,
-    refl, subst, sym, Π_coded', ↔_symm, ↔_trans, ∀ᵖ, ≡_encodes, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧,
-    ⟨◌⟩
+    Coded, El, El-mere, ap_left, congr_fun', dec, enc, fun_ext, in_all, in_all₃, in_all₄, in_and,
+    in_eq, in_ex, in_refl, obtain, refl, subst, sym, via, ⇓, ∃, ∃ᵖ, ◌↔◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌,
+    ◌⬝◌
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
-    Equiv-equiv_like-coe, Inhabited, Opposite-coded, OrderBot-to_bot, Sigma, default, ⊥ₒ, ◌ᵒᵖ₀
+    Bijective, Bijectiveᵖ, BoundedOrder-to_order_top, CompleteSemilatticeInf-to_partial_order,
+    FunLike, OrderTop-to_top, PUnit-coded, Set-has_membership, le_refl, ⊤, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, Discrete-coded, Functor-coded, HasLimit-encodes, IsLimit, Quiver-Hom-coded,
-    TypeCat-Fun-concrete_category, TypeCat-Fun-concrete_category-coe, WalkingPair-coded,
-    discrete_category, limit-lift-π, op-comp, types, types-comp_apply, ↾◌, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
-    ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory,
+    Functor-IsEquivalence-ess_surj, HasColimits, HasColimitsOfSize, HasLimits, HasLimitsOfShape,
+    HasLimitsOfSize, comp_preserves_limits_of_shape, op-comp, op-id, 𝟭, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
+    ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 use std.Logic.Iff
+mod Adjunction where
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use comp, of_nat_iso_right
+  pub from mathlib.CategoryTheory.Adjunction.Limits.Adjunction use
+      HasColimits-of_IsEquivalence, HasLimits-of_IsEquivalence
+mod Eq where
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+pub mod Equivalence where
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Equivalence use to_adjunction
+  pub from mathlib.CategoryTheory.Equivalence.Equivalence use
+      congr_left, counit_inv, counit_inv-functor-comp, faithful_functor, faithful_inverse,
+      full_functor, full_inverse, fun-inv-map, inverse-counit_inv-comp, is_equivalence_functor,
+      is_equivalence_inverse, symm, unit, unit_inv
+  pub from mathlib.CategoryTheory.Opposites.Equivalence use op
 
-mod Limits where
-  pub mod Pi where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use
-        hom_ext, lift, lift-comp-π, π
+mod Functor where
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use is_right_adjoint_of_is_equivalence
+  pub from mathlib.CategoryTheory.Adjunction.Limits.Functor use preserves_limits_of_size
+  pub from mathlib.CategoryTheory.Equivalence.Functor use
+      IsEquivalence, IsEquivalence-ess_surj, as_equivalence
+  pub from mathlib.CategoryTheory.EssentialImage.Functor use
+      EssSurj, obj_obj_preimage_iso, obj_preimage
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Full
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+  pub from mathlib.CategoryTheory.Sites.Continuous.Functor use
+      IsContinuous, op-comp-IsSheaf, op-comp-IsSheaf_of_IsSheaf, sheaf_pushforward_continuous
+  pub from mathlib.CategoryTheory.Sites.CoverLifting.Functor use IsCocontinuous, cover_lift
+  pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Functor use
+      IsCoverDense, IsDenseSubsite, IsDenseSubsiteᵖ, functor_pushforward-mem_iff,
+      whisker_left-obj-map-Bijective_of_IsCoverDense
+  pub from mathlib.CategoryTheory.Sites.DenseSubsite.InducedTopology.Functor use
+      is_dense_subsite_induced_topology, mem-induced_topology_iff_of_IsCoverDense
+  pub from mathlib.CategoryTheory.Sites.InducedTopology.Functor use induced_topology
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+      iso_whisker_right, whisker_left, whisker_right, whisker_right_left, whiskering_left
+
+  pub mod IsCoverDense where
+    pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Functor.IsCoverDense use mk
+
+  pub mod IsDenseSubsite where
+    pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Functor.IsDenseSubsite use
+        cover_preserving
+    pub from mathlib.CategoryTheory.Sites.DenseSubsite.SheafEquiv.Functor.IsDenseSubsite use
+        is_equivalence_sheaf_sheaf
+
+  pub mod IsLocallyFaithful where
+    pub from mathlib.CategoryTheory.Sites.LocallyFullyFaithful.Functor.IsLocallyFaithful use
+        of_faithful
+
+  pub mod IsLocallyFull where
+    pub from mathlib.CategoryTheory.Sites.LocallyFullyFaithful.Functor.IsLocallyFull use of_full
+
+pub mod GrothendieckTopology where
+  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use
+      ext, pullback-mem_iff_of_IsIso, pullback_stable, superset_covering, top-mem
+  pub from mathlib.CategoryTheory.Sites.Localization.GrothendieckTopology use W
+  pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology use
+      WEqualsLocallyBijective, W_iff_is_locally_bijective
+  pub from mathlib.CategoryTheory.Sites.PreservesSheafification.GrothendieckTopology use
+      PreservesSheafification, W_of_PreservesSheafification
+  pub from mathlib.CategoryTheory.Sites.Whiskering.GrothendieckTopology use HasSheafCompose
+
+  pub mod HasSheafCompose where
+    pub from mathlib.CategoryTheory.Sites.Whiskering.GrothendieckTopology.HasSheafCompose use
+        is_sheaf, mk
+
+  pub mod PreservesSheafification where
+    pub from mathlib.CategoryTheory.Sites.PreservesSheafification.GrothendieckTopology.PreservesSheafification use
+        mk
+
+  pub mod WEqualsLocallyBijective where
+    pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology.WEqualsLocallyBijective use
+        mk
+
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use is_iso_hom, is_iso_inv, symm
+  pub from mathlib.CategoryTheory.NatIso.Iso use hom-inv-id-app_assoc, inv-hom-id-app_assoc
+
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use ext, isomorphisms
+  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
+      of_postcomp, of_precomp
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      inverse_image
+
+mod NatIso where
+  pub from mathlib.CategoryTheory.NatIso.NatIso use inv_app_is_iso, of_components
+  unfoldable pub from mathlib.CategoryTheory.Opposites.NatIso use op
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+
+mod ObjectProperty where
+  pub from mathlib.CategoryTheory.Localization.Bousfield.ObjectProperty use iso_closure-is_local
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+      hom_ext, iso_mk, lift
+  unfoldable pub from mathlib.CategoryTheory.Localization.Bousfield.ObjectProperty use is_local
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
+      iso_closure
+
+  pub mod FullSubcategory where
+    pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
+        property
+
+mod Presheaf where
+  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
+
+  pub mod IsLocallyInjective where
+    pub from mathlib.CategoryTheory.Sites.PreservesLocallyBijective.Presheaf.IsLocallyInjective use
+        whisker_iff
+
+  pub mod IsLocallySurjective where
+    pub from mathlib.CategoryTheory.Sites.PreservesLocallyBijective.Presheaf.IsLocallySurjective use
+        whisker_iff
+
+  pub mod IsSheaf where
+    pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf.IsSheaf use of_iso_iff
 
 mod Presieve where
-  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use
-      Compatible-iff_SieveCompatible, FamilyOfElements, IsSheafFor, PullbackCompatible-iff
-  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use
-      HasPairwisePullbacks, has_pullback_of_arrows, of_arrows, singleton
+  pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Presieve use in_cover_by_image
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Presieve use
+      functor_pullback, functor_pushforward
 
-  pub mod Arrows where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows use Compatible
+mod Sieve where
+  pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Sieve use cover_by_image
+  pub from mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve use downward_closed, ext, top_apply
+  pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Sieve use
+      fully_faithful_functor_galois_coinsertion, functor_pushforward-Equivalence-eq-pullback
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve use pullback
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Sieve use
+      functor_pullback, functor_pushforward
 
-    pub mod PullbackCompatible where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows.PullbackCompatible use
-          fold, iff, «unfold»
+pub mod Equivalence where
+  instance pub is_cover_dense {ℓ κ μ ν} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : GrothendieckTopology 𝒞) {D : Type μ}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒟 ⥤ 𝒞) ⦃equG : Functor.IsEquivalence G⦄
+      → Functor.IsCoverDense G J
+  is_cover_dense J G = Functor.IsCoverDense.mk λ U.
+      let e = symm (Functor.as_equivalence G) in
+      via (GrothendieckTopology.top-mem J U) (
+        simp (
+          Sieve.ext {R = Sieve.cover_by_image G U} {S = ⊤} λ Y f. (λ _. Sieve.top_apply f,
+            λ _. simp (Iso.hom-inv-id-app_assoc e.unit_iso Y f) at (
+              Sieve.downward_closed (Sieve.cover_by_image e.inverse U)
+                (Presieve.in_cover_by_image e.inverse ((⇓ (unit_inv e)).app Y ≫ f))
+                ((⇓ (unit e)).app Y)))))
 
-  pub mod FamilyOfElements where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use
-        Compatible, IsAmalgamationᵖ, coded, ext, inhabited
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : GrothendieckTopology 𝒞)
+      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ where
+    pub is_dense_subsite_induced_topology :
+        (e : 𝒞 ≌ 𝒟) → Functor.IsDenseSubsite J (Functor.induced_topology e.inverse J) e.functor
+    is_dense_subsite_induced_topology e =
+        let instance ie = full_functor e in
+        let instance ie' = is_equivalence_functor e in
+        let instance ie'' = faithful_functor e in
+        let instance ie₃ = full_inverse e in
+        let instance ie₄ = is_equivalence_inverse e in
+        let instance ie₅ = faithful_inverse e in
+        let this = GrothendieckTopology.ext (
+          fun_ext λ x.
+            let instance ix = NatIso.inv_app_is_iso e.unit_iso x in
+            Set.ext λ _.
+              simp (Functor.mem-induced_topology_iff_of_IsCoverDense,
+                  Sieve.functor_pushforward-Equivalence-eq-pullback,
+                  GrothendieckTopology.pullback-mem_iff_of_IsIso)
+                Iff.rfl) in
+        dec (
+          Eq.mpr⁰ (congr_fun' (ap_left Functor.IsDenseSubsiteᵖ this) _) (
+            enc (
+              Functor.is_dense_subsite_induced_topology e.functor
+                (Functor.induced_topology e.inverse J))))
 
-    pub mod IsAmalgamation where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
-          fold, «unfold»
+    pub eq-induced_topology_of_IsDenseSubsite :
+        (K : GrothendieckTopology 𝒟) (e : 𝒞 ≌ 𝒟) ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄
+        → K ≡ Functor.induced_topology e.inverse J
+    eq-induced_topology_of_IsDenseSubsite K e =
+        let instance f1 = full_inverse e in
+        let instance f2 = faithful_inverse e in
+        let instance f3 = is_equivalence_inverse e in
+        GrothendieckTopology.ext (
+          fun_ext λ X. Set.ext λ S. Iff.symm (
+            Iff.trans (Functor.mem-induced_topology_iff_of_IsCoverDense e.inverse J S)
+              (Functor.functor_pushforward-mem_iff K J e.inverse)))
 
-    pub mod PullbackCompatible where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.PullbackCompatible use
-          fold, «unfold»
-
-    pub mod SieveCompatible where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.SieveCompatible use
-          fold, «unfold»
-
-  pub mod HasPairwisePullbacks where
-    pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.HasPairwisePullbacks use
-        has_pullbacks
-
-  pub mod IsSheafFor where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use
-        arrows_iff, fold, singleton, «unfold»
-
-pub mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-op
-
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
-
-mod Types where
-  pub from mathlib.CategoryTheory.Limits.Types.Equalizers.Types use type-equalizer_iff_unique
-  pub from mathlib.CategoryTheory.Limits.Types.Limits.Types use has_limit, limit_ext, limit_ext_iff'
-  pub from mathlib.CategoryTheory.Limits.Types.Products.Types use
-      pi-lift-π_apply, product_iso, product_iso-hom-comp-eval_apply
-
-  pub mod Small where
-    pub from mathlib.CategoryTheory.Limits.Types.Products.Types.Small use
-        product_iso, product_iso-hom-comp-eval_apply
-
-mod Root where
-  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve
-  pub from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve
-
-  pub mod Presieve where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use FamilyOfElements, IsSheafFor
-    pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use
-        HasPairwisePullbacks, has_pullback_of_arrows, of_arrows, singleton
-
-    pub mod Arrows where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows use Compatible
-
-    pub mod FamilyOfElements where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use
-          coded, inhabited, Compatible, IsAmalgamationᵖ, ext
-
-      pub mod IsAmalgamation where
-        pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
-            «unfold», fold
-
-    pub mod HasPairwisePullbacks where
-      pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.HasPairwisePullbacks use
-          has_pullbacks
-
-    pub mod IsSheafFor where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use arrows_iff, singleton
-
-pub mod Equalizer where
-  -- The middle object of the fork diagram given in Equation (3) of [MM92], as well as the fork
-  -- diagram of the Stacks entry.
-  abbrev pub FirstObj {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}) {X : C}
-      (R : Root.Presieve 𝒞 X)
-      → Type (ℓ ⊔ κ)
-  FirstObj {C} ⦃𝒞⦄ P {X} R =
-      let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-      let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-      (∏ᶜ⟨◌⟩ (types)
-        (λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-          P.obj (record { unop = f.fst }))
-        ⦃prof = recode (
-          Types.has_limit
-            ⦃𝒥 = discrete_category (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)⦄
-            (Discrete.functor types λ f. P.obj (record { unop = f.fst })))⦄).carrier
-
-  pub mod FirstObj where
-    abbrev pub coded {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}} {X : C}
-        {R : Root.Presieve 𝒞 X}
-        → Coded (FirstObj P R)
-    coded {C} ⦃𝒞⦄ {P} {X} {R} =
-        let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-        let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-        (∏ᶜ⟨◌⟩ (types)
-          (λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-            P.obj (record { unop = f.fst }))
-          ⦃prof = recode (
-            Types.has_limit
-              ⦃𝒥 = discrete_category (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)⦄
-              (Discrete.functor types λ f. P.obj (record { unop = f.fst })))⦄).coded
-
-  pub first_obj_eq_family-hom-inv-id-has_product {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}) {X : C}
-      (R : Root.Presieve 𝒞 X)
-      → HasProduct {ℓ ⊔ κ, (ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ} types
-          λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f). P.obj (f.fst ᵒᵖ₀)
-  first_obj_eq_family-hom-inv-id-has_product {C} ⦃𝒞⦄ P {X} R = recode (
-      Types.has_limit ⦃𝒥 = discrete_category (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)⦄
-        (Discrete.functor types λ f. P.obj (f.fst ᵒᵖ₀)))
-
-  pub mod FirstObj where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      pub ext :
-          {P : 𝒞 ᵒᵖᶜ ⥤ types} {X : C} {R : Root.Presieve 𝒞 X} (z₁ z₂ : FirstObj P R)
-          (h : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (R Y f))
-            → ⟦ Limits.Pi.π types
-                  (λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f). P.obj (f.fst ᵒᵖ₀))
-                  (Sigma.mk Y (f, hf)) ⟧
-                z₁
-              ≡ ⟦ Limits.Pi.π types
-                    (λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f). P.obj (f.fst ᵒᵖ₀))
-                    (Sigma.mk Y (f, hf)) ⟧
-                  z₂)
-          → z₁ ≡ z₂
-      ext z₁ z₂ h = Types.limit_ext _ z₁ z₂ λ j. h j.as'.fst j.as'.snd.0 j.as'.snd.1
-
-      pub ext_iff :
-          {P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}} {X : C} {R : Root.Presieve 𝒞 X} {z₁ z₂ : FirstObj P R}
-          → z₁ ≡ z₂ ↔ (
-              (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (R Y f))
-              → ⟦ Limits.Pi.π {ℓ ⊔ κ, (ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ} types
-                    (λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f). P.obj (f.fst ᵒᵖ₀))
-                    ⦃prof = recode (
-                      Types.has_limit {ℓ ⊔ κ, ℓ ⊔ κ, ℓ ⊔ κ}
-                        ⦃𝒥 = discrete_category (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)⦄
-                        (Discrete.functor types λ f. P.obj (f.fst ᵒᵖ₀)))⦄
-                    (Sigma.mk Y (f, hf)) ⟧
-                  z₁
-                ≡ ⟦ Limits.Pi.π {ℓ ⊔ κ, (ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ} types
-                      (λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-                        P.obj (f.fst ᵒᵖ₀))
-                      ⦃prof = recode (
-                        Types.has_limit {ℓ ⊔ κ, ℓ ⊔ κ, ℓ ⊔ κ}
-                          ⦃𝒥 = discrete_category
-                            (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)⦄
-                          (Discrete.functor types λ f. P.obj (f.fst ᵒᵖ₀)))⦄
-                      (Sigma.mk Y (f, hf)) ⟧
-                    z₂)
-      ext_iff {P} {z₁} {z₂} = (λ h. rw (← h) λ _ _ _. refl, ext {P = P} z₁ z₂)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
-      {X : C} (R : Root.Presieve 𝒞 X) where
-    -- Show that `FirstObj` is isomorphic to `Presieve.FamilyOfElements`.
-    unfoldable pub first_obj_eq_family :
-        ⟨ FirstObj P R ⟩ ⦃c = FirstObj.coded {P = P}⦄
-        ≅⟨ types ⟩
-          ⟨ Root.Presieve.FamilyOfElements P R ⟩ ⦃c = Root.Presieve.FamilyOfElements.coded {P = P}⦄
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe
-    first_obj_eq_family =
-        let instance cR =
-          mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.coded {P = P} {R = R} in
-        let S = Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f in
-        let F = λ (f : S). P.obj (record { unop = f.fst }) in
-        let instance pr : HasProduct types F =
-          recode (Types.has_limit ⦃𝒥 = discrete_category S⦄ (Discrete.functor types F)) in
-        let p = λ (f : S).
-          ↾◌ ⦃cY = (F f).coded⦄
-            λ (x : mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements P R).
-              x f.fst f.snd.0 f.snd.1 in
-        let hm : ⟨◌⟩ (FirstObj P R) ⦃c = FirstObj.coded {P = P} {R = R}⦄
-            ⟶⟨ types ⟩ ⟨◌⟩ (mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements P R) =
-          ↾◌ ⦃cX = FirstObj.coded {P = P} {R = R}⦄
-            λ t x x' hf. ⟦ Limits.Pi.π types F (Sigma.mk x (x', hf)) ⟧ t in
-        let iv = Limits.Pi.lift {f = F} p in
+    pub IsDenseSubsite-functor_of_IsCocontinuous :
+        (K : GrothendieckTopology 𝒟) (e : 𝒞 ≌ 𝒟) ⦃coce : Functor.IsCocontinuous e.functor J K⦄
+        ⦃coce' : Functor.IsCocontinuous e.inverse K J⦄
+        → Functor.IsDenseSubsite J K e.functor
+    unfolding Presieve.functor_pullback Presieve.functor_pushforward Sieve.functor_pullback
+        Sieve.functor_pushforward Sieve.pullback ◌≤ᵖ◌
+    IsDenseSubsite-functor_of_IsCocontinuous K e =
+        let instance a = full_functor e in
+        let instance b = faithful_functor e in
+        let s = (⇓ (unit_inv e)).app in
         record {
-          hom = hm;
-          inv = iv;
-          hom_inv_id' = in_eq (
-              Limits.Pi.hom_ext _ _ λ b.
-                Category.assoc hm iv (Limits.Pi.π types F b)
-                ∙ ap (CategoryStruct-comp hm) (Limits.Pi.lift-comp-π ⦃prof = pr⦄ p b)
-                ∙ sym (Category.id-comp (Limits.Pi.π types F b)));
-          inv_hom_id' = in_eq (
-              ap (λ h. ↾◌ {X = Root.Presieve.FamilyOfElements P R} h)
-                (fun_ext λ y. fun_ext λ x. fun_ext λ x'. fun_ext λ hf.
-                  ap (λ g. ⟦ g ⟧ y) (Limits.Pi.lift-comp-π ⦃prof = pr⦄ p (Sigma.mk x (x', hf)))));
+          is_cover_dense'' = is_cover_dense K e.functor ⦃equG = is_equivalence_functor e⦄;
+          is_locally_full'' = Functor.IsLocallyFull.of_full e.functor;
+          is_locally_faithful'' = Functor.IsLocallyFaithful.of_faithful e.functor;
+          functor_pushforward_mem_iff' = λ X S.
+              (λ H.
+                  GrothendieckTopology.superset_covering J
+                    (subst (λ T. T ≤ S)
+                      (sym (
+                        GaloisCoinsertion.u-l-eq
+                          (Sieve.fully_faithful_functor_galois_coinsertion e.functor X) S))
+                      (le_refl S))
+                    (Functor.cover_lift e.functor J K H),
+                λ H.
+                  GrothendieckTopology.superset_covering K
+                    (in_all₃ λ Y f H. in_ex (e.inverse.obj Y) (
+                      in_ex (e.inverse $₁ f ≫ s X) (
+                        in_ex ((⇓ (counit_inv e)).app Y) (
+                          in_and H (
+                            in_eq (
+                              simp (Functor.map-comp, fun-inv-map, Category.assoc,
+                                counit_inv-functor-comp, Category.comp-id,
+                                Iso.inv-hom-id-app_assoc)))))))
+                    (Functor.cover_lift e.inverse K J
+                      (GrothendieckTopology.pullback_stable J (s X) H)));
         }
 
-    pub first_obj_eq_family-hom :
-        let instance cR = FirstObj.coded {P = P} {R = R} in
-        let instance cR' = Root.Presieve.FamilyOfElements.coded {P = P} {R = R} in
-        let instance iR = first_obj_eq_family-hom-inv-id-has_product P R in
-        first_obj_eq_family.hom ≡ ↾ λ t x x' hf.
-          ⟦ Limits.Pi.π types
-              (λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f). P.obj (f.fst ᵒᵖ₀))
-              (Sigma.mk x (x', hf)) ⟧
-            t
-    unfolding first_obj_eq_family
-    first_obj_eq_family-hom = refl
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : GrothendieckTopology 𝒞)
+      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (K : GrothendieckTopology 𝒟)
+      (e : 𝒞 ≌ 𝒟) where
+    pub IsDenseSubsite-inverse_of_IsCocontinuous :
+        ⦃coce : Functor.IsCocontinuous e.functor J K⦄ ⦃coce' : Functor.IsCocontinuous e.inverse K J⦄
+        → Functor.IsDenseSubsite K J e.inverse
+    IsDenseSubsite-inverse_of_IsCocontinuous = IsDenseSubsite-functor_of_IsCocontinuous K J (symm e)
 
-    pub first_obj_eq_family-inv :
-        let instance cR = Root.Presieve.FamilyOfElements.coded {P = P} {R = R} in
-        let instance iR = first_obj_eq_family-hom-inv-id-has_product P R in
-        first_obj_eq_family.inv ≡ Limits.Pi.lift {f = λ f. P.obj (f.fst ᵒᵖ₀)}
-          λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-            ↾◌ ⦃cY = _⦄ λ x. x f.fst f.snd.0 f.snd.1
-    unfolding first_obj_eq_family
-    first_obj_eq_family-inv = refl
+    pub is_dense_subsite_functor :
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ → Functor.IsDenseSubsite J K e.functor
+    is_dense_subsite_functor =
+        subst (λ T. Functor.IsDenseSubsite J T e.functor)
+          (sym (eq-induced_topology_of_IsDenseSubsite J K e))
+          (is_dense_subsite_induced_topology J e)
 
-  pub mod FirstObj where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
-        {X : C} where
-      abbrev pub inhabited_bot : Inhabited (FirstObj P {X = X} ⊥ₒ)
-      inhabited_bot =
-          let instance cX = coded {P = P} {X = X} {R = ⊥ₒ} in
-          let instance cX' = Root.Presieve.FamilyOfElements.coded {X = X} {P = P} {R = ⊥ₒ} in
-          Equiv.inhabited ⦃inhβ = Root.Presieve.FamilyOfElements.inhabited {P = P}⦄
-            (Iso.to_equiv (first_obj_eq_family P ⊥ₒ))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+      (J : GrothendieckTopology 𝒞) {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄
+      (K : GrothendieckTopology 𝒟) (e : 𝒞 ≌ 𝒟) where
+    -- The functor in the equivalence of sheaf categories.
+    abbrev pub sheaf_congr-functor {ℓ₅ ℓ₆} :
+        {A : Type ℓ₅} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ₅, ℓ₆} A)
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄
+        → Sheafᶜ J 𝒜 ⥤ Sheafᶜ K 𝒜
+    sheaf_congr-functor 𝒜 =
+        let instance i𝒜 = 𝒜 in
+        ObjectProperty.lift (Presheaf.IsSheafᵖ K)
+          (sheaf_to_presheaf J 𝒜
+            ⋙ (Functor.whiskering_left (𝒟 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) 𝒜).obj (Functor.op e.inverse))
+          (Functor.op-comp-IsSheaf e.inverse K J)
 
-      abbrev pub inhabited : Inhabited (FirstObj P (⊥ₒ {α = Root.Sieve 𝒞 X}).arrows)
-      inhabited =
-          let instance cX = Root.Presieve.FamilyOfElements.coded {X = X} {P = P} {R = ⊥ₒ} in
-          Equiv.inhabited ⦃cα = coded {P = P} {R = (⊥ₒ {α = Root.Sieve 𝒞 X}).arrows}⦄
-            ⦃inhβ = Root.Presieve.FamilyOfElements.inhabited {P = P}⦄
-            (Iso.to_equiv ⦃cX = coded {P = P} {R = ⊥ₒ}⦄ (first_obj_eq_family P {X = X} ⊥ₒ))
+    pub sheaf_congr-functor-obj-obj-map {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (X₁ : Sheaf J 𝒜) {X₂ Y : D ᵒᵖ}
+        (f : X₂ ⟶⟨ 𝒟 ᵒᵖᶜ ⟩ Y)
+        → ((sheaf_congr-functor 𝒜).obj X₁).obj $₁ f ≡ X₁.obj $₁ (e.inverse $₁ f ᵘⁿᵒᵖ₁) ᵒᵖ₁
+    sheaf_congr-functor-obj-obj-map A X₁ f = refl
 
-  -- The left morphism of the fork diagram given in Equation (3) of [MM92], as well as the fork
-  -- diagram of the Stacks entry.
-  unfoldable pub fork_map {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types) {X : C}
-      (R : Root.Presieve 𝒞 X)
-      → P.obj (X ᵒᵖ₀) ⟶⟨ types ⟩ ⟨ FirstObj P R ⟩ ⦃c = FirstObj.coded {P = P}⦄
-  fork_map {C} ⦃𝒞⦄ P {X} R =
-      let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-      let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-      Limits.Pi.lift
-        ⦃prof = recode (
-          Types.has_limit
-            ⦃𝒥 = discrete_category (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)⦄
-            (Discrete.functor types λ f. P.obj (record { unop = f.fst })))⦄
-        λ (f : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f). P $₁ f.snd.0 ᵒᵖ₁
+    pub sheaf_congr-functor-map-hom-app {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ {X₁ Y : Sheaf J 𝒜} (f : X₁ ⟶⟨ Sheafᶜ J 𝒜 ⟩ Y)
+        (X₂ : D ᵒᵖ)
+        → (⇓ (⇓ (sheaf_congr-functor 𝒜 $₁ f)).hom).app X₂
+          ≡ (⇓ (⇓ f).hom).app ((e.inverse.obj X₂.unop) ᵒᵖ₀)
+    sheaf_congr-functor-map-hom-app A f X₂ = refl
 
-  -- This section establishes the equivalence between the sheaf condition of Equation (3) [MM92] and
-  -- the definition of `Presieve.IsSheafFor`.
+    pub sheaf_congr-functor-obj-obj-obj {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (X₁ : Sheaf J 𝒜) (X₂ : D ᵒᵖ)
+        → ((sheaf_congr-functor 𝒜).obj X₁).obj.obj X₂ ≡ X₁.obj.obj ((e.inverse.obj X₂.unop) ᵒᵖ₀)
+    sheaf_congr-functor-obj-obj-obj A X₁ X₂ = refl
 
-  pub mod Sieve where
-    -- The rightmost object of the fork diagram of Equation (3) [MM92], which contains the data used
-    -- to check a family is compatible.
-    abbrev pub SecondObj {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}) {X : C}
-        (S : Root.Sieve 𝒞 X)
-        → Type (ℓ ⊔ κ)
-    SecondObj {C} ⦃𝒞⦄ P {X} S =
-        let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-        let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-        (∏ᶜ⟨◌⟩ (types)
-          (λ (f : Sigma λ (Y : C).
-              Sigma
-                λ (Z : C). Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-            P.obj (record { unop = f.snd.fst }))
-          ⦃prof = recode (
-            Types.has_limit
-              ⦃𝒥 = discrete_category (
-                Sigma λ (Y : C).
-                  Sigma λ (Z : C).
-                    Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f')⦄
-              (Discrete.functor types λ f. P.obj (record { unop = f.snd.fst })))⦄).carrier
+    -- The inverse in the equivalence of sheaf categories.
+    abbrev pub sheaf_congr-inverse {ℓ₅ ℓ₆} :
+        {A : Type ℓ₅} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ₅, ℓ₆} A)
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄
+        → Sheafᶜ K 𝒜 ⥤ Sheafᶜ J 𝒜
+    sheaf_congr-inverse 𝒜 =
+        let instance i𝒜 = 𝒜 in
+        let instance idsK = is_dense_subsite_functor J K e in
+        ObjectProperty.lift (Presheaf.IsSheafᵖ J)
+          (sheaf_to_presheaf K 𝒜
+            ⋙ (Functor.whiskering_left (𝒞 ᵒᵖᶜ) (𝒟 ᵒᵖᶜ) 𝒜).obj (Functor.op e.functor))
+          (Functor.op-comp-IsSheaf e.functor J K)
 
-    pub mod SecondObj where
-      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}}
-          {X : C} {S : Root.Sieve 𝒞 X} where
-        abbrev pub coded : Coded (SecondObj P S)
-        coded =
-            let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-            let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-            (∏ᶜ⟨◌⟩ (types)
-              (λ (f : Sigma λ (Y : C).
-                  Sigma λ (Z : C).
-                    Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-                P.obj (record { unop = f.snd.fst }))
-              ⦃prof = recode (
-                Types.has_limit
-                  ⦃𝒥 = discrete_category (
-                    Sigma λ (Y : C). Sigma λ (Z : C).
-                      Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f')⦄
-                  (Discrete.functor types λ f. P.obj (record { unop = f.snd.fst })))⦄).coded
+    pub sheaf_congr-inverse-map-hom-app {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ {X₁ Y : Sheaf K 𝒜} (f : X₁ ⟶⟨ Sheafᶜ K 𝒜 ⟩ Y)
+        (X₂ : C ᵒᵖ)
+        → (⇓ (⇓ (sheaf_congr-inverse 𝒜 $₁ f)).hom).app X₂
+          ≡ (⇓ (⇓ f).hom).app ((e.functor.obj X₂.unop) ᵒᵖ₀)
+    sheaf_congr-inverse-map-hom-app A f X₂ = refl
 
-        pub ext :
-            (z₁ z₂ : SecondObj P S)
-            (h : (Y Z : C) (g : Z ⟶⟨ 𝒞 ⟩ Y) (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (S.arrows Y f))
-              → ⟦ Limits.Pi.π types
-                    (λ (f : Sigma λ (Y : C). Sigma λ (Z : C).
-                        Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-                      P.obj (f.snd.fst ᵒᵖ₀))
-                    (Sigma.mk Y (Sigma.mk Z (Sigma.mk g (f, hf)))) ⟧
-                  z₁
-                ≡ ⟦ Limits.Pi.π types
-                      (λ (f : Sigma λ (Y : C). Sigma λ (Z : C).
-                          Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-                        P.obj (f.snd.fst ᵒᵖ₀))
-                      (Sigma.mk Y (Sigma.mk Z (Sigma.mk g (f, hf)))) ⟧
-                    z₂)
-            → z₁ ≡ z₂
-        ext z₁ z₂ h =
-            Types.limit_ext _ z₁ z₂ λ j.
-              h j.as'.fst j.as'.snd.fst j.as'.snd.snd.fst j.as'.snd.snd.snd.0 j.as'.snd.snd.snd.1
+    pub sheaf_congr-inverse-obj-obj-map {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (X₁ : Sheaf K 𝒜) {X₂ Y : C ᵒᵖ}
+        (f : X₂ ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+        → ((sheaf_congr-inverse 𝒜).obj X₁).obj $₁ f ≡ X₁.obj $₁ (e.functor $₁ f ᵘⁿᵒᵖ₁) ᵒᵖ₁
+    sheaf_congr-inverse-obj-obj-map A X₁ f = refl
 
-        pub ext_iff : {z₁ z₂ : SecondObj P S}
-            → z₁ ≡ z₂ ↔ (
-                (Y Z : C) (g : Z ⟶⟨ 𝒞 ⟩ Y) (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (S.arrows Y f))
-                → ⟦ Limits.Pi.π {ℓ ⊔ κ, (ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ} types
-                      (λ (f : Sigma λ (Y : C). Sigma λ (Z : C).
-                          Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-                        P.obj (f.snd.fst ᵒᵖ₀))
-                      ⦃prof = recode (
-                        Types.has_limit {ℓ ⊔ κ, ℓ ⊔ κ, ℓ ⊔ κ}
-                          ⦃𝒥 = discrete_category (
-                            Sigma λ (Y : C). Sigma λ (Z : C).
-                              Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f')⦄
-                          (Discrete.functor types λ f. P.obj (f.snd.fst ᵒᵖ₀)))⦄
-                      (Sigma.mk Y (Sigma.mk Z (Sigma.mk g (f, hf)))) ⟧
-                    z₁
-                  ≡ ⟦ Limits.Pi.π {ℓ ⊔ κ, (ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ} types
-                        (λ (f : Sigma λ (Y : C). Sigma λ (Z : C).
-                            Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-                          P.obj (f.snd.fst ᵒᵖ₀))
-                        ⦃prof = recode (
-                          Types.has_limit {ℓ ⊔ κ, ℓ ⊔ κ, ℓ ⊔ κ}
-                            ⦃𝒥 = discrete_category (
-                              Sigma λ (Y : C). Sigma λ (Z : C).
-                                Sigma
-                                  λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f')⦄
-                            (Discrete.functor types λ f. P.obj (f.snd.fst ᵒᵖ₀)))⦄
-                        (Sigma.mk Y (Sigma.mk Z (Sigma.mk g (f, hf)))) ⟧
-                      z₂)
-        ext_iff {z₁} {z₂} = (λ h. rw (← h) λ _ _ _ _ _. refl, ext z₁ z₂)
+    pub sheaf_congr-inverse-obj-obj-obj {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (X₁ : Sheaf K 𝒜) (X₂ : C ᵒᵖ)
+        → ((sheaf_congr-inverse 𝒜).obj X₁).obj.obj X₂ ≡ X₁.obj.obj ((e.functor.obj X₂.unop) ᵒᵖ₀)
+    sheaf_congr-inverse-obj-obj-obj A X₁ X₂ = refl
 
-    -- The map `p` of Equations (3,4) [MM92].
-    unfoldable pub first_map {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types) {X : C}
-        (S : Root.Sieve 𝒞 X)
-        → ⟨ FirstObj P S.arrows ⟩ ⦃c = FirstObj.coded {P = P}⦄
-          ⟶⟨ types ⟩ ⟨ SecondObj P S ⟩ ⦃c = SecondObj.coded {P = P} {S = S}⦄
-    first_map {C} ⦃𝒞⦄ P {X} S =
-        let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-        let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-        Limits.Pi.lift
-          {f = λ (f : Sigma λ (Y : C).
-              Sigma
-                λ (Z : C). Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-            P.obj (record { unop = f.snd.fst })}
-          λ fg.
-            Limits.Pi.π types
-              (λ (f : Sigma λ (Y : C). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-                P.obj (record { unop = f.fst }))
-              (Sigma.mk fg.snd.fst (fg.snd.snd.fst ≫ fg.snd.snd.snd.0,
-                S.downward_closed' fg.fst fg.snd.fst fg.snd.snd.snd.0 fg.snd.snd.snd.1
-                  fg.snd.snd.fst))
+    -- The unit iso in the equivalence of sheaf categories.
+    unfoldable pub sheaf_congr-unit_iso {ℓ₅ ℓ₆} :
+        {A : Type ℓ₅} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ₅, ℓ₆} A)
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄
+        → let instance i𝒜 = 𝒜 in 𝟭 (Sheafᶜ J 𝒜) ≅ᶠ sheaf_congr-functor 𝒜 ⋙ sheaf_congr-inverse 𝒜
+    unfolding CategoryStruct-comp NatIso.op
+    sheaf_congr-unit_iso ⦃cA⦄ 𝒜 =
+        let instance i𝒜 = 𝒜 in
+        NatIso.of_components
+          (λ F.
+            ObjectProperty.iso_mk (Presheaf.IsSheafᵖ J)
+              (Functor.iso_whisker_right (op e).unit_iso F.obj))
+          λ X Y f. in_eq (
+            ObjectProperty.hom_ext ⦃cC = Functor.coded⦄ ⦃𝒞 = _⦄ _ (
+              NatTrans.ext' ⦃cC = Opposite.coded⦄ ⦃𝒞 = _⦄
+                (fun_ext λ _. sym (NatTrans.naturality ⦃cC = Opposite.coded⦄ (⇓ (⇓ f).hom) _))))
 
-    pub mod SecondObj where
-      abbrev pub inhabited {ℓ κ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types) {X : C}
-          → Inhabited (SecondObj P {X = X} ⊥ₒ)
-      inhabited P {X} = record {
-        default = ⟦ first_map P {X = X} ⊥ₒ ⟧ (default ⦃i = FirstObj.inhabited P⦄);
-      }
+    pub sheaf_congr-unit_iso-hom-app-hom-app {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (X₁ : Sheaf J 𝒜) (X₂ : C ᵒᵖ)
+        → (⇓ (⇓ ((⇓ (sheaf_congr-unit_iso 𝒜).hom).app X₁)).hom).app X₂
+          ≡ X₁.obj $₁ ((⇓ e.unit_iso.inv).app X₂.unop) ᵒᵖ₁
+    unfolding sheaf_congr-unit_iso NatIso.op
+    sheaf_congr-unit_iso-hom-app-hom-app A X₁ X₂ = refl
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
-        {X : C} (S : Root.Sieve 𝒞 X) where
-      -- The map `a` of Equations (3,4) [MM92].
-      unfoldable pub second_map :
-          ⟨ FirstObj P S.arrows ⟩ ⦃c = FirstObj.coded {P = P}⦄
-          ⟶⟨ types ⟩ ⟨ SecondObj P S ⟩ ⦃c = SecondObj.coded {P = P} {S = S}⦄
-      second_map =
-          let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-          let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-          Limits.Pi.lift {f = λ f. P.obj (record { unop = f.snd.fst })}
-            ⦃prof = recode (
-              Types.has_limit
-                ⦃𝒥 = discrete_category (
-                  Sigma λ (Y : C). Sigma λ (Z : C).
-                    Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f')⦄
-                (Discrete.functor types λ f. P.obj (record { unop = f.snd.fst })))⦄
-            λ (fg : Sigma λ (Y : C).
-                Sigma
-                  λ (Z : C). Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-              Limits.Pi.π types
-                (λ (f : Sigma λ (Y : C). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f').
-                  P.obj (record { unop = f.fst }))
-                ⦃prof = recode (
-                  Types.has_limit
-                    ⦃𝒥 = discrete_category
-                      (Sigma λ (Y : C). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f')⦄
-                    (Discrete.functor types λ f. P.obj (record { unop = f.fst })))⦄
-                (Sigma.mk fg.fst fg.snd.snd.snd)
-              ≫ P $₁ fg.snd.snd.fst ᵒᵖ₁
+    pub sheaf_congr-unit_iso-inv-app-hom-app {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (X₁ : Sheaf J 𝒜) (X₂ : C ᵒᵖ)
+        → (⇓ (⇓ ((⇓ (sheaf_congr-unit_iso 𝒜).inv).app X₁)).hom).app X₂
+          ≡ X₁.obj $₁ ((⇓ e.unit_iso.hom).app X₂.unop) ᵒᵖ₁
+    unfolding sheaf_congr-unit_iso NatIso.op
+    sheaf_congr-unit_iso-inv-app-hom-app A X₁ X₂ = refl
 
-      pub w : fork_map P S.arrows ≫ first_map P S ≡ fork_map P S.arrows ≫ second_map
-      unfolding first_map second_map fork_map
-      w = Limits.Pi.hom_ext _ _ λ b.
-          Category.assoc _ _ _
-          ∙ ap (λ h. fork_map P S.arrows ≫ h)
-              (limit-lift-π {F = Discrete.functor types λ x. P.obj (x.snd.fst ᵒᵖ₀)} _
-                (Discrete.mk b))
-          ∙ fk _
-          ∙ (ap (λ h. P $₁ h) op-comp
-              ∙ Functor.map-comp P (b.snd.snd.snd.0 ᵒᵖ₁) (b.snd.snd.fst ᵒᵖ₁))
-          ∙ sym (
-              Category.assoc _ _ _
-              ∙ ap (λ h. fork_map P S.arrows ≫ h)
-                  (limit-lift-π {F = Discrete.functor types λ x. P.obj (x.snd.fst ᵒᵖ₀)} _
-                    (Discrete.mk b))
-              ∙ sym (Category.assoc _ _ _)
-              ∙ ap
-                  (λ h.
-                    h
-                    ≫ (P.map ((Discrete.mk b).as'.fst ᵒᵖ₀) ((Discrete.mk b).as'.snd.fst ᵒᵖ₀)
-                        (◌ᵒᵖ₁ (Discrete.mk b).as'.snd.snd.fst)))
-                  (fk _))
-        where
-          fk : (i : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f)
-              → fork_map P S.arrows ≫ Limits.Pi.π types (λ f. P.obj (f.fst ᵒᵖ₀)) i
-                ≡ P $₁ i.snd.0 ᵒᵖ₁
-          fk i = limit-lift-π {F = Discrete.functor types λ f. P.obj (f.fst ᵒᵖ₀)} _ (Discrete.mk i)
+    -- The counit iso in the equivalence of sheaf categories.
+    unfoldable pub sheaf_congr-counit_iso {ℓ₅ ℓ₆} :
+        {A : Type ℓ₅} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ₅, ℓ₆} A)
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄
+        → let instance i𝒜 = 𝒜 in sheaf_congr-inverse 𝒜 ⋙ sheaf_congr-functor 𝒜 ≅ᶠ 𝟭 (Sheafᶜ K 𝒜)
+    unfolding CategoryStruct-comp NatIso.op
+    sheaf_congr-counit_iso ⦃cA⦄ 𝒜 =
+        let instance i𝒜 = 𝒜 in
+        NatIso.of_components
+          (λ F.
+            ObjectProperty.iso_mk (Presheaf.IsSheafᵖ K)
+              (Functor.iso_whisker_right (op e).counit_iso F.obj))
+          λ X Y _. in_eq (
+            ObjectProperty.hom_ext ⦃cC = Functor.coded ⦃cC = Opposite.coded⦄⦄ _ (
+              NatTrans.ext' ⦃𝒞 = _⦄
+                (fun_ext λ _. search (NatTrans.naturality ⦃cC = Opposite.coded⦄, sym))))
 
-      -- The family of elements given by `x : FirstObj P S` is compatible iff
-      -- `first_map` and `second_map` map it to the same point.
-      pub Compatible-iff : (x : FirstObj P S.arrows)
-          → Root.Presieve.FamilyOfElements.Compatible {P = P}
-              (⟦ (first_obj_eq_family P S.arrows).hom ⟧ x)
-            ↔ ⟦ first_map P S ⟧ x ≡ ⟦ second_map ⟧ x
-      unfolding CategoryStruct-comp DFunLike.coe first_map second_map first_obj_eq_family
-      Compatible-iff x =
-          let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-          let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-          let B = Sigma λ (Y : C).
-            Sigma λ (Z : C). Sigma λ (_ : Z ⟶⟨ 𝒞 ⟩ Y). Subtype λ (f' : Y ⟶⟨ 𝒞 ⟩ X). S.arrows Y f' in
-          let π =
-            Types.pi-lift-π_apply {β = B} (λ fg. (P.obj (fg.snd.fst ᵒᵖ₀)).carrier)
-              ⦃cf = λ fg. (P.obj (fg.snd.fst ᵒᵖ₀)).coded⦄ ⦃cP = FirstObj.coded {P = P}⦄ in
-          Iff.trans
-            (mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Compatible-iff_SieveCompatible {P = P}
-              {S = S} _)
-            (λ t. SecondObj.ext {P = P} {S = S} _ _ λ Y Z g f hf.
-                π _ _ x
-                ∙ mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.SieveCompatible.unfold
-                    t Y Z f g hf
-                ∙ sym (π _ _ x),
-              λ t.
-                mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.SieveCompatible.fold
-                  λ Y Z f g hf.
-                    let b : B = Sigma.mk Y (Sigma.mk Z (Sigma.mk g (f, hf))) in
-                    sym (π _ b x)
-                    ∙ (Types.limit_ext_iff'
-                          (Discrete.functor types λ (fg : B). P.obj (fg.snd.fst ᵒᵖ₀)) _ _).0
-                        t (Discrete.mk b)
-                    ∙ π _ b x)
+    pub sheaf_congr-counit_iso-inv-app-hom-app {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (X₁ : Sheaf K 𝒜) (X₂ : D ᵒᵖ)
+        → (⇓ (⇓ ((⇓ (sheaf_congr-counit_iso 𝒜).inv).app X₁)).hom).app X₂
+          ≡ X₁.obj $₁ ((⇓ e.counit_iso.hom).app X₂.unop) ᵒᵖ₁
+    unfolding sheaf_congr-counit_iso NatIso.op
+    sheaf_congr-counit_iso-inv-app-hom-app A X₁ X₂ = refl
 
-      -- `P` is a sheaf for `S`, iff the fork given by `w` is an equalizer.
-      pub equalizer-SheafCondition :
-          Root.Presieve.IsSheafFor P S.arrows
-          ↔ Nonempty (IsLimit (Fork.of_ι (fork_map P S.arrows) (in_eq w)))
-      unfolding DFunLike.coe fork_map
-      equalizer-SheafCondition =
-          let instance c = FirstObj.coded {P = P} {R = S.arrows} in
-          let instance d = (P.obj (X ᵒᵖ₀)).coded in
-          let T = Types.type-equalizer_iff_unique ⦃cZ = _⦄ (fork_map P S.arrows) (in_eq w) in
-          (λ h. T.1 λ y hy. (ExistsUnique.congr (am y)).0 (
-              mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor.unfold h _
-                ((Compatible-iff y).1 hy)),
-            λ h. mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor.fold (
-              (Equiv.forall_congr_right
-                  ⦃cβ = mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.coded
-                    {P = P} {R = S.arrows}⦄
-                  {q = λ (b : mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements P
-                      S.arrows).
-                    mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible
-                      {P = P} {R = S.arrows} b
-                    → ∃! λ (t : (P.obj (X ᵒᵖ₀)).carrier).
-                      mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamationᵖ
-                        {P = P} b t}
-                  (Iso.to_equiv
-                    ⦃cY = mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.coded
-                      {P = P} {R = S.arrows}⦄
-                    (first_obj_eq_family P S.arrows))).0
-                λ a hc. (ExistsUnique.congr (am a)).1 (T.0 h a ((Compatible-iff a).0 hc))))
-        where
-          key : (t : (P.obj (X ᵒᵖ₀)).carrier) (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (S.arrows Y f))
-              → ⟦ P $₁ f ᵒᵖ₁ ⟧ t
-                ≡ ⟦ (first_obj_eq_family P S.arrows).hom ⟧ (⟦ fork_map P S.arrows ⟧ t) Y f hf
-          key t Y f hf =
-              let instance d = (P.obj (X ᵒᵖ₀)).coded in
-              sym (
-                ap (λ g. ⟦ g ⟧ (⟦ fork_map P S.arrows ⟧ t) Y f hf)
-                  (first_obj_eq_family-hom P S.arrows)
-                ∙ Types.pi-lift-π_apply
-                    {β = Sigma λ (Y' : C). Subtype λ (f' : Y' ⟶⟨ 𝒞 ⟩ X). S.arrows Y' f'}
-                    (λ g. (P.obj (g.fst ᵒᵖ₀)).carrier) ⦃cf = λ a. (P.obj (a.fst ᵒᵖ₀)).coded⦄
-                    {P = (P.obj (X ᵒᵖ₀)).carrier} (λ g. P $₁ g.snd.0 ᵒᵖ₁) (Sigma.mk Y (f, hf)) t)
+    pub sheaf_congr-counit_iso-hom-app-hom-app {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (X₁ : Sheaf K 𝒜) (X₂ : D ᵒᵖ)
+        → (⇓ (⇓ ((⇓ (sheaf_congr-counit_iso 𝒜).hom).app X₁)).hom).app X₂
+          ≡ X₁.obj $₁ ((⇓ e.counit_iso.inv).app X₂.unop) ᵒᵖ₁
+    unfolding sheaf_congr-counit_iso NatIso.op
+    sheaf_congr-counit_iso-hom-app-hom-app A X₁ X₂ = refl
 
-          linv : (x : FirstObj P S.arrows)
-              → ⟦ (first_obj_eq_family P S.arrows).inv ⟧
-                  (⟦ (first_obj_eq_family P S.arrows).hom ⟧ x)
-                ≡ x
-          linv x =
-              let instance c = FirstObj.coded {P = P} {R = S.arrows} in
-              out_eq (
-                Iso.to_equiv-left_inv
-                  ⦃cY = Root.Presieve.FamilyOfElements.coded {P = P} {R = S.arrows}⦄
-                  (first_obj_eq_family P S.arrows) x)
+    pub sheaf_congr-functor-unit_iso-comp {ℓ₅ ℓ₆} :
+        (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (X : Sheaf J 𝒜)
+        → sheaf_congr-functor 𝒜 $₁ (⇓ (sheaf_congr-unit_iso 𝒜).hom).app X
+            ≫ (⇓ (sheaf_congr-counit_iso 𝒜).hom).app ((sheaf_congr-functor 𝒜).obj X)
+          ≐ 𝟙⟨ Sheafᶜ K 𝒜 ⟩ ((sheaf_congr-functor 𝒜).obj X)
+    unfolding sheaf_congr-counit_iso sheaf_congr-unit_iso NatIso.op
+    sheaf_congr-functor-unit_iso-comp A ⦃cA⦄ ⦃𝒜⦄ _ = in_eq (
+        ObjectProperty.hom_ext _ (
+          NatTrans.ext' (
+            fun_ext λ x.
+              unfold CategoryStruct-id in
+              unfold CategoryStruct-comp in
+              simp (← Functor.map-comp ⦃cD = cA⦄ ⦃𝒟 = 𝒜⦄ _, ← op-comp ⦃cC = cC⦄,
+                inverse-counit_inv-comp ⦃cC = cC⦄ ⦃cD = cD⦄,
+                op-id ⦃cC = cC⦄ {X = e.inverse.obj x.unop},
+                Functor.map-id ⦃𝒞 = ◌ᵒᵖᶜ ⦃cC = cC⦄ 𝒞⦄ ⦃cD = cA⦄ ⦃𝒟 = 𝒜⦄ _))))
 
-          am : (a : FirstObj P S.arrows) (t : (P.obj (X ᵒᵖ₀)).carrier)
-              → El (
-                  Root.Presieve.FamilyOfElements.IsAmalgamationᵖ {P = P}
-                    (⟦ (first_obj_eq_family P S.arrows).hom ⟧ a)
-                    t)
-                ↔ El (⟦ fork_map P S.arrows ⟧ t ≡ᵖ a)
-          am a t =
-              let instance c = FirstObj.coded {P = P} {R = S.arrows} in
-              (λ h. in_eq (
-                  sym (linv (⟦ fork_map P S.arrows ⟧ t))
-                  ∙ ap (λ z. ⟦ (first_obj_eq_family P S.arrows).inv ⟧ z)
-                      (Root.Presieve.FamilyOfElements.ext {P = P} {R = S.arrows} λ Y f hf.
-                        sym (key t Y f hf)
-                        ∙ Root.Presieve.FamilyOfElements.IsAmalgamation.unfold h Y f hf)
-                  ∙ linv a),
-                λ e. Root.Presieve.FamilyOfElements.IsAmalgamation.fold λ Y f hf.
-                  key t Y f hf
-                  ∙ ap (λ z. ⟦ (first_obj_eq_family P S.arrows).hom ⟧ z Y f hf) (out_eq e))
+    -- The equivalence of sheaf categories.
+    abbrev pub sheaf_congr {ℓ₅ ℓ₆} :
+        {A : Type ℓ₅} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ₅, ℓ₆} A)
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄
+        → let instance i𝒜 = 𝒜 in Sheafᶜ J 𝒜 ≌ Sheafᶜ K 𝒜
+    sheaf_congr {A} 𝒜 = record {
+      functor = sheaf_congr-functor 𝒜;
+      inverse = sheaf_congr-inverse 𝒜;
+      unit_iso = sheaf_congr-unit_iso 𝒜;
+      counit_iso = sheaf_congr-counit_iso 𝒜;
+      functor_unit_iso_comp' = sheaf_congr-functor-unit_iso-comp A ⦃𝒜 = 𝒜⦄;
+    }
 
-  -- This section establishes the equivalence between the sheaf condition of
-  -- https://stacks.math.columbia.edu/tag/00VM and the definition of `Presieve.IsSheafFor`.
+    mod _ {ℓ₅ ℓ₆} (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ where
+      pub sheaf_congr_inverse : (sheaf_congr 𝒜).inverse ≡ sheaf_congr-inverse 𝒜
+      sheaf_congr_inverse = refl
 
-  pub mod Presieve where
-    pub mod SecondObj where
-      pub has_pullback {ℓ κ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} (R : Root.Presieve 𝒞 X)
-          ⦃ppR : Root.Presieve.HasPairwisePullbacks R⦄
-          (fg : Sigma (λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-            × Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-          → HasPullback fg.0.snd.0 fg.1.snd.0
-      has_pullback R fg =
-          Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R} fg.0.snd.1 fg.1.snd.1
+      pub sheaf_congr_unit_iso : (sheaf_congr 𝒜).unit_iso ≡ sheaf_congr-unit_iso 𝒜
+      sheaf_congr_unit_iso = refl
 
-    -- The rightmost object of the fork diagram of the Stacks entry, which
-    -- contains the data used to check a family of elements for a presieve is compatible.
-    unfoldable pub SecondObj {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}) {X : C}
-        (R : Root.Presieve 𝒞 X) ⦃ppR : Root.Presieve.HasPairwisePullbacks R⦄
-        → Type (ℓ ⊔ κ)
-    SecondObj {C} ⦃𝒞⦄ P {X} R =
-        let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-        let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-        (∏ᶜ⟨◌⟩ (types)
-          λ (fg : Sigma (λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-              × Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-            P.obj (record {
-              unop =
-                  pullback fg.0.snd.0 fg.1.snd.0
-                    ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R} fg.0.snd.1
-                      fg.1.snd.1⦄;
-            })).carrier
+      pub sheaf_congr_counit_iso : (sheaf_congr 𝒜).counit_iso ≡ sheaf_congr-counit_iso 𝒜
+      sheaf_congr_counit_iso = refl
 
-    pub mod SecondObj where
-      instance unfoldable abbrev pub coded {ℓ κ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {P : 𝒞 ᵒᵖᶜ ⥤ types} {X : C}
-          {R : Root.Presieve 𝒞 X} {ppR : Root.Presieve.HasPairwisePullbacks ⦃𝒞 = 𝒞⦄ R}
-          → Coded (SecondObj ⦃𝒞 = 𝒞⦄ P R ⦃ppR = ppR⦄)
-      unfolding SecondObj
-      coded {C} {𝒞} {P} {X} {R} {ppR} =
-          let instance i𝒞 = 𝒞 in
-          let instance ippR = ppR in
-          let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-          let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-          (∏ᶜ⟨◌⟩ (types)
-            (λ (fg : Sigma (λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-                × Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-              let instance ifg : HasPullback fg.0.snd.0 fg.1.snd.0 =
-                Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R} fg.0.snd.1 fg.1.snd.1 in
-              let instance ifg' =
-                Root.Presieve.HasPairwisePullbacks.has_pullbacks ⦃i = ppR⦄ fg.0.snd.1 fg.1.snd.1 in
-              P.obj (record { unop = pullback fg.0.snd.0 fg.1.snd.0 }))
-            ⦃prof = recode (
-              Types.has_limit
-                ⦃𝒥 = discrete_category (
-                  Sigma (λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-                  × Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)⦄
-                (Discrete.functor types λ fg.
-                  let instance ifg =
-                    Root.Presieve.HasPairwisePullbacks.has_pullbacks ⦃i = ppR⦄ fg.0.snd.1
-                      fg.1.snd.1 in
-                  P.obj (record { unop = pullback fg.0.snd.0 fg.1.snd.0 })))⦄).coded
+      pub sheaf_congr_functor : (sheaf_congr 𝒜).functor ≡ sheaf_congr-functor 𝒜
+      sheaf_congr_functor = refl
 
-      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}}
-          {X : C} {R : Root.Presieve 𝒞 X} ⦃ppR : Root.Presieve.HasPairwisePullbacks R⦄ where
-        unfoldable abbrev pub wrap :
-            (x : let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-              let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-              (∏ᶜ⟨◌⟩
-                (types)
-                λ (fg : Sigma (λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-                    × Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-                  P.obj (record {
-                    unop =
-                        pullback fg.0.snd.0 fg.1.snd.0
-                          ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R}
-                            fg.0.snd.1 fg.1.snd.1⦄;
-                  })).carrier)
-            → SecondObj P R
-        unfolding SecondObj
-        wrap x = x
+    mod _ {ℓ₅ ℓ₆} {A : Type ℓ₅} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ₅, ℓ₆} A)
+        ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ where
+      -- Transport a presheaf to the equivalent category and sheafify there.
+      unfoldable pub transport_and_sheafify : ⦃sheKA : HasSheafify K 𝒜⦄ → (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) ⥤ Sheafᶜ J 𝒜
+      transport_and_sheafify =
+          (congr_left 𝒜 (op e)).functor ⋙ presheaf_to_sheaf K 𝒜 ⋙ (sheaf_congr 𝒜).inverse
 
-        unfoldable abbrev pub unwrap : (x : SecondObj P R)
-            → let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-              let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-              (∏ᶜ⟨◌⟩
-                (types)
-                λ (fg : Sigma (λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-                    × Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-                  P.obj (record {
-                    unop =
-                        pullback fg.0.snd.0 fg.1.snd.0
-                          ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R}
-                            fg.0.snd.1 fg.1.snd.1⦄;
-                  })).carrier
-        unfolding SecondObj
-        unwrap x = x
+      -- An auxiliary definition for the sheafification adjunction.
+      unfoldable pub transport-Iso-sheaf_to_presheaf :
+          (sheaf_congr 𝒜).functor ⋙ sheaf_to_presheaf K 𝒜 ⋙ (congr_left 𝒜 (op e)).inverse
+          ≅ᶠ sheaf_to_presheaf J 𝒜
+      unfolding CategoryStruct-comp
+      transport-Iso-sheaf_to_presheaf =
+          let instance i𝒜 = 𝒜 in
+          NatIso.of_components (λ F. Functor.iso_whisker_right (Iso.symm (op e).unit_iso) F.obj)
+            λ X Y f. in_eq (NatTrans.ext' (
+                fun_ext λ x.
+                  sym
+                    (NatTrans.naturality (⇓ (⇓ f).hom) ((⇓ (Iso.symm (op e).unit_iso).hom).app x))))
 
-        instance abbrev pub wrap-cast : Wrap (SecondObj P R)
-        wrap-cast = record {
-          Inner =
-              let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-              let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-              (∏ᶜ⟨◌⟩ (types)
-                λ (fg : Sigma (λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-                    × Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-                  P.obj (record {
-                    unop =
-                        pullback fg.0.snd.0 fg.1.snd.0
-                          ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R}
-                            fg.0.snd.1 fg.1.snd.1⦄;
-                  })).carrier;
-          fn = wrap;
-        }
+      -- Transporting and sheafifying is left adjoint to taking the underlying presheaf.
+      unfoldable pub transport_sheafification_adjunction :
+          ⦃sheKA : HasSheafify K 𝒜⦄ → transport_and_sheafify ⊣ sheaf_to_presheaf J 𝒜
+      unfolding transport_and_sheafify
+      transport_sheafification_adjunction =
+          Adjunction.of_nat_iso_right
+            (Adjunction.comp
+              (Adjunction.comp (to_adjunction (congr_left 𝒜 (op e)))
+                (sheafification_adjunction K 𝒜))
+              (to_adjunction (symm (sheaf_congr 𝒜))))
+            transport-Iso-sheaf_to_presheaf
 
-        instance abbrev pub unwrap-cast : Unwrap (SecondObj P R)
-        unwrap-cast = record {
-          Inner =
-              let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-              let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-              (∏ᶜ⟨◌⟩ (types)
-                λ (fg : Sigma (λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-                    × Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f).
-                  P.obj (record {
-                    unop =
-                        pullback fg.0.snd.0 fg.1.snd.0
-                          ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R}
-                            fg.0.snd.1 fg.1.snd.1⦄;
-                  })).carrier;
-          fn = unwrap;
-        }
+  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
+    instance pub preserves_finite_limits_functor_opposite {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        (J : GrothendieckTopology 𝒞) {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄
+        (K : GrothendieckTopology 𝒟) (e : 𝒞 ≌ 𝒟) (A : Type ℓ₅) ⦃cA : Coded A⦄
+        ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄ ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄
+        ⦃sheKA : HasSheafify K 𝒜⦄
+        → PreservesFiniteLimits (transport_and_sheafify J K e 𝒜)
+    unfolding transport_and_sheafify
+    preserves_finite_limits_functor_opposite J K e A ⦃𝒜⦄ =
+        let c = congr_left 𝒜 (op e) in
+        let s = sheaf_congr J K e 𝒜 in
+        let instance a = is_equivalence_functor c in
+        PreservesFiniteLimits.mk λ x.
+          let instance cx = x.coded in
+          λ i j.
+            comp_preserves_limits_of_shape ⦃𝒥 = i⦄ c.functor (presheaf_to_sheaf K 𝒜 ⋙ s.inverse)
+              ⦃plosJF = PreservesFiniteLimits-preserves_finite_limits x.carrier ⦃𝒥 = i⦄ ⦃finJ = j⦄⦄
+              ⦃plosJG = comp_preserves_limits_of_shape ⦃𝒥 = i⦄ (presheaf_to_sheaf K 𝒜) s.inverse
+                ⦃plosJF = PreservesFiniteLimits-preserves_finite_limits x.carrier ⦃𝒥 = i⦄
+                  ⦃finJ = j⦄⦄
+                ⦃plosJG = PreservesFiniteLimits-preserves_finite_limits
+                  ⦃i = PreservesLimits.preserves_finite_limits s.inverse
+                    ⦃plF = Functor.preserves_limits_of_size s.inverse
+                      ⦃raF = Functor.is_right_adjoint_of_is_equivalence
+                        ⦃equF = is_equivalence_inverse s⦄⦄⦄⦄
+                  x.carrier ⦃𝒥 = i⦄ ⦃finJ = j⦄⦄⦄
 
-    from SecondObj use coded as SecondObj-coded
+    mod _ {ℓ₃ ℓ₄} (J : GrothendieckTopology 𝒞) {D : Type ℓ₃} ⦃cD : Coded D⦄
+        ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (K : GrothendieckTopology 𝒟) (e : 𝒞 ≌ 𝒟) where
+      -- Transport `HasSheafify` along an equivalence of sites.
+      pub has_sheafify {ℓ₅ ℓ₆} :
+          (A : Type ℓ₅) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄
+          ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ ⦃sheKA : HasSheafify K 𝒜⦄
+          → HasSheafify J 𝒜
+      has_sheafify A ⦃𝒜⦄ = HasSheafify.mk' J A (transport_sheafification_adjunction J K e 𝒜)
 
-  from Presieve.SecondObj use coded as Presieve-SecondObj-coded
+      pub has_sheaf_compose {ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+          {A : Type ℓ₅} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄ {B : Type ℓ₇} ⦃cB : Coded B⦄
+          ⦃ℬ : Category {ℓ₇, ℓ₈} B⦄ ⦃dsK : Functor.IsDenseSubsite K J e.inverse⦄ (F : 𝒜 ⥤ ℬ)
+          ⦃scKF : GrothendieckTopology.HasSheafCompose K F⦄
+          → GrothendieckTopology.HasSheafCompose J F
+      has_sheaf_compose F =
+          let instance i = is_dense_subsite_functor J K e in
+          GrothendieckTopology.HasSheafCompose.mk λ P hP.
+            (Presheaf.IsSheaf.of_iso_iff
+                (Functor.iso_whisker_right (Iso.symm (op e).unit_iso) (P ⋙ F))).0
+              (Functor.op-comp-IsSheaf e.functor J K (record {
+                obj = Functor.op e.inverse ⋙ P ⋙ F;
+                property' =
+                    GrothendieckTopology.HasSheafCompose.is_sheaf {F = F} (Functor.op e.inverse ⋙ P)
+                      (Functor.op-comp-IsSheaf e.inverse K J (record { obj = P; property' = hP }));
+              }))
 
-pub from Equalizer.Presieve.SecondObj use
-    wrap-cast as Equalizer-Presieve-SecondObj-wrap-cast,
-    unwrap-cast as Equalizer-Presieve-SecondObj-unwrap-cast
-unfoldable pub from Equalizer.Presieve.SecondObj use coded as Equalizer-Presieve-SecondObj-coded
+pub from Equivalence use
+    is_cover_dense as Equivalence-is_cover_dense,
+    preserves_finite_limits_functor_opposite as Equivalence-preserves_finite_limits_functor_opposite
 
-pub mod Quiver where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ where
-    pub Hom-cast_second_obj-has_product :
-        (a : catα ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}) {b : α} (c : Presieve catα b)
-        ⦃ppc : Presieve.HasPairwisePullbacks c⦄
-        → HasProduct {ℓ ⊔ κ, (ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ} types
-            λ (fg : Sigma (λ (Y : α). Subtype λ (f : Y ⟶⟨ catα ⟩ b). c Y f)
-                × Sigma λ (Y : α). Subtype λ (f : Y ⟶⟨ catα ⟩ b). c Y f).
-              a.obj (
-                (pullback fg.0.snd.0 fg.1.snd.0
-                  ⦃pulfg = Presieve.HasPairwisePullbacks.has_pullbacks {R = c} fg.0.snd.1
-                    fg.1.snd.1⦄) ᵒᵖ₀)
-    Hom-cast_second_obj-has_product a {b} c ⦃ppc⦄ = recode (
-        Types.has_limit
-          ⦃𝒥 = discrete_category (
-            Sigma (λ (Y : α). Subtype λ (f : Y ⟶⟨ catα ⟩ b). c Y f)
-            × Sigma λ (Y : α). Subtype λ (f : Y ⟶⟨ catα ⟩ b). c Y f)⦄
-          (Discrete.functor types λ fg.
-            let instance ifg =
-              Presieve.HasPairwisePullbacks.has_pullbacks ⦃i = ppc⦄ fg.0.snd.1 fg.1.snd.1 in
-            a.obj ((pullback fg.0.snd.0 fg.1.snd.0) ᵒᵖ₀)))
+mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+    (J : GrothendieckTopology 𝒞) where
+  mod _ {ℓ₃ ℓ₄ ℓ₅} {A : Type ℓ₃} ⦃cA : Coded A⦄ (𝒜 : Category {ℓ₃, ℓ₄} A)
+      ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+      ⦃sheCJ : HasSheafify
+        (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞).inverse J)
+        𝒜⦄ where
+    -- Transport to a small model and sheafify there.
+    unfoldable pub small_sheafify : (𝒞 ᵒᵖᶜ ⥤ᶜ 𝒜) ⥤ Sheafᶜ J 𝒜
+    small_sheafify =
+        let instance iesC = Equivalence.full_inverse (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞) in
+        let instance iesC' =
+          Equivalence.is_equivalence_inverse (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞) in
+        let instance iesC'' = Equivalence.faithful_inverse (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞) in
+        Equivalence.transport_and_sheafify J
+          (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞).inverse J)
+          (equiv_small_model 𝒞) 𝒜
 
-    unfoldable abbrev pub Hom-cast_second_obj :
-        {a : catα ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}} {b : α} {c : Presieve catα b}
-        ⦃ppc : Presieve.HasPairwisePullbacks c⦄
-        (x : ⟨◌⟩ (Equalizer.FirstObj a c) ⦃c = Equalizer.FirstObj.coded {P = a} {R = c}⦄
-          ⟶⟨ types ⟩
-            ∏ᶜ⟨◌⟩ types
-              (λ fg. a.obj (
-                (pullback fg.0.snd.0 fg.1.snd.0
-                  ⦃pulfg = Presieve.HasPairwisePullbacks.has_pullbacks {R = c} fg.0.snd.1
-                    fg.1.snd.1⦄) ᵒᵖ₀))
-              ⦃prof = Hom-cast_second_obj-has_product a c⦄)
-        → ⟨◌⟩ (Equalizer.FirstObj a c) ⦃c = Equalizer.FirstObj.coded {P = a} {R = c}⦄
-          ⟶⟨ types ⟩ ⟨ Equalizer.Presieve.SecondObj a c ⟩
-    unfolding Equalizer.Presieve.SecondObj
-    Hom-cast_second_obj x = x
+    -- Transporting to a small model and sheafifying there is left adjoint to the underlying
+    -- presheaf functor
+    unfoldable pub small_sheafification_adjunction : small_sheafify ⊣ sheaf_to_presheaf J 𝒜
+    unfolding small_sheafify
+    small_sheafification_adjunction =
+        let instance iesC = Equivalence.full_inverse (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞) in
+        let instance iesC' =
+          Equivalence.is_equivalence_inverse (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞) in
+        let instance iesC'' = Equivalence.faithful_inverse (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞) in
+        Equivalence.transport_sheafification_adjunction J
+          (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞).inverse J)
+          (equiv_small_model 𝒞) 𝒜
 
-pub mod Equalizer where
-  pub mod Presieve where
-    -- The map pr₀* of the Stacks entry.
-    unfoldable pub first_map {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types) {X : C}
-        (R : Root.Presieve 𝒞 X) ⦃ppR : Root.Presieve.HasPairwisePullbacks R⦄
-        → ⟨ FirstObj P R ⟩ ⦃c = FirstObj.coded {P = P}⦄ ⟶⟨ types ⟩ ⟨ SecondObj P R ⟩
-    first_map {C} ⦃𝒞⦄ P {X} R ⦃ppR⦄ =
-        Quiver.Hom-cast_second_obj
-          let sigma₁ = Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f in
-            let Pairs = sigma₁ × sigma₁ in
-            Limits.Pi.lift
-              {f = λ fg.
-                let instance ifg =
-                  Root.Presieve.HasPairwisePullbacks.has_pullbacks ⦃i = ppR⦄ fg.0.snd.1
-                    fg.1.snd.1 in
-                P.obj (record {
-                  unop =
-                      pullback fg.0.snd.0 fg.1.snd.0
-                        ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R} fg.0.snd.1
-                          fg.1.snd.1⦄;
-                })}
-              ⦃prof = recode (
-                Types.has_limit ⦃𝒥 = discrete_category Pairs⦄ (
-                  Discrete.functor types λ fg.
-                    let instance ifg =
-                      Root.Presieve.HasPairwisePullbacks.has_pullbacks ⦃i = ppR⦄ fg.0.snd.1
-                        fg.1.snd.1 in
-                    P.obj (record { unop = pullback fg.0.snd.0 fg.1.snd.0 })))⦄
-              λ (fg : Pairs).
-                let instance ifg =
-                  Root.Presieve.HasPairwisePullbacks.has_pullbacks ⦃i = ppR⦄ fg.0.snd.1
-                    fg.1.snd.1 in
-                Limits.Pi.π types (λ f. P.obj (record { unop = f.fst }))
-                  ⦃prof = recode (
-                    Types.has_limit
-                      ⦃𝒥 = discrete_category (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)⦄
-                      (Discrete.functor types λ f. P.obj (record { unop = f.fst })))⦄
-                  fg.0
-                ≫ P
-                  $₁ (pullback-fst fg.0.snd.0 fg.1.snd.0
-                      ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R} fg.0.snd.1
-                        fg.1.snd.1⦄) ᵒᵖ₁
+  mod _ {ℓ₃ ℓ₄} (A : Type ℓ₃) ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ where
+    pub has_sheafify_essentially_small_site {ℓ₅} :
+        ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+        ⦃sheCJ : HasSheafify
+          (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞).inverse J)
+          𝒜⦄
+        → HasSheafify J 𝒜
+    has_sheafify_essentially_small_site ⦃esC⦄ =
+        let e = equiv_small_model 𝒞 ⦃esC = esC⦄ in
+        let instance a = Equivalence.full_inverse e in
+        let instance b = Equivalence.is_equivalence_inverse e in
+        let instance c = Equivalence.faithful_inverse e in
+        Equivalence.has_sheafify J (Functor.induced_topology e.inverse J) e A
 
-    pub mod SecondObj where
-      instance abbrev pub inhabited {ℓ κ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types)
-          ⦃pulC : HasPullbacks 𝒞⦄ {X : C}
-          → Inhabited (SecondObj P {X = X} ⊥ₒ)
-      inhabited P {X} = record {
-        default = ⟦ first_map P {X = X} ⊥ₒ ⟧ (default ⦃i = FirstObj.inhabited P⦄);
-      }
+    pub has_sheaf_compose_essentially_small_site {ℓ₅ ℓ₆ ℓ₇} :
+        (B : Type ℓ₅) ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₅, ℓ₆} B⦄ (F : 𝒜 ⥤ ℬ)
+        ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₇} 𝒞⦄
+        ⦃scCJ : GrothendieckTopology.HasSheafCompose
+          (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₇} 𝒞).inverse J)
+          F⦄
+        → GrothendieckTopology.HasSheafCompose J F
+    has_sheaf_compose_essentially_small_site B F ⦃esC⦄ =
+        let e = equiv_small_model 𝒞 ⦃esC = esC⦄ in
+        let instance a = Equivalence.full_inverse e in
+        let instance b = Equivalence.is_equivalence_inverse e in
+        let instance c = Equivalence.faithful_inverse e in
+        Equivalence.has_sheaf_compose J (Functor.induced_topology e.inverse J) e F
 
-    from SecondObj use inhabited as SecondObj-inhabited
+    pub has_limits_essentially_small_site {ℓ₅} :
+        ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+        ⦃limCJ : HasLimits
+          (Sheafᶜ (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞).inverse J) 𝒜)⦄
+        → HasLimitsOfSize {ℓ₁ ⊔ ℓ₃ ⊔ ℓ₂ ⊔ ℓ₄, ℓ₁ ⊔ ℓ₄, ℓ₄ ⊔ ℓ₅, ℓ₄ ⊔ ℓ₅} (Sheafᶜ J 𝒜)
+    has_limits_essentially_small_site ⦃esC⦄ =
+        let instance chC = SmallModel.coded in
+        let e = equiv_small_model 𝒞 ⦃esC = esC⦄ in
+        let instance d =
+          Sheaf.coded ⦃cC = chC⦄ {J = Functor.induced_topology e.inverse J} {𝒜 = 𝒜} in
+        let instance a = Equivalence.full_inverse e in
+        let instance b = Equivalence.is_equivalence_inverse e in
+        let instance c = Equivalence.faithful_inverse e in
+        let s = Equivalence.sheaf_congr J (Functor.induced_topology e.inverse J) e 𝒜 in
+        Adjunction.HasLimits-of_IsEquivalence s.functor
+          ⦃equE = Equivalence.is_equivalence_functor s⦄
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
-        {X : C} (R : Root.Presieve 𝒞 X) ⦃ppR : Root.Presieve.HasPairwisePullbacks R⦄ where
-      -- The map pr₁* of the Stacks entry.
-      unfoldable pub second_map :
-          ⟨ FirstObj P R ⟩ ⦃c = FirstObj.coded {P = P}⦄ ⟶⟨ types ⟩ ⟨ SecondObj P R ⟩
-      second_map =
-          Quiver.Hom-cast_second_obj
-            let sigma₁ = Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f in
-              let Pairs = sigma₁ × sigma₁ in
-              Limits.Pi.lift
-                {f = λ fg.
-                  let instance ifg =
-                    Root.Presieve.HasPairwisePullbacks.has_pullbacks ⦃i = ppR⦄ fg.0.snd.1
-                      fg.1.snd.1 in
-                  P.obj (record {
-                    unop =
-                        pullback fg.0.snd.0 fg.1.snd.0
-                          ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R}
-                            fg.0.snd.1 fg.1.snd.1⦄;
-                  })}
-                ⦃prof = recode (
-                  Types.has_limit ⦃𝒥 = discrete_category Pairs⦄ (
-                    Discrete.functor types λ fg.
-                      let instance ifg =
-                        Root.Presieve.HasPairwisePullbacks.has_pullbacks ⦃i = ppR⦄ fg.0.snd.1
-                          fg.1.snd.1 in
-                      P.obj (record { unop = pullback fg.0.snd.0 fg.1.snd.0 })))⦄
-                λ (fg : Pairs).
-                  let instance ifg =
-                    Root.Presieve.HasPairwisePullbacks.has_pullbacks ⦃i = ppR⦄ fg.0.snd.1
-                      fg.1.snd.1 in
-                  Limits.Pi.π types (λ f. P.obj (record { unop = f.fst }))
-                    ⦃prof = recode (
-                      Types.has_limit
-                        ⦃𝒥 = discrete_category (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)⦄
-                        (Discrete.functor types λ f. P.obj (record { unop = f.fst })))⦄
-                    fg.1
-                  ≫ P
-                    $₁ (pullback-snd fg.0.snd.0 fg.1.snd.0
-                        ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R} fg.0.snd.1
-                          fg.1.snd.1⦄) ᵒᵖ₁
+    pub has_colimits_essentially_small_site {ℓ₅} :
+        ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₅} 𝒞⦄
+        ⦃colCJ : HasColimits
+          (Sheafᶜ (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₅} 𝒞).inverse J) 𝒜)⦄
+        → HasColimitsOfSize {ℓ₁ ⊔ ℓ₃ ⊔ ℓ₂ ⊔ ℓ₄, ℓ₁ ⊔ ℓ₄, ℓ₄ ⊔ ℓ₅, ℓ₄ ⊔ ℓ₅} (Sheafᶜ J 𝒜)
+    has_colimits_essentially_small_site ⦃esC⦄ =
+        let instance chC = SmallModel.coded in
+        let e = equiv_small_model 𝒞 ⦃esC = esC⦄ in
+        let instance d =
+          Sheaf.coded ⦃cC = chC⦄ {J = Functor.induced_topology e.inverse J} {𝒜 = 𝒜} in
+        let instance a = Equivalence.full_inverse e in
+        let instance b = Equivalence.is_equivalence_inverse e in
+        let instance c = Equivalence.faithful_inverse e in
+        let s = Equivalence.sheaf_congr J (Functor.induced_topology e.inverse J) e 𝒜 in
+        Adjunction.HasColimits-of_IsEquivalence s.functor
+          ⦃equE = Equivalence.is_equivalence_functor s⦄
 
-      pub w : fork_map P R ≫ first_map P R ≡ fork_map P R ≫ second_map
-      unfolding first_map second_map fork_map Quiver.Hom-cast_second_obj
-      w = Limits.Pi.hom_ext (fork_map P R ≫ first_map P R) (fork_map P R ≫ second_map) λ b.
-          Category.assoc _ _ _
-          ∙ ap (λ h. fork_map P R ≫ h)
-              (limit-lift-π
-                {F = Discrete.functor types
-                  λ (fg : (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-                      × (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)).
-                    P.obj (
-                      (pullback fg.0.snd.0 fg.1.snd.0
-                        ⦃pulfg = mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.HasPairwisePullbacks.has_pullbacks
-                          {R = R} fg.0.snd.1 fg.1.snd.1⦄) ᵒᵖ₀)}
-                _ (Discrete.mk b))
-          ∙ sym (Category.assoc _ _ _)
-          ∙ ap
-              (λ h.
-                h
-                ≫ (P.map (Opposite.op b.0.fst)
-                    (Opposite.op (
-                      pullback b.0.snd.0 b.1.snd.0
-                        ⦃pulfg = mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.HasPairwisePullbacks.has_pullbacks
-                          {R = R} b.0.snd.1 b.1.snd.1⦄))
-                    (Quiver.Hom-op ⦃quiV = Category-to_category_struct.to_quiver⦄ (
-                      pullback-fst b.0.snd.0 b.1.snd.0
-                        ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R} b.0.snd.1
-                          b.1.snd.1⦄))))
-              (fk b.0)
-          ∙ sym (Functor.map-comp P _ _)
-          ∙ ap (λ h. P $₁ h)
-              (sym op-comp
-                ∙ ap (λ h. h ᵒᵖ₁)
-                    (pullback-condition
-                      ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R} b.0.snd.1
-                        b.1.snd.1⦄)
-                ∙ op-comp)
-          ∙ Functor.map-comp P _ _
-          ∙ ap
-              (λ h.
-                h
-                ≫ (P.map ((Discrete.mk b).as'.1.fst ᵒᵖ₀)
-                    (pullback (Discrete.mk b).as'.0.snd.0 (Discrete.mk b).as'.1.snd.0
-                      ⦃pulfg = SecondObj.has_pullback R (Discrete.mk b).as'⦄ ᵒᵖ₀)
-                    (◌ᵒᵖ₁ (
-                      pullback-snd (Discrete.mk b).as'.0.snd.0 (Discrete.mk b).as'.1.snd.0
-                        ⦃pulfg = SecondObj.has_pullback R (Discrete.mk b).as'⦄))))
-              (sym (fk b.1))
-          ∙ Category.assoc _ _ _
-          ∙ ap (λ h. fork_map P R ≫ h)
-              (sym (
-                limit-lift-π
-                  {F = Discrete.functor types
-                    λ (fg : (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-                        × (Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)).
-                      P.obj (
-                        (pullback fg.0.snd.0 fg.1.snd.0
-                          ⦃pulfg = Root.Presieve.HasPairwisePullbacks.has_pullbacks {R = R}
-                            fg.0.snd.1 fg.1.snd.1⦄) ᵒᵖ₀)}
-                  _ (Discrete.mk b)))
-          ∙ sym (Category.assoc _ _ _)
-        where
-          fk : (i : Sigma λ (Y : C). Subtype λ (f : Y ⟶⟨ 𝒞 ⟩ X). R Y f)
-              → fork_map P R ≫ Limits.Pi.π types (λ f. P.obj (f.fst ᵒᵖ₀)) i ≡ P $₁ i.snd.0 ᵒᵖ₁
-          fk i = limit-lift-π {F = Discrete.functor types λ f. P.obj (f.fst ᵒᵖ₀)} _ (Discrete.mk i)
+pub mod GrothendieckTopology where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+      (J : GrothendieckTopology 𝒞) {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄
+      (K : GrothendieckTopology 𝒟) (G : 𝒟 ⥤ 𝒞) {A : Type ℓ₅} ⦃cA : Coded A⦄
+      ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄ ⦃cdGJ : Functor.IsCoverDense G J⦄ ⦃fullG : Functor.Full G⦄
+      ⦃conG : Functor.IsContinuous G K J⦄
+      ⦃esGA : Functor.EssSurj (Functor.sheaf_pushforward_continuous G 𝒜 K J)⦄ where
+    pub W-inverse_image-whiskering_left :
+        MorphismProperty.inverse_image
+          (GrothendieckTopology.W K 𝒜)
+          ((Functor.whiskering_left (𝒟 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) 𝒜).obj (Functor.op G))
+        ≡ GrothendieckTopology.W J 𝒜
+    unfolding MorphismProperty.inverse_image ObjectProperty.is_local ObjectProperty.iso_closure
+    W-inverse_image-whiskering_left =
+        let W = (Functor.whiskering_left (𝒟 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ) 𝒜).obj (Functor.op G) in
+        let B = Functor.whisker_left-obj-map-Bijective_of_IsCoverDense J G ⦃𝒜 = 𝒜⦄ in
+        MorphismProperty.ext _ _ λ P Q f.
+          (λ h. in_all λ R. in_all λ hR. (Bijective.of_comp_iff' (B P R hR) λ g. f ≫ g).0 (
+              subst (λ k. Bijective k) (fun_ext λ g. sym (Functor.map-comp W f g))
+                ((Bijective.of_comp_iff _ (B Q R hR)).1
+                  (h ⬝ (Functor.op G ⋙ R) ⬝ Functor.op-comp-IsSheaf_of_IsSheaf G K J R hR))),
+            λ h. in_all λ Z. in_all λ hZ.
+              subst
+                (λ (M : MorphismProperty ((𝒟 ᵒᵖᶜ ⥤ᶜ 𝒜) ˢᵗ)). El (M (W.obj P) (W.obj Q) (W $₁ f)))
+                (sym (
+                  ObjectProperty.iso_closure-is_local ⦃𝒞 = 𝒟 ᵒᵖᶜ ⥤ᶜ 𝒜⦄
+                    λ Y. ∃ᵖ λ (R : Sheaf J 𝒜). W.obj R.obj ≡ᵖ Y))
+                (in_all λ Y. in_all λ hY.
+                  let e : ∃ λ (R : Sheaf J 𝒜). W.obj R.obj ≡ Y = dec hY in
+                  obtain e λ R e'.
+                    let hR = ObjectProperty.FullSubcategory.property R in
+                    subst (λ Y'. El (Bijectiveᵖ λ (g : W.obj Q ⟶⟨ 𝒟 ᵒᵖᶜ ⥤ᶜ 𝒜 ⟩ Y'). W $₁ f ≫ g)) e'
+                      ((Bijective.of_comp_iff (λ g. W $₁ f ≫ g) (B Q R.obj hR)).0 (
+                        subst (λ k. Bijective k) (fun_ext λ g. Functor.map-comp W f g)
+                          ((Bijective.of_comp_iff' (B P R.obj hR) λ g. f ≫ g).1 (h ⬝ R.obj ⬝ hR)))))
+              ⬝ Z
+              ⬝ let S = Functor.sheaf_pushforward_continuous G 𝒜 K J in
+                let Zs : Sheaf K 𝒜 = record { obj = Z; property' = hZ } in
+                in_ex _ (
+                  in_ex (in_ex (Functor.obj_preimage S Zs) in_refl) (
+                    Nonempty.intro (Iso.symm (
+                      Functor.map_iso (sheaf_to_presheaf K 𝒜)
+                        (Functor.obj_obj_preimage_iso S Zs))))))
 
-      -- The family of elements given by `x : FirstObj P S` is compatible iff
-      -- `first_map` and `second_map` map it to the same point.
-      pub Compatible-iff : (x : FirstObj P R)
-          → Root.Presieve.FamilyOfElements.Compatible {P = P} (⟦ (first_obj_eq_family P R).hom ⟧ x)
-            ↔ ⟦ first_map P R ⟧ x ≡ ⟦ second_map ⟧ x
-      unfolding CategoryStruct-comp DFunLike.coe SecondObj.coded first_map second_map
-          first_obj_eq_family
-      Compatible-iff x =
-          let S = Sigma (λ (W : C). Subtype λ u. R W u) × Sigma λ (W : C). Subtype λ u. R W u in
-          let Q = λ (a : S). P.obj (
-            pullback a.0.snd.0 a.1.snd.0
-              ⦃pulfg = mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.HasPairwisePullbacks.has_pullbacks
-                {R = R} a.0.snd.1 a.1.snd.1⦄ ᵒᵖ₀) in
-          let instance c = λ (a : S). (Q a).coded in
-          let F = λ (a : S). (Q a).carrier in
-          let e = FirstObj.coded {P = P} {R = R} in
-          Iff.trans (mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.PullbackCompatible-iff _)
-            (λ t. Types.limit_ext _ _ _ λ j.
-                Types.pi-lift-π_apply F ⦃cP = e⦄ _ j.as' x
-                ∙ mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.PullbackCompatible.unfold
-                    t _ _ _ _ j.as'.0.snd.1 j.as'.1.snd.1
-                ∙ sym (Types.pi-lift-π_apply F ⦃cP = e⦄ _ j.as' x),
-              λ t.
-                mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.PullbackCompatible.fold
-                  λ Y Z f g hf hg.
-                    let b : S =
-                      (record { fst = Y; snd = (f, hf) }, record { fst = Z; snd = (g, hg) }) in
-                    sym (Types.pi-lift-π_apply F ⦃cP = e⦄ _ b x)
-                    ∙ (Types.limit_ext_iff' _ _ _).0 t (Discrete.mk b)
-                    ∙ Types.pi-lift-π_apply F ⦃cP = e⦄ _ b x)
+    pub W-whisker_left_iff : {P Q : 𝒞 ᵒᵖᶜ ⥤ 𝒜} (f : P ⟹ Q)
+        → El (W K 𝒜 (Functor.op G ⋙ P) (Functor.op G ⋙ Q) (Functor.whisker_left (Functor.op G) f))
+          ↔ El (W J 𝒜 P Q f)
+    unfolding MorphismProperty.inverse_image
+    W-whisker_left_iff f = rw (← W-inverse_image-whiskering_left) Iff.rfl
 
-      -- `P` is a sheaf for `R`, iff the fork given by `w` is an equalizer.
-      pub sheaf_condition :
-          Root.Presieve.IsSheafFor P R ↔ Nonempty (IsLimit (Fork.of_ι (fork_map P R) (in_eq w)))
-      unfolding fork_map
-      sheaf_condition =
-          let instance c = (P.obj (X ᵒᵖ₀)).coded in
-          let instance cA = FirstObj.coded {P = P} {R = R} in
-          let instance cF =
-            mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.coded {P = P}
-              {R = R} in
-          let K = Compatible-iff in
-          Iff.trans
-            (λ H y e. (ExistsUnique.congr (am y)).0 (
-                mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor.unfold H _ ((K y).1 e)),
-              λ G. mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor.fold λ x hx.
-                let I = first_obj_eq_family P R in
-                let E = Iso.to_equiv ⦃cX = _⦄ ⦃cY = _⦄ I in
-                let y = ⟦ Equiv.symm E ⟧ x in
-                let q =
-                  sym (Iso.to_equiv_apply ⦃cX = _⦄ ⦃cY = _⦄ I y)
-                  ∙ Equiv.apply_symm_apply ⦃cα = _⦄ E x in
-                rw (← q) ((ExistsUnique.congr (am y)).1 (G y ((K y).0 (rw q hx)))))
-            (Iff.symm (Types.type-equalizer_iff_unique ⦃cX = c⦄ ⦃cY = _⦄ (fork_map P R) (in_eq w)))
-        where
-          co : (t : (P.obj (X ᵒᵖ₀)).carrier) (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) (hf : El (R Y f))
-              → ⟦ (first_obj_eq_family P R).hom ⟧ (⟦ fork_map P R ⟧ t) Y f hf ≡ ⟦ P $₁ f ᵒᵖ₁ ⟧ t
-          co t Y f hf =
-              let instance c = (P.obj (X ᵒᵖ₀)).coded in
-              let instance i = univ_le_of_max {ℓ, ℓ ⊔ κ} in
-              let instance j = univ_le_of_max {κ, ℓ ⊔ κ} in
-              let L =
-                Types.pi-lift-π_apply
-                  (λ (b : Sigma λ (Y : C). Subtype (R Y)). (P.obj (b.fst ᵒᵖ₀)).carrier)
-                  ⦃cf = λ b. (P.obj (b.fst ᵒᵖ₀)).coded⦄ (λ b. P $₁ b.snd.0 ᵒᵖ₁) (Sigma.mk Y (f, hf))
-                  t in
-              unfold CategoryStruct-comp DFunLike.coe in
-              ap (λ g. ⟦ g ⟧ (⟦ fork_map P R ⟧ t) Y f hf) (first_obj_eq_family-hom P R) ∙ L
+  pub mod PreservesSheafification where
+    pub transport {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (J : GrothendieckTopology 𝒞)
+        {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (K : GrothendieckTopology 𝒟)
+        (G : 𝒟 ⥤ 𝒞) {A : Type ℓ₅} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄ (B : Type ℓ₇)
+        ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₇, ℓ₈} B⦄ (F : 𝒜 ⥤ ℬ) ⦃cdGJ : Functor.IsCoverDense G J⦄
+        ⦃fullG : Functor.Full G⦄ ⦃conG : Functor.IsContinuous G K J⦄
+        ⦃esGB : Functor.EssSurj (Functor.sheaf_pushforward_continuous G ℬ K J)⦄
+        ⦃esGA : Functor.EssSurj (Functor.sheaf_pushforward_continuous G 𝒜 K J)⦄
+        ⦃psKF : PreservesSheafification K F⦄
+        → PreservesSheafification J F
+    unfolding MorphismProperty.inverse_image ◌≤ᵖ◌
+    transport J ⦃𝒟⦄ K G B ⦃ℬ⦄ F = mk (
+        in_all₄ λ P Q f hf.
+          let g = Functor.op G in
+          let a = Functor.associator g in
+          let I = MorphismProperty.isomorphisms (𝒟 ᵒᵖᶜ ⥤ᶜ ℬ) in
+          let W = GrothendieckTopology.W K ℬ in
+          let h =
+            W_of_PreservesSheafification K F (Functor.whisker_left g f)
+              (simp (← W-whisker_left_iff _ K G) at hf) in
+          let t =
+            MorphismProperty.of_postcomp W {W' = I}
+              (Functor.whisker_left g (Functor.whisker_right f F)) (a Q F).inv
+              (enc (Iso.is_iso_inv (a Q F)))
+              (MorphismProperty.of_precomp W {W' = I} (a P F).hom
+                (Functor.whisker_left g (Functor.whisker_right f F) ≫ (a Q F).inv)
+                (enc (Iso.is_iso_hom (a P F))) (rw (Functor.whisker_right_left g f F) at h)) in
+          simp (W-whisker_left_iff J _ _) at t)
 
-          am : (y : FirstObj P R) (t : (P.obj (X ᵒᵖ₀)).carrier)
-              → El (
-                  Root.Presieve.FamilyOfElements.IsAmalgamationᵖ {P = P}
-                    (⟦ (first_obj_eq_family P R).hom ⟧ y)
-                    t)
-                ↔ El (⟦ fork_map P R ⟧ t ≡ᵖ y)
-          am y t =
-              let instance d =
-                (⟨◌⟩ (FirstObj ⦃cC = cC⦄ P R)
-                  ⦃c = FirstObj.coded {ℓ, κ} {C = C} ⦃cC = cC⦄ {P = P} {X = X} {R = R}⦄).coded in
-              let instance cA = FirstObj.coded ⦃𝒞 = 𝒞⦄ {P = P} {R = R} in
-              let instance cF = Root.Presieve.FamilyOfElements.coded ⦃𝒞 = 𝒞⦄ {P = P} {R = R} in
-              let I = first_obj_eq_family P R in
-              let E = Iso.to_equiv ⦃cX = _⦄ ⦃cY = _⦄ I in
-              let s = λ (a : FirstObj P R).
-                (Equiv.eq_symm_apply ⦃cα = _⦄ E).1 (Iso.to_equiv_apply ⦃cX = _⦄ ⦃cY = _⦄ I a) in
-              (λ h. in_eq (
-                  s _
-                  ∙ ap ⟦ Equiv.symm E ⟧ (
-                      fun_ext λ Y. fun_ext λ f. fun_ext λ hf.
-                        co t Y f hf ∙ Root.Presieve.FamilyOfElements.IsAmalgamation.unfold h Y f hf)
-                  ∙ sym (s y)),
-                λ e.
-                  Root.Presieve.FamilyOfElements.IsAmalgamation.fold
-                    λ Y f hf. sym (co t Y f hf) ∙ ap (λ z. ⟦ I.hom ⟧ z Y f hf) (out_eq e))
+  pub mod WEqualsLocallyBijective where
+    mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+        (J : GrothendieckTopology 𝒞) where
+      pub transport {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+          {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (K : GrothendieckTopology 𝒟)
+          (G : 𝒟 ⥤ 𝒞) {A : Type ℓ₅} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₅, ℓ₆} A⦄ {FA : A → A → Type ℓ₇}
+          ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₈} ⦃cCA : (a : A) → Coded (CA a)⦄
+          ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+          ⦃cdGJ : Functor.IsCoverDense G J⦄ ⦃fullG : Functor.Full G⦄
+          ⦃conG : Functor.IsContinuous G K J⦄
+          ⦃esGA : Functor.EssSurj (Functor.sheaf_pushforward_continuous G 𝒜 K J)⦄
+          ⦃cocG : Functor.IsCocontinuous G K J⦄ ⦃welbKA : WEqualsLocallyBijective K 𝒜 FA CA⦄
+          (hG : CoverPreserving K J G)
+          → WEqualsLocallyBijective J 𝒜 FA CA
+      transport K G ⦃welbKA⦄ hG = mk λ _ _ f.
+          simp (← W-whisker_left_iff J K G f, ← Presheaf.IsLocallyInjective.whisker_iff K J G f hG,
+              ← Presheaf.IsLocallySurjective.whisker_iff K J G f hG,
+              W_iff_is_locally_bijective K ⦃welbJA = welbKA⦄)
+            Iff.rfl
 
-    pub mod Arrows where
-      mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝)
-          {I : Type ν} ⦃cI : Coded I⦄ ⦃smallI : Small {ν, μ} I⦄ where
-        -- The middle object of the fork diagram of the Stacks entry. The difference between this
-        -- and `Equalizer.FirstObj P (Presieve.of_arrows X π)` arises if the family of arrows `π`
-        -- contains duplicates. The `Presieve.of_arrows` doesn't see those.
-        abbrev pub FirstObj : (X : I → C) → Type μ
-        FirstObj X = (∏ᶜ⟨ ⌜ U ⌝ ⟩ λ (i : I). P.obj (record { unop = X i })).carrier
+      pub of_essentially_small {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+          {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ {FA : A → A → Type ℓ₅}
+          ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CA : A → Type ℓ₆} ⦃cCA : (a : A) → Coded (CA a)⦄
+          ⦃flFA : (X Y : A) → FunLike (FA X Y) (CA X) (CA Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CA⦄
+          ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₇} 𝒞⦄
+          ⦃losCA : (X : C ᵒᵖ)
+            → HasLimitsOfShape
+                (StructuredArrowᶜ X (Functor.op (equiv_small_model {ℓ₁, ℓ₂, ℓ₇} 𝒞).inverse))
+                𝒜⦄
+          ⦃welbCJ : WEqualsLocallyBijective
+            (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₇} 𝒞).inverse J)
+            𝒜 FA CA⦄
+          → WEqualsLocallyBijective J 𝒜 FA CA
+      of_essentially_small ⦃esC⦄ =
+          let e = equiv_small_model 𝒞 ⦃esC = esC⦄ in
+          let instance a = Equivalence.is_equivalence_inverse e in
+          let instance b = Equivalence.full_inverse e in
+          let instance c = Equivalence.faithful_inverse e in
+          transport _ e.inverse
+            ⦃esGA = Functor.IsEquivalence-ess_surj
+              ⦃i = Functor.IsDenseSubsite.is_equivalence_sheaf_sheaf e.inverse
+                (Functor.induced_topology e.inverse J) J⦄⦄
+            (Functor.IsDenseSubsite.cover_preserving _ J _)
 
-        -- The rightmost object of the fork diagram of the Stacks entry. The difference between this
-        -- and `Equalizer.Presieve.SecondObj P (Presieve.of_arrows X π)` arises if the family of
-        -- arrows `π` contains duplicates. The `Presieve.of_arrows` doesn't see those.
-        abbrev pub SecondObj :
-            {B : C} (X : I → C) (π : (i : I) → X i ⟶⟨ 𝒞 ⟩ B)
-            ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-            → Type μ
-        SecondObj X π =
-            (∏ᶜ⟨ ⌜ U ⌝ ⟩ λ (ij : I × I).
-              let instance iij = Root.Presieve.has_pullback_of_arrows π ij.0 ij.1 in
-              P.obj (record { unop = pullback (π ij.0) (π ij.1) })).carrier
-
-      pub mod FirstObj where
-        mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-          abbrev pub coded {μ ν} :
-              {P : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {I : Type ν} ⦃cI : Coded I⦄ ⦃smallI : Small {ν, μ} I⦄
-              {X : I → C}
-              → Coded (FirstObj P X)
-          coded {P} {I} {X} = (∏ᶜ⟨ ⌜ U ⌝ ⟩ λ (i : I). P.obj (record { unop = X i })).coded
-
-          pub ext {μ ν} :
-              (P : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝) {I : Type ν} ⦃cI : Coded I⦄ ⦃smallI : Small {ν, μ} I⦄
-              (X : I → C) (z₁ z₂ : FirstObj P X)
-              (h : (i : I)
-                → ⟦ Limits.Pi.π ⌜ U {μ} ⌝ (λ i. P.obj ((X i) ᵒᵖ₀)) i ⟧ z₁
-                  ≡ ⟦ Limits.Pi.π ⌜ U {μ} ⌝ (λ i. P.obj ((X i) ᵒᵖ₀)) i ⟧ z₂)
-              → z₁ ≡ z₂
-          ext P X z₁ z₂ h = Types.limit_ext _ z₁ z₂ λ j. h j.as'
-
-          pub ext_iff {μ ν} :
-              {I : Type ν} ⦃cI : Coded I⦄ ⦃smallI : Small {ν, μ} I⦄ {P : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
-              {X : I → C} {z₁ z₂ : FirstObj P X}
-              → z₁ ≡ z₂ ↔ (
-                  (i : I)
-                  → ⟦ Limits.Pi.π ⌜ U {μ} ⌝ (λ i. P.obj ((X i) ᵒᵖ₀)) i ⟧ z₁
-                    ≡ ⟦ Limits.Pi.π ⌜ U {μ} ⌝ (λ i. P.obj ((X i) ᵒᵖ₀)) i ⟧ z₂)
-          ext_iff {P} {X} {z₁} {z₂} = (λ e i. rw e refl, ext P X z₁ z₂)
-
-      pub mod SecondObj where
-        mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-          abbrev pub coded {μ ν} :
-              {I : Type ν} ⦃cI : Coded I⦄ ⦃smallI : Small {ν, μ} I⦄ {P : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {B : C}
-              {X : I → C} {π : (i : I) → X i ⟶⟨ 𝒞 ⟩ B}
-              ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-              → Coded (SecondObj P X π)
-          coded {I} {P} {π} =
-              (∏ᶜ⟨ ⌜ U ⌝ ⟩ λ (ij : I × I).
-                let instance iij = Root.Presieve.has_pullback_of_arrows π ij.0 ij.1 in
-                P.obj (record { unop = pullback (π ij.0) (π ij.1) })).coded
-
-          pub ext {μ ν} :
-              (P : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝) {I : Type ν} ⦃cI : Coded I⦄ ⦃smallI : Small {ν, μ} I⦄ {B : C}
-              (X : I → C) (π : (i : I) → X i ⟶⟨ 𝒞 ⟩ B)
-              ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-              (z₁ z₂ : SecondObj P X π)
-              (h : (ij : I × I)
-                → ⟦ Limits.Pi.π
-                      ⌜ U {μ} ⌝
-                      (λ ij.
-                        let instance j = Root.Presieve.has_pullback_of_arrows π ij.0 ij.1 in
-                        P.obj ((pullback (π ij.0) (π ij.1)) ᵒᵖ₀))
-                      ij ⟧
-                    z₁
-                  ≡ ⟦ Limits.Pi.π
-                        ⌜ U {μ} ⌝
-                        (λ ij.
-                          let instance j = Root.Presieve.has_pullback_of_arrows π ij.0 ij.1 in
-                          P.obj ((pullback (π ij.0) (π ij.1)) ᵒᵖ₀))
-                        ij ⟧
-                      z₂)
-              → z₁ ≡ z₂
-          ext P X π z₁ z₂ h = Types.limit_ext _ z₁ z₂ λ j. h j.as'
-
-          pub ext_iff {μ ν} :
-              {I : Type ν} ⦃cI : Coded I⦄ ⦃smallI : Small {ν, μ} I⦄ {P : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {B : C}
-              {X : I → C} {π : (i : I) → X i ⟶⟨ 𝒞 ⟩ B}
-              ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-              {z₁ z₂ : SecondObj P X π}
-              → z₁ ≡ z₂ ↔ (
-                  (ij : I × I)
-                  → ⟦ Limits.Pi.π
-                        ⌜ U {μ} ⌝
-                        (λ ij.
-                          let instance j = Root.Presieve.has_pullback_of_arrows π ij.0 ij.1 in
-                          P.obj ((pullback (π ij.0) (π ij.1)) ᵒᵖ₀))
-                        ij ⟧
-                      z₁
-                    ≡ ⟦ Limits.Pi.π
-                          ⌜ U {μ} ⌝
-                          (λ ij.
-                            let instance j = Root.Presieve.has_pullback_of_arrows π ij.0 ij.1 in
-                            P.obj ((pullback (π ij.0) (π ij.1)) ᵒᵖ₀))
-                          ij ⟧
-                        z₂)
-          ext_iff {P} {X} {π} {z₁} {z₂} = (λ e ij. rw e refl, ext P X π z₁ z₂)
-
-      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-          (P : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝) where
-        mod _ {ν} {I : Type ν} ⦃cI : Coded I⦄ ⦃smallI : Small {ν, μ} I⦄ {B : C} (X : I → C)
-            (π : (i : I) → X i ⟶⟨ 𝒞 ⟩ B) where
-          -- The left morphism of the fork diagram.
-          unfoldable pub fork_map : P.obj (B ᵒᵖ₀) ⟶ ⟨ FirstObj P X ⟩ ⦃c = FirstObj.coded {P = P}⦄
-          fork_map = Limits.Pi.lift λ (i : I). P $₁ (π i) ᵒᵖ₁
-
-          -- The first of the two parallel morphisms of the fork diagram, induced by the first
-          -- projection in each pullback.
-          unfoldable pub first_map :
-              ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-              → ⟨ FirstObj P X ⟩ ⦃c = FirstObj.coded {P = P}⦄
-                ⟶ ⟨ SecondObj P X π ⟩ ⦃c = SecondObj.coded {P = P} ⦃ppXπ = ppXπ⦄⦄
-          first_map = Limits.Pi.lift λ (x : I × I).
-              let instance ix = Root.Presieve.has_pullback_of_arrows π x.0 x.1 in
-              Limits.Pi.π ⌜ U ⌝ (λ i. P.obj (record { unop = X i })) x.0
-              ≫ P $₁ (pullback-fst (π x.0) (π x.1)) ᵒᵖ₁
-
-          -- The second of the two parallel morphisms of the fork diagram, induced by the second
-          -- projection in each pullback.
-          unfoldable pub second_map :
-              ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-              → ⟨ FirstObj P X ⟩ ⦃c = FirstObj.coded {P = P}⦄
-                ⟶ ⟨ SecondObj P X π ⟩ ⦃c = SecondObj.coded {P = P} ⦃ppXπ = ppXπ⦄⦄
-          second_map = Limits.Pi.lift λ (x : I × I).
-              let instance ix = Root.Presieve.has_pullback_of_arrows π x.0 x.1 in
-              Limits.Pi.π ⌜ U ⌝ (λ i. P.obj (record { unop = X i })) x.1
-              ≫ P $₁ (pullback-snd (π x.0) (π x.1)) ᵒᵖ₁
-
-          pub w : ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-              → fork_map ≫ first_map ≡ fork_map ≫ second_map
-          unfolding first_map fork_map second_map
-          w = Limits.Pi.hom_ext _ _ λ b.
-              s (ll b).0 (fk b.0)
-              ∙ sym (Functor.map-comp P _ _)
-              ∙ ap (λ h. P $₁ h)
-                  (sym op-comp
-                    ∙ ap (λ h. h ᵒᵖ₁)
-                        (pullback-condition
-                          ⦃pulfg = mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.has_pullback_of_arrows
-                            π b.0 b.1⦄)
-                    ∙ op-comp)
-              ∙ Functor.map-comp P _ _
-              ∙ sym (s (ll b).1 (fk b.1))
-            where
-              s :
-                  {W Y Z V Q : U {μ}} {a : W ⟶ Y} {m : Y ⟶ Z} {p : Z ⟶ V} {q : Y ⟶ Q} {r : Q ⟶ V}
-                  {t : W ⟶ Q}
-                  → m ≫ p ≡ q ≫ r
-                  → a ≫ q ≡ t
-                  → (a ≫ m) ≫ p ≡ t ≫ r
-              s {a = a} {r = r} h1 h2 =
-                  Category.assoc _ _ _ ∙ ap (a ≫◌) h1 ∙ sym (Category.assoc _ _ _) ∙ ap (◌≫ r) h2
-
-              fk : (i : I) → fork_map ≫ Limits.Pi.π _ (λ j. P.obj (X j ᵒᵖ₀)) i ≡ P $₁ π i ᵒᵖ₁
-              fk i =
-                  limit-lift-π {F = Discrete.functor ⌜ U ⌝ λ j. P.obj (X j ᵒᵖ₀)} _ (Discrete.mk i)
-
-              ll : (b : I × I)
-                  → (first_map ≫ Limits.Pi.π _ _ b
-                      ≡ Limits.Pi.π _ _ b.0 ≫ (P $₁ pullback-fst (π b.0) (π b.1) ⦃pulfg = _⦄ ᵒᵖ₁))
-                    × (second_map ≫ Limits.Pi.π _ _ b
-                        ≡ Limits.Pi.π _ _ b.1 ≫ (P $₁ pullback-snd (π b.0) (π b.1) ⦃pulfg = _⦄ ᵒᵖ₁))
-              ll b =
-                  let G = λ (x : I × I). P.obj (
-                    pullback (π x.0) (π x.1)
-                      ⦃pulfg = Root.Presieve.has_pullback_of_arrows π x.0 x.1⦄ ᵒᵖ₀) in
-                  (limit-lift-π {F = Discrete.functor ⌜ U ⌝ G} _ (Discrete.mk b),
-                    limit-lift-π {F = Discrete.functor ⌜ U ⌝ G} _ (Discrete.mk b))
-
-        -- The family of elements given by `x : FirstObj P S` is compatible iff
-        -- `first_map` and `second_map` map it to the
-        -- same point. See `Equalizer.Presieve.Arrows.Compatible-iff_of_Small` for a version with
-        -- less universe assumptions.
-        pub Compatible-iff :
-            {I : Type μ} ⦃cI : Coded I⦄ {B : C} (X : I → C) (π : (i : I) → X i ⟶⟨ 𝒞 ⟩ B)
-            ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-            (x : FirstObj P X)
-            → Root.Presieve.Arrows.Compatible P π (
-                ⟦ (Types.product_iso {μ, μ}
-                    (λ (i : I). (P.obj ((X i) ᵒᵖ₀)).carrier)
-                    ⦃cF = λ i. (P.obj ((X i) ᵒᵖ₀)).coded⦄).hom ⟧
-                  x)
-              ↔ ⟦ first_map X π ⟧ x ≡ ⟦ second_map X π ⟧ x
-        unfolding first_map second_map
-        Compatible-iff {I} X π x =
-            let e = λ (i : I).
-              Types.product_iso-hom-comp-eval_apply {μ, μ} (λ k. (P.obj (X k ᵒᵖ₀)).carrier)
-                ⦃cF = λ k. (P.obj (X k ᵒᵖ₀)).coded⦄ i x in
-            Iff.trans
-              (mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows.PullbackCompatible.iff
-                {ℓ, κ, μ, μ} _ _ _)
-              (λ t. SecondObj.ext P X π _ _ λ ij.
-                  (G e ij.0 ij.1).0
-                  ∙ mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows.PullbackCompatible.unfold
-                      t ij.0 ij.1
-                  ∙ sym (G e ij.0 ij.1).1,
-                λ t.
-                  mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows.PullbackCompatible.fold
-                    λ i j.
-                      sym (G e i j).0
-                      ∙ ap
-                          ⟦ Limits.Pi.π ⌜ U {μ} ⌝
-                            (λ (c : I × I).
-                              let instance h =
-                                mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.has_pullback_of_arrows
-                                  π c.0 c.1 in
-                              P.obj (pullback (π c.0) (π c.1) ᵒᵖ₀))
-                            (i, j) ⟧
-                          t
-                      ∙ (G e i j).1)
-          where
-            G :
-                {y : (i : I) → (P.obj (X i ᵒᵖ₀)).carrier}
-                (q : (i : I) → y i ≡ ⟦ Limits.Pi.π ⌜ U {μ} ⌝ (λ i. P.obj (X i ᵒᵖ₀)) i ⟧ x) (a b : I)
-                → let instance h = Root.Presieve.has_pullback_of_arrows π a b in
-                  let F = λ (c : I × I).
-                    let instance h = Root.Presieve.has_pullback_of_arrows π c.0 c.1 in
-                    P.obj (pullback (π c.0) (π c.1) ᵒᵖ₀) in
-                  (⟦ Limits.Pi.π ⌜ U {μ} ⌝ F (a, b) ⟧ (⟦ first_map X π ⟧ x)
-                    ≡ ⟦ P $₁ pullback-fst (π a) (π b) ᵒᵖ₁ ⟧ (y a))
-                  × (⟦ Limits.Pi.π ⌜ U {μ} ⌝ F (a, b) ⟧ (⟦ second_map X π ⟧ x)
-                      ≡ ⟦ P $₁ pullback-snd (π a) (π b) ᵒᵖ₁ ⟧ (y b))
-            G q a b =
-                let instance h = Root.Presieve.has_pullback_of_arrows π a b in
-                let instance cX =
-                  FirstObj.coded {P = P} ⦃smallI = mathlib.Logic.Small.Defs.small_self I⦄ {X = X} in
-                let f = λ (c : I × I).
-                  let instance h = Root.Presieve.has_pullback_of_arrows π c.0 c.1 in
-                  (P.obj (pullback (π c.0) (π c.1) ᵒᵖ₀)).coded in
-                (Types.pi-lift-π_apply _ ⦃cf = f⦄ _ (a, b) x
-                    ∙ CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                        ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄ _ _ x
-                    ∙ ap ⟦ P $₁ pullback-fst (π a) (π b) ᵒᵖ₁ ⟧ (sym (q a)),
-                  Types.pi-lift-π_apply _ ⦃cf = f⦄ _ (a, b) x
-                    ∙ CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                        ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄ _ _ x
-                    ∙ ap ⟦ P $₁ pullback-snd (π a) (π b) ᵒᵖ₁ ⟧ (sym (q b)))
-
-        mod _ {ν} {I : Type ν} ⦃cI : Coded I⦄ ⦃smallI : Small {ν, μ} I⦄ where
-          pub Compatible-iff_of_Small-small :
-              (X : I → C) → Small {ν ⊔ μ, μ} ((i : I) → (P.obj ((X i) ᵒᵖ₀)).carrier)
-          Compatible-iff_of_Small-small X =
-              small_pi (λ i. (P.obj ((X i) ᵒᵖ₀)).carrier) ⦃cβ = λ i. (P.obj ((X i) ᵒᵖ₀)).coded⦄
-                ⦃smallβ = λ a.
-                  UnivLe-small (P.obj ((X a) ᵒᵖ₀)).carrier ⦃cα = (P.obj ((X a) ᵒᵖ₀)).coded⦄⦄
-
-          -- Version of `Compatible-iff` for a small
-          -- indexing type.
-          pub Compatible-iff_of_Small :
-              {B : C} (X : I → C) (π : (i : I) → X i ⟶⟨ 𝒞 ⟩ B)
-              ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-              (x : FirstObj P X)
-              → let instance iX = Compatible-iff_of_Small-small X in
-                let instance cX =
-                  Π_coded' I (λ i. (P.obj ((X i) ᵒᵖ₀)).carrier) cI λ i. (P.obj ((X i) ᵒᵖ₀)).coded in
-                Root.Presieve.Arrows.Compatible P π (
-                  ⟦ Equiv.symm (equiv_shrink {ν ⊔ μ, μ} ((i : I) → (P.obj ((X i) ᵒᵖ₀)).carrier)) ⟧ (
-                    ⟦ (Types.Small.product_iso
-                        (λ (i : I). (P.obj ((X i) ᵒᵖ₀)).carrier)
-                        ⦃cF = λ i. (P.obj ((X i) ᵒᵖ₀)).coded⦄).hom ⟧
-                      x))
-                ↔ ⟦ first_map X π ⟧ x ≡ ⟦ second_map X π ⟧ x
-          unfolding first_map second_map
-          Compatible-iff_of_Small X π x =
-              let e = λ (i : I).
-                Types.Small.product_iso-hom-comp-eval_apply (λ k. (P.obj (X k ᵒᵖ₀)).carrier)
-                  ⦃cF = λ k. (P.obj (X k ᵒᵖ₀)).coded⦄ i x in
-              Iff.trans
-                (mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows.PullbackCompatible.iff _ _
-                  _)
-                (λ t. SecondObj.ext P X π _ _ λ ij.
-                    (G e ij.0 ij.1).0
-                    ∙ mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows.PullbackCompatible.unfold
-                        t ij.0 ij.1
-                    ∙ sym (G e ij.0 ij.1).1,
-                  λ t.
-                    mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows.PullbackCompatible.fold
-                      λ i j.
-                        sym (G e i j).0
-                        ∙ ap
-                            ⟦ Limits.Pi.π ⌜ U ⌝
-                              (λ (c : I × I).
-                                let instance h =
-                                  mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve.has_pullback_of_arrows
-                                    π c.0 c.1 in
-                                P.obj (pullback (π c.0) (π c.1) ᵒᵖ₀))
-                              (i, j) ⟧
-                            t
-                        ∙ (G e i j).1)
-            where
-              G :
-                  {y : (i : I) → (P.obj (X i ᵒᵖ₀)).carrier}
-                  (q : (i : I) → y i ≡ ⟦ Limits.Pi.π ⌜ U ⌝ (λ i. P.obj (X i ᵒᵖ₀)) i ⟧ x) (a b : I)
-                  → let instance h = Root.Presieve.has_pullback_of_arrows π a b in
-                    let F = λ (c : I × I).
-                      let instance h = Root.Presieve.has_pullback_of_arrows π c.0 c.1 in
-                      P.obj (pullback (π c.0) (π c.1) ᵒᵖ₀) in
-                    (⟦ Limits.Pi.π ⌜ U ⌝ F (a, b) ⟧ (⟦ first_map X π ⟧ x)
-                      ≡ ⟦ P $₁ pullback-fst (π a) (π b) ᵒᵖ₁ ⟧ (y a))
-                    × (⟦ Limits.Pi.π ⌜ U ⌝ F (a, b) ⟧ (⟦ second_map X π ⟧ x)
-                        ≡ ⟦ P $₁ pullback-snd (π a) (π b) ᵒᵖ₁ ⟧ (y b))
-              G q a b =
-                  let instance h = Root.Presieve.has_pullback_of_arrows π a b in
-                  let instance cX = FirstObj.coded {P = P} {X = X} in
-                  let f = λ (c : I × I).
-                    let instance h = Root.Presieve.has_pullback_of_arrows π c.0 c.1 in
-                    (P.obj (pullback (π c.0) (π c.1) ᵒᵖ₀)).coded in
-                  (Types.pi-lift-π_apply _ ⦃cf = f⦄ _ (a, b) x
-                      ∙ CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                          ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _ x
-                      ∙ ap ⟦ P $₁ pullback-fst (π a) (π b) ᵒᵖ₁ ⟧ (sym (q a)),
-                    Types.pi-lift-π_apply _ ⦃cf = f⦄ _ (a, b) x
-                      ∙ CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                          ⦃conCFC = TypeCat.Fun.concrete_category⦄ _ _ x
-                      ∙ ap ⟦ P $₁ pullback-snd (π a) (π b) ᵒᵖ₁ ⟧ (sym (q b)))
-
-          -- `P` is a sheaf for `Presieve.of_arrows X π`, iff the fork given by `w` is an equalizer.
-          pub sheaf_condition :
-              {B : C} (X : I → C) (π : (i : I) → X i ⟶⟨ 𝒞 ⟩ B)
-              ⦃ppXπ : Root.Presieve.HasPairwisePullbacks (Root.Presieve.of_arrows X π)⦄
-              → Root.Presieve.IsSheafFor P (Root.Presieve.of_arrows X π)
-                ↔ Nonempty (IsLimit (Fork.of_ι (fork_map X π) (in_eq (w X π))))
-          unfolding DFunLike.coe fork_map Equiv.trans
-          sheaf_condition {B} X π ⦃ppXπ⦄ =
-              let F = λ (i : I). (P.obj (X i ᵒᵖ₀)).carrier in
-              let c = λ (i : I). (P.obj (X i ᵒᵖ₀)).coded in
-              let instance cS = SecondObj.coded ⦃smallI = smallI⦄ {P = P} ⦃ppXπ = ppXπ⦄ in
-              let instance cB = (P.obj (B ᵒᵖ₀)).coded in
-              let instance cX = Π_coded' I F cI c in
-              let instance cY = (∏ᶜ⟨ ⌜ U {μ} ⌝ ⟩ λ (i : I). P.obj (X i ᵒᵖ₀)).coded in
-              let T = (P.obj (B ᵒᵖ₀)).carrier in
-              let A = (i : I) → F i in
-              let f = fork_map X π in
-              let s =
-                equiv_shrink {ν ⊔ μ, μ} A
-                  ⦃smallα = small_pi F ⦃cβ = c⦄
-                    ⦃smallβ = λ a. let instance ca = c a in UnivLe-small (F a)⦄⦄ in
-              let r = Iso.to_equiv (Types.Small.product_iso F ⦃cF = c⦄) in
-              let e = Equiv.trans s (Equiv.symm r) in
-              let H = λ (a : A).
-                subst
-                  (λ z.
-                    Root.Presieve.Arrows.Compatible P π z
-                    ↔ (⟦ first_map X π ⟧ (⟦ e ⟧ a) ≡ ⟦ second_map X π ⟧ (⟦ e ⟧ a)))
-                  (ap (λ z. ⟦ Equiv.symm s ⟧ z) (Equiv.apply_symm_apply r (⟦ s ⟧ a))
-                    ∙ Equiv.symm_apply_apply s a)
-                  (Compatible-iff_of_Small X π (⟦ e ⟧ a)) in
-              let K = λ (t : T) (i : I).
-                Types.Small.product_iso-hom-comp-eval_apply F ⦃cF = c⦄ i (⟦ f ⟧ t)
-                ∙ Types.pi-lift-π_apply F ⦃cf = c⦄ {P = T} (λ j. P $₁ π j ᵒᵖ₁) i t in
-              let G = λ (a : A).
-                let g : (∃! λ (t : T). ∀ᵖ λ i. ⟦ P $₁ π i ᵒᵖ₁ ⟧ t ≡ᵖ a i)
-                    ↔ (∃! λ (t : T). ⟦ f ⟧ t ≡ᵖ ⟦ Equiv.symm r ⟧ (⟦ s ⟧ a)) =
-                  ExistsUnique.congr λ t.
-                    (λ q. in_eq (
-                        (Equiv.eq_symm_apply r).1 (
-                          (Equiv.symm_apply_eq s).0
-                            (fun_ext λ i. K t i ∙ dec ⦃d = ≡_encodes ⦃c = c i⦄⦄ (q ⬝ i)))),
-                      λ q. in_all λ i. in_eq (
-                        sym (K t i)
-                        ∙ fun_ext⁻
-                            ((Equiv.symm_apply_eq s).1 ((Equiv.eq_symm_apply r).0 (out_eq q)))
-                            i)) in
-                g in
-              ↔_trans (Root.Presieve.IsSheafFor.arrows_iff {ℓ, κ, μ, ν} _ _) (
-                ↔_symm (
-                  ↔_trans (Types.type-equalizer_iff_unique {X = T} f (in_eq (w X π))) (
-                    ↔_trans (↔_symm (Equiv.forall_congr_right e))
-                      (λ g a h. (G a).1 (g a ((H a).0 h)), λ g a h. (G a).0 (g a ((H a).1 h))))))
-
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
-        {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} where
-      IsSheafFor-singleton_iff-map_condition : (c : PullbackCone f f)
-          → F $₁ f ᵒᵖ₁ ≫ F $₁ (PullbackCone.fst c) ᵒᵖ₁ ≐ F $₁ f ᵒᵖ₁ ≫ F $₁ (PullbackCone.snd c) ᵒᵖ₁
-      IsSheafFor-singleton_iff-map_condition c =
-          in_eq (simp (← Functor.map-comp _, ← op-comp, PullbackCone.condition))
-
-      -- The sheaf condition for a single morphism is the same as the canonical fork diagram being
-      -- limiting.
-      pub IsSheafFor-singleton_iff : (c : PullbackCone f f) (hc : IsLimit c)
-          → Root.Presieve.IsSheafFor F (Root.Presieve.singleton f)
-            ↔ Nonempty (IsLimit (
-                Fork.of_ι {f = F $₁ (PullbackCone.fst c) ᵒᵖ₁} {g = F $₁ (PullbackCone.snd c) ᵒᵖ₁}
-                  (F $₁ f ᵒᵖ₁)
-                  unfold law in
-                    in_eq (simp (← Functor.map-comp _, ← op-comp, PullbackCone.condition))))
-      IsSheafFor-singleton_iff c hc =
-          let instance code₅ = (F.obj (c.pt ᵒᵖ₀)).coded in
-          let instance code₄ = (F.obj (X ᵒᵖ₀)).coded in
-          let instance code₃ = (F.obj (Y ᵒᵖ₀)).coded in
-          Iff.trans Root.Presieve.IsSheafFor.singleton (
-            Iff.trans (λ H y e. H y ((h y).1 e), λ H y e. H y ((h y).0 e))
-              (Iff.symm (
-                Types.type-equalizer_iff_unique (F $₁ f ᵒᵖ₁)
-                  (IsSheafFor-singleton_iff-map_condition c))))
-        where
-          k : {Z : C} (l : Z ⟶⟨ 𝒞 ⟩ c.pt) (g : c.pt ⟶⟨ 𝒞 ⟩ X) (x : (F.obj (X ᵒᵖ₀)).carrier)
-              → ⟦ F $₁ (l ≫ g) ᵒᵖ₁ ⟧ x ≡ ⟦ F $₁ l ᵒᵖ₁ ⟧ (⟦ F $₁ g ᵒᵖ₁ ⟧ x)
-          k l g x =
-              let instance code₂ = (F.obj (c.pt ᵒᵖ₀)).coded in
-              let instance code₁ = (F.obj (X ᵒᵖ₀)).coded in
-              ap (λ q. ⟦ F $₁ q ⟧ x) (op-comp {f = l} {g = g})
-              ∙ ap (λ q. ⟦ q ⟧ x) (Functor.map-comp F (g ᵒᵖ₁) (l ᵒᵖ₁))
-              ∙ types-comp_apply ⦃cZ = _⦄ (F $₁ g ᵒᵖ₁) (F $₁ l ᵒᵖ₁) x
-
-          h : (x : (F.obj (X ᵒᵖ₀)).carrier)
-              → ((Z : C) (p₁ p₂ : Z ⟶⟨ 𝒞 ⟩ X)
-                  → p₁ ≫ f ≡ p₂ ≫ f
-                  → ⟦ F $₁ p₁ ᵒᵖ₁ ⟧ x ≡ ⟦ F $₁ p₂ ᵒᵖ₁ ⟧ x)
-                ↔ (⟦ F $₁ (PullbackCone.fst c) ᵒᵖ₁ ⟧ x ≡ ⟦ F $₁ (PullbackCone.snd c) ᵒᵖ₁ ⟧ x)
-          h x = (λ H. H c.pt (PullbackCone.fst c) (PullbackCone.snd c) (PullbackCone.condition c),
-              λ H Z p₁ p₂ e.
-                ap (λ q. ⟦ F $₁ q ᵒᵖ₁ ⟧ x) (sym (PullbackCone.IsLimit.lift-fst hc p₁ p₂ (in_eq e)))
-                ∙ k (PullbackCone.IsLimit.lift hc p₁ p₂ (in_eq e)) (PullbackCone.fst c) x
-                ∙ ap (λ y. ⟦ F $₁ (PullbackCone.IsLimit.lift hc p₁ p₂ (in_eq e)) ᵒᵖ₁ ⟧ y) H
-                ∙ sym (k (PullbackCone.IsLimit.lift hc p₁ p₂ (in_eq e)) (PullbackCone.snd c) x)
-                ∙ ap (λ q. ⟦ F $₁ q ᵒᵖ₁ ⟧ x) (PullbackCone.IsLimit.lift-snd hc p₁ p₂ (in_eq e)))
-
-      -- Special case of `IsSheafFor-singleton_iff` with `c ≡ pullback-cone f f`.
-      pub IsSheafFor-singleton_iff_of_HasPullback : ⦃pulf : HasPullback f f⦄
-          → Root.Presieve.IsSheafFor F (Root.Presieve.singleton f)
-            ↔ Nonempty (IsLimit (
-                Fork.of_ι {f = F $₁ (pullback-fst f f) ᵒᵖ₁} {g = F $₁ (pullback-snd f f) ᵒᵖ₁}
-                  (F $₁ f ᵒᵖ₁)
-                  unfold law in in_eq (simp (← Functor.map-comp _, ← op-comp, pullback-condition))))
-      IsSheafFor-singleton_iff_of_HasPullback =
-          IsSheafFor-singleton_iff (pullback-cone f f) (pullback-is_limit f f)
-
-  from Presieve.SecondObj use inhabited as Presieve-SecondObj-inhabited
-
-pub from Equalizer.Presieve.SecondObj use inhabited as Equalizer-Presieve-SecondObj-inhabited
+  pub preserves_sheafification {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (J : GrothendieckTopology 𝒞)
+      {A : Type ℓ₃} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₃, ℓ₄} A⦄ (B : Type ℓ₅) ⦃cB : Coded B⦄
+      ⦃ℬ : Category {ℓ₅, ℓ₆} B⦄ (F : 𝒜 ⥤ ℬ) ⦃esC : EssentiallySmall {ℓ₁, ℓ₂, ℓ₇} 𝒞⦄
+      ⦃losCA : (X : C ᵒᵖ)
+        → HasLimitsOfShape
+            (StructuredArrowᶜ X (Functor.op (equiv_small_model {ℓ₁, ℓ₂, ℓ₇} 𝒞).inverse))
+            𝒜⦄
+      ⦃losCB : (X : C ᵒᵖ)
+        → HasLimitsOfShape
+            (StructuredArrowᶜ X (Functor.op (equiv_small_model {ℓ₁, ℓ₂, ℓ₇} 𝒞).inverse))
+            ℬ⦄
+      ⦃psCJ : PreservesSheafification
+        (Functor.induced_topology (equiv_small_model {ℓ₁, ℓ₂, ℓ₇} 𝒞).inverse J)
+        F⦄
+      → PreservesSheafification J F
+  preserves_sheafification {C} ⦃𝒞⦄ J B F ⦃esC⦄ =
+      let e = equiv_small_model 𝒞 ⦃esC = esC⦄ in
+      let instance a = Equivalence.is_equivalence_inverse e in
+      let instance b = Equivalence.full_inverse e in
+      let instance c = Equivalence.faithful_inverse e in
+      let K = Functor.induced_topology e.inverse J in
+      PreservesSheafification.transport J K e.inverse B F
+        ⦃esGB = Functor.IsEquivalence-ess_surj
+          ⦃i = Functor.IsDenseSubsite.is_equivalence_sheaf_sheaf e.inverse K J⦄⦄
+        ⦃esGA = Functor.IsEquivalence-ess_surj
+          ⦃i = Functor.IsDenseSubsite.is_equivalence_sheaf_sheaf e.inverse K J⦄⦄
 
 -- ── rulesets
-pub ruleset simps = (Equalizer.first_obj_eq_family-hom, Equalizer.first_obj_eq_family-inv)
+pub ruleset unmarked = (Equivalence.is_dense_subsite_induced_topology,
+    Equivalence.is_dense_subsite_functor, has_colimits_essentially_small_site,
+    GrothendieckTopology.preserves_sheafification, has_sheaf_compose_essentially_small_site)
 
-pub ruleset unmarked = (Equalizer.FirstObj.inhabited, Equalizer.Sieve.SecondObj.inhabited,
-    Equalizer.FirstObj.inhabited_bot)
+pub ruleset simps = (Equivalence.sheaf_congr-unit_iso-hom-app-hom-app,
+    Equivalence.sheaf_congr-counit_iso-inv-app-hom-app,
+    Equivalence.sheaf_congr-counit_iso-hom-app-hom-app,
+    Equivalence.sheaf_congr-unit_iso-inv-app-hom-app)

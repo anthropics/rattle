@@ -1,221 +1,176 @@
-//   Copyright Naoki Shibata and contributors 2010 - 2025.
-// Distributed under the Boost Software License, Version 1.0.
-//    (See accompanying file LICENSE.txt or copy at
-//          http://www.boost.org/LICENSE_1_0.txt)
-// Modified by Anthropic, 2026-12-14
+                              Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
 
-//! Estimates of the tangent, the inverse functions and `hypot`. But for `asin`, they repeat the short paths of `narrow`.
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-use crate::num::elementary::common::WHOLE;
-use crate::num::elementary::exact::Real;
-use crate::num::elementary::lanes::four::{Reals, reals};
+1. Definitions.
 
-ghost { from Rattle.core.specs.Numbers.Elementary.Models.Four use Each, real };
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
 
-const QUARTER_TURN: Real = 1.5707963267948966;
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
 
-#[inline(always)]
-fn cubic(x: Reals, a: Real, b: Real, c: Real, d: Real) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.arc_model.cubic (real x.lanes i) a b c d }
-{
-    (x * x).mul_add(x.linear(d, c), x.linear(b, a))
-}
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
 
-#[inline(always)]
-pub(super) fn tan(x: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.tan (real x.lanes i) }
-{
-    let (rate, shift) = (reals(0.3183098863810301), reals(WHOLE));
-    let high = x * rate + (shift - x.mul_add(rate, shift));
-    let low = x * reals(-1.972394111648692e-10);
-    x.if_below(
-        reals(0.25),
-        small_tan(x),
-        dividend(high + low) / divisor(high, low),
-    )
-}
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
 
-#[inline(always)]
-fn small_tan(x: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.narrow_trig_model.small_tan (real x.lanes i) }
-{
-    let square = x * x;
-    let fourth = square * square;
-    let lower = square.linear(0.13333331267829995, 0.33333333342463006);
-    let upper = fourth.mul_add(
-        reals(0.009557472603146376),
-        square.linear(0.021821163161246833, 0.053969768798523554),
-    );
-    (square * x).mul_add(fourth.mul_add(upper, lower), x)
-}
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
 
-/// Here and in `divisor`, the angle is in half turns.
-#[inline(always)]
-fn dividend(r: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.narrow_trig_model.dividend (real r.lanes i) }
-{
-    let moved = r.mul_add(r, reals(13.752061738359071));
-    let half = moved.mul_add(moved, reals(-1310.5780566055325));
-    reals(0.0025625742994016976)
-        * r
-        * half.mul_add(half, moved.linear(67912.62768678338, -2196401.3166492367))
-}
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
 
-#[inline(always)]
-fn divisor(high: Reals, low: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.narrow_trig_model.divisor (real high.lanes i, real low.lanes i) }
-{
-    let r = high + low;
-    let poles = low.mul_add(high + r, high.mul_add(high, reals(-0.25)));
-    let moved = r.mul_add(r, reals(-4.6));
-    poles * moved.mul_add(moved, reals(-5.5225))
-}
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
 
-#[inline(always)]
-pub(super) fn asin(x: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.asin (real x.lanes i) }
-{
-    // From a half on, it finds half of what the angle lacks of a quarter turn.
-    let half = reals(0.5);
-    let lack = x.mul_add(reals(-0.5), half);
-    let (sine, square) = (
-        x.if_below(half, x, lack.sqrt()),
-        x.if_below(half, x * x, lack),
-    );
-    let angle = sine * over_sine(square);
-    x.if_below(half, angle, angle.linear(-2.0, QUARTER_TURN))
-}
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
 
-/// An angle over its sine, which is a half at most, from the sine's square.
-#[inline(always)]
-fn over_sine(square: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.over_sine (real square.lanes i) }
-{
-    let fourth = square * square;
-    let ratio = fourth.mul_add(
-        reals(0.033198426098578544),
-        square.linear(0.0016750785351212628, 0.020778922839288866),
-    );
-    let ratio = fourth.mul_add(
-        ratio,
-        square.linear(0.021835121061109148, 0.03043053345348718),
-    );
-    let ratio = fourth.mul_add(
-        ratio,
-        square.linear(0.04464041109034109, 0.07500006136340984),
-    );
-    fourth.mul_add(
-        ratio,
-        square.linear(0.16666666607534178, 1.0000000000009386),
-    )
-}
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
 
-#[inline(always)]
-pub(super) fn acos(x: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.acos (real x.lanes i) }
-{
-    let (size, quarter) = (x.abs(), reals(QUARTER_TURN));
-    let turn = x.if_below(reals(0.0), reals(-1.5707963267948966), quarter);
-    (reals(1.0) - size)
-        .sqrt()
-        .mul_add(turn * ratio(size), quarter - turn)
-}
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
 
-#[inline(always)]
-fn ratio(x: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.narrow_arc_model.ratio (real x.lanes i) }
-{
-    let low = cubic(
-        x,
-        0.9999999999931967,
-        -0.1366197703164966,
-        0.05669001036479649,
-        -0.0323336505194282,
-    );
-    let middle = cubic(
-        x,
-        0.02142077145799306,
-        -0.015383897494816865,
-        0.011347962453699149,
-        -0.00798357923206497,
-    );
-    let high = cubic(
-        x,
-        0.004833272139656504,
-        -0.0022223469858332723,
-        0.0006600202573674778,
-        -9.247596775532455e-5,
-    );
-    let fourth = (x * x) * (x * x);
-    fourth.mul_add(fourth.mul_add(high, middle), low)
-}
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
 
-#[inline(always)]
-pub(super) fn atan(x: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.narrow_arc_model.atan (real x.lanes i) }
-{
-    let t = x.abs();
-    let first = factor(
-        t,
-        0.19625538583193147,
-        0.9158473023959859,
-        0.02623832428544261,
-        0.0518830674657887,
-    );
-    let second = factor(
-        t,
-        0.8005627849509367,
-        0.28389583264370655,
-        0.12229750354227314,
-        -0.02698712739564381,
-    );
-    let top = x * first * second;
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
 
-    let first = factor(
-        t,
-        0.14247574461923543,
-        0.9848750124141449,
-        0.004468686490937893,
-        0.037379956053390895,
-    );
-    let second = factor(
-        t,
-        0.7438728483690623,
-        0.5012080054702532,
-        0.16577451040936425,
-        0.00989117216020425,
-    );
-    top / (t.linear(0.636619772366464, 0.6865932049803034) * first * second)
-}
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
 
-#[inline(always)]
-fn factor(t: Reals, a: Real, b: Real, c: Real, d: Real) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.narrow_arc_model.factor (real t.lanes i) a b c d }
-{
-    let moved = t + reals(a);
-    let half = moved.mul_add(moved, reals(b));
-    half.mul_add(half, moved.linear(c, d))
-}
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
 
-/// It is 0, which is never sure, where the slope is extreme.
-#[inline(always)]
-pub(crate) fn atan2(y: Reals, x: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.atan2 (real y.lanes i) (real x.lanes i) }
-{
-    let (slope, zero) = (y / x, reals(0.0));
-    let turn = y.if_below(zero, reals(-1.0), reals(1.0))
-        * x.if_below(zero, reals(3.141592653589793), zero);
-    let size = slope.abs();
-    reals(1e-30).if_below(
-        size,
-        size.if_below(reals(1e30), turn + atan(slope), zero),
-        zero,
-    )
-}
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
 
-#[inline(always)]
-pub(crate) fn hypot(x: Reals, y: Reals) -> Reals
-    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.hypot (real x.lanes i) (real y.lanes i) }
-{
-    (x * x + y * y).sqrt()
-}
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
+
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
+
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
+
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
+
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS

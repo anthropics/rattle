@@ -1,30 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LinOrd`.
+-- What the library has under `Linear`.
 
-pub from mathlib.Order.Category.LinOrd.LinOrd use
-    Hom, category, coe-comp, coe-id, coe_of, comp_apply, concrete_category, dual,
-    dual-comp-forget_to_Lat, dual-map, dual_equiv-functor, dual_equiv-inverse, ext, ext_iff,
-    forget-map, has_forget_to_lat, hom-comp, hom-id, hom-inv_apply, hom-of_hom, hom_ext,
-    hom_ext_iff, id_apply, inhabited, inv-hom_apply, of_hom, of_hom-comp, of_hom-hom, of_hom-id,
-    of_hom_apply
-unfoldable pub from mathlib.Order.Category.LinOrd.LinOrd use dual_equiv
-pub from mathlib.Order.Defs.LinearOrder use LinOrd
-pub from mathlib.Order.Defs.LinearOrder.LinOrd use coded, of
-unfoldable pub from mathlib.Order.Defs.LinearOrder.LinOrd use
-    carrier-coded, carrier-unwrap, carrier-wrap
-pub mod Hom where
-  pub from mathlib.Order.Category.LinOrd.LinOrd.Hom use coded, ext, ext_iff, hom
-pub mod Iso where
-  pub from mathlib.Order.Category.LinOrd.LinOrd.Iso use mk-hom, mk-inv
-  unfoldable pub from mathlib.Order.Category.LinOrd.LinOrd.Iso use mk
+pub from mathlib.CategoryTheory.Center.Linear.Linear use
+    hom_module_of_ring_morphism, of_ring_morphism, smul_of_ring_morphism,
+    smul_of_ring_morphism-smul-eq, smul_of_ring_morphism-smul-eq', to_cat_center_apply_as_hom-app
+unfoldable pub from mathlib.CategoryTheory.Center.Linear.Linear use to_cat_center
+pub from mathlib.CategoryTheory.Linear.Basic use Linear
+pub from mathlib.CategoryTheory.Linear.Basic.Linear use
+    Units-smul-comp, algebra_end, coded, comp-Units-smul, comp-smul, comp_apply, epi_hsmul_hom,
+    full_subcategory, hom_congr_apply, hom_congr_symm_apply, induced_category, left_comp_apply,
+    module_end, mono_hsmul_hom, of_defaults, op-smul, opposite_category, preadditive_int_linear,
+    preadditive_nat_linear, right_comp_apply, smul-comp, unop-smul
+unfoldable pub from mathlib.CategoryTheory.Linear.Basic.Linear use
+    comp, hom_congr, left_comp, right_comp
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Category.LinOrd.LinOrd.Iso.mk-hom,
-    mathlib.Order.Category.LinOrd.LinOrd.Iso.mk-inv,
-    mathlib.Order.Category.LinOrd.LinOrd.dual_equiv-functor,
-    mathlib.Order.Category.LinOrd.LinOrd.dual_equiv-inverse,
-    mathlib.Order.Category.LinOrd.LinOrd.forget-map, mathlib.Order.Category.LinOrd.LinOrd.hom-comp,
-    mathlib.Order.Category.LinOrd.LinOrd.hom-id, mathlib.Order.Category.LinOrd.LinOrd.of_hom-comp,
-    mathlib.Order.Category.LinOrd.LinOrd.of_hom-hom, mathlib.Order.Category.LinOrd.LinOrd.of_hom-id)
+pub ruleset simps = (mathlib.CategoryTheory.Center.Linear.Linear.to_cat_center_apply_as_hom-app,
+    mathlib.CategoryTheory.Linear.Basic.Linear.Units-smul-comp,
+    mathlib.CategoryTheory.Linear.Basic.Linear.comp-Units-smul,
+    mathlib.CategoryTheory.Linear.Basic.Linear.comp-smul,
+    mathlib.CategoryTheory.Linear.Basic.Linear.comp_apply,
+    mathlib.CategoryTheory.Linear.Basic.Linear.left_comp_apply,
+    mathlib.CategoryTheory.Linear.Basic.Linear.op-smul,
+    mathlib.CategoryTheory.Linear.Basic.Linear.right_comp_apply,
+    mathlib.CategoryTheory.Linear.Basic.Linear.smul-comp,
+    mathlib.CategoryTheory.Linear.Basic.Linear.unop-smul)
+
+pub ruleset unmarked = (mathlib.CategoryTheory.Linear.Basic.Linear.epi_hsmul_hom,
+    mathlib.CategoryTheory.Linear.Basic.Linear.mono_hsmul_hom)

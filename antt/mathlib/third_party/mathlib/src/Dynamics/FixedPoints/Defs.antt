@@ -1,76 +1,87 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2022 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Fixed points of a self-map
---
--- In this file we define the set `Function.fixed_points` of fixed points of a function `f : α → α`.
--- The related predicate `IsFixedPt` is defined in `mathlib.Logic.Function.Defs`.
---
--- ## Tags
---
--- fixed point
+-- # Results about pointwise operations on sets with iteration.
 
-from mathlib.Base.Steps use in_all₂
-from mathlib.Core.Prelude use Decidable, DecidableEq, decide, id, ◌∘◌, ◌⊆◌
-from mathlib.Data.Set.Defs use
-    Set, Set-has_inter, Set-has_le, Set-has_membership, Set-has_subset_sign, set_of
-from mathlib.Logic.Function.Defs use IsFixedPt, IsFixedPt-decidable, IsFixedPtᵖ
-use mathlib.Logic.Function.Defs.IsFixedPt
+from mathlib.Algebra.Group.Hom.Basic use zpow_group_hom, zsmul_add_group_hom
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Dynamics.FixedPoints.Basic.IsFixedPt
+from mathlib.Instances.Parts.Data use
+    actions, add_actions, basics, complete_lattices, fields, monoid_homs, pointwise, sets
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_group, AddMonoidHomClass-to_add_hom_class,
+    AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero, CommGroup, CommGroup-to_group,
+    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, Int-nat_pow,
+    InvOneClass-to_one, Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MonoidHomClass-to_mul_hom_class, MulOne-to_mul, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    SemigroupAction-to_smul, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubtractionMonoid-to_sub_neg_monoid, ZSMul-to_smul, inv-one, inv-zpow, is_left_cancel_smul,
+    iterate-map-add, iterate-map-mul, neg-zero, one-mul, smul-inv-smul, vadd-neg-vadd, zero-add,
+    zpow-iterate, zsmul-iterate, zsmul-neg
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, ap, enc, in_eq, in_ex, out_eq, propext, Π_encodes, ∀ᵖ, ∃ᵖ, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌
-use std.Logic.Iff
+    Coded, El, ap, dec, fun_ext⁻, in_eq, obtain, out_eq, subst, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌+ᵥ◌, ◌-◌, ◌^◌, ◌•◌,
+    ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    CompleteSemilatticeInf-to_partial_order, IsFixedPtᵖ, Set, has_pow_nat, le_antisymm, ◌⁻¹'◌, ◌⊆ᵖ◌,
+    ◌⊆◌
+
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, subset_def
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Operations.Set use mem-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use
+      smul-Set-subset-smul-Set_iff, vadd-Set-subset-vadd-Set_iffᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image
 
-pub mod Function where
-  -- The set of fixed points of a map `f : α → α`.
-  unfoldable pub fixed_points {ℓ} : {α : Type ℓ} (f : α → α) → Set α
-  fixed_points f = set_of λ x. IsFixedPtᵖ f x
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-  instance abbrev pub fixed_points-decidable {ℓ} :
-      {α : Type ℓ} ⦃dα : DecidableEq α⦄ (f : α → α) (x : α) → Decidable (x ∈ᵖ fixed_points f)
-  fixed_points-decidable f x = record {
-    decide = decide (IsFixedPtᵖ f x);
-    reflects_decide' =
-        unfold fixed_points Set ◌∈ᵖ◌ in (IsFixedPt.decidable {f = f}).reflects_decide';
-  }
+-- Let `n : ℤ` and `s` a subset of a commutative group `G` that is invariant under preimage for the
+-- map `λ x. x ^ n`. Then `s` is invariant under the pointwise action of the subgroup of elements
+-- `g : G` such that `g ^ (n ^ j) ≡ 𝟙` for some `j : ℕ`. (This subgroup is called the Prüfer
+-- subgroup when `G` is the `Circle` and `n` is prime.)
+pub smul-eq_self_of_preimage-zpow-eq_self {ℓ} :
+    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ {n : ℤ} {s : Set G} (hs : (◌^ n) ⁻¹' s ≡ s)
+    {g : G} {j : ℕ} (hg : g ^ n ^ j ≡ 𝟙)
+    → g • s ≡ s
+unfolding DFunLike.coe IsFixedPtᵖ Set Set.image zpow_group_hom ◌∈ᵖ◌ ◌≤ᵖ◌
+smul-eq_self_of_preimage-zpow-eq_self {G} {n} {s} hs {g} {j} hg =
+    let this : (g' : G) → g' ^ n ^ j ≡ 𝟙 → g' • s ⊆ s =
+      rw (← out_eq (IsFixedPt.preimage-iterate {f = ◌^ n} (in_eq hs) j)) λ g' hg'.
+        Set.Subset.fold λ a a'.
+          obtain {P = λ y. y ∈ (λ (x : G). x ^ n) ^⟨ j ⟩ ⁻¹' s × g' • y ≡ a} (dec a')
+            λ (y : G) (hy, right).
+              rw (← right)
+                let hg'' : (⟦ zpow_group_hom {α = G} n ⟧ ^⟨ j ⟩) g' ≡ 𝟙 =
+                    ap (λ (x : G → G). x g') (zpow-iterate n j) ∙ hg' in
+                  rw (iterate-map-mul (zpow_group_hom {α = G} n) j g' y, hg'', one-mul {M = G} _)
+                    hy in
+    le_antisymm (this g hg) (
+      rw (let a : s ⊆ᵖ g • s ≡ g • g ⁻¹ • s ⊆ᵖ g • s = rw (smul-inv-smul g s) in a)
+        let hg' : g ⁻¹ ^ n ^ j ≡ 𝟙 = rw (inv-zpow {α = G} _, hg) inv-one in
+          simp (Set.smul-Set-subset-smul-Set_iff {α = G} {β = G} {s = _}) (this (g ⁻¹) hg'))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub mem-fixed_points : {x : α} {f : α → α} → x ∈ fixed_points f ↔ IsFixedPt f x
-    unfolding fixed_points IsFixedPtᵖ Set.Unwrapᵖ ◌∈ᵖ◌
-    mem-fixed_points = Iff.rfl
-
-    pub mem-fixed_points_iff : {f : α → α} {x : α} → x ∈ fixed_points f ↔ f x ≡ x
-    unfolding fixed_points IsFixedPtᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
-    mem-fixed_points_iff = (out_eq, in_eq)
-
-    pub mem-fixed_pointsᵖ : {x : α} {f : α → α} → x ∈ᵖ fixed_points f ≡ IsFixedPtᵖ f x
-    mem-fixed_pointsᵖ = propext mem-fixed_points
-
-    pub fixed_points-id : fixed_points (id {α = α}) ≡ Set.univ
-    fixed_points-id = Set.ext λ x. (λ _. Set.mem-univ x, λ _. mem-fixed_points.1 (IsFixedPt.id x))
-
-    pub inter-subset-fixed_points-comp :
-        {f g : α → α} → fixed_points f ∩ fixed_points g ⊆ fixed_points (f ∘ g)
-    inter-subset-fixed_points-comp {f} {g} =
-        let k : (x : α) → x ∈ fixed_points f ∩ fixed_points g → x ∈ fixed_points (f ∘ g) = λ x h.
-          let p = (Set.mem-inter_iff x _ _).0 h in
-          mem-fixed_points_iff.1 (ap f (mem-fixed_points_iff.0 p.1) ∙ mem-fixed_points_iff.0 p.0) in
-        rw Set.subset_def (enc k)
-
-    pub fixed_points-subset-range : {f : α → α} → fixed_points f ⊆ Set.range f
-    unfolding fixed_points IsFixedPtᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.range ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    fixed_points-subset-range = in_all₂ λ x hx. in_ex x hx
-
-pub from Function use fixed_points-decidable as Function-fixed_points-decidable
-
--- ── rulesets
-pub ruleset simps = (Function.inter-subset-fixed_points-comp, Function.mem-fixed_points,
-    Function.mem-fixed_pointsᵖ, Function.fixed_points-id)
+-- Let `n : ℤ` and `s` a subset of an additive commutative group `G` that is invariant
+-- under preimage for the map `λ x. n • x`. Then `s` is invariant under the pointwise action of
+-- the additive subgroup of elements `g : G` such that `(n ^ j) • g ≡ 𝟘` for some `j : ℕ`.
+-- (This additive subgroup is called the Prüfer subgroup when `G` is the `AddCircle` and `n` is
+-- prime.)
+pub vadd-eq_self_of_preimage-zsmul-eq_self {ℓ} :
+    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {n : ℤ} {s : Set G} (hs : (n •◌) ⁻¹' s ≡ s)
+    {g : G} {j : ℕ} (hg : n ^ j • g ≡ 𝟘)
+    → g +ᵥ s ≡ s
+unfolding DFunLike.coe IsFixedPtᵖ Set Set.image zsmul_add_group_hom ◌∈ᵖ◌ ◌≤ᵖ◌
+vadd-eq_self_of_preimage-zsmul-eq_self {G} {n} {s} hs {g} {j} hg =
+    let t : (g' : G) → n ^ j • g' ≡ 𝟘 → g' +ᵥ s ⊆ s =
+      rw (← out_eq (IsFixedPt.preimage-iterate {f = n •◌} (in_eq hs) j)) λ g' h. dec (
+        Set.Subset.fold λ a a'.
+          obtain {P = λ y. y ∈ (n •◌) ^⟨ j ⟩ ⁻¹' s × g' +ᵥ y ≡ a} (dec a') λ y (hy, e). rw (← e) (
+            dec (
+              rw (iterate-map-add (zsmul_add_group_hom {α = G} n) j g' y,
+                  fun_ext⁻ (zsmul-iterate {G = G} n j) g' ∙ h, zero-add {M = G} _)
+                hy))) in
+    le_antisymm (t g hg) (
+      dec (
+        subst (λ z. El (z ⊆ᵖ g +ᵥ s)) (vadd-neg-vadd g s)
+          (simp (Set.vadd-Set-subset-vadd-Set_iffᵖ {α = G} {β = G} {s = _})
+            (t (- g) (rw (zsmul-neg {α = G} _, hg) neg-zero)))))

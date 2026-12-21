@@ -1,492 +1,261 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether something fires at the head of a call, and what is shown then. A link is a definition with its arguments, which make the call, and with what waits for
-//! the call's value: fields, dimensions and matches. Something fires if a clause is chosen or an elimination goes through; a call that waits for an argument stays.
+//! Where length decides: a wordy call yields to a brief unfolding, and a lengthy value to the call behind it.
 
-use super::super::calls::{
-    Head, Link, WrittenCalls, arguments, hands_its_eliminator_on, is_app, is_elim,
-};
-use super::super::read::{Frame, Reader, Whnf};
-use super::texts::{
-    Heads, field_calls_a_definition, head, headed_by_an_elimination, is_written_as_a_record,
-};
-use antt_terms::syntax::{Tm, TmId};
-use antt_text::readback::ByCases;
-use antt_values::{Val, View};
+use super::super::calls::{Asked, Head, Link, WrittenCalls, arguments};
+use super::super::read::{At, Frame, How, Q, Reader, Unfolding, Whnf};
+use super::fires::{Sort, waiting};
+use super::texts::{NODES_LOOKED_AT, projected_parameters};
+use antt_terms::quote::LEFT_OUT;
+use antt_terms::syntax::{Fields, Ix, Terms, Tm, TmId};
+use antt_text::readback::Stands;
+use antt_values::{Tag, Val, View};
 
-/// How many records deep a call's arguments are searched for what the call is stuck on.
-const TUPLES_DEEP: u32 = 2;
+/// A call of this many words or more is long.
+const LONG: usize = 5;
+/// From so many cells on, the reader gets the call in place of the cells.
+const LONG_LIST: usize = 64;
+/// How many values a reading for length reads. The rest is left out.
+const MEASURED: u32 = 256;
+/// The same with the arguments that a text leaves out, which may be far larger.
+const CHECKED: u32 = 1 << 14;
 
-/// What a definition does with its arguments.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Sort {
-    /// an operation that the machine computes
-    Native,
-    ByCases,
-    /// its body begins with an elimination that chooses no clause
-    Eliminates,
-    /// none of these, or it does not unfold here
-    StandsFor,
+/// How many labels are printed for these fields: none for a tuple.
+fn labels(ts: &Terms, fields: Fields) -> usize {
+    let by_place = |k: usize| *ts.name_str(ts.field(fields, k).0) == *k.to_string();
+    match fields.len() > 1 && (0..fields.len()).all(by_place) {
+        true => 0,
+        false => fields.len(),
+    }
 }
 
-/// Why a call gives way.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Fired {
-    /// a function by cases has chosen one, or a native operation has computed
-    AClause,
-    /// an elimination that chooses no clause has gone through
-    Another,
-    /// the call still waits, and is only shown in another form
-    Nothing,
-}
-
-/// How the next form came of a call.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum By {
-    Unfolding,
-    /// what waited for the call has taken its value apart
-    Taking,
-    /// the same, and the call came to its value through other calls
-    TakingLater,
-}
-
-/// How many eliminations wait for the call.
-pub(super) fn waiting(link: &Link) -> usize {
-    link.rest().iter().filter(|it| !is_app(it)).count()
+/// A rough word count of `t` (under `depth` binders) as printed, and whether an author could paste it here. Numerals and labels count one, projections and
+/// omitted arguments nothing, though the latter must paste too. An unread part, a raw eliminator or a name out of reach spoils the paste. The branches of an
+/// eliminator are counted only with `cases`.
+pub(in super::super) fn words(
+    (t, depth): (TmId, u32),
+    calls: &WrittenCalls<'_>,
+    cases: bool,
+) -> (usize, bool) {
+    let (ts, seen) = (calls.seen.terms(), calls.seen);
+    let (mut count, mut pastes, mut todo) = (0, true, vec![(t, depth, true)]);
+    while let Some((t, depth, shown)) = todo.pop() {
+        let form = ts.get(t);
+        let (left_out, parts) = match form {
+            Tm::App(..) => {
+                let (mut head, mut all) = (t, Vec::new());
+                while let Tm::App(f, x) = ts.get(head) {
+                    all.push((x, 0));
+                    head = f;
+                }
+                all.reverse();
+                if let (Tm::Elim(..), false) = (ts.get(head), cases) {
+                    all.retain(|it| !matches!(ts.get(it.0), Tm::Lam(..)));
+                }
+                todo.push((head, depth, shown));
+                (calls.left_out(ts.get(head)), all)
+            }
+            Tm::Con(c, _) => {
+                let shape = (seen.data_read(c.data)).and_then(antt_text::copy::unary_shape);
+                let (mut below, mut successors) = (t, 0);
+                while let Tm::Con(it, all) = ts.get(below)
+                    && shape.is_some_and(|shape| shape.1 == it.con)
+                {
+                    (below, successors) = (ts.arg(all, 0), successors + 1);
+                }
+                match ts.get(below) {
+                    _ if shape.is_none() => (calls.left_out(form), ts.children_under(t)),
+                    Tm::Con(..) => (0, Vec::new()),
+                    // (successors that were not read to their end are taken for a numeral)
+                    Tm::Meta(LEFT_OUT) => (1, vec![(below, 0)]),
+                    _ => {
+                        count += (successors - 1) * usize::from(shown);
+                        (0, vec![(below, 0)])
+                    }
+                }
+            }
+            _ => (0, ts.children_under(t)),
+        };
+        count += match form {
+            _ if !shown => 0,
+            Tm::App(..) | Tm::Proj(..) => 0,
+            Tm::Rec(all) | Tm::RecTy(all) => 1 + labels(ts, all),
+            _ => 1,
+        };
+        pastes &= match form {
+            Tm::Meta(it) => it != LEFT_OUT,
+            Tm::Elim(..) => false,
+            Tm::Var(Ix(i)) => !calls.is_out_of_scope(depth.wrapping_sub(1 + i)),
+            Tm::Def(d, _) => seen.can_be_written_here(d),
+            _ => true,
+        };
+        let written = |k| shown && left_out.checked_shr(k).unwrap_or(0) & 1 == 0;
+        let parts = (0..).zip(parts);
+        todo.extend(parts.map(|(k, (part, under))| (part, depth + under, written(k))));
+    }
+    (count, pastes)
 }
 
 impl Reader<'_, '_> {
-    pub(super) fn sort_of_call(&mut self, link: &Link, calls: &WrittenCalls<'_>) -> Sort {
-        if self.m.is_operation(link.spine.head) {
-            return Sort::Native;
-        }
-        // (a definition that does not unfold here is not judged by its body)
-        let body = (link.spine.head.waits()).then(|| self.body_through_a_seal(link.def));
-        let Some(body) = body.flatten() else {
-            return Sort::StandsFor;
+    /// [`words`] of the computed form of `v`, as far as [`MEASURED`] values go. Without `checks` the arguments that a text leaves out are not read, and no label is
+    /// asked whether the place can write it.
+    fn measured(
+        &mut self,
+        q: Q,
+        (v, at): (Val, &At<'_>),
+        checks: bool,
+        calls: &WrittenCalls<'_>,
+    ) -> (usize, bool) {
+        let asked = Asked {
+            counting: Some((!checks).into()),
+            room: if checks { CHECKED } else { MEASURED }.into(),
+            ..Asked::default()
         };
-        match headed_by_an_elimination(self.ts, body) {
-            Some(Heads::AnEliminator) => Sort::ByCases,
-            _ if calls.by_cases(link.def).is_some() => Sort::ByCases,
-            Some(Heads::Another) => Sort::Eliminates,
-            None if self.goes_through_a_memo(link, calls) => Sort::ByCases,
-            None => Sort::StandsFor,
-        }
-    }
-
-    /// Recursion on deeper parts than the next is compiled through `rec_below`; true of a call of such a function.
-    fn goes_through_a_memo(&mut self, link: &Link, calls: &WrittenCalls<'_>) -> bool {
-        let hands_on = |body| {
-            hands_its_eliminator_on(self.ts, body)
-                && matches!(head(self.ts, body), Tm::Def(d, _) if calls.seen.is_a_memo(d))
+        let how = How {
+            eliminators_as_written: true,
+            calls: Some(Stands::Inside),
+            asked: Some(&asked),
+            written_calls: Some(calls),
+            ..Unfolding::Everything.into()
         };
-        calls.by_cases(link.def) == Some(ByCases::ThroughAMemo)
-            || self.body_through_a_seal(link.def).is_some_and(hands_on)
-            || self.runs_a_functions_step(link, calls)
+        let t = self.quote_at_how(q, at, v, how);
+        let (count, pastes) = words((t, q.lvl), calls, true);
+        let hidden = checks && asked.counting.is_some_and(|it| it.get());
+        (count, pastes && !hidden)
     }
 
-    /// Whether it is a data type's `rec_below` or `below` applied to the step of a function by cases: the form in which such a call of a `where` function is met.
-    fn runs_a_functions_step(&mut self, link: &Link, calls: &WrittenCalls<'_>) -> bool {
-        calls.seen.is_a_memo(link.def)
-            && arguments(link.frames()).any(|x| {
-                let w = self.force(x);
-                match (self.link(w), self.marked(w.v)) {
-                    (Some(step), _) => calls.seen.is_a_step(step.def),
-                    (_, Some(((under, _), _))) => calls.seen.is_a_memo_of(link.def, under),
-                    _ => false,
-                }
-            })
-    }
-
-    /// Whether it is a name that an `open` line brought from a record literal, whose field calls a definition. The name counts as that definition.
-    pub(super) fn is_an_opened_function(&mut self, link: &Link, calls: &WrittenCalls<'_>) -> bool {
-        let Some(&Frame::Proj(label)) = link.rest().first() else {
-            return false;
-        };
-        let label = self.name(label);
-        self.is_generated(link.def)
-            && (self.maker(link, calls))
-                .is_some_and(|body| field_calls_a_definition(self.ts, body, label))
-    }
-
-    /// The head form of `v`, reached call by call so that what it holds stays folded. It is kept in `v`'s cell for later readings, unless a blank is solved: then it
-    /// may have been read through a solution.
-    pub(super) fn end_of(&mut self, v: Val) -> Whnf {
-        self.m.meter.probe();
-        let first = self.through_solutions(v);
-        let mut w = first;
-        while w.glued {
-            if w.v.waits() && self.m.cell(w.v).some().is_some_and(|it| !it.waits()) {
-                return self.force_full(w.v);
-            }
-            self.step();
-            // (a call beneath what waits is taken to its end by itself, so that a nest of calls is gone through once)
-            let waited_for = |it: &Link| waiting(it) > 0 && it.spine.head.waits();
-            if let Some(link) = self.link(w).filter(waited_for) {
-                let call = self.alone(&link);
-                let form = self.end_of(call.v);
-                w = self.under(form.v, link.rest());
-                continue;
-            }
-            let next = self.unfolding(w);
-            w = match next.glued || next.v == w.v {
-                true => next,
-                false => self.through_solutions(next.v),
+    /// Whether the call, with its arguments computed, has `wanted` words or more. The arguments are read only as far as it takes to tell.
+    fn has_words(&mut self, q: Q, call: &Link, wanted: usize, calls: &WrittenCalls<'_>) -> bool {
+        let head = self.quote_def_ref(call.def, call.lv);
+        let (left_out, mut count) = (calls.left_out(self.ts.get(head)), 1);
+        for (k, frame) in call.frames().iter().enumerate() {
+            count += match *frame {
+                _ if count >= wanted => break,
+                _ if left_out.checked_shr(k as u32).unwrap_or(0) & 1 == 1 => 0,
+                Frame::App(x) => self.measured(q, (x, &call.spine.at(k)), false, calls).0,
+                Frame::Proj(_) => 0,
+                Frame::ExtApp(it) => self.m.parts(it).len(),
+                Frame::Elim(_) => 1,
             };
         }
-        if first.v.waits() && !self.metas.any_is_solved() {
-            self.m.set_cell(first.v, w.v);
+        count >= wanted
+    }
+
+    /// Follows last fields down from `v`: true if [`LONG_LIST`] constructors in a row have several fields.
+    pub(super) fn is_a_long_list(&mut self, mut v: Val) -> bool {
+        (0..LONG_LIST).all(|_| match self.m.view(v) {
+            View::Con(_, fields) if fields.len() > 1 => {
+                self.step();
+                v = self.end_of(fields.get(fields.len() - 1)).v;
+                true
+            }
+            _ => false,
+        })
+    }
+
+    /// What is shown for `w`, which comes to a long list: the first call on the way that the place can name, or a later one that is much shorter.
+    pub(super) fn maker_of_a_list(
+        &mut self,
+        q: Q,
+        mut w: Whnf,
+        measured: bool,
+        calls: &WrittenCalls<'_>,
+    ) -> Whnf {
+        while let Some(link) = self.link(w) {
+            if calls.seen.can_be_written_here(link.def) {
+                return match measured {
+                    true => w,
+                    false => self.shortened(q, w, true, calls),
+                };
+            }
+            w = self
+                .later_form(&link, true, calls)
+                .unwrap_or(Whnf { glued: false, ..w });
         }
         w
     }
 
-    /// The call without what stands after its arguments.
-    fn alone(&mut self, link: &Link) -> Whnf {
-        match link.rest() {
-            [] => link.whnf(),
-            _ => {
-                let call = self.upto(&link.spine, link.spine.arguments());
-                self.force(call)
-            }
+    /// The next form in which a long call could be shown. A call by cases or a native one has none, unless it is on the way to a long list (`fires`). A definition that
+    /// stands for something has its unfolding, unless more waits there; one that projects from an argument has its head form, if that argument comes to a record literal.
+    fn later_form(&mut self, link: &Link, fires: bool, calls: &WrittenCalls<'_>) -> Option<Whnf> {
+        let sort = self.sort_of_call(link, calls);
+        if fires && (sort != Sort::StandsFor || !link.rest().is_empty()) {
+            return self.gives_way((link, 0), calls).map(|it| it.0);
         }
-    }
-
-    /// What `on` comes to under the frames.
-    fn under(&mut self, on: Val, frames: &[Frame]) -> Whnf {
-        let whole = frames.iter().fold(on, |on, frame| match *frame {
-            Frame::App(x) => self.m.app(on, x),
-            Frame::Proj(label) => self.m.proj(on, label),
-            Frame::ExtApp(it) | Frame::Elim(it) => self.m.replay(it, on),
-        });
-        self.through_solutions(whole)
-    }
-
-    /// What the frames after the call's arguments make of the call's value, if that is not stuck.
-    pub(super) fn past_the_call(&mut self, link: &Link) -> Option<Whnf> {
-        let call = self.alone(link);
-        let form = self.end_of(call.v);
-        let past = (!form.v.stuck()).then(|| self.under(form.v, link.rest()))?;
-        // (a match may give back the very call that it has just taken apart: then that call's value is given)
-        let again = self.m.principal_of(past.v);
-        if !(past.glued && again.waits() && self.m.was_asked(again)) {
-            return Some(past);
-        }
-        let (mut last, mut next) = (call, self.unfolding(call));
-        while self.m.parts(again).len() == 1 && next.glued {
-            self.step();
-            (last, next) = (next, self.unfolding(next));
-        }
-        let given = !next.glued && again == last.v;
-        Some(if given { self.unfolding(past) } else { past })
-    }
-
-    /// `Some` if `past` ends in the fields that were taken of the call, now taken of something else. It tells whether [`Self::maker`] is written as a record.
-    pub(super) fn hands_a_field_on(
-        &mut self,
-        link: &Link,
-        past: Whnf,
-        calls: &WrittenCalls<'_>,
-    ) -> Option<bool> {
-        let frames = (past.v.neutral()).then(|| self.spine(past.v).frames)?;
-        let mut now = frames.iter().rev().filter(|it| !is_app(it));
-        let mut then = link.rest().iter().rev().filter(|it| !is_app(it));
-        let alike = then
-            .all(|a| matches!((a, now.next()), (Frame::Proj(a), Some(Frame::Proj(b))) if a == b));
-        alike.then(|| {
-            (self.maker(link, calls)).is_some_and(|it| is_written_as_a_record(self.ts, it))
-        })
-    }
-
-    /// The body of the last definition among [`Self::names_on_the_way`] that was unfolded.
-    fn maker(&mut self, link: &Link, calls: &WrittenCalls<'_>) -> Option<TmId> {
-        let call = self.alone(link);
-        let call = self.link(call)?;
-        let way = self.names_on_the_way(&call, calls);
-        let last = self.link(*way.iter().rev().nth(1)?)?;
-        self.body_through_a_seal(last.def)
-    }
-
-    /// The link, then what it unfolds to, one form after the other, as long as each is a bare call that only stands for something.
-    pub(super) fn names_on_the_way(&mut self, link: &Link, calls: &WrittenCalls<'_>) -> Vec<Whnf> {
-        let mut all = vec![link.whnf()];
-        while let Some(last) = self.link(all[all.len() - 1])
-            && last.rest().is_empty()
-            && self.sort_of_call(&last, calls) == Sort::StandsFor
+        if !link.rest().is_empty()
+            && let Some(past) = self.past_the_call(link)
         {
-            self.step();
-            all.push(self.unfolding(last.whnf()));
+            return (self.hands_a_field_on(link, past, calls)).map(|_| past);
         }
-        all
-    }
-
-    /// What is shown in place of the link, and why: something fires at its head, antt numbered its name, or a match waits for its call, so that no name stands for
-    /// the whole. `None`: it stays. `taken`: how many eliminations waited for the call at which the reading began.
-    pub(super) fn gives_way(
-        &mut self,
-        (link, taken): (&Link, usize),
-        calls: &WrittenCalls<'_>,
-    ) -> Option<(Whnf, Fired)> {
-        self.step();
-        // (a memo at a function's step is unfolded to the function's eliminator, from which the call is recognized)
-        let a_memo = self.runs_a_functions_step(link, calls)
-            && (self.body_through_a_seal(link.def))
-                .is_some_and(|it| headed_by_an_elimination(self.ts, it).is_some());
-        let (a_match, taken) = (link.rest().iter().any(is_elim), taken.max(waiting(link)));
-        if a_memo || self.is_numbered(link.def) {
-            let next = Some(self.unfolding(link.whnf())).filter(|it| it.v != link.v)?;
-            let fired = match self.sort_of_call(link, calls) {
-                Sort::ByCases => Fired::AClause,
-                _ => Fired::Nothing,
-            };
-            let found = match a_memo || a_match {
-                true => Err(next),
-                false => self.comes_to((link, taken), (next, By::Unfolding), fired, calls),
-            };
-            return Some(found.unwrap_or_else(|it| (it, Fired::Nothing)));
-        }
-        if link.rest().is_empty() {
-            return self.call_gives_way((link, taken), calls);
-        }
-        // Something waits for the call: `its` is what the call gives way to by itself, `past` what the waiting frames make of its value.
-        let call = self.alone(link);
-        let more = taken - waiting(link);
-        let its = (self.link(call)).and_then(|call| self.call_gives_way((&call, more), calls));
-        let past = (its.filter(|it| it.0.glued && !a_match).is_none())
-            .then(|| self.past_the_call(link))
-            .flatten();
-        let fired = its.map_or(Fired::Another, |it| it.1);
-        let by = match (its, self.link(call)) {
-            (Some((value, _)), Some(call)) => {
-                let way = self.names_on_the_way(&call, calls);
-                let at_once = self.unfolding(way[way.len() - 1]) == value;
-                if at_once { By::Taking } else { By::TakingLater }
-            }
-            _ => By::Taking,
-        };
-        match past {
-            Some(past) if a_match => {
-                let found = self.comes_to((link, taken), (past, by), fired, calls);
-                Some(found.unwrap_or_else(|it| (it, fired)))
-            }
-            Some(past)
-                if its.is_none() && self.hands_a_field_on(link, past, calls) == Some(false) =>
-            {
-                None
-            }
-            Some(past) => self.comes_to((link, taken), (past, by), fired, calls).ok(),
-            None if a_match => Some((self.end_of(link.v), Fired::Nothing)),
-            None => its.map(|it| (self.under(it.0.v, link.rest()), fired)),
-        }
-    }
-
-    /// [`Self::gives_way`] for a call with nothing after its arguments. One that only stands for another keeps its name unless something fires there.
-    fn call_gives_way(
-        &mut self,
-        (call, taken): (&Link, usize),
-        calls: &WrittenCalls<'_>,
-    ) -> Option<(Whnf, Fired)> {
-        self.m.meter.probe();
-        let way = self.names_on_the_way(call, calls);
-        let last = self.link(way[way.len() - 1])?;
-        if way.len() > 1 {
-            let found = match last.rest() {
-                [] => self.call_gives_way((&last, taken), calls),
-                _ => {
-                    let before = self.link(way[way.len() - 2])?;
-                    let next = (last.whnf(), By::Unfolding);
-                    (self.comes_to((&before, taken), next, Fired::Another, calls)).ok()
-                }
-            };
-            return found.filter(|it| it.1 != Fired::Nothing);
-        }
-        match self.sort_of_call(call, calls) {
-            Sort::Native => {
-                let a_literal = |x| {
-                    let x = self.end_of(x).v;
-                    self.datum(x).is_some_and(|it| self.m.is_native(it))
-                };
-                let end = (arguments(call.frames()).all(a_literal)).then(|| self.end_of(call.v))?;
-                (!end.v.stuck() && !self.is_a_function(end.v)).then_some((end, Fired::AClause))
-            }
-            Sort::StandsFor => None,
-            sort => {
-                let (first, by_cases) = (self.unfolding(call.whnf()), sort == Sort::ByCases);
-                let fired = if by_cases {
-                    Fired::AClause
+        let next = Some(self.unfolding(link.whnf())).filter(|it| it.v != link.v)?;
+        match (sort, self.link(next)) {
+            (Sort::StandsFor, Some(it)) if waiting(&it) > waiting(link) => None,
+            (Sort::StandsFor, _) => {
+                let named = self.through_the_numbered(next.v);
+                Some(if named == next.v {
+                    next
                 } else {
-                    Fired::Another
-                };
-                self.comes_to((call, taken), (first, By::Unfolding), fired, calls)
-                    .ok()
+                    self.force(named)
+                })
             }
+            (Sort::Eliminates, Some(it)) if self.is_an_opened_function(&it, calls) => {
+                self.past_the_call(&it)
+            }
+            (Sort::Eliminates, _) => {
+                // (the price of looking at the body's text)
+                self.m.meter.tick(NODES_LOOKED_AT as u64 / 8);
+                let given = Vec::from_iter(arguments(link.frames()));
+                let places = projected_parameters(self.ts, self.body_in_the_open(link.def)?);
+                let end = self.end_of(link.v);
+                let on_a_variable = matches!(self.stuck(end), None | Some((Head::Var(_), _)));
+                (places.iter().filter_map(|&k| given.get(k)))
+                    .any(|&x| on_a_variable && self.end_of(x).v.tag() == Tag::Rec)
+                    .then_some(end)
+            }
+            _ => None,
         }
     }
 
-    /// Whether `call` has fired, where `first` is the form that follows it. It has if what follows comes to a call for which no match and no more than `taken`
-    /// eliminations wait, to a value that is no function, or to something stuck on none of its arguments. `Ok`: what is shown. `Err`: it has not fired; what is
-    /// shown if it has no name to keep.
-    fn comes_to(
+    /// `w`; or, if that is a long call, the last later form that can be typed and is much shorter than the form taken before it: `s` words against at least
+    /// `s + max(1, s / 3)`. `fires`: `w` comes to a long list, so only calls are taken.
+    pub(super) fn shortened(
         &mut self,
-        (call, taken): (&Link, usize),
-        (first, by): (Whnf, By),
-        fired: Fired,
+        q: Q,
+        mut w: Whnf,
+        fires: bool,
         calls: &WrittenCalls<'_>,
-    ) -> Result<(Whnf, Fired), Whnf> {
-        // `at_once`: no call has come between but those that antt made to carry the match
-        let (mut next, mut at_once) = (first, by != By::TakingLater);
-        let mut through_a_memo = by == By::Unfolding && self.goes_through_a_memo(call, calls);
-        // `case`: the last match on the way that antt made a definition of; `beneath`: a stuck call for which more waits
-        let (mut case, mut beneath) = (None, None);
-        while let Some(link) = self.link(next) {
-            self.step();
-            let hands_on = link.rest().is_empty()
-                && calls.seen.is_a_memo(link.def)
-                && (through_a_memo || self.runs_a_functions_step(&link, calls));
-            through_a_memo |= hands_on;
-            if (hands_on || self.is_numbered(link.def)) && link.spine.head.waits() {
-                next = self.unfolding(next);
-                if !(through_a_memo || calls.seen.is_a_step(link.def))
-                    && self.sort_of_call(&link, calls) == Sort::ByCases
-                    && arguments(call.frames()).all(|x| self.force(x).v != link.v)
-                {
-                    case = Some(link);
-                }
-            } else if waiting(&link) <= taken && !link.rest().iter().any(is_elim) {
-                return Ok((next, fired));
-            } else if let Some(past) = self.past_the_call(&link) {
-                if at_once && self.is_an_opened_function(&link, calls) {
-                    let function = self.link(past).filter(|it| it.rest().is_empty());
-                    return (function.and_then(|it| self.call_gives_way((&it, taken), calls)))
-                        .ok_or(past);
-                }
-                (next, at_once) = (past, false);
-            } else {
-                (next, at_once) = (self.end_of(next.v), false);
-                beneath = Some(link);
-            }
-        }
-        let Some(stuck) = self.stuck(next) else {
-            return (!self.is_a_function(next.v))
-                .then_some((next, fired))
-                .ok_or(next);
+    ) -> Whnf {
+        let (Some(shortens), Some(call)) = (calls.shortens, self.link(w)) else {
+            return w;
         };
-        let a_match_waits = stuck.1.frames.iter().any(is_elim);
-        let direct = at_once && next == first;
-        let chosen = direct || at_once && through_a_memo;
-        let nameless = self.is_numbered(call.def) || call.rest().iter().any(is_elim);
-        let (all, itself) = (stuck.1.frames.len(), std::slice::from_ref(call));
-        // (fields that were taken of the call, and are taken again, wait for nothing new)
-        let mut own = stuck.1.frames.as_slice();
-        if by == By::TakingLater && self.hands_a_field_on(call, next, calls).is_some() {
-            for _ in 0..waiting(call) {
-                own = &own[..own.iter().rposition(|it| !is_app(it)).unwrap_or(0)];
-            }
+        let end = self.end_of(w.v);
+        if self.is_a_function(end.v) {
+            return w;
         }
-        let for_an_argument = |r: &mut Self| {
-            let mut both = [Some(call), case.as_ref()].into_iter().flatten();
-            both.any(|it| r.waits_for_an_argument(it, (stuck.0, own), calls))
-        };
-        let waits = match stuck.0 {
-            // (no more waits for the stuck call than was taken of the first)
-            _ if beneath.as_ref().is_some_and(|it| waiting(it) <= taken) => true,
-            _ if by == By::Taking && direct => false,
-            Head::Var(_) if by == By::Taking && !a_match_waits => false,
-            _ if by == By::Taking && self.hands_a_field_on(call, first, calls) == Some(true) => {
-                false
-            }
-            Head::Unstable(_) if all == 0 => direct,
-            _ if chosen && fired == Fired::AClause && !a_match_waits => false,
-            // (its patterns are nested, so it may wait for a part of an argument; the memo tells which call is stuck)
-            _ if through_a_memo && a_match_waits => {
-                !self.another_call_is_stuck((&stuck, all), itself, calls)
-                    && (at_once || for_an_argument(self))
-            }
-            _ => for_an_argument(self),
-        };
-        // (a form with a private field does not paste back)
-        let waits = waits || !a_match_waits && self.takes_a_hidden_field(&stuck.1, calls);
-        let named = (beneath.filter(|_| !waits || nameless))
-            .and_then(|it| self.stuck_call_beneath(it, all, calls));
-        match waits {
-            true => Err(named.unwrap_or(next)),
-            false => Ok((named.unwrap_or(next), fired)),
-        }
-    }
-
-    /// Among `first` and its unfoldings, which come to a stuck value of so many `frames`: the last call by cases that is stuck by itself and that the place can write,
-    /// with what is taken of it.
-    fn stuck_call_beneath(
-        &mut self,
-        first: Link,
-        frames: usize,
-        calls: &WrittenCalls<'_>,
-    ) -> Option<Whnf> {
-        let (mut next, mut found) = (Some(first), None);
-        while let Some(link) = next.filter(|it| !it.rest().iter().any(is_elim)) {
-            self.step();
-            if self.sort_of_call(&link, calls) == Sort::ByCases
-                && !calls.seen.is_a_memo(link.def)
-                && calls.seen.can_be_written_here(link.def)
-                && self.the_call_alone_waits(&link, frames)
+        // the words of the form that has been taken, if it is not the call
+        let (mut later, mut taken) = (w, None);
+        while let Some(link) = self.link(later).filter(|_| self.steps() <= q.until)
+            && let Some(next) = self.later_form(&link, fires, calls)
+            && (next.glued || !fires)
+            && !matches!(self.stuck(next), Some((Head::Unstable(_), _)))
+            && (later != w || taken.is_some() || self.has_words(q, &call, LONG, calls))
+        {
+            later = next;
+            let at = At::Type(self.m.type_of(call.v));
+            let (short, pastes) = self.measured(q, (later.v, &at), false, calls);
+            let wanted = short + (short / 3).max(1);
+            if pastes
+                && taken.map_or_else(
+                    || self.has_words(q, &call, wanted, calls),
+                    |it| it >= wanted,
+                )
+                && self.measured(q, (later.v, &at), true, calls).1
             {
-                found = Some(link.whnf());
-            }
-            let after = self.unfolding(link.whnf());
-            next = self.link(after);
-        }
-        found
-    }
-
-    /// Whether the stuck value to which the call has come takes apart one of its arguments, or a component of one that is a tuple.
-    fn waits_for_an_argument(
-        &mut self,
-        call: &Link,
-        (head, end): (Head, &[Frame]),
-        calls: &WrittenCalls<'_>,
-    ) -> bool {
-        let matches = |frames: &[Frame]| frames.iter().filter(|it| is_elim(it)).count();
-        let waiting = matches(end);
-        let mut todo = Vec::from_iter(arguments(call.frames()).map(|x| (x, 0)));
-        // (`J` and `J'` wait for their sixth argument alone, the proof of the equation)
-        if (calls.seen.prim()).is_some_and(|it| [it.j, it.j_sym].contains(&call.def)) {
-            todo = todo.into_iter().skip(5).take(1).collect();
-        }
-        // (what needs no computing comes first)
-        todo.sort_by_key(|it| !it.0.waits());
-        while let Some((x, deep)) = todo.pop() {
-            let asked = x.waits() && self.m.was_asked(x);
-            let mut w = self.force(x);
-            // (where no match waits, what is taken apart was computed already or needs no computing: an argument that does is left alone)
-            if waiting == 0
-                && !asked
-                && let Some(link) = self.link(w)
-                && link.spine.head.waits()
-                && !self.m.was_asked(link.spine.head)
-            {
-                let way = self.names_on_the_way(&link, calls);
-                w = way[way.len() - 1];
-                if w.v.waits() {
-                    continue;
-                }
-            }
-            let w = self.end_of(w.v);
-            if let View::Rec(_, fields) = self.m.view(w.v)
-                && deep < TUPLES_DEEP
-            {
-                todo.extend(fields.iter().map(|it| (it, deep + 1)));
-            }
-            let Some((_, its)) = self.stuck(w).filter(|it| it.0 == head) else {
-                continue;
-            };
-            let beyond = end.get(its.frames.len()..).unwrap_or_default();
-            if matches(&its.frames) < waiting
-                || !beyond.iter().all(is_app)
-                    && (its.frames.iter().zip(end)).all(|(a, b)| self.same_frame(a, b))
-            {
-                return true;
+                shortens.set(true);
+                (w, taken) = (later, Some(short));
             }
         }
-        false
+        w
     }
 }

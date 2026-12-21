@@ -1,159 +1,217 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Compiles programs on vectors by the flat backend, from MIR and from the specializer's code, into
-//! the folder that the argument names. `runs` says that each has to agree with the interpreter.
+//! The probe as a library has it: small functions, and vectors inside other types.
 
-mod beside;
-mod checked;
-mod floats;
-mod harness;
-mod lanes;
-mod long;
-mod methods;
-mod mixed;
-mod probes;
-mod scan;
-mod specialized;
-mod woven;
-mod writer;
-
+use crate::harness::{Group, NEVER_INLINED, Subject, helper_id};
+use crate::writer::{BYTE, WORD, Writer};
 use base::ItemId;
-use harness::{Group, Tested, subject_id};
-use layout::Layouts;
-use mir::{Format, Function, IntTy};
-use object::Code;
-use std::collections::HashMap;
-use tables::Slots;
-use test_programs::{Backend, Fixed, Program, executable, samples, save};
-use x64_backend::{Compiled, Signatures};
+use mir::BinaryOp::{BitAnd, BitXor, Eq};
+use mir::Operand::{Constant, Copy};
+use mir::{
+    Declaration, GenericArg, Generics, IntTy, List, Operand, PackedDeclaration, Repr, Rvalue, Term,
+    TermIndex, Ty, TypeDefinition, VectorOp,
+};
 
-/// Generated programs from here on have every kind of vector.
-const FIRST_SEED: u64 = 1;
+const VARIANT: Ty = Ty::Int(IntTy::U32);
 
-const GENERATED: usize = 3;
+/// Each has one generic parameter, a type.
+const MASK: u64 = 800;
+
+const TAGGED: u64 = 801;
+
+const MAYBE: u64 = 802;
+
+const FROM_ARRAY: u64 = 0;
+
+const SPLAT: u64 = 1;
+
+const EQUAL: u64 = 2;
+
+const BITMASK: u64 = 3;
+
+/// Where a set of the four functions starts.
+const FIXED: u64 = 0;
+
+const GENERIC: u64 = 10;
+
+const CALLED: u64 = NEVER_INLINED;
+
+const PASS_TAGGED: u64 = NEVER_INLINED + 10;
+
+const PASS_MAYBE: u64 = NEVER_INLINED + 11;
+
+/// The first two are probes once they are inlined.
+pub fn methods() -> Group {
+    let mut group = Group::new("methods");
+    declare(&mut group, MASK, &[List::new(&[Ty::Term(0)])]);
+    declare(&mut group, TAGGED, &[List::new(&[BYTE, Ty::Term(0)])]);
+    declare(
+        &mut group,
+        MAYBE,
+        &[List::empty(), List::new(&[Ty::Term(0)])],
+    );
+    for first in [FIXED, GENERIC, CALLED] {
+        define(&mut group, first);
+    }
+    pass(&mut group, PASS_TAGGED, TAGGED);
+    pass(&mut group, PASS_MAYBE, MAYBE);
+
+    probe(&mut group, "inlined", FIXED);
+    probe(&mut group, "generic", GENERIC);
+    probe(&mut group, "called", CALLED);
+    tagged(&mut group);
+    maybe(&mut group);
+    group
+}
+
+fn declare(group: &mut Group, id: u64, variants: &[List<'_, Ty>]) {
+    let declaration = PackedDeclaration::new(&Declaration::Type(TypeDefinition {
+        generics: Generics {
+            parameter_count: 1,
+            terms: List::empty(),
+        },
+        variants: List::new(variants),
+        repr: Repr::default(),
+        hides_niche: false,
+    }));
+    group
+        .declarations
+        .push((ItemId::from_bits(id), declaration));
+}
 
 #[derive(Clone, Copy)]
-enum Way {
-    Mir,
-    Code,
+struct Types {
+    array: Ty,
+    simd: TermIndex,
+    mask: Ty,
 }
 
-#[derive(Drop)]
-struct Flat {
-    backend: flat::Backend,
-    way: Way,
-    tested: Tested,
-    /// What has been compiled from the specializer's code.
-    done: HashMap<ItemId, Code>,
-    compiled: HashMap<ItemId, Vec<u8>>,
-}
-
-impl Backend for Flat {
-    fn compile<'a>(
-        &mut self,
-        id: ItemId,
-        function: &'a Function<'a>,
-        layouts: &'a Layouts<'a>,
-        signatures: &'a Signatures<'a>,
-    ) -> Option<Compiled> {
-        let found = match self.way {
-            Way::Code => Compiled {
-                code: self.done.remove(&id)?,
-                slots: Slots::new(),
-            },
-            Way::Mir if self.tested.has(id) && function.generics.parameter_count == 0 => {
-                self.backend.compile(id, function, layouts, signatures)?
-            }
-            Way::Mir => return None,
-        };
-        self.compiled.insert(id, found.code.bytes().to_vec());
-        Some(found)
-    }
-}
-
-impl Way {
-    fn name(self) -> &'static str {
-        match self {
-            Way::Mir => "mir",
-            Way::Code => "code",
-        }
-    }
-
-    /// Gives the code of what the flat backend compiled.
-    fn save(self, name: &str, program: &Program, tested: Tested) -> HashMap<ItemId, Vec<u8>> {
-        let mut flat = Flat {
-            backend: flat::Backend::new(),
-            way: self,
-            tested,
-            done: HashMap::new(),
-            compiled: HashMap::new(),
-        };
-        let name = format!("{}-{}", self.name(), name);
-        match self {
-            Way::Mir => save(&name, executable(program, true, &mut flat)),
-            Way::Code => {
-                if let Some(program) = specialized::program(program, tested, &mut flat.done) {
-                    save(&name, executable(&program, true, &mut flat));
-                }
-            }
-        }
-        std::mem::replace(&mut flat.compiled, HashMap::new())
-    }
-}
-
-/// The first subjects are probes, this many for each way.
-fn run(group: Group, probes: [usize; 2]) {
-    let Some(program) = group.checked() else {
-        return;
+/// The count is the first generic parameter, if there is one.
+fn types(w: &mut Writer, is_generic: bool) -> Types {
+    let (array, simd) = if is_generic {
+        let lane = w.term(Term::Type(BYTE));
+        (w.term(Term::Array(lane, 0)), w.term(Term::Simd(lane, 0)))
+    } else {
+        (
+            w.term(Term::FixedArray(BYTE, 16)),
+            w.term(Term::FixedSimd(BYTE, 16)),
+        )
     };
-    for way in [Way::Mir, Way::Code] {
-        let compiled = way.save(&group.name, &program, Tested::OF_GROUP);
-        let mut declined = 0;
-        for index in 0..group.subjects.len() {
-            let name = &group.subjects[index].0;
-            match compiled.get(&subject_id(index)) {
-                Some(code) if index < probes[way as usize] => {
-                    scan::report(&format!("{} {}", way.name(), name), code)
-                }
-                Some(_) => {}
-                None => {
-                    eprintln!("{} declines {}", way.name(), name);
-                    declined += 1;
-                }
-            }
-        }
-        for id in &group.wanted {
-            declined += !compiled.contains_key(id) as usize;
-        }
-        let all = group.subjects.len() + group.wanted.len();
-        println!("declined {} of {}", declined, all);
+    Types {
+        array: Ty::Term(array),
+        simd,
+        mask: w.named(ItemId::from_bits(MASK), &[simd]),
     }
 }
 
-fn main() {
-    run(probes::probes(), [1, 1]);
-    run(probes::wide_probes(), [4, 4]);
-    run(methods::methods(), [0, 2]);
-    run(lanes::lanes("8", 128, &[IntTy::U8, IntTy::I8]), [0, 0]);
-    run(lanes::lanes("16", 128, &[IntTy::U16, IntTy::I16]), [0, 0]);
-    run(lanes::lanes("32", 128, &[IntTy::U32, IntTy::I32]), [0, 0]);
-    run(lanes::lanes("64", 128, &[IntTy::U64, IntTy::I64]), [0, 0]);
-    run(lanes::lanes("half", 64, &[IntTy::U8, IntTy::I32]), [0, 0]);
-    run(lanes::long_lanes("double"), [0, 0]);
-    run(floats::floats("f32", Format::Binary32, &[4, 8, 16]), [0, 0]);
-    run(floats::floats("f64", Format::Binary64, &[2, 4, 16]), [0, 0]);
-    run(mixed::mixed(), [0, 0]);
-    run(long::long(), [0, 0]);
-
-    let tested = Tested {
-        first: Fixed::Identity.id().to_bits(),
-        first_called: Fixed::Pair.id().to_bits(),
-    };
-    for sample in samples(FIRST_SEED, GENERATED, 0) {
-        for way in [Way::Mir, Way::Code] {
-            let compiled = way.save(&sample.name, &sample.program, tested);
-            eprintln!("compiled {}", compiled.len());
-        }
+fn define(group: &mut Group, first: u64) {
+    let is_generic = first == GENERIC;
+    for method in [FROM_ARRAY, SPLAT, EQUAL, BITMASK] {
+        let mut w = Writer::new(is_generic as u32);
+        let own = types(&mut w, is_generic);
+        let simd = Ty::Term(own.simd);
+        let (ty, value) = if method == FROM_ARRAY {
+            let elements = w.parameter(own.array);
+            (simd, w.vector(simd, VectorOp::FromArray(elements)))
+        } else if method == SPLAT {
+            let byte = Rvalue::Operand(w.parameter(BYTE));
+            (simd, w.vector(simd, VectorOp::EachLane(byte)))
+        } else if method == EQUAL {
+            let (a, b) = (w.parameter(simd), w.parameter(simd));
+            let test = Rvalue::Binary(Eq, BYTE, a, b);
+            let ones = [w.vector(simd, VectorOp::AllOnesIf(test))];
+            let mask = Rvalue::Construct(own.mask, 0, List::new(&ones));
+            (own.mask, w.compute(own.mask, mask))
+        } else {
+            let mask = w.parameter(own.mask);
+            let ones = w.compute(simd, Rvalue::Extract(mask, 0, 0));
+            (WORD, w.bitmask(ones))
+        };
+        group
+            .helpers
+            .push((helper_id(first + method), w.finish(ty, value)));
     }
+}
+
+fn probe(group: &mut Group, name: &str, first: u64) {
+    let mut s = Subject::new();
+    let own = types(&mut s.w, false);
+    let mut counts = Vec::new();
+    if first == GENERIC {
+        counts.push(GenericArg::Known(s.w.term(Term::Const(16))));
+    }
+
+    let simd = Ty::Term(own.simd);
+    let (elements, byte) = (s.w.load(s.data, 5, own.array), s.w.truncated(BYTE, s.word));
+    let id = helper_id(first + FROM_ARRAY);
+    let bytes = s.w.call_generic(simd, id, &counts, &[elements]);
+    let id = helper_id(first + SPLAT);
+    let wanted = s.w.call_generic(simd, id, &counts, &[byte]);
+    let id = helper_id(first + EQUAL);
+    let mask = s.w.call_generic(own.mask, id, &counts, &[bytes, wanted]);
+    let id = helper_id(first + BITMASK);
+    let bits = s.w.call_generic(WORD, id, &counts, &[mask]);
+    group.add(name, s, bits);
+}
+
+fn around(w: &mut Writer, id: u64) -> (Ty, Ty) {
+    let simd = w.term(Term::FixedSimd(BYTE, 16));
+    (Ty::Term(simd), w.named(ItemId::from_bits(id), &[simd]))
+}
+
+fn pass(group: &mut Group, helper: u64, id: u64) {
+    let mut w = Writer::new(0);
+    let (_, outer) = around(&mut w, id);
+    let value = w.parameter(outer);
+    group
+        .helpers
+        .push((helper_id(helper), w.finish(outer, value)));
+}
+
+fn tagged(group: &mut Group) {
+    let mut s = Subject::new();
+    let (simd, outer) = around(&mut s.w, TAGGED);
+    let fields = [
+        s.w.truncated(BYTE, s.word),
+        s.w.load_lanes(s.data, 9, BYTE, 16),
+    ];
+    let made =
+        s.w.compute(outer, Rvalue::Construct(outer, 0, List::new(&fields)));
+    let back = s.w.call(outer, helper_id(PASS_TAGGED), &[made]);
+    let byte = s.w.compute(BYTE, Rvalue::Extract(back, 0, 0));
+    let bytes = s.w.compute(simd, Rvalue::Extract(back, 0, 1));
+    let changed = s.w.lanes(BitXor, BYTE, 16, bytes, byte);
+    s.w.store_lanes(s.data, 96, BYTE, 16, changed);
+    let bits = s.w.bitmask(changed);
+    group.add("tagged", s, bits);
+}
+
+fn maybe(group: &mut Group) {
+    let mut s = Subject::new();
+    let (simd, outer) = around(&mut s.w, MAYBE);
+    let none: [Operand; 0] = [];
+    let empty =
+        s.w.compute(outer, Rvalue::Construct(outer, 0, List::new(&none)));
+    let chosen = s.w.variable(outer, empty);
+
+    let bit = s.w.binary(BitAnd, WORD, s.word, Constant(WORD, 1));
+    let is_even = s.w.test(Eq, WORD, bit, Constant(WORD, 0));
+    s.w.open();
+    let fields = [s.w.load_lanes(s.data, 9, BYTE, 16)];
+    let full =
+        s.w.compute(outer, Rvalue::Construct(outer, 1, List::new(&fields)));
+    s.w.assign(chosen, full);
+    s.w.close_if(is_even);
+
+    let back = s.w.call(outer, helper_id(PASS_MAYBE), &[Copy(chosen)]);
+    let result = s.w.variable(WORD, Constant(WORD, 1 << 40));
+    let variant = s.w.compute(VARIANT, Rvalue::VariantOf(back));
+    let is_full = s.w.test(Eq, VARIANT, variant, Constant(VARIANT, 1));
+    s.w.open();
+    let bytes = s.w.compute(simd, Rvalue::Extract(back, 1, 0));
+    let bits = s.w.bitmask(bytes);
+    s.w.assign(result, bits);
+    s.w.close_if(is_full);
+    group.add("maybe", s, Copy(result));
 }

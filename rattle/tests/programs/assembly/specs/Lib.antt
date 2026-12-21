@@ -1,20 +1,33 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-pub mod AddScaled
-pub from AddScaled use body as in_avx2
+//! A kernel in AVX2, which the executable runs in place of its reference.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
-from native.List use get_or, length
-from std.List use List
-from std.Path use ◌≡◌
+#[total]
+asm fn add_scaled(to: &mut [u32], from: &[u32], scale: u32)
+    requires { length to.old ≡ length from.now }
+    ensures { specs.IsScaledSum to.old from.now scale to.new }
+    for "x86-64-v3" { specs.in_avx2 }
+{
+    let len = to.len();
+    let mut index = 0;
+    while index < len {
+        to[index] = to[index].wrapping_add(scale.wrapping_mul(from[index]));
+        index += 1;
+    }
+}
 
-abbrev pub at : List ℕ → (index : ℕ) → ℕ
-at all i = get_or all i 0
+/// Eight elements go through a vector, and three through the loop after it.
+#[total]
+fn sums() -> [u32; 11]
+    ensures { specs.at result 10 ≡ 25 }
+{
+    let mut to = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    add_scaled(&mut to, &[5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5], 3);
+    to
+}
 
-abbrev pub scaled_sum : (to from : List ℕ) (scale index : ℕ) → ℕ
-scaled_sum to from scale i = (at to i + scale * at from i) % 2 ^ 32
-
-abbrev pub IsScaledSum : (to from : List ℕ) (scale : ℕ) (sum : List ℕ) → Type 0
-IsScaledSum to from scale sum =
-    (i : ℕ) → i < length to → at sum i ≡ scaled_sum to from scale i
+#[unconfined]
+fn main() {
+    println!("{:?}", sums());
+}

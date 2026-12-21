@@ -1,136 +1,171 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- One merge of two stores keeps the function: a walk, a fused store, a swept line and a dropped
--- Nop.
-from Prim.Native.Nat use ℕ, ◌+◌
+-- The result of merge_rows: the rows that it found and what it wrote make one merge.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bits_theory.specs.Lemmas.Loops use either
+from Rattle.ids.types use Class
+from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
-from Rattle.mid.specs.Graph use Code, End, Graph, Line, plain
-from Rattle.mid.types use Addr, Inst, Operand
-from Rattle.pipeline_theory.specs.Keeps use Keeps
-from Rattle.pipeline_theory.specs.Lemmas.Stages use Keeps-then, Reshaped-step, merged_Keeps
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreGraphs use
-    Fused-at, Reshaped-at, Swept-at, with_code
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreWalk use Near, stored, upper, walked_lines
-from Rattle.simplify_theory.specs.Fused use FusedLines
-from Rattle.simplify_theory.specs.Reshaped use Unrolls
-from Rattle.simplify_theory.specs.Swept use Fate, Needed, SweptCode, goes, stays
-from Rattle.simplify_theory.specs.Uses use All, Each, done, end_inputs, line_inputs, more
-from Rattle.walk_theory.specs.Defined use
-    Comes, Raised, Restored, comes, ends, restores, stays as stay, tree_for
-from Rattle.walk_theory.specs.Lemmas.Lines use plus_nil
-from Rattle.walk_theory.specs.Walked use Walked, ◌∈◌
-from native.Decide use ℕ_discrete
-from std.Bool use Bool, false
-from std.List use List, [], ◌++◌, ◌∷◌
-use std.List.Memᴰ
-from std.Option use Option, some
-from std.Path use refl, ◌≡◌
+from Rattle.mid.specs.Grown use fresh_row
+from Rattle.mid.specs.Shape use Below, Word, addr_regs, operand_regs
+from Rattle.mid.specs.TheConstants use REGS
+from Rattle.mid.types use Addr, Func, Inst, Operand
+from Rattle.simplify.specs.Bounds.Marks use row_at, with_row
+from Rattle.simplify.specs.Kept use Good
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreCases use Frame-fresh, row_last, row_other
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreGood use
+    Below-left, Below-right, Good-nop, Good-shift, Traced-fit
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreTables use row_of
+from Rattle.simplify.specs.Lemmas.StoreMerging.StoreWalk use upper
+from Rattle.simplify.specs.Merging use
+    OneMerge, Pair, QuietBetween, ShiftedIn, Traced, Writers, merged, twice_of, writer_of
+from Rattle.simplify.types use
+    cleanup-stores-Tables as Tables, link-Link as Link, ssa-roles-Roles as Roles
+from Rattle.simplify_theory.specs.Lemmas.Sweeping use Frame-same
+from Rattle.simplify_theory.specs.Uses use output
+from RattleIntegers.Integer use ◌+ℤ◌
+from RattleLemmas.Widths use FitsSigned, bits, bytes, to_ℤ, w32, w64
+from native.List use length
+from std.Bool use true, true≢false
+from std.List use ◌++◌
+from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
+from std.Option use none-ne-some, some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub All-right : {A : Type 0} (P : A → Type 0) (xs ys : List A) → All P (xs ++ ys) → All P ys
-All-right P [] ys h = h
-All-right P (x ∷ xs) ys h = All-right P xs ys h.1
+pub record Found (f : Func) (t : Tables) (last row : ℕ) (w : Width) (ad ad₂ : Addr)
+    (s s₂ word : Operand) (shift : ℕ) : Type 0 where
+  pub good : Good f
+  pub writers : Writers f t
+  pub apart : last < row
+  pub near : row < f.ninsts
+  pub quiet : QuietBetween f last row
+  pub low : row_at f last ≡ Inst.Store w ad s
+  pub high : row_at f row ≡ Inst.Store w ad₂ s₂
+  pub narrow : ¬ (w ≡ Width.W64)
+  pub room : f.nregs < REGS
+  pub same_base : ad₂.base ≡ ad.base
+  pub same_index : ad₂.index ≡ ad.index
+  pub next : ad₂.disp ≡ ad.disp +ℤ to_ℤ w64 (bytes (width w))
+  pub low_part : Traced f t (bits (width w)) s 0 word shift
+  pub high_part : Traced f t (bits (width w)) s₂ 0 word (shift + bits (width w))
+  pub fit : shift + bits (width w) + bits (width w) ≤ 64
 
-pub all_left : {A : Type 0} (P : A → Type 0) (xs ys : List A) → All P (xs ++ ys) → All P xs
-all_left P [] ys h = tt
-all_left P (x ∷ xs) ys h = (h.0, all_left P xs ys h.1)
+mod _ (roles : Roles) (f f₁ g : Func) (t t₁ : Tables) (last row : ℕ) (w : Width) (ad ad₂ : Addr)
+    (s s₂ word : Operand) (shift : ℕ) (src : Operand)
+    (F : Found f t last row w ad ad₂ s s₂ word shift) where
+  near_last : last < f.ninsts
+  near_last = omega (F.apart, F.near)
 
-pub All-cat :
-    {A : Type 0} (P : A → Type 0) (xs ys : List A) → All P xs → All P ys → All P (xs ++ ys)
-All-cat P [] ys h k = k
-All-cat P (x ∷ xs) ys h k = (h.0, All-cat P xs ys h.1 k)
+  long : row < length f.insts
+  long = omega (F.near, F.good.0.ninsts, F.good.0.insts)
 
-mod _ (needed : ℕ → Bool) where
-  abbrev pub Clean : Line → Type 0
-  Clean y = Needed needed (line_inputs y)
+  b_all : Below f.nregs (addr_regs ad ++ operand_regs s)
+  b_all = (rw F.low at (F.good.1.rows last near_last)).1
 
-  pub fates : (ls : List Line) → All Clean ls → Each (Fate needed) ls ls
-  fates [] h = done
-  fates (x ∷ xs) h = more (stays x h.0) (fates xs h.1)
+  b_addr : Below f.nregs (addr_regs ad)
+  b_addr = Below-left f.nregs (addr_regs ad) (operand_regs s) b_all
 
-  fates_after : (ls ys zs : List Line)
-      → All Clean ls
-      → Each (Fate needed) ys zs
-      → Each (Fate needed) (ls ++ ys) (ls ++ zs)
-  fates_after [] ys zs h r = r
-  fates_after (x ∷ xs) ys zs h r = more (stays x h.0) (fates_after xs ys zs h.1 r)
+  b_s : Below f.nregs (operand_regs s)
+  b_s = Below-right f.nregs (addr_regs ad) (operand_regs s) b_all
 
-mod _ (G H : Graph) (j : ℕ → Option (ℕ × ℕ)) (O : List ℕ) (P : ℕ → Option ℕ) (β d : ℕ)
-    (pre mid post : List Line) (e : End) (w w' : Width) (ad ad₂ : Addr) (s s₂ S : Operand)
-    (xs : List Line) (lf : Line) (n : ℕ) where
-  abbrev t' : Operand
-  t' = Operand.Reg (record { id = d })
+  words_last : Word s × FitsSigned w32 ad.disp
+  words_last = rw F.low at (F.good.1.words.insts last near_last)
 
-  abbrev U : Inst
-  U = upper d S n
+  words_row : Word s₂ × FitsSigned w32 ad₂.disp
+  words_row = rw F.high at (F.good.1.words.insts row F.near)
 
-  abbrev source : List Line
-  source = pre ++ (stored w ad s ∷ (mid ++ (stored w ad₂ s₂ ∷ post)))
+  on_word : Below f.nregs (operand_regs word) × Word word
+  on_word = Traced-fit f t (bits (width w)) F.good F.writers F.low_part b_s words_last.0
 
-  abbrev walked : List Line
-  walked = walked_lines pre xs mid post w ad ad₂ S d n
+  pair : Pair f t last row w ad ad₂ s s₂ word shift
+  pair = record {
+    low = F.low;
+    high = F.high;
+    apart = F.apart;
+    quiet = F.quiet;
+    narrow = F.narrow;
+    same_base = F.same_base;
+    same_index = F.same_index;
+    next = F.next;
+    small = omega words_last.1.fits;
+    small₂ = omega words_row.1.fits;
+    low_part = F.low_part;
+    high_part = F.high_part;
+    fit = F.fit;
+  }
 
-  abbrev fused_l : List Line
-  fused_l = pre ++ (xs ++ (plain U ∷ (mid ++ (stored w' ad S ∷ post))))
+  -- a row of the table is neither of the stores
+  kept_writer : (g' : Func)
+      → ((i : ℕ) → ¬ (i ≡ last) → ¬ (i ≡ row) → row_at g' i ≡ row_at f i)
+      → g'.ninsts ≡ f.ninsts
+      → (r y : ℕ) → r < f.nregs
+      → writer_of t r ≡ Link.Row y
+      → (y < g'.ninsts) × (output (row_at g' y) ≡ some r)
+  kept_writer g' same rows r y near e =
+      let (low, out) = F.writers r y near e in
+      let not_last : ¬ (y ≡ last) = λ z. none-ne-some r (rw (z, F.low) at out) in
+      let not_row : ¬ (y ≡ row) = λ z. none-ne-some r (rw (z, F.high) at out) in
+      (rw rows low, rw (same y not_last not_row) out)
 
-  abbrev swept_l : List Line
-  swept_l = pre ++ (xs ++ (plain Inst.Nop ∷ (mid ++ (stored w' ad S ∷ post))))
+  abbrev g₀ : Func
+  g₀ = merged f last row w ad word Inst.Nop
 
-  abbrev final : List Line
-  final = pre ++ (lf ∷ (mid ++ (stored w' ad S ∷ post)))
+  abbrev st₀ : Inst
+  st₀ = Inst.Store (twice_of w) ad word
 
-  abbrev G₁ : Graph
-  G₁ = with_code H β (walked, e)
+  no_shift : shift ≡ 0 → OneMerge f g₀ t t last row true
+  no_shift z₀ = (λ z. absurd (true≢false z),
+      λ z. (last, w, ad, ad₂, s, s₂, word, shift, omega, pair, inl (z₀, refl),
+        Good-nop roles f last row (twice_of w) ad word F.good near_last F.near b_addr on_word.0
+          on_word.1 words_last.1,
+        kept_writer g₀ (row_other f f (Frame-same f) refl last row Inst.Nop st₀ F.apart long) refl,
+        λ x at near e. inl (near, e)))
 
-  abbrev G₂ : Graph
-  G₂ = with_code H β (fused_l, e)
+  abbrev dst : Operand
+  dst = Operand.Reg (record { id = f.nregs })
 
-  abbrev G₃ : Graph
-  G₃ = with_code H β (swept_l, e)
+  abbrev g₁ : Func
+  g₁ = merged (fresh_row f Class.Int) last row w ad dst (upper f.nregs word shift)
 
-  abbrev Rz : List Line → List Line → Type 0
-  Rz xs₀ ls₀ = Raised G G₁ j O P (tree_for G G₁ j O P) β (walked, e) xs₀ ls₀
+  abbrev st₁ : Inst
+  st₁ = Inst.Store (twice_of w) ad dst
 
-  stay_all : (ls : List Line) → Rz ls ls
-  stay_all ls = let st : Rz (ls ++ []) (ls ++ []) = stay ls ends in rw (plus_nil ls) at st
+  with_shift :
+      ¬ (shift ≡ 0)
+      → writer_of t₁ f.nregs ≡ Link.Row last
+      → ((x : ℕ) → ¬ (x ≡ f.nregs) → writer_of t₁ x ≡ writer_of t x)
+      → shift < 2 ^ 64
+      → OneMerge f g₁ t t₁ last row true
+  with_shift z₀ at_new others small = (λ z. absurd (true≢false z),
+      λ z. (last, w, ad, ad₂, s, s₂, word, shift, omega, pair, inr (z₀, refl),
+        Good-shift roles f last row shift (twice_of w) ad word F.good near_last F.near F.room b_addr
+          on_word.0 on_word.1 small words_last.1,
+        λ r y near e.
+          either ((y < g₁.ninsts) × (output (row_at g₁ y) ≡ some r)) r f.nregs
+            (λ l.
+              kept_writer g₁
+                (row_other f (fresh_row f Class.Int) (Frame-fresh f Class.Int) refl last row
+                  (upper f.nregs word shift) st₁ F.apart long)
+                refl r y l (sym (others r omega) ∙ e))
+            λ l.
+              let same : r ≡ f.nregs = omega in
+              let is_y : last ≡ y = row_of (sym at_new ∙ rw same at e) in
+              rw (same, ← is_y) (near_last,
+                  rw
+                    (row_last f (fresh_row f Class.Int) (Frame-fresh f Class.Int) refl last row
+                      (upper f.nregs word shift) st₁ F.apart long)
+                    refl),
+        λ x at near e.
+          either (((x < f.nregs) × (writer_of t x ≡ Link.Row at)) ⊎ (at ≡ last)) x f.nregs
+            (λ l. inl (l, sym (others x omega) ∙ e))
+            λ l. let same : x ≡ f.nregs = omega in inr (sym (row_of (sym at_new ∙ rw same at e)))))
 
-  -- the lines of the block walk to the block with both stores
-  pub raised_at :
-      ((ys ls : List Line) → Rz ys ls → Rz ys (xs ++ ls))
-      → Restored G G₁ j O P
-          (tree_for G G₁ j O P)
-          β
-          (walked, e)
-          w ad s S
-          (plain U ∷ (mid ++ (stored w ad₂ t' ∷ post)))
-      → Restored G G₁ j O P (tree_for G G₁ j O P) β (walked, e) w ad₂ s₂ t' post
-      → Comes G G₁ j O P (tree_for G G₁ j O P) β (walked, e) U d
-      → Rz source walked
-  raised_at head g₁ g₂ cu = stay pre (
-      head _ _
-        (restores w ad s S g₁ (comes U d cu (stay mid (restores w ad₂ s₂ t' g₂ (stay_all post))))))
-
-  -- the swept line is a Nop, which the last graph drops if a shift took the row of the first store
-  pub swept_lines : (needed : ℕ → Bool)
-      → needed d ≡ false
-      → All (Clean needed) pre
-      → All (Clean needed) xs
-      → All (Clean needed) (mid ++ (stored w' ad S ∷ post))
-      → Each (Fate needed) fused_l swept_l
-  swept_lines needed off a₁ a₂ a₃ =
-      fates_after needed pre _ _ a₁
-        (fates_after needed xs _ _ a₂ (more (goes U d refl off) (fates needed _ a₃)))
-
-  pub Keeps-merge : (N : Near H j O P β d final walked e)
-      → Walked G G₁
-      → FusedLines walked fused_l
-      → (needed : ℕ → Bool) → Each (Fate needed) fused_l swept_l
-      → Needed needed (end_inputs e)
-      → ((x : Code) → x ∈ H.blocks → SweptCode needed x x)
-      → Unrolls G₃ H (λ l. some l) e swept_l e final
-      → Keeps G H
-  Keeps-merge N walks joined needed fate end rest unroll =
-      Keeps-then G G₃ H
-        (merged_Keeps G G₁ G₂ G₃ walks (Fused-at H β (walked, e) (fused_l, e) N.near (joined, refl))
-          (Swept-at H β (fused_l, e) (swept_l, e) needed N.near (fate, refl, end) rest))
-        (Reshaped-step G₃ H (Reshaped-at H β (swept_l, e) (final, e) N.at N.near refl unroll))
+  -- what merge_rows wrote
+  pub one_merge :
+      ShiftedIn f f₁ t t₁ last word shift src
+      → g ≡ with_row f₁ row (Inst.Store (twice_of w) ad src)
+      → OneMerge f g t t₁ last row true
+  one_merge sh e =
+      ⊎_elim (λ u. let (z₀, e₁, e₂, e₃) = u in rw (e, e₁, e₂, e₃) (no_shift z₀))
+        (λ u. let (z₀, e₁, e₂, e₃, e₄) = u in rw (e, e₁, e₂) (with_shift z₀ e₃ e₄ (omega F.fit))) sh

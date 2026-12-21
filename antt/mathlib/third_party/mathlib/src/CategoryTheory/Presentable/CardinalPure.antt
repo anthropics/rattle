@@ -1,639 +1,729 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pure subobjects
+-- # Presentation of a colimit of objects equipped with a presentation
 --
--- In this file, we define the notion of `κ`-pure morphisms (`IsCardinalPure`)
--- in a category `C`, where `κ` is a regular cardinal. This class contains
--- split monomorphisms and is stable under `κ`-filtered colimits.
--- When `C` is a `κ`-accessible category, we show that `κ`-pure
--- morphisms are monomorphisms, and that a `κ`-accessible functor
--- `F : 𝒞 ⥤ 𝒟` preserves `κ`-pure morphisms.
--- We show that in a locally `κ`-presentable category, `κ`-pure morphisms
--- are `κ`-filtered colimits of split monomorphisms.
---
--- ## References
--- * [Adámek, J. and Rosický, J., *Locally presentable and accessible
---   categories*][Adamek_Rosicky_1994]
+-- ## Main definition:
+-- - `ColimitPresentation.bind`: Given a colimit presentation of `X` and
+--   colimit presentations of the components, this is the colimit presentation over the sigma type.
 
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Mono
-from mathlib.CategoryTheory.CommSq use CommSq
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrowᶜ
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow, CostructuredArrow-category, CostructuredArrowᶜ
-from mathlib.CategoryTheory.Comma.StructuredArrow.Small use CostructuredArrow-essentially_small
-from mathlib.CategoryTheory.EpiMono use IsSplitMono, IsSplitMono-encodes, IsSplitMono-of_iso
-use mathlib.CategoryTheory.EpiMono.IsSplitMono
-from mathlib.CategoryTheory.EssentiallySmall use
-    EssentiallySmall, LocallySmall, essentially_small_of_small_of_locally_small,
-    locally_small_of_univ_le
-from mathlib.CategoryTheory.Filtered.Basic use IsFiltered
-use mathlib.CategoryTheory.Functor.Category.NatTrans
+from mathlib.CategoryTheory.EssentiallySmall use LocallySmall, Quiver-Hom-small
+use mathlib.CategoryTheory.EssentiallySmall.LocallySmall
+from mathlib.CategoryTheory.Filtered.Basic use IsFiltered, IsFiltered-to_is_filtered_or_empty
+use mathlib.CategoryTheory.Filtered.Basic.IsFiltered
+use mathlib.CategoryTheory.Filtered.Basic.IsFilteredOrEmpty
 use mathlib.CategoryTheory.Limits.Cones.Cocone
-from mathlib.CategoryTheory.Limits.Connected use const_cocone, is_colimit_const_cocone
-from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use combine_cocones, combined_is_colimit
-use mathlib.CategoryTheory.Limits.HasLimits.ColimitCocone
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.Presentation.ColimitPresentation
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPushouts
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
-    WidePushoutShape-category, WidePushoutShape-coded
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-from mathlib.CategoryTheory.ObjectProperty.Small use
-    ObjectProperty-FullSubcategory-essentially_small
-from mathlib.CategoryTheory.Presentable.Basic use
-    Functor-IsCardinalAccessible-encodes, IsCardinalPresentable, is_cardinal_presentable,
-    is_cardinal_presentable_full_subcategory
-use mathlib.CategoryTheory.Presentable.Basic.IsCardinalPresentable
-from mathlib.CategoryTheory.Presentable.CardinalFilteredPresentation use
-    HasCardinalFilteredGenerator-to_locally_small, essentially_small_is_cardinal_presentable
-from mathlib.CategoryTheory.Presentable.Comma use
-    Arrow-is_cardinal_accessible_category, Arrow-is_cardinal_accessible_left_func,
-    Arrow-is_cardinal_accessible_right_func
-from mathlib.CategoryTheory.Presentable.Dense use
-    IsCardinalAccessibleCategory-is_cardinal_filtered_costructured_arrow,
-    IsCardinalAccessibleCategory-is_dense_full_subcategory
-use mathlib.CategoryTheory.Presentable.Dense.IsCardinalFilteredGenerator
-from mathlib.CategoryTheory.Presentable.IsCardinalFiltered use
-    IsCardinalFiltered, IsCardinalFiltered-encodes, IsCardinalFilteredᵖ
-from mathlib.CategoryTheory.Presentable.LocallyPresentable use
-    IsCardinalAccessibleCategory, IsCardinalAccessibleCategory-to_has_cardinal_filtered_generator
-use mathlib.Core.Classical.Classical
-from mathlib.Instances.Parts.Category use basics, categories, complete_lattices
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
+from mathlib.CategoryTheory.Limits.Presentation use ColimitPresentation
+use mathlib.CategoryTheory.NatTrans.NatTrans
+from mathlib.CategoryTheory.Presentable.Finite use IsFinitelyPresentable
+use mathlib.CategoryTheory.Presentable.Finite.IsFinitelyPresentable
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+from mathlib.Core.Core use Sigma
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Category use basics, categories
+from mathlib.Logic.Small.Basic use small_prod
+use mathlib.Logic.Small.Basic.Small
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, U, ap, by_prf, dec, enc, fun_ext, in_all, in_all₃, in_all₄, in_eq, in_ex,
-    in_exists, in_refl, nonempty_elim, obtain, obtain₂, obtain₃, out_eq, refl, sym, Ω, ⇑, ⇓, ∃, ∃ᵖ,
-    ∃₃, ∥∥₁_map, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟪◌⟫
-from mathlib.Prelude.Basic use ChainCompletePartialOrder-to_partial_order, Fact, ⊤
+    Coded, Nonempty, Unwrap, Wrap, ap, back, by_fields, dec, enc, in_all₃, in_eq, in_refl, law,
+    nonempty_elim, obtain, obtain₂, refl, subst, sym, ⇑, ⇓, ∃₂, ∃₃, ◌↔◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌,
+    ⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Cocone, ColimitCocone, FullSubcategoryᶜ,
-    HasColimit-encodes, IsColimit, Mono, Mono-encodes, NatTrans, SmallCategory, cancel_Mono,
-    get_colimit_cocone, has_colimit_of_has_colimits_of_shape, is_colimit_of_preserves, types, 𝟭,
-    ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
-from mathlib.SetTheory.Cardinal.Defs use Cardinal
-use mathlib.SetTheory.Cardinal.Regular.Cardinal
-
-mod Arrow where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Arrow use
-      hom, left_func, left_to_right, mk, right, right_func, w_mk_right
-  pub from mathlib.CategoryTheory.Presentable.Comma.Arrow use
-      is_cardinal_presentable_left, is_cardinal_presentable_right
-
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.Arrow.Arrow.Hom use left, right
-
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.EpiMono.CategoryTheory use retraction
-  pub from mathlib.CategoryTheory.IsConnected.CategoryTheory use IsConnected
-
-mod CostructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use proj
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Small.CostructuredArrow use
-      essentially_small
-
+    Category, CategoryStruct-comp, CategoryStruct-id, Cocone, SmallCategory, ⌜◌⌝ₛ, ◌$₁◌, ◌≫◌,
+    ◌≫⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use flip, right_unitor
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id, mk
   pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Dense.Functor use dense_at
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone-ι-app
-  pub from mathlib.CategoryTheory.Presentable.Basic.Functor use
-      IsCardinalAccessible, PreservesColimitsOfShape-of_IsCardinalAccessible,
-      PreservesColimitsOfShape-of_IsCardinalAccessible_of_EssentiallySmall
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_left
-
-  pub mod LeftExtension where
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor.LeftExtension use mk
-    pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.LeftExtension use
-        cocone_at
-    unfoldable pub from mathlib.CategoryTheory.Functor.KanExtension.Pointwise.Functor.LeftExtension use
-        IsPointwiseLeftKanExtensionAt
-
-mod IsFiltered where
-  pub from mathlib.CategoryTheory.Filtered.Basic.IsFiltered use left_to_max, max, right_to_max
-  pub from mathlib.CategoryTheory.Filtered.Connected.IsFiltered use is_connected
-  pub from mathlib.CategoryTheory.Presentable.IsCardinalFiltered.IsFiltered use
-      of_IsCardinalFiltered
-
-mod IsPushout where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPushout use
-      app, is_colimit_of_is_colimit_of_is_pushout, of_id-snd
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout use
-      desc, inl-desc, inr-desc, of_HasPushout
-
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.EpiMono.MorphismProperty use split_monomorphisms
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      RespectsIso, monomorphisms
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      HasOfPostcompProperty, IsMultiplicative
-  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      IsStableUnderColimitsOfShape, colimits_of_shape, colimits_of_shape-mk'
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      functor_category
-
-  pub mod ContainsIdentities where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.ContainsIdentities use
-        mk
-
-  pub mod HasOfPostcompProperty where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.HasOfPostcompProperty use
-        mk
-
-  pub mod IsMultiplicative where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
-        mk
-
-  pub mod IsStableUnderComposition where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsStableUnderComposition use
-        mk
-
-  pub mod Respects where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Respects use mk
-
-  pub mod RespectsLeft where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsLeft use mk
-
-  pub mod RespectsRight where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.RespectsRight use mk
-
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
-      colimits_of_shape
+pub mod ColimitPresentation where
+  -- The type underlying the category used in the construction of the composition of colimit
+  -- presentations. This is simply `Sigma λ j. I j` but with a different category structure.
+  unfoldable pub Total {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} {I : J → Type ℓ₄}
+      ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : Category {ℓ₃, ℓ₅} J⦄ ⦃ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)⦄
+      {D : 𝒥 ⥤ 𝒞} (P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j))
+      → Type (ℓ₃ ⊔ ℓ₄)
+  Total {I} P = Sigma I
 
-  pub mod ColimitOfShape where
-    pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.ColimitOfShape use
-        prop_diag-obj
+  pub mod Total where
+    mod _ {ℓ₁} {C : Type ℓ₁} ⦃cC : Coded C⦄ where
+      instance unfoldable abbrev pub coded {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+          {𝒞 : Category {ℓ₁, ℓ₂} C} {J : Type ℓ₃} ⦃cJ : Coded J⦄ {I : J → Type ℓ₄}
+          ⦃cI : (a : J) → Coded (I a)⦄ {𝒥 : Category {ℓ₃, ℓ₅} J}
+          {ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)} {D : 𝒥 ⥤ 𝒞}
+          {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)}
+          → Coded (Total ⦃𝒞 = 𝒞⦄ ⦃𝒥 = 𝒥⦄ ⦃ℐ = ℐ⦄ {D = D} P)
+      unfolding Total
+      coded = Sigma.coded
 
-  pub mod FullSubcategory where
-    pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.FullSubcategory use
-        essentially_small
+      unfoldable abbrev pub wrap {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+          {𝒞 : Category {ℓ₁, ℓ₂} C} {J : Type ℓ₃} {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄
+          {𝒥 : Category {ℓ₃, ℓ₅} J} {ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)} {D : 𝒥 ⥤ 𝒞}
+          {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)} (x : Sigma I)
+          → Total ⦃𝒞 = 𝒞⦄ ⦃𝒥 = 𝒥⦄ ⦃ℐ = ℐ⦄ {D = D} P
+      unfolding Total
+      wrap x = x
 
-  pub mod IsCardinalFilteredGenerator where
-    pub from mathlib.CategoryTheory.Presentable.CardinalFilteredPresentation.ObjectProperty.IsCardinalFilteredGenerator use
-        exists_colimits_of_shape
+      -- Constructor for `Total`.
+      abbrev pub mk {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+          ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄
+          ⦃𝒥 : Category {ℓ₃, ℓ₅} J⦄ ⦃ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)⦄ {D : 𝒥 ⥤ 𝒞}
+          (P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)) (i : J) (k : I i)
+          → Total {D = D} P
+      mk P i k = wrap (Sigma.mk i k)
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+      unfoldable abbrev pub unwrap {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+          {𝒞 : Category {ℓ₁, ℓ₂} C} {J : Type ℓ₃} {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄
+          {𝒥 : Category {ℓ₃, ℓ₅} J} {ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)} {D : 𝒥 ⥤ 𝒞}
+          {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)}
+          (x : Total ⦃𝒞 = 𝒞⦄ ⦃𝒥 = 𝒥⦄ ⦃ℐ = ℐ⦄ {D = D} P)
+          → Sigma I
+      unfolding Total
+      unwrap x = x
 
--- Given a regular cardinal `κ`, we say that a morphism `f : X ⟶ Y`
--- is `κ`-pure if for any commutative square:
--- ```
---       t
---  X' -----> Y'
---  |         |
--- l|         |r
---  v         v
---  X  -----> Y
---       f
--- ```
--- where `X'` and `Y'` are `κ`-presentable, there exists a morphism
--- `ρ : Y' ⟶ X` such that `t ≫ ρ ≡ l`.
-pub record IsCardinalPure {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
-    (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-    : Type (ℓ₁ ⊔ ℓ₂ ⊔ (ℓ₃ + 1)) where
-  pub exists_of_comm_sq' : (X' Y' : C) (t : X' ⟶⟨ 𝒞 ⟩ Y') (l : X' ⟶⟨ 𝒞 ⟩ X) (r : Y' ⟶⟨ 𝒞 ⟩ Y)
-      → IsCardinalPresentable 𝒞 X' κ
-      → IsCardinalPresentable 𝒞 Y' κ
-      → CommSq t l r f
-      → El (∃ᵖ λ (ρ : Y' ⟶⟨ 𝒞 ⟩ X). t ≫ ρ ≡ᵖ l)
+    -- Morphisms in the `Total` category.
+    pub record Hom {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+        {J : Type ℓ₃} {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : Category {ℓ₃, ℓ₅} J⦄
+        ⦃ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)⦄ {D : 𝒥 ⥤ 𝒞}
+        {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)} (k l : Total ⦃𝒥 = 𝒥⦄ {D = D} P)
+        : Type (ℓ₂ ⊔ ℓ₅) where
+      -- The underlying morphism in the first component.
+      pub base : (unwrap k).fst ⟶⟨ 𝒥 ⟩ (unwrap l).fst
+      -- A morphism in `C`.
+      pub hom :
+          (P (unwrap k).fst).diag.obj (unwrap k).snd
+          ⟶⟨ 𝒞 ⟩ (P (unwrap l).fst).diag.obj (unwrap l).snd
+      pub w' :
+          (⇓ (P (unwrap k).fst).ι).app (unwrap k).snd ≫ D $₁ base
+          ≐ hom ≫ (⇓ (P (unwrap l).fst).ι).app (unwrap l).snd
 
-abbrev pub IsCardinalPureᵖ {ℓ₁ ℓ₂ ℓ₃} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (κ : Cardinal {ℓ₃})
-    ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-    → Ω
-IsCardinalPureᵖ κ f = ⟪ IsCardinalPure κ f ⟫
+    pub mod Hom where
+      mod _ {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} where
+        instance abbrev pub coded {ℓ₄ ℓ₅ ℓ₆} :
+            {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : Category {ℓ₃, ℓ₅} J⦄
+            ⦃ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)⦄ {D : 𝒥 ⥤ 𝒞}
+            {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)} {k l : Total {D = D} P}
+            → Coded (Hom k l)
+        coded =
+            by_fields (_ × (_ × _)) (λ s. (s.base, (s.hom, s.w')))
+              (λ t. record { base = t.0; hom = t.1.0; w' = t.1.1 }) λ _. Id.refl
 
-pub mod IsCardinalPure where
-  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
-    mod _ {ℓ₃} {κ : Cardinal {ℓ₃}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ {X Y : C}
-        {f : X ⟶⟨ 𝒞 ⟩ Y} where
-      instance abbrev pub encodes : Enc (IsCardinalPure κ f)
-      encodes = by_prf λ x _ _. x
+        mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃cJ : Coded J⦄ {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄
+            ⦃𝒥 : Category {ℓ₃, ℓ₅} J⦄ ⦃ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)⦄ where
+          mod _ {D : 𝒥 ⥤ 𝒞} {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)}
+              {k l : Total {D = D} P} where
+            pub w : (f : Hom k l)
+                → (⇓ (P (unwrap k).fst).ι).app (unwrap k).snd ≫ D $₁ f.base
+                  ≡ f.hom ≫ (⇓ (P (unwrap l).fst).ι).app (unwrap l).snd
+            w f = dec f.w'
 
-      instance pub mere : Mere (IsCardinalPure κ f)
-      mere = Root.mere λ x _ _. x
+            pub ext : {x y : Hom k l} (base : x.base ≡ y.base) (hom : x.hom ≡ y.hom) → x ≡ y
+            ext {x} base hom i = record {
+              base = base i;
+              hom = hom i;
+              w' = rw (back base i, back hom i) x.w';
+            }
 
-      pub mk :
-          (exists_of_comm_sq : (X' Y' : C) (t : X' ⟶⟨ 𝒞 ⟩ Y') (l : X' ⟶⟨ 𝒞 ⟩ X) (r : Y' ⟶⟨ 𝒞 ⟩ Y)
-            → IsCardinalPresentable 𝒞 X' κ
-            → IsCardinalPresentable 𝒞 Y' κ
-            → CommSq t l r f
-            → El (∃ᵖ λ (ρ : Y' ⟶⟨ 𝒞 ⟩ X). t ≫ ρ ≡ᵖ l))
-          → IsCardinalPure κ f
-      mk exists_of_comm_sq = record { exists_of_comm_sq' = exists_of_comm_sq }
+            pub ext_iff : {x y : Hom k l} → x ≡ y ↔ x.base ≡ y.base × x.hom ≡ y.hom
+            ext_iff = (λ h. rw (← h) (refl, refl), λ (left, right). ext left right)
 
-    pub exists_of_CommSq {ℓ₃} :
-        (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
-        ⦃i : IsCardinalPure κ f⦄ {X' Y' : C} {t : X' ⟶⟨ 𝒞 ⟩ Y'} {l : X' ⟶⟨ 𝒞 ⟩ X} {r : Y' ⟶⟨ 𝒞 ⟩ Y}
-        ⦃cpX'κ : IsCardinalPresentable 𝒞 X' κ⦄ ⦃cpY'κ : IsCardinalPresentable 𝒞 Y' κ⦄
-        (sq : CommSq t l r f)
-        → ∃ λ (ρ : Y' ⟶⟨ 𝒞 ⟩ X). t ≫ ρ ≡ l
-    exists_of_CommSq κ ⦃i⦄ {X'} {Y'} {t} {l} {r} ⦃cpX'κ⦄ ⦃cpY'κ⦄ sq =
-        dec (i.exists_of_comm_sq' X' Y' t l r cpX'κ cpY'κ sq)
+            pub w_assoc : (f : Hom k l) {Z : C} (h : D.obj (unwrap l).fst ⟶⟨ 𝒞 ⟩ Z)
+                → (⇓ (P (unwrap k).fst).ι).app (unwrap k).snd ≫ D $₁ f.base ≫ h
+                  ≡ f.hom ≫ (⇓ (P (unwrap l).fst).ι).app (unwrap l).snd ≫ h
+            w_assoc f h =
+                sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (dec f.w') h ∙ Category.assoc _ _ h
 
-  pub intro {ℓ₁ ℓ₂ ℓ₃} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {κ : Cardinal {ℓ₃}}
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y}
-      (exists_of_comm_sq : (X' Y' : C) (t : X' ⟶⟨ 𝒞 ⟩ Y') (l : X' ⟶⟨ 𝒞 ⟩ X) (r : Y' ⟶⟨ 𝒞 ⟩ Y)
-        → IsCardinalPresentable 𝒞 X' κ
-        → IsCardinalPresentable 𝒞 Y' κ
-        → CommSq t l r f
-        → ∃ λ (ρ : Y' ⟶⟨ 𝒞 ⟩ X). t ≫ ρ ≡ l)
-      → IsCardinalPure κ f
-  intro exists_of_comm_sq = record {
-    exists_of_comm_sq' = λ X' Y' t l r h h₁ h₂. enc (exists_of_comm_sq X' Y' t l r h h₁ h₂);
-  }
+          -- Composition of morphisms in the `Total` category.
+          unfoldable pub comp :
+              {D : 𝒥 ⥤ 𝒞} {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)}
+              {k l m : Total {D = D} P} (f : Hom k l) (g : Hom l m)
+              → Hom k m
+          comp {D} f g = record {
+            base = f.base ≫ g.base;
+            hom = f.hom ≫ g.hom;
+            w' =
+                unfold Total in
+                rw (Functor.map-comp, Category.assoc, w_assoc f (D $₁ g.base), w g) in_refl;
+          }
 
-pub from IsCardinalPure use encodes as IsCardinalPure-encodes, mere as IsCardinalPure-mere
+        mod _ {ℓ₄ ℓ₅ ℓ₆} ⦃cJ : Coded J⦄ {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄
+            ⦃𝒥 : Category {ℓ₃, ℓ₅} J⦄ ⦃ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)⦄ {D : 𝒥 ⥤ 𝒞}
+            {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)} {k l m : Total {D = D} P}
+            (f : Hom k l) (g : Hom l m) where
+          pub comp-base : (comp f g).base ≡ f.base ≫ g.base
+          unfolding comp
+          comp-base = refl
 
--- `κ`-pure morphisms, as a property of morphisms in a category `C`.
-abbrev pub is_cardinal_pure {ℓ₁ ℓ₂ ℓ₃} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C) (κ : Cardinal {ℓ₃})
-    ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-    → MorphismProperty (𝒞 ˢᵗ)
-is_cardinal_pure 𝒞 κ x x' = IsCardinalPureᵖ ⦃𝒞 = 𝒞⦄ κ
+          pub comp-hom : (comp f g).hom ≡ f.hom ≫ g.hom
+          unfolding comp
+          comp-hom = refl
 
-mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
-  instance pub is_cardinal_pure_of_is_split_mono {ℓ₃} :
-      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-      ⦃smf : IsSplitMono f⦄
-      → IsCardinalPure κ f
-  is_cardinal_pure_of_is_split_mono κ f = IsCardinalPure.mk λ X' Y' t l r _ _ sq.
-      in_ex (r ≫ CategoryTheory.retraction f) (
-        in_eq (
-          CommSq.w_assoc sq (CategoryTheory.retraction f)
-          ∙ rw (IsSplitMono.id f, Category.comp-id) refl))
+    from Hom use coded as Hom-coded
 
-  instance pub is_cardinal_pure_comp {ℓ₃} :
-      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-      (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃cpκf : IsCardinalPure κ f⦄ ⦃cpκg : IsCardinalPure κ g⦄
-      → IsCardinalPure κ (f ≫ g)
-  is_cardinal_pure_comp κ f g = IsCardinalPure.mk λ X' Y' t l r hX hY sq.
-      obtain
-        (IsCardinalPure.exists_of_CommSq κ ⦃cpX'κ = hX⦄ ⦃cpY'κ = hY⦄
-          (CommSq.intro (CommSq.w sq ∙ sym (Category.assoc l f g))))
-        λ ρ hρ. enc (IsCardinalPure.exists_of_CommSq κ ⦃cpX'κ = hX⦄ ⦃cpY'κ = hY⦄ (CommSq.intro hρ))
+    instance abbrev pub category {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} ⦃cJ : Coded J⦄
+        {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : Category {ℓ₃, ℓ₅} J⦄
+        ⦃ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)⦄ {D : 𝒥 ⥤ 𝒞}
+        {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)}
+        → Category {ℓ₃ ⊔ ℓ₄, ℓ₂ ⊔ ℓ₅} (Total {D = D} P)
+    category ⦃𝒞⦄ ⦃𝒥⦄ ⦃ℐ⦄ {P} = record {
+      to_category_struct = record {
+        to_quiver = record { Hom = λ k l. ⟨ Hom k l ⟩ };
+        id = λ x. record {
+          out = record {
+            base = 𝟙⟨ 𝒥 ⟩ (unwrap x).fst;
+            hom = 𝟙⟨ 𝒞 ⟩ ((P (unwrap x).fst).diag.obj (unwrap x).snd);
+            w' = unfold law in in_eq (rw (Functor.map-id, Category.comp-id, Category.id-comp) refl);
+          };
+        };
+        comp = λ _ _ _ a a'. ⇑ (Hom.comp ⦃ℐ = ℐ⦄ (⇓ a) (⇓ a'));
+      };
+      id_comp' =
+          unfold CategoryStruct-comp CategoryStruct-id Hom.comp in
+          λ _ _ f. in_eq (ap ⇑ (Hom.ext (Category.id-comp _) (Category.id-comp _)));
+      comp_id' =
+          unfold CategoryStruct-comp CategoryStruct-id Hom.comp in
+          λ _ _ f. in_eq (ap ⇑ (Hom.ext (Category.comp-id _) (Category.comp-id _)));
+      assoc' =
+          unfold CategoryStruct-comp Hom.comp in
+          λ _ _ _ _ f g h. in_eq (ap ⇑ (Hom.ext (Category.assoc _ _ _) (Category.assoc _ _ _)));
+    }
 
-  instance pub is_multiplicative_is_cardinal_pure {ℓ₃} :
-      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-      → MorphismProperty.IsMultiplicative (is_cardinal_pure 𝒞 κ)
-  is_multiplicative_is_cardinal_pure κ =
-      MorphismProperty.IsMultiplicative.mk
-        ⦃to_contains_identities = MorphismProperty.ContainsIdentities.mk
-          λ X. enc (is_cardinal_pure_of_is_split_mono κ (𝟙⟨ 𝒞 ⟩ X))⦄
-        ⦃to_is_stable_under_composition = MorphismProperty.IsStableUnderComposition.mk
-          λ X Y Z f g hf hg. enc (is_cardinal_pure_comp κ f g ⦃cpκf = dec hf⦄ ⦃cpκg = dec hg⦄)⦄
+  from Total use coded as Total-coded, category as Total-category
+  from Total.Hom use coded as Total-Hom-coded
 
-  instance pub respects_iso_is_cardinal_pure {ℓ₃} :
-      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-      → MorphismProperty.RespectsIso (is_cardinal_pure 𝒞 κ)
-  respects_iso_is_cardinal_pure κ =
-      MorphismProperty.Respects.mk
-        ⦃to_respects_left = MorphismProperty.RespectsLeft.mk λ X Y Z i hi f hf. enc (
-          is_cardinal_pure_comp κ i f
-            ⦃cpκf = is_cardinal_pure_of_is_split_mono κ i
-              ⦃smf = IsSplitMono.of_iso i ⦃isof = dec hi⦄⦄⦄
-            ⦃cpκg = dec hf⦄)⦄
-        ⦃to_respects_right = MorphismProperty.RespectsRight.mk λ X Y Z i hi f hf. enc (
-          is_cardinal_pure_comp κ f i ⦃cpκf = dec hf⦄
-            ⦃cpκg = is_cardinal_pure_of_is_split_mono κ i
-              ⦃smf = IsSplitMono.of_iso i ⦃isof = dec hi⦄⦄⦄)⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃}
+      ⦃cJ : Coded J⦄ {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : Category {ℓ₃, ℓ₅} J⦄
+      ⦃ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)⦄ {D : 𝒥 ⥤ 𝒞}
+      {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)} where
+    pub comp-base : {X Y Z : Total {D = D} P} (f : Total.Hom X Y) (g : Total.Hom Y Z)
+        → (⇓ (⇑ {F = X ⟶⟨ Total.category ⟩ Y} f ≫ ⇑ {F = Y ⟶⟨ Total.category ⟩ Z} g)).base
+          ≡ f.base ≫ g.base
+    unfolding CategoryStruct-comp Total.Hom.comp
+    comp-base f g = refl
 
-pub mod IsCardinalPure where
-  pub of_postcomp {ℓ₁ ℓ₂ ℓ₃} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (κ : Cardinal {ℓ₃})
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-      ⦃cpκf : IsCardinalPure κ (f ≫ g)⦄
-      → IsCardinalPure κ f
-  of_postcomp κ f g = mk λ X' Y' t l r hX hY sq.
-      enc (exists_of_CommSq κ ⦃cpX'κ = hX⦄ ⦃cpY'κ = hY⦄ (CommSq.intro (CommSq.w_assoc sq g)))
+    pub id-hom : (x : Total P)
+        → (⇓ (𝟙⟨ Total.category ⦃ℐ = ℐ⦄ {D = D} ⟩ x)).hom
+          ≡ 𝟙⟨ 𝒞 ⟩ ((P (Total.unwrap x).fst).diag.obj (Total.unwrap x).snd)
+    unfolding CategoryStruct-id
+    id-hom x = refl
 
-instance pub has_of_postcomp_property_is_cardinal_pure {ℓ₁ ℓ₂ ℓ₃} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (κ : Cardinal {ℓ₃})
-    ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-    → MorphismProperty.HasOfPostcompProperty (is_cardinal_pure 𝒞 κ) ⊤
-has_of_postcomp_property_is_cardinal_pure κ =
-    MorphismProperty.HasOfPostcompProperty.mk
-      λ X Y Z f g _ h. enc (IsCardinalPure.of_postcomp κ f g ⦃cpκf = dec h⦄)
+    pub comp-hom : {X Y Z : Total {D = D} P} (f : Total.Hom X Y) (g : Total.Hom Y Z)
+        → (⇓ (⇑ {F = X ⟶⟨ Total.category ⟩ Y} f ≫ ⇑ {F = Y ⟶⟨ Total.category ⟩ Z} g)).hom
+          ≡ f.hom ≫ g.hom
+    unfolding CategoryStruct-comp Total.Hom.comp
+    comp-hom f g = refl
 
-pub mod IsCardinalAccessibleCategory where
-  pub Mono-iff {ℓ₁ ℓ₂ ℓ₃} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (κ : Cardinal {ℓ₃})
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃caCκ : IsCardinalAccessibleCategory 𝒞 κ⦄ {X Y : C}
-      (f : X ⟶⟨ 𝒞 ⟩ Y)
-      → Mono f
-        ↔ ((T : C) → IsCardinalPresentable 𝒞 T κ → (g₁ g₂ : T ⟶⟨ 𝒞 ⟩ X) → g₁ ≫ f ≡ g₂ ≫ f → g₁ ≡ g₂)
-  unfolding Functor.LeftExtension.IsPointwiseLeftKanExtensionAt
-  Mono-iff ⦃𝒞⦄ κ f = (λ m T _ g₁ g₂. (cancel_Mono f ⦃monof = m⦄).0,
-      λ hf. Mono.intro λ Z g₁ g₂ h.
-        IsColimit.hom_ext (Functor.dense_at (ObjectProperty.ι 𝒞 (is_cardinal_presentable 𝒞 κ)) Z)
-          λ j.
-            hf _ (is_cardinal_presentable_full_subcategory κ j.left) _ _
-              (Category.assoc _ g₁ f ∙ ap (◌≫◌ _) h ∙ sym (Category.assoc _ g₂ f)))
+    pub id-base : (x : Total P)
+        → (⇓ (𝟙⟨ Total.category ⦃ℐ = ℐ⦄ {D = D} ⟩ x)).base ≡ 𝟙⟨ 𝒥 ⟩ (Total.unwrap x).fst
+    unfolding CategoryStruct-id
+    id-base x = refl
 
-pub mod IsCardinalPure where
-  -- In a `κ`-accessible category, `κ`-pure morphisms are monomorphisms.
-  -- (This is proposition 2.29 in [Adamek_Rosicky_1994].)
-  pub mono {ℓ₁ ℓ₂ ℓ₃} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (κ : Cardinal {ℓ₃})
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃caCκ : IsCardinalAccessibleCategory 𝒞 κ⦄ {X Y : C}
-      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃cpκf : IsCardinalPure κ f⦄
-      → Mono f
-  unfolding Functor.LeftExtension.IsPointwiseLeftKanExtensionAt
-  mono {C} ⦃𝒞⦄ κ {X} {Y} f = (IsCardinalAccessibleCategory.Mono-iff κ f).1 λ T hT p q e.
-      obtain₃ (IsCardinalPresentable.exists_hom₂_of_IsColimit κ ⦃esJ = E X⦄ ⦃cpXκ = hT⦄ (D X) p q)
-        λ j a b (h₁, h₂).
+  pub mod Total where
+    instance pub locally_small {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {J : Type ℓ₃} ⦃cJ : Coded J⦄
+        {I : J → Type ℓ₄} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : Category {ℓ₃, ℓ₅} J⦄
+        ⦃ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)⦄ ⦃lsC : LocallySmall {ℓ₁, ℓ₂, ℓ₇} 𝒞⦄
+        ⦃lsJ : LocallySmall {ℓ₃, ℓ₅, ℓ₇} 𝒥⦄ {D : 𝒥 ⥤ 𝒞}
+        {P : (j : J) → ColimitPresentation 𝒞 (ℐ j) (D.obj j)}
+        → LocallySmall {ℓ₃ ⊔ ℓ₄, ℓ₂ ⊔ ℓ₅, ℓ₇} (category {D = D} {P = P})
+    locally_small ⦃𝒞⦄ ⦃𝒥⦄ {P} = LocallySmall.mk λ k l.
+        Small.of_Injective
+          {β = ((unwrap k).fst ⟶⟨ 𝒥 ⟩ (unwrap l).fst)
+            × ((P (unwrap k).fst).diag.obj (unwrap k).snd
+                ⟶⟨ 𝒞 ⟩ (P (unwrap l).fst).diag.obj (unwrap l).snd)}
+          (Injective.fold λ a b e. ap ⇑ (Hom.ext (ap (λ p. p.0) e) (ap (λ p. p.1) e)))
+
+    instance abbrev pub unwrap-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {C : Type ℓ₁} {cC : Coded C} {𝒞 : Category {ℓ₁, ℓ₂} C} {J : Type ℓ₃} {I : J → Type ℓ₄}
+        {cI : (a : J) → Coded (I a)} {𝒥 : Category {ℓ₃, ℓ₅} J}
+        {ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)} {D : 𝒥 ⥤ 𝒞}
+        {P : (j : J) → ColimitPresentation ⦃cC = cC⦄ 𝒞 ⦃cJ = cI j⦄ (ℐ j) (D.obj j)}
+        → Unwrap (Total ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃cI = cI⦄ ⦃𝒥 = 𝒥⦄ ⦃ℐ = ℐ⦄ {D = D} P)
+    unwrap-cast {cC} {I} {cI} = record { Inner = Sigma I; fn = unwrap ⦃cC = cC⦄ ⦃cI = cI⦄ }
+
+    unfoldable abbrev pub exists_hom_of_hom-cast {ℓ κ μ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} {α₃ : α₂ → Type μ}
+        ⦃cα₃ : (a : α₂) → Coded (α₃ a)⦄ ⦃a₁ : SmallCategory α₂⦄
+        ⦃a₂ : (j : α₂) → SmallCategory (α₃ j)⦄ {a₃ : a₁ ⥤ catα₁}
+        {a₄ : (j : α₂) → ColimitPresentation catα₁ ⌜ α₃ j ⌝ₛ (a₃.obj j)} {a₅ a₆ : α₂} {a₇ : α₃ a₅}
+        {a₈ : α₃ a₆} (x : a₅ ⟶⟨ a₁ ⟩ a₆)
+        → (⇓ (mk {D = a₃} a₄ a₅ a₇)).fst ⟶⟨ a₁ ⟩ (⇓ (mk {D = a₃} a₄ a₆ a₈)).fst
+    unfolding Total
+    exists_hom_of_hom-cast x = x
+
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} where
+      pub exists_hom_of_hom :
+          ⦃cJ : Coded J⦄ {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+          ⦃ℐ : (j : J) → SmallCategory (I j)⦄ {D : 𝒥 ⥤ 𝒞}
+          {P : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (D.obj j)} {j j' : J} (i : I j)
+          (u : j ⟶⟨ 𝒥 ⟩ j') ⦃filIj' : IsFiltered ⌜ I j' ⌝ₛ⦄
+          ⦃fpPj : IsFinitelyPresentable {ℓ, κ, μ} 𝒞 ((P j).diag.obj i)⦄
+          → ∃₂ λ (i' : I j') (f : mk P j i ⟶⟨ category {D = D} ⟩ mk P j' i').
+            (⇓ f).base ≡ exists_hom_of_hom-cast u
+      exists_hom_of_hom {D} {P} {j} {j'} i u =
           obtain₂
-            (IsCardinalPresentable.exists_hom_of_IsColimit κ ⦃esJ = E Y⦄ ⦃cpXκ = P X j⦄ (D Y)
-              ((⇓ (K X).ι).app j ≫ f))
-            λ i g k.
-              obtain₂
-                (IsCardinalPresentable.exists_eq_of_IsColimit' κ ⦃esJ = E Y⦄ ⦃cpXκ = hT⦄ (D Y)
-                  {i = i} (a ≫ g) (b ≫ g)
-                  (rw (Category.assoc a, Category.assoc b, k, ← Category.assoc a,
-                      ← Category.assoc b, h₁, h₂)
-                    e))
-                λ m c hc.
-                  let F = (CostructuredArrow.proj I Y ⋙ I) $₁ c in
-                  obtain
-                    (exists_of_CommSq κ ⦃cpX'κ = P X j⦄ ⦃cpY'κ = P Y m⦄
-                      (CommSq.intro (Category.assoc g F _ ∙ ap (g ≫◌) (Cocone.w (K Y) c) ∙ k)))
-                    λ v w.
-                      sym h₁
-                      ∙ ap (a ≫◌) (sym w)
-                      ∙ sym (Category.assoc a _ v)
-                      ∙ ap (◌≫ v) (sym (Category.assoc a g F) ∙ hc ∙ Category.assoc b g F)
-                      ∙ Category.assoc b _ v
-                      ∙ ap (b ≫◌) w
-                      ∙ h₂
+            (IsFinitelyPresentable.exists_hom_of_IsColimit (P j').is_colimit
+              ((⇓ (P j).ι).app i ≫ D $₁ u))
+            λ i' q hq. ∣ (i',
+              unfold Total in
+                let l = coded {D = D} {P = P} in
+                ∣ (Quiver.Hom-wrap ⦃cV = l⦄
+                    (record { base = u; hom = q; w' = in_eq (simp (← hq)) }),
+                  refl) ∣₁) ∣₁
+
+      instance pub nonempty :
+          {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+          ⦃ℐ : (j : J) → SmallCategory (I j)⦄ ⦃filJ : IsFiltered 𝒥⦄
+          ⦃filI : (j : J) → IsFiltered ⌜ I j ⌝ₛ⦄ {D : 𝒥 ⥤ 𝒞}
+          {P : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (D.obj j)}
+          → Nonempty (Total {D = D} P)
+      unfolding Total
+      nonempty ⦃filJ⦄ ⦃filI⦄ = dec (
+          nonempty_elim filJ.nonempty'
+            λ j. nonempty_elim (filI j).nonempty' λ i. Nonempty.intro (Sigma.mk j i))
+
+      instance pub is_filtered :
+          ⦃cJ : Coded J⦄ {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+          ⦃ℐ : (j : J) → SmallCategory (I j)⦄ ⦃filJ : IsFiltered 𝒥⦄
+          ⦃filI : (j : J) → IsFiltered ⌜ I j ⌝ₛ⦄ {D : 𝒥 ⥤ 𝒞}
+          {P : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (D.obj j)}
+          ⦃fpP : (j : J) (i : I j) → IsFinitelyPresentable {ℓ, κ, μ} 𝒞 ((P j).diag.obj i)⦄
+          → IsFiltered (category {D = D} {P = P})
+      unfolding CategoryStruct-id
+      is_filtered {I} ⦃𝒥⦄ ⦃ℐ⦄ {D} {P} =
+          IsFiltered.mk ⦃𝒞 = category {D = D} {P = P}⦄
+            ⦃to_is_filtered_or_empty = IsFilteredOrEmpty.intro
+              (λ k l. rw (← η k, ← η l) (objs _ _ _ _)) λ k l. rw (← η k, ← η l) (maps _ _ _ _)⦄
+            ⦃nonempty = nonempty {D = D} {P = P}⦄
+        where
+          M : (j : J) → I j → Total {D = D} P
+          M j i = mk {D = D} P j i
+
+          T : {j : J} {i i' : I j} (u : i ⟶⟨ ℐ j ⟩ i') → Hom (M j i) (M j i')
+          T {j} u =
+              unfold Total in
+              record {
+                base = 𝟙⟨ 𝒥 ⟩ j;
+                hom = (P j).diag $₁ u;
+                w' = in_eq (
+                    simp (Functor.map-id, Category.comp-id,
+                      NatTrans.naturality {G = (Functor.const (ℐ j) 𝒞).obj (D.obj j)}));
+              }
+
+          η : (k : Total {D = D} P) → M (unwrap k).fst (unwrap k).snd ≡ k
+          η k = unfold Total in refl
+
+          objs : (j : J) (i : I j) (j' : J) (i' : I j')
+              → ∃₃
+                  λ (Z : Total {D = D} P) (_ : M j i ⟶⟨ category ⟩ Z) (_ : M j' i' ⟶⟨ category ⟩ Z).
+                    Unit {0}
+          objs j i j' i' =
+              obtain₂ (exists_hom_of_hom {D = D} {P = P} i (IsFiltered.left_to_max 𝒥 j j'))
+                λ a' f _.
+                  obtain₂ (exists_hom_of_hom {D = D} {P = P} i' (IsFiltered.right_to_max 𝒥 j j'))
+                    λ b' g _. ∣ (M (IsFiltered.max 𝒥 j j') (IsFiltered.max ⌜ I _ ⌝ₛ a' b'),
+                      ∣ (⇑ (Hom.comp (⇓ f) (T (IsFiltered.left_to_max ⌜ I _ ⌝ₛ a' b'))),
+                        ∣ (⇑ (Hom.comp (⇓ g) (T (IsFiltered.right_to_max ⌜ I _ ⌝ₛ a' b'))),
+                          tt) ∣₁) ∣₁) ∣₁
+
+          maps : (j : J) (i : I j) (j' : J) (i' : I j') (f g : M j i ⟶⟨ category ⟩ M j' i')
+              → ∃₂ λ (Z : Total {D = D} P) (h : M j' i' ⟶⟨ category ⟩ Z). f ≫ h ≡ g ≫ h
+          maps j i j' i' f g =
+              let F = ⇓ f in
+              let G = ⇓ g in
+              let Fb : j ⟶⟨ 𝒥 ⟩ j' = unfold Total in F.base in
+              let Gb : j ⟶⟨ 𝒥 ⟩ j' = unfold Total in G.base in
+              let Fh : (P j).diag.obj i ⟶⟨ 𝒞 ⟩ (P j').diag.obj i' = unfold Total in F.hom in
+              let Gh : (P j).diag.obj i ⟶⟨ 𝒞 ⟩ (P j').diag.obj i' = unfold Total in G.hom in
+              let a = IsFiltered.coeq Fb Gb in
+              let c0 = (⇓ (P j).ι).app i in
+              obtain₂ (exists_hom_of_hom {D = D} {P = P} i' (IsFiltered.coeq_hom Fb Gb)) λ a' u hu.
+                let U = ⇓ u in
+                let Uh : (P j').diag.obj i' ⟶⟨ 𝒞 ⟩ (P a).diag.obj a' = unfold Total in U.hom in
+                let ca = (⇓ (P a).ι).app a' in
+                let this : (Fh ≫ Uh) ≫ ca ≡ (Gh ≫ Uh) ≫ ca =
+                  unfold Total exists_hom_of_hom-cast in
+                  let E : (h : Hom (M j i) (M j' i'))
+                      → (h.hom ≫ U.hom) ≫ ca ≡ c0 ≫ D $₁ (h.base ≫ IsFiltered.coeq_hom Fb Gb) =
+                    λ h.
+                      Category.assoc _ _ _
+                      ∙ ap (h.hom ≫◌) (sym (Hom.w U))
+                      ∙ sym (Hom.w_assoc h _)
+                      ∙ ap (c0 ≫◌) (sym (Functor.map-comp D h.base U.base))
+                      ∙ ap (λ z. c0 ≫ D $₁ (h.base ≫ z)) hu in
+                  E F ∙ ap (λ z. c0 ≫ D $₁ z) (IsFiltered.coeq_condition Fb Gb) ∙ sym (E G) in
+                obtain₂
+                  (IsFinitelyPresentable.exists_eq_of_IsColimit (P a).is_colimit (Fh ≫ Uh) (Gh ≫ Uh)
+                    this)
+                  λ jj p r. obtain r λ q hpq.
+                    let cq = IsFiltered.coeq_hom p q in
+                    let W = Hom.comp U (T (p ≫ cq)) in
+                    let H1 = simp Category.assoc at (Reassoc.eq-whisker' hpq ((P a).diag $₁ cq)) in
+                    let e : Hom.comp F W ≡ Hom.comp G W =
+                      unfold Total Hom.comp exists_hom_of_hom-cast in
+                      Hom.ext
+                        (ap (Fb ≫◌) (Category.comp-id _ ∙ hu)
+                          ∙ IsFiltered.coeq_condition Fb Gb
+                          ∙ ap (Gb ≫◌) (sym (Category.comp-id _ ∙ hu)))
+                        (ap (λ z. Fh ≫ Uh ≫ z) (Functor.map-comp (P a).diag p cq)
+                          ∙ H1
+                          ∙ ap (λ z. Gh ≫ Uh ≫ z)
+                              (sym (Functor.map-comp (P a).diag q cq)
+                                ∙ ap (λ z. (P a).diag $₁ z)
+                                    (sym (IsFiltered.coeq_condition p q)))) in
+                    ∣ (M a (IsFiltered.coeq p q),
+                      ∣ (⇑ W, unfold CategoryStruct-comp Hom.comp in ap ⇑ e) ∣₁) ∣₁
+
+  from Total use
+      locally_small as Total-locally_small, unwrap-cast as Total-unwrap-cast,
+      nonempty as Total-nonempty, is_filtered as Total-is_filtered
+
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+      {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+      ⦃ℐ : (j : J) → SmallCategory (I j)⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X)
+      (Q : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (P.diag.obj j)) where
+    pub bind-map-comp :
+        (X Y Z : Total Q) (f : X ⟶⟨ Total.category ⟩ Y) (g : Y ⟶⟨ Total.category {D = P.diag} ⟩ Z)
+        → (⇓ (f ≫ g)).hom ≐ (⇓ f).hom ≫ (⇓ g).hom
+    unfolding CategoryStruct-comp Total.Hom.comp
+    bind-map-comp _ _ _ _ _ = in_refl
+
+    pub bind-map-id : (X : Total Q)
+        → (⇓ (𝟙⟨ Total.category {D = P.diag} ⟩ X)).hom
+          ≐ 𝟙⟨ 𝒞 ⟩ ((Q (Total.unwrap X).fst).diag.obj (Total.unwrap X).snd)
+    unfolding CategoryStruct-id
+    bind-map-id _ = in_refl
+
+    pub bind-naturality : (k l : Total Q) (u : k ⟶⟨ Total.category ⟩ l)
+        → Functor.mk
+                (λ (k : Total Q). (Q (Total.unwrap k).fst).diag.obj (Total.unwrap k).snd)
+                (λ _ _ f. (⇓ f).hom)
+                (unfold CategoryStruct-id Total in λ _. in_refl)
+                (unfold CategoryStruct-comp Total Total.Hom.comp in λ _ _ _ _ _. in_refl)
+              $₁ u
+            ≫ (⇓ (Q (Total.unwrap l).fst).ι).app (Total.unwrap l).snd
+            ≫ (⇓ P.ι).app (Total.unwrap l).fst
+          ≐ ((⇓ (Q (Total.unwrap k).fst).ι).app (Total.unwrap k).snd
+              ≫ (⇓ P.ι).app (Total.unwrap k).fst)
+            ≫ (Functor.const (Total.category {D = P.diag}) 𝒞).obj X $₁ u
+    unfolding CategoryStruct-id Total
+    bind-naturality k l u = in_eq (
+        sym (Total.Hom.w_assoc u.out (P.ι.out.app l.fst))
+        ∙ ◌∙◌
+            (λ i.
+              (Q k.fst).ι.out.app k.snd
+              ≫⟨ 𝒞 ⟩
+                (P.diag $₁ u.out.base ≫⟨ 𝒞 ⟩ P.ι.out.app l.fst
+                    ≡⟨ NatTrans.naturality ⦃cC = cJ⦄ ⦃𝒞 = 𝒥⦄ ⦃cD = cC⦄ P.ι.out u.out.base ⟩
+                      P.ι.out.app k.fst ≫⟨ 𝒞 ⟩ (Functor.const ⦃cJ = cJ⦄ 𝒥 𝒞).obj X $₁ u.out.base
+                    ≡⟨ Category.comp-id ⦃c_obj = cC⦄ _ ⟩ P.ι.out.app k.fst ∎)
+                  i)
+            (sym (Category.comp-id ⦃c_obj = cC⦄ _)))
+
+  pub mod Total where
+    instance abbrev pub wrap-cast {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {C : Type ℓ₁} {cC : Coded C} {𝒞 : Category {ℓ₁, ℓ₂} C} {J : Type ℓ₃} {I : J → Type ℓ₄}
+        {cI : (a : J) → Coded (I a)} {𝒥 : Category {ℓ₃, ℓ₅} J}
+        {ℐ : (j : J) → Category {ℓ₄, ℓ₆} (I j)} {D : 𝒥 ⥤ 𝒞}
+        {P : (j : J) → ColimitPresentation ⦃cC = cC⦄ 𝒞 ⦃cJ = cI j⦄ (ℐ j) (D.obj j)}
+        → Wrap (Total ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃cI = cI⦄ ⦃𝒥 = 𝒥⦄ ⦃ℐ = ℐ⦄ {D = D} P)
+    wrap-cast {cC} {I} {cI} = record { Inner = Sigma I; fn = wrap ⦃cC = cC⦄ ⦃cI = cI⦄ }
+
+  from Total use wrap-cast as Total-wrap-cast
+
+  unfoldable abbrev pub bind-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+      {α₃ : α₂ → Type μ} ⦃cα₃ : (a : α₂) → Coded (α₃ a)⦄ ⦃a₁ : SmallCategory α₂⦄
+      ⦃a₂ : (j : α₂) → SmallCategory (α₃ j)⦄ {a₃ : α₁} {a₄ : ColimitPresentation catα₁ a₁ a₃}
+      {a₅ : (j : α₂) → ColimitPresentation catα₁ ⌜ α₃ j ⌝ₛ (a₄.diag.obj j)}
+      {a₆ : Cocone (
+        Functor.mk
+          (λ k. (a₅ (⇓ k).fst).diag.obj (⇓ k).snd)
+          (λ _ _ f. (⇓ f).hom)
+          (bind-map-id a₄ a₅)
+          (bind-map-comp a₄ a₅))}
+      {a₇ : α₂} {a₈ : α₃ a₇}
+      (x : (a₅ (⇓ (⇑ {F = Total {D = a₄.diag} a₅} (Sigma.mk a₇ a₈))).fst).diag.obj
+          (⇓ (⇑ {F = Total {D = a₄.diag} a₅} (Sigma.mk a₇ a₈))).snd
+        ⟶⟨ catα₁ ⟩
+          ((Functor.const (Total.category {D = a₄.diag} {P = a₅}) catα₁).obj a₆.pt).obj
+            (⇑ (Sigma.mk a₇ a₈)))
+      → (a₅ a₇).diag.obj a₈ ⟶⟨ catα₁ ⟩ ((Functor.const ⌜ α₃ a₇ ⌝ₛ catα₁).obj a₆.pt).obj a₈
+  unfolding Total
+  bind-cast x = x
+
+  pub bind-inner_naturality {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+      {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+      ⦃ℐ : (j : J) → SmallCategory (I j)⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X)
+      (Q : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (P.diag.obj j))
+      (c : Cocone (
+        Functor.mk {μ, κ ⊔ μ, ℓ, κ}
+          (λ (k : Total {D = P.diag} Q). (Q (Total.unwrap k).fst).diag.obj (Total.unwrap k).snd)
+          (λ _ _ f. (⇓ f).hom)
+          (unfold CategoryStruct-id Total in λ _. in_refl)
+          unfold CategoryStruct-comp Total Total.Hom.comp in λ _ _ _ _ _. in_refl))
+      (j : J) (i i' : I j) (u : i ⟶⟨ ℐ j ⟩ i')
+      → (Q j).diag $₁ u
+          ≫ bind-cast {a₄ = P} {a₆ = c} {a₈ = i'} ((⇓ c.ι).app (Total.wrap (Sigma.mk j i')))
+        ≐ bind-cast {a₄ = P} {a₆ = c} {a₈ = i} ((⇓ c.ι).app (Total.wrap (Sigma.mk j i)))
+          ≫ (Functor.const ⌜ I j ⌝ₛ 𝒞).obj c.pt $₁ u
+  unfolding CategoryStruct-id
+  bind-inner_naturality ⦃𝒞⦄ {I} ⦃𝒥⦄ P Q c j i i' u =
+      let w = Total.wrap in
+      let T = Total.category in
+      let v : Total.Hom (w (Sigma.mk j i)) (w (Sigma.mk j i')) =
+        unfold Total.unwrap in
+        record {
+          base = 𝟙⟨ 𝒥 ⟩ j;
+          hom = (Q j).diag $₁ u;
+          w' = in_eq (
+              simp (Functor.map-id, Category.comp-id,
+                NatTrans.naturality {G = (Functor.const ⌜ I j ⌝ₛ 𝒞).obj (P.diag.obj j)}));
+        } in
+      let f : w (Sigma.mk j i) ⟶⟨ T ⟩ w (Sigma.mk j i') = record { out = v } in
+      let e = NatTrans.naturality c.ι.out f in unfold bind-cast in in_eq e
+
+  pub bind-outer_naturality {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+      {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+      ⦃ℐ : (j : J) → SmallCategory (I j)⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X)
+      (Q : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (P.diag.obj j))
+      ⦃filI : (j : J) → IsFiltered ⌜ I j ⌝ₛ⦄
+      ⦃fpQ : (j : J) (i : I j) → IsFinitelyPresentable {ℓ, κ, μ} 𝒞 ((Q j).diag.obj i)⦄
+      (c : Cocone (
+        Functor.mk {μ, κ ⊔ μ, ℓ, κ}
+          (λ (k : Total {D = P.diag} Q). (Q (Total.unwrap k).fst).diag.obj (Total.unwrap k).snd)
+          (λ _ _ f. (⇓ f).hom)
+          (unfold CategoryStruct-id Total in λ _. in_refl)
+          unfold CategoryStruct-comp Total Total.Hom.comp in λ _ _ _ _ _. in_refl))
+      (j j' : J) (u : j ⟶⟨ 𝒥 ⟩ j')
+      → P.diag $₁ u
+          ≫ (Q j').is_colimit.desc (
+              Cocone.mk c.pt (
+                ⇑ (record {
+                  app = λ i.
+                      bind-cast ⦃a₂ = ℐ⦄ {a₄ = P} {a₆ = c} {a₇ = j'} {a₈ = i}
+                        ((⇓ c.ι).app (Total.wrap (Sigma.mk j' i)));
+                  naturality' = enc (bind-inner_naturality P Q c j');
+                })))
+        ≐ (Q j).is_colimit.desc (record {
+          pt = c.pt;
+          ι = ⇑ (record {
+            app = λ i.
+                bind-cast {a₄ = P} {a₆ = c} {a₇ = j} {a₈ = i}
+                  ((⇓ c.ι).app (Total.wrap (Sigma.mk j i)));
+            naturality' = enc (bind-inner_naturality P Q c j);
+          });
+        })
+          ≫ (Functor.const 𝒥 𝒞).obj c.pt $₁ u
+  unfolding CategoryStruct-id
+  bind-outer_naturality ⦃𝒞⦄ {J} {I} ⦃𝒥⦄ ⦃ℐ⦄ P Q ⦃filI⦄ ⦃fpQ⦄ c j j' u =
+      in_eq (IsColimit.hom_ext (Q j).is_colimit (S j j' u))
     where
-      I : FullSubcategoryᶜ 𝒞 (is_cardinal_presentable 𝒞 κ) ⥤ 𝒞
-      I = ObjectProperty.ι 𝒞 (is_cardinal_presentable 𝒞 κ)
+      K : (j : J) → Cocone (Q j).diag
+      K j = record {
+        pt = c.pt;
+        ι = ⇑ (record {
+          app = λ i.
+              bind-cast ⦃a₂ = ℐ⦄ {a₄ = P} {a₆ = c} {a₇ = j} {a₈ = i}
+                ((⇓ c.ι).app (Total.wrap (Sigma.mk j i)));
+          naturality' = in_all₃ (bind-inner_naturality P Q c j);
+        });
+      }
 
-      L : LocallySmall {ℓ₁, ℓ₂, ℓ₃} 𝒞
-      L = HasCardinalFilteredGenerator-to_locally_small κ
-
-      E : (Z : C) → EssentiallySmall {ℓ₁ ⊔ ℓ₂, ℓ₂, ℓ₃} (CostructuredArrowᶜ I Z)
-      E Z =
-          CostructuredArrow.essentially_small
-            ⦃esC = ObjectProperty.FullSubcategory.essentially_small _ ⦃lsC = L⦄⦄ ⦃lsD = L⦄
-
-      K : (Z : C) → Cocone (CostructuredArrow.proj I Z ⋙ I)
-      K =
-          Functor.LeftExtension.cocone_at
-            (Functor.LeftExtension.mk (𝟭 𝒞) {L = I} (Functor.right_unitor I).inv)
-
-      D : (Z : C) → IsColimit (K Z)
-      D = Functor.dense_at I
-
-      P : (Z : C) (j : CostructuredArrow I Z) → IsCardinalPresentable 𝒞 (I.obj j.left) κ
-      P Z j = dec j.left.property'
-
-pub is_cardinal_pure-le-monomorphisms {ℓ₁ ℓ₂ ℓ₃} :
-    (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (κ : Cardinal {ℓ₃})
-    ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃caCκ : IsCardinalAccessibleCategory 𝒞 κ⦄
-    → is_cardinal_pure 𝒞 κ ≤ MorphismProperty.monomorphisms 𝒞
-unfolding ◌≤ᵖ◌
-is_cardinal_pure-le-monomorphisms C κ =
-    in_all₄ λ _ _ f x. enc (IsCardinalPure.mono κ f ⦃cpκf = dec x⦄)
-
-mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
-  -- `κ`-pure morphisms are stable under `κ`-filtered colimits.
-  -- (This is proposition 2.30 (i) in [Adamek_Rosicky_1994].)
-  instance pub is_stable_under_colimits_of_shape_is_cardinal_pure {ℓ₃ ℓ₄ ℓ₅} :
-      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ (J : Type ℓ₄) ⦃cJ : Coded J⦄
-      ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄ ⦃esJ : EssentiallySmall {ℓ₄, ℓ₅, ℓ₃} 𝒥⦄
-      ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
-      → MorphismProperty.IsStableUnderColimitsOfShape (is_cardinal_pure 𝒞 κ) 𝒥
-  unfolding MorphismProperty.functor_category
-  is_stable_under_colimits_of_shape_is_cardinal_pure κ J = record {
-    condition' = λ X Y c₁ c₂ hc₁ hc₂ f hf φ hφ. enc (
-        IsCardinalPure.mk λ _ _ _ _ _ x y sq.
-          obtain₃
-            (IsCardinalPresentable.exists_CommSq_of_IsColimit κ f hc₁ hc₂ φ hφ ⦃cpX'κ = x⦄
-              ⦃cpY'κ = y⦄ sq)
-            λ j _ _ (p, (_, s)).
-              obtain
-                (IsCardinalPure.exists_of_CommSq κ
-                  ⦃i = dec {P = IsCardinalPure κ ((⇓ f).app j)} (hf ⬝ j)⦄ ⦃cpX'κ = x⦄ ⦃cpY'κ = y⦄ s)
-                λ ρ h. in_ex (ρ ≫ (⇓ c₁.ι).app j) (rw (← p, ← h) (in_eq (simp Category.assoc))));
-  }
-
-  -- In a `κ`-accessible category with pushouts (e.g. a locally `κ`-presentable category),
-  -- a `κ`-pure morphism is a `κ`-filtered colimit of split monomorphisms.
-  -- (This is proposition 2.30 (ii) in [Adamek_Rosicky_1994].)
-  pub exists_colimits_of_shape-split_monomorphisms_of_IsCardinalPure {ℓ₃} :
-      (κ : Cardinal {ℓ₃}) ⦃pusC : HasPushouts 𝒞⦄ ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-      ⦃caCκ : IsCardinalAccessibleCategory 𝒞 κ⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-      ⦃cpκf : IsCardinalPure κ f⦄
-      → ∃₃ λ (J : U {ℓ₃}).
-        let instance cJ = J.coded in
-        λ (x : SmallCategory J.carrier) (_ : El (IsCardinalFilteredᵖ x κ)).
-          El (MorphismProperty.colimits_of_shape (MorphismProperty.split_monomorphisms 𝒞) x X Y f)
-  unfolding CategoryStruct-comp CategoryStruct-id MorphismProperty.functor_category
-      ObjectProperty.colimits_of_shape
-  exists_colimits_of_shape-split_monomorphisms_of_IsCardinalPure κ ⦃pusC⦄ {X} {Y} f =
-      obtain
-        (ObjectProperty.IsCardinalFilteredGenerator.exists_colimits_of_shape
-          (IsCardinalFilteredGenerator.is_cardinal_presentable (Arrow 𝒞) ⦃𝒞 = Arrowᶜ 𝒞⦄ κ)
-          (Arrow.mk f))
-        λ J r. obtain r λ 𝒥 r'. obtain r' λ hJ hp. nonempty_elim hp λ p. ∣ (J,
-          ∣ (𝒥,
-            ∣ (hJ,
-              let instance cJ = J.coded in
-                let instance i𝒥 = 𝒥 in
-                let instance cf : IsCardinalFiltered 𝒥 κ = dec hJ in
-                let instance fi : IsFiltered 𝒥 =
-                  IsFiltered.of_IsCardinalFiltered J.carrier ⦃𝒥 = 𝒥⦄ κ in
-                let instance co : CategoryTheory.IsConnected 𝒥 =
-                  IsFiltered.is_connected J.carrier ⦃𝒞 = 𝒥⦄ in
-                let L = Arrow.left_func 𝒞 in
-                let R = Arrow.right_func 𝒞 in
-                let q = p.to_colimit_presentation in
-                let D = q.diag in
-                let K = Functor.const 𝒥 𝒞 in
-                let KX = K.obj X in
-                let KY = K.obj Y in
-                let ιn = ⇓ q.ι in
-                let t = Functor.whisker_left D (Arrow.left_to_right 𝒞) in
-                let u₀ : NatTrans (D ⋙ L) KX = record {
-                  app = λ j. Arrow.Hom.left (ιn.app j);
-                  naturality' = in_all₃ λ a b g.
-                      in_eq
-                        (ap Arrow.Hom.left (ColimitPresentation.w q g) ∙ sym (Category.comp-id _));
-                } in
-                let u : D ⋙ L ⟹ KX = ⇑ u₀ in
-                let v₀ : NatTrans (D ⋙ R) KY = record {
-                  app = λ j. Arrow.Hom.right (ιn.app j);
-                  naturality' = in_all₃ λ a b g.
-                      in_eq
-                        (ap Arrow.Hom.right (ColimitPresentation.w q g) ∙ sym (Category.comp-id _));
-                } in
-                let v : D ⋙ R ⟹ KY = ⇑ v₀ in
-                let w : t ≫ v ≡ u ≫ K $₁ f =
-                  NatTrans.ext' (fun_ext λ j. sym (Arrow.w_mk_right (ιn.app j))) in
-                let P : (j : J.carrier) → (Arrow.right (D.obj j) ⟶⟨ 𝒞 ⟩ X) → Ω =
-                  λ j ρ. Arrow.hom (D.obj j) ≫ ρ ≡ᵖ Arrow.Hom.left (ιn.app j) in
-                let exl : (j : J.carrier) → ∃ λ (ρ : Arrow.right (D.obj j) ⟶⟨ 𝒞 ⟩ X). El (P j ρ) =
-                  λ j.
-                    let pj = ObjectProperty.ColimitOfShape.prop_diag-obj p j in
-                    ∥∥₁_map
-                      (IsCardinalPure.exists_of_CommSq κ
-                        ⦃cpX'κ = Arrow.is_cardinal_presentable_left κ (D.obj j) ⦃cpfκ = dec pj⦄⦄
-                        ⦃cpY'κ = Arrow.is_cardinal_presentable_right κ (D.obj j) ⦃cpfκ = dec pj⦄⦄
-                        (CommSq.intro (sym (Arrow.w_mk_right (ιn.app j)))))
-                      λ (ρ, h). (ρ, in_eq h) in
-                let l = λ (j : J.carrier). Classical.choose {p = P j} (in_exists (exl j)) in
-                let tn : NatTrans (D ⋙ L) (D ⋙ R) = ⇓ t in
-                let wj : (j : J.carrier) → tn.app j ≫ l j ≡ u₀.app j ≫ 𝟙⟨ 𝒞 ⟩ X = λ j.
-                  out_eq (Classical.choose_spec {p = P j} (in_exists (exl j)))
-                  ∙ sym (Category.comp-id _) in
-                let fin : (F₄ : 𝒥 ⥤ 𝒞) (i₁ : D ⋙ R ⟹ F₄) (i₂ : KX ⟹ F₄) (po : IsPushout t u i₁ i₂)
-                    → El (
-                        MorphismProperty.colimits_of_shape (MorphismProperty.split_monomorphisms 𝒞)
-                          𝒥 X Y f) =
-                  λ F₄ i₁ i₂ po.
-                    let c₄ : Cocone F₄ = record {
-                      pt = Y;
-                      ι = IsPushout.desc po v (K $₁ f) (in_eq w);
-                    } in
-                    let inr : NatTrans KX F₄ = ⇓ i₂ in
-                    let c₄ι : NatTrans F₄ KY = ⇓ c₄.ι in
-                    let hb : (j : J.carrier) → 𝟙⟨ 𝒞 ⟩ X ≫ f ≡ inr.app j ≫ c₄ι.app j = λ j.
-                      Category.id-comp f
-                      ∙ sym (
-                          ap (λ (α : KX ⟹ KY). let n : NatTrans KX KY = ⇓ α in n.app j)
-                            (IsPushout.inr-desc po v (K $₁ f) (in_eq w))) in
-                    MorphismProperty.colimits_of_shape-mk' KX F₄ (const_cocone 𝒥 𝒞 X) c₄
-                      (is_colimit_const_cocone 𝒥 𝒞 X)
-                      (IsPushout.is_colimit_of_is_colimit_of_is_pushout po _ _ _ c₄
-                        (is_colimit_of_preserves L q.is_colimit
-                          ⦃pcKF = (Functor.PreservesColimitsOfShape-of_IsCardinalAccessible L κ
-                              J.carrier ⦃𝒥 = 𝒥⦄).preserves_colimit
-                            D⦄)
-                        (is_colimit_of_preserves R q.is_colimit
-                          ⦃pcKF = (Functor.PreservesColimitsOfShape-of_IsCardinalAccessible R κ
-                              J.carrier ⦃𝒥 = 𝒥⦄).preserves_colimit
-                            D⦄)
-                        (is_colimit_const_cocone 𝒥 𝒞 X) (IsPushout.of_id-snd {f = f})
-                        (λ j. in_eq (Arrow.w_mk_right (ιn.app j))) (λ j. in_refl)
-                        (λ j. in_eq (
-                          Category.comp-id _
-                          ∙ sym (
-                              ap (λ (α : D ⋙ R ⟹ KY). let n : NatTrans (D ⋙ R) KY = ⇓ α in n.app j)
-                                (IsPushout.inl-desc po v (K $₁ f) (in_eq w)))))
-                        λ j. in_eq (hb j))
-                      i₂
-                      (in_all λ j. enc (IsSplitMono.mk (Nonempty.intro (record {
-                        retraction =
-                            IsPushout.desc (IsPushout.app po j) (l j) (𝟙⟨ 𝒞 ⟩ X) (in_eq (wj j));
-                        id' = in_eq (
-                            IsPushout.inr-desc (IsPushout.app po j) (l j) (𝟙⟨ 𝒞 ⟩ X)
-                              (in_eq (wj j)));
-                      }))))
-                      f hb in
-                fin _ _ _ (
-                  IsPushout.of_HasPushout t u
-                    ⦃pusfg = record {
-                      out = enc (
-                          has_colimit_of_has_colimits_of_shape ⦃𝒥 = _⦄
-                            ⦃cosJC = HasColimitsOfShape.mk λ G.
-                              let c : (k : J.carrier) → ColimitCocone ((Functor.flip G).obj k) =
-                                λ k.
-                                  get_colimit_cocone ((Functor.flip G).obj k)
-                                    ⦃colF = pusC.has_colimit' ((Functor.flip G).obj k)⦄ in
-                              HasColimit.mk
-                                (ColimitCocone.mk (combine_cocones G c) (combined_is_colimit G c))⦄
-                            (Limits.span t u));
-                    }⦄)) ∣₁) ∣₁) ∣₁
-
-pub mod IsCardinalPure where
-  -- If `F : 𝒞 ⥤ 𝒟` is a `κ`-accessible functor (with `C` a `κ`-accessible category),
-  -- then `F` maps `κ`-pure morphisms to `κ`-morphisms.
-  -- (This is proposition 2.38 in [Adamek_Rosicky_1994], without the unnecessary
-  -- assumption that `F` preserves `κ`-presentable objects.)
-  pub map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
-      ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ (F : 𝒞 ⥤ 𝒟) (κ : Cardinal {ℓ₅}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
-      ⦃caCκ : IsCardinalAccessibleCategory 𝒞 κ⦄ ⦃caFκ : Functor.IsCardinalAccessible F κ⦄ {X Y : C}
-      (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃cpκf : IsCardinalPure κ f⦄
-      → IsCardinalPure κ (F $₁ f)
-  unfolding ObjectProperty.colimits_of_shape
-  map {C} ⦃𝒞⦄ F κ {X} {Y} f = mk λ X' Y' t l r hX hY sq.
-      let E =
-        ObjectProperty.IsCardinalFilteredGenerator.exists_colimits_of_shape
-          (IsCardinalFilteredGenerator.is_cardinal_presentable C ⦃𝒞 = 𝒞⦄ κ) in
-      obtain (E X) λ I e. obtain₂ e λ sI hI e. obtain (E Y) λ J u. obtain₂ u λ sJ hJ u.
-        let instance cI = I.coded in
-        let instance cJ = J.coded in
-        let instance iI = sI in
-        let instance iJ = sJ in
-        nonempty_elim e λ x. nonempty_elim u λ y.
-          let instance fI : IsCardinalFiltered sI κ = dec hI in
-          let instance fJ : IsCardinalFiltered sJ κ = dec hJ in
-          let instance foe =
-            (IsFiltered.of_IsCardinalFiltered J.carrier ⦃𝒥 = sJ⦄ κ).to_is_filtered_or_empty in
-          let instance qx =
-            (Functor.PreservesColimitsOfShape-of_IsCardinalAccessible_of_EssentiallySmall F κ
-                I.carrier ⦃𝒥 = sI⦄).preserves_colimit
-              x.diag in
-          let instance qy =
-            (Functor.PreservesColimitsOfShape-of_IsCardinalAccessible_of_EssentiallySmall F κ
-                J.carrier ⦃𝒥 = sJ⦄).preserves_colimit
-              y.diag in
-          let cy = is_colimit_of_preserves F y.is_colimit in
+      S : (j j' : J) (u : j ⟶⟨ 𝒥 ⟩ j') (i : I j)
+          → (⇓ (Q j).ι).app i ≫ P.diag $₁ u ≫ (Q j').is_colimit.desc (K j')
+            ≡ (⇓ (Q j).ι).app i ≫ (Q j).is_colimit.desc (K j) ≫ (Functor.const 𝒥 𝒞).obj c.pt $₁ u
+      S j j' u i =
           obtain₂
-            (IsCardinalPresentable.exists_hom_of_IsColimit κ ⦃cpXκ = hX⦄
-              (is_colimit_of_preserves F x.is_colimit) l)
-            λ i l' hl.
-              let hl = rw Functor.map_cocone-ι-app at hl in
-              let v = (⇓ x.ι).app i in
-              let instance qi : IsCardinalPresentable 𝒞 (x.diag.obj i) κ =
-                dec (ObjectProperty.ColimitOfShape.prop_diag-obj x i) in
-              obtain₂ (IsCardinalPresentable.exists_hom_of_IsColimit κ ⦃cpXκ = hY⦄ cy r) λ j₀ r₀ hr.
-                let hr = rw Functor.map_cocone-ι-app at hr in
-                obtain₂ (IsCardinalPresentable.exists_hom_of_IsColimit κ y.is_colimit (v ≫ f))
-                  λ j₁ a₀ ha.
-                    let m = IsFiltered.max sJ j₀ j₁ in
-                    let r' = r₀ ≫ F $₁ (y.diag $₁ IsFiltered.left_to_max sJ j₀ j₁) in
-                    let a = a₀ ≫ y.diag $₁ IsFiltered.right_to_max sJ j₀ j₁ in
-                    let hr : r' ≫ F $₁ (⇓ y.ι).app m ≡ r =
-                      rw (Category.assoc r₀, ← Functor.map-comp, ColimitPresentation.w) hr in
-                    let ha : a ≫ (⇓ y.ι).app m ≡ v ≫ f =
-                      rw (Category.assoc a₀, ColimitPresentation.w) ha in
-                    obtain₂
-                      (IsCardinalPresentable.exists_eq_of_IsColimit' κ ⦃cpXκ = hX⦄ cy (t ≫ r')
-                        (l' ≫ F $₁ a)
-                        (rw (Functor.map_cocone-ι-app, Category.assoc t, Category.assoc l', hr,
-                            ← Functor.map-comp, ha, Functor.map-comp, ← Category.assoc l', hl)
-                          (CommSq.w sq)))
-                      λ k b hb.
-                        let d = y.diag $₁ b in
-                        let instance qk : IsCardinalPresentable 𝒞 (y.diag.obj k) κ =
-                          dec (ObjectProperty.ColimitOfShape.prop_diag-obj y k) in
-                        let w : (a ≫ d) ≫ (⇓ y.ι).app k ≡ v ≫ f =
-                          rw (Category.assoc a, ColimitPresentation.w) ha in
-                        obtain (exists_of_CommSq κ (CommSq.intro w)) λ ρ hρ.
-                          in_ex (r' ≫ F $₁ d ≫ F $₁ ρ) (
-                            in_eq (
-                              rw (← Category.assoc t, ← Category.assoc (t ≫ r'), hb,
-                                Category.assoc (l' ≫ F $₁ a), Category.assoc l', ← Functor.map-comp,
-                                ← Functor.map-comp, ← Category.assoc a, hρ, hl)))
+            (Total.exists_hom_of_hom {D = P.diag} {P = Q} i u ⦃filIj' = filI j'⦄ ⦃fpPj = fpQ j i⦄)
+            λ i' hom h.
+              let f = ⇓ hom in
+              let w = Total.Hom.w f in
+              let n = NatTrans.naturality (⇓ c.ι) hom in
+              unfold bind-cast in
+              subst
+                (λ v.
+                  (⇓ (Q j).ι).app i ≫ P.diag $₁ v ≫ (Q j').is_colimit.desc (K j')
+                  ≡ (⇓ (Q j).ι).app i
+                    ≫ (Q j).is_colimit.desc (K j)
+                    ≫ (Functor.const 𝒥 𝒞).obj c.pt $₁ v)
+                h
+                (sym (Category.assoc _ _ _)
+                  ∙ Reassoc.eq-whisker' w ((Q j').is_colimit.desc (K j'))
+                  ∙ Category.assoc _ _ _
+                  ∙ ap (f.hom ≫◌) (IsColimit.fac (Q j').is_colimit (K j') i')
+                  ∙ n
+                  ∙ Category.comp-id _
+                  ∙ sym (IsColimit.fac (Q j).is_colimit (K j) i)
+                  ∙ sym (Category.comp-id _)
+                  ∙ Category.assoc _ _ _)
+
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ}
+      ⦃cJ : Coded J⦄ where
+    mod _ {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+        ⦃ℐ : (j : J) → SmallCategory (I j)⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X)
+        (Q : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (P.diag.obj j))
+        ⦃filI : (j : J) → IsFiltered ⌜ I j ⌝ₛ⦄
+        ⦃fpQ : (j : J) (i : I j) → IsFinitelyPresentable {ℓ, κ, μ} 𝒞 ((Q j).diag.obj i)⦄ where
+      pub bind-fac :
+          (c : Cocone {μ, κ ⊔ μ, ℓ, κ} {J = Total {D = P.diag} Q} (record {
+            obj = λ k. (Q (Total.unwrap k).fst).diag.obj (Total.unwrap k).snd;
+            map = λ _ _ f. (⇓ f).hom;
+            map_id' = unfold CategoryStruct-id Total in λ _. in_refl;
+            map_comp' = unfold CategoryStruct-comp Total Total.Hom.comp in λ _ _ _ _ _. in_refl;
+          }))
+          (x : Total Q)
+          → ((⇓ (Q (Total.unwrap x).fst).ι).app (Total.unwrap x).snd
+                ≫ (⇓ P.ι).app (Total.unwrap x).fst)
+              ≫ P.is_colimit.desc (
+                  Cocone.mk c.pt (
+                    ⇑ (record {
+                      app = λ j. (Q j).is_colimit.desc (record {
+                        pt = c.pt;
+                        ι = ⇑ (record {
+                          app = λ i. bind-cast {a₆ = c} ((⇓ c.ι).app (Total.wrap (Sigma.mk j i)));
+                          naturality' = enc (bind-inner_naturality P Q c j);
+                        });
+                      });
+                      naturality' = enc (bind-outer_naturality P Q c);
+                    })))
+            ≐ (⇓ c.ι).app x
+      unfolding Total
+      bind-fac = λ c x. in_eq (
+          Category.assoc _ _ _
+          ∙ ap ((⇓ (Q x.fst).ι).app x.snd ≫◌) (IsColimit.fac P.is_colimit _ x.fst)
+          ∙ IsColimit.fac (Q x.fst).is_colimit _ x.snd)
+
+      pub bind-uniq :
+          (c : Cocone {μ, κ ⊔ μ, ℓ, κ} {J = Total {D = P.diag} Q} (record {
+            obj = λ k. (Q (Total.unwrap k).fst).diag.obj (Total.unwrap k).snd;
+            map = λ _ _ f. (⇓ f).hom;
+            map_id' = unfold CategoryStruct-id Total in λ _. in_refl;
+            map_comp' = unfold CategoryStruct-comp Total Total.Hom.comp in λ _ _ _ _ _. in_refl;
+          }))
+          (m : X ⟶⟨ 𝒞 ⟩ c.pt)
+          → ((j : Total Q)
+              → ((⇓ (Q (Total.unwrap j).fst).ι).app (Total.unwrap j).snd
+                    ≫ (⇓ P.ι).app (Total.unwrap j).fst)
+                  ≫ m
+                ≡ (⇓ c.ι).app j)
+          → m ≐ P.is_colimit.desc (
+              Cocone.mk c.pt (
+                ⇑ (record {
+                  app = λ j. (Q j).is_colimit.desc (record {
+                    pt = c.pt;
+                    ι = ⇑ (record {
+                      app = λ i. bind-cast {a₆ = c} ((⇓ c.ι).app (Total.wrap (Sigma.mk j i)));
+                      naturality' = enc (bind-inner_naturality P Q c j);
+                    });
+                  });
+                  naturality' = enc (bind-outer_naturality P Q c);
+                })))
+      unfolding Total
+      bind-uniq = λ c m hm. in_eq (
+          IsColimit.hom_ext P.is_colimit λ j.
+            IsColimit.hom_ext (Q j).is_colimit (λ i.
+              sym (Category.assoc _ _ _)
+              ∙ hm (Sigma.mk j i)
+              ∙ sym (IsColimit.fac (Q j).is_colimit _ i))
+            ∙ sym (IsColimit.fac P.is_colimit _ j))
+
+    -- If `P` is a colimit presentation over `J` of `X` and for every `j` we are given a colimit
+    -- presentation `Qⱼ` over `I j` of the `P.diag.obj j`, this is the refined colimit presentation
+    -- of `X` over `Total Q`.
+    abbrev pub bind :
+        {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+        ⦃ℐ : (j : J) → SmallCategory (I j)⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X)
+        (Q : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (P.diag.obj j))
+        ⦃filI : (j : J) → IsFiltered ⌜ I j ⌝ₛ⦄
+        ⦃fpQ : (j : J) (i : I j) → IsFinitelyPresentable {ℓ, κ, μ} 𝒞 ((Q j).diag.obj i)⦄
+        → ColimitPresentation 𝒞 (Total.category ⦃ℐ = ℐ⦄ {D = P.diag} {P = Q}) X
+    bind ⦃ℐ⦄ P Q = record {
+      diag = record {
+        obj = λ k. (Q (Total.unwrap k).fst).diag.obj (Total.unwrap k).snd;
+        map = λ _ _ f. (⇓ f).hom;
+        map_id' = bind-map-id P Q;
+        map_comp' = bind-map-comp P Q;
+      };
+      ι = ⇑ (record {
+        app = λ k.
+            (⇓ (Q (Total.unwrap k).fst).ι).app (Total.unwrap k).snd
+            ≫ (⇓ P.ι).app (Total.unwrap k).fst;
+        naturality' = enc (bind-naturality P Q);
+      });
+      is_colimit = record {
+        desc = λ c. P.is_colimit.desc (record {
+          pt = c.pt;
+          ι = ⇑ (record {
+            app = λ j. (Q j).is_colimit.desc (record {
+              pt = c.pt;
+              ι = ⇑ (record {
+                app = λ i.
+                    bind-cast ⦃a₂ = ℐ⦄ {a₄ = P} {a₆ = c} {a₇ = j} {a₈ = i}
+                      ((⇓ c.ι).app (Total.wrap (Sigma.mk j i)));
+                naturality' = enc (bind-inner_naturality P Q c j);
+              });
+            });
+            naturality' = enc (bind-outer_naturality P Q c);
+          });
+        });
+        fac' = bind-fac P Q;
+        uniq' = bind-uniq P Q;
+      };
+    }
+
+  pub bind-diag-obj {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+      {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+      ⦃ℐ : (j : J) → SmallCategory (I j)⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X)
+      (Q : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (P.diag.obj j))
+      ⦃filI : (j : J) → IsFiltered ⌜ I j ⌝ₛ⦄
+      ⦃fpQ : (j : J) (i : I j) → IsFinitelyPresentable {ℓ, κ, μ} 𝒞 ((Q j).diag.obj i)⦄ (k : Total Q)
+      → (bind P Q).diag.obj k ≡ (Q (Total.unwrap k).fst).diag.obj (Total.unwrap k).snd
+  bind-diag-obj P Q k = refl
+
+  pub bind-diag-map {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category C⦄ {J : Type μ} ⦃cJ : Coded J⦄ {I : J → Type μ}
+      ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄ ⦃ℐ : (j : J) → SmallCategory (I j)⦄ {X : C}
+      (P : ColimitPresentation 𝒞 𝒥 X) (Q : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (P.diag.obj j))
+      ⦃filI : (j : J) → IsFiltered ⌜ I j ⌝ₛ⦄
+      ⦃fpQ : (j : J) (i : I j) → IsFinitelyPresentable {ℓ, κ, μ} 𝒞 ((Q j).diag.obj i)⦄
+      {k l : Total Q} (f : k ⟶⟨ Total.category ⟩ l)
+      → (bind P Q).diag $₁ f ≡ (⇓ f).hom
+  bind-diag-map P Q f = refl
+
+  pub bind-ι-app {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+      {I : J → Type μ} ⦃cI : (a : J) → Coded (I a)⦄ ⦃𝒥 : SmallCategory J⦄
+      ⦃ℐ : (j : J) → SmallCategory (I j)⦄ {X : C} (P : ColimitPresentation 𝒞 𝒥 X)
+      (Q : (j : J) → ColimitPresentation 𝒞 ⌜ I j ⌝ₛ (P.diag.obj j))
+      ⦃filI : (j : J) → IsFiltered ⌜ I j ⌝ₛ⦄
+      ⦃fpQ : (j : J) (i : I j) → IsFinitelyPresentable {ℓ, κ, μ} 𝒞 ((Q j).diag.obj i)⦄ (k : Total Q)
+      → (⇓ (bind P Q).ι).app k
+        ≡ (⇓ (Q (Total.unwrap k).fst).ι).app (Total.unwrap k).snd ≫ (⇓ P.ι).app (Total.unwrap k).fst
+  bind-ι-app P Q k = refl
+
+unfoldable pub from ColimitPresentation.Total use coded as ColimitPresentation-Total-coded
+pub from ColimitPresentation.Total.Hom use coded as ColimitPresentation-Total-Hom-coded
+pub from ColimitPresentation.Total use
+    category as ColimitPresentation-Total-category,
+    locally_small as ColimitPresentation-Total-locally_small,
+    unwrap-cast as ColimitPresentation-Total-unwrap-cast,
+    nonempty as ColimitPresentation-Total-nonempty,
+    is_filtered as ColimitPresentation-Total-is_filtered,
+    wrap-cast as ColimitPresentation-Total-wrap-cast
 
 -- ── rulesets
-pub ruleset unmarked = (IsCardinalPure.map)
+pub ruleset simps = (ColimitPresentation.comp-base, ColimitPresentation.Total.Hom.comp-base,
+    ColimitPresentation.id-hom, ColimitPresentation.comp-hom, ColimitPresentation.id-base,
+    ColimitPresentation.Total.Hom.comp-hom)

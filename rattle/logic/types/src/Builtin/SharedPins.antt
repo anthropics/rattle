@@ -1,87 +1,124 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Sharing a pinned place, of any type.
-mod SharedPins {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, exists₁, ◌∗◌, ◌⊢◌
-from RattleAssertions.Shares use whole
-from RattleLanguage.Value use Pointer
-from RattleOwnership.Formula {𝓁} use Formula, fborrow, fholds, fshared, pinned_at
-from RattleOwnership.Formula.Forms {𝓁} use flent_place, fpinned
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use holds, mean
+-- What proofs need about `ownership/src/Builtin/Simd.antt`.
+mod Simd {𝓁} where
+from Prim.Native.Nat use zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists, truth
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Types use Concrete, Declarations, scalar
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use Scalar, datum_witness, only_fixed
+from RattleOwnership.Builtin.Simd {𝓁} use HasLanes, IsLane, Simd, simd_arguments, simd_definition
+from RattleOwnership.Formula {𝓁} use Definition, fown
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use defining, mean, own, shared
 from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name, Subtype, shortened
+from RattleOwnership.Name {𝓁} use
+    Name, Subtype, a_witness, arg_0, arg_1, datum, item, sub_args, sub_fixed
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Meaning {𝓁} use defined, when_pinned
-from RattleOwnership.Stored.Setting {𝓁} use immortal
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, choosing₁, comm, first, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, cases, entailed, exact, finish, from, have, obtain₁, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Shared {𝓁} use lent_place, place_lent, target_longer
-from RattleTypes.Lifetime use append_right, ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use borrow_open, lend_one
-from RattleTypes.Rules.Inclusion {𝓁} use included_twice
-from RattleTypes.Rules.Ownership {𝓁} use
-    Converts, lengthen, pinned_as, share, share_as, shared_shorter, shared_subtype
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, along, comm, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Builtin.Shared {𝓁} use borrow_peek, freeze_bytes, readable, some_twice
+from RattleTypes.Rules.Borrows {𝓁} use fractured_included, fractured_twice
+from RattleTypes.Rules.Ownership {𝓁} use Shares, look, pack, unpack
 from std.List use [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use subst, sym
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev States : Type (𝓁 + 1)
-States = Option (Model → Pointer → Formula)
+pub is_a_scalar : (T : Name) → IsLane T → (ty : Ty) × (Scalar ty ≡ T)
+is_a_scalar (item _ zero (datum (a_witness (scalar ty)))) is =
+    (ty, λ j. item (is j) 0 (datum (a_witness (scalar ty))))
+is_a_scalar _ never = absurd never
 
-abbrev HasAny : States → Type 0
-HasAny (some _) = Unit {0}
-HasAny none = ⊥
+abbrev pub simd_concrete : (arguments : Name) → Concrete
+simd_concrete a = datum_witness (arg_0 (only_fixed (arg_0 a)))
+
+abbrev pub simd_lane : (arguments : Name) → Name
+simd_lane a = only_fixed (arg_0 (arg_1 a))
+
+same_fixed : {a b : Name} → Subtype a b → only_fixed a ≡ only_fixed b
+same_fixed sub_fixed = refl
+same_fixed _ = refl
+
+same_first : {a b : Name} → Subtype a b → only_fixed (arg_0 a) ≡ only_fixed (arg_0 b)
+same_first (sub_args first _) = same_fixed first
+same_first _ = refl
+
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub simd_type : Name → Definition
+  simd_type a = simd_definition (simd_concrete a) (simd_lane a)
+
+  same_type : {a b : Name} → Subtype a b → simd_type a ≡ simd_type b
+  same_type (sub_args first rest) =
+      λ i. simd_definition (datum_witness (arg_0 (same_fixed first i))) (same_first rest i)
+  same_type _ = refl
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  if_any : (P : Formula) (states : States) → HasAny states → mean P ⊢ mean (when_pinned P states)
-  if_any _ (some _) _ = itself
-  if_any _ none never = absurd never
+  abbrev pub simd_view : Concrete → (lane : Name) → Lifetime → Model → Pointer → Assertion
+  simd_view c T κ m p = exists λ (z : (v : Value) × HasLanes c T m v). readable c κ p z.0
 
-  mod _ (T : Name) (m : Model) (p : Pointer) where
-    -- The state is that of some subtype, which has pinned states even if T has none.
-    abbrev as_subtype : Assertion
-    as_subtype =
-        exists₁
-          λ (z : (U : Name) × (Δ : Lifetime) × Subtype U (shortened Δ T)
-              × HasAny (defined U).pinned).
-            immortal z.1 ∗ holds z.0 m (pinned_at p)
+  -- An impl of `Copy` covers any arguments, so these do.
+  mod _ {id : ℕ} (defines : Defines id simd_type) (c : Concrete) (T a : Name)
+      (is : simd_type a ≡ simd_definition c T) where
+    pub simd_in_at : (m : Model) (v : Value) → HasLanes c T m v → emp ⊢ own (item c id a) m v
+    simd_in_at m v it =
+        give it ⨾ along (λ (d : Definition). defining (d.owned m v)) (sym is) ⨾ pack m v defines c a
 
-    whose_state : holds T m (pinned_at p) ⊢ as_subtype
-    whose_state = by do
-      from [ "state" ]
-      it ← obtain₁ "state" (pinned_as T m p)
-      exact [ "state" ]
-          (choosing₁ _ (it.type, it.lifetime, it.below, subst HasAny (sym it.has_states) tt) itself)
+    simd_out_at : (m : Model) (v : Value) → own (item c id a) m v ⊢ truth (HasLanes c T m v)
+    simd_out_at m v =
+        unpack c m v defines a
+          λ _ below. along (λ (d : Definition). mean (d.owned m v)) (same_type below ∙ is)
 
-    pub share_pinned : (ϝ β : Lifetime) → Converts ϝ β (fpinned T m p) (fshared T β m p)
-    share_pinned _ β G σ live _ = by do
-      let P = fpinned T m p
-      begin [ "borrow", "alive" ]
-      update [ "borrow", "alive" ] [ "opened", "place" ] (borrow_open G σ P live)
-      cases "place" itself do
-        have [ "place" ] [ "place" ] (place_lent m p T ⨾ alone)
-        update [ "opened", "place" ] [ "place", "_", "alive" ] (
-            lend_one G emp σ P (flent_place T whole m p) (⊑_refl {α = β})
-              (first _ ⨾ lent_place m p T ⨾ on_left _))
-        update [ "place" ] [ "place" ] (share G β T whole m p)
-        finish [ "place", "alive" ] itself
-      z ← obtain₁ "place" whose_state
-      let state = fholds z.0 m (pinned_at p)
-      have [ "place" ] [ "immortal", "state" ] itself
-      have [ "immortal" ] [ "immortal", "copy" ] (included_twice _ _)
-      update [ "opened", "state", "copy" ] [ "state", "_", "alive" ] (
-          lend_one G (immortal z.1) σ P state (⊑_refl {α = β})
-            (comm _ _ ⨾ lengthen z.1 T m (pinned_at p) z.2 ⨾ on_right _))
-      update [ "state" ] [ "state" ] (
-          entailed (if_any (fborrow β state) (defined z.0).pinned z.3 ⨾ on_right _ ⨾ on_right _)
-          ▸ share_as G z.0 β m p)
-      have [ "immortal", "state" ] [ "place" ] (
-          mono itself (shared_shorter z.0 m p (append_right z.1 β) ⨾ shared_subtype _ m p z.2)
-          ⨾ target_longer z.1 T β m p)
-      finish [ "place", "alive" ] itself
+    pub simd_twice : (m : Model) (v : Value)
+        → own (item c id a) m v ⊢ own (item c id a) m v ∗ own (item c id a) m v
+    simd_twice m v =
+        simd_out_at m v ⨾ for_each λ it. add_emp ⨾ mono (simd_in_at m v it) (simd_in_at m v it)
+
+    simd_shares : (ϝ κ β : Lifetime) (m : Model) (p : Pointer)
+        → Shares (item c id a) (simd_definition c T) ϝ κ β m p (simd_view c T κ m p)
+    simd_shares ϝ κ β m p = record {
+      begins = λ r G σ lasts _. by do
+        begin [ "both" ]
+        update [ "both" ] [ "all" ] (freeze_bytes _ _ (item c id a) r m p lasts)
+        v ← obtain "all" itself
+        _ ← obtain "all" itself
+        have [ "all" ] [ "bytes", "both" ] itself
+        update [ "both" ] [ "fact", "_", "alive" ] (
+            borrow_peek _ _ _ (fown (item c id a) m v) lasts
+              (simd_twice m v ⨾ mono itself (simd_out_at m v)))
+        it ← obtain "fact" itself
+        finish [ "bytes", "alive" ] (mono (choosing _ (v, it) itself) itself);
+      begins_pinned = tt;
+      twice = some_twice λ z. fractured_twice _ _;
+      shortens =
+          comm _ _ ⨾ for_each_beside _ _ λ z. choosing _ z (comm _ _ ⨾ fractured_included _ _ _);
+    }
+
+  mod _ {id : ℕ} (defines : Defines id simd_type) (c : Concrete) (T : Name) where
+    pub look_simd_at : {κ : Lifetime} (a : Name)
+        → simd_type a ≡ simd_definition c T
+        → (τ : Token) (m : Model) (p : Pointer) → τ.lifetime ⊑ κ
+        → shared (item c id a) κ m p ∗ alive τ ⇛ simd_view c T κ m p ∗ alive τ
+    look_simd_at {κ} a is τ m p live = look _ _ _ _ _ defines a live λ b β below.
+        let same = same_type below ∙ is in
+        subst (λ d. Shares (item c id b) d τ.lifetime κ β m p (simd_view c T κ m p)) (sym same)
+          (simd_shares defines c T b same τ.lifetime κ β m p)
+
+    pub simd_in : (m : Model) (v : Value) → HasLanes c T m v → emp ⊢ own (Simd id c T) m v
+    simd_in = simd_in_at defines c T (simd_arguments c T) refl
+
+    pub simd_out : (m : Model) (v : Value) → own (Simd id c T) m v ⊢ truth (HasLanes c T m v)
+    simd_out = simd_out_at defines c T (simd_arguments c T) refl
+
+    pub look_simd : {κ : Lifetime} (τ : Token) (m : Model) (p : Pointer)
+        → τ.lifetime ⊑ κ
+        → shared (Simd id c T) κ m p ∗ alive τ ⇛ simd_view c T κ m p ∗ alive τ
+    look_simd = look_simd_at (simd_arguments c T) refl

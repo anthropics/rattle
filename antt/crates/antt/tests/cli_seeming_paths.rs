@@ -1,235 +1,361 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What is spelled like a path and is none (a projection from a variable that is spelled like a library, or like `Prim`), through the program
-//! `antt`: it ties a file to no native extension, and a check on several threads says what a check on one says.
-//! Each text is held to a control, the same text with the variable renamed.
+//! The record of what was judged (docs/packaging.md §4.3a) under the command itself: `antt check DIR` and `antt report DIR` over one cache directory, run after run.
+//! The planted cases are in antt-elab's own `tests/standing.rs`, and every kind of edit in `incremental_oracle.rs`, leg (vi). Here: that the command goes by the record at all and says so where it is to; that it
+//! prints nothing else otherwise; and the limit that the design states, on a text which wants a native extension and so cannot stand among antt-elab's tests.
 
 mod common;
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use serde_json::Value;
 use std::process::Command;
 
-/// A project's folder, removed on drop.
-struct Dir(PathBuf);
+/// A project in a folder of its own, with a cache directory in it, removed on drop.
+struct Project(std::path::PathBuf);
 
-impl Dir {
-    fn new(tag: &str, files: &[(&str, &str)]) -> Dir {
-        let dir = std::env::temp_dir().join(format!("antt-seeming-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let dir = Dir(dir);
-        for (file, text) in files {
-            dir.write(file, text);
-        }
-        dir
-    }
-
-    fn write(&self, file: &str, text: &str) {
-        let path = self.0.join(file);
-        std::fs::create_dir_all(path.parent().expect("a folder")).expect("folders");
-        std::fs::write(path, text).expect("written");
-    }
-
-    /// `antt` run in the folder over the cache `cache`, a folder in it: the exit code, and all that it printed.
-    fn antt(&self, cache: &str, args: &[&str]) -> (Option<i32>, String) {
-        let out = Command::new(common::antt_program())
-            .env("ANTT_CACHE_DIR", self.0.join(cache))
-            .args(args)
-            .current_dir(&self.0)
-            .output()
-            .expect("antt runs");
-        let printed = [&out.stdout, &out.stderr].map(|bytes| String::from_utf8_lossy(bytes));
-        (out.status.code(), printed.concat())
-    }
-
-    /// The checked files in the cache `cache`, by file name.
-    fn checked_files(&self, cache: &str) -> BTreeMap<String, Vec<u8>> {
-        fn walk(dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
-            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    walk(&path, out);
-                } else if path.extension().is_some_and(|x| x == "oantt") {
-                    let name = path.file_name().expect("a name").to_string_lossy();
-                    out.insert(name.into_owned(), std::fs::read(&path).expect("read"));
-                }
-            }
-        }
-        let mut out = BTreeMap::new();
-        walk(&self.0.join(cache), &mut out);
-        out
-    }
-}
-
-impl Drop for Dir {
+impl Drop for Project {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
-/// The lines of a checked file that begin with `--@ key`.
-fn lines(file: &[u8], key: &str) -> Vec<String> {
-    (String::from_utf8_lossy(file).lines())
-        .filter(|line| line.strip_prefix("--@ ").and_then(|l| l.split(' ').next()) == Some(key))
-        .map(str::to_string)
-        .collect()
-}
-
-/// Under a variable `Prim`, `Prim.Native.Nat` is two projections. The file says nothing of the extension `nat`, and a run without the extension takes
-/// it from the cache, as it takes the control.
-#[test]
-fn a_projection_that_is_spelled_like_an_extensions_module_leans_on_no_extension() {
-    let project = |key: &str| format!(r#"{{"name":"lib"{key}}}"#);
-    let told = |variable: &str| {
-        let text = format!(
-            "pub record Inner : Type 1 where\n  pub Nat : Type 0\n\npub record Outer : Type 2 where\n  pub Native : Inner\n\n\
-             abbrev pub get : Outer → Type 0\nget {variable} = {variable}.Native.Nat\n"
-        );
-        let dir = Dir::new(
-            &format!("native-{variable}"),
-            &[("src/Lib.antt", "pub mod D\n"), ("src/D.antt", &text)],
-        );
-        dir.write(
-            "antt-project.json",
-            &project(r#", "native-extensions": ["nat"]"#),
-        );
-        let mut told = vec![
-            dir.antt("cache", &["check", "."]),
-            dir.antt("cache", &["check", "."]),
-        ];
-        let files = dir.checked_files("cache");
-        let d = files
-            .iter()
-            .find(|(name, _)| name.ends_with("D.oantt"))
-            .expect("D's file");
-        let natives = lines(d.1, "natives");
-        dir.write("antt-project.json", &project(""));
-        for args in [
-            &["check", "."][..],
-            &["check", "-j", "2", "."],
-            &["check", "src/D.antt"],
-            &["check", "--no-cache", "."],
-        ] {
-            told.push(dir.antt("cache", args));
+impl Project {
+    fn new(tag: &str, project: &str, files: &[(&str, &str)]) -> Project {
+        let dir = option_env!("CARGO_TARGET_TMPDIR")
+            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+            .join(format!("antt-stands-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).expect("a directory");
+        std::fs::write(dir.join("antt-project.json"), project).expect("a file");
+        let p = Project(dir);
+        for (file, text) in files {
+            p.write(file, text);
         }
-        (told, natives)
-    };
-    let control = told("p");
-    assert!(
-        control.0.iter().all(|(code, _)| *code == Some(0)),
-        "{control:#?}"
-    );
-    assert!(!format!("{control:?}").contains("nat\""), "{control:#?}");
-    // (seconds apart)
-    let masked = |(told, natives): (Vec<(Option<i32>, String)>, Vec<String>)| {
-        let told: Vec<_> = (told.into_iter())
-            .map(|(code, said)| {
-                let said: String = said.chars().filter(|c| !c.is_ascii_digit()).collect();
-                (code, said)
+        p
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        std::fs::write(self.0.join("src").join(file), text).expect("a file");
+    }
+
+    /// `antt <sub> . -j 1` over the project's cache: the exit status, stdout, stderr.
+    fn antt(&self, sub: &str) -> (Option<i32>, String, String) {
+        let out = Command::new(common::antt_program())
+            .args([sub, ".", "-j", "1"])
+            .current_dir(&self.0)
+            .env("ANTT_CACHE_DIR", self.0.join("cache"))
+            .output()
+            .expect("antt runs");
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        (out.status.code(), text(&out.stdout), text(&out.stderr))
+    }
+
+    /// Of `antt report .`: the exit status that it states, and each module's name, verdict and what was made of its checked file.
+    fn report(&self) -> (i64, Vec<(String, String, String)>) {
+        let (_, stdout, stderr) = self.antt("report");
+        let doc: Value = serde_json::from_str(&stdout)
+            .unwrap_or_else(|e| panic!("no JSON ({e}):\n{stdout}\n{stderr}"));
+        let word = |v: &Value| v.as_str().unwrap_or_default().to_string();
+        let modules = (doc["modules"].as_array().expect("modules").iter())
+            .map(|m| {
+                (
+                    word(&m["name"]),
+                    word(&m["verdict"]),
+                    word(&m["checked_file"]["found"]),
+                )
             })
             .collect();
-        (told, natives)
-    };
-    assert_eq!(masked(told("Prim")), masked(control));
+        (doc["exit_status"].as_i64().expect("a status"), modules)
+    }
+
+    fn forget_the_record(&self) {
+        std::fs::remove_file(self.0.join("cache").join("judged")).expect("a record lay there");
+    }
 }
 
-/// A library with a seeming path, a true path, and modules enough to be walked side by side: a check on four threads leaves the
-/// checked files that a check in one leaves, byte for byte, and so does the control.
+const ONE_LIBRARY: &str = r#"{"name": "l"}"#;
+const NAT: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n";
+const USES_A: &str = "from l.A use ℕ, zero\n\nabbrev pub z : ℕ\nz = zero\n";
+const ALONE: &str = "abbrev pub t : Type 1\nt = Type 0\n";
+
+/// A line without the seconds that it ends in.
+fn timeless(text: &str) -> String {
+    (text.lines())
+        .map(|l| l.rsplit_once(", in ").map_or(l, |(before, _)| before))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `B` has two honest files of one length. The second holds the `head` and `digest` lines of the first, in a text that it takes from `A`, at the places where the first has them. It is not taken for the first, when `D` needs it through `C`, which stands.
 #[test]
-fn several_threads_say_what_one_says_of_seeming_paths() {
-    for variable in ["mir", "m"] {
-        let shadow = format!(
-            "pub record Holder : Type 1 where\n  pub Syntax : Type 0\n\nabbrev pub get : Holder → Type 0\n\
-             get {variable} = {variable}.Syntax\n\nabbrev pub sa : Type 1 → Type 1\nsa A = A\n"
-        );
-        let dir = Dir::new(
-            &format!("jobs-{variable}"),
-            &[
-                (
-                    "antt-project.json",
-                    r#"{"name": "top", "src": "top/src", "mounts": {"mir": "mir"}}"#,
-                ),
-                ("mir/antt-project.json", r#"{"name": "mir"}"#),
-                ("mir/src/Lib.antt", "pub mod Syntax\npub mod Other\n"),
-                (
-                    "mir/src/Syntax.antt",
-                    "pub data Two : Type 0 where\n  ff tt : Two\n",
-                ),
-                (
-                    "mir/src/Other.antt",
-                    "pub data One : Type 0 where\n  one : One\n",
-                ),
-                (
-                    "top/src/Lib.antt",
-                    "pub mod Shadow\npub mod True\npub mod Over\npub mod P0\npub mod P1\npub mod Plain\npub mod Cmp\n",
-                ),
-                ("top/src/Shadow.antt", &shadow),
-                (
-                    "top/src/True.antt",
-                    "abbrev pub t : mir.Other.One\nt = mir.Other.one\n",
-                ),
-                (
-                    "top/src/Over.antt",
-                    "from top.Shadow use Holder, get\nfrom top.True use t\n\nabbrev pub over : Holder → Type 0\nover h = get h\n",
-                ),
-                ("top/src/P0.antt", "abbrev pub p0 : Type 1\np0 = Type 0\n"),
-                (
-                    "top/src/P1.antt",
-                    "from top.P0 use p0\n\nabbrev pub p1 : Type 1\np1 = p0\n",
-                ),
-                (
-                    "top/src/Plain.antt",
-                    "from top.P1 use p1\n\nabbrev pub pb : Type 1 → Type 1\npb A = A\n",
-                ),
-                (
-                    "top/src/Cmp.antt",
-                    "from top.Shadow use sa\nfrom top.Plain use pb\n\nabbrev pub e : (A : Type 1) → Id (Type 1) (sa A) (pb A)\ne A = Id.refl\n",
-                ),
-            ],
-        );
-        let (one, said) = dir.antt("one", &["check", "-j", "1", "."]);
-        assert_eq!(one, Some(0), "{variable}: {said}");
-        let (four, said) = dir.antt("four", &["check", "-j", "4", "."]);
-        assert_eq!(four, Some(0), "{variable}: {said}");
-        let (one, four) = (dir.checked_files("one"), dir.checked_files("four"));
-        assert!(
-            one.keys().any(|name| name.ends_with("Shadow.oantt")),
-            "{:?}",
-            one.keys()
-        );
-        let differ: Vec<&String> = (one.keys().chain(four.keys()))
-            .filter(|name| one.get(*name) != four.get(*name))
-            .collect();
-        assert!(differ.is_empty(), "{variable}: {differ:?}");
-        let shadow = one
-            .iter()
-            .find(|(name, _)| name.ends_with("Shadow.oantt"))
-            .expect("its file");
-        let named: Vec<String> = [
-            "imports-written",
-            "not-had",
-            "asked",
-            "reaches",
-            "walked",
-            "saw",
-        ]
-        .iter()
-        .flat_map(|key| lines(shadow.1, key))
-        .collect();
-        assert!(
-            !format!("{named:?}").contains("mir"),
-            "{variable}: {named:?}"
-        );
-        let a_true_path = one
-            .iter()
-            .find(|(name, _)| name.ends_with("True.oantt"))
-            .expect("its file");
-        assert!(
-            lines(a_true_path.1, "walked")
-                .iter()
-                .any(|l| l.contains("mir.Other")),
-            "{variable}"
-        );
+fn a_file_that_holds_anothers_lines_is_not_taken_for_it() {
+    let a = |two: &str, axiom: &str, text: &str| {
+        format!(
+            "from Prim.Native.String use String\n\npub data Two : Type 0 where\n  aa bb : Two\n\npub data Eq (x : Two) : Two → Type 0 where\n  rf : Eq x x\n\n\
+             pub data Tag : Two → Type 0 where\n  tag : (t : Two) → Tag t\n\npub it : Tag Two.{two}\nit = Tag.tag Two.{two}\n\nabbrev pub two : {{t : Two}} → Tag t → Two\ntwo {{t}} _ = t\n\n\
+             pub data Box : String → Type 0 where\n  box : (s : String) → Box s\n\npub so : Box \"{text}\"\nso = Box.box \"{text}\"\n\nabbrev pub text : {{s : String}} → Box s → String\ntext {{s}} _ = s\n\n\
+             axiom {axiom} : Two\n\npub w : Two\nw = {axiom}\n"
+        )
+    };
+    let b = "from Prim.Native.String use String\nfrom l.A use Two, it, so, text, two\npub from l.A use w\n\nabbrev pub u : String\nu = text so\n\nabbrev pub k : Two\nk = two it\n";
+    let c = "from l.A use Two, Eq\nfrom l.B use k\n\npub r : Eq k Two.aa\nr = Eq.rf\n";
+    let long = "x".repeat(3000);
+    let project = format!(
+        r#"{{"name": "l", "native-extensions": ["nat", "char", "string"], "axioms": ["l.A.{long}", "l.A.y"]}}"#
+    );
+    let files = [
+        (
+            "Lib.antt",
+            "pub mod A\npub mod B\npub mod C\npub mod D\npub mod X\n",
+        ),
+        ("A.antt", &a("aa", &long, ".")),
+        ("B.antt", b),
+        ("C.antt", c),
+        ("D.antt", ""),
+        ("X.antt", "from l.B use k\n"),
+    ];
+    let p = Project::new("carried", &project, &files);
+    assert_eq!(p.antt("check").0, Some(0));
+    let of_b = || std::fs::read(p.0.join("cache/l.B.oantt")).expect("written");
+    let second = |text: &[u8]| {
+        let text = String::from_utf8_lossy(text).replace('\n', "\\n");
+        p.write("A.antt", &a("bb", "y", &text));
+        let mut check = Command::new(common::antt_program());
+        check.args(["check", "src/X.antt"]).current_dir(&p.0);
+        let out = check.env("ANTT_CACHE_DIR", p.0.join("cache")).output();
+        assert!(out.expect("antt runs").status.success());
+        of_b()
+    };
+    let first = of_b();
+    let mut text = vec![b'#'; 2000];
+    for _ in 0..4 {
+        let more = first.len() as isize - second(&text).len() as isize;
+        text.resize(text.len().strict_add_signed(more), b'#');
     }
+    let place = |of: &[u8], what: &[u8]| of.windows(what.len()).position(|it| it == what);
+    let from = place(&second(&text), &text).expect("B's file has the text");
+    for key in [&b"\n--@ head "[..], b"\n--@ digest "] {
+        let at = place(&first, key).expect("a line") + 1;
+        let line = first[at..].split_inclusive(|it| *it == b'\n').next();
+        let line = line.expect("a line");
+        text[at - from..][..line.len()].copy_from_slice(line);
+    }
+    assert_eq!(second(&text).len(), first.len(), "PREMISE");
+    p.write("A.antt", &a("aa", &long, "."));
+    let wrong = "from l.A use Two, Eq\nfrom l.C use r\n\npub s : Eq Two.bb Two.aa\ns = r\n";
+    p.write("D.antt", wrong);
+    let (status, out, said) = p.antt("check");
+    assert_eq!(status, Some(1), "{out}{said}");
+}
+
+/// Under a mount a text's hash is hashed again, with the mounts' names. A text that consists of those words does not get that hash.
+#[test]
+fn a_text_that_spells_a_hash_is_not_taken_for_another() {
+    let mounted = r#"{"name": "l", "mounts": {"m": "."}}"#;
+    let p = Project::new("spelled", mounted, &[("Lib.antt", ALONE)]);
+    assert_eq!(p.antt("check").0, Some(0));
+    std::fs::write(p.0.join("antt-project.json"), ONE_LIBRARY).expect("a file");
+    let hash = antt_elab::artifact::sha256(ALONE.as_bytes());
+    p.write("Lib.antt", &format!("{hash} {{\"m\"}}"));
+    assert_eq!(p.antt("check").0, Some(1));
+}
+
+/// The hole moves from under `y` to under `x`, and `x` moves to `y`'s place among what `U` needs. What `U`'s line says of its items holds no more.
+#[test]
+fn a_hole_that_moves_to_another_name_is_seen() {
+    let top = "pub data Top : Type 0 where\n  tt : Top\n\nh : Top\nh = ?\n\n";
+    let a = |types: &str, x: &str, y: &str| {
+        format!("{top}{types}\npub x : Top\nx = {x}\n\npub y : Top\ny = {y}\n")
+    };
+    let alone = "pub data z : Type 0 where\n  zz : z\n";
+    let second = "mutual\n  pub data a : Type 0 where\n    aa : a\n\n  pub data z : Type 0 where\n    zz : z\n";
+    let u = "from l.A use Top, x, y, z\n\npub p : Top\np = x\n\npub q : Top\nq = y\n\npub k : Type 0\nk = z\n";
+    let c = "from l.A use Top\nfrom l.U use p\n\npub r : Top\nr = p\n";
+    let files = [
+        ("Lib.antt", "pub mod A\npub mod C\npub mod U\npub mod X\n"),
+        ("A.antt", &a(alone, "tt", "h")),
+        ("U.antt", u),
+        ("C.antt", c),
+        ("X.antt", "from l.U use p\n"),
+    ];
+    let p = Project::new("moved", ONE_LIBRARY, &files);
+    let antt = |sub: &str, what: &str| {
+        let mut run = Command::new(common::antt_program());
+        run.args([sub, what, "--allow-holes"]).current_dir(&p.0);
+        let out = run.env("ANTT_CACHE_DIR", p.0.join("cache")).output();
+        out.expect("antt runs").stdout
+    };
+    antt("check", ".");
+    p.write("A.antt", &a(second, "h", "tt"));
+    antt("check", "src/X.antt");
+    let doc: Value = serde_json::from_slice(&antt("report", ".")).expect("JSON");
+    let mut modules = doc["modules"].as_array().expect("modules").iter();
+    let c = modules.find(|m| m["name"] == "l.C").expect("told");
+    assert_eq!(c["verdict"], "accepted:with-holes");
+}
+
+/// From the second run on every module stands as judged, and `antt report` says so. After an edit to a leaf: the leaf is made again, what it reaches is judged as ever, and the module that
+/// reaches nothing of the edit stands. `antt check` prints the same, but for the seconds, with the record and without.
+#[test]
+fn the_command_goes_by_the_record_and_says_so() {
+    let files = [
+        ("Lib.antt", "pub mod A\npub mod B\npub mod C\n"),
+        ("A.antt", NAT),
+        ("B.antt", USES_A),
+        ("C.antt", ALONE),
+    ];
+    let p = Project::new("road", ONE_LIBRARY, &files);
+    let first = p.antt("check");
+    assert_eq!(first.0, Some(0), "{}", first.2);
+    let found = |p: &Project| -> Vec<(String, String)> {
+        let (status, modules) = p.report();
+        assert_eq!(status, 0);
+        modules
+            .into_iter()
+            .map(|(name, _, found)| (name, found))
+            .collect()
+    };
+    let all = found(&p);
+    assert_eq!(all.len(), 4);
+    assert!(
+        all.iter().all(|(_, found)| found == "stands-as-judged"),
+        "{all:?}"
+    );
+    let with = p.antt("check");
+    p.forget_the_record();
+    let without = p.antt("check");
+    assert_eq!(
+        (with.0, &with.1, timeless(&with.2)),
+        (without.0, &without.1, timeless(&without.2))
+    );
+    p.write("B.antt", &format!("{USES_A}\nabbrev pub z2 : ℕ\nz2 = z\n"));
+    let after: std::collections::BTreeMap<String, String> = found(&p).into_iter().collect();
+    assert_eq!(after["l.B"], "passed-over", "{after:?}");
+    assert_eq!(after["l.A"], "held", "{after:?}");
+    assert_eq!(after["l.C"], "stands-as-judged", "{after:?}");
+}
+
+/// What came in on trust is as easy to see where a module stands as where it is visited. A module that declares axioms, one that uses them, and one beside them: with
+/// the record all stand, the axioms' module too. `antt check` prints the same to the byte, but for the seconds, with the record and without it, where every module is visited; and
+/// `antt report` has the same verdicts, the same list of axioms, the same rows for them and the same trust report, but for what says how each module's file was found. The run from nothing, which
+/// tells other things of the cache, has the same exit status.
+#[test]
+fn what_a_run_says_of_axioms_is_the_same_where_their_module_stands() {
+    let files = [
+        (
+            "Lib.antt",
+            "pub mod A\npub mod Ax\npub mod User\npub mod C\n",
+        ),
+        ("A.antt", NAT),
+        (
+            "Ax.antt",
+            "from l.A use ℕ\n\naxiom pub given : ℕ\n\nabbrev pub plain : Type 1\nplain = Type 0\n\naxiom pub other : ℕ → ℕ\n",
+        ),
+        (
+            "User.antt",
+            "from l.A use ℕ\nfrom l.Ax use given, other\n\nabbrev pub u : ℕ\nu = other given\n",
+        ),
+        ("C.antt", ALONE),
+    ];
+    let project = r#"{"name": "l", "axioms": ["l.Ax.given", "l.Ax.other"]}"#;
+    let p = Project::new("axioms", project, &files);
+    let cold = p.antt("check");
+
+    let doc = |p: &Project| -> Value {
+        let (_, stdout, stderr) = p.antt("report");
+        let mut doc: Value = serde_json::from_str(&stdout)
+            .unwrap_or_else(|e| panic!("no JSON ({e}):\n{stdout}\n{stderr}"));
+        for m in doc["modules"].as_array_mut().expect("modules") {
+            m["checked_file"] = Value::Null;
+        }
+        doc
+    };
+    let found = p.report().1;
+    assert!(
+        found
+            .iter()
+            .all(|(_, _, found)| found == "stands-as-judged"),
+        "PREMISE: all stand, the axioms' module too: {found:?}"
+    );
+    let (with, told_with) = (p.antt("check"), doc(&p));
+    p.forget_the_record();
+    let without = p.antt("check");
+    p.forget_the_record();
+    let told_without = doc(&p);
+    assert_eq!(
+        (with.0, &with.1, timeless(&with.2)),
+        (without.0, &without.1, timeless(&without.2))
+    );
+    assert_eq!(with.0, cold.0);
+    assert!(
+        with.2.contains("given") && with.2.contains("other"),
+        "PREMISE: the command names the axioms: {}",
+        with.2
+    );
+    for key in ["exit_status", "trust", "axioms", "libraries"] {
+        assert_eq!(told_with[key], told_without[key], "{key}");
+    }
+    let timeless_rows = |doc: &Value| -> Vec<Value> {
+        (doc["modules"].as_array().expect("modules").iter())
+            .map(|m| {
+                serde_json::json!([
+                    m["name"],
+                    m["verdict"],
+                    m["origin"],
+                    m["opened"],
+                    m["counts"],
+                    m["declaration_reports"]
+                ])
+            })
+            .collect()
+    };
+    assert_eq!(timeless_rows(&told_with), timeless_rows(&told_without));
+    let rows = &told_with["modules"].as_array().expect("modules")[..];
+    let ax = (rows.iter().find(|m| m["name"] == "l.Ax")).expect("the axioms' module");
+    assert_eq!(
+        ax["declaration_reports"].as_array().map(Vec::len),
+        Some(2),
+        "PREMISE: a row for each axiom: {ax}"
+    );
+}
+
+/// `q.B` reaches nothing of `q.A`, whose check computes with very many large numbers. These stay in that check's task, so `q.B` is accepted beside it: over the record, without it, and from nothing.
+#[test]
+#[ignore = "a quarter of a minute; run it after a change to crates/antt-elab/src/judged.rs or crates/antt-elab/src/session/standing.rs"]
+fn a_module_that_stands_does_not_feel_a_table_that_another_has_filled() {
+    let small = "from Prim.Native.Nat use ℕ\n\nabbrev h : ℕ\nh = 0\n";
+    let fills = "from Prim.Native.Nat use ℕ, zero, suc, ◌^◌\n\ndata L : Type 0 where\n  nil : L\n  cons : ℕ → L → L\n\nabbrev up : ℕ → ℕ → ℕ → L\nup zero n x = nil\nup (suc k) n x = cons (suc n) (up k (suc n) x)\n\nabbrev g : {l : L} → ((x : ℕ) → Id L l (up 14000 (3 ^ 100000) x)) → ℕ\ng p = 0\n\nabbrev h : ℕ\nh = g (λ x. refl)\n";
+    let n = "7".repeat(30000);
+    let b = format!("from Prim.Native.Nat use ℕ\n\nabbrev ok : Id ℕ {n} {n}\nok = refl\n");
+    let project = r#"{"native-extensions": ["nat"], "name": "q"}"#;
+    let files = [
+        ("Lib.antt", "pub mod A\npub mod B\n"),
+        ("A.antt", small),
+        ("B.antt", &b),
+    ];
+    let of_b = |p: &Project| {
+        let (_, modules) = p.report();
+        let b = modules
+            .into_iter()
+            .find(|(name, ..)| name == "q.B")
+            .expect("reported");
+        (b.1, b.2)
+    };
+    let p = Project::new("limit", project, &files);
+    assert_eq!(of_b(&p).0, "accepted");
+    p.write("A.antt", fills);
+    assert_eq!(
+        of_b(&p),
+        ("accepted".to_string(), "stands-as-judged".to_string())
+    );
+    // without the record, over the same checked files
+    p.write("A.antt", small);
+    let _ = p.report();
+    p.write("A.antt", fills);
+    p.forget_the_record();
+    assert_eq!(of_b(&p), ("accepted".to_string(), "held".to_string()));
+    // from nothing
+    let fresh = Project::new("limit-fresh", project, &files);
+    fresh.write("A.antt", fills);
+    assert_eq!(of_b(&fresh).0, "accepted");
 }

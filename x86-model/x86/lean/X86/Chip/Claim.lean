@@ -2,129 +2,105 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Chip.Covered
-public import X86.Chip.Estimates
-public import X86.Chip.Standing
-public import X86.Insn.Xsave.Fit
-public import X86.Chip.VmxValid
-public import X86.Model
-public import X86.Virt.Vmx.Start
+public import X86.Config.Config
 
-/-! The claim of the model about real systems, which is tested, not proved.
-
-**Given.** Take a system, bare or virtual, a `Config.Valid` `cfg` whose fields other than the
-profile are true of it, and a state `s` of it.
-- Every processor is between instructions. None is delivering an event, owes a debug trap, or is in
-  the delay after STI or a load of SS.
-- None is in a transaction or elided lock, an enclave, a trust domain's monitor or system management
-  mode.
-- No load that first shows later, in a result, a flag, a fault or the lack of one, has read bytes
-  that have since changed.
-- `s` holds the registers, hidden ones included, each `Status`, the interrupt controllers, clocks,
-  platform registers and memory.
-- `s` holds what is still pending: buffered stores, interrupt messages, shootdowns, walks that are
-  cached, failed or under way, and code and data read early.
-
-**Then** some run of `x86 cfg` from `s` matches the system.
-- It has each processor's registers and status after each instruction or delivery, but for values
-  that A38 of docs/CLAIM.md excuses.
-- It completes the same instructions, in order, with the same bytes.
-- These two leave out rounds of a repeated instruction, restarts, what an elided lock undoes, system
-  management mode and a hypervisor outside the system.
-- It has exactly the processors' port accesses and ends of level-triggered interrupts, and the
-  interrupts and RAM accesses of devices (A35 and A37 leave some out), in an order that respects
-  when they happened. A device's store happens when processors can see it, and lands in the next
-  step. An interrupt ends in the write to EOI, and devices may see that later.
-- The clocks follow the system's counters, a little behind or ahead where RDTSC runs out of order.
-- Whenever every processor's `Status` is `stopped` and all the system's stores have landed, it has
-  empty buffers and the same RAM.
-
-**Until.** This holds until a processor is stuck or an assumption in docs/CLAIM.md or docs/GUESTS.md
-first fails from `s` on. After that nothing is claimed for any processor. Nor is the run claimed to
-be `Fair`.
-
-**Virtual machines.** docs/CLAIM.md says under Statement how `s` takes `Virt`, and when a start or a
-VMX instruction counts as stuck.
-
-**What a system does not show.** Some of `s` records history, such as `xrstorInfo`, or an outcome
-that the model settles before a chip does, such as the pieces of a buffered store. The claim is only
-that some values make it true, so a proof must cover all. docs/CLAIM.md lists these under Start.
-
-**Empty caches.** docs/CLAIM.md says under Statement when the claim also holds with a processor's
-caches and buffer empty.
-
-**Stuck user code.** docs/CLAIM.md gives under Statement the one exception to Until. It is not
-tested.
-
-**Profiles.** The profile may be the least (`Config.Exact`). A result that it frees need not match
-`CpuModel.result`. `Evidence` says what the claim rests on, and any family it names is the true one;
-`withCurrentCode`, `withExactTraps`, `withOrderedShootdowns` and `withOrderedStartup` assume
-more. -/
+/-! The processors that the model covers, judged by their features and by what CPUID reports.
+SDM 1 21.3, ISE CPUID, APM 3 Appendix E. -/
 
 @[expose] public section
 namespace X86
 
-/-- What a configuration is held to. -/
-inductive Evidence
-  /-- The vendor's manual, less what docs/CLAIM.md and docs/GUESTS.md assume and docs/COVERAGE.md
-  lists as narrower, plus behaviour that its chips showed beyond it. -/
-  | manual
-  /-- As `manual`, for processors that all belong to this family: settled as `Chip/Standing` says,
-  and with its exact results. docs/CLAIM.md says what this rests on. -/
-  | measured (family : Chip)
+def CpuModel.namesVendor (c : CpuModel) : Bool :=
+  c.vendorLeaf.ebx == c.vendor.signature &&
+    c.vendorLeaf.ecx ++ c.vendorLeaf.edx == c.vendor.signatureEnd
 
-/-- The processor has the vendor, the `chipFeatures` and a signature of the family. Under a
-hypervisor, which may misreport it, the signature is not checked. -/
-def CpuModel.fits (c : CpuModel) : Evidence → Bool
-  | .manual => true
-  | .measured family =>
-    c.vendor.chips.contains family && c.vendor.chipFeatures.all c.has
-      && (c.has .hypervisor || family.includes c.modelLeaf.eax)
+/-- Among Intel's cores, only those since Haswell and the small ones since Gracemont have all of
+these. -/
+def Feature.recent : List Feature :=
+  [.lzcnt, .sse3, .ssse3, .sse41, .sse42, .popcnt, .cmpxchg16b, .lahf, .movbe]
 
-/-- What a valid profile must admit for the processor. -/
-def CpuModel.profile (c : CpuModel) : Evidence → Profile
-  | .manual => c.vendor.profile
-  | .measured family => c.vendor.profile.seenOn family
+/-- Only AMD's cores since Zen also have these two. -/
+def Vendor.recent : Vendor → List Feature
+  | .intel => Feature.recent
+  | .amd => .clflushopt :: .x87PointersZeroed :: Feature.recent
 
-/-- The value a result must have, if the evidence fixes one. -/
-def Evidence.knownResult (f : ChipResult) (width : Nat) (inputs : List Nat) :
-    Evidence → Option (Bits width)
-  | .manual => none
-  | .measured family => family.knownResult f width inputs
+/-- The processor reports this feature, unless it reports a hypervisor, which may hide it. -/
+def Vendor.mark : Vendor → Feature
+  | .intel => .lzcnt
+  | .amd => .clflushopt
 
-/-- The configuration could describe a real system. -/
-structure Config.Valid {n : Nat} (cfg : Config n) (e : Evidence) : Prop where
-  profileCovers : ∀ i, ((cfg.cpu i).profile e).Le cfg.profile
-  resultFixed : ∀ i f width inputs y, e.knownResult f width inputs = some y →
-    (cfg.cpu i).result f width inputs = y
-  fits : ∀ i, (cfg.cpu i).fits e
-  covered : ∀ i, (cfg.cpu i).covered
-  reportedWorks : ∀ i f, (cfg.cpu i).reports f → (cfg.cpu i).has f
-  /-- Processors that report a feature alike have it alike. -/
-  unreportedAgree : ∀ i j f, (cfg.cpu i).reports f = (cfg.cpu j).reports f →
-    (cfg.cpu i).has f = (cfg.cpu j).has f
-  oneVendor : ∀ i j, (cfg.cpu i).vendor = (cfg.cpu j).vendor
-  /-- Above the last leaf CPUID may return any value, so the table has zeros there. -/
-  nothingBeyondLastLeaf : ∀ i leaf subleaf reg, (cfg.cpu i).lastLeaf leaf < leaf →
-    ((cfg.cpu i).cpuid leaf subleaf).get reg = 0#32
-  /-- The parts of a save area have room for their state, lie apart and stay below 64 KiB. -/
-  saveAreaFits : ∀ i, (cfg.cpu i).has .xsave → (cfg.cpu i).saveAreaFits
-  apicIdsDistinct : ∀ i j, (cfg.cpu i).apicId = (cfg.cpu j).apicId → i = j
-  physBitsBound : ∀ i, (cfg.cpu i).physBits ≤ 52
-  ramAddressable : ∀ i a, cfg.isRam a → a < 2 ^ (cfg.cpu i).physBits
+def Feature.retired : List Feature :=
+  [.xop, .lwp, .tbm, .amd3dNow, .avx512pf, .avx512er, .avx512x4vnniw, .avx512x4fmaps]
 
-/-- A theorem about a kernel that runs VMX instructions assumes this too. -/
-structure Config.ValidVmx {n : Nat} (cfg : Config n) : Prop where
-  each : ∀ i, (cfg.cpu i).ValidVmx
-  /-- Processors of one revision read each other's VMCS. -/
-  oneLayout : ∀ i j, (cfg.cpu i).vmx.revision = (cfg.cpu j).vmx.revision →
-    (cfg.cpu i).vmx.Reads (cfg.cpu j).vmx
+/-- Features that only the other vendor has. -/
+def Vendor.foreign : Vendor → List Feature
+  | .intel =>
+    [.sse4a, .misalignedSse, .fma4, .monitorx, .clzero, .rdpru, .mcommit, .avx512Bmm, .svm,
+     .svmLock, .skinit, .invlpgb, .snp, .upperAddressIgnore]
+  | .amd =>
+    [.hle, .rtm, .rtmAlwaysAborts, .tsxLdtrk, .sgx, .ptwrite, .waitpkg, .keyLocker, .enqcmd, .uintr,
+     .amxTile, .raoInt, .userMsr, .vmx, .cetIbt]
 
-/-- Valid, with only what some processor may show. A theorem about a vendor or a measured family
-assumes this, since a valid profile may be larger. -/
-structure Config.Exact {n : Nat} (cfg : Config n) (e : Evidence) : Prop where
-  valid : cfg.Valid e
-  least : ∀ d shown, (cfg.profile d).admits shown →
-    ∃ i, ((cfg.cpu i).profile e d).admits shown
+/-- Reported by every processor. The model uses several without testing for them. -/
+def Feature.basic : List Feature :=
+  [.fpu, .debugExtensions, .pse, .tsc, .msr, .pae, .cmpxchg8b, .apic, .globalPages, .cmov, .pat,
+   .clflush, .mmx, .fxsave, .sse, .sse2, .syscall, .longMode]
+
+def Feature.avx512Base : List Feature := [.avx512f, .avx512cd, .avx512dq, .avx512bw, .avx512vl]
+
+def Feature.avx512Later : List Feature :=
+  [.avx512ifma, .avx512vbmi, .avx512vbmi2, .avx512vnni, .avx512bitalg, .avx512vpopcntdq,
+   .avx512bf16, .avx512fp16]
+
+def Feature.amxProducts : List Feature :=
+  [.amxBf16, .amxInt8, .amxFp16, .amxComplex, .amxFp8, .amxAvx512, .amxMovrs]
+
+/-- Any feature on the left comes with all those on the right. SDM 1 16.2, APX 3.1.4.3. -/
+def Feature.implied : List (List Feature × List Feature) :=
+  [([.xsaveopt, .xsavec, .xsaves, .avx], [.xsave]), ([.apx], [.xsave, .apxNciNddNf]),
+   ([.avx2, .fma, .f16c, .sm3], [.avx]), (amxProducts, [.amxTile]),
+   ([.vaes], [.avx2, .aes]), ([.vpclmulqdq], [.avx, .pclmulqdq]),
+   ([.avxVnni, .avxIfma, .avxVnniInt8, .avxVnniInt16, .avxNeConvert, .sha512, .sm4], [.avx2]),
+   (avx512Base ++ avx512Later ++ [.avx512vp2intersect], [.avx2, .fma, .f16c] ++ avx512Base),
+   ([.avx10], avx512Later ++ [.vaes, .vpclmulqdq, .gfni])]
+
+/-- The `low` bits of a register, and all from `next` up. -/
+def Feature.span (leaf subleaf : Nat) (reg : CpuidReg) (low : List Nat) (next : Nat) :
+    List Feature :=
+  (low ++ List.range' next (32 - next)).map fun bit => ⟨leaf, subleaf, reg, bit⟩
+
+/-- The reserved bits of the registers that announce instructions, less some that AMD sets. -/
+def Feature.unknown : List Feature :=
+  [span 1 0 .ecx [16] 32, span 1 0 .edx [10, 20, 30] 32,
+   span 7 0 .ebx [22] 32, span 7 0 .ecx [15, 26] 32, span 7 0 .edx [0, 6, 7, 12, 17, 21] 32,
+   span 7 1 .eax [9, 13, 14, 15, 16, 24, 25, 28, 29] 32, span 7 1 .ebx [2] 4,
+   span 7 1 .ecx [2, 3, 4] 6, span 7 1 .edx [0, 1, 2, 3, 6, 7, 9, 11, 12, 13, 16, 20] 25,
+   span 7 2 .eax [] 0, span 7 2 .ebx [] 0, span 7 2 .ecx [] 0, span 0x19 0 .ebx [1, 3] 5,
+   span 0xD 1 .eax [] 5, span 0x1E 1 .eax [5, 6] 9, span 0x24 1 .eax [] 0,
+   span 0x24 1 .ecx [0, 1] 3, span 0x24 1 .edx [] 0, span 0x29 0 .ebx [] 1,
+   span 0x80000001 0 .ecx [14, 18, 19, 20, 25] 32, span 0x80000008 0 .ebx [22] 32,
+   span 0x80000001 0 .edx [10, 18, 19, 21, 28] 32, span 0x80000021 0 .eax [25, 26] 32,
+   span 0x80000021 0 .edx [] 0, span 0x80000025 0 .edx [] 0].flatten
+
+/-- No later leaf, or subleaf of leaf 7 or 24H, is reported: it could announce instructions. -/
+def CpuModel.leavesKnown (c : CpuModel) : Bool :=
+  c.lastLeaf 0 ≤ᵇ 0x29 && (c.cpuid 7 0).eax.toNat ≤ᵇ 2 && (c.cpuid 0x24 0).eax.toNat ≤ᵇ 1
+    && c.lastLeaf 0x80000000 ≤ᵇ 0x80000028
+
+/-- The lists of caches and of topology levels have ended by entry FFH, the highest level number.
+It has type zero, and in leaves 0BH and 1FH also EAX and EBX of zero. -/
+def CpuModel.listsEnd (c : CpuModel) : Bool :=
+  let ends := fun (part : CpuidResult → Nat) (leaf : Nat) => part (c.cpuid leaf 0xFF) == 0
+  [4, 0x8000001D].all (ends fun x => x.eax.field 0 5) &&
+    [0xB, 0x1F, 0x80000026].all (ends fun x => x.ecx.field 8 8) &&
+    [0xB, 0x1F].all (ends fun x => (x.eax ||| x.ebx).toNat)
+
+/-- The model covers the processor: it meets all of the above. -/
+def CpuModel.covered (c : CpuModel) : Bool :=
+  c.namesVendor && c.vendor.recent.all c.has &&
+    (c.reports c.vendor.mark || c.reports .hypervisor) &&
+    !(Feature.unknown ++ Feature.retired ++ c.vendor.foreign).any c.has &&
+    Feature.basic.all c.reports && c.listsEnd && c.leavesKnown &&
+    Feature.implied.all fun x => !x.1.any c.has || x.2.all c.has
 
 end X86

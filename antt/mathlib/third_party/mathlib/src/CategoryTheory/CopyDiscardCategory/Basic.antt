@@ -3,110 +3,119 @@
 -- Authors: Jacob Reinhold
 -- Modified by Anthropic, 2026-12-13
 --
--- # Copy-Discard Categories
+-- # Cartesian Categories as Copy-Discard Categories
 --
--- Symmetric monoidal categories where every object has a commutative
--- comonoid structure compatible with tensor products.
+-- Every cartesian monoidal category is a copy-discard category where:
+-- - Copy is the diagonal map
+-- - Discard is the unique map to terminal
 --
--- ## Main definitions
+-- ## Main results
 --
--- * `CopyDiscardCategory` - Category with coherent copy and delete
---
--- ## Notations
---
--- * `Δᶜ⟨ 𝒞 ， X ⟩` - Copy morphism for X (from `ComonObj`)
--- * `ε⟨ 𝒞 ， X ⟩` - Delete morphism for X (from `ComonObj`)
---
--- ## Implementation notes
---
--- We use `ComonObj` instances to provide the comonoid structure.
--- The key axioms ensure tensor products respect the comonoid structure.
---
--- ## References
---
--- * [Cho and Jacobs, *Disintegration and Bayesian inversion via string diagrams*][cho_jacobs_2019]
--- * [Fritz, *A synthetic approach to Markov kernels, conditional independence
---   and theorems on sufficient statistics*][fritz2020]
+-- * `CopyDiscardCategory` instance for
+--   cartesian monoidal categories
+-- * All morphisms in cartesian categories are deterministic
 --
 -- ## Tags
 --
--- copy-discard, comonoid, symmetric monoidal
+-- cartesian, copy-discard, comonoid, symmetric monoidal
 
-from mathlib.CategoryTheory.Monoidal.Braided.Basic use
-    SymmetricCategory, SymmetricCategory-coded, SymmetricCategory-to_braided_category
-use mathlib.CategoryTheory.Monoidal.Braided.Basic.MonoidalCategory
-use mathlib.CategoryTheory.Monoidal.Braided.Basic.SymmetricCategory
+from mathlib.Basic.Unique use Unique-subsingleton
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.CopyDiscardCategory.Basic use CopyDiscardCategory
+from mathlib.CategoryTheory.CopyDiscardCategory.Deterministic use Deterministic
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Monoidal.Braided.Basic use BraidedCategory
+from mathlib.CategoryTheory.Monoidal.Cartesian.Basic use
+    CartesianMonoidalCategory, CartesianMonoidalCategory-to_semi_cartesian_monoidal_category,
+    SemiCartesianMonoidalCategory-to_monoidal_category,
+    SemiCartesianMonoidalCategory-unique_hom_tensor_unit
+use mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory
+from mathlib.CategoryTheory.Monoidal.Cartesian.Comon use cartesian_comon
 from mathlib.CategoryTheory.Monoidal.Category use
-    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, λ_, 𝟙ᵗ, ◌⊗ᶜ⟨◌⟩◌, ◌⊗ₘ◌
-from mathlib.CategoryTheory.Monoidal.Comon use
-    ComonObj, ComonObj-coded, IsCommComonObj, Δᶜ⟨◌，◌⟩, ε⟨◌，◌⟩
-use mathlib.CategoryTheory.Monoidal.Comon.ComonObj
-from mathlib.Prelude.Base use
-    Coded, El-coded, codes, dec, out_eq, Π_coded, Σ_coded, ≡_encodes, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use Category, Category-to_category_struct, Quiver-Hom-coded, ◌≫◌, 𝟙⟨◌⟩
+    MonoidalCategory-to_monoidal_category_struct, λ_, 𝟙ᵗ
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+from mathlib.CategoryTheory.Monoidal.Comon use ComonObj, IsCommComonObj
+use mathlib.CategoryTheory.Monoidal.Comon.IsCommComonObj
+use mathlib.CategoryTheory.Monoidal.Comon.IsComonHom
+use mathlib.Core.Core.Subsingleton
+from mathlib.Prelude.Base use Coded, in_eq, law, refl
+from mathlib.Prelude.Category use Category, Category-to_category_struct, Quiver-Hom-coded, ◌⟶⟨◌⟩◌
 
--- Category where objects have compatible copy and discard operations.
-pub record CopyDiscardCategory {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C)
-    ⦃monC : MonoidalCategory 𝒞⦄ : Type (ℓ ⊔ κ) where
-  pub to_symmetric_category : SymmetricCategory 𝒞
-  pub open to_symmetric_category use *
-  -- Every object has commutative comonoid structure.
-  pub comon_obj : (X : C) → ComonObj 𝒞 X
-  -- Every object's comonoid structure is commutative.
-  pub is_comm_comon_obj :
-      let instance i = to_symmetric_category in
-      let instance j = comon_obj in (X : C) → IsCommComonObj 𝒞 X
-  -- Tensor products of copies equal copies of tensor products.
-  pub copy_tensor' :
-      let instance i = to_symmetric_category in
-      let instance j = comon_obj in
+pub mod CartesianCopyDiscard where
+  -- Provide `ComonObj` structures using the canonical cartesian comonoid structure.
+  abbrev pub comon_obj_of_cartesian {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃cmC : CartesianMonoidalCategory 𝒞⦄
+      (X : C)
+      → ComonObj 𝒞 X
+  comon_obj_of_cartesian 𝒞 X = ((cartesian_comon 𝒞).obj X).comon
+
+  -- Every object in a cartesian category has commutative comonoid structure.
+  instance pub is_comm_comon_obj {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃cmC : CartesianMonoidalCategory 𝒞⦄
+      ⦃braC : BraidedCategory 𝒞⦄ (X : C)
+      → IsCommComonObj 𝒞 X ⦃coX = comon_obj_of_cartesian 𝒞 X⦄
+  is_comm_comon_obj X =
+      IsCommComonObj.mk ⦃coX = _⦄ (in_eq (CartesianMonoidalCategory.lift-braiding-hom _ _))
+
+  -- Cartesian categories have copy-discard structure.
+  abbrev pub of_cartesian_monoidal_category {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃cmC : CartesianMonoidalCategory 𝒞⦄
+      ⦃braC : BraidedCategory 𝒞⦄
+      → CopyDiscardCategory 𝒞
+  of_cartesian_monoidal_category 𝒞 ⦃braC⦄ =
       let instance i𝒞 = 𝒞 in
-      (X Y : C)
-      → Δᶜ⟨ 𝒞 ， X ⊗ᶜ⟨ monC ⟩ Y ⟩
-        ≐ (Δᶜ⟨ 𝒞 ， X ⟩ ⊗ₘ Δᶜ⟨ 𝒞 ， Y ⟩) ≫ MonoidalCategory.tensor_μ 𝒞 X X Y Y
-  -- Discard distributes over tensor.
-  pub discard_tensor' :
-      let instance i = comon_obj in
-      let instance i𝒞 = 𝒞 in
-      (X Y : C) → ε⟨ 𝒞 ， X ⊗ᶜ⟨ monC ⟩ Y ⟩ ≐ (ε⟨ 𝒞 ， X ⟩ ⊗ₘ ε⟨ 𝒞 ， Y ⟩) ≫ (λ_ monC (𝟙ᵗ monC)).hom
-  -- Copy on the unit object.
-  pub copy_unit' : let instance i = comon_obj in Δᶜ⟨ 𝒞 ， 𝟙ᵗ monC ⟩ ≐ (λ_ monC (𝟙ᵗ monC)).inv
-  -- Discard on the unit object.
-  pub discard_unit' : let instance i = comon_obj in ε⟨ 𝒞 ， 𝟙ᵗ monC ⟩ ≐ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC)
+      record {
+        to_symmetric_category = CartesianMonoidalCategory.to_symmetric_category;
+        comon_obj = comon_obj_of_cartesian 𝒞;
+        is_comm_comon_obj = is_comm_comon_obj ⦃braC = braC⦄;
+        copy_tensor' =
+            unfold law in
+            λ X Y. in_eq (
+              CartesianMonoidalCategory.hom_ext _ _
+                (CartesianMonoidalCategory.hom_ext _ _
+                  (simp (CartesianMonoidalCategory.lift-fst, Category.id-comp, Category.assoc,
+                    CartesianMonoidalCategory.tensor_μ-fst,
+                    MonoidalCategory.tensor_hom-comp-tensor_hom, MonoidalCategory.tensor_hom-id,
+                    MonoidalCategory.id-whisker_right))
+                  (simp (CartesianMonoidalCategory.lift-fst, Category.id-comp, Category.assoc,
+                    CartesianMonoidalCategory.tensor_μ-fst,
+                    MonoidalCategory.tensor_hom-comp-tensor_hom, MonoidalCategory.tensor_hom-id,
+                    MonoidalCategory.id-whisker_right)))
+                (CartesianMonoidalCategory.hom_ext _ _
+                  (simp (CartesianMonoidalCategory.lift-snd, Category.id-comp, Category.assoc,
+                    CartesianMonoidalCategory.tensor_μ-snd,
+                    MonoidalCategory.tensor_hom-comp-tensor_hom, MonoidalCategory.tensor_hom-id,
+                    MonoidalCategory.id-whisker_right))
+                  (simp (CartesianMonoidalCategory.lift-snd, Category.id-comp, Category.assoc,
+                    CartesianMonoidalCategory.tensor_μ-snd,
+                    MonoidalCategory.tensor_hom-comp-tensor_hom, MonoidalCategory.tensor_hom-id,
+                    MonoidalCategory.id-whisker_right))));
+        discard_tensor' = λ X Y. in_eq (Subsingleton.elim _ _);
+        copy_unit' =
+            unfold law in
+            in_eq (
+              Iso.inv_ext'
+                {f = λ_ SemiCartesianMonoidalCategory-to_monoidal_category
+                  (𝟙ᵗ (SemiCartesianMonoidalCategory-to_monoidal_category ⦃𝒞 = 𝒞⦄))}
+                (rw (CartesianMonoidalCategory.comp-lift, Category.comp-id)
+                  (CartesianMonoidalCategory.hom_ext _ _
+                    (CartesianMonoidalCategory.to_unit_unique _ _)
+                    (CartesianMonoidalCategory.to_unit_unique _ _))));
+        discard_unit' = in_eq CartesianMonoidalCategory.to_unit-unit;
+      }
 
-pub mod CopyDiscardCategory where
-  instance pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃monC : MonoidalCategory 𝒞⦄
-      → Coded (CopyDiscardCategory 𝒞)
-  coded = hlevel (codes, SymmetricCategory.coded, ComonObj.coded)
+  -- In cartesian categories, every morphism is deterministic (preserves the comonoid structure).
+  instance pub deterministic {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃cmC : CartesianMonoidalCategory 𝒞⦄
+      ⦃braC : BraidedCategory 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      → Deterministic ⦃cdC = of_cartesian_monoidal_category 𝒞⦄ f
+  deterministic f =
+      IsComonHom.mk ⦃coM = _⦄ ⦃coN = _⦄ (in_eq (CartesianMonoidalCategory.comp-to_unit f)) (
+        in_eq (
+          simp (CartesianMonoidalCategory.comp-lift, CartesianMonoidalCategory.lift-map,
+              Category.comp-id, Category.id-comp)
+            refl))
 
-pub from CopyDiscardCategory use coded as CopyDiscardCategory-coded
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-    ⦃i : CopyDiscardCategory 𝒞⦄ where
-  instance abbrev pub CopyDiscardCategory-to_symmetric_category : SymmetricCategory 𝒞
-  CopyDiscardCategory-to_symmetric_category = i.to_symmetric_category
-
-  instance abbrev pub CopyDiscardCategory-comon_obj : (X : C) → ComonObj 𝒞 X
-  CopyDiscardCategory-comon_obj X = i.comon_obj X
-
-  instance pub CopyDiscardCategory-is_comm_comon_obj : (X : C) → IsCommComonObj 𝒞 X
-  CopyDiscardCategory-is_comm_comon_obj = i.is_comm_comon_obj
-
-pub mod CopyDiscardCategory where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃i : CopyDiscardCategory 𝒞⦄ where
-    pub copy-tensor : (X Y : C)
-        → Δᶜ⟨ 𝒞 ， X ⊗ᶜ⟨ monC ⟩ Y ⟩
-          ≡ (Δᶜ⟨ 𝒞 ， X ⟩ ⊗ₘ Δᶜ⟨ 𝒞 ， Y ⟩) ≫ MonoidalCategory.tensor_μ 𝒞 X X Y Y
-    copy-tensor X Y = out_eq (i.copy_tensor' X Y)
-
-    pub discard-tensor :
-        (X Y : C) → ε⟨ 𝒞 ， X ⊗ᶜ⟨ monC ⟩ Y ⟩ ≡ (ε⟨ 𝒞 ， X ⟩ ⊗ₘ ε⟨ 𝒞 ， Y ⟩) ≫ (λ_ monC (𝟙ᵗ monC)).hom
-    discard-tensor X Y = out_eq (i.discard_tensor' X Y)
-
-    pub copy-unit : Δᶜ⟨ 𝒞 ， 𝟙ᵗ monC ⟩ ≡ (λ_ monC (𝟙ᵗ monC)).inv
-    copy-unit = dec i.copy_unit'
-
-    pub discard-unit : ε⟨ 𝒞 ， 𝟙ᵗ monC ⟩ ≡ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC)
-    discard-unit = dec i.discard_unit'
+pub from CartesianCopyDiscard use
+    is_comm_comon_obj as CartesianCopyDiscard-is_comm_comon_obj,
+    deterministic as CartesianCopyDiscard-deterministic

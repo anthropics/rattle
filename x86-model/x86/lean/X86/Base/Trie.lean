@@ -2,117 +2,117 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-/-! How compiled code stores a `Table`. Lean only; it has no effect on what a table holds. -/
+public import X86.Chip.X87Functions
+
+/-! The x87 functions of AMD's chips, fitted to their outputs: polynomials and quotients of
+polynomials, in which most steps round to 68 bits. -/
 
 @[expose] public section
 namespace X86
+open Insn
 
-/-- A search tree that branches on the bits of a path, lowest first. -/
-inductive Trie (κ α : Type)
-  | leaf
-  | node (k : κ) (a : α) (even odd : Trie κ α)
+namespace Ratio
 
-variable {κ α β : Type}
+def fit (x : Ratio) : Ratio := x.round .nearest 68
+def addFit (x y : Ratio) : Ratio := (x.add y).fit
+def mulFit (x y : Ratio) : Ratio := (x.mul y).fit
+def divFit (x y : Ratio) : Ratio := (x.div y).fit
 
-def Trie.map (f : α → β) : Trie κ α → Trie κ β
-  | .leaf => .leaf
-  | .node k a even odd => .node k (f a) (map f even) (map f odd)
+end Ratio
 
-def Trie.redo (g : κ → α) : Trie κ α → Trie κ α
-  | .leaf => .leaf
-  | .node k _ even odd => .node k (g k) (redo g even) (redo g odd)
+namespace AmdFunctions
+open Ratio (signed plus minus)
 
-/-- A function, or the value of a constant one. -/
-inductive Patched.Base (κ α : Type)
-  | fn (f : κ → α)
-  | const (a : α)
+def sinTerms : List Ratio :=
+  [minus 0xAAAAAAAAAAAAAA973 70, plus 0x8888888888885699C 74, minus 0xD00D00D00C5365144 80,
+   plus 0xB8EF1D299845C8FA5 86, minus 0xD7322946BF340562F 93, plus 0xB0904623E70848EF5 100,
+   minus 0xD5512389E29266918 108]
 
-def Patched.Base.get : Base κ α → κ → α
-  | .fn f => f
-  | .const a => fun _ => a
+def cosTerms : List Ratio :=
+  [minus 1 1, plus 0xAAAAAAAAAAAAAAA48 72, minus 0xB60B60B60B609BCA3 77,
+   plus 0xD00D00D00CABFC913 83, minus 0x93F27DBB3E4B5C30A 89, plus 0x8F76C6975F788B746 96,
+   minus 0xC9C9E8AD0844C0A86 104, plus 0xD5845179857FB92D8 112]
 
-def Patched.Base.map (g : α → β) : Base κ α → Base κ β
-  | .fn f => .fn fun k => g (f k)
-  | .const a => .const (g a)
+def tanTop : List Ratio :=
+  [plus 0xB9F25A5EEF7C79A2C 48, minus 0xCC3A370AA4A789270 51, plus 0xBAE23C0C0DF90B4E9 56,
+   minus 0xAFA1F16E6FB500D11 63, plus 0xB6A503B056EB13DB4 73]
 
-variable [DecidableEq κ]
+def tanBottom : List Ratio :=
+  [plus 0xB9F25A5EEF7C79A2C 48, minus 0xAF0574AC9E2788B64 49, plus 0xA36F5651E07EE2670 53,
+   minus 0x9978EFFE48A95AC2F 59, plus 1 0]
 
-def Trie.get (other : Patched.Base κ α) (j : κ) : Trie κ α → (path : Nat) → α
-  | .leaf, _ => other.get j
-  | .node k a even odd, path =>
-    if j == k then a
-    else if path % 2 == 0 then get other j even (path / 2) else get other j odd (path / 2)
+def expTop : List Ratio :=
+  [plus 0xEBED907FCBB85B9D8 48, plus 0xE87D6BDA437AFE244 54, plus 0x9BE60D47A553A74BD 62,
+   plus 0xCA971A0EC1C941403 74]
 
-def Trie.set (j : κ) (b : α) : Trie κ α → (path : Nat) → Trie κ α
-  | .leaf, _ => .node j b .leaf .leaf
-  | .node k a even odd, path =>
-    if j == k then .node k b even odd
-    else if path % 2 == 0 then .node k a (set j b even (path / 2)) odd
-    else .node k a even (set j b odd (path / 2))
+def expBottom : List Ratio :=
+  [plus 0xAA2FA223AD82D2D2D 46, plus 0x96F2C97DDDF7901AF 50, plus 0xEA5C0005E3C9B59AA 58,
+   plus 1 0]
 
-theorem Trie.get_set (other : Patched.Base κ α) (t : Trie κ α) (k j : κ) (a : α) (p q : Nat)
-    (same : j = k → q = p) :
-    get other j (set k a t p) q = if j == k then a else get other j t q := by
-  fun_induction set k a t p generalizing q <;> rcases Decidable.em (j = k) with rfl | h <;>
-    simp_all only [get, beq_iff_eq, ite_true, ite_false, ite_self, false_implies, true_implies]
+def arctanTop : List Ratio :=
+  [minus 0xFB86924C075D91FF3 59, minus 0xB64FBEB43CAEC8D47 57, minus 0xC99C37596F7BF0482 57,
+   minus 0xD4B6AE36D5B8E3600 58, minus 0xDA6E56E03810DB7BC 60, minus 0xC4D3AF2F7FA83CDCF 63,
+   minus 0xE0AFBDE8C5AE3F30D 68, minus 0xA2C53DD69DB54520A 78]
 
-theorem Trie.get_map (other : Patched.Base κ α) (f : α → β) (t : Trie κ α) (j : κ) (p : Nat) :
-    get (other.map f) j (map f t) p = f (get other j t p) := by
-  induction t generalizing p with
-  | leaf => cases other <;> rfl
-  | node => simp only [get, map, apply_ite f, *]
+def arctanBottom : List Ratio :=
+  [plus 0xBCA4EDB905862D89D 57, plus 0xA507BF7C87F0CF2C9 55, plus 0xE603918FEA128E022 55,
+   plus 0xA2C4E11DF337A7260 55, plus 0xF6D6F58F5D554D666 57, plus 0xC1EE831D4E1EF4356 59,
+   plus 0x8AD3B33EB2B2E3522 62, plus 1 0]
 
-theorem Trie.get_redo (a : α) (g : κ → α) (t : Trie κ α) (j : κ) (p : Nat)
-    (keeps : get (.const a) j t p = a → g j = a) : get (.const a) j (redo g t) p = g j := by
-  fun_induction get (.const a) j t p
-  · exact (keeps rfl).symm
-  all_goals simp_all only [get, redo, beq_iff_eq, ite_true, ite_false, implies_true]
+def logTop : List Ratio :=
+  [plus 0xC26E816F1BA9169FC 64, minus 0x954E207FD49A50EC0 63, plus 0x801D4F197E47378A3 64,
+   minus 0xD515D5CADD2BE6851 68]
 
-/-- A function with a tree of changes to it. `path` only spreads keys over the tree. -/
-inductive Patched (κ α : Type)
-  | plain (f : Patched.Base κ α)
-  | patched (f : Patched.Base κ α) (eq : DecidableEq κ) (path : κ → Nat) (changes : Trie κ α)
+def logBottom : List Ratio :=
+  [plus 0x91D2E11354BED126E 62, minus 0x9BB9DBE5AC1390104 61, plus 0xDC76107462B92F7D5 62,
+   minus 0xE5930247822CDFEB4 64, plus 1 0]
 
-def Patched.get {κ α : Type} : Patched κ α → κ → α
-  | .plain f => f.get
-  | .patched f _ path changes => fun k => changes.get f k (path k)
+def polynomial (terms : List Ratio) (z : Ratio) : Ratio :=
+  terms.foldr (fun c p => (p.mulFit z).addFit c) (plus 0 0)
 
-/-- Paths keep 62 bits of the hash, so they stay machine words. -/
-def Patched.set [Hashable κ] : Patched κ α → κ → α → Patched κ α
-  | .plain f, k, a =>
-    .patched f inferInstance (fun j => (hash j % 0x4000000000000000).toNat)
-      (.node k a .leaf .leaf)
-  | .patched f eq path changes, k, a => .patched f eq path (changes.set k a (path k))
+/-- `c * z` times a quotient of polynomials in `z = u ^ 2`. -/
+def tail (top bottom : List Ratio) (c u : Ratio) : Ratio :=
+  let z := u.mulFit u
+  ((c.mulFit z).mulFit (polynomial top z)).divFit (polynomial bottom z)
 
-theorem Patched.get_set [Hashable κ] (t : Patched κ α) (k j : κ) (a : α) :
-    (t.set k a).get j = if j == k then a else t.get j := by
-  cases t with
-  | plain f => simp only [get, set, Trie.get, ite_self]
-  | patched f eq path changes =>
-    refine (@Trie.get_set _ _ eq f changes k j a _ _ (congrArg path)).trans ?_
-    simp only [get, beq_iff_eq]
+def f2xm1 (x : Ratio) : Ratio :=
+  let z := x.mulFit x
+  let a := (polynomial expTop z).mulFit x
+  (a.add a).div ((polynomial expBottom z).addFit (a.flip true))
 
-def Patched.map {κ α β : Type} (g : α → β) : Patched κ α → Patched κ β
-  | .plain f => .plain (f.map g)
-  | .patched f eq path changes => .patched (f.map g) eq path (changes.map g)
+def sinCos (x : Ratio) : Ratio × Ratio :=
+  let z := x.mulFit x
+  (x.add ((x.mulFit z).mulFit (polynomial sinTerms z)),
+   (plus 1 0).add ((polynomial cosTerms z).mulFit z))
 
-theorem Patched.get_map {κ α β : Type} (g : α → β) (t : Patched κ α) (j : κ) :
-    (t.map g).get j = g (t.get j) := by
-  cases t with
-  | plain f => cases f <;> rfl
-  | patched f eq path changes => exact @Trie.get_map _ _ _ eq f g changes j _
+def tanParts (x : Ratio) : Ratio × Ratio :=
+  let z := x.mulFit x
+  ((polynomial tanTop z).mulFit x, polynomial tanBottom z)
 
-/-- The function `g`, if it is empty wherever the old one is. -/
-def Patched.refill {κ α : Type} (g : κ → List α) : Patched κ (List α) → Patched κ (List α)
-  | .plain (.const []) => .plain (.const [])
-  | .patched (.const []) eq path changes => .patched (.const []) eq path (changes.redo g)
-  | _ => .plain (.fn g)
+def arctan (low high : Nat) : Ratio :=
+  let u := (signed false low high).fit
+  u.add (tail arctanTop arctanBottom u u)
 
-theorem Patched.get_refill {κ α : Type} (g : κ → List α) (t : Patched κ (List α)) (j : κ)
-    (keeps : t.get j = [] → g j = []) : (t.refill g).get j = g j := by
-  fun_cases refill g t
-  · exact (keeps rfl).symm
-  next eq path changes => exact @Trie.get_redo _ _ eq [] g changes j _ keeps
-  · rfl
+/-- `whole + log2 ((1 + u) / (1 - u))`. -/
+def logRatio (whole u : Ratio) : Ratio :=
+  let c := u.mulFit (signed false (2 * Series.unit) Series.ln2).fit
+  (whole.addFit c).addFit (tail logTop logBottom c u)
 
+/-- The operand is first scaled to lie between `√2 / 2` and `√2`. -/
+def log2 (v : Ratio) : Ratio :=
+  let places := (Nat.log2 (v.size * v.size) + 1) / 2
+  let x := plus v.size places
+  logRatio ((plus places 0).add (minus (Nat.log2 v.bottom) 0))
+    ((x.add (minus 1 0)).divFit (x.addFit (plus 1 0)))
+
+def log2p1 (x : Ratio) : Ratio :=
+  let u := x.divFit (x.addFit (plus 2 0))
+  if 4 * u.size <ᵇ u.bottom then logRatio (plus 0 0) u else log2 (x.addFit (plus 1 0))
+
+def all : X87Functions :=
+  { sinCos := sinCos, pairedSinCos := sinCos, tanParts := tanParts
+    arctan := arctan, roundAngle := Ratio.fit, f2xm1 := f2xm1, log2 := log2, log2p1 := log2p1
+    cosineSetsC1 := false }
+
+end AmdFunctions
 end X86

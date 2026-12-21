@@ -2,416 +2,263 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Lean's `group`: `by_group (reify vectors) tt` proves an identity of groups. Both sides become
--- reduced words, whose letters stand under exponents that are polynomials over ℤ.
-from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ
-from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, inv-zpow, one-zpow, zpow-add, zpow-mul, zpow-neg
-from mathlib.Algebra.Group.Conj use conj-zpow
-from mathlib.Algebra.Group.Defs use Group, inv-mul_cancel_left
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_zpow,
-    DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_monoid,
-    DivisionMonoid-to_involutive_inv, InvOneClass-to_inv, InvolutiveInv-to_inv, ZPow-to_pow,
-    ZPow-zpow, div-eq-mul-inv, inv-inv, inv-one, mul-inv_rev, zpow-nat_cast, zpow-one, zpow-zero
-from mathlib.Algebra.Group.Monoid use
-    Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul,
-    MulOne-to_one, NPow-npow, mul-one, one-mul, pow-succ'
-from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul, mul_assoc
-from mathlib.Base.Int use ℤ
-from mathlib.Instances.Parts.Algebra use monoids
-from mathlib.Prelude.Base use Coded, 𝟙, ◌*◌, ◌/◌, ◌^◌, ◌⁻¹
+-- A commutative monoid is a module over ℕ and a commutative group one over ℤ, however their
+-- operations are written.
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use suc, zero, ℕ
+use Prim.Native.Nat.mul
 from mathlib.SolverAdapter.Int use ℤ_setting
-from mathlib.SolverAdapter.Reading use number-eq, read-eq
-from mathlib.SolverAdapter.Shut use Mode, both, go, plain, seal
-from mathlib.SolverAdapter.Vectors use
-    Ops, ReadBy, Vector, smul, times, vadd, vec, vector_by, vneg, vsub, vzero
-from mathlib.Underlying.Algebra.First use DivInvMonoid-to_monoid, Group-to_division_monoid
-from solver.Algebra use IsEq
-from solver.Exponent use at, by_order_ind, of_compare, of_then
-from solver.Numbers.Z use Z, neg_suc, pos
-use solver.Poly
-from solver.Poly use Poly, by_order, factor, nil, term, then, unit
-from solver.Ring use cast, norm, value-norm
-use solver.Value
-from solver.Value use value
-from std.List use List
+from mathlib.SolverAdapter.Vectors use Acts
+use native.Int as Z
+from native.Int use cases, linear, neg_succ, of_nat, ℤ
+use native.Nat as N
+from solver.Records use ℕ_setting
+from solver.Settings use shut, shut-eq
 from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
-mod Int where
-  pub from native.Int use add-zero, add_assoc, add_comm, mul-one
-  pub from mathlib.Base.Int.Int use add, mul, neg, of_nat
 
-pub mod Reduced where
-  mutual
-    pub data Word : Type 0 where
-      end : Word
-      more : Poly Z → Letter → Word → Word
+pub record Monoid {ℓ} (M : Type ℓ) : Type ℓ where
+  infixl 65 ◌+◌
+  pub 𝟘 : M
+  pub ◌+◌ : M → M → M
+  pub nsmul : ℕ → M → M
+  pub add_assoc : (x y z : M) → x + y + z ≡ x + (y + z)
+  pub add_comm : (x y : M) → x + y ≡ y + x
+  pub add-zero : (x : M) → x + 𝟘 ≡ x
+  pub zero-nsmul : (x : M) → nsmul 0 x ≡ 𝟘
+  pub suc-nsmul : (n : ℕ) (x : M) → nsmul (suc n) x ≡ nsmul n x + x
 
-    -- an atom, or a word that stands under an exponent with variables
-    pub data Letter : Type 0 where
-      atom : ℕ → Letter
-      nest : Word → Letter
+pub record Group {ℓ} (G : Type ℓ) : Type ℓ where
+  pub monoid : Monoid G
+  open monoid use *
+  pub neg : G → G
+  pub sub : G → G → G
+  pub zsmul : ℤ → G → G
+  pub sub-eq : (x y : G) → sub x y ≡ x + neg y
+  pub neg-add_cancel : (x : G) → neg x + x ≡ 𝟘
+  pub zero-zsmul : (x : G) → zsmul (of_nat 0) x ≡ 𝟘
+  pub suc-zsmul : (n : ℕ) (x : G) → zsmul (of_nat (suc n)) x ≡ zsmul (of_nat n) x + x
+  pub neg_succ-zsmul : (n : ℕ) (x : G) → zsmul (neg_succ n) x ≡ neg (zsmul (of_nat (suc n)) x)
 
-  abbrev mutual
-    pub order : Word → Word → Ordering
-    order end end = Ordering.eq
-    order end (more q k t) = Ordering.lt
-    order (more p l s) end = Ordering.gt
-    order (more p l s) (more q k t) =
-        let rest = order s t in
-        then (order_letter l k) (then (Poly.order_poly ℤ_setting.K p q) rest)
+mod _ {ℓ} {M : Type ℓ} (m : Monoid M) where
+  infixl 65 ◌+◌
+  open m use 𝟘, ◌+◌, nsmul, add_assoc, add_comm, add-zero, zero-nsmul, suc-nsmul
 
-    pub order_letter : Letter → Letter → Ordering
-    order_letter (atom i) (atom j) = compare i j
-    order_letter (atom i) (nest t) = Ordering.lt
-    order_letter (nest s) (atom j) = Ordering.gt
-    order_letter (nest s) (nest t) = order s t
+  pub zero-add : (x : M) → 𝟘 + x ≡ x
+  zero-add x = add_comm 𝟘 x ∙ add-zero x
 
-  abbrev pub keep : Poly Z → Letter → Word → Word
-  keep nil l s = s
-  keep (term c m p) l s = more (term c m p) l s
+  pub regroup : (a b c d : M) → a + b + (c + d) ≡ a + c + (b + d)
+  regroup a b c d =
+      add_assoc a b (c + d)
+      ∙ ap (a +◌) (sym (add_assoc b c d) ∙ ap (◌+ d) (add_comm b c) ∙ add_assoc c b d)
+      ∙ sym (add_assoc a c (b + d))
 
-  abbrev pub push : Poly Z → Letter → Word → Word
-  push p l end = keep p l end
-  push p l (more q k t) =
-      by_order (order_letter l k) (keep p l (more q k t)) (keep (Poly.add ℤ_setting.K p q) l t)
-        (keep p l (more q k t))
+  pub one-nsmul : (x : M) → nsmul 1 x ≡ x
+  one-nsmul x = suc-nsmul 0 x ∙ ap (◌+ x) (zero-nsmul x) ∙ zero-add x
 
-  abbrev pub append : Word → Word → Word
-  append end t = t
-  append (more p l s) t = push p l (append s t)
+  pub nsmul-zero : (n : ℕ) → nsmul n 𝟘 ≡ 𝟘
+  nsmul-zero zero = zero-nsmul 𝟘
+  nsmul-zero (suc n) = suc-nsmul n 𝟘 ∙ add-zero (nsmul n 𝟘) ∙ nsmul-zero n
 
-  -- the inverse of the first word, times the second
-  abbrev pub cancel : Word → Word → Word
-  cancel end t = t
-  cancel (more p l s) t = cancel s (push (ℤ_setting.minus p) l t)
+  pub add-nsmul : (j k : ℕ) (x : M) → nsmul (j Nat.+ k) x ≡ nsmul j x + nsmul k x
+  add-nsmul j zero x = rw (N.add-zero j, zero-nsmul x) (sym (add-zero (nsmul j x)))
+  add-nsmul j (suc k) x =
+      rw (N.add-suc j k, suc-nsmul (j Nat.+ k) x, add-nsmul j k x, suc-nsmul k x)
+        (add_assoc (nsmul j x) (nsmul k x) x)
 
-  abbrev pub copies : ℕ → Word → Word → Word
-  copies zero u t = t
-  copies (suc n) u t = append u (copies n u t)
+  pub mul-nsmul : (j k : ℕ) (x : M) → nsmul (j Nat.* k) x ≡ nsmul j (nsmul k x)
+  mul-nsmul zero k x = rw (mul.zero k) (zero-nsmul x ∙ sym (zero-nsmul (nsmul k x)))
+  mul-nsmul (suc j) k x =
+      rw (mul.suc j k, add-nsmul k (j Nat.* k) x, mul-nsmul j k x, suc-nsmul j (nsmul k x))
+        (add_comm (nsmul k x) (nsmul j (nsmul k x)))
 
-  abbrev pub repeat : Z → Word → Word → Word
-  repeat (pos n) u t = copies n u t
-  repeat (neg_suc n) u t = copies (suc n) (cancel u end) t
+  pub nsmul-add : (n : ℕ) (x y : M) → nsmul n (x + y) ≡ nsmul n x + nsmul n y
+  nsmul-add zero x y = zero-nsmul (x + y) ∙ sym (ap₂ ◌+◌ (zero-nsmul x) (zero-nsmul y) ∙ add-zero 𝟘)
+  nsmul-add (suc n) x y =
+      rw (suc-nsmul n (x + y), nsmul-add n x y, suc-nsmul n x, suc-nsmul n y)
+        (regroup (nsmul n x) (nsmul n y) x y)
 
-  -- the constant term of a polynomial, and the rest
-  abbrev pub constant : Poly Z → Z
-  constant nil = pos 0
-  constant (term c unit p) = c
-  constant (term c (factor b e k m) p) = constant p
+  -- any function with the recurrence of multiples
+  pub nsmul_unique : (f : ℕ → M → M)
+      → ((x : M) → f 0 x ≡ 𝟘)
+      → ((n : ℕ) (x : M) → f (suc n) x ≡ f n x + x)
+      → (n : ℕ) (x : M) → f n x ≡ nsmul n x
+  nsmul_unique f h k zero x = h x ∙ sym (zero-nsmul x)
+  nsmul_unique f h k (suc n) x = k n x ∙ ap (◌+ x) (nsmul_unique f h k n x) ∙ sym (suc-nsmul n x)
 
-  abbrev pub variable : Poly Z → Poly Z
-  variable nil = nil
-  variable (term c unit p) = p
-  variable (term c (factor b e k m) p) = term c (factor b e k m) (variable p)
+  abbrev pub of_monoid : Acts ℕ_setting M
+  of_monoid = record {
+    V = record {
+      𝟘 = 𝟘;
+      ◌+◌ = ◌+◌;
+      ◌-◌ = λ x y. shut 1 (x + shut 0 (nsmul 1 y));
+      neg = λ x. shut 0 (nsmul 1 x);
+      ◌•◌ = nsmul;
+      add_assoc = add_assoc;
+      add_comm = add_comm;
+      add-zero = add-zero;
+      one-smul = one-nsmul;
+      zero-smul = zero-nsmul;
+      smul-zero = nsmul-zero;
+      add-smul = add-nsmul;
+      mul-smul = mul-nsmul;
+      smul-add = nsmul-add;
+      neg-eq = λ x. shut-eq 0 _;
+      sub-eq = λ x y. shut-eq 1 _;
+    };
+    smul = λ n x. shut 2 (nsmul n x);
+    nsmul = nsmul;
+    smul-eq = λ n x. sym (shut-eq 2 _);
+    nsmul-eq = λ n x. refl;
+  }
 
-  -- It writes out a word under a numeral.
-  abbrev pub spread : Word → Word
-  spread end = end
-  spread (more p (atom i) s) = push p (atom i) (spread s)
-  spread (more p (nest u) s) = push (variable p) (nest u) (repeat (constant p) u (spread s))
+mod _ {ℓ} {G : Type ℓ} (g : Group G) where
+  infixl 65 ◌+◌
+  open g use
+      monoid, neg, zsmul, neg-add_cancel, zero-zsmul, suc-zsmul, neg_succ-zsmul,
+      monoid.{𝟘, ◌+◌, nsmul, add_assoc, add_comm, add-zero}
 
-  -- of `more p l s`: all but the last letter, the last exponent, the last letter
-  abbrev pub front : Poly Z → Letter → Word → Word
-  front p l end = end
-  front p l (more q k t) = more p l (front q k t)
+  pub neg_unique : {x y : G} → x + y ≡ 𝟘 → neg x ≡ y
+  neg_unique {x} {y} e =
+      sym (add-zero (neg x))
+      ∙ ap (neg x +◌) (sym e)
+      ∙ sym (add_assoc (neg x) x y)
+      ∙ ap (◌+ y) (neg-add_cancel x)
+      ∙ zero-add monoid y
 
-  abbrev pub last_exponent : Poly Z → Word → Poly Z
-  last_exponent p end = p
-  last_exponent p (more q k t) = last_exponent q t
+  add-neg : (x : G) → x + neg x ≡ 𝟘
+  add-neg x = add_comm x (neg x) ∙ neg-add_cancel x
 
-  abbrev pub last_letter : Letter → Word → Letter
-  last_letter l end = l
-  last_letter l (more q k t) = last_letter k t
+  neg-add : (x y : G) → neg (x + y) ≡ neg x + neg y
+  neg-add x y =
+      neg_unique (regroup monoid x y (neg x) (neg y) ∙ ap₂ ◌+◌ (add-neg x) (add-neg y) ∙ add-zero 𝟘)
 
-  abbrev pub length : Word → ℕ
-  length end = zero
-  length (more p l s) = suc (length s)
+  moved : {x y z : G} → x + y ≡ z → x ≡ z + neg y
+  moved {x} {y} e =
+      sym (add-zero x) ∙ ap (x +◌) (sym (add-neg y)) ∙ sym (add_assoc x y (neg y)) ∙ ap (◌+ neg y) e
 
-  -- A word that begins and ends with one letter is a conjugate of a shorter one. The number bounds
-  -- the steps.
-  abbrev pub power : ℕ → Poly Z → Word → Word
-  power n e end = end
-  power n e (more p l end) = keep (Poly.mul ℤ_setting.K p e) l end
-  power zero e (more p l (more q k s)) = keep e (nest (more p l (more q k s))) end
-  power (suc n) e (more p l (more q k s)) = elim (order_letter l (last_letter k s)) [
-    | Ordering.eq ↦
-        let r = last_exponent q s in
-        push (ℤ_setting.minus r) l
-          (append (power n e (keep (Poly.add ℤ_setting.K p r) l (front q k s))) (more r l end))
-    | _ ↦ keep e (nest (more p l (more q k s))) end
-  ]
+  pub of_nat-zsmul : (n : ℕ) (x : G) → zsmul (of_nat n) x ≡ nsmul n x
+  of_nat-zsmul = nsmul_unique monoid (λ n. zsmul (of_nat n)) zero-zsmul suc-zsmul
 
-  abbrev pub raise : Poly Z → Word → Word
-  raise e w = let u = spread w in power (length u) e u
+  pub one-zsmul : (x : G) → zsmul (of_nat 1) x ≡ x
+  one-zsmul x = of_nat-zsmul 1 x ∙ one-nsmul monoid x
 
-  abbrev pub word_of : Vector → Word
-  word_of (vec i) = more (Poly.constant ℤ_setting.K (pos 1)) (atom i) end
-  word_of vzero = end
-  word_of (vadd a b) = append (word_of a) (word_of b)
-  word_of (vsub a b) = append (word_of a) (cancel (word_of b) end)
-  word_of (vneg a) = cancel (word_of a) end
-  word_of (smul c a) = raise (norm ℤ_setting c) (word_of a)
-  word_of (times n a) = raise (norm ℤ_setting (cast n)) (word_of a)
+  step_neg : (n : ℕ) (x : G) → zsmul (Z.◌+◌ (neg_succ n) Z.𝟙) x ≡ zsmul (neg_succ n) x + x
+  step_neg zero x =
+      let e : Z.◌+◌ (neg_succ 0) Z.𝟙 ≡ of_nat 0 = omega linear in
+      ap (λ k. zsmul k x) e
+      ∙ zero-zsmul x
+      ∙ sym (ap (◌+ x) (neg_succ-zsmul 0 x ∙ ap neg (one-zsmul x)) ∙ neg-add_cancel x)
+  step_neg (suc n) x =
+      let e : Z.◌+◌ (neg_succ (suc n)) Z.𝟙 ≡ neg_succ n = omega linear in
+      let y = zsmul (of_nat (suc n)) x in
+      ap (λ k. zsmul k x) e
+      ∙ neg_succ-zsmul n x
+      ∙ sym (
+          ap (◌+ x) (neg_succ-zsmul (suc n) x ∙ ap neg (suc-zsmul (suc n) x) ∙ neg-add y x)
+          ∙ add_assoc (neg y) (neg x) x
+          ∙ ap (neg y +◌) (neg-add_cancel x)
+          ∙ add-zero (neg y))
 
-  -- No term has this type. It carries the two words into a refusal.
-  pub data WordsDiffer (s t : Word) : Type 0 where
+  step : (k : ℤ) (x : G) → zsmul (Z.◌+◌ k Z.𝟙) x ≡ zsmul k x + x
+  step = cases (λ n x. ap (λ k. zsmul k x) (sym (Z.of_nat-suc n)) ∙ suc-zsmul n x) step_neg
 
-  abbrev pub Same : Ordering → Word → Word → Type 0
-  Same Ordering.lt s t = WordsDiffer s t
-  Same Ordering.eq s t = Unit
-  Same Ordering.gt s t = WordsDiffer s t
+  add-of_nat :
+      (a : ℤ) (n : ℕ) (x : G) → zsmul (Z.◌+◌ a (of_nat n)) x ≡ zsmul a x + zsmul (of_nat n) x
+  add-of_nat a zero x =
+      ap (λ k. zsmul k x) (Z.add-zero a) ∙ sym (ap (zsmul a x +◌) (zero-zsmul x) ∙ add-zero _)
+  add-of_nat a (suc n) x =
+      let e : Z.◌+◌ a (of_nat (suc n)) ≡ Z.◌+◌ (Z.◌+◌ a (of_nat n)) Z.𝟙 = omega linear in
+      ap (λ k. zsmul k x) e
+      ∙ step (Z.◌+◌ a (of_nat n)) x
+      ∙ ap (◌+ x) (add-of_nat a n x)
+      ∙ add_assoc _ _ x
+      ∙ ap (zsmul a x +◌) (sym (suc-zsmul n x))
 
-  abbrev pub Alike : Vector → Vector → Type 0
-  Alike a b = let s = spread (word_of a) in let t = spread (word_of b) in Same (order s t) s t
+  add-neg_succ :
+      (a : ℤ) (n : ℕ) (x : G) → zsmul (Z.◌+◌ a (neg_succ n)) x ≡ zsmul a x + zsmul (neg_succ n) x
+  add-neg_succ a n x =
+      let e : Z.◌+◌ (Z.◌+◌ a (neg_succ n)) (of_nat (suc n)) ≡ a = omega linear in
+      moved (sym (add-of_nat (Z.◌+◌ a (neg_succ n)) (suc n) x) ∙ ap (λ k. zsmul k x) e)
+      ∙ ap (zsmul a x +◌) (sym (neg_succ-zsmul n x))
 
-  is_eq : (o : Ordering) {s t : Word} → Same o s t → IsEq o
-  is_eq Ordering.lt h = elim h [ ]
-  is_eq Ordering.eq h = tt
-  is_eq Ordering.gt h = elim h [ ]
+  pub add-zsmul : (a b : ℤ) (x : G) → zsmul (Z.◌+◌ a b) x ≡ zsmul a x + zsmul b x
+  add-zsmul a = cases (add-of_nat a) (add-neg_succ a)
 
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃g : Group G⦄ where
-    abbrev pub operations : Ops ℤ G
-    operations = record {
-      zero = g.to_one.one;
-      add = λ x y. ◌*◌ ⦃i = g.to_mul⦄ x y;
-      sub = λ x y. ◌/◌ ⦃i = g.to_div⦄ x y;
-      neg = λ x. ◌⁻¹ ⦃i = g.to_inv⦄ x;
-      smul = λ k x. ZPow-zpow ⦃i = g.to_zpow⦄ k x;
-      nsmul = λ n x. NPow-npow ⦃i = g.to_npow⦄ n x;
-    }
+  neg-zsmul : (a : ℤ) (x : G) → zsmul (Z.neg a) x ≡ neg (zsmul a x)
+  neg-zsmul a x = sym (neg_unique
+        (sym (add-zsmul a (Z.neg a) x) ∙ ap (λ k. zsmul k x) (Z.add-neg a) ∙ zero-zsmul x))
 
-    pow-add : (x : G) (a b : ℤ) → x ^ Int.add a b ≡ x ^ a * x ^ b
-    pow-add = zpow-add
+  of_nat-mul : (n : ℕ) (b : ℤ) (x : G) → zsmul (Z.◌*◌ (of_nat n) b) x ≡ zsmul (of_nat n) (zsmul b x)
+  of_nat-mul zero b x = ap (λ k. zsmul k x) (Z.zero-mul b) ∙ zero-zsmul x ∙ sym (zero-zsmul _)
+  of_nat-mul (suc n) b x =
+      let e : Z.◌*◌ (of_nat (suc n)) b ≡ Z.◌+◌ (Z.◌*◌ (of_nat n) b) b =
+        ap (λ k. Z.◌*◌ k b) (Z.of_nat-suc n)
+        ∙ Z.add-mul (of_nat n) Z.𝟙 b
+        ∙ ap (Z.◌+◌ (Z.◌*◌ (of_nat n) b)) (Z.one-mul b) in
+      ap (λ k. zsmul k x) e
+      ∙ add-zsmul (Z.◌*◌ (of_nat n) b) b x
+      ∙ ap (◌+ zsmul b x) (of_nat-mul n b x)
+      ∙ sym (suc-zsmul n (zsmul b x))
 
-    pow-mul : (x : G) (a b : ℤ) → x ^ Int.mul a b ≡ (x ^ a) ^ b
-    pow-mul = zpow-mul
+  neg_succ-mul :
+      (n : ℕ) (b : ℤ) (x : G) → zsmul (Z.◌*◌ (neg_succ n) b) x ≡ zsmul (neg_succ n) (zsmul b x)
+  neg_succ-mul n b x =
+      let e : neg_succ n ≡ Z.neg (of_nat (suc n)) = omega linear in
+      ap (λ k. zsmul k x) (ap (λ k. Z.◌*◌ k b) e ∙ Z.neg-mul (of_nat (suc n)) b)
+      ∙ neg-zsmul (Z.◌*◌ (of_nat (suc n)) b) x
+      ∙ ap neg (of_nat-mul (suc n) b x)
+      ∙ sym (neg_succ-zsmul n (zsmul b x))
 
-    pow-neg : (x : G) (a : ℤ) → x ^ Int.neg a ≡ (x ^ a) ⁻¹
-    pow-neg = zpow-neg
+  pub mul-zsmul : (a b : ℤ) (x : G) → zsmul (Z.◌*◌ a b) x ≡ zsmul a (zsmul b x)
+  mul-zsmul = cases of_nat-mul neg_succ-mul
 
-    pow-nat : (x : G) (n : ℕ) → x ^ Int.of_nat n ≡ x ^ n
-    pow-nat = zpow-nat_cast
+  of_nat-add :
+      (n : ℕ) (x y : G) → zsmul (of_nat n) (x + y) ≡ zsmul (of_nat n) x + zsmul (of_nat n) y
+  of_nat-add n x y =
+      of_nat-zsmul n (x + y)
+      ∙ nsmul-add monoid n x y
+      ∙ sym (ap₂ ◌+◌ (of_nat-zsmul n x) (of_nat-zsmul n y))
 
-    pow-zero : (x : G) → x ^ Int.of_nat 0 ≡ 𝟙
-    pow-zero = zpow-zero
+  pub zsmul-add : (a : ℤ) (x y : G) → zsmul a (x + y) ≡ zsmul a x + zsmul a y
+  zsmul-add = cases of_nat-add λ n x y.
+      neg_succ-zsmul n (x + y)
+      ∙ ap neg (of_nat-add (suc n) x y)
+      ∙ neg-add _ _
+      ∙ sym (ap₂ ◌+◌ (neg_succ-zsmul n x) (neg_succ-zsmul n y))
 
-    pow-suc : (x : G) (n : ℕ) → x ^ Int.of_nat (suc n) ≡ x * x ^ Int.of_nat n
-    pow-suc x n = pow-nat x (suc n) ∙ pow-succ' x n ∙ ap (λ w. x * w) (sym (pow-nat x n))
+  pub zsmul-zero : (a : ℤ) → zsmul a 𝟘 ≡ 𝟘
+  zsmul-zero =
+      cases (λ n. of_nat-zsmul n 𝟘 ∙ nsmul-zero monoid n)
+        λ n.
+          neg_succ-zsmul n 𝟘
+          ∙ ap neg (of_nat-zsmul (suc n) 𝟘 ∙ nsmul-zero monoid (suc n))
+          ∙ neg_unique (add-zero 𝟘)
 
-    conjugate :
-        (x y m : G) (e : ℤ) → y ⁻¹ * (((x * y) * m) ^ e * (y * 𝟙)) ≡ (y ⁻¹ * (x * y) * (m * y)) ^ e
-    conjugate x y m e =
-        let k : y ⁻¹ * (x * y) * (m * y) ≡ y ⁻¹ * (x * y * m) * y ⁻¹ ⁻¹ =
-          simp (mul_assoc, inv-inv) in
-        rw (k, conj-zpow, inv-inv, mul-one) (sym (mul_assoc _ _ _))
+  pub neg-eq : (x : G) → neg x ≡ zsmul (Z.neg Z.𝟙) x
+  neg-eq x = sym (neg-zsmul Z.𝟙 x ∙ ap neg (one-zsmul x))
 
-    mod _ (ρ : List ℤ) (σ : List ℕ) (τ : List G) where
-      abbrev v : Poly Z → ℤ
-      v = value ℤ_setting.φ ρ σ
-
-      abbrev mutual
-        total : Word → G
-        total end = 𝟙
-        total (more p l s) = letter l ^ v p * total s
-
-        letter : Letter → G
-        letter (atom i) = at 𝟙 τ i
-        letter (nest u) = total u
-
-      mutual
-        of_order : (s t : Word) → IsEq (order s t) → total s ≡ total t
-        of_order end end e = refl
-        of_order end (more q k t) e = absurd e
-        of_order (more p l s) end e = absurd e
-        of_order (more p l s) (more q k t) e =
-            let u = of_then (order_letter l k) _ e in
-            let w = of_then (Poly.order_poly ℤ_setting.K p q) _ u.1 in
-            ap₂ ◌*◌
-              (ap₂ ◌^◌ (of_order_letter l k u.0) (Value.of_order_poly ℤ_setting.φ ρ σ p q w.0))
-              (of_order s t w.1)
-
-        of_order_letter : (l k : Letter) → IsEq (order_letter l k) → letter l ≡ letter k
-        of_order_letter (atom i) (atom j) e = ap (at 𝟙 τ) (of_compare i j e)
-        of_order_letter (atom i) (nest t) e = absurd e
-        of_order_letter (nest s) (atom j) e = absurd e
-        of_order_letter (nest s) (nest t) e = of_order s t e
-
-      total-keep :
-          (p : Poly Z) (l : Letter) (s : Word) → total (keep p l s) ≡ letter l ^ v p * total s
-      total-keep nil l s = sym (ap (λ w. w * total s) (pow-zero _) ∙ one-mul _)
-      total-keep (term c m p) l s = refl
-
-      pow-sum : (x : G) (p q : Poly Z) → x ^ v (Poly.add ℤ_setting.K p q) ≡ x ^ v p * x ^ v q
-      pow-sum x p q = ap (λ k. x ^ k) (Value.value-add ℤ_setting.φ ρ σ p q) ∙ pow-add x _ _
-
-      pow-minus : (x : G) (p : Poly Z) → x ^ v (ℤ_setting.minus p) ≡ (x ^ v p) ⁻¹
-      pow-minus x p = ap (λ k. x ^ k) (ℤ_setting.value-minus ρ σ p) ∙ pow-neg x _
-
-      total-push :
-          (p : Poly Z) (l : Letter) (s : Word) → total (push p l s) ≡ letter l ^ v p * total s
-      total-push p l end = total-keep p l end
-      total-push p l (more q k t) =
-          by_order_ind (λ r. total r ≡ letter l ^ v p * total (more q k t)) (order_letter l k)
-            (total-keep p l (more q k t))
-            (λ e.
-              total-keep (Poly.add ℤ_setting.K p q) l t
-              ∙ ap (λ w. w * total t) (pow-sum (letter l) p q)
-              ∙ mul_assoc _ _ _
-              ∙ ap (λ x. letter l ^ v p * (x ^ v q * total t)) (of_order_letter l k e))
-            (total-keep p l (more q k t))
-
-      total-append : (s t : Word) → total (append s t) ≡ total s * total t
-      total-append end t = sym (one-mul _)
-      total-append (more p l s) t =
-          total-push p l (append s t)
-          ∙ ap (λ w. letter l ^ v p * w) (total-append s t)
-          ∙ sym (mul_assoc _ _ _)
-
-      total-cancel : (s t : Word) → total (cancel s t) ≡ total s ⁻¹ * total t
-      total-cancel end t = sym (ap (λ w. w * total t) inv-one ∙ one-mul _)
-      total-cancel (more p l s) t =
-          total-cancel s (push (ℤ_setting.minus p) l t)
-          ∙ ap (λ w. total s ⁻¹ * w)
-              (total-push (ℤ_setting.minus p) l t ∙ ap (λ w. w * total t) (pow-minus (letter l) p))
-          ∙ sym (ap (λ w. w * total t) (mul-inv_rev _ _) ∙ mul_assoc _ _ _)
-
-      total-inverse : (s : Word) → total (cancel s end) ≡ total s ⁻¹
-      total-inverse s = total-cancel s end ∙ mul-one _
-
-      total-copies : (n : ℕ) (u t : Word) → total (copies n u t) ≡ total u ^ Int.of_nat n * total t
-      total-copies zero u t = sym (ap (λ w. w * total t) (pow-zero _) ∙ one-mul _)
-      total-copies (suc n) u t =
-          total-append u (copies n u t)
-          ∙ ap (λ w. total u * w) (total-copies n u t)
-          ∙ sym (ap (λ w. w * total t) (pow-suc (total u) n) ∙ mul_assoc _ _ _)
-
-      total-repeat :
-          (c : Z) (u t : Word) → total (repeat c u t) ≡ total u ^ ℤ_setting.φ.cast c * total t
-      total-repeat (pos n) u t = total-copies n u t
-      total-repeat (neg_suc n) u t =
-          total-copies (suc n) (cancel u end) t
-          ∙ ap (λ w. w * total t)
-              (ap (λ x. x ^ Int.of_nat (suc n)) (total-inverse u)
-                ∙ inv-zpow _ _
-                ∙ sym (pow-neg (total u) _))
-
-      parts : (p : Poly Z) → v p ≡ Int.add (v (variable p)) (ℤ_setting.φ.cast (constant p))
-      parts nil = sym (Int.add-zero _)
-      parts (term c unit p) = ap (λ k. Int.add k (v p)) (Int.mul-one _) ∙ Int.add_comm _ _
-      parts (term c (factor b e k m) p) = ap (Int.add _) (parts p) ∙ sym (Int.add_assoc _ _ _)
-
-      total-spread : (w : Word) → total (spread w) ≡ total w
-      total-spread end = refl
-      total-spread (more p (atom i) s) =
-          total-push p (atom i) (spread s) ∙ ap (λ w. at 𝟙 τ i ^ v p * w) (total-spread s)
-      total-spread (more p (nest u) s) =
-          total-push (variable p) (nest u) (repeat (constant p) u (spread s))
-          ∙ ap (λ w. total u ^ v (variable p) * w) (total-repeat (constant p) u (spread s))
-          ∙ sym (mul_assoc _ _ _)
-          ∙ ap₂ ◌*◌ (sym (ap (λ k. total u ^ k) (parts p) ∙ pow-add (total u) _ _)) (total-spread s)
-
-      total-front : (p : Poly Z) (l : Letter) (s : Word)
-          → total (more p l s)
-            ≡ total (front p l s) * letter (last_letter l s) ^ v (last_exponent p s)
-      total-front p l end = mul-one _ ∙ sym (one-mul _)
-      total-front p l (more q k t) =
-          ap (λ w. letter l ^ v p * w) (total-front q k t) ∙ sym (mul_assoc _ _ _)
-
-      total-nest : (e : Poly Z) (w : Word) → total (keep e (nest w) end) ≡ total w ^ v e
-      total-nest e w = total-keep e (nest w) end ∙ mul-one _
-
-      -- powers of one element commute
-      past : (x : G) (a b : ℤ) → (x ^ b) ⁻¹ * (x ^ a * x ^ b) ≡ x ^ a
-      past x a b =
-          ap (λ w. (x ^ b) ⁻¹ * w)
-            (sym (pow-add x a b) ∙ ap (λ k. x ^ k) (Int.add_comm a b) ∙ pow-add x b a)
-          ∙ inv-mul_cancel_left _ _
-
-      total-power : (n : ℕ) (e : Poly Z) (w : Word) → total (power n e w) ≡ total w ^ v e
-      total-power n e end = sym (one-zpow _)
-      total-power n e (more p l end) =
-          total-keep (Poly.mul ℤ_setting.K p e) l end
-          ∙ mul-one _
-          ∙ ap (λ k. letter l ^ k) (Value.value-mul ℤ_setting.φ ρ σ p e)
-          ∙ pow-mul (letter l) _ _
-          ∙ ap (λ x. x ^ v e) (sym (mul-one _))
-      total-power zero e (more p l (more q k s)) = total-nest e _
-      total-power (suc n) e (more p l (more q k s)) =
-          let r = last_exponent q s in
-          let x = letter l in
-          let u = keep (Poly.add ℤ_setting.K p r) l (front q k s) in
-          let ih = total-power n e u in
-          by_order_ind (λ w. total w ≡ total (more p l (more q k s)) ^ v e)
-            (order_letter l (last_letter k s)) (total-nest e _)
-            (λ same.
-              total-push (ℤ_setting.minus r) l _
-              ∙ ap₂ ◌*◌ (pow-minus x r) (
-                  total-append (power n e u) (more r l end)
-                  ∙ ap (λ w. w * (x ^ v r * 𝟙))
-                      (ih
-                        ∙ ap (λ w. w ^ v e)
-                            (total-keep (Poly.add ℤ_setting.K p r) l (front q k s)
-                              ∙ ap (λ w. w * total (front q k s)) (pow-sum x p r))))
-              ∙ conjugate (x ^ v p) (x ^ v r) (total (front q k s)) (v e)
-              ∙ ap (λ w. w ^ v e)
-                  (ap₂ ◌*◌ (past x (v p) (v r)) (
-                    sym (
-                      total-front q k s
-                      ∙ ap (λ y. total (front q k s) * y ^ v r)
-                          (sym (of_order_letter l (last_letter k s) same))))))
-            (total-nest e _)
-
-      total-raise : (e : Poly Z) (w : Word) → total (raise e w) ≡ total w ^ v e
-      total-raise e w =
-          total-power (length (spread w)) e (spread w) ∙ ap (λ x. x ^ v e) (total-spread w)
-
-      total-word₀ :
-          (a : Vector) → total (word_of a) ≡ vector_by ℤ_setting operations ⦃m = plain⦄ ρ σ τ a
-      total-word₀ (vec i) =
-          mul-one _
-          ∙ ap (λ k. at 𝟙 τ i ^ k) (Value.value-constant ℤ_setting.φ ρ σ (pos 1))
-          ∙ zpow-one _
-      total-word₀ vzero = refl
-      total-word₀ (vadd a b) =
-          total-append (word_of a) (word_of b) ∙ ap₂ ◌*◌ (total-word₀ a) (total-word₀ b)
-      total-word₀ (vsub a b) =
-          total-append (word_of a) (cancel (word_of b) end)
-          ∙ ap₂ ◌*◌ (total-word₀ a) (total-inverse (word_of b) ∙ ap ◌⁻¹ (total-word₀ b))
-          ∙ sym (div-eq-mul-inv _ _)
-      total-word₀ (vneg a) = total-inverse (word_of a) ∙ ap ◌⁻¹ (total-word₀ a)
-      total-word₀ (smul c a) =
-          total-raise (norm ℤ_setting c) (word_of a)
-          ∙ ap₂ ◌^◌ (total-word₀ a)
-              (value-norm ℤ_setting ρ σ c ∙ read-eq ℤ_setting ⦃m = plain⦄ ρ σ c)
-      total-word₀ (times n a) =
-          total-raise (norm ℤ_setting (cast n)) (word_of a)
-          ∙ ap₂ ◌^◌ (total-word₀ a)
-              (value-norm ℤ_setting ρ σ (cast n) ∙ ap Int.of_nat (number-eq ⦃m = plain⦄ σ n))
-          ∙ pow-nat _ _
-
-      total-word : ⦃m : Mode⦄ (a : Vector)
-          → total (spread (word_of a)) ≡ vector_by ℤ_setting operations ρ σ τ a
-      unfolding go seal
-      total-word ⦃m⦄ a =
-          let e = total-spread (word_of a) ∙ total-word₀ a in
-          both (λ k. total (spread (word_of a)) ≡ vector_by ℤ_setting operations ⦃m = k⦄ ρ σ τ a) e
-            e m
-
-  pub identity {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃md : Mode⦄ ⦃g : Group G⦄ {s t : G}
-      (q : ReadBy ℤ_setting operations s t)
-      → Alike q.3 q.4
-      → s ≡ t
-  identity (ρ, σ, τ, a, b, e, f) h =
-      sym (total-word ρ σ τ a ∙ e)
-      ∙ of_order ρ σ τ (spread (word_of a)) (spread (word_of b)) (is_eq _ h)
-      ∙ total-word ρ σ τ b
-      ∙ f
-
-pub by_group {ℓ} :
-    {G : Type ℓ} ⦃cG : Coded G⦄ ⦃md : Mode⦄ ⦃g : Group G⦄ {s t : G}
-    (q : ReadBy ℤ_setting Reduced.operations s t)
-    → Reduced.Alike q.3 q.4
-    → s ≡ t
-by_group = Reduced.identity
+  abbrev pub of_group : Acts ℤ_setting G
+  of_group = record {
+    V = record {
+      𝟘 = 𝟘;
+      ◌+◌ = ◌+◌;
+      ◌-◌ = g.sub;
+      neg = neg;
+      ◌•◌ = zsmul;
+      add_assoc = add_assoc;
+      add_comm = add_comm;
+      add-zero = add-zero;
+      one-smul = one-zsmul;
+      zero-smul = zero-zsmul;
+      smul-zero = zsmul-zero;
+      add-smul = add-zsmul;
+      mul-smul = mul-zsmul;
+      smul-add = zsmul-add;
+      neg-eq = neg-eq;
+      sub-eq = g.sub-eq;
+    };
+    smul = zsmul;
+    nsmul = nsmul;
+    smul-eq = λ a x. refl;
+    nsmul-eq = of_nat-zsmul;
+  }

@@ -1,25 +1,37 @@
-error: a `.rs` file's name already picks its dialect
- --> rs_attributes.rs:6:4
-  |
-6 | #![dialect(Rust)]
-  |    ^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a `.rs` file can't have a contract or ghost code; rename it to `.rt` and add `#![dialect(Rust)]`
- --> rs_attributes.rs:7:4
-  |
-7 | #![never_panics]
-  |    ^^^^^^^^^^^^
+// A `.rs` file has no contracts or ghost code, wherever they are.
 
-error: a `.rs` file can't have a contract or ghost code; rename it to `.rt` and add `#![dialect(Rust)]`
- --> rs_attributes.rs:9:3
-  |
-9 | #[total]
-  |   ^^^^^
+fn with_a_clause(a: u8) -> u8 requires { a < 9 } { a }
 
-error: a `.rs` file's name already picks its dialect
-  --> rs_attributes.rs:13:29
-   |
-13 |     () => { mod native { #![dialect(Rattle)] } };
-   |                             ^^^^^^^
+struct Fielded { ghost kept: { ℕ } }
 
-found 4 errors
+trait Ghostly {
+    ghost member: { ℕ };
+
+    fn method(&self) panics_only_if { ⊥ };
+}
+
+fn with_a_level<level l>() logic l {}
+
+mod inner {
+    impl super::Fielded {
+        fn in_a_body() {
+            prove!{ 0 ≡ 0 };
+            let _closure = |a: u8| -> u8 ensures { result ≡ a } { a };
+
+            fn nested() {
+                fn twice() total_if { ⊤ } {}
+            }
+        }
+    }
+}
+
+fn only_a_level() {
+    fn nested<level l>() {}
+}
+
+fn only_a_target() {
+    let _closure = || for "x86-64-v3" { code } {};
+}

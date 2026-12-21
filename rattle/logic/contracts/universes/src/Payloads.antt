@@ -1,11 +1,25 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
--- Why a name can't simply hold a type and a value of it: under univalence the value is lost.
-from std.Bool use Bool, false, true
-from std.Bool.Negation use not_equiv
-from std.Path use refl, ◌≡◌
-from std.Univalence use ua, ua-glue_path
+load("//bazel:antt.bzl", "antt_library")
 
-pub value_is_lost : ◌≡◌ {A = (A : Type 0) × A} (Bool, true) (Bool, false)
-value_is_lost = λ i. (ua not_equiv i, ua-glue_path not_equiv {a = true} {b = false} refl i)
+antt_library(
+    name = "coroutines",
+    jobs = 8,
+    deps = [
+        "//logic/assertions",
+        "//logic/contracts",
+        "//logic/ownership",
+        "//logic/semantics/denotation",
+        "//logic/semantics/ieee",
+        "//logic/semantics/integers",
+        "//logic/semantics/language",
+        "//logic/semantics/machine",
+        "//logic/semantics/memory",
+        "//logic/semantics/trees",
+        "//logic/sep",
+        "//logic/specs",
+        "//logic/triples",
+        "//logic/types",
+    ],
+)

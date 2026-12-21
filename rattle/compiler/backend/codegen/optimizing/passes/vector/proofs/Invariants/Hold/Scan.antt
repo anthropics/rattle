@@ -2,79 +2,117 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Scan {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Ranges {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Spaced
+pub mod Parts
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.vector.crate.given {𝓁} as goal
+from Rattle.vector.specs.Lemmas.Planning.Reaching use FillAt
+from Rattle.vector.specs.Turns.Ranged use ReadAt, SparesAt, StillAt, no_range
+from Rattle.vector.specs.View use len_of
+from RattleIntegers.Integer use pos, ◌+ℤ◌, ◌-ℤ◌
+from native.List use get_or
+from std.Bool use false
+from std.Path use ◌≡◌
 
-abbrev pub hold-scan-chain_fits : goal.hold-scan-chain_fits-given {0}
-hold-scan-chain_fits = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
+abbrev pub ranges-impl-Ranges-any_against : goal.ranges-impl-Ranges-any_against-given {0}
+ranges-impl-Ranges-any_against = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ now.k-end)
+          × (now.k-end ≡ now.self.now.len)
+          × ((j : ℕ) → j < k-at → (get_or now.self.now.all j no_range).against ≡ false);
 }
 
-abbrev pub hold-scan-chain_may_hold : goal.hold-scan-chain_may_hold-given {0}
-hold-scan-chain_may_hold = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
+abbrev pub ranges-impl-Ranges-any_third : goal.ranges-impl-Ranges-any_third-given {0}
+ranges-impl-Ranges-any_third = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. (k-at ≤ now.k-end) × (now.k-end ≡ now.self.now.len);
+}
+
+abbrev pub ranges-impl-Ranges-are_orderly : goal.ranges-impl-Ranges-are_orderly-given {0}
+ranges-impl-Ranges-are_orderly = record {
+  loop-s = λ now.
+      (now.s ≤ now.s_end)
+      × (now.s_end ≡ len_of now.f.now now.t.now)
+      × ((x o : ℕ)
+          → x < now.s
+          → o < len_of now.f.now now.t.now
+          → SparesAt now.f.now now.t.now now.self.now now.turns now.way x o);
+  loop-s-measure = λ now. now.s_end - now.s;
+  loop-other = λ now.
+      loops.Ranged now.other-initial (λ at. now.other-initial ≤ now.other-end → at ≤ now.other-end)
+        now.other
+        λ other-at.
+          (other-at ≤ now.other-end)
+          × (now.other-end ≡ len_of now.f.now now.t.now)
+          × ((o : ℕ)
+              → o < other-at
+              → SparesAt now.f.now now.t.now now.self.now now.turns now.way now.s o);
+}
+
+abbrev pub ranges-impl-Ranges-are_still : goal.ranges-impl-Ranges-are_still-given {0}
+ranges-impl-Ranges-are_still = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+        λ row-at.
+          (row-at ≤ now.row-end)
+          × (now.row-end ≡ len_of now.f.now now.t.now)
+          × ((u : ℕ) → u < row-at → StillAt now.f.now now.t.now now.self.now u);
 }
 
-abbrev pub hold-scan-chain_of : goal.hold-scan-chain_of-given {0}
-hold-scan-chain_of = record {
-  loop-n = λ now.
-      loops.Ranged now.n-initial (λ at. now.n-initial ≤ now.n-end → at ≤ now.n-end) now.n
-        λ n-at. Unit;
-}
-
-abbrev pub hold-scan-chain_writes : goal.hold-scan-chain_writes-given {0}
-hold-scan-chain_writes = record {
-  loop-counter = λ now.
-      loops.Ranged now.counter-initial
-        (λ at. now.counter-initial ≤ now.counter-end → at ≤ now.counter-end) now.counter
-        λ counter-at. Unit;
+abbrev pub ranges-impl-Ranges-fill : goal.ranges-impl-Ranges-fill-given {0}
+ranges-impl-Ranges-fill = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+        λ row-at.
+          FillAt now.f.now now.t.now now.r.now now.way now.row-end now.out-initial.old now.self.old
+            now.out.old row-at;
 }
 
-abbrev pub hold-scan-copies_words : goal.hold-scan-copies_words-given {0}
-hold-scan-copies_words = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+abbrev pub ranges-impl-Ranges-find : goal.ranges-impl-Ranges-find-given {0}
+ranges-impl-Ranges-find = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
 }
 
-abbrev pub hold-scan-may_hold : goal.hold-scan-may_hold-given {0}
-hold-scan-may_hold = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
+abbrev pub ranges-impl-Ranges-first_store : goal.ranges-impl-Ranges-first_store-given {0}
+ranges-impl-Ranges-first_store = record {
+  loop-other = λ now.
+      loops.Ranged now.other-initial (λ at. now.other-initial ≤ now.other-end → at ≤ now.other-end)
+        now.other λ other-at. Unit;
 }
 
-abbrev pub hold-scan-may_part : goal.hold-scan-may_part-given {0}
-hold-scan-may_part = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
+abbrev pub ranges-impl-Ranges-item : goal.ranges-impl-Ranges-item-given {0}
+ranges-impl-Ranges-item = record {
+  loop-k = λ now.
+      (now.k ≤ now.stride)
+      × ((j : ℕ)
+          → j < now.k
+          → ReadAt now.f.now now.t.now now.self.now now.row
+              ((now.a.addr.disp -ℤ pos now.before) +ℤ pos j));
+  loop-k-measure = λ now. now.stride - now.k;
 }
 
-abbrev pub hold-scan-may_sink : goal.hold-scan-may_sink-given {0}
-hold-scan-may_sink = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
+abbrev pub ranges-impl-Ranges-reads : goal.ranges-impl-Ranges-reads-given {0}
+ranges-impl-Ranges-reads = record {
+  loop-other = λ now.
+      loops.Ranged now.other-initial (λ at. now.other-initial ≤ now.other-end → at ≤ now.other-end)
+        now.other λ other-at. Unit;
 }
 
-abbrev pub hold-scan-stores_in_place : goal.hold-scan-stores_in_place-given {0}
-hold-scan-stores_in_place = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit;
+abbrev pub ranges-impl-Ranges-third : goal.ranges-impl-Ranges-third-given {0}
+ranges-impl-Ranges-third = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ 3 * now.lane)
+          × ((j : ℕ)
+              → j < k-at
+              → ReadAt now.f.now now.t.now now.self.now now.row
+                  ((now.a.addr.disp -ℤ pos now.before) +ℤ pos j));
 }

@@ -1,13 +1,36 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sharing between threads.
+mod plain;
+mod updates;
 
-pub mod atomic;
-mod keyed_once;
-mod set_once;
-mod take_once;
+pub use plain::{
+    Atomic, AtomicBool, AtomicI8, AtomicI16, AtomicI32, AtomicI64, AtomicIsize, AtomicPtr, AtomicU8, AtomicU16,
+    AtomicU32, AtomicU64, AtomicUsize,
+};
 
-pub use keyed_once::{KeyedOnce, Suits};
-pub use set_once::SetOnce;
-pub use take_once::TakeOnce;
+/// Every read acquires and every write releases, so only `SeqCst` differs from the rest.
+///
+/// The compiler's `walk/orderings.rt` knows this type by its path, and the variants by their order.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Ordering {
+    Relaxed,
+    Release,
+    Acquire,
+    AcqRel,
+    SeqCst,
+}
+
+/// Reads already acquire and writes release, so only a `SeqCst` fence does anything.
+#[inline]
+pub fn fence(order: Ordering) {
+    if let Ordering::SeqCst = order {
+        // In the memory model, a `SeqCst` swap at any address acts as a fence.
+        AtomicU32::new(0).swap(0, order);
+    }
+}
+
+#[inline]
+pub fn compiler_fence(order: Ordering) {
+    fence(order);
+}

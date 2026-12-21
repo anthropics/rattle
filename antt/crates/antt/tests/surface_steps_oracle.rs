@@ -1,112 +1,117 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The surface front end's step counts,
-//! on every surface fixture. A declaration has three: of its
-//! elaboration task, of its kernel check, of the definitions generated from it. The elaboration
-//! steps' split by phase (`docs/elaborator/s7-report-and-formatter.md` §7.1) must add up to the
-//! elaboration steps, and the declarations of an accepted fixture must not all report zero.
+//! Cost guard: where the clause compiler binds a telescope again, entry by entry (a match's motive, an untupling, a lift, a hypothesis
+//! presented at a point), it reads each entry's type in the context's environment with the entries bound so far replaced (`clauses::lower`,
+//! `Moving`). Made anew for each entry, those environments would take entries × the context's length in values, which no step counts. In a
+//! nest of tuple patterns with a constructor at every level both grow with the depth at every match.
 
-use antt_elab::session::{CheckOptions, check_path};
-use std::path::{Path, PathBuf};
+use antt_elab::session::{CheckOptions, Status, check_file, check_file_with};
 
-#[path = "../../antt-elab/tests/common/internal.rs"]
-mod internal;
-
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut entries: Vec<_> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            walk(&p, out);
-        } else if p.extension().is_some_and(|e| e == "antt")
-            && !p.to_string_lossy().ends_with(".core.antt")
-        {
-            out.push(p);
-        }
-    }
-}
-
-/// A declaration's name, its elaboration, kernel and generated steps, then the elaboration steps by
-/// phase.
-type Observed = (String, u64, u64, u64, antt_elab::elab::PhaseSteps);
-
-/// Every declaration of the file.
-fn observe(path: &Path, src: &str, stack: antt_terms::StackBudget) -> Vec<Observed> {
-    // a fixture stated under `-- flags: --allow-holes` runs under it here too
-    let allow_holes = src
-        .lines()
-        .skip(1)
-        .map_while(|l| l.trim().strip_prefix("-- "))
-        .take_while(|r| {
-            r.starts_with("message:") || r.starts_with("nf:") || r.starts_with("flags:")
-        })
-        .any(|r| {
-            r.strip_prefix("flags:")
-                .is_some_and(|f| f.split_whitespace().any(|f| f == "--allow-holes"))
-        });
-    let checked = check_path(
-        path,
-        src,
-        CheckOptions {
-            allow_holes,
-            ..CheckOptions::on(stack)
-        },
-    );
-    internal::none_in(path, checked)
-        .decls
-        .iter()
-        .map(|d| {
-            (
-                d.name.clone(),
-                d.steps.elaboration,
-                d.steps.kernel,
-                d.steps.generated,
-                d.steps.phases,
-            )
-        })
-        .collect()
+/// A nest `depth` deep of a type with one constructor, matched at every level in one clause; a second clause names the pair whole.
+fn nest(depth: usize) -> String {
+    format!(
+        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata Bool : Type 0 where\n  true false : Bool\n\ndata U : Type 0 where\n  u : U\n\nabbrev deep : {}U{} → Bool → ℕ\ndeep {}u{} true = zero\ndeep p false = zero\n",
+        "U × (".repeat(depth),
+        ")".repeat(depth),
+        "(u , ".repeat(depth),
+        ")".repeat(depth)
+    )
 }
 
 #[test]
-fn surface_step_counts_add_up_and_are_not_all_zero() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surface");
-    let mut files = Vec::new();
-    walk(&root, &mut files);
-    assert!(
-        files.len() > 20,
-        "surface fixtures not found under {}",
-        root.display()
-    );
-    let failures = antt_terms::with_large_stack(move |stack| {
-        let mut failures = String::new();
-        for f in &files {
-            let src = std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
-            let decls = observe(f, &src, stack);
-            for d in decls.iter().filter(|d| d.4.0.iter().sum::<u64>() != d.1) {
-                failures.push_str(&format!(
-                    "{}: the phases of {} do not add up to its {} elaboration steps: {:?}\n",
-                    f.display(),
-                    d.0,
-                    d.1,
-                    d.4
-                ));
-            }
-            // and something was counted: an accepted fixture's admitted declarations took steps
-            if f.to_string_lossy().contains("/accept/")
-                && !decls.is_empty()
-                && decls.iter().all(|d| d.1 + d.2 + d.3 == 0)
-            {
-                failures.push_str(&format!(
-                    "{}: every declaration reports zero steps\n",
-                    f.display()
-                ));
-            }
-        }
-        failures
+fn a_telescope_is_bound_again_over_one_environment() {
+    antt_terms::with_large_stack(|_| {
+        let c = check_file(&nest(50), antt_terms::StackBudget::UNLIMITED);
+        let d = c.decls.iter().find(|d| d.name == "deep").expect("deep");
+        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
+        // 9.1 MB in the test profile, 116 MB with an environment for each entry (in a release build 5.7 MB and 70.1 MB; at 150 deep 104 MB and
+        // 4,873 MB)
+        let peak = d.memory.elaboration_peak_bytes;
+        assert!(
+            peak < 30_000_000,
+            "a nest of tuple patterns 50 deep peaked at {peak} bytes of its task's value store (bound 30 MB; 9.1 MB when set, 116 MB with an environment made anew for each entry bound again)"
+        );
     });
-    assert!(failures.is_empty(), "{failures}");
+}
+
+/// `u : S¹ → L → ℕ` by clauses: `base` and `loop i`, each against lists matched `cons a0 (cons a1 …)` up to `depth` deep. Beneath `loop i` the
+/// induction hypothesis of each match on the list is a path in `i`, which the compiler states again as a function of its parameters:
+/// up to `depth` of them, few with a type that mentions another.
+fn lists_beneath_a_circle(depth: usize) -> String {
+    let list = |k: usize, end: &str| {
+        let heads: String = (0..k).map(|i| format!("(cons a{i} ")).collect();
+        format!("{heads}{end}{}", ")".repeat(k))
+    };
+    let mut src = String::from(
+        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata L : Type 0 where\n  nil : L\n  cons : ℕ → L → L\n\ndata S¹ : Type 0 where\n  base : S¹\n  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]\n\nabbrev u : S¹ → L → ℕ\n",
+    );
+    for circle in ["base", "(loop i)"] {
+        for k in 0..depth {
+            src += &format!("u {circle} {} = zero\n", list(k, "nil"));
+        }
+        src += &format!("u {circle} {} = zero\n", list(depth, "xs"));
+    }
+    src
+}
+
+#[test]
+fn a_hypothesis_is_presented_at_a_point_over_one_environment() {
+    antt_terms::with_large_stack(|_| {
+        let c = check_file(
+            &lists_beneath_a_circle(40),
+            antt_terms::StackBudget::UNLIMITED,
+        );
+        let d = c.decls.iter().find(|d| d.name == "u").expect("u");
+        assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
+        // 70 MB in the test profile, 340 MB with an environment for each parameter (the whole process in a release build, at 80 deep: 787 MB
+        // and 4,945 MB)
+        let peak = d.memory.elaboration_peak_bytes;
+        assert!(
+            peak < 150_000_000,
+            "lists matched 40 deep beneath a circle peaked at {peak} bytes of the task's value store (bound 150 MB; 70 MB when set, 340 MB with an environment made anew for each parameter)"
+        );
+    });
+}
+
+/// `elims` `elim` expressions that aren't flat (a case matches two constructors deep), after `lets` `let`s that none of them mentions.
+fn elims_after_lets(elims: usize, lets: usize) -> String {
+    let mut src = String::from(
+        "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata Bool : Type 0 where\n  true false : Bool\n\nand : Bool → Bool → Bool\nand true b = b\nand false b = false\n\nidN : ℕ → ℕ\nidN a = a\n\nf : ℕ → Bool\nf x0 =\n",
+    );
+    for k in 1..=lets {
+        src += &format!("  let x{k} = idN x{} in\n", k - 1);
+    }
+    let one = "(elim x0 [ zero ↦ true | suc zero ↦ false | suc (suc j) ↦ true ])";
+    src += &format!(
+        "  {}true{}\n",
+        format!("and {one} (").repeat(elims),
+        ")".repeat(elims)
+    );
+    src
+}
+
+/// A leaf of an `elim` expression that isn't flat copies no part of the environment to find what its case is applied to.
+/// What 56 such expressions hold after 2,048 `let`s is bounded here. The clause compiler
+/// still copies the environment where it evaluates a term with a few entries replaced (`clauses::lower::env_with`; known fault
+/// 4.7), so it still grows with the `let`s.
+#[test]
+fn a_leaf_of_a_match_copies_no_part_of_the_environment() {
+    antt_terms::with_large_stack(|stack| {
+        let peak = |elims, lets| {
+            let c = check_file_with(&elims_after_lets(elims, lets), CheckOptions::on(stack));
+            let d = c.decls.iter().find(|d| d.name == "f").expect("f");
+            assert_eq!(d.status, Status::Admitted, "{:?}", d.errors);
+            d.memory.elaboration_peak_bytes
+        };
+        let (many, few) = (peak(64, 2_048), peak(8, 2_048));
+        eprintln!("after 2,048 lets: 64 elims: {many} bytes; 8 elims: {few}");
+        // (12.3 MB in the test profile, nearly all of it `env_with`'s copies; 20.5 MB with the entries in common copied
+        // at each leaf too. Whoever cures `env_with` lowers the bound, or it guards nothing.)
+        assert!(
+            many.saturating_sub(few) < 16_000_000,
+            "56 more `elim` expressions after 2,048 `let`s hold {} bytes of the task's value store more (bound 16 MB; 12.3 MB when set; 20.5 MB with a part of the environment copied at each leaf)",
+            many.saturating_sub(few)
+        );
+    });
 }

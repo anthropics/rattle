@@ -1,13 +1,7 @@
--- expect: reject [FieldMismatch] bad
+-- expect: reject [TypeMismatch] R
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- FieldMismatch is "A record literal's fields do not match the record type's: different names, order or count".
--- The literal is the beginning of what the type asks for and has no g.
--- Twin: accept/core/RecordLiteralWithAFieldTooFewTwin.
-
-data Two : Type 0 where
-  a : Two
-  b : Two
-
-bad : {f : Two; g : Two}
-bad = record {f = a}
+-- Records land at the ⊔ of their fields (core.md "Universes"): {T : Type 0; x : T} : Type 1, not
+-- Type 0 (that would be Type-in-Type through a record).
+R : Type 0
+R = {T : Type 0; x : T}

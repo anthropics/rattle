@@ -1,382 +1,307 @@
--- Copyright (c) 2021 Yury Kudryashov, Yaël Dillies. All rights reserved.
+-- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov, Yaël Dillies
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Metric separation
+-- # Lemmas about (e)metric spaces that need partition of unity
 --
--- This file defines a few notions of separations of sets in a metric space.
+-- The main lemma in this file (see `Metric.exists_continuous_Real_forall_closed_ball-subset`) says
+-- the following. Let `X` be a metric space. Let `K : ι → Set X` be a locally finite family of
+-- closed sets, let `U : ι → Set X` be a family of open sets such that `K i ⊆ U i` for all `i`. Then
+-- there exists a positive continuous function `δ : X →ᶜ ℝ` such that for any `i` and `x ∈ K i`, we
+-- have `closed_ball x (δ x) ⊆ U i`. We also formulate versions of this lemma for extended metric
+-- spaces and for different codomains (`ℝ`, `ℝ≥0`, and `ℝ≥0∞`).
 --
--- The first notion (`Metric.IsSeparated`) is quantitative and describes a single set: a set `s` is
--- `ε`-separated if the distance between any two distinct elements is strictly greater than `ε`
+-- We also prove a few auxiliary lemmas to be used later in a proof of the smooth version of this
+-- lemma.
 --
--- The second notion (`Metric.AreSeparated`) is qualitative and about two sets: Two sets `s` and `t`
--- are separated if the distance between `x ∈ s` and `y ∈ t` is bounded from below by a positive
--- constant.
+-- ## Tags
+--
+-- metric space, partition of unity, locally finite
 
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.Basic.EnnReal.Inv.EnnReal
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-use mathlib.Basic.Rel.Separated.SetRel
-from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, extended_real_line, metric_spaces, readings, sets
-use mathlib.Order.Disjoint.Disjoint
+from mathlib.Algebra.Order.Module.Defs use
+    IsOrderedModule-to_pos_smul_mono, IsStrictOrderedModule-to_is_ordered_module,
+    IsStrictOrderedModule-to_pos_smul_strict_mono, IsStrictOrderedRing-to_is_strict_ordered_module
+from mathlib.Algebra.Order.Sub.Basic use tsub-pos_iff_lt
+from mathlib.Algebra.Order.Sub.Defs use tsub-le-tsub_left
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
+from mathlib.Analysis.Convex.Basic use Convex
+use mathlib.Analysis.Convex.Basic.Convex
+from mathlib.Analysis.Convex.PartitionOfUnity use exists_continuous_forall_mem-Convex_of_local_const
+from mathlib.Base.Real use Real-coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Coe.Coe
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Operations.Membership
+use mathlib.Order.Filter.Tendsto.Tendsto
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_add_monoid, CommSemiring-to_non_unital_comm_semiring,
-    CommSemiring-to_semiring, Distrib-to_mul,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, distrib_of_semiring, is_bot_zero_class, mul_comm,
-    mul_zero_one_class_of_semiring, nonpos_iff_eq-zero, one-ne-zero, pos_iff_ne-zero
-from mathlib.Prelude.Analysis use EnnReal-comm_semiring, EnnReal-has_min, ℝ≥0, ℝ≥0∞, ↑ℝ≥0∞◌
+    AddCommMagma-to_add, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CanonicallyOrderedAdd-to_exists_add_of_le,
+    CommRing-to_non_unital_comm_ring, Field-to_semifield, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
+    LinearOrderedSemiField-to_densely_ordered, Module-to_distrib_mul_action, MulZeroClass-to_mul,
+    MulZeroClass-to_smul_with_zero, MulZeroClass-to_zero,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Semiring-to_module, Semiring-to_monoid, add-le-add,
+    mul_zero_class_of_semiring, no_max_order_of_nontrivial
+from mathlib.Prelude.Analysis use
+    EnnReal-add_comm_monoid, EnnReal-canonically_ordered_add, EnnReal-coded, EnnReal-has_le,
+    EnnReal-has_sub, EnnReal-is_ordered_add_monoid, EnnReal-linear_order, EnnReal-ordered_sub,
+    EnnReal-partial_order, NnReal-coded, NnReal-has_coe, NnReal-has_zero, NnReal-partial_order,
+    Real-add_comm_group, Real-add_comm_monoid, Real-comm_ring, Real-field, Real-has_le, Real-has_lt,
+    Real-has_zero, Real-is_ordered_add_monoid, Real-is_ordered_cancel_add_monoid,
+    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-linear_order, Real-nontrivial,
+    Real-partial_order, Real-preorder, Real-ring, Real-semiring, ℝ, ℝ≥0, ℝ≥0∞, ↑ℝ≥0∞◌, ↑ℝ◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, code_of, dec, dec_iff, enc, eq-true, eqv, in_all, in_and, in_false, in_iff,
-    in_not, insert, min, obtain, of_true, or_elim, out_false, out_iff, out_or, propext, sym, Ω, ∀ᵖ,
-    ∃, ∅, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙, ◌*◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌,
-    ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
+    Coded, El, El-coded, El-encodes, El-mere, dec, in_all, in_all₄, in_and, le_of_le_of_eq, obtain,
+    via, ×_encodes, Π_encodes, Σ_coded, ℚ_coded, ∀ᵖ, ∃, ∃_encodes, ∥∥₁_mere, 𝟘, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∩◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ConditionallyCompletePartialOrderSup-to_partial_order, Disjoint, False-is_empty, Finset,
-    Finset-set_like, LinearOrder-to_partial_order, Set, and_congr, implies_true, le_refl, le_trans,
-    lt-min, lt_imp_lt_of_le_of_le, lt_of_lt_of_le, min-le_left, min-le_right, ne_of_gt, not-le,
-    set_of, ⋃∈, ◌''◌, ◌ᶜ, ◌⊆◌, ｛◌｝ˢ
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, PartialOrder-to_preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_partial_order, Set, Set-has_compl, Set-has_inter, Set-has_le,
+    Set-has_membership, distrib_lattice_of_linear_order, forall_andᵖ, forall_commᵖ, le_of_lt,
+    le_trans, lt_trans, not_imp_notᵖ, set_of, smul_of_mul, ⋂◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌
 from mathlib.Prelude.Topology use
-    EMetricSpace, EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space,
-    PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space, edist, edist-pos, edist_comm,
-    edist_self
-from mathlib.Topology.MetricSpace.Antilipschitz use AntilipschitzWith
-use mathlib.Topology.MetricSpace.Antilipschitz.AntilipschitzWith
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
+    ContinuousMap-coded, ContinuousMap-fun_like-coe, ContinuousMul-to_continuous_smul, EMetricSpace,
+    EMetricSpace-to_pseudo_emetric_space, Eventuallyᵖ, IsClosed, IsOpen,
+    IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
+    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
+    MetricSpace-to_emetric_space, OrderTopology-to_order_closed_topology,
+    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
+    PseudoEMetricSpace-to_weak_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
+    PseudoMetrizableSpace-regular_space, Real-is_topological_ring, Real-order_topology,
+    Real-pseudo_metric_space, Tendstoᵖ, UniformSpace-to_topological_space,
+    WeakPseudoEMetricSpace-to_edist, closed_ball, closed_eball, closed_ici_topology, edist,
+    edist_triangle, ∀ᶠ, ◌×ᶠ◌, ◌→ᶜ◌, 𝓝◌
+use mathlib.Tactic.Lift.CanLift
+from mathlib.Topology.Compactness.Paracompact use NormalSpace-of_paracompact_space_r1_space
+use mathlib.Topology.Continuous.Continuous
+from mathlib.Topology.EMetricSpace.Paracompact use Metric-paracompact_space
+from mathlib.Topology.LocallyFinite use LocallyFinite
+use mathlib.Topology.LocallyFinite.LocallyFinite
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+use mathlib.Topology.Neighborhoods.IsOpen
+from mathlib.Topology.Order.DenselyOrdered use nhds_gt_ne_bot
+from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
+from mathlib.Topology.Separation.Regular use r1_space_of_regular_space
+from mathlib.Topology.UniformSpace.Real use NnReal-ContinuousMap-can_lift, NnReal-topological_space
+mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
+  unfoldable pub from mathlib.Topology.UniformSpace.Real.ContinuousMap use coe_nn_real_real
+mod EnnReal where
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
+      coe-pos, lt_iff_exists_NnReal_btwn, of_nn_real, of_real, of_real-coe_nn_real, of_real-zero
+  pub from mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal use Continuous-coe, Continuous-of_real
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use mono
+  pub from mathlib.Order.Filter.Finite.Eventually use all_Finite
+  pub from mathlib.Order.Filter.Prod.Eventually use curry
+  pub from mathlib.Topology.Order.LeftRight.Eventually use exists_gt
+  pub from mathlib.Topology.Order.OrderClosed.Eventually use lt-nhds
 
-pub mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use not_mem-emptyᵖ, subset-union_left, subset-union_right
-  pub from mathlib.Data.Set.Insert.Set use forall_mem-insertᵖ
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union-insert, i_union_of_empty
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-empty
-  pub from mathlib.Data.Set.Pairwise.Basic.Set use pairwise_insert_of_symm
-  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
-  pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ, Pairwise
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, inter, union
+mod Filter where
+  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
+  pub from mathlib.Order.Filter.Prod.Filter use prod-mem-prod, tendsto-snd
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff
 
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use induction_on
+pub mod Metric where
+  pub from mathlib.Topology.EMetricSpace.Defs.Metric use
+      OrdConnected-set_of_pred-closed_eball-subset, closed_eball-mem-nhds, nhds-basis-closed_eball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use closed_eball-coe
 
-  pub mod Pairwise where
-    pub from mathlib.Data.Set.Pairwise.Basic.Set.Pairwise use
-        emptyᵖ, insert_of_symm_of_not_mem, mono, singletonᵖ
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
+mod NnReal where
+  pub from mathlib.Topology.UniformSpace.Real.NnReal use Continuous-coe, ContinuousMap-can_lift
+  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
+
+mod OrdConnected where
+  pub from mathlib.Analysis.Convex.Basic.OrdConnected use convex
+  pub from mathlib.Basic.EnnReal.Basic.OrdConnected use preimage-EnnReal-of_real
+  pub from mathlib.Order.Interval.Set.OrdConnected.OrdConnected use i_inter
+
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iffᵖ
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂
+  pub from mathlib.Order.SetNotation.Set use mem-i_interᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioi
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Pairwise.Basic.Set.Subsingleton use pairwise
-
-mod Root where
-  pub from mathlib.Prelude.Base use insert
-
 pub mod Metric where
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ (ε : ℝ≥0∞) (s : Set X) where
-    -- ### Metric-separated sets
-    --
-    -- In this section we define the predicate `Metric.IsSeparated` for `ε`-separated sets.
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ where
+    mod _ ⦃metX : EMetricSpace X⦄ where
+      -- Let `K : ι → Set X` be a locally finite family of closed sets in an emetric space. Let
+      -- `U : ι → Set X` be a family of open sets such that `K i ⊆ U i` for all `i`. Then for any
+      -- point `x : X`, for sufficiently small `r : ℝ≥0∞` and for `y` sufficiently close to `x`, for
+      -- all `i`, if `y ∈ K i`, then `closed_eball y r ⊆ U i`.
+      pub Eventually-nhds-zero_forall_closed_eball-subset :
+          {K U : ι → Set X} (hK : (i : ι) → IsClosed (K i)) (hU : (i : ι) → IsOpen (U i))
+          (hKU : (i : ι) → K i ⊆ U i) (hfin : LocallyFinite K) (x : X)
+          → ∀ᶠ
+              (𝓝 𝟘 ×ᶠ 𝓝 x)
+              λ (p : ℝ≥0∞ × X). ∀ᵖ λ (i : ι). p.1 ∈ᵖ K i →ᵖ closed_eball p.1 p.0 ⊆ᵖ U i
+      unfolding Eventuallyᵖ Filter.map Set Set.prod Tendstoᵖ closed_eball ◌∈ᵖ◌ ◌≤ᵖ◌
+      Eventually-nhds-zero_forall_closed_eball-subset {K} {U} hK hU hKU hfin x =
+          Filter.mp_mem {α = ℝ≥0∞ × X} {f = 𝓝 𝟘 ×ᶠ 𝓝 x}
+            ((Eventually.all_Finite (LocallyFinite.point_Finite hfin x) {l = 𝓝 𝟘 ×ᶠ 𝓝 x}
+                {p = λ i (q : ℝ≥0∞ × X). closed_eball q.1 q.0 ⊆ᵖ U i}).1
+              t)
+            (Filter.mp_mem {α = ℝ≥0∞ × X} {f = 𝓝 𝟘 ×ᶠ 𝓝 x}
+              {s = (λ a. a.1) ⁻¹' ⋂ λ (i : ι). ⋂ λ (_ : El (x ∉ᵖ K i)). K i ᶜ}
+              (Filter.tendsto-snd {α = ℝ≥0∞} {f = 𝓝 𝟘} {g = 𝓝 x}
+                ⬝ _
+                ⬝ LocallyFinite.i_inter-compl-mem-nhds hfin hK x)
+              (Filter.univ-mem' {α = ℝ≥0∞ × X} {f = 𝓝 𝟘 ×ᶠ 𝓝 x} λ a. in_all₄ λ hxy hyU i hi.
+                hyU
+                ⬝ i
+                ⬝ let h =
+                    simp (Set.mem-i_interᵖ, not_imp_notᵖ) at
+                      let q : El (a.1 ∈ᵖ ⋂ λ (j : ι). ⋂ λ (_ : El (x ∉ᵖ K j)). K j ᶜ) = hxy in q in
+                  h ⬝ i ⬝ hi))
+        where
+          t : (i : ι) → x ∈ K i → ∀ᶠ (𝓝 𝟘 ×ᶠ 𝓝 x) λ (p : ℝ≥0∞ × X). closed_eball p.1 p.0 ⊆ᵖ U i
+          t i hi =
+              obtain
+                ((Filter.HasBasis.mem_iff nhds-basis-closed_eball).0
+                  (IsOpen.mem-nhds (hU i) (Set.Subset.unfold (hKU i) x hi)))
+                λ R (h0, hR).
+                  obtain ((EnnReal.lt_iff_exists_NnReal_btwn {a = 𝟘} {b = R}).0 h0) λ r (hr, hrR).
+                    Filter.mp_mem {α = ℝ≥0∞ × X} {f = 𝓝 𝟘 ×ᶠ 𝓝 x}
+                      (Filter.prod-mem-prod {s = set_of (◌<ᵖ ↑ℝ≥0∞ r)} {f = 𝓝 𝟘} {g = 𝓝 x}
+                        (Eventually.lt-nhds hr) (closed_eball-mem-nhds x (tsub-pos_iff_lt.1 hrR)))
+                      (Filter.univ-mem' {α = ℝ≥0∞ × X} {f = 𝓝 𝟘 ×ᶠ 𝓝 x} λ p. in_all λ hp.
+                        Set.Subset.fold λ z hz. Set.Subset.unfold hR z (
+                          le_of_le_of_eq {α = ℝ≥0∞}
+                            (le_trans {α = ℝ≥0∞} (edist_triangle z p.1 x) (
+                              add-le-add {b = p.0} hz (
+                                le_trans {a = edist p.1 x} (hp ⬝₁) (
+                                  tsub-le-tsub_left
+                                    (le_of_lt {a = p.0} {b = ↑ℝ≥0∞ r}
+                                      (Membership.mem-out {a = p.0} {p = ◌<ᵖ ↑ℝ≥0∞ r} (hp ⬝₀)))
+                                    R))))
+                            (add-tsub_cancel_of_le (le_of_lt (lt_trans {a = p.0} (hp ⬝₀) hrR)))))
 
-    unfoldable pub IsSeparatedᵖ : Ω
-    IsSeparatedᵖ = Set.Pairwiseᵖ s λ x₁ x₂. ε <ᵖ edist x₁ x₂
+      -- Auxiliary lemma for `Metric.exists_continuous_Real_forall_closed_eball-subset`
+      -- and its smooth counterpart.
+      pub exists_forall_closed_eball-subset_aux₁ :
+          {K U : ι → Set X} (hK : (i : ι) → IsClosed (K i)) (hU : (i : ι) → IsOpen (U i))
+          (hKU : (i : ι) → K i ⊆ U i) (hfin : LocallyFinite K) (x : X)
+          → ∃ λ (r : ℝ). ∀ᶠ (𝓝 x) λ y.
+            r ∈ᵖ Set.Ioi 𝟘
+              ∩ EnnReal.of_real
+                ⁻¹' ⋂ λ (i : ι). ⋂ λ (_ : y ∈ K i). set_of λ r. closed_eball y r ⊆ᵖ U i
+      unfolding Set Set.Ioi Set.inter ◌∈ᵖ◌
+      exists_forall_closed_eball-subset_aux₁ hK hU hKU hfin x =
+          obtain
+            (Eventually.exists_gt (
+              Tendsto.eventually
+                (Continuous.tendsto' EnnReal.Continuous-of_real 𝟘 𝟘 EnnReal.of_real-zero)
+                (Eventually.curry
+                  (Eventually-nhds-zero_forall_closed_eball-subset hK hU hKU hfin x))))
+            λ r (hr0, hr).
+              ∣ (r, Eventually.mono hr λ y hy. in_and hr0 (Set.mem-i_inter₂.1 (dec hy))) ∣₁
 
-    -- A set `s` is `ε`-separated if the extended distance between any two distinct
-    -- elements is strictly greater than `ε`.
-    abbrev pub IsSeparated : Type 0
-    IsSeparated = El IsSeparatedᵖ
+      -- Auxiliary lemma for `Metric.exists_continuous_Real_forall_closed_eball-subset`
+      -- and its smooth counterpart.
+      pub exists_forall_closed_eball-subset_aux₂ : {K U : ι → Set X} (y : X)
+          → Convex ℝ (
+              Set.Ioi 𝟘
+              ∩ EnnReal.of_real
+                ⁻¹' ⋂ λ (i : ι). ⋂ λ (_ : y ∈ K i). set_of λ r. closed_eball y r ⊆ᵖ U i)
+      exists_forall_closed_eball-subset_aux₂ {U} y = Convex.inter (Convex.ioi 𝟘) (
+          OrdConnected.convex (OrdConnected.preimage-EnnReal-of_real (
+            OrdConnected.i_inter
+              λ i. OrdConnected.i_inter λ _. OrdConnected-set_of_pred-closed_eball-subset y (U i))))
 
-  pub mod IsSeparated where
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {ε : ℝ≥0∞} {s : Set X} where
-      pub fold : (h : Set.Pairwise s λ x₁ x₂. ε <ᵖ edist x₁ x₂) → IsSeparated ε s
-      unfolding IsSeparatedᵖ
-      fold h = h
+      -- Let `X` be an extended metric space. Let `K : ι → Set X` be a locally finite family of
+      -- closed sets, let `U : ι → Set X` be a family of open sets such that `K i ⊆ U i` for all
+      -- `i`. Then there exists a positive continuous function `δ : X →ᶜ ℝ` such that for any `i`
+      -- and `x ∈ K i`, we have `closed_eball x (EnnReal.of_real (δ x)) ⊆ U i`.
+      pub exists_continuous_Real_forall_closed_eball-subset :
+          {K U : ι → Set X} (hK : (i : ι) → IsClosed (K i)) (hU : (i : ι) → IsOpen (U i))
+          (hKU : (i : ι) → K i ⊆ U i) (hfin : LocallyFinite K)
+          → ∃ λ (δ : X →ᶜ ℝ).
+            ((x : X) → 𝟘 < ⟦ δ ⟧ x)
+            × ((i : ι) (x : X) → x ∈ K i → closed_eball x (EnnReal.of_real (⟦ δ ⟧ x)) ⊆ U i)
+      unfolding Set Set.Ioi ◌∈ᵖ◌
+      exists_continuous_Real_forall_closed_eball-subset {K} {U} hK hU hKU hfin =
+          via
+            (exists_continuous_forall_mem-Convex_of_local_const
+              exists_forall_closed_eball-subset_aux₂
+              (exists_forall_closed_eball-subset_aux₁ hK hU hKU hfin))
+            (simp
+              (λ (δ : X →ᶜ ℝ).
+                  forall_commᵖ
+                    {p = λ a b. b ∈ᵖ K a →ᵖ closed_eball b (EnnReal.of_real (⟦ δ ⟧ b)) ⊆ᵖ U a},
+                Set.mem-inter_iffᵖ, Set.mem-i_interᵖ, forall_andᵖ))
 
-      pub «unfold» : (h : IsSeparated ε s) → Set.Pairwise s λ x₁ x₂. ε <ᵖ edist x₁ x₂
-      unfolding IsSeparatedᵖ
-      «unfold» h = h
+      -- Let `X` be an extended metric space. Let `K : ι → Set X` be a locally finite family of
+      -- closed sets, let `U : ι → Set X` be a family of open sets such that `K i ⊆ U i` for all
+      -- `i`. Then there exists a positive continuous function `δ : X →ᶜ ℝ≥0` such that for any `i`
+      -- and `x ∈ K i`, we have `closed_eball x (δ x) ⊆ U i`.
+      pub exists_continuous_NnReal_forall_closed_eball-subset :
+          {K U : ι → Set X} (hK : (i : ι) → IsClosed (K i)) (hU : (i : ι) → IsOpen (U i))
+          (hKU : (i : ι) → K i ⊆ U i) (hfin : LocallyFinite K)
+          → ∃ λ (δ : X →ᶜ ℝ≥0).
+            ((x : X) → 𝟘 < ⟦ δ ⟧ x)
+            × ((i : ι) (x : X) → x ∈ K i → closed_eball x (↑ℝ≥0∞ (⟦ δ ⟧ x)) ⊆ U i)
+      unfolding ContinuousMap.coe_nn_real_real DFunLike.coe NnReal.mk NnReal.to_real ◌<ᵖ◌
+      exists_continuous_NnReal_forall_closed_eball-subset hK hU hKU hfin =
+          obtain (exists_continuous_Real_forall_closed_eball-subset hK hU hKU hfin) λ δ (h0, h).
+            obtain (CanLift.prf ⦃i = NnReal.ContinuousMap-can_lift⦄ δ (in_all λ x. le_of_lt (h0 x)))
+              λ d e. ∣ (d, (rw (← e) at h0,
+                λ i x hi. rw (← EnnReal.of_real-coe_nn_real) (rw (← e) at (h i x hi)))) ∣₁
 
-    abbrev pub iff_set_rel_is_separated-cases_pair {ℓ κ} :
-        {X : Type ℓ} (motive : X × X → Type κ) (x : X × X) (h₁ : (x y : X) → motive (x, y))
-        → motive x
-    iff_set_rel_is_separated-cases_pair motive x h₁ = h₁ x.0 x.1
+      -- Let `X` be an extended metric space. Let `K : ι → Set X` be a locally finite family of
+      -- closed sets, let `U : ι → Set X` be a family of open sets such that `K i ⊆ U i` for all
+      -- `i`. Then there exists a positive continuous function `δ : X →ᶜ ℝ≥0∞` such that for any `i`
+      -- and `x ∈ K i`, we have `closed_eball x (δ x) ⊆ U i`.
+      pub exists_continuous_EnnReal_forall_closed_eball-subset :
+          {K U : ι → Set X} (hK : (i : ι) → IsClosed (K i)) (hU : (i : ι) → IsOpen (U i))
+          (hKU : (i : ι) → K i ⊆ U i) (hfin : LocallyFinite K)
+          → ∃ λ (δ : X →ᶜ ℝ≥0∞).
+            ((x : X) → 𝟘 < ⟦ δ ⟧ x) × ((i : ι) (x : X) → x ∈ K i → closed_eball x (⟦ δ ⟧ x) ⊆ U i)
+      unfolding DFunLike.coe
+      exists_continuous_EnnReal_forall_closed_eball-subset hK hU hKU hfin =
+          obtain (exists_continuous_NnReal_forall_closed_eball-subset hK hU hKU hfin) λ δ h.
+            ∣ (ContinuousMap.comp
+                (record {
+                  to_fun = EnnReal.of_nn_real;
+                  continuous_to_fun' = EnnReal.Continuous-coe;
+                })
+                δ,
+              (λ x. EnnReal.coe-pos.1 (h.0 x), h.1)) ∣₁
 
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
-      pub iff_set_rel_is_separated : {s : Set X} {ε : ℝ≥0∞}
-          → IsSeparated ε s ↔ SetRel.IsSeparated (set_of λ x. edist x.0 x.1 ≤ᵖ ε) s
-      unfolding IsSeparatedᵖ Set.Unwrapᵖ SetRel.IsSeparatedᵖ ◌∈ᵖ◌
-      iff_set_rel_is_separated =
-          (λ h. Set.Pairwise.fold λ x hx y hy ne.
-              in_all λ m. in_false (not-le.1 (Set.Pairwise.unfold h x hx y hy ne) m),
-            λ h.
-              Set.Pairwise.fold
-                λ x hx y hy ne. not-le.0 λ l. out_false (Set.Pairwise.unfold h x hx y hy ne ⬝ l))
+    mod _ ⦃metX : MetricSpace X⦄ {K U : ι → Set X} (hK : (i : ι) → IsClosed (K i))
+        (hU : (i : ι) → IsOpen (U i)) (hKU : (i : ι) → K i ⊆ U i) (hfin : LocallyFinite K) where
+      -- Let `X` be a metric space. Let `K : ι → Set X` be a locally finite family of closed sets,
+      -- let `U : ι → Set X` be a family of open sets such that `K i ⊆ U i` for all `i`. Then there
+      -- exists a positive continuous function `δ : X →ᶜ ℝ≥0` such that for any `i` and `x ∈ K i`,
+      -- we have `closed_ball x (δ x) ⊆ U i`.
+      pub exists_continuous_NnReal_forall_closed_ball-subset : ∃ λ (δ : X →ᶜ ℝ≥0).
+          ((x : X) → 𝟘 < ⟦ δ ⟧ x) × ((i : ι) (x : X) → x ∈ K i → closed_ball x (↑ℝ (⟦ δ ⟧ x)) ⊆ U i)
+      exists_continuous_NnReal_forall_closed_ball-subset =
+          obtain (exists_continuous_NnReal_forall_closed_eball-subset hK hU hKU hfin)
+            λ δ (hδ0, hδ). ∣ (δ, (hδ0, λ i x hx. rw (← closed_eball-coe) (hδ i x hx))) ∣₁
 
-      pub iff_set_rel_is_separatedᵖ : {s : Set X} {ε : ℝ≥0∞}
-          → IsSeparatedᵖ ε s
-            ≡ SetRel.IsSeparatedᵖ
-                (set_of λ x. iff_set_rel_is_separated-cases_pair (λ _. Ω) x λ x y. edist x y ≤ᵖ ε)
-                s
-      iff_set_rel_is_separatedᵖ = propext iff_set_rel_is_separated
-
-      pub empty : {ε : ℝ≥0∞} → IsSeparated {X = X} ε ∅
-      unfolding IsSeparatedᵖ
-      empty = of_true (simp Set.Pairwise.emptyᵖ)
-
-      pub singleton : {ε : ℝ≥0∞} {x : X} → IsSeparated ε ｛ x ｝ˢ
-      unfolding IsSeparatedᵖ
-      singleton = of_true (simp Set.Pairwise.singletonᵖ)
-
-      pub of_Subsingleton : {s : Set X} {ε : ℝ≥0∞} (hs : Set.Subsingleton s) → IsSeparated ε s
-      unfolding IsSeparatedᵖ
-      of_Subsingleton hs = search Set.Subsingleton.pairwise
-
-      pub of_Subsingletonᵖ :
-          {s : Set X} {ε : ℝ≥0∞} (hs : Set.Subsingleton s) → IsSeparatedᵖ ε s ≡ ⊤ᵖ
-      of_Subsingletonᵖ hs = eq-true (of_Subsingleton hs)
-
-pub mod Set where
-  pub mod Subsingleton where
-    pub is_separated {ℓ} :
-        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {s : Set X} {ε : ℝ≥0∞}
-        (hs : Subsingleton s)
-        → Metric.IsSeparated ε s
-    is_separated hs = of_true (simp Metric.IsSeparated.of_Subsingletonᵖ)
-
-pub mod Metric where
-  pub mod IsSeparated where
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {s : Set X} where
-      pub anti : {ε δ : ℝ≥0∞} (hεδ : ε ≤ δ) (hs : IsSeparated δ s) → IsSeparated ε s
-      unfolding IsSeparatedᵖ
-      anti hεδ hs = Set.Pairwise.fold λ x hx y hy ne.
-          lt_imp_lt_of_le_of_le hεδ (le_refl (edist x y)) (Set.Pairwise.unfold hs x hx y hy ne)
-
-      pub subset : {t : Set X} {ε : ℝ≥0∞} (hst : s ⊆ t) (hs : IsSeparated ε t) → IsSeparated ε s
-      unfolding IsSeparatedᵖ
-      subset hst hs = search Set.Pairwise.mono
-
-  pub is_separated-insert {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {s : Set X} {ε : ℝ≥0∞} {x : X}
-      → IsSeparated ε (insert x s) ↔ IsSeparated ε s × ((y : X) → y ∈ s → x ≢ y → ε < edist x y)
-  unfolding IsSeparatedᵖ
-  is_separated-insert =
-      let L =
-        Set.pairwise_insert_of_symm ⦃symmr = record { symm' = λ a b h. rw (edist_comm b a) h }⦄ in
-      (λ h. let p = L.0 h in (p.0, p.1), λ q. L.1 (q.0, q.1))
-
-  pub mod IsSeparated where
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {s : Set X} {ε : ℝ≥0∞}
-        {x : X} where
-      pub insert_of_not_mem : (hx : x ∉ s)
-          → IsSeparated ε (Root.insert x s) ↔ IsSeparated ε s × ((y : X) → y ∈ s → ε < edist x y)
-      unfolding IsSeparatedᵖ
-      insert_of_not_mem hx =
-          let L =
-            Set.Pairwise.insert_of_symm_of_not_mem
-              ⦃symmr = record { symm' = λ a b h. rw (edist_comm b a) h }⦄ hx in
-          (λ h. let p = L.0 h in (p.0, p.1), λ q. L.1 (q.0, q.1))
-
-      pub insert : (hs : IsSeparated ε s) (h : (y : X) → y ∈ s → x ≢ y → ε < edist x y)
-          → IsSeparated ε (Root.insert x s)
-      insert hs h = is_separated-insert.1 (hs, h)
-
-    pub zero {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : EMetricSpace X⦄ (s : Set X) → IsSeparated 𝟘 s
-    unfolding IsSeparatedᵖ
-    zero s = Set.Pairwise.fold λ x hx y hy. edist-pos.1
-
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-      pub zeroᵖ : ⦃metX : EMetricSpace X⦄ (s : Set X) → IsSeparatedᵖ 𝟘 s ≡ ⊤ᵖ
-      zeroᵖ s = eq-true (zero s)
-
-      pub image_antilipschitz {κ} :
-          {Y : Type κ} ⦃cY : Coded Y⦄ ⦃metX : PseudoEMetricSpace X⦄ ⦃metY : PseudoEMetricSpace Y⦄
-          {s : Set X} {ε K₁ : ℝ≥0} {f : X → Y} (hs : IsSeparated (↑ℝ≥0∞ ε) s)
-          (hf : AntilipschitzWith K₁ f) (hK₁ : 𝟘 < K₁)
-          → IsSeparated (↑ℝ≥0∞ (ε / K₁)) (f '' s)
-      unfolding IsSeparatedᵖ Set Set.image ◌∈ᵖ◌
-      image_antilipschitz {s} {K₁} {f} hs hf hK₁ = Set.Pairwise.fold λ x' a y' b n.
-          obtain {P = λ x. x ∈ s × f x ≡ x'} (dec a) λ x (hx, e).
-            obtain {P = λ y. y ∈ s × f y ≡ y'} (dec b) λ y (hy, d).
-              rw (← e, ← d, EnnReal.coe-div (ne_of_gt hK₁))
-                (EnnReal.div-lt_of_lt-mul (
-                  lt_of_lt_of_le {c = edist (f x) (f y) * ↑ℝ≥0∞ K₁}
-                    (Set.Pairwise.unfold hs x hx y hy λ q. n (sym e ∙ ap f q ∙ d))
-                    (rw (mul_comm {G = ℝ≥0∞} _) (AntilipschitzWith.unfold hf x y))))
-
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ (s t : Set X) where
-    -- ### Metric separated pairs of sets
-    --
-    -- In this section we define the predicate `Metric.AreSeparated`. We say that two sets in an
-    -- (extended) metric space are *metric separated* if the (extended) distance between `x ∈ s` and
-    -- `y ∈ t` is bounded from below by a positive constant.
-    --
-    -- This notion is useful, e.g., to define metric outer measures.
-
-    unfoldable pub AreSeparatedᵖ : Ω
-    AreSeparatedᵖ =
-        code_of (∃ λ (r : ℝ≥0∞). ¬ r ≐ 𝟘 × ((x : X) → x ∈ s → (y : X) → y ∈ t → r ≤ edist x y))
-
-    -- Two sets in an (extended) metric space are called *metric separated* if the (extended)
-    -- distance between `x ∈ s` and `y ∈ t` is bounded from below by a positive constant.
-    abbrev pub AreSeparated : Type 0
-    AreSeparated = El AreSeparatedᵖ
-
-  pub mod AreSeparated where
-    mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ where
-      pub fold :
-          {s t : Set X}
-          (h : ∃ λ (r : ℝ≥0∞). r ≢ 𝟘 × ((x : X) → x ∈ s → (y : X) → y ∈ t → r ≤ edist x y))
-          → AreSeparated s t
-      unfolding AreSeparatedᵖ
-      fold h = enc h
-
-      pub «unfold» : {s t : Set X} (h : AreSeparated s t)
-          → ∃ λ (r : ℝ≥0∞). r ≢ 𝟘 × ((x : X) → x ∈ s → (y : X) → y ∈ t → r ≤ edist x y)
-      unfolding AreSeparatedᵖ
-      «unfold» h = dec h
-
-      pub symm : {s t : Set X} (h : AreSeparated s t) → AreSeparated t s
-      symm h = fold (
-          obtain («unfold» h)
-            λ r hr. ∣ (r, (hr.0, λ y hy x hx. rw (edist_comm y x) (hr.1 x hx y hy))) ∣₁)
-
-      pub comm : {s t : Set X} → AreSeparated s t ↔ AreSeparated t s
-      comm = search symm
-
-      pub empty_left : (s : Set X) → AreSeparated ∅ s
-      unfolding Set ◌∈ᵖ◌
-      empty_left s = fold (∣ (𝟙, (one-ne-zero ⦃h = NeZero.one⦄, λ x hx. absurd (out_false hx))) ∣₁)
-
-      pub empty_right : (s : Set X) → AreSeparated s ∅
-      empty_right s = search (empty_left, symm)
-
-      pub disjoint : {s t : Set X} (h : AreSeparated s t) → Disjoint s t
-      disjoint h = Set.Disjoint.left.1 λ x hx1 hx2.
-          obtain («unfold» h)
-            λ r hr. hr.0 (nonpos_iff_eq-zero.0 (rw (edist_self x) at (hr.1 x hx1 x hx2)))
-
-      pub subset-compl_right : {s t : Set X} (h : AreSeparated s t) → s ⊆ t ᶜ
-      unfolding Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-      subset-compl_right h = dec (
-          Set.Subset.fold λ x hs.
-            in_not
-              λ ht. out_false (Set.Subset.unfold (Disjoint.le-bot (disjoint h)) x (in_and hs ht)))
-
-      pub mono :
-          {s t s' t' : Set X} (hs : s ⊆ s') (ht : t ⊆ t') → AreSeparated s' t' → AreSeparated s t
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      mono hs ht h = fold (
-          ∥∥₁_map («unfold» h) λ (r, (r0, hr)).
-            (r, (r0, λ x hx y hy. hr x (Set.Subset.unfold hs x hx) y (Set.Subset.unfold ht y hy))))
-
-      pub mono_left : {s t s' : Set X} (h' : AreSeparated s' t) (hs : s ⊆ s') → AreSeparated s t
-      mono_left h' hs = search (mono, Set.Subset.rfl)
-
-      pub mono_right : {s t t' : Set X} (h' : AreSeparated s t') (ht : t ⊆ t') → AreSeparated s t
-      mono_right h' ht = search (mono, Set.Subset.rfl)
-
-      pub union_left :
-          {s t s' : Set X} (h : AreSeparated s t) (h' : AreSeparated s' t) → AreSeparated (s ∪ s') t
-      unfolding Set Set.union ◌∈ᵖ◌
-      union_left h h' = obtain («unfold» h) λ r p. obtain («unfold» h') λ r' p'. fold (
-          ∣ (min r r', (pos_iff_ne-zero.0 (lt-min (pos_iff_ne-zero.1 p.0) (pos_iff_ne-zero.1 p'.0)),
-            λ x hx y hy.
-              or_elim (out_or hx) (λ a. le_trans (min-le_left r r') (p.1 x a y hy))
-                λ b. le_trans (min-le_right r r') (p'.1 x b y hy))) ∣₁)
-
-      pub union_left_iff :
-          {s t s' : Set X} → AreSeparated (s ∪ s') t ↔ AreSeparated s t × AreSeparated s' t
-      union_left_iff =
-          (λ h. (mono_left h Set.subset-union_left, mono_left h Set.subset-union_right),
-            λ h. union_left h.0 h.1)
-
-      union_left_iffᵖ :
-          {s t s' : Set X} → AreSeparatedᵖ (s ∪ s') t ≡ AreSeparatedᵖ s t ∧ᵖ AreSeparatedᵖ s' t
-      union_left_iffᵖ {s} {t} {s'} = eqv (union_left_iff {s = s} {t = t} {s' = s'})
-
-      pub union_right :
-          {s t t' : Set X} (h : AreSeparated s t) (h' : AreSeparated s t') → AreSeparated s (t ∪ t')
-      union_right h h' = search (union_left, symm)
-
-      pub union_right_iff :
-          {s t t' : Set X} → AreSeparated s (t ∪ t') ↔ AreSeparated s t × AreSeparated s t'
-      union_right_iff = Iff.trans comm (Iff.trans union_left_iff (and_congr comm comm))
-
-      empty_leftᵖ : (s : Set X) → AreSeparatedᵖ ∅ s ≡ ⊤ᵖ
-      empty_leftᵖ s = eq-true (empty_left s)
-
-    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : PseudoEMetricSpace X⦄ {ι : Type κ}
-        ⦃cι : Coded ι⦄ where
-      pub Finite-i_union_left_iff : {I : Set ι} (hI : Set.Finite I) {s : ι → Set X} {t : Set X}
-          → AreSeparated (⋃∈ I s) t ↔ ((i : ι) → i ∈ I → AreSeparated (s i) t)
-      Finite-i_union_left_iff {I} hI {s} {t} = dec_iff (
-          Set.Finite.induction_on
-            {motive = λ I _.
-              El (AreSeparatedᵖ (⋃∈ I s) t ↔ᵖ ∀ᵖ λ (i : ι). i ∈ᵖ I →ᵖ AreSeparatedᵖ (s i) t)}
-            I hI
-            (simp (Set.not_mem-emptyᵖ, Set.i_union_of_empty, Set.i_union-empty, empty_leftᵖ,
-                IsEmpty.forall_iffᵖ, implies_true)
-              (in_iff (λ x. x) λ x. x))
-            λ a r _ _ h.
-              rw (Set.bi_union-insert, Set.forall_mem-insertᵖ, union_left_iffᵖ, propext (out_iff h))
-                (in_iff (λ x. x) λ x. x))
-
-      pub Finite-i_union_left : {I : Set ι} (hI : Set.Finite I) {s : ι → Set X} {t : Set X}
-          → ((i : ι) → i ∈ I → AreSeparated (s i) t)
-          → AreSeparated (⋃∈ I s) t
-      Finite-i_union_left hI h = (Finite-i_union_left_iff hI).1 h
-
-      pub Finite-i_union_right_iff : {I : Set ι} (hI : Set.Finite I) {s : Set X} {t : ι → Set X}
-          → AreSeparated s (⋃∈ I t) ↔ ((i : ι) → i ∈ I → AreSeparated s (t i))
-      Finite-i_union_right_iff hI =
-          (λ h i hi. comm.0 ((Finite-i_union_left_iff hI).0 (comm.0 h) i hi),
-            λ h. comm.0 ((Finite-i_union_left_iff hI).1 λ i hi. comm.0 (h i hi)))
-
-      pub Finset-i_union_left_iff : {I : Finset ι} {s : ι → Set X} {t : Set X}
-          → AreSeparated (⋃∈ I s) t ↔ ((i : ι) → i ∈ I → AreSeparated (s i) t)
-      unfolding ◌∈ᵖ◌
-      Finset-i_union_left_iff {I} =
-          (λ h i hi. (Finite-i_union_left_iff (Finset.Finite-to_set I)).0 h i (Finset.mem-coe.1 hi),
-            λ h.
-              (Finite-i_union_left_iff (Finset.Finite-to_set I)).1
-                λ i hi. h i (Finset.mem-coe.0 hi))
-
-      pub Finset-i_union_left : {I : Finset ι} {s : ι → Set X} {t : Set X}
-          → ((i : ι) → i ∈ I → AreSeparated (s i) t)
-          → AreSeparated (⋃∈ I s) t
-      Finset-i_union_left h = Finset-i_union_left_iff.1 h
-
-      pub Finset-i_union_right_iff : {I : Finset ι} {s : Set X} {t : ι → Set X}
-          → AreSeparated s (⋃∈ I t) ↔ ((i : ι) → i ∈ I → AreSeparated s (t i))
-      unfolding ◌∈ᵖ◌
-      Finset-i_union_right_iff {I} =
-          (λ h i hi.
-              (Finite-i_union_right_iff (Finset.Finite-to_set I)).0 h i (Finset.mem-coe.1 hi),
-            λ h.
-              (Finite-i_union_right_iff (Finset.Finite-to_set I)).1
-                λ i hi. h i (Finset.mem-coe.0 hi))
-
-      pub Finset-i_union_right : {I : Finset ι} {s : Set X} {t : ι → Set X}
-          → ((i : ι) → i ∈ I → AreSeparated s (t i))
-          → AreSeparated s (⋃∈ I t)
-      Finset-i_union_right h = Finset-i_union_right_iff.1 h
-
--- ── rulesets
-pub ruleset simps = (Metric.AreSeparated.empty_left, Metric.AreSeparated.union_left_iff,
-    Metric.AreSeparated.Finset-i_union_right_iff, Metric.AreSeparated.union_right_iff,
-    Metric.AreSeparated.Finset-i_union_left_iff, Metric.IsSeparated.of_Subsingleton,
-    Metric.IsSeparated.of_Subsingletonᵖ, Metric.IsSeparated.zero, Metric.IsSeparated.zeroᵖ,
-    Metric.AreSeparated.empty_right)
-
-pub ruleset gcongr = (Metric.AreSeparated.mono)
+      -- Let `X` be a metric space. Let `K : ι → Set X` be a locally finite family of closed sets,
+      -- let `U : ι → Set X` be a family of open sets such that `K i ⊆ U i` for all `i`. Then there
+      -- exists a positive continuous function `δ : X →ᶜ ℝ` such that for any `i` and `x ∈ K i`, we
+      -- have `closed_ball x (δ x) ⊆ U i`.
+      pub exists_continuous_Real_forall_closed_ball-subset : ∃ λ (δ : X →ᶜ ℝ).
+          ((x : X) → 𝟘 < ⟦ δ ⟧ x) × ((i : ι) (x : X) → x ∈ K i → closed_ball x (⟦ δ ⟧ x) ⊆ U i)
+      unfolding DFunLike.coe NnReal.mk NnReal.to_real ◌<ᵖ◌
+      exists_continuous_Real_forall_closed_ball-subset =
+          obtain exists_continuous_NnReal_forall_closed_ball-subset λ δ (hδ₀, hδ).
+            ∣ (ContinuousMap.comp
+                (record { to_fun = Coe.coe; continuous_to_fun' = NnReal.Continuous-coe }) δ,
+              (hδ₀, hδ)) ∣₁

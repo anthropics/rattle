@@ -2,29 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Stating {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Verdict {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Staged
+pub mod Quoting
+pub mod Owners
+pub mod Assuming
+pub mod Assembling
 from Prim.Native.Nat use ◌-◌
+from Rattle.antt.specs.Project {𝓁} use libraries_of
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.prover.crate.given {𝓁} as goal
+from Rattle.prover.specs.Internal.Quoted {𝓁} use StaysDirect, backward
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
 
-abbrev pub theorem-stating-cite_proofs : goal.theorem-stating-cite_proofs-given {0}
-theorem-stating-cite_proofs = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-  loop-it-2 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-2-index. Unit;
-  loop-offer = λ now. Unit;
-  loop-it-3 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-3-index. Unit;
-  loop-it-4 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-4-index. Unit;
-  loop-it-5 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-5-index. Unit;
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. Unit;
+abbrev pub verdict-add_interfaces : goal.verdict-add_interfaces-given {0}
+verdict-add_interfaces = record {
+  loop-it = λ now.
+      loops.Counted now.it-iterator-initial now.it-iterator
+        λ it-index. libraries_of now.project.old ≡ libraries_of now.args.project.old;
 }
 
-abbrev pub theorem-stating-state_goals : goal.theorem-stating-state_goals-given {0}
-theorem-stating-state_goals = record {
-  loop-it = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-index. Unit;
-  loop-it-2 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-2-index. Unit;
-  loop-it-3 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-3-index. Unit;
-  loop-it-4 = λ now. loops.Counted now.it-iterator-initial now.it-iterator λ it-4-index. Unit;
+abbrev pub verdict-add_typing : goal.verdict-add_typing-given {0}
+verdict-add_typing = record {
+  loop-it = λ now.
+      loops.Counted now.it-iterator-initial now.it-iterator
+        λ it-index. StaysDirect (libraries_of now.args.project.old) (libraries_of now.project.old);
 }
 
-abbrev pub theorem-stating-state_offers : goal.theorem-stating-state_offers-given {0}
-theorem-stating-state_offers = record { loop-offer = λ now. Unit }
+abbrev pub verdict-mir_of : goal.verdict-mir_of-given {0}
+verdict-mir_of = record {
+  loop-mir = λ now.
+      backward (λ it. it.mir) now.mir-iterator now.crates
+      ≡ backward (λ it. it.mir) now.args.layers [];
+}

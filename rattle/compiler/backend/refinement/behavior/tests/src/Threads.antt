@@ -1,71 +1,77 @@
--- Two threads. A lost wake and a missing fence each give a behavior that isn't allowed.
+-- A program with no statics starts with only its inputs in memory, so it has nothing to clean up.
 
-from Prim.Native.Nat use zero, ℕ
-from RattleBehavior.Behavior use Allows, Behavior, HangingCalls, IsSafe, deadlocked, exited
-from RattleBehavior.Proofs.Behavior use IsUnfinished
-from RattleBehaviorTests.Cells use first_cell, second_cell, third_cell
-from RattleBehaviorTests.Explorer use
-    Code, explore, finish, first_sketch, full_fence, if_zero, raise, start_thread, wait_if_zero,
-    wake_all
-from RattleBehaviorTests.Exploring use
-    explored_is_safe, may_not_deadlock, may_not_fail, may_not_run_forever, source_of
-from RattleLanguage.Syntax use FunctionId
-from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleBehavior.Behavior use all_statics
+from RattleBehaviorTests.Starting use starts_fresh
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Platform use Event
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use all, bind, is_some
+from RattleLanguage.Target use x86_64
+from RattleLinuxInputs.Inputs use Inputs
+from RattleMachine.History use empty_history
+from RattleMachine.Machine use Starts, State, running
+from RattleMachine.Thread use new_thread
+from RattleMachine.World use World
+from RattleMemory.Memory use Block, Memory
+from RattleMemory.ThreadLocals use cleanup
+from native.List use get_elem?
+from std.Bool use Bool, false, not, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
--- `main` waits for a flag, which the other thread sets before it wakes `main`.
-abbrev joins : FunctionId → Code
-joins zero = start_thread 1 (wait_if_zero (finish 0))
-joins _ = raise first_cell (wake_all (finish 0))
+abbrev pub world_in : Memory → List Event → World
+world_in memory events = record {
+  memory = memory;
+  history = empty_history;
+  sleepers = [];
+  trace = events;
+}
 
-joins_explored : explore joins 8 [ joins 0 ] first_sketch ≡ true
-joins_explored = refl
+abbrev pub is_tidy : Memory → Bool
+is_tidy = all λ (block : Block). not (is_some (cleanup 0 0 block))
 
-joining_is_safe : IsSafe (source_of joins)
-joining_is_safe = explored_is_safe joins 8 joins_explored
+pub stays_tidy : (memory : Memory) (new : Block)
+    → is_tidy (memory ++ [ new ]) ≡ is_tidy memory && not (is_some (cleanup 0 0 new))
+stays_tidy [] _ = grind_qf
+stays_tidy (_ ∷ rest) new = grind_qf (stays_tidy rest new)
 
-mod _ (hangs : HangingCalls) (behavior : Behavior)
-    (allowed : Allows (source_of joins) hangs behavior) where
-  sleeping_forever_is_wrong : (time : ℕ) → ¬ ((behavior time).status ≡ deadlocked)
-  sleeping_forever_is_wrong = may_not_deadlock joins 8 joins_explored hangs behavior allowed
+pub nothing_to_clean : (memory : Memory) (index id : ℕ)
+    → is_tidy memory ≡ true
+    → none ≡ bind (get_elem? memory index) (cleanup 0 id)
+nothing_to_clean [] _ _ _ = refl
+nothing_to_clean (_ ∷ _) zero _ tidy = grind_qf only tidy
+nothing_to_clean (_ ∷ rest) (suc index) id tidy =
+    nothing_to_clean rest index id (grind_qf only tidy)
 
-  running_forever_is_wrong : ¬ ((time : ℕ) → IsUnfinished (behavior time).status)
-  running_forever_is_wrong = may_not_run_forever joins 8 joins_explored hangs behavior allowed
+is_clean : (memory : Memory) (id : ℕ → ℕ)
+    → ((index : ℕ) → none ≡ bind (get_elem? memory index) (cleanup 0 (id index)))
+    → is_tidy memory ≡ true
+is_clean [] _ _ = refl
+is_clean (_ ∷ rest) id clean =
+    grind_qf only (clean 0, is_clean rest (λ index. id (suc index)) λ index. clean (suc index))
 
--- Dekker's protocol. Each thread sets its flag and reads the other's, and `main` returns 1 only if
--- both read zero. The third cell tells it what the other thread read.
-abbrev dekker : (between : Code → Code) → FunctionId → Code
-dekker between zero = start_thread 1 (
-    raise first_cell
-      (between (if_zero second_cell (if_zero third_cell (finish 0) (finish 1)) (finish 0))))
-dekker between _ =
-    raise second_cell (between (if_zero first_cell (raise third_cell (finish 0)) (finish 0)))
+-- The tests of Linux launch their programs with one empty argument.
+abbrev pub inputs_if : (is_launched : Bool) → Option Inputs
+inputs_if true = some (record { arguments = [ [] ]; environment = [] })
+inputs_if false = none
 
-dekker_explored : explore (dekker full_fence) 12 [ dekker full_fence 0 ] first_sketch ≡ true
-dekker_explored = refl
+abbrev pub as_tested : Program → (is_launched : Bool) → Program
+as_tested program is_launched = record program {
+  declarations.target = x86_64;
+  declarations.limits = record { max_type_depth = 128 };
+  statics = all_statics (inputs_if is_launched) [];
+}
 
-dekker_is_safe : IsSafe (source_of (dekker full_fence))
-dekker_is_safe = explored_is_safe (dekker full_fence) 12 dekker_explored
-
-both_reading_zero_is_wrong : (hangs : HangingCalls) (behavior : Behavior)
-    → Allows (source_of (dekker full_fence)) hangs behavior
-    → (time : ℕ) → ¬ ((behavior time).status ≡ exited 1)
-both_reading_zero_is_wrong = may_not_fail (dekker full_fence) 12 dekker_explored
-
--- ## The explorer fails without the wake, with it too early, and without the fences
-
-abbrev with_child : Code → FunctionId → Code
-with_child _ zero = joins 0
-with_child child _ = child
-
-needs_the_wake :
-    explore (with_child (raise first_cell (finish 0))) 8 [ joins 0 ] first_sketch ≡ false
-needs_the_wake = refl
-
-needs_the_store_first :
-    explore (with_child (wake_all (raise first_cell (finish 0)))) 8 [ joins 0 ] first_sketch ≡ false
-needs_the_store_first = refl
-
-needs_the_fences : explore (dekker λ rest. rest) 12 [ dekker (λ rest. rest) 0 ] first_sketch ≡ false
-needs_the_fences = refl
+pub starts_tidy : (program : Program) (is_launched : Bool) (main : Invocation) (state : State)
+    → Starts (as_tested program is_launched) main state
+    → (memory : Memory) × (is_tidy memory ≡ true)
+      × (running [ new_thread main ] (world_in memory []) ≡ state)
+starts_tidy _ false _ state starts = ([], refl, some-injective _ state starts.1)
+starts_tidy program true main state starts =
+    let (world, same, (is_new, clean)) =
+      starts_fresh program (record { arguments = [ [] ]; environment = [] }) refl main state
+        starts in
+    (world.memory, is_clean world.memory (λ index. index) clean,
+      ap (running [ new_thread main ]) is_new ∙ same)

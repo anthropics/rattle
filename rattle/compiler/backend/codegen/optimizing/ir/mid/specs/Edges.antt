@@ -1,82 +1,88 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What regs::edges and regs::edge answer: the successors of an end, with a switch's cases listed
--- row by row.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.ids.types use Case
-from Rattle.mid.specs.Grown use block_row
-from Rattle.mid.specs.TheConstants use LISTS
-from Rattle.mid.types use Func, Otherwise, Term
-from native.Bool use eqb, ltb
-from native.List use get_or
-from std.Bool use cond
+-- Mid's operations on floats, where processors differ, and the two steps of a carry chain, which
+-- take three words as a fused product does. A result that MIR fixes is `RattleIeee`'s, and φ
+-- chooses any other.
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌^◌
+from Rattle.machine.specs.Floats use unary
+from Rattle.machine.specs.Sizes use format
+from Rattle.mid.types use FloatOp, ThreeOp
+from Rattle.wide_run.specs.Run use Floats, least_quiet
+from RattleIeee.Arithmetic use add, div, mul, mul_add, sub
+from RattleIeee.Bits use nan_bits, of_bits, to_bits, top
+from RattleIeee.Convert use to_signed
+from RattleIeee.Float use Float, Format, canonical_nan, inf, is_nan
+from RattleIntegers.Integer use pos
+from RattleLemmas.Integers use leb_by_signs
+from RattleLemmas.Widths use Width, bits, of_bool, of_ℤ, sign_place, w64, width_of
+from RattleLemmas.Words use truncate, wrapping_add, wrapping_sub
+from native.Bool use leb, ltb
+from std.Bool use cond, false, ◌&&◌, ◌||◌
 
--- a count of successors is a word
-abbrev pub EdgesFit : Term → Type 0
-EdgesFit (Term.Switch r cases o) = cases.len + 1 < 2 ^ 32
-EdgesFit (Term.Jump l) = Unit {0}
-EdgesFit (Term.Branch t a b) = Unit {0}
-EdgesFit (Term.Return v) = Unit {0}
-EdgesFit Term.Stuck = Unit {0}
+abbrev pub operation : FloatOp → Format → Float → Float → Float
+operation FloatOp.Add = add
+operation FloatOp.Sub = sub
+operation FloatOp.Mul = mul
+operation FloatOp.Div = div
+operation (FloatOp.Of u) = λ f x y. unary u f y
 
-abbrev pub edge_count : Term → ℕ
-edge_count (Term.Jump l) = 1
-edge_count (Term.Branch t a b) = 2
-edge_count (Term.Switch r cases Otherwise.Stuck) = cases.len
-edge_count (Term.Switch r cases (Otherwise.Goto l)) = cases.len + 1
-edge_count (Term.Return v) = 0
-edge_count Term.Stuck = 0
+-- what stands as the first operand: an operation on one float reads the second alone
+abbrev pub first : FloatOp → ℕ → ℕ → ℕ
+first FloatOp.Add a b = a
+first FloatOp.Sub a b = a
+first FloatOp.Mul a b = a
+first FloatOp.Div a b = a
+first (FloatOp.Of u) a b = b
 
--- the end has edges, and the nth edge of a switch names a row of the table of cases
-abbrev pub EdgeIn : Term → ℕ → Type 0
-EdgeIn (Term.Switch r cases Otherwise.Stuck) nth = cases.first + nth < LISTS
-EdgeIn (Term.Switch r cases (Otherwise.Goto l)) nth = nth < cases.len → cases.first + nth < LISTS
-EdgeIn (Term.Jump l) nth = Unit {0}
-EdgeIn (Term.Branch t a b) nth = Unit {0}
-EdgeIn (Term.Return v) nth = ⊥
-EdgeIn Term.Stuck nth = ⊥
+-- the second operand as the choice of a NaN sees it: 0 unless it is a NaN, and itself in an
+-- operation on one float
+abbrev pub second : FloatOp → Format → ℕ → ℕ
+second FloatOp.Add f b = cond (nan_bits f b) b 0
+second FloatOp.Sub f b = cond (nan_bits f b) b 0
+second FloatOp.Mul f b = cond (nan_bits f b) b 0
+second FloatOp.Div f b = cond (nan_bits f b) b 0
+second (FloatOp.Of u) f b = b
 
-abbrev pub no_case : Case
-no_case = record { key = 0; to = record { id = 0 } }
+-- n, if it is the pattern of a quiet NaN, and else some quiet NaN
+abbrev pub as_nan : Format → ℕ → ℕ
+as_nan f n =
+    cond (leb (least_quiet f) (n % top f) && ltb n (2 ^ bits (width_of f))) n (least_quiet f)
 
-abbrev pub case_at : Func → ℕ → ℕ
-case_at f i = (get_or f.cases i no_case).to.id
+unfoldable pub arith : Floats → FloatOp → Format → ℕ → ℕ → ℕ
+arith φ op f a b =
+    let r = operation op f (of_bits f a) (of_bits f b) in
+    cond (is_nan r) (as_nan f (φ.nan f (first op a b) (second op f b))) (to_bits f r)
 
-abbrev pub edge_at : Func → Term → ℕ → ℕ
-edge_at f (Term.Jump l) nth = l.id
-edge_at f (Term.Branch t a b) nth = cond (eqb nth 0) a.id b.id
-edge_at f (Term.Switch r cases Otherwise.Stuck) nth = case_at f (cases.first + nth)
-edge_at f (Term.Switch r cases (Otherwise.Goto l)) nth =
-    cond (ltb nth cases.len) (case_at f (cases.first + nth)) l.id
-edge_at f (Term.Return v) nth = 0
-edge_at f Term.Stuck nth = 0
+unfoldable pub fused : Floats → Format → ℕ → ℕ → ℕ → ℕ
+fused φ f a b c =
+    let r = mul_add f (of_bits f a) (of_bits f b) (of_bits f c) in
+    cond (is_nan r) (as_nan f (φ.nan3 f a b c)) (to_bits f r)
 
--- the rows of a switch
-abbrev pub case_count : Term → ℕ
-case_count (Term.Switch r cases o) = cases.len
-case_count (Term.Jump l) = 0
-case_count (Term.Branch t a b) = 0
-case_count (Term.Return v) = 0
-case_count Term.Stuck = 0
+-- what a step of a carry chain adds or takes: a word and the low bit of another
+abbrev pub chained : ℕ → ℕ → ℕ
+chained b c = truncate w64 b + c % 2
 
--- the rows that the switches of the first n blocks list
-abbrev pub cases_up_to : Func → ℕ → ℕ
-cases_up_to f zero = 0
-cases_up_to f (suc n) = cases_up_to f n + case_count (block_row f n).term
+unfoldable pub three : Floats → ThreeOp → ℕ → ℕ → ℕ → ℕ
+three φ (ThreeOp.Fma f) a b c =
+    let w = width_of (format f) in fused φ (format f) (truncate w a) (truncate w b) (truncate w c)
+three φ (ThreeOp.Sum less) a b c =
+    cond less (wrapping_sub w64 (truncate w64 a) (chained b c))
+      (wrapping_add w64 (truncate w64 a) (chained b c))
+three φ (ThreeOp.Carry less) a b c =
+    of_bool
+      (cond less (ltb (truncate w64 a) (chained b c)) (leb (2 ^ 64) (truncate w64 a + chained b c)))
+three φ (ThreeOp.Divide rest) a b c =
+    let whole = truncate w64 a * 2 ^ 64 + truncate w64 b in
+    cond rest (whole % truncate w64 c) (whole / truncate w64 c)
 
--- what the graph of a function needs of it: each edge goes to a block that is not the entry, and
--- the rows of its switches fit
-pub record Edged (f : Func) : Type 0 where
-  pub first : 0 < f.nblocks
-  pub go : (b k : ℕ)
-      → b < f.nblocks
-      → k < edge_count (block_row f b).term
-      → (0 < edge_at f (block_row f b).term k) × (edge_at f (block_row f b).term k < f.nblocks)
-  pub fits : (b : ℕ) → b < f.nblocks → EdgesFit (block_row f b).term
-  pub each : (b k : ℕ)
-      → b < f.nblocks
-      → k < edge_count (block_row f b).term
-      → EdgeIn (block_row f b).term k
-  pub few : (b : ℕ) → b < f.nblocks → edge_count (block_row f b).term ≤ LISTS + 1
-  pub switches : cases_up_to f f.nblocks ≤ f.ncases
+-- what the choice of an integer sees of a float that has none: whether it is a NaN
+abbrev pub beyond : Format → Float → ℕ
+beyond f x = to_bits f (cond (is_nan x) canonical_nan (inf false))
+
+-- toward zero; the signed minimum below the range, and φ's choice above it or at a NaN
+unfoldable pub to_int : Floats → Format → Width → ℕ → ℕ
+to_int φ f w a =
+    let x = of_bits f a in
+    cond (is_nan x || leb_by_signs (pos (2 ^ sign_place w)) (to_signed (suc (sign_place w)) x))
+      (truncate w (φ.above f w (beyond f x))) (of_ℤ w (to_signed (sign_place w) x))

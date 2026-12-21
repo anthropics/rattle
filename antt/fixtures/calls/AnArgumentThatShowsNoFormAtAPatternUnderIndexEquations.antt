@@ -1,26 +1,37 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A WRONG call: `h n` stands where the hypothesis has `wn n`. It is refused. It is kept for the words: antt prints a metavariable there with all that it is applied to.
+-- A right program.
+-- antt admits it, though the match on `vw _` fixes a field of the first argument by what the call gives only at argument 2 (matches §6.3, the third left-out).
+-- Also accept/clauses/ACallMayDifferAtAComponentOfALaterArgumentThatAnEarlierPatternNames.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data T5 : ℕ → Type 0 where
-  e0 : {b : ℕ} → T5 b
-  e1 : {b : ℕ} → T5 b → T5 b
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-data Wn : Type 0 where
-  wn : ℕ → Wn
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-abbrev fld : Wn → ℕ
-fld (wn n) = n
+data Vw : ℕ → ℕ → Type 0 where
+  vw : (y : ℕ) → Vw y (dbl y)
 
-abbrev pq : ℕ → ℕ → ℕ
-pq zero n = zero
-pq (suc c) n = n
+data R : Type 0 where
+  rz : R
+  rs : R → R
 
-abbrev f : (c : ℕ) → (w : Wn) → T5 (pq c (fld w)) → (ℕ → Wn) → ℕ
-f c (wn n) e0 h = zero
-f zero (wn n) (e1 p) h = suc (f zero (h n) p h)
-f (suc c) (wn n) (e1 p) h = suc (f c (wn n) (e1 p) h)
+data W3 : Type 0 where
+  w3 : ℕ → ℕ → ℕ → W3
+
+abbrev w1 : W3 → ℕ
+w1 (w3 a b z) = a
+
+abbrev w2 : W3 → ℕ
+w2 (w3 a b z) = b
+
+abbrev f : (w : W3) → (g : ℕ) → Vw (suc g) (w2 w) → (t : (m : ℕ) × Eq ℕ m (w1 w) × ℕ) → ℕ
+f (w3 a b z) g (vw _) (m , rfl , zero) = zero
+f (w3 a b z) g (vw _) (zero , rfl , suc c) = zero
+f (w3 a b z) g (vw _) (suc m , rfl , suc c) = f (w3 zero (dbl (suc g)) zero) g (vw _) (zero , rfl , c)

@@ -1,43 +1,47 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- hcom at a PLAIN one-constructor wrapper `data Wrap where w : S¹ → Wrap` (no dimension parameter, no indices; docs/kernel/kan-data.md "Composition") is structural, computes THROUGH `w`, and composes the field by hcom AT S¹. `throughW` pins that at a variable dimension, against the composite at S¹ named through a type variable. Unwrapping hands back `hcom 0 1 S¹ […] (loop i)` (`unwrapIs`) with its endpoints intact (`twice`).
+-- A DECLARED record `{s : S¹; p : Path S¹ s base}` (the structural single-field twin is
+-- fixtures/accept/hits/HcomAtHITBeneathRecord.core.antt), a point of the circle and a path from it,
+-- is composed: hcom at `Ptd` composes `s` by hcom at S¹ and `p` by com along `z. Path S¹ (fill_s z) base` (docs/kernel/cubical.md record rule, then the path rule). The composite's `p` has the endpoints its type promises: `p @ 0` is the composite's
+-- `s`, `p @ 1` is `base`. The composite's `s` IS the composite at S¹ of the projected problem,
+-- under the tube's face the whole record is the tube, and `hcom r r` is the cap.
 
 data S¹ : Type 0 where
   base : S¹
   loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
 
-data Wrap : Type 0 where
-  w : S¹ → Wrap
+record Ptd : Type 0 where
+  s : S¹
+  p : Path S¹ s base
 
-unwrap : Wrap → S¹
-unwrap = λ x. elim Wrap {0} (λ _. S¹) (λ s. s) x
+hcomPtd : (u : 𝕀 → Ptd) (i : 𝕀) → Ptd
+hcomPtd = λ u (i : 𝕀). hcom 0 1 Ptd [i = 0 ↦ j. u 0 | i = 1 ↦ j. u j] (u 0)
 
--- a composite formed at a type VARIABLE, to name "hcom at S¹" (refused written directly)
-hc : (T : Type 0) (x : T) (p : Path T x x) → Path T x x
-hc = λ T x p. ⟨i⟩ hcom 0 1 T [i = 0 ↦ j. x | i = 1 ↦ j. p @ j] (p @ i)
+end0 : (u : 𝕀 → Ptd) (i : 𝕀) → Path S¹ ((hcomPtd u i).p @ 0) (hcomPtd u i).s
+end0 = λ u (i : 𝕀). ⟨_⟩ (hcomPtd u i).s
 
--- "loop · loop" composed through Wrap: admitted, because Wrap is plain
-twiceW : Path Wrap (w base) (w base)
-twiceW = ⟨i⟩ hcom 0 1 Wrap [i = 0 ↦ j. w base | i = 1 ↦ j. w (loop j)] (w (loop i))
+end1 : (u : 𝕀 → Ptd) (i : 𝕀) → Path S¹ ((hcomPtd u i).p @ 1) base
+end1 = λ u (i : 𝕀). ⟨_⟩ base
 
--- the structural rule went through `w` and composed its field at S¹, at a variable i
-throughW : (i : 𝕀) → Path Wrap (twiceW @ i) (w (hc S¹ base (⟨j⟩ loop j) @ i))
-throughW = λ (i : 𝕀). ⟨_⟩ twiceW @ i
+-- the first field IS the composite at S¹ — stated through a type variable, since hcom at S¹
+-- written directly is refused at this stage — and not (u 0).s: nothing computes at S¹ yet, and
+-- once it does an hcom at S¹ is the value fhcom, not its cap
+hc : (T : Type 0) (t : 𝕀 → T) (i : 𝕀) → T
+hc = λ T t (i : 𝕀). hcom 0 1 T [i = 0 ↦ j. t 0 | i = 1 ↦ j. t j] (t 0)
 
-unwrapIs : (i : 𝕀) → Path S¹ (unwrap (twiceW @ i)) (hc S¹ base (⟨j⟩ loop j) @ i)
-unwrapIs = λ (i : 𝕀). ⟨_⟩ unwrap (twiceW @ i)
+fstIs : (u : 𝕀 → Ptd) (i : 𝕀) → Path S¹ (hcomPtd u i).s (hc S¹ (λ (j : 𝕀). (u j).s) i)
+fstIs = λ u (i : 𝕀). ⟨_⟩ (hcomPtd u i).s
 
-twice : Path S¹ base base
-twice = ⟨i⟩ unwrap (twiceW @ i)
+face1 : (u : 𝕀 → Ptd) (i : 𝕀) → [i = 1] → Path Ptd (hcomPtd u i) (u 1)
+face1 = λ u (i : 𝕀). λ [i = 1]. ⟨_⟩ u 1
 
--- the eliminator of S¹ (into the universe) applied to the stuck composite at a variable i: a neutral
--- TYPE, formed and abstracted over without computing anything at S¹
-Code : S¹ → Type 0
-Code = λ s. elim S¹ {1} (λ _. Type 0) S¹ (⟨_⟩ S¹) s
+hRR : (u : 𝕀 → Ptd) (i r : 𝕀) → Path Ptd (hcom r r Ptd [i = 0 ↦ j. u r | i = 1 ↦ j. u j] (u r)) (u r)
+hRR = λ u (i r : 𝕀). ⟨_⟩ u r
 
-CodeAlong : (i : 𝕀) → Type 0
-CodeAlong = λ (i : 𝕀). Code (twice @ i)
+-- eliminating the stuck first field gives a neutral of the motive's type
+f : S¹ → S¹
+f = λ x. elim S¹ {0} (λ _. S¹) base (⟨i⟩ loop i) x
 
-ends : Path (Type 0) (CodeAlong 0) (CodeAlong 1)
-ends = ⟨i⟩ CodeAlong i
+fOn : (u : 𝕀 → Ptd) (i : 𝕀) → S¹
+fOn = λ u (i : 𝕀). f (hcomPtd u i).s

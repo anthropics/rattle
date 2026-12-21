@@ -2,122 +2,146 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Check {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.codegen.specs.Lemmas.Joining use every_last, every_passed
-from Rattle.codegen.specs.Lemmas.Lists use seen_next
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use maps_each, usual
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Fields {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use element_is, usual
+from Rattle.mir.specs.Items use type_definition_of
+from Rattle.mir.specs.Meaning use term_of, ty_of
 use Rattle.pruning.crate.needs {𝓁} as goal
-from Rattle.pruning.specs.Lemmas.Selecting use all_both, all_one, flat_body
-from Rattle.pruning.specs.Selected use FunctionFollows, is_selected
-from Rattle.pruning.specs.Walk use is_gone
-from Rattle.stack.contracts {𝓁} use stack-Stack-read-Hidden
-from Rattle.std.contracts {𝓁} use
-    collections-hash_map-map-HashMap-kept_invariants-Hidden,
-    collections-hash_map-map-HashMap-read-Hidden
-from RattleLemmas.Proofs.Rules use common_steps
-from RattleLemmas.Tests use IsTrue
-from native.List use take_of_length-le
-from std.List use [], append-nil, ◌∷◌
-from std.Path use refl, sym, ◌≡◌
+from Rattle.pruning.specs.Lemmas.Marking use
+    appends_all, appends_one, is_marked, marks_none, marks_one, set_beyond
+from Rattle.pruning.specs.Lemmas.Nameless use of_variants
+from Rattle.pruning.specs.Selected use WillMark
+from RattleLemmas.Options use IfSome
+from RattlePruning.Fields use
+    in_fields, is_among, mentions, term_mentions, trim, type_mentions, unless_idle
+from RattlePruning.Names use in_term
+from RattleTables.Table use gather
+from native.List use length
+from std.Bool use false
+from std.List use List, append-nil, append_assoc, map, ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-pub emptying-check-all_used-loop-id-preserved : goal.emptying-check-all_used-loop-id-preserved-goal
-emptying-check-all_used-loop-id-preserved known =
-    let id-same : known.into_iter.result ≡ known.args.names.now = grind_qf in
-    let id-loop = known.loop-id.invariant in
-    let id-holds = id-loop.holds in
-    let id-steps : known.loop-id.id-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let id-test = loops.counted_inside id-loop id-same id-steps in
-    let id-item = loops.counted_item id-loop id-same id-steps known.in-Some.field-0.now in
-    loops.counted_step id-loop id-steps (
-      rw (seen_next _ _ _ id-test id-item) (
-        all_both id-holds
-          (all_one (sym (rw known.if-not-is_used.is at known.is_used.ensures.value)))))
+pub emptying-fields-add_name-returns : goal.emptying-fields-add_name-returns-goal
+emptying-fields-add_name-returns known = grind (usual, append-nil)
 
-pub emptying-check-all_used-returns : goal.emptying-check-all_used-returns-goal
-emptying-check-all_used-returns known = grind (usual, common_steps)
+pub emptying-fields-mark-returns : goal.emptying-fields-mark-returns-goal
+emptying-fields-mark-returns known =
+    let beyond = set_beyond known.args.marks.old known.args.index in grind_qf
 
-pub emptying-check-body_selects-loop-statement-init :
-    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
-    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
-    ⦃hidden-2 : stack-Stack-read-Hidden⦄
-    → goal.emptying-check-body_selects-loop-statement-init-goal
-emptying-check-body_selects-loop-statement-init known =
-    λ all. rw (known.new.ensures.value, flat_body, append-nil) at all
+pub emptying-fields-marks_of-loop-indices-init :
+    goal.emptying-fields-marks_of-loop-indices-init-goal
+emptying-fields-marks_of-loop-indices-init known =
+    let all = known.args.indices.now in
+    subst (λ marks. WillMark marks all all) (sym known.vec!from_zero-marks.ensures.elements)
+      (marks_none known.args.count all)
 
-pub emptying-check-declarations_follow-loop-named-preserved :
-    goal.emptying-check-declarations_follow-loop-named-preserved-goal
-emptying-check-declarations_follow-loop-named-preserved known =
-    let named-same : known.into_iter.result ≡ known.args.declarations.now = grind_qf in
-    let named-loop = known.loop-named.invariant in
-    let named-holds = named-loop.holds in
-    let named-steps : known.loop-named.named-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let named-test = loops.counted_inside named-loop named-same named-steps in
-    let named-item =
-      loops.counted_item named-loop named-same named-steps known.in-Some.field-0.now in
-    loops.counted_step named-loop named-steps (
-      rw (seen_next _ _ _ named-test named-item) (
-        every_last _ _ named-holds (
-          (rw known.if-not-declaration_follows.is at known.declaration_follows.ensures.value)
-            refl)))
+pub emptying-fields-marks_of-loop-indices-preserved :
+    goal.emptying-fields-marks_of-loop-indices-preserved-goal
+emptying-fields-marks_of-loop-indices-preserved known =
+    let now = known.loop-indices in
+    let all = known.args.indices.now in
+    let first = known.in-Some.field-0.0.now in
+    let rest = known.in-Some.field-0.1.now in
+    let steps : now.indices.now ≡ first ∷ rest = grind usual in
+    subst (λ marks. WillMark marks rest all) (sym known.mark.ensures.value)
+      (marks_one now.marks first rest all
+        (subst (λ left. WillMark now.marks left all) steps now.invariant))
 
-pub emptying-check-declarations_follow-returns :
-    goal.emptying-check-declarations_follow-returns-goal
-emptying-check-declarations_follow-returns known = grind (usual, common_steps)
+pub emptying-fields-mention_term-returns : goal.emptying-fields-mention_term-returns-goal
+emptying-fields-mention_term-returns known = grind (usual, append_assoc, append-nil)
 
-pub emptying-check-functions_follow-returns : goal.emptying-check-functions_follow-returns-goal
-emptying-check-functions_follow-returns known =
-    let follows =
-      FunctionFollows (is_gone known.args.waiting.now) (is_selected known.args.selected.now) in
-    λ passes.
-      every_passed follows known.args.functions.now known.map-answers.result
-        (maps_each (λ named answer. IsTrue answer → follows named) (λ _ _ post. grind usual)
-          known.args.functions.now known.map-answers.result known.map-answers.ensures.value)
-        (grind usual)
+pub emptying-fields-mention_type-returns : goal.emptying-fields-mention_type-returns-goal
+emptying-fields-mention_type-returns known = grind (usual, append-nil)
 
-pub emptying-check-all_true-loop-answer-preserved :
-    goal.emptying-check-all_true-loop-answer-preserved-goal
-emptying-check-all_true-loop-answer-preserved known =
-    let answer-same : known.into_iter.result ≡ known.args.answers.now = grind_qf in
-    let answer-loop = known.loop-answer.invariant in
-    let answer-steps : known.loop-answer.answer-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let answer-test = loops.counted_inside answer-loop answer-same answer-steps in
-    let answer-item =
-      loops.counted_item answer-loop answer-same answer-steps known.in-Some.field-0.now in
-    loops.counted_step answer-loop answer-steps (
-      rw (seen_next _ _ _ answer-test answer-item) (every_last _ _ answer-loop.holds (grind usual)))
+pub emptying-fields-mention_all-loop-indices-preserved :
+    goal.emptying-fields-mention_all-loop-indices-preserved-goal
+emptying-fields-mention_all-loop-indices-preserved known =
+    appends_one (λ left. left) (rw known.in-Some.is at known.next.ensures.value.lower)
+      known.push.ensures.value refl known.loop-indices.invariant
 
-pub emptying-check-all_true-returns : goal.emptying-check-all_true-returns-goal
-emptying-check-all_true-returns known = grind (usual, common_steps)
+pub emptying-fields-mention_all-returns : goal.emptying-fields-mention_all-returns-goal
+emptying-fields-mention_all-returns known =
+    appends_all (λ left. left) (rw known.in-None.is at known.next.ensures.value.lower).0
+      known.end-out refl known.loop-indices.invariant
 
-pub emptying-check-units_follow-loop-unit-preserved :
-    goal.emptying-check-units_follow-loop-unit-preserved-goal
-emptying-check-units_follow-loop-unit-preserved known =
-    let unit-same : known.into_iter.result ≡ known.args.units.now = grind_qf in
-    let unit-loop = known.loop-unit.invariant in
-    let unit-holds = unit-loop.holds in
-    let unit-steps : known.loop-unit.unit-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let unit-test = loops.counted_inside unit-loop unit-same unit-steps in
-    let unit-item = loops.counted_item unit-loop unit-same unit-steps known.in-Some.field-0.now in
-    loops.counted_step unit-loop unit-steps (
-      rw (seen_next _ _ _ unit-test unit-item) (
-        every_last _ _ unit-holds
-          ((rw known.if-not-unit_follows.is at known.unit_follows.ensures.value) refl)))
+pub emptying-fields-mention_fields-loop-fields-preserved :
+    goal.emptying-fields-mention_fields-loop-fields-preserved-goal
+emptying-fields-mention_fields-loop-fields-preserved known =
+    appends_one (λ left. gather type_mentions (map ty_of left))
+      (rw known.in-Some.is at known.next.ensures.value.lower) known.mention_type.ensures.value refl
+      known.loop-fields.invariant
 
-pub emptying-check-units_follow-returns : goal.emptying-check-units_follow-returns-goal
-emptying-check-units_follow-returns known =
-    let unit-same : known.into_iter.result ≡ known.args.units.now = grind_qf in
-    let unit-loop = known.loop-unit.invariant in
-    let unit-steps : known.loop-unit.unit-iterator ≡ [] =
-      (rw known.in-None.is at known.next.ensures.value.lower).0 in
-    λ _.
-      rw (take_of_length-le _ (loops.counted_ended unit-loop unit-same unit-steps)) at
-        unit-loop.holds
+pub emptying-fields-mention_fields-returns : goal.emptying-fields-mention_fields-returns-goal
+emptying-fields-mention_fields-returns known =
+    appends_all (λ left. gather type_mentions (map ty_of left))
+      (rw known.in-None.is at known.next.ensures.value.lower).0 known.end-out refl
+      known.loop-fields.invariant
+
+pub emptying-fields-mention_terms-loop-terms-preserved :
+    goal.emptying-fields-mention_terms-loop-terms-preserved-goal
+emptying-fields-mention_terms-loop-terms-preserved known =
+    appends_one (λ left. gather term_mentions (map term_of left))
+      (rw known.in-Some.is at known.next.ensures.value.lower) known.mention_term.ensures.value refl
+      known.loop-terms.invariant
+
+pub emptying-fields-mention_terms-returns : goal.emptying-fields-mention_terms-returns-goal
+emptying-fields-mention_terms-returns known =
+    appends_all (λ left. gather term_mentions (map term_of left))
+      (rw known.in-None.is at known.next.ensures.value.lower).0 known.end-out refl
+      known.loop-terms.invariant
+
+pub emptying-fields-mention_variants-loop-variants-preserved :
+    goal.emptying-fields-mention_variants-loop-variants-preserved-goal
+emptying-fields-mention_variants-loop-variants-preserved known =
+    appends_one (λ left. gather (gather type_mentions) (map (map ty_of) left))
+      (rw known.in-Some.is at known.next.ensures.value.lower) known.mention_fields.ensures.value
+      refl known.loop-variants.invariant
+
+pub emptying-fields-mention_variants-returns : goal.emptying-fields-mention_variants-returns-goal
+emptying-fields-mention_variants-returns known =
+    appends_all (λ left. gather (gather type_mentions) (map (map ty_of) left))
+      (rw known.in-None.is at known.next.ensures.value.lower).0 known.end-out refl
+      known.loop-variants.invariant
+
+pub emptying-fields-names-returns : goal.emptying-fields-names-returns-goal
+emptying-fields-names-returns known =
+    let it = type_definition_of known.args.it in
+    let named =
+      λ (all : List ℕ). gather in_term (trim all it.generics.parameter_count it.generics.terms) in
+    let is_all : known.as_slice.result.now ≡ mentions it = grind usual in
+    let same : named known.as_slice.result.now ≡ in_fields it =
+      ap named is_all
+      ∙ sym (
+          ap (λ more. named (mentions it) ++ more) (of_variants known.args.it.variants)
+          ∙ append-nil _) in
+    subst (λ all. IfSome known.names_among.result λ found. found ≡ all) same
+      known.names_among.ensures.value
+
+pub emptying-fields-names_among-loop-terms-preserved :
+    goal.emptying-fields-names_among-loop-terms-preserved-goal
+emptying-fields-names_among-loop-terms-preserved known =
+    let now = known.loop-terms in
+    let mentioned = known.args.mentioned.now in
+    let marks = known.marks_of-marks.result in
+    let inside : now.index < length marks = grind_qf in
+    let is =
+      is_marked now.index known.element-value.value known.marks_of-marks.ensures.value inside
+        (element_is marks now.index _ false grind_qf) in
+    let later =
+      λ (index : ℕ). gather in_term (trim mentioned index (map term_of known.borrow-next.new)) in
+    let steps = rw known.in-Some.is at known.next.ensures.value.lower in
+    (λ i. known.add_name.ensures.value i ++ later (known.index-2.is i))
+    ∙ append_assoc now.found _ _
+    ∙ (λ i.
+        now.found
+        ++ (in_term (unless_idle (is i) (term_of known.in-Some.field-0)) ++ later (now.index + 1)))
+    ∙ (λ i. now.found ++ gather in_term (trim mentioned now.index (map term_of (sym steps i))))
+    ∙ now.invariant
+
+pub emptying-fields-names_among-returns : goal.emptying-fields-names_among-returns-goal
+emptying-fields-names_among-returns known =
+    appends_all
+      (λ left.
+        gather in_term (trim known.args.mentioned.now known.loop-terms.index (map term_of left)))
+      (rw known.in-None.is at known.next.ensures.value.lower).0 refl refl known.loop-terms.invariant

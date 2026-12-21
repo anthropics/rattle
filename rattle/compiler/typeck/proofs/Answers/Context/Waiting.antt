@@ -2,140 +2,96 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Waiting {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
-from Rattle.core.specs.Sequences.Slice use Gets, HasAt
+mod Walk {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.typeck.crate.needs {𝓁} as goal
-from Rattle.typeck.specs.Forms use HasAllWaiting, HasWaiting
+from Rattle.typeck.specs.Ids use size
 from Rattle.typeck.specs.Lemmas.Growth use grown_tree, stored_ids
-from Rattle.typeck.specs.Patterns use HasWaitingPattern, HasWaitingPatterns
-from RattleLemmas.Options use IfSome
-from RattleLemmas.Proofs.Quantifiers use All-pop, All-push, All-take
-from RattleLemmas.Quantifiers use All
-from RattleOwnership.References use RefValue
-from native.List use length
-from std.List use List
-from std.Option use Option, none, some
+from RattleLemmas.Proofs.Rules use common_steps
+from native.List use length-set
 from std.Path use refl, sym
 
-lent_has : {A : Type 0} (P : A → Type 0) (list : List A) (index : ℕ) (lent : Option (RefValue A))
-    → Gets (index < length list) (λ it. HasAt list index it.now) lent
-    → All P list
-    → IfSome lent λ it. P it.now
-lent_has P list index none _ _ = tt
-lent_has P list index (some it) (inside, found) all =
-    rw (← bridge.element_is list index it.now it.now found) (all index it.now inside)
-
-pub context-waiting-impl-Context-src-innermost_waiting-returns :
-    goal.context-waiting-impl-Context-src-innermost_waiting-returns-goal
-unfolding HasAllWaiting
-context-waiting-impl-Context-src-innermost_waiting-returns known =
-    let stored =
-      rw (sym known.fields_of-self.is) at
-        (stored_ids _ _ _ _ known.invariant_of-self.invariant.0) in
-    lent_has (HasWaiting known.args.self.now) (known).fields_of-self.kept.waiting
-      known.in_ok-checked_sub.field-0 known.get.result
-      (rw (known).deref.ensures.value at (known).get.ensures.value) stored.1.waiting
-
-pub context-waiting-impl-Context-src-pop_waiting-invariant_of-self :
-    goal.context-waiting-impl-Context-src-pop_waiting-invariant_of-self-goal
-unfolding HasAllWaiting
-context-waiting-impl-Context-src-pop_waiting-invariant_of-self known = record {
+pub context-walk-impl-Context-add_target-invariant_of-self :
+    goal.context-walk-impl-Context-add_target-invariant_of-self-goal
+unfolding size
+context-walk-impl-Context-add_target-invariant_of-self known = record {
   invariant =
       let stored =
         rw (sym known.fields_of-self.is) at
           (stored_ids _ _ _ _ known.invariant_of-self.invariant.0) in
-      let kept = rw (← (known).truncate.ensures.keeps) at (
-        All-take (HasWaiting known.args.self.old) known.fields_of-self.kept.waiting_count _
-          stored.1.waiting) in
-      (grown_tree known.args.self.old _ _ _ _ grind_qf (grind only (stored, kept)),
+      (grown_tree known.args.self.old _ _ _ _ (grind usual) (grind (usual, stored)),
         known.invariant_of-self.invariant.1, known.invariant_of-self.invariant.2,
-        known.invariant_of-self.invariant.3, known.invariant_of-self.invariant.4);
+        grind (usual, common_steps, sym known.fields_of-self.is, known.requires,
+          known.invariant_of-self.invariant.3, known.push.ensures.value),
+        known.invariant_of-self.invariant.4);
 }
 
-pub context-waiting-impl-Context-src-pop_waiting_pattern-invariant_of-self :
-    goal.context-waiting-impl-Context-src-pop_waiting_pattern-invariant_of-self-goal
-unfolding HasWaitingPatterns
-context-waiting-impl-Context-src-pop_waiting_pattern-invariant_of-self known = record {
+pub context-walk-impl-Context-add_target-returns :
+    goal.context-walk-impl-Context-add_target-returns-goal
+unfolding size
+context-walk-impl-Context-add_target-returns known =
+    bridge.but known.args.self.new (simp known.end-self (grind common_steps, refl))
+
+pub context-walk-impl-Context-frame-returns : goal.context-walk-impl-Context-frame-returns-goal
+unfolding size
+context-walk-impl-Context-frame-returns known = grind common_steps
+
+pub context-walk-impl-Context-set_frame-invariant_of-self :
+    goal.context-walk-impl-Context-set_frame-invariant_of-self-goal
+unfolding size
+context-walk-impl-Context-set_frame-invariant_of-self known = grind common_steps
+
+pub context-walk-impl-Context-set_own_result-invariant_of-self :
+    goal.context-walk-impl-Context-set_own_result-invariant_of-self-goal
+unfolding size
+context-walk-impl-Context-set_own_result-invariant_of-self known = record {
   invariant =
       let stored =
         rw (sym known.fields_of-self.is) at
           (stored_ids _ _ _ _ known.invariant_of-self.invariant.0) in
-      let parts =
-        All-pop (HasWaitingPattern known.args.self.old) _ _ _
-          (bridge.popped _ known.pop.ensures.last known.pop.ensures.rest)
-          stored.1.waiting_patterns in
-      (grown_tree known.args.self.old _ _ _ _ grind_qf (grind only (stored, parts.0)),
-        known.invariant_of-self.invariant.1, known.invariant_of-self.invariant.2,
-        known.invariant_of-self.invariant.3, known.invariant_of-self.invariant.4);
+      (grown_tree known.args.self.old _ _ _ _ grind_qf (grind only (stored, known.requires)),
+        known.invariant_of-self.invariant.1, known.invariant_of-self.invariant.2, grind,
+        known.invariant_of-self.invariant.4);
 }
 
-pub context-waiting-impl-Context-src-pop_waiting_pattern-returns :
-    goal.context-waiting-impl-Context-src-pop_waiting_pattern-returns-goal
-unfolding HasWaitingPatterns
-context-waiting-impl-Context-src-pop_waiting_pattern-returns known =
-    let stored =
-      rw
-        (sym
-          ((simp known.end-self at (bridge.beside known.args.self.new known.fields_of-self.is)).0))
-        at (stored_ids _ _ _ _ known.invariant_of-self.invariant.0) in
-    let parts =
-      All-pop (HasWaitingPattern known.args.self.old) _ _ _
-        (bridge.popped _ known.pop.ensures.last known.pop.ensures.rest) stored.1.waiting_patterns in
-    bridge.but known.args.self.new (
-      simp known.end-self
-        ((sym (
-              (simp known.end-self at
-                (bridge.beside known.args.self.new known.fields_of-self.is)).0),
-            rw
-              ((simp known.end-self at
-                (bridge.beside known.args.self.new known.fields_of-self.is)).0)
-              at parts.1),
-          refl))
+pub context-walk-impl-Context-set_target-in_bounds-value :
+    goal.context-walk-impl-Context-set_target-in_bounds-value-goal
+unfolding size
+context-walk-impl-Context-set_target-in_bounds-value known = grind common_steps
 
-pub context-waiting-impl-Context-src-popped_waiting-returns :
-    goal.context-waiting-impl-Context-src-popped_waiting-returns-goal
-unfolding HasAllWaiting
-context-waiting-impl-Context-src-popped_waiting-returns known =
-    let stored =
-      rw (sym known.fields_of-self.is) at
-        (stored_ids _ _ _ _ known.invariant_of-self.invariant.0) in
-    lent_has (HasWaiting known.args.self.now) (known).fields_of-self.kept.waiting
-      known.fields_of-self.kept.waiting_count known.get.result
-      (rw (known).deref.ensures.value at (known).get.ensures.value) stored.1.waiting
-
-pub context-waiting-impl-Context-src-push_waiting-invariant_of-self :
-    goal.context-waiting-impl-Context-src-push_waiting-invariant_of-self-goal
-unfolding HasAllWaiting
-context-waiting-impl-Context-src-push_waiting-invariant_of-self known = record {
+pub context-walk-impl-Context-set_target-invariant_of-self :
+    goal.context-walk-impl-Context-set_target-invariant_of-self-goal
+unfolding size
+context-walk-impl-Context-set_target-invariant_of-self known = record {
   invariant =
       let stored =
         rw (sym known.fields_of-self.is) at
           (stored_ids _ _ _ _ known.invariant_of-self.invariant.0) in
-      let kept = rw (← (known).truncate.ensures.keeps) at (
-        All-take (HasWaiting known.args.self.old) known.fields_of-self.kept.waiting_count _
-          stored.1.waiting) in
-      let changed =
-        rw (← known.push.ensures.value) at
-          (All-push (HasWaiting known.args.self.old) _ known.args.item kept known.requires) in
-      (grown_tree known.args.self.old _ _ _ _ grind_qf (grind only (stored, changed)),
+      (grown_tree known.args.self.old _ _ _ _ (grind (usual, length-set)) (grind (usual, stored)),
         known.invariant_of-self.invariant.1, known.invariant_of-self.invariant.2,
-        known.invariant_of-self.invariant.3, known.invariant_of-self.invariant.4);
+        grind (usual, common_steps, sym known.fields_of-self.is, known.requires,
+          known.invariant_of-self.invariant.3),
+        known.invariant_of-self.invariant.4);
 }
 
-pub context-waiting-impl-Context-src-push_waiting_pattern-invariant_of-self :
-    goal.context-waiting-impl-Context-src-push_waiting_pattern-invariant_of-self-goal
-unfolding HasWaitingPatterns
-context-waiting-impl-Context-src-push_waiting_pattern-invariant_of-self known = record {
-  invariant =
-      let stored =
-        rw (sym known.fields_of-self.is) at
-          (stored_ids _ _ _ _ known.invariant_of-self.invariant.0) in
-      let changed = rw (← known.push.ensures.value) at (
-        All-push (HasWaitingPattern known.args.self.old) _ known.args.item stored.1.waiting_patterns
-          known.requires) in
-      (grown_tree known.args.self.old _ _ _ _ grind_qf (grind only (stored, changed)),
-        known.invariant_of-self.invariant.1, known.invariant_of-self.invariant.2,
-        known.invariant_of-self.invariant.3, known.invariant_of-self.invariant.4);
-}
+pub context-walk-impl-Context-target-in_bounds-value :
+    goal.context-walk-impl-Context-target-in_bounds-value-goal
+unfolding size
+context-walk-impl-Context-target-in_bounds-value known = grind common_steps
+
+pub context-walk-impl-Context-target-returns : goal.context-walk-impl-Context-target-returns-goal
+unfolding size
+context-walk-impl-Context-target-returns known =
+    let same_0 = sym (
+      bridge.element_is known.deref.result.now known.id.result known.element-value.value
+        (record {
+          outer = bridge.none;
+          is_loop = bridge.no;
+          needs_label = bridge.no;
+          ty = bridge.none;
+          is_reached = bridge.no;
+        })
+        known.element-value.is) in
+    bridge.but known.element-value.value (simp same_0 (grind common_steps, refl))

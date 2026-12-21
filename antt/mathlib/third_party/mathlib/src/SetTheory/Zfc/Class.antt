@@ -1,648 +1,614 @@
--- Copyright (c) 2018 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2022 Violeta Hernández Palacios. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro
+-- Authors: Violeta Hernández Palacios
 -- Modified by Anthropic, 2026-12-13
 --
--- # ZFC classes
+-- # Von Neumann ordinals
 --
--- Classes in set theory are usually defined as collections of elements satisfying some property. We
--- model this by defining `Class` as `Set ZfSet`.
+-- This file works toward the development of von Neumann ordinals, i.e. transitive sets,
+-- well-ordered under `∈`.
 --
--- ## Main definitions
+-- ## Definitions
 --
--- * `Class`: Defined as `Set ZfSet`.
--- * `Class.iota`: Definite description operator.
--- * `ZfSet.IsOrdinal.not_c_mem-univ`: The Burali-Forti paradox. Ordinals form a proper class.
+-- - `ZfSet.IsTransitive` means that every element of a set is a subset.
+-- - `ZfSet.IsOrdinal` means that the set is transitive and well-ordered under `∈`. We show multiple
+--   equivalences to this definition.
+-- - `Ordinal.to_zf_set` converts type-theoretic ordinals into ZFC ordinals. We prove that these two
+--   notions are order-isomorphic.
 
-from mathlib.Base.Encode use the
-from mathlib.Base.Notation use Unwrap, Wrap
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.RightInverse
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Prelude use SSubsetSign, SubsetSign
-from mathlib.Core.Wf use WellFounded, WellFoundedRelation
-use mathlib.Data.Quot.Quotient
-from mathlib.Instances.Parts.Data use basics, lattices, readings, sets
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, Small-encodes, Smallᵖ, equiv_shrink
-from mathlib.Order.Bounds.Basic use s_inf-empty, s_sup-empty
-from mathlib.Prelude.Algebra use Fin-has_of_nat, Nat-ne_zero_succ
+use mathlib.Core.Classical.Classical
+from mathlib.Core.Core use Std-Trichotomous-encodes
+use mathlib.Core.Core.Quotient
+from mathlib.Core.Wf use inv_image
+use mathlib.Core.Wf.WellFoundedRelation
+from mathlib.Instances.Parts.Data use basics, class_codes, complete_lattices, equivs, sets, subtypes
+from mathlib.Logic.Small.Defs use Shrink-coded, Small
+use mathlib.Order.Defs.Unbundled.IsTrans
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.RelClasses use IsWellOrder-encodes
+use mathlib.Order.RelClasses.IsWellOrder
+use mathlib.Order.RelIso.Basic.RelEmbedding
+use mathlib.Order.RelIso.Basic.RelIso
+from mathlib.Order.RelIso.Set use Subrel-asymm, Subrelᵖ
+use mathlib.Order.RelIso.Set.Subrel
+from mathlib.Order.Shrink use Shrink-preorder
+from mathlib.Order.SuccPred.CompleteLinearOrder use i_sup-succ
+from mathlib.Prelude.Algebra use
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, is_bot_zero_class, not-lt-zero
 from mathlib.Prelude.Base use
-    #', Coded, El, EmptyCollection, Inter, Le, Lt, Membership, Nonempty, SDiff, Subtype, Union, ap,
-    by_em, code_of, dec, dec_iff, decode, enc, enc_iff, eq-false, eqv, iff_by, in_all, in_and,
-    in_eq, in_ex, in_not, in_refl, insert, logic, obtain, of_eq-true, of_true, out_eq, out_ex,
-    out_false, out_iff, propext, refl, suppose_not, sym, via, Ω, →_encodes, ⇑, ⇓, ∀ᵖ, ∃, ∃ᵖ, ∅,
-    ∥∥₁_congr, ⊥ᵖ, ¬ᵖ◌, ↥◌, ◌<ᵖ◌, ◌<◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El, El-reads, Enc, Mere, Subtype, ap, by_em, by_prf, code_of, dec, dec_iff, enc, enc_iff,
+    eq_comm, fun_ext, in_all, in_and, in_eq, in_not, insert, mere, obtain, or_elim, or_inl, or_inr,
+    refl, subst, suppose_not, sym, via, via_iff, Π_reads, Ω, ∃, ∃_congr, ∃ᵖ, ∅, ∥∥₁_congr, ∨_congr,
+    𝟘, 𝟙, ↥◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    Compl, CompleteAtomicBooleanAlgebra, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
-    CompleteLattice-to_inf_set, CompleteLattice-to_lattice, CompleteLattice-to_sup_set,
-    CompleteSemilatticeInf-to_order_inf_set, CompleteSemilatticeSup-to_order_sup_set,
-    Equiv-equiv_like-coe, Lattice-inf, OrderBot-to_bot, SemilatticeSup-sup, Set, Set-Unwrap-cast,
-    Set-inhabited, Set-order_top, Set-wrap-cast, Top, asymm_of, asymm_of_well_founded,
-    by_contradiction, exists_const, exists_eq_left, imp_selfᵖ, irrefl_of, nonempty_of_inhabited,
-    not_forallᵖ, s_inf, s_sup, set_of, ⊥ₒ, ◌ᶜ, ◌⁻¹'◌, ◌⊂ᵖ◌, ◌⊆ᵖ◌, ◌⊆◌, 𝒫◌
+    ConditionallyCompletePartialOrderSup-to_partial_order, Injective, IsTrans, IsTrans-encodes,
+    IsWellOrder, Monotone, Set, StrictMono, Trichotomous-of, and_congr_right, asymm,
+    asymm_of_well_founded, exists_propᵖ, forall_apply_eq_imp_iffᵖ, forall_exists_indexᵖ, i_sup, id,
+    is_trans_of_is_well_order, le_antisymm_iff, le_iff_eq-or-lt, le_of_lt, le_refl, le_rfl,
+    lt_of_lt_of_le, lt_trans, nonempty_of_inhabited, not-le, not-lt, not-lt_of_ge, not-not,
+    opaque_id, or_iff_not_imp_left, ssubset_iff_subset-not-subset, subset_antisymm, ◌''◌, ◌≃o◌
+from mathlib.SetTheory.Cardinal.Defs use ♯ᶜ◌
+from mathlib.SetTheory.Ordinal.Basic use
+    Ordinal, Ordinal-add, Ordinal-add_monoid_with_one, Ordinal-canonically_ordered_add,
+    Ordinal-coded, Ordinal-conditionally_complete_linear_order_bot, Ordinal-inhabited,
+    Ordinal-linear_order, Ordinal-no_max_order, Ordinal-one, Ordinal-partial_order,
+    Ordinal-small_iio, Ordinal-succ_add_order, Ordinal-succ_order, Ordinal-well_founded_relation,
+    Ordinal-zero
 from mathlib.SetTheory.Zfc.Basic use
     ZfSet, ZfSet-coded, ZfSet-has_empty_collection, ZfSet-has_insert, ZfSet-has_inter,
-    ZfSet-has_sdiff, ZfSet-has_union, ZfSet-inhabited, ZfSet-mem_wf, ZfSet-partial_order,
-    ZfSet-set_like, ZfSet-set_like-coe, ZfSet-small_coe, ZfSet-unwrap-cast
-from mathlib.SetTheory.Zfc.Ordinal use ZfSet-IsOrdinal-encodes
-from mathlib.SetTheory.Zfc.PSet use PSet, PSet-coded
-use mathlib.SetTheory.Zfc.PSet.PSet
-from std.Equiv use ◌≃◌
+    ZfSet-has_union, ZfSet-mem_wf, ZfSet-partial_order, ZfSet-set_like, ZfSet-set_like-coe,
+    ZfSet-set_like-sort, ZfSet-uses_set_notation_for_order
+from mathlib.SetTheory.Zfc.PSet use PSet, PSet-coded, PSet-has_membership
 use std.Logic.Iff
-mod Acc where
-  pub from mathlib.Base.Primitives.Acc use intro
-mod Classical where
-  pub from mathlib.Core.Classical.Classical use epsilon, epsilon_spec
-  pub from mathlib.SetTheory.Zfc.Basic.Classical use all_zf_set_definable
+use std.Logic.Or
+mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use mk-image-eq
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift_inj
+  pub from mathlib.SetTheory.Ordinal.Basic.Cardinal use mk-Iio-Ordinal
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use exists_congr_left, mk
+  pub from mathlib.Order.CompleteLattice.Basic.Equiv use i_sup-comp
+mod Order where
+  pub from mathlib.Algebra.Order.SuccPred.Basic.Order use lt-add-one_iff
+  pub from mathlib.Order.SuccPred.Basic.Order use succ
+  unfoldable pub from mathlib.Order.Basic.Order use Preimageᵖ
 
-mod Function where
-  pub mod Injective2 where
-    pub from mathlib.Logic.Function.Basic.Function.Injective2 use «unfold»
+pub mod Ordinal where
+  pub from mathlib.SetTheory.Ordinal.Basic.Ordinal use ToType, card, well_founded_relation
+
+  pub mod ToType where
+    pub from mathlib.SetTheory.Ordinal.Basic.Ordinal.ToType use mk, to_ord
+
+mod PSet where
+  pub from mathlib.SetTheory.Zfc.PSet.PSet use Equiv, Equivᵖ, mem_def, proj0
+  unfoldable pub from mathlib.SetTheory.Zfc.Rank.PSet use rank
+
+  pub mod Equiv where
+    pub from mathlib.SetTheory.Zfc.PSet.PSet.Equiv use comm
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall, mem-empty_iff_false
-  pub from mathlib.Data.Set.BooleanAlgebra.Set use complete_atomic_boolean_algebra
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, coded, ext, univ
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-univ
-  pub from mathlib.Order.SetNotation.Set use mem-s_inter, mem-s_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, powerset
-  unfoldable pub from mathlib.Order.SetNotation.Set use s_inter, s_union
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-range_self
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use not_mem_of_mem-sdiff, sdiff-Nonempty
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iio, mem-Iioᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, diff
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+mod Std where
+  pub from mathlib.Core.Core.Std use Trichotomous
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  pub mod Trichotomous where
+    pub from mathlib.Core.Data.Order.Lemmas.Std.Trichotomous use of_rel-or-eq-or-rel-swap
+
+mod StrictMono where
+  pub from mathlib.Order.Monotone.Basic.StrictMono use injective
+  pub from mathlib.Order.Monotone.Defs.StrictMono use fold
 
 mod Subtype where
-  pub from mathlib.Core.Core.Subtype use mk-inj_eq
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective, coe_propᵖ
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Data.Subtype.Basic.Subtype use existsᵖ
+  pub from mathlib.Core.Prelude.Subtype use property
+  pub from mathlib.Order.Basic.Subtype use mk-le-mk
+
+mod Sym2 where
+  pub mod GameAdd where
+    pub from mathlib.Order.GameAdd.Sym2.GameAdd use fst-snd, recursion
 
 mod WellFounded where
-  pub from mathlib.Core.Wf.WellFounded use intro
-  pub from mathlib.Order.WellFounded.WellFounded use min-mem, not-lt-min
+  pub from mathlib.Core.Wf.WellFounded use fix, fix-eq
+  pub from mathlib.Order.RelClasses.WellFounded use asymmetric₃
+  pub from mathlib.Order.WellFounded.WellFounded use has_min
 
 pub mod ZfSet where
   pub from mathlib.SetTheory.Zfc.Basic.ZfSet use
-      Definable₁, IsFunc, Nonempty, coe-empty, coe-insert, coe-inter, coe-sdiff, coe-sep, coe-union,
-      eq, eq-empty, induction_on, map, map-IsFunc, mem-mapᵖ, mem-powerset, mem-s_inter, mem-s_union,
-      mem-s_unionᵖ, mem_wf, mk, mk-mem_iffᵖ, mk-out, pair, pair_injective, powerset, s_inter,
-      s_union, sep, small_coe
-  pub from mathlib.SetTheory.Zfc.Ordinal.ZfSet use IsOrdinal, IsOrdinalᵖ
-
-  pub mod IsOrdinal where
-    pub from mathlib.SetTheory.Zfc.Ordinal.ZfSet.IsOrdinal use mem, mem_trans, mk
-
-  pub mod IsTransitive where
-    pub from mathlib.SetTheory.Zfc.Ordinal.ZfSet.IsTransitive use fold
-
--- The collection of all classes.
-abbrev pub ZfClass {ℓ} : Type (ℓ + 1)
-ZfClass = Set ZfSet
-
-pub mod ZfClass where
-  abbrev pub coded {ℓ} : Coded (ZfClass {ℓ})
-  coded = Set.coded
-
-  unfoldable pub CMemᵖ {ℓ} : (A B : ZfClass {ℓ}) → Ω
-  CMemᵖ A B = code_of (∃ λ (x : ZfSet). ⟦ x ⟧ ≡ A × x ∈ B)
-
-  -- Membership of classes. `CMem A B` if `A` is a ZFC set which satisfies `B`.
-  abbrev pub CMem {ℓ} : (A B : ZfClass {ℓ}) → Type 0
-  CMem A B = El (CMemᵖ A B)
-
-  pub coe-CMem {ℓ} : {A : ZfClass {ℓ}} {x : ZfSet {ℓ}} → CMem ⟦ x ⟧ A ↔ x ∈ A
-  unfolding CMemᵖ
-  coe-CMem = simp (SetLike.coe-Set-eq, exists_eq_left, decode, ∥∥₁_congr) Iff.rfl
-
-  pub not_c_mem-empty {ℓ} : {A : ZfClass {ℓ}} → ¬ CMem A ∅
-  unfolding CMemᵖ
-  not_c_mem-empty = simp (Set.mem-empty_iff_false, exists_const, decode, logic) tt
-
-  pub mod CMem where
-    pub univ {ℓ} : {A : ZfClass {ℓ}} → CMem A Set.univ ↔ ∃ λ (x : ZfSet {ℓ}). ⟦ x ⟧ ≡ A
-    unfolding CMemᵖ
-    univ = simp (Set.mem-univ, decode, logic) tt
-
-    pub «unfold» {ℓ} : {A B : ZfClass {ℓ}} (h : CMem A B) → ∃ λ (x : ZfSet {ℓ}). ⟦ x ⟧ ≡ A × x ∈ B
-    unfolding CMemᵖ
-    «unfold» h = dec h
-
-  instance pub well_founded_cmem {ℓ} : WellFounded λ (x₁ x₂ : ZfClass {ℓ}). CMemᵖ x₁ x₂
-  unfolding ◌∈ᵖ◌
-  well_founded_cmem = WellFounded.intro λ A. Acc.intro A λ B a. obtain (CMem.unfold a) λ x (e, _).
-      rw (← e) (
-        ZfSet.induction_on x λ x IH.
-          Acc.intro ⟦ x ⟧ λ A a. obtain (CMem.unfold a) λ z (e', hz). rw (← e') (IH z (dec hz)))
-
-  instance abbrev pub well_founded_relation {ℓ} : WellFoundedRelation (ZfClass {ℓ})
-  well_founded_relation = record { rel = λ x₁ x₂. CMemᵖ x₁ x₂; wf' = well_founded_cmem }
-
-  pub mod CMem where
-    pub asymm {ℓ} : {A B : ZfClass {ℓ}} → CMem A B → ¬ CMem B A
-    asymm h = asymm_of CMemᵖ h
-
-    pub irrefl {ℓ} : {A : ZfClass {ℓ}} → ¬ CMem A A
-    irrefl {A} = irrefl_of CMemᵖ ⦃irrr = Std.irrefl CMemᵖ⦄ A
-
-  -- **There is no universal set.**
-  --
-  -- This is stated as `¬ CMem Set.univ Set.univ`, meaning that `Set.univ` (the class of all
-  -- sets) is proper (does not belong to the class of all sets).
-  pub univ-not_c_mem-univ {ℓ} : ¬ CMem {ℓ} Set.univ Set.univ
-  univ-not_c_mem-univ = CMem.irrefl
-
-  -- Convert a conglomerate (a collection of classes) into a class
-  unfoldable pub cong_to_class {ℓ} : (x : Set (ZfClass {ℓ})) → ZfClass {ℓ}
-  cong_to_class x = ⟦◌⟧ ⁻¹' x
-
-  -- Convert a class into a conglomerate (a collection of classes)
-  unfoldable pub class_to_cong {ℓ} : (x : ZfClass {ℓ}) → Set (ZfClass {ℓ})
-  class_to_cong x = set_of λ y. CMemᵖ y x
-
-  pub cong_to_class-empty {ℓ} : cong_to_class {ℓ} ∅ ≡ ∅
-  unfolding Set cong_to_class ◌∈ᵖ◌
-  cong_to_class-empty = refl
-
-  not_c_mem-emptyᵖ {ℓ} : {A : ZfClass {ℓ}} → CMemᵖ A ∅ ≡ ⊥ᵖ
-  not_c_mem-emptyᵖ = eq-false not_c_mem-empty
-
-  pub class_to_cong-empty {ℓ} : class_to_cong {ℓ} ∅ ≡ ∅
-  unfolding class_to_cong
-  class_to_cong-empty = simp (not_c_mem-emptyᵖ {ℓ})
-
-  -- The power class of a class is the class of all subclasses that are ZFC sets
-  unfoldable pub powerset {ℓ} : (x : ZfClass {ℓ}) → ZfClass {ℓ}
-  powerset x = cong_to_class (𝒫 x)
-
-  -- The union of a class is the class of all members of ZFC sets in the class.
-  unfoldable pub s_union {ℓ} : (x : ZfClass {ℓ}) → ZfClass {ℓ}
-  s_union x = s_sup (class_to_cong x)
-
-  -- The intersection of a class is the class of all members of ZFC sets in the class.
-  unfoldable pub s_inter {ℓ} : (x : ZfClass {ℓ}) → ZfClass {ℓ}
-  s_inter x = s_inf (class_to_cong x)
-
-  pub coe-subset {ℓ} : {x y : ZfSet {ℓ}} → ⟦ x ⟧ ⊆ ⟦ y ⟧ ↔ x ≤ y
-  unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  coe-subset = Iff.rfl
-
-  pub coe-sep {ℓ} :
-      (p : ZfSet {ℓ} → Ω) (x : ZfSet {ℓ}) → ⟦ ZfSet.sep p x ⟧ ≡ set_of λ y. y ∈ᵖ x ∧ᵖ p y
-  coe-sep p x = ZfSet.coe-sep x p
-
-  pub coe-empty {ℓ} : ⟦ ∅ {α = ZfSet {ℓ}} ⟧ ≡ ∅
-  coe-empty = Set.ext λ _. simp (ZfSet.coe-empty, Set.mem-empty_iff_false) Iff.rfl
-
-  pub coe-insert {ℓ} : (x y : ZfSet {ℓ}) → ⟦ insert x y ⟧ ≡ insert x ⟦ y ⟧
-  coe-insert x y = ZfSet.coe-insert x y
-
-  pub coe-union {ℓ} : (x y : ZfSet {ℓ}) → ⟦ x ∪ y ⟧ ≡ ⟦ x ⟧ ∪ ⟦ y ⟧
-  coe-union x y = ZfSet.coe-union x y
-
-  pub coe-inter {ℓ} : (x y : ZfSet {ℓ}) → ⟦ x ∩ y ⟧ ≡ ⟦ x ⟧ ∩ ⟦ y ⟧
-  coe-inter x y = ZfSet.coe-inter x y
-
-  pub coe-sdiff {ℓ} : (x y : ZfSet {ℓ}) → ⟦ x ∖ y ⟧ ≡ ⟦ x ⟧ ∖ ⟦ y ⟧
-  coe-sdiff x y = ZfSet.coe-sdiff x y
-
-  pub mem-powerset {ℓ} : {A : ZfClass {ℓ}} {x : ZfSet {ℓ}} → x ∈ powerset A ↔ ⟦ x ⟧ ≤ A
-  unfolding Set Set.powerset cong_to_class powerset ◌∈ᵖ◌
-  mem-powerset = Iff.rfl
-
-  pub coe-powerset {ℓ} : (x : ZfSet {ℓ}) → ⟦ ZfSet.powerset x ⟧ ≡ powerset ⟦ x ⟧
-  coe-powerset x =
-      Set.ext λ _.
-        simp (SetLike.mem-coe, ZfSet.mem-powerset, mem-powerset, SetLike.coe-subset-coe) Iff.rfl
-
-  pub mem-s_union {ℓ} :
-      {A : ZfClass {ℓ}} {y : ZfSet {ℓ}} → y ∈ s_union A ↔ ∃ λ (z : ZfSet {ℓ}). z ∈ A × y ∈ z
-  unfolding Set Set.s_union class_to_cong s_union ◌∈ᵖ◌
-  mem-s_union =
-      Iff.trans Set.mem-s_union
-        (λ h.
-            obtain h λ t (ht, hy).
-              obtain (CMem.unfold ht) λ z (e, hz). ∣ (z, (hz, dec (rw (← e) at hy))) ∣₁,
-          λ h. obtain h λ z (hz, hy). ∣ (⟦ z ⟧, (coe-CMem.1 hz, dec hy)) ∣₁)
-
-  mem-s_unionᵖ {ℓ} :
-      {A : ZfClass {ℓ}} {y : ZfSet {ℓ}} → y ∈ᵖ s_union A ≡ ∃ᵖ λ (z : ZfSet {ℓ}). z ∈ᵖ A ∧ᵖ y ∈ᵖ z
-  mem-s_unionᵖ {A} {y} = eqv (mem-s_union {A = A} {y = y})
-
-  pub coe-s_union {ℓ} : (x : ZfSet {ℓ}) → ⟦ ZfSet.s_union x ⟧ ≡ s_union ⟦ x ⟧
-  coe-s_union x = Set.ext λ z. iff_by (
-      simp (SetLike.mem-coeᵖ {p = ZfSet.s_union x}, ZfSet.mem-s_unionᵖ,
-        λ (a : ZfSet {ℓ}). SetLike.mem-coeᵖ {p = x} {x = a}, mem-s_unionᵖ {A = ⟦ x ⟧}))
-
-  pub mod CMem where
-    pub s_union {ℓ} : {A B : ZfClass {ℓ}}
-        → CMem B (ZfClass.s_union A) ↔ ∃ λ (C : ZfClass {ℓ}). CMem C A × CMem B C
-    unfolding CMemᵖ ◌∈ᵖ◌
-    s_union =
-        (λ h. obtain («unfold» h) λ x (e, hx).
-            obtain (mem-s_union.0 hx)
-              λ z (hz, hxz). ∣ (⟦ z ⟧, (coe-CMem.1 hz, in_ex x (in_and (in_eq e) (dec hxz)))) ∣₁,
-          λ h. obtain h λ C (hC, hB). obtain («unfold» hC) λ z (e₁, hz).
-            obtain («unfold» hB) λ x (e₂, hx).
-              in_ex x (in_and (in_eq e₂) (mem-s_union.1 (∣ (z, (hz, dec (rw (← e₁) at hx))) ∣₁))))
-
-  pub mem-s_inter {ℓ} :
-      {A : ZfClass {ℓ}} {y : ZfSet {ℓ}} → y ∈ s_inter A ↔ ((z : ZfSet {ℓ}) → z ∈ A → y ∈ z)
-  unfolding Set Set.s_inter class_to_cong s_inter ◌∈ᵖ◌
-  mem-s_inter = Iff.trans Set.mem-s_inter (λ H z hz. dec (H ⟦ z ⟧ (coe-CMem.1 hz)),
-      λ H t ht. obtain (CMem.unfold ht) λ z (e, hz). rw (← e) (H z hz))
-
-  pub coe-s_inter {ℓ} : {x : ZfSet {ℓ}} (h : ZfSet.Nonempty x) → ⟦ ZfSet.s_inter x ⟧ ≡ s_inter ⟦ x ⟧
-  coe-s_inter h = Set.ext λ _. simp (SetLike.mem-coe, ZfSet.mem-s_inter h, mem-s_inter) Iff.rfl
-
-  pub mod CMem where
-    pub of_CMem-s_inter {ℓ} :
-        {A B C : ZfClass {ℓ}} (hy : CMem B (ZfClass.s_inter A)) (hz : CMem C A) → CMem B C
-    unfolding Set class_to_cong ZfClass.s_inter ◌∈ᵖ◌
-    of_CMem-s_inter {C} hy hz =
-        obtain («unfold» hy) λ w (e, hw). rw (← e) (coe-CMem.1 (dec (hw ⬝ C ⬝ hz)))
-
-  pub coe-CMemᵖ {ℓ} : {A : ZfClass {ℓ}} {x : ZfSet {ℓ}} → CMemᵖ ⟦ x ⟧ A ≡ x ∈ᵖ A
-  coe-CMemᵖ = propext coe-CMem
-
-  pub mod CMem where
-    pub s_inter {ℓ} : {A B : ZfClass {ℓ}} (h : Set.Nonempty A)
-        → CMem B (ZfClass.s_inter A) ↔ ((z : ZfClass {ℓ}) → CMem z A → CMem B z)
-    unfolding CMemᵖ ◌∈ᵖ◌
-    s_inter h = (λ hy _. of_CMem-s_inter hy,
-        λ H. obtain (Set.Nonempty.unfold h) λ z hz.
-          obtain («unfold» (H ⟦ z ⟧ (coe-CMem.1 hz))) λ y (e, _). in_ex y (
-            in_and (in_eq e)
-              (mem-s_inter.1 λ w hw. dec (coe-CMem.0 (rw (← e) at (H ⟦ w ⟧ (coe-CMem.1 hw)))))))
-
-  pub s_union-empty {ℓ} : s_union {ℓ} ∅ ≡ ∅
-  unfolding class_to_cong s_union
-  s_union-empty = simp (not_c_mem-emptyᵖ {ℓ}, the (s_sup-empty {α = ZfClass {ℓ}})) refl
-
-  pub s_inter-empty {ℓ} : s_inter {ℓ} ∅ ≡ Set.univ
-  unfolding s_inter
-  s_inter-empty = ap s_inf class_to_cong-empty ∙ s_inf-empty
-
-  -- An induction principle for sets. If every subset of a class is a member, then the class is
-  -- universal.
-  pub eq-univ_of_powerset-subset {ℓ} : {A : ZfClass {ℓ}} (hA : powerset A ≤ A) → A ≡ Set.univ
-  unfolding Set.Nonemptyᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.powerset cong_to_class powerset ZfSet ∀ᵖ ∃ᵖ
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  eq-univ_of_powerset-subset {A} hA = Set.eq-univ_iff_forall.1 (
-      suppose_not λ h.
-        let w = ZfSet.mem_wf {ℓ} in
-        let s = set_of λ x. ¬ᵖ (x ∈ᵖ A) in
-        let n : Set.Nonempty s = via ⦃b = →_encodes⦄ h (simp not_forallᵖ) in
-        out_false (
-          WellFounded.min-mem w s n
-          ⬝ Set.Subset.unfold hA _ (
-              dec (
-                in_all₂
-                  λ x hx. suppose_not λ hB. WellFounded.not-lt-min w s (dec (in_not hB)) hx))))
-
-  -- The definite description operator, which is `｛ x ｝` if `A ≡ ｛ x ｝` and `∅` otherwise.
-  unfoldable pub iota {ℓ} : (A : ZfClass {ℓ}) → ZfClass {ℓ}
-  iota A = s_union (set_of λ x. ∀ᵖ λ (y : ZfSet). CMemᵖ ⟦ y ⟧ A ↔ᵖ y ≡ᵖ x)
-
-  pub mod CMem where
-    pub fold {ℓ} : {A B : ZfClass {ℓ}} (h : ∃ λ (x : ZfSet {ℓ}). ⟦ x ⟧ ≡ A × x ∈ B) → CMem A B
-    unfolding CMemᵖ
-    fold h = enc h
-
-  pub iota-val {ℓ} : (A : ZfClass {ℓ}) (x : ZfSet {ℓ}) (H : (y : ZfSet {ℓ}) → CMem ⟦ y ⟧ A ↔ y ≡ x)
-      → iota A ≡ ⟦ x ⟧
-  unfolding Set CMemᵖ class_to_cong iota s_union ◌∈ᵖ◌
-  iota-val A x H = Set.ext λ y.
-      (λ a. obtain (out_ex a) λ w h.
-          obtain (out_ex (h ⬝₀))
-            λ x' k. rw (← out_eq (k ⬝₀), (H x').0 ((out_iff (k ⬝₁ ⬝ x')).1 in_refl)) at (h ⬝₁),
-        λ yx. dec (in_ex ⟦ x ⟧ (in_and (in_ex x (in_and in_refl (in_all λ z. enc_iff (H z)))) yx)))
-
-  -- Unlike the other set constructors, the `iota` definite descriptor is a set for any set
-  -- input, but not constructively so, so there is no associated `ZfClass → ZfSet` function.
-  pub iota-ex {ℓ} : (A : ZfClass {ℓ}) → CMem (iota A) Set.univ
-  unfolding Set CMemᵖ class_to_cong iota s_union ◌∈ᵖ◌
-  iota-ex A = CMem.univ.1 (
-      by_em (∃ λ (x : ZfSet). (y : ZfSet) → CMem ⟦ y ⟧ A ↔ y ≡ x)
-        (λ e. obtain e λ x h. ∣ (x, sym (iota-val A x h)) ∣₁)
-        λ hn. ∣ (∅,
-          Set.ext λ z. rw (coe-empty {ℓ}) (λ t. absurd (out_false t),
-            λ a. obtain (out_ex a) λ w h.
-              obtain (out_ex (h ⬝₀)) λ x k. absurd (hn (∣ (x, λ y. dec_iff (k ⬝₁ ⬝ y)) ∣₁)))) ∣₁)
-
-  -- Function value
-  unfoldable pub fval {ℓ} : (F A : ZfClass {ℓ}) → ZfClass {ℓ}
-  fval F A = iota (set_of λ y. CMemᵖ A (set_of λ x. CMemᵖ ⟦ ZfSet.pair x y ⟧ F))
-
-  pub fval-ex {ℓ} : (F A : ZfClass {ℓ}) → CMem (fval F A) Set.univ
-  unfolding fval
-  fval-ex F A = iota-ex (set_of λ y. CMemᵖ A (set_of λ x. CMemᵖ ⟦ ZfSet.pair x y ⟧ F))
-
-pub from ZfClass use
-    well_founded_cmem as ZfClass-well_founded_cmem,
-    well_founded_relation as ZfClass-well_founded_relation
-
--- The collection of all classes. We define `Class` as `Set ZfSet`.
-unfoldable pub Class {ℓ} : Type (ℓ + 1)
-Class = Set ZfSet
-
-pub mod Class where
-  instance unfoldable abbrev pub coded {ℓ} : Coded (Class {ℓ})
-  unfolding Class
-  coded = Set.coded
-
-  unfoldable abbrev pub unwrap {ℓ} : (x : Class {ℓ}) → Set (ZfSet {ℓ})
-  unfolding Class
-  unwrap x = x
-
-  instance abbrev pub has_le {ℓ} : Le (Class {ℓ})
-  has_le = record { le = λ a a'. unwrap a ⊆ᵖ unwrap a' }
-
-  instance abbrev pub has_subset_sign {ℓ} : ⦃le : Le (Class {ℓ})⦄ → SubsetSign (Class {ℓ})
-  has_subset_sign ⦃le⦄ = record {
-    code = ◌≤ᵖ◌ ⦃i = le⦄;
-    Holds = ◌≤◌ ⦃i = le⦄;
-    holds-eq = λ _ _. refl;
-  }
-
-  instance abbrev pub has_ssubset_sign {ℓ} : ⦃lt : Lt (Class {ℓ})⦄ → SSubsetSign (Class {ℓ})
-  has_ssubset_sign ⦃lt⦄ = record {
-    code = ◌<ᵖ◌ ⦃i = lt⦄;
-    Holds = ◌<◌ ⦃i = lt⦄;
-    holds-eq = λ _ _. refl;
-  }
-
-  unfoldable abbrev pub wrap {ℓ} : (x : Set (ZfSet {ℓ})) → Class {ℓ}
-  unfolding Class
-  wrap x = x
-
-  mod _ {ℓ} where
-    instance abbrev pub wrap-cast : Wrap (Class {ℓ})
-    wrap-cast = record { Inner = Set ZfSet; fn = wrap }
-
-    instance abbrev pub unwrap-cast : Unwrap (Class {ℓ})
-    unwrap-cast = record { Inner = Set ZfSet; fn = unwrap }
-
-  instance abbrev pub has_empty_collection {ℓ} : EmptyCollection (Class {ℓ})
-  has_empty_collection = record { empty_collection = wrap ∅ }
-
-  instance abbrev pub has_sdiff {ℓ} : SDiff (Class {ℓ})
-  has_sdiff = record { sdiff = λ a x. wrap (unwrap a ∖ unwrap x) }
-
-  instance abbrev pub has_inter {ℓ} : Inter (Class {ℓ})
-  has_inter = record { inter = λ a x. wrap (unwrap a ∩ unwrap x) }
-
-  instance abbrev pub has_union {ℓ} : Union (Class {ℓ})
-  has_union = record { union = λ a x. wrap (unwrap a ∪ unwrap x) }
-
-  instance abbrev pub has_compl {ℓ} : Compl (Class {ℓ})
-  has_compl = record { compl = λ x. wrap ((unwrap x) ᶜ) }
-
-  instance pub nonempty {ℓ} : Nonempty (Class {ℓ})
-  unfolding Class
-  nonempty = nonempty_of_inhabited
-
-  pub ext_iff {ℓ} :
-      {x y : Class {ℓ}} → x ≡ y ↔ ((z : ZfSet {ℓ}) → El (⇓ (unwrap x) z) ↔ El (⇓ (unwrap y) z))
-  unfolding Class Set ◌∈ᵖ◌
-  ext_iff = (λ h. rw (← h) λ _. Iff.rfl, Set.ext)
-
-  -- Turn a ZFC set into a class
-  unfoldable pub «coe» {ℓ} : (x : ZfSet {ℓ}) → Class {ℓ}
-  unfolding Class
-  «coe» x = set_of (◌∈ᵖ x)
-
-  -- The universal class
-  unfoldable pub univ {ℓ} : Class {ℓ}
-  unfolding Class
-  univ = Set.univ
-
-  instance abbrev pub has_top {ℓ} : Top (Class {ℓ})
-  has_top = record { top = univ }
-
-  instance abbrev pub complete_lattice {ℓ} : CompleteLattice (Class {ℓ})
-  complete_lattice = record {
-    to_lattice = record {
-      to_semilattice_sup = record {
-        to_partial_order = record {
-          to_preorder = record {
-            to_le = has_le;
-            to_lt = record { lt = λ a a'. unwrap a ⊂ᵖ unwrap a' };
-            le_refl' = unfold Class ◌≤ᵖ◌ in S.le_refl';
-            le_trans' = unfold Class ◌≤ᵖ◌ in S.le_trans';
-            lt_iff_le_not_ge' = unfold Class ◌<ᵖ◌ ◌≤ᵖ◌ in S.lt_iff_le_not_ge';
-          };
-          le_antisymm' = unfold Class ◌≤ᵖ◌ in S.le_antisymm';
-        };
-        sup = λ a a'. wrap (SemilatticeSup-sup (unwrap a) (unwrap a'));
-        le_sup_left' = unfold Class ◌≤ᵖ◌ in S.le_sup_left';
-        le_sup_right' = unfold Class ◌≤ᵖ◌ in S.le_sup_right';
-        sup_le' = unfold Class ◌≤ᵖ◌ in S.sup_le';
-      };
-      inf = λ a a'. wrap (Lattice-inf (unwrap a) (unwrap a'));
-      inf_le_left' = unfold Class ◌≤ᵖ◌ in S.inf_le_left';
-      inf_le_right' = unfold Class ◌≤ᵖ◌ in S.inf_le_right';
-      le_inf' = unfold Class ◌≤ᵖ◌ in S.le_inf';
-    };
-    to_sup_set = record { s_sup = λ a. wrap (s_sup (⇑ λ a'. ⇓ a (wrap a'))) };
-    is_lub_s_sup' = unfold Class Set ◌≤ᵖ◌ in S.is_lub_s_sup';
-    to_inf_set = record { s_inf = λ a. wrap (s_inf (⇑ λ a'. ⇓ a (wrap a'))) };
-    is_glb_s_inf' = unfold Class Set ◌≤ᵖ◌ in S.is_glb_s_inf';
-    to_bounded_order = record {
-      to_order_top = record {
-        to_top = has_top;
-        le_top' = unfold univ ◌≤ᵖ◌ in BoundedOrder-to_order_top.le_top';
-      };
-      to_order_bot = record {
-        to_bot = record { bot = wrap ⊥ₒ };
-        bot_le' = unfold Class ◌≤ᵖ◌ in BoundedOrder-to_order_bot.bot_le';
-      };
-    };
-  }
-    where
-      S : CompleteAtomicBooleanAlgebra (Set (ZfSet {ℓ}))
-      S = Set.complete_atomic_boolean_algebra
-
-  unfoldable pub ToSetᵖ {ℓ} : (B A : Class {ℓ}) → Ω
-  unfolding Class Set
-  ToSetᵖ B A = code_of (∃ λ (x : ZfSet). «coe» x ≡ A × El (B x))
-
-  -- Assert that `A` is a ZFC set satisfying `B`
-  abbrev pub ToSet {ℓ} : (B A : Class {ℓ}) → Type 0
-  ToSet B A = El (ToSetᵖ B A)
-
-  pub mod ToSet where
-    mod _ {ℓ} {B A : Class {ℓ}} where
-      pub fold : (h : ∃ λ (x : ZfSet). «coe» x ≡ A × x ∈ unwrap B) → ToSet B A
-      unfolding ToSetᵖ Class Set ◌∈ᵖ◌
-      fold h = enc h
-
-      pub «unfold» : (h : ToSet B A) → ∃ λ (x : ZfSet). «coe» x ≡ A × x ∈ unwrap B
-      unfolding ToSetᵖ Class Set ◌∈ᵖ◌
-      «unfold» h = dec h
-
-  unfoldable pub Memᵖ {ℓ} : (B A : Class {ℓ}) → Ω
-  Memᵖ B A = ToSetᵖ B A
-
-  -- `A ∈ B` if `A` is a ZFC set which satisfies `B`
-  abbrev pub Mem {ℓ} : (B A : Class {ℓ}) → Type 0
-  Mem B A = El (Memᵖ B A)
-
-  pub mod Mem where
-    mod _ {ℓ} {B A : Class {ℓ}} where
-      pub fold : (h : ToSet B A) → Mem B A
-      unfolding Memᵖ
-      fold h = h
-
-      pub «unfold» : (h : Mem B A) → ToSet B A
-      unfolding Memᵖ
-      «unfold» h = h
-
-  instance abbrev pub has_membership {ℓ} : Membership (Class {ℓ}) (Class {ℓ})
-  has_membership = record { mem = Memᵖ }
-
-  -- Convert a class into a conglomerate (a collection of classes)
-  unfoldable pub class_to_cong {ℓ} : (x : Class {ℓ}) → Set (Class {ℓ})
-  class_to_cong x = set_of (◌∈ᵖ x)
-
-  -- The union of a class is the class of all members of ZFC sets in the class.
-  unfoldable pub s_union {ℓ} : (x : Class {ℓ}) → Class {ℓ}
-  s_union x = s_sup (class_to_cong x)
-
-  -- The intersection of a class is the class of all members of ZFC sets in the class.
-  unfoldable pub s_inter {ℓ} : (x : Class {ℓ}) → Class {ℓ}
-  s_inter x = s_inf (class_to_cong x)
-
-  pub s_inter_apply {ℓ} : {x : Class {ℓ}} {y : ZfSet {ℓ}}
-      → El (⇓ (unwrap (s_inter x)) y) ↔ ((z : ZfSet {ℓ}) → El (⇓ (unwrap x) z) → y ∈ z)
-  unfolding Memᵖ ToSetᵖ class_to_cong «coe» s_inter ◌∈ᵖ◌
-  s_inter_apply = (λ h z hz. dec (h ⬝ ⟦ z ⟧ ⬝ in_ex z (in_and in_refl hz)),
-      λ H. in_all₂ λ t a. obtain (out_ex a) λ z c. rw (← out_eq (c ⬝₀)) (H z (c ⬝₁)))
-
-  -- The definite description operator, which is `｛ x ｝` if `(set_of λ y. A y) ≡ ｛ x ｝` and `∅`
-  -- otherwise.
-  unfoldable pub iota {ℓ} : (A : Class {ℓ}) → Class {ℓ}
-  unfolding Class Set
-  iota A = s_union (set_of λ x. ∀ᵖ λ (y : ZfSet). A y ↔ᵖ y ≡ᵖ x)
-
-pub from Class use wrap-cast as Class-wrap-cast, unwrap-cast as Class-unwrap-cast
-unfoldable pub from Class use coded as Class-coded
-pub from Class use
-    has_subset_sign as Class-has_subset_sign, has_ssubset_sign as Class-has_ssubset_sign,
-    has_le as Class-has_le, has_empty_collection as Class-has_empty_collection,
-    has_sdiff as Class-has_sdiff, has_inter as Class-has_inter, has_union as Class-has_union,
-    has_compl as Class-has_compl, nonempty as Class-nonempty, has_top as Class-has_top,
-    complete_lattice as Class-complete_lattice, has_membership as Class-has_membership
+      eq, ext, mem-insert_iff, mem-inter, mem-pair, mem-powerset, mem-rangeᵖ, mem-s_union,
+      mem-s_union_of_mem, mem_irrefl, mem_wf, mk-eq, mk-mem_iff, not-subset_of_mem, not_mem-empty,
+      not_mem_of_subset, powerset, s_union, s_union-pair, subset_def
+  pub from mathlib.SetTheory.Zfc.Cardinal.ZfSet use card, cardinal_mk-coe-sort
+  pub from mathlib.SetTheory.Zfc.Rank.ZfSet use rank-lt_of_mem, rank_mono
+  unfoldable pub from mathlib.SetTheory.Zfc.Basic.ZfSet use i_union, mk
+  unfoldable pub from mathlib.SetTheory.Zfc.Rank.ZfSet use rank
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+-- ### Transitive sets
 
 pub mod ZfSet where
-  pub map-fval {ℓ} : {x y : ZfSet {ℓ}} {f : ZfSet → ZfSet} ⦃deff : Definable₁ f⦄ (h : y ∈ x)
-      → ZfClass.fval ⟦ map f x ⟧ ⟦ y ⟧ ≡ ⟦ f y ⟧
-  unfolding Set ZfClass.fval ◌∈ᵖ◌
-  map-fval {y} {f} h = ZfClass.iota-val _ (f y) λ z.
-      simp (ZfClass.coe-CMemᵖ {ℓ}, mem-mapᵖ)
-        (λ a. obtain (out_ex a) λ w p.
-            let (wy, fw) = Function.Injective2.unfold pair_injective w y (f w) z (out_eq (p ⬝₁)) in
-            rw (← fw, wy),
-          λ e. rw e (in_ex y (in_and h in_refl)))
+  unfoldable pub IsTransitiveᵖ {ℓ} : (x : ZfSet {ℓ}) → Ω
+  IsTransitiveᵖ x = code_of ((y : ZfSet) → y ∈ x → y ≤ x)
 
-  -- A choice function on the class of nonempty ZFC sets.
-  unfoldable pub choice {ℓ} : (x : ZfSet {ℓ}) → ZfSet {ℓ}
-  choice x =
-      map (λ y. Classical.epsilon (◌∈ᵖ y))
-        ⦃deff = Classical.all_zf_set_definable λ s. Classical.epsilon (◌∈ᵖ s (#' 0))⦄ x
+  -- A transitive set is one where every element is a subset.
+  --
+  -- This is equivalent to being an infinite-open interval in the transitive closure of membership.
+  abbrev pub IsTransitive {ℓ} : (x : ZfSet {ℓ}) → Type 0
+  IsTransitive x = El (IsTransitiveᵖ x)
 
-  pub choice-mem_aux {ℓ} : (x : ZfSet {ℓ}) (h : ∅ {α = ZfSet {ℓ}} ∉ x) (y : ZfSet {ℓ}) (yx : y ∈ x)
-      → Classical.epsilon (λ (z : ZfSet {ℓ}). z ∈ᵖ y) ∈ y
-  choice-mem_aux x h y yx =
-      Classical.epsilon_spec
-        (by_contradiction λ n. h (rw (← (eq-empty y).1 λ z zx. n (∣ (z, zx) ∣₁)) yx))
+  pub mod IsTransitive where
+    pub fold {ℓ} : {x : ZfSet {ℓ}} (h : (y : ZfSet {ℓ}) → y ∈ x → y ≤ x) → IsTransitive x
+    unfolding IsTransitiveᵖ
+    fold h = enc h
 
-  pub choice-IsFunc {ℓ} :
-      (x : ZfSet {ℓ}) (h : ∅ {α = ZfSet {ℓ}} ∉ x) → IsFunc x (s_union x) (choice x)
-  unfolding choice
-  choice-IsFunc x h =
-      (map-IsFunc ⦃deff = _⦄).1 λ y yx. mem-s_union.1 (∣ (y, (yx, choice-mem_aux x h y yx)) ∣₁)
+    pub empty {ℓ} : IsTransitive {ℓ} ∅
+    empty = fold λ y hy. absurd (not_mem-empty y hy)
 
-  pub choice-CMem {ℓ} : (x : ZfSet {ℓ}) (h : ∅ {α = ZfSet {ℓ}} ∉ x) (y : ZfSet {ℓ}) (yx : y ∈ x)
-      → ZfClass.CMem (ZfClass.fval ⟦ choice x ⟧ ⟦ y ⟧) ⟦ y ⟧
-  unfolding choice
-  choice-CMem x h y yx =
-      rw (map-fval yx) (ZfClass.coe-CMem.1 (SetLike.mem-coe.1 (choice-mem_aux x h y yx)))
+    pub «unfold» {ℓ} : {x : ZfSet {ℓ}} (h : IsTransitive x) (y : ZfSet {ℓ}) → y ∈ x → y ≤ x
+    unfolding IsTransitiveᵖ
+    «unfold» h = dec h
 
-  pub coe-equiv_aux {ℓ} : {s : Set (ZfSet {ℓ})} (hs : Small {ℓ + 1, ℓ} (↥ s))
-      → ⟦ mk (
-          PSet.mk
-            ⟨ Shrink (↥ s) ⦃smallα = hs⦄ ⟩
-            λ x. Quotient.out (⇓ (⟦ Equiv.symm (equiv_shrink (↥ s) ⦃smallα = hs⦄) ⟧ x).0)) ⟧
-        ≡ s
-  unfolding PSet.Memᵖ ◌∈ᵖ◌
-  coe-equiv_aux {s} hs =
-      let instance ihs = hs in
-      Set.ext λ x. iff_by (
-        rw (← mk-out x, mk-mem_iffᵖ, mk-out x)
-          (propext
-            (λ a. obtain (out_ex a) λ _ h2.
-                of_eq-true (simp (rw (mk-out x) at (simp (← eq) at h2), mk-out, Subtype.coe_propᵖ)),
-              λ xs.
-                in_ex (⟦ equiv_shrink {ℓ + 1, ℓ} (↥ s) ⟧ (x, xs))
-                  (of_eq-true (simp (Equiv.symm_apply_apply, PSet.Equiv.reflᵖ))))))
+    pub subset_of_mem {ℓ} : {x y : ZfSet {ℓ}} (h : IsTransitive x) → y ∈ x → y ≤ x
+    subset_of_mem {y} h h' = «unfold» h y h'
 
-  -- `SetLike.coe` as an equivalence.
-  unfoldable pub coe_equiv {ℓ} : ZfSet {ℓ} ≃ Subtype λ (s : Set ZfSet). Smallᵖ {ℓ + 1, ℓ} (↥ s)
-  unfolding ZfSet ◌∈ᵖ◌
-  coe_equiv =
-      Equiv.mk (λ x. (SetLike.coe x, enc (small_coe x)))
-        (λ x. mk (
-          PSet.mk ⟨ Shrink (↥ x.0) ⦃smallα = dec x.1⦄ ⟩ λ x'.
-            Quotient.out
-              (⟦ Equiv.symm (equiv_shrink {ℓ + 1, ℓ} (↥ x.0) ⦃smallα = dec x.1⦄) ⟧ x').0))
-        (RightInverse.of_Injective_of_LeftInverse
-          {f = λ (x : ZfSet {ℓ}). (SetLike.coe x, enc (small_coe x))}
-          {g = λ (x : Subtype λ (s : Set (ZfSet {ℓ})). Smallᵖ (↥ s)). mk (
-            PSet.mk ⟨ Shrink (↥ x.0) ⦃smallα = dec x.1⦄ ⟩ λ x'.
-              Quotient.out
-                (⟦ Equiv.symm (equiv_shrink {ℓ + 1, ℓ} (↥ x.0) ⦃smallα = dec x.1⦄) ⟧ x').0)}
-          (Injective.fold λ _ _. of_true (simp (Subtype.mk-inj_eq, SetLike.coe-Set-eqᵖ, imp_selfᵖ)))
-          (in_all λ s. in_eq (
-            Injective.unfold (Subtype.coe-Injective {p = λ s. Smallᵖ (↥ s)}) _ s
-              (coe-equiv_aux (dec s.1)))))
-        (in_all λ s. in_eq (
-          Injective.unfold (Subtype.coe-Injective {p = λ s. Smallᵖ (↥ s)}) _ s
-            (coe-equiv_aux (dec s.1))))
+    pub iff_mem_trans {ℓ} :
+        {z : ZfSet {ℓ}} → IsTransitive z ↔ ((x y : ZfSet {ℓ}) → x ∈ y → y ∈ z → x ∈ z)
+    iff_mem_trans = (λ h x y hx hy. subset_def.0 (subset_of_mem h hy) x hx,
+        λ H. fold λ y hy. subset_def.1 λ w hw. H w y hw hy)
 
-  pub coe_equiv_apply_coe {ℓ} : (x : ZfSet {ℓ}) → (⟦ coe_equiv {ℓ} ⟧ x).0 ≡ ⟦ x ⟧
-  unfolding DFunLike.coe coe_equiv
-  coe_equiv_apply_coe x = refl
+    pub mem_trans {ℓ} : {z : ZfSet {ℓ}} → IsTransitive z → {x y : ZfSet {ℓ}} → x ∈ y → y ∈ z → x ∈ z
+    mem_trans h₁ {x} {y} h₂ h₃ = iff_mem_trans.0 h₁ x y h₂ h₃
+
+    pub inter {ℓ} :
+        {x y : ZfSet {ℓ}} (hx : IsTransitive x) (hy : IsTransitive y) → IsTransitive (x ∩ y)
+    inter hx hy = fold λ z hz.
+        subset_def.1 λ w hw.
+          mem-inter.1 (mem_trans hx hw (mem-inter.0 hz).0, mem_trans hy hw (mem-inter.0 hz).1)
+
+    -- The union of a transitive set is transitive.
+    pub s_union {ℓ} : {x : ZfSet {ℓ}} (h : IsTransitive x) → IsTransitive (ZfSet.s_union x)
+    s_union h = fold λ y hy.
+        subset_def.1
+          λ z hz. obtain (mem-s_union.0 hy) λ w p. mem-s_union_of_mem hz (mem_trans h p.1 p.0)
+
+    -- The union of transitive sets is transitive.
+    pub s_union' {ℓ} : {x : ZfSet {ℓ}} (H : (y : ZfSet {ℓ}) → y ∈ x → IsTransitive y)
+        → IsTransitive (ZfSet.s_union x)
+    s_union' H = fold λ y hy.
+        subset_def.1 λ z hz.
+          obtain (mem-s_union.0 hy) λ w p. mem-s_union_of_mem (mem_trans (H w p.0) hz p.1) p.0
+
+    pub i_union {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃smallα : Small {ℓ, κ} α⦄ {f : α → ZfSet {κ}}
+        (hf : (i : α) → IsTransitive (f i))
+        → IsTransitive (ZfSet.i_union f)
+    unfolding ZfSet.i_union
+    i_union hf =
+        s_union' (via hf (simp (mem-rangeᵖ, forall_exists_indexᵖ, forall_apply_eq_imp_iffᵖ)))
+
+    pub union {ℓ} :
+        {x y : ZfSet {ℓ}} (hx : IsTransitive x) (hy : IsTransitive y) → IsTransitive (x ∪ y)
+    union hx hy =
+        rw (← s_union-pair)
+          (s_union' λ _. simp mem-pair λ a. or_elim a (λ h. rw (← h) at hx) λ h. rw (← h) at hy)
+
+    pub powerset {ℓ} : {x : ZfSet {ℓ}} (h : IsTransitive x) → IsTransitive (ZfSet.powerset x)
+    powerset h = fold λ y hy.
+        subset_def.1
+          λ z hz. mem-powerset.1 (subset_of_mem h (subset_def.0 (mem-powerset.0 hy) z hz))
+
+    pub iff_s_union-subset {ℓ} : {x : ZfSet {ℓ}} → IsTransitive x ↔ ZfSet.s_union x ≤ x
+    iff_s_union-subset =
+        (λ h. subset_def.1 λ y hy. obtain (mem-s_union.0 hy) λ z p. mem_trans h p.1 p.0,
+          λ h. fold λ y hy. subset_def.1 λ z hz. subset_def.0 h z (mem-s_union_of_mem hz hy))
+
+    pub s_union-subset {ℓ} : {x : ZfSet {ℓ}} → IsTransitive x → ZfSet.s_union x ≤ x
+    s_union-subset h = iff_s_union-subset.0 h
+
+    pub iff_subset-powerset {ℓ} : {x : ZfSet {ℓ}} → IsTransitive x ↔ x ≤ ZfSet.powerset x
+    unfolding ◌≤ᵖ◌
+    iff_subset-powerset = (λ h. dec (in_all₂ λ y hy. mem-powerset.1 (subset_of_mem h (dec hy))),
+        λ H. fold λ y hy. mem-powerset.0 (dec (H ⬝ y ⬝ hy)))
+
+    pub subset-powerset {ℓ} : {x : ZfSet {ℓ}} → IsTransitive x → x ≤ ZfSet.powerset x
+    subset-powerset h = iff_subset-powerset.0 h
+
+  -- ### Ordinals
+
+  -- A set `x` is a von Neumann ordinal when it's a transitive set, that's transitive under `∈`. We
+  -- prove that this further implies that `x` is well-ordered under `∈` in
+  -- `ZfSet.IsOrdinal.iff_IsWellOrder`.
+  --
+  -- The transitivity condition `a ∈ b → b ∈ c → a ∈ c` can be written without assuming `a ∈ x` and
+  -- `b ∈ x`. The lemma `ZfSet.IsOrdinal.iff_IsTrans` shows this condition is equivalent to the
+  -- usual one.
+  pub record IsOrdinal {ℓ} (x : ZfSet {ℓ}) : Type (ℓ + 1) where
+    -- An ordinal is a transitive set.
+    pub is_transitive' : IsTransitive x
+    -- The membership operation within an ordinal is transitive.
+    pub mem_trans'' : (y z w : ZfSet {ℓ}) → y ∈ z → z ∈ w → w ∈ x → y ∈ w
+
+  abbrev pub IsOrdinalᵖ {ℓ} : (x : ZfSet {ℓ}) → Ω
+  IsOrdinalᵖ x = ⟪ IsOrdinal x ⟫
 
   pub mod IsOrdinal where
-    -- The **Burali-Forti paradox**: ordinals form a proper class.
-    pub not_c_mem-univ {ℓ} : ¬ ZfClass.CMem (set_of (IsOrdinalᵖ {ℓ})) Set.univ
-    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-    not_c_mem-univ a = obtain (ZfClass.CMem.unfold a) λ x (hx, _).
-        let g : (y : ZfSet {ℓ}) → y ∈ x → IsOrdinal y =
-          λ y hy. via (rw hx at (enc hy)) (simp Set.mem-of_pred-eq) in
-        ZfClass.CMem.irrefl {A = ⟦ x ⟧} (
-          ZfClass.coe-CMem.1 (
-            rw hx (
-              via
-                (mk
-                  (IsTransitive.fold λ y hy. dec (
-                    in_all₂
-                      λ z hz. rw (hx, Set.mem-of_pred-eq) (enc (mem {y = z} (g y hy) (dec hz)))))
-                  λ _ _ w hyz hzw hwx. mem_trans (g w hwx) hyz hzw)
-                (simp Set.mem-of_pred-eq))))
+    instance abbrev pub encodes {ℓ} : {x : ZfSet {ℓ}} → Enc (IsOrdinal x)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere {ℓ} : {x : ZfSet {ℓ}} → Mere (IsOrdinal x)
+    mere = Root.mere λ x _ _. x
+
+    pub mk {ℓ} :
+        {x : ZfSet {ℓ}} (is_transitive : IsTransitive x)
+        (mem_trans' : (y z w : ZfSet {ℓ}) → y ∈ z → z ∈ w → w ∈ x → y ∈ w)
+        → IsOrdinal x
+    mk is_transitive mem_trans' = record {
+      is_transitive' = is_transitive;
+      mem_trans'' = mem_trans';
+    }
+
+    pub is_transitive {ℓ} : {x : ZfSet {ℓ}} (h : IsOrdinal x) → IsTransitive x
+    is_transitive h = dec h.is_transitive'
+
+    pub mem_trans' {ℓ} :
+        {x : ZfSet {ℓ}} (h₁ : IsOrdinal x) {y z w : ZfSet {ℓ}} → y ∈ z → z ∈ w → w ∈ x → y ∈ w
+    mem_trans' h₁ {y} {z} {w} = h₁.mem_trans'' y z w
+
+    pub subset_of_mem {ℓ} : {x y : ZfSet {ℓ}} (h : IsOrdinal x) → y ∈ x → y ≤ x
+    subset_of_mem h h' = IsTransitive.subset_of_mem h.is_transitive' h'
+
+    pub mem_trans {ℓ} : {x y z : ZfSet {ℓ}} (h : IsOrdinal z) → x ∈ y → y ∈ z → x ∈ z
+    mem_trans h h₁ h₂ = IsTransitive.mem_trans h.is_transitive' h₁ h₂
+
+    pub is_trans {ℓ} : {x : ZfSet {ℓ}} (h : IsOrdinal x) → IsTrans (↥ x) (Subrelᵖ ◌∈ᵖ◌ (◌∈ᵖ x))
+    unfolding Order.Preimageᵖ Subrelᵖ
+    is_trans h = IsTrans.mk λ a b c hab hbc. mem_trans' h hab hbc (Subtype.property c)
+
+    -- The simplified form of transitivity used within `IsOrdinal` yields an equivalent definition
+    -- to the standard one.
+    pub iff_IsTrans {ℓ} :
+        {x : ZfSet {ℓ}} → IsOrdinal x ↔ IsTransitive x × IsTrans (↥ x) (Subrelᵖ ◌∈ᵖ◌ (◌∈ᵖ x))
+    unfolding Order.Preimageᵖ Subrelᵖ
+    iff_IsTrans {x} = (λ h. (is_transitive h, is_trans h),
+        λ (h₁, h₂). mk h₁ λ y z w hyz hzw hwx.
+          let hzx : z ∈ x = IsTransitive.mem_trans h₁ hzw hwx in
+          h₂.trans' (y, IsTransitive.mem_trans h₁ hyz hzx) (z, hzx) (w, hwx) hyz hzw)
+
+    pub mem {ℓ} : {x y : ZfSet {ℓ}} (hx : IsOrdinal x) (hy : y ∈ x) → IsOrdinal y
+    unfolding Order.Preimageᵖ Subrelᵖ ◌≤ᵖ◌
+    mem hx hy =
+        iff_IsTrans.1
+          (IsTransitive.fold λ z b. dec (in_all₂ λ a h. hx.mem_trans'' _ _ _ (dec h) b hy),
+            record {
+              trans' = λ a b c p q.
+                  hx.mem_trans'' a.0 b.0 c.0 (dec p) (dec q)
+                    (dec (subset_of_mem hx hy ⬝ c.0 ⬝ c.1));
+            })
+
+    -- An ordinal is a transitive set of transitive sets.
+    pub iff_forall_mem-IsTransitive {ℓ} :
+        {x : ZfSet {ℓ}} → IsOrdinal x ↔ IsTransitive x × ((y : ZfSet {ℓ}) → y ∈ x → IsTransitive y)
+    iff_forall_mem-IsTransitive = (λ h. (is_transitive h, λ y hy. is_transitive (mem h hy)),
+        λ (h₁, h₂). mk h₁ λ y z w hyz hzw hwx. IsTransitive.mem_trans (h₂ w hwx) hyz hzw)
+
+    -- An ordinal is a transitive set of ordinals.
+    pub iff_forall_mem-IsOrdinal {ℓ} :
+        {x : ZfSet {ℓ}} → IsOrdinal x ↔ IsTransitive x × ((y : ZfSet {ℓ}) → y ∈ x → IsOrdinal y)
+    iff_forall_mem-IsOrdinal = (λ h. (is_transitive h, λ y. mem h),
+        λ (h₁, h₂). iff_forall_mem-IsTransitive.1 (h₁, λ y hy. is_transitive (h₂ y hy)))
+
+    mod _ {ℓ} {x y : ZfSet {ℓ}} (hx : IsOrdinal x) (hy : IsOrdinal y) where
+      pub subset_iff_eq-or-mem : x ≤ y ↔ x ≡ y ∨₁ x ∈ y
+      unfolding Set Set.Subsetᵖ Set.diff ◌∈ᵖ◌ ◌≤ᵖ◌
+      subset_iff_eq-or-mem =
+          (Sym2.GameAdd.recursion
+              {C = λ x x''. IsOrdinal x → IsOrdinal x'' → x ≤ x'' → x ≡ x'' ∨₁ x ∈ x''} mem_wf
+              (λ x y IH hx hy hxy.
+                by_em (y ≤ x) (λ hyx. or_inl (subset_antisymm hxy hyx))
+                  λ hyx.
+                    obtain (WellFounded.has_min mem_wf (⟦ y ⟧ ∖ ⟦ x ⟧) (Set.sdiff-Nonempty.1 hyx))
+                      λ m (hm, hm').
+                        let hmy = hm ⬝₀ in
+                        let hmx : m ≤ x = in_all₂ λ z hzm.
+                          Classical.by_contradiction
+                            λ hzx. hm' z (in_and (mem_trans hy hzm hmy) (in_not hzx)) hzm in
+                        or_elim (IH m x (Sym2.GameAdd.fst-snd hmy) (mem hy hmy) hx hmx)
+                          (λ h. rw (← h) (or_inr hmy))
+                          λ H. absurd (Set.not_mem_of_mem-sdiff {s = ⟦ y ⟧} {t = ⟦ x ⟧} hm H))
+              x y hx hy,
+            λ a. or_elim a (λ h. rw (← h) (le_refl x)) (subset_of_mem hy))
+
+      pub eq-or-mem_of_subset : x ≤ y → x ≡ y ∨₁ x ∈ y
+      eq-or-mem_of_subset h = (subset_iff_eq-or-mem).0 h
+
+    pub mem_of_subset_of_mem {ℓ} :
+        {x y z : ZfSet {ℓ}} (h : IsOrdinal x) (hz : IsOrdinal z) (hx : x ≤ y) (hy : y ∈ z) → x ∈ z
+    mem_of_subset_of_mem h hz hx hy =
+        or_elim (eq-or-mem_of_subset h (mem hz hy) hx) (λ h. rw (← h) at hy)
+          λ hx. mem_trans hz hx hy
+
+    pub not_mem_iff_subset {ℓ} :
+        {x y : ZfSet {ℓ}} (hx : IsOrdinal x) (hy : IsOrdinal y) → x ∉ y ↔ y ≤ x
+    unfolding ◌≤ᵖ◌
+    not_mem_iff_subset {x} hx hy =
+        (Sym2.GameAdd.recursion {C = λ p q. IsOrdinal p → IsOrdinal q → p ∉ q → q ≤ p} mem_wf
+            (λ p q I a b n. dec (
+              in_all₂ λ z h. suppose_not λ m. n (
+                mem_of_subset_of_mem a b (I z p (Sym2.GameAdd.fst-snd h) (mem b (dec h)) a m)
+                  (dec h))))
+            _ _ hx hy,
+          λ s t. mem_irrefl x (dec (s ⬝ x ⬝ t)))
+
+    mod _ {ℓ} {x y : ZfSet {ℓ}} (hx : IsOrdinal x) (hy : IsOrdinal y) where
+      pub not-subset_iff_mem : ¬ x ≤ y ↔ y ∈ x
+      not-subset_iff_mem = Iff.trans (Iff.not (Iff.symm (not_mem_iff_subset hy hx))) not-not
+
+      pub mem-or-subset : x ∈ y ∨₁ y ≤ x
+      mem-or-subset = or_iff_not_imp_left.1 (simp (not_mem_iff_subset hx hy) id)
+
+      pub subset_total : x ≤ y ∨₁ y ≤ x
+      subset_total = or_elim mem-or-subset (λ h. or_inl (subset_of_mem hy h)) or_inr
+
+      pub mem_trichotomous : x ∈ y ∨₁ x ≡ y ∨₁ y ∈ x
+      mem_trichotomous = simp (eq_comm {a = x}, ← subset_iff_eq-or-mem hy hx, ∨_congr) mem-or-subset
+
+    pub trichotomous {ℓ} :
+        {x : ZfSet {ℓ}} (h : IsOrdinal x) → Std.Trichotomous {α = ↥ x} (Subrelᵖ ◌∈ᵖ◌ (◌∈ᵖ x))
+    unfolding Order.Preimageᵖ Subrelᵖ
+    trichotomous {x} h = Std.Trichotomous.of_rel-or-eq-or-rel-swap λ (a, ha) (b, hb).
+        Or.imp (λ m. m)
+          (Or.imp (λ e. subst (λ y. (k : El (y ∈ᵖ x)) → Path (↥ x) (a, ha) (y, k)) e (λ _. refl) hb)
+            λ m. m)
+          (mem_trichotomous (mem h (dec ha)) (mem h (dec hb)))
+
+    -- An ordinal is a transitive set, trichotomous under membership.
+    pub iff_Trichotomous {ℓ} : {x : ZfSet {ℓ}}
+        → IsOrdinal x ↔ IsTransitive x × Std.Trichotomous {α = ↥ x} (Subrelᵖ ◌∈ᵖ◌ (◌∈ᵖ x))
+    unfolding Order.Preimageᵖ Subrelᵖ
+    iff_Trichotomous = (λ h. (h.is_transitive', trichotomous h),
+        λ (h₁, h₂). iff_IsTrans.1 (h₁,
+          IsTrans.mk λ y z w a b.
+            or_elim (Trichotomous-of _ ⦃trir = h₂⦄ y w) (λ c. c)
+              λ c.
+                or_elim c (λ e. absurd (asymm {r = ◌∈ᵖ◌} a (rw (← e) at b)))
+                  λ c. absurd (WellFounded.asymmetric₃ {r = ◌∈ᵖ◌} y.0 z.0 w.0 a b c)))
+
+    pub is_well_order {ℓ} :
+        {x : ZfSet {ℓ}} (h : IsOrdinal x) → IsWellOrder (↥ x) (Subrelᵖ ◌∈ᵖ◌ (◌∈ᵖ x))
+    is_well_order h =
+        IsWellOrder.mk ⦃to_trichotomous = trichotomous h⦄
+          ⦃wf = RelEmbedding.well_founded (Subrel.rel_embedding _ _) mem_wf⦄
+
+    -- An ordinal is a transitive set, well-ordered under membership.
+    pub iff_IsWellOrder {ℓ} :
+        {x : ZfSet {ℓ}} → IsOrdinal x ↔ IsTransitive x × IsWellOrder (↥ x) (Subrelᵖ ◌∈ᵖ◌ (◌∈ᵖ x))
+    iff_IsWellOrder = (λ h. (is_transitive h, is_well_order h),
+        λ (h₁, h₂). iff_IsTrans.1 (h₁, is_trans_of_is_well_order _ ⦃woαr = h₂⦄))
+
+    pub rank-lt_iff_mem {ℓ} :
+        {x y : ZfSet {ℓ}} (hx : IsOrdinal x) (hy : IsOrdinal y) → rank x < rank y ↔ x ∈ y
+    rank-lt_iff_mem hx hy =
+        (λ h. (not-subset_iff_mem hy hx).0 λ h'. not-lt_of_ge (rank_mono h') h, rank-lt_of_mem)
+
+    pub rank-le_iff_subset {ℓ} :
+        {x y : ZfSet {ℓ}} (hx : IsOrdinal x) (hy : IsOrdinal y) → rank x ≤ rank y ↔ x ≤ y
+    rank-le_iff_subset hx hy =
+        simp (← not_mem_iff_subset hy hx, ← rank-lt_iff_mem hy hx) (Iff.symm not-lt)
+
+    pub rank_inj {ℓ} :
+        {x y : ZfSet {ℓ}} (hx : IsOrdinal x) (hy : IsOrdinal y) → rank x ≡ rank y ↔ x ≡ y
+    rank_inj hx hy =
+        simp (le_antisymm_iff, rank-le_iff_subset hx hy, rank-le_iff_subset hy hx) Iff.rfl
+
+    pub empty {ℓ} : IsOrdinal {ℓ} ∅
+    empty = mk IsTransitive.empty λ _ _ w _ _ H. absurd (not_mem-empty w H)
+
+    pub succ {ℓ} : {x : ZfSet {ℓ}} (h : IsOrdinal x) → IsOrdinal (insert x x)
+    succ h =
+        mk
+          (IsTransitive.fold λ y hy. subset_def.1 λ z hz. mem-insert_iff.1 (or_inr (
+              or_elim (mem-insert_iff.0 hy) (λ e. rw e at hz)
+                λ hy. subset_def.0 (subset_of_mem h hy) z hz)))
+          λ y z w hyz hzw hw.
+            or_elim (mem-insert_iff.0 hw) (λ e. rw e (mem_trans h hyz (rw e at hzw)))
+              λ hw. mem_trans' h hyz hzw hw
+
+  from IsOrdinal use encodes as IsOrdinal-encodes, mere as IsOrdinal-mere
+
+pub from ZfSet.IsOrdinal use encodes as ZfSet-IsOrdinal-encodes, mere as ZfSet-IsOrdinal-mere
+
+-- ### Type-theoretic ordinals to von Neumann ordinals
+
+pub mod Ordinal where
+  -- The von Neumann ordinal corresponding to a given `Ordinal`, as a `PSet`.
+  --
+  -- The elements of `to_pset o` are all `to_pset a` with `a < o`.
+  unfoldable pub to_pset {ℓ} : (o : Ordinal {ℓ}) → PSet {ℓ}
+  unfolding Set Set.Iio ◌∈ᵖ◌
+  to_pset o =
+      let instance i = inv_image (λ (x : Ordinal {ℓ}). x) well_founded_relation in
+      WellFounded.fix (opaque_id WellFoundedRelation.wf)
+        (λ o ih. PSet.mk ⟨ ToType o ⟩ λ a. ih (ToType.to_ord a).0 (ToType.to_ord a).1) o
+
+  pub Type-to_pset {ℓ} : (o : Ordinal {ℓ}) → PSet.proj0 (to_pset o) ≡ ⟨ ToType o ⟩
+  unfolding to_pset
+  Type-to_pset o = rw WellFounded.fix-eq refl
+
+  pub mem-to_pset_iff {ℓ} : {o : Ordinal {ℓ}} {x : PSet {ℓ}}
+      → x ∈ to_pset o ↔ ∃ λ (a : Ordinal {ℓ}). a < o × PSet.Equiv x (to_pset a)
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm ◌<ᵖ◌ ◌∧ᵖ◌
+  mem-to_pset_iff {o} {x} =
+      let e : to_pset o ≡ PSet.mk ⟨ ToType o ⟩ (λ a. to_pset (ToType.to_ord a).0) =
+        unfold to_pset in WellFounded.fix-eq _ _ o in
+      rw e (
+        Iff.trans PSet.mem_def (
+          via_iff
+            (Iff.symm (
+              Equiv.exists_congr_left {p = λ a. El (PSet.Equivᵖ x (to_pset a.0))}
+                (ToType.mk {o = o}).to_equiv))
+            (simp (Subtype.existsᵖ, Set.mem-Iioᵖ, exists_propᵖ))))
+
+  pub rank-to_pset {ℓ} : (o : Ordinal {ℓ}) → PSet.rank (to_pset o) ≡ o
+  unfolding DFunLike.coe to_pset PSet.rank
+  rank-to_pset o =
+      WellFounded.fix {C = λ o. PSet.rank (to_pset o) ≡ o} WellFoundedRelation.wf
+        (λ o ih.
+          ap PSet.rank (WellFounded.fix-eq _ _ o)
+          ∙ ap i_sup (fun_ext λ a. ap Order.succ (ih (ToType.to_ord a).0 (ToType.to_ord a).1))
+          ∙ Equiv.i_sup-comp (OrderIso.symm ToType.mk).to_equiv
+          ∙ i_sup-succ o)
+        o
+
+  -- The von Neumann ordinal corresponding to a given `Ordinal`, as a `ZfSet`.
+  --
+  -- The elements of `to_zf_set o` are all `to_zf_set a` with `a < o`.
+  unfoldable pub to_zf_set {ℓ} : (o : Ordinal {ℓ}) → ZfSet {ℓ}
+  to_zf_set o = ZfSet.mk (to_pset o)
+
+  pub mk-to_pset {ℓ} : (o : Ordinal {ℓ}) → ZfSet.mk (to_pset o) ≡ to_zf_set o
+  unfolding to_zf_set
+  mk-to_pset o = refl
+
+  pub mem-to_zf_set_iff {ℓ} : {o : Ordinal {ℓ}} {x : ZfSet {ℓ}}
+      → x ∈ to_zf_set o ↔ ∃ λ (a : Ordinal {ℓ}). a < o × to_zf_set a ≡ x
+  unfolding to_zf_set ZfSet
+  mem-to_zf_set_iff {o} {x} = dec_iff (
+      Quotient.ind
+        {motive = λ x. El (x ∈ᵖ to_zf_set o ↔ᵖ ∃ᵖ λ (a : Ordinal). a <ᵖ o ∧ᵖ to_zf_set a ≡ᵖ x)}
+        (λ a. rw (ZfSet.mk-eq a) (
+          enc_iff (
+            Iff.trans (ZfSet.mk-mem_iff {x = a}) (
+              Iff.trans (mem-to_pset_iff {o = o}) (
+                ∃_congr λ b. and_congr_right λ _. Iff.trans PSet.Equiv.comm (Iff.symm ZfSet.eq))))))
+        x)
+
+  pub rank-to_zf_set {ℓ} : (o : Ordinal {ℓ}) → ZfSet.rank (to_zf_set o) ≡ o
+  unfolding to_zf_set Quotient.mk ZfSet.mk ZfSet.rank
+  rank-to_zf_set o = rank-to_pset o
+
+  pub coe-to_zf_set {ℓ} : {o : Ordinal {ℓ}} → ⟦ to_zf_set o ⟧ ≡ to_zf_set '' Set.Iio o
+  coe-to_zf_set =
+      Set.ext λ _.
+        simp (SetLike.mem-coe, mem-to_zf_set_iff, Set.mem-image, Set.mem-Iio, ∥∥₁_congr) Iff.rfl
+
+  to_zf_set-mem-to_zf_set_of_lt {ℓ} : {a b : Ordinal {ℓ}} (h : a < b) → to_zf_set a ∈ to_zf_set b
+  to_zf_set-mem-to_zf_set_of_lt {a} h = mem-to_zf_set_iff.1 (∣ (a, (h, refl)) ∣₁)
+
+  pub to_zf_set-Monotone {ℓ} : Monotone (to_zf_set {ℓ})
+  to_zf_set-Monotone = Monotone.fold λ a b h. ZfSet.subset_def.1 λ x hx.
+      obtain (mem-to_zf_set_iff.0 hx) λ c hc.
+        subst (λ y. y ∈ to_zf_set b) hc.1 (to_zf_set-mem-to_zf_set_of_lt (lt_of_lt_of_le hc.0 h))
+
+  pub to_zf_set-mem-to_zf_set_iff {ℓ} : {a b : Ordinal {ℓ}} → to_zf_set a ∈ to_zf_set b ↔ a < b
+  to_zf_set-mem-to_zf_set_iff {a} {b} =
+      (λ m.
+          suppose_not
+            λ n. ZfSet.not_mem_of_subset (Monotone.unfold to_zf_set-Monotone b a (not-lt.0 n)) m,
+        to_zf_set-mem-to_zf_set_of_lt)
+
+  pub to_zf_set-subset-to_zf_set_iff {ℓ} : {a b : Ordinal {ℓ}} → to_zf_set a ≤ to_zf_set b ↔ a ≤ b
+  to_zf_set-subset-to_zf_set_iff {a} {b} =
+      (λ s. suppose_not λ n. ZfSet.not-subset_of_mem (to_zf_set-mem-to_zf_set_of_lt (not-le.0 n)) s,
+        Monotone.unfold to_zf_set-Monotone a b)
+
+  pub to_zf_set-StrictMono {ℓ} : StrictMono (to_zf_set {ℓ})
+  to_zf_set-StrictMono = StrictMono.fold λ a b h.
+      ssubset_iff_subset-not-subset.1 (to_zf_set-subset-to_zf_set_iff.1 (le_of_lt h),
+        λ s. not-le.1 h (to_zf_set-subset-to_zf_set_iff.0 s))
+
+  pub to_zf_set-Injective {ℓ} : Injective (to_zf_set {ℓ})
+  to_zf_set-Injective = StrictMono.injective to_zf_set-StrictMono
+
+  pub to_zf_set-zero {ℓ} : to_zf_set {ℓ} 𝟘 ≡ ∅
+  to_zf_set-zero = ZfSet.ext λ z.
+      (λ m. obtain (mem-to_zf_set_iff.0 m) λ c hc. absurd (not-lt-zero hc.0),
+        λ m. absurd (ZfSet.not_mem-empty z m))
+
+  pub to_zf_set-add-one {ℓ} :
+      (o : Ordinal {ℓ}) → to_zf_set (o + 𝟙) ≡ insert (to_zf_set o) (to_zf_set o)
+  to_zf_set-add-one o = ZfSet.ext λ z.
+      (λ m. ZfSet.mem-insert_iff.1 (
+          obtain (mem-to_zf_set_iff.0 m) λ c hc.
+            or_elim (le_iff_eq-or-lt.0 (Order.lt-add-one_iff.0 hc.0))
+              (λ e. or_inl (sym hc.1 ∙ ap to_zf_set e))
+              λ l. or_inr (mem-to_zf_set_iff.1 (∣ (c, (l, hc.1)) ∣₁))),
+        λ m.
+          or_elim (ZfSet.mem-insert_iff.0 m)
+            (λ e. mem-to_zf_set_iff.1 (∣ (o, (Order.lt-add-one_iff.1 le_rfl, sym e)) ∣₁))
+            λ k. obtain (mem-to_zf_set_iff.0 k) λ c hc.
+              mem-to_zf_set_iff.1 (∣ (c, (Order.lt-add-one_iff.1 (le_of_lt hc.0), hc.1)) ∣₁))
+
+  pub card-to_zf_set {ℓ} : (o : Ordinal {ℓ}) → ZfSet.card (to_zf_set o) ≡ card o
+  unfolding ◌∈ᵖ◌
+  card-to_zf_set o = Cardinal.lift_inj.0 (
+      sym ZfSet.cardinal_mk-coe-sort
+      ∙ ap (λ s. ♯ᶜ (↥ s)) coe-to_zf_set
+      ∙ Cardinal.mk-image-eq to_zf_set-Injective
+      ∙ Cardinal.mk-Iio-Ordinal o)
+
+pub mod ZfSet where
+  pub mod IsOrdinal where
+    pub to_zf_set {ℓ} : (o : Ordinal {ℓ}) → IsOrdinal (Ordinal.to_zf_set o)
+    unfolding ◌≤ᵖ◌
+    to_zf_set o =
+        mk
+          (IsTransitive.fold λ y hy. dec (
+            in_all₂ λ z hz. obtain (Ordinal.mem-to_zf_set_iff.0 hy) λ a (ha, e).
+              obtain ((Ordinal.mem-to_zf_set_iff {x = z}).0 (dec (rw (← e) at hz)))
+                λ b (hb, f). rw (← f) (Ordinal.to_zf_set-mem-to_zf_set_iff.1 (lt_trans hb ha))))
+          λ z y x hz hy hx. obtain (Ordinal.mem-to_zf_set_iff.0 hx) λ a (_, e).
+            obtain (Ordinal.mem-to_zf_set_iff.0 (rw (← e) at hy)) λ b (hb, f).
+              obtain (Ordinal.mem-to_zf_set_iff.0 (rw (← f) at hz))
+                λ c (hc, g). rw (← e, ← g) (Ordinal.to_zf_set-mem-to_zf_set_iff.1 (lt_trans hc hb))
+
+    pub to_zf_set-rank-eq {ℓ} : {x : ZfSet {ℓ}} (hx : IsOrdinal x) → Ordinal.to_zf_set (rank x) ≡ x
+    to_zf_set-rank-eq hx = (rank_inj (to_zf_set _) hx).0 (Ordinal.rank-to_zf_set _)
+
+    pub iff_mem-range-to_zf_set {ℓ} :
+        {x : ZfSet {ℓ}} → IsOrdinal x ↔ x ∈ Set.range (Ordinal.to_zf_set {ℓ})
+    unfolding Set.Unwrapᵖ Set.range ◌∈ᵖ◌
+    iff_mem-range-to_zf_set = (λ h. rw (← to_zf_set-rank-eq h) (Set.mem-range_self _),
+        λ m. obtain (dec m) λ a e. subst IsOrdinal e (to_zf_set a))
+
+pub mod Ordinal where
+  -- `Ordinal` is order-equivalent to the type of von Neumann ordinals.
+  unfoldable pub to_zf_set_iso {ℓ} : Ordinal {ℓ} ≃o Subtype (ZfSet.IsOrdinalᵖ {ℓ})
+  unfolding DFunLike.coe
+  to_zf_set_iso = record {
+    to_equiv =
+        Equiv.mk (λ o. (to_zf_set o, enc (ZfSet.IsOrdinal.to_zf_set o))) (λ x. ZfSet.rank x.0)
+          (in_all λ o. in_eq (rank-to_zf_set o))
+          (in_all λ (_, hx). in_eq (Subtype.ext (ZfSet.IsOrdinal.to_zf_set-rank-eq (dec hx))));
+    map_rel_iff'' = λ a b. Iff.trans Subtype.mk-le-mk to_zf_set-subset-to_zf_set_iff;
+  }
+
+  pub to_zf_set_iso_symm_apply {ℓ} :
+      (x : Subtype (ZfSet.IsOrdinalᵖ {ℓ})) → ⟦ RelIso.symm (to_zf_set_iso {ℓ}) ⟧ x ≡ ZfSet.rank x.0
+  unfolding DFunLike.coe to_zf_set_iso RelIso.symm
+  to_zf_set_iso_symm_apply x = refl
+
+  pub to_zf_set_iso_apply {ℓ} :
+      (o : Ordinal {ℓ}) → ⟦ to_zf_set_iso {ℓ} ⟧ o ≡ (to_zf_set o, enc (ZfSet.IsOrdinal.to_zf_set o))
+  unfolding DFunLike.coe to_zf_set_iso
+  to_zf_set_iso_apply o = refl
 
 -- ── rulesets
-pub ruleset simps = (ZfClass.mem-powerset, ZfClass.CMem.univ, ZfClass.CMem.s_union,
-    ZfClass.mem-s_union, ZfClass.coe-powerset, ZfClass.not_c_mem-empty, ZfSet.coe_equiv_apply_coe,
-    ZfClass.coe-CMem, ZfClass.coe-CMemᵖ, ZfClass.s_union-empty, ZfSet.map-fval,
-    ZfClass.class_to_cong-empty, ZfClass.s_inter-empty, ZfClass.cong_to_class-empty)
+pub ruleset simps = (Ordinal.rank-to_pset, Ordinal.mk-to_pset, Ordinal.to_zf_set-mem-to_zf_set_iff,
+    Ordinal.coe-to_zf_set, Ordinal.rank-to_zf_set, Ordinal.to_zf_set-subset-to_zf_set_iff,
+    Ordinal.to_zf_set_iso_symm_apply, Ordinal.to_zf_set-add-one, ZfSet.IsTransitive.empty,
+    Ordinal.card-to_zf_set, Ordinal.Type-to_pset, ZfSet.IsOrdinal.empty, Ordinal.to_zf_set-zero,
+    Ordinal.to_zf_set_iso_apply)

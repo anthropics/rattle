@@ -1,265 +1,233 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rules for trees that share memory.
+-- Each piece of a store gives some bytes their final values. So a byte that is right stays right,
+-- and it doesn't matter in what order the pieces land, or how often.
 
-from Prim.Native.Nat use ℕ
-from RattleX86Execution.Environment use Environment, IsPaging, Post, Wp
-from RattleX86Execution.Proofs.Rules use Wp-lift
-from RattleX86Execution.Proofs.Trees use TreeWp-ask, TreeWp-raise, TreeWp-ret
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from RattleLemmas.Memory use store_bytes
+from RattleLemmas.Proofs.Memory use store_bytes_inside, store_bytes_outside
+from RattleLemmas.Proofs.Tests use by_equality
+from RattleLists.Cases use by_test
+from RattleX86Execution.Environment use
+    CanFaultAfterStores, Environment, HasBytes, IsMapped, Permits, place_of, places_of
+from RattleX86Execution.Pieces use
+    Covers, IsPiece, Span, also, in_range, nothing, place_from, whole_span
+from RattleX86Execution.Proofs.Places use Permits-IsMapped, Permits_at, places_of_from_start
+from RattleX86Execution.Proofs.Sharing use
+    Becomes_refl, Becomes_trans, SharedWp-Finds, SharedWp_in_order, SharedWp_weaken
+from RattleX86Execution.Proofs.Tearing use Finds-linearPieces, Finds-mayRepeat, Finds-split
 from RattleX86Execution.Sharing use
-    Becomes, Finds, FromNowOn, PagesOr, Rely, SharedWp, asks, pages, read_only, returns
-from RattleX86Execution.Trees use TreeWp
-from X86.Base.Address use Contents
-from X86.Config.Choice use Choice
-from X86.Init use Bool, List, [], false, refl, true, if◌then◌else◌, ◌∷◌, ◌≡◌
+    Becomes, HasByte, SharedWp, StoresAll, approaching, asks, returns
+from RattleX86Execution.Trees use IsOrdered
+from RattleX86Execution.User use user_access
+from RattleX86Words.Lists use Every
+from RattleX86Words.Proofs.Equality use get-set_of_ne
+from RattleX86Words.Proofs.Lanes use lane-shr
+from RattleX86Words.Proofs.Lists use Every-map, range'_bounds
+from RattleX86Words.Proofs.Numbers use two-pow-bytes
+from RattleX86Words.Proofs.Words use toNat-lane
+from X86.Base.Address use Contents, Contents-write, Loc-place, PAddr
+from X86.Base.Bits use Bits, Byte, lane, toNat
+use X86.Base.Table
+from X86.Config.Config use CpuModel
+from X86.Init use Bool, List, eqNat, true, ◌>>>◌, ◌≢◌
+from X86.Machine.Memory use StoreKind
 use X86.Machine.Prog
 from X86.Machine.Prog use Prog
-from X86.Sem.Interleave use
-    Prog-interleave, Prog-interleaveAll, Prog-overtake, Prog-par, Prog-parAll, Prog-reorders
-use X86.Sem.Sem
-from X86.State.Regs use Regs
-from X86.Std.List use length, map
-from native.Bool use eqb, leb
-from std.Path use subst
+from X86.Proofs.Basics use get_set_same
+from X86.Proofs.Bytes use Loc-place_loc
+from X86.Sem.Physical use Atomicity, Piece, mayRepeat, store, storeLinear, storePiece, storePieces
+from X86.State.Translation use AccessKind
+from X86.Std.List use map, range', zipIdxFrom
+from std.Path use sym, ◌∙◌, ◌≡◌
 
-mod _ {rely : Rely} where
-  pub Becomes_refl : (memory : Contents) → Becomes rely memory memory
-  Becomes_refl memory = record { out = rely.stays memory }
+pub toNat-lane-store_bytes :
+    (bytes : ℕ → ℕ) (size address : ℕ) {width : ℕ} (value : Bits width) (index : ℕ)
+    → index < size
+    → toNat (lane value 8 index) ≡ store_bytes bytes size address (toNat value) (address + index)
+toNat-lane-store_bytes bytes size address value index inside =
+    rw (store_bytes_inside bytes size address (toNat value) index inside, toNat-lane,
+      two-pow-bytes index)
 
-  pub Becomes_trans : {a b c : Contents} → Becomes rely a b → Becomes rely b c → Becomes rely a c
-  Becomes_trans {a} {b} {c} first second = record { out = rely.chains a b c first.out second.out }
+-- The bytes that aren't written were right from the start.
+pub HasBytes-store_bytes :
+    {env : Environment} {bytes : ℕ → ℕ} {old new : Contents} (is_written : ℕ → Bool)
+    (size address value : ℕ)
+    → let goal = store_bytes bytes size address value in
+      HasBytes env bytes old
+      → Becomes (approaching env is_written goal) old new
+      → ((index : ℕ) → index < size → HasByte env goal (address + index) new)
+      → HasBytes env goal new
+HasBytes-store_bytes {bytes} _ size address value had_bytes step stored = record {
+  out = λ it is_mapped.
+      by_test (in_range address size it)
+        (λ inside. grind_qf only (inside, stored (it - address) (grind_qf only inside)))
+        λ outside. step.out.1 it is_mapped (
+          had_bytes.out it is_mapped
+          ∙ sym (store_bytes_outside bytes size address value it (grind_qf only outside)));
+}
 
-pub FromNowOn-read_only :
-    (Fact : Contents → Type 0) {now : Contents} → Fact now → FromNowOn read_only now Fact
-FromNowOn-read_only Fact holds _ unchanged = subst Fact unchanged.out holds
+mod _ {env : Environment} (is_written : ℕ → Bool) (goal : ℕ → ℕ) {address size : ℕ}
+    (permitted : Permits env AccessKind.write address size)
+    (is_listed : (index : ℕ) → index < size → is_written (address + index) ≡ true) where
+  abbrev Approaches : Contents → Contents → Type 0
+  Approaches = Becomes (approaching env is_written goal)
 
-mod _ {env : Environment} {rely : Rely} {A : Type 0} {Then : A → Contents → Type 0} where
-  pub SharedWp_later : {tree : Prog A} {now later : Contents}
-      → SharedWp env rely Then tree now
-      → Becomes rely now later
-      → SharedWp env rely Then tree later
-  SharedWp_later (returns holds) step = returns λ last more. holds last (Becomes_trans step more)
-  SharedWp_later (pages holds) step = pages λ last more. holds last (Becomes_trans step more)
-  SharedWp_later (asks allowed guarantee rest) step =
-      asks allowed guarantee λ last more. rest last (Becomes_trans step more)
+  abbrev HasStored : (wanted : ℕ → Bool) → Contents → Type 0
+  HasStored wanted memory =
+      (index : ℕ) → index < size → wanted index ≡ true → HasByte env goal (address + index) memory
 
-  pub SharedWp_weaken : {Old : A → Contents → Type 0} {tree : Prog A} {now : Contents}
-      → SharedWp env rely Old tree now
-      → ((result : A) → FromNowOn rely now λ last. Old result last → Then result last)
-      → SharedWp env rely Then tree now
-  SharedWp_weaken (returns holds) implies =
-      returns λ last step. implies _ last step (holds last step)
-  SharedWp_weaken (pages holds) _ = pages holds
-  SharedWp_weaken (asks allowed guarantee rest) implies =
-      asks allowed guarantee λ later step answer fits.
-        SharedWp_weaken (rest later step answer fits) λ result last more.
-          implies result last (Becomes_trans step (Becomes_trans (guarantee later) more))
+  stays_stored : {old new : Contents}
+      → Approaches old new
+      → (index : ℕ) → index < size
+      → HasByte env goal (address + index) old
+      → HasByte env goal (address + index) new
+  stays_stored step index inside = step.out.1 _ (Permits-IsMapped permitted index inside)
 
-  -- ## Sequencing
+  -- ## One request
 
-  pub SharedWp-bind :
-      {B : Type 0} {Between : B → Contents → Type 0} {first : Prog B} {second : B → Prog A}
-      {now : Contents}
-      → SharedWp env rely Between first now
-      → ((result : B)
-          → FromNowOn rely now λ later.
-            FromNowOn rely later (Between result) → SharedWp env rely Then (second result) later)
-      → SharedWp env rely Then (Prog.bind first second) now
-  unfolding Prog.bind
-  SharedWp-bind {now} (returns holds) goes_on = goes_on _ now (Becomes_refl now) holds
-  SharedWp-bind (pages holds) _ = pages holds
-  SharedWp-bind (asks allowed guarantee rest) goes_on =
-      asks allowed guarantee λ later step answer fits.
-        SharedWp-bind (rest later step answer fits) λ result last more.
-          goes_on result last (Becomes_trans step (Becomes_trans (guarantee later) more))
+  -- A writable byte has no alias, so setting it leaves every other address alone.
+  Approaches-set : (memory : Contents) (index : ℕ) (byte : Byte)
+      → index < size
+      → toNat byte ≡ goal (address + index)
+      → Approaches memory (Table.set memory (place_from env address index) byte)
+  Approaches-set memory index byte inside is_final =
+      let place = place_from env address index in
+      let is_unchanged = λ (it : ℕ) (is_mapped : IsMapped env it) (differs : address + index ≢ it).
+        get-set_of_ne memory place (place_of env it) byte λ alias.
+          differs (env.no_aliases _ it (Permits_at permitted index inside) is_mapped (sym alias)) in
+      record {
+        out =
+            (record {
+              out = λ it is_mapped unlisted.
+                  is_unchanged it is_mapped
+                    λ same. grind_qf only (same, unlisted, is_listed index inside);
+            },
+              λ it is_mapped was_right.
+                by_equality (address + index) it
+                  (λ same. rw (← same, get_set_same memory place byte) is_final)
+                  λ differs. rw (is_unchanged it is_mapped differs) was_right);
+      }
 
-mod _ {env : Environment} {rely : Rely} {A : Type 0} {Then : A → Contents → Type 0}
-    {now : Contents} where
-  -- What the first tree brings about still holds after the second.
-  pub SharedWp_in_order :
-      {B : Type 0} {Between : B → Contents → Type 0} {Last : B → A → Contents → Type 0}
-      {first : Prog B} {second : B → Prog A}
-      → SharedWp env rely Between first now
-      → ((b : B) → SharedWp env rely (Last b) (second b) now)
-      → ((b : B) (a : A) (last : Contents) → Between b last → Last b a last → Then a last)
-      → SharedWp env rely Then (Prog.bind first second) now
-  SharedWp_in_order first second combine = SharedWp-bind first λ b _ step lasts.
-      SharedWp_weaken (SharedWp_later (second b) step)
-        λ a last more. combine b a last (lasts last more)
+  writes_in_turn : (byte_at : ℕ → Byte) (count first label : ℕ) (memory : Contents)
+      → first + count ≤ size
+      → ((i : ℕ) → i < count → toNat (byte_at (label + i)) ≡ goal (address + (first + i)))
+      → let new = Contents-write memory (
+          map
+            (λ (it : PAddr × ℕ). (it.0, byte_at it.1))
+            (zipIdxFrom (map (place_from env address) (range' first count)) label)) in
+        Approaches memory new × HasStored (in_range first count) new
+  unfolding Contents-write
+  writes_in_turn _ zero _ _ memory _ _ =
+      (Becomes_refl memory, λ _ _ never. absurd (grind_qf only never))
+  writes_in_turn byte_at (suc count) first label memory inside are_final =
+      let place = place_from env address first in
+      let is_final : toNat (byte_at label) ≡ goal (address + first) =
+        grind_qf only (are_final 0 omega) in
+      let rest =
+        writes_in_turn byte_at count (suc first) (suc label)
+          (Table.set memory place (byte_at label)) omega
+          λ i later. grind_qf only (are_final (suc i) omega) in
+      (Becomes_trans (Approaches-set memory first (byte_at label) omega is_final) rest.0,
+        λ index in_operand in_piece.
+          by_equality index first
+            (λ same. rw same (
+              stays_stored rest.0 first omega
+                (rw (get_set_same memory place (byte_at label)) is_final)))
+            λ differs. rest.1 index in_operand (grind_qf only (differs, in_piece)))
 
-  pub SharedWp-Finds : {B : Type 0} {Fact : B → Type 0} {first : Prog B} {second : B → Prog A}
-      → Finds env rely now first Fact
-      → ((found : B) → Fact found → SharedWp env rely Then (second found) now)
-      → SharedWp env rely Then (Prog.bind first second) now
-  SharedWp-Finds finds rest =
-      SharedWp-bind finds λ found later step lasts.
-        SharedWp_later (rest found (lasts later (Becomes_refl later))) step
+  pub Contents-write-places_of : {width : ℕ} (value : Bits width) (memory : Contents)
+      → ((index : ℕ) → index < size → toNat (lane value 8 index) ≡ goal (address + index))
+      → let new = Contents-write memory (Loc-place (places_of env address size) value) in
+        Becomes (approaching env is_written goal) memory new
+        × ((index : ℕ) → index < size → HasByte env goal (address + index) new)
+  unfolding Loc-place
+  Contents-write-places_of value memory are_final =
+      let written =
+        writes_in_turn (lane value 8) size 0 0 memory omega
+          λ index inside. grind_qf only (are_final index inside) in
+      rw places_of_from_start
+        (written.0, λ index inside. written.1 index inside (grind_qf only inside))
 
-  pub SharedWp-if : (test : Bool) {yes no : Prog A}
-      → (test ≡ true → SharedWp env rely Then yes now)
-      → (test ≡ false → SharedWp env rely Then no now)
-      → SharedWp env rely Then (if test then yes else no) now
-  SharedWp-if true on_true _ = on_true refl
-  SharedWp-if false _ on_false = on_false refl
+  -- ## A torn store
 
--- ## Choices
+  mod _ (kind : StoreKind) (is_ordered : IsOrdered kind) {width : ℕ} (value : Bits width)
+      (are_final : (index : ℕ) → index < size → toNat (lane value 8 index) ≡ goal (address + index))
+      {now : Contents} where
+    abbrev Stores : Prog Unit → (wanted : ℕ → Bool) → Type 0
+    Stores tree wanted =
+        SharedWp env (approaching env is_written goal) (λ _. HasStored wanted) tree now
 
-mod _ {env : Environment} {rely : Rely} {now : Contents} where
-  pub Finds-ret : {A : Type 0} {Fact : A → Type 0} {result : A}
-      → Fact result
-      → Finds env rely now (Prog.ret result) Fact
-  Finds-ret holds = returns λ _ _. holds
+    Stores-storePiece : (piece : Piece) (span : Span size)
+        → IsPiece (place_from env address) size piece span
+        → Stores (storePiece kind value piece) (in_range span.first span.count)
+    unfolding storePiece Prog.request Loc-place
+    Stores-storePiece _ (record { first = first; count = count; is_inside = inside }) is_piece =
+        let places = map (place_from env address) (range' first count) in
+        let is_writable : Every places env.space.IsWritable =
+          Every-map _ _ (range' first count) λ index listed.
+            env.writable _
+              (Permits_at permitted index (omega (range'_bounds first count listed).1)) in
+        let written = λ (memory : Contents).
+          writes_in_turn (lane (value >>> (8 * first)) 8) count first 0 memory inside
+            λ i in_piece. rw lane-shr (grind_qf only (are_final (first + i) omega)) in
+        rw is_piece (
+          asks (is_ordered, rw (Loc-place_loc places (value >>> (8 * first))) is_writable)
+            (λ memory. (written memory).0)
+            λ later _ _ _. returns λ _ step index in_operand in_piece.
+              stays_stored step index in_operand ((written later).1 index in_operand in_piece))
 
-  pub Finds-shows : (choice : Choice) → Finds env rely now (Prog.shows choice) λ _. Unit
-  unfolding Prog.shows Prog.request
-  Finds-shows _ = asks tt Becomes_refl λ _ _ _ _. returns λ _ _. tt
+    mod _ {A : Type 0} {StandsFor : A → Span size → Type 0} (store_item : A → Prog Unit)
+        (stores : (item : A) (span : Span size)
+          → StandsFor item span
+          → Stores (store_item item) (in_range span.first span.count)) where
+      Stores-forM : {items : List A} {wanted : ℕ → Bool}
+          → Covers size StandsFor items wanted
+          → Stores (Prog.forM store_item items) wanted
+      unfolding Prog.forM
+      Stores-forM (nothing none) =
+          returns λ _ _ index _ never. absurd (grind_qf only (never, none index))
+      Stores-forM (also span stands rest union) =
+          SharedWp_in_order (stores _ span stands) (λ _. Stores-forM rest)
+            λ _ _ _ own others index inside is_wanted.
+              by_test (in_range span.first span.count index) (own index inside)
+                λ elsewhere. others index inside (grind_qf only (is_wanted, elsewhere, union index))
 
-  pub Finds-showsIf : (choice : Choice) (matters : Bool)
-      → Finds env rely now (Prog.showsIf choice matters) λ _. Unit
-  Finds-showsIf choice true = Finds-shows choice
-  Finds-showsIf _ false = Finds-ret tt
+      stores_whole_operand : {items : List A}
+          → Covers size StandsFor items (in_range 0 size)
+          → StoresAll env is_written goal address size
+              (Prog.bind (mayRepeat width items) (Prog.forM store_item))
+              now
+      stores_whole_operand covers = SharedWp-Finds (Finds-mayRepeat covers width) λ _ repeated.
+          SharedWp_weaken (Stores-forM repeated)
+            λ _ _ _ stored index inside. stored index inside (grind_qf only inside)
 
-  pub Finds-anyUpTo : (bound : ℕ) → Finds env rely now (Prog.anyUpTo bound) λ _. Unit
-  unfolding Prog.anyUpTo Prog.request
-  Finds-anyUpTo bound =
-      SharedWp-if (eqb bound 0) (λ _. Finds-ret tt)
-        λ _. asks tt Becomes_refl λ _ _ _ _. returns λ _ _. tt
+    mod _ (cpu : CpuModel) (atomicity : Atomicity) where
+      pub StoresAll-store :
+          StoresAll env is_written goal address size
+            (store cpu atomicity kind (places_of env address size) value)
+            now
+      unfolding store storePieces
+      StoresAll-store = rw places_of_from_start (
+          SharedWp-Finds (Finds-split cpu atomicity true (place_from env address) (whole_span size))
+            λ _. stores_whole_operand (storePiece kind value) Stores-storePiece)
 
-  pub Finds-anyBool : Finds env rely now Prog.anyBool λ _. Unit
-  unfolding Prog.anyBool
-  Finds-anyBool = SharedWp-Finds (Finds-anyUpTo 1) λ _ _. Finds-ret tt
-
-  pub Finds-reorders : {A : Type 0} (choice : Choice) (items : List A)
-      → Finds env rely now (Prog-reorders choice items) λ _. Unit
-  unfolding Prog-reorders
-  Finds-reorders choice items =
-      SharedWp-if (leb (length items) 1) (λ _. Finds-ret tt) λ _. Finds-shows choice
-
-  pub SharedWp_either_way :
-      {A : Type 0} {Then : A → Contents → Type 0} {choose : Prog Bool} {next : Bool → Prog A}
-      → Finds env rely now choose (λ _. Unit)
-      → SharedWp env rely Then (next true) now
-      → SharedWp env rely Then (next false) now
-      → SharedWp env rely Then (Prog.bind choose next) now
-  SharedWp_either_way chooses on_true on_false =
-      SharedWp-Finds chooses (elim [ true ↦ λ _. on_true | false ↦ λ _. on_false ])
-
--- ## Interleaving
-
-mod _ {env : Environment} {rely : Rely} {A B : Type 0} {Second : B → Contents → Type 0} where
-  SharedWp-overtake :
-      {Then : A → Contents → Type 0} {resume : Prog B → Prog A} {tree : Prog B} {now : Contents}
-      → SharedWp env rely Second tree now
-      → ((left : Prog B)
-          → FromNowOn rely now λ later.
-            SharedWp env rely Second left later → SharedWp env rely Then (resume left) later)
-      → SharedWp env rely Then (Prog-overtake resume tree) now
-  unfolding Prog-overtake
-  SharedWp-overtake {now} (returns holds) resumes = resumes _ now (Becomes_refl now) (returns holds)
-  SharedWp-overtake {now} (pages holds) resumes =
-      SharedWp_either_way Finds-anyBool (pages holds)
-        (resumes _ now (Becomes_refl now) (pages holds))
-  SharedWp-overtake {now} (asks allowed guarantee rest) resumes =
-      SharedWp_either_way Finds-anyBool
-        (asks allowed guarantee λ later step answer fits.
-          SharedWp-overtake (rest later step answer fits) λ left last more.
-            resumes left last (Becomes_trans step (Becomes_trans (guarantee later) more)))
-        (resumes _ now (Becomes_refl now) (asks allowed guarantee rest))
-
-mod _ {env : Environment} {rely : Rely} {A B : Type 0} {First : A → Contents → Type 0}
-    {Second : B → Contents → Type 0} where
-  SharedWp-interleave : {first : Prog A} {second : Prog B} {now : Contents}
-      → SharedWp env rely First first now
-      → SharedWp env rely Second second now
-      → SharedWp env rely
-          (λ both last. First both.0 last × Second both.1 last)
-          (Prog-interleave first second)
-          now
-  unfolding Prog-interleave
-  SharedWp-interleave (returns holds) other =
-      SharedWp-bind other λ _ _ step lasts.
-        returns λ last more. (holds last (Becomes_trans step more), lasts last more)
-  SharedWp-interleave (pages holds) other =
-      SharedWp-overtake other λ _ _ step _. SharedWp_later (pages holds) step
-  SharedWp-interleave (asks allowed guarantee rest) other = SharedWp-overtake other λ _ _ step left.
-      asks allowed guarantee λ last more answer fits.
-        SharedWp-interleave (rest last (Becomes_trans step more) answer fits)
-          (SharedWp_later left (Becomes_trans more (guarantee last)))
-
-  pub SharedWp-par : (choice : Choice) {first : Prog A} {second : Prog B} {now : Contents}
-      → SharedWp env rely First first now
-      → SharedWp env rely Second second now
-      → SharedWp env rely
-          (λ both last. First both.0 last × Second both.1 last)
-          (Prog-par choice first second)
-          now
-  unfolding Prog-par Prog-interleave
-  SharedWp-par choice one other =
-      SharedWp_either_way (Finds-shows choice) (SharedWp-interleave one other) (
-        SharedWp-bind one
-          λ _ _ step lasts. SharedWp-interleave (returns lasts) (SharedWp_later other step))
-
-mod _ {env : Environment} {rely : Rely} {A : Type 0} where
-  pub Finds-parAll_pair : (choice : Choice) {first second : Prog A} {a b : A} {now : Contents}
-      → Finds env rely now first (◌≡ a)
-      → Finds env rely now second (◌≡ b)
-      → Finds env rely now (Prog-parAll choice [ first, second ]) (◌≡ [ a, b ])
-  unfolding Prog-parAll Prog-interleaveAll Prog.mapM Prog.bind
-  Finds-parAll_pair choice {b} one other =
-      SharedWp_either_way (Finds-reorders choice _)
-        (SharedWp-Finds
-          (SharedWp-interleave one (
-            SharedWp-Finds {Then = λ rest _. rest ≡ [ b ]}
-              (SharedWp-interleave other (Finds-ret {Fact = ◌≡ []} refl))
-              λ _ same. Finds-ret (rw (same.0, same.1))))
-          λ _ same. Finds-ret (rw (same.0, same.1)))
-        (SharedWp-Finds one λ _ is_a.
-          SharedWp-Finds {Fact = ◌≡ [ b ]} (SharedWp-Finds other λ _ is_b. Finds-ret (rw is_b))
-            λ _ rest. Finds-ret (rw (is_a, rest)))
-
-  pub Finds-interleaveAll_copies :
-      {B : Type 0} {tree : Prog A} {result : A} {now : Contents} (items : List B)
-      → Finds env rely now tree (◌≡ result)
-      → Finds env rely now (Prog-interleaveAll (map (λ _. tree) items)) (◌≡ map (λ _. result) items)
-  unfolding Prog-interleaveAll
-  Finds-interleaveAll_copies [] _ = Finds-ret refl
-  Finds-interleaveAll_copies (_ ∷ others) finds =
-      SharedWp-Finds (SharedWp-interleave finds (Finds-interleaveAll_copies others finds))
-        λ _ found. Finds-ret (rw (found.0, found.1))
-
-  pub SharedWp-attempt : {Then : A → Contents → Type 0} {tree : Prog A} {now : Contents}
-      → SharedWp env rely Then tree now
-      → SharedWp env rely (PagesOr env Then) (Prog.attempt tree) now
-  unfolding Prog.attempt
-  SharedWp-attempt (returns holds) = returns holds
-  SharedWp-attempt (pages holds) = returns holds
-  SharedWp-attempt (asks allowed guarantee rest) =
-      asks allowed guarantee
-        λ later step answer fits. SharedWp-attempt (rest later step answer fits)
-
-  -- ## Running alone
-
-  TreeWp-SharedWp : {Then : A → Contents → Type 0} {tree : Prog A} {now : Contents}
-      → SharedWp env rely Then tree now
-      → TreeWp env.space (λ fault last. IsPaging env last fault) tree now Then
-  TreeWp-SharedWp {now} (returns holds) = TreeWp-ret (holds now (Becomes_refl now))
-  TreeWp-SharedWp {now} (pages holds) = TreeWp-raise (holds now (Becomes_refl now))
-  TreeWp-SharedWp {now} (asks allowed _ rest) =
-      TreeWp-ask allowed λ answer fits. TreeWp-SharedWp (rest now (Becomes_refl now) answer fits)
-
-  pub Wp-SharedWp :
-      {Last : A → Contents → Type 0} {tree : Prog A} {regs : Regs} {memory : Contents}
-      {Then : Post A}
-      → SharedWp env rely Last tree memory
-      → ((result : A) → FromNowOn rely memory λ last. Last result last → Then result regs last)
-      → Wp env (Sem.lift tree) regs memory Then
-  Wp-SharedWp holds rest = Wp-lift (TreeWp-SharedWp (SharedWp_weaken holds rest))
-
-pub Wp-Finds :
-    {env : Environment} {A : Type 0} {tree : Prog A} {result : A} {regs : Regs} {memory : Contents}
-    {Then : Post A}
-    → Finds env read_only memory tree (◌≡ result)
-    → Then result regs memory
-    → Wp env (Sem.lift tree) regs memory Then
-Wp-Finds finds rest = Wp-SharedWp finds λ _ _ unchanged same. rw (same, ← unchanged.out) rest
+      pub StoresAll-storeLinear : (linear : Bits 64)
+          → width / 8 ≡ size
+          → toNat linear ≡ address
+          → 0 < size
+          → size ≤ 4096
+          → CanFaultAfterStores env is_written now
+          → StoresAll env is_written goal address size
+              (storeLinear cpu atomicity kind (user_access AccessKind.write) linear value)
+              now
+      unfolding storeLinear
+      StoresAll-storeLinear linear has_size is_at not_empty fits_page can_fault = rw has_size (
+          SharedWp-Finds
+            (Finds-linearPieces cpu atomicity true
+              (λ later step. (can_fault.out later step.out.0).can_page) linear is_at permitted
+              not_empty fits_page _)
+            λ _.
+              stores_whole_operand _
+                λ _ span finds. SharedWp-Finds finds λ piece. Stores-storePiece piece span)

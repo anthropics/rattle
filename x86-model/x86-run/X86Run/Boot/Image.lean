@@ -1,141 +1,159 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-import X86Run.Boot.Board
-import X86Run.Fast.Block
+import X86Run.Boot.Image
+import X86Run.Boot.Turn
+import X86Run.Run.Names
 
-/-! The machine at reset, with firmware, a kernel and its parameters in memory. -/
+/-! Booting a kernel: options, the console and the loop. -/
 namespace X86.Boot
 
-/-- At FFFFFF80H. It enters 64-bit mode and follows the 64-bit boot protocol of Linux. -/
-def firmware : List Byte :=
-  [0x66, 0xB9, 0x1B, 0, 0, 0,                 -- mov ecx, APIC_BASE
-   0x0F, 0x32,                                -- rdmsr
-   0x80, 0xCC, 4,                             -- or ah, 4: x2APIC mode
-   0x0F, 0x30,                                -- wrmsr
-   0x66, 0xB9, 0x80, 0, 0, 0xC0,              -- mov ecx, EFER
-   0x0F, 0x32,                                -- rdmsr
-   0x80, 0xCC, 1,                             -- or ah, 1: long mode
-   0x0F, 0x30,                                -- wrmsr
-   0x66, 0xB8, 0x20, 0, 0, 0,                 -- mov eax, PAE
-   0x0F, 0x22, 0xE0,                          -- mov cr4, eax
-   0x66, 0xB8, 0, 0x90, 0, 0,                 -- mov eax, 9000H
-   0x0F, 0x22, 0xD8,                          -- mov cr3, eax
-   0x0F, 0x01, 0x16, 0, 5,                    -- lgdt [500H]
-   0x66, 0xB8, 0x11, 0, 0, 0x80,              -- mov eax, PG | ET | PE
-   0x0F, 0x22, 0xC0,                          -- mov cr0, eax
-   0x66, 0xEA, 0xC2, 0xFF, 0xFF, 0xFF, 16, 0, -- jmp 10H:FFFFFFC2H, the next line
-   0xB8, 0x18, 0, 0, 0,                       -- mov eax, 18H
-   0x8E, 0xD8, 0x8E, 0xC0, 0x8E, 0xD0,        -- mov ds, eax; mov es, eax; mov ss, eax
-   0xBE, 0, 0x70, 0, 0,                       -- mov esi, 7000H
-   0xFF, 0x24, 0x25, 8, 5, 0, 0].rightpad     -- jmp [508H]
-  0x70 0 ++ [0xEB, 0x8E]                      -- reset: jmp FF80H
+def usage : String := "usage: x86-run --boot KERNEL [OPTIONS]
+  KERNEL         a 64-bit Linux vmlinux or bzImage
+  --initrd FILE  an initial RAM disk (a cpio archive)
+  --append TEXT  text added to the kernel's command line
+  --cores N      the number of processors (default: 1, at most 32)
+  --memory N     the size of memory in MiB (default: 64, at most 3072)
+  --steps N      stop after about N instructions
+  --amd          AMD Zen 4 processors in place of Intel Sapphire Rapids
+  --interpreter  use the model's interpreter, not the fast engine (over 10 times slower)"
 
-def rom : Contents := .ofFn fun a => if a < 0xFFFFFF80 then 0 else firmware.getD (a - 0xFFFFFF80) 0
+structure Options where
+  board : Board := ⟨.intel, 0, 64⟩
+  initrd : Option String := none
+  command : String := "console=ttyS0 noapic reboot=t panic=-1"
+  fast : Bool := true
+  steps : Option Nat := none
 
-/-- Numbers with their sizes, lowest byte first. -/
-def bytes (numbers : List (Nat × Nat)) : ByteArray :=
-  List.toByteArray <| numbers.flatMap fun (size, v) =>
-    (List.range size).map fun k => (v >>> (8 * k)).toUInt8
+/-- Skips a read of AMD's chipset in device memory, which the model does not have. -/
+def withoutChipset : String := "initcall_blacklist=print_s5_reset_status_mmio"
 
-def number (file : ByteArray) (a size : Nat) : Nat :=
-  (file.extract a (a + size)).toList.foldr (fun x v => x.toNat + 256 * v) 0
+def Options.parse (o : Options) : List String → Option Options
+  | "--initrd" :: file :: rest => parse { o with initrd := file } rest
+  | "--append" :: text :: rest => parse { o with command := s!"{o.command} {text}" } rest
+  | "--cores" :: k :: rest => do parse { o with board.others := (← upTo 32 k) - 1 } rest
+  | "--memory" :: k :: rest => do parse { o with board.megabytes := ← upTo 3072 k } rest
+  | "--steps" :: k :: rest => do parse { o with steps := some (← k.toNat?) } rest
+  | "--amd" :: rest =>
+    parse { o with board.vendor := .amd, command := s!"{o.command} {withoutChipset}" } rest
+  | "--interpreter" :: rest => parse { o with fast := false } rest
+  | [] => o
+  | _ => none
 
-/-- Bytes at an address. -/
-abbrev Piece := Nat × ByteArray
+variable {n : Nat} {cfg : Config n} {Start : X86Machine n → Prop}
 
-structure Kernel where
-  entry : Nat
-  /-- The end of the memory it needs to start. -/
-  past : Nat
-  pieces : List Piece
-  /-- The setup header of the boot protocol. -/
-  header : ByteArray
+/-- Waits for input until time `limit`, or for ever. Gives the input and the time reached, or
+nothing to end the run. `quiet` is the time of the last input or output. -/
+abbrev Console := (now quiet : Nat) → (limit : Option Nat) → IO (Option (List UInt8 × Nat))
 
-/-- A 64-bit vmlinux (ELF) or bzImage file. -/
-def Kernel.parse (file : ByteArray) : Option Kernel :=
-  let word (a) := number file a 8
-  if number file 0 5 == 0x2464C457F then
-    let headers := (List.range (number file 56 2)).map (word 32 + number file 54 2 * ·)
-    if headers.any (file.size < · + 56) then none else
-    let loaded := headers.filter (number file · 4 == 1)
-    let stop (h) := word (h + 8) + word (h + 32)
-    if loaded.any (file.size < stop ·) then none else
-    some ⟨word 24, (loaded.map fun h => word (h + 24) + word (h + 40)).foldl max 0,
-      loaded.map fun h => (word (h + 24), file.extract (word (h + 8)) (stop h)),
-      bytes [(13, 0), (4, 0xAA55)] ++ "HdrS".toUTF8 ++ bytes [(2, 0x20F)]⟩
-  else if file.extract 0x202 0x206 == "HdrS".toUTF8 && (word 0x236).testBit 0 then
-    let (target, code) := (word 0x258, file.extract (512 * (number file 0x1F1 1 + 1)) file.size)
-    if code.size + 16 ≤ 16 * number file 0x1F4 4 then none else
-    some ⟨target + 0x200, target + number file 0x260 4, [(target, code)],
-      file.extract 0x1F1 (0x202 + number file 0x201 1)⟩
-  else none
+/-- Waiting takes real time. Ctrl-] ends the run. -/
+partial def terminal : Console := fun now quiet limit => do
+  let typed := (← (← IO.getStdin).read 64).toList
+  unless typed.isEmpty do return guardThen (!typed.contains 0x1D) (typed, now)
+  let later := now + hertz / 1000
+  if let some time := limit.filter (· < later) then return some ([], time)
+  IO.sleep 1
+  terminal later quiet limit
 
-structure Files where
-  kernel : Kernel
-  initrd : ByteArray
-  command : String
+/-- Reads bytes, which need not be UTF-8, up to and including a newline, or to the end of the
+input. Returns `[]` only at the end of the input. -/
+partial def readLine (line : List UInt8 := []) : IO (List UInt8) := do
+  let some byte := (← (← IO.getStdin).read 1).toList.head? | return line.reverse
+  if byte == 10 then return (byte :: line).reverse else readLine (byte :: line)
 
-/-- The processors and the external interrupt, in Intel's MultiProcessor Specification. -/
-def processorTable (a cores : Nat) : ByteArray :=
-  let checked (k) (x : ByteArray) := x.set! k (-x.foldl (· + ·) 0)
-  let entry (i) := [(1, 0), (1, i), (1, 0x14), (17, if i == 0 then 3 else 1)]
-  let entries := bytes ((List.range cores).flatMap entry ++ [(6, 0x303), (2, 0xFF)])
-  checked 10 ("_MP_".toUTF8 ++ bytes [(4, a + 16), (1, 1), (7, 4)]) ++
-    checked 7 ("PCMP".toUTF8 ++ bytes [(2, 44 + entries.size), (2, 4)] ++
-      "x86-run x86-model   ".toUTF8 ++ bytes [(6, 0), (2, cores + 1), (8, 0xFEE00000)] ++ entries)
+/-- A line is typed once the machine waits and has been quiet for a second of its time. The end of
+the input is typed as Ctrl-D. -/
+def script : Console := fun now quiet limit => do
+  let ready := max now (quiet + hertz)
+  if let some time := limit.filter (· ≤ ready) then return some ([], time)
+  let line ← readLine
+  return some (if line.isEmpty then [4] else line, ready)
 
-namespace Board
-variable (b : Board) (files : Files)
+/-- A VMX guest that is shut down does not count while other processors run. -/
+def Reached.faulted (x : Reached cfg Start) : Bool :=
+  x.state.machine.outcome == .shutdown || (List.finRange n).any fun i =>
+    (x.core i).outcome == .shutdown && !(x.core i).regs.virt.mode matches .vmxGuest _
 
-def size : Nat := b.megabytes * 2 ^ 20
+/-- A processor is stuck or shut down, or all have stopped and no device can wake one. -/
+def Reached.over (x : Reached cfg Start) : Bool :=
+  match x.state.machine.outcome with
+  | .running => x.faulted
+  | .halted =>
+    !x.devices.mayInterrupt ||
+      !(List.finRange n).any fun i => x.wired i && !(x.core i).ignores (.fixed 0xFF .edge)
+  | _ => true
 
-def initrdAt : Nat := (b.size - files.initrd.size) / pageBytes * pageBytes
+partial def loop (console : Console) (steps : Option Nat) (x : Reached cfg Start)
+    (quiet shown : Nat) : IO (Reached cfg Start) := do
+  let (x, idle) := x.round
+  let serial := x.devices.serial
+  let new := (serial.output.take (serial.written - shown)).reverse.toByteArray
+  unless new.isEmpty do (← IO.getStdout).write new *> (← IO.getStdout).flush
+  if x.over || steps.any (· ≤ x.count) then return x
+  let halted := x.state.machine.outcome == .halted && x.devices.acknowledge.isNone
+  -- A busy kernel may mask the serial port for a moment.
+  let quiet := if new.isEmpty && (serial.listens || !(halted || idle)) then quiet else x.time
+  let limit := if halted then x.soonest
+    else if idle then x.soonest.getD (x.time + if serial.listens then hertz / 100 else 0)
+    else x.time
+  let limit := if serial.listens then limit else limit.map (min (x.time + hertz))
+  let some (typed, time) ← console x.time quiet limit | return x
+  loop console steps { x.type typed with time := max time x.time }
+    (if typed.isEmpty then quiet else time) serial.written
 
-def holds : Bool :=
-  let room (a) := 2 ^ 20 ≤ a && a ≤ b.initrdAt files
-  room files.kernel.past && files.kernel.pieces.all fun (a, x) => room a && room (a + x.size)
+/-- The run of a board, from its reset. -/
+def run (b : Board) (_ : b.Exact) (files : Files) (fast : Bool) (steps : Option Nat)
+    (console : Console) : IO (Reached b.config (· = b.start files)) :=
+  loop console steps (quiet := 0) (shown := 0)
+    { state := .of (b.reset (.const 0)) (b.memory files), reachable := ⟨_, rfl, .start⟩
+      memo := .replicate (if fast then 2 ^ 21 else 0) none }
 
-def pieces : List Piece :=
-  let (params, command, low) := (0x7000, 0x20000, 0x9FC00)
-  files.kernel.pieces ++
-  [(b.initrdAt files, files.initrd), (command, files.command.toUTF8),
-   (low, processorTable low b.cores), (0x413, bytes [(2, low / 1024)]),
-   -- For the firmware: descriptors, with GDTR and the entry point in free slots, and page tables.
-   (0x500, bytes [(2, 31), (6, 0x500), (8, files.kernel.entry)]),
-   (0x510, bytes [(8, 0xAF9B000000FFFF), (8, 0xCF93000000FFFF)]),
-   (0x9000, bytes [(8, 0xA003)]), (0xA000, bytes ([0, 1, 2, 3].map fun k => (8, k <<< 30 + 0x83))),
-   -- hdr, type_of_loader, ramdisk_image, cmd_line_ptr, e820_entries and e820_table
-   (params + 0x1F1, files.kernel.header), (params + 0x210, bytes [(1, 0xFF)]),
-   (params + 0x218, bytes [(4, b.initrdAt files), (4, files.initrd.size)]),
-   (params + 0x228, bytes [(4, command)]), (params + 0x1E8, bytes [(1, 2)]),
-   (params + 0x2D0, bytes [(8, 0), (8, low), (4, 1), (8, 2 ^ 20), (8, b.size - 2 ^ 20), (4, 1)])]
+def stty (args : Array String) : IO String := do
+  (← IO.Process.spawn { cmd := "stty", args, stdout := .piped }).stdout.readToEnd
 
-def memory : Fast.Block :=
-  let megabyte : ByteArray := ⟨.replicate (2 ^ 20) 0⟩
-  let zeros := b.megabytes.repeat (· ++ megabyte) (.emptyWithCapacity b.size)
-  let ram := (b.pieces files).foldl (fun ram (a, x) => x.copySlice 0 ram a x.size) zeros
-  ⟨0, ram, ⟨.replicate (b.size / pageBytes) 1⟩, rom⟩
+def withConsole {α : Type} (f : Console → IO α) : IO α := do
+  unless ← (← IO.getStdin).isTty do return ← f script
+  let saved ← stty #["-g"] <* stty #["raw", "-echo", "min", "0"]
+  try f terminal finally stty #[saved.trimAscii.copy]
 
-/-- What a reset keeps, as at power-on but with caches on and x87 as after FNINIT.
-SDM 3A Table 12-1. -/
-def kept : Regs :=
-  let none := Segment.initial (.null 0) 0
-  { gpr := .const 0, vec := .const 0, mask := .const 0, x87 := .initial, tiles := .initial
-    mxcsr := .initial, xcr0 := (Xcr0.ofBits 1).get rfl, xss := 0, xfd := 0, xfdErr := 0
-    cr0 := .ofBits 0x10, pat := 0x0007040600070406, pkru := 0, pkrs := 0, debug := .initial
-    star := .ofBits 0, lstar := 0, cstar := 0, fmask := 0, kernelGsBase := 0
-    sysenter := ⟨.null 0, 0, 0, 0⟩, tscAux := 0, tscAdjust := 0, pasid := 0, userMsrCtl := 0
-    ssp := 0, cet := .initial, fred := .initial, uintr := .initial, virt := .initial
-    rip := 0, flags := .ofBits 0, systemFlags := .ofBits 0, cpl := 0, hidden := .initial
-    cs := none, ss := none, ds := none, es := none, fs := none, gs := none
-    gdtr := ⟨0, 0⟩, idtr := ⟨0, 0⟩, ldtr := ⟨.null 0, ⟨0, 0⟩, 0⟩, tr := ⟨⟨.null 0, ⟨0, 0⟩, 0⟩, .b32⟩
-    cr2 := 0, cr3 := .ofBits 0, cr4 := .ofBits 0, cr8 := 0, efer := .initial }
+/-- Prints `text` to standard error, and ignores a failed write, so that it cannot change the exit
+status. -/
+def report (text : String) : BaseIO Unit := discard (IO.eprintln text).toBaseIO
 
-def reset (contents : Contents) : X86Machine b.cores :=
-  let held := Table.ofFn fun index => ((msrs b.vendor).lookup index.toNat).getD 0
-  Machine.reset b.config 0 (fun _ => kept) contents ⟨.const held, .const 0, [], []⟩
+open User.Runner (hex) in
+def boot (kernel : String) (o : Options) : IO UInt8 := do
+  let b := o.board
+  let .isTrue ok := (inferInstance : Decidable b.Check)
+    | throw (.userError "internal error: the board isn't a valid configuration")
+  let initrd ← o.initrd.mapM (IO.FS.readBinFile ·)
+  let some kernel := Kernel.parse (← IO.FS.readBinFile kernel)
+    | throw (.userError s!"{kernel} is cut short or isn't a 64-bit vmlinux or bzImage")
+  if 2048 ≤ o.command.utf8ByteSize then
+    throw (.userError "shorten --append, so that the command line is under 2048 bytes")
+  let files := ⟨kernel, initrd.getD .empty, o.command⟩
+  unless b.holds files do throw (.userError "the kernel and initrd don't fit, so raise --memory")
+  let x ← withConsole (run b (b.exact ok) files o.fast o.steps)
+  let (text, status) : String × UInt8 := match x.state.machine.outcome with
+    | .stuck _ => ("stuck", 125)
+    | _ =>
+      if x.faulted then ("ended by a triple fault (a reboot or panic)", 1)
+      else (if x.over then "halted" else "stopped as asked", 0)
+  report s!"x86-run: {text} after {x.count} instructions"
+  if status != 0 || !x.over then
+    for i in List.finRange b.cores do
+      let r := (x.core i).regs
+      report s!"processor {i}{if r.virt.inGuest then ", in a guest" else ""}: \
+        rip {hex r.rip.toNat}, rsp {hex (r.gpr.get .rsp).toNat}, cr2 {hex r.cr2.toNat}"
+      if let .stuck reason := (x.core i).outcome then
+        report s!"  the model does not cover {reason.words}"
+  return status
 
-def start : X86Machine b.cores := b.reset (b.memory files).contents
+def main (args : List String) : IO Unit := do
+  IO.Process.exit <| ← try
+    let (kernel :: _, some options) := (args, Options.parse {} args.tail) | throw (.userError usage)
+    if kernel.startsWith "-" then throw (.userError usage)
+    for file in kernel :: options.initrd.toList do
+      unless ← System.FilePath.pathExists file do throw (.userError s!"{file} does not exist")
+    boot kernel options
+  catch e => report s!"x86-run: {e}" *> pure 125
 
-end Board
 end X86.Boot

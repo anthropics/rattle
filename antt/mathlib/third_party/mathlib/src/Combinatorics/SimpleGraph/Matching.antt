@@ -1,1311 +1,690 @@
--- Copyright (c) 2020 Alena Gusakov. All rights reserved.
+-- Copyright (c) 2022 Kyle Miller. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Alena Gusakov, Arthur Paulino, Kyle Miller, Pim Otte
+-- Authors: Kyle Miller, Vincent Beffara, Rida Hamadani, Nelson Spence
 -- Modified by Anthropic, 2026-12-13
 --
--- # Matchings
+-- # Graph metric
 --
--- A *matching* for a simple graph is a set of disjoint pairs of adjacent vertices, and the set of
--- all the vertices in a matching is called its *support* (and sometimes the vertices in the support
--- are said to be *saturated* by the matching). A *perfect matching* is a matching whose support
--- contains every vertex of the graph.
---
--- In this module, we represent a matching as a subgraph whose vertices are each incident to at most
--- one edge, and the edges of the subgraph represent the paired vertices.
+-- This module defines the `SimpleGraph.edist` function, which takes pairs of vertices to the length
+-- of the shortest walk between them, or `⊤` if they are disconnected. It also defines
+-- `SimpleGraph.dist` which is the `ℕ`-valued version of `SimpleGraph.edist`, and `SimpleGraph.ball`
+-- which is the open ball in the graph extended metric.
 --
 -- ## Main definitions
 --
--- * `SimpleGraph.Subgraph.IsMatching`: `SimpleGraph.Subgraph.IsMatching M` means that `M` is a
---   matching of its underlying graph.
+-- - `SimpleGraph.edist` is the graph extended metric.
+-- - `SimpleGraph.dist` is the graph metric.
+-- - `SimpleGraph.ball` is the open ball of a given radius around a vertex.
 --
--- * `SimpleGraph.Subgraph.IsPerfectMatching` defines when a subgraph `M` of a simple graph is a
---   perfect matching, denoted `SimpleGraph.Subgraph.IsPerfectMatching M`.
+-- ## Tags
 --
--- * `SimpleGraph.IsMatchingFree` means that a graph `G` has no perfect matchings.
---
--- * `SimpleGraph.IsCycles` means that a graph consists of cycles (including cycles of length 0,
---   also known as isolated vertices)
---
--- * `SimpleGraph.IsAlternating` means that edges in a graph `G` are alternatingly
---   included and not included in some other graph `G'`
+-- graph metric, distance, ball
 
+use mathlib.Algebra.CharZero.Defs.NeZero
 use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Group.Even use Even
-use mathlib.Algebra.Group.Even.Even
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.ExistsUnique use ExistsUniqueᵖ, ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
+from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
+use mathlib.Algebra.Order.SuccPred.Basic.Order
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Rel.SetRel
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Combinatorics.SimpleGraph.Basic use
-    SimpleGraph, SimpleGraph-Adj, SimpleGraph-coded, SimpleGraph-complete_atomic_boolean_algebra,
-    SimpleGraph-finite, SimpleGraph-fintype_edge_set, SimpleGraph-has_le, SimpleGraph-has_max,
-    SimpleGraph-partial_order, SimpleGraph-sdiff
-from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected use
-    SimpleGraph-ConnectedComponent-set_like-coe
-from mathlib.Combinatorics.SimpleGraph.Connectivity.Finite use SimpleGraph-decidable_mem_supp
-from mathlib.Combinatorics.SimpleGraph.Maps use ◌→g◌, ◌≃g◌
-from mathlib.Combinatorics.SimpleGraph.Subgraph use
-    SimpleGraph-Subgraph-coded, SimpleGraph-Subgraph-complete_lattice,
-    SimpleGraph-Subgraph-fintype_elem_neighbor_set, SimpleGraph-Subgraph-has_max,
-    SimpleGraph-Subgraph-has_top, SimpleGraph-Subgraph-partial_order, SimpleGraph-Subgraph-sup_set
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Function.Function
+from mathlib.Basic.IsEmpty.Basic use not-Nonempty_iff
+from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj
+from mathlib.Combinatorics.SimpleGraph.Walk.Basic use SimpleGraph-Walk-coded
+use mathlib.Core.Classical.Classical
 use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Data.List.Lemmas.List
-from mathlib.Data.Finset.Sym use Sym2-fintype
-use mathlib.Data.Set.Operations.InjOn
-from mathlib.Data.Sym.Sym2 use Sym2, Sym2-set_like, Sym2-set_like-coe, s⟨◌，◌⟩
-use mathlib.Data.Sym.Sym2.Sym2
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Pairwise.Pairwise
-use mathlib.Logic.Relation.Relation
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Data.ENat.Basic use ENat-well_founded_lt
+from mathlib.Data.ENat.Defs use ℕ∞
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
+from mathlib.Instances.Parts.Ring use
+    basics, complete_lattices, extended_naturals, graphs, linear_ordered_monoids, naturals,
+    semirings, sets
+use mathlib.Order.Basic.Le
 from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
-use mathlib.Order.BoundedOrder.Basic.OrderTop
-use mathlib.Order.Monotone.Basic.MonotoneOn
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Preorder.Finite.Finite
-use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Order.SymmDiff use symm_diff, symm_diff_comm, ◌∆◌
+from mathlib.Order.Bounds.Basic use i_inf_of_IsEmpty, s_inf-empty
+from mathlib.Order.Lattice.Nat use Nat-inf_set
+from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
 from mathlib.Prelude.Algebra use
-    Nat-add_comm_monoid, Nat-add_monoid_with_one, Nat-char_zero, Nat-has_add, Nat-has_le,
-    Nat-has_lt, Nat-mul_one_class, Nat-ne_zero_succ, Nat-non_assoc_semiring, mul-one, two-mul, ℕ↑
+    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_zero, is_bot_zero_class,
+    not-lt-zero, one-add-one-eq-two, pos_iff_ne-zero, zero-le, ℕ↑, #◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, El-reads, Quot-coded, Subtype, U-coded, ap, by_em,
-    code_of, dec, dec_iff, enc, enc_iff, fun_ext, in_all, in_all₆, in_and, in_eq, in_ex, in_left,
-    in_not, in_refl, in_right, in_true, nonempty_elim, obtain, obtain₂, of_false, or_elim, or_inl,
-    or_inr, out_and, out_eq, out_ex, out_not, out_or, propext, refl, subst, suc, suppose_not, sym,
-    witness₂, zero, ×_encodes, ×_mere, ×_reads, Π_coded, Π_encodes, Π_mere, Π_reads, Σ_coded, Ω,
-    Ω_coded, ℕ, →_encodes, ∀ᵖ, ∀₃ᵖ, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_map, ∥∥₁_mere, ∨_encodes, ≡_encodes,
-    ≡_mere, ≡_reads, ⊥_encodes, ⊥_mere, ⊥_reads, ¬ᵖ◌, ↥◌, ◌+◌, ◌>◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌,
-    ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, ap, by_em, dec, enc, eqv, fun_ext, in_eq, in_ex, in_refl, in_true, insert, obtain,
+    obtain₂, or_elim, or_inl, or_inr, out_eq, out_false, propext, refl, subst, suppose_not, sym,
+    via, witness₃, ℕ, ∃, ∃_congr, ∃ᵖ, ∃₃, ∅, ∥∥₁_congr, ∨_congr, ⊥ᵖ, 𝟘, 𝟙, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order, CoheytingAlgebra-to_generalized_coheyting_algebra,
-    CoheytingAlgebra-to_order_top, CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_boolean_algebra, CompleteBooleanAlgebra-to_complete_distrib_lattice,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteDistribLattice-to_coframe,
-    CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_lattice, DecidableEq, DecidableRel, Disjoint, Disjointᵖ,
-    Equiv-coded, Equiv-equiv_like-coe, Finite, Finite-of_fintype, Fintype,
-    HeytingAlgebra-to_order_bot, InjOn, Injective, Lattice-to_semilattice_sup, List-has_membership,
-    Nat-at_least_two_hadd, Nat-partial_order, Nat-preorder, Order-Coframe-to_coheyting_algebra,
-    Order-Frame-to_heyting_algebra, Pairwise, PartialOrder-to_preorder, Preorder-to_le,
-    Preorder-to_lt, RelHom-fun_like-coe, Set, Set-Elem-sort, Set-bounded_order, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-fintype_image, Set-has_insert, Set-has_inter,
-    Set-has_membership, Set-has_sdiff, Set-has_union, SetLike-has_membership, StrictMonoOn,
-    Subtype-finite, Subtype-fintype, Surjective, classical_eq, classical_pred, le-sup_right,
-    le_antisymm, le_refl, lt_of_le_of_ne, not_forall_not, sdiff-le-sdiff, set_of, sup_comm,
-    sup_of_le_left, ⊤, ⋃∈, ◌''◌, ◌⁻¹'◌, ♯◌, ⟮◌，◌⟯, ⨆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ,
-    ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.SetTheory.Cardinal.Defs use Cardinal-has_nat_cast
-use mathlib.SetTheory.Cardinal.Defs.Cardinal
+    ChainCompletePartialOrder-to_partial_order, CompleteSemilatticeInf-to_inf_set, DecidableEq,
+    OrderTop-to_top, SemilatticeInf-to_partial_order, Set, cs_inf-mem, eq-or-ne, i_inf,
+    i_inf-eq-top, ite-eq_left, ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false,
+    le-top, le_antisymm, lt-top_iff_ne-top, lt_of_le_of_ne, lt_of_lt_of_le, lt_self_iff_false,
+    not-le, or_comm, s_inf, s_inf-le, set_of, ⊤, ⊥ₒ, if◌then◌else◌, ◌⊆◌, ⨅◌, ｛◌｝ˢ
 from mathlib.Solve.Omega use nat_arith
-from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-use std.Logic.Or
-mod Classical where
-  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
-  pub from mathlib.Core.Classical.Classical use by_contradiction, prop_decidable
-  pub from mathlib.Core.Prelude.Classical use of_nonempty
-mod Disjoint where
-  pub from mathlib.Data.Set.Disjoint.Disjoint use ne_of_mem
-  pub from mathlib.Order.Disjoint.Disjoint use symm
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const, sum_congr
-  pub from mathlib.Data.Finset.Card.Finset use card-image_of_Injective
-mod Fintype where
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
-  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
-mod Maximal where
-  pub from mathlib.Order.Defs.Unbundled.Maximal use prop
-  pub from mathlib.Order.Minimal.Maximal use not_prop_of_gt
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+mod ENat where
+  pub from mathlib.Data.ENat.Basic.ENat use
+      nat_cast-add, nat_cast-le-nat_cast, nat_cast-ne-top, nat_cast-one, nat_cast-to_nat,
+      nat_cast-to_nat-le_self, one-ne-top, to_nat, to_nat-eq_iff
+  pub from mathlib.Data.ENat.Lattice.ENat use i_inf-eq-zero, i_inf-to_nat
+  pub from mathlib.Order.SuccPred.ENat.ENat use lt-add-one_iff, lt-two_iff
+  unfoldable pub from mathlib.Data.ENat.Defs.ENat use coded
 mod Nat where
-  pub from mathlib.Algebra.Group.Nat.Defs.Nat use nsmul-eq-mul
-  pub from mathlib.Algebra.Ring.Parity.Nat use not-Even_iff_Odd
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_of_le_of_ne
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-Injective, cast-eq-one, cast-eq-zero
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
+  pub from mathlib.Order.Lattice.Nat.Nat use
+      Nonempty-of_pos-s_inf, s_inf-eq-zero, s_inf-le, s_inf-mem
 
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, to_finite
-  pub from mathlib.Data.Fintype.Card.Set use to_finset-card
-  pub from mathlib.Data.Fintype.Sets.Set use to_finset, to_finset-image, to_finset_congr
-  pub from mathlib.Data.Set.Basic.Set use
-      mem-inter_iff, mem-or-mem_of_mem-union, mem-union, univ-inter
-  pub from mathlib.Data.Set.Card.Set use
-      cast-ncard, eq_of_subset_of_ncard-le, exists_ne_of_one-lt-ncard, fintype_card-eq-ncard, ncard,
-      ncard-eq-to_finset-card, ncard-eq-two
-  pub from mathlib.Data.Set.Card.Arithmetic.Set use exists_union-Disjoint-ncard-eq_of_Even
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Finite.Basic.Set use finite-union, fintype_image
-  pub from mathlib.Data.Set.Image.Set use image-id', image_congr
+  pub from mathlib.Data.Set.Basic.Set use not-Nonempty-empty, not_mem-empty
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, image, univ
+  pub from mathlib.Data.Set.Image.Set use
+      image-comp, image-univ, image-univ_of_Surjective, range-Nonempty_iff_Nonempty,
+      range-eq-empty_iff
   pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_union₂
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-of_pred-eq, mem-preimage
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, diff, image, univ
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use fintype
-    unfoldable pub from mathlib.Data.Set.Finite.Basic.Set.Finite use to_finset
+  pub from mathlib.Data.Set.Operations.Set use mem-range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use mono, of_mem
-    pub from mathlib.Data.Set.Card.Set.Nonempty use of_ncard-ne-zero
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty, iff_univ-Nonempty
     pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-
-  pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use «unfold»
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
 pub mod SimpleGraph where
   pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
-      Adj-symm, Adjᵖ, ext, has_max, irrefl, mem-neighbor_set, sdiff-Adj, sup-Adj, top-Adj
-  pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph use IsClique
+      Adj-comm, Adj-ne, Adj-symm, mem-common_neighbors, mem-neighbor_set, top-Adj
   pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph use
-      Adj-and-Reachable-delete-edges_iff_exists_IsCycle, Adj-reachable, ConnectedComponent,
-      Reachable, cast_elem
-  pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Finite.SimpleGraph use odd_components
-  pub from mathlib.Combinatorics.SimpleGraph.DegreeSum.SimpleGraph use
-      sum-degrees-eq_twice_card-edges
-  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use LocallyFinite, edge_finset
-  pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph use spanning_coe
-  pub from mathlib.Combinatorics.SimpleGraph.Operations.SimpleGraph use
-      edge, edge-Adj, sup-edge_of_Adj
-  pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk use
-      IsCycle as Walk-IsCycle, IsPath as Walk-IsPath
-  pub from mathlib.Combinatorics.SimpleGraph.Subgraph.SimpleGraph use
-      Subgraph, Subgraph-Adj, singleton_subgraph-le_iff, subgraph_of_adj, subgraph_of_adj-Adj,
-      subgraph_of_adj-verts
+      Adj-reachable, Connected, Reachable, connected_component_mk, not-Reachable_iff_IsEmpty-Walk
+  pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk use IsPath as Walk-IsPath
   pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph use Adj-to_walk, Walk
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use neighbor_set
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
+      common_neighbors, neighbor_set
   unfoldable pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph use
-      Reachableᵖ
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.DeleteEdges.SimpleGraph use delete_edges
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Subgraph.SimpleGraph use to_subgraph
+      Preconnectedᵖ, Reachableᵖ
+
+  pub mod Connected where
+    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Connected use
+        preconnected
 
   pub mod ConnectedComponent where
     pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.ConnectedComponent use
-        Adj-spanning_coe-to_simple_graph, eq, mem-coe-supp_of_Adj, mem-supp_iff, supp,
-        to_simple_graph
+        eq, mem-supp_iff, supp
 
   pub mod Hom where
     pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Hom use of_le
 
-  pub mod Iso where
-    pub from mathlib.Combinatorics.SimpleGraph.Maps.SimpleGraph.Iso use
-        symm, symm_to_hom-comp-to_hom, to_hom
-
   pub mod Reachable where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Reachable use symm
-
-  pub mod Subgraph where
-    pub from mathlib.Combinatorics.SimpleGraph.Subgraph.SimpleGraph.Subgraph use
-        Adj-Adj-sub, Adj-comm, Adj-fst-mem, Adj-iff_of_neighbor_set-equiv, Adj-snd-mem, Adj-sub,
-        Adj-symm, IsSpanning, «coe», coe-degree, coe_subgraph, coe_subgraph-Adj,
-        decidable_rel_elem_verts_adj_coe, degree, degree-eq-one_iff_ExistsUnique-Adj, delete_verts,
-        edge-vert, edge_set-Monotone, ext, fintype_elem_neighbor_set, i_sup-Adj, map-comp, map-id,
-        map-verts, mem-neighbor_set, mem-support, mem-verts_of_mem-edge, neighbor_set-subset,
-        spanning_coe-Adj, spanning_coe-le_of_le, spanning_coe-subgraph_of_adj, sup-Adj,
-        support-subset-verts, symm, top-Adj, verts-coe_subgraph, verts-i_sup
-    unfoldable pub from mathlib.Combinatorics.SimpleGraph.Subgraph.SimpleGraph.Subgraph use
-        IsSpanningᵖ, edge_set, induce, map, neighbor_set, spanning_coe, support
-
-    pub mod Connected where
-      pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Subgraph.SimpleGraph.Subgraph.Connected use
-          exists_verts-eq-connected_component_supp
-
-    pub mod IsSpanning where
-      pub from mathlib.Combinatorics.SimpleGraph.Subgraph.SimpleGraph.Subgraph.IsSpanning use
-          card-verts, fold, «unfold», verts-eq-univ
+    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Reachable use
+        bot, «elim», symm, trans
 
   pub mod Walk where
-    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Subgraph.SimpleGraph.Walk use
-        Adj-to_subgraph-map_le, Finite-neighbor_set-to_subgraph, mem-verts-to_subgraph,
-        to_subgraph-Adj-snd, to_subgraph-Connected, to_subgraph-rotate, verts-to_subgraph
+    pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Connected.SimpleGraph.Walk use reachable
     pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk use
-        cons-IsCycle_iff, cons-IsPath_iff, is_path-map_le
+        bypass, bypass-IsPath, length-le-bypass-length_iff
     pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk use
-        cons-at, edges, not-Nil_of_ne, support
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Decomp.SimpleGraph.Walk use
-        mem-support_iff_exists_get_vert, rotate
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Maps.SimpleGraph.Walk use edges-map, map_le
+        Adj-of_length-eq-one, Nil, exists_Nil_iff, exists_length-eq-one_iff, length-eq-zero_iff
+    pub from mathlib.Combinatorics.SimpleGraph.Walk.Maps.SimpleGraph.Walk use length-map, map
     pub from mathlib.Combinatorics.SimpleGraph.Walk.Operations.SimpleGraph.Walk use
-        append, fst-mem-support_of_mem-edges
+        append, get_vert-tail, length-append, length-reverse, length-tail, reverse,
+        reverse-Surjective, tail
+    pub from mathlib.Combinatorics.SimpleGraph.Walk.Subwalks.SimpleGraph.Walk use IsSubwalk
     pub from mathlib.Combinatorics.SimpleGraph.Walk.Traversal.SimpleGraph.Walk use
-        get_vert, get_vert-length, get_vert-zero, snd
-    unfoldable pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Subgraph.SimpleGraph.Walk use
-        to_subgraph
+        Adj-get_vert-succ, Adj-snd, get_vert, get_vert-length, get_vert-zero
     unfoldable pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk use length
-    unfoldable pub from mathlib.Combinatorics.SimpleGraph.Walk.MapsCasts.SimpleGraph.Walk use
-        map_le-cast
 
-    pub mod IsCycle where
-      pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Subgraph.SimpleGraph.Walk.IsCycle use
-          ncard-neighbor_set-to_subgraph-eq-two
-      pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsCycle use rotate
+    pub mod IsSubwalk where
+      pub from mathlib.Combinatorics.SimpleGraph.Walk.Subwalks.SimpleGraph.Walk.IsSubwalk use
+          «unfold»
 
-    pub mod IsPath where
-      pub from mathlib.Combinatorics.SimpleGraph.Connectivity.Subgraph.SimpleGraph.Walk.IsPath use
-          ncard-neighbor_set-to_subgraph_internal_eq-two, snd_of_to_subgraph-Adj
-      pub from mathlib.Combinatorics.SimpleGraph.Paths.SimpleGraph.Walk.IsPath use length-lt, of_Adj
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Fintype.EquivFin.Subtype use finite
-  pub from mathlib.Data.Subtype.Subtype use coe_eta, coe_prop, mk-eq-mk, val-Injective
+-- ## Metric
 
 pub mod SimpleGraph where
-  pub mod Subgraph where
-    mod _ {ℓ} {V : Type ℓ} {G : SimpleGraph V} (M : Subgraph G) where
-      unfoldable pub IsMatchingᵖ : Ω
-      IsMatchingᵖ = code_of ((v : V) → v ∈ M.verts → ∃! λ (w : V). M.Adj v w)
+  -- The extended distance between two vertices is the length of the shortest walk between them.
+  -- It is `⊤` if no such walk exists.
+  unfoldable pub edist {ℓ} : {V : Type ℓ} (G : SimpleGraph V) (u v : V) → ℕ∞
+  edist G u v = ⨅ λ (w : Walk G u v). ℕ↑ (Walk.length w)
 
-      -- The subgraph `M` of `G` is a matching if every vertex of `M` is incident to exactly one
-      -- edge in `M`. We say that the vertices in `SimpleGraph.Subgraph.support M` are *matched* or
-      -- *saturated*.
-      abbrev pub IsMatching : Type 0
-      IsMatching = El IsMatchingᵖ
+  pub edist-eq-s_inf {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V}
+      → edist G u v ≡ s_inf (Set.range λ (w : Walk G u v). ℕ↑ (Walk.length w))
+  unfolding edist i_inf
+  edist-eq-s_inf = refl
 
-    pub mod IsMatching where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {M : Subgraph G} where
-        pub «unfold» : (h : IsMatching M) (v : V) → v ∈ M.verts → ∃! λ (w : V). M.Adj v w
-        unfolding IsMatchingᵖ
-        «unfold» h = dec h
+  pub mod Reachable where
+    pub exists_Walk-length-eq-edist {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} (hr : Reachable G u v)
+        → ∃ λ (p : Walk G u v). ℕ↑ (Walk.length p) ≡ edist G u v
+    unfolding Set Set.Unwrapᵖ Set.range edist Reachableᵖ i_inf ◌∈ᵖ◌
+    exists_Walk-length-eq-edist hr = dec (cs_inf-mem (Set.range-Nonempty_iff_Nonempty.1 hr))
 
-        -- Given a vertex, returns the unique edge of the matching it is incident to.
-        unfoldable pub to_edge : (h : IsMatching M) (v : ↥ M.verts) → ↥ (edge_set M)
-        unfolding ExistsUniqueᵖ
-        to_edge h v = (s⟨ v.0 ， Exists.choose (SimpleGraph.Subgraph.IsMatching.unfold h v.0 v.1) ⟩,
-            unfold DFunLike.coe Function.uncurry Set edge_set Sym2.from_rel Sym2.lift ◌∈ᵖ◌ in
-              Exists.choose_spec (SimpleGraph.Subgraph.IsMatching.unfold h v.0 v.1) ⬝₀)
+  pub mod Connected where
+    pub exists_Walk-length-eq-edist {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} (hconn : Connected G) (u v : V)
+        → ∃ λ (p : Walk G u v). ℕ↑ (Walk.length p) ≡ edist G u v
+    unfolding Preconnectedᵖ
+    exists_Walk-length-eq-edist hconn u v =
+        Reachable.exists_Walk-length-eq-edist (preconnected hconn ⬝ u ⬝ v)
 
-        pub to_edge-eq_of_Adj : {v w : V} (h : IsMatching M) (hvw : Subgraph-Adj M v w)
-            → to_edge h (v, Adj-fst-mem {H = M} hvw) ≡ (s⟨ v ， w ⟩,
-                unfold DFunLike.coe Function.uncurry Set edge_set Sym2.from_rel Sym2.lift ◌∈ᵖ◌ in
-                  hvw)
-        unfolding ExistsUniqueᵖ to_edge ◌∈ᵖ◌
-        to_edge-eq_of_Adj {v} {w} h hvw =
-            let hm : v ∈ M.verts = Adj-fst-mem {H = M} hvw in
-            Subtype.mk-eq-mk.1 (
-              ap (Sym2.mk v) (
-                sym (out_eq (
-                  (Exists.choose_spec (SimpleGraph.Subgraph.IsMatching.unfold h v hm) ⬝₁)
-                  ⬝ w
-                  ⬝ hvw))))
-
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {M : Subgraph G} where
-        pub to_edge-surjective : (h : IsMatching M) → Surjective (to_edge h)
-        unfolding DFunLike.coe Function.uncurry Set edge_set Sym2.from_rel Sym2.lift ◌∈ᵖ◌
-        to_edge-surjective h = Surjective.fold λ (q, he). dec (
-            Quot.ind {β = λ q. ∀ᵖ λ he. ∃ᵖ λ a. to_edge h a ≡ᵖ (q, he)}
-              (λ (x, y).
-                in_all λ he. in_ex (x, M.edge_vert' x y he) (in_eq (to_edge-eq_of_Adj h (dec he))))
-              q
-            ⬝ he)
-
-        pub to_edge-eq-to_edge_of_Adj : {v w : V} (h : IsMatching M) (ha : Subgraph-Adj M v w)
-            → to_edge h (v, Adj-fst-mem {H = M} ha) ≡ to_edge h (w, Adj-snd-mem {H = M} ha)
-        to_edge-eq-to_edge_of_Adj {v} {w} h ha =
-            let hs : El (M.Adj w v) = Adj-symm {G' = M} ha in
-            let e2 : to_edge h (w, Adj-snd-mem {H = M} ha) ≡ _ = to_edge-eq_of_Adj h hs in
-            rw (to_edge-eq_of_Adj h ha, e2) (Subtype.mk-eq-mk.1 Sym2.eq-swap)
-
-        pub mem-coe-to_edge :
-            (h : IsMatching M) {v : V} (hv : v ∈ M.verts) → v ∈ (to_edge h (v, hv)).0
-        unfolding ExistsUniqueᵖ Set SetLike.coe to_edge ◌∈ᵖ◌
-        mem-coe-to_edge h {v} hv =
-            dec (Sym2.Mem.fold (∣ (Exists.choose («unfold» h v hv), refl) ∣₁))
-
-        pub fold : (h : (v : V) → v ∈ M.verts → ∃! λ (w : V). M.Adj v w) → IsMatching M
-        unfolding IsMatchingᵖ
-        fold h = enc h
-
-        pub to_edge-preimage-singleton : {u v : V} (h : IsMatching M) (huv : Subgraph-Adj M u v)
-            → to_edge h
-                ⁻¹' ｛ (s⟨ u ， v ⟩,
-                    unfold DFunLike.coe Function.uncurry Set edge_set Sym2.from_rel Sym2.lift
-                        ◌∈ᵖ◌ in
-                      huv) ｝ˢ
-              ≡ ｛ (u, Adj-fst-mem {H = M} huv) ， (v, Adj-snd-mem {H = M} huv) ｝ˢ
-        unfolding DFunLike.coe Function.uncurry Set edge_set Sym2.from_rel Sym2.lift ◌∈ᵖ◌
-        to_edge-preimage-singleton {u} {v} h huv = Set.ext λ w.
-            (λ hw. Set.mem-insert_iff.1 (
-                Or.imp Subtype.ext (λ e. Set.mem-singleton_iff.1 (Subtype.ext e))
-                  (Sym2.mem_iff.0 (
-                    subst (λ (z : ↥ (edge_set M)). w.0 ∈ z.0)
-                      (Set.mem-singleton_iff.0
-                        ((Set.mem-preimage {f = to_edge h} {s = ｛ (s⟨ u ， v ⟩, huv) ｝ˢ}).0 hw))
-                      (mem-coe-to_edge h w.1)))),
-              λ hw.
-                or_elim (Set.mem-insert_iff.0 hw)
-                  (λ e.
-                    (Set.mem-preimage {f = to_edge h} {s = ｛ (s⟨ u ， v ⟩, huv) ｝ˢ}).1
-                      (Set.mem-singleton_iff.1 (ap (to_edge h) e ∙ to_edge-eq_of_Adj h huv)))
-                  λ e. (Set.mem-preimage {f = to_edge h} {s = ｛ (s⟨ u ， v ⟩, huv) ｝ˢ}).1 (
-                    Set.mem-singleton_iff.1 (
-                      ap (to_edge h) (Set.mem-singleton_iff.0 e)
-                      ∙ to_edge-eq_of_Adj h (Adj-symm {G' = M} huv)
-                      ∙ Subtype.ext Sym2.eq-swap)))
-
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-        pub map-of_le : {G G' : SimpleGraph V} {M : Subgraph G} (h : IsMatching M) (hGG' : G ≤ G')
-            → IsMatching (SimpleGraph.Subgraph.map {G' = G'} (Hom.of_le hGG') M)
-        unfolding DFunLike.coe SimpleGraph.Subgraph.map
-        map-of_le h hGG' = fold λ _ hv. obtain ((Set.mem-image _ _ _).0 hv) λ w (a, b).
-            obtain (ExistsUnique.unfold («unfold» h w a))
-              λ w c. ExistsUnique.fold (∣ (w, simp Relation.map-id-id (rw (← b) c)) ∣₁)
-
-        mod _ {G : SimpleGraph V} {M : Subgraph G} where
-          pub eq_of_Adj_left :
-              {u v w : V} (hM : IsMatching M) (huv : Subgraph-Adj M u v) (huw : Subgraph-Adj M u w)
-              → v ≡ w
-          eq_of_Adj_left {u} {v} hM huv huw =
-              ExistsUnique.unique («unfold» hM u (M.edge_vert' u v huv)) huv huw
-
-          pub eq_of_Adj_right :
-              {u v w : V} (hM : IsMatching M) (huw : Subgraph-Adj M u w) (hvw : Subgraph-Adj M v w)
-              → u ≡ v
-          eq_of_Adj_right hM huw hvw =
-              eq_of_Adj_left hM (Adj-symm {G' = M} huw) (Adj-symm {G' = M} hvw)
-
-          pub not-Adj_left_of_ne :
-              {u v w : V} (hM : IsMatching M) (hvw : v ≢ w) (huv : Subgraph-Adj M u v)
-              → ¬ Subgraph-Adj M u w
-          not-Adj_left_of_ne hM hvw huv huw = hvw (eq_of_Adj_left hM huv huw)
-
-          pub not-Adj_right_of_ne :
-              {u v w : V} (hM : IsMatching M) (huv : u ≢ v) (huw : Subgraph-Adj M u w)
-              → ¬ Subgraph-Adj M v w
-          not-Adj_right_of_ne hM huv huw hvw = huv (eq_of_Adj_right hM huw hvw)
-
-          pub sup :
-              {M' : Subgraph G} (hM : IsMatching M) (hM' : IsMatching M')
-              (hd : Disjoint (support M) (support M'))
-              → IsMatching (M ⊔ M')
-          sup {M'} hM hM' hd = fold λ v hv.
-              let aux : (N N' : Subgraph G)
-                  → IsMatching N
-                  → Disjoint (support N) (support N')
-                  → v ∈ N.verts
-                  → ∃! λ (w : V). (N ⊔ N').Adj v w =
-                λ N N' hN hd hmN. obtain (ExistsUnique.unfold («unfold» hN v hmN)) λ w hw.
-                  ExistsUnique.intro w (in_left hw.0) λ y hy. or_elim (out_or hy) (hw.1 y) λ k.
-                    absurd (
-                      Set.Disjoint.left.0 hd v ((mem-support N).1 (∣ (w, dec hw.0) ∣₁))
-                        ((mem-support N').1 (∣ (y, dec k) ∣₁))) in
-              or_elim (Set.mem-or-mem_of_mem-union hv) (aux M M' hM hd)
-                λ k. subst (λ x. ∃! (x.Adj v)) (sup_comm M' M) (aux M' M hM' (Disjoint.symm hd) k)
-
-        pub i_sup {κ} :
-            {ι : Type κ} ⦃cι : Coded ι⦄ {G : SimpleGraph V} {f : ι → Subgraph G}
-            (hM : (i : ι) → IsMatching (f i))
-            (hd : Pairwise λ (i j : ι). Disjointᵖ (support (f i)) (support (f j)))
-            → IsMatching (⨆ f)
-        i_sup {f} hM hd = fold λ v' hv.
-            obtain (Set.mem-i_union.0 (rw (← verts-i_sup {f = f}) hv)) λ i hi.
-              obtain (ExistsUnique.unfold («unfold» (hM i) v' hi)) λ w hw.
-                ExistsUnique.intro w (i_sup-Adj.1 (∣ (i, dec hw.0) ∣₁)) λ y hy.
-                  obtain ((i_sup-Adj {f = f}).0 (dec hy)) λ i' hi'.
-                    by_em (i ≡ i') (λ e. hw.1 y (rw e hi'))
-                      λ n. absurd (
-                        Set.Disjoint.left.0 (Pairwise.unfold hd i i' n) v'
-                          ((mem-support (f i)).1 (∣ (w, dec hw.0) ∣₁))
-                          ((mem-support (f i')).1 (∣ (y, hi') ∣₁)))
-
-        pub subgraph_of_adj : {G : SimpleGraph V} {v w : V} (h : SimpleGraph-Adj G v w)
-            → IsMatching (SimpleGraph.subgraph_of_adj G h)
-        subgraph_of_adj {G} {v} {w} h = fold λ x hx.
-            or_elim (simp Set.mem-insert_iff at (rw (subgraph_of_adj-verts _ h) at hx))
-              (λ e. rw e (
-                ExistsUnique.intro w (rw (subgraph_of_adj-Adj _ h) in_refl) λ y a. out_eq (
-                  or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 (out_eq (rw (subgraph_of_adj-Adj _ h) at a))))
-                    (λ q. in_eq (sym (ap (λ p. p.1) q)))
-                    λ q. absurd (irrefl G (rw (ap (λ p. p.1) q) at h)))))
-              λ e. rw (Set.mem-singleton_iff.0 e) (
-                ExistsUnique.intro v
-                  (rw (subgraph_of_adj-Adj _ h) (in_eq (Sym2.eq.1 (Sym2.Rel.iff'.1 (or_inr refl)))))
-                  λ y a. out_eq (
-                    or_elim
-                      (Sym2.Rel.iff'.0 (Sym2.eq.0 (out_eq (rw (subgraph_of_adj-Adj _ h) at a))))
-                      (λ q. absurd (irrefl G (rw (ap (λ p. p.0) q) at h)))
-                      λ q. in_eq (sym (ap (λ p. p.0) q))))
-
-        pub coe_subgraph :
-            {G : SimpleGraph V} {G' : Subgraph G} {M : Subgraph (SimpleGraph.Subgraph.coe G')}
-            (hM : IsMatching M)
-            → IsMatching (SimpleGraph.Subgraph.coe_subgraph M)
-        coe_subgraph {M} hM = fold λ v hv.
-            obtain ((Set.mem-image (λ a. a.0) M.verts v).0 (rw (verts-coe_subgraph M) at hv))
-              λ x hx. rw (← hx.1) (
-                obtain (ExistsUnique.unfold («unfold» hM x hx.0)) λ w hw. ExistsUnique.fold (
-                  ∣ (w.0, ((coe_subgraph-Adj M x.0 w.0).1 (witness₂ x.1 w.1 (dec hw.0)),
-                    λ y hy.
-                      obtain₂ ((coe_subgraph-Adj M x.0 y).0 (dec hy))
-                        λ _ h e. ap (λ a. a.0) (hw.1 (y, h) e))) ∣₁))
-
-        pub exists_of_Disjoint_sets_of_equiv :
-            {G : SimpleGraph V} {s t : Set V} (h : Disjoint s t) (f : ↥ s ≃ ↥ t)
-            (hadj : (v : ↥ s) → SimpleGraph-Adj G v.0 (⟦ f ⟧ v).0)
-            → ∃ λ (M : Subgraph G). M.verts ≡ s ∪ t × IsMatching M
-        exists_of_Disjoint_sets_of_equiv {G} {s} {t} h f hadj =
-            let M : Subgraph G = record {
-              verts = s ∪ t;
-              Adj = λ m n. ∃ᵖ λ (z : ↥ s).
-                  ((z.0 ≡ᵖ m) ∧ᵖ ((⟦ f ⟧ z).0 ≡ᵖ n)) ∨ᵖ ((z.0 ≡ᵖ n) ∧ᵖ ((⟦ f ⟧ z).0 ≡ᵖ m));
-              adj_sub' = λ m n e. obtain (out_ex e) λ z o.
-                  or_elim (out_or o) (λ c. rw (← out_eq (c ⬝₀), ← out_eq (c ⬝₁)) (hadj z))
-                    λ c.
-                      SimpleGraph.Adj-symm {G = G} (rw (← out_eq (c ⬝₀), ← out_eq (c ⬝₁)) (hadj z));
-              edge_vert' = λ m n e. (Set.mem-union m s t).1 (
-                  obtain (out_ex e) λ z o.
-                    or_elim (out_or o) (λ c. or_inl (rw (out_eq (c ⬝₀)) at (Subtype.coe_prop z)))
-                      λ c. or_inr (rw (out_eq (c ⬝₁)) at (Subtype.coe_prop (⟦ f ⟧ z))));
-              symm' = record {
-                symm' =
-                    λ m n e. obtain (out_ex e) λ z o. in_ex z (or_elim (out_or o) in_right in_left);
-              };
-            } in
-            ∣ (M, (refl,
-              fold λ m hm.
-                or_elim ((Set.mem-union m s t).0 hm)
-                  (λ hl.
-                    ExistsUnique.intro (⟦ f ⟧ (m, hl)).0
-                      (in_ex (m, hl) (in_left (in_and in_refl in_refl)))
-                      λ y e. out_eq (
-                        obtain (out_ex e) λ z o.
-                          or_elim (out_or o)
-                            (λ c. in_eq (
-                              subst (λ r. (hq : El (r ∈ᵖ s)) → y ≡ (⟦ f ⟧ (r, hq)).0)
-                                (out_eq (c ⬝₀))
-                                (λ hq. rw (Subtype.coe_eta z hq) (sym (out_eq (c ⬝₁)))) hl))
-                            λ c. absurd (
-                              Disjoint.ne_of_mem h hl (Subtype.coe_prop (⟦ f ⟧ z))
-                                (sym (out_eq (c ⬝₁))))))
-                  λ hr.
-                    let x : ↥ s = ⟦ Equiv.symm f ⟧ (m, hr) in
-                    ExistsUnique.intro x.0
-                      (in_ex x (
-                        in_right (
-                          in_and in_refl
-                            (in_eq (ap (λ (a : ↥ t). a.0) (Equiv.apply_symm_apply f (m, hr)))))))
-                      λ y e. out_eq (
-                        obtain (out_ex e) λ z o.
-                          or_elim (out_or o)
-                            (λ c.
-                              absurd (Disjoint.ne_of_mem h (Subtype.coe_prop z) hr (out_eq (c ⬝₀))))
-                            λ c. in_eq (
-                              sym (out_eq (c ⬝₀))
-                              ∙ ap (λ (a : ↥ s). a.0)
-                                  (sym (Equiv.symm_apply_apply f z)
-                                    ∙ ap (λ (b : ↥ t). ⟦ Equiv.symm f ⟧ b)
-                                        (subst (λ r. (hq : El (r ∈ᵖ t)) → ⟦ f ⟧ z ≡ (r, hq))
-                                          (out_eq (c ⬝₁)) (λ hq. sym (Subtype.coe_eta (⟦ f ⟧ z) hq))
-                                          hr)))))) ∣₁
-
-        pub map {κ} :
-            {W : Type κ} ⦃cW : Coded W⦄ {G : SimpleGraph V} {G' : SimpleGraph W} {M : Subgraph G}
-            (f : G →g G') (hf : Injective ⟦ f ⟧) (hM : IsMatching M)
-            → IsMatching (SimpleGraph.Subgraph.map {G' = G'} f M)
-        unfolding Set Set.image SimpleGraph.Subgraph.map ◌∈ᵖ◌
-        map {M} f hf hM = fold λ t a.
-            obtain {P = λ v'. v' ∈ M.verts × ⟦ f ⟧ v' ≡ t} (dec a) λ v' (hv, e). rw (← e) (
-              obtain (ExistsUnique.unfold («unfold» hM v' hv)) λ u' hu.
-                ExistsUnique.intro (⟦ f ⟧ u')
-                  (Relation.Map.fold (witness₂ v' u' (hu.0, (refl, refl))))
-                  λ _ b. obtain₂ (Relation.Map.unfold b) λ x y (hx, (hy, e')).
-                    rw (← e') (rw (hu.1 y (rw (← Injective.unfold hf v' x (sym hy)) at hx))))
-
-    pub Iso-IsMatching-map {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {W : Type κ} ⦃cW : Coded W⦄ {G : SimpleGraph V}
-        {G' : SimpleGraph W} {M : Subgraph G} (f : G ≃g G')
-        → IsMatching (map {G' = G'} (Iso.to_hom {G = G} {G' = G'} f) M) ↔ IsMatching M
-    unfolding DFunLike.coe
-    Iso-IsMatching-map {G} {G'} f =
-        (λ h.
-            rw (← map-comp, Iso.symm_to_hom-comp-to_hom, map-id) at
-              (IsMatching.map {G' = G} (Iso.to_hom {G = G'} {G' = G} (Iso.symm {G = G} {G' = G'} f))
-                (RelIso.injective (Iso.symm {G = G} {G' = G'} f)) h),
-          IsMatching.map (Iso.to_hom {G = G} {G' = G'} f) (RelIso.injective f))
-
-    pub mod IsMatching where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-        pub verts-eq-bi_union-edge_set :
-            {M : Subgraph G} (h : IsMatching M) → M.verts ≡ ⋃∈ (edge_set M) (⟦◌⟧ {F = Sym2 V})
-        unfolding DFunLike.coe Function.uncurry Set edge_set Sym2.from_rel Sym2.lift ◌∈ᵖ◌
-        verts-eq-bi_union-edge_set {M} h = Set.ext λ v.
-            Iff.trans
-              (λ hv.
-                  obtain (ExistsUnique.unfold («unfold» h v hv))
-                    λ u' (he, _). witness₂ s⟨ v ， u' ⟩ he (dec (Sym2.mem-mk_left v u')),
-                λ x. obtain₂ x λ e he hv. mem-verts_of_mem-edge {G' = M} {e = e} (dec he) (dec hv))
-              (Iff.symm Set.mem-i_union₂)
-
-        pub InjOn-edge_set : InjOn (edge_set {G = G}) (set_of IsMatchingᵖ)
-        unfolding Set edge_set ◌∈ᵖ◌
-        InjOn-edge_set = InjOn.fold λ M₁ h₁ M₂ h₂ h.
-            ext (rw (verts-eq-bi_union-edge_set h₁, verts-eq-bi_union-edge_set h₂, h))
-              ((Sym2.from_rel-eq-from_rel_iff_eq (symm M₁) (symm M₂)).0 h)
-
-        pub StrictMonoOn-edge_set : StrictMonoOn (edge_set {G = G}) (set_of IsMatchingᵖ)
-        StrictMonoOn-edge_set =
-            MonotoneOn.StrictMonoOn-of_InjOn (Monotone.monotone_on edge_set-Monotone _)
-              InjOn-edge_set
-
-    mod _ {ℓ} {V : Type ℓ} {G : SimpleGraph V} (M : Subgraph G) where
-      unfoldable pub IsPerfectMatchingᵖ : Ω
-      IsPerfectMatchingᵖ = code_of (IsMatching M × IsSpanning M)
-
-      -- The subgraph `M` of `G` is a perfect matching on `G` if it's a matching and every vertex
-      -- `G` is matched.
-      abbrev pub IsPerfectMatching : Type 0
-      IsPerfectMatching = El IsPerfectMatchingᵖ
-
-    pub mod IsPerfectMatching where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {M : Subgraph G} where
-        pub fold : (h : IsMatching M × IsSpanning M) → IsPerfectMatching M
-        unfolding IsPerfectMatchingᵖ
-        fold h = enc h
-
-        pub «unfold» : (h : IsPerfectMatching M) → IsMatching M × IsSpanning M
-        unfolding IsPerfectMatchingᵖ
-        «unfold» h = out_and h
-
-    pub mod IsMatching where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {M : Subgraph G} where
-        pub support-eq-verts : (h : IsMatching M) → support M ≡ M.verts
-        unfolding Set.Unwrapᵖ SetRel.dom support ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-        support-eq-verts h = le_antisymm (support-subset-verts M) (
-            dec (
-              Set.Subset.fold
-                λ v hv. obtain (ExistsUnique.unfold («unfold» h v hv)) λ w hw. in_ex w hw.0))
-
-        pub iff_forall_degree : ⦃ftM : (v : V) → Fintype (↥ (neighbor_set M v))⦄
-            → IsMatching M ↔ ((v : V) → v ∈ M.verts → degree M v ≡ 1)
-        iff_forall_degree = (λ h v hv. degree-eq-one_iff_ExistsUnique-Adj.1 («unfold» h v hv),
-            λ f. fold λ v hv. degree-eq-one_iff_ExistsUnique-Adj.0 (f v hv))
-
-        pub Even-card :
-            ⦃ftM : Fintype (↥ M.verts)⦄ (h : IsMatching M) → Even (♯ (Set.to_finset M.verts))
-        unfolding Fintype.card
-        Even-card h =
-            let instance dM : DecidableRel M.Adj = λ a b. Classical.prop_decidable (M.Adj a b) in
-            let instance dC : DecidableRel (SimpleGraph.Subgraph.coe M).Adj =
-              decidable_rel_elem_verts_adj_coe G M in
-            let instance ftN : (v : V) → Fintype (↥ neighbor_set M v) =
-              λ v. fintype_elem_neighbor_set M v ⦃dVG' = λ x. Classical.prop_decidable _⦄ in
-            let hd = (iff_forall_degree ⦃ftM = ftN⦄).0 h in
-            let s = sum-degrees-eq_twice_card-edges (SimpleGraph.Subgraph.coe M) in
-            Even.fold (
-              ∣ (♯ edge_finset (SimpleGraph.Subgraph.coe M),
-                Set.to_finset-card M.verts
-                  ∙ sym (Finset.sum-const 1 ∙ Nat.nsmul-eq-mul _ 1 ∙ mul-one _)
-                  ∙ Finset.sum_congr refl (λ x _.
-                    sym
-                      (coe-degree M x ⦃ftG'v = _⦄ ⦃ftG'v' = ftN x.0⦄ ∙ hd x.0 (Subtype.coe_prop x)))
-                  ∙ s
-                  ∙ two-mul _) ∣₁)
-
-    pub mod IsPerfectMatching where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {M : Subgraph G} where
-        pub iff : IsPerfectMatching M ↔ ((v : V) → ∃! λ (w : V). M.Adj v w)
-        unfolding IsPerfectMatchingᵖ IsSpanningᵖ
-        iff = (λ a. let (hm, hs) = out_and a in λ v. IsMatching.unfold hm v (hs ⬝ v),
-            λ hm.
-              in_and (IsMatching.fold λ v _. hm v)
-                (in_all λ v. obtain (ExistsUnique.unfold (hm v)) λ w (hw, _). M.edge_vert' v w hw))
-
-        pub iff_forall_degree : ⦃ftM : (v : V) → Fintype (↥ (neighbor_set M v))⦄
-            → IsPerfectMatching M ↔ ((v : V) → degree M v ≡ 1)
-        iff_forall_degree = Iff.trans iff (λ f v. degree-eq-one_iff_ExistsUnique-Adj.1 (f v),
-            λ g v. degree-eq-one_iff_ExistsUnique-Adj.0 (g v))
-
-      pub Even-card {ℓ} :
-          {V : Type ℓ} ⦃cV : Coded V⦄ ⦃ftV : Fintype V⦄ {G : SimpleGraph V} {M : Subgraph G}
-          (h : IsPerfectMatching M)
-          → Even (Fintype.card V)
-      unfolding IsPerfectMatchingᵖ
-      Even-card {V} {M} h =
-          let m = Membership.memᵖ {α = V} M.verts in
-          let instance i = classical_pred {p = m} in
-          rw (IsSpanning.card-verts (h ⬝₁)) at (IsMatching.Even-card (h ⬝₀))
-
-    pub mod IsMatching where
-      pub induce-ConnectedComponent {ℓ} :
-          {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {M : Subgraph G} (h : IsMatching M)
-          (c : ConnectedComponent G)
-          → IsMatching (induce M (M.verts ∩ ConnectedComponent.supp c))
-      unfolding induce
-      induce-ConnectedComponent {M} h c = fold λ v hv.
-          obtain
-            (ExistsUnique.unfold
-              («unfold» h v ((Set.mem-inter_iff v M.verts (ConnectedComponent.supp c)).0 hv).0))
-            λ w hw.
-              let a : Subgraph-Adj M w v = Adj-symm {G' = M} hw.0 in
-              ExistsUnique.intro w
-                (in_and hv (
-                  in_and
-                    ((Set.mem-inter_iff w M.verts (ConnectedComponent.supp c)).1 (edge-vert M a,
-                      (ConnectedComponent.mem-supp_iff c w).1 (
-                        ConnectedComponent.eq.1 (Adj-reachable (Adj-sub M a))
-                        ∙ (ConnectedComponent.mem-supp_iff c v).0
-                            ((Set.mem-inter_iff v M.verts (ConnectedComponent.supp c)).0 hv).1)))
-                    hw.0))
-                λ y hy. hw.1 y (hy ⬝₁ ⬝₁)
-
-    pub mod IsPerfectMatching where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-        pub induce-ConnectedComponent-IsMatching :
-            {M : Subgraph G} (h : IsPerfectMatching M) (c : ConnectedComponent G)
-            → IsMatching (induce M (ConnectedComponent.supp c))
-        induce-ConnectedComponent-IsMatching h c =
-            rw (Set.univ-inter (ConnectedComponent.supp c)) at (
-              rw (IsSpanning.verts-eq-univ («unfold» h).1) at
-                (IsMatching.induce-ConnectedComponent («unfold» h).0 c))
-
-        pub to_subgraph_iff : {G' : SimpleGraph V} {M : Subgraph G} (h : spanning_coe M ≤ G')
-            → IsPerfectMatching (to_subgraph (spanning_coe M) h) ↔ IsPerfectMatching M
-        unfolding spanning_coe to_subgraph
-        to_subgraph_iff h = Iff.trans iff (Iff.symm iff)
-
-  pub mod IsClique where
-    pub Even-iff_exists_IsMatching {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u : Set V} (hc : IsClique G u)
-        (hu : Set.Finite u)
-        → Even (Set.ncard u) ↔ ∃ λ (M : Subgraph G). M.verts ≡ u × Subgraph.IsMatching M
-    unfolding Set.Finite.to_finset
-    Even-iff_exists_IsMatching hc hu =
-        (λ h. obtain₂ (Set.exists_union-Disjoint-ncard-eq_of_Even h) λ t s (e, (hd, hn)).
-            let c = rw (← e) at hc in
-            let fu = Set.finite-union.0 (rw (← e) at hu) in
-            nonempty_elim
-              (Cardinal.eq.0 (rw (← Set.cast-ncard fu.0, ← Set.cast-ncard fu.1) (ap ℕ↑ hn)))
-              λ f. rw (← e) (
-                Subgraph.IsMatching.exists_of_Disjoint_sets_of_equiv hd f λ x.
-                  let y = ⟦ f ⟧ x in
-                  Set.Pairwise.unfold c x.0 ((Set.mem-union _ _ _).1 (or_inl (Subtype.coe_prop x)))
-                    y.0 ((Set.mem-union _ _ _).1 (or_inr (Subtype.coe_prop y)))
-                    (Disjoint.ne_of_mem hd (Subtype.coe_prop x) (Subtype.coe_prop y))),
-          λ hm. obtain hm λ M (e, hM).
-            let f = rw (← e) at hu in
-            rw (← e, Set.ncard-eq-to_finset-card _ f)
-              (Subgraph.IsMatching.Even-card ⦃ftM = Set.Finite.fintype f⦄ hM))
-
-  pub mod ConnectedComponent where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-      pub Even-card_of_IsPerfectMatching :
-          ⦃ftV : Fintype V⦄ ⦃dV : DecidableEq V⦄ {G : SimpleGraph V} {M : Subgraph G}
-          ⦃dG : DecidableRel G.Adj⦄ (c : ConnectedComponent G) (hM : Subgraph.IsPerfectMatching M)
-          → Even (Fintype.card (↥ (supp c)))
-      unfolding Subgraph.induce
-      Even-card_of_IsPerfectMatching c hM =
-          let this =
-            Subgraph.IsMatching.Even-card
-              (Subgraph.IsPerfectMatching.induce-ConnectedComponent-IsMatching hM c) in
-          simp Set.to_finset-card at this
-
-      pub odd_matches-node_outside :
-          ⦃finV : Finite V⦄ {G : SimpleGraph V} {M : Subgraph G} {u : Set V}
-          (hM : Subgraph.IsPerfectMatching M)
-          (c : ↥ (odd_components (Subgraph.coe (Subgraph.delete_verts {G = G} ⊤ u))))
-          → ∃ λ (w : V).
-            w ∈ u
-            × ∃ λ (v : ↥ (Subgraph.delete_verts {G = G} ⊤ u).verts).
-              Subgraph-Adj M v.0 w × v ∈ supp c.0
-      unfolding Set Set.diff Set.image Set.univ SetLike.coe Subgraph.IsPerfectMatchingᵖ
-          Subgraph.IsSpanningᵖ Subgraph.induce ◌∈ᵖ◌
-      odd_matches-node_outside {G} {M} {u} hM c =
-          let instance iV = classical_eq {α = V} in
-          suppose_not λ h.
-            let s = supp c.0 in
-            let t = (Subgraph.delete_verts {G = G} ⊤ u).verts in
-            let S = (λ a. a.0) '' s in
-            let m : Subgraph.IsMatching (Subgraph.induce M S) = Subgraph.IsMatching.fold λ v hv.
-              obtain (ExistsUnique.unfold (Subgraph.IsMatching.unfold (hM ⬝₀) v (hM ⬝₁ ⬝ v)))
-                λ w hw. obtain {P = λ w. w ∈ s × w.0 ≡ v} (dec hv) λ (w' : Subtype (◌∈ᵖ t)) h'.
-                  let (v', hv') = w' in
-                  let (hv, r) = h' in
-                  rw (← r)
-                    let x = (⟮◌，◌⟯ {p = ◌∈ᵖ t} v' hv').0 in
-                      let k : El (M.Adj x w) × ((y : V) → El (M.Adj x y) → y ≡ w) =
-                        rw (← r) at hw in
-                      let n : w ∉ u = λ e. h (∣ (w, (e, ∣ ((v', hv'), (k.0, hv)) ∣₁)) ∣₁) in
-                      let a = in_ex (v', hv') (in_and hv in_refl) in
-                      let b = in_and in_true (in_not n) in
-                      ExistsUnique.fold (
-                        ∣ (w,
-                          (in_and a (
-                            in_and
-                              (mem-coe-supp_of_Adj a b (
-                                in_and hv'
-                                  (in_and b ((Subgraph.top-Adj {G = G}).1 (M.adj_sub' x w k.0)))))
-                              k.0),
-                          λ y e. k.1 y (e ⬝₁ ⬝₁))) ∣₁) in
-            let f = Fintype.of_finite (↥ (Subgraph.induce M S).verts) ⦃finα = Subtype.finite⦄ in
-            let g = Fintype.of_finite (↥ s) in
-            Nat.not-Even_iff_Odd.1 c.1 (
-              rw
-                (Set.to_finset_congr ⦃fts = f⦄ ⦃ftt = Set.fintype_image s (λ a. a.0) ⦃fts = g⦄⦄
-                    refl,
-                  Set.to_finset-image _ _ ⦃fts = g⦄,
-                  Finset.card-image_of_Injective _ Subtype.val-Injective, Set.to_finset-card,
-                  Set.fintype_card-eq-ncard)
-                at (Subgraph.IsMatching.Even-card ⦃ftM = f⦄ m))
-
-  mod _ {ℓ} {V : Type ℓ} (G : SimpleGraph V) where
-    unfoldable pub IsMatchingFreeᵖ : Ω
-    IsMatchingFreeᵖ = code_of ((M : Subgraph G) → ¬ Subgraph.IsPerfectMatching M)
-
-    -- A graph is matching free if it has no perfect matching. It does not make much sense to
-    -- consider a graph being free of just matchings, because any non-trivial graph has those.
-    abbrev pub IsMatchingFree : Type 0
-    IsMatchingFree = El IsMatchingFreeᵖ
-
-  pub mod IsMatchingFree where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-      pub fold : {G : SimpleGraph V} (h : (M : Subgraph G) → ¬ Subgraph.IsPerfectMatching M)
-          → IsMatchingFree G
-      unfolding IsMatchingFreeᵖ
-      fold h = enc h
-
-      pub «unfold» : {G : SimpleGraph V} (h : IsMatchingFree G) (M : Subgraph G)
-          → ¬ Subgraph.IsPerfectMatching M
-      unfolding IsMatchingFreeᵖ
-      «unfold» h = dec h
-
-      pub mono : {G G' : SimpleGraph V} (h : G ≤ G') (hmf : IsMatchingFree G') → IsMatchingFree G
-      unfolding DFunLike.coe
-      mono h hmf = fold λ x hc.
-          let hc' = Subgraph.IsPerfectMatching.unfold hc in
-          «unfold» hmf (Subgraph.map (Hom.of_le h) x) (
-            Subgraph.IsPerfectMatching.fold (Subgraph.IsMatching.map-of_le hc'.0 h,
-              Subgraph.IsSpanning.fold λ v.
-                rw (Subgraph.map-verts, Set.image_congr λ a _. refl, Set.image-id')
-                  (Subgraph.IsSpanning.unfold hc'.1 v)))
-
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-    pub exists_maximal_IsMatchingFree : ⦃finV : Finite V⦄ {G : SimpleGraph V} (h : IsMatchingFree G)
-        → ∃ λ (Gmax : SimpleGraph V).
-          G ≤ Gmax
-          × (IsMatchingFree Gmax
-              × ((G' : SimpleGraph V)
-                  → G' > Gmax
-                  → ∃ λ (M : Subgraph G'). Subgraph.IsPerfectMatching M))
-    exists_maximal_IsMatchingFree h = obtain (Finite.exists_le-Maximal h) λ Gmax hG. ∣ (Gmax, (hG.0,
-        (Maximal.prop hG.1,
-        λ G' h'.
-          not_forall_not.0 λ hn. Maximal.not_prop_of_gt hG.1 h' (IsMatchingFree.fold hn)))) ∣₁
-
-    unfoldable pub IsCyclesᵖ : (G : SimpleGraph V) → Ω
-    IsCyclesᵖ G =
-        code_of ((v : V) → Set.Nonempty (neighbor_set G v) → Set.ncard (neighbor_set G v) ≡ 2)
-
-    -- A graph `G` consists of a set of cycles, if each vertex is either isolated or connected to
-    -- exactly two vertices. This is used to create new matchings by taking the `symm_diff` with
-    -- cycles. The definition of `symm_diff` that makes sense is the one for `SimpleGraph`. The
-    -- `symm_diff` for `SimpleGraph.Subgraph` deriving from the lattice structure also affects the
-    -- vertices included, which we do not want in this case. This is why this property is defined
-    -- for `SimpleGraph`, rather than `SimpleGraph.Subgraph`.
-    abbrev pub IsCycles : (G : SimpleGraph V) → Type 0
-    IsCycles G = El (IsCyclesᵖ G)
-
-  pub mod IsCycles where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-      pub «unfold» : (h : IsCycles G) (v : V)
-          → Set.Nonempty (neighbor_set G v)
-          → Set.ncard (neighbor_set G v) ≡ 2
-      unfolding IsCyclesᵖ
-      «unfold» h = dec h
-
-      mod _ {v w : V} (h : IsCycles G) (hadj : SimpleGraph-Adj G v w) where
-        -- Given a vertex with one edge in a graph of cycles this gives the other edge incident
-        -- to the same vertex.
-        pub other-Adj_of_Adj : ∃ λ (w' : V). w ≢ w' × SimpleGraph-Adj G v w'
-        other-Adj_of_Adj =
-            ∥∥₁_map
-              (Set.exists_ne_of_one-lt-ncard
-                (rw («unfold» h v (Set.Nonempty.fold (∣ (w, (mem-neighbor_set G v w).1 hadj) ∣₁)))
-                  (dec (omega nat_arith)))
-                w)
-              λ (w', hw). (w', (Ne.symm hw.1, (mem-neighbor_set G v w').0 hw.0))
-
-        pub ExistsUnique-ne-Adj : ∃! λ (w' : V). w ≢ᵖ w' ∧ᵖ G.Adj v w'
-        ExistsUnique-ne-Adj = obtain other-Adj_of_Adj λ w' h'.
-            ExistsUnique.intro w' (enc h') λ y hy.
-              obtain₂
-                (Set.ncard-eq-two.0
-                  («unfold» h v (Set.Nonempty.fold (∣ (w, (mem-neighbor_set G v w).1 hadj) ∣₁))))
-                λ x y' hxy'.
-                  let r : El (y ≡ᵖ w') = Classical.by_contradiction λ n.
-                    let k : y ≢ w' = λ e. n (in_eq e) in
-                    grind (m x y' hxy'.1 w hadj, m x y' hxy'.1 w' h'.1,
-                      m x y' hxy'.1 y (dec (out_and hy).1), h'.0, dec {P = w ≢ y} (out_and hy).0,
-                      k) in
-                  out_eq r
-          where
-            m : (x y' : V)
-                → neighbor_set G v ≡ ｛ x ， y' ｝ˢ
-                → (z : V) → SimpleGraph-Adj G v z
-                → z ≡ x ∨₁ z ≡ y'
-            m x y' e z a =
-                Or.imp (λ q. q) Set.mem-singleton_iff.0
-                  (Set.mem-insert_iff.0 (rw e at (mem-neighbor_set G v z).1 a))
-
-      pub fold : (h : (v : V) → Set.Nonempty (neighbor_set G v) → Set.ncard (neighbor_set G v) ≡ 2)
-          → IsCycles G
-      unfolding IsCyclesᵖ
-      fold h = enc h
-
-    pub to_simple_graph {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} (c : ConnectedComponent G) (h : IsCycles G)
-        → IsCycles (spanning_coe (cast_elem (ConnectedComponent.to_simple_graph c)))
-    to_simple_graph {G} c h = fold λ v h'. obtain (Set.Nonempty.unfold h') λ w hw.
-        let a =
-          (ConnectedComponent.Adj-spanning_coe-to_simple_graph c).0
-            ((mem-neighbor_set _ v w).0 hw) in
-        rw (← «unfold» h v (Set.Nonempty.fold (∣ (w, (mem-neighbor_set G v w).1 a.1) ∣₁))) (
-          ap Set.ncard (
-            Set.ext λ z.
-              (λ p.
-                  (mem-neighbor_set G v z).1
-                    ((ConnectedComponent.Adj-spanning_coe-to_simple_graph c).0
-                      ((mem-neighbor_set _ v z).0 p)).1,
-                λ q. (mem-neighbor_set _ v z).1 (
-                  (ConnectedComponent.Adj-spanning_coe-to_simple_graph c).1
-                    (a.0, (mem-neighbor_set G v z).0 q)))))
+  pub edist-le {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} (p : Walk G u v)
+      → edist G u v ≤ ℕ↑ (Walk.length p)
+  unfolding ENat.coded Set.Unwrapᵖ Set.range edist Walk.length i_inf ∃ᵖ ◌∈ᵖ◌
+  edist-le {G} {u} {v} p =
+      let e : ∃ λ (y : Walk G u v). ℕ↑ {R = ℕ∞} (Walk.length y) ≡ ℕ↑ (Walk.length p) =
+        ∣ (p, refl) ∣₁ in
+      s_inf-le (enc e)
 
   pub mod Walk where
-    pub mod IsCycle where
-      pub IsCycles-spanning_coe-to_subgraph {ℓ} :
-          {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u : V} {p : Walk G u u}
-          (hpc : Walk-IsCycle p)
-          → IsCycles (Subgraph.spanning_coe (to_subgraph p))
-      unfolding Set Subgraph.neighbor_set Subgraph.spanning_coe neighbor_set ◌∈ᵖ◌
-      IsCycles-spanning_coe-to_subgraph {p} hpc = IsCycles.fold λ v hv.
-          ncard-neighbor_set-to_subgraph-eq-two hpc (
-            obtain (Set.Nonempty.unfold hv)
-              λ w hw. (mem-verts-to_subgraph p).0 ((to_subgraph p).edge_vert' v w hw))
+    pub edist-le {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} (p : Walk G u v)
+        → edist G u v ≤ ℕ↑ (length p)
+    edist-le p = SimpleGraph.edist-le _
 
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
+    pub edist-eq-zero_iff : {u v : V} → edist G u v ≡ 𝟘 ↔ u ≡ v
+    unfolding edist
+    edist-eq-zero_iff = Iff.trans ENat.i_inf-eq-zero (
+        Iff.trans (∃_congr λ p. Iff.trans Nat.cast-eq-zero Walk.length-eq-zero_iff)
+          Walk.exists_Nil_iff)
+
+    pub edist_self : {v : V} → edist G v v ≡ 𝟘
+    edist_self = edist-eq-zero_iff.1 refl
+
+    pub edist-pos_of_ne : {u v : V} (hne : u ≢ v) → 𝟘 < edist G u v
+    edist-pos_of_ne hne = pos_iff_ne-zero.1 λ e. hne (edist-eq-zero_iff.0 e)
+
+    pub edist-eq-top_of_not-Reachable : {u v : V} (h : ¬ Reachable G u v) → edist G u v ≡ ⊤
+    unfolding edist
+    edist-eq-top_of_not-Reachable h =
+        i_inf_of_IsEmpty ⦃empι = not-Reachable_iff_IsEmpty-Walk.0 h⦄ _ ∙ s_inf-empty
+
+  pub mod Reachable where
+    pub of_edist-ne-top {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} (h : edist G u v ≢ ⊤)
+        → Reachable G u v
+    of_edist-ne-top h = suppose_not λ n. h (edist-eq-top_of_not-Reachable n)
+
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
+    pub exists_Walk_of_edist-ne-top : {G : SimpleGraph V} {u v : V} (h : edist G u v ≢ ⊤)
+        → ∃ λ (p : Walk G u v). ℕ↑ (Walk.length p) ≡ edist G u v
+    exists_Walk_of_edist-ne-top h =
+        Reachable.exists_Walk-length-eq-edist (Reachable.of_edist-ne-top h)
+
+    mod _ {G : SimpleGraph V} {u v : V} where
+      pub edist_triangle : {w : V} → edist G u w ≤ edist G u v + edist G v w
+      edist_triangle {w} =
+          or_elim (eq-or-ne (edist G u v) ⊤) (λ huv. rw (huv, top-add) le-top)
+            λ huv.
+              or_elim (eq-or-ne (edist G v w) ⊤) (λ hvw. rw (hvw, add-top) le-top)
+                λ hvw. obtain (exists_Walk_of_edist-ne-top huv) λ p hp.
+                  obtain (exists_Walk_of_edist-ne-top hvw)
+                    λ q hq. rw (← hp, ← hq, ← Nat.cast-add, ← Walk.length-append) (edist-le _)
+
+      pub edist_comm : edist G u v ≡ edist G v u
+      edist_comm =
+          edist-eq-s_inf
+          ∙ ap s_inf (
+              sym Set.image-univ
+              ∙ ap (Set.image λ (w : Walk G u v). ℕ↑ {R = ℕ∞} (Walk.length w))
+                  (sym (Set.image-univ_of_Surjective Walk.reverse-Surjective))
+              ∙ sym (
+                  Set.image-comp (λ (w : Walk G u v). ℕ↑ {R = ℕ∞} (Walk.length w)) Walk.reverse
+                    Set.univ)
+              ∙ Set.image-univ
+              ∙ ap Set.range (fun_ext λ w. ap (ℕ↑ {R = ℕ∞}) (Walk.length-reverse w)))
+          ∙ sym edist-eq-s_inf
+
+      pub exists_Walk_of_edist-eq-coe :
+          {k : ℕ} (h : edist G u v ≡ ℕ↑ k) → ∃ λ (p : Walk G u v). Walk.length p ≡ k
+      exists_Walk_of_edist-eq-coe {k} h =
+          obtain (exists_Walk_of_edist-ne-top λ e. ENat.nat_cast-ne-top k (sym h ∙ e))
+            λ p hp. ∣ (p, Injective.unfold Nat.cast-Injective _ _ (hp ∙ h)) ∣₁
+
+      pub edist-ne-top_iff_Reachable : edist G u v ≢ ⊤ ↔ Reachable G u v
+      unfolding edist
+      edist-ne-top_iff_Reachable = (Reachable.of_edist-ne-top,
+          λ h e.
+            out_false (Reachable.elim h λ w. absurd (ENat.nat_cast-ne-top _ (i_inf-eq-top.0 e w))))
+
+      -- The extended distance between vertices is equal to `𝟙` if and only if these vertices are
+      -- adjacent.
+      pub edist-eq-one_iff_Adj : edist G u v ≡ 𝟙 ↔ SimpleGraph-Adj G u v
+      unfolding Walk.length
+      edist-eq-one_iff_Adj =
+          (λ h.
+              obtain (exists_Walk_of_edist-ne-top λ e. ENat.one-ne-top (sym h ∙ e))
+                λ w hw. Walk.Adj-of_length-eq-one {p = w} (Nat.cast-eq-one.0 (hw ∙ h)),
+            λ h. le_antisymm (edist-le (Adj-to_walk h)) (
+              (Order.one-le_iff_pos ⦃h = NeZero.char_zero_one⦄).1
+                (edist-pos_of_ne (Adj-ne {G = G} h))))
+
+    mod _ {G : SimpleGraph V} {u v : V} where
+      pub edist-le-one_iff_Adj-or-eq : edist G u v ≤ 𝟙 ↔ SimpleGraph-Adj G u v ∨₁ u ≡ v
+      edist-le-one_iff_Adj-or-eq =
+          by_em (u ≡ v) (λ e. (λ _. or_inr e, λ _. rw (e, edist_self) zero-le))
+            λ n.
+              (λ h. or_inl (edist-eq-one_iff_Adj.0 (
+                    (Le.le-ge_iff_eq'
+                        ((Order.one-le_iff_pos ⦃h = NeZero.char_zero_one⦄).1 (edist-pos_of_ne n))).0
+                      h)),
+                λ o.
+                  or_elim o (λ a. rw (edist-eq-one_iff_Adj.1 a) (Std.le_refl _)) λ e. absurd (n e))
+
+      pub edist-eq-one_iff_Adjᵖ : edist G u v ≡ᵖ 𝟙 ≡ G.Adj u v
+      edist-eq-one_iff_Adjᵖ = eqv (edist-eq-one_iff_Adj {G = G} {u = u} {v = v})
+
+      pub edist-eq-two_iff :
+          edist G u v ≡ # 2
+          ↔ u ≢ v × (¬ SimpleGraph-Adj G u v × Set.Nonempty (common_neighbors G u v))
+      unfolding Set Set.inter Walk.length common_neighbors neighbor_set ◌∈ᵖ◌
+      edist-eq-two_iff =
+          (λ h. (λ e. OfNat.of_nat-ne-zero 2 (sym h ∙ edist-eq-zero_iff.1 e),
+              (λ a. OfNat.of_nat-ne-one 2 (sym h ∙ edist-eq-one_iff_Adj.1 a),
+              obtain (exists_Walk_of_edist-eq-coe h) λ w hw. Set.Nonempty.fold (
+                ∣ (Walk.get_vert w 1,
+                  let t : Walk.get_vert w 1
+                        ∈ common_neighbors G (Walk.get_vert w 0) (Walk.get_vert w (Walk.length w)) =
+                      rw hw (
+                        (mem-common_neighbors G).1
+                          (Walk.Adj-get_vert-succ w (simp (hw, Order.lt-two_iff) zero-le),
+                            Adj-symm {G = G} (
+                              Walk.Adj-get_vert-succ w
+                                (simp (hw, Order.lt-two_iff) (Std.le_refl 1))))) in
+                    rw (Walk.get_vert-zero, Walk.get_vert-length) at t) ∣₁))),
+            λ h.
+              le_antisymm
+                (obtain (Set.Nonempty.unfold h.1.1) λ _ hw. Walk.edist-le (
+                  Walk.cons ((mem-common_neighbors G).0 hw).0
+                    (Walk.cons (Adj-symm {G = G} ((mem-common_neighbors G).0 hw).1) Walk.nil)))
+                (suppose_not λ this.
+                  or_elim
+                    ((Order.le-one_iff ⦃h = NeZero.char_zero_one⦄ {x = edist G u v}).0
+                      (ENat.lt-two_iff.0 (not-le.0 this)))
+                    (λ e. h.0 (edist-eq-zero_iff.0 e)) λ e. h.1.0 (edist-eq-one_iff_Adj.0 e)))
+
+      pub two-lt-edist_iff :
+          # 2 < edist G u v ↔ u ≢ v × (¬ SimpleGraph-Adj G u v × common_neighbors G u v ≡ ∅)
+      two-lt-edist_iff =
+          let instance i = NeZero.char_zero_one {M = ℕ∞} in
+          (λ h.
+              let hn : u ≢ v = λ hc. not-lt-zero (rw (hc, edist_self) at h) in
+              let hA : ¬ SimpleGraph-Adj G u v = λ a.
+                OfNat.of_nat-ne-zero {R = ℕ∞} 2
+                  (Order.lt-one_iff.0 (rw (edist-eq-one_iff_Adj.1 a) at h)) in
+              (hn, (hA,
+                suppose_not λ h'.
+                  (lt_self_iff_false _).0
+                    (rw (edist-eq-two_iff.1 (hn, (hA, Set.Nonempty.iff_ne-empty.1 h'))) at h))),
+            λ h.
+              lt_of_le_of_ne
+                (rw (← one-add-one-eq-two) (
+                  Order.add-one-le_of_lt (
+                    lt_of_le_of_ne
+                      (Order.one-le_iff_pos.1 (pos_iff_ne-zero.1 λ z. h.0 (edist-eq-zero_iff.0 z)))
+                      λ e. h.1.0 (edist-eq-one_iff_Adj.0 (sym e)))))
+                λ e. Set.not-Nonempty-empty (rw h.1.1 at (edist-eq-two_iff.0 (sym e)).1.1))
+
+    pub edist-bot_of_ne : {u v : V} (h : u ≢ v) → edist ⊥ₒ u v ≡ ⊤
+    edist-bot_of_ne h = suppose_not λ n. h (Reachable.bot.0 (edist-ne-top_iff_Reachable.0 n))
+
+    pub edist-bot : ⦃dV : DecidableEq V⦄ {u v : V} → edist ⊥ₒ u v ≡ (if u ≡ᵖ v then 𝟘 else ⊤)
+    edist-bot {u} {v} =
+        by_em (u ≡ v) (λ e. rw (e, edist_self, ite-eq_left in_refl))
+          λ n. rw (edist-bot_of_ne n, ite-eq_right λ e. n (out_eq e))
+
+    pub edist-top_of_ne : {u v : V} (h : u ≢ v) → edist ⊤ u v ≡ 𝟙
+    edist-top_of_ne {u} {v} h = edist-eq-one_iff_Adj.1 ((top-Adj u v).1 h)
+
+    pub edist-top : ⦃dV : DecidableEq V⦄ {u v : V} → edist ⊤ u v ≡ (if u ≡ᵖ v then 𝟘 else 𝟙)
+    edist-top {u} {v} =
+        by_em (u ≡ v)
+          (λ h.
+            rw (ite-eq_left_of_eq-true 𝟘 𝟙 (propext (λ _. in_true, λ _. in_eq h)), h, edist_self))
+          λ n.
+            rw
+              (ite-eq_right_of_eq-false 𝟘 𝟙
+                (propext (λ e. absurd (n (out_eq e)), λ f. absurd (out_false f))))
+              (edist-eq-one_iff_Adj.1 ((top-Adj u v).1 n))
+
+    -- Supergraphs have smaller or equal extended distances to their subgraphs.
+    pub edist_anti :
+        {G : SimpleGraph V} {u v : V} {G' : SimpleGraph V} (h : G ≤ G') → edist G' u v ≤ edist G u v
+    unfolding DFunLike.coe
+    edist_anti {G} {u} {v} h =
+        by_em (Reachable G u v)
+          (λ hr. obtain (Reachable.exists_Walk-length-eq-edist hr) λ p hw.
+            rw (← hw, ← Walk.length-map (Hom.of_le h) p) (edist-le (Walk.map (Hom.of_le h) p)))
+          λ n. rw (edist-eq-top_of_not-Reachable n) le-top
+
+  -- The distance between two vertices is the length of the shortest walk between them.
+  -- If no such walk exists, this uses the junk value of `0`.
+  unfoldable pub dist {ℓ} : {V : Type ℓ} (G : SimpleGraph V) (u v : V) → ℕ
+  dist G u v = ENat.to_nat (edist G u v)
+
+  pub dist-eq-s_inf {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V}
+      → dist G u v ≡ s_inf (Set.range (Walk.length {G = G} {u = u} {v = v}))
+  unfolding dist edist i_inf
+  dist-eq-s_inf = ENat.i_inf-to_nat
+
+  pub mod Reachable where
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} where
+      pub coe-dist-eq-edist : (h : Reachable G u v) → ℕ↑ (dist G u v) ≡ edist G u v
+      unfolding dist
+      coe-dist-eq-edist h = ENat.nat_cast-to_nat (edist-ne-top_iff_Reachable.1 h)
+
+      pub exists_Walk-length-eq-dist :
+          (hr : Reachable G u v) → ∃ λ (p : Walk G u v). Walk.length p ≡ dist G u v
+      unfolding Set.Unwrapᵖ Set.range Reachableᵖ ◌∈ᵖ◌
+      exists_Walk-length-eq-dist hr =
+          rw dist-eq-s_inf (dec (Nat.s_inf-mem (Set.range-Nonempty_iff_Nonempty.1 hr)))
+
+  pub mod Connected where
+    pub exists_Walk-length-eq-dist {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} (hconn : Connected G) (u v : V)
+        → ∃ λ (p : Walk G u v). Walk.length p ≡ dist G u v
+    unfolding Preconnectedᵖ
+    exists_Walk-length-eq-dist hconn u v =
+        Reachable.exists_Walk-length-eq-dist (preconnected hconn ⬝ u ⬝ v)
+
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
+    pub dist-le : {u v : V} (p : Walk G u v) → dist G u v ≤ Walk.length p
+    unfolding Set Set.range ◌∈ᵖ◌
+    dist-le p = rw dist-eq-s_inf (Nat.s_inf-le (in_ex p in_refl))
+
+    pub nat_cast-dist-le-edist : {u v : V} → ℕ↑ (dist G u v) ≤ edist G u v
+    unfolding dist
+    nat_cast-dist-le-edist = ENat.nat_cast-to_nat-le_self _
+
+    pub dist-eq-zero_iff_eq-or-not-Reachable :
+        {u v : V} → dist G u v ≡ 0 ↔ u ≡ v ∨₁ ¬ Reachable G u v
+    unfolding Reachableᵖ
+    dist-eq-zero_iff_eq-or-not-Reachable =
+        simp (dist-eq-s_inf, Nat.s_inf-eq-zero, Set.mem-range, Walk.length-eq-zero_iff,
+            Walk.exists_Nil_iff, Set.range-eq-empty_iff, not-Nonempty_iff, ∥∥₁_congr, ∨_congr)
+          Iff.rfl
+
+    pub dist_self : {v : V} → dist G v v ≡ 0
+    dist_self = dist-eq-zero_iff_eq-or-not-Reachable.1 (or_inl refl)
+
+  pub mod Reachable where
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} where
+      pub dist-eq-zero_iff : (hr : Reachable G u v) → dist G u v ≡ 0 ↔ u ≡ v
+      dist-eq-zero_iff hr =
+          (λ e. or_elim (dist-eq-zero_iff_eq-or-not-Reachable.0 e) (λ a. a) λ n. absurd (n hr),
+            λ e. dist-eq-zero_iff_eq-or-not-Reachable.1 (or_inl e))
+
+      mod _ (h : Reachable G u v) (hne : u ≢ v) where
+        pub pos-dist_of_ne : 0 < dist G u v
+        pos-dist_of_ne = Nat.pos_of_ne-zero λ e. hne ((dist-eq-zero_iff h).0 e)
+
+        pub one-lt-dist_of_ne_of_not-Adj : (hnadj : ¬ SimpleGraph-Adj G u v) → 1 < dist G u v
+        unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+        one-lt-dist_of_ne_of_not-Adj hnadj = Nat.lt_of_le_of_ne (dec pos-dist_of_ne) λ hc.
+            obtain (exists_Walk-length-eq-dist h)
+              λ p hp. hnadj (Walk.exists_length-eq-one_iff.0 (∣ (p, hp ∙ sym hc) ∣₁))
+
+  pub mod Connected where
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} where
+      pub dist-eq-zero_iff : (hconn : Connected G) → dist G u v ≡ 0 ↔ u ≡ v
+      unfolding Preconnectedᵖ
+      dist-eq-zero_iff hconn = Reachable.dist-eq-zero_iff (hconn.preconnected' ⬝ u ⬝ v)
+
+      pub pos-dist_of_ne : (hconn : Connected G) (hne : u ≢ v) → 0 < dist G u v
+      pos-dist_of_ne hconn hne = Nat.pos_of_ne-zero λ e. hne ((dist-eq-zero_iff hconn).0 e)
+
+      pub one-lt-dist_of_ne_of_not-Adj :
+          (h : Connected G) (hne : u ≢ v) (hnadj : ¬ SimpleGraph-Adj G u v) → 1 < dist G u v
+      unfolding Preconnectedᵖ
+      one-lt-dist_of_ne_of_not-Adj h hne hnadj =
+          Reachable.one-lt-dist_of_ne_of_not-Adj (h.preconnected' ⬝ u ⬝ v) hne hnadj
+
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} where
+    pub dist-eq-zero_of_not-Reachable : (h : ¬ Reachable G u v) → dist G u v ≡ 0
+    dist-eq-zero_of_not-Reachable h = dist-eq-zero_iff_eq-or-not-Reachable.1 (or_inr h)
+
+    pub Nonempty-of_pos-dist : (h : 0 < dist G u v) → Set.Nonempty (Set.univ {α = Walk G u v})
+    Nonempty-of_pos-dist h = Set.Nonempty.iff_univ-Nonempty.0 (Set.range-Nonempty_iff_Nonempty.0 (
+        Nat.Nonempty-of_pos-s_inf (rw dist-eq-s_inf at h)))
+
+  pub mod Connected where
+    pub dist_triangle {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v w : V} (hconn : Connected G)
+        → dist G u w ≤ dist G u v + dist G v w
+    dist_triangle {u} {v} {w} hconn = obtain (exists_Walk-length-eq-dist hconn u v) λ p hp.
+        obtain (exists_Walk-length-eq-dist hconn v w)
+          λ q hq. rw (← hp, ← hq, ← Walk.length-append p q) (dist-le (Walk.append p q))
+
+  pub mod Reachable where
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
+      pub dist_triangle_left :
+          {u v : V} (h : Reachable G u v) (w : V) → dist G u w ≤ dist G u v + dist G v w
+      dist_triangle_left {u} h w =
+          by_em (Reachable G u w)
+            (λ r. ENat.nat_cast-le-nat_cast.0 (
+              rw (ENat.nat_cast-add, coe-dist-eq-edist r, coe-dist-eq-edist h,
+                  coe-dist-eq-edist (trans (symm h) r))
+                edist_triangle))
+            λ n. rw (dist-eq-zero_of_not-Reachable n) (omega nat_arith)
+
+      pub dist_triangle_right :
+          {v w : V} (h : Reachable G v w) (u : V) → dist G u w ≤ dist G u v + dist G v w
+      dist_triangle_right {w} h u =
+          by_em (Reachable G u w)
+            (λ r. ENat.nat_cast-le-nat_cast.0 (
+              rw (ENat.nat_cast-add, coe-dist-eq-edist r, coe-dist-eq-edist (trans r (symm h)),
+                  coe-dist-eq-edist h)
+                edist_triangle))
+            λ n. rw (dist-eq-zero_iff_eq-or-not-Reachable.1 (or_inr n)) (omega nat_arith)
+
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} where
+    pub dist_comm : dist G u v ≡ dist G v u
+    unfolding dist
+    dist_comm = ap ENat.to_nat edist_comm
+
+    pub dist-ne-zero_iff_ne-and-Reachable : dist G u v ≢ 0 ↔ u ≢ v × Reachable G u v
+    dist-ne-zero_iff_ne-and-Reachable =
+        (λ h. (λ e. h (dist-eq-zero_iff_eq-or-not-Reachable.1 (or_inl e)),
+            suppose_not λ n. h (dist-eq-zero_iff_eq-or-not-Reachable.1 (or_inr n))),
+          λ (ne, r) e. or_elim (dist-eq-zero_iff_eq-or-not-Reachable.0 e) ne λ nr. nr r)
+
+  pub mod Reachable where
+    pub of_dist-ne-zero {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} (h : dist G u v ≢ 0)
+        → Reachable G u v
+    of_dist-ne-zero h = (dist-ne-zero_iff_ne-and-Reachable.0 h).1
+
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} where
+    pub exists_Walk_of_dist-ne-zero :
+        (h : dist G u v ≢ 0) → ∃ λ (p : Walk G u v). Walk.length p ≡ dist G u v
+    exists_Walk_of_dist-ne-zero h =
+        Reachable.exists_Walk-length-eq-dist (Reachable.of_dist-ne-zero h)
+
+    -- The distance between vertices is equal to `1` if and only if these vertices are adjacent.
+    pub dist-eq-one_iff_Adj : dist G u v ≡ 1 ↔ SimpleGraph-Adj G u v
+    unfolding dist
+    dist-eq-one_iff_Adj =
+        Iff.trans (ENat.to_nat-eq_iff λ e. omega nat_arith)
+          (rw ENat.nat_cast-one edist-eq-one_iff_Adj)
+
+  pub Adj-diff-dist-Adj {ℓ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v w : V} (hadj : SimpleGraph-Adj G v w)
+      → dist G u w ≡ dist G u v ∨₁ dist G u w ≡ dist G u v + 1 ∨₁ dist G u w ≡ dist G u v - 1
+  Adj-diff-dist-Adj {G} {u} {v} {w} hadj =
+      by_em (Reachable G u w)
+        (λ huw.
+          let a : dist G v w ≡ 1 = dist-eq-one_iff_Adj.1 hadj in
+          let b : dist G w v ≡ 1 = dist-eq-one_iff_Adj.1 (Adj-symm {G = G} hadj) in
+          let c = Reachable.dist_triangle_right {G = G} (Adj-reachable hadj) u in
+          let d = Reachable.dist_triangle_left huw v in grind (nat_arith, a, b, c, d))
+        λ n. or_inl (
+          dist-eq-zero_iff_eq-or-not-Reachable.1 (or_inr n)
+          ∙ sym (dist-eq-zero_iff_eq-or-not-Reachable.1
+              (or_inr λ r. n (Reachable.trans r (Adj-reachable hadj)))))
+
+  pub mod Walk where
     pub mod IsPath where
-      pub IsCycles-spanning_coe-to_subgraph-sup-edge {ℓ} :
-          {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} {p : Walk G u v}
-          (hp : Walk-IsPath p) (h : u ≢ v) (hs : s⟨ v ， u ⟩ ∉ edges p)
-          → IsCycles (Subgraph.spanning_coe (to_subgraph p) ⊔ edge v u)
-      unfolding Subgraph.spanning_coe map_le-cast to_subgraph
-      IsCycles-spanning_coe-to_subgraph-sup-edge {V} {G} {u} {v} {p} hp h hs =
-          rw e (IsCycle.IsCycles-spanning_coe-to_subgraph c)
-        where
-          l : G ≤ ⊤
-          l = OrderTop.le-top G
+      pub of_length-eq-dist {ℓ} :
+          {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} (p : Walk G u v)
+          (hp : length p ≡ dist G u v)
+          → Walk-IsPath p
+      of_length-eq-dist p hp =
+          let e : bypass ⦃dV = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ p ≡ p =
+            (length-le-bypass-length_iff ⦃dV = _⦄ p).0
+              (rw hp (dist-le (bypass ⦃dV = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ p))) in
+          subst Walk-IsPath e (bypass-IsPath ⦃dV = _⦄ p)
 
-          a : El ((⊤ {α = SimpleGraph V}).Adj v u)
-          a = (top-Adj v u).1 (Ne.symm h)
+  pub mod Reachable where
+    pub exists_IsPath_of_dist {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} (hr : Reachable G u v)
+        → ∃ λ (p : Walk G u v). Walk-IsPath p × Walk.length p ≡ dist G u v
+    exists_IsPath_of_dist hr =
+        obtain (exists_Walk-length-eq-dist hr)
+          λ p h. ∣ (p, (Walk.IsPath.of_length-eq-dist p h, h)) ∣₁
 
-          c : Walk-IsCycle (Walk.cons a (map_le l p))
-          c = (cons-IsCycle_iff _ a).1 ((is_path-map_le l).1 hp,
-              rw (edges-map (Hom.of_le l) p, Sym2.map-id, List.map-id-fun) hs)
+  pub mod Connected where
+    pub exists_IsPath_of_dist {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} (hconn : Connected G) (u v : V)
+        → ∃ λ (p : Walk G u v). Walk-IsPath p × Walk.length p ≡ dist G u v
+    exists_IsPath_of_dist hconn u v =
+        obtain (exists_Walk-length-eq-dist hconn u v)
+          λ p h. ∣ (p, (Walk.IsPath.of_length-eq-dist p h, h)) ∣₁
 
-          e :
-              Subgraph.spanning_coe (to_subgraph p) ⊔ edge v u
-              ≡ Subgraph.spanning_coe (to_subgraph (Walk.cons a (map_le l p)))
-          e = ext (
-              fun_ext λ w. fun_ext λ x.
-                let S =
-                  Subgraph.sup-Adj {G₁ = subgraph_of_adj ⊤ a} {G₂ = to_subgraph (map_le l p)} in
-                let T = sup-Adj (Subgraph.spanning_coe (to_subgraph p)) (edge v u) w x in
-                let E = edge-Adj v u w x in
-                let M = Adj-to_subgraph-map_le l in
-                let A = subgraph_of_adj-Adj ⊤ a w x in
-                propext
-                  (λ k. S.1 (
-                      or_elim (T.0 k) (λ ha. or_inr (M.1 ha))
-                        λ he. or_inl (
-                          rw A (
-                            in_eq (Sym2.eq_iff.1 (
-                              Or.imp (λ r. (sym r.0, sym r.1)) (λ r. (sym r.1, sym r.0))
-                                (E.0 he).0))))),
-                    λ k. T.1 (
-                      or_elim (S.0 k)
-                        (λ hq.
-                          let q = Sym2.eq_iff.0 (out_eq (rw A at hq)) in
-                          or_inr (
-                            E.1 (Or.imp (λ r. (sym r.0, sym r.1)) (λ r. (sym r.1, sym r.0)) q,
-                              λ d.
-                                or_elim q (λ r. h (r.1 ∙ sym d ∙ sym r.0))
-                                  λ r. h (r.1 ∙ d ∙ sym r.0))))
-                        λ ha. or_inl (M.0 ha))))
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
+    pub dist-bot : {u v : V} → dist ⊥ₒ u v ≡ 0
+    dist-bot {u} {v} =
+        dist-eq-zero_iff_eq-or-not-Reachable.1
+          (by_em (u ≡ v) or_inl λ n. or_inr λ r. n (Reachable.bot.0 r))
 
-    pub mod IsCycle where
-      pub Adj-to_subgraph_iff_of_IsCycles {ℓ} :
-          {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {v : V} ⦃lfG : LocallyFinite G⦄ {u : V}
-          {p : Walk G u u} (hp : Walk-IsCycle p) (hcyc : IsCycles G)
-          (hv : v ∈ (to_subgraph p).verts) (w : V)
-          → Subgraph-Adj (to_subgraph p) v w ↔ SimpleGraph-Adj G v w
-      Adj-to_subgraph_iff_of_IsCycles {G} {v} {p} hp hcyc hv w =
-          Subgraph.Adj-iff_of_neighbor_set-equiv
-            (Nonempty.some
-              let this =
-                  ncard-neighbor_set-to_subgraph-eq-two hp
-                    (rw (verts-to_subgraph, Set.mem-of_pred-eq) at hv) in
-                (Cardinal.eq {β = ↥ Subgraph.neighbor_set (to_subgraph p) v}).0 (
-                  rw (← Set.cast-ncard (Set.to_finite (neighbor_set G v)),
-                    ← Set.cast-ncard (Finite-neighbor_set-to_subgraph p),
-                    IsCycles.unfold hcyc v (
-                      Set.Nonempty.mono (Subgraph.neighbor_set-subset (to_subgraph p) v) (
-                        Set.Nonempty.of_ncard-ne-zero (of_false
-                          (simp (this, OfNat.of_nat-ne-zeroᵖ 2))))),
-                    this)))
-            (Set.to_finite (neighbor_set G v))
+    pub dist-top_of_ne : {u v : V} (h : u ≢ v) → dist ⊤ u v ≡ 1
+    dist-top_of_ne {u} {v} h = dist-eq-one_iff_Adj.1 ((top-Adj u v).1 h)
 
-  pub mod Subgraph where
-    pub mod IsPerfectMatching where
-      pub symm_diff-IsCycles {ℓ} :
-          {V : Type ℓ} ⦃cV : Coded V⦄ {G G' : SimpleGraph V} {M : Subgraph G} {M' : Subgraph G'}
-          (hM : IsPerfectMatching M) (hM' : IsPerfectMatching M')
-          → IsCycles (spanning_coe M ∆ spanning_coe M')
-      unfolding symm_diff
-      symm_diff-IsCycles {V} {M} {M'} hM hM' = IsCycles.fold λ v hne.
-          obtain (ExistsUnique.unfold (iff.0 hM v)) λ w hw.
-            obtain (ExistsUnique.unfold (iff.0 hM' v)) λ w' hw'.
-              by_em (w ≡ w')
-                (λ e. absurd (
-                  obtain (Set.Nonempty.unfold hne) λ z hz.
-                    or_elim ((nb v z).0 hz) (λ (p, q). q (rw (hw.1 z p ∙ e) hw'.0))
-                      λ (p, q). q (rw (hw'.1 z p ∙ sym e) hw.0)))
-                λ n. Set.ncard-eq-two.1 (
-                  witness₂ w w' (n,
-                    Set.ext λ z. Iff.trans (nb v z) (
-                      Iff.trans
-                        (λ h. or_elim h (λ (p, q). or_inl (hw.1 z p)) λ (p, q). or_inr (hw'.1 z p),
-                          λ h.
-                            or_elim h (λ e. or_inl (rw e hw.0, λ p. n (sym e ∙ hw'.1 z p)))
-                              λ e. or_inr (rw e hw'.0, λ p. n (sym (hw.1 z p) ∙ e)))
-                        (Iff.symm
-                          (Iff.trans Set.mem-insert_iff (Iff.or Iff.rfl Set.mem-singleton_iff))))))
-        where
-          nb : (v z : V)
-              → z ∈ SimpleGraph.neighbor_set (spanning_coe M ∆ spanning_coe M') v
-                ↔ (El (M.Adj v z) × ¬ El (M'.Adj v z)) ∨₁ (El (M'.Adj v z) × ¬ El (M.Adj v z))
-          nb v z = simp (SimpleGraph.mem-neighbor_set, spanning_coe-Adj) (dec, enc)
+    pub dist-top : ⦃dV : DecidableEq V⦄ {u v : V} → dist ⊤ u v ≡ (if u ≡ᵖ v then 0 else 1)
+    dist-top {u} {v} =
+        by_em (u ≡ v)
+          (λ h.
+            rw (ite-eq_left_of_eq-true {α = ℕ} 0 1 (propext (λ _. in_true, λ _. in_eq h)))
+              (rw h dist_self))
+          λ n.
+            let e : (u ≡ᵖ v) ≡ ⊥ᵖ =
+              propext (λ e. absurd (n (out_eq e)), λ b. absurd (out_false b)) in
+            rw (ite-eq_right_of_eq-false {α = ℕ} 0 1 e) (dist-top_of_ne n)
 
-  pub mod IsCycles where
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃finV : Finite V⦄ where
-      pub snd_of_mem-support_of_IsPath_of_Adj :
-          {G : SimpleGraph V} {v w w' : V} (hcyc : IsCycles G) (p : Walk G v w) (hw : w ≢ w')
-          (hw' : w' ∈ Walk.support p) (hp : Walk-IsPath p) (hadj : SimpleGraph-Adj G v w')
-          → Walk.snd p ≡ w'
-      unfolding Set neighbor_set ◌∈ᵖ◌
-      snd_of_mem-support_of_IsPath_of_Adj {G} {v} hcyc p hw hw' hp hadj =
-          Walk.IsPath.snd_of_to_subgraph-Adj hp (
-            obtain (simp Walk.mem-support_iff_exists_get_vert at hw') λ n (e, l).
-              rw (← e)
-                let a = rw (← e) at hadj in
-                  let g = Walk.get_vert p n in
-                  let N = neighbor_set G g in
-                  let S = Subgraph.neighbor_set (Walk.to_subgraph p) g in
-                  let m : v ∈ N = Adj-symm {G = G} a in
-                  by_em (n ≡ 0) (λ h. absurd (irrefl G (rw (h, Walk.get_vert-zero) at a)))
-                    λ h0.
-                      by_em (n ≡ Walk.length p)
-                        (λ h. absurd (hw (rw (h, Walk.get_vert-length) at e)))
-                        λ hl. (Subgraph.Adj-comm (Walk.to_subgraph p) g v).0 (
-                          (Subgraph.Adj-iff_of_neighbor_set-equiv
-                              (Classical.of_nonempty
-                                ⦃neα = (Cardinal.eq {β = ↥ S}).0 (
-                                  rw (← Set.cast-ncard (Set.to_finite N),
-                                    ← Set.cast-ncard (Set.to_finite S),
-                                    Walk.IsPath.ncard-neighbor_set-to_subgraph_internal_eq-two hp h0
-                                      (lt_of_le_of_ne l hl),
-                                    «unfold» hcyc g (Set.Nonempty.of_mem m)))⦄)
-                              (Set.to_finite N)).1
-                            (Adj-symm {G = G} a)))
+    pub length-eq-dist_of_IsSubwalk :
+        {G : SimpleGraph V} {u v u' v' : V} {p₁ : Walk G u v} {p₂ : Walk G u' v'}
+        (h₁ : Walk.length p₁ ≡ dist G u v) (h₂ : Walk.IsSubwalk p₂ p₁)
+        → Walk.length p₂ ≡ dist G u' v'
+    length-eq-dist_of_IsSubwalk {p₂} h₁ h₂ = obtain₂ (Walk.IsSubwalk.unfold h₂) λ ru rv h.
+        obtain (Reachable.exists_IsPath_of_dist (Walk.reachable p₂)) λ s hs.
+          let a =
+            rw (Walk.length-append, Walk.length-append) at
+              (dist-le (Walk.append (Walk.append ru s) rv)) in
+          let b = dist-le p₂ in
+          let e = rw (h, Walk.length-append, Walk.length-append) at h₁ in omega nat_arith
 
-      mod _ {G : SimpleGraph V} {v : V} where
-        Reachable-sdiff-to_subgraph-spanning_coe_aux :
-            {w : V} (hcyc : IsCycles G) (p : Walk G v w) (hp : Walk-IsPath p)
-            → Reachable (G ∖ Subgraph.spanning_coe (Walk.to_subgraph p)) w v
-        unfolding Reachableᵖ Walk.length
-        Reachable-sdiff-to_subgraph-spanning_coe_aux {w} hcyc p hp =
-            go (Fintype.card V ⦃ftα = Fintype.of_finite V⦄) p hp (omega nat_arith)
-          where
-            a3 : (a n l : ℕ) → a ≤ suc n + l → a ≤ n + suc l
-            a3 a n l x = omega (nat_arith, x)
+  pub mod Reachable where
+    -- Supergraphs have smaller or equal distances to their subgraphs.
+    pub dist_anti {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} {G' : SimpleGraph V} (h : G ≤ G')
+        (hr : Reachable G u v)
+        → dist G' u v ≤ dist G u v
+    unfolding DFunLike.coe
+    dist_anti h hr =
+        obtain (exists_Walk-length-eq-dist hr)
+          λ p hw. rw (← hw, ← Walk.length-map (Hom.of_le h) p) (dist-le (Walk.map (Hom.of_le h) p))
 
-            go :
-                (n : ℕ) {u : V} (q : Walk G u w) (hq : Walk-IsPath q)
-                (hn : Fintype.card V ⦃ftα = Fintype.of_finite V⦄ ≤ n + Walk.length q)
-                → Reachable (G ∖ Subgraph.spanning_coe (Walk.to_subgraph q)) w u
-            go zero q hq hn =
-                absurd (omega (nat_arith, Walk.IsPath.length-lt ⦃ftV = Fintype.of_finite V⦄ hq, hn))
-            go (suc n) {u} q hq hn =
-                let T = Walk.to_subgraph q in
-                let S = Subgraph.spanning_coe T in
-                by_em (u ≡ w) (λ e. subst (Reachable (G ∖ S) w) (sym e) (Nonempty.intro Walk.nil))
-                  λ hvw.
-                    obtain
-                      (ExistsUnique.unfold (
-                        ExistsUnique-ne-Adj hcyc (
-                          Subgraph.Adj-Adj-sub {H = T}
-                            (Walk.to_subgraph-Adj-snd q (Walk.not-Nil_of_ne hvw)))))
-                      λ w' hh.
-                        let hw'1 : Walk.snd q ≢ w' = dec (hh.0 ⬝₀) in
-                        let hn' : ¬ El (T.Adj u w') =
-                          λ h. hw'1 (Walk.IsPath.snd_of_to_subgraph-Adj hq h) in
-                        let sa : (x : V) → El (S.Adj x u) → El (T.Adj u x) = λ x h.
-                          Subgraph.Adj-symm {G' = T} (rw (Subgraph.spanning_coe-Adj T x u) at h) in
-                        let h2 : El (G.Adj w' u) = Adj-symm {G = G} (hh.0 ⬝₁) in
-                        by_em (w ≡ w')
-                          (λ e. Adj-reachable (
-                            (sdiff-Adj G S w u).1
-                              (rw e h2, λ h. hn' (subst (λ x. El (T.Adj u x)) e (sa w h)))))
-                          λ hww'.
-                            let q' = Walk.cons-at h2 q in
-                            nonempty_elim
-                              (go n q'
-                                ((Walk.cons-IsPath_iff h2 q).1 (hq,
-                                  λ m. hw'1 (
-                                    snd_of_mem-support_of_IsPath_of_Adj hcyc q hww' m hq
-                                      (hh.0 ⬝₁))))
-                                (a3 _ _ _ hn))
-                              λ r. Nonempty.intro (
-                                Walk.append
-                                  (Walk.map_le
-                                    (sdiff-le-sdiff {b = S} {c = G} {d = G} (le_refl G) (
-                                      Subgraph.spanning_coe-le_of_le
-                                        unfold Walk.to_subgraph in le-sup_right))
-                                    r)
-                                  (Adj-to_walk ((sdiff-Adj G S w' u).1 (h2, λ h. hn' (sa w' h)))))
+  pub mod Walk where
+    -- This bundles and abstracts some facts about the first three vertices of a shortest walk
+    -- of length at least two: the first and third nodes are different and not connected.
+    pub exists_Adj-Adj-not-Adj-ne {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {v w : V} {p : Walk G v w}
+        (hp : length p ≡ dist G v w) (hl : 1 < dist G v w)
+        → ∃₃ λ (x a b : V).
+          SimpleGraph-Adj G x a × (SimpleGraph-Adj G a b × (¬ SimpleGraph-Adj G x b × x ≢ b))
+    unfolding length
+    exists_Adj-Adj-not-Adj-ne {G} {v} {w} {p} hp hl =
+        witness₃ v (get_vert p 1) (get_vert p 2)
+          let hnp : ¬ Nil w p = λ n. grind (nat_arith, hp, hl, length-eq-zero_iff.1 n) in
+            let s = tail (tail p) in
+            let t1 = length-tail p in
+            let t2 = length-tail (tail p) in
+            by_em (v ≡ get_vert p 2)
+              (λ hv.
+                absurd
+                  let d : dist G v w ≤ length s =
+                      via (dist-le s) (simp (hv, length-tail, get_vert-tail)) in
+                    grind (nat_arith, hp, hl, t1, t2, d))
+              λ hv.
+                by_em (SimpleGraph-Adj G v (get_vert p 2))
+                  (λ hadj.
+                    absurd
+                      let d : dist G v w ≤ length s + 1 =
+                          dist-le (Walk.cons (rw get_vert-tail hadj) s) in
+                        grind (nat_arith, hp, hl, t1, t2, d))
+                  λ hadj. (Adj-snd hnp, (Adj-get_vert-succ p (rw hp hl), (hadj, hv)))
 
-        pub Reachable-sdiff-to_subgraph-spanning_coe :
-            {w : V} (hcyc : IsCycles G) (p : Walk G v w) (hp : Walk-IsPath p)
-            → Reachable (G ∖ Subgraph.spanning_coe (Walk.to_subgraph p)) w v
-        Reachable-sdiff-to_subgraph-spanning_coe hcyc p hp =
-            Reachable-sdiff-to_subgraph-spanning_coe_aux hcyc p hp
+  -- ## Ball
 
-        pub Reachable-delete_edges : {w : V} (hadj : SimpleGraph-Adj G v w) (hcyc : IsCycles G)
-            → Reachable (delete_edges G ｛ (s⟨ v ， w ⟩) ｝ˢ) v w
-        unfolding Walk.to_subgraph delete_edges
-        Reachable-delete_edges {w} hadj hcyc =
-            let e : Walk.to_subgraph (Adj-to_walk hadj) ≡ subgraph_of_adj G hadj = sup_of_le_left (
-              (singleton_subgraph-le_iff w (subgraph_of_adj G hadj)).1 (
-                rw (subgraph_of_adj-verts G hadj)
-                  (Set.mem-insert_iff.1 (or_inr (Set.mem-singleton_iff.1 refl))))) in
-            Reachable.symm (
-              rw (e, Subgraph.spanning_coe-subgraph_of_adj hadj) at
-                (Reachable-sdiff-to_subgraph-spanning_coe hcyc (Adj-to_walk hadj)
-                  (Walk.IsPath.of_Adj hadj)))
+  -- The open ball of radius `r` centered at the vertex `c` in the graph extended metric.
+  unfoldable pub ball {ℓ} : {V : Type ℓ} (G : SimpleGraph V) (c : V) (r : ℕ∞) → Set V
+  ball G c r = set_of λ v. edist G v c <ᵖ r
 
-        pub exists_IsCycle-to_subgraph-verts-eq-connected_component_supp :
-            {c : ConnectedComponent G} (h : IsCycles G) (hv : v ∈ ConnectedComponent.supp c)
-            (hn : Set.Nonempty (neighbor_set G v))
-            → ∃ λ (p : Walk G v v).
-              Walk-IsCycle p × (Walk.to_subgraph p).verts ≡ ConnectedComponent.supp c
-        exists_IsCycle-to_subgraph-verts-eq-connected_component_supp {c} h hv hn =
-            obtain (Set.Nonempty.unfold hn) λ w hw.
-              let a = (mem-neighbor_set G v w).0 hw in
-              obtain₂
-                (Adj-and-Reachable-delete-edges_iff_exists_IsCycle.0
-                  (a, Reachable-delete_edges a h))
-                λ u' p hp.
-                  let P = Walk.to_subgraph p in
-                  let hvp = Walk.fst-mem-support_of_mem-edges p hp.1 in
-                  obtain
-                    (Subgraph.Connected.exists_verts-eq-connected_component_supp
-                      (Walk.to_subgraph-Connected p)
-                      λ x hx y hxy.
-                        let m = (mem-neighbor_set G x y).1 hxy in
-                        (Subgraph.mem-neighbor_set P x y).0 (
-                          subst (λ s. y ∈ s)
-                            (sym (
-                              Set.eq_of_subset_of_ncard-le (Subgraph.neighbor_set-subset P x)
-                                (rw («unfold» h x (Set.Nonempty.fold (∣ (y, m) ∣₁)),
-                                    Walk.IsCycle.ncard-neighbor_set-to_subgraph-eq-two hp.0
-                                      ((Walk.mem-verts-to_subgraph p).0 hx))
-                                  (le_refl 2))
-                                (Set.to_finite _)))
-                            m))
-                    λ c' hc'.
-                      let instance d = Classical.dec_eq V in
-                      ∣ (Walk.rotate p v hvp, (Walk.IsCycle.rotate hvp hp.0,
-                        ap (λ (q : Subgraph G). q.verts) (Walk.to_subgraph-rotate p hvp)
-                          ∙ hc'
-                          ∙ ap ConnectedComponent.supp (
-                              sym (
-                                (ConnectedComponent.mem-supp_iff c' v).0
-                                  (subst (λ s. v ∈ s) hc' ((Walk.mem-verts-to_subgraph p).1 hvp)))
-                              ∙ (ConnectedComponent.mem-supp_iff c v).0 hv))) ∣₁
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {c : V} where
+    pub mem-ball : {v : V} {r : ℕ∞} → v ∈ ball G c r ↔ edist G v c < r
+    unfolding Set ball ◌∈ᵖ◌
+    mem-ball = Iff.rfl
 
-  mod _ {ℓ} {V : Type ℓ} (G G' : SimpleGraph V) where
-    unfoldable pub IsAlternatingᵖ : Ω
-    IsAlternatingᵖ =
-        ∀₃ᵖ λ (v w w' : V). w ≢ᵖ w' →ᵖ Adjᵖ G v w →ᵖ Adjᵖ G v w' →ᵖ (G'.Adj v w ↔ᵖ ¬ᵖ G'.Adj v w')
+    -- The ball of radius zero is empty.
+    pub ball-zero : ball G c 𝟘 ≡ ∅
+    ball-zero =
+        Set.ext λ x. (λ h. absurd (not-lt-zero (mem-ball.0 h)), λ h. absurd (Set.not_mem-empty x h))
 
-    -- A graph `G` is alternating with respect to some other graph `G'`, if exactly every other edge
-    -- in `G` is in `G'`. Note that the degree of each vertex needs to be at most 2 for this to be
-    -- possible. This property is used to create new matchings using `symm_diff`. The definition of
-    -- `symm_diff` that makes sense is the one for `SimpleGraph`. The `symm_diff` for
-    -- `SimpleGraph.Subgraph` deriving from the lattice structure also affects the vertices
-    -- included, which we do not want in this case. This is why this property, just like `IsCycles`,
-    -- is defined for `SimpleGraph` rather than `SimpleGraph.Subgraph`.
-    abbrev pub IsAlternating : Type 0
-    IsAlternating = El IsAlternatingᵖ
+    -- The ball of radius one consists of just the center.
+    pub ball-one : ball G c 𝟙 ≡ ｛ c ｝ˢ
+    ball-one = Set.ext λ x. Iff.trans mem-ball (
+        Iff.trans (Order.lt-one_iff ⦃h = NeZero.char_zero_one⦄)
+          (Iff.trans edist-eq-zero_iff (Iff.symm Set.mem-singleton_iff)))
 
-  pub mod IsAlternating where
-    pub fold {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G G' : SimpleGraph V}
-        (h : (v w w' : V) (h' : w ≢ w') (h'' : SimpleGraph-Adj G v w) (h₃ : SimpleGraph-Adj G v w')
-          → SimpleGraph-Adj G' v w ↔ ¬ SimpleGraph-Adj G' v w')
-        → IsAlternating G G'
-    unfolding IsAlternatingᵖ
-    fold h = in_all₆ λ v w w' a a' a''. enc_iff (h v w w' (dec a) a' a'')
+    -- The ball of radius two consists of the center and its neighbors.
+    pub ball-two : ball G c (# 2) ≡ insert c (neighbor_set G c)
+    ball-two = Set.ext λ v.
+        simp (mem-ball, ← one-add-one-eq-two, ENat.lt-add-one_iff ENat.one-ne-top,
+            edist-le-one_iff_Adj-or-eq, Set.mem-insert_iff)
+          (Iff.trans or_comm
+            (Iff.or Iff.rfl (Iff.trans (Adj-comm G v c) (Iff.symm (mem-neighbor_set G c v)))))
 
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G G' : SimpleGraph V} where
-      pub «unfold» :
-          (h : IsAlternating G G') (v w w' : V) (h' : w ≢ w') (h'' : SimpleGraph-Adj G v w)
-          (h₃ : SimpleGraph-Adj G v w')
-          → SimpleGraph-Adj G' v w ↔ ¬ SimpleGraph-Adj G' v w'
-      unfolding IsAlternatingᵖ
-      «unfold» h v w w' a a' a'' = dec_iff (h ⬝ v ⬝ w ⬝ w' ⬝ enc a ⬝ a' ⬝ a'')
+    -- The ball of radius `⊤` is the connected component of the center.
+    pub ball-top : ball G c ⊤ ≡ ConnectedComponent.supp (connected_component_mk G c)
+    ball-top = Set.ext λ v.
+        simp (mem-ball, lt-top_iff_ne-top, edist-ne-top_iff_Reachable,
+            ConnectedComponent.mem-supp_iff, ConnectedComponent.eq)
+          Iff.rfl
 
-      pub mono :
-          {G'' : SimpleGraph V} (halt : IsAlternating G G') (h : G'' ≤ G) → IsAlternating G'' G'
-      unfolding ◌≤ᵖ◌
-      mono {G''} halt h =
-          let k : (v w : V) → SimpleGraph-Adj G'' v w → SimpleGraph-Adj G v w = dec h in
-          fold λ v w w' a b c. «unfold» halt v w w' a (k v w b) (k v w' c)
+    -- A vertex is in the ball of radius `⊤` iff it is reachable from the center.
+    pub mem-ball-top : {v : V} → v ∈ ball G c ⊤ ↔ Reachable G v c
+    mem-ball-top = simp (mem-ball, lt-top_iff_ne-top, edist-ne-top_iff_Reachable) Iff.rfl
 
-      pub spanning_coe :
-          (halt : IsAlternating G G') (H : Subgraph G) → IsAlternating (Subgraph.spanning_coe H) G'
-      spanning_coe halt H = fold λ v w w' a b c.
-          «unfold» halt v w w' a (Subgraph.Adj-Adj-sub {H = H} (rw Subgraph.spanning_coe-Adj at b))
-            (Subgraph.Adj-Adj-sub {H = H} (rw Subgraph.spanning_coe-Adj at c))
+    -- Balls are monotone in the radius.
+    pub ball_mono : {r₁ r₂ : ℕ∞} (h : r₁ ≤ r₂) → ball G c r₁ ⊆ ball G c r₂
+    unfolding ◌≤ᵖ◌
+    ball_mono h = dec (Set.Subset.fold λ x hx. mem-ball.1 (lt_of_lt_of_le (mem-ball.0 hx) h))
 
-      pub sup-edge :
-          {u x : V} (halt : IsAlternating G G') (hnadj : ¬ SimpleGraph-Adj G' u x)
-          (hu' : (u' : V) → u' ≢ u → SimpleGraph-Adj G x u' → SimpleGraph-Adj G' x u')
-          (hx' : (x' : V) → x' ≢ x → SimpleGraph-Adj G x' u → SimpleGraph-Adj G' x' u)
-          → IsAlternating (G ⊔ edge u x) G'
-      sup-edge {u} {x} halt hnadj hu' hx' =
-          by_em (El (G.Adj u x))
-            (λ hadj. subst (λ H. IsAlternating H G') (sym (sup-edge_of_Adj G hadj)) halt)
-            λ hadj. fold {G = has_max.max G (edge u x)} {G' = G'} λ v w w' hww' hvw hvv'.
-              or_elim ((sup-Adj G (edge u x) v w).0 hvw)
-                (λ hl.
-                  or_elim ((sup-Adj G (edge u x) v w').0 hvv') («unfold» halt v w w' hww' hl) λ h2.
-                    or_elim ((edge-Adj u x v w').0 h2).0
-                      (λ (e1, e2). (λ _ g. hnadj (rw (e1, e2) at g),
-                        λ _. rw e1 (
-                          Adj-symm {G = G'}
-                            (hx' w (rw e2 at hww') (Adj-symm {G = G} (rw e1 at hl))))))
-                      λ (e1, e2). (λ _ g. hnadj (Adj-symm {G = G'} (rw (e1, e2) at g)),
-                        λ _. rw e1 (hu' w (rw e2 at hww') (rw e1 at hl))))
-                λ hr.
-                  or_elim ((sup-Adj G (edge u x) v w').0 hvv')
-                    (λ h1.
-                      or_elim ((edge-Adj u x v w).0 hr).0
-                        (λ (e1, e2). (λ g. absurd (hnadj (rw (e1, e2) at g)),
-                          λ nb. absurd (nb (
-                              rw e1 (
-                                Adj-symm {G = G'} (
-                                  hx' w' (Ne.symm (rw e2 at hww'))
-                                    (Adj-symm {G = G} (rw e1 at h1))))))))
-                        λ (e1, e2). (λ g. absurd (hnadj (Adj-symm {G = G'} (rw (e1, e2) at g))),
-                          λ nb.
-                            absurd (nb (rw e1 (hu' w' (Ne.symm (rw e2 at hww')) (rw e1 at h1))))))
-                    λ h2.
-                      let E1 = (edge-Adj u x v w).0 hr in
-                      let E2 = (edge-Adj u x v w').0 h2 in
-                      or_elim E1.0
-                        (λ p.
-                          or_elim E2.0 (λ q. absurd (hww' (p.1 ∙ sym q.1)))
-                            λ q. absurd (E1.1 (q.0 ∙ sym p.1)))
-                        λ p.
-                          or_elim E2.0 (λ q. absurd (E1.1 (q.0 ∙ sym p.1)))
-                            λ q. absurd (hww' (p.1 ∙ sym q.1))
+    -- The center vertex belongs to any ball of positive radius.
+    pub mem-ball_self : {r : ℕ∞} (hr : 𝟘 < r) → c ∈ ball G c r
+    mem-ball_self hr = mem-ball.1 (rw edist_self hr)
 
-  pub mod Subgraph where
-    pub mod IsPerfectMatching where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G G' : SimpleGraph V} {M : Subgraph G} where
-        pub symm_diff_of_IsAlternating :
-            (hM : IsPerfectMatching M) (hG' : IsAlternating G' (spanning_coe M))
-            (hG'cyc : IsCycles G')
-            → IsPerfectMatching {G = spanning_coe M ∆ G'} ⊤
-        unfolding spanning_coe symm_diff
-        symm_diff_of_IsAlternating hM hG' hG'cyc = iff.1 λ v.
-            obtain (ExistsUnique.unfold (iff.0 hM v)) λ w hw.
-              by_em (El (G'.Adj v w))
-                (λ h. obtain (IsCycles.other-Adj_of_Adj hG'cyc h) λ w' hx.
-                  let m : ¬ El (M.Adj v w') = (al v w w' hx.0 h hx.1).0 hw.0 in
-                  ExistsUnique.intro w' ((k v w').1 (or_inr (hx.1, m))) λ y hy.
-                    or_elim ((k v y).0 hy) (λ (p, q). absurd (q (rw (hw.1 y p) h)))
-                      λ (p, q). Classical.by_contradiction λ c. q ((al v y w' c p hx.1).1 m))
-                λ n. ExistsUnique.intro w ((k v w).1 (or_inl (hw.0, n))) λ y hy.
-                  or_elim ((k v y).0 hy) (λ (p, q). hw.1 y p)
-                    λ (p, q). absurd (
-                      obtain (IsCycles.other-Adj_of_Adj hG'cyc p) λ w' hx. n (
-                        rw
-                          (sym (
-                            hw.1 w'
-                              (Classical.by_contradiction λ c. q ((al v y w' hx.0 p hx.1).1 c))))
-                          hx.1))
-          where
-            al : (a b c : V)
-                → b ≢ c
-                → El (G'.Adj a b)
-                → El (G'.Adj a c)
-                → El (M.Adj a b) ↔ ¬ El (M.Adj a c)
-            al = IsAlternating.unfold hG'
-
-            k : (a b : V)
-                → El ((⊤ {α = Subgraph (spanning_coe M ∆ G')}).Adj a b)
-                  ↔ (El (M.Adj a b) × ¬ El (G'.Adj a b)) ∨₁ (El (G'.Adj a b) × ¬ El (M.Adj a b))
-            k a b = Iff.trans (top-Adj {G = spanning_coe M ∆ G'}) (
-                Iff.trans (SimpleGraph.sup-Adj (spanning_coe M ∖ G') (G' ∖ spanning_coe M) a b)
-                  (Iff.or (sdiff-Adj (spanning_coe M) G' a b) (sdiff-Adj G' (spanning_coe M) a b)))
-
-        pub IsAlternating-symm_diff_left :
-            {M' : Subgraph G'} (hM : IsPerfectMatching M) (hM' : IsPerfectMatching M')
-            → IsAlternating (spanning_coe M ∆ spanning_coe M') (spanning_coe M)
-        unfolding IsPerfectMatchingᵖ spanning_coe symm_diff
-        IsAlternating-symm_diff_left hM hM' = IsAlternating.fold λ v w w' n a b.
-            obtain (ExistsUnique.unfold (IsMatching.unfold (hM ⬝₀) v (IsSpanning.unfold (hM ⬝₁) v)))
-              λ _ (_, p).
-                obtain
-                  (ExistsUnique.unfold
-                    (IsMatching.unfold (hM' ⬝₀) v (IsSpanning.unfold (hM' ⬝₁) v)))
-                  λ _ (_, q).
-                    or_elim (out_or (enc a))
-                      (λ c.
-                        or_elim (out_or (enc b)) (λ d. absurd (n (p _ (c ⬝₀) ∙ sym (p _ (d ⬝₀)))))
-                          λ d. (λ _. dec (d ⬝₁), λ _. dec (c ⬝₀)))
-                      λ c.
-                        or_elim (out_or (enc b))
-                          (λ d. (λ e. absurd (out_not (c ⬝₁) e), λ f. absurd (f (dec (d ⬝₀)))))
-                          λ d. absurd (n (q _ (c ⬝₀) ∙ sym (q _ (d ⬝₀))))
-
-      pub IsAlternating-symm_diff_right {ℓ} :
-          {V : Type ℓ} ⦃cV : Coded V⦄ {G G' : SimpleGraph V} {M : Subgraph G} {M' : Subgraph G'}
-          (hM : IsPerfectMatching M) (hM' : IsPerfectMatching M')
-          → IsAlternating (spanning_coe M ∆ spanning_coe M') (spanning_coe M')
-      IsAlternating-symm_diff_right {M} {M'} hM hM' =
-          rw (symm_diff_comm (spanning_coe M) (spanning_coe M'))
-            (IsAlternating-symm_diff_left hM' hM)
+  -- Ball membership is symmetric in center and point.
+  pub mem-ball_comm {ℓ} : {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {c v : V} {r : ℕ∞}
+      → v ∈ ball G c r ↔ c ∈ ball G v r
+  mem-ball_comm = simp (mem-ball, edist_comm) Iff.rfl
 
 -- ── rulesets
-pub ruleset simps = (SimpleGraph.Subgraph.IsPerfectMatching.to_subgraph_iff,
-    SimpleGraph.Subgraph.Iso-IsMatching-map)
+pub ruleset simps = (SimpleGraph.edist-eq-zero_iff, SimpleGraph.edist_self,
+    SimpleGraph.edist-eq-one_iff_Adj, SimpleGraph.edist-eq-one_iff_Adjᵖ,
+    SimpleGraph.dist-eq-zero_iff_eq-or-not-Reachable, SimpleGraph.dist_self,
+    SimpleGraph.dist-eq-one_iff_Adj, SimpleGraph.ball-zero, SimpleGraph.mem-ball,
+    SimpleGraph.dist-bot, SimpleGraph.ball-one, SimpleGraph.ball-two)
+
+pub ruleset gcongr =
+    (SimpleGraph.Reachable.dist_anti, SimpleGraph.edist_anti, SimpleGraph.ball_mono)
+
+pub ruleset grw_rules =
+    (SimpleGraph.Reachable.dist_anti, SimpleGraph.edist_anti, SimpleGraph.ball_mono)

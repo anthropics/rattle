@@ -1,149 +1,82 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each path that a crate knows gets a row.
+-- From what a scope's method does to what a machine's step has to do.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.base.specs.Text use Text
-from Rattle.resolve.specs.Lemmas.Paths.Names use above_both, from_parent, is_shorter, none_above
-from Rattle.resolve.specs.Paths use
-    AddsAbove, AreRowsOf, HasNoParent, HasRow, IsAbove, IsKnown, IsParentOf, IsRowOf, is_parent
-from Rattle.resolve.types use definitions-paths-stored-Row as Row
-from RattleLemmas.Options use IfSome, MatchOption
-from RattleLemmas.Proofs.Quantifiers use
-    Contains-append_left, Contains-head, Contains-push, Contains-push_cases
-from RattleLemmas.Quantifiers use Contains
-from native.List use length
-from std.Bool use false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none as None, some as Some, some-injective
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from Rattle.resolve.specs.Scopes use Continues, items_of
+from Rattle.resolve.specs.Steps.Contracts use Holds, IsStep, borrows_of, in_table, resolving
+from Rattle.resolve.specs.Terms use Adds
+from Rattle.resolve.specs.Types.Scope use Scope
+from Rattle.resolve.specs.Types.ScopeResolving use Resolving
+from Rattle.stack.specs.Lemmas.Contracts use
+    goes_borrowed, goes_lifted, goes_on_borrowed, goes_on_lifted
+from Rattle.stack.specs.Machine use Goes, GoesOn, lifted
+from Rattle.stack.types use step-Step as Step
+from Rattle.types.specs.Unify use Inference
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Parent : (path : Text) → Option Text → Type 0
-Parent path found = MatchOption found (HasNoParent path) λ it. IsParentOf it path
+abbrev pub Follows : (old new : Scope × Inference) → Type 0
+Follows old new = Continues old.0 new.0 old.1 new.1
 
--- What is above the path has its row, or is `next` or above that.
-pub record IsClimbing (old new : List Row) (path : Text) (next : Option Text) (steps : ℕ)
-    : Type 0 where
-  pub keeps : (row : Row) → Contains old row → Contains new row
-  pub has : (above : Text)
-      → IsAbove above path
-      → HasRow new above true ⊎ (it : Text) × (next ≡ Some it) × ((above ≡ it) ⊎ IsAbove above it)
-  pub only : (row : Row)
-      → Contains new row
-      → Contains old row ⊎ IsRowOf row row.path.now true × IsAbove row.path.now path
-  pub is_above : IfSome next λ it. IsAbove it path × (length it + steps + 1 ≤ length path)
+follows_on : (a b c : Scope × Inference) → Follows a b → Follows b c → Follows a c
+follows_on a b c first second =
+    let later : Adds (items_of a.0) b.1 c.1 =
+      subst (λ items. Adds items b.1 c.1) first.0.0 second.1 in
+    ((second.0.0 ∙ first.0.0, second.0.1), (omega only (first.1.0, later.0),
+      λ closed known. later.1 closed (first.1.1 closed known)))
 
-is_next : (path above : Text) (next : Option Text)
-    → Parent path next
-    → IsAbove above path
-    → (it : Text) × (next ≡ Some it) × ((above ≡ it) ⊎ IsAbove above it)
-is_next path above None none is = absurd (none_above above path none is)
-is_next path above (Some it) parent is = (it, refl, from_parent above it path parent is)
+mod _ {Task Frame Value : Type 0} (IsTask : Holds Task) (IsFrame : Holds Frame)
+    (IsValue : Holds Value) where
+  goes :
+      (old : Scope × Inference) (task : Task) (new : Scope × Inference)
+      (step : Step Task Frame Value)
+      → Follows old new
+      → IsStep IsTask IsFrame IsValue (items_of old.0) new.1.table step
+      → Goes (in_table IsTask IsFrame IsValue) old task new step
+  goes _ _ _ (Step.Done _) follows is = (follows, is)
+  goes old _ new (Step.Tail next) follows is = ((follows.0.1,
+        subst (λ items. IsTask items new.1.table next) (sym follows.0.0) is),
+      λ last value done. (follows_on old new last follows done.0,
+        subst (λ items. IsValue items last.1.table value) follows.0.0 done.1))
+  goes _ _ new (Step.Call inner _) follows is = ((follows.0.1,
+        subst (λ items. IsTask items new.1.table inner) (sym follows.0.0) is.0),
+      (follows, is.1))
 
-pub starts_climbing : (rows : List Row) (path : Text) (next : Option Text)
-    → Parent path next
-    → IsClimbing rows rows path next 0
-starts_climbing _ path next parent = record {
-  keeps = λ _ has. has;
-  has = λ above is. inr (is_next path above next parent is);
-  only = λ _ has. inl has;
-  is_above = first next parent;
-}
-  where
-    first : (it : Option Text)
-        → Parent path it
-        → IfSome it λ own. IsAbove own path × (length own + 0 + 1 ≤ length path)
-    first None _ = tt
-    first (Some own) is = (is_parent is, omega only (is_shorter own path is))
+  goes_on :
+      (frame : Frame) (now : Scope × Inference) (value : Value) (new : Scope × Inference)
+      (step : Step Task Frame Value)
+      → Follows now new
+      → IsStep IsTask IsFrame IsValue (items_of now.0) new.1.table step
+      → GoesOn (in_table IsTask IsFrame IsValue) frame now value new step
+  goes_on _ now _ new step follows is how =
+      let so_far = follows_on how.old how.middle now how.awaits.0 how.returned.0 in
+      goes how.old how.task new step (follows_on how.old now new so_far follows)
+        (subst (λ items. IsStep IsTask IsFrame IsValue items new.1.table step) so_far.0.0 is)
 
-pub climbs : (old new : List Row) (path parent : Text) (row : Row) (next : Option Text) (steps : ℕ)
-    → IsClimbing old new path (Some parent) steps
-    → IsRowOf row parent true × Parent parent next
-    → IsClimbing old (new ++ [ row ]) path next (steps + 1)
-climbs _ new path parent row next steps so_far (is_row, higher) = record {
-  keeps = λ it has. Contains-append_left new _ it (so_far.keeps it has);
-  has = λ above is. elim (so_far.has above is) [
-    | inl (it, has, is_it) ↦ inl (it, Contains-append_left new _ it has, is_it)
-    | inr (it, same, inl equal) ↦
-        inl (row, Contains-push new row, rw (equal, ← some-injective parent it same) is_row)
-    | inr (it, same, inr further) ↦
-        inr (is_next parent above next higher (rw (some-injective parent it same) further))
-  ];
-  only = λ it has. elim (Contains-push_cases new row it has) [
-    | inl earlier ↦ so_far.only it earlier
-    | inr same ↦ rw (← same, is_row.0) (inr (rw is_row.0 at is_row, so_far.is_above.0))
-  ];
-  is_above = later next higher;
-}
-  where
-    later : (it : Option Text)
-        → Parent parent it
-        → IfSome it λ own. IsAbove own path × (length own + (steps + 1) + 1 ≤ length path)
-    later None _ = tt
-    later (Some own) is = (above_both own parent path is so_far.is_above.0,
-        omega only (is_shorter own parent is, so_far.is_above.1))
+  pub goes_resolving :
+      (old : Resolving) (task : Task) (new : Resolving) (step : Step Task Frame Value)
+      → borrows_of new ≡ borrows_of old
+      → Continues old.scope.old new.scope.old old.types.old new.types.old
+      → IsStep IsTask IsFrame IsValue (items_of old.scope.old) new.types.old.table step
+      → Goes (resolving IsTask IsFrame IsValue) old task new step
+  goes_resolving old task new step same follows is =
+      goes_borrowed (λ (it : Resolving). (it.scope.old, it.types.old)) borrows_of
+        (lifted (in_table IsTask IsFrame IsValue)) old task new step same
+        (goes_lifted (in_table IsTask IsFrame IsValue) (old.scope.old, old.types.old) task
+          (new.scope.old, new.types.old) step
+          (goes (old.scope.old, old.types.old) task (new.scope.old, new.types.old) step follows is))
 
-pub has_climbed : (old new : List Row) (path : Text) (next : Option Text) (steps : ℕ)
-    → IsClimbing old new path next steps
-    → (next ≡ None) ⊎ length path ≤ steps
-    → AddsAbove old new path
-has_climbed _ _ _ _ _ so_far ended = record {
-  keeps = so_far.keeps;
-  has = λ above is. elim (so_far.has above is) [
-    | inl found ↦ found
-    | inr (it, same, _) ↦ absurd (elim ended [
-      | inl none ↦ cc only (none, same)
-      | inr many ↦ omega only (many, (rw same at so_far.is_above).1)
-    ])
-  ];
-  only = so_far.only;
-}
-
-pub first_row : (row : Row) (krate : Text) → IsRowOf row krate true → AreRowsOf [ row ] krate []
-first_row row _ is_row = record {
-  root = (row, Contains-head row [], is_row);
-  each = λ _ (_, never, _). absurd (omega only never);
-  only = λ it has. elim (Contains-push_cases [] row it has) [
-    | inl (_, never, _) ↦ absurd (omega only never)
-    | inr same ↦ rw (← same) (inl is_row.0, inl (refl, is_row.1, rw is_row.0 is_row.2, is_row.3))
-  ];
-}
-
-still_known : (krate : Text) (done : List Text) (next path : Text)
-    → IsKnown krate done path
-    → IsKnown krate (done ++ [ next ]) path
-still_known _ _ _ _ (inl root) = inl root
-still_known _ done _ _ (inr (it, has, how)) = inr (it, Contains-append_left done _ it has, how)
-
-pub more_rows : (old new : List Row) (krate : Text) (done : List Text) (path : Text) (row : Row)
-    → AreRowsOf old krate done
-    → IsRowOf row path false × AddsAbove (old ++ [ row ]) new path
-    → AreRowsOf new krate (done ++ [ path ])
-more_rows old new krate done path row so_far (is_row, adds) =
-    let kept : (own : Text) (flag : _) → HasRow old own flag → HasRow new own flag =
-      λ _ _ (it, has, is_it). (it, adds.keeps it (Contains-append_left old _ it has), is_it) in
-    let listed = Contains-push done path in
-    record {
-      root = kept krate true so_far.root;
-      each = λ own has. elim (Contains-push_cases done path own has) [
-        | inl earlier ↦ (kept own false (so_far.each own earlier).0,
-            λ above is. kept above true ((so_far.each own earlier).1 above is))
-        | inr same ↦
-            rw (← same) ((row, adds.keeps row (Contains-push old row), is_row), adds.has)
-      ];
-      only = λ it has. elim (adds.only it has) [
-        | inl before ↦ elim (Contains-push_cases old row it before) [
-          | inl earlier ↦ (still_known krate done path _ (so_far.only it earlier).0,
-              elim (so_far.only it earlier).1 [
-                | inl above ↦ inl above
-                | inr (own, among) ↦ inr (own, Contains-append_left done _ _ among)
-              ])
-          | inr same ↦
-              rw (← same) (inr (path, listed, inl is_row.0),
-                inr ((refl, is_row.1, rw is_row.0 is_row.2, is_row.3), rw is_row.0 listed))
-        ]
-        | inr (is_it, above) ↦ (inr (path, listed, inr above), inl is_it)
-      ];
-    }
+  pub goes_on_resolving :
+      (frame : Frame) (now : Resolving) (value : Value) (new : Resolving)
+      (step : Step Task Frame Value)
+      → borrows_of new ≡ borrows_of now
+      → Continues now.scope.old new.scope.old now.types.old new.types.old
+      → IsStep IsTask IsFrame IsValue (items_of now.scope.old) new.types.old.table step
+      → GoesOn (resolving IsTask IsFrame IsValue) frame now value new step
+  goes_on_resolving frame now value new step same follows is =
+      goes_on_borrowed (λ (it : Resolving). (it.scope.old, it.types.old)) borrows_of
+        (lifted (in_table IsTask IsFrame IsValue)) frame now value new step same
+        (goes_on_lifted (in_table IsTask IsFrame IsValue) frame (now.scope.old, now.types.old) value
+          (new.scope.old, new.types.old) step
+          (goes_on frame (now.scope.old, now.types.old) value (new.scope.old, new.types.old) step
+            follows is))

@@ -2,43 +2,32 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Results {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌*◌, ◌-◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use ForEach
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Meaning use operand_of
+mod Frame {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from Rattle.mir.specs.Meaning use ty_of
 use Rattle.x64_backend.crate.given {𝓁} as goal
-from Rattle.x64_backend.specs.Emits use Adds, Emits
-from Rattle.x64_backend.specs.Results use StoreAt, StoreIfMore
-from Rattle.x64_refinement.specs.Convention use result_register
-from Rattle.x64_refinement.specs.Internal.Call use WordOf
+from Rattle.x64_backend.specs.Inputs use AreMarked, Lacks
+from Rattle.x64_refinement.specs.Internal.Frame use Plan
+from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of
+from RattleLanguage.Syntax use Ty
+from native.List use length
+from std.List use List, map, ◌++◌
+from std.Path use ◌≡◌
 
-abbrev pub call-results-impl-Codegen-a-load_words :
-    goal.call-results-impl-Codegen-a-load_words-given {0}
-call-results-impl-Codegen-a-load_words = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. Emits now.args.self.old now.self.old λ plan.
-          ForEach index-at
-            λ index. WordOf plan (result_register index) (operand_of now.args.value) (8 * index);
-}
-
-abbrev pub call-results-impl-Codegen-a-store_while_more :
-    goal.call-results-impl-Codegen-a-store_while_more-given {0}
-call-results-impl-Codegen-a-store_while_more = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. at ≤ 6) now.index
-        λ index-at.
-          Adds now.args.self.old now.self.old
-            (ForEach index-at (StoreIfMore now.args.bytes now.args.done));
-}
-
-abbrev pub call-results-impl-Codegen-a-store_words :
-    goal.call-results-impl-Codegen-a-store_words-given {0}
-call-results-impl-Codegen-a-store_words = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. Adds now.args.self.old now.self.old (ForEach index-at (StoreAt now.args.bytes));
+abbrev pub frame-impl-Frame-a-add_all : goal.frame-impl-Frame-a-add_all-given {0}
+frame-impl-Frame-a-add_all = record {
+  loop-ty = λ now. record {
+    homes :
+        (plan : Plan) (rest : List Ty)
+        → shapes_of now.args.self.old.layouts ≡ plan.shapes
+        → AreMarked plan now.placed.now now.lends (length now.args.self.old.homes)
+            (length now.args.types)
+        → Lacks plan now.args.self.old (map ty_of now.args.types ++ rest)
+        → Lacks plan now.self.old (map ty_of now.ty-iterator ++ rest);
+    counted :
+        (length now.self.old.homes + length now.ty-iterator
+          ≡ length now.args.self.old.homes + length now.args.types)
+        × (length now.args.self.old.homes ≤ length now.self.old.homes);
+    layouts : now.self.old.layouts ≡ now.args.self.old.layouts;
+  };
 }

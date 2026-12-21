@@ -1,84 +1,97 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Tests of the members of a list.
+-- Applying a partial function to every element.
 
-from Prim.Native.Nat use ℕ
-from RattleLanguage.Options use all, any, find, is_some
-from RattleLists.Cases use both_true, by_test, either_true, not_none, same_some, unless_true
-from RattleLists.Members use in_at
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleLanguage.Options use bind, is_some, traverse
+from RattleLists.Cases use is_there, none_or_some, not_none, same_some
 from RattleTables.Table use IsIn
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use Bool, false, false≢true, true, ◌&&◌, ◌||◌
+from native.List use get_elem?, length
+from std.Bool use true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, some
+from std.Path use ap, refl, sym, ◌≡◌
 
-mod _ {A : Type 0} (test : A → Bool) where
-  pub any_found : (xs : List A) → any test xs ≡ true → (a : A) × IsIn a xs × (test a ≡ true)
-  any_found [] never = absurd (false≢true never)
-  any_found (first ∷ rest) p = elim (either_true _ _ p) [
-    | inl holds ↦ (first, inl refl, holds)
-    | inr later ↦ let (a, listed, holds) = any_found rest later in (a, inr listed, holds)
+mod _ {A B : Type 0} where
+  pub traverse_alike : (f g : A → Option B) (xs : List A)
+      → ((a : A) → IsIn a xs → f a ≡ g a)
+      → traverse f xs ≡ traverse g xs
+  traverse_alike _ _ [] _ = refl
+  traverse_alike f g (x ∷ rest) same =
+      rw (same x (inl refl), traverse_alike f g rest λ a p. same a (inr p))
+
+  pub traversed : (f : A → Option B) (x : A) (rest : List A) {all : List B}
+      → traverse f (x ∷ rest) ≡ some all
+      → (b : B) × (later : List B) × (f x ≡ some b)
+        × (traverse f rest ≡ some later)
+        × (all ≡ b ∷ later)
+  traversed f x rest p = elim (none_or_some (f x)) [
+    | inl missing ↦ absurd (not_none (rw missing at p))
+    | inr (b, first) ↦ elim (none_or_some (traverse f rest)) [
+      | inl missing ↦ absurd (not_none (rw (first, missing) at p))
+      | inr (later, others) ↦ (b, later, first, others, sym (same_some (rw (first, others) at p)))
+    ]
   ]
 
-  pub any_holds : (xs : List A) (a : A) → IsIn a xs → test a ≡ true → any test xs ≡ true
-  any_holds [] _ never _ = absurd never
-  any_holds (_ ∷ _) _ (inl same) holds = rw (← same, holds) refl
-  any_holds (first ∷ rest) a (inr listed) holds =
-      by_test (test first) (λ is. rw is refl) λ is. rw is (any_holds rest a listed holds)
+  pub traverse_both : (f : A → Option B) (xs ys : List A) {front back : List B}
+      → traverse f xs ≡ some front
+      → traverse f ys ≡ some back
+      → traverse f (xs ++ ys) ≡ some (front ++ back)
+  traverse_both _ [] _ p q = rw (← same_some p) q
+  traverse_both f (x ∷ rest) ys p q =
+      let (b, later, first, others, all) = traversed f x rest p in
+      rw (all, first, traverse_both f rest ys others q)
 
-  pub any_at :
-      (xs : List A) (i : ℕ) {a : A} → get_elem? xs i ≡ some a → test a ≡ true → any test xs ≡ true
-  any_at xs i {a} found = any_holds xs a (in_at xs i found)
+  pub traverse_parts : (f : A → Option B) (xs ys : List A) {all : List B}
+      → traverse f (xs ++ ys) ≡ some all
+      → (front : List B) × (back : List B) × (traverse f xs ≡ some front)
+        × (traverse f ys ≡ some back)
+        × (all ≡ front ++ back)
+  traverse_parts _ [] _ {all} p = ([], all, refl, p, refl)
+  traverse_parts f (x ∷ rest) ys p =
+      let (b, later, first, others, all) = traversed f x (rest ++ ys) p in
+      let (front, back, own, more, both) = traverse_parts f rest ys others in
+      (b ∷ front, back, rw (first, own), more, rw (all, both))
 
-  pub fails_in : (xs : List A) (a : A) → any test xs ≡ false → IsIn a xs → test a ≡ false
-  fails_in xs a fails listed =
-      unless_true _ λ holds. false≢true (sym fails ∙ any_holds xs a listed holds)
+  pub traverse_next : (f : A → Option B) (xs : List A) (x : A) {front : List B} {b : B}
+      → traverse f xs ≡ some front
+      → f x ≡ some b
+      → traverse f (xs ++ [ x ]) ≡ some (front ++ [ b ])
+  traverse_next f xs x p q = traverse_both f xs [ x ] p (rw q)
 
-  pub none_holds : (xs : List A) → ((a : A) → IsIn a xs → test a ≡ false) → any test xs ≡ false
-  none_holds xs each = unless_true _ λ passes.
-      let (a, listed, holds) = any_found xs passes in false≢true (sym (each a listed) ∙ holds)
+  pub traversed_at : (f : A → Option B) (xs : List A) (i : ℕ) {all : List B}
+      → traverse f xs ≡ some all
+      → get_elem? all i ≡ bind (get_elem? xs i) f
+  traversed_at _ [] _ p = rw (← same_some p)
+  traversed_at f (x ∷ rest) zero p =
+      let (b, later, first, _, all) = traversed f x rest p in rw all (sym first)
+  traversed_at f (x ∷ rest) (suc i) p =
+      let (b, later, _, others, all) = traversed f x rest p in rw all (traversed_at f rest i others)
 
-  pub any-append : (xs ys : List A) → any test (xs ++ ys) ≡ (any test xs || any test ys)
-  any-append [] _ = refl
-  any-append (first ∷ rest) ys =
-      by_test (test first) (λ is. rw is refl) λ is. rw is (any-append rest ys)
+  pub long_traversed : (f : A → Option B) (xs : List A) {all : List B}
+      → traverse f xs ≡ some all
+      → length all ≡ length xs
+  long_traversed _ [] p = rw (← same_some p)
+  long_traversed f (x ∷ rest) p =
+      let (b, later, _, others, all) = traversed f x rest p in
+      rw all (ap suc (long_traversed f rest others))
 
-  pub passes_in : (xs : List A) (a : A) → all test xs ≡ true → IsIn a xs → test a ≡ true
-  passes_in [] _ _ never = absurd never
-  passes_in (first ∷ rest) _ each (inl same) = rw same (both_true _ (all test rest) each).0
-  passes_in (first ∷ rest) a each (inr listed) =
-      passes_in rest a (both_true (test first) _ each).1 listed
+  pub traverse_more : (f g : A → Option B) (xs : List A) {all : List B}
+      → ((a : A) (b : B) → f a ≡ some b → g a ≡ some b)
+      → traverse f xs ≡ some all
+      → traverse g xs ≡ some all
+  traverse_more _ _ [] _ p = p
+  traverse_more f g (x ∷ rest) more p =
+      let (b, later, first, others, all) = traversed f x rest p in
+      rw (all, more x b first, traverse_more f g rest more others)
 
-  pub all_hold : (xs : List A) → ((a : A) → IsIn a xs → test a ≡ true) → all test xs ≡ true
-  all_hold [] _ = refl
-  all_hold (first ∷ rest) each =
-      rw (each first (inl refl)) (all_hold rest λ a listed. each a (inr listed))
-
-  pub all-append : (xs ys : List A) → all test (xs ++ ys) ≡ (all test xs && all test ys)
-  all-append [] _ = refl
-  all-append (first ∷ rest) ys =
-      by_test (test first) (λ is. rw is (all-append rest ys)) λ is. rw is refl
-
-  pub finds_if_any : (xs : List A) → is_some (find test xs) ≡ any test xs
-  finds_if_any [] = refl
-  finds_if_any (first ∷ rest) =
-      by_test (test first) (λ is. rw is refl) λ is. rw is (finds_if_any rest)
-
-  pub found_passes : (xs : List A) {a : A} → find test xs ≡ some a → IsIn a xs × (test a ≡ true)
-  found_passes [] never = absurd (not_none never)
-  found_passes (first ∷ rest) found =
-      by_test (test first)
-        (λ is. let same = same_some (rw is at found) in (inl (sym same), rw (← same) is))
-        λ is. let (listed, holds) = found_passes rest (rw is at found) in (inr listed, holds)
-
-pub is_among : (n : ℕ) (xs : List ℕ) → IsIn n xs → any (eqb n) xs ≡ true
-is_among n xs listed = any_holds (eqb n) xs n listed grind_qf
-
-pub among : (n : ℕ) (xs : List ℕ) → any (eqb n) xs ≡ true → IsIn n xs
-among n xs passes =
-    let (other, listed, holds) = any_found (eqb n) xs passes in
-    let same : n ≡ other = grind_qf only holds in rw same listed
+  pub traverse_each : (f : A → Option B) (xs : List A)
+      → ((a : A) → IsIn a xs → is_some (f a) ≡ true)
+      → (all : List B) × (traverse f xs ≡ some all)
+  traverse_each _ [] _ = ([], refl)
+  traverse_each f (x ∷ rest) each =
+      let (b, first) = is_there (f x) (each x (inl refl)) in
+      let (later, others) = traverse_each f rest λ a p. each a (inr p) in
+      (b ∷ later, rw (first, others))

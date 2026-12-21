@@ -1,63 +1,69 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Words that move by the same distance in each turn, from a file of registers: n turns after ρ₀
--- they stand at start + n * by.
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.machine.specs.Sizes use factor
-from Rattle.mid.specs.Meaning use Regs, address, operand
-from Rattle.mid.types use Addr, Base, Index, Operand
-from Rattle.vector_theory.specs.Stepping use Advanced, Stepper
-from Rattle.vector_theory.specs.Turns use Files, Loop, Seen, Upto
-from Rattle.wide_run.specs.Run use Mem
-from RattleIntegers.Integer use pos
-from native.List use length
+-- What the pass writes before its loop: lines into new registers, and tests that send the target to
+-- the block head where they fail.
+from Prim.Native.Nat use ℕ
+from Rattle.expand_theory.specs.Expanded use Agree, Ahead
+from Rattle.expand_theory.specs.Running use Goes, Lines, Olds
+from Rattle.lower_build.specs.Emits use Whole
+from Rattle.lower_build.specs.Written use Extends, Hand
+from Rattle.lower_theory.specs.Rules use Below, Computes
+from Rattle.mid.specs.Graph use Code, Graph, Line
+from Rattle.mid.specs.Meaning use Regs, state
+from Rattle.mid.types use Func
+from Rattle.wide_run.specs.Run use AreBytes, Mem
+from native.List use get_elem?
+from std.Bool use Bool
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Option use some
 from std.Path use ◌≡◌
 
--- the address less its displacement
-abbrev pub no_disp : Addr → Addr
-no_disp a = record { base = a.base; index = a.index; disp = pos 0 }
+-- of the area, and of the registers before and after
+abbrev pub Change : Type 1
+Change = ℕ → Regs → Regs → Type 0
 
--- S tells which registers step and by how much, the turns in hand are the first N after ρ₀, and
--- area is the function's area
-mod _ (l : Loop) (S : Stepper) (N area : ℕ) (ρ₀ : Regs) where
-  -- once the rows before t have run, in a turn n turns after ρ₀, the operand is start + n * by
-  abbrev pub Goes : ℕ → Operand → ℕ → ℕ → Type 0
-  Goes t o start by =
-      (m₀ : Mem) (F : Files) (j u n : ℕ)
-      → n < N
-      → t ≤ u
-      → Upto l area m₀ F j u
-      → Seen l area m₀ S.reads F j u
-      → Advanced l S n ρ₀ (F j) m₀
-      → operand (F (suc j)) o % 2 ^ 64 ≡ (start + n * by) % 2 ^ 64
+-- the lines leave memory and the registers below n
+abbrev pub GivesFrom : ℕ → Func → Func → Change → Type 0
+GivesFrom n o o' P =
+    (ls : List Line) × Lines o o' ls
+    × (Whole o' → (area : ℕ) (ρ : Regs) (m : Mem) → Computes area n ls ρ m (P area ρ))
 
-  -- and an address likewise
-  abbrev pub Aims : ℕ → Addr → ℕ → ℕ → Type 0
-  Aims t a start by =
-      (m₀ : Mem) (F : Files) (j u n : ℕ)
-      → n < N
-      → t ≤ u
-      → Upto l area m₀ F j u
-      → Seen l area m₀ S.reads F j u
-      → Advanced l S n ρ₀ (F j) m₀
-      → address area (F (suc j)) a ≡ (start + n * by) % 2 ^ 64
+abbrev pub Gives : Func → Func → Change → Type 0
+Gives o o' P = GivesFrom o.nregs o o' P
 
-  -- the part of an address stands at x in the first turn, and moves by c
-  abbrev pub BasePart : ℕ → Base → ℕ → ℕ → Type 0
-  BasePart t Base.Area x c = (x ≡ area) × (c ≡ 0)
-  BasePart t (Base.Reg r) x c = Goes t (Operand.Reg r) x c
+-- where the lines run, they leave memory and the registers below o's count
+abbrev pub Tries :
+    Func → Func → (ℕ → Regs → Mem → Type 0) → (ℕ → Regs → Regs → Mem → Type 0) → Type 0
+Tries o o' B P =
+    (ls : List Line) × Lines o o' ls
+    × (Whole o'
+        → (area : ℕ) (ρ : Regs) (m : Mem)
+        → B area ρ m ⊎ Computes area o.nregs ls ρ m λ ρ'. P area ρ ρ' m)
 
-  abbrev pub IndexPart : ℕ → Index → ℕ → ℕ → Type 0
-  IndexPart t Index.None x c = (x ≡ 0) × (c ≡ 0)
-  IndexPart t (Index.Scaled r s) x c =
-      (y e : ℕ) × Goes t (Operand.Reg r) y e
-      × (x ≡ y * factor s)
-      × (c % 2 ^ 64 ≡ e * factor s % 2 ^ 64)
+-- While the source waits at head, the target goes from c to head too, or to c' with P.
+abbrev pub Passes : (ℕ → Bool) → Graph → Graph → ℕ → ℕ → Code → Code → Change → Type 0
+Passes old G G' n head c c' P =
+    (area : ℕ) (ρ ρ' : Regs) (m : Mem) (b : Code)
+    → get_elem? G.blocks head ≡ some b
+    → AreBytes m.at
+    → Agree old ρ ρ'
+    → ((ρ'' : Regs)
+        → Below n ρ' ρ''
+        → P area ρ' ρ''
+        → Ahead old G G' (state c' ρ'' area) m (state b ρ area) m)
+    → Ahead old G G' (state c ρ' area) m (state b ρ area) m
 
-  -- at the end of a turn each register that S names has gone one step further
-  abbrev pub Closed : Type 0
-  Closed =
-      (p by : ℕ)
-      → S.steps p by
-      → Goes (length l.rows) (Operand.Reg record { id = p }) (ρ₀ p + by) by
+-- the block h was in hand, and now h' is
+abbrev pub GuardsFrom : ℕ → Func → Func → ℕ → ℕ → ℕ → Change → Type 0
+GuardsFrom n o o' h h' head P = Goes o o' (some h) λ w w'.
+    (w'.here ≡ some h')
+    × ((G' : Graph)
+        → Extends w' G'
+        → (c' : Code) → Hand w' G' c'
+        → (c : Code) × Hand w G' c
+          × ((old : ℕ → Bool) (G : Graph) → Olds old n → Passes old G G' n head c c' P))
+
+abbrev pub Guards : Func → Func → ℕ → ℕ → ℕ → Change → Type 0
+Guards o o' h h' head P = GuardsFrom o.nregs o o' h h' head P

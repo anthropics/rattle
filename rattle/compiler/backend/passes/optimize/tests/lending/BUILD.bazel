@@ -3,9 +3,11 @@
 
 load("//compiler/test-harness:defs.bzl", "printing_test")
 
+# Not proved, so run it only in a sandbox.
 printing_test(
-    name = "optimizer_lending",
+    name = "optimizer_reusing",
     const_eval = True,
+    in_source = True,
     proved = False,
     deps = [
         "//compiler/backend/bodies:mir_library",

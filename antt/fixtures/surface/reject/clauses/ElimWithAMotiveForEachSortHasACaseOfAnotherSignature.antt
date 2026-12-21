@@ -1,9 +1,9 @@
--- expect: reject [ConstructorOfWrongType] a
--- message: this pattern's constructor `zero` is no constructor of `Tree`
--- code: match-wrong-constructor a
+-- expect: reject [ConstructorArity] a
+-- message: `cons` has 2 explicit fields, and this pattern writes 1
+-- code: match-constructor-arity a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A case for a constructor of a data type outside the `mutual` block (matches §12.1, §18.7).
+-- The other sort's `cons` has two fields (matches §4.6).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -40,4 +40,4 @@ mutual
     cons : Tree → Forest → Forest
 
 a : Tree → ℕ
-a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ h | nil ↦ zero | zero ↦ zero ]
+a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ h | nil ↦ zero | cons u ↦ zero ]

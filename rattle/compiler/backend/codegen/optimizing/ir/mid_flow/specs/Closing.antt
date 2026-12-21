@@ -1,317 +1,203 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- From what live_check finds, line by line and block by block, to Closed.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.bits_theory.specs.Sets use member
+-- How many edges go into a block: what Graph::lay_out_preds counts, and what bounds the table of
+-- sources.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.ids.types use Label
-from Rattle.mid.specs.Graph use Code, end_of
-from Rattle.mid.specs.Grown use Sized, block_row
-from Rattle.mid.specs.Shape use Successor, end_regs
-from Rattle.mid.specs.TheConstants use REGS
-from Rattle.mid.types use Func
-from Rattle.mid_flow.specs.Checked use
-    Cold, EntryHolds, ExitHolds, Has-at, Indexed, Numbers, Passing, Readable, RegsIn, Scan,
-    TablesSized, Written, WrittenTo, and_both, and_left, and_right, at_has, crosses_at, first_lines,
-    is_last, is_one, last_at, lines_of, num_at, or_cases, reg_at
-from Rattle.mid_flow.specs.Closed use
-    Closed, at_entry, at_exit, entry_set, exit_set, is_reached, wanted
-from Rattle.mid_flow.specs.TheConstants use live_check-SET_WORDS as SET_WORDS
-from Rattle.mid_flow.types use
-    graph-Graph as Graph, live-Live as Live, live_check-LastWrite as LastWrite,
-    live_check-Tables as Tables
-from Rattle.mid_func.specs.Filled use Fills, Room, ids_of
-from Rattle.mid_func.specs.Fits use Successor-row, code_of_lem
-from Rattle.mid_func.types use regs-Regs as Regs
-from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from Rattle.mid.specs.Edges use case_count, cases_up_to, edge_count
+from Rattle.mid.specs.Grown use block_row
+from Rattle.mid.types use Func, Otherwise, Term
+from Rattle.mid_flow.specs.Walk use edge_of, id_at, nedges, upd, upd_other, upd_same
 from RattleLemmas.Proofs.Tests use Passes-eqb_self, eq_of_Passes-eqb
-from RattleLemmas.Tests use Passes, is_one_of
+from RattleLemmas.Tests use Passes
 from native.Bool use eqb
 from native.Decide use ℕ_discrete as dec_eq
-from native.List use get_or, get_or-set_same, length, length-set, set, take
-from std.Bool use Bool, false, not, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (l : Live) (g : Graph) (f : Func) (whole : f.full ≡ false) where
-  pub Closed-of :
-      Passes (is_reached l g 0)
-      → ((j : ℕ)
-          → j < f.nblocks
-          → Passes (is_reached l g j)
-          → ExitHolds l g f j × EntryHolds l g f j)
-      → Closed l g f
-  Closed-of first all = record {
-    first = first;
-    edges = λ b k c r e s.
-        let q = code_of_lem f whole b c e in
-        let term = (block_row f b).term in
-        let s' : Successor (end_of f term) k = subst (λ (z : Code). Successor z.1 k) q.1 s in
-        let p = Successor-row f term k s' in
-        let h = (all b q.0 r).0 p.0 p.1 in
-        let h' =
-          subst
-            (λ (z : ℕ).
-              Passes (is_reached l g z)
-              × ((y : ℕ)
-                  → Passes (member (entry_set l g z) y)
-                  → Passes (member (exit_set l g b) y)))
-            p.2 h in
-        (h'.0,
-          λ x a.
-            and_both (get_or l.crosses x false) (member (exit_set l g b) (get_or l.number x 0))
-              (and_left (get_or l.crosses x false) _ a)
-              (h'.1 (get_or l.number x 0) (and_right (get_or l.crosses x false) _ a)));
-    entries = λ b c r e x m w.
-        let q = code_of_lem f whole b c e in
-        (all b q.0 r).1 x m (
-          subst
-            (λ (z : Code).
-              Passes (wanted z.0 (λ y. is_one_of (end_regs z.1) y || at_exit l g b y) x))
-            q.1 w);
-  }
+-- the sum of h over the numbers below n, and over the first n rows of a list of blocks
+abbrev pub sum : (ℕ → ℕ) → ℕ → ℕ
+sum h zero = 0
+sum h (suc n) = sum h n + h n
 
-same_word : (a b : List ℕ) (y : ℕ)
-    → get_or a (y / 64) 0 ≡ get_or b (y / 64) 0
-    → Passes (member b y)
-    → Passes (member a y)
-unfolding member
-same_word a b y e t = rw e t
+abbrev pub sum_at : (ℕ → ℕ) → List Label → ℕ → ℕ
+sum_at h o zero = 0
+sum_at h o (suc n) = sum_at h o n + h (id_at o n)
 
-get_or-take_in : (n : ℕ) (t : List ℕ) (i : ℕ) → i < n → get_or (take n t) i 0 ≡ get_or t i 0
-get_or-take_in zero t i h = absurd omega
-get_or-take_in (suc n) [] i h = refl
-get_or-take_in (suc n) (x ∷ xs) zero h = refl
-get_or-take_in (suc n) (x ∷ xs) (suc i) h = get_or-take_in n xs i omega
+pub sum_same : (h h' : ℕ → ℕ) (n : ℕ) → ((x : ℕ) → x < n → h' x ≡ h x) → sum h' n ≡ sum h n
+sum_same h h' zero e = refl
+sum_same h h' (suc n) e = rw (sum_same h h' n λ x l. e x omega, e n omega) refl
 
--- ---- a register of the list
-not_listed : (x : Regs) (r : ℕ)
-    → Room x
-    → ¬ (Passes (is_one_of (ids_of x) r))
-    → (k : ℕ) → k < x.len
-    → ¬ (reg_at x k ≡ r)
-not_listed x r room n k h e = n (at_has x.regs x.len k r h (omega (room.0, room.1)) e)
+pub sum-add : (h h' : ℕ → ℕ) (n : ℕ) → sum (λ x. h x + h' x) n ≡ sum h n + sum h' n
+sum-add h h' zero = refl
+sum-add h h' (suc n) = rw (sum-add h h' n) omega
 
-pub either_listed : (x : Regs) (r : ℕ)
-    → ((k : ℕ) × (k < x.len) × (reg_at x k ≡ r)) ⊎ ¬ (Passes (is_one_of (ids_of x) r))
-either_listed x r =
-    elim (is_one_of (ids_of x) r)
-        as (λ v.
-          is_one_of (ids_of x) r ≡ v
-          → ((k : ℕ) × (k < x.len) × (reg_at x k ≡ r)) ⊎ ¬ (Passes (is_one_of (ids_of x) r))) [
-            | true ↦ λ e. inl (Has-at x.regs x.len r (rw e tt))
-            | false ↦ λ e. inr λ t. rw e at t
-          ]
-      refl
+sum_away : (h : ℕ → ℕ) (x n : ℕ) → n ≤ x → sum (upd h x 0) n ≡ sum h n
+sum_away h x n l = sum_same h (upd h x 0) n λ y m. upd_other h x 0 y λ e. omega e
 
--- what a line reads was written earlier in the block or is live at its entry
-pub Reads-of : (l : Live) (g : Graph) (b : ℕ) (t : Tables) (rs : List ℕ)
-    → Fills t.regs rs
-    → Readable l g b t
-    → (r : ℕ) → Passes (is_one_of rs r)
-    → Passes (is_last (last_at t.last_write r) b) ⊎ Passes (at_entry l g b r)
-Reads-of l g b t rs h R r m = elim (either_listed t.regs r) [
-  | inl p ↦ rw p.2 at (R p.0 p.1)
-  | inr n ↦ absurd (n (rw h.1 m))
+-- dropping one number from the sum
+pub sum_drop : (h : ℕ → ℕ) (x n : ℕ) → x < n → sum (upd h x 0) n + h x ≡ sum h n
+sum_drop h x zero l = absurd omega
+sum_drop h x (suc n) l = elim (dec_eq x n) [
+  | yes e ↦
+      let gone : upd h x 0 n ≡ 0 = ap (upd h x 0) (sym e) ∙ upd_same h x 0 in
+      let here : h x ≡ h n = ap h e in rw (sum_away h x n omega, gone, here) omega
+  | no ne ↦ let ih = sum_drop h x n omega in rw (upd_other h x 0 n λ q. ne (sym q)) (omega ih)
 ]
 
--- ---- the writes of a line, one by one
-pub written_begin : (l : Live) (f : Func) (b : ℕ) (t : Tables) → WrittenTo l f b t t 0
-written_begin l f b t = record {
-  regs = refl;
-  here = λ k h. absurd omega;
-  else = λ r a. refl;
-  passes = λ r m c a x. x;
-}
+pub rows-kept : (h : ℕ → ℕ) (o : List Label) (x n : ℕ)
+    → ((i : ℕ) → i < n → ¬ (id_at o i ≡ x))
+    → sum_at (upd h x 0) o n ≡ sum_at h o n
+rows-kept h o x zero a = refl
+rows-kept h o x (suc n) a =
+    rw (rows-kept h o x n λ i l. a i omega, upd_other h x 0 (id_at o n) (a n omega)) refl
 
--- two registers that cross and have one number are one register
-Numbers-apart : (l : Live) (f : Func)
-    → Numbers l f
-    → (r s : ℕ) → r < f.nregs
-    → s < f.nregs
-    → Passes (crosses_at l r)
-    → Passes (crosses_at l s)
-    → num_at l r ≡ num_at l s
-    → r ≡ s
-Numbers-apart l f N r s a b c d e =
-    sym (N.2 r a c).1 ∙ ap (λ (z : ℕ). (get_or l.numbered z record { id = 0 }).id) e ∙ (N.2 s b d).1
+-- a sum over distinct rows is at most the sum over all numbers
+pub sum_rows : (h : ℕ → ℕ) (o : List Label) (n m : ℕ)
+    → ((i : ℕ) → i < n → id_at o i < m)
+    → ((i j : ℕ) → i < n → j < n → id_at o i ≡ id_at o j → i ≡ j)
+    → sum_at h o n ≤ sum h m
+sum_rows h o zero m a b = omega
+sum_rows h o (suc n) m a b =
+    let x = id_at o n in
+    let kept : sum_at (upd h x 0) o n ≡ sum_at h o n =
+      rows-kept h o x n λ i l e. let same : i ≡ n = b i n omega omega e in omega in
+    let ih = sum_rows (upd h x 0) o n m (λ i l. a i omega) λ i j l r. b i j omega omega in
+    omega (kept, ih, sum_drop h x m (a n omega))
 
-pub Written-step : (l : Live) (f : Func) (B : Label) (t₀ t t' : Tables) (k : ℕ)
-    → Numbers l f
-    → RegsIn t₀.regs f
-    → k < t₀.regs.len
-    → WrittenTo l f B.id t₀ t k
-    → t'.last_write ≡ set t.last_write (reg_at t₀.regs k) (LastWrite.In B)
-    → reg_at t₀.regs k < length t.last_write
-    → t'.regs ≡ t.regs
-    → ((y : ℕ)
-        → (Passes (crosses_at l (reg_at t₀.regs k)) → ¬ (y ≡ num_at l (reg_at t₀.regs k)))
-        → Passes (member t.passing y)
-        → Passes (member t'.passing y))
-    → WrittenTo l f B.id t₀ t' (k + 1)
-Written-step l f B t₀ t t' k N I h W lw long rg pass =
-    let R = reg_at t₀.regs k in
-    let mine : Passes (is_last (LastWrite.In B) B.id) = Passes-eqb_self B.id in
-    record {
-      regs = rg ∙ W.regs;
-      here = λ j m. elim (dec_eq (reg_at t₀.regs j) R) [
-        | yes e ↦
-            rw (lw, e, get_or-set_same t.last_write R (LastWrite.In B) LastWrite.Never long) mine
-        | no ne ↦
-            let at_k : ¬ (j ≡ k) = λ q. ne (ap (reg_at t₀.regs) q) in
-            rw (lw,
-                get_or-set_other t.last_write R (reg_at t₀.regs j) (LastWrite.In B) LastWrite.Never
-                  ne)
-              (W.here j omega)
-      ];
-      else = λ r a.
-          let other : ¬ (r ≡ R) = λ q. a k omega (sym q) in
-          rw (lw, get_or-set_other t.last_write R r (LastWrite.In B) LastWrite.Never other)
-            (W.else r λ j m. a j omega);
-      passes = λ r m c a x.
-          let had = W.passes r m c (λ j q. a j omega) x in
-          pass (num_at l r) (λ t₁ e. a k omega (Numbers-apart l f N R r (I k h) m t₁ c (sym e)))
-            had;
-    }
+pub sum_at_more : (h : ℕ → ℕ) (o : List Label) (i m : ℕ) → i ≤ m → sum_at h o i ≤ sum_at h o m
+sum_at_more h o i zero l =
+    let zero_i : i ≡ 0 = omega in
+    let e : sum_at h o i ≡ sum_at h o 0 = ap (sum_at h o) zero_i in omega e
+sum_at_more h o i (suc m) l = elim (dec_eq i (suc m)) [
+  | yes e ↦ let same : sum_at h o i ≡ sum_at h o (suc m) = ap (sum_at h o) e in omega same
+  | no n ↦ omega (sum_at_more h o i m omega)
+]
 
-pub ne_true : (a b : ℕ) → ¬ (a ≡ b) → Passes (not (eqb a b))
-ne_true a b n =
-    elim (eqb a b) as (λ v. eqb a b ≡ v → Passes (not (eqb a b))) [
-      | true ↦ λ e. absurd (n (eq_of_Passes-eqb a b (rw e tt)))
-      | false ↦ λ e. rw e tt
-    ]
-      refl
+pub sum_at_next :
+    (h : ℕ → ℕ) (o : List Label) (i : ℕ) → sum_at h o (i + 1) ≡ sum_at h o i + h (id_at o i)
+sum_at_next h o i = let e : i + 1 ≡ suc i = omega in rw e refl
 
--- the step of note_written's loop: the register is marked, and its number is out of the set if it
--- crosses
-pub note_step : (l : Live) (B : Label) (t₀ t t' : Tables) (k : ℕ)
-    → t.regs ≡ t₀.regs
-    → TablesSized t
-    → ((f : Func) → Numbers l f → RegsIn t₀.regs f → WrittenTo l f B.id t₀ t k)
-    → k < t₀.regs.len
-    → reg_at t₀.regs k < REGS
-    → t'.regs ≡ t.regs
-    → t'.last_write ≡ set t.last_write (reg_at t.regs k) (LastWrite.In B)
-    → length t'.passing ≡ SET_WORDS
-    → ((y : ℕ)
-        → (Passes (crosses_at l (reg_at t.regs k)) → ¬ (y ≡ num_at l (reg_at t.regs k)))
-        → Passes (member t.passing y)
-        → Passes (member t'.passing y))
-    → (t'.regs ≡ t₀.regs)
-      × TablesSized t'
-      × ((f : Func) → Numbers l f → RegsIn t₀.regs f → WrittenTo l f B.id t₀ t' (k + 1))
-note_step l B t₀ t t' k s sz W h i rg lw pl pass =
-    let e : reg_at t.regs k ≡ reg_at t₀.regs k = ap (λ (x : Regs). reg_at x k) s in
-    let lw' : t'.last_write ≡ set t.last_write (reg_at t₀.regs k) (LastWrite.In B) =
-      subst (λ (z : ℕ). t'.last_write ≡ set t.last_write z (LastWrite.In B)) e lw in
-    let pass' : (y : ℕ)
-        → (Passes (crosses_at l (reg_at t₀.regs k)) → ¬ (y ≡ num_at l (reg_at t₀.regs k)))
-        → Passes (member t.passing y)
-        → Passes (member t'.passing y) =
-      λ y a m.
-        pass y (subst (λ (z : ℕ). Passes (crosses_at l z) → ¬ (y ≡ num_at l z)) (sym e) a) m in
-    (rg ∙ s, (pl, subst Room (sym rg) sz.1,
-        rw lw (length-set t.last_write (reg_at t.regs k) (LastWrite.In B) ∙ sz.2)),
-      λ f n r. Written-step l f B t₀ t t' k n r h (W f n r) lw' (omega sz.2) rg pass')
+pub sum-zero : (n : ℕ) → sum (λ x. 0) n ≡ 0
+sum-zero zero = refl
+sum-zero (suc n) = rw (sum-zero n) omega
 
--- ---- after a line's writes
-mod _ (l : Live) (g : Graph) (f : Func) (b : ℕ) (t t' : Tables) (room : Room t.regs)
-    (w : Written l f b t t') where
-  pub kept_of : (rs : List ℕ)
-      → ids_of t.regs ≡ rs
-      → (r : ℕ) → ¬ (Passes (is_one_of rs r))
-      → last_at t'.last_write r ≡ last_at t.last_write r
-  kept_of rs e r n = w.else r (not_listed t.regs r room (rw e n))
+pick_yes : (t : Bool) → Passes t → ◌≡◌ {A = ℕ} (cond t 1 0) 1
+pick_yes true h = refl
+pick_yes false h = absurd h
 
-  away : (r : ℕ)
-      → ¬ (Passes (is_last (last_at t'.last_write r) b))
-      → (k : ℕ) → k < t.regs.len
-      → ¬ (reg_at t.regs k ≡ r)
-  away r n k h e = n (rw e at (w.here k h))
+pick_no : (t : Bool) → ¬ (Passes t) → ◌≡◌ {A = ℕ} (cond t 1 0) 0
+pick_no true h = absurd (h tt)
+pick_no false h = refl
 
-  pub passing_step :
-      Passing l g f b t.last_write t.passing → Passing l g f b t'.last_write t'.passing
-  passing_step old r m c n x =
-      let a = away r n in w.passes r m c a (old r m c (rw (w.else r a) at n) x)
+no_hit : (t m : ℕ) → m ≤ t → sum (λ x. cond (eqb t x) 1 0) m ≡ 0
+no_hit t zero l = refl
+no_hit t (suc m) l =
+    rw (no_hit t m omega, pick_no (eqb t m) λ q. omega (eq_of_Passes-eqb t m q)) omega
 
-  pub Cold-step : Cold t.last_write f (b + 1) → Cold t'.last_write f (b + 1)
-  Cold-step old r m y h z = elim (either_listed t.regs r) [
-    | inl p ↦
-        let here = rw p.2 at (w.here p.0 p.1) in
-        let same = is_one (last_at t'.last_write r) y b z here in absurd omega
-    | inr n ↦ old r m y h (rw (w.else r (not_listed t.regs r room n)) at z)
+mod _ (f : Func) where
+  abbrev pub hit : ℕ → ℕ → ℕ → ℕ
+  hit y x k = cond (eqb (edge_of f y k) x) 1 0
+
+  -- the first k edges of y that go to x
+  abbrev pub hits : ℕ → ℕ → ℕ → ℕ
+  hits y x zero = 0
+  hits y x (suc k) = hits y x k + hit y x k
+
+  -- the edges of the first i rows of o that go to x
+  abbrev pub into : List Label → ℕ → ℕ → ℕ
+  into o x zero = 0
+  into o x (suc i) = into o x i + hits (id_at o i) x (nedges f (id_at o i))
+
+  -- and the first k of the next row
+  abbrev pub so_far : List Label → ℕ → ℕ → ℕ → ℕ
+  so_far o x i k = into o x i + hits (id_at o i) x k
+
+  pub hit_same : (y x k : ℕ) → edge_of f y k ≡ x → hit y x k ≡ 1
+  hit_same y x k e = pick (eqb (edge_of f y k) x) (rw e (Passes-eqb_self x))
+    where
+      pick : (t : Bool) → Passes t → ◌≡◌ {A = ℕ} (cond t 1 0) 1
+      pick true h = refl
+      pick false h = absurd h
+
+  pub hit_other : (y x k : ℕ) → ¬ (edge_of f y k ≡ x) → hit y x k ≡ 0
+  hit_other y x k n = pick (eqb (edge_of f y k) x) λ t. n (eq_of_Passes-eqb _ _ t)
+    where
+      pick : (t : Bool) → ¬ (Passes t) → ◌≡◌ {A = ℕ} (cond t 1 0) 0
+      pick true h = absurd (h tt)
+      pick false h = refl
+
+  pub hits_more : (y x k m : ℕ) → k ≤ m → hits y x k ≤ hits y x m
+  hits_more y x k zero l =
+      let zero_k : k ≡ 0 = omega in
+      let e : hits y x k ≡ hits y x 0 = ap (hits y x) zero_k in omega e
+  hits_more y x k (suc m) l = elim (dec_eq k (suc m)) [
+    | yes e ↦ let same : hits y x k ≡ hits y x (suc m) = ap (hits y x) e in omega same
+    | no n ↦ omega (hits_more y x k m omega)
   ]
 
-pub Cold-next : (f : Func) (lw : List LastWrite) (b : ℕ) → Cold lw f b → Cold lw f (b + 1)
-Cold-next f lw b c r m y h = c r m y omega
+  pub into_more : (o : List Label) (x i m : ℕ) → i ≤ m → into o x i ≤ into o x m
+  into_more o x i zero l =
+      let zero_i : i ≡ 0 = omega in
+      let e : into o x i ≡ into o x 0 = ap (into o x) zero_i in omega e
+  into_more o x i (suc m) l = elim (dec_eq i (suc m)) [
+    | yes e ↦ let same : into o x i ≡ into o x (suc m) = ap (into o x) e in omega same
+    | no n ↦ omega (into_more o x i m omega)
+  ]
 
--- registers of f index the tables, and a number has its bit
-pub number_bit : (l : Live) (f : Func) (r : ℕ)
-    → Numbers l f
-    → r < f.nregs
-    → Passes (crosses_at l r)
-    → num_at l r / 64 < l.stride
-number_bit l f r N m c =
-    let below = (N.2 r m c).0 in
-    let most : l.count ≤ REGS = N.0 in let st : l.stride ≡ l.count / 64 + 1 = N.1 in omega
+  -- each edge that goes below m is counted once
+  one_hit : (t m : ℕ) → t < m → sum (λ x. cond (eqb t x) 1 0) m ≡ 1
+  one_hit t zero l = absurd omega
+  one_hit t (suc m) l = elim (dec_eq t m) [
+    | yes e ↦
+        let none : sum (λ x. cond (eqb t x) 1 0) m ≡ 0 = no_hit t m omega in
+        let here : ◌≡◌ {A = ℕ} (cond (eqb t m) 1 0) 1 =
+          pick_yes (eqb t m) (rw e (Passes-eqb_self m)) in
+        rw (none, here) omega
+    | no n ↦
+        let here : ◌≡◌ {A = ℕ} (cond (eqb t m) 1 0) 0 =
+          pick_no (eqb t m) λ q. n (eq_of_Passes-eqb t m q) in
+        rw (one_hit t m omega, here) omega
+  ]
 
-pub Indexed-of : (l : Live) (f : Func) (x : Regs) → Sized f → Numbers l f → RegsIn x f → Indexed l x
-Indexed-of l f x s N I k h = let m = I k h in (omega s.nregs, number_bit l f (reg_at x k) N m)
+  pub hits_total : (y k m : ℕ) → ((j : ℕ) → j < k → edge_of f y j < m) → sum (λ x. hits y x k) m ≡ k
+  hits_total y zero m h = sum-zero m
+  hits_total y (suc k) m h =
+      let ih = hits_total y k m λ j l. h j omega in
+      let one = one_hit (edge_of f y k) m (h k omega) in
+      sum-add (λ x. hits y x k) (λ x. hit y x k) m ∙ rw (ih, one) omega
 
--- the copy of a block's set at its exit: each crossing number has the bit that it has there
-pub Passing-begins : (l : Live) (g : Graph) (f : Func) (b : ℕ) (lw : List LastWrite) (P : List ℕ)
-    → Numbers l f
-    → ((i : ℕ) → i < l.stride → get_or P i 0 ≡ get_or (exit_set l g b) i 0)
-    → Passing l g f b lw P
-Passing-begins l g f b lw P N e r m c n x =
-    let i = num_at l r / 64 in
-    let q = e i (number_bit l f r N m c) in same_word P (exit_set l g b) (num_at l r) q x
+  pub into_total : (o : List Label) (i m : ℕ)
+      → ((j k : ℕ) → j < i → k < nedges f (id_at o j) → edge_of f (id_at o j) k < m)
+      → sum (λ x. into o x i) m ≡ sum_at (nedges f) o i
+  into_total o zero m h = sum-zero m
+  into_total o (suc i) m h =
+      let ih = into_total o i m λ j k l. h j k omega in
+      let row = hits_total (id_at o i) (nedges f (id_at o i)) m λ k l. h i k omega l in
+      sum-add (λ x. into o x i) (λ x. hits (id_at o i) x (nedges f (id_at o i))) m
+      ∙ rw (ih, row) refl
 
--- what is in the first words of P is in P
-pub sub_of : (l : Live) (f : Func) (P E : List ℕ)
-    → Numbers l f
-    → ((y : ℕ) → Passes (member (take l.stride P) y) → Passes (member E y))
-    → (r : ℕ) → r < f.nregs
-    → Passes (crosses_at l r)
-    → Passes (member P (num_at l r))
-    → Passes (member E (num_at l r))
-sub_of l f P E N h r m c x =
-    let q = get_or-take_in l.stride P (num_at l r / 64) (number_bit l f r N m c) in
-    h (num_at l r) (same_word (take l.stride P) P (num_at l r) q x)
+  -- the edges of a block are its rows and at most two more
+  edges_few : (t : Term) → edge_count t ≤ 2 + case_count t
+  edges_few (Term.Jump l) = omega
+  edges_few (Term.Branch c a b) = omega
+  edges_few (Term.Switch r cases Otherwise.Stuck) = omega
+  edges_few (Term.Switch r cases (Otherwise.Goto l)) = omega
+  edges_few (Term.Return v) = omega
+  edges_few Term.Stuck = omega
 
--- the end of a block: whatever its lines want is live at its entry
-pub entry_closes : (l : Live) (g : Graph) (f : Func) (b : ℕ) (lw : List LastWrite) (P : List ℕ)
-    → Scan l g f b lw (block_row f b).insts.len
-    → first_lines f b (block_row f b).insts.len ≡ lines_of f b
-    → Passing l g f b lw P
-    → ((r : ℕ)
-        → Passes (is_one_of (end_regs (end_of f (block_row f b).term)) r)
-        → Passes (is_last (last_at lw r) b) ⊎ Passes (at_entry l g b r))
-    → ((r : ℕ)
-        → r < f.nregs
-        → Passes (crosses_at l r)
-        → Passes (member P (num_at l r))
-        → Passes (member (entry_set l g b) (num_at l r)))
-    → EntryHolds l g f b
-entry_closes l g f b lw P S e Pa Re Sub r m w =
-    let h : ℕ → Bool =
-      λ q. is_one_of (end_regs (end_of f (block_row f b).term)) q || at_exit l g b q in
-    elim (S r m h (rw e w)) [
-      | inl a ↦ a
-      | inr p ↦
-          elim (or_cases (is_one_of (end_regs (end_of f (block_row f b).term)) r) (at_exit l g b r)
-            p.0) [
-              | inl q ↦ elim (Re r q) [ inl z ↦ absurd (p.1 z) | inr a ↦ a ]
-              | inr q ↦
-                  let on =
-                    and_left (get_or l.crosses r false)
-                      (member (exit_set l g b) (get_or l.number r 0)) q in
-                  let out =
-                    and_right (get_or l.crosses r false)
-                      (member (exit_set l g b) (get_or l.number r 0)) q in
-                  and_both (get_or l.crosses r false)
-                    (member (entry_set l g b) (get_or l.number r 0)) on
-                    (Sub r m on (Pa r m on p.1 out))
-            ]
-    ]
+  pub all_edges : (n : ℕ) → sum (nedges f) n ≤ 2 * n + cases_up_to f n
+  all_edges zero = omega
+  all_edges (suc n) =
+      let ih = all_edges n in
+      let e = edges_few (block_row f n).term in
+      let more : 2 * suc n ≡ 2 * n + 2 = omega in rw more omega
+
+  pub hits_next : (y x k : ℕ) → hits y x (k + 1) ≡ hits y x k + hit y x k
+  hits_next y x k = let e : k + 1 ≡ suc k = omega in rw e refl
+
+  pub into_next :
+      (o : List Label) (x i : ℕ) → into o x (i + 1) ≡ so_far o x i (nedges f (id_at o i))
+  into_next o x i = let e : i + 1 ≡ suc i = omega in rw e refl

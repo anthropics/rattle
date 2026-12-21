@@ -1,249 +1,316 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Finds the calls that inlining removes, so that their callees aren't finished for nothing.
-//!
-//! A guard is a call with no operands that gives a truth value, or a value whose variant is tested.
-//! A trial walk that inlines only such calls shows which others are left.
+//! The instances that have been met, and which of them each one calls.
 
-ghost { from Rattle.specializer.specs.Internal.Core use core_of };
-ghost { from Rattle.specializer.specs.Internal.Graph use Goes };
-ghost { from Rattle.specializer.specs.Internal.Links use IsReadyToWalk };
-ghost { from Rattle.specializer.specs.Internal.Ready use ServesOpen };
-ghost { from Rattle.specializer.specs.Internal.Results use Adjusts, GoesFrom, IsHeld };
-ghost { from Rattle.specializer.specs.Lending use LendsMore };
-ghost { from Rattle.specializer.specs.Valid.Lender use IsValidLender };
+ghost {
+  from Rattle.specializer.specs.Internal.Ids use
+    AreBelow, EndBelow, JoinBelow, LeadToOwn, VisitBelow
+};
+ghost { from native.List use get_elem? as slice_get, set };
 
-use super::{Visit, finish, finish_small, put_visit, set_plan};
-use crate::Specializer;
-use crate::code::{Code, Op, Store};
-use crate::graph::{Graph, Plan, RecordId};
-use crate::lender::Lender;
-use crate::table::NONE;
-use crate::terms::{BOOL, TermId};
+mod constants;
+mod exploring;
+pub(crate) mod reads;
 
-/// The code was the last to be stored, from `first` on.
-#[never_panics]
-pub(crate) fn has_guard(store: &Store<'_>, code: &Code, first: u32) -> bool {
-    let mut follows_call = false;
-    for index in first..store.instructions.len() {
-        let it = store.instructions.item(index);
-        let reads_last = it.a.wrapping_add(code.instructions.start).wrapping_add(1) == index;
-        let takes_nothing = matches!(it.op, Op::Call) & (it.b == 0);
-        let tests_call = follows_call & reads_last & matches!(it.op, Op::VariantOf);
-        if takes_nothing & (it.ty == BOOL) | tests_call {
-            return true;
+use crate::code::Code;
+use crate::finish::Visit;
+use crate::library::Hint;
+use crate::policy::Policy;
+use crate::policy::survey::Survey;
+use crate::table::{EMPTY, NONE, Span, Table};
+use crate::terms::TermId;
+use base::{ItemId, Name};
+pub(crate) use exploring::{
+    add_record, explore, find_calls, instance_of, is_leaf, is_too_deep, item_of, name_of,
+    origin_of, read_template, record_of, template_for, template_of,
+};
+use mir::{PackedDeclaration, PackedFunction};
+use mir_library::Reader;
+
+pub type RecordId = u32;
+
+/// How many records there is room for at first.
+const ROOM: usize = 256;
+
+/// What all of a function's instances have in common.
+#[derive(Clone, Copy)]
+pub struct Template {
+    pub is_read: bool,
+    /// An index into `codes`, or `NONE`.
+    pub code: u32,
+    /// Its calls, in `sites`.
+    pub sites: Span,
+    pub price: u32,
+    pub parameter_count: u32,
+    pub hint: Hint,
+    pub is_small: bool,
+    pub has_loop: bool,
+    /// Whether any of its leaves may be an `Other`.
+    pub has_others: bool,
+    /// A call with no operands may decide which others are made.
+    pub has_guard: bool,
+    pub takes_nothing: bool,
+    /// Whether each crate makes its own copies of it. Otherwise it has fuel of its own.
+    pub is_copied: bool,
+    /// It is plain, and a crate below has compiled it.
+    pub is_below: bool,
+    /// It only reads a trait's constant. Its code then has the terms, and no body.
+    pub reader: Option<Reader>,
+}
+
+pub const UNREAD: Template = Template {
+    is_read: false,
+    code: NONE,
+    sites: EMPTY,
+    price: 0,
+    parameter_count: 0,
+    hint: Hint::Unmarked,
+    is_small: false,
+    has_loop: false,
+    has_others: true,
+    has_guard: false,
+    takes_nothing: false,
+    is_copied: false,
+    is_below: false,
+    reader: None,
+};
+
+/// What the code so far relies on.
+#[derive(Clone, Copy)]
+pub enum Read<'a> {
+    Function(&'a PackedFunction),
+    /// Its first value.
+    Static(&'a PackedDeclaration),
+}
+
+/// The library's function that a record comes from.
+#[derive(Clone, Copy)]
+pub struct Origin<'a> {
+    pub id: ItemId,
+    pub name: &'a Name,
+}
+
+#[derive(Clone, Copy)]
+pub struct Edge {
+    pub callee: RecordId,
+    /// What the call runs: the callee, a private copy of it, or its shared code.
+    pub target: RecordId,
+    /// How many loops are around the call.
+    pub loops: u32,
+}
+
+#[derive(Clone, Copy)]
+pub struct Record {
+    pub term: TermId,
+    /// The function at its arguments, or the witness, that the term stands for.
+    pub instance: TermId,
+    pub is_copied: bool,
+    pub is_explored: bool,
+    /// Its function has been decoded, and each of its terms has a value, in `evaluated`.
+    pub is_usable: bool,
+    pub values: Span,
+    /// A small function's finished code.
+    pub code: u32,
+    pub is_queued: bool,
+    /// It reads a constant, and its code returns the value.
+    pub is_fixed: bool,
+}
+
+pub const BLANK: Record = Record {
+    term: NONE,
+    instance: NONE,
+    is_copied: false,
+    is_explored: false,
+    is_usable: false,
+    values: EMPTY,
+    code: NONE,
+    is_queued: false,
+    is_fixed: false,
+};
+
+/// What has been chosen for a record. None of it can make code wrong.
+#[derive(Clone, Copy)]
+pub struct Plan {
+    /// It is 0 unless this crate can make a copy.
+    pub price: u32,
+    pub is_small: bool,
+    pub has_guard: bool,
+    pub is_tried: bool,
+    pub takes_nothing: bool,
+    /// A bit for each of its first edges, if walking it drops those calls.
+    pub dropped: u64,
+    /// Each guard that it reaches has been tried.
+    pub is_combed: bool,
+    pub edges: Span,
+    /// Its size with its frame, or `NONE` if it is never inlined.
+    pub cost: u32,
+    /// The same with all its callees inlined, or `NONE` if a call that returns would be left.
+    pub whole_cost: u32,
+    /// While its cycle of calls isn't finished, the least position in `open` that it reaches.
+    pub reaches: u32,
+    /// The first member that was taken out of its cycle of small functions, or `NONE`.
+    pub cycle: RecordId,
+    /// How many members have been taken out of cycles that it was in.
+    pub breaks: u32,
+    /// Whether it is such a member.
+    pub is_breaker: bool,
+}
+
+impl Plan {
+    #[total]
+    pub fn awaits_trial(self) -> bool {
+        self.has_guard & !self.is_tried
+    }
+
+    /// `edge` is the position of one of its edges.
+    #[total]
+    pub fn drops(self, edge: u32) -> bool {
+        let place = edge.wrapping_sub(self.edges.start);
+        place < 64 && self.dropped >> place & 1 != 0
+    }
+}
+
+pub const UNPLANNED: Plan = Plan {
+    price: 0,
+    is_small: false,
+    has_guard: false,
+    is_tried: false,
+    takes_nothing: false,
+    dropped: 0,
+    is_combed: false,
+    edges: EMPTY,
+    cost: NONE,
+    whole_cost: NONE,
+    reaches: NONE,
+    cycle: NONE,
+    breaks: 0,
+    is_breaker: false,
+};
+
+#[derive(Drop)]
+pub struct Plans {
+    /// One for each record.
+    pub all: Table<Plan>,
+}
+
+impl Plans {
+    #[inline(always)]
+    #[total]
+    pub fn get(&self, id: RecordId) -> Plan
+        requires { id < length self.now.all }
+        ensures { slice_get self.now.all id ≡ Some result }
+    {
+        self.all.item(id)
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn set(&mut self, id: RecordId, plan: Plan)
+        requires { id < length self.old.all }
+        ensures count { length self.new.all ≡ length self.old.all }
+        ensures items { self.new.all ≡ set self.old.all id plan }
+    {
+        self.all.put(id, plan);
+    }
+}
+
+#[derive(Drop)]
+pub struct Graph<'a> {
+    pub crate_id: ItemId,
+    pub policy: Policy,
+    pub read: Vec<(ItemId, Read<'a>)>,
+    pub templates: Table<Template>,
+    pub codes: Table<Code>,
+    /// For each code, the name of its function.
+    pub names: Table<&'a Name>,
+    pub records: Table<Record>,
+    pub evaluated: Table<TermId>,
+    pub plans: Plans,
+    pub edges: Table<Edge>,
+    /// For each record, the latest edge to it that exploring has added, or `NONE`.
+    pub links: Table<u32>,
+    /// For each record, what a call of it runs in the function that is walked.
+    pub targets: Table<RecordId>,
+    /// While targets are chosen, the same for each instance that is bought, and `NONE` for others.
+    pub bought: Table<RecordId>,
+    /// The small functions whose callees are being finished.
+    pub visits: Table<Visit>,
+    /// The small functions whose cycles of calls aren't finished.
+    pub open: Table<RecordId>,
+    /// The instances that have been named, and not yet handed out.
+    pub queue: Table<RecordId>,
+    /// The functions that have yet to shop for exposed callees.
+    pub buyers: Table<RecordId>,
+    /// For each record, the function that it belongs to, if it is a private copy.
+    pub owners: Table<Option<Origin<'a>>>,
+    pub survey: Survey,
+    ghost planned: { length plans.all ≡ length records },
+    ghost has_targets: { length targets ≡ length records },
+    ghost targeted: { AreBelow targets (length records) },
+    ghost joined: { JoinBelow edges (length records) },
+    ghost visited: { VisitBelow visits (length records) },
+    ghost queued: { AreBelow queue (length records) },
+    ghost opened: { AreBelow «open» (length records) },
+    ghost buying: { AreBelow buyers (length records) },
+    ghost has_bought: { length bought ≡ length records },
+    ghost spanned: { EndBelow plans.all (length edges) },
+    ghost has_names: { length names ≡ length codes },
+    ghost has_owners: { length owners ≡ length records },
+    ghost has_links: { length links ≡ length records },
+    ghost linked: { LeadToOwn links edges },
+    ghost surveyed: { length survey.marks ≤ length records },
+}
+
+impl<'a> Graph<'a> {
+    ghost { from Rattle.specializer.specs.Internal.Results use IsNewGraph };
+
+    #[never_panics]
+    pub fn new(crate_id: ItemId, policy: Policy) -> Self
+        ensures { IsNewGraph result }
+    {
+        Graph {
+            crate_id,
+            policy,
+            read: Vec::new(),
+            templates: Table::with_capacity(2 * ROOM),
+            codes: Table::with_capacity(ROOM),
+            names: Table::with_capacity(ROOM),
+            records: Table::with_capacity(ROOM),
+            evaluated: Table::new(),
+            plans: Plans { all: Table::new() },
+            edges: Table::new(),
+            links: Table::new(),
+            targets: Table::new(),
+            bought: Table::new(),
+            visits: Table::new(),
+            open: Table::new(),
+            queue: Table::new(),
+            buyers: Table::new(),
+            owners: Table::with_capacity(ROOM),
+            survey: Survey::new(),
         }
-        follows_call = takes_nothing;
     }
-    false
-}
 
-/// Any walk inlines it. What becomes of one in a cycle depends on where the cycle was entered.
-#[never_panics]
-pub(super) fn is_sure_guard(g: &Graph<'_>, id: RecordId) -> bool
-    requires { id < length g.now.records }
-{
-    let plan = g.plan(id);
-    let is_alone = (plan.reaches == NONE) & (plan.cycle == NONE);
-    plan.takes_nothing & is_alone & (plan.cost <= g.policy.tiny_size)
-}
-
-#[never_panics]
-pub(super) fn try_visited<level l>(s: &mut Specializer<'_>, visit: Visit)
-where
-    l >= 1,
-    logic l
-    requires held {
-        (visit.«record» < length s.old.graph.records)
-        × IsHeld (core_of s.old)
-        × (s.old.lasting ≡ None)
+    #[inline(always)]
+    #[total]
+    pub fn plan(&self, id: RecordId) -> Plan
+        requires { id < length self.now.records }
+        ensures { result.edges.start + result.edges.len ≤ length self.now.edges }
+    {
+        self.plans.get(id)
     }
-    requires ready { IsReadyToWalk s.old.b.terms s.old.graph.records visit.«record» }
-    ensures goes { GoesFrom s.old s.new visit.«record» }
-    ensures more { length s.old.graph.records ≤ length s.new.graph.records }
-{
-    try_guards(s, visit.record);
-    let next = Visit {
-        next_edge: s.graph.plan(visit.record).edges.start,
-        is_before_trial: false,
-        ..visit
-    };
-    let own = s.graph.visits.len();
-    put_visit(&mut s.graph, own, next);
-}
 
-/// For a function that isn't being finished.
-#[never_panics]
-pub(crate) fn try_alone<'s, level l>(
-    s: &mut Specializer<'s>,
-    lender: &mut Lender<'_, 's, '_>,
-    id: RecordId,
-)
-where
-    l >= 1,
-    logic l
-    requires { (id < length s.old.graph.records) × ServesOpen lender.old (core_of s.old) }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures more { length s.old.graph.records ≤ length s.new.graph.records }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-{
-    if !s.graph.plan(id).awaits_trial() {
-        return;
-    }
-    finish_targets(s, lender, id, true);
-    try_if_usable(s, lender, id);
-}
-
-/// Before the trial only its guards, and after it all that it didn't drop.
-#[never_panics]
-pub(super) fn finish_targets<'s, level l>(
-    s: &mut Specializer<'s>,
-    lender: &mut Lender<'_, 's, '_>,
-    id: RecordId,
-    is_before_trial: bool,
-)
-where
-    l >= 1,
-    logic l
-    requires { (id < length s.old.graph.records) × ServesOpen lender.old (core_of s.old) }
-    ensures goes { Goes lender.new s.old s.new λ _. ⊤ }
-    ensures more { length s.old.graph.records ≤ length s.new.graph.records }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures valid { IsValidLender lender.new }
-{
-    let mut index = s.graph.plan(id).edges.start;
-    while index < s.graph.edges.end_of(s.graph.plan(id).edges) {
-        let target = s.graph.edge(index).target;
-        let waits = is_before_trial & !s.graph.plan(target).takes_nothing;
-        let is_passed = waits | s.graph.plan(id).drops(index);
-        index += 1;
-        if is_passed {
-            continue;
+    /// A plan's edges are found by their positions.
+    #[inline(always)]
+    #[total]
+    pub fn edge(&self, index: u32) -> Edge
+        requires { index < length self.now.edges }
+        ensures found { slice_get self.now.edges index ≡ Some result }
+        ensures ends {
+            (result.callee < length self.now.records) × (result.target < length self.now.records)
         }
-        finish_small(s, lender, target);
+    {
+        self.edges.item(index)
     }
-}
-
-/// Finishing its guards may have tried it.
-#[never_panics]
-fn try_if_usable<'s, level l>(s: &mut Specializer<'s>, _lender: &Lender<'_, 's, '_>, id: RecordId)
-where
-    l >= 1,
-    logic l
-    requires { (id < length s.old.graph.records) × ServesOpen _lender.now (core_of s.old) }
-    ensures goes { Goes _lender.now s.old s.new λ _. ⊤ }
-    ensures records { s.new.graph.records ≡ s.old.graph.records }
-{
-    let plan = s.graph.plan(id);
-    if !s.graph.records.item(id).is_usable | plan.is_tried {
-        return note_dropped(&mut s.graph, id, plan.dropped);
-    }
-    try_guards(s, id);
-}
-
-/// Its guards have been finished. The trial leaves only code that nothing uses.
-#[never_panics]
-fn try_guards<level l>(s: &mut Specializer<'_>, id: RecordId)
-where
-    l >= 1,
-    logic l
-    requires held {
-        (id < length s.old.graph.records) × IsHeld (core_of s.old) × (s.old.lasting ≡ None)
-    }
-    requires ready { IsReadyToWalk s.old.b.terms s.old.graph.records id }
-    ensures goes { GoesFrom s.old s.new id }
-    ensures records { s.new.graph.records ≡ s.old.graph.records }
-{
-    let dropped = dropped_by(s, id);
-    note_dropped(&mut s.graph, id, dropped);
-}
-
-#[never_panics]
-fn note_dropped<level l>(g: &mut Graph<'_>, id: RecordId, dropped: u64)
-where
-    l >= 1,
-    logic l
-    requires { id < length g.old.records }
-    ensures adjusts { Adjusts g.old g.new }
-    ensures records { g.new.records ≡ g.old.records }
-{
-    let plan = Plan {
-        is_tried: true,
-        dropped,
-        ..g.plan(id)
-    };
-    set_plan(g, id, plan);
-}
-
-/// Says whether it is a copy whose guards have yet to be looked for, and notes that they have.
-#[never_panics]
-pub(crate) fn comb<level l>(g: &mut Graph<'_>, id: RecordId) -> bool
-where
-    l >= 1,
-    logic l
-    requires { id < length g.old.records }
-    ensures adjusts { Adjusts g.old g.new }
-    ensures same { (g.new.records ≡ g.old.records) × (g.new.edges ≡ g.old.edges) }
-{
-    let (record, plan) = (g.records.item(id), g.plan(id));
-    let is_combed = plan.is_combed | record.is_copied & record.is_explored;
-    set_plan(g, id, Plan { is_combed, ..plan });
-    is_combed & !plan.is_combed
-}
-
-#[never_panics]
-fn dropped_by<level l>(s: &mut Specializer<'_>, id: RecordId) -> u64
-where
-    l >= 1,
-    logic l
-    requires held {
-        (id < length s.old.graph.records) × IsHeld (core_of s.old) × (s.old.lasting ≡ None)
-    }
-    requires ready { IsReadyToWalk s.old.b.terms s.old.graph.records id }
-    ensures goes { GoesFrom s.old s.new id }
-    ensures records { s.new.graph.records ≡ s.old.graph.records }
-{
-    s.walker.is_trial = true;
-    let tried = finish(s, id);
-    s.walker.is_trial = false;
-    match tried {
-        Some(code) => dropped_edges(&s.b.store, &s.graph, id, &code),
-        None => 0,
-    }
-}
-
-/// A bit for each of the first edges, if the code doesn't call its target. Guards have none.
-#[never_panics]
-fn dropped_edges(store: &Store<'_>, g: &Graph<'_>, id: RecordId, code: &Code) -> u64
-    requires is_record { id < length g.now.records }
-    requires inside {
-        code.now.instructions.start + code.now.instructions.len ≤ length store.now.instructions
-    }
-{
-    let (edges, mut dropped, mut bit) = (g.plan(id).edges, 0u64, 1u64);
-    for index in edges.start..g.edges.end_of(edges) {
-        let target = g.edge(index).target;
-        if !g.plan(target).takes_nothing && !calls(store, code, g.records.item(target).term) {
-            dropped |= bit;
-        }
-        bit = bit.wrapping_shl(1) & !1;
-    }
-    dropped
-}
-
-#[never_panics]
-fn calls(store: &Store<'_>, code: &Code, callee: TermId) -> bool
-    requires {
-        code.now.instructions.start + code.now.instructions.len ≤ length store.now.instructions
-    }
-{
-    for position in code.instructions.start..store.instructions.end_of(code.instructions) {
-        let it = store.instructions.item(position);
-        if matches!(it.op, Op::Other) || (matches!(it.op, Op::Call) && it.c == callee) {
-            return true;
-        }
-    }
-    false
 }

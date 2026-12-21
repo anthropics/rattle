@@ -1,29 +1,60 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A type's ghost fields, as a predicate on its models.
+-- Ghost fields that cite a bound's members.
+--
+-- What a type owns depends only on its name, which has neither those members nor a parameter's values. So
+-- the name keeps the invariant itself, as a predicate on models. A generic type that holds such a type
+-- keeps that one's too, as a further part of the same predicate.
 
-mod Invariants {𝓁} where
+mod Kept {𝓁} where
 from Prim.Native.Nat use suc, zero, ℕ
-from RattleDescriptions.Reader use Reader
-from RattleOwnership.Model use Model, left_of, right_of
-from RattleOwnership.References use variant_number
+from RattleGenerated.Logic.Types.Code {𝓁} use Predicate
+from RattleLanguage.Types use Concrete
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model, left_of, number, number_of, pair, right_of
+from RattleOwnership.Name {𝓁} use nothing
+from RattleOwnership.References use reference
+from RattleOwnership.Source {𝓁} use SourceType
 from std.List use List, [], ◌∷◌
 
-abbrev pub OfModels : Type (𝓁 + 1)
-OfModels = Model → Type 𝓁
+abbrev pub no_invariant : Predicate
+no_invariant _ _ = Unit
 
--- These two are about the list of a variant's fields.
-abbrev pub holds_of_field : {X : Type 0} → Reader X → (X → OfModels) → OfModels
-holds_of_field read go_on fields = go_on (read (left_of fields)) (right_of fields)
+abbrev pub invariant_at : List Predicate → ℕ → Predicate
+invariant_at [] _ = no_invariant
+invariant_at (first ∷ _) zero = first
+invariant_at (_ ∷ rest) (suc k) = invariant_at rest k
 
-abbrev pub holding : Type 𝓁 → OfModels
-holding Claim _ = Claim
+-- The type's own is first.
+abbrev pub kept_invariants : List Predicate → Predicate
+kept_invariants parts ends m = invariant_at parts (number_of (left_of m)) ends (right_of m)
 
-abbrev pub holds_at : (first : OfModels) (others : List OfModels) (variant : ℕ) → OfModels
-holds_at last [] _ = last
-holds_at first (_ ∷ _) zero = first
-holds_at _ (next ∷ rest) (suc k) = holds_at next rest k
+abbrev pub kept_invariant : (index : ℕ) (kept : Predicate) → Predicate
+kept_invariant index kept ends m = kept ends (pair (number index) m)
 
-abbrev pub by_variant : (first : OfModels) (others : List OfModels) → OfModels
-by_variant first others m = holds_at first others (variant_number m) (right_of m)
+-- All that an invariant may know of a parameter. It has no lifetimes, so subtyping leaves it alone.
+pub record Seen : Type 1 where
+  pub Value : Type 0
+  pub decode : Ends → Model → Value
+
+abbrev pub seen : SourceType → Seen
+seen T = record { Value = T.Value; decode = T.decode }
+
+-- These stand in for the rest, in a type that is only seen.
+abbrev pub unnamed : Seen → SourceType
+unnamed T = record { name = nothing; Value = T.Value; decode = T.decode }
+
+-- An associated type that no field has.
+pub record Unread : Type 1 where
+  pub Value : Type 0
+
+abbrev pub unread : Type 0 → Unread
+unread Value = record { Value = Value }
+
+abbrev pub unseen_lifetime : Lifetime
+unseen_lifetime = []
+
+abbrev pub unseen_witness : Concrete
+unseen_witness = reference

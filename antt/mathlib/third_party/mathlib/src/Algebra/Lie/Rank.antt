@@ -1,392 +1,521 @@
--- Copyright (c) 2024 Johan Commelin. All rights reserved.
+-- Copyright (c) 2026 Leonid Ryvkin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin
+-- Authors: Leonid Ryvkin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Rank of a Lie algebra and regular elements
+-- # Semi-direct products
 --
--- Let `L` be a Lie algebra over a nontrivial commutative ring `R`, and assume that `L` is finite
--- free as `R`-module. Then the coefficients of the characteristic polynomial of `ad R L x` are
--- polynomial in `x`. The *rank* of `L` is the smallest `n` for which the `n`-th coefficient is not
--- the zero polynomial.
---
--- Continuing to write `n` for the rank of `L`, an element `x` of `L` is *regular*
--- if the `n`-th coefficient of the characteristic polynomial of `ad R L x` is non-zero.
---
--- ## Main declarations
---
--- * `LieAlgebra.rank R L` is the rank of a Lie algebra `L` over a commutative ring `R`.
--- * `LieAlgebra.IsRegular R x` is the predicate that an element `x` of a Lie algebra `L` is
---   regular.
+-- This file defines the semi-direct sum of Lie algebras. These are the infinitesimal counterpart of
+-- semidirect products of (Lie) groups. Given two Lie algebras `K` and `L` over `R` as well as a Lie
+-- algebra homomorphism `ψ : L → LieDerivation R K K`, the underlying set of the semidirect sum is
+-- `K × L`, however the bracket is twisted by `ψ`. In this file we show that
+-- `LieAlgebra.SemiDirectSum K L ψ` is itself a Lie algebra and that it fits into an exact sequence
+-- `H → (LieAlgebra.SemiDirectSum K L ψ) → L`, i.e. forms an extension of `L`.
 --
 -- ## References
 --
--- * [barnes1967]: "On Cartan subalgebras of Lie algebras" by D.W. Barnes.
+-- * https://en.wikipedia.org/wiki/Lie_algebra_extension#By_semidirect_sum
 
-from mathlib.Algebra.Algebra.Basic use Module-End-algebra
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
-from mathlib.Algebra.Field.Defs use
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, smul_comm_class_self
+from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
+from mathlib.Algebra.Group.Basic use sub-zero
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.Finsupp use
-    Finsupp-add_comm_monoid, Finsupp-add_monoid, Finsupp-add_zero_class
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, add-sub_cancel_right,
+    sub-add_cancel, sub_self
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubtractionMonoid-to_sub_neg_monoid
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHomClass-to_zero_hom_class, map-add, map-sub, map-zero
+from mathlib.Algebra.Group.IsApply use zero_apply
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, CommMonoid-to_monoid
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroupClass-to_add_submonoid_class
-from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_add_comm_monoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction-to_mul_action
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_zero,
+    CommMonoid-to_monoid, Monoid-to_semigroup, add-zero
+from mathlib.Algebra.Group.Prod use Prod-add_comm_group
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    SMulZeroClass-to_smul, smul-add, smul-sub, smul-zero
 from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieAlgebra-to_module, LieHom-fun_like-coe, LieModule, LieRing,
-    LieRing-to_add_comm_group, LieRingModule, lie_algebra_self_module, lie_ring_self_module
-use mathlib.Algebra.Lie.EngelSubalgebra.LieSubalgebra
-from mathlib.Algebra.Lie.OfAssociative use
-    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
-from mathlib.Algebra.Lie.Subalgebra use
-    LieSubalgebra-add_subgroup_class, LieSubalgebra-coded, LieSubalgebra-module_subtype_mem,
-    LieSubalgebra-set_like, LieSubalgebra-set_like-sort
-from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-coded
-from mathlib.Algebra.Module.LinearMap.End use Module-End-ring
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra-coded, AddMonoidAlgebra-non_assoc_semiring, AddMonoidAlgebra-semiring
-use mathlib.Algebra.MvPolynomial.Eval.MvPolynomial
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
+    LieAlgebra, LieAlgebra-coded, LieHom-add_hom_class, LieHom-add_monoid_hom_class,
+    LieHom-has_zero, LieHom-is_zero_apply, LieHom-linear_map_class, LieRing, LieRing-coded,
+    LieRing-to_bracket, add-lie, lie-add, lie-lie, lie-smul, lie-sub, lie_self, lie_skew, sub-lie,
+    ◌→ₗ⁅⁆⟨◌⟩◌, ◌≃ₗ⁅⁆⟨◌⟩◌
+from mathlib.Algebra.Lie.Derivation.Basic use
+    LieDerivation, LieDerivation-add_comm_group, LieDerivation-add_hom_class,
+    LieDerivation-add_monoid_hom_class, LieDerivation-coded, LieDerivation-fun_like,
+    LieDerivation-fun_like-coe, LieDerivation-has_add, LieDerivation-has_smul,
+    LieDerivation-has_zero, LieDerivation-lie_algebra, LieDerivation-lie_ring,
+    LieDerivation-linear_map_class, LieDerivation-smul_base
+use mathlib.Algebra.Lie.Derivation.Basic.LieDerivation
+use mathlib.Algebra.Lie.Ideal.LieIdeal
+from mathlib.Algebra.Lie.Prod use LieAlgebra-Prod-lie_algebra, LieAlgebra-Prod-lie_ring
+from mathlib.Algebra.Lie.Subalgebra use LieSubalgebra-has_top
+use mathlib.Algebra.Lie.Subalgebra.LieSubalgebra
+from mathlib.Algebra.Lie.Submodule use LieSubmodule-has_bot
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-fun_like-coe, SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.TransferInstance.AddEquiv
+from mathlib.Algebra.Notation.Bracket use Bracket, ⁅◌，◌⁆
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommSemiring-to_semiring,
-    Distrib-to_mul, IsDomain, Semiring-to_add_comm_monoid, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, distrib_of_semiring, mul_zero_class_of_semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
-from mathlib.Base.Codes use ℕ_coded
+    CommRing, CommRing-coded, CommRing-to_comm_monoid, CommRing-to_comm_semiring
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.LinearAlgebra.Basis.Defs use Basis
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.LinearAlgebra.DFinsupp use DFinsupp-equiv_like_linear_equiv
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Ring use
+    basics, class_codes, direct_sums, lie_algebras, modules, pairs, ring_homs, rings
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, dec, enc, iff_by, refl, sym, Σ_coded, Ω, ℕ, →_encodes, ∃,
-    ∥∥₁_map, ≡_encodes, ⊥_encodes, 𝟘, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, EquivLike-to_fun_like, Finsupp-coded, Finsupp-fun_like-coe, Fintype, Infinite,
-    Nat-preorder, Nontrivial, ge_of_eq, le_trans, smul_of_mul
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.SetTheory.Cardinal.Defs use Cardinal-has_nat_cast, ♯ᶜ◌
-from mathlib.SetTheory.Cardinal.Order use Cardinal-has_le
-from std.Logic use ◌≢◌
+    Coded, ap, ap₂, by_fields, enc, in_all, in_eq, in_refl, law, obtain, refl, sym, ∃, 𝟘, -◌, ◌+◌,
+    ◌-◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Injective, Surjective
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Vectors use vectors
+from std.Equiv use ◌≃◌
 use std.Logic.Iff
-pub mod LieAlgebra where
-  unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad
-pub mod LieModule where
-  pub from mathlib.Algebra.Lie.OfAssociative.LieModule use to_end
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Polynomial.LinearMap use
-      exists_IsNilRegular, exists_IsNilRegular_of_finrank-le-card,
-      nil_rank-eq-poly_charpoly-nat_trailing_degree, nil_rank-le-card, nil_rank-le-finrank,
-      nil_rank-le-nat_trailing_degree-charpoly, poly_charpoly-coeff-nil_rank-ne-zero, IsNilRegular
-  pub from mathlib.LinearAlgebra.Charpoly.Basic.LinearMap use charpoly
-  pub from mathlib.LinearAlgebra.Eigenspace.Zero.LinearMap use finrank-max_gen_eigenspace-zero-eq
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Polynomial.LinearMap use
-      IsNilRegularᵖ, nil_rank, poly_charpoly
-
-  pub mod IsNilRegular where
-    pub from mathlib.Algebra.Module.LinearMap.Polynomial.LinearMap.IsNilRegular use
-        iff_coeff-poly_charpoly-nil_rank-ne-zero, iff_nat_trailing_degree-charpoly-eq-nil_rank
-
-mod Module where
-  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Degree.TrailingDegree.Polynomial use nat_trailing_degree
-  unfoldable pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff
-
-pub mod LieModule where
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ (M : Type μ)
-      ⦃cM : Coded M⦄ where
-    -- Let `M` be a representation of a Lie algebra `L` over a nontrivial commutative ring `R`, and
-    -- assume that `L` and `M` are finite free as `R`-module. Then the coefficients of the
-    -- characteristic polynomial of m ↦ ⁅x, m⁆ are polynomial in `x`. The *rank* of `M` is the
-    -- smallest `n` for which the `n`-th coefficient is not the zero polynomial.
-    unfoldable pub rank :
-        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-        ⦃freeRL : Module.Free R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ ⦃finRM : Module.Finite R M⦄
-        ⦃freeRM : Module.Free R M⦄
-        → ℕ
-    rank = LinearMap.nil_rank (to_end R L M).to_linear_map
-
-    mod _ {ν} {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄ ⦃freeRL : Module.Free R L⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
-        ⦃lmR : LieModule R L M⦄ ⦃finRM : Module.Finite R M⦄ ⦃freeRM : Module.Free R M⦄
-        ⦃ftι : Fintype ι⦄ (b : Basis ι R L) ⦃ntR : Nontrivial R⦄ ⦃dι : DecidableEq ι⦄ where
-      pub poly_charpoly-coeff-rank-ne-zero :
-          ⟦ Polynomial.coeff (LinearMap.poly_charpoly (to_end R L M).to_linear_map b) ⟧ rank ≢ 𝟘
-      unfolding rank
-      poly_charpoly-coeff-rank-ne-zero = LinearMap.poly_charpoly-coeff-nil_rank-ne-zero _ b
-
-      pub rank-eq-nat_trailing_degree :
-          rank ≡ Polynomial.nat_trailing_degree
-            (LinearMap.poly_charpoly (to_end R L M).to_linear_map b)
-      unfolding rank
-      rank-eq-nat_trailing_degree = LinearMap.nil_rank-eq-poly_charpoly-nat_trailing_degree _ b
-
-    pub rank-le-card {ν} :
-        {ιₘ : Type ν} ⦃cιₘ : Coded ιₘ⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
-        ⦃finRL : Module.Finite R L⦄ ⦃freeRL : Module.Free R L⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
-        ⦃finRM : Module.Finite R M⦄ ⦃freeRM : Module.Free R M⦄ ⦃ftιₘ : Fintype ιₘ⦄
-        (bₘ : Basis ιₘ R M) ⦃ntR : Nontrivial R⦄
-        → rank ≤ Fintype.card ιₘ
-    unfolding rank LinearMap.nil_rank
-    rank-le-card bₘ = LinearMap.nil_rank-le-card _ bₘ
-
-    pub rank-le-finrank :
-        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-        ⦃freeRL : Module.Free R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ ⦃finRM : Module.Finite R M⦄
-        ⦃freeRM : Module.Free R M⦄ ⦃ntR : Nontrivial R⦄
-        → rank ≤ finrank R M
-    unfolding rank LinearMap.nil_rank finrank
-    rank-le-finrank = LinearMap.nil_rank-le-finrank _
-
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-      ⦃freeRL : Module.Free R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ ⦃finRM : Module.Finite R M⦄
-      ⦃freeRM : Module.Free R M⦄ (x : L) where
-    pub rank-le-nat_trailing_degree-charpoly-ad : ⦃ntR : Nontrivial R⦄
-        → rank R L M ≤ Polynomial.nat_trailing_degree (LinearMap.charpoly (⟦ to_end R L M ⟧ x))
-    unfolding DFunLike.coe rank
-    rank-le-nat_trailing_degree-charpoly-ad = LinearMap.nil_rank-le-nat_trailing_degree-charpoly _ x
-
-    unfoldable pub IsRegularᵖ : Ω
-    IsRegularᵖ = LinearMap.IsNilRegularᵖ (to_end R L M).to_linear_map x
-
-    -- Let `x` be an element of a Lie algebra `L` over `R`, and write `n` for `rank R L`.
-    -- Then `x` is *regular*
-    -- if the `n`-th coefficient of the characteristic polynomial of `ad R L x` is non-zero.
-    abbrev pub IsRegular : Type 0
-    IsRegular = El IsRegularᵖ
-
-  pub mod IsRegular where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
-        ⦃finRL : Module.Finite R L⦄ ⦃freeRL : Module.Free R L⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
-        ⦃finRM : Module.Finite R M⦄ ⦃freeRM : Module.Free R M⦄ {x : L} where
-      pub fold : (h : LinearMap.IsNilRegular (to_end R L M).to_linear_map x) → IsRegular R M x
-      unfolding IsRegularᵖ
-      fold h = h
-
-      pub «unfold» : (h : IsRegular R M x) → LinearMap.IsNilRegular (to_end R L M).to_linear_map x
-      unfolding IsRegularᵖ
-      «unfold» h = h
-
-    mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ (M : Type μ)
-        ⦃cM : Coded M⦄ where
-      pub def :
-          ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-          ⦃freeRL : Module.Free R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-          ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ ⦃finRM : Module.Finite R M⦄
-          ⦃freeRM : Module.Free R M⦄ (x : L)
-          → IsRegular R M x
-            ↔ ⟦ Polynomial.coeff (LinearMap.charpoly (⟦ to_end R L M ⟧ x)) ⟧ (rank R L M) ≢ 𝟘
-      unfolding DFunLike.coe IsRegularᵖ rank LinearMap.IsNilRegularᵖ
-      def x = iff_by refl
-
-      pub iff_coeff-poly_charpoly-rank-ne-zero {ν} :
-          {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
-          ⦃finRL : Module.Finite R L⦄ ⦃freeRL : Module.Free R L⦄ ⦃gM : AddCommGroup M⦄
-          ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
-          ⦃finRM : Module.Finite R M⦄ ⦃freeRM : Module.Free R M⦄ ⦃ftι : Fintype ι⦄ (b : Basis ι R L)
-          (x : L) ⦃dι : DecidableEq ι⦄
-          → IsRegular R M x
-            ↔ ⟦ MvPolynomial.eval ⟦ ⟦ b.repr ⟧ x ⟧ ⟧ (
-                ⟦ Polynomial.coeff (LinearMap.poly_charpoly (to_end R L M).to_linear_map b) ⟧
-                  (rank R L M))
-              ≢ 𝟘
-      unfolding IsRegularᵖ rank
-      iff_coeff-poly_charpoly-rank-ne-zero b x =
-          let e =
-            LinearMap.IsNilRegular.iff_coeff-poly_charpoly-nil_rank-ne-zero
-              (to_end R L M).to_linear_map b x in
-          (λ h. e.0 h, λ h. e.1 h)
-
-      pub iff_nat_trailing_degree-charpoly-eq-rank :
-          ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-          ⦃freeRL : Module.Free R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-          ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ ⦃finRM : Module.Finite R M⦄
-          ⦃freeRM : Module.Free R M⦄ (x : L) ⦃ntR : Nontrivial R⦄
-          → IsRegular R M x
-            ↔ Polynomial.nat_trailing_degree (LinearMap.charpoly (⟦ to_end R L M ⟧ x)) ≡ rank R L M
-      unfolding DFunLike.coe IsRegularᵖ rank
-      iff_nat_trailing_degree-charpoly-eq-rank x =
-          LinearMap.IsNilRegular.iff_nat_trailing_degree-charpoly-eq-nil_rank
-            (to_end R L M).to_linear_map x
-
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ (M : Type μ) ⦃cM : Coded M⦄
-      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-      ⦃freeRL : Module.Free R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ ⦃finRM : Module.Finite R M⦄
-      ⦃freeRM : Module.Free R M⦄ ⦃domR : IsDomain R⦄ where
-    pub exists_IsRegular_of_finrank-le-card :
-        (h : ℕ↑ (finrank R M) ≤ ♯ᶜ R) → ∃ λ (x : L). IsRegular R M x
-    unfolding IsRegularᵖ
-    exists_IsRegular_of_finrank-le-card h =
-        ∥∥₁_map (LinearMap.exists_IsNilRegular_of_finrank-le-card (to_end R L M).to_linear_map h)
-          λ (x, hx). (x, hx)
-
-    pub exists_IsRegular : ⦃infR : Infinite R⦄ → ∃ λ (x : L). IsRegular R M x
-    unfolding IsRegularᵖ
-    exists_IsRegular =
-        ∥∥₁_map (LinearMap.exists_IsNilRegular (to_end R L M).to_linear_map) λ (x, hx). (x, hx)
+mod Equiv where
+  pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_comm_group
+  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun, mk, symm
 
 pub mod LieAlgebra where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ where
-    -- Let `L` be a Lie algebra over a nontrivial commutative ring `R`, and assume that `L` is
-    -- finite free as `R`-module. Then the coefficients of the characteristic polynomial of
-    -- `ad R L x` are polynomial in `x`. The *rank* of `L` is the smallest `n` for which the `n`-th
-    -- coefficient is not the zero polynomial.
-    abbrev pub rank :
-        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-        ⦃freeRL : Module.Free R L⦄
-        → ℕ
-    rank = LieModule.rank R L L
+  pub from mathlib.Algebra.Lie.Extension.LieAlgebra use IsExtension
 
-    mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄ ⦃freeRL : Module.Free R L⦄
-        ⦃ftι : Fintype ι⦄ (b : Basis ι R L) ⦃ntR : Nontrivial R⦄ where
-      pub poly_charpoly-coeff-rank-ne-zero : ⦃dι : DecidableEq ι⦄
-          → ⟦ Polynomial.coeff (LinearMap.poly_charpoly (ad R L).to_linear_map b) ⟧ rank ≢ 𝟘
-      unfolding ad LieModule.rank
-      poly_charpoly-coeff-rank-ne-zero =
-          LinearMap.poly_charpoly-coeff-nil_rank-ne-zero (LieModule.to_end R L L).to_linear_map b
+  pub mod IsExtension where
+    pub from mathlib.Algebra.Lie.Extension.LieAlgebra.IsExtension use intro
 
-      pub rank-eq-nat_trailing_degree : ⦃dι : DecidableEq ι⦄
-          → rank ≡ Polynomial.nat_trailing_degree (LinearMap.poly_charpoly (ad R L).to_linear_map b)
-      unfolding ad LieModule.rank
-      rank-eq-nat_trailing_degree =
-          LinearMap.nil_rank-eq-poly_charpoly-nat_trailing_degree
-            (LieModule.to_end R L L).to_linear_map b
+mod LieHom where
+  pub from mathlib.Algebra.Lie.Basic.LieHom use fun_like, linear_map_class, map-lie
+  pub from mathlib.Algebra.Lie.Ideal.LieHom use ker-eq-bot, mem-ker, range-eq-top
+  pub from mathlib.Algebra.Lie.Subalgebra.LieHom use mem-range
 
-      pub rank-le-card : rank ≤ Fintype.card ι
-      unfolding LieModule.rank
-      rank-le-card = LinearMap.nil_rank-le-card (LieModule.to_end R L L).to_linear_map b
+pub mod LieAlgebra where
+  -- The semi-direct sum of two Lie algebras `K` and `L` over `R`, relative to a Lie algebra
+  -- homomorphism `ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K`. As a set, it is just `K × L`, however the
+  -- Lie bracket is twisted by `ψ`.
+  pub record SemiDirectSum {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (K : Type κ)
+      ⦃cK : Coded K⦄ ⦃rK : LieRing K⦄ ⦃algRK : LieAlgebra R K⦄ (L : Type μ) ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ (x : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) : Type (κ ⊔ μ) where
+    -- The element of K
+    pub left : K
+    -- The element of L
+    pub right : L
 
-    pub rank-le-finrank :
-        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-        ⦃freeRL : Module.Free R L⦄ ⦃ntR : Nontrivial R⦄
-        → rank ≤ finrank R L
-    unfolding LieModule.rank
-    rank-le-finrank = LinearMap.nil_rank-le-finrank (LieModule.to_end R L L).to_linear_map
+  pub mod SemiDirectSum where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {K : Type κ} ⦃cK : Coded K⦄
+        ⦃rK : LieRing K⦄ ⦃algRK : LieAlgebra R K⦄ {L : Type μ} where
+      instance abbrev pub coded :
+          ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+          {x : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K}
+          → Coded (SemiDirectSum K L x)
+      coded =
+          by_fields (_ × _) (λ s. (s.left, s.right)) (λ t. record { left = t.0; right = t.1 })
+            λ _. Id.refl
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-      ⦃freeRL : Module.Free R L⦄ (x : L) where
-    pub rank-le-nat_trailing_degree-charpoly-ad : ⦃ntR : Nontrivial R⦄
-        → rank R L ≤ Polynomial.nat_trailing_degree (LinearMap.charpoly (⟦ ad R L ⟧ x))
-    unfolding DFunLike.coe ad LieModule.rank
-    rank-le-nat_trailing_degree-charpoly-ad =
-        LinearMap.nil_rank-le-nat_trailing_degree-charpoly (LieModule.to_end R L L).to_linear_map x
+      abbrev pub mk :
+          ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {x : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K} (left : K)
+          (right : L)
+          → SemiDirectSum K L x
+      mk left right = record { left = left; right = right }
 
-    abbrev pub IsRegularᵖ : Ω
-    IsRegularᵖ = LieModule.IsRegularᵖ R L x
+      mod _ ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
+        pub ext :
+            {x₁ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K} {x₂ y : SemiDirectSum K L x₁}
+            (left : x₂.left ≡ y.left) (right : x₂.right ≡ y.right)
+            → x₂ ≡ y
+        ext left right = grind
 
-    -- Let `x` be an element of a Lie algebra `L` over `R`, and write `n` for `rank R L`.
-    -- Then `x` is *regular*
-    -- if the `n`-th coefficient of the characteristic polynomial of `ad R L x` is non-zero.
-    abbrev pub IsRegular : Type 0
-    IsRegular = El IsRegularᵖ
+        pub ext_iff : {x₁ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K} {x₂ y : SemiDirectSum K L x₁}
+            → x₂ ≡ y ↔ x₂.left ≡ y.left × x₂.right ≡ y.right
+        ext_iff = (λ h. (ap (λ z. z.left) h, ap (λ z. z.right) h), λ p. ext p.0 p.1)
 
-  pub mod IsRegular where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-        ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-        ⦃freeRL : Module.Free R L⦄ {x : L} where
-      pub fold : (h : LieModule.IsRegular R L x) → IsRegular R x
-      fold h = h
+        -- As raw types, the semidirect product is just a product.
+        unfoldable pub to_prod : {ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K} → SemiDirectSum K L ψ ≃ K × L
+        to_prod =
+            Equiv.mk (λ x. (x.left, x.right)) (λ x. record { left = x.0; right = x.1 })
+              (in_all λ _. in_refl) (in_all λ _. in_refl)
 
-      pub «unfold» : (h : IsRegular R x) → LieModule.IsRegular R L x
-      «unfold» h = h
+        pub to_prod_apply : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x : SemiDirectSum K L ψ)
+            → ⟦ to_prod {ψ = ψ} ⟧ x ≡ (x.left, x.right)
+        unfolding DFunLike.coe to_prod
+        to_prod_apply ψ x = refl
 
-    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ where
-      pub def :
-          ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-          ⦃freeRL : Module.Free R L⦄ (x : L)
-          → IsRegular R x ↔ ⟦ Polynomial.coeff (LinearMap.charpoly (⟦ ad R L ⟧ x)) ⟧ (rank R L) ≢ 𝟘
-      unfolding DFunLike.coe ad LieModule.IsRegularᵖ LieModule.rank LinearMap.IsNilRegularᵖ
-          LinearMap.nil_rank
-      def x = (dec, enc)
+        pub to_prod_symm_apply : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x : K × L)
+            → ⟦ Equiv.symm (to_prod {ψ = ψ}) ⟧ x ≡ record { left = x.0; right = x.1 }
+        unfolding DFunLike.coe to_prod
+        to_prod_symm_apply ψ x = refl
 
-      pub iff_coeff-poly_charpoly-rank-ne-zero {μ} :
-          {ι : Type μ} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
-          ⦃finRL : Module.Finite R L⦄ ⦃freeRL : Module.Free R L⦄ ⦃ftι : Fintype ι⦄ (b : Basis ι R L)
-          (x : L) ⦃dι : DecidableEq ι⦄
-          → IsRegular R x
-            ↔ ⟦ MvPolynomial.eval ⟦ ⟦ b.repr ⟧ x ⟧ ⟧
-                (⟦ Polynomial.coeff (LinearMap.poly_charpoly (ad R L).to_linear_map b) ⟧ (rank R L))
-              ≢ 𝟘
-      unfolding DFunLike.coe ad LieModule.IsRegularᵖ LieModule.rank LinearMap.IsNilRegularᵖ
-          LinearMap.nil_rank LinearMap.poly_charpoly MvPolynomial.eval Polynomial.coeff
-      iff_coeff-poly_charpoly-rank-ne-zero b x =
-          Iff.trans (λ h. h, λ h. h)
-            (LinearMap.IsNilRegular.iff_coeff-poly_charpoly-nil_rank-ne-zero (ad R L).to_linear_map
-              b x)
+        instance abbrev pub add_comm_group :
+            (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → AddCommGroup (SemiDirectSum K L ψ)
+        add_comm_group ψ = Equiv.add_comm_group to_prod
 
-      pub iff_nat_trailing_degree-charpoly-eq-rank :
-          ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-          ⦃freeRL : Module.Free R L⦄ (x : L) ⦃ntR : Nontrivial R⦄
-          → IsRegular R x
-            ↔ Polynomial.nat_trailing_degree (LinearMap.charpoly (⟦ ad R L ⟧ x)) ≡ rank R L
-      unfolding DFunLike.coe ad LieModule.IsRegularᵖ LieModule.rank
-      iff_nat_trailing_degree-charpoly-eq-rank x =
-          LinearMap.IsNilRegular.iff_nat_trailing_degree-charpoly-eq-nil_rank (ad R L).to_linear_map
-            x
+        pub has_module-map_add : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x y : SemiDirectSum K L ψ)
+            → to_prod.0 (x + y) ≐ to_prod.0 x + to_prod.0 y
+        unfolding to_prod
+        has_module-map_add ψ _ _ = in_refl
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃finRL : Module.Finite R L⦄
-      ⦃freeRL : Module.Free R L⦄ ⦃domR : IsDomain R⦄ where
-    pub exists_IsRegular_of_finrank-le-card :
-        (h : ℕ↑ (finrank R L) ≤ ♯ᶜ R) → ∃ λ (x : L). IsRegular R x
-    unfolding ad LieModule.IsRegularᵖ LinearMap.IsNilRegularᵖ
-    exists_IsRegular_of_finrank-le-card h =
-        ∥∥₁_map (LinearMap.exists_IsNilRegular_of_finrank-le-card (ad R L).to_linear_map h)
-          λ (y, hy). (y, hy)
+        instance abbrev pub has_module :
+            (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → Module R (SemiDirectSum K L ψ)
+        has_module ψ =
+            AddEquiv.module R (record { to_equiv = to_prod; map_add'' = has_module-map_add ψ })
 
-    pub exists_IsRegular : ⦃infR : Infinite R⦄ → ∃ λ (x : L). IsRegular R x
-    unfolding ad LieModule.IsRegularᵖ LinearMap.IsNilRegularᵖ
-    exists_IsRegular =
-        ∥∥₁_map (LinearMap.exists_IsNilRegular (ad R L).to_linear_map) λ (y, hy). (y, hy)
+        -- `to_prod` as a linear equivalence.
+        unfoldable pub to_prodl :
+            (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → SemiDirectSum K L ψ ≃ₗ⟨ R ⟩ (K × L)
+        unfolding to_prod
+        to_prodl ψ = record {
+          to_linear_map = record {
+            to_add_hom = record { to_fun = to_prod.0; map_add'' = λ _ _. in_refl };
+            map_smul'' = unfold DFunLike.coe in in_all₂ λ _ _. in_refl;
+          };
+          inv_fun = Equiv.inv_fun to_prod;
+          left_inv' = equiv_left to_prod;
+          right_inv' = equiv_right (to_prod {ψ = ψ});
+        }
 
-  mod _ {ℓ κ} (K : Type ℓ) ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄
-      ⦃rL : LieRing L⦄ ⦃algKL : LieAlgebra K L⦄ ⦃finKL : Module.Finite K L⦄ (x : L) where
-    pub finrank-engel :
-        finrank K (↥ (LieSubalgebra.engel K x))
-        ≡ Polynomial.nat_trailing_degree (LinearMap.charpoly (⟦ ad K L ⟧ x))
-    unfolding LieSubalgebra.engel SetLike.coe ◌∈ᵖ◌
-    finrank-engel = LinearMap.finrank-max_gen_eigenspace-zero-eq (⟦ ad K L ⟧ x)
+        pub to_prodl-coe : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x : SemiDirectSum K L ψ)
+            → DFunLike.coe (to_prodl ψ) x ≡ ⟦ to_prod {ψ = ψ} ⟧ x
+        unfolding DFunLike.coe to_prod to_prodl
+        to_prodl-coe ψ x = refl
 
-    pub rank-le-finrank-engel : rank K L ≤ finrank K (↥ (LieSubalgebra.engel K x))
-    rank-le-finrank-engel =
-        le_trans (rank-le-nat_trailing_degree-charpoly-ad K x) (ge_of_eq finrank-engel)
+        pub to_prodl_symm_coe : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x : K × L)
+            → DFunLike.coe (LinearEquiv.symm (to_prodl ψ)) x ≡ ⟦ Equiv.symm (to_prod {ψ = ψ}) ⟧ x
+        unfolding DFunLike.coe to_prod to_prodl
+        to_prodl_symm_coe ψ x = refl
 
-  pub mod IsRegular where
-    pub iff_finrank-engel-eq-rank {ℓ κ} :
-        (K : Type ℓ) ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃rL : LieRing L⦄
-        ⦃algKL : LieAlgebra K L⦄ ⦃finKL : Module.Finite K L⦄ (x : L)
-        → IsRegular K x ↔ finrank K (↥ (LieSubalgebra.engel K x)) ≡ rank K L
-    iff_finrank-engel-eq-rank K x =
-        Iff.trans (iff_nat_trailing_degree-charpoly-eq-rank K x)
-          (λ e. finrank-engel K x ∙ e, λ e. sym (finrank-engel K x) ∙ e)
+      instance abbrev pub has_bracket :
+          ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K)
+          → Bracket (SemiDirectSum K L ψ) (SemiDirectSum K L ψ)
+      has_bracket ψ = record {
+        bracket = λ x y. record {
+          left = ⁅ x.left ， y.left ⁆ + ⟦ ⟦ ψ ⟧ x.right ⟧ y.left - ⟦ ⟦ ψ ⟧ y.right ⟧ x.left;
+          right = ⁅ x.right ， y.right ⁆;
+        };
+      }
+
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {K : Type κ} ⦃cK : Coded K⦄
+        ⦃rK : LieRing K⦄ ⦃algRK : LieAlgebra R K⦄ {L : Type μ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ where
+      pub zero-eq-mk : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K)
+          → 𝟘 {α = SemiDirectSum K L ψ} ≡ record { left = 𝟘; right = 𝟘 }
+      unfolding to_prod
+      zero-eq-mk ψ = refl
+
+      pub add-eq-mk : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x y : SemiDirectSum K L ψ)
+          → x + y ≡ record { left = x.left + y.left; right = x.right + y.right }
+      unfolding to_prod
+      add-eq-mk ψ x y = refl
+
+      pub sub-eq-mk : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x y : SemiDirectSum K L ψ)
+          → x - y ≡ record { left = x.left - y.left; right = x.right - y.right }
+      unfolding to_prod
+      sub-eq-mk ψ x y = refl
+
+      pub neg-eq-mk : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x : SemiDirectSum K L ψ)
+          → - x ≡ record { left = - x.left; right = - x.right }
+      unfolding to_prod
+      neg-eq-mk ψ x = refl
+
+      pub smul-eq-mk : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (t : R) (x : SemiDirectSum K L ψ)
+          → t • x ≡ record { left = t • x.left; right = t • x.right }
+      unfolding to_prod
+      smul-eq-mk ψ t x = refl
+
+      pub lie-eq-mk : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x y : SemiDirectSum K L ψ)
+          → ⁅ x ， y ⁆ ≡ record {
+            left = ⁅ x.left ， y.left ⁆ + ⟦ ⟦ ψ ⟧ x.right ⟧ y.left - ⟦ ⟦ ψ ⟧ y.right ⟧ x.left;
+            right = ⁅ x.right ， y.right ⁆;
+          }
+      lie-eq-mk ψ x y = refl
+
+      instance abbrev pub lie_ring :
+          (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → LieRing (SemiDirectSum K L ψ)
+      lie_ring ψ = record {
+        to_add_comm_group = add_comm_group ψ;
+        to_bracket = has_bracket ψ;
+        add_lie' =
+            unfold DFunLike.coe to_prod in
+            let h : (a b c d e f : K) → a + b + (c + d) - (e + f) ≡ a + c - e + (b + d - f) =
+              λ a b c d e f. by_abel (reify vectors) tt in
+            λ x x' x''. in_eq (
+              ap₂ (mk {x = ψ})
+                (rw (add-lie x.left x'.left x''.left,
+                    map-add {N = LieDerivation R K K} ψ x.right x'.right,
+                    map-add {N = K} (⟦ ψ ⟧ x''.right) x.left x'.left)
+                  (h ⁅ x.left ， x''.left ⁆ ⁅ x'.left ， x''.left ⁆ (⟦ ⟦ ψ ⟧ x.right ⟧ x''.left)
+                    (⟦ ⟦ ψ ⟧ x'.right ⟧ x''.left) (⟦ ⟦ ψ ⟧ x''.right ⟧ x.left)
+                    (⟦ ⟦ ψ ⟧ x''.right ⟧ x'.left)))
+                (add-lie x.right x'.right x''.right));
+        lie_add' =
+            unfold DFunLike.coe to_prod in
+            let h : (a b c d e f : K) → a + b + (c + d) - (e + f) ≡ a + c - e + (b + d - f) =
+              λ a b c d e f. by_abel (reify vectors) tt in
+            λ x x' x''. in_eq (
+              ap₂ (mk {x = ψ})
+                (rw (lie-add x.left x'.left x''.left,
+                    map-add {N = K} (⟦ ψ ⟧ x.right) x'.left x''.left,
+                    map-add {N = LieDerivation R K K} ψ x'.right x''.right)
+                  (h ⁅ x.left ， x'.left ⁆ ⁅ x.left ， x''.left ⁆ (⟦ ⟦ ψ ⟧ x.right ⟧ x'.left)
+                    (⟦ ⟦ ψ ⟧ x.right ⟧ x''.left) (⟦ ⟦ ψ ⟧ x'.right ⟧ x.left)
+                    (⟦ ⟦ ψ ⟧ x''.right ⟧ x.left)))
+                (lie-add x.right x'.right x''.right));
+        lie_self' =
+            unfold law in
+            λ x.
+              in_eq (ext (add-sub_cancel_right _ _ ∙ lie_self _) (lie_self _) ∙ sym (zero-eq-mk ψ));
+        leibniz_lie' =
+            unfold to_prod in
+            λ x y z.
+              let sk : (u v : K) → ⁅ u ， v ⁆ ≡ - ⁅ v ， u ⁆ = λ u v. sym (lie_skew u v) in
+              let la : (u v w : K) → ⁅ u ， v + w ⁆ ≡ ⁅ u ， v ⁆ + ⁅ u ， w ⁆ = lie-add in
+              let ls : (u v w : K) → ⁅ u ， v - w ⁆ ≡ ⁅ u ， v ⁆ - ⁅ u ， w ⁆ = lie-sub in
+              let al : (u v w : K) → ⁅ u + v ， w ⁆ ≡ ⁅ u ， w ⁆ + ⁅ v ， w ⁆ = add-lie in
+              let sl : (u v w : K) → ⁅ u - v ， w ⁆ ≡ ⁅ u ， w ⁆ - ⁅ v ， w ⁆ = sub-lie in
+              let ll : (u v w : K)
+                  → ⁅ (⁅ u ， v ⁆) ， w ⁆ ≡ ⁅ u ， (⁅ v ， w ⁆) ⁆ - ⁅ v ， (⁅ u ， w ⁆) ⁆ =
+                lie-lie in
+              let da : (D : LieDerivation R K K) (u v : K) → ⟦ D ⟧ (u + v) ≡ ⟦ D ⟧ u + ⟦ D ⟧ v =
+                map-add in
+              let ds : (D : LieDerivation R K K) (u v : K) → ⟦ D ⟧ (u - v) ≡ ⟦ D ⟧ u - ⟦ D ⟧ v =
+                map-sub in
+              let dl : (D : LieDerivation R K K) (u v : K)
+                  → ⟦ D ⟧ ⁅ u ， v ⁆ ≡ ⁅ u ， ⟦ D ⟧ v ⁆ - ⁅ v ， ⟦ D ⟧ u ⁆ =
+                LieDerivation.apply_lie-eq-sub in
+              let core : (a b c : K) (D E F : LieDerivation R K K)
+                  → ⁅ a ， (⁅ b ， c ⁆ + ⟦ E ⟧ c - ⟦ F ⟧ b) ⁆
+                      + ⟦ D ⟧ (⁅ b ， c ⁆ + ⟦ E ⟧ c - ⟦ F ⟧ b)
+                      - (⟦ E ⟧ (⟦ F ⟧ a) - ⟦ F ⟧ (⟦ E ⟧ a))
+                    ≡ (⁅ (⁅ a ， b ⁆ + ⟦ D ⟧ b - ⟦ E ⟧ a) ， c ⁆
+                        + (⟦ D ⟧ (⟦ E ⟧ c) - ⟦ E ⟧ (⟦ D ⟧ c))
+                        - ⟦ F ⟧ (⁅ a ， b ⁆ + ⟦ D ⟧ b - ⟦ E ⟧ a))
+                      + (⁅ b ， (⁅ a ， c ⁆ + ⟦ D ⟧ c - ⟦ F ⟧ a) ⁆
+                          + ⟦ E ⟧ (⁅ a ， c ⁆ + ⟦ D ⟧ c - ⟦ F ⟧ a)
+                          - (⟦ D ⟧ (⟦ F ⟧ b) - ⟦ F ⟧ (⟦ D ⟧ b))) =
+                λ a b c D E F.
+                  simp (la, ls, al, sl, ll, da, ds, dl, sk (⟦ D ⟧ b) c, sk (⟦ E ⟧ a) c)
+                    (by_abel (reify vectors) tt) in
+              in_eq (
+                ext
+                  (rw (LieHom.map-lie ψ y.right z.right, LieHom.map-lie ψ x.right y.right,
+                      LieHom.map-lie ψ x.right z.right,
+                      LieDerivation.commutator_apply {D1 = ⟦ ψ ⟧ y.right} {D2 = ⟦ ψ ⟧ z.right}
+                        x.left,
+                      LieDerivation.commutator_apply {D1 = ⟦ ψ ⟧ x.right} {D2 = ⟦ ψ ⟧ y.right}
+                        z.left,
+                      LieDerivation.commutator_apply {D1 = ⟦ ψ ⟧ x.right} {D2 = ⟦ ψ ⟧ z.right}
+                        y.left)
+                    (core x.left y.left z.left (⟦ ψ ⟧ x.right) (⟦ ψ ⟧ y.right) (⟦ ψ ⟧ z.right)))
+                  (rw (lie-lie {M = L} x.right y.right z.right, sub-add_cancel)));
+      }
+
+      instance abbrev pub lie_algebra :
+          (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → LieAlgebra R (SemiDirectSum K L ψ)
+      lie_algebra ψ = record {
+        to_module = has_module ψ;
+        lie_smul' =
+            unfold DFunLike.coe in
+            λ _ _ _. in_eq (
+              simp (smul-eq-mk, lie-smul {M = K} ⦃algRL = algRK⦄ _,
+                map-smul
+                  ⦃mahF = (LieDerivation.linear_map_class {M = K}
+                    ⦃algRL = algRK⦄).to_mul_action_semi_hom_class⦄,
+                map-smul
+                  ⦃mahF = (LieHom.linear_map_class {L₂ = LieDerivation R K K}
+                    ⦃algRL₁ = algRL⦄).to_mul_action_semi_hom_class⦄,
+                lie-smul {M = L} ⦃algRL = algRL⦄ _, smul-sub {M = R} {A = K} _,
+                smul-add {M = R} {A = K} _));
+      }
+
+      -- The canonical inclusion of K into the semi-direct sum `SemiDirectSum K L ψ`.
+      unfoldable pub inl : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → K →ₗ⁅⁆⟨ R ⟩ SemiDirectSum K L ψ
+      inl ψ = record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = λ x. record { left = x; right = 𝟘 };
+            map_add'' = λ _ _. in_eq (simp (add-eq-mk, add-zero {M = L} _));
+          };
+          map_smul'' =
+              enc
+                {P = (x : R) (x' : K)
+                  → mk {x = ψ} (x • x') 𝟘 ≐ ⟦ RingHom.id R ⟧ x • record { left = x'; right = 𝟘 }}
+                λ _ _. in_eq (simp (RingHom.id_apply, smul-eq-mk, smul-zero {M = R} {A = L} _));
+        };
+        map_lie'' =
+            unfold DFunLike.coe in
+            λ _ _. in_eq (
+              simp (map-zero {M = L} {N = LieDerivation R K K}, add-zero {M = K} _,
+                sub-zero {G = K} _, lie_self {L = L}));
+      }
+
+      -- The canonical inclusion of L into the semi-direct sum `SemiDirectSum K L ψ`.
+      unfoldable pub inr : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → L →ₗ⁅⁆⟨ R ⟩ SemiDirectSum K L ψ
+      inr ψ = record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = λ x. record { left = 𝟘; right = x };
+            map_add'' = λ _ _. in_eq (simp (add-eq-mk, add-zero {M = K} _));
+          };
+          map_smul'' =
+              in_all₂
+                λ _ _. in_eq (simp (RingHom.id_apply, smul-eq-mk, smul-zero {M = R} {A = K} _));
+        };
+        map_lie'' = λ x y. in_eq (
+            simp (lie_self {L = K} 𝟘, map-zero {M = K} {N = K} (⟦ ψ ⟧ x), add-zero {M = K} 𝟘,
+              map-zero {M = K} {N = K} (⟦ ψ ⟧ y), sub_self {G = K} 𝟘));
+      }
+
+      pub inl-eq-mk : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x : K)
+          → ⟦ inl ψ ⟧ x ≡ record { left = x; right = 𝟘 }
+      unfolding DFunLike.coe inl
+      inl-eq-mk ψ x = refl
+
+      pub inr-eq-mk : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x : L)
+          → ⟦ inr ψ ⟧ x ≡ record { left = 𝟘; right = x }
+      unfolding DFunLike.coe inr
+      inr-eq-mk ψ x = refl
+
+      pub inl-Injective : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → Injective ⟦ inl ψ ⟧
+      unfolding DFunLike.coe inl
+      inl-Injective ψ = Injective.fold λ a b. ap λ s. s.left
+
+      -- The canonical projection of the semi-direct sum `SemiDirectSum K L ψ` to L.
+      unfoldable pub projr : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → SemiDirectSum K L ψ →ₗ⁅⁆⟨ R ⟩ L
+      projr ψ = record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = λ x. x.right;
+            map_add'' = unfold to_prod in λ _ _. in_refl;
+          };
+          map_smul'' =
+              unfold DFunLike.coe to_prod in
+              enc
+                {P = (x : R) (x' : SemiDirectSum K L ψ)
+                  → (x • x').right ≐ ⟦ RingHom.id R ⟧ x • x'.right}
+                λ _ _. in_refl;
+        };
+        map_lie'' = λ _ _. in_refl;
+      }
+
+      -- The canonical projection of the semi-direct sum `SemiDirectSum K L ψ` to K. It is
+      -- not, in general, a Lie algebra homomorphism, just a linear map.
+      unfoldable pub projl : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → SemiDirectSum K L ψ →ₗ⟨ R ⟩ K
+      projl ψ = record {
+        to_add_hom = record { to_fun = λ x. x.left; map_add'' = unfold to_prod in λ _ _. in_refl };
+        map_smul'' =
+            unfold DFunLike.coe to_prod in
+            enc
+              {P = (x : R) (x' : SemiDirectSum K L ψ)
+                → (x • x').left ≐ ⟦ RingHom.id R ⟧ x • x'.left}
+              λ _ _. in_refl;
+      }
+
+      pub projr-mk :
+          (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x : SemiDirectSum K L ψ) → ⟦ projr ψ ⟧ x ≡ x.right
+      unfolding DFunLike.coe projr
+      projr-mk ψ x = refl
+
+      pub projl-mk :
+          (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) (x : SemiDirectSum K L ψ) → ⟦ projl ψ ⟧ x ≡ x.left
+      unfolding DFunLike.coe projl
+      projl-mk ψ x = refl
+
+      pub projr-inl_apply :
+          (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) {x : K} → ⟦ projr ψ ⟧ (⟦ inl ψ ⟧ x) ≡ 𝟘
+      unfolding DFunLike.coe inl projr
+      projr-inl_apply ψ = refl
+
+      pub projr-inr_apply :
+          (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) {x : L} → ⟦ projr ψ ⟧ (⟦ inr ψ ⟧ x) ≡ x
+      unfolding DFunLike.coe inr projr
+      projr-inr_apply ψ = refl
+
+      pub projl-inr_apply :
+          (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) {x : L} → ⟦ projl ψ ⟧ (⟦ inr ψ ⟧ x) ≡ 𝟘
+      unfolding DFunLike.coe inr projl
+      projl-inr_apply ψ = refl
+
+      pub projl-inl_apply :
+          (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) {x : K} → ⟦ projl ψ ⟧ (⟦ inl ψ ⟧ x) ≡ x
+      unfolding DFunLike.coe inl projl
+      projl-inl_apply ψ = refl
+
+      pub projr-Surjective : (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → Surjective ⟦ projr ψ ⟧
+      projr-Surjective ψ = Surjective.fold λ x. ∣ (⟦ inr ψ ⟧ x, projr-inr_apply ψ) ∣₁
+
+      instance pub is_extension_inl_projr :
+          (ψ : L →ₗ⁅⁆⟨ R ⟩ LieDerivation R K K) → IsExtension (inl ψ) (projr ψ)
+      unfolding DFunLike.coe inl projr
+      is_extension_inl_projr ψ =
+          IsExtension.intro ((LieHom.ker-eq-bot _).1 (inl-Injective ψ))
+            ((LieHom.range-eq-top _).1 (projr-Surjective ψ))
+            (LieSubalgebra.ext _ _ λ x. Iff.trans (LieHom.mem-range _ x) (
+              Iff.trans (mid x) (
+                Iff.trans (Iff.symm LieHom.mem-ker)
+                  (Iff.symm (LieIdeal.mem-to_lie_subalgebra _ _ _ x)))))
+        where
+          mid : (x : SemiDirectSum K L ψ) → (∃ λ y. ⟦ inl ψ ⟧ y ≡ x) ↔ ⟦ projr ψ ⟧ x ≡ 𝟘
+          mid x = (λ hx. obtain hx λ y e. rw (← e) refl,
+              λ e. ∣ (x.left, ap (λ r. record { left = x.left; right = r }) (sym e)) ∣₁)
+
+    mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (K : Type κ) ⦃cK : Coded K⦄
+        ⦃rK : LieRing K⦄ ⦃algRK : LieAlgebra R K⦄ (L : Type μ) ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ where
+      -- The product of two Lie algebras realized through a semidirect sum with trivial `ψ`
+      unfoldable pub prod_iso : SemiDirectSum {R = R} K L 𝟘 ≃ₗ⁅⁆⟨ R ⟩ (K × L)
+      prod_iso =
+          let x : SemiDirectSum {R = R} K L 𝟘 ≃ₗ⟨ R ⟩ (K × L) = to_prodl 𝟘 in
+          record {
+            to_lie_hom = record {
+              to_linear_map = x.to_linear_map;
+              map_lie'' =
+                  unfold to_prod to_prodl in
+                  λ _ _. in_eq (
+                    simp (zero_apply ⦃a = LieHom.fun_like {L₁ = L} {L₂ = LieDerivation R K K}⦄ _,
+                      LieDerivation.coe-zero, add-zero {M = K} _, sub-zero {G = K} _));
+            };
+            inv_fun = x.inv_fun;
+            left_inv' = (to_prodl 𝟘).left_inv';
+            right_inv' = (to_prodl 𝟘).right_inv';
+          }
+
+      pub prod-iso-to_fun : (a : SemiDirectSum K L 𝟘) → ⟦ prod_iso ⟧ a ≡ (a.left, a.right)
+      unfolding DFunLike.coe prod_iso to_prodl
+      prod-iso-to_fun a = refl
+
+      pub prod-iso-inv_fun_left : (a : K × L) → (prod_iso.inv_fun a).left ≡ a.0
+      unfolding prod_iso to_prodl
+      prod-iso-inv_fun_left a = refl
+
+      pub prod-iso-inv_fun_right : (a : K × L) → (prod_iso.inv_fun a).right ≡ a.1
+      unfolding prod_iso to_prodl
+      prod-iso-inv_fun_right a = refl
+
+  from SemiDirectSum use
+      coded as SemiDirectSum-coded, add_comm_group as SemiDirectSum-add_comm_group,
+      has_module as SemiDirectSum-has_module, has_bracket as SemiDirectSum-has_bracket,
+      lie_ring as SemiDirectSum-lie_ring, lie_algebra as SemiDirectSum-lie_algebra,
+      is_extension_inl_projr as SemiDirectSum-is_extension_inl_projr
+
+pub from LieAlgebra.SemiDirectSum use
+    coded as LieAlgebra-SemiDirectSum-coded,
+    add_comm_group as LieAlgebra-SemiDirectSum-add_comm_group,
+    has_module as LieAlgebra-SemiDirectSum-has_module,
+    has_bracket as LieAlgebra-SemiDirectSum-has_bracket,
+    lie_ring as LieAlgebra-SemiDirectSum-lie_ring,
+    lie_algebra as LieAlgebra-SemiDirectSum-lie_algebra,
+    is_extension_inl_projr as LieAlgebra-SemiDirectSum-is_extension_inl_projr
+
+-- ── rulesets
+pub ruleset simps = (LieAlgebra.SemiDirectSum.to_prodl_symm_coe, LieAlgebra.SemiDirectSum.projr-mk,
+    LieAlgebra.SemiDirectSum.neg-eq-mk, LieAlgebra.SemiDirectSum.projl-mk,
+    LieAlgebra.SemiDirectSum.prod-iso-to_fun, LieAlgebra.SemiDirectSum.projr-Surjective,
+    LieAlgebra.SemiDirectSum.smul-eq-mk, LieAlgebra.SemiDirectSum.to_prodl-coe,
+    LieAlgebra.SemiDirectSum.prod-iso-inv_fun_left, LieAlgebra.SemiDirectSum.prod-iso-inv_fun_right,
+    LieAlgebra.SemiDirectSum.to_prod_symm_apply, LieAlgebra.SemiDirectSum.inl-Injective,
+    LieAlgebra.SemiDirectSum.zero-eq-mk, LieAlgebra.SemiDirectSum.inr-eq-mk,
+    LieAlgebra.SemiDirectSum.add-eq-mk, LieAlgebra.SemiDirectSum.to_prod_apply,
+    LieAlgebra.SemiDirectSum.sub-eq-mk, LieAlgebra.SemiDirectSum.inl-eq-mk)

@@ -1,126 +1,82 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which declarations and modifiers may stand where.
+-- An item's typed body.
 
-from Rattle.syntax.specs.Ast use Ast, Modifiers, Sort
-from Rattle.syntax.types use token-TokenKind as TokenKind
-from RattleReference.Names.Items use Item, attribute, is_trait
-from RattleReference.Names.Outlines use heading, is_just, parameters_of
+use Rattle.body.specs.Syntax as Code
+from Rattle.body.specs.Syntax use Variable
+from RattleReference.Elaboration.Builder use
+    Build, DropScope, end_of_body, move_to, new_builder, new_local, store, variable_scope
+from RattleReference.Elaboration.Calls use passed_by_address
+from RattleReference.Elaboration.Derives use derived_body
+from RattleReference.Elaboration.Expressions use elaborator
+from RattleReference.Elaboration.Functions use
+    FunctionPlan, build_coroutine, build_function, run_body
+from RattleReference.Elaboration.Jumps use in_block, in_new
+from RattleReference.Elaboration.Places use Place, body_variable, deref_place, is_owning
+from RattleReference.Encoding.Tables use Encoder, for_mir
+from RattleReference.Names.Items use Item, a_constant, a_function, lang
+from RattleReference.Names.Queries use declaration_of, parameter_types, result_of
 from RattleReference.Prelude use
-    Bool, Result, [], all, any, done, false, for_each, invalid, is_empty, is_some, list_of,
-    maybe_of, not, require, some, spells, text, true, undecided, unwrap_or, when, if◌then◌else◌,
-    ◌&&◌, ◌++◌, ◌>>◌, ◌||◌, ◌∷◌
+    List, Option, Result, distinct, lift, map, none, not, numbered, only_if, pair_up, pure, some,
+    starting_from, try_map, if◌then◌else◌, ◌&&◌, ◌==◌, ◌>>=◌, ◌>>◌
+from RattleReference.Traits.Environments use ParamEnv
+from RattleReference.Traits.Solving use normalize_fully
+from RattleReference.Types use Ty, fuel, reference_ty, same, unit
+from RattleReference.Typing.Tree use TypedFunction
 
-pub data Container : Type 0 where
-  in_module in_trait in_impl in_trait_impl in_extern : Container
+pub data Elaborated : Type 0 where
+  plain : Code.Function → Elaborated
+  asynchronous : Code.Coroutine → Elaborated
 
-abbrev container_of : (parent : Item) → Container
-container_of parent = elim parent.syntax [
-  | Ast.trait_item _ _ _ _ _ ↦ in_trait
-  | Ast.impl_item _ _ Ast.none _ _ _ _ ↦ in_impl
-  | Ast.impl_item _ _ _ _ _ _ _ ↦ in_trait_impl
-  | _ ↦ if parent.is_extern then in_extern else in_module
-]
+pub record Bodies : Type 0 where
+  pub own : Elaborated
+  pub closures : List (Ty × Code.Function)
+  pub env : ParamEnv  -- with what those closures hold
 
-abbrev fits : Container → Ast Sort.declaration → Bool
-fits in_module (Ast.type_alias _ _ Ast.nil Ast.nil (Ast.some _) Ast.nil) = true
-fits in_trait (Ast.type_alias _ Ast.nil _ Ast.nil Ast.none Ast.nil) = true
-fits in_trait_impl (Ast.type_alias _ Ast.nil Ast.nil Ast.nil (Ast.some _) Ast.nil) = true
-fits in_extern (Ast.type_alias _ Ast.nil Ast.nil Ast.nil Ast.none Ast.nil) = true
-fits in_extern _ = false
-fits _ (Ast.type_alias _ _ _ _ _ _) = false
-fits in_trait (Ast.const_item _ _ _) = true
-fits _ (Ast.const_item _ _ value) = is_some (maybe_of value)
-fits in_module (Ast.static_item is_mutable _ _ value) = not is_mutable && is_some (maybe_of value)
-fits in_module (Ast.impl_item _ sign _ _ _ _ _) = not (is_some sign)
-fits in_module _ = true
-fits _ _ = false
+-- A parameter that is passed by address stays where it is.
+abbrev receive : DropScope → Variable × Ty → Build Place
+receive scope (x, τ) = store scope τ x >>= λ it. pure (if is_owning τ then deref_place it else it)
 
-abbrev may_stand : Item → Container → Ast Sort.declaration → Bool
-may_stand here container (Ast.function_item _ _ _ _ _ _ _ body) =
-    let has_body = is_some body in
-    elim container [
-      | in_module ↦
-          has_body || any (λ name. is_some (attribute here name)) [ "intrinsic", "system_call" ]
-      | in_impl ↦ has_body
-      | in_trait ↦ not here.is_async
-      | in_trait_impl ↦ (has_body || spells "drop" here.name) && not here.is_async
-      | in_extern ↦ not (has_body || here.is_async) && is_empty here.generics.parameters
-    ]
-may_stand here in_module (Ast.static_item false _ _ Ast.none) =
-    is_some (attribute here "thread_local")
-may_stand here in_module (Ast.trait_item _ _ _ _ _) = not here.is_async
-may_stand here in_module (Ast.extern_block _ _) = here.is_unsafe && not here.is_async
-may_stand here in_module (Ast.impl_item _ sign (Ast.some _) _ _ _ _) =
-    not here.is_async && elim sign [ some TokenKind.Question ↦ false | _ ↦ true ]
-may_stand here container other = not (here.is_async || here.is_unsafe) && fits container other
-
-abbrev only_outlives : Ast Sort.predicate → Bool
-only_outlives (Ast.bounded _ _ bounds) =
-    all (elim [ Ast.lifetime_bound _ ↦ true | _ ↦ false ]) (list_of bounds)
-only_outlives _ = true
-
--- Lifetimes mean nothing here, so an associated type that is generic only in them is a plain one.
-abbrev without_lifetimes : Ast Sort.declaration → Ast Sort.declaration
-without_lifetimes (Ast.type_alias name generics bounds earlier type later) =
-    let whole = Ast.type_alias name generics bounds earlier type later in
-    if is_empty (parameters_of whole) && all only_outlives (list_of earlier ++ list_of later)
-    then Ast.type_alias name Ast.nil bounds Ast.nil type Ast.nil
-    else whole
-without_lifetimes other = other
-
-abbrev is_left_out : Container → Ast Sort.declaration → Bool
-is_left_out in_module (Ast.impl_item _ _ _ _ (some _) _ _) = true
-is_left_out in_module _ = false
-is_left_out in_extern _ = false
-is_left_out _ (Ast.type_alias _ Ast.nil _ Ast.nil _ Ast.nil) = false
-is_left_out _ (Ast.type_alias _ _ _ _ _ _) = true
-is_left_out _ _ = false
-
-abbrev may_define : Container → Ast Sort.declaration → Bool
-may_define in_module (Ast.function_item _ _ Ast.nil _ _ _ Ast.nil (some _)) = true
-may_define in_module (Ast.type_alias _ Ast.nil _ _ _ _) = true
-may_define _ _ = false
-
-abbrev is_marked_safe : Modifiers → Bool
-is_marked_safe modifiers = spells "safe" (unwrap_or modifiers.word [])
-
--- An extern function is unsafe unless it says otherwise.
-abbrev pub is_unsafe_in : (parent : Item) → Modifiers → Ast Sort.declaration → Bool
-is_unsafe_in parent modifiers (Ast.function_item _ _ _ _ _ _ _ _) =
-    modifiers.is_unsafe || parent.is_extern && not (is_marked_safe modifiers)
-is_unsafe_in _ modifiers _ = modifiers.is_unsafe
-
-abbrev pub check_placement : (parent here : Item) → Modifiers → Result Unit
-check_placement parent here modifiers = do
-  let syntax = without_lifetimes here.syntax
-  when (is_left_out (container_of parent) syntax)
-      (undecided "a named impl or a generic associated type")
-  elim here.syntax [
-    | Ast.function_item (some _) _ _ _ _ _ _ _ ↦ undecided "an extern function"
-    | Ast.extern_block abi _ ↦ when (not (spells "\"Rattle\"" abi)) (undecided "a foreign block")
-    | Ast.extern_crate _ _ ↦ undecided "an extern crate"
-    | _ ↦ done
+-- Of a function or a constant. A derived method has no typed tree.
+abbrev pub elaborate_with : Encoder → ParamEnv → Item → Option TypedFunction → Result Bodies
+elaborate_with encoder env owner tree = do
+  declared ← try_map (parameter_types owner) (normalize_fully env)
+  let parameters =
+      pair_up (λ τ. elim [ some access ↦ reference_ty access τ | none ↦ τ ]) declared
+        (passed_by_address env.items owner.id)
+  let (written, frame) : Ty × Option Ty = elim owner.kind [
+    | a_function f ↦ (f.result, only_if f.is_async (result_of owner f))
+    | a_constant τ _ ↦ (τ, none)
+    | _ ↦ (unit, none)
   ]
-  when (spells "asm" (unwrap_or modifiers.word [])) (undecided "an asm function")
-  require (may_stand here (container_of parent) syntax) "an item can't stand here"
-  when (is_marked_safe modifiers)
-      (require (here.is_extern && not here.is_unsafe) "this can't be marked safe")
-  when ((here.is_extern || is_some here.defines) && not (is_empty here.blocks))
-      (undecided "an extern item or its definition is in a body")
-  when (is_some here.defines) (
-      require (may_define (container_of parent) here.syntax && not here.is_async)
-        "this can't define an extern item")
-  when (is_some (attribute here "global_allocator")) (elim here.syntax [
-    | Ast.static_item _ _ _ (Ast.some _) ↦ done
-    | _ ↦ invalid "a global allocator is a static"
-  ])
-  require (not modifiers.is_final || is_trait parent) "only a trait's function is final"
-  for_each (heading here.syntax).1 (elim [
-    | Ast.const_parameter _ _ (Ast.named_type path) Ast.none ↦
-        require (is_just (text "usize") path) "not a usize"
-    | Ast.const_parameter _ _ _ (Ast.some _) ↦ undecided "a default for a const parameter"
-    | Ast.const_parameter _ _ _ _ ↦ invalid "not a usize"
-    | _ ↦ done
-  ])
+  result ← normalize_fully env written
+  let declared = declaration_of env.items owner
+  let body : DropScope → Build Variable = λ scope. elim tree [
+    | some typed ↦
+        let run = λ (arguments : List (Build Place)).
+          run_body ⦃inner = elaborator fuel⦄ typed.parameters arguments typed.body in
+        if declared.parent == lang env.items "drop" && not declared.is_final
+        then (do
+          x ← new_local result
+          let self : List (Build Place) =
+              map (λ τ. pure (deref_place (body_variable 0 τ))) parameters
+          in_block end_of_body x (in_new variable_scope (run self) >>= move_to x)
+          derived_body declared parameters result scope)
+        else run (map (receive scope) (numbered parameters)) scope
+    | none ↦ derived_body declared parameters result scope
+  ]
+  let plan : FunctionPlan = record { parameters = parameters; result = result; body = body }
+  let build : Build Elaborated = elim frame [
+    | some τ ↦ do pure (asynchronous (← build_coroutine (← lift (normalize_fully env τ)) plan))
+    | none ↦ do pure (plain (← build_function plan))
+  ]
+  (own, after) ← starting_from (new_builder encoder env owner.id none) build
+  pure (record {
+    own = own;
+    closures = distinct (λ a b. same a.0 b.0) after.output.closures;
+    env = after.env;
+  })
+
+abbrev pub elaborate : ParamEnv → Item → Option TypedFunction → Result Bodies
+elaborate = elaborate_with for_mir

@@ -2,28 +2,32 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Builder {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Memory
-pub mod Control
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Control {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.specializer.crate.given {𝓁} as goal
-from Rattle.specializer.specs.Internal.Building use variable_of
-from Rattle.specializer_rules.specs.Moves use forgotten
-from native.List use drop, length
-from std.List use map
+from Rattle.specializer.specs.Internal.Building use IsOpenAt, IsSound
+from Rattle.specializer.specs.Lemmas.Builder.Control.Exiting use IsExiting
+from Rattle.specializer.specs.Lemmas.Builder.Control.Linking use IsRedirecting
+from RattleLanguage.Types use Declarations
 from std.Path use ◌≡◌
 
-abbrev pub builder-impl-Builder-a-forget_since : goal.builder-impl-Builder-a-forget_since-given {0}
-builder-impl-Builder-a-forget_since = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at.
-          (now.self.old ≡ record now.args.self.old { variables = now.self.old.variables })
-          × (forgotten (drop position-at now.args.self.old.trail)
-                (map variable_of now.self.old.variables)
-              ≡ forgotten (drop now.args.mark now.args.self.old.trail)
-                  (map variable_of now.args.self.old.variables))
-          × (length now.self.old.variables ≡ length now.args.self.old.variables);
+abbrev pub builder-control-exit : goal.builder-control-exit-given {1}
+builder-control-exit = record {
+  loop-b = λ now.
+      ((declarations : Declarations)
+        → IsSound declarations now.args.b.old
+        → IsOpenAt now.args.b.old now.target
+        → IsExiting now.args.b.old now.b.old.out now.b.old.is_reachable now.target)
+      × (now.b.old ≡ record now.args.b.old {
+        out = now.b.old.out;
+        is_reachable = now.b.old.is_reachable;
+      })
+      × Unit {1};
+}
+
+abbrev pub builder-control-redirect : goal.builder-control-redirect-given {0}
+builder-control-redirect = record {
+  loop-exit = λ now.
+      (now.b.old ≡ record now.args.b.old { out = now.b.old.out })
+      × IsRedirecting now.args.b.old.out now.b.old.out now.block now.target now.exit;
 }

@@ -1,55 +1,89 @@
-error: `logic` comes after every bound, and not on an impl whose trait has a `logic`
-  --> heads.rt:10:35
-   |
-10 | impl<level l> Owes for Byte logic l {}
-   |                                   ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this type or trait needs its level arguments, because the item around it names the logic's level
-  --> heads.rt:12:18
-   |
-12 | impl<level l, T: Owes> Owes<l> for (T,) {}
-   |                  ^^^^
+trait Owes<level l> logic l {}
 
-error: this has the wrong number of level arguments, which come before the types
-  --> heads.rt:14:15
-   |
-14 | impl<level l> Plain<l> for Byte {}
-   |               ^^^^^
+trait Above<level m> {
+    fn own<level n>(&self);
+}
 
-error: a `type` item can't bound a level or have a `logic`
-  --> heads.rt:16:27
-   |
-16 | type Alias<level l> logic l = Byte;
-   |                           ^
+trait Both<level l, level m> logic l {}
 
-error: an associated type can't bind a level, since it has only those of its trait or impl
-  --> heads.rt:19:21
-   |
-19 |     type Item<level m>;
-   |                     ^
+struct Held<level m, T>(T);
 
-error: this trait holds at all levels, so bind just the levels that the types here take, in their order, with no added bound
-  --> heads.rt:24:15
-   |
-24 | impl Copy for At<1> {}
-   |               ^^^^^
+struct Sized<level m, const N: usize>([u8; N]);
 
-error: this trait holds at all levels, so bind just the levels that the types here take, in their order, with no added bound
-  --> heads.rt:32:31
-   |
-32 | unsafe impl<level m> Send for At<m> where m >= 1 {}
-   |                               ^^^^^
+struct Rising<level m, level n> where n >= m + 1;
 
-error: this type or trait needs its level arguments, because the item around it names the logic's level
-  --> heads.rt:36:25
-   |
-36 | impl<level l> Plain for Inner logic l {}
-   |                         ^^^^^
+trait Has {
+    type Out;
+}
 
-error: this trait holds at all levels, so bind just the levels that the types here take, in their order, with no added bound
-  --> heads.rt:38:40
-   |
-38 | unsafe impl<level a, level b> Sync for At<b> {}
-   |                                        ^^^^^
+impl Has for Held<3, u8> {
+    type Out = u8;
+}
 
-found 9 errors
+fn many<level l, level m, level n>() where n >= { m + 1 }, l >= max(n, 2) + 1, logic l {}
+
+fn arguments<level m, level n, A: Above<{ m + 1 }>, B: Both<_, 2>>(_a: Held<m, A>, _b: Held<B>)
+where
+    n >= m + 1,
+{}
+
+fn pointers<level m>(_at: fn<m>(u8), _bare: fn(u8), _object: &dyn Above<m>) {}
+
+fn numbers(_level: Held<3, u8>, _both: Sized<1, 2>, _length: Sized<2>) {}
+
+fn later<level m, level n>() where m >= n {}
+
+fn above_the_logic<level l, level m>() where m >= l, logic l {}
+
+fn not_the_logic<level m, T: Owes<m>>() {}
+
+fn left_out(_it: Held<_, u8>) {}
+
+fn too_few<level l, T: Both<l>>() logic l {}
+
+fn after_a_type<level m>(_it: Held<u8, m>) {}
+
+fn two<level m>(_it: fn<m, m>()) {}
+
+fn subtracts<level m>(_it: Held<{ m - 1 }, u8>) {}
+
+fn breaks_a_bound(_it: Rising<3, 0>) {}
+
+fn bare_breaks_a_bound(_it: Rising) {}
+
+fn too_high<level m>(_it: Held<{ m + 1 }, u8>) {}
+
+fn no_impl(_it: <Held<5, u8> as Has>::Out) {}
+
+struct Two<level a, level b>;
+
+impl<level a, level b> Has for Two<a, b> where b >= a + 1 {
+    type Out = Rising<a, b>;
+}
+
+fn breaks_an_impls_bound(_it: <Two<3, 0> as Has>::Out) {}
+
+struct Low<level m>;
+
+impl<level l, level m> Has for Low<m>
+where
+    l >= m + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16,
+    logic l
+{
+    type Out = Low<{ m + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 + 16 }>;
+}
+
+fn past_the_limit(_it: <Low<16> as Has>::Out) {}
+
+fn misplaced<T, level m>() {}
+
+fn nine<level a, level b, level c, level d, level e, level f, level g, level h, level i>() {}
+
+extern "C" fn entry<level m>() {}
+
+fn main<level m>() -> u8 {
+    0
+}

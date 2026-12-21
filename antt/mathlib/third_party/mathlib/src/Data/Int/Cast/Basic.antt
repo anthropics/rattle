@@ -3,167 +3,308 @@
 -- Authors: Mario Carneiro, Gabriel Ebner
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cast of integers (additional theorems)
+-- # Cast of integers
 --
--- This file proves additional properties about the *canonical* homomorphism from the integers into
--- an additive group with a one (written `ℤ↑ n`).
+-- This file defines the *canonical* homomorphism from the integers into an
+-- additive group with a one (typically a `Ring`).  In additive groups with a one
+-- element, there exists a unique such homomorphism and we store it in the
+-- `int_cast : ℤ → R` field.
 --
--- There is also `mathlib.Data.Int.Cast.Lemmas`,
--- which includes lemmas stated in terms of algebraic homomorphisms,
--- and results involving the order structure of `ℤ`.
+-- ## Main declarations
 --
--- By contrast, this file's only import beyond `mathlib.Data.Int.Cast.Defs` is
--- `mathlib.Algebra.Group.Basic`.
+-- * `ℤ↑ n`: Canonical homomorphism `ℤ → R`.
+-- * `AddGroupWithOne`: Class for the canonical map from ℤ to R.
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg,
-    has_sub as Int-has_sub, ℤ↑, -⟨◌+1⟩, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌, #⟨◌⟩
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Algebra.Group.Basic use
-    SubtractionMonoid-to_sub_neg_zero_monoid, eq-neg-add_iff_add-eq, eq-sub_of_add-eq, neg-sub,
-    sub-eq_iff_eq-add
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, -⟨◌+1⟩, ↑ℤ◌, ◌•ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Algebra.Group.Defs use
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, add-sub_cancel_right
+    AddCommGroup, AddCommGroup-coded, AddCommGroup-to_add_group, AddGroup,
+    AddGroup-to_sub_neg_monoid
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Group.Defs.AddGroup
 from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_involutive_neg, ZSMul-to_smul,
-    nat_cast-zsmul, neg-add_rev, neg-neg, neg-zero, neg_succ-zsmul, sub-eq-add-neg
-from mathlib.Algebra.Group.Monoid use AddMonoid-to_add_semigroup
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, add_assoc
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Core.ByCases use apply_ite
-from mathlib.Core.Prelude use Decidable, if◌then◌else◌
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne, AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_int_cast
-use mathlib.Data.Int.Cast.Defs.AddGroupWithOne
-from mathlib.Data.Nat.Basic use Nat-preorder
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, ZSMul, ZSMul-coded, ZSMul-to_smul, zsmul_rec
+use mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid
+use mathlib.Algebra.Group.DivInvMonoid.ZSMul
+from mathlib.Algebra.Group.Monoid use AddMonoid-to_add, AddMonoid-to_zero
+use mathlib.Algebra.Group.Monoid.AddMonoid
+from mathlib.Algebra.Group.Semigroup use add_assoc
+from mathlib.Core.Data.Zero use nsmul_rec
 from mathlib.Data.Nat.Cast.Defs use
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, nsmul-one
-from mathlib.Data.Nat.Init use AtLeastTwo, Nat-at_least_two_hadd
-from mathlib.Order.Defs.PartialOrder use le_of_lt
+    AddCommMonoidWithOne, AddMonoidWithOne, AddMonoidWithOne-coded, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast
+use mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne
+use mathlib.Data.Nat.Cast.Defs.Nat
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, IntCast, ap, refl, suc, sym, zero, Ω, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌∙◌, ◌≡◌, ◌≤◌
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
+    Add, Coded, IntCast, IntCast-coded, NatCast, NatCast-coded, Neg, Neg-coded, One, One-coded, Sub,
+    Sub-coded, Zero, codes, dec, enc, in_refl, int_cast, nat_cast, suc, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌,
+    ◌•◌, ◌≐◌, ◌≡◌
+mod IntCast where
+  pub from mathlib.Base.Notation.IntCast use coded
+mod NatCast where
+  pub from mathlib.Base.Notation.NatCast use coded
+mod Neg where
+  pub from mathlib.Base.Notation.Neg use coded
+mod One where
+  pub from mathlib.Base.Notation.One use coded
+mod Sub where
+  pub from mathlib.Base.Notation.Sub use coded
 pub mod Int where
   pub from mathlib.Algebra.Arithmetic.Int use cases_on
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use
-      nat_cast-add, neg-neg_succ, neg-of_nat-succ, neg_of_nat-eq, neg_succ-add-neg_succ,
-      neg_succ-add-of_nat, of_nat-add-neg_succ
-  pub from mathlib.Base.Int.Int use neg_of_nat, of_nat, rec, sub_nat_nat, sub_nat_nat-eq-rec
-  unfoldable pub from mathlib.Algebra.Arithmetic.Int use sub
   unfoldable pub from mathlib.Base.Int.Int use computes
-pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add_comm, add_right_comm, le_of_sub-eq-zero, lt_of_sub-eq-succ, sub-add_cancel
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-succ, cast-zero
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-
-pub mod Nat where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddGroupWithOne R⦄ where
-    pub cast-sub : {m n : ℕ} (h : m ≤ n) → ℕ↑ {R = R} (n - m) ≡ ℕ↑ n - ℕ↑ m
-    cast-sub {m} {n} h = eq-sub_of_add-eq (sym (cast-add (n - m) m) ∙ ap ℕ↑ (sub-add_cancel h))
-
-    pub cast-pred : {n : ℕ} → 0 < n → ℕ↑ {R = R} (n - 1) ≡ ℕ↑ n - 𝟙
-    unfolding sub
-    cast-pred {n = zero} h = absurd (omega nat_arith)
-    cast-pred {n = suc m} h = rw (cast-succ m, add-sub_cancel_right) refl
 
 pub mod Int where
-  pub cast-ite {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃icR : IntCast R⦄ (P : Ω) ⦃dP : Decidable P⦄ (m n : ℤ)
-      → ℤ↑ {R = R} (if P then m else n) ≡ (if P then ℤ↑ m else ℤ↑ n)
-  cast-ite P m n = grind (nat_arith, int_arith, apply_ite)
+  -- A value for `int_cast` in an `AddGroupWithOne`.
+  unfoldable pub cast_def {ℓ} : {R : Type ℓ} ⦃ncR : NatCast R⦄ ⦃negR : Neg R⦄ → ℤ → R
+  cast_def {R} n = cases_on {motive = λ _. R} n ℕ↑ λ a. - ℕ↑ (a + 1)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddGroupWithOne R⦄ where
-    pub cast-neg_succ : (n : ℕ) → ℤ↑ {R = R} -⟨ n +1⟩ ≡ - ℕ↑ (n + 1)
-    cast-neg_succ n = AddGroupWithOne.int_cast-neg_succ _
+-- ### Additive groups with one
 
-    pub cast-zero : ℤ↑ {R = R} (# 0) ≡ 𝟘
-    cast-zero = simp (AddGroupWithOne.int_cast-of_nat, Nat.cast-zero)
+-- An `AddGroupWithOne` is an `AddGroup` with a 1. It also contains data for the unique
+-- homomorphisms `ℕ → R` and `ℤ → R`.
+pub record AddGroupWithOne {ℓ} (R : Type ℓ) : Type ℓ where
+  pub to_int_cast : IntCast R
+  pub open to_int_cast use *
+  pub to_add_monoid_with_one : AddMonoidWithOne R
+  pub open to_add_monoid_with_one use *
+  pub to_neg : Neg R
+  pub open to_neg use *
+  pub to_sub : Sub R
+  pub open to_sub use *
+  pub to_zsmul : ZSMul R
+  pub open to_zsmul use *
+  pub sub_eq_add_neg' :
+      let instance i = to_add_monoid_with_one in
+      let instance j = to_neg in let instance k = to_sub in (a b : R) → a - b ≐ a + - b
+  pub zsmul_zero'' :
+      let instance i = to_add_monoid_with_one in let instance j = to_zsmul in (a : R) → # 0 •ℤ a ≐ 𝟘
+  pub zsmul_succ'' :
+      let instance i = to_add_monoid_with_one in
+      let instance j = to_zsmul in (n : ℕ) (a : R) → ↑ℤ (suc n) • a ≐ ↑ℤ n • a + a
+  pub zsmul_neg'' :
+      let instance i = to_neg in
+      let instance j = to_zsmul in (n : ℕ) (a : R) → -⟨ n +1⟩ • a ≐ - (↑ℤ (suc n) • a)
+  pub neg_add_cancel' :
+      let instance i = to_add_monoid_with_one in let instance j = to_neg in (a : R) → - a + a ≐ 𝟘
+  -- The canonical homomorphism `ℤ → R` agrees with the one from `ℕ → R` on `ℕ`.
+  pub int_cast_of_nat' :
+      let instance i = to_int_cast in
+      let instance j = to_add_monoid_with_one in (n : ℕ) → int_cast {α = R} (↑ℤ n) ≐ ℕ↑ n
+  -- The canonical homomorphism `ℤ → R` for negative values is just the negation of the values
+  -- of the canonical homomorphism `ℕ → R`.
+  pub int_cast_neg_succ' :
+      let instance i = to_int_cast in
+      let instance j = to_add_monoid_with_one in
+      let instance k = to_neg in (n : ℕ) → int_cast {α = R} -⟨ n +1⟩ ≐ - ℕ↑ (n + 1)
 
-    pub cast-nat_cast : (n : ℕ) → ℤ↑ {R = R} (↑ℤ n) ≡ ℕ↑ n
-    cast-nat_cast n = AddGroupWithOne.int_cast-of_nat _
+pub mod AddGroupWithOne where
+  instance pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ → Coded (AddGroupWithOne R)
+  coded = hlevel (codes, IntCast.coded, AddMonoidWithOne.coded, Neg.coded, Sub.coded, ZSMul.coded)
 
-    pub cast-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → ℤ↑ (ℕ↑ n) ≡ ℕ↑ {R = R} n
-    cast-of_nat n = AddGroupWithOne.int_cast-of_nat _
+  mod _ {ℓ} {R : Type ℓ} ⦃zeroR : Zero R⦄ ⦃addR : Add R⦄
+      (add_assoc : (a b c : R) → a + b + c ≐ a + (b + c)) (zero_add : (a : R) → 𝟘 + a ≐ a)
+      (add_zero : (a : R) → a + 𝟘 ≐ a) ⦃oneR : One R⦄ ⦃negR : Neg R⦄ where
+    pub of_defaults-int_cast_of_nat : (n : ℕ)
+        → Int.cast_def {R = R} ⦃ncR = record { nat_cast = Nat.unary_cast }⦄ (↑ℤ n)
+          ≐ Nat.unary_cast n
+    unfolding Int.cast_def
+    of_defaults-int_cast_of_nat _ = unfold Int.computes in in_refl
 
-    pub cast-one : ℤ↑ {R = R} (# 1) ≡ 𝟙
-    cast-one = simp (cast-nat_cast, Nat.cast-one)
+    pub of_defaults-int_cast_neg_succ : (n : ℕ)
+        → Int.cast_def {R = R} ⦃ncR = record { nat_cast = Nat.unary_cast }⦄ -⟨ n +1⟩
+          ≐ - Nat.unary_cast (n + 1)
+    unfolding Int.cast_def
+    of_defaults-int_cast_neg_succ _ = unfold Int.computes in in_refl
 
-    pub cast-neg : (n : ℤ) → ℤ↑ {R = R} (- n) ≡ - ℤ↑ n
-    unfolding computes
-    cast-neg n = rec {motive = λ k. ℤ↑ {R = R} (- k) ≡ - ℤ↑ k} P N n
-      where
-        P : (m : ℕ) → ℤ↑ {R = R} (- of_nat m) ≡ - ℤ↑ (of_nat m)
-        P zero = rw (cast-zero, neg-zero {G = R}) refl
-        P (suc k) = rw (neg-of_nat-succ k, cast-neg_succ k, cast-nat_cast (suc k)) refl
+    abbrev pub of_defaults : (neg_add_cancel : (a : R) → - a + a ≐ 𝟘) → AddGroupWithOne R
+    of_defaults neg_add_cancel = record {
+      to_int_cast = record { int_cast = Int.cast_def ⦃ncR = record { nat_cast = Nat.unary_cast }⦄ };
+      to_add_monoid_with_one = AddMonoidWithOne.of_defaults add_assoc zero_add add_zero;
+      to_neg = negR;
+      to_sub = record {
+        sub = SubNegMonoid.sub' ⦃mG = AddMonoid.of_defaults add_assoc zero_add add_zero⦄;
+      };
+      to_zsmul = record { zsmul = zsmul_rec nsmul_rec };
+      sub_eq_add_neg' = SubNegMonoid.of_defaults-sub_eq_add_neg add_assoc zero_add add_zero;
+      zsmul_zero'' = SubNegMonoid.of_defaults-zsmul_zero add_assoc zero_add add_zero;
+      zsmul_succ'' = AddGroup.of_defaults-zsmul_succ add_assoc zero_add add_zero;
+      zsmul_neg'' = SubNegMonoid.of_defaults-zsmul_neg;
+      neg_add_cancel' = neg_add_cancel;
+      int_cast_of_nat' = unfold Int.cast_def Int.computes in λ _. in_refl;
+      int_cast_neg_succ' = unfold Int.cast_def Int.computes in λ _. in_refl;
+    }
 
-        N : (k : ℕ) → ℤ↑ {R = R} (- -⟨ k +1⟩) ≡ - ℤ↑ -⟨ k +1⟩
-        N k = rw (neg-neg_succ k, cast-nat_cast (k + 1), cast-neg_succ k, neg-neg) refl
+pub from AddGroupWithOne use coded as AddGroupWithOne-coded
 
-    pub cast-sub_nat_nat : (m n : ℕ) → ℤ↑ {R = R} (sub_nat_nat m n) ≡ ℕ↑ m - ℕ↑ n
-    cast-sub_nat_nat m n = g (n - m) refl
-      where
-        g : (k : ℕ) → n - m ≡ k → ℤ↑ {R = R} (sub_nat_nat m n) ≡ ℕ↑ m - ℕ↑ n
-        g zero e =
-            rw (sub_nat_nat-eq-rec m n, e)
-              (cast-nat_cast (m - n) ∙ Nat.cast-sub (Nat.le_of_sub-eq-zero e))
-        g (suc k) e =
-            rw (sub_nat_nat-eq-rec m n, e)
-              (cast-neg_succ k
-                ∙ ap (λ t. - ℕ↑ t) (sym e)
-                ∙ ap (λ t. - t) (Nat.cast-sub (le_of_lt (Nat.lt_of_sub-eq-succ e)))
-                ∙ neg-sub (ℕ↑ n) (ℕ↑ m))
+mod _ {ℓ} {R : Type ℓ} ⦃i : AddGroupWithOne R⦄ where
+  instance abbrev pub AddGroupWithOne-to_add_monoid_with_one : AddMonoidWithOne R
+  AddGroupWithOne-to_add_monoid_with_one = i.to_add_monoid_with_one
 
-    pub cast-neg_of_nat : (n : ℕ) → ℤ↑ {R = R} (neg_of_nat n) ≡ - ℕ↑ n
-    cast-neg_of_nat n = rw (neg_of_nat-eq, cast-neg (of_nat n), cast-nat_cast n) refl
+  instance abbrev pub AddGroupWithOne-to_zsmul : ZSMul R
+  AddGroupWithOne-to_zsmul = i.to_zsmul
 
-    pub cast-add : (m n : ℤ) → ℤ↑ {R = R} (m + n) ≡ ℤ↑ m + ℤ↑ n
-    cast-add m n =
-        cases_on {motive = λ x. ℤ↑ (x + n) ≡ ℤ↑ x + ℤ↑ n} m
-          (λ m.
-            cases_on {motive = λ x. ℤ↑ (of_nat m + x) ≡ ℤ↑ (of_nat m) + ℤ↑ x} n
-              (λ _. simp (← nat_cast-add, cast-nat_cast, Nat.cast-add {R = R}))
-              λ _. rw (of_nat-add-neg_succ, cast-sub_nat_nat, cast-nat_cast, cast-neg_succ,
-                sub-eq-add-neg {G = R} _))
-          λ m.
-            cases_on {motive = λ x. ℤ↑ (-⟨ m +1⟩ + x) ≡ ℤ↑ -⟨ m +1⟩ + ℤ↑ x} n
-              (λ n.
-                rw (neg_succ-add-of_nat, cast-sub_nat_nat, cast-nat_cast, cast-neg_succ)
-                  (sub-eq_iff_eq-add.1 (
-                    rw (add_assoc _) (
-                      eq-neg-add_iff_add-eq.1
-                        (rw (← Nat.cast-add (m + 1) n, ← Nat.cast-add, Nat.add_comm (m + 1) n))))))
-              λ n. rw (neg_succ-add-neg_succ, cast-neg_succ (m + n + 1), cast-neg_succ m,
-                cast-neg_succ, ← neg-add_rev {G = R} _, ← Nat.cast-add, Nat.add_right_comm m n 1,
-                Nat.add_comm (m + 1) (n + 1))
+pub mod AddGroupWithOne where
+  pub zsmul-succ' {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃i : AddGroupWithOne R⦄ (n : ℕ) (a : R)
+      → ↑ℤ (suc n) • a ≡ ↑ℤ n • a + a
+  zsmul-succ' ⦃i⦄ = dec (enc i.zsmul_succ'')
 
-    pub cast-sub : (m n : ℤ) → ℤ↑ {R = R} (m - n) ≡ ℤ↑ m - ℤ↑ n
-    unfolding sub
-    cast-sub m n = simp (cast-neg, cast-add, sub-eq-add-neg)
+instance abbrev pub AddGroupWithOne-to_neg {ℓ} : {R : Type ℓ} ⦃i : AddGroupWithOne R⦄ → Neg R
+AddGroupWithOne-to_neg ⦃i⦄ = i.to_neg
 
-    pub cast-two : ℤ↑ (# 2) ≡ #⟨ R ⟩ 2
-    cast-two = cast-of_nat _
+pub mod AddGroupWithOne where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃i : AddGroupWithOne R⦄ where
+    pub neg-add_cancel : (a : R) → - a + a ≡ 𝟘
+    neg-add_cancel = dec (enc i.neg_add_cancel')
 
-    pub cast-three : ℤ↑ (# 3) ≡ #⟨ R ⟩ 3
-    cast-three = cast-of_nat _
+    pub zsmul-zero' : (a : R) → # 0 •ℤ a ≡ 𝟘
+    zsmul-zero' = dec (enc i.zsmul_zero'')
 
-    pub cast-four : ℤ↑ (# 4) ≡ #⟨ R ⟩ 4
-    cast-four = cast-of_nat _
+    pub zsmul-neg' : (n : ℕ) (a : R) → -⟨ n +1⟩ • a ≡ - (↑ℤ (suc n) • a)
+    zsmul-neg' = dec (enc i.zsmul_neg'')
 
-pub zsmul-one {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddGroupWithOne R⦄ (n : ℤ) → n • 𝟙 {α = R} ≡ ℤ↑ n
-zsmul-one n =
-    Int.rec {motive = λ k. k • 𝟙 ≡ ℤ↑ k}
-      (λ k. rw (nat_cast-zsmul 𝟙 k, nsmul-one k, Int.cast-nat_cast k) refl)
-      (λ k. rw (neg_succ-zsmul 𝟙 k, nsmul-one (k + 1), Int.cast-neg_succ k) refl) n
+instance abbrev pub AddGroupWithOne-to_sub {ℓ} : {R : Type ℓ} ⦃i : AddGroupWithOne R⦄ → Sub R
+AddGroupWithOne-to_sub ⦃i⦄ = i.to_sub
 
--- ── rulesets
-pub ruleset simps = (Int.cast-nat_cast, Int.cast-one, Nat.cast-pred, Nat.cast-sub,
-    Int.cast-neg_succ, Int.cast-sub_nat_nat, Int.cast-add, Int.cast-zero, Int.cast-neg,
-    Int.cast-sub, Int.cast-of_nat, zsmul-one, Int.cast-neg_of_nat, Int.cast-ite)
+pub mod AddGroupWithOne where
+  pub sub-eq-add-neg {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃i : AddGroupWithOne R⦄ (a b : R) → a - b ≡ a + - b
+  sub-eq-add-neg ⦃i⦄ = dec (enc i.sub_eq_add_neg')
+
+instance abbrev pub AddGroupWithOne-to_int_cast {ℓ} :
+    {R : Type ℓ} ⦃i : AddGroupWithOne R⦄ → IntCast R
+AddGroupWithOne-to_int_cast ⦃i⦄ = i.to_int_cast
+
+pub mod AddGroupWithOne where
+  instance abbrev pub to_add_group {ℓ} : {R : Type ℓ} ⦃i : AddGroupWithOne R⦄ → AddGroup R
+  to_add_group ⦃i⦄ = record {
+    to_sub_neg_monoid = record {
+      to_add_monoid = i.to_add_monoid;
+      to_neg = i.to_neg;
+      to_sub = i.to_sub;
+      to_zsmul = i.to_zsmul;
+      sub_eq_add_neg' = i.sub_eq_add_neg';
+      zsmul_zero'' = i.zsmul_zero'';
+      zsmul_succ'' = i.zsmul_succ'';
+      zsmul_neg'' = i.zsmul_neg'';
+    };
+    neg_add_cancel' = i.neg_add_cancel';
+  }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃i : AddGroupWithOne R⦄ where
+    pub int_cast-of_nat : (n : ℕ) → int_cast {α = R} (↑ℤ n) ≡ ℕ↑ n
+    int_cast-of_nat = dec (enc i.int_cast_of_nat')
+
+    pub int_cast-neg_succ : (n : ℕ) → int_cast {α = R} -⟨ n +1⟩ ≡ - ℕ↑ (n + 1)
+    int_cast-neg_succ = dec (enc i.int_cast_neg_succ')
+
+pub from AddGroupWithOne use to_add_group as AddGroupWithOne-to_add_group
+
+-- An `AddCommGroupWithOne` is an `AddGroupWithOne` satisfying `a + b ≡ b + a`.
+pub record AddCommGroupWithOne {ℓ} (R : Type ℓ) : Type ℓ where
+  pub to_add_comm_group : AddCommGroup R
+  pub open to_add_comm_group use *
+  pub to_int_cast : IntCast R
+  pub open to_int_cast use *
+  pub to_nat_cast : NatCast R
+  pub open to_nat_cast use *
+  pub to_one : One R
+  pub open to_one use *
+  pub nat_cast_zero' :
+      let instance i = to_add_comm_group in let instance j = to_nat_cast in nat_cast {α = R} 0 ≐ 𝟘
+  pub nat_cast_succ' :
+      let instance i = to_add_comm_group in
+      let instance j = to_nat_cast in
+      let instance k = to_one in (n : ℕ) → nat_cast {α = R} (n + 1) ≐ nat_cast n + 𝟙
+  pub int_cast_of_nat' :
+      let instance i = to_int_cast in
+      let instance j = to_nat_cast in (n : ℕ) → int_cast {α = R} (↑ℤ n) ≐ ℕ↑ n
+  pub int_cast_neg_succ' :
+      let instance i = to_add_comm_group in
+      let instance j = to_int_cast in
+      let instance k = to_nat_cast in (n : ℕ) → int_cast {α = R} -⟨ n +1⟩ ≐ - ℕ↑ (n + 1)
+
+pub mod AddCommGroupWithOne where
+  instance pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ → Coded (AddCommGroupWithOne R)
+  coded = hlevel (codes, AddCommGroup.coded, IntCast.coded, NatCast.coded, One.coded)
+
+  abbrev pub of_defaults {ℓ} :
+      {R : Type ℓ} ⦃zeroR : Zero R⦄ ⦃addR : Add R⦄
+      (add_assoc : (a b c : R) → a + b + c ≐ a + (b + c)) (zero_add : (a : R) → 𝟘 + a ≐ a)
+      (add_zero : (a : R) → a + 𝟘 ≐ a) ⦃negR : Neg R⦄ (neg_add_cancel : (a : R) → - a + a ≐ 𝟘)
+      (add_comm : (a b : R) → a + b ≐ b + a) ⦃oneR : One R⦄
+      → AddCommGroupWithOne R
+  of_defaults add_assoc zero_add add_zero neg_add_cancel add_comm ⦃oneR⦄ = record {
+    to_add_comm_group =
+        AddCommGroup.of_defaults add_assoc zero_add add_zero neg_add_cancel add_comm;
+    to_int_cast = record { int_cast = Int.cast_def ⦃ncR = record { nat_cast = Nat.unary_cast }⦄ };
+    to_nat_cast = record { nat_cast = Nat.unary_cast };
+    to_one = oneR;
+    nat_cast_zero' = unfold Nat.unary_cast in in_refl;
+    nat_cast_succ' = unfold Nat.unary_cast in λ _. in_refl;
+    int_cast_of_nat' = unfold Int.cast_def Int.computes in λ _. in_refl;
+    int_cast_neg_succ' = unfold Int.cast_def Int.computes in λ _. in_refl;
+  }
+
+pub from AddCommGroupWithOne use coded as AddCommGroupWithOne-coded
+
+mod _ {ℓ} {R : Type ℓ} ⦃i : AddCommGroupWithOne R⦄ where
+  instance abbrev pub AddCommGroupWithOne-to_int_cast : IntCast R
+  AddCommGroupWithOne-to_int_cast = i.to_int_cast
+
+  instance abbrev pub AddCommGroupWithOne-to_nat_cast : NatCast R
+  AddCommGroupWithOne-to_nat_cast = i.to_nat_cast
+
+  instance abbrev pub AddCommGroupWithOne-to_add_comm_group : AddCommGroup R
+  AddCommGroupWithOne-to_add_comm_group = i.to_add_comm_group
+
+  instance abbrev pub AddCommGroupWithOne-to_one : One R
+  AddCommGroupWithOne-to_one = i.to_one
+
+pub mod AddCommGroupWithOne where
+  mod _ {ℓ} {R : Type ℓ} ⦃i : AddCommGroupWithOne R⦄ where
+    instance abbrev pub to_add_comm_monoid_with_one : AddCommMonoidWithOne R
+    to_add_comm_monoid_with_one = record {
+      to_add_monoid_with_one = record {
+        to_nat_cast = i.to_nat_cast;
+        to_add_monoid = i.to_add_monoid;
+        to_one = i.to_one;
+        nat_cast_zero' = i.nat_cast_zero';
+        nat_cast_succ' = i.nat_cast_succ';
+      };
+      add_comm' = i.add_comm';
+    }
+
+    instance abbrev pub to_add_group_with_one : AddGroupWithOne R
+    to_add_group_with_one = record {
+      to_int_cast = i.to_int_cast;
+      to_add_monoid_with_one = (to_add_comm_monoid_with_one).to_add_monoid_with_one;
+      to_neg = i.to_neg;
+      to_sub = i.to_sub;
+      to_zsmul = i.to_zsmul;
+      sub_eq_add_neg' = i.sub_eq_add_neg';
+      zsmul_zero'' = i.zsmul_zero'';
+      zsmul_succ'' = i.zsmul_succ'';
+      zsmul_neg'' = i.zsmul_neg'';
+      neg_add_cancel' = i.neg_add_cancel';
+      int_cast_of_nat' = i.int_cast_of_nat';
+      int_cast_neg_succ' = i.int_cast_neg_succ';
+    }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃i : AddCommGroupWithOne R⦄ where
+    pub nat_cast-succ : (n : ℕ) → nat_cast {α = R} (n + 1) ≡ nat_cast n + 𝟙
+    nat_cast-succ = dec (enc i.nat_cast_succ')
+
+    pub int_cast-of_nat : (n : ℕ) → int_cast {α = R} (↑ℤ n) ≡ ℕ↑ n
+    int_cast-of_nat = dec (enc i.int_cast_of_nat')
+
+    pub int_cast-neg_succ : (n : ℕ) → int_cast {α = R} -⟨ n +1⟩ ≡ - ℕ↑ (n + 1)
+    int_cast-neg_succ = dec (enc i.int_cast_neg_succ')
+
+    pub nat_cast-zero : nat_cast {α = R} 0 ≡ 𝟘
+    nat_cast-zero = dec i.nat_cast_zero'
+
+pub from AddCommGroupWithOne use
+    to_add_comm_monoid_with_one as AddCommGroupWithOne-to_add_comm_monoid_with_one,
+    to_add_group_with_one as AddCommGroupWithOne-to_add_group_with_one

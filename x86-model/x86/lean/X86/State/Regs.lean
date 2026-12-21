@@ -2,254 +2,208 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Base.Address
-public import X86.State.Cet
-public import X86.State.Debug
-public import X86.State.Fred
-public import X86.State.Paging
-public import X86.State.X87
-public import X86.State.Tiles
-public import X86.State.Uintr
-public import X86.State.Segment
+public import X86.Base.Bits
 public import X86.Base.Size
-public import X86.State.Virt
-public import X86.Base.Table
 
-/-! The registers of one logical processor. -/
+/-! A segment is a window on memory with a type and a privilege level. A program names one by a
+selector, an index into a table of descriptors; loading a segment register copies the descriptor.
+SDM 3A 3.4, APM 2 4.5 to 4.8. -/
 
 @[expose] public section
 namespace X86
 
-inductive Gpr
-  | rax | rcx | rdx | rbx | rsp | rbp | rsi | rdi | r8 | r9 | r10 | r11 | r12 | r13 | r14 | r15
-  | r16 | r17 | r18 | r19 | r20 | r21 | r22 | r23 | r24 | r25 | r26 | r27 | r28 | r29 | r30 | r31
-  deriving DecidableEq, Hashable
+/-- The privilege level of the kernel. -/
+@[simp] abbrev ring0 : Bits 2 := 0#2
 
-def Gpr.ofBits (x : Bits 5) : Gpr :=
-  List.getD
-    [rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15,
-     r16, r17, r18, r19, r20, r21, r22, r23, r24, r25, r26, r27, r28, r29, r30, r31]
-    x.toNat rax
+/-- The privilege level of user code. -/
+@[simp] abbrev ring3 : Bits 2 := 3#2
 
-def Gpr.ofNumber (n : Nat) : Gpr := ofBits (Bits.ofNat 5 n)
+/-! ## Selectors -/
 
-def Gpr.number : Gpr → Nat
-  | .rax => 0
-  | .rcx => 1
-  | .rdx => 2
-  | .rbx => 3
-  | .rsp => 4
-  | .rbp => 5
-  | .rsi => 6
-  | .rdi => 7
-  | .r8 => 8
-  | .r9 => 9
-  | .r10 => 10
-  | .r11 => 11
-  | .r12 => 12
-  | .r13 => 13
-  | .r14 => 14
-  | .r15 => 15
-  | .r16 => 16
-  | .r17 => 17
-  | .r18 => 18
-  | .r19 => 19
-  | .r20 => 20
-  | .r21 => 21
-  | .r22 => 22
-  | .r23 => 23
-  | .r24 => 24
-  | .r25 => 25
-  | .r26 => 26
-  | .r27 => 27
-  | .r28 => 28
-  | .r29 => 29
-  | .r30 => 30
-  | .r31 => 31
+structure Selector where
+  index : Bits 13
+  /-- Indexes the local table rather than the global one. -/
+  isLocal : Bool
+  /-- The requested privilege level. -/
+  rpl : Bits 2
 
-/-- A vector register number. -/
-abbrev VReg := Bits 5
+def Selector.toBits (s : Selector) : Bits 16 := s.index ++ Bits.ofBool 1 s.isLocal ++ s.rpl
 
-/-- A mask register. -/
-structure KReg where
-  number : Bits 3
-  deriving DecidableEq, Hashable
+def Selector.ofBits (x : Bits 16) : Selector :=
+  { index := x.slice 3 13, isLocal := x.bit 2, rpl := x.slice 0 2 }
 
-/-- An MMX register: the low 64 bits of the x87 register with the same physical number. -/
-structure MReg where
-  number : Bits 3
+def Selector.null (rpl : Bits 2) : Selector := ⟨0#13, false, rpl⟩
 
-inductive Seg
-  | es | cs | ss | ds | fs | gs
+def Selector.isNull (s : Selector) : Bool := s.index == 0#13 && !s.isLocal
+
+/-- The selector `k` entries further on. -/
+def Selector.plus (s : Selector) (k : Bits 13) : Selector := { s with index := s.index + k }
+
+/-- Code at level `cpl` may use a descriptor of level `dpl` through `s`. -/
+def visibleAt (cpl : Bits 2) (s : Selector) (dpl : Bits 2) : Bool :=
+  Bits.ule s.rpl dpl && Bits.ule cpl dpl
+
+/-! ## Segments -/
+
+/-- `reserved` has both the 32-bit and the 64-bit flag set. -/
+inductive CodeSize | code16 | code32 | code64 | reserved
   deriving DecidableEq
 
-def Seg.all : List Seg := [es, cs, ss, ds, fs, gs]
+inductive SegmentKind
+  /-- Loaded from a null selector. -/
+  | unusable
+  /-- Conforming code runs at its caller's privilege level. -/
+  | codeSegment (size : CodeSize) (readable conforming : Bool)
+  /-- `big` selects 32-bit rather than 16-bit stack offsets. -/
+  | dataSegment (big writable expandsDown : Bool)
 
-def Seg.number (s : Seg) : Nat := all.idxOf s
+structure Segment where
+  selector : Selector
+  base : Bits 64
+  limit : Bits 32
+  kind : SegmentKind
+  /-- The privilege level of the descriptor. -/
+  dpl : Bits 2
+  /-- Bits 40 to 55 of the descriptor, less those that the fields above hold. All 16 if a host
+  loaded an unusable or system segment. A host can read them back. -/
+  spareBits : Bits 16
 
-/-- The registers that instructions change at every privilege level. SDM 1 3.2. -/
-structure UserRegs where
-  gpr : Table Gpr (Bits 64)
-  rip : Bits 64
-  flags : Flags
-  /-- The rest of RFLAGS, of which user code can change only some bits. -/
-  systemFlags : SystemFlags
-  /-- The six segments. 64-bit code uses just the bases of FS and GS, for thread-local storage. -/
-  (es cs ss ds fs gs : Segment)
-  vec : Table VReg (Bits 512)
-  mask : Table KReg (Bits 64)
-  x87 : X87
-  mxcsr : Mxcsr
-  tiles : Tiles
-  /-- Rights that user code can withdraw from groups of pages. -/
-  pkru : Bits 32
-  /-- The top of the shadow stack. -/
-  ssp : Bits 64
+namespace Segment
 
-/-- The kernel's registers. User code changes them only by changing level, switching tasks
-or taking an interrupt, except for the tracker in `cet` and the enable flag in `uintr`. -/
-structure SystemRegs where
-  /-- The local descriptor table and the task-state segment. -/
-  ldtr : SystemSegment
-  tr : Tss
-  /-- The global descriptor table and the interrupt descriptor table. -/
-  gdtr : TableRegister
-  idtr : TableRegister
-  /-- The privilege level: 0 is the kernel, 3 is user code. -/
-  cpl : Bits 2
-  cr0 : Cr0
-  /-- Where the most recent page fault struck. -/
-  cr2 : Bits 64
-  cr3 : Cr3
-  cr4 : Cr4
-  /-- Interrupts whose priority class is this or lower wait. -/
-  cr8 : Bits 4
-  xcr0 : Xcr0
-  /-- The kernel's own state components that XSAVES may save. -/
-  xss : Bits 64
-  /-- State components whose use faults, and those behind the last such fault. SDM 1 13.14. -/
-  (xfd xfdErr : Bits 64)
-  efer : Efer
-  debug : Debug
-  /-- The selectors that SYSCALL and SYSRET load. -/
-  star : Star
-  /-- The entry points of SYSCALL from 64-bit and from 32-bit code. -/
-  lstar : Bits 64
-  cstar : Bits 64
-  /-- The flags that SYSCALL clears. -/
-  fmask : Bits 64
-  /-- The base that SWAPGS exchanges with that of GS. -/
-  kernelGsBase : Bits 64
-  sysenter : Sysenter
-  /-- A number the kernel gives this processor, which user code can read. -/
-  tscAux : Bits 32
-  /-- What the time-stamp counter adds to the processor's clock. -/
-  tscAdjust : Bits 64
-  /-- The table of memory types that page entries index. -/
-  pat : Bits 64
-  /-- As `pkru`, for the kernel's pages. -/
-  pkrs : Bits 32
-  /-- The name of the running process in commands to devices; bit 31 says that it is valid. -/
-  pasid : Bits 64
-  /-- The address of the bitmap that grants MSRs to user code; bit 0 enables it. -/
-  userMsrCtl : Bits 64
-  cet : Cet
-  fred : Fred
-  uintr : Uintr
-  virt : Virt
+/-- The bit A of `spareBits`. AVL, L and G follow. -/
+def accessedBit : Bits 16 := 0x0001#16
 
-/-- The instruction that holds back interrupts until the next one completes. SDM 2 STI and MOV. -/
-inductive InterruptShadow
-  | none | sti | movSs
-  deriving DecidableEq
+def availableBit : Bits 16 := 0x1000#16
+def longBit : Bits 16 := 0x2000#16
+def granularBit : Bits 16 := 0x8000#16
 
-/-- A copy of the registers that XSAVE manages. Of `gpr`, only R16 to R31 count. SDM 1 13.5,
-APX 3.1.4.3.3. -/
-structure XsaveState where
-  gpr : Table Gpr (Bits 64)
-  vec : Table VReg (Bits 512)
-  mask : Table KReg (Bits 64)
-  x87 : X87
-  mxcsr : Mxcsr
-  tiles : Tiles
-  pkru : Bits 32
-  pasid : Bits 64
-  cet : Cet
-  uintr : Uintr
+def null (rpl : Bits 2) : Segment :=
+  { selector := .null rpl, base := 0#64, limit := 0#32, kind := .unusable, dpl := rpl
+    spareBits := 0#16 }
 
-/-- What the processor remembers of the last XRSTOR or XRSTORS. SDM 1 13.6. -/
-structure XrstorInfo where
-  /-- Who ran it. -/
-  cpl : Bits 2
-  inGuest : Bool
-  address : Bits 64
-  /-- The layout word of the area, and the components that a save to it may skip. The upper half of
-  `components` lists them for code outside 64-bit mode, which saves fewer registers. -/
-  (xcompBv components : Bits 64)
-  result : XsaveState
+/-- Starts at address 0 and has the largest limit. -/
+def flat (kind : SegmentKind) (s : Selector) (dpl : Bits 2) : Segment :=
+  { selector := s, base := 0#64, limit := Bits.allOnes 32, kind := kind, dpl := dpl
+    spareBits := accessedBit ||| granularBit }
 
-/-- The classes of interrupt that decide what a fault during a delivery turns into. -/
-inductive ExceptionClass
-  | benign | contributory | pageFault | doubleFault
-  deriving DecidableEq
+def flatCode64 (s : Selector) (dpl : Bits 2) : Segment :=
+  flat (.codeSegment .code64 (readable := true) (conforming := false)) s dpl
 
-/-- What the processor remembers outside the registers that instructions name. -/
-structure HiddenRegs where
-  interruptShadow : InterruptShadow
-  /-- NMIs wait until the handler of the last one returns. -/
-  nmiBlocked : Bool
-  /-- A debug trap is owed for a breakpoint. -/
-  breakpointDue : PendingBreakpoint
-  /-- A debug trap is owed for a bus lock. -/
-  busLockDue : Bool
-  /-- The class of the interrupt being delivered, until its delivery ends. -/
-  delivering : Option ExceptionClass
-  xrstorInfo : Option XrstorInfo
-  /-- The line of memory that MONITOR watches, or nothing. -/
-  monitored : Loc
+def flatCode32 (s : Selector) (dpl : Bits 2) : Segment :=
+  flat (.codeSegment .code32 (readable := true) (conforming := false)) s dpl
 
-def HiddenRegs.initial : HiddenRegs :=
-  { interruptShadow := .none, nmiBlocked := false, breakpointDue := .no, busLockDue := false
-    delivering := none, xrstorInfo := none, monitored := [] }
+def flatData (s : Selector) (dpl : Bits 2) : Segment :=
+  flat (.dataSegment (big := true) (writable := true) (expandsDown := false)) s dpl
 
-/-- The state an instruction computes on. A fault restores it. -/
-structure Regs extends user : UserRegs, system : SystemRegs, hidden : HiddenRegs
+/-- 64 KB of writable data, as after a reset. -/
+def initial (s : Selector) (base : Bits 64) : Segment :=
+  { selector := s, base := base, limit := 0xFFFF#32
+    kind := .dataSegment (big := false) (writable := true) (expandsDown := false)
+    dpl := ring0, spareBits := accessedBit }
 
-def Regs.rflags (r : Regs) : Bits 64 := r.flags.toBits ||| r.systemFlags.toBits
+/-- Every segment in virtual-8086 mode. -/
+def v86 (s : Selector) : Segment :=
+  { initial s (Bits.zext 64 (s.toBits ++ 0#4)) with dpl := ring3 }
 
-/-- The time-stamp counter when the clock shows `time`. SDM 3B 20.17.3. -/
-def Regs.timeStamp (r : Regs) (time : Nat) : Bits 64 := Bits.ofNat 64 time + r.tscAdjust
+def isCode (s : Segment) : Bool :=
+  match s.kind with
+  | .codeSegment _ _ _ => true
+  | _ => false
 
-/-- What a deadline is compared with: the counter, which may wrap, until the clock outgrows 64
-bits. From then on every deadline is past, so none is missed forever. -/
-def Regs.timerTime (r : Regs) (time : Nat) : Nat :=
-  if time <ᵇ 2 ^ 64 then (r.timeStamp time).toNat else time
+/-- In the 8086 modes CS may hold a data segment, whose width then gives the size. -/
+def codeSize (s : Segment) : CodeSize :=
+  match s.kind with
+  | .codeSegment size _ _ => size
+  | .dataSegment big _ _ => if big then .code32 else .code16
+  | .unusable => .code16
 
-def Regs.pasidValid (r : Regs) : Bool := r.pasid.bit 31
+def conforming (s : Segment) : Bool :=
+  match s.kind with
+  | .codeSegment _ _ conforming => conforming
+  | _ => false
 
-def Regs.userMsrsEnabled (r : Regs) : Bool := r.userMsrCtl.bit 0
+def readable (s : Segment) : Bool :=
+  match s.kind with
+  | .unusable => false
+  | .codeSegment _ readable _ => readable
+  | .dataSegment _ _ _ => true
 
-def Regs.segment (r : Regs) : Seg → Segment
-  | .es => r.es
-  | .cs => r.cs
-  | .ss => r.ss
-  | .ds => r.ds
-  | .fs => r.fs
-  | .gs => r.gs
+def writable (s : Segment) : Bool :=
+  match s.kind with
+  | .dataSegment _ writable _ => writable
+  | _ => false
 
-def Regs.setSegment (r : Regs) : Seg → Segment → Regs
-  | .es, x => { r with es := x }
-  | .cs, x => { r with cs := x }
-  | .ss, x => { r with ss := x }
-  | .ds, x => { r with ds := x }
-  | .fs, x => { r with fs := x }
-  | .gs, x => { r with gs := x }
+def big (s : Segment) : Bool :=
+  match s.kind with
+  | .dataSegment big _ _ => big
+  | .codeSegment size _ _ => size == .code32 || size == .reserved
+  | .unusable => false
 
-def Regs.xsaveState (r : Regs) : XsaveState :=
-  ⟨r.gpr, r.vec, r.mask, r.x87, r.mxcsr, r.tiles, r.pkru, r.pasid, r.cet, r.uintr⟩
+end Segment
 
-def Regs.withXsaveState (r : Regs) (m : XsaveState) : Regs :=
-  { r with gpr := m.gpr, vec := m.vec, mask := m.mask, x87 := m.x87, mxcsr := m.mxcsr
-           tiles := m.tiles, pkru := m.pkru, pasid := m.pasid, cet := m.cet, uintr := m.uintr }
+def Segment.usableAt (d : Segment) (cpl : Bits 2) : Bool :=
+  d.conforming || visibleAt cpl d.selector d.dpl
+
+/-- Whether the segment can run at level `cpl`. -/
+def Segment.runsAt (d : Segment) (cpl : Bits 2) : Bool :=
+  if d.conforming then Bits.ule d.dpl cpl else d.dpl == cpl
+
+/-- The offsets from `first` to `last` are inside the segment. -/
+def Segment.contains (s : Segment) (first last : Nat) : Bool :=
+  match s.kind with
+  | .dataSegment big _ true => s.limit.toNat <ᵇ first && last <ᵇ (if big then 2 ^ 32 else 2 ^ 16)
+  | _ => last ≤ᵇ s.limit.toNat
+
+/-! ## System tables and entry points -/
+
+/-- A table in memory that the processor reads for itself; `limit` is its last offset. -/
+structure SystemTable where
+  base : Bits 64
+  limit : Bits 32
+
+/-- A system table whose base and limit software loads directly. SDM 3A 2.4, APM 2 4.6. -/
+structure TableRegister where
+  base : Bits 64
+  limit : Bits 16
+
+def TableRegister.table (t : TableRegister) : SystemTable := ⟨t.base, Bits.zext 32 t.limit⟩
+
+/-- A system table that was itself named by a selector. -/
+structure SystemSegment where
+  selector : Selector
+  table : SystemTable
+  /-- Bits 40 to 55 of the descriptor as loaded, before LTR marks it busy. A host can read them. -/
+  accessRights : Bits 16
+
+def SystemSegment.present (s : SystemSegment) : Bool := s.accessRights.bit 7
+
+/-- A host may have left a code or read-only data segment here. -/
+def SystemSegment.readOnly (s : SystemSegment) : Bool :=
+  s.accessRights.bit 4 && (s.accessRights.bit 3 || !s.accessRights.bit 1)
+
+/-- Loaded from a null selector. -/
+def SystemSegment.empty (s : Selector) : SystemSegment := ⟨s, ⟨0#64, 0#32⟩, 0#16⟩
+
+/-- A task-state segment. Outside long mode its slots have this size. -/
+structure Tss extends SystemSegment where
+  size : Size16To32
+
+/-- The selectors SYSCALL and SYSRET start from, and the entry point outside long mode. -/
+structure Star where
+  (user kernel : Selector)
+  legacyEntry : Bits 32
+
+def Star.toBits (s : Star) : Bits 64 := s.user.toBits ++ s.kernel.toBits ++ s.legacyEntry
+
+def Star.ofBits (x : Bits 64) : Star :=
+  { user := .ofBits (x.slice 48 16), kernel := .ofBits (x.slice 32 16)
+    legacyEntry := x.slice 0 32 }
+
+/-- Where SYSENTER enters the kernel. -/
+structure Sysenter where
+  cs : Selector
+  (rsp rip : Bits 64)
+  /-- Unused bits above the selector. -/
+  spare : Bits 16
 
 end X86

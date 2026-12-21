@@ -1,42 +1,87 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
+//! A tuple's `.N` means the same in a clause as in code.
 
-from Rattle.tuples.contracts use by_pointer-Generics, rotate-Generics
-use Rattle.tuples.crate.needs
-from std.Path use refl
+#![total]
 
-pub last {𝓁} : needs.last-needs {𝓁}
-last = record { returns = λ _. refl }
-
-pub inner {𝓁} : needs.inner-needs {𝓁}
-inner = record { returns = λ _. refl }
-
-pub rotate {𝓁} : (generics : rotate-Generics {𝓁}) → needs.rotate-needs {𝓁} generics
-rotate _ = record { returns = λ _. refl }
-
-pub set_middle {𝓁} : needs.set_middle-needs {𝓁}
-set_middle = record { returns = λ known. known.end-t }
-
-pub write_through {𝓁} : needs.write_through-needs {𝓁}
-write_through = record { returns = λ known. known.end-t.1.0 }
-
-pub height {𝓁} : needs.height-needs {𝓁}
-height = record { returns = λ _. refl }
-
-pub twelfth {𝓁} : needs.twelfth-needs {𝓁}
-twelfth = record { returns = λ _. refl }
-
-pub by_closure {𝓁} : needs.by_closure-needs {𝓁}
-by_closure = record { returns = λ known. known.second.ensures.value.lower }
-
-pub by_closure-closure-1-Fn-call {𝓁} : needs.by_closure-closure-1-Fn-call-needs {𝓁}
-by_closure-closure-1-Fn-call = record { returns = λ _. record { lower = refl } }
-
-pub by_pointer {𝓁} : (generics : by_pointer-Generics {𝓁}) → needs.by_pointer-needs {𝓁} generics
-by_pointer _ = record {
-  pick-requires = λ known. known.requires.can_call _;
-  returns = λ known. known.requires.picks _ _ known.pick.ensures.value;
+pub fn last(t: (u8, (u8, u8), u8)) -> u8
+    ensures { result ≡ t.2 }
+{
+    t.2
 }
+
+pub fn inner(t: (u8, (u8, u8), u8)) -> u8
+    ensures { result ≡ t.1.1 }
+{
+    t.1.1
+}
+
+pub fn rotate<T>(t: (T, T, T, T)) -> (T, T, T, T)
+    ensures { result ≡ (t.1, t.2, t.3, t.0) }
+{
+    let (a, b, c, d) = t;
+    (b, c, d, a)
+}
+
+pub fn set_middle(t: &mut (u8, u8, u8))
+    ensures { t.new ≡ (t.old.0, 7, t.old.2) }
+{
+    t.1 = 7;
+}
+
+pub fn write_through(t: (u8, &mut u8, bool))
+    ensures { t.1.new ≡ t.0 }
+{
+    *t.1 = t.0;
+}
+
+pub struct Point {
+    pub at: (u8, u8, u8),
+}
+
+pub fn height(point: &Point) -> u8
+    ensures { result ≡ point.now.at.2 }
+{
+    point.at.2
+}
+
+pub fn twelfth(t: (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8)) -> u8
+    ensures { result ≡ t.11 }
+{
+    t.11
+}
+
+pub fn by_closure(n: u8) -> u8
+    ensures { result ≡ n }
+{
+    let second = |_a: u8, b: u8, _c: u8| -> u8 ensures { result ≡ b } { b };
+    second(0, n, 1)
+}
+
+#[partial]
+pub fn by_pointer(pick: fn(u8, u8, u8) -> u8, n: u8) -> u8
+    requires can_call { (given : ℕ × ℕ × ℕ) → pick-fn.pre pick given }
+    requires picks { (given : ℕ × ℕ × ℕ) (it : ℕ) → pick-fn.post pick given it → it ≡ given.1 }
+    ensures { result ≡ n }
+{
+    pick(0, n, 1)
+}
+
+/// A tuple that is too long to be flat still has proofs.
+pub fn clear_thirteenth(t: &mut (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8)) {
+    t.12 = 0;
+}
+
+#[derive(Drop)]
+pub struct Token {}
+
+pub trait Holds {
+    type Held: Drop;
+}
+
+impl Holds for Token {
+    type Held = (Token, u8, u8);
+}
+
+fn drop_twelve<T: Drop>(_all: (T, T, T, T, T, T, T, T, T, T, T, u8)) {}

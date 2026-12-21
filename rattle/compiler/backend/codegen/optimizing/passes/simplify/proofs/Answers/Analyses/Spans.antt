@@ -2,16 +2,12 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Spans {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌<◌
-from Rattle.mid_flow.specs.Flow use len_at
+mod Blocks {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.simplify.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Lemmas.Branching.Chaining use pred_near
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
 
-pub analyses-spans-last_before-in_bounds-g-rank :
-    goal.analyses-spans-last_before-in_bounds-g-rank-goal
-analyses-spans-last_before-in_bounds-g-rank known =
-    let g = known.args.g.now in
-    let b = known.args.b.id in
-    let k : known.loop-k.k < len_at g b = rw (← known.npreds.ensures.value) known.loop-k-test.is in
-    rw known.pred.ensures.value (pred_near g b known.loop-k.k known.requires.0 known.requires.1 k)
+pub blocks-way_to-returns : goal.blocks-way_to-returns-goal
+blocks-way_to-returns known =
+    first_of
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))

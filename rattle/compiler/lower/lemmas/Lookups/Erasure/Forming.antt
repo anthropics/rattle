@@ -1,198 +1,192 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `form_of` and `built_in` need of an entry's parts.
+-- What the head of an entry with a term says of its children.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.lower.specs.Internal.Erasures.Erasable use
-    AddsArguments, CanForm, GetsTerm, HasArity, IsOn, IsSound, OnlyMakes, ReadsAll, is_compound,
-    terms_in
-from Rattle.lower.specs.Internal.Erasures.Erasing use Gathers, contents
-from Rattle.lower.specs.Internal.Ready use HasVisited, lang_by
-from Rattle.lower.specs.Lemmas.Counting use IsMarked, all_add_terms, one_adds_term
-from Rattle.lower.specs.Lemmas.Erasing.Entries use first_child
-from Rattle.lower.specs.Lemmas.Lookups.Erasure.Forms use
-    IsUnsettled, array_form, built_in_form, dyn_table_form, has_least, maybe_uninit_form,
-    number_form, part_form
-from Rattle.lower.specs.Terms use library_arguments
-from Rattle.lower.types use context-Context as Context, erasure-Erasure as Erasure
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.lower.specs.Internal.Erasures.Erasable use GetsTerm, IsOn, shown, shown_by
+from Rattle.lower.specs.Internal.Ready use lang_by, world_by
+from Rattle.lower.specs.Lemmas.Lookups.Erasure.Shown use gets_term, has_term, shown_is
+from Rattle.lower.types use
+    context-Context as Context, erasure-Erased as Erased, erasure-Erasure as Erasure
 from Rattle.types.specs.Arity use least_children
-from Rattle.types.specs.Checks.Settled use is_function
+from Rattle.types.specs.Checks.Kinds use HasArguments, family_at, impl_shows
+from Rattle.types.specs.Checks.Settled use HasForm, IsSettled, is_apply, is_function
 from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Lemmas.Closure.Closed use All-found
+from Rattle.types.specs.Lemmas.Options use IsSomeAnd-more
 from Rattle.types.specs.Table use Has, node_at
-from Rattle.types.types use
-    head-Access as Access, head-Head as Head, lang-LangItem as LangItem, table-Ty as Ty
-from RattleLemmas.Options use IsSomeAnd
-from RattleLemmas.Proofs.Quantifiers use
-    All-append, All-cons, All-head, All-nil, All-tail, All_weaken
-from RattleLemmas.Quantifiers use All
+from Rattle.types.types use head-Head as Head, lang-LangItem as LangItem, table-Ty as Ty
+from RattleLanguage.Options use all
+from RattleLemmas.Options use IfSome, IsSomeAnd
+from RattleLemmas.Proofs.Quantifiers use All_weaken, Any-cons, Any-head
+from RattleLemmas.Quantifiers use All, Any
 from RattleLemmas.Tests use IsTrue
+from RattleLists.Cases use test_of
 from native.Bool use eqb
-from native.List use drop, get_elem?, length, length-drop
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from native.List use get_elem?, length
+from std.Bool use Bool, false
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none as None, some as Some
+from std.Path use subst, ◌≡◌
 
--- The heads that `form_of` names.
-abbrev pub has_form : Head → Bool
-has_form (Head.BuiltIn _) = true
-has_form (Head.Named _) = true
-has_form (Head.Impl _) = true
-has_form Head.Never = true
-has_form Head.Tuple = true
-has_form Head.DynTable = true
-has_form (Head.Part _) = true
-has_form (Head.Number _) = true
-has_form Head.MaybeUninit = true
-has_form Head.Array = true
-has_form (Head.Uncomputed _ _ _ _) = true
-has_form _ = false
+one_fails : {A : Type 0} (test : A → Bool) (list : List A)
+    → all test list ≡ false
+    → Any (λ it. test it ≡ false) list
+one_fails _ [] never = absurd (cc only never)
+one_fails test (first ∷ rest) fails = elim (test_of (test first)) [
+  | inl passes ↦
+      Any-cons (λ it. test it ≡ false) first rest (one_fails test rest (rw passes at fails))
+  | inr other ↦ Any-head (λ it. test it ≡ false) first rest other
+]
 
-function_has_result : (head : Head) → IsTrue (is_function head) → 1 ≤ least_children head
-function_has_result (Head.Function _ _) _ = omega
-function_has_result _ never = absurd (cc only never)
+-- What no witness has.
+abbrev pub ShowsNothing : Head → Type 0
+ShowsNothing (Head.Parameter _) = ⊥
+ShowsNothing (Head.Impl _) = ⊥
+ShowsNothing (Head.BuiltIn _) = ⊥
+ShowsNothing (Head.Part _) = ⊥
+ShowsNothing (Head.Apply _) = ⊥
+ShowsNothing _ = Unit
 
-mod _ (cx : Context) (table : Table) (it : Erasure) (on : IsOn cx table it) where
-  unmarked : (ty : Ty) → GetsTerm cx table it ty → IsMarked it ty → ⊥
-  unmarked ty gets marked = cc only (gets, on.markers ty marked)
+-- What elaboration leaves in no table.
+abbrev pub IsUnsettled : Head → Type 0
+IsUnsettled (Head.Closure _) = Unit
+IsUnsettled (Head.ImplName _) = Unit
+IsUnsettled (Head.AsyncBlock _) = Unit
+IsUnsettled (Head.Unknown _) = Unit
+IsUnsettled Head.Error = Unit
+IsUnsettled _ = ⊥
 
-  each_adds :
-      (types : List Ty) → All (GetsTerm cx table it) types → terms_in it types ≡ length types
-  each_adds types each =
-      all_add_terms it types
-        (All_weaken (GetsTerm cx table it) (λ ty. IsMarked it ty → ⊥) unmarked types each)
+mod _ (cx : Context) (table : Table) (it : Erasure) (ty : Ty) where
+  pub shows_nothing : (head : Head)
+      → (node_at table ty).head ≡ head
+      → ShowsNothing head
+      → shown_by cx table it ty ≡ None
+  unfolding shown
+  shows_nothing (Head.Parameter _) _ never = absurd never
+  shows_nothing (Head.Impl _) _ never = absurd never
+  shows_nothing (Head.BuiltIn _) _ never = absurd never
+  shows_nothing (Head.Part _) _ never = absurd never
+  shows_nothing (Head.Apply _) _ never = absurd never
+  shows_nothing _ is _ = rw is
 
-  mod _ (head : Head) (parts : List Ty) (can : CanForm cx table it head parts) where
-    abbrev pub Counts : ℕ → Type 0
-    Counts count = (length parts ≡ count) × (terms_in it parts ≡ count)
+  pub plain_gets_term :
+      (head : Head) → (node_at table ty).head ≡ head → ShowsNothing head → GetsTerm cx table it ty
+  plain_gets_term head is plain = rw (shows_nothing head is plain)
 
-    counts : (count : ℕ)
-        → (length (node_at table can.ty).children ≡ count)
-          × All (GetsTerm cx table it) (node_at table can.ty).children
-        → Counts count
-    counts count (as_many, each) =
-        let same : length parts ≡ count = rw (← can.its_parts) as_many in
-        (same, each_adds parts (rw (← can.its_parts) each) ∙ same)
+  pub parameter_shown : (index : ℕ) (row : Erased × Option ℕ)
+      → (node_at table ty).head ≡ Head.Parameter index
+      → get_elem? it.parameters index ≡ Some row
+      → shown_by cx table it ty ≡ row.1
+  unfolding shown
+  parameter_shown _ _ is found = rw (is, found)
 
-    pub number_counts : (number : ℕ) → head ≡ Head.Number number → Counts 0
-    number_counts number is =
-        let none =
-          number_form cx table it on can.ty can.has can.gets_term number (can.its_head ∙ is) in
-        counts 0 (none, λ index other inside. absurd (omega only (none, inside)))
+  pub impl_shown : (id : ℕ)
+      → (node_at table ty).head ≡ Head.Impl id
+      → shown_by cx table it ty ≡ impl_shows (world_by cx) id
+  unfolding shown
+  impl_shown _ is = rw is
 
-    pub part_counts : (index : ℕ) → head ≡ Head.Part index → Counts 1
-    part_counts index is =
-        counts 1 (part_form cx table it on can.ty can.has can.gets_term index (can.its_head ∙ is))
+  pub built_in_shown :
+      (id : ℕ) → (node_at table ty).head ≡ Head.BuiltIn id → shown_by cx table it ty ≡ Some id
+  unfolding shown
+  built_in_shown _ is = rw is
 
-    pub maybe_uninit_counts : head ≡ Head.MaybeUninit → Counts 1
-    maybe_uninit_counts is =
-        counts 1 (maybe_uninit_form cx table it on can.ty can.has can.gets_term (can.its_head ∙ is))
+mod _ (cx : Context) (table : Table) (it : Erasure) (on : IsOn cx table it) (ty : Ty)
+    (has : Has table ty) where
+  abbrev parts : List Ty
+  parts = (node_at table ty).children
 
-    pub array_counts : head ≡ Head.Array → Counts 2
-    array_counts is =
-        counts 2 (array_form cx table it on can.ty can.has can.gets_term (can.its_head ∙ is))
+  pub arguments_at : (head : Head)
+      → (node_at table ty).head ≡ head
+      → HasArguments (world_by cx) table on.generics head (node_at table ty).lifetimes parts
+  arguments_at head is =
+      subst
+        (λ its. HasArguments (world_by cx) table on.generics its (node_at table ty).lifetimes parts)
+        is (on.can.scope.entries ty has).arguments
 
-    pub dyn_table_counts : head ≡ Head.DynTable → 0 < terms_in it parts
-    dyn_table_counts is =
-        let (index, ty, inside, same, gets) =
-          dyn_table_form cx table it on can.ty can.has can.gets_term (can.its_head ∙ is) in
-        rw (← can.its_parts) (one_adds_term it _ (index, ty, inside, same, unmarked ty gets))
+  pub has_least :
+      (head : Head) → (node_at table ty).head ≡ head → least_children head ≤ length parts
+  has_least head is =
+      subst (λ its. least_children its ≤ length parts) is (on.can.scope.entries ty has).children
 
-    pub pointer_has_result : (trait drop : ℕ) (first : Ty)
-        → head ≡ Head.BuiltIn trait
-        → lang_by cx LangItem.Drop ≡ Some drop
-        → eqb drop trait ≡ false
-        → get_elem? parts 0 ≡ Some first
-        → 1 ≤ length (node_at table first).children
-    pointer_has_result trait drop first is found differs at =
-        let asked =
-          rw found at
-            (built_in_form cx table it on can.ty can.has can.gets_term trait (can.its_head ∙ is)) in
-        let form : IsTrue (is_function (node_at table first).head) =
-          subst (λ self. IsSomeAnd self λ self. IsTrue (is_function (node_at table self).head))
-            (ap (λ all. get_elem? all 0) can.its_parts ∙ at) (asked differs) in
-        let least =
-          has_least cx table it on first (All-found (Has table) parts 0 first can.inside at) _
-            refl in
-        omega only (least, function_has_result _ form)
+  pub parameter_is_inside :
+      (index : ℕ) → (node_at table ty).head ≡ Head.Parameter index → index < length it.parameters
+  parameter_is_inside index is = omega only (arguments_at _ is, on.matches.count)
 
-pub library_is_visited : (table : Table) (it : Erasure) (parts : List Ty)
-    → All (HasVisited it) parts
-    → ((first : Ty)
-        → get_elem? parts 0 ≡ Some first
-        → All (HasVisited it) (node_at table first).children)
-    → All (HasVisited it) (library_arguments table parts)
-library_is_visited table it [] _ _ = All-nil (HasVisited it)
-library_is_visited table it (first ∷ rest) visited contents = by (node_at table first).head refl
-  where
-    both : All (HasVisited it) ((node_at table first).children ++ rest)
-    both =
-        All-append (HasVisited it) _ rest (contents first refl)
-          (All-tail (HasVisited it) first rest visited)
+  pub apply_gets_term :
+      (index : ℕ) → (node_at table ty).head ≡ Head.Apply index → GetsTerm cx table it ty
+  unfolding IsSettled
+  apply_gets_term _ is =
+      gets_term cx table on.generics it on.matches ty ((on.can.settled ty has).0 (rw is))
 
-    by : (head : Head)
-        → (node_at table first).head ≡ head
-        → All (HasVisited it) (library_arguments table (first ∷ rest))
-    by (Head.Reference Access.Unique) is = rw is (contents first refl)
-    by (Head.Reference Access.Pinned) is = rw is (contents first refl)
-    by Head.Tuple is = rw is both
-    by Head.Array is = rw is both
-    by _ is = rw is (
-        All-cons (HasVisited it) first [] (All-head (HasVisited it) first rest visited)
-          (All-nil (HasVisited it)))
+  mod _ (gets : GetsTerm cx table it ty) where
+    pub form_at : (head : Head)
+        → (node_at table ty).head ≡ head
+        → HasForm (world_by cx) table on.generics (lang_by cx LangItem.Drop) head parts
+    unfolding IsSettled
+    form_at head is =
+        subst (λ its. HasForm (world_by cx) table on.generics (lang_by cx LangItem.Drop) its parts)
+          is ((on.can.settled ty has).1 (has_term cx table on.generics it on.matches ty gets))
 
-mod _ {old new : Erasure} {types : List Ty} (gathers : Gathers old new types) where
-  pub gathers_makes : OnlyMakes old new
-  gathers_makes = record {
-    setup = gathers.only.keeps.setup;
-    entries = gathers.only.entries;
-    terms = rw (gathers.only.keeps.known, gathers.only.keeps.setup.parameter_count) omega;
-  }
+    pub is_settled : (head : Head) → (node_at table ty).head ≡ head → ¬ (IsUnsettled head)
+    is_settled (Head.Closure _) is _ = form_at _ is
+    is_settled (Head.ImplName _) is _ = form_at _ is
+    is_settled (Head.AsyncBlock _) is _ = form_at _ is
+    is_settled (Head.Unknown _) is _ = form_at _ is
+    is_settled Head.Error is _ = form_at _ is
+    is_settled _ _ never = never
 
-  mod _ (count : length new.arguments ≡ length old.arguments + terms_in old types) where
-    pub added_count : length (drop (length old.arguments) new.arguments) ≡ terms_in old types
-    added_count = omega only (count, length-drop (length old.arguments) new.arguments)
+    pub number_form : (n : ℕ) → (node_at table ty).head ≡ Head.Number n → length parts ≡ 0
+    number_form _ is = form_at _ is
 
-    pub adds_counted : (form : Head)
-        → IsSound new
-        → HasArity form (terms_in old types)
-        → AddsArguments old new form
-    adds_counted form sound arity = record {
-      sound = sound;
-      makes = gathers_makes;
-      known = gathers.only.keeps.known;
-      longer = omega only count;
-      arity = subst (HasArity form) (sym added_count) arity;
-    }
+    pub maybe_uninit_form :
+        (node_at table ty).head ≡ Head.MaybeUninit
+        → (length parts ≡ 1) × All (GetsTerm cx table it) parts
+    maybe_uninit_form is =
+        let (count, each) = form_at _ is in
+        (count, All_weaken _ _ (gets_term cx table on.generics it on.matches) parts each)
 
-pub other_is_unsettled : (head : Head)
-    → IsTrue (is_compound head) × ((index : ℕ) → head ≡ Head.Apply index → ⊥)
-    → has_form head ≡ false
-    → IsUnsettled head
-other_is_unsettled (Head.Closure _) _ _ = tt
-other_is_unsettled (Head.ImplName _) _ _ = tt
-other_is_unsettled (Head.AsyncBlock _) _ _ = tt
-other_is_unsettled (Head.Unknown _) _ _ = tt
-other_is_unsettled Head.Error _ _ = tt
-other_is_unsettled (Head.Apply index) (_, other) _ = other index refl
-other_is_unsettled _ (compound, _) formless = cc only (compound, formless)
+    pub array_form :
+        (node_at table ty).head ≡ Head.Array → (length parts ≡ 2) × All (GetsTerm cx table it) parts
+    array_form is =
+        let (count, each) = form_at _ is in
+        (count, All_weaken _ _ (gets_term cx table on.generics it on.matches) parts each)
 
-mod _ (table : Table) (it : Erasure) (ty : Ty) where
-  pub first_contents : (trait : ℕ) (first : Ty)
-      → (node_at table ty).head ≡ Head.BuiltIn trait
-      → get_elem? (node_at table ty).children 0 ≡ Some first
-      → All (HasVisited it) (contents table ty)
-      → All (HasVisited it) (node_at table first).children
-  first_contents trait first is at visited = rw (← first_child table ty first at) (rw is at visited)
+    pub part_form : (index : ℕ)
+        → (node_at table ty).head ≡ Head.Part index
+        → (length parts ≡ 1) × All (GetsTerm cx table it) parts
+    part_form _ is =
+        let (count, each) = form_at _ is in
+        (count, λ k d inside. gets_term cx table on.generics it on.matches _ (each k d inside).0)
 
-  pub reads_all :
-      All (HasVisited it) (node_at table ty).children × All (HasVisited it) (contents table ty)
-      → ReadsAll table it ty
-  reads_all (parts, inner) = by (node_at table ty).head refl
-    where
-      by : (head : Head) → (node_at table ty).head ≡ head → ReadsAll table it ty
-      by (Head.Impl _) is = rw is parts
-      by (Head.BuiltIn _) is = rw is (All-append (HasVisited it) _ _ parts (rw is at inner))
-      by _ is = rw is (All-nil (HasVisited it))
+    pub part_is_no_family : (index : ℕ)
+        → (node_at table ty).head ≡ Head.Part index
+        → All
+            (λ whole.
+              IfSome
+                (shown_by cx table it whole)
+                λ trait. family_at (world_by cx) trait index ≡ None)
+            parts
+    part_is_no_family _ is k d inside =
+        rw (shown_is (world_by cx) table on.generics it on.matches _)
+          ((form_at _ is).1 k d inside).1
+
+    pub apply_form : (index : ℕ)
+        → (node_at table ty).head ≡ Head.Apply index
+        → IsSomeAnd (get_elem? parts 0) (GetsTerm cx table it)
+    apply_form _ is =
+        IsSomeAnd-more _ _ _ (gets_term cx table on.generics it on.matches) (form_at _ is)
+
+    pub dyn_table_form : (node_at table ty).head ≡ Head.DynTable → Any (GetsTerm cx table it) parts
+    dyn_table_form is =
+        let (k, part, inside, same, its) = one_fails _ parts (form_at _ is) in
+        (k, part, inside, same, gets_term cx table on.generics it on.matches part its)
+
+    pub built_in_form : (trait : ℕ)
+        → (node_at table ty).head ≡ Head.BuiltIn trait
+        → IfSome (lang_by cx LangItem.Drop) λ id.
+          eqb id trait ≡ false
+          → IsSomeAnd (get_elem? parts 0) λ self. IsTrue (is_function (node_at table self).head)
+    built_in_form _ is = form_at _ is

@@ -1,125 +1,130 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Clearing denominators, with a goal left over.
--- `field_simp (equal C) (reify atoms) found h k` proves `s ≡ t` from `k`, which states it of both sides times a common denominator, in normal form. `C` is a `CharZero R`; `equal_any` takes a `Nontrivial R`.
--- `h` proves that the factors of the denominators are not 𝟘, as for `field`. With `at_most F O` or `below F O`, for a `Field` and its order, the goal is `s ≤ t` or `s < t`,
--- and `h` proves that the factors are positive. `field_simp_at E p (reify atoms) found h` is the hypothesis `p` so stated.
-from Prim.Native.Nat use suc, zero
-from solver.Algebra use Field, Holds, semifield
-from solver.Facts use Found
-pub from solver.Facts use found
-from solver.Field use
-    CharZero, Defined, Fractions, Kind, Nontrivial, any_nonzero, cleared, integral, is-cleared,
-    nonzero, rational, setting
-from solver.Normal use Writes, both, value-written
-use solver.Numbers.Q
-from solver.Numbers.Q use Q, frac
-use solver.Numbers.Z
-from solver.Numbers.Z use neg_suc, pos
-use solver.OrderFieldLaws
-use solver.OrderLaws
-from solver.Ordered use Ordered, char_zero, nat_pos
-from solver.Ring use Read, run
-use solver.SemifieldLaws
-from std.Logic use ◌↔◌, ◌≢◌
-from std.Path use ap, subst₂, sym, ◌∙◌, ◌≡◌
+-- A search for the factors by which a polynomial is a combination of others: Buchberger's algorithm, with fuel. Nothing of it is proved: `Ideal` checks what it finds.
+from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ, ◌-◌
+from solver.Algebra use Numbers
+use solver.Poly
+from solver.Poly use Base, Exp, Mono, Poly, by_order, factor, nil, order_exp, term, then, unit
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 
--- A relation that good factors keep.
-pub record Relation {ℓ κ μ} (R : Type ℓ) : Type (ℓ ⊔ (κ + 1) ⊔ (μ + 1)) where
-  pub D : Fractions R
-  pub K : Kind {ℓ, κ} D.T.φ
-  pub P : R → R → Type μ
-  pub scales : (x y d : R) → K.Good d → P x y ↔ P (D.T.S.◌*◌ x d) (D.T.S.◌*◌ y d)
+-- k times the goal is the sum of the facts, each times its factor
+pub record Combination (C : Type 0) : Type 0 where
+  pub k : C
+  pub factors : List (Poly C)
 
-pub eq-scales {ℓ} : {R : Type ℓ} (F : Field R) (x y d : R)
-    → d ≢ F.ring.semiring.𝟘
-    → (x ≡ y) ↔ (F.ring.semiring.◌*◌ x d ≡ F.ring.semiring.◌*◌ y d)
-eq-scales F x y d h =
-    (ap λ w. F.ring.semiring.◌*◌ w d, SemifieldLaws.mul_right_cancel (semifield F) d h)
+-- k times what was begun with is p, plus the sum of the facts, each times its factor
+pub record Row (C : Type 0) : Type 0 where
+  pub k : C
+  pub p : Poly C
+  pub factors : List (Poly C)
 
-abbrev pub equal {ℓ} : {R : Type ℓ} → CharZero R → Relation {ℓ, ℓ, ℓ} R
-equal F = record { D = rational F; K = nonzero F; P = ◌≡◌; scales = eq-scales F.field }
+-- `pair c d` is (a, b) with a * c = b * d
+mod _ {C : Type 0} (K : Numbers C) (minus : Poly C → Poly C) (pair : C → C → C × C) where
+  abbrev pub key : Base C → Exp → Base C → Exp → Ordering
+  key a e b f = then (Poly.order_base K a b) (order_exp e f)
 
-abbrev pub equal_any {ℓ} : {R : Type ℓ} → Nontrivial R → Relation {ℓ, ℓ, ℓ} R
-equal_any F = record { D = integral F; K = any_nonzero F; P = ◌≡◌; scales = eq-scales F.field }
+  abbrev pub with_factor : Base C → Exp → ℕ → Option (Mono C) → Option (Mono C)
+  with_factor b e k none = none
+  with_factor b e k (some m) = some (factor b e k m)
 
-abbrev pub size : Q → Q
-size (frac a d) = frac (pos (Z.abs a)) d
+  -- m / n
+  abbrev pub divide : Mono C → Mono C → Option (Mono C)
+  divide unit unit = some unit
+  divide unit (factor b f l n) = none
+  divide (factor a e k m) unit = some (factor a e k m)
+  divide (factor a e k m) (factor b f l n) = elim (key a e b f) [
+    | Ordering.lt ↦ none
+    | Ordering.eq ↦
+        let rest = divide m n in by_order (compare k l) none rest (with_factor a e (k - suc l) rest)
+    | Ordering.gt ↦ with_factor a e k (divide m (factor b f l n))
+  ]
 
-mod _ {ℓ κ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, κ} F.ring) where
-  infixl 70 ◌*◌
-  infix 50 ◌≤◌ ◌<◌
-  open F.ring.semiring use 𝟘, ◌*◌
-  open O use ◌≤◌, ◌<◌, le_of_not_lt, lt_of_not_le, not_le_of_lt
-  from OrderFieldLaws F O use recip_pos
-  from OrderLaws O use le_of_lt, mul_le_mul_right, mul_lt_mul_right, mul_pos, ne_of_gt
+  -- what n lacks of m: the least common multiple over n
+  abbrev pub lacks : Mono C → (Mono C → Mono C) → Base C → Exp → ℕ → Mono C
+  lacks unit rest a e k = factor a e k (rest unit)
+  lacks (factor b f l n) rest a e k = elim (key a e b f) [
+    | Ordering.lt ↦ lacks n rest a e k
+    | Ordering.eq ↦ elim (compare k l) [
+      | Ordering.gt ↦ factor a e (k - suc l) (rest n)
+      | _ ↦ rest n
+    ]
+    | Ordering.gt ↦ factor a e k (rest (factor b f l n))
+  ]
 
-  pub cast_pos : (c : Q) → Holds (Q.is_pos c) → 𝟘 < Q.cast F c
-  cast_pos (frac (pos zero) d) t = absurd t
-  cast_pos (frac (pos (suc n)) d) t = mul_pos (nat_pos O n) (recip_pos (nat_pos O d))
-  cast_pos (frac (neg_suc n) d) t = absurd t
+  abbrev pub beyond : Mono C → Mono C → Mono C
+  beyond unit n = unit
+  beyond (factor a e k m) n = lacks n (beyond m) a e k
 
-  abbrev pub ordered : CharZero R
-  ordered = record { field = F; nat-ne-zero = char_zero O }
+  abbrev pub sums : List (Poly C) → List (Poly C) → List (Poly C)
+  sums [] t = t
+  sums (p ∷ s) [] = p ∷ s
+  sums (p ∷ s) (q ∷ t) = Poly.add K p q ∷ sums s t
 
-  abbrev pub positive : Kind {ℓ, κ} (setting ordered).φ
-  positive = record {
-    Good = 𝟘 <◌;
-    lead = size;
-    flip = Q.inv;
-    is_good = Q.is_pos;
-    ne-zero = λ x. ne_of_gt;
-    good-mul = λ x y. mul_pos;
-    good-recip = λ x. recip_pos;
-    good-cast = cast_pos;
-    good-one = O.zero_lt_one;
-    cast-flip = λ c t. Q.cast-inv F (char_zero O) c;
+  -- a * m * x − b * n * y, where y began with nothing
+  abbrev pub less : C → Mono C → Row C → C → Mono C → Row C → Row C
+  less a m x b n y = record {
+    k = K.mul a x.k;
+    p = Poly.add K (Poly.times K a m x.p) (minus (Poly.times K b n y.p));
+    factors =
+        sums (map (Poly.times K a m) x.factors) (map (λ q. minus (Poly.times K b n q)) y.factors);
   }
 
-  pub le-scales : (x y d : R) → 𝟘 < d → (x ≤ y) ↔ (x * d ≤ y * d)
-  le-scales x y d h = (λ k. mul_le_mul_right k (le_of_lt h),
-      λ k. le_of_not_lt x y λ n. not_le_of_lt _ _ (mul_lt_mul_right n h) k)
+  -- x with its first term c * m taken away by the first row that can
+  abbrev pub step : C → Mono C → Row C → List (Row C) → Option (Row C)
+  step c m x [] = none
+  step c m x (y ∷ rows) = elim y.p [
+    | nil ↦ step c m x rows
+    | term d n q ↦ elim (divide m n) [
+      | none ↦ step c m x rows
+      | some r ↦ let s = pair c d in some (less s.0 unit x s.1 r y)
+    ]
+  ]
 
-  pub lt-scales : (x y d : R) → 𝟘 < d → (x < y) ↔ (x * d < y * d)
-  lt-scales x y d h = (λ k. mul_lt_mul_right k h,
-      λ k. lt_of_not_le x y λ n. not_le_of_lt _ _ k (mul_le_mul_right n (le_of_lt h)))
+  abbrev pub reduce : ℕ → List (Row C) → Row C → Row C
+  reduce zero rows x = x
+  reduce (suc fuel) rows x = elim x.p [
+    | nil ↦ x
+    | term c m q ↦ elim (step c m x rows) [ none ↦ x | some y ↦ reduce fuel rows y ]
+  ]
 
-  abbrev pub at_most : Relation {ℓ, κ, κ} R
-  at_most = record { D = rational ordered; K = positive; P = ◌≤◌; scales = le-scales }
+  abbrev pub critical : Row C → Row C → Row C
+  critical x y = elim x.p [
+    | nil ↦ x
+    | term c m p ↦ elim y.p [
+      | nil ↦ y
+      | term d n q ↦ let s = pair c d in less s.0 (beyond n m) x s.1 (beyond m n) y
+    ]
+  ]
 
-  abbrev pub below : Relation {ℓ, κ, κ} R
-  below = record { D = rational ordered; K = positive; P = ◌<◌; scales = lt-scales }
+  abbrev pub answer : Row C → Combination C
+  answer x = record { k = x.k; factors = x.factors }
 
-mod _ {ℓ κ μ} {R : Type ℓ} (E : Relation {ℓ, κ, μ} R) {s t : R} where
-  abbrev pub Cleared : Read E.D.T s t → Type 0
-  Cleared q = Found (both ⦃T = E.D.T⦄ (cleared E.D E.K q.2 q.3).0 (cleared E.D E.K q.2 q.3).1)
+  -- The goal as far as it is reduced, the rows so far, and the rows to come. A new row is followed by its critical pairs.
+  abbrev pub complete : ℕ → Row C → List (Row C) → List (Row C) → Combination C
+  complete zero goal rows todo = answer goal
+  complete (suc fuel) goal rows [] = answer goal
+  complete (suc fuel) goal rows (x ∷ todo) =
+      let y = reduce 1000 rows x in
+      elim y.p [
+        | nil ↦ complete fuel goal rows todo
+        | term c m p ↦
+            let more = rows ++ [ y ] in
+            let g = reduce 1000 more goal in
+            elim g.p [
+              | nil ↦ answer g
+              | term d n q ↦ complete fuel g more (todo ++ map (critical y) rows)
+            ]
+      ]
 
-  pub cleared_iff :
-      (q : Read E.D.T s t) (c : Cleared q) ⦃h : Writes E.D.T c.value.0 (cleared E.D E.K q.2 q.3).0⦄
-      ⦃k : Writes E.D.T c.value.1 (cleared E.D E.K q.2 q.3).1⦄
-      → Defined E.D E.K q
-      → E.P s t ↔ E.P (run E.D.T q.0 q.1 c.value.0) (run E.D.T q.0 q.1 c.value.1)
-  cleared_iff q c ⦃h⦄ ⦃k⦄ defined =
-      let (d, g, e, f) = is-cleared E.D E.K q defined in
-      let e' = e ∙ value-written E.D.T q.0 q.1 c.value.0 (cleared E.D E.K q.2 q.3).0 h in
-      let f' = f ∙ value-written E.D.T q.0 q.1 c.value.1 (cleared E.D E.K q.2 q.3).1 k in
-      (λ p. subst₂ E.P e' f' ((E.scales s t d g).0 p),
-        λ p. (E.scales s t d g).1 (subst₂ E.P (sym e') (sym f') p))
+  -- (nothing is a fact plus −1 times that fact)
+  abbrev pub rows_of : List (Poly C) → List (Poly C) → List (Row C)
+  rows_of before [] = []
+  rows_of before (p ∷ s) =
+      record { k = K.one; p = p; factors = before ++ [ minus (Poly.constant K K.one) ] }
+      ∷ rows_of (nil ∷ before) s
 
-  pub field_simp :
-      (q : Read E.D.T s t) (c : Cleared q) ⦃h : Writes E.D.T c.value.0 (cleared E.D E.K q.2 q.3).0⦄
-      ⦃k : Writes E.D.T c.value.1 (cleared E.D E.K q.2 q.3).1⦄
-      → Defined E.D E.K q
-      → E.P (run E.D.T q.0 q.1 c.value.0) (run E.D.T q.0 q.1 c.value.1)
-      → E.P s t
-  field_simp q c ⦃h⦄ ⦃k⦄ defined = (cleared_iff q c ⦃h = h⦄ ⦃k = k⦄ defined).1
-
-  pub field_simp_at :
-      E.P s t
-      → (q : Read E.D.T s t) (c : Cleared q)
-        ⦃h : Writes E.D.T c.value.0 (cleared E.D E.K q.2 q.3).0⦄
-        ⦃k : Writes E.D.T c.value.1 (cleared E.D E.K q.2 q.3).1⦄
-      → Defined E.D E.K q
-      → E.P (run E.D.T q.0 q.1 c.value.0) (run E.D.T q.0 q.1 c.value.1)
-  field_simp_at p q c ⦃h⦄ ⦃k⦄ defined = (cleared_iff q c ⦃h = h⦄ ⦃k = k⦄ defined).0 p
+  abbrev pub search : Poly C → List (Poly C) → Combination C
+  search goal facts =
+      complete 200 (record { k = K.one; p = goal; factors = [] }) [] (rows_of [] facts)

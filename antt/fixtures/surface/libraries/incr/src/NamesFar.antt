@@ -1,8 +1,13 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module NamesFar: reads NamesMidway's table alone. What Names gains or loses beside the two rows that NamesMidway passes on is nothing to it.
-from incr.NamesMidway use ℕ, kept
+-- Module NamesMidway: passes rows of Names on, the second link of a chain (Base, Names, NamesMidway, NamesFar). It does not pass `tag`
+-- on. Each of the two lines behind the mark "(text to add)" does, the second under another spelling: see NamesPrintedFar.
+pub from incr.Names use ℕ, kept, Tag, idT, Loop
 
-abbrev far : ℕ
-far = kept
+-- (text to add) pub from incr.Names use tag
+--
+-- (text to add) pub from incr.Names use tag as t
+
+abbrev midway : ℕ
+midway = kept

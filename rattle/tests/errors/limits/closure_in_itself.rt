@@ -1,19 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a closure captures this, whose type contains that closure
+ --> closure_in_itself.rt:5:13
+  |
+5 |     let mut slot = None;
+  |             ^^^^
 
-fn directly() {
-    let mut slot = None;
-    slot = Some(move || {
-        let _held = slot;
-    });
-}
+error: a closure captures this, whose type contains that closure
+  --> closure_in_itself.rt:13:9
+   |
+13 |     let second = move || {
+   |         ^^^^^^
 
-fn through_another() {
-    let mut first = None;
-    let second = move || {
-        let _held = first;
-    };
-    first = Some(move || {
-        let _held = second;
-    });
-}
+found 2 errors

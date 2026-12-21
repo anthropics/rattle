@@ -1,10 +1,11 @@
--- expect: reject [UnboundName] claim
--- theory: J9.v3
--- twin: accept/theory/J9AVariableOfEachKind.core.antt; broken: the λ binds no name where it bound α, and the body still says α. (The α of the type is bound there alone)
+-- expect: reject [BoundaryMismatch] claim
+-- theory: J9.q, P4.e
+-- twin: accept/theory/J9CongruenceAtACubeApplied.core.antt; broken: on the right the two dimensions stand in the other order
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J9: a variable α : 𝔽 is a cofibration where the context gives it, and
--- nowhere else.
+-- docs/kernel/theory.md, J9: equals for equals. The dimensions are compared place by place, not as
+-- a set.
 
-claim : (A : Type 0) (f : A → (i : 𝕀) → (α : 𝔽) → A) → A → (i : 𝕀) → (α : 𝔽) → A
-claim = λ A f x (i : 𝕀) (_ : 𝔽). f x i α
+claim : (A : Type 0) (s : Ext (i j. A) []) (i j k : 𝕀) → [j = k] →
+  Path A (s @ i j) ((the (Ext (i j. A) []) s) @ k i)
+claim = λ A s (i j k : 𝕀). λ [j = k]. ⟨_⟩ s @ i j

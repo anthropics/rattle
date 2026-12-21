@@ -1,10 +1,15 @@
--- expect: reject [IllSorted] D
+-- expect: reject [Parse] Vec
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
--- (docs/kernel/cubical.md, "The judgmental layer").
--- A constructor's external field is a type (docs/kernel/signatures.md R1).
--- Here the line `𝕀 → A` stands in that place.
--- Accepted with `Ext (i. A) []` instead: accept/signatures/FieldIsALineTwin.core.antt.
-data D (A : Type 0) : Type 0 where
-  mk : (𝕀 → A) → D A
+-- Indices only, no non-uniform parameters (docs/kernel/signatures.md R3:
+-- uniform parameters are fixed across the whole signature, everything that varies is an
+-- index). `n` is declared a PARAMETER of Vec but `vnil` targets `Vec A zero`, varying it; the
+-- front end says to declare it after the colon as an index (fixtures/accept/indexed-families/
+-- Vec.core.antt is that declaration) rather than letting the kernel guess.
+
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+data Vec (A : Type 0) (n : ℕ) : Type 0 where
+  vnil : Vec A zero

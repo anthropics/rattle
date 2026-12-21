@@ -1,891 +1,818 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `pattern abbrev`: a marked definition heads a pattern, which is read as what its call computes to.
+//! A tuple pattern at a type that is not yet known says that the type is a product, where nothing else can decide it any more
+//! (spec §4.4, §4.5). And a projection of a variable in a metavariable's spine is a variable of its own (spec §5.3, §5.9).
 
-use super::axioms::{Room, over, run_over};
-use crate::session::{LibraryChecked, Status};
+use crate::elab::error::ElabErrorKind as EK;
+use crate::session::{CheckOptions, Checked, Status, check_file_with};
 
-const LOW: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ
+const PRELUDE: &str = "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-pub data T (A : Type 0) : ℕ → Type 0 where
-  nil : T A zero
-  cons : {n : ℕ} → A × Unit {0} → T A n → T A (suc n)
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)
 
-pattern abbrev pub None : {A : Type 0} → T A zero
-None = nil
+plus : ℕ → ℕ → ℕ
+plus a b = a
 
-pattern abbrev pub Two : ℕ → ℕ → T ℕ (suc (suc zero))
-Two a b = cons (a, tt) (cons (b, tt) None)
+both : {G : Type 0} → (G → ℕ) → (G → ℕ) → ℕ
+both f g = zero
 
-pub data Bit : Type 0 where\n  o i : Bit
+app : {A : Type 0} → (A → ℕ) → A → ℕ
+app f a = f a
 
-pattern abbrev pub Off : Bit
-Off = o
 ";
 
-fn check(top: &str) -> LibraryChecked {
-    let top = format!("from Low use ℕ, zero, suc, T, None, Two, Bit, Off, i\n\n{top}");
-    run_over(&[("Low", LOW), ("Top", &top)], &["Top"], |mut opts| {
-        opts.allow_holes = true;
-        opts
-    })
+fn with<R: Send + 'static>(src: &str, f: impl FnOnce(&Checked) -> R + Send + 'static) -> R {
+    let src = format!("{PRELUDE}{src}");
+    antt_terms::with_large_stack(move |stack| f(&check_file_with(&src, CheckOptions::on(stack))))
 }
 
-fn said(c: &LibraryChecked, name: &str) -> (Status, String) {
-    let top = c.module("Top").expect("reported");
-    let d = (top.decls.iter().find(|d| d.name == name)).expect("a row");
-    let goals = (d.goals.iter().flat_map(|g| &g.goal)).map(|g| g.glued.clone());
-    let errors = d.errors.iter().map(|e| e.words().into_owned());
-    (d.status, errors.chain(goals).collect())
+fn status(c: &Checked, name: &str) -> Status {
+    c.decls.iter().find(|d| d.name == name).expect(name).status
 }
 
+fn refused(c: &Checked, name: &str) -> Vec<EK> {
+    let d = c.decls.iter().find(|d| d.name == name).expect(name);
+    d.errors.iter().map(|e| e.kind.clone()).collect()
+}
+
+/// What `name` still owes, as the report describes it.
+fn owed(c: &Checked, name: &str) -> Vec<String> {
+    let d = c.decls.iter().find(|d| d.name == name).expect(name);
+    (d.obligations.iter().map(|o| o.origin.describe.clone())).collect()
+}
+
+/// Nothing but the two patterns says what `{G}` is. Its components' types are then decided by their uses.
 #[test]
-fn it_matches_in_clauses_blocks_and_cases_and_its_clause_computes() {
-    let c = check(
-        "abbrev second : T ℕ (suc (suc zero)) → ℕ\nsecond (Two _ (suc b)) = b\nsecond (Two a zero) = a
+fn the_pattern_says_that_the_domain_is_a_product() {
+    let src = "\
+two : ℕ
+two = both (λ (x, y). x) (λ (x, y). suc y)
 
-computes : (a b : ℕ) → Id ℕ (second (Two a (suc b))) b\ncomputes a b = refl
+three : ℕ
+three = both (λ (x, y, z). plus x z) (λ (x, y, z). y)
 
-bare : Bit → ℕ\nbare Off = zero\nbare i = suc zero
+nested-first : ℕ
+nested-first = both (λ ((x, y), z). plus x z) (λ ((x, y), z). y)
 
-in-a-case : Bit → ℕ\nin-a-case x = elim x [ Off ↦ zero | i ↦ go None ]\n  where\n    go : T Bit zero → ℕ\n    go None = zero
+nested-second : ℕ
+nested-second = both (λ (z, (x, y)). plus x z) (λ (z, (x, y)). y)
 
-mutual\n  one : Bit → ℕ\n  one Off = zero\n  one i = zero\n\n  other : Bit → ℕ\n  other Off = zero\n  other i = zero
+both' {ℓ} : {G : Type ℓ} → (G → ℕ) → (G → ℕ) → ℕ
+both' f g = zero
 
-abbrev Of : Bit → Type 0\nOf Off = ℕ\nOf i = Bit
+at-a-level-parameter : ℕ
+at-a-level-parameter = both' (λ (x, y). x) (λ (x, y). suc y)
 
-abbrev next : (b : Bit) → Of b → ℕ\nnext Off n = n\nnext i _ = zero
+a-let-pattern : ℕ
+a-let-pattern = both (λ q. let (x, y) = q in x) (λ (x, y). suc y)
 
-data M : Bit → Type 0 where\n  sup : {b : Bit} → (a : Of b) → T ℕ (next b a) → M b
-
-pattern abbrev Tip : M Off\nTip = sup zero None
-
-sorted : M Off → ℕ\nsorted Tip = zero\nsorted (sup (suc n) _) = n
-
-by-a-motive : (n : ℕ) → T ℕ n → ℕ\nby-a-motive n x = elim x as (λ m _. ℕ) [ None ↦ zero | Low.cons y z ↦ zero ]
-
-pattern : ℕ → ℕ\npattern n = n
-
-data Beside : Type 0 where\n  c : ℕ → Beside\n  p : (x : Beside) (t : T ℕ zero) (r : 𝕀) → Beside [ r = 0 ↦ c (elim t [ None ↦ zero ]) | r = 1 ↦ x ]
-",
-    );
-    for name in [
-        "second",
-        "computes",
-        "bare",
-        "in-a-case",
-        "one",
-        "sorted",
-        "by-a-motive",
-        "pattern",
-        "Beside",
-    ] {
-        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
-    }
-}
-
-#[test]
-fn an_argument_stands_again_where_matching_forces_it() {
-    let c = check(
-        "data P : Type 0 where\n  mk : (a b : ℕ) → Id ℕ a b → P
-
-pattern abbrev both : ℕ → P\nboth x = mk x x refl
-
-pattern abbrev tuple : ℕ → (a : ℕ) × (b : ℕ) × Id ℕ a b\ntuple x = (x, x, refl)
-
-abbrev f : P → (a : ℕ) × (b : ℕ) × Id ℕ a b → ℕ\nf (both zero) (tuple y) = y\nf (both (suc x)) (tuple y) = x
-
-computes : (x y : ℕ) → Id ℕ (f (both (suc x)) (tuple y)) x\ncomputes x y = refl
-",
-    );
-    for name in ["both", "tuple", "f", "computes"] {
-        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
-    }
-}
-
-const AT_ONE_INDEX: &str = "from Low use o
-
-data U : Bit → Type 0 where\n  mk : {b : Bit} → ℕ → U b
-
-pattern abbrev on : ℕ → U i\non n = mk n
-
-data W : Type 0 where\n  w : (b : Bit) → U b → W
+outside-any-application : ℕ
+outside-any-application = let f : _ → ℕ = λ (x, y). plus x y in f (zero, zero)
 ";
-
-/// A clause with a name where one above it has a constructor stands for its copies, and `on` is held to its call in each, whatever the body is.
-/// (`= o` is a wrong body: the words show which refusal is told first.)
-#[test]
-fn it_is_held_to_its_call_in_each_case_that_its_clause_covers() {
-    let c = check(&format!(
-        "{AT_ONE_INDEX}
-by_clauses : (b : Bit) → U b → ℕ\nby_clauses o (mk n) = n\nby_clauses b (on n) = n
-
-by_cases : W → ℕ\nby_cases x = elim x [ w o (mk n) ↦ n | w b (on n) ↦ n ]
-
-with_a_motive : W → ℕ\nwith_a_motive x = elim x as (λ _. ℕ) [ w o (mk n) ↦ n | w b (on n) ↦ n ]
-
-unnamed : ⦃b : Bit⦄ → U b → ℕ\nunnamed ⦃b = o⦄ (mk n) = n\nunnamed (on n) = n
-
-data V : Type 0 where\n  v : ⦃b : Bit⦄ → U b → V
-
-left_out : V → ℕ\nleft_out (v ⦃b = o⦄ (mk n)) = n\nleft_out (v (on n)) = n
-
-absurd : (b : Bit) → U b → T ℕ zero → Id Bit b o → ℕ\nabsurd o u x q = zero\nabsurd b u None q = elim q [ ]
-
-data Empty : Type 0 where
-
-empty : (b : Bit) → U b → Empty → ℕ\nempty o (mk n) e = n\nempty b (on n) e = elim e [ ]
-
-data WE : Type 0 where\n  we : (b : Bit) → U b → Empty → WE
-
-empty_case : WE → ℕ\nempty_case x = elim x [ we o (mk n) e ↦ n | we b (on n) e ↦ elim e [ ] ]
-
-empty_method : WE → ℕ\nempty_method x = elim x as (λ _. ℕ) [ we o (mk n) e ↦ n | we b (on n) e ↦ elim e [ ] ]
-
-empty_alone : (b : Bit) → U b → Empty → ℕ\nempty_alone b (on n) e = elim e [ ]
-
-empty_at_o : U o → Empty → ℕ\nempty_at_o (on n) e = elim e [ ]
-
-empty_in_part : (b : Bit) → U b → Empty → ℕ\nempty_in_part i (mk n) e = n\nempty_in_part b (on n) e = elim e [ ]
-
-empty_case_alone : WE → ℕ\nempty_case_alone x = elim x [ we b (on n) e ↦ elim e [ ] ]
-
-empty_method_alone : WE → ℕ\nempty_method_alone x = elim x as (λ _. ℕ) [ we b (on n) e ↦ elim e [ ] ]
-
-data X : Type 0 where\n  x0 : X\n  x1 : ⦃b : Bit⦄ → ℕ → X
-
-pattern abbrev at_o : ℕ → X\nat_o n = x1 ⦃b = o⦄ n
-
-takes_more : X → (ℕ → Empty) → ℕ\ntakes_more (at_o n) h = elim (h n) [ ]\ntakes_more _ h = zero
-
-data WF (F : Bit → Bit) : Type 0 where\n  wf : (b : Bit) → U (F b) → WF F
-
-app : {{F : Bit → Bit}} → (WF F → ℕ) → ℕ\napp k = zero
-
-chosen : ℕ\nchosen = app (elim [ wf o (mk n) ↦ n | wf b (on n) ↦ n ])
-
-data By (A : Type 0) : Type 0 where\n  by : A → By A\n  y0 : By A
-
-pattern abbrev pb : {{A : Type 0}} → A → By A\npb a = by a
-
-pattern abbrev pn : ℕ → By ℕ\npn a = by a
-
-app_by : {{A : Type 0}} → (By A → ℕ) → ℕ\napp_by k = zero
-
-forced : ℕ\nforced = app_by (elim [ y0 ↦ zero | pn a ↦ a ])
-
-told_later : By ℕ → ℕ\ntold_later x = let k : By _ → ℕ = elim [ y0 ↦ zero | pb a ↦ zero ] in k x
-
-data P : Bit → Type 0 where\n  p : P i
-
-opened : (r : Bit × Bit) → P r.0 → U r.0 → ℕ\nopened r p (on n) = n
-
-opened_apart : (r : Bit × Bit) → P r.0 → U r.1 → ℕ\nopened_apart r p (on n) = n
-
-abbrev El : Bit → Type 0\nEl o = Bit\nEl i = ℕ
-
-data S : Bit → Type 0 where\n  s : {{b : Bit}} → El b → S b
-
-pattern abbrev s_i : ℕ → S i\ns_i n = s n
-
-another_domain : (b : Bit) → S b → ℕ\nanother_domain o (s x) = zero\nanother_domain b (s_i n) = n
-
-late : (b : Bit) → U i → El b → ℕ\nlate o u x = zero\nlate b (on n) (suc m) = m\nlate b (on n) zero = n
-
-elsewhere : (b : Bit) → U b → ℕ\nelsewhere o (mk n) = o\nelsewhere b (on n) = n
-
-pattern abbrev off : ℕ → U o\noff n = mk n
-
-by_names : (b : Bit) → U b → ℕ\nby_names b (on n) = n\nby_names b (mk n) = n
-
-early : (b : Bit) → U b → ℕ\nearly o (mk n) = n\nearly b (on n) = n\nearly b (mk zero) = zero
-
-twice : (b : Bit) → U b → ℕ\ntwice o (off n) = n\ntwice b (on n) = n\ntwice i (mk n) = n
-
-another_type : (b : Bit) → W → ℕ\nanother_type o x = zero\nanother_type b (on n) = n
-
-alone : (b : Bit) → U b → ℕ\nalone b (on n) = n
-
-reached : (b : Bit) → U b → Empty → ℕ\nreached b (on n) = elim [ ]
-
-in_part : (b : Bit) → U b → ℕ\nin_part o (mk zero) = zero\nin_part b (on n) = n
-"
-    ));
-    let admitted = "by_clauses by_cases with_a_motive unnamed left_out absurd empty empty_case empty_method forced told_later opened another_domain late";
-    for name in admitted.split(' ') {
-        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
-    }
-    for (name, words) in [
-        ("alone", "what is matched here has the type `U b`"),
-        ("reached", "what is matched here has the type `U b`"),
-        ("empty_alone", "what is matched here has the type `U b`"),
-        ("empty_at_o", "what is matched here has the type `U o`"),
-        ("empty_in_part", "This is the case `empty_in_part o (mk"),
-        (
-            "empty_case_alone",
-            "what is matched here has the type `U b`",
-        ),
-        (
-            "empty_method_alone",
-            "what is matched here has the type `U b`",
-        ),
-        ("takes_more", "which is no call of it"),
-        ("chosen", "give it as `app {F = …}`"),
-        ("opened_apart", "`on` has the type"),
-        ("in_part", "what is matched here has the type `U o`"),
-        (
-            "in_part",
-            "`; to name its parts, write it as a case of its own",
-        ),
-        ("elsewhere", "`o` is not a constructor of `ℕ`"),
-        ("by_names", "`on` has the type"),
-        ("twice", "clauses 2, 3 all match"),
-        ("early", "clauses 2, 3 all match"),
-        ("another_type", "what is matched here has the type `W`"),
-    ] {
-        let (status, said) = said(&c, name);
-        assert!(
-            status == Status::Rejected && said.contains(words),
-            "{name}: {said}"
-        );
-    }
-}
-
-#[test]
-fn what_is_no_pattern_is_refused_in_words() {
-    for (text, words) in [
-        (
-            "pattern abbrev U : Unit {0}\nU = tt\n\nit : ℕ → ℕ\nit U = zero",
-            "what is matched here has the type `ℕ`",
-        ),
-        (
-            "data D : Type 0 where\n  mk : {n : ℕ} → T Bit n → D\n\npattern abbrev Z : T Bit zero → D\nZ x = mk x\n\nit : D → ℕ\nit d = elim d [ Z x ↦ zero ]",
-            "which is no call of it",
-        ),
-        (
-            "data D (A : Type 0) : Type 0 where\n  mk : {n : ℕ} → T Bit n → A → D A\n\npattern abbrev Z : {A : Type 0} → T Bit zero → A → D A\nZ x a = mk x a\n\nit : D Bit → ℕ\nit (Z x a) = zero",
-            "which is no call of it",
-        ),
-        // (the argument is a function where it is declared, and is not applied where it is a `Bit`)
-        (
-            "data Bx (k : ℕ) (A : Type 0) : Type 0 where\n  bx : A → Bx k A\n\npattern abbrev F : (p : ℕ → ℕ) → Bx (p zero) (ℕ → ℕ)\nF p = bx p\n\nit : Bx zero Bit → ℕ\nit (bx i) = zero\nit (F y) = zero",
-            "what is matched here has the type `Bx",
-        ),
-        (
-            "pattern abbrev it : ℕ → T ℕ (suc (suc zero))\nit n = Two n n",
-            "Here nothing does: the pattern would match",
-        ),
-        (
-            "abbrev k : Bit → ℕ → ℕ\nk i n = n\nk _ n = suc n\n\ndata I : ℕ → ℕ → Type 0 where\n  same : (n : ℕ) → I n n\n\ndata P : Bit → Type 0 where\n  mk : {b : Bit} (m n : ℕ) → I m (k b m) → P b\n\npattern abbrev it : ℕ → P i\nit n = mk n n (same n)",
-            "Here nothing does: the pattern would match",
-        ),
-        (
-            "pattern abbrev P : ℕ → ℕ → ℕ × ℕ\nP a b = (a, b)\n\nit : ℕ × ℕ → ℕ\nit p = elim p [ P a b ↦ a ]",
-            "which heads no case",
-        ),
-        (
-            "pattern abbrev it : ℕ → ℕ → ℕ\nit n m = suc n",
-            "does not hold argument 2",
-        ),
-        (
-            "pattern abbrev it : ℕ × ℕ → ℕ\nit p = suc p.0",
-            "no further than `p.0`",
-        ),
-        ("pattern abbrev it : ℕ → ℕ\nit n = n", "no further than `n`"),
-        (
-            "pattern abbrev it : (r : 𝕀) → [ r = 0 ∧ r = 1 ] → ℕ\nit r = zero",
-            "no further than",
-        ),
-        (
-            "pattern abbrev it : (r : 𝕀) → [ r = 0 ∨ r = 1 ] → ℕ\nit r = zero",
-            "no further than",
-        ),
-        (
-            "pattern abbrev mutual\n  it : ℕ\n  it = zero",
-            "outside any `mutual` block",
-        ),
-        (
-            "it : T ℕ (suc (suc zero)) → ℕ\nit (Two a) = a",
-            "takes 2 here",
-        ),
-        (
-            "mutual\n  it : (b : Bit) → (elim b as (λ _. Type 0) [ Off x ↦ ℕ | i ↦ ℕ ]) → ℕ\n  it Off n = zero\n  it i n = zero\n  other : Bit → ℕ\n  other Off = zero\n  other i = zero",
-            "takes 0 here",
-        ),
-        (
-            "record it (b : Bit) : Type 0 where\n  n : (elim b as (λ _. Type 0) [ Off x ↦ ℕ | i ↦ ℕ ])",
-            "takes 0 here",
-        ),
-        // (beside a recursive field)
-        (
-            "data it : Type 0 where\n  c : ℕ → it\n  p : (x : it) (b : Bit) (r : 𝕀) → it [ r = 0 ↦ c (elim b [ Off ↦ zero ]) | r = 1 ↦ x ]",
-            "no case of the `elim` covers",
-        ),
-        (
-            "it : T Bit (suc (suc zero)) → ℕ\nit (Two a b) = zero",
-            "what is matched here has the type `T Bit",
-        ),
-        (
-            "abbrev s : ℕ → ℕ\ns n = suc n\n\nit : ℕ → ℕ\nit (s n) = n",
-            "nor declared `pattern abbrev`",
-        ),
-        (
-            "s : ℕ → ℕ\ns n = suc n\n\npattern abbrev S : ℕ → ℕ\nunfolding s\nS n = s n\n\nit : ℕ → ℕ\nit zero = zero\nit (S n) = n",
-            "name it on this declaration's `unfolding` line",
-        ),
-    ] {
-        let (status, said) = said(&check(text), "it");
-        assert!(
-            status == Status::Rejected && said.contains(words),
-            "{text}: {said}"
-        );
-    }
-}
-
-/// Only where the kernel finds the call equal to the constructors, at the type of their place.
-#[test]
-fn a_goal_shows_the_name_at_its_own_type() {
-    let c = check(
-        "it : (P : (A : Type 0) → T A (suc (suc zero)) → Type 0) (t : T ℕ (suc (suc zero))) (u : T Bit (suc (suc zero))) → P ℕ t → P Bit u
-it P (Two a b) (Low.cons (x, _) (Low.cons (y, _) None)) = ?",
-    );
-    let (_, goal) = said(&c, "it");
-    assert!(
-        goal.starts_with("P ℕ (Two a b) → P Bit ") && goal.contains("(cons "),
-        "{goal}"
-    );
-}
-
-#[test]
-fn a_clause_has_the_call_itself() {
-    let c = check(
-        "mod _ (f : T ℕ (suc (suc zero)) → ℕ) where
-  abbrev Same : ℕ → ℕ → Type 0
-  Same a b = (i : 𝕀) → ℕ [ i = 0 ↦ a | i = 1 ↦ b ]
-
-  by-the-lemma : ((a b : ℕ) → Same (f (Two a b)) zero) → (t : T ℕ (suc (suc zero))) → (n : ℕ) → Same (f t) n → Same n zero
-  by-the-lemma e (Two a b) n h = cc (e a b)
-
-  end : (t : T ℕ (suc (suc zero))) → Same (f t) (f t)
-  end (Two a b) = λ i. zero
-
-abbrev Of : Bit → Type 0\nOf Off = Unit {0}\nOf i = ℕ
-
-data D : Type 0 where\n  mk : {b : Bit} → Of b → Id Bit Off b → D
-
-pattern abbrev E : D\nE = mk tt refl
-
-told-later : D → ℕ\ntold-later E = zero
-",
-    );
-    assert_eq!(said(&c, "by-the-lemma"), (Status::Admitted, String::new()));
-    assert_eq!(said(&c, "told-later"), (Status::Admitted, String::new()));
-    let (_, refused) = said(&c, "end");
-    assert!(refused.contains("`f (Two a b)`"), "{refused}");
-}
-
-#[test]
-fn a_refusals_computed_sides_show_the_name() {
-    let c = check(
-        "abbrev swap : T ℕ (suc (suc zero)) → T ℕ (suc (suc zero))\nswap (Two a b) = Two b (suc a)
-
-t : (a b : ℕ) → Id (T ℕ (suc (suc zero))) (swap (Two a b)) (Two a b)\nt a b = refl
-
-abbrev same : ℕ → ℕ\nsame n = n
-
-pattern abbrev Three : ℕ → ℕ → ℕ → T ℕ (suc (suc (suc zero)))\nThree a b c = Low.cons (a, tt) (Two b c)
-
-data Tag : T ℕ (suc (suc (suc zero))) → ℕ → Type 0 where
-
-inner : (a b : ℕ) → Tag (Three a (same b) a) zero → Tag (Three a b b) (suc zero)\ninner a b x = x
-
-bare : (a b : ℕ) → Tag (Three a b a) zero → Tag (Low.cons (a, tt) (Low.cons (b, tt) (Low.cons (a, tt) None))) (suc zero)\nbare a b x = x",
-    );
-    for (name, words) in [
-        ("t", "are `Two b (suc a)` (the constructor's)"),
-        // (an argument that lies under another pattern's call is computed)
-        ("inner", "`Tag (Three a b a) 0` (found)"),
-        ("bare", "differ only where one has `1` (expected)"),
-    ] {
-        let (_, said) = said(&c, name);
-        assert!(said.contains(words), "{said}");
-    }
-}
-
-#[test]
-fn a_goal_lists_an_argument_at_its_declared_type() {
-    let c = check(
-        "abbrev Of : Type 0 → Type 0\nOf A = T A zero\n
-data Box (A : Type 0) : Type 0 where\n  box : T A zero × Unit {0} → Box A\n
-pattern abbrev B : {A : Type 0} → Of A → Box A\nB t = box (t, tt)\n
-un : Box Bit → Unit {0}\nun b = tt\n
-it : (Q : Unit {0} → Type 0) (b : Box Bit) → Q (un b)\nit Q (B t) = ?",
-    );
-    let top = c.module("Top").expect("reported");
-    let goal = &top.decls.last().expect("a row").goals[0];
-    let line =
-        |e: &crate::report::Entry| (e.ty.as_ref()).map(|ty| format!("{} : {}", e.name, ty.glued));
-    let lines: Vec<_> = goal.context.iter().filter_map(line).collect();
-    assert_eq!(lines, ["Q : Unit {0} → Type 0", "t : Of Bit"]);
-    assert_eq!(goal.computed, None, "it named the blank that has no line");
-}
-
-/// The mark and the body are both read: a user follows either from the cache as it does without.
-#[test]
-fn a_user_follows_the_mark_and_the_body() {
-    let room = Room::new("pattern");
-    let low = format!("{LOW}\npattern abbrev pub S : ℕ → ℕ\nS x = suc x\n");
-    let in_a_pattern = "from Low use Bit, Off, i\n\nf : Bit → Bit\nf Off = i\nf i = i\n";
-    let in_a_call = "from Low use ℕ, zero, suc, S
-
-f : ℕ → ℕ\nf zero = zero\nf (suc zero) = zero\nf (suc (suc x)) = f (S x)
-";
-    for (name, top, body, other) in [
-        ("Off", in_a_pattern, "Off = o", "Off = i"),
-        ("S", in_a_call, "S x = suc x", "S x = suc (suc x)"),
-    ] {
-        let marked = format!("pattern abbrev pub {name}");
-        for edited in [
-            low.clone(),
-            low.replace(body, other),
-            low.replace(&marked, &format!("abbrev pub {name}")),
-            low.clone(),
+    with(src, |c| {
+        for name in [
+            "two",
+            "three",
+            "nested-first",
+            "nested-second",
+            "at-a-level-parameter",
+            "a-let-pattern",
+            "outside-any-application",
         ] {
-            let texts = [("Low", edited.as_str()), ("Top", top)];
-            let cached = run_over(&texts, &["Top"], over(room.0.join(name), false));
             assert_eq!(
-                cached.module("Top").expect("reported").verdict().builds(),
-                edited == low,
-                "{name}"
+                status(c, name),
+                Status::Admitted,
+                "{name}: {:?}",
+                owed(c, name)
             );
         }
-    }
+    });
 }
 
-/// In the argument of a recursive call a marked name is read as in a pattern.
+/// It waits first. What a later argument or the expected type decides is decided by that, and a clash is told as it was.
 #[test]
-fn a_recursive_call_may_write_it() {
-    let c = check(
-        "data Part : Type 0 where\n  whole : Part\n  several : ℕ → Part
+fn what_else_can_decide_the_domain_decides_it() {
+    let src = "\
+a-later-argument : ℕ × ℕ → ℕ
+a-later-argument p = app (λ (x, y). x) p
 
-abbrev arity : Bit → ℕ\narity Off = zero\narity i = suc zero
+a-later-clash : ℕ → ℕ
+a-later-clash k = app (λ (x, y). x) k
 
-data Tree : Part → Type 0 where
-  sup : (a : Bit × (ℕ × Unit {0})) → Tree (several (arity a.0)) → Tree whole
-  end : Tree (several zero)
-  more : {n : ℕ} → Tree whole → Tree (several n) → Tree (several (suc n))
-
-pattern abbrev Nil : ℕ → Tree whole\nNil x = sup (Off, (x, tt)) end
-
-pattern abbrev Cons : ℕ → Tree whole → Tree whole\nCons x r = sup (i, (x, tt)) (more r end)
-
-abbrev last : Tree whole → ℕ
-last (Cons x (Cons y r)) = last (Cons y r)\nlast (Cons x (Nil y)) = x\nlast (Nil x) = x
-
-data L (A : Type 0) : Type 0 where\n  none : L A\n  some : A → L A → L A
-
-mod _ (A : Type 0) where\n  pattern abbrev K : A → L A → L A\n  K x r = some x r
-
-outside : L ℕ → ℕ
-outside (K x (K y r)) = outside (K ℕ y r)\noutside (K x none) = x\noutside none = zero
-
-abbrev either : ℕ → ℕ → ℕ → ℕ\neither zero a b = a\neither (suc n) a b = b
-
-abbrev merge : Tree whole → Tree whole → ℕ
-merge (Nil x) (Nil y) = zero
-merge (Nil x) (Cons y s) = suc (merge (Nil x) s)
-merge (Cons x r) (Nil y) = suc (merge r (Nil y))
-merge (Cons x r) (Cons y s) = either x (merge r (Cons y s)) (merge (Cons x r) s)
-
-computes : (a b : ℕ) → Id ℕ (last (Cons a (Cons b (Nil a)))) b\ncomputes a b = refl
-
-again : Tree whole → ℕ\nagain (Nil x) = x\nagain (Cons x r) = again (Cons x r)
-
-swaps : Tree whole → ℕ
-swaps (Nil x) = x\nswaps (Cons x (Nil y)) = x\nswaps (Cons x (Cons y r)) = swaps (Cons x r)
-",
-    );
-    for name in ["last", "outside", "merge", "computes"] {
-        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
-    }
-    for name in ["again", "swaps"] {
-        let (status, words) = said(&c, name);
-        assert_eq!(status, Status::Rejected);
-        assert!(words.contains("is not structural"), "{name}: {words}");
-    }
-    let inside = "only at a field inside the pattern of argument 1";
-    assert!(said(&c, "swaps").1.contains(inside));
+an-inner-one-waits-for-its-own-call : ℕ × ℕ → ℕ
+an-inner-one-waits-for-its-own-call q = both (λ (x, y). app (λ (u, v). u) q) (λ (x, y). plus x y)
+";
+    with(src, |c| {
+        assert_eq!(status(c, "a-later-argument"), Status::Admitted);
+        assert_eq!(refused(c, "a-later-clash"), [EK::ExpectedRecord]);
+        let inner = "an-inner-one-waits-for-its-own-call";
+        assert_eq!(status(c, inner), Status::Admitted, "{:?}", owed(c, inner));
+    });
 }
 
-/// So is one that no pattern of the function names: the call fares as the one that writes the constructors.
+/// A component that no use decides is owed, and the report says which it is.
 #[test]
-fn a_recursive_call_may_write_one_that_no_pattern_names() {
-    let c = check(
-        "pattern abbrev S : ℕ → ℕ\nS x = suc x
-
-pattern abbrev two+ : ℕ → ℕ\ntwo+ n = suc (suc n)
-
-up : ℕ → ℕ\nup x = suc x
-
-pattern abbrev Up : ℕ → ℕ\nunfolding up\nUp x = up x
-
-none : ℕ → ℕ\nnone zero = zero\nnone (suc zero) = zero\nnone (suc (suc x)) = none (S x)
-
-another : ℕ → ℕ\nanother zero = zero\nanother (suc zero) = zero\nanother (two+ x) = another (S x)
-
-nested : ℕ → ℕ
-nested zero = zero\nnested (suc zero) = zero\nnested (suc (suc zero)) = zero
-nested (suc (suc (suc x))) = nested (S (S x))
-
-helper : ℕ → ℕ
-helper n = k n
-  where
-    k : ℕ → ℕ
-    k zero = zero
-    k (suc zero) = zero
-    k (suc (suc x)) = k (S x)
-
-mutual
-  even : ℕ → ℕ
-  even zero = zero
-  even (suc zero) = zero
-  even (suc (suc x)) = odd (S x)
-
-  odd : ℕ → ℕ
-  odd zero = zero
-  odd (suc x) = even x
-
-opened : ℕ → ℕ
-unfolding up
-opened zero = zero\nopened (suc zero) = zero\nopened (suc (suc x)) = opened (Up x)
-
-shut : ℕ → ℕ\nshut zero = zero\nshut (suc zero) = zero\nshut (suc (suc x)) = shut (Up x)
-
-passed : ℕ → ℕ → ℕ\npassed zero a = a\npassed (suc n) a = passed n (Up a)
-
-again : ℕ → ℕ\nagain zero = zero\nagain (suc x) = again (S x)
-",
-    );
-    for name in [
-        "none", "another", "nested", "helper", "even", "odd", "opened", "passed",
-    ] {
-        assert_eq!(said(&c, name), (Status::Admitted, String::new()), "{name}");
-    }
-    for name in ["shut", "again"] {
-        let (status, words) = said(&c, name);
-        assert_eq!(status, Status::Rejected);
-        assert!(words.contains("is not structural"), "{name}: {words}");
-    }
+fn a_component_that_nothing_decides_is_owed() {
+    let src = "\
+f : ℕ
+f = both (λ (x, y). x) (λ (x, y). suc x)
+";
+    with(src, |c| {
+        assert_eq!(status(c, "f"), Status::Unsolved);
+        let owed = owed(c, "f");
+        assert!(
+            owed.iter().any(|o| o.starts_with("the type of the component `.1` of the implicit argument {G} of `both` (a `×` type of 2 components")),
+            "{owed:?}"
+        );
+    });
 }
 
-/// Two do not share a name, nor one with a constructor: the second import is refused, as for any two items.
+/// A component's type may hang on an earlier component: `v : ?A₁ p.0` for the pair's unseen variable `p`, and `?A₁ p.0 ≟ Vec ℕ p.0` is
+/// solved, since `p.0` has a position in that spine.
 #[test]
-fn two_of_one_name_clash() {
-    for second in ["Off as K", "i as K"] {
-        let top = format!("from Low use None as K, {second}\n");
-        let c = run_over(&[("Low", LOW), ("Top", &top)], &["Top"], |opts| opts);
-        let stopped = c.module("Top").and_then(|top| top.stopped.as_ref());
-        let said = stopped.expect("refused").words();
-        assert!(said.contains("names something else"), "{said}");
-    }
+fn a_components_type_may_hang_on_an_earlier_component() {
+    let src = "\
+len : (n : ℕ) → Vec ℕ n → ℕ
+len n v = n
+
+len₂ : (n m : ℕ) → Vec ℕ (plus n m) → ℕ
+len₂ n m v = n
+
+one : {G : Type 0} → (G → ℕ) → ℕ
+one f = zero
+
+one' {ℓ} : {G : Type ℓ} → (G → ℕ) → ℕ
+one' f = zero
+
+two : ℕ
+two = one (λ (n, v). len n v)
+
+at-a-level-parameter : ℕ
+at-a-level-parameter = one' (λ (n, v). len n v)
+
+three : ℕ
+three = one (λ (n, m, v). len₂ n m v)
+
+nested : ℕ
+nested = one (λ ((a, b), c). plus b (len a c))
+
+a-let-pattern : ℕ
+a-let-pattern = one (λ q. let (n, v) = q in len n v)
+
+written-as-blanks : ℕ
+written-as-blanks = one {G = (n : _) × _} (λ (n, v). len n v)
+
+first : {A : Type 0} → (n : ℕ) → Vec A n → A → A
+first n v a = a
+
+beside-an-implicit-made-under-the-pattern : ℕ
+beside-an-implicit-made-under-the-pattern = one (λ (n, v). first n v zero)
+";
+    with(src, |c| {
+        for name in [
+            "two",
+            "at-a-level-parameter",
+            "three",
+            "nested",
+            "a-let-pattern",
+            "written-as-blanks",
+            "beside-an-implicit-made-under-the-pattern",
+        ] {
+            assert_eq!(
+                status(c, name),
+                Status::Admitted,
+                "{name}: {:?} {:?}",
+                owed(c, name),
+                refused(c, name)
+            );
+        }
+    });
 }
 
+/// What the spine does not hold stays out of scope: the variable itself, and another of its projections. Such a pair waits, and nothing is chosen.
 #[test]
-fn the_builder_and_the_formatter_say_what_the_text_says() {
-    let src = format!("{LOW}\nf : T ℕ (suc (suc zero)) → ℕ\nf (Two a b) = a\n");
-    let (stack, path) = (
-        antt_terms::StackBudget::UNLIMITED,
-        std::path::Path::new("Main.antt"),
-    );
-    let (rebuilt, driven) = super::entry::replayed_through_the_builder(path, &src, stack, None);
-    assert!(driven && rebuilt == 7, "{rebuilt} groups were built again");
-    let formatted = crate::fmt::format(&src, stack).expect("it parses");
-    assert!(
-        formatted.contains("pattern abbrev pub Two : "),
-        "{formatted}"
-    );
+fn what_the_spine_does_not_hold_is_not_in_scope() {
+    let src = "\
+data T : ℕ × ℕ → Type 0 where
+  mk : (p : ℕ × ℕ) → T p
+
+see : (p : ℕ × ℕ) → T p → ℕ
+see p t = zero
+
+pair : (B : ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0 → ℕ) → ℕ
+pair B f = zero
+
+the-variable-itself : ℕ
+the-variable-itself = pair _ (λ q b. see q b)
+
+data U : ℕ → Type 0 where
+  mk' : (n : ℕ) → U n
+
+see' : (n : ℕ) → U n → ℕ
+see' n u = zero
+
+another-projection : ℕ
+another-projection = pair _ (λ q b. see' q.1 b)
+
+-- (and the projection that the spine does hold is)
+the-one-that-it-holds : ℕ
+the-one-that-it-holds = pair _ (λ q b. see' q.0 b)
+";
+    with(src, |c| {
+        for name in ["T", "see", "pair", "U", "see'"] {
+            assert_eq!(
+                status(c, name),
+                Status::Admitted,
+                "{name}: {:?}",
+                refused(c, name)
+            );
+        }
+        assert_eq!(status(c, "the-variable-itself"), Status::Unsolved);
+        assert_eq!(status(c, "another-projection"), Status::Unsolved);
+        assert_eq!(status(c, "the-one-that-it-holds"), Status::Admitted);
+    });
 }
 
-/// The text at the place of each warning of the module `Top`, over `Low` and `Bad`.
-fn warned(top: &str) -> (LibraryChecked, Vec<String>) {
-    let bad = "from Low use Bit, ℕ\n\npattern abbrev pub Off : Bit\nOff = nowhere\n\nabbrev pub few : ℕ\nfew = nowhere\n";
-    let c = run_over(
-        &[("Low", LOW), ("Bad", bad), ("Top", top)],
-        &["Top"],
-        |opts| opts,
-    );
-    let rows = &c.module("Top").expect("reported").decls;
-    let warnings = (rows.iter().flat_map(|d| &d.noted)).filter(|n| n.kind.is_a_warning());
-    let at = warnings.map(|n| n.at.text(top).to_string()).collect();
-    (c, at)
-}
-
+/// Each projection goes to its own λ. Here two of one type stand in one spine and the right-hand side swaps them, so the solution is `λ a b. R b a`. The last
+/// argument is checked at that solution applied to two numbers: one order is admitted and the other refused. (No kernel check would see
+/// two stand-ins of one type confused: the outcome would be well typed.)
 #[test]
-fn an_unused_variable_that_may_have_been_meant_as_a_pattern_is_warned_of() {
-    let f = |x: &str, body: &str| format!("f : Bit → ℕ → ℕ\nf {x} n = {body}\n");
-    let one = "abbrev one : Bit\none = i\n\n";
-    let on = "pattern abbrev Lit1 : Bit\nLit1 = i\n\n";
-    let takes =
-        "abbrev flip : Bit → Bit\nflip b = b\n\npattern abbrev Wrap : ℕ → ℕ\nWrap n = suc n\n\n";
-    let head = "from Low use ℕ, suc, Bit, i, None\n\n";
-    for (text, warnings) in [
-        (format!("{head}{}", f("Off", "n")), vec!["Off"]),
-        (format!("from Low use ℕ, Bit\n\n{}", f("Off", "n")), vec![]),
-        (format!("{head}{one}{}", f("one", "n")), vec!["one"]),
-        (format!("{head}{}\n{on}", f("Lit1", "n")), vec!["Lit1"]),
-        (format!("{head}{on}{}", f("Lit2", "n")), vec!["Lit2"]),
-        (format!("{head}{}", f("Nane", "n")), vec!["Nane"]),
-        (format!("{head}{takes}{}", f("flip", "n")), vec![]),
-        (format!("{head}{takes}{}", f("wrap", "n")), vec![]),
-        (format!("{head}{}", f("tr", "n")), vec![]),
-        (format!("{head}{one}{}", f("one", "search")), vec![]),
-        (
-            format!(
-                "from Low use ℕ, Bit, i\n\n{one}f : Bit → ℕ → ℕ\nf i m = assumption\nf one n = n\n"
-            ),
-            vec!["one"],
-        ),
-        (format!("{head}b : Bit\nb = i\n\n{}", f("b", "n")), vec![]),
-        (
-            format!(
-                "{head}[] : Bit\n[] = i\n\ninfixr 5 ◌∷◌\n◌∷◌ : ℕ → Bit → ℕ\na ∷ b = a\n\n{}",
-                f("[]", "[ n ]")
-            ),
-            vec!["[]"],
-        ),
-        (
-            format!("{head}𝟙 : Bit\n𝟙 = i\n\n{}", f("𝟙", "n")),
-            vec!["𝟙"],
-        ),
-        // (a sign also where it is used, or a tactic follows; not where it hides nothing, or has a letter)
-        (
-            format!("{head}𝟙 : Bit\n𝟙 = i\n\ng : Bit → Bit → Bit\ng 𝟙 i = 𝟙\ng a b = b\n"),
-            vec!["𝟙"],
-        ),
-        (
-            format!("{head}𝟙 : Bit\n𝟙 = i\n\n{}", f("𝟙", "assumption")),
-            vec!["𝟙"],
-        ),
-        (format!("{head}g : Bit → Bit\ng 𝟙 = 𝟙\n"), vec![]),
-        (
-            format!("{head}¬b : Bit\n¬b = i\n\ng : Bit → Bit\ng ¬b = ¬b\n"),
-            vec![],
-        ),
-        (
-            format!(
-                "{head}{one}{}",
-                f("one", "elim one as (λ _. ℕ) [ Bit.o ↦ n | i ↦ n ]")
-            ),
-            vec![],
-        ),
-    ] {
-        let (c, at) = warned(&text);
-        assert!(c.accepted(), "{text}");
-        assert_eq!(at, warnings, "{text}");
-    }
+fn each_projection_goes_to_its_own_binder() {
+    let src = "\
+data R : ℕ → ℕ → Type 0 where
+  mk : (a b : ℕ) → R a b
+
+see : (a b : ℕ) → R a b → ℕ
+see a b r = zero
+
+one-variable : (B : ℕ → ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0 q.1 → ℕ) → B zero (suc zero) → ℕ
+one-variable B f b = zero
+
+of-one-variable : ℕ
+of-one-variable = one-variable _ (λ q b. see q.1 q.0 b) (mk (suc zero) zero)
+
+of-one-variable-confused : ℕ
+of-one-variable-confused = one-variable _ (λ q b. see q.1 q.0 b) (mk zero (suc zero))
+
+two-variables : (B : ℕ → ℕ → Type 0) → ((p q : ℕ × ℕ) → B p.0 q.0 → ℕ) → B zero (suc zero) → ℕ
+two-variables B f b = zero
+
+of-two-variables : ℕ
+of-two-variables = two-variables _ (λ p q b. see q.0 p.0 b) (mk (suc zero) zero)
+
+of-two-variables-confused : ℕ
+of-two-variables-confused = two-variables _ (λ p q b. see q.0 p.0 b) (mk zero (suc zero))
+
+deeper : (B : ℕ → ℕ → Type 0) → ((q : (ℕ × ℕ) × ℕ) → B q.0.0 q.0.1 → ℕ) → B zero (suc zero) → ℕ
+deeper B f b = zero
+
+of-a-deeper-path : ℕ
+of-a-deeper-path = deeper _ (λ q b. see q.0.1 q.0.0 b) (mk (suc zero) zero)
+
+of-a-deeper-path-confused : ℕ
+of-a-deeper-path-confused = deeper _ (λ q b. see q.0.1 q.0.0 b) (mk zero (suc zero))
+
+compared : (B : ℕ → ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0 q.1) → B zero (suc zero) → ℕ
+compared B f b = zero
+
+swapped : (q : ℕ × ℕ) → R q.1 q.0
+swapped q = mk q.1 q.0
+
+of-a-binder-of-conversions : ℕ
+of-a-binder-of-conversions = compared _ swapped (mk (suc zero) zero)
+
+of-a-binder-of-conversions-confused : ℕ
+of-a-binder-of-conversions-confused = compared _ swapped (mk zero (suc zero))
+";
+    with(src, |c| {
+        for name in [
+            "of-one-variable",
+            "of-two-variables",
+            "of-a-deeper-path",
+            "of-a-binder-of-conversions",
+        ] {
+            assert_eq!(
+                status(c, name),
+                Status::Admitted,
+                "{name}: {:?} {:?}",
+                owed(c, name),
+                refused(c, name)
+            );
+            let confused = format!("{name}-confused");
+            assert_eq!(status(c, &confused), Status::Rejected, "{confused}");
+        }
+    });
 }
 
-const SPECS: &str = "pub data K : Type 0 where\n  good bad : K\n  wrap : K → K
+/// A field of a declared record, or of a record type with labels and no name, gets its own binder in the solution, as a component of a product
+/// does: two fields that the right-hand side swaps, as in the test above; a record of one field; a field whose type depends on the field before
+/// it. Each `-confused` twin is refused because its last argument is checked at that solution, at other indices.
+#[test]
+fn a_field_with_a_name_goes_to_its_own_binder_too() {
+    let src = "\
+data R : ℕ → ℕ → Type 0 where
+  mk : (a b : ℕ) → R a b
 
-pattern abbrev pub all_fine : K\nall_fine = good
+see : (a b : ℕ) → R a b → ℕ
+see a b r = zero
 
-pattern abbrev pub twice : K → K\ntwice k = wrap (wrap k)
+record Two : Type 0 where
+  fst : ℕ
+  snd : ℕ
 
-abbrev pub plain : K\nplain = good
+declared : (B : ℕ → ℕ → Type 0) → ((q : Two) → B q.fst q.snd → ℕ) → B zero (suc zero) → ℕ
+declared B f b = zero
+
+of-a-declared-record : ℕ
+of-a-declared-record = declared _ (λ q b. see q.snd q.fst b) (mk (suc zero) zero)
+
+of-a-declared-record-confused : ℕ
+of-a-declared-record-confused = declared _ (λ q b. see q.snd q.fst b) (mk zero (suc zero))
+
+labels : (B : ℕ → ℕ → Type 0) → ((q : record { x : ℕ; y : ℕ }) → B q.x q.y → ℕ) → B zero (suc zero) → ℕ
+labels B f b = zero
+
+of-labels-alone : ℕ
+of-labels-alone = labels _ (λ q b. see q.y q.x b) (mk (suc zero) zero)
+
+of-labels-alone-confused : ℕ
+of-labels-alone-confused = labels _ (λ q b. see q.y q.x b) (mk zero (suc zero))
+
+record One : Type 0 where
+  only : ℕ
+
+data U : ℕ → Type 0 where
+  mk' : (n : ℕ) → U n
+
+seeU : (n : ℕ) → U n → ℕ
+seeU n u = zero
+
+one : (B : ℕ → Type 0) → ((q : One) → B q.only → ℕ) → B (suc zero) → ℕ
+one B f b = zero
+
+of-one-field : ℕ
+of-one-field = one _ (λ q b. seeU q.only b) (mk' (suc zero))
+
+of-one-field-confused : ℕ
+of-one-field-confused = one _ (λ q b. seeU q.only b) (mk' zero)
+
+record Sized : Type 0 where
+  len : ℕ
+  vec : Vec ℕ len
+
+data S : (n : ℕ) → Vec ℕ n → Type 0 where
+  mkS : (n : ℕ) → (v : Vec ℕ n) → S n v
+
+seeS : (n : ℕ) → (v : Vec ℕ n) → S n v → ℕ
+seeS n v s = zero
+
+dependent : (B : (n : ℕ) → Vec ℕ n → Type 0) → ((q : Sized) → B q.len q.vec → ℕ) → B zero nil → ℕ
+dependent B f b = zero
+
+of-a-field-that-depends-on-another : ℕ
+of-a-field-that-depends-on-another = dependent _ (λ q b. seeS q.len q.vec b) (mkS zero nil)
+
+of-a-field-that-depends-on-another-confused : ℕ
+of-a-field-that-depends-on-another-confused = dependent _ (λ q b. seeS q.len q.vec b) (mkS (suc zero) (cons zero zero nil))
+";
+    with(src, |c| {
+        for name in [
+            "of-a-declared-record",
+            "of-labels-alone",
+            "of-one-field",
+            "of-a-field-that-depends-on-another",
+        ] {
+            assert_eq!(
+                status(c, name),
+                Status::Admitted,
+                "{name}: {:?} {:?}",
+                owed(c, name),
+                refused(c, name)
+            );
+            let confused = format!("{name}-confused");
+            assert_eq!(status(c, &confused), Status::Rejected, "{confused}");
+            assert_eq!(refused(c, &confused), [EK::TypeMismatch], "{confused}");
+        }
+    });
+}
+
+/// Other places of such a spine: under a binder that conversion itself goes under; beside an entry whose type hangs on the projection, at a written
+/// binder and at one of conversion's; at a metavariable whose own codomain does; two metavariables at one projection; beside a dimension.
+#[test]
+fn other_places_of_a_projection_in_a_spine() {
+    let src = "\
+data U : ℕ → Type 0 where
+  mk' : (n : ℕ) → U n
+
+data Id (A : Type 0) (a : A) : A → Type 0 where
+  refl : Id A a a
+
+whole : (B : ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0) → ℕ
+whole B f = zero
+
+h : (q : ℕ × ℕ) → U q.0
+h q = mk' q.0
+
+under-a-binder-of-conversions : ℕ
+under-a-binder-of-conversions = whole _ h
+
+W : (a : ℕ) → U a → Type 0
+W a y = ℕ
+
+seeW : (a : ℕ) → (y : U a) → W a y → ℕ
+seeW a y w = zero
+
+dep : (B : (a : ℕ) → U a → Type 0) → ((q : ℕ × ℕ) → (y : U q.0) → B q.0 y → ℕ) → ℕ
+dep B f = zero
+
+beside-an-entry-whose-type-hangs-on-it : ℕ
+beside-an-entry-whose-type-hangs-on-it = dep _ (λ q y b. seeW q.0 y b)
+
+data Wd : (a : ℕ) → U a → Type 0 where
+  mkWd : (a : ℕ) → (y : U a) → Wd a y
+
+depc : (B : (a : ℕ) → U a → Type 0) → ((q : ℕ × ℕ) → (y : U q.0) → B q.0 y) → ℕ
+depc B f = zero
+
+hw : (q : ℕ × ℕ) → (y : U q.0) → Wd q.0 y
+hw q y = mkWd q.0 y
+
+beside-an-entry-under-a-binder-of-conversions : ℕ
+beside-an-entry-under-a-binder-of-conversions = depc _ hw
+
+dv : (x : (a : ℕ) → U a) → ((q : ℕ × ℕ) → Id (U q.0) (x q.0) (mk' q.0)) → ℕ
+dv x f = zero
+
+at-a-codomain-that-hangs-on-it : ℕ
+at-a-codomain-that-hangs-on-it = dv _ (λ q. refl)
+
+two : (B : ℕ → Type 0) → (C : ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0 → C q.0) → ((q : ℕ × ℕ) → C q.0 → U q.0) → ℕ
+two B C f g = zero
+
+two-metavariables : ℕ
+two-metavariables = two _ _ (λ q b. b) (λ q c. c)
+
+P : 𝕀 → ℕ → Type 0
+P i n = U n
+
+seeP : (i : 𝕀) → (n : ℕ) → P i n → ℕ
+seeP i n b = zero
+
+line : (B : 𝕀 → ℕ → Type 0) → ((i : 𝕀) → (q : ℕ × ℕ) → B i q.0 → ℕ) → ℕ
+line B f = zero
+
+beside-a-dimension : ℕ
+beside-a-dimension = line _ (λ i q b. seeP i q.0 b)
+";
+    with(src, |c| {
+        for name in [
+            "under-a-binder-of-conversions",
+            "beside-an-entry-whose-type-hangs-on-it",
+            "beside-an-entry-under-a-binder-of-conversions",
+            "at-a-codomain-that-hangs-on-it",
+            "two-metavariables",
+            "beside-a-dimension",
+        ] {
+            assert_eq!(
+                status(c, name),
+                Status::Admitted,
+                "{name}: {:?} {:?}",
+                owed(c, name),
+                refused(c, name)
+            );
+        }
+    });
+}
+
+/// A tree that doubles at each level, by a `let`: as a value it is a small graph. (For the two tests below.)
+const TOWER: &str = "\
+data Tr : Type 0 where
+  leaf : ℕ → Tr
+  node : Tr → Tr → Tr
+
+abbrev tower : ℕ → Tr → (Tr → Type 0) → Type 0
+tower zero a Q = Q a
+tower (suc n) a Q = let b : Tr = node a a in tower n b Q
+
+data Q : Tr → Type 0 where
+
+record One : Type 0 where
+
 ";
 
-#[test]
-fn an_unused_variable_spelled_like_a_pattern_behind_a_modules_name_is_warned_of() {
-    let other =
-        "from Specs use K\n\npattern abbrev pub all_fine : K → K\nall_fine k = Specs.wrap k\n";
-    let child = "from Specs use K\n\npattern abbrev pub kid : K\nkid = Specs.bad\n";
-    let hides_it = "\nmod _ (s : K) where";
-    let names_it = "\nk : K\nk = C.kid\n";
-    for (head, above, x, body, write) in [
-        ("use Specs", "", "all_fine", "d", Some("Specs.all_fine")),
-        ("use Specs as s", "", "all_fine", "d", Some("s.all_fine")),
-        (
-            "use Other\nuse Specs",
-            "",
-            "all_fine",
-            "d",
-            Some("Specs.all_fine"),
-        ),
-        (
-            "use Specs\nuse Twin",
-            "",
-            "all_fine",
-            "d",
-            Some("Specs.all_fine"),
-        ),
-        ("mod C", names_it, "kid", "d", Some("C.kid")),
-        ("use Specs as s", "", "s.all_fine", "d", None),
-        ("mod C", names_it, "C.kid", "d", None),
-        ("use Specs", "", "all_fine", "all_fine", None),
-        ("use Specs", "", "plain", "d", None),
-        ("use Specs", "", "twice", "d", None),
-        ("use Specs as s", hides_it, "all_fine", "d", None),
-    ] {
-        let margin = if above == hides_it { "  " } else { "" };
-        let top = format!(
-            "{head}\nfrom Specs use K, wrap\n{above}\n{margin}f : K → K → K\n{margin}f k d = elim k [ wrap {x} ↦ {body} | _ ↦ d ]\n"
-        );
-        let texts = [
-            ("Specs", SPECS),
-            ("Other", other),
-            ("Twin", "pub from Specs use all_fine\n"),
-            ("Top", &top),
-            ("Top.C", child),
-        ];
-        let c = run_over(&texts, &["Top"], |opts| opts);
-        assert!(c.accepted(), "{top}");
-        let rows = &c.module("Top").expect("reported").decls;
-        let noted = (rows.iter().flat_map(|d| &d.noted)).filter(|n| n.kind.is_a_warning());
-        let said: Vec<String> = noted.map(|n| n.words()).collect();
-        let advised = |path| said.len() == 1 && said[0].contains(&format!("write `{path}`;"));
-        assert!(write.map_or(said.is_empty(), advised), "{top}: {said:?}");
-    }
+fn numeral(n: usize) -> String {
+    (0..n).fold("zero".to_string(), |k, _| format!("(suc {k})"))
 }
 
+/// Where the projection is the metavariable's own argument, as at a written `(λ n a. _)`, a large solution with a part that is met twice is read back
+/// with `let`s. It means what the tree meant: a second comparison, at the other projection, agrees with it, and one at another
+/// leaf is refused.
 #[test]
-fn a_hosts_unused_variable_behind_a_lent_module_is_warned_of() {
-    use crate::session::entry::{Entry, GuestScope, ImportLine};
-    use crate::span::Span;
-    let said = antt_terms::with_large_stack(|stack| {
-        let src = "f|Specs.K → Specs.K|λ k. elim k [ Specs.wrap all_fine ↦ Specs.good | r ↦ r ]";
-        let place = |what: &str| {
-            let at = src.find(what).expect("in the text");
-            Span::new(at, at + what.len())
-        };
-        let files = [("Specs".to_string(), SPECS.to_string())]
-            .into_iter()
-            .collect();
-        let lines = [ImportLine::new("Specs", Span::default())];
-        let opts = crate::session::CheckOptions::on(stack);
-        let mut files = crate::session::MemoryModules(files);
-        let mut entry = Entry::open("Mine", &lines, &mut files, opts).expect("it opens");
-        let mut names = crate::names::NameTable::unbranded(src);
-        let scope = GuestScope {
-            uses: super::leaves(&["Specs"]),
-            ..GuestScope::default()
-        };
-        let mut g = entry.builder().group(&[], &[]);
-        let (ty, body) = src[2..].split_once('|').expect("two terms");
-        let [ty, body] = [ty, body]
-            .map(|it| (entry.term(&mut names, &mut g, place(it), &scope)).expect("it is read"));
-        g.clause(crate::build::Lhs::Alias, body, Vec::new(), place("f"));
-        let f = names.name(&super::nm("f"), place("f")).expect("a name");
-        let submitted = entry.submit(&names, &g.function(f, ty).expect("closes"));
-        assert_eq!(submitted.reports[0].status, Status::Admitted);
-        submitted.reports[0].notes.clone()
-    });
-    assert!(
-        matches!(&said[..], [(_, one)] if one.contains("write `Specs.all_fine`;")),
-        "{said:?}"
+fn a_shared_solution_at_a_binder_of_conversions_is_held_to_a_later_comparison() {
+    let n = numeral(8);
+    let src = format!(
+        "{TOWER}abbrev ext : (x : ℕ → ℕ → Tr) → ((n : ℕ) (q : ℕ × ℕ) → Q (x n q.0)) → ((n : ℕ) (q : ℕ × ℕ) → Q (x n q.1)) → One\n\
+         ext x w v = record {{}}\n\n\
+         the-same-leaf : ((n : ℕ) (q : ℕ × ℕ) → tower {n} (leaf n) Q) → ((n : ℕ) (q : ℕ × ℕ) → tower {n} (leaf n) Q) → One\n\
+         the-same-leaf w v = ext (λ n a. _) w v\n\n\
+         another-leaf : ((n : ℕ) (q : ℕ × ℕ) → tower {n} (leaf n) Q) → ((n : ℕ) (q : ℕ × ℕ) → tower {n} (leaf (suc n)) Q) → One\n\
+         another-leaf w v = ext (λ n a. _) w v\n"
     );
-}
-
-#[test]
-fn a_definition_that_does_not_scope_keeps_its_marks() {
-    let (c, _) = warned(
-        "from Low use ℕ, zero, Bit\nfrom Bad use Off, few\n\nf : Bit → ℕ\nf Off = zero\n\ng : ℕ\nunfolding few\ng = zero\n",
-    );
-    assert_eq!(said(&c, "f").0, Status::Skipped);
-    assert!(
-        said(&c, "g").1.contains("was not admitted"),
-        "{:?}",
-        said(&c, "g")
-    );
-}
-
-#[test]
-fn a_lambdas_named_implicit_takes_no_name_that_would_match() {
-    let h = |x: &str| {
-        let text = format!("h : {{n : ℕ}} → T ℕ n → ℕ\nh = λ {{n = {x}}} t. zero\n");
-        said(&check(&text), "h")
-    };
-    assert_eq!(h("m").0, Status::Admitted);
-    for (x, is) in [("zero", "a constructor"), ("Off", "a `pattern abbrev`")] {
-        let words =
-            format!("`{x}` is {is} here, and the pattern of a λ or a `let` only binds names");
-        assert!(h(x).1.contains(&words), "{x}: {:?}", h(x));
-    }
-    // (a constructor that is being declared, and hides a definition of the prelude)
-    let text = "data G : Type 0 where\n  absurd : G\n  hh : (λ (absurd, b). b) (ℕ, G) → G\n";
-    let words = said(&check(text), "G").1;
-    assert!(words.contains("`absurd` is a constructor here"), "{words}");
-}
-
-#[test]
-fn a_missing_case_is_proposed_by_names_that_share_it_out() {
-    let low = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n
-pub data T (A : Type 0) : Type 0 where\n  tip : T A\n  bin : A → T A → T A\n
-pattern abbrev pub Done : T ℕ\nDone = tip\n
-pattern abbrev pub Next : ℕ → T ℕ → T ℕ\nNext n r = bin n r\n
-pub data L : Type 0 where\n  End : L\n  More : L → L\n";
-    let own = "from Low use ℕ, zero, suc, T, L, End, More, Done, Next\n
-pattern abbrev One : T ℕ → T ℕ\nOne r = Low.bin (suc zero) r\n
-pattern abbrev O : L → T (L × L) → T (L × L)\nO l r = Low.bin (End, l) r\n
-pattern abbrev I : L → L → T (L × L) → T (L × L)\nI k l r = Low.bin (More k, l) r\n
-pattern abbrev Last : L → T L\nLast l = Low.bin l Low.tip\n
-pattern abbrev Refused : T ℕ\nRefused = zero\n\n";
-    for (text, words) in [
-        ("it : T ℕ → ℕ\nit Done = zero", "`it (Next _ _) = …`"),
-        (
-            "it : T ℕ → ℕ\nit Done = zero\nit (Next zero r) = zero",
-            "`it (Next (suc _) r) = …`",
-        ),
-        (
-            "it : T (L × L) → ℕ\nit t = elim t [ Low.tip ↦ zero ]",
-            "cases:\n  O _ _ ↦ …\n  I _ _ _ ↦ …",
-        ),
-        (
-            "it : (A : Type 0) → T A → ℕ\nit A Low.tip = zero",
-            "`it A (Low.bin _ _) = …`",
-        ),
-        // (`Last` leaves the longer ones)
-        ("it : T L → ℕ\nit Low.tip = zero", "`it (Low.bin _ _) = …`"),
-    ] {
-        let top = format!("{own}{text}");
-        let c = run_over(&[("Low", low), ("Top", &top)], &["Top"], |opts| opts);
-        let said = said(&c, "it").1;
-        assert!(said.contains(words), "{text}: {said}");
-    }
-}
-
-#[test]
-fn goals_are_shown_beside_a_long_list() {
-    let own = "data L : Type 0 where\n  nil : L\n  cons : ℕ → L → L\n\npattern abbrev One : ℕ → L\nOne a = cons a nil\n\n";
-    let long = |last: &str| format!("{}{last}{}", "(cons x ".repeat(3_000), ")".repeat(3_000));
-    for text in [
-        format!(
-            "it : (x : ℕ) (l : L) → Id L l {} → ℕ\nit x (One a) p = ?\nit x l p = zero",
-            long("nil")
-        ),
-        format!(
-            "it : ℕ → L → ℕ\nit x (One a) = let l : L = {} in let p : Id L l l = refl in ?\nit x l = zero",
-            long("(cons ? nil)")
-        ),
-        format!(
-            "it : ℕ → L → ℕ\nit x (One a) = let p : Id L nil {} → ℕ = λ q. x in ?\nit x l = zero",
-            long("(cons ? nil)")
-        ),
-    ] {
-        let (status, said) = said(&check(&format!("{own}{text}")), "it");
+    with(&src, |c| {
         assert_eq!(
-            (status, said.trim_start_matches('ℕ')),
-            (Status::HasHoles, "")
+            status(c, "the-same-leaf"),
+            Status::Admitted,
+            "{:?} {:?}",
+            owed(c, "the-same-leaf"),
+            refused(c, "the-same-leaf")
         );
+        assert_eq!(status(c, "another-leaf"), Status::Rejected);
+        assert_eq!(refused(c, "another-leaf"), [EK::TypeMismatch]);
+    });
+}
+
+/// What such a pair may cost. In each text a later comparison, or the folded reading, gives a small solution, and the text is admitted in some thousands of
+/// steps. There are four ways of doing more, and each would take 2 ^ (depth) steps on one of these: to take a reading through definitions as the
+/// solution; one through solved metavariables; to let every such pair into all the readings; and to put the closed
+/// candidate to the kernel under a chain of hypotheses. The two chains are four levels deeper than the towers, since the
+/// closed question meets the step limit only there. In the second the projected variable is a binder that conversion itself went under. The last
+/// text is [`TOWER`] at such a binder, whose solution written out as a tree would meet the limit.
+// (not in the audit build: its questions use the declaration's steps, and here they meet the step limit)
+#[test]
+fn a_pair_at_a_projection_stays_cheap() {
+    const DEPTH: usize = 24;
+    let head = "\
+data U : ℕ → Type 0 where
+  mk' : (n : ℕ) → U n
+
+see' : (n : ℕ) → U n → ℕ
+see' n u = zero
+
+data Pr (A : Type 0) (B : Type 0) : Type 0 where
+  pr : A → B → Pr A B
+
+data Id1 (A : Type 1) (a : A) : A → Type 1 where
+  refl1 : Id1 A a a
+
+pair : (B : ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0 → ℕ) → ℕ
+pair B f = zero
+
+whole : (B : ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0) → ℕ
+whole B f = zero
+
+h : (q : ℕ × ℕ) → U q.0
+h q = mk' q.0
+
+";
+    // `N r` doubles at each level, over a pair; `M a` alike over a number. `base`: what both are at the bottom, of `x`
+    let towers = |base: fn(&str) -> String| {
+        let mut s = format!(
+            "abbrev N0 : ℕ × ℕ → Type 0\nN0 r = {}\n\nabbrev M0 : ℕ → Type 0\nM0 a = {}\n\n",
+            base("r.0"),
+            base("a")
+        );
+        for i in 1..=DEPTH {
+            let j = i - 1;
+            s += &format!(
+                "abbrev N{i} : ℕ × ℕ → Type 0\nN{i} r = Pr (N{j} r) (N{j} r)\n\n\
+                 abbrev M{i} : ℕ → Type 0\nM{i} a = Pr (M{j} a) (M{j} a)\n\n"
+            );
+        }
+        s + &format!(
+            "seeN : (r : ℕ × ℕ) → N{DEPTH} r → ℕ\nseeN r b = zero\n\n\
+             pairF : (B : ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0 → ℕ) → Id1 (ℕ → Type 0) B M{DEPTH} → ℕ\npairF B f e = zero\n\n"
+        )
+    };
+    let a_tower = "t : ℕ\nt = pairF _ (λ q b. seeN q b) refl1\n";
+    let through_definitions = towers(|x| format!("U {x}")) + a_tower;
+    let past_the_old_wait = towers(|_| "ℕ".to_string()) + a_tower;
+    let dups = (0..DEPTH).fold("(mk' q.0)".to_string(), |e, _| format!("(dup {e})"));
+    let through_solved_metavariables = towers(|x| format!("U {x}"))
+        + &format!(
+            "dup : {{A : Type 0}} → A → Pr A A\ndup a = pr a a\n\nsame : {{A : Type 0}} → A → A → ℕ\nsame a b = zero\n\n\
+             t : ℕ\nt = pairF _ (λ q b. same {dups} b) refl1\n"
+        );
+    let under_a_chain_of_hypotheses = |depth: usize, body: &str| {
+        let number = numeral(depth);
+        let hypotheses: Vec<String> = (1..=depth).map(|i| format!("h{i}")).collect();
+        format!(
+            "data P : ℕ → Type 0 where\n  mkP : (n : ℕ) → P n\n\ng : ℕ → ℕ → ℕ\ng a b = a\n\n\
+             abbrev Tel : ℕ → ℕ → Type 0\nTel zero s = ℕ\nTel (suc n) s = P s → Tel n (g s s)\n\n\
+             t : (s : ℕ) → Tel {number} s\nt = λ s {}. {body}\n",
+            hypotheses.join(" ")
+        )
+    };
+    let at_a_written_binder = under_a_chain_of_hypotheses(DEPTH + 4, "pair _ (λ q b. see' q.0 b)");
+    let at_a_binder_of_conversions = under_a_chain_of_hypotheses(DEPTH + 4, "whole _ h");
+    let a_shared_solution = format!(
+        "{TOWER}abbrev ext : (x : ℕ → ℕ → Tr) → ((n : ℕ) (q : ℕ × ℕ) → Q (x n q.0)) → One\next x w = record {{}}\n\n\
+         t : ((n : ℕ) (q : ℕ × ℕ) → tower {} (leaf n) Q) → One\nt w = ext (λ n a. _) w\n",
+        numeral(DEPTH)
+    );
+    for (what, text) in [
+        ("through definitions", through_definitions),
+        ("past the old wait", past_the_old_wait),
+        ("through solved metavariables", through_solved_metavariables),
+        ("under a chain of hypotheses", at_a_written_binder),
+        (
+            "under a chain, at a binder of conversion's",
+            at_a_binder_of_conversions,
+        ),
+        (
+            "a shared solution at a binder of conversion's",
+            a_shared_solution,
+        ),
+    ] {
+        with(&format!("{head}{text}"), move |c| {
+            assert_eq!(
+                status(c, "t"),
+                Status::Admitted,
+                "{what}: {:?} {:?}",
+                owed(c, "t"),
+                refused(c, "t")
+            );
+        });
     }
 }
 
-/// A missing case is proposed by a definition whose implicit argument an index tells.
+/// The projections have positions only where they are distinct variables after the η-step. One projection twice, one beside the variable itself, and one
+/// that begins with another leave more than one solution, so such a pair waits.
 #[test]
-fn a_case_is_proposed_by_a_definition_with_an_implicit_argument() {
-    let src = "data N : Type 0 where\n  z : N\n  s : N → N\ndata V : N → Type 0 where\n  vn : V z\n  vc : {n : N} → V n → V (s n)\n\
-        pattern abbrev more : {n : N} → V n → V (s n)\nmore r = vc r\nf : {n : N} → V n → N\nf vn = z\n";
-    let c = antt_terms::with_large_stack(move |stack| crate::session::check_file(src, stack));
-    let said = c.decls.last().expect("f").errors[0].message.to_string();
-    assert!(said.contains("`f (more _) = …`"), "{said}");
+fn projections_that_overlap_have_no_position() {
+    let src = "\
+data U : ℕ → Type 0 where
+  mk' : (n : ℕ) → U n
+
+see' : (n : ℕ) → U n → ℕ
+see' n u = zero
+
+twice : (B : ℕ → ℕ → Type 0) → ((q : ℕ × ℕ) → B q.0 q.0 → ℕ) → ℕ
+twice B f = zero
+
+one-projection-twice : ℕ
+one-projection-twice = twice _ (λ q b. see' q.0 b)
+
+beside : (B : ℕ × ℕ → ℕ → Type 0) → ((q : ℕ × ℕ) → B q q.0 → ℕ) → ℕ
+beside B f = zero
+
+beside-the-variable-itself : ℕ
+beside-the-variable-itself = beside _ (λ q b. see' q.0 b)
+
+within : (B : ℕ × ℕ → ℕ → Type 0) → ((q : (ℕ × ℕ) × ℕ) → B q.0 q.0.1 → ℕ) → ℕ
+within B f = zero
+
+one-that-begins-with-another : ℕ
+one-that-begins-with-another = within _ (λ q b. see' q.0.1 b)
+";
+    with(src, |c| {
+        for name in [
+            "one-projection-twice",
+            "beside-the-variable-itself",
+            "one-that-begins-with-another",
+        ] {
+            assert_eq!(status(c, name), Status::Unsolved, "{name}");
+        }
+    });
+}
+
+/// Only where `?m x̄` says something of `?m`: at a spine that is no pattern, and under a face of the metavariable's own cube, that the type is a product
+/// there forces nothing elsewhere. Refused as before.
+#[test]
+fn at_a_spine_that_does_not_invert_it_is_refused_as_before() {
+    let src = "\
+at-a-constructor : ℕ
+at-a-constructor = let h : (n : ℕ) → _ → ℕ = λ n z. zero in both (h (suc zero)) (λ (x, y). x)
+
+under : (φ : 𝔽) → ([ φ ] → ℕ) → ℕ
+under φ f = zero
+
+under-a-face : 𝕀 → ℕ
+under-a-face i = let h : _ → ℕ = λ z. zero in under (i = 0) (both h (λ (x, y). x))
+";
+    with(src, |c| {
+        assert_eq!(refused(c, "at-a-constructor"), [EK::CannotInfer]);
+        assert_eq!(refused(c, "under-a-face"), [EK::CannotInfer]);
+    });
+}
+
+/// Not in a text that is elaborated by itself, whose refusal need not end the declaration: a tactic's argument. Also where the check
+/// around such a text has its last try. Nor under an `unfold … in` that unfolds something new, which decides no blank from outside.
+#[test]
+fn in_a_text_that_is_elaborated_by_itself_it_is_refused_as_before() {
+    let src = "\
+infixl 6 ◌+◌
+◌+◌ : ℕ → ℕ → ℕ
+zero + n = n
+suc m + n = suc (m + n)
+
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} x y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]
+
+abbrev refl {ℓ} : {A : Type ℓ} {x : A} → x ≡ x
+refl {x = x} = λ _. x
+
+abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+ap f p = λ i. f (p i)
+
++-zero : (n : ℕ) → n + zero ≡ n
+unfolding ◌+◌
++-zero zero = refl
++-zero (suc n) = ap suc (+-zero n)
+
+in-an-unfold : ℕ
+in-an-unfold = both (λ q. unfold ◌+◌ in let (x, y) = q in x + y) (λ r. zero)
+
+in-an-unfold-outside-any-application : ℕ
+in-an-unfold-outside-any-application = let f : _ → ℕ = λ q. unfold ◌+◌ in let (x, y) = q in x + y in f (zero, zero)
+
+proved : {G : Type 0} → (k : ℕ) → ((g : G) → k + zero ≡ k) → ℕ
+proved k f = zero
+
+in-a-tactics-argument : ℕ → ℕ
+in-a-tactics-argument k = proved k (λ q. rw (let (x, y) = q in let u : ℕ = x + y in +-zero k) refl)
+";
+    with(src, |c| {
+        for (name, kind) in [
+            ("in-an-unfold", EK::CannotInfer),
+            ("in-an-unfold-outside-any-application", EK::CannotInfer),
+            ("in-a-tactics-argument", EK::RewriteUndetermined),
+        ] {
+            assert_eq!(refused(c, name), [kind], "{name}");
+        }
+    });
+}
+
+/// A hole's type is not the pattern's to say: refused as before, in the words that say whose the type is and what to write.
+#[test]
+fn at_a_hole_it_is_refused_as_before() {
+    let src = "\
+f : ℕ
+f = both {G = ?g} (λ (x, y). x) (λ (x, y). y)
+";
+    with(src, |c| {
+        assert_eq!(refused(c, "f"), [EK::CannotInfer]);
+        let d = c.decls.iter().find(|d| d.name == "f").expect("f");
+        let (found, advice) = (d.errors[0].message.finding(), d.errors[0].advice());
+        assert!(
+            found.starts_with("this tuple pattern's components cannot be bound: its type is not yet determined here — it depends on ?0 (a hole)"),
+            "{found}"
+        );
+        assert!(
+            advice
+                .as_ref()
+                .is_some_and(|a| a.starts_with("fill the hole at ")),
+            "{advice:?}"
+        );
+    });
+}
+
+/// Two projections of one variable are not taken for equal: `?F q.0 ≟ ?F q.1` waits, and is refused by the elaborator once `?F` is known.
+#[test]
+fn two_projections_in_two_spines_are_not_equal_by_congruence() {
+    let src = "\
+data T : ℕ → Type 0 where
+  mk : (n : ℕ) → T n
+
+pick : {F : ℕ → Type 0} → (p : ℕ × ℕ) → (F p.0 → F p.1) → ((n : ℕ) → F n) → ℕ
+pick p f k = zero
+
+f : ℕ × ℕ → ℕ
+f q = pick q (λ x. x) (λ n. mk n)
+";
+    with(src, |c| {
+        assert_eq!(refused(c, "f"), [EK::TypeMismatch]);
+        let d = c.decls.iter().find(|d| d.name == "f").expect("f");
+        let found = d.errors[0].message.finding();
+        assert!(found.starts_with("`q.0` ≟ `q.1`: does not hold"), "{found}");
+    });
+}
+
+/// The unifier's part by itself: with the domain written as a product of blanks, `y : ?B p.0` for the pair's unseen variable `p`, and
+/// `?B p.0 ≟ ℕ` is solved, since ℕ does not use `p`.
+#[test]
+fn a_right_hand_side_that_does_not_use_the_projected_variable_solves() {
+    let src = "\
+plain : ℕ
+plain = both {G = _ × _} (λ (x, y). x) (λ (x, y). suc y)
+
+named : ℕ
+named = both {G = (a : _) × _} (λ (x, y). x) (λ (x, y). suc y)
+";
+    with(src, |c| {
+        for name in ["plain", "named"] {
+            assert_eq!(
+                status(c, name),
+                Status::Admitted,
+                "{name}: {:?}",
+                owed(c, name)
+            );
+        }
+    });
 }

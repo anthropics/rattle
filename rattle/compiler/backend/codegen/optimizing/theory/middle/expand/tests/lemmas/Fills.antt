@@ -1,23 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Code that meets `Fills`, and code that does not.
+-- Code that meets `Moves`, and code that does not.
+from Prim.Native.Nat use ◌+◌
 from Rattle.expand_theory.specs.Expanded use steps, there
-from Rattle.expand_theory.specs.Lemmas.Bulk.Covered use bare
-from Rattle.expand_theory.specs.Lemmas.Bulk.Fills.Stated use Fill, Fills, Room
-from Rattle.expand_theory.specs.Lemmas.Bulk.Leap use ones, spread
 from Rattle.expand_theory.specs.Lemmas.Bulk.Wide use jumps
+from Rattle.expand_theory.specs.Lemmas.Copies.Moved use all_moved, at_rest, load_digit
+from Rattle.expand_theory.specs.Lemmas.Copies.Pieces use Span, copy_of
+from Rattle.expand_theory.specs.Lemmas.Moves.Stated use Move, Moves
 from Rattle.mid.specs.Graph use Code, Graph, jump, return
 from Rattle.mid.specs.Meaning use Regs, State, finish, step
-from Rattle.mid.types use Operand
 from Rattle.wide_run.specs.Run use Act, Mem, call as calling, go, ret, stuck as halt
+from RattleLemmas.Memory use load_bytes
+from RattleLemmas.Proofs.Memory use store_bytes_inside
+from std.Bool use false
 from std.List use [], ◌∷◌
 from std.Logic use ◌≢◌
-from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, refl, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-abbrev regs : Fill
-regs = record { to = record { id = 0 }; word = Operand.Imm ones; len = record { id = 1 } }
+abbrev regs : Move
+regs = record { to = record { id = 0 }; from = record { id = 1 }; len = record { id = 2 } }
 
 abbrev done : Code
 done = ([], return [])
@@ -25,12 +28,14 @@ done = ([], return [])
 abbrev one_block : Graph
 one_block = record { blocks = [ done ]; params = []; area = 0 }
 
--- a fill of no bytes needs no line
-pub nothing_fills : Fills regs none 2 0 0 0 one_block ([], jump 0)
-nothing_fills named c' at area ρ m b least most room word held =
-    let none_left : ρ 1 ≡ 0 = omega in
-    jumps one_block area _ 0 c' ρ m at
-      (there (refl, refl, refl, λ r l. refl, rw none_left (bare m (λ k. b) (ρ 0) room.bytes)))
+-- a copy of no bytes needs no line
+pub nothing_moves : Moves regs 3 0 0 0 one_block ([], jump 0)
+nothing_moves named c' at area ρ m least most span anywhere =
+    let none_left : ρ 2 ≡ 0 = omega in
+    let same = all_moved m.at m.at (ρ 0) (ρ 1) 0 span.bytes (at_rest m.at (ρ 0) (ρ 1) 0) in
+    jumps one_block area _ 0 c' ρ m at (
+      there (refl, refl, refl, λ r l. refl,
+        rw none_left λ i. record { space = m.space; at = same i; world = m.world }))
 
 abbrev ended : Act State → Option Mem
 ended halt = none
@@ -38,19 +43,24 @@ ended (go k m) = some m
 ended (calling g ws k) = none
 ended (ret ws) = none
 
--- A fill of one byte does: where the byte at 8 is not yet 1, code that stands at its end already
--- has not written it.
+-- A copy of one byte does: where the byte at 1 is not yet the byte at 2, code that stands at its
+-- end already has not copied it.
 pub one_byte : (m : Mem) (ρ : Regs)
-    → ρ 0 ≡ 8
-    → ρ 1 ≡ 1
-    → Room m 8 1
-    → m.at 8 ≢ 1
-    → Fills regs none 2 1 1 0 one_block done
+    → ρ 0 ≡ 1
+    → ρ 1 ≡ 2
+    → ρ 2 ≡ 1
+    → Span m 1 2 1 false
+    → m.at 1 ≢ m.at 2
+    → Moves regs 3 1 1 0 one_block done
     → ⊥
 unfolding step finish
-one_byte m ρ to len room differ fills =
-    elim (fills (omega, tt, omega) done refl 0 ρ m 1 omega omega (rw (to, len) room)
-      (λ k few. spread 1 k omega few) tt) [
-        | there p ↦ differ ((rw (to, len) at p.4).inside 0 omega)
-        | steps k m' e next ↦ none-ne-some m' (ap ended e)
-      ]
+one_byte m ρ to from len span differ moves =
+    elim (moves (omega, omega, omega) done refl 0 ρ m omega omega (rw (to, from, len) span) tt) [
+      | there p ↦
+          let copied : m ≡ copy_of m 1 2 1 = rw (to, from, len) at p.4 in
+          differ (
+            ap (λ (x : Mem). x.at (1 + 0)) copied
+            ∙ store_bytes_inside m.at 1 1 (load_bytes m.at 1 2) 0 omega
+            ∙ load_digit m.at span.bytes 1 2 0 omega)
+      | steps k m' e next ↦ std.Option.none-ne-some m' (ap ended e)
+    ]

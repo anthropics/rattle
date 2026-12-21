@@ -1,260 +1,467 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What follows from a direct call's types, and from the layouts that the compiler was given.
+-- A statement sees the locals that share memory as locals with homes.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
-from Rattle.assembler.specs.Lemmas.Running use AfterReserves, already
-from Rattle.assembler.specs.Loaded use Linked
-from Rattle.layout.specs.Internal.Functions use StandsFor, answers_of
-from Rattle.layout.specs.Layouts use IsFor
-use Rattle.layout.specs.Soundness
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.mir.specs.Items use enter, function_of, written_function_of
-from Rattle.mir.specs.Types.Items.ItemEntry use Entry
-from Rattle.mir.types use item-Entry as Entry-variants
-from Rattle.o3_graph.specs.Halves use MayLower
-from Rattle.o3_interface.specs.Compiled use Input, IsLinkedFor, Needs
-from Rattle.o3_rules.specs.Lemmas.Calls.Entries use plain_signature
-from Rattle.o3_rules.specs.Lemmas.Machine.Entering use IsTyped
-from Rattle.o3_rules.specs.Lemmas.Reading.Starting use context_declarations
-from Rattle.x64_backend.specs.Compiled use HaveShapes
-from Rattle.x64_refinement.specs.Convention use Passing, direct_signature
-from Rattle.x64_refinement.specs.Internal.Frame use ShapeId, Shapes
-from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of
-from Rattle.x64_refinement.specs.Internal.Shapes use AreSound
-from Rattle.x64_refinement.specs.Internal.TableRuntime use IsRunningOut
-from Rattle.x64_refinement.specs.Lemmas.Activation use Host
-from Rattle.x64_refinement.specs.Lemmas.Layouts use answers_are_sound
-from Rattle.x64_refinement.specs.Lemmas.Tables.Terms use length-somes, term_has_form
-from Rattle.x64_refinement.specs.Lemmas.Values use eq_of_same_type
-from Rattle.x64_refinement.specs.Linking use signature_in
-from RattleDenotation.Context use Context, concrete, has_type, have_types, type_layout
-from RattleDenotation.Denotation use can_start, context_of, prologue, reserving
-from RattleDenotation.Operations use for_frame, for_tables, reserve
-from RattleDenotation.Tables use builds_tables
-from RattleFunction.Function use CallSite, routine_of
-from RattleFunction.Operations use resumed
-use RattleFunction.Processor
-from RattleLanguage.Options use all, is_some
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Function, Generics, Ty, const_term, local_types
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use
-    Concrete, Declarations, Environment, a_const, add_terms, instantiate, lookup, part_of
-from RattleLanguage.Value use Value
-from RattleMachine.Machine use runs_out
-from RattleMachine.Thread use Caller, Computation, at_node
-from RattleTrees.Node use op
-from RattleTrees.Proofs.Tree use root-node
+pub mod Entering
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.mid.specs.Graph use Code
+from Rattle.mid.specs.Meaning use Regs, meaning
+from Rattle.o3_interface.specs.Frame use top
+from Rattle.o3_interface.specs.Lowered use MirState, Points
+from Rattle.o3_rules.specs.Lemmas.Calls.Invoking use settled_without
+from Rattle.o3_rules.specs.Lemmas.Following use as_tree, knowing
+from Rattle.o3_rules.specs.Lemmas.Function.Granting use image_if, lent_start, relent
+from Rattle.o3_rules.specs.Lemmas.Function.Viewing.Entering use
+    either_way, is_not_used, same_either_way, settled_viewed, shared_at, shows_with_target,
+    shows_without_target
+pub from Rattle.o3_rules.specs.Lemmas.Function.Viewing.Entering use
+    IsSeen, as_before, as_gone, as_held, as_target, home, is_plan, is_seen, still_points,
+    still_shared, viewed, was_used, written_at
+from Rattle.o3_rules.specs.Lemmas.Machine.Accesses use assuming
+from Rattle.o3_rules.specs.Lemmas.Machine.Spares use spare_in, spare_is_same
+from Rattle.o3_rules.specs.Lemmas.Open.Updating use stack_ends_low
+from Rattle.o3_rules.specs.Lemmas.Writing use home_is_own
+from Rattle.o3_rules.specs.Lemmas.Writing.Homes use in_memory_at
+from Rattle.o3_tracking.specs.Activation use Stands, setting
+use Rattle.o3_tracking.specs.Homes as Homes
+from Rattle.o3_tracking.specs.Homes use
+    Home, IsAtHome, IsHome, IsInMemory, IsPlan, address_of, idle, is_for_open, is_shared, pointed,
+    read_from, seen, shared, spot_of, uses
+from Rattle.o3_tracking.specs.Known use
+    IsForResult, IsKept, IsLent, IsPlaced, IsSettled, Known, Run, Scope, Shows, base, covers,
+    is_home_of, is_spot_of, lending, result_room, room_of, size_of, this, with_loans, without
+from Rattle.o3_tracking.specs.Reading.Statements use leaving
+from Rattle.o3_tracking.specs.Shared.Loans use AreAmong, Loan, Loans
+from Rattle.o3_tracking.specs.Shared.Open use own_loan
+from Rattle.o3_tracking.specs.Shared.Spots use
+    ArePassed, AreSeen, CanSee, IgnoresTarget, IsWritable, Sight, housing, seen_as
+from Rattle.o3_tracking.specs.Statements use At, IsLater, Leaves, Left, Passes, reader_of
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.x64_refinement.specs.Convention use by_address
+from RattleDenotation.Denotation use Flow, exiting, normally, returning
+from RattleDenotation.Expressions use Locals
+from RattleDenotation.Operations use Call, Op
+from RattleFunction.Agreement use IsWellFormed, has_byte, is_private
+from RattleFunction.Proofs.Blocks use any_at, by_test
+from RattleFunction.Proofs.Frame use own_found, same_place
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Bytes use end_of, in_range, range
+from RattleLanguage.Options use is_some
+from RattleLanguage.Syntax use Local
+from RattleLanguage.Value use BlockId, Value
+from RattleMachine.Thread use Computation
+from RattleMemory.Memory use Block
+from RattleTables.Proofs.Among use in_either
+from RattleTables.Proofs.Lists use value_in
+from RattleTables.Table use IsIn
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Tree use Tree, ◌>>=◌
 from native.Bool use eqb
-from native.List use get_elem?, length
-from std.Bool use Bool, false≢true, true, ◌&&◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl
+from std.Bool use Bool, cond, false, false≢true, true
+from std.List use [], ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- ## Arguments
+mod _ (it : Run) (scope : Scope) (sight : Sight) (can : CanSee it scope sight) where
+  abbrev inside : Run
+  inside = viewed it scope sight can
 
-both : {a b : Bool} → a && b ≡ true → (a ≡ true) × (b ≡ true)
-both {a} {b} holds = grind_qf
+  -- ## After the statement
 
-mod _ (context : Context) where
-  pub typed_count : (values : List Value) (types : List Syntax.Ty)
-      → have_types context values types ≡ true
-      → length values ≡ length types
-  typed_count [] [] _ = refl
-  typed_count (_ ∷ values) (_ ∷ types) typed = omega only (typed_count values types (both typed).1)
-  typed_count _ _ never = absurd (false≢true never)
+  mod _ {first last : Known} {start later : MirState} (before : IsSettled it scope first start)
+      (loans more : Loans) (settled : IsSettled inside (lending scope more) last later)
+      (are_seen : AreSeen it sight loans) (of_memory : ArePassed it.plan sight more) where
+    still_home : (local address : ℕ)
+        → is_home_of it local address ≡ true
+        → is_home_of inside local address ≡ true
+    still_home local address is_home = elim (is_seen it scope sight can local) [
+      | as_before same _ ↦
+          subst⁻¹
+            (λ own. covers (address_of (base it) it.pin own) (room_of it local) address ≡ true) same
+            is_home
+      | as_target _ is_it _ ↦ absurd (false≢true (rw is_it at is_home))
+      | as_held _ is_it _ ↦ absurd (false≢true (rw is_it at is_home))
+      | as_gone _ is_it _ ↦ absurd (false≢true (rw is_it at is_home))
+    ]
 
-  pub typed_at : (values : List Value) (types : List Syntax.Ty) (index : ℕ) (value : Value)
-      → have_types context values types ≡ true
-      → get_elem? values index ≡ some value
-      → (ty : Syntax.Ty) × (get_elem? types index ≡ some ty) × (has_type context value ty ≡ true)
-  typed_at [] _ _ _ _ never = absurd (cc only never)
-  typed_at (_ ∷ _) [] _ _ never _ = absurd (false≢true never)
-  typed_at (own ∷ _) (ty ∷ _) zero value typed found =
-      (ty, refl, rw (← some-injective own value found) (both typed).0)
-  typed_at (_ ∷ values) (_ ∷ types) (suc index) value typed found =
-      typed_at values types index value (both typed).1 found
+    is_plain : (local : Local)
+        → home it scope sight can local ≡ it.plan.home local
+        → (is_shared (home it scope sight can local) ≡ false) ⊎ (sight.is_passed local ≡ true)
+        → is_shared (it.plan.home local) ≡ true
+        → ¬ ((local ≡ sight.target) ⊎ (sight.is_held local ≡ true))
+    is_plain _ same (inl other) is_it _ = cc only (is_it, rw same at other)
+    is_plain local _ (inr passed) is_it used =
+        let is_spare = can.passed_are_spare local passed in
+        let (pointer, mirrors) = value_in _ is_spare in
+        is_not_used it scope sight can local (before.spares local pointer mirrors).is_owned is_spare
+          is_it used
 
-pub same_passings : (passings : List Passing) (values : List Value) (passing_of : Value → Passing)
-    → length passings ≡ length values
-    → ((index : ℕ) (passing : Passing) (value : Value)
-        → get_elem? passings index ≡ some passing
-        → get_elem? values index ≡ some value
-        → passing_of value ≡ passing)
-    → map passing_of values ≡ passings
-same_passings [] [] _ _ _ = refl
-same_passings [] (_ ∷ _) _ never _ = absurd (omega only never)
-same_passings (_ ∷ _) [] _ never _ = absurd (omega only never)
-same_passings (passing ∷ others) (value ∷ rest) passing_of same each =
-    ap (λ it. it ∷ map passing_of rest) (each 0 passing value refl refl)
-    ∙ ap (λ it. passing ∷ it)
-        (same_passings others rest passing_of (omega only same) λ index. each (suc index))
+    abbrev next : Known
+    next = record (relent it last (loans ++ more)) {
+      images = λ local.
+          cond (sight.is_passed local) (last.images local)
+            (image_if (last.locals local) (last.images local));
+    }
 
--- ## The signature
+    is_not_passed : (loan : Loan) → IsIn loan loans → sight.is_passed loan.local ≡ false
+    is_not_passed loan listed =
+        let (_, is_it, used) = are_seen loan listed in
+        by_test (sight.is_passed loan.local)
+          (λ passed. absurd (
+            is_plain loan.local (still_shared it scope sight can loan.local passed) (inr passed)
+              is_it used))
+          λ plain. plain
 
-pub typed_result :
-    {declarations : Declarations} {f : Function} {site : CallSite}
-    (typed : IsTyped declarations f site)
-    → concrete typed.context f.result ≡ some site.result_type
-typed_result {f = f} typed =
-    let (own, found, checked) = bind_found (concrete typed.context f.result) _ typed.checks in
-    found ∙ ap some (eq_of_same_type _ _ (only_if_found _ tt checked).0)
+    still_hidden : {any_bytes : Bytes}
+        → IsWellFormed (setting it.call) later.memory any_bytes
+        → (local address : ℕ) → is_spot_of it local address ≡ true
+        → IsKept it scope address
+          ⊎ (Homes.is_seen (it.plan.home local) ≡ true)
+          ⊎ ((local ≡ sight.target) ⊎ (sight.is_held local ≡ true))
+            × (is_shared (it.plan.home local) ≡ true)
+        → is_private (setting it.call) later.memory address ≡ true
+    still_hidden valid local address is_spot kept =
+        let InSpot = λ (own : Home). covers (spot_of own) (room_of it local) address ≡ true in
+        elim (is_seen it scope sight can local) [
+          | as_before same other ↦
+              settled.spots_are_hidden local address (subst⁻¹ InSpot same is_spot) (elim kept [
+                | inl free ↦ inl free
+                | inr (inl shown) ↦ inr (rw same shown)
+                | inr (inr (used, is_it)) ↦ absurd (is_plain local same other is_it used)
+              ])
+          | as_target _ is_it (_, writable) ↦
+              (home_is_own inside (lending scope more) valid settled local address (
+                subst⁻¹ (λ found. covers found (room_of it local) address ≡ true)
+                  (written_at it scope sight can writable).0
+                  (subst InSpot is_it is_spot))).is_hidden
+          | as_held _ is_it (_, same) ↦
+              settled.spots_are_hidden local address
+                (subst⁻¹ InSpot same (subst InSpot is_it is_spot)) (inr (rw same refl))
+          | as_gone _ is_it (gone, other, same) ↦
+              settled.spots_are_hidden local address
+                (subst⁻¹ InSpot same (subst InSpot is_it is_spot))
+                (elim kept [
+                  | inl free ↦ inl free
+                  | inr (inl never) ↦ absurd (false≢true (rw is_it at never))
+                  | inr (inr (inl never, _)) ↦ absurd (other never)
+                  | inr (inr (inr never, _)) ↦ absurd (cc only (never, gone))
+                ])
+        ]
 
-mod _ {linked : Linked} (host : Host linked) (input : Input) (needs : Needs) (f : Function)
-    (site : CallSite) (typed : IsTyped host.setting.program.declarations f site) (layouts : Layouts)
-    (is_linked : IsLinkedFor host input needs)
-    (inputs : (function_of input.function ≡ f) × (input.layouts ≡ layouts))
-    (is_plain : f.generics.parameter_count ≡ 0) (is_first_way : site.way ≡ 0)
-    (has_started : can_start typed.context f ≡ true) where
-  abbrev pub program : Declarations
-  program = host.setting.program.declarations
+    lent_of_spot : {any_bytes : Bytes}
+        → IsWellFormed (setting it.call) later.memory any_bytes
+        → (loan : Loan) → IsIn loan loans
+        → IsLent it next later loan
+    lent_of_spot valid loan listed =
+        let (is_own, is_it, used) = are_seen loan listed in
+        let (address, is_at) = shared_at _ is_it in
+        let is_open = it.is_plan.knows_open loan.local ∙ ap is_for_open is_at in
+        record {
+          is_open = is_open;
+          is_word = rw is_at (
+              omega only (before.spots_are_taken loan.local address (ap spot_of is_at),
+                before.has_depth, it.call.is_placed.is_inside, it.call.is_at_entry.is_on_stack,
+                stack_ends_low it valid));
+          lies =
+              rw (ap (λ (own : Loan). own.source) is_own, ap (λ (own : Loan). own.is_whole) is_own)
+                (address, rw is_at refl, is_open, rw is_at omega, rw is_at omega,
+                  λ at is_spot. still_hidden valid loan.local at is_spot (inr (inr (used, is_it))));
+        }
 
-  pub same_program : typed.context.declarations ≡ program
-  same_program =
-      context_declarations program f site.callee.generic_args typed.context typed.has_context
+    stays_at : (loan : Loan)
+        → IsIn loan more
+        → loan ≡ own_loan loan.local
+        → (address : ℕ) → it.plan.home loan.local ≡ shared address
+        → sight.is_passed loan.local ≡ true
+        → last.lent_at loan.local ≡ address
+    stays_at loan listed is_so address is_at passed =
+        let (first, found, _, low, high, _) =
+          (settled.lent (own_loan loan.local) (rw (settled.has_loans, ← is_so) listed)).lies in
+        let starts : address ≡ first =
+          some-injective _ _
+            (rw (still_shared it scope sight can loan.local passed, is_at) at found) in
+        omega only (starts, low, high)
 
-  pub is_for_x86 : typed.context.declarations.target ≡ x86_64
-  is_for_x86 = ap (λ (it : Declarations). it.target) same_program ∙ host.is_linked.is_for_x86
+    lent_of_memory : (loan : Loan) → IsIn loan more → IsLent it next later loan
+    lent_of_memory loan listed =
+        let old = settled.lent loan (rw settled.has_loans listed) in
+        elim (of_memory loan listed) [
+          | inl (is_so, points) ↦
+              let source = ap (λ (own : Loan). own.source) is_so in
+              record {
+                is_open = it.is_plan.knows_open loan.local ∙ ap is_for_open points;
+                is_word = rw points old.is_word;
+                lies = rw (source, points) (rw source at old.lies);
+              }
+          | inr (is_so, is_it, passed) ↦
+              let (address, is_at) = shared_at _ is_it in
+              let is_open = it.is_plan.knows_open loan.local ∙ ap is_for_open is_at in
+              let same = stays_at loan listed is_so address is_at passed in
+              let (_, _, _, _, _, hidden) =
+                rw (ap (λ (own : Loan). own.source) is_so) at old.lies in
+              record {
+                is_open = is_open;
+                is_word = rw (is_at, ← same) old.is_word;
+                lies =
+                    rw (ap (λ (own : Loan). own.source) is_so,
+                        ap (λ (own : Loan). own.is_whole) is_so)
+                      (address, rw is_at refl, is_open, rw is_at omega, rw is_at omega,
+                        λ at is_spot.
+                          hidden at
+                            (rw (still_shared it scope sight can loan.local passed) is_spot));
+              }
+        ]
 
-  is_made : instantiate program f.generics site.callee.generic_args ≡ some typed.context.environment
-  is_made =
-      let (environment, found, same) =
-        bind_found (instantiate program f.generics site.callee.generic_args) _ typed.has_context in
-      found ∙ ap (λ (own : Context). some own.environment) (some-injective _ _ same)
+    settled_relent : {any_bytes : Bytes}
+        → IsWellFormed (setting it.call) later.memory any_bytes
+        → IsSettled it (lending scope (loans ++ more)) next later
+    settled_relent valid = record {
+      is_placed = before.is_placed;
+      is_laid_out = settled.is_laid_out;
+      are_in_frame = settled.are_in_frame;
+      has_frames = settled.has_frames;
+      has_call = settled.has_call;
+      has_depth = settled.has_depth;
+      homes_are_taken = before.homes_are_taken;
+      spots_are_taken = before.spots_are_taken;
+      spots_are_hidden = λ local address is_spot kept.
+          still_hidden valid local address is_spot
+            (elim kept [ inl free ↦ inl free | inr shown ↦ inr (inl shown) ]);
+      slots_are_taken = settled.slots_are_taken;
+      slots_are_apart = λ id part address found has.
+          let old = settled.slots_are_apart id part address found has in
+          (λ local.
+              by_test (is_home_of it local address)
+                (λ is_home. absurd (cc only (still_home local address is_home, old.0 local)))
+                λ is_not. is_not,
+            old.1, old.2);
+      result_is_own = settled.result_is_own;
+      values = λ local value found.
+          let old = settled.values local value found in
+          record {
+            ty = old.ty;
+            exists = old.exists;
+            is_typed = old.is_typed;
+            has_image = rw (found, same_either_way _ _) old.has_image;
+          };
+      spares = λ local pointer is_it.
+          let old = spare_in (settled.spares local pointer is_it) it refl refl in
+          spare_is_same old _ next refl (refl, refl, refl, refl)
+            λ listed. elim (in_either loans more _ listed) [
+              | inl of_spot ↦
+                  let (_, is_so, used) = are_seen _ of_spot in
+                  absurd (
+                    is_not_used it scope sight can local old.is_owned (ap is_some is_it) is_so used)
+              | inr other ↦ elim (of_memory _ other) [
+                | inl (never, _) ↦ absurd (cc only (ap (λ (own : Loan). own.source) never))
+                | inr (_, _, passed) ↦ (rw settled.has_loans other, rw passed refl)
+              ]
+            ];
+      has_table = settled.has_table;
+      given_is_laid_out = settled.given_is_laid_out;
+      has_loans = refl;
+      lent = λ loan listed. elim (in_either loans more loan listed) [
+        | inl of_spot ↦ lent_of_spot valid loan of_spot
+        | inr other ↦ lent_of_memory loan other
+      ];
+    }
 
-  pub is_sound :
-      Soundness.AreSound
-        (answers_of layouts)
-        typed.context.declarations typed.context.environment
-        (StandsFor layouts typed.context.declarations)
-  is_sound =
-      let is_for : IsFor layouts program f.generics =
-        rw (← inputs.1, ← inputs.0) is_linked.has_layouts in
-      rw same_program (
-        is_for.sound site.callee.generic_args typed.context.environment is_made
-          (grind_qf only has_started))
+    mod _ (regs : Regs) (bytes : Bytes) (shows : Shows inside last later regs bytes) where
+      abbrev IsInSpot : (local address : ℕ) → Mir.Bytes → Type 0
+      IsInSpot local address =
+          IsInMemory (Stands (this it) later) (base it) it.pin regs bytes address (size_of it local)
 
-  pub by_types :
-      signature_in host.linking host.setting (routine_of site) site.arguments
-      ≡ direct_signature program site.arguments site.result_type
-  by_types =
-      let count = (only_if_found _ _ is_made).0 in
-      ap
-        (λ way.
-          signature_in host.linking host.setting
-            (Processor.function site.callee site.result_type way) site.arguments)
-        is_first_way
-      ∙ plain_signature host.linking host.setting site.callee site.result_type site.arguments
-          (grind_qf only (count, is_plain))
+      is_left_in_spot : (local address : ℕ) (found : Option Value)
+          → last.locals local ≡ found
+          → (is_for_open (home it scope sight can local) ≡ false)
+            × (read_from (base it) it.pin (home it scope sight can local) ≡ some address)
+          → IsInSpot local address (image_if found (last.images local))
+      is_left_in_spot _ _ none _ _ = λ _ _. tt
+      is_left_in_spot local address (some value) found (closed, there) =
+          in_memory_at (Stands (this it) later) (base it) it.pin regs bytes
+            (home it scope sight can local) address _ _ closed there
+            (shows.1.values local value found)
 
-  pub result_type : concrete typed.context f.result ≡ some site.result_type
-  result_type = typed_result typed
+      is_read_there : (local address : ℕ)
+          → it.plan.home local ≡ shared address
+          → (local ≡ sight.target) ⊎ (sight.is_held local ≡ true)
+          → (is_for_open (home it scope sight can local) ≡ false)
+            × (read_from (base it) it.pin (home it scope sight can local) ≡ some address)
+      is_read_there local address is_at kept = elim (is_seen it scope sight can local) [
+        | as_before same other ↦ absurd (is_plain local same other (ap is_shared is_at) kept)
+        | as_target own is_it (_, writable) ↦
+            let same : own ≡ address = cc only (sym is_it ∙ is_at) in
+            ((written_at it scope sight can writable).2,
+              (written_at it scope sight can writable).1 ∙ ap some same)
+        | as_held own is_it (_, is_home) ↦
+            let same : own ≡ address = cc only (sym is_it ∙ is_at) in
+            (ap is_for_open is_home, ap (read_from (base it) it.pin) is_home ∙ ap some same)
+        | as_gone _ _ (gone, differs, _) ↦
+            absurd (elim kept [ inl same ↦ differs same | inr held ↦ cc only (gone, held) ])
+      ]
 
--- ## Starting
+      is_pointed_at : (local address : ℕ) (found : Option Value)
+          → IsInSpot local address (last.images local)
+          → IsInSpot local address (image_if found (last.images local))
+      is_pointed_at _ _ none _ = λ _ _. tt
+      is_pointed_at _ _ (some _) there = there
 
-mod _ {shapes : Shapes} {context : Context} {Describes : ShapeId → Concrete → Type 0}
-    (sound : AreSound shapes context Describes) where
-  has_layout : (ty : Ty) (found : Option ShapeId)
-      → shapes.shape ty ≡ found
-      → is_some found ≡ true
-      → is_some (type_layout context ty) ≡ true
-  has_layout _ none _ never = absurd (cc only never)
-  has_layout ty (some id) found _ =
-      let (own, is_own, describes) = sound.shape ty id found in
-      rw (is_own, (sound.layout id own describes).1) refl
+      shows_relent : Shows it next later regs bytes
+      shows_relent = (shows.0,
+          record {
+            values = λ local value found.
+                let IsThere = λ (own : Home).
+                  IsAtHome (Stands (this it) later) (base it) it.pin regs bytes own
+                    (size_of it local) (last.images local) in
+                rw (found, same_either_way _ _)
+                  (elim (is_seen it scope sight can local) as (λ _. IsThere (it.plan.home local)) [
+                    | as_before same _ ↦ subst IsThere same (shows.1.values local value found)
+                    | as_target _ is_it _ ↦ subst⁻¹ IsThere is_it tt
+                    | as_held _ is_it _ ↦ subst⁻¹ IsThere is_it tt
+                    | as_gone _ is_it _ ↦ subst⁻¹ IsThere is_it tt
+                  ]);
+            pins = shows.1.pins;
+            keeps = shows.1.keeps;
+            lent = λ loan listed.
+                let IsLeft = λ (own : Home).
+                  IsInSpot loan.local (lent_start own (last.lent_at loan.local))
+                    (image_if (last.locals loan.local) (last.images loan.local)) in
+                elim (in_either loans more loan listed) [
+                  | inl of_spot ↦
+                      let (_, is_it, kept) = are_seen loan of_spot in
+                      let (address, is_at) = shared_at _ is_it in
+                      record {
+                        points = λ _ _ _ _ never. absurd (cc only (sym is_at ∙ never));
+                        has_image = rw (is_not_passed loan of_spot) (
+                            subst⁻¹ IsLeft is_at (
+                              is_left_in_spot loan.local address _ refl
+                                (is_read_there loan.local address is_at kept)));
+                      }
+                  | inr other ↦
+                      let old = shows.1.lent loan (rw settled.has_loans other) in
+                      elim (of_memory loan other) [
+                        | inl (_, points) ↦ record {
+                          points = λ value register own found is_it.
+                              old.points value register own found (
+                                still_points it scope sight can loan.local points
+                                ∙ sym points
+                                ∙ is_it)
+                              ∙ sym (ap (λ at. lent_start at (last.lent_at loan.local)) points);
+                          has_image =
+                              by_test (sight.is_passed loan.local)
+                                (λ passed. rw (passed, points) old.has_image)
+                                λ plain. rw plain (
+                                  subst⁻¹ IsLeft points
+                                    (is_pointed_at loan.local _ _ old.has_image));
+                        }
+                        | inr (is_so, is_it, passed) ↦
+                            let (address, is_at) = shared_at _ is_it in
+                            record {
+                              points = λ _ _ _ _ never. absurd (cc only (sym is_at ∙ never));
+                              has_image =
+                                  rw (passed, is_at,
+                                      ← stays_at loan other is_so address is_at passed)
+                                    old.has_image;
+                            }
+                      ]
+                ];
+          })
 
-  have_layouts : (first second : List Ty)
-      → HaveShapes shapes first
-      → HaveShapes shapes second
-      → all (λ ty. is_some (type_layout context ty)) (first ++ second) ≡ true
-  have_layouts [] [] _ _ = refl
-  have_layouts [] (ty ∷ rest) _ (has, others) =
-      rw (has_layout ty _ refl has) (have_layouts [] rest tt others)
-  have_layouts (ty ∷ rest) second (has, others) more =
-      rw (has_layout ty _ refl has) (have_layouts rest second others more)
+  -- ## The rule
 
--- A coroutine has the types of the function that it resumes.
-pub same_types : (entry : Entry) (f : Function)
-    → ((enter entry f).result ≡ f.result)
-      × (local_types (enter entry f) ≡ local_types f)
-      × ((enter entry f).generics ≡ f.generics)
-same_types Entry-variants.Start _ = (refl, refl, refl)
-same_types (Entry-variants.Resume _ _ _) _ = (refl, refl, refl)
+  mod _ {to : Code} (after more : Loans) (are_seen : AreSeen it sight after)
+      (of_memory : ArePassed it.plan sight more) (points : Points (meaning it.graph))
+      (rest : Flow → Computation) {known : Known} {now : MirState}
+      (settled : IsSettled it scope known now)
+      (continues : (flow : Flow) (code : Code) (last : Known) (later : MirState)
+        → IsLater it known now last later
+        → IsSettled it (lending scope (leaving (after ++ more) [] flow)) last later
+        → Leaves it [] to last flow code
+        → At it points (rest flow) later code (Left it flow last later code)) where
+    goes_on : (first : Known)
+        → (first.slots ≡ known.slots) × (first.frames ≡ known.frames)
+        → (flow : Flow) (code : Code) (last : Known) (later : MirState)
+        → IsLater inside first now last later
+        → IsSettled inside (lending scope (leaving more [] flow)) last later
+        → Leaves inside [] to last flow code
+        → At inside points (rest flow) later code (Left inside flow last later code)
+    goes_on _ _ (exiting _ _) _ _ _ _ _ leaves = absurd (omega only leaves.1)
+    goes_on _ same (normally locals) code last later is_later still leaves = record {
+      goes = λ is_running. assuming (this it) still.is_laid_out λ _ valid.
+          (knowing {it = reader_of it} _ (shows_relent settled after more still are_seen of_memory)
+              (continues (normally locals) code _ later
+                (record {
+                  slots = rw (← same.0) is_later.slots;
+                  frames = is_later.frames ∙ same.1;
+                  memory = is_later.memory;
+                  tables = is_later.tables;
+                })
+                (settled_relent settled after more still are_seen of_memory valid) leaves)).goes
+            is_running;
+    }
+    goes_on _ same (returning value) code last later is_later still _ = record {
+      goes = λ is_running. assuming (this it) still.is_laid_out λ _ valid.
+          (knowing {it = reader_of it} (Left inside (returning value) last later code)
+              (λ _ _ gives is_typed.
+                let given = gives is_typed in
+                record {
+                  agrees = given.agrees;
+                  keeps = given.keeps;
+                  operands = given.operands;
+                  returns = given.returns;
+                  count = given.count;
+                  is_result = given.is_result;
+                })
+              (continues (returning value) code _ later
+                (record {
+                  slots = rw (← same.0) is_later.slots;
+                  frames = is_later.frames ∙ same.1;
+                  memory = is_later.memory;
+                  tables = is_later.tables;
+                })
+                (settled_relent settled [] [] still (λ _ never. absurd never)
+                  (λ _ never. absurd never) valid)
+                tt)).goes
+            is_running;
+    }
 
-pub starts_by_shapes :
-    {linked : Linked} (host : Host linked) (input : Input) (needs : Needs)
-    (arguments : List Concrete) (context : Context) (first second : List Ty)
-    → let f = function_of input.function in
-      let shapes = shapes_of input.layouts in
-      IsLinkedFor host input needs
-      → shapes.terms_have_values ≡ true
-      → is_some (shapes.shape f.result) ≡ true
-      → local_types f ≡ first ++ second
-      → HaveShapes shapes first × HaveShapes shapes second
-      → context_of host.setting.program.declarations f arguments ≡ some context
-      → can_start context f ≡ true
-starts_by_shapes host input _ arguments context _ _ is_linked has_terms result are_locals shaped
-      has_context =
-    let declarations = host.setting.program.declarations in
-    let f = function_of input.function in
-    let made : Environment → Context =
-      λ environment. record { declarations = declarations; environment = environment } in
-    let (environment, is_instance, is_made) =
-      bind_found (instantiate declarations f.generics arguments) (λ it. some (made it))
-        has_context in
-    let has_values = is_linked.has_layouts.has_values arguments environment is_instance has_terms in
-    let sound =
-      answers_are_sound (answers_of input.layouts) host.setting.program environment
-        (StandsFor input.layouts declarations)
-        (is_linked.has_layouts.sound arguments environment is_instance has_values)
-        host.is_linked.is_for_x86 in
-    rw (← some-injective (made environment) context is_made, are_locals, has_values,
-        has_layout sound _ _ refl result)
-      (have_layouts sound _ _ shaped.0 shaped.1)
-
-pub always_starts :
-    {linked : Linked} (host : Host linked) (input : Input) (needs : Needs)
-    (arguments : List Concrete) (context : Context)
-    → IsLinkedFor host input needs
-    → input.function.generics.parameter_count ≡ 0
-    → MayLower input.function input.layouts
-    → context_of host.setting.program.declarations (function_of input.function) arguments
-      ≡ some context
-    → can_start context (function_of input.function) ≡ true
-always_starts host input needs arguments context is_linked is_plain may_lower =
-    let (has_terms, result, parameters, variables) = may_lower is_plain in
-    let (same_result, same_locals, _) =
-      same_types input.function.entry (written_function_of input.function) in
-    starts_by_shapes host input needs arguments context _ _ is_linked has_terms
-      (rw same_result result) same_locals (parameters, variables)
-
-pub is_constant :
-    (declarations : Declarations) (generics : Generics) (arguments : List Concrete)
-    (environment : Environment)
-    → instantiate declarations generics arguments ≡ some environment
-    → (term n : ℕ) (value : Concrete)
-    → (generics.parameter_count ≤ term)
-      × (get_elem? generics.terms (term - generics.parameter_count) ≡ some (const_term n))
-    → lookup environment term ≡ some value
-    → value ≡ a_const n
-is_constant declarations generics arguments _ made term n value (is_term, written) has_value =
-    let part = part_of declarations declarations.limits.max_type_depth in
-    let given : Environment = map some arguments in
-    let (count, added) =
-      only_if_found (eqb (length arguments) generics.parameter_count)
-        (add_terms declarations.target part generics.terms given) made in
-    term_has_form declarations.target part generics.terms given (term - generics.parameter_count)
-      term (const_term n) value (grind_qf only (count, is_term, length-somes arguments)) written
-      (rw added has_value)
-
-pub may_run_out : (f : Function) (tree : Computation) (callers : List Caller)
-    → AfterReserves IsRunningOut (resumed (prologue f tree) callers)
-may_run_out f tree callers =
-    let next = reserving (builds_tables f) for_tables tree in
-    let top = root-node (op (inl (reserve for_frame)) λ _. next) in
-    already (inl (ap (λ n. runs_out (at_node n callers)) top))
+  pub viewing_rule : {run : Locals → Tree (Op ⊕ Call) Flow} {from to : Code} (own lent more : Loans)
+      → AreAmong lent scope.loans × ArePassed it.plan sight lent × ArePassed it.plan sight more
+      → ((known : Known) (now : MirState) → IsSettled it scope known now → AreSeen it sight own)
+      → IgnoresTarget it sight run
+      → Passes (viewed it scope sight can) (lending scope lent) [] (leaving more []) run from to
+      → Passes it scope [] (leaving (own ++ more) []) run from to
+  viewing_rule own lent more (among, before, after) are_seen ignores does = record {
+    runs = λ points rest known now settled continues.
+        let first = with_loans known lent in
+        let ready = settled_viewed it scope sight can settled lent among before in
+        let onward =
+          goes_on own more (are_seen known now settled) after points rest settled continues in
+        let kept =
+          λ (held : is_shared (it.plan.home sight.target) ≡ true
+              → sight.is_held sight.target ≡ true).
+            knowing {it = reader_of it} (Shows it known now)
+              (λ regs bytes shows.
+                shows_with_target it scope sight can settled lent among before regs bytes shows
+                  held)
+              (record {
+                goes = (does.runs points rest first now ready (onward first (refl, refl))).goes;
+              }) in
+        either_way (is_shared (it.plan.home sight.target))
+          (λ is_it.
+            either_way (sight.is_held sight.target) (λ held. kept λ _. held)
+              λ gone.
+                let (address, is_at) = shared_at _ is_it in
+                as_tree (ap (◌>>= rest) (ignores is_it gone known.locals)) (
+                  knowing {it = reader_of it} (Shows it known now)
+                    (shows_without_target it scope sight can settled lent among before)
+                    (record {
+                      goes =
+                          (does.runs points rest (without first sight.target) now
+                            (settled_without sight.target (can.is_writable address is_at).1 ready)
+                            (onward (without first sight.target) (refl, refl))).goes;
+                    })))
+          λ other. kept λ is_it. absurd (cc only (other, is_it));
+  }

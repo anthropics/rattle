@@ -1,100 +1,161 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The sizes that a program is linked with, and the processor that it needs.
+//! Making tables before `main`, and putting them in the statics that hold them.
 
-ghost { from Rattle.runtime.specs.Object use CountsReserve };
-ghost { use RattleBehavior.Budget as spec };
+ghost { from Rattle.assembler.specs.Assembler use Appends };
+ghost { from Rattle.assembler.specs.Labels use SettlesWithin };
+ghost { use Rattle.runtime.specs.Routines as spec };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from std.Option use none };
 
-use crate::thread::ENTRY_BYTES;
+use crate::at;
+use assembler::Instruction::{Mov, Store};
+use assembler::Register::{Rcx, Rdi, Rsi};
+use assembler::RelativeOp::{Call, LoadAddress};
+use assembler::Source::Mem;
+use assembler::{Assembler, Width};
+use base::ItemId;
+use limits::{MAX_OFFSET, MAX_STATIC_TABLES};
+use object::{Declaration, Runtime, Symbol};
 use std::marker::Model;
 
-/// Sizes are in bytes.
-#[derive(Clone, Copy)]
-pub struct RuntimeConfig {
-    stack_size: u64,
-    thread_overhead: u64,
-    table_space: u64,
-    uses_avx512: bool,
-    ghost invariant: {
-        ⊤
-    },
+/// The table runtime's routine that runs a recipe.
+const START: u8 = 0;
+
+/// A word of a static that gets a table's address, from a slot of the static's own globals.
+#[derive(Drop)]
+pub struct Hole {
+    id: ItemId,
+    offset: u32,
+    slot: u32,
+
+    ghost fits: { (offset < 2 ^ 31) × (slot < 2 ^ 31) },
 }
 
-impl Model for RuntimeConfig {
-    ghost Value = { spec.RuntimeConfig };
+impl Model for Hole {
+    ghost Value = { spec.Hole };
 
-    ghost RuntimeConfig = {
-        λ stack_size thread_overhead table_space uses_avx512. record {
-          stack_size = stack_size;
-          thread_overhead = thread_overhead;
-          table_space = table_space;
-          uses_avx512 = uses_avx512;
-          inputs = none;
-        }
+    ghost Hole = {
+        λ id offset slot. record { id = id; offset = offset; slot = slot }
     };
 }
 
-impl RuntimeConfig {
-    /// The default sizes, for code that needs `reserve` bytes below each stack's limit.
-    pub fn new(reserve: u64) -> Self
-        requires { reserve < 2 ^ 63 }
-        ensures { CountsReserve result reserve × (result.uses_avx512 ≡ false) }
+impl Hole {
+    /// Both offsets are in bytes. Fails if an instruction can't hold them.
+    pub fn new(id: ItemId, offset: u64, slot: u64) -> Option<Self>
+        ensures { IfSome result λ it. it ≡ record { id = id; offset = offset; slot = slot } }
     {
-        RuntimeConfig {
-            stack_size: limits::DEFAULT_STACK_BYTES,
-            thread_overhead: reserve + ENTRY_BYTES as u64,
-            table_space: limits::DEFAULT_TABLE_SPACE_BYTES,
-            uses_avx512: false,
+        if offset > MAX_OFFSET as u64 || slot > MAX_OFFSET as u64 {
+            return None;
+        }
+        Some(Hole {
+            id,
+            offset: offset as u32,
+            slot: slot as u32,
+        })
+    }
+
+    pub fn id(&self) -> ItemId
+        ensures { result ≡ self.now.id }
+    {
+        self.id
+    }
+
+    fn is_same(&self, other: &Hole) -> bool {
+        self.id == other.id && self.offset == other.offset && self.slot == other.slot
+    }
+
+    fn fill(&self, asm: &mut Assembler)
+        ensures appends { Appends asm.old asm.new (spec.FillsHole self.now) }
+        ensures settles { SettlesWithin asm.old asm.new 64 }
+    {
+        let (id, offset, slot) = (self.id, self.offset as i32, self.slot as i32);
+        asm.refer(LoadAddress(Rsi), Symbol::Shortcut(id));
+        asm.emit(Mov(Rcx, Mem(at(Rsi, slot))));
+        asm.refer(LoadAddress(Rdi), Symbol::Static(id));
+        asm.emit(Store(Width::Bits64, at(Rdi, offset), Rcx));
+    }
+}
+
+/// The tables to make before `main`.
+#[derive(Drop)]
+pub struct Fills {
+    /// The items whose recipes to run, in order.
+    pub ids: Vec<ItemId>,
+    pub holes: Vec<Hole>,
+    /// The symbols that these refer to.
+    pub imports: Vec<Declaration>,
+}
+
+impl Fills {
+    pub fn new() -> Self
+        ensures { spec.AreFew result.ids result.holes }
+    {
+        Fills {
+            ids: Vec::new(),
+            holes: Vec::new(),
+            imports: Vec::new(),
         }
     }
 
-    pub fn is_for(self, reserve: u32) -> bool
-        ensures { IsTrue result → CountsReserve self reserve }
+    pub fn is_short(&self) -> bool
+        ensures { IsTrue result → spec.AreFew self.now.ids self.now.holes }
     {
-        self.thread_overhead == reserve as u64 + ENTRY_BYTES as u64
+        self.ids.len() <= MAX_STATIC_TABLES && self.holes.len() <= MAX_STATIC_TABLES
     }
 
-    /// Sets the stack size to use when `ulimit -s` is too large.
-    pub fn with_stack_size(self, size: u64) -> Self
-        ensures { result ≡ record self { stack_size = size } }
-    {
-        RuntimeConfig {
-            stack_size: size,
-            ..self
+    pub fn is_same(&self, other: &Fills) -> bool {
+        self.ids == other.ids
+            && self.holes.len() == other.holes.len()
+            && self
+                .holes
+                .iter()
+                .zip(&other.holes)
+                .all(|(a, b)| a.is_same(b))
+            && self.imports.len() == other.imports.len()
+            && self
+                .imports
+                .iter()
+                .zip(&other.imports)
+                .all(|(a, b)| a.matches(b))
+    }
+
+    pub(crate) fn make_tables(&self, asm: &mut Assembler)
+        requires { spec.AreFew self.now.ids self.now.holes }
+        ensures appends {
+            Appends asm.old asm.new (spec.FillsTables self.now.ids self.now.holes)
         }
-    }
-
-    /// Sets the space for tables, which all threads share.
-    pub fn with_table_space(self, size: u64) -> Self
-        ensures { result ≡ record self { table_space = size } }
+        ensures settles { SettlesWithin asm.old asm.new (2 ^ 30) }
     {
-        RuntimeConfig {
-            table_space: size,
-            ..self
-        }
+        start_all(asm, self.ids.as_slice());
+        fill_all(asm, self.holes.as_slice());
     }
+}
 
-    pub fn with_avx512(self, is_used: bool) -> Self
-        ensures { result ≡ record self { uses_avx512 = is_used } }
-    {
-        RuntimeConfig {
-            uses_avx512: is_used,
-            ..self
-        }
+fn start_all(asm: &mut Assembler, ids: &[ItemId])
+    ensures appends { Appends asm.old asm.new (spec.StartsItems ids.now) }
+    ensures settles { SettlesWithin asm.old asm.new (64 * length ids.now) }
+{
+    for id in ids {
+        start(asm, *id);
     }
+}
 
-    pub fn stack_size(self) -> u64
-        ensures { result ≡ self.stack_size }
-    {
-        self.stack_size
-    }
+fn start(asm: &mut Assembler, id: ItemId)
+    ensures appends { Appends asm.old asm.new (spec.StartsItem id) }
+    ensures settles { SettlesWithin asm.old asm.new 64 }
+{
+    asm.refer(LoadAddress(Rsi), Symbol::Shortcut(id));
+    asm.refer(LoadAddress(Rdi), Symbol::Recipe(id));
+    asm.refer(Call, Symbol::Runtime(Runtime::Table(START)));
+}
 
-    pub fn table_space(self) -> u64
-        ensures { result ≡ self.table_space }
-    {
-        self.table_space
+fn fill_all(asm: &mut Assembler, holes: &[Hole])
+    ensures appends { Appends asm.old asm.new (spec.FillsHoles holes.now) }
+    ensures settles { SettlesWithin asm.old asm.new (64 * length holes.now) }
+{
+    for hole in holes {
+        hole.fill(asm);
     }
 }

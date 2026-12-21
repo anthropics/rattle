@@ -1,29 +1,20 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The nearby text that is well typed.
+-- Projections are typed through the earlier fields with substitution (core.md rule for t.f):
+-- z.p's type mentions both earlier fields; β on a literal, and on a neutral.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-data B : Type 0 where
-  tt : B
-  ff : B
+T : Type 1
+T = {A : Type 0; a : A; p : Path A a a}
 
-U : Type 0
-U = {}
+t : T
+t = record {A = ℕ; a = zero; p = ⟨i⟩ zero}
 
-axiom A : Type 0
+use : (z : T) → Path z.A z.a z.a
+use = λ z. z.p
 
-axiom a : A
-
-ka : A
-ka = a
-
-R : Type 0
-R = {u : U; v : B}
-
-axiom f : A → A → A → A → A → A → A → A → A → A → A → R
-
-ka2 : A
-ka2 = a
-
-t : (P : U → Type 0) (Q : R → Type 0) → P (f a a a a a a a a a a ka).u → Q (f a a a a a a a a a a ka) → P (f a a a a a a a a a a ka2).u × Q (f a a a a a a a a a a ka2)
-t = λ P Q x y. record {0 = x; 1 = y}
+beta : Path ℕ zero zero
+beta = t.p

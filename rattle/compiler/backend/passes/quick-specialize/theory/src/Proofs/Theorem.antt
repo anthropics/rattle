@@ -1,178 +1,102 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A specialized program refines its source.
---
--- This follows the MIR optimizer's `Proofs/Optimized.antt`.
+-- More leeway keeps a refinement.
 
-from RattleBehavior.Budget use RuntimeConfig
-from RattleDenotation.Operations use Invocation, call, for_frame, for_tables
-from RattleDenotation.Program use Program, tree_for
-from RattleDenotation.Tables use builds_tables
-from RattleInstances.Declaring use declaring, plain, plain_source
-from RattleLanguage.Syntax use FunctionId
-from RattleLanguage.Types use Concrete
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use Function, FunctionId
 from RattleLanguage.Value use Callee, Value
-from RattleMirOptimizer.BlockIds use CallsIgnoreIds, HasNoIds
-from RattleMirOptimizer.Inlined use Functions, origin, plain_callee, with_functions
-from RattleMirOptimizer.Proofs.Copying use setting_of
-from RattleMirOptimizer.Proofs.Declaring use MayStandIn
-from RattleMirOptimizer.Proofs.Hiding.Calls use any_tables, target_is
-from RattleMirOptimizer.Proofs.Hiding.Relation use CallHides, EntersHiding, ProgramHides
-from RattleMirOptimizer.Proofs.Needs use NeedsNoMore
-from RattleMirOptimizer.Proofs.Optimized use may_call
-from RattleMirOptimizer.Proofs.Optimized.Derived use Improves, faults_on_arguments, unchanged_call
-from RattleMirOptimizer.Proofs.Optimized.Latitude use leeway_for
-from RattleMirOptimizer.Proofs.Programs.Hidden use
-    hidden_is_explained, hidden_is_needed, hidden_is_safe
-from RattleMirOptimizer.Proofs.Programs.Theorem use source_of
-from RattleMirOptimizer.Proofs.Programs.Untouched use hiding_stands_in
-from RattleMirOptimizer.Proofs.Refinement use doomed_later, doomed_now
-from RattleMirOptimizer.Proofs.Refinement.Relation use
-    IsDoomed, Leeway, ProgramSetting, Setting, callee_of
-from RattleSpecializer.Proofs.Widening use improves_wider
-from RattleSpecializer.Specialized use AreSpecialized, DeclaresAmong, SpecializingComposes
-from RattleTables.Table use IsIn
-from RattleTrees.Tree use root
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ∥∥₁_map
-from std.Option use Option, none, none-ne-some, some
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from RattleMirOptimizer.Copying use Instances
+from RattleMirOptimizer.Proofs.Hiding.Relation use
+    Hides, Keeps, Relation, Secrets, both_abort, both_act, both_call, both_choose, both_free,
+    both_hide, both_load, both_return, both_store, repeats_for_call, source_acts, source_calls,
+    source_chooses, source_faults, source_frees, source_loads, source_reloads, source_stores,
+    source_stores_nothing, source_takes
+from RattleMirOptimizer.Proofs.Optimized.Derived use Improves
+from RattleMirOptimizer.Proofs.Refinement.Expected use Expectation
+from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Leeway, Root, Setting
+from RattleSpecializer.Specialized use IsVersion
+from std.Option use some
+from std.Path use ◌≡◌
 
-mod _ {source : Program} {functions : Functions} (it : AreSpecialized source functions) where
-  abbrev target : Program
-  target = with_functions source functions
+abbrev pub within : (Invocation → Code Value) → Expectation → Leeway → Setting
+within enters Expects leeway = record {
+  enters = enters;
+  Offers = λ _ _. ⊥;
+  leeway = leeway;
+  Expects = Expects;
+}
 
-  abbrev leeway : Leeway
-  leeway = leeway_for source functions it.instances it.changed []
+mod _ {less more : Leeway}
+    (replaces : (new old : Invocation) → less.Replaces new old → more.Replaces new old) where
+  mod _ {enters : Invocation → Code Value} {E : Expectation} {A B : Type 0} {Q : Relation A B}
+      {R : Relation (Code A) (Code B)} where
+    keeps_wider : {now : Secrets} {n : Root A} {m : Root B}
+        → Keeps (within enters E less) Q R now n m
+        → Keeps (within enters E more) Q R now n m
+    keeps_wider (source_faults w n) = source_faults w n
+    keeps_wider (both_return w a b q) = both_return w a b q
+    keeps_wider (both_act w o t s k h) = both_act w o t s k h
+    keeps_wider (both_choose w i j t s pick h) = both_choose w i j t s pick h
+    keeps_wider (both_call w i j t s r k h) = both_call w i j t s (replaces i j r) k h
+    keeps_wider (repeats_for_call w i t old s h) = repeats_for_call w i t old s h
+    keeps_wider (both_abort w i t kind s h) = both_abort w i t kind s h
+    keeps_wider (source_chooses w n i s c h) = source_chooses w n i s c (keeps_wider h)
+    keeps_wider (source_acts w n o s p k h) =
+        source_acts w n o s p k λ it x a b e y. keeps_wider (h it x a b e y)
+    keeps_wider (source_calls w n i s h) = source_calls w n i s (keeps_wider h)
+    keeps_wider (source_takes _ _ _ _ _ never _) = absurd never
+    keeps_wider (source_frees w n p size s h) = source_frees w n p size s (keeps_wider h)
+    keeps_wider (source_reloads w n p size align c s r h) =
+        source_reloads w n p size align c s r λ y. keeps_wider (h y)
+    keeps_wider (source_stores_nothing w n p align bytes s h) =
+        source_stores_nothing w n p align bytes s (keeps_wider h)
+    keeps_wider (both_hide w size align t s h) = both_hide w size align t s h
+    keeps_wider (both_free w p size t s h) = both_free w p size t s h
+    keeps_wider (source_loads w n id c address size align s p h) =
+        source_loads w n id c address size align s p λ y. keeps_wider (h y)
+    keeps_wider (source_stores w n id c address size align bytes s p h) =
+        source_stores w n id c address size align bytes s p (keeps_wider h)
+    keeps_wider (both_load w id c address size align t s p q h) =
+        both_load w id c address size align t s p q h
+    keeps_wider (both_store w id c address size align bytes t s p q h) =
+        both_store w id c address size align bytes t s p q h
 
-  abbrev whole : ProgramSetting
-  whole = record { source = source; leeway = leeway; begins = none }
-
-  abbrev setting : Setting
-  setting = setting_of source leeway
-
-  improves : (id : FunctionId) (listed : IsIn id it.changed)
-      → Improves source leeway (origin (it.instances id) id) (it.versions id listed).0
-  improves id listed = improves_wider (λ _ _ h. h) (it.versions id listed).2
-
-  -- A changed function refines its origin.
-  changed_call : (id : FunctionId)
-      → IsIn id it.changed
-      → (values : List Value) (result : Concrete)
-      → CallHides setting target
-          (call (plain_callee id) values result)
-          (call (origin (it.instances id) id) values result)
-  changed_call id listed values result =
-      let (new, is_new, _) = it.versions id listed in
-      let callee = origin (it.instances id) id in
-      let better = improves id listed in
-      let own = call (plain_callee id) values result in
-      let old = call callee values result in
-      inr (inr (id, listed, refl, refl),
-        coe 1 0
-          (i.
-            EntersHiding setting own old (tree_for source (is_new i) own)
-              (tree_for source (better.is_old i) old))
-          (any_tables own old (builds_tables new) (builds_tables better.old) (λ _ knows. knows)
-            (better.refines values result)))
-
-  -- The source can't call an instance, or give generic arguments to a function that takes none.
-  same_call : (id : FunctionId)
-      → IsIn id it.changed
-      → (instance : Option Callee) → it.instances id ≡ instance
-      → (arguments : List Concrete) (values : List Value) (result : Concrete)
-      → let invocation = call (record { id = id; generic_args = arguments }) values result in
-        CallHides setting target invocation invocation
-  same_call id _ (some callee) p arguments values result = inl (
-      subst
-        (λ f. IsDoomed (root (
-            tree_for source f (call (record { id = id; generic_args = arguments }) values result))))
-        (sym (it.are_instances.are_new id callee p))
-        (doomed_later true for_frame (
-          doomed_now {code = source.foreign id values result}
-            λ i. it.are_instances.are_unused id callee p i values result)).out)
-  same_call id listed none p [] values result =
-      subst
-        (λ instance.
-          CallHides setting target (call (plain_callee id) values result)
-            (call (origin instance id) values result))
-        p (changed_call id listed values result)
-  same_call id listed none p (first ∷ rest) values result =
-      let better =
-        subst (λ instance. Improves source leeway (origin instance id) (it.versions id listed).0) p
-          (improves id listed) in
-      inl (
-        subst
-          (λ f. IsDoomed (root (
-              tree_for source f
-                (call (record { id = id; generic_args = first ∷ rest }) values result))))
-          (sym better.is_old)
-          (doomed_later true for_frame (
-            doomed_later (builds_tables better.old) for_tables
-              (doomed_now (faults_on_arguments better.old_starts first rest values result)))).out)
-
-  specialized_refines : ProgramHides setting target
-  specialized_refines = record {
-    same_calls = elim [
-      | call callee values result ↦ elim (it.others callee.id) [
-        | inl listed ↦ same_call callee.id listed _ refl callee.generic_args values result
-        | inr (_, same) ↦ inr (inl (refl, inl same),
-            inl λ known knows.
-              (target_is (λ i. tree_for source (same i) (call callee values result))
-                  (unchanged_call source it.instances leeway (λ _ _ h. h) it.are_instances.is_tame
-                    callee values result)).from
-                known knows.0)
-      ]
-    ];
-    replaced_calls = λ _ _ (id, callee, values, result, p, new, old). elim (it.others id) [
-      | inl listed ↦ coe 1 0 (i. CallHides setting target (new i) (old i)) (
-          subst
-            (λ instance.
-              CallHides setting target (call (plain_callee id) values result)
-                (call (origin instance id) values result))
-            p (changed_call id listed values result))
-      | inr never ↦ absurd (none-ne-some callee (sym never.0 ∙ p))
-    ];
+  pub hides_wider :
+      {enters : Invocation → Code Value} {E : Expectation} {A B : Type 0} {Q : Relation A B}
+      {now : Secrets} {t : Code A} {s : Code B}
+      → Hides (within enters E less) Q now t s
+      → Hides (within enters E more) Q now t s
+  hides_wider it = record {
+    Related = it.Related;
+    start = it.start;
+    keeps = λ later t s r. keeps_wider (it.keeps later t s r);
   }
 
-pub specializing_composes : SpecializingComposes
-specializing_composes config _ functions main it no_ids ignore_ids safe =
-    (hidden_is_safe (whole it) functions config it.are_instances.is_tame ignore_ids
-        (specialized_refines it) main no_ids safe,
-      λ _ _ allowed. ∥∥₁_map allowed (
-        hidden_is_explained (whole it) functions config it.are_instances.is_tame ignore_ids
-          (specialized_refines it) main no_ids safe))
+  pub improves_wider : {source : Program} {callee : Callee} {f : Function}
+      → Improves source less callee f
+      → Improves source more callee f
+  improves_wider it = record {
+    old = it.old;
+    old_terms = it.old_terms;
+    new_terms = it.new_terms;
+    is_old = it.is_old;
+    old_starts = it.old_starts;
+    new_starts = it.new_starts;
+    refines = λ values result. record {
+      from = λ known h. hides_wider ((it.refines values result).from known h);
+    };
+  }
 
-pub specializing_needs_no_more :
-    (config : RuntimeConfig) (source : Program) (functions : Functions) (main : Invocation)
-    → AreSpecialized source functions
-    → HasNoIds main
-    → CallsIgnoreIds source.system_calls
-    → NeedsNoMore
-        (source_of (with_functions source functions) main config)
-        (source_of source main config)
-specializing_needs_no_more config _ functions main it no_ids ignore_ids =
-    hidden_is_needed (whole it) functions config it.are_instances.is_tame ignore_ids
-      (specialized_refines it) main no_ids
+abbrev pub AreAmong : (fewer more : Instances) → Type 0
+AreAmong fewer more =
+    (id : FunctionId) (callee : Callee) → fewer id ≡ some callee → more id ≡ some callee
 
--- The same, where tables and pointers may lead to the instances.
-pub declaring_stands_in :
-    (config : RuntimeConfig) (source : Program) (functions : Functions)
-    (declared : Callee → List FunctionId) (main : Invocation) (it : AreSpecialized source functions)
-    → DeclaresAmong it.instances declared
-    → HasNoIds main
-    → CallsIgnoreIds source.system_calls
-    → MayStandIn
-        (declaring (source_of (with_functions source functions) main config) declared)
-        (plain_source (source_of source main config))
-declaring_stands_in config source functions declared main it among no_ids ignore_ids =
-    hiding_stands_in (record { source = plain source; leeway = leeway it; begins = none })
-      (record { functions = functions; instance = declared }) config main it.are_instances.is_tame
-      ignore_ids no_ids (specialized_refines it)
-      λ new old id how is_declared.
-        let stands = among (callee_of new) id is_declared in
-        inl (
-          may_call it.instances new old id how stands
-            (it.are_instances.of_the_source id (callee_of new) stands))
+-- So each thread may go by the instances that it has named.
+pub still_version : {source : Program} {fewer more : Instances} {callee : Callee} {f : Function}
+    → AreAmong fewer more
+    → IsVersion source fewer callee f
+    → IsVersion source more callee f
+still_version among = improves_wider λ _ _ (id, callee, values, result, p, q, r).
+    (id, callee, values, result, among id callee p, q, r)

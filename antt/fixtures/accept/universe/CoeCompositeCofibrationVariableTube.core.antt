@@ -1,58 +1,73 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- coe along a line of formal composite types x. H φ x j one of whose tubes is on a COFIBRATION
--- VARIABLE φ : 𝔽 (docs/kernel/cubical.md "The interval and the cofibration language") next to a
--- tube on the line variable, x = j. The hand-written rule (docs/kernel/universe.md "Formal
--- composite types", coercion: App. B p.164 transcribed as universe.rs coe_fcom) distinguishes tubes
--- ξ with ∀x.ξ from the others; φ does not mention x, so ∀x.φ = φ and it enters the rule's inner
--- compositions as a tube with clause φ, while x = j does not. Coherence, stated through Sub types on
--- a let-bound value, so that the generically computed value is restricted AFTER evaluation: under [φ] the type line
--- is its tube's far end x. ua not @ 1 = Bool throughout, so the coercion must be coe along that
--- (underPhi) — on the neutral m j; at j = 0 / j = 1 and at k = 0 / k = 1 it must be the same term
--- written at that face (atJ, atK; k = 0 by coe r r ≡ id, docs/kernel/cubical.md "The Kan
--- operations"). Likewise hcom in such a type is, under [φ], the hcom in Bool (hUnderPhi). No normal
--- form is pinned: the generic value is a large box whose shape is the rule's business, not the
--- fixture's.
+-- The hand-written coe at a formal composite type (docs/kernel/universe.md "Formal composite
+-- types", coercion: App. B p.164) along a line whose tube is ON THE LINE
+-- VARIABLE — H c x = hcom 0 1 (Type 0) [x = 1 ↦ z. V z Bool Bool id] Bool, so ξ = (x = 1), ∀x.ξ is
+-- false, and only the rule's r = r' tubes and its generic box remain — from a VARIABLE source r to
+-- a bound target k and straight back. The round trip sits in the tube of an outer hcom on a fresh
+-- p, bound in k, let-bound and put by in_s in a Sub type with face p = 0 (the device of
+-- accept/universe/HcomVTypeLineFacesByValue.core.antt): it is built at generic k first, and the VALUE
+-- — two nested boxes of postponed compositions — is instantiated afterward and compared with
+-- the term route:
+--  * k := 1, where ξ⟨k⟩ becomes true and the intermediate box must collapse to its side
+--    (universe.md: φ ⊢ box … ≡ u) — against the terms written at 1 (at1);
+--  * k := 0 — against the terms written at 0 (at0);
+--  * the DIAGONAL k := r, where it must be m r itself: coe r r ≡ id (docs/kernel/cubical.md "The
+--    Kan operations") realized not by the evaluator's r ≡ r test — the value already exists — but
+--    by the rule's r = r' tubes collapsing the built boxes, and box/vin η (atR);
+--  * and r := 1 after that as well — the source end, where H c 1 = Bool and the cap under the true
+--    tube is the coercion back along ua(id), i.e. the center ((c (m 1)).0).0 with c abstract (atR1;
+--    "Coercion at V": under r = 1, O is C.fst).
+-- Why this is the value route: the composite is bound by a let where p is generic (written as in_s's own argument, its
+-- TERM would be evaluated with the face assumed). So it is evaluated at the generic branch (the tube
+-- becomes a lazy binder whose body, the application roundTrip c m r k, is forced with k generic)
+-- and only afterward restricted to p = 0, which substitutes into the built value; the outer
+-- hcom's own tube/cap premise compares the two roundTrip applications by their spines without
+-- unfolding anything. Witness where the right-hand side enters no rule (atR: m r; atR1: the
+-- center): `antt check --timings` lists the prelude's coe:V/along — the rule's postponed inner
+-- coercions along the V tube, forced only when the built boxes are restricted — among the bodies
+-- those two unfold, while the bare hcom term without the Sub restriction unfolds no prelude rule
+-- at all (the hcom:composite also listed is the device's outer hcom at H c r, not the rule's). For
+-- at1/at0 the right-hand sides are themselves coercions along x. H c x, so timings cannot tell the
+-- two sides apart there; they are value-route by the same construction.
 
 data Bool : Type 0 where
   true  : Bool
   false : Bool
 
-not : Bool → Bool
-not = λ b. elim Bool {0} (λ _. Bool) false true b
+-- the identity equivalence on Bool under an ABSTRACT contractibility proof c: forward transport
+-- along its univalence line computes (uaβ never inspects c), and vproj observes V values at Bool
+IdIsEquiv : Type 0
+IdIsEquiv = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool (λ x. x) b)
 
-IsEquivNot : Type 0
-IsEquivNot = (b : Bool) → IsContr {0} (Fiber {0} Bool Bool not b)
+idEq : IdIsEquiv → Equiv {0} Bool Bool
+idEq = λ c. record { 0 = λ x. x; 1 = c }
 
-notEquiv : IsEquivNot → Equiv {0} Bool Bool
-notEquiv = λ c. record { 0 = not; 1 = c }
+H : IdIsEquiv → 𝕀 → Type 0
+H = λ c (x : 𝕀). hcom 0 1 (Type 0) [x = 1 ↦ z. V z Bool Bool (idEq c)] Bool
 
-uaNot : IsEquivNot → Path (Type 0) Bool Bool
-uaNot = λ c. ⟨x⟩ V x Bool Bool (notEquiv c)
+-- r ⇝ k ⇝ r; applied under the tube binders below, so it is built at a generic k
+roundTrip : (c : IdIsEquiv) (m : (r : 𝕀) → H c r) (r k : 𝕀) → H c r
+roundTrip = λ c m (r k : 𝕀). coe k r (x. H c x) (coe r k (x. H c x) (m r))
 
-H : IsEquivNot → 𝔽 → 𝕀 → 𝕀 → Type 0
-H = λ c (φ : 𝔽) (x j : 𝕀). hcom 0 1 (Type 0) [φ ↦ z. uaNot c @ z | x = j ↦ z. uaNot c @ z] Bool
+-- k := 1, against the term written at 1
+at1 : (c : IdIsEquiv) (m : (r : 𝕀) → H c r) (r p : 𝕀)
+    → Sub (H c r) [p = 0 ↦ coe 1 r (x. H c x) (coe r 1 (x. H c x) (m r))]
+at1 = λ c m (r p : 𝕀). let v : H c r = hcom 0 1 (H c r) [p = 0 ↦ k. roundTrip c m r k] (roundTrip c m r 0) in in_s v
 
-g : (c : IsEquivNot) (φ : 𝔽) (m : (j : 𝕀) → H c φ 0 j) (j k : 𝕀) → H c φ k j
-g = λ c (φ : 𝔽) m (j k : 𝕀). coe 0 k (x. H c φ x j) (m j)
+-- k := 0 (the outer hcom runs 1 ⇝ 0)
+at0 : (c : IdIsEquiv) (m : (r : 𝕀) → H c r) (r p : 𝕀)
+    → Sub (H c r) [p = 0 ↦ coe 0 r (x. H c x) (coe r 0 (x. H c x) (m r))]
+at0 = λ c m (r p : 𝕀). let v : H c r = hcom 1 0 (H c r) [p = 0 ↦ k. roundTrip c m r k] (roundTrip c m r 1) in in_s v
 
-underPhi : (c : IsEquivNot) (φ : 𝔽) (m : (j : 𝕀) → H c φ 0 j) (j k : 𝕀)
-         → Sub (H c φ k j) [φ ↦ coe 0 k (x. uaNot c @ 1) (m j)]
-underPhi = λ c (φ : 𝔽) m (j k : 𝕀). let v : H c φ k j = g c φ m j k in in_s v
+-- k := r: the diagonal, on the already-built value
+atR : (c : IdIsEquiv) (m : (r : 𝕀) → H c r) (r p : 𝕀) → Sub (H c r) [p = 0 ↦ m r]
+atR = λ c m (r p : 𝕀). let v : H c r = hcom 0 r (H c r) [p = 0 ↦ k. roundTrip c m r k] (roundTrip c m r 0) in in_s v
 
-atJ : (c : IsEquivNot) (φ : 𝔽) (m : (j : 𝕀) → H c φ 0 j) (j k : 𝕀)
-    → Sub (H c φ k j) [j = 0 ∨ j = 1 ↦ [j = 0 ↦ coe 0 k (x. H c φ x 0) (m 0) | j = 1 ↦ coe 0 k (x. H c φ x 1) (m 1)]]
-atJ = λ c (φ : 𝔽) m (j k : 𝕀). let v : H c φ k j = g c φ m j k in in_s v
-
-atK : (c : IsEquivNot) (φ : 𝔽) (m : (j : 𝕀) → H c φ 0 j) (j k : 𝕀)
-    → Sub (H c φ k j) [k = 0 ∨ k = 1 ↦ [k = 0 ↦ m j | k = 1 ↦ coe 0 1 (x. H c φ x j) (m j)]]
-atK = λ c (φ : 𝔽) m (j k : 𝕀). let v : H c φ k j = g c φ m j k in in_s v
-
--- and hcom in such a type: under φ it is hcom in Bool
-hg : (c : IsEquivNot) (φ : 𝔽) (t : (y j : 𝕀) → H c φ 0 j) (j k : 𝕀) → H c φ 0 j
-hg = λ c (φ : 𝔽) t (j k : 𝕀). hcom 0 1 (H c φ 0 j) [k = 0 ↦ y. t y j] (t 0 j)
-
-hUnderPhi : (c : IsEquivNot) (φ : 𝔽) (t : (y j : 𝕀) → H c φ 0 j) (j k : 𝕀)
-          → Sub (H c φ 0 j) [φ ↦ hcom 0 1 (uaNot c @ 1) [k = 0 ↦ y. t y j] (t 0 j)]
-hUnderPhi = λ c (φ : 𝔽) t (j k : 𝕀). let v : H c φ 0 j = hg c φ t j k in in_s v
+-- then r := 1 as well: first k bound, then r
+atR1 : (c : IdIsEquiv) (m : (r : 𝕀) → H c r) (p q : 𝕀) → Sub Bool [p = 0 ∧ q = 0 ↦ ((c (m 1)).0).0]
+atR1 = λ c m (p q : 𝕀). let v : Bool = hcom 0 1 Bool
+    [q = 0 ↦ r. cap 0 1 Bool [r = 1 ↦ z. V z Bool Bool (idEq c)]
+               (hcom 0 r (H c r) [p = 0 ↦ k. roundTrip c m r k] (roundTrip c m r 0))]
+    (cap 0 1 Bool [0 = 1 ↦ z. []] (roundTrip c m 0 0)) in in_s v

@@ -1,17 +1,14 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- As CheckableArgumentOfAnInfinitaryField, with three bound arguments, the domains of the later two
--- mentioning the first: `let B : Type 0 = … in let b : B = … in let φ : B → A = … in …`
+-- Two checkable arguments, the type of the second mentioning the first: `h : F a → A` after `F`
 -- (docs/kernel/hits.md, "External arguments are bound").
-data T (A : Type 0) (a : A) : Type 1 where
-  leaf : A → T A a
-  sup  : ((B : Type 0) → B → (B → A) → T A a) → T A a
-  c1   : (g : (B : Type 0) → B → (B → A) → T A a) → (x : 𝕀) → T A a
-       [ x = 0 ↦ sup g
-       | x = 1 ↦ g [⊤ ↦ A] [⊤ ↦ a] [⊤ ↦ λ c. c] ]
-  c2   : (x w : 𝕀) → T A a
-       [ x = 0 ↦ sup (λ B b φ. leaf (φ b))
-       | x = 1 ↦ leaf a
-       | w = 0 ↦ c1 A a (λ B b φ. leaf (φ b)) x
-       | w = 1 ↦ c1 A a (λ B b φ. leaf (φ b)) x ]
+-- (The derivation binds no argument of an earlier path constructor: its method takes each as it is given.)
+data K (A : Type 0) : Type 1 where
+  pt : A → K A
+  ln : (F : A → Type 0) → (a : A) → (h : F a → A) → (v : F a) → (x : 𝕀) → K A [x = 0 ↦ pt (h v) | x = 1 ↦ pt (h v)]
+  sq : (a : A) → (x y : 𝕀) → K A
+         [ x = 0 ↦ pt a
+         | x = 1 ↦ pt a
+         | y = 0 ↦ ln A (λ c. [⊤ ↦ A]) a [⊤ ↦ λ b. b] a x
+         | y = 1 ↦ ln A (λ c. [⊤ ↦ A]) a [⊤ ↦ λ b. b] a x ]

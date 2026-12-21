@@ -1,16 +1,14 @@
-{
- "functions": [
-  "g2"
- ],
- "verdict": "admitted",
- "rules": [
-  "4.5",
-  "5.1 no index",
-  "9.4",
-  "14.2",
-  "14.4 (a)",
-  "14.5"
- ],
- "derivation": "Plain split x (S¹, no index), Δ₂ = y , e; in each case plain split y, Δ₂ = e (under loop i it stands inside i's cube, which stays); in each case plain split e (DT, a parameter and no index), Δ₂ empty, inside i's and/or j's cube. No equation, no step, no recursion node; all faces are neighbor's and are met by congruence.",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, S¹, base, loop, T², pt, p, q, surf, DT, e0, e1, W
+
+abbrev pub g2 : (x y : S¹) → DT (W x y) → ℕ
+g2 base base e0 = zero
+g2 base base e1 = suc zero
+g2 base (loop j) e0 = zero
+g2 base (loop j) e1 = suc zero
+g2 (loop i) base e0 = zero
+g2 (loop i) base e1 = suc zero
+g2 (loop i) (loop j) e0 = zero
+g2 (loop i) (loop j) e1 = suc zero

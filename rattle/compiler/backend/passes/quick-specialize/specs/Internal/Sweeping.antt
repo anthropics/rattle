@@ -1,258 +1,147 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `sweep` marks and keeps, in the terms of `passes`.
+-- What the store holds, in the theory's terms.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.specializer.specs.Internal.Tables use HasFlags, has_flag, instruction_of, op_of
-from Rattle.specializer.specs.Types.SweepMarkPlan use Plan
+from Prim.Native.Nat use bit_and, ℕ, ◌+◌
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Meaning use abort_kind_of, binary_op_of, unary_op_of
+from Rattle.specializer.specs.Types.CodeStore use Store as Tables-Store
 from Rattle.specializer.types use
-    code-Instruction as Instruction, code-Op as Op, sweep-mark-Scan as Scan, table-Span as Span
-from Rattle.specializer_passes.specs.Compacts use is_removable
-from Rattle.specializer_passes.specs.Marking use
-    Always, IsChosen, IsMarkable, Marked, Marking, Needs, State, plan_of
-from Rattle.specializer_passes.specs.Nested use NamesBelow, op_at
-from Rattle.specializer_passes.specs.Orderly use IsEarlier
-from Rattle.specializer_rules.specs.Source use closes
+    code-Code as Written-Code, code-Constant as Number-Constant,
+    code-Instruction as Row-Instruction, code-Op as Op, code-Other as Leaf-Other,
+    table-Span as Run-Span
+use RattleLanguage.Syntax as Mir
 use RattleSpecializer.Code as Theory
-from RattleSpecializer.Code use Listing, Other, Store
-from native.Bool use eqb
-from native.List use get_elem?, get_elem? as slice_get, get_or, length
-from std.Bool use Bool, cond, false, true
-from std.List use List, map
+from RattleSpecializer.Code use Code, Span, Store, is_address, reads_a, reads_b
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, not, true
+from std.List use map
 from std.Logic use ◌⊎◌
-from std.Option use Option, none, some, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub IsPure : Instruction → Type 0
-IsPure it = has_flag it 8 ≡ true
+abbrev pub op_of : Op → Theory.Op
+op_of Op.Nothing = Theory.nothing
+op_of Op.Parameter = Theory.parameter
+op_of Op.Literal = Theory.literal
+op_of Op.SizeOf = Theory.size_of
+op_of Op.AlignOf = Theory.align_of
+op_of Op.ConstValue = Theory.const_value
+op_of Op.Get = Theory.get
+op_of Op.Set = Theory.set
+op_of (Op.Unary op) = Theory.unary (unary_op_of op)
+op_of (Op.Binary op) = Theory.binary (binary_op_of op)
+op_of Op.Cast = Theory.cast
+op_of Op.TruncatingCast = Theory.truncating_cast
+op_of Op.Addr = Theory.addr
+op_of Op.WithAddr = Theory.with_addr
+op_of Op.Construct = Theory.construct
+op_of Op.Extract = Theory.extract
+op_of Op.VariantOf = Theory.variant_of
+op_of Op.Field = Theory.field
+op_of Op.Element = Theory.element
+op_of Op.Further = Theory.further
+op_of Op.Load = Theory.load
+op_of Op.VariantAt = Theory.variant_at
+op_of Op.Store = Theory.store
+op_of Op.Call = Theory.call
+op_of Op.Other = Theory.other
+op_of Op.Storage = Theory.storage
+op_of Op.EndStorage = Theory.end_storage
+op_of Op.Block = Theory.block
+op_of Op.EndBlock = Theory.end_block
+op_of Op.Loop = Theory.loop
+op_of Op.EndLoop = Theory.end_loop
+op_of Op.Switch = Theory.switch
+op_of Op.Case = Theory.case
+op_of Op.EndSwitch = Theory.end_switch
+op_of Op.Exit = Theory.exit
+op_of Op.Return = Theory.return
+op_of (Op.Abort kind) = Theory.abort (abort_kind_of kind)
+op_of Op.Unreachable = Theory.unreachable
 
-abbrev pub IsRow : Store → Instruction → Type 0
-IsRow store it =
-    HasFlags it
-    × (it.op ≡ Op.Other
-        → IsPure it
-        → (leaf : Other) → get_elem? store.others it.c ≡ some leaf
-        → is_removable leaf.statement ≡ true)
+abbrev pub has_folds : (flags : ℕ) → Bool
+has_folds flags = ltb 127 flags
 
-abbrev pub link : ℕ → Option ℕ
-link index = cond (eqb index (2 ^ 32 - 1)) none (some index)
+abbrev pub names_place : Row-Instruction → Bool
+names_place it = is_address (op_of it.op)
 
-abbrev pub flags : List Bool → ℕ → Bool
-flags list index = get_or list index false
-
-abbrev pub links : List ℕ → ℕ → Option ℕ
-links list index = link (get_or list index 0)
-
-abbrev pub state_of : Plan → Scan → State
-state_of plan scan = record {
-  used = flags plan.is_used;
-  read = flags plan.is_read;
-  leads = links plan.leads;
-  dropped_in = links plan.dropped_in;
-  outer = flags plan.outer;
-  next = link scan.next;
-  is_needed = scan.is_needed;
-  loop = link scan.loop_start;
-  loop_end = scan.loop_end;
-  is_stale = scan.is_stale;
-  lacks_store = scan.lacks_store;
+abbrev pub instruction_of : Row-Instruction → Theory.Instruction
+instruction_of it = record {
+  op = op_of it.op;
+  ty = it.ty;
+  a = it.a;
+  b = it.b;
+  c = it.c;
+  folds = has_folds it.flags;
 }
 
-abbrev pub with_lists : Store → List ℕ → Store
-with_lists store lists = record store { lists = lists }
+abbrev pub span_of : Run-Span → Span
+span_of it = record { start = it.start; len = it.len }
 
-pub record Input (code : List Instruction) (lists : List ℕ) : Type 0 where
-  pub store : Store
-  pub floor : ℕ
-  pub count : ℕ
-  pub shape : IsMarkable (with_lists store lists) (map instruction_of code) floor count
-  pub rows : (here : ℕ) (it : Instruction) → slice_get code here ≡ Some it → IsRow store it
-  pub variables : ℕ
-  pub named : NamesBelow (map instruction_of code) variables
+abbrev pub first_of : Mir.Body → Mir.Statement
+first_of (Mir.seq first _) = first
+first_of Mir.skip = Mir.unreachable
 
--- The tables that have an entry for each row have at least this many.
-abbrev pub Covers : Plan → (count : ℕ) → Type 0
-Covers plan count =
-    (count ≤ length plan.is_used) × (count ≤ length plan.leads) × (count ≤ length plan.outer)
+abbrev pub tables_of : Tables-Store → Store
+tables_of it = record {
+  instructions = map instruction_of it.instructions;
+  lists = it.lists;
+  constants =
+      map
+        (λ (own : Number-Constant). record { bits = own.bits; ty = own.ty; size_of = own.size_of })
+        it.constants;
+  arms = map span_of it.arms;
+  keys = it.keys;
+  others =
+      map
+        (λ (own : Leaf-Other). record {
+          statement = first_of (body_of own.statement);
+          term_count = own.term_count;
+        })
+        it.others;
+}
 
-abbrev pub SameSizes : (old new : Plan) → Type 0
-SameSizes old new =
-    (length new.is_used ≡ length old.is_used)
-    × (length new.leads ≡ length old.leads)
-    × (length new.outer ≡ length old.outer)
-    × (length new.is_read ≡ length old.is_read)
-    × (length new.dropped_in ≡ length old.dropped_in)
+abbrev pub code_of : Written-Code → Code
+code_of it = record {
+  instructions = span_of it.instructions;
+  variables = span_of it.variables;
+  parameter_count = it.parameter_count;
+  result = it.result;
+}
 
-mod _ (code : List Instruction) (lists : List ℕ) where
-  abbrev pub IsAt : Input code lists → Plan → Scan → (position : ℕ) → Type 0
-  IsAt given plan scan =
-      Marking (with_lists given.store lists) (map instruction_of code) (state_of plan scan)
-        given.count
+abbrev pub flags_of : Theory.Op → ℕ
+flags_of Theory.construct = 12
+flags_of Theory.field = 41
+flags_of Theory.element = 43
+flags_of Theory.further = 43
+flags_of Theory.load = 41
+flags_of Theory.variant_at = 41
+flags_of Theory.store = 35
+flags_of Theory.set = 1
+flags_of Theory.return = 1
+flags_of Theory.call = 4
+flags_of Theory.other = 4
+flags_of Theory.storage = 64
+flags_of Theory.block = 64
+flags_of Theory.loop = 64
+flags_of Theory.switch = 65
+flags_of Theory.end_storage = 16
+flags_of Theory.end_block = 16
+flags_of Theory.end_loop = 16
+flags_of Theory.end_switch = 16
+flags_of Theory.case = 80
+flags_of Theory.exit = 0
+flags_of (Theory.abort _) = 0
+flags_of Theory.unreachable = 0
+flags_of op = 8 + cond (reads_a op) 1 0 + cond (reads_b op) 2 0
 
-  abbrev pub HasRoom : Input code lists → Plan → Type 0
-  HasRoom given plan =
-      Covers plan (length code)
-      × ((given.variables ≤ length plan.is_read) × (given.variables ≤ length plan.dropped_in))
+-- An `Other` may also be pure, and an address may fold.
+abbrev pub HasFlags : Row-Instruction → Type 0
+HasFlags it =
+    (it.flags ≡ flags_of (op_of it.op))
+    ⊎ ((it.op ≡ Op.Other) × (it.flags ≡ 12))
+    ⊎ ((is_address (op_of it.op) ≡ true) × (it.flags ≡ flags_of (op_of it.op) + 128))
 
-  abbrev pub Visits : Plan → Scan → (here : ℕ) → Plan → Scan → (result : ℕ) → Type 0
-  Visits plan scan here later after result =
-      (given : Input code lists)
-      → HasRoom given plan
-      → IsAt given plan scan (suc here)
-      → IsAt given later after result
-
-  -- It depends on no `Scan`.
-  abbrev pub IsBetween : Input code lists → Plan → Type 0
-  IsBetween given plan =
-      (scan : Scan)
-      → Always (with_lists given.store lists) (map instruction_of code) (state_of plan scan)
-          given.count
-
-  abbrev pub StaysBetween : (old new : Plan) → Type 0
-  StaysBetween old new = (given : Input code lists) → IsBetween given old → IsBetween given new
-
-  abbrev pub IsDone : Input code lists → Plan → Type 0
-  IsDone given plan =
-      (scan : Scan) × (nexts : ℕ → Option ℕ) × IsChosen (with_lists given.store lists)
-        (map instruction_of code) given.count
-        (plan_of (map instruction_of code) (state_of plan scan) nexts)
-
-  abbrev pub Passes : (old new : Plan) (again : Bool) → Type 0
-  Passes old new again =
-      (given : Input code lists)
-      → HasRoom given old
-      → IsBetween given old
-      → IsBetween given new × (again ≡ false → IsDone given new)
-
-  abbrev pub Chooses : (parameter_count variable_count : ℕ) → Plan → Type 0
-  Chooses parameter_count variable_count plan =
-      (given : Input code lists)
-      → (given.count ≡ parameter_count) × (given.variables ≡ variable_count)
-      → IsDone given plan
-
-abbrev pub UsesMore : List Instruction → (old new : Plan) → Type 0
-UsesMore code old new = (lists : List ℕ) → StaysBetween code lists old new
-
-abbrev pub Moves :
-    List ℕ → Instruction → Plan → Scan → (here : ℕ) → Plan → Scan → (result : ℕ) → Type 0
-Moves lists it plan scan here later after result =
-    (code : List Instruction)
-    → slice_get code here ≡ Some it
-    → Visits code lists plan scan here later after result
-
-abbrev pub Keeps : List ℕ → Instruction → (here : ℕ) (old new : List Bool) → Type 0
-Keeps lists it here old new =
-    (code : List Instruction) (given : Input code lists)
-    → slice_get code here ≡ Some it
-    → Marked (with_lists given.store lists) (map instruction_of code) here (flags old) (flags new)
-
-abbrev pub NeedsOne : (value : ℕ) (old new : List Bool) → Type 0
-NeedsOne value old new =
-    (store : Store) (listing : Listing) (here : ℕ)
-    → here ≤ length old
-    → IsEarlier store listing here value
-    → Needs listing here (flags old) (flags new) × (value < 2 ^ 31 → flags new value ≡ true)
-
-abbrev pub NeedsUpTo : List ℕ → (start end : ℕ) (old new : List Bool) → Type 0
-NeedsUpTo lists start end old new =
-    (store : Store) (listing : Listing) (here : ℕ)
-    → here ≤ length old
-    → ((index : ℕ)
-        → start ≤ index
-        → index < end
-        → IsEarlier store listing here (get_or lists index 0))
-    → Needs listing here (flags old) (flags new)
-      × ((index : ℕ)
-          → start ≤ index
-          → index < end
-          → get_or lists index 0 < 2 ^ 31
-          → flags new (get_or lists index 0) ≡ true)
-
-abbrev pub NeedsAll : List ℕ → Span → (old new : List Bool) → Type 0
-NeedsAll lists list old new =
-    (list.start + list.len < 2 ^ 32) × (list.start + list.len ≤ length lists)
-    → NeedsUpTo lists list.start (list.start + list.len) old new
-
-abbrev pub IsHidden : List Instruction → List Bool → (value : ℕ) → Type 0
-IsHidden code is_used value =
-    value < 2 ^ 31
-    × (op_at (map instruction_of code) value ≡ Theory.storage)
-    × (flags is_used value ≡ false)
-
-abbrev pub IsLastArm : List Instruction → (here : ℕ) → Type 0
-IsLastArm code here =
-    let op = op_at (map instruction_of code) in
-    (before : ℕ) × (here ≡ suc (suc before))
-    × (op (suc before) ≡ Theory.case)
-    × ¬ (op before ≡ Theory.switch)
-    × (here + 1 < 2 ^ 32 → op (suc here) ≡ Theory.end_switch)
-
-abbrev pub IsMarked : Plan → (here : ℕ) → Type 0
-IsMarked plan here = flags plan.is_used here ≡ true
-
-abbrev pub is_plain : Op → Bool
-is_plain Op.Nothing = false
-is_plain Op.Get = false
-is_plain Op.Storage = false
-is_plain Op.EndStorage = false
-is_plain Op.Block = false
-is_plain Op.EndBlock = false
-is_plain Op.EndLoop = false
-is_plain Op.Case = false
-is_plain Op.EndSwitch = false
-is_plain Op.Exit = false
-is_plain _ = true
-
-abbrev pub CanStay : Instruction → Plan → Scan → (here : ℕ) → Type 0
-CanStay it plan scan here =
-    (is_plain it.op ≡ true)
-    × (it.op ≡ Op.Set → flags plan.is_read it.c ≡ true)
-    × (it.op ≡ Op.Loop → ¬ (scan.loop_start ≡ here))
-
-abbrev pub if_flag : Instruction → (flag value : ℕ) → ℕ
-if_flag it flag value = cond (has_flag it flag) value (2 ^ 32 - 1)
-
--- ## What the look-ups need
-
--- A value that is a position is below this one.
-abbrev pub IsBelow : (count value : ℕ) → Type 0
-IsBelow count value = value < 2 ^ 31 → value < count
-
-pub record AreListedBelow (count : ℕ) (lists : List ℕ) (start len : ℕ) : Type 0 where
-  pub inside : (start + len < 2 ^ 32) × (start + len ≤ length lists)
-  pub each :
-      (index : ℕ) → start ≤ index → index < start + len → IsBelow count (get_or lists index 0)
-
-pub record ReadsBelow (count : ℕ) (lists : List ℕ) (it : Instruction) : Type 0 where
-  pub first : has_flag it 1 ≡ true → IsBelow count it.a
-  pub second : has_flag it 2 ≡ true → IsBelow count it.b
-  pub listed : has_flag it 4 ≡ true → AreListedBelow count lists it.a it.b
-
-abbrev pub HasVariable : Plan → (number : ℕ) → Type 0
-HasVariable plan number = (number < length plan.is_read) × (number < length plan.dropped_in)
-
-abbrev pub SetsBelow : List Instruction → (count : ℕ) → Type 0
-SetsBelow code count =
-    (here : ℕ) (it : Instruction) → slice_get code here ≡ Some it → it.op ≡ Op.Set → it.c < count
-
-abbrev pub ReadsMore : (old new : List Bool) → Type 0
-ReadsMore old new = (number : ℕ) → flags old number ≡ true → flags new number ≡ true
-
--- All that a visit of the row looks up is there.
-pub record CanVisit (lists : List ℕ) (it : Instruction) (plan : Plan) (here : ℕ) : Type 0 where
-  pub reads : ReadsBelow here lists it
-  pub variable : (it.op ≡ Op.Get) ⊎ (it.op ≡ Op.Set) → HasVariable plan it.c
-  pub place : it.op ≡ Op.Store → IsBelow here it.a
-  pub start : closes (op_of it.op) ≡ true → it.c < here
-  pub target : it.op ≡ Op.Exit → (it.c < here) × (get_or plan.leads it.c 0 < here)
-
-mod _ (code : List Instruction) (lists : List ℕ) where
-  abbrev pub CanChoose : (parameter_count variable_count : ℕ) → Type 0
-  CanChoose parameter_count variable_count =
-      (given : Input code lists) × (given.count ≡ parameter_count)
-      × (given.variables ≡ variable_count)
-
-  abbrev pub CanMark : Plan → Type 0
-  CanMark plan =
-      (given : Input code lists) × HasRoom code lists given plan × IsBetween code lists given plan
+abbrev pub has_flag : Row-Instruction → (flag : ℕ) → Bool
+has_flag it flag = not (eqb (bit_and it.flags flag) 0)

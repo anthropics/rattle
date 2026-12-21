@@ -1,220 +1,126 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code that `src/statement.rt` emits.
+-- The code that `src/statement/cases.rt` emits. The value is in `rax`, or if long in `rdx:rax`.
 
-pub mod Placed
-pub mod Keys
-pub mod Cases
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.assembler.specs.Assembler use
-    Binds, ForEach, Fragment, Given, Is, Label, Nothing, RefersToLabel, Separately, When, WithLabel,
-    ◌▹◌
-from Rattle.object.types use symbol-Runtime as Runtime
-from Rattle.x64_refinement.specs.Instructions use Equal, Jump, Rax, Rdx, Rsi, Ud2
-from Rattle.x64_refinement.specs.Internal.Assign use AssignCode
-from Rattle.x64_refinement.specs.Internal.Call use CallCode, ReturnValue
+    Binds, ForEach, Fragment, Given, Is, Label, Nothing, RefersToLabel, When, WithLabel, ◌▹◌
+from Rattle.x64_refinement.specs.Instructions use
+    AboveOrEqual, Add, Alu, Cmp, Condition, Equal, Imul, Jump, JumpIf, JumpIndirect, LoadAddress,
+    Mov, NotEqual, Rax, Rcx, Rdx, Reg, Rsi, Sbb, Sub
 from Rattle.x64_refinement.specs.Internal.Codegen use
-    CallRuntime, Either, JumpWhen, LoadScalar, Never, Read, StoreScalar, ZeroExtendTo, as_scalar,
-    operand_repr, scalar_width, small
-from Rattle.x64_refinement.specs.Internal.Frame use Plan, above, homes_depth, is_kept, is_lent
-from Rattle.x64_refinement.specs.Internal.Generic use FindConstant
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Vector use VectorCode
-from Rattle.x64_refinement.specs.Internal.Long use LoadLong, is_long_operand
-from Rattle.x64_refinement.specs.Internal.Memory.Bulk use BulkCode
-from Rattle.x64_refinement.specs.Internal.Nesting use
-    BeginStorage, ExitCode, ExitTarget, Nesting, RestoreRsp, ResumeHere, past_body, past_statement,
-    placing_of, saved_depth, with_placing, with_target, without_resume_points
-from Rattle.x64_refinement.specs.Internal.Place use StorePlace
-from Rattle.x64_refinement.specs.Internal.Prologue use PrologueCode
-from Rattle.x64_refinement.specs.Internal.Statement.Cases use Case, JumpToCase, with_label
-from Rattle.x64_refinement.specs.Internal.Statement.Keys use JumpOnVariant
-from Rattle.x64_refinement.specs.Internal.Statement.Placed use
-    BuildBehind, BuildResult, CallBehind, CallResult, OnResult
-from Rattle.x64_refinement.specs.Internal.Witness use
-    EnterScope, LeaveScope, SetUpScope, scope_nesting, scope_plan
-from RattleDenotation.Coroutine use Coroutine, resumed
-from RattleLanguage.Options use only_if
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use
-    Arms, Body, FunctionId, Operand, Statement, unreachable, with_storage, ◌⨾◌
-from native.Bool use ltb
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
+    JumpWhen, LoadWord, PrepareWord, small, word_at, word_source
+from Rattle.x64_refinement.specs.Internal.Long use JumpIfLong
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub has_statements : Body → Bool
-has_statements Mir.skip = false
-has_statements _ = true
+-- A key, and where the code goes for it.
+abbrev pub Case : Type 0
+Case = ℕ × Label
 
--- Each key, with its arm's label.
-abbrev pub arm_cases : Arms → List Label → List Case
-arm_cases (Mir.arm keys _ rest) (label ∷ later) = with_label keys label ++ arm_cases rest later
-arm_cases _ _ = []
+abbrev pub with_label : (keys : List ℕ) → Label → List Case
+with_label keys label = map (λ key. (key, label)) keys
 
-abbrev pub resume_cases : (labels : ℕ → Label) (count : ℕ) → List Case
-resume_cases _ zero = []
-resume_cases labels (suc last) = resume_cases labels last ++ [ (last, labels last) ]
+abbrev pub with_key : (key : Option ℕ) → Label → List Case → List Case
+with_key (some key) label rest = (key, label) ∷ rest
+with_key none _ rest = rest
 
--- Goes on with the code that follows if `rax` numbers no point.
-abbrev pub JumpToPoint : (labels : ℕ → Label) (count : ℕ) → Fragment
-JumpToPoint labels count =
-    WithLabel λ missing. JumpToCase false (resume_cases labels count) missing ▹ Binds missing
+-- The first case with the key wins.
+abbrev pub target_of : {T : Type 0} → List (ℕ × T) → (default : T) (bits : ℕ) → T
+target_of [] default _ = default
+target_of (first ∷ rest) default bits =
+    cond (eqb bits first.0) first.1 (target_of rest default bits)
 
--- No code comes before the first label.
-pub record StartsAtLabel (coroutine : Coroutine) : Type 0 where
-  pub rest : Body
-  pub is_first : coroutine.function.body ≡ (Mir.label 0 ⨾ rest)
-  pub is_counted : 0 < coroutine.label_count
+-- ## Tests
 
-abbrev pub trap_for : Mir.AbortKind → Runtime
-trap_for Mir.user_abort = Runtime.Panic
-trap_for _ = Runtime.Overflow
+abbrev pub CompareWord : Condition → (key : ℕ) → Label → Fragment
+CompareWord condition key label =
+    When (ltb key (2 ^ 64))
+      (PrepareWord key Rcx ▹ JumpWhen Rax condition (word_source key Rcx) label)
 
-mod _ (plan : Plan) where
-  abbrev pub LoadKey : Operand → Fragment
-  LoadKey source =
-      LoadScalar plan Rax source
-      ▹ ZeroExtendTo (scalar_width (as_scalar (operand_repr plan source)))
+abbrev pub JumpOnKey : (is_long : Bool) (key : ℕ) → Label → Fragment
+JumpOnKey true key label = Given (key < 2 ^ 128) (JumpIfLong key label)
+JumpOnKey false key label = CompareWord Equal key label
 
-  abbrev pub LoadAnyKey : Operand → Fragment
-  LoadAnyKey source =
-      cond (is_long_operand plan source) (LoadLong plan Rax Rdx source) (LoadKey source)
+abbrev pub JumpOnCases : (is_long : Bool) → List Case → Fragment
+JumpOnCases _ [] = Nothing
+JumpOnCases is_long (first ∷ rest) = JumpOnKey is_long first.0 first.1 ▹ JumpOnCases is_long rest
 
-  abbrev pub JumpOnOperand : Operand → List Case → (default : Label) → Fragment
-  JumpOnOperand source cases default =
-      LoadAnyKey source ▹ JumpToCase (is_long_operand plan source) cases default
+abbrev pub JumpIfAtLeast : (is_long : Bool) (key : ℕ) → Label → Fragment
+JumpIfAtLeast true key label = Given (key < 2 ^ 128) (
+    LoadWord Rcx (word_at key 0)
+    ▹ Is (Mov Rsi (Reg Rdx))
+    ▹ Is (Alu Cmp Rax (Reg Rcx))
+    ▹ LoadWord Rcx (word_at key 8)
+    ▹ Is (Alu Sbb Rsi (Reg Rcx))
+    ▹ RefersToLabel (JumpIf AboveOrEqual) label)
+JumpIfAtLeast false key label = CompareWord AboveOrEqual key label
 
-abbrev pub SwitchCode : (JumpOn : List Case → (default : Label) → Fragment)
-    → Arms
-    → (Bodies : (default finished : Label) → List Label → Fragment) → Fragment
-SwitchCode JumpOn arms Bodies = WithLabel λ finished. WithLabel λ default at from to.
-    (labels : List Label) × (JumpOn (arm_cases arms labels) default
-        ▹ Bodies default finished labels
-        ▹ Binds finished)
-      at from to
+-- ## Tables
 
-abbrev mutual
-  pub StatementCode : Plan → Nesting → Statement → Fragment
-  StatementCode plan nesting (Mir.assign local rvalue) = AssignCode plan nesting.depth local rvalue
-  StatementCode plan _ (Mir.store place source) = StorePlace plan place source
-  StatementCode plan nesting (Mir.vector local operation) =
-      VectorCode plan nesting.depth local operation
-  StatementCode plan nesting (Mir.with_witness table _ terms variables body) = λ at from to.
-      (own : Plan) × (targets : List ExitTarget) × let inner =
-          scope_plan plan own terms variables body in
-        (EnterScope plan inner nesting targets terms table
-            ▹ (SetUpScope plan inner variables
-                ▹ BodyCode inner (scope_nesting nesting targets) body)
-            ▹ LeaveScope nesting.depth)
-          at from to
-  StatementCode plan _ (Mir.bulk local operation sources) = BulkCode plan local operation sources
-  StatementCode plan _ (Mir.read_constant local witness _ index) =
-      FindConstant plan witness index ▹ Read plan local (above Rsi 0)
-  StatementCode plan nesting (Mir.call local callee arguments) =
-      CallCode plan nesting.depth local callee arguments
-  StatementCode plan nesting (with_storage pointer ty body) =
-      let placing = placing_of plan.shapes ty in
-      BeginStorage plan nesting.depth placing
-      ▹ StoreScalar plan pointer
-      ▹ BodyCode plan (with_placing placing (without_resume_points nesting)) body
-      ▹ RestoreRsp (saved_depth nesting.depth placing)
-  StatementCode plan nesting (Mir.cond condition on_true on_false) = WithLabel λ other.
-      WithLabel λ finished.
-        LoadScalar plan Rax condition
-        ▹ JumpWhen Rax Equal (small 0) other
-        ▹ BodyCode plan nesting on_true
-        ▹ When (has_statements on_false) (RefersToLabel Jump finished)
-        ▹ Binds other
-        ▹ BodyCode plan (past_body on_true nesting) on_false
-        ▹ Binds finished
-  StatementCode plan nesting (Mir.switch source arms) =
-      SwitchCode (JumpOnOperand plan source) arms
-        λ default finished. ArmsCode plan nesting default finished arms
-  StatementCode plan nesting (Mir.block body) =
-      WithLabel λ finished. BodyCode plan (with_target finished nesting) body ▹ Binds finished
-  StatementCode plan nesting (Mir.loop body) = WithLabel λ start.
-      Binds start ▹ BodyCode plan (with_target start nesting) body ▹ RefersToLabel Jump start
-  StatementCode plan nesting (Mir.exit count) = ExitCode nesting count
-  StatementCode plan _ (Mir.return source) = ReturnValue plan source
-  StatementCode plan nesting (Mir.label number) = ResumeHere (nesting.resume_points number)
-  StatementCode plan _ (Mir.abort kind) = CallRuntime (trap_for kind)
-  StatementCode plan _ unreachable = Is Ud2
+abbrev pub LeaveIfWide : (is_long : Bool) (default : Label) → Fragment
+LeaveIfWide is_long default = When is_long (JumpWhen Rdx NotEqual (small 0) default)
 
-  pub BodyCode : Plan → Nesting → Body → Fragment
-  BodyCode plan _ Mir.skip = Nothing
-  BodyCode plan nesting (first ⨾ rest) =
-      Either (StatementCode plan nesting first ▹ BodyCode plan (past_statement first nesting) rest)
-        (Either (KeyedCode plan nesting first rest)
-          (OnResult plan nesting.depth first ▹ BodyCode plan (past_statement first nesting) rest))
+abbrev pub Subtract : (first : ℕ) → Fragment
+Subtract first =
+    When (not (eqb first 0)) (PrepareWord first Rcx ▹ Is (Alu Sub Rax (word_source first Rcx)))
 
-  -- An assignment to a local that isn't in the frame, and the one statement that uses it.
-  pub KeyedCode : Plan → Nesting → Statement → (rest : Body) → Fragment
-  KeyedCode plan nesting (Mir.assign local rvalue) (Mir.switch source arms ⨾ rest) =
+-- An entry has five bytes.
+abbrev pub JumpToEntry : Fragment
+JumpToEntry = WithLabel λ table.
+    RefersToLabel (LoadAddress Rcx) table
+    ▹ Is (Imul Rax (small 5))
+    ▹ Is (Alu Add Rax (Reg Rcx))
+    ▹ Is (JumpIndirect Rax)
+    ▹ Binds table
+
+abbrev pub EnterTable : (is_long : Bool) (first count : ℕ) (default : Label) → Fragment
+EnterTable is_long first count default =
+    LeaveIfWide is_long default
+    ▹ Subtract first
+    ▹ CompareWord AboveOrEqual count default
+    ▹ JumpToEntry
+
+abbrev pub Entries : (target : ℕ → Label) (first count : ℕ) → Fragment
+Entries target first count = ForEach count λ entry. RefersToLabel Jump (target (first + entry))
+
+-- ## Searches
+
+pub data Search : Type 0 where
+  by_tests : List Case → Search
+  by_table : (first count : ℕ) → Search
+  by_halves : (key : ℕ) (lower upper : Search) → Search
+
+mod _ (is_long : Bool) (target : ℕ → Label) (default : Label) where
+  -- Jumps to the target of a value that is from `low` up to `high`.
+  abbrev pub SearchCode : Search → (low high : ℕ) → Fragment
+  SearchCode (by_tests cases) low high =
+      Given ((bits : ℕ) → low ≤ bits → bits < high → target bits ≡ target_of cases default bits)
+        (JumpOnCases is_long cases ▹ RefersToLabel Jump default)
+  SearchCode (by_table first count) low high =
       Given
-        ((is_kept plan local ≡ false) × (source ≡ Mir.copy local) × (is_lent plan local ≡ false))
-        (SwitchCode (JumpOnVariant plan rvalue) arms
-            (λ default finished. ArmsCode plan nesting default finished arms)
-          ▹ BodyCode plan (past_statement (Mir.switch source arms) nesting) rest)
-  KeyedCode plan nesting (Mir.assign local rvalue) (Mir.store place source ⨾ rest) =
-      BuildBehind plan nesting.depth local rvalue place source
-      ▹ BodyCode plan (past_statement (Mir.store place source) nesting) rest
-  KeyedCode plan nesting (Mir.assign local rvalue) (Mir.return source ⨾ rest) =
-      BuildResult plan nesting.depth local rvalue source
-      ▹ BodyCode plan (past_statement (Mir.return source) nesting) rest
-  KeyedCode plan nesting (Mir.call local callee arguments) (Mir.return source ⨾ rest) =
-      CallResult plan nesting.depth local callee arguments source
-      ▹ BodyCode plan (past_statement (Mir.return source) nesting) rest
-  KeyedCode plan nesting (Mir.call local callee arguments) (Mir.store place source ⨾ rest) =
-      CallBehind plan nesting.depth local callee arguments place source
-      ▹ BodyCode plan (past_statement (Mir.store place source) nesting) rest
-  KeyedCode _ _ _ _ = Never
+        ((first + count ≤ 2 ^ 64)
+          × (first < 2 ^ 64)
+          × ((bits : ℕ)
+              → low ≤ bits
+              → bits < high
+              → (bits < first) ⊎ (first + count ≤ bits)
+              → target bits ≡ default))
+        (EnterTable is_long first count default ▹ Entries target first count)
+  SearchCode (by_halves key lower upper) low high = WithLabel λ above.
+      JumpIfAtLeast is_long key above
+      ▹ SearchCode lower low key
+      ▹ Binds above
+      ▹ SearchCode upper key high
 
-  pub ArmsCode : Plan → Nesting → (default finished : Label) → Arms → List Label → Fragment
-  ArmsCode plan nesting default finished (Mir.arm _ body rest) (label ∷ later) =
-      Binds label
-      ▹ BodyCode plan nesting body
-      ▹ RefersToLabel Jump finished
-      ▹ ArmsCode plan (past_body body nesting) default finished rest later
-  ArmsCode _ _ _ _ (Mir.arm _ _ _) [] = Never
-  ArmsCode plan nesting default _ (Mir.otherwise body) _ =
-      Binds default ▹ BodyCode plan nesting body
+  pub record JumpWithin (low high : ℕ) (at : _) (from to : ℕ) : Type 0 where
+    pub search : Search
+    pub code : SearchCode search low high at from to
 
-mod _ (plan : Plan) where
-  abbrev pub function_nesting : Nesting
-  function_nesting = record {
-    depth = homes_depth plan;
-    targets = [];
-    allocations = [];
-    resume_points = λ _. none;
-  }
-
-  mod _ (coroutine : Coroutine) (labels : ℕ → Label) where
-    abbrev pub coroutine_nesting : Nesting
-    coroutine_nesting = record function_nesting {
-      resume_points = λ number. only_if (ltb number coroutine.label_count) (labels number);
-    }
-
-    abbrev pub CoroutineCode : Fragment
-    CoroutineCode =
-        StatementCode plan function_nesting
-          (Mir.assign coroutine.tag_local (Mir.load coroutine.tag))
-        ▹ LoadKey plan (Mir.copy coroutine.tag_local)
-        ▹ JumpToPoint labels coroutine.label_count
-        ▹ CallRuntime Runtime.Panic
-        ▹ BodyCode plan coroutine_nesting coroutine.function.body
-        ▹ Is Ud2
-        ▹ ForEach coroutine.label_count (λ number.
-          ResumeHere ((past_body coroutine.function.body coroutine_nesting).resume_points number))
-        ▹ CallRuntime Runtime.Panic
-
-  abbrev pub EntryCode : Option Coroutine → Fragment
-  EntryCode none = BodyCode plan function_nesting plan.f.body
-  EntryCode (some coroutine) =
-      Given ((plan.f ≡ resumed coroutine) × StartsAtLabel coroutine)
-        λ at from to. (labels : ℕ → Label) × CoroutineCode coroutine labels at from to
-
-  -- What `compile` gives.
-  abbrev pub FunctionCode : FunctionId → Fragment
-  FunctionCode id = PrologueCode plan id ▹ Separately (EntryCode plan.coroutine ▹ Is Ud2)
+abbrev pub JumpToCase : (is_long : Bool) → List Case → (default : Label) → Fragment
+JumpToCase is_long cases default = JumpWithin is_long (target_of cases default) default 0 (2 ^ 128)

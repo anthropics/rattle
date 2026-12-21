@@ -1,588 +1,480 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro, Patrick Massot
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Subgroups of topological groups
+-- # Topological closure of the submonoid closure
 --
--- Topological group structures on subgroups, topological closures and connected components of
--- subgroups, and properly discontinuous actions by closed normal subgroups.
+-- In this file we prove several versions of the following statement:
+-- if `G` is a compact topological group and `s : Set G`,
+-- then the topological closures of `Submonoid.closure s` and `Subgroup.closure s` are equal.
+--
+-- The proof is based on the following observation, see `MapClusterPt.self_zpow-at_top-pow`: each
+-- `x ^ℤ m`, `m : ℤ` is a limit point (`MapClusterPt`) of the sequence `x ^ₙ n`, `n : ℕ`, as n → ∞.
 
-from mathlib.Algebra.Group.Action.Defs use
-    AddSemigroupAction-to_vadd, Monoid-to_mul_action, SemigroupAction-to_smul
-from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivisionMonoid, InvOneClass-to_inv, InvOneClass-to_one,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubtractionMonoid, SubtractionMonoid-to_involutive_neg, inv-one, neg-zero
-from mathlib.Algebra.Group.Hom.Defs use ◌→*◌, ◌→+◌
-from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, AddZero-to_zero, AddZeroClass, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_mul, MulOne-to_one, MulOneClass, add-zero, mul-one
-from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-inv
-from mathlib.Algebra.Group.Semigroup use IsAddCommutative, IsMulCommutative
-from mathlib.Algebra.Group.Subgroup.Defs use
-    AddSubgroup, AddSubgroup-to_add_group, Subgroup, Subgroup-to_group
-from mathlib.Algebra.Group.Subgroup.Pointwise use inv-coe-Set, neg-coe-Set
-from mathlib.Algebra.Opposites use MulOpposite
-use mathlib.Algebra.Opposites.AddOpposite
-use mathlib.Algebra.Opposites.MulOpposite
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Prod.Prod
-from mathlib.Instances.Parts.Data use
-    actions, add_actions, basics, fields, monoid_homs, opposites, orders, sets, subgroups
-from mathlib.Order.Filter.Cofinite use cofinite
-from mathlib.Order.Filter.Defs use Tendsto, Tendstoᵖ
-use mathlib.Order.Filter.Tendsto.Tendsto
+use mathlib.Core.Core.Prod
+use mathlib.Core.Prelude.Function
+from mathlib.Instances.Parts.Topology use
+    basics, complete_lattices, fields, integers, sets, subgroups, submonoids, topological_groups
+from mathlib.Order.Directed use SemilatticeSup-is_directed_order
+use mathlib.Order.Filter.Basic.Eventually
+from mathlib.Order.Filter.Map use Filter-map_ne_bot
+from mathlib.Prelude.Algebra use
+    AddGroup, AddGroup-to_subtraction_monoid, AddZero-to_add, DivInvMonoid, DivInvMonoid-to_monoid,
+    Group, Group-to_division_monoid, Int-add_comm_group, Int-has_add, Int-inhabited,
+    InvOneClass-to_inv, InvOneClass-to_one, InvolutiveInv-to_inv, InvolutiveNeg-to_neg,
+    Monoid-to_mul_one_class, MulOne-to_mul, NSMul-to_smul, NegZeroClass-to_zero, SubNegMonoid,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubtractionMonoid-to_involutive_neg, ZSMul-to_smul, add-neg_cancel_right, add-zsmul,
+    div-eq-mul-inv, inv-mem_iff, inv-mem_iffᵖ, mul-inv_cancel_right, nat_cast-zsmul, neg-mem_iff,
+    neg-mem_iffᵖ, of_nat-zsmul, one-nsmul, pow-one, pow-zero, sub-eq-add-neg, sub-zsmul, zero-nsmul,
+    zpow-add, zpow-nat_cast, zpow-of_nat, zpow-sub, ℕ↑, ℤ#, #◌
 from mathlib.Prelude.Base use
-    Coded, dec, in_all₃, in_and, in_eq, in_ex, in_refl, obtain, obtain₂, of_true, refl, via_iff, ∀ᵖ,
-    ∃ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁,
-    ◌⬝◌, ⟦◌⟧
+    Coded, El, ap, dec, fun_ext, in_all, in_eq, in_ex, obtain, refl, subst, sym, via, ℕ, ℤ, ∀ᵖ, 𝟘,
+    𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, MapsToᵖ, Set, compl-compl, set_of, ⊤, ⊥ₒ, ◌''◌, ◌×ˢ◌, ◌ᶜ, ◌⁻¹'◌, ｛◌｝ˢ
-from mathlib.Topology.Algebra.ConstMulAction use
-    ProperlyDiscontinuousSMul, ProperlyDiscontinuousVAdd
-use mathlib.Topology.Algebra.ConstMulAction.ProperlyDiscontinuousSMul
-use mathlib.Topology.Algebra.ConstMulAction.ProperlyDiscontinuousVAdd
-use mathlib.Topology.Algebra.Group.Basic.IsTopologicalAddGroup
-use mathlib.Topology.Algebra.Group.Basic.IsTopologicalGroup
-from mathlib.Topology.Algebra.Group.ContinuousInv use inv-closure, neg-closure
-from mathlib.Topology.Algebra.Group.Defs use
-    ContinuousInv, ContinuousNeg, IsTopologicalAddGroup, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalAddGroup-to_continuous_neg, IsTopologicalAddGroup-to_continuous_sub,
-    IsTopologicalGroup, IsTopologicalGroup-to_continuous_div, IsTopologicalGroup-to_continuous_inv,
-    IsTopologicalGroup-to_continuous_mul, continuous-div', continuous-inv, continuous-neg,
-    continuous-sub
-from mathlib.Topology.Algebra.Monoid use
-    AddSubmonoid-is_add_commutative_topological_closure,
-    Submonoid-is_mul_commutative_topological_closure
-use mathlib.Topology.Algebra.Monoid.AddSubmonoid
-from mathlib.Topology.Algebra.Monoid.Defs use
-    ContinuousAdd, ContinuousMul, continuous-add, continuous-const-add, continuous-const-mul,
-    continuous-mul, separately_continuous_add_of_continuous_add,
-    separately_continuous_mul_of_continuous_mul
-use mathlib.Topology.Algebra.Monoid.Submonoid
-from mathlib.Topology.Closure use closure_minimal, closure_mono, subset-closure
-use mathlib.Topology.Closure.Dense
-use mathlib.Topology.Closure.IsClosed
-use mathlib.Topology.Compactness.Compact.IsCompact
-from mathlib.Topology.Connected.Basic use
-    connected_component, connected_component-eq, mem-connected_component
-from mathlib.Topology.Constructions.SumProd use Prod-topological_space
-from mathlib.Topology.Continuous use map-mem-closure
-from mathlib.Topology.Defs.Basic use
-    Continuous, DenseRange, IsClosed, IsClosed-encodes, TopologicalSpace, closure
-from mathlib.Topology.Defs.Filter use cocompact
-from mathlib.Topology.Defs.Induced use Subtype-topological_space
-from mathlib.Topology.Separation.Hausdorff use T2Space
-
-pub mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use Normal
-  pub from mathlib.Algebra.Group.Subgroup.MulOpposite.AddSubgroup use op
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use subtype
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use map
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.MulOpposite.AddSubgroup use equiv_op
-
-  pub mod Normal where
-    pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup.Normal use conj-mem, mk
-
-mod Continuous where
-  pub from mathlib.Topology.Connected.Basic.Continuous use image-connected_component-subset
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_map
-  pub from mathlib.Topology.Continuous.Continuous use comp, id
-
-pub mod DenseRange where
-  pub from mathlib.Topology.Continuous.DenseRange use Dense-image
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use surjective
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
-
+    ConditionallyCompletePartialOrderSup-to_partial_order, Function-has_uncurry_base,
+    Function-has_uncurry_induction, Nat-preorder, Set, le_antisymm, le_trans, nonempty_of_inhabited,
+    ↿◌
+from mathlib.Prelude.Topology use
+    ClusterPtᵖ, CompactSpace, ContinuousAt, Dense, DenseRange, DenseRangeᵖ, Filter-at_top_ne_bot,
+    IsTopologicalAddGroup, IsTopologicalGroup, IsTopologicalGroup-to_continuous_div, MapClusterPt,
+    MapClusterPtᵖ, Prod-topological_space, Tendsto, TopologicalSpace, at_top, closure,
+    closure_minimal, closure_mono, separately_continuous_mul_of_continuous_mul, subset-closure
+from mathlib.Solve.Omega use nat_arith
+from mathlib.Topology.ClusterPt use mem-closure_iff_ClusterPt
+use mathlib.Topology.ClusterPt.ClusterPt
+from mathlib.Topology.Compactness.Compact use exists_ClusterPt_of_CompactSpace
+from std.List use [], ◌∷◌
+use std.Logic.Iff
+mod AddSubgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use
+      closure, le-closure-to_add_submonoid
+  pub from mathlib.Algebra.Group.Subgroup.Pointwise.AddSubgroup use closure-to_add_submonoid
+  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup use
+      coe-zmultiples, mem-zmultiples
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup use zmultiples
+  unfoldable pub from mathlib.Topology.Algebra.Group.Subgroup.AddSubgroup use topological_closure
+mod AddSubmonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use
+      closure, closure-le, subset-closure
+  pub from mathlib.Algebra.Group.Submonoid.Membership.AddSubmonoid use coe-multiples, multiples-le
+  pub from mathlib.Topology.Algebra.Monoid.AddSubmonoid use topological_closure_minimal
+  unfoldable pub from mathlib.Topology.Algebra.Monoid.AddSubmonoid use topological_closure
+mod ContinuousAt where
+  pub from mathlib.Topology.Algebra.Group.Defs.ContinuousAt use fun-div', fun-sub
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use const-add, const-mul
+  pub from mathlib.Topology.Constructions.SumProd.ContinuousAt use fst, snd
+  pub from mathlib.Topology.Continuous.ContinuousAt use id'
+pub mod Dense where
+  pub from mathlib.Topology.Closure.Dense use iff_closure-eq
 mod Filter where
-  pub from mathlib.Order.Filter.Cofinite.Filter use mem-cofinite
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use comk, map
+  pub from mathlib.Order.Filter.Basic.Filter use le-principal_iff
+  pub from mathlib.Order.Filter.Defs.Filter use curry, map, principal
+  pub from mathlib.Order.Filter.Map.Filter use map-map, range-mem-map
+mod IsClosed where
+  pub from mathlib.Topology.Closure.IsClosed use closure
+  pub from mathlib.Topology.ClusterPt.IsClosed use set_of_pred-ClusterPt
 
-mod IsInducing where
-  pub from mathlib.Topology.Algebra.Group.Basic.IsInducing use
-      is_topological_add_group, is_topological_group
-  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+mod List where
+  pub from mathlib.Data.List.Tfae.List use Tfae
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
+
+  pub mod IsChain where
+    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
+
+  pub mod Tfae where
+    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
+    pub from mathlib.Data.List.Tfae.List.Tfae use out
+
+pub mod MapClusterPt where
+  pub from mathlib.Topology.ClusterPt.MapClusterPt use ContinuousAt-comp, of_comp
+  pub from mathlib.Topology.Constructions.MapClusterPt use curry-prod_map
+
+mod Nat where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Nat use map-cast-Int-at_top
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
 mod Set where
-  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use
-      op-smul-inter-Nonempty_iff, op-vadd-inter-Nonempty_iff, smul-inter-Nonempty_iff',
-      vadd-inter-Nonempty_iff'
   pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mem-inv, mem-neg
-  pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, ext
-  pub from mathlib.Data.Set.Image.Set use preimage-compl
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-image, mem-imageᵖ, mem-preimage, mem-prod
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, wrap
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+  pub from mathlib.Data.Set.Basic.Set use union-subset
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Image.Set use range-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-range
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
   unfoldable pub from mathlib.Order.SetNotation.Set use s_inter
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use of_preimage, subset
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-pub mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use coe-bot
-  pub from mathlib.Algebra.Group.Subgroup.MulOpposite.Subgroup use op
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use subtype
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use map
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.MulOpposite.Subgroup use equiv_op
+mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use closure, le-closure-to_submonoid
+  pub from mathlib.Algebra.Group.Subgroup.Pointwise.Subgroup use closure-to_submonoid
+  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use coe-zpowers, mem-zpowers
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use zpowers
+  unfoldable pub from mathlib.Topology.Algebra.Group.Subgroup.Subgroup use topological_closure
 
-  pub mod Normal where
-    pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup.Normal use conj-mem, mk
+mod Submonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Basic.Submonoid use closure, closure-le, subset-closure
+  pub from mathlib.Algebra.Group.Submonoid.Membership.Submonoid use coe-powers, powers-le
+  pub from mathlib.Topology.Algebra.Monoid.Submonoid use topological_closure_minimal
+  unfoldable pub from mathlib.Topology.Algebra.Monoid.Submonoid use topological_closure
 
-pub mod Subgroup where
-  instance pub is_topological_group_subtype_mem {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ (S : Subgroup G)
-      → IsTopologicalGroup (↥ S)
-  unfolding DFunLike.coe subtype ◌∈ᵖ◌
-  is_topological_group_subtype_mem S =
-      IsInducing.is_topological_group (subtype S) IsInducing.subtype_val
+mod Tendsto where
+  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use
+      at_top-add-const_left, at_top-add-const_right
+  pub from mathlib.Order.Filter.Curry.Tendsto use curry
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use id
 
-pub from Subgroup use is_topological_group_subtype_mem as Subgroup-is_topological_group_subtype_mem
+pub mod MapClusterPt where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+    pub at_top-zpow_iff_pow : ⦃mG : DivInvMonoid G⦄ ⦃tG : TopologicalSpace G⦄ {x y : G}
+        → MapClusterPt x at_top (λ (x : ℤ). y ^ x) ↔ MapClusterPt x at_top λ (x : ℕ). y ^ x
+    unfolding MapClusterPtᵖ
+    at_top-zpow_iff_pow {x} {y} =
+        let e : Filter.map (λ (n : ℤ). y ^ n) at_top ≡ Filter.map (λ (n : ℕ). y ^ n) at_top =
+          rw (← Nat.map-cast-Int-at_top, Filter.map-map)
+            (ap (λ g. Filter.map g at_top) (fun_ext (zpow-nat_cast y))) in
+        (subst (λ F. El (ClusterPtᵖ x F)) e, subst (λ F. El (ClusterPtᵖ x F)) (sym e))
 
-pub mod AddSubgroup where
-  instance pub is_topological_add_group_subtype_mem {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ (S : AddSubgroup G)
-      → IsTopologicalAddGroup (↥ S)
-  unfolding subtype DFunLike.coe ◌∈ᵖ◌
-  is_topological_add_group_subtype_mem S =
-      IsInducing.is_topological_add_group (subtype S) IsInducing.subtype_val
+    pub at_top-zsmul_iff_nsmul : ⦃mG : SubNegMonoid G⦄ ⦃tG : TopologicalSpace G⦄ {x y : G}
+        → MapClusterPt x at_top (λ (x : ℤ). x • y) ↔ MapClusterPt x at_top λ (x : ℕ). x • y
+    unfolding MapClusterPtᵖ
+    at_top-zsmul_iff_nsmul {x} {y} =
+        let e : Filter.map (λ (n : ℤ). n • y) at_top ≡ Filter.map (λ (n : ℕ). n • y) at_top =
+          rw (← Nat.map-cast-Int-at_top, Filter.map-map)
+            (ap (λ g. Filter.map g at_top) (fun_ext (nat_cast-zsmul y))) in
+        (subst (λ F. El (ClusterPtᵖ x F)) e, subst (λ F. El (ClusterPtᵖ x F)) (sym e))
 
-pub from AddSubgroup use
-    is_topological_add_group_subtype_mem as AddSubgroup-is_topological_add_group_subtype_mem
+    pub self_zpow-at_top-pow :
+        ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tgG : IsTopologicalGroup G⦄ (x : G) (m : ℤ)
+        → MapClusterPt (x ^ m) at_top λ (x' : ℕ). x ^ x'
+    unfolding MapClusterPtᵖ
+    self_zpow-at_top-pow x m =
+        obtain (exists_ClusterPt_of_CompactSpace (Filter.map (λ (k : ℤ). x ^ k) at_top)) λ y hy.
+          at_top-zpow_iff_pow.0
+            (of_comp T (rw (e1 y, e2) at (ContinuousAt-comp (C y) (curry-prod_map hy hy))))
+      where
+        e1 : (y : G) → x ^ m * y / y ≡ x ^ m
+        e1 y = div-eq-mul-inv _ _ ∙ mul-inv_cancel_right _ _
 
-pub mod Subgroup where
-  -- The (topological-space) closure of a subgroup of a topological group is
-  -- itself a subgroup.
-  unfoldable pub topological_closure {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ (s : Subgroup G)
-      → Subgroup G
-  topological_closure {G} s = record {
-    to_submonoid = record {
-      to_subsemigroup = record {
-        carrier = closure ⟦ s ⟧;
-        mul_mem'' =
-            unfold SetLike.coe Submonoid.topological_closure in
-            (Submonoid.topological_closure s.to_submonoid).mul_mem'';
-      };
-      one_mem'' =
-          unfold SetLike.coe Submonoid.topological_closure in
-          (Submonoid.topological_closure s.to_submonoid).one_mem'';
-    };
-    inv_mem'' = λ _ hg.
-        simp (← Set.mem-inv, inv-closure {G = G} _, inv-coe-Set {G = G} {S = Subgroup G} {H = _})
-          hg;
-  }
+        e2 :
+            Function.comp
+              (λ (yz : G × G). x ^ m * yz.1 / yz.0)
+              (Prod.map (λ (k : ℤ). x ^ k) λ (k : ℤ). x ^ k)
+            ≡ Function.comp (λ (k : ℤ). x ^ k) (↿◌ {α = ℤ → ℤ → ℤ} λ (a b : ℤ). m + b - a)
+        e2 = fun_ext λ p. rw (zpow-sub {G = G}, zpow-add {G = G}, div-eq-mul-inv {G = G}) refl
 
-pub mod AddSubgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ where
-    -- The (topological-space) closure of an additive subgroup of an additive topological group is
-    -- itself an additive subgroup.
-    unfoldable pub topological_closure : (s : AddSubgroup G) → AddSubgroup G
-    topological_closure s = record {
-      to_add_submonoid = record {
-        to_add_subsemigroup = record {
-          carrier = closure ⟦ s ⟧;
-          add_mem'' =
-              unfold AddSubmonoid.topological_closure SetLike.coe in
-              (AddSubmonoid.topological_closure s.to_add_submonoid).add_mem'';
-        };
-        zero_mem'' =
-            unfold AddSubmonoid.topological_closure SetLike.coe in
-            (AddSubmonoid.topological_closure s.to_add_submonoid).zero_mem'';
-      };
-      neg_mem'' = λ _ hg.
-          simp
-            (← Set.mem-neg, neg-closure {G = G} _, neg-coe-Set {G = G} {S = AddSubgroup G} {H = _})
-            hg;
-    }
+        C : (y : G) → ContinuousAt (λ (yz : G × G). x ^ m * yz.1 / yz.0) (y, y)
+        C y =
+            ContinuousAt.fun-div'
+              (ContinuousAt.const-mul (ContinuousAt.snd (ContinuousAt.id' (y, y))) (x ^ m))
+              (ContinuousAt.fst (ContinuousAt.id' (y, y)))
 
-    pub topological_closure-coe : {s : AddSubgroup G} → ⟦ topological_closure s ⟧ ≡ closure ⟦ s ⟧
-    unfolding topological_closure Set.s_inter SetLike.coe closure
-    topological_closure-coe = refl
+        T :
+            Tendsto {β = ℤ}
+              (↿◌ {α = ℤ → ℤ → ℤ} λ (a b : ℤ). m + b - a)
+              (Filter.curry {α = ℤ} {β = ℤ} at_top at_top)
+              at_top
+        T = Tendsto.curry (
+            Eventually.of_forall λ a.
+              let e : (λ (b : ℤ). m + b - a) ≡ (λ (b : ℤ). m + b + - a) =
+                fun_ext λ b. sub-eq-add-neg (m + b) a in
+              rw e (
+                Tendsto.at_top-add-const_right at_top (- a)
+                  (Tendsto.at_top-add-const_left at_top m Tendsto.id)))
 
-pub mod Subgroup where
-  pub topological_closure-coe {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ {s : Subgroup G}
-      → ⟦ topological_closure s ⟧ ≡ closure ⟦ s ⟧
-  unfolding Set.s_inter SetLike.coe topological_closure closure
-  topological_closure-coe = refl
+    pub self_zsmul-at_top-nsmul :
+        ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ (x : G) (m : ℤ)
+        → MapClusterPt (m • x) at_top λ (x' : ℕ). x' • x
+    unfolding MapClusterPtᵖ
+    self_zsmul-at_top-nsmul x m =
+        obtain (exists_ClusterPt_of_CompactSpace (Filter.map (λ (k : ℤ). k • x) at_top)) λ y hy.
+          at_top-zsmul_iff_nsmul.0
+            (of_comp T (rw (e1 y, e2) at (ContinuousAt-comp (C y) (curry-prod_map hy hy))))
+      where
+        e1 : (y : G) → m • x + y - y ≡ m • x
+        e1 y = sub-eq-add-neg _ _ ∙ add-neg_cancel_right _ _
 
-pub mod AddSubgroup where
-  pub le-topological_closure {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ (s : AddSubgroup G)
-      → s ≤ topological_closure s
-  unfolding topological_closure Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-topological_closure s = subset-closure
+        e2 :
+            Function.comp
+              (λ (yz : G × G). m • x + yz.1 - yz.0)
+              (Prod.map (λ (k : ℤ). k • x) λ (k : ℤ). k • x)
+            ≡ Function.comp (λ (k : ℤ). k • x) (↿◌ {α = ℤ → ℤ → ℤ} λ (a b : ℤ). m + b - a)
+        e2 = fun_ext λ p. rw (sub-zsmul {G = G}, add-zsmul {G = G}, sub-eq-add-neg {G = G}) refl
 
-pub mod Subgroup where
-  pub le-topological_closure {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ (s : Subgroup G)
-      → s ≤ topological_closure s
-  unfolding Set.Subsetᵖ SetLike.coe topological_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-topological_closure s = subset-closure
+        C : (y : G) → ContinuousAt (λ (yz : G × G). m • x + yz.1 - yz.0) (y, y)
+        C y =
+            ContinuousAt.fun-sub
+              (ContinuousAt.const-add (ContinuousAt.snd (ContinuousAt.id' (y, y))) (m • x))
+              (ContinuousAt.fst (ContinuousAt.id' (y, y)))
 
-pub mod AddSubgroup where
-  pub IsClosed-topological_closure {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ (s : AddSubgroup G)
-      → IsClosed ⟦ topological_closure s ⟧
-  unfolding topological_closure SetLike.coe
-  IsClosed-topological_closure s = of_true (simp IsClosed.closureᵖ)
+        T :
+            Tendsto {β = ℤ}
+              (↿◌ {α = ℤ → ℤ → ℤ} λ (a b : ℤ). m + b - a)
+              (Filter.curry {α = ℤ} {β = ℤ} at_top at_top)
+              at_top
+        T = Tendsto.curry (
+            Eventually.of_forall λ a.
+              let e : (λ (b : ℤ). m + b - a) ≡ (λ (b : ℤ). m + b + - a) =
+                fun_ext λ b. sub-eq-add-neg (m + b) a in
+              rw e (
+                Tendsto.at_top-add-const_right at_top (- a)
+                  (Tendsto.at_top-add-const_left at_top m Tendsto.id)))
 
-pub mod Subgroup where
-  pub IsClosed-topological_closure {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ (s : Subgroup G)
-      → IsClosed ⟦ topological_closure s ⟧
-  unfolding SetLike.coe topological_closure
-  IsClosed-topological_closure s = of_true (simp IsClosed.closureᵖ)
+    pub zero-at_top-nsmul :
+        ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ (x : G)
+        → MapClusterPt 𝟘 at_top λ (x' : ℕ). x' • x
+    zero-at_top-nsmul x =
+        subst (λ z. MapClusterPt z at_top λ (n : ℕ). n • x) (of_nat-zsmul x 0 ∙ zero-nsmul x)
+          (self_zsmul-at_top-nsmul x (ℤ# 0))
 
-pub mod AddSubgroup where
-  pub topological_closure_minimal {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ (s : AddSubgroup G) {t : AddSubgroup G} (h : s ≤ t)
-      (ht : IsClosed ⟦ t ⟧)
-      → topological_closure s ≤ t
-  unfolding topological_closure Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  topological_closure_minimal s h ht = closure_minimal h ht
+    pub one-at_top-pow :
+        ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tgG : IsTopologicalGroup G⦄ (x : G)
+        → MapClusterPt 𝟙 at_top λ (x' : ℕ). x ^ x'
+    one-at_top-pow x =
+        subst (λ z. MapClusterPt z at_top λ (n : ℕ). x ^ n) (zpow-of_nat x 0 ∙ pow-zero x)
+          (self_zpow-at_top-pow x (ℤ# 0))
 
-pub mod Subgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ where
-    pub topological_closure_minimal :
-        (s : Subgroup G) {t : Subgroup G} (h : s ≤ t) (ht : IsClosed ⟦ t ⟧)
-        → topological_closure s ≤ t
-    unfolding Set.Subsetᵖ SetLike.coe topological_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-    topological_closure_minimal s h ht = closure_minimal h ht
+    pub self_at_top-nsmul :
+        ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ (x : G)
+        → MapClusterPt x at_top λ (x' : ℕ). x' • x
+    self_at_top-nsmul x = rw (of_nat-zsmul, one-nsmul) at (self_zsmul-at_top-nsmul x (# 1))
 
-    pub topological_closure_mono :
-        {s t : Subgroup G} (h : s ≤ t) → topological_closure s ≤ topological_closure t
-    unfolding Set.Subsetᵖ SetLike.coe topological_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-    topological_closure_mono h = closure_mono h
+    pub self_at_top-pow :
+        ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tgG : IsTopologicalGroup G⦄ (x : G)
+        → MapClusterPt x at_top λ (x' : ℕ). x ^ x'
+    self_at_top-pow x = rw (zpow-of_nat, pow-one) at (self_zpow-at_top-pow x (# 1))
 
-pub mod AddSubgroup where
-  pub topological_closure_mono {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ {s t : AddSubgroup G} (h : s ≤ t)
-      → topological_closure s ≤ topological_closure t
-  unfolding topological_closure Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  topological_closure_mono h = closure_mono h
+    pub at_top-nsmul-Tfae :
+        ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ (x y : G)
+        → List.Tfae [ MapClusterPtᵖ x at_top λ (x : ℕ). x • y,
+            MapClusterPtᵖ x at_top λ (x : ℤ). x • y, x ∈ᵖ closure (Set.range λ (x : ℕ). x • y),
+            x ∈ᵖ closure (Set.range λ (x : ℤ). x • y) ]
+    unfolding List.get_last List.get_last_d MapClusterPtᵖ Set Set.Subsetᵖ Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+    at_top-nsmul-Tfae x y =
+        List.Tfae.of_cycle
+          (List.IsChain.cons_cons (in_all at_top-zsmul_iff_nsmul.1) (
+            List.IsChain.cons_cons
+              (in_all λ h. mem-closure_iff_ClusterPt.1 (
+                ClusterPt.mono (at_top-zsmul_iff_nsmul.0 h) (
+                  (Filter.le-principal_iff {f = Filter.map (λ x'. x' • y) at_top}).1
+                    Filter.range-mem-map)))
+              (List.IsChain.cons_cons
+                (in_all λ h.
+                  closure_mono
+                    (Set.range-subset_iff.1 λ n. dec (in_ex (ℕ↑ n) (in_eq (nat_cast-zsmul y n))))
+                  ⬝ x
+                  ⬝ h)
+                (List.IsChain.singleton _))))
+          λ h.
+            closure_minimal (Set.range-subset_iff.1 λ n. dec (self_zsmul-at_top-nsmul y n))
+              IsClosed.set_of_pred-ClusterPt
+            ⬝ x
+            ⬝ h
 
-pub mod DenseRange where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄
-      ⦃tG : TopologicalSpace G⦄ where
-    pub topological_closure-map-AddSubgroup :
-        ⦃gG : AddGroup G⦄ ⦃tagG : IsTopologicalAddGroup G⦄ ⦃gH : AddGroup H⦄
-        ⦃tH : TopologicalSpace H⦄ ⦃tagH : IsTopologicalAddGroup H⦄ {f : G →+ H}
-        (hf : Continuous ⟦ f ⟧) (hf' : DenseRange ⟦ f ⟧) {s : AddSubgroup G}
-        (hs : AddSubgroup.topological_closure s ≡ ⊤)
-        → AddSubgroup.topological_closure (AddSubgroup.map f s) ≡ ⊤
-    unfolding AddSubgroup.topological_closure AddSubgroup.map SetLike.coe
-    topological_closure-map-AddSubgroup hf hf' hs = SetLike.ext'_iff.1 (Dense.iff_closure-eq.0
-          (Dense-image hf' hf (Dense.iff_closure-eq.1 (SetLike.ext'_iff.0 hs))))
+    pub at_top-pow-Tfae :
+        ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tgG : IsTopologicalGroup G⦄ (x y : G)
+        → List.Tfae [ MapClusterPtᵖ x at_top λ (x : ℕ). y ^ x,
+            MapClusterPtᵖ x at_top λ (x : ℤ). y ^ x, x ∈ᵖ closure (Set.range λ (x : ℕ). y ^ x),
+            x ∈ᵖ closure (Set.range λ (x : ℤ). y ^ x) ]
+    unfolding ClusterPtᵖ List.get_last List.get_last_d MapClusterPtᵖ Set.Subsetᵖ Set.Unwrapᵖ
+        Set.range Set.s_inter at_top closure ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    at_top-pow-Tfae x y =
+        List.Tfae.of_cycle
+          (List.IsChain.cons_cons (in_all at_top-zpow_iff_pow.1) (
+            List.IsChain.cons_cons
+              (in_all λ h. mem-closure_iff_ClusterPt.1 (
+                ClusterPt.mono {f = Filter.map (λ (n : ℕ). y ^ n) at_top}
+                  {g = Filter.principal (Set.range (◌^◌ y))} (at_top-zpow_iff_pow.0 h)
+                  ((Filter.le-principal_iff {f = Filter.map (◌^◌ y) at_top}).1
+                    Filter.range-mem-map)))
+              (List.IsChain.cons_cons
+                (in_all λ h.
+                  closure_mono
+                    (Set.range-subset_iff.1 λ n. Set.mem-range.1 (∣ (ℕ↑ n, zpow-nat_cast y n) ∣₁))
+                  ⬝ x
+                  ⬝ h)
+                (List.IsChain.singleton _))))
+          λ h.
+            closure_minimal (Set.range-subset_iff.1 (self_zpow-at_top-pow y))
+              (IsClosed.set_of_pred-ClusterPt {f = Filter.map (λ (n : ℕ). y ^ n) at_top})
+            ⬝ x
+            ⬝ h
 
-    pub topological_closure-map-Subgroup :
-        ⦃gG : Group G⦄ ⦃tgG : IsTopologicalGroup G⦄ ⦃gH : Group H⦄ ⦃tH : TopologicalSpace H⦄
-        ⦃tgH : IsTopologicalGroup H⦄ {f : G →* H} (hf : Continuous ⟦ f ⟧) (hf' : DenseRange ⟦ f ⟧)
-        {s : Subgroup G} (hs : Subgroup.topological_closure s ≡ ⊤)
-        → Subgroup.topological_closure (Subgroup.map f s) ≡ ⊤
-    unfolding SetLike.coe Subgroup.topological_closure Subgroup.map
-    topological_closure-map-Subgroup hf hf' hs = SetLike.ext'_iff.1 (Dense.iff_closure-eq.0
-          (Dense-image hf' hf (Dense.iff_closure-eq.1 (SetLike.ext'_iff.0 hs))))
+    pub at_top-nsmul_iff_mem-topological_closure-zmultiples :
+        ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ {x y : G}
+        → MapClusterPt x at_top (λ (x : ℕ). x • y)
+          ↔ x ∈ AddSubgroup.topological_closure (AddSubgroup.zmultiples y)
+    unfolding AddSubgroup.topological_closure AddSubgroup.zmultiples Nat.sub SetLike.coe ◌∈ᵖ◌
+    at_top-nsmul_iff_mem-topological_closure-zmultiples {x} {y} =
+        let t =
+          List.Tfae.out (at_top-nsmul-Tfae x y) 1 4 refl refl (omega nat_arith) (omega nat_arith) in
+        t
 
-pub mod Subgroup where
-  -- The topological closure of a normal subgroup is normal.
-  pub is_Normal-topological_closure {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ (N : Subgroup G) ⦃norN : Normal N⦄
-      → Normal (topological_closure N)
-  unfolding MapsToᵖ Set Set.Unwrapᵖ SetLike.coe topological_closure closure ∀ᵖ ◌∈ᵖ◌
-  is_Normal-topological_closure N ⦃norN⦄ = Normal.mk (dec (
-        in_all₃ λ n hn g.
-          map-mem-closure (IsTopologicalGroup.Continuous-conj g) hn
-            (in_all₂ λ m hm. Normal.conj-mem norN m hm g)))
+    pub at_top-pow_iff_mem-topological_closure-zpowers :
+        ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tgG : IsTopologicalGroup G⦄ {x y : G}
+        → MapClusterPt x at_top (λ (x : ℕ). y ^ x)
+          ↔ x ∈ Subgroup.topological_closure (Subgroup.zpowers y)
+    unfolding Nat.sub SetLike.coe Subgroup.topological_closure Subgroup.zpowers ◌∈ᵖ◌
+    at_top-pow_iff_mem-topological_closure-zpowers {x} {y} =
+        let t =
+          List.Tfae.out (at_top-pow-Tfae x y) 1 4 refl refl (omega nat_arith) (omega nat_arith) in
+        t
 
-pub mod AddSubgroup where
-  -- The topological closure of a normal additive subgroup is normal.
-  pub is_Normal-topological_closure {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ (N : AddSubgroup G) ⦃norN : Normal N⦄
-      → Normal (topological_closure N)
-  unfolding topological_closure MapsToᵖ Set Set.Unwrapᵖ SetLike.coe closure ∀ᵖ ◌∈ᵖ◌
-  is_Normal-topological_closure N ⦃norN⦄ = Normal.mk (dec (
-        in_all₃ λ n hn g.
-          map-mem-closure (IsTopologicalAddGroup.Continuous-add_conj g) hn
-            (in_all₂ λ m hm. Normal.conj-mem norN m hm g)))
+    pub inv-at_top-pow :
+        ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tgG : IsTopologicalGroup G⦄ {x y : G}
+        → MapClusterPt (x ⁻¹) at_top (λ (x : ℕ). y ^ x) ↔ MapClusterPt x at_top λ (x : ℕ). y ^ x
+    inv-at_top-pow = simp (at_top-pow_iff_mem-topological_closure-zpowers, inv-mem_iff) Iff.rfl
 
-mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ where
-  pub mul-mem-connected_component-one :
-      ⦃moG : MulOneClass G⦄ ⦃cmG : ContinuousMul G⦄ {g h : G}
-      (hg : g ∈ connected_component (𝟙 {α = G})) (hh : h ∈ connected_component (𝟙 {α = G}))
-      → g * h ∈ connected_component (𝟙 {α = G})
-  unfolding Set.image ◌≤ᵖ◌
-  mul-mem-connected_component-one {g} {h} hg hh =
-      rw (connected_component-eq hg)
-        let hmul =
-            Set.Subset.unfold
-              (Continuous.image-connected_component-subset (continuous-const-mul g) h) g
-              (rw (← connected_component-eq hh)
-                unfold Set ◌∈ᵖ◌ in
-                  in_ex 𝟙 (in_and mem-connected_component (in_eq (simp mul-one)))) in
-          rw (← connected_component-eq hmul) mem-connected_component
+    pub neg-at_top-nsmul :
+        ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ {x y : G}
+        → MapClusterPt (- x) at_top (λ (x : ℕ). x • y) ↔ MapClusterPt x at_top λ (x : ℕ). x • y
+    neg-at_top-nsmul =
+        simp (at_top-nsmul_iff_mem-topological_closure-zmultiples, neg-mem_iff) Iff.rfl
 
-  pub add-mem-connected_component-zero :
-      ⦃azG : AddZeroClass G⦄ ⦃caG : ContinuousAdd G⦄ {g h : G}
-      (hg : g ∈ connected_component (𝟘 {α = G})) (hh : h ∈ connected_component (𝟘 {α = G}))
-      → g + h ∈ connected_component (𝟘 {α = G})
-  unfolding Set.image ◌≤ᵖ◌
-  add-mem-connected_component-zero {g} {h} hg hh =
-      rw (connected_component-eq hg)
-        let hmul =
-            Set.Subset.unfold
-              (Continuous.image-connected_component-subset (continuous-const-add g) h) g
-              (rw (← connected_component-eq hh)
-                unfold Set ◌∈ᵖ◌ in
-                  in_ex 𝟘 (in_and mem-connected_component (in_eq (simp add-zero)))) in
-          rw (← connected_component-eq hmul) mem-connected_component
+mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+  pub closure-range-zsmul-eq-nsmul :
+      ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+      ⦃tagG : IsTopologicalAddGroup G⦄ (x : G)
+      → closure (Set.range λ (x' : ℤ). x' • x) ≡ closure (Set.range λ (x' : ℕ). x' • x)
+  unfolding Nat.sub
+  closure-range-zsmul-eq-nsmul x = Set.ext λ y.
+      let t =
+        List.Tfae.out (MapClusterPt.at_top-nsmul-Tfae y x) 4 3 refl refl (omega nat_arith)
+          (omega nat_arith) in
+      t
 
-  pub inv-mem-connected_component-one :
-      ⦃mG : DivisionMonoid G⦄ ⦃ciG : ContinuousInv G⦄ {g : G}
-      (hg : g ∈ connected_component (𝟙 {α = G}))
-      → g ⁻¹ ∈ connected_component (𝟙 {α = G})
-  unfolding Set.Subsetᵖ Set.Unwrapᵖ Set.image ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  inv-mem-connected_component-one {g} hg = rw (← inv-one) (
-      Continuous.image-connected_component-subset continuous-inv 𝟙
-      ⬝ (g ⁻¹)
-      ⬝ in_ex g (in_and hg in_refl))
+  pub closure-range-zpow-eq-pow :
+      ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄
+      (x : G)
+      → closure (Set.range λ (x' : ℤ). x ^ x') ≡ closure (Set.range λ (x' : ℕ). x ^ x')
+  unfolding Nat.sub
+  closure-range-zpow-eq-pow x = Set.ext λ y.
+      let t =
+        List.Tfae.out (MapClusterPt.at_top-pow-Tfae y x) 4 3 refl refl (omega nat_arith)
+          (omega nat_arith) in
+      t
 
-  pub neg-mem-connected_component-zero :
-      ⦃mG : SubtractionMonoid G⦄ ⦃cnG : ContinuousNeg G⦄ {g : G}
-      (hg : g ∈ connected_component (𝟘 {α = G}))
-      → - g ∈ connected_component (𝟘 {α = G})
-  unfolding Set.Subsetᵖ Set.Unwrapᵖ Set.image ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  neg-mem-connected_component-zero {g} hg = rw (← neg-zero) (
-      Continuous.image-connected_component-subset continuous-neg 𝟘
-      ⬝ (- g)
-      ⬝ in_ex g (in_and hg in_refl))
+  pub topological_closure-add_subgroup_closure-to_add_submonoid :
+      ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+      ⦃tagG : IsTopologicalAddGroup G⦄ (s : Set G)
+      → AddSubmonoid.topological_closure (AddSubgroup.closure s).to_add_submonoid
+        ≡ AddSubmonoid.topological_closure (AddSubmonoid.closure s)
+  unfolding AddSubgroup.topological_closure AddSubmonoid.topological_closure Set.Subsetᵖ SetLike.coe
+  topological_closure-add_subgroup_closure-to_add_submonoid s =
+      le_antisymm
+        (AddSubmonoid.topological_closure_minimal (AddSubgroup.closure s).to_add_submonoid
+          {t = AddSubmonoid.topological_closure (AddSubmonoid.closure s)}
+          (rw AddSubgroup.closure-to_add_submonoid (
+            (AddSubmonoid.closure-le
+                {S = AddSubmonoid.topological_closure (AddSubmonoid.closure s)}).1
+              (Set.union-subset (le_trans {α = Set G} AddSubmonoid.subset-closure subset-closure) (
+                Set.Subset.fold λ x hx.
+                  Set.Subset.unfold
+                    (closure_mono (
+                      (AddSubmonoid.multiples-le {P = AddSubmonoid.closure s}).1
+                        (Set.Subset.unfold AddSubmonoid.subset-closure (- x) (Set.mem-neg.0 hx))))
+                    x
+                    (rw (AddSubmonoid.coe-multiples, ← closure-range-zsmul-eq-nsmul,
+                        ← AddSubgroup.coe-zmultiples)
+                      (via
+                        (Set.Subset.unfold subset-closure (- x) (AddSubgroup.mem-zmultiples (- x)))
+                        (simp
+                          (← neg-mem_iffᵖ
+                            {H = AddSubgroup.topological_closure (AddSubgroup.zmultiples (- x))}
+                            {x = x}))))))))
+          IsClosed.closure)
+        (closure_mono (AddSubgroup.le-closure-to_add_submonoid s))
 
-pub mod Subgroup where
-  -- The connected component of 1 is a subgroup of `G`.
-  unfoldable pub connected_component_of_one {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄
-      → Subgroup G
-  connected_component_of_one G = record {
-    to_submonoid = record {
-      to_subsemigroup = record {
-        carrier = connected_component 𝟙;
-        mul_mem'' = λ _ _. mul-mem-connected_component-one;
-      };
-      one_mem'' = mem-connected_component;
-    };
-    inv_mem'' = λ _. inv-mem-connected_component-one;
-  }
+  pub topological_closure-subgroup_closure-to_submonoid :
+      ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄
+      (s : Set G)
+      → Submonoid.topological_closure (Subgroup.closure s).to_submonoid
+        ≡ Submonoid.topological_closure (Submonoid.closure s)
+  unfolding Set.Subsetᵖ SetLike.coe Subgroup.topological_closure Submonoid.topological_closure
+  topological_closure-subgroup_closure-to_submonoid s =
+      le_antisymm
+        (Submonoid.topological_closure_minimal (Subgroup.closure s).to_submonoid
+          {t = Submonoid.topological_closure (Submonoid.closure s)}
+          (rw Subgroup.closure-to_submonoid (
+            (Submonoid.closure-le {S = Submonoid.topological_closure (Submonoid.closure s)}).1 (
+              Set.union-subset (le_trans {α = Set G} Submonoid.subset-closure subset-closure) (
+                Set.Subset.fold λ x hx.
+                  Set.Subset.unfold
+                    (closure_mono (
+                      (Submonoid.powers-le {P = Submonoid.closure s}).1
+                        (Set.Subset.unfold Submonoid.subset-closure (x ⁻¹) (Set.mem-inv.0 hx))))
+                    x
+                    (rw (Submonoid.coe-powers, ← closure-range-zpow-eq-pow, ← Subgroup.coe-zpowers)
+                      (via (Set.Subset.unfold subset-closure (x ⁻¹) (Subgroup.mem-zpowers (x ⁻¹))) (
+                        simp
+                          (← inv-mem_iffᵖ
+                            {H = Subgroup.topological_closure (Subgroup.zpowers (x ⁻¹))}
+                            {x = x}))))))))
+          IsClosed.closure)
+        (closure_mono (Subgroup.le-closure-to_submonoid s))
 
-pub mod AddSubgroup where
-  -- The connected component of 0 is a subgroup of `G`.
-  unfoldable pub connected_component_of_zero {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄
-      → AddSubgroup G
-  connected_component_of_zero G = record {
-    to_add_submonoid = record {
-      to_add_subsemigroup = record {
-        carrier = connected_component 𝟘;
-        add_mem'' = λ _ _. add-mem-connected_component-zero;
-      };
-      zero_mem'' = mem-connected_component;
-    };
-    neg_mem'' = λ _. neg-mem-connected_component-zero;
-  }
+  pub closure-add_submonoid_closure-eq-closure-add_subgroup_closure :
+      ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+      ⦃tagG : IsTopologicalAddGroup G⦄ (s : Set G)
+      → closure ⟦ AddSubmonoid.closure s ⟧ ≡ closure ⟦ AddSubgroup.closure s ⟧
+  unfolding AddSubmonoid.topological_closure SetLike.coe
+  closure-add_submonoid_closure-eq-closure-add_subgroup_closure s i =
+      ⟦ sym (topological_closure-add_subgroup_closure-to_add_submonoid s) i ⟧
 
-pub mod Subgroup where
-  -- If a subgroup of a topological group is commutative, then so is its topological closure.
-  instance pub is_mul_commutative_topological_closure {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ ⦃t2G : T2Space G⦄ (s : Subgroup G)
-      ⦃mcGs : IsMulCommutative (↥ s)⦄
-      → IsMulCommutative (↥ (topological_closure s))
-  unfolding SetLike.coe topological_closure Submonoid.topological_closure
-  is_mul_commutative_topological_closure s =
-      Submonoid.is_mul_commutative_topological_closure s.to_submonoid
+  pub closure-submonoid_closure-eq-closure-subgroup_closure :
+      ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄
+      (s : Set G)
+      → closure ⟦ Submonoid.closure s ⟧ ≡ closure ⟦ Subgroup.closure s ⟧
+  unfolding SetLike.coe Submonoid.topological_closure
+  closure-submonoid_closure-eq-closure-subgroup_closure s i =
+      ⟦ sym (topological_closure-subgroup_closure-to_submonoid s) i ⟧
 
-pub from Subgroup use
-    is_mul_commutative_topological_closure as Subgroup-is_mul_commutative_topological_closure
+pub mod DenseRange {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+  pub zsmul_iff_nsmul :
+      ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+      ⦃tagG : IsTopologicalAddGroup G⦄ {x : G}
+      → DenseRange (λ (x' : ℤ). x' • x) ↔ DenseRange λ (x' : ℕ). x' • x
+  unfolding DenseRangeᵖ
+  zsmul_iff_nsmul = simp (Dense.iff_closure-eq, closure-range-zsmul-eq-nsmul) Iff.rfl
 
-pub mod AddSubgroup where
-  -- If a subgroup of an additive topological group is commutative, then so is its
-  -- topological closure.
-  instance pub is_add_commutative_topological_closure {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ ⦃t2G : T2Space G⦄ (s : AddSubgroup G)
-      ⦃acGs : IsAddCommutative (↥ s)⦄
-      → IsAddCommutative (↥ (topological_closure s))
-  unfolding topological_closure AddSubmonoid.topological_closure SetLike.coe
-  is_add_commutative_topological_closure s ⦃acGs⦄ = record {
-    is_comm =
-        (AddSubmonoid.is_add_commutative_topological_closure s.to_add_submonoid
-          ⦃acMs = record { is_comm = acGs.is_comm }⦄).is_comm;
-  }
+  pub zpow_iff_pow :
+      ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄ ⦃tgG : IsTopologicalGroup G⦄
+      {x : G}
+      → DenseRange (λ (x' : ℤ). x ^ x') ↔ DenseRange λ (x' : ℕ). x ^ x'
+  unfolding DenseRangeᵖ
+  zpow_iff_pow = simp (Dense.iff_closure-eq, closure-range-zpow-eq-pow) Iff.rfl
 
-  pub coe-topological_closure-bot {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄
-      → ⟦ topological_closure {G = G} ⊥ₒ ⟧ ≡ closure ｛ 𝟘 ｝ˢ
-  unfolding topological_closure Set.s_inter SetLike.coe closure
-  coe-topological_closure-bot G = refl
+pub mod Dense where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+    pub add_submonoid_closure_iff_add_subgroup_closure :
+        ⦃gG : AddGroup G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tagG : IsTopologicalAddGroup G⦄ {s : Set G}
+        → Dense ⟦ AddSubmonoid.closure s ⟧ ↔ Dense ⟦ AddSubgroup.closure s ⟧
+    add_submonoid_closure_iff_add_subgroup_closure =
+        simp (iff_closure-eq, closure-add_submonoid_closure-eq-closure-add_subgroup_closure) Iff.rfl
 
-pub from AddSubgroup use
-    is_add_commutative_topological_closure as AddSubgroup-is_add_commutative_topological_closure
-
-pub mod Subgroup where
-  pub coe-topological_closure-bot {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄
-      → ⟦ topological_closure {G = G} ⊥ₒ ⟧ ≡ closure ｛ 𝟙 ｝ˢ
-  coe-topological_closure-bot G = rw (topological_closure-coe, coe-bot)
-
-  -- A subgroup `S` of a topological group `G` acts on `G` properly discontinuously on the left, if
-  -- it is discrete in the sense that `S ∩ K` is finite for all compact `K`. (See also
-  -- `DiscreteTopology`.)
-  pub ProperlyDiscontinuousSMul-of_Tendsto-cofinite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ (S : Subgroup G)
-      (hS : Tendsto ⟦ subtype S ⟧ cofinite (cocompact G))
-      → ProperlyDiscontinuousSMul (↥ S) G
-  unfolding DFunLike.coe Filter.comk Filter.map Set Set.prod subtype Tendstoᵖ cofinite ◌∈ᵖ◌ ◌≤ᵖ◌
-  ProperlyDiscontinuousSMul-of_Tendsto-cofinite S hS = ProperlyDiscontinuousSMul.mk λ K L hK hL.
-      let H =
-        hS
-        ⬝ _
-        ⬝ IsCompact.compl-mem-cocompact (IsCompact.image (IsCompact.prod hL hK) continuous-div') in
-      let E = Set.ext {α = ↥ S} λ γ.
-        let N = Set.smul-inter-Nonempty_iff' in
-        let I = Set.mem-image (λ p. p.0 / p.1) (L ×ˢ K) γ.0 in
-        (λ ne.
-            obtain (N.0 ne) λ a r. obtain r λ b q. I.1 (∣ ((a, b), (in_and q.0.0 q.0.1, q.1)) ∣₁),
-          λ m. obtain (I.0 m) λ p q. N.1 (∣ (p.0, ∣ (p.1, ((q.0 ⬝₀, q.0 ⬝₁), q.1)) ∣₁) ∣₁)) in
-      rw E (
-        rw (Set.preimage-compl, compl-compl (⟦ subtype S ⟧ ⁻¹' ((λ p. p.0 / p.1) '' (L ×ˢ K)))) at
-          H)
-
-pub mod AddSubgroup where
-  -- A subgroup `S` of an additive topological group `G` acts on `G` properly discontinuously on the
-  -- left, if it is discrete in the sense that `S ∩ K` is finite for all compact `K`. (See also
-  -- `DiscreteTopology`.)
-  pub ProperlyDiscontinuousVAdd-of_Tendsto-cofinite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ (S : AddSubgroup G)
-      (hS : Tendsto ⟦ subtype S ⟧ cofinite (cocompact G))
-      → ProperlyDiscontinuousVAdd (↥ S) G
-  unfolding subtype DFunLike.coe Filter.comk Filter.map Set Set.prod Tendstoᵖ cofinite ◌∈ᵖ◌ ◌≤ᵖ◌
-  ProperlyDiscontinuousVAdd-of_Tendsto-cofinite S hS = ProperlyDiscontinuousVAdd.mk λ K L hK hL.
-      let D = (λ p. p.0 - p.1) '' L ×ˢ K in
-      let H =
-        hS
-        ⬝ D ᶜ
-        ⬝ IsCompact.compl-mem-cocompact (IsCompact.image (IsCompact.prod hL hK) continuous-sub) in
-      rw
-        (Set.ext {a = set_of λ γ. Set.Nonemptyᵖ ((λ y. γ +ᵥ y) '' K ∩ L)} {b = ⟦ subtype S ⟧ ⁻¹' D}
-          λ x.
-            via_iff (Set.vadd-inter-Nonempty_iff' {s = K} {t = L} {x = x.0})
-              (simp (Set.mem-imageᵖ, Prod.existsᵖ)))
-        (rw (compl-compl {α = Set (↥ S)} _) at H)
-
-pub mod Subgroup where
-  -- A subgroup `S` of a topological group `G` acts on `G` properly discontinuously on the right, if
-  -- it is discrete in the sense that `S ∩ K` is finite for all compact `K`. (See also
-  -- `DiscreteTopology`.)
-  --
-  -- If `G` is Hausdorff, this can be combined with
-  -- `t2_space_of_properly_discontinuous_smul_of_t2_space` to show that the quotient group `G ⧸ S`
-  -- is Hausdorff.
-  pub ProperlyDiscontinuousSMul-opposite_of_Tendsto-cofinite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : Group G⦄
-      ⦃tgG : IsTopologicalGroup G⦄ (S : Subgroup G)
-      (hS : Tendsto ⟦ subtype S ⟧ cofinite (cocompact G))
-      → ProperlyDiscontinuousSMul (↥ (op S)) G
-  unfolding DFunLike.coe Equiv.subtype_equiv Filter.comk Filter.map MulOpposite MulOpposite.op_equiv
-      Set Set.prod equiv_op subtype Tendstoᵖ cofinite ◌∈ᵖ◌ ◌≤ᵖ◌
-  ProperlyDiscontinuousSMul-opposite_of_Tendsto-cofinite S hS =
-      ProperlyDiscontinuousSMul.mk λ K L hK hL.
-        let c = Continuous.comp continuous-mul (Continuous.prod_map continuous-inv Continuous.id) in
-        let H =
-          hS
-          ⬝ ((λ p. p.0 ⁻¹ * p.1) '' K ×ˢ L) ᶜ
-          ⬝ IsCompact.compl-mem-cocompact (IsCompact.image (IsCompact.prod hK hL) c) in
-        Set.Finite.of_preimage
-          (rw
-            (Set.ext {a = ⟦ equiv_op S ⟧ ⁻¹' set_of λ γ. Set.Nonemptyᵖ ((λ y. γ • y) '' K ∩ L)}
-              {b = ⟦ subtype S ⟧ ⁻¹' ((λ p. p.0 ⁻¹ * p.1) '' K ×ˢ L)}
-              λ x.
-                via_iff (Set.op-smul-inter-Nonempty_iff {s = K} {t = L} {x = (⟦ equiv_op S ⟧ x).0})
-                  (simp (Set.mem-imageᵖ, Prod.existsᵖ)))
-            (rw (compl-compl {α = Set (↥ S)} _) at H))
-          (Equiv.surjective (equiv_op S))
-
-pub mod AddSubgroup where
-  -- A subgroup `S` of an additive topological group `G` acts on `G` properly discontinuously
-  -- on the right, if it is discrete in the sense that `S ∩ K` is finite for all compact `K`.
-  -- (See also `DiscreteTopology`.)
-  --
-  -- If `G` is Hausdorff, this can be combined with
-  -- `t2_space_of_properly_discontinuous_vadd_of_t2_space` to show that the quotient group `G ⧸ S`
-  -- is Hausdorff.
-  pub ProperlyDiscontinuousVAdd-opposite_of_Tendsto-cofinite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃tG : TopologicalSpace G⦄ ⦃gG : AddGroup G⦄
-      ⦃tagG : IsTopologicalAddGroup G⦄ (S : AddSubgroup G)
-      (hS : Tendsto ⟦ subtype S ⟧ cofinite (cocompact G))
-      → ProperlyDiscontinuousVAdd (↥ (op S)) G
-  ProperlyDiscontinuousVAdd-opposite_of_Tendsto-cofinite S hS =
-      ProperlyDiscontinuousVAdd.mk λ K L hK hL.
-        let C = IsCompact.compl-mem-cocompact (
-          IsCompact.image (IsCompact.prod hK hL)
-            (Continuous.comp continuous-add (Continuous.prod_map continuous-neg Continuous.id))) in
-        let H = Filter.mem-cofinite.0 (Tendsto.def.0 hS _ C) in
-        Set.Finite.of_preimage
-          (Set.Finite.subset H
-            unfold ◌≤ᵖ◌ in
-              dec (
-                Set.Subset.fold λ x hx. (Set.mem-compl_iff _ x).1 λ h.
-                  (Set.mem-compl_iff _ _).0 (Set.mem-preimage.0 h) (
-                    (Set.mem-image _ _ _).1 (
-                      obtain₂
-                        ((Set.op-vadd-inter-Nonempty_iff {x = (⟦ equiv_op S ⟧ x).0}).0
-                          unfold Set.wrap ◌∈ᵖ◌ in
-                            (Set.mem-preimage {f = ⟦ equiv_op S ⟧}
-                                {s = set_of λ γ. Set.Nonemptyᵖ ((λ z. γ +ᵥ z) '' K ∩ L)}).0
-                              hx)
-                        λ a b hab. ∣ ((a, b), (Set.mem-prod.1 hab.0,
-                          unfold AddOpposite.op AddOpposite.op_equiv AddOpposite.unop equiv_op
-                              subtype DFunLike.coe Equiv.subtype_equiv in
-                            hab.1)) ∣₁))))
-          (Equiv.surjective (equiv_op S))
+    pub submonoid_closure_iff_subgroup_closure :
+        ⦃gG : Group G⦄ ⦃tG : TopologicalSpace G⦄ ⦃cptG : CompactSpace G⦄
+        ⦃tgG : IsTopologicalGroup G⦄ {s : Set G}
+        → Dense ⟦ Submonoid.closure s ⟧ ↔ Dense ⟦ Subgroup.closure s ⟧
+    submonoid_closure_iff_subgroup_closure =
+        simp (iff_closure-eq, closure-submonoid_closure-eq-closure-subgroup_closure) Iff.rfl
 
 -- ── rulesets
-pub ruleset gcongr = (Subgroup.topological_closure_mono, AddSubgroup.topological_closure_mono)
-
-pub ruleset grw_rules = (Subgroup.topological_closure_mono, AddSubgroup.topological_closure_mono)
-
-pub ruleset simps = (AddSubgroup.topological_closure-coe, Subgroup.topological_closure-coe)
+pub ruleset simps = (MapClusterPt.inv-at_top-pow, MapClusterPt.neg-at_top-nsmul)

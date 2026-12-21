@@ -2,482 +2,326 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-/-! Commands and options of the calls about the outside world. -/
+public import X86.Base.Address
+public import X86User.Abi.ElfNumbers
+public import X86User.Abi.Limits
+
+/-! Executable files, as Linux loads them. -/
 
 @[expose] public section
-namespace X86.User.Linux
+namespace X86.User
 
-abbrev UIO_MAXIOV : Nat := 1024
-abbrev FD_SETSIZE : Nat := 1024
-abbrev MAX_RW_COUNT : Nat := 0x7FFFF000
-abbrev NR_OPEN_DEFAULT : Nat := 64
+structure File where
+  size : Nat
+  byte : Nat → Byte
 
-/-- What made an open file. One that was opened by name may be anything that has a name. -/
-inductive FileKind
-  | named | pipe | socket | epoll | eventfd | timerfd | signalfd | inotify | pidfd | memfd
+def File.ofList (bytes : List Byte) : File := ⟨bytes.length, fun i => bytes.getD i 0#8⟩
+
+/-- Zero past the end. -/
+def File.get (f : File) (i : Nat) : Byte := if i <ᵇ f.size then f.byte i else 0#8
+
+def File.bytes (f : File) (offset len : Nat) : List Byte := (List.range' offset len).map f.get
+
+/-- The little-endian number in `len` bytes, at most eight. -/
+def File.uint (f : File) (offset len : Nat) : Nat := (Bits.ofBytes 64 (f.bytes offset len)).toNat
+
+/-- `fileSize` bytes of the file from `offset`, then zeros up to `memSize`. -/
+structure Elf.Segment where
+  addr : Nat
+  memSize : Nat
+  offset : Nat
+  fileSize : Nat
+  readable : Bool
+  writable : Bool
+  executable : Bool
   deriving DecidableEq
 
-abbrev O_RDONLY : Nat := 0
-abbrev O_WRONLY : Nat := 1
-abbrev O_RDWR : Nat := 2
-abbrev FD_CLOEXEC : Nat := 1
-abbrev FSOPEN_CLOEXEC : Nat := 1
-abbrev PIPE_BUF : Nat := 4096
+/-- Whether addresses are final (ET_EXEC) or relative to a page the kernel picks (ET_DYN). -/
+inductive Elf.Kind
+  | exec
+  | dyn
+  deriving DecidableEq
 
-abbrev CLOSE_RANGE_UNSHARE : Nat := 2
-abbrev CLOSE_RANGE_CLOEXEC : Nat := 4
+structure Elf where
+  kind : Elf.Kind
+  entry : Nat
+  /-- What stays mapped (`mappings`), in address order, sharing no page. -/
+  segments : List Elf.Segment
+  /-- Segments of no size, but for the first. They count when Linux looks for room. -/
+  emptySegments : List Elf.Segment
+  /-- What the segments, empty ones too, ask of the address of the first one. -/
+  alignments : List Nat
+  /-- Where the last segment with the program headers puts them; zero if there is none. -/
+  phdr : Nat
+  phnum : Nat
+  executableStack : Bool
+  /-- The path of the program that runs first and links this one. -/
+  interpreter : Option (List Byte)
+  deriving DecidableEq
 
-abbrev MFD_CLOEXEC : Nat := 1
-abbrev MFD_ALLOW_SEALING : Nat := 2
-abbrev MFD_NOEXEC_SEAL : Nat := 8
-abbrev MFD_EXEC : Nat := 16
+namespace Elf
 
-abbrev AT_HANDLE_MNT_ID_UNIQUE : Nat := 1
-abbrev MAX_HANDLE_SZ : Nat := 128
+/-- The start of the first page. -/
+def Segment.pageStart (s : Segment) : Nat := s.addr / pageBytes * pageBytes
 
-abbrev IPC_RMID : Nat := 0
-abbrev IPC_SET : Nat := 1
-abbrev IPC_STAT : Nat := 2
-abbrev IPC_INFO : Nat := 3
-abbrev IPC_CREAT : Nat := 0x200
-abbrev IPC_EXCL : Nat := 0x400
-abbrev IPC_NOWAIT : Nat := 0x800
-abbrev GETPID : Nat := 11
-abbrev GETVAL : Nat := 12
-abbrev GETALL : Nat := 13
-abbrev GETNCNT : Nat := 14
-abbrev GETZCNT : Nat := 15
-abbrev SETVAL : Nat := 16
-abbrev SETALL : Nat := 17
-abbrev SEM_STAT : Nat := 18
-abbrev SEM_INFO : Nat := 19
-abbrev SEM_STAT_ANY : Nat := 20
-abbrev MSG_STAT : Nat := 11
-abbrev MSG_INFO : Nat := 12
-abbrev MSG_STAT_ANY : Nat := 13
-abbrev MSG_NOERROR : Nat := 0x1000
-abbrev MSG_EXCEPT : Nat := 0x2000
-abbrev SHM_LOCK : Nat := 11
-abbrev SHM_UNLOCK : Nat := 12
-abbrev SHM_STAT : Nat := 13
-abbrev SHM_INFO : Nat := 14
-abbrev SHM_STAT_ANY : Nat := 15
-abbrev SHM_NORESERVE : Nat := 0x1000
+/-- The end of the last page. -/
+def Segment.pageEnd (s : Segment) : Nat :=
+  (s.addr + s.memSize + pageBytes - 1) / pageBytes * pageBytes
 
-abbrev SIGEV_THREAD : Nat := 2
+def Segment.contains (s : Segment) (a : Nat) : Bool := s.pageStart ≤ᵇ a && a <ᵇ s.pageEnd
 
-abbrev F_DUPFD : Nat := 0
-abbrev F_GETFD : Nat := 1
-abbrev F_SETFD : Nat := 2
-abbrev F_GETFL : Nat := 3
-abbrev F_SETFL : Nat := 4
-abbrev F_GETLK : Nat := 5
-abbrev F_SETLK : Nat := 6
-abbrev F_SETLKW : Nat := 7
-abbrev F_SETOWN : Nat := 8
-abbrev F_GETOWN : Nat := 9
-abbrev F_SETSIG : Nat := 10
-abbrev F_GETSIG : Nat := 11
-abbrev F_SETOWN_EX : Nat := 15
-abbrev F_GETOWN_EX : Nat := 16
-abbrev F_GETOWNER_UIDS : Nat := 17
-abbrev F_OFD_GETLK : Nat := 36
-abbrev F_OFD_SETLK : Nat := 37
-abbrev F_OFD_SETLKW : Nat := 38
-abbrev F_SETLEASE : Nat := 1024
-abbrev F_GETLEASE : Nat := 1025
-abbrev F_NOTIFY : Nat := 1026
-abbrev F_DUPFD_QUERY : Nat := 1027
-abbrev F_CREATED_QUERY : Nat := 1028
-abbrev F_CANCELLK : Nat := 1029
-abbrev F_DUPFD_CLOEXEC : Nat := 1030
-abbrev F_SETPIPE_SZ : Nat := 1031
-abbrev F_GETPIPE_SZ : Nat := 1032
-abbrev F_ADD_SEALS : Nat := 1033
-abbrev F_GET_SEALS : Nat := 1034
-abbrev F_GET_RW_HINT : Nat := 1035
-abbrev F_SET_RW_HINT : Nat := 1036
-abbrev F_GET_FILE_RW_HINT : Nat := 1037
-abbrev F_SET_FILE_RW_HINT : Nat := 1038
+/-- The byte at a covered address. Whole pages of the file are mapped, so the segment's neighbours
+in the file show around it, except that zeros, if there are any, run to the end of the page. -/
+def Segment.byte (s : Segment) (f : File) (a : Nat) : Byte :=
+  let zeroed := s.fileSize <ᵇ s.memSize && s.addr + s.fileSize ≤ᵇ a
+  if s.fileSize == 0 || zeroed then 0#8 else f.get (s.offset + a - s.addr)
 
-abbrev TCGETS : Nat := 0x5401
-abbrev TCSETS : Nat := 0x5402
-abbrev TCSETSW : Nat := 0x5403
-abbrev TCSETSF : Nat := 0x5404
-abbrev TCSBRK : Nat := 0x5409
-abbrev TCXONC : Nat := 0x540A
-abbrev TCFLSH : Nat := 0x540B
-abbrev TIOCEXCL : Nat := 0x540C
-abbrev TIOCNXCL : Nat := 0x540D
-abbrev TIOCSCTTY : Nat := 0x540E
-abbrev TIOCGPGRP : Nat := 0x540F
-abbrev TIOCSPGRP : Nat := 0x5410
-abbrev TIOCGWINSZ : Nat := 0x5413
-abbrev TIOCSWINSZ : Nat := 0x5414
-abbrev TIOCOUTQ : Nat := 0x5411
-abbrev TIOCMGET : Nat := 0x5415
-abbrev TIOCMBIS : Nat := 0x5416
-abbrev TIOCMBIC : Nat := 0x5417
-abbrev TIOCMSET : Nat := 0x5418
-abbrev FIONREAD : Nat := 0x541B
-abbrev TIOCGSERIAL : Nat := 0x541E
-abbrev TIOCPKT : Nat := 0x5420
-abbrev FIONBIO : Nat := 0x5421
-abbrev TIOCNOTTY : Nat := 0x5422
-abbrev TIOCGETD : Nat := 0x5424
-abbrev TCSBRKP : Nat := 0x5425
-abbrev TIOCSBRK : Nat := 0x5427
-abbrev TIOCCBRK : Nat := 0x5428
-abbrev TIOCGSID : Nat := 0x5429
-abbrev TIOCVHANGUP : Nat := 0x5437
-abbrev TIOCGPTPEER : Nat := 0x5441
-abbrev FIONCLEX : Nat := 0x5450
-abbrev FIOCLEX : Nat := 0x5451
-abbrev TIOCSPTLCK : Nat := 0x40045431
-abbrev FIOASYNC : Nat := 0x5452
-abbrev TIOCGLCKTRMIOS : Nat := 0x5456
-abbrev TIOCSLCKTRMIOS : Nat := 0x5457
-abbrev TIOCGICOUNT : Nat := 0x545D
-abbrev FIOQSIZE : Nat := 0x5460
-abbrev VT_OPENQRY : Nat := 0x5600
-abbrev VT_GETMODE : Nat := 0x5601
-abbrev VT_GETSTATE : Nat := 0x5603
-abbrev VT_ACTIVATE : Nat := 0x5606
-abbrev VT_WAITACTIVE : Nat := 0x5607
-abbrev VT_DISALLOCATE : Nat := 0x5608
-abbrev FIGETBSZ : Nat := 2
-abbrev BLKSSZGET : Nat := 0x1268
-abbrev BLKROGET : Nat := 0x125E
-abbrev BLKGETSIZE : Nat := 0x1260
-abbrev BLKPBSZGET : Nat := 0x127B
-abbrev BLKDISCARDZEROES : Nat := 0x127C
-abbrev BLKRRPART : Nat := 0x125F
-abbrev BLKFLSBUF : Nat := 0x1261
-abbrev BLKDISCARD : Nat := 0x1277
-abbrev BLKIOMIN : Nat := 0x1278
-abbrev BLKIOOPT : Nat := 0x1279
-abbrev BLKALIGNOFF : Nat := 0x127A
-abbrev BLKROTATIONAL : Nat := 0x127E
-abbrev BLKBSZGET : Nat := 0x80081270
-abbrev BLKGETDISKSEQ : Nat := 0x80081280
-abbrev BLKGETZONESZ : Nat := 0x80041284
-abbrev HDIO_GETGEO : Nat := 0x301
-abbrev CDROM_GET_CAPABILITY : Nat := 0x5331
-abbrev CDROM_LAST_WRITTEN : Nat := 0x5395
-abbrev FDGETFDCSTAT : Nat := 0x80280215
-abbrev FDGETPRM : Nat := 0x80200204
-abbrev FDFLUSH : Nat := 0x24B
-abbrev KDGKBTYPE : Nat := 0x4B33
-abbrev KDSETMODE : Nat := 0x4B3A
-abbrev KDGETMODE : Nat := 0x4B3B
-abbrev KDGKBMODE : Nat := 0x4B44
-abbrev KDSKBMODE : Nat := 0x4B45
-abbrev KDGKBLED : Nat := 0x4B64
-abbrev FICLONE : Nat := 0x40049409
-abbrev FS_IOC_SETFLAGS : Nat := 0x40086602
-abbrev FS_IOC_FSSETXATTR : Nat := 0x401C5820
-abbrev FICLONERANGE : Nat := 0x4020940D
-abbrev TCSETS2 : Nat := 0x402C542B
-abbrev TCSETSW2 : Nat := 0x402C542C
-abbrev TCSETSF2 : Nat := 0x402C542D
-abbrev TIOCGPTN : Nat := 0x80045430
-abbrev TIOCGDEV : Nat := 0x80045432
-abbrev TIOCGPKT : Nat := 0x80045438
-abbrev TIOCGPTLCK : Nat := 0x80045439
-abbrev TIOCGEXCL : Nat := 0x80045440
-abbrev RNDGETENTCNT : Nat := 0x80045200
-abbrev F2FS_IOC_GET_FEATURES : Nat := 0x8004F50C
-abbrev FS_IOC_GETFLAGS : Nat := 0x80086601
-abbrev FS_IOC_GETVERSION : Nat := 0x80087601
-abbrev FS_IOC_FSGETXATTR : Nat := 0x801C581F
-abbrev FS_IOC_FIEMAP : Nat := 0xC020660B
-abbrev FS_IOC_GETFSUUID : Nat := 0x80111500
-abbrev FS_IOC_GETFSSYSFSPATH : Nat := 0x80811501
-abbrev FS_IOC_GETFSLABEL : Nat := 0x81009431
-abbrev BLKGETSIZE64 : Nat := 0x80081272
-abbrev TCGETS2 : Nat := 0x802C542A
-abbrev PIDFD_GET_INFO_64 : Nat := 0xC040FF0B
-abbrev PIDFD_GET_INFO_72 : Nat := 0xC048FF0B
-abbrev PIDFD_GET_INFO_80 : Nat := 0xC050FF0B
-abbrev PIDFD_GET_INFO_88 : Nat := 0xC058FF0B
-abbrev PROCMAP_QUERY : Nat := 0xC0686611
-abbrev NS_GET_USERNS : Nat := 0xB701
-abbrev NS_GET_PARENT : Nat := 0xB702
-abbrev NS_GET_NSTYPE : Nat := 0xB703
-abbrev NS_GET_OWNER_UID : Nat := 0xB704
-abbrev NS_GET_MNTNS_ID : Nat := 0x8008B705
-abbrev NS_GET_ID : Nat := 0x8008B70D
-abbrev PIDFD_GET_CGROUP_NAMESPACE : Nat := 0xFF01
-abbrev PIDFD_GET_IPC_NAMESPACE : Nat := 0xFF02
-abbrev PIDFD_GET_MNT_NAMESPACE : Nat := 0xFF03
-abbrev PIDFD_GET_NET_NAMESPACE : Nat := 0xFF04
-abbrev PIDFD_GET_PID_NAMESPACE : Nat := 0xFF05
-abbrev PIDFD_GET_PID_FOR_CHILDREN_NAMESPACE : Nat := 0xFF06
-abbrev PIDFD_GET_TIME_NAMESPACE : Nat := 0xFF07
-abbrev PIDFD_GET_TIME_FOR_CHILDREN_NAMESPACE : Nat := 0xFF08
-abbrev PIDFD_GET_USER_NAMESPACE : Nat := 0xFF09
-abbrev PIDFD_GET_UTS_NAMESPACE : Nat := 0xFF0A
+def start (e : Elf) : Nat := (e.segments.map (·.pageStart)).headD 0
 
-abbrev SIOCATMARK : Nat := 0x8905
-abbrev SIOCGSTAMP : Nat := 0x8906
-abbrev SIOCGSTAMPNS : Nat := 0x8907
-abbrev SIOCGIFNAME : Nat := 0x8910
-abbrev SIOCGIFCONF : Nat := 0x8912
-abbrev SIOCGIFFLAGS : Nat := 0x8913
-abbrev SIOCSIFFLAGS : Nat := 0x8914
-abbrev SIOCGIFADDR : Nat := 0x8915
-abbrev SIOCSIFADDR : Nat := 0x8916
-abbrev SIOCGIFDSTADDR : Nat := 0x8917
-abbrev SIOCSIFDSTADDR : Nat := 0x8918
-abbrev SIOCGIFBRDADDR : Nat := 0x8919
-abbrev SIOCSIFBRDADDR : Nat := 0x891A
-abbrev SIOCGIFNETMASK : Nat := 0x891B
-abbrev SIOCSIFNETMASK : Nat := 0x891C
-abbrev SIOCGIFMETRIC : Nat := 0x891D
-abbrev SIOCGIFMTU : Nat := 0x8921
-abbrev SIOCSIFMTU : Nat := 0x8922
-abbrev SIOCSIFNAME : Nat := 0x8923
-abbrev SIOCSIFHWADDR : Nat := 0x8924
-abbrev SIOCGIFHWADDR : Nat := 0x8927
-abbrev SIOCGIFINDEX : Nat := 0x8933
-abbrev SIOCGIFTXQLEN : Nat := 0x8942
-abbrev SIOCSIFTXQLEN : Nat := 0x8943
-abbrev SIOCETHTOOL : Nat := 0x8946
-abbrev SIOCGMIIPHY : Nat := 0x8947
-abbrev SIOCOUTQNSD : Nat := 0x894B
-abbrev SIOCGSKNS : Nat := 0x894C
-abbrev SIOCDARP : Nat := 0x8953
-abbrev SIOCGARP : Nat := 0x8954
-abbrev SIOCSARP : Nat := 0x8955
-abbrev SIOCGIFMAP : Nat := 0x8970
-abbrev SIOCGIWNAME : Nat := 0x8B01
+def stop (e : Elf) : Nat := e.segments.foldl (fun a g => max a g.pageEnd) 0
 
-abbrev ETHTOOL_GSET : Nat := 1
-abbrev ETHTOOL_GDRVINFO : Nat := 3
-abbrev ETHTOOL_GWOL : Nat := 5
-abbrev ETHTOOL_GLINK : Nat := 10
-abbrev ETHTOOL_GRINGPARAM : Nat := 16
-abbrev ETHTOOL_GTSO : Nat := 30
-abbrev ETHTOOL_GPERMADDR : Nat := 32
-abbrev ETHTOOL_GUFO : Nat := 33
-abbrev ETHTOOL_GGSO : Nat := 35
-abbrev ETHTOOL_GFLAGS : Nat := 37
-abbrev ETHTOOL_GGRO : Nat := 43
-abbrev ETHTOOL_GRXRINGS : Nat := 45
-abbrev ETHTOOL_GCHANNELS : Nat := 60
-abbrev ETHTOOL_GET_TS_INFO : Nat := 65
-abbrev ETHTOOL_GLINKSETTINGS : Nat := 76
+/-- The bytes from the lowest segment to the highest, empty ones too. -/
+def totalSize (e : Elf) : Nat :=
+  e.emptySegments.foldl (fun a g => max a g.pageEnd) e.stop
+    - e.emptySegments.foldl (fun a g => min a g.pageStart) e.start
 
-abbrev AF_UNIX : Nat := 1
-abbrev AF_INET : Nat := 2
-abbrev AF_INET6 : Nat := 10
-abbrev AF_NETLINK : Nat := 16
-abbrev AF_PACKET : Nat := 17
-abbrev AF_VSOCK : Nat := 40
-abbrev SS_MAXSIZE : Nat := 128
+/-- The largest alignment asked for. Only powers of two from a page up count. -/
+def maxAlignment (e : Elf) : Nat :=
+  (e.alignments.filter fun a => 2 ^ 63 % a == 0 && a % pageBytes == 0).foldl max pageBytes
 
-abbrev EP_MAX_EVENTS : Nat := 0xAAAAAAA
-abbrev EPOLL_CTL_DEL : Nat := 2
-abbrev POLLERR : Nat := 8
-abbrev POLLHUP : Nat := 0x10
-abbrev POLLNVAL : Nat := 0x20
+/-- The bytes below a base that a movable file needs, so that it never lands below its own
+addresses. -/
+def needs (e : Elf) : Nat := e.start + e.totalSize + e.maxAlignment + hugePage
 
-abbrev PIDFD_NONBLOCK : Nat := 0x800
-abbrev PIDFD_SIGNAL_THREAD_GROUP : Nat := 2
-abbrev PIDFD_SIGNAL_PROCESS_GROUP : Nat := 4
-abbrev KCMP_FILE : Nat := 0
-abbrev KCMP_VM : Nat := 1
-abbrev SECCOMP_SET_MODE_STRICT : Nat := 0
-abbrev SECCOMP_SET_MODE_FILTER : Nat := 1
-abbrev SECCOMP_GET_ACTION_AVAIL : Nat := 2
-abbrev SECCOMP_GET_NOTIF_SIZES : Nat := 3
-abbrev SECCOMP_MODE_STRICT : Nat := 1
-abbrev SECCOMP_MODE_FILTER : Nat := 2
-abbrev SECCOMP_FILTER_FLAG_TSYNC : Nat := 1
-abbrev SECCOMP_FILTER_FLAG_LOG : Nat := 2
-abbrev SECCOMP_FILTER_FLAG_SPEC_ALLOW : Nat := 4
-abbrev SECCOMP_FILTER_FLAG_TSYNC_ESRCH : Nat := 16
-abbrev LSM_FLAG_SINGLE : Nat := 1
-abbrev Q_GETQUOTA : Nat := 0x800007
-abbrev Q_SETQUOTA : Nat := 0x800008
-abbrev MAXQUOTAS : Nat := 3
-abbrev SYSLOG_ACTION_READ_ALL : Nat := 3
-abbrev SYSLOG_ACTION_SIZE_BUFFER : Nat := 10
-abbrev FSCONFIG_SET_BINARY : Nat := 2
-abbrev AT_EMPTY_PATH : Nat := 0x1000
+/-- Movable files and the vDSO fit below the lowest `mmap_base`. A fixed file, with these above it,
+ends no higher than a movable one can. -/
+def fitsWith (e : Elf) (interpreter : Nat) : Bool :=
+  let more := interpreter + vdsoRoom
+  (if e.kind == .dyn then e.needs else 0) + more + maxShift ≤ᵇ taskSize / 6
+    && e.stop + more ≤ᵇ taskSize / 6 * 5
 
-abbrev PR_SET_PDEATHSIG : Nat := 1
-abbrev PR_GET_PDEATHSIG : Nat := 2
-abbrev PR_SET_DUMPABLE : Nat := 4
-abbrev PR_GET_DUMPABLE : Nat := 3
-abbrev PR_GET_KEEPCAPS : Nat := 7
-abbrev PR_SET_KEEPCAPS : Nat := 8
-abbrev PR_GET_TIMING : Nat := 13
-abbrev PR_SET_TIMING : Nat := 14
-abbrev PR_SET_NAME : Nat := 15
-abbrev PR_GET_NAME : Nat := 16
-abbrev PR_GET_SECCOMP : Nat := 21
-abbrev PR_SET_SECCOMP : Nat := 22
-abbrev PR_CAPBSET_READ : Nat := 23
-abbrev PR_SET_CHILD_SUBREAPER : Nat := 36
-abbrev PR_GET_CHILD_SUBREAPER : Nat := 37
-abbrev PR_SET_NO_NEW_PRIVS : Nat := 38
-abbrev PR_CAPBSET_DROP : Nat := 24
-abbrev PR_GET_TSC : Nat := 25
-abbrev PR_GET_SECUREBITS : Nat := 27
-abbrev PR_SET_SECUREBITS : Nat := 28
-abbrev PR_SET_TIMERSLACK : Nat := 29
-abbrev PR_GET_TIMERSLACK : Nat := 30
-abbrev PR_TASK_PERF_EVENTS_DISABLE : Nat := 31
-abbrev PR_TASK_PERF_EVENTS_ENABLE : Nat := 32
-abbrev PR_MCE_KILL : Nat := 33
-abbrev PR_MCE_KILL_GET : Nat := 34
-abbrev PR_SET_MM : Nat := 35
-abbrev PR_SET_MM_BRK : Nat := 7
-abbrev PR_SET_MM_AUXV : Nat := 12
-abbrev PR_GET_NO_NEW_PRIVS : Nat := 39
-abbrev PR_GET_TID_ADDRESS : Nat := 40
-abbrev PR_SET_THP_DISABLE : Nat := 41
-abbrev PR_GET_THP_DISABLE : Nat := 42
-abbrev PR_CAP_AMBIENT : Nat := 47
-abbrev PR_GET_SPECULATION_CTRL : Nat := 52
-abbrev PR_SET_SPECULATION_CTRL : Nat := 53
-abbrev PR_SET_IO_FLUSHER : Nat := 57
-abbrev PR_GET_IO_FLUSHER : Nat := 58
-abbrev PR_SCHED_CORE : Nat := 62
-abbrev PR_SCHED_CORE_GET : Nat := 0
-abbrev PR_SET_MDWE : Nat := 65
-abbrev PR_GET_MDWE : Nat := 66
-abbrev PR_GET_MEMORY_MERGE : Nat := 68
-abbrev PR_FUTEX_HASH : Nat := 78
-abbrev PR_GET_AUXV : Nat := 0x41555856
-abbrev PR_SET_VMA : Nat := 0x53564D41
-abbrev PR_SET_PTRACER : Nat := 0x59616D61
+/-- The movable interpreter `i` finds room from its own addresses up. A fixed program leaves it
+below itself, or between itself and the lowest `mmap_base`. -/
+def leavesRoom (e i : Elf) : Bool :=
+  e.kind == .dyn || i.start == 0 || i.needs ≤ᵇ e.start
+    || e.stop + i.needs + maxShift ≤ᵇ taskSize / 6 + i.start
 
-abbrev LINUX_CAPABILITY_VERSION_1 : Nat := 0x19980330
-abbrev LINUX_CAPABILITY_VERSION_2 : Nat := 0x20071026
-abbrev LINUX_CAPABILITY_VERSION_3 : Nat := 0x20080522
+/-! ## Parsing -/
 
-abbrev KEYCTL_GET_KEYRING_ID : Nat := 0
-abbrev KEYCTL_JOIN_SESSION_KEYRING : Nat := 1
-abbrev KEYCTL_UPDATE : Nat := 2
-abbrev KEYCTL_REVOKE : Nat := 3
-abbrev KEYCTL_CHOWN : Nat := 4
-abbrev KEYCTL_SETPERM : Nat := 5
-abbrev KEYCTL_DESCRIBE : Nat := 6
-abbrev KEYCTL_CLEAR : Nat := 7
-abbrev KEYCTL_LINK : Nat := 8
-abbrev KEYCTL_UNLINK : Nat := 9
-abbrev KEYCTL_SEARCH : Nat := 10
-abbrev KEYCTL_READ : Nat := 11
-abbrev KEYCTL_SET_TIMEOUT : Nat := 15
-abbrev KEYCTL_INVALIDATE : Nat := 21
-abbrev KEYCTL_GET_PERSISTENT : Nat := 22
+structure ProgramHeader where
+  type : Nat
+  alignment : Nat
+  segment : Segment
 
-abbrev LANDLOCK_RULE_PATH_BENEATH : Nat := 1
-abbrev LANDLOCK_RULE_NET_PORT : Nat := 2
+abbrev phentsize : Nat := 56
 
-abbrev PER_LINUX32 : Nat := 8
-abbrev UNAME26 : Nat := 0x20000
-abbrev ADDR_NO_RANDOMIZE : Nat := 0x40000
-abbrev ADDR_COMPAT_LAYOUT : Nat := 0x200000
+/-- What may be written may be read. -/
+def ProgramHeader.parse (f : File) (offset : Nat) : ProgramHeader where
+  type := f.uint offset 4
+  alignment := f.uint (offset + 48) 8
+  segment :=
+    { addr := f.uint (offset + 16) 8
+      memSize := f.uint (offset + 40) 8
+      offset := f.uint (offset + 8) 8
+      fileSize := f.uint (offset + 32) 8
+      readable := (f.get (offset + 4)).bit 2 || (f.get (offset + 4)).bit 1
+      writable := (f.get (offset + 4)).bit 1
+      executable := (f.get (offset + 4)).bit 0 }
 
-abbrev RLIMIT_STACK : Nat := 3
-abbrev RLIMIT_NOFILE : Nat := 7
-abbrev RLIM_NLIMITS : Nat := 16
-abbrev SCHED_ATTR_SIZE_VER0 : Nat := 48
-abbrev SCHED_ATTR_SIZE_VER1 : Nat := 56
+def ProgramHeader.isLoad (h : ProgramHeader) : Bool := h.type == PT_LOAD
+def ProgramHeader.isInterpreter (h : ProgramHeader) : Bool := h.type == PT_INTERP
+def ProgramHeader.isStack (h : ProgramHeader) : Bool := h.type == PT_GNU_STACK
 
-abbrev SOL_IP : Nat := 0
-abbrev SOL_SOCKET : Nat := 1
-abbrev SOL_TCP : Nat := 6
-abbrev SOL_UDP : Nat := 17
-abbrev SOL_IPV6 : Nat := 41
-abbrev SOL_ICMPV6 : Nat := 58
-abbrev SOL_UDPLITE : Nat := 136
-abbrev SOL_RAW : Nat := 255
-abbrev SOL_PACKET : Nat := 263
-abbrev SOL_NETLINK : Nat := 270
-abbrev SOL_MPTCP : Nat := 284
+/-- It asks for a power of two above a page. -/
+def ProgramHeader.isAligned (h : ProgramHeader) : Bool :=
+  2 ^ 63 % h.alignment == 0 && pageBytes <ᵇ h.alignment
 
-abbrev IFNAMSIZ : Nat := 16
+/-- The magic number, 64-bit, little-endian, x86-64. -/
+def isElf (f : File) : Bool :=
+  64 ≤ᵇ f.size && f.uint 0 6 == 0x0102464C457F && f.uint 18 2 == EM_X86_64
 
-abbrev SO_ATTACH_FILTER : Nat := 26
-abbrev SO_ATTACH_REUSEPORT_CBPF : Nat := 51
-abbrev SO_PEERPIDFD : Nat := 77
-abbrev SO_DEVMEM_DONTNEED : Nat := 80
-abbrev SO_INQ : Nat := 84
+def Kind.parse (f : File) : Option Kind :=
+  if f.uint 16 2 == ET_EXEC then some .exec
+  else if f.uint 16 2 == ET_DYN then some .dyn else none
 
-abbrev SCM_RIGHTS : Nat := 1
-abbrev SCM_PIDFD : Nat := 4
-abbrev SCM_MAX_FD : Nat := 253
+def phoff (f : File) : Nat := f.uint 32 8
 
-abbrev IPV6_FLOWLABEL_MGR : Nat := 32
-abbrev IP_MSFILTER : Nat := 41
-abbrev MCAST_MSFILTER : Nat := 48
-abbrev IP_PROTOCOL : Nat := 52
-abbrev IP6T_SO_GET_INFO : Nat := 64
-abbrev IP6T_SO_GET_ENTRIES : Nat := 65
-abbrev IP6T_SO_GET_REVISION_MATCH : Nat := 68
-abbrev IP6T_SO_GET_REVISION_TARGET : Nat := 69
-abbrev SO_ORIGINAL_DST : Nat := 80
+/-- The program headers, at most 64 KiB of them. -/
+def programHeaders (f : File) : Option (List ProgramHeader) :=
+  let count := f.uint 56 2
+  let size := count * phentsize
+  if f.uint 54 2 == phentsize && size ≤ᵇ 2 ^ 16 && phoff f + size ≤ᵇ f.size then
+    some ((List.range count).map fun i => ProgramHeader.parse f (phoff f + i * phentsize))
+  else none
 
-abbrev TCP_REPAIR : Nat := 19
-abbrev TCP_REPAIR_OPTIONS : Nat := 22
-abbrev TCP_ZEROCOPY_RECEIVE : Nat := 35
-abbrev TCP_AO_INFO : Nat := 40
-abbrev TCP_AO_GET_KEYS : Nat := 41
-abbrev TCP_DELACK_MAX_US : Nat := 46
-abbrev MPTCP_INFO : Nat := 1
+def Kind.lowest : Kind → Nat
+  | .exec => pageBytes
+  | .dyn => 0
 
-abbrev PACKET_RX_RING : Nat := 5
-abbrev PACKET_HDRLEN : Nat := 11
-abbrev PACKET_TX_RING : Nat := 13
-abbrev PACKET_FANOUT_DATA : Nat := 22
-abbrev PACKET_VNET_HDR_SZ : Nat := 24
+def Segment.inFile (s : Segment) (f : File) : Bool := s.offset + s.fileSize ≤ᵇ f.size
 
-abbrev MSG_OOB : Nat := 0x1
-abbrev MSG_PROBE : Nat := 0x10
-abbrev MSG_TRUNC : Nat := 0x20
-abbrev MSG_DONTWAIT : Nat := 0x40
-abbrev MSG_EOR : Nat := 0x80
-abbrev MSG_NOSIGNAL : Nat := 0x4000
-abbrev MSG_WAITFORONE : Nat := 0x10000
-abbrev MSG_SOCK_DEVMEM : Nat := 0x2000000
-abbrev MSG_ZEROCOPY : Nat := 0x4000000
-abbrev MSG_CMSG_CLOEXEC : Nat := 0x40000000
-abbrev MSG_CMSG_COMPAT : Nat := 0x80000000
+/-- Offset and address agree within a page. -/
+def Segment.valid (s : Segment) (f : File) : Bool :=
+  let mappable := s.inFile f && s.offset % pageBytes == s.addr % pageBytes
+  s.memSize != 0 && s.fileSize ≤ᵇ s.memSize && (s.fileSize == 0 || mappable)
 
-/-- Options of `prctl` below `PR_FUTEX_HASH` that are unused (0, 17, 18, 48, 49), removed (43, 44)
-or for other processors. -/
-def foreignPrctls : List Nat :=
-  [0, 5, 6, 9, 10, 11, 12, 17, 18, 19, 20, 43, 44, 45, 46, 48, 49, 50, 51, 54, 55, 56, 60, 61, 63,
-   64, 69, 70, 71, 72, 73, 74, 75, 76]
+/-- Linkers leave such headers for empty sections. They map nothing. -/
+def Segment.isEmpty (s : Segment) : Bool := s.memSize == 0 && s.fileSize == 0
 
-abbrev LONG_MAX : Nat := 0x7FFFFFFFFFFFFFFF
+/-- The part below `limit`, the start of a page. -/
+def Segment.below (s : Segment) (limit : Nat) : Segment :=
+  if s.pageEnd ≤ᵇ limit then s
+  else { s with memSize := limit - s.addr, fileSize := min s.fileSize (limit - s.addr) }
 
-abbrev O_APPEND : Nat := 0x400
-abbrev O_NONBLOCK : Nat := 0x800
-abbrev O_DIRECT : Nat := 0x4000
-abbrev SETFL_MASK : Nat := 0x44C00
-abbrev O_CLOEXEC : Nat := 0x80000
-abbrev O_PATH : Nat := 0x200000
+/-- The part from `limit`, the start of a page. -/
+def Segment.above (s : Segment) (limit : Nat) : Segment :=
+  if limit ≤ᵇ s.addr then s
+  else
+    { s with
+      addr := limit, memSize := s.addr + s.memSize - limit
+      offset := s.offset + limit - s.addr, fileSize := s.addr + s.fileSize - limit }
 
-abbrev S_IRWXUGO : Nat := 0x1FF
+/-- Linux cannot zero the last page of the file unless it is writable. Pages of zeros always are. -/
+def Segment.parts (s : Segment) : List Segment :=
+  let file := { s with memSize := s.fileSize }
+  let zeros := if s.fileSize == 0 then s.pageStart else file.pageEnd
+  if s.writable || s.memSize ≤ᵇ s.fileSize then [s]
+  else [file, ⟨zeros, s.pageEnd - zeros, 0, 0, true, true, s.executable⟩]
 
-abbrev SEEK_SET : Nat := 0
-abbrev SEEK_CUR : Nat := 1
-abbrev SEEK_MAX : Nat := 4
-abbrev GRND_RANDOM : Nat := 2
+/-- The same pages of the file, from the start of the first. -/
+def Segment.widened (s : Segment) : Segment :=
+  let more := if s.fileSize == 0 then 0 else min (s.addr % pageBytes) (s.offset % pageBytes)
+  { s with
+    addr := s.addr - more, memSize := s.memSize + more
+    offset := s.offset - more, fileSize := s.fileSize + more }
 
-abbrev F_WRLCK : Nat := 1
-abbrev F_UNLCK : Nat := 2
+/-- A segment replaces what was on its pages. -/
+def Segment.over (s : Segment) (old : List Segment) : List Segment :=
+  (old.map (·.below s.pageStart) ++ s.parts ++ old.map (·.above s.pageEnd)).filter (·.memSize != 0)
 
-abbrev EFD_SEMAPHORE : Nat := 1
-abbrev EPOLL_CTL_ADD : Nat := 1
-abbrev EPOLLERR : Nat := 8
-abbrev EPOLLHUP : Nat := 0x10
+def mappings (segments : List Segment) : List Segment := segments.foldl (fun old s => s.over old) []
 
-abbrev NGROUPS_MAX : Nat := 65536
+/-- The segments lie in order from `low` up, on pages of their own. -/
+def ordered (low : Nat) : List Segment → Bool
+  | [] => true
+  | s :: rest => low ≤ᵇ s.pageStart && ordered s.pageEnd rest
 
-end X86.User.Linux
+/-- The first segment places the program and maps the file. If Linux searches for room, the segment
+has the lowest page, and starts at its first byte unless the place is then `aligned`: the search
+could go past 47 bits. -/
+def firstSegmentOk (searched aligned : Bool) : List Segment → Bool
+  | [] => false
+  | s :: rest => s.fileSize != 0
+    && (!searched || ((s.addr % pageBytes == 0 || aligned) && rest.all (s.pageStart ≤ᵇ ·.addr)))
+
+def Segment.isPath (s : Segment) (f : File) : Bool :=
+  s.inFile f && 2 ≤ᵇ s.fileSize && s.fileSize ≤ᵇ PATH_MAX
+    && f.get s.offset != 0#8 && f.get (s.offset + s.fileSize - 1) == 0#8
+
+def Segment.path (s : Segment) (f : File) : List Byte :=
+  (f.bytes s.offset s.fileSize).takeWhile (· != 0#8)
+
+/-- The address of a byte of the file, if the segment has it. -/
+def Segment.addrOfOffset (s : Segment) (offset : Nat) : Option Nat :=
+  if s.offset ≤ᵇ offset && offset <ᵇ s.offset + s.fileSize then some (s.addr + offset - s.offset)
+  else none
+
+/-- The first interpreter header counts, and the last stack header. Without one the stack is not
+executable. The entry point is below the end of the last page. Where the heap follows the file, no
+empty segment lies above the others. -/
+def ofHeaders (f : File) (kind : Kind) (headers : List ProgramHeader) : Option Elf :=
+  let all := headers.filter ProgramHeader.isLoad
+  let loads := all.take 1 ++ (all.drop 1).filter (!·.segment.isEmpty)
+  let segments := loads.map (·.segment)
+  let interpreter := headers.find? ProgramHeader.isInterpreter
+  let heapApart := kind == .dyn && interpreter.isNone
+  let aligned := all.any ProgramHeader.isAligned
+  let entry := f.uint 24 8
+  if loads.all (·.segment.valid f) && ordered kind.lowest (mappings segments)
+      && firstSegmentOk heapApart aligned segments && interpreter.all (·.segment.isPath f)
+      && (mappings segments).any (entry <ᵇ ·.pageEnd)
+      && (heapApart || all.all fun h => segments.any (h.segment.pageEnd ≤ᵇ ·.pageEnd)) then
+    some
+      { kind := kind
+        entry := entry
+        segments := mappings segments
+        emptySegments := ((all.drop 1).map (·.segment)).filter (·.isEmpty)
+        alignments := all.map (·.alignment)
+        phdr := (segments.reverse.findSome? (·.addrOfOffset (phoff f))).getD 0
+        phnum := headers.length
+        executableStack := (headers.reverse.find? ProgramHeader.isStack).any (·.segment.executable)
+        interpreter := interpreter.map (·.segment.path f) }
+  else none
+
+/-- `none` for files not described here. Linux may still refuse to start the others. -/
+def parse (f : File) : Option Elf :=
+  if isElf f then (Kind.parse f).bind fun kind =>
+    ((programHeaders f).bind (ofHeaders f kind)).filter (·.fitsWith 0) else none
+
+/-- As `parse`, but only the pages of loaded segments count. -/
+def parseInterpreter (f : File) : Option Elf :=
+  let pages := fun (headers : List ProgramHeader) =>
+    (headers.filter ProgramHeader.isLoad).map fun h => { h with segment := h.segment.widened }
+  if isElf f then (Kind.parse f).bind fun kind =>
+    (((programHeaders f).map pages).bind (ofHeaders f kind)).filter (·.fitsWith 0) else none
+
+/-- The address of the segment that Linux maps first. -/
+def firstAddr (f : File) : Nat :=
+  (((programHeaders f).bind (·.find? ProgramHeader.isLoad)).map (·.segment.addr)).getD 0
+
+/-- How far a movable program starts below its place. Linux subtracts the first address from the
+place, then rounds down. If no power of two is asked for, the place is inside a page. -/
+def skew (e : Elf) (f : File) : Nat :=
+  let inside := if e.alignments.any (2 ^ 63 % · == 0) then 0 else taskSize / 3 * 2 % pageBytes
+  (firstAddr f - inside + pageBytes - 1) / pageBytes * pageBytes - e.start
+
+/-- Linux puts the fixed interpreter `i` over whatever is there, and first clears `totalSize` bytes
+from its first segment up. True if that spares the stack, and the program wherever it may be. -/
+def sparedBy (e : Elf) (f : File) (i : Elf) (g : File) : Bool :=
+  let reach := max i.stop (firstAddr g / pageBytes * pageBytes + i.totalSize)
+  let low := if e.kind == .dyn then ELF_ET_DYN_BASE - e.maxAlignment - e.skew f else e.start
+  let high := if e.kind == .dyn then ELF_ET_DYN_BASE + maxShift + e.stop - e.start else e.stop
+  reach ≤ᵇ low || (high ≤ᵇ i.start && reach ≤ᵇ taskSize / 6 * 5)
+
+/-! ## Symbols of a library whose addresses are offsets in the file -/
+
+/-- The tags and values of the dynamic section. -/
+def dynamic (f : File) : List (Nat × Nat) :=
+  let found := (programHeaders f).bind (·.find? (·.type == PT_DYNAMIC))
+  ((found.map (·.segment)).filter fun s => s.inFile f && s.addr == s.offset).toList.flatMap fun s =>
+    let pair := fun k => (f.uint (s.offset + 16 * k) 8, f.uint (s.offset + 16 * k + 8) 8)
+    ((List.range (s.fileSize / 16)).map pair).takeWhile (·.1 != DT_NULL)
+
+/-- Names with their addresses, if the tables lie in the file. The hash table has the count. -/
+def symbols (f : File) : List (List Byte × Nat) :=
+  let tag := fun t => ((dynamic f).lookup t).getD f.size
+  let count := f.uint (tag DT_HASH + 4) 4
+  let name := fun n => (f.bytes (tag DT_STRTAB + n) (tag DT_STRSZ - n)).takeWhile (· != 0#8)
+  let symbol := fun a => (name (f.uint a 4), f.uint (a + 8) 8)
+  if isElf f && tag DT_HASH + 8 ≤ᵇ f.size && tag DT_SYMTAB + 24 * count ≤ᵇ f.size
+      && tag DT_STRTAB + tag DT_STRSZ <ᵇ f.size then
+    (List.range count).map fun k => symbol (tag DT_SYMTAB + 24 * k)
+  else []
+
+/-- The first symbol of that name. -/
+def findSymbol (f : File) (name : List Byte) : Option Nat := (symbols f).lookup name
+
+end Elf
+
+/-- A file in memory, `base` bytes above the addresses it names. -/
+structure Image where
+  file : File
+  elf : Elf
+  base : Nat
+
+def Image.start (i : Image) : Nat := i.base + i.elf.start
+def Image.stop (i : Image) : Nat := i.base + i.elf.stop
+def Image.entry (i : Image) : Nat := i.base + i.elf.entry
+
+/-- The address that Linux aligned for a movable program. -/
+def Image.place (i : Image) : Nat := i.start + i.elf.skew i.file
+
+def Image.contains (i : Image) (a : Nat) : Bool :=
+  i.base ≤ᵇ a && i.elf.segments.any (·.contains (a - i.base))
+
+end X86.User

@@ -2,42 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Terms {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Witness {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Meaning use term_of
 use Rattle.x64_backend.crate.given {𝓁} as goal
-from Rattle.x64_backend.specs.Frames.Terms use Describe
-from Rattle.x64_backend.specs.Places use form_at
-from Rattle.x64_refinement.specs.Internal.Witness use given_terms
-from std.List use map, ◌++◌
-from std.Path use ◌≡◌
+from Rattle.x64_backend.specs.Emits use Emits
+from Rattle.x64_backend.specs.Statements.Witness use WritesDetours
+from Rattle.x64_refinement.specs.Internal.Witness use AllocateFrom
 
-abbrev pub scopes-terms-forms_if_many : goal.scopes-terms-forms_if_many-given {0}
-scopes-terms-forms_if_many = record {
-  loop-terms = λ now.
-      (more : _)
-      → Describe (map term_of now.terms) more
-      → Describe (map term_of now.args.terms) (now.forms ++ more);
-}
-
-abbrev pub scopes-terms-parameter_terms : goal.scopes-terms-parameter_terms-given {0}
-scopes-terms-parameter_terms = record {
+abbrev pub scopes-witness-impl-Codegen-a-allocate_from :
+    goal.scopes-witness-impl-Codegen-a-allocate_from-given {0}
+scopes-witness-impl-Codegen-a-allocate_from = record {
   loop-index = λ now.
       loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. map term_of now.terms ≡ given_terms index-at;
+        now.index
+        λ index-at.
+          Emits now.args.self.old now.self.old λ plan. AllocateFrom plan now.args.first index-at;
 }
 
-abbrev pub scopes-terms-push_all : goal.scopes-terms-push_all-given {0}
-scopes-terms-push_all = record {
-  loop-more = λ now.
-      map term_of now.terms.old ++ map term_of now.more
-      ≡ map term_of now.args.terms.old ++ map term_of now.args.more;
-}
-
-abbrev pub scopes-terms-read_form : goal.scopes-terms-read_form-given {0}
-scopes-terms-read_form = record {
-  loop-terms = λ now.
-      form_at (map term_of now.args.terms) now.args.position
-      ≡ form_at (map term_of now.terms) now.position;
+abbrev pub scopes-witness-impl-Codegen-a-detours :
+    goal.scopes-witness-impl-Codegen-a-detours-given {0}
+scopes-witness-impl-Codegen-a-detours = record {
+  loop-count = λ now.
+      WritesDetours now.args.scopes.now now.args.saved now.args.self.old now.self.old now.count
+        now.inside;
 }

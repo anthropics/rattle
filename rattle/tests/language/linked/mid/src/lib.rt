@@ -1,23 +1,12 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Uses what `low` declares, and defines none of it.
+load("//tests:defs.bzl", "program_test")
 
-#![total]
-
-use low::token::{Tagged, Token};
-
-pub fn after_next(value: u8) -> u8
-    requires { value < 50 }
-    ensures { result ≡ value + 2 }
-{
-    low::next(low::next(value))
-}
-
-fn sent<T: Send + Unpin>(it: T) -> T {
-    it
-}
-
-pub fn tag(token: Option<Token>) -> Option<Tagged> {
-    Some(sent(Tagged(sent(token?), 1)))
-}
+program_test(
+    name = "unused",
+    # A verdict needs a definition of the type that it names.
+    proved = False,
+    status = 7,
+    deps = ["//tests/language/linked/mid"],
+)

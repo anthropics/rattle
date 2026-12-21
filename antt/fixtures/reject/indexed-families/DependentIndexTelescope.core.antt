@@ -1,24 +1,21 @@
--- expect: reject [IndexMismatch] bad
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An index telescope whose second entry DEPENDS on the first, Δ = (n : ℕ) (i : Fin n)
--- (docs/kernel/signatures.md: Δ is "an ambient telescope over Γ_P", each index term checked "at
--- the index types instantiated at the parameters and the earlier terms"). The second index is
--- matched by conversion like the first (CH's introduction rule): atZero (suc zero) builds
--- At (suc (suc zero)) (fzero (suc zero)), and checked against At (suc (suc zero)) (fsuc …) the
--- first index agrees and the second does not. The twin, fixtures/accept/indexed-families/
--- DependentIndexTelescopeTwin.core.antt, uses the family honestly and eliminates over both indices.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+-- Eliminations of total-space coercions in two different declarations differ.
 
-data Fin : ℕ → Type 0 where
-  fzero : (n : ℕ) → Fin (suc n)
-  fsuc  : (n : ℕ) → Fin n → Fin (suc n)
+data B : Type 0 where
+  tt : B
+  ff : B
 
-data At : (n : ℕ) → Fin n → Type 0 where
-  atZero : (n : ℕ) → At (suc n) (fzero n)
-  atSuc  : (n : ℕ) → (i : Fin n) → At n i → At (suc n) (fsuc n i)
+axiom A : Type 0
 
-bad : At (suc (suc zero)) (fsuc (suc zero) (fzero zero))
-bad = atZero (suc zero)
+axiom b : A
+
+data W1 (C : Type 0) (D : Type 0) : B → Type 0 where
+  w1 : (x : B) → W1 C D x
+
+data W2 (C : Type 0) : B → Type 0 where
+  w2 : (x : B) → W2 C x
+
+t : (F G : 𝕀 → Type 0) (x : W1 (F 0) (G 0) tt) (y : W2 (F 0) tt) (P : B → Type 0) → P (elim W1 {0} (F 1) (G 1) (λ _ _. B) (λ b. b) tt (tcoe 0 1 (k. W1 (F k) (G k)) ⟨tt⟩ x)) → P (elim W2 {0} (F 1) (λ _ _. B) (λ b. b) tt (tcoe 0 1 (k. W2 (F k)) ⟨tt⟩ y))
+t = λ F G x y P z. z

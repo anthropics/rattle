@@ -1,432 +1,257 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An impl's associated types and supertraits, where it takes them from its own bounds.
+//! Passing on one of the function's own bounds.
+//!
+//! One whose types have no lifetimes holds for some lifetime that outlasts the call. That has a key, which each
+//! region that stays in the call includes.
 
 use crate::Unsupported;
 use crate::builder::Builder;
-use crate::callees::bounds::Need;
-use crate::callees::families::PartOfRoot;
-use crate::items::Callable;
+use crate::callees::relaxed::{Span, says_it_lasts};
+use crate::items::Member;
 use crate::terms::expr::{Expr, count};
-use crate::terms::forms::Form;
 use crate::terms::instances::Type;
-use crate::terms::refusals::Flaw;
-use crate::walks::{Fold, Pending, Visit};
-use statements::part_of_impl;
-use types::{Access, DataRef, FAMILY_TYPE, Head, HeadRef, Receiver, TypeRef};
+use base::ItemPath;
+use statements::{Constraint, Sort, Terms, all_constraints, constraints_of};
+use types::{Head, ItemRef, KindRef, Lifetime};
 
-#[derive(Clone, Drop)]
-struct Part<'a> {
-    witness: Type<'a>,
-    index: u32,
-    /// The logic's `Trail`, in the impl that names it.
-    trail: Vec<u32>,
-}
-
-/// A part that is shown from others.
-#[derive(Drop)]
-enum Waiting<'a> {
-    /// With those that its impl names in it.
-    Passed(Part<'a>, Vec<Part<'a>>),
-    OfRoot(PartOfRoot<'a>),
-}
-
-/// A `Need::Part`, and the logic's `PartIs` for it.
-pub(crate) type Assumed<'a> = (Need<'a>, Expr<'a>);
-
-const BOUND_OF_FAMILY: &str = "this bound of a generic associated type";
+pub(crate) const KEPT_TOO_LONG: &str =
+    "passing on a bound that may be kept for longer than its type is known to live; add a bound like `T: 'static`, where `T` is a type parameter";
 
 impl<'a> Builder<'a> {
-    /// The logic's `PartIs`.
-    pub(crate) fn show_part(
+    /// Whether it has a bound for no lifetime that its header names, and something that could keep one.
+    pub(crate) fn may_pass_on_a_bound(&self) -> bool {
+        let mut terms = self.terms();
+        for constraint in &self.tried(constraints_of(&mut terms)).unwrap_or(Vec::new()) {
+            if matches!(constraint, Constraint::TypeLives(_, None))
+                || self.subject_of(&mut terms, constraint).is_some()
+                    && self.declared_span(&mut terms, constraint).is_none()
+            {
+                return self.may_keep_a_bound();
+            }
+        }
+        false
+    }
+
+    fn may_keep_a_bound(&self) -> bool {
+        let table = self.function.table();
+        for ty in table.all() {
+            if table.head(ty) == Head::Dyn {
+                return true;
+            }
+        }
+        for it in self.planned.uses() {
+            if let goals::Use::Calls(id, ..) = *it
+                && let Some(callee) = self.own.item().items().find(id)
+                && self.has_lives(callee)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub(crate) fn own_span(
         &mut self,
-        witness: &Type<'a>,
-        index: u32,
-        premises: Expr<'a>,
+        terms: &mut Terms<'a>,
+        constraint: &Constraint<'a>,
+    ) -> Result<Option<Expr<'a>>, Unsupported> {
+        match &self.declared_span(terms, constraint) {
+            Some(all) => Ok(Some(self.span_at(terms, all, None)?)),
+            None => Ok(None),
+        }
+    }
+
+    /// One of the function's own constraints.
+    pub(crate) fn show_own(
+        &mut self,
+        position: Expr<'a>,
+        constraint: &Constraint<'a>,
+        span: Span<'a>,
     ) -> Result<Expr<'a>, Unsupported> {
-        self.show_part_given(witness, index, premises, &[])
-    }
-
-    /// The same where these parts of picked witnesses are given.
-    pub(crate) fn show_part_given(
-        &mut self,
-        witness: &Type<'a>,
-        index: u32,
-        premises: Expr<'a>,
-        given: &[Assumed<'a>],
-    ) -> Result<Expr<'a>, Unsupported> {
-        let root = Part {
-            witness: witness.clone(),
-            index,
-            trail: Vec::new(),
-        };
-        let (mut fold, mut visit) = (Fold::new(), Visit::Enter(root));
-        loop {
-            visit = match visit {
-                Visit::Enter(part) => self.begin_part(&mut fold, part, premises, given)?,
-                Visit::Leave(waiting, shown) => fold.value(self.end_part(
-                    &waiting, &shown, premises,
-                )?),
-                Visit::Done(proof) => return Ok(proof),
-            };
-        }
-    }
-
-    /// A header may leave a part of an impl as it is written, and then MIR has a term for it.
-    pub(crate) fn show_written_part(&mut self, whole: &Type<'a>, index: u32) -> Option<Expr<'a>> {
-        let mut start = whole;
-        while let Form::Part(_, outer) = start.form() {
-            start = outer;
-        }
-        if !matches!(start.head, Head::Impl(_)) {
-            return None;
-        }
-
-        let (premises, witness) = (self.premises_of_terms(), self.normalized(whole));
-        self.show_part(&witness, index, premises).ok()
-    }
-
-    /// For showing the value of one of MIR's terms.
-    pub(crate) fn premises_of_terms(&self) -> Expr<'a> {
-        match self.openings.current() {
-            Some(_) => self.premises(),
-            None => self.exprs.the("premises"),
-        }
-    }
-
-    /// Whether the impls that the function uses give it by computing.
-    pub(crate) fn is_known_part(
-        &mut self,
-        witness: &Type<'a>,
-        index: u32,
-    ) -> Result<bool, Unsupported> {
-        let part = Part {
-            witness: witness.clone(),
-            index,
-            trail: Vec::new(),
-        };
-        Ok(!self.is_assumed(witness) && !self.comes_from_a_bound(&part)?)
-    }
-
-    /// A box is freed after a method has taken its value. That reads the table's `Self`, so it has to compute.
-    pub(crate) fn check_sized(
-        &mut self,
-        table: &Type<'a>,
-        method: Callable<'a>,
-    ) -> Result<(), Unsupported> {
-        let takes_self = matches!(
-            method.signature().receiver(),
-            Some(Receiver::Reference(Access::Owning | Access::OwningPinned))
-        );
-        let subject = Part {
-            witness: table.clone(),
-            index: 0,
-            trail: Vec::new(),
-        };
-        if takes_self && (self.is_assumed(table) || self.comes_from_a_bound(&subject)?) {
-            return self.unsupported(
-                "a generic type as a `dyn` whose only trait takes `self` by value or as `pin self` (add `Drop` to the `dyn`)",
-            );
-        }
-        Ok(())
-    }
-
-    fn begin_part(
-        &mut self,
-        fold: &mut Fold<Part<'a>, Waiting<'a>, Expr<'a>>,
-        part: Part<'a>,
-        premises: Expr<'a>,
-        given: &[Assumed<'a>],
-    ) -> Result<Visit<Part<'a>, Waiting<'a>, Expr<'a>>, Unsupported> {
-        let (x, need) = (self.exprs, Need::Part(part.witness.clone(), part.index));
-        if let Some(proof) = self.proof_among(given, &need) {
-            return Ok(fold.value(proof));
-        }
-        if self.comes_from_a_bound(&part)? {
-            let named = self.named_parts(&part)?;
-            return Ok(fold.after(named.clone(), Waiting::Passed(part, named)));
-        }
-
-        let in_mir = x.number(self.part_in_mir(&part.witness, part.index)?);
-        if let Some((position, _)) = &self.opened_constraint(&need) {
-            return Ok(fold.value(x.call("given_part", &[self.own_givens(), *position, x.refl()])));
-        }
-        if let Some(position) = self.position_of_need(&need) {
-            let rule = self.own_part_rule(position, &need);
-            return Ok(fold.value(x.call(rule, &[premises, position, x.refl()])));
-        }
-        if self.root_of(&part.witness).is_none() {
-            return Ok(fold.value(x.call(
-                "impl_part",
-                &[premises, self.concrete(&part.witness), in_mir, x.refl()],
-            )));
-        }
-
-        let Some((of_root, awaited)) = self.part_of_root(&part.witness, part.index, in_mir) else {
-            return self.unsupported(BOUND_OF_FAMILY);
-        };
-        let mut parts = Vec::new();
-        for (witness, index) in awaited {
-            parts.push(Part {
-                witness,
-                index,
-                trail: Vec::new(),
-            });
-        }
-        Ok(fold.after(parts, Waiting::OfRoot(of_root)))
-    }
-
-    fn proof_among(&self, given: &[Assumed<'a>], wanted: &Need<'a>) -> Option<Expr<'a>> {
-        for (need, proof) in given {
-            if self.is_same_need(need, wanted) {
-                return Some(*proof);
-            }
-        }
-        None
-    }
-
-    fn end_part(
-        &mut self,
-        waiting: &Waiting<'a>,
-        shown: &[Expr<'a>],
-        premises: Expr<'a>,
-    ) -> Result<Expr<'a>, Unsupported> {
-        let (whole, given) = match waiting {
-            Waiting::Passed(whole, given) => (whole, given),
-            Waiting::OfRoot(part) => {
-                return match self.show_part_of_root(part, shown, premises) {
-                    Some(proof) => Ok(proof),
-                    None => self.unsupported(BOUND_OF_FAMILY),
-                };
-            }
-        };
-        let (x, mut each) = (self.exprs, Vec::new());
-        for (it, proof) in given.iter().zip(shown.iter()) {
-            each.push(self.given_part(it, *proof)?);
-        }
-
-        let (witness, index, part) = self.cite_part(whole)?;
-        Ok(x.call(
-            "passed_part",
-            &[premises, witness, index, part, x.list(&each), x.refl()],
-        ))
-    }
-
-    /// The logic's `GivenPart`.
-    fn given_part(&mut self, it: &Part<'a>, proof: Expr<'a>) -> Result<Expr<'a>, Unsupported> {
-        let x = self.exprs;
-        let trail: Vec<Expr<'a>> = it.trail.iter().map(|step| x.number(*step)).collect();
-        let (witness, index, part) = self.cite_part(it)?;
-        Ok(x.value(&[
-            ("trail", x.list(&trail)),
-            ("witness", witness),
-            ("index", index),
-            ("part", part),
-            ("is_part", proof),
-        ]))
-    }
-
-    /// The list of those for these parts, which a struct or an enum names.
-    pub(crate) fn given_parts(
-        &mut self,
-        whole: &Type<'a>,
-        named: &[TypeRef<'a>],
-    ) -> Result<Expr<'a>, Unsupported> {
-        let mut each = Vec::new();
-        for ty in named {
-            if let Some(it) = &self.named_part(whole, *ty)? {
-                let proof = self.show_part(&it.witness, it.index, self.premises())?;
-                each.push(self.given_part(it, proof)?);
-            }
-        }
-        Ok(self.exprs.list(&each))
-    }
-
-    /// The same for each of its inner parts, since another crate hides which ones it names.
-    pub(crate) fn all_given_parts(
-        &mut self,
-        data: DataRef<'a>,
-        whole: &Type<'a>,
-    ) -> Result<Expr<'a>, Unsupported> {
-        let (mut all, mut each, mut in_mir) = (Vec::new(), Vec::new(), 0u32);
-        for argument in &whole.parts {
-            all.push((argument.clone(), vec![in_mir]));
-            in_mir = in_mir.saturating_add(self.is_in_mir(argument) as u32);
-        }
-
-        for inner in &data.inner_parts() {
-            let owner = self.found(all.get(inner.owner).cloned(), Flaw::NoArgument)?;
-            let mut part = self.add_given_part(owner, inner.index, &mut each)?;
-            if inner.lifetime.is_some() {
-                part = self.add_given_part(part, FAMILY_TYPE, &mut each)?;
-            }
-            all.push(part);
-        }
-        Ok(self.exprs.list(&each))
-    }
-
-    /// It adds nothing if MIR lacks the part. It gives the part and its trail.
-    fn add_given_part(
-        &mut self,
-        (witness, mut trail): (Type<'a>, Vec<u32>),
-        index: u32,
-        each: &mut Vec<Expr<'a>>,
-    ) -> Result<(Type<'a>, Vec<u32>), Unsupported> {
-        let value = self.part_at_static(&witness, index);
-        if self.is_in_mir(&witness) && self.is_in_mir(&value) {
-            trail.push(self.part_in_mir(&witness, index)?);
-            let proof = self.show_part(&witness, index, self.premises())?;
-            let part = Part {
-                witness,
-                index,
-                trail: trail.clone(),
-            };
-            each.push(self.given_part(&part, proof)?);
-        }
-        Ok((value, trail))
-    }
-
-    pub(crate) fn premises(&self) -> Expr<'a> {
-        self.exprs.field(self.exprs.the("entry"), "premises")
-    }
-
-    /// Its witness, its index and its value, as MIR has them.
-    fn cite_part(&mut self, it: &Part<'a>) -> Result<(Expr<'a>, Expr<'a>, Expr<'a>), Unsupported> {
-        let index = self.exprs.number(self.part_in_mir(&it.witness, it.index)?);
-        let value = self.resolved_part(&it.witness, it.index);
-        Ok((self.concrete(&it.witness), index, self.concrete(&value)))
-    }
-
-    pub(crate) fn resolved_part(&mut self, witness: &Type<'a>, index: u32) -> Type<'a> {
-        let written = self.part_of_witness(witness, index);
-        self.normalized(&written)
-    }
-
-    /// The same, with `'static` for the lifetimes that it takes if it is a family or a `for<..>` bound.
-    fn part_at_static(&mut self, witness: &Type<'a>, index: u32) -> Type<'a> {
-        let part = self.resolved_part(witness, index);
-        match &self.in_own_scope(&part) {
-            Ok((terms, value, _)) if terms.scope.is_family(value) || !value.given().is_empty() =>
-                self.at_static(&part),
-            _ => part,
-        }
-    }
-
-    /// Whether finding it reaches one of the function's own bounds, so that it doesn't compute.
-    fn comes_from_a_bound(&mut self, part: &Part<'a>) -> Result<bool, Unsupported> {
-        let mut pending = self.named_parts(part)?;
-        while let Some(it) = pending.pop() {
-            if self.is_assumed(&it.witness) {
-                return Ok(true);
-            }
-            pending.append(&mut self.named_parts(&it)?);
-        }
-        Ok(false)
-    }
-
-    /// Whether finding it reaches one of these.
-    pub(crate) fn comes_from_given(
-        &mut self,
-        witness: &Type<'a>,
-        index: u32,
-        given: &[Assumed<'a>],
-    ) -> Result<bool, Unsupported> {
-        let mut pending = vec![Part {
-            witness: witness.clone(),
-            index,
-            trail: Vec::new(),
-        }];
-        while let Some(it) = pending.pop() {
-            let need = Need::Part(it.witness.clone(), it.index);
-            if self.proof_among(given, &need).is_some() {
-                return Ok(true);
-            }
-            pending.append(&mut self.named_parts(&it)?);
-        }
-        Ok(false)
-    }
-
-    /// The parts of its own bounds that an impl names in this one, each once.
-    fn named_parts(&mut self, whole: &Part<'a>) -> Result<Vec<Part<'a>>, Unsupported> {
-        let mut named: Vec<Part<'a>> = Vec::new();
-        if let HeadRef::Impl(implementation) = whole.witness.named
-            && let Some(written) = part_of_impl(implementation, whole.index)
-        {
-            let mut pending = Pending::of(written);
-            while let Some(ty) = pending.next() {
-                if let Some(part) = self.named_part(&whole.witness, ty)?
-                    && !named.iter().any(|it| it.trail == part.trail)
-                {
-                    named.push(part);
-                }
-                // MIR doesn't say what a reference points to.
-                if !matches!(ty.head(), Head::Reference(_)) {
-                    pending.enter(ty.children().collect());
-                }
-            }
-        }
-        Ok(named)
-    }
-
-    fn named_part(
-        &mut self,
-        owner: &Type<'a>,
-        mut ty: TypeRef<'a>,
-    ) -> Result<Option<Part<'a>>, Unsupported> {
-        if let (Head::Apply(_), None, Some(outer)) = (
-            ty.head(),
-            ty.only_child(),
-            ty.children().next(),
-        )
-            && let Head::Parameter(parameter) = outer.head()
-            && self.is_assumed(&self.argument_at(&owner.parts, parameter))
-        {
-            return self.unsupported(
-                "an impl or a closure's result that gives types to a bound's generic associated type",
-            );
-        }
-
-        let mut steps = Vec::new();
-        while let (Head::Part(index) | Head::Apply(index), Some(inner)) = (
-            ty.head(),
-            ty.only_child(),
+        if !matches!(
+            constraint,
+            Constraint::LastsTheCall(_) | Constraint::TypeLives(..)
         ) {
-            steps.push(index);
-            ty = inner;
+            self.rule_out_debts();
         }
-        let (Head::Parameter(parameter), false) = (ty.head(), steps.is_empty()) else {
-            return Ok(None);
-        };
-
-        let mut in_mir = Vec::new();
-        for earlier in owner.parts.iter().take(parameter as usize) {
-            if self.is_in_mir(earlier) {
-                in_mir.push(earlier);
-            }
+        if let Some(shown) = self.show_promised(position, constraint, span)? {
+            return Ok(shown);
         }
-        let mut trail = vec![count(in_mir.len())];
-        let (mut witness, mut found) = (self.argument_at(&owner.parts, parameter), None);
-        while let Some(index) = steps.pop() {
-            let value = self.part_at_static(&witness, index);
-            if !self.is_in_mir(&witness) || !self.is_in_mir(&value) {
-                return Ok(None);
-            }
-            trail.push(self.part_in_mir(&witness, index)?);
-            found = Some(Part {
-                witness: std::mem::replace(&mut witness, value),
-                index,
-                trail: trail.clone(),
-            });
-        }
-        Ok(found)
+        let rules = ["own_now", "own_always", "own_meanwhile", "relaxed_own"];
+        self.pass_on_by(rules, position, constraint, span)
     }
 
-    /// MIR has nothing for a marker's witness.
-    fn is_in_mir(&self, argument: &Type<'a>) -> bool {
-        match self.in_own_scope(argument) {
-            Ok((mut terms, value, _)) => self.tried(terms.is_marker(&value)) != Some(true),
-            Err(_) => true,
+    /// Whether the next function restates what the function's own constraint says of this method.
+    pub(crate) fn is_restated(&self, witness: &Type<'a>, member: Member<'a>) -> bool {
+        member.declared.is_supplied() && self.is_of_hidden_type(witness)
+    }
+
+    /// A method that the library supplies always ends and does nothing. A `dyn` says that it ends only by its tag, which
+    /// adds that it never panics.
+    pub(crate) fn plain_when_opened(
+        &self,
+        member: Member<'a>,
+        promised: Expr<'a>,
+        shown: Expr<'a>,
+    ) -> Expr<'a> {
+        let x = self.exprs;
+        let (strong, allowed, shown) = if self.is_total() {
+            (promised, x.library("calm_does_nothing"), shown)
+        } else {
+            let ends = [promised, x.unit(), self.never_total(), x.refl(), shown];
+            let rules = ItemPath::root("RattleChecker").child("Generics");
+            (
+                x.apply(x.global(&rules.child("PlainOpened"), "ending"), &[promised]),
+                self.nothing_done(),
+                x.call("ending_if_partial", &ends),
+            )
+        };
+        // `Drop`'s promise may be about another `Self`, and neither shows anything.
+        let ensured = if member.declared.is_drop_test() {
+            x.library("shows_nothing")
+        } else {
+            x.the("ensured")
+        };
+        let follows = x.value(&[
+            ("requires", x.the("required")),
+            ("ensures", x.function(&["returned", "ensured"], ensured)),
+            ("is_total", x.function(&["ends"], x.the("ends"))),
+            ("allowed", allowed),
+        ]);
+        x.call(
+            "promising_less",
+            &[
+                strong,
+                x.refl(),
+                x.unit(),
+                x.function(&["ghost"], x.the("ghost")),
+                x.refl(),
+                x.function(&["ghost", "this", "passed", "required"], follows),
+                shown,
+            ],
+        )
+    }
+
+    /// The same as `show_own`, for a function in the caller's cycle.
+    pub(crate) fn own_in_cycle(
+        &mut self,
+        position: Expr<'a>,
+        constraint: &Constraint<'a>,
+        span: Span<'a>,
+    ) -> Result<Expr<'a>, Unsupported> {
+        let mut terms = self.terms();
+        if self.openings.current().is_some()
+            && span != Span::TheCall
+            && self.own_span(&mut terms, constraint)?.is_none()
+        {
+            return self.unsupported(
+                "total recursion through a lasting bound while a `dyn` is open",
+            );
         }
+
+        let rules = [
+            "own_now_in_cycle",
+            "own_always_in_cycle",
+            "own_meanwhile_in_cycle",
+            "own_in_cycle",
+        ];
+        self.pass_on_by(rules, position, constraint, span)
+    }
+
+    fn pass_on_by(
+        &mut self,
+        rules: [&'static str; 4],
+        position: Expr<'a>,
+        constraint: &Constraint<'a>,
+        span: Span<'a>,
+    ) -> Result<Expr<'a>, Unsupported> {
+        let [now, always, meanwhile, throughout] = rules;
+        let (x, mut terms) = (self.exprs, self.own_scope.clone());
+        let constraints = self.stated(all_constraints(&mut terms, self.plan.summaries()))?;
+
+        match (self.own_span(&mut terms, constraint)?, span) {
+            (None, Span::TheCall) => Ok(x.call(now, &[position, x.refl(), x.refl(), x.refl()])),
+            (Some(own), _) if own == x.list(&[]) => Ok(x.call(
+                always,
+                &[position, x.refl(), x.refl()],
+            )),
+            (Some(own), Span::TheCall) => {
+                let (parts, mut proofs) = (self.parts_in(own), Vec::new());
+                for part in &parts {
+                    let Some(lasts) = constraints
+                        .iter()
+                        .position(|it| says_it_lasts(it, part.region))
+                    else {
+                        return self.unsupported(
+                            "a bound that holds for a lifetime which a drop ignores",
+                        );
+                    };
+                    proofs.push(x.call(
+                        "own_lasts",
+                        &[
+                            self.own_givens(),
+                            part.term,
+                            x.number(count(lasts)),
+                            x.refl(),
+                        ],
+                    ));
+                }
+                let lasts = self.by_parts(&parts, proofs, "within_both", &[]).1;
+                Ok(x.call(meanwhile, &[position, x.refl(), x.refl(), lasts]))
+            }
+            (Some(own), Span::Throughout(shorter)) => Ok(x.call(
+                throughout,
+                &[position, x.refl(), self.span_bound(shorter, own)?],
+            )),
+            (None, Span::Throughout(shorter)) => {
+                let Ok(within) = self.span_bound(shorter, self.bounds_lifetime()) else {
+                    return self.unsupported(KEPT_TOO_LONG);
+                };
+                Ok(self.outside_openings(x.call(throughout, &[position, x.refl(), within])))
+            }
+        }
+    }
+
+    /// Lets a proof for a named lifetime use the function's bounds as they are before any `dyn` is opened.
+    pub(crate) fn outside_openings(&self, shown: Expr<'a>) -> Expr<'a> {
+        if self.openings.current().is_none() {
+            return shown;
+        }
+        let x = self.exprs;
+        x.call("shown_outside", &[self.givens_within(&[]), shown, x.refl()])
+    }
+
+    /// How many keys last the call, besides the lifetime parameters'.
+    pub(crate) fn unnamed_key_count(&self) -> usize {
+        self.hidden_slots
+            .len()
+            .saturating_add(self.has_bounds_key as usize)
+    }
+
+    /// Only the keys of the lifetimes that may have ended come between it and the loans'.
+    pub(crate) fn bounds_key(&self) -> u32 {
+        self.first_local_key()
+            .saturating_sub(count(self.dangling_parameters().len()))
+            .saturating_sub(1)
+    }
+
+    fn has_lives(&self, callee: ItemRef<'a>) -> bool {
+        let KindRef::Function(function) = callee.kind() else {
+            return false;
+        };
+        let is_written = callee
+            .lasting_types()
+            .iter()
+            .any(|it| it.1 != Lifetime::Static);
+        if function.outliving_in_call().is_empty()
+            && function.outliving_in_witness().is_empty()
+            && function.outliving_parameters().is_empty()
+        {
+            return is_written;
+        }
+        is_written
+            || matches!(&Terms::new(callee), Ok(it) if it.scope.slots().iter().any(|slot| slot.sort == Sort::HiddenLifetime))
     }
 }

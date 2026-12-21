@@ -1,10 +1,39 @@
-# fixtures/uncurry-with-k: clauses the uncurrying pass must leave alone
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-One small Agda module, `WithK.agda`, checked WITH Agda's K (Agda's default; `fixtures/slips` is `--without-K`, where Agda itself refuses these clauses).
-Its two with-functions match a data constructor inside a declared record's pattern, the shape `src/uncurry.rs` takes apart, but AnTT's clause compiler would refuse the clause that uncurrying yields, because it never deletes an equation `a = a`:
-`twice` has a constructor's field at two indices (`diag : (k : ℕ) → Diag k k` matched at `Diag a a`), and `redex` a declared index that reduces to a field that has taken its value (`d7 : (k : ℕ) → D7 k (id k)` at `D7 a a`).
-`src/uncurry.rs`'s unit test reads `WithK.dump` and asserts that the pass leaves both as Agda has them.
+-- Two shapes that Agda accepts only WITH K and that antt's clause compiler refuses (it never
+-- deletes 'a = a'): the uncurrying pass must leave both with-functions as Agda has them.
+-- (src/uncurry.rs's unit test reads WithK.dump; README.md says how the dump is made. fixtures/slips
+-- is --without-K, where Agda itself refuses these clauses.)
+module WithK where
 
-`fixtures/redump.sh` makes the dump again, with `--agda-flags "--with-K"`.
-Without `--agda-flags "--with-K"` the converter's own probe module, which is `--without-K`, may not import `WithK`.
-The unit test names the with-functions by Agda's numbers (`.with-42`, `.with-70`): a change to `WithK.agda` moves them.
+data ℕ : Set where
+  zero : ℕ
+  suc  : ℕ → ℕ
+
+infixr 4 _,_
+record Σ′ (A : Set) (B : A → Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B fst
+open Σ′
+
+-- a constructor's field at two indices
+data Diag : ℕ → ℕ → Set where
+  diag : (k : ℕ) → Diag k k
+
+twice : {a : ℕ} → Σ′ ℕ (λ _ → Diag a a) → ℕ
+twice w with w
+... | u , diag k = k
+
+-- a declared index that is a redex over a field that has taken its value
+id : ℕ → ℕ
+id x = x
+
+data D7 : ℕ → ℕ → Set where
+  d7 : (k : ℕ) → D7 k (id k)
+
+redex : {a : ℕ} → Σ′ ℕ (λ _ → D7 a a) → ℕ
+redex w with w
+... | u , d7 k = k

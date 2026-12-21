@@ -1,34 +1,74 @@
-# The types of fields that `crates/antt-elab/src/elab/forms/fields.rs` declares
+# The types of fields that `crates/antt-elab/src/elab/forms/grind/told.rs` declares
 
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
 
 How to read them: `README.md`.
 
-## `CutAt`
+## `Count`
 
-The bound for which a walk over the fields of records left fields out.
+A count of `grind`'s.
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `records` | `Records` | it enters so many records that have a field at most, and as many with labels and no name, and goes so deep at most `first_not_entered`: the first record that this bound kept the walk from entering. | `most: u32`; `deep: u32`; `first_not_entered: Option<ShownTerm>` |
-| `steps` | `Steps` | to see which fields are records took more steps of computing than so many | `most: u64` |
+| `arguments` | `Arguments` | the arguments of a function that is read as a lemma | none |
+| `arithmetic` | `Arithmetic` | the work of the solver for numbers | none |
+| `cases` | `Cases` | the cases of `-`, `min`, `max`, `%` and `≢` inside the arithmetic | none |
+| `check` | `Check` | the steps for computing the goal and the hypotheses at trial values | none |
+| `comparisons` | `Comparisons` | comparisons of terms that differ only in code that is not looked into, and attempts to prove premises as goals of their own | none |
+| `depth` | `Depth` | how deep a statement is taken apart | none |
+| `instances` | `Instances` | instances of lemmas | none |
+| `matches` | `Matches` | the times that a lemma's key is held against a term | none |
+| `nesting` | `Nesting` | how deep a computation nests | none |
+| `pairs` | `Pairs` | the pairs of parts that are gone through in two values that are to be equal | none |
+| `parts` | `Parts` | the parts of one statement | none |
+| `reach` | `Reach` | how far from the text, or from the goal, a lemma is taken | none |
+| `records` | `Records` | records and pairs opened | none |
+| `size` | `Size` | the size of a term that is written into the proof | none |
+| `splits` | `Splits` | case splits | none |
+| `steps` | `Steps` | the steps that the call may take | `most: u64` |
+| `terms` | `Terms` | terms in sight | none |
+| `types` | `Types` | the types that are read to see whether they are statements | none |
+| `unrolled` | `Unrolled` | the terms split on in one case, past which no term of a recursive type is split on | none |
+| `ways` | `Ways` | the ways in which one lemma's key fits the terms in sight | none |
 
-## `NotLookedInto`
+## `FailsAt`
 
-What a walk over the fields of records could not look into. A clause of a tactic's finding: it says nothing where there is nothing to say.
+Values at which the goal fails.
 
 | Field | Type | What it is |
 |---|---|---|
-| `bound` | `Option<CutAt>` | the bound for which the walk left fields out, if it met one |
-| `above_type_0` | `Option<ShownTerm>` | the first field that was not entered because its type is a record with a type in it, or one of too many above `Type 0` |
-| `sealed` | `Vec<NamedItem>` | The first few abstract definitions of which the type of a root or of a field is a call where the tactic's call stands: such a type may hide a record. |
-| `and_more_sealed` | `bool` | there are more such definitions than those. (No word says so.) |
+| `tactic` | `NamedItem` | which found them |
+| `part` | `Option<ShownTerm>` | the part of the goal that was to be proved; none where it is too long to show |
+| `values` | `Vec<TermAt>` |  |
+| `more` | `usize` | how many more terms have a value |
+| `shut` | `Option<Shut>` | that part, if the call cannot build it from its fields, and the values are not checked |
 
-## `Shut`
+## `NotTaken`
 
-A goal, or a part of one, is a record with a field that is private to another module: the call cannot build it from its fields.
+What had no instance in the first search.
 
 | Field | Type | What it is |
 |---|---|---|
-| `record` | `NamedItem` |  |
-| `field` | `NamedItem` | the first such field |
+| `hypotheses` | `Vec<Quoted>` | the first few hypotheses, or fields of such, that it read as lemmas |
+
+## `Outside`
+
+A form that is outside what `grind` builds proofs of.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `data-type` | `DataType` | a data type with indices or path constructors | none |
+| `goal-over-the-interval` | `GoalOverTheInterval` | a function of a dimension, of a cofibration or of a face's proof | none |
+| `type-changes-twice` | `TypeChangesTwice` | a chain of equations that changes type more than once | none |
+| `type-not-told` | `TypeNotTold` | a term whose type or parts it cannot work out | none |
+| `under-a-binder` | `UnderABinder` | an equation under a function or record type that binds a variable | none |
+| `value-to-be-found` | `ValueToBeFound` | a field of the goal that is a value, where no value that was tried proves the later fields | none |
+
+## `TermAt`
+
+A term and the value that it is taken to have; or the two sides of an equation.
+
+| Field | Type | What it is |
+|---|---|---|
+| `term` | `ShownTerm` |  |
+| `value` | `ShownTerm` |  |

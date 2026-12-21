@@ -4,8 +4,9 @@
 load("//tests:defs.bzl", "program_test")
 
 program_test(
-    name = "borrowed_values",
+    name = "dropped",
     const_eval = True,
+    proved = False,
     status = 42,
-    deps = ["//tests/language/constants/borrowed_values/private"],
+    deps = ["//library/std"],
 )

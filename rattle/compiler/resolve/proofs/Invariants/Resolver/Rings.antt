@@ -2,18 +2,24 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rings {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Stages {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    resolver-rings-add_mentions-given, resolver-rings-mentions-given
-from Rattle.types.specs.Ranges use HasAll
+    resolver-stages-impl-Resolver-s-note_impls-given,
+    resolver-stages-impl-Resolver-s-report_endless-given
+from Rattle.resolve.specs.Presence use Advances, KeepsItems
 
-abbrev pub resolver-rings-add_mentions : resolver-rings-add_mentions-given {0}
-resolver-rings-add_mentions = record { loop-walk = λ now. HasAll now.table.now now.walk }
+abbrev pub resolver-stages-impl-Resolver-s-note_impls :
+    resolver-stages-impl-Resolver-s-note_impls-given {0}
+resolver-stages-impl-Resolver-s-note_impls = record {
+  loop-entry = λ now. Advances now.self-initial.old now.self.old;
+}
 
-abbrev pub resolver-rings-mentions : resolver-rings-mentions-given {0}
-resolver-rings-mentions = record {
-  loop-field =
-      λ now. loops.Counted now.field-iterator-initial now.field-iterator λ field-index. Unit;
+abbrev pub resolver-stages-impl-Resolver-s-report_endless :
+    resolver-stages-impl-Resolver-s-report_endless-given {0}
+resolver-stages-impl-Resolver-s-report_endless = record {
+  loop-entry = λ now.
+      loops.Counted now.entry-iterator-initial now.entry-iterator
+        λ entry-index. KeepsItems now.self-initial.old now.self.old;
 }

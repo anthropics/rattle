@@ -1,24 +1,15 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
+-- How far a chain may reach.
+from Prim.Native.Nat use ◌-◌, ◌^◌
+from Rattle.vector.specs.Chains use Reach
+from Rattle.vector.types use chain-Chain as Chain
+from std.Path use refl
 
-rattle_library(
-    name = "vector_tests",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:front_logic",
-    deps = [
-        "//compiler/backend/codegen/optimizing/passes/vector",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//library/std",
-    ],
-)
+-- at link last one turn more than the gap is allowed, and a sum that wraps allows none
+Reach-sample : (c : Chain) → Reach c c.last 0 1
+Reach-sample c = (λ e. omega, λ ne. absurd (ne refl))
 
-theorem_test(
-    name = "vector_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":vector_tests",
-)
+not-Reach_sample : (c : Chain) → Reach c c.last (2 ^ 64 - 1) 1 → ⊥
+not-Reach_sample c h = let bound = h.0 refl in omega

@@ -1,13 +1,12 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: a bound doesn't hold
+//= no_fuel
 
-trait N {}
 trait A {
-    type X: N;
+    type X;
 }
 impl A for u8 {
-    type X = u8;
+    type X = Self::X;
 }
 fn main() -> u8 { 0 }

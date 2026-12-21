@@ -1,409 +1,451 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A call that goes to other code.
+-- An atomic step that layout writes in line.
 
-pub mod InLine
-pub mod Special
-pub mod Preparing
-pub mod Stopping
-pub mod Handing
-pub mod Clobbering
-pub mod Atomics
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, ℕ, ◌<◌
 from Rattle.ids.types use FnId
-from Rattle.o3_bytes.specs.Lines use Line
-from Rattle.o3_emission.specs.Internal.Holds use Does, DoesLast, Holds, Returns
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.o3_bytes.specs.Behaves use From, Syncs
+from Rattle.o3_emission.specs.Internal.Holds use Does, Holds, IsAimed
 from Rattle.o3_emission.specs.Internal.Setup use
-    AreMatched, CodeAt, HasBase, IsKnown, Setup, ShownAt, address_at, body_rsp, frame, layout, low,
-    measure, scene
-from Rattle.o3_emission.specs.Internal.Tracks use Called, Jumped, Tracks, Unmade
-from Rattle.o3_emission.specs.Lemmas.Calls.Clobbering use
-    junk_of, returned, returned_gpr, returned_xmm, tracks_again
-from Rattle.o3_emission.specs.Lemmas.Calls.Handing use are_sent, calls, jumps_last
-from Rattle.o3_emission.specs.Lemmas.Calls.Stopping use are_words, tests, traps
-from Rattle.o3_emission.specs.Lemmas.Positions use AreAt, are_split, item_is_at, next_position
-from Rattle.o3_emission.specs.Lemmas.Runs use recount, runs_then
-from Rattle.o3_emission.specs.Lemmas.Saved use map_each, restored_are_same, same_at_key, saved_alike
-from Rattle.o3_emission.specs.Lemmas.Showing use core_fits, is_inside, shown_words, shows_own_core
+    AreMatched, CodeAt, Setup, Stands, address_at, frame, layout, low as low_of, measure, seen
+from Rattle.o3_emission.specs.Internal.Tracks use Tracks
+from Rattle.o3_emission.specs.Lemmas.Calls.InLine.Acting use Acts, Sees, acting_does, acts_over
+from Rattle.o3_emission.specs.Lemmas.Calls.InLine.Rows use
+    Accesses, adds as adding, compares as comparing, loads as loading, low_fits, span,
+    swaps as swapping, sync_on
+from Rattle.o3_emission.specs.Lemmas.Calls.InLine.Syncing use is_at_atomic, resumes
+from Rattle.o3_emission.specs.Lemmas.Positions use item_behaves
+from Rattle.o3_emission.specs.Lemmas.Runs use granted, run_from
 from Rattle.o3_emission.specs.Lemmas.Standing use
-    IsSetting, MaySwitch, base_stays, is_not_between, sets_nothing, shown_below, stance,
-    stands_below, switches
-from Rattle.o3_emission.specs.Rewritten use
-    AreSent, CanCall, calling, checking_call, position, switching, transfer
-from Rattle.o3_emission.specs.Stances use Level, base_register, framed
-from Rattle.o3_interface.specs.Boundary use
-    AfterCall, AtCall, HasReturned, HasStopped, IsAfter, IsReadyFor
-from Rattle.o3_interface.specs.Emitted use HoldsNext, Runs, RunsInFrame
-from Rattle.o3_interface.specs.Frame use GrantsSpills, limit_of
+    Flows, IsSetting, flows_on, item_sets, plain_is_written, sets_nothing
+from Rattle.o3_emission.specs.Rewritten use IsStep, Matches, above, register, width_for
+from Rattle.o3_interface.specs.Emitted use Performs, Runs
+from Rattle.o3_interface.specs.Held use Held
 from Rattle.o3_interface.specs.Names use
-    Action, Callee, atomic, barrier, is_jump, is_trap, may_overflow, thread_offset, to_descriptor,
-    to_pointer, to_symbol
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.wide_low.specs.Graph use ret
-from Rattle.wide_low.specs.Lemmas.Calls use after_jump
-from Rattle.wide_low.specs.Meaning use after_call, receive_all, state, step, word_in
-from Rattle.wide_low.types use Inst
-from Rattle.wide_run.specs.Places use Where, gpr, stack, vec
-from Rattle.wide_run.specs.Processor use word_at
-from Rattle.wide_run.specs.Run use AreBytes, AreWords, Bytes
-from Rattle.wide_x64_low.specs.Low use LowEnd, LowInst, Regs
-from Rattle.x64.specs.Abi use callee_saved
-from Rattle.x64.specs.State use Core
-from Rattle.x64.specs.Values use Flags
+    Action, Atomic, Callee, atomic, atomic_load, barrier, compare_swap, fetch_add, release_store,
+    swap, thread_offset
+from Rattle.wide_low.specs.Meaning use put, state as low_state, step as low_step, word_in
+from Rattle.wide_low.types use Inst, Loc
+from Rattle.wide_run.specs.Places use Places, gpr
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.wide_run.specs.Steps use
+    Access, Act, adds, answers, arity, compares, loads, operands, sized, stores, swaps
+from Rattle.wide_x64_low.specs.Low use LowEnd, LowInst, Regs, State
+from Rattle.x64.specs.Exec use exec, meaning
+from Rattle.x64.specs.Places use rax, rdi, rdx, rsi
+from Rattle.x64.specs.State use Core, address, rsp
+from Rattle.x64.types use Inst as Machine, Mem-Type as Mem, SyncOp
+from Rattle.x64_asm.specs.Steps use Suits, access_row, load_from, operand, row, takes
 from Rattle.x64_asm.types use Item
-from Rattle.x64_layout_theory.specs.Laid use InRegister, Item_at, Passes, Sends, call_item
+from Rattle.x64_layout_theory.specs.Laid use Aims, Insts_at, IsAfar, Item_at, Loads, Sends
 from Rattle.x86_processor.specs.Instruction use Registers
-from Rattle.x86_processor.specs.Lemmas.Execute use core_of
 from RattleFunction.Processor use Cpu
-from RattleLemmas.Processor use set_flags
-from native.List use length, length-append
-from std.Bool use Bool, cond, false, false≢true, not, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, subst⁻¹, subst₂, sym, ◌∙◌, ◌≡◌
+from RattleIntegers.Integer use pos
+from RattleLemmas.Instructions use perform
+from RattleLemmas.Processor use IsWellFormed, at, set_gpr
+from RattleLemmas.Proofs.Memory use update_other, update_same
+from RattleLemmas.Proofs.Processor use IsWellFormed-set_gpr
+from RattleLemmas.Widths use w16, w32, w64, w8
+from RattleLemmas.Words use low_part
+from native.Bool use eqb
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-has_returned :
-    (it : Setup) (callee : Callee) (words results : List ℕ) (before after : Cpu Registers)
-    (action : Action)
-    → is_jump action ≡ true
-    → IsAfter (frame it) callee words before results after action
-    → HasReturned (frame it) callee words before results after
-has_returned _ _ _ _ _ _ (to_symbol _) _ back = back
-has_returned _ _ _ _ _ _ to_descriptor _ back = back
-has_returned _ _ _ _ _ _ to_pointer _ back = back
-has_returned _ _ _ _ _ _ (atomic _ _) never _ = cc
-has_returned _ _ _ _ _ _ thread_offset never _ = cc
-has_returned _ _ _ _ _ _ barrier never _ = cc
+-- ## A row shows how many words its step takes, and whether it answers
 
-mod _ (it : Setup) (callee : FnId) (registers : Regs) (first : ℕ → ℕ) (bytes : Bytes) (core : Core)
-    (words results : List ℕ) (before after : Cpu Registers)
-    (sent : AreSent (it.names.callee callee.id) (it.places callee.id))
-    (back : HasReturned (frame it) (it.names.callee callee.id) words before results after)
-    (are_bytes : AreBytes after.bytes) where
-  abbrev resumed : Regs
-  resumed = returned (layout it) registers (it.places callee.id).results (core_of after)
+abbrev operands_of : (last : Machine) → ℕ
+operands_of (Machine.Sync SyncOp.Load _ _ _) = 0
+operands_of (Machine.Sync SyncOp.CompareSwap _ _ _) = 2
+operands_of _ = 1
 
-  -- What holds of the registers that the processor has holds of those that Low gets.
-  holds_at_results : {rank : ℕ} (lines : List LowInst) (end : LowEnd) (later : Cpu Registers)
-      → (it.places callee.id).in_line ≡ false
-      → Holds it rank (state (lines, end) resumed first) after.bytes later
-      → Holds it rank
-          (state
-            (lines, end)
-            (receive_all
-              (after_call (it.places callee.id) registers (junk_of (layout it) (core_of after)))
-              (it.places callee.id).results
-              results)
-            first)
-          after.bytes later
-  holds_at_results {rank} lines end later jumps =
+abbrev operands_in : (otherwise : ℕ) → List Machine → ℕ
+operands_in otherwise [] = otherwise
+operands_in _ [ last ] = operands_of last
+operands_in otherwise (_ ∷ rest) = operands_in otherwise rest
+
+-- A lone instruction is a load, which answers, or a store, which doesn't.
+abbrev answers_in : (otherwise : Bool) → List Machine → Bool
+answers_in otherwise [] = otherwise
+answers_in _ [ last ] = eqb (operands_of last) 0
+answers_in _ _ = true
+
+abbrev IsShaped : List Machine → (count : ℕ) (gives : Bool) → Type 0
+IsShaped code count gives = (count ≡ operands_in count code) × (gives ≡ answers_in gives code)
+
+access_is_shaped : (w : Width) (access : Access)
+    → IsShaped (access_row w access) (arity access) (answers (sized w8 access))
+-- Here and below, a first clause only splits the cases.
+access_is_shaped _ loads = (refl, refl)
+access_is_shaped _ _ = (refl, refl)
+
+is_shaped : (step : Act) → IsShaped (row step) (operands step) (answers step)
+is_shaped (sized w8 access) = access_is_shaped Width.W8 access
+is_shaped (sized w16 access) = access_is_shaped Width.W16 access
+is_shaped (sized w32 access) = access_is_shaped Width.W32 access
+is_shaped (sized w64 access) = access_is_shaped Width.W64 access
+is_shaped _ = (refl, refl)
+
+-- ## Running a row
+
+moves_operand : (w : Width) (next : ℕ) (core : Core)
+    → exec (operand w) next core
+      ≡ some (at next (set_gpr core rax (low_part (width w) (core.gpr rsi))))
+unfolding exec perform meaning
+moves_operand Width.W8 _ _ = refl
+moves_operand _ _ _ = refl
+
+operand_behaves : (it : Setup) (w : Width) (i : ℕ)
+    → Item_at it.items i (Item.Inst (operand w))
+    → From it.x86.machine it.x86.setting.image
+        (address_at it i)
+        (exec (operand w) (address_at it (suc i)))
+      × Flows it i (suc i)
+unfolding meaning
+operand_behaves it Width.W8 i item =
+    let (has, flowing, _) = plain_is_written it i _ _ item refl refl ((tt, tt), (tt, tt)) in
+    (has, flowing)
+operand_behaves it _ i item =
+    let (has, flowing, _) = plain_is_written it i _ _ item refl refl ((tt, tt), (tt, tt)) in
+    (has, flowing)
+
+mod _ (it : Setup) (callee : Callee) (w : Width) (words : List ℕ) (i j : ℕ) (core : Core)
+    (fits : IsWellFormed core) where
+  abbrev ActsBy : Atomic → Type 0
+  ActsBy operation =
+      Acts it callee (atomic operation (span w)) words [ gpr rax ] (address_at it i)
+        (address_at it j) core
+
+  syncs_at : (k : ℕ) (sync : SyncOp) (number : ℕ)
+      → Item_at it.items k (Item.Inst (sync_on sync w number))
+      → Syncs it.x86.machine it.x86.setting.image
+          (address_at it k)
+          (sync_on sync w number)
+          (address_at it (suc k))
+  syncs_at k _ _ item = (item_behaves it k _ item refl (inl refl)).1
+
+  acts_at_once : (from : Mem)
+      → Insts_at it.items [ load_from w from ] i j
+      → address core.gpr from ≡ get_or words 0 0
+      → ActsBy atomic_load
+  acts_at_once from (item, ends) names =
+      let accesses = loading w words core from fits names in
+      let syncs = rw ends at (item_behaves it i _ item refl (inl refl)).1 in
+      record {
+        stays = refl;
+        out = λ _ _ _ _ shown. Runs.arrives (shown.bytes,
+            is_at_atomic it callee _ accesses syncs shown,
+            resumes it callee _ accesses syncs shown core (λ _ _. refl) (inl refl) (refl, refl)
+              refl);
+      }
+
+  acts_after_operand : (operation : Atomic) (sync : SyncOp) (number : ℕ)
+      → Insts_at it.items [ operand w, sync_on sync w number ] i j
+      → core.gpr rsi ≡ get_or words 1 0
+      → ((now : Core)
+          → IsWellFormed now
+          → ((other : ℕ) → ¬ (other ≡ rax) → now.gpr other ≡ core.gpr other)
+          → now.gpr rax ≡ low_part (width w) (get_or words 1 0)
+          → Accesses operation (span w) words [ gpr rax ] (sync_on sync w number) now)
+      → ActsBy operation
+  acts_after_operand operation sync number (first, (second, ends)) has_operand accesses = record {
+    stays = refl;
+    out = λ cpu _ readable writable shown.
+        let word = low_part (width w) (core.gpr rsi) in
+        let now = granted it readable writable (set_gpr core rax word) in
+        let others = update_other core.gpr rax word in
+        let access =
+          accesses now (IsWellFormed-set_gpr core rax word fits (low_fits w _ (fits.0 rsi))) others
+            (update_same core.gpr rax word ∙ ap (low_part (width w)) has_operand) in
+        let syncs = rw ends at (syncs_at (suc i) sync number second) in
+        run_from it (exec (operand w) (address_at it (suc i))) core cpu
+          (at (address_at it (suc i)) now) (operand_behaves it w i first).0 fits shown
+          (moves_operand w _ _)
+          λ _ _ _ there. Runs.arrives (there.bytes, is_at_atomic it callee _ access syncs there,
+            resumes it callee _ access syncs there core others (inl refl) (refl, refl) refl);
+  }
+
+mod _ (it : Setup) (callee : Callee) (places : Places) (step : Act)
+    (is_step : places.step ≡ some step) (suits : Suits step places) (i j : ℕ)
+    (has_code : Insts_at it.items (row step) i j) (registers : Regs) (core : Core)
+    (sees : Sees it registers core) where
+  abbrev words : List ℕ
+  words = map (word_in registers registers.outs) places.params
+
+  abbrev ActsAs : Action → Type 0
+  ActsAs action =
+      Acts it callee action words places.results (address_at it i) (address_at it j) core
+
+  -- What the row of this access tells of the places.
+  record IsRow (w : Width) (access : Access) : Type 0 where
+    code : Insts_at it.items (access_row w access) i j
+    params : places.params ≡ takes (operands_in (operands step) (access_row w access))
+    results : places.results ≡ cond (answers_in (answers step) (access_row w access)) [ gpr rax ] []
+
+  is_row : (access : Access) (size : ℕ) → IsStep access size places → IsRow (width_for size) access
+  is_row access size (_, other, is_other, has_row) =
+      let same : row step ≡ access_row (width_for size) access =
+        ap row (some-injective step other (sym is_step ∙ is_other)) ∙ has_row in
+      record {
+        code = subst (λ it'. Insts_at it.items it' i j) same has_code;
+        params = suits.1 ∙ ap takes ((is_shaped step).0 ∙ ap (operands_in (operands step)) same);
+        results =
+            suits.2
+            ∙ ap (λ gives. cond gives [ gpr rax ] [])
+                ((is_shaped step).1 ∙ ap (answers_in (answers step)) same);
+      }
+
+  sized_as : (operation : Atomic) (size : ℕ)
+      → span (width_for size) ≡ size
+      → places.results ≡ [ gpr rax ]
+      → ActsBy it callee (width_for size) words i j core sees.fits operation
+      → ActsAs (atomic operation size)
+  sized_as operation size is_width results =
       subst₂
-        (λ left words.
-          Holds it rank
-            (state (lines, end) (receive_all left (it.places callee.id).results words) first)
-            after.bytes later)
-        (sym (after_jump (it.places callee.id) registers _ jumps))
-        (ap (map (word_at (core_of after))) sent.results
-          ∙ sym (shown_words it (shows_own_core it after) are_bytes _)
-          ∙ back.has_results)
+        (λ bytes where_.
+          Acts it callee (atomic operation bytes) words where_ (address_at it i) (address_at it j)
+            core)
+        is_width (sym results)
 
-  tracks_after_call : (address : ℕ)
-      → Sends (layout it) (it.places callee.id)
-      → Tracks it registers first bytes core
-      → Called it address core before
-      → Tracks it resumed first after.bytes (core_of after)
-  tracks_after_call _ sends tracks called =
-      tracks_again it registers first bytes core (core_of after) (core_fits after are_bytes)
-        (back.is_back.has_popped ∙ called.has_rsp ∙ sym tracks.has_rsp)
-        (back.is_back.keeps_registers ∙ called.saved) tracks
-        (λ address above spill.
-          back.keeps_frame address (omega only (above, called.has_rsp, sent.words, sends.words))
-            spill
-          ∙ called.keeps_bytes address (omega only above))
-        _ sends.results
+  acts : (action : Action) → Matches action callee places → ActsAs action
+  acts (atomic atomic_load size) matches =
+      let own = is_row loads size matches in
+      sized_as atomic_load size matches.0 own.results (
+        acts_at_once it callee _ words i j core sees.fits (above rax (pos 0)) own.code
+          (rw own.params (omega only (sees.gprs rax omega omega, sees.fits.0 rax))))
+  acts (atomic swap size) matches =
+      let own = is_row swaps size matches in
+      sized_as swap size matches.0 own.results (
+        acts_after_operand it callee _ words i j core sees.fits swap SyncOp.Swap rax own.code
+          (rw own.params (sees.gprs rsi omega omega))
+          λ now fits others.
+            swapping _ words now fits
+              (others rdi omega ∙ rw own.params (sees.gprs rdi omega omega)))
+  acts (atomic fetch_add size) matches =
+      let own = is_row adds size matches in
+      sized_as fetch_add size matches.0 own.results (
+        acts_after_operand it callee _ words i j core sees.fits fetch_add SyncOp.Add rax own.code
+          (rw own.params (sees.gprs rsi omega omega))
+          λ now fits others.
+            adding _ words now fits (others rdi omega ∙ rw own.params (sees.gprs rdi omega omega)))
+  acts (atomic compare_swap size) matches =
+      let own = is_row compares size matches in
+      let has_operand : core.gpr rsi ≡ get_or words 1 0 =
+        rw own.params (sees.gprs rsi omega omega) in
+      sized_as compare_swap size matches.0 own.results (
+        acts_after_operand it callee _ words i j core sees.fits compare_swap SyncOp.CompareSwap rdx
+          own.code has_operand
+          λ now fits others expects.
+            comparing _ words now fits
+              (others rdi omega ∙ rw own.params (sees.gprs rdi omega omega)) expects
+              (rw (← has_operand) (sees.fits.0 rsi))
+              (others rdx omega ∙ rw own.params (sees.gprs rdx omega omega)))
+  acts (atomic release_store _) matches = absurd (none-ne-some step (sym matches.1 ∙ is_step))
+  acts thread_offset matches = absurd (none-ne-some step (sym matches.0 ∙ is_step))
+  acts barrier matches = absurd (none-ne-some step (sym matches.0 ∙ is_step))
+  acts _ matches = absurd (none-ne-some step (sym matches.is_no_step ∙ is_step))
 
-  returns_after_jump :
-      Passes (layout it) (it.places callee.id)
-      → Unmade it registers first bytes core
-      → Jumped it core before
-      → Returns it resumed first after.bytes after
-  returns_after_jump passes unmade jumped restored _ _ _ =
-      let fits = core_fits after are_bytes in
-      let kept =
-        back.is_back.keeps_registers
-        ∙ jumped.saved
-        ∙ saved_alike core.gpr registers.gpr unmade.gprs in
-      let gprs = returned_gpr (layout it) registers _ (core_of after) passes.results fits kept in
-      let xmms = returned_xmm (layout it) registers _ (core_of after) passes.results fits kept in
-      let has_word : (place : Where)
-          → InRegister place
-          → word_at (core_of after) place ≡ word_in resumed resumed.ins place =
-        elim [
-          | gpr number ↦ λ real. gprs number real.0 real.1
-          | vec number ↦ λ real. ap (◌% 2 ^ 64) (xmms number real)
-          | stack _ ↦ λ never. absurd never
-        ] in
-      Runs.arrives (record {
-        shows = λ _ _. refl;
-        is_back = record {
-          is_at = back.is_back.is_at ∙ jumped.returns_to;
-          has_popped = back.is_back.has_popped ∙ ap (◌+ 8) jumped.has_rsp;
-          keeps_registers =
-              saved_alike (core_of after).gpr resumed.gpr gprs
-              ∙ restored_are_same resumed.gpr first callee_saved restored
-              ∙ unmade.saved;
-        };
-        has_results =
-            shown_words it (shows_own_core it after) are_bytes it.names.results
-            ∙ ap (map (word_at (core_of after))) (sym it.rewritten.receives.results)
-            ∙ map_each InRegister _ _ _ has_word it.laid.results;
-      })
+mod _ (it : Setup) (i j : ℕ) where
+  abbrev Passes : Type 0
+  Passes = Flows it i j × ¬ IsSetting it i
 
-trap_is_symbol :
-    (action : Action) → is_trap action ≡ true → (name : Symbol) × (action ≡ to_symbol name)
-trap_is_symbol (to_symbol name) _ = (name, refl)
-trap_is_symbol _ never = absurd (false≢true never)
+  moves_only : (w : Width) → item_sets it (Item.Inst (operand w)) ≡ false
+  moves_only Width.W8 = refl
+  moves_only _ = refl
 
-tracks_flagged :
-    (it : Setup) {registers : Regs} {first : ℕ → ℕ} {bytes : Bytes} {core : Core} (flags : Flags)
-    → Tracks it registers first bytes core
-    → Tracks it (record registers { flags = flags }) first bytes (set_flags core flags)
-tracks_flagged _ _ tracks = record {
-  room = tracks.room;
-  agrees = record {
-    fits = tracks.agrees.fits;
-    gprs = tracks.agrees.gprs;
-    xmms = tracks.agrees.xmms;
-    highs = tracks.agrees.highs;
-    flags = refl;
-    masks = tracks.agrees.masks;
-    cells = tracks.agrees.cells;
-    vectors = tracks.agrees.vectors;
-    uppers = tracks.agrees.uppers;
-    ins = tracks.agrees.ins;
-    outs = tracks.agrees.outs;
-    usable = tracks.agrees.usable;
-    held = tracks.agrees.held;
-    rom = tracks.agrees.rom;
-    frame = tracks.agrees.frame;
-    hidden = tracks.agrees.hidden;
-    high = tracks.agrees.high;
-  };
-  has_rsp = tracks.has_rsp;
-  reserved = tracks.reserved;
-  saved = tracks.saved;
-  has_return_address = tracks.has_return_address;
-  has_saved_rsp = tracks.has_saved_rsp;
-}
+  flows_after_operand : (w : Width) (sync : SyncOp) (number : ℕ)
+      → Insts_at it.items [ operand w, sync_on sync w number ] i j
+      → Passes
+  flows_after_operand w _ _ (first, (second, ends)) =
+      (flows_on it (operand_behaves it w i first).1 (sets_nothing it _ _ second refl)
+          (rw (← ends) (it.rewritten.fits _ _ second)),
+        sets_nothing it i _ first (moves_only w))
 
-mod _ (it : Setup) (i rank : ℕ) (callee : FnId)
-    (jumps : is_jump (it.names.callee callee.id).action ≡ true) (lines : List LowInst)
-    (end : LowEnd) (sends : Sends (layout it) (it.places callee.id))
-    (rest : CodeAt it (suc i) lines end) where
-  abbrev named : Callee
-  named = it.names.callee callee.id
+  row_flows : (w : Width) (access : Access)
+      → ¬ (access_row w access ≡ [])
+      → Insts_at it.items (access_row w access) i j
+      → Passes
+  row_flows _ loads _ (item, ends) =
+      (rw (← ends) (it.rewritten.fits _ _ item), sets_nothing it i _ item refl)
+  row_flows _ stores _ (item, ends) =
+      (rw (← ends) (it.rewritten.fits _ _ item), sets_nothing it i _ item refl)
+  row_flows w adds _ code = flows_after_operand w SyncOp.Add rax code
+  row_flows w swaps _ code = flows_after_operand w SyncOp.Swap rax code
+  row_flows w compares _ code = flows_after_operand w SyncOp.CompareSwap rdx code
 
-  abbrev own_lines : List Line
-  own_lines = calling it.names it.rewritten.pauses false callee.id
+  mod _ (callee : Callee) (places : Places) (step : Act) (is_step : places.step ≡ some step)
+      (suits : Suits step places) (has_code : Insts_at it.items (row step) i j) where
+    step_flows : (access : Access) (size : ℕ) → IsStep access size places → Passes
+    step_flows access size (_, other, is_other, has_row) =
+        let same : row step ≡ access_row (width_for size) access =
+          ap row (some-injective step other (sym is_step ∙ is_other)) ∙ has_row in
+        row_flows (width_for size) access (λ none_there. suits.0 (same ∙ none_there))
+          (subst (λ own. Insts_at it.items own i j) same has_code)
 
-  abbrev moving : List Line
-  moving = switching (it.size - 8) (stance it i) (stance it (suc i))
+    action_flows : (action : Action) → Matches action callee places → Passes
+    action_flows (atomic atomic_load size) matches = step_flows loads size matches
+    action_flows (atomic swap size) matches = step_flows swaps size matches
+    action_flows (atomic fetch_add size) matches = step_flows adds size matches
+    action_flows (atomic compare_swap size) matches = step_flows compares size matches
+    action_flows (atomic release_store _) matches =
+        absurd (none-ne-some step (sym matches.1 ∙ is_step))
+    action_flows thread_offset matches = absurd (none-ne-some step (sym matches.0 ∙ is_step))
+    action_flows barrier matches = absurd (none-ne-some step (sym matches.0 ∙ is_step))
+    action_flows _ matches = absurd (none-ne-some step (sym matches.is_no_step ∙ is_step))
 
-  abbrev all_lines : List Line
-  all_lines =
-      cond (is_trap named.action) (transfer false false named.action)
-        (checking_call (it.rewritten.known i) named.action ++ own_lines ++ moving)
+pub atomic_does :
+    (it : Setup) {i j rank : ℕ} {callee : FnId} {lines : List LowInst} {end : LowEnd} (step : Act)
+    → (it.places callee.id).step ≡ some step
+    → Suits step (it.places callee.id)
+    → Insts_at it.items (row step) i j
+    → Sends (layout it) (it.places callee.id)
+    → (rest : CodeAt it j lines end) → measure it j rest < rank
+    → Does it i (Inst.Call callee ∷ lines) end rank
+atomic_does it {i} {j} step is_step suits code sends rest falls =
+    acting_does it {i = i} rest falls (action_flows it i j _ _ step is_step suits code _)
+      λ registers core matches sees.
+        acts it _ _ step is_step suits _ _ code registers core sees _ matches
 
-  mod _ (are_at : AreAt it (position it.rewritten i) all_lines)
-      (ends : position it.rewritten (suc i) ≡ position it.rewritten i + length all_lines) where
-    trap_does :
-        ((height : ℕ) → ¬ IsKnown it i (Level.between height))
-        → is_trap named.action ≡ true
-        → Does it i (Inst.Call callee ∷ lines) end rank
-    unfolding step
-    trap_does at_end is_it = record {
-      out = λ _ _ _ core cpu _ _ tracks stands _ readable writable grants _.
-          let (name, is_symbol) = trap_is_symbol _ is_it in
-          runs_then
-            (traps it tracks.room readable writable grants stands.level _ name core cpu
-              stands.is_known.may_be_bare
-              (λ height same. at_end height (rw same at stands.is_known)) tracks.agrees.fits
-              (rw (is_it, is_symbol) at are_at).0 stands.is_shown)
-            λ _ _ _ there. Runs.arrives (inl (record {
-              are_words = are_words it tracks _ sends.params;
-              is_at = inr (is_it, rw is_symbol there);
-            }));
-    }
+-- ## A load that makes its own address
 
-    mod _ (is_framed : stance it i ≡ framed)
-        (may_switch : MaySwitch it (stance it i) (stance it (suc i))) (registers : Regs)
-        (first : ℕ → ℕ) (bytes : Bytes) (core : Core)
-        (matched : AreMatched it (Inst.Call callee ∷ lines))
-        (tracks : Tracks it registers first bytes core)
-        (has_base : HasBase it (suc i) (core.gpr base_register)) (readable writable : ℕ → Bool)
-        (grants : GrantsSpills (frame it) readable writable)
-        (ready : IsReadyFor
-          (frame it)
-          named
-          (map (word_in registers registers.outs) (it.places callee.id).params)
-          named.action readable bytes) where
-      abbrev sent_words : List ℕ
-      sent_words = map (word_in registers registers.outs) (it.places callee.id).params
+abbrev loaded_width : List Machine → Width
+loaded_width [ Machine.Sync _ w _ _ ] = w
+loaded_width _ = Width.W8
 
-      abbrev Goal : (count : ℕ) → Cpu Registers → Type 0
-      Goal count before =
-          HasStopped (frame it) named sent_words bytes before
-          ⊎ (AtCall (frame it) named sent_words bytes before
-              × (is_jump named.action ≡ true → 0 < count)
-              × ((results : List ℕ) (after : Cpu Registers)
-                  → AreWords results
-                  → AfterCall (frame it) named sent_words before results after
-                  → RunsInFrame (frame it) (low it)
-                      (λ more.
-                        HoldsNext (frame it) (low it) (Holds it) rank
-                          (λ junk.
-                            state (lines, end)
-                              (receive_all (after_call (it.places callee.id) registers junk)
-                                (it.places callee.id).results results)
-                              first)
-                          after.bytes (count + more))
-                      after))
+mod _ (it : Setup) (callee : Callee) (places : Places) (w : Width) (found : Loads w places) (i : ℕ)
+    (from : Mem) (item : Item_at it.items i (Item.Inst (load_from w from))) (word : ℕ) (core : Core)
+    (fits : IsWellFormed core) (names : address core.gpr from ≡ word) where
+  abbrev LoadsAs : Action → Type 0
+  LoadsAs action =
+      Acts it callee action [ word ] [ gpr rax ] (address_at it i) (address_at it (suc i)) core
 
-      -- The stack is checked, and the call's own lines begin here.
-      calls_from : (line count : ℕ) (flags : Flags) (cpu : Cpu Registers)
-          → limit_of it.x86.setting ≤ body_rsp it
-          → AreAt it line (own_lines ++ moving)
-          → position it.rewritten (suc i) ≡ line + length own_lines + length moving
-          → ShownAt it (it.address line) (set_flags core flags) cpu
-          → Runs (scene it) readable writable Goal count cpu
-      calls_from line count flags cpu above_limit all is_end shown =
-          let sent = are_sent _ _ _ jumps matched.0.0 in
-          let (own, after_own) = are_split it line own_lines moving all in
-          let flagged = tracks_flagged it flags tracks in
-          recount count
-            (λ _ _ before _ below ((moved, at_call), called). inr (at_call, λ _. omega,
-              λ results after _ is_after may_read may_write _. Runs.assumes λ sane _.
-                let back = has_returned it _ _ results before after _ jumps is_after in
-                let still =
-                  tracks_after_call it callee registers first bytes core _ results before after sent
-                    back sane.has_bytes _ sends tracks
-                    (record {
-                      has_rsp = called.has_rsp;
-                      returns_to = called.returns_to;
-                      saved = called.saved;
-                      keeps_bytes = called.keeps_bytes;
-                    }) in
-                runs_then
-                  (switches it may_read may_write tracks.room (core_of after) still.agrees.fits _ 0
-                    after (suc i) Level.below (λ never. absurd (false≢true never))
-                    (λ _. above_limit)
-                    (subst⁻¹ (HasBase it (suc i))
-                      (same_at_key (core_of after).gpr core.gpr callee_saved base_register
-                        (back.is_back.keeps_registers ∙ called.saved) refl)
-                      has_base)
-                    (shown_below it (core_of after) still.has_rsp (
-                      subst (λ address. ShownAt it address (core_of after) after)
-                        (back.is_back.is_at ∙ called.returns_to) (shows_own_core it after)))
-                    _ _ refl may_switch (rw is_framed refl) after_own (ap it.address is_end))
-                  λ _ later _ (_, stands). Runs.arrives (junk_of (layout it) (core_of after),
-                    measure it (suc i) rest, inl omega,
-                    holds_at_results it callee registers first bytes core _ results before after
-                      sent back sane.has_bytes lines end later (matched.0.1 ∙ ap not jumps)
-                      (is_inside it rest matched.1 still stands))))
-            (calls it callee (record registers { flags = flags }) first bytes (set_flags core flags)
-              cpu readable writable jumps (matched.0, tt) grants sends flagged above_limit line own
-              shown ready)
+  same_row : (access : Access) (size : ℕ)
+      → IsStep access size places
+      → access_row w loads ≡ access_row (width_for size) access
+  same_row _ _ (_, other, is_other, has_row) =
+      sym found.3 ∙ ap row (some-injective found.0 other (sym found.1 ∙ is_other)) ∙ has_row
 
-      checks_first : (cpu : Cpu Registers)
-          → is_trap named.action ≡ false
-          → ((it.rewritten.known i).is_checked ≡ true) ⊎ (may_overflow named.action ≡ true)
-          → IsKnown it i Level.below
-          → ShownAt it (address_at it i) core cpu
-          → (is_checked : Bool) → (it.rewritten.known i).is_checked ≡ is_checked
-          → Runs (scene it) readable writable Goal 0 cpu
-      checks_first cpu returns _ known shown true checked =
-          calls_from _ 0 core.flags cpu (known.is_above_limit checked)
-            (rw (returns, jumps, checked) at are_at)
-            (omega only (rw (returns, jumps, checked) at ends, length-append own_lines moving))
-            shown
-      checks_first _ _ (inl checked) _ _ false unchecked = absurd (cc only (checked, unchecked))
-      checks_first cpu returns (inr may_stop) _ shown false unchecked =
-          let (compares_here, (branches, more)) = rw (returns, jumps, unchecked) at are_at in
-          runs_then (tests it tracks readable writable _ cpu (compares_here, (branches, tt)) shown)
-            λ count later _. elim [
-              | inl overflows ↦ Runs.arrives (inl (record {
-                are_words = are_words it tracks _ sends.params;
-                is_at = inl (may_stop, overflows);
-              }))
-              | inr (above_limit, flags, there) ↦
-                  calls_from _ count flags later above_limit more
-                    (omega only
-                      (rw (returns, jumps, unchecked) at ends, length-append own_lines moving))
-                    there
-            ]
+  no_other : (access : Access) (size : ℕ)
+      → length (access_row (width_for size) access) ≡ 2
+      → ¬ IsStep access size places
+  no_other access size other matches =
+      let never : 1 ≡ 2 = ap length (same_row access size matches) ∙ other in omega only never
 
-    by_kind :
-        CanCall it.names it.items it.size it.rewritten.is_late it.rewritten.shift it.rewritten.base
-          it.rewritten.known i callee.id
-        → ¬ IsSetting it i
-        → ((height : ℕ) → ¬ IsKnown it i (Level.between height))
-        → (traps : Bool) → is_trap named.action ≡ traps
-        → Does it i (Inst.Call callee ∷ lines) end rank
-    unfolding step
-    by_kind _ _ at_end true is_it = trap_does at_end is_it
-    by_kind (_, needs) other _ false returns =
-        let (is_framed, may_call, may_switch, based) = needs (rw (jumps, returns) refl) in
-        record {
-          out =
-              λ registers first bytes core cpu _ matched tracks stands _ readable writable grants
-                  ready.
-                let (known, shown) = stands_below it is_framed tracks.has_rsp stands in
-                checks_first is_framed may_switch registers first bytes core matched tracks
-                  (base_stays it based other (λ _ _. refl) stands.has_base) readable writable grants
-                  ready cpu returns may_call known shown _ refl;
-        }
+  loads_as : (action : Action) → Matches action callee places → LoadsAs action
+  loads_as (atomic atomic_load size) matches =
+      let same : w ≡ width_for size = ap loaded_width (same_row loads size matches) in
+      subst (λ bytes. LoadsAs (atomic atomic_load bytes)) (ap span same ∙ matches.0)
+        (acts_at_once it callee w [ word ] i (suc i) core fits from (item, refl) names)
+  loads_as (atomic swap size) matches = absurd (no_other swaps size refl matches)
+  loads_as (atomic fetch_add size) matches = absurd (no_other adds size refl matches)
+  loads_as (atomic compare_swap size) matches = absurd (no_other compares size refl matches)
+  loads_as (atomic release_store _) matches = absurd (none-ne-some _ (sym matches.1 ∙ found.1))
+  loads_as thread_offset matches = absurd (none-ne-some _ (sym matches.0 ∙ found.1))
+  loads_as barrier matches = absurd (none-ne-some _ (sym matches.0 ∙ found.1))
+  loads_as _ matches = absurd (none-ne-some _ (sym matches.is_no_step ∙ found.1))
 
-mod _ (it : Setup) {i rank : ℕ} {callee : FnId}
-    (jumps : is_jump (it.names.callee callee.id).action ≡ true) where
-  pub call_does : {lines : List LowInst} {end : LowEnd} (via : Bool)
-      → Item_at it.items i (call_item via callee)
-      → Sends (layout it) (it.places callee.id)
-      → CodeAt it (suc i) lines end
-      → Does it i (Inst.Call callee ∷ lines) end rank
-  call_does {lines} {end} true item sends rest =
-      by_kind it i rank callee jumps lines end sends rest (item_is_at it i _ item)
-        (next_position it i _ item (inl refl)) (it.rewritten.fits i _ item)
-        (sets_nothing it i _ item refl) (λ height. is_not_between it i height _ item refl) _ refl
-  call_does {lines} {end} false item sends rest =
-      by_kind it i rank callee jumps lines end sends rest (item_is_at it i _ item)
-        (next_position it i _ item (inl refl)) (it.rewritten.fits i _ item)
-        (sets_nothing it i _ item refl) (λ height. is_not_between it i height _ item refl) _ refl
+load_places : (w : Width) (places : Places)
+    → Loads w places
+    → (places.params ≡ [ gpr rax ]) × (places.results ≡ [ gpr rax ])
+load_places _ _ (step, _, suits, same) =
+    (suits.1 ∙ ap takes ((is_shaped step).0 ∙ ap (operands_in (operands step)) same),
+      suits.2
+        ∙ ap (λ gives. cond gives [ gpr rax ] [])
+            ((is_shaped step).1 ∙ ap (answers_in (answers step)) same))
 
-  pub tail_does :
-      Item_at it.items i (Item.Tail callee)
-      → Passes (layout it) (it.places callee.id)
-      → DoesLast it i callee rank
-  unfolding step
-  tail_does item passes = record {
-    out = λ registers first bytes core cpu _ matched unmade shown _ readable writable grants ready.
-        let sent = are_sent _ _ _ jumps matched.0.0 in
-        runs_then
-          (jumps_last it callee registers first bytes core cpu readable writable jumps matched
-            grants i item shown passes unmade ready)
-          λ _ before _ ((moved, at_call), jumped). Runs.arrives (
-            inr (at_call, λ _. moved,
-              λ results after _ is_after _ _ _. Runs.assumes λ sane _.
-                let back = has_returned it _ _ results before after _ jumps is_after in
-                Runs.arrives (junk_of (layout it) (core_of after), 0, inl omega,
-                  holds_at_results it callee registers first bytes core _ results before after sent
-                    back sane.has_bytes [] ret after passes.jumps
-                    (inr (inl (record {
-                      has_no_lines = refl;
-                      ends = refl;
-                      shows = λ _ _. refl;
-                      returns =
-                          returns_after_jump it callee registers first bytes core _ results before
-                            after sent back sane.has_bytes passes unmade jumped;
-                    }))))));
+same_address : (own other : ℕ → ℕ)
+    → ((number : ℕ) → number < 32 → ¬ (number ≡ rsp) → own number ≡ other number)
+    → (place : Mem) → IsAfar place
+    → address own place ≡ address other place
+same_address _ _ same (Mem.Base base _) (real, apart) = rw (same base.n real apart) refl
+same_address _ _ same (Mem.Indexed base index _ _) (first, second) =
+    rw (same base.n first.0 first.1, same index.n second.0 second.1) refl
+same_address _ _ same (Mem.Scaled index _ _) (real, apart) = rw (same index.n real apart) refl
+
+pub aimed_performs :
+    (it : Setup) (rank : ℕ) (held : Held) (state : State) (bytes : Bytes) (cpu : Cpu Registers)
+    → IsAimed it rank state bytes cpu
+    → Performs
+        (frame it)
+        (low_of it)
+        (Holds it)
+        rank held bytes cpu
+        ((low_of it).act state (seen it held bytes))
+aimed_performs it _ held _ _ cpu aimed =
+    let places = it.places aimed.callee.id in
+    let callee = it.names.callee aimed.callee.id in
+    let (params, results) = load_places aimed.width places aimed.loads in
+    let word = address aimed.before.gpr aimed.place in
+    rw (aimed.has_lines, aimed.aims)
+      (acts_over it word cpu held aimed.rest aimed.is_ranked
+        (it.rewritten.fits _ _ aimed.has_item, sets_nothing it _ _ aimed.has_item refl)
+        aimed.matched aimed.tracks aimed.stands results
+        λ now sees.
+          rw (params, results, update_same aimed.before.gpr rax word)
+            (loads_as it callee places aimed.width aimed.loads aimed.item aimed.place aimed.has_item
+              word now sees.fits
+              (same_address now.gpr aimed.before.gpr sees.gprs aimed.place aimed.is_afar)
+              callee.action aimed.matched.0.0))
+
+mod _ (it : Setup) {i rank : ℕ} {callee : FnId} {lines : List LowInst} {end : LowEnd}
+    (w : Width) where
+  waits :
+      {from : Mem} {first : ℕ → ℕ} {bytes : Bytes} {core : Core} {cpu : Cpu Registers}
+      (before : Regs) (word : ℕ)
+      → IsAfar from
+      → Loads w (it.places callee.id)
+      → Item_at it.items i (Item.Inst (load_from w from))
+      → (rest : CodeAt it (suc i) lines end) → AreMatched it (Inst.Call callee ∷ lines)
+      → Tracks it before first bytes core
+      → Stands it i core cpu
+      → word ≡ address before.gpr from
+      → Holds it
+          (suc (measure it (suc i) rest))
+          (low_state
+            (Inst.Call callee ∷ lines, end)
+            (put before (Loc.Gpr (register rax)) word)
+            first)
+          bytes cpu
+  waits {from} {core = core} before _ is_real found item rest matched tracks stands aims = inr (
+      inr (record {
+        item = i;
+        callee = callee;
+        lines = lines;
+        has_lines = refl;
+        rest = rest;
+        is_ranked = omega;
+        matched = matched;
+        width = w;
+        loads = found;
+        place = from;
+        is_afar = is_real;
+        has_item = item;
+        before = before;
+        aims = ap (put before (Loc.Gpr (register rax))) aims;
+        core = core;
+        tracks = tracks;
+        stands = stands;
+      }))
+
+  pub aim_does : {line : LowInst} {place : Mem}
+      → Aims line place
+      → Loads w (it.places callee.id)
+      → Item_at it.items i (Item.Inst (load_from w place))
+      → (rest : CodeAt it (suc i) lines end) → suc (measure it (suc i) rest) < rank
+      → Does it i (line ∷ Inst.Call callee ∷ lines) end rank
+  unfolding low_step perform meaning
+  aim_does (Aims.adds is_real) found item rest falls = record {
+    out = λ registers _ _ _ _ _ matched tracks stands _ _ _ _ _. Runs.arrives (λ _. 0, _, inr falls,
+        waits registers _ is_real found item rest matched.1 tracks stands refl);
+  }
+  aim_does (Aims.copies {b} is_real) found item rest falls = record {
+    out = λ registers _ _ _ _ _ matched tracks stands _ _ _ _ _. Runs.arrives (λ _. 0, _, inr falls,
+        waits registers _ is_real found item rest matched.1 tracks stands
+          (omega only (tracks.agrees.gprs b.n is_real.0, tracks.agrees.fits.0 b.n)));
   }

@@ -1,29 +1,73 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A module that leaves itself out takes its outer attributes with it.
+//! Each place that a `cfg` can be in.
 
-macro_rules! value { () => { 1 }; }
+#[cfg(windows)]
+mod absent;
+mod shapes;
 
-#[path = "missing"]
-#[macro_use]
-mod gone {
-    #![cfg(windows)]
+use gauges::{Reading, Unit};
+use shapes::{Pair, Shape};
 
-    pub mod inner;
+macro_rules! either {
+    ($condition:meta, $first:item $second:item) => {
+        #[cfg($condition)]
+        $first
+        #[cfg(not($condition))]
+        $second
+    };
 }
 
-mod kept {
-    pub mod inner;
-
-    macro_rules! value { () => { 2 }; }
+either! {
+    all(unix, target_endian = "big"),
+    fn order() -> &'static str { missing!() }
+    fn order() -> &'static str { "little" }
 }
 
-macro_rules! open { ($module:item) => { #[macro_use] $module fn after() {} }; }
+macro_rules! record {
+    ($($(#[$attribute:meta])* $visibility:vis $name:ident: $type:ty),*) => {
+        #[derive(Debug, Default)]
+        struct Record { $($(#[$attribute])* $visibility $name: $type),* }
+    };
+}
 
-open!(mod also_gone { #![cfg(windows)] });
+record!(#[doc = "It stays."] first: u8, #[cfg(test)] pub second: u16, third: bool);
+
+#[cfg(false)]
+missing! { anything }
+
+fn width(#[cfg(windows)] unused: bool, extra: u8) -> u8 {
+    #[cfg(target_pointer_width = "64")]
+    {
+        64 + extra
+    }
+    #[cfg(target_pointer_width = "32")]
+    {
+        32 + extra
+    }
+}
 
 fn main() {
-    after();
-    assert!(value!() == kept::inner::ONE);
+    #[cfg(feature = "quiet")]
+    return;
+
+    let bits = width(#[cfg(windows)] true, 1);
+    let list = [1, #[cfg(windows)] 2, #[cfg(unix)] 3];
+    assert_eq!(vec![#[cfg(unix)] 1, #[cfg(windows)] 2, 3], list);
+    assert!(match bits { #[cfg(windows)] _ => false, _ => true });
+    let name = match Unit::Bar {
+        #[cfg(not(debug_assertions))]
+        Unit::Bar => "b",
+        #[allow(unreachable_patterns)]
+        Unit::Bar => "bar",
+        _ => "#[cfg(any())] other",
+    };
+
+    #[cfg(feature = "loud")]
+    println!("{bits} {list:?} {name} {} {:?}", order(), Record::default());
+    println!("{:?} {} {}", Shape::Square, Shape::Square as u8, Shape::Dot == Shape::Dot);
+    println!("{:?} {}", Pair(5), shapes::sides::COUNT);
+    println!("{} {}", cfg!(feature = "loud"), gauges::IS_LOUD);
+    println!("{}", gauges::level_in(Box::new(Reading::default())));
 }

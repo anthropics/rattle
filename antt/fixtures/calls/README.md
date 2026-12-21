@@ -1,24 +1,159 @@
-# Texts at the recursive call
+# text	what a right antt says	what antt said, by a run
+# Each text is run alone, as the test runs it. No text of this table draws a fault, a panic or an internal error.
+# THE SECOND FIELD IS WHAT PINS: "a right antt" is one that goes by the rules of docs/elaborator/matches. So where a row of its
+# stated limits refuses a right text, that refusal is the right answer. The two fields differ in nine rows: the
+# texts `TheThirdAttempt…`, which are admitted, and three sketches in which a left-out `{e}` waits for the hole that its type names.
+# Right texts that a row refuses, by the row (the refusal's code in brackets):
+#   21.2.8 [match-parameter-depends-on-what-the-recursion-generalizes]: TheScrutineeIsTakenByACallInsideAKeptArgument, ABinderInTheTextOfALetIsNotALaterEntryOfTheContext
+#   21.2.12 [match-face-not-met]: ASectionBeneathAPathConstructorLeavesAnArgumentThatTheCubeRebinds
+#   21.2.22 [match-index-of-the-recursion-is-neither-fixed-nor-a-variable]: ABlankForAnArgumentThatHoldsAnIndexVariable, ACallMovesAnIndexVariableThatTheIndexDoesNotDetermine, ABlankAtAKeptPlaceIsDecidedByLaterTextAtIndexEquations, ABlankAtAKeptPlaceIsDecidedByLaterTextAtIndexEquationsAndNothingMoves, ABlankAtAKeptPlaceOfAnEnumerationAtIndexEquations, TwoBlanksOneAtAKeptPlaceAtIndexEquations, AFieldBesideAnIndexVariableHasNoDefaultAtIndexEquations, ABlankAtAKeptPlaceBeneathAPathConstructorIsDecidedByLaterText, ABlankAtAKeptPlaceBeneathAPathConstructorAndTheCallMovesAField, AnArgumentReadAtTheHypothesissTypeNamesTheBlankThatItsOwnTypeIsStuckOn, AKeptArgumentReadAtTheHypothesissTypeNamesTheBlankThatItsOwnTypeIsStuckOn, WhatAConstructorStatesOfItsOwnTypeIsDecidedByTheCallAndLaterTextSaysOtherwise, WhatAConstructorStatesOfItsOwnTypeIsDecidedByTheCallAndATypedLetSaysOtherwise, ASketchWhoseFirstOrderIsRefusedForWhatTheCallFilledInStandsInTheSecond
+# Some sketches are refused in both fields, `reject ExpectedRecord` or `reject goal`, and that is the right answer: a recursive call is read as any
+# application is (matches §13.6; §11.8: "Nothing is chosen by a comparison"). `reject goal`: the goal is listed, and a blank
+# or an implicit beside the hole is told as not determined.
+# (Some names speak of "attempts", which the compiler of docs/elaborator/matches does not have.)
+AMemberWhoseTypeHangsOnAKeptPlaceThatWaits	accept	accept
+AKeptTupleWhoseTypeALaterArgumentDecides	accept	accept
+TheScrutineeInAKeptTupleWhoseTypeALaterArgumentDecides	reject ScrutineeInCase	reject ScrutineeInCase
+ABlankDecidedByATupleWhoseTypeALaterArgumentDecides	accept	accept
+AKeptColumnSolvedToAColumnThatTheCallVaries	accept	accept
+ATrailingArgumentWhileAKeptPlaceWaits	accept	accept
+ADefinitionFixedPlaceAfterABlankThatALaterArgumentDecides	accept	accept
+ADefinitionFixedPlaceAfterABlankThatALaterArgumentDecidesSplitTheOtherWay	accept	accept
+APathConstructorWhereThePatternHasAPoint	accept	accept
+# a fault in how a call is matched
+ACallAtAFunctionValuedFieldOfAnImplicitArgumentThatAMatchBelowMadeOneWithAnotherVariable	accept	accept
+APathConstructorWhereThePatternHasAPointSplitTheOtherWay	accept	accept
+AWholeArgumentStuckOnABlankThatLaterTextDecides	accept	accept
+ABlankThatNoValueServes	reject unsolved	reject unsolved
+ATupleAfterAnUnwrittenKeptProofAndAnArgumentThatWaits	accept	accept
+AHoleAtAKeptPlaceBeforeAnUnwrittenKeptProofAndATuple	reject ExpectedRecord	reject ExpectedRecord
+AHoleAtAKeptPlaceBeforeAnUnwrittenKeptProofAndATupleFilled	accept	accept
+AHoleBehindAnArgumentThatWaitsBeforeAnUnwrittenKeptProofAndATuple	reject ExpectedRecord	reject ExpectedRecord
+AHoleBehindAnArgumentThatWaitsBeforeAnUnwrittenKeptProofAndATupleFilled	accept	accept
+AHoleBehindAnArgumentThatWaitsBeforeAKeptProofAndAKeptTuple	accept-with-holes	accept-with-holes
+AHoleBehindAKeptPlaceAndTheCallsTypeProjected	accept-with-holes	accept-with-holes
+AHoleInATupleAfterAKeptPlaceThatWaits	reject ExpectedRecord	reject ExpectedRecord
+ACallWithAnotherConstructorAtAKeptArgumentWhereNothingIsCarried	accept	accept
+AKeptTupleAfterAKeptProofIsProjectedWhereNothingIsCarried	accept	accept
+AKeptConstructorFitsWhateverTheCallHasWhereNothingIsCarried	accept	accept
+ARecursiveCallsTypeIsSeenThroughWhereNothingIsCarried	accept	accept
+ACallsTypeThatMentionsAMemberReadOffWhereNothingIsCarried	accept	accept
+AnArgumentThatAKeptTermLeavesFreeIsVariedWhereNothingIsCarried	accept	accept
+# a whole argument stuck before another
+AWholeArgumentStuckBeforeAnArgumentOfAnotherDataType	accept	accept
+AWholeArgumentStuckBeforeAnArgumentThatIsAFunction	accept	accept
+AWholeArgumentStuckBeforeAnArgumentThatHoldsATuple	accept	accept
+AKeptPlaceThatADefinitionFixesIsStuckBehindALateBlank	accept	accept
+AFieldsTypeComputesThroughAPlaceThatIsStuckBehindALateBlank	accept	accept
+ATupleWithAnOpenPartIsStuckBehindALateBlank	accept	accept
+AnEarlierPatternNamesAComponentOfALaterTupleThatTheCallMoves	accept	accept
+ASmallInversionPutsAWholeArgumentInThePatternAndTheCallMovesIt	accept	accept
+# sketches with a hole or a late blank
+AConstructorOfTwoTypesAfterALateBlank	accept	accept
+AHoleAtAKeptPlaceWhoseProofALemmaMoves	accept-with-holes	reject goal
+ALetBoundBlankStandsAsAFieldOfTheCallsConstructor	accept-with-holes	accept-with-holes
+ABlankInsideAWrittenConstructorAfterAHoleAtAKeptPlace	reject goal	reject goal
+ABlankInsideAWrittenConstructorAfterAHoleAtAKeptIndex	reject goal	reject goal
+AWrongCallInASketch	accept-with-holes	accept-with-holes
+# a blank or a tuple at a field that the call varies
+ABlankAtAFieldThatTheCallVariesIsDecidedByALaterArgument	accept	accept
+ABlankBehindAFunctionAtAFieldThatTheCallVaries	accept	accept
+ABlankForAWholeFieldThatTheCallVaries	accept	accept
+ABlankAtAFieldThatTheCallVariesAndALaterTypeNames	accept	accept
+AFieldWhoseOwnCheckWaitsForTextAfterTheCall	accept	accept
+AFieldWhoseOwnCheckWaitsForALaterArgument	accept	accept
+ATupleInAFieldWaitsForALaterArgument	accept	accept
+ATupleInAComponentWaitsForALaterArgument	accept	accept
+ATupleInAFieldWaitsForALaterArgumentUnderAFunction	accept	accept
+ATupleThatVariesAFieldWaitsForALaterArgument	accept	accept
+AHoleInATupleThatWaitsForALaterArgument	accept-with-holes	accept-with-holes
+# a definition names a component; a blank holds an index variable
+ADefinitionNamesAComponentOfItsOwnPosition	accept	accept
+ADefinitionNamesAFieldOfItsOwnPositionInACallOfAnotherAttempt	accept	accept
+ABlankForAnArgumentThatHoldsAnIndexVariable	reject NotStructural	reject NotStructural
+ABlankForAnArgumentThatHoldsTwoIndexVariables	reject NotStructural	reject NotStructural
+ACallMovesAnIndexVariableThatTheIndexDoesNotDetermine	reject NotStructural	reject NotStructural
+# blanks at kept places under index equations
+ABlankAtAKeptPlaceIsDecidedByLaterTextAtIndexEquations	reject NotStructural	reject NotStructural
+ABlankAtAKeptPlaceIsDecidedByLaterTextAtIndexEquationsAndNothingMoves	reject NotStructural	reject NotStructural
+ABlankAtAKeptPlaceOfAnEnumerationAtIndexEquations	reject NotStructural	reject NotStructural
+TwoBlanksOneAtAKeptPlaceAtIndexEquations	reject NotStructural	reject NotStructural
+AFieldBesideAnIndexVariableHasNoDefaultAtIndexEquations	reject NotStructural	reject NotStructural
+ADefinitionNamesTheMatchedVariableAtAFunctionValuedField	accept	accept
+AnArgumentThatShowsNoFormAtAPatternUnderIndexEquations	reject NotStructural	reject NotStructural
+AHoleInACallThatLeavesAnImplicitOutAndOnlyTheSecondAttemptServes	accept-with-holes	reject goal
+# five twins of accept fixtures, one for each shape
+AHoleForTheIndexOfACallWhoseArgumentHoldsABlankAndALateTuple	accept-with-holes	accept-with-holes
+AHoleForTheIndexOfACallWhoseArgumentIsALet	accept-with-holes	accept-with-holes
+AHoleForATupleArgumentOfACallWhereNothingIsCarried	accept-with-holes	accept-with-holes
+AHoleForAnIndexThatTheTypeOfAProofLeftOutNames	accept-with-holes	accept-with-holes
+AHoleAfterAnArgumentThatTheLeftOutProofsTypeNamesWhereNothingIsCarried	accept-with-holes	reject goal
+# two sketches, and a generated text
+AFieldInTextThatWaitsForAHoleAtAKeptPlace	accept-with-holes	accept-with-holes
+AFieldInTextThatWaitsForAHoleBehindAFunction	accept-with-holes	accept-with-holes
+AWrongCallInASketchAtAKnownIndex	accept-with-holes	accept-with-holes
+# a twin that varies a field
+ABlankMadeOutsideTheCallAtAFieldThatTheCallVariesIsDecidedAfterTheCall	accept	accept
+# five right texts wrapped in an unrelated elim; a blank made outside the call beneath a path constructor
+ATupleInAFieldWaitsForALaterArgumentUnderAnUnrelatedElim	accept	accept
+ATupleInAFieldWaitsForALaterArgumentUnderAFunctionUnderAnUnrelatedElim	accept	accept
+AHoleInATupleThatWaitsForALaterArgumentUnderAnUnrelatedElim	accept-with-holes	accept-with-holes
+ATupleThatVariesAFieldWaitsForALaterArgumentUnderAnUnrelatedElim	accept	accept
+ATupleInAComponentWaitsForALaterArgumentUnderAnUnrelatedElim	accept	accept
+ABlankAtAKeptPlaceBeneathAPathConstructorIsDecidedByLaterText	reject NotStructural	reject NotStructural
+ABlankAtAKeptPlaceBeneathAPathConstructorAndTheCallMovesAField	reject NotStructural	reject NotStructural
+# the variable of an enclosing elim reaches the call's term unwritten, or is written where no term takes it
+TheScrutineeReachesAComponentThroughABlankThatAKeptArgumentDecides	reject NotStructural	reject NotStructural
+TheScrutineeReachesAMemberThroughABlankThatAKeptArgumentDecides	reject ScrutineeInCase	reject ScrutineeInCase
+TheScrutineeAtAnIndexVariableThatTheCallMoves	reject NotStructural	reject NotStructural
+TheScrutineeInAKeptArgumentThatComputesToTheMemberThatItsPatternNames	accept	accept
+TheScrutineeIsTakenByACallInsideAKeptArgument	reject NotStructural	reject NotStructural
+# a blank made outside the call that the call decides
+AnArgumentReadAtTheHypothesissTypeNamesTheBlankThatItsOwnTypeIsStuckOn	reject NotStructural	reject NotStructural
+AKeptArgumentReadAtTheHypothesissTypeNamesTheBlankThatItsOwnTypeIsStuckOn	reject NotStructural	reject NotStructural
+WhatAConstructorStatesOfItsOwnTypeIsDecidedByTheCallAndLaterTextSaysOtherwise	reject NotStructural	reject NotStructural
+WhatAConstructorStatesOfItsOwnTypeIsDecidedByTheCallAndATypedLetSaysOtherwise	reject NotStructural	reject NotStructural
+# more roads by which the variable of an enclosing elim reaches the call's term
+TheScrutineeAtTheSecondPlaceWhereAKeptPatternNamesAMember	reject ScrutineeInCase	reject ScrutineeInCase
+TheScrutineeReachesAMemberThroughTheTypeOfAKeptArgument	reject ScrutineeInCase	reject ScrutineeInCase
+TheScrutineeReachesAMemberThroughABlankOfALetInTheCase	reject ScrutineeInCase	reject ScrutineeInCase
+TheScrutineeInAFieldOfTextThatWaits	reject ScrutineeInCase	reject ScrutineeInCase
+TheScrutineeReachesAMemberAfterTheCallThroughAComparisonThatWaits	reject ScrutineeInCase	reject ScrutineeInCase
+TheScrutineeCannotBeTakenOutOfTheScopeOfABlankThatLaterTextDecides	accept	accept
+# a sketch
+ASketchWhoseFirstOrderIsRefusedForWhatTheCallFilledInStandsInTheSecond	reject NotStructural	reject NotStructural
+# a λ's own variable, and sections. Three are right texts of one family: the call names the variable of an enclosing `elim`,
+# and what the hypothesis takes is still open, or still waits, at the call's end
+ABinderInTheTextOfALetIsNotALaterEntryOfTheContext	reject NotStructural	reject NotStructural
+ABlankUnderABinderInALetsTextDropsTheScrutineeWhenItComputes	accept	accept
+ABlankIsLaterDecidedToAnAliasOfTheScrutinee	accept	accept
+TextThatStillWaitsAtTheCallsEndBesideTheScrutinee	accept	accept
+TheScrutineeInTextThatStillWaitsAtTheCallsEnd	accept	accept
+AComparisonThatWaitsIsWokenWhereTheScrutineeLeavesABlanksScope	accept	accept
+ASectionBeneathAPathConstructorLeavesAnArgumentThatTheCubeRebinds	reject BoundaryMismatch	reject BoundaryMismatch
+ASectionPastASolvedVariableThatNoOtherOrderServes	accept	accept
+ASectionThatWouldSwapTwoArgumentsBeneathAPathConstructor	reject BoundaryMismatch	reject BoundaryMismatch
+# right texts in which the call's left-out or blank argument differs from the hypothesis's
+TheThirdAttemptServesACallWhoseLeftOutImplicitDiffersInTheSecond	accept	reject NotStructural
+TheThirdAttemptServesACallWhoseLeftOutImplicitDiffersInTheSecondWhereNothingIsCarried	accept	reject NotStructural
+TheThirdAttemptServesACallWhoseWrittenBlankDiffersInTheSecond	accept	reject NotStructural
+TheThirdAttemptServesAWhereBoundFunctionsCallWhoseLeftOutImplicitDiffersInTheSecond	accept	reject NotStructural
+TheThirdAttemptIsMadeAfterARefusalOfTextThatTheHypothesisTakes	accept	reject NotStructural
+TheThirdAttemptIsMadeAfterARefusalOfTextThatTheHypothesisTakesBesideAWrittenBlank	accept	reject NotStructural
 
-A corpus of attacks on the spot where a recursive call is served: 123 texts, and two nets of 68 and 41 small ones. The compiler of matches reads the calls from a clause's text, places a recursion's node by them, and serves each call from the node's hypothesis (`docs/elaborator/matches/`, section 11; 11.8 for the serving). A call's blanks, its holes, and terms whose types wait for them all meet there.
-
-The texts were laid down against the compiler before that one, which turned a call into an induction hypothesis of a split and compared the call's arguments with what the hypothesis kept. A known fault lived there: where the call was not that hypothesis, AnTT computed with a term at a type that the term lacks. Their names and head comments speak that compiler's language ("kept", "carried", "attempt", "pass").
-
-**What they hold now:** no text draws a fault, a panic or an internal error, and each gets the verdict that the rules give it. Many are right texts that a row of our table of what is refused that was admitted before refuses, often before the call is reached.
-
-**They are no fixtures of the accept and reject gates.** No project file governs this folder.
-
-- `TABLE.tsv` has a row for each text: its name, what a right antt says of it, and what antt said by a run (the heads say of which day).
-  - The verdicts: `accept`; `accept-with-holes` (under `--allow-holes`); `reject KIND`, the first refusal's kind; `fault`, exit status 3; `accept panic`, admitted with a panic printed on the way.
-  - "A right antt" is one that goes by `docs/elaborator/matches`. The second field is what pins. Where the two fields differ, AnTT is at fault.
-- `TWINS-REFUSED.tsv` lists the twins of the accept fixtures that AnTT refuses (see below).
-- `nets/` holds many small texts to a file. A line `@@@@ NAME<tab>VERDICT` begins a text, and AnTT is held to that verdict. Each file's head says where its texts come from.
-- `crates/antt/tests/calls_table.rs` holds AnTT to the tables: of each text it says the one verdict or the other. So nothing gets worse unseen, and a cure needs no edit here.
-
-**When a text's fault is cured,** set its third field to the second. When a row of 21.2 is taken back, the texts that its line in a table's head names go back to `accept`.
-
-## Twins
-
-`tools/call-twins/twins.py` makes twins of right texts: with an `unfold … in` at the head of each clause that has a recursive call (mode U), with an argument stuck behind a blank that later text decides, with an argument a late blank, with an argument a hole. Its head says how. `tools/call-twins/README.md` says how one program is held against another over them. They were made for the compiler before this one, in which a blank of a call had its value from a first reading of the clause, and mode U kept that reading from being carried; now a body is read once (9.7), and a twin of mode U is one more spelling of its source.
-
-The last test of `calls_table.rs` runs mode U over every accept fixture on each gate. The other modes are many (some 9,600 twins for the accept fixtures) and not all of them are right texts, so they are run by hand, one program against another, and held together twin by twin: as before, or better.
+ARefusalOfACallsArgumentIsCaughtByAnEnclosingCheckThatWaits	accept	accept
+# right texts with a blank made outside a check that waits
+ABlankMadeOutsideACheckThatWaitsIsDecidedInsideItByARecursiveCall	accept	accept
+ABlankMadeOutsideACheckThatWaitsIsDecidedInsideItByARecursiveCallsNamedArgument	accept	accept
+# a right text: under an `elim`, a call with a field that stands in two or more patterns
+TheScrutineeAtTheFirstPlaceOfAFieldAndAnAliasAtTheOthers	accept	accept
+# texts that need the call to have its type over its own arguments
+ARecursiveCallsTypeIsSeenThroughWhereAMemberWaits	accept	accept
+ARecursiveCallIsAppliedWhereAMemberWaits	accept	accept
+# the same, with the hypothesis's result type stuck beneath its head
+ARecursiveCallsTypeIsStuckBeneathAFunctionTypeWhereAMemberWaits	accept	accept
+ARecursiveCallsTypeIsStuckInAComponentWhereAMemberWaits	accept	accept
+ASectionsTypeIsStuckBeneathItsArgumentWhereAMemberWaits	accept	accept
+# two calls of one hypothesis, and a type that computes
+TwoCallsOfOneHypothesisAreTakenApartWhereAMemberWaits	accept	accept
+TheHypothesissTypeComputesWhereTheCallsOwnIsStuckAtAKeptPlace	accept-with-holes	accept-with-holes

@@ -2,137 +2,61 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Send {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Term {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Walks
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
 use Rattle.antt.crate.needs {𝓁} as goal
+from Rattle.antt.specs.Internal.Size use size
 from Rattle.base.contracts {𝓁} use item-ItemPath-read-Hidden, name-Name-read-Hidden
-from Rattle.core.contracts {𝓁} use
-    iter-counting-Enumerate-read-Hidden, iter-counting-Skip-read-Hidden
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.std.contracts {𝓁} use
-    collections-btree_map-BTreeMap-kept_invariants-Hidden,
-    collections-btree_map-BTreeMap-read-Hidden, string-String-read-Hidden
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.std.contracts {𝓁} use string-String-read-Hidden
+from RattleLemmas.Lists use sum_by
+from RattleLemmas.Proofs.Lists.Sums use sum_by-push
+from RattleLemmas.Proofs.Rules use common_steps
+from native.List use get_elem?, length, take
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
-pub send-raw_level-loop-index-preserved : goal.send-raw_level-loop-index-preserved-goal
-send-raw_level-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-steps : known.loop-index.index-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step index-loop index-steps grind_qf
+all_taken : {A : Type 0} (xs : List A) (count : ℕ) → length xs ≤ count → take count xs ≡ xs
+all_taken [] zero _ = grind_qf
+all_taken [] (suc _) _ = grind_qf
+all_taken (_ ∷ _) zero never = absurd (omega only never)
+all_taken (_ ∷ rest) (suc count) fits = grind_qf only (all_taken rest count (omega only fits))
 
-pub send-raw_levels-loop-level-preserved : goal.send-raw_levels-loop-level-preserved-goal
-send-raw_levels-loop-level-preserved known =
-    let level-loop = known.loop-level.invariant in
-    let level-steps : known.loop-level.level-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step level-loop level-steps grind_qf
+without_last : {A : Type 0} (f : A → ℕ) (xs : List A) {x : A}
+    → get_elem? xs (length xs - 1) ≡ some x
+    → sum_by f xs ≡ sum_by f (take (length xs - 1) xs) + f x
+without_last f xs {x} is =
+    ap (sum_by f)
+      (sym (all_taken xs (length xs - 1 + 1) omega) ∙ bridge.element_ends xs (length xs - 1) is)
+    ∙ sum_by-push f (take (length xs - 1) xs) x
 
-pub send-raw_module-loop-definition-preserved : goal.send-raw_module-loop-definition-preserved-goal
-send-raw_module-loop-definition-preserved known =
-    let definition-loop = known.loop-definition.invariant in
-    let definition-steps : known.loop-definition.definition-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step definition-loop definition-steps grind_qf
+pub term-impl-Drop-for-Term-drop-drop-next-smaller :
+    ⦃hidden-0 : string-String-read-Hidden⦄ ⦃hidden-1 : item-ItemPath-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.term-impl-Drop-for-Term-drop-drop-next-smaller-goal
+term-impl-Drop-for-Term-drop-drop-next-smaller known = λ _.
+    grind_qf
+      (without_last size known.loop-waiting.waiting (sym known.pop.ensures.last ∙ known.in-Some.is))
 
-pub send-raw_path-loop-name-preserved : goal.send-raw_path-loop-name-preserved-goal
-send-raw_path-loop-name-preserved known =
-    let name-loop = known.loop-name.invariant in
-    let name-steps : known.loop-name.name-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step name-loop name-steps grind_qf
+pub term-impl-Drop-for-Term-drop-loop-waiting-preserved :
+    ⦃hidden-0 : string-String-read-Hidden⦄ ⦃hidden-1 : item-ItemPath-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.term-impl-Drop-for-Term-drop-loop-waiting-preserved-goal
+term-impl-Drop-for-Term-drop-loop-waiting-preserved known =
+    grind_qf
+      (without_last size known.loop-waiting.waiting (sym known.pop.ensures.last ∙ known.in-Some.is))
 
-pub send-raw_signature-loop-it-preserved : goal.send-raw_signature-loop-it-preserved-goal
-send-raw_signature-loop-it-preserved known =
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step it-loop it-steps grind_qf
+pub term-impl-Drop-for-Term-drop-loop-waiting-smaller :
+    ⦃hidden-0 : string-String-read-Hidden⦄ ⦃hidden-1 : item-ItemPath-read-Hidden⦄
+    ⦃hidden-2 : name-Name-read-Hidden⦄
+    → goal.term-impl-Drop-for-Term-drop-loop-waiting-smaller-goal
+term-impl-Drop-for-Term-drop-loop-waiting-smaller known =
+    grind_qf
+      (without_last size known.loop-waiting.waiting (sym known.pop.ensures.last ∙ known.in-Some.is))
 
-pub send-send_part-loop-definition-preserved : goal.send-send_part-loop-definition-preserved-goal
-send-send_part-loop-definition-preserved known =
-    let definition-loop = known.loop-definition.invariant in
-    let definition-steps : known.loop-definition.definition-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step definition-loop definition-steps grind_qf
-
-pub send-withhold-loop-scope-preserved :
-    ⦃hidden-0 : iter-counting-Enumerate-read-Hidden⦄ ⦃hidden-1 : iter-counting-Skip-read-Hidden⦄
-    ⦃hidden-2 : collections-btree_map-BTreeMap-read-Hidden⦄
-    ⦃hidden-3 : collections-btree_map-BTreeMap-kept_invariants-Hidden⦄
-    ⦃hidden-4 : name-Name-read-Hidden⦄
-    → goal.send-withhold-loop-scope-preserved-goal
-send-withhold-loop-scope-preserved known =
-    let scope-loop = known.loop-scope.invariant in
-    let scope-steps : known.loop-scope.scope-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    loops.counted_step scope-loop scope-steps grind_qf
-
-pub send-withhold-loop-name-preserved :
-    ⦃hidden-0 : iter-counting-Enumerate-read-Hidden⦄ ⦃hidden-1 : iter-counting-Skip-read-Hidden⦄
-    ⦃hidden-2 : collections-btree_map-BTreeMap-read-Hidden⦄
-    ⦃hidden-3 : collections-btree_map-BTreeMap-kept_invariants-Hidden⦄
-    ⦃hidden-4 : name-Name-read-Hidden⦄
-    → goal.send-withhold-loop-name-preserved-goal
-send-withhold-loop-name-preserved known =
-    let name-loop = known.loop-name.invariant in
-    let name-steps : known.loop-name.name-iterator ≡ known.in-Some-next-2.field-0.now
-          ∷ known.borrow-next-3.new =
-      rw known.in-Some-next-2.is at known.next-3.ensures.value.lower in
-    loops.counted_step name-loop name-steps grind_qf
-
-pub send-withhold-loop-scope-preserved-2 :
-    ⦃hidden-0 : iter-counting-Enumerate-read-Hidden⦄ ⦃hidden-1 : iter-counting-Skip-read-Hidden⦄
-    ⦃hidden-2 : collections-btree_map-BTreeMap-read-Hidden⦄
-    ⦃hidden-3 : collections-btree_map-BTreeMap-kept_invariants-Hidden⦄
-    ⦃hidden-4 : name-Name-read-Hidden⦄
-    → goal.send-withhold-loop-scope-preserved-2-goal
-send-withhold-loop-scope-preserved-2 known =
-    let scope-loop = known.loop-scope.invariant in
-    let scope-steps : known.loop-scope.scope-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
-    loops.counted_step scope-loop scope-steps grind_qf
-
-pub send-without_definitions-loop-opened-preserved :
-    goal.send-without_definitions-loop-opened-preserved-goal
-send-without_definitions-loop-opened-preserved known =
-    let opened-loop = known.loop-opened.invariant in
-    let opened-steps : known.loop-opened.opened-iterator ≡ known.in-Some-next.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some-next.is at known.next.ensures.value.lower in
-    loops.counted_step opened-loop opened-steps grind_qf
-
-pub send-without_definitions-loop-used-preserved :
-    goal.send-without_definitions-loop-used-preserved-goal
-send-without_definitions-loop-used-preserved known =
-    let used-loop = known.loop-used.invariant in
-    let used-steps : known.loop-used.used-iterator ≡ known.in-Some-next-2.field-0.now
-          ∷ known.borrow-next-2.new =
-      rw known.in-Some-next-2.is at known.next-2.ensures.value.lower in
-    loops.counted_step used-loop used-steps grind_qf
-
-pub send-without_definitions-loop-from-preserved :
-    goal.send-without_definitions-loop-from-preserved-goal
-send-without_definitions-loop-from-preserved known =
-    let from-loop = known.loop-from.invariant in
-    let from-steps : known.loop-from.from-iterator ≡ known.in-Some-next-3.field-0.now
-          ∷ known.borrow-next-3.new =
-      rw known.in-Some-next-3.is at known.next-3.ensures.value.lower in
-    loops.counted_step from-loop from-steps grind_qf
-
-pub send-without_definitions-loop-from-2-preserved :
-    goal.send-without_definitions-loop-from-2-preserved-goal
-send-without_definitions-loop-from-2-preserved known =
-    let from-2-loop = known.loop-from-2.invariant in
-    let from-2-steps : known.loop-from-2.from-iterator ≡ known.in-Some-next-4.field-0.now
-          ∷ known.borrow-next-4.new =
-      rw known.in-Some-next-4.is at known.next-4.ensures.value.lower in
-    loops.counted_step from-2-loop from-2-steps grind_qf
+pub term-impl-Drop-for-Term-drop-block-1-take-returns-clause-waits :
+    goal.term-impl-Drop-for-Term-drop-block-1-take-returns-clause-waits-goal
+term-impl-Drop-for-Term-drop-block-1-take-returns-clause-waits known = grind (usual, common_steps)

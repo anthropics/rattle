@@ -1,373 +1,326 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps of a function or a scope fill its slots.
+-- From the checks of each variant's tag, to what the runtime's stubs assume.
 
-from Prim.Native.Nat use max, suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.recipes.specs.Drafts use Draft
-from Rattle.recipes.specs.Functions use AddsRow, ending_data, first_of
-from Rattle.recipes.specs.Graphs use Values, values_for
-from Rattle.recipes.specs.Lemmas.Drafts use Gains, gains_plan, gains_so, has_piece
-from Rattle.recipes.specs.Lemmas.Following use
-    AreAllowed, Follows, after_one, can_follow, follows_both, is_done, outcome, stays_allowed,
-    takes_step
-from Rattle.recipes.specs.Lemmas.Lists use as_many_pairs, each_pair, second_at, traversed_pairs
-from Rattle.recipes.specs.Lemmas.Lying use HaveSteps, lay_out_steps, spells_all, spells_lay_out
-from Rattle.recipes.specs.Lemmas.Meanings use GiveAll, Knows, give_all, lacks_term, term_gives
-from Rattle.recipes.specs.Lemmas.Plans use
-    HasPlan, LacksOne, Tracks, cell_source, destinations_of_both, have_values, is_found, none_lacks,
-    steps_for, wider
-from Rattle.recipes.specs.Lemmas.Results use Gives, Results, World, found_in, source_of, value_in
-from Rattle.recipes.specs.Loops use no_pairs, one_more
-from Rattle.recipes.specs.Plans use AreHeld, IsHeld, Planned, limit_of
-from Rattle.recipes.types use data-Datum as Datum, data-Operand as Operand, graph-Value as Value
-from RattleLanguage.Layout use layout_of
-from RattleLanguage.Options use all, bind, is_some, only_if, traverse
-from RattleLanguage.Proofs.Options use only_if_found
-from RattleLanguage.Syntax use FunctionId
-from RattleLanguage.Types use Concrete, Declarations, Environment, lookup
-from RattleLanguage.Value use Callee
-from RattleLists.Cases use is_there, not_none, same_some
-from RattleLists.Elements use is_below, or_is
-from RattleLists.Members use at_in, in_at, in_front
-from RattleLists.Tests use among
-from RattleLists.Traversals use traversed, traversed_at
-from RattleTables.Encoding use HasRow, HasUnit, an_operand, past
-from RattleTables.Format use end_step, ready_slot
-from RattleTables.Recipe use AreDestinations, Meets, Row, Starts, is_offset, source_for
-from RattleTables.Requests use Home, Needs, Request, has_layouts, in_argument, in_slot
-from RattleTables.Steps use
-    Found, Progress, Source, Step, a_plain_type, a_scalar, assigned, destinations, from_argument,
-    from_register, from_slot, lays_out, no_progress
-from RattleTables.Table use IsIn, Table
-from native.Bool use eqb, ltb
-from native.List use get_elem?, length
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.layout.specs.Shape use Matches, offsets_in, tags_in
+from Rattle.layout.specs.Types.Shape use Shape
+from Rattle.layout.specs.Types.ShapeParts use Parts
+from Rattle.layout.types use shape-Parts as Parts-variants
+from Rattle.recipes.specs.Constant use
+    AreConsecutive, AreExplicit, AreTags, IsCut, IsInRun, in_run, or_zero, tag_of, variants_in
+from Rattle.recipes.specs.Lemmas.Numbers use
+    goes_back, low_is_small, low_of_signed, low_of_word, low_part_is, word_is
+from Rattle.recipes.specs.Lemmas.Repr use given_or_widest
+from Rattle.recipes.specs.Numbers use AreWords
+from Rattle.recipes.specs.Repr use tag_size_of
+from Rattle.recipes.types use constant-Tags as Tags
+from RattleIntegers.Integer use modulo, pos
+from RattleLanguage.Bytes use Range, in_range, range
+use RattleLanguage.Layout.Shapes as shapes
+from RattleLanguage.Layout.Shapes use index_of_tag, is_number, tag_of_variant, variant_of_tag
+from RattleLanguage.Options use bind, is_some, only_if
+from RattleLanguage.Syntax use TypeDefinition
+from RattleLists.Cases use by_test, none_or_some, not_none, unless_true
+from RattleLists.Elements use is_below
+from RattleTables.Metadata use
+    AreTagWords, HasDiscriminants, IsWidth, digit_of, discriminant_word, encode_tag, extended
+from RattleUsable.Conditions use
+    has_own_tag, is_order, is_supported_repr, is_valid_repr, widest_tag, widest_tag_of
+from native.Bool use all_below, eqb, ltb, of_all_below
+from native.Decide use ℕ_discrete
+from native.List use get_elem?, get_or, length, length-map
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-abbrev pub world_of : Declarations → Table → (Callee → List FunctionId) → World
-world_of declarations table copies = record {
-  declarations = declarations;
-  depth = declarations.limits.max_type_depth;
-  owner = table;
-  copies = copies;
-}
+record IsAt (tags : List (Option ℕ)) (index n : ℕ) : Type 0 where
+  same : bind (get_elem? tags index) (λ tag. tag) ≡ some n
 
-mod _ (world : World) {graph : Values} {environment : Environment} {results : Results}
-    (knows : Knows world graph environment results) where
-  pub terms_give : (terms : List ℕ) (values : List Value)
-      → values_for graph terms ≡ some values
-      → GiveAll world results values (traverse (lookup environment) terms)
-  terms_give terms _ found =
-      give_all world (lookup environment)
-        (each_pair (term_gives world graph knows.terms) (traversed_pairs _ terms found))
+-- A number stands for the first variant that has it, or else for the untagged one.
+where_tagged : (n first : ℕ) (tags : List (Option ℕ)) (otherwise : Option ℕ) (variant : ℕ)
+    → index_of_tag n first tags otherwise ≡ some variant
+    → ((index : ℕ) × (variant ≡ first + index) × IsAt tags index n)
+      ⊎ ((otherwise ≡ some variant) × ((index : ℕ) → ¬ IsAt tags index n))
+where_tagged _ _ [] _ _ found = inr (found, λ _ at. cc only at.same)
+where_tagged n first (tag ∷ rest) otherwise variant found =
+    by_test (is_number n tag)
+      (λ is_it. inl (0, grind_qf only (found, is_it), record { same = number_is tag is_it }))
+      λ is_not.
+        elim (where_tagged n (first + 1) rest otherwise variant (grind_qf only (found, is_not))) [
+          | inl (index, same, at) ↦ inl (suc index, omega only same, record { same = at.same })
+          | inr (same, never) ↦ inr (same,
+              elim [
+                | zero ↦ λ at. grind_qf only (is_not, ap (is_number n) at.same)
+                | suc index ↦ λ at. never index (record { same = at.same })
+              ])
+        ]
+  where
+    number_is : (it : Option ℕ) → is_number n it ≡ true → it ≡ some n
+    number_is none never = absurd (cc only never)
+    number_is (some m) same = let equal : m ≡ n = grind_qf only same in ap some equal
 
-pub are_held :
-    (world : World) {results : Results} {plan : Planned} {now : Progress} {values : List Value}
-    {operands : List Operand} (all : Option (List Concrete))
-    → Tracks world results plan now
-    → AreHeld plan values operands
-    → GiveAll world results values all
-    → (own : List Concrete) × (all ≡ some own)
-      × (traverse (value_in world now) (map source_of operands) ≡ some own)
-are_held world {results} none tracks held (it, among, lacks) =
-    absurd (none_lacks world results tracks it held among lacks)
-are_held world {results} (some own) tracks held give =
-    (own, refl, have_values world results tracks held give)
+fewer_tags : (parts : Parts) → length (tags_in parts) ≤ length (offsets_in parts)
+fewer_tags (Parts-variants.Elements _) = omega
+fewer_tags (Parts-variants.Variants []) = omega
+fewer_tags (Parts-variants.Variants (first ∷ rest)) = by_list (first ∷ rest)
+  where
+    by_list : (all : _)
+        → length (tags_in (Parts-variants.Variants all))
+          ≤ length (offsets_in (Parts-variants.Variants all))
+    by_list [] = omega
+    by_list (_ ∷ later) = omega only (by_list later)
 
-all_laid_out :
-    (declarations : Declarations) (environment : Environment) (terms : List ℕ)
-    (types : List Concrete)
-    → traverse (lookup environment) terms ≡ some types
-    → has_layouts declarations environment terms
-      ≡ all (λ ty. is_some (layout_of declarations ty)) types
-all_laid_out declarations _ [] _ same =
-    ap (all λ ty. is_some (layout_of declarations ty)) (same_some same)
-all_laid_out declarations environment (first ∷ rest) _ same =
-    let (_, later, here, is_later, is_all) = traversed (lookup environment) first rest same in
-    (λ i.
-      is_some (bind (here i) (layout_of declarations))
-      && all_laid_out declarations environment rest later is_later i)
-    ∙ ap (all λ ty. is_some (layout_of declarations ty)) (sym is_all)
+mod _ (own : Shape) (shape : shapes.Shape) (matches : Matches own shape) where
+  same_tag : (variant : ℕ) → tag_of own variant ≡ tag_of_variant shape variant
+  same_tag variant =
+      ap (λ (tags : List (Option ℕ)). bind (get_elem? tags variant) λ tag. tag) matches.tags
 
-ignores_layouts : (world : World) (now : Progress) (types : List Concrete) (source : Source)
-    → found_in world (record now { laid_out = types }) source ≡ found_in world now source
-ignores_layouts _ _ _ (from_argument _) = refl
-ignores_layouts _ _ _ (from_slot _) = refl
-ignores_layouts _ _ _ (from_register _) = refl
-ignores_layouts _ _ _ (a_scalar _) = refl
-ignores_layouts _ _ _ (a_plain_type _) = refl
-
-mod _ (world : World) (environment : Environment) (terms : List ℕ) where
-  abbrev CannotStart : Type 0
-  CannotStart = all is_some environment && has_layouts world.declarations environment terms ≡ false
-
-  abbrev HasLaidOut : Results → Planned → Progress → Type 0
-  HasLaidOut results plan now =
-      Tracks world results plan now
-      × (has_layouts world.declarations environment terms ≡ true)
-      × ((term : ℕ) (ty : Concrete)
-          → IsIn term terms
-          → lookup environment term ≡ some ty
-          → IsIn ty now.laid_out)
-
-  is_among : (types : List Concrete) (term : ℕ) (ty : Concrete)
-      → traverse (lookup environment) terms ≡ some types
-      → IsIn term terms
-      → lookup environment term ≡ some ty
-      → IsIn ty types
-  is_among types _ _ same among found =
-      let (index, is_there) = at_in terms among in
-      in_at types index (
-        traversed_at (lookup environment) terms index same
-        ∙ (λ i. bind (is_there i) (lookup environment))
-        ∙ found)
-
-  lays_all_out :
-      {results : Results} {plan : Planned} {now : Progress} (operands : List Operand)
-      (types : List Concrete)
-      → Tracks world results plan now
-      → traverse (lookup environment) terms ≡ some types
-      → traverse (value_in world now) (map source_of operands) ≡ some types
-      → Follows world CannotStart (HasLaidOut results plan) (lay_out_steps operands) now
-  lays_all_out [] types tracks same has_none = is_done (tracks,
-      all_laid_out world.declarations environment terms [] (same ∙ sym has_none),
-      λ term ty among found. absurd (is_among [] term ty (same ∙ sym has_none) among found))
-  lays_all_out {results} {plan} {now} (first ∷ rest) types tracks same found =
-      let next : Progress = record now { laid_out = types ++ now.laid_out } in
-      let moves : after_one world now (lays_out (map source_of (first ∷ rest)))
-          ≡ only_if (has_layouts world.declarations environment terms) next =
-        ap
-          (λ (it : Option (List Concrete)). bind it λ own.
-            only_if (all (λ ty. is_some (layout_of world.declarations ty)) own)
-              (record now { laid_out = own ++ now.laid_out }))
-          found
-        ∙ λ i.
-            only_if (sym (all_laid_out world.declarations environment terms types same) i) next in
-      takes_step world (ap is_some found)
-        (λ wrong.
-          refused next (all is_some environment) (has_layouts world.declarations environment terms)
-            (sym moves ∙ wrong))
-        λ after goes.
-          let (passes, is_next) =
-            only_if_found (has_layouts world.declarations environment terms) next
-              (sym moves ∙ goes) in
-          subst
-            (λ (it : Progress).
-              (AreAllowed world now.copies → AreAllowed world it.copies)
-              × Follows world CannotStart (HasLaidOut results plan) [] it)
-            is_next (λ allowed. allowed,
-              is_done
-                (record {
-                  each = λ cell index holds result gives.
-                      let before = tracks.each cell index holds result gives in
-                      (ignores_layouts world now next.laid_out (cell_source plan.first cell)
-                          ∙ before.0,
-                        before.1);
-                },
-                  passes,
-                  λ term ty among is_it.
-                    in_front types now.laid_out ty (is_among types term ty same among is_it)))
-    where
-      refused :
-          (it : Progress) (other test : Bool) → only_if test it ≡ none → (other && test) ≡ false
-      refused _ _ _ wrong = grind_qf only wrong
-
-mod _ (world : World) (environment : Environment) where
-  abbrev pub IsInArgument : Home → Request → Type 0
-  IsInArgument home request =
-      (index : ℕ) × (found : Found) × (home ≡ in_argument index)
-      × (found_in world no_progress (from_argument index) ≡ some found)
-      × Meets environment found request
-
-  abbrev pub HasValues : Needs → Type 0
-  HasValues needs =
-      (term : ℕ)
-      → needs.first_checked ≤ term
-      → term < length environment
-      → is_some (lookup environment term) ≡ true
-
-  abbrev pub IsAnswer : Results → Value → (Found → Type 0) → Type 0
-  IsAnswer results it Holds =
-      (result : Option Found) × Gives world results it result
-      × ((found : Found) → result ≡ some found → Holds found)
-
-  -- The graph has all that these needs ask.
-  pub record Serves (graph : Values) (checked : List Value) (needs : Needs) : Type 0 where
-    pub results : Results
-    pub knows : Knows world graph environment results
-    pub first : (it : Value)
-        → get_elem? graph.answers 0 ≡ some it
-        → IsAnswer results it λ found. is_offset world.declarations found ≡ false
-    pub each : (home : Home) (request : Request)
-        → IsIn {A = Home × Request} (home, request) needs.asked
-        → IsInArgument home request
-          ⊎ ((index : ℕ) × (it : Value) × (home ≡ in_slot index)
-              × (get_elem? graph.answers index ≡ some it)
-              × IsAnswer results it λ found. Meets environment found request)
-    pub checks : ¬ LacksOne world results checked → HasValues needs
-
-mod _ {graph : Values} {terms : List ℕ} {checked : List Value} {old new : Draft}
-    (does : AddsRow graph terms checked old new) (steps : List Step)
-    (has : HasPlan graph.nodes does.roots 2 does.plan steps) where
-  abbrev row_of : Row
-  row_of = record {
-    steps = steps ++ lay_out_steps does.laid_out;
-    result = source_of (first_of does.slots);
-  }
-
-  mod _ (world : World) {results : Results} {now : Progress}
-      (tracks : Tracks world results does.plan now) where
-    answer_is_found :
-        (environment : Environment) (it : Value) (operand : Operand) (Holds : Found → Type 0)
-        → IsHeld does.plan it operand
-        → IsAnswer world environment results it Holds
-        → (found : Found) × (found_in world now (source_of operand) ≡ some found) × Holds found
-    answer_is_found _ it operand _ held (result, gives, holds) =
-        let (reads, exists) = is_found world results tracks it operand held result gives in
-        let (found, same) = is_there result exists in (found, reads ∙ same, holds found same)
-
-    first_is_found : (environment : Environment) {answers : List Value} {slots : List Operand}
-        → AreHeld does.plan answers slots
-        → ((it : Value)
-            → get_elem? answers 0 ≡ some it
-            → IsAnswer world environment results it
-                λ found. is_offset world.declarations found ≡ false)
-        → (found : Found) × (found_in world now (source_of (first_of slots)) ≡ some found)
-          × (is_offset world.declarations found ≡ false)
-    first_is_found _ no_pairs _ = (_, refl, refl)
-    first_is_found environment (one_more {a = it} {b = operand} held _) each =
-        answer_is_found environment it operand (λ found. is_offset world.declarations found ≡ false)
-          held (each it refl)
-
-    slot_is_found : (first : Found) (index : ℕ) (operand : Operand)
-        → found_in world now (source_of (first_of does.slots)) ≡ some first
-        → get_elem? does.slots index ≡ some operand
-        → found_in world (assigned (from_slot ready_slot) first now) (source_for (in_slot index))
-          ≡ found_in world now (source_of operand)
-    slot_is_found _ zero _ is_first found = sym is_first ∙ λ i.
-        found_in world now (source_of (or_is does.slots 0 (Operand.Scalar 0) found i))
-    slot_is_found first (suc index) operand _ found =
-        let test : eqb (ready_slot + suc index) ready_slot ≡ false = grind_qf in
-        (λ i. cond (test i) (some first) (now.slot (1 + suc index))) ∙ λ i. found_in world now (
-          source_of (
-            sym (does.in_place.each (suc index) operand (is_below does.slots _ found) found omega)
-              i))
-
-  row_starts :
-      (declarations : Declarations) (table : Table) (copies : Callee → List FunctionId)
-      (environment : Environment) (needs : Needs)
-      → needs.required ≡ terms
-      → Serves (world_of declarations table copies) environment graph checked needs
-      → Starts declarations copies table needs environment (some row_of)
-  row_starts declarations table copies environment needs requires serves =
-      let world = world_of declarations table copies in
-      let follows : Follows world (CannotStart world environment needs.required)
-          (HasLaidOut world environment needs.required serves.results does.plan) row_of.steps
-          no_progress =
-        follows_both world steps _ (has.follows world serves.results serves.knows.solved)
-          (λ lacks i.
-            lacks_term world lacks.0 serves.knows lacks.2 i
-            && has_layouts declarations environment needs.required)
-          λ _ tracks.
-            let (types, same, found) = are_held world _ tracks does.has_laid_out (
-              terms_give world serves.knows needs.required does.types
-                (ap (values_for graph) requires ∙ does.has_types)) in
-            lays_all_out world environment needs.required does.laid_out types tracks same found in
-      (can_follow world _ follows λ last done.
-          let (first, is_first, is_fine) =
-            first_is_found world done.0 environment does.has_slots serves.first in
-          (first, is_first, is_fine,
-            record {
-              has_values = serves.checks λ lacks.
-                  none_lacks world serves.results done.0 lacks.0 does.has_found lacks.1 lacks.2;
-              required = done.1;
-              laid_out = done.2;
-              asked = λ home request among. elim (serves.each home request among) [
-                | inl (_, found, is_home, is_it, does_meet) ↦ (found,
-                    (λ i.
-                        found_in world (assigned (from_slot ready_slot) first last)
-                          (source_for (is_home i)))
-                      ∙ is_it,
-                    does_meet)
-                | inr (index, it, is_home, is_answer, answers) ↦
-                    let (operand, is_slot, held) = second_at does.has_slots index is_answer in
-                    let (found, is_it, does_meet) =
-                      answer_is_found world done.0 environment it operand
-                        (λ own. Meets environment own request) held answers in
-                    (found,
-                      (λ i.
-                          found_in world (assigned (from_slot ready_slot) first last)
-                            (source_for (is_home i)))
-                        ∙ slot_is_found world done.0 first index operand is_first is_slot
-                        ∙ is_it,
-                      does_meet)
-              ];
-            }),
-        λ wrong. elim (outcome world _ follows) [
-          | inl (_, why) ↦ why
-          | inr (_, ends, _) ↦ absurd (not_none (sym wrong ∙ ends))
-        ],
-        λ count _. stays_allowed world _ count follows λ _ wrong. absurd wrong)
-
--- All that a code's recipe has after its code. `CanServe` is what it takes to start a table.
-pub record HasRowFor (needs : Needs) (CanServe : World → Environment → Type 0) (old new : Draft)
-    : Type 0 where
-  pub row : Option Row
-  pub has_row : is_some row ≡ ltb 0 needs.slot_count
-  pub has_room : needs.slot_count < new.word_count
-  pub writes : (it : Row)
-      → row ≡ some it
-      → AreDestinations (suc ready_slot) new.word_count (destinations it.steps)
-  pub starts :
-      (declarations : Declarations) (table : Table) (copies : Callee → List FunctionId)
-      (environment : Environment)
-      → CanServe (world_of declarations table copies) environment
-      → Starts declarations copies table needs environment row
-  pub gains : Gains old new 1 λ site index. elim row [
-    | some own ↦ HasRow site.executable site.recipe index own
-    | none ↦ HasUnit site.executable (past site.recipe index) 0
+  is_listed :
+      (variant tag : ℕ) → tag_of_variant shape variant ≡ some tag → variant < variants_in own
+  is_listed variant tag found = elim (none_or_some (get_elem? (tags_in own.parts) variant)) [
+    | inl absent ↦ absurd (not_none
+          (ap (λ (it : Option (Option ℕ)). bind it λ n. n) (sym absent) ∙ same_tag variant ∙ found))
+    | inr (_, at) ↦ omega only (is_below (tags_in own.parts) variant at, fewer_tags own.parts)
   ]
 
-pub has_row_for : {graph : Values} {checked : List Value} {old new : Draft} (needs : Needs)
-    → AddsRow graph needs.required checked old new
-    → 0 < needs.slot_count × needs.slot_count ≤ max (length graph.answers) 1
-    → HasRowFor needs (λ world environment. Serves world environment graph checked needs) old new
-has_row_for {old = old} {new = new} needs does counts =
-    let (steps, has) = steps_for does.is_plan in
-    let is_limit : new.word_count ≡ limit_of does.plan = λ i. (does.adds i).word_count in
-    let own = row_of does steps has in
-    record {
-      row = some own;
-      has_row = grind_qf only counts.0;
-      has_room =
-          omega only (counts.1, is_limit, does.fit, as_many_pairs does.has_slots, has.starts);
-      writes = λ _ same.
-          subst (AreDestinations 2 new.word_count)
-            (sym (
-                destinations_of_both steps (lay_out_steps does.laid_out)
-                ∙ ap (destinations steps ++◌) (writes_nothing does.laid_out)
-                ∙ append-nil _)
-              ∙ λ i. destinations (same_some same i).steps)
-            (wider has.writes (omega only is_limit));
-      starts = λ declarations table copies environment.
-          row_starts does steps has declarations table copies environment needs refl;
-      gains =
-          gains_so
-            (gains_plan old does.place does.plan (ending_data does.laid_out (first_of does.slots))
-              [ Datum.Position does.place ] does.adds)
-            λ site index lies.
-              has_piece site index does.place (HaveSteps site own.steps [ an_operand own.result ])
-                lies.0.0
-                ((has.spells site).before _ (lay_out_steps does.laid_out) [ an_operand own.result ]
-                  (spells_all site [ Datum.Number end_step, Datum.Operand (first_of does.slots) ]
-                    [ an_operand own.result ] (spells_lay_out site does.laid_out) λ _ ends. ends)
-                  _ lies.1);
+  pub as_many_variants : variants_in own ≡ length shape.variants
+  as_many_variants =
+      ap length matches.offsets
+      ∙ length-map shape.variants (map λ (field : shapes.Field). field.offset)
+
+  tagged_or_not : (tag variant : ℕ)
+      → variant_of_tag shape tag ≡ some variant
+      → (tag_of_variant shape variant ≡ some tag)
+        ⊎ ((shape.untagged ≡ some variant)
+            × ((other : ℕ) → ¬ (tag_of_variant shape other ≡ some tag)))
+  tagged_or_not tag variant found =
+      elim (where_tagged tag 0 shape.tags shape.untagged variant found) [
+        | inl (index, same, at) ↦
+            let is_index : variant ≡ index = omega only same in
+            inl (ap (tag_of_variant shape) is_index ∙ at.same)
+        | inr (same, never) ↦ inr (same, λ other at. never other (record { same = at }))
+      ]
+
+  mod _ (size : ℕ) (is_width : IsWidth size) (tags : Tags) (it : AreConsecutive own size tags) where
+    unpacked :
+        (digit_of tags.packed 0 16 ≡ it.run.lowest)
+        × (digit_of tags.packed 16 16 ≡ it.run.count)
+        × (digit_of tags.packed 32 16 ≡ it.run.other)
+    unpacked = (omega only it.is_packed, omega only it.is_packed, omega only it.is_packed)
+
+    at_variant : (variant : ℕ) (tag : Option ℕ)
+        → variant < variants_in own
+        → tag_of_variant shape variant ≡ tag
+        → IsInRun own size it.run variant tag
+    at_variant variant tag inside found =
+        subst (IsInRun own size it.run variant) (same_tag variant ∙ found)
+          (it.all.each variant inside)
+
+    if_tagged : (variant tag : ℕ)
+        → tag_of_variant shape variant ≡ some tag
+        → (in_run it.run variant ≡ true)
+          × variant - it.run.lowest < 256 ^ size
+          × ((it.run.first + (variant - it.run.lowest)) % 256 ^ size ≡ tag)
+    if_tagged variant tag found =
+        let has = at_variant variant (some tag) (is_listed variant tag found) found in
+        (has.0, subst (◌< 256 ^ size) has.1 (low_is_small size is_width (variant - it.run.lowest)),
+          sym (low_of_word size is_width (it.run.first + (variant - it.run.lowest))) ∙ has.2)
+
+    is_other : (variant : ℕ) → shape.untagged ≡ some variant → variant ≡ it.run.other
+    is_other variant found =
+        let same = matches.untagged ∙ found in sym (ap or_zero same) ∙ it.ends.1 (ap is_some same)
+
+    decodes : (tag variant steps : ℕ)
+        → tag < 256 ^ size
+        → variant_of_tag shape tag ≡ some variant
+        → (tag + 2 ^ 64 - it.run.first) % 256 ^ size ≡ steps
+        → cond (ltb steps it.run.count) (it.run.lowest + steps) it.run.other ≡ variant
+    decodes tag variant steps small found is_steps = elim (tagged_or_not tag variant found) [
+      | inl tagged ↦
+          let (inside, few, same) = if_tagged variant tag tagged in
+          let back : variant - it.run.lowest ≡ steps =
+            sym (goes_back size is_width it.run.first _ it.fits few).0
+            ∙ ap (λ n. (n + 2 ^ 64 - it.run.first) % 256 ^ size) same
+            ∙ is_steps in
+          grind_qf only (inside, back)
+      | inr (untagged, never) ↦
+          let near = it.run.lowest + steps in
+          let is_out : in_run it.run near ≡ false = unless_true _ λ inside.
+            elim (none_or_some (tag_of_variant shape near)) [
+              | inl absent ↦ not_none (
+                  sym (at_variant near none (grind_qf only (inside, it.ends.0)) absent inside)
+                  ∙ matches.untagged
+                  ∙ untagged)
+              | inr (other, tagged) ↦
+                  let back : near - it.run.lowest ≡ steps = omega in
+                  never near (
+                    tagged
+                    ∙ ap some (
+                        sym (if_tagged near other tagged).2
+                        ∙ ap (λ n. (it.run.first + n) % 256 ^ size) (back ∙ sym is_steps)
+                        ∙ (goes_back size is_width it.run.first tag it.fits small).1))
+            ] in
+          grind_qf only (is_out, is_other variant untagged)
+    ]
+
+    encoded : (variant : ℕ)
+        → encode_tag size it.run.first tags.packed variant
+          ≡ only_if
+              (in_run it.run variant)
+              ((it.run.first + (variant - it.run.lowest)) % 256 ^ size)
+    encoded variant =
+        let same : (in_range (range it.run.lowest it.run.count) variant
+              && not (eqb variant it.run.other))
+            ≡ in_run it.run variant =
+          grind_qf in
+        let tag = λ (lowest : ℕ). (it.run.first + (variant - lowest)) % 256 ^ size in
+        (λ i.
+          only_if
+            (in_range (range (unpacked.0 i) (unpacked.1 i)) variant
+              && not (eqb variant (unpacked.2 i)))
+            (tag (unpacked.0 i)))
+        ∙ ap (λ test. only_if test (tag it.run.lowest)) same
+
+    pub are_tag_words : AreTagWords size it.run.first tags.packed shape
+    are_tag_words = record {
+      decodes = λ tag variant small found.
+          let steps = (tag + 2 ^ 64 - it.run.first) % 256 ^ size in
+          (λ i. cond (ltb steps (unpacked.1 i)) (unpacked.0 i + steps) (unpacked.2 i))
+          ∙ decodes tag variant steps small found refl;
+      encodes = λ variant inside. elim (none_or_some (tag_of_variant shape variant)) [
+        | inl absent ↦
+            by_test (in_run it.run variant)
+              (λ is_in.
+                inr
+                  (sym matches.untagged
+                      ∙ at_variant variant none (omega only (inside, as_many_variants)) absent
+                          is_in,
+                    absent))
+              λ is_out. inl (
+                encoded variant
+                ∙ ap
+                    (λ test. only_if test ((it.run.first + (variant - it.run.lowest)) % 256 ^ size))
+                    is_out
+                ∙ sym absent)
+        | inr (tag, tagged) ↦
+            let has = if_tagged variant tag tagged in
+            inl (encoded variant ∙ ap₂ (λ test (n : ℕ). only_if test n) has.0 has.2 ∙ sym tagged)
+      ];
+      skips = λ variant found. is_other variant found ∙ sym unpacked.2;
     }
-  where
-    writes_nothing : (types : List Operand) → destinations (lay_out_steps types) ≡ []
-    writes_nothing [] = refl
-    writes_nothing (_ ∷ _) = refl
+
+    pub only_variant :
+        (variant : ℕ) → tags.is_enum ≡ false → variant_of_tag shape 0 ≡ some variant → variant ≡ 0
+    only_variant variant is_struct found =
+        let some_room : 0 < 256 ^ size = omega only (low_is_small size is_width 0) in
+        by_steps _ (decodes 0 variant _ some_room found refl)
+      where
+        by_steps : (steps : ℕ)
+            → cond (ltb steps it.run.count) (it.run.lowest + steps) it.run.other ≡ variant
+            → variant ≡ 0
+        by_steps steps same = grind_qf only (same, it.unless_enum is_struct)
+
+  mod _ (definition : TypeDefinition) (words : List ℕ) (tags : Tags)
+      (is_valid : is_valid_repr definition.repr (map length definition.variants) ≡ true)
+      (has : AreTags definition own tags) (are_words : AreWords definition.repr.discriminants words)
+      (it : AreExplicit own shape.tag.size words (tag_size_of definition) tags) where
+    is_width : IsWidth shape.tag.size
+    is_width = subst (λ (tag : Range). IsWidth tag.size) matches.tag has.is_width
+
+    is_cut : (variant tag : ℕ)
+        → tag_of_variant shape variant ≡ some tag
+        → IsCut shape.tag.size
+            (discriminant_word definition.repr variant)
+            (eqb (tag_size_of definition) 0)
+            tags.is_signed
+            (some tag)
+    is_cut variant tag found =
+        let inside = is_listed variant tag found in
+        subst₂ (λ word. IsCut shape.tag.size word (eqb (tag_size_of definition) 0) tags.is_signed)
+          (word_is definition.repr words variant are_words (omega only (inside, has.are_few)))
+          (same_tag variant ∙ found) (it.all.each variant inside)
+
+    -- This is why no earlier variant has the same tag.
+    differ : (variant other size : ℕ)
+        → variant < variants_in own
+        → other < length shape.variants
+        → widest_tag definition.repr ≡ size
+        → let tag = λ (index : ℕ).
+          modulo (get_or definition.repr.discriminants index (pos index)) (256 ^ size) in
+          eqb (tag other) (tag variant) ≡ eqb other variant
+    differ variant other size inside before is_size =
+        let repr = definition.repr in
+        let count = length (map length definition.variants) in
+        let each : all_below count (has_own_tag repr) ≡ true =
+          last_of (is_supported_repr repr)
+            (all_below count λ it.
+              is_order (get_or (map length definition.variants) it 0) (get_or repr.orders it []))
+            (all_below count (has_own_tag repr)) is_valid in
+        let is_own = λ (later : ℕ) (is_variant : later < variants_in own).
+          of_all_below later
+            (λ earlier. not (eqb (widest_tag_of repr earlier) (widest_tag_of repr later)))
+            (of_all_below count (has_own_tag repr) each later
+              (omega only (is_variant, has.as_many, length-map definition.variants length))) in
+        let tag =
+          λ (bytes index : ℕ). modulo (get_or repr.discriminants index (pos index)) (256 ^ bytes) in
+        subst (λ bytes. eqb (tag bytes other) (tag bytes variant) ≡ eqb other variant) is_size
+          (by_order (widest_tag_of repr) (is_own variant inside other)
+            (is_own other (omega only (before, as_many_variants)) variant))
+      where
+        last_of : (a b c : Bool) → (a && b && c) ≡ true → c ≡ true
+        last_of a b c holds = grind_qf only holds
+
+        by_order : (f : ℕ → ℕ)
+            → (other < variant → not (eqb (f other) (f variant)) ≡ true)
+            → (variant < other → not (eqb (f variant) (f other)) ≡ true)
+            → eqb (f other) (f variant) ≡ eqb other variant
+        by_order f if_less if_more =
+            by_test (ltb other variant) (λ less. grind_qf only (less, if_less (grind_qf only less)))
+              λ not_less.
+                by_test (ltb variant other)
+                  (λ more. grind_qf only (more, if_more (grind_qf only more)))
+                  λ not_more.
+                    let same : other ≡ variant = grind_qf only (not_less, not_more) in
+                    grind_qf only (same, ap f same)
+
+    pub has_discriminants_as_tags : HasDiscriminants definition.repr shape tags.is_signed
+    has_discriminants_as_tags = record {
+      is_in_front = (sym matches.untagged ∙ it.is_in_front.0,
+          subst (λ (tag : Range). 0 < tag.size) matches.tag it.is_in_front.1);
+      encodes = λ variant tag found.
+          sym (low_part_is shape.tag.size is_width _) ∙ (is_cut variant tag found).0;
+      decodes = λ tag variant other found before. elim (tagged_or_not tag variant found) [
+        | inr (untagged, _) ↦ absurd (not_none (sym it.is_in_front.0 ∙ matches.untagged ∙ untagged))
+        | inl tagged ↦
+            let size = shape.tag.size in
+            let given = tag_size_of definition in
+            let cut = is_cut variant tag tagged in
+            let inside = is_listed variant tag tagged in
+            let (is_widest, has_given) = given_or_widest definition in
+            let signed = λ (index : ℕ). get_or definition.repr.discriminants index (pos index) in
+            let word = discriminant_word definition.repr other in
+            let pick = λ (test : Bool).
+              cond test (eqb (word % 256 ^ size) tag)
+                (eqb word (extended tags.is_signed size tag)) in
+            by_test (eqb given 0)
+              (λ is_free.
+                ap pick (has_given ∙ ap not is_free)
+                ∙ ap (eqb word) (cut.1 is_free)
+                ∙ differ variant other 8 inside before
+                    (is_widest ∙ ap (λ test. cond test 8 given) is_free))
+              λ is_given.
+                ap pick (has_given ∙ ap not is_given)
+                ∙ ap₂ eqb
+                    (sym (low_part_is size is_width word)
+                      ∙ low_of_signed size is_width (signed other))
+                    (sym cut.0 ∙ low_of_signed size is_width (signed variant))
+                ∙ differ variant other size inside before (
+                    is_widest
+                    ∙ ap (λ test. cond test 8 given) is_given
+                    ∙ it.suits (grind_qf only is_given))
+      ];
+    }

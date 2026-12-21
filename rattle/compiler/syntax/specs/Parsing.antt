@@ -1,35 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The contracts of the entry points. The parser accepts just what the grammar does.
--- A file's items can be relied on only once each of its bodies has parsed too, since a body that
--- doesn't parse may have been skipped to the wrong brace.
-from Prim.Native.Nat use ◌<◌
-from Rattle.base.specs.Span use Extent
+-- Where a text can be cut. The grammar doesn't depend on this.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
 from Rattle.base.specs.Text use Text
-from Rattle.syntax.specs.Ast use Ast
-use Rattle.syntax.specs.Grammar
-from Rattle.syntax.specs.Input use Input
-from Rattle.syntax.specs.Views use body_of, errors_of, items_of
-from Rattle.syntax.types use error-Error as Error, view-Body as BodyView, view-File as FileView
-from RattleGenerated.Prelude use Err, Ok, Result
+from RattleLemmas.Lists use get_or_zero
+from RattleLemmas.Tests use ◌==◌
+from native.Bool use leb, ltb
 from native.List use length
-from std.Option use none as None, some as Some
+from std.Bool use Bool, true, ◌&&◌, ◌||◌
 from std.Path use ◌≡◌
 
-abbrev pub IsFile : Text → FileView → Type 0
-IsFile text parsed =
-    (length (errors_of parsed) ≡ 0 → Grammar.file text ≡ Some (items_of parsed))
-    × (0 < length (errors_of parsed) → Grammar.file text ≡ None)
+abbrev pub starts_char : ℕ → Bool
+starts_char byte = ltb byte 0x80 || leb 0xc0 byte
 
-abbrev pub IsExpansion : Input → FileView → Type 0
-IsExpansion input parsed =
-    (length (errors_of parsed) ≡ 0 → Grammar.expansion input ≡ Some (items_of parsed))
-    × (0 < length (errors_of parsed) → Grammar.expansion input ≡ None)
+-- UTF-8 can be cut here.
+unfoldable pub is_edge : Text → ℕ → Bool
+is_edge text index =
+    leb index (length text)
+    && (index == 0
+        || index == length text
+        || starts_char (get_or_zero text index)
+        || ltb (get_or_zero text (index - 1)) 128)
 
-unfoldable pub HasItem : FileView → Type 0
-HasItem parsed = items_of parsed ≡ Ast.nil → ⊥
-
-abbrev pub IsBody : Input → Result BodyView (Extent × Error) → Type 0
-IsBody input (Ok parsed) = Grammar.body input ≡ Some (body_of parsed)
-IsBody input (Err _) = Grammar.body input ≡ None
+-- Wherever the part can be cut, so can the text that has it at `start`.
+abbrev pub IsPartAt : (text : Text) (start : ℕ) (part : Text) → Type 0
+IsPartAt text start part = (len : ℕ) → is_edge part len ≡ true → is_edge text (start + len) ≡ true

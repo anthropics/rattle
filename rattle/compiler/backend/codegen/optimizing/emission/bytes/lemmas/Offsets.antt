@@ -1,82 +1,56 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where assembled lines lie.
+-- An instruction of x86-64-v3 is one that the processor's rule covers.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.image_theory.specs.Image use Assembled
-from Rattle.image_theory.specs.Lemmas.Spots use found, found_below, order
-from Rattle.o3_bytes.specs.Lemmas.Lists use get_elem?-map
-from Rattle.o3_bytes.specs.Lemmas.Waiting use is_long
-from Rattle.o3_bytes.specs.Lines use Line, Referent, field_of, item_of, referent_of
-from Rattle.o3_bytes.specs.Relocated use Waits
-from Rattle.object.specs.Code use width
-from Rattle.x64_assemble_theory.specs.Assembled use Piece, Written
-from Rattle.x64_assemble_theory.specs.Lemmas.Sound use sound
-from native.Decide use dec_le
-from native.List use get_elem?, length
-from std.List use List, map
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some, some-injective
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Rattle.o3_interface.specs.Compiled use IsVersion3
+from Rattle.parts.specs.Lemmas.Valid use valid
+from Rattle.parts.specs.Spells use Encodable
+from Rattle.parts.specs.Table use Fit
+from Rattle.x64.specs.Exec use is_sync
+from Rattle.x64.specs.Level use features
+from Rattle.x64.specs.Needs use runs, state
+from Rattle.x64.specs.Valid use Valid
+from Rattle.x64.types use
+    Coding, Inst, Op-Type as Op, vector-LaneOp as LaneOp, vector-Long as Long, vector-Whole as Whole
+from Rattle.x64_performs.specs.Lemmas.Attempts.Encoded use has_needs
+from Rattle.x86_processor.specs.Instruction use Host
+from Rattle.x86_processor.specs.Lemmas.Execute use CanRun, is_special
+from Rattle.x86_processor.specs.Lemmas.Rows use Enables
+from RattleLemmas.Proofs.Tests use true_of_Passes
+from RattleLemmas.Tests use Passes
+from X86.Config.Config use CpuModel-has
+from std.Bool use false, true, ◌||◌
+from std.Path use refl, ◌≡◌
 
-mod _ (lines : List Line) {piece : Piece} {draft : List ℕ}
-    (has_items : piece.items ≡ map item_of lines) (is_assembled : Assembled piece draft) where
-  pub line_is_written : (i : ℕ) (line : Line)
-      → get_elem? lines i ≡ some line
-      → Written draft piece.label (piece.offset i) (piece.offset (suc i)) (item_of line)
-  line_is_written i line is_found =
-      is_assembled.each i (item_of line)
-        (ap (λ items. get_elem? items i) has_items ∙ get_elem?-map item_of lines i line is_found)
+-- An atomic instruction needs no feature.
+runs_at_level_3 : (it : Inst) → Passes (is_sync it || runs it) → runs it ≡ true
+runs_at_level_3 (Inst.Sync _ _ _ _) _ = refl
+runs_at_level_3 _ allowed = true_of_Passes _ allowed
 
-  pub offsets_grow : (i j : ℕ) → i ≤ j → j ≤ length lines → piece.offset i ≤ piece.offset j
-  offsets_grow i zero below _ = let same : i ≡ 0 = omega only below in rw same omega
-  offsets_grow i (suc j) below inside =
-      let earlier = offsets_grow i j in
-      let (line, is_found) = found lines j inside in
-      let grows = sound.grows draft _ _ _ _ (line_is_written j line is_found) in
-      elim (dec_le i j) [
-        | yes before ↦ omega only (earlier before (omega only inside), grows)
-        | no after ↦ let same : i ≡ suc j = omega only (below, after) in rw same omega
-      ]
+enables : (host : Host) (it : Inst) → IsVersion3 host → Enables host (state it)
+enables _ (Inst.Op Coding.Vex _) version = version.enables_avx
+enables _ Inst.Vzeroupper version = version.enables_avx
+enables _ _ _ = tt
 
-  pub waiting_is_long : (i : ℕ) (line : Line) (referent : Referent)
-      → get_elem? lines i ≡ some line
-      → referent_of line ≡ some referent
-      → (piece.offset i + 5 ≤ piece.offset (suc i))
-        × ((width (field_of line) ≡ 4)
-            ⊎ (piece.offset i + width (field_of line) ≡ piece.offset (suc i)))
-  waiting_is_long i line referent is_found waits =
-      is_long line referent waits draft piece.label _ _ (line_is_written i line is_found)
+pub can_run :
+    (host : Host) (it : Inst) → IsVersion3 host → Passes (is_sync it || runs it) → CanRun host it
+unfolding features
+can_run host it version allowed =
+    let does_run = runs_at_level_3 it allowed in
+    (λ core.
+        has_needs (CpuModel-has (host.config.cfg.cpu core))
+          (grind_qf only (host.has_baseline core, version.has_features core)) it does_run,
+      enables host it version)
 
-  pub waiting_is_inside : (referent : Referent) (end : ℕ) (waits : Waits lines piece referent end)
-      → (4 ≤ width (field_of waits.1))
-        × (width (field_of waits.1) ≤ end)
-        × (piece.at + end ≤ piece.end)
-  waiting_is_inside referent end (i, line, is_found, waits, ends) =
-      omega only (waiting_is_long i line referent is_found waits, ends, is_assembled.inside i,
-        is_assembled.inside (suc i))
+-- The clauses only split the cases.
+valid_is_ordinary : (it : Inst) → Valid it → ¬ (it ≡ Inst.Ud2) → is_special it ≡ false
+valid_is_ordinary Inst.Ud2 _ runs_on = absurd (runs_on refl)
+valid_is_ordinary (Inst.Op Coding.Plain (Op.Vector (Whole.Lanes LaneOp.Add _) _ _ _)) _ _ = refl
+valid_is_ordinary (Inst.Op Coding.Vex (Op.Long (Long.Vector (Whole.Lanes LaneOp.Add _) _ _ _))) _
+      _ =
+    refl
+valid_is_ordinary it is_valid _ = grind_qf
 
-  -- A field lies in one line, so a byte in it tells which line waits.
-  pub waits_in_own_line : (i : ℕ) (line : Line) (referent : Referent) (end byte : ℕ)
-      → get_elem? lines i ≡ some line
-      → (piece.offset i ≤ piece.at + byte) × (piece.at + byte < piece.offset (suc i))
-      → (waits : Waits lines piece referent end)
-      → (end ≤ byte + width (field_of waits.1)) × (byte < end)
-      → (line ≡ waits.1) × (piece.at + end ≡ piece.offset (suc i))
-  waits_in_own_line i line referent end byte is_found in_line (j, other, other_found, waits, ends)
-        among =
-      let long = waiting_is_long j other referent other_found waits in
-      let i_below = found_below lines i line is_found in
-      let j_below = found_below lines j other other_found in
-      elim (order i j) [
-        | inl earlier ↦
-            let apart = offsets_grow (suc i) j earlier (omega only j_below) in
-            absurd (omega only (apart, long, ends, in_line, among))
-        | inr (inl later) ↦
-            let apart = offsets_grow (suc j) i later (omega only i_below) in
-            absurd (omega only (apart, ends, in_line, among))
-        | inr (inr same) ↦
-            (some-injective line other (sym is_found ∙ ap (get_elem? lines) same ∙ other_found),
-              ends ∙ ap (λ it. piece.offset (suc it)) (sym same))
-      ]
+pub is_ordinary : (it : Inst) → Fit it → Encodable it → ¬ (it ≡ Inst.Ud2) → is_special it ≡ false
+is_ordinary it fit real = valid_is_ordinary it (valid it fit real)

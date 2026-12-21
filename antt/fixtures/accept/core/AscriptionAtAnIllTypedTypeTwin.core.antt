@@ -1,15 +1,11 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The ascribed type well typed.
--- Twin of reject/core/AscriptionAtAnIllTypedType.core.antt.
+-- The ascribed term is an element of the ascribed type.
 
-data Bool : Type 0 where
-  true : Bool
-  false : Bool
+data Two : Type 0 where
+  a : Two
+  b : Two
 
-K : (A : Type 0) → Bool → Type 0
-K = λ A b. A
-
-ok : Bool
-ok = the (K Bool false) true
+ok : Two
+ok = the Two a

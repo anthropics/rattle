@@ -1,31 +1,20 @@
-error: `ByBinding` doesn't implement `Send`, since `bool` doesn't implement `Gives<Out = u8>`
-  --> marker_rules.rt:37:5
-   |
-37 |     send(value);
-   |     ^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this has to work for every lifetime, and doesn't
-  --> marker_rules.rt:41:5
-   |
-41 |     send(value);
-   |     ^^^^^^^^^^^
+struct Good<T>(T);
 
-error: this has to work for every lifetime, and doesn't
-  --> marker_rules.rt:60:1
-   |
-60 | static GENERAL: Option<Pointer<for<'a> fn(&'a u8)>> = None;
-   | ^
+unsafe impl<#[may_dangle] T: Drop> Drop for Good<T> {
+    fn drop(&mut self);
+}
 
-error: `ByPlain` doesn't implement `Send`, since `*mut u8` doesn't implement `Send`
-  --> marker_rules.rt:93:5
-   |
-93 |     send(plain);
-   |     ^^^^^^^^^^^
+struct NeedsUnsafe<T>(T);
 
-error: `ByOwn` doesn't implement `Send`, since `*mut u8` doesn't implement `Send`
-  --> marker_rules.rt:94:5
-   |
-94 |     send(own);
-   |     ^^^^^^^^^
+impl<#[may_dangle] T: Drop> Drop for NeedsUnsafe<T> {
+    fn drop(&mut self);
+}
 
-found 5 errors
+struct NeedlessUnsafe<T>(T);
+
+unsafe impl<T: Drop> Drop for NeedlessUnsafe<T> {
+    fn drop(&mut self);
+}

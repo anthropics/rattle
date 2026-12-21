@@ -1,238 +1,266 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A cursor inside an array, whose elements may be partly lent or have a broken invariant.
-mod Indices {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
+-- `[a, b, c]` and `[value; count]`. Nothing here computes with a count.
+mod Repeats {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleDescriptions.Derived {𝓁} use arguments_of
+from RattleLanguage.Syntax use Intrinsic, Operand, Rvalue, Ty, assign, intrinsic
+from RattleLanguage.Types use Concrete, array_of
+from RattleLanguage.Value use Value, Values, aggregate, next_value
+from RattleOwnership.Builtin {𝓁} use
+    HasBuiltins, IsData, concretes, data_type, ffields, name_count, spread, trimmed
 from RattleOwnership.Ends use Ends
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Model use Model, number, unlisted
-from RattleOwnership.Name {𝓁} use Name
-from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use HasLength
-from RattleOwnership.Values use number_of as number_in
+from RattleOwnership.Meaning {𝓁} use defining, mean, own
+from RattleOwnership.Model use Model, listed, nil, number, pair
+from RattleOwnership.Name {𝓁} use Name, arg_1, args, concrete_of, nothing
+from RattleOwnership.References use decode_list
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Slice {𝓁} use
+    Array, HasLength, array_length, array_type, as_struct, element_names
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Values use values_in
 from RattleSep.Obtaining use learn
-from RattleSep.Script {𝓁} use putting_off, resuming
-from RattleSep.Statements.Control {𝓁} use Position
-from RattleSep.Statements.Operands {𝓁} use present
-from RattleSep.Statements.Scalars use usize_type
-from RattleSep.Statements.Steps {𝓁} use typing
-from RattleSep.Statements.Symbolic use Assigned, local_value
+from RattleSep.Script {𝓁} use ◌▸◌
+from RattleSep.Statements.Control {𝓁} use Stack
+from RattleSep.Statements.Pointers {𝓁} use making_copies, repeated
+from RattleSep.Statements.Steps {𝓁} use assigning
+from RattleSep.Statements.Symbolic use Assigned, Typed, local_type, operand_in, type_in
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use applied, itself, mono, ◌⨾◌
+from RattleSpecs.Markers {𝓁} use CopyLaws
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, forget, itself, mono, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use for_all, picking
-from RattleSpecs.Proofs.SepScript {𝓁} use Plain, begin, by, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Observing use
-    observed_always, observed_both, observed_from_both, observed_mono, observed_twice, plain_fact
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    Plain, begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Builtin.Owned {𝓁} use data_pack
+from RattleTypes.Observing use plain_fact
+from RattleTypes.Rules.Ownership {𝓁} use pack_elastic
 from RattleTypes.Slice {𝓁} use HasSlices
+from RattleTypes.Slice.Arrays {𝓁} use array_pack, array_variant
 from RattleTyping.Context {𝓁} use
-    Context, Derivation, Shows, Typing, atoms_of, going_on, held_by, with_operand
-from RattleTyping.Cursor {𝓁} use
-    IsKept, Purpose, Reached, Route, foreseen_part, scope_at, staying, through, to_change, to_read
-from RattleTyping.Facts use with_fact
-from RattleTyping.Holder {𝓁} use Cell, Form, in_parts
-from RattleTyping.Holders.Arrays {𝓁} use
-    ArrayAt, Indexing, array_laws, array_part, element_pointer, elements_length
-from RattleTyping.Holders.Elements {𝓁} use each_element, enter_elements, one_element
-from RattleTyping.Holders.Mending {𝓁} use Mends
-from RattleTyping.Holders.Pair {𝓁} use field_model, with_field
-from RattleTyping.Holders.Part {𝓁} use ValidUnlessBroken, enter_part, leave_part
-from RattleTyping.Loans {𝓁} use IsPresent, Loans, below, in_variant, left, with_below, with_variant
-from RattleTyping.Proofs.Context {𝓁} use held_as
-from RattleTyping.Proofs.Holder {𝓁} use holding_in, passing_tools
-from RattleTyping.Proofs.Loans {𝓁} use each_of, fits_plainly, plain_fit
-from RattleTyping.Rules.Elements {𝓁} use Index, element_lens, index_is_number
-from RattleTyping.Skeleton {𝓁} use Shape, Skeleton, array_shape, holder_of
-from RattleTyping.Values {𝓁} use Later, foreseen_both
-from native.List use length
-from std.Bool use true
-from std.List use [], ◌∷◌
-from std.Option use some
-from std.Path use subst, sym, transport, ◌∙◌, ◌≡◌
+    Before, Context, Evaluated, Past, Typing, going_on, with_operand, with_operands
+from RattleTyping.Context.Releasing {𝓁} use Decoder
+from RattleTyping.Rules.Accesses {𝓁} use push
+from RattleTyping.Rules.Calls {𝓁} use arguments_out, operand_models, operand_types, operand_values
+from RattleTyping.Rules.Locals {𝓁} use Assigns, operands_spread, operands_trimmed
+from RattleTyping.Values {𝓁} use Later, ends_as_under
+from native.List use replicate
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some
+from std.Path use ap, refl, subst, transport, ◌≡◌
 
-abbrev pub element_loans : Loans → Loans
-element_loans L = below left (in_variant 0 L)
+pub repeated_model : (count : ℕ) → Model → Model
+repeated_model zero _ = nil
+repeated_model (suc count) m = pair m (repeated_model count m)
 
-abbrev pub with_elements : (each : Loans) → Loans → Loans
-with_elements each L = with_variant 0 (with_below left each (in_variant 0 L)) L
+pub decode_repeated : {A : Type 0} (decode : Decoder A) (π : Ends) (count : ℕ) (m : Model)
+    → decode_list decode π (repeated_model count m) ≡ replicate count (decode π m)
+unfolding repeated_model replicate
+decode_repeated _ _ zero _ = refl
+decode_repeated decode π (suc count) m = λ i. decode π m ∷ decode_repeated decode π count m i
 
-abbrev pub on_elements : (Loans → Loans) → Loans → Loans
-on_elements f L = with_elements (f (element_loans L)) L
+is_listed : (count : ℕ) (m : Model) → repeated_model count m ≡ listed (replicate count m)
+unfolding repeated_model replicate
+is_listed zero _ = refl
+is_listed (suc count) m = ap (pair m) (is_listed count m)
+
+repeated_shape : (T : Name) (count : ℕ) (m : Model)
+    → let all = repeated_model count m in
+      HasLength count all × (trimmed (element_names T count) all ≡ all)
+unfolding repeated_model element_names
+repeated_shape _ zero _ = ((refl, refl), refl)
+repeated_shape T (suc count) m =
+    let (has_length, is_exact) = repeated_shape T count m in
+    ((ap (pair m) has_length.0, ap suc has_length.1), ap (pair m) is_exact)
+
+abbrev copied_values : Name → (count : ℕ) → Value → Values
+copied_values T count r = values_in (repeated (concrete_of T) count r)
+
+copies_spread : (T : Name) (count : ℕ) (r : Value)
+    → spread (element_names T count) (copied_values T count r) ≡ copied_values T count r
+unfolding element_names
+copies_spread _ zero _ = refl
+copies_spread T (suc count) r = ap (next_value r) (copies_spread T count r)
+
+copies_are_data : (T : Name) (count : ℕ) (m : Model) (r : Value)
+    → IsData
+        (array_of (concrete_of T) count)
+        (args (element_names T count) nothing)
+        (pair (number 0) (repeated_model count m))
+        (repeated (concrete_of T) count r)
+copies_are_data T count m r = record {
+  in_range = refl;
+  model_is = refl;
+  is_trimmed = (repeated_shape T count m).1;
+  value_is = ap (aggregate (array_of (concrete_of T) count) 0) (copies_spread T count r);
+}
+
+-- In a static's first value, where an element is owned with nothing given.
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {W : Assertion} where
+  all_owned : (T : Name) (m : Model) (r : Value)
+      → Update W emp (own T m r)
+      → (count : ℕ)
+      → Update W emp (
+          defining
+            (ffields (element_names T count) (repeated_model count m) (copied_values T count r)))
+  unfolding repeated_model element_names
+  all_owned _ _ _ _ zero = entailed itself
+  all_owned T m r owns (suc count) = by do
+    begin [ "first" ]
+    update [ "first" ] [ "first" ] owns
+    update [] [ "rest" ] (all_owned T m r owns count)
+    finish [ "first", "rest" ] itself
+
+  pub owned_repeat :
+      Defines 3 data_type
+      → (a : Name) (m : Model) (r : Value) → Update W emp (own (arg_1 a) m r)
+      → Update W emp (
+          defining (
+            (array_type a).owned
+              (listed (replicate (array_length a) m))
+              (repeated (concrete_of (arg_1 a)) (array_length a) r)))
+  owned_repeat structs a m r owns =
+      let T = arg_1 a in
+      let count = array_length a in
+      let w = repeated (concrete_of T) count r in
+      let whole = pair (number 0) (repeated_model count m) in
+      subst (λ all. Update W emp (defining ((array_type a).owned all w))) (is_listed count m)
+        (all_owned T m r owns count
+          ▸ entailed (
+              choosing _ (whole, ((repeated_shape T count m).0, refl))
+                (give (copies_are_data T count m r)
+                  ⨾ pack_elastic whole w structs (concrete_of (as_struct a))
+                      (arguments_of (as_struct a)))))
+
+operands_length : (all : List Evaluated) (π : Ends)
+    → HasLength (name_count (operand_types all)) (operand_models all π)
+operands_length [] _ = (refl, refl)
+operands_length (e ∷ rest) π =
+    let later = operands_length rest π in (ap (pair (e.model π)) later.0, ap suc later.1)
+
+elements_count : (T : Name) (count : ℕ) → name_count (element_names T count) ≡ count
+unfolding element_names
+elements_count _ zero = refl
+elements_count T (suc count) = ap suc (elements_count T count)
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  -- Like any value, the index is a function of last values.
-  abbrev pub through_element : (index : Ends → ℕ) → Loans → (all : Later) → Route → Route
-  through_element index L v route = record (through (element_lens 0 L) v route.behind route) {
-    variables =
-        λ each w. route.variables (with_elements each L) λ π. with_field (index π) (w π) (v π);
-  }
+  abbrev pub Twice : Name → Model → Type (𝓁 + 1)
+  Twice T m = (v : Value) → own T m v ⇛ own T m v ∗ own T m v
 
-  kept_all : (purpose : Purpose) (index : Ends → ℕ) (v w : Later) (π : Ends)
-      → v π ≡ with_field (index π) (field_model (index π) (v π)) (v π)
-      → IsKept purpose (λ ρ. field_model (index ρ) (v ρ)) w π
-      → IsKept purpose v (λ ρ. with_field (index ρ) (w ρ) (v ρ)) π
-  kept_all to_read index v _ π e kept = e ∙ λ j. with_field (index π) (kept j) (v π)
-  kept_all to_change _ _ _ _ _ _ = tt
+  all_again : (T : Name) (m : Model)
+      → Twice T m
+      → (count : ℕ) (r : Value)
+      → own T m r
+        ⇛ mean (ffields (element_names T count) (repeated_model count m) (copied_values T count r))
+  unfolding repeated_model element_names
+  all_again _ _ _ zero _ = entailed forget
+  all_again T m twice (suc count) r = by do
+    begin [ "first" ]
+    update [ "first" ] [ "first", "rest" ] (twice r)
+    update [ "rest" ] [ "rest" ] (all_again T m twice count r)
+    finish [ "first", "rest" ] itself
 
-  pub by_facts : {X : Typing} {Γ : Context} {g : Assigned × Position} (Facts : Ends → Type 𝓁)
-      → Shows Γ Facts
-      → Plain (Derivation X (record Γ { Facts = Facts }) g) (Derivation X Γ g)
-  by_facts {Γ} Facts shown = record {
-    run = λ next. record {
-      it = λ ended. do
-        have [ "facts" ] [ "facts" ] (observed_mono {P = Γ.Facts} {Q = Facts} shown)
-        going_on next ended itself;
-    };
-  }
+  pub array_of_copies :
+      HasSlices
+      → (T : Name) (m : Model) → Twice T m
+      → (count : ℕ) (r : Value)
+      → own T m r ⇛ own (Array T count) (repeated_model count m) (repeated (concrete_of T) count r)
+  array_of_copies slices T m twice count r =
+      let w = repeated (concrete_of T) count r in
+      let shape = repeated_shape T count m in
+      let is_data = copies_are_data T count m r in
+      all_again T m twice count r
+      ▸ entailed (data_pack is_data ⨾ array_pack ⦃A = slices⦄ T count w (shape.0, refl))
 
-  -- The last operand is a copy of the local x. It becomes the fact that its model is that number.
-  pub by_index :
-      {X : Typing} {A : Assigned} {position : Position} (Γ : Context) (x : ℕ) (r : Value)
-      (index : Later)
-      → local_value A x ≡ some (usize_type, r)
-      → (Facts : Ends → Type 𝓁) → Shows Γ (λ π. index π ≡ number (number_in r) → Facts π)
-      → Plain
-          (Derivation X (record Γ { Facts = Facts }) (A, position))
-          (Derivation X (with_operand Index r index Γ) (A, position))
-  by_index Γ x r index found Facts shown = record {
-    run = λ next. record {
-      it = λ ended. do
-        typed ← typing x found
-        have [ "operands" ] [ "index", "operands" ] (mono (index_is_number r index typed) itself)
-        have [ "facts", "index" ] [ "facts" ]
-            (observed_from_both {O = Facts} Γ.Facts (λ π. index π ≡ number (number_in r)) shown)
-        going_on next ended itself;
-    };
-  }
-
-  mod _ {X : Typing} {Γ : Context} {g : Assigned × Position} {purpose : Purpose} {route : Route}
-      {ϝ : Lifetime} {L : Loans} {v : Later} where
-    pub by_mending :
-        (Asked : Type 0) {C : Cell} {form : Form C} (H : Skeleton ϝ C form) (K : Loans)
-        (Fact : Model → Ends → Type 𝓁)
-        → Mends Asked form L K Fact
-        → Shows Γ (λ π. Asked → Fact (v π) π)
+  pub by_repeat :
+      {X : Typing} {A : Assigned} {s : Stack} {x : ℕ} {ty : Ty} {source : Operand} (Γ : Context)
+      (slices : HasSlices) (T : Name) (count : ℕ) (r : Value) (v : Later)
+      → CopyLaws T
+      → let c = array_of (concrete_of T) count in
+        let w = repeated (concrete_of T) count r in
+        ◌≡◌ {A = Option Concrete × Option Concrete × Option Typed}
+          (local_type X.frame x, type_in X.frame ty, operand_in A source)
+          (some c, some c, some (concrete_of T, r))
         → Plain
-            (Reached X (with_fact (λ π. Fact (v π) π) Γ) purpose route (held_by H K v) g)
-            (Reached X Γ purpose route (held_by H L v) g)
-    by_mending Asked H K Fact mends shown = record {
-      run = λ next. record {
-        it = λ ended spot. do
-          let E = atoms_of Γ ended
-          have [ "place" ] [ "place", "foreseen" ] itself
-          have [ "facts" ] [ "facts", "fact" ] (
-              observed_twice Γ.Facts
-              ⨾ mono itself (observed_mono {P = Γ.Facts} {Q = λ π. Asked → Fact (v π) π} shown))
-          update [ "tools", "place", "fact" ] [ "tools", "place", "fact" ]
-              (passing_tools E spot.token (mends E spot.token (scope_at spot) v))
-          have [ "facts", "fact" ] [ "facts" ] (observed_both Γ.Facts λ π. Fact (v π) π)
-          have [ "place", "foreseen" ] [ "place" ] itself
-          staying next ended spot itself;
-      };
-    }
+            (Past X
+              (with_operand (Array T count) w (λ π. repeated_model count (v π)) Γ)
+              ((x, (c, w)) ∷ A)
+              s)
+            (Before X
+              (with_operand T r v Γ)
+              A
+              (assign x (intrinsic (Intrinsic.repeat ty) [ source ]))
+              s)
+  by_repeat Γ slices T count r v laws code = record {
+    run = λ next. record {
+      it = λ ended. do
+        let w = repeated (concrete_of T) count r
+        making_copies code
+        have [ "operands" ] [ "value", "operands" ] itself
+        m ← obtain "value" itself
+        have [ "value" ] [ "value", "same" ]
+            (mono itself (ends_as_under (repeated_model count) v λ _. m))
+        update [ "value" ] [ "value" ]
+            (array_of_copies slices T m (λ u. entailed (laws.twice m u)) count r)
+        have [ "value", "same", "operands" ] [ "operands" ]
+            (push (Array T count) w (λ π. repeated_model count (v π)) (repeated_model count m) _)
+        going_on next ended itself;
+    };
+  }
 
-    -- As `in_element`, for an index that is known to be i.
-    pub at_element :
-        (how : Indexing) (T : Name) (count : ℕ) (p : Pointer) (slices : HasSlices)
-        (element : Shape ϝ T) (index : Ends → ℕ) (i : ℕ)
-        → IsPresent L
-        → IsPresent (in_variant 0 L)
-        → Shows Γ (λ π. (index π ≡ i) × index π < length (unlisted (v π)))
-        → (ArrayAt T count p
-            → i < count
-            → Reached X Γ purpose
-                (through_element index L v route)
-                (held_by
-                  (element.skeleton (element_pointer how T count p i))
-                  (element_loans L)
-                  λ π. field_model (index π) (v π))
-                g)
-        → Reached X Γ purpose route
-            (held_by ((array_shape slices how element count).skeleton p) L v)
-            g
-    at_element how T count p slices element index i present has_elements bounds next = record {
-      it = λ ended spot. do
-        let E = atoms_of Γ ended
-        let scope = scope_at spot
-        let address = element_pointer how T count p
-        let holders = λ (q : Pointer). holder_of (element.skeleton q)
-        let laws = array_laws ⦃slices = slices⦄ how T count p
-        let all = each_element holders count address
-        let H = (array_shape slices how element count).skeleton p
-        let K = element_loans L
-        let part : Later = λ π. field_model (index π) (v π)
-        let Same = λ (π : Ends). index π ≡ i
-        let Whole = λ (n : ℕ) (π : Ends). v π ≡ with_field n (field_model n (v π)) (v π)
-        have [ "place" ] [ "place", "foreseen" ] itself
-        update [ "tools", "place" ] [ "tools", "place" ]
-            (passing_tools E spot.token (enter_part laws (λ _. all) E spot.token scope L v present))
-        found ← obtain "place" itself
-        have [ "place" ] [ "shell", "place", "_" ] itself
-        update [ "tools", "place" ] [ "tools", "place" ] (
-            passing_tools E spot.token (
-              enter_elements holders count address E spot.token scope (in_variant 0 L) v
-                has_elements))
-        have [ "place" ] [ "place", "length" ]
-            (elements_length element.form count address E scope K v)
-        inside ← learn [ "facts", "length" ] (
-            plain_fact Γ.Facts (λ π. HasLength count (v π)) (i < count)
-              λ π facts h. let (e, less) = bounds π facts in transport (λ j. e j < h.1 j) less)
-        have [ "facts" ] [ "facts", "same", "index" ] (
-            observed_twice Γ.Facts
-            ⨾ mono itself (
-                observed_mono {P = Γ.Facts} {Q = Same} (λ π facts. (bounds π facts).0)
-                ⨾ observed_twice Same))
-        have [ "place" ] [ "place", "rest", "lens" ]
-            (one_element holders E scope K count address i v inside)
-        update [ "foreseen" ] [ "foreseen", "part" ] (foreseen_part scope (field_model i) v)
-        have [ "place", "part" ] [ "place" ] itself
-        have [ "same" ] [ "same" ] (
-            observed_mono {P = Same} {Q = λ π. part π ≡ field_model i (v π)}
-              λ π e j. field_model (e j) (v π))
-        update [ "place", "same" ] [ "place" ] (
-            held_as E scope (held_by (element.skeleton (address i)) K λ π. field_model i (v π))
-              part)
-        have [ "back", "shell", "rest", "foreseen", "lens", "index" ] [ "back" ] (
-            for_all
-              λ (z : (J : Loans) × Later × ((through_element index L v route).may_leave J ≡ true)).
-                putting_off _ _ (
-                  by do
-                    begin [ "whole", "tools", "place", "kept" ]
-                    let after = with_elements z.0 L
-                    let may = each_of (fits_plainly K z.0) (route.may_leave after) z.2
-                    let put : Later = λ π. with_field i (z.1 π) (v π)
-                    let new : Later = λ π. with_field (index π) (z.1 π) (v π)
-                    have [ "whole" ] [ "back", "shell", "rest", "foreseen", "lens", "index" ] itself
-                    have [ "place" ] [ "place", "part" ] itself
-                    have [ "rest" ] [ "rest" ] (picking _ (z.0, z.1, plain_fit E K z.0 may.0))
-                    have [ "rest", "place" ] [ "place" ]
-                        (applied _ ⨾ holding_in all E scope (in_variant 0 after) (in_parts put))
-                    have [] [ "valid" ] (
-                        observed_always {P = ValidUnlessBroken (array_part T count p) L put}
-                          λ _ _. tt)
-                    have [ "shell", "place", "valid" ] [ "place" ]
-                        (leave_part laws (λ _. all) E scope after found put)
-                    update [ "part", "foreseen" ] [ "foreseen" ]
-                        (foreseen_both scope (with_field i) z.1 v)
-                    have [ "place", "foreseen" ] [ "place" ] itself
-                    have [ "index" ] [ "index", "same" ] (
-                        observed_twice Same
-                        ⨾ mono itself (
-                            observed_mono {P = Same} {Q = λ π. new π ≡ put π}
-                              λ π e j. with_field (e j) (z.1 π) (v π)))
-                    update [ "place", "same" ] [ "place" ]
-                        (held_as E scope (held_by H after put) new)
-                    have [ "lens", "index" ] [ "lens" ] (
-                        observed_from_both {O = λ π. Whole (index π) π} (Whole i) Same
-                          λ π h e. subst (λ n. Whole n π) (sym e) h)
-                    have [ "lens", "kept" ] [ "kept" ]
-                        (observed_from_both _ _ (kept_all purpose index v z.1))
-                    have [ "back" ] [ "back" ] (picking _ (after, new, may.1))
-                    update [ "back", "tools", "place", "kept" ] [ "all" ] (resuming _)
-                    finish [ "all" ] itself))
-        staying (next found inside) ended spot itself;
-    }
+  -- The operands are the elements, with the first on top.
+  pub by_array :
+      {X : Typing} {Γ : Context} {A : Assigned} {s : Stack} {x : ℕ} {expression : Rvalue}
+      (slices : HasSlices) (T : Name) (count : ℕ)
+      → let c = array_of (concrete_of T) count in
+        let w = aggregate c 0 (operand_values Γ.operands) in
+        operand_types Γ.operands ≡ element_names T count
+        → Assigns X.frame A x expression (concretes (element_names T count)) c (some w)
+        → Plain
+            (Past X
+              (with_operand (Array T count) w (operand_models Γ.operands) (with_operands [] Γ))
+              ((x, (c, w)) ∷ A)
+              s)
+            (Before X Γ A (assign x expression) s)
+  by_array {Γ} slices T count same_types code = record {
+    run = λ next. record {
+      it = λ ended. do
+        let c = array_of (concrete_of T) count
+        let all = operand_values Γ.operands
+        let models = operand_models Γ.operands
+        let IsShaped =
+            λ (types : Name) (n : Model). HasLength (name_count types) n × (trimmed types n ≡ n)
+        assigning code
+        m ← obtain "operands" (arguments_out Γ.operands)
+        have [ "operands" ] [ "value", "same" ]
+            (mono (along (λ types. mean (ffields types m all)) same_types) itself)
+        shape ← learn [ "facts", "same" ] (
+            plain_fact Γ.Facts (λ π. models π ≡ m) (IsShaped (element_names T count) m)
+              λ π _ e.
+                transport (λ i. IsShaped (same_types i) (e i))
+                  (operands_length Γ.operands π, operands_trimmed Γ.operands π))
+        let is_data : IsData c (array_variant T count) (pair (number 0) m) (aggregate c 0 all) =
+            record {
+              in_range = refl;
+              model_is = refl;
+              is_trimmed = shape.1;
+              value_is =
+                  ap (aggregate c 0) (
+                    subst (λ types. spread types all ≡ all) same_types
+                      (operands_spread Γ.operands));
+            }
+        let has_length = subst (λ n. HasLength n m) (elements_count T count) shape.0
+        have [ "value" ] [ "value", "none" ] (
+            data_pack is_data
+            ⨾ array_pack ⦃A = slices⦄ T count (aggregate c 0 all) (has_length, refl)
+            ⨾ alone)
+        have [ "value", "same", "none" ] [ "operands" ]
+            (push (Array T count) (aggregate c 0 all) models m _)
+        going_on next ended itself;
+    };
+  }

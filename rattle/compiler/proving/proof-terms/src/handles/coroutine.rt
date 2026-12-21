@@ -1,197 +1,153 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An `async` body, and the variables that have a slot in its frame.
+//! What a statement names by a range or a number of one of the function's tables.
 
-ghost { from Rattle.body.specs.Ranges use IsInside };
-ghost { from Rattle.body.specs.Storage use within };
-ghost { from Rattle.proof_terms.specs.Internal.Frames use HasSlot, IsLike, lists, shares };
-ghost { from Rattle.proof_terms.specs.Internal.Subject use body_of };
-ghost { from RattleLemmas.Options use OnNone };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from Rattle.body.specs.Ranges use HasArguments, HasCallee, IsInside };
+ghost { from Rattle.proof_terms.specs.Internal.Handles use HasArms };
+ghost { from Rattle.proof_terms.specs.Internal.Items use KnowsCalleeAt };
+ghost { from Rattle.proof_terms.specs.Internal.Subject use body_of, items_seen_by };
 
-use super::{Function, Ty, Variable};
-use crate::futures::Items;
-use body::RangedCoroutine;
-
-#[derive(Drop)]
-pub(crate) struct Frame<'a> {
-    pub(crate) ranged: RangedCoroutine<'a>,
-    pub(crate) erased: mir::Ty,
-    /// Boxed, since every handle points at it.
-    pub(crate) items: Box<Items<'a>>,
-    pub(crate) admitted: Box<known::Coroutine<'a>>,
-}
+use super::{Body, Callee, Function, Operand, Ty, Variable};
 
 #[derive(Clone, Copy)]
-pub(crate) struct Coroutine<'a> {
+pub(crate) struct Operands<'a> {
     of: Function<'a>,
-    frame: &'a Frame<'a>,
-    ghost is_like: { IsLike (body_of of) frame.now.ranged.coroutine.now },
+    operands: body::Operands,
+    ghost is_listed: { IsInside (body_of of).tables.operands operands.field-0 },
 }
 
-impl<'a> Coroutine<'a> {
-    pub(super) fn new(of: Function<'a>, frame: &'a Frame<'a>) -> Self
-        requires { IsLike (body_of of) frame.now.ranged.coroutine.now }
-        ensures { (result.of ≡ of) × (result.frame.now ≡ frame.now) }
+impl<'a> Operands<'a> {
+    pub(super) fn new(of: Function<'a>, operands: body::Operands) -> Self
+        requires { IsInside (body_of of).tables.operands operands.field-0 }
     {
-        Coroutine { of, frame }
+        Operands { of, operands }
     }
 
-    pub(crate) fn items(self) -> &'a Items<'a> {
-        &self.frame.items
-    }
-
-    /// The MIR that a statement has in `poll`.
-    pub(super) fn lowered(self, point: body::Point) -> Option<mir::BodyBuf> {
-        let admitted = *self.frame.admitted;
-        if point.index() < admitted.body().function().on_cancel().end().index() {
-            lower::Context::statement_of_coroutine(admitted, point).ok()
-        } else {
-            None
-        }
-    }
-
-    pub(crate) fn erased_frame(self) -> mir::Ty {
-        self.frame.erased
-    }
-
-    pub(crate) fn poll(self) -> Ty<'a> {
-        Ty::new(self.of, self.frame.ranged.poll()).at(self.of.levels().poll())
-    }
-
-    pub(crate) fn shared(self) -> Vec<(Ty<'a>, Vec<Variable<'a>>)> {
-        let mut shared = Vec::new();
-        for (ty, sharing) in self.frame.ranged.shared() {
-            let ty = Ty::new(self.of, *ty).at(self.of.levels().shared(shared.len()));
-            shared.push((ty, Variable::each(self.of, sharing)));
-        }
-        shared
-    }
-
-    pub(crate) fn fields(self) -> Vec<Variable<'a>> {
-        Variable::each(self.of, self.frame.ranged.fields())
-    }
-
-    pub(crate) fn await_count(self) -> usize {
-        self.frame.ranged.awaits().len()
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum Slot {
-    Field(usize),
-    Shared(usize),
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Resident<'a> {
-    coroutine: Coroutine<'a>,
-    variable: body::Variable,
-    ghost has_slot: { HasSlot coroutine.frame.now.ranged.coroutine.now variable.field-0 },
-}
-
-impl<'a> Resident<'a> {
-    pub(super) fn new(coroutine: Coroutine<'a>, variable: body::Variable) -> Self
-        requires { HasSlot coroutine.frame.now.ranged.coroutine.now variable.field-0 }
-    {
-        Resident {
-            coroutine,
-            variable,
-        }
-    }
-
-    pub(crate) fn coroutine(self) -> Coroutine<'a> {
-        self.coroutine
-    }
-
-    pub(crate) fn slot(self) -> Slot {
-        let ranged = self.coroutine.frame.ranged;
-        match shared_slot(ranged.shared(), self.variable) {
-            Some(slot) => match parameter_of(ranged, slot) {
-                Some(parameter) => Slot::Field(parameter),
-                None => Slot::Shared(slot),
-            },
-            None => Slot::Field(position(ranged.fields(), self.variable).unwrap()),
-        }
-    }
-}
-
-/// The parameter in whose field a shared slot is.
-fn parameter_of(ranged: RangedCoroutine<'_>, slot: usize) -> Option<usize> {
-    let first = ranged.shared().get(slot)?.1.first()?.index();
-    if first < ranged.function().parameter_count() {
-        Some(first as usize)
-    } else {
-        None
-    }
-}
-
-fn shared_slot(
-    shared: &[(types::Ty, Vec<body::Variable>)],
-    variable: body::Variable,
-) -> Option<usize>
-    ensures { OnNone result (shares shared.now variable.field-0 ≡ false) }
-{
-    for slot in 0..shared.len() {
-        if position(&shared[slot].1, variable).is_some() {
-            return Some(slot);
-        }
-    }
-    None
-}
-
-fn position(all: &[body::Variable], variable: body::Variable) -> Option<usize>
-    ensures { OnNone result (lists all.now variable.field-0 ≡ false) }
-{
-    for index in 0..all.len() {
-        if all[index].index() == variable.index() {
-            return Some(index);
-        }
-    }
-    None
-}
-
-/// The variables that outlast an `await`.
-#[derive(Clone, Copy)]
-pub(crate) struct Kept<'a> {
-    coroutine: Coroutine<'a>,
-    variables: body::Variables,
-    ghost are_listed: { IsInside (body_of coroutine.of).tables.variables variables.field-0 },
-    ghost have_slots: {
-        All
-          (λ it. HasSlot coroutine.frame.now.ranged.coroutine.now it.field-0)
-          (within (body_of coroutine.of).tables.variables variables.field-0)
-    },
-}
-
-impl<'a> Kept<'a> {
-    pub(super) fn new(coroutine: Coroutine<'a>, variables: body::Variables) -> Self
-        requires listed { IsInside (body_of coroutine.of).tables.variables variables.field-0 }
-        requires slots {
-            All
-              (λ it. HasSlot coroutine.frame.now.ranged.coroutine.now it.field-0)
-              (within (body_of coroutine.of).tables.variables variables.field-0)
-        }
-    {
-        Kept {
-            coroutine,
-            variables,
-        }
-    }
-
-    pub(crate) fn coroutine(self) -> Coroutine<'a> {
-        self.coroutine
-    }
-
-    pub(crate) fn residents(self) -> Vec<(Variable<'a>, Resident<'a>)> {
-        let (of, mut all) = (self.coroutine.of, Vec::new());
-        for variable in of.ranged().variables(self.variables) {
-            all.push((
-                Variable::new(of, *variable),
-                Resident::new(self.coroutine, *variable),
-            ));
+    pub(super) fn all(self) -> Vec<Operand<'a>> {
+        let mut all = Vec::new();
+        for operand in self.of.ranged().operands(self.operands) {
+            all.push(Operand::new(self.of, *operand));
         }
         all
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Variables<'a> {
+    of: Function<'a>,
+    variables: body::Variables,
+    ghost is_listed: { IsInside (body_of of).tables.variables variables.field-0 },
+}
+
+impl<'a> Variables<'a> {
+    pub(super) fn new(of: Function<'a>, variables: body::Variables) -> Self
+        requires { IsInside (body_of of).tables.variables variables.field-0 }
+    {
+        Variables { of, variables }
+    }
+
+    pub(super) fn all(self) -> Vec<Variable<'a>> {
+        Variable::each(self.of, self.of.ranged().variables(self.variables))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Arguments<'a> {
+    of: Function<'a>,
+    arguments: body::Arguments,
+    callee: body::CalleeId,
+    ghost is_listed: { HasArguments (body_of of) arguments },
+}
+
+impl<'a> Arguments<'a> {
+    pub(super) fn new(of: Function<'a>, arguments: body::Arguments, callee: body::CalleeId) -> Self
+        requires { HasArguments (body_of of) arguments }
+    {
+        Arguments {
+            of,
+            arguments,
+            callee,
+        }
+    }
+
+    /// The further levels of the function that they are for.
+    pub(crate) fn levels(self) -> &'a [types::Level] {
+        self.of.levels().of_callee(self.callee)
+    }
+
+    pub(super) fn terms(self) -> Vec<Ty<'a>> {
+        let mut terms = Ty::each(self.of, self.of.ranged().terms(self.arguments));
+        for (index, term) in terms.iter_mut().enumerate() {
+            *term = term.at(self.of.levels().term_of_callee(self.callee, index));
+        }
+        terms
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct CalleeId<'a> {
+    of: Function<'a>,
+    callee: body::CalleeId,
+    ghost is_listed: { HasCallee (body_of of) callee },
+    ghost is_known: { KnowsCalleeAt (items_seen_by of) (body_of of) callee },
+}
+
+impl<'a> CalleeId<'a> {
+    pub(super) fn new(of: Function<'a>, callee: body::CalleeId) -> Self
+        requires listed { HasCallee (body_of of) callee }
+        requires known { KnowsCalleeAt (items_seen_by of) (body_of of) callee }
+    {
+        CalleeId { of, callee }
+    }
+
+    pub(super) fn callee(self) -> Callee<'a> {
+        Callee::new(self.of, self.callee, self.of.ranged().callee(self.callee))
+    }
+
+    pub(super) fn levels(self) -> &'a [types::Level] {
+        self.of.levels().of_callee(self.callee)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Arms<'a> {
+    of: Function<'a>,
+    arms: body::Arms,
+    ghost are_listed: { HasArms (body_of of) arms },
+}
+
+impl<'a> Arms<'a> {
+    pub(super) fn new(of: Function<'a>, arms: body::Arms) -> Self
+        requires { HasArms (body_of of) arms }
+    {
+        Arms { of, arms }
+    }
+
+    pub(super) fn all(self) -> Vec<Arm<'a>> {
+        let mut all = Vec::new();
+        for arm in self.of.ranged().arms(self.arms) {
+            all.push(Arm {
+                keys: self.of.ranged().keys(*arm),
+                body: Body::new(self.of, arm.body()),
+            });
+        }
+        all
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Arm<'a> {
+    keys: &'a [u64],
+    body: Body<'a>,
+}
+
+impl<'a> Arm<'a> {
+    pub(super) fn keys(self) -> &'a [u64] {
+        self.keys
+    }
+
+    pub(crate) fn body(self) -> Body<'a> {
+        self.body
     }
 }

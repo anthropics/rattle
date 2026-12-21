@@ -1,78 +1,129 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a search may tell the check, and what it may not.
+//! Short names for writing a function of Low.
 
-use crate::shapes::{RAX, RDI, RSI, arms};
-use crate::write::{alu, jmp, jne, mov, open, ret};
-use crate::{expect, zeroed};
-use ids::Label;
-use tails::{Told, Ways, apart};
-use wide_low::BLOCKS;
-use wide_x64_low::Func;
-use x64::AluOp;
+use ids::{FnId, Label};
+use low_func::build;
+use machine::{Reg, Size, Width};
+use wide_low::Loc;
+use wide_x64_low::{Func, Inst, Term};
+use x64::{AluOp, Cond, Mem, Op, RSP, Rm};
 use x64_machine::X64;
 
-fn ways(yes: u32, no: u32) -> Ways {
-    Ways {
-        yes: Label { id: yes },
-        no: Label { id: no },
-    }
+const GPRS: u32 = 48;
+
+/// Starts function 0, whose general registers are numbered below `GPRS`.
+pub fn open(f: &mut Func, nblocks: usize) {
+    build::clear::<X64>(f, FnId { id: 0 }, nblocks);
+    f.nregs = GPRS;
+    f.nxmms = GPRS;
+    f.outgoing = 2;
+    build::start(f, Label { id: 0 });
 }
 
-/// Block 2 may have gone to block 4 by the empty block, and not by block 1, which has lines.
-pub fn ways_must_land(f: &mut Func, whole: &mut Func) {
-    let told: &mut Told = zeroed();
-    let last: &mut [Label; BLOCKS] = zeroed();
-    arms(f, AluOp::Sub, 1);
-    f.blocks[2].term = f.blocks[1].term;
-    told.nblocks = 5;
-    told.ways[0] = ways(1, 2);
-    told.ways[1] = ways(4, 4);
-    told.ways[2] = ways(3, 3);
-    told.ways[3] = ways(4, 4);
-    expect("told 1", apart::write::<X64>(f, told, last, whole));
-    told.ways[2] = ways(1, 1);
-    expect("told 2", !apart::write::<X64>(f, told, last, whole));
-    told.ways[2] = ways(3, 3);
-    told.hops[4] = 1;
-    expect("told 3", !apart::write::<X64>(f, told, last, whole));
+fn gpr(n: u32) -> Loc {
+    Loc::Gpr { reg: Reg { n } }
 }
 
-/// Block 1 only jumps to block 3, but whole it holds a line, so the jump of block 0 goes on past
-/// it. Block 2 holds a line of its own, so no jump goes on past that.
-pub fn ways_may_go_on(f: &mut Func, whole: &mut Func) {
-    let told: &mut Told = zeroed();
-    let last: &mut [Label; BLOCKS] = zeroed();
-    open(f, 4);
-    alu(f, AluOp::Cmp, RDI, RSI);
-    jne(f, 0, 3, 2);
-    jmp(f, 1, 3);
-    mov(f, RAX, RSI);
-    jmp(f, 2, 3);
-    mov(f, RAX, RDI);
-    ret(f, 3);
-    told.nblocks = 4;
-    told.ways[0] = ways(1, 2);
-    told.ways[1] = ways(3, 3);
-    told.ways[2] = ways(3, 3);
-    told.hops[1] = 1;
-    expect("told 4", apart::write::<X64>(f, told, last, whole));
-    told.ways[0] = ways(2, 2);
-    expect("told 5", !apart::write::<X64>(f, told, last, whole));
-}
-
-/// The entry jumped to itself, so it can't now go on to a return.
-pub fn a_loop_must_stay(f: &mut Func, whole: &mut Func) {
-    let told: &mut Told = zeroed();
-    let last: &mut [Label; BLOCKS] = zeroed();
-    open(f, 2);
-    jmp(f, 0, 1);
-    ret(f, 1);
-    told.nblocks = 1;
-    told.ways[0] = ways(0, 0);
-    expect(
-        "leaving an endless loop is refused",
-        !apart::write::<X64>(f, told, last, whole),
+pub fn mov<O: Copy, C>(f: &mut wide_low::Func<O, C>, dst: u32, src: u32) {
+    build::push(
+        f,
+        wide_low::Inst::Move {
+            dst: gpr(dst),
+            src: gpr(src),
+        },
     );
+}
+
+pub fn alu(f: &mut Func, op: AluOp, dst: u32, src: u32) {
+    alu_at(f, op, Width::W64, dst, src);
+}
+
+fn alu_at(f: &mut Func, op: AluOp, w: Width, dst: u32, src: u32) {
+    build::push_op(
+        f,
+        Op::Alu {
+            op,
+            w,
+            dst: Reg { n: dst },
+            src: Rm::Reg {
+                reg: Reg { n: src },
+            },
+        },
+    );
+}
+
+pub fn frame_address(f: &mut Func, dst: u32) {
+    build::push_op(
+        f,
+        Op::Lea {
+            s: Size::S64,
+            dst: Reg { n: dst },
+            src: Mem::Base {
+                base: RSP,
+                disp: 128,
+            },
+        },
+    );
+}
+
+pub fn answer(f: &mut Func, dst: u32) {
+    build::push_op(
+        f,
+        Op::Set {
+            cond: Cond::Ne,
+            dst: Rm::Reg {
+                reg: Reg { n: dst },
+            },
+        },
+    );
+}
+
+pub fn havoc(f: &mut Func, dst: u32) {
+    build::push(f, Inst::Havoc { dst: gpr(dst) });
+}
+
+pub fn call(f: &mut Func, id: u32) {
+    build::push(
+        f,
+        Inst::Call {
+            callee: FnId { id },
+        },
+    );
+}
+
+pub fn start<O, C>(f: &mut wide_low::Func<O, C>, block: u32) {
+    build::start(f, Label { id: block });
+}
+
+pub fn ret<O, C: Copy>(f: &mut wide_low::Func<O, C>, block: u32) {
+    build::end(f, Label { id: block }, wide_low::Term::Ret, 0);
+}
+
+/// Ends the block with a jump, and starts the one after it.
+pub fn jmp(f: &mut Func, block: u32, to: u32) {
+    build::end(
+        f,
+        Label { id: block },
+        Term::Jmp {
+            to: Label { id: to },
+        },
+        0,
+    );
+    build::start(f, Label { id: block + 1 });
+}
+
+pub fn jne(f: &mut Func, block: u32, yes: u32, no: u32) {
+    build::end(
+        f,
+        Label { id: block },
+        Term::Jcc {
+            cond: Cond::Ne,
+            yes: Label { id: yes },
+            no: Label { id: no },
+        },
+        0,
+    );
+    build::start(f, Label { id: block + 1 });
 }

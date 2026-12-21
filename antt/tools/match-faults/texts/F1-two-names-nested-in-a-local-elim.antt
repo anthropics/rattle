@@ -1,13 +1,14 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A local `elim` that is not flat, in a clause of names: two names in a nested pattern.
--- FAULTS: m1t m1 m1p mL m1,s1
+-- The same in a clause that has a pattern, with a call of the function in the case.
+-- FAULTS: m1t m1 m1p
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : W → ℕ
-f x = elim x [ w (mk a b) ↦ a ]
+abbrev f : ℕ → W → P
+f zero x = mk zero zero
+f (suc n) x = elim x [ w (mk a b) ↦ elim (f n (w (mk a a))) [ mk c d ↦ mk a c ] ]
 
-ok : Id ℕ (f (w (mk zero n1))) zero
+ok : Id P (f n1 (w (mk zero n1))) (mk zero zero)
 ok = refl

@@ -1,311 +1,1010 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Building a table in which equal types have one entry.
+//! What a header declares. Each type here is in its item's table.
 
-ghost { from Rattle.types.specs.Closure.Closed use KeepsTraits, NamesATrait, sort_at };
-ghost { from Rattle.types.specs.Ranges use Grows, HasAll, KeepsNodes, count };
-ghost { from Rattle.types.specs.Table use Has, node_at };
-ghost { from Rattle.types.types use closed-Sort as Sort };
+ghost { from Rattle.types.specs.Formats.Items.Item use format as format_of_Item };
+ghost { from Rattle.types.specs.Formats.Items.ItemGenerics use format as format_of_Generics };
+ghost {
+  from Rattle.types.specs.Formats.Items.ItemGhostMembers use format as format_of_GhostMembers
+};
+ghost { from Rattle.types.specs.Formats.Items.ItemHeader use format as format_of_Header };
+ghost { from Rattle.types.specs.Formats.Items.ItemImpl use format as format_of_Impl };
+ghost { from Rattle.types.specs.Formats.Items.ItemInitializer use format as format_of_Initializer };
+ghost { from Rattle.types.specs.Formats.Items.ItemItemKind use format as format_of_ItemKind };
+ghost { from Rattle.types.specs.Formats.Items.ItemOrigin use format as format_of_Origin };
+ghost { from Rattle.types.specs.Formats.Items.ItemPart use format as format_of_Part };
+ghost { from Rattle.types.specs.Formats.Items.ItemTrait use format as format_of_Trait };
+ghost { from Rattle.types.specs.Formats.Items.ItemVisibility use format as format_of_Visibility };
+ghost { from Rattle.types.specs.Types.ItemHeader use Header };
+ghost { from Rattle.types.types use item-ItemKind as ItemKind };
+
+mod edit;
+mod fits;
+mod generics;
+mod members;
+mod parameters;
+mod prune;
+mod rewrite;
+mod signature;
+
+ghost { from Rattle.types.specs.Closure.Closed use HasItsTypes };
+ghost { from Rattle.types.specs.Fits use Fits, FitsGenerics, FitsKind, HasOutlives };
+ghost { from Rattle.types.specs.Closure.Mentions use sort_of };
+ghost { from Rattle.types.specs.Ranges use HasIndexed };
+ghost { from Rattle.types.specs.Table use HasAny };
 ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::item::has_types;
-use crate::{Head, Level, Lifetime, Sort, Table, Ty};
-use std::collections::HashMap;
-use walk::{Postorder, Step};
+use crate::proved::Inference;
+use crate::{
+    Definition, FullName, Head, LangItem, LevelParameters, Lifetime, List, Scalar, Table, Ty,
+    WideBits,
+};
+use base::{ItemId, Name};
+use encoding::{DecodeError, DecodeErrorKind, Decoder, Encode, Encoder, compact};
+pub use fits::Draft;
+use fits::{fits, has_outlives};
+pub(crate) use fits::{has_indexed, has_types};
+pub use parameters::{Outlives, Parameter};
+pub use prune::Kept;
+pub use signature::{Implementation, Inline, Owner, Receiver, Signature};
+use std::marker::Model;
+use std::sync::Arc;
 
-/// Most tables are small, so their first entries are found without a map, which would allocate.
-const IN_SLOTS: u32 = 128;
-
+/// A clone shares all of it, until either changes.
 #[derive(Drop)]
-pub struct Interner {
-    table: Table,
-    /// Each is 0, or one more than an entry's index. An entry is in the first free one from its hash on.
-    slots: [u8; 256],
-    /// The others, each at the first free key from its hash on.
-    others: HashMap<u32, Ty>,
+#[derive(PartialEq)]
+pub struct Item {
+    shared: Arc<Draft>,
 }
 
-impl Interner {
-    /// Entry `i` is `Parameter(i)`, for each of the first `parameter_count`.
-    pub fn new(parameter_count: u32) -> Self {
-        Interner::with_capacity(parameter_count, 0)
-    }
+impl Model for Item {
+    ghost { from Rattle.types.specs.Types.ItemHeader use Header };
 
-    pub fn with_capacity(parameter_count: u32, entries: usize) -> Self {
-        let mut interner = Interner {
-            table: Table::with_capacity(entries),
-            slots: [0; 256],
-            others: HashMap::new(),
-        };
-        interner.restart(parameter_count);
-        interner
-    }
+    ghost Value = { Header };
 
-    /// Like `new`, but keeps the memory.
-    pub fn restart(&mut self, parameter_count: u32) {
-        self.table.clear();
-        self.slots = [0; 256];
-        if !self.others.is_empty() {
-            self.others.clear();
-        }
-        for index in 0..parameter_count {
-            self.add(Head::Parameter(index), &[], &[]);
+    ghost Item = {
+        λ shared. (shared).header
+    };
+}
+
+impl Clone for Item {
+    ghost { from Rattle.core.specs.Traits.Clone use always };
+
+    ghost is_clone = { λ item clone. clone ≡ item };
+    ghost exact = { always };
+
+    #[total]
+    fn clone(&self) -> Self {
+        Item {
+            shared: self.shared.clone(),
         }
     }
+}
 
-    pub fn try_add(&mut self, head: Head, lifetimes: &[Lifetime], children: &[Ty]) -> Option<Ty>
-        ensures { Grows self.old.table self.new.table }
-    {
-        if !has_types(&self.table, children) {
+#[derive(Drop, PartialEq)]
+pub struct Header {
+    path: FullName,
+    visibility: Visibility,
+    lang: Option<LangItem>,
+    table: Table,
+    generics: Generics,
+    kind: ItemKind,
+    constant: Option<(Owner, Initializer)>,
+    stage: u64,
+    defines: Option<ItemId>,
+    variant: Option<(u32, u32)>,
+}
+
+impl Encode for Header {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Header };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        self.path.encode(out);
+        self.visibility.encode(out);
+        self.lang.encode(out);
+        self.table.encode(out);
+        self.generics.encode(out);
+        self.kind.encode(out);
+        self.constant.encode(out);
+        compact::wide::encode(self.stage, out);
+        self.defines.encode(out);
+        self.variant.encode(out);
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Ok(Header {
+            path: FullName::decode(input)?,
+            visibility: Visibility::decode(input)?,
+            lang: Option::decode(input)?,
+            table: Table::decode(input)?,
+            generics: Generics::decode(input)?,
+            kind: ItemKind::decode(input)?,
+            constant: Option::decode(input)?,
+            stage: compact::wide::decode(input)?,
+            defines: Option::decode(input)?,
+            variant: Option::decode(input)?,
+        })
+    }
+}
+
+impl Item {
+    ghost { from RattleLemmas.Options use IsSome };
+    ghost { from RattleLemmas.Tests use IsTrue };
+    ghost { from Rattle.types.specs.Items use name_of };
+    ghost { from Rattle.types.specs.Closure.Mentions use namesakes_of, sort_of };
+    ghost { from Rattle.types.types use closed-Sort as Sort };
+
+    pub fn try_new(
+        path: FullName,
+        visibility: Visibility,
+        lang: Option<LangItem>,
+        table: Table,
+        generics: Generics,
+        kind: ItemKind,
+    ) -> Option<Self> {
+        if !fits(&table, &generics, &kind) {
             return None;
         }
-        Some(self.add(head, lifetimes, children))
+        Some(Item::from_parts(path, visibility, lang, table, generics, kind))
     }
 
-    /// Appends the entries of `from` that this table is too short to have, up to `last`.
-    pub(crate) fn copy_through(&mut self, from: &Table, last: Ty)
-        requires { Has from.now last }
-        ensures { Grows self.old.table self.new.table × Has self.new.table last }
-    {
-        while self.table.len() <= last.index() {
-            let ty = Ty::from_index(self.table.len());
-            self.append(
-                from.head_at(ty),
-                from.lifetimes_at(ty),
-                from.levels(ty),
-                from.children_at(ty),
-            );
-        }
-    }
-
-    /// It gets an entry even if it has one, since a table that wasn't interned may repeat a type.
-    fn append(
-        &mut self,
-        head: Head,
-        lifetimes: &[Lifetime],
-        levels: &[Option<Level>],
-        children: &[Ty],
-    )
-        requires { HasAll self.old.table children.now }
-        ensures { count self.old.table < count self.new.table }
-    {
-        let count = self.table.len();
-        self.add_with_levels(head, lifetimes, levels, children);
-        if self.table.len() == count {
-            self.table
-                .push_with_levels(head, lifetimes, levels, children);
-        }
-    }
-
-    pub(crate) fn copy(&mut self, from: &Table, ty: Ty) -> Ty
-        requires { Has from.now ty }
-        ensures grows { Grows self.old.table self.new.table }
-        ensures has { Has self.new.table result }
-    {
-        let mut walk = Postorder::new(ty);
-        loop {
-            match walk.step() {
-                Step::Enter(part) => walk.open(part, from.children_at(part)),
-                Step::Leave(part) => {
-                    let copy = self.add_with_levels(
-                        from.head_at(part),
-                        from.lifetimes_at(part),
-                        from.levels(part),
-                        walk.results(),
-                    );
-                    walk.finish(copy);
-                }
-                Step::Done => return walk.result(),
-            }
-        }
-    }
-
-    pub fn add(&mut self, head: Head, lifetimes: &[Lifetime], children: &[Ty]) -> Ty
-        requires { HasAll self.old.table children.now }
-        ensures keeps { Grows self.old.table self.new.table }
-        ensures has { Has self.new.table result }
-        ensures nodes { KeepsNodes self.old.table self.new.table }
-        ensures head { (node_at self.new.table result).head ≡ head }
-        ensures traits { KeepsTraits self.old.table self.new.table }
-    {
-        self.add_with_levels(head, lifetimes, &[], children)
-    }
-
-    #[inline(always)]
-    pub fn try_add_with_levels(
-        &mut self,
-        head: Head,
-        lifetimes: &[Lifetime],
-        levels: &[Option<Level>],
-        children: &[Ty],
-    ) -> Option<Ty>
-        ensures { Grows self.old.table self.new.table }
-    {
-        if !has_types(&self.table, children) {
-            return None;
-        }
-        Some(self.add_with_levels(head, lifetimes, levels, children))
-    }
-
-    pub fn add_with_levels(
-        &mut self,
-        head: Head,
-        lifetimes: &[Lifetime],
-        levels: &[Option<Level>],
-        children: &[Ty],
-    ) -> Ty
-        requires { HasAll self.old.table children.now }
-        ensures keeps { Grows self.old.table self.new.table }
-        ensures has { Has self.new.table result }
-        ensures nodes { KeepsNodes self.old.table self.new.table }
-        ensures head { (node_at self.new.table result).head ≡ head }
-        ensures traits { KeepsTraits self.old.table self.new.table }
-    {
-        self.find_or_append(head, lifetimes, levels, children)
-    }
-
-    #[inline]
-    fn find_or_append(
-        &mut self,
-        head: Head,
-        lifetimes: &[Lifetime],
-        levels: &[Option<Level>],
-        children: &[Ty],
-    ) -> Ty
-        requires { HasAll self.old.table children.now }
-        ensures keeps { Grows self.old.table self.new.table }
-        ensures has { Has self.new.table result }
-        ensures nodes { KeepsNodes self.old.table self.new.table }
-        ensures head { (node_at self.new.table result).head ≡ head }
-    {
-        let key = summary(head, children);
-        let mut slot = (key / 0x100_0000) as u8;
-        while let Some(index) = self.slots[slot as usize].checked_sub(1) {
-            let ty = Ty::from_index(index as u32);
-            if self.is(ty, head, lifetimes, children) && self.table.levels(ty) == levels {
-                return ty;
-            }
-            slot = slot.wrapping_add(1);
-        }
-
-        let count = self.table.len();
-        if count >= IN_SLOTS {
-            return self.intern_by_map(key, head, lifetimes, levels, children);
-        }
-        self.slots[slot as usize] = count as u8 + 1;
-        self.push_node(head, lifetimes, levels, children)
-    }
-
-    #[inline(never)]
-    fn intern_by_map(
-        &mut self,
-        mut key: u32,
-        head: Head,
-        lifetimes: &[Lifetime],
-        levels: &[Option<Level>],
-        children: &[Ty],
-    ) -> Ty
-        requires { HasAll self.old.table children.now }
-        ensures keeps { Grows self.old.table self.new.table }
-        ensures has { Has self.new.table result }
-        ensures nodes { KeepsNodes self.old.table self.new.table }
-        ensures head { (node_at self.new.table result).head ≡ head }
-    {
-        while let Some(&ty) = self.others.get(&key) {
-            if self.is(ty, head, lifetimes, children) && self.table.levels(ty) == levels {
-                return ty;
-            }
-            key = key.wrapping_add(1);
-        }
-
-        let ty = self.push_node(head, lifetimes, levels, children);
-        self.others.insert(key, ty);
-        ty
-    }
-
-    #[inline(always)]
-    fn push_node(
-        &mut self,
-        head: Head,
-        lifetimes: &[Lifetime],
-        levels: &[Option<Level>],
-        children: &[Ty],
-    ) -> Ty
-        requires { HasAll self.old.table children.now }
-        ensures keeps { Grows self.old.table self.new.table × Has self.new.table result }
-        ensures nodes { KeepsNodes self.old.table self.new.table }
-        ensures head { (node_at self.new.table result).head ≡ head }
-    {
-        self.table
-            .push_with_levels(head, lifetimes, levels, children)
-    }
-
-    fn is(&self, ty: Ty, head: Head, lifetimes: &[Lifetime], children: &[Ty]) -> bool
+    pub fn from_parts(
+        path: FullName,
+        visibility: Visibility,
+        lang: Option<LangItem>,
+        table: Table,
+        generics: Generics,
+        kind: ItemKind,
+    ) -> Self
+        requires { FitsGenerics table generics × FitsKind table kind }
         ensures {
-            IsTrue result → Has self.now.table ty × ((node_at self.now.table ty).head ≡ head)
+            (result.path ≡ path)
+            × (result.table ≡ table)
+            × (result.generics ≡ generics)
+            × (result.kind ≡ kind)
         }
     {
-        self.table.has(ty)
-            && self.table.head_at(ty).is(head)
-            && self.table.children_at(ty) == children
-            && self.table.lifetimes_at(ty) == lifetimes
+        let header = Header {
+            path,
+            visibility,
+            lang,
+            table,
+            generics,
+            kind,
+            constant: None,
+            stage: 0,
+            defines: None,
+            variant: None,
+        };
+        Item {
+            shared: Arc::new(Draft { header }),
+        }
     }
 
-    pub fn add_bound(
-        &mut self,
-        trait_id: base::ItemId,
-        binds: u32,
-        lifetimes: &[Lifetime],
-        levels: &[Option<Level>],
-        children: &[Ty],
-    ) -> Ty
-        requires { HasAll self.old.table children.now }
-        ensures keeps { Grows self.old.table self.new.table }
-        ensures traits { KeepsTraits self.old.table self.new.table }
-        ensures has { Has self.new.table result }
-        ensures names {
-            (items : _)
-            → sort_at items trait_id ≡ Some Sort.Trait
-            → NamesATrait items self.new.table (Some result)
-        }
+    /// The same as `==`, but at once for a clone.
+    pub fn is_same(&self, other: &Item) -> bool {
+        Arc::ptr_eq(&self.shared, &other.shared) || *self == *other
+    }
+
+    pub fn path(&self) -> &FullName
+        ensures { result.now ≡ self.now.path }
     {
-        self.add_with_levels(
-            Head::Bound {
-                trait_id,
-                binds,
-                has_self: true,
-            },
-            lifetimes,
-            levels,
-            children,
-        )
+        &self.shared.header.path
+    }
+
+    pub fn visibility(&self) -> Visibility {
+        self.shared.header.visibility
+    }
+
+    pub fn lang(&self) -> Option<LangItem>
+        ensures { result ≡ self.now.lang }
+    {
+        self.shared.header.lang
+    }
+
+    /// Whether it is the item `name` inside `parent`, and not another with that id.
+    pub fn is_child(&self, parent: ItemId, name: &str) -> bool {
+        self.id() == parent.child(name) && self.name() == name
+    }
+
+    pub fn is_test_with_result(&self) -> bool {
+        matches!(self.kind(), ItemKind::Function(it) if it.is_test_with_result)
+    }
+
+    /// Whether its result is turned into an exit status. That holds of `main`, and of a test that has one.
+    #[inline]
+    pub fn is_entry_point(&self) -> bool {
+        let ItemKind::Function(it) = self.kind() else {
+            return false;
+        };
+        it.is_test_with_result
+            || (self.path().as_str().ends_with("::main")
+                && self.id() == ItemId::root(self.krate()).child("main")
+                && !it.is_async()
+                && self.own_table().children_at(it.ty()).len() == 1)
     }
 
     pub fn table(&self) -> &Table
         ensures { result.now ≡ self.now.table }
     {
-        &self.table
+        &self.shared.header.table
     }
 
-    /// Gives the table, and takes another's memory. Only `restart` may come next.
-    pub fn exchange(&mut self, spare: Table) -> Table {
-        std::mem::replace(&mut self.table, spare)
-    }
-
-    pub fn finish(self) -> Table
-        ensures { result ≡ self.table }
+    /// The same, with what holds of it.
+    pub fn own_table(&self) -> &Table
+        ensures is { result.now ≡ self.now.table }
+        ensures fits { Fits self.now }
     {
-        self.table
+        &self.shared.header.table
+    }
+
+    pub fn generics(&self) -> &Generics
+        ensures { result.now ≡ self.now.generics }
+    {
+        &self.shared.header.generics
+    }
+
+    pub fn kind(&self) -> &ItemKind
+        ensures { result.now ≡ self.now.kind }
+    {
+        &self.shared.header.kind
+    }
+
+    pub(crate) fn own_kind(&self) -> &ItemKind
+        ensures is { result.now ≡ self.now.kind }
+        ensures fits { FitsKind self.now.table result.now }
+    {
+        &self.shared.header.kind
+    }
+
+    pub fn is_foreign_function(&self) -> bool {
+        matches!(self.kind(), ItemKind::Function(it) if it.is_foreign())
+    }
+
+    pub fn is_in_library(&self) -> bool {
+        matches!(self.krate(), "alloc" | "core" | "std")
+    }
+
+    /// If it is an `Rc` or an `Arc` of a `dyn`, the module in `std::object::unproved` whose functions pass it
+    /// off as a box.
+    pub fn passes_as_box(&self) -> Option<&'static str> {
+        match self.path().as_str() {
+            "std::rc::object::RcDyn" => Some("rc"),
+            "std::sync::arc::object::ArcDyn" => Some("sync"),
+            _ => None,
+        }
+    }
+
+    pub fn is_upcast(&self) -> bool {
+        matches!(self.kind(), ItemKind::Function(it) if matches!(it.implementation(), Implementation::Upcast))
+    }
+
+    pub fn is_public(&self) -> bool {
+        self.shared.header.visibility == Visibility::Public
+    }
+
+    pub fn id(&self) -> ItemId
+        ensures { result ≡ self.now.path.id }
+    {
+        self.shared.header.path.id()
+    }
+
+    pub fn name(&self) -> &str
+        ensures { result.now ≡ name_of self.now }
+    {
+        self.shared.header.path.last()
+    }
+
+    pub fn krate(&self) -> &str {
+        self.shared.header.path.first()
+    }
+
+    /// For a named impl, every impl with its name, in written order. Any other item has none.
+    pub fn namesakes(&self) -> &[ItemId]
+        ensures { result.now ≡ namesakes_of self.now.kind }
+    {
+        match self.kind() {
+            ItemKind::Impl(it) => it.namesakes.as_slice(),
+            _ => &[],
+        }
+    }
+
+    pub fn is_named_impl(&self) -> bool
+        ensures { IsTrue result → sort_of self.now.kind ≡ Sort.Impl }
+    {
+        !self.namesakes().is_empty()
+    }
+
+    /// Whether importing this named impl overrides the default. One for a bare parameter would
+    /// override every default, even in its own bounds. And a type's default impls keep to each other,
+    /// so `inside` is the type of the default impl that is asking, if any.
+    pub fn overrides_default(&self, inside: Option<Head>) -> bool {
+        match self.self_head() {
+            None | Some(Head::Parameter(_)) => false,
+            head => head != inside,
+        }
+    }
+
+    /// The head of the type that this is an impl of a trait for.
+    pub fn self_head(&self) -> Option<Head> {
+        match self.kind() {
+            ItemKind::Impl(it) if it.implements.is_some() => Some(
+                self.own_table().head_at(it.self_ty),
+            ),
+            _ => None,
+        }
+    }
+
+    /// Whether it is the dialect's `impl dyn Trait`, whose type is kept as a shared reference.
+    pub fn is_impl_for_dyn(&self) -> bool {
+        matches!(self.kind(), ItemKind::Impl(it) if it.unsized_trait.is_some())
+            && self.has_dyn_in_self()
+    }
+
+    /// Whether it is an impl that a body has for calling a pointer to a `dyn`. No other derived impl names one.
+    pub fn is_dyn_call(&self) -> bool {
+        matches!(self.kind(), ItemKind::Impl(it) if it.origin() == Origin::Derived && it.implements.is_some())
+            && self.has_dyn_in_self()
+    }
+
+    fn has_dyn_in_self(&self) -> bool {
+        let ItemKind::Impl(it) = self.kind() else {
+            return false;
+        };
+        let table = self.own_table();
+        matches!(table.children_at(it.self_ty).first(), Some(&it) if table.head_at(it) == Head::Dyn)
+    }
+
+    /// Whether it is a trait that may have named impls.
+    pub fn takes_named_impls(&self) -> bool {
+        match (self.kind(), self.lang()) {
+            (ItemKind::Trait(_), Some(lang)) => lang.takes_named_impls(),
+            (ItemKind::Trait(it), None) => !it.is_unsafe(),
+            _ => false,
+        }
+    }
+
+    /// The type of a function or a constant.
+    pub fn ty(&self) -> Option<Ty>
+        ensures { HasItsTypes self.now → HasAny self.now.table result }
+    {
+        match self.kind() {
+            ItemKind::Function(signature) => Some(signature.ty),
+            ItemKind::Const(ty) => Some(*ty),
+            _ => None,
+        }
+    }
+
+    /// Its kind is `Function` if its trait keeps it as a method.
+    #[inline]
+    pub fn constant(&self) -> Option<(Owner, Initializer)>
+        ensures { result ≡ self.now.constant }
+    {
+        self.shared.header.constant
+    }
+
+    /// The type of a constant's value.
+    pub fn constant_ty(&self) -> Option<Ty>
+        ensures { HasAny self.now.table result }
+    {
+        self.constant()?;
+        let table = self.own_table();
+        let ty = match self.kind() {
+            ItemKind::Const(ty) => *ty,
+            ItemKind::Function(it) => *table.children_at(it.ty()).first()?,
+            _ => return None,
+        };
+        if table.has(ty) { Some(ty) } else { None }
+    }
+
+    pub fn set_stage(&mut self, stage: u64) {
+        let own = Arc::make_mut(&mut self.shared);
+        own.set_stage(stage);
+    }
+
+    fn set_defines(&mut self, linked: Option<ItemId>) {
+        let own = Arc::make_mut(&mut self.shared);
+        own.set_defines(linked);
+    }
+
+    pub fn set_visibility(&mut self, visibility: Visibility) {
+        let own = Arc::make_mut(&mut self.shared);
+        own.header.visibility = visibility;
+    }
+
+    pub fn set_constant(&mut self, owner: Owner, initializer: Initializer) {
+        let own = Arc::make_mut(&mut self.shared);
+        own.header.constant = Some((owner, initializer));
+    }
+
+    /// For a thread local or a type that has `uses`, one more than the highest of those that it uses.
+    /// A linked type's has 0 in its low half, and a new tier in its high half. Any other item's is 0.
+    pub fn stage(&self) -> u64 {
+        self.shared.header.stage
+    }
+
+    /// Whether it is in an `extern "Rattle"` block, so that a later crate defines it.
+    pub fn is_linked(&self) -> bool {
+        match self.kind() {
+            ItemKind::Function(it) => matches!(it.implementation(), Implementation::Linked),
+            _ => self.is_linked_type(),
+        }
+    }
+
+    /// The same, for just a type. It is an empty struct, and the later crate defines only what it owns.
+    pub fn is_linked_type(&self) -> bool {
+        matches!(self.kind(), ItemKind::Type(_))
+            && self.stage() != 0
+            && self.stage().trailing_zeros() >= u32::BITS
+    }
+
+    /// The linked item whose body or meaning this is.
+    pub fn defines(&self) -> Option<ItemId>
+        ensures { result ≡ self.now.defines }
+    {
+        self.shared.header.defines
+    }
+
+    /// The bits of a scalar constant. A trait's has none, since an impl may replace it.
+    pub fn literal(&self) -> Option<u64> {
+        match self.constant()? {
+            (Owner::Trait(..), _) => None,
+            (_, Initializer::Bits(bits) | Initializer::Computed(bits)) => bits.narrow(),
+            _ => None,
+        }
+    }
+
+    /// For a constant that is written as a variant with no fields, perhaps inside structs of one field:
+    /// that variant's position, and how many its enum may have. A trait's constant has none.
+    pub fn variant(&self) -> Option<(u32, u32)> {
+        match self.constant()? {
+            (Owner::Trait(..), _) => None,
+            _ => self.shared.header.variant,
+        }
+    }
+
+    pub fn set_variant(&mut self, variant: Option<(u32, u32)>) {
+        let own = Arc::make_mut(&mut self.shared);
+        own.header.variant = variant;
+    }
+
+    /// A copy of the item that is this impl, with more of its parts set.
+    pub fn with_witnesses(&self, of: &Impl, from: &Inference, witnesses: &[(u32, Ty)]) -> Item
+        requires has { HasIndexed from.now.table witnesses.now }
+        requires own {
+            FitsKind self.now.table self.now.kind → FitsKind self.now.table (ItemKind.Impl of.now)
+        }
+    {
+        let (mut table, mut extended) = (self.own_table().clone(), of.copy());
+        for &(index, witness) in witnesses {
+            extended
+                .witnesses
+                .push((index, from.copy_into(&mut table, witness)));
+        }
+        Item::from_parts(
+            self.path().clone(),
+            self.visibility(),
+            self.lang(),
+            table,
+            self.generics().copy(),
+            ItemKind::Impl(extended),
+        )
+    }
+
+    /// A copy of the item with this number in place of a `Head::Uncomputed`.
+    pub fn with_number(&self, stand_in: Head, number: u64) -> Option<Item> {
+        let mut copy = Item::try_new(
+            self.path().clone(),
+            self.visibility(),
+            self.lang(),
+            self.table()
+                .with_head_replaced(stand_in, Head::Number(number)),
+            self.generics().copy(),
+            self.kind().clone(),
+        )?;
+        if let Some((owner, initializer)) = self.constant() {
+            copy.set_constant(owner, initializer);
+        }
+        copy.set_stage(self.stage());
+        copy.set_defines(self.defines());
+        copy.set_variant(self.variant());
+        Some(copy)
+    }
+
+    pub fn try_set_outlives(&mut self, outlives: Vec<Outlives>) -> Option<()>
+        ensures { HasOutlives self.old.table outlives → IsSome result }
+    {
+        if !has_outlives(self.table(), &outlives) {
+            return None;
+        }
+        let own = Arc::make_mut(&mut self.shared);
+        own.header.generics.outlives = List::from_vec(outlives);
+        Some(())
     }
 }
 
-fn summary(head: Head, children: &[Ty]) -> u32 {
-    let mut summary = head.fingerprint().wrapping_mul(0x9e37_79b1);
-    for child in children {
-        summary = summary
-            .wrapping_add(child.index())
-            .wrapping_mul(0x9e37_79b1);
+impl Encode for Item {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Item };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        Header::encode(&self.shared.header, out);
     }
-    summary
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        let header = Header::decode(input)?;
+        if !fits(&header.table, &header.generics, &header.kind) {
+            return Err(input.error(encoding::DecodeErrorKind::InvalidValue));
+        }
+        Ok(Item {
+            shared: Arc::new(Draft { header }),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Visibility {
+    Public,
+    /// In this module and those inside it.
+    Within(ItemId),
+}
+
+impl Encode for Visibility {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Visibility };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        match self {
+            Visibility::Public => 0u8.encode(out),
+            Visibility::Within(it) => {
+                1u8.encode(out);
+                it.encode(out);
+            }
+        }
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        match u8::decode(input)? {
+            0 => Ok(Visibility::Public),
+            1 => Ok(Visibility::Within(ItemId::decode(input)?)),
+            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+        }
+    }
+}
+
+#[derive(Clone, Drop, PartialEq)]
+pub enum ItemKind {
+    Type(Definition),
+    Trait(Trait),
+    Impl(Impl),
+    Function(Signature),
+    Alias(Ty),
+    Const(Ty),
+    Static(Ty),
+    ThreadLocal(Ty),
+}
+
+impl Encode for ItemKind {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+    ghost { from Rattle.types.types use item-ItemKind as ItemKind };
+
+    ghost format = { format_of_ItemKind };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        match self {
+            ItemKind::Type(it) => {
+                0u8.encode(out);
+                it.encode(out);
+            }
+            ItemKind::Trait(it) => {
+                1u8.encode(out);
+                it.encode(out);
+            }
+            ItemKind::Impl(it) => {
+                2u8.encode(out);
+                it.encode(out);
+            }
+            ItemKind::Function(it) => {
+                3u8.encode(out);
+                it.encode(out);
+            }
+            ItemKind::Alias(it) => {
+                4u8.encode(out);
+                it.encode(out);
+            }
+            ItemKind::Const(it) => {
+                5u8.encode(out);
+                it.encode(out);
+            }
+            ItemKind::Static(it) => {
+                6u8.encode(out);
+                it.encode(out);
+            }
+            ItemKind::ThreadLocal(it) => {
+                7u8.encode(out);
+                it.encode(out);
+            }
+        }
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        match u8::decode(input)? {
+            0 => Ok(ItemKind::Type(Definition::decode(input)?)),
+            1 => Ok(ItemKind::Trait(Trait::decode(input)?)),
+            2 => Ok(ItemKind::Impl(Impl::decode(input)?)),
+            3 => Ok(ItemKind::Function(Signature::decode(input)?)),
+            4 => Ok(ItemKind::Alias(Ty::decode(input)?)),
+            5 => Ok(ItemKind::Const(Ty::decode(input)?)),
+            6 => Ok(ItemKind::Static(Ty::decode(input)?)),
+            7 => Ok(ItemKind::ThreadLocal(Ty::decode(input)?)),
+            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+        }
+    }
+}
+
+/// What is known of a constant's value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Initializer {
+    /// By each impl of its trait.
+    Required,
+    /// It isn't a scalar, or hasn't been computed.
+    Written,
+    /// A literal, or integer arithmetic on literals, which is the same on every target.
+    Bits(WideBits),
+    /// The const parameter with this index.
+    Parameter(u32),
+    /// A trait's constant, from the witness parameter with this index.
+    Forwarded(ItemId, u32),
+    /// The bits that the interpreter found, for this target.
+    Computed(WideBits),
+    /// Each use runs its body, since a proof can't read its value from a static.
+    AtEachUse,
+}
+
+impl Encode for Initializer {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Initializer };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        match self {
+            Initializer::Required => 0u8.encode(out),
+            Initializer::Written => 1u8.encode(out),
+            Initializer::Bits(it) => {
+                2u8.encode(out);
+                it.encode(out);
+            }
+            Initializer::Parameter(it) => {
+                3u8.encode(out);
+                compact::encode(*it, out);
+            }
+            Initializer::Forwarded(first, second) => {
+                4u8.encode(out);
+                first.encode(out);
+                compact::encode(*second, out);
+            }
+            Initializer::Computed(it) => {
+                5u8.encode(out);
+                it.encode(out);
+            }
+            Initializer::AtEachUse => 6u8.encode(out),
+        }
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        match u8::decode(input)? {
+            0 => Ok(Initializer::Required),
+            1 => Ok(Initializer::Written),
+            2 => Ok(Initializer::Bits(WideBits::decode(input)?)),
+            3 => Ok(Initializer::Parameter(compact::decode(input)?)),
+            4 => Ok(Initializer::Forwarded(ItemId::decode(input)?, compact::decode(input)?)),
+            5 => Ok(Initializer::Computed(WideBits::decode(input)?)),
+            6 => Ok(Initializer::AtEachUse),
+            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+        }
+    }
+}
+
+/// Where a type or an impl comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Written,
+    /// From a `derive`, or from a type's fields for `Send`, `Sync` and `Unpin`.
+    Derived,
+    /// From a closure, whose body is this method.
+    Closure(ItemId),
+    /// From this `async fn`.
+    Coroutine(ItemId),
+    /// From the `impl Trait` that this function returns.
+    Opaque(ItemId),
+}
+
+impl Encode for Origin {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Origin };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        match self {
+            Origin::Written => 0u8.encode(out),
+            Origin::Derived => 1u8.encode(out),
+            Origin::Closure(it) => {
+                2u8.encode(out);
+                it.encode(out);
+            }
+            Origin::Coroutine(it) => {
+                3u8.encode(out);
+                it.encode(out);
+            }
+            Origin::Opaque(it) => {
+                4u8.encode(out);
+                it.encode(out);
+            }
+        }
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        match u8::decode(input)? {
+            0 => Ok(Origin::Written),
+            1 => Ok(Origin::Derived),
+            2 => Ok(Origin::Closure(ItemId::decode(input)?)),
+            3 => Ok(Origin::Coroutine(ItemId::decode(input)?)),
+            4 => Ok(Origin::Opaque(ItemId::decode(input)?)),
+            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+        }
+    }
+}
+
+/// A member of an impl starts with the impl's. A member of a trait starts with the trait's, which
+/// are `Self`, its other parameters, and the witness that `Self` implements it. An item's own
+/// parameters are the named ones, and then a witness for each bound.
+#[derive(Clone, Drop, PartialEq)]
+pub struct Generics {
+    lifetimes: List<Name>,
+    parameters: List<Parameter>,
+    outlives: List<Outlives>,
+    defaults: List<(u32, Ty)>,
+    inherited: u32,
+    imported: List<ItemId>,
+    unwritten: List<u32>,
+    levels: LevelParameters,
+    const_types: List<(u32, Scalar)>,
+    maybe_sized: List<u32>,
+}
+
+impl Encode for Generics {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Generics };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        self.lifetimes.encode(out);
+        self.parameters.encode(out);
+        self.outlives.encode(out);
+        self.defaults.encode(out);
+        compact::encode(self.inherited, out);
+        self.imported.encode(out);
+        self.unwritten.encode(out);
+        self.levels.encode(out);
+        self.const_types.encode(out);
+        self.maybe_sized.encode(out);
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Ok(Generics {
+            lifetimes: List::decode(input)?,
+            parameters: List::decode(input)?,
+            outlives: List::decode(input)?,
+            defaults: List::decode(input)?,
+            inherited: compact::decode(input)?,
+            imported: List::decode(input)?,
+            unwritten: List::decode(input)?,
+            levels: LevelParameters::decode(input)?,
+            const_types: List::decode(input)?,
+            maybe_sized: List::decode(input)?,
+        })
+    }
+}
+
+/// Those of a trait's ghost members that a `dyn`, or a bound on a generic member, would have to choose.
+#[derive(Clone, Copy, PartialEq)]
+pub enum GhostMembers {
+    Absent,
+    AllHaveDefaults,
+    SomeLackDefaults,
+}
+
+impl Encode for GhostMembers {
+    ghost format = { format_of_GhostMembers };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        match self {
+            GhostMembers::Absent => 0u8.encode(out),
+            GhostMembers::AllHaveDefaults => 1u8.encode(out),
+            GhostMembers::SomeLackDefaults => 2u8.encode(out),
+        }
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        match u8::decode(input)? {
+            0 => Ok(GhostMembers::Absent),
+            1 => Ok(GhostMembers::AllHaveDefaults),
+            2 => Ok(GhostMembers::SomeLackDefaults),
+            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+        }
+    }
+}
+
+#[derive(Clone, Drop, PartialEq)]
+pub struct Trait {
+    is_marker: bool,
+    is_unsafe: bool,
+    ghosts: GhostMembers,
+    has_contracts: bool,
+    parts: List<Part>,
+    methods: List<ItemId>,
+    constants: List<ItemId>,
+    final_methods: List<ItemId>,
+    inner_bounds: List<u32>,
+}
+
+impl Encode for Trait {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Trait };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        self.is_marker.encode(out);
+        self.is_unsafe.encode(out);
+        self.ghosts.encode(out);
+        self.has_contracts.encode(out);
+        self.parts.encode(out);
+        self.methods.encode(out);
+        self.constants.encode(out);
+        self.final_methods.encode(out);
+        self.inner_bounds.encode(out);
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Ok(Trait {
+            is_marker: bool::decode(input)?,
+            is_unsafe: bool::decode(input)?,
+            ghosts: GhostMembers::decode(input)?,
+            has_contracts: bool::decode(input)?,
+            parts: List::decode(input)?,
+            methods: List::decode(input)?,
+            constants: List::decode(input)?,
+            final_methods: List::decode(input)?,
+            inner_bounds: List::decode(input)?,
+        })
+    }
+}
+
+#[derive(Drop, PartialEq)]
+pub enum Part {
+    Type(Name),
+    /// A witness for a supertrait, or for a bound on a parameter or an associated type.
+    Witness(Ty),
+    /// A generic associated type is two of these. See [`Family`](crate::Family).
+    Family(ItemId),
+}
+
+impl Clone for Part {
+    ghost { from Rattle.core.specs.Traits.Clone use always };
+
+    ghost is_clone = { λ it clone. clone ≡ it };
+    ghost exact = { always };
+
+    #[total]
+    fn clone(&self) -> Self {
+        match self {
+            Part::Type(name) => Part::Type(name.clone()),
+            Part::Witness(bound) => Part::Witness(*bound),
+            Part::Family(id) => Part::Family(*id),
+        }
+    }
+}
+
+impl Encode for Part {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Part };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        match self {
+            Part::Type(it) => {
+                0u8.encode(out);
+                it.encode(out);
+            }
+            Part::Witness(it) => {
+                1u8.encode(out);
+                it.encode(out);
+            }
+            Part::Family(it) => {
+                2u8.encode(out);
+                it.encode(out);
+            }
+        }
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        match u8::decode(input)? {
+            0 => Ok(Part::Type(Name::decode(input)?)),
+            1 => Ok(Part::Witness(Ty::decode(input)?)),
+            2 => Ok(Part::Family(ItemId::decode(input)?)),
+            _ => Err(input.error(DecodeErrorKind::InvalidValue)),
+        }
+    }
+}
+
+#[derive(Clone, Drop, PartialEq)]
+pub struct Impl {
+    self_ty: Ty,
+    implements: Option<Ty>,
+    members: List<ItemId>,
+    origin: Origin,
+    name: Option<Name>,
+    namesakes: List<ItemId>,
+    witnesses: List<(u32, Ty)>,
+    unsized_trait: Option<ItemId>,
+    wide_heads: List<ItemId>,
+}
+
+impl Encode for Impl {
+    ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
+
+    ghost format = { format_of_Impl };
+
+    #[total]
+    fn encode(&self, out: &mut Encoder) {
+        self.self_ty.encode(out);
+        self.implements.encode(out);
+        self.members.encode(out);
+        self.origin.encode(out);
+        self.name.encode(out);
+        self.namesakes.encode(out);
+        self.witnesses.encode(out);
+        self.unsized_trait.encode(out);
+        self.wide_heads.encode(out);
+    }
+
+    #[total]
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+        Ok(Impl {
+            self_ty: Ty::decode(input)?,
+            implements: Option::decode(input)?,
+            members: List::decode(input)?,
+            origin: Origin::decode(input)?,
+            name: Option::decode(input)?,
+            namesakes: List::decode(input)?,
+            witnesses: List::decode(input)?,
+            unsized_trait: Option::decode(input)?,
+            wide_heads: List::decode(input)?,
+        })
+    }
 }

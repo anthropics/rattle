@@ -1,81 +1,54 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The theory's tests of an argument, from places in lists.
+-- What holds while `schedule` orders the moves.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
-from Rattle.mir.specs.Meaning use operand_of, ty_of
-from Rattle.mir.types use rvalue-Operand as Operand, ty-Ty as Ty
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.mir.specs.Meaning use operand_of
+from Rattle.mir.types use rvalue-Operand as Operand
+from Rattle.recursion.specs.Moving use Move, passes
+from Rattle.recursion.specs.Views use Describes, move_of
+from Rattle.recursion.types use owed-Join as Join, plan-Header as Header
 use RattleLanguage.Syntax
-from RattleRecursion.Moves use Origins, hold_arguments, is_passed_as, is_same_operand
-from RattleRecursion.Owed use compare_types, is_same_type
-from native.List use get_elem?, get_elem? as slice_get, get_or, length
-from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use some, some as Some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleLemmas.Quantifiers use All, SomeIndex
+use RattleRecursion.Moves as Theory
+from RattleRecursion.Moves use Origins, origin_of
+from native.List use get_or
+from std.Bool use true
+from std.List use List, map, ◌++◌
+from std.Logic use ◌⊎◌
+from std.Option use Option
+from std.Path use ◌≡◌
 
-same_type : (ty : Syntax.Ty) → is_same_type ty ty ≡ true
-same_type ty = by_answer (compare_types ty ty)
-  where
-    by_answer : (it : Dec (ty ≡ ty)) → elim it [ yes _ ↦ true | no _ ↦ false ] ≡ true
-    by_answer (yes _) = refl
-    by_answer (no differs) = absurd (differs refl)
+abbrev pub move_at : List Move → (index : ℕ) → Move
+move_at moves index = get_or moves index (0, Operand.Copy 0)
 
-same_operand : (it : Syntax.Operand) → is_same_operand it it ≡ true
-same_operand (Syntax.copy _) = grind_qf
-same_operand (Syntax.constant ty _) = grind_qf (same_type ty)
+abbrev pub IsAwaited : (pending : List Move) (local : ℕ) → Type 0
+IsAwaited pending local = SomeIndex pending λ index. (move_at pending index).0 ≡ local
 
-pub found_type : (types : List Ty) (local : ℕ) (ty : Ty)
-    → slice_get types local ≡ Some ty
-    → get_elem? (map ty_of types) local ≡ some (ty_of ty)
-found_type [] _ _ never = cc
-found_type (first ∷ _) zero ty same = cc
-found_type (_ ∷ rest) (suc local) ty found = found_type rest local ty found
+mod _ (header : Header) (join : Option Join) (arguments : List Operand) where
+  abbrev pub argument : (parameter : ℕ) → Syntax.Operand
+  argument parameter = operand_of (get_or arguments parameter (Operand.Copy 0))
 
-pub passed_at :
-    (arguments : List Operand) (parameters variables : List Syntax.Ty) (index : ℕ)
-    (default : Operand) (ty : Syntax.Ty)
-    → index < length arguments
-    → index < length parameters
-    → get_elem? (parameters ++ variables) index ≡ some ty
-    → is_passed_as
-        (operand_of (get_or arguments index default))
-        ty
-        (map operand_of arguments)
-        parameters
-      ≡ true
-passed_at [] _ _ _ _ _ never _ _ = absurd omega
-passed_at _ [] _ _ _ _ _ never _ = absurd omega
-passed_at (argument ∷ rest) (parameter ∷ others) _ zero _ ty _ _ found =
-    let same : ty ≡ parameter = cc in
-    let typed = ap (is_same_type ty) (sym same) ∙ same_type ty in
-    λ i.
-      same_operand (operand_of argument) i && typed i
-      || is_passed_as (operand_of argument) ty (map operand_of rest) others
-passed_at (argument ∷ rest) (parameter ∷ others) variables (suc index) default ty few also found =
-    or_later _ _ (passed_at rest others variables index default ty omega omega found)
-  where
-    or_later : (a b : Bool) → b ≡ true → a || b ≡ true
-    or_later _ _ p = grind_qf
+  -- A move that is still to make. A parameter that it reads has its first value.
+  pub record IsPending (origins : Origins) (it : Move) : Type 0 where
+    pub target : it.0 < header.parameter_count
+    pub source : origin_of origins (operand_of it.1) ≡ argument it.0
+    pub unwritten : (local : ℕ)
+        → it.1 ≡ Operand.Copy local
+        → local < header.parameter_count
+        → origins local ≡ Syntax.copy local
 
-pub holds_each :
-    (origins : Origins) (first : ℕ) (arguments : List Operand) (parameters : List Syntax.Ty)
-    (default : Operand)
-    → length arguments ≡ length parameters
-    → ((index : ℕ)
-        → index < length arguments
-        → origins (first + index) ≡ operand_of (get_or arguments index default))
-    → hold_arguments origins first (map operand_of arguments) parameters ≡ true
-holds_each _ _ [] [] _ _ _ = refl
-holds_each origins first (argument ∷ rest) (_ ∷ others) default same each =
-    let here : first ≡ first + 0 = omega in
-    let holds =
-      ap (λ it. is_same_operand it (operand_of argument)) (ap origins here ∙ each 0 omega)
-      ∙ same_operand (operand_of argument) in
-    let later = holds_each origins (suc first) rest others default omega λ index within.
-      let further : suc first + index ≡ first + suc index = omega in
-      ap origins further ∙ each (suc index) omega in
-    λ i. holds i && later i
-holds_each _ _ [] (_ ∷ _) _ never _ = absurd omega
-holds_each _ _ (_ ∷ _) [] _ never _ = absurd omega
+  -- `origins` says what each local holds after `moves`.
+  pub record IsScheduling (origins : Origins) (pending moves : List Move) : Type 0 where
+    pub each : All (IsPending origins) pending
+    pub others : (parameter : ℕ)
+        → parameter < header.parameter_count
+        → IsAwaited pending parameter ⊎ (origins parameter ≡ argument parameter)
+    pub so_far : (f : Syntax.Function)
+        → Describes header f
+        → (later : List Theory.Move) → passes header join arguments f origins later ≡ true
+        → passes header join arguments f Syntax.copy (map move_of moves ++ later) ≡ true
+
+  abbrev pub Scheduling : (pending moves : List Move) → Type 0
+  Scheduling pending moves = (origins : Origins) × IsScheduling origins pending moves

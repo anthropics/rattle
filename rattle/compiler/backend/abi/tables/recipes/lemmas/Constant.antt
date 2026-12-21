@@ -1,373 +1,277 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A constant table's words are its type's layout.
+-- What a draft's header and pieces say, once it is written and loaded.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from Rattle.layout.specs.Internal.Functions use StandsFor, answers_of
-from Rattle.layout.specs.Layouts use IsDepthOf
-from Rattle.layout.specs.Shape use Matches, at_field, bytes_of, offsets_in
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
-from Rattle.layout.specs.Types.Shape use Shape
-from Rattle.mir.specs.Meaning use ty_of
-from Rattle.mir.types use ty-Ty as mir-Ty
-from Rattle.recipes.specs.Constant use
-    AddsOffsets, AreConstantWords, AreExplicit, AreOffsets, AreSlots, Reverses, count_in, offset_at,
-    or_zero, tag_words
-from Rattle.recipes.specs.Lemmas.Numbers use at_next, low_of_word, next_first, or_mapped
-from Rattle.recipes.specs.Lemmas.Tags use
-    are_tag_words, as_many_variants, has_discriminants_as_tags, only_variant
-from Rattle.recipes.specs.Repr use tag_size_of
-from Rattle.recipes.types use constant-NicheWords as NicheWords
-from RattleGenerated.Prelude use Err as prelude-Err, Ok as prelude-Ok, Result as prelude-Result
-from RattleLanguage.Bytes use Range
-from RattleLanguage.Layout use extent_of, layout_of, layout_within, shape_of
-from RattleLanguage.Layout.Scalars use Layout
-use RattleLanguage.Layout.Shapes as shapes
-from RattleLanguage.Options use bind, is_some
-from RattleLanguage.Syntax use Ty, TypeDefinition
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Concrete, Declarations, instance_of, no_args
-from RattleLemmas.Options use MatchOption
-from RattleLemmas.Results use IfOk
-from RattleLists.Cases use is_there, none_or_some, not_none, same_found, same_some
-from RattleLists.Elements use at_back, at_below, is_below, mapped_at, still_at
-from RattleTables.Format use enum_flag, explicit_flag, scalar_flag, signed_flag, uninhabited_flag
-from RattleTables.Metadata use
-    AreTagWords, HasDiscriminants, HasLayout, HasMembers, HasTag, IsWidth, digit_of, first_field,
-    has_flag
-from RattleTables.Table use slot_at
-from RattleTables.View use Settles
-from RattleUsable.Conditions use is_valid_repr
-from RattleUsable.Proofs.Deeper use is_found_deeper
-from RattleUsable.Proofs.Theorems use layout_is_proper
-from native.Bool use eqb
-from native.Decide use dec_le, ℕ_discrete
-from native.List use get_elem?, get_or, length, length-append, length-map
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some, some as prelude-Some
-from std.Path use ap, ap₂, refl, subst, subst⁻¹, subst₂, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.recipes.specs.Data use Datums
+from Rattle.recipes.specs.Drafts use Draft, Finishes, with_head, with_piece, with_plan
+from Rattle.recipes.specs.Lemmas.Lists use as_many_pairs, last_pair, map_both, regroup
+from Rattle.recipes.specs.Lemmas.Loaded use is_laid
+from Rattle.recipes.specs.Lemmas.Lying use
+    IsThere, Lies, Site, lies_back, lies_front, site_at, units_in, units_in_both
+from Rattle.recipes.specs.Lemmas.Plans use
+    both_destinations, destinations_of_both, no_destinations, slot_fits, wider
+from Rattle.recipes.specs.Loops use Pairs, Repeats, again, never, no_pairs
+from Rattle.recipes.specs.Plans use Planned
+from Rattle.recipes.specs.Recipes use targets_of
+from Rattle.recipes.types use data-Datum as Datum, writer-Written as Written
+from Rattle.table_linking.specs.Codes use IsLoadedAt
+from RattleLists.Cases use is_there, not_none, same_found
+from RattleLists.Elements use at_end, at_front, is_below
+from RattleLists.Ends use length_next
+from RattleTables.Encoding use HasPiece, past
+from RattleTables.Executable use Executable
+from RattleTables.Metadata use all_fields
+from RattleTables.Recipe use AreDestinations
+from RattleTables.Steps use Step, destinations
+from native.Decide use dec_lt
+from native.List use get_elem?, length
+from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-flags_read_back : (a b c d : Bool) (flags : ℕ)
-    → flags ≡ cond (not a) 1 0 + 4 * cond b 1 0 + 8 * cond c 1 0 + 16 * cond d 1 0
-    → let has = λ (flag : ℕ). eqb (flags / flag % 2) 1 in
-      (has 1 ≡ not a) × (has 2 ≡ false) × (has 4 ≡ b) × (has 8 ≡ c) × (has 16 ≡ d)
-flags_read_back a b c d flags same = (grind_qf only same, grind_qf only same, grind_qf only same,
-    grind_qf only same, grind_qf only same)
+-- Its head starts at this unit.
+pub record Shows (site : Site) (first : ℕ) (it : Draft) : Type 0 where
+  pub at : ℕ
+  pub head : Lies site it.head (past site.recipe first)
+  pub body : Lies site it.body at
 
-mod _ (declarations : Declarations) (ty : Concrete) (layout : Layout) where
-  found_within : (depth limit : ℕ)
-      → depth ≤ limit
-      → layout_within declarations depth ty ≡ some layout
-      → layout_within declarations limit ty ≡ some layout
-  found_within depth zero deeper found =
-      let same : 0 ≡ depth = omega only deeper in
-      ap (λ it. layout_within declarations it ty) same ∙ found
-  found_within depth (suc limit) deeper found = elim (ℕ_discrete (suc limit) depth) [
-    | yes same ↦ ap (λ it. layout_within declarations it ty) same ∙ found
-    | no other ↦
-        is_found_deeper declarations limit ty layout
-          (found_within depth limit (omega only (deeper, other)) found)
-  ]
+abbrev pub LiesAt : Site → Datums → (index : ℕ) → Type 0
+LiesAt site items index = Lies site items (past site.recipe index)
 
-settles : (declarations : Declarations) (ty : Concrete) (layout : Layout) (depth : ℕ)
-    → layout_of declarations ty ≡ some layout
-    → is_some (layout_within declarations depth ty) ≡ true
-    → ((less : ℕ) → less < depth → layout_within declarations less ty ≡ none)
-    → Settles (λ limit. layout_within declarations limit ty) depth layout
-settles declarations ty layout depth found is_there_at exact =
-    let most = suc declarations.limits.max_type_depth in
-    let (first, at) = is_there (layout_within declarations depth ty) is_there_at in
-    let shallow : depth ≤ most = elim (dec_le depth most) [
-      | yes it ↦ it
-      | no deep ↦ absurd (not_none (sym (exact most (omega only deep)) ∙ found))
-    ] in
+-- The head gains this many units, and `Then` holds of the first one's index.
+pub record Gains (old new : Draft) (units : ℕ) (Then : Site → ℕ → Type 0) : Type 0 where
+  pub size : units_in new.head ≡ units_in old.head + units
+  pub shows : (site : Site) (first : ℕ) → Shows site first new → Shows site first old
+  pub holds : (site : Site) (first index : ℕ)
+      → Shows site first new
+      → index ≡ first + units_in old.head
+      → Then site index
+
+pub gains_so : {old new : Draft} {units : ℕ} {Then Other : Site → ℕ → Type 0}
+    → Gains old new units Then
+    → ((site : Site) (index : ℕ) → Then site index → Other site index)
+    → Gains old new units Other
+gains_so it f = record {
+  size = it.size;
+  shows = it.shows;
+  holds = λ site first index shows same. f site index (it.holds site first index shows same);
+}
+
+gains_with : {new : Draft} (old between : Draft) (more : Datums) (Piece : Site → Type 0)
+    → new ≡ with_head between more
+    → between.head ≡ old.head
+    → ((site : Site) (at : ℕ) → Lies site between.body at → Lies site old.body at × Piece site)
+    → Gains old new (units_in more) λ site index. LiesAt site more index × Piece site
+gains_with {new} old between more _ adds same pieces =
+    let heads : new.head ≡ old.head ++ more = (λ i. (adds i).head) ∙ ap (◌++ more) same in
+    let head = λ (site : Site) (first : ℕ) (it : Shows site first new).
+      subst (λ (items : Datums). LiesAt site items first) heads it.head in
+    let body = λ (site : Site) (first : ℕ) (it : Shows site first new).
+      pieces site it.at (subst (λ (draft : Draft). Lies site draft.body it.at) adds it.body) in
     record {
-      from_then_on = λ limit deeper.
-          found_within declarations ty first depth limit deeper at
-          ∙ sym (found_within declarations ty first depth most shallow at)
-          ∙ found;
-      not_before = exact;
+      size = ap units_in heads ∙ units_in_both old.head more;
+      shows = λ site first it. record {
+        at = it.at;
+        head = lies_front site old.head more (past site.recipe first) (head site first it);
+        body = (body site first it).0;
+      };
+      holds = λ site first index it is_index.
+          (lies_back site old.head more (past site.recipe first) (past site.recipe index)
+              (head site first it) (omega only is_index),
+            (body site first it).1);
     }
 
-offset_is : (own : Shape) (shape : shapes.Shape) (variant index : ℕ) (field : shapes.Field)
-    → Matches own shape
-    → at_field shape.variants variant index ≡ some field
-    → variant < length shape.variants
-      × index < count_in own variant
-      × (offset_at own variant index ≡ field.offset)
-offset_is own shape variant index field matches found =
-    let offset = λ (it : shapes.Field). it.offset in
-    let within = λ (it : Option (List shapes.Field)). bind it λ fields. get_elem? fields index in
-    elim (none_or_some (get_elem? shape.variants variant)) [
-      | inl absent ↦ absurd (not_none (ap within (sym absent) ∙ found))
-      | inr (fields, at) ↦
-          let inner : get_elem? fields index ≡ some field = ap within (sym at) ∙ found in
-          let listed : get_elem? (offsets_in own.parts) variant ≡ some (map offset fields) =
-            ap (λ (all : List (List ℕ)). get_elem? all variant) matches.offsets
-            ∙ mapped_at (map offset) shape.variants variant at in
-          let count : count_in own variant ≡ length fields =
-            ap (λ (it : Option (List ℕ)). or_zero (bind it λ all. some (length all))) listed
-            ∙ length-map fields offset in
-          (is_below shape.variants variant at,
-            subst⁻¹ (index <◌) count (is_below fields index inner),
-            ap or_zero (
-              ap (λ (it : Option (List ℕ)). bind it λ all. get_elem? all index) listed
-              ∙ mapped_at offset fields index inner))
-    ]
+pub gains_head : {new : Draft} (old : Draft) (more : Datums)
+    → new ≡ with_head old more
+    → Gains old new (units_in more) λ site. LiesAt site more
+gains_head old more adds =
+    gains_so (gains_with old old more (λ _. Unit) adds refl λ _ _ lies. (lies, tt)) λ _ _ it. it.0
 
-mod _ (declarations : Declarations) (word : ℕ → Option ℕ) (table : ℕ) (it : TypeDefinition)
-    (layout : Layout) (own : Shape) (depth : ℕ) (slots : List ℕ)
-    (are : AreSlots it (extent_of layout) own depth slots)
-    (has : (slot n : ℕ) → get_elem? slots slot ≡ some n → word (slot_at table slot) ≡ some n) where
-  abbrev info : ℕ
-  info = are.has_first.info
+pub marked : (site : Site) (before piece : Datums) (place at : ℕ)
+    → Lies site (before ++ [ Datum.Mark place ] ++ piece) at
+    → Lies site before at × LiesAt site piece (site.base + place)
+marked site before piece place at whole =
+    let lies =
+      subst (λ (items : Datums). Lies site items at) (regroup before [ Datum.Mark place ] piece)
+        whole in
+    let (is_at, later) = lies_back site before (Datum.Mark place ∷ piece) at _ lies refl in
+    (lies_front site before _ at lies, subst (Lies site piece) (omega only is_at) later)
 
-  abbrev niche : NicheWords
-  niche = are.has_first.niche
+pub gains_piece : {new : Draft} (old : Draft) (place : ℕ) (piece more : Datums)
+    → new ≡ with_head (with_piece old place piece) more
+    → Gains old new
+        (units_in more)
+        λ site index. LiesAt site more index × LiesAt site piece (site.base + place)
+gains_piece old place piece more adds =
+    gains_with old (with_piece old place piece) more (λ site. LiesAt site piece (site.base + place))
+      adds refl λ site. marked site old.body piece place
 
-  has_slot : (slot n : ℕ)
-      → get_elem?
-          ([ layout.size, info, niche.offset, niche.start, niche.count ]
-            ++ are.offsets
-            ++ tag_words are.tags)
-          slot
-        ≡ some n
-      → word (slot_at table slot) ≡ some n
-  has_slot slot n found = has slot n (
-      ap (λ (all : List ℕ). get_elem? all slot)
-        (are.same
-          ∙ ap (λ (first : List ℕ). first ++ are.offsets ++ tag_words are.tags) are.has_first.same)
-      ∙ found)
+pub gains_plan : {new : Draft} (old : Draft) (place : ℕ) (plan : Planned) (ending more : Datums)
+    → new ≡ with_head (with_plan old place plan ending) more
+    → Gains old new (units_in more) λ site index.
+      LiesAt site more index × LiesAt site (plan.steps ++ ending) (site.base + place)
+gains_plan old place plan ending more adds =
+    gains_with old (with_plan old place plan ending) more
+      (λ site. LiesAt site (plan.steps ++ ending) (site.base + place)) adds refl
+      λ site at lies. marked site old.body (plan.steps ++ ending) place at (
+        subst (λ (items : Datums). Lies site items at)
+          (regroup (old.body ++ [ Datum.Mark place ]) plan.steps ending) lies)
 
-  has_later : (slot index n : ℕ)
-      → slot ≡ index + 5
-      → get_elem? (are.offsets ++ tag_words are.tags) index ≡ some n
-      → word (slot_at table slot) ≡ some n
-  has_later slot index n same found =
-      let is_slot : slot ≡ suc (suc (suc (suc (suc index)))) = omega only same in
-      ap (λ own_slot. word (slot_at table own_slot)) is_slot
-      ∙ has_slot (suc (suc (suc (suc (suc index))))) n found
+pub has_piece : (site : Site) (index place : ℕ) (Piece : ℕ → Type 0)
+    → IsThere site (Datum.Position place) (past site.recipe index)
+    → Piece (past site.recipe (site.base + place))
+    → HasPiece site.executable site.recipe index Piece
+has_piece site _ _ _ is_there holds = (_, is_there, omega only site.has_header, holds)
 
-  flags :
-      (has_flag info uninhabited_flag ≡ not layout.inhabited)
-      × (has_flag info scalar_flag ≡ false)
-      × (has_flag info enum_flag ≡ are.tags.is_enum)
-      × (has_flag info explicit_flag ≡ are.tags.is_explicit)
-      × (has_flag info signed_flag ≡ are.tags.is_signed)
-  flags =
-      flags_read_back layout.inhabited are.tags.is_enum are.tags.is_explicit are.tags.is_signed
-        (digit_of info 24 8) are.has_first.is_info.flags
+pub record IsShown (executable : Executable) (address : ℕ) (start : Datums) (it : Draft) (size : ℕ)
+    : Type 0 where
+  pub base : ℕ
+  pub has_header : 0 < base
+  pub starts : Lies (site_at executable address base has_header) start address
+  pub shows : Shows (site_at executable address base has_header) (units_in start) it
+  pub ends : past shows.at (units_in it.body) ≡ address + size
 
-  has_tag : (shape : shapes.Shape) → Matches own shape → HasTag declarations word table info shape
-  has_tag shape matches =
-      let size = (bytes_of own.tag).size in
-      let same_size : size ≡ shape.tag.size = ap (λ (tag : Range). tag.size) matches.tag in
-      let is_width = are.has_tags.is_width in
-      let count = digit_of info 48 16 in
-      record {
-        size =
-            (are.has_first.is_info.tag
-                ∙ elim are.has_tags.either as (λ _. are.tags.size ≡ size) [
-                  | inl run ↦ run.flags.0
-                  | inr explicit ↦ explicit.2.flags.0
-                ]
-                ∙ same_size,
-              subst IsWidth same_size is_width);
-        offset = (niche.offset, has_slot 2 _ refl,
-            subst (λ (tag : Range). 0 < tag.size → niche.offset ≡ tag.start) matches.tag
-              are.has_first.has_niche.offset.0);
-        unless_enum = λ is_struct.
-            let no_words = sym flags.2 ∙ is_struct in
-            elim are.has_tags.either [
-              | inl run ↦ (omega only (run.unless_enum no_words, same_size),
-                  λ variant.
-                    only_variant own shape matches size is_width are.tags run variant no_words)
-              | inr explicit ↦ absurd (cc only (no_words, explicit.2.flags.1))
-            ];
-        if_enum = λ has_words is_plain. elim are.has_tags.either [
-          | inr explicit ↦ absurd (cc only (sym flags.3 ∙ is_plain, explicit.2.flags.2))
-          | inl run ↦
-              let words : tag_words are.tags ≡ [ run.run.first, are.tags.packed ] =
-                ap₂ (λ test (first : ℕ). cond {A = List ℕ} test [ first, are.tags.packed ] [])
-                  (sym flags.2 ∙ has_words) run.flags.2 in
-              let after = λ (index : ℕ).
-                at_back are.offsets (tag_words are.tags) index
-                ∙ ap (λ (all : List ℕ). get_elem? all index) words in
-              let counted = are.has_first.is_info.has_count in
-              (run.run.first, are.tags.packed,
-                has_later (5 + count) (length are.offsets + 0) _ (omega only counted) (after 0),
-                has_later (5 + count + 1) (length are.offsets + 1) _ (omega only counted) (after 1),
-                subst (λ bytes. AreTagWords bytes run.run.first are.tags.packed shape) same_size
-                  (are_tag_words own shape matches size is_width are.tags run))
-        ];
-      }
+pub is_shown :
+    {executable : Executable} {address : ℕ} (start : Datums) (draft : Draft) (it : Written)
+    → Finishes start draft it
+    → IsLoadedAt executable address it.code (targets_of it)
+    → IsShown executable address start draft (length it.code.bytes)
+is_shown {executable} {address} start draft _ finishes loaded =
+    let laid = is_laid finishes loaded in
+    let site = site_at executable address laid.base laid.has_header in
+    record {
+      base = laid.base;
+      has_header = laid.has_header;
+      starts = lies_front site start draft.head address laid.has_head;
+      shows = record {
+        at = laid.at;
+        head = lies_back site start draft.head address _ laid.has_head refl;
+        body = laid.has_body;
+      };
+      ends = laid.ends;
+    }
 
-  has_members : (shape : shapes.Shape)
-      → is_valid_repr it.repr (map length it.variants) ≡ true
-      → Matches own shape
-      → HasMembers declarations word table info it shape
-  has_members shape is_valid matches = record {
-    offsets = λ variant index field found.
-        let (listed, inside, same) = offset_is own shape variant index field matches found in
-        let before = first_field (map (map ty_of) are.variants) variant in
-        let at =
-          are.has_offsets.each variant index
-            (omega only (listed, as_many_variants own shape matches, are.has_tags.as_many,
-              ap length are.has_variants, length-map are.variants (map ty_of)))
-            inside in
-        has_later (5 + first_field it.variants variant + index) (before + index) field.offset
-          (omega only (ap (λ (all : List (List Ty)). first_field all variant) are.has_variants))
-          (still_at are.offsets (tag_words are.tags) _ (at ∙ ap some same));
-    if_explicit = λ is_explicit. elim are.has_tags.either [
-      | inl run ↦ absurd (cc only (sym flags.3 ∙ is_explicit, run.flags.1))
-      | inr (words, are_words, explicit) ↦ subst⁻¹ (HasDiscriminants it.repr shape) flags.4 (
-          has_discriminants_as_tags own shape matches it words are.tags is_valid are.has_tags
-            are_words
-            (subst (λ (tag : Range). AreExplicit own tag.size words (tag_size_of it) are.tags)
-              matches.tag explicit))
-    ];
+-- ## A row for each of some items
+
+abbrev pub strides : (width count : ℕ) → ℕ
+strides _ zero = 0
+strides width (suc count) = strides width count + width
+
+pub strides_of_one : (count : ℕ) → strides 1 count ≡ count
+strides_of_one zero = refl
+strides_of_one (suc count) = omega only (strides_of_one count)
+
+pub strides_of_two : (count : ℕ) → strides 2 count ≡ 2 * count
+strides_of_two zero = refl
+strides_of_two (suc count) = omega only (strides_of_two count)
+
+pub strides_of_five : (count : ℕ) → strides 5 count ≡ 5 * count
+strides_of_five zero = refl
+strides_of_five (suc count) = omega only (strides_of_five count)
+
+abbrev pub Spends : (first limit : ℕ) → List Step → Type 0
+Spends first limit steps = first ≤ limit × AreDestinations first limit (destinations steps)
+
+pub spends_both : (first between limit : ℕ) (a b : List Step)
+    → Spends first between a
+    → Spends between limit b
+    → Spends first limit (a ++ b)
+spends_both first _ limit a b (low, one) (high, two) = (omega only (low, high),
+    subst⁻¹ (AreDestinations first limit) (destinations_of_both a b) (
+      both_destinations _ _ (wider one (omega only high)) (wider two (omega only low))
+        λ _ early late. omega only (slot_fits one early, slot_fits two late)))
+
+pub all_of_two :
+    {A : Type 0} (a b : List (List A)) → all_fields (a ++ b) ≡ all_fields a ++ all_fields b
+all_of_two [] _ = refl
+all_of_two (first ∷ rest) b = ap (first ++◌) (all_of_two rest b) ∙ sym (regroup first _ _)
+
+mod _ {A R : Type 0} (width : ℕ) (IsRight : A → R → Type 0) (Has : Site → ℕ → A → R → Type 0)
+    (Counts : Type 0) (steps_of : R → List Step) where
+  pub record AddsOne (old : Draft) (item : A) (new : Draft) : Type 0 where
+    pub row : R
+    pub is_right : IsRight item row
+    pub gains : Gains old new width λ site index. Has site index item row
+    pub spends : Counts → Spends old.word_count new.word_count (steps_of row)
+
+  abbrev pub HaveRows : List A → List R → Site → (first : ℕ) → Type 0
+  HaveRows items rows site first =
+      (number index : ℕ) (item : A) (row : R)
+      → get_elem? items number ≡ some item
+      → get_elem? rows number ≡ some row
+      → index ≡ first + strides width number
+      → Has site index item row
+
+  pub record AddsAll (old : Draft) (items : List A) (new : Draft) : Type 0 where
+    pub rows : List R
+    pub are_right : Pairs IsRight items rows
+    pub gains : Gains old new (strides width (length items)) (HaveRows items rows)
+    pub spends : Counts → Spends old.word_count new.word_count (all_fields (map steps_of rows))
+
+  pub adds_all : {Once : Draft → A → Draft → Type 0} {old new : Draft} {items : List A}
+      → ((before : Draft) (item : A) (after : Draft)
+          → Once before item after
+          → AddsOne before item after)
+      → Repeats Once old items new
+      → AddsAll old items new
+  adds_all _ never = record {
+    rows = [];
+    are_right = no_pairs;
+    gains = record {
+      size = omega;
+      shows = λ _ _ it. it;
+      holds = λ _ _ _ _ _ _ _ _ _ wrong _ _. absurd (not_none wrong);
+    };
+    spends = λ _. (omega, no_destinations);
   }
-
-  has_layout_of : (id : ℕ) (shape : shapes.Shape)
-      → let ty = instance_of id no_args in
-        declarations.target ≡ x86_64
-        → declarations.types id ≡ some it
-        → is_valid_repr it.repr (map length it.variants) ≡ true
-        → layout_of declarations ty ≡ some layout
-        → shape_of declarations ty ≡ some shape
-        → Matches own shape
-        → Settles (λ limit. layout_within declarations limit ty) depth layout
-        → HasLayout declarations word table ty
-  has_layout_of id shape is_x86_64 declared is_valid found has_shape matches settled =
-      let ty = instance_of id no_args in
-      let is_info = are.has_first.is_info in
-      let gap = are.has_first.has_niche in
+  adds_all {old = old} {new = new} each (again {items} {before} item earlier once) =
+      let first = adds_all each earlier in
+      let last = each before item new once in
       record {
-        layout = layout;
-        info = info;
-        has_layout = found;
-        words = (has_slot 0 _ refl, has_slot 1 _ refl);
-        is_small =
-            ((layout_is_proper declarations is_x86_64 (suc declarations.limits.max_type_depth) ty
-                layout found).1,
-              omega only is_info.align.1);
-        align = is_info.align.0;
-        flags = (flags.1, flags.0);
-        explicit_is_named = λ is_explicit. elim are.has_tags.either [
-          | inl run ↦ absurd (cc only (sym flags.3 ∙ is_explicit, run.flags.1))
-          | inr explicit ↦ ap₂ ◌&&◌ (flags.2 ∙ explicit.2.flags.1) (ap is_some declared)
-        ];
-        depth =
-            subst⁻¹ (λ n. Settles (λ limit. layout_within declarations limit ty) n layout)
-              is_info.has_depth settled;
-        has_niche = record {
-          offset = niche.offset;
-          start = niche.start;
-          words = (has_slot 2 _ refl, has_slot 3 _ refl, has_slot 4 _ (ap some gap.count));
-          if_any = λ any_left. (gap.offset.1 any_left, is_info.niche ∙ gap.size,
-              gap.start
-                ∙ low_of_word layout.niche.bytes.size gap.is_width layout.niche.numbers.start);
+        rows = first.rows ++ [ last.row ];
+        are_right = last_pair first.are_right last.is_right;
+        gains = record {
+          size =
+              omega only
+                (first.gains.size, last.gains.size, ap (strides width) (length_next items item));
+          shows = λ site at it. first.gains.shows site at (last.gains.shows site at it);
+          holds = λ site at start it is_start number index own row is_item is_row is_index.
+              elim (dec_lt number (length items)) [
+                | yes early ↦
+                    first.gains.holds site at start (last.gains.shows site at it) is_start number
+                      index own row (sym (at_front items [ item ] number early) ∙ is_item)
+                      (sym (
+                          at_front first.rows [ last.row ] number
+                            (omega only (early, as_many_pairs first.are_right)))
+                        ∙ is_row)
+                      is_index
+                | no late ↦
+                    let is_last : number ≡ length items =
+                      omega only (late, is_below (items ++ [ item ]) number is_item,
+                        length_next items item) in
+                    let same_item =
+                      same_found (ap (get_elem? (items ++ [ item ])) is_last ∙ at_end items item)
+                        is_item in
+                    let same_row =
+                      same_found
+                        (ap (get_elem? (first.rows ++ [ last.row ]))
+                            (is_last ∙ sym (as_many_pairs first.are_right))
+                          ∙ at_end first.rows last.row)
+                        is_row in
+                    subst (λ (both : A × R). Has site index both.0 both.1)
+                      (λ i. (same_item i, same_row i))
+                      (last.gains.holds site at index it (
+                        omega only
+                          (is_index, is_start, first.gains.size, ap (strides width) is_last)))
+              ];
         };
-        tag = λ other also. has_tag other (subst (Matches own) (same_found has_shape also) matches);
-        members = λ definition other defined also.
-            subst₂ (HasMembers declarations word table info) (same_found declared defined)
-              (same_found has_shape also) (has_members shape is_valid matches);
+        spends = λ counts.
+            subst⁻¹ (Spends old.word_count new.word_count)
+              (ap all_fields (map_both steps_of first.rows [ last.row ])
+                ∙ all_of_two (map steps_of first.rows) [ steps_of last.row ]
+                ∙ ap (all_fields (map steps_of first.rows) ++◌) (append-nil (steps_of last.row)))
+              (spends_both _ before.word_count _ (all_fields (map steps_of first.rows))
+                (steps_of last.row) (first.spends counts) (last.spends counts));
       }
-
-pub are_constant_words :
-    (layouts : Layouts) (it : TypeDefinition) (found : ShapeId) (own : Shape) (depth : ℕ)
-    (slots words : List ℕ)
-    → (answers_of layouts).shape (mir-Ty.Term 0) ≡ prelude-Some found
-    → (answers_of layouts).get found ≡ prelude-Some own
-    → IsDepthOf layouts found depth
-    → AreSlots it ((answers_of layouts).layout found) own depth slots
-    → Reverses slots words (length slots)
-    → AreConstantWords layouts it words
-are_constant_words layouts it found own depth slots words has_id has_own is_depth are reverses =
-    record {
-      has_layout = λ declarations id word table is_x86_64 declared is_valid is_for below.
-          let ty = instance_of id no_args in
-          let sound = is_for.sound [] [ some ty ] refl refl in
-          let (named, is_named, describes) = sound.shape (mir-Ty.Term 0) found has_id in
-          let stands =
-            subst⁻¹ (StandsFor layouts declarations found) (same_some is_named) describes in
-          let (layout, laid_out, same) = sound.layout found ty stands in
-          let (shape, has_shape, matches) =
-            subst
-              (λ got. MatchOption got (shape_of declarations ty ≡ none) λ (mine : Shape).
-                (theirs : shapes.Shape) × (shape_of declarations ty ≡ some theirs)
-                × Matches mine theirs)
-              has_own (sound.get found ty stands) in
-          let exact = is_depth.is_exact declarations ty stands in
-          has_layout_of declarations word table it layout own depth slots
-            (subst⁻¹ (λ extent. AreSlots it extent own depth slots) same are)
-            (λ slot n at.
-              let inside = is_below slots slot at in
-              let index = length slots - 1 - slot in
-              let (other, there) = at_below words index (omega only (inside, reverses.as_many)) in
-              let back : slot ≡ length slots - 1 - index = omega only inside in
-              let place : slot ≡ length words - 1 - index = omega only (inside, reverses.as_many) in
-              ap (λ k. word (slot_at table k)) place
-              ∙ below index other there
-              ∙ sym (ap (get_elem? slots) back ∙ reverses.each index other there)
-              ∙ at)
-            id shape is_x86_64 declared is_valid laid_out has_shape matches
-            (settles declarations ty layout depth laid_out exact.0 exact.1);
-    }
-
-pub has_offset : (own : Shape) (variant index : ℕ)
-    → index < count_in own variant
-    → (offset : ℕ) × (at_field (offsets_in own.parts) variant index ≡ some offset)
-has_offset own variant index inside =
-    elim (none_or_some (get_elem? (offsets_in own.parts) variant)) [
-      | inl missing ↦ absurd (omega only (rw missing at inside))
-      | inr (fields, found) ↦ rw found (at_below fields index (rw found at inside))
-    ]
-
-pub more_offsets :
-    (variants : List (List mir-Ty)) (own : Shape) (variant count : ℕ) (old new : List ℕ)
-    → AreOffsets variants own variant old
-    → AddsOffsets own variant count old new
-    → count ≡ length (get_or variants variant [])
-    → AreOffsets variants own (variant + 1) new
-more_offsets variants own variant count old new before adds is_count =
-    let all = map (map ty_of) variants in
-    at_next (λ next. AreOffsets variants own next new) variant
-      (record {
-        as_many = omega only (before.as_many, adds.as_many, is_count, ap length adds.adds,
-            length-append old adds.offsets, next_first all variant,
-            ap length (or_mapped ty_of variants variant),
-            length-map (get_or variants variant []) ty_of);
-        each = λ other index listed inside.
-            ap (λ (list : List ℕ). get_elem? list (first_field all other + index)) adds.adds
-            ∙ elim (ℕ_discrete other variant)
-                as (λ _.
-                  get_elem? (old ++ adds.offsets) (first_field all other + index)
-                  ≡ some (offset_at own other index)) [
-                    | no earlier ↦
-                        still_at old adds.offsets _
-                          (before.each other index (omega only (listed, earlier)) inside)
-                    | yes same ↦
-                        let (n, found) = at_below adds.offsets index (
-                          subst (index <◌) (ap (count_in own) same ∙ sym adds.has.as_many)
-                            inside) in
-                        ap (λ first. get_elem? (old ++ adds.offsets) (first + index))
-                          (ap (first_field all) same ∙ sym before.as_many)
-                        ∙ at_back old adds.offsets index
-                        ∙ found
-                        ∙ ap some (
-                            adds.has.each index n found
-                            ∙ ap (λ it. offset_at own it index) (sym same))
-                  ];
-      })
-
-pub if_ok : {A E : Type 0} {First Second : A → Type 0} (result : prelude-Result A E)
-    → IfOk result First
-    → ((a : A) → First a → Second a)
-    → IfOk result Second
-if_ok (prelude-Ok a) holds so = so a holds
-if_ok (prelude-Err _) holds _ = holds

@@ -1,19 +1,26 @@
--- expect: reject [Unsolved] sq
+-- expect: reject [BoundaryMismatch] boom
+-- message: the second component of this `vin` must be its type's equivalence applied to the first component, `ℕ`, but it is `ℕ → ℕ`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The clause binds the dimensions of two cubes as patterns. The inner cube's boundary, `idw ?b zero ≡ zero`, waits for the blank, which nothing decides. The outer cube's boundary evaluates
--- the inner cube at `i = 0` and `i = 1`, so a metavariable stands for the inner cube meanwhile, as for a written `λ i j.` (docs/elaborator/s5 §5.3, "A rule fits a term in hand").
+-- At a V type over a universe, a `vin` whose two components differ makes a line of types from `ℕ` to `ℕ → ℕ` once `vproj` reads it, and `coe` along that line makes `zero` a function.
+-- `q` then applies it. The elaborator compares the `vin`'s two components and refuses there (docs/elaborator/s4 §4.8). Guards against an internal error in `q`'s
+-- comparison.
+-- With `ℕ` for both components: accept/cubical/ACastThroughAVinWhosePremiseFailsTwin.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev Path : (A : Type 0) → A → A → Type 0
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
+
+abbrev Path : (A : Type 1) → A → A → Type 1
 Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
--- `idw b x` is `x`, whatever `b` is, but does not compute until `b` is known
-abbrev idw : ℕ → ℕ → ℕ
-idw zero x = x
-idw (suc b) x = x
+abbrev Fib : (A C : Type 1) (f : A → C) (c : C) → Type 1
+Fib A C f c = (a : A) × Path C (f a) c
 
-abbrev sq : Path (Path ℕ zero zero) (λ j. zero) (λ j. zero)
-sq i j = idw _ zero
+abbrev Contr : (C : Type 1) → Type 1
+Contr C = (c : C) × ((x : C) → Path C x c)
+
+abbrev boom : ((C : Type 0) → Contr (Fib (Type 0) (Type 0) (λ X. X) C)) → ℕ
+boom c = let T : 𝕀 → Type 0 = λ i. (let v : V i (Type 0) (Type 0) (λ X. X , c) = vin i ℕ (ℕ → ℕ) in vproj i v (λ X. X , c)) in let k : T 1 = coe 0 1 (i. T i) zero in let q : Eq ℕ (k zero) zero = rfl in zero

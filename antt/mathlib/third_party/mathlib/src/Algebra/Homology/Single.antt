@@ -1,781 +1,578 @@
--- Copyright (c) 2021 Kim Morrison. All rights reserved.
+-- Copyright (c) 2023 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Homological complexes supported in a single degree
+-- # The homology of single complexes
 --
--- We define `HomologicalComplex.single 𝒱 c j : 𝒱 ⥤ HomologicalComplexᶜ 𝒱 c`, which constructs
--- complexes in `V` of shape `c`, supported in degree `j`.
---
--- In `ChainComplex.to_single₀_equiv` we characterize chain maps to an `ℕ`-indexed complex
--- concentrated in degree 0; they are equivalent to `Subtype λ (f : C.X 0 ⟶ X). C.d 1 0 ≫ f ≡ᵖ 𝟘`.
--- (This is useful translating between a projective resolution and an augmented exact complex of
--- projectives.)
+-- The main definition in this file is `HomologicalComplex.homology_functor_single_iso`
+-- which is a natural isomorphism `single C c j ⋙ HomologicalComplex.homology_functor C c j ≅ 𝟭 C`.
 
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Group.Monoid use AddCancelCommMonoid-to_add_cancel_monoid, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-add_monoid, Nat-has_one
+from mathlib.Algebra.Group.Monoid use AddCancelCommMonoid-to_add_cancel_monoid
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-has_one
 from mathlib.Algebra.Group.Semigroup use
-    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
-    AddSemigroup-to_add
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
-from mathlib.Algebra.Homology.ComplexShape use ComplexShape, ComplexShape-Rel
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add
+use mathlib.Algebra.Homology as Up
+from mathlib.Algebra.Homology.ComplexShape use ComplexShape
 use mathlib.Algebra.Homology.ComplexShape.ComplexShape
-from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplex, ChainComplexᶜ, CochainComplex, CochainComplexᶜ, HomologicalComplex,
-    HomologicalComplex-category, HomologicalComplex-coded, HomologicalComplex-has_zero_morphisms,
-    HomologicalComplexᶜ
+from mathlib.Algebra.Homology.HomologicalComplex use HomologicalComplex-coded
+from mathlib.Algebra.Homology.ShortComplex.Exact use ShortComplex-Exact-encodes
+from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
+    HomologicalComplex-HasHomology-encodes, HomologicalComplex-HasHomology-of,
+    HomologicalComplex-epi_homology_π
+from mathlib.Algebra.Homology.ShortComplex.Homology use
+    CategoryWithHomology, ShortComplex-HasHomology-encodes, ShortComplex-has_homology_of_zeros
 from mathlib.Algebra.NeZero use one-ne-zero
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Base.Data use ℕ_coded
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use
-    eq_to_hom, eq_to_hom_refl, eq_to_hom_trans, eq_to_hom_trans_assoc, eq_to_iso, eq_to_iso_refl
+from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
+from mathlib.CategoryTheory.EpiMono use IsSplitMono-of_iso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero use
-    Functor-preserves_zero_morphisms_of_full
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
-    StrongEpi-epi, StrongMono-mono, strong_epi_of_is_iso, strong_mono_of_is_iso
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use
-    HasZeroObject, HasZeroObject-zero', IsZero, 𝟘ᶜ
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongMono-mono
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, IsZero
 use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.Core.Core.Eq
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Algebra use add_monoids, basics
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Instances.Parts.Algebra use add_monoids, encodings
 from mathlib.Prelude.Base use
-    Coded, El, Subtype, ap, ap₂, by_em, dec, decode, in_all, in_eq, in_ex, in_refl, law, logic,
-    out_eq, recode, refl, subst, sym, ℕ, ℕ#, ↔-false, ⇑, ⇓, ∀ᵖ, ≡ᵖ_intro, 𝟘, ◌+◌, ◌↔◌, ◌∙◌, ◌≐◌,
-    ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Equiv-equiv_like-coe, Nat-decidable_eq, Surjectiveᵖ, dite, dite-eq_left,
-    dite-eq_right, ite-eq_left, ite-eq_right, if◌then◌else◌
+    Coded, ap, ap₂, enc, in_eq, in_refl, recode, refl, sym, ℕ, ⇓, ◌+◌, ◌∙◌, ◌≡◌
+from mathlib.Prelude.Basic use DecidableEq, Nat-decidable_eq, and-false
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-coded,
-    HasZeroMorphisms, HasZeroMorphisms-zero, Quiver-Hom, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, cancel_Epi, cancel_Mono, comp-zero, id-zero, zero-comp, 𝟭, ◌$₁◌, ◌ˢᵗ,
-    ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-from std.Equiv use ◌≃◌
+    Category, Category-to_category_struct, CategoryStruct-comp, Functor-coded, HasZeroMorphisms,
+    HasZeroMorphisms-zero, Quiver-Hom-unwrap-cast, cancel_Epi, cancel_Mono, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≅⟨◌⟩◌,
+    ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌
+from mathlib.Solve.Omega use nat_arith
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 from std.Logic use ◌≢◌
-
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use
-      PreservesZeroMorphisms, map-zero, preserves_zero_morphisms_of_full
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.Functor use is_zero
-
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
-
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
-
-  pub mod PreservesZeroMorphisms where
-    pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor.PreservesZeroMorphisms use
-        intro
+pub mod ChainComplex where
+  pub from mathlib.Algebra.Homology.Single.ChainComplex use single₀
+pub mod CochainComplex where
+  pub from mathlib.Algebra.Homology.Single.CochainComplex use single₀
 
 pub mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
-      d-comp-x_iso_of_eq-hom_assoc, eval, hom_ext, x_iso_of_eq, x_iso_of_eq_rfl
-  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp, id
+  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
+      ExactAt, HasHomology, IsIso-i_cycles, cycles, cycles_map, cycles_map-i, epi_homology_π,
+      homology, homology-π-ι, homology-π-ι_assoc, homology_functor, homology_map, homology_ι,
+      homology_π, homology_π_naturality_assoc, i_cycles_iso-hom, i_cycles_iso-inv-hom-id,
+      iso_homology_π, iso_homology_π-hom, iso_homology_π-hom-inv-id_assoc, mono_i_cycles, opcycles,
+      opcycles_map, p-opcycles_map, p_opcycles_iso-hom, sc
+  pub from mathlib.Algebra.Homology.Single.HomologicalComplex use
+      IsZero-single-obj-X, single, single-map-f_self, single_obj_x_self
+  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
+      ExactAtᵖ, i_cycles, i_cycles_iso, p_opcycles, p_opcycles_iso
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm
+  pub mod ExactAt where
+    pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex.ExactAt use
+        iff_IsZero-homology
 
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use eq_of_src, eq_of_tgt, zero
+mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use has_homology_of_zeros
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq-zero_iff
+  pub mod Exact where
+    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.Exact use of_IsZero-X₂
 
 pub mod HomologicalComplex where
-  mod _ {ℓ κ μ} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
-      ⦃zoV : HasZeroObject 𝒱⦄ {ι : Type μ} where
-    mod _ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι) (j : ι) where
-      pub single-shape : (A : V) (i j' : ι)
-          → ¬ El (c.Rel i j')
-          → 𝟘 {α = (if i ≡ᵖ j then A else 𝟘ᶜ 𝒱) ⟶⟨ 𝒱 ⟩ (if j' ≡ᵖ j then A else 𝟘ᶜ 𝒱)} ≐ 𝟘
-      single-shape A _ _ _ = in_refl
+  pub has_homology_obj_single {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι)
+      (j : ι) (A : C) (i : ι)
+      → HasHomology ((single 𝒞 c j).obj A) i
+  has_homology_obj_single ⦃𝒞⦄ c j A i =
+      let K = (single 𝒞 c j).obj A in
+      recode (
+        ShortComplex.has_homology_of_zeros ⦃𝒞 = 𝒞⦄ (K.X (ComplexShape.prev c i)) (K.X i)
+          (K.X (ComplexShape.next c i)))
 
-      pub single-d-comp-d' : (A : V) (i j' k : ι)
-          → El (c.Rel i j')
-          → El (c.Rel j' k)
-          → 𝟘 {α = (if i ≡ᵖ j then A else 𝟘ᶜ 𝒱) ⟶⟨ 𝒱 ⟩ (if j' ≡ᵖ j then A else 𝟘ᶜ 𝒱)}
-              ≫ 𝟘 {α = (if j' ≡ᵖ j then A else 𝟘ᶜ 𝒱) ⟶⟨ 𝒱 ⟩ (if k ≡ᵖ j then A else 𝟘ᶜ 𝒱)}
-            ≐ 𝟘
-      single-d-comp-d' A _ _ _ _ _ = in_eq comp-zero
+  pub mod ExactAt where
+    pub single-obj {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        ⦃zoC : HasZeroObject 𝒞⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
+        (c : ComplexShape ι) (j : ι) (A : C) (i : ι) (hi : i ≢ j)
+        → ExactAt ((single 𝒞 c j).obj A) i
+    unfolding ExactAtᵖ
+    single-obj ⦃𝒞⦄ c j A i hi = enc (
+        ShortComplex.Exact.of_IsZero-X₂ (sc ((single 𝒞 c j).obj A) i)
+          (IsZero-single-obj-X c j A i hi))
 
-      pub single-ite-eq_self : {X : V} (i : ι) (h : i ≐ j) → (if i ≡ᵖ j then X else 𝟘ᶜ 𝒱) ≐ X
-      single-ite-eq_self i h =
-          let instance izoV = HasZeroObject-zero' V ⦃𝒞 = 𝒱⦄ in in_eq (ite-eq_left h {e = 𝟘})
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    pub IsZero-single-obj-homology {κ μ} :
+        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι) (j : ι) (A : C) (i : ι)
+        (hi : i ≢ j)
+        → IsZero 𝒞 (homology ((single 𝒞 c j).obj A) i)
+    IsZero-single-obj-homology ⦃𝒞⦄ c j A i hi =
+        grind only
+          (ExactAt.iff_IsZero-homology ((single 𝒞 c j).obj A) i, ExactAt.single-obj c j A i hi)
 
-      pub single-self_eq-ite : {Y : V} (i : ι) (h : i ≐ j) → Y ≐ (if i ≡ᵖ j then Y else 𝟘ᶜ 𝒱)
-      single-self_eq-ite i h = rw (ite-eq_left h) in_refl
+    -- The canonical isomorphism `HomologicalComplex.cycles ((single C c j).obj A) j ≅ A`
+    unfoldable pub single_obj_cycles_self_iso {κ μ} :
+        (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (c : ComplexShape ι) (j : ι) (A : C)
+        → let instance i𝒞 = 𝒞 in cycles ((single 𝒞 c j).obj A) j ≅⟨ 𝒞 ⟩ A
+    single_obj_cycles_self_iso 𝒞 c j A =
+        let instance i𝒞 = 𝒞 in
+        i_cycles_iso ((single 𝒞 c j).obj A) j (ComplexShape.next c j) in_refl in_refl
+        ≪≫ single_obj_x_self 𝒞 c j A
 
-      pub single-comm' : {X Y : V} (f : X ⟶⟨ 𝒱 ⟩ Y) (i j' : ι)
-          → El (c.Rel i j')
-          → dite
-                (i ≡ᵖ j)
-                (λ h.
-                  eq_to_hom (𝒱 ˢᵗ) (unfold law in rw (ite-eq_left h) in_refl)
-                  ≫ f
-                  ≫ eq_to_hom (𝒱 ˢᵗ) unfold law in rw (ite-eq_left h) in_refl)
-                (λ _. 𝟘)
-              ≫ 𝟘 {α = (if i ≡ᵖ j then Y else 𝟘ᶜ 𝒱) ⟶⟨ 𝒱 ⟩ (if j' ≡ᵖ j then Y else 𝟘ᶜ 𝒱)}
-            ≐ 𝟘 {α = (if i ≡ᵖ j then X else 𝟘ᶜ 𝒱) ⟶⟨ 𝒱 ⟩ (if j' ≡ᵖ j then X else 𝟘ᶜ 𝒱)}
-              ≫ dite
-                  (j' ≡ᵖ j)
-                  (λ h.
-                    eq_to_hom (𝒱 ˢᵗ) (unfold law in rw (ite-eq_left h) in_refl)
-                    ≫ f
-                    ≫ eq_to_hom (𝒱 ˢᵗ) unfold law in rw (ite-eq_left h) in_refl)
-                  λ _. 𝟘
-      single-comm' f _ _ _ = in_eq (simp (comp-zero, zero-comp))
+    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι) (j : ι) (A : C) where
+      pub single_obj_cycles_self_iso-hom :
+          (single_obj_cycles_self_iso 𝒞 c j A).hom
+          ≡ i_cycles ((single 𝒞 c j).obj A) j ≫ (single_obj_x_self 𝒞 c j A).hom
+      unfolding CategoryStruct-comp single_obj_cycles_self_iso i_cycles i_cycles_iso
+      single_obj_cycles_self_iso-hom = refl
 
-    mod _ ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι) (j : ι) where
-      pub single-map-id : (A : V)
-          → ⇑ (record {
-            f = λ i.
-                dite
-                  (i ≡ᵖ j)
-                  (λ h.
-                    eq_to_hom (𝒱 ˢᵗ) (unfold law in rw (ite-eq_left h) in_refl)
-                    ≫ 𝟙⟨ 𝒱 ⟩ A
-                    ≫ eq_to_hom (𝒱 ˢᵗ) unfold law in rw (ite-eq_left h) in_refl)
-                  λ _. 𝟘;
-            comm'' = single-comm' c j (𝟙⟨ 𝒱 ⟩ A);
-          })
-            ≐ 𝟙⟨ HomologicalComplexᶜ 𝒱 c ⟩ (record {
-              X = λ i. if i ≡ᵖ j then A else 𝟘ᶜ 𝒱;
-              d = λ _ _. 𝟘;
-              shape' = λ _ _ _. in_refl;
-              d_comp_d'' = unfold law in λ _ _ _ _ _. in_eq (rw comp-zero);
-            })
-      single-map-id A = in_eq (
-          hom_ext _ _ λ i.
-            unfold CategoryStruct-id id in
-            by_em (El (i ≡ᵖ j))
-              (λ h.
-                rw
-                  (dite-eq_left h
-                    {α = Quiver-Hom 𝒱.to_quiver (if◌then◌else◌ (i ≡ᵖ j) A (𝟘 ⦃i = _⦄))
-                      (if◌then◌else◌ (i ≡ᵖ j) A (𝟘 ⦃i = _⦄))})
-                  (k _ _ _))
-              λ n.
-                rw
-                  (dite-eq_right n
-                    {α = Quiver-Hom 𝒱.to_quiver (if◌then◌else◌ (i ≡ᵖ j) A (𝟘 ⦃i = _⦄))
-                      (if◌then◌else◌ (i ≡ᵖ j) A (𝟘 ⦃i = _⦄))})
-                  (z _ (ite-eq_right n {t = A})))
-        where
-          k : (Y : V) (p : Y ≐ A) (q : A ≐ Y)
-              → eq_to_hom (𝒱 ˢᵗ) p ≫ 𝟙⟨ 𝒱 ⟩ A ≫ eq_to_hom (𝒱 ˢᵗ) q ≡ 𝟙⟨ 𝒱 ⟩ Y
-          k Y p q =
-              ap (λ t. eq_to_hom (𝒱 ˢᵗ) p ≫ t) (Category.id-comp (eq_to_hom (𝒱 ˢᵗ) q))
-              ∙ eq_to_hom_trans p q
-              ∙ eq_to_hom_refl Y (in_eq (out_eq p ∙ out_eq q))
+      pub single_obj_cycles_self_iso-hom_assoc : {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_cycles_self_iso 𝒞 c j A).hom ≫ h
+            ≡ i_cycles ((single 𝒞 c j).obj A) j ≫ (single_obj_x_self 𝒞 c j A).hom ≫ h
+      single_obj_cycles_self_iso-hom_assoc h =
+          Reassoc.eq-whisker' single_obj_cycles_self_iso-hom h ∙ Category.assoc _ _ h
 
-          z : (Y : V) → Y ≡ 𝟘 ⦃i = HasZeroObject-zero' V ⦃𝒞 = 𝒱⦄⦄ → 𝟘 ≡ 𝟙⟨ 𝒱 ⟩ Y
-          z Y e = subst (λ W. 𝟘 ≡ 𝟙⟨ 𝒱 ⟩ W) (sym e) (sym id-zero)
+    -- The canonical isomorphism `A ≅ opcycles ((single C c j).obj A) j`
+    unfoldable pub single_obj_opcycles_self_iso {κ μ} :
+        (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (c : ComplexShape ι) (j : ι) (A : C)
+        → let instance i𝒞 = 𝒞 in A ≅⟨ 𝒞 ⟩ opcycles ((single 𝒞 c j).obj A) j
+    single_obj_opcycles_self_iso 𝒞 c j A =
+        let instance i𝒞 = 𝒞 in
+        Iso.symm (single_obj_x_self 𝒞 c j A)
+        ≪≫ p_opcycles_iso ((single 𝒞 c j).obj A) (ComplexShape.prev c j) j in_refl in_refl
 
-      pub single-map-comp : (X Y Z : V) (f : X ⟶⟨ 𝒱 ⟩ Y) (g : Y ⟶⟨ 𝒱 ⟩ Z)
-          → ⇑
-              {F = record {
-                X = λ i. if i ≡ᵖ j then X else 𝟘ᶜ 𝒱;
-                d = λ _ _. 𝟘;
-                shape' = λ _ _ _. in_refl;
-                d_comp_d'' = unfold law in λ _ _ _ _ _. in_eq (rw comp-zero);
-              }
-                ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ record {
-                  X = λ i. if i ≡ᵖ j then Z else 𝟘ᶜ 𝒱;
-                  d = λ _ _. 𝟘;
-                  shape' = λ _ _ _. in_refl;
-                  d_comp_d'' = unfold law in λ _ _ _ _ _. in_eq (rw comp-zero);
-                }}
-              (record {
-                f = λ i.
-                    dite
-                      (i ≡ᵖ j)
-                      (λ h.
-                        eq_to_hom (𝒱 ˢᵗ) (unfold law in rw (ite-eq_left h) in_refl)
-                        ≫ (f ≫ g)
-                        ≫ eq_to_hom (𝒱 ˢᵗ) unfold law in rw (ite-eq_left h) in_refl)
-                      λ _. 𝟘;
-                comm'' = single-comm' c j (f ≫ g);
-              })
-            ≐ ⇑
-                {F = record {
-                  X = λ i. if i ≡ᵖ j then X else 𝟘ᶜ 𝒱;
-                  d = λ _ _. 𝟘;
-                  shape' = λ _ _ _. in_refl;
-                  d_comp_d'' = unfold law in λ _ _ _ _ _. in_eq (rw comp-zero);
-                }
-                  ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ record {
-                    X = λ i. if i ≡ᵖ j then Y else 𝟘ᶜ 𝒱;
-                    d = λ _ _. 𝟘;
-                    shape' = λ _ _ _. in_refl;
-                    d_comp_d'' = unfold law in λ _ _ _ _ _. in_eq (rw comp-zero);
-                  }}
-                (record {
-                  f = λ i.
-                      dite
-                        (i ≡ᵖ j)
-                        (λ h.
-                          eq_to_hom (𝒱 ˢᵗ) (unfold law in rw (ite-eq_left h) in_refl)
-                          ≫ f
-                          ≫ eq_to_hom (𝒱 ˢᵗ) unfold law in rw (ite-eq_left h) in_refl)
-                        λ _. 𝟘;
-                  comm'' = single-comm' c j f;
-                })
-              ≫ ⇑ (record {
-                f = λ i.
-                    dite
-                      (i ≡ᵖ j)
-                      (λ h.
-                        eq_to_hom (𝒱 ˢᵗ) (unfold law in rw (ite-eq_left h) in_refl)
-                        ≫ g
-                        ≫ eq_to_hom (𝒱 ˢᵗ) unfold law in rw (ite-eq_left h) in_refl)
-                      λ _. 𝟘;
-                comm'' = single-comm' c j g;
-              })
-      single-map-comp X Y Z f g = in_eq (
-          hom_ext _ _ λ i.
-            unfold CategoryStruct-comp comp in
-            by_em (El (i ≡ᵖ j))
-              (λ h.
-                dite-eq_left {h = dι i j} h
-                ∙ m _ _ _ _ _ _ _
-                ∙ sym (ap₂ ◌≫◌ (dite-eq_left {h = dι i j} h) (dite-eq_left {h = dι i j} h)))
-              λ n.
-                dite-eq_right {h = dι i j} n
-                ∙ sym (ap₂ ◌≫◌ (dite-eq_right {h = dι i j} n) refl ∙ zero-comp))
-        where
-          m : (A B C : V) (p : A ≐ X) (q : Y ≐ B) (r : B ≐ Y) (s : Z ≐ C)
-              → eq_to_hom (𝒱 ˢᵗ) p ≫ (f ≫ g) ≫ eq_to_hom (𝒱 ˢᵗ) s
-                ≡ (eq_to_hom (𝒱 ˢᵗ) p ≫ f ≫ eq_to_hom (𝒱 ˢᵗ) q)
-                  ≫ eq_to_hom (𝒱 ˢᵗ) r
-                  ≫ g
-                  ≫ eq_to_hom (𝒱 ˢᵗ) s
-          m A B C p q r s =
-              let e : eq_to_hom (𝒱 ˢᵗ) q ≫ eq_to_hom (𝒱 ˢᵗ) r ≫ g ≫ eq_to_hom (𝒱 ˢᵗ) s
-                  ≡ g ≫ eq_to_hom (𝒱 ˢᵗ) s =
-                eq_to_hom_trans_assoc q r (g ≫ eq_to_hom (𝒱 ˢᵗ) s)
-                ∙ ap (λ t. t ≫ g ≫ eq_to_hom (𝒱 ˢᵗ) s)
-                    (eq_to_hom_refl Y (in_eq (out_eq q ∙ out_eq r)))
-                ∙ Category.id-comp (g ≫ eq_to_hom (𝒱 ˢᵗ) s) in
-              simp (Category.assoc, e) refl
+    mod _ {κ μ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι) (j : ι) (A : C) where
+      pub single_obj_opcycles_self_iso-hom :
+          (single_obj_opcycles_self_iso 𝒞 c j A).hom
+          ≡ (single_obj_x_self 𝒞 c j A).inv ≫ p_opcycles ((single 𝒞 c j).obj A) j
+      unfolding CategoryStruct-comp single_obj_opcycles_self_iso p_opcycles p_opcycles_iso
+      single_obj_opcycles_self_iso-hom = refl
 
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
-    -- The functor `𝒱 ⥤ HomologicalComplex V c` creating a chain complex supported in a single
-    -- degree.
-    abbrev pub single {κ μ} :
-        (𝒱 : Category {ℓ, κ} V) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
-        ⦃zmV : HasZeroMorphisms 𝒱⦄ ⦃zoV : HasZeroObject 𝒱⦄ (c : ComplexShape ι) (j : ι)
-        → 𝒱 ⥤ HomologicalComplexᶜ 𝒱 c
-    single 𝒱 c j =
-        let instance i𝒱 = 𝒱 in
-        record {
-          obj = λ A. record {
-            X = λ i. if i ≡ᵖ j then A else 𝟘ᶜ 𝒱;
-            d = λ _ _. 𝟘;
-            shape' = single-shape V c j A;
-            d_comp_d'' = single-d-comp-d' V c j A;
-          };
-          map = λ X _ f. ⇑ (record {
-            f = λ i.
-                dite (i ≡ᵖ j)
-                  (λ h.
-                    eq_to_hom (𝒱 ˢᵗ) (single-ite-eq_self V ⦃𝒱 = 𝒱⦄ c j i h)
-                    ≫ f
-                    ≫ eq_to_hom (𝒱 ˢᵗ) (single-self_eq-ite V ⦃𝒱 = 𝒱⦄ c j i h))
-                  λ _. 𝟘;
-            comm'' = single-comm' V c j f;
-          });
-          map_id' = single-map-id V c j;
-          map_comp' = single-map-comp V c j;
-        }
+      pub single_obj_opcycles_self_iso-hom_assoc :
+          {Z : C} (h : opcycles ((single 𝒞 c j).obj A) j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_opcycles_self_iso 𝒞 c j A).hom ≫ h
+            ≡ (single_obj_x_self 𝒞 c j A).inv ≫ p_opcycles ((single 𝒞 c j).obj A) j ≫ h
+      single_obj_opcycles_self_iso-hom_assoc h =
+          Reassoc.eq-whisker' single_obj_opcycles_self_iso-hom h ∙ Category.assoc _ _ h
 
-    mod _ {κ μ} ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ ⦃zoV : HasZeroObject 𝒱⦄
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι) (j : ι) (A : V) where
-      pub single-obj-X_self : ((single 𝒱 c j).obj A).X j ≡ A
-      single-obj-X_self = ite-eq_left (≡ᵖ_intro ι j j refl) {e = 𝟘 ⦃i = HasZeroObject-zero' V⦄}
+    -- The canonical isomorphism `HomologicalComplex.homology ((single C c j).obj A) j ≅ A`
+    unfoldable pub single_obj_homology_self_iso {κ μ} :
+        (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (c : ComplexShape ι) (j : ι) (A : C)
+        → let instance i𝒞 = 𝒞 in homology ((single 𝒞 c j).obj A) j ≅⟨ 𝒞 ⟩ A
+    single_obj_homology_self_iso 𝒞 c j A =
+        let instance i𝒞 = 𝒞 in
+        Iso.symm (iso_homology_π ((single 𝒞 c j).obj A) (ComplexShape.prev c j) j in_refl in_refl)
+        ≪≫ single_obj_cycles_self_iso 𝒞 c j A
 
-      pub IsZero-single-obj-X : (i : ι) (hi : i ≢ j) → IsZero 𝒱 (((single 𝒱 c j).obj A).X i)
-      IsZero-single-obj-X i hi = rw (ite-eq_right λ e. hi (out_eq e)) (IsZero.zero V)
-
-      pub single_obj_x_iso_of_eq-obj-X-eq : (i : ι) (hi : i ≐ j) → ((single 𝒱 c j).obj A).X i ≐ A
-      single_obj_x_iso_of_eq-obj-X-eq i hi =
-          rw (← out_eq hi) (in_eq (ite-eq_left {h = dι i i} in_refl))
-
-    mod _ {κ μ} (𝒱 : Category {ℓ, κ} V) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
-        ⦃zmV : HasZeroMorphisms 𝒱⦄ ⦃zoV : HasZeroObject 𝒱⦄ (c : ComplexShape ι) (j : ι)
-        (A : V) where
-      -- The object in degree `i` of `(single V c h).obj A` is just `A` when `i ≡ j`.
-      unfoldable pub single_obj_x_iso_of_eq :
-          (i : ι) (hi : i ≐ j) → ((single 𝒱 c j).obj A).X i ≅⟨ 𝒱 ⟩ A
-      single_obj_x_iso_of_eq i hi =
-          eq_to_iso 𝒱 (rw (← out_eq hi) (in_eq (ite-eq_left {h = dι i i} in_refl)))
-
-      -- The object in degree `j` of `(single V c h).obj A` is just `A`.
-      unfoldable pub single_obj_x_self : ((single 𝒱 c j).obj A).X j ≅⟨ 𝒱 ⟩ A
-      single_obj_x_self = single_obj_x_iso_of_eq j in_refl
-
-    mod _ {κ μ} ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ ⦃zoV : HasZeroObject 𝒱⦄
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι) (j : ι) where
-      pub single-obj-d : (A : V) (k l : ι) → ((single 𝒱 c j).obj A).d k l ≡ 𝟘
-      single-obj-d A k l = refl
-
-      pub single-map-f_self : {A B : V} (f : A ⟶⟨ 𝒱 ⟩ B)
-          → (⇓ (single 𝒱 c j $₁ f)).f j
-            ≡ (single_obj_x_self 𝒱 c j A).hom ≫ f ≫ (single_obj_x_self 𝒱 c j B).inv
-      unfolding single_obj_x_iso_of_eq single_obj_x_self eq_to_iso
-      single-map-f_self {A} {B} f =
-          let Z = 𝟘 ⦃i = HasZeroObject-zero' V ⦃𝒞 = 𝒱⦄⦄ in
-          let a = if j ≡ᵖ j then A else Z in
-          let b = if j ≡ᵖ j then B else Z in rw (dite-eq_left in_refl {α = a ⟶⟨ 𝒱 ⟩ b}) refl
-
-      pub single-map-f_self_assoc :
-          {A B : V} (f : A ⟶⟨ 𝒱 ⟩ B) {Z : V} (h : ((single 𝒱 c j).obj B).X j ⟶⟨ 𝒱 ⟩ Z)
-          → (⇓ (single 𝒱 c j $₁ f)).f j ≫ h
-            ≡ (single_obj_x_self 𝒱 c j A).hom ≫ f ≫ (single_obj_x_self 𝒱 c j B).inv ≫ h
-      single-map-f_self_assoc f h = rw (single-map-f_self f, Category.assoc, Category.assoc)
-
-    -- The natural isomorphism `single V c j ⋙ eval V c j ≅ 𝟭 V`.
-    unfoldable pub single_comp_eval_iso_self {κ μ} :
-        (𝒱 : Category {ℓ, κ} V) {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
-        ⦃zmV : HasZeroMorphisms 𝒱⦄ ⦃zoV : HasZeroObject 𝒱⦄ (c : ComplexShape ι) (j : ι)
-        → single 𝒱 c j ⋙ eval 𝒱 c j ≅ᶠ 𝟭 𝒱
-    single_comp_eval_iso_self 𝒱 c j =
-        let instance i𝒱 = 𝒱 in
-        NatIso.of_components (single_obj_x_self 𝒱 c j) λ _ _ _.
-          in_eq (simp (single-map-f_self, Category.assoc, Iso.inv-hom-id, Category.comp-id))
-
-  mod _ {ℓ κ μ} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
-      ⦃zoV : HasZeroObject 𝒱⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι)
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι)
       (j : ι) where
-    pub single_comp_eval_iso_self-hom-app :
-        (X : V) → (⇓ (single_comp_eval_iso_self 𝒱 c j).hom).app X ≡ (single_obj_x_self 𝒱 c j X).hom
-    unfolding single_comp_eval_iso_self
-    single_comp_eval_iso_self-hom-app X = refl
+    mod _ (A : C) where
+      pub single_obj_cycles_self_iso-inv-i_cycles :
+          (single_obj_cycles_self_iso 𝒞 c j A).inv ≫ i_cycles ((single 𝒞 c j).obj A) j
+          ≡ (single_obj_x_self 𝒞 c j A).inv
+      unfolding single_obj_cycles_self_iso
+      single_obj_cycles_self_iso-inv-i_cycles =
+          Category.assoc (single_obj_x_self 𝒞 c j A).inv
+            (i_cycles_iso ((single 𝒞 c j).obj A) j (ComplexShape.next c j) in_refl in_refl).inv
+            (i_cycles ((single 𝒞 c j).obj A) j)
+          ∙ ap (◌≫◌ (single_obj_x_self 𝒞 c j A).inv) (
+              i_cycles_iso-inv-hom-id ((single 𝒞 c j).obj A) j (ComplexShape.next c j) in_refl
+                in_refl)
+          ∙ Category.comp-id _
 
-    pub single_comp_eval_iso_self-inv-app :
-        (X : V) → (⇓ (single_comp_eval_iso_self 𝒱 c j).inv).app X ≡ (single_obj_x_self 𝒱 c j X).inv
-    unfolding single_comp_eval_iso_self
-    single_comp_eval_iso_self-inv-app X = refl
+      pub single_obj_cycles_self_iso-inv-i_cycles_assoc :
+          {Z : C} (h : ((single 𝒞 c j).obj A).X j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_cycles_self_iso 𝒞 c j A).inv ≫ i_cycles ((single 𝒞 c j).obj A) j ≫ h
+            ≡ (single_obj_x_self 𝒞 c j A).inv ≫ h
+      single_obj_cycles_self_iso-inv-i_cycles_assoc h =
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' single_obj_cycles_self_iso-inv-i_cycles h
 
-    pub IsZero-single-comp-eval : (i : ι) (hi : i ≢ j) → IsZero (𝒱 ⥤ᶜ 𝒱) (single 𝒱 c j ⋙ eval 𝒱 c i)
-    IsZero-single-comp-eval i hi = search (IsZero-single-obj-X, Functor.is_zero)
+      pub homology_π-single_obj_homology_self_iso-hom :
+          homology_π ((single 𝒞 c j).obj A) j ≫ (single_obj_homology_self_iso 𝒞 c j A).hom
+          ≡ (single_obj_cycles_self_iso 𝒞 c j A).hom
+      unfolding single_obj_homology_self_iso
+      homology_π-single_obj_homology_self_iso-hom =
+          iso_homology_π-hom-inv-id_assoc ((single _ c j).obj A) (ComplexShape.prev c j) j in_refl
+            in_refl _
 
-  mod _ {ℓ κ μ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
-      ⦃zoV : HasZeroObject 𝒱⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄
-      {c : ComplexShape ι} where
-    pub from_single-hom_ext :
-        {K : HomologicalComplex 𝒱 c} {j : ι} {A : V}
-        {f g : (single 𝒱 c j).obj A ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ K} (hfg : (⇓ f).f j ≡ (⇓ g).f j)
-        → f ≡ g
-    from_single-hom_ext {j} {A} {f} {g} hfg = hom_ext f g λ i.
-        by_em (i ≡ j) (λ h. subst (λ k. (⇓ f).f k ≡ (⇓ g).f k) (sym h) hfg)
-          λ n. IsZero.eq_of_src (IsZero-single-obj-X c j A i n) _ _
+      pub homology_π-single_obj_homology_self_iso-hom_assoc : {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z)
+          → homology_π ((single 𝒞 c j).obj A) j ≫ (single_obj_homology_self_iso 𝒞 c j A).hom ≫ h
+            ≡ (single_obj_cycles_self_iso 𝒞 c j A).hom ≫ h
+      homology_π-single_obj_homology_self_iso-hom_assoc h =
+          sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' homology_π-single_obj_homology_self_iso-hom h
 
-    pub from_single-hom_ext_iff :
-        {K : HomologicalComplex 𝒱 c} {j : ι} {A : V}
-        {f g : (single 𝒱 c j).obj A ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ K}
-        → f ≡ g ↔ (⇓ f).f j ≡ (⇓ g).f j
-    from_single-hom_ext_iff {j} = (ap λ q. (⇓ q).f j, from_single-hom_ext)
+      pub single_obj_homology_self_iso-hom-single_obj_homology_self_iso-inv :
+          (single_obj_cycles_self_iso 𝒞 c j A).hom ≫ (single_obj_homology_self_iso 𝒞 c j A).inv
+          ≡ homology_π ((single 𝒞 c j).obj A) j
+      single_obj_homology_self_iso-hom-single_obj_homology_self_iso-inv =
+          let e = single_obj_homology_self_iso _ c j A in
+          let instance iB = Iso.is_iso_hom e in
+          (cancel_Mono e.hom).0 (
+            Category.assoc _ _ _
+            ∙ ap ((single_obj_cycles_self_iso 𝒞 c j A).hom ≫◌) (Iso.inv-hom-id e)
+            ∙ Category.comp-id _
+            ∙ sym homology_π-single_obj_homology_self_iso-hom)
 
-    pub to_single-hom_ext :
-        {K : HomologicalComplex 𝒱 c} {j : ι} {A : V}
-        {f g : K ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ (single 𝒱 c j).obj A} (hfg : (⇓ f).f j ≡ (⇓ g).f j)
-        → f ≡ g
-    to_single-hom_ext {j} {A} {f} {g} hfg = hom_ext f g λ i.
-        by_em (i ≡ j) (λ h. subst (λ k. (⇓ f).f k ≡ (⇓ g).f k) (sym h) hfg)
-          λ n. IsZero.eq_of_tgt (IsZero-single-obj-X c j A i n) _ _
+      pub single_obj_homology_self_iso-hom-single_obj_homology_self_iso-inv_assoc :
+          {Z : C} (h : homology ((single 𝒞 c j).obj A) j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_cycles_self_iso 𝒞 c j A).hom
+              ≫ (single_obj_homology_self_iso 𝒞 c j A).inv
+              ≫ h
+            ≡ homology_π ((single 𝒞 c j).obj A) j ≫ h
+      single_obj_homology_self_iso-hom-single_obj_homology_self_iso-inv_assoc h =
+          sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' single_obj_homology_self_iso-hom-single_obj_homology_self_iso-inv h
 
-    pub to_single-hom_ext_iff :
-        {K : HomologicalComplex 𝒱 c} {j : ι} {A : V}
-        {f g : K ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ (single 𝒱 c j).obj A}
-        → f ≡ g ↔ (⇓ f).f j ≡ (⇓ g).f j
-    to_single-hom_ext_iff {j} = (ap λ φ. (⇓ φ).f j, to_single-hom_ext)
+      pub single_obj_cycles_self_iso-hom-single_obj_opcycles_self_iso-hom :
+          (single_obj_cycles_self_iso 𝒞 c j A).hom ≫ (single_obj_opcycles_self_iso 𝒞 c j A).hom
+          ≡ i_cycles ((single 𝒞 c j).obj A) j ≫ p_opcycles ((single 𝒞 c j).obj A) j
+      unfolding single_obj_cycles_self_iso single_obj_opcycles_self_iso
+      single_obj_cycles_self_iso-hom-single_obj_opcycles_self_iso-hom =
+          (λ i.
+            (i_cycles_iso-hom ((single 𝒞 c j).obj A) j (ComplexShape.next c j) in_refl in_refl i
+              ≫ (single_obj_x_self 𝒞 c j A).hom)
+            ≫ (single_obj_x_self 𝒞 c j A).inv
+            ≫ p_opcycles_iso-hom ((single 𝒞 c j).obj A) (ComplexShape.prev c j) j in_refl in_refl i)
+          ∙ Category.assoc (i_cycles ((single 𝒞 c j).obj A) j) (single_obj_x_self 𝒞 c j A).hom
+              ((single_obj_x_self 𝒞 c j A).inv ≫ p_opcycles ((single 𝒞 c j).obj A) j)
+          ∙ ap (◌≫◌ (i_cycles ((single 𝒞 c j).obj A) j))
+              (Iso.hom-inv-id_assoc (single_obj_x_self 𝒞 c j A) _)
 
-    instance pub faithful_single : (j : ι) → Functor.Faithful (single 𝒱 c j)
-    faithful_single j =
-        let e = single_obj_x_self 𝒱 c j in
-        Functor.Faithful.mk λ A.
-          let instance iA = Iso.is_iso_hom (e A) in
-          λ B.
-            let instance iB = Iso.is_iso_inv (e B) in
-            Injective.fold λ f g w. (cancel_Mono (e B).inv).0 (
-              (cancel_Epi (e A).hom).0
-                (sym (single-map-f_self c j f) ∙ ap (λ k. (⇓ k).f j) w ∙ single-map-f_self c j g))
+      pub single_obj_cycles_self_iso-hom-single_obj_opcycles_self_iso-hom_assoc :
+          {Z : C} (h : opcycles ((single 𝒞 c j).obj A) j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_cycles_self_iso 𝒞 c j A).hom
+              ≫ (single_obj_opcycles_self_iso 𝒞 c j A).hom
+              ≫ h
+            ≡ i_cycles ((single 𝒞 c j).obj A) j ≫ p_opcycles ((single 𝒞 c j).obj A) j ≫ h
+      single_obj_cycles_self_iso-hom-single_obj_opcycles_self_iso-hom_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' single_obj_cycles_self_iso-hom-single_obj_opcycles_self_iso-hom h
+          ∙ Category.assoc _ _ h
 
-    instance pub full_single : (j : ι) → Functor.Full (single 𝒱 c j)
-    unfolding Surjectiveᵖ ∀ᵖ
-    full_single j = Functor.Full.mk λ A B. in_all λ f.
-        in_ex ((single_obj_x_self 𝒱 c j A).inv ≫ (⇓ f).f j ≫ (single_obj_x_self 𝒱 c j B).hom) (
-          in_eq (from_single-hom_ext (
-            rw (single-map-f_self c j _, Category.assoc, Iso.hom-inv-id_assoc, Category.assoc,
-              Iso.hom-inv-id, Category.comp-id))))
+      pub single_obj_cycles_self_iso-inv-homology_π :
+          (single_obj_cycles_self_iso 𝒞 c j A).inv ≫ homology_π ((single 𝒞 c j).obj A) j
+          ≡ (single_obj_homology_self_iso 𝒞 c j A).inv
+      unfolding single_obj_homology_self_iso
+      single_obj_cycles_self_iso-inv-homology_π =
+          ap ((single_obj_cycles_self_iso 𝒞 c j A).inv ≫◌) (
+            sym
+              (iso_homology_π-hom _ _ _ in_refl in_refl ⦃homKj = has_homology_obj_single c j A j⦄))
 
-    -- Constructor for morphisms to a single homological complex.
-    unfoldable pub mk_hom_to_single :
-        {K : HomologicalComplex 𝒱 c} {j : ι} {A : V} (φ : K.X j ⟶⟨ 𝒱 ⟩ A)
-        (hφ : (i : ι) → ComplexShape-Rel c i j → K.d i j ≫ φ ≐ 𝟘)
-        → K ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ (single 𝒱 c j).obj A
-    mk_hom_to_single {K} {j} {A} φ hφ = ⇑ (record {
-      f = λ i.
-          dite (i ≡ᵖ j)
-            (λ hi. (x_iso_of_eq K hi).hom ≫ φ ≫ (single_obj_x_iso_of_eq 𝒱 c j A i hi).inv) λ _. 𝟘;
-      comm'' = λ i k hik. in_eq (
-          rw comp-zero (
-            by_em (El (k ≡ᵖ j))
-              (λ hk.
-                let e : K.d i k
-                      ≫ (x_iso_of_eq K hk).hom
-                      ≫ φ
-                      ≫ (single_obj_x_iso_of_eq 𝒱 c j A k hk).inv
-                    ≡ _ =
-                  d-comp-x_iso_of_eq-hom_assoc K hk i _ in
-                sym (
-                  ap (K.d i k ≫◌) (dite-eq_left {h = dι k j} hk)
-                  ∙ rw (e, ← Category.assoc, out_eq (hφ i (rw (out_eq hk) at hik)), zero-comp)
-                      refl))
-              λ hk. IsZero.eq_of_tgt (IsZero-single-obj-X c j A k λ e. hk (in_eq e)) _ _));
-    })
+      pub single_obj_cycles_self_iso-inv-homology_π_assoc :
+          {Z : C} (h : homology ((single 𝒞 c j).obj A) j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_cycles_self_iso 𝒞 c j A).inv ≫ homology_π ((single 𝒞 c j).obj A) j ≫ h
+            ≡ (single_obj_homology_self_iso 𝒞 c j A).inv ≫ h
+      single_obj_cycles_self_iso-inv-homology_π_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' single_obj_cycles_self_iso-inv-homology_π h
 
-    pub mk_hom_to_single-f :
-        {K : HomologicalComplex 𝒱 c} {j : ι} {A : V} (φ : K.X j ⟶⟨ 𝒱 ⟩ A)
-        (hφ : (i : ι) → ComplexShape-Rel c i j → K.d i j ≫ φ ≐ 𝟘)
-        → (⇓ (mk_hom_to_single {K = K} φ hφ)).f j ≡ φ ≫ (single_obj_x_self 𝒱 c j A).inv
-    unfolding mk_hom_to_single single_obj_x_self
-    mk_hom_to_single-f {K} {j} {A} φ hφ =
-        rw (dite-eq_left in_refl {α = K.X j ⟶⟨ 𝒱 ⟩ ((single 𝒱 c j).obj A).X j}, x_iso_of_eq_rfl K j,
-            Category.id-comp)
-          refl
+      pub single_obj_homology_self_iso-inv-homology_ι :
+          (single_obj_homology_self_iso 𝒞 c j A).inv ≫ homology_ι ((single 𝒞 c j).obj A) j
+          ≡ (single_obj_opcycles_self_iso 𝒞 c j A).hom
+      single_obj_homology_self_iso-inv-homology_ι =
+          let instance iA = Iso.is_iso_hom (single_obj_cycles_self_iso 𝒞 c j A) in
+          (cancel_Epi (single_obj_cycles_self_iso 𝒞 c j A).hom).0 (
+            single_obj_homology_self_iso-hom-single_obj_homology_self_iso-inv_assoc
+              (homology_ι ((single 𝒞 c j).obj A) j)
+            ∙ homology-π-ι {K = (single 𝒞 c j).obj A} j
+            ∙ sym single_obj_cycles_self_iso-hom-single_obj_opcycles_self_iso-hom)
 
-    -- Constructor for morphisms from a single homological complex.
-    unfoldable pub mk_hom_from_single :
-        {K : HomologicalComplex 𝒱 c} {j : ι} {A : V} (φ : A ⟶⟨ 𝒱 ⟩ K.X j)
-        (hφ : (k : ι) → ComplexShape-Rel c j k → φ ≫ K.d j k ≐ 𝟘)
-        → (single 𝒱 c j).obj A ⟶⟨ HomologicalComplexᶜ 𝒱 c ⟩ K
-    mk_hom_from_single {K} {j} {A} φ hφ = ⇑ (record {
-      f = λ i.
-          dite (i ≡ᵖ j)
-            (λ hi. (single_obj_x_iso_of_eq 𝒱 c j A i hi).hom ≫ φ ≫ (x_iso_of_eq K hi).inv) λ _. 𝟘;
-      comm'' = λ i k hik.
-          let g : (m : ι)
-              → m ≡ j
-              → El (c.Rel m k)
-              → dite (m ≡ᵖ j)
-                    (λ hi. (single_obj_x_iso_of_eq 𝒱 c j A m hi).hom ≫ φ ≫ (x_iso_of_eq K hi).inv)
-                    (λ _. 𝟘)
-                  ≫ K.d m k
-                ≡ 𝟘 =
-            λ m e.
-              subst
-                (λ m.
-                  El (c.Rel m k)
-                  → dite (m ≡ᵖ j)
-                        (λ hi.
-                          (single_obj_x_iso_of_eq 𝒱 c j A m hi).hom ≫ φ ≫ (x_iso_of_eq K hi).inv)
-                        (λ _. 𝟘)
-                      ≫ K.d m k
-                    ≡ 𝟘)
-                (sym e)
-                λ hjk.
-                  rw (dite-eq_left in_refl {α = ((single 𝒱 c j).obj A).X j ⟶⟨ 𝒱 ⟩ K.X j},
-                      Category.assoc, Category.assoc, x_iso_of_eq_rfl K j, Category.id-comp,
-                      out_eq (hφ k hjk), comp-zero)
-                    refl in
-          in_eq (
-            rw zero-comp (
-              by_em (El (i ≡ᵖ j)) (λ h. g i (out_eq h) hik)
-                λ n. IsZero.eq_of_src (IsZero-single-obj-X c j A i λ e. n (in_eq e)) _ _));
-    })
+      pub single_obj_homology_self_iso-inv-homology_ι_assoc :
+          {Z : C} (h : opcycles ((single 𝒞 c j).obj A) j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_homology_self_iso 𝒞 c j A).inv ≫ homology_ι ((single 𝒞 c j).obj A) j ≫ h
+            ≡ (single_obj_opcycles_self_iso 𝒞 c j A).hom ≫ h
+      single_obj_homology_self_iso-inv-homology_ι_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' single_obj_homology_self_iso-inv-homology_ι h
 
-    pub mk_hom_from_single-f :
-        {K : HomologicalComplex 𝒱 c} {j : ι} {A : V} (φ : A ⟶⟨ 𝒱 ⟩ K.X j)
-        (hφ : (k : ι) → ComplexShape-Rel c j k → φ ≫ K.d j k ≐ 𝟘)
-        → (⇓ (mk_hom_from_single {K = K} φ hφ)).f j ≡ (single_obj_x_self 𝒱 c j A).hom ≫ φ
-    unfolding mk_hom_from_single single_obj_x_self
-    mk_hom_from_single-f {K} {j} {A} φ hφ =
-        rw (dite-eq_left in_refl {α = ((single 𝒱 c j).obj A).X j ⟶⟨ 𝒱 ⟩ K.X j}, x_iso_of_eq_rfl K j,
-            Category.comp-id φ)
-          refl
+      pub homology_ι-single_obj_opcycles_self_iso-inv :
+          homology_ι ((single 𝒞 c j).obj A) j ≫ (single_obj_opcycles_self_iso 𝒞 c j A).inv
+          ≡ (single_obj_homology_self_iso 𝒞 c j A).hom
+      homology_ι-single_obj_opcycles_self_iso-inv =
+          let instance iA = Iso.is_iso_inv (single_obj_homology_self_iso 𝒞 c j A) in
+          (cancel_Epi (single_obj_homology_self_iso 𝒞 c j A).inv).0 (
+            single_obj_homology_self_iso-inv-homology_ι_assoc
+              (single_obj_opcycles_self_iso 𝒞 c j A).inv
+            ∙ Iso.hom-inv-id (single_obj_opcycles_self_iso 𝒞 c j A)
+            ∙ (rw (Iso.inv-hom-id (single_obj_homology_self_iso 𝒞 c j A))))
 
-    instance pub preserves_zero_morphisms_single :
-        (j : ι) → Functor.PreservesZeroMorphisms (single 𝒱 c j)
-    preserves_zero_morphisms_single j = Functor.PreservesZeroMorphisms.intro (
-        Functor.map-zero _
-          ⦃pzmF = Functor.preserves_zero_morphisms_of_full _ ⦃fullF = full_single j⦄⦄)
+      pub homology_ι-single_obj_opcycles_self_iso-inv_assoc : {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z)
+          → homology_ι ((single 𝒞 c j).obj A) j ≫ (single_obj_opcycles_self_iso 𝒞 c j A).inv ≫ h
+            ≡ (single_obj_homology_self_iso 𝒞 c j A).hom ≫ h
+      homology_ι-single_obj_opcycles_self_iso-inv_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' homology_ι-single_obj_opcycles_self_iso-inv h
 
-pub from HomologicalComplex use
-    faithful_single as HomologicalComplex-faithful_single,
-    full_single as HomologicalComplex-full_single,
-    preserves_zero_morphisms_single as HomologicalComplex-preserves_zero_morphisms_single
+      pub single_obj_homology_self_iso-hom-single_obj_opcycles_self_iso-hom :
+          (single_obj_homology_self_iso 𝒞 c j A).hom ≫ (single_obj_opcycles_self_iso 𝒞 c j A).hom
+          ≡ homology_ι ((single 𝒞 c j).obj A) j
+      single_obj_homology_self_iso-hom-single_obj_opcycles_self_iso-hom =
+          let instance iA = Iso.is_iso_inv (single_obj_homology_self_iso 𝒞 c j A) in
+          (cancel_Epi (single_obj_homology_self_iso 𝒞 c j A).inv).0 (
+            grind only (Iso.inv-hom-id_assoc,
+              Up.SingleHomology.HomologicalComplex.single_obj_homology_self_iso-inv-homology_ι))
+
+      pub single_obj_homology_self_iso-hom-single_obj_opcycles_self_iso-hom_assoc :
+          {Z : C} (h : opcycles ((single 𝒞 c j).obj A) j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_homology_self_iso 𝒞 c j A).hom
+              ≫ (single_obj_opcycles_self_iso 𝒞 c j A).hom
+              ≫ h
+            ≡ homology_ι ((single 𝒞 c j).obj A) j ≫ h
+      single_obj_homology_self_iso-hom-single_obj_opcycles_self_iso-hom_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' single_obj_homology_self_iso-hom-single_obj_opcycles_self_iso-hom h
+
+      pub p_opcycles-single_obj_opcycles_self_iso-inv :
+          p_opcycles ((single 𝒞 c j).obj A) j ≫ (single_obj_opcycles_self_iso 𝒞 c j A).inv
+          ≡ (single_obj_x_self 𝒞 c j A).hom
+      p_opcycles-single_obj_opcycles_self_iso-inv =
+          let K = (single 𝒞 c j).obj A in
+          let instance e =
+            effective_epi_of_is_iso (i_cycles K j) ⦃isof = IsIso-i_cycles K j _ refl refl⦄ in
+          (cancel_Epi (i_cycles K j)).0 (
+            sym (homology-π-ι_assoc {K = K} j (single_obj_opcycles_self_iso 𝒞 c j A).inv)
+            ∙ ap (homology_π K j ≫◌) homology_ι-single_obj_opcycles_self_iso-inv
+            ∙ homology_π-single_obj_homology_self_iso-hom
+            ∙ single_obj_cycles_self_iso-hom c j A)
+
+      pub p_opcycles-single_obj_opcycles_self_iso-inv_assoc : {Z : C} (h : A ⟶⟨ 𝒞 ⟩ Z)
+          → p_opcycles ((single 𝒞 c j).obj A) j ≫ (single_obj_opcycles_self_iso 𝒞 c j A).inv ≫ h
+            ≡ (single_obj_x_self 𝒞 c j A).hom ≫ h
+      p_opcycles-single_obj_opcycles_self_iso-inv_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' p_opcycles-single_obj_opcycles_self_iso-inv h
+
+    mod _ {A B : C} (f : A ⟶⟨ 𝒞 ⟩ B) where
+      pub single_obj_cycles_self_iso-hom_naturality :
+          cycles_map (single 𝒞 c j $₁ f) j ≫ (single_obj_cycles_self_iso 𝒞 c j B).hom
+          ≡ (single_obj_cycles_self_iso 𝒞 c j A).hom ≫ f
+      unfolding single_obj_cycles_self_iso
+      single_obj_cycles_self_iso-hom_naturality =
+          let e = single_obj_cycles_self_iso 𝒞 c j in
+          let K = (single 𝒞 c j).obj in
+          let m = cycles_map (single 𝒞 c j $₁ f) j in
+          let s = single_obj_x_self 𝒞 c j in
+          let p = i_cycles (K A) j in
+          let q = i_cycles (K B) j in
+          let a = (e A).hom in
+          let b = (e B).inv in
+          let instance u = Iso.is_iso_inv (e B) in
+          let instance v = mono_i_cycles (K B) j in
+          let ha : a ≡ p ≫ (s A).hom =
+            ap (◌≫ (s A).hom) (i_cycles_iso-hom (K A) j _ in_refl in_refl) in
+          let hb : b ≫ q ≡ (s B).inv =
+            Category.assoc (s B).inv _ q
+            ∙ ap ((s B).inv ≫◌) (i_cycles_iso-inv-hom-id (K B) j _ in_refl in_refl)
+            ∙ Category.comp-id (s B).inv in
+          let r : m ≫ q ≡ (a ≫ f ≫ b) ≫ q =
+            cycles_map-i (single 𝒞 c j $₁ f) j
+            ∙ ap (p ≫◌) (single-map-f_self c j f)
+            ∙ sym (Category.assoc p (s A).hom (f ≫ (s B).inv))
+            ∙ ap (◌≫ f ≫ (s B).inv) (sym ha)
+            ∙ ap (λ x. a ≫ f ≫ x) (sym hb)
+            ∙ ap (a ≫◌) (sym (Category.assoc f b q))
+            ∙ sym (Category.assoc a (f ≫ b) q) in
+          (cancel_Mono b).0 (
+            Category.assoc m (e B).hom b
+            ∙ ap (m ≫◌) (Iso.hom-inv-id (e B))
+            ∙ Category.comp-id m
+            ∙ (cancel_Mono q).0 r
+            ∙ sym (Category.assoc a f b))
+
+      pub single_obj_cycles_self_iso-hom_naturality_assoc : {Z : C} (h : B ⟶⟨ 𝒞 ⟩ Z)
+          → cycles_map (single 𝒞 c j $₁ f) j ≫ (single_obj_cycles_self_iso 𝒞 c j B).hom ≫ h
+            ≡ (single_obj_cycles_self_iso 𝒞 c j A).hom ≫ f ≫ h
+      single_obj_cycles_self_iso-hom_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' single_obj_cycles_self_iso-hom_naturality h
+          ∙ Category.assoc _ _ h
+
+      pub single_obj_cycles_self_iso-inv_naturality :
+          (single_obj_cycles_self_iso 𝒞 c j A).inv ≫ cycles_map (single 𝒞 c j $₁ f) j
+          ≡ f ≫ (single_obj_cycles_self_iso 𝒞 c j B).inv
+      single_obj_cycles_self_iso-inv_naturality =
+          let instance iA = Iso.is_iso_hom (single_obj_cycles_self_iso 𝒞 c j A) in
+          (cancel_Epi (single_obj_cycles_self_iso 𝒞 c j A).hom).0 (
+            grind only (Iso.hom-inv-id_assoc,
+              Up.SingleHomology.HomologicalComplex.single_obj_cycles_self_iso-hom_naturality_assoc,
+              Iso.hom-inv-id, Category.comp-id))
+
+      pub single_obj_cycles_self_iso-inv_naturality_assoc :
+          {Z : C} (h : cycles ((single 𝒞 c j).obj B) j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_cycles_self_iso 𝒞 c j A).inv ≫ cycles_map (single 𝒞 c j $₁ f) j ≫ h
+            ≡ f ≫ (single_obj_cycles_self_iso 𝒞 c j B).inv ≫ h
+      single_obj_cycles_self_iso-inv_naturality_assoc h =
+          sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' single_obj_cycles_self_iso-inv_naturality h
+          ∙ Category.assoc _ _ _
+
+      pub single_obj_homology_self_iso-hom_naturality :
+          homology_map (single 𝒞 c j $₁ f) j ≫ (single_obj_homology_self_iso 𝒞 c j B).hom
+          ≡ (single_obj_homology_self_iso 𝒞 c j A).hom ≫ f
+      single_obj_homology_self_iso-hom_naturality =
+          let K = (single _ c j).obj A in
+          (cancel_Epi (homology_π K j) ⦃epif = epi_homology_π K j⦄).0 (
+            homology_π_naturality_assoc (single _ c j $₁ f) j
+              (single_obj_homology_self_iso _ c j B).hom
+            ∙ ap (cycles_map ((single 𝒞 c j).map A B f) j ≫◌)
+                (homology_π-single_obj_homology_self_iso-hom B)
+            ∙ single_obj_cycles_self_iso-hom_naturality
+            ∙ sym (homology_π-single_obj_homology_self_iso-hom_assoc A f))
+
+      pub single_obj_homology_self_iso-hom_naturality_assoc : {Z : C} (h : B ⟶⟨ 𝒞 ⟩ Z)
+          → homology_map (single 𝒞 c j $₁ f) j ≫ (single_obj_homology_self_iso 𝒞 c j B).hom ≫ h
+            ≡ (single_obj_homology_self_iso 𝒞 c j A).hom ≫ f ≫ h
+      single_obj_homology_self_iso-hom_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' single_obj_homology_self_iso-hom_naturality h
+          ∙ Category.assoc _ f h
+
+      pub single_obj_homology_self_iso-inv_naturality :
+          (single_obj_homology_self_iso 𝒞 c j A).inv ≫ homology_map (single 𝒞 c j $₁ f) j
+          ≡ f ≫ (single_obj_homology_self_iso 𝒞 c j B).inv
+      single_obj_homology_self_iso-inv_naturality =
+          let e = single_obj_homology_self_iso _ c j in
+          let instance iB = Iso.is_iso_hom (e B) in
+          (cancel_Mono (e B).hom).0 (
+            Category.assoc _ _ _
+            ∙ ap ((e A).inv ≫◌) single_obj_homology_self_iso-hom_naturality
+            ∙ Iso.inv-hom-id_assoc (e A) f
+            ∙ sym (Category.assoc f _ _ ∙ ap (f ≫◌) (Iso.inv-hom-id (e B)) ∙ Category.comp-id f))
+
+      pub single_obj_homology_self_iso-inv_naturality_assoc :
+          {Z : C} (h : homology ((single 𝒞 c j).obj B) j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_homology_self_iso 𝒞 c j A).inv ≫ homology_map (single 𝒞 c j $₁ f) j ≫ h
+            ≡ f ≫ (single_obj_homology_self_iso 𝒞 c j B).inv ≫ h
+      single_obj_homology_self_iso-inv_naturality_assoc h =
+          sym (Category.assoc _ _ _)
+          ∙ Reassoc.eq-whisker' single_obj_homology_self_iso-inv_naturality h
+          ∙ Category.assoc _ _ _
+
+      pub single_obj_opcycles_self_iso-hom_naturality :
+          (single_obj_opcycles_self_iso 𝒞 c j A).hom ≫ opcycles_map (single 𝒞 c j $₁ f) j
+          ≡ f ≫ (single_obj_opcycles_self_iso 𝒞 c j B).hom
+      single_obj_opcycles_self_iso-hom_naturality =
+          let instance iA = Iso.is_iso_hom (single_obj_cycles_self_iso 𝒞 c j A) in
+          (cancel_Epi (single_obj_cycles_self_iso 𝒞 c j A).hom).0 (
+            single_obj_cycles_self_iso-hom-single_obj_opcycles_self_iso-hom_assoc A _
+            ∙ ap (λ z. i_cycles ((single 𝒞 c j).obj A) j ≫ z)
+                (p-opcycles_map (single 𝒞 c j $₁ f) j
+                  ∙ ap (λ z. z ≫ p_opcycles ((single 𝒞 c j).obj B) j) (single-map-f_self c j f)
+                  ∙ Category.assoc _ _ _
+                  ∙ ap (λ z. (single_obj_x_self 𝒞 c j A).hom ≫ z) (Category.assoc _ _ _))
+            ∙ sym (
+                ap₂ (λ a b. a ≫ f ≫ b) (single_obj_cycles_self_iso-hom c j A)
+                  (single_obj_opcycles_self_iso-hom c j B)
+                ∙ Category.assoc _ _ _))
+
+      pub single_obj_opcycles_self_iso-hom_naturality_assoc :
+          {Z : C} (h : opcycles ((single 𝒞 c j).obj B) j ⟶⟨ 𝒞 ⟩ Z)
+          → (single_obj_opcycles_self_iso 𝒞 c j A).hom ≫ opcycles_map (single 𝒞 c j $₁ f) j ≫ h
+            ≡ f ≫ (single_obj_opcycles_self_iso 𝒞 c j B).hom ≫ h
+      single_obj_opcycles_self_iso-hom_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' single_obj_opcycles_self_iso-hom_naturality h
+          ∙ Category.assoc _ _ h
+
+      pub single_obj_opcycles_self_iso-inv_naturality :
+          opcycles_map (single 𝒞 c j $₁ f) j ≫ (single_obj_opcycles_self_iso 𝒞 c j B).inv
+          ≡ (single_obj_opcycles_self_iso 𝒞 c j A).inv ≫ f
+      single_obj_opcycles_self_iso-inv_naturality =
+          let e = single_obj_opcycles_self_iso _ c j in
+          let instance iB = Iso.is_iso_hom (e B) in
+          (cancel_Mono (e B).hom).0 (
+            Category.assoc _ _ _
+            ∙ ap (opcycles_map ((single 𝒞 c j).map A B f) j ≫◌) (Iso.inv-hom-id (e B))
+            ∙ Category.comp-id _
+            ∙ sym (Iso.inv-hom-id_assoc (e A) _)
+            ∙ ap ((e A).inv ≫◌) single_obj_opcycles_self_iso-hom_naturality
+            ∙ sym (Category.assoc _ _ _))
+
+      pub single_obj_opcycles_self_iso-inv_naturality_assoc : {Z : C} (h : B ⟶⟨ 𝒞 ⟩ Z)
+          → opcycles_map (single 𝒞 c j $₁ f) j ≫ (single_obj_opcycles_self_iso 𝒞 c j B).inv ≫ h
+            ≡ (single_obj_opcycles_self_iso 𝒞 c j A).inv ≫ f ≫ h
+      single_obj_opcycles_self_iso-inv_naturality_assoc h =
+          sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' single_obj_opcycles_self_iso-inv_naturality h
+          ∙ Category.assoc _ _ h
+
+  -- The computation of the homology of single complexes, as a natural isomorphism
+  -- `single C c j ⋙ homology_functor C c j ≅ 𝟭 C`.
+  unfoldable pub homology_functor_single_iso {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {ι : Type μ} ⦃cι : Coded ι⦄
+      ⦃dι : DecidableEq ι⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (c : ComplexShape ι)
+      (j : ι) ⦃catC : CategoryWithHomology 𝒞⦄
+      → single 𝒞 c j ⋙ homology_functor 𝒞 c j ≅ᶠ 𝟭 𝒞
+  homology_functor_single_iso 𝒞 c j =
+      let instance i𝒞 = 𝒞 in
+      NatIso.of_components (λ A. single_obj_homology_self_iso 𝒞 c j A)
+        λ _ _ f. in_eq (single_obj_homology_self_iso-hom_naturality c j f)
+
+  mod _ {ℓ κ μ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ (c : ComplexShape ι)
+      (j : ι) ⦃catC : CategoryWithHomology 𝒞⦄ (X : C) where
+    pub homology_functor_single_iso-hom-app :
+        (⇓ (homology_functor_single_iso 𝒞 c j).hom).app X
+        ≡ (single_obj_homology_self_iso 𝒞 c j X).hom
+    unfolding homology_functor_single_iso
+    homology_functor_single_iso-hom-app = refl
+
+    pub homology_functor_single_iso-inv-app :
+        (⇓ (homology_functor_single_iso 𝒞 c j).inv).app X
+        ≡ (single_obj_homology_self_iso 𝒞 c j X).inv
+    unfolding homology_functor_single_iso
+    homology_functor_single_iso-inv-app = refl
 
 pub mod ChainComplex where
-  -- The functor `𝒱 ⥤ ChainComplex V ℕ` creating a chain complex supported in degree zero.
-  abbrev pub single₀ {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
-      ⦃zoV : HasZeroObject 𝒱⦄
-      → 𝒱 ⥤ ChainComplexᶜ 𝒱 ℕ
-  single₀ 𝒱 = HomologicalComplex.single 𝒱 (ComplexShape.down ℕ) 0
-
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
-      ⦃zoV : HasZeroObject 𝒱⦄ where
-    pub single₀-obj-zero : (A : V) → ((single₀ 𝒱).obj A).X 0 ≡ A
-    single₀-obj-zero A = refl
-
-    pub single₀-map-f-zero : {A B : V} (f : A ⟶⟨ 𝒱 ⟩ B) → (⇓ (single₀ 𝒱 $₁ f)).f 0 ≡ f
-    single₀-map-f-zero {A} {B} f =
-        HomologicalComplex.single-map-f_self (ComplexShape.down ℕ) 0 f
-        ∙ unfold Eq.mpr HomologicalComplex.single_obj_x_iso_of_eq
-            HomologicalComplex.single_obj_x_self eq_to_hom eq_to_iso in
-          ap₂ (λ a b. a ≫ f ≫ b) (eq_to_hom_refl A in_refl) (eq_to_hom_refl B in_refl)
-          ∙ Category.id-comp _
-          ∙ Category.comp-id f
-
-    pub single₀_obj_x_self : (X : V)
-        → HomologicalComplex.single_obj_x_self 𝒱 (ComplexShape.down ℕ) 0 X
-          ≡ Iso.refl 𝒱 (((HomologicalComplex.single 𝒱 (ComplexShape.down ℕ) 0).obj X).X 0)
-    unfolding HomologicalComplex.single_obj_x_iso_of_eq HomologicalComplex.single_obj_x_self
-        eq_to_iso
-    single₀_obj_x_self X = Iso.ext (eq_to_hom_refl X in_refl)
-
-    -- Morphisms from an `ℕ`-indexed chain complex `C` to a single object chain complex with `X`
-    -- concentrated in degree 0 are the same as morphisms `f : C.X 0 ⟶ X` such that
-    -- `C.d 1 0 ≫ f ≡ 𝟘`.
-    unfoldable pub to_single₀_equiv : (C : ChainComplex 𝒱 ℕ) (X : V)
-        → C ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ (single₀ 𝒱).obj X
-          ≃ Subtype λ (f : C.X 0 ⟶⟨ 𝒱 ⟩ X). C.d 1 0 ≫ f ≡ᵖ 𝟘
-    to_single₀_equiv C X =
-        Equiv.mk (λ φ. ((⇓ φ).f 0, q φ))
-          (λ f. HomologicalComplex.mk_hom_to_single {j = 0} f.0 λ i hi. in_eq (h f i hi))
-          (in_all λ φ. in_eq (HomologicalComplex.to_single-hom_ext (e ((⇓ φ).f 0, q φ))))
-          (in_all λ f. in_eq (Subtype.ext (e f)))
-      where
-        q : (φ : C ⟶⟨ HomologicalComplexᶜ 𝒱 (ComplexShape.down ℕ) ⟩ (single₀ 𝒱).obj X)
-            → El (C.d 1 0 ≫ (⇓ φ).f 0 ≡ᵖ 𝟘)
-        q φ = in_eq (
-            rw (← HomologicalComplex.Hom.comm (⇓ φ) 1 0, HomologicalComplex.single-obj-d, comp-zero)
-              refl)
-
-        h : (f : Subtype λ (f : C.X 0 ⟶⟨ 𝒱 ⟩ X). C.d 1 0 ≫ f ≡ᵖ 𝟘) (i : ℕ)
-            → El ((ComplexShape.down ℕ).Rel i 0)
-            → C.d i 0 ≫ f.0 ≡ 𝟘
-        h f i hi = rw (sym {a = 0 + 1} {b = i} (dec hi)) (out_eq f.1)
-
-        e : (f : Subtype λ (f : C.X 0 ⟶⟨ 𝒱 ⟩ X). C.d 1 0 ≫ f ≡ᵖ 𝟘)
-            → (⇓ (
-                  HomologicalComplex.mk_hom_to_single {K = C} {j = 0} f.0
-                    λ i hi. in_eq (h f i hi))).f
-                0
-              ≡ f.0
-        e f =
-            HomologicalComplex.mk_hom_to_single-f {ι = ℕ} {c = ComplexShape.down ℕ} {K = C} {j = 0}
-              f.0 (λ i hi. in_eq (h f i hi))
-            ∙ rw (single₀_obj_x_self X, Iso.refl_inv, Category.comp-id f.0)
-
-    pub to_single₀_equiv_apply_coe :
-        (C : ChainComplex 𝒱 ℕ) (X : V) (φ : C ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ (single₀ 𝒱).obj X)
-        → (⟦ to_single₀_equiv C X ⟧ φ).0 ≡ (⇓ φ).f 0
-    unfolding to_single₀_equiv DFunLike.coe
-    to_single₀_equiv_apply_coe C X φ = refl
-
-    pub to_single₀_equiv_symm_apply_f-zero :
-        {C : ChainComplex 𝒱 ℕ} {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (hf : C.d 1 0 ≫ f ≐ 𝟘)
-        → (⇓ (⟦ Equiv.symm (to_single₀_equiv C X) ⟧ (f, hf))).f 0 ≡ f
-    unfolding to_single₀_equiv DFunLike.coe Eq.mpr HomologicalComplex.single_obj_x_iso_of_eq
-        HomologicalComplex.single_obj_x_self eq_to_iso
-    to_single₀_equiv_symm_apply_f-zero {C} {X} f hf =
-        HomologicalComplex.mk_hom_to_single-f {K = C} f (λ i hi. in_eq (
-          subst (λ k. C.d k 0 ≫ f ≡ 𝟘) (out_eq (rw (ComplexShape.down-Rel ℕ i 0) at hi))
-            (out_eq hf)))
-        ∙ ap (f ≫◌) (eq_to_hom_refl X in_refl)
-        ∙ Category.comp-id f
-
-    -- Morphisms from a single object chain complex with `X` concentrated in degree 0 to an
-    -- `ℕ`-indexed chain complex `C` are the same as morphisms `f : X ⟶ C.X 0`.
-    unfoldable pub from_single₀_equiv :
-        (C : ChainComplex 𝒱 ℕ) (X : V) → (single₀ 𝒱).obj X ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ C ≃ X ⟶⟨ 𝒱 ⟩ C.X 0
-    unfolding HomologicalComplex.mk_hom_from_single
-    from_single₀_equiv C X =
-        Equiv.mk (λ f. (⇓ f).f 0)
-          (λ f. HomologicalComplex.mk_hom_from_single f λ i hi. absurd (p i hi))
-          (in_all λ x. in_eq (HomologicalComplex.from_single-hom_ext (
-              simp
-                (HomologicalComplex.mk_hom_from_single-f {K = C} ((⇓ x).f 0)
-                    λ i hi. absurd (p i hi),
-                  single₀_obj_x_self, Category.id-comp))))
-          (in_all λ x. in_eq (
-            simp (HomologicalComplex.mk_hom_from_single-f {K = C} x λ i hi. absurd (p i hi),
-              single₀_obj_x_self, Category.id-comp)))
-      where
-        p : (i : ℕ) → El ((ComplexShape.down ℕ).Rel 0 i) → ⊥
-        p i hi = absurd (
-            simp (Nat.add-eq-zero_iff {n = i} {m = 1}, ↔-false (one-ne-zero {α = ℕ}), decode, logic)
-              at hi)
-
-    pub from_single₀_equiv_apply :
-        (C : ChainComplex 𝒱 ℕ) (X : V) (f : (single₀ 𝒱).obj X ⟶⟨ ChainComplexᶜ 𝒱 ℕ ⟩ C)
-        → ⟦ from_single₀_equiv C X ⟧ f ≡ (⇓ f).f 0
-    unfolding from_single₀_equiv DFunLike.coe
-    from_single₀_equiv_apply C X f = refl
-
-    pub from_single₀_equiv_symm_apply_f-zero : {C : ChainComplex 𝒱 ℕ} {X : V} (f : X ⟶⟨ 𝒱 ⟩ C.X 0)
-        → (⇓ (⟦ Equiv.symm (from_single₀_equiv C X) ⟧ f)).f 0 ≡ f
-    unfolding from_single₀_equiv DFunLike.coe Eq.mpr HomologicalComplex.single_obj_x_iso_of_eq
-        HomologicalComplex.single_obj_x_self eq_to_iso
-    from_single₀_equiv_symm_apply_f-zero {C} {X} f =
-        HomologicalComplex.mk_hom_from_single-f {K = C} f
-          (λ k hk. absurd (Nat.succ-ne-zero k (out_eq (rw (ComplexShape.down-Rel ℕ 0 k) at hk))))
-        ∙ ap (◌≫ f) (eq_to_hom_refl X in_refl)
-        ∙ Category.id-comp f
-
-    pub from_single₀_equiv_symm_apply_f-succ :
-        {C : ChainComplex 𝒱 ℕ} {X : V} (f : X ⟶⟨ 𝒱 ⟩ C.X 0) (n : ℕ)
-        → (⇓ (⟦ Equiv.symm (from_single₀_equiv C X) ⟧ f)).f (n + 1) ≡ 𝟘
-    unfolding from_single₀_equiv DFunLike.coe HomologicalComplex.mk_hom_from_single
-    from_single₀_equiv_symm_apply_f-succ f n = refl
+  pub ExactAt-succ-single-obj {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ (A : C) (n : ℕ)
+      → HomologicalComplex.ExactAt ((single₀ 𝒞).obj A) (n + 1)
+  ExactAt-succ-single-obj A n =
+      HomologicalComplex.ExactAt.single-obj (ComplexShape.down ℕ) 0 A (n + 1) λ e. omega nat_arith
 
 pub mod CochainComplex where
-  -- The functor `𝒱 ⥤ CochainComplex V ℕ` creating a cochain complex supported in degree zero.
-  abbrev pub single₀ {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ (𝒱 : Category {ℓ, κ} V) ⦃zmV : HasZeroMorphisms 𝒱⦄
-      ⦃zoV : HasZeroObject 𝒱⦄
-      → 𝒱 ⥤ CochainComplexᶜ 𝒱 ℕ
-  single₀ 𝒱 = HomologicalComplex.single 𝒱 (ComplexShape.up ℕ) 0
-
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
-      ⦃zoV : HasZeroObject 𝒱⦄ where
-    pub single₀-obj-zero : (A : V) → ((single₀ 𝒱).obj A).X 0 ≡ A
-    single₀-obj-zero A = refl
-
-    pub single₀-map-f-zero : {A B : V} (f : A ⟶⟨ 𝒱 ⟩ B) → (⇓ (single₀ 𝒱 $₁ f)).f 0 ≡ f
-    single₀-map-f-zero {A} {B} f =
-        HomologicalComplex.single-map-f_self (ComplexShape.up ℕ) 0 f
-        ∙ unfold Eq.mpr HomologicalComplex.single_obj_x_iso_of_eq
-            HomologicalComplex.single_obj_x_self eq_to_hom eq_to_iso in
-          ap₂ (λ a b. a ≫ f ≫ b) (eq_to_hom_refl A in_refl) (eq_to_hom_refl B in_refl)
-          ∙ Category.id-comp _
-          ∙ Category.comp-id f
-
-    pub single₀_obj_x_self : (X : V)
-        → HomologicalComplex.single_obj_x_self 𝒱 (ComplexShape.up ℕ) 0 X
-          ≡ Iso.refl 𝒱 (((HomologicalComplex.single 𝒱 (ComplexShape.up ℕ) 0).obj X).X 0)
-    unfolding HomologicalComplex.single_obj_x_iso_of_eq HomologicalComplex.single_obj_x_self
-        eq_to_iso
-    single₀_obj_x_self X =
-        Iso.ext
-          (eq_to_hom_refl (((HomologicalComplex.single 𝒱 (ComplexShape.up ℕ) 0).obj X).X 0) in_refl)
-
-    -- Morphisms from a single object cochain complex with `X` concentrated in degree 0 to an
-    -- `ℕ`-indexed cochain complex `C` are the same as morphisms `f : X ⟶ C.X 0` such that
-    -- `f ≫ C.d 0 1 ≡ 𝟘`.
-    unfoldable pub from_single₀_equiv : (C : CochainComplex 𝒱 ℕ) (X : V)
-        → (single₀ 𝒱).obj X ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ C
-          ≃ Subtype λ (f : X ⟶⟨ 𝒱 ⟩ C.X 0). f ≫ C.d 0 1 ≡ᵖ 𝟘
-    from_single₀_equiv C X =
-        Equiv.mk to (λ f. HomologicalComplex.mk_hom_from_single f.0 (recode (back f)))
-          (in_all λ φ. in_eq (HomologicalComplex.from_single-hom_ext
-              (HomologicalComplex.mk_hom_from_single-f {K = C} _ (recode (back (to φ))) ∙ one _)))
-          (in_all λ f. in_eq (Subtype.ext
-              (HomologicalComplex.mk_hom_from_single-f {K = C} _ (recode (back f)) ∙ one _)))
-      where
-        to : (φ : (single₀ 𝒱).obj X ⟶⟨ HomologicalComplexᶜ 𝒱 (ComplexShape.up ℕ) ⟩ C)
-            → Subtype λ (f : X ⟶⟨ 𝒱 ⟩ C.X 0). f ≫ C.d 0 1 ≡ᵖ 𝟘
-        to φ = ((⇓ φ).f 0,
-            in_eq (
-              rw (HomologicalComplex.Hom.comm (⇓ φ) 0 1, HomologicalComplex.single-obj-d,
-                zero-comp)))
-
-        back : (f : Subtype λ (g : X ⟶⟨ 𝒱 ⟩ C.X 0). g ≫ C.d 0 1 ≡ᵖ 𝟘) (k : ℕ)
-            → El ((ComplexShape.up ℕ).Rel 0 k)
-            → f.0 ≫ C.d 0 k ≡ 𝟘
-        back f k hk = rw (simp (zero-add (ℕ# 1)) at (sym {a = 0 + 1} {b = k} (dec hk))) (dec f.1)
-
-        one : (g : X ⟶⟨ 𝒱 ⟩ C.X 0)
-            → (HomologicalComplex.single_obj_x_self 𝒱 (ComplexShape.up ℕ) 0 X).hom ≫ g ≡ g
-        one g = rw (single₀_obj_x_self X, Iso.refl_hom, Category.id-comp g)
-
-    pub from_single₀_equiv_apply_coe :
-        (C : CochainComplex 𝒱 ℕ) (X : V) (φ : (single₀ 𝒱).obj X ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ C)
-        → (⟦ from_single₀_equiv C X ⟧ φ).0 ≡ (⇓ φ).f 0
-    unfolding from_single₀_equiv DFunLike.coe
-    from_single₀_equiv_apply_coe C X φ = refl
-
-    pub from_single₀_equiv_symm_apply_f-zero :
-        {C : CochainComplex 𝒱 ℕ} {X : V} (f : X ⟶⟨ 𝒱 ⟩ C.X 0) (hf : f ≫ C.d 0 1 ≐ 𝟘)
-        → (⇓ (⟦ Equiv.symm (from_single₀_equiv C X) ⟧ (f, hf))).f 0 ≡ f
-    unfolding from_single₀_equiv DFunLike.coe Eq.mpr HomologicalComplex.single_obj_x_iso_of_eq
-        HomologicalComplex.single_obj_x_self eq_to_iso
-    from_single₀_equiv_symm_apply_f-zero {C} {X} f hf =
-        HomologicalComplex.mk_hom_from_single-f {K = C} f (λ k hk. in_eq (
-          subst (λ m. f ≫ C.d 0 m ≡ 𝟘) (out_eq (rw (ComplexShape.up-Rel ℕ 0 k) at hk)) (out_eq hf)))
-        ∙ ap (◌≫ f) (eq_to_hom_refl X in_refl)
-        ∙ Category.id-comp f
-
-    -- Morphisms to a single object cochain complex with `X` concentrated in degree 0 to an
-    -- `ℕ`-indexed cochain complex `C` are the same as morphisms `f : C.X 0 ⟶ X`.
-    unfoldable pub to_single₀_equiv : (C : CochainComplex 𝒱 ℕ) (X : V)
-        → C ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ (single₀ 𝒱).obj X ≃ C.X 0 ⟶⟨ 𝒱 ⟩ X
-    unfolding HomologicalComplex.single_obj_x_iso_of_eq HomologicalComplex.single_obj_x_self
-    to_single₀_equiv C X =
-        Equiv.mk (λ f. (⇓ f).f 0) (λ f. HomologicalComplex.mk_hom_to_single f (p f))
-          (in_all λ f. in_eq (HomologicalComplex.to_single-hom_ext (r ((⇓ f).f 0))))
-          (in_all λ g. in_eq (r g))
-      where
-        p : (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (i : ℕ) → El ((ComplexShape.up ℕ).Rel i 0) → C.d i 0 ≫ f ≐ 𝟘
-        p f = λ i hi. absurd (
-            simp (ComplexShape.up-Rel ℕ _, Nat.add-eq-zero_iff {n = i} {m = 1},
-                ↔-false (one-ne-zero {α = ℕ}), decode, logic)
-              at hi)
-
-        r : (g : C.X 0 ⟶⟨ 𝒱 ⟩ X)
-            → (⇓ (HomologicalComplex.mk_hom_to_single {c = ComplexShape.up ℕ} {K = C} g (p g))).f 0
-              ≡ g
-        r g =
-            HomologicalComplex.mk_hom_to_single-f g (λ i hi. p g i hi)
-            ∙ ap (λ h. g ≫ h.inv) (eq_to_iso_refl in_refl)
-            ∙ ap (g ≫◌) (Iso.refl_inv _)
-            ∙ Category.comp-id g
-
-    pub to_single₀_equiv_apply :
-        (C : CochainComplex 𝒱 ℕ) (X : V) (f : C ⟶⟨ CochainComplexᶜ 𝒱 ℕ ⟩ (single₀ 𝒱).obj X)
-        → ⟦ to_single₀_equiv C X ⟧ f ≡ (⇓ f).f 0
-    unfolding to_single₀_equiv DFunLike.coe
-    to_single₀_equiv_apply C X f = refl
-
-    pub to_single₀_equiv_symm_apply_f-zero : {C : CochainComplex 𝒱 ℕ} {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X)
-        → (⇓ (⟦ Equiv.symm (to_single₀_equiv C X) ⟧ f)).f 0 ≡ f
-    to_single₀_equiv_symm_apply_f-zero {C} {X} f =
-        unfold to_single₀_equiv DFunLike.coe in
-        HomologicalComplex.mk_hom_to_single-f {K = C} f
-          (λ i hi. absurd (Nat.succ-ne-zero i (out_eq (rw (ComplexShape.up-Rel ℕ i 0) at hi))))
-        ∙ unfold Eq.mpr HomologicalComplex.single_obj_x_iso_of_eq
-            HomologicalComplex.single_obj_x_self eq_to_hom eq_to_iso in
-          ap (λ b. f ≫ b) (eq_to_hom_refl X in_refl) ∙ Category.comp-id f
-
-    pub to_single₀_equiv_symm_apply_f-succ :
-        {C : CochainComplex 𝒱 ℕ} {X : V} (f : C.X 0 ⟶⟨ 𝒱 ⟩ X) (n : ℕ)
-        → (⇓ (⟦ Equiv.symm (to_single₀_equiv C X) ⟧ f)).f (n + 1) ≡ 𝟘
-    unfolding to_single₀_equiv DFunLike.coe HomologicalComplex.mk_hom_to_single
-    to_single₀_equiv_symm_apply_f-succ f n = refl
+  pub ExactAt-succ-single-obj {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+      ⦃zoC : HasZeroObject 𝒞⦄ (A : C) (n : ℕ)
+      → HomologicalComplex.ExactAt ((single₀ 𝒞).obj A) (n + 1)
+  ExactAt-succ-single-obj A n =
+      grind (and-false, HomologicalComplex.ExactAt.single-obj, one-ne-zero)
 
 -- ── rulesets
-pub ruleset simps = (HomologicalComplex.mk_hom_to_single-f,
-    CochainComplex.to_single₀_equiv_symm_apply_f-zero, HomologicalComplex.mk_hom_from_single-f,
-    CochainComplex.from_single₀_equiv_apply_coe,
-    CochainComplex.from_single₀_equiv_symm_apply_f-zero,
-    HomologicalComplex.single_comp_eval_iso_self-hom-app, ChainComplex.single₀-map-f-zero,
-    ChainComplex.single₀_obj_x_self, HomologicalComplex.single-obj-X_self,
-    ChainComplex.to_single₀_equiv_apply_coe, ChainComplex.from_single₀_equiv_symm_apply_f-zero,
-    HomologicalComplex.single_comp_eval_iso_self-inv-app,
-    CochainComplex.to_single₀_equiv_symm_apply_f-succ, ChainComplex.from_single₀_equiv_apply,
-    ChainComplex.to_single₀_equiv_symm_apply_f-zero, CochainComplex.to_single₀_equiv_apply,
-    ChainComplex.from_single₀_equiv_symm_apply_f-succ, CochainComplex.single₀_obj_x_self,
-    CochainComplex.single₀-map-f-zero)
+pub ruleset unmarked = (HomologicalComplex.has_homology_obj_single)
+
+pub ruleset simps = (HomologicalComplex.single_obj_cycles_self_iso-hom_naturality,
+    HomologicalComplex.single_obj_cycles_self_iso-hom_naturality_assoc,
+    HomologicalComplex.single_obj_cycles_self_iso-inv_naturality,
+    HomologicalComplex.single_obj_cycles_self_iso-inv_naturality_assoc,
+    HomologicalComplex.single_obj_cycles_self_iso-hom-single_obj_opcycles_self_iso-hom,
+    HomologicalComplex.single_obj_cycles_self_iso-hom-single_obj_opcycles_self_iso-hom_assoc,
+    HomologicalComplex.single_obj_opcycles_self_iso-hom_naturality,
+    HomologicalComplex.single_obj_cycles_self_iso-inv-homology_π,
+    HomologicalComplex.single_obj_opcycles_self_iso-hom_naturality_assoc,
+    HomologicalComplex.single_obj_opcycles_self_iso-inv_naturality,
+    HomologicalComplex.single_obj_opcycles_self_iso-inv_naturality_assoc,
+    HomologicalComplex.single_obj_cycles_self_iso-inv-i_cycles,
+    HomologicalComplex.single_obj_cycles_self_iso-inv-i_cycles_assoc,
+    HomologicalComplex.homology_π-single_obj_homology_self_iso-hom,
+    HomologicalComplex.single_obj_homology_self_iso-hom-single_obj_homology_self_iso-inv,
+    HomologicalComplex.single_obj_homology_self_iso-hom-single_obj_homology_self_iso-inv_assoc,
+    HomologicalComplex.single_obj_homology_self_iso-inv-homology_ι,
+    HomologicalComplex.single_obj_homology_self_iso-hom-single_obj_opcycles_self_iso-hom,
+    HomologicalComplex.single_obj_homology_self_iso-hom-single_obj_opcycles_self_iso-hom_assoc,
+    HomologicalComplex.homology_π-single_obj_homology_self_iso-hom_assoc,
+    HomologicalComplex.single_obj_homology_self_iso-hom_naturality,
+    HomologicalComplex.single_obj_homology_self_iso-inv_naturality,
+    HomologicalComplex.single_obj_homology_self_iso-inv_naturality_assoc,
+    HomologicalComplex.single_obj_homology_self_iso-inv-homology_ι_assoc,
+    HomologicalComplex.homology_ι-single_obj_opcycles_self_iso-inv,
+    HomologicalComplex.p_opcycles-single_obj_opcycles_self_iso-inv,
+    HomologicalComplex.p_opcycles-single_obj_opcycles_self_iso-inv_assoc,
+    HomologicalComplex.single_obj_homology_self_iso-hom_naturality_assoc,
+    HomologicalComplex.homology_functor_single_iso-hom-app,
+    HomologicalComplex.homology_ι-single_obj_opcycles_self_iso-inv_assoc,
+    HomologicalComplex.single_obj_cycles_self_iso-inv-homology_π_assoc,
+    HomologicalComplex.homology_functor_single_iso-inv-app)

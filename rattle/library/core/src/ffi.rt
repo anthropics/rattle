@@ -1,32 +1,19 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Types for `extern "C"` and `extern "Rust"`.
+//! Pointers to C functions. No path leads here, so only the compiler makes one.
 
-mod function;
+use crate::marker::PhantomData;
 
-use crate::ptr::NonNull;
+/// `extern "C" fn(A) -> R` means `ExternFn<fn(A) -> R>`. It holds the address of code, and owns no bytes.
+#[lang = "extern_fn"]
+pub struct ExternFn<F>(&'static (), PhantomData<F>);
 
-pub type c_char = i8;
-pub type c_schar = i8;
-pub type c_uchar = u8;
-pub type c_short = i16;
-pub type c_ushort = u16;
-pub type c_int = i32;
-pub type c_uint = u32;
-pub type c_long = i64;
-pub type c_ulong = u64;
-pub type c_longlong = i64;
-pub type c_ulonglong = u64;
-pub type c_float = f32;
-pub type c_double = f64;
+impl<F> Copy for ExternFn<F> {}
 
-/// What C's `void *` points to.
-pub struct c_void(u8);
-
-/// What a type of an `extern "Rust"` block holds. Only foreign code can make one or free it.
-#[lang = "rust_box"]
-pub struct RustBox(Handle);
-
-/// No other crate's proof is told what this owns, even in a constant, so none can make or copy one.
-struct Handle(NonNull<u8>);
+/// The link puts the function's address in place of the constant's. The compiler builds this same
+/// value in a static without calling this.
+#[lang = "extern_fn_new"]
+pub const fn new<F: 'static>(constant: &'static ((), F), signature: PhantomData<F>) -> ExternFn<F> {
+    ExternFn(&constant.0, signature)
+}

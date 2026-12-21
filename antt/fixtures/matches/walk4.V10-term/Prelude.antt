@@ -1,12 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Le : ℕ → ℕ → Type 0 where
-  z≤ : (n : ℕ) → Le zero n
-  s≤ : (m n : ℕ) → Le m n → Le (suc m) (suc n)
-abbrev pub nr : (P : ℕ → Type 0) (b : P zero) (s : (m : ℕ) → P m → P (suc m)) (k : ℕ) → P k
-nr P b s zero = b
-nr P b s (suc k) = s k (nr P b s k)
+from fx.Prelude use ℕ, zero, suc, Le, z≤, s≤, nr
+from fx.src use leind
+from fx.hand use leind·hand
+agree : (n : ℕ) (P : ℕ → Type 0) (base : P n) (step : (m : ℕ) → P m → P (suc m)) (m : ℕ) (y : Le n m) → Id (P m) (leind n P base step m y) (leind·hand n P base step m y)
+agree n P base step m y = refl

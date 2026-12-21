@@ -1,315 +1,460 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A logarithm or an inverse hyperbolic function is placed by comparing its argument with the function that it undoes.
+-- The steps of the last stages.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
+from Prim.Native.Nat use
+    suc, zero, ℕ, ◌%◌, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌-◌ as ◌-ℕ◌, ◌/◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use real
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Measure use
+    two, two-add, two-is
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Rounds use
+    Whole, whole-like, whole-nat, whole-sub
+from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Auxiliary use nat_injective
+from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Grid use natural
+from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Powers use AreApart, ten_apart, two_apart
+use Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Marks as Marks
 from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Marks use
-    place-one, place-range, place_mono
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Roots use at_nonneg
-from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Exponentials use decays, from_mark, to_mark
-from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Parts use abs_square, by, cancel
-from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Scaled use place-pos
-from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Tells use
-    divided_by, of_logarithms, reversed, signed_size
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use
-    exp-acosh, exp-asinh, root_above, root_below, root_near_one
-from Rattle.core.specs.Lemmas.Numbers.Elementary.LnSizes use ln_above, ln_below
-from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use exp-ln, ln_10_near, ln_2_near
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp_above, log_range
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Powers use log10-mul, log2-mul
+    place-is, place-one, place-range, place_mono
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Roots use at_nonneg, units-is
+from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Series use real-neg
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Fractions use
+    adds, fraction-range, fraction-zero, lacks
+from Rattle.core.crate.proofs.Numbers.Elementary.Refined.Parts use
+    by, exp_sum, one-≤-two^, part-add, part-exp, part-is, part-range, part_anti, reciprocal, same,
+    whole_product, whole_same, whole_sum
+from Rattle.core.specs.Lemmas.Numbers.Elementary.LogConstants use exp-ln
 from Rattle.core.specs.Numbers.Elementary use signed
-use Rattle.core.specs.Numbers.Elementary.Functions
-from Rattle.core.specs.Numbers.Elementary.Functions use ln, ln_10, ln_2
-from Rattle.core.specs.Numbers.Elementary.Marks use IsPositive, place
-from Rattle.core.specs.Numbers.Elementary.Refined use Places
-from Rattle.core.specs.Numbers.Elementary.Refined.Comparisons use Orders, flipped, hyperbolic, power
-from Rattle.core.specs.Numbers.Elementary.Refined.Fractions use unit
-from RattleFloats.Proofs.Real use abs_le, rat_mono
+from Rattle.core.specs.Numbers.Elementary.Functions use ln, ln_2
+from Rattle.core.specs.Numbers.Elementary.Marks use Exceeds, IsPositive, digits, place, twos
+from Rattle.core.specs.Numbers.Elementary.Refined.Comparisons use hyperbolic, power
+from Rattle.core.specs.Numbers.Elementary.Refined.Fractions use
+    Adds, Divides, Multiplies, Scales, fraction, part, unit
+from Rattle.core.specs.Numbers.Elementary.Refined.Last use
+    IsApart, IsGiven, IsInPlaces, IsModest, shortfall
+from Rattle.core.specs.Numbers.Elementary.Series use Cosh, HasSign, One, Sinh, excess
+from Rattle.core.specs.Numbers.Limbs use number
+from RattleFloats.Proofs.Real use rat-mul, rat_mono, rat_reflects
 use RattleFloats.Solve.Rat as S
 from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, ◌&◌, ◌✕◌
-from RattleFloats.Tracking use tests
-from native.Bool use ltb
-from reals.Analysis.Exp use exp, exp-neg, exp-≤-one, exp_nonneg, exp_reflects, exp_upper
-from reals.Analysis.Sqrt use sqrt, sqrt_nonneg
+use RattleFloats.Value as V
+from native.Bits use two-pow-le-two-pow, two-pow-pos
+from native.Nat use mul-le-mul_left, two-pow-succ
+from reals.Analysis.Exp use exp, exp-add, exp-zero, exp_lower, exp_reflects
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use In, abs, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
-from reals.Field.Size use ≤±-abs
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, ◌+◌ as ◌+ℚ◌, ◌//◌
-from reals.Rational.RatLaws use ≤_antisymm
-from std.Bool use Bool, cond, false, not, true
-from std.Option use Option
-from std.Path use ap, refl, ◌≡◌
+from reals.Field.CompleteField use In, neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.Size use whole_mono, whole_nonneg, ≤±-mul
+from reals.Rational.Rat use nat, ◌*◌ as ◌*ℚ◌, ◌//◌, ◌≤◌ as ◌≤ℚ◌
+from reals.Rational.RatLaws use nat-mul, nat_mono, nat_reflects
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub places :
-    {n mark : ℕ} {v : ℝ} (result : Option Bool) → Orders n v mark result → Places n v mark result
-places {mark = mark} result it =
-    divided_by result 𝟙 _ _ it (λ h. lin h (reify atom) unfold follows in tt)
-      (lin tt (reify atom) unfold follows in tt)
-      λ tiny _. lin (tiny.0 ✕ at_nonneg mark) (reify atom) unfold follows in tt
+-- ---- The logarithm's digits
 
-pub bases :
-    (ln (place 0x8000000000000000) - ln_2 ≤± 𝟘) × (ln (place 0x8048000000000000) - ln_10 ≤± 𝟘)
-bases =
-    let two : place 0x8000000000000000 ≡ nat 2 = unfold place tests in ≤_antisymm _ _ tt tt in
-    let ten : place 0x8048000000000000 ≡ nat 10 = unfold place tests in ≤_antisymm _ _ tt tt in
-    lin (of_≡ (ap ln two) & of_≡ (ap ln ten)) (reify atom) unfold follows in tt
+-- The limbs hold e ^ l, but that they may be too low by 2 ^ -good.
+abbrev Holds : (n : ℕ) → List ℕ → (l : ℝ) (good : ℕ) → Type 0
+Holds n limbs l good = In (exp l - part good) (exp l) (fraction n limbs)
 
-abbrev pub HasLogarithm : ℕ → Type 0
-HasLogarithm t = (t % 2 ≡ 0) × IsPositive t × ¬ (t ≡ 0x7fe0000000000000)
+abbrev divided : (base value count : ℕ) → ℝ
+divided base value count =
+    exp (ln (place value) - whole 1100 * ln_2 - whole count * (ln (nat base) - ln_2))
 
-pub logarithm-size : (t : ℕ)
-    → HasLogarithm t
-    → (s : Bool) → s ≡ ltb t 0x7fe0000000000000
-    → In (rat (1 // (2 ^ 54))) (whole 745) (signed s (ln (place t)))
-logarithm-size t (even, positive, other) s is = by_side s is
-  where
-    most : ln (place t) ≤± whole 745
-    most =
-        let facts =
-          of_≡ (exp-ln _ (place-pos t positive).0)
-          & rat_mono _ _ (place-range t positive).1
-          & rat_mono _ _
-              (from_mark 2 t (1 // (2 ^ 1074)) (omega only (even, positive)) unfold tests in tt) in
-        log_range _ (lin facts (reify atom) unfold follows in tt)
-          (lin facts (reify atom) unfold follows in tt)
+unfoldable pub IsDivided : (n base value : ℕ) → List ℕ → (count : ℕ) → Type 0
+IsDivided n base value limbs count =
+    In (divided base value count - whole count * unit n) (divided base value count)
+      (fraction n limbs)
 
-    by_side : (s : Bool)
-        → s ≡ ltb t 0x7fe0000000000000
-        → In (rat (1 // (2 ^ 54))) (whole 745) (signed s (ln (place t)))
-    by_side true e =
-        let less : t <ℕ 0x7fe0000000000000 = grind only e in
-        lin
-          (most
-            & ln_below _ (place-pos t positive).0 (
-                S.lin (place-one & place_mono t 0x7fdffffffffffffe (omega only (less, even)))
-                  (reify atom) unfold follows in tt))
-          (reify atom) unfold follows in tt
-    by_side false e =
-        let more : 0x7fe0000000000000 ≤ℕ t = grind only e in
-        lin
-          (most
-            & ln_above (place t) (
-                S.lin (place-one & place_mono 0x7fe0000000000002 t (omega only (more, even, other)))
-                  (reify atom) unfold follows in tt))
-          (reify atom) unfold follows in tt
+abbrev reached : (base exponent value rest places : ℕ) → ℝ
+reached base exponent value rest places =
+    neg
+      ((whole (2 ^ 116) * shortfall base exponent value + whole rest * ln (nat base)) * part places)
 
-abbrev IsMiddling : ℕ → Type 0
-IsMiddling mark = 0x7820000000000000 ≤ℕ mark
+-- At most that many products come before the next square. Each step loses 4 places.
+unfoldable pub IsRaised : (n base exponent value : ℕ) → List ℕ → (rest one : ℕ) → Type 0
+IsRaised n base exponent value limbs rest one =
+    (places products : ℕ) × ((one ≡ 2 ^ places)
+      × (places ≤ℕ 116)
+      × (rest <ℕ products *ℕ one +ℕ one))
+    × Holds n limbs (reached base exponent value rest places)
+        (64 *ℕ n -ℕ 9990 +ℕ 4 *ℕ products +ℕ 8 *ℕ places)
 
-least : (mark : ℕ) → IsMiddling mark → rat {R = ℝ} (1 // (2 ^ 62)) ≤ rat (place mark)
-least mark h = rat_mono _ _ (from_mark 0x7820000000000000 mark _ h unfold tests in tt)
+exp_same : (a b : ℝ) → a - b ≤± 𝟘 → exp a - exp b ≤± 𝟘
+exp_same a b h = lin (of_≡ (ap exp (same h))) (reify atom) unfold follows in tt
 
-abbrev pub IsInverse : ℝ → Type 0
-IsInverse = In (rat (1 // (2 ^ 60))) (whole (2 ^ 60))
+coarser : (few many : ℕ) → few +ℕ 4 ≤ℕ many → In 𝟘 (rat (1 // 16) * part few) (part many)
+coarser few many h =
+    lin (part-range many & part_anti _ _ h & part-add few 4 _ refl & by (part few) (part-is 4))
+      (reify atom) unfold follows in tt
 
--- l is the logarithm of the mark t to that base.
-mod _ (base t : ℕ) (l : ℝ) (has : HasLogarithm t) (range : In ½ (whole 3) (ln (place base)))
-    (is : l * ln (place base) - ln (place t) ≤± 𝟘) where
-  unsigned : (s : Bool)
-      → s ≡ ltb t 0x7fe0000000000000
-      → abs l * ln (place base) - signed s (ln (place t)) ≤± 𝟘
-  unsigned false e =
-      let sign =
-        cancel (ln (place base)) l (λ h. lin (h & range) (reify atom) unfold follows in tt)
-          (lin (is & logarithm-size t has false e) (reify atom) unfold follows in tt) in
+mod _ (n base exponent value : ℕ) (given : IsGiven n base exponent value) where
+  abbrev gap : ℝ
+  gap = shortfall base exponent value
+
+  base-range :
+      In (whole 2) (whole 10) (whole {R = ℝ} base) × (exp (ln (nat base)) - whole base ≤± 𝟘)
+  base-range =
       lin
-        (is
-          & by (ln (place base)) {x = abs l - l} (
-              lin
-                (≤±-abs l
-                  & abs_le l l (lin sign (reify atom) unfold follows in tt)
-                      (lin tt (reify atom) unfold follows in tt))
-                (reify atom) unfold follows in tt))
-        (reify atom) unfold follows in tt
-  unsigned true e =
-      let sign =
-        cancel (ln (place base)) (neg l) (λ h. lin (h & range) (reify atom) unfold follows in tt)
-          (lin (is & logarithm-size t has true e) (reify atom) unfold follows in tt) in
-      lin
-        (is
-          & by (ln (place base)) {x = abs l + l} (
-              lin
-                (≤±-abs l
-                  & abs_le l (neg l) (lin tt (reify atom) unfold follows in tt)
-                      (lin sign (reify atom) unfold follows in tt))
-                (reify atom) unfold follows in tt))
+        (whole_mono ℝ 2 base (omega only given.1)
+          & whole_mono ℝ base 10 (omega only given.1)
+          & of_≡ (
+              exp-ln (nat base)
+                (S.lin (nat_mono 2 base (omega only given.1)) (reify atom) unfold follows in tt)))
         (reify atom) unfold follows in tt
 
-  pub logarithm_is_inverse : IsInverse (abs l)
-  logarithm_is_inverse =
-      lin (unsigned _ refl & logarithm-size t has _ refl & range ✕ (abs_square l).0) (reify atom)
-        unfold follows in tt
-
-  pub by_logarithm_of : {n : ℕ} (mark : ℕ) (s flips : Bool) (result : Option Bool)
-      → IsMiddling mark
-      → (s ≡ ltb t 0x7fe0000000000000) × (flips ≡ not s)
-      → Orders n (power base s mark) t result
-      → Places n (abs l) mark (flipped flips result)
-  by_logarithm_of {n} mark s flips result middling (side, turn) it =
-      let undone = of_≡ (exp-ln (place t) (place-pos t has.1).0) in
-      let logs =
-        of_logarithms result (signed s (rat (place mark)) * ln (place base)) (ln (place t))
-          (whole (2 ^ 2500)) (lin tt (reify atom) unfold follows in tt)
-          (divided_by result 𝟙 _ _ it (λ h. lin h (reify atom) unfold follows in tt)
-            (lin undone (reify atom) unfold follows in tt)
-            λ _ _. lin (multiple (unit n) undone) (reify atom) unfold follows in tt) in
-      divided_by (flipped flips result) (ln (place base)) _ _ (reversed flips result logs)
-        (λ h. lin (h & range) (reify atom) unfold follows in tt) (rw turn (gap s side))
-        λ tiny _.
-          lin (tiny.0 ✕ (range.0 ✕ least mark middling & range.0 & least mark middling) & tiny)
-            (reify atom) unfold follows in tt
-    where
-      gap : (s : Bool)
-          → s ≡ ltb t 0x7fe0000000000000
-          → signed (not s) (signed s (rat (place mark)) * ln (place base) - ln (place t))
-              - ln (place base) * (abs l - rat (place mark))
-            ≤± 𝟘
-      gap false e = lin (unsigned false e) (reify atom) unfold follows in tt
-      gap true e = lin (unsigned true e) (reify atom) unfold follows in tt
-
-pub in_base_two : (t : ℕ)
-    → In ½ (whole 3) (ln (place 0x8000000000000000))
-      × (Functions.log2 (place t) * ln (place 0x8000000000000000) - ln (place t) ≤± 𝟘)
-in_base_two t =
-    lin (bases & ln_2_near & of_≡ (log2-mul (place t)) & by (Functions.log2 (place t)) bases.0)
-      (reify atom) unfold follows in tt
-
-pub in_base_ten : (t : ℕ)
-    → In ½ (whole 3) (ln (place 0x8048000000000000))
-      × (Functions.log10 (place t) * ln (place 0x8048000000000000) - ln (place t) ≤± 𝟘)
-in_base_ten t =
-    lin (bases & ln_10_near & of_≡ (log10-mul (place t)) & by (Functions.log10 (place t)) bases.1)
-      (reify atom) unfold follows in tt
-
--- ---- The inverse hyperbolic functions
-
-abbrev pub area : (is_cosh : Bool) → ℕ → ℝ
-area false t = Functions.asinh (rat (place t))
-area true t = Functions.acosh (rat (place t))
-
-abbrev pub HasArea : (is_cosh : Bool) → ℕ → Type 0
-HasArea is_cosh t =
-    (cond is_cosh 0x7fe0000000000002 0x7c60000000000000 ≤ℕ t) × (t <ℕ 0xffe0000000000000)
-
-undoes : (is_cosh : Bool) (t : ℕ)
-    → HasArea is_cosh t
-    → let y = area is_cosh t in
-      (𝟙 + rat (1 // (2 ^ 52)) ≤ exp y)
-      × (exp y - signed is_cosh (exp (neg y)) - whole 2 * rat (place t) ≤± 𝟘)
-undoes false t has =
-    let x : ℝ = rat (place t) in
-    let root = sqrt (x * x + 𝟙) in
-    let back = exp (neg (area false t)) in
-    lin
-      (of_≡ (exp-asinh x)
-        & (root_near_one x).0
-        & rat_mono _ _ (from_mark 0x7c60000000000000 t (1 // (2 ^ 28)) has.0 unfold tests in tt)
-        & multiple (root - x) (of_≡ (exp-neg (area false t)))
-        & multiple (back * (root - x)) (of_≡ (exp-asinh x))
-        & multiple back (of_≡ (root_above x)))
-      (reify atom) unfold follows in tt
-undoes true t has =
-    let x : ℝ = rat (place t) in
-    let root = sqrt (x * x - 𝟙) in
-    let back = exp (neg (area true t)) in
-    let above =
-      rat_mono _ _
-        (from_mark 0x7fe0000000000002 t (Q.𝟙 +ℚ 1 // (2 ^ 52)) has.0 unfold tests in tt) in
-    let is = of_≡ (exp-acosh x (lin above (reify atom) unfold follows in tt)) in
-    lin
-      (is
-        & above
-        & sqrt_nonneg (x * x - 𝟙)
-        & multiple (root - x) (of_≡ (exp-neg (area true t)))
-        & multiple (back * (root - x)) is
-        & multiple back (of_≡ (root_below x (lin above (reify atom) unfold follows in tt))))
-      (reify atom) unfold follows in tt
-
-pub area-range : (is_cosh : Bool) (t : ℕ)
-    → HasArea is_cosh t
-    → In (rat (1 // (2 ^ 53))) (whole 745) (area is_cosh t)
-area-range is_cosh t has =
-    let y = area is_cosh t in
-    let it = undoes is_cosh t has in
-    let low : rat (1 // (2 ^ 53)) ≤ y = exp_reflects _ _ (
-      lin
-        (it.0 & exp_upper (rat {R = ℝ} (1 // (2 ^ 53))) (lin tt (reify atom) unfold follows in tt))
-        (reify atom) unfold follows in tt) in
-    (low,
-      exp_reflects _ _ (
+  pub starts : {empty limbs : List ℕ}
+      → number empty ≡ 0
+      → Adds n empty (digits value) (2175 -ℕ twos value) limbs
+      → IsDivided n base value limbs 0
+  unfolding IsDivided
+  starts none adds =
+      let places = 2175 -ℕ twos value in
+      let (low, high) = place-range value given.3 in
+      let sum : whole (digits value) * part places - rat (1 // (2 ^ 1100)) * rat (place value)
+          ≤± 𝟘 =
         lin
-          (it.1
-            & signed_size is_cosh (exp (neg y)) 𝟙 (
-                lin
-                  (exp_nonneg (neg y)
-                    & exp-≤-one (neg y) (lin low (reify atom) unfold follows in tt))
+          (by (whole (digits value) * whole (2 ^ twos value))
+              (part-add places (twos value) 2175 (omega only given.3.1))
+            & by (whole (digits value) * part places) (part-is (twos value))
+            & by (whole (digits value) * whole (2 ^ twos value)) (part-is 2175)
+            & whole_product (digits value) (2 ^ twos value)
+            & of_≡ (units-is value))
+          (reify atom) unfold follows in tt in
+      lin
+        (adds
+            (lin (sum & fraction-zero n none & rat_mono _ _ high) (reify atom) unfold follows in tt)
+          & sum
+          & fraction-zero n none
+          & of_≡ (exp-ln (place value) (S.lin low (reify atom) unfold follows in tt))
+          & exp_sum (ln (place value)) (neg (whole 1100) * ln_2)
+              (ln (place value) - whole 1100 * ln_2 - whole 0 * (ln (nat base) - ln_2))
+              (lin tt (reify atom) unfold follows in tt)
+          & by (exp (ln (place value))) (part-exp 1100)
+          & by (exp (ln (place value))) (part-is 1100))
+        (reify atom) unfold follows in tt
+
+  pub divides_on : {old new : List ℕ} (count : ℕ)
+      → IsDivided n base value old count
+      → Divides n old (base / 2) new
+      → IsDivided n base value new (count +ℕ 1)
+  unfolding IsDivided
+  divides_on count before cut =
+      let share : ℝ = rat (1 // (base / 2)) in
+      let (undone, range) = reciprocal (base / 2) (omega only given.1) in
+      let step = ln (nat base) - ln_2 in
+      let next = divided base value (count +ℕ 1) in
+      let half : exp step - whole (base / 2) ≤± 𝟘 =
+        lin
+          (exp_sum step ln_2 (ln (nat base)) (lin tt (reify atom) unfold follows in tt)
+            & base-range
+            & multiple (exp step)
+                (of_≡ (exp-ln (nat 2) (S.lin tt (reify atom) unfold follows in tt)))
+            & whole_product 2 (base / 2)
+            & whole_same {a = base} {b = 2 *ℕ (base / 2)} (omega only given.1))
+          (reify atom) unfold follows in tt in
+      let back : next * exp step - divided base value count ≤± 𝟘 =
+        exp_sum _ _ _ (lin (by step (whole_sum count 1)) (reify atom) unfold follows in tt) in
+      lin
+        (cut
+          & before ✕ range.0
+          & by share back
+          & by (share * next) half
+          & by next undone
+          & by (unit n) (whole_sum count 1)
+          & whole_nonneg ℝ count ✕ (part-range (64 *ℕ n)).0 ✕ range.1)
+        (reify atom) unfold follows in tt
+
+  pub raises : {limbs : List ℕ}
+      → IsDivided n base value limbs 1100
+      → IsRaised n base exponent value limbs exponent (2 ^ 116)
+  unfolding IsDivided IsRaised
+  raises it = (116, 2200, (refl, omega, omega only given.2),
+      lin
+        (it
+          & exp_same (reached base exponent value exponent 116)
+              (ln (place value) - whole 1100 * ln_2 - whole 1100 * (ln (nat base) - ln_2))
+              (lin (by (whole (2 ^ 116) * gap + whole exponent * ln (nat base)) (part-is 116))
+                (reify atom) unfold follows in tt)
+          & coarser (64 *ℕ n -ℕ 4) (64 *ℕ n) (omega only given.0)
+          & coarser (64 *ℕ n -ℕ 8) (64 *ℕ n -ℕ 4) (omega only given.0)
+          & coarser (64 *ℕ n -ℕ 9990 +ℕ 4 *ℕ 2200 +ℕ 8 *ℕ 116) (64 *ℕ n -ℕ 8) (omega only given.0))
+        (reify atom) unfold follows in tt)
+
+  abbrev good : (places products : ℕ) → ℕ
+  good places products = 64 *ℕ n -ℕ 9990 +ℕ 4 *ℕ products +ℕ 8 *ℕ places
+
+  pub squares_on : {old new : List ℕ} (rest one : ℕ)
+      → IsRaised n base exponent value old rest one
+      → (0 <ℕ rest) × (rest <ℕ one)
+      → Multiplies n old old new
+      → IsRaised n base exponent value new rest (one / 2)
+  unfolding IsRaised
+  squares_on {old} rest one (zero, _, (is, _, _), _) range _ =
+      let single : one ≡ 1 = is in absurd (omega only (single, range))
+  squares_on {old} rest one (suc k, m, (is, few, _), before) range product =
+      let l = reached base exponent value rest (suc k) in
+      let e = part (good (suc k) m) in
+      let sum = whole (2 ^ 116) * gap + whole rest * ln (nat base) in
+      (k, 1, omega only (is, two-pow-succ k, few, range),
+        lin
+          (product.cut
+            & exp_sum l l (reached base exponent value rest k) (
+                lin (by sum (part-add k 1 (suc k) omega) & by (sum * part k) (part-is 1))
                   (reify atom) unfold follows in tt)
-            & exp_above 1030 (whole 745) (lin tt (reify atom) unfold follows in tt)
-            & rat_mono _ _ (
-                to_mark 0xffe0000000000000 t (nat (2 ^ 1024)) (omega only has.1)
-                  unfold tests in tt))
-          (reify atom) unfold follows in tt))
+            & before
+            & before ✕ fraction-range n old
+            & before ✕ before
+            & before ✕ part-range (good (suc k) m)
+            & coarser (good k 1) (good (suc k) m) omega
+            & coarser (good k 1) (64 *ℕ n) (omega only (few, given.0)))
+          (reify atom) unfold follows in tt)
 
-pub area_is_inverse : (is_cosh : Bool) (t : ℕ) → HasArea is_cosh t → IsInverse (area is_cosh t)
-area_is_inverse is_cosh t has = lin (area-range is_cosh t has) (reify atom) unfold follows in tt
-
-pub by_area : {n : ℕ} (is_cosh : Bool) (t mark : ℕ) (result : Option Bool)
-    → HasArea is_cosh t × IsMiddling mark
-    → Orders n (hyperbolic is_cosh mark) t result
-    → Places n (area is_cosh t) mark (flipped true result)
-by_area {n} is_cosh t mark result (has, middling) it =
-    let (factor, facts) = factored is_cosh has in
-    let logs =
-      of_logarithms result m (area is_cosh t) (whole (2 ^ 2600))
-        (lin tt (reify atom) unfold follows in tt)
-        (divided_by result factor _ _ it (λ h. lin (h & facts.0) (reify atom) unfold follows in tt)
-          facts.1
-          λ tiny _.
-            lin
-              (tiny.0
-                ✕ (facts.2 & exp_nonneg (area is_cosh t) & exp_nonneg (area is_cosh t) ✕ facts.0))
-              (reify atom) unfold follows in tt) in
-    divided_by (flipped true result) 𝟙 _ _ (reversed true result logs)
-      (λ h. lin h (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
-      λ tiny _. lin (tiny.0 ✕ least mark middling & tiny) (reify atom) unfold follows in tt
-  where
-    m : ℝ
-    m = rat (place mark)
-
-    small : (is_cosh : Bool)
-        → HasArea is_cosh t
-        → let y = area is_cosh t in
-          In 𝟘 (𝟙 - rat (1 // (2 ^ 65))) (exp (neg m) * exp (neg y)) × In 𝟘 𝟙 (exp (neg y))
-    small is_cosh has =
-        let y = area is_cosh t in
-        let most =
-          exp-≤-one (neg y)
-            (lin (area_is_inverse is_cosh t has) (reify atom) unfold follows in tt) in
+  pub multiplies_on : {old new : List ℕ} (rest one : ℕ)
+      → IsRaised n base exponent value old rest one
+      → one ≤ℕ rest
+      → Scales n old base new true
+      → IsRaised n base exponent value new (rest -ℕ one) one
+  unfolding IsRaised
+  multiplies_on rest one (_, zero, (_, _, less), _) more _ = absurd (omega only (less, more))
+  multiplies_on rest one (k, suc m, (is, few, less), before) more product =
+      let l = reached base exponent value rest k in
+      (k, m, (is, few, omega only (less, more)),
         lin
-          (decays m (lin (least mark middling) (reify atom) unfold follows in tt)
-            & exp_nonneg (neg m) ✕ (most & exp_nonneg (neg y))
-            & most
-            & exp_nonneg (neg y))
-          (reify atom) unfold follows in tt
+          (product
+            & before
+            & before ✕ base-range.0
+            & by (exp l) base-range.1
+            & coarser (good k m) (good k (suc m)) omega
+            & (part-range (good k (suc m))).0 ✕ base-range.0
+            & exp_sum l (ln (nat base)) (reached base exponent value (rest -ℕ one) k) (
+                lin
+                  (by (ln (nat base)) (part-is k)
+                    & by (ln (nat base) * part k) (whole_sum (rest -ℕ one) (2 ^ k))
+                    & by (ln (nat base) * part k)
+                        (whole_same {a = rest} {b = rest -ℕ one +ℕ 2 ^ k} (omega only (is, more))))
+                  (reify atom) unfold follows in tt))
+          (reify atom) unfold follows in tt)
 
-    cancels :
-        (y : ℝ) → (exp m - exp y) * (exp (neg m) * exp (neg y)) - (exp (neg y) - exp (neg m)) ≤± 𝟘
-    cancels y =
-        lin (multiple (exp (neg y)) (of_≡ (exp-neg m)) & multiple (exp (neg m)) (of_≡ (exp-neg y)))
-          (reify atom) unfold follows in tt
+  magnified : (k : ℕ) → k ≤ℕ 116 → 𝟙 ≤ whole (2 ^ 116) * part k
+  magnified k h = lin (part-is 116 & part_anti _ _ h) (reify atom) unfold follows in tt
 
-    factored : (is_cosh : Bool)
-        → HasArea is_cosh t
-        → let y = area is_cosh t in
-          (factor : ℝ) × ((rat (1 // (2 ^ 66)) ≤ factor)
-            × (hyperbolic is_cosh mark - rat (place t) - factor * (exp m - exp y) ≤± 𝟘)
-            × (rat (place t) ≤ exp y))
-    factored false has = (½ * (𝟙 + exp (neg m) * exp (neg (area false t))),
-        lin (small false has & undoes false t has & cancels (area false t)) (reify atom)
-          unfold follows in tt)
-    factored true has = (½ * (𝟙 - exp (neg m) * exp (neg (area true t))),
-        lin (small true has & undoes true t has & cancels (area true t)) (reify atom)
-          unfold follows in tt)
+  mod _ (apart : IsApart n gap) {limbs : List ℕ} (rest one : ℕ) where
+    pub overflows : {new : List ℕ}
+        → IsRaised n base exponent value limbs rest one
+        → one ≤ℕ rest
+        → Scales n limbs base new false
+        → HasSign false gap
+    unfolding IsRaised HasSign
+    overflows (k, _, (is, few, _), held) more over sign =
+        let l = reached base exponent value rest k in
+        let rate : 𝟘 ≤ ln (nat base) =
+          exp_reflects _ _
+            (lin (base-range & of_≡ (exp-zero {R = ℝ})) (reify atom) unfold follows in tt) in
+        let past : 𝟘 ≤ l + ln (nat base) = exp_reflects _ _ (
+          lin
+            (over
+              & held
+              & held.1 ✕ base-range.0
+              & by (exp l) base-range.1
+              & of_≡ (exp-add l (ln (nat base)))
+              & of_≡ (exp-zero {R = ℝ}))
+            (reify atom) unfold follows in tt) in
+        apart (
+          lin
+            (sign
+              & past
+              & sign ✕ magnified k few
+              & part-range (64 *ℕ n -ℕ 10000)
+              & by (ln (nat base)) (part-is k)
+              & rate ✕ (part-range k).0 ✕ whole_mono ℝ (2 ^ k) rest (omega only (is, more)))
+            (reify atom) unfold follows in tt)
+
+    pub stays : IsRaised n base exponent value limbs rest one → rest ≤ℕ 0 → HasSign true gap
+    unfolding IsRaised HasSign
+    stays (k, m, (_, few, _), held) none sign = apart (
+        lin
+          (sign
+            & sign ✕ magnified k few
+            & held
+            & fraction-range n limbs
+            & exp_lower (reached base exponent value rest k)
+            & by (ln (nat base) * part k) (whole_same {a = rest} {b = 0} (omega only none))
+            & coarser (64 *ℕ n -ℕ 10000) (good k m) (omega only given.0))
+          (reify atom) unfold follows in tt)
+
+pub one-pos : {n base exponent value rest one : ℕ} {limbs : List ℕ}
+    → IsRaised n base exponent value limbs rest one
+    → 0 <ℕ one
+unfolding IsRaised
+one-pos (k, _, (is, _, _), _) = omega only (is, two-pow-pos k)
+
+-- ---- The exponent
+
+modest-size : (mark : ℕ) → IsModest mark → place mark ≤ℚ nat 1100
+modest-size mark h =
+    S.lin (place_mono _ _ h.1 & Marks.at 0x8122600000000000 0x22600000000000 1032 refl refl)
+      (reify atom) unfold follows in tt
+
+pub in_places : (mark : ℕ)
+    → IsModest mark
+    → let size = digits mark *ℕ 2 ^ (twos mark -ℕ 958) % 2 ^ 128 / 2 in
+      IsInPlaces mark size × (size ≤ℕ 1100 *ℕ 2 ^ 116)
+in_places mark h =
+    let shift = twos mark -ℕ 958 in
+    let twice = digits mark *ℕ 2 ^ shift in
+    let size = twice % 2 ^ 128 / 2 in
+    let small : twice <ℕ 2 ^ 128 =
+      omega only (mul-le-mul_left (digits mark) (two-pow-le-two-pow shift 74 (omega only h.1))) in
+    let even : twice % 2 ≡ 0 = is_even (digits mark) shift (omega only h.0.0) in
+    let is : IsInPlaces mark size =
+      S.lin
+        (ap nat {x = twice} {y = size *ℕ 2} (halved twice small even)
+          & nat-mul size 2
+          & nat-mul (digits mark) (2 ^ shift)
+          & place-is mark
+          & S.multiple (nat (digits mark)) (two-is shift)
+          & S.multiple (nat (digits mark)) (two-add shift 958 (twos mark) (omega only h.0.0))
+          & S.multiple (nat (digits mark) *ℚ two shift) (two-is 958))
+        (reify atom) unfold follows in tt in
+    (is, nat_reflects _ _ (S.lin (is & modest-size mark h) (reify atom) unfold follows in tt))
+  where
+    is_even : (a k : ℕ) → (0 <ℕ k) ⊎ (a % 2 ≡ 0) → a *ℕ 2 ^ k % 2 ≡ 0
+    is_even a zero some = let it : a *ℕ 1 % 2 ≡ 0 = omega only some in it
+    is_even a (suc k) _ = omega only (ap (λ it. a *ℕ it) (two-pow-succ k))
+
+    halved : (a : ℕ) → a <ℕ 2 ^ 128 → a % 2 ≡ 0 → a ≡ a % 2 ^ 128 / 2 *ℕ 2
+    halved a small even = omega only (small, even)
+
+pub is_whole :
+    (mark size : ℕ) → IsInPlaces mark size → size % 2 ^ 116 ≡ 0 → (k : ℕ) × (place mark ≡ nat k)
+is_whole mark size is none = (size / 2 ^ 116,
+    S.lin (is & (ap nat {x = size} (omega only none) ∙ nat-mul (size / 2 ^ 116) (2 ^ 116)))
+      (reify atom) unfold follows in tt)
+
+mod _ (mark value size lack : ℕ) (is : IsInPlaces mark size) (positive : IsPositive value) where
+  abbrev pub IsLack : Bool → Type 0
+  IsLack s = cond s (lack ≡ 1100 *ℕ 2 ^ 116 +ℕ size) (lack +ℕ size ≡ 1100 *ℕ 2 ^ 116)
+
+  exponent-is : (s : Bool)
+      → IsLack s
+      → let x = whole 1100 - whole lack * rat (1 // (2 ^ 116)) in
+        (x - signed s (rat (place mark)) ≤± 𝟘) × (x - rat (V.signed s (place mark)) ≤± 𝟘)
+  exponent-is false h =
+      lin (whole_same h & whole_sum lack size & of_≡ (ap real is ∙ rat-mul _ _)) (reify atom)
+        unfold follows in tt
+  exponent-is true h =
+      lin
+        (whole_same h
+          & whole_sum (1100 *ℕ 2 ^ 116) size
+          & of_≡ (ap real is ∙ rat-mul _ _)
+          & of_≡ (real-neg (place mark)))
+        (reify atom) unfold follows in tt
+
+  pub are_apart : (s : Bool)
+      → IsLack s
+      → IsModest mark
+      → ¬ (size % 2 ^ 116 ≡ 0)
+      → IsApart 12000 (shortfall 2 lack value) × IsApart 90000 (shortfall 10 lack value)
+  are_apart s lacks modest some =
+      (by_bits 2 737800 (64 *ℕ 12000 -ℕ 10000) omega
+          (two_apart s mark value (fine s) (broken s) positive (modest-size mark modest)),
+        by_bits 10 5746360 (64 *ℕ 90000 -ℕ 10000) omega
+          (ten_apart s mark value (fine s) (broken s) positive))
+    where
+      fine : (s : Bool) → Whole (nat (2 ^ 116) *ℚ V.signed s (place mark))
+      fine false = whole-like (whole-nat size) is
+      fine true =
+          whole-like (whole-sub (whole-nat 0) (whole-nat size))
+            (S.lin is (reify atom) unfold follows in tt)
+
+      unsigned : ¬ Whole (place mark)
+      unsigned h =
+          let (k, e) = natural h (rat_reflects _ _ (at_nonneg mark)) in
+          some (
+            omega only (
+              nat_injective size (2 ^ 116 *ℕ k)
+                (S.lin (is & e & nat-mul (2 ^ 116) k) (reify atom) unfold follows in tt)))
+
+      broken : (s : Bool) → ¬ Whole (V.signed s (place mark))
+      broken false h = unsigned h
+      broken true h =
+          unsigned
+            (whole-like (whole-sub (whole-nat 0) h) (S.lin tt (reify atom) unfold follows in tt))
+
+      by_bits : (base bits more : ℕ)
+          → bits ≤ℕ more
+          → AreApart bits (nat base) (V.signed s (place mark)) (place value)
+          → ¬ (shortfall base lack value ≤± part more)
+      by_bits base bits more enough apart near =
+          let x = rat (V.signed s (place mark)) * ln (nat base) - ln (place value) in
+          apart (
+            lin
+              (part-is bits
+                & multiple x (of_≡ (ap real (two-is bits)))
+                & ≤±-mul (whole (2 ^ bits)) (whole (2 ^ bits)) x (part bits)
+                    (lin (one-≤-two^ bits) (reify atom) unfold follows in tt)
+                    (lin (near & part_anti _ _ enough & by (ln (nat base)) (exponent-is s lacks).1)
+                      (reify atom) unfold follows in tt))
+              (reify atom) unfold follows in tt)
+
+  pub by_shortfall : (s it : Bool) (base its_mark : ℕ)
+      → IsLack s
+      → ln (place its_mark) - ln (nat base) ≤± 𝟘
+      → HasSign it (shortfall base lack value)
+      → Exceeds it (power its_mark s mark) value
+  unfolding HasSign Exceeds
+  by_shortfall s it base its_mark lacks rate = by_side it
+    where
+      l : ℝ
+      l = signed s (rat (place mark)) * ln (place its_mark)
+
+      known :
+          (exp (ln (place value)) - rat (place value) ≤± 𝟘)
+          × (shortfall base lack value - (l - ln (place value)) ≤± 𝟘)
+      known =
+          lin
+            (of_≡ (
+                exp-ln (place value)
+                  (S.lin (place-range value positive) (reify atom) unfold follows in tt))
+              & by (ln (nat base)) (exponent-is s lacks).0
+              & by (signed s (rat (place mark))) rate)
+            (reify atom) unfold follows in tt
+
+      by_side : (it : Bool) → HasSign it (shortfall base lack value) → Exceeds it (exp l) value
+      by_side true sign = λ h. sign (
+          lin
+            (known
+              & exp_reflects l (ln (place value))
+                  (lin (h & known) (reify atom) unfold follows in tt))
+            (reify atom) unfold follows in tt)
+      by_side false sign = λ h. sign (
+          lin
+            (known
+              & exp_reflects (ln (place value)) l
+                  (lin (h & known) (reify atom) unfold follows in tt))
+            (reify atom) unfold follows in tt)
+
+pub by_excess : (is_cosh it : Bool) (t value : ℕ)
+    → HasSign it (excess t (cond is_cosh Cosh Sinh, 0x7fe0000000000000) (One, value))
+    → Exceeds it (hyperbolic is_cosh t) value
+unfolding HasSign Exceeds excess
+by_excess is_cosh it t value = by_side it
+  where
+    known : (is_cosh : Bool)
+        → excess t (cond is_cosh Cosh Sinh, 0x7fe0000000000000) (One, value)
+            - (hyperbolic is_cosh t - rat (place value))
+          ≤± 𝟘
+    known false =
+        lin (multiple (hyperbolic false t) (of_≡ (ap real place-one.1))) (reify atom)
+          unfold follows in tt
+    known true =
+        lin (multiple (hyperbolic true t) (of_≡ (ap real place-one.1))) (reify atom)
+          unfold follows in tt
+
+    by_side : (it : Bool)
+        → HasSign it (excess t (cond is_cosh Cosh Sinh, 0x7fe0000000000000) (One, value))
+        → Exceeds it (hyperbolic is_cosh t) value
+    by_side true sign = λ h. sign (lin (h & known is_cosh) (reify atom) unfold follows in tt)
+    by_side false sign = λ h. sign (lin (h & known is_cosh) (reify atom) unfold follows in tt)

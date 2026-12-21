@@ -2,80 +2,102 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Machine {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Symbols
-pub mod Statics
-pub mod Freeze
-from Prim.Native.Nat use ◌+◌, ◌-◌
+mod Freeze {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod ImplMachineWantedTForTermsStart
+pub mod ImplMachineWantedTForTermsResume
+pub mod ImplMachineFreezeVForFreezerResume
+from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.interpreter.crate.needs {𝓁} as goal
-from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from Rattle.interpreter.specs.Lemmas.Fitting {𝓁} use
+    aggregate_parts, fields_are_settled, settled_is_laid_out
+from RattleLemmas.Proofs.Rules use elements
 from std.List use ◌∷◌
-from std.Path use ◌≡◌
+from std.Path use refl, ◌≡◌
 
-pub machine-impl-Machine-a-add_thread-returns-clause-holds :
-    goal.machine-impl-Machine-a-add_thread-returns-clause-holds-goal
-machine-impl-Machine-a-add_thread-returns-clause-holds known = grind (usual, common_steps)
+pub machine-freeze-impl-Freezer-start_freezing-fields_of-requires :
+    goal.machine-freeze-impl-Freezer-start_freezing-fields_of-requires-goal
+machine-freeze-impl-Freezer-start_freezing-fields_of-requires known =
+    let parts = aggregate_parts _ _ _ _ _ _ (rw known.in-Aggregate.is at known.requires.2) in
+    (known.requires.1, parts.0,
+      settled_is_laid_out _ _ _ _ _ _ (rw known.in-Aggregate.is at known.requires.3))
 
-pub machine-impl-Machine-a-choose_thread-loop-id-preserved :
-    goal.machine-impl-Machine-a-choose_thread-loop-id-preserved-goal
-machine-impl-Machine-a-choose_thread-loop-id-preserved known =
-    loops.ranged_at (known.loop-id.id + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, common_steps) })
+pub machine-freeze-impl-Freezer-start_freezing-matches!view-requires :
+    goal.machine-freeze-impl-Freezer-start_freezing-matches!view-requires-goal
+machine-freeze-impl-Freezer-start_freezing-matches!view-requires known =
+    (aggregate_parts _ _ _ _ _ _ (rw known.in-Aggregate.is at known.requires.2)).0
 
-pub machine-impl-Machine-a-first_call-loop-ty-preserved :
-    goal.machine-impl-Machine-a-first_call-loop-ty-preserved-goal
-machine-impl-Machine-a-first_call-loop-ty-preserved known = grind (usual, common_steps)
+pub machine-freeze-impl-Freezer-start_freezing-freeze_rest-requires :
+    goal.machine-freeze-impl-Freezer-start_freezing-freeze_rest-requires-goal
+machine-freeze-impl-Freezer-start_freezing-freeze_rest-requires known =
+    let fits = rw known.in-Aggregate.is at known.requires.2 in
+    let parts = aggregate_parts _ _ _ _ _ _ fits in
+    let laid_out = settled_is_laid_out _ _ _ _ _ _ (rw known.in-Aggregate.is at known.requires.3) in
+    bridge.but known.borrow-evaluator.new (
+      simp known.end-evaluator
+        (record {
+          whole = grind usual;
+          shaped = known.has_shape.ensures.value _ _ parts.1 laid_out;
+          counted = rw known.deref.ensures.value parts.1;
+          fit = rw known.deref.ensures.value parts.2;
+          settled = rw known.deref.ensures.value (fields_are_settled _ _ _ _ _ _ fits);
+        },
+          refl))
 
-pub machine-impl-Machine-a-start-loop-item-preserved :
-    goal.machine-impl-Machine-a-start-loop-item-preserved-goal
-machine-impl-Machine-a-start-loop-item-preserved known =
-    let item-loop = known.loop-item.invariant in
-    let item-steps : known.loop-item.item-iterator ≡ known.in-Some.field-0.now
+pub machine-freeze-impl-Terms-add-in_bounds-value :
+    goal.machine-freeze-impl-Terms-add-in_bounds-value-goal
+machine-freeze-impl-Terms-add-in_bounds-value known =
+    let part-same : known.into_iter.result ≡ known.args.parts.now = grind_qf in
+    let part-loop = known.loop-part.invariant in
+    let part-holds = part-loop.holds in
+    let part-fits = loops.counted_fits part-loop part-same in
+    let part-steps : known.loop-part.part-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next-2.new =
+      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
+    let part-test = loops.counted_inside part-loop part-same part-steps in
+    let part-item =
+      loops.counted_item part-loop part-same part-steps known.in-Some-next.field-0.now in
+    let part-number = loops.counted_item part-loop part-same part-steps 0 in grind usual
+
+pub machine-freeze-impl-Terms-add-loop-part-preserved :
+    goal.machine-freeze-impl-Terms-add-loop-part-preserved-goal
+machine-freeze-impl-Terms-add-loop-part-preserved known =
+    let part-loop = known.loop-part.invariant in
+    let part-steps : known.loop-part.part-iterator ≡ known.in-Some-next.field-0.now
+          ∷ known.borrow-next-2.new =
+      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
+    loops.counted_step part-loop part-steps grind_qf
+
+pub machine-freeze-impl-Terms-add-returns : goal.machine-freeze-impl-Terms-add-returns-goal
+machine-freeze-impl-Terms-add-returns known = grind (usual, elements)
+
+pub machine-freeze-impl-Terms-fields_of-returns-else-definition :
+    goal.machine-freeze-impl-Terms-fields_of-returns-else-definition-goal
+machine-freeze-impl-Terms-fields_of-returns-else-definition known = grind (usual, elements)
+
+pub machine-freeze-impl-Terms-fields_of-returns :
+    goal.machine-freeze-impl-Terms-fields_of-returns-goal
+machine-freeze-impl-Terms-fields_of-returns known = grind (usual, elements)
+
+pub machine-freeze-impl-Terms-push_pointer-term-requires :
+    goal.machine-freeze-impl-Terms-push_pointer-term-requires-goal
+machine-freeze-impl-Terms-push_pointer-term-requires known =
+    let argument-same : known.iter.result ≡ known.in-Ok.field-0.generic_args = grind_qf in
+    let argument-loop = known.loop-argument.invariant in
+    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
           ∷ known.borrow-next.new =
       rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step item-loop item-steps grind_qf
+    let argument-item =
+      loops.counted_item argument-loop argument-same argument-steps known.in-Some.field-0.now in
+    grind usual
 
-pub machine-impl-Machine-a-swap_view-returns-clause-holds :
-    goal.machine-impl-Machine-a-swap_view-returns-clause-holds-goal
-machine-impl-Machine-a-swap_view-returns-clause-holds known = grind (usual, elements)
-
-pub machine-impl-Machine-a-take_turn-step-requires-clause-holds :
-    goal.machine-impl-Machine-a-take_turn-step-requires-clause-holds-goal
-machine-impl-Machine-a-take_turn-step-requires-clause-holds known = grind (usual, elements)
-
-pub machine-impl-Machine-a-take_turn-start_spawned-requires :
-    goal.machine-impl-Machine-a-take_turn-start_spawned-requires-goal
-machine-impl-Machine-a-take_turn-start_spawned-requires known = grind (usual, elements)
-
-pub machine-impl-Machine-a-take_turn-loop-self-preserved :
-    goal.machine-impl-Machine-a-take_turn-loop-self-preserved-goal
-machine-impl-Machine-a-take_turn-loop-self-preserved known =
-    loops.ranged_at (known.loop-self.for-counter + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })
-
-pub machine-impl-Machine-a-take_turn-swap_view-2-requires-clause-holds :
-    goal.machine-impl-Machine-a-take_turn-swap_view-2-requires-clause-holds-goal
-machine-impl-Machine-a-take_turn-swap_view-2-requires-clause-holds known = grind (usual, elements)
-
-pub machine-impl-Thread-a-call-returns : goal.machine-impl-Thread-a-call-returns-goal
-machine-impl-Thread-a-call-returns known = grind (usual, common_steps)
-
-pub machine-impl-Thread-a-return_value-finish_call-requires :
-    goal.machine-impl-Thread-a-return_value-finish_call-requires-goal
-machine-impl-Thread-a-return_value-finish_call-requires known = grind (usual, elements)
-
-pub machine-impl-Thread-a-return_value-returns :
-    goal.machine-impl-Thread-a-return_value-returns-goal
-machine-impl-Thread-a-return_value-returns known = grind (usual, elements)
-
-pub machine-impl-Thread-a-step-call-requires : goal.machine-impl-Thread-a-step-call-requires-goal
-machine-impl-Thread-a-step-call-requires known = search bounds
-
-pub machine-impl-Thread-a-step-return_value-requires :
-    goal.machine-impl-Thread-a-step-return_value-requires-goal
-machine-impl-Thread-a-step-return_value-requires known = search bounds
-
-pub machine-impl-Thread-a-step-returns : goal.machine-impl-Thread-a-step-returns-goal
-machine-impl-Thread-a-step-returns known = search bounds
+pub machine-freeze-impl-Terms-push_pointer-loop-argument-preserved :
+    goal.machine-freeze-impl-Terms-push_pointer-loop-argument-preserved-goal
+machine-freeze-impl-Terms-push_pointer-loop-argument-preserved known =
+    let argument-loop = known.loop-argument.invariant in
+    let argument-steps : known.loop-argument.argument-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step argument-loop argument-steps grind_qf

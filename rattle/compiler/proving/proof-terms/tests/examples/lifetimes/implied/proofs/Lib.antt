@@ -1,33 +1,44 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- A contract assumes the bounds that its header implies, and no others.
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-use Rattle.implied.contracts as contracts
-from RattleDescriptions.Callable use Regions
-from RattleLanguage.Types use Declarations
-from std.List use [], ◌∷◌
-from std.Path use refl, ◌≡◌
+//! Only a generic associated type's binding decides the impl's lifetime.
 
-mod _ {𝓁} (D : Declarations) (κ : Regions {𝓁}) where
-  only_the_first : (g : contracts.stated-beside-Generics {𝓁})
-      → (((contracts.stated-beside-contract {𝓁}).at_generics D g).callable.stated (κ, tt)).outlives ≡ [ (κ 0, g.T-lives) ]
-  only_the_first _ = refl
+pub trait Lends {
+    type Item<'b>;
 
-  -- An associated type may ignore its arguments, so they needn't outlive a borrow of it.
-  not_an_argument : (g : contracts.stated-impl-Get-x-x-for-One-T-T-Of-x-get-Generics {𝓁})
-      → let it = contracts.stated-impl-Get-x-x-for-One-T-T-Of-x-get-contract {𝓁} in
-        ((it.at_generics D g).callable.stated (κ, tt)).outlives ≡ [ (κ 0, g.T-lives) ]
-  not_an_argument _ = refl
+    fn lend(&self) -> Self::Item<'static>;
+}
 
-  only_its_own : (g : contracts.stated-impl-Get-x-y-for-Two-a-T-T-Of-x-T-Of-y-get-Generics {𝓁})
-      → let it = contracts.stated-impl-Get-x-y-for-Two-a-T-T-Of-x-T-Of-y-get-contract {𝓁} in
-        ((it.at_generics D g).callable.stated (κ, tt)).outlives ≡ [ (κ 0, g.lifetime-a), (κ 0, g.T-lives) ]
-  only_its_own _ = refl
+impl<'a> Lends for &'a u8 {
+    type Item<'b> = &'a u8;
 
-  -- The trait holds at unrelated lifetimes too, so each call shows what the method asks of them.
-  not_the_traits : (g : contracts.stated-Cut-cut-Generics {𝓁})
-      → let it = contracts.stated-Cut-cut-contract {𝓁} in
-        ((it.at_generics D g).callable.stated (κ, tt)).outlives ≡ [ (g.lifetime-a, g.lifetime-b) ]
-  not_the_traits _ = refl
+    fn lend(&self) -> &'a u8 {
+        *self
+    }
+}
+
+pub trait Gives {
+    type Out;
+
+    fn give(&self) -> Self::Out;
+}
+
+#[derive(Drop)]
+pub struct Wrapped<L>(L);
+
+impl<'a, L: for<'b> Lends<Item<'b> = &'a u8>> Gives for Wrapped<L> {
+    type Out = &'a u8;
+
+    fn give(&self) -> &'a u8 {
+        self.0.lend()
+    }
+}
+
+fn through_a_bound<'a, L: for<'b> Lends<Item<'b> = &'a u8>>(it: &Wrapped<L>) -> &'a u8 {
+    it.give()
+}
+
+pub fn at_a_local(byte: u8) -> u8 {
+    let it = Wrapped(&byte);
+    *through_a_bound(&it) ^ *it.give()
+}

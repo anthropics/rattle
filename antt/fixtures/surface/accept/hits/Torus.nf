@@ -1,1 +1,1 @@
-λ k. surf k k
+λ (i : 𝕀) (j : 𝕀). square i j

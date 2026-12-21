@@ -1,20 +1,19 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A recursive call with a blank stands in a case of an `elim` inside a case of another (matches §11.2a).
+-- The call leaves `{n}` out, and `mk (suc (suc n))` forces it: the recursion on `m` binds it again.
+-- Admitted (matches §11.2a).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+data Vx : ℕ → Type 0 where
+  vx : (n : ℕ) → Vx n
 
-data Ty : Type 0 where
-  tn : Ty
-  ta : Ty → Ty → Ty
+abbrev mk : (n : ℕ) → Vx n
+mk n = vx n
 
-f : (n : ℕ) → (v : Vec ℕ n) → (t : Ty) → ℕ
-f n v tn = zero
-f n nil (ta x y) = zero
-f n (cons {n = k} a w) (ta x y) = elim k [ zero ↦ zero | suc p ↦ (elim a [ zero ↦ f _ w y | suc q ↦ zero ]) ]
+abbrev go : {n : ℕ} → Vx n → ℕ → ℕ
+go {n = zero} v m = m
+go {n = suc n} v zero = zero
+go {n = suc n} v (suc m) = go (mk (suc (suc n))) m

@@ -1,26 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a supertrait, or the bound of an associated type, needs an impl of `Clone`
+  --> inner_bound.rt:22:1
+   |
+22 | impl Cloning for u8 {}
+   | ^
 
-// An impl has to meet the bounds inside its trait's bounds.
+error: a supertrait, or the bound of an associated type, needs an impl of `Clone`
+  --> inner_bound.rt:24:1
+   |
+24 | impl Holder for u8 {
+   | ^
 
-trait Unit {
-    type Raw;
-}
-
-trait Cloning: Unit<Raw: Clone> {}
-
-trait Holder {
-    type Held: Unit<Raw: Clone>;
-}
-
-struct Unique;
-
-impl Unit for u8 {
-    type Raw = Unique;
-}
-
-impl Cloning for u8 {}
-
-impl Holder for u8 {
-    type Held = u8;
-}
+found 2 errors

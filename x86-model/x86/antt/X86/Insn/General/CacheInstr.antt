@@ -1,90 +1,45 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Fences and cache control.
-use X86.Base.Address.{Size32Up-wrap}
+-- Correcting a binary result to decimal digits.
+use X86.Arith.Scalar.{Adjusted-apply, resultFlags}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Size.{Size16Up-size}
-use X86.Config.Choice.Choice.{
-  clflushOrdersNothing, clzeroFaultsInLine, mfenceOrdersDataOnly, prefetchwMarks,
-}
-use X86.Config.Quirk.{Quirk}
-use X86.Init.{eqBits, subBits, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&&◌, ◌&&◌, ◌-◌, ◌==◌, ◌||◌}
-use X86.Insn.ReadWrite.{effectiveAddress, locateMem, readGpr}
-use X86.Machine.Memory.{StoreKind}
-use X86.Machine.Memory.BufferedFence.{mfence, sfence}
-use X86.Machine.Memory.Fence.{buffered, drain, lfence}
-use X86.Sem.Access.{
-  checkLass, discardPrefetch, fence, linearAddress, locate, locatePages, serialize, storeAs,
-  translateLinear,
-}
-use X86.Sem.Breakpoint.{watchAsRead}
-use X86.Sem.Fault.{ud}
-use X86.Sem.Physical.{Atomicity}
-use X86.Sem.Sem.{
-  Sem, anyBoolIf, maybe, pure, quirk, regs, shows, toOption, unlessShown, void, whenShownIf, ◌>>=◌,
-  ◌>>◌,
-}
-use X86.State.Mode.{Regs-addressWidth, Regs-in64BitMode}
-use X86.State.Regs
-use X86.State.Regs.{Gpr, Seg, eqSeg}
-use X86.State.Segment
-use X86.State.Translation.AccessKind.{execute, read, write}
-use X86.Syntax.General.{CacheInstr, PrefetchHint}
-use X86.Syntax.General.CacheInstr.{
-  cldemote, clflush, clflushopt, clwb, clzero, lfence, mcommit, mfence, pause, prefetch, sfence,
-}
-use X86.Syntax.Operand.{Address}
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
+use X86.Base.Size.Size.{b16}
+use X86.Config.ChipResult.{ChipResult}
+use X86.Config.Choice.{Choice}
+use X86.Init.{Bool, [], eqBits, !◌, if◌then◌else◌, ◌!=◌, ◌#◌, ◌&&◌, ◌+++◌, ◌||◌, ◌∷◌}
+use X86.Insn.ReadWrite.{readGpr, readReg, writeGpr}
+use X86.Sem.Registers.{gpr, setFlags, undefine}
+use X86.Sem.Sem.{Sem, pure, regs, showsIf, ◌>>=◌, ◌>>◌}
+use X86.State.Control.Flag.{af, cf, of}
+use X86.State.Regs.Gpr.{rax}
+use X86.Syntax.General.{Adjusted}
+use X86.Syntax.Operand.{HighByte, Reg}
 
--- The translation a store would make, without its faults.
-unfoldable pub touchForWrite : (a : Address) → Sem Unit
-touchForWrite a = void (toOption (locateMem a 1 write))
+unfoldable pub lowDigitCarries : Sem Bool
+lowDigitCarries = do pure (9 <ᵇ Bits.field (← gpr rax) 0 4 || (← regs).flags.af)
 
--- A byte load's checks and breakpoints, but execute-only code passes in CS, and may pass in
--- another segment register, where only a host can put it.
-unfoldable pub checkLine : (a : Address) → Sem Unit
-checkLine a = do
-  r ← regs
-  let s = Regs.segment r a.seg
-  let code =
-      a.seg == Seg.cs
-      || (← anyBoolIf (! Regs-in64BitMode r && Segment.isCode s && ! Segment.readable s))
-  la ← linearAddress a.seg (← effectiveAddress a) 1 (if code then execute else read)
-  checkLass a.seg la 1 read
-  void (translateLinear la read)
-  watchAsRead la
+unfoldable pub Adjusted-carries : Adjusted → Sem Bool
+Adjusted-carries Adjusted.sum = lowDigitCarries
+Adjusted-carries Adjusted.difference = do
+  low ← lowDigitCarries
+  pure (low || (← showsIf Choice.aasTestsByte (! low && 9 <ᵇ Bits.field (← gpr rax) 0 8)))
 
--- A page fault names the start of the line, or the addressed byte under `clzeroFaultsInLine`.
-unfoldable pub execClzero : (seg : Seg) (offset : Bits 64) → Sem Unit
-execClzero seg offset = do
-  la ← linearAddress seg offset 1 write
-  let inLine = la &&& 63 # 64
-  whenShownIf clzeroFaultsInLine (inLine != 0 # 64) (void (locate seg offset 1 write))
-  let whole =
-      void
-        (linearAddress seg (Size32Up-wrap (Regs-addressWidth (← regs)) (offset - inLine)) 64 write)
-  if Regs-in64BitMode (← regs) then maybe whole else whole
-  storeAs Atomicity.nonTemporal StoreKind.nonTemporal (← locatePages (la - inLine) 64 write)
-      (0 # 512)
+-- AX after AAA or AAS, before the upper digit of AL is cleared.
+unfoldable pub Adjusted-digits : (result : Adjusted) (carry : Bool) → Sem (Bits 16)
+Adjusted-digits result carry = do
+  let x = Adjusted-apply (← readGpr b16 rax) (if carry then 0x106 # 16 else 0 # 16) result
+  let apart =
+      Bits.splice x 8
+        (Adjusted-apply (← readReg (Reg.high HighByte.ah)) (Bits.ofBool 8 carry) result)
+  pure (if (← showsIf Choice.digitsApart (apart != x)) then apart else x)
 
--- An MFENCE that serializes, as AMD's does, need not wait for a write through CR8.
-unfoldable pub run : CacheInstr → Sem Unit
-run sfence = fence (buffered sfence)
-run lfence = fence lfence
-run mfence = do
-  if (← shows mfenceOrdersDataOnly)
-      then fence (buffered mfence)
-      else do fence drain; discardPrefetch
-run CacheInstr.serialize = serialize
-run mcommit = ud
-run pause = pure tt
-run (prefetch PrefetchHint.w a) = do
-  whenShownIf prefetchwMarks (← quirk Quirk.prefetchSetsDirty) (touchForWrite a)
-run (prefetch _ _) = pure tt
-run (cldemote _) = pure tt
-run (clflush a) = do checkLine a; unlessShown clflushOrdersNothing (fence (buffered sfence))
-run (clflushopt a) = checkLine a
-run (clwb a) = checkLine a
-run (clzero seg addressSize) = do
-  execClzero seg (Bits.zext 64 (← readGpr (Size16Up-size addressSize) Gpr.rax))
+-- The flags follow the low digit.
+unfoldable pub setDigits : (u : ChipResult) (base high low : Bits 8) → Sem Unit
+setDigits u base high low = do
+  old ← readGpr b16 rax
+  writeGpr b16 rax (high +++ low)
+  setFlags (resultFlags low)
+  undefine u [ old, Bits.zext 16 base ] [ cf, af, of ]

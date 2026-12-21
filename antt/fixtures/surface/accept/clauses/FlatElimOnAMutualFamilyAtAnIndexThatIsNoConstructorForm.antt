@@ -1,11 +1,8 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- (`fk` has its motive written and `fm` is written by clauses: `dbl j ≗ n` with `n` in scope
--- has no step: matches §12.2. What stands below on how such a match is compiled tells of an earlier compiler.)
--- A `mutual` indexed family with constructors that land at an index that is no constructor form, `K (dbl j)`, matched by a flat `elim` at a
--- variable index: the eliminator, placed directly (matches §12, 1). A family of one sort is matched so; a
--- sort of a `mutual` signature too: the clause compiler refuses such an index.
+-- A flat `elim` on a sort of a `mutual` signature that has a path constructor of its OWN: placed directly, the path constructor's case
+-- a cube over its dimension (matches §12, 1).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -19,27 +16,24 @@ n2 = suc n1
 abbrev n3 : ℕ
 n3 = suc n2
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
 mutual
-  data K : ℕ → Type 0 where
-    k : (j : ℕ) → M j → K (dbl j)
+  data C : Type 0 where
+    c0 : C
+    cc : N → C → C
 
-  data M : ℕ → Type 0 where
-    m : (j : ℕ) → M j
-    mk : (j : ℕ) → K j → M (dbl j)
+  data N : Type 0 where
+    lf : ℕ → N
+    wr : C → N → C → N
+    np : (c : C) (k : N) (d : C) (i : 𝕀) → N [ i = 0 ↦ wr c k d | i = 1 ↦ wr d k c ]
 
-abbrev fk : {n : ℕ} → K n → ℕ
-fk x = elim x as (λ _ _. ℕ) [ k j y ↦ j ]
+abbrev f : N → ℕ
+f x = elim x [ lf k ↦ k | wr c (n → h) d ↦ suc h | np c (k → h) d i ↦ suc h ]
 
-abbrev fm : {n : ℕ} → M n → ℕ
-fm (m j) = j
-fm (mk j y) = suc j
+f-np : Id ℕ (f (np c0 (lf n2) c0 0)) n3
+f-np = refl
 
-fk-k : Id ℕ (fk (k n2 (m n2))) n2
-fk-k = refl
+f-wr : Id ℕ (f (wr c0 (wr c0 (lf n1) c0) c0)) n3
+f-wr = refl
 
-fm-mk : Id ℕ (fm (mk (dbl n1) (k n1 (m n1)))) n3
-fm-mk = refl
+abbrev along : (c d : C) (k : N) → ((i : 𝕀) → ℕ [ i = 0 ↦ f (wr c k d) | i = 1 ↦ f (wr d k c) ])
+along c d k = λ i. f (np c k d i)

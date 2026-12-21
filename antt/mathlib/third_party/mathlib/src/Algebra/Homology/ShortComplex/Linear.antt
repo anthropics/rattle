@@ -3,445 +3,1069 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Homology of linear categories
+-- # Homology and exactness of short complexes of modules
 --
--- In this file, it is shown that if `C` is an `R`-linear category, then
--- `ShortComplex C` is an `R`-linear category. Various homological notions
--- are also shown to be linear.
+-- In this file, the homology of a short complex `S` of abelian groups is identified
+-- with the quotient of `LinearMap.ker S.g` by the image of the morphism
+-- `ShortComplex.module_cat_to_cycles S : S.X₁ →ₗ⟨ R ⟩ LinearMap.ker S.g` induced by `S.f`.
 
-from mathlib.Algebra.Group.Action.Defs use mul-smul, one-smul
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Category.Grp.Basic use AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded
+from mathlib.Algebra.Category.Grp.Colimits use AddCommGrpCat-has_colimit
+from mathlib.Algebra.Category.ModuleCat.Basic use
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-forget₂_add_comm_grp_additive,
+    ModuleCat-has_zero_hom, ModuleCat-has_zero_object, ModuleCat-is_add_comm_group,
+    ModuleCat-is_module, ↟◌, ↥ᴹ◌
+from mathlib.Algebra.Category.ModuleCat.Colimits use
+    ModuleCat-HasColimit-has_colimit, ModuleCat-HasColimit-preserves_colimit_add_comm
+from mathlib.Algebra.Category.ModuleCat.Limits use ModuleCat-forget₂_add_comm_group_preserves_limit
+use mathlib.Algebra.Exact.Basic.Function
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, sub-zero
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_zero, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-zero
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_one
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    SMulZeroClass-to_smul, smul-add, smul-zero, zero-smul
-from mathlib.Algebra.Homology.ShortComplex.Basic use
-    ShortComplex, ShortComplex-category, ShortComplex-coded, ShortComplexᶜ
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class,
+    AddZero-to_zero, AddZeroClass-to_add_zero
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
+from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
 from mathlib.Algebra.Homology.ShortComplex.Homology use
-    CategoryWithHomology, CategoryWithHomology-has_homology
-from mathlib.Algebra.Homology.ShortComplex.LeftHomology use
-    ShortComplex-HasLeftHomology-of_has_kernel_of_has_cokernel
-from mathlib.Algebra.Homology.ShortComplex.Preadditive use
-    ShortComplex-add_comm_group_hom, ShortComplex-preadditive
-from mathlib.Algebra.Homology.ShortComplex.RightHomology use
-    ShortComplex-HasRightHomology-of_has_cokernel_of_has_kernel
-from mathlib.Algebra.Module.Defs use Module, add-smul
-from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_monoid_with_zero
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    HasCokernels, HasCokernels-has_colimit, HasKernels, HasKernels-has_limit
-from mathlib.CategoryTheory.Linear.Basic use Linear, Linear-hom_module
-use mathlib.CategoryTheory.Linear.Basic.Linear
-use mathlib.CategoryTheory.Linear.LinearFunctor.Functor
-from mathlib.Instances.Parts.Category use categories, modules, rings
+    CategoryWithHomology-has_homology, ShortComplex-has_left_homology_of_has_homology,
+    ShortComplex-has_right_homology_of_has_homology
+use mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
+from mathlib.Algebra.Module.Equiv.Defs use
+    LinearEquiv-coded, LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
+    LinearMap-has_zero, LinearMap-semilinear_map_class, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule-add_comm_group, Submodule-coded, Submodule-has_module, Submodule-partial_order,
+    Submodule-set_like, Submodule-set_like-sort
+from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
+from mathlib.Algebra.Ring.CompTypeclasses use
+    RingHomCompTriple-ids, RingHomInvPair-ids, RingHomSurjective-ids
+from mathlib.Algebra.Ring.Defs use
+    Ring, Ring-to_semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.FunLike.Equiv.EquivLike
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small, univ_le_of_max
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget₂⟨◌⟩
+from mathlib.CategoryTheory.EpiMono use IsSplitMono-of_iso
+use mathlib.CategoryTheory.EpiMono.IsSplitMono
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    WalkingParallelPair-coded, parallel_pair, walking_parallel_pair_hom_category
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasCokernel-encodes, cokernel-condition
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork
+use mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+    Functor-preserves_zero_morphisms_of_additive
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Image.Subtype
+from mathlib.Instances.Parts.Limits use basics, module_categories, sets
+from mathlib.LinearAlgebra.DFinsupp use LinearEquiv-add_monoid_hom_class
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
 from mathlib.Prelude.Base use
-    Coded, El-encodes, SMul, ap, in_eq, out_eq, refl, sym, Π_encodes, ⇑, ⇓, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, ap, dec, iff_by, in_eq, law, obtain, out_eq, recode, refl, sym, via, ⇓, ∃, ≡_encodes, 𝟘,
+    ↥◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use
+    EquivLike-to_embedding_like, EquivLike-to_fun_like, Injective, PartialOrder-to_preorder,
+    Preorder-to_le, Set, Surjective, exists_apply_eq_apply, le_refl, ◌∘◌, ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, ◌≫◌, ◌⟶⟨◌⟩◌
+    Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, HasColimit-encodes,
+    HasZeroMorphisms-zero, IsColimit, IsLimit, Preadditive-preadditive_has_zero_morphisms,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, cancel_Mono, hom⟨◌⟩, ◌≅⟨◌⟩◌,
+    ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌
+use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+use std.Logic.Iff
 
-pub mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use
-      comp-τ₁, comp-τ₂, comp-τ₃, hom_ext
-  pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use
-      HasHomology, HomologyData, HomologyMapData, homology_functor, homology_functor-map
-  pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use
-      HasLeftHomology, LeftHomologyData, LeftHomologyMapData, cycles_functor, cycles_functor-map,
-      cycles_map', left_homology_functor, left_homology_functor-map, left_homology_map',
-      left_homology_map_data
-  pub from mathlib.Algebra.Homology.ShortComplex.Preadditive.ShortComplex use Homotopy
-  pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex use
-      HasRightHomology, RightHomologyData, RightHomologyMapData, opcycles_functor,
-      opcycles_functor-map, opcycles_map', right_homology_functor, right_homology_functor-map,
-      right_homology_map', right_homology_map_data
-  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use
-      homology_map, homology_map'
-  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use
-      cycles_map, left_homology_data, left_homology_map
-  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex use
-      opcycles_map, right_homology_data, right_homology_map
+mod Cofork where
+  pub mod IsColimit where
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork.IsColimit use mk
+
+mod DFunLike where
+  pub from mathlib.Algebra.Homology.ShortComplex.ModuleCatCasts.DFunLike use via_opcycles_iso_hom
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+
+mod EmbeddingLike where
+  pub from mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike use map-eq-zero_iffᵖ
+  pub from mathlib.Basic.FunLike.Embedding.EmbeddingLike use comp-Injective
+
+mod Fork where
+  pub mod IsLimit where
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork.IsLimit use mk
+
+mod LinearEquiv where
+  pub from mathlib.Algebra.Exact.Basic.LinearEquiv use
+      conj_symm_Exact_iff_Exact, postcomp-Exact_iff_Exact, precomp-Exact_iff_Exact
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use apply_symm_apply, symm
+
+pub mod LinearMap where
+  pub from mathlib.Algebra.Exact.Basic.LinearMap use Exact-iff
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coded, ext, fun_like
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use map-coe-ker, mem-ker, mem-kerᵖ
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range-le-ker_iff
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+
+pub mod ModuleCat where
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+      Hom, carrier-coded, carrier_coded, coded, concrete_category, has_forget_to_add_comm_group,
+      hom_coded, hom_ext, hom_ext_iff, hom_fun_like, module_category, of, of_hom-comp, of_hom-zero
+  pub from mathlib.Algebra.Category.ModuleCat.EpiMono.ModuleCat use
+      Epi-iff_Surjective, Mono-iff_Injective
+  pub from mathlib.Algebra.Category.ModuleCat.Kernels.ModuleCat use
+      cokernel-π-cokernel_iso_range_quotient-hom, cokernel_cocone, cokernel_iso_range_quotient,
+      kernel_cone
+  pub from mathlib.Algebra.Category.ModuleCat.Limits.ModuleCat use
+      forget₂_add_comm_group_preserves_limit
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Kernels.ModuleCat use
+      cokernel_is_colimit, kernel_is_limit
+
+  pub mod HasColimit where
+    pub from mathlib.Algebra.Category.ModuleCat.Colimits.ModuleCat.HasColimit use
+        has_colimit, preserves_colimit_add_comm
 
   pub mod Hom where
-    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use comm₁₂, comm₂₃
+    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
 
-  pub mod Homotopy where
-    pub from mathlib.Algebra.Homology.ShortComplex.Preadditive.ShortComplex.Homotopy use
-        comm₁, comm₂, comm₃, g-h₃, h₀-f
+mod Quiver where
+  pub from mathlib.Algebra.Homology.ShortComplex.ModuleCatCasts.Quiver use Hom-cast_opcycles_mk_q
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.KernelsCasts.Quiver use
+      Hom-cast_cokernel_mk_q
 
-  pub mod LeftHomologyData where
-    pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex.LeftHomologyData use f'
-
-  pub mod LeftHomologyMapData where
-    pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex.LeftHomologyMapData use
-        comm_π, commf', commi, cycles_map'-eq, left_homology_map'-eq
-
-  pub mod RightHomologyData where
-    pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex.RightHomologyData use
-        g'
-
-  pub mod RightHomologyMapData where
-    pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex.RightHomologyMapData use
-        comm_ι, commg', commp, opcycles_map'-eq, right_homology_map'-eq
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
 pub mod ShortComplex where
-  mod _ {ℓ κ μ} {R : Type ℓ} {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄ ⦃𝒞 : Category {κ, μ} C⦄
-      ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞} where
-    pub has_smul_hom-comm₁₂ :
-        (a : R) (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) → (a • (⇓ φ).τ₁) ≫ S₂.f ≐ S₁.f ≫ (a • (⇓ φ).τ₂)
-    has_smul_hom-comm₁₂ a φ = in_eq (
-        rw (out_eq (linRC.smul_comp' S₁.X₁ S₂.X₁ S₂.X₂ a (⇓ φ).τ₁ S₂.f), Hom.comm₁₂ (⇓ φ),
-          out_eq (linRC.comp_smul' S₁.X₁ S₁.X₂ S₂.X₂ S₁.f a (⇓ φ).τ₂)))
+  pub from mathlib.Algebra.Homology.ShortComplex.ConcreteCategory.ShortComplex use zero_apply
+  pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex use Exact
+  pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex use homology, homology_π
+  pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use
+      LeftHomologyData, cycles, i_cycles, to_cycles, to_cycles-i
+  pub from mathlib.Algebra.Homology.ShortComplex.RightHomology.ShortComplex use
+      opcycles, opcycles-Iso-cokernel, opcycles-Iso-cokernel-hom, p-desc_opcycles_assoc, p_opcycles
+  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
+  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use
+      cycles_map', cycles_map_iso', left_homology_map_data
+  unfoldable pub from mathlib.Algebra.Homology.ShortComplex.ModuleCatCasts.ShortComplex use
+      module_cat_left_homology_data-cast, module_cat_left_homology_data-i-hom-cast,
+      p_opcycles-comp-module_cat_opcycles_iso-hom_apply-cast
 
-    pub has_smul_hom-comm₂₃ :
-        (a : R) (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) → (a • (⇓ φ).τ₂) ≫ S₂.g ≐ S₁.g ≫ (a • (⇓ φ).τ₃)
-    has_smul_hom-comm₂₃ a φ = in_eq (
-        rw (out_eq (linRC.smul_comp' S₁.X₂ S₂.X₂ S₂.X₃ a (⇓ φ).τ₂ S₂.g), Hom.comm₂₃ (⇓ φ),
-          out_eq (linRC.comp_smul' S₁.X₂ S₁.X₃ S₂.X₃ S₁.g a (⇓ φ).τ₃)))
+  pub mod Exact where
+    pub from mathlib.Algebra.Homology.ShortComplex.ConcreteCategory.ShortComplex.Exact use
+        iff_of_has_forget
 
-    instance abbrev pub has_smul_hom : SMul R (S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂)
-    has_smul_hom = record {
-      smul = λ a φ. ⇑ (record {
-        τ₁ = a • (⇓ φ).τ₁;
-        τ₂ = a • (⇓ φ).τ₂;
-        τ₃ = a • (⇓ φ).τ₃;
-        comm₁₂' = has_smul_hom-comm₁₂ a φ;
-        comm₂₃' = has_smul_hom-comm₂₃ a φ;
-      });
+  pub mod Hom where
+    unfoldable pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use id
+
+  pub mod LeftHomologyData where
+    pub from mathlib.Algebra.Homology.ShortComplex.Exact.ShortComplex.LeftHomologyData use
+        Exact-iff_Epi-f'
+    pub from mathlib.Algebra.Homology.ShortComplex.Homology.ShortComplex.LeftHomologyData use
+        homology_iso, homology_π-comp-homology_iso-hom, π-comp-homology_iso-inv
+    pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex.LeftHomologyData use
+        cycles_iso-hom-comp-i, cycles_iso-inv-comp-i_cycles, f', f'-i, lift_k, mono_i
+    unfoldable pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex.LeftHomologyData use
+        cycles_iso, desc_h
+
+  pub mod ShortExact where
+    pub from mathlib.Algebra.Homology.ShortComplex.ConcreteCategory.ShortComplex.ShortExact use
+        Injective-f, Surjective-g
+    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use mk
+
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use ext
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use Injective-subtype
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use lift_q
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
+
+  pub mod Quotient where
+    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use eq, mk, mk-eq-zero
+
+mod Root where
+  pub mod ShortComplex where
+    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use zero
+
+pub mod ShortComplex where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+    instance pub preserves_homology_module_cat {κ} :
+        Functor.PreservesHomology forget₂⟨ ModuleCat.has_forget_to_add_comm_group {ℓ, κ} R ⟩
+    preserves_homology_module_cat =
+        let instance i = univ_le_of_max {0, κ} in
+        record {
+          preserves_kernels' =
+              λ _ _ f. ModuleCat.forget₂_add_comm_group_preserves_limit (parallel_pair f 𝟘);
+          preserves_cokernels' =
+              λ _ _ f. ModuleCat.HasColimit.preserves_colimit_add_comm (parallel_pair f 𝟘);
+        }
+
+    mod _ {κ} {X₁ : Type κ} ⦃cX₁ : Coded X₁⦄ {X₂ : Type κ} ⦃cX₂ : Coded X₂⦄ {X₃ : Type κ}
+        ⦃cX₃ : Coded X₃⦄ ⦃gX₁ : AddCommGroup X₁⦄ ⦃gX₂ : AddCommGroup X₂⦄ ⦃gX₃ : AddCommGroup X₃⦄
+        ⦃modRX₁ : Module R X₁⦄ ⦃modRX₂ : Module R X₂⦄ ⦃modRX₃ : Module R X₃⦄ (f : X₁ →ₗ⟨ R ⟩ X₂)
+        (g : X₂ →ₗ⟨ R ⟩ X₃) (hfg : g ∘ₗ f ≐ 𝟘) where
+      -- Constructor for short complexes in `ModuleCat {_, κ} R` taking as inputs
+      -- linear maps `f` and `g` and the vanishing of their composition.
+      abbrev pub module_cat_mk : ShortComplex (ModuleCat.module_category {ℓ, κ} R)
+      module_cat_mk = record {
+        X₁ = ModuleCat.of R X₁;
+        X₂ = ModuleCat.of R X₂;
+        X₃ = ModuleCat.of R X₃;
+        f = ↟ f;
+        g = ↟ g;
+        zero' =
+            unfold CategoryStruct-comp ModuleCat-carrier in
+            in_eq (
+              ModuleCat.hom_ext ⦃cR = cR⦄ (
+                dec
+                  ⦃d = ≡_encodes
+                    ⦃c = LinearMap.coded
+                      ⦃cM = ModuleCat.carrier-coded
+                        {s = ModuleCat.of R X₁ ⦃cX = cX₁⦄ ⦃gX = gX₁⦄ ⦃modRX = modRX₁⦄}⦄
+                      ⦃cM₂ = ModuleCat.carrier-coded
+                        {s = ModuleCat.of R X₃ ⦃cX = cX₃⦄ ⦃gX = gX₃⦄ ⦃modRX = modRX₃⦄}⦄
+                      ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modRM = _⦄ ⦃modSM₂ = _⦄⦄⦄
+                  hfg));
+      }
+
+      pub module_cat_mk-f : module_cat_mk.f ≡ ↟ f
+      module_cat_mk-f = refl
+
+      pub module_cat_mk-g : module_cat_mk.g ≡ ↟ g
+      module_cat_mk-g = refl
+
+      pub module_cat_mk-X₁-carrier : ⟨ ↥ᴹ module_cat_mk.X₁ ⟩ ≡ ⟨ X₁ ⟩
+      unfolding ModuleCat-carrier
+      module_cat_mk-X₁-carrier = refl
+
+      pub module_cat_mk-X₂-carrier : ⟨ ↥ᴹ module_cat_mk.X₂ ⟩ ≡ ⟨ X₂ ⟩
+      unfolding ModuleCat-carrier
+      module_cat_mk-X₂-carrier = refl
+
+      pub module_cat_mk-X₃-carrier : ⟨ ↥ᴹ module_cat_mk.X₃ ⟩ ≡ ⟨ X₃ ⟩
+      unfolding ModuleCat-carrier
+      module_cat_mk-X₃-carrier = refl
+
+    mod _ {κ} (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R)) where
+      pub ModuleCat-zero_apply : (x : ↥ᴹ S.X₁) → ⟦ S.g ⟧ (⟦ S.f ⟧ x) ≡ 𝟘
+      unfolding DFunLike.coe LinearMap.to_add_monoid_hom
+      ModuleCat-zero_apply x =
+          let h = zero_apply ⦃forC = ModuleCat.has_forget_to_add_comm_group R⦄ S in
+          unfold AddCommGrpCat-carrier in h x
+
+      pub ModuleCat-Exact_iff :
+          Exact S ↔ ((x₂ : ↥ᴹ S.X₂) → ⟦ S.g ⟧ x₂ ≡ 𝟘 → ∃ λ (x₁ : ↥ᴹ S.X₁). ⟦ S.f ⟧ x₁ ≡ x₂)
+      unfolding DFunLike.coe LinearMap.to_add_monoid_hom
+      ModuleCat-Exact_iff =
+          let it = Exact.iff_of_has_forget ⦃forC = ModuleCat.has_forget_to_add_comm_group R⦄ S in
+          unfold AddCommGrpCat-carrier in it
+
+      pub ModuleCat-Exact_iff_ker-sub-range :
+          Exact S
+          ↔ LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g)) ≤ LinearMap.range (ModuleCat.Hom.hom (⇓ S.f))
+      unfolding LinearMap.ker LinearMap.range Set.range Set.singleton Submodule.copy
+      ModuleCat-Exact_iff_ker-sub-range =
+          unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in Iff.trans ModuleCat-Exact_iff (iff_by refl)
+
+      pub ModuleCat-Exact_iff_range-eq-ker :
+          Exact S
+          ↔ LinearMap.range (ModuleCat.Hom.hom (⇓ S.f)) ≡ LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g))
+      unfolding ◌≤ᵖ◌
+      ModuleCat-Exact_iff_range-eq-ker =
+          Iff.trans ModuleCat-Exact_iff_ker-sub-range
+            (λ h. Submodule.ext λ x.
+                (λ hx.
+                    obtain (LinearMap.mem-range.0 hx)
+                      λ y hy. LinearMap.mem-ker.1 (rw (← hy) (ModuleCat-zero_apply y)),
+                  λ hx. h ⬝ x ⬝ hx),
+              λ e. rw e (in_all₂ λ _ hx. hx))
+
+  pub mod ShortExact where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+      mod _ {κ} {S : ShortComplex (ModuleCat.module_category {ℓ, κ} R)} (hS : ShortExact S) where
+        pub ModuleCat-Injective-f : Injective ⟦ S.f ⟧
+        unfolding DFunLike.coe LinearMap.to_add_monoid_hom
+        ModuleCat-Injective-f =
+            let it = Injective-f ⦃forC = ModuleCat.has_forget_to_add_comm_group R⦄ hS in
+            unfold AddCommGrpCat-carrier in it
+
+        pub ModuleCat-Surjective-g : Surjective ⟦ S.g ⟧
+        unfolding DFunLike.coe LinearMap.to_add_monoid_hom
+        ModuleCat-Surjective-g =
+            let it = Surjective-g ⦃forC = ModuleCat.has_forget_to_add_comm_group R⦄ hS in
+            unfold AddCommGrpCat-carrier in it
+
+      pub ModuleCat-Exact_iff_function_Exact {κ} :
+          (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R))
+          → Exact S ↔ Function.Exact ⟦ S.f ⟧ ⟦ S.g ⟧
+      ModuleCat-Exact_iff_function_Exact S =
+          Iff.trans (ModuleCat-Exact_iff_range-eq-ker _) (simp LinearMap.Exact-iff (sym, sym))
+
+  pub mod Exact where
+    pub ModuleCat-range-eq-ker {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+        {S : ShortComplex (ModuleCat.module_category {ℓ, κ} R)} (hS : Exact S)
+        → LinearMap.range (ModuleCat.Hom.hom (⇓ S.f)) ≡ LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g))
+    ModuleCat-range-eq-ker {S} hS = (ModuleCat-Exact_iff_range-eq-ker S).0 hS
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {X₁ X₂ X₃ : ModuleCat {ℓ, κ} R}
+      (f : X₁ ⟶⟨ ModuleCat.module_category R ⟩ X₂) (g : X₂ ⟶⟨ ModuleCat.module_category R ⟩ X₃)
+      (hfg : LinearMap.range (ModuleCat.Hom.hom (⇓ f))
+        ≤ LinearMap.ker (ModuleCat.Hom.hom (⇓ g))) where
+    -- Constructor for short complexes in `ModuleCat {_, κ} R` taking as inputs
+    -- morphisms `f` and `g` and the assumption `LinearMap.range f ≤ LinearMap.ker g`.
+    abbrev pub module_cat_mk_of_ker_le_range : ShortComplex (ModuleCat.module_category {ℓ, κ} R)
+    module_cat_mk_of_ker_le_range = record {
+      X₁ = X₁;
+      X₂ = X₂;
+      X₃ = X₃;
+      f = f;
+      g = g;
+      zero' =
+          unfold CategoryStruct-comp DFunLike.coe LinearMap.ker Set Set.singleton SetLike.coe ◌∈ᵖ◌
+            ◌≤ᵖ◌ in
+          in_eq (ModuleCat.hom_ext (
+            LinearMap.ext λ x. dec (
+              hfg
+              ⬝ _
+              ⬝ (simp LinearMap.mem-range (exists_apply_eq_apply ⟦ ModuleCat.Hom.hom (⇓ f) ⟧ x)))));
     }
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
-      {S₁ S₂ : ShortComplex 𝒞} where
-    pub smul-τ₁ : (a : R) (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) → (⇓ (a • φ)).τ₁ ≡ a • (⇓ φ).τ₁
-    smul-τ₁ a φ = refl
+    pub module_cat_mk_of_ker_le_range-X₂ : module_cat_mk_of_ker_le_range.X₂ ≡ X₂
+    module_cat_mk_of_ker_le_range-X₂ = refl
 
-    pub smul-τ₂ : (a : R) (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) → (⇓ (a • φ)).τ₂ ≡ a • (⇓ φ).τ₂
-    smul-τ₂ a φ = refl
+    pub module_cat_mk_of_ker_le_range-X₁ : module_cat_mk_of_ker_le_range.X₁ ≡ X₁
+    module_cat_mk_of_ker_le_range-X₁ = refl
 
-    pub smul-τ₃ : (a : R) (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) → (⇓ (a • φ)).τ₃ ≡ a • (⇓ φ).τ₃
-    smul-τ₃ a φ = refl
+    pub module_cat_mk_of_ker_le_range-X₃ : module_cat_mk_of_ker_le_range.X₃ ≡ X₃
+    module_cat_mk_of_ker_le_range-X₃ = refl
 
-    instance abbrev pub module_hom : Module R (S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂)
-    module_hom = record {
-      to_distrib_mul_action = record {
-        to_mul_action = record {
-          to_semigroup_action = record {
-            to_smul = has_smul_hom;
-            mul_smul' =
-                λ x y b. in_eq (hom_ext _ _ (mul-smul x y _) (mul-smul x y _) (mul-smul x y _));
-          };
-          one_smul' = λ b. in_eq (hom_ext _ _ (one-smul R _) (one-smul R _) (one-smul R _));
-        };
-        smul_zero' = λ a. in_eq (hom_ext _ _ (smul-zero a) (smul-zero a) (smul-zero a));
-        smul_add' = λ a x y. in_eq (hom_ext _ _ (smul-add a _ _) (smul-add a _ _) (smul-add a _ _));
-      };
-      add_smul' = λ r s x. in_eq (hom_ext _ _ (add-smul r s _) (add-smul r s _) (add-smul r s _));
-      zero_smul' = λ x. in_eq (hom_ext _ _ (zero-smul R _) (zero-smul R _) (zero-smul R _));
-    }
+    pub module_cat_mk_of_ker_le_range-g : module_cat_mk_of_ker_le_range.g ≡ g
+    module_cat_mk_of_ker_le_range-g = refl
 
-  instance abbrev pub linear {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
-      → Linear R (ShortComplexᶜ 𝒞)
-  linear {R} {C} =
-      Linear.of_defaults (λ _ _. module_hom)
-        (λ _ _ _ r f g. in_eq (
-          hom_ext _ _ (simp (comp-τ₁, smul-τ₁ {R = R} {C = C}, Linear.smul-comp))
-            (simp (comp-τ₂, smul-τ₂ {R = R} {C = C}, Linear.smul-comp))
-            (simp (comp-τ₃, smul-τ₃ {R = R} {C = C}, Linear.smul-comp))))
-        λ _ _ _ f r g. in_eq (
-          hom_ext _ _ (simp (comp-τ₁, smul-τ₁ {R = R} {C = C}, Linear.comp-smul))
-            (simp (comp-τ₂, smul-τ₂ {R = R} {C = C}, Linear.comp-smul))
-            (simp (comp-τ₃, smul-τ₃ {R = R} {C = C}, Linear.comp-smul)))
+    pub module_cat_mk_of_ker_le_range-f : module_cat_mk_of_ker_le_range.f ≡ f
+    module_cat_mk_of_ker_le_range-f = refl
 
-  pub mod LeftHomologyMapData where
-    -- Given a left homology map data for morphism `φ`, this is the induced left homology
-    -- map data for `a • φ`.
-    unfoldable pub smul {ℓ κ μ} :
-        {R : Type ℓ} {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄ ⦃𝒞 : Category {κ, μ} C⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-        {φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂} {h₁ : LeftHomologyData S₁} {h₂ : LeftHomologyData S₂}
-        (γ : LeftHomologyMapData φ h₁ h₂) (a : R)
-        → LeftHomologyMapData (a • φ) h₁ h₂
-    smul ⦃𝒞⦄ ⦃linRC⦄ {S₁} {φ} {h₁} {h₂} γ a = record {
-      φk = a • γ.φk;
-      φh = a • γ.φh;
-      commi' = in_eq (
-          simp (out_eq (linRC.smul_comp' _ _ _ a γ.φk h₂.i), commi ⦃𝒞 = 𝒞⦄ {S₁ = _},
-            out_eq (linRC.comp_smul' _ _ _ h₁.i a (⇓ φ).τ₂)));
-      commf'' = in_eq (
-          simp (out_eq (linRC.comp_smul' _ _ _ (LeftHomologyData.f' h₁) a γ.φk),
-            commf' ⦃𝒞 = 𝒞⦄ {S₁ = _},
-            out_eq (linRC.smul_comp' _ _ _ a (⇓ φ).τ₁ (LeftHomologyData.f' h₂))));
-      commπ' = in_eq (
-          rw (out_eq (linRC.comp_smul' _ _ _ h₁.π a γ.φh), comm_π γ,
-            out_eq (linRC.smul_comp' _ _ _ a γ.φk h₂.π)));
-    }
+  pub mod Exact where
+    pub ModuleCat-of_range-eq-ker {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {X₁ X₂ X₃ : ModuleCat {ℓ, κ} R}
+        (f : X₁ ⟶⟨ ModuleCat.module_category R ⟩ X₂) (g : X₂ ⟶⟨ ModuleCat.module_category R ⟩ X₃)
+        (hfg : LinearMap.range (ModuleCat.Hom.hom (⇓ f)) ≡ LinearMap.ker (ModuleCat.Hom.hom (⇓ g)))
+        → Exact (module_cat_mk_of_ker_le_range f g unfold law in rw hfg (le_refl _))
+    ModuleCat-of_range-eq-ker f g hfg = (ModuleCat-Exact_iff_range-eq-ker _).1 hfg
 
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-        ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-        {φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂} {h₁ : LeftHomologyData S₁} {h₂ : LeftHomologyData S₂}
-        (γ : LeftHomologyMapData φ h₁ h₂) (a : R) where
-      pub smul-φ_h : (smul γ a).φh ≡ a • γ.φh
-      unfolding smul
-      smul-φ_h = refl
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R)) where
+    pub module_cat_to_cycles-f-mem-ker :
+        (c : ↥ᴹ S.X₁) → ⟦ ModuleCat.Hom.hom (⇓ S.f) ⟧ c ∈ LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g))
+    unfolding LinearMap.ker Set Set.singleton SetLike.coe ◌∈ᵖ◌
+    module_cat_to_cycles-f-mem-ker = recode (ModuleCat-zero_apply S)
 
-      pub smul-φ_k : (smul γ a).φk ≡ a • γ.φk
-      unfolding smul
-      smul-φ_k = refl
+    -- The canonical linear map `S.X₁ →ₗ⟨ R ⟩ LinearMap.ker S.g` induced by `S.f`.
+    abbrev pub module_cat_to_cycles : ↥ᴹ S.X₁ →ₗ⟨ R ⟩ ↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g)))
+    module_cat_to_cycles =
+        LinearMap.cod_restrict (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g)))
+          (ModuleCat.Hom.hom (⇓ S.f)) module_cat_to_cycles-f-mem-ker
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-      (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) (h₁ : LeftHomologyData S₁) (h₂ : LeftHomologyData S₂)
-      (a : R) where
-    pub left_homology_map'-smul : left_homology_map' (a • φ) h₁ h₂ ≡ a • left_homology_map' φ h₁ h₂
-    left_homology_map'-smul =
-        LeftHomologyMapData.left_homology_map'-eq
-          (LeftHomologyMapData.smul (left_homology_map_data φ h₁ h₂) a)
-        ∙ LeftHomologyMapData.smul-φ_h (left_homology_map_data φ h₁ h₂) a
-        ∙ ap (a •◌)
-            (sym (LeftHomologyMapData.left_homology_map'-eq (left_homology_map_data φ h₁ h₂)))
+    pub module_cat_left_homology_data-wi :
+        module_cat_left_homology_data-cast {a = S}
+            (↟ (Submodule.subtype (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g)))))
+          ≫ S.g
+        ≐ 𝟘
+    unfolding Submodule.subtype
+    module_cat_left_homology_data-wi = in_eq (ModuleCat.hom_ext (
+          LinearMap.ext λ x.
+            unfold CategoryStruct-comp DFunLike.coe ModuleCat-carrier in
+            LinearMap.map-coe-ker ⦃cR = cR⦄ ⦃cR₂ = cR⦄ ⦃cM = _⦄ ⦃cM₂ = _⦄ ⦃mM = _⦄ ⦃mM₂ = _⦄
+              ⦃modRM = _⦄ ⦃modR₂M₂ = _⦄ (ModuleCat.Hom.hom ⦃cR = cR⦄ S.g.out) x))
 
-    pub cycles_map'-smul : cycles_map' (a • φ) h₁ h₂ ≡ a • cycles_map' φ h₁ h₂
-    cycles_map'-smul =
-        LeftHomologyMapData.cycles_map'-eq
-          (LeftHomologyMapData.smul (left_homology_map_data φ h₁ h₂) a)
-        ∙ LeftHomologyMapData.smul-φ_k (left_homology_map_data φ h₁ h₂) a
-        ∙ ap (a •◌) (sym (LeftHomologyMapData.cycles_map'-eq (left_homology_map_data φ h₁ h₂)))
+  unfoldable abbrev pub module_cat_left_homology_data-cast_kernel_is_limit {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+      {a : ShortComplex (ModuleCat.module_category {ℓ, κ} α)}
+      (x : IsLimit (ModuleCat.kernel_cone a.g))
+      → IsLimit (
+          KernelFork.of_ι
+            (module_cat_left_homology_data-cast
+              (↟ (Submodule.subtype (LinearMap.ker (ModuleCat.Hom.hom (⇓ a.g))))))
+            (module_cat_left_homology_data-wi a))
+  unfolding ModuleCat-carrier
+  module_cat_left_homology_data-cast_kernel_is_limit x = x
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-      (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) (a : R) ⦃lhS₁ : HasLeftHomology S₁⦄
-      ⦃lhS₂ : HasLeftHomology S₂⦄ where
-    pub left_homology_map-smul : left_homology_map (a • φ) ≡ a • left_homology_map φ
-    unfolding left_homology_map
-    left_homology_map-smul = simp left_homology_map'-smul
+  pub module_cat_left_homology_data-w_π {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R))
+      → (module_cat_left_homology_data-cast_kernel_is_limit {a = S}
+              (ModuleCat.kernel_is_limit S.g)).lift
+            (KernelFork.of_ι S.f (in_eq (Root.ShortComplex.zero S)))
+          ≫ ↟ (Submodule.mk_q (LinearMap.range (module_cat_to_cycles S)))
+        ≐ 𝟘
+  unfolding CategoryStruct-comp DFunLike.coe Fork.IsLimit.mk ModuleCat.kernel_is_limit
+      Submodule.mk_q
+  module_cat_left_homology_data-w_π S =
+      in_eq (ModuleCat.hom_ext (LinearMap.ext λ x. unfold ModuleCat-carrier in hq x))
+    where
+      hq : (x : ↥ᴹ S.X₁)
+          → ⟦ Submodule.mk_q (LinearMap.range (module_cat_to_cycles S)) ⟧
+              (⟦ module_cat_to_cycles S ⟧ x)
+            ≡ 𝟘
+      hq x =
+          (Submodule.Quotient.mk-eq-zero (LinearMap.range (module_cat_to_cycles S))).1
+            (LinearMap.mem-range.1 (∣ (x, refl) ∣₁))
 
-    pub cycles_map-smul : cycles_map (a • φ) ≡ a • cycles_map φ
-    unfolding cycles_map left_homology_data
-    cycles_map-smul = simp cycles_map'-smul
+  unfoldable abbrev pub module_cat_left_homology_data-cast_cokernel_is_colimit {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+      {a : ShortComplex (ModuleCat.module_category {ℓ, κ} α)}
+      (x : IsColimit (ModuleCat.cokernel_cocone (↟ (module_cat_to_cycles a))))
+      → IsColimit (
+          CokernelCofork.of_π
+            (↟ (Submodule.mk_q (LinearMap.range (module_cat_to_cycles a))))
+            (module_cat_left_homology_data-w_π a))
+  unfolding Fork.IsLimit.mk ModuleCat-carrier ModuleCat.kernel_is_limit
+  module_cat_left_homology_data-cast_cokernel_is_colimit x = x
 
-  instance pub left_homology_functor_linear {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃kerC : HasKernels 𝒞⦄
-      ⦃cokC : HasCokernels 𝒞⦄
-      → Functor.Linear R (left_homology_functor 𝒞)
-  left_homology_functor_linear {C} = Functor.Linear.intro λ X Y f r.
-      left_homology_functor-map C (r • f)
-      ∙ left_homology_map-smul f r
-      ∙ ap (λ g. r • g) (sym (left_homology_functor-map C f))
+  -- The explicit left homology data of a short complex of modules that is given by a kernel and a
+  -- quotient of modules.
+  abbrev pub module_cat_left_homology_data {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R))
+      → LeftHomologyData S
+  module_cat_left_homology_data {R} S = record {
+    K = ModuleCat.of R (↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g))));
+    H =
+        ModuleCat.of R (
+          ↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g))) ⧸ LinearMap.range (module_cat_to_cycles S));
+    i =
+        module_cat_left_homology_data-cast {a = S}
+          (↟ (Submodule.subtype (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g)))));
+    π = ↟ (Submodule.mk_q (LinearMap.range (module_cat_to_cycles S)));
+    wi' = module_cat_left_homology_data-wi S;
+    hi = module_cat_left_homology_data-cast_kernel_is_limit {a = S} (ModuleCat.kernel_is_limit S.g);
+    wπ' = module_cat_left_homology_data-w_π S;
+    hπ =
+        module_cat_left_homology_data-cast_cokernel_is_colimit {a = S}
+          (ModuleCat.cokernel_is_colimit (↟ (module_cat_to_cycles S)));
+  }
 
-  instance pub cycles_functor_linear {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃kerC : HasKernels 𝒞⦄
-      ⦃cokC : HasCokernels 𝒞⦄
-      → Functor.Linear R (cycles_functor 𝒞)
-  cycles_functor_linear {C} = Functor.Linear.intro λ X Y f r.
-      cycles_functor-map C (r • f)
-      ∙ cycles_map-smul f r
-      ∙ ap (λ g. r • g) (sym (cycles_functor-map C f))
-
-  pub mod RightHomologyMapData where
-    -- Given a right homology map data for morphism `φ`, this is the induced right homology
-    -- map data for `a • φ`.
-    unfoldable pub smul {ℓ κ μ} :
-        {R : Type ℓ} {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄ ⦃𝒞 : Category {κ, μ} C⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-        {φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂} {h₁ : RightHomologyData S₁} {h₂ : RightHomologyData S₂}
-        (γ : RightHomologyMapData φ h₁ h₂) (a : R)
-        → RightHomologyMapData (a • φ) h₁ h₂
-    smul ⦃𝒞⦄ ⦃linRC⦄ {S₁} {S₂} {φ} {h₁} {h₂} γ a = record {
-      φq = a • γ.φq;
-      φh = a • γ.φh;
-      commp' = in_eq (
-          simp (out_eq (linRC.comp_smul' S₁.X₂ h₁.Q h₂.Q h₁.p a γ.φq), commp ⦃𝒞 = 𝒞⦄ {S₁ = _},
-            out_eq (linRC.smul_comp' S₁.X₂ S₂.X₂ h₂.Q a (⇓ φ).τ₂ h₂.p)));
-      commg'' = in_eq (
-          simp (out_eq (linRC.smul_comp' h₁.Q h₂.Q S₂.X₃ a γ.φq (RightHomologyData.g' h₂)),
-            commg' ⦃𝒞 = 𝒞⦄ {S₁ = _},
-            out_eq (linRC.comp_smul' h₁.Q S₁.X₃ S₂.X₃ (RightHomologyData.g' h₁) a (⇓ φ).τ₃)));
-      commι' = in_eq (
-          rw (out_eq (linRC.smul_comp' h₁.H h₂.H h₂.Q a γ.φh h₂.ι), comm_ι γ,
-            out_eq (linRC.comp_smul' h₁.H h₁.Q h₂.Q h₁.ι a γ.φq)));
-    }
-
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-        ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-        {φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂} {h₁ : RightHomologyData S₁} {h₂ : RightHomologyData S₂}
-        (γ : RightHomologyMapData φ h₁ h₂) (a : R) where
-      pub smul-φ_q : (smul γ a).φq ≡ a • γ.φq
-      unfolding smul
-      smul-φ_q = refl
-
-      pub smul-φ_h : (smul γ a).φh ≡ a • γ.φh
-      unfolding smul
-      smul-φ_h = refl
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-      (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) (h₁ : RightHomologyData S₁) (h₂ : RightHomologyData S₂)
-      (a : R) where
-    pub right_homology_map'-smul :
-        right_homology_map' (a • φ) h₁ h₂ ≡ a • right_homology_map' φ h₁ h₂
-    right_homology_map'-smul =
-        let γ = right_homology_map_data φ h₁ h₂ in
-        rw (RightHomologyMapData.right_homology_map'-eq (RightHomologyMapData.smul γ a),
-          RightHomologyMapData.smul-φ_h γ a, RightHomologyMapData.right_homology_map'-eq γ)
-
-    pub opcycles_map'-smul : opcycles_map' (a • φ) h₁ h₂ ≡ a • opcycles_map' φ h₁ h₂
-    opcycles_map'-smul =
-        let γ = right_homology_map_data φ h₁ h₂ in
-        rw (RightHomologyMapData.opcycles_map'-eq (RightHomologyMapData.smul γ a),
-          RightHomologyMapData.smul-φ_q γ a, RightHomologyMapData.opcycles_map'-eq γ)
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-      (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) (a : R) ⦃rhS₁ : HasRightHomology S₁⦄
-      ⦃rhS₂ : HasRightHomology S₂⦄ where
-    pub right_homology_map-smul : right_homology_map (a • φ) ≡ a • right_homology_map φ
-    unfolding right_homology_map
-    right_homology_map-smul = simp right_homology_map'-smul
-
-    pub opcycles_map-smul : opcycles_map (a • φ) ≡ a • opcycles_map φ
-    unfolding opcycles_map right_homology_data
-    opcycles_map-smul = simp opcycles_map'-smul
-
-  instance pub right_homology_functor_linear {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃kerC : HasKernels 𝒞⦄
-      ⦃cokC : HasCokernels 𝒞⦄
-      → Functor.Linear R (right_homology_functor 𝒞)
-  right_homology_functor_linear {C} = Functor.Linear.intro λ X Y f r.
-      right_homology_functor-map C (r • f)
-      ∙ right_homology_map-smul f r
-      ∙ ap (λ g. r • g) (sym (right_homology_functor-map C f))
-
-  instance pub opcycles_functor_linear {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ ⦃kerC : HasKernels 𝒞⦄
-      ⦃cokC : HasCokernels 𝒞⦄
-      → Functor.Linear R (opcycles_functor 𝒞)
-  opcycles_functor_linear {C} = Functor.Linear.intro λ X Y f r.
-      opcycles_functor-map C (r • f)
-      ∙ opcycles_map-smul f r
-      ∙ ap (λ g. r • g) (sym (opcycles_functor-map C f))
-
-  pub mod HomologyMapData where
-    -- Given a homology map data for a morphism `φ`, this is the induced homology
-    -- map data for `a • φ`.
-    unfoldable pub smul {ℓ κ μ} :
-        {R : Type ℓ} {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄ ⦃𝒞 : Category {κ, μ} C⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-        {φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂} {h₁ : HomologyData S₁} {h₂ : HomologyData S₂}
-        (γ : HomologyMapData φ h₁ h₂) (a : R)
-        → HomologyMapData (a • φ) h₁ h₂
-    smul γ a = record {
-      left = LeftHomologyMapData.smul γ.left a;
-      right = RightHomologyMapData.smul γ.right a;
-    }
-
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-        ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-        {φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂} {h₁ : HomologyData S₁} {h₂ : HomologyData S₂}
-        (γ : HomologyMapData φ h₁ h₂) (a : R) where
-      pub smul_left : (smul γ a).left ≡ LeftHomologyMapData.smul γ.left a
-      unfolding smul LeftHomologyMapData.smul
-      smul_left = refl
-
-      pub smul_right : (smul γ a).right ≡ RightHomologyMapData.smul γ.right a
-      unfolding smul RightHomologyMapData.smul
-      smul_right = refl
-
-  pub homology_map'-smul {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-      {φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂} (h₁ : HomologyData S₁) (h₂ : HomologyData S₂) (a : R)
-      → homology_map' (a • φ) h₁ h₂ ≡ a • homology_map' φ h₁ h₂
-  unfolding homology_map'
-  homology_map'-smul h₁ h₂ a = simp left_homology_map'-smul
-
-  pub homology_map-smul {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-      (φ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) (a : R) ⦃homS₁ : HasHomology S₁⦄ ⦃homS₂ : HasHomology S₂⦄
-      → homology_map (a • φ) ≡ a • homology_map φ
-  unfolding homology_map
-  homology_map-smul φ a = simp homology_map'-smul
-
-  instance pub homology_functor_linear {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-      ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄
-      ⦃catC : CategoryWithHomology 𝒞⦄
-      → Functor.Linear R (homology_functor 𝒞)
-  homology_functor_linear {C} = Functor.Linear.intro λ X Y f r.
-      homology_functor-map C (r • f)
-      ∙ homology_map-smul f r
-      ∙ ap (λ g. r • g) (sym (homology_functor-map C f))
-
-  pub mod Homotopy where
-    -- Homotopy between morphisms of short complexes is compatible with the scalar multiplication.
-    unfoldable pub smul {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-        ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-        {φ₁ φ₂ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂} (h : Homotopy φ₁ φ₂) (a : R)
-        → Homotopy (a • φ₁) (a • φ₂)
-    smul {R} ⦃𝒞⦄ {S₁} {S₂} h a = record {
-      h₀ = a • h.h₀;
-      h₀_f' = in_eq (simp (Linear.smul-comp, h₀-f, smul-zero {M = R} {A = S₁.X₁ ⟶⟨ 𝒞 ⟩ S₂.X₂} _));
-      h₁ = a • h.h₁;
-      h₂ = a • h.h₂;
-      h₃ = a • h.h₃;
-      g_h₃' = in_eq (simp (Linear.comp-smul, g-h₃, smul-zero {M = R} {A = S₁.X₂ ⟶⟨ 𝒞 ⟩ S₂.X₃} _));
-      comm₁' =
-          rw (comm₁ h)
-            (in_eq (simp (smul-add {M = R} {A = S₁.X₁ ⟶⟨ 𝒞 ⟩ S₂.X₁} _, Linear.comp-smul)));
-      comm₂' = rw (comm₂ h) (
-          in_eq (
-            simp
-              (smul-add {M = R} {A = S₁.X₂ ⟶⟨ 𝒞 ⟩ S₂.X₂} _, Linear.comp-smul, Linear.smul-comp)));
-      comm₃' =
-          rw (comm₃ h)
-            (in_eq (simp (smul-add {M = R} {A = S₁.X₃ ⟶⟨ 𝒞 ⟩ S₂.X₃} _, Linear.smul-comp)));
-    }
-
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃sR : Semiring R⦄
-        ⦃𝒞 : Category {κ, μ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃linRC : Linear R 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
-        {φ₁ φ₂ : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂} (h : Homotopy φ₁ φ₂) (a : R) where
-      pub smul-h₀ : (smul h a).h₀ ≡ a • h.h₀
-      unfolding smul
-      smul-h₀ = refl
-
-      pub smul-h₃ : (smul h a).h₃ ≡ a • h.h₃
-      unfolding smul
-      smul-h₃ = refl
-
-      pub smul-h₁ : (smul h a).h₁ ≡ a • h.h₁
-      unfolding smul
-      smul-h₁ = refl
-
-      pub smul-h₂ : (smul h a).h₂ ≡ a • h.h₂
-      unfolding smul
-      smul-h₂ = refl
+  unfoldable abbrev pub module_cat_left_homology_data-π-hom-cast {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+      {a : ShortComplex (ModuleCat.module_category {ℓ, κ} α)}
+      (x : ↥ᴹ (ModuleCat.of α (↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ a.g)))))
+        →ₗ⟨ α ⟩
+          ↥ᴹ (
+            ModuleCat.of α (
+              ↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ a.g)))
+              ⧸ LinearMap.range (module_cat_to_cycles a))))
+      → ↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ a.g)))
+        →ₗ⟨ α ⟩
+          ↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ a.g))) ⧸ LinearMap.range (module_cat_to_cycles a)
+  unfolding ModuleCat-carrier
+  module_cat_left_homology_data-π-hom-cast x = x
 
 pub from ShortComplex use
-    has_smul_hom as ShortComplex-has_smul_hom, module_hom as ShortComplex-module_hom,
-    linear as ShortComplex-linear,
-    left_homology_functor_linear as ShortComplex-left_homology_functor_linear,
-    cycles_functor_linear as ShortComplex-cycles_functor_linear,
-    right_homology_functor_linear as ShortComplex-right_homology_functor_linear,
-    opcycles_functor_linear as ShortComplex-opcycles_functor_linear,
-    homology_functor_linear as ShortComplex-homology_functor_linear
+    preserves_homology_module_cat as ShortComplex-preserves_homology_module_cat
+
+pub mod ModuleCat where
+  pub mod Hom where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+        {a : ShortComplex (module_category {ℓ, κ} α)} where
+      unfoldable abbrev pub cast_homology_k :
+          (x : ↥ᴹ (ShortComplex.module_cat_left_homology_data a).K →ₗ⟨ α ⟩ ↥ᴹ a.X₂)
+          → ↥ᴹ (of α (↥ (LinearMap.ker (hom (⇓ a.g))))) →ₗ⟨ α ⟩ ↥ᴹ (of α (↥ᴹ a.X₂))
+      unfolding ModuleCat-carrier
+      cast_homology_k x = x
+
+      abbrev pub via_ker :
+          (x : ((module_category {ℓ, κ} α).Hom
+            (ShortComplex.module_cat_left_homology_data a).K
+            a.X₂).carrier)
+          → Hom (of α (↥ (LinearMap.ker (hom (⇓ a.g))))) (of α (↥ᴹ a.X₂))
+      via_ker x = record { hom' = cast_homology_k x.hom' }
+
+pub mod ShortComplex where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R)) where
+    pub module_cat_left_homology_data-π-hom :
+        module_cat_left_homology_data-π-hom-cast (ModuleCat.Hom.hom
+          (⇓ (module_cat_left_homology_data S).π))
+        ≡ Submodule.mk_q (LinearMap.range (module_cat_to_cycles S))
+    unfolding module_cat_left_homology_data-π-hom-cast
+    module_cat_left_homology_data-π-hom = refl
+
+    pub module_cat_left_homology_data-K :
+        (module_cat_left_homology_data S).K
+        ≡ ModuleCat.of R (↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g))))
+    module_cat_left_homology_data-K = refl
+
+    pub module_cat_left_homology_data-i-hom :
+        module_cat_left_homology_data-i-hom-cast {a = S} (
+          ModuleCat.Hom.hom (ModuleCat.Hom.via_ker {a = S} (⇓ (module_cat_left_homology_data S).i)))
+        ≡ Submodule.subtype (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g)))
+    unfolding module_cat_left_homology_data-i-hom-cast
+    module_cat_left_homology_data-i-hom = refl
+
+    pub module_cat_left_homology_data-H :
+        (module_cat_left_homology_data S).H
+        ≡ ModuleCat.of R (
+            ↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g)))
+            ⧸ LinearMap.range (module_cat_to_cycles S))
+    module_cat_left_homology_data-H = refl
+
+pub mod LinearMap where
+  unfoldable abbrev pub cast_ker_to_k {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+      {a : ShortComplex (ModuleCat.module_category {ℓ, κ} α)}
+      (x : ↥ᴹ a.X₁ →ₗ⟨ α ⟩ ↥ (ker (ModuleCat.Hom.hom (⇓ a.g))))
+      → ↥ᴹ a.X₁ →ₗ⟨ α ⟩ ↥ᴹ (ShortComplex.module_cat_left_homology_data a).K
+  unfolding ModuleCat-carrier
+  cast_ker_to_k x = x
+
+pub mod ShortComplex where
+  pub module_cat_left_homology_data-f'-hom {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R))
+      → ModuleCat.Hom.hom (⇓ (LeftHomologyData.f' (module_cat_left_homology_data S)))
+        ≡ LinearMap.cast_ker_to_k {a = S} (module_cat_to_cycles S)
+  unfolding Fork.IsLimit.mk ModuleCat.kernel_is_limit
+      module_cat_left_homology_data-cast_kernel_is_limit
+  module_cat_left_homology_data-f'-hom S = refl
+
+  unfoldable abbrev pub module_cat_left_homology_data-desc_h-hom-cast {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+      {a : ShortComplex (ModuleCat.module_category {ℓ, κ} α)} {b : ModuleCat {ℓ, κ} α}
+      (x : ↥ᴹ (module_cat_left_homology_data a).K
+          ⧸ LinearMap.range (ModuleCat.Hom.hom (⇓ (LeftHomologyData.f'
+              (module_cat_left_homology_data a))))
+        →ₗ⟨ α ⟩ ↥ᴹ b)
+      → ↥ᴹ (module_cat_left_homology_data a).H →ₗ⟨ α ⟩ ↥ᴹ b
+  unfolding Fork.IsLimit.mk ModuleCat-carrier ModuleCat.kernel_is_limit
+  module_cat_left_homology_data-desc_h-hom-cast x = x
+
+  pub module_cat_left_homology_data-desc_h-hom-range-le-ker {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R)) {M : ModuleCat {ℓ, κ} R}
+      (φ : (module_cat_left_homology_data S).K ⟶⟨ ModuleCat.module_category R ⟩ M)
+      (h : LeftHomologyData.f' (module_cat_left_homology_data S) ≫ φ ≐ 𝟘)
+      → LinearMap.range (ModuleCat.Hom.hom (⇓ (LeftHomologyData.f'
+          (module_cat_left_homology_data S))))
+        ≤ LinearMap.ker (ModuleCat.Hom.hom (⇓ φ))
+  unfolding CategoryStruct-comp
+  module_cat_left_homology_data-desc_h-hom-range-le-ker S φ h =
+      LinearMap.range-le-ker_iff.1 (ModuleCat.hom_ext_iff.0 (out_eq h))
+
+  pub module_cat_left_homology_data-desc_h-hom {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R)) {M : ModuleCat R}
+      (φ : (module_cat_left_homology_data S).K ⟶⟨ ModuleCat.module_category R ⟩ M)
+      (h : LeftHomologyData.f' (module_cat_left_homology_data S) ≫ φ ≐ 𝟘)
+      → ModuleCat.Hom.hom (⇓ (LeftHomologyData.desc_h (module_cat_left_homology_data S) φ h))
+        ≡ module_cat_left_homology_data-desc_h-hom-cast (
+            Submodule.lift_q
+              (LinearMap.range (ModuleCat.Hom.hom (⇓ (LeftHomologyData.f'
+                  (module_cat_left_homology_data S)))))
+              (ModuleCat.Hom.hom (⇓ φ))
+              (module_cat_left_homology_data-desc_h-hom-range-le-ker S φ h))
+  unfolding Cofork.IsColimit.mk Fork.IsLimit.mk ModuleCat.cokernel_is_colimit
+      ModuleCat.kernel_is_limit LeftHomologyData.desc_h
+  module_cat_left_homology_data-desc_h-hom S φ h =
+      unfold CategoryStruct-comp ModuleCat-carrier in refl
+
+  unfoldable abbrev pub module_cat_left_homology_data-lift_k-hom-cast {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
+      {a : ShortComplex (ModuleCat.module_category {ℓ, κ} α)} {b : ModuleCat {ℓ, κ} α}
+      (x : ↥ᴹ b →ₗ⟨ α ⟩ ↥ (LinearMap.ker (ModuleCat.Hom.hom (⇓ a.g))))
+      → ↥ᴹ b →ₗ⟨ α ⟩ ↥ᴹ (module_cat_left_homology_data a).K
+  unfolding ModuleCat-carrier
+  module_cat_left_homology_data-lift_k-hom-cast x = x
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R)) where
+    pub module_cat_left_homology_data-lift_k-hom :
+        {M : ModuleCat {ℓ, κ} R} (φ : M ⟶⟨ ModuleCat.module_category R ⟩ S.X₂) (h : φ ≫ S.g ≐ 𝟘)
+        → ModuleCat.Hom.hom (⇓ (LeftHomologyData.lift_k (module_cat_left_homology_data S) φ h))
+          ≡ module_cat_left_homology_data-lift_k-hom-cast {a = S} (
+              LinearMap.cod_restrict
+                (LinearMap.ker (ModuleCat.Hom.hom (⇓ S.g)))
+                (ModuleCat.Hom.hom (⇓ φ))
+                unfold CategoryStruct-comp DFunLike.coe LinearMap.ker Set Set.singleton SetLike.coe
+                    ◌∈ᵖ◌ in
+                  λ m.
+                    in_eq
+                      (ap (λ (x : M ⟶⟨ ModuleCat.module_category R ⟩ S.X₃). ⟦ x ⟧ m) (out_eq h)))
+    unfolding Fork.IsLimit.mk ModuleCat.kernel_is_limit
+        module_cat_left_homology_data-lift_k-hom-cast
+    module_cat_left_homology_data-lift_k-hom φ h = refl
+
+    -- Given a short complex `S` of modules, this is the isomorphism between
+    -- the abstract `ShortComplex.cycles S` of the homology API and the more concrete description as
+    -- `LinearMap.ker S.g`.
+    unfoldable pub module_cat_cycles_iso :
+        cycles S ≅⟨ ModuleCat.module_category R ⟩ (module_cat_left_homology_data S).K
+    module_cat_cycles_iso = LeftHomologyData.cycles_iso (module_cat_left_homology_data S)
+
+    pub module_cat_cycles_iso-hom-i :
+        module_cat_cycles_iso.hom ≫ (module_cat_left_homology_data S).i ≡ i_cycles S
+    unfolding module_cat_cycles_iso
+    module_cat_cycles_iso-hom-i = LeftHomologyData.cycles_iso-hom-comp-i _
+
+    pub module_cat_cycles_iso-hom-i_assoc :
+        {Z : ModuleCat R} (h : S.X₂ ⟶⟨ ModuleCat.module_category R ⟩ Z)
+        → module_cat_cycles_iso.hom ≫ (module_cat_left_homology_data S).i ≫ h ≡ i_cycles S ≫ h
+    module_cat_cycles_iso-hom-i_assoc h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' module_cat_cycles_iso-hom-i h
+
+    pub module_cat_cycles_iso-hom-i_assoc_apply :
+        {Z : ModuleCat R} (h : S.X₂ ⟶⟨ ModuleCat.module_category R ⟩ Z) (x : ↥ᴹ (cycles S))
+        → ⟦ h ⟧ (⟦ (module_cat_left_homology_data S).i ⟧ (⟦ module_cat_cycles_iso.hom ⟧ x))
+          ≡ ⟦ h ⟧ (⟦ i_cycles S ⟧ x)
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Fork.IsLimit.mk
+        LinearMap.cod_restrict ModuleCat.kernel_is_limit module_cat_cycles_iso Hom.id
+        LeftHomologyData.cycles_iso cycles_map' cycles_map_iso' left_homology_map_data
+        module_cat_left_homology_data-cast Submodule.subtype
+    module_cat_cycles_iso-hom-i_assoc_apply h x = refl
+
+    pub module_cat_cycles_iso-hom-i_apply : (x : ↥ᴹ (cycles S))
+        → ⟦ (module_cat_left_homology_data S).i ⟧ (⟦ module_cat_cycles_iso.hom ⟧ x)
+          ≡ ⟦ i_cycles S ⟧ x
+    module_cat_cycles_iso-hom-i_apply x =
+        let instance c = ModuleCat.hom_fun_like {ℓ, κ} {R = R} in
+        rw (CategoryTheory.comp_apply ⦃conCFC = ModuleCat.concrete_category {ℓ, κ} R⦄ {X = _}) at
+          (Elementwise.hom_elementwise ⦃x = c⦄ module_cat_cycles_iso-hom-i x)
+
+    pub module_cat_cycles_iso-inv-i_cycles :
+        module_cat_cycles_iso.inv ≫ i_cycles S ≡ (module_cat_left_homology_data S).i
+    unfolding module_cat_cycles_iso
+    module_cat_cycles_iso-inv-i_cycles =
+        LeftHomologyData.cycles_iso-inv-comp-i_cycles (module_cat_left_homology_data S)
+
+    pub module_cat_cycles_iso-inv-i_cycles_apply : (x : ↥ᴹ (module_cat_left_homology_data S).K)
+        → ⟦ i_cycles S ⟧ (⟦ module_cat_cycles_iso.inv ⟧ x)
+          ≡ ⟦ (module_cat_left_homology_data S).i ⟧ x
+    module_cat_cycles_iso-inv-i_cycles_apply x =
+        let instance c = ModuleCat.hom_fun_like {ℓ, κ} {R = R} in
+        rw (CategoryTheory.comp_apply ⦃conCFC = ModuleCat.concrete_category {ℓ, κ} R⦄ {X = _}) at
+          (Elementwise.hom_elementwise ⦃x = c⦄ module_cat_cycles_iso-inv-i_cycles x)
+
+    pub module_cat_cycles_iso-inv-i_cycles_assoc :
+        {Z : ModuleCat R} (h : S.X₂ ⟶⟨ ModuleCat.module_category R ⟩ Z)
+        → module_cat_cycles_iso.inv ≫ i_cycles S ≫ h ≡ (module_cat_left_homology_data S).i ≫ h
+    module_cat_cycles_iso-inv-i_cycles_assoc h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' module_cat_cycles_iso-inv-i_cycles h
+
+    pub module_cat_cycles_iso-inv-i_cycles_assoc_apply :
+        {Z : ModuleCat R} (h : S.X₂ ⟶⟨ ModuleCat.module_category R ⟩ Z)
+        (x : ↥ᴹ (module_cat_left_homology_data S).K)
+        → ⟦ h ⟧ (⟦ i_cycles S ⟧ (⟦ module_cat_cycles_iso.inv ⟧ x))
+          ≡ ⟦ h ⟧ (⟦ (module_cat_left_homology_data S).i ⟧ x)
+    module_cat_cycles_iso-inv-i_cycles_assoc_apply h x =
+        let instance c = ModuleCat.hom_fun_like in
+        simp (CategoryTheory.comp_apply ⦃conCFC = ModuleCat.concrete_category {ℓ, κ} R⦄) at
+          (Elementwise.hom_elementwise ⦃x = c⦄ (module_cat_cycles_iso-inv-i_cycles_assoc h) x)
+
+    pub to_cycles-module_cat_cycles_iso-hom :
+        to_cycles S ≫ module_cat_cycles_iso.hom
+        ≡ LeftHomologyData.f' (module_cat_left_homology_data S)
+    to_cycles-module_cat_cycles_iso-hom =
+        (cancel_Mono (module_cat_left_homology_data S).i
+            ⦃monof = LeftHomologyData.mono_i (module_cat_left_homology_data S)⦄).0
+          (rw (Category.assoc, module_cat_cycles_iso-hom-i, to_cycles-i S,
+            LeftHomologyData.f'-i (module_cat_left_homology_data S)))
+
+    pub to_cycles-module_cat_cycles_iso-hom_assoc :
+        {Z : ModuleCat R}
+        (h : (module_cat_left_homology_data S).K ⟶⟨ ModuleCat.module_category R ⟩ Z)
+        → to_cycles S ≫ module_cat_cycles_iso.hom ≫ h
+          ≡ LeftHomologyData.f' (module_cat_left_homology_data S) ≫ h
+    to_cycles-module_cat_cycles_iso-hom_assoc h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' to_cycles-module_cat_cycles_iso-hom h
+
+    pub to_cycles-module_cat_cycles_iso-hom_assoc_apply :
+        {Z : ModuleCat R}
+        (h : (module_cat_left_homology_data S).K ⟶⟨ ModuleCat.module_category R ⟩ Z) (x : ↥ᴹ S.X₁)
+        → ⟦ h ⟧ (⟦ module_cat_cycles_iso.hom ⟧ (⟦ to_cycles S ⟧ x))
+          ≡ ⟦ h ⟧ (⟦ LinearMap.cast_ker_to_k {a = S} (module_cat_to_cycles S) ⟧ x)
+    unfolding Fork.IsLimit.mk ModuleCat.kernel_is_limit
+    to_cycles-module_cat_cycles_iso-hom_assoc_apply h x =
+        unfold ModuleCat-carrier in
+        simp
+          (CategoryTheory.comp_apply ⦃cC = ModuleCat.coded ⦃cR = cR⦄⦄ ⦃𝒞 = _⦄
+            ⦃cFC = ModuleCat.hom_coded ⦃cR = cR⦄⦄ ⦃cCC = ModuleCat.carrier_coded ⦃cR = cR⦄⦄
+            ⦃flFC = _⦄ ⦃conCFC = ModuleCat.concrete_category {ℓ, κ} R ⦃cR = cR⦄⦄)
+          at
+          (Elementwise.hom_elementwise ⦃cC = ModuleCat.coded ⦃cR = cR⦄⦄ ⦃𝒞 = _⦄
+            ⦃cFC = ModuleCat.hom_coded ⦃cR = cR⦄⦄ ⦃cCC = ModuleCat.carrier_coded ⦃cR = cR⦄⦄
+            ⦃conCFC = ModuleCat.concrete_category R ⦃cR = cR⦄⦄
+            (to_cycles-module_cat_cycles_iso-hom_assoc h) x)
+
+    pub to_cycles-module_cat_cycles_iso-hom_apply : (x : ↥ᴹ S.X₁)
+        → ⟦ module_cat_cycles_iso.hom ⟧ (⟦ to_cycles S ⟧ x)
+          ≡ ⟦ LinearMap.cast_ker_to_k {a = S} (module_cat_to_cycles S) ⟧ x
+    unfolding Fork.IsLimit.mk ModuleCat.kernel_is_limit
+    to_cycles-module_cat_cycles_iso-hom_apply x =
+        unfold ModuleCat-carrier in
+        rw
+          (CategoryTheory.comp_apply ⦃cC = ModuleCat.coded ⦃cR = cR⦄⦄ ⦃𝒞 = _⦄
+            ⦃cFC = ModuleCat.hom_coded ⦃cR = cR⦄⦄ ⦃cCC = ModuleCat.carrier_coded ⦃cR = cR⦄⦄
+            ⦃flFC = _⦄ ⦃conCFC = ModuleCat.concrete_category R ⦃cR = cR⦄⦄)
+          at
+          (Elementwise.hom_elementwise ⦃cC = ModuleCat.coded ⦃cR = cR⦄⦄ ⦃𝒞 = _⦄
+            ⦃cFC = ModuleCat.hom_coded ⦃cR = cR⦄⦄ ⦃cCC = ModuleCat.carrier_coded ⦃cR = cR⦄⦄ ⦃x = _⦄
+            ⦃conCFC = ModuleCat.concrete_category R ⦃cR = cR⦄⦄ to_cycles-module_cat_cycles_iso-hom
+            x)
+
+    -- Given a short complex `S` of modules, this is the isomorphism between the abstract
+    -- `ShortComplex.opcycles S` of the homology API and the more concrete description as
+    -- `↥ᴹ S.X₂ ⧸ LinearMap.range (ModuleCat.Hom.hom (⇓ S.f))`.
+    unfoldable pub module_cat_opcycles_iso :
+        opcycles S
+        ≅⟨ ModuleCat.module_category R ⟩
+          ModuleCat.of R (↥ᴹ S.X₂ ⧸ LinearMap.range (ModuleCat.Hom.hom (⇓ S.f)))
+    module_cat_opcycles_iso =
+        let instance i = univ_le_of_max {0, κ} in
+        opcycles-Iso-cokernel S
+          ⦃cokS = recode (ModuleCat.HasColimit.has_colimit (parallel_pair S.f 𝟘))⦄
+        ≪≫ ModuleCat.cokernel_iso_range_quotient S.f
+
+    pub p_opcycles-comp-module_cat_opcycles_iso-hom :
+        p_opcycles S ≫ module_cat_opcycles_iso.hom
+        ≡ Quiver.Hom-cast_opcycles_mk_q {a = S}
+            (↟ (Submodule.mk_q (LinearMap.range (ModuleCat.Hom.hom (⇓ S.f)))))
+    unfolding module_cat_opcycles_iso
+    p_opcycles-comp-module_cat_opcycles_iso-hom =
+        ap (λ k. p_opcycles S ≫ k ≫ (ModuleCat.cokernel_iso_range_quotient S.f).hom)
+          (opcycles-Iso-cokernel-hom S ⦃cokS = _⦄)
+        ∙ p-desc_opcycles_assoc S _ (in_eq (cokernel-condition S.f ⦃cokf = _⦄)) _
+        ∙ ModuleCat.cokernel-π-cokernel_iso_range_quotient-hom S.f
+        ∙ unfold Quiver.Hom-cast_cokernel_mk_q in refl
+
+    pub p_opcycles-comp-module_cat_opcycles_iso-hom_apply : (x : ↥ᴹ S.X₂)
+        → ⟦ p_opcycles-comp-module_cat_opcycles_iso-hom_apply-cast (
+              hom⟨ ModuleCat.concrete_category R ⟩
+                module_cat_opcycles_iso.hom) ⟧⟨ DFunLike.via_opcycles_iso_hom LinearMap.fun_like ⟩
+            (⟦ p_opcycles S ⟧ x)
+          ≡ Submodule.Quotient.mk x
+    unfolding DFunLike.coe Submodule.mk_q
+    p_opcycles-comp-module_cat_opcycles_iso-hom_apply x =
+        let h =
+          sym
+            (CategoryTheory.comp_apply ⦃conCFC = ModuleCat.concrete_category R⦄ (p_opcycles S) _ x)
+          ∙ Elementwise.hom_elementwise ⦃conCFC = ModuleCat.concrete_category R⦄
+              p_opcycles-comp-module_cat_opcycles_iso-hom x in
+        unfold p_opcycles-comp-module_cat_opcycles_iso-hom_apply-cast in h
+
+    pub p_opcycles-comp-module_cat_opcycles_iso-hom_assoc :
+        {Z : ModuleCat R}
+        (h : ModuleCat.of R (↥ᴹ S.X₂ ⧸ LinearMap.range (ModuleCat.Hom.hom (⇓ S.f)))
+          ⟶⟨ ModuleCat.module_category R ⟩ Z)
+        → p_opcycles S ≫ module_cat_opcycles_iso.hom ≫ h
+          ≡ Quiver.Hom-cast_opcycles_mk_q {a = S}
+              (↟ (Submodule.mk_q (LinearMap.range (ModuleCat.Hom.hom (⇓ S.f)))))
+            ≫ h
+    p_opcycles-comp-module_cat_opcycles_iso-hom_assoc h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' p_opcycles-comp-module_cat_opcycles_iso-hom h
+
+    pub ModuleCat-p_opcycles-eq_iff : (x y : ↥ᴹ S.X₂)
+        → ⟦ p_opcycles S ⟧ x ≡ ⟦ p_opcycles S ⟧ y
+          ↔ x - y ∈ LinearMap.range (ModuleCat.Hom.hom (⇓ S.f))
+    ModuleCat-p_opcycles-eq_iff x y =
+        let i = module_cat_opcycles_iso in
+        let e = p_opcycles-comp-module_cat_opcycles_iso-hom_apply in
+        Iff.trans
+          (λ h.
+              let a = ap (λ z. ⟦ i.hom ⟧ z) h in
+              unfold ModuleCat-carrier p_opcycles-comp-module_cat_opcycles_iso-hom_apply-cast in
+              sym (e x) ∙ a ∙ e y,
+            λ h.
+              Injective.unfold
+                ((ModuleCat.Mono-iff_Injective i.hom).0
+                  (strong_mono_of_is_regular_mono _
+                    ⦃rmf = is_regular_mono_of_is_split_mono _
+                      ⦃smf = IsSplitMono.of_iso _ ⦃isof = Iso.is_iso_hom i⦄⦄⦄).mono)
+                _ _
+                unfold ModuleCat-carrier p_opcycles-comp-module_cat_opcycles_iso-hom_apply-cast in
+                  e x ∙ h ∙ sym (e y))
+          (Submodule.Quotient.eq _)
+
+    pub ModuleCat-p_opcycles-eq-zero_iff :
+        (x : ↥ᴹ S.X₂) → ⟦ p_opcycles S ⟧ x ≡ 𝟘 ↔ x ∈ LinearMap.range (ModuleCat.Hom.hom (⇓ S.f))
+    ModuleCat-p_opcycles-eq-zero_iff x =
+        let e = ModuleCat-p_opcycles-eq_iff x 𝟘 in
+        (λ h. rw (sub-zero x) at (e.0 (h ∙ sym (map-zero _))),
+          λ m. e.1 (rw (sub-zero x) m) ∙ map-zero _)
+
+    -- Given a short complex `S` of modules, this is the isomorphism between
+    -- the abstract `ShortComplex.homology S` of the homology API and the more explicit
+    -- quotient of `LinearMap.ker S.g` by the image of
+    -- `module_cat_to_cycles S : S.X₁ →ₗ⟨ R ⟩ LinearMap.ker S.g`.
+    unfoldable pub module_cat_homology_iso :
+        homology S ≅⟨ ModuleCat.module_category R ⟩ (module_cat_left_homology_data S).H
+    module_cat_homology_iso = LeftHomologyData.homology_iso (module_cat_left_homology_data S)
+
+    pub π-module_cat_cycles_iso-hom :
+        homology_π S ≫ module_cat_homology_iso.hom
+        ≡ module_cat_cycles_iso.hom ≫ (module_cat_left_homology_data S).π
+    unfolding module_cat_cycles_iso module_cat_homology_iso
+    π-module_cat_cycles_iso-hom =
+        LeftHomologyData.homology_π-comp-homology_iso-hom S (module_cat_left_homology_data S)
+
+    pub π-module_cat_cycles_iso-hom_assoc :
+        {Z : ModuleCat R}
+        (h : (module_cat_left_homology_data S).H ⟶⟨ ModuleCat.module_category R ⟩ Z)
+        → homology_π S ≫ module_cat_homology_iso.hom ≫ h
+          ≡ module_cat_cycles_iso.hom ≫ (module_cat_left_homology_data S).π ≫ h
+    π-module_cat_cycles_iso-hom_assoc h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' π-module_cat_cycles_iso-hom h
+        ∙ Category.assoc _ _ h
+
+    pub π-module_cat_cycles_iso-hom_apply : (x : ↥ᴹ (cycles S))
+        → ⟦ module_cat_homology_iso.hom ⟧ (⟦ homology_π S ⟧ x)
+          ≡ ⟦ (module_cat_left_homology_data S).π ⟧ (⟦ module_cat_cycles_iso.hom ⟧ x)
+    π-module_cat_cycles_iso-hom_apply x =
+        simp
+          (CategoryTheory.comp_apply ⦃cFC = ModuleCat.hom_coded⦄ ⦃cCC = ModuleCat.carrier_coded⦄
+            ⦃flFC = _⦄ ⦃conCFC = ModuleCat.concrete_category {ℓ, κ} R⦄)
+          at
+          (Elementwise.hom_elementwise ⦃conCFC = ModuleCat.concrete_category R⦄
+            π-module_cat_cycles_iso-hom x)
+
+    pub π-module_cat_cycles_iso-hom_assoc_apply :
+        {Z : ModuleCat R}
+        (h : (module_cat_left_homology_data S).H ⟶⟨ ModuleCat.module_category R ⟩ Z)
+        (x : ↥ᴹ (cycles S))
+        → ⟦ h ⟧ (⟦ module_cat_homology_iso.hom ⟧ (⟦ homology_π S ⟧ x))
+          ≡ ⟦ h ⟧ (⟦ (module_cat_left_homology_data S).π ⟧ (⟦ module_cat_cycles_iso.hom ⟧ x))
+    π-module_cat_cycles_iso-hom_assoc_apply h x =
+        ap (λ y. ⟦ h ⟧ y) (π-module_cat_cycles_iso-hom_apply x)
+
+    pub module_cat_cycles_iso-inv-π :
+        module_cat_cycles_iso.inv ≫ homology_π S
+        ≡ (module_cat_left_homology_data S).π ≫ module_cat_homology_iso.inv
+    unfolding module_cat_cycles_iso module_cat_homology_iso
+    module_cat_cycles_iso-inv-π =
+        sym (LeftHomologyData.π-comp-homology_iso-inv S (module_cat_left_homology_data S))
+
+    pub module_cat_cycles_iso-inv-π_apply : (x : ↥ᴹ (module_cat_left_homology_data S).K)
+        → ⟦ homology_π S ⟧ (⟦ module_cat_cycles_iso.inv ⟧ x)
+          ≡ ⟦ module_cat_homology_iso.inv ⟧ (⟦ (module_cat_left_homology_data S).π ⟧ x)
+    module_cat_cycles_iso-inv-π_apply x =
+        simp
+          (CategoryTheory.comp_apply ⦃cFC = ModuleCat.hom_coded⦄ ⦃cCC = ModuleCat.carrier_coded⦄
+            ⦃flFC = _⦄ ⦃conCFC = ModuleCat.concrete_category {ℓ, κ} R⦄)
+          at
+          (Elementwise.hom_elementwise ⦃conCFC = ModuleCat.concrete_category R⦄
+            module_cat_cycles_iso-inv-π x)
+
+    pub module_cat_cycles_iso-inv-π_assoc :
+        {Z : ModuleCat R} (h : homology S ⟶⟨ ModuleCat.module_category R ⟩ Z)
+        → module_cat_cycles_iso.inv ≫ homology_π S ≫ h
+          ≡ (module_cat_left_homology_data S).π ≫ module_cat_homology_iso.inv ≫ h
+    module_cat_cycles_iso-inv-π_assoc h =
+        sym (Category.assoc _ _ h)
+        ∙ Reassoc.eq-whisker' module_cat_cycles_iso-inv-π h
+        ∙ Category.assoc _ _ h
+
+    pub module_cat_cycles_iso-inv-π_assoc_apply :
+        {Z : ModuleCat R} (h : homology S ⟶⟨ ModuleCat.module_category R ⟩ Z)
+        (x : ↥ᴹ (module_cat_left_homology_data S).K)
+        → ⟦ h ⟧ (⟦ homology_π S ⟧ (⟦ module_cat_cycles_iso.inv ⟧ x))
+          ≡ ⟦ h ⟧ (⟦ module_cat_homology_iso.inv ⟧ (⟦ (module_cat_left_homology_data S).π ⟧ x))
+    module_cat_cycles_iso-inv-π_assoc_apply h x = ap ⟦ h ⟧ (module_cat_cycles_iso-inv-π_apply x)
+
+  pub mod Exact where
+    pub iff_Surjective-module_cat_to_cycles {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+        (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R))
+        → Exact S ↔ Surjective ⟦ module_cat_to_cycles S ⟧
+    unfolding Fork.IsLimit.mk ModuleCat.kernel_is_limit
+    iff_Surjective-module_cat_to_cycles ⦃cR⦄ S =
+        Iff.trans (LeftHomologyData.Exact-iff_Epi-f' (module_cat_left_homology_data S))
+          unfold ModuleCat-carrier in ModuleCat.Epi-iff_Surjective ⦃cR = cR⦄ _
+
+pub mod LinearMap where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
+      ⦃modRN : Module R N⦄ where
+    pub short_complex_ker-zero : (f : M →ₗ⟨ R ⟩ N) → ↟ (Submodule.subtype (ker f)) ≫ ↟ f ≐ 𝟘
+    unfolding CategoryStruct-comp DFunLike.coe Submodule.subtype
+    short_complex_ker-zero f = in_eq (ModuleCat.hom_ext (
+          ext λ x.
+            unfold ModuleCat-carrier in
+            map-coe-ker ⦃cR = cR⦄ ⦃cR₂ = cR⦄ ⦃cM = cM⦄ ⦃cM₂ = cN⦄ ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modRM = modRM⦄
+              ⦃modR₂M₂ = modRN⦄ f x))
+
+    -- Given a linear map `f : M →ₗ⟨ R ⟩ N`, we can obtain a short complex 0 → ker f → M → N.
+    abbrev pub short_complex_ker :
+        (f : M →ₗ⟨ R ⟩ N) → ShortComplex (ModuleCat.module_category {ℓ, κ} R)
+    short_complex_ker f = record {
+      X₁ = ModuleCat.of R (↥ (ker f));
+      X₂ = ModuleCat.of R M;
+      X₃ = ModuleCat.of R N;
+      f = ↟ (Submodule.subtype (ker f));
+      g = ↟ f;
+      zero' = short_complex_ker-zero f;
+    }
+
+    pub ShortExact-short_complex_ker :
+        {f : M →ₗ⟨ R ⟩ N} (h : Surjective ⟦ f ⟧) → ShortComplex.ShortExact (short_complex_ker f)
+    unfolding DFunLike.coe Submodule.subtype ◌∈ᵖ◌
+    ShortExact-short_complex_ker {f} h =
+        let S = short_complex_ker f in
+        record {
+          exact' =
+              (ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact _).1
+                unfold ModuleCat-carrier Set in
+                  Function.Exact.fold ⦃cM = ModuleCat.carrier-coded {s = S.X₁}⦄
+                    ⦃cN = ModuleCat.carrier-coded {s = S.X₂}⦄
+                    ⦃cP = ModuleCat.carrier-coded {s = S.X₃}⦄ ⦃zeroP = _⦄
+                    λ _.
+                      simp (Subtype.range-coe-Subtype, mem-kerᵖ)
+                        (iff_by ⦃a = ≡_encodes ⦃c = cN⦄⦄ refl);
+          mono_f' =
+              (ModuleCat.Mono-iff_Injective _).1
+                let k = Submodule.Injective-subtype (ker f) in unfold ModuleCat-carrier in k;
+          epi_g' = (ModuleCat.Epi-iff_Surjective _).1 unfold ModuleCat-carrier in h;
+        }
+
+pub mod ModuleCat where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+    -- The short complex in `ModuleCat` obtained from two linear maps with composition equal to
+    -- zero.
+    abbrev pub short_complex_of_comp_eq_zero {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type κ}
+        ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {L : Type κ} ⦃cL : Coded L⦄
+        ⦃gL : AddCommGroup L⦄ ⦃modRL : Module R L⦄ (f : M →ₗ⟨ R ⟩ N) (g : N →ₗ⟨ R ⟩ L)
+        (eq0 : g ∘ₗ f ≐ 𝟘)
+        → ShortComplex (module_category {ℓ, κ} R)
+    short_complex_of_comp_eq_zero {M} {N} {L} f g eq0 = record {
+      X₁ = of R M;
+      X₂ = of R N;
+      X₃ = of R L;
+      f = ↟ f;
+      g = ↟ g;
+      zero' = unfold law in in_eq (rw (← of_hom-comp f g, out_eq eq0) of_hom-zero);
+    }
+
+    pub ShortComplex-Exact {κ} :
+        (S : ShortComplex (module_category {ℓ, κ} R)) (exac : Function.Exact ⟦ S.f ⟧ ⟦ S.g ⟧)
+        → ShortComplex.Exact S
+    ShortComplex-Exact S exac = grind ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact
+
+  pub ShortComplex-ShortExact {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+      (S : ShortComplex (ModuleCat.module_category {ℓ, κ} R))
+      (exac : Function.Exact ⟦ S.f ⟧ ⟦ S.g ⟧) (inj : Injective ⟦ S.f ⟧) (surj : Surjective ⟦ S.g ⟧)
+      → ShortComplex.ShortExact S
+  ShortComplex-ShortExact S exac inj surj =
+      ShortComplex.ShortExact.mk
+        ((ShortComplex.ShortExact.ModuleCat-Exact_iff_function_Exact S).1 exac)
+        ⦃mono_f = (ModuleCat.Mono-iff_Injective S.f).1 inj⦄
+        ⦃epi_g = (ModuleCat.Epi-iff_Surjective S.g).1 surj⦄
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {N : Type ℓ₂} ⦃cN : Coded N⦄ ⦃gN : AddCommGroup N⦄
+      ⦃modRN : Module R N⦄ {L : Type ℓ₂} ⦃cL : Coded L⦄ ⦃gL : AddCommGroup L⦄ ⦃modRL : Module R L⦄
+      {M' : Type ℓ₃} ⦃cM' : Coded M'⦄ {N' : Type ℓ₄} ⦃cN' : Coded N'⦄ {L' : Type ℓ₅}
+      ⦃cL' : Coded L'⦄ ⦃gM' : AddCommGroup M'⦄ ⦃gN' : AddCommGroup N'⦄ ⦃gL' : AddCommGroup L'⦄
+      ⦃modRM' : Module R M'⦄ ⦃modRN' : Module R N'⦄ ⦃modRL' : Module R L'⦄ (eM : M ≃ₗ⟨ R ⟩ M')
+      (eN : N ≃ₗ⟨ R ⟩ N') (eL : L ≃ₗ⟨ R ⟩ L') (f : M' →ₗ⟨ R ⟩ N') (g : N' →ₗ⟨ R ⟩ L') where
+    pub short_complex_of_conj-eq0 : (eq0 : g ∘ₗ f ≐ 𝟘)
+        → ((LinearEquiv.symm eL).to_linear_map ∘ₗ g ∘ₗ eN.to_linear_map)
+            ∘ₗ ((LinearEquiv.symm eN).to_linear_map ∘ₗ f)
+            ∘ₗ eM.to_linear_map
+          ≐ 𝟘
+    unfolding DFunLike.coe
+    short_complex_of_conj-eq0 eq0 = in_eq (
+        LinearMap.ext λ x.
+          let y = ⟦ eM ⟧ x in
+          via (ap (λ (h : M' →ₗ⟨ R ⟩ L'). ⟦ h ⟧ y) (out_eq eq0)) (
+            simp (LinearEquiv.apply_symm_apply eN (⟦ f ⟧ y),
+              EmbeddingLike.map-eq-zero_iffᵖ {f = LinearEquiv.symm eL})))
+
+    -- Suppose that `f` and `g` are linear maps that compose to zero, and that `eM`, `eN`, and `eL`
+    -- are linear equivalences from modules that all belong to the same universe. Then this is the
+    -- induced short complex in `ModuleCat` on these modules.
+    -- |        |        |
+    -- eM       eN       eL
+    -- |        |        |
+    -- v        v        v
+    -- M'-----> N'-----> L'
+    -- This complex is exact when we have `Function.Exact f g`, see
+    -- `ModuleCat.short_complex_of_conj-Exact`.
+    abbrev pub short_complex_of_conj :
+        (eq0 : g ∘ₗ f ≐ 𝟘) → ShortComplex (module_category {ℓ₁, ℓ₂} R)
+    short_complex_of_conj eq0 =
+        short_complex_of_comp_eq_zero
+          (((LinearEquiv.symm eN).to_linear_map ∘ₗ f) ∘ₗ eM.to_linear_map)
+          ((LinearEquiv.symm eL).to_linear_map ∘ₗ g ∘ₗ eN.to_linear_map)
+          (short_complex_of_conj-eq0 eq0)
+
+    Exact-conj_of_Exact : (exact : Function.Exact ⟦ f ⟧ ⟦ g ⟧)
+        → Function.Exact
+            ⟦ ((LinearEquiv.symm eN).to_linear_map ∘ₗ f) ∘ₗ eM.to_linear_map ⟧
+            ⟦ (LinearEquiv.symm eL).to_linear_map ∘ₗ g ∘ₗ eN.to_linear_map ⟧
+    Exact-conj_of_Exact exact = (LinearEquiv.precomp-Exact_iff_Exact {e = eM}).1 (
+        (LinearEquiv.postcomp-Exact_iff_Exact {e = LinearEquiv.symm eL}).1
+          ((LinearEquiv.conj_symm_Exact_iff_Exact f g eN).1 exact))
+
+    pub short_complex_of_conj-Exact : (exact : Function.Exact ⟦ f ⟧ ⟦ g ⟧)
+        → ShortComplex.Exact (short_complex_of_conj (in_eq
+            (Function.Exact.LinearMap-comp-eq-zero exact)))
+    short_complex_of_conj-Exact exact =
+        ShortComplex-Exact _ unfold ModuleCat-carrier in ModuleCat.Exact-conj_of_Exact exact
+
+    pub short_complex_of_conj-ShortExact :
+        (exact : Function.Exact ⟦ f ⟧ ⟦ g ⟧) (inj : Injective ⟦ f ⟧) (surj : Surjective ⟦ g ⟧)
+        → ShortComplex.ShortExact (short_complex_of_conj (in_eq
+            (Function.Exact.LinearMap-comp-eq-zero exact)))
+    unfolding DFunLike.coe
+    short_complex_of_conj-ShortExact exact inj surj =
+        ShortComplex-ShortExact _
+          (let h = ModuleCat.Exact-conj_of_Exact exact in
+            unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier in h)
+          (let h =
+              (EmbeddingLike.comp-Injective {α = M} {γ = N} (⟦ f ⟧ ∘ ⟦ eM ⟧)
+                  (LinearEquiv.symm eN)).1
+                ((EquivLike.Injective-comp {α = M} eM ⟦ f ⟧).1 inj) in
+            unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier in h)
+          let h =
+              (EquivLike.comp-Surjective {α = N} {γ = L} (⟦ g ⟧ ∘ ⟦ eN ⟧) (LinearEquiv.symm eL)).1
+                ((EquivLike.Surjective-comp {α = N} eN ⟦ g ⟧).1 surj) in
+            unfold LinearMap.cast_to_module_cat_of ModuleCat-carrier in h
 
 -- ── rulesets
-pub ruleset simps = (ShortComplex.RightHomologyMapData.smul-φ_q, ShortComplex.opcycles_map'-smul,
-    ShortComplex.opcycles_map-smul, ShortComplex.HomologyMapData.smul_left,
-    ShortComplex.Homotopy.smul-h₀, ShortComplex.LeftHomologyMapData.smul-φ_h,
-    ShortComplex.left_homology_map'-smul, ShortComplex.homology_map'-smul,
-    ShortComplex.homology_map-smul, ShortComplex.LeftHomologyMapData.smul-φ_k,
-    ShortComplex.cycles_map'-smul, ShortComplex.HomologyMapData.smul_right,
-    ShortComplex.left_homology_map-smul, ShortComplex.Homotopy.smul-h₃,
-    ShortComplex.RightHomologyMapData.smul-φ_h, ShortComplex.right_homology_map'-smul,
-    ShortComplex.cycles_map-smul, ShortComplex.right_homology_map-smul,
-    ShortComplex.Homotopy.smul-h₁, ShortComplex.Homotopy.smul-h₂)
+pub ruleset simps = (ShortComplex.ModuleCat-zero_apply,
+    ShortComplex.module_cat_cycles_iso-inv-i_cycles, ShortComplex.module_cat_cycles_iso-hom-i,
+    ShortComplex.module_cat_cycles_iso-hom-i_assoc,
+    ShortComplex.p_opcycles-comp-module_cat_opcycles_iso-hom,
+    ShortComplex.p_opcycles-comp-module_cat_opcycles_iso-hom_apply,
+    ShortComplex.to_cycles-module_cat_cycles_iso-hom,
+    ShortComplex.to_cycles-module_cat_cycles_iso-hom_assoc,
+    ShortComplex.module_cat_cycles_iso-inv-π, ShortComplex.module_cat_left_homology_data-lift_k-hom,
+    ShortComplex.module_cat_cycles_iso-inv-i_cycles_assoc,
+    ShortComplex.module_cat_left_homology_data-f'-hom, ShortComplex.π-module_cat_cycles_iso-hom,
+    ShortComplex.π-module_cat_cycles_iso-hom_assoc, ShortComplex.module_cat_cycles_iso-inv-π_assoc,
+    ShortComplex.p_opcycles-comp-module_cat_opcycles_iso-hom_assoc,
+    ShortComplex.module_cat_left_homology_data-π-hom,
+    ShortComplex.module_cat_left_homology_data-desc_h-hom,
+    ShortComplex.module_cat_left_homology_data-i-hom, ShortComplex.module_cat_mk-X₁-carrier,
+    ShortComplex.module_cat_mk-X₂-carrier, ShortComplex.module_cat_mk-X₃-carrier)

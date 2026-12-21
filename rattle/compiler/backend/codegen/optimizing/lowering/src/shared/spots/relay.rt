@@ -1,316 +1,200 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A local that is built only to be stored by the next statement skips its home.
+//! Tags whose layout is in a table. The common cases are in line, and the routines do the rest.
 
-ghost { from Prim.Native.Nat use suc };
-ghost { from Rattle.mir.specs.Bodies use body_of };
-ghost { from Rattle.mir.specs.Meaning use place_of, rvalue_of };
-ghost { from Rattle.mir.specs.Size use body_size };
-ghost { from Rattle.to_mid.specs.Internal.Control.Overlays use IsBypassed, IsRelayed, IsWrapped };
-ghost { from Rattle.to_mid.specs.Internal.Control.Walking use CoversNames, WalksLeaves };
+ghost { from Rattle.machine.types use Width };
+ghost { from Rattle.mid.types use Cond, Operand as Word, Test-Type as Test };
+ghost { from Rattle.to_mid.specs.Internal.Branches use LeavesIf };
+ghost { from Rattle.to_mid.specs.Internal.Code use Writes };
 ghost {
   from Rattle.to_mid.specs.Internal.Existing use
-    HasFrame, IsSet as IsSet_, Knows, Stays, named_by_any_place, named_by_place, named_by_rvalue
+    Calls, CallsFor, Grows, Has, HasAddress, HasOpen, HasRegister, IsAfter, IsSound, Makes,
+    MakesAddress
 };
-ghost { from Rattle.mir.types use rvalue-Operand as Operand };
-ghost { from Rattle.to_mid.specs.Internal.Statements use owned_in };
-ghost { use RattleLanguage.Syntax as Mir };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use IsTrue };
-ghost { from std.List use [], ◌∷◌ };
-ghost { from std.Option use none };
+ghost {
+  from Rattle.to_mid.specs.Internal.Shared.Tables.Tags use
+    FindsSize, FindsTag, FindsWords, LoadsIf, StoresIf, WritesTag
+};
+ghost { from Rattle.to_mid.specs.Internal.Shared.Tables.Terms use ReadsOpenVariant };
 
-use super::lent;
-use crate::function::{Lowering, names};
-use crate::loans::Source;
-use crate::place::fuse::{self, Wrapped};
-use crate::shared::hints::Hints;
-use crate::shared::{Shared, closed, leaves};
-use crate::{Declined, loans, statement};
-use mir::{Body, List, Local, Operand, Place, Rvalue, Statement, Ty};
+use super::equals;
+use super::place::Located;
+use crate::builder::{Builder, Word, number, test, word};
+use crate::generic::{call_routine, load_bits};
+use crate::place::address;
+use crate::scalar::bytes_in;
+use ids::{Class, Label};
+use machine::Width;
+use mid::{Addr, BinOp, Cond, Reg, Term, Test};
+use tables::{EXPLICIT, FIELD_COUNT, FIRST_OFFSET, FLAGS, NICHE_OFFSET, Routine, TAG_SIZE};
 
-pub(crate) fn assign<level l>(
-    pass: &mut Lowering<'_>,
-    shared: &Shared,
-    hints: &Hints,
-    local: Local,
-    rvalue: Rvalue<'_>,
-    rest: &mut Body<'_>,
-)
+// An enum's tag words, from where `tag_words` points.
+const FIRST_TAG: i32 = FIRST_OFFSET;
+
+const LOWEST: i32 = FIRST_OFFSET - 8;
+
+const TAGGED_COUNT: i32 = LOWEST + 2;
+
+const OTHER: i32 = LOWEST + 4;
+
+fn tag_words(out: &mut Builder, table: Word) -> Word
+    requires { Has out.old table }
+    ensures value { FindsWords out.old out.new table result }
+    ensures is_new { IsAfter out.old result }
+    ensures exists { Makes out.old out.new result }
+{
+    let fields = load_bits(out, Width::W16, table, FIELD_COUNT);
+    let depth = out.whole(BinOp::Shl, fields, number(3));
+    out.whole(BinOp::Sub, table, depth)
+}
+
+/// The tag's size, or a larger number than any size if the discriminants are explicit.
+fn plain_size(out: &mut Builder, table: Word) -> Word
+    requires { Has out.old table }
+    ensures value { FindsSize out.old out.new table result }
+    ensures exists { Makes out.old out.new result }
+{
+    let size = load_bits(out, Width::W8, table, TAG_SIZE);
+    let flags = load_bits(out, Width::W8, table, FLAGS);
+    let explicit = out.whole(BinOp::And, flags, number(EXPLICIT as u64));
+    out.whole(BinOp::Add, size, explicit)
+}
+
+fn tag_address(out: &mut Builder, table: Word, pointer: Word) -> Addr
+    requires { Has out.old table × Has out.old pointer }
+    ensures value { FindsTag out.old out.new table pointer result }
+    ensures exists { MakesAddress out.old out.new result }
+{
+    let offset = out.load_word(table, NICHE_OFFSET);
+    let start = address::at(out, pointer);
+    address::index(out, start, offset, 1)
+}
+
+pub(super) fn read_open_variant<level l>(out: &mut Builder, table: Word, pointer: Word) -> Word
 where
     l >= 1,
     logic l
-    requires {
-        IsSet_ pass.old
-        × HasFrame pass.old shared.now
-        × Knows pass.old (suc local)
-        × Knows pass.old (named_by_rvalue rvalue)
-        × (shared.now.is_generic ≡ false)
-    }
-    ensures shorter { body_size (body_of rest.new) ≤ body_size (body_of rest.old) }
-    ensures value {
-        CoversNames pass.old shared.now (Mir.assign local (rvalue_of rvalue))
-        → WalksLeaves pass.old pass.new shared.now shared.now
-            (Mir.assign local (rvalue_of rvalue))
-            (body_of rest.old)
-            (body_of rest.new)
-    }
-    ensures exists { Stays pass.old pass.new }
+    requires { Has out.old table × Has out.old pointer × IsSound out.old }
+    ensures value { ReadsOpenVariant out.old out.new pointer table result }
+    ensures exists { CallsFor out.old out.new result }
 {
-    if let Some(around) = take_wrapper(pass, hints, local, &rvalue, rest) {
-        return wrap(pass, shared, local, rvalue, around);
-    }
-    match take_store(pass, hints, local, &rvalue, rest) {
-        Some(place) => build(pass, shared, local, rvalue, place),
-        None => assign_alone(pass, shared, hints, local, rvalue),
-    }
+    let (variant, past) = (out.fresh(Class::Int), out.fresh(Class::Int));
+    let (loaded, done) = (out.new_label(), out.new_label());
+    let (size, words) = (plain_size(out, table), tag_words(out, table));
+    let address = tag_address(out, table, pointer);
+    load_tag_if(out, Width::W32, size, address, words, past, loaded);
+    load_tag_if(out, Width::W64, size, address, words, past, loaded);
+    load_tag_if(out, Width::W8, size, address, words, past, loaded);
+    let found = call_routine(out, Routine::ReadVariant, &[table, pointer]);
+    out.set(variant, found);
+    out.jump(done);
+
+    out.bind(loaded);
+    let lowest = load_bits(out, Width::W16, words, LOWEST);
+    let count = load_bits(out, Width::W16, words, TAGGED_COUNT);
+    let other = load_bits(out, Width::W16, words, OTHER);
+    let tagged = out.whole(BinOp::Add, lowest, word(past));
+    let is_tagged = test(Cond::Ult, Width::W64, word(past), count);
+    let either = out.select(Class::Int, is_tagged, tagged, other);
+    out.set(variant, either);
+    out.bind(done);
+    word(variant)
 }
 
-/// Such a local is read only by those stores, so its other values need no code.
-fn assign_alone<level l>(
-    pass: &mut Lowering<'_>,
-    shared: &Shared,
-    hints: &Hints,
-    local: Local,
-    rvalue: Rvalue<'_>,
+/// Sets `past` to how far the tag is past the first one.
+fn load_tag_if(
+    out: &mut Builder,
+    width: Width,
+    size: Word,
+    address: Addr,
+    words: Word,
+    past: Reg,
+    loaded: Label,
 )
+    requires {
+        Has out.old size
+        × HasAddress out.old address
+        × Has out.old words
+        × HasRegister out.old past
+        × IsSound out.old
+    }
+    ensures value { LoadsIf out.old out.new width size address words past loaded }
+    ensures exists { Grows out.old out.new }
+{
+    let other = out.skip_unless(equals(size, bytes_in(width) as u64));
+    let tag = out.load(Class::Int, width, address);
+    let first = out.load_word(words, FIRST_TAG);
+    let difference = out.whole(BinOp::Sub, tag, first);
+    let wrapped = out.truncate(width, difference);
+    out.set(past, wrapped);
+    out.jump(loaded);
+    out.bind(other);
+}
+
+/// Only a type with a tag and no explicit discriminants has tag words, so those are tested first.
+pub(super) fn write_open_tag<level l>(out: &mut Builder, value: Located, variant: u32)
 where
     l >= 1,
     logic l
-    requires {
-        IsSet_ pass.old
-        × HasFrame pass.old shared.now
-        × Knows pass.old (suc local)
-        × Knows pass.old (named_by_rvalue rvalue)
-        × (shared.now.is_generic ≡ false)
-    }
+    requires { HasOpen out.old value × IsSound out.old }
+    ensures value { WritesTag out.old out.new value.pointer value.table variant }
+    ensures exists { Calls out.old out.new }
+{
+    let (table, index) = (value.table, number(variant as u64));
+    let (rare, done) = (out.new_label(), out.new_label());
+    let size = plain_size(out, table);
+    leave_if_zero(out, size, done);
+    leave_if(out, test(Cond::Ugt, Width::W64, size, number(8)), rare);
+    let words = tag_words(out, table);
+    let other = load_bits(out, Width::W16, words, OTHER);
+    leave_if(out, equals(other, variant as u64), done);
+
+    let lowest = load_bits(out, Width::W16, words, LOWEST);
+    let first = out.load_word(words, FIRST_TAG);
+    let base = out.whole(BinOp::Sub, first, lowest);
+    let tag = out.whole(BinOp::Add, base, index);
+    let address = tag_address(out, table, value.pointer);
+    store_tag_if(out, Width::W32, size, address, tag, done);
+    store_tag_if(out, Width::W64, size, address, tag, done);
+    store_tag_if(out, Width::W8, size, address, tag, done);
+
+    out.bind(rare);
+    call_routine(out, Routine::WriteTag, &[table, value.pointer, index]);
+    out.bind(done);
+}
+
+fn leave_if_zero(out: &mut Builder, value: Word, done: Label)
+    requires { IsSound out.old }
     ensures value {
-        (rest : Mir.Body)
-        → CoversNames pass.old shared.now (Mir.assign local (rvalue_of rvalue))
-        → WalksLeaves pass.old pass.new shared.now shared.now
-            (Mir.assign local (rvalue_of rvalue))
-            rest rest
+        Writes out.old out.new (LeavesIf (Test.Int Cond.Eq Width.W64 value (Word.Imm 0)) done)
     }
-    ensures exists { Stays pass.old pass.new }
+    ensures exists { Grows out.old out.new }
 {
-    match rvalue {
-        Rvalue::Construct(_, variant, fields)
-            if is_bypassed(pass, hints, local) & fuse::fits(pass, local, variant, fields.len()) => {
-            loans::release(&mut pass.loans, local);
-            let lent = lent::take_loans(pass);
-            let kept = std::mem::replace(&mut pass.loans, Vec::new());
-            super::rejoin(pass, kept, &lent, None);
-        }
-        _ => leaves::lower_closed(pass, shared, Statement::Assign(local, rvalue)),
-    }
+    leave_if(out, equals(value, 0), done);
 }
 
-fn is_bypassed(pass: &Lowering<'_>, hints: &Hints, local: Local) -> bool
-    ensures { IsTrue result → IsBypassed pass.now local }
+fn leave_if(out: &mut Builder, test: Test, done: Label)
+    requires { IsSound out.old }
+    ensures value { Writes out.old out.new (LeavesIf test done) }
+    ensures exists { Grows out.old out.new }
 {
-    hints.is_relay(local) && lent::is_lent(pass, local) && lent::is_bare(pass, local)
+    let rest = out.new_label();
+    out.end(Term::Branch {
+        test,
+        yes: done,
+        no: rest,
+    });
+    out.bind(rest);
 }
 
-/// The place that the next statement stores the local to, if the plan builds it there. What is
-/// loaded is lent until that store.
-fn take_store<'a>(
-    pass: &Lowering<'_>,
-    hints: &Hints,
-    local: Local,
-    rvalue: &Rvalue<'_>,
-    rest: &mut Body<'a>,
-) -> Option<Place<'a>>
-    ensures value { IsRelayed pass.now local (body_of rest.old) (body_of rest.new) result }
-    ensures named { Knows pass.now (named_by_any_place result) }
+fn store_tag_if(out: &mut Builder, width: Width, size: Word, address: Addr, tag: Word, done: Label)
+    requires { Has out.old size × HasAddress out.old address × Has out.old tag × IsSound out.old }
+    ensures value { StoresIf out.old out.new width size address tag done }
+    ensures exists { Grows out.old out.new }
 {
-    if matches!(rvalue, Rvalue::Load(_)) {
-        return None;
-    }
-    stored_next(pass, hints, local, rest)
-}
-
-fn stored_next<'a>(
-    pass: &Lowering<'_>,
-    hints: &Hints,
-    local: Local,
-    rest: &mut Body<'a>,
-) -> Option<Place<'a>>
-    ensures value { IsRelayed pass.now local (body_of rest.old) (body_of rest.new) result }
-    ensures named { Knows pass.now (named_by_any_place result) }
-{
-    if !is_bypassed(pass, hints, local) {
-        return None;
-    }
-    let mut later = rest.clone();
-    match later.next() {
-        Some(Statement::Store(place, Operand::Copy(stored)))
-            if stored == local && is_known(pass, &place) => {
-            *rest = later;
-            Some(place)
-        }
-        _ => None,
-    }
-}
-
-/// The walk has yet to test what the next statement names.
-fn is_known(pass: &Lowering<'_>, place: &Place<'_>) -> bool
-    ensures { IsTrue result → Knows pass.now (named_by_place place.now) }
-{
-    names::named_by_place(place) <= pass.types.len() as u64
-}
-
-fn build<level l>(
-    pass: &mut Lowering<'_>,
-    shared: &Shared,
-    local: Local,
-    rvalue: Rvalue<'_>,
-    place: Place<'_>,
-)
-where
-    l >= 1,
-    logic l
-    requires {
-        IsSet_ pass.old
-        × HasFrame pass.old shared.now
-        × Knows pass.old (suc local)
-        × Knows pass.old (named_by_rvalue rvalue)
-        × Knows pass.old (named_by_place place)
-        × (shared.now.is_generic ≡ false)
-    }
-    ensures value {
-        (later : Mir.Body)
-        → IsBypassed pass.old local
-        → WalksLeaves pass.old pass.new shared.now shared.now
-            (Mir.assign local (rvalue_of rvalue))
-            (Mir.◌⨾◌ (Mir.store (place_of place) (Mir.copy local)) later)
-            later
-    }
-    ensures exists { Stays pass.old pass.new }
-{
-    loans::release(&mut pass.loans, local);
-    let mut lent = lent::take_loans(pass);
-    if let Some(built) = lent::built(pass, shared, &rvalue, &place) {
-        let kept = std::mem::replace(&mut pass.loans, Vec::new());
-        lent::build(pass, &mut lent, local, built, place);
-        return super::rejoin(pass, kept, &lent, None);
-    }
-    if !(closed::rvalue(pass, shared, &rvalue) & closed::place(pass, shared, &place)) {
-        pass.out.declined = Some(Declined::Borrow);
-        return;
-    }
-
-    loans::forget(&mut lent, Source::Memory);
-    let kept = std::mem::replace(&mut pass.loans, loans::copy(&lent));
-    fuse::build_at(pass, local, rvalue, place);
-    super::rejoin(pass, kept, &lent, None);
-}
-
-/// The value that the next statement builds around a local, and where the third stores it.
-#[derive(Drop)]
-pub(crate) struct Around<'a> {
-    pub(crate) local: Local,
-    pub(crate) ty: Ty,
-    pub(crate) variant: u32,
-    pub(crate) place: Place<'a>,
-}
-
-fn take_wrapper<'a>(
-    pass: &Lowering<'_>,
-    hints: &Hints,
-    local: Local,
-    rvalue: &Rvalue<'_>,
-    rest: &mut Body<'a>,
-) -> Option<Around<'a>>
-    ensures value { IsWrapped pass.now local (body_of rest.old) (body_of rest.new) result }
-    ensures named {
-        IfSome result λ it. Knows pass.now (suc it.local) × Knows pass.now (named_by_place it.place)
-    }
-{
-    if !matches!(rvalue, Rvalue::Construct(..)) || !is_bypassed(pass, hints, local) {
-        return None;
-    }
-    let mut later = rest.clone();
-    let Some(Statement::Assign(outer, Rvalue::Construct(ty, variant, fields))) = later.next() else {
-        return None;
-    };
-    if !(is_only(fields, local) & is_free(pass, outer)) {
-        return None;
-    }
-    let place = stored_next(pass, hints, outer, &mut later)?;
-    *rest = later;
-    Some(Around {
-        local: outer,
-        ty,
-        variant,
-        place,
-    })
-}
-
-fn is_only(mut fields: List<'_, Operand>, local: Local) -> bool
-    ensures { IsTrue result → fields ≡ [ Operand.Copy local ] }
-{
-    let Some(Operand::Copy(first)) = fields.next() else {
-        return false;
-    };
-    first == local && fields.next().is_none()
-}
-
-fn is_free(pass: &Lowering<'_>, local: Local) -> bool
-    ensures {
-        IsTrue result → Knows pass.now (suc local) × (owned_in pass.now.owned local ≡ none)
-    }
-{
-    (local as usize) < pass.types.len() && statement::owned_type(pass, local).is_none()
-}
-
-fn wrap<level l>(
-    pass: &mut Lowering<'_>,
-    shared: &Shared,
-    local: Local,
-    rvalue: Rvalue<'_>,
-    around: Around<'_>,
-)
-where
-    l >= 1,
-    logic l
-    requires {
-        IsSet_ pass.old
-        × HasFrame pass.old shared.now
-        × Knows pass.old (suc local)
-        × Knows pass.old (named_by_rvalue rvalue)
-        × Knows pass.old (suc around.local)
-        × Knows pass.old (named_by_place around.place)
-        × (shared.now.is_generic ≡ false)
-    }
-    ensures value {
-        (rest later : Mir.Body)
-        → IsWrapped pass.old local rest later (Some around)
-        → WalksLeaves pass.old pass.new shared.now shared.now
-            (Mir.assign local (rvalue_of rvalue))
-            rest later
-    }
-    ensures exists { Stays pass.old pass.new }
-{
-    loans::release(&mut pass.loans, local);
-    loans::release(&mut pass.loans, around.local);
-    let mut lent = lent::take_loans(pass);
-    let is_closed = closed::rvalue(pass, shared, &rvalue)
-        & closed::place(pass, shared, &around.place);
-    match rvalue {
-        Rvalue::Construct(_, inner_variant, fields) if is_closed => {
-            let wrapped = Wrapped {
-                inner: local,
-                inner_variant,
-                fields,
-                outer: around.local,
-                variant: around.variant,
-            };
-            loans::forget(&mut lent, Source::Memory);
-            let kept = std::mem::replace(&mut pass.loans, loans::copy(&lent));
-            fuse::wrap_at(pass, wrapped, around.place);
-            super::rejoin(pass, kept, &lent, None);
-        }
-        _ => pass.out.declined = Some(Declined::Borrow),
-    }
+    let other = out.skip_unless(equals(size, bytes_in(width) as u64));
+    out.store(width, address, tag);
+    out.jump(done);
+    out.bind(other);
 }

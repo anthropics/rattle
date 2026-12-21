@@ -1,179 +1,85 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::{Expression, Line, Operator};
-use collections::{List, Map};
+use crate::{Expression, Operator, apply};
 
-#[derive(Drop)]
-pub struct Names {
-    numbers: Map<List<u8>, u32>,
-}
-
-impl Names {
-    pub fn new() -> Names {
-        Names { numbers: Map::new() }
-    }
-
-    pub fn len(&self) -> usize {
-        self.numbers.len()
-    }
-
-    fn number(&mut self, name: List<u8>) -> u32 {
-        if let Some(number) = self.numbers.get(&name) {
-            return *number;
+fn binary(operator: Operator, left: Expression, right: Expression) -> Expression {
+    if let (Expression::Number(a), Expression::Number(b)) = (&left, &right) {
+        if let Some(value) = apply(operator, *a, *b) {
+            return Expression::Number(value);
         }
-        let number = self.numbers.len() as u32;
-        self.numbers.insert(name, number);
-        number
+    }
+    match (operator, &right) {
+        (Operator::Add, Expression::Number(0)) => left,
+        (Operator::Multiply, Expression::Number(1)) => left,
+        _ => Expression::Binary(operator, Box::new(left), Box::new(right)),
     }
 }
 
-#[derive(Drop)]
-pub struct Parser<'a> {
-    text: &'a [u8],
-    at: usize,
-    names: &'a mut Names,
+pub fn simplify(expression: Expression) -> Expression {
+    match expression {
+        Expression::Negate(inner) => match simplify(Box::into_inner(inner)) {
+            Expression::Number(value) => Expression::Number((0 as u64).wrapping_sub(value as u64) as i64),
+            Expression::Negate(twice) => Box::into_inner(twice),
+            other => Expression::Negate(Box::new(other)),
+        },
+        Expression::Binary(operator, left, right) => {
+            binary(operator, simplify(Box::into_inner(left)), simplify(Box::into_inner(right)))
+        }
+        Expression::Choose(test, first, second) => match simplify(Box::into_inner(test)) {
+            Expression::Number(0) => simplify(Box::into_inner(second)),
+            Expression::Number(_) => simplify(Box::into_inner(first)),
+            other => Expression::Choose(
+                Box::new(other),
+                Box::new(simplify(Box::into_inner(first))),
+                Box::new(simplify(Box::into_inner(second))),
+            ),
+        },
+        other => other,
+    }
 }
 
-fn is_letter(byte: u8) -> bool {
-    byte >= b'a' && byte <= b'z'
+pub trait Visitor {
+    fn leaf(&mut self, depth: u32);
+    fn branch(&mut self, depth: u32, children: u32);
 }
 
-fn is_digit(byte: u8) -> bool {
-    byte >= b'0' && byte <= b'9'
+pub fn walk(expression: &Expression, depth: u32, visitor: &mut dyn Visitor) {
+    match expression {
+        Expression::Number(_) | Expression::Variable(_) => visitor.leaf(depth),
+        Expression::Negate(inner) => {
+            visitor.branch(depth, 1);
+            walk(inner, depth + 1, visitor);
+        }
+        Expression::Binary(_, left, right) => {
+            visitor.branch(depth, 2);
+            walk(left, depth + 1, visitor);
+            walk(right, depth + 1, visitor);
+        }
+        Expression::Choose(test, first, second) => {
+            visitor.branch(depth, 3);
+            walk(test, depth + 1, visitor);
+            walk(first, depth + 1, visitor);
+            walk(second, depth + 1, visitor);
+        }
+    }
 }
 
-impl<'a> Parser<'a> {
-    pub fn new(text: &'a [u8], names: &'a mut Names) -> Parser<'a> {
-        Parser { text, at: 0, names }
-    }
+#[derive(Clone, Copy)]
+pub struct Counter {
+    pub nodes: u64,
+    pub deepest: u32,
+}
 
-    pub fn is_done(&self) -> bool {
-        self.at >= self.text.len()
-    }
-
-    /// The end of the text reads as the end of a line.
-    fn here(&self) -> u8 {
-        if self.is_done() { b'\n' } else { self.text[self.at] }
-    }
-
-    fn peek(&mut self) -> u8 {
-        while self.here() == b' ' {
-            self.at += 1;
-        }
-        self.here()
-    }
-
-    fn take(&mut self, byte: u8) -> bool {
-        let found = self.peek() == byte;
-        if found {
-            self.at += 1;
-        }
-        found
-    }
-
-    fn expect(&mut self, byte: u8) -> Option<()> {
-        if self.take(byte) { Some(()) } else { None }
-    }
-
-    fn name(&mut self) -> u32 {
-        let mut name = List::new();
-        while is_letter(self.here()) {
-            name.push(self.here());
-            self.at += 1;
-        }
-        self.names.number(name)
-    }
-
-    fn atom(&mut self) -> Option<Expression> {
-        let first = self.peek();
-        if is_digit(first) {
-            let mut value = 0;
-            while is_digit(self.here()) {
-                value = 10 * value + (self.here() - b'0') as i64;
-                self.at += 1;
-            }
-            return Some(Expression::Number(value));
-        }
-        if is_letter(first) {
-            return Some(Expression::Variable(self.name()));
-        }
-        if self.take(b'-') {
-            return Some(Expression::Negate(Box::new(self.atom()?)));
-        }
-        self.expect(b'(')?;
-        let inner = self.choice()?;
-        self.expect(b')')?;
-        Some(inner)
-    }
-
-    fn product(&mut self) -> Option<Expression> {
-        let mut left = self.atom()?;
-        loop {
-            let operator = match self.peek() {
-                b'*' => Operator::Multiply,
-                b'/' => Operator::Divide,
-                b'%' => Operator::Remainder,
-                _ => return Some(left),
-            };
-            self.at += 1;
-            let right = self.atom()?;
-            left = Expression::Binary(operator, Box::new(left), Box::new(right));
+impl Visitor for Counter {
+    fn leaf(&mut self, depth: u32) {
+        self.nodes += 1;
+        if depth > self.deepest {
+            self.deepest = depth;
         }
     }
 
-    fn sum(&mut self) -> Option<Expression> {
-        let mut left = self.product()?;
-        loop {
-            let operator = match self.peek() {
-                b'+' => Operator::Add,
-                b'-' => Operator::Subtract,
-                _ => return Some(left),
-            };
-            self.at += 1;
-            let right = self.product()?;
-            left = Expression::Binary(operator, Box::new(left), Box::new(right));
-        }
-    }
-
-    fn comparison(&mut self) -> Option<Expression> {
-        let left = self.sum()?;
-        if !self.take(b'<') {
-            return Some(left);
-        }
-        let right = self.sum()?;
-        Some(Expression::Binary(Operator::Less, Box::new(left), Box::new(right)))
-    }
-
-    fn choice(&mut self) -> Option<Expression> {
-        let test = self.comparison()?;
-        if !self.take(b'?') {
-            return Some(test);
-        }
-        let first = self.choice()?;
-        self.expect(b':')?;
-        let second = self.choice()?;
-        Some(Expression::Choose(Box::new(test), Box::new(first), Box::new(second)))
-    }
-
-    fn statement(&mut self) -> Option<Line> {
-        let line = if self.take(b'@') {
-            let target = self.name();
-            self.expect(b'=')?;
-            Line::Assign(target, self.choice()?)
-        } else {
-            Line::Print(self.choice()?)
-        };
-        if self.peek() == b'\n' { Some(line) } else { None }
-    }
-
-    /// Goes on to the next line, whether or not this one is right.
-    pub fn line(&mut self) -> Option<Line> {
-        let line = self.statement();
-        while self.here() != b'\n' {
-            self.at += 1;
-        }
-        self.at += 1;
-        line
+    fn branch(&mut self, _depth: u32, _children: u32) {
+        self.nodes += 1;
     }
 }

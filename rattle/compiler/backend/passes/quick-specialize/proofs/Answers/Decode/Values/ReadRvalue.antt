@@ -2,477 +2,301 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ReadRvalue {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
-from Rattle.base_slices.specs.Lemmas.Items use found_at
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.mir.specs.Meaning use intrinsic_of, operand_of, place_of, rvalue_of, ty_of, unary_op_of
-from Rattle.mir.specs.Types.OperatorIntrinsic use Intrinsic
-from Rattle.mir.types use operator-Intrinsic as Intrinsic-variants
+mod Finish {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod WritePrepared
+pub mod Write
+pub mod TakeVisit
+pub mod TakeOpen
+pub mod SetPlan
+pub mod RecallValues
+pub mod Prepare
+pub mod Open
+pub mod Guards
+pub mod GoOn
+pub mod FinishVisits
+pub mod Finish
+pub mod DropLatest
+pub mod Cycles
+pub mod Complete
+from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.specializer.crate.needs {𝓁} as goal
-from Rattle.specializer.specs.Internal.Building use IsLastingRow, may_be_brought
-from Rattle.specializer.specs.Internal.Decoding use GivesIfAny, IsVariableType, Step, has_row
-from Rattle.specializer.specs.Internal.Tables use op_of
-from Rattle.specializer.specs.Lemmas.Decoding.Extending use
-    IsPrepared, can_write, gives_unit, giving, no_value, one_value, passed_row, prepared, stays,
-    then_both, two_values
-from Rattle.specializer.specs.Lemmas.Decoding.Giving use can_put_list, listed_exists
-from Rattle.specializer.specs.Lemmas.Decoding.Operands use does_nothing
-from Rattle.specializer.specs.Lemmas.Decoding.Places use then_declined
-from Rattle.specializer.specs.Lemmas.Decoding.Pushing use typed
-from Rattle.specializer.specs.Lemmas.Decoding.Rvalues use
-    Prepared, addr_prepared, binary_prepared, cast_prepared, construct_prepared, extract_prepared,
-    from_address, from_operand, measure_prepared, number_prepared, place_prepared, row_emitted,
-    row_loaded, unary_prepared, variant_prepared, with_addr_prepared
-from Rattle.specializer.specs.Lemmas.Decoding.Steps use step_to
-from Rattle.specializer.specs.Types.Builder use Builder
-from Rattle.specializer.specs.Types.DecodeDecoder use Decoder
-from Rattle.specializer.types use code-Op as Op
-use RattleLanguage.Syntax as Mir
+from Rattle.specializer.crate.proofs.Borrows {𝓁} use ended_at
+from Rattle.specializer.specs.Internal.Core use core
+from Rattle.specializer.specs.Internal.Terms.Table use within
+from Rattle.specializer.specs.Lemmas.Finishing use can_inline, knows_more, knows_next, puts_visit
+from Rattle.specializer.specs.Lemmas.Lists use each_pushed, each_taken
+from Rattle.specializer.specs.Lemmas.Sessions.Holding use adds_then, goes_on
+from Rattle.specializer.specs.Lemmas.Sessions.Lending use lends_then, opens_serves, record_is_there
+from Rattle.specializer.specs.Lemmas.Sessions.Records use follows_twice
+from Rattle.specializer.specs.Lemmas.Terms.Lists use at_within, found, in_at, or_is
+from Rattle.specializer.specs.Valid.Lender use IsValidLender
 from RattleLemmas.Proofs.Rules use bounds
-from std.Bool use false
-from std.List use List, [], map, ◌∷◌
+from RattleTables.Table use IsIn
+from native.List use length, length-append, length-set
+from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Option use none as None
-from std.Path use refl, ◌≡◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
-gives_none : (b : Builder) (d : Decoder) (own : Mir.Rvalue) (ty : ℕ)
-    → Step (IsVariableType b ty) Unit b b d d (GivesIfAny own ty None)
-gives_none b d _ _ =
-    step_to (does_nothing b d) (λ _ _ _ _. tt) (λ _ _ _ _ _. tt)
-      λ _ _ _ _ _ _ _ _ never. absurd (cc only never)
+pub finish-close-loop-visit-preserved : goal.finish-close-loop-visit-preserved-goal
+finish-close-loop-visit-preserved known =
+    (known.set_plan-in-Some.ensures.records ∙ known.take_open.ensures.records
+        ∙ known.loop-visit.invariant.0,
+      λ terms rest. adds_then (known.loop-visit.invariant.1 terms rest) (
+        adds_then (known.take_open.ensures.adjusts terms rest)
+          (known.set_plan-in-Some.ensures.adjusts terms rest)))
 
-has_no_row : (name : Intrinsic) (operands : List Mir.Operand)
-    → ¬ (name ≡ Intrinsic-variants.Addr) × ¬ (name ≡ Intrinsic-variants.WithAddr)
-    → has_row (Mir.intrinsic (intrinsic_of name) operands) ≡ false
-has_no_row Intrinsic-variants.Addr _ (never, _) = absurd (never refl)
-has_no_row Intrinsic-variants.WithAddr _ (_, never) = absurd (never refl)
-has_no_row _ _ _ = refl
+pub finish-close-returns-clause-adjusts : goal.finish-close-returns-clause-adjusts-goal
+finish-close-returns-clause-adjusts known = elim known.not-then-least-position.branch [
+  | inl way ↦ grind_qf
+  | inr way ↦
+      rw (ended_at known.args.g known.end-g, way.g-is)
+        λ terms rest.
+          adds_then (known.loop-visit.invariant.1 terms rest)
+            (way.take_open.ensures.adjusts terms rest)
+]
 
-may_emit : (c : goal.decode-values-read_rvalue-at-emit-requires)
-    → IsPrepared c.args.b.old c.after-match-rvalue.b c.after-match-rvalue.new
-may_emit c =
-    let nothing_read = stays [] c.requires (no_value c.args.b.old) in
-    elim c.after-match-rvalue.branch [
-      | inl w ↦
-          let read = w.read_unary-new.ensures in
-          rw (w.b-is, w.new-is) (rw read.row (prepared read.whole ((inl refl, refl, refl), refl)))
-      | inr (inl w) ↦
-          let read = w.read_unary-new-in-Cast.ensures in
-          rw (w.b-is, w.new-is) (rw read.row (prepared read.whole ((inl refl, refl, refl), refl)))
-      | inr (inr (inl w)) ↦
-          let read = w.read_unary-new-in-TruncatingCast.ensures in
-          rw (w.b-is, w.new-is) (rw read.row (prepared read.whole ((inl refl, refl, refl), refl)))
-      | inr (inr (inr (inl w))) ↦
-          let both =
-            then_both w.read_operand-in-Binary.ensures.whole.0
-              w.read_operand-in-Binary-2.ensures.whole.0 in
-          rw (w.b-is, w.new-is, w.instruction-new.ensures.value)
-            (prepared both ((inl refl, refl, refl), refl))
-      | inr (inr (inr (inr (inl w)))) ↦
-          let read = w.read_list-list.ensures in
-          rw (w.b-is, w.new-is, w.instruction-new-in-Construct.ensures.value)
-            (giving [] read.whole.extended (no_value w.borrow-read_list.new),
-              can_put_list Op.Construct _ _ _ _ (c.requires, read.whole) (inl refl) read.span, refl)
-      | inr (inr (inr (inr (inr (inl w))))) ↦
-          rw (w.b-is, w.new-is, w.instruction-new-in-Extract.ensures.value)
-            (prepared w.read_operand-in-Extract.ensures.whole.0 ((inl refl, refl, refl), refl))
-      | inr (inr (inr (inr (inr (inr (inl w)))))) ↦
-          rw (w.b-is, w.new-is, w.instruction-new-in-VariantOf.ensures.value)
-            (prepared w.read_operand-in-VariantOf.ensures.whole.0 ((inl refl, refl, refl), refl))
-      | inr (inr (inr (inr (inr (inr (inr (inl w))))))) ↦
-          rw (w.b-is, w.new-is, w.instruction-new-in-SizeOf.ensures.value)
-            (prepared nothing_read ((inl refl, refl, refl), refl))
-      | inr (inr (inr (inr (inr (inr (inr (inr (inl w)))))))) ↦
-          rw (w.b-is, w.new-is, w.instruction-new-in-AlignOf.ensures.value)
-            (prepared nothing_read ((inl refl, refl, refl), refl))
-      | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl w))))))))) ↦
-          rw (w.b-is, w.new-is, w.instruction-new-in-ConstValue.ensures.value)
-            (prepared nothing_read ((inl refl, refl, refl), refl))
-      | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl w)))))))))) ↦
-          let read = w.read_list-list-in-Addr in
-          let it = read.ensures.whole in
-          let b = w.borrow-read_list-in-Addr.new in
-          let start = read.result.start in
-          let first : start + 0 ≡ start = omega only in
-          let found = found_at b.store.lists start w.item.ensures.value in
-          rw (w.b-is, w.new-is, w.instruction-new-in-Addr.ensures.value)
-            (prepared
-              (giving _ it.extended
-                (one_value b (listed_exists it start 0 (read.ensures.span.0, rw first found))))
-              ((inl refl, refl, refl), refl))
-      | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr w)))))))))) ↦
-          let read = w.read_list-list-in-WithAddr in
-          let it = read.ensures.whole in
-          let b = w.borrow-read_list-in-WithAddr.new in
-          let start = read.result.start in
-          let first : start + 0 ≡ start = omega only in
-          let left = found_at b.store.lists start w.item-in-WithAddr.ensures.value in
-          let right = found_at b.store.lists (start + 1) w.item-in-WithAddr-2.ensures.value in
-          rw (w.b-is, w.new-is, w.instruction-new-in-WithAddr.ensures.value)
-            (prepared
-              (giving _ it.extended (
-                two_values b (listed_exists it start 0 (read.ensures.span.0, rw first left))
-                  (listed_exists it start 1 (read.ensures.span.0, right))))
-              ((inl refl, refl, refl), refl))
-    ]
+pub finish-enter-returns-then-code-ne4294967295-clause-goes :
+    goal.finish-enter-returns-then-code-ne4294967295-clause-goes-goal
+finish-enter-returns-then-code-ne4294967295-clause-goes known =
+    rw (ended_at known.args.lender known.end-lender, ended_at known.args.s known.end-s)
+      (search bounds)
 
-row_is_ready : (c : goal.decode-values-read_rvalue-at-emit-requires)
-    → Prepared c.args.b.old c.after-match-rvalue.b c.args.d.old c.args.d.new
-        (rvalue_of c.args.rvalue.now)
-        c.args.ty c.after-match-rvalue.new
-      × (may_be_brought (op_of c.after-match-rvalue.new.op) ≡ false)
-      × IsLastingRow c.after-match-rvalue.new
-row_is_ready c =
-    let b = c.args.b.old in
-    let d = c.args.d.old in
-    let ty = c.args.ty in
-    elim c.after-match-rvalue.branch [
-      | inl w ↦
-          let it = w.in-Unary in
-          let read = w.read_unary-new in
-          rw (w.b-is, w.new-is, it.is)
-            (unary_prepared ty (unary_op_of it.field-0) (Op.Unary it.field-0) (ty_of it.field-1)
-                (operand_of it.field-2) read.result (refl, read.ensures.row)
-                (read.ensures.step, read.ensures.is_reachable),
-              rw read.ensures.row refl, rw read.ensures.row refl)
-      | inr (inl w) ↦
-          let it = w.in-Cast in
-          let term = w.type_term-to in
-          let read = w.read_unary-new-in-Cast in
-          rw (w.b-is, w.new-is, it.is)
-            (cast_prepared ty Op.Cast
-                (Mir.cast (ty_of it.field-0) (ty_of it.field-1) (operand_of it.field-2))
-                (ty_of it.field-0) (ty_of it.field-1) (operand_of it.field-2) term.result
-                read.result (((refl, (refl, refl), refl, refl, refl), refl, refl), read.ensures.row)
-                (refl, λ _ _ _ _ p. p)
-                (typed b _ _ it.field-1 _ term.ensures.notes term.ensures.same term.ensures.own)
-                (read.ensures.step, read.ensures.is_reachable),
-              rw read.ensures.row refl, rw read.ensures.row refl)
-      | inr (inr (inl w)) ↦
-          let it = w.in-TruncatingCast in
-          let term = w.type_term-to-in-TruncatingCast in
-          let read = w.read_unary-new-in-TruncatingCast in
-          rw (w.b-is, w.new-is, it.is)
-            (cast_prepared ty Op.TruncatingCast
-                (Mir.truncating_cast (ty_of it.field-0) (ty_of it.field-1) (operand_of it.field-2))
-                (ty_of it.field-0) (ty_of it.field-1) (operand_of it.field-2) term.result
-                read.result (((refl, (refl, refl), refl, refl, refl), refl, refl), read.ensures.row)
-                (refl, λ _ _ _ _ p. p)
-                (typed b _ _ it.field-1 _ term.ensures.notes term.ensures.same term.ensures.own)
-                (read.ensures.step, read.ensures.is_reachable),
-              rw read.ensures.row refl, rw read.ensures.row refl)
-      | inr (inr (inr (inl w))) ↦
-          let it = w.in-Binary in
-          let left = w.read_operand-in-Binary in
-          let right = w.read_operand-in-Binary-2 in
-          let term = w.type_term in
-          rw (w.b-is, w.new-is, it.is, w.instruction-new.ensures.value)
-            (binary_prepared ty it.field-0 (ty_of it.field-1) (operand_of it.field-2)
-                (operand_of it.field-3) left.result right.result term.result
-                (left.ensures.step, left.ensures.is_reachable)
-                (right.ensures.step, right.ensures.is_reachable)
-                (typed w.borrow-read_operand-in-Binary-3.new _ _ it.field-1 _ term.ensures.notes
-                  term.ensures.same term.ensures.own),
-              refl, refl)
-      | inr (inr (inr (inr (inl w)))) ↦
-          let it = w.in-Construct in
-          let read = w.read_list-list in
-          rw (w.b-is, w.new-is, it.is, w.instruction-new-in-Construct.ensures.value)
-            (construct_prepared b w.borrow-read_list.new d c.args.d.new ty read.result.start
-                read.result.len (ty_of it.field-0) it.field-1 (map operand_of it.field-2)
-                (rw w.clone.ensures.value at read.ensures.step, read.ensures.is_reachable)
-                read.ensures.span,
-              refl, refl)
-      | inr (inr (inr (inr (inr (inl w))))) ↦
-          let it = w.in-Extract in
-          let read = w.read_operand-in-Extract in
-          let key = w.field_key in
-          rw (w.b-is, w.new-is, it.is, w.instruction-new-in-Extract.ensures.value, key.ensures.same)
-            (extract_prepared ty (operand_of it.field-0) c.args.d.new.is_supported read.result
-                it.field-1 it.field-2 key.result (read.ensures.step, read.ensures.is_reachable)
-                key.ensures.key,
-              refl, refl)
-      | inr (inr (inr (inr (inr (inr (inl w)))))) ↦
-          let read = w.read_operand-in-VariantOf in
-          rw (w.b-is, w.new-is, w.in-VariantOf.is, w.instruction-new-in-VariantOf.ensures.value)
-            (variant_prepared ty (operand_of w.in-VariantOf.field-0) read.result
-                (read.ensures.step, read.ensures.is_reachable),
-              refl, refl)
-      | inr (inr (inr (inr (inr (inr (inr (inl w))))))) ↦
-          let own = w.in-SizeOf.field-0 in
-          let term = w.type_term-in-SizeOf in
-          rw (w.b-is, w.new-is, w.in-SizeOf.is, w.instruction-new-in-SizeOf.ensures.value)
-            (measure_prepared b ty Op.SizeOf (Mir.size_of (ty_of own)) (ty_of own) term.result
-                ((refl, (refl, refl), refl, refl, refl), refl, refl) (λ _ _ _ _ p. (refl, refl, p))
-                (typed b _ _ own _ term.ensures.notes term.ensures.same term.ensures.own),
-              refl, refl)
-      | inr (inr (inr (inr (inr (inr (inr (inr (inl w)))))))) ↦
-          let own = w.in-AlignOf.field-0 in
-          let term = w.type_term-in-AlignOf in
-          rw (w.b-is, w.new-is, w.in-AlignOf.is, w.instruction-new-in-AlignOf.ensures.value)
-            (measure_prepared b ty Op.AlignOf (Mir.align_of (ty_of own)) (ty_of own) term.result
-                ((refl, (refl, refl), refl, refl, refl), refl, refl) (λ _ _ _ _ p. (refl, refl, p))
-                (typed b _ _ own _ term.ensures.notes term.ensures.same term.ensures.own),
-              refl, refl)
-      | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl w))))))))) ↦
-          let named = w.named_term in
-          rw (w.b-is, w.new-is, w.in-ConstValue.is, w.instruction-new-in-ConstValue.ensures.value,
-              named.ensures.same)
-            (number_prepared b ty d c.args.d.new.is_supported w.in-ConstValue.field-0 named.result
-                named.ensures.own,
-              refl, refl)
-      | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl w)))))))))) ↦
-          let read = w.read_list-list-in-Addr in
-          let later = w.borrow-read_list-in-Addr.new in
-          let first : read.result.start + 0 ≡ read.result.start = omega only in
-          rw (w.b-is, w.end-d, w.new-is, w.in-Intrinsic.is, w.in-Addr.is,
-              w.instruction-new-in-Addr.ensures.value)
-            (addr_prepared b later d w.borrow-read_list-in-Addr-2.new ty read.result.start
-                read.result.len read.ensures.span.1 (map operand_of w.in-Intrinsic.field-1)
-                w.item.result
-                (rw w.clone-in-Addr.ensures.value at read.ensures.step, read.ensures.is_reachable)
-                (rw first (found_at later.store.lists read.result.start w.item.ensures.value)),
-              refl, refl)
-      | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr w)))))))))) ↦
-          let read = w.read_list-list-in-WithAddr in
-          let later = w.borrow-read_list-in-WithAddr.new in
-          let left = w.item-in-WithAddr in
-          let right = w.item-in-WithAddr-2 in
-          let first : read.result.start + 0 ≡ read.result.start = omega only in
-          rw (w.b-is, w.end-d, w.new-is, w.in-Intrinsic.is, w.in-WithAddr.is,
-              w.instruction-new-in-WithAddr.ensures.value)
-            (with_addr_prepared b later d w.borrow-read_list-in-WithAddr-2.new ty read.result.start
-                read.result.len read.ensures.span.1 (map operand_of w.in-Intrinsic.field-1)
-                left.result right.result (rw w.clone-in-WithAddr.ensures.value at read.ensures.step,
-                  read.ensures.is_reachable)
-                (rw first (found_at later.store.lists read.result.start left.ensures.value),
-                  found_at later.store.lists (read.result.start + 1) right.ensures.value),
-              refl, refl)
-    ]
+pub finish-enter-returns-then-code-ne4294967295-clause-lends :
+    goal.finish-enter-returns-then-code-ne4294967295-clause-lends-goal
+finish-enter-returns-then-code-ne4294967295-clause-lends known =
+    rw (ended_at known.args.lender known.end-lender) assumption
 
-pub decode-values-read_rvalue-read_operand-requires :
-    goal.decode-values-read_rvalue-read_operand-requires-goal
-decode-values-read_rvalue-read_operand-requires known = search bounds
+pub finish-enter-returns-then-not-is_usable-clause-lends :
+    goal.finish-enter-returns-then-not-is_usable-clause-lends-goal
+finish-enter-returns-then-not-is_usable-clause-lends known = search bounds
 
-pub decode-values-read_rvalue-returns-in-Operand-clause-whole :
-    goal.decode-values-read_rvalue-returns-in-Operand-clause-whole-goal
-decode-values-read_rvalue-returns-in-Operand-clause-whole known = search bounds
+pub finish-enter-returns-then-not-is_usable-clause-valid :
+    goal.finish-enter-returns-then-not-is_usable-clause-valid-goal
+finish-enter-returns-then-not-is_usable-clause-valid known = known.choose_targets.ensures.valid
 
-pub decode-values-read_rvalue-returns-in-Operand-clause-step :
-    goal.decode-values-read_rvalue-returns-in-Operand-clause-step-goal
-decode-values-read_rvalue-returns-in-Operand-clause-step known = rw known.in-Operand.is (
-    from_operand known.args.ty (operand_of known.in-Operand.field-0) known.read_operand.result
-      (known.read_operand.ensures.step, known.read_operand.ensures.is_reachable))
+pub finish-enter-returns-clause-goes : goal.finish-enter-returns-clause-goes-goal
+finish-enter-returns-clause-goes known = rw (ended_at known.args.s known.end-s) (record {
+  at = λ program held is_open.
+      let (middle, follows, still) = known.choose_targets.ensures.goes.at program held is_open in
+      let listed =
+        found known.borrow-choose_targets-2.new.graph.records known.args.id
+          known.item-2.ensures.value in
+      let (opened, follows_open, _) = (known.open.ensures.adjusts _ _).at program middle tt in
+      let (planned, follows_too, _) = (known.set_plan.ensures.adjusts _ _).at program opened tt in
+      let (last, follows_last, _) =
+        (known.put_visit.ensures.visits _ _).at program planned (known.item-2.result,
+          rw (known.set_plan.ensures.records, known.open.ensures.same.0) listed,
+          known.if-not-is_usable.is) in
+      (last,
+        follows_twice follows (follows_twice follows_open (follows_twice follows_too follows_last)),
+        still);
+})
 
-pub decode-values-read_rvalue-read_unary-new-requires :
-    goal.decode-values-read_rvalue-read_unary-new-requires-goal
-decode-values-read_rvalue-read_unary-new-requires known = search bounds
+pub finish-enter-returns-clause-lends : goal.finish-enter-returns-clause-lends-goal
+finish-enter-returns-clause-lends known = search bounds
 
-pub decode-values-read_rvalue-read_unary-new-in-Cast-requires :
-    goal.decode-values-read_rvalue-read_unary-new-in-Cast-requires-goal
-decode-values-read_rvalue-read_unary-new-in-Cast-requires known = search bounds
+pub finish-enter-returns-clause-valid : goal.finish-enter-returns-clause-valid-goal
+finish-enter-returns-clause-valid known = known.choose_targets.ensures.valid
 
-pub decode-values-read_rvalue-read_unary-new-in-TruncatingCast-requires :
-    goal.decode-values-read_rvalue-read_unary-new-in-TruncatingCast-requires-goal
-decode-values-read_rvalue-read_unary-new-in-TruncatingCast-requires known = search bounds
+pub finish-finish_callees-finish_targets-requires :
+    goal.finish-finish_callees-finish_targets-requires-goal
+finish-finish_callees-finish_targets-requires known =
+    let instance valid-0 : IsValidLender known.args.lender.old = record {
+      are_plain = known.ranges.lender-invariant.are_plain;
+      are_first = known.ranges.lender-invariant.are_first;
+    } in
+    let instance valid-1 : IsValidLender known.borrow-try_alone.new = record {
+      are_plain = known.ranges-returned-lender.lender-invariant.are_plain;
+      are_first = known.ranges-returned-lender.lender-invariant.are_first;
+    } in
+    let step = known.try_alone.ensures in
+    (omega only (known.requires.0, step.more),
+      (opens_serves step.lends step.goes known.requires.1).0)
 
-pub decode-values-read_rvalue-read_operand-in-Binary-requires :
-    goal.decode-values-read_rvalue-read_operand-in-Binary-requires-goal
-decode-values-read_rvalue-read_operand-in-Binary-requires known = search bounds
+pub finish-finish_callees-returns-clause-goes : goal.finish-finish_callees-returns-clause-goes-goal
+finish-finish_callees-returns-clause-goes known =
+    goes_on known.finish_targets.ensures.lends known.try_alone.ensures.goes
+      known.finish_targets.ensures.goes
 
-pub decode-values-read_rvalue-read_operand-in-Binary-2-requires :
-    goal.decode-values-read_rvalue-read_operand-in-Binary-2-requires-goal
-decode-values-read_rvalue-read_operand-in-Binary-2-requires known = search bounds
+pub finish-finish_callees-returns-clause-lends :
+    goal.finish-finish_callees-returns-clause-lends-goal
+finish-finish_callees-returns-clause-lends known =
+    lends_then known.try_alone.ensures.lends known.finish_targets.ensures.lends
 
-pub decode-values-read_rvalue-read_list-list-requires :
-    goal.decode-values-read_rvalue-read_list-list-requires-goal
-decode-values-read_rvalue-read_list-list-requires known = search bounds
+pub finish-finish_callees-returns-clause-valid :
+    goal.finish-finish_callees-returns-clause-valid-goal
+finish-finish_callees-returns-clause-valid known = known.finish_targets.ensures.valid
 
-pub decode-values-read_rvalue-read_operand-in-Extract-requires :
-    goal.decode-values-read_rvalue-read_operand-in-Extract-requires-goal
-decode-values-read_rvalue-read_operand-in-Extract-requires known = search bounds
+pub finish-finish_small-loop-s-init : goal.finish-finish_small-loop-s-init-goal
+finish-finish_small-loop-s-init known = search bounds
 
-pub decode-values-read_rvalue-read_operand-in-VariantOf-requires :
-    goal.decode-values-read_rvalue-read_operand-in-VariantOf-requires-goal
-decode-values-read_rvalue-read_operand-in-VariantOf-requires known = search bounds
+pub finish-finish_small-enter-requires : goal.finish-finish_small-enter-requires-goal
+finish-finish_small-enter-requires known =
+    let instance valid-0 : IsValidLender known.args.lender.old = record {
+      are_plain = known.ranges.lender-invariant.are_plain;
+      are_first = known.ranges.lender-invariant.are_first;
+    } in
+    let instance valid-1 : IsValidLender known.loop-s.lender = record {
+      are_plain = known.ranges-loop-s.lender-invariant.are_plain;
+      are_first = known.ranges-loop-s.lender-invariant.are_first;
+    } in
+    let (more, lends, goes) = known.loop-s.invariant in
+    (omega only (known.requires.0, more), (opens_serves lends goes known.requires.1).0)
 
-pub decode-values-read_rvalue-read_place-requires :
-    goal.decode-values-read_rvalue-read_place-requires-goal
-decode-values-read_rvalue-read_place-requires known = search bounds
+pub finish-finish_small-finish_visits-requires :
+    goal.finish-finish_small-finish_visits-requires-goal
+finish-finish_small-finish_visits-requires known =
+    let instance valid-0 : IsValidLender known.args.lender.old = record {
+      are_plain = known.ranges.lender-invariant.are_plain;
+      are_first = known.ranges.lender-invariant.are_first;
+    } in
+    let instance valid-1 : IsValidLender known.loop-s.lender = record {
+      are_plain = known.ranges-loop-s.lender-invariant.are_plain;
+      are_first = known.ranges-loop-s.lender-invariant.are_first;
+    } in
+    let instance valid-2 : IsValidLender known.borrow-enter.new = record {
+      are_plain = known.ranges-returned-lender.lender-invariant.are_plain;
+      are_first = known.ranges-returned-lender.lender-invariant.are_first;
+    } in
+    let (_, lends, goes) = known.loop-s.invariant in
+    (opens_serves known.enter.ensures.lends known.enter.ensures.goes
+      (opens_serves lends goes known.requires.1).0).0
 
-pub decode-values-read_rvalue-returns-in-AddressOf-clause-whole :
-    goal.decode-values-read_rvalue-returns-in-AddressOf-clause-whole-goal
-decode-values-read_rvalue-returns-in-AddressOf-clause-whole known = search bounds
+pub finish-finish_small-loop-s-preserved : goal.finish-finish_small-loop-s-preserved-goal
+finish-finish_small-loop-s-preserved known =
+    let (more, lends, goes) = known.loop-s.invariant in
+    (omega only (more, known.enter.ensures.more, known.finish_visits.ensures.more),
+      lends_then lends (lends_then known.enter.ensures.lends known.finish_visits.ensures.lends),
+      goes_on known.finish_visits.ensures.lends
+        (goes_on known.enter.ensures.lends goes known.enter.ensures.goes)
+        known.finish_visits.ensures.goes)
 
-pub decode-values-read_rvalue-returns-in-AddressOf-clause-step :
-    goal.decode-values-read_rvalue-returns-in-AddressOf-clause-step-goal
-decode-values-read_rvalue-returns-in-AddressOf-clause-step known = rw known.in-AddressOf.is (
-    from_address known.args.ty (place_of known.in-AddressOf.field-0) known.read_place.result
-      known.read_place.ensures.step)
+pub finish-finish_small-returns-clause-goes : goal.finish-finish_small-returns-clause-goes-goal
+finish-finish_small-returns-clause-goes known =
+    rw (ended_at known.args.lender known.end-lender, ended_at known.args.s known.end-s)
+      (goes_on known.enter.ensures.lends known.loop-s.invariant.2 known.enter.ensures.goes)
 
-pub decode-values-read_rvalue-returns-then-is_unaligned-clause-whole :
-    goal.decode-values-read_rvalue-returns-then-is_unaligned-clause-whole-goal
-decode-values-read_rvalue-returns-then-is_unaligned-clause-whole known =
-    bridge.but known.args.d.new
-      (simp (known.end-d, known.end-b) (stays [] known.requires (no_value known.args.b.old), refl))
+pub finish-finish_small-returns-clause-lends : goal.finish-finish_small-returns-clause-lends-goal
+finish-finish_small-returns-clause-lends known =
+    rw (ended_at known.args.lender known.end-lender)
+      (lends_then known.loop-s.invariant.1 known.enter.ensures.lends)
 
-pub decode-values-read_rvalue-returns-then-is_unaligned-clause-step :
-    goal.decode-values-read_rvalue-returns-then-is_unaligned-clause-step-goal
-decode-values-read_rvalue-returns-then-is_unaligned-clause-step known =
-    bridge.but known.args.d.new (simp (known.end-d, known.end-b) (gives_none _ _ _ _, refl))
+pub finish-finish_small-returns-clause-valid : goal.finish-finish_small-returns-clause-valid-goal
+finish-finish_small-returns-clause-valid known = rw known.end-lender (record {
+  are_first = known.ranges-returned-lender.lender-invariant.are_first;
+  are_plain = known.ranges-returned-lender.lender-invariant.are_plain;
+})
 
-pub decode-values-read_rvalue-read_place-address-requires :
-    goal.decode-values-read_rvalue-read_place-address-requires-goal
-decode-values-read_rvalue-read_place-address-requires known = search bounds
+pub finish-keep_finished-invariant_of-g : goal.finish-keep_finished-invariant_of-g-goal
+finish-keep_finished-invariant_of-g known =
+    let g = known.args.g.old in
+    let same = ap length known.put.ensures.items ∙ length-set g.records known.args.id _ in
+    record {
+      planned = known.ranges.g-invariant.planned ∙ sym same;
+      has_targets = known.ranges.g-invariant.has_targets ∙ sym same;
+      targeted = rw same known.ranges.g-invariant.targeted;
+      joined = rw same known.ranges.g-invariant.joined;
+      visited = rw same known.ranges.g-invariant.visited;
+      queued = rw same known.ranges.g-invariant.queued;
+      opened = rw same known.ranges.g-invariant.opened;
+      buying = rw same known.ranges.g-invariant.buying;
+      has_bought = known.ranges.g-invariant.has_bought ∙ sym same;
+      spanned = known.ranges.g-invariant.spanned;
+      has_names = omega only (known.ranges.g-invariant.has_names,
+          ap length known.push.ensures.items, ap length known.push-code.ensures.items,
+          length-append g.names [ known.args.name ], length-append g.codes [ known.args.code ]);
+      has_owners = known.ranges.g-invariant.has_owners ∙ sym same;
+      has_links = known.ranges.g-invariant.has_links ∙ sym same;
+      linked = known.ranges.g-invariant.linked;
+      surveyed = rw same known.ranges.g-invariant.surveyed;
+    }
 
-pub decode-values-read_rvalue-access-requires : goal.decode-values-read_rvalue-access-requires-goal
-decode-values-read_rvalue-access-requires known =
-    let read = known.read_place-address.ensures.whole in
-    (read.continues.can.whole,
-      rw known.instruction.ensures.value
-        (can_write (prepared read ((inl refl, refl, refl), refl)).1),
-      rw known.instruction.ensures.value (inl refl))
+pub finish-put_visit-invariant_of-g : goal.finish-put_visit-invariant_of-g-goal
+finish-put_visit-invariant_of-g known = record {
+  planned = grind_qf;
+  has_targets = grind_qf;
+  targeted = grind_qf;
+  joined = grind_qf;
+  visited =
+      rw (known.push.ensures.items, known.truncate.ensures.value)
+        (each_pushed _ _ (each_taken _ _ known.ranges.g-invariant.visited known.args.position) _
+          known.requires);
+  queued = grind_qf;
+  opened = grind_qf;
+  buying = grind_qf;
+  has_bought = grind_qf;
+  spanned = grind_qf;
+  has_names = grind_qf;
+  has_owners = grind_qf;
+  has_links = grind_qf;
+  linked = grind_qf;
+  surveyed = grind_qf;
+}
 
-pub decode-values-read_rvalue-returns-in-Load-clause-whole :
-    goal.decode-values-read_rvalue-returns-in-Load-clause-whole-goal
-decode-values-read_rvalue-returns-in-Load-clause-whole known =
-    let (read, can, _) =
-      prepared known.read_place-address.ensures.whole ((inl refl, refl, refl), refl) in
-    let done = rw known.instruction.ensures.value at known.access.ensures in
-    giving _ (passed_row (read, can, (can.has_flags, inl refl)) done.does done.whole.0 done.appends)
-      (one_value known.args.b.new (done.whole.1 λ never. cc only never))
+pub finish-put_visit-returns-clause-visits : goal.finish-put_visit-returns-clause-visits-goal
+finish-put_visit-returns-clause-visits known = rw (ended_at known.args.g known.end-g) λ rest terms.
+    rw (known.push.ensures.items, known.truncate.ensures.value)
+      (puts_visit (core rest terms known.args.g.old) known.args.position known.args.visit)
 
-pub decode-values-read_rvalue-returns-in-Load-clause-step :
-    goal.decode-values-read_rvalue-returns-in-Load-clause-step-goal
-decode-values-read_rvalue-returns-in-Load-clause-step known =
-    let place = place_of known.in-Load.field-0 in
-    let done = rw known.instruction.ensures.value at known.access.ensures in
-    rw known.in-Load.is (
-      row_loaded (Mir.load place) known.args.ty _ known.access.result
-        (place_prepared known.args.ty Op.Load (Mir.load place) place known.read_place-address.result
-          ((refl, (refl, refl), refl, refl, refl), refl, refl)
-          (refl, λ _ _ _ _ found. (refl, refl, found))
-          (known.read_place-address.ensures.step, known.read_place-address.ensures.is_reachable))
-        done.does (done.adds (inl refl), done.no_leaf (inl refl), done.appends) done.keeps
-        (inl refl, λ never. cc only never, λ never. cc only never, refl, λ _. refl))
+pub finish-recall_all-overflow_add-open : goal.finish-recall_all-overflow_add-open-goal
+finish-recall_all-overflow_add-open known =
+    let lists = known.args.lists.now in
+    let span = known.args.listed in
+    let index = known.loop-index.index in
+    let place : known.at.result ≡ span.start + index =
+      grind_qf only
+        (known.at.ensures.value, known.loop-index-test.is, known.requires.list_fits.1) in
+    let listed : IsIn known.item.result (within lists span) = in_at (within lists span) index (
+      at_within lists span index known.loop-index-test.is
+      ∙ rw (← place) (found lists known.at.result known.item.ensures.value)) in
+    omega only (known.requires.are_terms known.item.result listed)
 
-pub decode-values-read_rvalue-read_place-address-in-VariantAt-requires :
-    goal.decode-values-read_rvalue-read_place-address-in-VariantAt-requires-goal
-decode-values-read_rvalue-read_place-address-in-VariantAt-requires known = search bounds
+pub finish-recall_all-loop-index-preserved : goal.finish-recall_all-loop-index-preserved-goal
+finish-recall_all-loop-index-preserved known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let (lists, evaluated) : _ × _ = (known.args.lists.now, known.args.evaluated.now) in
+          let index = known.loop-index.index in
+          let inside = known.loop-index-test.is in
+          let first : known.at.result ≡ known.args.listed.start + index =
+            omega only (known.at.ensures.value, inside, known.requires.list_fits) in
+          let second : known.at-2.result ≡ known.args.values.start + index =
+            omega only (known.at-2.ensures.value, inside, known.requires.values_fit,
+              known.requires.as_many) in
+          rw known.put.ensures.items (
+            knows_next lists known.args.listed evaluated known.args.values known.borrow-grow.new
+              index known.item.result known.item-2.result (inside, known.put.ensures.in_range)
+              (rw (← first)
+                  (or_is lists _ 0 (found lists known.at.result known.item.ensures.value)),
+                at_within evaluated known.args.values index
+                    (omega only (inside, known.requires.as_many))
+                  ∙ rw (← second) (found evaluated known.at-2.result known.item-2.ensures.value))
+              (rw known.grow.ensures.value (
+                knows_more lists known.args.listed evaluated known.args.values _ _ index
+                  index-holds)));
+    })
 
-pub decode-values-read_rvalue-access-in-VariantAt-requires :
-    goal.decode-values-read_rvalue-access-in-VariantAt-requires-goal
-decode-values-read_rvalue-access-in-VariantAt-requires known =
-    let read = known.read_place-address-in-VariantAt.ensures.whole in
-    (read.continues.can.whole,
-      rw known.instruction-in-VariantAt.ensures.value
-        (can_write (prepared read ((inl refl, refl, refl), refl)).1),
-      rw known.instruction-in-VariantAt.ensures.value (inr (inl refl)))
+pub finish-to_inline-is_sure_guard-requires : goal.finish-to_inline-is_sure_guard-requires-goal
+finish-to_inline-is_sure_guard-requires known =
+    record_is_there known.args.callee known.known-id.result known.requires
+      (found known.args.terms.now.nodes known.args.callee known.known-id.ensures.value)
 
-pub decode-values-read_rvalue-returns-in-VariantAt-clause-whole :
-    goal.decode-values-read_rvalue-returns-in-VariantAt-clause-whole-goal
-decode-values-read_rvalue-returns-in-VariantAt-clause-whole known =
-    let (read, can, _) =
-      prepared known.read_place-address-in-VariantAt.ensures.whole ((inl refl, refl, refl), refl) in
-    let done =
-      rw known.instruction-in-VariantAt.ensures.value at known.access-in-VariantAt.ensures in
-    giving _
-      (passed_row (read, can, (can.has_flags, inr (inl refl))) done.does done.whole.0 done.appends)
-      (one_value known.args.b.new (done.whole.1 λ never. cc only never))
+pub finish-to_inline-inlinable-code-requires : goal.finish-to_inline-inlinable-code-requires-goal
+finish-to_inline-inlinable-code-requires known =
+    (record_is_there known.args.callee known.known-id.result known.requires
+        (found known.args.terms.now.nodes known.args.callee known.known-id.ensures.value),
+      known.requires.0)
 
-pub decode-values-read_rvalue-returns-in-VariantAt-clause-step :
-    goal.decode-values-read_rvalue-returns-in-VariantAt-clause-step-goal
-decode-values-read_rvalue-returns-in-VariantAt-clause-step known =
-    let place = place_of known.in-VariantAt.field-0 in
-    let done =
-      rw known.instruction-in-VariantAt.ensures.value at known.access-in-VariantAt.ensures in
-    rw known.in-VariantAt.is (
-      row_loaded (Mir.variant_at place) known.args.ty _ known.access-in-VariantAt.result
-        (place_prepared known.args.ty Op.VariantAt (Mir.variant_at place) place
-          known.read_place-address-in-VariantAt.result
-          ((refl, (refl, refl), refl, refl, refl), refl, refl)
-          (refl, λ _ _ _ _ found. (refl, refl, found))
-          (known.read_place-address-in-VariantAt.ensures.step,
-            known.read_place-address-in-VariantAt.ensures.is_reachable))
-        done.does (done.adds (inr (inl refl)), done.no_leaf (inr (inl refl)), done.appends)
-        done.keeps
-        (inr (inl refl), λ never. cc only never, λ never. cc only never, refl, λ _. refl))
-
-pub decode-values-read_rvalue-read_list-list-in-Addr-requires :
-    goal.decode-values-read_rvalue-read_list-list-in-Addr-requires-goal
-decode-values-read_rvalue-read_list-list-in-Addr-requires known = search bounds
-
-pub decode-values-read_rvalue-returns-then-len-lt1-clause-whole :
-    goal.decode-values-read_rvalue-returns-then-len-lt1-clause-whole-goal
-decode-values-read_rvalue-returns-then-len-lt1-clause-whole known = bridge.but known.args.d.new (
-    simp (known.end-d, known.end-b)
-      (gives_unit (
-          (simp (known.end-d, known.end-b) at
-            (bridge.beside known.args.d.new
-              known.read_list-list-in-Addr.ensures.whole.extended)).0),
-        refl))
-
-pub decode-values-read_rvalue-returns-then-len-lt1-clause-step :
-    goal.decode-values-read_rvalue-returns-then-len-lt1-clause-step-goal
-decode-values-read_rvalue-returns-then-len-lt1-clause-step known = bridge.but known.args.d.new (
-    simp (known.end-d, known.end-b)
-      (then_declined _ (
-          (simp (known.end-d, known.end-b) at
-            (bridge.beside known.args.d.new known.read_list-list-in-Addr.ensures.step)).0),
-        refl))
-
-pub decode-values-read_rvalue-read_list-list-in-WithAddr-requires :
-    goal.decode-values-read_rvalue-read_list-list-in-WithAddr-requires-goal
-decode-values-read_rvalue-read_list-list-in-WithAddr-requires known = search bounds
-
-pub decode-values-read_rvalue-returns-then-len-lt2-clause-whole :
-    goal.decode-values-read_rvalue-returns-then-len-lt2-clause-whole-goal
-decode-values-read_rvalue-returns-then-len-lt2-clause-whole known = bridge.but known.args.d.new (
-    simp (known.end-d, known.end-b)
-      (gives_unit (
-          (simp (known.end-d, known.end-b) at
-            (bridge.beside known.args.d.new
-              known.read_list-list-in-WithAddr.ensures.whole.extended)).0),
-        refl))
-
-pub decode-values-read_rvalue-returns-then-len-lt2-clause-step :
-    goal.decode-values-read_rvalue-returns-then-len-lt2-clause-step-goal
-decode-values-read_rvalue-returns-then-len-lt2-clause-step known = bridge.but known.args.d.new (
-    simp (known.end-d, known.end-b)
-      (then_declined _ (
-          (simp (known.end-d, known.end-b) at
-            (bridge.beside known.args.d.new known.read_list-list-in-WithAddr.ensures.step)).0),
-        refl))
-
-pub decode-values-read_rvalue-returns-clause-whole :
-    goal.decode-values-read_rvalue-returns-clause-whole-goal
-decode-values-read_rvalue-returns-clause-whole known =
-    bridge.but known.args.d.new
-      (simp (known.end-d, known.end-b) (stays [] known.requires (no_value known.args.b.old), refl))
-
-pub decode-values-read_rvalue-returns-clause-step :
-    goal.decode-values-read_rvalue-returns-clause-step-goal
-decode-values-read_rvalue-returns-clause-step known = bridge.but known.args.d.new (
-    simp (known.end-d, known.end-b)
-      (gives_none known.args.b.old known.args.d.old (rvalue_of known.args.rvalue.now) known.args.ty,
-        refl))
-
-pub decode-values-read_rvalue-emit-requires : goal.decode-values-read_rvalue-emit-requires-goal
-decode-values-read_rvalue-emit-requires known =
-    let (read, can, reads) = may_emit known in (read.continues.can.whole, can_write can, reads)
-
-pub decode-values-read_rvalue-returns-2-clause-whole :
-    goal.decode-values-read_rvalue-returns-2-clause-whole-goal
-decode-values-read_rvalue-returns-2-clause-whole known =
-    let (read, can, _) = may_emit known.at-emit-requires in
-    let done = known.emit.ensures in
-    passed_row (read, can, (can_write can).plain) done.does done.whole done.appends
-
-pub decode-values-read_rvalue-returns-2-clause-step :
-    goal.decode-values-read_rvalue-returns-2-clause-step-goal
-decode-values-read_rvalue-returns-2-clause-step known =
-    let (first, plain, lasts) = row_is_ready known.at-emit-requires in
-    let done = known.emit.ensures in
-    row_emitted _ known.args.ty _ known.emit.result first done.does
-      (done.adds lasts, done.no_leaf plain, done.appends) done.keeps
+pub finish-to_inline-returns-clause-code : goal.finish-to_inline-returns-clause-code-goal
+finish-to_inline-returns-clause-code known = λ _ _ callee.
+    let (own, listed, is_set, has_code, _) =
+      rw known.in_ok-code.is at known.inlinable-code.ensures.value in
+    can_inline known.args.callee _ own known.in_ok-code.field-0 callee
+      (found known.args.terms.now.nodes known.args.callee known.known-id.ensures.value) listed
+      is_set has_code

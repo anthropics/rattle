@@ -1,51 +1,58 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Matches on arguments that a data type's indices determine. With Agda's forcing analysis on
--- (its default) Agda moves such a match onto the index and dots the constructor's argument; the
--- converter runs Agda with --no-forcing, under which the match stays where it was written.
-module Forced where
-
+module HelperNames where
 open import Base
+open import HelperNamesDep
 
-data Fin : ℕ → Set where
-  fzero : {n : ℕ} → Fin (suc n)
-  fsuc  : {n : ℕ} → Fin n → Fin (suc n)
+plus : ℕ → ℕ → ℕ
+plus zero n = n
+plus (suc m) n = suc (plus m n)
 
--- a constructor pattern at a HIDDEN field that the index determines
-isZ : {n : ℕ} → Fin n → ℕ
-isZ (fzero {zero})  = zero
-isZ (fzero {suc m}) = suc zero
-isZ (fsuc i)        = zero
+both : (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ
+both f g n = plus (f n) (g n)
 
--- the right-hand side names what that pattern bound
-pred? : {n : ℕ} → Fin n → ℕ
-pred? (fzero {zero})  = zero
-pred? (fzero {suc m}) = m
-pred? (fsuc i)        = zero
+-- The converter folds h's twice-used λ into a private definition, for which 'h-λ₀' is the
+-- first name it would take; the imported 'h.λ₀' is spelled so.
+h : ℕ → ℕ
+h n = both (λ { zero → suc zero ; (suc m) → m }) (λ { zero → suc zero ; (suc m) → m }) (h.λ₀ n)
 
--- the same inside the cases of a pattern-matching λ
-data SomeFin : Set where
-  some : {n : ℕ} → Fin n → SomeFin
+-- h.λ₀ zero is 3, the λ at 3 is 2, and 2 + 2 is 4.
+h-it : h zero ≡ suc (suc (suc (suc zero)))
+h-it = refl
 
-which : SomeFin → ℕ
-which = λ { (some (fzero {zero})) → zero ; (some (fzero {suc m})) → suc m ; (some (fsuc i)) → zero }
+-- A clause variable spelled like the name of f's folded λ.
+f : (ℕ → ℕ) → ℕ → ℕ
+f f-λ₀ n = both (λ { zero → suc zero ; (suc m) → m }) (λ { zero → suc zero ; (suc m) → m }) (f-λ₀ n)
 
--- the same at a VISIBLE field
-data Tag : ℕ → Set where
-  tag : (a : ℕ) → Bool → Tag a
+-- The variable is the constant 0, the λ at 0 is 1, and 1 + 1 is 2.
+f-it : f (λ _ → zero) zero ≡ suc (suc zero)
+f-it = refl
 
-untag : {a : ℕ} → Tag a → ℕ
-untag (tag a b) = a
+-- A clause variable spelled like the SECOND name for g's λs: the first λ is used once and
+-- stays inline, so the second, used twice, is renumbered to the first name.
+g : (ℕ → ℕ) → ℕ → ℕ
+g g-λ₁ n = plus (both (λ { zero → zero ; (suc m) → suc (suc m) }) g-λ₁ n)
+                (both (λ { zero → suc zero ; (suc m) → m }) (λ { zero → suc zero ; (suc m) → m }) n)
 
-isZ-it : isZ (fzero {suc zero}) ≡ suc zero
-isZ-it = refl
+g-it : g (λ _ → zero) zero ≡ suc (suc zero)
+g-it = refl
 
-pred?-it : pred? (fzero {suc (suc zero)}) ≡ suc zero
-pred?-it = refl
+-- A function that is itself called 'self', defined by copatterns into a record with a field
+-- called 'λ₀'. For a copattern definition the converter writes a where block that names each
+-- field's value by the word 'self' and the field: that would be 'self-λ₀' here, as the first
+-- name of self's folded λ is (the λ stands in self's type too, where it gets its name before
+-- the where block is made), so the block's word is primed: 'self′-λ₀'.
+record Rec (f : ℕ → ℕ) : Set where
+  field
+    λ₀ : ℕ → ℕ
+    other : ℕ
+open Rec
 
-untag-it : untag (tag (suc zero) true) ≡ suc zero
-untag-it = refl
+self : ℕ → Rec (λ { zero → suc zero ; (suc m) → m })
+self n .λ₀ = λ _ → zero
+self n .other = both (λ { zero → suc zero ; (suc m) → m }) (λ { zero → suc zero ; (suc m) → m }) n
 
-which-it : which (some (fzero {suc zero})) ≡ suc zero
-which-it = refl
+-- The λ at 0 is 1, and 1 + 1 is 2.
+self-it : other (self zero) ≡ suc (suc zero)
+self-it = refl

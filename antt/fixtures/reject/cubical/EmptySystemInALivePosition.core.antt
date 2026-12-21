@@ -1,13 +1,14 @@
 -- expect: reject [CofibrationNotEntailed] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The empty system [] is a split with no faces, so it is total only where the empty disjunction ⊥
--- holds (docs/kernel/cubical.md "The judgmental layer": Γ ⊢ ∨φₖ is a premise of the split rule;
--- "Dead positions": [] names the one element under hypotheses that cannot hold). The empty context is consistent, so []
--- covers nothing here. Were it accepted it would inhabit every type, the empty one first.
--- Twin: accept/cubical/EmptySystemInALivePositionTwin.core.antt.
+-- As EmptySystemInALivePosition, one level down: a tube's face i = 0 can hold (i is generic), so
+-- the tube is a live position and is typed under i = 0, where the empty disjunction still does
+-- not hold (docs/kernel/cubical.md "Dead positions": the branch that reaches a live position
+-- refuses [] for not covering).
 
-data Empty : Type 0 where
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-bad : Empty
-bad = []
+bad : (i : 𝕀) → Bool
+bad = λ (i : 𝕀). hcom 0 1 Bool [i = 0 ↦ k. []] true

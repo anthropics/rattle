@@ -1,39 +1,41 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2024 Jack McKoen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta
+-- Authors: Jack McKoen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Split coequalizers
+-- # Split Equalizers
 --
--- We define what it means for a triple of morphisms `f g : X ⟶ Y`, `π : Y ⟶ Z` to be a split
--- coequalizer: there is a section `s` of `π` and a section `t` of `g`, which additionally satisfy
--- `t ≫ f ≡ π ≫ s`.
+-- We define what it means for a triple of morphisms `f g : X ⟶ Y`, `ι : W ⟶ X` to be a split
+-- equalizer: there is a retraction `r` of `ι` and a retraction `t` of `g`, which additionally
+-- satisfy `t ≫ f ≡ r ≫ ι`.
 --
--- In addition, we show that every split coequalizer is a coequalizer
--- (`IsSplitCoequalizer.is_coequalizer`) and absolute
--- (`IsSplitCoequalizer.map`)
+-- In addition, we show that every split equalizer is an equalizer
+-- (`IsSplitEqualizer.is_equalizer`) and absolute
+-- (`IsSplitEqualizer.map`)
 --
--- A pair `f g : X ⟶ Y` has a split coequalizer if there is a `Z` and `π : Y ⟶ Z` making `f, g, π` a
--- split coequalizer.
--- A pair `f g : X ⟶ Y` has a `G`-split coequalizer if `G f, G g` has a split coequalizer.
+-- A pair `f g : X ⟶ Y` has a split equalizer if there is a `W` and `ι : W ⟶ X` making `f, g, ι` a
+-- split equalizer.
+-- A pair `f g : X ⟶ Y` has a `G`-split equalizer if `G f, G g` has a split equalizer.
 --
--- These definitions and constructions are useful in particular for the monadicity theorems.
+-- These definitions and constructions are useful in particular for the comonadicity theorems.
+--
+-- This file was adapted from `mathlib.CategoryTheory.Limits.Shapes.SplitCoequalizer`.
 
+from mathlib.Base.Steps use in_all₂
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
+use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
 from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    Cofork, HasCoequalizer, HasCoequalizer-encodes, WalkingParallelPair-coded,
-    walking_parallel_pair_hom_category
-use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork
+    Fork, HasEqualizer, WalkingParallelPair-coded, walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork
 use mathlib.Core.Classical.Exists
 from mathlib.Core.Prelude use Inhabited
-from mathlib.Instances.Parts.Base use encodings
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, Enc, Mere, Nonempty, Nonemptyᵖ, by_fields, by_prf, dec, enc, in_eq, in_ex,
-    in_refl, law, mere, out_eq, recode, refl, sym, Σ_coded, Ω, ∃₂, ∃₂ᵖ, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
+    Coded, El, El-coded, El-encodes, Enc, Mere, Nonempty, Nonemptyᵖ, by_fields, by_prf, dec, enc,
+    in_and, in_eq, in_ex, in_refl, law, mere, out_eq, refl, sym, Π_encodes, Σ_coded, Ω, →_encodes,
+    ∃_encodes, ∃₂, ∃₂ᵖ, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, HasColimit-encodes, IsColimit, Quiver-Hom-coded, ◌$₁◌,
-    ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, HasLimit-encodes, IsLimit, Quiver-Hom-coded, ◌$₁◌, ◌≫◌,
+    ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 mod Classical where
   pub from mathlib.Base.Primitives.Classical use choice
@@ -42,237 +44,237 @@ mod Nonempty where
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
--- A split coequalizer diagram consists of morphisms
+-- A split equalizer diagram consists of morphisms
 --
---       f   π
---     X ⇉ Y → Z
---       g
+-- ```
+--       ι   f
+--     W → X ⇉ Y
+--           g
+-- ```
 --
--- satisfying `f ≫ π ≡ g ≫ π` together with morphisms
+-- satisfying `ι ≫ f ≡ ι ≫ g` together with morphisms
 --
---       t   s
---     X ← Y ← Z
+-- ```
+--       r   t
+--     W ← X ← Y
+-- ```
 --
--- satisfying `s ≫ π ≡ 𝟙ᶜ Z`, `t ≫ g ≡ 𝟙ᶜ Y` and `t ≫ f ≡ π ≫ s`.
+-- satisfying `ι ≫ r ≡ 𝟙ᶜ W`, `g ≫ t ≡ 𝟙ᶜ X` and `f ≫ t ≡ r ≫ ι`.
 --
--- The name "coequalizer" is appropriate, since any split coequalizer is a coequalizer, see
--- `IsSplitCoequalizer.is_coequalizer`.
--- Split coequalizers are also absolute, since a functor preserves all the structure above.
-pub record IsSplitCoequalizer {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-    (f g : X ⟶⟨ 𝒞 ⟩ Y) {Z : C} (π : Y ⟶⟨ 𝒞 ⟩ Z) : Type κ where
-  -- A map from the coequalizer to `Y`
-  pub right_section : Z ⟶⟨ 𝒞 ⟩ Y
+-- The name "equalizer" is appropriate, since any split equalizer is an equalizer, see
+-- `IsSplitEqualizer.is_equalizer`.
+-- Split equalizers are also absolute, since a functor preserves all the structure above.
+pub record IsSplitEqualizer {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
+    {W : C} (ι : W ⟶⟨ 𝒞 ⟩ X) : Type κ where
+  -- A map from `X` to the equalizer
+  pub left_retraction : X ⟶⟨ 𝒞 ⟩ W
   -- A map in the opposite direction to `f` and `g`
-  pub left_section : Y ⟶⟨ 𝒞 ⟩ X
-  -- Composition of `π` with `f` and with `g` agree
-  pub condition' : f ≫ π ≐ g ≫ π
-  -- `right_section` splits `π`
-  pub right_section_π' : right_section ≫ π ≐ 𝟙⟨ 𝒞 ⟩ Z
-  -- `left_section` splits `g`
-  pub left_section_bottom' : left_section ≫ g ≐ 𝟙⟨ 𝒞 ⟩ Y
-  -- `left_section` composed with `f` is `pi` composed with `right_section`
-  pub left_section_top' : left_section ≫ f ≐ π ≫ right_section
+  pub right_retraction : Y ⟶⟨ 𝒞 ⟩ X
+  -- Composition of `ι` with `f` and with `g` agree
+  pub condition' : ι ≫ f ≐ ι ≫ g
+  -- `left_retraction` splits `ι`
+  pub ι_left_retraction' : ι ≫ left_retraction ≐ 𝟙⟨ 𝒞 ⟩ W
+  -- `right_retraction` splits `g`
+  pub bottom_right_retraction' : g ≫ right_retraction ≐ 𝟙⟨ 𝒞 ⟩ X
+  -- `f` composed with `right_retraction` is `left_retraction` composed with `ι`
+  pub top_right_retraction' : f ≫ right_retraction ≐ left_retraction ≫ ι
 
-pub mod IsSplitCoequalizer where
+pub mod IsSplitEqualizer where
   instance abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {Z : C} {π : Y ⟶⟨ 𝒞 ⟩ Z}
-      → Coded (IsSplitCoequalizer f g π)
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {W : C} {ι : W ⟶⟨ 𝒞 ⟩ X}
+      → Coded (IsSplitEqualizer f g ι)
   coded =
       by_fields (_ × (_ × (_ × (_ × (_ × _)))))
-        (λ s. (s.right_section, (s.left_section, (s.condition', (s.right_section_π',
-          (s.left_section_bottom', s.left_section_top'))))))
+        (λ s. (s.left_retraction, (s.right_retraction, (s.condition', (s.ι_left_retraction',
+          (s.bottom_right_retraction', s.top_right_retraction'))))))
         (λ t. record {
-          right_section = t.0;
-          left_section = t.1.0;
+          left_retraction = t.0;
+          right_retraction = t.1.0;
           condition' = t.1.1.0;
-          right_section_π' = t.1.1.1.0;
-          left_section_bottom' = t.1.1.1.1.0;
-          left_section_top' = t.1.1.1.1.1;
+          ι_left_retraction' = t.1.1.1.0;
+          bottom_right_retraction' = t.1.1.1.1.0;
+          top_right_retraction' = t.1.1.1.1.1;
         })
         λ _. Id.refl
 
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-      {Z : C} {π : Y ⟶⟨ 𝒞 ⟩ Z} (s : IsSplitCoequalizer f g π) where
-    pub right_section-π : s.right_section ≫ π ≡ 𝟙⟨ 𝒞 ⟩ Z
-    right_section-π = out_eq s.right_section_π'
+      {W : C} {ι : W ⟶⟨ 𝒞 ⟩ X} (e : IsSplitEqualizer f g ι) where
+    pub condition : ι ≫ f ≡ ι ≫ g
+    condition = dec e.condition'
 
-    pub left_section_bottom : s.left_section ≫ g ≡ 𝟙⟨ 𝒞 ⟩ Y
-    left_section_bottom = out_eq s.left_section_bottom'
+    pub ι-left_retraction : ι ≫ e.left_retraction ≡ 𝟙⟨ 𝒞 ⟩ W
+    ι-left_retraction = dec e.ι_left_retraction'
 
-    pub left_section-top : s.left_section ≫ f ≡ π ≫ s.right_section
-    left_section-top = out_eq s.left_section_top'
+    pub bottom_right_retraction : g ≫ e.right_retraction ≡ 𝟙⟨ 𝒞 ⟩ X
+    bottom_right_retraction = dec e.bottom_right_retraction'
 
-  pub condition {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {Z : C}
-      {π : Y ⟶⟨ 𝒞 ⟩ Z} (s : IsSplitCoequalizer f g π)
-      → f ≫ π ≡ g ≫ π
-  condition s = dec s.condition'
+    pub top-right_retraction : f ≫ e.right_retraction ≡ e.left_retraction ≫ ι
+    top-right_retraction = dec e.top_right_retraction'
 
   mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} where
-    pub inhabited-left_section_bottom : 𝟙⟨ 𝒞 ⟩ X ≫ 𝟙⟨ 𝒞 ⟩ X ≐ 𝟙⟨ 𝒞 ⟩ X
-    inhabited-left_section_bottom = 𝒞.comp_id' X X _
+    pub inhabited-bottom_right_retraction : 𝟙⟨ 𝒞 ⟩ X ≫ 𝟙⟨ 𝒞 ⟩ X ≐ 𝟙⟨ 𝒞 ⟩ X
+    inhabited-bottom_right_retraction = 𝒞.comp_id' X X _
 
-    instance abbrev pub inhabited : Inhabited (IsSplitCoequalizer (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X))
+    instance abbrev pub inhabited : Inhabited (IsSplitEqualizer (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X) (𝟙⟨ 𝒞 ⟩ X))
     inhabited = record {
       default = record {
-        right_section = 𝟙⟨ 𝒞 ⟩ X;
-        left_section = 𝟙⟨ 𝒞 ⟩ X;
+        left_retraction = 𝟙⟨ 𝒞 ⟩ X;
+        right_retraction = 𝟙⟨ 𝒞 ⟩ X;
         condition' = unfold law in in_refl;
-        right_section_π' = inhabited-left_section_bottom;
-        left_section_bottom' = inhabited-left_section_bottom;
-        left_section_top' = unfold law in in_refl;
+        ι_left_retraction' = inhabited-bottom_right_retraction;
+        bottom_right_retraction' = inhabited-bottom_right_retraction;
+        top_right_retraction' = unfold law in in_refl;
       };
     }
 
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-      {Z₁ : C} {π : Y ⟶⟨ 𝒞 ⟩ Z₁} (s : IsSplitCoequalizer f g π) {Z₂ : C} where
-    pub condition_assoc : (h : Z₁ ⟶⟨ 𝒞 ⟩ Z₂) → f ≫ π ≫ h ≡ g ≫ π ≫ h
+      {W : C} {ι : W ⟶⟨ 𝒞 ⟩ X} (e : IsSplitEqualizer f g ι) {Z : C} where
+    pub condition_assoc : (h : Y ⟶⟨ 𝒞 ⟩ Z) → ι ≫ f ≫ h ≡ ι ≫ g ≫ h
     condition_assoc h =
-        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (dec s.condition') h ∙ Category.assoc _ _ _
+        sym (Category.assoc ι f h) ∙ Reassoc.eq-whisker' (dec e.condition') h ∙ Category.assoc ι g h
 
-    pub right_section-π_assoc : (h : Z₁ ⟶⟨ 𝒞 ⟩ Z₂) → s.right_section ≫ π ≫ h ≡ h
-    right_section-π_assoc h =
-        sym (Category.assoc _ _ _)
-        ∙ Reassoc.eq-whisker' (dec s.right_section_π') h
+    pub top-right_retraction_assoc :
+        (h : X ⟶⟨ 𝒞 ⟩ Z) → f ≫ e.right_retraction ≫ h ≡ e.left_retraction ≫ ι ≫ h
+    top-right_retraction_assoc h =
+        sym (Category.assoc f _ h)
+        ∙ Reassoc.eq-whisker' (dec e.top_right_retraction') h
+        ∙ Category.assoc _ ι h
+
+    pub ι-left_retraction_assoc : (h : W ⟶⟨ 𝒞 ⟩ Z) → ι ≫ e.left_retraction ≫ h ≡ h
+    ι-left_retraction_assoc h =
+        sym (Category.assoc ι _ h)
+        ∙ Reassoc.eq-whisker' (dec e.ι_left_retraction') h
         ∙ Category.id-comp h
 
-    pub left_section-top_assoc :
-        (h : Y ⟶⟨ 𝒞 ⟩ Z₂) → s.left_section ≫ f ≫ h ≡ π ≫ s.right_section ≫ h
-    left_section-top_assoc h =
-        sym (Category.assoc _ _ _)
-        ∙ Reassoc.eq-whisker' (dec s.left_section_top') h
-        ∙ Category.assoc _ _ _
-
-    pub left_section_bottom_assoc : (h : Y ⟶⟨ 𝒞 ⟩ Z₂) → s.left_section ≫ g ≫ h ≡ h
-    left_section_bottom_assoc h =
-        sym (Category.assoc _ _ _)
-        ∙ Reassoc.eq-whisker' (dec s.left_section_bottom') h
+    pub bottom_right_retraction_assoc : (h : X ⟶⟨ 𝒞 ⟩ Z) → g ≫ e.right_retraction ≫ h ≡ h
+    bottom_right_retraction_assoc h =
+        sym (Category.assoc g _ h)
+        ∙ Reassoc.eq-whisker' (dec e.bottom_right_retraction') h
         ∙ Category.id-comp h
 
-  -- Split coequalizers are absolute: they are preserved by any functor.
+  -- Split equalizers are absolute: they are preserved by any functor.
   unfoldable pub map {ℓ κ μ ν} :
       {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {X Y : C}
-      {f g : X ⟶⟨ 𝒞 ⟩ Y} {Z : C} {π : Y ⟶⟨ 𝒞 ⟩ Z} (q : IsSplitCoequalizer f g π) (F : 𝒞 ⥤ 𝒟)
-      → IsSplitCoequalizer (F $₁ f) (F $₁ g) (F $₁ π)
-  map {X} {Y} {f} {g} {Z} {π} q F = record {
-    right_section = F $₁ q.right_section;
-    left_section = F $₁ q.left_section;
-    condition' = rw (← out_eq (F.map_comp' X Y Z f π), out_eq q.condition') (F.map_comp' X Y Z g π);
-    right_section_π' =
-        rw (← out_eq (F.map_comp' Z Y Z q.right_section π), out_eq q.right_section_π')
-          (F.map_id' Z);
-    left_section_bottom' =
-        rw (← out_eq (F.map_comp' Y X Y q.left_section g), out_eq q.left_section_bottom')
-          (F.map_id' Y);
-    left_section_top' =
-        rw (← out_eq (F.map_comp' Y X Y q.left_section f), out_eq q.left_section_top')
-          (F.map_comp' Y Z Y π q.right_section);
+      {f g : X ⟶⟨ 𝒞 ⟩ Y} {W : C} {ι : W ⟶⟨ 𝒞 ⟩ X} (q : IsSplitEqualizer f g ι) (F : 𝒞 ⥤ 𝒟)
+      → IsSplitEqualizer (F $₁ f) (F $₁ g) (F $₁ ι)
+  map {X} {Y} {f} {g} {W} {ι} q F = record {
+    left_retraction = F $₁ q.left_retraction;
+    right_retraction = F $₁ q.right_retraction;
+    condition' = rw (← out_eq (F.map_comp' W X Y ι f), out_eq q.condition') (F.map_comp' W X Y ι g);
+    ι_left_retraction' =
+        rw (← out_eq (F.map_comp' W X W ι q.left_retraction), out_eq q.ι_left_retraction')
+          (F.map_id' W);
+    bottom_right_retraction' =
+        rw (← out_eq (F.map_comp' X Y X g q.right_retraction), out_eq q.bottom_right_retraction')
+          (F.map_id' X);
+    top_right_retraction' =
+        rw (← out_eq (F.map_comp' X Y X f q.right_retraction), out_eq q.top_right_retraction')
+          (F.map_comp' X W X q.left_retraction ι);
   }
 
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
     mod _ {μ ν} {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-        {Z : C} {π : Y ⟶⟨ 𝒞 ⟩ Z} (q : IsSplitCoequalizer f g π) (F : 𝒞 ⥤ 𝒟) where
-      pub map-left_section : (map q F).left_section ≡ F $₁ q.left_section
+        {W : C} {ι : W ⟶⟨ 𝒞 ⟩ X} (q : IsSplitEqualizer f g ι) (F : 𝒞 ⥤ 𝒟) where
+      pub map-left_retraction : (map q F).left_retraction ≡ F $₁ q.left_retraction
       unfolding map
-      map-left_section = refl
+      map-left_retraction = refl
 
-      pub map-right_section : (map q F).right_section ≡ F $₁ q.right_section
+      pub map-right_retraction : (map q F).right_retraction ≡ F $₁ q.right_retraction
       unfolding map
-      map-right_section = refl
+      map-right_retraction = refl
 
-    mod _ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {Z : C} {h : Y ⟶⟨ 𝒞 ⟩ Z} (t : IsSplitCoequalizer f g h) where
-      -- A split coequalizer clearly induces a cofork.
-      abbrev pub as_cofork : Cofork f g
-      as_cofork = Cofork.of_π h t.condition'
+    mod _ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} {W : C} {h : W ⟶⟨ 𝒞 ⟩ X} (t : IsSplitEqualizer f g h) where
+      -- A split equalizer clearly induces a fork.
+      abbrev pub as_fork : Fork f g
+      as_fork = Fork.of_ι h t.condition'
 
-      pub as_cofork-pt : as_cofork.pt ≡ Z
-      as_cofork-pt = refl
+      pub as_fork-pt : as_fork.pt ≡ W
+      as_fork-pt = refl
 
-      pub as_cofork-π : Cofork.π as_cofork ≡ h
-      as_cofork-π = refl
+      pub as_fork-ι : Fork.ι as_fork ≡ h
+      as_fork-ι = refl
 
-      -- The cofork induced by a split coequalizer is a coequalizer, justifying the name. In some
-      -- cases it is more convenient to show a given cofork is a coequalizer by showing it is split.
-      unfoldable pub is_coequalizer : IsColimit as_cofork
-      is_coequalizer = Cofork.IsColimit.mk' as_cofork λ s. (t.right_section ≫ Cofork.π s,
-          enc
-            {P = Cofork.π as_cofork ≫ t.right_section ≫ Cofork.π s ≐ Cofork.π s
-              × ((m : (as_cofork).pt ⟶⟨ 𝒞 ⟩ s.pt)
-                  → Cofork.π as_cofork ≫ m ≡ Cofork.π s
-                  → m ≐ t.right_section ≫ Cofork.π s)}
-            (rw (← left_section-top_assoc, Cofork.condition, left_section_bottom_assoc) in_refl,
-              λ _ hm. in_eq (simp (← hm, right_section-π_assoc))))
+      -- The fork induced by a split equalizer is an equalizer, justifying the name. In some cases
+      -- it is more convenient to show a given fork is an equalizer by showing it is split.
+      unfoldable pub is_equalizer : IsLimit as_fork
+      is_equalizer = Fork.IsLimit.mk' {f = f} {g = g} as_fork λ s.
+          (Fork.ι {f = f} {g = g} s ≫ t.left_retraction,
+            in_and
+              (in_eq (
+                simp (Category.assoc, ← top-right_retraction,
+                  Fork.condition_assoc {f = f} {g = g} s t.right_retraction,
+                  bottom_right_retraction, Category.comp-id)))
+              (in_all₂ λ _ hm.
+                in_eq (simp (← out_eq hm, Category.assoc, ι-left_retraction, Category.comp-id))))
 
-pub from IsSplitCoequalizer use
-    coded as IsSplitCoequalizer-coded, inhabited as IsSplitCoequalizer-inhabited
+pub from IsSplitEqualizer use
+    coded as IsSplitEqualizer-coded, inhabited as IsSplitEqualizer-inhabited
 
--- The pair `f, g` is a split pair if there is an `h : Y ⟶ Z` so that `f, g, h` forms a split
--- coequalizer in `C`.
-pub record HasSplitCoequalizer {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C}
-    (f g : X ⟶⟨ 𝒞 ⟩ Y) : Type 0 where
-  -- There is some split coequalizer
-  pub splittable' : El (∃₂ᵖ λ (Z : C) (h : Y ⟶⟨ 𝒞 ⟩ Z). Nonemptyᵖ (IsSplitCoequalizer f g h))
+-- The pair `f, g` is a cosplit pair if there is an `h : W ⟶ X` so that `f, g, h` forms a split
+-- equalizer in `C`.
+pub record HasSplitEqualizer {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
+    : Type 0 where
+  -- There is some split equalizer
+  pub splittable' : El (∃₂ᵖ λ (W : C) (h : W ⟶⟨ 𝒞 ⟩ X). Nonemptyᵖ (IsSplitEqualizer f g h))
 
-abbrev pub HasSplitCoequalizerᵖ {ℓ κ} :
+abbrev pub HasSplitEqualizerᵖ {ℓ κ} :
     {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y) → Ω
-HasSplitCoequalizerᵖ f g = ⟪ HasSplitCoequalizer f g ⟫
+HasSplitEqualizerᵖ f g = ⟪ HasSplitEqualizer f g ⟫
 
-pub mod HasSplitCoequalizer where
+pub mod HasSplitEqualizer where
   mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} where
-    instance abbrev pub encodes : Enc (HasSplitCoequalizer f g)
+    instance abbrev pub encodes : Enc (HasSplitEqualizer f g)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere : Mere (HasSplitCoequalizer f g)
+    instance pub mere : Mere (HasSplitEqualizer f g)
     mere = Root.mere λ x _ _. x
 
-    pub mk :
-        (splittable : El (∃₂ᵖ λ (Z : C) (h : Y ⟶⟨ 𝒞 ⟩ Z). Nonemptyᵖ (IsSplitCoequalizer f g h)))
-        → HasSplitCoequalizer f g
+    pub mk : (splittable : El (∃₂ᵖ λ (W : C) (h : W ⟶⟨ 𝒞 ⟩ X). Nonemptyᵖ (IsSplitEqualizer f g h)))
+        → HasSplitEqualizer f g
     mk splittable = record { splittable' = splittable }
 
   pub intro {ℓ κ} :
       {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-      (splittable : ∃₂ λ (Z : C) (h : Y ⟶⟨ 𝒞 ⟩ Z). Nonempty (IsSplitCoequalizer f g h))
-      → HasSplitCoequalizer f g
+      (splittable : ∃₂ λ (W : C) (h : W ⟶⟨ 𝒞 ⟩ X). Nonempty (IsSplitEqualizer f g h))
+      → HasSplitEqualizer f g
   intro splittable = record { splittable' = enc splittable }
 
   pub splittable {ℓ κ} :
       {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-      ⦃i : HasSplitCoequalizer f g⦄
-      → ∃₂ λ (Z : C) (h : Y ⟶⟨ 𝒞 ⟩ Z). Nonempty (IsSplitCoequalizer f g h)
+      ⦃i : HasSplitEqualizer f g⦄
+      → ∃₂ λ (W : C) (h : W ⟶⟨ 𝒞 ⟩ X). Nonempty (IsSplitEqualizer f g h)
   splittable ⦃i⦄ = dec i.splittable'
 
-pub from HasSplitCoequalizer use
-    encodes as HasSplitCoequalizer-encodes, mere as HasSplitCoequalizer-mere
+pub from HasSplitEqualizer use encodes as HasSplitEqualizer-encodes, mere as HasSplitEqualizer-mere
 
 pub mod Functor where
-  abbrev pub IsSplitPairᵖ {ℓ κ μ ν} :
+  abbrev pub IsCosplitPairᵖ {ℓ κ μ ν} :
       {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟)
       {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
       → Ω
-  IsSplitPairᵖ G f g = HasSplitCoequalizerᵖ (G $₁ f) (G $₁ g)
+  IsCosplitPairᵖ G f g = HasSplitEqualizerᵖ (G $₁ f) (G $₁ g)
 
-  -- The pair `f, g` is a `G`-split pair if there is an `h : G Y ⟶ Z` so that `G f, G g, h` forms a
-  -- split coequalizer in `D`.
-  pub record IsSplitPair {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
+  -- The pair `f, g` is a `G`-cosplit pair if there is an `h : W ⟶ G X` so that `G f, G g, h` forms
+  -- a split equalizer in `D`.
+  pub record IsCosplitPair {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
       ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟) {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y) : Type 0 where
-    pub out : El (IsSplitPairᵖ G f g)
+    pub out : El (IsCosplitPairᵖ G f g)
 
-  pub mod IsSplitPair where
+  pub mod IsCosplitPair where
     mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
         {G : 𝒞 ⥤ 𝒟} {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} where
-      pub fold : (h : HasSplitCoequalizer (G $₁ f) (G $₁ g)) → IsSplitPair G f g
+      pub fold : (h : HasSplitEqualizer (G $₁ f) (G $₁ g)) → IsCosplitPair G f g
       fold h = record { out = enc h }
 
-      pub «unfold» : (h : IsSplitPair G f g) → HasSplitCoequalizer (G $₁ f) (G $₁ g)
+      pub «unfold» : (h : IsCosplitPair G f g) → HasSplitEqualizer (G $₁ f) (G $₁ g)
       «unfold» h = dec h.out
 
     instance abbrev pub encodes {ℓ κ μ ν} :
         {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {G : 𝒞 ⥤ 𝒟}
         {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-        → Enc (IsSplitPair G f g)
+        → Enc (IsCosplitPair G f g)
     encodes {G} {f} {g} = record {
-      code = IsSplitPairᵖ G f g;
+      code = IsCosplitPairᵖ G f g;
       enc = λ h. h.out;
       dec = λ h. record { out = h };
     }
@@ -280,56 +282,58 @@ pub mod Functor where
     instance pub mere {ℓ κ μ ν} :
         {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {G : 𝒞 ⥤ 𝒟}
         {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-        → Mere (IsSplitPair G f g)
+        → Mere (IsCosplitPair G f g)
     mere = Root.mere λ x _ _. x
 
-  from IsSplitPair use encodes as IsSplitPair-encodes, mere as IsSplitPair-mere
+  from IsCosplitPair use encodes as IsCosplitPair-encodes, mere as IsCosplitPair-mere
 
-pub from Functor.IsSplitPair use
-    encodes as Functor-IsSplitPair-encodes, mere as Functor-IsSplitPair-mere
+pub from Functor.IsCosplitPair use
+    encodes as Functor-IsCosplitPair-encodes, mere as Functor-IsCosplitPair-mere
 
-pub mod HasSplitCoequalizer where
+pub mod HasSplitEqualizer where
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
-      ⦃scfg : HasSplitCoequalizer f g⦄ where
-    -- Get the coequalizer object from the class `HasSplitCoequalizer`.
-    unfoldable pub coequalizer_of_split : C
-    coequalizer_of_split = Exists.choose (enc (splittable ⦃i = scfg⦄))
+      ⦃sefg : HasSplitEqualizer f g⦄ where
+    -- Get the equalizer object from the class `HasSplitEqualizer`.
+    unfoldable pub equalizer_of_split : C
+    equalizer_of_split = Exists.choose (enc (splittable ⦃i = sefg⦄))
 
-    -- Get the coequalizer morphism from the class `HasSplitCoequalizer`.
-    unfoldable pub coequalizer_π : Y ⟶⟨ 𝒞 ⟩ coequalizer_of_split
-    unfolding coequalizer_of_split
-    coequalizer_π = Exists.choose (Exists.choose_spec (enc (splittable ⦃i = scfg⦄)))
+    -- Get the equalizer morphism from the class `HasSplitEqualizer`.
+    unfoldable pub equalizer_ι : equalizer_of_split ⟶⟨ 𝒞 ⟩ X
+    unfolding equalizer_of_split
+    equalizer_ι = Exists.choose (Exists.choose_spec (enc (splittable ⦃i = sefg⦄)))
 
-    -- The coequalizer morphism `coequalizer_π` gives a split coequalizer on
-    -- `f, g`.
-    unfoldable pub is_split_coequalizer : IsSplitCoequalizer f g coequalizer_π
-    unfolding coequalizer_π
-    is_split_coequalizer =
-        Classical.choice (Exists.choose_spec (Exists.choose_spec (enc (splittable ⦃i = scfg⦄))))
+    -- The equalizer morphism `equalizer_ι` gives a split equalizer on `f, g`.
+    unfoldable pub is_split_equalizer : IsSplitEqualizer f g equalizer_ι
+    unfolding equalizer_ι
+    is_split_equalizer =
+        Classical.choice (Exists.choose_spec (Exists.choose_spec (enc (splittable ⦃i = sefg⦄))))
 
 mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-  -- If `f, g` is split, then `G f, G g` is split.
-  pub map_is_split_pair {μ ν} :
+  -- If `f, g` is cosplit, then `G f, G g` is cosplit.
+  pub map_is_cosplit_pair {μ ν} :
       {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟) {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y)
-      ⦃scfg : HasSplitCoequalizer f g⦄
-      → HasSplitCoequalizer (G $₁ f) (G $₁ g)
-  map_is_split_pair G f g = HasSplitCoequalizer.mk (
-      in_ex _ (
-        in_ex _ (
-          Nonempty.intro
-            (IsSplitCoequalizer.map (HasSplitCoequalizer.is_split_coequalizer f g) G))))
+      ⦃sefg : HasSplitEqualizer f g⦄
+      → HasSplitEqualizer (G $₁ f) (G $₁ g)
+  map_is_cosplit_pair G f g = HasSplitEqualizer.mk (
+      in_ex (G.obj (HasSplitEqualizer.equalizer_of_split f g)) (
+        in_ex (G $₁ HasSplitEqualizer.equalizer_ι f g)
+          (Nonempty.intro (IsSplitEqualizer.map (HasSplitEqualizer.is_split_equalizer f g) G))))
 
-  -- If a pair has a split coequalizer, it has a coequalizer.
-  instance pub has_coequalizer_of_has_split_coequalizer :
-      {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y) ⦃scfg : HasSplitCoequalizer f g⦄ → HasCoequalizer f g
-  has_coequalizer_of_has_split_coequalizer f g = recode (HasColimit.mk (record {
-    cocone = IsSplitCoequalizer.as_cofork (HasSplitCoequalizer.is_split_coequalizer f g);
-    is_colimit = IsSplitCoequalizer.is_coequalizer (HasSplitCoequalizer.is_split_coequalizer f g);
-  }))
+  -- If a pair has a split equalizer, it has an equalizer.
+  instance pub has_equalizer_of_has_split_equalizer :
+      {X Y : C} (f g : X ⟶⟨ 𝒞 ⟩ Y) ⦃sefg : HasSplitEqualizer f g⦄ → HasEqualizer f g
+  has_equalizer_of_has_split_equalizer f g = record {
+    out = enc (HasLimit.mk (record {
+      cone = IsSplitEqualizer.as_fork (HasSplitEqualizer.is_split_equalizer f g);
+      is_limit = IsSplitEqualizer.is_equalizer (HasSplitEqualizer.is_split_equalizer f g);
+    }));
+  }
 
 -- ── rulesets
-pub ruleset simps = (IsSplitCoequalizer.map-left_section, IsSplitCoequalizer.right_section-π_assoc,
-    IsSplitCoequalizer.left_section-top_assoc, IsSplitCoequalizer.left_section_bottom_assoc,
-    IsSplitCoequalizer.map-right_section)
+pub ruleset simps = (IsSplitEqualizer.top-right_retraction,
+    IsSplitEqualizer.top-right_retraction_assoc, IsSplitEqualizer.ι-left_retraction,
+    IsSplitEqualizer.bottom_right_retraction, IsSplitEqualizer.map-left_retraction,
+    IsSplitEqualizer.ι-left_retraction_assoc, IsSplitEqualizer.map-right_retraction,
+    IsSplitEqualizer.bottom_right_retraction_assoc)
 
-pub ruleset unmarked = (map_is_split_pair)
+pub ruleset unmarked = (map_is_cosplit_pair)

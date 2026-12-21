@@ -1,28 +1,55 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `ArcDyn<dyn Takes + Drop>` has no method `boxed` in scope
+  --> other_pointers.rs:13:20
+   |
+13 |     object.clone().boxed();
+   |                    ^^^^^
 
-use std::rc::Rc;
-use std::sync::Arc;
+error: `ArcDyn<dyn Takes + Drop>` has no method `counted` in scope
+  --> other_pointers.rs:14:12
+   |
+14 |     object.counted();
+   |            ^^^^^^^
 
-trait Takes {
-    fn boxed(self: Box<Self>);
-    fn counted(self: Rc<Self>);
-}
+error: expected `Box<_, Global>`, found `ArcDyn<dyn Takes + Drop>`
+  --> other_pointers.rs:18:18
+   |
+18 |     Takes::boxed(object.clone());
+   |                  ^^^^^^^^^^^^^^
 
-fn by_method(object: Arc<dyn Takes>) {
-    object.clone().boxed();
-    object.counted();
-}
+error: expected `Rc<_>`, found `ArcDyn<dyn Takes + Drop>`
+  --> other_pointers.rs:19:20
+   |
+19 |     Takes::counted(object.clone());
+   |                    ^^^^^^^^^^^^^^
 
-fn by_path(object: Arc<dyn Takes>) {
-    Takes::boxed(object.clone());
-    Takes::counted(object.clone());
-    <dyn Takes>::boxed(object.clone());
-    <dyn Takes>::counted(object);
-}
+error: `dyn Takes + Drop` doesn't implement `Takes`
+  --> other_pointers.rs:20:5
+   |
+20 |     <dyn Takes>::boxed(object.clone());
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn as_a_box(object: Arc<dyn Takes>) -> Box<dyn Takes> {
-    std::object::unproved::sync::into_box(object)
-}
+error: expected `Box<dyn Takes + Drop, Global>`, found `ArcDyn<dyn Takes + Drop>`
+  --> other_pointers.rs:20:24
+   |
+20 |     <dyn Takes>::boxed(object.clone());
+   |                        ^^^^^^^^^^^^^^
 
-fn main() {}
+error: `dyn Takes + Drop` doesn't implement `Takes`
+  --> other_pointers.rs:21:5
+   |
+21 |     <dyn Takes>::counted(object);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: expected `Rc<dyn Takes + Drop>`, found `ArcDyn<dyn Takes + Drop>`
+  --> other_pointers.rs:21:26
+   |
+21 |     <dyn Takes>::counted(object);
+   |                          ^^^^^^
+
+error: this needs an `unsafe` block
+  --> other_pointers.rs:25:5
+   |
+25 |     std::object::unproved::sync::into_box(object)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+found 9 errors

@@ -1,237 +1,243 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Runs of digits: what they are worth, and how they join.
-
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.crate.proofs.Numbers.Floats.Tens use ten_to_pos, tens_eq, tens_le
-from Rattle.core.specs.Numbers.Decimal use AreDigits, value_after
-from Rattle.core.specs.Numbers.FloatText use digits_len
-from Rattle.core.specs.Numbers.Rounding use IsBetween, IsFront
-from native.List use
-    drop, get_elem?, length, length-drop, length-take, take, take-append-drop, take-take
-from native.Nat use
-    eq-zero-or-pos, le_trans, mul-le-mul_left, mul-le-mul_right, mul-one, pow-add, pow-le-pow_right,
-    pow-suc
-from std.List use List, [], ◌++◌, ◌∷◌
+-- The goals of `natural`'s divisions.
+from RattleGenerated.Prelude use ThisTarget
+mod Dividing {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.core.crate.needs {𝓁} as needs
+from Rattle.core.crate.proofs.Numbers.Floats.Limbs use
+    found, limb_weight-add, limb_weight-suc, limb_weight-zero, value_below-suc, value_below-zero,
+    value_below_zeros, value_fits, weight_in_bits
+from Rattle.core.crate.proofs.Numbers.Floats.Quotients use divided_twice, quotient_of
+from Rattle.core.crate.proofs.Numbers.Floats.Tens use ten_to_pos
+from Rattle.core.crate.proofs.Numbers.Floats.Tie {𝓁} use inside, set_above, set_fits
+from Rattle.core.specs.Numbers.Limbs use AreLowered, AreNeeded, IsPlaced, limb_weight, value_below
+from RattleSep.Proofs.Ieee.Numbers use pow_pos
+from native.Bool use eqb
+from native.Decide use dec_le
+from native.List use get_or, get_or-set-ne, get_or-set_same, length, set
+from native.Nat use div-add-mod', eq-zero-or-pos, mod-lt, mul-pos, pow-add
+from std.List use List
 from std.Logic use inl, inr
-from std.Option use some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ---- Which lists are digits
+-- ---- The limbs that count
 
-pub digits_front : (xs ys : List ℕ) → AreDigits (xs ++ ys) → AreDigits xs
-digits_front [] ys h = tt
-digits_front (x ∷ xs) ys h = (h.0, digits_front xs ys h.1)
+from_zero : {limbs : List ℕ} {start end : ℕ} → IsPlaced limbs start end → IsPlaced limbs 0 end
+from_zero {limbs} it =
+    record { fit = it.fit; in_order = omega only; within = it.within; below = value_below-zero limbs; above = it.above }
 
-pub digits_back : (xs ys : List ℕ) → AreDigits (xs ++ ys) → AreDigits ys
-digits_back [] ys h = h
-digits_back (x ∷ xs) ys h = digits_back xs ys h.1
-
-pub digits_joined : (xs ys : List ℕ) → AreDigits xs → AreDigits ys → AreDigits (xs ++ ys)
-digits_joined [] ys p q = q
-digits_joined (x ∷ xs) ys p q = (p.0, digits_joined xs ys p.1 q)
-
-pub digits_take : (n : ℕ) (ds : List ℕ) → AreDigits ds → AreDigits (take n ds)
-digits_take n ds h = digits_front (take n ds) (drop n ds) (subst AreDigits (sym (take-append-drop n ds)) h)
-
-pub digits_drop : (n : ℕ) (ds : List ℕ) → AreDigits ds → AreDigits (drop n ds)
-digits_drop n ds h = digits_back (take n ds) (drop n ds) (subst AreDigits (sym (take-append-drop n ds)) h)
-
-pub digit_at : (ds : List ℕ) (i byte : ℕ) → AreDigits ds → get_elem? ds i ≡ some byte → (48 ≤ byte) × (byte ≤ 57)
-digit_at [] i byte h e = absurd (cc only e)
-digit_at (x ∷ ds) zero byte h e = let same : x ≡ byte = cc only e in omega only (h.0, same)
-digit_at (x ∷ ds) (suc i) byte h e = digit_at ds i byte h.1 e
-
-pub leading_digits : (text : List ℕ) (n : ℕ) → n ≤ digits_len text → AreDigits (take n text)
-leading_digits text zero h = tt
-leading_digits [] (suc n) h = tt
-leading_digits (x ∷ text) (suc n) h =
-    let facts : (48 ≤ x) × (x ≤ 57) × (n ≤ digits_len text) = grind_qf only h in
-    ((facts.0, facts.1), leading_digits text n facts.2)
-
--- ---- What they are worth
-
-pub value_after_is : (n : ℕ) (ds : List ℕ) → value_after n ds ≡ n * 10 ^ length ds + value_after 0 ds
-value_after_is n [] = omega
-value_after_is n (c ∷ cs) =
-    let a = value_after_is (n * 10 + (c - 48)) cs in
-    let b = value_after_is (0 * 10 + (c - 48)) cs in
-    omega (ap (λ x. n * x) (pow-suc 10 (length cs)))
-
-pub value_after-append : (n : ℕ) (xs ys : List ℕ) → value_after n (xs ++ ys) ≡ value_after (value_after n xs) ys
-value_after-append n [] ys = refl
-value_after-append n (x ∷ xs) ys = value_after-append (n * 10 + (x - 48)) xs ys
-
-pub value-append :
-    (xs ys : List ℕ) → value_after 0 (xs ++ ys) ≡ value_after 0 xs * 10 ^ length ys + value_after 0 ys
-value-append xs ys = value_after-append 0 xs ys ∙ value_after_is _ ys
-
-pub value-lt : (ds : List ℕ) → AreDigits ds → value_after 0 ds < 10 ^ length ds
-value-lt [] h = omega only
-value-lt (c ∷ cs) h =
-    let digit : 0 * 10 + (c - 48) ≤ 9 = omega only h.0 in
-    omega only (value_after_is (0 * 10 + (c - 48)) cs, value-lt cs h.1, pow-suc 10 (length cs),
-      mul-le-mul_right (10 ^ length cs) digit)
-
-pub value-split : (ds : List ℕ) (i : ℕ)
-    → value_after 0 ds ≡ value_after 0 (take i ds) * 10 ^ length (drop i ds) + value_after 0 (drop i ds)
-value-split ds i = ap (value_after 0) (sym (take-append-drop i ds)) ∙ value-append (take i ds) (drop i ds)
-
-pub one_more : (text : List ℕ) (n i byte : ℕ)
-    → get_elem? text i ≡ some byte
-    → value_after n (take (i + 1) text) ≡ value_after n (take i text) * 10 + (byte - 48)
-one_more [] n i byte e = absurd (cc only e)
-one_more (x ∷ text) n zero byte e = let same : x ≡ byte = cc only e in ap (λ y. n * 10 + (y - 48)) same
-one_more (x ∷ text) n (suc i) byte e =
-    let next : suc i + 1 ≡ suc (i + 1) = omega only in
-    ap (λ k. value_after n (take k (x ∷ text))) next ∙ one_more text (n * 10 + (x - 48)) i byte e
-
--- A number with the first i digits is no more than one with all of them.
-pub partway : (ds : List ℕ) (old unit i : ℕ)
-    → i ≤ length ds
-    → old * 10 ^ i + value_after 0 (take i ds) * unit ≤ old * 10 ^ length ds + value_after 0 ds * unit
-partway ds old unit i h =
-    let fewer : value_after 0 (take i ds) ≤ value_after 0 ds =
-      omega only (value-split ds i, mul-le-mul_left (value_after 0 (take i ds)) (ten_to_pos (length (drop i ds)))) in
-    let ten : 0 < 10 = omega only in
-    omega only (mul-le-mul_left old (pow-le-pow_right ten h), mul-le-mul_right unit fewer)
-
--- ---- The first digits
-
-pub front_more : (value w r next kept count : ℕ) (text : List ℕ)
-    → IsFront value w r
-    → count ≡ digits_len text
-    → kept ≤ count
-    → count ≤ length text
-    → next ≡ value_after w (take kept text)
-    → (kept < count → 10 ^ 18 ≤ next)
-    → (10 ^ 18 ≤ w → kept ≡ 0)
-    → IsFront (value_after value (take count text)) next (r + (count - kept))
-front_more value w r next kept count text front counted few within is full no_room =
-    let ds = take count text in
-    let long : length ds ≡ count = omega only (length-take count text, within) in
-    let digits : AreDigits ds = leading_digits text count (omega only counted) in
-    elim (eq-zero-or-pos r) [
-      | inl none ↦
-          let one : 10 ^ r ≡ 1 = ap (λ x. 10 ^ x) none in
-          let same : value ≡ w =
-            omega only (front.from, front.below, ap (λ x. w * x) one, ap (λ x. (w + 1) * x) one) in
-          let least : min kept count ≡ kept = omega only few in
-          let first : take kept ds ≡ take kept text = take-take kept count text ∙ ap (λ x. take x text) least in
-          let rest = drop kept ds in
-          let left : length rest ≡ r + (count - kept) = omega only (length-drop kept ds, long, none) in
-          let parts : value_after value ds ≡ next * 10 ^ length rest + value_after 0 rest =
-            (λ i. value_after (same i) (sym (take-append-drop kept ds) i))
-            ∙ value_after-append w (take kept ds) rest
-            ∙ ap (λ x. value_after x rest) (ap (value_after w) first ∙ sym is)
-            ∙ value_after_is next rest in
-          let small = value-lt rest (digits_drop kept ds digits) in
-          subst (IsFront (value_after value ds) next) left (record {
-            from = omega only parts;
-            below = omega only (parts, small);
-            full = λ any. full (omega only (any, left, none));
-          })
-      | inr any ↦
-          let none : kept ≡ 0 = no_room (front.full any) in
-          let same : next ≡ w = is ∙ ap (λ x. value_after w (take x text)) none in
-          let left : r + length ds ≡ r + (count - kept) = omega only (long, none) in
-          let parts = value_after_is value ds in
-          let small = value-lt ds digits in
-          let tens = pow-add 10 r (length ds) in
-          let next_up : value + 1 ≤ (w + 1) * 10 ^ r = omega only front.below in
-          subst (IsFront (value_after value ds) next) left (
-          subst (λ x. IsFront (value_after value ds) x (r + length ds)) (sym same) (record {
-            from = rw tens (omega only (parts, mul-le-mul_right (10 ^ length ds) front.from));
-            below = rw tens (omega only (parts, small, mul-le-mul_right (10 ^ length ds) next_up));
-            full = λ _. front.full any;
-          }))
-    ]
-
-pub front_whole : (value w r : ℕ) → IsFront value w r → r ≡ 0 → value ≡ w
-front_whole value w r front none =
-    let one : 10 ^ r ≡ 1 = ap (λ x. 10 ^ x) none in
-    omega only (front.from, front.below, ap (λ x. w * x) one, ap (λ x. (w + 1) * x) one)
-
-pub front_short : (value w r : ℕ) → IsFront value w r → w < 10 ^ 18 → r ≡ 0
-front_short value w r front small = elim (eq-zero-or-pos r) [
-  | inl none ↦ none
-  | inr any ↦ absurd (omega only (front.full any, small))
+with_zeros : (limbs : List ℕ) (count end : ℕ)
+    → count ≤ end
+    → ((i : ℕ) → count ≤ i → i < end → get_or limbs i 0 ≡ 0)
+    → value_below limbs end ≡ value_below limbs count
+unfolding value_below
+with_zeros limbs count zero within _ = ap (value_below limbs) {x = 0} {y = count} (omega only within)
+with_zeros limbs count (suc end) within empty = elim (dec_le count end) [
+  | yes lower ↦
+      rw (empty end lower (omega only))
+        (omega only (with_zeros limbs count end lower λ i from below. empty i from (omega only below)))
+  | no top ↦ ap (value_below limbs) {x = suc end} {y = count} (omega only (within, top))
 ]
 
-front_to : (value w r more : ℕ) → IsFront value w r → (0 < r → more ≡ 1) → value ≤ (w + more) * 10 ^ r
-front_to value w r more front is = elim (eq-zero-or-pos r) [
-  | inl none ↦
-      let more_or_not : w ≤ w + more = omega only in
-      omega only (front_whole value w r front none, mul-le-mul_left (w + more) (ten_to_pos r))
-  | inr any ↦ rw (is any) (omega only front.below)
+mod _ {limbs : List ℕ} {end count : ℕ} (needed : AreNeeded limbs end count) where
+  needed_value : value_below limbs count ≡ value_below limbs end
+  needed_value = sym (with_zeros limbs count end needed.within needed.above)
+
+  none_needed : eqb count 0 ≡ eqb (value_below limbs end) 0
+  none_needed = rw (← needed_value) (elim (eq-zero-or-pos count) [
+    | inl none ↦ rw (none, value_below-zero limbs)
+    | inr some ↦
+        let top : count - 1 + 1 ≡ count = omega only some in
+        let weight : 0 < limb_weight (count - 1) = rw (weight_in_bits (count - 1)) (pow_pos _) in
+        grind_qf only (some, rw top at (value_below-suc limbs (count - 1)), mul-pos (needed.top some) weight)
+  ])
+
+  needed_placed : IsPlaced limbs 0 end → IsPlaced limbs 0 count
+  needed_placed it = record {
+    fit = it.fit;
+    in_order = omega only;
+    within = omega only (it.within, needed.within);
+    below = it.below;
+    above = λ i from. elim (dec_le end i) [
+      | yes past ↦ it.above i past
+      | no below ↦ needed.above i from (omega only below)
+    ];
+  }
+
+pub str-parse_float-natural-needed_limbs-loop-count-preserved :
+    needs.str-parse_float-natural-needed_limbs-loop-count-preserved-goal
+str-parse_float-natural-needed_limbs-loop-count-preserved it =
+    (omega, λ i from below. elim (dec_le it.loop-count.count i) [
+      | yes past ↦ it.loop-count.invariant.1 i past below
+      | no top ↦
+          let is : i ≡ it.loop-count.count - 1 = omega only (from, top, it.count.is) in
+          rw is (found it.args.limbs.now _ it.element-limbs.is ∙ it.if-limbs-eq0.is)
+    ])
+
+pub str-parse_float-natural-needed_limbs-returns :
+    needs.str-parse_float-natural-needed_limbs-returns-goal
+str-parse_float-natural-needed_limbs-returns it = record {
+  within = it.loop-count.invariant.0;
+  above = it.loop-count.invariant.1;
+  top = λ some. elim it.not-then-count-gt0.branch [
+    | inl way ↦ absurd (omega only (some, way.if-count-gt0.is))
+    | inr way ↦ omega only (found it.args.limbs.now _ way.element-limbs.is, way.if-limbs-eq0.is)
+  ];
+}
+
+pub str-parse_float-natural-impl-Natural-is_zero-returns :
+    needs.str-parse_float-natural-impl-Natural-is_zero-returns-goal
+str-parse_float-natural-impl-Natural-is_zero-returns it =
+    rw it.fields_of-self.is (none_needed it.needed_limbs.ensures.value)
+
+-- ---- Dividing by a word
+
+replaced : (limbs : List ℕ) (i limb end : ℕ)
+    → i < length limbs
+    → i < end
+    → value_below (set limbs i limb) end + get_or limbs i 0 * limb_weight i
+      ≡ value_below limbs end + limb * limb_weight i
+unfolding value_below
+replaced _ _ _ zero _ below = absurd (omega only below)
+replaced limbs i limb (suc end) within below = elim (dec_le end i) [
+  | yes top ↦
+      let is : end ≡ i = omega only (below, top) in
+      rw (is, set_above limbs i limb i (omega only), get_or-set_same limbs i limb 0 within) (omega only)
+  | no lower ↦
+      rw (get_or-set-ne limbs i end limb 0 λ same. omega only (same, lower))
+        (omega only (replaced limbs i limb end within (omega only lower)))
 ]
 
--- The same bounds with the powers of ten moved.
-pub between : (value w r more up down i j : ℕ)
-    → IsFront value w r
-    → (0 < r → more ≡ 1)
-    → i + down ≡ r + up + j
-    → IsBetween (value * 10 ^ up) (10 ^ down) w (w + more) i j
-between value w r more up down i j front is e =
-    let turn : (a : ℕ) → a * 10 ^ i * 10 ^ down ≡ a * 10 ^ r * 10 ^ up * 10 ^ j = λ a.
-      tens_eq a i down (r + up) j e
-      ∙ ap (λ x. x * 10 ^ j) (omega only (ap (λ y. a * y) (pow-add 10 r up))) in
+pub str-parse_float-natural-divide_limbs-loop-index-preserved :
+    needs.str-parse_float-natural-divide_limbs-loop-index-preserved-goal
+str-parse_float-natural-divide_limbs-loop-index-preserved it =
+    let now = it.loop-index in
+    let i = it.index.result in
+    let divisor = it.args.divisor in
+    let limb = it.quotient.result in
+    let rest = it.wide.result - limb * divisor in
+    let placed = now.invariant.2 in
+    let within = inside _ _ _ it.element-limbs.is in
+    let next : i + 1 ≡ now.index = omega only (it.index.is, it.loop-index-test.is) in
+    let parts = rw (← it.quotient.is) at (div-add-mod' it.wide.result divisor) in
+    let wide : limb * divisor + rest ≡ now.rest * 2 ^ 64 + get_or now.limbs i 0 =
+      omega only (parts, it.wide.is, found now.limbs i it.element-limbs.is) in
+    let all = replaced now.limbs i limb it.args.end within (omega only (next, now.invariant.0)) in
+    (omega only (next, now.invariant.0), omega only (parts, mod-lt it.wide.result it.requires.1),
+      record {
+        fit = set_fits now.limbs i limb within it.quotient.range placed.fit;
+        in_order = placed.in_order;
+        within = placed.within;
+        below = value_below-zero _;
+        above = λ j past.
+          get_or-set-ne now.limbs i j limb 0 (λ same. omega only (same, past, next, now.invariant.0))
+          ∙ placed.above j past;
+      },
+      rw (set_above now.limbs i limb i (omega only))
+        (omega only (ap (λ x. x * divisor) all, ap (λ x. x * limb_weight i) wide,
+          rw (← next, value_below-suc now.limbs i, limb_weight-suc i) at now.invariant.3)))
+
+pub str-parse_float-natural-divide_limbs-returns :
+    needs.str-parse_float-natural-divide_limbs-returns-goal
+str-parse_float-natural-divide_limbs-returns it =
+    let none : it.loop-index.index ≡ 0 = omega only it.loop-index-test.is in
+    rw it.end-limbs
+      (omega only (rw (none, value_below-zero it.loop-index.limbs, limb_weight-zero) at it.loop-index.invariant.3))
+
+pub str-parse_float-natural-impl-Natural-divide-divide_limbs-rest-requires :
+    needs.str-parse_float-natural-impl-Natural-divide-divide_limbs-rest-requires-goal
+str-parse_float-natural-impl-Natural-divide-divide_limbs-rest-requires it =
+    (from_zero it.invariant_of-self.is_placed, it.requires)
+
+pub str-parse_float-natural-impl-Natural-divide-returns :
+    needs.str-parse_float-natural-impl-Natural-divide-returns-goal
+str-parse_float-natural-impl-Natural-divide-returns it =
+    rw (it.end-self, it.fields_of-self.is)
+      (rw (← needed_value it.needed_limbs-end.ensures.value) at it.divide_limbs-rest.ensures.value)
+
+pub str-parse_float-natural-impl-Natural-divide-returns-clause-unit :
+    needs.str-parse_float-natural-impl-Natural-divide-returns-clause-unit-goal
+str-parse_float-natural-impl-Natural-divide-returns-clause-unit it = rw it.end-self limb_weight-zero
+
+pub str-parse_float-natural-impl-Natural-drop_digits-loop-count-preserved :
+    needs.str-parse_float-natural-impl-Natural-drop_digits-loop-count-preserved-goal
+str-parse_float-natural-impl-Natural-drop_digits-loop-count-preserved it =
+    let now = it.loop-count in
+    let step = it.if-count-lt19.step in
+    let more : it.args.count - it.count.result ≡ it.args.count - now.count + step =
+      grind_qf only (now.invariant.0, it.count.is, it.if-count-lt19.branch) in
+    let last = quotient_of _ _ _ _ _ it.divide.ensures.rest it.divide.ensures.value refl in
+    (omega only (now.invariant.0, it.count.is),
+      rw (more, pow-add 10 (it.args.count - now.count) step, it.is_exact.is)
+        (divided_twice (ten_to_pos _) (ten_to_pos _) now.invariant.1 (rw it.ten_to.ensures.value at last)))
+
+-- ---- Dividing by whole limbs
+
+lowered_value : (old new : List ℕ) (count end : ℕ)
+    → AreLowered old count new
+    → value_below new end * limb_weight count + value_below old count ≡ value_below old (end + count)
+unfolding value_below
+lowered_value _ _ count zero _ = let same : 0 + count ≡ count = omega only in rw same (omega only)
+lowered_value old new count (suc end) lowered =
+    let next : suc end + count ≡ end + count + 1 = omega only in
+    rw (next, value_below-suc old (end + count), limb_weight-add end count, ← lowered end)
+      (omega only (lowered_value old new count end lowered))
+
+pub str-parse_float-natural-lower_limbs-loop-index-preserved :
+    needs.str-parse_float-natural-lower_limbs-loop-index-preserved-goal
+str-parse_float-natural-lower_limbs-loop-index-preserved it =
+    let now = it.loop-index in
+    let limb = it.if-count-end.value in
+    let is : limb ≡ get_or it.args.limbs.old (now.index + it.args.count) 0 = elim it.if-count-end.branch [
+      | inl way ↦
+          way.value-is
+          ∙ sym (found now.limbs _ way.element-limbs.is)
+          ∙ now.invariant.1 (now.index + it.args.count) (omega only)
+      | inr way ↦ way.value-is ∙ sym (it.requires.above (now.index + it.args.count) (omega only way.if-count-end.is))
+    ] in
+    (λ i done. elim (dec_le now.index i) [
+        | yes last ↦
+            let same : i ≡ now.index = omega only (last, done, it.index.is) in
+            rw same (get_or-set_same now.limbs now.index limb 0 (inside _ _ _ it.element-limbs.is) ∙ is)
+        | no earlier ↦
+            get_or-set-ne now.limbs now.index i limb 0 (λ same. omega only (same, earlier))
+            ∙ now.invariant.0 i (omega only earlier)
+      ],
+      λ i later.
+        get_or-set-ne now.limbs now.index i limb 0 (λ same. omega only (same, later, it.index.is))
+        ∙ now.invariant.1 i (omega only (later, it.index.is)))
+
+pub str-parse_float-natural-impl-Natural-drop_limbs-lower_limbs-requires :
+    needs.str-parse_float-natural-impl-Natural-drop_limbs-lower_limbs-requires-goal
+str-parse_float-natural-impl-Natural-drop_limbs-lower_limbs-requires it = from_zero it.invariant_of-self.is_placed
+
+pub str-parse_float-natural-impl-Natural-drop_limbs-invariant_of-self :
+    needs.str-parse_float-natural-impl-Natural-drop_limbs-invariant_of-self-goal
+str-parse_float-natural-impl-Natural-drop_limbs-invariant_of-self it =
+    let placed = it.invariant_of-self.is_placed in
+    let lowered = it.lower_limbs.ensures.value in
     record {
-      from = rw turn (mul-le-mul_right _ (mul-le-mul_right _ front.from));
-      to = rw turn (mul-le-mul_right _ (mul-le-mul_right _ (front_to value w r more front is)));
+      is_placed = needed_placed it.needed_limbs-end.ensures.value (record {
+        fit = λ i. rw (lowered i) (placed.fit (i + it.args.count));
+        in_order = omega only;
+        within = placed.within;
+        below = value_below-zero _;
+        above = λ i past. lowered i ∙ placed.above (i + it.args.count) (omega only past);
+      });
     }
 
-regroup : (a r u : ℕ) → a * 10 ^ r * 10 ^ u ≡ a * 10 ^ (r + u)
-regroup a r u = omega (ap (λ y. a * y) (pow-add 10 r u))
-
-pub front_tiny : (value w r u d : ℕ)
-    → IsFront value w r
-    → w < 2 ^ 64
-    → r + u + 343 ≤ d
-    → value * 10 ^ u * 10 ^ 343 ≤ 2 ^ 64 * 10 ^ d
-front_tiny value w r u d front small e =
-    let most : w + 1 ≤ 2 ^ 64 = omega only small in
-    le_trans (mul-le-mul_right _ (mul-le-mul_right _ (front_to value w r 1 front λ _. refl)))
-      (rw (regroup _ r u) (simp mul-one at (tens_le _ _ (r + u) 343 0 d most (omega only e))))
-
-pub front_huge :
-    (value w r u d : ℕ) → IsFront value w r → 0 < w → d + 309 ≤ r + u → 10 ^ 309 * 10 ^ d ≤ value * 10 ^ u
-front_huge value w r u d front any e =
-    le_trans (tens_le 1 w 309 d r u any (omega only e)) (mul-le-mul_right _ front.from)
-
--- ---- The last digits
-
--- The digits are a, b, c and d in turn, of which b and d are cut off. Either b or c has no digits.
-pub cut_last : (a b c d lb lc ld cut : ℕ)
-    → b < 10 ^ lb
-    → c < 10 ^ lc
-    → d < 10 ^ ld
-    → min lb lc ≡ 0
-    → lb + ld ≤ cut
-    → (lb + ld < cut → (a ≡ 0) × (lc ≡ 0))
-    → ((a * 10 ^ lb + b) * (10 ^ lc * 10 ^ ld) + (c * 10 ^ ld + d)
-        ≡ (a * 10 ^ lc + c) * 10 ^ cut + (b * 10 ^ ld + d))
-      × (b * 10 ^ ld + d < 10 ^ cut)
-cut_last a b c d lb lc ld cut B C D one most short =
-    let ten : 0 < 10 = omega only in
-    let next : b + 1 ≤ 10 ^ lb = omega only B in
-    let small : b * 10 ^ ld + d < 10 ^ cut =
-      omega only (D, mul-le-mul_right (10 ^ ld) next, pow-add 10 lb ld, pow-le-pow_right ten most) in
-    let no_c : lc ≡ 0 → c ≡ 0 = λ e. omega only (C, ap (λ x. 10 ^ x) e) in
-    let parts : (a * 10 ^ lb + b) * (10 ^ lc * 10 ^ ld) + (c * 10 ^ ld + d)
-        ≡ (a * 10 ^ lc + c) * 10 ^ cut + (b * 10 ^ ld + d) =
-      elim (eq-zero-or-pos (cut - (lb + ld))) [
-        | inr fewer ↦
-            let none = short (omega only fewer) in rw (none.0, none.1, no_c none.1) (omega only)
-        | inl all ↦
-            let is : cut ≡ lb + ld = omega only (all, most) in
-            elim (eq-zero-or-pos lc) [
-              | inl none ↦ rw (is, pow-add 10 lb ld, none, no_c none) (omega only)
-              | inr any ↦
-                  let none : lb ≡ 0 = omega only (one, any) in
-                  let no_b : b ≡ 0 = omega only (B, ap (λ x. 10 ^ x) none) in
-                  rw (is, pow-add 10 lb ld, none, no_b) (omega only)
-            ]
-      ] in
-    (parts, small)
+pub str-parse_float-natural-impl-Natural-drop_limbs-returns :
+    needs.str-parse_float-natural-impl-Natural-drop_limbs-returns-goal
+str-parse_float-natural-impl-Natural-drop_limbs-returns it =
+    let old = it.fields_of-self.limbs in
+    let end = it.fields_of-self.end in
+    let count = it.args.count in
+    let placed = it.invariant_of-self.is_placed in
+    let all = lowered_value old _ count end it.lower_limbs.ensures.value
+      ∙ value_below_zeros old end (end + count) placed.above (omega only) in
+    rw (it.end-self, it.fields_of-self.is)
+      (quotient_of _ _ _ _ _ (value_fits old count placed.fit)
+        (rw (← needed_value it.needed_limbs-end.ensures.value) at all)
+        (it.is_exact.is ∙ none_needed it.needed_limbs.ensures.value))

@@ -1,84 +1,106 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps on whole words, lane by lane.
-from Prim.Native.Nat use
-    bit_and, bit_or, bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.expand.specs.Composed use top_of_each
-from Rattle.lanes_theory.specs.Lane use lane, per, result
-from Rattle.lanes_theory.specs.Lemmas.Bits use
-    Each-and, Each-or, Each-xor, lane_and, lane_or, lane_xor, not_is_xor
-from Rattle.lanes_theory.specs.Lemmas.Words use lane-cut, lane_splat
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.mid.types use BinOp, Cond, LaneOp, VectorOp
-from Rattle.wide_run.specs.Run use Floats
-from RattleLemmas.Lanes use ones_if
-from RattleLemmas.Widths use Width as W, bits, sign_place
-from native.Bits use bit_xor_comm, zero-bit_xor
-from std.Bool use Bool, cond, false, true
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+-- A block's end that is written again as it was.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.expand_theory.specs.Expanded use Closes
+from Rattle.expand_theory.specs.Lemmas.Blocks use NotSwitch
+from Rattle.expand_theory.specs.Lemmas.Rules use Jumps-kept
+from Rattle.expand_theory.specs.Lemmas.Running use Hand-lines
+from Rattle.expand_theory.specs.Lemmas.Steps use
+    Adds-Lines, Goes-of, step_End, step_of_lem, step_so, step_then
+from Rattle.expand_theory.specs.Lemmas.Switches.Tables use Lines-rows
+from Rattle.expand_theory.specs.Running use Leaves, LeavesBy, Lines
+from Rattle.ids.specs.Rows use rows
+from Rattle.ids.types use Case, Run
+from Rattle.lower_build.specs.Emits use Whole
+from Rattle.lower_build.specs.Lemmas.Ends use here_in
+from Rattle.lower_build.specs.Lemmas.Pushes use rows_stay
+from Rattle.lower_build.specs.Lemmas.Steps use Hand-End
+from Rattle.lower_build.specs.Written use Prefix
+from Rattle.mid.specs.Graph use End, Graph, end_of, otherwise, switch
+from Rattle.mid.specs.Grown use closed
+from Rattle.mid.specs.Meaning use finish, step
+from Rattle.mid.types use Func, Otherwise, Reg-Type as Reg, Term
+from Rattle.mid_func.specs.Copied use Pushed_cases
+from Rattle.simplify_theory.specs.Swept use Needed
+from Rattle.simplify_theory.specs.Uses use end_inputs
+from native.List use get_elem?
+from std.Bool use Bool
+from std.List use List, [], map
+from std.Option use Option, some
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (φ : Floats) where
-  abbrev pub each : BinOp → Width → ℕ → ℕ → ℕ
-  each op = result φ (LaneOp.Each op)
+-- lines with no line in them, before a block's end
+pub leaves_later : (f : Func) (old : ℕ → Bool) (o g o' : Func) (h : ℕ) (e : End)
+    → Lines o g []
+    → LeavesBy f old g o' h e
+    → LeavesBy f old o o' h e
+leaves_later f old o g o' h e lines a whole =
+    let more = (lines.1 (a whole).0).2.0 in
+    Goes-of o o' (some h) _
+      (step_so o.nblocks o o' _ _ _
+        (step_then o.nblocks o g o' _ _ _ _ (Adds-Lines _ o g (some h) [] lines)
+          (step_of_lem _ g o' (some h) _ a) λ w v here p. p.here ∙ here)
+        λ w u here (v, p, went, (gone, closed)). (gone,
+          λ olds G ext.
+            let (c, hand, x) = closed (λ r t. omega (olds r t)) G ext in
+            (c, Hand-lines w v [] G c p.here p.lines hand, x)))
+      whole
 
-  abbrev pub vector : VectorOp → Width → ℕ → ℕ → ℕ
-  vector op = result φ (LaneOp.Vector op)
+-- an end that is not a switch, by what the term is not
+pub not_switch_term : (f : Func) (t : Term)
+    → ((a : Reg) (b : Run) (o : Otherwise) → t ≡ Term.Switch a b o → ⊥)
+    → NotSwitch (end_of f t)
+not_switch_term f (Term.Jump l) k = tt
+not_switch_term f (Term.Branch t a b) k = tt
+not_switch_term f (Term.Switch r cases ot) k = absurd (k r cases ot refl)
+not_switch_term f (Term.Return vs) k = tt
+not_switch_term f Term.Stuck k = tt
 
-  abbrev pub test : Cond → Width → ℕ → ℕ → ℕ
-  test c = result φ (LaneOp.Test c)
+-- what the copy of a run of cases leaves
+pub Lines-copied : (o o' : Func) (r : Run) (xs : List Case) → Pushed_cases o o' r xs → Lines o o' []
+Lines-copied o o' r xs p = Lines-rows o o' λ whole.
+    let same = p.same whole in
+    (sym (ap (λ (z : Func). z.full) same) ∙ whole,
+      record {
+        insts = λ i l. ap (λ (z : Func). get_elem? z.insts i) same;
+        operands = λ i l. ap (λ (z : Func). get_elem? z.operands i) same;
+        results = λ i l. ap (λ (z : Func). get_elem? z.results i) same;
+        cases = p.stay.1;
+        counts =
+            (omega p.ninsts, omega p.noperands, omega p.nresults, omega p.stay.0, omega p.nregs);
+      },
+      p.rows_stay.0, p.rows_stay.1, p.ninsts, (omega p.nregs, p.area, p.params))
 
-  abbrev pub and : ℕ → ℕ → ℕ
-  and = each BinOp.And Width.W64
+switch_kept : (old : ℕ → Bool) (G G' : Graph) (r : ℕ) (cases : List (ℕ × ℕ)) (o : Option ℕ)
+    → Needed old (end_inputs (switch r cases o))
+    → Closes old G G' (switch r cases o) ([], switch r cases o)
+unfolding step finish
+switch_kept old G G' r cases o = Jumps-kept old G G' (switch r cases o) λ ρ area m. refl
 
-  abbrev pub or : ℕ → ℕ → ℕ
-  or = each BinOp.Or Width.W64
+same_otherwise : (f g : Func) (ot : Otherwise) → otherwise g ot ≡ otherwise f ot
+same_otherwise f g Otherwise.Stuck = refl
+same_otherwise f g (Otherwise.Goto x) = refl
 
-  abbrev pub xor : ℕ → ℕ → ℕ
-  xor = each BinOp.Xor Width.W64
-
-  abbrev pub and_not : ℕ → ℕ → ℕ
-  and_not = vector VectorOp.AndNot Width.W64
-
-  pub on_and :
-      (w : Width) (a b i : ℕ) → i < per w → lane w (and a b) i ≡ bit_and (lane w a i) (lane w b i)
-  on_and w a b i l =
-      ap (λ (z : ℕ). lane w z i) (Each-and φ Width.W64 a b)
-      ∙ lane_and w _ _ i
-      ∙ ap₂ bit_and (lane-cut w a i l) (lane-cut w b i l)
-
-  pub on_or :
-      (w : Width) (a b i : ℕ) → i < per w → lane w (or a b) i ≡ bit_or (lane w a i) (lane w b i)
-  on_or w a b i l =
-      ap (λ (z : ℕ). lane w z i) (Each-or φ Width.W64 a b)
-      ∙ lane_or w _ _ i
-      ∙ ap₂ bit_or (lane-cut w a i l) (lane-cut w b i l)
-
-  pub on_xor :
-      (w : Width) (a b i : ℕ) → i < per w → lane w (xor a b) i ≡ bit_xor (lane w a i) (lane w b i)
-  on_xor w a b i l =
-      ap (λ (z : ℕ). lane w z i) (Each-xor φ Width.W64 a b)
-      ∙ lane_xor w _ _ i
-      ∙ ap₂ bit_xor (lane-cut w a i l) (lane-cut w b i l)
-
-pub top_lane : (w : Width) (i : ℕ) → i < per w → lane w (top_of_each w) i ≡ 2 ^ sign_place (width w)
-top_lane Width.W8 i l = lane_splat Width.W8 (2 ^ 7) i l
-top_lane Width.W16 i l = lane_splat Width.W16 (2 ^ 15) i l
-top_lane Width.W32 i l = lane_splat Width.W32 (2 ^ 31) i l
-top_lane Width.W64 i l = lane_splat Width.W64 (2 ^ 63) i l
-
-pub below_top_lane : (w : Width) (i : ℕ)
-    → i < per w
-    → lane w (2 ^ 64 - 1 - top_of_each w) i ≡ 2 ^ sign_place (width w) - 1
-below_top_lane Width.W8 i l = lane_splat Width.W8 (2 ^ 7 - 1) i l
-below_top_lane Width.W16 i l = lane_splat Width.W16 (2 ^ 15 - 1) i l
-below_top_lane Width.W32 i l = lane_splat Width.W32 (2 ^ 31 - 1) i l
-below_top_lane Width.W64 i l = lane_splat Width.W64 (2 ^ 63 - 1) i l
-
--- a mask changes all bits of a lane or none
-pub mask_xor : (w : W) (t : Bool) (x : ℕ)
-    → x < 2 ^ bits w
-    → bit_xor (ones_if w t) x ≡ cond t (2 ^ bits w - 1 - x) x
-mask_xor w true x small = bit_xor_comm _ x ∙ sym (not_is_xor (bits w) x small)
-mask_xor w false x small = zero-bit_xor x
+-- the block ended with a switch on cases that o holds as f does
+pub switch_leaves : (f o o' : Func) (l : ℕ) (on : Reg) (cases run : Run) (ot : Otherwise)
+    → (Whole o → (run.first + run.len ≤ o.ncases) × (rows o.cases run ≡ rows f.cases cases))
+    → (Whole o' → Whole o)
+    → (Whole o' → o' ≡ closed o l (Term.Switch on run ot))
+    → Leaves o o' l (end_of f (Term.Switch on cases ot))
+switch_leaves f o o' l on cases run ot cased back at whole =
+    let (inside, same) = cased (back whole) in
+    let e = end_of f (Term.Switch on cases ot) in
+    let stable : (g : Func)
+        → Prefix (closed o l (Term.Switch on run ot)) g
+        → end_of g (Term.Switch on run ot) ≡ e =
+      λ g p.
+        ap₂ (λ (x : List Case) (y : _). switch on.id (map (λ (c : Case). (c.key, c.to.id)) x) y)
+          (rows_stay o.cases g.cases run (λ i k. p.cases i omega) ∙ same) (same_otherwise f g ot) in
+    Goes-of o o' (some l) _
+      (step_so o.nblocks o o' _ _ _ (step_End o.nblocks o o' l (Term.Switch on run ot) e at stable)
+        λ w u here is. (rw is (here_in w.here w e refl),
+          λ old G below read G' x.
+            (([], e), Hand-End w G' e (rw is at x), switch_kept old G G' on.id _ _ read)))
+      whole

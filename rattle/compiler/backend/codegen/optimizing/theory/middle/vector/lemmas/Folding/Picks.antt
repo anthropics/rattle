@@ -1,231 +1,205 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What lanes that fold by a semilattice come to: the lanes that started as the splat of x, took in
--- parts, and were brought together.
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
-from Rattle.lanes_theory.specs.Lane use lane, per
-from Rattle.lanes_theory.specs.Lemmas.Words use lane-lt
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
-from Rattle.vector_theory.specs.Picks use Lanewise, Semi, folded, held_of
-from RattleLemmas.Widths use bits
-from RattleLemmas.Words use truncate
-from native.Nat use add-suc, add-zero, suc-mul, zero-mul
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+-- The steps that bring a sum's lanes together: lanes that do not overflow, shifts within a word,
+-- and pairs of lanes of 16 bits.
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.lanes_theory.specs.Lane use lane, per, result, units
+from Rattle.lanes_theory.specs.Lemmas.Each use lane-Each, lane-shr
+from Rattle.lanes_theory.specs.Lemmas.Words use
+    cut-cut, lane-cut, lane-lt, lane_field, lane_splat, lane_whole
+from Rattle.machine.specs.Sizes use size, width
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.specs.Ops use bin
+from Rattle.mid.types use BinOp, LaneOp, VectorOp
+from Rattle.vector_theory.specs.Carries use Group, word_of
+from Rattle.vector_theory.specs.Lemmas.Folding.Sums use
+    gather-lt, gather_append, gather_cong, gather_ext, gather_pairs, lane-Owes, lane-or-Owes,
+    lane-xor-Owes, products_word
+from Rattle.vector_theory.specs.Picks use Lanewise
+from Rattle.vector_theory.specs.Sums use Gathers, Owes, gather, held
+from Rattle.wide_run.specs.Run use Floats
+from RattleLemmas.Proofs.Bits.Masks use bit_and-lt-two-pow
+from RattleLemmas.Proofs.Numbers use div-two-pow-div
+from RattleLemmas.Widths use bits, w16, w64
+from RattleLemmas.Words use shift_right, truncate
+from native.Nat use
+    add-mod, add-mul, div-le_self, div-one, lt_of_le_of_lt, mod-eq_of_lt, mod-lt, mod-mod, mul-one,
+    pow-zero, zero-mul
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (f : ℕ → ℕ → ℕ) (w : Width) (semi : Semi f w) where
-  abbrev Fits : ℕ → Type 0
-  Fits x = x < 2 ^ bits (width w)
+-- a lane loses nothing of a sum if it is as wide as the sum or if this lane's sum does not
+-- overflow, and nothing of bits
+abbrev pub Room : BinOp → Size → Width → ℕ → ℕ → Type 0
+Room op s w x y =
+    (op ≡ BinOp.Add → (bits (size s) ≤ bits (width w)) ⊎ (x + y < 2 ^ bits (width w)))
+    × (op ≡ BinOp.Mul → bits (size s) ≤ bits (width w))
 
-  abbrev AllFit : ℕ → (ℕ → ℕ) → Type 0
-  AllFit n h = (i : ℕ) → i < n → Fits (h i)
+pub lane-Room : (op : BinOp) (s : Size) (φ : Floats) (w : Width) (a b i : ℕ)
+    → Gathers op
+    → Room op s w (lane w a i) (lane w b i)
+    → i < per w
+    → Owes op (size s) (lane w (result φ (LaneOp.Each op) w a b) i) (lane w a i) (lane w b i)
+unfolding bin
+lane-Room op s φ w a b i Gathers.adds room h = elim (room.0 refl) [
+  | inl fit ↦ lane-Owes BinOp.Add s φ w a b i Gathers.adds (inl fit) h
+  | inr small ↦
+      let x = lane w a i in
+      let y = lane w b i in
+      let B = 2 ^ bits (width w) in
+      ap (truncate (size s))
+        (lane-Each φ BinOp.Add w a b i h ∙ mod-mod (x + y) B ∙ mod-eq_of_lt small)
+      ∙ add-mod x y (2 ^ bits (size s))
+]
+lane-Room op s φ w a b i Gathers.ors room h = lane-or-Owes s φ w a b i h
+lane-Room op s φ w a b i Gathers.xors room h = lane-xor-Owes s φ w a b i h
+lane-Room op s φ w a b i Gathers.muls room h =
+    lane-Owes BinOp.Mul s φ w a b i Gathers.muls (inl (room.1 refl)) h
 
-  pub folded-Fits : (x n : ℕ) (h : ℕ → ℕ) → Fits x → AllFit n h → Fits (folded f x n h)
-  folded-Fits x zero h small all = small
-  folded-Fits x (suc n) h small all =
-      semi.closed _ _ (folded-Fits x n h small λ i l. all i omega) (all n omega)
+pub word_room : (op : BinOp) (s : Size) (φ : Floats) (w : Width) (a b : ℕ)
+    → Gathers op
+    → ((i : ℕ) → i < per w → Room op s w (lane w a i) (lane w b i))
+    → Owes op
+        (size s)
+        (gather op (per w) (lane w (result φ (LaneOp.Each op) w a b)))
+        (gather op (per w) (lane w a))
+        (gather op (per w) (lane w b))
+word_room op s φ w a b g room =
+    gather_pairs op s (per w) (lane w a) (lane w b) (lane w (result φ (LaneOp.Each op) w a b)) g
+      λ i h. lane-Room op s φ w a b i g (room i h) h
 
-  pub folded_ext :
-      (x n : ℕ) (a b : ℕ → ℕ) → ((i : ℕ) → i < n → a i ≡ b i) → folded f x n a ≡ folded f x n b
-  folded_ext x zero a b same = refl
-  folded_ext x (suc n) a b same = ap₂ f (folded_ext x n a b λ i l. same i omega) (same n omega)
+pub held_halved_Room : (op : BinOp) (s : Size) (φ : Floats) (ρ ρ' : Regs) (g h : Group) (words : ℕ)
+    → Gathers op
+    → h.w ≡ g.w
+    → ((q i : ℕ)
+        → q < words
+        → i < per g.w
+        → Room op s g.w (lane g.w (ρ (word_of g q)) i) (lane g.w (ρ (word_of g (words + q))) i))
+    → ((q : ℕ)
+        → q < words
+        → ρ' (word_of h q)
+          ≡ result φ (LaneOp.Each op) g.w (ρ (word_of g q)) (ρ (word_of g (words + q))))
+    → truncate (size s) (held op ρ' h words) ≡ truncate (size s) (held op ρ g (2 * words))
+held_halved_Room op s φ ρ ρ' g h words gathers same_width_lem room same =
+    let w = g.w in
+    let inner = λ (q : ℕ). gather op (per w) (lane w (ρ (word_of g q))) in
+    let upper = λ (q : ℕ). inner (words + q) in
+    let outer = λ (q : ℕ). gather op (per w) (lane w (ρ' (word_of h q))) in
+    let twice : words + words ≡ 2 * words = omega in
+    rw same_width_lem (
+      gather_pairs op s words inner upper outer gathers (λ q l. rw (same q l) (
+        word_room op s φ w (ρ (word_of g q)) (ρ (word_of g (words + q))) gathers
+          λ i k. room q i l k))
+      ∙ sym (gather_append op s words words inner gathers)
+      ∙ ap (λ (m : ℕ). truncate (size s) (gather op m inner)) twice)
 
-  -- what all stand at x leave x
-  pub folded_start :
-      (x n : ℕ) (h : ℕ → ℕ) → Fits x → ((i : ℕ) → i < n → h i ≡ x) → folded f x n h ≡ x
-  folded_start x zero h small all = refl
-  folded_start x (suc n) h small all =
-      ap₂ f (folded_start x n h small λ i l. all i omega) (all n omega) ∙ semi.idem x small
+shift_small : (w : Width) (n : ℕ) → n < per w → n * bits (width w) < 2 ^ 64
+shift_small Width.W8 n h = omega
+shift_small Width.W16 n h = omega
+shift_small Width.W32 n h = omega
+shift_small Width.W64 n h = omega
 
-  pub folded_after :
-      (x m n : ℕ) (h : ℕ → ℕ) → folded f x (m + n) h ≡ folded f (folded f x m h) n λ i. h (m + i)
-  folded_after x m zero h = rw (add-zero m)
-  folded_after x m (suc n) h =
-      rw (add-suc m n) (ap (λ (y : ℕ). f y (h (m + n))) (folded_after x m n h))
+-- a shift of the whole word by n lanes
+pub Shr-lane : (φ : Floats) (w : Width) (v n i : ℕ)
+    → n + i < per w
+    → lane w (result φ (LaneOp.Vector VectorOp.Shr) Width.W64 v (n * bits (width w))) i
+      ≡ lane w v (n + i)
+Shr-lane φ w v n i h =
+    let B = bits (width w) in
+    let c = n * B in
+    let x = truncate w64 v in
+    let r = result φ (LaneOp.Vector VectorOp.Shr) Width.W64 v c in
+    let small : c < 2 ^ 64 = shift_small w n omega in
+    let count : truncate w64 c ≡ c = mod-eq_of_lt small in
+    let under : x / 2 ^ c < 2 ^ 64 = lt_of_le_of_lt (div-le_self x (2 ^ c)) (mod-lt v omega) in
+    let is_r : r ≡ x / 2 ^ c =
+      sym (mod-mod _ (2 ^ 64))
+      ∙ sym (lane_whole r)
+      ∙ lane-shr φ Width.W64 v c 0 omega
+      ∙ ap (λ (a : ℕ). truncate w64 (shift_right w64 a (truncate w64 c))) (lane_whole v)
+      ∙ ap (λ (k : ℕ). truncate w64 (x / 2 ^ k)) count
+      ∙ mod-eq_of_lt under in
+    let moved : (n + i) * B ≡ c + i * B = add-mul n i B in
+    rw (is_r, lane_field w (x / 2 ^ c) i, div-two-pow-div x c (i * B), sym moved)
+      (sym (lane_field w x (n + i)) ∙ lane-cut w v (n + i) h)
 
-  -- f of four in another order
-  shuffled :
-      (a b c d : ℕ) → Fits a → Fits b → Fits c → Fits d → f (f a b) (f c d) ≡ f (f a c) (f b d)
-  shuffled a b c d fa fb fc fd =
-      semi.assoc a b (f c d) fa fb (semi.closed c d fc fd)
-      ∙ ap (f a) (
-          sym (semi.assoc b c d fb fc fd)
-          ∙ ap (λ (x : ℕ). f x d) (semi.comm b c fb fc)
-          ∙ semi.assoc c b d fc fb fd)
-      ∙ sym (semi.assoc a c (f b d) fa fc (semi.closed b d fb fd))
+-- within a word: lanes n up brought into the n below them, by a shift and a lane operation
+pub word_total : (op : BinOp) (s : Size) (φ : Floats) (w : Width) (v n : ℕ)
+    → Gathers op
+    → 2 * n ≤ per w
+    → ((i : ℕ) → i < n → Room op s w (lane w v i) (lane w v (n + i)))
+    → truncate (size s) (
+        gather op n (
+          lane w (
+            result φ
+              (LaneOp.Each op)
+              w v
+              (result φ (LaneOp.Vector VectorOp.Shr) Width.W64 v (n * bits (width w))))))
+      ≡ truncate (size s) (gather op (2 * n) (lane w v))
+word_total op s φ w v n gathers few room =
+    let u = result φ (LaneOp.Vector VectorOp.Shr) Width.W64 v (n * bits (width w)) in
+    let twice : n + n ≡ 2 * n = omega in
+    gather_pairs op s n (lane w v) (λ i. lane w v (n + i))
+      (lane w (result φ (LaneOp.Each op) w v u)) gathers
+      (λ i l.
+        let upper = Shr-lane φ w v n i omega in
+        rw (sym upper) (lane-Room op s φ w v u i gathers (rw upper (room i l)) omega))
+    ∙ sym (gather_append op s n n (lane w v) gathers)
+    ∙ ap (λ (m : ℕ). truncate (size s) (gather op m (lane w v))) twice
 
-  -- two folds that run side by side, each from its own start
-  folded_two : (x y n : ℕ) (a b : ℕ → ℕ)
-      → Fits x
-      → Fits y
-      → AllFit n a
-      → AllFit n b
-      → folded f (f x y) n (λ i. f (a i) (b i)) ≡ f (folded f x n a) (folded f y n b)
-  folded_two x y zero a b fx fy fa fb = refl
-  folded_two x y (suc n) a b fx fy fa fb =
-      let under = λ (h : ℕ → ℕ) (all : AllFit (suc n) h) (i : ℕ) (l : i < n). all i omega in
-      ap (λ (z : ℕ). f z (f (a n) (b n))) (folded_two x y n a b fx fy (under a fa) (under b fb))
-      ∙ shuffled (folded f x n a) (folded f y n b) (a n) (b n) (folded-Fits x n a fx (under a fa))
-          (folded-Fits y n b fy (under b fb)) (fa n omega) (fb n omega)
+-- what the low bits of the word are: those of its first lane
+pub first_lane : (w s : Width) (v : ℕ)
+    → bits (width s) ≤ bits (width w)
+    → truncate (width s) v ≡ truncate (width s) (lane w v 0)
+first_lane w s v fit =
+    let B = bits (width w) in
+    let at : lane w v 0 ≡ v % 2 ^ B = rw (lane_field w v 0, zero-mul B, pow-zero 2, div-one v) in
+    sym (cut-cut v B (bits (width s)) fit) ∙ ap (truncate (width s)) (sym at)
 
-  -- a fold from y goes on from z as well
-  folded_on : (z y n : ℕ) (h : ℕ → ℕ)
-      → Fits z
-      → Fits y
-      → AllFit n h
-      → f z (folded f y n h) ≡ folded f (f z y) n h
-  folded_on z y zero h fz fy all = refl
-  folded_on z y (suc n) h fz fy all =
-      let under : AllFit n h = λ i l. all i omega in
-      sym (semi.assoc z (folded f y n h) (h n) fz (folded-Fits y n h fy under) (all n omega))
-      ∙ ap (λ (x : ℕ). f x (h n)) (folded_on z y n h fz fy under)
+-- `and` of two words, lane by lane
+pub Lanewise-and : (φ : Floats) (w : Width) (a b : ℕ)
+    → Lanewise bit_and w a b (result φ (LaneOp.Each BinOp.And) w a b)
+unfolding bin
+Lanewise-and φ w a b i h =
+    lane-Each φ BinOp.And w a b i h
+    ∙ mod-eq_of_lt (
+        bit_and-lt-two-pow (bits (width w)) (lane w a i) (lane w b i) (lane-lt w a i)
+          (lane-lt w b i))
 
-  -- what has taken in x takes it in again for nothing
-  folded_keeps : (g x n : ℕ) (h : ℕ → ℕ)
-      → Fits g
-      → Fits x
-      → f g x ≡ g
-      → AllFit n h
-      → f (folded f g n h) x ≡ folded f g n h
-  folded_keeps g x zero h fg small kept all = kept
-  folded_keeps g x (suc n) h fg small kept all =
-      let under : AllFit n h = λ i l. all i omega in
-      let F = folded f g n h in
-      let fits = folded-Fits g n h fg under in
-      let last = all n omega in
-      semi.assoc F (h n) x fits last small
-      ∙ ap (f F) (semi.comm (h n) x last small)
-      ∙ sym (semi.assoc F x (h n) fits small last)
-      ∙ ap (λ (y : ℕ). f y (h n)) (folded_keeps g x n h fg small kept under)
+gather_ones : (x : ℕ)
+    → gather BinOp.Add 4 (λ i. lane Width.W16 x i * 1) ≡ gather BinOp.Add 4 (lane Width.W16 x)
+gather_ones x =
+    gather_ext BinOp.Add 4 (λ i. lane Width.W16 x i * 1) (lane Width.W16 x)
+      λ i l. mul-one (lane Width.W16 x i)
 
-  -- the lanes of n pairs brought together, from one start
-  pub folded_both : (x n : ℕ) (a b : ℕ → ℕ)
-      → Fits x
-      → AllFit n a
-      → AllFit n b
-      → folded f x n (λ i. f (a i) (b i)) ≡ folded f (folded f x n a) n b
-  folded_both x n a b small fa fb =
-      ap (λ (y : ℕ). folded f y n λ i. f (a i) (b i)) (sym (semi.idem x small))
-      ∙ folded_two x x n a b small small fa fb
-      ∙ folded_on (folded f x n a) x n b (folded-Fits x n a small fa) small fb
-      ∙ ap (λ (y : ℕ). folded f y n b) (folded_keeps x x n a small small (semi.idem x small) fa)
+-- the word with 1 in each lane of 16 bits
+abbrev pub ones : ℕ
+ones = truncate w64 (truncate w16 1 * units Width.W16)
 
-  lanes_fit : (v n : ℕ) → AllFit n (lane w v)
-  lanes_fit v n i l = lane-lt w v i
-
-  pub held_Fits : (v : ℕ → ℕ) (n x : ℕ) → Fits x → Fits (held_of f w v n x)
-  held_Fits v zero x small = small
-  held_Fits v (suc n) x small =
-      folded-Fits _ (per w) (lane w (v n)) (held_Fits v n x small) (lanes_fit (v n) (per w))
-
-  -- lanes that all stand at x leave x
-  pub held_start : (v : ℕ → ℕ) (n x : ℕ)
-      → Fits x
-      → ((q i : ℕ) → q < n → i < per w → lane w (v q) i ≡ x)
-      → held_of f w v n x ≡ x
-  held_start v zero x small all = refl
-  held_start v (suc n) x small all =
-      let rest = held_start v n x small λ q i l h. all q i omega h in
-      ap (λ (y : ℕ). folded f y (per w) (lane w (v n))) rest
-      ∙ folded_start x (per w) (lane w (v n)) small λ i h. all n i omega h
-
-  held_two : (a b r : ℕ → ℕ) (n x y : ℕ)
-      → Fits x
-      → Fits y
-      → ((q : ℕ) → q < n → Lanewise f w (a q) (b q) (r q))
-      → held_of f w r n (f x y) ≡ f (held_of f w a n x) (held_of f w b n y)
-  held_two a b r zero x y fx fy each = refl
-  held_two a b r (suc n) x y fx fy each =
-      let at = each n omega in
-      let rest = held_two a b r n x y fx fy λ q l. each q omega in
-      ap (λ (z : ℕ). folded f z (per w) (lane w (r n))) rest
-      ∙ folded_ext _ (per w) (lane w (r n)) (λ i. f (lane w (a n) i) (lane w (b n) i)) at
-      ∙ folded_two (held_of f w a n x) (held_of f w b n y) (per w) (lane w (a n)) (lane w (b n))
-          (held_Fits a n x fx) (held_Fits b n y fy) (lanes_fit (a n) (per w))
-          (lanes_fit (b n) (per w))
-
-  held_on :
-      (b : ℕ → ℕ) (n z y : ℕ) → Fits z → Fits y → f z (held_of f w b n y) ≡ held_of f w b n (f z y)
-  held_on b zero z y fz fy = refl
-  held_on b (suc n) z y fz fy =
-      folded_on z (held_of f w b n y) (per w) (lane w (b n)) fz (held_Fits b n y fy)
-        (lanes_fit (b n) (per w))
-      ∙ ap (λ (x : ℕ). folded f x (per w) (lane w (b n))) (held_on b n z y fz fy)
-
-  held_keeps : (a : ℕ → ℕ) (n x : ℕ) → Fits x → f (held_of f w a n x) x ≡ held_of f w a n x
-  held_keeps a zero x small = semi.idem x small
-  held_keeps a (suc n) x small =
-      folded_keeps (held_of f w a n x) x (per w) (lane w (a n)) (held_Fits a n x small) small
-        (held_keeps a n x small) (lanes_fit (a n) (per w))
-
-  -- words that are lane by lane f of two others
-  pub held_both : (a b r : ℕ → ℕ) (n x : ℕ)
-      → Fits x
-      → ((q : ℕ) → q < n → Lanewise f w (a q) (b q) (r q))
-      → held_of f w r n x ≡ held_of f w b n (held_of f w a n x)
-  held_both a b r n x small each =
-      let A = held_of f w a n x in
-      ap (held_of f w r n) (sym (semi.idem x small))
-      ∙ held_two a b r n x x small small each
-      ∙ held_on b n A x (held_Fits a n x small) small
-      ∙ ap (held_of f w b n) (held_keeps a n x small)
-
-  -- two folds from one start go in either order
-  pub held_swap : (a b : ℕ → ℕ) (n m y : ℕ)
-      → Fits y
-      → held_of f w a n (held_of f w b m y) ≡ held_of f w b m (held_of f w a n y)
-  held_swap a b n m y small =
-      let P = held_of f w b m y in
-      let Q = held_of f w a n y in
-      let fp = held_Fits b m y small in
-      let fq = held_Fits a n y small in
-      ap (held_of f w a n) (sym (held_keeps b m y small))
-      ∙ sym (held_on a n P y fp small)
-      ∙ semi.comm P Q fp fq
-      ∙ held_on b m Q y fq small
-      ∙ ap (held_of f w b m) (held_keeps a n y small)
-
-  pub held_after : (v : ℕ → ℕ) (m n x : ℕ)
-      → held_of f w v (m + n) x ≡ held_of f w (λ q. v (m + q)) n (held_of f w v m x)
-  held_after v m zero x = rw (add-zero m)
-  held_after v m (suc n) x =
-      rw (add-suc m n)
-        (ap (λ (y : ℕ). folded f y (per w) (lane w (v (m + n)))) (held_after v m n x))
-
-  -- the upper half of the words taken into the lower
-  pub held_halved : (a r : ℕ → ℕ) (n x : ℕ)
-      → Fits x
-      → ((q : ℕ) → q < n → Lanewise f w (a q) (a (n + q)) (r q))
-      → held_of f w r n x ≡ held_of f w a (2 * n) x
-  held_halved a r n x small each =
-      let twice : n + n ≡ 2 * n = omega in
-      held_both a (λ q. a (n + q)) r n x small each
-      ∙ sym (held_after a n n x)
-      ∙ ap (λ (m : ℕ). held_of f w a m x) twice
-
-  -- words whose lanes are given turn by turn
-  pub held_carried : (v h : ℕ → ℕ) (n x : ℕ)
-      → ((q i : ℕ) → q < n → i < per w → lane w (v q) i ≡ truncate (width w) (h (q * per w + i)))
-      → held_of f w v n x ≡ folded f x (n * per w) λ j. truncate (width w) (h j)
-  held_carried v h zero x lanes = rw (zero-mul (per w))
-  held_carried v h (suc n) x lanes =
-      let H = λ (j : ℕ). truncate (width w) (h j) in
-      rw (suc-mul n (per w)) (
-        ap (λ (y : ℕ). folded f y (per w) (lane w (v n)))
-          (held_carried v h n x λ q i l s. lanes q i omega s)
-        ∙ folded_ext _ (per w) (lane w (v n)) (λ i. H (n * per w + i)) (λ i s. lanes n i omega s)
-        ∙ sym (folded_after x (n * per w) (per w) H))
-
-  -- within a word: the upper part brought into the n lanes below it
-  pub word_halved : (v z x n : ℕ)
-      → Fits x
-      → ((i : ℕ) → i < n → lane w z i ≡ f (lane w v i) (lane w v (n + i)))
-      → folded f x n (lane w z) ≡ folded f x (2 * n) (lane w v)
-  word_halved v z x n small each =
-      let twice : n + n ≡ 2 * n = omega in
-      folded_ext x n (lane w z) (λ i. f (lane w v i) (lane w v (n + i))) each
-      ∙ folded_both x n (lane w v) (λ i. lane w v (n + i)) small (lanes_fit v n)
-          (λ i l. lane-lt w v (n + i))
-      ∙ sym (folded_after x n n (lane w v))
-      ∙ ap (λ (m : ℕ). folded f x m (lane w v)) twice
+-- Lanes of 16 bits added two by two, by MulAdd with ones.
+pub held-ones : (φ : Floats) (ρ ρ' : Regs) (a h : Group) (words : ℕ)
+    → a.w ≡ Width.W16
+    → h.w ≡ Width.W32
+    → ((q i : ℕ) → q < words → i < 4 → lane Width.W16 (ρ (word_of a q)) i < 2 ^ 15)
+    → ((q : ℕ)
+        → q < words
+        → ρ' (word_of h q)
+          ≡ result φ (LaneOp.Vector VectorOp.MulAdd) Width.W16 (ρ (word_of a q)) ones)
+    → held BinOp.Add ρ' h words ≡ held BinOp.Add ρ a words
+held-ones φ ρ ρ' a h words is_a is_h small same =
+    let inner = λ (q : ℕ). gather BinOp.Add 2 (lane Width.W32 (ρ' (word_of h q))) in
+    let each = λ (q : ℕ). gather BinOp.Add 4 (lane Width.W16 (ρ (word_of a q))) in
+    let ones_lane : (i : ℕ) → i < 4 → lane Width.W16 ones i ≡ 1 =
+      λ i l. lane_splat Width.W16 1 i l in
+    let per_word : (q : ℕ) → q < words → truncate w64 (inner q) ≡ truncate w64 (each q) = λ q l.
+      let x = ρ (word_of a q) in
+      rw (same q l) (
+        products_word φ x ones (lane Width.W16 x) (λ i. 1) (λ i h. refl) ones_lane
+          (λ i k. (small q i l k, omega))
+        ∙ ap (truncate w64) (gather_ones x)) in
+    rw (is_a, is_h)
+      (sym (mod-eq_of_lt (gather-lt BinOp.Add words inner Gathers.adds))
+        ∙ gather_cong BinOp.Add Size.S64 words inner each Gathers.adds per_word
+        ∙ mod-eq_of_lt (gather-lt BinOp.Add words each Gathers.adds))

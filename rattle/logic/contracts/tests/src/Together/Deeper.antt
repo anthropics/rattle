@@ -1,211 +1,154 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `Box` again, with `new` and `drop` each moved into a new private helper. That raises its floor and
--- its cost. No client is proved again: this file imports only the link, `ends_with`.
-mod Deeper {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Bounds {𝓁} use satisfying
-from RattleContracts.Crate {𝓁} use Implements, Proved, Sees, declares, known_from
-from RattleContracts.Main {𝓁} use IsAdequate, main_call, program_for
-from RattleContracts.Opaque {𝓁} use
-    Supports, covers_directly, covers_lowered, covers_trans, lowered, lowered_covers, measure_of,
-    public_part, supports_less
-from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
-from RattleContracts.Witness {𝓁} use
-    Covers, clone_contract, clones, drop_contract, drops, offers_enter
-from RattleContractsTests.Memory.Heap.Box {𝓁} use
-    box_cost, clone_meets, drop_meets, get_meets, get_mut_meets, into_inner_meets, new_meets
-from RattleContractsTests.Memory.Heap.BoxLemmas {𝓁} use box_meaning
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use
-    Box, HasAllocator, box_callee, box_clone_declared, box_drop_declared, box_exports,
-    box_get_declared, box_get_mut_declared, box_new_contract, box_new_declared, into_inner_declared
-from RattleContractsTests.Memory.Heap.Sleeping {𝓁} use depth, sleeping_heap
-use RattleContractsTests.Queue.Mir.Core
-from RattleContractsTests.Queue.Mir.Ids use
-    box_clone_id, box_drop_id, box_get_id, box_into_inner_id, box_new_id, box_type
-from RattleContractsTests.Support.Running use finished_well
-from RattleContractsTests.Support.Targets use Chip, big64, little32, little64
-from RattleContractsTests.Support.Twins use ending_with
-from RattleContractsTests.Together.Trees {𝓁} use allocating, smaller
-from RattleContractsTests.Together.Whole {𝓁} use
-    Boxes, crate_of, ends_with, private_part, together_with
-from RattleDenotation.Denotation use denotation
-from RattleLanguage.Options use repeat
-from RattleLanguage.Syntax use
-    Function, call, copy, function, generic, known, named_term, non_null, return, skip, unit, ◌⨾◌
+-- The interface of `join`, which ends if both closures do. `JoinCode.antt` has the source.
+mod Join {𝓁} where
+from Prim.Native.Nat use suc, ℕ
+from RattleAssertions.Shares use Share
+from RattleContracts.Bounds {𝓁} use has_method
+from RattleContracts.Crate {𝓁} use Exports, no_exports
+from RattleContracts.Thread {𝓁} use with_share
+from RattleContracts.Witness {𝓁} use is_fn_once
+from RattleContractsTests.Queue.Mir.Ids use fn_once_trait
+from RattleContractsTests.Support.Effects use MayStart, MayWait, MayWake
 from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Callee
-from RattleMachineTests.Build use generic_fn, over
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Formula {𝓁} use Row
+from RattleLanguage.Value use Callee, Pointer, ptr
+from RattleOwnership.Formula {𝓁} use Bound, Formula, Row, falike, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Forms {𝓁} use fplace
 from RattleOwnership.Lifetime use Lifetime
 from RattleOwnership.Model use Model
 from RattleOwnership.Name {𝓁} use Name, concrete_of
-from RattleOwnership.Needs use Dropping, Needs
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleSep.Statements.Features use HasMapping
-from RattleSep.Statements.Steps {𝓁} use returning
-from RattleSpecs.Bounds {𝓁} use Satisfied, provided
+from RattleOwnership.Needs use Needs
+from RattleOwnership.References use reference
+from RattleOwnership.Setting {𝓁} use the_declarations, the_lifetimes, the_machine, the_notes
+use RattleOwnership.Stage
+from RattleOwnership.Values use unit_type
+from RattleSep.Cost use Affords
+from RattleSpecs.Accounts use Thread
+from RattleSpecs.Bounds {𝓁} use provided
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.Bounds {𝓁} use meets_provided
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
-from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
-from RattleTriples.Measure use Cost, above, first_below, second_below, ≺_trans
-from std.Bool use true
-from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
+from RattleSpecs.Forms.Needs use AllFrom
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
+from RattleSpecs.Proofs.SepScript {𝓁} use others
+from RattleSpecs.Witness {𝓁} use froom
+from RattleTriples.Fold use Fold, IsTotal, partial_fold
+from RattleTriples.Measure use Cost
+from RattleTriples.Obligations use Obligation
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
 
-abbrev new_by_helper : Function
-new_by_helper =
-    generic_fn (over 2 [ named_term box_type [ 0 ] ]) [ generic 0 ] (generic 2) [ generic 2 ]
-      λ value boxed.
-        call boxed (function 990 [ known 0, known 1 ]) [ copy value ] ⨾ return (copy boxed) ⨾ skip
+-- `A: Send`, of what the first closure takes and gives.
+abbrev pub fsent : (pre post : Formula) → Formula
+fsent pre post = falike pre ⋆ falike post
 
-abbrev drop_by_helper : Function
-drop_by_helper = generic_fn (over 2 []) [ non_null ] unit [ unit ] λ boxed done.
-    call done (function 991 [ known 0, known 1 ]) [ copy boxed ] ⨾ return (copy done) ⨾ skip
+-- A closure, its witness of `FnOnce()`, and what calling it gives.
+pub record Side : Type (𝓁 + 1) where
+  pub type : Name
+  pub model : Model
+  pub witness : Concrete
+  pub post : Formula
 
-data Helpers ⦃D : Declarations⦄ : Callee → Row → Type (𝓁 + 1) where
-  new_helper : (T : Name) (glue : Concrete) (needs : Needs)
-      → Covers needs sleeping_heap
-      → Helpers (box_callee 990 T [ glue ]) (row_of (box_new_contract T needs))
-  drop_helper : (T : Name) (glue : Concrete) (β : Lifetime) (d : Dropping) (needs : Model → Needs)
-      → ((m : Model) → Covers (needs m) (d.needs m) × Covers (needs m) sleeping_heap)
-      → Helpers (box_callee 991 T [ glue ]) (
-          provided
-            [ drops glue T β d ]
-            (row_of (drop_contract (Box T) β (record d { needs = needs }))))
+-- The closures may wait only below the join's level, and its caller may hold only locks above it.
+abbrev pub waiting_below : (level : ℕ) → Fold → Needs
+waiting_below level fold = record { fold = fold; waits_below = level; alive = Stage.below 0 }
 
-abbrev floor : Needs
-floor = allocating (depth 3)
+pub from_lower :
+    (level : ℕ) (debts : List Obligation) → AllFrom (suc level) debts → AllFrom level debts
+from_lower level [] h = tt
+from_lower level (debt ∷ rest) (h, others) = (omega, from_lower level rest others)
 
-abbrev cost : Cost
-cost m = above (box_cost floor m)
+abbrev pub side_contract : Lifetime → Needs → Formula → Contract
+side_contract κ needs post =
+    contract [] unit_type (Unit {0}) (λ _. []) (λ _. needs) (λ _. κ) (λ _. ftrue) λ _ _. post
 
-abbrev deeper : Boxes
-deeper = record {
-  floor = depth 3;
-  cost = cost;
-  Helpers = Helpers;
-  functions = [
-    (box_new_id, new_by_helper),
-    (990, Core.box_new),
-    (box_drop_id, drop_by_helper),
-    (991, Core.box_drop),
-    (box_get_id, Core.box_get),
-    (box_into_inner_id, Core.box_into_inner),
-    (box_clone_id, Core.box_clone),
-  ];
+abbrev pub sleeping_join_contract : Lifetime → Needs → (a b : Side) → Contract
+sleeping_join_contract κ needs a b =
+    contract [ reference, reference ] unit_type (Pointer × Pointer) (λ g. [ ptr g.0, ptr g.1 ])
+      (λ _. needs) (λ _. κ)
+      (λ g.
+        fsent (fplace a.type a.model g.0 ⋆ ftrue) (froom a.type g.0 ⋆ a.post)
+        ⋆ fplace a.type a.model g.0
+        ⋆ fplace b.type b.model g.1)
+      λ g _. (froom a.type g.0 ⋆ a.post) ⋆ froom b.type g.1 ⋆ b.post
+
+-- A closure in general: what calling it at an address takes and gives, and on which threads.
+pub record Job : Type (𝓁 + 1) where
+  pub type : Concrete
+  pub witness : Concrete
+  pub Ghost : Type 0
+  pub pointer : Ghost → Pointer
+  pub Suits : Thread → Type 0
+  pub pre : Ghost → Formula
+  pub post : Ghost → Formula
+
+abbrev pub job_contract : Lifetime → Fold → Job → Contract
+job_contract κ fold job = record {
+  parameters = [ reference ];
+  result = unit_type;
+  Ghost = job.Ghost;
+  arguments = λ g. [ ptr (job.pointer g) ];
+  fold = λ _. fold;
+  during = λ _. κ;
+  Suits = λ _. job.Suits;
+  pre = job.pre;
+  post = λ g _. job.post g;
 }
 
-allocates : Covers floor sleeping_heap
-allocates = smaller first_below
+-- For closures that claim only safety. It has no level, and the child borrows half the share.
+abbrev pub plain_join_contract : Lifetime → (a b : Job) → Contract
+plain_join_contract κ a b = record {
+  parameters = [ reference, reference ];
+  result = unit_type;
+  Ghost = a.Ghost × b.Ghost;
+  arguments = λ g. [ ptr (a.pointer g.0), ptr (b.pointer g.1) ];
+  fold = λ _. partial_fold;
+  during = λ _. κ;
+  Suits = λ _ t. ((q : Share) → b.Suits (with_share t q)) × (t.owes ≡ []);
+  pre = λ g. fsent (a.pre g.0) (a.post g.0) ⋆ a.pre g.0 ⋆ b.pre g.1;
+  post = λ g _. a.post g.0 ⋆ b.post g.1;
+}
 
-as_before :
-    {own callback : Needs} → Supports cost own callback → Supports (box_cost floor) own callback
-as_before = supports_less (box_cost floor) λ _. first_below
+-- The child owes its parent a wake-up, so its closure has to end.
+pub record Joins (cost : Cost) (own closures : Fold) : Type 0 where
+  pub affords : Affords cost own closures
+  pub total : IsTotal closures
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ (this : Sees (crate_of deeper).exports)
-    (heap : HasAllocator sleeping_heap) where
-  abbrev boxes : Sees (box_exports floor cost)
-  boxes = public_part (box_exports floor cost) (private_part deeper) this
+mod _ ⦃D : Declarations⦄ where
+  abbrev pub is_side : Lifetime → Needs → Side → Bound
+  is_side κ needs side =
+      is_fn_once side.witness side.type side.model (side_contract κ needs side.post)
 
-  it : Defines 900 box_meaning
-  it = this.defines refl
+  -- The first closure has no home, which is `A: Send`.
+  abbrev pub join_bounds : Lifetime → (level : ℕ) → Fold → (a b : Side) → List Bound
+  join_bounds κ level fold a b =
+      [ is_side κ (waiting_below level fold) a, is_side κ (waiting_below level fold) b ]
 
-  outer_new_meets : (T : Name) (glue : Concrete) (needs : Needs)
-      → Covers needs floor
-      → Implements new_by_helper [ concrete_of T, glue ] (row_of (box_new_contract T needs))
-  outer_new_meets T glue needs may =
-      implementing new_by_helper [ concrete_of T, glue ] (box_new_contract T needs)
-        (known_from boxes) refl refl
-        λ g τ t _ suits. do
-          _ ←
-              invoking _ _ (declares this (inr (new_helper T glue floor allocates))) g [ "pre" ]
-                "box" refl ⊑_static (may.offers t suits) may.fold itself
-          returning refl
-          leaving [ "box" ] refl itself
+  abbrev pub is_job : Lifetime → Fold → Job → Bound
+  is_job κ fold job = has_method job.witness fn_once_trait 0 (job_contract κ fold job)
 
-  outer_drop_meets :
-      (T : Name) (glue : Concrete) (β : Lifetime) (d : Dropping) (needs : Model → Needs)
-      → ((m : Model) → Supports cost (needs m) (d.needs m) × Covers (needs m) floor)
-      → Satisfied (drops glue T β d)
-      → Implements drop_by_helper
-          [ concrete_of T, glue ]
-          (row_of (drop_contract (Box T) β (record d { needs = needs })))
-  outer_drop_meets T glue β d needs may has_drop =
-      implementing drop_by_helper [ concrete_of T, glue ]
-        (drop_contract (Box T) β (record d { needs = needs })) (known_from boxes) refl refl
-        λ g τ t live suits. do
-          let inner : Model → Needs =
-              λ m. lowered (box_cost floor (measure_of (d.needs m))) (needs m)
-          let declared = declares this (
-              inr (
-                drop_helper T glue β d inner λ m.
-                  (lowered_covers
-                      (covers_directly
-                        (supports_less (λ n. n) (λ _. first_below) (as_before (may m).0)))
-                      first_below,
-                    lowered_covers (covers_trans (may m).1 allocates)
-                      (≺_trans first_below (≺_trans first_below second_below)))))
-          let helper =
-              satisfying [ drops glue T β d ]
-                (row_of (drop_contract (Box T) β (record d { needs = inner }))) declared
-                (has_drop, tt)
-          let calls = covers_lowered (as_before (may g.0).0)
-          _ ←
-              invoking _ _ helper g ⦃calm = offers_enter (inner g.0) t (calls.offers t suits)⦄
-                [ "pre" ] "post" refl live (calls.offers t suits) calls.fold itself
-          returning refl
-          leaving [ "post" ] refl itself
+  pub data SleepingJoinDeclares (cost : Cost) : Callee → Row → Type (𝓁 + 1) where
+    sleeping_join_declared :
+        (κ : Lifetime) (level : ℕ) (own closures : Fold) (a b : Side) ⦃starts : MayStart own⦄
+        ⦃waits : MayWait own⦄ ⦃wakes : MayWake own⦄
+        → Joins cost own closures
+        → SleepingJoinDeclares cost
+            (record {
+              id = 780;
+              generic_args = [ concrete_of a.type, a.witness, concrete_of b.type, b.witness ];
+            })
+            (provided
+              (join_bounds κ level closures a b)
+              (row_of (sleeping_join_contract κ (waiting_below (suc level) own) a b)))
+    plain_join_declared : (κ : Lifetime) (a b : Job)
+        → ((t : Thread) → t.owes ≡ [] → a.Suits t)
+        → SleepingJoinDeclares cost
+            (record { id = 780; generic_args = [ a.type, a.witness, b.type, b.witness ] })
+            (provided
+              [ is_job κ partial_fold a, is_job κ partial_fold b ]
+              (row_of (plain_join_contract κ a b)))
 
-  deeper_proved : ⦃has_mapping : HasMapping⦄ → Proved (crate_of deeper)
-  deeper_proved _ _ (inl (box_new_declared T glue needs may)) = outer_new_meets T glue needs may
-  deeper_proved _ _ (inr (new_helper T glue needs may)) = new_meets boxes it heap T glue needs may
-  deeper_proved _ _ (inl (box_drop_declared T glue β d needs may)) =
-      meets_provided (denotation S.declarations drop_by_helper [ concrete_of T, glue ])
-        [ drops glue T β d ] (row_of (drop_contract (Box T) β (record d { needs = needs })))
-        λ bounds. outer_drop_meets T glue β d needs may bounds.0
-  deeper_proved _ _ (inr (drop_helper T glue β d needs may)) =
-      meets_provided (denotation S.declarations Core.box_drop [ concrete_of T, glue ])
-        [ drops glue T β d ] (row_of (drop_contract (Box T) β (record d { needs = needs })))
-        λ bounds. drop_meets boxes it heap T glue β d needs may bounds.0
-  deeper_proved _ _ (inl (into_inner_declared T glue needs may)) =
-      into_inner_meets boxes it heap T glue needs (covers_trans may allocates)
-  deeper_proved _ _ (inl (box_get_declared T glue κ needs _)) =
-      get_meets boxes it heap T glue κ needs
-  deeper_proved _ _ (inl (box_get_mut_declared T glue κ needs _)) =
-      get_mut_meets boxes it heap T glue κ needs
-  deeper_proved _ _ (inl (box_clone_declared T glue w β inner needs may)) =
-      meets_provided (denotation S.declarations Core.box_clone [ concrete_of T, glue, w ])
-        [ clones w T β inner ] (row_of (clone_contract (Box T) β needs))
-        λ bounds.
-          clone_meets boxes it heap T glue w β inner needs (λ m. (as_before (may m).0, (may m).1))
-            bounds.0
-
-still_ends : (chip : Chip) → IsAdequate (together_with deeper chip)
-still_ends chip =
-    ends_with deeper (record { it = λ B sees heap. deeper_proved ⦃builtins = B⦄ sees heap }) chip
-      refl (refl, refl)
-
--- `main` spawns, and the child runs to its end first.
-abbrev Runs : Chip → Type 0
-Runs chip =
-    let e = together_with deeper chip in
-    let schedule = repeat 5 (0, 0) ++ repeat 25 (1, 0) in
-    finished_well (ending_with (program_for e) (main_call e) schedule) ≡ true
-
-runs_on_little32 : Runs little32
-runs_on_little32 = refl
-
-runs_on_little64 : Runs little64
-runs_on_little64 = refl
-
-runs_on_big64 : Runs big64
-runs_on_big64 = refl
+abbrev pub sleeping_join_exports : Cost → Exports
+sleeping_join_exports cost = record no_exports {
+  specs = one_triple_each (SleepingJoinDeclares cost);
+}

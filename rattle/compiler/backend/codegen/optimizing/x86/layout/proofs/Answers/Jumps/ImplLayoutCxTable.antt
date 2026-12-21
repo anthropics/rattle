@@ -2,153 +2,155 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-from native.List use length as the-length
-mod ImplLayoutCxTable {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.block_order.specs.Shape use row_of
+mod LinesAt {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.ids.types use Run
+from Rattle.ids.specs.Rows use rows
+from Rattle.ids.specs.TheConstants use FNS
+from Rattle.ids.types use FnId, Run, Signatures
+from Rattle.wide_low.specs.Grown use Sized
 use Rattle.wide_low.types as wide_low-types
-from Rattle.wide_low.types use Term
-from Rattle.wide_x64_low.specs.Low use LowTerm
+from Rattle.wide_low.types use Inst
+from Rattle.wide_x64_low.specs.Low use Func, LowInst, graph
+from Rattle.x64.types use Inst as Machine, Op-Type as Op
+from Rattle.x64_asm.specs.Steps use row
+from Rattle.x64_asm.specs.TheConstants use LABELS
+from Rattle.x64_asm.types use Code
 use Rattle.x64_layout.crate.needs {𝓁} as goal
-from Rattle.x64_layout.specs.Lemmas.Laying use Fresh-on, Table-done, case_at, take_cases
-from Rattle.x64_layout.specs.Lemmas.Threading use Lands-of
-from Rattle.x64_layout.specs.View use EndsInTable, Fresh, cases_of
-from Rattle.x64_layout_theory.specs.Lemmas.Building use Grew-then, Plain-push, Plain-then
-from Rattle.x64_layout_theory.specs.Lemmas.Finishing use entries_next
-from std.Path use ap, refl, sym, ◌≡◌
+from Rattle.x64_layout.specs.View use Emitted, InstFits, MovedCode, move_of, place_of
+from Rattle.x64_layout.types use frame-Frame as Frame
+from Rattle.x64_layout_theory.specs.Laid use call_item
+from Rattle.x64_layout_theory.specs.Lemmas.Building use
+    Did-then, Plain-here, Plain-push, Plain-then, cleared_plain, get_or_of, rows_at, take_snoc
+from Rattle.x64_layout_theory.specs.Lemmas.Building.Lines use Did-aimed
+from Rattle.x64_layout_theory.specs.Running use Plain, Pushes, PushesAll
+from native.List use get_elem?, get_or, take
+from std.Bool use Bool, false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
--- The loop invariants of `jumps::LayoutCx::table`.
+-- `jumps::lines_at` meets its contract.
 
-abbrev pub run : LowTerm → Run
-run (Term.Table index base target cases) = cases
-run (Term.Jmp to) = record { first = 0; len = 0 }
-run (Term.Jcc cond a b) = record { first = 0; len = 0 }
-run (Term.JccEither x y a b) = record { first = 0; len = 0 }
-run Term.Ret = record { first = 0; len = 0 }
-run Term.Trap = record { first = 0; len = 0 }
+call_plain : (n : ℕ) (c c' : Code) (g : FnId) (via : Bool)
+    → g.id < FNS
+    → Pushes c c' (call_item via g)
+    → Plain n c c'
+call_plain n c c' g false h p = Plain-push p tt λ _. h
+call_plain n c c' g true h p = Plain-push p tt λ _. h
 
--- `jumps::LayoutCx::table` meets its contract.
+PushesAll-plain : (n : ℕ) (xs : List Machine) (c c' : Code) → PushesAll xs c c' → Plain n c c'
+PushesAll-plain n [] c c' e = rw e (Plain-here n c)
+PushesAll-plain n (x ∷ xs) c c' e =
+    Plain-then (Plain-push e.1 tt λ _. tt) (PushesAll-plain n xs e.0 c' e.2)
 
-pub jumps-impl-LayoutCx-table-loop-k-preserved :
-    goal.jumps-impl-LayoutCx-table-loop-k-preserved-goal
-jumps-impl-LayoutCx-table-loop-k-preserved known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    loops.ranged_at (known.loop-k.k + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let same_0 = sym (
-            bridge.element_is known.args.self.now.f.now.blocks known.args.block.id
-              known.element-self-f-blocks.value
-              (record {
-                insts = record { first = 0; len = 0 };
-                term = wide_low-types.Jmp (record { id = 0 });
-                depth = 0;
-              })
-              known.element-self-f-blocks.is) in
-          let same_1 = sym (
-            bridge.element_is known.args.self.now.tables.now known.args.block.id
-              known.element-self-tables.value (record { id = 0 }) known.element-self-tables.is) in
-          let G = known.args.self.now.f.now in
-          let labels = known.args.self.now.tables.now in
-          let b = known.args.block.id in
-          let sits = known.requires.0 in
-          let cases = known.in-Table.cases in
-          let told : (row_of G b).term
-              ≡ Term.Table known.in-Table.index known.in-Table.base known.in-Table.target cases =
-            (simp (same_0, same_1) at
-              (bridge.beside known.element-self-f-blocks.value known.in-Table.is)).0 in
-          let e = rw told at (sits.shaped.ends b known.requires.1) in
-          let k = known.loop-k.k in
-          let count =
-            ap (λ (term : Term _). (run term).len)
-              ((simp (same_0, same_1) at
-                (bridge.beside known.element-self-f-blocks.value known.in-Table.is)).0) in
-          let inv =
-            (simp (same_0, same_1) at
-              (bridge.beside known.element-self-f-blocks.value k-holds)).0 in
-          let test : k < cases.len = known.loop-k-test.is in
-          let Sz = sits.shaped.sized in
-          let long : cases.first + cases.len ≤ the-length G.cases =
-            omega (e.0, Sz.ncases, Sz.cases) in
-          let pushed =
-            (simp (same_0, same_1) at
-              (bridge.beside known.element-self-f-blocks.value known.push-2.ensures.value.0)).0 in
-          let edge = rw told at (
-            (simp (same_0, same_1) at
-              (bridge.beside known.element-self-f-blocks.value known.edge-to.ensures.value)).0) in
-          let r = known.edge-to.result in
-          let ends : EndsInTable G b = (known.requires.1, (cases, known.in-Table.index,
-            known.in-Table.base, known.in-Table.target, told)) in
-          let here : Fresh G labels known.loop-k.out =
-            Fresh-on
-              (Grew-then
-                ((simp (same_0, same_1) at
-                  (bridge.beside known.element-self-f-blocks.value
-                    known.push.ensures.value.0.grew)).0)
-                inv.2.grew)
-              known.requires.3 in
-          bridge.but known.element-self-f-blocks.value (
-            simp (same_0, same_1) ((omega,
-                  (simp (same_0, same_1) at
-                    (bridge.beside known.element-self-f-blocks.value
-                      known.push-2.ensures.value.1)).0,
-                  Plain-then inv.2 (
-                    Plain-push pushed tt
-                      λ full. let t = here full in ((t.fresh b ends).1, omega (edge.1, t.blocks))),
-                  rw told (
-                    entries_next (cases_of G cases) k _ r (rw told at inv.3) inv.4 pushed
-                      (case_at G cases k test long) (Lands-of sits.shaped edge.0) edge.1),
-                  λ full.
-                    let (count, at) = pushed.placed full in
-                    omega (count, inv.4 (pushed.grew.room full))),
-                refl));
-    })
+Emitted-plain : (n : ℕ) (sigs : Signatures) (fr : Frame) (c c' : Code) (x : LowInst)
+    → InstFits fr x
+    → Emitted sigs fr c c' x
+    → Plain n c c'
+Emitted-plain n sigs fr c c' Inst.Nop h e = rw e (Plain-here n c)
+Emitted-plain n sigs fr c c' (Inst.Havoc d) h e = rw e (Plain-here n c)
+Emitted-plain n sigs fr c c' (Inst.Address d at) h e = Plain-push e tt λ _. tt
+Emitted-plain n sigs fr c c' (Inst.Op o) h e = Plain-push e.1 tt λ _. tt
+Emitted-plain n sigs fr c c' (Inst.Call g) h (inl (inl (_, (b, clear, via, e)))) =
+    Plain-then (cleared_plain clear) (call_plain n b c' g via h e)
+Emitted-plain n sigs fr c c' (Inst.Call g) h (inl (inr e)) = call_plain n c c' g false h e.1
+Emitted-plain n sigs fr c c' (Inst.Call g) h (inr e) = PushesAll-plain n (row e.0) c c' e.3
+Emitted-plain n sigs fr c c' (Inst.Move d s) h e = elim e [
+  | inl w ↦ rw w.1 (Plain-here n c)
+  | inr w ↦ moved_plain c c' (move_of (place_of fr d) (place_of fr s)) w
+]
+  where
+    moved_plain : (c c' : Code) (m : Option Op) → MovedCode fr c c' m → Plain n c c'
+    moved_plain c c' (Option.some o) e = Plain-push e.1 tt λ _. tt
+    moved_plain c c' Option.none e = rw e (Plain-here n c)
 
-pub jumps-impl-LayoutCx-table-returns : goal.jumps-impl-LayoutCx-table-returns-goal
-jumps-impl-LayoutCx-table-returns known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let same_0 = sym (
-      bridge.element_is known.args.self.now.f.now.blocks known.args.block.id
-        known.element-self-f-blocks.value
-        (record {
-          insts = record { first = 0; len = 0 };
-          term = wide_low-types.Jmp (record { id = 0 });
-          depth = 0;
-        })
-        known.element-self-f-blocks.is) in
+line_at : (f : Func) (run : Run) (k : ℕ)
+    → Sized f
+    → run.first + run.len ≤ f.ninsts
+    → k < run.len
+    → let x = get_or f.insts (run.first + k) Inst.Nop in
+      (get_elem? f.insts (run.first + k) ≡ some x)
+      × (take (k + 1) (rows f.insts run) ≡ take k (rows f.insts run) ++ [ x ])
+line_at f run k sized inside small =
+    let here =
+      get_or_of f.insts (run.first + k) Inst.Nop
+        (omega (inside, small, sized.ninsts, sized.insts)) in
+    (here, take_snoc (rows f.insts run) k _ (rows_at f.insts run k small ∙ here))
+
+pub jumps-lines_at-returns-then-aimed : goal.jumps-lines_at-returns-then-aimed-goal
+jumps-lines_at-returns-then-aimed known =
     let same_1 = sym (
-      bridge.element_is known.args.self.now.tables.now known.args.block.id
-        known.element-self-tables.value (record { id = 0 }) known.element-self-tables.is) in
-    let G = known.args.self.now.f.now in
-    let labels = known.args.self.now.tables.now in
-    let b = known.args.block.id in
+      bridge.element_is known.args.cx.now.f.now.insts known.row.result
+        known.element-cx-f-insts.value wide_low-types.Nop known.element-cx-f-insts.is) in
+    let same_2 = sym (
+      bridge.element_is known.args.cx.now.f.now.insts (known.row.result + 1)
+        known.element-cx-f-insts-2.value wide_low-types.Nop known.element-cx-f-insts-2.is) in
+    let f = known.args.cx.now.f.now in
+    let run = known.args.insts in
+    let k = known.args.k in
+    let sized = known.requires.0.shaped.sized in
+    let more = known.if-k-before.is in
+    let (g, w, m, is_call, aims, loads, pushes) =
+      ((simp (known.row.is, same_1, same_2, known.end-out) at
+          (bridge.beside known.row.result known.aimed.ensures.value.0)).0)
+        (rw known.if-aimed.is tt) in
+    let first = (line_at f run k sized known.requires.1 (omega (more, known.requires.3))).1 in
+    let second =
+      (line_at f run (k + 1) sized known.requires.1 (omega (more, known.requires.3))).1 in
+    let row : run.first + (k + 1) ≡ run.first + k + 1 = omega in
+    let two : k + 2 ≡ k + 1 + 1 = omega in
+    let x = get_or f.insts (run.first + k) Inst.Nop in
+    let both : take (k + 2) (rows f.insts run) ≡ take k (rows f.insts run) ++ [ x, Inst.Call g ] =
+      rw (two, second, first, row, is_call)
+        (append_assoc (take k (rows f.insts run)) [ x ] [ Inst.Call g ]) in
+    bridge.but known.row.result (
+      simp (known.row.is, same_1, same_2, known.end-out) ((omega, omega more,
+            (simp (known.row.is, same_1, same_2, known.end-out) at
+              (bridge.beside known.row.result known.aimed.ensures.value.2)).0,
+            Plain-push pushes tt λ _. tt,
+            λ π F r from did. rw both (
+              Did-aimed π (graph f) F f.nblocks from _ _ _ x g w m did aims (r.loads g w loads)
+                pushes)),
+          refl))
+
+pub jumps-lines_at-returns : goal.jumps-lines_at-returns-goal
+jumps-lines_at-returns known =
+    let same_1 = sym (
+      bridge.element_is known.args.cx.now.f.now.insts known.row.result
+        known.element-cx-f-insts.value wide_low-types.Nop known.element-cx-f-insts.is) in
+    let same_2 = sym (
+      bridge.element_is known.args.cx.now.clean.now known.row.result known.element-cx-clean.value
+        bridge.no known.element-cx-clean.is) in
+    let f = known.args.cx.now.f.now in
+    let run = known.args.insts in
+    let k = known.args.k in
     let sits = known.requires.0 in
-    let cases = known.in-Table.cases in
-    let told : (row_of G b).term
-        ≡ Term.Table known.in-Table.index known.in-Table.base known.in-Table.target cases =
-      (simp (same_0, same_1, known.end-out) at
-        (bridge.beside known.element-self-f-blocks.value known.in-Table.is)).0 in
-    let count =
-      ap (λ (term : Term _). (run term).len)
-        ((simp (same_0, same_1, known.end-out) at
-          (bridge.beside known.element-self-f-blocks.value known.in-Table.is)).0) in
-    let inv =
-      (simp (same_0, same_1, known.end-out) at
-        (bridge.beside known.element-self-f-blocks.value k-holds)).0 in
-    let same : known.loop-k.k ≡ cases.len = omega (inv.0, known.loop-k-test.is) in
-    let entries = rw (told, same, take_cases G cases) at inv.3 in
-    bridge.but known.element-self-f-blocks.value (
-      simp (same_0, same_1, known.end-out)
-        ((Table-done G labels _ _ _ b _ cases _ _ _ (omega sits.shaped.sized.nblocks)
-              known.requires.1 told refl known.requires.3 inv.1
-              ((simp (same_0, same_1, known.end-out) at
-                (bridge.beside known.element-self-f-blocks.value known.push.ensures.value.0)).0)
-              inv.2 entries,
-            inv.1),
+    let i = run.first + k in
+    let below : i < f.ninsts = omega (known.requires.1, known.requires.2, known.requires.3) in
+    let (here, snoc) =
+      line_at f run k sits.shaped.sized known.requires.1
+        (omega (known.requires.2, known.requires.3)) in
+    let x = get_or f.insts i Inst.Nop in
+    let d = known.args.out.old in
+    let d' = known.args.out.new in
+    let unmoved : known.not-then-k-before.out ≡ d = elim (known).not-then-k-before.branch [
+      | inl v11 ↦ v11.out-is
+      | inr v11 ↦ v11.out-is ∙ v11.aimed.ensures.value.1 v11.if-aimed.is
+    ] in
+    let emitted = rw unmoved at (
+      (simp (known.row.is, same_1, same_2) at
+        (bridge.beside known.row.result known.inst.ensures.value.0)).0) in
+    let grown =
+      Emitted-plain LABELS known.args.cx.now.sigs.now known.args.cx.now.frame d d' x
+        (sits.lines i below) emitted in
+    bridge.but known.row.result (
+      simp (known.row.is, same_1, same_2) ((omega, omega known.requires.2,
+            (simp (known.row.is, same_1, same_2) at
+              (bridge.beside known.row.result known.inst.ensures.value.1)).0,
+            grown,
+            λ π F r from did. rw snoc (
+              Did-then π (graph f) F f.nblocks from d d' _ x grown.grew did
+                (r.lines i x d d' below here emitted))),
           refl))

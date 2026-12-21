@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The end of a box is read under the face of each side.
+-- The line of a side of a box is read under its face.
 
 data B : Type 0 where
   tt : B
@@ -35,5 +35,5 @@ an = λ T x. tt
 
 axiom h : (i : 𝕀) → B
 
-t : (s1 : 𝕀) (x : F 0 1) → B
-t = λ (s1 : 𝕀) x. an (hcom 0 s1 (Type 0) [s1 = 1 ↦ z. F 0 z] (F 0 0)) (box 0 s1 (F 0 0) [s1 = 1 ↦ (z. F 0 z) x] (coe 1 0 (z. F 0 z) x))
+t : (i : 𝕀) (x : F 0 1) (y : F 0 0) → B
+t = λ (i : 𝕀) x y. an (hcom 0 1 (Type 0) [i = 0 ↦ z. F i z] (F 0 0)) (box 0 1 (F 0 0) [i = 0 ↦ (z. F i z) x] (coe 1 0 (z. F 0 z) x))

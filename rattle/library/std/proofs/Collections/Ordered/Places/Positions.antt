@@ -1,284 +1,227 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The functions that make a `Position`, or change the entry at one.
-from RattleGenerated.Prelude use ThisTarget
-mod Positions {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌≤◌
-from Rattle.core.specs.Sequences.Slice.Pairs use at_first, at_last
+-- A search finds the gap where a key belongs, and an entry goes in at that gap's rank.
+mod Ranks {𝓁} where
+from Prim.Native.Nat use bit_or, min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Traits.Cmp use Greater, Less, Ordering
 from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Traits.Cmp use IsTotalOrder, Ordering
-use Rattle.std.crate.needs {𝓁} as needs
-from Rattle.std.crate.proofs.Collections.Ordered.Counts {𝓁} use same_below
-from Rattle.std.crate.proofs.Collections.Ordered.Entries {𝓁} use Guides, still_ascends
-from Rattle.std.crate.proofs.Collections.Ordered.Places.Digits {𝓁} use shifted_in, shifted_out
-from Rattle.std.crate.proofs.Collections.Ordered.Places.Located {𝓁} use child_place, in_child
-from Rattle.std.crate.proofs.Collections.Ordered.Places.Ranks {𝓁} use
-    Misses, at_most_last, into_child, into_leaf, is_altered, length-inserted_at
-from Rattle.std.crate.proofs.Collections.Ordered.Staying {𝓁} use
-    loses_below, loses_own, others_ascend, same_ascend, same_keys_below, same_own_key
-from Rattle.std.specs.Collections.BTree use Ascends, keys
+from Rattle.std.crate.proofs.Collections.Ordered.Descent {𝓁} use own_ascend
+from Rattle.std.crate.proofs.Collections.Ordered.Places.Digits {𝓁} use
+    at_top, digit_fits, one_lower, with_lower
+from Rattle.std.crate.proofs.Collections.Ordered.Entries {𝓁} use Guides, front_below, parts_ascend
+from Rattle.std.crate.proofs.Collections.Ordered.Lists {𝓁} use not_past
+from Rattle.std.specs.Collections.BTree use Ascends, BelongsAt, altered
 from Rattle.std.specs.Collections.Nodes use
-    IsPlace, LeadsTo, LosesOne, Node, first_digit, in_order, inserted_at, node, other_digits,
-    rank_in, replacing, shape_of
-from Rattle.std.specs.Collections.RawTree use IsGap, IsValid, KeepsValid, RawMap
-from RattleGenerated.Prelude use Err, Result
-from native.List use length, length-append, length-map, set
-from std.List use List, ◌∷◌
+    AreBelow, IsGap, IsPlace, LeadsTo, Node, in_first, in_order, inserted_at, later, node,
+    other_digits, rank_in, rank_in_first, rank_of, with_digit
+from RattleGenerated.Prelude use Err
+from native.Bits use bit_or-zero, two-pow-pos, zero-bit_or
+from native.List use drop, length, set, take
+from native.Nat use mul-one
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} where
-  also_loses : (was is old new : List A) (lost : A)
-      → LosesOne was is lost
-      → old ≡ was
-      → new ≡ is
-      → LosesOne old new lost
-  also_loses _ _ _ _ _ (front, back, before, after) old new =
-      (front, back, old ∙ before, new ∙ after)
+mod _ {A : Type 0} (new : A) where
+  pub length-inserted_at :
+      (list : List A) (rank : ℕ) → length (inserted_at list rank new) ≡ suc (length list)
+  length-inserted_at [] _ = refl
+  length-inserted_at (_ ∷ _) zero = refl
+  length-inserted_at (_ ∷ rest) (suc rank) = grind only (length-inserted_at rest rank)
 
-mod _ {K V : Type 0} where
-  abbrev map_of : Node K V → ℕ → RawMap K V
-  map_of root len = record { entries = root.all; len = len; rank = root.rank; shape = shape_of root }
+  inserted_within : (front : List A) (entry : A) (back : List A) (rank : ℕ)
+      → inserted_at front rank new ++ entry ∷ back
+        ≡ inserted_at (front ++ entry ∷ back) (length (take rank front)) new
+  inserted_within [] _ _ zero = refl
+  inserted_within [] _ _ (suc _) = refl
+  inserted_within (_ ∷ _) _ _ zero = refl
+  inserted_within (first ∷ front) entry back (suc rank) =
+      ap (λ it. first ∷ it) (inserted_within front entry back rank)
 
-  pub keeps_keys : (old new : RawMap K V)
-      → keys new.entries ≡ keys old.entries
-      → new.len ≡ old.len
-      → KeepsValid old new
-  keeps_keys old new same counted cmp valid =
-      let key = λ (it : K × V). it.0 in
-      record {
-        ascends = same_ascend cmp old.entries new.entries same valid.ascends;
-        counts =
-            counted
-            ∙ valid.counts
-            ∙ sym (length-map old.entries key)
-            ∙ sym (ap length same)
-            ∙ length-map new.entries key;
-      }
+  inserted_past : (front : List A) (entry : A) (back longer : List A) (rank sum : ℕ)
+      → sum ≡ length front + suc rank
+      → longer ≡ inserted_at back rank new
+      → front ++ entry ∷ longer ≡ inserted_at (front ++ entry ∷ back) sum new
+  inserted_past _ _ _ _ _ zero is _ = absurd (omega only is)
+  inserted_past [] entry back _ rank (suc sum) is there =
+      let same : rank ≡ sum = grind only is in
+      ap (λ it. entry ∷ it) (there ∙ ap (λ (it : ℕ). inserted_at back it new) same)
+  inserted_past (first ∷ front) entry back longer rank (suc sum) is there =
+      ap (λ it. first ∷ it) (inserted_past front entry back longer rank sum (grind only is) there)
 
-  loses_one : (old new : RawMap K V) (lost : K × V)
-      → LosesOne old.entries new.entries lost
-      → new.len ≡ old.len - 1
-      → KeepsValid old new
-  loses_one _ _ lost (front, back, was, is) counted cmp valid = record {
-    ascends =
-        subst (Ascends cmp) (sym is)
-          (others_ascend cmp front lost back (subst (Ascends cmp) was valid.ascends));
-    counts = grind only (was, is, counted, valid.counts, length-append front back,
-        length-append front (lost ∷ back));
-  }
+mod _ {K V : Type 0} (position : ℕ) where
+  pub at_most_last : (entries : List (K × V)) (children : List (Node K V)) (digit i : ℕ)
+      → i ≡ min digit (length entries)
+      → rank_in entries children i position ≡ rank_in entries children digit position
+  at_most_last [] _ _ _ _ = refl
+  at_most_last (_ ∷ _) _ zero zero _ = refl
+  at_most_last (_ ∷ _) _ zero (suc _) is = absurd (grind only is)
+  at_most_last (_ ∷ _) _ (suc _) zero is = absurd (grind only is)
+  at_most_last (_ ∷ rest) children (suc digit) (suc i) is =
+      ap (λ (it : ℕ). length (in_first children) + suc it)
+        (at_most_last rest (later children) digit i (grind only is))
 
-  pub gains_one :
-      (cmp : K → K → Ordering) (old new : RawMap K V) (added : K × V) (gap : ℕ) (root : Node K V)
-      (len : ℕ) {all : List (K × V)}
-      → old ≡ map_of root len
-      → all ≡ inserted_at root.all (root.rank gap) added
-      → new.entries ≡ all
-      → new.len ≡ old.len + 1
-      → IsTotalOrder cmp
-      → IsValid cmp old
-      → IsGap (cmp added.0) old gap
-      → IsValid cmp new
-  gains_one cmp old new added gap _ _ fields inserts same counted total valid belongs =
-      let is : new.entries ≡ inserted_at old.entries (old.rank gap) added =
-        same
-        ∙ inserts
-        ∙ sym (ap (λ (it : RawMap K V). inserted_at it.entries (it.rank gap) added) fields) in
-      record {
-        ascends =
-            subst (Ascends cmp)
-              (sym (is ∙ is_altered (cmp added.0) added old.entries (old.rank gap) belongs))
-              (still_ascends cmp (cmp added.0) (some added) none old.entries (total, λ _. refl)
-                valid.ascends);
-        counts =
-            let longer = ap length is ∙ length-inserted_at added old.entries (old.rank gap) in
-            let before = valid.counts in omega only (longer, before, counted);
-      }
+  pub into_child :
+      (added : K × V) (entries : List (K × V)) (children : List (Node K V)) (i : ℕ)
+      (old new : Node K V)
+      → i ≤ length entries
+      → HasAt children i old
+      → new.all ≡ inserted_at old.all (old.rank position) added
+      → in_order entries (set children i new)
+        ≡ inserted_at (in_order entries children) (rank_in entries children i position) added
+  into_child _ _ [] _ _ _ _ at _ = absurd (grind only at)
+  into_child _ [] (_ ∷ _) (suc _) _ _ inside _ _ = absurd (grind only inside)
+  into_child added [] (first ∷ _) zero old _ _ at there =
+      let same : old ≡ first = grind only at in
+      there ∙ ap (λ (it : Node K V). inserted_at it.all (it.rank position) added) same
+  into_child added (entry ∷ rest) (first ∷ others) zero old _ _ at there =
+      let same : old ≡ first = grind only at in
+      ap (λ it. it ++ entry ∷ in_order rest others)
+        (there ∙ ap (λ (it : Node K V). inserted_at it.all (it.rank position) added) same)
+      ∙ inserted_within added first.all entry (in_order rest others) (first.rank position)
+  into_child added (entry ∷ rest) (first ∷ others) (suc i) old new inside at there =
+      inserted_past added first.all entry (in_order rest others) _ (rank_in rest others i position)
+        _ refl (into_child added rest others i old new (grind only inside) at there)
 
-  -- An insertion at a position's first digit and its others is one at the position.
-  pub ranked :
-      {whole : Node K V} (entries : List (K × V)) (children : List (Node K V)) (gap i : ℕ)
-      (added : K × V) {rest : ℕ} {all new : List (K × V)}
-      → whole ≡ node entries children
-      → rest ≡ other_digits gap
-      → i ≡ min (first_digit gap) (length entries)
-      → all ≡ inserted_at (in_order entries children) (rank_in entries children i rest) added
-      → new ≡ all
-      → new ≡ inserted_at whole.all (whole.rank gap) added
-  ranked entries children gap i added fields others first inserts same =
-      same
-      ∙ inserts
-      ∙ ap (λ (it : ℕ). inserted_at (in_order entries children) it added)
-          (ap (rank_in entries children i) others
-            ∙ at_most_last (other_digits gap) entries children (first_digit gap) i first)
-      ∙ sym (ap (λ (it : Node K V). inserted_at it.all (it.rank gap) added) fields)
+  pub into_leaf : (added : K × V) (entries : List (K × V)) (children : List (Node K V)) (i : ℕ)
+      → i ≤ length entries
+      → length children ≤ i
+      → in_order (take i entries ++ added ∷ drop i entries) children
+        ≡ inserted_at (in_order entries children) (rank_in entries children i position) added
+  into_leaf _ [] _ (suc _) inside _ = absurd (grind only inside)
+  into_leaf _ _ (_ ∷ _) zero _ beyond = absurd (grind only beyond)
+  into_leaf _ [] [] zero _ _ = refl
+  into_leaf _ (_ ∷ _) [] zero _ _ = refl
+  into_leaf added (entry ∷ rest) [] (suc i) inside _ =
+      inserted_past added [] entry (in_order rest []) _ (rank_in rest [] i position) _ refl
+        (into_leaf added rest [] i (grind only inside) omega)
+  into_leaf added (entry ∷ rest) (first ∷ others) (suc i) inside beyond =
+      inserted_past added first.all entry (in_order rest others) _ (rank_in rest others i position)
+        _ refl (into_leaf added rest others i (grind only inside) (grind only beyond))
+
+mod _ {K V : Type 0} (query : K → Ordering) where
+  pub is_altered : (added : K × V) (list : List (K × V)) (rank : ℕ)
+      → BelongsAt query list rank
+      → inserted_at list rank added ≡ altered query (some added) none list
+  is_altered _ [] _ _ = refl
+  is_altered _ (_ ∷ _) zero less = grind only less
+  is_altered added (_ ∷ rest) (suc rank) belongs =
+      grind only (belongs.0, is_altered added rest rank belongs.1)
+
+  belongs_within : (front : List (K × V)) (entry : K × V) (back : List (K × V)) (rank : ℕ)
+      → query entry.0 ≡ Less
+      → BelongsAt query front rank
+      → BelongsAt query (front ++ entry ∷ back) (length (take rank front))
+  belongs_within [] _ _ zero less _ = less
+  belongs_within [] _ _ (suc _) less _ = less
+  belongs_within (_ ∷ _) _ _ zero _ belongs = belongs
+  belongs_within (_ ∷ front) entry back (suc rank) less belongs =
+      (belongs.0, belongs_within front entry back rank less belongs.1)
+
+  belongs_past : (front : List (K × V)) (entry : K × V) (back : List (K × V)) (rank sum : ℕ)
+      → sum ≡ length front + suc rank
+      → AreBelow query front
+      → query entry.0 ≡ Greater
+      → BelongsAt query back rank
+      → BelongsAt query (front ++ entry ∷ back) sum
+  belongs_past _ _ _ _ zero is _ _ _ = absurd (omega only is)
+  belongs_past [] _ back rank (suc sum) is _ greater belongs =
+      let same : rank ≡ sum = grind only is in (greater, subst (BelongsAt query back) same belongs)
+  belongs_past (_ ∷ front) entry back rank (suc sum) is below greater belongs =
+      (below.0, belongs_past front entry back rank sum (grind only is) below.1 greater belongs)
 
 mod _ {K V : Type 0} (cmp : K → K → Ordering) (query : K → Ordering) where
-  pub also_leads : (root tree : Node K V) {digits shift known_digits known_shift : ℕ}
-      → digits ≡ known_digits
-      → shift ≡ known_shift
-      → LeadsTo cmp query root tree known_digits known_shift
-      → LeadsTo cmp query root tree digits shift
-  also_leads root tree {digits} {known_shift = known_shift} same_digits same_shift leads =
-      subst (LeadsTo cmp query root tree digits) (sym same_shift)
-        (subst (λ (it : ℕ). LeadsTo cmp query root tree it known_shift) (sym same_digits) leads)
+  abbrev IsChildGap : List (Node K V) → (i position : ℕ) → Type 0
+  IsChildGap children i position =
+      (child : Node K V) → HasAt children i child → IsGap cmp query child position
 
-  -- What `locate`'s invariant and `search` say, of a node's fields.
-  pub missed :
-      (root tree : Node K V) (entries : List (K × V)) (children : List (Node K V))
-      (digits shift i : ℕ) {slice : List (K × V)} {result : Result ℕ ℕ}
-      → Guides cmp query
-      → shift ≤ 57 × LeadsTo cmp query root tree digits shift
-      → tree ≡ node entries children
-      → slice ≡ entries
-      → result ≡ Err i
-      → (Ascends cmp slice → IsPlace query slice result)
-      → i ≤ length slice
-      → i ≤ 63
-      → Misses cmp query root entries children digits shift i
-  missed root _ entries _ digits shift i {result = result} guides invariant fields same arm says
-        inside fits =
-      record {
-        guides = guides;
-        has_room = invariant.0;
-        leads =
-            subst (λ (it : Node K V). LeadsTo cmp query root it digits shift) fields invariant.1;
-        fits = fits;
-        inside = subst (λ (it : List (K × V)). i ≤ length it) same inside;
-        place = λ all.
-            subst (IsPlace query entries) arm
-              (subst (λ it. Ascends cmp it → IsPlace query it result) same says all);
-      }
+  first_gap : (children : List (Node K V)) (position : ℕ)
+      → IsChildGap children 0 position
+      → Ascends cmp (in_first children)
+      → BelongsAt query (in_first children) (rank_in_first children position)
+  first_gap [] _ _ _ = tt
+  first_gap (first ∷ _) _ gap all = gap first refl all
 
-pub collections-btree_map-position-impl-Position-split-returns-clause-rest :
-    needs.collections-btree_map-position-impl-Position-split-returns-clause-rest-goal
-collections-btree_map-position-impl-Position-split-returns-clause-rest it =
-    shifted_out it.args.self.field-0
+  later_gap : (children : List (Node K V)) (i position : ℕ)
+      → IsChildGap children (suc i) position
+      → IsChildGap (later children) i position
+  later_gap [] _ _ _ _ at = absurd (grind only at)
+  later_gap (_ ∷ _) _ _ gap child at = gap child at
 
-pub collections-btree_map-position-impl-Path-after-returns :
-    needs.collections-btree_map-position-impl-Path-after-returns-goal
-collections-btree_map-position-impl-Path-after-returns it =
-    shifted_in it.args.self.digits it.args.self.shift it.args.count
+  parent_gap :
+      Guides cmp query
+      → (entries : List (K × V)) (children : List (Node K V)) (i position : ℕ) → i ≤ length entries
+      → IsPlace query entries (Err i)
+      → IsChildGap children i position
+      → Ascends cmp (in_order entries children)
+      → BelongsAt query (in_order entries children) (rank_in entries children i position)
+  parent_gap _ [] _ (suc _) _ inside _ _ _ = absurd (grind only inside)
+  parent_gap _ [] children zero position _ _ gap all = first_gap children position gap all
+  parent_gap _ (entry ∷ rest) children zero position _ place gap all =
+      let back = in_order rest (later children) in
+      belongs_within query (in_first children) entry back (rank_in_first children position)
+        (place.1 entry refl)
+        (first_gap children position gap
+          (parts_ascend cmp (in_first children) (entry ∷ back) all).0)
+  parent_gap guides (entry ∷ rest) children (suc i) position inside place gap all =
+      let back = in_order rest (later children) in
+      let greater : query entry.0 ≡ Greater = (place.0).0 in
+      belongs_past query (in_first children) entry back (rank_in rest (later children) i position) _
+        refl
+        (front_below cmp query guides (in_first children) entry back all
+          λ less. cc only (less, greater))
+        greater
+        (parent_gap guides rest (later children) i position (grind only inside)
+          ((place.0).1, place.1) (later_gap children i position gap)
+          ((parts_ascend cmp (in_first children) (entry ∷ back) all).1).1)
 
-pub collections-btree_map-editing-impl-Node-K-V-hold_at-loop-rest-preserved :
-    needs.collections-btree_map-editing-impl-Node-K-V-hold_at-loop-rest-preserved-goal
-collections-btree_map-editing-impl-Node-K-V-hold_at-loop-rest-preserved _ it =
-    let own = it.fields_of-node in
-    let child = it.at_mut-node.result in
-    let at : HasAt own.children it.loop-rest.digit child.old = grind in
-    (λ same. it.loop-rest.invariant.0 (grind
-        (same_keys_below own.entries own.children it.loop-rest.digit child.old child.new at same)),
-      λ same. it.loop-rest.invariant.1 (grind
-        (same_below own.entries own.children it.loop-rest.digit child.old child.new at same)),
-      λ levels index names.
-        let (fewer, inner, here, lifts) = it.loop-rest.invariant.2 levels index names in
-        let (fewest, place, there, inside, sum) =
-          in_child fewer _ own.entries own.children _ _ inner child.old own.is here grind at in
-        let next = it.split-digit-then-digit-len.ensures in
-        (fewest, place, rw (next.digit, next.rest) there, λ x y has sets.
-          let parts = child_place own.entries own.children _ place inner child.old x inside at has sum in
-          lifts x y (rw own.is parts.0) (grind (parts.1 child.new y sets))))
+  pub at_root : (root : Node K V) → LeadsTo cmp query root root 0 57
+  at_root root low _ = subst (IsGap cmp query root) (mul-one low ∙ sym (zero-bit_or low))
 
-pub collections-btree_map-editing-impl-Node-K-V-hold_at-returns-clause-keys :
-    needs.collections-btree_map-editing-impl-Node-K-V-hold_at-returns-clause-keys-goal
-collections-btree_map-editing-impl-Node-K-V-hold_at-returns-clause-keys _ it =
-    let own = it.fields_of-node in
-    let entry = it.hold.result in
-    it.loop-rest.invariant.0 (grind (
-      same_own_key own.entries own.children _ (at_first entry) (at_last entry) it.hold.ensures.value refl))
+  -- The search has reached a node with these fields, and missed at this index.
+  pub record Misses (root : Node K V) (entries : List (K × V)) (children : List (Node K V))
+      (digits shift i : ℕ) : Type 0 where
+    pub guides : Guides cmp query
+    pub has_room : shift ≤ 57
+    pub leads : LeadsTo cmp query root (node entries children) digits shift
+    pub fits : i ≤ 63
+    pub inside : i ≤ length entries
+    pub place : Ascends cmp entries → IsPlace query entries (Err i)
 
-pub collections-btree_map-editing-impl-Node-K-V-remove_at-returns-then-rest-ne0-clause-loses :
-    needs.collections-btree_map-editing-impl-Node-K-V-remove_at-returns-then-rest-ne0-clause-loses-goal
-collections-btree_map-editing-impl-Node-K-V-remove_at-returns-then-rest-ne0-clause-loses _ it =
-    let own = it.fields_of-self in
-    let child = it.checked_index_mut.result in
-    let index = it.split-digit.result.0 in
-    let lost = it.remove_at-entry.result in
-    also_loses (in_order own.entries own.children)
-      (in_order own.entries (set own.children index child.new)) it.args.self.old.all
-      it.args.self.new.all lost
-      (loses_below own.entries own.children index child.old child.new lost omega grind
-        it.remove_at-entry.ensures.loses)
-      grind grind
+mod _ {K V : Type 0} {cmp : K → K → Ordering} {query : K → Ordering} {root : Node K V}
+    {entries : List (K × V)} {children : List (Node K V)} {digits shift i : ℕ}
+    (misses : Misses cmp query root entries children digits shift i) where
+  root_gap : (low : ℕ)
+      → low < 2 ^ shift
+      → IsChildGap cmp query children i (low * 2 ^ (57 - shift) * 64)
+      → IsGap cmp query root (bit_or (with_digit digits shift i) low)
+  root_gap low below gap =
+      let own = i * 2 ^ shift + low in
+      let position = low * 2 ^ (57 - shift) * 64 in
+      let parts = at_top shift i low misses.has_room below in
+      let same : rank_of entries children (own * 2 ^ (57 - shift))
+          ≡ rank_in entries children i position =
+        ap (λ (it : ℕ). rank_in entries children it (other_digits (own * 2 ^ (57 - shift)))) parts.0
+        ∙ ap (rank_in entries children i) parts.1 in
+      subst (IsGap cmp query root) (sym (with_lower digits shift i low below)) (
+        misses.leads own (digit_fits (2 ^ shift) i low misses.fits below) λ all.
+          subst (BelongsAt query (in_order entries children)) (sym same) (
+            parent_gap cmp query misses.guides entries children i position misses.inside
+              (misses.place (own_ascend cmp entries children all)) gap all))
 
-pub collections-btree_map-editing-impl-Node-K-V-remove_at-returns-clause-loses :
-    needs.collections-btree_map-editing-impl-Node-K-V-remove_at-returns-clause-loses-goal
-collections-btree_map-editing-impl-Node-K-V-remove_at-returns-clause-loses _ it =
-    let own = it.fields_of-self in
-    let lost = it.take_own-entry.result in
-    also_loses (in_order own.entries own.children)
-      (replacing it.index.result none own.entries own.children) it.args.self.old.all
-      it.args.self.new.all lost
-      (loses_own own.entries own.children it.index.result lost it.take_own-entry.ensures.value)
-      grind grind
+  pub ends_in_leaf : length children ≤ i → IsGap cmp query root (with_digit digits shift i)
+  ends_in_leaf beyond =
+      subst (IsGap cmp query root) (bit_or-zero (with_digit digits shift i))
+        (root_gap 0 (two-pow-pos shift) λ child at. absurd (not_past children i child at beyond))
 
-pub collections-btree_map-editing-impl-Node-K-V-2-insert_at-returns-then-index-len-clause-inserts :
-    needs.collections-btree_map-editing-impl-Node-K-V-2-insert_at-returns-then-index-len-clause-inserts-goal
-collections-btree_map-editing-impl-Node-K-V-2-insert_at-returns-then-index-len-clause-inserts _ it =
-    let own = it.fields_of-self in
-    let index = it.min-index.result in
-    ranked own.entries own.children it.args.gap.field-0 index it.args.entry own.is
-      it.split-digit.ensures.rest
-      (omega only (it.min-index.ensures.value, it.len.ensures.value, it.split-digit.ensures.digit))
-      (into_leaf it.split-digit.result.1.field-0 it.args.entry own.entries own.children index omega
-        omega)
-      grind
-
-pub collections-btree_map-editing-impl-Node-K-V-2-insert_at-returns-then-not-is_too_full-clause-inserts :
-    needs.collections-btree_map-editing-impl-Node-K-V-2-insert_at-returns-then-not-is_too_full-clause-inserts-goal
-collections-btree_map-editing-impl-Node-K-V-2-insert_at-returns-then-not-is_too_full-clause-inserts _ it =
-    let own = it.fields_of-self in
-    let child = it.at_mut-child.result in
-    let index = it.min-index.result in
-    ranked own.entries own.children it.args.gap.field-0 index it.args.entry own.is
-      it.split-digit.ensures.rest
-      (omega only (it.min-index.ensures.value, it.len.ensures.value, it.split-digit.ensures.digit))
-      (into_child it.split-digit.result.1.field-0 it.args.entry own.entries own.children index
-        child.old it.borrow-insert_at.new omega it.at_mut-child.ensures.value
-        it.insert_at-position.ensures.inserts)
-      grind
-
-pub collections-btree_map-editing-impl-Node-K-V-2-insert_at-returns-clause-inserts :
-    needs.collections-btree_map-editing-impl-Node-K-V-2-insert_at-returns-clause-inserts-goal
-collections-btree_map-editing-impl-Node-K-V-2-insert_at-returns-clause-inserts _ it =
-    let own = it.fields_of-self in
-    let child = it.at_mut-child.result in
-    let index = it.min-index.result in
-    ranked own.entries own.children it.args.gap.field-0 index it.args.entry own.is
-      it.split-digit.ensures.rest
-      (omega only (it.min-index.ensures.value, it.len.ensures.value, it.split-digit.ensures.digit))
-      (into_child it.split-digit.result.1.field-0 it.args.entry own.entries own.children index
-        child.old it.borrow-insert_at.new omega it.at_mut-child.ensures.value
-        it.insert_at-position.ensures.inserts)
-      grind
-
-pub collections-btree_map-by_position-impl-RawMap-K-V-hold_at-returns-clause-valid :
-    needs.collections-btree_map-by_position-impl-RawMap-K-V-hold_at-returns-clause-valid-goal
-collections-btree_map-by_position-impl-RawMap-K-V-hold_at-returns-clause-valid _ it =
-    keeps_keys it.args.self.old it.args.self.new grind grind
-
-pub collections-btree_map-by_position-impl-RawMap-K-V-insert_at-returns-then-not-is_too_full-clause-valid :
-    needs.collections-btree_map-by_position-impl-RawMap-K-V-insert_at-returns-then-not-is_too_full-clause-valid-goal
-collections-btree_map-by_position-impl-RawMap-K-V-insert_at-returns-then-not-is_too_full-clause-valid _ it cmp
-      total valid gap =
-    let own = it.fields_of-self in
-    gains_one cmp it.args.self.old it.args.self.new it.args.entry it.args.gap.field-0 own.root
-      own.len own.is it.insert_at-position.ensures.inserts grind grind total valid gap
-
-pub collections-btree_map-by_position-impl-RawMap-K-V-insert_at-returns-clause-valid :
-    needs.collections-btree_map-by_position-impl-RawMap-K-V-insert_at-returns-clause-valid-goal
-collections-btree_map-by_position-impl-RawMap-K-V-insert_at-returns-clause-valid _ it cmp total valid gap =
-    let own = it.fields_of-self in
-    gains_one cmp it.args.self.old it.args.self.new it.args.entry it.args.gap.field-0 own.root
-      own.len own.is it.insert_at-position.ensures.inserts grind grind total valid gap
-
-pub collections-btree_map-by_position-impl-RawMap-K-V-2-remove_at-returns-clause-valid :
-    needs.collections-btree_map-by_position-impl-RawMap-K-V-2-remove_at-returns-clause-valid-goal
-collections-btree_map-by_position-impl-RawMap-K-V-2-remove_at-returns-clause-valid _ it =
-    let map = it.args.self in
-    let lost = it.remove_at-entry.result in
-    loses_one map.old map.new lost
-      (also_loses it.fields_of-self.root.all it.borrow-remove_at.new.all map.old.entries
-        map.new.entries lost it.remove_at-entry.ensures.loses grind grind)
-      grind
+  pub goes_to_child : (child : Node K V) (lower : ℕ)
+      → HasAt children i child
+      → lower + 6 ≡ shift
+      → LeadsTo cmp query root child (with_digit digits shift i) lower
+  goes_to_child child lower at next low below gap =
+      let (unit, position) = one_lower shift lower low misses.has_room next in
+      root_gap low (omega only (unit, below)) λ other also.
+        let same : child ≡ other = cc only (at, also) in
+        subst (IsGap cmp query other) (sym position)
+          (subst (λ (it : Node K V). IsGap cmp query it (low * 2 ^ (57 - lower))) same gap)

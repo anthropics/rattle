@@ -1,72 +1,99 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What holds while an aggregate is encoded or decoded field by field.
+-- What holds while a static's terms and initial value are written.
 
-mod Encoding {𝓁} where
+mod Freezing {𝓁} where
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.interpreter.specs.Holding {𝓁} use
-    AllFit, Fits, Gives, Grows, HasCount, HasShape, IsSettled, Owns, Sized
-from Rattle.interpreter.specs.Types.DenotationContextEvaluator use Evaluator
+from Rattle.interpreter.specs.Holding {𝓁} use Fits, Grows, HasCount, HasShape, IsSettled, Owns
+from Rattle.interpreter.specs.Types.MachineFreezeApplied use Applied
+from Rattle.interpreter.specs.Types.MachineFreezeFreezer use Freezer
+from Rattle.interpreter.specs.Types.MachineFreezeWaiting use Waiting
+from Rattle.interpreter.specs.Types.MachineFreezeWanted use Wanted
 from Rattle.interpreter.types use
-    denotation-encoding-Decoding as Decoding, denotation-encoding-Encoding as Encoding,
-    language-bytes-Byte as Byte, language-value-Begun as Begun, language-value-Value as Value,
-    outcome-Outcome as Outcome
+    machine-freeze-Freeze as Freeze, machine-freeze-Freezing as Freezing,
+    machine-freeze-Terms as Terms, machine-freeze-Waiting as Waiting-variants,
+    outcome-Fault as Fault
 from Rattle.layout.specs.Interpreting use Known
-from Rattle.layout.types use concrete-Concrete as Concrete
-from Rattle.stack.specs.Machine use Contract
-from RattleGenerated.Prelude use Result
+from Rattle.mir.specs.Constants use Constants, add_constant, constants_of
+from Rattle.stack.specs.Machine use Contract, Goes
+from Rattle.stack.types use step-Step as Step
+from RattleGenerated.Prelude use Result, ⊤
+from RattleLanguage.Syntax use Constant
 from RattleLemmas.Quantifiers use All
 from RattleLemmas.Results use IfOk
 from native.List use length
-from std.List use List as Vec
+from std.List use List
 from std.Path use ◌≡◌
 
-pub record IsEncoding (known : Known) (frame : Encoding) : Type 0 where
-  pub shaped : HasShape known frame.ty
-  pub sized : Sized known frame.ty (length frame.encoded)
-  pub counted : HasCount known frame.ty frame.variant (length frame.fields.now + frame.repeats)
-  pub fit : All (Fits known) frame.fields.now
+abbrev pub IsListed : Terms → (index : ℕ) → Type 0
+IsListed terms index = index < length terms.entries
 
-abbrev pub BeginsEncoding : Concrete → Known → Begun (Vec Byte) Encoding → Type 0
-BeginsEncoding ty known (Begun.Done it) = Sized known ty (length it)
-BeginsEncoding ty known (Begun.Fields it) = (it.ty ≡ ty) × IsEncoding known it
+abbrev pub AreListed : Terms → (indices : List ℕ) → Type 0
+AreListed terms indices = All (IsListed terms) indices
 
-abbrev pub encoding : Contract {0} Evaluator Encoding (Encoding × ℕ) (Result (Vec Byte) Outcome)
-encoding = record {
-  Pre = λ old task. IsEncoding old.types task;
-  Post = λ old task new result.
-      Gives old.types new.types (λ known it. Sized known task.ty (length it)) result;
-  Awaits = λ frame old task middle inner.
-      Grows old.types middle.types
-      × (task.ty ≡ frame.0.ty)
-      × IsEncoding middle.types frame.0
-      × (frame.0.index < length frame.0.fields.now)
-      × Sized middle.types inner.ty (length inner.encoded)
-      × (frame.1 + length inner.encoded ≤ length frame.0.encoded);
+pub record IsWhole (terms : Terms) : Type 0 where
+  pub one_each : length terms.list ≡ length terms.entries
+  pub parts : All (λ entry. AreListed terms entry.parts) terms.entries
+
+abbrev pub Extends : (old new : Terms) → Type 0
+Extends old new = IsWhole new × (length old.entries ≤ length new.entries)
+
+abbrev pub AddsOne : (old new : Constants) → Type 0
+AddsOne old new = (last : Constant) × (constants_of new ≡ add_constant (constants_of old) last)
+
+abbrev pub IsApplied : Terms → Applied → Type 0
+IsApplied terms it = All (Owns it.whole.types.now) it.arguments × AreListed terms it.parts
+
+abbrev pub IsWaiting : Terms → Waiting → Type 0
+IsWaiting terms (Waiting-variants.Argument it) = IsApplied terms it
+IsWaiting _ _ = ⊤
+
+-- The contract of `term`.
+abbrev pub listing : Contract {0} Terms Wanted Waiting (Result ℕ Fault)
+listing = record {
+  Pre = λ old it. IsWhole old × Owns it.types.now it.concrete;
+  Post = λ old _ new result. IfOk result λ it. Extends old new × IsListed new it;
+  Awaits = λ frame old _ middle _. Extends old middle × IsWaiting middle frame;
 }
 
--- A partly decoded variant, with at least `more` fields left.
-pub record Decodes (known : Known) (frame : Decoding) (more : ℕ) : Type 0 where
-  pub owned : Owns known frame.ty
-  pub shaped : HasShape known frame.ty
-  pub sized : Sized known frame.ty (length frame.encoded.now)
-  pub fit : AllFit known frame.fields
-  pub settled : All (IsSettled known) frame.fields
-  pub counted : HasCount known frame.ty frame.variant (frame.listed + frame.repeats)
-  pub within : length frame.fields + more ≤ frame.listed
+abbrev pub ListsRest : (now new : Terms) → Step Wanted Waiting (Result ℕ Fault) → Type 0
+ListsRest now new step =
+    (old : Terms) (task : Wanted) → Extends old now → Goes listing old task new step
 
-abbrev pub IsDecoding : Known → Decoding → Type 0
-IsDecoding known frame = Decodes known frame 0
+abbrev pub known_to : Freezer → Known
+known_to it = it.evaluator.old.types
 
-abbrev pub BeginsDecoding : Known → Begun Value Decoding → Type 0
-BeginsDecoding known (Begun.Done it) = Fits known it × IsSettled known it
-BeginsDecoding known (Begun.Fields it) = IsDecoding known it
+abbrev pub Follows : (old new : Freezer) → Type 0
+Follows old new = Grows (known_to old) (known_to new) × Extends old.terms new.terms
 
-abbrev pub decoding : Contract {0} Evaluator Decoding Decoding (Result Value Outcome)
-decoding = record {
-  Pre = λ old task. IsDecoding old.types task;
-  Post =
-      λ old _ new result. Gives old.types new.types Fits result × IfOk result (IsSettled new.types);
-  Awaits = λ frame old _ middle _. Grows old.types middle.types × Decodes middle.types frame 1;
+pub record IsFreezing (now : Freezer) (frame : Freezing) : Type 0 where
+  pub whole : IsWhole now.terms
+  pub shaped : HasShape (known_to now) frame.concrete
+  pub counted :
+      HasCount (known_to now) frame.concrete frame.variant (length frame.values.now + frame.repeats)
+  pub fit : All (Fits (known_to now)) frame.values.now
+  pub settled : All (IsSettled (known_to now)) frame.values.now
+
+abbrev pub freezing : Contract {0} Freezer Freeze Freezing (Result Constants Fault)
+freezing = record {
+  Pre = λ old task.
+      IsWhole old.terms
+      × IsListed old.terms task.term
+      × Fits (known_to old) task.value.now
+      × IsSettled (known_to old) task.value.now;
+  Post = λ old task new result. IfOk result λ out. Follows old new × AddsOne task.out out;
+  Awaits = λ frame old task middle _.
+      Follows old middle
+      × (frame.out ≡ task.out)
+      × IsFreezing middle frame
+      × (frame.index < length frame.values.now);
 }
+
+abbrev pub FreezesRest :
+    Freezer → Freezing → Freezer → Step Freeze Freezing (Result Constants Fault) → Type 0
+FreezesRest now frame new step =
+    (old : Freezer) (task : Freeze)
+    → Follows old now
+    → frame.out ≡ task.out
+    → Goes freezing old task new step

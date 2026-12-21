@@ -1,107 +1,54 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What can be read off the rows of a finished listing.
+-- What `fold.rt` computes, on words of 64 bits.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.specializer_rules.specs.Alike use has_place, reads_term
-from Rattle.specializer_rules.specs.Building use can_be_read, has_list
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use Statement, skip, ◌⨾◌
-from RattleMirOptimizer.Sleeping use body_keeps_to
-from RattleSpecializer.Code use
-    Constant, Instruction, Listing, Op, Other, Reading, Store, blank, by_itself, constant_at,
-    reads_a, reads_b, slice
-use RattleSpecializer.Meaning
-from RattleTables.Table use IsIn
-from native.List use get_elem?, get_or, length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use some
-from std.Path use ◌≡◌
+use Prim.Native.Nat
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from RattleLanguage.Options use only_if
+from RattleLanguage.Syntax use
+    BinaryOp, UnaryOp, add, bit_and, bit_or, bit_xor, div, mul, neg, rem, shl, shr, sub
+from RattleMirOptimizer.Folding use Scalar, may_wrap
+from native.Bool use eqb, ltb
+from std.Bool use Bool, false, ◌&&◌
+from std.Option use Option, none, some
 
--- Of a store with this many constants.
-abbrev pub IsAmongConstants : (count value : ℕ) → Type 0
-IsAmongConstants count value = (2 ^ 31 ≤ value) × (value - 2 ^ 31 < count)
+abbrev pub wrapping_sub : ℕ → ℕ → ℕ
+wrapping_sub a b = (a + (2 ^ 64 - b)) % 2 ^ 64
 
-abbrev pub IsThereIfConstant : (count value : ℕ) → Type 0
-IsThereIfConstant count value = 2 ^ 31 ≤ value → value - 2 ^ 31 < count
+abbrev pub unary_bits : UnaryOp → ℕ → Option ℕ
+unary_bits neg a = some (wrapping_sub 0 a)
+unary_bits UnaryOp.not a = some (2 ^ 64 - 1 - a)
+unary_bits _ _ = none
 
-abbrev pub by_themselves : Reading → Reading
-by_themselves reading = record reading { name = λ _. some by_itself }
+-- The operator gives its left operand.
+abbrev pub keeps_left : BinaryOp → (right : ℕ) → Bool
+keeps_left (add _) b = eqb b 0
+keeps_left (sub _) b = eqb b 0
+keeps_left (mul _) b = eqb b 1
+keeps_left (div _) b = eqb b 1
+keeps_left _ _ = false
 
-abbrev pub names_terms : Statement → Bool
-names_terms (Syntax.assign _ (Syntax.size_from _)) = true
-names_terms (Syntax.assign _ (Syntax.align_from _)) = true
-names_terms (Syntax.assign _ (Syntax.is_same _ _)) = true
-names_terms (Syntax.assign _ (Syntax.table_pointer _)) = true
-names_terms (Syntax.assign _ (Syntax.function_pointer _)) = true
-names_terms (Syntax.assign _ _) = false
-names_terms (Syntax.vector _ _) = false
-names_terms _ = true
+mod _ (it : Scalar) where
+  abbrev pub masked : ℕ → ℕ
+  masked bits = Nat.bit_and bits (it.count - 1)
 
-abbrev pub IsScalar : (term : ℕ) → Type 0
-IsScalar term = term < 20
+  -- This puts signed numbers in the order of their bits.
+  abbrev pub flipped : ℕ → ℕ
+  flipped bits = Nat.bit_xor bits it.sign
 
-mod _ (store : Store) where
-  -- As `operands_of`.
-  abbrev pub operands_in : Instruction → List ℕ
-  operands_in i = elim i.op [
-    | Op.construct ↦ slice store.lists i.a i.b
-    | Op.call ↦ slice store.lists i.a i.b
-    | Op.other ↦ slice store.lists i.a i.b
-    | op ↦ cond (reads_a op) [ i.a ] [] ++ cond (reads_b op) [ i.b ] []
-  ]
+  abbrev pub sign_extended : ℕ → ℕ
+  sign_extended bits = wrapping_sub (flipped bits) it.sign
 
-  abbrev pub mentions_in : Instruction → Other → List ℕ
-  mentions_in i leaf = slice store.lists (i.a + i.b) leaf.term_count
-
-  abbrev pub IsConstant : (value : ℕ) → Type 0
-  IsConstant value = IsAmongConstants (length store.constants) value
-
-  -- What it points to is there, so a longer store says the same of it.
-  pub record IsInside (row : Instruction) : Type 0 where
-    pub list : has_list row.op ≡ true → row.a + row.b ≤ length store.lists
-    pub leaf :
-        row.op ≡ Op.other
-        → (leaf : Other) × (get_elem? store.others row.c ≡ some leaf)
-          × (row.a + row.b + leaf.term_count ≤ length store.lists)
-    pub constants : (value : ℕ)
-        → IsIn value (operands_in row)
-        → value < 2 ^ 31 ⊎ ((own : Constant) × (constant_at store value ≡ some own))
-
-  abbrev pub KeepsTo : (may_sleep : Bool) → Instruction → Type 0
-  KeepsTo may_sleep row =
-      (leaf : Other)
-      → row.op ≡ Op.other
-      → get_elem? store.others row.c ≡ some leaf
-      → body_keeps_to may_sleep (leaf.statement ⨾ skip) ≡ true
-
-  -- `P` holds of each term that the row needs, but for a callee.
-  pub record Mentions (P : (term : ℕ) → Type 0) (row : Instruction) : Type 0 where
-    pub ty : can_be_read row.op ≡ true → P row.ty
-    pub term :
-        (reads_term row.op ≡ true) ⊎ (has_place row.op ≡ true) ⊎ (row.op ≡ Op.storage) → P row.c
-    pub leaf : (leaf : Other) (term : ℕ)
-        → row.op ≡ Op.other
-        → get_elem? store.others row.c ≡ some leaf
-        → IsIn term (mentions_in row leaf)
-        → P term
-
-  pub record IsTidy (listing : Listing) : Type 0 where
-    pub inside : (row : Instruction) → IsIn row listing → IsInside row
-    pub no_gaps : (row : Instruction) → IsIn row listing → ¬ (row.op ≡ Op.nothing)
-    pub earlier : (position value : ℕ) (row : Instruction)
-        → get_elem? listing position ≡ some row
-        → IsIn value (operands_in row)
-        → value < 2 ^ 31
-        → (value < position) × (can_be_read (get_or listing value blank).op ≡ true)
-
-abbrev pub ReturnsLast : Listing → Type 0
-ReturnsLast listing =
-    (position later : ℕ) (row : Instruction)
-    → (get_or listing position blank).op ≡ Op.return
-    → position < later
-    → get_elem? listing later ≡ some row
-    → row.op ≡ Op.end_storage
+  abbrev pub binary_bits : BinaryOp → ℕ → ℕ → Option ℕ
+  binary_bits (add mode) a b = only_if (may_wrap mode) ((a + b) % 2 ^ 64)
+  binary_bits (sub mode) a b = only_if (may_wrap mode) (wrapping_sub a b)
+  binary_bits (mul mode) a b = only_if (may_wrap mode) (a * b % 2 ^ 64)
+  binary_bits (div _) a b = only_if (eqb it.sign 0 && ltb 0 b) (a / b)
+  binary_bits (rem _) a b = only_if (eqb it.sign 0 && ltb 0 b) (a % b)
+  binary_bits bit_and a b = some (Nat.bit_and a b)
+  binary_bits bit_or a b = some (Nat.bit_or a b)
+  binary_bits bit_xor a b = some (Nat.bit_xor a b)
+  binary_bits (shl mode) a b = only_if (may_wrap mode && ltb b it.width) (a * 2 ^ b % 2 ^ 64)
+  binary_bits (shr _) a b = only_if (eqb it.sign 0 && ltb b it.width) (a / 2 ^ b)
+  binary_bits _ _ _ = none

@@ -1,203 +1,243 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The sweeper's tables as the steps see them.
+-- A rebuild adds only what may follow, and moves words where the old program does.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Existing use IsIndexed
-from Rattle.flat.specs.Sets use live_in, sets_of
-from Rattle.flat.specs.Swept use no_life
-from Rattle.flat.specs.Types.SweepSweeper use Sweeper
-from Rattle.flat.specs.View use IsCounted, names_symbol, number_of, program_of
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Cells use AreListed, IsAccess as IsWithin, IsFew, IsPair, IsVector
+from Rattle.flat.specs.Internal.Existing use NamesWithin, Totals, ValueExists
+from Rattle.flat.specs.Internal.Fine use
+    AreCompared, AreFine, AreWords, HasSide, HasWords, IsAddress, IsConstant, IsIdle, IsLive,
+    IsSide, IsThere, KeepsWords, Makes, MovesNoWord, Refines
+from Rattle.flat.specs.Internal.Mirrors use IsMirrored, Revives
+from Rattle.flat.specs.Internal.Promoting use
+    AreBuilt, IsAccess, IsChosen, IsDoing, IsDue, IsFramed, IsLoose, IsRebuiltBelow, IsTable, Job,
+    is_folded
+from Rattle.flat.specs.Internal.Shape use Keys, MayReceive
+from Rattle.flat.specs.Open use IsEnd
+from Rattle.flat.specs.View use program_of
 from Rattle.flat.types use
-    builder-Builder as Builder, sweep-Cursor as Cursor, sweep-Life as Life, sweep-Open as Open
-from Rattle.flat_ir.specs.Program use is_static, is_valid, nothing, op_at, third
+    builder-Builder as Builder, cells-Cells as Table, fold-Address as Address,
+    promote-Promoter as Promoter
+from Rattle.flat_ir.specs.Program use
+    AreBetween, IsShaped, Program, has_right_sides, is_jump_to, is_silent, is_valid, key_of,
+    kind_at, nothing, op_at, third
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_sweeping.specs.Midway use IsGiven
-from Rattle.flat_sweeping.specs.Settling use Pass, settled
-from Rattle.flat_sweeping.specs.Steps use
-    Extent, Fixed, Row, Step, View, absent, is_pure_kind, kept, stretched
-from RattleLists.Greatest use greatest
-from RattleTables.Table use IsIn
+from Rattle.flat_rules.specs.Knowing use AreAvailable, IsAvailable
+from Rattle.flat_rules.specs.Rebuilt use HasWord, Matters, missing
 from native.Bool use eqb
 from native.List use get_elem?, get_or, length
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
-from std.List use List, map
+from std.Bool use Bool, false, not, true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Option use none, some
+from std.Option use some
 from std.Path use ◌≡◌
 
-abbrev pub needed_by_partner : Life → ℕ
-needed_by_partner it = suc it.partner
+-- ## Parts of an operation
 
-abbrev pub symbols_needed_by : Op → ℕ
-symbols_needed_by op = cond (names_symbol op) (suc op.c) 0
-
-abbrev pub extents : List Open → List Extent
-extents = map λ (it : Open). record { start = it.start; end = it.end }
-
-abbrev pub tables : Sweeper → View
-tables s = record {
-  ops = λ _. nothing;
-  end = λ life. (get_or s.lives life no_life).end;
-  shared = λ life. (get_or s.lives life no_life).shared;
-  register = λ life. (get_or s.lives life no_life).register;
-  slot = λ life. (get_or s.lives life no_life).slot;
-  start = λ number. elim (get_elem? s.assigned number) [ some it ↦ it.start | none ↦ absent ];
-  next_set = λ number. elim (get_elem? s.assigned number) [ some it ↦ it.next_set | none ↦ absent ];
-  is_float = λ number. elim (get_elem? s.assigned number) [ some it ↦ it.is_float | none ↦ false ];
-  live = (sets_of s.live).live;
-  rows = (sets_of s.live).rows;
-  alias = λ label. get_or s.aliases label absent;
-  loops = extents s.loops;
-  calls = (map (λ (it : ℕ × ℕ). it.0) s.calls, live_in s.crossed);
-  divisions = s.divisions;
-  stack_slots = s.stack_slots;
-  at = record { ahead = absent; beyond = absent; next = 0; is_dead = true };
-}
-
-abbrev pub seen : Builder → Cursor → View → View
-seen b at it = record it {
-  ops = op_at (program_of b);
-  at = record { ahead = at.ahead; beyond = at.beyond; next = at.next; is_dead = at.is_dead_end };
-}
-
-abbrev pub view_of : Builder → Sweeper → Cursor → View
-view_of b s at = seen b at (tables s)
-
-abbrev pub fixed_of : Builder → Fixed
-fixed_of b = record {
-  count = length b.ops;
-  number = number_of b;
-  is_float = (program_of b).is_float;
-  first = λ label. elim (get_elem? b.targets label) [ some it ↦ it.first | none ↦ 0 ];
-}
-
-abbrev pub pass_from : (has_changed : Bool) (depth : ℕ) → View → Pass
-pass_from has_changed depth it = record {
-  live = it.live;
-  rows = it.rows;
-  has_changed = has_changed;
-  depth = depth;
-}
-
-abbrev pub pass_of : Sweeper → (has_changed : Bool) (depth : ℕ) → Pass
-pass_of s has_changed depth = pass_from has_changed depth (tables s)
-
-pub record Sizes : Type 0 where
-  pub lives : ℕ
-  pub assigned : ℕ
-  pub variables : ℕ
-  pub rows : ℕ
-  pub aliases : ℕ
-  pub missing_partners : ℕ
-
-abbrev pub sizes_of : Sweeper → Sizes
-sizes_of s = record {
-  lives = length s.lives;
-  assigned = length s.assigned;
-  variables = (sets_of s.live).count;
-  rows = (sets_of s.live).labels;
-  aliases = length s.aliases;
-  missing_partners = greatest needed_by_partner s.lives - length s.lives;
-}
-
-abbrev pub HasFirstRow : Sweeper → Type 0
-HasFirstRow s = ((sets_of s.live).count ≡ length s.assigned) × ((sizes_of s).missing_partners ≡ 0)
-
--- The tables have what belongs to this position.
-abbrev pub IsAt : Builder → Sweeper → (position : ℕ) → Type 0
-IsAt b s position = (position < length b.ops) × (length b.ops ≤ length s.lives) × HasFirstRow s
-
--- The label's row is in the table.
-abbrev pub HasRow : Sizes → (label : ℕ) → Type 0
-HasRow sizes label = label < sizes.rows
-
-abbrev pub HasBit : Sizes → (number : ℕ) → Type 0
-HasBit sizes number = number < sizes.assigned
-
--- The lives of this many values come before those of the variables.
-abbrev pub HasLives : Sizes → (count : ℕ) → Type 0
-HasLives sizes count =
-    (count < 2 ^ 31) × (sizes.lives ≡ count + sizes.assigned) × (sizes.assigned < 2 ^ 31)
-
-pub record Fits (b : Builder) (sizes : Sizes) : Type 0 where
-  pub are_few : (length b.ops < 2 ^ 31) × (sizes.assigned < 2 ^ 31) × (length b.targets < 2 ^ 31)
-  pub lives : sizes.lives ≡ length b.ops + sizes.assigned
-  pub rows : sizes.rows ≡ length b.targets
-  pub aliases : sizes.aliases ≡ length b.targets
-  pub numbers :
-      (variable : ℕ) → number_of b variable < sizes.assigned ⊎ (number_of b variable ≡ absent)
-
-abbrev pub names_label : Kind → Bool
-names_label Kind.Label = true
-names_label Kind.Loop = true
-names_label Kind.EndLoop = true
-names_label Kind.Jump = true
-names_label Kind.Branch = true
-names_label _ = false
-
-abbrev pub AreBelow : Op → (count : ℕ) → Type 0
-AreBelow op count = (op.a < count) × (op.b < count) × (third op < count)
-
-pub record IsMet (b : Builder) (s : Sweeper) (op : Op) : Type 0 where
-  pub fits : Fits b (sizes_of s)
+-- The operation, with these operands, has the form of one that may come next.
+pub record Suits (old : Builder) (op : Op) (x y : ℕ) : Type 0 where
   pub is_valid : is_valid op ≡ true
-  pub operands : AreBelow op (length b.ops)
-  pub has_label : names_label op.kind ≡ true → op.c < length b.targets
-  pub has_number : op.kind ≡ Kind.Get → ¬ (number_of b op.c ≡ absent)
-  pub has_variable : (op.kind ≡ Kind.Get) ⊎ (op.kind ≡ Kind.Set) → op.c < length b.variables
+  pub are_there : IsThere old x × IsThere old y
+  pub sides : has_right_sides (program_of old) (record op { a = x; b = y }) ≡ true
+  pub byte : (op.kind ≡ Kind.Compare) ⊎ (op.kind ≡ Kind.Branch) → op.width ≡ 1 → IsConstant old y
+  pub none : op.b ≡ 0 → y ≡ 0
 
--- Only operations change, and no table changes its size.
-pub record Keeps (old new : Builder) (before after : Sweeper) : Type 0 where
-  pub rest : new ≡ record old { ops = new.ops }
-  pub count : length new.ops ≡ length old.ops
-  pub sizes : sizes_of after ≡ sizes_of before
-  pub symbols : greatest symbols_needed_by new.ops ≤ greatest symbols_needed_by old.ops
+mod _ (old new : Builder) (op : Op) (x y : ℕ) where
+  abbrev pub LocatesWell : Address → Type 0
+  LocatesWell result =
+      AreFine old
+      → AreWords old x y × (op.x ≤ 3)
+      → Refines old new × IsAddress new result × (IsIdle old → IsIdle new)
 
--- The step is done, or is done once the operation's operands are read.
-abbrev pub Begins : Fixed → (position : ℕ) → Op → (old new : View) (has_code : Bool) → Type 0
-Begins fixed position op old new has_code =
-    (life : ℕ)
-    → Step fixed position op old
-        (cond has_code (kept fixed position op new (old.end position) life) new)
+  abbrev pub RecomputesWell : (result : ℕ) → Type 0
+  RecomputesWell result =
+      AreFine old
+      → Suits old op x y × (is_folded op.kind ≡ true)
+      → Makes old new (eqb op.class 16) result × (IsIdle old → IsIdle new)
 
-abbrev pub first_cursor : Cursor
-first_cursor = record { ahead = absent; beyond = absent; next = 0; is_dead_end = true }
+  abbrev pub NarrowsWell : (result : ℕ) → Type 0
+  NarrowsWell result =
+      AreFine old
+      → AreCompared old op.x op.width x y
+      → Refines old new × AreCompared new op.x op.width result y × (IsIdle old → IsIdle new)
 
-abbrev pub IsLifeAt : Sweeper → (position : ℕ) → Life → Type 0
-IsLifeAt s position life = get_or s.lives position no_life ≡ life
+-- ## Words
 
-pub record IsReady (b : Builder) (s : Sweeper) : Type 0 where
-  pub is_given : IsGiven (program_of b) (fixed_of b)
-  pub is_counted : IsCounted b
-  pub is_indexed : IsIndexed b
-  pub fits : Fits b (sizes_of s)
+abbrev pub EndsNoCall : Op → Type 0
+EndsNoCall op = ¬ (op.kind ≡ Kind.Call) × ¬ (op.kind ≡ Kind.Return)
 
-abbrev pub Visits : Fixed → Op → (old new : Sweeper) (differs : Bool) → Type 0
-Visits fixed op old new differs =
-    ((has_changed : Bool) (depth : ℕ)
-      → let after = settled fixed op differs (pass_of old has_changed depth) in
-        pass_of new (has_changed || differs) after.depth ≡ after)
-    × (op.kind ≡ Kind.Loop → differs ≡ false → (tables old).rows op.c ≡ (tables old).live)
+pub data Replays (old new : Builder) (op : Op) : Type 0 where
+  is_out_of_reach : old.is_reached ≡ false → new ≡ old → Replays old new op
+  keeps_words :
+      KeepsWords old new → EndsNoCall op × (new.is_reached ≡ old.is_reached) → Replays old new op
+  moves_none :
+      (IsIdle old → IsIdle new)
+      → EndsNoCall op × MovesNoWord op.kind × (is_silent op ≡ false)
+      → Replays old new op
+  moves_alike : (own : Op)
+      → new.ops ≡ old.ops ++ [ own ]
+      → (own.kind ≡ op.kind) × (key_of own ≡ key_of op)
+      → ¬ (EndsNoCall op × MovesNoWord op.kind)
+      → (old.is_reached ≡ true) × (op.kind ≡ Kind.Outgoing → new.is_reached ≡ true)
+      → Replays old new op
 
--- The lives of these variables reach past the position.
-abbrev pub Stretches : (old new : Sweeper) (count position : ℕ) → Row → Type 0
-Stretches old new count position done =
-    tables new ≡ record (stretched count position (record (tables old) { live = done })) {
-      live = (tables old).live;
-    }
+mod _ (job : Job) where
+  mod _ (b : Builder) (position : ℕ) where
+    abbrev pub IsGoingOut : (earlier : ℕ) → Type 0
+    IsGoingOut earlier =
+        (earlier < position)
+        × (kind_at job.old earlier ≡ Kind.Outgoing)
+        × AreBetween job.old Kind.Outgoing earlier position
 
-abbrev pub is_skipped : Kind → (end : ℕ) → Bool
-is_skipped kind end = is_pure_kind kind && eqb end 0 || is_static kind
+    pub record Replayed : Type 0 where
+      pub may_receive : Bool
+      pub sending : Keys
+      pub words : HasWords b may_receive sending
+      pub receives : b.is_reached ≡ true → MayReceive job.old position → may_receive ≡ true
+      pub sends :
+          sending.is_begun ≡ true → (b.is_reached ≡ true) × (earlier : ℕ) × IsGoingOut earlier
+      pub keys : (key : ℕ)
+          → sending.has key ≡ true
+          → (earlier : ℕ) × IsGoingOut earlier × (key_of (op_at job.old earlier) ≡ key)
 
--- The variables whose places hold a value across a call, as far as this position, are crossed.
-pub record HasCrossed (old new : Sweeper) (count below : ℕ) : Type 0 where
-  pub rest : new ≡ record old { crossed = new.crossed }
-  pub includes :
-      (number : ℕ) → live_in old.crossed number ≡ true → live_in new.crossed number ≡ true
-  pub shared : (index call : ℕ)
-      → IsIn call (tables old).calls.0
-      → (count ≤ (tables old).shared index) × (index < below)
-      → (index < call) × (call < (tables old).end index)
-      → live_in new.crossed ((tables old).shared index - count) ≡ true
+  -- ## Values
+
+  abbrev pub side_of : (index : ℕ) → Bool
+  side_of index = eqb (op_at job.old index).class 16
+
+  abbrev pub Takes : Builder → (index value : ℕ) → Type 0
+  Takes b index value =
+      Matters job.old job.choice index × HasWord job.old index
+      → IsSide b (side_of index) value
+        × (kind_at job.old index ≡ Kind.Constant → IsConstant b value)
+
+  -- The same, though not every way may have made it.
+  abbrev pub Took : Builder → (index value : ℕ) → Type 0
+  Took b index value =
+      Matters job.old job.choice index × HasWord job.old index
+      → HasSide b (side_of index) value
+        × (kind_at job.old index ≡ Kind.Constant → IsConstant b value)
+
+  mod _ (values : List ℕ) (b : Builder) (position : ℕ) where
+    -- The jump at `at` stands for an old one, and has what that had.
+    pub record IsSent (label at : ℕ) : Type 0 where
+      pub from : ℕ
+      pub is_jump : (from < position) × (is_jump_to label (op_at job.old from) ≡ true)
+      pub built : AreBuilt job.old values from
+      pub has : (index : ℕ) (whole : Program)
+          → Matters job.old job.choice index × HasWord job.old index
+          → IsAvailable job.old index from
+          → IsEnd b whole
+          → IsAvailable whole (get_or values index 0) at
+
+    pub record AreMapped : Type 0 where
+      pub fine : AreFine b
+      pub each : (index : ℕ)
+          → index < position
+          → ¬ (get_or values index 0 ≡ missing)
+          → Took b index (get_or values index 0)
+      pub built : b.is_reached ≡ true → AreBuilt job.old values position
+      pub live : (index : ℕ)
+          → Matters job.old job.choice index × HasWord job.old index
+          → IsAvailable job.old index position
+          → IsLive b (get_or values index 0)
+      pub sent :
+          (label at : ℕ) → is_jump_to label (op_at (program_of b) at) ≡ true → IsSent label at
+
+    abbrev pub IsTidy : Type 0
+    IsTidy = AreMapped × Replayed b position
+
+  pub record IsAgainWell (old new : Builder) (position result : ℕ) : Type 0 where
+    pub refines : Refines old new
+    pub takes : Takes new position result
+    pub replays : Replays old new (op_at job.old position)
+
+abbrev pub AgainWell : Promoter → (old new : Builder) → Op → (position result : ℕ) → Type 0
+AgainWell p old new op position result =
+    (job : Job)
+    → IsDoing job p old × (op ≡ op_at job.old position)
+    → IsDue job p.values old position × AreMapped job p.values old position
+    → ¬ (op.kind ≡ Kind.Label) × ¬ (op.kind ≡ Kind.EndLoop)
+    → IsAgainWell job old new position result
+
+abbrev pub StepsWell : (p q : Promoter) (old new : Builder) (position : ℕ) → Type 0
+StepsWell p q old new position =
+    (job : Job) (marks : List ℕ)
+    → ((index : ℕ) → job.choice.is_used index ≡ not (eqb (get_or marks index 0) 0))
+    → (0 < position) × (position < length job.old.ops)
+    → IsRebuiltBelow job marks p old position
+    → Revives job.old (AreBuilt job.old p.values) old new position
+    → IsTidy job p.values old position
+    → IsTidy job q.values new (position + 1)
+
+abbrev pub IsOnCourse : Job → (marks : List ℕ) → Promoter → Builder → (position : ℕ) → Type 0
+IsOnCourse job marks p b position =
+    IsRebuiltBelow job marks p b position
+    × IsTidy job p.values b position
+    × IsMirrored job.old (AreBuilt job.old p.values) b position
+
+-- ## What each step may take for granted
+
+mod _ (p : Promoter) (b : Builder) where
+  -- What an old operation may name.
+  abbrev pub old_counts : Totals
+  old_counts = record {
+    values = length p.values;
+    variables = length p.last_sets;
+    labels = length b.targets;
+    objects = length p.accesses;
+    symbols = length b.symbols;
+  }
+
+  abbrev pub AreKept : Type 0
+  AreKept = (length p.last_sets ≤ length b.variables) × (length p.accesses ≤ length b.objects)
+
+  pub record AreNamed (ops : List Op) : Type 0 where
+    pub all_ops : length p.values ≡ length ops
+    pub are_kept : AreKept
+    pub each :
+        (position : ℕ) (op : Op) → get_elem? ops position ≡ some op → NamesWithin old_counts op
+
+  abbrev pub MayRebuild : Type 0
+  MayRebuild =
+      AreNamed b.ops
+      × (before : Builder) × IsShaped (program_of before)
+      × AreAvailable (program_of before)
+      × IsChosen p before b
+
+  abbrev pub MayStep : (position : ℕ) → Type 0
+  MayStep position =
+      AreNamed p.source
+      × (job : Job) × (marks : List ℕ) × ((index : ℕ)
+          → job.choice.is_used index ≡ not (eqb (get_or marks index 0) 0))
+      × ((0 < position) × (position < length job.old.ops))
+      × IsRebuiltBelow job marks p b position
+      × IsTidy job p.values b position
+
+  mod _ (op : Op) where
+    abbrev base : Op
+    base = get_or p.source op.a nothing
+
+    -- The variables of a promoted object have the bytes that the operation names. Only the base of
+    -- such an access has no value.
+    pub record HasCells : Type 0 where
+      pub first : (IsAccess op → IsLoose p base) → ValueExists b (get_or p.values op.a 0)
+      pub may_clear : (it : Table)
+          → op.kind ≡ Kind.Frame
+          → IsTable p b op.c it × ¬ (it.first ≡ missing)
+          → IsFew it × AreListed b it
+      pub may_access : (it : Table)
+          → IsAccess op × IsFramed p op base
+          → IsTable p b base.c it
+          → let offset = (base.d + op.d) % 2 ^ 32 in
+            (op.width ≡ 16 → IsPair it offset × (it.are_vectors ≡ true → IsVector it offset))
+            × (¬ (op.width ≡ 16) → IsWithin it offset op.width)
+            × AreListed b it
+
+    abbrev pub MayRedo : Type 0
+    MayRedo =
+        (NamesWithin old_counts op × AreKept × (length p.values ≡ length p.source))
+        × (ValueExists b (get_or p.values op.b 0) × ValueExists b (get_or p.values (third op) 0))
+        × (base.kind ≡ Kind.Frame → base.c < length p.accesses)
+        × HasCells

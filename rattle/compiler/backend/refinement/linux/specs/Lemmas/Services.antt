@@ -1,317 +1,172 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The services that the runtime's routines ask of Linux, by the registers that name them.
+-- A step of MIR only adds to the trace, so it lowers no count of calls.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
-from Rattle.linux.specs.Executable use are_clear, name_or_report
-from Rattle.linux.specs.Lemmas.Listed use list_service
-from Rattle.linux.specs.Lemmas.Operands use
-    arguments_of, for_rows, is_apart, itself, may_ask, operands_of, service_by
-from Rattle.linux.specs.Observe use are_map_flags, is_page_advice
-pub from Rattle.linux.specs.Observe use thread_flags
-from Rattle.x86_processor.specs.Instruction use Registers, has_byte, is_kernel_entry
-from Rattle.x86_processor.specs.Lemmas.SameCode use same_byte
-from RattleBehavior.Behavior use Status, exited, overflowed, panicked
-from RattleFunction.Processor use Image
-from RattleIntegers.Integer use pos, ℤ
-from RattleLanguage.Bytes use range
-from RattleLanguage.Options use bind, find, only_if
-from RattleLanguage.Proofs.Options use only_if_found
-from RattleLanguage.Syntax use i64
-from RattleLanguage.Value use from_bits
-from RattleLinux.Proofs use Row, indirect_calls, indirect_row, rows
-from RattleLinux.SystemCalls use has_command, kinds_named, padded, passes_test
-from RattleLists.Cases use both_true, both_true as and_right
-from RattleThreads.Kernel use
-    Service, advises, claims_stack, discards, ends_process, ends_thread, finds_transfer, maps,
-    memory_size, reads_size, remaps, sets_up, stack_limit, starts_thread, transfers, unmaps, waits,
-    wakes, yields
-from RattleThreads.Machine use code_bytes
-from X86.Base.Bits use toNat
-use X86.Base.Table
-from X86.Init use ◌∈◌
-from X86.State.Regs use Gpr, eqGpr, r10, r11, r8, r9, rax, rcx, rdi, rdx, rsi, rsp
-from X86User.Abi.Sysno use Sysno, number
-from X86User.Linux.External.Marshal use argNat
-from X86User.Machine.Interface use U64
-from native.Bool use eqb, leb, ltb
-from native.List use get_or
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Prim.Native.String use String
+from RattleDenotation.Operations use
+    AtomicOp, Invocation, Request, RequestAnswer, atomic, await_reply, plain
+from RattleDenotation.Platform use Buffer, Event, Exchange, OpenCall, SystemCall
+from RattleDenotation.Program use Program
+from RattleFunction.Proofs.Blocks use when_done
+from RattleGuarantees.Calls use calls_of, count
+from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, map_pages
+from RattleLanguage.Target use Target
+from RattleLanguage.Value use Pointer, Value
+from RattleMachine.Machine use
+    State, Step, calls_platform, halted, halts, pauses, performs, schedules, spawn_fails, start,
+    stopped, trace_of
+from RattleMachine.World use
+    RequestChoice, World, before_seq_cst, fill_buffers, perform, perform_atomic, perform_plain,
+    refusals, start_call
+from RattleMemory.Memory use Memory, MemoryChoice, ThreadId
+from RattleMemory.Proofs.Memory use IfDone
+from RattleMemory.Result use Result, done, impossible
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, none-ne-some, some, some-injective
 from std.Path use refl, subst, ◌≡◌
 
-abbrev pub register : Registers → Gpr → ℕ
-register registers name = toNat (Table.get registers.gpr name)
+abbrev pub count_in : (Exchange → Bool) → List Event → ℕ
+count_in test trace = count test (calls_of trace)
 
--- Linux has at most 2^22 threads.
-abbrev pub least_woken : (count : ℕ) → Option ℕ
-least_woken count = cond (leb count (2 ^ 22)) (some count) (cond (ltb count (2 ^ 31)) none (some 1))
+counts_more : (test : Exchange → Bool) (trace more : List Event)
+    → count_in test trace ≤ count_in test (trace ++ more)
+counts_more _ [] _ = omega
+counts_more test (Event.replied _ _ ∷ rest) more = omega (counts_more test rest more)
+counts_more test (_ ∷ rest) more = counts_more test rest more
 
-abbrev pub argument_register : (index : ℕ) → Gpr
-argument_register index = get_or [ rdi, rsi, rdx, r10, r8 ] index r9
+abbrev pub is_request : Event → Bool
+is_request (Event.requested _ _) = true
+is_request _ = false
 
-abbrev pub may_discard : (value : Gpr → ℕ) → Bool
-may_discard value = eqb (value rdi % 4096) 0 && ltb 0 (value rsi)
+-- An operation on the world adds no request to the trace.
+mod _ (Holds : List Event → Type 0) (target : Target) (me : ThreadId)
+    (with_more : (trace : List Event) (event : Event)
+      → is_request event ≡ false
+      → Holds trace
+      → Holds (trace ++ [ event ])) where
+  abbrev Has : World → Type 0
+  Has world = Holds world.trace
 
-abbrev pub may_advise : (value : Gpr → ℕ) → Bool
-may_advise value =
-    eqb (value rdi % 4096) 0
-    && leb 4096 (value rdi)
-    && ltb 0 (value rsi)
-    && is_page_advice (value rdx)
+  abbrev Gives : (A : Type 0) → A × World → Type 0
+  Gives _ result = Has result.1
 
-abbrev pub advice_service : (value : Gpr → ℕ) → Option Service
-advice_service value =
-    cond (eqb (value rdx) 4)
-      (only_if (may_discard value) (discards (range (value rdi) (value rsi))))
-      (only_if (may_advise value) (advises (range (value rdi) (value rsi))))
+  after_refusals : (o : MemoryOp) (answer : MemoryAnswer o) (trace : List Event)
+      → Holds trace
+      → Holds (refusals o answer trace)
+  after_refusals (map_pages size) none trace it = with_more trace (Event.map_refused size) refl it
+  after_refusals _ _ _ it = it
 
-pub which_advice : (value : Gpr → ℕ) (service : Service)
-    → advice_service value ≡ some service
-    → (value rdx ≡ 4)
-        × (may_discard value ≡ true)
-        × (discards (range (value rdi) (value rsi)) ≡ service)
-      ⊎ (may_advise value ≡ true) × (advises (range (value rdi) (value rsi)) ≡ service)
-which_advice value service found = by (eqb (value rdx) 4) refl
-  where
-    by : (test : Bool)
-        → eqb (value rdx) 4 ≡ test
-        → (value rdx ≡ 4)
-            × (may_discard value ≡ true)
-            × (discards (range (value rdi) (value rsi)) ≡ service)
-          ⊎ (may_advise value ≡ true) × (advises (range (value rdi) (value rsi)) ≡ service)
-    by true is =
-        let (fit, same) = only_if_found (may_discard value) _ (rw is at found) in
-        inl (grind_qf only is, fit, same)
-    by false is = inr (only_if_found (may_advise value) _ (rw is at found))
+  after_plain : (o : MemoryOp) (choice : MemoryChoice o) (world : World)
+      → Has world
+      → IfDone (perform_plain target me o choice world) (Gives _)
+  after_plain o _ world has =
+      grind λ (answer : MemoryAnswer o). after_refusals o answer world.trace has
 
--- The calls that the runtime makes for its own purposes.
-abbrev pub own_services : (value : Gpr → ℕ) → List (ℕ × Option Service)
-own_services value = [
-  -- mmap, anywhere, of private zeros that can be read and written
-  (9,
-      only_if
-        (eqb (value rdi) 0
-          && ltb 0 (value rsi)
-          && eqb (value rdx) 3
-          && are_map_flags (value r10)
-          && eqb (value r9) 0)
-        (maps (value rsi))),
-  (11,
-      only_if (eqb (value rdi % 4096) 0 && ltb 0 (value rsi))
-        (unmaps (range (value rdi) (value rsi)))),
-  -- rt_sigaction, for SIGPIPE
-  (13,
-      only_if (eqb (value rdi) 13 && ltb 0 (value rsi) && eqb (value rdx) 0 && eqb (value r10) 8)
-        (sets_up (range (value rsi) 32))),
-  (24, some yields),
-  -- mremap, to grow pages that may move
-  (25,
-      only_if
-        (ltb 0 (value rsi)
-          && leb (value rsi) (value rdx)
-          && leb (value rdx + 8192) (2 ^ 47)
-          && eqb (value r10) 1)
-        (remaps (range (value rdi) (value rsi)) (value rdx))),
-  -- madvise, with MADV_DONTNEED, or with MADV_HUGEPAGE or MADV_NOHUGEPAGE
-  (28, advice_service value),
-  (56, only_if (eqb (value rdi) thread_flags && ltb 0 (value rsi)) starts_thread),
-  (60, some ends_thread),
-  -- getrlimit, for RLIMIT_STACK
-  (97, only_if (eqb (value rdi) 3 && ltb 0 (value rsi)) (reads_size stack_limit (value rsi))),
-  -- sysinfo
-  (99, only_if (ltb 0 (value rdi)) (reads_size memory_size (value rdi))),
-  -- futex, with FUTEX_WAIT_PRIVATE or FUTEX_WAKE_PRIVATE
-  (202,
-      cond (eqb (value rsi) 128)
-        (some (
-          waits (value rdi) (value rdx % 2 ^ 32)
-            (only_if (ltb 0 (value r10)) (range (value r10) 16))))
-        (only_if (eqb (value rsi) 129) (wakes (value rdi) (least_woken (value rdx % 2 ^ 32))))),
-  (231, some (ends_process (exited (value rdi % 256)))),
-]
+  after_atomic : (o : AtomicOp) (pointer : Pointer) (size age : ℕ) (world : World)
+      → Has world
+      → IfDone (perform_atomic target me o pointer size age world) (Gives _)
+  after_atomic o pointer size age world has = grind_qf
 
-abbrev pub list_services : (value : Gpr → ℕ) → List (ℕ × Option Service)
-list_services value =
-    map (λ it. ((indirect_row it).number, list_service it λ i. value (argument_register i)))
-      indirect_calls
+  after_filling : (buffers : List Buffer) (received : List (List ℕ)) (world : World)
+      → Has world
+      → IfDone (fill_buffers target me buffers received world) Has
+  after_filling [] _ _ has = grind_qf
+  after_filling (_ ∷ rest) _ _ has = grind (after_filling rest)
 
--- The runtime claims its stack by `rt_sigprocmask`, with an operation that doesn't exist.
-abbrev pub is_probe : (value : Gpr → ℕ) (number : ℕ) → Bool
-is_probe value number = eqb number 14 && eqb (value rdi) 3
+  after_request : (request : Request) (choice : RequestChoice request) (world : World)
+      → Has world
+      → IfDone (perform target me request choice world) (Gives _)
+  after_request (plain o) choice world has = after_plain o choice world has
+  after_request (atomic _ o pointer size) age world has =
+      grind_qf (after_atomic o pointer size age world has,
+        after_atomic o pointer size age (before_seq_cst target me o world) has)
+  after_request (await_reply it) (received, _) world has =
+      grind (after_filling it.filled received world has, with_more)
+  after_request _ _ _ has = grind
 
-abbrev pub probe_service : (value : Gpr → ℕ) → Option Service
-probe_service value =
-    only_if
-      (eqb (value rdi) 3
-        && ltb 0 (value rsi)
-        && eqb (value rsi % 8) 0
-        && eqb (value r10) 8
-        && eqb (value rdx) 0)
-      (claims_stack (value rsi))
+  pub after_performing :
+      (request : Request) (choice : RequestChoice request) (world : World)
+      {answer : RequestAnswer request} {after : World}
+      → perform target me request choice world ≡ done (answer, after)
+      → Holds world.trace
+      → Holds after.trace
+  after_performing request choice world same has =
+      when_done (Gives _) _ same (after_request request choice world has)
 
-abbrev pub row_service : (value : Gpr → ℕ) (number : ℕ) (probes : Bool) → Option Service
-row_service value number probes =
-    cond probes (probe_service value) (service_by number λ i. value (argument_register i))
+pub logs_request :
+    (target : Target) (me : ThreadId) (row : Option SystemCall) (name : String)
+    (operands : List Value) (junk : ℕ → ℕ) (world : World) {it : OpenCall} {after : World}
+    → start_call target me row name operands junk world ≡ done (it, after)
+    → world.trace ++ [ Event.requested me it.request ] ≡ after.trace
+logs_request target me row name operands junk world same =
+    when_done
+      (λ (result : OpenCall × World).
+        world.trace ++ [ Event.requested me result.0.request ] ≡ result.1.trace)
+      _ same grind_qf
 
-pub row_is_no_probe : {row : Row} (value : Gpr → ℕ)
-    → row ∈ rows
-    → may_ask row (λ i. value (argument_register i)) ≡ true
-    → is_probe value row.number ≡ false
-row_is_no_probe {row} value member asks =
-    let word = λ (i : ℕ). value (argument_register i) in
-    let arguments = λ (it : Row). arguments_of itself (operands_of itself it word λ _. 0) in
-    let starts = λ (it : Row). has_command (it.name, it.call) (arguments it) in
-    by_command (eqb row.number 14) (starts row)
-      (for_rows member (λ it. eqb it.number 14 && starts it)
-        (λ it. eqb it.number 14 && (eqb (value rdi % 2 ^ 32) 0 && true)) refl)
-      ((both_true _ (passes_test (row.name, row.call) (padded (arguments row)))
-        ((and_right (is_apart row word) _ asks).1)).0)
-  where
-    by_command : (is_it starts : Bool)
-        → (is_it && starts) ≡ (is_it && (eqb (value rdi % 2 ^ 32) 0 && true))
-        → starts ≡ true
-        → is_it && eqb (value rdi) 3 ≡ false
-    by_command _ _ same holds = grind_qf only (same, holds)
+pub names_request :
+    (target : Target) (me : ThreadId) (row : Option SystemCall) (name : String)
+    (operands : List Value) (junk : ℕ → ℕ) (world : World) {it : OpenCall} {after : World}
+    → start_call target me row name operands junk world ≡ done (it, after)
+    → it.request.name ≡ name
+names_request target me row name operands junk world same =
+    when_done (λ (result : OpenCall × World). result.0.request.name ≡ name) _ same grind_qf
 
-abbrev pub services : (value : Gpr → ℕ) → List (ℕ × Option Service)
-services value =
-    own_services value
-    ++ list_services value
-    ++ map (λ (row : Row). (row.number, row_service value row.number (is_probe value row.number)))
-        rows
+pub either_way : (Holds : State → Type 0) (stops : Bool) (last next : State)
+    → Holds last
+    → Holds next
+    → Holds (cond stops last next)
+either_way _ true _ _ holds _ = holds
+either_way _ false _ _ _ holds = holds
 
-abbrev pub service_of_call : Registers → Option Service
-service_of_call registers =
-    bind
-      (find (λ (row : ℕ × Option Service). eqb row.0 (register registers rax))
-        (services (register registers)))
-      λ row. row.1
+pub count_grows : (test : Exchange → Bool) {program : Program} {before after : State}
+    → Step program before after
+    → count_in test (trace_of before) ≤ count_in test (trace_of after)
+count_grows test {program} (schedules _ world me _ _ _ (performs request _ _ choice _ _ same)) =
+    after_performing (λ trace. count_in test world.trace ≤ count_in test trace)
+      program.declarations.target me
+      (λ trace event _ has. omega (has, counts_more test trace [ event ])) request choice world same
+      omega
+count_grows test {program}
+      (schedules _ world me _ _ _ (calls_platform name operands _ _ junk it _ same)) =
+    let grows =
+      subst (λ trace. count_in test world.trace ≤ count_in test trace)
+        (logs_request program.declarations.target me (program.system_calls name) name operands junk
+          world same)
+        (counts_more test world.trace _) in
+    either_way (λ state. count_in test world.trace ≤ count_in test (trace_of state)) it.row.exits _
+      _ grows grows
+count_grows test (schedules _ world _ _ _ _ (spawn_fails _ _ _)) = counts_more test world.trace _
+count_grows _ _ = omega
 
--- `rw` would search every row for the number.
-pub by_its_number : (registers : Registers) (wanted : ℕ) (service : Service)
-    → register registers rax ≡ wanted
-    → service_of_call registers ≡ some service
-    → bind
-        (find (λ (row : ℕ × Option Service). eqb row.0 wanted) (services (register registers)))
-        (λ row. row.1)
-      ≡ some service
-by_its_number registers _ service = subst λ own.
-    bind (find (λ (row : ℕ × Option Service). eqb row.0 own) (services (register registers)))
-      (λ row. row.1)
-    ≡ some service
+-- A program that has stopped had this property of its trace just before its last request.
+abbrev pub HeldBeforeExit : (Holds : List Event → Type 0) → State → Type 0
+HeldBeforeExit Holds (halted stopped trace) =
+    (earlier : List Event) × (last : Event) × (earlier ++ [ last ] ≡ trace) × Holds earlier
+HeldBeforeExit _ _ = Unit
 
-abbrev pub IsCallOf : (args : List U64) → Service → Sysno → Type 0
-IsCallOf _ (maps _) call = call ≡ Sysno.mmap
-IsCallOf _ (unmaps _) call = call ≡ Sysno.munmap
-IsCallOf _ (remaps _ _) call = call ≡ Sysno.mremap
-IsCallOf args (advises _) call = (call ≡ Sysno.madvise) × (is_page_advice (argNat args 2) ≡ true)
-IsCallOf args (discards _) call = (call ≡ Sysno.madvise) × (argNat args 2 ≡ 4)
-IsCallOf _ starts_thread call = call ≡ Sysno.clone
-IsCallOf _ ends_thread call = call ≡ Sysno.exit
-IsCallOf _ (ends_process _) call = call ≡ Sysno.exit_group
-IsCallOf _ (waits _ _ _) call = call ≡ Sysno.futex
-IsCallOf _ (wakes _ _) call = call ≡ Sysno.futex
-IsCallOf _ yields call = call ≡ Sysno.sched_yield
-IsCallOf args (transfers it) call =
-    (name_or_report (number call) args ≡ some it.name)
-    × (are_clear (kinds_named it.name) (map toNat args) ≡ true)
-IsCallOf _ (finds_transfer _) _ = ⊥
-IsCallOf _ (sets_up _) call = call ≡ Sysno.rt_sigaction
-IsCallOf _ (reads_size stack_limit _) call = call ≡ Sysno.getrlimit
-IsCallOf _ (reads_size memory_size _) call = call ≡ Sysno.sysinfo
-IsCallOf args (claims_stack _) call = (call ≡ Sysno.rt_sigprocmask) × (argNat args 0 ≡ 3)
+mod _ (Holds : List Event → Type 0) where
+  pub no_exit_at_start : (main : Invocation) (memory : Result Memory) (state : State)
+      → start main memory ≡ some state
+      → HeldBeforeExit Holds state
+  no_exit_at_start _ impossible state never = absurd (none-ne-some state never)
+  no_exit_at_start _ _ _ same = subst (HeldBeforeExit Holds) (some-injective _ _ same) tt
 
-abbrev pub has_code : Image → (start : ℕ) → List ℕ → Bool
-has_code _ _ [] = true
-has_code image start (first ∷ rest) = has_byte image start first && has_code image (start + 1) rest
-
--- The new action lies among the code, and its handler is SIG_IGN.
-abbrev pub has_settings : Image → Service → Bool
-has_settings image (sets_up settings) = has_code image settings.start [ 1, 0, 0, 0, 0, 0, 0, 0 ]
-has_settings _ _ = true
-
-abbrev pub checked_call : Image → Registers → Option Service
-checked_call image registers =
-    bind (service_of_call registers) λ service. only_if (has_settings image service) service
-
-abbrev pub trap_status : (is_panic : Bool) → Status
-trap_status true = panicked
-trap_status false = overflowed
-
--- The next instruction is `syscall`, `ud2`, or `int3` before a `ud2`.
-abbrev pub service_with : Image → Registers → (call : Option Service) → Option Service
-service_with image registers call =
-    let ends_in = has_byte image (toNat registers.rip + 1) in
-    cond (has_byte image (toNat registers.rip) 0x0f)
-      (cond (ends_in 0x05) call (only_if (ends_in 0x0b) (ends_process panicked)))
-      (only_if (has_byte image (toNat registers.rip) 0xcc && ends_in 0x0f)
-        (ends_process overflowed))
-
-unfoldable pub service_at : Image → Registers → Option Service
-service_at image registers = service_with image registers (checked_call image registers)
-
-pub no_service : (image : Image) (registers : Registers)
-    → is_kernel_entry image (toNat registers.rip) ≡ false
-    → service_at image registers ≡ none
-unfolding service_at
-no_service image registers is_plain = with_any (checked_call image registers)
-  where
-    -- This keeps the table of calls out of the search.
-    with_any : (call : Option Service) → service_with image registers call ≡ none
-    with_any _ = grind_qf only is_plain
-
-mod _ (old new : Image) (same : code_bytes new ≡ code_bytes old) where
-  same_code : (start : ℕ) (bytes : List ℕ) → has_code new start bytes ≡ has_code old start bytes
-  same_code _ [] = refl
-  same_code start (first ∷ rest) =
-      rw (same_byte old new same start first, same_code (start + 1) rest)
-
-  same_settings : (service : Service) → has_settings new service ≡ has_settings old service
-  same_settings (sets_up settings) = same_code settings.start [ 1, 0, 0, 0, 0, 0, 0, 0 ]
-  same_settings _ = refl
-
-  same_service : (registers : Registers) → service_at new registers ≡ service_at old registers
-  unfolding service_at
-  same_service registers =
-      let calls : checked_call new registers ≡ checked_call old registers =
-        λ i. bind (service_of_call registers) λ it. only_if (same_settings it i) it in
-      let starts = same_byte old new same (toNat registers.rip) in
-      let ends = same_byte old new same (toNat registers.rip + 1) in
-      λ i.
-        cond (starts 0x0f i)
-          (cond (ends 0x05 i) (calls i) (only_if (ends 0x0b i) (ends_process panicked)))
-          (only_if (starts 0xcc i && ends 0x0f i) (ends_process overflowed))
-
-  pub same_services : service_at new ≡ service_at old
-  same_services = λ i registers. same_service registers i
-
-pub record Resumes (before : Registers) (result : ℤ) (after : Registers) : Type 0 where
-  pub is_next : toNat after.rip ≡ toNat before.rip + 2
-  pub has_result : from_bits i64 (register after rax) ≡ result
-  pub keeps_others : (name : Gpr)
-      → ¬ (name ≡ rax)
-      → ¬ (name ≡ rcx)
-      → ¬ (name ≡ r11)
-      → Table.get after.gpr name ≡ Table.get before.gpr name
-  pub keeps_vectors : (after.vec ≡ before.vec) × (after.mask ≡ before.mask)
-
--- The child starts on the stack that `rsi` names, as if the call had given zero.
-abbrev pub Forks : (parent child : Registers) → Type 0
-Forks parent child =
-    Resumes (record parent { gpr = Table.set parent.gpr rsp (Table.get parent.gpr rsi) }) (pos 0)
-      child
-
-pub advice_is_its_call : (args : List U64) (value : Gpr → ℕ) (service : Service)
-    → argNat args 2 ≡ value rdx
-    → advice_service value ≡ some service
-    → IsCallOf args service Sysno.madvise
-advice_is_its_call args value service third found = elim (which_advice value service found) [
-  | inl (is_four, _, same) ↦
-      subst (λ it. IsCallOf args it Sysno.madvise) same (refl, rw third is_four)
-  | inr (fit, same) ↦
-      subst (λ it. IsCallOf args it Sysno.madvise) same (refl, grind_qf only (fit, third))
-]
+  pub before_exit : {program : Program} {before after : State}
+      → Step program before after
+      → Holds (trace_of before)
+      → HeldBeforeExit Holds before
+      → HeldBeforeExit Holds after
+  before_exit {program}
+        (schedules _ world me _ _ _ (calls_platform name operands _ _ junk it _ same)) holds _ =
+      either_way (HeldBeforeExit Holds) it.row.exits _ _ (world.trace, _,
+          logs_request program.declarations.target me (program.system_calls name) name operands junk
+            world same,
+          holds)
+        tt
+  before_exit (schedules _ _ me _ _ _ (halts thread stopped ends)) _ _ = absurd (grind_qf only ends)
+  before_exit (pauses _) _ held = held
+  before_exit _ _ _ = tt

@@ -1,867 +1,1349 @@
--- Copyright (c) 2024 Lean FRO, LLC. All rights reserved.
+-- Copyright (c) 2024 Lean FRO. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Kim Morrison, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- ### Lexicographic ordering
+-- ## Operations using indexes
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
-from mathlib.Core.Classical use not-not, not-notᵖ
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use
-    LawfulBEq, beq_iff_eq, decidable_eq_of_lawful_beq, lawful_beq_of_decidable_eq
-from mathlib.Core.Data.BEq use Eq-has_symm, PartialEquivBEq
-use mathlib.Core.Data.BEq.BEq
-use mathlib.Core.Data.Bool.Bool
-from mathlib.Core.Data.List.Basic use
-    List-Lex-encodes, List-Lex-mere, List-decidable_lex, List-has_append, List-has_le, List-has_lt,
-    ◌<+:◌
-from mathlib.Core.Data.List.BasicAux use List-antisymm_le
+from mathlib.Algebra.Arithmetic.NatOrder use is_linear_order
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Core use dite-eq_left, dite-eq_right, ite-eq_left, ite-eq_right
 from mathlib.Core.Data.Order.Classes use
-    Std-IsLinearOrder-to_is_linear_preorder, Std-IsLinearOrder-to_is_partial_order,
-    Std-IsLinearPreorder-to_is_preorder
-from mathlib.Core.Data.Order.Lemmas use
-    Std-antisymm_le, Std-asymm_lt, Std-has_trans_le, Std-total_le, Std-trichotomous_lt
-from mathlib.Core.GetElem use ◌⟬◌⟭'◌
-use mathlib.Core.Prelude
+    Std-IsLinearOrder-to_is_linear_preorder, Std-IsLinearPreorder-to_is_preorder
+from mathlib.Core.Data.Order.Lemmas use Std-refl_le
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Core.GetElem use
+    GetElem?-to_get_elem, get_elem, get_elem?-pos, get_elem?_def, ◌⟬◌⟭'◌, ◌⟬◌⟭?, ◌⟬◌⟭ᵃ'◌
 from mathlib.Core.Prelude use
-    BEq, Decidable, DecidableEq, DecidableLt, DecidableRel, Trans, Trans-trans, decide, ◌==◌
-from mathlib.Core.PropLemmas use and-or_leftᵖ, not-orᵖ
-from mathlib.Core.SimpLemmas use decide-eq-true-eq
-from mathlib.Instances.Parts.Base use basics, decidables
+    Array, Monad, Nat-dec_lt, Nat-decidable_eq, dite, none-at, some-at, pure⟨◌⟩, ◌>>=⟨◌⟩◌, ◌∘◌,
+    （◌，◌）
+from mathlib.Core.PropLemmas use exists_and_rightᵖ, exists_eq_right_right, exists_eq_rightᵖ
+from mathlib.Core.SimpLemmas use dite-eq_right_of_eq-false
+from mathlib.Instances.Parts.Base use basics, lists
 from mathlib.Prelude.Base use
-    Bool, Coded, El, Le, List, Lt, ap, by_em, dec, enc, eqv, false, false-∨, iff_by, in_all, in_and,
-    in_eq, in_left, in_not, in_refl, in_right, in_true, is_false, law, logic, obtain, or_elim,
-    or_inl, or_inr, out_eq, out_false, out_not, out_or, recode, refl, subst, suc, suppose_not, sym,
-    true, zero, Ω, ℕ, ↔-false, ∀ᵖ, ∃₃, ∥∥₁_map, ⊤ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌++◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌,
-    ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
-from std.Bool use ◌&&◌, ◌||◌
+    Coded, El, List, Option, Subtype, U, any_proof, ap, ap₂, back, by_em, dec, decode, eq-false,
+    eqv, fun_ext, iff_by, in_eq, in_false, in_not, in_refl, in_true, law, logic, none, obtain,
+    obtain₂, of_false, out_eq, out_false, out_not, propext, refl, some, subst, suc, sym, via,
+    witness₂, zero, Ω, ℕ, ↔_trans, ∃, ∃ᵖ, ∃₂, ∃₃, ∃₃ᵖ, ∥∥₁_congr, ∨_congr, ⊤ᵖ, ⊥ᵖ, -◌, ◌++◌, ◌+◌,
+    ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟨◌⟩
+from mathlib.Solve.Omega use nat_arith
 from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
 use std.Logic.Iff
-use std.Logic.Or
-mod Decidable where
-  pub from mathlib.Core.Core.Decidable use not-and_iff_or-notᵖ
-  pub from mathlib.Core.SimpLemmas.Decidable use decide-congr_simp
-
+mod Array where
+  pub from mathlib.Core.Data.Array.Basic.Array use get_elem-to_list, size-push
+  pub from mathlib.Core.Data.Array.Bootstrap.Array use to_list-push
+  pub from mathlib.Core.Data.Array.Lemmas.Array use get_elem-push-eq, get_elem-push-lt
+  pub from mathlib.Core.Prelude.Array use push, size
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use val-lt_of_le
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.GetElem.Fin use has_get_elem_fin_val
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List.IsPrefix use «unfold» as IsPrefix-unfold
-  pub from mathlib.Core.Data.List.Basic.List use Lex, lex
-  pub from mathlib.Core.Data.List.Basic.List.Lex use «unfold» as Lex-unfold
-  pub from mathlib.Core.Data.List.BasicAux.List use antisymm_le, le_antisymm
-  pub from mathlib.Core.Data.List.Lemmas.List use get_elem-map, is_eqv-eq, length-map
-  pub from mathlib.Core.Data.List.TakeDrop.List use map-take
-  pub from mathlib.Core.Prelude.List use length, map
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use Lexᵖ, is_eqv, lex_by, tail, take
-
-  pub mod Lex where
-    pub from mathlib.Core.Data.List.Basic.List.Lex use cons, nil, rel
-
+  pub from mathlib.Base.Std.Types.List use cons, nil
+  pub from mathlib.Core.Data.List.Attach.List use
+      attach, attach-eq-nil_iff, get_elem-attach, length-attach
+  pub from mathlib.Core.Data.List.Basic.List use
+      cons-append, drop, get_last, head?-nil, length-append, nil-append, replicate, reverse,
+      tail?-cons, tail?-nil, take, zip_idx
+  pub from mathlib.Core.Data.List.BasicAux.List use get_elem-append_left, get_elem-append_right
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      cons-ne-nil, eq-replicate_iff, exists_of_mem-map, ext_get_elem, ext_get_elem?,
+      get_elem-cons-length, get_elem-map, get_elem-reverse, get_elem?-eq-some_iff, get_elem?-map,
+      get_elem?-set, get_last?-eq-some-get_last, length-map, length-reverse, map-eq-nil_iff,
+      map-map, mem_iff_get_elem
+  pub from mathlib.Core.Data.List.Nat.Range.List use mk-mem-zip_idx_iff_get_elem?
+  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use get_elem-drop, get_elem-take, length-take
+  pub from mathlib.Core.Data.List.OfFn.List use get_elem-of_fn, length-of_fn, of_fn
+  pub from mathlib.Core.Data.List.Range.List use
+      get_elem-zip_idx, get_elem?-zip_idx, length-zip_idx, zip_idx-eq-nil_iff, zip_idx-succ
+  pub from mathlib.Core.Data.List.TakeDrop.List use length-drop, take-append-drop
+  pub from mathlib.Core.GetElem.List use
+      get_elem-cons-succ, get_elem-cons-zero, get_elem?, get_elem?-eq-get_elem, get_elem?-eq-none,
+      lawful_get_elem
+  pub from mathlib.Core.Prelude.List use length, map, set, to_array
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use
+      get_last?, head, head?, tail?, zip_idx_from
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add-one-lt-add-one_iff, lt_of_succ-lt-succ
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_irrefl, lt_trans, not-lt-zero, zero-lt-succ
-
-mod Std where
-  pub from mathlib.Core.Core.Std use Asymm, Irrefl, Refl, Total, Trichotomous
-  pub from mathlib.Core.Data.Order.Classes.Std use IsLinearOrder, LawfulOrderLt
-  pub from mathlib.Core.Data.Order.Lemmas.Std use irrefl, lt_of_le_of_lt, lt_of_le_of_ne, not-lt
-
-  pub mod Asymm where
-    pub from mathlib.Core.Core.Std.Asymm use asymm
-    pub from mathlib.Core.Data.Order.Lemmas.Std.Asymm use total_not
-
-  pub mod Irrefl where
-    pub from mathlib.Core.Core.Std.Irrefl use irrefl, mk
-
-  pub mod IsLinearOrder where
-    pub from mathlib.Core.Data.Order.Factories.Std.IsLinearOrder use of_le
-
-  pub mod LawfulOrderLt where
-    pub from mathlib.Core.Data.Order.Classes.Std.LawfulOrderLt use mk
-
-  pub mod Refl where
-    pub from mathlib.Core.Core.Std.Refl use mk
-
-  pub mod Total where
-    pub from mathlib.Core.Core.Std.Total use intro, total
-
-  pub mod Trichotomous where
-    pub from mathlib.Core.Core.Std.Trichotomous use trichotomous
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add-sub_cancel, add_comm, le_of_lt, le_of_not-lt, not-lt, sub-one-sub-lt_of_lt, sub_self,
+      succ-lt-succ, zero-add
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-lt-add_iff_right
+  pub from mathlib.Algebra.Arithmetic.NatMinMax use min-eq_left
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      le_antisymm, le_of_lt-succ, lt-add-one, lt-succ_of_le, not-lt-zero, zero-lt-succ
+  pub from mathlib.Core.Prelude.Nat use dec_lt
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+mod Option where
+  pub from mathlib.Core.Core.Option use some-inj_eq
+  pub from mathlib.Core.Data.Option.Instances.Option use some_inj
+  pub from mathlib.Core.Data.Option.Lemmas.Option use map-map, pbind_congr
+  pub from mathlib.Core.Prelude.Option use get_d, map
+  unfoldable pub from mathlib.Core.Data.Option.Attach.Option use attach, attach_with
+  unfoldable pub from mathlib.Core.Data.Option.Instances.Option use pbind
 
 pub mod List where
-  instance pub lawful_order_lt {ℓ} :
-      {α : Type ℓ} ⦃ltα : Lt α⦄ ⦃asymmα : Std.Asymm λ (x₁ x₂ : List α). x₁ <ᵖ x₂⦄
-      → Std.LawfulOrderLt (List α)
-  unfolding ◌≤ᵖ◌
-  lawful_order_lt ⦃asymmα⦄ = Std.LawfulOrderLt.mk λ a b.
-      (λ h. (enc (asymmα.asymm' a b h), λ g. out_not g h), λ p. suppose_not λ n. p.1 (in_not n))
-
-  pub mod Lex where
-    pub lt {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ {l₁ l₂ : List α} → Lex ◌<ᵖ◌ l₁ l₂ ↔ l₁ < l₂
-    unfolding ◌<ᵖ◌
-    lt = grind
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub not-Lex-lt : ⦃ltα : Lt α⦄ {l₁ l₂ : List α} → ¬ Lex ◌<ᵖ◌ l₁ l₂ ↔ l₂ ≤ l₁
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    not-Lex-lt = iff_by refl
-
-    pub not-lt : ⦃ltα : Lt α⦄ {l₁ l₂ : List α} → ¬ l₁ < l₂ ↔ l₂ ≤ l₁
-    unfolding ◌≤ᵖ◌
-    not-lt = iff_by refl
-
-    pub not-le : ⦃ltα : Lt α⦄ {l₁ l₂ : List α} → ¬ l₁ ≤ l₂ ↔ l₂ < l₁
-    unfolding ◌≤ᵖ◌
-    not-le = iff_by (simp not-notᵖ)
-
-  pub mod Lex where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub irrefl : {r : α → α → Ω} (irrefl : (x : α) → ¬ El (r x x)) (l : List α) → ¬ Lex r l l
-      unfolding tail
-      irrefl {r} irrefl' l h =
-          out_not
-            (Lex-unfold r l l h.out (λ x y. x ≢ᵖ y)
-              (λ a k. in_not λ e. irrefl' a (subst (R a) (out_eq e) tt))
-              (λ a k b m h. in_not λ e. irrefl' b (subst (R b) (out_eq e) h))
-              λ a k m c. in_not λ e. out_not c (in_eq (ap tail (out_eq e))))
-            in_refl
-        where
-          R : α → List α → Type 0
-          R b [] = Unit
-          R b (c ∷ _) = El (r c b)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub lt_irrefl : ⦃ltα : Lt α⦄ ⦃irrα : Std.Irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ (l : List α) → ¬ l < l
-    unfolding ◌<ᵖ◌
-    lt_irrefl l = grind (Lex.irrefl, Std.Irrefl.irrefl)
-
-    instance pub has_lt_irrefl : ⦃ltα : Lt α⦄ ⦃irrα : Std.Irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        → Std.Irrefl λ (x₁ x₂ : List α). x₁ <ᵖ x₂
-    has_lt_irrefl = Std.Irrefl.mk lt_irrefl
-
-    pub not-Lex-nil : {r : α → α → Ω} {l : List α} → ¬ Lex r l []
-    not-Lex-nil {r} {l} h = out_false (
-        Lex-unfold r l [] h.out (λ x. nc) (λ a m. in_true) (λ a₁ m₁ a₂ m₂ e. in_true)
-          λ a m n e. in_true)
-      where
-        nc : List α → Ω
-        nc [] = ⊥ᵖ
-        nc (a ∷ m) = ⊤ᵖ
-
-    pub not-lt-nil : ⦃ltα : Lt α⦄ (l : List α) → ¬ l < []
-    not-lt-nil l h = not-Lex-nil (Lex.lt.1 h)
-
-    pub nil-le : ⦃ltα : Lt α⦄ (l : List α) → [] ≤ l
-    unfolding ◌≤ᵖ◌
-    nil-le l = enc (not-lt-nil l)
-
-    pub not-nil-Lex_iff : {r : α → α → Ω} {l : List α} → ¬ Lex r [] l ↔ l ≡ []
-    not-nil-Lex_iff {r} {l} = (f l, λ e. rw e not-Lex-nil)
-      where
-        f : (m : List α) → ¬ Lex r [] m → m ≡ []
-        f [] h = refl
-        f (a ∷ m) h = absurd (h Lex.nil)
-
-    not-nil-Lex_iffᵖ : {r : α → α → Ω} {l : List α} → ¬ᵖ Lexᵖ r [] l ≡ l ≡ᵖ []
-    not-nil-Lex_iffᵖ {r} {l} = eqv (not-nil-Lex_iff {r = r} {l = l})
-
-    pub le-nil : ⦃ltα : Lt α⦄ {l : List α} → l ≤ [] ↔ l ≡ []
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    le-nil = iff_by (simp not-nil-Lex_iffᵖ)
-
-    pub nil-Lex-cons' : {r : α → α → Ω} {a : α} {l : List α} → Lex r [] (a ∷ l)
-    unfolding Lexᵖ
-    nil-Lex-cons' = record { out = simp mathlib.Base.Std.Thms.plain std.List.nil-Lex-cons' }
-
-    pub nil-lt-cons : ⦃ltα : Lt α⦄ (a : α) (l : List α) → [] < a ∷ l
-    unfolding ◌<ᵖ◌
-    nil-lt-cons a l = Lex.nil.out
-
-    pub cons-Lex-cons_iff : {r : α → α → Ω} {a : α} {l₁ : List α} {b : α} {l₂ : List α}
-        → Lex r (a ∷ l₁) (b ∷ l₂) ↔ El (r a b) ∨₁ a ≡ b × Lex r l₁ l₂
-    unfolding Lexᵖ
-    cons-Lex-cons_iff =
-        (λ ξ.
-            std.Logic.Or.imp (λ ζ. ζ)
-              (λ ζ. (ζ.0, record { out = simp mathlib.Base.Std.Thms.plain ζ.1 }))
-              (std.List.cons-Lex-cons_iff.0 (simp mathlib.Base.Std.Thms.plain at ξ.out)),
-          λ ξ. record {
-            out = simp mathlib.Base.Std.Thms.plain (
-                std.List.cons-Lex-cons_iff.1 (
-                  std.Logic.Or.imp (λ ζ. ζ)
-                    (λ ζ. (ζ.0, simp mathlib.Base.Std.Thms.plain at ζ.1.out)) ξ));
-          })
-
-    cons-Lex-cons_iffᵖ : {r : α → α → Ω} {a : α} {l₁ : List α} {b : α} {l₂ : List α}
-        → Lexᵖ r (a ∷ l₁) (b ∷ l₂) ≡ r a b ∨ᵖ a ≡ᵖ b ∧ᵖ Lexᵖ r l₁ l₂
-    cons-Lex-cons_iffᵖ {r} {a} {l₁} {b} {l₂} =
-        eqv (cons-Lex-cons_iff {r = r} {a = a} {l₁ = l₁} {b = b} {l₂ = l₂})
-
-    pub cons-lt-cons_iff :
-        ⦃ltα : Lt α⦄ {a b : α} {l₁ l₂ : List α} → a ∷ l₁ < b ∷ l₂ ↔ a < b ∨₁ a ≡ b × l₁ < l₂
-    cons-lt-cons_iff =
-        Iff.trans (Iff.symm Lex.lt)
-          (Iff.trans cons-Lex-cons_iff (Iff.or (λ x. x, λ x. x) (Iff.and Iff.rfl Lex.lt)))
-
-    pub cons-lt-cons_self :
-        ⦃ltα : Lt α⦄ ⦃i₀ : Std.Irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ {a : α} {l₁ l₂ : List α}
-        → a ∷ l₁ < a ∷ l₂ ↔ l₁ < l₂
-    cons-lt-cons_self ⦃i₀⦄ {a} =
-        simp (cons-lt-cons_iff, ↔-false (Std.Irrefl.irrefl ⦃i = i₀⦄ a), false-∨, logic) tt
-
-    pub not-cons-Lex-cons_iff :
-        ⦃dα : DecidableEq α⦄ {r : α → α → Ω} ⦃dr : DecidableRel r⦄ {a b : α} {l₁ l₂ : List α}
-        → ¬ Lex r (a ∷ l₁) (b ∷ l₂) ↔ ¬ El (r a b) × a ≢ b ∨₁ ¬ El (r a b) × ¬ Lex r l₁ l₂
-    not-cons-Lex-cons_iff =
-        iff_by (rw (cons-Lex-cons_iffᵖ, not-orᵖ, Decidable.not-and_iff_or-notᵖ, and-or_leftᵖ))
-
-    pub cons-le-cons_iff :
-        ⦃ltα : Lt α⦄ ⦃i₁ : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        ⦃i₂ : Std.Trichotomous λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ {a b : α} {l₁ l₂ : List α}
-        → a ∷ l₁ ≤ b ∷ l₂ ↔ a < b ∨₁ a ≡ b × l₁ ≤ l₂
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    cons-le-cons_iff {a} {b} {l₁} {l₂} =
-        (λ h. by_em (a < b) or_inl λ n.
-            let e : a ≡ b =
-              Std.Trichotomous.trichotomous {r = ◌<ᵖ◌} a b n λ x. out_not h (Lex.rel x).out in
-            or_inr (e,
-              in_not λ x.
-                out_not h
-                  (subst (λ w. El (Lexᵖ ◌<ᵖ◌ (b ∷ l₂) (w ∷ l₁))) (sym e) (Lex.cons (dec x)).out)),
-          λ h. in_not λ x.
-            or_elim (cons-Lex-cons_iff.0 (dec x))
-              (λ y.
-                or_elim h (λ p. Std.Asymm.asymm {r = ◌<ᵖ◌} a b p y)
-                  λ (e, q). I b (subst (λ w. El (b <ᵖ w)) e y))
-              λ (f, z).
-                or_elim h (λ p. I a (subst (λ w. El (a <ᵖ w)) f p)) λ (e, q). out_not q z.out)
-      where
-        I : (c : α) → ¬ El (c <ᵖ c)
-        I = Std.Irrefl.irrefl ⦃i = Std.irrefl ◌<ᵖ◌⦄
-
-    pub not-lt_of_cons-le-cons :
-        ⦃ltα : Lt α⦄ ⦃i₁ : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        ⦃i₂ : Std.Trichotomous λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ {a b : α} {l₁ l₂ : List α}
-        (h : a ∷ l₁ ≤ b ∷ l₂)
-        → ¬ b < a
-    not-lt_of_cons-le-cons ⦃i₁⦄ h =
-        or_elim (cons-le-cons_iff.0 h) (Std.Asymm.asymm ⦃i = i₁⦄ _ _)
-          λ p. rw p.0 λ y. Std.Asymm.asymm ⦃i = i₁⦄ _ _ y y
-
-    pub left_le_left_of_cons-le-cons :
-        ⦃ltα : Lt α⦄ ⦃leα : Le α⦄ ⦃loα : Std.IsLinearOrder α⦄ ⦃lolα : Std.LawfulOrderLt α⦄ {a b : α}
-        {l₁ l₂ : List α} (h : a ∷ l₁ ≤ b ∷ l₂)
-        → a ≤ b
-    left_le_left_of_cons-le-cons h = simp Std.not-lt at (not-lt_of_cons-le-cons h)
-
-    pub le_of_cons-le-cons :
-        ⦃ltα : Lt α⦄ ⦃i₀ : Std.Irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        ⦃i₁ : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ ⦃i₂ : Std.Trichotomous λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        {a : α} {l₁ l₂ : List α} (h : a ∷ l₁ ≤ a ∷ l₂)
-        → l₁ ≤ l₂
-    le_of_cons-le-cons ⦃i₀⦄ {a} h =
-        or_elim (simp cons-le-cons_iff at h) (λ h. absurd (Std.Irrefl.irrefl ⦃i = i₀⦄ a h))
-          λ (_, h''). h''
-
-    pub le_refl : ⦃ltα : Lt α⦄ ⦃i₀ : Std.Irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ (l : List α) → l ≤ l
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    le_refl l = in_not λ h. Lex.irrefl (Std.Irrefl.irrefl {r = ◌<ᵖ◌}) l (record { out = h })
-
-    instance pub refl_le : ⦃ltα : Lt α⦄ ⦃irrα : Std.Irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        → Std.Refl λ (x₁ x₂ : List α). x₁ ≤ᵖ x₂
-    refl_le = Std.Refl.mk le_refl
-
-  pub mod Lex where
-    pub trans {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ l₃ : List α} {r : α → α → Ω}
-        (lt_trans : (x y z : α) → El (r x y) → El (r y z) → El (r x z)) (h₁ : Lex r l₁ l₂)
-        (h₂ : Lex r l₂ l₃)
-        → Lex r l₁ l₃
-    trans {α} {l₁} {l₂} {l₃} {r} lt_trans h₁ h₂ = dec (t l₁ l₂ l₃ h₁ h₂)
-      where
-        Z : List α → Ω
-        Z [] = ⊥ᵖ
-        Z (_ ∷ _) = ⊤ᵖ
-
-        N : (x : List α) → Lex r x [] → ⊥
-        N x g = out_false (
-            Lex-unfold r x [] g.out (λ _. Z) (λ _ _. in_true) (λ _ _ _ _ _. in_true)
-              λ _ _ _ _. in_true)
-
-        t : (x y z : List α) → Lex r x y → Lex r y z → El (Lexᵖ r x z)
-        t x y [] h g = absurd (N y g)
-        t [] y (c ∷ n) h g = nil.out
-        t (a ∷ k) [] (c ∷ n) h g = absurd (N (a ∷ k) h)
-        t (a ∷ k) (b ∷ m) (c ∷ n) h g =
-            or_elim (cons-Lex-cons_iff.0 h)
-              (λ p.
-                or_elim (cons-Lex-cons_iff.0 g) (λ q. (rel (lt_trans a b c p q)).out)
-                  λ (e, q). (rel (subst (λ w. El (r a w)) e p)).out)
-              λ (e, q).
-                or_elim (cons-Lex-cons_iff.0 g) (λ p. (rel (subst (λ w. El (r w c)) (sym e) p)).out)
-                  λ (f, s).
-                    subst (λ w. El (Lexᵖ r (a ∷ k) (w ∷ n))) (e ∙ f) (cons (dec (t k m n q s))).out
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ where
-    pub lt_trans :
-        ⦃i₁ : Trans (λ (x₁ x₂ : α). x₁ < x₂) (λ (x₁ x₂ : α). x₁ < x₂) ◌<◌⦄ {l₁ l₂ l₃ : List α}
-        (h₁ : l₁ < l₂) (h₂ : l₂ < l₃)
-        → l₁ < l₃
-    unfolding ◌<ᵖ◌
-    lt_trans ⦃i₁⦄ {l₂} h₁ h₂ =
-        (Lex.trans {l₂ = l₂} (λ (x y z : α). Trans-trans ⦃i = i₁⦄) (dec h₁) (dec h₂)).out
-
-    mod _ ⦃leα : Le α⦄ ⦃loα : Std.IsLinearOrder α⦄ ⦃lolα : Std.LawfulOrderLt α⦄ where
-      pub lt_of_le_of_lt : {l₁ l₂ l₃ : List α} (h₁ : l₁ ≤ l₂) (h₂ : l₂ < l₃) → l₁ < l₃
-      unfolding ◌<ᵖ◌
-      lt_of_le_of_lt {l₁} {l₂} {l₃} h₁ h₂ =
-          Lex-unfold ◌<ᵖ◌ l₂ l₃ h₂ (λ m n. ∀ᵖ λ l. l ≤ᵖ m →ᵖ l <ᵖ n) (λ a l. enc (nl a l))
-            (λ a₁ k₁ a₂ k₂ hab. enc (rl a₁ k₁ a₂ k₂ hab)) (λ a k₁ k₂ ih. enc (cl a k₁ k₂ ih))
-          ⬝ l₁
-          ⬝ h₁
-        where
-          lx : {m k : List α} → Lex ◌<ᵖ◌ m k → m < k
-          lx h = h.out
-
-          nl : (a : α) (l k : List α) → k ≤ [] → k < a ∷ l
-          nl a l k h = rw (le-nil.0 h) (nil-lt-cons a l)
-
-          rl : (a₁ : α) (k₁ : List α) (a₂ : α) (k₂ : List α)
-              → El (a₁ <ᵖ a₂)
-              → (k : List α) → k ≤ a₁ ∷ k₁
-              → k < a₂ ∷ k₂
-          rl a₁ k₁ a₂ k₂ hab [] h = nil-lt-cons a₂ k₂
-          rl a₁ k₁ a₂ k₂ hab (c ∷ k) h =
-              lx (Lex.rel (Std.lt_of_le_of_lt (left_le_left_of_cons-le-cons h) hab))
-
-          cl : (a : α) (k₁ k₂ : List α)
-              → El (∀ᵖ λ l. l ≤ᵖ k₁ →ᵖ l <ᵖ k₂)
-              → (k : List α) → k ≤ a ∷ k₁
-              → k < a ∷ k₂
-          cl a k₁ k₂ ih [] h = nil-lt-cons a k₂
-          cl a k₁ k₂ ih (c ∷ k) h =
-              by_em (c ≡ a)
-                (λ e. rw e (
-                  lx (Lex.cons (record {
-                    out =
-                        ih
-                        ⬝ k
-                        ⬝ le_of_cons-le-cons ⦃i₀ = Std.irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-                            (subst (λ z. z ∷ k ≤ a ∷ k₁) e h);
-                  }))))
-                λ ne. lx (Lex.rel (Std.lt_of_le_of_ne (Std.not-lt.0 (not-lt_of_cons-le-cons h)) ne))
-
-      pub le_trans : {l₁ l₂ l₃ : List α} (h₁ : l₁ ≤ l₂) (h₂ : l₂ ≤ l₃) → l₁ ≤ l₃
-      unfolding ◌≤ᵖ◌
-      le_trans h₁ h₂ = in_all λ h₃. h₁ ⬝ lt_of_le_of_lt h₂ h₃
-
-      instance abbrev pub has_trans_le :
-          Trans (λ (x₁ x₂ : List α). x₁ ≤ x₂) (λ (x₁ x₂ : List α). x₁ ≤ x₂) ◌≤◌
-      has_trans_le = record { trans = unfold law in λ _ _ _. le_trans }
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub not-Lex-nilᵖ : {r : α → α → Ω} {l : List α} → Lexᵖ r l [] ≡ ⊥ᵖ
-    not-Lex-nilᵖ {r} {l} = is_false (not-Lex-nil {r = r} {l = l})
-
-    pub lex_asymm : {r : α → α → Ω} (h : (x y : α) → El (r x y) → ¬ El (r y x)) {l₁ l₂ : List α}
-        → Lex r l₁ l₂
-        → ¬ Lex r l₂ l₁
-    lex_asymm {r} h {l₁} {l₂} h' = go l₁ l₂ h'
-      where
-        go : (a b : List α) → Lex r a b → ¬ Lex r b a
-        go [] b p q = not-Lex-nil q
-        go (x ∷ a) [] p q = not-Lex-nil p
-        go (x ∷ a) (y ∷ b) p q =
-            or_elim (cons-Lex-cons_iff.0 p)
-              (λ hxy.
-                or_elim (cons-Lex-cons_iff.0 q) (h x y hxy)
-                  λ e. let k = subst (λ z. El (r x z)) e.0 hxy in h x x k k)
-              λ e.
-                or_elim (cons-Lex-cons_iff.0 q)
-                  (λ hyx. let k = subst (λ z. El (r y z)) e.0 hyx in h y y k k)
-                  λ e'. go a b e.1 e'.1
-
-    pub lt_asymm :
-        ⦃ltα : Lt α⦄ ⦃i : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ {l₁ l₂ : List α} (h : l₁ < l₂)
-        → ¬ l₂ < l₁
-    unfolding ◌<ᵖ◌
-    lt_asymm h = grind (lex_asymm, Std.Asymm.asymm)
-
-    instance pub asymm_lt : ⦃ltα : Lt α⦄ ⦃asymmα : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        → Std.Asymm λ (x₁ x₂ : List α). x₁ <ᵖ x₂
-    asymm_lt = grind lt_asymm
-
-    pub not-Lex_total :
-        {r : α → α → Ω} (h : (x y : α) → ¬ El (r x y) ∨₁ ¬ El (r y x)) (l₁ l₂ : List α)
-        → ¬ Lex r l₁ l₂ ∨₁ ¬ Lex r l₂ l₁
-    not-Lex_total {r} h l₁ l₂ =
-        by_em (Lex r l₁ l₂) (λ a. or_inr λ b. g l₁ l₂ (to_l l₁ l₂ a) (to_l l₂ l₁ b)) or_inl
-      where
-        L : List α → List α → Ω
-        L [] [] = ⊥ᵖ
-        L [] (y ∷ ys) = ⊤ᵖ
-        L (x ∷ xs) [] = ⊥ᵖ
-        L (x ∷ xs) (y ∷ ys) = r x y ∨ᵖ (x ≡ᵖ y ∧ᵖ L xs ys)
-
-        to_l : (xs ys : List α) → Lex r xs ys → El (L xs ys)
-        to_l xs ys p =
-            Lex-unfold r xs ys p.out L (λ a l. in_true) (λ a₁ m₁ a₂ m₂. in_left)
-              λ a m₁ m₂ ih. in_right (in_and in_refl ih)
-
-        g : (xs ys : List α) → El (L xs ys) → El (L ys xs) → ⊥
-        g [] [] a b = out_false a
-        g [] (y ∷ ys) a b = out_false b
-        g (x ∷ xs) [] a b = out_false a
-        g (x ∷ xs) (y ∷ ys) a b =
-            or_elim (out_or a)
-              (λ ra.
-                or_elim (out_or b) (λ rb. or_elim (h x y) (λ n. n ra) λ n. n rb)
-                  λ b'.
-                    let rx = subst (λ z. El (r x z)) (out_eq (b' ⬝₀)) ra in
-                    or_elim (h x x) (λ n. n rx) λ n. n rx)
-              λ a'.
-                or_elim (out_or b)
-                  (λ rb.
-                    let rx = subst (λ z. El (r z x)) (sym (out_eq (a' ⬝₀))) rb in
-                    or_elim (h x x) (λ n. n rx) λ n. n rx)
-                  λ b'. g xs ys (a' ⬝₁) (b' ⬝₁)
-
-    pub le_total :
-        ⦃ltα : Lt α⦄ ⦃i : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ (l₁ l₂ : List α) → l₁ ≤ l₂ ∨₁ l₂ ≤ l₁
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    le_total l₁ l₂ = recode (
-        not-Lex_total
-          (λ x y. Or.imp out_not out_not (Std.Total.total ⦃i = Std.Asymm.total_not {r = ◌<ᵖ◌}⦄ x y))
-          l₂ l₁)
-
-    pub le_total_of_asymm :
-        ⦃ltα : Lt α⦄ ⦃i : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ (l₁ l₂ : List α) → l₁ ≤ l₂ ∨₁ l₂ ≤ l₁
-    le_total_of_asymm l₁ l₂ = le_total _ _
-
-    instance pub total_le : ⦃ltα : Lt α⦄ ⦃asymmα : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        → Std.Total λ (x₁ x₂ : List α). x₁ ≤ᵖ x₂
-    total_le = Std.Total.intro le_total
-
-    instance pub is_linear_order :
-        ⦃ltα : Lt α⦄ ⦃leα : Le α⦄ ⦃loα : Std.IsLinearOrder α⦄ ⦃lolα : Std.LawfulOrderLt α⦄
-        → Std.IsLinearOrder (List α)
-    is_linear_order = Std.IsLinearOrder.of_le antisymm_le has_trans_le total_le
-
-    pub le_of_lt :
-        ⦃ltα : Lt α⦄ ⦃i : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ {l₁ l₂ : List α} (h : l₁ < l₂)
-        → l₁ ≤ l₂
-    unfolding ◌≤ᵖ◌
-    le_of_lt {l₁} {l₂} h = or_elim (le_total l₁ l₂) (λ h'. h') λ h'. absurd (out_false (h' ⬝ h))
-
-    pub le_iff_lt-or-eq :
-        ⦃ltα : Lt α⦄ ⦃irrα : Std.Irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        ⦃triα : Std.Trichotomous λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        ⦃asymmα : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ {l₁ l₂ : List α}
-        → l₁ ≤ l₂ ↔ l₁ < l₂ ∨₁ l₁ ≡ l₂
-    unfolding ◌≤ᵖ◌
-    le_iff_lt-or-eq {l₁} {l₂} =
-        (λ h.
-            by_em (l₂ ≤ l₁) (λ h'. or_inr (le_antisymm h h'))
-              λ h'. or_inl (not-not.0 λ a. h' (in_not a)),
-          λ a. or_elim a le_of_lt λ h. rw (← h) (le_refl l₁))
-
-    pub lex-eq-decide-lex :
-        ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ ⦃dα : DecidableEq α⦄ {l₁ l₂ : List α} (lt : α → α → Bool)
-        → lex_by l₁ l₂ lt ≡ decide (Lexᵖ (λ x y. lt x y ≡ᵖ true) l₁ l₂)
-    unfolding lex_by
-    lex-eq-decide-lex {l₁ = []} {l₂ = []} lt = refl
-    lex-eq-decide-lex {l₁ = []} {l₂ = _ ∷ _} lt = refl
-    lex-eq-decide-lex {l₁ = _ ∷ _} {l₂ = []} lt = refl
-    lex-eq-decide-lex ⦃lbeα⦄ {l₁ = a ∷ l₁'} {l₂ = b ∷ bs} lt =
-        simp (Bool.beq-eq-decide-eq ⦃lbeα = lbeα⦄ a b,
-          lex-eq-decide-lex ⦃lbeα = lbeα⦄ {l₁ = l₁'} lt,
-          Decidable.decide-congr_simp (Lexᵖ (λ x y. lt x y ≡ᵖ true) (a ∷ l₁') (b ∷ bs))
-            (lt a b ≡ᵖ true ∨ᵖ a ≡ᵖ b ∧ᵖ Lexᵖ (λ x y. lt x y ≡ᵖ true) l₁' bs) cons-Lex-cons_iffᵖ)
-
-    pub lex-eq-true_iff_lex :
-        ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ : List α} (lt : α → α → Bool)
-        → lex_by l₁ l₂ lt ≡ true ↔ Lex (λ x y. lt x y ≡ᵖ true) l₁ l₂
-    lex-eq-true_iff_lex lt =
-        let instance ilbeα = decidable_eq_of_lawful_beq {α = α} in
-        iff_by (rw (lex-eq-decide-lex, decide-eq-true-eq))
-
-    pub lex-eq-false_iff_not-lex :
-        ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ : List α} (lt : α → α → Bool)
-        → lex_by l₁ l₂ lt ≡ false ↔ ¬ Lex (λ x y. lt x y ≡ᵖ true) l₁ l₂
-    lex-eq-false_iff_not-lex lt = simp (Bool.eq-false_iff, lex-eq-true_iff_lex) Iff.rfl
-
-    pub lex-eq-true_iff_lt :
-        ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ ⦃ltα : Lt α⦄ ⦃dα : DecidableLt α⦄ {l₁ l₂ : List α}
-        → lex_by l₁ l₂ (λ x₁ x₂. decide (x₁ <ᵖ x₂)) ≡ true ↔ l₁ < l₂
-    unfolding ◌<ᵖ◌
-    lex-eq-true_iff_lt = simp (lex-eq-true_iff_lex, decide-eq-true-eq) (iff_by refl)
-
-    pub lex-eq-false_iff_ge :
-        ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ ⦃ltα : Lt α⦄ ⦃dα : DecidableLt α⦄ {l₁ l₂ : List α}
-        → lex_by l₁ l₂ (λ x₁ x₂. decide (x₁ <ᵖ x₂)) ≡ false ↔ l₂ ≤ l₁
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    lex-eq-false_iff_ge = simp (lex-eq-false_iff_not-lex, decide-eq-true-eq) (iff_by refl)
-
-    -- `l₁` is lexicographically less than `l₂` if either
-    -- - `l₁` is pairwise equivalent under `◌==◌` to `List.take (length l₁) l₂`, and `l₁` is
-    --   shorter than `l₂` or
-    -- - there exists an index `i` such that
-    --   - for all `j < i`, l₁[j] == l₂[j] and
-    --   - l₁[i] < l₂[i]
-    pub lex-eq-true_iff_exists : ⦃beα : BEq α⦄ {l₁ l₂ : List α} (lt : α → α → Bool)
-        → lex_by l₁ l₂ lt ≡ true
-          ↔ is_eqv l₁ (take (length l₁) l₂) ◌==◌ ≡ true × length l₁ < length l₂
-            ∨₁ ∃₃ λ (i : ℕ) (h₁ : i < length l₁) (h₂ : i < length l₂).
-              ((j : ℕ) (hj : j < i)
-                → l₁ ⟬ j ⟭' Nat.lt_trans hj h₁ == l₂ ⟬ j ⟭' Nat.lt_trans hj h₂ ≡ true)
-              × lt (l₁ ⟬ i ⟭' h₁) (l₂ ⟬ i ⟭' h₂) ≡ true
-    unfolding is_eqv lex_by take
-    lex-eq-true_iff_exists {l₁} {l₂} lt = (mp l₁ l₂,
-        λ r.
-          or_elim r (λ p. A l₁ l₂ p.0 p.1)
-            λ e. obtain e λ i r. obtain r λ p r. obtain r λ q w. bk l₁ l₂ i p q w.0 w.1)
-      where
-        tf : false ≡ true → ⊥
-        tf e = out_false (rw Bool.false-eq-true at (enc e))
-
-        S : {n m : ℕ} → n < m → suc n < suc m
-        S h = Nat.add-one-lt-add-one_iff.1 h
-
-        P : {n m : ℕ} → suc n < suc m → n < m
-        P h = Nat.lt_of_succ-lt-succ h
-
-        or_t : (x y : Bool) → (x || y) ≡ true → (x ≡ true) ∨₁ (y ≡ true)
-        or_t true y e = or_inl refl
-        or_t false y e = or_inr e
-
-        or_l : (x y : Bool) → x ≡ true → (x || y) ≡ true
-        or_l x y p = rw p refl
-
-        oa : (x y z : Bool) → y ≡ true → z ≡ true → (x || y && z) ≡ true
-        oa true y z _ _ = refl
-        oa false y z p q = rw (p, q) refl
-
-        and_t : (x y : Bool) → (x && y) ≡ true → (x ≡ true) × (y ≡ true)
-        and_t true y e = (refl, e)
-        and_t false y e = absurd (tf e)
-
-        A : (xs ys : List α)
-            → is_eqv xs (take (length xs) ys) ◌==◌ ≡ true
-            → length xs < length ys
-            → lex_by xs ys lt ≡ true
-        A [] [] _ p = absurd (Nat.lt_irrefl 0 p)
-        A [] (b ∷ bs) _ _ = refl
-        A (a ∷ l) [] e _ = absurd (tf e)
-        A (a ∷ l) (b ∷ bs) e p =
-            let (h, r) = and_t (a == b) _ e in oa (lt a b) (a == b) _ h (A l bs r (P p))
-
-        bk : (xs ys : List α) (i : ℕ) (p : i < length xs) (q : i < length ys)
-            → ((j : ℕ) (k : j < i)
-                → xs ⟬ j ⟭' Nat.lt_trans k p == ys ⟬ j ⟭' Nat.lt_trans k q ≡ true)
-            → lt (xs ⟬ i ⟭' p) (ys ⟬ i ⟭' q) ≡ true
-            → lex_by xs ys lt ≡ true
-        bk [] ys i p _ _ _ = absurd (Nat.not-lt-zero i p)
-        bk (a ∷ l) [] i _ q _ _ = absurd (Nat.not-lt-zero i q)
-        bk (a ∷ l) (b ∷ bs) zero _ _ _ w = or_l (lt a b) _ w
-        bk (a ∷ l) (b ∷ bs) (suc i) p q v w =
-            oa (lt a b) (a == b) _ (v 0 (Nat.zero-lt-succ i))
-              (bk l bs i (P p) (P q) (λ j k. v (suc j) (S k)) w)
-
-        wk : (a b : α) (l bs : List α) (i : ℕ) (p : i < length l) (q : i < length bs)
-            → a == b ≡ true
-            → ((j : ℕ) (k : j < i) → l ⟬ j ⟭' Nat.lt_trans k p == bs ⟬ j ⟭' Nat.lt_trans k q ≡ true)
-            → (j : ℕ) (k : j < suc i)
-            → (a ∷ l) ⟬ j ⟭' Nat.lt_trans k (S p) == (b ∷ bs) ⟬ j ⟭' Nat.lt_trans k (S q) ≡ true
-        wk a b l bs i p q h v zero _ = h
-        wk a b l bs i p q h v (suc j) k = v j (P k)
-
-        mp : (xs ys : List α)
-            → lex_by xs ys lt ≡ true
-            → is_eqv xs (take (length xs) ys) ◌==◌ ≡ true × length xs < length ys
-              ∨₁ ∃₃ λ (i : ℕ) (p : i < length xs) (q : i < length ys).
-                ((j : ℕ) (k : j < i)
-                  → xs ⟬ j ⟭' Nat.lt_trans k p == ys ⟬ j ⟭' Nat.lt_trans k q ≡ true)
-                × lt (xs ⟬ i ⟭' p) (ys ⟬ i ⟭' q) ≡ true
-        mp [] [] e = absurd (tf e)
-        mp [] (b ∷ bs) _ = or_inl (refl, Nat.zero-lt-succ (length bs))
-        mp (a ∷ l) [] e = absurd (tf e)
-        mp (a ∷ l) (b ∷ bs) e =
-            or_elim (or_t (lt a b) _ e)
-              (λ h. or_inr (
-                ∣ (0,
-                  ∣ (Nat.zero-lt-succ (length l),
-                    ∣ (Nat.zero-lt-succ (length bs), (λ j k. absurd (Nat.not-lt-zero j k),
-                      h)) ∣₁) ∣₁) ∣₁))
-              λ h.
-                let (hab, hl) = and_t (a == b) _ h in
-                or_elim (mp l bs hl) (λ p. or_inl (oa false (a == b) _ hab p.0, S p.1))
-                  λ e. obtain e λ i r. obtain r λ p r. obtain r λ q w.
-                    or_inr (∣ (suc i, ∣ (S p, ∣ (S q, (wk a b l bs i p q hab w.0, w.1)) ∣₁) ∣₁) ∣₁)
-
-    -- `l₁` is *not* lexicographically less than `l₂` (which you might think of as "`l₂` is
-    -- lexicographically greater than or equal to `l₁`") if either
-    -- - `l₂` is pairwise equivalent under `◌==◌` to `List.take (length l₂) l₁` or
-    -- - there exists an index `i` such that
-    --   - for all `j < i`, l₁[j] == l₂[j] and
-    --   - l₂[i] < l₁[i]
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} where
+    pub map_fin_idx-size-lt-length :
+        (as' : List α) (a : α) (as'' : List α) (acc : Array β)
+        (h : length (a ∷ as'') + Array.size acc ≐ length as')
+        → Array.size acc < length as'
+    map_fin_idx-size-lt-length as' a as'' acc h = omega only (nat_arith, out_eq h)
+
+    mod _ ⦃cβ : Coded β⦄ (as' : List α) (f : (i : ℕ) → α → i < length as' → β) where
+      pub map_fin_idx-length-push-eq :
+          (a : α) (as'' : List α) (acc : Array β)
+          (h : length (a ∷ as'') + Array.size acc ≐ length as')
+          → length as''
+              + Array.size (
+                  Array.push acc
+                    (f (Array.size acc) a (map_fin_idx-size-lt-length as' a as'' acc h)))
+            ≐ length as'
+      map_fin_idx-length-push-eq a as'' acc h =
+          rw Array.size-push (in_eq (omega only (nat_arith, out_eq h)))
+
+      unfoldable pub map_fin_idx-go :
+          (bs : List α) (acc : Array β) → length bs + Array.size acc ≐ length as' → List β
+      map_fin_idx-go [] acc' _ = acc'.to_list
+      map_fin_idx-go (a ∷ as'') acc' h' =
+          map_fin_idx-go as''
+            (Array.push acc'
+              (f (Array.size acc') a (map_fin_idx-size-lt-length as' a as'' acc' h')))
+            (map_fin_idx-length-push-eq a as'' acc' h')
+
+      -- Applies a function to each element of the list along with the index at which that element
+      -- is found, returning the list of results. In addition to the index, the function is also
+      -- provided with a proof that the index is valid.
+      --
+      -- `List.map_idx` is a variant that does not provide the function with evidence that the index
+      -- is valid.
+      unfoldable pub map_fin_idx : List β
+      map_fin_idx = map_fin_idx-go as' (to_array []) in_refl
+
+    unfoldable pub map_idx-go : (f : ℕ → α → β) → List α → Array β → List β
+    map_idx-go f [] acc = acc.to_list
+    map_idx-go f (a' ∷ as') acc = map_idx-go f as' (Array.push acc (f (Array.size acc) a'))
+
+    -- Applies a function to each element of the list along with the index at which that element is
+    -- found, returning the list of results.
     --
-    -- This formulation requires that `==` and `lt` are compatible in the following senses:
-    -- - `==` is symmetric
-    --   (we unnecessarily further assume it is transitive, to make use of the existing classes)
-    -- - `lt` is irreflexive with respect to `==` (i.e. if `x == y` then `lt x y ≡ false`
-    -- - `lt` is asymmetric  (i.e. `lt x y ≡ true → lt y x ≡ false`)
-    -- - `lt` is antisymmetric with respect to `==` (i.e.
-    --   `lt x y ≡ false → lt y x ≡ false → x == y ≡ true`)
-    pub lex-eq-false_iff_exists :
-        ⦃beα : BEq α⦄ ⦃pebeα : PartialEquivBEq α⦄ {l₁ l₂ : List α} (lt : α → α → Bool)
-        (lt_irrefl : (x y : α) → x == y ≡ true → lt x y ≡ false)
-        (lt_asymm : (x y : α) → lt x y ≡ true → lt y x ≡ false)
-        (lt_antisymm : (x y : α) → lt x y ≡ false → lt y x ≡ false → x == y ≡ true)
-        → lex_by l₁ l₂ lt ≡ false
-          ↔ is_eqv l₂ (take (length l₂) l₁) ◌==◌ ≡ true
-            ∨₁ ∃₃ λ (i : ℕ) (h₁ : i < length l₁) (h₂ : i < length l₂).
-              ((j : ℕ) (hj : j < i)
-                → l₁ ⟬ j ⟭' Nat.lt_trans hj h₁ == l₂ ⟬ j ⟭' Nat.lt_trans hj h₂ ≡ true)
-              × lt (l₂ ⟬ i ⟭' h₂) (l₁ ⟬ i ⟭' h₁) ≡ true
-    unfolding is_eqv lex_by take
-    lex-eq-false_iff_exists {l₁} {l₂} lt lt_irrefl lt_asymm lt_antisymm = go l₁ l₂
+    -- `map_fin_idx` is a variant that additionally provides the function with a proof that the
+    -- index is valid.
+    unfoldable pub map_idx : (f : ℕ → α → β) (as' : List α) → List β
+    map_idx f as' = map_idx-go f as' (to_array [])
+
+    pub map_fin_idx_m-length-add-size :
+        ⦃cβ : Coded β⦄ (as' : List α) (a : α) (as'' : List α) (acc : Array β)
+        (h : length (a ∷ as'') + Array.size acc ≐ length as') (do_lift : β)
+        → length as'' + Array.size (Array.push acc do_lift) ≐ length as'
+    map_fin_idx_m-length-add-size as' a as'' acc h do_lift =
+        rw Array.size-push (in_eq (omega only (nat_arith, out_eq h)))
+
+  mod _ {ℓ κ μ} {m : U {ℓ} → Type κ} {α : Type μ} {β : Type ℓ} ⦃cβ : Coded β⦄
+      ⦃monadm : Monad m⦄ where
+    unfoldable pub map_fin_idx_m-go :
+        (as' : List α) (f : (i : ℕ) → α → i < length as' → m ⟨ β ⟩) (bs : List α) (acc : Array β)
+        → length bs + Array.size acc ≐ length as'
+        → m ⟨ List β ⟩
+    map_fin_idx_m-go as' f [] acc' _ = pure⟨ monadm.to_pure ⟩ acc'.to_list
+    map_fin_idx_m-go as' f (a ∷ as'') acc' h' =
+        ◌>>=⟨◌⟩◌ {β = List β}
+          (f (Array.size acc') a (map_fin_idx-size-lt-length as' a as'' acc' h')) monadm.to_bind
+          λ (x : β).
+            map_fin_idx_m-go as' f as'' (Array.push acc' x)
+              (map_fin_idx_m-length-add-size as' a as'' acc' h' x)
+
+    -- Applies a monadic function to each element of the list along with the index at which that
+    -- element is found, returning the list of results. In addition to the index, the function is
+    -- also provided with a proof that the index is valid.
+    --
+    -- `List.map_idx_m` is a variant that does not provide the function with evidence that the index
+    -- is valid.
+    unfoldable pub map_fin_idx_m :
+        (as' : List α) (f : (i : ℕ) → α → i < length as' → m ⟨ β ⟩) → m ⟨ List β ⟩
+    map_fin_idx_m as' f = map_fin_idx_m-go as' f as' (to_array []) in_refl
+
+    unfoldable pub map_idx_m-go : (f : ℕ → α → m ⟨ β ⟩) → List α → Array β → m ⟨ List β ⟩
+    map_idx_m-go f [] acc = pure⟨ monadm.to_pure ⟩ acc.to_list
+    map_idx_m-go f (a' ∷ as') acc =
+        ◌>>=⟨◌⟩◌ {β = List β} (f (Array.size acc) a') monadm.to_bind
+          λ (x : β). map_idx_m-go f as' (Array.push acc x)
+
+    -- Applies a monadic function to each element of the list along with the index at which that
+    -- element is found, returning the list of results.
+    --
+    -- `map_fin_idx_m` is a variant that additionally provides the function with a proof that the
+    -- index is valid.
+    unfoldable pub map_idx_m : (f : ℕ → α → m ⟨ β ⟩) (as' : List α) → m ⟨ List β ⟩
+    map_idx_m f as' = map_idx_m-go f as' (to_array [])
+
+  pub length-map_fin_idx-go {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {as' : List α₁}
+      {f : (i : ℕ) → α₁ → i < length as' → α₂} {bs : List α₁} {acc : Array α₂}
+      {h : length bs + Array.size acc ≐ length as'}
+      → length (map_fin_idx-go as' f bs acc h) ≡ length as'
+  unfolding map_fin_idx-go
+  length-map_fin_idx-go {f} {bs = []} {h} = sym (Nat.zero-add _) ∙ (out_eq h)
+  length-map_fin_idx-go {f = f} {bs = b ∷ bs} {h} =
+      length-map_fin_idx-go {f = f} {bs = bs}
+        {h = rw (Array.size-push _) (omega (nat_arith, out_eq h))}
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- ### `map_fin_idx`
+
+    pub map_fin_idx_congr : {xs ys : List α} (w : xs ≡ ys) (f : (i : ℕ) → α → i < length xs → β)
+        → map_fin_idx xs f ≡ map_fin_idx ys λ i a h. f i a unfold law in rw w h
+    map_fin_idx_congr {xs} w f =
+        subst (λ z. (w' : xs ≡ z) → map_fin_idx xs f ≡ map_fin_idx z λ i a h. f i a (rw w' h)) w
+          (λ w'. refl) w
+
+    pub map_fin_idx-nil : {f : (i : ℕ) → α → i < 0 → β} → map_fin_idx [] f ≡ []
+    unfolding map_fin_idx map_fin_idx-go
+    map_fin_idx-nil = refl
+
+    pub length-map_fin_idx : {as' : List α} {f : (i : ℕ) → α → i < length as' → β}
+        → length (map_fin_idx as' f) ≡ length as'
+    unfolding map_fin_idx
+    length-map_fin_idx = length-map_fin_idx-go
+
+    mod _ {bs : List α} {acc : Array β} {as' : List α} {f : (i : ℕ) → α → i < length as' → β}
+        {i : ℕ} {h : length bs + Array.size acc ≐ length as'}
+        {w : i < length (map_fin_idx-go as' f bs acc h)} where
+      pub get_elem-map_fin_idx-go-sub-lt-length :
+          (w' : ¬ i < Array.size acc) → i - Array.size acc < length bs
+      get_elem-map_fin_idx-go-sub-lt-length w' = omega only (nat_arith, out_eq h, in_not w',
+          rw
+            (any_proof (λ x. length (map_fin_idx-go as' f bs acc x))
+              (length-map_fin_idx-go {h = dec h}))
+            at w)
+
+      get_elem-map_fin_idx-go-lt-length : i < length as'
+      get_elem-map_fin_idx-go-lt-length =
+          rw
+            (any_proof (λ x. length (map_fin_idx-go as' f bs acc x))
+              (length-map_fin_idx-go {h = dec h}))
+            at w
+
+    pub get_elem-map_fin_idx-go :
+        {bs : List α} {acc : Array β} {as' : List α} {f : (i : ℕ) → α → i < length as' → β} {i : ℕ}
+        {h : length bs + Array.size acc ≐ length as'}
+        {w : i < length (map_fin_idx-go as' f bs acc h)}
+        → map_fin_idx-go as' f bs acc h ⟬ i ⟭' w
+          ≡ dite
+              (i <ᵖ Array.size acc)
+              (λ w'. acc ⟬ i ⟭ᵃ' w')
+              λ w'.
+                f i
+                  (bs
+                    ⟬ i - Array.size acc ⟭'
+                      get_elem-map_fin_idx-go-sub-lt-length {w = w} (out_not w'))
+                  unfold law in coe 0 1 (j. i < length-map_fin_idx-go {f = f} {h = h} j) w
+    unfolding map_fin_idx-go
+    get_elem-map_fin_idx-go {bs} {acc} {as'} {f} {i} {h} {w} = go bs acc (out_eq h) w
       where
-        tf : true ≡ false → ⊥
-        tf e = out_false (rw Bool.true-eq-false at (enc e))
+        getc : {l : List α} {j k : ℕ} (ej : j ≡ k) (p : j < length l) (q : k < length l)
+            → l ⟬ j ⟭' p ≡ l ⟬ k ⟭' q
+        getc {l} {j} ej p q =
+            subst (λ k'. (q' : k' < length l) → l ⟬ j ⟭' p ≡ l ⟬ k' ⟭' q') ej (λ _. refl) q
 
-        nt : (x : Bool) → (x ≡ false → ⊥) → x ≡ true
-        nt true _ = refl
-        nt false f = absurd (f refl)
+        fc : {j k : ℕ} (ej : j ≡ k) {x y : α} (ex : x ≡ y) (p : j < length as') (q : k < length as')
+            → f j x p ≡ f k y q
+        fc {j} ej {x} {y} ex p q =
+            subst (λ k'. (q' : k' < length as') → f j x p ≡ f k' y q') ej
+              (λ _. ap (λ z. f j z p) ex) q
 
-        aT : (x y : Bool) → (x && y) ≡ true → (x ≡ true) × (y ≡ true)
-        aT true y e = (refl, e)
-        aT false y e = absurd (tf (sym e))
+        case_b :
+            (a : α) (l : List α) (ac : Array β) (q : Array.size ac < length as')
+            (ej : i ≡ Array.size ac) (p : i < Array.size (Array.push ac (f (Array.size ac) a q)))
+            (r : i - Array.size ac < length (a ∷ l)) (s : i < length as')
+            → Array.push ac (f (Array.size ac) a q) ⟬ i ⟭ᵃ' p
+              ≡ f i ((a ∷ l) ⟬ i - Array.size ac ⟭' r) s
+        case_b a l ac q ej p r s =
+            let P = Array.push ac (f (Array.size ac) a q) in
+            let Z = Nat.zero-lt-succ (length l) in
+            subst (λ k. (q' : k < Array.size P) → P ⟬ i ⟭ᵃ' p ≡ P ⟬ k ⟭ᵃ' q') ej (λ _. refl)
+              (subst (λ k. k < Array.size P) ej p)
+            ∙ Array.get_elem-push-eq {xs = ac}
+            ∙ fc (sym ej)
+                (sym (
+                  getc {l = a ∷ l} (ap (λ z. z - Array.size ac) ej ∙ Nat.sub_self (Array.size ac)) r
+                    Z
+                  ∙ get_elem-cons-zero a l Z))
+                q s
 
-        S : {i n : ℕ} → i < n → suc i < suc n
-        S = Nat.add-one-lt-add-one_iff.1
+        case_c :
+            (a : α) (l : List α) (m n : ℕ) (E : m ≡ n + 1) (h₂ : ¬ i < m) (p : i - m < length l)
+            (r : i - n < length (a ∷ l)) (s : i < length as')
+            → f i (l ⟬ i - m ⟭' p) s ≡ f i ((a ∷ l) ⟬ i - n ⟭' r) s
+        case_c a l m n E h₂ p r s =
+            ap (λ z. f i z s)
+              (sym (
+                getc {l = a ∷ l} (subst (λ k. i - n ≡ suc (i - k)) (sym E) (omega nat_arith)) r
+                  (Nat.succ-lt-succ p)
+                ∙ get_elem-cons-succ a l (i - m) (Nat.succ-lt-succ p)))
 
-        wk :
-            {a b : α} {l bs : List α} (eq : b == a ≡ true) {i : ℕ} (h₁ : i < length l)
-            (h₂ : i < length bs)
-            (w₁ : (j : ℕ) (hj : j < i)
-              → l ⟬ j ⟭' Nat.lt_trans hj h₁ == bs ⟬ j ⟭' Nat.lt_trans hj h₂ ≡ true)
-            (j : ℕ) (hj : j < suc i)
-            → (a ∷ l) ⟬ j ⟭' Nat.lt_trans hj (S h₁) == (b ∷ bs) ⟬ j ⟭' Nat.lt_trans hj (S h₂) ≡ true
-        wk eq h₁ h₂ w₁ zero hj = BEq.symm {α = α} eq
-        wk eq h₁ h₂ w₁ (suc j) hj = w₁ j (Nat.lt_of_succ-lt-succ hj)
+        go :
+            (l : List α) (ac : Array β) (e : length l + Array.size ac ≡ length as')
+            (v : i < length (map_fin_idx-go as' f l ac (in_eq e)))
+            → map_fin_idx-go as' f l ac (in_eq e) ⟬ i ⟭' v
+              ≡ dite
+                  (i <ᵖ Array.size ac)
+                  (λ w'. ac ⟬ i ⟭ᵃ' w')
+                  λ w'.
+                    f i
+                      (l
+                        ⟬ i - Array.size ac ⟭'
+                          get_elem-map_fin_idx-go-sub-lt-length {bs = l} {f = f} {i = i} {w = v}
+                            (out_not w'))
+                      (get_elem-map_fin_idx-go-lt-length {bs = l} {f = f} {i = i} {w = v})
+        go [] ac e v =
+            Array.get_elem-to_list v ∙ sym (dite-eq_left {h = Nat.dec_lt i (Array.size ac)} v)
+        go (a ∷ l) ac e v =
+            let q = map_fin_idx-size-lt-length as' a l ac (in_eq e) in
+            let x = f (Array.size ac) a q in
+            let P = Array.push ac x in
+            let D = Nat.dec_lt i in
+            go l P (out_eq (map_fin_idx-length-push-eq as' f a l ac (in_eq e))) v
+            ∙ dite (i <ᵖ Array.size ac)
+                (λ h₁.
+                  dite-eq_left {h = D (Array.size P)} (
+                    subst (λ n. i < n) (sym (Array.size-push x))
+                      (Nat.lt-succ_of_le (Nat.le_of_lt h₁)))
+                  ∙ Array.get_elem-push-lt h₁
+                  ∙ sym (dite-eq_left {h = D (Array.size ac)} h₁))
+                λ h₁'.
+                  dite (i <ᵖ Array.size P)
+                    (λ h₂.
+                      dite-eq_left {h = D (Array.size P)} h₂
+                      ∙ case_b a l ac q
+                          (Nat.le_antisymm
+                            (Nat.le_of_lt-succ (subst (λ n. i < n) (Array.size-push x) h₂))
+                            (Nat.le_of_not-lt (out_not h₁')))
+                          h₂ _ _
+                      ∙ sym (dite-eq_right {h = D (Array.size ac)} (out_not h₁')))
+                    λ h₂'.
+                      dite-eq_right {h = D (Array.size P)} (out_not h₂')
+                      ∙ case_c a l (Array.size P) (Array.size ac) (Array.size-push x) (out_not h₂')
+                          _ _ _
+                      ∙ sym (dite-eq_right {h = D (Array.size ac)} (out_not h₁'))
+
+    mod _ {as' : List α} {f : (i : ℕ) → α → i < length as' → β} {i : ℕ}
+        {h : i < length (map_fin_idx as' f)} where
+      get_elem-map_fin_idx-lt-length : i < length as'
+      get_elem-map_fin_idx-lt-length = rw length-map_fin_idx at h
+
+      pub get_elem-map_fin_idx :
+          map_fin_idx as' f ⟬ i ⟭' h
+          ≡ f i
+              (as' ⟬ i ⟭' unfold law in rw length-map_fin_idx at h)
+              unfold law in rw length-map_fin_idx at h
+      unfolding map_fin_idx Nat.sub
+      get_elem-map_fin_idx = get_elem-map_fin_idx-go
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub map_fin_idx-eq-of_fn : {as' : List α} {f : (i : ℕ) → α → i < length as' → β}
+        → map_fin_idx as' f
+          ≡ of_fn λ i.
+            f i.val
+              (get_elem {valid = λ xs i. i.val <ᵖ length xs} ⦃inst = Fin.has_get_elem_fin_val⦄ as' i
+                (Fin.val-lt_of_le i (Std.le_refl (length as'))))
+              (Fin.is_lt i)
+    map_fin_idx-eq-of_fn =
+        ext_get_elem (length-map_fin_idx ∙ sym length-of_fn)
+          λ i h₁ h₂. get_elem-map_fin_idx ∙ sym (get_elem-of_fn h₂)
+
+    pub get_elem?-map_fin_idx : {l : List α} {f : (i : ℕ) → α → i < length l → β} {i : ℕ}
+        → map_fin_idx l f ⟬ i ⟭?
+          ≡ Option.pbind (l ⟬ i ⟭?) λ x m. some (
+              f i x
+                unfold law in
+                  obtain (simp (get_elem?-eq-some_iff, decode, ∥∥₁_congr, ∨_congr) at m) λ x _. x)
+    unfolding Option.pbind
+    get_elem?-map_fin_idx {l} {f} {i} =
+        by_em (i < length l)
+          (λ h.
+            let h' : i < length (map_fin_idx l f) = rw length-map_fin_idx h in
+            get_elem?_def {dom = λ as' i. i <ᵖ length as'} (map_fin_idx l f) i
+            ∙ dite-eq_left h' {t = λ x. some-at (get_elem?.get_elem (map_fin_idx l f) i x)}
+                {e = λ x. none-at}
+            ∙ ap some get_elem-map_fin_idx
+            ∙ sym (
+                Option.pbind_congr
+                  (get_elem?_def {dom = λ as' i. i <ᵖ length as'} l i
+                    ∙ dite-eq_left h {t = λ x. some-at (get_elem?.get_elem l i x)}
+                        {e = λ x. none-at})
+                  {g = λ a _. some (f i a h)} λ a e. refl))
+          λ n.
+            let n' : ¬ (i < length (map_fin_idx l f)) = rw length-map_fin_idx n in
+            get_elem?_def {dom = λ as' i. i <ᵖ length as'} (map_fin_idx l f) i
+            ∙ dite-eq_right n' {t = λ x. some-at (get_elem?.get_elem (map_fin_idx l f) i x)}
+                {e = λ x. none-at}
+            ∙ sym (
+                Option.pbind_congr
+                  (get_elem?_def {dom = λ as' i. i <ᵖ length as'} l i
+                    ∙ dite-eq_right n {t = λ x. some-at (get_elem?.get_elem l i x)}
+                        {e = λ x. none-at})
+                  {g = λ a _. none}
+                  λ a e. absurd (out_false (
+                      subst El (ap (λ o. elim o as (λ _. Ω) [ none ↦ ⊤ᵖ | some _ ↦ ⊥ᵖ ]) e)
+                        in_true)))
+
+  pub map_fin_idx-cons-zero-lt-length {ℓ} : {α : Type ℓ} {l : List α} → 0 < length l + 1
+  map_fin_idx-cons-zero-lt-length = omega only nat_arith
+
+  pub map_fin_idx-cons-succ-lt-length {ℓ} :
+      {α : Type ℓ} {l : List α} (i : ℕ) (h : i < length l) → i + 1 < length l + 1
+  map_fin_idx-cons-succ-lt-length i h = omega only (nat_arith, h)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub map_fin_idx-cons {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {l : List α} {a : α} {f : (i : ℕ) → α → i < length l + 1 → β}
+        → map_fin_idx (a ∷ l) f
+          ≡ f 0 a map_fin_idx-cons-zero-lt-length
+            ∷ map_fin_idx l λ i a h. f (i + 1) a (map_fin_idx-cons-succ-lt-length i h)
+    map_fin_idx-cons {l} {a} {f} =
+        ext_get_elem (length-map_fin_idx ∙ ap (λ n. n + 1) (sym length-map_fin_idx)) go
+      where
+        go :
+            (i : ℕ) (h₁ : i < length (map_fin_idx (a ∷ l) f))
+            (h₂ : i < length
+                  (map_fin_idx l λ i a h. f (i + 1) a (map_fin_idx-cons-succ-lt-length i h))
+                + 1)
+            → map_fin_idx (a ∷ l) f ⟬ i ⟭' h₁
+              ≡ (f 0 a map_fin_idx-cons-zero-lt-length
+                  ∷ map_fin_idx l λ i a h. f (i + 1) a (map_fin_idx-cons-succ-lt-length i h))
+                ⟬ i ⟭' h₂
+        go zero h₁ h₂ = get_elem-map_fin_idx
+        go (suc i) h₁ h₂ = get_elem-map_fin_idx ∙ sym get_elem-map_fin_idx
+
+    pub map_fin_idx-append-lt-length-left :
+        {xs ys : List α} (i : ℕ) (h : i < length xs) → i < length (xs ++ ys)
+    map_fin_idx-append-lt-length-left i h = rw length-append (omega only (nat_arith, h))
+
+    pub map_fin_idx-append-lt-length-right :
+        {xs ys : List α} (i : ℕ) (h : i < length ys) → i + length xs < length (xs ++ ys)
+    map_fin_idx-append-lt-length-right i h = rw length-append (omega only (nat_arith, h))
+
+    pub map_fin_idx-append {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {xs ys : List α} {f : (i : ℕ) → α → i < length (xs ++ ys) → β}
+        → map_fin_idx (xs ++ ys) f
+          ≡ map_fin_idx xs (λ i a h. f i a (map_fin_idx-append-lt-length-left i h))
+            ++ map_fin_idx ys λ i a h. f (i + length xs) a (map_fin_idx-append-lt-length-right i h)
+    map_fin_idx-append {β} {xs} {ys} {f} =
+        ext_get_elem
+          (length-map_fin_idx
+            ∙ length-append
+            ∙ sym (length-append ∙ ap₂ (λ a b. a + b) length-map_fin_idx length-map_fin_idx))
+          λ i h₁ h₂.
+            by_em (i < length xs)
+              (λ h.
+                get_elem-map_fin_idx
+                ∙ rw (get_elem-append_left h)
+                    (sym (get_elem-append_left (lm _ i h) ∙ get_elem-map_fin_idx)))
+              λ n.
+                let hle : length xs ≤ i = Nat.le_of_not-lt n in
+                get_elem-map_fin_idx
+                ∙ hf _ _ _ _ _ _ (e1 _ _ _ length-map_fin_idx hle) (
+                    get_elem-append_right hle {h₂ = get_elem-map_fin_idx-lt-length {f = f} {h = h₁}}
+                    ∙ gl _ _ _ _ (ap (λ m. i - m) (sym length-map_fin_idx)))
+                ∙ sym (get_elem-append_right (lm2 _ i hle) ∙ get_elem-map_fin_idx)
+      where
+        lm : (g : (j : ℕ) → α → El (j <ᵖ length xs) → β) (j : ℕ)
+            → j < length xs
+            → j < length (map_fin_idx xs g)
+        lm g j hj = rw length-map_fin_idx hj
+
+        lm2 : (g : (j : ℕ) → α → El (j <ᵖ length xs) → β) (j : ℕ)
+            → length xs ≤ j
+            → length (map_fin_idx xs g) ≤ j
+        lm2 g j hj = rw length-map_fin_idx hj
+
+        e1 : (m n j : ℕ) → m ≡ n → n ≤ j → j ≡ j - m + n
+        e1 m n j hmn hj = rw hmn (omega (nat_arith, hj))
+
+        gl : (j k : ℕ) (p : j < length ys) (q : k < length ys) → j ≡ k → ys ⟬ j ⟭' p ≡ ys ⟬ k ⟭' q
+        gl j k p q e = subst (λ m. (q : m < length ys) → ys ⟬ j ⟭' p ≡ ys ⟬ m ⟭' q) e (λ q. refl) q
+
+        hf : (j k : ℕ) (x y : α) (p : El (j <ᵖ length (xs ++ ys))) (q : El (k <ᵖ length (xs ++ ys)))
+            → j ≡ k
+            → x ≡ y
+            → f j x p ≡ f k y q
+        hf j k x y p q e e' =
+            subst (λ m. (q : El (m <ᵖ length (xs ++ ys))) → f j x p ≡ f m y q) e
+              (λ q. ap (λ z. f j z p) e') q
+
+    pub map_fin_idx-concat-lt-length-concat :
+        {l : List α} {e : α} (i : ℕ) (h : i < length l) → i < length (l ++ e ∷ [])
+    map_fin_idx-concat-lt-length-concat i h = simp length-append (omega only (nat_arith, h))
+
+    pub map_fin_idx-concat {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {l : List α} {e : α}
+        {f : (i : ℕ) → α → i < length (l ++ e ∷ []) → β}
+        → map_fin_idx (l ++ e ∷ []) f
+          ≡ map_fin_idx l (λ i a h. f i a (map_fin_idx-concat-lt-length-concat i h))
+            ++ f
+                (length l)
+                e
+                (unfold law in simp (length-append, Nat.zero-add 1) (Nat.lt-add-one (length l)))
+              ∷ []
+    map_fin_idx-concat {l} {e} {f} =
+        rw (map_fin_idx-append, map_fin_idx-cons, map_fin_idx-nil)
+          (ap
+            (λ x.
+              map_fin_idx l (λ x' x'' x3.
+                f x' x'' (map_fin_idx-append-lt-length-left {xs = l} {ys = e ∷ []} x' x3))
+              ++ x ∷ [])
+            (w (Nat.zero-add (length l))))
+      where
+        w : {n m : ℕ} (p : n ≡ m) {h : n < length (l ++ e ∷ [])} {h' : m < length (l ++ e ∷ [])}
+            → f n e h ≡ f m e h'
+        w p {h} = λ i. f (p i) e (rw (back p i) h)
+
+    pub map_fin_idx-singleton {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {a : α} {f : (i : ℕ) → α → i < 1 → β}
+        → map_fin_idx (a ∷ []) f ≡ f 0 a (Nat.lt-add-one 0) ∷ []
+    unfolding map_fin_idx map_fin_idx-go
+    map_fin_idx-singleton {f} = map_fin_idx-cons {l = []} {f = f}
+
+    pub map_fin_idx-eq-zip_idx-map-lt-length :
+        {l : List α} (x : α) (i : ℕ) (m : （ x ， i ） ∈ zip_idx_from l 0) → i < length l
+    map_fin_idx-eq-zip_idx-map-lt-length x i m =
+        obtain (simp get_elem?-eq-some_iff at (simp mk-mem-zip_idx_iff_get_elem? at m)) λ x _. x
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l : List α}
+      {f : (i : ℕ) → α → i < length l → β} where
+    pub map_fin_idx-eq-zip_idx-map :
+        map_fin_idx l f
+        ≡ map
+            (λ x. f x.0.1 x.0.0 (map_fin_idx-eq-zip_idx-map-lt-length x.0.0 x.0.1 x.1))
+            (attach (zip_idx_from l 0))
+    map_fin_idx-eq-zip_idx-map =
+        ext_get_elem (length-map_fin_idx ∙ sym (length-map _ ∙ length-attach ∙ length-zip_idx))
+          λ i h₁ h₂.
+            let h₃ = rw (length-map _) at h₂ in
+            let h₄ = rw length-attach at h₃ in
+            let h₅ = rw length-map_fin_idx at h₁ in
+            rw (get_elem-map_fin_idx, get_elem-map _)
+              (sym (
+                fc i _ h₅ _ _
+                  (ap (λ y. y.0.1) (get_elem-attach h₃)
+                    ∙ ap (λ p. p.1) (get_elem-zip_idx h₄)
+                    ∙ Nat.zero-add i)
+                  (ap (λ y. y.0.0) (get_elem-attach h₃) ∙ ap (λ p. p.0) (get_elem-zip_idx h₄))))
+      where
+        fc : (i j : ℕ) (h : i < length l) (a : α) (p : El (j <ᵖ length l))
+            → j ≡ i
+            → a ≡ l ⟬ i ⟭' h
+            → f j a p ≡ f i (l ⟬ i ⟭' h) h
+        fc i j h a p e ea =
+            subst (λ k. (q : El (k <ᵖ length l)) → f k a q ≡ f i (l ⟬ i ⟭' h) h) (sym e)
+              (λ _. ap (λ z. f i z h) ea) p
+
+    pub map_fin_idx-eq-nil_iff : map_fin_idx l f ≡ [] ↔ l ≡ []
+    map_fin_idx-eq-nil_iff =
+        simp (map_fin_idx-eq-zip_idx-map, map-eq-nil_iff, attach-eq-nil_iff, zip_idx-eq-nil_iff)
+          Iff.rfl
+
+    map_fin_idx-eq-nil_iffᵖ : map_fin_idx l f ≡ᵖ [] ≡ l ≡ᵖ []
+    map_fin_idx-eq-nil_iffᵖ = eqv map_fin_idx-eq-nil_iff
+
+    pub map_fin_idx-ne-nil_iff : map_fin_idx l f ≢ [] ↔ l ≢ []
+    map_fin_idx-ne-nil_iff = Iff.not map_fin_idx-eq-nil_iff
+
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ {b : β} {l : List α}
+      {f : (i : ℕ) → α → i < length l → β} where
+    pub exists_of_mem-map_fin_idx :
+        (h : b ∈ map_fin_idx l f) → ∃₂ λ (i : ℕ) (h : i < length l). f i (l ⟬ i ⟭' h) h ≡ b
+    exists_of_mem-map_fin_idx h =
+        obtain (exists_of_mem-map (rw map_fin_idx-eq-zip_idx-map at h)) λ x hx.
+          obtain (get_elem?-eq-some_iff.0 (mk-mem-zip_idx_iff_get_elem?.0 x.1))
+            λ hlt e2. witness₂ x.0.1 hlt (ap (λ y. f x.0.1 y hlt) e2 ∙ hx.1)
+
+    pub mem-map_fin_idx :
+        b ∈ map_fin_idx l f ↔ ∃₂ λ (i : ℕ) (h : i < length l). f i (l ⟬ i ⟭' h) h ≡ b
+    mem-map_fin_idx = (exists_of_mem-map_fin_idx,
+        λ e. obtain₂ e λ i hi q.
+          let h' : El (i <ᵖ length (map_fin_idx l f)) = rw length-map_fin_idx hi in
+          rw (← q) (mem_iff_get_elem.1 (∣ (i, ∣ (h', get_elem-map_fin_idx) ∣₁) ∣₁)))
+
+  pub map_fin_idx-eq-cons_iff {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l₂ : List β} {l : List α} {b : β}
+      {f : (i : ℕ) → α → i < length l → β}
+      → map_fin_idx l f ≡ b ∷ l₂
+        ↔ ∃₃ λ (a : α) (l₁ : List α) (w : l ≐ a ∷ l₁).
+          f 0 a (unfold law in simp (out_eq w) (Nat.zero-lt-succ (length l₁))) ≡ b
+          × map_fin_idx l₁ (λ i a h.
+            f (i + 1) a unfold law in simp (out_eq w, Nat.add-lt-add_iff_right {k = 1}) h)
+            ≡ l₂
+  unfolding map_fin_idx map_fin_idx-go
+  map_fin_idx-eq-cons_iff {α} ⦃cα⦄ {β} ⦃cβ⦄ {l₂} {l = []} {b} {f} = (λ p. absurd (subst T p tt),
+      λ e.
+        let z : ⊥ = obtain e λ a r. obtain r λ l₁ r2. obtain r2 λ w _. subst U (out_eq w) tt in
+        absurd z)
+    where
+      T : List β → Type 0
+      T [] = Unit {0}
+      T (_ ∷ _) = ⊥
+
+      U : List α → Type 0
+      U [] = Unit {0}
+      U (_ ∷ _) = ⊥
+  map_fin_idx-eq-cons_iff {α} ⦃cα⦄ {β} ⦃cβ⦄ {l₂} {l = x ∷ l'} {b} {f} =
+      (λ p.
+          let q = sym (map_fin_idx-cons {α = α} {l = l'} {a = x} {f = f}) ∙ p in
+          ∣ (x, ∣ (l', ∣ (in_refl, (ap hd q, ap tl q)) ∣₁) ∣₁) ∣₁,
+        λ e. obtain e λ a r. obtain r λ l₁ r2. obtain r2 λ w hh.
+          let ea : a ≡ x = ap hdα (sym (out_eq w)) in
+          let el : l₁ ≡ l' = ap tlα (sym (out_eq w)) in
+          let h1 : f 0 x map_fin_idx-cons-zero-lt-length ≡ b =
+            subst (λ c. f 0 c map_fin_idx-cons-zero-lt-length ≡ b) ea hh.0 in
+          let h2 =
+            subst
+              (λ mm.
+                (v' : mm ≡ l')
+                → map_fin_idx mm (λ i c hc.
+                  f (i + 1) c
+                    ((Nat.add-lt-add_iff_right {k = 1} {n = i} {m = length l'}).1 (rw v' at hc)))
+                  ≡ l₂)
+              el (λ v'. hh.1) refl in
+          map_fin_idx-cons {α = α} {l = l'} {a = x} {f = f} ∙ ap₂ ◌∷◌ h1 h2)
+    where
+      hd : List β → β
+      hd [] = b
+      hd (y ∷ _) = y
+
+      tl : List β → List β
+      tl [] = []
+      tl (_ ∷ ys) = ys
+
+      hdα : List α → α
+      hdα [] = x
+      hdα (y ∷ _) = y
+
+      tlα : List α → List α
+      tlα [] = l'
+      tlα (_ ∷ ys) = ys
+
+  pub map_fin_idx-eq-cons_iff'-zero-lt-length {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} {l : List α} {f : (i : ℕ) → α → i < length l → β}
+      (x : α) (m : head? l ≐ some x)
+      → 0 < length l
+  map_fin_idx-eq-cons_iff'-zero-lt-length {l} x m =
+      (elim l as (λ t. l ≡ t → 0 < length l) [
+        | nil ↦ λ h.
+            rw h
+              let m' = rw h at m in
+                absurd (
+                  simp (head?-nil, eq-false {p = none ≡ᵖ some x} λ h. cc only (out_eq h), logic) at
+                    m')
+        | cons _ tail ↦ λ h. rw h (Nat.zero-lt-succ (length tail))
+      ])
+        refl
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} where
+    pub map_fin_idx-eq-cons_iff'-succ-lt-length :
+        {l : List α} {f : (i : ℕ) → α → i < length l → β}
+        (x : Subtype λ (x : List α). tail? l ≡ᵖ some x) (t : List α) (m : tail? l ≐ some t) (i : ℕ)
+        (h : i < length t)
+        → i + 1 < length l
+    map_fin_idx-eq-cons_iff'-succ-lt-length {l} x t m i h =
+        (elim l as (λ l. tail? l ≡ some t → i + 1 < length l) [
+          | nil ↦ λ m.
+              absurd
+                (via m (simp (tail?-nil, eq-false {p = none ≡ᵖ some t} λ h. cc only (out_eq h))))
+          | cons _ tail ↦ λ m.
+              simp (via {P = tail ≡ t} m (simp (tail?-cons, Option.some-inj_eq)),
+                  Nat.add-lt-add_iff_right {k = 1})
+                h
+        ])
+          (dec m)
+
+    pub map_fin_idx-eq-cons_iff' :
+        ⦃cβ : Coded β⦄ {l₂ : List β} {l : List α} {b : β} {f : (i : ℕ) → α → i < length l → β}
+        → map_fin_idx l f ≡ b ∷ l₂
+          ↔ Option.pbind
+                (head? l)
+                (λ x m. some (f 0 x (map_fin_idx-eq-cons_iff'-zero-lt-length {f = f} x m)))
+              ≡ some b
+            × Option.map
+                (λ x. map_fin_idx x.0 λ i a h.
+                  f (i + 1) a (map_fin_idx-eq-cons_iff'-succ-lt-length {f = f} x x.0 x.1 i h))
+                (Option.attach (tail? l))
+              ≡ some l₂
+    unfolding head? tail? Option.attach Option.attach_with Option.pbind
+    map_fin_idx-eq-cons_iff' {l₂} {l = []} =
+        (λ p.
+            absurd
+              let e : 0 ≡ suc (length l₂) = sym length-map_fin_idx ∙ ap length p in
+                omega (nat_arith, e),
+          λ q. absurd (subst (λ o. elim o as (λ _. Type 0) [ none ↦ Unit | some _ ↦ ⊥ ]) q.0 tt))
+    map_fin_idx-eq-cons_iff' {l₂} {l = a ∷ t} {b} =
+        rw map_fin_idx-cons (λ p. (ap head? p, ap tail? p),
+          λ q. ap₂ ◌∷◌ (ap (λ o. Option.get_d o b) q.0) (ap (λ o. Option.get_d o l₂) q.1))
+
+  pub map_fin_idx-eq_iff-lt-length {ℓ κ} :
+      {α : Type ℓ} {β : Type κ} {l' : List β} {l : List α} (h₁ : length l' ≐ length l) (i : ℕ)
+      (h₂ : i < length l)
+      → i < length l'
+  map_fin_idx-eq_iff-lt-length h₁ i h₂ = omega only (nat_arith, out_eq h₁, h₂)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub map_fin_idx-eq_iff : {l' : List β} {l : List α} {f : (i : ℕ) → α → i < length l → β}
+        → map_fin_idx l f ≡ l'
+          ↔ ∃ λ (h : length l' ≐ length l). (i : ℕ) (h' : i < length l)
+              → l' ⟬ i ⟭' map_fin_idx-eq_iff-lt-length h i h' ≡ f i (l ⟬ i ⟭' h') h'
+    map_fin_idx-eq_iff {l'} {l} {f} =
+        (λ e.
+            subst
+              (λ l'. ∃ λ (h : length l' ≐ length l).
+                (i : ℕ) (h' : i < length l)
+                → l' ⟬ i ⟭' map_fin_idx-eq_iff-lt-length h i h' ≡ f i (l ⟬ i ⟭' h') h')
+              e (∣ (in_eq length-map_fin_idx, λ i h'. get_elem-map_fin_idx) ∣₁),
+          λ h. obtain h λ hl w.
+            ext_get_elem (length-map_fin_idx ∙ sym (out_eq hl))
+              λ i h₁ h₂. get_elem-map_fin_idx ∙ sym (w i (rw length-map_fin_idx at h₁)))
+
+    map_fin_idx-eq-cons_iffᵖ :
+        {l₂ : List β} {l : List α} {b : β} {f : (i : ℕ) → α → i < length l → β}
+        → map_fin_idx l f ≡ᵖ b ∷ l₂
+          ≡ ∃₃ᵖ λ (a : α) (l₁ : List α) (w : l ≐ a ∷ l₁).
+            f 0 a (unfold law in simp (out_eq w) (Nat.zero-lt-succ (length l₁))) ≡ᵖ b
+            ∧ᵖ map_fin_idx l₁ (λ i a h.
+              f (i + 1) a unfold law in simp (out_eq w, Nat.add-lt-add_iff_right {k = 1}) h)
+              ≡ᵖ l₂
+    map_fin_idx-eq-cons_iffᵖ {l₂} {b} {f} = eqv (map_fin_idx-eq-cons_iff {l₂ = l₂} {b = b} {f = f})
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub map_fin_idx-eq-singleton_iff {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {l : List α} {f : (i : ℕ) → α → i < length l → β} {b : β}
+        → map_fin_idx l f ≡ b ∷ []
+          ↔ ∃₂ λ (a : α) (w : l ≐ a ∷ []).
+            f 0 a (unfold law in simp (out_eq w, Nat.zero-add 1) (Nat.lt-add-one 0)) ≡ b
+    unfolding law ∃ᵖ
+    map_fin_idx-eq-singleton_iff = iff_by (
+        simp
+          (map_fin_idx-eq-cons_iffᵖ, map_fin_idx-eq-nil_iffᵖ, exists_and_rightᵖ, exists_eq_rightᵖ)
+          refl)
+
+    pub map_fin_idx-eq-append_iff-lt-length-left :
+        {l : List α} (l₁' l₂' : List α) (w : l ≐ l₁' ++ l₂') (i : ℕ) (h : i < length l₁')
+        → i < length l
+    map_fin_idx-eq-append_iff-lt-length-left l₁' l₂' w i h =
+        rw (out_eq w, length-append) (omega only (nat_arith, h))
+
+    pub map_fin_idx-eq-append_iff-lt-length-right :
+        {l : List α} (l₁' l₂' : List α) (w : l ≐ l₁' ++ l₂') (i : ℕ) (h : i < length l₂')
+        → i + length l₁' < length l
+    map_fin_idx-eq-append_iff-lt-length-right l₁' l₂' w i h =
+        rw (out_eq w, length-append) (omega only (nat_arith, h))
+
+    pub map_fin_idx-eq-append_iff {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {l₁ l₂ : List β} {l : List α}
+        {f : (i : ℕ) → α → i < length l → β}
+        → map_fin_idx l f ≡ l₁ ++ l₂
+          ↔ ∃₃ λ (l₁' l₂' : List α) (w : l ≐ l₁' ++ l₂').
+            map_fin_idx l₁'
+                (λ i a h. f i a (map_fin_idx-eq-append_iff-lt-length-left l₁' l₂' w i h))
+              ≡ l₁
+            × map_fin_idx l₂' (λ i a h.
+              f (i + length l₁') a (map_fin_idx-eq-append_iff-lt-length-right l₁' l₂' w i h))
+              ≡ l₂
+    map_fin_idx-eq-append_iff {β} {l₁} {l₂} {l} {f} =
+        (λ e. obtain (map_fin_idx-eq_iff.0 e) λ h w. ∣ (take (length l₁) l,
+            ∣ (drop (length l₁) l,
+              ∣ (in_eq (sym (take-append-drop (length l₁) l)),
+                fw (rw length-append at (out_eq h)) (λ i h' p. w i h') _ _ (λ i a h q. refl)
+                  λ i a h q. refl) ∣₁) ∣₁) ∣₁,
+          λ r. obtain r λ A r1.
+            obtain r1 λ B r2.
+              obtain r2 λ w ee. bk A B (out_eq w) ee.0 ee.1 (λ i a h q. refl) λ i a h q. refl)
+      where
+        ge : {L M : List α} {i j : ℕ} (w : L ≡ M) (e : i ≡ j) {p : i < length L} {q : j < length M}
+            → L ⟬ i ⟭' p ≡ M ⟬ j ⟭' q
+        ge {L} {i} {j} w e {p} {q} =
+            subst (λ K. (r : j < length K) → L ⟬ i ⟭' p ≡ K ⟬ j ⟭' r) w
+              (subst (λ k. (r : k < length L) → L ⟬ i ⟭' p ≡ L ⟬ k ⟭' r) e λ _. refl) q
+
+        gb : {L M : List β} {i j : ℕ} (w : L ≡ M) (e : i ≡ j) {p : i < length L} {q : j < length M}
+            → L ⟬ i ⟭' p ≡ M ⟬ j ⟭' q
+        gb {L} {i} {j} w e {p} {q} =
+            subst (λ K. (r : j < length K) → L ⟬ i ⟭' p ≡ K ⟬ j ⟭' r) w
+              (subst (λ k. (r : k < length L) → L ⟬ i ⟭' p ≡ L ⟬ k ⟭' r) e λ _. refl) q
+
+        fx : {i j : ℕ} {x y : α} (e : i ≡ j) (ex : x ≡ y) {p : i < length l} {q : j < length l}
+            → f i x p ≡ f j y q
+        fx {i} {x} {y} e ex {p} {q} =
+            subst (λ k. (r : k < length l) → f i x p ≡ f k y r) e (λ _. ap (λ z. f i z p) ex) q
+
+        fw :
+            (hl : length l₁ + length l₂ ≡ length l)
+            (w : (i : ℕ) (h' : i < length l) (p : i < length (l₁ ++ l₂))
+              → (l₁ ++ l₂) ⟬ i ⟭' p ≡ f i (l ⟬ i ⟭' h') h')
+            (G : (i : ℕ) → α → i < length (take (length l₁) l) → β)
+            (H : (i : ℕ) → α → i < length (drop (length l₁) l) → β)
+            (E : (i : ℕ) (a : α) (h : i < length (take (length l₁) l)) (q : i < length l)
+              → G i a h ≡ f i a q)
+            (F : (i : ℕ) (a : α) (h : i < length (drop (length l₁) l))
+                (q : i + length (take (length l₁) l) < length l)
+              → H i a h ≡ f (i + length (take (length l₁) l)) a q)
+            → map_fin_idx (take (length l₁) l) G ≡ l₁ × map_fin_idx (drop (length l₁) l) H ≡ l₂
+        fw hl w G H E F =
+            let hn : length l₁ ≤ length l = omega nat_arith in
+            let T : length (take (length l₁) l) ≡ length l₁ = rw length-take (Nat.min-eq_left hn) in
+            (ext_get_elem (rw (length-map_fin_idx, T) refl) λ i h₁ h₂.
+                let q : i < length l = omega nat_arith in
+                rw get_elem-map_fin_idx (
+                  E i _ _ q
+                  ∙ fx refl get_elem-take
+                  ∙ sym (w i q (rw length-append (omega nat_arith)))
+                  ∙ get_elem-append_left h₂),
+              ext_get_elem (rw (length-map_fin_idx, length-drop) (omega nat_arith)) λ i h₁ h₂.
+                let q : i + length l₁ < length l = omega nat_arith in
+                let p : i + length l₁ < length (l₁ ++ l₂) = rw length-append (omega nat_arith) in
+                let hk : length l₁ ≤ i + length l₁ = omega nat_arith in
+                rw get_elem-map_fin_idx (
+                  F i _ _ (rw T q)
+                  ∙ fx (ap (λ m. i + m) T)
+                      (get_elem-drop ∙ ge {M = l} refl (Nat.add_comm (length l₁) i))
+                  ∙ sym (w (i + length l₁) q p)
+                  ∙ get_elem-append_right {as' = l₁} {bs = l₂} hk {h₂ = p}
+                  ∙ gb {L = l₂} {M = l₂} refl (Nat.add-sub_cancel i (length l₁))))
 
         bk :
-            {a b : α} {l bs : List α}
-            (ihr : (∃₃ λ (i : ℕ) (h₁ : i < length l) (h₂ : i < length bs).
-                ((j : ℕ) (hj : j < i)
-                  → l ⟬ j ⟭' Nat.lt_trans hj h₁ == bs ⟬ j ⟭' Nat.lt_trans hj h₂ ≡ true)
-                × lt (bs ⟬ i ⟭' h₂) (l ⟬ i ⟭' h₁) ≡ true)
-              → lex_by l bs lt ≡ false)
-            (i : ℕ) (h₁ : i < length (a ∷ l)) (h₂ : i < length (b ∷ bs))
-            (w₁ : (j : ℕ) (hj : j < i)
-              → (a ∷ l) ⟬ j ⟭' Nat.lt_trans hj h₁ == (b ∷ bs) ⟬ j ⟭' Nat.lt_trans hj h₂ ≡ true)
-            (w₂ : lt ((b ∷ bs) ⟬ i ⟭' h₂) ((a ∷ l) ⟬ i ⟭' h₁) ≡ true)
-            → lex_by (a ∷ l) (b ∷ bs) lt ≡ false
-        bk ihr zero h₁ h₂ w₁ w₂ = Bool.or-eq-false_iff.1 (lt_asymm _ _ w₂,
-            Bool.and-eq-false_imp.1
-              λ eq. absurd (tf (sym w₂ ∙ lt_irrefl _ _ (BEq.symm {α = α} eq))))
-        bk ihr (suc i) h₁ h₂ w₁ w₂ =
-            Bool.or-eq-false_iff.1 (lt_irrefl _ _ (w₁ 0 (Nat.zero-lt-succ i)),
-              Bool.and-eq-false_imp.1 λ _. ihr (
-                ∣ (i,
-                  ∣ (Nat.lt_of_succ-lt-succ h₁,
-                    ∣ (Nat.lt_of_succ-lt-succ h₂, (λ j hj. w₁ (suc j) (S hj), w₂)) ∣₁) ∣₁) ∣₁))
+            (A B : List α) (hw : l ≡ A ++ B) {g : (i : ℕ) → α → i < length A → β}
+            {k : (i : ℕ) → α → i < length B → β} (e₁ : map_fin_idx A g ≡ l₁)
+            (e₂ : map_fin_idx B k ≡ l₂)
+            (E₁ : (i : ℕ) (a : α) (h : i < length A) (q : i < length l) → g i a h ≡ f i a q)
+            (E₂ : (i : ℕ) (a : α) (h : i < length B) (q : i + length A < length l)
+              → k i a h ≡ f (i + length A) a q)
+            → map_fin_idx l f ≡ l₁ ++ l₂
+        bk A B hw {g} {k} e₁ e₂ E₁ E₂ =
+            let ln : length (map_fin_idx A g ++ map_fin_idx B k) ≡ length l =
+              rw (length-append, length-map_fin_idx, length-map_fin_idx, hw, length-append) refl in
+            map_fin_idx-eq_iff.1 (
+              ∣ (in_eq ln,
+                λ i h'.
+                  let P : i < length (A ++ B) = subst (λ L. i < length L) hw h' in
+                  by_em (i < length A)
+                    (λ hi.
+                      let hi' : i < length (map_fin_idx A g) = rw length-map_fin_idx hi in
+                      rw (get_elem-append_left hi', get_elem-map_fin_idx)
+                        (E₁ i _ _ h'
+                          ∙ fx refl
+                              (sym (get_elem-append_left hi {h' = P}) ∙ ge {M = l} (sym hw) refl)))
+                    λ hn.
+                      let hle : length A ≤ i = Nat.le_of_not-lt hn in
+                      let hA : length (map_fin_idx A g) ≤ i = rw length-map_fin_idx hle in
+                      let e : i - length (map_fin_idx A g) + length A ≡ i =
+                        rw length-map_fin_idx (omega nat_arith) in
+                      rw (get_elem-append_right hA, get_elem-map_fin_idx)
+                        (E₂ (i - length (map_fin_idx A g)) _ _ (rw e h')
+                          ∙ fx e (
+                              ge {M = B} refl (ap (λ z. i - z) length-map_fin_idx)
+                              ∙ sym (get_elem-append_right {as' = A} {bs = B} hle {h₂ = P})
+                              ∙ ge {M = l} (sym hw) refl))) ∣₁)
+            ∙ ap₂ ◌++◌ e₁ e₂
 
-        go : (xs ys : List α)
-            → lex_by xs ys lt ≡ false
-              ↔ is_eqv ys (take (length ys) xs) ◌==◌ ≡ true
-                ∨₁ ∃₃ λ (i : ℕ) (h₁ : i < length xs) (h₂ : i < length ys).
-                  ((j : ℕ) (hj : j < i)
-                    → xs ⟬ j ⟭' Nat.lt_trans hj h₁ == ys ⟬ j ⟭' Nat.lt_trans hj h₂ ≡ true)
-                  × lt (ys ⟬ i ⟭' h₂) (xs ⟬ i ⟭' h₁) ≡ true
-        go [] [] = (λ _. or_inl refl, λ _. refl)
-        go [] (b ∷ bs) = (λ e. absurd (tf e),
-            λ r.
-              or_elim r (λ p. absurd (tf (sym p)))
-                λ ex. obtain ex λ i h. obtain h λ h₁ _. absurd (Nat.not-lt-zero i h₁))
-        go (a ∷ l) [] = (λ _. or_inl refl, λ _. refl)
-        go (a ∷ l) (b ∷ bs) =
-            let ih = go l bs in
+    pub map_fin_idx-eq-map_fin_idx_iff {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {l : List α} {f g : (i : ℕ) → α → i < length l → β}
+        → map_fin_idx l f ≡ map_fin_idx l g
+          ↔ ((i : ℕ) (h : i < length l) → f i (l ⟬ i ⟭' h) h ≡ g i (l ⟬ i ⟭' h) h)
+    map_fin_idx-eq-map_fin_idx_iff {l} {f} {g} =
+        (λ e i h.
+            let q : i < length (map_fin_idx l f) = rw length-map_fin_idx h in
+            let q' : i < length (map_fin_idx l g) = rw length-map_fin_idx h in
+            sym get_elem-map_fin_idx
+            ∙ subst (λ L. (p : i < length L) → map_fin_idx l f ⟬ i ⟭' q ≡ L ⟬ i ⟭' p) e (λ p. refl)
+                q'
+            ∙ get_elem-map_fin_idx,
+          λ k.
+            map_fin_idx-eq_iff.1
+              (∣ (in_eq length-map_fin_idx, λ i h'. get_elem-map_fin_idx ∙ sym (k i h')) ∣₁))
+
+    pub map_fin_idx-map_fin_idx {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ {l : List α}
+        {f : (i : ℕ) → α → i < length l → β} {g : (i : ℕ) → β → i < length (map_fin_idx l f) → γ}
+        → map_fin_idx (map_fin_idx l f) g
+          ≡ map_fin_idx l λ i a h. g i (f i a h) unfold law in rw length-map_fin_idx h
+    map_fin_idx-map_fin_idx {g} = map_fin_idx-eq_iff.1 (
+        ∣ (in_eq (length-map_fin_idx ∙ sym length-map_fin_idx),
+          λ i h'. get_elem-map_fin_idx ∙ sym (ap (λ x. g i x h') get_elem-map_fin_idx)) ∣₁)
+
+    pub map_fin_idx-eq-replicate_iff {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {l : List α} {f : (i : ℕ) → α → i < length l → β} {b : β}
+        → map_fin_idx l f ≡ replicate (length l) b
+          ↔ ((i : ℕ) (h : i < length l) → f i (l ⟬ i ⟭' h) h ≡ b)
+    map_fin_idx-eq-replicate_iff {l} {f} =
+        ↔_trans eq-replicate_iff
+          (λ w i h. w.1 (f i (l ⟬ i ⟭' h) h) (mem-map_fin_idx.1 (witness₂ i h refl)),
+            λ w. (length-map_fin_idx, λ b' m. obtain₂ (mem-map_fin_idx.0 m) λ i h e. sym e ∙ w i h))
+
+    pub map_fin_idx-reverse-lt-length-reverse :
+        {l : List α} (i : ℕ) (h : i < length l) → length l - 1 - i < length (reverse l)
+    map_fin_idx-reverse-lt-length-reverse i h = rw length-reverse (omega only (nat_arith, h))
+
+    pub map_fin_idx-reverse {κ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {l : List α} {f : (i : ℕ) → α → i < length (reverse l) → β}
+        → map_fin_idx (reverse l) f
+          ≡ reverse (
+              map_fin_idx l
+                λ i a h. f (length l - 1 - i) a (map_fin_idx-reverse-lt-length-reverse i h))
+    map_fin_idx-reverse {l} {f} =
+        ext_get_elem
+          (rw (length-map_fin_idx, length-reverse, length-reverse, length-map_fin_idx) refl)
+          λ i h1 h2.
+            let hl : i < length l = rw (length-map_fin_idx, length-reverse) at h1 in
+            let e : i ≡ length l
+                  - 1
+                  - (length (
+                        map_fin_idx l λ i' a h.
+                          f (length l - 1 - i') a (map_fin_idx-reverse-lt-length-reverse i' h))
+                      - 1
+                      - i) =
+              rw length-map_fin_idx (omega only (nat_arith, hl)) in
+            let e2 : length l - 1 - i
+                ≡ length (
+                    map_fin_idx l λ i' a h.
+                      f (length l - 1 - i') a (map_fin_idx-reverse-lt-length-reverse i' h))
+                  - 1
+                  - i =
+              rw length-map_fin_idx refl in
+            rw (get_elem-map_fin_idx, get_elem-reverse, get_elem-reverse, get_elem-map_fin_idx)
+              (G i _ e _ _ e2 _ _ _ _)
+      where
+        G :
+            (j k : ℕ) (e : j ≡ k) (m n : ℕ) (e2 : m ≡ n) (pm : m < length l) (pn : n < length l)
+            (p : j < length (reverse l)) (q : k < length (reverse l))
+            → f j (l ⟬ m ⟭' pm) p ≡ f k (l ⟬ n ⟭' pn) q
+        G j k e m n e2 pm pn p q =
+            subst (λ k. (q : k < length (reverse l)) → f j (l ⟬ m ⟭' pm) p ≡ f k (l ⟬ n ⟭' pn) q) e
+              (λ q.
+                subst (λ n. (pn : n < length l) → f j (l ⟬ m ⟭' pm) p ≡ f j (l ⟬ n ⟭' pn) q) e2
+                  (λ pn. refl) pn)
+              q
+
+    -- ### `map_idx`
+
+    pub map_idx-nil {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {f : ℕ → α → β} → map_idx f [] ≡ []
+    unfolding map_idx map_idx-go
+    map_idx-nil = refl
+
+  pub map_idx-go-length {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ {f : ℕ → α → β} {l : List α}
+      {acc : Array β}
+      → length (map_idx-go f l acc) ≡ length l + Array.size acc
+  unfolding map_idx-go
+  map_idx-go-length {f} {l = []} = sym (Nat.zero-add _)
+  map_idx-go-length {f = f} {l = a ∷ as'} =
+      rw (map_idx-go-length {f = f} {l = as'}, Array.size-push) (omega nat_arith)
+
+  pub length-map_idx-go {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : ℕ → α → β} {l : List α}
+      {acc : Array β}
+      → length (map_idx-go f l acc) ≡ length l + Array.size acc
+  length-map_idx-go = map_idx-go-length
+
+  pub length-map_idx {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {f : ℕ → α₁ → α₂} {l : List α₁}
+      → length (map_idx f l) ≡ length l
+  unfolding map_idx
+  length-map_idx = rw length-map_idx-go (omega nat_arith)
+
+  pub get_elem?-map_idx-go {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : ℕ → α → β} {l : List α}
+      {acc : Array β} {i : ℕ}
+      → map_idx-go f l acc ⟬ i ⟭?
+        ≡ dite
+            (i <ᵖ Array.size acc)
+            (λ h. some (acc ⟬ i ⟭ᵃ' h))
+            λ _. Option.map (f i) (l ⟬ i - Array.size acc ⟭?)
+  unfolding map_idx-go
+  get_elem?-map_idx-go {α} {β} {f} {l} {acc} {i} = go l acc i
+    where
+      N : (xs : List β) (j : ℕ) (h : j < length xs) → xs ⟬ j ⟭? ≡ some (xs ⟬ j ⟭' h)
+      N xs j h = get_elem?-pos ⦃h' = lawful_get_elem⦄ xs j h
+
+      P : (xs : Array β) (j : ℕ) (h : j < Array.size xs) → xs.to_list ⟬ j ⟭? ≡ some (xs ⟬ j ⟭ᵃ' h)
+      P xs j h = N xs.to_list j h ∙ ap some (Array.get_elem-to_list h)
+
+      go : (l : List α) (acc : Array β) (i : ℕ)
+          → map_idx-go f l acc ⟬ i ⟭?
+            ≡ dite
+                (i <ᵖ Array.size acc)
+                (λ h. some (acc ⟬ i ⟭ᵃ' h))
+                λ _. Option.map (f i) (l ⟬ i - Array.size acc ⟭?)
+      go [] acc i =
+          let d = Nat.dec_lt i (Array.size acc) in
+          by_em (i < Array.size acc) (λ h. P acc i h ∙ sym (dite-eq_left {h = d} h))
+            λ n.
+              let z : length {α = α} [] ≤ i - Array.size acc = omega nat_arith in
+              get_elem?-eq-none (Nat.le_of_not-lt n)
+              ∙ ap (Option.map (f i)) (sym (get_elem?-eq-none {l = []} z))
+              ∙ sym (dite-eq_right {h = d} n)
+      go (a ∷ l) acc i =
+          let y = f (Array.size acc) a in
+          let W = Array.push acc y in
+          let k = Array.size-push {xs = acc} y in
+          let t = Array.to_list-push {xs = acc} {x = y} in
+          let d = Nat.dec_lt i (Array.size acc) in
+          let dW = Nat.dec_lt i (Array.size W) in
+          go l W i
+          ∙ by_em (i < Array.size acc)
+              (λ h.
+                let h1 : i < Array.size W = rw k (omega only (nat_arith, h)) in
+                let M : W.to_list ⟬ i ⟭? ≡ acc.to_list ⟬ i ⟭? = rw t (
+                  N (acc.to_list ++ y ∷ []) i (rw (← t) h1)
+                  ∙ ap some (get_elem-append_left h)
+                  ∙ sym (N acc.to_list i h)) in
+                dite-eq_left {h = dW} h1
+                ∙ sym (P W i h1)
+                ∙ M
+                ∙ P acc i h
+                ∙ sym (dite-eq_left {h = d} h))
+              λ n.
+                let c0 = Nat.le_of_not-lt n in
+                by_em (i ≡ Array.size acc)
+                  (λ e.
+                    let h1 : i < Array.size W = rw k (omega only (nat_arith, e)) in
+                    let R : W.to_list ⟬ i ⟭? ≡ Option.map (f i) ((a ∷ l) ⟬ i - Array.size acc ⟭?) =
+                      rw e (
+                        P W (Array.size acc) (rw k (omega nat_arith))
+                        ∙ ap some (Array.get_elem-push-eq {xs = acc})
+                        ∙ rw (Nat.sub_self (Array.size acc))) in
+                    dite-eq_left {h = dW} h1 ∙ sym (P W i h1) ∙ R ∙ sym (dite-eq_right {h = d} n))
+                  λ ne.
+                    let ne' : i ≢ Array.size acc = ne in
+                    let e : i - Array.size acc ≡ suc (i - Array.size W) =
+                      rw k (omega only (nat_arith, c0, ne')) in
+                    let c : Array.size W ≤ i = rw k (omega only (nat_arith, c0, ne')) in
+                    dite-eq_right {h = dW} (Nat.not-lt.1 c)
+                    ∙ ap (λ (x : ℕ). Option.map (f i) ((a ∷ l) ⟬ x ⟭?)) (sym e)
+                    ∙ sym (dite-eq_right {h = d} n)
+
+  pub get_elem?-map_idx {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {f : ℕ → α₁ → α₂} {l : List α₁}
+      {i : ℕ}
+      → map_idx f l ⟬ i ⟭? ≡ Option.map (f i) (l ⟬ i ⟭?)
+  unfolding map_idx Nat.sub
+  get_elem?-map_idx {i} =
+      let h0 : (i <ᵖ 0) ≡ ⊥ᵖ =
+        propext (λ x. in_false (Nat.not-lt-zero i x), λ x. absurd (out_false x)) in
+      rw (get_elem?-map_idx-go, dite-eq_right_of_eq-false h0)
+
+  pub get_elem-map_idx {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l : List α} {f : ℕ → α → β} {i : ℕ}
+      {h : i < length (map_idx f l)}
+      → map_idx f l ⟬ i ⟭' h ≡ f i (l ⟬ i ⟭' unfold law in rw length-map_idx at h)
+  get_elem-map_idx {l} {i} {h} =
+      let h' : i < length l = rw length-map_idx at h in
+      Option.some_inj.0
+        (rw (← get_elem?-eq-get_elem h, get_elem?-map_idx, get_elem?-eq-get_elem h') refl)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {l : List α} where
+    pub map_fin_idx-eq-map_idx :
+        {f : (i : ℕ) → α → i < length l → β} {g : ℕ → α → β}
+        (h : (i : ℕ) (h : i < length l) → f i (l ⟬ i ⟭' h) h ≡ g i (l ⟬ i ⟭' h))
+        → map_fin_idx l f ≡ map_idx g l
+    map_fin_idx-eq-map_idx h =
+        map_fin_idx-eq_iff.1 (∣ (in_eq length-map_idx, λ i h'. get_elem-map_idx ∙ sym (h i h')) ∣₁)
+
+    pub map_idx-eq-map_fin_idx : {f : ℕ → α → β} → map_idx f l ≡ map_fin_idx l λ i a _. f i a
+    map_idx-eq-map_fin_idx = sym (map_fin_idx-eq-map_idx λ i h. refl)
+
+    pub map_idx-eq-zip_idx-map :
+        {f : ℕ → α → β} → map_idx f l ≡ map (λ x. f x.1 x.0) (zip_idx_from l 0)
+    map_idx-eq-zip_idx-map {f} =
+        ext_get_elem? λ i. rw (get_elem?-map_idx, get_elem?-map, get_elem?-zip_idx) (g i (l ⟬ i ⟭?))
+      where
+        g : (i : ℕ) (o : Option α)
+            → Option.map (f i) o
+              ≡ Option.map (λ (x : α × ℕ). f x.1 x.0) (Option.map (λ a. (a, 0 + i)) o)
+        g i none = refl
+        g i (some a) = ap (λ n. some (f n a)) (sym (Nat.zero-add i))
+
+  pub map_idx-cons {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {f : ℕ → α₁ → α₂} {l : List α₁}
+      {a : α₁}
+      → map_idx f (a ∷ l) ≡ f 0 a ∷ map_idx (λ i. f (i + 1)) l
+  unfolding zip_idx_from
+  map_idx-cons = rw (map_idx-eq-zip_idx-map, map_idx-eq-zip_idx-map, zip_idx-succ, map-map) refl
+
+  pub map_idx-append {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {f : ℕ → α₁ → α₂}
+      {xs ys : List α₁}
+      → map_idx f (xs ++ ys) ≡ map_idx f xs ++ map_idx (λ i. f (i + length xs)) ys
+  unfolding map_idx map_idx-go
+  map_idx-append {xs = []} = refl
+  map_idx-append {f} {xs = x ∷ xs} {ys} =
+      rw (map_idx-cons, map_idx-cons, map_idx-append {f = λ i. f (i + 1)} {xs = xs} {ys = ys}) refl
+
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {f : ℕ → α₁ → α₂} where
+    pub map_idx-concat :
+        {l : List α₁} {e : α₁} → map_idx f (l ++ e ∷ []) ≡ map_idx f l ++ f (length l) e ∷ []
+    unfolding map_idx map_idx-go
+    map_idx-concat = rw (map_idx-append, map_idx-cons, Nat.zero-add) refl
+
+    pub map_idx-singleton : {a : α₁} → map_idx f (a ∷ []) ≡ f 0 a ∷ []
+    unfolding map_idx map_idx-go
+    map_idx-singleton = refl
+
+    pub map_idx-eq-nil_iff : {l : List α₁} → map_idx f l ≡ [] ↔ l ≡ []
+    map_idx-eq-nil_iff = rw map_idx-eq-zip_idx-map (Iff.trans map-eq-nil_iff zip_idx-eq-nil_iff)
+
+    pub map_idx-ne-nil_iff : {l : List α₁} → map_idx f l ≢ [] ↔ l ≢ []
+    map_idx-ne-nil_iff = Iff.not map_idx-eq-nil_iff
+
+  mod _ {ℓ κ} {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ {f : ℕ → α → β} {b : β}
+      {l : List α} where
+    pub exists_of_mem-map_idx :
+        (h : b ∈ map_idx f l) → ∃₂ λ (i : ℕ) (h : i < length l). f i (l ⟬ i ⟭' h) ≡ b
+    exists_of_mem-map_idx h = exists_of_mem-map_fin_idx (rw map_idx-eq-map_fin_idx at h)
+
+    pub mem-map_idx : b ∈ map_idx f l ↔ ∃₂ λ (i : ℕ) (h : i < length l). f i (l ⟬ i ⟭' h) ≡ b
+    mem-map_idx = (exists_of_mem-map_idx,
+        λ e.
+          obtain₂ e
+            λ i h p. mem_iff_get_elem.1 (witness₂ i (rw length-map_idx h) (get_elem-map_idx ∙ p)))
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub map_idx-eq-cons_iff : {f : ℕ → α → β} {l₂ : List β} {l : List α} {b : β}
+        → map_idx f l ≡ b ∷ l₂
+          ↔ ∃₂ λ (a : α) (l₁ : List α). l ≡ a ∷ l₁ × (f 0 a ≡ b × map_idx (λ i. f (i + 1)) l₁ ≡ l₂)
+    map_idx-eq-cons_iff {f} {l₂} {l = []} {b} = (λ h. absurd (cons-ne-nil b l₂ (sym h ∙ e)),
+        λ h. absurd (obtain₂ h λ a l₁ w. cons-ne-nil a l₁ (sym w.0)))
+      where
+        e : map_idx f [] ≡ []
+        e = map_idx-eq-nil_iff.1 refl
+    map_idx-eq-cons_iff {f} {l₂} {l = a ∷ l₁} {b} =
+        rw map_idx-cons (λ h. witness₂ a l₁ (refl, (ap hd h, ap tl h)),
+          λ h. obtain₂ h λ a' l' w.
+            ap₂ ◌∷◌ (ap (λ x. f 0 (ha x)) w.0 ∙ w.1.0)
+              (ap (λ x. map_idx (λ i. f (i + 1)) (ta x)) w.0 ∙ w.1.1))
+      where
+        hd : List β → β
+        hd [] = b
+        hd (y ∷ _) = y
+
+        tl : List β → List β
+        tl [] = l₂
+        tl (_ ∷ t) = t
+
+        ha : List α → α
+        ha [] = a
+        ha (y ∷ _) = y
+
+        ta : List α → List α
+        ta [] = l₁
+        ta (_ ∷ t) = t
+
+    pub map_idx-eq-cons_iff' : {f : ℕ → α → β} {l₂ : List β} {l : List α} {b : β}
+        → map_idx f l ≡ b ∷ l₂
+          ↔ Option.map (f 0) (head? l) ≡ some b
+            × Option.map (map_idx λ i. f (i + 1)) (tail? l) ≡ some l₂
+    unfolding head? tail?
+    map_idx-eq-cons_iff' {f} {l₂} {l = []} {b} =
+        (λ h. absurd (cons-ne-nil b l₂ (sym h ∙ e)), λ h. absurd (subst P h.0 tt))
+      where
+        e : map_idx f [] ≡ []
+        e = map_idx-eq-nil_iff.1 refl
+
+        P : Option β → Type 0
+        P none = Unit
+        P (some _) = ⊥
+    map_idx-eq-cons_iff' {l₂} {l = a ∷ l₁} {b} =
+        rw map_idx-cons
+          (λ h. (ap some (ap hd h), ap some (ap tl h)), λ h. ap₂ ◌∷◌ (ap ob h.0) (ap ol h.1))
+      where
+        hd : List β → β
+        hd [] = b
+        hd (y ∷ _) = y
+
+        tl : List β → List β
+        tl [] = l₂
+        tl (_ ∷ t) = t
+
+        ob : Option β → β
+        ob none = b
+        ob (some y) = y
+
+        ol : Option (List β) → List β
+        ol none = l₂
+        ol (some t) = t
+
+    pub map_idx-eq-singleton_iff : {l : List α} {f : ℕ → α → β} {b : β}
+        → map_idx f l ≡ b ∷ [] ↔ ∃ λ (a : α). l ≡ a ∷ [] × f 0 a ≡ b
+    map_idx-eq-singleton_iff =
+        simp (map_idx-eq-cons_iff, map_idx-eq-nil_iff, exists_eq_right_right, ∥∥₁_congr) Iff.rfl
+
+  pub map_idx-eq_iff {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {f : ℕ → α₁ → α₂} {l' : List α₂}
+      {l : List α₁}
+      → map_idx f l ≡ l' ↔ ((i : ℕ) → l' ⟬ i ⟭? ≡ Option.map (f i) (l ⟬ i ⟭?))
+  map_idx-eq_iff = (λ w i. ap (λ x. x ⟬ i ⟭?) (sym w) ∙ get_elem?-map_idx,
+      λ w. ext_get_elem? λ i. get_elem?-map_idx ∙ sym (w i))
+
+  pub map_idx-eq-append_iff {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {f : ℕ → α₁ → α₂}
+      {l₁ l₂ : List α₂} {l : List α₁}
+      → map_idx f l ≡ l₁ ++ l₂
+        ↔ ∃₂ λ (l₁' l₂' : List α₁).
+          l ≡ l₁' ++ l₂' × (map_idx f l₁' ≡ l₁ × map_idx (λ i. f (i + length l₁')) l₂' ≡ l₂)
+  map_idx-eq-append_iff {f} {l₁ = []} {l₂} {l} =
+      (λ h.
+          witness₂ [] l (sym (nil-append l), (map_idx-eq-nil_iff.1 refl, rw (nil-append l₂) at h)),
+        λ h. obtain₂ h λ x y w.
+          subst (λ x. l ≡ x ++ y → map_idx (λ i. f (i + length x)) y ≡ l₂ → map_idx f l ≡ [] ++ l₂)
+            (sym (map_idx-eq-nil_iff.0 w.1.0)) (λ p q. rw (p, nil-append y, nil-append l₂) q) w.0
+            w.1.1)
+  map_idx-eq-append_iff {f} {l₁ = b ∷ r} {l₂} {l} =
+      (λ h.
+          obtain₂ (map_idx-eq-cons_iff.0 (rw (cons-append {a = b} {as' = r} {bs = l₂}) at h))
+            λ a l' w.
+              obtain₂
+                ((map_idx-eq-append_iff {f = λ i. f (i + 1)} {l₁ = r} {l₂ = l₂} {l = l'}).0 w.1.1)
+                λ x y v'.
+                  witness₂ (a ∷ x) y
+                    (w.0 ∙ ap (a ∷◌) v'.0 ∙ sym (cons-append {a = a} {as' = x} {bs = y}),
+                      (rw map_idx-cons (ap₂ ◌∷◌ w.1.0 v'.1.0), v'.1.1)),
+        λ h. obtain₂ h λ x y w. obtain₂ (map_idx-eq-cons_iff.0 w.1.0) λ a x' u'.
+          subst
+            (λ x. l ≡ x ++ y → map_idx (λ i. f (i + length x)) y ≡ l₂ → map_idx f l ≡ (b ∷ r) ++ l₂)
+            (sym u'.0)
+            (λ p q.
+              rw (p, cons-append {a = a} {as' = x'} {bs = y},
+                  cons-append {a = b} {as' = r} {bs = l₂}, map_idx-cons)
+                (ap₂ ◌∷◌ u'.1.0 (
+                  (map_idx-eq-append_iff {f = λ i. f (i + 1)} {l₁ = r} {l₂ = l₂} {l = x' ++ y}).1
+                    (witness₂ x' y (refl, (u'.1.1, q))))))
+            w.0 w.1.1)
+
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {f : ℕ → α₁ → α₂} where
+    pub map_idx-eq-map_idx_iff : {g : ℕ → α₁ → α₂} {l : List α₁}
+        → map_idx f l ≡ map_idx g l
+          ↔ ((i : ℕ) (h : i < length l) → f i (l ⟬ i ⟭' h) ≡ g i (l ⟬ i ⟭' h))
+    map_idx-eq-map_idx_iff {l} =
+        (λ w i h.
+            ap (λ o. elim o [ none ↦ f i (l ⟬ i ⟭' h) | some x ↦ x ])
+              (rw (get_elem?-map_idx, get_elem?-map_idx, get_elem?-pos l i h) at
+                (ap (λ x. x ⟬ i ⟭?) w)),
+          λ w.
+            ext_get_elem (length-map_idx ∙ sym length-map_idx)
+              λ i h1 h2. get_elem-map_idx ∙ w i (rw length-map_idx at h1) ∙ sym get_elem-map_idx)
+
+    pub map_idx-set :
+        {l : List α₁} {i : ℕ} {a : α₁} → map_idx f (set l i a) ≡ set (map_idx f l) i (f i a)
+    map_idx-set {l} {i} = map_idx-eq_iff.1 λ j.
+        rw (get_elem?-set, get_elem?-map_idx, get_elem?-set, length-map_idx)
+          (by_em (i ≡ j)
             (λ e.
-                let (hab, h) = Bool.or-eq-false_iff.0 e in
-                by_em (b == a ≡ true)
-                  (λ eq.
-                    or_elim (ih.0 (Bool.and-eq-false_imp.0 h (BEq.symm {α = α} eq)))
-                      (λ p. or_inl (
-                        subst (λ x. (x && (is_eqv bs (take (length bs) l) ◌==◌)) ≡ true) (sym eq)
-                          p))
-                      λ ex. obtain ex λ i r. obtain r λ h₁ r'. obtain r' λ h₂ w.
-                        or_inr (∣ (suc i, ∣ (S h₁, ∣ (S h₂, (wk eq h₁ h₂ w.0, w.1)) ∣₁) ∣₁) ∣₁))
-                  λ neq. or_inr (
-                    ∣ (0,
-                      ∣ (Nat.zero-lt-succ _,
-                        ∣ (Nat.zero-lt-succ _, (λ j hj. absurd (Nat.not-lt-zero j hj),
-                          nt _ λ hba. neq (lt_antisymm b a hba hab))) ∣₁) ∣₁) ∣₁),
-              λ r.
-                or_elim r
-                  (λ p.
-                    let (eq, hr) = aT _ _ p in
-                    Bool.or-eq-false_iff.1 (lt_irrefl a b (BEq.symm {α = α} eq),
-                      Bool.and-eq-false_imp.1 λ _. ih.1 (or_inl hr)))
-                  λ ex. obtain ex λ i r.
-                    obtain r λ h₁ r'. obtain r' λ h₂ w. bk (λ x. ih.1 (or_inr x)) i h₁ h₂ w.0 w.1)
+              rw (ite-eq_left (in_eq e), ite-eq_left (in_eq e))
+                (by_em (i < length l) (λ h. rw (ite-eq_left h, ite-eq_left h, e) refl)
+                  λ n. rw (ite-eq_right n, ite-eq_right n) refl))
+            λ n. rw (ite-eq_right λ p. n (out_eq p), ite-eq_right λ p. n (out_eq p)) refl)
 
-    pub lt_iff_exists : ⦃ltα : Lt α⦄ {l₁ l₂ : List α}
-        → l₁ < l₂
-          ↔ l₁ ≡ take (length l₁) l₂ × length l₁ < length l₂
-            ∨₁ ∃₃ λ (i : ℕ) (h₁ : i < length l₁) (h₂ : i < length l₂).
-              ((j : ℕ) (hj : j < i) → l₁ ⟬ j ⟭' Nat.lt_trans hj h₁ ≡ l₂ ⟬ j ⟭' Nat.lt_trans hj h₂)
-              × l₁ ⟬ i ⟭' h₁ < l₂ ⟬ i ⟭' h₂
-    lt_iff_exists = Iff.trans (Iff.symm (lex-eq-true_iff_lt ⦃beα = E⦄ ⦃lbeα = L⦄ ⦃dα = D⦄)) (
-        Iff.trans (lex-eq-true_iff_exists ⦃beα = E⦄ _) (
-          Iff.or (Iff.and (iff_by (is_eqv-eq ⦃beα = E⦄ ⦃lbeα = L⦄)) Iff.rfl)
-            (λ ex. obtain ex λ i r. obtain r λ h₁ r'. obtain r' λ h₂ w. ∣ (i,
-                ∣ (h₁,
-                  ∣ (h₂, (λ j hj. (beq_iff_eq ⦃beα = E⦄ ⦃lbeα = L⦄).0 (w.0 j hj),
-                    (iff_by (decide-eq-true-eq ⦃dp = D _ _⦄)).0 w.1)) ∣₁) ∣₁) ∣₁,
-              λ ex. obtain ex λ i r. obtain r λ h₁ r'. obtain r' λ h₂ w. ∣ (i,
-                ∣ (h₁,
-                  ∣ (h₂, (λ j hj. (beq_iff_eq ⦃beα = E⦄ ⦃lbeα = L⦄).1 (w.0 j hj),
-                    (iff_by (decide-eq-true-eq ⦃dp = D _ _⦄)).1 w.1)) ∣₁) ∣₁) ∣₁)))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub head-map_idx : {l : List α} {f : ℕ → α → β} {w : map_idx f l ≢ []}
+        → head (map_idx f l) w ≡ f 0 (head l unfold law in simp map_idx-eq-nil_iff at w)
+    unfolding head
+    head-map_idx {l = []} {w} = absurd (w (map_idx-eq-nil_iff.1 refl))
+    head-map_idx {l = a ∷ t} {f} {w} =
+        subst (λ L. (w' : L ≢ []) → head L w' ≡ f 0 a) (sym map_idx-cons) (λ w'. refl) w
+
+    pub head?-map_idx :
+        {l : List α} {f : ℕ → α → β} → head? (map_idx f l) ≡ Option.map (f 0) (head? l)
+    unfolding map_idx map_idx-go head?
+    head?-map_idx {l = []} = refl
+    head?-map_idx {l = a ∷ t} = rw map_idx-cons refl
+
+    pub get_last-map_idx : {l : List α} {f : ℕ → α → β} {h : map_idx f l ≢ []}
+        → get_last (map_idx f l) h
+          ≡ f (length l - 1) (get_last l unfold law in simp map_idx-eq-nil_iff at h)
+    unfolding Nat.sub
+    get_last-map_idx {l = []} {h} = absurd (h (map_idx-eq-nil_iff.1 refl))
+    get_last-map_idx {l = a ∷ t} {f} =
+        let hi : length t < length (map_idx f (a ∷ t)) = rw length-map_idx (Nat.lt-add-one _) in
+        let e : length t ≡ length (map_idx f (a ∷ t)) - 1 = rw length-map_idx refl in
+        Kb (map_idx f (a ∷ t)) (length t) hi e
+        ∙ get_elem-map_idx
+        ∙ ap (f (length t)) (sym (Ka (a ∷ t) (length t) (Nat.lt-add-one _) refl))
       where
-        DE : DecidableEq α
-        DE = λ a b. Classical.prop_decidable (a ≡ᵖ b)
+        Ka : (L : List α) {hL : L ≢ []} (i : ℕ) (hi : i < length L)
+            → i ≡ length L - 1
+            → get_last L hL ≡ L ⟬ i ⟭' hi
+        Ka [] {hL} i hi e = absurd (hL refl)
+        Ka (x ∷ xs) {hL} i hi e =
+            ap (get_last (x ∷ xs)) (fun_ext λ z. absurd (hL z)) ∙ sym (get_elem-cons-length e)
 
-        E : BEq α
-        E = Prelude.beq_of_decidable_eq ⦃dα = DE⦄
+        Kb : (L : List β) {hL : L ≢ []} (i : ℕ) (hi : i < length L)
+            → i ≡ length L - 1
+            → get_last L hL ≡ L ⟬ i ⟭' hi
+        Kb [] {hL} i hi e = absurd (hL refl)
+        Kb (x ∷ xs) {hL} i hi e =
+            ap (get_last (x ∷ xs)) (fun_ext λ z. absurd (hL z)) ∙ sym (get_elem-cons-length e)
 
-        L : LawfulBEq α ⦃beα = E⦄
-        L = lawful_beq_of_decidable_eq ⦃dα = DE⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub get_last?-map_idx : {l : List α} {f : ℕ → α → β}
+        → get_last? (map_idx f l) ≡ Option.map (f (length l - 1)) (get_last? l)
+    unfolding map_idx map_idx-go get_last?
+    get_last?-map_idx {l = []} = refl
+    get_last?-map_idx {l = head ∷ tail} {f} =
+        rw
+          (get_last?-eq-some-get_last (of_false (
+                simp (map_idx-cons,
+                  eq-false {p = f 0 head ∷ map_idx (λ i. f (i + 1)) tail ≡ᵖ []}
+                    λ h. cc only (out_eq h)))),
+            get_last-map_idx)
+          refl
 
-        D : (a b : α) → Decidable (a <ᵖ b)
-        D a b = Classical.prop_decidable (a <ᵖ b)
+    pub map_idx-map_idx {μ} :
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {l : List α} {f : ℕ → α → β} {g : ℕ → β → γ}
+        → map_idx g (map_idx f l) ≡ map_idx (λ i. g i ∘ f i) l
+    map_idx-map_idx =
+        map_idx-eq_iff.1 λ i. rw (get_elem?-map_idx, get_elem?-map_idx, Option.map-map) refl
 
-    pub le_iff_exists :
-        ⦃ltα : Lt α⦄ ⦃asymmα : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        ⦃triα : Std.Trichotomous λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ {l₁ l₂ : List α}
-        → l₁ ≤ l₂
-          ↔ l₁ ≡ take (length l₁) l₂
-            ∨₁ ∃₃ λ (i : ℕ) (h₁ : i < length l₁) (h₂ : i < length l₂).
-              ((j : ℕ) (hj : j < i) → l₁ ⟬ j ⟭' Nat.lt_trans hj h₁ ≡ l₂ ⟬ j ⟭' Nat.lt_trans hj h₂)
-              × l₁ ⟬ i ⟭' h₁ < l₂ ⟬ i ⟭' h₂
-    le_iff_exists ⦃asymmα⦄ ⦃triα⦄ =
-        Iff.trans (Iff.symm (lex-eq-false_iff_ge ⦃beα = E⦄ ⦃lbeα = L⦄ ⦃dα = D⦄)) (
-          Iff.trans
-            (lex-eq-false_iff_exists ⦃beα = E⦄ ⦃pebeα = P⦄ _
-              (λ x y h. ntf _ λ e.
-                let q = subst (λ z. El (x <ᵖ z)) (sym ((B x y).0 h)) ((hl x y).0 e) in
-                Std.Asymm.asymm ⦃i = asymmα⦄ x x q q)
-              (λ x y h. ntf _ λ e. Std.Asymm.asymm ⦃i = asymmα⦄ x y ((hl x y).0 h) ((hl y x).0 e))
-              λ x y h k. (B x y).1 (
-                Std.Trichotomous.trichotomous ⦃i = triα⦄ x y (λ e. tf (sym ((hl x y).1 e) ∙ h))
-                  λ e. tf (sym ((hl y x).1 e) ∙ k)))
-            (Iff.or (iff_by (is_eqv-eq ⦃beα = E⦄ ⦃lbeα = L⦄))
-              (λ ex. obtain ex λ i r. obtain r λ h₁ r'. obtain r' λ h₂ w. ∣ (i,
-                  ∣ (h₂, ∣ (h₁, (λ j hj. sym ((B _ _).0 (w.0 j hj)), (hl _ _).0 w.1)) ∣₁) ∣₁) ∣₁,
-                λ ex. obtain ex λ i r. obtain r λ h₁ r'. obtain r' λ h₂ w. ∣ (i,
-                  ∣ (h₂, ∣ (h₁, (λ j hj. (B _ _).1 (sym (w.0 j hj)), (hl _ _).1 w.1)) ∣₁) ∣₁) ∣₁)))
-      where
-        DE : DecidableEq α
-        DE = λ a b. Classical.prop_decidable (a ≡ᵖ b)
+    pub map_idx-eq-replicate_iff : {l : List α} {f : ℕ → α → β} {b : β}
+        → map_idx f l ≡ replicate (length l) b ↔ ((i : ℕ) (h : i < length l) → f i (l ⟬ i ⟭' h) ≡ b)
+    map_idx-eq-replicate_iff =
+        Iff.trans eq-replicate_iff (λ w i h. w.1 _ (mem-map_idx.1 (∣ (i, ∣ (h, refl) ∣₁) ∣₁)),
+          λ w. (length-map_idx, λ c m. obtain₂ (mem-map_idx.0 m) λ i hi e. sym e ∙ w i hi))
 
-        E : BEq α
-        E = Prelude.beq_of_decidable_eq ⦃dα = DE⦄
-
-        L : LawfulBEq α ⦃beα = E⦄
-        L = lawful_beq_of_decidable_eq ⦃dα = DE⦄
-
-        D : (a b : α) → Decidable (a <ᵖ b)
-        D a b = Classical.prop_decidable (a <ᵖ b)
-
-        hl : (x y : α) → decide (x <ᵖ y) ⦃i = D x y⦄ ≡ true ↔ El (x <ᵖ y)
-        hl x y = iff_by (decide-eq-true-eq ⦃dp = D x y⦄)
-
-        B : (a b : α) → ◌==◌ ⦃beα = E⦄ a b ≡ true ↔ a ≡ b
-        B a b = beq_iff_eq ⦃beα = E⦄ ⦃lbeα = L⦄
-
-        P : PartialEquivBEq α ⦃beα = E⦄
-        P = record {
-          symm' = λ a b h. in_eq ((B b a).1 (sym ((B a b).0 h)));
-          trans' = λ a b c h k. in_eq ((B a c).1 ((B a b).0 h ∙ (B b c).0 k));
-        }
-
-        tf : true ≡ false → ⊥
-        tf e = out_false (rw Bool.true-eq-false at (enc e))
-
-        ntf : (x : Bool) → ¬ (x ≡ true) → x ≡ false
-        ntf true n = absurd (n refl)
-        ntf false _ = refl
-
-    pub append_left_lt : ⦃ltα : Lt α⦄ {l₁ l₂ l₃ : List α} (h : l₂ < l₃) → l₁ ++ l₂ < l₁ ++ l₃
-    append_left_lt {l₁} {l₂} {l₃} h = go l₁
-      where
-        go : (l : List α) → l ++ l₂ < l ++ l₃
-        go [] = h
-        go (a ∷ l) = cons-lt-cons_iff.1 (or_inr (refl, go l))
-
-    pub append_left_le :
-        ⦃ltα : Lt α⦄ ⦃asymmα : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        ⦃triα : Std.Trichotomous λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄ {l₁ l₂ l₃ : List α} (h : l₂ ≤ l₃)
-        → l₁ ++ l₂ ≤ l₁ ++ l₃
-    append_left_le {l₁} {l₂} {l₃} h = go l₁
-      where
-        go : (l : List α) → l ++ l₂ ≤ l ++ l₃
-        go [] = h
-        go (a ∷ l) = cons-le-cons_iff.1 (or_inr (refl, go l))
-
-  pub le-append_left {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ ⦃irrα : Std.Irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-      {l₁ l₂ : List α}
-      → l₁ ≤ l₁ ++ l₂
-  unfolding ◌≤ᵖ◌
-  le-append_left {l₁ = []} {l₂} = in_not λ h. not-lt-nil l₂ h
-  le-append_left {l₁ = a ∷ l₁} = in_not λ h. out_not le-append_left (cons-lt-cons_self.0 h)
-
-  pub mod IsPrefix where
-    pub le {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ltα : Lt α⦄ ⦃irrα : Std.Irrefl λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        {l₁ l₂ : List α} (h : l₁ <+: l₂)
-        → l₁ ≤ l₂
-    le h = obtain (IsPrefix-unfold h) λ w h. rw (← h) le-append_left
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃ltα : Lt α⦄
-      ⦃ltβ : Lt β⦄ where
-    pub map-lt : {l₁ l₂ : List α} {f : α → β} (w : (x y : α) → x < y → f x < f y) (h : l₁ < l₂)
-        → map f l₁ < map f l₂
-    map-lt {l₁} {l₂} {f} w h = Lex.lt.0 (dec (
-          Lex-unfold ◌<ᵖ◌ l₁ l₂ (Lex.lt.1 h).out (λ xs ys. Lexᵖ ◌<ᵖ◌ (map f xs) (map f ys))
-            (λ a l. Lex.nil.out) (λ a₁ m₁ a₂ m₂ e. (Lex.rel (w a₁ a₂ e)).out)
-            λ a m₁ m₂ ih. (Lex.cons (dec ih)).out))
-
-    pub map-le :
-        ⦃asymmα : Std.Asymm λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        ⦃triα : Std.Trichotomous λ (x₁ x₂ : α). x₁ <ᵖ x₂⦄
-        ⦃asymmβ : Std.Asymm λ (x₁ x₂ : β). x₁ <ᵖ x₂⦄
-        ⦃triβ : Std.Trichotomous λ (x₁ x₂ : β). x₁ <ᵖ x₂⦄ {l₁ l₂ : List α} {f : α → β}
-        (w : (x y : α) → x < y → f x < f y) (h : l₁ ≤ l₂)
-        → map f l₁ ≤ map f l₂
-    map-le {f} w h = le_iff_exists.1 (
-        or_elim (le_iff_exists.0 h) (λ e. or_inl (rw (length-map f, ← map-take) (ap (map f) e)))
-          λ ex. or_inr (
-            ∥∥₁_map ex λ (i, r). (i,
-              ∥∥₁_map r λ (h₁, r'). (rw (length-map f) h₁,
-                ∥∥₁_map r' λ (h₂, (w₁, w₂)). (rw (length-map f) h₂,
-                  (λ j hj. rw (get_elem-map f, get_elem-map f) (ap f (w₁ j hj)),
-                  rw (get_elem-map f, get_elem-map f) (w _ _ w₂)))))))
-
-pub from List use
-    lawful_order_lt as List-lawful_order_lt, has_lt_irrefl as List-has_lt_irrefl,
-    refl_le as List-refl_le, has_trans_le as List-has_trans_le, asymm_lt as List-asymm_lt,
-    total_le as List-total_le, is_linear_order as List-is_linear_order
+    pub map_idx-reverse : {l : List α} {f : ℕ → α → β}
+        → map_idx f (reverse l) ≡ reverse (map_idx (λ i. f (length l - 1 - i)) l)
+    map_idx-reverse {l} {f} = map_idx-eq_iff.1 λ i.
+        let m = map_idx (λ x. f (length l - 1 - x)) l in
+        let j = length l - 1 - i in
+        by_em (i < length l)
+          (λ h.
+            let h1 : i < length (reverse m) = rw (length-reverse, length-map_idx) h in
+            let h3 : i < length m = rw length-map_idx h in
+            let h2 : i < length (reverse l) = rw length-reverse h in
+            let q : j < length m = rw length-map_idx (Nat.sub-one-sub-lt_of_lt h) in
+            let e : length l - 1 - j ≡ i = omega only (nat_arith, h) in
+            get_elem?-pos ⦃h' = lawful_get_elem⦄ (reverse m) i h1
+            ∙ ap some (get_elem-reverse h1)
+            ∙ sym (get_elem?-pos ⦃h' = lawful_get_elem⦄ m _ (Nat.sub-one-sub-lt_of_lt h3))
+            ∙ ap (λ x. m ⟬ x - 1 - i ⟭?) length-map_idx
+            ∙ get_elem?-pos ⦃h' = lawful_get_elem⦄ m j q
+            ∙ ap some get_elem-map_idx
+            ∙ ap (λ x. some (f x (l ⟬ j ⟭' Nat.sub-one-sub-lt_of_lt h))) e
+            ∙ sym (
+                ap (Option.map (f i)) (
+                  get_elem?-pos ⦃h' = lawful_get_elem⦄ (reverse l) i h2
+                  ∙ ap some (get_elem-reverse h2))))
+          λ n.
+            let c : length l ≤ i = Nat.le_of_not-lt n in
+            let c1 : length (reverse m) ≤ i = rw (length-reverse, length-map_idx) c in
+            let c2 : length (reverse l) ≤ i = rw length-reverse c in
+            get_elem?-eq-none c1 ∙ sym (ap (Option.map (f i)) (get_elem?-eq-none c2))
 
 -- ── rulesets
-pub ruleset simps = (List.Lex.lt, List.not-Lex-nil, List.not-Lex-nilᵖ, List.nil-lt-cons,
-    List.not-lt-nil, List.not-nil-Lex_iff, List.le-nil, List.not-Lex-lt, List.nil-Lex-cons',
-    List.lex-eq-true_iff_lex, List.lex-eq-true_iff_lt, List.cons-lt-cons_self, List.not-lt,
-    List.not-le, List.nil-le, List.lex-eq-false_iff_not-lex, List.lex-eq-false_iff_ge)
+pub ruleset simps = (List.get_elem?-map_idx, List.map_idx-cons, List.map_idx-concat,
+    List.length-map_fin_idx-go, List.length-map_fin_idx, List.get_elem-map_fin_idx,
+    List.mem-map_fin_idx, List.map_idx-eq-nil_iff, List.map_idx-eq-singleton_iff,
+    List.length-map_idx, List.get_elem-map_idx, List.map_fin_idx-eq-map_idx, List.map_fin_idx-cons,
+    List.map_fin_idx-eq-nil_iff, List.map_fin_idx-eq-singleton_iff, List.get_last-map_idx,
+    List.map_idx-reverse, List.map_fin_idx-reverse, List.get_last?-map_idx, List.map_idx-set,
+    List.mem-map_idx, List.map_idx-nil, List.map_idx-map_idx, List.map_fin_idx-concat,
+    List.get_elem?-map_fin_idx, List.map_fin_idx-nil, List.map_fin_idx-map_fin_idx,
+    List.head?-map_idx, List.head-map_idx)

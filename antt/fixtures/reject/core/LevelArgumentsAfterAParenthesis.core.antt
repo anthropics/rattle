@@ -1,11 +1,10 @@
 -- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Level arguments stand right after a name, or after the one label that follows a name, and never after a `)`
--- (docs/listing.md, "What a name means in core text").
--- See also reject/core/LevelArgumentsAfterAParenthesizedSortsLabel.
-g {a} : Type (a + 1)
-g = Type a
+-- `(S).f` is a projection, and a projection takes no level arguments (docs/listing.md, "What a name means in core text").
+data S {a} : Type a where
+  b : S
+  f : (i : 𝕀) → S [i = 0 ↦ b | i = 1 ↦ b]
 
-t : Type 1
-t = (g) {0}
+t : 𝕀 → S {0}
+t = λ (i : 𝕀). (S).f {0} i

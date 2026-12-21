@@ -1,140 +1,268 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code that `src/memory/repeat.rt` emits.
+-- The code of `src/memory/routines.rt`.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌/◌, ◌<◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌
 from Rattle.assembler.specs.Assembler use
-    Binds, ForEach, Fragment, Given, Is, RefersToLabel, WithLabel, ◌▹◌
+    Binds, Fragment, Is, Label, Nothing, RefersToLabel, WithLabel, ◌▹◌
 from Rattle.assembler.specs.Machine use byte_count
-from Rattle.object.types use symbol-Runtime as Runtime
 from Rattle.x64_refinement.specs.Instructions use
-    Add, Address, Alu, Below, Bits8, Cmov, Cmp, Equal, Jump, Mem, Mov, Rax, Rbp, Rcx, Rdi, Rdx, Reg,
-    Register, Rsi, Sub, ZeroExtend
-from Rattle.x64_refinement.specs.Internal.Codegen use
-    CallRuntime, Either, FindLocal, JumpWhen, LoadScalar, LoadTable, LoadWord, Never, PutAddress,
-    Spill, Write, local_address, operand_repr, scalar_width, size_in, small
-from Rattle.x64_refinement.specs.Internal.Frame use
-    Plan, Repr, above, below, deeper, fixed_repr, home, is_kept, local_repr, no_repr, open_repr,
-    plus, repr_of, scalar_repr, unit_repr
-from RattleLanguage.Syntax use Local, Operand, constant, copy
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
+    AboveOrEqual, Add, Address, Alu, And, Below, Bits, Bits16, Bits32, Bits64, Bits8,
+    ClearHighHalves, Cmov, Cmp, Equal, EqualWide, Imm, Imul, Instruction, Jump, JumpIf, Lea, Load,
+    LoadWide, Mem, Mov, MovAbs, NotEqual, Rax, Rcx, Rdi, Rdx, Reg, Ret, Rsi, Shift, ShiftImm, Shl,
+    Shr, SignsWide, SpreadWide, Store, StoreWide, Sub, ToXmm, Tzcnt, Width, Xmm0, ZeroExtend
+from Rattle.x64_refinement.specs.Internal.Codegen use JumpWhen, small
+from Rattle.x64_refinement.specs.Internal.Frame use above, below, minus
+from Rattle.x64_refinement.specs.Internal.Number.Float use FloatRemainder, SetBit
+from RattleIeee.Float use binary32, binary64
 
-abbrev pub is_open : Repr → Bool
-is_open (open_repr _) = true
-is_open _ = false
+pub data Way : Type 0 where
+  up down fill : Way
 
-abbrev pub is_zero : Operand → Bool
-is_zero (copy _) = false
-is_zero (constant _ bits) = eqb bits 0
+pub data Piece : Type 0 where
+  narrow : Width → Piece
+  wide : Piece
 
-abbrev pub has_equal_bytes : Repr → Operand → Bool
-has_equal_bytes (scalar_repr kind) source = eqb (byte_count (scalar_width kind)) 1 || is_zero source
-has_equal_bytes _ _ = false
+abbrev pub piece_bytes : Piece → ℕ
+piece_bytes (narrow w) = byte_count w
+piece_bytes wide = 32
 
--- This is 0 if the code finds the size in a table.
-abbrev pub fixed_size : Repr → ℕ
-fixed_size (scalar_repr kind) = byte_count (scalar_width kind)
-fixed_size (fixed_repr size _) = size
-fixed_size _ = 0
+abbrev pub read_piece : Piece → Address → Instruction
+read_piece (narrow w) from = Load Rax w from
+read_piece wide from = LoadWide from
 
--- With the array's size in `rdx`, and the bytes still to fill in `rcx`.
-abbrev pub TakeNextPart : Fragment
-TakeNextPart =
-    Is (Alu Sub Rdx (Reg Rcx))
-    ▹ Is (Alu Cmp Rcx (Reg Rdx))
-    ▹ Is (Cmov Below Rdx Rcx)
-    ▹ Is (Alu Sub Rcx (Reg Rdx))
+abbrev pub write_piece : Piece → Address → Instruction
+write_piece (narrow w) to = Store w to Rax
+write_piece wide to = StoreWide to
 
-mod _ (plan : Plan) where
-  abbrev pub LoadSize : (to : Register) → Repr → Fragment
-  LoadSize to unit_repr = LoadWord to 0
-  LoadSize to (scalar_repr kind) = LoadWord to (byte_count (scalar_width kind))
-  LoadSize to (fixed_repr size _) = LoadWord to size
-  LoadSize to (open_repr term) = LoadTable plan to term ▹ Is (Mov to (Mem (size_in to)))
-  LoadSize _ no_repr = Never
+abbrev pub Step : Way → Piece → (done : ℕ) → Fragment
+Step up p done = Is (read_piece p (above Rsi done)) ▹ Is (write_piece p (above Rdi done))
+Step down p done =
+    Is (read_piece p (below Rsi (done + piece_bytes p)))
+    ▹ Is (write_piece p (below Rdi (done + piece_bytes p)))
+Step fill p done = Is (write_piece p (above Rdi done))
 
-  abbrev pub FindArray : Local → Fragment
-  FindArray local = FindLocal plan Rdi local ▹ PutAddress Rdi (local_address plan Rdi local)
+abbrev pub Steps : Way → Piece → (count done : ℕ) → Fragment
+Steps _ _ zero _ = Nothing
+Steps way p (suc count) done = Step way p done ▹ Steps way p count (done + piece_bytes p)
 
-  -- In what follows, `Find` puts the array's address in `rdi`.
+abbrev pub MovesOn : Way → (bytes : ℕ) → Fragment
+MovesOn up bytes = Is (Lea Rdi (above Rdi bytes)) ▹ Is (Lea Rsi (above Rsi bytes))
+MovesOn down bytes = Is (Lea Rdi (below Rdi bytes)) ▹ Is (Lea Rsi (below Rsi bytes))
+MovesOn fill bytes = Is (Lea Rdi (above Rdi bytes))
 
-  -- Writes the element that ends `rcx` bytes into the array, and leaves its start there.
-  abbrev pub WriteLast : (depth : ℕ) (Find : Fragment) → Operand → Fragment
-  WriteLast depth Find source =
-      LoadSize Rax (operand_repr plan source)
-      ▹ Is (Alu Sub Rcx (Reg Rax))
-      ▹ Spill plan depth Rcx
-      ▹ Find
-      ▹ Is (Alu Add Rdi (Reg Rcx))
-      ▹ Write plan (above Rdi 0) source
-      ▹ Is (Mov Rcx (Mem (below Rbp (deeper depth 8 8))))
+abbrev pub Advance : Way → (bytes : ℕ) → Fragment
+Advance way bytes = MovesOn way bytes ▹ Is (Lea Rdx (below Rdx bytes))
 
-  abbrev pub CopyPart : (Find : Fragment) (left : Address) → Fragment
-  CopyPart Find left =
-      Find
-      ▹ Is (Alu Add Rdi (Reg Rcx))
-      ▹ Is (Mov Rsi (Reg Rdi))
-      ▹ Is (Alu Add Rsi (Reg Rdx))
-      ▹ CallRuntime Runtime.Copy
-      ▹ Is (Mov Rcx (Mem left))
+abbrev pub WhileFits : Way → Piece → (count : ℕ) → Fragment
+WhileFits way p count = WithLabel λ start. WithLabel λ finished.
+    Binds start
+    ▹ JumpWhen Rdx Below (small (count * piece_bytes p)) finished
+    ▹ Steps way p count 0
+    ▹ Advance way (count * piece_bytes p)
+    ▹ RefersToLabel Jump start
+    ▹ Binds finished
 
-  -- Doubles what is filled, from `rcx` bytes into the array, as far as its start.
-  abbrev pub CopyFilled : (depth : ℕ) (array : Repr) (Find : Fragment) → Fragment
-  CopyFilled depth array Find =
-      LoadSize Rdx array
-      ▹ TakeNextPart
-      ▹ Spill plan depth Rcx
-      ▹ CopyPart Find (below Rbp (deeper depth 8 8))
+abbrev pub UntilAligned : Way → Width → (mask : ℕ) → Fragment
+UntilAligned way w mask = WithLabel λ start. WithLabel λ finished.
+    Binds start
+    ▹ JumpWhen Rdx Below (small (byte_count w)) finished
+    ▹ Is (Mov Rcx (Reg Rdi))
+    ▹ Is (Alu And Rcx (small mask))
+    ▹ RefersToLabel (JumpIf Equal) finished
+    ▹ Step way (narrow w) 0
+    ▹ Advance way (byte_count w)
+    ▹ RefersToLabel Jump start
+    ▹ Binds finished
 
-  abbrev pub FillBytes : (array : Repr) (Find : Fragment) → Operand → Fragment
-  FillBytes array Find source =
-      LoadSize Rdx array
-      ▹ LoadScalar plan Rsi source
-      ▹ Is (ZeroExtend Rsi Bits8)
-      ▹ Find
-      ▹ CallRuntime Runtime.Fill
+abbrev pub AlignLong : Way → Fragment
+AlignLong way = WithLabel λ short.
+    JumpWhen Rdx Below (small 4096) short
+    ▹ UntilAligned way Bits8 7
+    ▹ UntilAligned way Bits64 31
+    ▹ Binds short
 
-  abbrev pub WriteEach : Local → Operand → (size count : ℕ) → Fragment
-  WriteEach local source size count =
-      ForEach count λ index. Write plan (plus (home plan local) (index * size)) source
+abbrev pub Align : Way → Fragment
+Align down = WithLabel λ skip.
+    Is (Mov Rcx (Reg Rsi))
+    ▹ Is (Alu And Rcx (small 31))
+    ▹ RefersToLabel (JumpIf Equal) skip
+    ▹ AlignLong down
+    ▹ Binds skip
+Align way = AlignLong way
 
-  abbrev pub WriteFew : Local → Operand → (array : Repr) → Fragment
-  WriteFew local source (fixed_repr total _) =
-      let size = fixed_size (operand_repr plan source) in
-      Given (0 < size) (WriteEach local source size (total / size))
-  WriteFew _ _ _ = Never
+abbrev pub Spread : Way → Fragment
+Spread fill = Is (ToXmm Xmm0 Rax) ▹ Is (SpreadWide Xmm0)
+Spread _ = Nothing
 
-  abbrev pub FillArray : (depth : ℕ) (array : Repr) (Find : Fragment) → Operand → Fragment
-  FillArray depth array Find source = WithLabel λ start. WithLabel λ finished.
-      LoadSize Rcx array
-      ▹ JumpWhen Rcx Equal (small 0) finished
-      ▹ WriteLast depth Find source
-      ▹ Binds start
-      ▹ JumpWhen Rcx Equal (small 0) finished
-      ▹ CopyFilled depth array Find
-      ▹ RefersToLabel Jump start
-      ▹ Binds finished
+abbrev pub WidePieces : Way → Fragment
+WidePieces way = WithLabel λ few.
+    JumpWhen Rdx Below (small 32) few
+    ▹ Align way
+    ▹ Spread way
+    ▹ WhileFits way wide 4
+    ▹ WhileFits way wide 1
+    ▹ Is ClearHighHalves
+    ▹ Binds few
 
-  abbrev pub is_open_constant : Operand → Bool
-  is_open_constant (copy _) = false
-  is_open_constant (constant ty _) = is_open (repr_of plan.shapes ty)
+abbrev pub AllBytes : Way → Fragment
+AllBytes way =
+    WidePieces way
+    ▹ WhileFits way (narrow Bits64) 1
+    ▹ WhileFits way (narrow Bits32) 1
+    ▹ WhileFits way (narrow Bits8) 1
+    ▹ Is Ret
 
-  -- A constant of an open type is uninitialized, so `Write` only checks its type.
-  abbrev pub RepeatCode : (depth : ℕ) → Local → List Operand → Fragment
-  RepeatCode _ _ [] = Never
-  RepeatCode depth local (source ∷ _) =
-      let array = local_repr plan local in
-      cond (is_open_constant source)
-        (Given (is_kept plan local ≡ true) (Write plan (above Rdi 0) source))
-        (cond (has_equal_bytes (operand_repr plan source) source)
-          (FillBytes array (FindArray local) source)
-          (Either (WriteFew local source array) (FillArray depth array (FindArray local) source)))
+abbrev pub BothEnds : Width → Fragment
+BothEnds w = WithLabel λ fewer.
+    JumpWhen Rdx Below (small (byte_count w)) fewer
+    ▹ Is (Load Rax w (above Rsi 0))
+    ▹ Is (Alu Add Rsi (Reg Rdx))
+    ▹ Is (Load Rcx w (below Rsi (byte_count w)))
+    ▹ Is (Store w (above Rdi 0) Rax)
+    ▹ Is (Alu Add Rdi (Reg Rdx))
+    ▹ Is (Store w (below Rdi (byte_count w)) Rcx)
+    ▹ Is Ret
+    ▹ Binds fewer
 
-  abbrev pub RepeatAt : (depth : ℕ) (array : Repr) (Find : Fragment) → Operand → Fragment
-  RepeatAt depth array Find source = Given (is_open_constant source ≡ false) (
-      cond (has_equal_bytes (operand_repr plan source) source) (FillBytes array Find source)
-        (FillArray depth array Find source))
+abbrev pub FewBytes : Fragment
+FewBytes = WithLabel λ many.
+    JumpWhen Rdx AboveOrEqual (small 17) many
+    ▹ BothEnds Bits64
+    ▹ BothEnds Bits32
+    ▹ BothEnds Bits16
+    ▹ BothEnds Bits8
+    ▹ Is Ret
+    ▹ Binds many
+
+abbrev pub CopyRoutine : Fragment
+CopyRoutine = WithLabel λ downward.
+    FewBytes
+    ▹ Is (Mov Rax (Reg Rdi))
+    ▹ Is (Alu Sub Rax (Reg Rsi))
+    ▹ JumpWhen Rax Below (Reg Rdx) downward
+    ▹ AllBytes up
+    ▹ Binds downward
+    ▹ Is (Alu Add Rdi (Reg Rdx))
+    ▹ Is (Alu Add Rsi (Reg Rdx))
+    ▹ AllBytes down
+
+abbrev pub FillRoutine : Fragment
+FillRoutine = Is (MovAbs Rax 0x0101010101010101) ▹ Is (Imul Rax (Reg Rsi)) ▹ AllBytes fill
+
+abbrev pub UnlessEqual : (ahead : ℕ) → Label → Fragment
+UnlessEqual ahead to =
+    Is (Load Rax Bits64 (above Rdi ahead)) ▹ JumpWhen Rax NotEqual (Mem (above Rsi ahead)) to
+
+-- A block is four words.
+abbrev pub IfBlockFits : Label → Fragment
+IfBlockFits to = JumpWhen Rdx AboveOrEqual (small 32) to
+
+abbrev pub PassBlock : Label → Fragment
+PassBlock to =
+    UnlessEqual 0 to ▹ UnlessEqual 8 to ▹ UnlessEqual 16 to ▹ UnlessEqual 24 to ▹ Advance up 32
+
+abbrev pub UnlessSame : (ahead : ℕ) → Label → Fragment
+UnlessSame ahead to =
+    Is (LoadWide (above Rdi ahead))
+    ▹ Is (EqualWide (above Rsi ahead))
+    ▹ Is (SignsWide Rax)
+    ▹ JumpWhen Rax NotEqual (small 15) to
+
+abbrev pub PassFour : Label → Fragment
+PassFour to =
+    UnlessSame 0 to ▹ UnlessSame 32 to ▹ UnlessSame 64 to ▹ UnlessSame 96 to ▹ Advance up 128
+
+abbrev pub PassMany : Fragment
+PassMany = WithLabel λ few. WithLabel λ start. WithLabel λ finished.
+    JumpWhen Rdx Below (small 160) few
+    ▹ Binds start
+    ▹ PassFour finished
+    ▹ JumpWhen Rdx AboveOrEqual (small 160) start
+    ▹ Binds finished
+    ▹ Is ClearHighHalves
+    ▹ Binds few
+
+abbrev pub PassEqual : Width → (short differ : Label) → Fragment
+PassEqual w short differ =
+    JumpWhen Rdx Below (small (byte_count w)) short
+    ▹ Is (Load Rax w (above Rdi 0))
+    ▹ Is (Load Rcx w (above Rsi 0))
+    ▹ JumpWhen Rax NotEqual (Reg Rcx) differ
+    ▹ Advance up (byte_count w)
+
+abbrev pub LastWord : (differ : Label) → Fragment
+LastWord differ =
+    Is (Alu Add Rdi (Reg Rdx))
+    ▹ Is (Alu Add Rsi (Reg Rdx))
+    ▹ Is (Load Rax Bits64 (below Rdi 8))
+    ▹ Is (Load Rcx Bits64 (below Rsi 8))
+    ▹ JumpWhen Rax NotEqual (Reg Rcx) differ
+
+abbrev pub WhileEqual : (differ : Label) → Fragment
+WhileEqual differ = WithLabel λ start. WithLabel λ finished.
+    Binds start
+    ▹ PassEqual Bits64 finished differ
+    ▹ JumpWhen Rdx AboveOrEqual (small 9) start
+    ▹ LastWord differ
+    ▹ Is (Mov Rax (small 0))
+    ▹ Is Ret
+    ▹ Binds finished
+
+abbrev pub OnceEqual : Width → (differ : Label) → Fragment
+OnceEqual w differ = WithLabel λ short. PassEqual w short differ ▹ Binds short
+
+abbrev pub DifferingBytes : Fragment
+DifferingBytes =
+    Is (Mov Rdx (Reg Rcx))
+    ▹ Is (Alu Sub Rcx (Reg Rax))
+    ▹ Is (Bits Tzcnt Rcx Rcx)
+    ▹ Is (ShiftImm Shr Rcx 3)
+    ▹ Is (ShiftImm Shl Rcx 3)
+    ▹ Is (Shift Shr Rax)
+    ▹ Is (Shift Shr Rdx)
+    ▹ Is (ZeroExtend Rax Bits8)
+    ▹ Is (ZeroExtend Rdx Bits8)
+    ▹ Is (Mov Rcx (Reg Rdx))
+
+-- Leaves -1, 0 or 1 in `rax`, by how it compares with `rcx`.
+abbrev pub OrderWords : Fragment
+OrderWords =
+    Is (Alu Cmp Rax (Reg Rcx))
+    ▹ SetBit NotEqual
+    ▹ Is (Mov Rcx (Imm (minus 1)))
+    ▹ Is (Cmov Below Rax Rcx)
+
+abbrev pub CompareRoutine : Fragment
+CompareRoutine = WithLabel λ blocks. WithLabel λ words. WithLabel λ differ. WithLabel λ many.
+    IfBlockFits many
+    ▹ Binds words
+    ▹ WhileEqual differ
+    ▹ OnceEqual Bits32 differ
+    ▹ OnceEqual Bits16 differ
+    ▹ OnceEqual Bits8 differ
+    ▹ Is (Mov Rax (small 0))
+    ▹ Is Ret
+    ▹ Binds differ
+    ▹ DifferingBytes
+    ▹ OrderWords
+    ▹ Is Ret
+    ▹ Binds many
+    ▹ PassMany
+    ▹ Binds blocks
+    ▹ PassBlock words
+    ▹ IfBlockFits blocks
+    ▹ RefersToLabel Jump words
+
+-- From `src/number/remainder.rt`.
+abbrev pub RemainderRoutine : Fragment
+RemainderRoutine = WithLabel λ narrow.
+    Is (Mov Rax (Reg Rdi))
+    ▹ Is (Mov Rcx (Reg Rsi))
+    ▹ JumpWhen Rdx Equal (small 0) narrow
+    ▹ FloatRemainder binary64
+    ▹ Is Ret
+    ▹ Binds narrow
+    ▹ FloatRemainder binary32
+    ▹ Is Ret

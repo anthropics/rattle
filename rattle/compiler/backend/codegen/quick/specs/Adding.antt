@@ -1,149 +1,279 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the functions of `fold.rt` add.
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-from Prim.Native.Nat use max, min, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use builder-Builder as Builder, fold-Address as Address
-from Rattle.flat_ir.specs.Meaning use extended, mark_of, number, word
-from Rattle.flat_ir.specs.Operators use is_wide, width_of
-from Rattle.flat_ir.specs.Program use nothing, op_at
-from Rattle.flat_ir.specs.Words use
-    Word, low_part, moved_down, number_in, plain, pointing, target_of, unknown
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_stages.specs.Building use HasValue, Reading, Yields, result_of, the_value_as
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.types use BinOp
-from RattleLanguage.Options use only_if, ◌>>=◌
-from RattleLemmas.Widths use w64
-from native.Bool use eqb, leb, ltb
-from native.List use length
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
-from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option, some
-from std.Path use ◌≡◌
+mod Allows {𝓁} where
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
+from std.List use List, [], ◌∷◌
 
-abbrev pub Has : Builder → (value : ℕ) → Type 0
-Has b = HasValue (program_of b)
-
-abbrev pub IsBits : Builder → (value bits : ℕ) → Type 0
-IsBits b index bits =
-    let op = op_at (program_of b) index in (op.kind ≡ Kind.Constant) × (bits ≡ op.c + 2 ^ 32 * op.d)
-
-abbrev pub byte_constant : (number : ℕ) → Op
-byte_constant number = record nothing { kind = Kind.Constant; class = 1; c = number }
-
-abbrev pub IsByte : Op → (number : ℕ) → Type 0
-IsByte op number = (op.kind ≡ Kind.Constant) × (op.c ≡ number) × (op.d ≡ 0) × (op.class ≡ 1)
-
-pub record IsAmongFirst (b : Builder) (number index : ℕ) : Type 0 where
-  pub is_early : ((index ≡ 1) ⊎ (index ≡ 2)) × (2 < length b.ops)
-  pub first : (op_at (program_of b) 1).kind ≡ Kind.Constant
-  pub is_byte : IsByte (op_at (program_of b) index) number
-
-abbrev pub IsDivisor : Builder → (how width value divisor : ℕ) → Type 0
-IsDivisor b how width index divisor =
-    (bits : ℕ) × IsBits b index bits × ((how % 2 ≡ 0) × (divisor ≡ bits % 256 ^ width))
-
-abbrev pub access : Address → Kind → (width class c : ℕ) → Op
-access it kind width class c = record {
-  kind = kind;
-  width = width;
-  x = it.scale;
-  class = class;
-  a = it.base;
-  b = it.index;
-  c = c;
-  d = it.offset;
-}
-
-abbrev pub Appends : (old new : Builder) → Op → (result : ℕ) → Type 0
-Appends old new op result =
-    (new ≡ record old { ops = old.ops ++ [ op ] }) × (result ≡ length old.ops)
-
-abbrev pub ideal : Kind → (width x a b d : ℕ) → Op
-ideal kind width x a b d = record nothing { kind = kind; width = width; x = x; a = a; b = b; d = d }
-
-abbrev pub selecting : (test if_set otherwise : ℕ) → Op
-selecting test if_set otherwise = record (ideal Kind.Select 8 0 if_set otherwise 0) { c = test }
-
-abbrev pub division_width : (how width : ℕ) → ℕ
-division_width how width = cond (leb width 4 && eqb (how % 2) 0) 4 8
-
--- How many bytes the result may have, given those of the operands.
-abbrev pub class_of : (x first second : ℕ) → ℕ
-class_of x first second =
-    cond (eqb x 4) (min first second) (cond (eqb x 1 || eqb x 6) (max first second) 8)
-
-abbrev pub shifted_class : (x width own count : ℕ) → ℕ
-shifted_class x width own count =
-    cond (eqb x 5) (min own width - count / 8)
-      (cond (eqb x 4) (min (min own width + (count + 7) / 8) width) width)
-
-abbrev pub Folds : (found : Option BinOp) (width left right result : ℕ) → Type 0
-Folds found width left right result =
-    (operator : BinOp)
-    → found ≡ some operator
-    → is_wide width ≡ true
-    → result ≡ bin operator (width_of width) left right
-
-abbrev pub reached : Address → Reading
-reached it = result_of (ideal Kind.Address 8 it.scale it.base it.index it.offset)
-
-abbrev pub moved : Reading → (bytes : Reading) (stride : ℕ) → Reading
-moved start bytes stride program placement symbol now =
-    start program placement symbol now >>= λ pointer. number_in 8 pointer >>= λ at.
-    bytes program placement symbol now >>= number_in 8 >>= λ count.
-    some (pointing (target_of pointer) ((at + count * stride) % 2 ^ 64))
-
-abbrev pub always : Word → Reading
-always it _ _ _ _ = some it
-
-abbrev pub the_word : ℕ → Reading
-the_word = the_value_as false
-
-abbrev pub the_float : ℕ → Reading
-the_float = the_value_as true
-
--- A word whose bytes are all known.
-abbrev pub known_value : ℕ → Reading
-known_value index program placement _ now = number program placement now 8 index >>= λ n.
-    some (pointing (mark_of program placement now index) n)
-
--- A function of a number that is below the bound.
-abbrev pub mapped : (index bound : ℕ) → (ℕ → ℕ) → Reading
-mapped index bound f program placement _ now =
-    number program placement now 8 index >>= λ n. only_if (ltb n bound) (plain (f n))
-
-abbrev pub turned : (n sign : ℕ) → ℕ
-turned n sign = bin BinOp.Sub w64 (bin BinOp.Xor w64 n sign % 2 ^ 64) sign
-
-abbrev pub divided : (how divisor n : ℕ) → ℕ
-divided how divisor n = cond (eqb how 2) (n % divisor) (n / divisor)
-
--- The quotient or the remainder of the magnitude, with the sign given back.
-abbrev pub with_sign : (how divisor n : ℕ) → ℕ
-with_sign how divisor n =
-    let sign = bin BinOp.Sar w64 n 63 % 2 ^ 64 in
-    turned (divided how divisor (turned n sign % 2 ^ 64) % 2 ^ 64) sign
-
-abbrev pub extracted : (index start width : ℕ) (is_signed : Bool) → Reading
-extracted index start width is_signed program placement _ now =
-    word program placement now index >>= λ whole. only_if (ltb 0 width && leb (start + width) 8) (
-      cond (eqb width 1 || eqb width 2 || eqb width 4 || eqb width 8)
-        (extended program placement now (ideal Kind.Extend width 0 0 0 0) is_signed
-          (moved_down start whole))
-        (low_part width (moved_down start whole) unknown))
-
-mod _ (old new : Builder) where
-  abbrev pub Finds : (given wanted : Reading) → Type 0
-  Finds given wanted =
-      (new ≡ record old { ops = new.ops }) × Yields (program_of old) (program_of new) given wanted
-
-  abbrev pub Computes : (result : ℕ) → Reading → Type 0
-  Computes result wanted = Finds (the_word result) wanted × Has new result
-
-  abbrev pub Does : (result : ℕ) → Kind → (width x a b d : ℕ) → Type 0
-  Does result kind width x a b d = Computes result (result_of (ideal kind width x a b d))
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+  ("", allocations),
+  ("Backend::impl-Drop::drop", fallible_allocations),
+  ("allocate", no_more),
+  ("allocate::Allocator::impl-Drop::drop", fallible_allocations),
+  ("allocate::advice::Advice::impl-Drop::drop", fallible_allocations),
+  ("allocate::advice::impl-Advice::give", allocations),
+  ("allocate::advice::impl-Advice::new", allocations),
+  ("allocate::advice::impl-Advice::rank_values", allocations),
+  ("allocate::advice::impl-Advice::rank_variables", allocations),
+  ("allocate::impl-Allocator::evict", allocations),
+  ("allocate::impl-Allocator::line_up", allocations),
+  ("allocate::impl-Allocator::list_calls", allocations),
+  ("allocate::impl-Allocator::new", allocations),
+  ("allocate::impl-Allocator::pick", allocations),
+  ("allocate::impl-Allocator::place", allocations),
+  ("allocate::impl-Allocator::place_value", allocations),
+  ("allocate::impl-Allocator::place_variables", allocations),
+  ("allocate::impl-Allocator::reload_if", allocations),
+  ("allocate::impl-Allocator::run", allocations),
+  ("allocate::impl-Allocator::spill", allocations),
+  ("allocate::impl-Allocator::start", allocations),
+  ("allocate::is_reached", allocations),
+  ("allocate::objects::nest", allocations),
+  ("allocate::objects::place", allocations),
+  ("allocate::saving::choose", allocations),
+  ("allocate::saving::list_sources", allocations),
+  ("allocate::slots::impl-Allocator::add_slot", allocations),
+  ("allocate::slots::impl-Allocator::give_slot", allocations),
+  ("allocate::survey::Inside::impl-Clone::clone", no_more),
+  ("allocate::survey::Survey::impl-Drop::drop", fallible_allocations),
+  ("allocate::survey::impl-Survey::new", allocations),
+  ("allocate::survey::impl-Survey::pass", allocations),
+  ("allocate::survey::impl-Survey::run", allocations),
+  ("allocate::survey::impl-Survey::weigh", allocations),
+  ("builder::Builder::impl-Drop::drop", fallible_allocations),
+  ("builder::Change::impl-Clone::clone", no_more),
+  ("builder::Knowledge::impl-Clone::clone", no_more),
+  ("builder::Link::impl-Clone::clone", no_more),
+  ("builder::Target::impl-Clone::clone", no_more),
+  ("calls::Callee::impl-Clone::clone", no_more),
+  ("calls::Slots::impl-Clone::clone", no_more),
+  ("calls::as_one_word", no_more),
+  ("calls::passing", no_more),
+  ("calls::suits", no_more),
+  ("calls::takes_as_is", no_more),
+  ("calls::word_count", no_more),
+  ("calls::word_register", no_more),
+  ("cells::Cells::impl-Clone::clone", no_more),
+  ("cells::Piece::impl-Clone::clone", no_more),
+  ("data::Datum::impl-Clone::clone", no_more),
+  ("data::Form::impl-Clone::clone", no_more),
+  ("data::Form::impl-PartialEq::eq", no_more),
+  ("data::Lowerer::impl-Drop::drop", fallible_allocations),
+  ("data::Type::impl-Clone::clone", no_more),
+  ("data::Type::impl-PartialEq::eq", no_more),
+  ("data::impl-Type", no_more),
+  ("data::memory::in_memory", no_more),
+  ("data::memory::widest", no_more),
+  ("data::padded", no_more),
+  ("data::parts::is_in_words", no_more),
+  ("data::parts::is_inside", no_more),
+  ("data::parts::is_readable", no_more),
+  ("data::several::words", no_more),
+  ("data::vectors::is_half", no_more),
+  ("dispatch::Dispatcher::impl-Drop::drop", fallible_allocations),
+  ("dispatch::check::Chain::impl-Clone::clone", no_more),
+  ("dispatch::plan::Head::impl-Clone::clone", no_more),
+  ("dispatch::plan::Part::impl-Clone::clone", no_more),
+  ("dispatch::plan::Plan::impl-Drop::drop", fallible_allocations),
+  ("dispatch::plan::Writing::impl-Clone::clone", no_more),
+  ("emit::Emitter::impl-Drop::drop", no_more),
+  ("emit::Place::impl-Clone::clone", no_more),
+  ("emit::Walk::impl-Clone::clone", no_more),
+  ("emit::moves::swap", no_more),
+  ("emit::places::is_in", no_more),
+  ("emit::places::small", no_more),
+  ("emit::tables::Run::impl-Clone::clone", no_more),
+  ("emit::target", no_more),
+  ("emit::turns::Head::impl-Clone::clone", no_more),
+  ("emit::vectors::is_carried", no_more),
+  ("emit::words::is_zero", no_more),
+  ("encode::Encoder::impl-Drop::drop", fallible_allocations),
+  ("encode::Jump::impl-Clone::clone", no_more),
+  ("encode::Point::impl-Clone::clone", no_more),
+  ("encode::Reference::impl-Clone::clone", no_more),
+  ("encode::Rm::impl-Clone::clone", no_more),
+  ("encode::direct", no_more),
+  ("encode::floats::scalar", no_more),
+  ("encode::memory", no_more),
+  ("encode::outline::Outline::impl-Drop::drop", fallible_allocations),
+  ("encode::routes::Routes::impl-Drop::drop", fallible_allocations),
+  ("encode::routes::at", no_more),
+  ("encode::vectors::direction", no_more),
+  ("encode::vectors::lane", no_more),
+  ("encode::vectors::whole", no_more),
+  ("encode::vectors::xmm", no_more),
+  ("fold::Address::impl-Clone::clone", no_more),
+  ("fold::overflow::Difference::impl-Clone::clone", no_more),
+  ("fold::storage::may_align", no_more),
+  ("fold::weaves::Origin::impl-Clone::clone", no_more),
+  ("fold::weaves::lane", no_more),
+  ("from_code::Buffers::impl-Drop::drop", fallible_allocations),
+  ("from_code::Known::impl-Clone::clone", no_more),
+  ("from_code::Owner::impl-Clone::clone", no_more),
+  ("from_code::Reader::impl-Drop::drop", fallible_allocations),
+  ("from_code::arrivals::first_owner", no_more),
+  ("from_code::control::Arms::impl-Clone::clone", no_more),
+  ("from_code::control::Frame::impl-Clone::clone", no_more),
+  ("from_code::control::Scope::impl-Clone::clone", no_more),
+  ("from_code::control::Step::impl-Clone::clone", no_more),
+  ("from_code::control::may_allocate", no_more),
+  ("from_code::forms::Forms::impl-Drop::drop", fallible_allocations),
+  ("from_code::ops", no_more),
+  ("from_code::roads::is_plain", no_more),
+  ("from_code::roads::sized", no_more),
+  ("from_code::rooms::Held::impl-Clone::clone", no_more),
+  ("from_code::rooms::Rooms::impl-Drop::drop", fallible_allocations),
+  ("from_code::values::long_sign", no_more),
+  ("from_code::values::long_signs", no_more),
+  ("from_code::vectors::Ahead::impl-Clone::clone", no_more),
+  ("from_code::vectors::whole_home", no_more),
+  ("from_mir::Home::impl-Clone::clone", no_more),
+  ("from_mir::Reader::impl-Drop::drop", fallible_allocations),
+  ("from_mir::Scope::impl-Drop::drop", no_more),
+  ("from_mir::Switch::impl-Drop::drop", no_more),
+  ("from_mir::homes", no_more),
+  ("from_mir::homes::has_lanes", allocations),
+  ("from_mir::homes::is_whole", allocations),
+  ("from_mir::roads::Operands::impl-Clone::clone", no_more),
+  ("from_mir::roads::one", no_more),
+  ("from_mir::roads::three", no_more),
+  ("from_mir::roads::two", no_more),
+  ("from_mir::rvalues::has_long_side", no_more),
+  ("from_mir::rvalues::signs", no_more),
+  ("improve::Steering::impl-Drop::drop", fallible_allocations),
+  ("improve::available::Block::impl-Clone::clone", no_more),
+  ("improve::available::Ways::impl-Drop::drop", fallible_allocations),
+  ("improve::dead_ends::DeadEnds::impl-Drop::drop", fallible_allocations),
+  ("improve::decide::Decider::impl-Drop::drop", fallible_allocations),
+  ("improve::decide::orders", no_more),
+  ("improve::decide::plan::Planner::impl-Drop::drop", fallible_allocations),
+  ("improve::decide::plan::Test::impl-Clone::clone", no_more),
+  ("improve::decide::trace::Span::impl-Clone::clone", no_more),
+  ("improve::decide::uses::Uses::impl-Drop::drop", fallible_allocations),
+  ("improve::prune::Pruner::impl-Drop::drop", fallible_allocations),
+  ("improve::recall::Recaller::impl-Drop::drop", fallible_allocations),
+  ("improve::recall::merge::Merger::impl-Drop::drop", fallible_allocations),
+  ("improve::thread::Threader::impl-Drop::drop", fallible_allocations),
+  ("improve::thread::cells", no_more),
+  ("improve::thread::lives::Lives::impl-Drop::drop", fallible_allocations),
+  ("improve::thread::picks::Ahead::impl-Clone::clone", no_more),
+  ("improve::thread::picks::Ahead::impl-PartialEq::eq", no_more),
+  ("improve::thread::picks::Note::impl-Clone::clone", no_more),
+  ("improve::thread::picks::Picks::impl-Drop::drop", fallible_allocations),
+  ("improve::thread::picks::Progress::impl-Clone::clone", no_more),
+  ("improve::thread::picks::Span::impl-Clone::clone", no_more),
+  ("improve::thread::picks::check::Pick::impl-Drop::drop", no_more),
+  ("improve::thread::plan::Exit::impl-Clone::clone", no_more),
+  ("improve::thread::plan::Search::impl-Drop::drop", fallible_allocations),
+  ("improve::thread::plan::Segment::impl-Clone::clone", no_more),
+  ("improve::thread::plan::Survey::impl-Clone::clone", no_more),
+  ("improve::thread::walk::Walk::impl-Drop::drop", fallible_allocations),
+  ("improve::unroll::Budget::impl-Clone::clone", no_more),
+  ("improve::unroll::Unroller::impl-Drop::drop", fallible_allocations),
+  ("improve::unroll::count::Counter::impl-Clone::clone", no_more),
+  ("lanes::Work::impl-Clone::clone", no_more),
+  ("lanes::casts::has_integers", no_more),
+  ("lanes::casts::is_cast", no_more),
+  ("lanes::casts::keeps", no_more),
+  ("lanes::casts::takes_magnitudes", no_more),
+  ("lanes::casts::widens", no_more),
+  ("lanes::flags::is_beside", no_more),
+  ("lanes::flags::is_sixteen", no_more),
+  ("lanes::flags::places_for", no_more),
+  ("lanes::floats", no_more),
+  ("lanes::floats::at_once", allocations),
+  ("lanes::floats::nearly_half", allocations),
+  ("lanes::floats::operate", allocations),
+  ("lanes::floats::round_away", allocations),
+  ("lanes::floats::way", allocations),
+  ("lanes::floats::whole", allocations),
+  ("lanes::floats::with_word", allocations),
+  ("lanes::halving::is_splat", no_more),
+  ("lanes::halving::is_thirty_two", no_more),
+  ("lanes::halving::of_result", no_more),
+  ("lanes::is_integer", no_more),
+  ("lanes::is_test", no_more),
+  ("lanes::listed::operand_count", no_more),
+  ("lanes::moving::block_size", no_more),
+  ("lanes::moving::block_start", no_more),
+  ("lanes::picks::mask_of", no_more),
+  ("lanes::sides::Side::impl-Clone::clone", no_more),
+  ("lanes::sides::Sides::impl-Clone::clone", no_more),
+  ("lanes::sides::only_bit", no_more),
+  ("lanes::sides::top_bit", no_more),
+  ("lanes::sums::places_from", no_more),
+  ("lanes::tasks::Each::impl-Clone::clone", no_more),
+  ("lanes::tasks::Recipe::impl-Clone::clone", no_more),
+  ("lanes::tasks::Task::impl-Drop::drop", no_more),
+  ("lanes::tasks::are_alike", no_more),
+  ("lanes::tops::is_on", no_more),
+  ("lanes::work_of", no_more),
+  ("promote::Accesses::impl-Clone::clone", no_more),
+  ("promote::Promoter::impl-Drop::drop", fallible_allocations),
+  ("reached::Kind::impl-Clone::clone", no_more),
+  ("reached::Reached::impl-Clone::clone", no_more),
+  ("scalars::all_bits", no_more),
+  ("scalars::answer_type", no_more),
+  ("scalars::clamping::highest", no_more),
+  ("scalars::clamping::largest", no_more),
+  ("scalars::clamping::lowest", no_more),
+  ("scalars::clamping::range_end", no_more),
+  ("scalars::composed", no_more),
+  ("scalars::composed::apply", allocations),
+  ("scalars::composed::exchange", allocations),
+  ("scalars::composed::extreme", allocations),
+  ("scalars::composed::high", allocations),
+  ("scalars::composed::run", allocations),
+  ("scalars::composed::step", allocations),
+  ("scalars::composed::turn", allocations),
+  ("scalars::condition", no_more),
+  ("scalars::counts::bit_above", no_more),
+  ("scalars::division", no_more),
+  ("scalars::floats::almost_half", no_more),
+  ("scalars::floats::canonical_nan", no_more),
+  ("scalars::floats::sign_bit", no_more),
+  ("scalars::floats::two_to_the_63", no_more),
+  ("scalars::is_bool", no_more),
+  ("scalars::is_in_word", no_more),
+  ("scalars::is_large", no_more),
+  ("scalars::is_test", no_more),
+  ("scalars::long::Signs::impl-Clone::clone", no_more),
+  ("scalars::long::bits::program", no_more),
+  ("scalars::long::checked::chooses", no_more),
+  ("scalars::long::checked::flagged", no_more),
+  ("scalars::long::checked::programs", no_more),
+  ("scalars::long::division::programs", no_more),
+  ("scalars::long::floats::bytes_of", no_more),
+  ("scalars::long::floats::format_of", no_more),
+  ("scalars::long::floats::programs", no_more),
+  ("scalars::long::is_integer", no_more),
+  ("scalars::long::is_shift", no_more),
+  ("scalars::long::programs", no_more),
+  ("scalars::long::sign_of", no_more),
+  ("scalars::long::wraps", no_more),
+  ("scalars::right_shift", no_more),
+  ("scalars::span", no_more),
+  ("scalars::steps::Step::impl-Clone::clone", no_more),
+  ("scalars::steps::gives_first", no_more),
+  ("scalars::steps::gives_second", no_more),
+  ("scalars::steps::is", no_more),
+  ("scalars::wide::by_type", no_more),
+  ("scalars::wide::first_type", no_more),
+  ("scalars::wide::if_unsigned", no_more),
+  ("scalars::wide::program", no_more),
+  ("scalars::wide::second_type", no_more),
+  ("scalars::with_sign", no_more),
+  ("sweep::Assigned::impl-Clone::clone", no_more),
+  ("sweep::Cursor::impl-Clone::clone", no_more),
+  ("sweep::Life::impl-Clone::clone", no_more),
+  ("sweep::Open::impl-Clone::clone", no_more),
+  ("sweep::Sweeper::impl-Drop::drop", fallible_allocations),
+  ("sweep::crossing::has", no_more),
+  ("sweep::impl-Sweeper::may_cross", no_more),
+  ("sweep::sets::Entry::impl-Clone::clone", no_more),
+  ("sweep::sets::Sets::impl-Drop::drop", fallible_allocations),
+]

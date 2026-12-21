@@ -1,61 +1,76 @@
-error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
-  --> pinned_slices.rt:17:11
-   |
-17 |     &mut *all
-   |           ^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
-  --> pinned_slices.rt:21:5
-   |
-21 |     all.swap(0, all.len() - 1);
-   |     ^^^
+//! A field's marker may go by an associated type, whose value an impl gives.
 
-error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
-  --> pinned_slices.rt:25:10
-   |
-25 |     swap(&mut all[0], other);
-   |          ^^^^^^^^^^^
+trait Array {
+    type Item;
+}
 
-error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
-  --> pinned_slices.rt:29:15
-   |
-29 |     swap(&mut all[1..][0], other);
-   |               ^^^
+impl<T, const N: usize> Array for [T; N] {
+    type Item = T;
+}
 
-error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
-  --> pinned_slices.rt:33:12
-   |
-33 |     if let [ref mut first, ref mut second] = *rows[0] {
-   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+struct Inferred<A: Array>(A::Item);
+struct Written<A: Array>(*const A::Item);
 
-error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
-  --> pinned_slices.rt:39:14
-   |
-39 |     (move || all.reverse())();
-   |              ^^^
+unsafe impl<A: Array> Send for Written<A> where A::Item: Send {}
 
-error: a pinned value can't be moved or borrowed as `&mut`
-  --> pinned_slices.rt:44:5
-   |
-44 |     all
-   |     ^^^
+struct First<T, const N: usize>(Inferred<[T; N]>);
+struct Second<T>(Option<Written<[T; 4]>>);
 
-error: `Fixed` doesn't implement `Unpin`
-  --> pinned_slices.rt:48:10
-   |
-48 |     keep(&pin mut *all);
-   |          ^^^^^^^^^^^^^
+fn send<T: Send>() {}
 
-error: expected `&pin mut [Fixed]`, found `&pin mut Vec<Fixed, Global>`
-  --> pinned_slices.rt:52:10
-   |
-52 |     keep(all);
-   |          ^^^
+fn by_an_inferred_rule() {
+    send::<First<*const u8, 4>>()
+}
 
-error: can't take a `&mut` of this pinned place, since its type isn't `Unpin`
-  --> pinned_slices.rt:73:7
-   |
-73 |     (*all)[Last] = 1;
-   |       ^^^
+fn by_a_written_impl() {
+    send::<Second<*const u8>>()
+}
 
-found 10 errors
+struct Passed<A: Array>(Inferred<A>);
+struct PassedTwice<A: Array>(Passed<A>, Written<A>);
+
+fn by_a_parameter<A: Array>() {
+    send::<PassedTwice<A>>()
+}
+
+struct Bound<A: Array<Item = *const u8>>(Passed<A>);
+
+fn by_a_binding<A: Array<Item = *const u8>>() {
+    send::<Bound<A>>()
+}
+
+// Only the impl leads from the first of these to the last, whose rule is found later.
+struct Early(Passed<Source>);
+struct Source;
+struct Late(*const u8);
+
+impl Array for Source {
+    type Item = Option<Late>;
+}
+
+fn by_a_later_type() {
+    send::<Early>()
+}
+
+trait Sorted: Array {}
+struct Inherited<A: Sorted>(Inferred<A>);
+
+fn by_a_supertrait<A: Sorted>() {
+    send::<Inherited<A>>()
+}
+
+// These are fine.
+
+fn of_a_supertrait<A: Sorted<Item = u8>>() {
+    send::<Inherited<A>>()
+}
+
+struct ForAll<'a, A>(Inferred<&'a A>) where for<'b> &'b A: Array;
+
+fn of_numbers() {
+    send::<First<u64, 4>>();
+    send::<Second<u64>>()
+}

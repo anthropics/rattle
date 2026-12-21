@@ -2,11 +2,12 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Lean's `ULift` and `PLift` are std's `Lift`.
-from std.Logic use Lift
+-- Lean's pairs at other universes are the pairs.
+abbrev pub PProd {ℓ κ} : (α : Type ℓ) (β : Type κ) → Type (ℓ ⊔ κ)
+PProd α β = α × β
 
-abbrev pub ULift {r s} : (α : Type s) → Type (r ⊔ s)
-ULift α = Lift {s, r} α
+abbrev pub MProd {ℓ} : (α β : Type ℓ) → Type ℓ
+MProd α β = α × β
 
-abbrev pub PLift {ℓ} : (α : Type ℓ) → Type (ℓ + 1)
-PLift α = Lift {ℓ, ℓ + 1} α
+abbrev pub PSigma {ℓ κ} : {α : Type ℓ} (β : α → Type κ) → Type (ℓ ⊔ κ)
+PSigma {α} β = (fst : α) × β fst

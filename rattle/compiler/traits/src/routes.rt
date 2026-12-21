@@ -1,373 +1,620 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Explaining types that look equal, but differ by a witness.
+//! What `?Sized` would change.
 //!
-//! An associated type is taken from a witness, and two witnesses of one bound needn't be the same.
-//! A header ties its bounds' types together, but not under a `for<'a>`, and a method can't fix a
-//! type that its impl's or its trait's bounds have left open.
+//! No type is unsized, so a `?Sized` parameter takes the same arguments as any other. But the dialect's
+//! author expects `impl<T: ?Sized> Trait for &T` to cover `&str`. This finds where it would, so that inference
+//! doesn't count on another impl, and an error can say why.
+//!
+//! A reference to text or to a slice can *stand in* for its target, if generic code can't tell them
+//! apart. Such code may only borrow it, and use the library's traits, which but for `Any` treat the two alike.
 
-ghost { from Rattle.traits.specs.Solving use Continues, HasRoute, IsReady };
-ghost { from Rattle.types.specs.Closure.Closed use IsClosed, Knows, KnowsHead, KnowsNode };
-ghost { from Rattle.types.specs.Known use AddsNothing };
-ghost { from Rattle.types.specs.Ranges use HasAll, HasBoth };
+ghost { from Rattle.traits.specs.Assumptions use HasAsked };
+ghost { from Rattle.traits.specs.Solving use IsReady };
+ghost { from Rattle.types.specs.Arity use HasChild };
+ghost { from Rattle.types.specs.Closure.Closed use IsClosed };
+ghost { from Rattle.types.specs.Known use IsIn };
 ghost { from Rattle.types.specs.Table use Has, HasAny };
-ghost { from RattleLemmas.Quantifiers use All };
 
-use crate::assumed::arguments_fit;
-use crate::bounds::{are_alike, arguments_of, as_part, fixed_values, taken_from};
-use crate::matching::Fit;
-use crate::named::named_impl_in;
+use crate::Pretense;
+use crate::bounds::{are_alike, argument_count, first_part, trait_in};
+use crate::impls::candidate;
 use crate::proved::Solver;
-use base::SmallVec;
+use crate::solver::Asked;
+use base::{ItemId, SmallVec};
 use types::proved::Inference;
-use types::{Goal, Head, Items, Parameter, Ty, UnknownKind};
-use walk::{Postorder, Preorder, Seen, Step};
+use types::{Access, Head, Item, ItemKind, Items, LangItem, Origin, Parameter, Part, Table, Ty};
+use walk::Preorder;
 
-/// How to write a type with the first witness of each bound.
-#[derive(Clone, Copy)]
-enum Route {
-    Found(Ty),
-    /// It is a projection that this bound decides, and the bound has to be rewritten first.
-    ByBound(Ty),
-    ByChildren,
-}
-
-impl<'a> Solver<'a> {
-    /// Whether two types that differ could be equal if each bound had only one witness.
-    pub fn differ_only_by_witness(&self, inference: &mut Inference, a: Ty, b: Ty) -> bool
-        requires ready { IsReady self.now inference.old }
-        requires has { HasBoth inference.old.table a b }
-        ensures { Continues self.now inference.old inference.new }
+impl Solver<'_> {
+    /// Whether a bound can't be decided, since an impl would fit it at an argument with no size. With no
+    /// unknowns, any other impl that fits is right, as the two would overlap.
+    #[inline]
+    pub(crate) fn waits_for_unsized(&self, inference: &Inference, asked: &Asked) -> bool
+        requires ready { IsReady self.now inference.now }
+        requires asked { HasAsked inference.now.table asked.now }
     {
-        let limits = self.items().limits();
-        if inference.is_too_large(a, limits)
-            || inference.is_too_large(b, limits)
-            || inference.may_unify(a, b)
-        {
-            return false;
-        }
-        let first = self.with_first_witnesses(inference, a);
-        let second = self.with_first_witnesses(inference, b);
-        inference.may_unify(first, second)
+        !self.impls().wide(asked.trait_id).is_empty()
+            && (self.pretends_unsized()
+                || inference.has_unknown(asked.self_ty)
+                || matches!(asked.whole, Some(bound) if has_open_argument(inference, bound)))
+            && self.may_fit_unsized(inference, asked.trait_id, asked.self_ty, asked.whole)
     }
 
-    /// Whether two types differ only in the impls that they hold, none of which has a name.
-    pub fn differ_only_by_held_impl(&self, inference: &mut Inference, a: Ty, b: Ty) -> bool
-        requires ready { IsReady self.now inference.old }
-        requires has { HasBoth inference.old.table a b }
-        ensures { Continues self.now inference.old inference.new }
-    {
-        let (items, limits) = (self.items(), self.items().limits());
-        if inference.is_too_large(a, limits)
-            || inference.is_too_large(b, limits)
-            || inference.may_unify(a, b)
-            || named_impl_in(items, inference, a).is_some()
-            || named_impl_in(items, inference, b).is_some()
-        {
-            return false;
-        }
-        let open = self.without_witnesses(inference, a);
-        inference.may_unify(open, b)
+    /// Whether a failure here would let another impl be chosen.
+    fn pretends_unsized(&self) -> bool {
+        self.is_screening()
+            || matches!(
+                self.pretense(),
+                Pretense::AnyLibraryImpl | Pretense::UnsizedArguments
+            )
     }
 
-    /// Whether a type has a projection whose value is known by another route.
-    pub fn hides_a_value(&self, inference: &mut Inference, ty: Ty) -> bool
-        requires ready { IsReady self.now inference.old }
-        requires has { Has inference.old.table ty }
-        ensures { Continues self.now inference.old inference.new }
+    pub(crate) fn may_fit_unsized(
+        &self,
+        inference: &Inference,
+        trait_id: ItemId,
+        self_ty: Ty,
+        whole: Option<Ty>,
+    ) -> bool
+        requires ready { IsReady self.now inference.now }
+        requires has { Has inference.now.table self_ty }
+        requires whole { HasAny inference.now.table whole }
     {
-        if self.assumed().is_empty() {
-            return false;
-        }
-
-        let (mut walk, mut seen) = (Preorder::new(ty), Seen::new());
-        while let Some(part) = walk.next() {
-            if !seen.is_new(inference.resolve(part)) {
-                continue;
-            }
-            if !matches!(inference.head(part), Head::Part(_)) {
-                walk.enter(inference.children(part));
-                continue;
-            }
-            if inference.is_too_large(part, self.items().limits()) {
-                return false;
-            }
-            let known = self.with_first_witnesses(inference, part);
-            if !matches!(inference.head(known), Head::Part(_)) {
+        for &id in self.impls().wide(trait_id) {
+            if let Some((item, header)) = candidate(self.items(), id, trait_id)
+                && let Some(is_wide) = self.match_widely(inference, item, header, self_ty, whole)
+                && (is_wide || (self.pretends_unsized() && picks_form(self.items(), item)))
+            {
                 return true;
             }
         }
         false
     }
 
-    /// The same type with any witness in it left open, and one route for each projection.
-    pub(crate) fn without_witnesses(&self, inference: &mut Inference, ty: Ty) -> Ty
-        requires ready { IsReady self.now inference.old }
-        requires has { Has inference.old.table ty }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures has { Has inference.new.table result }
+    /// Whether an impl outside the library would fit this type, if its parameter could have no size.
+    pub fn has_own_unsized_impl(&self, inference: &Inference, trait_id: ItemId, self_ty: Ty) -> bool
+        requires ready { IsReady self.now inference.now }
+        requires has { Has inference.now.table self_ty }
     {
-        // Each part says whether it is a witness to replace.
-        let mut walk = Postorder::new((ty, (inference.head(ty), false)));
-        loop {
-            match walk.step() {
-                Step::Enter((_, (_, true))) => walk.finish(inference.fresh(UnknownKind::Any)),
-                Step::Enter((part, (_, false))) => {
-                    if matches!(inference.head(part), Head::Part(_))
-                        || inference.children(part).is_empty()
-                    {
-                        walk.finish(self.with_first_witnesses(inference, part));
-                    } else {
-                        let (head, children) = inference.node(part);
-                        let marked = self.with_kinds(inference, head, children);
-                        walk.open((part, (head, false)), marked.as_slice());
-                    }
-                }
-                Step::Leave((_, (head, _))) => {
-                    let copy = inference.make(head, &[], walk.results());
-                    walk.finish(copy);
-                }
-                Step::Done => return walk.result(),
+        for &id in self.impls().wide(trait_id) {
+            if let Some((item, header)) = candidate(self.items(), id, trait_id)
+                && !item.is_in_library()
+                && let Some(true) = self.match_widely(inference, item, header, self_ty, None)
+            {
+                return true;
             }
         }
+        false
     }
 
-    /// Each child, and whether it is a witness that a named type takes.
-    fn with_kinds(
+    /// If the header may fit, whether that takes a parameter with no size.
+    fn match_widely(
         &self,
         inference: &Inference,
-        head: Head,
-        children: &[Ty],
-    ) -> SmallVec<(Ty, (Head, bool))>
+        item: &Item,
+        header: Ty,
+        self_ty: Ty,
+        whole: Option<Ty>,
+    ) -> Option<bool>
         requires ready { IsReady self.now inference.now }
-        requires head { KnowsHead self.now.items.now head }
-        requires has { HasAll inference.now.table children.now }
-        ensures has { All (λ it. Has inference.now.table it.0 × (it.1.0 ≡ head)) result }
-        ensures count { length result ≡ length children.now }
+        requires item { IsIn self.now.items.now item.now }
+        requires header { Has item.now.table header }
+        requires subject { HasChild item.now.table header }
+        requires has { Has inference.now.table self_ty }
+        requires whole { HasAny inference.now.table whole }
     {
-        let mut marked = SmallVec::new();
-        for &child in children {
-            marked.push((
-                child,
-                (head, takes_witness(self.items(), head, marked.len())),
-            ));
-        }
-        marked
-    }
+        let subject = first_part(item.table(), header);
+        let mut is_wide = self.match_type_widely(inference, item, subject, self_ty)?;
+        let Some(bound) = whole else {
+            return Some(is_wide);
+        };
 
-    fn with_first_witnesses(&self, inference: &mut Inference, ty: Ty) -> Ty
-        requires ready { IsReady self.now inference.old }
-        requires has { Has inference.old.table ty }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures has { Has inference.new.table result }
-    {
-        // A part is left with the head to rebuild, which for a projection is its bound's.
-        let mut walk = Postorder::new((ty, inference.head(ty)));
-        loop {
-            match walk.step() {
-                Step::Enter((part, _)) => match self.first_step(inference, part) {
-                    Route::Found(first) => walk.finish(first),
-                    Route::ByBound(own) => {
-                        let (head, arguments) = without_bindings(self.items(), inference, own);
-                        walk.open_with((part, head), arguments, head);
-                    }
-                    Route::ByChildren => {
-                        let (head, children) = inference.node(part);
-                        walk.open_with((part, head), children, head);
-                    }
-                },
-                Step::Leave((part, head)) => {
-                    let copy = inference.make(head, &[], walk.results());
-                    walk.finish(match as_part(inference, part) {
-                        Some((index, witness)) => self.part_afresh(
-                            inference, part, witness, index, copy,
-                        ),
-                        None => copy,
-                    });
-                }
-                Step::Done => return walk.result(),
+        let (patterns, types) = (item.table().children_at(header), inference.children(bound));
+        for index in 1..argument_count(inference, bound) {
+            if index < patterns.len() && index < types.len() {
+                is_wide |= self.match_type_widely(inference, item, patterns[index], types[index])?;
             }
         }
+        Some(is_wide)
     }
 
-    /// If this is an assumption's witness, that of the first assumption of the same bound.
-    fn first_route(&self, inference: &Inference, witness: Ty) -> Option<Ty>
-        requires ready { IsReady self.now inference.now }
-        requires has { Has inference.now.table witness }
-        ensures { HasAny inference.now.table result }
-    {
-        for other in self.assumed() {
-            if self.is_assumed_for(inference, witness, other.bound()) {
-                return Some(other.witness());
-            }
-        }
-        None
-    }
-
-    fn first_step(&self, inference: &mut Inference, ty: Ty) -> Route
-        requires ready { IsReady self.now inference.old }
-        requires has { Has inference.old.table ty }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures has { HasRoute inference.new.table result }
-    {
-        if let Some(first) = self.first_route(inference, ty) {
-            return Route::Found(first);
-        }
-        match as_part(inference, ty) {
-            Some((index, witness)) => self.part_as_assumed(inference, ty, witness, index),
-            _ if inference.children(ty).is_empty() => Route::Found(ty),
-            _ => Route::ByChildren,
-        }
-    }
-
-    /// The part as any assumption of its witness's bound fixes it.
-    fn part_as_assumed(&self, inference: &mut Inference, ty: Ty, witness: Ty, index: u32) -> Route
-        requires ready { IsReady self.now inference.old }
-        requires has { HasBoth inference.old.table ty witness }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures has { HasRoute inference.new.table result }
-    {
-        // It is the outer bound that gives a generic associated type its value.
-        let (owner, part) = match (inference.head(witness), inference.children(witness).first()) {
-            (Head::Apply(family), Some(&outer)) => (outer, family),
-            _ => (witness, index),
-        };
-        let mut inner = Vec::new();
-        let Some(own) = self.assumed_by(inference, owner, &mut inner) else {
-            return Route::Found(ty);
-        };
-        if !self.solve_fully(inference, inner) {
-            return Route::Found(ty);
-        }
-        match self.fixed_by_any(inference, own.bound(), part) {
-            Some(value) => Route::Found(value),
-            None => Route::ByBound(own.bound()),
-        }
-    }
-
-    /// The part as the solver finds it in a new witness of this bound, if it can.
-    fn part_afresh(
+    fn match_type_widely(
         &self,
-        inference: &mut Inference,
-        part: Ty,
-        witness: Ty,
-        index: u32,
-        bound: Ty,
-    ) -> Ty
-        requires witness { Has inference.old.table witness }
-        requires ready { IsReady self.now inference.old }
-        requires has { HasBoth inference.old.table part bound }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures has { Has inference.new.table result }
-    {
-        let first = inference.fresh(UnknownKind::Any);
-        let ty = inference.fresh(UnknownKind::Any);
-        let mut goals = Vec::new();
-        goals.push(Goal::Holds {
-            bound,
-            witness: first,
-        });
-        goals.push(Goal::Part {
-            witness: with_owner(inference, witness, first),
-            index,
-            ty,
-        });
-        if self.solve_fully(inference, goals) {
-            ty
-        } else {
-            part
-        }
-    }
-
-    fn fixed_by_any(&self, inference: &Inference, bound: Ty, index: u32) -> Option<Ty>
+        inference: &Inference,
+        item: &Item,
+        pattern: Ty,
+        ty: Ty,
+    ) -> Option<bool>
         requires ready { IsReady self.now inference.now }
-        requires has { Has inference.now.table bound }
-        ensures { HasAny inference.now.table result }
+        requires item { IsIn self.now.items.now item.now }
+        requires pattern { Has item.now.table pattern }
+        requires has { Has inference.now.table ty }
     {
-        for other in self.assumed() {
-            let values = fixed_values(inference, other.bound(), index);
-            if let Some(&value) = values.as_slice().first()
-                && are_alike(inference.head(other.bound()), inference.head(bound))
-                && arguments_fit(inference, other.bound(), bound) == Fit::Yes
-            {
-                return Some(value);
+        let (table, mut is_wide) = (item.table(), false);
+        let mut pairs = Preorder::new((pattern, ty));
+        while let Some((expected, found)) = pairs.next() {
+            let (declared, head) = (table.head_at(expected), inference.head(found));
+            if fits_anything(declared) || may_become(inference, found, declared) {
+                continue;
+            }
+
+            let (patterns, types) = (table.children_at(expected), inference.children(found));
+            if are_alike(declared, head) && patterns.len() == types.len() {
+                pairs.enter_pairs(patterns, types);
+            } else if self.may_widen(inference, item, expected, found) {
+                is_wide = true;
+            } else {
+                return None;
             }
         }
-        None
+        Some(is_wide)
+    }
+
+    /// Whether `pattern` points to a `?Sized` parameter, which could be what `pointer` points to.
+    fn may_widen(&self, inference: &Inference, item: &Item, pattern: Ty, pointer: Ty) -> bool
+        requires ready { IsReady self.now inference.now }
+        requires item { IsIn self.now.items.now item.now }
+        requires pattern { Has item.now.table pattern }
+        requires has { Has inference.now.table pointer }
+    {
+        if !has_wide_head(item, inference.head(pointer)) {
+            return false;
+        }
+        for &target in item.table().children_at(pattern) {
+            if let Some(index) = maybe_sized(item, item.table().head_at(target))
+                && self.may_meet_bounds(inference, item, index, pointer)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether what a wide pointer points to may meet a parameter's bounds.
+    fn may_meet_bounds(&self, inference: &Inference, item: &Item, index: u32, pointer: Ty) -> bool
+        requires ready { IsReady self.now inference.now }
+        requires item { IsIn self.now.items.now item.now }
+        requires has { Has inference.now.table pointer }
+    {
+        let (head, listed) = (
+            inference.head(pointer),
+            traits_of_dyn(self.items(), inference, pointer),
+        );
+        for parameter in item.generics().parameters() {
+            if let Parameter::Witness(bound) = parameter
+                && let Some(trait_id) = trait_on(item.table(), *bound, index)
+                && !listed.as_slice().contains(&trait_id)
+                && !self.may_cover_unsized(trait_id, head, !listed.is_empty())
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether an impl of the trait may be for what a wide pointer with this head points to.
+    fn may_cover_unsized(&self, trait_id: ItemId, pointer: Head, is_dyn: bool) -> bool {
+        let (items, impls) = (self.items(), self.impls());
+        if !is_in_library(items, trait_id) {
+            return impls.has_for_unsized(items, trait_id) || self.has_unsized_blanket(trait_id);
+        }
+
+        // The library writes an impl for the shared reference in place of one for its target.
+        impls.rule(trait_id).is_some()
+            || impls.has_blanket(items, trait_id)
+            || (!is_dyn
+                && (self.has_impl_for(trait_id, LangItem::RefStr)
+                    || self.has_impl_for(trait_id, LangItem::RefSlice)
+                    || (!is_lang(items, pointer, LangItem::MutSlice)
+                        && impls.has_for_head(items, trait_id, pointer))))
+    }
+
+    fn has_impl_for(&self, trait_id: ItemId, lang: LangItem) -> bool {
+        match self.items().lang(lang) {
+            Some(id) => self
+                .impls()
+                .has_for_head(self.items(), trait_id, Head::Named(id)),
+            None => false,
+        }
+    }
+
+    /// Whether the trait has an `impl<T: ?Sized> Trait for T`.
+    pub fn has_unsized_blanket(&self, trait_id: ItemId) -> bool {
+        for &id in self.impls().wide(trait_id) {
+            if let Some((item, header)) = candidate(self.items(), id, trait_id)
+                && unsized_subject(item, header).is_some()
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether a reference with this head can stand in for what the parameter at this place points to.
+    pub fn takes_stand_in(&self, function: &Item, place: u32, reference: Head) -> bool
+        requires { IsIn self.now.items.now function.now }
+    {
+        let Some(index) = self.target_at(function, place) else {
+            return false;
+        };
+        index >= function.generics().inherited()
+            && function.generics().maybe_sized().contains(&index)
+            && can_stand_in(self.items(), reference)
+            && only_borrows(self.items(), function, index)
+    }
+
+    /// The same for a method of a library trait that treats the two alike, and any reference to what has no
+    /// size. This gives which of the trait's types the parameter points to. `subject` is the head of `Self`.
+    pub fn stand_in_of_method(&self, method: &Item, place: u32, subject: Head) -> Option<u32>
+        requires { IsIn self.now.items.now method.now }
+    {
+        let ItemKind::Function(signature) = method.kind() else {
+            return None;
+        };
+        let trait_id = signature.owner().enclosing_trait()?;
+        let index = self.target_at(method, place)?;
+        let takes_one = index < method.generics().inherited()
+            && treats_alike(self.items(), trait_id)
+            && !shows_address(self.items(), trait_id)
+            && only_borrows(self.items(), method, index)
+            && !returns_inherited(self.items(), method)
+            && !self.has_written_impl(trait_id, subject);
+        takes_one.then_some(index)
+    }
+
+    /// A program's impl for a reference, or at one, isn't one for its target.
+    fn has_written_impl(&self, trait_id: ItemId, subject: Head) -> bool {
+        for &id in self.impls().for_head(trait_id, subject) {
+            if let Some((item, _)) = candidate(self.items(), id, trait_id)
+                && !item.is_in_library()
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The `P` of a parameter that is declared as a `&P`.
+    fn target_at(&self, function: &Item, place: u32) -> Option<u32>
+        requires { IsIn self.now.items.now function.now }
+    {
+        let ItemKind::Function(signature) = function.kind() else {
+            return None;
+        };
+        let (table, after_result) = (function.table(), (place as usize).saturating_add(1));
+        let parts = table.children_at(signature.ty());
+        if after_result >= parts.len() {
+            return None;
+        }
+        let declared = parts[after_result];
+        let targets = table.children_at(declared);
+        if targets.is_empty() || table.head_at(declared) != Head::Reference(Access::Shared) {
+            return None;
+        }
+        match table.head_at(targets[0]) {
+            Head::Parameter(index) => Some(index),
+            _ => None,
+        }
     }
 }
 
-/// The same `Apply` of another outer witness. For anything else, that witness.
-fn with_owner(inference: &mut Inference, witness: Ty, owner: Ty) -> Ty
-    requires { HasBoth inference.old.table witness owner }
-    ensures keeps { AddsNothing inference.old.table inference.new.table }
-    ensures has { Has inference.new.table result }
-{
-    let (head, mut children) = (inference.head(witness), SmallVec::from_slice(&[owner]));
-    match (head, inference.children(witness).get(1..)) {
-        (Head::Apply(_), Some(own)) => children.extend_from_slice(own),
-        _ => return owner,
-    }
-    let lifetimes = SmallVec::from_slice(inference.lifetimes(witness));
-    inference.make(head, lifetimes.as_slice(), children.as_slice())
+fn can_stand_in(items: &Items, reference: Head) -> bool {
+    is_lang(items, reference, LangItem::RefStr) || is_lang(items, reference, LangItem::RefSlice)
 }
 
-/// Whether a witness is a `dyn`'s stand-in, or a part of one.
-pub fn is_from_dyn(inference: &Inference, witness: Ty) -> bool
-    requires { Has inference.now.table witness }
+/// Whether a function's signature has the parameter only as the target of arguments, and in plain bounds.
+fn only_borrows(items: &Items, function: &Item, index: u32) -> bool
+    requires { IsIn items.now function.now }
 {
-    matches!(root_of(inference, witness), Head::Bound { .. })
-}
-
-/// The head of the witness that this one is a part of, at any depth.
-pub(crate) fn root_of(inference: &Inference, witness: Ty) -> Head
-    requires { Has inference.now.table witness }
-{
-    let mut start = witness;
-    while let Some((_, owner)) = taken_from(inference, start) {
-        start = owner;
-    }
-    inference.head(start)
-}
-
-/// Whether a type has a witness in it, as a projection does.
-pub(crate) fn names_a_witness(inference: &Inference, ty: Ty) -> bool
-    requires { Has inference.now.table ty }
-{
-    inference.any_part(ty, |part| {
-        matches!(
-            inference.head(part),
-            Head::Part(_) | Head::Impl(_) | Head::BuiltIn(_)
-        )
-    })
-}
-
-fn takes_witness(items: &Items, head: Head, index: usize) -> bool
-    requires closed { IsClosed items.now }
-    requires known { KnowsHead items.now head }
-{
-    let Head::Named(id) = head else {
+    let ItemKind::Function(signature) = function.kind() else {
         return false;
     };
-    matches!(
-        items.known(id).generics().parameters().get(index),
-        Some(Parameter::Witness(_))
-    )
+    let (table, mut is_result) = (function.table(), true);
+    for &part in table.children_at(signature.ty()) {
+        if mentions(table, part, index) && (is_result || !is_reference_to(table, part, index)) {
+            return false;
+        }
+        is_result = false;
+    }
+    has_plain_bounds(items, function, index)
 }
 
-/// A term's head and arguments. Only a bound has other children.
-fn without_bindings<'b>(items: &Items, inference: &'b Inference, ty: Ty) -> (Head, &'b [Ty])
-    requires { Has inference.now.table ty }
-    ensures has { HasAll inference.now.table result.1.now }
-    ensures known { Knows items.now inference.now.table → KnowsNode items.now result.0 (length result.1.now) }
+/// Whether the item's own bounds ask the parameter only for library traits that treat a stand-in alike.
+fn has_plain_bounds(items: &Items, item: &Item, index: u32) -> bool
+    requires { IsIn items.now item.now }
 {
-    let (head, children) = inference.node(ty);
-    match head {
-        Head::Bound { .. } => {
-            let arguments = arguments_of(inference, ty);
-            (items.counted(inference, head, arguments.len()), arguments)
+    let (inherited, mut position) = (item.generics().inherited(), 0u32);
+    for parameter in item.generics().parameters() {
+        if position >= inherited
+            && let Parameter::Witness(bound) = parameter
+            && mentions(item.table(), *bound, index)
+            && !is_plain_bound(items, item, *bound, index)
+        {
+            return false;
         }
-        _ => (head, children),
+        position = position.saturating_add(1);
+    }
+    true
+}
+
+fn is_plain_bound(items: &Items, item: &Item, bound: Ty, index: u32) -> bool
+    requires { Has item.now.table bound }
+{
+    let table = item.table();
+    for &argument in table.children_at(bound) {
+        let head = table.head_at(argument);
+        if head != Head::Parameter(index)
+            && (maybe_sized(item, head).is_some() || mentions(table, argument, index))
+        {
+            return false;
+        }
+    }
+
+    matches!(trait_on(table, bound, index), Some(trait_id) if treats_alike(items, trait_id))
+}
+
+fn treats_alike(items: &Items, trait_id: ItemId) -> bool {
+    is_in_library(items, trait_id)
+        && !has_associated_type(items, trait_id)
+        && !tells_types_apart(items, trait_id)
+}
+
+/// Only a pointer has this trait, so its target doesn't.
+fn shows_address(items: &Items, trait_id: ItemId) -> bool {
+    matches!(items.find(trait_id), Some(item) if item.name() == "Pointer")
+}
+
+/// Whether a method's result names one of its trait's types.
+fn returns_inherited(_items: &Items, method: &Item) -> bool
+    requires { IsIn _items.now method.now }
+{
+    let ItemKind::Function(signature) = method.kind() else {
+        return true;
+    };
+    let table = method.table();
+    let Some(&result) = table.children_at(signature.ty()).first() else {
+        return true;
+    };
+    for index in 0..method.generics().inherited() {
+        if mentions(table, result, index) {
+            return true;
+        }
+    }
+    false
+}
+
+fn tells_types_apart(items: &Items, trait_id: ItemId) -> bool {
+    matches!(items.find(trait_id), Some(item) if item.name() == "Any")
+}
+
+fn has_associated_type(items: &Items, trait_id: ItemId) -> bool {
+    if let Some(item) = items.find(trait_id)
+        && let ItemKind::Trait(it) = item.kind()
+    {
+        // The first part is `Self`.
+        for index in 1..it.parts().len() {
+            if !matches!(it.parts().get(index), Some(Part::Witness(_))) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether a type is a written struct whose last field is one of these parameters. If a reference stands
+/// in for that, the struct has no value.
+pub fn ends_with_parameter(items: &Items, inference: &Inference, parameters: &[u32], ty: Ty) -> bool
+    requires { Has inference.now.table ty }
+{
+    let arguments = inference.children(ty);
+    if let Head::Named(id) = inference.head(ty)
+        && let Some(item) = items.find(id)
+        && !hides_fields(item)
+        && let Some(Head::Parameter(last)) = last_field(item)
+        && item.generics().maybe_sized().contains(&last)
+        && (last as usize) < arguments.len()
+    {
+        let head = inference.head(arguments[last as usize]);
+        return matches!(head, Head::Parameter(index) if parameters.contains(&index));
+    }
+    false
+}
+
+/// The head of a written struct's last field. A hidden one counts as a parameter.
+fn last_field(item: &Item) -> Option<Head> {
+    let ItemKind::Type(definition) = item.kind() else {
+        return None;
+    };
+    if definition.is_enum() || definition.origin() != Origin::Written {
+        return None;
+    }
+
+    let variant = definition.variants().first()?;
+    if variant.has_hidden_fields() {
+        return Some(Head::Parameter(0));
+    }
+    let ty = variant.fields().last()?.ty();
+    if ty.index() < item.table().len() {
+        Some(item.table().head_at(ty))
+    } else {
+        Some(Head::Parameter(0))
+    }
+}
+
+fn hides_fields(item: &Item) -> bool {
+    if let ItemKind::Type(definition) = item.kind()
+        && let Some(variant) = definition.variants().first()
+    {
+        return variant.has_hidden_fields();
+    }
+    false
+}
+
+/// The traits that a pointer's `dyn` lists, and all that those ask for. Any other type has none.
+fn traits_of_dyn(items: &Items, inference: &Inference, pointer: Ty) -> SmallVec<ItemId>
+    requires closed { IsClosed items.now }
+    requires has { Has inference.now.table pointer }
+{
+    let mut found = SmallVec::new();
+    for &object in inference.children(pointer) {
+        if inference.head(object) == Head::Dyn {
+            push_listed(inference, object, &mut found);
+        }
+    }
+
+    let mut position = 0usize;
+    while let Some(&trait_id) = found.as_slice().get(position) {
+        push_required(items, trait_id, &mut found);
+        position = position.saturating_add(1);
+    }
+    found
+}
+
+fn push_listed(inference: &Inference, object: Ty, found: &mut SmallVec<ItemId>)
+    requires { Has inference.now.table object }
+{
+    for &bound in inference.children(object) {
+        push_new(inference.head(bound), found);
+    }
+}
+
+fn push_required(items: &Items, trait_id: ItemId, found: &mut SmallVec<ItemId>)
+    requires { IsClosed items.now }
+{
+    if let Some(item) = items.find_known(trait_id)
+        && let ItemKind::Trait(it) = item.kind()
+    {
+        for part in it.parts() {
+            if let Part::Witness(bound) = part {
+                push_new(item.table().head_at(*bound), found);
+            }
+        }
+    }
+}
+
+fn push_new(bound: Head, found: &mut SmallVec<ItemId>) {
+    if let Some(trait_id) = trait_in(bound)
+        && !found.as_slice().contains(&trait_id)
+    {
+        found.push(trait_id);
+    }
+}
+
+/// Whether a `?Sized` parameter is the argument of a library trait, as in `U: AsRef<T>`. At `str`, that
+/// would be another trait.
+fn picks_form(items: &Items, item: &Item) -> bool
+    requires { IsIn items.now item.now }
+{
+    for parameter in item.generics().parameters() {
+        if let Parameter::Witness(bound) = parameter
+            && passes_to_library(items, item, *bound)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn passes_to_library(items: &Items, item: &Item, bound: Ty) -> bool
+    requires { Has item.now.table bound }
+{
+    let (table, arguments) = (item.table(), item.table().children_at(bound));
+    arguments.len() > 1
+        && maybe_sized(item, table.head_at(arguments[1])).is_some()
+        && matches!(trait_in(table.head_at(bound)), Some(id) if is_in_library(items, id))
+}
+
+fn has_open_argument(inference: &Inference, bound: Ty) -> bool
+    requires { Has inference.now.table bound }
+{
+    for &argument in inference.children(bound) {
+        if !matches!(inference.head(argument), Head::Binding(_))
+            && inference.has_unknown(argument)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// The `T` of `impl<T: ?Sized> Trait for T`.
+fn unsized_subject(item: &Item, header: Ty) -> Option<u32>
+    requires header { Has item.now.table header }
+    requires subject { HasChild item.now.table header }
+{
+    maybe_sized(item, item.table().head_at(first_part(item.table(), header)))
+}
+
+fn maybe_sized(item: &Item, head: Head) -> Option<u32> {
+    match head {
+        Head::Parameter(index) if item.generics().maybe_sized().contains(&index) => Some(index),
+        _ => None,
+    }
+}
+
+/// The trait of a bound on this parameter.
+fn trait_on(table: &Table, bound: Ty, index: u32) -> Option<ItemId>
+    requires { Has table.now bound }
+{
+    if starts_with(table, bound, index) {
+        trait_in(table.head_at(bound))
+    } else {
+        None
+    }
+}
+
+fn is_reference_to(table: &Table, ty: Ty, index: u32) -> bool
+    requires { Has table.now ty }
+{
+    table.head_at(ty) == Head::Reference(Access::Shared) && starts_with(table, ty, index)
+}
+
+fn starts_with(table: &Table, ty: Ty, index: u32) -> bool
+    requires { Has table.now ty }
+{
+    let children = table.children_at(ty);
+    !children.is_empty() && table.head_at(children[0]) == Head::Parameter(index)
+}
+
+fn mentions(table: &Table, ty: Ty, index: u32) -> bool
+    requires { Has table.now ty }
+{
+    let mut walk = Preorder::new(ty);
+    while let Some(part) = walk.next() {
+        if table.head_at(part) == Head::Parameter(index) {
+            return true;
+        }
+        walk.enter(table.children_at(part));
+    }
+    false
+}
+
+fn fits_anything(pattern: Head) -> bool {
+    matches!(pattern, Head::Parameter(_) | Head::Part(_))
+}
+
+fn has_wide_head(item: &Item, head: Head) -> bool {
+    matches!((item.kind(), head), (ItemKind::Impl(it), Head::Named(id)) if it.wide_heads().contains(&id))
+}
+
+fn is_in_library(items: &Items, id: ItemId) -> bool {
+    matches!(items.find(id), Some(item) if item.is_in_library())
+}
+
+fn is_lang(items: &Items, head: Head, lang: LangItem) -> bool {
+    matches!(head, Head::Named(id) if items.lang(lang) == Some(id))
+}
+
+/// Whether a type is unknown and could turn out to have this head. A number can only be a scalar.
+fn may_become(inference: &Inference, ty: Ty, head: Head) -> bool
+    requires { Has inference.now.table ty }
+{
+    match inference.unknown_kind(ty) {
+        Some(types::UnknownKind::Integer | types::UnknownKind::Float) =>
+            matches!(head, Head::Scalar(_)),
+        Some(_) => true,
+        None => false,
     }
 }

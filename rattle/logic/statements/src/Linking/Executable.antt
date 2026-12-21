@@ -1,346 +1,397 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The executable that adequacy speaks of, and how its guarantee gives `main`'s claim.
+-- What proofs need about `descriptions/src/Linking/Finding.antt`.
 
-mod Executable {κ μ (𝓁 ≥ κ ⊔ μ)} where
-from Prim.Native.Nat use ℕ, ◌<◌
-from RattleContracts.Ambient {𝓁} use only_statics
-from RattleContracts.Crate {𝓁} use crate, item_in, no_exports
-from RattleContracts.Main {𝓁} use Executable, guarantee_for, main_call, no_protocol, program_for
-from RattleContracts.Program {𝓁} use standalone
-from RattleDenotation.Operations use Builtin
-from RattleDenotation.Platform use Event, SystemRequest, calls_in, replied, requested
-from RattleDenotation.Program use Program
-from RattleDescriptions.Calls use Wanted, alive_floor, needs_for
-from RattleDescriptions.Io.Sessions use AlwaysInSessions, HoldsAfter, Step
-from RattleDescriptions.Io.Tokens {𝓁} use every_claimed_call, is_claimed
-from RattleDescriptions.Linking.Main use main_is_confined
-from RattleDescriptions.Program use
-    EndsInSessions, MainClauses, MainContract, MainEnsures, MainMarks, about_io, claim_of,
-    unconfined, without_io
-from RattleDescriptions.Use {𝓁} use Host
-from RattleGuarantees.Calls use calls_of, is_of_report
-from RattleGuarantees.Crates use CrateCode, all_code, link, with_id
-from RattleGuarantees.Guarantee use Assumptions, IsCorrect as KeepsClaim
-from RattleGuarantees.Limit use DoesOnly, KeepsWithin
-from RattleGuarantees.Verified use with_statics
-from RattleIntegers.Integer use pos
-from RattleLanguage.Options use all, without
-from RattleLanguage.Syntax use Ty, u8
-from RattleLanguage.Target use is_report
-from RattleLanguage.Types use Declarations, scalar
-from RattleLanguage.Value use Value
-from RattleMachine.Machine use Starts, State
-from RattleOwnership.Model use Model
-from RattleOwnership.Stage use everything
-from RattleOwnership.Values use IsValidTarget
-from RattleSep.Conclusion use Guarantees
-from RattleSep.Memory {𝓁} use no_permissions
-from RattleSep.Outside use only_calls, usual_outside
-from RattleSep.Proofs.Claim use Covers, Implies, keeps_claim
-from RattleSep.Proofs.Requests use does_only
-from RattleSep.State.Trace {𝓁} use same_calls
+mod Finding {𝓁} where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Crate {𝓁} use item_in
+from RattleDescriptions.Crate {𝓁} use
+    AnyStatic, Contents, Every, InProgram, IsAboutListed, IsInListing, Listing, ListsContents,
+    MeetIfAsked, MeetUse, TypeRule, items_at, uses_of_rule
+from RattleDescriptions.Linking.Finding {𝓁} use filed_under, kind_of, local_key
+from RattleDescriptions.ThreadLocal {𝓁} use ThreadLocalItem
+from RattleDescriptions.Use {𝓁} use
+    HoldsGiven, Use, a_law, a_static, a_thread_local, constant_use, copy_impl, locally, lower_rank,
+    marker_rule, may_weaken, mir_impl, mir_type, of_the_host, offered, ownership, partial_only,
+    same_rank, type_depth, with_body
+from RattleGuarantees.Index use Index, find, insert, tagged
+from RattleLanguage.Syntax use Function, Impl, ThreadLocal, TypeDefinition
+from RattleLanguage.Types use Declarations
+from RattleOwnership.Formula {𝓁} use Definition
+from RattleOwnership.Marking {𝓁} use Rule, Rules
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Crate {𝓁} use Items, first_of
-from RattleSpecs.Spec {𝓁} use Specs, Trees
-from RattleStatements.Linking.Launching {𝓁} use Launch, launch_crate
-from RattleStatements.Mode {𝓁} use all_but_panics, deepened
-from RattleTriples.Fold use Fold
-from RattleTriples.Measure use Measure
-from RattleTriples.Memory {𝓁} use Protocol
-from RattleTriples.Outside use FreesReports, Outside, is_of, only_events
-from RattleTriples.Permissions use Permissions, usual_permissions
+from RattleSpecs.Markers {𝓁} use CopyImpl, Holding, Markers
+from RattleSpecs.Runtime {𝓁} use HasRuntime
+from RattleSpecs.Weakening {𝓁} use MayWeaken, Weakening
+from RattleStatements.Crate {𝓁} use constants_in
+from RattleStatements.Linking.Holdings {𝓁} use all_usable
+from RattleStatements.Linking.Indexing {𝓁} use find-index_of, index_of
 from native.Bool use eqb
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Bool use Bool, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use Lift, inl, inr, ◌⊎◌
-from std.Option use none, none-ne-some, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌≡◌
 
-mod _ (started : Model) where
-  abbrev pub protocol_of : MainClauses {κ, μ} → Protocol
-  protocol_of unconfined = no_protocol
-  protocol_of (without_io _) = no_protocol
-  protocol_of (about_io always _) =
-      every_claimed_call
-        λ events. Lift {κ, 𝓁} (([] ≡ events) ⊎ AlwaysInSessions (always started) events)
+pub every_by {ℓ κ μ} : {X : Type ℓ} (P : X → Type κ) (Q : X → Type μ)
+    → ((x : X) → P x → Q x)
+    → (all : List X) → Every P all
+    → Every Q all
+every_by _ _ _ [] _ = tt
+every_by P Q step (x ∷ rest) each = (step x each.0, every_by P Q step rest each.1)
 
-  abbrev pub steps_of : MainClauses {κ, μ} → Step → Type 𝓁
-  steps_of (about_io always _) = λ now. Lift {κ, 𝓁} (HoldsAfter (always started) now)
-  steps_of _ = λ _. Lift {0, 𝓁} ⊥
+pub every_apart {ℓ κ} :
+    {X : Type ℓ} (P : X → Type κ) (a b : List X) → Every P (a ++ b) → Every P a × Every P b
+every_apart _ [] _ each = (tt, each)
+every_apart P (_ ∷ a) b each = let rest = every_apart P a b each.1 in ((each.0, rest.0), rest.1)
 
--- The second argument is the generics of `main_function`.
-abbrev pub allowed_by : MainContract {κ, μ} → Lift {0, 𝓁 + 1} Model → Step → Type 𝓁
-allowed_by main started = steps_of started.lower main.clauses
+pub every_joined {ℓ κ} :
+    {X : Type ℓ} (P : X → Type κ) (a b : List X) → Every P a → Every P b → Every P (a ++ b)
+every_joined _ [] _ _ later = later
+every_joined P (_ ∷ a) b each later = (each.0, every_joined P a b each.1 later)
 
-abbrev pub has_io : MainClauses {κ, μ} → Bool
-has_io (about_io _ _) = true
-has_io _ = false
+abbrev pub IsIn {ℓ} : {X : Type ℓ} → List X → X → Type ℓ
+IsIn [] _ = Lift {0, ℓ} ⊥
+IsIn (one ∷ rest) x = (one ≡ x) ⊎ IsIn rest x
 
-abbrev pub wanted_of_main : MainMarks → (may : Builtin → Bool) → Wanted
-wanted_of_main it may = record { is_total = it.is_total; may = may }
+pub each_is_in {ℓ} : {X : Type ℓ} (all : List X) → Every (IsIn all) all
+each_is_in [] = tt
+each_is_in (one ∷ rest) =
+    (inl refl, every_by (IsIn rest) (IsIn (one ∷ rest)) (λ _ it. inr it) rest (each_is_in rest))
 
-abbrev pub fold_of_main : MainMarks → (may : Builtin → Bool) → Measure → Fold
-fold_of_main it may measure =
-    (needs_for (wanted_of_main it may)
-      (record (deepened (alive_floor everything)) { measure = measure })).fold
+pub holds_if_in {ℓ κ} :
+    {X : Type ℓ} (P : X → Type κ) (all : List X) → Every P all → (x : X) → IsIn all x → P x
+holds_if_in _ [] _ _ never = absurd never.lower
+holds_if_in P (_ ∷ _) each _ (inl same) = subst P same each.0
+holds_if_in P (_ ∷ rest) each x (inr later) = holds_if_in P rest each.1 x later
 
-abbrev pub and_marks : MainMarks → (may : Builtin → Bool) → Builtin → Bool
-and_marks wanted may o = all_but_panics wanted.may_panic o && may o
+pub every_in {ℓ κ} : {X : Type ℓ} (P : X → Type κ) (all : List X)
+    → Every P all
+    → (part : List X) → Every (IsIn all) part
+    → Every P part
+every_in P all each = every_by (IsIn all) P (holds_if_in P all each)
 
-abbrev pub may_report : (may_panic : Bool) → SystemRequest → Bool
-may_report may_panic it = may_panic && is_report it.name
+abbrev pub keyed {ℓ} : {X : Type ℓ} (key : X → ℕ) → List X → Index X
+keyed {X} key all = index_of (map {B = ℕ × X} (λ x. (key x, x)) all)
 
-abbrev pub permissions_of : (may_panic : Bool) → MainClauses {κ, μ} → Permissions
-permissions_of may_panic clauses =
-    cond (main_is_confined clauses) (record no_permissions { calls = may_report may_panic })
-      usual_permissions
+abbrev pub IfFound {ℓ κ} : {X : Type ℓ} → (X → Type κ) → Option X → Type κ
+IfFound P (some found) = P found
+IfFound _ none = Unit {κ}
 
-abbrev pub outside_of : (may_panic : Bool) → Outside
-outside_of may_panic = record usual_outside { may_hang = λ it. not (may_report may_panic it) }
+pub each_wanted {ℓ κ} : {X : Type ℓ} (P : X → Type κ) (all : List X)
+    → Every (IfFound P) (map {B = Option X} some all)
+    → Every P all
+each_wanted _ [] _ = tt
+each_wanted P (_ ∷ rest) each = (each.0, each_wanted P rest each.1)
 
-abbrev pub executable_of : (host : Host)
-    → IsValidTarget host.target
-    → CrateCode
-    → MainContract {κ, μ}
-    → Launch
-    → Measure
-    → Executable
-executable_of host valid code main launch measure = record {
-  platform = record (standalone host.target valid host.limits) { system_calls = host.system_calls };
-  crates =
-      [ record (crate
-          (record no_exports {
-            types = code.types;
-            impls = code.impls;
-            thread_locals = code.thread_locals;
-          })
-          code.functions) { statics = code.statics },
-        launch_crate launch ];
-  globals = only_statics [];
-  main = main.id;
-  result = scalar (Ty.int u8);
-  fold = fold_of_main main.wanted (all_but_panics main.wanted.may_panic) measure;
-  permissions = record (permissions_of main.wanted.may_panic main.clauses) {
-    detaches = not main.wanted.is_total;
-  };
-  outside = outside_of main.wanted.may_panic;
-  protocol = protocol_of launch.started main.clauses;
-  rules = none;
-  shares_log = has_io main.clauses;
-  retires_main = main.wanted.is_total;
-  started = some launch.started;
-  Returns = λ value events.
-      (status : ℕ) × status < 256
-      × (Value.int u8 (pos status) ≡ value)
-      × Lift {κ ⊔ μ, 𝓁} (MainEnsures launch.started main.clauses status events);
-  Exits = λ _ _. Lift {0, 𝓁} ⊥;
-}
+found_item {ℓ κ} : {X : Type ℓ} (P : X → Type κ) (key : X → ℕ) (all : List X)
+    → Every P all
+    → (wanted : ℕ) → IfFound P (item_in (map {B = ℕ × X} (λ x. (key x, x)) all) wanted)
+found_item _ _ [] _ _ = tt
+found_item {X} P key (x ∷ rest) each wanted =
+    let later = item_in (map {B = ℕ × X} (λ y. (key y, y)) rest) wanted in
+    let pick = λ (b : Bool). elim b as (λ _. Option X) [ true ↦ some x | false ↦ later ] in
+    elim (eqb (key x) wanted) as (λ b. IfFound P (pick b)) [
+      | true ↦ each.0
+      | false ↦ found_item P key rest each.1 wanted
+    ]
 
--- The same executable, where some functions have no MIR.
-abbrev pub beside : (trees : ℕ → Trees) (specs : Declarations → Specs) → Executable → Executable
-beside trees specs e = record e {
-  platform.foreign = trees;
-  platform.assumed = record no_exports { specs = λ ⦃D⦄. specs D };
-}
+pub found_keyed {ℓ κ} : {X : Type ℓ} (P : X → Type κ) (key : X → ℕ) (all : List X)
+    → Every P all
+    → (wanted : ℕ) → IfFound P (find (keyed key all) wanted)
+found_keyed {X} P key all each wanted =
+    subst (IfFound P) (sym (find-index_of (map {B = ℕ × X} (λ x. (key x, x)) all) wanted))
+      (found_item P key all each wanted)
 
-pub shares_are_free : (joins_all retires : Bool)
-    → not joins_all || retires ≡ true
-    → (joins_all ≡ false) ⊎ (retires ≡ true)
-shares_are_free false _ _ = inl refl
-shares_are_free true _ retires = inr retires
+pub every_mapped {ℓ κ μ} : {X : Type ℓ} {Y : Type κ} (P : Y → Type μ) (f : X → Y) (all : List X)
+    → Every (λ x. P (f x)) all
+    → Every P (map f all)
+every_mapped _ _ [] _ = tt
+every_mapped P f (_ ∷ rest) each = (each.0, every_mapped P f rest each.1)
 
-pub detaches_or_retires : (is_total : Bool) → not (not (not is_total)) || is_total ≡ true
-detaches_or_retires false = refl
-detaches_or_retires true = refl
+-- It gives the use that has the same kind and id.
+abbrev pub Finder : Type (𝓁 + 3)
+Finder = Use → Option Use
 
-pub record RunsCorrectly (e : Executable) : Type 𝓁 where
-  pub keeps : Guarantees (program_for e) (main_call e) (guarantee_for e)
-  pub starts : (initial : State) × Starts (program_for e) (main_call e) initial
+abbrev pub key_of : Use → ℕ
+key_of (mir_type id _) = id
+key_of (ownership id _) = tagged id 1
+key_of (mir_impl id _) = tagged id 2
+key_of (copy_impl id _) = tagged id 3
+key_of (a_static id _ _) = tagged id 5
+key_of (a_thread_local id _ _) = tagged id 5
+key_of (of_the_host id _) = tagged id 6
+key_of (may_weaken id _) = tagged id 7
+key_of (a_law id _) = tagged id 7
+key_of (marker_rule id _) = tagged id 9
+key_of (type_depth depth) = tagged depth 8
+key_of (offered lower_rank id index _) = tagged (filed_under id index) (10 + 3 * index)
+key_of (offered same_rank id index _) = tagged (filed_under id index) (11 + 3 * index)
+key_of (offered partial_only id index _) = tagged (filed_under id index) (12 + 3 * index)
+key_of (with_body it) = key_of it + 2 ^ 191
+key_of (locally declared it) = tagged (local_key declared) (kind_of it)
 
-abbrev pub is_free_in :
-    (may_panic : Bool) (started : Model) → MainClauses {κ, μ} → SystemRequest → Bool
-is_free_in may_panic started clauses it =
-    not ((protocol_of started clauses).covers it) && (permissions_of may_panic clauses).calls it
+-- The index is an argument, so that it is built only once.
+abbrev pub among_uses : Index Use → Finder
+among_uses uses wanted = find uses (key_of wanted)
 
-pub frees_reports : (may_panic : Bool) (started : Model) (clauses : MainClauses {κ, μ})
-    → may_panic ≡ true
-    → FreesReports (outside_of may_panic) (is_free_in may_panic started clauses)
-frees_reports false _ _ clash _ _ = absurd (cc only clash)
-frees_reports true _ unconfined _ _ e = (refl, ap not e)
-frees_reports true _ (without_io _) _ _ e = (e, ap not e)
-frees_reports true _ _ _ _ e = (ap (λ b. not (not b) && b) e, ap not e)
+-- `rest` is one value however the list is spelled, so antt builds its index only once in a check.
+abbrev pub use_with : (kind id : ℕ) → List Use → Option Use
+use_with _ _ [] = none
+use_with kind id (one ∷ rest) = find (insert (key_of one) one (keyed key_of rest)) (tagged id kind)
 
--- ---- What a claim sees of a trace
+abbrev pub each_use {ℓ} : {X : Type ℓ} → (ℕ → X → Use) → Items X → List Use
+each_use {X} as_use = map λ (one : ℕ × X). as_use one.0 one.1
 
-abbrev seen : (may_panic : Bool) → List Event → List Event
-seen may_panic trace = cond may_panic (without is_of_report (calls_in trace)) (calls_in trace)
+abbrev pub static_use : AnyStatic → Use
+static_use s = a_static s.mir.id s.type s.model
 
-as_seen : (may_panic : Bool) (trace : List Event)
-    → only_events (λ it. not (may_report may_panic it)) trace ≡ seen may_panic trace
-as_seen false [] = refl
-as_seen true [] = refl
-as_seen false (requested thread it ∷ rest) = ap (requested thread it ∷◌) (as_seen false rest)
-as_seen false (replied thread it ∷ rest) = ap (replied thread it ∷◌) (as_seen false rest)
-as_seen false (_ ∷ rest) = as_seen false rest
-as_seen true (requested _ _ ∷ rest) = let later = as_seen true rest in grind only later
-as_seen true (replied _ _ ∷ rest) = let later = as_seen true rest in grind only later
-as_seen true (_ ∷ rest) = as_seen true rest
+abbrev pub thread_local_use : ℕ → ThreadLocal × ThreadLocalItem → Use
+thread_local_use id it = a_thread_local id it.0 it.1
 
-none_is_covered : (events : List Event) → all (is_of λ _. false) events ≡ true → [] ≡ events
-none_is_covered [] _ = refl
-none_is_covered (requested _ _ ∷ _) each = let clash : false ≡ true = each in absurd (cc only clash)
-none_is_covered (_ ∷ _) each = let clash : false ≡ true = each in absurd (cc only clash)
+abbrev pub rules_of : List TypeRule → Rules
+rules_of = map λ (it : TypeRule). (it.id, it.rule)
 
-all_are_claimed : (trace : List Event)
-    → all (is_of is_claimed) (only_events (λ _. true) trace) ≡ true
-    → only_events is_claimed trace ≡ only_events (λ _. true) trace
-all_are_claimed [] _ = refl
-all_are_claimed (requested _ _ ∷ rest) each =
-    let later = all_are_claimed rest in grind only (each, later)
-all_are_claimed (replied _ _ ∷ rest) each =
-    let later = all_are_claimed rest in grind only (each, later)
-all_are_claimed (_ ∷ rest) each = all_are_claimed rest each
+abbrev pub last_uses : Contents → List Use
+last_uses c = each_use constant_use (constants_in c.statics) ++ each_use may_weaken c.weakenings
 
--- Under a claim about IO.
-abbrev logged : (may_panic : Bool) → List Event → List Event
-logged may_panic = only_events λ it. not (not (is_claimed it) && may_report may_panic it)
+-- What a crate provides besides its functions.
+abbrev pub uses_in : Contents → List Use
+uses_in c =
+    each_use mir_type c.types
+    ++ (each_use ownership c.definitions
+        ++ (each_use mir_impl c.impls
+            ++ (each_use copy_impl c.copies
+                ++ (each_use thread_local_use c.thread_locals
+                        ++ (each_use marker_rule (rules_of c.rules)
+                            ++ (map static_use c.statics ++ last_uses c))))))
 
-logs_the_seen :
-    (may_panic : Bool) (trace : List Event) → logged may_panic trace ≡ seen may_panic trace
-logs_the_seen may_panic trace =
-    let same : (a b : Bool) → not (not (not b) && (a && b)) ≡ not (a && b) = λ _ _. grind in
-    (λ i. only_events (λ it. same may_panic (is_report it.name) i) trace) ∙ as_seen may_panic trace
+mod _ {κ} (P : Use → Type κ) where
+  pub found_among : (uses : List Use)
+      → Every P uses
+      → (wanted : Use) → IfFound P (among_uses (keyed key_of uses) wanted)
+  found_among uses each wanted = found_keyed P key_of uses each (key_of wanted)
 
-covers_the_seen : (may_panic : Bool) (trace : List Event)
-    → all (is_of is_claimed) (logged may_panic trace) ≡ true
-    → only_calls is_claimed (calls_of trace) ≡ calls_of (seen may_panic trace)
-covers_the_seen true trace _ = sym (same_calls is_claimed trace) ∙ ap calls_of (as_seen true trace)
-covers_the_seen false trace each =
-    let same = as_seen false trace ∙ sym (logs_the_seen false trace) in
-    sym (same_calls is_claimed trace)
-    ∙ ap calls_of
-        (all_are_claimed trace (ap (all (is_of is_claimed)) same ∙ each) ∙ as_seen false trace)
+  pub found_use : (kind id : ℕ) (uses : List Use) → Every P uses → IfFound P (use_with kind id uses)
+  found_use _ _ [] _ = tt
+  found_use kind id (one ∷ rest) each = found_keyed P key_of (one ∷ rest) each (tagged id kind)
 
-pub same_lookup :
-    {X : Type 0} (items : Items X) (id : ℕ) → first_of (item_in items id) none ≡ with_id items id
-same_lookup [] _ = refl
-same_lookup {X} (one ∷ rest) id =
-    elim (eqb one.0 id)
-      as (λ b.
-        first_of {X = X} (elim b [ true ↦ some one.1 | false ↦ item_in rest id ]) none
-        ≡ elim b [ true ↦ some one.1 | false ↦ with_id rest id ]) [
-          | true ↦ refl
-          | false ↦ same_lookup rest id
-        ]
+  pub found_first : (a b : Option Use) → IfFound P a → IfFound P b → IfFound P (first_of a b)
+  found_first (some _) _ here _ = here
+  found_first none _ _ there = there
 
-mod _ (host : Host) (valid : IsValidTarget host.target) (crates : List CrateCode) (launch : Launch)
-    (measure : Measure) where
-  abbrev started : Model
-  started = launch.started
+  each_answer : (finder : Finder)
+      → ((wanted : Use) → IfFound P (finder wanted))
+      → (uses : List Use) → Every (IfFound P) (map finder uses)
+  each_answer _ _ [] = tt
+  each_answer finder sound (one ∷ rest) = (sound one, each_answer finder sound rest)
 
-  abbrev built : MainContract {κ, μ} → Executable
-  built main = executable_of host valid (all_code crates) main launch measure
+  pub were_found : (finder : Finder)
+      → ((wanted : Use) → IfFound P (finder wanted))
+      → (uses : List Use) → map finder uses ≡ map some uses
+      → Every P uses
+  were_found finder sound uses e =
+      each_wanted P uses (subst (Every (IfFound P)) e (each_answer finder sound uses))
 
-  pub is_the_link : (main : MainContract {κ, μ})
-      → program_for (built main)
-        ≡ with_statics launch.statics (link host.target host.limits host.system_calls crates)
-  is_the_link _ =
-      let code = all_code crates in
-      let it =
-        with_statics launch.statics (link host.target host.limits host.system_calls crates) in
-      λ i. record it {
-        declarations = record it.declarations {
-          types = λ id. same_lookup code.types id i;
-          impls = λ id. same_lookup code.impls id i;
-          thread_locals = λ id. same_lookup code.thread_locals id i;
-        };
-        functions = λ id. same_lookup code.functions id i;
-        statics = code.statics ++ append-nil launch.statics i;
-      }
+  pub were_among : (offers : List Use)
+      → Every P offers
+      → (uses : List Use) → map (among_uses (keyed key_of offers)) uses ≡ map some uses
+      → Every P uses
+  were_among offers each = were_found (among_uses (keyed key_of offers)) (found_among offers each)
 
-  when_total : (is_total may_panic : Bool) (it : Assumptions)
-      → let wanted : MainMarks = record {
-        is_total = is_total;
-        may_panic = may_panic;
-        limit = none;
+-- One equation of lists is an equation for each item.
+pub each_equal {ℓ κ} : {X : Type ℓ} {Y : Type κ} (f g : X → Y) (all : List X)
+    → map f all ≡ map g all
+    → Every (λ x. f x ≡ g x) all
+each_equal _ _ [] _ = tt
+each_equal {Y} f g (x ∷ rest) e =
+    (ap (λ (ys : List Y). elim ys as (λ _. Y) [ [] ↦ f x | y ∷ _ ↦ y ]) e,
+      each_equal f g rest
+        (ap (λ (ys : List Y). elim ys as (λ _. List Y) [ [] ↦ [] | _ ∷ later ↦ later ]) e))
+
+every_at {ℓ κ} :
+    {X : Type ℓ} (D : Declarations) (P : ℕ × X → Type κ) (Q : ℕ × (Declarations → X) → Type (𝓁 + 1))
+    → ((one : ℕ × (Declarations → X)) → P (one.0, one.1 D) → Q one)
+    → (items : Items (Declarations → X)) → Every P (items_at D items)
+    → Every Q items
+every_at _ _ _ _ [] _ = tt
+every_at D P Q step (one ∷ rest) each = (step one each.0, every_at D P Q step rest each.1)
+
+-- As a record, so that antt can infer the list.
+record AllOf (P : Use → Type (𝓁 + 1)) (uses : List Use) : Type (𝓁 + 1) where
+  each : Every P uses
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (runtime : HasRuntime) (markers : Markers) (callees : ℕ)
+    (c : Contents) (inside : InProgram runtime markers c) where
+  abbrev Holds : Use → Type (𝓁 + 1)
+  Holds = HoldsGiven markers runtime.globals.globals callees
+
+  and_then {ℓ} : {X : Type ℓ} {later : List Use} (as_use : ℕ → X → Use) (items : Items X)
+      → Every (λ (one : ℕ × X). Holds (as_use one.0 one.1)) items
+      → AllOf Holds later
+      → AllOf Holds (each_use as_use items ++ later)
+  and_then {X} {later} as_use items each rest = record {
+    each =
+        every_joined Holds (each_use as_use items) later
+          (every_mapped Holds (λ (one : ℕ × X). as_use one.0 one.1) items each) rest.each;
+  }
+
+  pub contents_hold : Every (HoldsGiven markers runtime.globals.globals callees) (uses_in c)
+  contents_hold =
+      let D = S.declarations in
+      let weakenings =
+        every_mapped Holds (λ (one : ℕ × (Declarations → Weakening)). may_weaken one.0 one.1)
+          c.weakenings
+          (every_at D (λ (one : ℕ × Weakening). MayWeaken one.1)
+            (λ one. Holds (may_weaken one.0 one.1)) (λ _ it. it) c.weakenings inside.weakenings) in
+      let listed = all_usable runtime markers (λ s. Holds (static_use s)) c.statics inside.statics in
+      let constants : AllOf Holds (last_uses c) =
+        and_then constant_use (constants_in c.statics) listed.1 (record { each = weakenings }) in
+      let statics : AllOf Holds (map static_use c.statics ++ last_uses c) =
+        record {
+          each =
+              every_joined Holds (map static_use c.statics) (last_uses c)
+                (every_mapped Holds static_use c.statics listed.0) constants.each;
+        } in
+      let rules =
+        and_then marker_rule (rules_of c.rules)
+          (every_mapped (λ (one : ℕ × Rule). Holds (marker_rule one.0 one.1))
+            (λ (it : TypeRule). (it.id, it.rule)) c.rules inside.rules)
+          statics in
+      let locals = and_then thread_local_use c.thread_locals inside.thread_locals rules in
+      let copies =
+        and_then copy_impl c.copies
+          (every_at D (λ (one : ℕ × CopyImpl). markers.copy one.0 ≡ some one.1)
+            (λ one. Holds (copy_impl one.0 one.1)) (λ _ e. record { found = e }) c.copies
+            inside.copies)
+          locals in
+      let impls =
+        and_then mir_impl c.impls
+          (every_by (λ (one : ℕ × Impl). D.impls one.0 ≡ some one.1)
+            (λ one. Holds (mir_impl one.0 one.1)) (λ _ e. record { lower = e }) c.impls
+            inside.impls)
+          copies in
+      let definitions =
+        and_then ownership c.definitions
+          (every_at D (λ (one : ℕ × (Name → Definition)). Defines one.0 one.1)
+            (λ one. Holds (ownership one.0 one.1)) (λ _ it. it) c.definitions inside.definitions)
+          impls in
+      (and_then mir_type c.types
+        (every_by (λ (one : ℕ × TypeDefinition). D.types one.0 ≡ some one.1)
+          (λ one. Holds (mir_type one.0 one.1)) (λ _ e. record { lower = e }) c.types inside.types)
+        definitions).each
+
+every_image {ℓ} : {X : Type ℓ} (P : Use → Type (𝓁 + 2)) (f : X → Use) (all : List X)
+    → ((x : X) → P (f x))
+    → Every P (map f all)
+every_image _ _ [] _ = tt
+every_image P f (x ∷ rest) each = (each x, every_image P f rest each)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (bodies : ℕ → Option Function) (markers : Markers)
+    (callees : ℕ) where
+  record AreMet (uses : List Use) : Type (𝓁 + 2) where
+    each : Every (MeetUse bodies markers callees) uses
+
+  met_before {ℓ} : {X : Type ℓ} {later : List Use} (f : X → Use) (all : List X)
+      → ((x : X) → MeetUse bodies markers callees (f x))
+      → AreMet later
+      → AreMet (map f all ++ later)
+  met_before {later} f all each rest =
+      let P = MeetUse bodies markers callees in
+      record { each = every_joined P (map f all) later (every_image P f all each) rest.each }
+
+  -- None of them is a function.
+  pub met_if_asked :
+      (one : Use) → MeetUse bodies markers callees one → MeetIfAsked bodies markers callees one
+  met_if_asked (with_body _) it = it
+  met_if_asked _ _ = tt
+
+  pub contents_met : (c : Contents) → Every (MeetUse bodies markers callees) (uses_in c)
+  contents_met c =
+      let weakenings : AreMet (each_use may_weaken c.weakenings) = record {
+        each =
+            every_image (MeetUse bodies markers callees)
+              (λ (one : ℕ × (Declarations → Weakening)). may_weaken one.0 one.1) c.weakenings
+              λ _. tt;
       } in
-        let main : MainContract {κ, μ} = record { id = 0; wanted = wanted; clauses = unconfined } in
-        (claim_of main started).total ≡ some it
-        → (RattleTriples.Fold.may_deadlock (guarantee_for (built main)).fold ≡ false)
-          × Covers (outside_of may_panic) it
-  when_total false _ it claimed = absurd (none-ne-some it claimed)
-  when_total true may_panic it claimed = (refl,
-      subst (Covers (outside_of may_panic)) (some-injective _ it claimed)
-        (record { returns = λ _ hangs. hangs; setbacks = λ _ never. never }))
+      let constants =
+        met_before (λ (one : ℕ × (Declarations → Holding)). constant_use one.0 one.1)
+          (constants_in c.statics) (λ _. tt) weakenings in
+      let statics = met_before static_use c.statics (λ _. tt) constants in
+      let rules =
+        met_before (λ (one : ℕ × Rule). marker_rule one.0 one.1) (rules_of c.rules) (λ _. tt)
+          statics in
+      let locals =
+        met_before (λ (one : ℕ × (ThreadLocal × ThreadLocalItem)). thread_local_use one.0 one.1)
+          c.thread_locals (λ _. tt) rules in
+      let copies =
+        met_before (λ (one : ℕ × (Declarations → CopyImpl)). copy_impl one.0 one.1) c.copies
+          (λ _. tt) locals in
+      let impls = met_before (λ (one : ℕ × Impl). mir_impl one.0 one.1) c.impls (λ _. tt) copies in
+      let definitions =
+        met_before (λ (one : ℕ × (Declarations → Name → Definition)). ownership one.0 one.1)
+          c.definitions (λ _. tt) impls in
+      (met_before (λ (one : ℕ × TypeDefinition). mir_type one.0 one.1) c.types (λ _. tt)
+        definitions).each
 
-  implies_claim : (id : ℕ) (wanted : MainMarks) (clauses : MainClauses {κ, μ})
-      → let main : MainContract {κ, μ} = record { id = id; wanted = wanted; clauses = clauses } in
-        Implies (guarantee_for (built main)) (claim_of main launch.started)
-  implies_claim id wanted unconfined = record {
-    always = λ _ _. tt;
-    returns = λ _ _ _ final. (final.0, final.1, final.2, final.3.lower);
-    exits = λ _ _ _ _. tt;
-    panics = λ may. may;
-    terminates = when_total wanted.is_total wanted.may_panic;
-    joins = ap not;
-  }
-  implies_claim _ wanted (without_io _) = record {
-    always = λ events allowed. record {
-      lower = none_is_covered _ allowed.0 ∙ as_seen wanted.may_panic events;
-    };
-    returns = λ _ _ _ final. (final.0, final.1, final.2, final.3.lower);
-    exits = λ _ _ _. elim [ inl may ↦ absurd (cc only may) | inr never ↦ absurd never.lower ];
-    panics = λ may. may;
-    terminates = when_total wanted.is_total wanted.may_panic;
-    joins = ap not;
-  }
-  implies_claim _ wanted (about_io always ensures) = record {
-    always = λ events allowed.
-        subst (λ kept. ([] ≡ kept) ⊎ AlwaysInSessions (always started) kept)
-          (ap calls_of (logs_the_seen wanted.may_panic events)) allowed.1.lower;
-    returns = λ _ events allowed final. (final.0, final.1, final.2,
-        subst (EndsInSessions (always started) (ensures started) final.0)
-          (covers_the_seen wanted.may_panic events allowed.0) final.3.lower);
-    exits = λ _ _ _. elim [ inl may ↦ absurd (cc only may) | inr never ↦ absurd never.lower ];
-    panics = λ may. may;
-    terminates = when_total wanted.is_total wanted.may_panic;
-    joins = ap not;
-  }
+mod _ (it : Listing) where
+  all_listed {ℓ} : {X : Type ℓ} (f : X → Use) (all : List X)
+      → ((x : X) → IsInListing it (f x))
+      → Every (λ x. IsInListing it (f x)) all
+  all_listed _ [] _ = tt
+  all_listed f (x ∷ rest) each = (each x, all_listed f rest each)
 
-  pub main_does_only :
-      (trees : ℕ → Trees) (specs : Declarations → Specs) (main : MainContract {κ, μ})
-      (may : Builtin → Bool)
-      → let e = beside trees specs (built main) in
-        RunsCorrectly
-          (record e { fold = fold_of_main main.wanted (and_marks main.wanted may) measure })
-        → DoesOnly (program_for e) (main_call e) λ it. may it ≡ true
-  main_does_only trees specs main may runs =
-      let e = record (beside trees specs (built main)) {
-        fold = fold_of_main main.wanted (and_marks main.wanted may) measure;
+  listed_before {ℓ} : {X : Type ℓ} {later : List Use} (f : X → Use) (all : List X)
+      → Every (λ x. IsInListing it (f x)) all
+      → AllOf (IsInListing it) later
+      → AllOf (IsInListing it) (map f all ++ later)
+  listed_before {later} f all each rest =
+      let P = IsInListing it in
+      record { each = every_joined P (map f all) later (every_mapped P f all each) rest.each }
+
+  not_asked {ℓ} : {X : Type ℓ} {later : List Use} (as_use : ℕ → X → Use) (items : Items X)
+      → ((one : ℕ × X) → IsInListing it (as_use one.0 one.1))
+      → AllOf (IsInListing it) later
+      → AllOf (IsInListing it) (each_use as_use items ++ later)
+  not_asked {X} as_use items each =
+      let f = λ (one : ℕ × X). as_use one.0 one.1 in listed_before f items (all_listed f items each)
+
+  pub contents_listed : (c : Contents) → ListsContents it c → Every (IsInListing it) (uses_in c)
+  contents_listed c lists =
+      let as_weakening = λ (one : ℕ × (Declarations → Weakening)). may_weaken one.0 one.1 in
+      let weakenings : AllOf (IsInListing it) (each_use may_weaken c.weakenings) = record {
+        each =
+            every_mapped (IsInListing it) as_weakening c.weakenings
+              (all_listed as_weakening c.weakenings λ _. tt);
       } in
-      does_only (guarantee_for e) (program_for e) (main_call e) (λ it. may it ≡ true)
-        (λ _ _ it. grind only it) (λ it. grind only it) (λ it. grind only it) runs.keeps
+      let constants = not_asked constant_use (constants_in c.statics) (λ _. tt) weakenings in
+      let statics =
+        listed_before static_use c.statics (all_listed static_use c.statics λ _. tt) constants in
+      let rules =
+        listed_before (λ (one : ℕ × Rule). marker_rule one.0 one.1) (rules_of c.rules)
+          (every_mapped (λ (one : ℕ × Rule). it.HasRule one.0 one.1)
+            (λ (one : TypeRule). (one.id, one.rule)) c.rules lists.1)
+          statics in
+      let locals = not_asked thread_local_use c.thread_locals (λ _. tt) rules in
+      let copies = not_asked copy_impl c.copies (λ _. tt) locals in
+      let impls = not_asked mir_impl c.impls (λ _. tt) copies in
+      let definitions =
+        listed_before (λ (one : ℕ × (Declarations → Name → Definition)). ownership one.0 one.1)
+          c.definitions lists.0 impls in
+      (not_asked mir_type c.types (λ _. tt) definitions).each
 
-  pub keeps_main_claim :
-      (trees : ℕ → Trees) (specs : Declarations → Specs) (main : MainContract {κ, μ})
-      → KeepsWithin
-          (program_for (beside trees specs (built main)))
-          (main_call (built main))
-          main.wanted.limit
-      → RunsCorrectly
-          (beside trees specs (executable_of host valid (all_code crates) main launch measure))
-      → KeepsClaim
-          (record (with_statics launch.statics
-            (link host.target host.limits host.system_calls crates)) { foreign = trees })
-          main.id
-          (claim_of main launch.started)
-  keeps_main_claim trees specs main within runs =
-      let e = beside trees specs (built main) in
-      subst
-        (λ (program : Program).
-          KeepsClaim (record program { foreign = trees }) main.id (claim_of main launch.started))
-        (is_the_link main)
-        (keeps_claim (guarantee_for e) (claim_of main launch.started) (program_for e)
-          (implies_claim main.id main.wanted main.clauses) main.id ⦃within = within⦄ runs.starts
-          runs.keeps)
+  pub rules_found : {finder : Finder}
+      → ((uses : List Use) → map finder uses ≡ map some uses → Every (IsInListing it) uses)
+      → (all : List TypeRule)
+      → Every (λ one. map finder (uses_of_rule one) ≡ map some (uses_of_rule one)) all
+      → Every (IsAboutListed it) all
+  rules_found _ [] _ = tt
+  rules_found {finder} sound (one ∷ rest) each =
+      (sound (uses_of_rule one) each.0, rules_found {finder = finder} sound rest each.1)

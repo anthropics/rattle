@@ -1,446 +1,249 @@
-// Modified by Anthropic, 2026-12-14
-
-mod slice;
-mod text;
-
-pub use slice::BoxSlice;
-pub use text::BoxStr;
-use core::cmp::Ordering;
-use core::hash::{Hash, Hasher};
-use core::marker::Owns;
-use core::ops::{Deref, DerefMove, DerefMut};
-use core::option::ToTarget;
-use core::ptr::NonNull;
-use core::slice::{Iter, IterMut};
-use crate::alloc::{Allocator, Global, allocate_one, out_of_memory};
-use crate::intrinsics::{self, align_of, size_of};
-use crate::object::BoxDyn;
-use crate::vec::IntoIter;
-
-/// A value in a block of `A`'s. A contract sees just the value.
-#[str_form(BoxStr)]
-#[slice_form(BoxSlice)]
-#[dyn_form(BoxDyn)]
-pub struct Box<T, A: Allocator = Global>(NonNull<T>, A);
-
-unsafe impl<T, A: Allocator> Owns for Box<T, A> {
-    ghost Value = { T };
-    ghost decode = { T-decode };
-    ghost agrees = { true };
-    ghost is_elastic = { true };
-    ghost definition = { specs.boxed.definition Self-mir A-Allocator.heap A-Allocator.Extra T-name A-name };
-}
-
-unsafe impl<T: Send, A: Allocator + Send> Send for Box<T, A> {}
-
-unsafe impl<T: Sync, A: Allocator + Sync> Sync for Box<T, A> {}
-
-impl<T> Box<T> {
-    #[inline]
-    pub fn new(value: T) -> Box<T>
-        ensures { result ≡ value }
-    {
-        let place = allocate_one::<T>();
-        unsafe { intrinsics::store(intrinsics::retype(place), value) };
-        Box(place, Global)
-    }
-
-    /// It asks for `Drop`, as `mem::forget` does.
-    #[inline]
-    pub fn into_raw(boxed: Box<T>) -> *mut T
-    where
-        T: Drop,
-        ensures* { specs.value_at T-name result boxed-model }
-        ensures* { specs.allocation T-name result 1 }
-        total_if { ⊤ }
-        panics_only_if { ⊥ }
-        spec defaults { record { ends = λ _. tt; panics = λ cause. absurd cause } }
-    {
-        let place = boxed.0;
-        intrinsics::forget(boxed);
-        unsafe { intrinsics::retype(place) }
-    }
-
-    /// `into_raw`, for a value that may be linear.
-    #[inline]
-    pub unsafe fn into_raw_linear(boxed: Box<T>) -> *mut T
-        ensures* { specs.value_at T-name result boxed-model }
-        ensures* { specs.allocation T-name result 1 }
-    {
-        let place = boxed.0;
-        intrinsics::forget(boxed);
-        unsafe { intrinsics::retype(place) }
-    }
-
-    #[inline]
-    pub unsafe fn from_raw(place: *mut T) -> Box<T>
-        ghost model: { specs.Model }
-        requires* { specs.value_at T-name place model }
-        requires* { specs.allocation T-name place 1 }
-        ensures* { specs.fact (result-model ≡ model) }
-    {
-        Box(unsafe { intrinsics::retype(place) }, Global)
-    }
-}
-
-impl<T, A: Allocator> Box<T, A> {
-    /// It aborts if the allocator has no room.
-    #[inline]
-    pub fn new_in(value: T, alloc: A) -> Box<T, A>
-    where
-        A: Drop,
-        ensures { result ≡ value }
-    {
-        match Box::try_new_in(value, alloc) {
-            Ok(boxed) => boxed,
-            Err(_) => out_of_memory(),
-        }
-    }
-
-    /// The value comes back if the allocator has no room.
-    #[inline]
-    pub fn try_new_in(value: T, alloc: A) -> Result<Box<T, A>, T>
-    where
-        A: Drop,
-        ensures { (result ≡ Ok value) ⊎ (result ≡ Err value) }
-    {
-        let Ok(block) = alloc.allocate(size_of::<T>(), align_of::<T>()) else {
-            return Err(value);
-        };
-        unsafe { intrinsics::store(block as *mut T, value) };
-        Ok(Box(unsafe { intrinsics::retype(block) }, alloc))
-    }
-
-    /// Gives up the allocator and the right to free the value, which then lasts as long as `T` and `A` do.
-    #[inline]
-    pub fn leak<'a>(boxed: Box<T, A>) -> &'a mut T
-    where
-        A: 'a,
-        T: Drop,
-        ensures { result.old ≡ boxed }
-        total_if { ⊤ }
-        panics_only_if { ⊥ }
-        spec defaults { record { ends = λ _. tt; panics = λ cause. absurd cause } }
-    {
-        let place = boxed.0;
-        intrinsics::forget(boxed);
-        unsafe { intrinsics::retype(place) }
-    }
-
-    #[inline]
-    pub fn into_inner(boxed: Box<T, A>) -> T
-    where
-        A: Drop,
-        ensures { result ≡ boxed }
-    {
-        let place = boxed.0;
-        let alloc = unsafe { intrinsics::load(&raw const boxed.1) };
-        intrinsics::forget(boxed);
-
-        let value = unsafe { intrinsics::load::<T>(intrinsics::retype(place)) };
-        unsafe { alloc.deallocate(intrinsics::retype(place), size_of::<T>(), align_of::<T>()) };
-        value
-    }
-
-    pub fn as_ref<'a>(&'a self) -> &'a T
-    where
-        A: 'a,
-        ensures { result.now ≡ self.now }
-    {
-        &**self
-    }
-
-    pub fn as_mut<'a>(&'a mut self) -> &'a mut T
-    where
-        A: 'a,
-        ensures value { result.old ≡ self.old }
-        ensures writes_back { self.new ≡ result.new }
-    {
-        &mut **self
-    }
-}
-
-impl<T> AsRef<T> for Box<T> {
-    fn as_ref(&self) -> &T {
-        &**self
-    }
-}
-
-impl<T> AsMut<T> for Box<T> {
-    fn as_mut(&mut self) -> &mut T {
-        &mut **self
-    }
-}
-
-impl<T, A: Allocator> Deref for Box<T, A> {
-    type Target = T;
-
-    ghost deref_gives = { λ it target. target ≡ it };
-
-    #[inline]
-    fn deref(&self) -> &T {
-        // This is `self.0`, the first field, with no lookup of `A`'s layout.
-        unsafe { intrinsics::load(intrinsics::retype(self)) }
-    }
-}
-
-impl<T, A: Allocator> DerefMut for Box<T, A> {
-    ghost deref_mut_gives = { λ it target. target ≡ it };
-    ghost writes_back = { λ _ value after. after ≡ value };
-
-    #[inline]
-    fn deref_mut(&mut self) -> &mut T {
-        unsafe { intrinsics::load(intrinsics::retype(self)) }
-    }
-}
-
-impl<T, A: Allocator + Drop> DerefMove for Box<T, A> {
-    #[inline]
-    fn deref_move(self) -> T {
-        Box::into_inner(self)
-    }
-}
-
-impl<'a, T> ToTarget for &'a Box<T> {
-    type Target = &'a T;
-
-    ghost to_target_gives = { λ it target. target.now ≡ it.now };
-
-    fn to_target(it: &'a Box<T>) -> &'a T {
-        it
-    }
-}
-
-impl<'a, T> ToTarget for &'a mut Box<T> {
-    type Target = &'a mut T;
-
-    ghost to_target_gives = { λ it target. (target.old ≡ it.old) × (it.new ≡ target.new) };
-
-    fn to_target(it: &'a mut Box<T>) -> &'a mut T {
-        it
-    }
-}
-
-impl<T: Default> Default for Box<T> {
-    ghost is_default = { T-Default.is_default };
-
-    fn default() -> Box<T> {
-        Box::new(T::default())
-    }
-}
-
-impl<T> From<T> for Box<T> {
-    ghost from_gives = { λ value boxed. boxed ≡ value };
-
-    fn from(value: T) -> Box<T> {
-        Box::new(value)
-    }
-}
-
-impl<T: Hash, A: Allocator> Hash for Box<T, A> {
-    ghost hash = { T-Hash.hash };
-
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        T::hash(&**self, state);
-    }
-}
-
-impl<T: Clone> Clone for Box<T> {
-    /// A contract sees a box as its content.
-    ghost is_clone = { T-Clone.is_clone };
-    ghost exact = { T-Clone.exact };
-
-    #[inline]
-    fn clone(&self) -> Box<T>
-        total_if { T-Clone.clone-total_if this-call self }
-        panics_only_if { T-Clone.clone-allows this-call self panic }
-        spec defaults { record { ends = λ bounds. (bounds.0).0 self; panics = λ cause. inl (inl (self, cause)) } }
-    {
-        clone_to_heap::<T>(&**self)
-    }
-}
-
-/// It allocates first, so that the clone isn't copied again as an argument.
-#[inline]
-fn clone_to_heap<T: Clone>(value: &T) -> Box<T>
-    ensures { T-Clone.is_clone value.now result }
-    total_if { T-Clone.clone-total_if this-call value }
-    panics_only_if { T-Clone.clone-allows this-call value panic }
-{
-    let place = allocate_one::<T>();
-    unsafe { intrinsics::store(intrinsics::retype(place), T::clone(value)) };
-    Box(place, Global)
-}
-
-unsafe impl<level m, #[may_dangle] T: Drop<m>, A: Allocator + Drop> Drop<m> for Box<T, A> {
-    ghost dropped = { T-Drop.dropped };
-
-    #[inline]
-    fn drop(&mut self)
-        total_if {
-            T-Drop.drop-total_if this-call self
-            × specs.boxed.FreeingEnds (A-Allocator.deallocate-total_if this-call) (A-Drop.drop-total_if this-call)
-        }
-        panics_only_if {
-            T-Drop.drop-allows this-call self panic
-            ⊎ specs.boxed.FreeingPanics (A-Allocator.deallocate-allows this-call)
-                (A-Drop.drop-allows this-call)
-        }
-        spec defaults {
-            record {
-                ends = λ bounds. ((bounds.0).0 self, ((bounds.1.0).1.0, (bounds.1.1.0).0));
-                panics = elim [
-                    | inl cause ↦ inl (inl (self, cause))
-                    | inr (inl cause) ↦ inr (inl (inr (inl cause)))
-                    | inr (inr cause) ↦ inr (inr (inl (inl cause)))
-                ];
-            }
-        }
-    {
-        let place = self.0;
-        unsafe { intrinsics::drop_in_place::<T>(intrinsics::retype(place)) };
-        unsafe {
-            self.1
-                .deallocate(intrinsics::retype(place), size_of::<T>(), align_of::<T>())
-        };
-    }
-}
-
-impl<T: PartialEq, A: Allocator> PartialEq for Box<T, A> {
-    fn eq(&self, other: &Self) -> bool {
-        T::eq(&**self, &**other)
-    }
-}
-
-impl<T: Eq, A: Allocator> Eq for Box<T, A> {}
-
-impl<T: PartialOrd, A: Allocator> PartialOrd for Box<T, A> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        T::partial_cmp(&**self, &**other)
-    }
-}
-
-impl<T: Ord, A: Allocator> Ord for Box<T, A> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        T::cmp(&**self, &**other)
-    }
-}
-
-impl<Arguments, R, F: Fn<Arguments, Output = R>> Fn<Arguments> for Box<F> {
-    type Output = R;
-
-    ghost pre = { F-Fn.pre };
-    ghost post = { F-Fn.post };
-
-    fn call(&self, arguments: Arguments) -> R {
-        F::call(&**self, arguments)
-    }
-}
-
-impl<Arguments, R, F: FnMut<Arguments, Output = R>> FnMut<Arguments> for Box<F> {
-    type Output = R;
-
-    ghost pre = { F-FnMut.pre };
-    ghost post = { F-FnMut.post };
-
-    fn call_mut(&mut self, arguments: Arguments) -> R {
-        F::call_mut(&mut **self, arguments)
-    }
-}
-
-impl<Arguments, R, F: FnOnce<Arguments, Output = R>> FnOnce<Arguments> for Box<F> {
-    type Output = R;
-
-    ghost pre = { F-FnOnce.pre };
-    ghost post = { F-FnOnce.post };
-
-    fn call_once(self, arguments: Arguments) -> R {
-        F::call_once(Box::into_inner(self), arguments)
-    }
-}
-
-impl<'a, T, const N: usize> IntoIterator for &'a Box<[T; N]> {
-    type Item = &'a T;
-    type IntoIter = Iter<'a, T>;
-
-    ghost into_iter_gives = { λ it made. made ≡ it.now };
-
-    fn into_iter(self) -> Iter<'a, T> {
-        let items: &'a [T] = &**self;
-        items.iter()
-    }
-}
-
-impl<'a, T, const N: usize> IntoIterator for &'a mut Box<[T; N]> {
-    type Item = &'a mut T;
-    type IntoIter = IterMut<'a, T>;
-
-    ghost into_iter_gives = { specs.iter.LendsAll };
-
-    fn into_iter(self) -> IterMut<'a, T> {
-        let items: &'a mut [T] = &mut **self;
-        items.iter_mut()
-    }
-}
-
-impl<T, const N: usize> IntoIterator for Box<[T; N]> {
-    type Item = T;
-    type IntoIter = IntoIter<T>;
-
-    ghost into_iter_gives = { λ it made. made ≡ it };
-
-    fn into_iter(self) -> IntoIter<T> {
-        slice::in_same_block(self).into_iter()
-    }
-}
-
-impl<T, I: Iterator<Item = T>, A: Allocator> Iterator for Box<I, A> {
-    type Item = T;
-
-    ghost next_gives = { I-Iterator.next_gives };
-    ghost remaining = { I-Iterator.remaining };
-
-    fn next(&mut self) -> Option<T> {
-        I::next(&mut **self)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        I::size_hint(&**self)
-    }
-
-    fn nth(&mut self, index: usize) -> Option<T>
-    where
-        T: Drop,
-    {
-        I::nth(&mut **self, index)
-    }
-}
-
-impl<T, I: Iterator<Item = T> + DoubleEndedIterator, A: Allocator> DoubleEndedIterator for Box<
-    I,
-    A,
-> {
-    ghost next_back_gives = { I-DoubleEndedIterator.next_back_gives };
-    ghost remaining_back = { I-DoubleEndedIterator.remaining_back };
-
-    fn next_back(&mut self) -> Option<T> {
-        I::next_back(&mut **self)
-    }
-
-    fn nth_back(&mut self, index: usize) -> Option<T>
-    where
-        T: Drop,
-    {
-        I::nth_back(&mut **self, index)
-    }
-}
-
-impl<T, I: Iterator<Item = T> + ExactSizeIterator, A: Allocator> ExactSizeIterator for Box<I, A> {
-    ghost len_gives = { I-ExactSizeIterator.len_gives };
-
-    fn len(&self) -> usize {
-        I::len(&**self)
-    }
-}
-
-core::lang::rust::loose_like!([, A: Allocator] Box<T, A>, |it| &**it);
+MIT OR Apache-2.0 WITH LLVM-exception
+=====================================
+
+
+MIT License
+-----------
+
+Copyright (c) 1999-2022, Arm Limited.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Apache-2.0 WITH LLVM-exception
+------------------------------
+
+                                Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+    TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+    1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+    2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+    3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+    4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+    5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+    6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+    7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+    8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+    9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+    END OF TERMS AND CONDITIONS
+
+    APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+    Copyright [yyyy] [name of copyright owner]
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+
+--- LLVM Exceptions to the Apache 2.0 License ----
+
+As an exception, if, as a result of your compiling your source code, portions
+of this Software are embedded into an Object form of such source code, you
+may redistribute such embedded portions in such Object form without complying
+with the conditions of Sections 4(a), 4(b) and 4(d) of the License.
+
+In addition, if you combine or link compiled forms of this Software with
+software that is licensed under the GPLv2 ("Combined Software") and if a
+court of competent jurisdiction determines that the patent provision (Section
+3), the indemnity provision (Section 9) or other Section of the License
+conflicts with the conditions of the GPLv2, you may retroactively and
+prospectively choose to deem waived or otherwise exclude such Section(s) of
+the License, but only in their entirety and only with respect to the Combined
+Software.

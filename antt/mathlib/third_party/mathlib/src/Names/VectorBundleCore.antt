@@ -1,86 +1,91 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `VectorBundleCore`.
+-- What the library has under `VectorField`.
 
-pub from mathlib.Geometry.Manifold.VectorBundle.Basic.VectorBundleCore use
-    ContMDiffOn-coord_change, IsContMDiff, IsContMDiffᵖ
-pub from mathlib.Topology.VectorBundle.Basic use VectorBundleCore
-pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore use
-    Base, Continuous-proj, ContinuousOn-coord_change, IsOpen-base_set, IsOpenMap-proj, TotalSpace,
-    add_comm_group_fiber, base_set_at, coded, coe-coord_change, coord_change-comp,
-    coord_change_linear_comp, coord_change_self, fiber_bundle, in_coordinates-eq, inhabited,
-    local_triv-continuous_linear_map_at, local_triv-coord_change-eq, local_triv-is_linear,
-    local_triv-symm_l, local_triv_apply, local_triv_at_apply, local_triv_at_apply_mk,
-    local_triv_at_def, local_triv_symm_apply, local_triv_symm_fst, mem-base_set_at,
-    mem-local_triv-source, mem-local_triv-target, mem-local_triv_at-base_set, mem-source_at,
-    mem-triv_change-source, module_fiber, proj, to_fiber_bundle_core-base_set,
-    to_fiber_bundle_core-coord_change, to_fiber_bundle_core-index_at, to_topological_space,
-    topological_space_fiber, trivialization_at, trivialization_at-continuous_linear_map_at,
-    trivialization_at-coord_change-eq, trivialization_at-symm_l, vector_bundle
-unfoldable pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore use
-    Fiber, Index, local_triv, local_triv_at, to_fiber_bundle_core, triv_change
-pub mod Base where
-  pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore.Base use coded
-pub mod Fiber where
-  pub from mathlib.Geometry.Manifold.VectorBundle.Basic.VectorBundleCore.Fiber use
-      cont_mdiff_vector_bundle
-  unfoldable pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore.Fiber use
-      coded, unwrap, wrap
-pub mod Index where
-  unfoldable pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore.Index use
-      coded, unwrap, wrap
-pub mod IsContMDiff where
-  pub from mathlib.Geometry.Manifold.VectorBundle.Basic.VectorBundleCore.IsContMDiff use
-      ContMDiffOn-coord_change, encodes, mere, mk
-pub mod TotalSpace where
-  pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore.TotalSpace use coded
+pub from mathlib.Analysis.Calculus.VectorField.VectorField use
+    DifferentiableWithinAt-pullback_within, fderiv-pullback, fderiv_apply_lie_bracket,
+    fderiv_apply_lie_bracket_of_IsSymmSndFDerivAt, fderiv_within-pullback_within,
+    fderiv_within_apply_lie_bracket, fderiv_within_apply_lie_bracket_of_IsSymmSndFDerivWithinAt,
+    leibniz_identity_lie_bracket, leibniz_identity_lie_bracket_within,
+    leibniz_identity_lie_bracket_within_of_IsSymmSndFDerivWithinAt, lie_bracket-add_left,
+    lie_bracket-add_right, lie_bracket-const-smul_left, lie_bracket-const-smul_right,
+    lie_bracket-eq, lie_bracket-eq-zero_of_eq-zero, lie_bracket-smul_left, lie_bracket-smul_right,
+    lie_bracket-swap, lie_bracket-zero_left, lie_bracket-zero_right, lie_bracket_self,
+    lie_bracket_within-add_left, lie_bracket_within-add_right, lie_bracket_within-const-smul_left,
+    lie_bracket_within-const-smul_right, lie_bracket_within-eq, lie_bracket_within-eq-lie_bracket,
+    lie_bracket_within-eq-zero_of_eq-zero, lie_bracket_within-inter, lie_bracket_within-smul_left,
+    lie_bracket_within-smul_right, lie_bracket_within-subset, lie_bracket_within-swap,
+    lie_bracket_within-univ, lie_bracket_within-zero_left, lie_bracket_within-zero_right,
+    lie_bracket_within_congr, lie_bracket_within_congr', lie_bracket_within_congr_Set,
+    lie_bracket_within_congr_Set', lie_bracket_within_eventually_congr_Set,
+    lie_bracket_within_eventually_congr_Set', lie_bracket_within_of_IsOpen,
+    lie_bracket_within_of_mem-nhds, lie_bracket_within_of_mem-nhds_within, lie_bracket_within_self,
+    pullback-eq_of_fderiv-eq, pullback-eq_of_not-IsInvertible, pullback-lie_bracket,
+    pullback-lie_bracket_of_IsSymmSndFDerivAt, pullback_within-eq,
+    pullback_within-eq_of_fderiv_within-eq, pullback_within-eq_of_not-IsInvertible,
+    pullback_within-lie_bracket_within,
+    pullback_within-lie_bracket_within_of_IsSymmSndFDerivWithinAt,
+    pullback_within-lie_bracket_within_of_IsSymmSndFDerivWithinAt_of_EventuallyEqSet,
+    pullback_within-univ
+unfoldable pub from mathlib.Analysis.Calculus.VectorField.VectorField use
+    lie_bracket, lie_bracket_within, pullback, pullback_within
+pub from mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField use
+    leibniz_identity_mlie_bracket, leibniz_identity_mlie_bracket_apply,
+    leibniz_identity_mlie_bracket_within_apply,
+    mfderiv-ext_chart_at-inverse-comp-mfderiv_within-ext_chart_at_symm, mlie_bracket-add_left,
+    mlie_bracket-add_right, mlie_bracket-const-smul_left, mlie_bracket-const-smul_right,
+    mlie_bracket-eq-zero_of_eq-zero, mlie_bracket-smul_left, mlie_bracket-smul_right,
+    mlie_bracket-swap, mlie_bracket-swap_apply, mlie_bracket-zero_left, mlie_bracket-zero_right,
+    mlie_bracket_self, mlie_bracket_within-add_left, mlie_bracket_within-add_right,
+    mlie_bracket_within-const-smul_left, mlie_bracket_within-const-smul_right,
+    mlie_bracket_within-eq-lie_bracket_within, mlie_bracket_within-eq-mlie_bracket,
+    mlie_bracket_within-eq-zero_of_eq-zero, mlie_bracket_within-inter,
+    mlie_bracket_within-smul_left, mlie_bracket_within-smul_right, mlie_bracket_within-subset,
+    mlie_bracket_within-swap, mlie_bracket_within-swap_apply, mlie_bracket_within-univ,
+    mlie_bracket_within-zero_left, mlie_bracket_within-zero_right, mlie_bracket_within_apply,
+    mlie_bracket_within_congr, mlie_bracket_within_congr', mlie_bracket_within_congr_Set,
+    mlie_bracket_within_congr_Set', mlie_bracket_within_def,
+    mlie_bracket_within_eventually_congr_Set, mlie_bracket_within_eventually_congr_Set',
+    mlie_bracket_within_of_IsOpen, mlie_bracket_within_of_mem-nhds,
+    mlie_bracket_within_of_mem-nhds_within, mlie_bracket_within_self,
+    mpullback-mfderiv_within_apply_smul, mpullback-mlie_bracket, mpullback-mlie_bracket_within,
+    mpullback_within-mlie_bracket_within, mpullback_within-mlie_bracket_within',
+    mpullback_within-mlie_bracket_within_of_IsSymmSndFDerivWithinAt
+unfoldable pub from mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField use
+    mlie_bracket, mlie_bracket_within
+pub from mathlib.Geometry.Manifold.VectorField.Pullback.VectorField use
+    ContMDiffWithinAt-mpullback_within-ext_chart_at_symm,
+    Eventually-ContMDiffWithinAt-mpullback_within-ext_chart_at_symm,
+    EventuallyEq-mpullback-mpullback_within-ext_chart_at, mpullback-add, mpullback-add_apply,
+    mpullback-const-smul, mpullback-const-smul_apply, mpullback-eq-pullback, mpullback-id,
+    mpullback-neg, mpullback-neg_apply, mpullback-smul, mpullback-smul_apply, mpullback-zero,
+    mpullback_apply, mpullback_within-add, mpullback_within-add_apply,
+    mpullback_within-comp_of_left, mpullback_within-comp_of_right, mpullback_within-const-smul,
+    mpullback_within-const-smul_apply, mpullback_within-eq-pullback_within, mpullback_within-id,
+    mpullback_within-neg, mpullback_within-neg_apply, mpullback_within-smul,
+    mpullback_within-smul_apply, mpullback_within-univ, mpullback_within-zero,
+    mpullback_within_apply
+unfoldable pub from mathlib.Geometry.Manifold.VectorField.Pullback.VectorField use
+    mpullback, mpullback_within
 
 -- ── rulesets
-pub ruleset continuity = (mathlib.Topology.VectorBundle.Basic.VectorBundleCore.Continuous-proj)
-
-pub ruleset simps = (mathlib.Topology.VectorBundle.Basic.VectorBundleCore.base_set_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.coe-coord_change,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-continuous_linear_map_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-coord_change-eq,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-symm_l,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_apply,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_apply,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_apply_mk,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_def,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_symm_apply,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_symm_fst,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv-source,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv-target,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv_at-base_set,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-source_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-triv_change-source,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-base_set,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-coord_change,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-index_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-continuous_linear_map_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-coord_change-eq,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-symm_l)
-
-pub ruleset mfld_simps = (mathlib.Topology.VectorBundle.Basic.VectorBundleCore.base_set_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.coe-coord_change,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-continuous_linear_map_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-coord_change-eq,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv-symm_l,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_apply,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_apply,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_apply_mk,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_at_def,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_symm_apply,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.local_triv_symm_fst,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv-source,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv-target,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-local_triv_at-base_set,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-source_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.mem-triv_change-source,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-base_set,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-coord_change,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.to_fiber_bundle_core-index_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-continuous_linear_map_at,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-coord_change-eq,
-    mathlib.Topology.VectorBundle.Basic.VectorBundleCore.trivialization_at-symm_l)
+pub ruleset simps = (mathlib.Analysis.Calculus.VectorField.VectorField.lie_bracket-zero_left,
+    mathlib.Analysis.Calculus.VectorField.VectorField.lie_bracket-zero_right,
+    mathlib.Analysis.Calculus.VectorField.VectorField.lie_bracket_self,
+    mathlib.Analysis.Calculus.VectorField.VectorField.lie_bracket_within-univ,
+    mathlib.Analysis.Calculus.VectorField.VectorField.lie_bracket_within-zero_left,
+    mathlib.Analysis.Calculus.VectorField.VectorField.lie_bracket_within-zero_right,
+    mathlib.Analysis.Calculus.VectorField.VectorField.lie_bracket_within_self,
+    mathlib.Analysis.Calculus.VectorField.VectorField.pullback_within-univ,
+    mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField.mlie_bracket-zero_left,
+    mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField.mlie_bracket-zero_right,
+    mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField.mlie_bracket_self,
+    mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField.mlie_bracket_within-univ,
+    mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField.mlie_bracket_within-zero_left,
+    mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField.mlie_bracket_within-zero_right,
+    mathlib.Geometry.Manifold.VectorField.LieBracket.VectorField.mlie_bracket_within_self,
+    mathlib.Geometry.Manifold.VectorField.Pullback.VectorField.mpullback-id,
+    mathlib.Geometry.Manifold.VectorField.Pullback.VectorField.mpullback-zero,
+    mathlib.Geometry.Manifold.VectorField.Pullback.VectorField.mpullback_within-univ,
+    mathlib.Geometry.Manifold.VectorField.Pullback.VectorField.mpullback_within-zero)

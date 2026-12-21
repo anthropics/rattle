@@ -1,55 +1,147 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A tuple is a struct whose fields are its parameters.
+-- What one function's proof may take from the rest of the program. Its goal lists just these, so an
+-- edit elsewhere leaves it as it is.
 
-mod Tuple {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from RattleDescriptions.DataType {𝓁} use DataType, variance_at
-from RattleDescriptions.Heads use Variance, covariant
-from RattleDescriptions.Variance {𝓁} use keeps_variance, may_occur, stretches, type_hole
-from RattleLanguage.Syntax use TypeDefinition
-from RattleLanguage.Types use Concrete
-from RattleOwnership.Builtin {𝓁} use field_names
+mod Use {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌≤◌
+from Prim.Native.String use String
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleDenotation.Platform use SystemCall
+from RattleDescriptions.Function {𝓁} use Offer
+from RattleDescriptions.ThreadLocal {𝓁} use HasThreadLocal, ThreadLocalItem
+from RattleLanguage.Limits use CompilationConfig
+from RattleLanguage.Syntax use Impl, StaticId, ThreadLocal, TypeDefinition
+from RattleLanguage.Target use Target
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Callee
+from RattleOwnership.Formula {𝓁} use Definition, Row
+from RattleOwnership.Marking {𝓁} use Follows, Rule
+from RattleOwnership.Model use Model
 from RattleOwnership.Name {𝓁} use Name
-from native.List use length
-from std.Bool use true, ◌&&◌
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations, the_machine
+from RattleOwnership.Stored.Setting {𝓁} use Declared, Defines
+from RattleSpecs.Ambient {𝓁} use Globals, static_entry
+from RattleSpecs.Forms.Constants {𝓁} use AreReadable
+from RattleSpecs.Markers {𝓁} use CopyImpl, Holding, Markers, MarkersHold, holding_at
+from RattleSpecs.Runtime {𝓁} use HasRuntime
+from RattleSpecs.Weakening {𝓁} use MayWeaken, Weakening
+from RattleTriples.Memory {𝓁} use ReportsAreFree, SharesAreFree
 from std.List use List, [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from std.Logic use Lift
+from std.Option use Option, some
+from std.Path use ◌≡◌
 
-abbrev pub all_covariant : ℕ → List Variance
-all_covariant zero = []
-all_covariant (suc count) = covariant ∷ all_covariant count
+-- How a caller uses a function's triples.
+pub data Reach : Type 0 where
+  -- Only triples that claim no termination.
+  partial_only : Reach
+  -- The callee has a lower rank.
+  lower_rank : Reach
+  -- The two are in one cycle.
+  same_rank : Reach
 
-abbrev pub types_from : (ℕ → Name) → (position count : ℕ) → List Name
-types_from _ _ zero = []
-types_from type position (suc count) = type position ∷ types_from type (suc position) count
+-- What the program runs on.
+pub record Host : Type 0 where
+  pub target : Target
+  pub limits : CompilationConfig
+  pub system_calls : (name : String) → Option SystemCall
 
-is_covariant :
-    (arity i : ℕ) → i < arity → may_occur (variance_at (all_covariant arity) i) covariant ≡ true
-is_covariant zero _ h = absurd (omega only h)
-is_covariant (suc _) zero _ = refl
-is_covariant (suc arity) (suc i) h = is_covariant arity i (omega only h)
+-- What one crate proves once, for other proofs to assume.
+pub record Law : Type (𝓁 + 3) where
+  pub Holds : ⦃R : Resources⦄ ⦃S : Setting⦄ → Markers → Type (𝓁 + 1)
 
-pub holes_suit : (concretes : ℕ → Concrete) (arity free position count : ℕ)
-    → position + count ≤ arity
-    → let fields = field_names (types_from (λ i. type_hole (concretes i) i) position count) in
-      let declared = variance_at (all_covariant arity) in
-      (keeps_variance fields declared free covariant ≡ true)
-      × (stretches fields declared free ≡ true)
-holes_suit _ _ _ _ zero _ = (refl, refl)
-holes_suit concretes arity free position (suc count) h =
-    let rest = holes_suit concretes arity free (suc position) count (omega only h) in
-    let this = is_covariant arity position (omega only h) in (λ i. this i && rest.0 i, rest.1)
+-- That the program has some type, impl or static, or that some function has some rows.
+pub data Use : Type (𝓁 + 3) where
+  mir_type : (id : ℕ) → TypeDefinition → Use
+  ownership : (id : ℕ) → (Declarations → Name → Definition) → Use
+  mir_impl : (id : ℕ) → Impl → Use
+  copy_impl : (id : ℕ) → (Declarations → CopyImpl) → Use
+  marker_rule : (id : ℕ) → Rule → Use
+  may_weaken : (id : ℕ) → (Declarations → Weakening) → Use
+  a_law : (id : ℕ) → Law → Use
+  a_static : StaticId → (Target → Name) → Model → Use
+  a_thread_local : StaticId → ThreadLocal → ThreadLocalItem → Use
+  -- Such as that atomics are aligned, or what a system call does.
+  of_the_host : (id : ℕ) → (Host → Type 0) → Use
+  -- The program is built with at least this `max_type_depth`.
+  type_depth : ℕ → Use
+  -- Offer 0 is the function's plain contract, 1 its rows by hand, 2 binds the account and 3 is about IO.
+  offered : Reach → (id index : ℕ) → Offer → Use
+  -- That offer, from a function with a body that meets it. An impl asks this of a default that it inherits.
+  with_body : Use → Use
+  -- The same use. A proof for every level finds it by its type's declaration, since its id doesn't compute.
+  locally : (declared : ℕ) → Use → Use
 
-abbrev pub tuple_type : (id arity : ℕ) → TypeDefinition → DataType
-tuple_type id arity mir = record {
-  head = record { id = id; declared = id; variances = all_covariant arity; is_elastic = true };
-  mir = mir;
-  variants = λ _ _ p. [ types_from p.type 0 arity ];
-  Invariant = λ _ _ _ _. Unit {𝓁};
-  pins = [];
-  is_as_declared = λ _ _ concretes.
-      let it = holes_suit concretes arity (length (all_covariant arity)) 0 arity omega in
-      λ i. (it.0 i && true) && (it.1 i && true);
-}
+-- The program lists this as what the static holds.
+abbrev pub constant_use : StaticId → (Declarations → Holding) → Use
+constant_use id it = a_law id (record {
+  Holds = λ ⦃R⦄ ⦃S⦄ markers.
+      (position : ℕ) × (holding_at markers.constants position ≡ some (id, it S.declarations));
+})
+
+-- All that it lists is true. No crate offers this, since it rests on later crates too: see `given_constants`.
+abbrev pub reads_constants : Use
+reads_constants = a_law 0 (record { Holds = λ ⦃R⦄ ⦃S⦄ markers. AreReadable markers.constants })
+
+-- The rank at which a use holds, in the proof of a function whose callees have this one.
+abbrev pub rank_for : Reach → (callees : ℕ) → ℕ
+rank_for partial_only _ = 0
+rank_for lower_rank callees = callees
+rank_for same_rank callees = suc callees
+
+pub record HasCopyImpl (markers : Markers) (id : ℕ) (it : CopyImpl) : Type (𝓁 + 1) where
+  pub found : markers.copy id ≡ some it
+
+pub record HasStaticName (globals : Globals) (id : StaticId) (T : Name) (m : Model)
+    : Type (𝓁 + 1) where
+  pub found : static_entry globals.statics id ≡ some (T, m)
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  -- What every proof is given.
+  pub record Basics : Type (𝓁 + 1) where
+    pub runtime : HasRuntime
+    pub markers : Markers
+    pub laws : MarkersHold markers
+    pub shares : SharesAreFree
+    pub reports : ReportsAreFree
+
+  abbrev pub the_host : Host
+  the_host = record {
+    target = S.declarations.target;
+    limits = S.declarations.limits;
+    system_calls = S.machine.system_calls;
+  }
+
+  -- A caller gets only the rows. `CrateIsProved` states the rest of the spec.
+  pub record IsOffered (markers : Markers) (id : ℕ) (offer : Offer) (rank : ℕ) : Type (𝓁 + 1) where
+    pub rows : (generic_args : List Concrete) (row : Row)
+        → let f : Callee = record { id = id; generic_args = generic_args } in
+          (offer S.declarations markers rank).Declares f row → Declared f row
+
+  -- What each use means.
+  abbrev pub HoldsGiven : Markers → Globals → (callees : ℕ) → Use → Type (𝓁 + 1)
+  HoldsGiven _ _ _ (mir_type id it) = Lift {0, 𝓁 + 1} (S.declarations.types id ≡ some it)
+  HoldsGiven _ _ _ (ownership id it) = Defines id (it S.declarations)
+  HoldsGiven _ _ _ (mir_impl id it) = Lift {0, 𝓁 + 1} (S.declarations.impls id ≡ some it)
+  HoldsGiven markers _ _ (copy_impl id it) = HasCopyImpl markers id (it S.declarations)
+  HoldsGiven _ _ _ (marker_rule id rule) = Follows S.mark id rule
+  HoldsGiven _ _ _ (may_weaken _ it) = MayWeaken (it S.declarations)
+  HoldsGiven markers _ _ (a_law _ law) = law.Holds markers
+  HoldsGiven _ globals _ (a_static id T m) = HasStaticName globals id (T S.declarations.target) m
+  HoldsGiven _ globals _ (a_thread_local id mir it) = HasThreadLocal globals id mir it
+  HoldsGiven _ _ _ (of_the_host _ Holds) = Lift {0, 𝓁 + 1} (Holds the_host)
+  HoldsGiven _ _ _ (type_depth depth) =
+      Lift {0, 𝓁 + 1} (depth ≤ S.declarations.limits.max_type_depth)
+  HoldsGiven markers _ callees (offered reach id _ offer) =
+      IsOffered markers id offer (rank_for reach callees)
+  HoldsGiven markers globals callees (with_body it) = HoldsGiven markers globals callees it
+  HoldsGiven markers globals callees (locally _ it) = HoldsGiven markers globals callees it
+
+  abbrev pub UseHolds : Basics → (callees : ℕ) → Use → Type (𝓁 + 1)
+  UseHolds G = HoldsGiven G.markers G.runtime.globals.globals
+
+  abbrev pub UsesHold : Basics → (callees : ℕ) → List Use → Type (𝓁 + 1)
+  UsesHold _ _ [] = Unit {𝓁 + 1}
+  UsesHold G callees (one ∷ rest) = UseHolds G callees one × UsesHold G callees rest

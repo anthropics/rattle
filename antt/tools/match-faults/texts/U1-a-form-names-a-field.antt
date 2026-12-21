@@ -1,17 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- N1 with the body in an `unfold … in`, whose term the check takes from the leaf.
--- FAULTS: m1t m1 m1p mL g1a g1b
+-- C1 with a `where` block on each clause, which the bodies do not use: a block must not hide a misplaced clause.
+-- FAULTS: m2t m2
 -- WATCH: f
 -- TRUE: ok
 
-shut : ℕ
-shut = zero
+abbrev f : Bool → Bool
+f true = false
+  where
+    h : ℕ
+    h = zero
+f false = true
+  where
+    h : ℕ
+    h = zero
 
-abbrev f : P → ℕ
-f (mk a b) = unfold shut in a
-
-ok : Id ℕ (f (mk zero n1)) zero
-unfolding shut
+ok : Id Bool (f true) false
 ok = refl

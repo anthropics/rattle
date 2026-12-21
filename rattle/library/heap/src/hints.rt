@@ -1,258 +1,296 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the segments on each stack have. Nothing rests on these: a mark may be lost or stale.
+//! The empty pages that a heap was lent and keeps, and the counts that pace its lending.
 
-use crate::size::{FULL, MAX_PAGES, SEGMENT_SHIFT};
-use core::sync::atomic::Ordering::Relaxed;
-use core::sync::atomic::{AtomicU32, AtomicUsize};
+use crate::abandoned;
+use crate::page::Page;
+use crate::queue::{self, Link};
+use crate::segment::{self, lending};
+use crate::size::{MAX_PAGES, MEDIUM_PAGES};
+use core::operations;
 
-pub const SLOTS: usize = 4096;
+/// A blank page keeps its segment mapped, so they lie in no more than this many.
+pub const SEGMENTS: usize = 8;
 
-/// Segments that are `SLOTS` apart have stacks that are this far apart.
-const STRIDE: usize = 1021;
+/// What stays unused for this many sweeps goes back.
+const SWEEPS_PER_ROUND: usize = 16;
 
-const PER_WORD: usize = 32;
-const WORDS: usize = SLOTS / PER_WORD;
+pub struct Lent {
+    /// Small pages, how many there are, and the fewest in this round.
+    pub blank: *mut Link,
+    pub blanks: usize,
+    pub fewest: usize,
+    pub sweeps: usize,
 
-/// Below these, a kind of mark is a bin in which a page has room.
-const FREE_SMALL: usize = FULL;
-const FREE_MEDIUM: usize = FULL + 1;
+    /// How many pages it holds that were lent with no blocks.
+    pub held: usize,
 
-/// A page may have become empty.
-pub const FREED: usize = FULL + 2;
+    /// One medium page at most.
+    pub medium: *mut Link,
 
-/// A thread wanted the stack during a visit.
-pub const AWAY: usize = FULL + 3;
+    /// The segments that the small pages lie in, and how many lie in each.
+    pub segments: [usize; SEGMENTS],
+    pub counts: [usize; SEGMENTS],
 
-/// From here on, a kind is a bin of larger blocks, in which a page that is a whole segment has room.
-const WHOLE: usize = FULL + 4;
-const LARGER: usize = 20;
-const FIRST_LARGER: usize = FULL - LARGER;
+    /// How many of the heap's unfilled segments have small pages, and how many larger ones.
+    pub small_unfilled: usize,
+    pub larger_unfilled: usize,
 
-/// The same again, for larger blocks' pages that were full when a heap gave them up: only frees made the room.
-const DRAINED: usize = WHOLE + LARGER;
-const WHOLE_DRAINED: usize = DRAINED + LARGER;
-const KINDS: usize = WHOLE_DRAINED + LARGER;
-
-/// No mark has this kind.
-pub const NOTHING: usize = 192;
-
-/// How often a change of a mark is tried, while other threads change its neighbors.
-const TRIES: usize = 4;
-
-const NO_MARKS: AtomicU32 = AtomicU32::new(0);
-
-static MARKS: [AtomicU32; KINDS * WORDS] = [NO_MARKS; KINDS * WORDS];
-
-const UNMARKED: AtomicUsize = AtomicUsize::new(0);
-
-/// For each kind, 0 if a search has found no mark since the last was set.
-static IS_MARKED: [AtomicUsize; KINDS] = [UNMARKED; KINDS];
-
-static TURN: AtomicUsize = AtomicUsize::new(0);
-static START: AtomicUsize = AtomicUsize::new(0);
-static FILLED: AtomicUsize = AtomicUsize::new(0);
-
-/// The stack for the segment at this address.
-pub fn home(address: usize) -> usize
-    ensures { result < 4096 }
-{
-    let number = address >> SEGMENT_SHIFT;
-    (number % SLOTS + number / SLOTS % SLOTS * STRIDE) % SLOTS
+    /// How many pages it has gained.
+    pub gains: usize,
 }
 
-pub fn room_in(bin: usize, is_whole: bool, was_full: bool) -> usize
-    requires { bin < 97 }
-    ensures { result < specs.slots.kinds }
+/// Whether it had room. If not, the caller still has the small page.
+pub unsafe fn keep(lent: *mut Lent, page: *mut Page) -> bool
+    requires* { specs.lent lent }
+    requires* { specs.some_blank page 32 }
+    ensures* { specs.lent lent }
+    ensures* { specs.blank_unless result page 32 }
 {
-    if bin < FIRST_LARGER {
-        return bin;
-    }
-    let larger = bin - FIRST_LARGER;
-    match (is_whole, was_full) {
-        (false, false) => bin,
-        (true, false) => WHOLE + larger,
-        (false, true) => DRAINED + larger,
-        (true, true) => WHOLE_DRAINED + larger,
+    unsafe {
+        if !count(lent, operations::addr(segment::of(page as *mut u8))) {
+            (*lent).held = one_less((*lent).held);
+            return false;
+        }
+        (*lent).blanks = sum((*lent).blanks, 1);
+        queue::push(&raw mut (*lent).blank, page as *mut Link);
+        true
     }
 }
 
-/// Whether a page with this mark serves a search for that kind. A free doesn't know if its page was full.
-pub fn serves(mark: usize, kind: usize) -> bool {
-    if kind >= WHOLE_DRAINED {
-        mark == kind || mark == WHOLE + (kind - WHOLE_DRAINED)
-    } else if kind >= DRAINED {
-        mark == kind || mark == FIRST_LARGER + (kind - DRAINED)
-    } else {
-        mark == kind
-    }
-}
-
-pub fn free_in(page_count: usize) -> usize
-    ensures { result < specs.slots.kinds }
+/// Whether one more may lie in the segment at this address.
+unsafe fn count(lent: *mut Lent, address: usize) -> bool
+    requires* { specs.spread lent }
+    ensures* { specs.spread lent }
 {
-    if page_count == MAX_PAGES {
-        FREE_SMALL
-    } else {
-        FREE_MEDIUM
-    }
-}
-
-/// Whether over a sixteenth of a page's blocks are free.
-pub fn is_worth_marking(out: usize, reserved: usize) -> bool {
-    out < reserved - reserved / 16
-}
-
-/// If not, no stack has to be read.
-#[inline]
-pub fn is_any_filled() -> bool {
-    FILLED.load(Relaxed) != 0
-}
-
-pub fn count_filled(is_more: bool) {
-    FILLED.fetch_add(if is_more { 1 } else { !0 }, Relaxed);
-}
-
-pub fn mark(kind: usize, at: usize, is_set: bool)
-    requires { (kind < specs.slots.kinds) × (at < 4096) }
-{
-    let (word, bit) = (
-        &MARKS[kind * WORDS + at / PER_WORD],
-        1u32 << (at % PER_WORD),
-    );
-    let mut seen = word.load(Relaxed);
-    let mut tries = TRIES;
-    while (seen & bit != 0) != is_set {
-        if tries == 0 {
-            // A stale mark costs a visit, and a lost one hides room.
-            if is_set {
-                word.store(!0, Relaxed);
+    unsafe {
+        let mut free = SEGMENTS;
+        let mut index = 0;
+        while index < SEGMENTS {
+            let count = (*lent).counts[index];
+            if count == 0 {
+                free = index;
+            } else if (*lent).segments[index] == address {
+                (*lent).counts[index] = sum(count, 1);
+                return true;
             }
-            break;
+            index += 1;
         }
-        match word.compare_exchange(seen, seen ^ bit, Relaxed, Relaxed) {
-            Ok(_) => break,
-            Err(found) => seen = found,
+        if free == SEGMENTS {
+            return false;
         }
-        tries -= 1;
-    }
-    if is_set && IS_MARKED[kind].load(Relaxed) == 0 {
-        IS_MARKED[kind].store(1, Relaxed);
+        (*lent).segments[free] = address;
+        (*lent).counts[free] = 1;
+        true
     }
 }
 
-fn is_marked(kind: usize, at: usize) -> bool
-    requires { (kind < specs.slots.kinds) × (at < 4096) }
+unsafe fn uncount(lent: *mut Lent, address: usize)
+    requires* { specs.spread lent }
+    ensures* { specs.spread lent }
 {
-    MARKS[kind * WORDS + at / PER_WORD].load(Relaxed) >> (at % PER_WORD) & 1 == 1
-}
-
-/// A stack with this mark, or `SLOTS`. It clears the mark.
-pub fn marked(kind: usize, start: usize) -> usize
-    requires { kind < specs.slots.kinds }
-    ensures { result ≤ 4096 }
-{
-    if IS_MARKED[kind].load(Relaxed) == 0 {
-        return SLOTS;
-    }
-    let at = scan(kind, start % WORDS);
-    if at != SLOTS {
-        return at;
-    }
-
-    // A mark that is set from now on sets this again. One may have come before.
-    IS_MARKED[kind].store(0, Relaxed);
-    let at = scan(kind, start % WORDS);
-    if at != SLOTS {
-        IS_MARKED[kind].store(1, Relaxed);
-    }
-    at
-}
-
-fn scan(kind: usize, start: usize) -> usize
-    requires { (kind < specs.slots.kinds) × (start < 128) }
-    ensures { result ≤ 4096 }
-{
-    for step in 0..WORDS {
-        let index = (start + step) % WORDS;
-        let seen = MARKS[kind * WORDS + index].load(Relaxed);
-        if seen != 0 {
-            let at = index * PER_WORD + seen.trailing_zeros() as usize;
-            mark(kind, at, false);
-            return at;
+    unsafe {
+        let mut index = 0;
+        while index < SEGMENTS {
+            if (*lent).segments[index] == address {
+                (*lent).counts[index] = one_less((*lent).counts[index]);
+            }
+            index += 1;
         }
     }
-    SLOTS
 }
 
-/// At the start of a visit: whether the stack's marks may be out of date.
-pub fn clear_notes(at: usize) -> bool
-    requires { at < 4096 }
+unsafe fn count_all(lent: *mut Lent)
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
 {
-    let is_stale = is_marked(FREED, at) | is_marked(AWAY, at);
-    if is_stale {
-        mark(FREED, at, false);
-        mark(AWAY, at, false);
-    }
-    is_stale
-}
-
-/// At the end of a visit. The next one looks again if a thread was turned away, or if a mark was wrong.
-pub fn note_visit(at: usize, was_misled: bool)
-    requires { at < 4096 }
-{
-    let was_wanted = is_marked(AWAY, at);
-    if was_wanted {
-        mark(AWAY, at, false);
-    }
-    if was_wanted | was_misled {
-        mark(FREED, at, true);
-    }
-}
-
-/// The stack whose turn it is.
-pub fn turn() -> usize
-    ensures { result < 4096 }
-{
-    TURN.load(Relaxed) % SLOTS
-}
-
-pub fn set_turn(at: usize) {
-    TURN.store(at, Relaxed);
-}
-
-/// Where a search starts, which moves.
-pub fn next_start() -> usize {
-    START.fetch_add(1, Relaxed)
-}
-
-/// The start of a search that comes to this stack last.
-pub fn start_after(at: usize) -> usize {
-    at / PER_WORD + 1
-}
-
-/// A set of kinds takes six words. This adds one, if it belongs in this word.
-pub fn with_kind(kinds: usize, word: usize, kind: usize) -> usize {
-    if kind / PER_WORD == word {
-        kinds | 1 << (kind % PER_WORD)
-    } else {
-        kinds
-    }
-}
-
-pub fn mark_all(kinds: usize, word: usize, at: usize)
-    requires { (word < 6) × (at < 4096) }
-{
-    let mut left = kinds;
-    for _ in 0..PER_WORD {
-        if left == 0 {
-            break;
+    unsafe {
+        let mut link = (*lent).blank;
+        while operations::addr(link) != 0 {
+            let next = (*link).next;
+            count(lent, operations::addr(segment::of(link as *mut u8)));
+            link = next;
         }
-        let kind = word * PER_WORD + left.trailing_zeros() as usize;
-        if kind < KINDS {
-            mark(kind, at, true);
-        }
-        left &= left - 1;
     }
+}
+
+/// A small page. This is null if there is none.
+pub unsafe fn take(lent: *mut Lent) -> *mut Page
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
+    ensures* { specs.maybe_blank result 32 }
+{
+    unsafe {
+        let page = (*lent).blank;
+        if operations::addr(page) == 0 {
+            return page as *mut Page;
+        }
+        queue::remove(&raw mut (*lent).blank, page);
+        let blanks = one_less((*lent).blanks);
+        (*lent).blanks = blanks;
+        (*lent).fewest = least((*lent).fewest, blanks);
+        uncount(lent, operations::addr(segment::of(page as *mut u8)));
+        page as *mut Page
+    }
+}
+
+/// It is lent a small page, and as many more as it holds. This is null if there is none.
+pub unsafe fn borrow(lent: *mut Lent, start: usize) -> *mut Page
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
+    ensures* { specs.maybe_blank result 32 }
+{
+    unsafe {
+        let most = least(sum((*lent).held, 1), MAX_PAGES);
+        let gained = abandoned::lend_free(MAX_PAGES, &raw mut (*lent).blank, most, start);
+        (*lent).held = sum((*lent).held, gained);
+        (*lent).blanks = sum((*lent).blanks, gained);
+        count_all(lent);
+        take(lent)
+    }
+}
+
+/// Whether it had room. If not, the caller still has the medium page.
+pub unsafe fn keep_medium(lent: *mut Lent, page: *mut Page) -> bool
+    requires* { specs.lent lent }
+    requires* { specs.some_blank page 4 }
+    ensures* { specs.lent lent }
+    ensures* { specs.blank_unless result page 4 }
+{
+    unsafe {
+        if operations::addr((*lent).medium) != 0 {
+            return false;
+        }
+        queue::push(&raw mut (*lent).medium, page as *mut Link);
+        true
+    }
+}
+
+/// This is null if there is none.
+pub unsafe fn take_medium(lent: *mut Lent) -> *mut Page
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
+    ensures* { specs.maybe_blank result 4 }
+{
+    unsafe {
+        let page = (*lent).medium;
+        if operations::addr(page) == 0 {
+            return page as *mut Page;
+        }
+        queue::remove(&raw mut (*lent).medium, page);
+        page as *mut Page
+    }
+}
+
+/// It is lent a medium page. This is null if there is none.
+pub unsafe fn borrow_medium(lent: *mut Lent, start: usize) -> *mut Page
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
+    ensures* { specs.maybe_blank result 4 }
+{
+    unsafe {
+        abandoned::lend_free(MEDIUM_PAGES, &raw mut (*lent).medium, 1, start);
+        take_medium(lent)
+    }
+}
+
+/// The medium page, and at most this many small ones.
+pub unsafe fn hand_back(lent: *mut Lent, most: usize)
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
+{
+    unsafe {
+        let medium = take_medium(lent);
+        if operations::addr(medium) != 0 {
+            give_up(medium);
+        }
+        let mut left = most;
+        while left > 0 {
+            let page = take(lent);
+            if operations::addr(page) == 0 {
+                return;
+            }
+            (*lent).held = one_less((*lent).held);
+            give_up(page);
+            left -= 1;
+        }
+    }
+}
+
+unsafe fn give_up(page: *mut Page)
+    ghost page_count: { ℕ }
+    requires* { specs.some_blank page page_count }
+{
+    unsafe {
+        let address = operations::addr(segment::of(page as *mut u8));
+        lending::hand_back_blank(page);
+        abandoned::note_free(address);
+    }
+}
+
+pub unsafe fn note_sweep(lent: *mut Lent)
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
+{
+    unsafe {
+        let sweeps = sum((*lent).sweeps, 1);
+        if sweeps < SWEEPS_PER_ROUND {
+            (*lent).sweeps = sweeps;
+            return;
+        }
+        (*lent).sweeps = 0;
+        hand_back(lent, (*lent).fewest);
+        (*lent).fewest = (*lent).blanks;
+    }
+}
+
+/// How many it has gained with this one, counted from `first`.
+pub unsafe fn note_gain(lent: *mut Lent, first: usize) -> usize
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
+{
+    unsafe {
+        let gains = sum((*lent).gains, 1);
+        (*lent).gains = gains;
+        sum(gains, first)
+    }
+}
+
+pub unsafe fn count_unfilled(lent: *mut Lent, page_count: usize, change: usize)
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
+{
+    unsafe {
+        if page_count == MAX_PAGES {
+            (*lent).small_unfilled = sum((*lent).small_unfilled, change);
+        } else {
+            (*lent).larger_unfilled = sum((*lent).larger_unfilled, change);
+        }
+    }
+}
+
+pub unsafe fn has_unfilled(lent: *mut Lent, page_count: usize) -> bool
+    requires* { specs.lent lent }
+    ensures* { specs.lent lent }
+{
+    unsafe {
+        if page_count == MAX_PAGES {
+            (*lent).small_unfilled != 0
+        } else {
+            (*lent).larger_unfilled != 0
+        }
+    }
+}
+
+fn sum(left: usize, right: usize) -> usize {
+    left.wrapping_add(right)
+}
+
+fn one_less(count: usize) -> usize {
+    count.saturating_sub(1)
+}
+
+fn least(left: usize, right: usize) -> usize {
+    if left < right { left } else { right }
 }

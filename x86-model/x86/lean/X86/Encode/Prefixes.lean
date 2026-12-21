@@ -2,93 +2,185 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Decode.Head
+public import X86.Encode.Field
+public import X86.Decode.SimdField
+public import X86.Syntax.LaneSize
 
-/-! Writing prefixes and the opcode. -/
+/-! Writers that only a few vector, mask and tile instructions use. -/
 
 @[expose] public section
 namespace X86.Encode
 open Insn Decode
 
-def byte (n : Nat) : Byte := Bits.ofNat 8 n
-def flag (b : Bool) : Nat := if b then 1 else 0
-def bit3 (n : Nat) : Nat := n / 8 % 2
-def bit4 (n : Nat) : Nat := n / 16 % 2
-def byteIf (b : Bool) (c : Byte) : List Byte := if b then [c] else []
+variable {α : Type}
 
-def segPrefix : Seg → Byte
-  | .es => 0x26#8
-  | .cs => 0x2E#8
-  | .ss => 0x36#8
-  | .ds => 0x3E#8
-  | .fs => 0x64#8
-  | .gs => 0x65#8
+def bfloat16Op (p : MandatoryPrefix) (code : Nat) (parts : List Operands) : List Form :=
+  vector p code [evexWhen .avx10v2 .w0 (.full 2)] (needing .noRounding :: parts)
 
-def ppBits : MandatoryPrefix → Nat
-  | .np => 0
-  | .p66 => 1
-  | .pF3 => 2
-  | .pF2 => 3
+def scalarForm (mask : α → Operands) : ScalarForm α → Operands
+  | .legacy => join [encoding .legacy]
+  | .vex => join [encoding .vex]
+  | .evex k => join [encoding .evex, mask k]
 
-def addressPrefixes (h : Head) : List Byte :=
-  (if h.prefix3E then [0x3E#8] else (h.seg.map segPrefix).toList) ++ byteIf h.prefix67 0x67#8
+def imm6 (v : Bits 6) : Operands := imm8 (v.zext 8)
 
-def legacyPrefixes (h : Head) : List Byte :=
-  byteIf h.lock 0xF0#8 ++ byteIf h.prefix66 0x66#8 ++ byteIf (h.rep == .rep) 0xF3#8 ++
-    byteIf (h.rep == .repne) 0xF2#8
+def neededMask (k : Writemask) : Operands := mergeMask (some k)
 
-def wrxb (h : Head) : Nat := 8 * flag h.w + 4 * bit3 h.r + 2 * bit3 h.x + bit3 h.b
+def shifted : Shifted → Operands
+  | .mmx dst => join [needing .mmx, mmxRm dst]
+  | .legacy dst => join [needing .notMmx, encoding .legacy, vecRm dst]
+  | .vex l dst src => join [needing .notMmx, encoding .vex, vexLength l, vvvvVec dst, vecRm src]
+  | .evex l k dst src =>
+    join [needing .notMmx, encoding .evex, length l, masking k, vvvvVec dst, vecSource src]
 
-def legacyEscape (h : Head) : List Byte :=
-  if h.rex2 then
-    [0xD5#8, byte (128 * h.map + 64 * bit4 h.r + 32 * bit4 h.x4 + 16 * bit4 h.b + wrxb h)]
-  else byteIf h.rex (byte (0x40 + wrxb h)) ++
-    [[], [0x0F#8], [0x0F#8, 0x38#8]].getD h.map [0x0F#8, 0x3A#8]
+def signedPredicate : IntPredicate → Operands
+  | .equal => imm8 0#8
+  | .less => imm8 1#8
+  | .lessOrEqual => imm8 2#8
+  | .never => imm8 3#8
+  | .notEqual => imm8 4#8
+  | .greaterOrEqual => imm8 5#8
+  | .greater => imm8 6#8
+  | .always => imm8 7#8
+  | _ => impossible
 
-/-- The inverted R, X and B that start three-byte VEX and EVEX. -/
-def notRxb (h : Head) : Nat := 128 * (1 - bit3 h.r) + 64 * (1 - bit3 h.x) + 32 * (1 - bit3 h.b)
+def unsignedPredicate : IntPredicate → Operands
+  | .equal => imm8 0#8
+  | .below => imm8 1#8
+  | .belowOrEqual => imm8 2#8
+  | .never => imm8 3#8
+  | .notEqual => imm8 4#8
+  | .aboveOrEqual => imm8 5#8
+  | .above => imm8 6#8
+  | .always => imm8 7#8
+  | _ => impossible
 
-/-- The byte with vvvv. VEX and EVEX differ in bits 7 and 2. -/
-def vvvvByte (h : Head) (top middle : Nat) : Byte :=
-  byte (128 * top + 8 * (15 - h.vvvv) + 4 * middle + ppBits h.pp)
+def maskPair (pair : Bits 2) : Operands := inReg (.plain (2 * pair.toNat))
 
-def vexEscape (h : Head) : List Byte :=
-  if h.map == 1 && !h.w && h.x == 0 && h.b == 0 then
-    [0xC5#8, vvvvByte h (1 - bit3 h.r) h.ll.toNat]
-  else [0xC4#8, byte (notRxb h + h.map), vvvvByte h (flag h.w) h.ll.toNat]
+def charBit : Size16Down → Nat
+  | .b8 => 0
+  | .b16 => 1
 
-def evexEscape (h : Head) : List Byte :=
-  [0x62#8, byte (notRxb h + 16 * (1 - bit4 h.r) + 8 * bit4 h.b + h.map),
-   vvvvByte h (flag h.w) (1 - bit4 h.x4),
-   byte (128 * flag h.z + 32 * h.ll.toNat + 16 * flag (h.evexB || h.nd) + 8 * (1 - bit4 h.v4) +
-     h.aaa.toNat)]
+def aggregationBits : Aggregation → Nat
+  | .equalAny => 0
+  | .ranges .unsigned => 4
+  | .ranges .signed => 6
+  | .equalEach => 8
+  | .equalOrdered => 12
 
-def escape (h : Head) : List Byte :=
-  match h.encoding with
-  | .legacy => legacyPrefixes h ++ legacyEscape h
-  | .vex => vexEscape h
-  | .evex => evexEscape h
+def polarityBits : Polarity → Nat
+  | .positive => 0
+  | .negative => 0x10
+  | .maskedNegative => 0x30
 
-def headBytes (h : Head) : List Byte := addressPrefixes h ++ escape h ++ [h.opcode]
+def outputBit : StrOutput → Nat
+  | .firstIndex | .bitMask => 0
+  | .lastIndex | .charMask => 0x40
 
-def noEvexFields (h : Head) : Bool := h.v4 == 0 && h.aaa == 0#3 && !h.z && !h.evexB && !h.nd
+/-- The immediate. The opcode, not this byte, says whether lengths are explicit and whether the
+result is an index or a mask. -/
+def strControl (c : StrCompare) : Operands :=
+  imm8 (byte
+    (charBit c.char + aggregationBits c.aggregation + polarityBits c.polarity + outputBit c.output))
 
-def escapeValid (d : Dialect) (h : Head) : Bool :=
-  match h.encoding with
-  | .legacy =>
-    noEvexFields h && h.vvvv == 0 && h.ll == 0#2 && (!h.rex || d.is64Bit) &&
-      (!h.rex2 || (d.apx && h.map <ᵇ 2 && h.allowsRex2))
-  | .vex =>
-    noEvexFields h && d.mode.hasVex && !h.lock && h.ll.toNat <ᵇ 2 &&
-      h.r <ᵇ 16 && h.b <ᵇ 16 && h.x4 == 0
-  | .evex =>
-    d.mode.hasVex && !h.lock && !(if h.map == 4 then h.evexB else h.nd) &&
-      (d.apx || (d.cpu.has .avx512f && h.map != 4 && h.b <ᵇ 16 && h.x4 == 0))
+def shiftedUnmasked : Shifted → Operands
+  | .legacy dst => join [encoding .legacy, vecRm dst]
+  | .vex l dst src => join [encoding .vex, vexLength l, vvvvVec dst, vecRm src]
+  | .evex l .none dst src => join [encoding .evex, length l, vvvvVec dst, vecSource src]
+  | _ => impossible
 
-/-- The dialect has every prefix that the head needs. -/
-def headValid (d : Dialect) (h : Head) : Bool :=
-  escapeValid d h &&
-    if d.is64Bit then d.allSegments || h.seg == none || h.seg == some .fs || h.seg == some .gs
-    else h.r + h.x + h.b + h.v4 == 0 && h.vvvv <ᵇ 8
+def signals : CompareKind → Bool
+  | .quiet => false
+  | .signaling => true
+
+/-- Undoes `FloatPredicate.ofByte`. -/
+def predicateCode (q : FloatPredicate) : Nat :=
+  let less := q.less != q.greater
+  let bit0 := q.equal == q.greater
+  let bit1 := bit0 != less
+  let flipped := q.unordered != ((bit0 && bit1) != q.greater)
+  flag bit0 + 2 * flag bit1 + 4 * flag q.greater + 8 * flag flipped +
+    16 * flag (less != signals q.kind)
+
+def floatPredicate (q : FloatPredicate) : Operands :=
+  join [if predicateCode q <ᵇ 8 then blank else needing (.notEncoding .legacy),
+    imm8 (byte (predicateCode q))]
+
+def suppresses : Inexact → Bool
+  | .reported => false
+  | .suppressed => true
+
+def grid : Precision → RoundGrid → Operands
+  | .bfloat16, g =>
+    join [imm8 (byte (16 * g.places.toNat)),
+      require (g.mode == some .nearest && suppresses g.inexact)]
+  | _, g =>
+    join [if g.places == 0#4 then blank else encoding .evex,
+      imm8 (byte (16 * g.places.toNat + 8 * flag (suppresses g.inexact)) + modeByte g.mode)]
+
+def intervalBits : Interval → Nat
+  | .oneToTwo => 0
+  | .halfToTwo => 1
+  | .halfToOne => 2
+  | .aroundOne => 3
+
+def signBit : SignKept → Nat
+  | .kept => 0
+  | .cleared => 4
+
+def negativesBit : Negatives → Nat
+  | .allowed => 0
+  | .invalid => 8
+
+def getmantOp (interval : Interval) (sign : SignKept) (negatives : Negatives) : Operands :=
+  imm8 (byte (intervalBits interval + signBit sign + negativesBit negatives))
+
+def rangeBits : RangeOp → Nat
+  | .min => 0
+  | .max => 1
+  | .minAbs => 2
+  | .maxAbs => 3
+
+def rangeSignBits : RangeSign → Nat
+  | .left => 0
+  | .selected => 4
+  | .positive => 8
+  | .negative => 12
+
+def nanBit : NanRule → Nat
+  | .nan => 0
+  | .number => 16
+
+def minmaxOp (o : RangeOp) (sign : RangeSign) (rule : NanRule) : Operands :=
+  imm8 (byte (rangeBits o + rangeSignBits sign + nanBit rule))
+
+def rangeOp (o : RangeOp) (sign : RangeSign) : Operands := minmaxOp o sign .nan
+
+def bf16Sae : Rounding → Operands := noEr
+
+def fromGprRounding : Size32Up → IeeePrecision → Rounding → Operands
+  | .b32, .double => ignoredEr
+  | _, _ => er
+
+def sha1Stage : Sha1Stage → Operands
+  | .first => imm8 0#8
+  | .second => imm8 1#8
+  | .third => imm8 2#8
+  | .fourth => imm8 3#8
+
+def tileReg (t : TReg) : Operands := inReg (.plain t.number.toNat)
+def tileRm (t : TReg) : Operands := inRm (.plain t.number.toNat)
+def vvvvTile (t : TReg) : Operands := inVvvv (.plain t.number.toNat)
+def evexTileRm : TReg → Operands := tileRm
+
+def tileAddress (a : TileAddress) : Operands :=
+  { addressSize a.addressSize with
+    seg := some a.seg, rm := some (.mem (.regs a.base a.stride) a.disp true) }
+
+def rowInReg : RegImm .b32 → Operands
+  | .reg (.low r) => join [vvvvGpr r, require (r.number <ᵇ 16)]
+  | .imm _ => impossible
+
+def rowInImm : RegImm .b32 → Operands := immSource (narrowed 8)
 
 end X86.Encode

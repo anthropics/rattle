@@ -1,16 +1,27 @@
 -- expect: reject [TypeMismatch] h
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What G gave for U {0} must not be given for U {1}. U {0} and U {1} are different types (rigid heads at different levels).
-data U {α} : Type 1 where
-  u : U
+-- What pick gave for (b, x, y) must not be given for (b, x, z).
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-G : Type 1 → Type 1
-G = λ X. X → X
+data T : Type 0 where
+  lf : T
+  nd : T → T → T
 
-h : (Q : Type 1 → Type 0) → ((X : Type 1) → Q X) → Q (U {0} → U {0})
+pick : Bool → T → T → T
+pick = λ b x y. elim Bool {0} (λ _. T) x y b
+
+h : (Q : T → Type 0) → ((x : T) → Q x) → Q (nd (nd lf lf) lf)
 h = λ Q qq.
-  let a : Q (U {0} → U {0}) = qq (G (U {0})) in
-  let b : Q (U {0} → U {0}) = qq (G (U {0})) in
-  let c : Q (U {0} → U {0}) = qq (G (U {0})) in
-  qq (G (U {1}))
+  let b : Bool = false in
+  let x : T = nd lf lf in
+  let y : T = nd x lf in
+  let z : T = nd lf x in
+  let s1 : Q (nd lf x) = qq (pick b y z) in
+  let s2 : Q (nd x lf) = qq (pick b z y) in
+  let w1 : Q (nd x lf) = qq (pick b x y) in
+  let w2 : Q (nd x lf) = qq (pick b x y) in
+  let w3 : Q (nd x lf) = qq (pick b x y) in
+  qq (pick b x z)

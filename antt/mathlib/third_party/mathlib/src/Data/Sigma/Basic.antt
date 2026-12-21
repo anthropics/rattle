@@ -1,628 +1,395 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sigma types
+-- # Finite intervals in a sigma type
 --
--- This file proves basic results about sigma types.
---
--- A sigma type is a dependent pair type. Like `α × β` but where the type of the second component
--- depends on the first component. More precisely, given `β : ι → Type ℓ`, `Sigma β` is made of
--- stuff which is of type `β i` for some `i : ι`, so the sigma type is a disjoint union of types.
--- For example, the sum type `X ⊎ Y` can be emulated using a sigma type, by taking `ι` with exactly
--- two elements (see `Equiv.sum_equiv_sigma_bool`).
---
--- ## Notes
---
--- The definition of `Sigma` takes values in `Type ℓ`.
+-- This file provides the `LocallyFiniteOrder` instance for the disjoint sum of orders
+-- `Sigma λ i. α i` and calculates the cardinality of its finite intervals.
 
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Std.Pairs use PSigma
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Logic.Basic use eq-or-ne
-from mathlib.Batteries.Logic use heq_iff_eq
-from mathlib.Core.Core use Sigma, Subsingleton
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Core.Subtype
-from mathlib.Core.Data.Function use Injective, Surjective
-use mathlib.Core.Grind.Lemmas.Grind
-from mathlib.Core.Prelude use
-    Decidable, DecidableEq, Inhabited, decide, default, ◌∘◌, ◌≍ᵖ◌, ◌≍◌, （◌，◌）
-use mathlib.Core.Prelude.Bool
-use mathlib.Core.Prelude.Decidable
-use mathlib.Core.Prelude.Eq
-use mathlib.Core.Prelude.HEq
-from mathlib.Core.SimpLemmas use heq-eq-eq
-from mathlib.Instances.Parts.Base use basics
+use mathlib.Logic.Embedding.Basic.Embedding
+from mathlib.Order.Interval.Finset.Defs use
+    LocallyFiniteOrder, LocallyFiniteOrderBot, LocallyFiniteOrderTop
+from mathlib.Order.Sigma.Basic use Sigma-preorder
 from mathlib.Prelude.Base use
-    Coded, El, HEqᵖ, Nonempty, Nonemptyᵖ, Subtype, ap, ap₂, eq_of_heq, eqv, false, fun_ext,
-    fun_ext⁻, heq_of_eq, in_eq, in_refl, nonempty_elim, obtain, or_elim, out_eq, out_false, refl,
-    subst, sym, true, Ω, ∃, ∃ᵖ, ∃₂, ∃₂ᵖ, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≭◌, ◌⬝◌, ⟨◌⟩
-use std.Logic.Iff
-pub mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use update, update_of_ne, update_self
-pub mod Injective where
-  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold, «unfold»
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-pub mod PSigma where
-  pub from mathlib.Core.Core.PSigma use mk, no_confusion⁰, no_confusion⁰⁰, no_confusion⁰⁰⁰
-pub mod Sigma where
-  pub from mathlib.Core.Core.Sigma use mk, no_confusion⁰
-  pub from mathlib.Core.Ext.Sigma use ext
-pub mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold, «unfold»
+    Coded, El, El-mere, L-move, P-line, ap, dec, in_and, in_eq, in_refl, law, obtain, obtain₂,
+    out_eq, refl, subst, sym, Π_mere, Ω, ∅, ≡_encodes, ◌<ᵖ◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+from mathlib.Prelude.Basic use
+    DecidableEq, Finset, Finset-coded, Finset-has_empty_collection, Finset-set_like, Preorder,
+    Preorder-to_le, Preorder-to_lt, SetLike-has_membership, Sigma, Sigma-coded, dite, dite-eq_left,
+    ♯◌
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec, rec_refl, rec⁰
+mod Finset where
+  pub from mathlib.Data.Finset.Image.Finset use map, mem-map
+  pub from mathlib.Data.Finset.Sigma.Finset use card-sigma_lift, mem-sigma_lift, mk-mem-sigma_lift
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use
+      mem-Icc, mem-Ici, mem-Ico, mem-Iic, mem-Iio, mem-Ioc, mem-Ioi, mem-Ioo
+  unfoldable pub from mathlib.Data.Finset.Sigma.Finset use sigma_lift
+  unfoldable pub from mathlib.Order.Interval.Finset.Defs.Finset use
+      Icc, Ici, Ico, Iic, Iio, Ioc, Ioi, Ioo
 
 pub mod Sigma where
-  instance abbrev pub inhabited {ℓ κ} :
-      {α : Type ℓ} {β : α → Type κ} ⦃inhα : Inhabited α⦄ ⦃inhβ : Inhabited (β default)⦄
-      → Inhabited (Sigma β)
-  inhabited = record { default = record { fst = default; snd = default } }
+  pub from mathlib.Core.Core.Sigma use mk
+  pub from mathlib.Order.Sigma.Basic.Sigma use Leᴰ, Ltᴰ, mk-le-mk_iff, mk-lt-mk_iff
+  unfoldable pub from mathlib.Order.Sigma.Basic.Sigma use Leᵖ, Ltᵖ
 
-  abbrev pub decidable_eq-cases_decidable_fst {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ}
-      (motive : (a₁ : α) → β a₁ → (a₂ : α) → β a₂ → Decidable (a₁ ≡ᵖ a₂) → Type μ) (a₁ : α)
-      (b₁ : β a₁) (a₂ : α) (b₂ : β a₂) (x : Decidable (a₁ ≡ᵖ a₂))
-      (h₁ : (a : α) (b₁ b₂ : β a)
-        → motive a b₁ a b₂ (record { decide = true; reflects_decide' = in_refl }))
-      (h₂ : (x : α) (x'' : β x) (x₃ : α) (x₄ : β x₃) (n : x ≭ x₃)
-        → motive x x'' x₃ x₄ (record { decide = false; reflects_decide' = n }))
-      → motive a₁ b₁ a₂ b₂ x
-  decidable_eq-cases_decidable_fst {β} motive a₁ b₁ a₂ b₂ x h₁ h₂ =
-      (elim (decide (a₁ ≡ᵖ a₂) ⦃i = x⦄)
-          as (λ x.
-            (reflects_decide : Bool.Reflects x (a₁ ≡ᵖ a₂))
-            → motive a₁ b₁ a₂ b₂ (record { decide = x; reflects_decide' = reflects_decide })) [
-              | false ↦ h₂ a₁ b₁ a₂ b₂
-              | true ↦ λ reflects_decide.
-                  Eq.cases_on
-                    {motive = λ a₂ x.
-                      (x'' : β a₂)
-                      → motive a₁ b₁ a₂ x'' (record { decide = true; reflects_decide' = x })}
-                    reflects_decide (h₁ a₁ b₁) b₂
-            ])
-        x.reflects_decide'
+  pub mod Le where
+    pub from mathlib.Order.Sigma.Basic.Sigma.Le use close, fiber, fiberᴰ, «open», rec
 
-  abbrev pub decidable_eq-cases_decidable_snd {ℓ κ μ} :
-      {α : Type ℓ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ (a : α)
-      (motive : (b₁ b₂ : β a) → Decidable (b₁ ≡ᵖ b₂) → Type μ) (b₁ b₂ : β a)
-      (x : Decidable (b₁ ≡ᵖ b₂))
-      (h₁ : (a : β a) → motive a a (record { decide = true; reflects_decide' = in_refl }))
-      (h₂ : (x x'' : β a) (n : x ≭ x'')
-        → motive x x'' (record { decide = false; reflects_decide' = n }))
-      → motive b₁ b₂ x
-  decidable_eq-cases_decidable_snd a motive b₁ b₂ x h₁ h₂ =
-      (elim (decide (b₁ ≡ᵖ b₂) ⦃i = x⦄)
-          as (λ x.
-            (reflects_decide : Bool.Reflects x (b₁ ≡ᵖ b₂))
-            → motive b₁ b₂ (record { decide = x; reflects_decide' = reflects_decide })) [
-              | false ↦ h₂ b₁ b₂
-              | true ↦ λ reflects_decide.
-                  Eq.cases_on
-                    {motive = λ b₂ x. motive b₁ b₂ (record { decide = true; reflects_decide' = x })}
-                    reflects_decide (h₁ b₁)
-            ])
-        x.reflects_decide'
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
-    instance abbrev pub decidable_eq :
-        ⦃h₁ : DecidableEq α⦄ ⦃h₂ : (a : α) → DecidableEq (β a)⦄ → DecidableEq (Sigma β)
-    decidable_eq ⦃h₁⦄ ⦃h₂⦄ x x' =
-        decidable_eq-cases_decidable_fst {β = β}
-          (λ a₁ b₁ a₂ b₂ _. Decidable (mk {β = β} a₁ b₁ ≡ᵖ mk a₂ b₂)) x.fst x.snd x'.fst x'.snd
-          (h₁ x.fst x'.fst)
-          (λ a b₁ b₂.
-            decidable_eq-cases_decidable_snd {β = β} a
-              (λ b₁ b₂ _. Decidable (mk {β = β} a b₁ ≡ᵖ mk a b₂)) b₁ b₂ (h₂ a b₁ b₂)
-              (λ _. Decidable.is_true in_refl)
-              λ x x₃ n. Decidable.is_false λ h. out_false (
-                (no_confusion⁰ {β = β} {β' = β} {t = mk a x} {t' = mk a x₃} refl
-                  (HEq.rfl {a = λ a. ⟨ β a ⟩}) (heq_of_eq (out_eq h))).out
-                ⬝ in_all₂ λ _ e₂. n ⬝ in_eq (eq_of_heq e₂)))
-          λ x x₃ x₄ x₅ n. Decidable.is_false λ h. out_false (
-            (no_confusion⁰ {β = β} {t = mk x x₃} {t' = mk x₄ x₅} refl (HEq.rfl {a = λ a. ⟨ β a ⟩})
-              (heq_of_eq (out_eq h))).out
-            ⬝ in_all₂ λ e₁ _. n ⬝ in_eq (eq_of_heq e₁))
-
-    pub mk-inj_iff :
-        {a₁ a₂ : α} {b₁ : β a₁} {b₂ : β a₂} → mk {β = β} a₁ b₁ ≡ mk a₂ b₂ ↔ a₁ ≡ a₂ × b₁ ≍ b₂
-    mk-inj_iff {a₁} {b₁} {b₂} =
-        (λ p. (ap (λ s. s.fst) p, subst (λ (s : Sigma β). El (HEqᵖ b₁ s.snd)) p (heq_of_eq refl)),
-          λ (e, h).
-            subst (λ a. (b : β a) → El (HEqᵖ b₁ b) → mk a₁ b₁ ≡ mk a b) e
-              (λ b h'. ap (mk a₁) (eq_of_heq h')) b₂ h)
-
-    pub mk-inj_iffᵖ :
-        {a₁ a₂ : α} {b₁ : β a₁} {b₂ : β a₂} → mk {β = β} a₁ b₁ ≡ᵖ mk a₂ b₂ ≡ a₁ ≡ᵖ a₂ ∧ᵖ b₁ ≍ᵖ b₂
-    mk-inj_iffᵖ {b₁} {b₂} = eqv (mk-inj_iff {b₁ = b₁} {b₂ = b₂})
-
-    pub eta : (x : Sigma β) → mk x.fst x.snd ≡ x
-    eta x = refl
-
-    pub eq : {p₁ p₂ : Sigma β} (h₁ : p₁.fst ≐ p₂.fst)
-        → Eq.rec_on {motive = λ x _. β x} h₁ p₁.snd ≡ p₂.snd
-        → p₁ ≡ p₂
-    eq {p₁} h₁ h =
-        sym (ext (sym (out_eq h₁)) (rw h at (Grind.eq_rec-heq {motive = λ x _. β x} p₁.snd h₁)))
-
-pub from Sigma use inhabited as Sigma-inhabited, decidable_eq as Sigma-decidable_eq
-
-pub mod Function where
-  -- A version of `Iff.mp Sigma.ext_iff` for functions from a nonempty type to a sigma type.
-  pub eq_of_sigma_mk-comp {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ {γ : Type μ}
-      ⦃cγ : Coded γ⦄ ⦃neγ : Nonempty γ⦄ {a b : α} {f : γ → β a} {g : γ → β b}
-      (h : Sigma.mk {β = β} a ∘ f ≡ Sigma.mk b ∘ g)
-      → a ≡ b × f ≍ g
-  eq_of_sigma_mk-comp {β} {γ} ⦃neγ⦄ {a} {b} {f} {g} h = nonempty_elim neγ λ i.
-      let e : a ≡ b = (Sigma.mk-inj_iff.0 (fun_ext⁻ h i)).0 in
-      (e,
-        subst (λ c. (k : γ → β c) → Sigma.mk a ∘ f ≡ Sigma.mk c ∘ k → El (f ≍ᵖ k)) e
-          (λ k h'. heq_of_eq (
-            fun_ext
-              λ x. out_eq (rw (heq-eq-eq (f x) (k x)) at (Sigma.mk-inj_iff.0 (fun_ext⁻ h' x)).1)))
-          g h)
+  pub mod Lt where
+    pub from mathlib.Order.Sigma.Basic.Sigma.Lt use close, fiber, fiberᴰ, «open», rec
 
 pub mod Sigma where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- A specialized extensionality lemma for equality of sigma types over an indexed subtype.
-    pub Subtype-ext : {p : α → β → Ω} {x₀ x₁ : Sigma λ (a : α). Subtype (p a)}
-        → x₀.fst ≡ x₁.fst
-        → x₀.snd.0 ≡ x₁.snd.0
-        → x₀ ≡ x₁
-    Subtype-ext {p} {x₀} {x₁} h₁ h₂ =
-        subst (λ y. (s : Subtype (p y)) → x₀.snd.0 ≡ s.0 → x₀ ≡ mk y s) h₁
-          (λ s e. ap (mk x₀.fst) (Subtype.ext e)) x₁.snd h₂
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
+    mod _ ⦃dι : DecidableEq ι⦄ ⦃oα : (i : ι) → Preorder (α i)⦄
+        ⦃oα' : (i : ι) → LocallyFiniteOrder (α i)⦄ where
+      -- ### Disjoint sum of orders
 
-    pub Subtype-ext_iff : {p : α → β → Ω} {x₀ x₁ : Sigma λ (a : α). Subtype (p a)}
-        → x₀ ≡ x₁ ↔ x₀.fst ≡ x₁.fst × x₀.snd.0 ≡ x₁.snd.0
-    Subtype-ext_iff = (λ e. (ap (λ z. z.fst) e, ap (λ z. z.snd.0) e), λ (a, b). Subtype-ext a b)
+      instance abbrev pub locally_finite_order : LocallyFiniteOrder (Sigma α)
+      locally_finite_order = record {
+        finset_icc = Finset.sigma_lift λ _. Finset.Icc;
+        finset_ico = Finset.sigma_lift λ _. Finset.Ico;
+        finset_ioc = Finset.sigma_lift λ _. Finset.Ioc;
+        finset_ioo = Finset.sigma_lift λ _. Finset.Ioo;
+        finset_mem_Icc' =
+            unfold law ◌<ᵖ◌ ◌≤ᵖ◌ in
+            λ x y z.
+              (λ h.
+                  let r =
+                    go (λ _. Finset.Icc) (λ x y z. Leᵖ x z ∧ᵖ Leᵖ z y)
+                      (λ k a b c hc.
+                        let p = Finset.mem-Icc.0 hc in
+                        in_and (Le.fiber k a c p.0) (Le.fiber k c b p.1))
+                      x y z h in
+                  (r ⬝₀, r ⬝₁),
+                λ h.
+                  Le.rec
+                    {motive = λ x z _.
+                      El (Leᵖ z y) → El (z ∈ᵖ Finset.sigma_lift (λ _. Finset.Icc) x y)}
+                    (λ i a c h hzy.
+                      Le.rec
+                        {motive = λ w y _.
+                          (a : α w.fst)
+                          → El (a ≤ᵖ w.snd)
+                          → El (w ∈ᵖ Finset.sigma_lift (λ _. Finset.Icc) (mk w.fst a) y)}
+                        (λ j c' b h' a' ha'.
+                          (Finset.mk-mem-sigma_lift _ j a' b c').1 (Finset.mem-Icc.1 (ha', h')))
+                        hzy a h)
+                    h.0 h.1);
+        finset_mem_Ico' =
+            unfold law ◌<ᵖ◌ ◌≤ᵖ◌ in
+            λ x y z.
+              (λ h.
+                  let r =
+                    go (λ _. Finset.Ico) (λ x y z. Leᵖ x z ∧ᵖ Ltᵖ z y)
+                      (λ k a b c hc.
+                        let p = Finset.mem-Ico.0 hc in
+                        in_and (Le.fiber k a c p.0) (Lt.fiber k c b p.1))
+                      x y z h in
+                  (r ⬝₀, r ⬝₁),
+                λ h.
+                  Le.rec
+                    {motive = λ x z _.
+                      El (Ltᵖ z y) → El (z ∈ᵖ Finset.sigma_lift (λ _. Finset.Ico) x y)}
+                    (λ i a c h hzy.
+                      Lt.rec
+                        {motive = λ w y _.
+                          (a : α w.fst)
+                          → El (a ≤ᵖ w.snd)
+                          → El (w ∈ᵖ Finset.sigma_lift (λ _. Finset.Ico) (mk w.fst a) y)}
+                        (λ j c' b h' a' ha'.
+                          (Finset.mk-mem-sigma_lift _ j a' b c').1 (Finset.mem-Ico.1 (ha', h')))
+                        hzy a h)
+                    h.0 h.1);
+        finset_mem_Ioc' =
+            unfold law ◌<ᵖ◌ ◌≤ᵖ◌ in
+            λ x y z.
+              (λ h.
+                  let r =
+                    go (λ _. Finset.Ioc) (λ x y z. Ltᵖ x z ∧ᵖ Leᵖ z y)
+                      (λ k a b c hc.
+                        let p = Finset.mem-Ioc.0 hc in
+                        in_and (Lt.fiber k a c p.0) (Le.fiber k c b p.1))
+                      x y z h in
+                  (r ⬝₀, r ⬝₁),
+                λ h.
+                  Lt.rec
+                    {motive = λ x z _.
+                      El (Leᵖ z y) → El (z ∈ᵖ Finset.sigma_lift (λ _. Finset.Ioc) x y)}
+                    (λ i a c h hzy.
+                      Le.rec
+                        {motive = λ w y _.
+                          (a : α w.fst)
+                          → El (a <ᵖ w.snd)
+                          → El (w ∈ᵖ Finset.sigma_lift (λ _. Finset.Ioc) (mk w.fst a) y)}
+                        (λ j c' b h' a' ha'.
+                          (Finset.mk-mem-sigma_lift _ j a' b c').1 (Finset.mem-Ioc.1 (ha', h')))
+                        hzy a h)
+                    h.0 h.1);
+        finset_mem_Ioo' =
+            unfold law ◌<ᵖ◌ ◌≤ᵖ◌ in
+            λ x y z.
+              (λ h.
+                  let r =
+                    go (λ _. Finset.Ioo) (λ x y z. Ltᵖ x z ∧ᵖ Ltᵖ z y)
+                      (λ k a b c hc.
+                        let p = Finset.mem-Ioo.0 hc in
+                        in_and (Lt.fiber k a c p.0) (Lt.fiber k c b p.1))
+                      x y z h in
+                  (r ⬝₀, r ⬝₁),
+                λ h.
+                  Lt.rec
+                    {motive = λ x z _.
+                      El (Ltᵖ z y) → El (z ∈ᵖ Finset.sigma_lift (λ _. Finset.Ioo) x y)}
+                    (λ i a c h hzy.
+                      Lt.rec
+                        {motive = λ w y _.
+                          (a : α w.fst)
+                          → El (a <ᵖ w.snd)
+                          → El (w ∈ᵖ Finset.sigma_lift (λ _. Finset.Ioo) (mk w.fst a) y)}
+                        (λ j c' b h' a' ha'.
+                          (Finset.mk-mem-sigma_lift _ j a' b c').1 (Finset.mem-Ioo.1 (ha', h')))
+                        hzy a h)
+                    h.0 h.1);
+      }
+        where
+          eta : (y : Sigma α) {k : ι} (hb : El (y.fst ≡ᵖ k))
+              → y ≡ mk k (Eq.rec {motive = λ x _. α x} y.snd hb)
+          eta y hb = out_eq (
+              Eq.rec⁰ {motive = λ k e. y ≡ᵖ mk k (Eq.rec {motive = λ x _. α x} y.snd e)}
+                (in_eq (ap (mk y.fst) (sym (Eq.rec_refl _ cι y.fst (λ x _. α x) y.snd in_refl))))
+                (out_eq hb))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
-    pub forall {μ} :
-        {p : Sigma β → Type μ} → ((x : Sigma β) → p x) ↔ ((a : α) (b : β a) → p (mk a b))
-    forall = search
+          go : (f : (i : ι) → α i → α i → Finset (α i)) (T : Sigma α → Sigma α → Sigma α → Ω)
+              → ((k : ι) (a b c : α k) → El (c ∈ᵖ f k a b) → El (T (mk k a) (mk k b) (mk k c)))
+              → (x y z : Sigma α) → z ∈ Finset.sigma_lift f x y
+              → El (T x y z)
+          go f T g x y z h = obtain₂ ((Finset.mem-sigma_lift f x y z).0 h) λ ha hb hc.
+              subst (λ w. El (T w y z)) (sym (eta x ha))
+                (subst (λ w. El (T (mk z.fst (Eq.rec {motive = λ x _. α x} x.snd ha)) w z))
+                  (sym (eta y hb)) (g z.fst _ _ z.snd hc))
 
-    pub exists {μ} :
-        {p : Sigma β → Type μ} → ∃ (λ (x : Sigma β). p x) ↔ ∃₂ λ (a : α) (b : β a). p (mk a b)
-    exists = (λ h. obtain h λ x hx. ∣ (x.fst, ∣ (x.snd, hx) ∣₁) ∣₁,
-        λ h. obtain h λ a hb. obtain hb λ b hp. ∣ (mk a b, hp) ∣₁)
+      pub card-Icc : (a b : Sigma α)
+          → ♯ (Finset.Icc a b)
+            ≡ dite
+                (a.fst ≡ᵖ b.fst)
+                (λ h. ♯ (Finset.Icc (Eq.rec {motive = λ x _. α x} a.snd h) b.snd))
+                λ _. 0
+      unfolding Finset.Icc
+      card-Icc a b = Finset.card-sigma_lift (λ _. Finset.Icc) a b
 
-    pub existsᵖ :
-        {p : Sigma β → Ω} → ∃ᵖ (λ (x : Sigma β). p x) ≡ ∃₂ᵖ λ (a : α) (b : β a). p (mk a b)
-    existsᵖ {p} = eqv (exists {p = λ a. El (p a)})
+      pub card-Ico : (a b : Sigma α)
+          → ♯ (Finset.Ico a b)
+            ≡ dite
+                (a.fst ≡ᵖ b.fst)
+                (λ h. ♯ (Finset.Ico (Eq.rec {motive = λ x _. α x} a.snd h) b.snd))
+                λ _. 0
+      unfolding Finset.Ico
+      card-Ico a b = Finset.card-sigma_lift (λ _. Finset.Ico) a b
 
-    pub exists' {μ} : {p : (a : α) → β a → Type μ}
-        → ∃₂ (λ (a : α) (b : β a). p a b) ↔ ∃ λ (x : Sigma β). p x.fst x.snd
-    exists' = simp exists Iff.rfl
+      pub card-Ioc : (a b : Sigma α)
+          → ♯ (Finset.Ioc a b)
+            ≡ dite
+                (a.fst ≡ᵖ b.fst)
+                (λ h. ♯ (Finset.Ioc (Eq.rec {motive = λ x _. α x} a.snd h) b.snd))
+                λ _. 0
+      unfolding Finset.Ioc
+      card-Ioc a b = Finset.card-sigma_lift (λ _. Finset.Ioc) a b
 
-    pub forall' {μ} :
-        {p : (a : α) → β a → Type μ} → ((a : α) (b : β a) → p a b) ↔ ((x : Sigma β) → p x.fst x.snd)
-    forall' = simp forall Iff.rfl
+      pub card-Ioo : (a b : Sigma α)
+          → ♯ (Finset.Ioo a b)
+            ≡ dite
+                (a.fst ≡ᵖ b.fst)
+                (λ h. ♯ (Finset.Ioo (Eq.rec {motive = λ x _. α x} a.snd h) b.snd))
+                λ _. 0
+      unfolding Finset.Ioo
+      card-Ioo a b = Finset.card-sigma_lift (λ _. Finset.Ioo) a b
 
-pub sigma-mk-Injective {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ {i : α}
-    → Injective (Sigma.mk {β = β} i)
-sigma-mk-Injective = Injective.fold λ a b p. eq_of_heq (Sigma.mk-inj_iff.0 p).1
-
-pub mod Sigma where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub fst-Surjective {κ} :
-        {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃h : (a : α) → Nonempty (β a)⦄
-        → Surjective λ (a : Sigma β). a.fst
-    fst-Surjective ⦃h⦄ = Surjective.fold λ a. nonempty_elim (h a) λ b. ∣ (mk a b, refl) ∣₁
-
-    pub fst-Surjective_iff {κ} : {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄
-        → Surjective (λ (a : Sigma β). a.fst) ↔ ((a : α) → Nonempty (β a))
-    fst-Surjective_iff {β} =
-        (λ h a.
-            obtain (Surjective.unfold h a)
-              λ x hx. subst (λ b. El (Nonemptyᵖ (β b))) hx (Nonempty.intro x.snd),
-          λ h. fst-Surjective ⦃h = h⦄)
-
-    pub fst-Injective {κ} :
-        {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃h : (a : α) → Subsingleton (β a)⦄
-        → Injective λ (a : Sigma β). a.fst
-    fst-Injective {β} ⦃h⦄ = Injective.fold λ x y e. g x.fst x.snd y.fst e y.snd
-      where
-        g : (a : α) (b₁ : β a) (c : α) → a ≡ c → (b₂ : β c) → mk {β = β} a b₁ ≡ mk c b₂
-        g a b₁ c q =
-            subst (λ c. (b₂ : β c) → mk a b₁ ≡ mk c b₂) q
-              λ b₂. ap (mk a) (out_eq ((h a).all_eq' b₁ b₂))
-
-    pub fst-Injective_iff {κ} : {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄
-        → Injective (λ (a : Sigma β). a.fst) ↔ ((a : α) → Subsingleton (β a))
-    fst-Injective_iff =
-        (λ h a. Subsingleton.intro λ x y. in_eq (
-            Injective.unfold sigma-mk-Injective x y
-              (ap (λ q. q) (Injective.unfold h (mk a x) (mk a y) refl))),
-          λ h. fst-Injective ⦃h = h⦄)
-
-  -- Map the left and right components of a sigma
-  unfoldable pub map {ℓ κ μ ν} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {β₁ : α₁ → Type μ} {β₂ : α₂ → Type ν} (f₁ : α₁ → α₂)
-      (f₂ : (a : α₁) → β₁ a → β₂ (f₁ a)) (x : Sigma β₁)
-      → Sigma β₂
-  map f₁ f₂ x = record { fst = f₁ x.fst; snd = f₂ x.fst x.snd }
-
-  pub map-mk {ℓ κ μ ν} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : α₁ → Type μ}
-      ⦃cβ₁ : (a : α₁) → Coded (β₁ a)⦄ {β₂ : α₂ → Type ν} ⦃cβ₂ : (a : α₂) → Coded (β₂ a)⦄
-      (f₁ : α₁ → α₂) (f₂ : (a : α₁) → β₁ a → β₂ (f₁ a)) (x : α₁) (y : β₁ x)
-      → map {β₂ = β₂} f₁ f₂ (mk x y) ≡ mk (f₁ x) (f₂ x y)
-  unfolding map
-  map-mk f₁ f₂ x y = refl
-
-pub mod Injective where
-  mod _ {ℓ κ μ ν} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : α₁ → Type μ}
-      ⦃cβ₁ : (a : α₁) → Coded (β₁ a)⦄ {β₂ : α₂ → Type ν} ⦃cβ₂ : (a : α₂) → Coded (β₂ a)⦄
-      {f₁ : α₁ → α₂} {f₂ : (a : α₁) → β₁ a → β₂ (f₁ a)} where
-    pub sigma-map : (h₁ : Injective f₁) (h₂ : (a : α₁) → Injective (f₂ a))
-        → Injective (Sigma.map {β₂ = β₂} f₁ f₂)
-    unfolding Sigma.map
-    sigma-map h₁ h₂ = fold λ s t p.
-        subst
-          (λ j.
-            (y : β₁ j)
-            → Sigma.mk (f₁ s.fst) (f₂ s.fst s.snd) ≡ Sigma.mk (f₁ j) (f₂ j y)
-            → Sigma.mk s.fst s.snd ≡ Sigma.mk j y)
-          (Injective.unfold h₁ s.fst t.fst (Sigma.mk-inj_iff.0 p).0)
-          (λ y q.
-            ap (Sigma.mk s.fst)
-              (Injective.unfold (h₂ s.fst) s.snd y (Injective.unfold sigma-mk-Injective _ _ q)))
-          t.snd p
-
-    pub of_sigma-map : (h : Injective (Sigma.map {β₂ = β₂} f₁ f₂)) (a : α₁) → Injective (f₂ a)
-    unfolding Sigma.map
-    of_sigma-map h a = fold λ x y hxy.
-        Injective.unfold sigma-mk-Injective x y
-          (Injective.unfold h (Sigma.mk a x) (Sigma.mk a y) (Sigma.ext refl (heq_of_eq hxy)))
-
-    pub sigma-map_iff :
-        (h₁ : Injective f₁) → Injective (Sigma.map {β₂ = β₂} f₁ f₂) ↔ ((a : α₁) → Injective (f₂ a))
-    sigma-map_iff h₁ = grind (sigma-map, of_sigma-map)
-
-pub mod Surjective where
-  pub sigma-map {ℓ κ μ ν} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {β₁ : α₁ → Type μ}
-      ⦃cβ₁ : (a : α₁) → Coded (β₁ a)⦄ {β₂ : α₂ → Type ν} ⦃cβ₂ : (a : α₂) → Coded (β₂ a)⦄
-      {f₁ : α₁ → α₂} {f₂ : (a : α₁) → β₁ a → β₂ (f₁ a)} (h₁ : Surjective f₁)
-      (h₂ : (a : α₁) → Surjective (f₂ a))
-      → Surjective (Sigma.map {β₂ = β₂} f₁ f₂)
-  unfolding Sigma.map
-  sigma-map {α₁} {β₁} {β₂} {f₁} {f₂} h₁ h₂ = fold λ y. obtain (Surjective.unfold h₁ y.fst) λ a ha.
-      subst (λ z. (x : β₂ z) → ∥ ((c : Sigma β₁) × Sigma.map f₁ f₂ c ≡ Sigma.mk z x) ∥₁) ha (g a)
-        y.snd
-    where
-      g : (a : α₁) (x : β₂ (f₁ a))
-          → ∥ ((c : Sigma β₁) × Sigma.map {β₂ = β₂} f₁ f₂ c ≡ Sigma.mk (f₁ a) x) ∥₁
-      g a x =
-          obtain (Surjective.unfold (h₂ a) x) λ b hb. ∣ (Sigma.mk a b, ap (Sigma.mk (f₁ a)) hb) ∣₁
-
-pub mod Sigma where
-  mod _ {ℓ κ μ} {α : Type ℓ} {β : α → Type κ} {γ : (a : α) → β a → Type μ} where
-    -- Interpret a function on `Sigma λ (x : α). β x` as a dependent function with two arguments.
-    --
-    -- This also exists as an `Equiv` as `Equiv.pi_curry γ`.
-    unfoldable pub curry : (f : (x : Sigma β) → γ x.fst x.snd) (x : α) (y : β x) → γ x y
-    curry f x y = f (record { fst = x; snd = y })
-
-    -- Interpret a dependent function with two arguments as a function on `Sigma λ (x : α). β x`.
-    --
-    -- This also exists as an `Equiv`.
-    unfoldable pub uncurry : (f : (x : α) (y : β x) → γ x y) (x : Sigma β) → γ x.fst x.snd
-    uncurry f x = f x.fst x.snd
-
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄
-      {γ : (a : α) → β a → Type μ} ⦃cγ : (a : α) (a' : β a) → Coded (γ a a')⦄ where
-    pub uncurry-curry : (f : (x : Sigma β) → γ x.fst x.snd) → uncurry (curry f) ≡ f
-    unfolding curry uncurry
-    uncurry-curry f = refl
-
-    pub curry-uncurry : (f : (x : α) (y : β x) → γ x y) → curry (uncurry f) ≡ f
-    unfolding curry uncurry
-    curry-uncurry f = refl
-
-    pub curry-update :
-        ⦃dα : DecidableEq α⦄ ⦃dβ : (a : α) → DecidableEq (β a)⦄ (i : Sigma β)
-        (f : (i : Sigma β) → γ i.fst i.snd) (x : γ i.fst i.snd)
-        → curry (Function.update f i x)
-          ≡ Function.update (curry f) i.fst (Function.update (curry f i.fst) i.snd x)
-    unfolding curry
-    curry-update i f x = fun_ext λ a. fun_ext λ b. P (record { fst = a; snd = b })
-      where
-        R : (b : β i.fst)
-            → record { fst = i.fst; snd = b } ≢ i
-            → f (record { fst = i.fst; snd = b })
-              ≡ Function.update (curry f) i.fst (Function.update (curry f i.fst) i.snd x) i.fst b
-        R b n = sym (
-            fun_ext⁻
-              (Function.update_self i.fst (Function.update (curry f i.fst) i.snd x) (curry f)) b
-            ∙ Function.update_of_ne (λ e. n (ap (λ c. record { fst = i.fst; snd = c }) e)) x
-                (curry f i.fst))
-
-        Q : (a : α) (b : β a)
-            → record { fst = a; snd = b } ≢ i
-            → f (record { fst = a; snd = b })
-              ≡ Function.update (curry f) i.fst (Function.update (curry f i.fst) i.snd x) a b
-        Q a b n =
-            or_elim (eq-or-ne a i.fst)
-              (λ e.
-                subst
-                  (λ c.
-                    (b : β c)
-                    → record { fst = c; snd = b } ≢ i
-                    → f (record { fst = c; snd = b })
-                      ≡ Function.update (curry f) i.fst (Function.update (curry f i.fst) i.snd x) c
-                          b)
-                  (sym e) R b n)
-              λ m. sym (
-                fun_ext⁻
-                  (Function.update_of_ne m (Function.update (curry f i.fst) i.snd x) (curry f)) b)
-
-        P : (j : Sigma β)
-            → Function.update f i x j
-              ≡ Function.update
-                  (curry f)
-                  i.fst
-                  (Function.update (curry f i.fst) i.snd x)
-                  j.fst j.snd
-        P j =
-            or_elim (eq-or-ne j i)
-              (λ e.
-                subst
+      pub Icc-mk-mk : (i : ι) (a b : α i)
+          → Finset.Icc (mk {β = α} i a) (mk i b)
+            ≡ Finset.map (Embedding.sigma_mk i) (Finset.Icc a b)
+      unfolding Finset.Icc Finset.sigma_lift
+      Icc-mk-mk i a b = dec (
+          L-move
+            (λ j.
+              let x : Finset (Sigma α) =
+                P-line (Finset (Sigma α))
                   (λ k.
-                    Function.update f i x k
-                    ≡ Function.update (curry f) i.fst (Function.update (curry f i.fst) i.snd x)
-                        k.fst k.snd)
-                  (sym e)
-                  (Function.update_self i x f
-                    ∙ sym (
-                        fun_ext⁻
-                          (Function.update_self i.fst (Function.update (curry f i.fst) i.snd x)
-                            (curry f))
-                          i.snd
-                        ∙ Function.update_self i.snd x (curry f i.fst))))
-              λ n. Function.update_of_ne n x f ∙ Q j.fst j.snd n
+                    let x' : Finset (α i) =
+                      P-line (Finset (α i))
+                        (λ l.
+                          let x'' : α i = Eq.rec_refl ι cι i (λ x _. α x) a in_refl l in
+                          Finset.Icc x'' b)
+                        k in
+                    Finset.map (Embedding.sigma_mk i) x')
+                  j in
+              dite (i ≡ᵖ i)
+                (λ h.
+                  Finset.map (Embedding.sigma_mk i)
+                    (Finset.Icc (Eq.rec {motive = λ x _. α x} a h) b))
+                (λ _. ∅)
+              ≡ᵖ x)
+            (in_eq (dite-eq_left {h = dι i i} in_refl)))
 
-pub mod Prod where
-  -- Convert a product type to a Σ-type.
-  unfoldable pub to_sigma {ℓ κ} : {α : Type ℓ} {β : Type κ} (p : α × β) → Sigma λ (_ : α). β
-  to_sigma p = record { fst = p.0; snd = p.1 }
+      pub Ico-mk-mk : (i : ι) (a b : α i)
+          → Finset.Ico (mk {β = α} i a) (mk i b)
+            ≡ Finset.map (Embedding.sigma_mk i) (Finset.Ico a b)
+      unfolding Finset.Ico Finset.sigma_lift
+      Ico-mk-mk i a b = dec (
+          L-move
+            (λ j.
+              let x : Finset (Sigma α) =
+                P-line (Finset (Sigma α))
+                  (λ k.
+                    let x' : Finset (α i) =
+                      P-line (Finset (α i))
+                        (λ l.
+                          let x'' : α i = Eq.rec_refl ι cι i (λ x _. α x) a in_refl l in
+                          Finset.Ico x'' b)
+                        k in
+                    Finset.map (Embedding.sigma_mk i) x')
+                  j in
+              dite (i ≡ᵖ i)
+                (λ h.
+                  Finset.map (Embedding.sigma_mk i)
+                    (Finset.Ico (Eq.rec {motive = λ x _. α x} a h) b))
+                (λ _. ∅)
+              ≡ᵖ x)
+            (in_eq (dite-eq_left {h = dι i i} in_refl)))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub fst-comp-to_sigma : (λ (a : Sigma λ (_ : α). β). a.fst) ∘ to_sigma ≡ λ a. a.0
-    unfolding to_sigma
-    fst-comp-to_sigma = refl
+      pub Ioc-mk-mk : (i : ι) (a b : α i)
+          → Finset.Ioc (mk {β = α} i a) (mk i b)
+            ≡ Finset.map (Embedding.sigma_mk i) (Finset.Ioc a b)
+      unfolding Finset.Ioc Finset.sigma_lift
+      Ioc-mk-mk i a b = dec (
+          L-move
+            (λ j.
+              let x : Finset (Sigma α) =
+                P-line (Finset (Sigma α))
+                  (λ k.
+                    let x' : Finset (α i) =
+                      P-line (Finset (α i))
+                        (λ l.
+                          let x'' : α i = Eq.rec_refl ι cι i (λ x _. α x) a in_refl l in
+                          Finset.Ioc x'' b)
+                        k in
+                    Finset.map (Embedding.sigma_mk i) x')
+                  j in
+              dite (i ≡ᵖ i)
+                (λ h.
+                  Finset.map (Embedding.sigma_mk i)
+                    (Finset.Ioc (Eq.rec {motive = λ x _. α x} a h) b))
+                (λ _. ∅)
+              ≡ᵖ x)
+            (in_eq (dite-eq_left {h = dι i i} in_refl)))
 
-    pub fst-to_sigma : (x : α × β) → (to_sigma x).fst ≡ x.0
-    unfolding to_sigma
-    fst-to_sigma x = refl
+      pub Ioo-mk-mk : (i : ι) (a b : α i)
+          → Finset.Ioo (mk {β = α} i a) (mk i b)
+            ≡ Finset.map (Embedding.sigma_mk i) (Finset.Ioo a b)
+      unfolding Finset.Ioo Finset.sigma_lift
+      Ioo-mk-mk i a b =
+          dite-eq_left in_refl
+            {t = λ x.
+              Finset.map (Embedding.sigma_mk i)
+                (Finset.Ioo (Eq.rec {motive = λ x' x''. α x'} a x) b)}
+            {e = λ x. ∅}
+          ∙ ap (λ x. Finset.map (Embedding.sigma_mk i) (Finset.Ioo x b))
+              (Eq.rec_refl ι cι i (λ x _. α x) a in_refl)
 
-    pub snd-to_sigma : (x : α × β) → (to_sigma x).snd ≡ x.1
-    unfolding to_sigma
-    snd-to_sigma x = refl
+    mod _ ⦃oα : (i : ι) → Preorder (α i)⦄ ⦃oα' : (i : ι) → LocallyFiniteOrderBot (α i)⦄ where
+      instance abbrev pub locally_finite_order_bot : LocallyFiniteOrderBot (Sigma α)
+      locally_finite_order_bot = record {
+        finset_iio = λ x. Finset.map (Embedding.sigma_mk x.fst) (Finset.Iio x.snd);
+        finset_iic = λ x. Finset.map (Embedding.sigma_mk x.fst) (Finset.Iic x.snd);
+        finset_mem_Iic' =
+            unfold Leᵖ ◌≤ᵖ◌ in
+            λ x x'.
+              (λ h. obtain (Finset.mem-map.0 h) λ a p.
+                  subst (λ y. y ≤ x) (sym (Embedding.sigma_mk_apply x.fst a) ∙ p.1)
+                    (mk-le-mk_iff.1 (Finset.mem-Iic.0 p.0)),
+                λ h. Le.open h le);
+        finset_mem_Iio' =
+            unfold Ltᵖ ◌<ᵖ◌ in
+            λ x x'.
+              (λ h. obtain (Finset.mem-map.0 h) λ a p.
+                  subst (λ y. y < x) (sym (Embedding.sigma_mk_apply x.fst a) ∙ p.1)
+                    (mk-lt-mk_iff.1 (Finset.mem-Iio.0 p.0)),
+                λ h. Lt.open h lt);
+      }
+        where
+          le : {y z : Sigma α}
+              → Leᴰ y z
+              → y ∈ Finset.map (Embedding.sigma_mk {β = α} z.fst) (Finset.Iic z.snd)
+          le (Le.fiberᴰ i a b h) =
+              Finset.mem-map.1 (∣ (a, (Finset.mem-Iic.1 h, Embedding.sigma_mk_apply i a)) ∣₁)
 
-    pub to_sigma-mk : (x : α) (y : β) → to_sigma （ x ， y ） ≡ Sigma.mk x y
-    unfolding to_sigma
-    to_sigma-mk x y = refl
+          lt : {y z : Sigma α}
+              → Ltᴰ y z
+              → y ∈ Finset.map (Embedding.sigma_mk {β = α} z.fst) (Finset.Iio z.snd)
+          lt (Lt.fiberᴰ i a b h) =
+              Finset.mem-map.1 (∣ (a, (Finset.mem-Iio.1 h, Embedding.sigma_mk_apply i a)) ∣₁)
 
-    pub to_sigma-Injective : Injective (to_sigma {α = α} {β = β})
-    unfolding to_sigma
-    to_sigma-Injective =
-        Injective.fold λ a b h. ap₂ (λ x y. (x, y)) (ap (λ s. s.fst) h) (ap (λ s. s.snd) h)
+      pub Iic-mk : (i : ι) (a : α i)
+          → Finset.Iic (mk {β = α} i a) ≡ Finset.map (Embedding.sigma_mk i) (Finset.Iic a)
+      unfolding Finset.Iic
+      Iic-mk i a = refl
 
-    pub to_sigma_inj : {x y : α × β} → to_sigma x ≡ to_sigma y ↔ x ≡ y
-    unfolding to_sigma
-    to_sigma_inj = grind (Injective.eq_iff, to_sigma-Injective)
+      pub Iio-mk : (i : ι) (a : α i)
+          → Finset.Iio (mk {β = α} i a) ≡ Finset.map (Embedding.sigma_mk i) (Finset.Iio a)
+      unfolding Finset.Iio
+      Iio-mk i a = refl
 
-pub mod PSigma where
-  -- Nondependent eliminator for `PSigma`.
-  unfoldable pub «elim» {ℓ κ μ} :
-      {α : Type ℓ} {β : α → Type κ} {γ : Type μ} (f : (a : α) → β a → γ) → PSigma β → γ
-  «elim» f a = f a.0 a.1
+    mod _ ⦃oα : (i : ι) → Preorder (α i)⦄ ⦃oα' : (i : ι) → LocallyFiniteOrderTop (α i)⦄ where
+      instance abbrev pub locally_finite_order_top : LocallyFiniteOrderTop (Sigma α)
+      locally_finite_order_top = record {
+        finset_ioi = λ x. Finset.map (Embedding.sigma_mk x.fst) (Finset.Ioi x.snd);
+        finset_ici = λ x. Finset.map (Embedding.sigma_mk x.fst) (Finset.Ici x.snd);
+        finset_mem_Ici' =
+            unfold ◌≤ᵖ◌ in
+            λ x y.
+              (λ h. obtain (Finset.mem-map.0 h) λ a (ha, e).
+                  rw (← e, Embedding.sigma_mk_apply)
+                    (Le.close (Le.fiberᴰ x.fst x.snd a (Finset.mem-Ici.0 ha))),
+                λ h. Le.open h ici);
+        finset_mem_Ioi' =
+            unfold ◌<ᵖ◌ in
+            λ x y.
+              (λ h. obtain (Finset.mem-map.0 h) λ a (ha, e).
+                  rw (← e, Embedding.sigma_mk_apply)
+                    (Lt.close (Lt.fiberᴰ x.fst x.snd a (Finset.mem-Ioi.0 ha))),
+                λ h. Lt.open h ioi);
+      }
+        where
+          ici : {x y : Sigma α}
+              → Leᴰ x y
+              → y ∈ Finset.map (Embedding.sigma_mk {β = α} x.fst) (Finset.Ici x.snd)
+          ici (Le.fiberᴰ i a b h) =
+              Finset.mem-map.1 (∣ (b, (Finset.mem-Ici.1 h, Embedding.sigma_mk_apply i b)) ∣₁)
 
-  pub elim_val {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ {γ : Type μ}
-      ⦃cγ : Coded γ⦄ (f : (a : α) → β a → γ) (a : α) (b : β a)
-      → «elim» f (a, b) ≡ f a b
-  unfolding «elim»
-  elim_val f a b = refl
+          ioi : {x y : Sigma α}
+              → Ltᴰ x y
+              → y ∈ Finset.map (Embedding.sigma_mk {β = α} x.fst) (Finset.Ioi x.snd)
+          ioi (Lt.fiberᴰ i a b h) =
+              Finset.mem-map.1 (∣ (b, (Finset.mem-Ioi.1 h, Embedding.sigma_mk_apply i b)) ∣₁)
 
-  instance abbrev pub inhabited {ℓ κ} :
-      {α : Type ℓ} {β : α → Type κ} ⦃inhα : Inhabited α⦄ ⦃inhβ : Inhabited (β default)⦄
-      → Inhabited (PSigma β)
-  inhabited = record { default = (default, default) }
+      pub Ici-mk : (i : ι) (a : α i)
+          → Finset.Ici (mk {β = α} i a) ≡ Finset.map (Embedding.sigma_mk i) (Finset.Ici a)
+      unfolding Finset.Ici
+      Ici-mk i a = refl
 
-  abbrev pub decidable_eq-cases_fst {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ}
-      (motive : (a₁ : α) → β a₁ → (a₂ : α) → β a₂ → Decidable (a₁ ≡ᵖ a₂) → Type μ) (a₁ : α)
-      (b₁ : β a₁) (a₂ : α) (b₂ : β a₂) (x : Decidable (a₁ ≡ᵖ a₂))
-      (h₁ : (a : α) (b₁ b₂ : β a)
-        → motive a b₁ a b₂ (record { decide = true; reflects_decide' = in_refl }))
-      (h₂ : (x : α) (x'' : β x) (x₃ : α) (x₄ : β x₃) (n : x ≭ x₃)
-        → motive x x'' x₃ x₄ (record { decide = false; reflects_decide' = n }))
-      → motive a₁ b₁ a₂ b₂ x
-  decidable_eq-cases_fst {β} motive a₁ b₁ a₂ b₂ x h₁ h₂ =
-      (elim (decide (a₁ ≡ᵖ a₂) ⦃i = x⦄)
-          as (λ x.
-            (reflects_decide : Bool.Reflects x (a₁ ≡ᵖ a₂))
-            → motive a₁ b₁ a₂ b₂ (record { decide = x; reflects_decide' = reflects_decide })) [
-              | false ↦ h₂ a₁ b₁ a₂ b₂
-              | true ↦ λ reflects_decide.
-                  Eq.cases_on
-                    {motive = λ a₂ x.
-                      (x'' : β a₂)
-                      → motive a₁ b₁ a₂ x'' (record { decide = true; reflects_decide' = x })}
-                    reflects_decide (h₁ a₁ b₁) b₂
-            ])
-        x.reflects_decide'
+      pub Ioi-mk : (i : ι) (a : α i)
+          → Finset.Ioi (mk {β = α} i a) ≡ Finset.map (Embedding.sigma_mk i) (Finset.Ioi a)
+      unfolding Finset.Ioi
+      Ioi-mk i a = refl
 
-  abbrev pub decidable_eq-cases_snd {ℓ κ μ} :
-      {α : Type ℓ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ (a : α)
-      (motive : (b₁ b₂ : β a) → Decidable (b₁ ≡ᵖ b₂) → Type μ) (b₁ b₂ : β a)
-      (x : Decidable (b₁ ≡ᵖ b₂))
-      (h₁ : (a : β a) → motive a a (record { decide = true; reflects_decide' = in_refl }))
-      (h₂ : (x x'' : β a) (n : x ≭ x'')
-        → motive x x'' (record { decide = false; reflects_decide' = n }))
-      → motive b₁ b₂ x
-  decidable_eq-cases_snd a motive b₁ b₂ x h₁ h₂ =
-      (elim (decide (b₁ ≡ᵖ b₂) ⦃i = x⦄)
-          as (λ x.
-            (reflects_decide : Bool.Reflects x (b₁ ≡ᵖ b₂))
-            → motive b₁ b₂ (record { decide = x; reflects_decide' = reflects_decide })) [
-              | false ↦ h₂ b₁ b₂
-              | true ↦ λ reflects_decide.
-                  Eq.cases_on
-                    {motive = λ b₂ x. motive b₁ b₂ (record { decide = true; reflects_decide' = x })}
-                    reflects_decide (h₁ b₁)
-            ])
-        x.reflects_decide'
-
-  instance abbrev pub decidable_eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ ⦃h₁ : DecidableEq α⦄
-      ⦃h₂ : (a : α) → DecidableEq (β a)⦄
-      → DecidableEq (PSigma β)
-  decidable_eq {β} ⦃h₁⦄ ⦃h₂⦄ x y =
-      decidable_eq-cases_fst {β = β} (λ a b a' b' _. Decidable (mk {β = β} a b ≡ᵖ (a', b'))) x.0 x.1
-        y.0 y.1 (h₁ x.0 y.0)
-        (λ a b c.
-          decidable_eq-cases_snd {β = β} a (λ b c _. Decidable (mk {β = β} a b ≡ᵖ (a, c))) b c
-            (h₂ a b c) (λ _. Decidable.is_true in_refl)
-            λ u v n. Decidable.is_false λ h. out_false (
-              (no_confusion⁰ {β = β} {β' = β} refl (HEq.rfl {a = λ a. ⟨ β a ⟩})
-                (heq_of_eq (out_eq h))).out
-              ⬝ in_all₂ λ _ e. n ⬝ in_eq (eq_of_heq e)))
-        λ u v w z n.
-          Decidable.is_false λ h. out_false (n ⬝ in_eq (ap (λ (p : PSigma β). p.0) (out_eq h)))
-
-  mod _ {ℓ} {α : Ω} {β : El α → Type ℓ} where
-    abbrev pub decidable_eq-cases_fst_el⁰ {κ} :
-        (motive : (a₁ : El α) → β a₁ → (a₂ : El α) → β a₂ → Decidable (a₁ ≡ᵖ a₂) → Type κ)
-        (a₁ : El α) (b₁ : β a₁) (a₂ : El α) (b₂ : β a₂) (x : Decidable (a₁ ≡ᵖ a₂))
-        (h₁ : (a : El α) (b₁ b₂ : β a)
-          → motive a b₁ a b₂ (record { decide = true; reflects_decide' = in_refl }))
-        (h₂ : (x : El α) (x'' : β x) (x₃ : El α) (x₄ : β x₃) (n : x ≭ x₃)
-          → motive x x'' x₃ x₄ (record { decide = false; reflects_decide' = n }))
-        → motive a₁ b₁ a₂ b₂ x
-    decidable_eq-cases_fst_el⁰ motive a₁ b₁ a₂ b₂ x h₁ h₂ =
-        elim (decide (a₁ ≡ᵖ a₂) ⦃i = x⦄)
-            as (λ x.
-              (reflects_decide : Bool.Reflects x (a₁ ≡ᵖ a₂))
-              → motive a₁ b₁ a₂ b₂ (record { decide = x; reflects_decide' = reflects_decide })) [
-                | false ↦ h₂ a₁ b₁ a₂ b₂
-                | true ↦ λ _. h₁ a₁ b₁ b₂
-              ]
-          x.reflects_decide'
-
-    instance abbrev pub decidable_eq⁰ :
-        ⦃cβ : (a : El α) → Coded (β a)⦄ ⦃h₁ : DecidableEq (El α)⦄
-        ⦃h₂ : (a : El α) → DecidableEq (β a)⦄
-        → DecidableEq (PSigma β)
-    decidable_eq⁰ ⦃h₁⦄ ⦃h₂⦄ x x' =
-        decidable_eq-cases_fst_el⁰ (λ a₁ b₁ a₂ b₂ _. Decidable (mk {β = β} a₁ b₁ ≡ᵖ (a₂, b₂))) x.0
-          x.1 x'.0 x'.1 (h₁ x.0 x'.0)
-          (λ a b₁ b₂.
-            decidable_eq-cases_snd {β = β} a (λ b₁ b₂ _. Decidable (mk {β = β} a b₁ ≡ᵖ (a, b₂))) b₁
-              b₂ (h₂ a b₁ b₂) (λ _. Decidable.is_true in_refl)
-              λ x x₃ n. Decidable.is_false λ h. out_false (
-                (no_confusion⁰⁰ {β = β} {β' = β} refl (HEq.rfl {a = λ a. ⟨ β a ⟩})
-                  (heq_of_eq (out_eq h))).out
-                ⬝ in_all₂ λ _ e₂. n ⬝ in_eq (eq_of_heq e₂)))
-          λ x x₃ x₄ x₅ n. Decidable.is_false λ h. out_false (
-            (no_confusion⁰⁰ {β = β} {t = (x, x₃)} {β' = β} refl (HEq.rfl {a = λ a. ⟨ β a ⟩})
-              (heq_of_eq (out_eq h))).out
-            ⬝ in_all₂ λ e₁ _. n ⬝ in_eq (eq_of_heq e₁))
-
-  abbrev pub decidable_eq-cases_snd_el⁰ {ℓ κ} :
-      {α : Type ℓ} {β : α → Ω} (a : α) (motive : (b₁ b₂ : El (β a)) → Decidable (b₁ ≡ᵖ b₂) → Type κ)
-      (b₁ b₂ : El (β a)) (x : Decidable (b₁ ≡ᵖ b₂))
-      (h₁ : (a : El (β a)) → motive a a (record { decide = true; reflects_decide' = in_refl }))
-      (h₂ : (x x'' : El (β a)) (n : x ≭ x'')
-        → motive x x'' (record { decide = false; reflects_decide' = n }))
-      → motive b₁ b₂ x
-  decidable_eq-cases_snd_el⁰ a motive b₁ b₂ x h₁ h₂ =
-      (elim (decide (b₁ ≡ᵖ b₂) ⦃i = x⦄)
-          as (λ x.
-            (reflects_decide : Bool.Reflects x (b₁ ≡ᵖ b₂))
-            → motive b₁ b₂ (record { decide = x; reflects_decide' = reflects_decide })) [
-              | false ↦ h₂ b₁ b₂
-              | true ↦ λ _. h₁ b₁
-            ])
-        x.reflects_decide'
-
-  instance abbrev pub decidable_eq⁰⁰ :
-      {α : Ω} {β : El α → Ω} ⦃h₁ : DecidableEq (El α)⦄ ⦃h₂ : (a : El α) → DecidableEq (El (β a))⦄
-      → DecidableEq (PSigma λ (a : El α). El (β a))
-  decidable_eq⁰⁰ {β} ⦃h₁⦄ ⦃h₂⦄ x x' =
-      decidable_eq-cases_fst_el⁰ {β = λ a. El (β a)}
-        (λ a₁ b₁ a₂ b₂ _. Decidable (mk {β = λ a. El (β a)} a₁ b₁ ≡ᵖ (a₂, b₂))) x.0 x.1 x'.0 x'.1
-        (h₁ x.0 x'.0)
-        (λ a b₁ b₂.
-          decidable_eq-cases_snd_el⁰ {β = β} a
-            (λ b₁ b₂ _. Decidable (mk {β = λ a. El (β a)} a b₁ ≡ᵖ (a, b₂))) b₁ b₂ (h₂ a b₁ b₂)
-            (λ _. Decidable.is_true in_refl)
-            λ x x₃ n. Decidable.is_false λ h. out_false (
-              (no_confusion⁰⁰⁰ {β = β} {β' = β} refl HEq.rfl (heq_of_eq (out_eq h))).out
-              ⬝ in_all₂ λ _ e₂. n ⬝ in_eq (eq_of_heq e₂)))
-        λ x x₃ x₄ x₅ n. Decidable.is_false λ h. out_false (
-          (no_confusion⁰⁰⁰ {β = β} {t = (x, x₃)} {β' = β} {t' = (x₄, x₅)} refl HEq.rfl
-            (heq_of_eq (out_eq h))).out
-          ⬝ in_all₂ λ e₁ _. n ⬝ in_eq (eq_of_heq e₁))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
-    pub mk-inj_iff :
-        {a₁ a₂ : α} {b₁ : β a₁} {b₂ : β a₂} → mk {β = β} a₁ b₁ ≡ (a₂, b₂) ↔ a₁ ≡ a₂ × b₁ ≍ b₂
-    mk-inj_iff {a₁} {b₁} {b₂} =
-        (λ h. (ap (λ x. x.0) h, subst (λ p. El (b₁ ≍ᵖ p.1)) h (heq_of_eq refl)),
-          λ (e, h).
-            subst (λ a. (b : β a) → El (b₁ ≍ᵖ b) → mk a₁ b₁ ≡ mk a b) e
-              (λ b h'. ap (mk a₁) (heq_iff_eq.0 h')) b₂ h)
-
-    pub forall {μ} :
-        {p : PSigma β → Type μ} → ((x : PSigma β) → p x) ↔ ((a : α) (b : β a) → p (a, b))
-    forall = search
-
-    pub exists {μ} :
-        {p : PSigma β → Type μ} → ∃ (λ (x : PSigma β). p x) ↔ ∃₂ λ (a : α) (b : β a). p (a, b)
-    exists = (λ h. obtain h λ x hx. ∣ (x.0, ∣ (x.1, hx) ∣₁) ∣₁,
-        λ h. obtain h λ a hb. obtain hb λ b hp. ∣ (mk a b, hp) ∣₁)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- A specialized extensionality lemma for equality of `PSigma` types over an indexed subtype.
-    pub Subtype-ext : {p : α → β → Ω} {x₀ x₁ : PSigma λ (a : α). Subtype (p a)}
-        → x₀.0 ≡ x₁.0
-        → x₀.1.0 ≡ x₁.1.0
-        → x₀ ≡ x₁
-    Subtype-ext {p} {x₀} {x₁} h₁ h₂ = g x₀.0 x₀.1.0 x₀.1.1 x₁.0 h₁ x₁.1.0 x₁.1.1 h₂
-      where
-        g : (a : α) (v' : β) (pv : El (p a v')) (c : α)
-            → a ≡ c
-            → (w : β) (pw : El (p c w)) → v' ≡ w
-            → Path (PSigma λ a. Subtype (p a)) (a, (v', pv)) (c, (w, pw))
-        g a v' pv c q =
-            subst (λ c. (w : β) (pw : El (p c w)) → v' ≡ w → (a, (v', pv)) ≡ (c, (w, pw))) q
-              λ w pw r.
-                subst (λ w. (pw : El (p a w)) → (a, (v', pv)) ≡ (a, (w, pw))) r (λ pw. refl) pw
-
-    pub Subtype-ext_iff : {p : α → β → Ω} {x₀ x₁ : PSigma λ (a : α). Subtype (p a)}
-        → x₀ ≡ x₁ ↔ x₀.0 ≡ x₁.0 × x₀.1.0 ≡ x₁.1.0
-    Subtype-ext_iff = (λ h. (ap (λ x. x.0) h, ap (λ x. x.1.0) h), λ (a, b). Subtype-ext a b)
-
-  -- Map the left and right components of a sigma
-  unfoldable pub map {ℓ κ μ ν} :
-      {α₁ : Type ℓ} {α₂ : Type κ} {β₁ : α₁ → Type μ} {β₂ : α₂ → Type ν} (f₁ : α₁ → α₂)
-      (f₂ : (a : α₁) → β₁ a → β₂ (f₁ a))
-      → PSigma β₁
-      → PSigma β₂
-  map f₁ f₂ a = (f₁ a.0, f₂ a.0 a.1)
-
-pub from PSigma use
-    inhabited as PSigma-inhabited, decidable_eq as PSigma-decidable_eq,
-    decidable_eq⁰ as PSigma-decidable_eq⁰, decidable_eq⁰⁰ as PSigma-decidable_eq⁰⁰
+pub from Sigma use
+    locally_finite_order as Sigma-locally_finite_order,
+    locally_finite_order_bot as Sigma-locally_finite_order_bot,
+    locally_finite_order_top as Sigma-locally_finite_order_top
 
 -- ── rulesets
-pub ruleset simps = (PSigma.elim_val, Prod.fst-comp-to_sigma, PSigma.exists, Prod.to_sigma_inj,
-    Prod.to_sigma-mk, Sigma.exists, Sigma.existsᵖ, Sigma.curry-uncurry, Sigma.uncurry-curry,
-    Prod.fst-to_sigma, Prod.snd-to_sigma)
+pub ruleset simps = (Sigma.Icc-mk-mk, Sigma.Iio-mk, Sigma.Iic-mk, Sigma.Ioc-mk-mk, Sigma.Ici-mk,
+    Sigma.Ico-mk-mk, Sigma.Ioo-mk-mk, Sigma.Ioi-mk)

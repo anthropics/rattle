@@ -1,15 +1,16 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [TypeMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- "There is no other equation about an eliminator" than E1 to E4 (docs/kernel/theory-data.md, 19.3), and none of them
--- is on a variable: there two eliminators are equal only part by part. These are the identity and the negation of `b`:
--- were they equal, true = false would follow by putting `true` for `b` (E1).
--- Accepted with the same cases: accept/eliminators/StuckEliminatorsWithDifferentCasesTwin.core.antt.
+-- The type past a stuck eliminator is its motive at the SCRUTINEE, here the predecessor of n, and not at the variable n that heads it.
+-- That type is kept only where the eliminator waits on the variable itself. So w is a path at the predecessor of n, and w @ 0 is that predecessor, not n.
+-- Twin: accept/eliminators/TypePastAnEliminatorIsAtItsScrutineeTwin.core.antt.
 
-data Bool : Type 0 where
-  false : Bool
-  true : Bool
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-bad : (Q : Bool → Type 0) (b : Bool) →
-  Q (elim Bool {0} (λ _. Bool) false true b) → Q (elim Bool {0} (λ _. Bool) true false b)
-bad = λ Q b q. q
+claim : (z : (Path ℕ zero zero → ℕ) → ℕ) (s : (k : ℕ) → ((Path ℕ k k → ℕ) → ℕ) → (Path ℕ (suc k) (suc k) → ℕ) → ℕ)
+  (n : ℕ) (Q : ℕ → Type 0)
+  → Q (elim ℕ {0} (λ b. (Path ℕ b b → ℕ) → ℕ) z s (elim ℕ {0} (λ _. ℕ) zero (λ j _. j) n) (λ w. w @ 0))
+  → Q (elim ℕ {0} (λ b. (Path ℕ b b → ℕ) → ℕ) z s (elim ℕ {0} (λ _. ℕ) zero (λ j _. j) n) (λ w. n))
+claim = λ z s n Q h. h

@@ -1,516 +1,367 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Functions on some points from -1 to 1, whose coefficients in Chebyshev's polynomials fall by 16 at each step.
--- Few boxes hold all such functions, however many the points are.
+-- A matrix of polynomials is singular at no more points than the degrees of its columns add up to.
+-- It takes no determinant, since each such point lets one column's degree be lowered.
 
-from Prim.Native.Nat use
-    suc, zero, ℕ, ◌*◌ as ◌*ℕ◌, ◌+◌ as ◌+ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌ as ◌^ℕ◌, ◌≤◌ as ◌≤ℕ◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation use real, real-within
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Differences use either
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Measure use
-    one-≤-two, two, two-add, two-is, two_mono
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Rounds use upto, ≤±-mul, ◌≤±◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Series use
-    series, term, weighted-ones
-from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Binomials use binomial
-from Rattle.core.crate.proofs.Numbers.Elementary.Apart.Boxes use Boxes, boxes-both, boxes-by_size
-from Rattle.core.crate.proofs.Numbers.Elementary.Nearest.Series use
-    partial-is, series-capped, series_mono
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp_below, exp_moves
-from RattleFloats.Proofs.Real use rat-add, rat-mul, rat-sub, rat_mono, rat_reflects, total
-from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, square, ◌&◌, ◌✕◌
-use RattleFloats.Solve.Real as S
-from RattleFloats.Solve.Real use of_≡
-from native.Decide use ℕ_discrete
-from native.Nat use one-le-pow
-from reals.Analysis.Exp use exp, exp_nonneg, exp_remainder
-from reals.Analysis.Series use below_terms
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use ◌-◌ as ◌-ℝ◌, ◌≤±◌ as ◌≤±ℝ◌, ◌≤◌ as ◌≤ℝ◌
-from reals.Rational.Rat use nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌^◌, ◌≤◌
-from reals.Rational.RatFacts use nat-suc
-from reals.Rational.RatLaws use //_nonneg, nat_mono, ℚ_algebra
-from reals.Solver.Order use mul_cancel
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌+◌ as ◌+ℕ◌, ◌<◌ as ◌<ℕ◌, ◌≤◌ as ◌≤ℕ◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Differences use cancel, either
+from Rattle.core.crate.proofs.Numbers.Elementary.Analysis.Separation.Rounds use upto
+from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, ◌&◌
+from native.Decide use dec_le, ℕ_discrete
+from native.Nat use add-le-add
+from reals.Rational.Rat use neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from reals.Rational.RatFacts use ℚ_discrete
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- The cosine of n times the angle whose cosine is t, and its sine over that angle's.
-abbrev turn : ℚ → ℕ → ℚ × ℚ
-turn t zero = (𝟙, 𝟘)
-turn t (suc n) = (t * (turn t n).0 - (𝟙 - t * t) * (turn t n).1, (turn t n).0 + t * (turn t n).1)
+-- ---- Polynomials
 
-on_circle :
-    (t : ℚ) (n : ℕ) → (turn t n).0 * (turn t n).0 + (𝟙 - t * t) * (turn t n).1 * (turn t n).1 ≡ 𝟙
-on_circle t zero = ring (reify atom) unfold alike in tt
-on_circle t (suc n) = lin (on_circle t n) (reify atom) unfold follows in tt
+-- The coefficient of that degree is `lead`, which may be 0.
+abbrev pub Poly : (degree : ℕ) (lead : ℚ) → (ℚ → ℚ) → Type 0
+Poly zero c f = (z : ℚ) → f z ≡ c
+Poly (suc d) c f = (a : ℚ) → (g : ℚ → ℚ) × Poly d c g × ((z : ℚ) → f z ≡ f a + (z - a) * g z)
 
-turn-size : (t : ℚ) → t ≤± 𝟙 → (n : ℕ) → (turn t n).0 ≤± 𝟙
-turn-size t h n =
-    lin
-      (on_circle t n
-        & h.0 ✕ h.1 ✕ square (turn t n).1
-        & square ((turn t n).0 - 𝟙)
-        & square ((turn t n).0 + 𝟙))
-      (reify atom) unfold follows in tt
+pub poly-sum : (d : ℕ) (k b c e : ℚ) (f g it : ℚ → ℚ)
+    → Poly d b f
+    → Poly d c g
+    → e ≡ b + k * c
+    → ((z : ℚ) → it z ≡ f z + k * g z)
+    → Poly d e it
+poly-sum zero k b c e f g it p q lead same =
+    λ z. lin (p z & multiple k (q z) & lead & same z) (reify atom) unfold follows in tt
+poly-sum (suc d) k b c e f g it p q lead same = λ a.
+    let (f', p', first) = p a in
+    let (g', q', second) = q a in
+    (λ z. f' z + k * g' z, poly-sum d k b c e f' g' _ p' q' lead λ _. refl,
+      λ z.
+        lin (first z & multiple k (second z) & same z & same a) (reify atom) unfold follows in tt)
 
-abbrev expansion : (ℕ → ℚ) → ℚ → ℕ → ℚ
-expansion c t zero = c 0
-expansion c t (suc n) = expansion c t n + nat 2 * c (suc n) * (turn t (suc n)).0
+poly-zero : (d : ℕ) → Poly d 𝟘 λ _. 𝟘
+poly-zero zero = λ _. refl
+poly-zero (suc d) = λ a. (λ _. 𝟘, poly-zero d, λ z. ring (reify atom) unfold alike in tt)
 
-expansion-sum : (c d : ℕ → ℚ) (a t : ℚ) (n : ℕ)
-    → expansion (λ j. c j + a * d j) t n ≡ expansion c t n + a * expansion d t n
-expansion-sum c d a t zero = refl
-expansion-sum c d a t (suc n) = lin (expansion-sum c d a t n) (reify atom) unfold follows in tt
+pub poly-scale : (d : ℕ) (k c : ℚ) (f : ℚ → ℚ) → Poly d c f → Poly d (k * c) λ z. k * f z
+poly-scale d k c f p =
+    poly-sum d k 𝟘 c _ (λ _. 𝟘) f _ (poly-zero d) p (ring (reify atom) unfold alike in tt)
+      λ z. ring (reify atom) unfold alike in tt
 
-expansion-size : (c : ℕ → ℚ) (t : ℚ)
-    → t ≤± 𝟙
-    → (n : ℕ) → ((j : ℕ) → j <ℕ suc n → c j ≤± 𝟙)
-    → expansion c t n ≤± 𝟙 + nat 2 * nat n
-expansion-size c t _ zero h = lin (h 0 omega) (reify atom) unfold follows in tt
-expansion-size c t unit (suc n) h =
-    lin
-      (expansion-size c t unit n (λ j below. h j (omega only below))
-        & nat-suc n
-        & ≤±-mul _ _ _ _ (h (suc n) omega) (turn-size t unit (suc n)))
-      (reify atom) unfold follows in tt
+pub poly-raise : (d e : ℕ) (c : ℚ) (f : ℚ → ℚ) → d <ℕ e → Poly d c f → Poly e 𝟘 f
+poly-raise d zero c f none p = absurd (omega only none)
+poly-raise zero (suc e) c f _ p =
+    λ a. (λ _. 𝟘, poly-zero e, λ z. lin (p z & p a) (reify atom) unfold follows in tt)
+poly-raise (suc d) (suc e) c f below p =
+    λ a. let (g, q, same) = p a in (g, poly-raise d e c g (omega only below) q, same)
 
-abbrev of_constant : ℚ → ℕ → ℚ
-of_constant a zero = a
-of_constant a (suc j) = 𝟘
+pub poly-shift : (d : ℕ) (by c : ℚ) (f : ℚ → ℚ) → Poly d c f → Poly d c λ z. f (z + by)
+poly-shift zero by c f p = λ z. p (z + by)
+poly-shift (suc d) by c f p = λ a.
+    let (g, q, same) = p (a + by) in
+    (λ z. g (z + by), poly-shift d by c g q,
+      λ z. lin (same (z + by)) (reify atom) unfold follows in tt)
 
-expansion-constant : (a t : ℚ) (n : ℕ) → expansion (of_constant a) t n ≡ a
-expansion-constant a t zero = refl
-expansion-constant a t (suc n) = lin (expansion-constant a t n) (reify atom) unfold follows in tt
+pub poly-times :
+    (d : ℕ) (root c : ℚ) (f : ℚ → ℚ) → Poly d c f → Poly (suc d) c λ z. (z - root) * f z
+poly-times zero root c f p a =
+    (f, p, λ z. lin (multiple (a - root) (p z ∙ sym (p a))) (reify atom) unfold follows in tt)
+poly-times (suc d) root c f p a =
+    let (g, q, same) = p a in
+    (λ z. f z + (a - root) * g z,
+      poly-sum (suc d) (a - root) c 𝟘 c f g _ p (poly-raise d (suc d) c g omega q)
+        (ring (reify atom) unfold alike in tt) λ _. refl,
+      λ z. lin (multiple (a - root) (same z)) (reify atom) unfold follows in tt)
 
-abbrev times_t : (ℕ → ℚ) → ℕ → ℚ
-times_t c zero = c 1
-times_t c (suc j) = 1 // 2 * (c j + c (suc (suc j)))
+-- ---- Sums
 
-expansion-times_t : (c : ℕ → ℚ) (t : ℚ) (n : ℕ)
-    → t * expansion c t n
-      ≡ expansion (times_t c) t n + c n * (turn t (suc n)).0 - c (suc n) * (turn t n).0
-expansion-times_t c t zero = ring (reify atom) unfold alike in tt
-expansion-times_t c t (suc n) = lin (expansion-times_t c t n) (reify atom) unfold follows in tt
+abbrev pub count : (ℕ → ℕ) → ℕ → ℕ
+count f zero = 0
+count f (suc n) = f n +ℕ count f n
 
-abbrev pub fall : ℕ → ℚ
-fall j = two (4 *ℕ j)
+pub count_mono : (f g : ℕ → ℕ) → ((l : ℕ) → f l ≤ℕ g l) → (n : ℕ) → count f n ≤ℕ count g n
+count_mono f g h zero = omega
+count_mono f g h (suc n) = add-le-add (h n) (count_mono f g h n)
 
-fall-zero : fall 0 ≡ 𝟙
-fall-zero = two-is 0
+count-less : (f g : ℕ → ℕ) (k : ℕ)
+    → ((l : ℕ) → f l ≤ℕ g l)
+    → f k <ℕ g k
+    → (n : ℕ) → k <ℕ n
+    → count f n <ℕ count g n
+count-less f g k h less zero none = absurd (omega only none)
+count-less f g k h less (suc n) inside =
+    either {B = f n +ℕ count f n <ℕ g n +ℕ count g n} (ℕ_discrete k n)
+      (λ e. omega only (less, ap f e, ap g e, count_mono f g h n))
+      λ e. omega only (h n, count-less f g k h less n (omega only (e, inside)))
 
-fall-suc : (j : ℕ) → fall (suc j) ≡ nat 16 * fall j
-fall-suc j =
-    lin (two-add (4 *ℕ j) 4 (4 *ℕ suc j) omega & multiple (fall j) (two-is 4)) (reify atom)
-      unfold follows in tt
+mod _ (a b : ℚ) (f g it : ℕ → ℚ) where
+  pub upto-linear : (n : ℕ)
+      → ((l : ℕ) → l <ℕ n → it l ≡ a * f l + b * g l)
+      → upto it n ≡ a * upto f n + b * upto g n
+  upto-linear zero h = ring (reify atom) unfold alike in tt
+  upto-linear (suc n) h =
+      lin (h n omega & upto-linear n λ l below. h l (omega only below)) (reify atom)
+        unfold follows in tt
 
-pub cancel_two : (e : ℕ) (u a : ℚ) → two e * u ≤± two e * a → u ≤± a
-cancel_two e u a h =
-    let positive : 𝟘 < two e = lin (one-≤-two e) (reify atom) unfold follows in tt in
-    (mul_cancel ℚ_algebra _ _ _ positive (lin h (reify atom) unfold follows in tt),
-      mul_cancel ℚ_algebra _ _ _ positive (lin h (reify atom) unfold follows in tt))
-
-pub record Points : Type 1 where
-  pub Point : Type 0
-  pub t : Point → ℚ
-  pub is_unit : (i : Point) → t i ≤± 𝟙
-  pub terms : ℕ
-
-pub record Expands (p : Points) (size : ℚ) (f : p.Point → ℚ) : Type 0 where
-  c : ℕ → ℚ
-  falls : (j : ℕ) → fall j * c j ≤± size
-  is_bounded : (i : p.Point) → f i ≤± size
-  is_near : (i : p.Point) → fall p.terms * (f i - expansion c (p.t i) p.terms) ≤± size
-
--- A factor of g multiplies an expansion's size by `most`.
-unfoldable pub Smooth : (p : Points) (most : ℚ) → (p.Point → ℚ) → Type 0
-Smooth p most g =
-    (size : ℚ) (f : p.Point → ℚ) → Expands p size f → Expands p (most * size) λ i. g i * f i
-
--- So e ^ x is at most 2 ^ cap.
-abbrev pub IsCapped : ℚ → (cap : ℕ) → Type 0
-IsCapped x cap = (𝟘 ≤ x) × (x ≤ 693 // 1000 * nat cap)
-
-pub exp_capped : (x : ℚ) (cap : ℕ) → x ≤ 693 // 1000 * nat cap → exp (real x) ≤ℝ real (two cap)
-exp_capped x cap h =
-    S.lin
-      (of_≡ (ap real (two-is cap))
-        & exp_below cap (real x) (
-            S.lin (rat_mono _ _ h & of_≡ (rat-mul (693 // 1000) (nat cap))) (reify atom)
-              unfold follows in tt))
-      (reify atom) unfold follows in tt
-
-pub series_capped : (x : ℚ) (cap : ℕ) → IsCapped x cap → (n : ℕ) → series x n ≤ two cap
-series_capped x cap h = series-capped x h.0 _ (exp_capped x cap h.1)
-
-enough_terms : (most error : ℚ)
-    → 𝟘 ≤ most
-    → 𝟘 < error
-    → ¬ ¬ ((n : ℕ) × ((x : ℚ) → x ≤± most → exp (real x) -ℝ real (series x n) ≤±ℝ real error))
-enough_terms most error h positive none = positive (
-    rat_reflects _ _ (
-      below_terms (real most) (real error) (real (nat 2)) (rat_mono _ _ h)
-        (S.lin tt (reify atom) unfold follows in tt)
-        λ n past. total _ _ λ small. none (n,
-          λ x size.
-            S.lin
-              (small
-                & exp_remainder n (real x) (real most) (real-within _ _ size) past
-                & of_≡ (partial-is (λ _. 𝟙) x n ∙ ap real (weighted-ones x n)))
-              (reify atom) unfold follows in tt)))
-
-pub within-real : (u a : ℚ) → real u ≤±ℝ real a → u ≤± a
-within-real u a h =
-    (lin (rat_reflects 𝟘 (a + u) (S.lin (h & of_≡ (rat-add a u)) (reify atom) unfold follows in tt))
-        (reify atom) unfold follows in tt,
-      rat_reflects u a h.1)
-
-mod _ (p : Points) where
-  abbrev Function : Type 0
-  Function = p.Point → ℚ
-
-  size_nonneg : {size : ℚ} {f : Function} → Expands p size f → 𝟘 ≤ size
-  size_nonneg h = lin (h.falls 0) (reify atom) unfold follows in tt
-
-  expands-small :
-      (e : ℚ) (f : Function) → 𝟘 ≤ e → ((i : p.Point) → f i ≤± e) → Expands p (fall p.terms * e) f
-  expands-small e f positive small =
-      let large = one-≤-two (4 *ℕ p.terms) in
-      record {
-        c = of_constant 𝟘;
-        falls = λ j.
-            lin (positive & positive ✕ large & multiple (fall j) (none j)) (reify atom)
-              unfold follows in tt;
-        is_bounded = λ i. lin (small i & positive ✕ large) (reify atom) unfold follows in tt;
-        is_near = λ i.
-            lin
-              (small i
-                & small i ✕ large
-                & multiple (fall p.terms) (expansion-constant 𝟘 (p.t i) p.terms))
-              (reify atom) unfold follows in tt;
-      }
-    where
-      none : (j : ℕ) → of_constant 𝟘 j ≡ 𝟘
-      none zero = refl
-      none (suc j) = refl
-
-  expands-one : Expands p 𝟙 λ _. 𝟙
-  expands-one = record {
-    c = of_constant 𝟙;
-    falls = first;
-    is_bounded = λ i. lin tt (reify atom) unfold follows in tt;
-    is_near = λ i.
-        lin (multiple (fall p.terms) (expansion-constant 𝟙 (p.t i) p.terms)) (reify atom)
-          unfold follows in tt;
-  }
-    where
-      first : (j : ℕ) → fall j * of_constant 𝟙 j ≤± 𝟙
-      first zero = lin fall-zero (reify atom) unfold follows in tt
-      first (suc j) = lin tt (reify atom) unfold follows in tt
-
-  expands-sum : {m n : ℚ} {f g : Function} (a most size : ℚ) (it : Function)
-      → Expands p m f
-      → Expands p n g
-      → a ≤± most
-      → m + most * n ≤ size
-      → ((i : p.Point) → it i ≡ f i + a * g i)
-      → Expands p size it
-  expands-sum a most size it h k small room same = record {
-    c = λ j. h.c j + a * k.c j;
-    falls = λ j.
-        lin (room & h.falls j & ≤±-mul _ _ _ _ small (k.falls j)) (reify atom) unfold follows in tt;
-    is_bounded = λ i.
-        lin (room & same i & h.is_bounded i & ≤±-mul _ _ _ _ small (k.is_bounded i)) (reify atom)
-          unfold follows in tt;
-    is_near = λ i.
-        lin
-          (room
-            & h.is_near i
-            & ≤±-mul _ _ _ _ small (k.is_near i)
-            & multiple (fall p.terms) (same i)
-            & multiple (fall p.terms) (expansion-sum h.c k.c a (p.t i) p.terms))
-          (reify atom) unfold follows in tt;
-  }
-
-  expands-scale : {n : ℚ} {g : Function} (a most size : ℚ) (it : Function)
-      → Expands p n g
-      → a ≤± most
-      → most * n ≤ size
-      → ((i : p.Point) → it i ≡ a * g i)
-      → Expands p size it
-  expands-scale a most size it h small room same =
-      expands-sum a most size it
-        (expands-small 𝟘 (λ _. 𝟘) (lin tt (reify atom) unfold follows in tt)
-          λ _. lin tt (reify atom) unfold follows in tt)
-        h small (lin room (reify atom) unfold follows in tt)
-        λ i. lin (same i) (reify atom) unfold follows in tt
-
-  -- ---- What is smooth
-
-  pub smooth-like : {a : ℚ} {g : Function} (most : ℚ) (it : Function)
-      → Smooth p a g
-      → a ≤ most
-      → ((i : p.Point) → it i ≡ g i)
-      → Smooth p most it
-  unfolding Smooth
-  smooth-like most it h room same size f k =
-      expands-scale 𝟙 𝟙 (most * size) (λ i. it i * f i) (h size f k)
-        (lin tt (reify atom) unfold follows in tt)
-        (lin (room ✕ size_nonneg k) (reify atom) unfold follows in tt)
-        λ i. lin (multiple (f i) (same i)) (reify atom) unfold follows in tt
-
-  pub smooth-constant : (a most : ℚ) → a ≤± most → Smooth p most λ _. a
-  unfolding Smooth
-  smooth-constant a most small size f k =
-      expands-scale a most (most * size) _ k small (lin tt (reify atom) unfold follows in tt)
-        λ _. refl
-
-  pub smooth-add :
-      {a b : ℚ} {g h : Function} → Smooth p a g → Smooth p b h → Smooth p (a + b) λ i. g i + h i
-  unfolding Smooth
-  smooth-add {a} {b} {g} {h} first second size f k =
-      expands-sum 𝟙 𝟙 ((a + b) * size) (λ i. (g i + h i) * f i) (first size f k) (second size f k)
-        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
-        λ i. ring (reify atom) unfold alike in tt
-
-  pub smooth-mul :
-      {a b : ℚ} {g h : Function} → Smooth p a g → Smooth p b h → Smooth p (a * b) λ i. g i * h i
-  unfolding Smooth
-  smooth-mul {a} {b} {g} {h} first second size f k =
-      expands-scale 𝟙 𝟙 (a * b * size) (λ i. g i * h i * f i) (first _ _ (second size f k))
-        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
-        λ i. ring (reify atom) unfold alike in tt
-
-  pub smooth-t : Smooth p (257 // 32) p.t
-  unfolding Smooth
-  smooth-t size f h = record {
-    c = times_t h.c;
-    falls = moved;
-    is_bounded =
-        λ i. lin (≤±-mul _ _ _ _ (p.is_unit i) (h.is_bounded i)) (reify atom) unfold follows in tt;
-    is_near = λ i.
-        let cosine = turn-size (p.t i) (p.is_unit i) in
-        lin
-          (≤±-mul _ _ _ _ (p.is_unit i) (h.is_near i)
-            & ≤±-mul _ _ _ _ (h.falls p.terms) (cosine (suc p.terms))
-            & ≤±-mul _ _ _ _ (next p.terms) (cosine p.terms)
-            & multiple (fall p.terms) (expansion-times_t h.c (p.t i) p.terms))
-          (reify atom) unfold follows in tt;
-  }
-    where
-      next : (j : ℕ) → fall j * h.c (suc j) ≤± 1 // 16 * size
-      next j =
-          lin (h.falls (suc j) & multiple (h.c (suc j)) (fall-suc j)) (reify atom)
-            unfold follows in tt
-
-      moved : (j : ℕ) → fall j * times_t h.c j ≤± 257 // 32 * size
-      moved zero = lin (next 0) (reify atom) unfold follows in tt
-      moved (suc j) =
-          lin (next (suc j) & h.falls j & multiple (h.c j) (fall-suc j)) (reify atom)
-            unfold follows in tt
-
-  smooth-small :
-      (e : ℚ) (g : Function) → 𝟘 ≤ e → ((i : p.Point) → g i ≤± e) → Smooth p (fall p.terms * e) g
-  unfolding Smooth
-  smooth-small e g positive small size f h =
-      expands-scale 𝟙 𝟙 (fall p.terms * e * size) (λ i. g i * f i)
-        (expands-small (e * size) (λ i. g i * f i)
-          (lin (positive ✕ size_nonneg h) (reify atom) unfold follows in tt)
-          λ i. ≤±-mul _ _ _ _ (small i) (h.is_bounded i))
-        (lin tt (reify atom) unfold follows in tt) (lin tt (reify atom) unfold follows in tt)
-        λ i. ring (reify atom) unfold alike in tt
-
-  pub smooth-size : {most : ℚ} {g : Function} → Smooth p most g → (i : p.Point) → g i ≤± most
-  unfolding Smooth
-  smooth-size h i = lin ((h _ _ expands-one).is_bounded i) (reify atom) unfold follows in tt
-
-  smooth-series : {most : ℚ} {g : Function}
-      → Smooth p most g
-      → (n : ℕ)
-      → Smooth p (term most n) (λ i. term (g i) n) × Smooth p (series most n) λ i. series (g i) n
-  smooth-series h zero = (smooth-constant 𝟙 𝟙 (lin tt (reify atom) unfold follows in tt),
-      smooth-constant 𝟘 𝟘 (lin tt (reify atom) unfold follows in tt))
-  smooth-series h (suc n) =
-      let (last, before) = smooth-series h n in
-      (smooth-mul (smooth-mul h last) (
-          smooth-constant (1 // suc n) (1 // suc n)
-            (lin (//_nonneg 1 (suc n)) (reify atom) unfold follows in tt)),
-        smooth-add before last)
-
-  -- The logarithm of w is nearly g.
-  pub smooth-exp : (most error : ℚ) (cap : ℕ) (g w : Function)
-      → Smooth p most g
-      → IsCapped most cap
-      → 𝟘 < error
-      → fall p.terms * error ≤ 𝟙
-      → ((i : p.Point) → (l : ℝ) × (real (w i) ≡ exp l) × (l -ℝ real (g i) ≤±ℝ real error))
-      → ¬ ¬ Smooth p (two (cap +ℕ 3)) w
-  smooth-exp most error cap g w h capped positive tiny near go =
-      enough_terms most error capped.0 positive λ (n, close). go (
-        smooth-like (two (cap +ℕ 3)) w
-          (smooth-add (smooth-series h n).1 (
-            smooth-small (nat 3 * (error * two cap)) (λ i. w i - series (g i) n)
-              (lin (range & range.0 ✕ one-≤-two cap) (reify atom) unfold follows in tt)
-              λ i. rest n i (close _ (smooth-size h i))))
-          (lin
-            (series_capped most cap capped n
-              & tiny
-              & tiny ✕ one-≤-two cap
-              & one-≤-two cap
-              & two-add cap 3 _ refl
-              & multiple (two cap) (two-is 3))
-            (reify atom) unfold follows in tt)
-          λ i. ring (reify atom) unfold alike in tt)
-    where
-      range : (𝟘 ≤ error) × (error ≤ 𝟙)
-      range =
-          let low : 𝟘 ≤ error = lin positive (reify atom) unfold follows in tt in
-          (low, lin (tiny & low ✕ one-≤-two (4 *ℕ p.terms)) (reify atom) unfold follows in tt)
-
-      rest : (n : ℕ) (i : p.Point)
-          → exp (real (g i)) -ℝ real (series (g i) n) ≤±ℝ real error
-          → w i - series (g i) n ≤± nat 3 * (error * two cap)
-      rest n i close =
-          let (l, same, gap) = near i in
-          let (low, high) = rat_mono _ _ range.0 & rat_mono _ _ range.1 in
-          within-real _ _ (
-            S.lin
-              (close
-                & of_≡ same
-                & exp_moves _ _ _ gap high
-                & low ✕ high ✕ exp_nonneg (real (g i))
-                & low ✕ rat_mono _ _ (one-≤-two cap)
-                & low
-                  ✕ exp_capped (g i) cap
-                      (lin (smooth-size h i & capped) (reify atom) unfold follows in tt)
-                & of_≡ (rat-sub (w i) (series (g i) n))
-                & of_≡ (rat-mul (nat 3) (error * two cap))
-                & of_≡ (rat-mul error (two cap)))
-              (reify atom) unfold follows in tt)
-
-  -- ---- The same, with sizes in bits
-
-  pub bits-mul : {g h : Function} (a b c : ℕ)
-      → Smooth p (two a) g
-      → Smooth p (two b) h
-      → a +ℕ b ≤ℕ c
-      → Smooth p (two c) λ i. g i * h i
-  bits-mul a b c first second room =
-      smooth-like (two c) _ (smooth-mul first second)
-        (lin (two-add a b _ refl & two_mono _ _ room) (reify atom) unfold follows in tt) λ _. refl
-
-  pub bits-power :
-      (a : ℕ) (g : Function) → Smooth p (two a) g → (n : ℕ) → Smooth p (two (n *ℕ a)) λ i. g i ^ n
-  bits-power a g h zero =
-      smooth-constant 𝟙 (two (0 *ℕ a)) (lin (one-≤-two (0 *ℕ a)) (reify atom) unfold follows in tt)
-  bits-power a g h (suc n) = bits-mul a (n *ℕ a) (suc n *ℕ a) h (bits-power a g h n) grind
-
-  pub bits-upto : (a n : ℕ) (g : ℕ → Function)
-      → n ≤ℕ 2 ^ℕ 20
-      → ((k : ℕ) → k <ℕ n → Smooth p (two a) (g k))
-      → Smooth p (two (a +ℕ 20)) λ i. upto (λ k. g k i) n
-  bits-upto a n g few each =
-      smooth-like (two (a +ℕ 20)) _ (summed n omega)
-        (lin
-          (nat_mono _ _ few
-            & nat_mono _ _ few ✕ one-≤-two a
-            & two-add a 20 _ refl
-            & multiple (two a) (two-is 20))
-          (reify atom) unfold follows in tt)
-        λ _. refl
-    where
-      summed : (m : ℕ) → m ≤ℕ n → Smooth p (nat m * two a) λ i. upto (λ k. g k i) m
-      summed zero _ = smooth-constant 𝟘 (nat 0 * two a) (lin tt (reify atom) unfold follows in tt)
-      summed (suc m) below =
-          smooth-like (nat (suc m) * two a) _
-            (smooth-add (each m below) (summed m (omega only below)))
-            (lin (multiple (two a) (nat-suc m)) (reify atom) unfold follows in tt) λ _. refl
-
-  -- Each factor of a binomial takes that many bits, but for those before the knee, which take `cap` more in all.
-  pub bits-binomial : (most knee : ℚ) (each cap : ℕ) (g : Function)
-      → Smooth p most g
-      → IsCapped knee cap
-      → most + nat (2 ^ℕ 20) ≤ two each * knee
-      → (k : ℕ) → k ≤ℕ 2 ^ℕ 20
-      → Smooth p (two (k *ℕ each +ℕ suc cap)) λ i. binomial (g i) k
-  bits-binomial most knee each cap g h capped room k few =
-      let last : term knee k ≤ two (suc cap) =
-        lin
-          (series_capped knee cap capped (suc k)
-            & series_mono knee capped.0 0 k
-            & ap (series knee) {x = 0 +ℕ k} {y = k} omega
-            & one-≤-two cap
-            & two-add cap 1 (suc cap) omega
-            & multiple (two cap) (two-is 1))
-          (reify atom) unfold follows in tt in
-      smooth-like (two (k *ℕ each +ℕ suc cap)) _ (product k few)
-        (lin (last & last ✕ one-≤-two (k *ℕ each) & two-add (k *ℕ each) (suc cap) _ refl)
-          (reify atom) unfold follows in tt)
-        λ _. refl
-    where
-      product :
-          (k : ℕ) → k ≤ℕ 2 ^ℕ 20 → Smooth p (two (k *ℕ each) * term knee k) λ i. binomial (g i) k
-      product zero _ =
-          smooth-constant 𝟙 (two (0 *ℕ each) * 𝟙)
-            (lin (one-≤-two (0 *ℕ each)) (reify atom) unfold follows in tt)
-      product (suc k) few =
-          let factor =
-            smooth-like (two each * knee) (λ i. g i - nat k)
-              (smooth-add h (
-                smooth-constant (neg (nat k)) (nat (2 ^ℕ 20)) (
-                  lin (//_nonneg k 1 & nat_mono k (2 ^ℕ 20) (omega only few)) (reify atom)
-                    unfold follows in tt)))
-              room λ i. ring (reify atom) unfold alike in tt in
-          smooth-like (two (suc k *ℕ each) * term knee (suc k)) _
-            (smooth-mul
-              (smooth-constant (1 // suc k) (1 // suc k)
-                (lin (//_nonneg 1 (suc k)) (reify atom) unfold follows in tt))
-              (smooth-mul factor (product k (omega only few))))
-            (lin (multiple (term knee (suc k)) (two-add (k *ℕ each) each (suc k *ℕ each) grind))
-              (reify atom) unfold follows in tt)
-            λ _. refl
-
-  -- ---- Boxes
-
-  pub smooth-boxes : (g : ℕ → Function)
-      → ((m : ℕ) → Smooth p (fall p.terms) (g m))
-      → Boxes
-          (2 *ℕ suc p.terms *ℕ suc p.terms)
-          λ m n. (i : p.Point) → g m i - g n i ≤± nat 3 + nat 2 * nat p.terms
-  unfolding Smooth
-  smooth-boxes g smooth =
-      let (box, few, alike) = first (suc p.terms) 0 omega in
-      (box, subst (λ e. (m : ℕ) → box m <ℕ 2 ^ℕ e) grind few,
-        λ m n same i.
+  upto-except : (k : ℕ)
+      → ((l : ℕ) → ¬ (l ≡ k) → it l ≡ a * f l + b * g l)
+      → (n : ℕ) → k <ℕ n
+      → upto it n - it k ≡ a * (upto f n - f k) + b * (upto g n - g k)
+  upto-except k h zero none = absurd (omega only none)
+  upto-except k h (suc n) inside =
+      either (ℕ_discrete n k)
+        (λ e.
           lin
-            (near m i
-              & near n i
-              & expansion-sum (own m).c (own n).c (neg 𝟙) (p.t i) p.terms
-              & expansion-size (λ j. (own m).c j + neg 𝟙 * (own n).c j) (p.t i) (p.is_unit i)
-                  p.terms λ j below. lin (alike m n same j below) (reify atom) unfold follows in tt)
+            (upto-linear n (λ l below. h l (omega only (e, below)))
+              & ap it e
+              & multiple a (ap f e)
+              & multiple b (ap g e))
             (reify atom) unfold follows in tt)
+        λ e.
+          lin (h n e & upto-except k h n (omega only (e, inside))) (reify atom) unfold follows in tt
+
+pick : {A : Type 0} (l k : ℕ) (a b : A) → (it : A) × (l ≡ k → it ≡ a) × (¬ (l ≡ k) → it ≡ b)
+pick l k a b =
+    either (ℕ_discrete l k) (λ e. (a, λ _. refl, λ h. absurd (h e)))
+      λ h. (b, λ e. absurd (h e), λ _. refl)
+
+-- ---- Matrices
+
+abbrev pub Matrix : Type 0
+Matrix = (column row : ℕ) → ℚ
+
+abbrev pub blend : (n : ℕ) → (ℕ → ℚ) → Matrix → (row : ℕ) → ℚ
+blend n u A j = upto (λ l. u l * A l j) n
+
+abbrev pub IsRegular : ℕ → Matrix → Type 0
+IsRegular n A = (u : ℕ → ℚ) → ((j : ℕ) → j <ℕ n → blend n u A j ≡ 𝟘) → (l : ℕ) → l <ℕ n → u l ≡ 𝟘
+
+abbrev pub AreDistinct : ℕ → (ℕ → ℚ) → Type 0
+AreDistinct n f = (i j : ℕ) → i <ℕ j → j <ℕ n → ¬ (f i - f j ≡ 𝟘)
+
+pub powers_regular : (ratio : ℕ → ℚ) (n : ℕ) → AreDistinct n ratio → IsRegular n λ l j. ratio l ^ j
+powers_regular ratio zero _ u h l none = absurd (omega only none)
+powers_regular ratio (suc n) distinct u h l inside =
+    let terms = λ (j l : ℕ). u l * ratio l ^ j in
+    let others : (l : ℕ) → l <ℕ n → u l ≡ 𝟘 = λ l below. cancel _ _ (distinct l n below omega) (
+      powers_regular ratio n (λ i j less below. distinct i j less (omega only below))
+        (λ l. (ratio l - ratio n) * u l)
+        (λ j below.
+          lin
+            (h (suc j) (omega only below)
+              & multiple (ratio n) (h j (omega only below))
+              & upto-linear 𝟙 (neg (ratio n)) (terms (suc j)) (terms j)
+                  (λ l. (ratio l - ratio n) * u l * ratio l ^ j) n
+                  λ l _. ring (reify atom) unfold alike in tt)
+            (reify atom) unfold follows in tt)
+        l below) in
+    either (ℕ_discrete l n)
+      (λ e.
+        lin
+          (ap u e
+            & h 0 omega
+            & upto-linear 𝟘 𝟘 u u (terms 0) n
+                λ l below. lin (others l below) (reify atom) unfold follows in tt)
+          (reify atom) unfold follows in tt)
+      λ e. others l (omega only (e, inside))
+
+-- Column k is exchanged for a blend that has some of it.
+mod _ (n k : ℕ) (inside : k <ℕ n) (u : ℕ → ℚ) where
+  one_way : (A B : Matrix) (a b : ℚ)
+      → ((l j : ℕ) → ¬ (l ≡ k) → B l j ≡ A l j)
+      → ¬ (a ≡ 𝟘)
+      → ¬ (b ≡ 𝟘)
+      → ((j : ℕ) → j <ℕ n → b * B k j ≡ (a - u k) * A k j + blend n u A j)
+      → IsRegular n A
+      → IsRegular n B
+  one_way A B a b same first second column regular v h l below =
+      either (ℕ_discrete l k) (λ e. ap v e ∙ at_k)
+        λ e.
+          cancel b _ second
+            (lin (none l below & (w l).2 e & multiple (u l) at_k) (reify atom) unfold follows in tt)
     where
-      own : (m : ℕ) → Expands p (fall p.terms * 𝟙) λ i. g m i * 𝟙
-      own m = smooth m _ _ expands-one
+      w : (l : ℕ) → (it : ℚ) × (l ≡ k → it ≡ a * v k) × (¬ (l ≡ k) → it ≡ b * v l + v k * u l)
+      w l = pick l k _ _
 
-      near : (m : ℕ) (i : p.Point) → g m i * 𝟙 - expansion (own m).c (p.t i) p.terms ≤± 𝟙
-      near m i = cancel_two _ _ _ ((own m).is_near i)
+      none : (l : ℕ) → l <ℕ n → (w l).0 ≡ 𝟘
+      none =
+          regular (λ l. (w l).0)
+            λ j row.
+              lin
+                (upto-except b (v k) (λ l. v l * B l j) (λ l. u l * A l j) (λ l. (w l).0 * A l j) k
+                    (λ l e.
+                      lin (multiple (A l j) ((w l).2 e) & multiple (b * v l) (same l j e))
+                        (reify atom) unfold follows in tt)
+                    n inside
+                  & multiple (A k j) ((w k).1 refl)
+                  & multiple b (h j row)
+                  & multiple (v k) (column j row))
+                (reify atom) unfold follows in tt
 
-      Agree : (length m n : ℕ) → Type 0
-      Agree length m n = (j : ℕ) → j <ℕ length → (own m).c j - (own n).c j ≤± 𝟙
+      at_k : v k ≡ 𝟘
+      at_k = cancel a _ first (sym ((w k).1 refl) ∙ none k inside)
 
-      first : (length rest : ℕ)
-          → length +ℕ rest ≡ suc p.terms
-          → Boxes (2 *ℕ length *ℕ (length +ℕ 2 *ℕ rest)) (Agree length)
-      first zero rest _ =
-          (λ _. 0, λ _. one-le-pow _ 2 omega, λ _ _ _ j none. absurd (omega only none))
-      first (suc k) rest all =
-          boxes-both (Agree (suc k)) _ (4 *ℕ rest +ℕ 2) _ (first k (suc rest) (omega only all))
-            (boxes-by_size (4 *ℕ rest) (λ m. (own m).c k)
-              λ m. cancel_two (4 *ℕ k) _ _ (
-                lin ((own m).falls k & two-add (4 *ℕ k) (4 *ℕ rest) (4 *ℕ p.terms) (omega only all))
-                  (reify atom) unfold follows in tt))
-            grind
-            λ m n before last j below.
-              either (ℕ_discrete k j) (λ e. subst (λ j. (own m).c j - (own n).c j ≤± 𝟙) e last)
-                λ e. before j (omega only (e, below))
+  exchange : (A B : Matrix) (b : ℚ)
+      → ((l j : ℕ) → ¬ (l ≡ k) → B l j ≡ A l j)
+      → ¬ (u k ≡ 𝟘)
+      → ¬ (b ≡ 𝟘)
+      → ((j : ℕ) → j <ℕ n → b * B k j ≡ blend n u A j)
+      → (IsRegular n A → IsRegular n B) × (IsRegular n B → IsRegular n A)
+  exchange A B b same first second column =
+      (one_way A B (u k) b same first second
+          λ j row. lin (column j row) (reify atom) unfold follows in tt,
+        one_way B A (neg b) (neg (u k)) (λ l j e. sym (same l j e))
+          (λ e. second (lin e (reify atom) unfold follows in tt))
+          (λ e. first (lin e (reify atom) unfold follows in tt))
+          λ j row.
+            lin
+              (column j row
+                & upto-except 𝟙 𝟘 (λ l. u l * A l j) u (λ l. u l * B l j) k
+                    (λ l e. lin (multiple (u l) (same l j e)) (reify atom) unfold follows in tt) n
+                    inside)
+              (reify atom) unfold follows in tt)
+
+highest : (u : ℕ → ℚ) (d : ℕ → ℕ) (start : ℕ)
+    → ¬ (u start ≡ 𝟘)
+    → (n : ℕ)
+    → (k : ℕ) × (k <ℕ max n (suc start)) × ¬ (u k ≡ 𝟘) × ((l : ℕ) → l <ℕ n → d k <ℕ d l → u l ≡ 𝟘)
+highest u d start used zero = (start, omega, used, λ l none. absurd (omega only none))
+highest u d start used (suc n) =
+    let (k, inside, own, others) = highest u d start used n in
+    let more =
+      λ (k' : ℕ) (higher : d k ≤ℕ d k') (last : d k' <ℕ d n → u n ≡ 𝟘) (l : ℕ) (below : l <ℕ suc n)
+          (above : d k' <ℕ d l).
+        either (ℕ_discrete l n) (λ e. ap u e ∙ last (omega only (above, ap d e)))
+          λ e. others l (omega only (e, below)) (omega only (higher, above)) in
+    either (ℚ_discrete (u n) 𝟘) (λ e. (k, omega only inside, own, more k omega λ _. e))
+      λ e.
+        either (dec_le (d k) (d n)) (λ h. (n, omega, e, more n h λ none. absurd (omega only none)))
+          λ h. (k, omega only inside, own, more k omega λ none. absurd (omega only (h, none)))
+
+pub record Column : Type 0 where
+  pub degree : ℕ
+  pub lead : (row : ℕ) → ℚ
+  pub at : (row : ℕ) → ℚ → ℚ
+  pub is_poly : (j : ℕ) → Poly degree (lead j) (at j)
+
+divide : (d : ℕ) (lead : ℕ → ℚ) (at : ℕ → ℚ → ℚ) (a : ℚ)
+    → ((j : ℕ) → Poly d (lead j) (at j))
+    → ¬ ((j : ℕ) → at j a ≡ lead j)
+    → (it : Column) × (it.degree <ℕ d)
+      × ((j : ℕ) → it.lead j ≡ lead j)
+      × ((j : ℕ) (z : ℚ) → at j z ≡ at j a + (z - a) * it.at j z)
+divide zero lead at a p varies = absurd (varies λ j. p j a)
+divide (suc d) lead at a p _ =
+    (record { degree = d; lead = lead; at = λ j. (p j a).0; is_poly = λ j. (p j a).1 },
+      let less : d <ℕ suc d = omega in less, λ _. refl, λ j. (p j a).2)
+
+mod _ (n : ℕ) where
+  abbrev pub degrees : (ℕ → Column) → ℕ
+  degrees C = count (λ l. (C l).degree) n
+
+  abbrev pub LeadsRegular : (ℕ → Column) → Type 0
+  LeadsRegular C = IsRegular n λ l. (C l).lead
+
+  abbrev pub RegularAt : (ℕ → Column) → ℚ → Type 0
+  RegularAt C z = IsRegular n λ l j. (C l).at j z
+
+  abbrev Lowered : (ℕ → Column) → ℚ → Type 0
+  Lowered C a =
+      (D : ℕ → Column) × (degrees D <ℕ degrees C)
+      × LeadsRegular D
+      × ((z : ℚ) → ¬ (z - a ≡ 𝟘) → RegularAt D z → RegularAt C z)
+
+  -- The blend that is 0 at a, over z - a, takes the place of its highest column.
+  lower : (C : ℕ → Column) (a : ℚ) (u : ℕ → ℚ) (k : ℕ)
+      → LeadsRegular C
+      → ((j : ℕ) → j <ℕ n → blend n u (λ l j. (C l).at j a) j ≡ 𝟘)
+      → k <ℕ n
+      → ¬ (u k ≡ 𝟘)
+      → ((l : ℕ) → l <ℕ n → (C k).degree <ℕ (C l).degree → u l ≡ 𝟘)
+      → Lowered C a
+  lower C a u k regular root inside used top =
+      let (new, less, lead, quotient) =
+        divide d (blend n w leads) (λ j z. blend n u (values z) j) a (λ j. blended j n omega)
+          λ same. kept (regular w (λ j row. sym (same j) ∙ root j row) k inside) in
+      let D = λ (l : ℕ). pick l k new (C l) in
+      let degree = λ (it : Column). it.degree in
+      (λ l. (D l).0,
+        count-less _ _ k
+          (λ l.
+            either (ℕ_discrete l k)
+              (λ e. omega only (less, ap degree ((D l).1 e), ap degree (ap C e)))
+              λ e. omega only (ap degree ((D l).2 e)))
+          (omega only (less, ap degree ((D k).1 refl))) n inside,
+        (exchange n k inside w leads (λ l. (D l).0.lead) 𝟙
+            (λ l j e. ap (λ (it : Column). it.lead j) ((D l).2 e)) kept
+            (λ e. lin e (reify atom) unfold follows in tt)
+            λ j _.
+              lin (lead j & ap (λ (it : Column). it.lead j) ((D k).1 refl)) (reify atom)
+                unfold follows in tt).0
+          regular,
+        λ z apart.
+          (exchange n k inside u (values z) (λ l j. (D l).0.at j z) (z - a)
+            (λ l j e. ap (λ (it : Column). it.at j z) ((D l).2 e)) used apart
+            λ j row.
+              lin
+                (root j row
+                  & quotient j z
+                  & multiple (z - a) (ap (λ (it : Column). it.at j z) ((D k).1 refl)))
+                (reify atom) unfold follows in tt).1)
+    where
+      d : ℕ
+      d = (C k).degree
+
+      leads : Matrix
+      leads l = (C l).lead
+
+      values : ℚ → Matrix
+      values z l j = (C l).at j z
+
+      -- Only the highest columns add to the blend's leading coefficients.
+      w : ℕ → ℚ
+      w l = (pick (C l).degree d (u l) 𝟘).0
+
+      kept : ¬ (w k ≡ 𝟘)
+      kept e = used (sym ((pick d d (u k) 𝟘).1 refl) ∙ e)
+
+      blended : (j m : ℕ) → m ≤ℕ n → Poly d (blend m w leads j) λ z. blend m u (values z) j
+      blended j zero _ = poly-zero d
+      blended j (suc m) below =
+          let before = blended j m (omega only below) in
+          let weight = pick (C m).degree d (u m) 𝟘 in
+          let plus = λ (c : ℚ) (f : ℚ → ℚ).
+            poly-sum d (u m) (blend m w leads j) c (blend (suc m) w leads j)
+              (λ z. blend m u (values z) j) f (λ z. blend (suc m) u (values z) j) before in
+          either (ℕ_discrete (C m).degree d)
+            (λ e.
+              plus (leads m j) ((C m).at j)
+                (subst (λ it. Poly it (leads m j) ((C m).at j)) e ((C m).is_poly j))
+                (lin (multiple (leads m j) (weight.1 e)) (reify atom) unfold follows in tt)
+                λ z. ring (reify atom) unfold alike in tt)
+            λ e.
+              either (dec_le (C m).degree d)
+                (λ h.
+                  plus 𝟘 ((C m).at j) (poly-raise _ d _ _ (omega only (e, h)) ((C m).is_poly j))
+                    (lin (multiple (leads m j) (weight.2 e)) (reify atom) unfold follows in tt)
+                    λ z. ring (reify atom) unfold alike in tt)
+                λ h.
+                  plus 𝟘 (λ _. 𝟘) (poly-zero d)
+                    (lin (multiple (leads m j) (weight.2 e)) (reify atom) unfold follows in tt)
+                    λ z.
+                      lin (multiple (values z m j) (top m (omega only below) (omega only h)))
+                        (reify atom) unfold follows in tt
+
+  pub few_singular : (point : ℕ → ℚ) (m : ℕ) (C : ℕ → Column)
+      → AreDistinct m point
+      → degrees C <ℕ m
+      → LeadsRegular C
+      → ¬ ((i : ℕ) → i <ℕ m → ¬ RegularAt C (point i))
+  few_singular point zero C _ none _ _ = omega only none
+  few_singular point (suc m) C distinct few regular singular = singular m omega λ u root l below.
+      either (ℚ_discrete (u l) 𝟘) (λ e. e)
+        λ e.
+          let (k, inside, used, top) = highest u (λ l. (C l).degree) l e n in
+          let (D, fewer, still, back) =
+            lower C (point m) u k regular root (omega only (inside, below)) used top in
+          absurd (
+            few_singular point m D (λ i j less below. distinct i j less (omega only below))
+              (omega only (few, fewer)) still
+              λ i early h. singular i (omega only early) (back _ (distinct i m early omega) h))

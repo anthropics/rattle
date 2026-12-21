@@ -1,578 +1,496 @@
--- Copyright (c) 2025 Rida Hamadani. All rights reserved.
+-- Copyright (c) 2021 Kyle Miller. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rida Hamadani
+-- Authors: Kyle Miller, Daniel Weber
 -- Modified by Anthropic, 2026-12-13
 --
--- # Subwalks
+-- # Traversing walks
 --
--- We define a relation on walks stating that one walk is the subwalk of another.
+-- Functions that help access different parts of a walk.
 --
 -- ## Main definitions
 --
--- * `SimpleGraph.Walk.IsSubwalk`: A relation on walks stating that the first walk is a contiguous
---   subwalk of the second walk.
+-- * `SimpleGraph.Walk.get_vert`:
+--   Get the nth vertex encountered in a walk, or the last one if `n` is too large
+-- * `SimpleGraph.Walk.snd`: The second vertex of a walk, or the only vertex in an empty walk
+-- * `SimpleGraph.Walk.penultimate`:
+--   The penultimate vertex of a walk, or the only vertex in an empty walk
+-- * `SimpleGraph.Walk.first_dart`: The first dart of a non-empty walk
+-- * `SimpleGraph.Walk.last_dart`: The last dart of a non-empty walk
 --
 -- ## Tags
--- walks, subwalks
+-- walks
 
-from mathlib.Base.Notation use ◌≢◌
+use mathlib.Algebra.Arithmetic.FinPrelude as Fin
+from mathlib.Base.Solve use atomₛ, by_cases_on, ◌&◌
 from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph, SimpleGraph-Adj
 from mathlib.Combinatorics.SimpleGraph.Dart use SimpleGraph-Dart-coded
-from mathlib.Combinatorics.SimpleGraph.Maps use ◌→g◌
-from mathlib.Combinatorics.SimpleGraph.Walk.Basic use SimpleGraph-Walk-coded
-use mathlib.Core.Data.Option.Instances.Option
+from mathlib.Combinatorics.SimpleGraph.Walk.Basic use SimpleGraph-Walk-Nil-encodes
 use mathlib.Core.Ext.Prod
-from mathlib.Core.GetElem use ◌⟬◌⟭'◌, ◌⟬◌⟭?
+from mathlib.Core.GetElem use get_elem?-neg, ◌⟬◌⟭'◌, ◌⟬◌⟭?
 from mathlib.Data.Sym.Sym2 use s⟨◌，◌⟩
-use mathlib.Data.Sym.Sym2.Sym2
 from mathlib.Instances.Parts.Data use basics, lists, naturals
 from mathlib.Prelude.Base use
-    Coded, El, List, ap, ap₂, code_of, dec, enc, in_eq, in_refl, obtain, obtain₂, or_elim, or_inl,
-    or_inr, refl, some, subst, suc, sym, witness₂, zero, Ω, ℕ, ∃_reads, ∃₂, ∥∥₁_map, ≡_reads, -◌,
-    ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡◌, ◌≤◌, ◌⊆ₗ◌, ⟦◌⟧
-from mathlib.Prelude.Basic use RelHom-fun_like-coe, le_rfl, ◌<:+:◌, （◌，◌）
+    Coded, El, Option, ap, by_em, dec, enc, enc_iff, fun_ext, none, obtain, obtain₂, or_elim,
+    or_inl, or_inr, recode, refl, some, suc, sym, witness₂, zero, ℕ, ∃, -◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈◌,
+    ◌∙◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use
+    DecidableEq, Set-has_membership, beq_of_decidable_eq, lawful_beq_of_decidable_eq, le_of_eq,
+    le_of_lt, ◌<:+:◌, ◌∘◌
 from mathlib.Solve.Omega use nat_arith
 from std.List use [], ◌∷◌
-use std.Logic.Iff
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec
-
+from std.Logic use ◌≢◌
+mod Iff where
+  pub from mathlib.Basic.Logic.Basic.Iff use not
 mod List where
-  pub from mathlib.Core.Data.List.Basic.List use
-      IsInfix, append_assoc, drop-eq-nil_of_le, drop-zero, drop_last, length-append, nil-append
-  pub from mathlib.Core.Data.List.BasicAux.List use get_elem-append_left, get_elem-append_right
+  pub from mathlib.Core.Data.List.Basic.List use drop_last, get_last, head, idx_of
+  pub from mathlib.Core.Data.List.BasicAux.List use get_d
+  pub from mathlib.Core.Data.List.Find.List use get_elem-idx_of, idx_of-lt-length_iff
   pub from mathlib.Core.Data.List.Lemmas.List use
-      get_elem-drop_last, get_elem-tail, get_elem-zero, mem-map
+      drop_last-concat-get_last, get-eq-get_elem, get_d-eq-get_elem?-get_d, get_elem-drop_last,
+      get_elem-tail, get_last-eq-get_elem, get_last-map, get_last-mem, head-eq-get_elem, head-map,
+      head-mem, mem-append, mem-cons, mem_iff_get_elem, not-mem-nil
   pub from mathlib.Core.Data.List.Nat.Sublist.List use infix_iff_get_elem?
-  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use drop-append
-  pub from mathlib.Core.Data.List.Sublist.List use infix-append'
-  pub from mathlib.Core.Data.List.TakeDrop.List use tail-drop
   pub from mathlib.Core.GetElem.List use get_elem?-eq-get_elem
-  pub from mathlib.Core.Prelude.List use length
-  pub from mathlib.Data.List.Infix.List use infix_antisymm, singleton-infix_iff, take-IsPrefix-take
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use drop, tail, take
-
-  pub mod IsInfix where
-    pub from mathlib.Core.Data.List.Basic.List.IsInfix use fold, «unfold»
-    pub from mathlib.Core.Data.List.Sublist.List.IsInfix use map, subset
-
-  pub mod IsPrefix where
-    pub from mathlib.Core.Data.List.Sublist.List.IsPrefix use is_infix
-
+  pub from mathlib.Core.Prelude.List use get, length
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use tail
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use exists_eq-add_of_le
-  pub from mathlib.Algebra.Arithmetic.NatMinMax use min-eq_left
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-le-succ
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add_comm, lt-add-one_of_le, one-lt-two, sub-add_cancel, succ-le-succ_iff, succ-lt-succ_iff,
+      zero-add, zero-lt-two
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_lt-succ, sub-le
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.List.Set use range-List-get
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-range, range
 
 pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use Adj-symm
+  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use Adj-ne
   pub from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph use Dart
-  pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph use Adj-to_walk, Walk
+  pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph use Walk
 
   pub mod Dart where
-    pub from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph.Dart use adj, ext, mk
+    pub from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph.Dart use ext, ext_iff
     unfoldable pub from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph.Dart use edge
 
   pub mod Walk where
     pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk use
-        Adj-of_mem-edges, Nil, cons-at, fst-darts-get_elem, fst-darts-get_elem-lt-length-drop_last,
-        head-support, length, length-darts, length-support, nil-at, not-Nil-cons,
-        not-Nil_iff_lt-length, snd-darts-get_elem, snd-darts-get_elem-lt-length-tail, support-ne-nil
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Maps.SimpleGraph.Walk use map, support-map
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Operations.SimpleGraph.Walk use
-        append-concat, append-nil, append-take-drop-eq, append_assoc, concat, copy, copy_rfl_rfl,
-        darts-append, drop, drop-drop, drop-get_vert, drop-support-eq-support-drop-min,
-        edges-append, ext_support, length-append, support-append,
-        support-append-eq-support-drop_last-append, support-copy, support-take, take
-    pub from mathlib.Combinatorics.SimpleGraph.Walk.Traversal.SimpleGraph.Walk use
-        Adj-of_infix-support, get_vert, get_vert-eq-support-get_elem, get_vert-length
+        Nil, cons-at, darts, darts-eq-nil, edges-eq-nil, fst-darts-get_elem,
+        fst-darts-get_elem-lt-length-drop_last, get_elem-edges-eq-edge-get_elem-darts,
+        get_last-support, length-darts, length-edges, length-support, nil-at, not-Nil_iff_lt-length,
+        snd-darts-get_elem, snd-darts-get_elem-lt-length-tail, start_mem-support, support-ne-nil
     unfoldable pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk use
-        darts, edges, support
-    unfoldable pub from mathlib.Combinatorics.SimpleGraph.Walk.Operations.SimpleGraph.Walk use
-        append, drop_last, tail
+        edges, length, support
+
+    pub mod Nil where
+      pub from mathlib.Combinatorics.SimpleGraph.Walk.Basic.SimpleGraph.Walk.Nil use fold
 
 pub mod SimpleGraph where
   pub mod Walk where
-    mod _ {ℓ} {V : Type ℓ} {G : SimpleGraph V} {u₁ v₁ u₂ v₂ : V} (p : Walk G u₁ v₁)
-        (q : Walk G u₂ v₂) where
-      unfoldable pub IsSubwalkᵖ : Ω
-      IsSubwalkᵖ =
-          code_of (∃₂ λ (ru : Walk G u₂ u₁) (rv : Walk G v₁ v₂). q ≡ append (append ru p) rv)
-
-      -- `IsSubwalk p q` means that the walk `p` is a contiguous subwalk of the walk
-      -- `q`.
-      abbrev pub IsSubwalk : Type 0
-      IsSubwalk = El IsSubwalkᵖ
-
-    pub mod IsSubwalk where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-        pub fold :
-            {u₁ v₁ u₂ v₂ : V} {p : Walk G u₁ v₁} {q : Walk G u₂ v₂}
-            (h : ∃₂ λ (ru : Walk G u₂ u₁) (rv : Walk G v₁ v₂). q ≡ append (append ru p) rv)
-            → IsSubwalk p q
-        unfolding IsSubwalkᵖ
-        fold h = enc h
-
-        pub rfl : {u v : V} (p : Walk G u v) → IsSubwalk p p
-        unfolding append
-        rfl p = fold (witness₂ Walk.nil Walk.nil (sym (append-nil p)))
-
-        pub nil_start : {u v : V} (q : Walk G u v) → IsSubwalk (nil-at {u = u}) q
-        unfolding append
-        nil_start q = fold (witness₂ Walk.nil q refl)
-
-        pub nil-end : {u v : V} (q : Walk G u v) → IsSubwalk (nil-at {u = v}) q
-        nil-end q = fold (witness₂ q Walk.nil (rw (append-nil, append-nil)))
-
-        pub «unfold» : {u₁ v₁ u₂ v₂ : V} {p : Walk G u₁ v₁} {q : Walk G u₂ v₂} (h : IsSubwalk p q)
-            → ∃₂ λ (ru : Walk G u₂ u₁) (rv : Walk G v₁ v₂). q ≡ append (append ru p) rv
-        unfolding IsSubwalkᵖ
-        «unfold» h = dec h
-
-        pub cons :
-            {u v u' v' w : V} {p : Walk G u v} {q : Walk G u' v'} (hpq : IsSubwalk p q)
-            (h : SimpleGraph-Adj G w u')
-            → IsSubwalk p (cons-at h q)
-        unfolding append
-        cons hpq h =
-            obtain₂ («unfold» hpq)
-              λ r1 r2 e. fold (witness₂ (Walk.cons h r1) r2 (ap (Walk.cons h) e))
-
-    pub is_subwalk-cons {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v w : V} (p : Walk G u v)
-        (h : SimpleGraph-Adj G w u)
-        → IsSubwalk p (cons-at h p)
-    is_subwalk-cons p h = IsSubwalk.cons (IsSubwalk.rfl p) h
-
-    pub mod IsSubwalk where
-      pub concat {ℓ} :
-          {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v u' v' w : V} {p : Walk G u v}
-          {q : Walk G u' v'} (hpq : IsSubwalk p q) (h : SimpleGraph-Adj G v' w)
-          → IsSubwalk p (SimpleGraph.Walk.concat q h)
-      concat hpq h = obtain₂ («unfold» hpq) λ r1 r2 e. fold (
-          witness₂ r1 (SimpleGraph.Walk.concat r2 h)
-            (rw append-concat (ap (λ r. SimpleGraph.Walk.concat r h) e)))
-
-    pub is_subwalk-concat {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v w : V} (p : Walk G u v)
-        (h : SimpleGraph-Adj G v w)
-        → IsSubwalk p (concat p h)
-    is_subwalk-concat p h = IsSubwalk.concat (IsSubwalk.rfl p) h
-
-    pub mod IsSubwalk where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-        pub trans :
-            {u₁ v₁ u₂ v₂ u₃ v₃ : V} {p₁ : Walk G u₁ v₁} {p₂ : Walk G u₂ v₂} {p₃ : Walk G u₃ v₃}
-            (h₁ : IsSubwalk p₁ p₂) (h₂ : IsSubwalk p₂ p₃)
-            → IsSubwalk p₁ p₃
-        trans h₁ h₂ = obtain₂ («unfold» h₁) λ q1 r1 e1. obtain₂ («unfold» h₂) λ q2 r2 e2.
-            fold (witness₂ (append q2 q1) (append r1 r2) (rw (e2, e1) (simp append_assoc refl)))
-
-        pub nil_iff : {u v u' : V} (p : Walk G u v)
-            → IsSubwalk p (nil-at {u = u'})
-              ↔ ∃₂ λ (hu : u' ≐ u) (hv : u' ≐ v). p ≡ SimpleGraph.Walk.copy Walk.nil hu hv
-        unfolding append
-        nil_iff {u'} p = (λ h. obtain₂ («unfold» h) λ ru. fw ru p,
-            λ h. obtain₂ h λ hu hv e. rw e (
-              Eq.rec {motive = λ x hx. IsSubwalk (SimpleGraph.Walk.copy Walk.nil hx hv) Walk.nil}
-                (Eq.rec
-                  {motive = λ y hy. IsSubwalk (SimpleGraph.Walk.copy Walk.nil in_refl hy) Walk.nil}
-                  (let n0 = Walk.nil in
-                    let r : IsSubwalk (SimpleGraph.Walk.copy n0 in_refl in_refl) n0 =
-                      rw (copy_rfl_rfl n0) (rfl n0) in
-                    r)
-                  hv)
-                hu))
-          where
-            N : {a b : V} → Walk G a b → Type 0
-            N Walk.nil = Unit
-            N (Walk.cons _ _) = ⊥
-
-            fw : {a b : V} (ru : Walk G u' a) (q : Walk G a b) (rv : Walk G b u')
-                → Walk.nil ≡ append (append ru q) rv
-                → ∃₂ λ (hu : u' ≐ a) (hv : u' ≐ b). q ≡ SimpleGraph.Walk.copy Walk.nil hu hv
-            fw Walk.nil Walk.nil _ _ = witness₂ in_refl in_refl (sym (copy_rfl_rfl Walk.nil))
-            fw Walk.nil (Walk.cons _ _) _ e = absurd (subst N e tt)
-            fw (Walk.cons _ _) _ _ e = absurd (subst N e tt)
-
-        mod _ {v w u : V} {p₁ : Walk G v w} {p₂ : Walk G w u} {p₃ : Walk G v u}
-            (h : p₃ ≡ append p₁ p₂) where
-          pub of_append_left : IsSubwalk p₁ p₃
-          unfolding append
-          of_append_left = fold (witness₂ Walk.nil p₂ h)
-
-          pub of_append_right : IsSubwalk p₂ p₃
-          of_append_right = fold (witness₂ p₁ Walk.nil (rw append-nil h))
+    -- Get the `n`th vertex from a walk, where `n` is generally expected to be between `0` and
+    -- `SimpleGraph.Walk.length p`, inclusive.
+    -- If `n` is greater than or equal to `SimpleGraph.Walk.length p`, the result is the path's
+    -- endpoint.
+    unfoldable pub get_vert {ℓ} : {V : Type ℓ} {G : SimpleGraph V} {u v : V} → Walk G u v → ℕ → V
+    get_vert (Walk.nil {u = u'}) _ = u'
+    get_vert (Walk.cons {u = u'} _ _) zero = u'
+    get_vert (Walk.cons _ p) (suc n') = get_vert p n'
 
     mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-      pub nil-IsSubwalk_iff_exists : {u' u v : V} (q : Walk G u v)
-          → IsSubwalk (nil-at {u = u'}) q
-            ↔ ∃₂ λ (ru : Walk G u u') (rv : Walk G u' v). q ≡ append ru rv
-      nil-IsSubwalk_iff_exists q =
-          (λ h. obtain₂ (IsSubwalk.unfold h) λ a b e. witness₂ a b (rw append-nil at e),
-            λ h. IsSubwalk.fold (obtain₂ h λ a b e. witness₂ a b (rw append-nil e)))
+      pub get_vert-zero : {u v : V} (w : Walk G u v) → get_vert w 0 ≡ u
+      unfolding get_vert
+      get_vert-zero w = go w
+        where
+          go : {a b : V} (x : Walk G a b) → get_vert x 0 ≡ a
+          go Walk.nil = refl
+          go (Walk.cons _ _) = refl
 
-      pub length-le_of_IsSubwalk :
-          {u₁ v₁ u₂ v₂ : V} {q : Walk G u₁ v₁} {p : Walk G u₂ v₂} (h : IsSubwalk p q)
-          → length p ≤ length q
-      length-le_of_IsSubwalk h =
-          obtain₂ (IsSubwalk.unfold h)
-            λ ru rv e. rw (e, length-append, length-append) (omega nat_arith)
+      pub get_vert-nil : (u : V) {i : ℕ} → get_vert (nil-at {G = G} {u = u}) i ≡ u
+      unfolding get_vert
+      get_vert-nil u = refl
 
-    pub mod IsSubwalk where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-        pub take : {u v : V} (p : Walk G u v) (n : ℕ) → IsSubwalk (SimpleGraph.Walk.take p n) p
-        unfolding append
-        take p n =
-            fold (witness₂ Walk.nil (SimpleGraph.Walk.drop p n) (sym (append-take-drop-eq p n)))
+      pub get_vert_of_length-le :
+          {u v : V} (w : Walk G u v) {i : ℕ} (hi : length w ≤ i) → get_vert w i ≡ v
+      unfolding get_vert length
+      get_vert_of_length-le w hi = go w hi
+        where
+          go : {a b : V} (x : Walk G a b) {j : ℕ} → length x ≤ j → get_vert x j ≡ b
+          go Walk.nil h = refl
+          go (Walk.cons _ p) {j = zero} h = absurd (omega nat_arith)
+          go (Walk.cons _ p) {j = suc j} h = go p (Nat.succ-le-succ_iff.0 h)
 
-        pub drop : {u v : V} (p : Walk G u v) (n : ℕ) → IsSubwalk (SimpleGraph.Walk.drop p n) p
-        drop p n = fold (
-            witness₂ (SimpleGraph.Walk.take p n) Walk.nil
-              (rw append-nil (sym (append-take-drop-eq p n))))
+      pub get_vert-length : {u v : V} (w : Walk G u v) → get_vert w (length w) ≡ v
+      get_vert-length w = get_vert_of_length-le w (le_of_eq refl)
 
-        pub iff_support-IsInfix : {v w v' w' : V} {p₁ : Walk G v w} {p₂ : Walk G v' w'}
-            → IsSubwalk p₁ p₂ ↔ support p₁ <:+: support p₂
-        unfolding List.drop List.tail List.take
-        iff_support-IsInfix {p₁} {p₂} =
-            (λ h. obtain₂ («unfold» h) λ ru rv e. List.IsInfix.fold (
-                witness₂ (List.drop_last (support ru)) (List.tail (support rv))
-                  (rw (e, support-append, support-append-eq-support-drop_last-append) refl)),
-              λ h. obtain₂ (List.IsInfix.unfold h) bw)
+      pub Adj-get_vert-succ : {u v : V} (w : Walk G u v) {i : ℕ} (hi : i < length w)
+          → SimpleGraph-Adj G (get_vert w i) (get_vert w (i + 1))
+      unfolding get_vert length
+      Adj-get_vert-succ w hi = go w hi
+        where
+          go : {a b : V} (x : Walk G a b) {j : ℕ}
+              → j < length x
+              → El (G.Adj (get_vert x j) (get_vert x (j + 1)))
+          go Walk.nil h = absurd (omega nat_arith)
+          go (Walk.cons a p) {j = zero} h = rw (get_vert-zero p) a
+          go (Walk.cons _ p) {j = suc j} h = go p (Nat.succ-lt-succ_iff.0 h)
+
+      pub get_vert-cons-succ : {u v w : V} {n : ℕ} (p : Walk G v w) (h : SimpleGraph-Adj G u v)
+          → get_vert (cons-at h p) (n + 1) ≡ get_vert p n
+      unfolding get_vert
+      get_vert-cons-succ p h = refl
+
+      pub get_vert-cons :
+          {u v w : V} {n : ℕ} (p : Walk G v w) (h : SimpleGraph-Adj G u v) (hn : n ≢ 0)
+          → get_vert (cons-at h p) n ≡ get_vert p (n - 1)
+      unfolding Nat.sub
+      get_vert-cons {n} p h hn = go n hn
+        where
+          go : (m : ℕ) → m ≢ 0 → get_vert (Walk.cons h p) m ≡ get_vert p (m - 1)
+          go zero e = absurd (e refl)
+          go (suc m) e = get_vert-cons-succ p h
+
+      pub get_vert-mem-support : {u v : V} (p : Walk G u v) (i : ℕ) → get_vert p i ∈ support p
+      unfolding get_vert support
+      get_vert-mem-support p i = go p i
+        where
+          go : {a b : V} (x : Walk G a b) (j : ℕ) → get_vert x j ∈ support x
+          go Walk.nil j = List.mem-cons.1 (or_inl refl)
+          go (Walk.cons _ x) zero = List.mem-cons.1 (or_inl refl)
+          go (Walk.cons _ x) (suc j) = List.mem-cons.1 (or_inr (go x j))
+
+    -- The reverse equation is `SimpleGraph.Walk.support-get_elem-eq-get_vert`.
+    pub get_vert-eq-support-get_elem {ℓ} :
+        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} {n : ℕ} (p : Walk G u v)
+        (h : n ≤ length p)
+        → get_vert p n
+          ≡ support p ⟬ n ⟭' coe 1 0 (i. n < length-support p i) (Nat.lt-add-one_of_le h)
+    unfolding get_vert length support
+    get_vert-eq-support-get_elem {n = zero} Walk.nil h = refl
+    get_vert-eq-support-get_elem {n = suc m} Walk.nil h =
+        let z : ⊥ = omega (nat_arith, h) in absurd z
+    get_vert-eq-support-get_elem {n = zero} (Walk.cons e q) h = refl
+    get_vert-eq-support-get_elem {n = suc m} (Walk.cons e q) h =
+        let h' : m ≤ length q = omega (nat_arith, h) in get_vert-eq-support-get_elem q h'
+
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ where
+      mod _ {G : SimpleGraph V} {u v : V} where
+        -- For the reverse direction, see `get_vert-eq-support-get_elem`.
+        pub support-get_elem-eq-get_vert :
+            {n : ℕ} (p : Walk G u v) (h : n < List.length (support p))
+            → support p ⟬ n ⟭' h ≡ get_vert p n
+        support-get_elem-eq-get_vert {n} p h =
+            let h2 = rw (length-support p) at h in
+            let h' : n ≤ length p = omega nat_arith in sym (get_vert-eq-support-get_elem p h')
+
+        pub get_vert-eq-support-get_elem? :
+            {n : ℕ} (p : Walk G u v) (h : n ≤ length p) → some (get_vert p n) ≡ support p ⟬ n ⟭?
+        get_vert-eq-support-get_elem? p h = rw (get_vert-eq-support-get_elem p h,
+            List.get_elem?-eq-get_elem (rw (length-support p) (Nat.lt-add-one_of_le h)))
+
+        pub get_vert-eq-get_d-support :
+            (p : Walk G u v) (n : ℕ) → get_vert p n ≡ List.get_d (support p) n v
+        get_vert-eq-get_d-support p n =
+            by_em (n ≤ length p)
+              (λ hl. rw (List.get_d-eq-get_elem?-get_d, ← get_vert-eq-support-get_elem? p hl) refl)
+              λ hn.
+                let e = length-support p in
+                let hl : length p ≤ n = omega nat_arith in
+                rw (List.get_d-eq-get_elem?-get_d,
+                    get_elem?-neg (support p) n λ c. hn (omega nat_arith))
+                  (get_vert_of_length-le p hl)
+
+      pub get_vert-support-idx_of :
+          ⦃dV : DecidableEq V⦄ {G : SimpleGraph V} {u v w : V} (p : Walk G u v) (h : w ∈ support p)
+          → get_vert p (List.idx_of w (support p)) ≡ w
+      get_vert-support-idx_of {w} p h =
+          let hl = List.idx_of-lt-length_iff.1 h in
+          let q : List.idx_of w (support p) ≤ length p =
+            omega (rw length-support at hl, nat_arith) in
+          rw (get_vert-eq-support-get_elem p q) (List.get_elem-idx_of hl)
+
+      mod _ {G : SimpleGraph V} {u v : V} where
+        pub get_vert-comp-val-eq-get-support :
+            (p : Walk G u v) → get_vert p ∘ (λ a. a.val) ≡ List.get (support p)
+        get_vert-comp-val-eq-get-support p = fun_ext λ i.
+            let hi = rw length-support at (Fin.is_lt i) in
+            get_vert-eq-support-get_elem p (omega (hi, nat_arith))
+
+        pub range-get_vert-eq-range-support-get_elem :
+            (p : Walk G u v) → Set.range (get_vert p) ≡ Set.range (List.get (support p))
+        range-get_vert-eq-range-support-get_elem p = Set.ext λ x.
+            (λ h. rw Set.range-List-get (
+                dec (
+                  rw Set.mem-of_pred-eq
+                    (obtain (Set.mem-range.0 h) λ n e. rw (← e) (get_vert-mem-support p n)))),
+              λ h. Set.mem-range.1 (
+                obtain (Set.mem-range.0 h) λ i e. ∣ (i.val,
+                  get_vert-eq-support-get_elem p
+                      (Nat.le_of_lt-succ (rw length-support at (Fin.is_lt i)))
+                    ∙ sym (List.get-eq-get_elem {i = i})
+                    ∙ e) ∣₁))
+
+        pub darts-get_elem-eq-get_vert : {p : Walk G u v} (n : ℕ) (h : n < List.length (darts p))
+            → darts p ⟬ n ⟭' h ≡ record {
+              to_prod = (get_vert p n, get_vert p (n + 1));
+              adj' = Adj-get_vert-succ p (coe 0 1 (i. n < length-darts p i) h);
+            }
+        darts-get_elem-eq-get_vert {p} n h =
+            let hl = rw length-darts at h in
+            Dart.ext _ _ (
+              Prod.ext
+                (fst-darts-get_elem h
+                  ∙ List.get_elem-drop_last (fst-darts-get_elem-lt-length-drop_last h)
+                  ∙ sym (get_vert-eq-support-get_elem p (le_of_lt {α = ℕ} hl)))
+                (snd-darts-get_elem h
+                  ∙ List.get_elem-tail (snd-darts-get_elem-lt-length-tail h)
+                  ∙ sym (get_vert-eq-support-get_elem p (omega (hl, nat_arith)))))
+
+        pub get_elem-edges : {p : Walk G u v} {i : ℕ} (h : i < List.length (edges p))
+            → edges p ⟬ i ⟭' h ≡ s⟨ get_vert p i ， get_vert p (i + 1) ⟩
+        unfolding Dart.edge
+        get_elem-edges h =
+            rw (get_elem-edges-eq-edge-get_elem-darts h, darts-get_elem-eq-get_vert) refl
+
+        pub mk-mem-edges_iff_exists : {u' v' : V} (p : Walk G u v)
+            → s⟨ u' ， v' ⟩ ∈ edges p
+              ↔ ∃ λ (i : ℕ). i < length p × s⟨ get_vert p i ， get_vert p (i + 1) ⟩ ≡ s⟨ u' ， v' ⟩
+        mk-mem-edges_iff_exists p =
+            (λ m. obtain₂ (List.mem_iff_get_elem.0 m) λ i h e.
+                let hl : i < List.length (edges p) = h in
+                ∣ (i, (rw (length-edges p) at hl, sym (get_elem-edges hl) ∙ e)) ∣₁,
+              λ ex. obtain ex λ i hx.
+                let hl : i < List.length (edges p) = rw (length-edges p) hx.0 in
+                List.mem_iff_get_elem.1 (witness₂ i hl (get_elem-edges hl ∙ hx.1)))
+
+        pub Adj-of_infix-support :
+            {u' v' : V} {p : Walk G u v} (h : u' ∷ v' ∷ [] <:+: support p) → SimpleGraph-Adj G u' v'
+        Adj-of_infix-support {u'} {v'} {p} h = obtain (List.infix_iff_get_elem?.0 h) λ k hk.
+            let hi : k < length p = omega (nat_arith, hk.0, length-support p) in
+            let hl : k ≤ length p = omega (nat_arith, hi) in
+            let hs : k + 1 ≤ length p = omega (nat_arith, hi) in
+            let e₀ : get_vert p k ≡ u' = ap g (
+              get_vert-eq-support-get_elem? p hl
+              ∙ rw (Nat.zero-add k) at (hk.1 0 Nat.zero-lt-two)) in
+            let e₁ : get_vert p (k + 1) ≡ v' = ap g (
+              get_vert-eq-support-get_elem? p hs
+              ∙ rw (Nat.add_comm 1 k) at (hk.1 1 Nat.one-lt-two)) in
+            rw (← e₀, ← e₁) (Adj-get_vert-succ p hi)
           where
-            ta : (A t : List V) → A ≢ [] → List.tail (A ++ t) ≡ List.tail A ++ t
-            ta [] t hh = absurd (hh refl)
-            ta (a ∷ A) t hh = refl
+            g : Option V → V
+            g none = u'
+            g (some a) = a
 
-            tad : (n : ℕ) (l : List V) → List.take n l ++ List.drop n l ≡ l
-            tad zero l = refl
-            tad (suc n) [] = refl
-            tad (suc n) (a ∷ l) = ap (λ r. a ∷ r) (tad n l)
+    mod _ {ℓ} {V : Type ℓ} {G : SimpleGraph V} {u v : V} (p : Walk G u v) where
+      -- The second vertex of a walk, or the only vertex in a nil walk.
+      abbrev pub snd : V
+      snd = get_vert p 1
 
-            gg :
-                {l l' : List V} {i j : ℕ} (q : l ≡ l') (r : i ≡ j) (a : i < List.length l)
-                (b : j < List.length l')
-                → l ⟬ i ⟭' a ≡ l' ⟬ j ⟭' b
-            gg {l} {i} {j} q r a b =
-                subst (λ L. (c : j < List.length L) → l ⟬ i ⟭' a ≡ L ⟬ j ⟭' c) q
-                  (subst (λ k. (c : k < List.length l) → l ⟬ i ⟭' a ≡ l ⟬ k ⟭' c) r λ _. refl) b
+      -- The penultimate vertex of a walk, or the only vertex in a nil walk.
+      abbrev pub penultimate : V
+      penultimate = get_vert p (length p - 1)
 
-            hnm : (s t : List V)
-                → s ++ support p₁ ++ t ≡ support p₂
-                → List.length s + length p₁ ≤ length p₂
-            hnm s t e =
-                let k =
-                  rw (List.length-append, List.length-append, length-support, length-support) at
-                    (ap List.length e) in
-                omega nat_arith
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
+      pub Adj-snd : {v w : V} {p : Walk G v w} (hp : ¬ Nil w p) → SimpleGraph-Adj G v (snd p)
+      Adj-snd {p} hp = rw (get_vert-zero p) at (Adj-get_vert-succ p (not-Nil_iff_lt-length.0 hp))
 
-            g : (s t : List V) (k : ℕ)
-                → s ++ support p₁ ++ t ≡ support p₂
-                → k ≤ length p₁
-                → get_vert p₂ (List.length s + k) ≡ get_vert p₁ k
-            g s t k e hk =
-                let b : List.length s + k < List.length (s ++ support p₁ ++ t) =
-                  rw (List.length-append, List.length-append, length-support) (omega nat_arith) in
-                let h : List.length s + k < List.length (s ++ support p₁) =
-                  rw (List.length-append, length-support) (omega nat_arith) in
-                let b4 : k < List.length (support p₁) = rw length-support (omega nat_arith) in
-                let r : List.length s + k - List.length s ≡ k = omega nat_arith in
-                let c : List.length s ≤ List.length s + k = omega nat_arith in
-                let m = hnm s t e in
-                let hn : List.length s + k ≤ length p₂ = omega nat_arith in
-                get_vert-eq-support-get_elem p₂ hn
-                ∙ gg (sym e) refl (rw (← e) b) b
-                ∙ List.get_elem-append_left h
-                ∙ List.get_elem-append_right c
-                ∙ gg refl r (rw r b4) b4
-                ∙ sym (get_vert-eq-support-get_elem p₁ hk)
+      pub snd-cons :
+          {u v w : V} (q : Walk G v w) (hadj : SimpleGraph-Adj G u v) → snd (cons-at hadj q) ≡ v
+      unfolding get_vert
+      snd-cons q hadj = get_vert-zero q
 
-            LL : (s A t : List V) (m : ℕ) (hm : List.length A ≡ m + 1) (hA : A ≢ [])
-                → s ++ A ++ t
-                  ≡ (List.take (List.length s + 1) (s ++ A ++ t) ++ List.tail A)
-                    ++ List.drop (List.length s + m + 1) (s ++ A ++ t)
-            LL s A t m hm hA =
-                let z0 : List.length s - List.length s ≡ 0 = omega nat_arith in
-                let d0 : List.drop (List.length s) (s ++ A ++ t) ≡ A ++ t =
-                  rw (List.append_assoc s A t, List.drop-append, List.drop-eq-nil_of_le le_rfl, z0,
-                      List.drop-zero, List.nil-append)
-                    refl in
-                let d1 : List.drop (List.length s + 1) (s ++ A ++ t) ≡ List.tail A ++ t =
-                  rw (← List.tail-drop, d0) (ta A t hA) in
-                let hl : List.length (s ++ A) ≤ List.length s + m + 1 =
-                  rw (List.length-append, hm) (omega nat_arith) in
-                let z : List.length s + m + 1 - (List.length s + (m + 1)) ≡ 0 = omega nat_arith in
-                let d2 : List.drop (List.length s + m + 1) (s ++ A ++ t) ≡ t =
-                  rw (List.drop-append, List.drop-eq-nil_of_le hl, List.length-append, hm, z,
-                      List.drop-zero, List.nil-append)
-                    refl in
-                rw (d2,
-                    List.append_assoc (List.take (List.length s + 1) (s ++ A ++ t)) (List.tail A) t,
-                    ← d1, tad (List.length s + 1) (s ++ A ++ t))
-                  refl
+      pub snd-mem-tail-support :
+          {u v : V} {p : Walk G u v} (h : ¬ Nil v p) → snd p ∈ List.tail (support p)
+      unfolding List.tail get_vert support
+      snd-mem-tail-support {u} {p = Walk.nil} h =
+          absurd (h (recode (Nil.fold {G = G} u Walk.nil λ _ x. x)))
+      snd-mem-tail-support {p = Walk.cons _ q} _ = rw get_vert-zero (start_mem-support q)
 
-            bw : (s t : List V) → s ++ support p₁ ++ t ≡ support p₂ → IsSubwalk p₁ p₂
-            bw s t e =
-                let A = support p₁ in
-                let X = support p₂ in
-                let n = List.length s + length p₁ in
-                let f1 =
-                  g s t 0 e (omega nat_arith)
-                  ∙ get_vert-eq-support-get_elem {n = 0} p₁ (omega nat_arith)
-                  ∙ List.get_elem-zero {l = A} _
-                  ∙ head-support p₁ in
-                let f2 = g s t (length p₁) e le_rfl ∙ get_vert-length p₁ in
-                let T = SimpleGraph.Walk.take p₂ (List.length s) in
-                let D = SimpleGraph.Walk.drop p₂ n in
-                let c1 = SimpleGraph.Walk.copy T in_refl (in_eq f1) in
-                let c2 = SimpleGraph.Walk.copy D (in_eq f2) in_refl in
-                fold (
-                  witness₂ c1 c2 (
-                    ext_support (
-                      sym e
-                      ∙ LL s A t (length p₁) (length-support p₁) (support-ne-nil p₁)
-                      ∙ ap
-                          (λ Y.
-                            (List.take (List.length s + 1) Y ++ List.tail A) ++ List.drop (n + 1) Y)
-                          e
-                      ∙ sym (
-                          support-append (append c1 p₁) c2
-                          ∙ ap₂ (λ a b. a ++ b)
-                              (support-append c1 p₁
-                                ∙ ap (λ a. a ++ List.tail A)
-                                    (support-copy T in_refl (in_eq f1)
-                                      ∙ support-take p₂ (List.length s)))
-                              (ap List.tail (
-                                  support-copy D (in_eq f2) in_refl
-                                  ∙ drop-support-eq-support-drop-min p₂ n
-                                  ∙ ap (λ k. List.drop k X) (Nat.min-eq_left (hnm s t e)))
-                                ∙ List.tail-drop {l = X})))))
+      -- For the reverse direction, see `SimpleGraph.Walk.snd-eq-support-get_elem-one`.
+      pub support-get_elem-one : {u v : V} {p : Walk G u v} (hp : 1 < List.length (support p))
+          → support p ⟬ 1 ⟭' hp ≡ snd p
+      support-get_elem-one {p} hp = sym (
+          get_vert-eq-support-get_elem p
+            let h : 1 < length p + 1 = rw length-support at hp in omega (nat_arith, h))
 
-        pub iff_darts-IsInfix :
-            {u v u' v' : V} {p₁ : Walk G u v} {p₂ : Walk G u' v'} (hnil : ¬ Nil v p₁)
-            → IsSubwalk p₁ p₂ ↔ darts p₁ <:+: darts p₂
-        iff_darts-IsInfix {p₁} {p₂} hnil = Iff.trans iff_support-IsInfix (
-            Iff.trans List.infix_iff_get_elem? (
-              Iff.trans
-                (λ e. ∥∥₁_map e λ (k, (hk, h)).
-                    (k, (let x = L p₁ in let y = L p₂ in omega nat_arith, fwd k hk h)),
-                  λ e. ∥∥₁_map e λ (k, (hk, h)).
-                    (k, (let x = L p₁ in let y = L p₂ in omega nat_arith, bwd k hk h)))
-                (Iff.symm List.infix_iff_get_elem?)))
-          where
-            L : {a b : V} (p : Walk G a b) → List.length (support p) ≡ List.length (darts p) + 1
-            L p = rw (length-support p, length-darts p)
+      pub snd-eq-support-get_elem-one-one-lt-length :
+          {u v : V} {p : Walk G u v} (hnil : ¬ Nil v p) → 1 < List.length (support p)
+      snd-eq-support-get_elem-one-one-lt-length {p} hnil =
+          by_cases_on (◌&◌ (enc hnil) (enc_iff (not-Nil_iff_lt-length {p = p}))) (reify atomₛ)
+            (omega only (nat_arith, length-support p))
 
-            F :
-                {a b : V} {p : Walk G a b} {i : ℕ} (hi : i < List.length (darts p))
-                (hs : i < List.length (support p))
-                → (darts p ⟬ i ⟭' hi).to_prod.0 ≡ support p ⟬ i ⟭' hs
-            F hi hs =
-                fst-darts-get_elem hi
-                ∙ List.get_elem-drop_last (fst-darts-get_elem-lt-length-drop_last hi)
+      -- For the reverse direction, see `support-get_elem-one`.
+      pub snd-eq-support-get_elem-one : {u v : V} {p : Walk G u v} (hnil : ¬ Nil v p)
+          → snd p ≡ support p ⟬ 1 ⟭' snd-eq-support-get_elem-one-one-lt-length hnil
+      snd-eq-support-get_elem-one hnil = sym (support-get_elem-one _)
 
-            T :
-                {a b : V} {p : Walk G a b} {i : ℕ} (hi : i < List.length (darts p))
-                (hs : i + 1 < List.length (support p))
-                → (darts p ⟬ i ⟭' hi).to_prod.1 ≡ support p ⟬ i + 1 ⟭' hs
-            T hi hs =
-                snd-darts-get_elem hi ∙ List.get_elem-tail (snd-darts-get_elem-lt-length-tail hi)
+      pub penultimate-nil : {v : V} → penultimate (nil-at {G = G} {u = v}) ≡ v
+      unfolding get_vert
+      penultimate-nil = refl
 
-            fwd :
-                (k : ℕ) (hk : List.length (support p₁) + k ≤ List.length (support p₂))
-                (h : (i : ℕ) (hi : i < List.length (support p₁))
-                  → support p₂ ⟬ i + k ⟭? ≡ some (support p₁ ⟬ i ⟭' hi))
-                (i : ℕ) (hi : i < List.length (darts p₁))
-                → darts p₂ ⟬ i + k ⟭? ≡ some (darts p₁ ⟬ i ⟭' hi)
-            fwd k hk h i hi =
-                let x = L p₁ in
-                let y = L p₂ in
-                let a : i + k < List.length (darts p₂) = omega nat_arith in
-                let b : i + k < List.length (support p₂) = omega nat_arith in
-                let c : i + k + 1 < List.length (support p₂) = omega nat_arith in
-                let w : i + 1 < List.length (support p₁) = omega nat_arith in
-                let q : i + 1 + k ≡ i + k + 1 = omega nat_arith in
-                rw (List.get_elem?-eq-get_elem a) (
-                  ap some (
-                    Dart.ext _ _ (
-                      Prod.ext
-                        (F a b
-                          ∙ Option.some_inj.0
-                              (sym (List.get_elem?-eq-get_elem b) ∙ h i (omega nat_arith))
-                          ∙ sym (F hi (omega nat_arith)))
-                        (T a c
-                          ∙ Option.some_inj.0 (
-                              sym (List.get_elem?-eq-get_elem c)
-                              ∙ subst (λ m. support p₂ ⟬ m ⟭? ≡ some (support p₁ ⟬ i + 1 ⟭' w)) q
-                                  (h (i + 1) w))
-                          ∙ sym (T hi w)))))
+      pub penultimate-cons-nil :
+          {u v : V} (h : SimpleGraph-Adj G u v) → penultimate (cons-at h (nil-at {G = G})) ≡ u
+      unfolding Nat.sub get_vert length
+      penultimate-cons-nil h = refl
 
-            bwd :
-                (k : ℕ) (hk : List.length (darts p₁) + k ≤ List.length (darts p₂))
-                (h : (i : ℕ) (hi : i < List.length (darts p₁))
-                  → darts p₂ ⟬ i + k ⟭? ≡ some (darts p₁ ⟬ i ⟭' hi))
-                (i : ℕ) (hi : i < List.length (support p₁))
-                → support p₂ ⟬ i + k ⟭? ≡ some (support p₁ ⟬ i ⟭' hi)
-            bwd k hk h zero hi =
-                let y = L p₂ in
-                let n : 0 < List.length (darts p₁) =
-                  rw (length-darts p₁) (not-Nil_iff_lt-length.0 hnil) in
-                let a : 0 + k < List.length (darts p₂) = omega nat_arith in
-                let b : 0 + k < List.length (support p₂) = omega nat_arith in
-                rw (List.get_elem?-eq-get_elem b) (
-                  ap some (
-                    sym (F a b)
-                    ∙ ap (λ z. z.to_prod.0)
-                        (Option.some_inj.0 (sym (List.get_elem?-eq-get_elem a) ∙ h 0 n))
-                    ∙ F n hi))
-            bwd k hk h (suc j) hi =
-                let x = L p₁ in
-                let y = L p₂ in
-                let n : j < List.length (darts p₁) = omega nat_arith in
-                let a : j + k < List.length (darts p₂) = omega nat_arith in
-                let b : j + k + 1 < List.length (support p₂) = omega nat_arith in
-                let q : suc j + k ≡ j + k + 1 = omega nat_arith in
-                rw (q, List.get_elem?-eq-get_elem b)
-                  (ap some (
-                    sym (T a b)
-                    ∙ ap (λ z. z.to_prod.1)
-                        (Option.some_inj.0 (sym (List.get_elem?-eq-get_elem a) ∙ h j n))
-                    ∙ T n hi))
+      pub penultimate-cons-cons :
+          {u v w w' : V} (h : SimpleGraph-Adj G u v) (h₂ : SimpleGraph-Adj G v w) (p : Walk G w w')
+          → penultimate (cons-at h (cons-at h₂ p)) ≡ penultimate (cons-at h₂ p)
+      unfolding Nat.sub get_vert length
+      penultimate-cons-cons h h₂ p = refl
 
-        pub nil_iff_mem-support :
-            {u v v' : V} (p : Walk G u v) → IsSubwalk (nil-at {u = v'}) p ↔ v' ∈ support p
-        unfolding support
-        nil_iff_mem-support {v'} p = Iff.trans iff_support-IsInfix (List.singleton-infix_iff v' _)
+      pub penultimate-cons_of_not-Nil :
+          {u v w : V} (h : SimpleGraph-Adj G u v) (p : Walk G v w) (hp : ¬ Nil w p)
+          → penultimate (cons-at h p) ≡ penultimate p
+      unfolding Nat.sub get_vert length
+      penultimate-cons_of_not-Nil h p hp =
+          let e : length p ≡ suc (length p - 1) = omega (nat_arith, not-Nil_iff_lt-length.0 hp) in
+          ap (get_vert (Walk.cons h p)) e
 
-        pub to_walk_iff_mem-darts : {u v u' v' : V} (p : Walk G u v) (h : SimpleGraph-Adj G u' v')
-            → IsSubwalk (Adj-to_walk h) p ↔ Dart.mk {G = G} （ u' ， v' ） h ∈ darts p
-        unfolding darts
-        to_walk_iff_mem-darts p h =
-            Iff.trans (iff_darts-IsInfix not-Nil-cons) (List.singleton-infix_iff _ _)
+      pub Adj-penultimate :
+          {v w : V} {p : Walk G v w} (hp : ¬ Nil w p) → SimpleGraph-Adj G (penultimate p) w
+      Adj-penultimate {p} hp =
+          let n = not-Nil_iff_lt-length.0 hp in
+          let a = Adj-get_vert-succ p {i = length p - 1} (omega (nat_arith, n)) in
+          rw (Nat.sub-add_cancel (omega (nat_arith, n)), get_vert-length) at a
 
-        pub to_walk-adj_iff_mem-darts :
-            {u v : V} {d : Dart G} (p : Walk G u v) → IsSubwalk (Adj-to_walk d.adj') p ↔ d ∈ darts p
-        to_walk-adj_iff_mem-darts {d} p = to_walk_iff_mem-darts p (Dart.adj d)
+      pub penultimate-mem-drop_last-support :
+          {u v : V} {p : Walk G u v} (h : ¬ Nil v p) → penultimate p ∈ List.drop_last (support p)
+      penultimate-mem-drop_last-support {p} h =
+          let m =
+            rw (← List.drop_last-concat-get_last (support-ne-nil p)) at
+              (get_vert-mem-support p (length p - 1)) in
+          or_elim (List.mem-append.0 m) (λ a. a)
+            λ b.
+              or_elim (List.mem-cons.0 b)
+                (λ e. absurd (Adj-ne {G = G} (Adj-penultimate h) (e ∙ get_last-support p)))
+                λ n. absurd (List.not-mem-nil n)
 
-        pub to_walk_iff_mem-edges : {u v u' v' : V} {p : Walk G u v} (h : SimpleGraph-Adj G u' v')
-            → IsSubwalk (Adj-to_walk h) p ∨₁ IsSubwalk (Adj-to_walk (Adj-symm {G = G} h)) p
-              ↔ s⟨ u' ， v' ⟩ ∈ edges p
-        unfolding Dart.edge edges
-        to_walk_iff_mem-edges {u'} {v'} {p} h =
-            let hs : El (G.Adj v' u') = Adj-symm {G = G} h in
-            (λ o.
-                or_elim o
-                  (λ a.
-                    List.mem-map.1
-                      (∣ (Dart.mk (u', v') h, ((to_walk_iff_mem-darts p h).0 a, refl)) ∣₁))
-                  λ b. List.mem-map.1 (
-                    ∣ (Dart.mk (v', u') hs, ((to_walk_iff_mem-darts p hs).0 b,
-                      Sym2.eq.1 (Sym2.Rel.iff'.1 (or_inr refl)))) ∣₁),
-              λ hm. obtain (List.mem-map.0 hm) λ d dh.
-                or_elim (Sym2.Rel.iff'.0 (Sym2.eq.0 dh.1))
-                  (λ e. or_inl (
-                    (to_walk_iff_mem-darts p h).1
-                      (subst (λ x. x ∈ darts p) (Dart.ext d (Dart.mk (u', v') h) e) dh.0)))
-                  λ e. or_inr (
-                    (to_walk_iff_mem-darts p hs).1
-                      (subst (λ x. x ∈ darts p) (Dart.ext d (Dart.mk (v', u') hs) e) dh.0)))
+      pub support-get_elem-length-sub-one-eq-penultimate-length-sub-one-lt :
+          {u v : V} {p : Walk G u v} → length p - 1 < List.length (support p)
+      support-get_elem-length-sub-one-eq-penultimate-length-sub-one-lt {p} =
+          rw (length-support p) (Nat.lt-add-one_of_le (Nat.sub-le _ 1))
 
-    pub infix-support_iff_mem-edges {ℓ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v u' v' : V} {p : Walk G u v}
-        → u' ∷ v' ∷ [] <:+: support p ∨₁ v' ∷ u' ∷ [] <:+: support p ↔ s⟨ u' ， v' ⟩ ∈ edges p
-    unfolding support
-    infix-support_iff_mem-edges {G} {p} =
-        (λ h.
-            simp
-              (← IsSubwalk.to_walk_iff_mem-edges {p = p} (
-                  or_elim h (Adj-of_infix-support {p = p})
-                    λ x. Adj-symm {G = G} (Adj-of_infix-support {p = p} x)),
-                IsSubwalk.iff_support-IsInfix, Iff.or)
-              h,
-          λ h.
-            simp (IsSubwalk.iff_support-IsInfix, Iff.or) at
-              ((IsSubwalk.to_walk_iff_mem-edges {p = p} (Adj-of_mem-edges p h)).1 h))
+      pub support-get_elem-length-sub-one-eq-penultimate : {u v : V} {p : Walk G u v}
+          → support p
+              ⟬ length p - 1 ⟭' support-get_elem-length-sub-one-eq-penultimate-length-sub-one-lt
+            ≡ penultimate p
+      support-get_elem-length-sub-one-eq-penultimate {p} =
+          sym (get_vert-eq-support-get_elem p (Nat.sub-le _ 1))
 
-    pub mod IsSubwalk where
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} where
-        pub antisymm :
-            {u v : V} {p₁ p₂ : Walk G u v} (h₁ : IsSubwalk p₁ p₂) (h₂ : IsSubwalk p₂ p₁) → p₁ ≡ p₂
-        antisymm h₁ h₂ =
-            ext_support (List.infix_antisymm (iff_support-IsInfix.0 h₁) (iff_support-IsInfix.0 h₂))
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {v w : V} where
+      mod _ (p : Walk G v w) (hp : ¬ Nil w p) where
+        -- The first dart of a walk.
+        unfoldable pub first_dart : Dart G
+        first_dart = record { to_prod = (v, snd p); adj' = Adj-snd hp }
 
-        pub support-subset :
-            {u v u' v' : V} {p₁ : Walk G u v} {p₂ : Walk G u' v'} (h : IsSubwalk p₂ p₁)
-            → support p₂ ⊆ₗ support p₁
-        support-subset h = List.IsInfix.subset (iff_support-IsInfix.0 h)
+        pub first_dart-to_prod : first_dart.to_prod ≡ (v, snd p)
+        unfolding first_dart
+        first_dart-to_prod = refl
 
-        pub edges-IsInfix :
-            {u v u' v' : V} {p₁ : Walk G u v} {p₂ : Walk G u' v'} (h : IsSubwalk p₁ p₂)
-            → edges p₁ <:+: edges p₂
-        edges-IsInfix {p₁} h = obtain₂ («unfold» h) λ ru rv e.
-            rw (e, edges-append (append ru p₁) rv, edges-append ru p₁, List.append_assoc (edges ru))
-              (List.infix-append' _ _ _)
+        -- The last dart of a walk.
+        unfoldable pub last_dart : Dart G
+        last_dart = record { to_prod = (penultimate p, w); adj' = Adj-penultimate hp }
 
-        pub edges-subset :
-            {u v u' v' : V} {p₁ : Walk G u v} {p₂ : Walk G u' v'} (h : IsSubwalk p₂ p₁)
-            → edges p₂ ⊆ₗ edges p₁
-        edges-subset h = List.IsInfix.subset (edges-IsInfix h)
+        pub last_dart-to_prod : last_dart.to_prod ≡ (penultimate p, w)
+        unfolding last_dart
+        last_dart-to_prod = refl
 
-        pub darts-IsInfix :
-            {u v u' v' : V} {p₁ : Walk G u v} {p₂ : Walk G u' v'} (h : IsSubwalk p₁ p₂)
-            → darts p₁ <:+: darts p₂
-        darts-IsInfix h = obtain₂ («unfold» h) λ ru rv e.
-            rw (e, darts-append, darts-append, List.append_assoc) (List.infix-append' _ _ _)
+        pub edge-first_dart : Dart.edge first_dart ≡ s⟨ v ， snd p ⟩
+        unfolding first_dart Dart.edge
+        edge-first_dart = refl
 
-        pub darts-subset :
-            {u v u' v' : V} {p₁ : Walk G u v} {p₂ : Walk G u' v'} (h : IsSubwalk p₂ p₁)
-            → darts p₂ ⊆ₗ darts p₁
-        darts-subset h = List.IsInfix.subset (darts-IsInfix h)
+        pub edge-last_dart : Dart.edge last_dart ≡ s⟨ penultimate p ， w ⟩
+        unfolding last_dart Dart.edge
+        edge-last_dart = refl
 
-        pub map :
-            {G' : SimpleGraph V} {u v u' v' : V} {p₁ : Walk G u v} {p₂ : Walk G u' v'}
-            (h : IsSubwalk p₂ p₁) (f : G →g G')
-            → IsSubwalk (SimpleGraph.Walk.map f p₂) (SimpleGraph.Walk.map {G' = G'} f p₁)
-        map h f =
-            iff_support-IsInfix.1
-              (rw (support-map, support-map) (List.IsInfix.map ⟦ f ⟧ (iff_support-IsInfix.0 h)))
+      pub first_dart-eq : {p : Walk G v w} (h₁ : ¬ Nil w p) (h₂ : 0 < List.length (darts p))
+          → first_dart p h₁ ≡ darts p ⟬ 0 ⟭' h₂
+      first_dart-eq h₁ h₂ =
+          (Dart.ext_iff _ _).1
+            (rw (first_dart-to_prod, darts-get_elem-eq-get_vert 0 h₂, get_vert-zero))
 
-        pub copy :
-            {u v u' v' x y x' y' : V} {p : Walk G x y} {q : Walk G u v} (h : IsSubwalk p q)
-            (hx : x ≐ x') (hy : y ≐ y') (hu : u ≐ u') (hv : v ≐ v')
-            → IsSubwalk (SimpleGraph.Walk.copy p hx hy) (SimpleGraph.Walk.copy q hu hv)
-        copy {p} {q} h hx hy hu hv =
-            iff_support-IsInfix.1
-              (rw (support-copy p hx hy, support-copy q hu hv) (iff_support-IsInfix.0 h))
+    pub last_dart-eq-length-sub-one-lt {ℓ} :
+        {V : Type ℓ} {G : SimpleGraph V} {v w : V} {p : Walk G v w} (h₂ : 0 < List.length (darts p))
+        → List.length (darts p) - 1 < List.length (darts p)
+    last_dart-eq-length-sub-one-lt h₂ = omega only (nat_arith, h₂)
 
-      mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v u' v' : V} {p : Walk G u v}
-          {q : Walk G u' v'} (hpq : IsSubwalk p q) where
-        pub drop_last : IsSubwalk (SimpleGraph.Walk.drop_last p) q
-        unfolding SimpleGraph.Walk.drop_last
-        drop_last = trans (take p _) hpq
+    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {v w : V} {p : Walk G v w} where
+      pub last_dart-eq : (h₁ : ¬ Nil w p) (h₂ : 0 < List.length (darts p))
+          → last_dart p h₁
+            ≡ darts p ⟬ List.length (darts p) - 1 ⟭' last_dart-eq-length-sub-one-lt h₂
+      last_dart-eq h₁ h₂ =
+          let h : 0 < length p = rw length-darts at h₂ in
+          (Dart.ext_iff _ _).1 (
+            rw (last_dart-to_prod, darts-get_elem-eq-get_vert _ _, length-darts,
+              get_vert_of_length-le p {i = length p - 1 + 1} (omega (nat_arith, h))))
 
-        pub tail : IsSubwalk (SimpleGraph.Walk.tail p) q
-        unfolding SimpleGraph.Walk.tail
-        tail = trans (drop p 1) hpq
+      -- The reverse equation is `SimpleGraph.Walk.first_dart-eq-head-darts`.
+      pub head-darts-eq-first_dart : (hnil : darts p ≢ [])
+          → List.head (darts p) hnil ≡ first_dart p ((Iff.not darts-eq-nil).0 hnil)
+      head-darts-eq-first_dart hnil = rw (List.head-eq-get_elem hnil) (sym (first_dart-eq _ _))
 
-    mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ {G : SimpleGraph V} {u v : V} {n k : ℕ} (p : Walk G u v)
-        (h : n ≤ k) where
-      pub take-IsSubwalk-take : IsSubwalk (take p n) (take p k)
-      take-IsSubwalk-take = IsSubwalk.iff_support-IsInfix.1 (List.IsPrefix.is_infix (
-            rw (support-take p n, support-take p k)
-              (List.take-IsPrefix-take.1 (or_inl (dec (Nat.succ-le-succ h))))))
+      -- The reverse equation is `head-darts-eq-first_dart`.
+      pub first_dart-eq-head-darts : (hnil : ¬ Nil w p)
+          → first_dart p hnil ≡ List.head (darts p) ((Iff.not darts-eq-nil).1 hnil)
+      first_dart-eq-head-darts hnil = sym (head-darts-eq-first_dart _)
 
-      pub drop-IsSubwalk-drop : IsSubwalk (drop p k) (drop p n)
-      drop-IsSubwalk-drop = obtain (Nat.exists_eq-add_of_le h) λ m e.
-          let s = support-copy _ (in_eq (sym (drop-get_vert p n m))) in_refl in
-          rw e (
-            IsSubwalk.iff_support-IsInfix.1 (
-              subst (λ l. List.IsInfix l (support (drop p n))) s
-                (IsSubwalk.iff_support-IsInfix.0
-                  (rw (drop-drop p n m) at (IsSubwalk.drop (drop p n) m)))))
+      pub first_dart-mem-darts : (hnil : ¬ Nil w p) → first_dart p hnil ∈ darts p
+      first_dart-mem-darts hnil = rw (first_dart-eq-head-darts hnil) (List.head-mem _)
+
+      pub get_last-darts-eq-last_dart : (hnil : darts p ≢ [])
+          → List.get_last (darts p) hnil ≡ last_dart p ((Iff.not darts-eq-nil).0 hnil)
+      get_last-darts-eq-last_dart hnil =
+          let hn = (Iff.not darts-eq-nil).0 hnil in
+          List.get_last-eq-get_elem hnil
+          ∙ sym (last_dart-eq hn (rw (← length-darts p) at (not-Nil_iff_lt-length.0 hn)))
+
+      pub last_dart-eq-get_last-darts : (hnil : ¬ Nil w p)
+          → last_dart p hnil ≡ List.get_last (darts p) ((Iff.not darts-eq-nil).1 hnil)
+      last_dart-eq-get_last-darts hnil = sym (get_last-darts-eq-last_dart _)
+
+      pub last_dart-mem-darts : (hnil : ¬ Nil w p) → last_dart p hnil ∈ darts p
+      last_dart-mem-darts hnil = rw (last_dart-eq-get_last-darts hnil) (List.get_last-mem _)
+
+      -- For the reverse direction, see `SimpleGraph.Walk.mk_start_snd-eq-head-edges`.
+      pub head-edges-eq-mk_start_snd : (hp : edges p ≢ []) → List.head (edges p) hp ≡ s⟨ v ， snd p ⟩
+      unfolding edges
+      head-edges-eq-mk_start_snd hp =
+          rw (List.head-map hp, head-darts-eq-first_dart _, edge-first_dart)
+
+      -- For the reverse direction, see `head-edges-eq-mk_start_snd`.
+      pub mk_start_snd-eq-head-edges :
+          (hnil : ¬ Nil w p) → s⟨ v ， snd p ⟩ ≡ List.head (edges p) ((Iff.not edges-eq-nil).1 hnil)
+      mk_start_snd-eq-head-edges hnil = sym (head-edges-eq-mk_start_snd _)
+
+      pub mk_start_snd-mem-edges : (hnil : ¬ Nil w p) → s⟨ v ， snd p ⟩ ∈ edges p
+      mk_start_snd-mem-edges hnil = rw (mk_start_snd-eq-head-edges hnil) (List.head-mem _)
+
+      -- The reverse equation is `SimpleGraph.Walk.mk-penultimate-end-eq-get_last-edges`.
+      pub get_last-edges-eq-mk-penultimate-end :
+          (hp : edges p ≢ []) → List.get_last (edges p) hp ≡ s⟨ penultimate p ， w ⟩
+      unfolding edges
+      get_last-edges-eq-mk-penultimate-end hp =
+          rw (List.get_last-map hp, get_last-darts-eq-last_dart _, edge-last_dart)
+
+      -- For the reverse direction, see `get_last-edges-eq-mk-penultimate-end`.
+      pub mk-penultimate-end-eq-get_last-edges : (hnil : ¬ Nil w p)
+          → s⟨ penultimate p ， w ⟩ ≡ List.get_last (edges p) ((Iff.not edges-eq-nil).1 hnil)
+      mk-penultimate-end-eq-get_last-edges hnil = sym (get_last-edges-eq-mk-penultimate-end _)
+
+      pub mk-penultimate-end-mem-edges : (hnil : ¬ Nil w p) → s⟨ penultimate p ， w ⟩ ∈ edges p
+      mk-penultimate-end-mem-edges hnil =
+          rw (mk-penultimate-end-eq-get_last-edges hnil) (List.get_last-mem _)
 
 -- ── rulesets
-pub ruleset simps = (SimpleGraph.Walk.IsSubwalk.nil_start, SimpleGraph.Walk.IsSubwalk.rfl,
-    SimpleGraph.Walk.is_subwalk-concat, SimpleGraph.Walk.IsSubwalk.support-subset,
-    SimpleGraph.Walk.is_subwalk-cons, SimpleGraph.Walk.IsSubwalk.darts-subset,
-    SimpleGraph.Walk.IsSubwalk.nil-end, SimpleGraph.Walk.IsSubwalk.nil_iff_mem-support,
-    SimpleGraph.Walk.IsSubwalk.edges-subset)
+pub ruleset simps = (SimpleGraph.Walk.get_vert-zero, SimpleGraph.Walk.get_vert-length,
+    SimpleGraph.Walk.Adj-penultimate, SimpleGraph.Walk.get_vert-cons-succ,
+    SimpleGraph.Walk.last_dart-to_prod, SimpleGraph.Walk.get_last-darts-eq-last_dart,
+    SimpleGraph.Walk.get_last-edges-eq-mk-penultimate-end, SimpleGraph.Walk.Adj-snd,
+    SimpleGraph.Walk.first_dart-to_prod, SimpleGraph.Walk.head-darts-eq-first_dart,
+    SimpleGraph.Walk.first_dart-mem-darts, SimpleGraph.Walk.penultimate-cons-nil,
+    SimpleGraph.Walk.head-edges-eq-mk_start_snd, SimpleGraph.Walk.support-get_elem-one,
+    SimpleGraph.Walk.penultimate-cons-cons,
+    SimpleGraph.Walk.support-get_elem-length-sub-one-eq-penultimate,
+    SimpleGraph.Walk.get_vert-mem-support, SimpleGraph.Walk.last_dart-mem-darts,
+    SimpleGraph.Walk.get_vert-nil, SimpleGraph.Walk.get_vert-support-idx_of,
+    SimpleGraph.Walk.penultimate-nil)

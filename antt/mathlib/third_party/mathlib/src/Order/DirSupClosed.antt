@@ -1,783 +1,789 @@
--- Copyright (c) 2023 Christopher Hoskin. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christopher Hoskin, Violeta Hernández Palacios
+-- Authors: Johannes Hölzl, Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sets closed under directed suprema
+-- # Directed indexed families and sets
 --
--- We say that a set `s` is closed under directed suprema whenever it contains all least upper
--- bounds for nonempty, directed subsets. Conversely, a set `s` is inaccessible by directed suprema
--- whenever its complement is closed under directed suprema. Equivalently, if the least upper bound
--- of a nonempty directed set `t` is contained in `s`, then `t` and `s` must have nonempty
--- intersection.
+-- This file defines directed indexed families and directed sets. An indexed family/set is
+-- directed iff each pair of elements has a shared upper bound.
 --
--- ## Main definitions
+-- ## Main declarations
 --
--- - `DirSupClosed`: sets closed under directed suprema.
--- - `DirSupInacc`: sets inaccessible by directed suprema.
+-- * `Directed r f`: Predicate stating that the indexed family `f` is `r`-directed.
+-- * `DirectedOn r s`: Predicate stating that the set `s` is `r`-directed.
+-- * `IsDirected α r`: mixin stating that `α` is `r`-directed. Follows the style of the unbundled
+--   relation classes such as `Std.Total`.
+--
+-- ## References
+-- * [Gierz et al, *A Compendium of Continuous Lattices*][GierzEtAl1980]
 
-from mathlib.Basic.IsEmpty.Defs use IsEmpty, is_empty_elim
-from mathlib.Core.Prelude use ◌⊆◌
-from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Logic.Basic use Mathlib-em, exists_exists_and-eq-andᵖ
+from mathlib.Basic.Nontrivial.Defs use Nontrivial, exists_pair-ne
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Or
+from mathlib.Core.Data.Function use Injective, Surjective
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Data.Order.Lemmas use Std-refl
+from mathlib.Core.Data.Subtype.Order use Subtype-has_le
+from mathlib.Core.Prelude use id, ◌∘◌
+from mathlib.Core.PropLemmas use forall_apply_eq_imp_iff₂ᵖ, forall_exists_indexᵖ
+from mathlib.Core.SimpLemmas use and_impᵖ
+from mathlib.Data.Set.CoeSort use Set-Elem-sort
 from mathlib.Data.Set.Defs use
-    Set, Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership, Set-has_sdiff,
-    Set-has_union, ｛◌｝ˢ
-from mathlib.Data.Set.Operations use Set-has_compl
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Order.Antisymmetrization use AntisymmRel
-use mathlib.Order.Antisymmetrization.AntisymmRel
-from mathlib.Order.BooleanAlgebra.Basic use compl-compl
-from mathlib.Order.BooleanAlgebra.Set use Set-boolean_algebra
-from mathlib.Order.Bounds.Defs use IsCofinalFor, IsLeastᵖ, IsLub, IsLubᵖ, s_sup, upper_bounds
-from mathlib.Order.CompleteBooleanAlgebra use
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice
-from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteSemilatticeInf-to_partial_order,
-    CompleteSemilatticeSup-to_partial_order, CompleteSemilatticeSup-to_sup_set
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
+    Set, Set-has_empty_collection, Set-has_insert, Set-has_membership, ◌''◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
+from mathlib.Data.Set.Operations use ◌×ˢ◌
+from mathlib.Instances.Parts.Order use basics, lattices, readings
+use mathlib.Logic.Function.Basic.Function
+use mathlib.Logic.Function.Basic.Injective
+from mathlib.Logic.Function.Defs use ◌on◌
+use mathlib.Order as Up
+from mathlib.Order.Basic use Pi-preorder
+use mathlib.Order.Basic.Order
+from mathlib.Order.BoundedOrder.Basic use OrderBot, OrderBot-to_bot, OrderTop, Pi-has_bot, bot-le
+from mathlib.Order.Defs.Lattice use
+    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup,
+    inf-le_left, inf-le_right, le-sup_left, le-sup_right
 from mathlib.Order.Defs.LinearOrder use LinearOrder
-from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder, ge_of_eq, le_rfl, le_trans
-from mathlib.Order.Defs.Unbundled use IsLowerSet, IsUpperSet
-from mathlib.Order.Directed use DirectedOn
-from mathlib.Order.Notation use ◌ᶜ
-from mathlib.Order.SetNotation use ⋂₀◌, ⋂◌, ⋃₀◌, ⋃◌
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder, Preorder, ge_antisymm, ge_trans, le_antisymm, le_rfl, le_trans, lt_of_le_of_ne,
+    lt_of_le_of_ne'
+from mathlib.Order.Defs.Unbundled use IsTrans, refl', total_of, trans_of
+from mathlib.Order.Max use
+    IsBot, IsBotᵖ, IsMax, IsMaxᵖ, IsMin, IsMinᵖ, IsTop, IsTopᵖ, not-IsMax_iff, not-IsMin_iff
+from mathlib.Order.Monotone.Defs use Antitone, AntitoneOn, Monotone, MonotoneOn
+use mathlib.Order.Monotone.Defs.AntitoneOn
+use mathlib.Order.Monotone.Defs.MonotoneOn
+from mathlib.Order.Notation use ⊥ₒ
+from mathlib.Order.OrderDual use
+    OrderDual, OrderDual-coded, OrderDual-has_le, OrderDual-nontrivial, OrderDual-partial_order, ◌ᵒᵈ
+from mathlib.Order.RelClasses use Le-total
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, code_of, dec, enc, in_all, logicᵖ, obtain, of_true, or_elim, or_inl,
-    or_inr, out_and, out_eq, out_ex, refl, subst, suppose_not, sym, Π_reads, Ω, ∀ᵖ, ∃, ∅, ∥∥₁_map,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝◌
+    Coded, El, Enc, Le, Mere, Subtype, by_prf, code_of, dec, enc, iff_by, in_all, in_and, in_ex,
+    in_true, insert, logic, mere, obtain, or_elim, or_inl, or_inr, out_and, out_ex, recode, subst,
+    sym, Ω, ↔-true, ∀ᵖ, ∃, ∃ᵖ, ∃₂, ∅, ∥∥₁_map, ⊤ᵖ, ↥◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌≥ᵖ◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟪◌⟫
 use std.Logic.Iff
-mod DirectedOn where
-  pub from mathlib.Order.Bounds.Basic.DirectedOn use of_IsCofinalFor, union_iff
-  pub from mathlib.Order.Directed.DirectedOn use of_LinearOrder, singleton
-mod IsCofinalFor where
-  pub from mathlib.Order.Bounds.Basic.IsCofinalFor use mono_left, nonempty, union_right
-  pub from mathlib.Order.Bounds.Defs.IsCofinalFor use fold
-pub mod IsLowerSet where
-  pub from mathlib.Order.Defs.Unbundled.IsLowerSet use «unfold»
-  pub from mathlib.Order.UpperLower.Basic.IsLowerSet use compl, iic, univ
-mod IsLub where
-  pub from mathlib.Order.Bounds.Basic.IsLub use
-      congr_of_AntisymmRel, le_iff, of_IsCofinalFor, singleton, unique
-  pub from mathlib.Order.CompleteLattice.Defs.IsLub use iff_s_sup-eq
-pub mod IsUpperSet where
-  pub from mathlib.Order.Defs.Unbundled.IsUpperSet use «unfold»
+pub mod Antitone where
+  pub from mathlib.Order.Monotone.Defs.Antitone use «unfold»
+pub mod IsBot where
+  pub from mathlib.Order.Max.IsBot use is_min, «unfold»
+pub mod IsMax where
+  pub from mathlib.Order.Max.IsMax use not-lt, to_dual, «unfold»
+pub mod IsMin where
+  pub from mathlib.Order.Max.IsMin use not-lt, to_dual, «unfold»
+pub mod IsTop where
+  pub from mathlib.Order.Max.IsTop use is_max, «unfold»
+pub mod Monotone where
+  pub from mathlib.Order.Monotone.Defs.Monotone use «unfold»
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      inter-empty, inter-subset_left, inter-subset_right, mem-inter, mem-inter_iff, mem-union,
-      mem_of_subset_of_mem, not-Nonempty-empty, not-subset, not_mem-emptyᵖ, subset-empty_iff,
-      union_comm
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, univ
+pub mod Set where
+  pub from mathlib.Data.Set.Basic.Set use not_mem-empty
+  pub from mathlib.Data.Set.Image.Set use exists_range_iffᵖ, forall_mem-rangeᵖ
   pub from mathlib.Data.Set.Insert.Set use
-      mem-insert_iff, mem-singleton_iff, mem-singleton_of_eq, singleton-subset_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use
-      compl-s_union, s_inter-pair, s_inter-range, s_inter-subset_of_mem, s_union-range
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-range, mem-sdiff, mem-univ, mem-univᵖ
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-empty, compl-inter, compl-union, sdiff-subset
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici, mem-Iic
-  pub from mathlib.Order.SetNotation.Set use mem-s_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Iic
+      mem-insert, mem-insert_iff, mem-insert_of_mem, mem-singleton_iff, pair_comm
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-imageᵖ, range
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use pi, prod
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-    pub from mathlib.Data.Set.Insert.Set.Nonempty use subset-singleton_iff
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use singleton, «unfold»
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+pub mod Std where
+  pub from mathlib.Core.Core.Std use Refl, Total
+  pub from mathlib.Core.Data.Order.Lemmas.Std use le_refl
 
-mod _ {ℓ} {α : Type ℓ} ⦃oα : Preorder α⦄ (D : Set (Set α)) (s : Set α) where
-  unfoldable pub DirSupClosedOnᵖ : Ω
-  DirSupClosedOnᵖ = code_of (
-      (d : Set α)
-      → d ∈ D
-      → d ⊆ s
-      → Set.Nonempty d
-      → DirectedOn ◌≤ᵖ◌ d
-      → (a : α) → IsLub d a
-      → a ∈ s)
+mod Root where
+  pub from mathlib.Prelude.Base use mere, insert
+  pub from mathlib.Core.Prelude use id
 
-  -- A predicate for a set which is closed under directed suprema of nonempty sets.
-  -- This is the complement of a `DirSupInaccOn` set.
-  abbrev pub DirSupClosedOn : Type 0
-  DirSupClosedOn = El DirSupClosedOnᵖ
+mod _ {ℓ κ} {α : Type ℓ} {ι : Type κ} (r : α → α → Ω) (f : ι → α) where
+  unfoldable pub Directedᵖ : Ω
+  Directedᵖ = code_of ((x y : ι) → ∃ λ (z : ι). El (r (f x) (f z)) × El (r (f y) (f z)))
 
-  unfoldable pub DirSupInaccOnᵖ : Ω
-  DirSupInaccOnᵖ = code_of (
-      (d : Set α)
-      → d ∈ D
-      → Set.Nonempty d
-      → DirectedOn ◌≤ᵖ◌ d
-      → (a : α) → IsLub d a
-      → a ∈ s
-      → Set.Nonempty (d ∩ s))
+  -- A family of elements of `α` is directed (with respect to a relation ≼ on `α`)
+  -- if there is a member of the family ≼-above any pair in the family.
+  abbrev pub Directed : Type 0
+  Directed = El Directedᵖ
 
-  -- A predicate for a set which is inaccessible by directed suprema of nonempty sets in `D`.
-  -- This is the complement of a `DirSupClosedOn` set.
-  abbrev pub DirSupInaccOn : Type 0
-  DirSupInaccOn = El DirSupInaccOnᵖ
+mod _ {ℓ} {α : Type ℓ} (r : α → α → Ω) (s : Set α) where
+  unfoldable pub DirectedOnᵖ : Ω
+  DirectedOnᵖ =
+      code_of ((x : α) → x ∈ s → (y : α) → y ∈ s → ∃ λ (z : α). z ∈ s × (El (r x z) × El (r y z)))
 
-mod _ {ℓ} {α : Type ℓ} ⦃oα : Preorder α⦄ (s : Set α) where
-  unfoldable pub DirSupClosedᵖ : Ω
-  DirSupClosedᵖ =
-      code_of
-        ((d : Set α) → d ⊆ s → Set.Nonempty d → DirectedOn ◌≤ᵖ◌ d → (a : α) → IsLub d a → a ∈ s)
+  -- A subset of `α` is directed if there is an element of the set ≼-above any
+  -- pair of elements in the set.
+  abbrev pub DirectedOn : Type 0
+  DirectedOn = El DirectedOnᵖ
 
-  -- A predicate for a set which is closed under directed suprema of nonempty sets.
-  -- This is the complement of a `DirSupInacc` set.
-  abbrev pub DirSupClosed : Type 0
-  DirSupClosed = El DirSupClosedᵖ
+pub mod DirectedOn where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} {s : Set α} where
+    pub iff_Directed : DirectedOn r s ↔ Directed r λ (a : Subtype λ (x : α). x ∈ᵖ s). a.0
+    unfolding DirectedOnᵖ Directedᵖ
+    iff_Directed =
+        (λ d. in_all₂ λ x y.
+            let D : (x : α)
+                → x ∈ s
+                → (y : α) → y ∈ s
+                → ∥ ((z : α) × (z ∈ s × (El (r x z) × El (r y z)))) ∥₁ =
+              dec d in
+            obtain (D x.0 x.1 y.0 y.1) λ z hz. in_ex (z, hz.0) (in_and hz.1.0 hz.1.1),
+          λ d. enc (go2 d))
+      where
+        go2 :
+            Directed r (λ (b : Subtype λ x. x ∈ᵖ s). b.0)
+            → (x : α) → x ∈ s
+            → (y : α) → y ∈ s
+            → ∥ ((z : α) × (z ∈ s × (El (r x z) × El (r y z)))) ∥₁
+        go2 d x hx y hy =
+            obtain (out_ex (d ⬝ (x, hx) ⬝ (y, hy))) λ z hz. ∣ (z.0, (z.1, out_and hz)) ∣₁
 
-  unfoldable pub DirSupInaccᵖ : Ω
-  DirSupInaccᵖ = code_of (
-      (d : Set α)
-      → Set.Nonempty d
-      → DirectedOn ◌≤ᵖ◌ d
-      → (a : α) → IsLub d a
-      → a ∈ s
-      → Set.Nonempty (d ∩ s))
+    pub Directed-val : DirectedOn r s → Directed r λ (a : Subtype λ (x : α). x ∈ᵖ s). a.0
+    Directed-val h = grind iff_Directed
 
-  -- A predicate for a set which is inaccessible by directed suprema of nonempty sets.
-  -- This is the complement of a `DirSupClosed` set.
-  abbrev pub DirSupInacc : Type 0
-  DirSupInacc = El DirSupInaccᵖ
+  pub range {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} {f : ι → α}
+      → DirectedOn r (Set.range f) ↔ Directed r f
+  unfolding DirectedOnᵖ Directedᵖ
+  range = iff_by (simp (Set.exists_range_iffᵖ, Set.forall_mem-rangeᵖ))
 
-pub mod DirSupClosedOn where
-  pub fold {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D : Set (Set α)} {s : Set α}
-      (h : (d : Set α)
-        → d ∈ D
-        → d ⊆ s
-        → Set.Nonempty d
-        → DirectedOn ◌≤ᵖ◌ d
-        → (a : α) → IsLub d a
-        → a ∈ s)
-      → DirSupClosedOn D s
-  unfolding DirSupClosedOnᵖ
-  fold h = enc h
+pub mod Directed where
+  pub DirectedOn-range {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} {f : ι → α}
+      → Directed r f
+      → DirectedOn r (Set.range f)
+  DirectedOn-range h = grind DirectedOn.range
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-  pub dir_sup_closed_on-univ : DirSupClosedOn Set.univ s ↔ DirSupClosed s
-  unfolding DirSupClosedOnᵖ DirSupClosedᵖ
-  dir_sup_closed_on-univ =
-      (λ h. in_all λ d. h ⬝ d ⬝ Set.mem-univ d, λ h. in_all λ d. in_all λ _. h ⬝ d)
+pub mod DirectedOn where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub image {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω} {s : Set β} {f : β → α}
+        → DirectedOn r (f '' s) ↔ DirectedOn (Order.Preimageᵖ f r) s
+    unfolding DirectedOnᵖ Order.Preimageᵖ
+    image = iff_by (
+        simp (exists_exists_and-eq-andᵖ, forall_apply_eq_imp_iff₂ᵖ, Set.mem-imageᵖ,
+          forall_exists_indexᵖ, and_impᵖ))
 
-  pub dir_sup_inacc_on-univ : DirSupInaccOn Set.univ s ↔ DirSupInacc s
-  unfolding DirSupInaccOnᵖ DirSupInaccᵖ
-  dir_sup_inacc_on-univ =
-      (λ h. in_all λ d. h ⬝ d ⬝ Set.mem-univ d, λ h. in_all λ d. in_all λ _. h ⬝ d)
-
-pub mod DirSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-    pub «unfold» : (h : DirSupClosed s) (d : Set α)
-        → d ⊆ s
-        → Set.Nonempty d
-        → DirectedOn ◌≤ᵖ◌ d
-        → (a : α) → IsLub d a
-        → a ∈ s
-    unfolding DirSupClosedᵖ
-    «unfold» h = dec h
-
-    pub dir_sup_closed_on : {D : Set (Set α)} → DirSupClosed s → DirSupClosedOn D s
-    dir_sup_closed_on h = DirSupClosedOn.fold λ d _. «unfold» h d
-
-pub mod DirSupInaccOn where
-  pub fold {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D : Set (Set α)} {s : Set α}
-      (h : (d : Set α)
-        → d ∈ D
-        → Set.Nonempty d
-        → DirectedOn ◌≤ᵖ◌ d
-        → (a : α) → IsLub d a
-        → a ∈ s
-        → Set.Nonempty (d ∩ s))
-      → DirSupInaccOn D s
-  unfolding DirSupInaccOnᵖ
-  fold h = enc h
-
-pub mod DirSupInacc where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-    pub «unfold» : (h : DirSupInacc s) (d : Set α)
-        → Set.Nonempty d
-        → DirectedOn ◌≤ᵖ◌ d
-        → (a : α) → IsLub d a
-        → a ∈ s
-        → Set.Nonempty (d ∩ s)
-    unfolding DirSupInaccᵖ
-    «unfold» h = dec h
-
-    pub dir_sup_inacc_on : {D : Set (Set α)} → DirSupInacc s → DirSupInaccOn D s
-    dir_sup_inacc_on h = DirSupInaccOn.fold λ d _. «unfold» h d
-
-pub mod DirSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
     pub fold :
-        {s : Set α}
-        (h : (d : Set α) → d ⊆ s → Set.Nonempty d → DirectedOn ◌≤ᵖ◌ d → (a : α) → IsLub d a → a ∈ s)
-        → DirSupClosed s
-    unfolding DirSupClosedᵖ
+        {r : α → α → Ω} {s : Set α}
+        (h : (x : α) → x ∈ s → (y : α) → y ∈ s → ∃ λ (z : α). z ∈ s × (El (r x z) × El (r y z)))
+        → DirectedOn r s
+    unfolding DirectedOnᵖ
     fold h = enc h
 
-    pub of_IsEmpty : ⦃empα : IsEmpty α⦄ {s : Set α} → DirSupClosed s
-    of_IsEmpty {s} = fold λ d _ ne _ a _. is_empty_elim {p = λ x. a ∈ s} a
+    pub «unfold» : {r : α → α → Ω} {s : Set α} (h : DirectedOn r s) (x : α)
+        → x ∈ s
+        → (y : α) → y ∈ s
+        → ∃ λ (z : α). z ∈ s × (El (r x z) × El (r y z))
+    unfolding DirectedOnᵖ
+    «unfold» h = dec h
 
-pub mod DirSupInacc where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub fold :
-        {s : Set α}
-        (h : (d : Set α)
-          → Set.Nonempty d
-          → DirectedOn ◌≤ᵖ◌ d
-          → (a : α) → IsLub d a
-          → a ∈ s
-          → Set.Nonempty (d ∩ s))
-        → DirSupInacc s
-    unfolding DirSupInaccᵖ
+    pub mono' :
+        {r r' : α → α → Ω} {s : Set α} (hs : DirectedOn r s)
+        (h : (a : α) → a ∈ s → (b : α) → b ∈ s → El (r a b) → El (r' a b))
+        → DirectedOn r' s
+    unfolding DirectedOnᵖ
+    mono' {r'} {s} hs h = enc go
+      where
+        go : (x : α)
+            → x ∈ s
+            → (y : α) → y ∈ s
+            → ∥ ((z : α) × (z ∈ s × (El (r' x z) × El (r' y z)))) ∥₁
+        go x hx y hy =
+            obtain («unfold» hs x hx y hy)
+              λ z hz. ∣ (z, (hz.0, (h x hx z hz.0 hz.1.0, h y hy z hz.0 hz.1.1))) ∣₁
+
+    pub mono :
+        {r r' : α → α → Ω} {s : Set α} (h : DirectedOn r s)
+        (H : (a b : α) → El (r a b) → El (r' a b))
+        → DirectedOn r' s
+    mono h H = search mono'
+
+pub mod Directed where
+  pub comp {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {r : α → α → Ω} {f : ι → β} {g : β → α}
+      → Directed r (g ∘ f) ↔ Directed (Order.Preimageᵖ g r) f
+  unfolding Directedᵖ Order.Preimageᵖ
+  comp = grind
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃}
+      ⦃cκ : Coded κ⦄ {r : α → α → Ω} {f : ι → κ} (hf : Surjective f) {g : κ → α} where
+    pub comp_iff_of_Surjective : Directed r (g ∘ f) ↔ Directed r g
+    unfolding Directedᵖ
+    comp_iff_of_Surjective =
+        (λ d. in_all₂ λ k l. obtain (Surjective.unfold hf k) λ i hi.
+            obtain (Surjective.unfold hf l) λ j hj. obtain (out_ex (d ⬝ i ⬝ j)) λ z hz.
+              in_ex (f z) (
+                in_and (subst (λ w'. El (r (g w') (g (f z)))) hi (out_and hz).0)
+                  (subst (λ w'. El (r (g w') (g (f z)))) hj (out_and hz).1)),
+          λ d. in_all₂ λ i j. obtain (out_ex (d ⬝ f i ⬝ f j)) λ z hz.
+            obtain (Surjective.unfold hf z) λ w' hw. in_ex w' (
+              in_and (subst (λ v'. El (r (g (f i)) (g v'))) (sym hw) (out_and hz).0)
+                (subst (λ v'. El (r (g (f j)) (g v'))) (sym hw) (out_and hz).1)))
+
+    pub comp_of_Surjective : Directed r g → Directed r (g ∘ f)
+    comp_of_Surjective h = grind Up.Directed.Directed.comp_iff_of_Surjective
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} where
+    pub fold : {f : ι → α} (h : (x y : ι) → ∃ λ (z : ι). El (r (f x) (f z)) × El (r (f y) (f z)))
+        → Directed r f
+    unfolding Directedᵖ
     fold h = enc h
 
-    pub of_IsEmpty : ⦃empα : IsEmpty α⦄ {s : Set α} → DirSupInacc s
-    of_IsEmpty = fold λ d hd _ a _ _. is_empty_elim a
-
-pub mod DirSupClosedOn where
-  pub of_IsEmpty {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃empα : IsEmpty α⦄ {D : Set (Set α)} {s : Set α}
-      → DirSupClosedOn D s
-  of_IsEmpty = search (DirSupClosed.dir_sup_closed_on, DirSupClosed.of_IsEmpty)
-
-pub mod DirSupInaccOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub of_IsEmpty : ⦃empα : IsEmpty α⦄ {D : Set (Set α)} {s : Set α} → DirSupInaccOn D s
-    of_IsEmpty = search (DirSupInacc.dir_sup_inacc_on, DirSupInacc.of_IsEmpty)
-
-    pub «unfold» : {D : Set (Set α)} {s : Set α} (h : DirSupInaccOn D s) (d : Set α)
-        → d ∈ D
-        → Set.Nonempty d
-        → DirectedOn ◌≤ᵖ◌ d
-        → (a : α) → IsLub d a
-        → a ∈ s
-        → Set.Nonempty (d ∩ s)
-    unfolding DirSupInaccOnᵖ
+    pub «unfold» : {f : ι → α} (h : Directed r f) (x y : ι)
+        → ∃ λ (z : ι). El (r (f x) (f z)) × El (r (f y) (f z))
+    unfolding Directedᵖ
     «unfold» h = dec h
 
-    pub mono : {s : Set α} {D₁ D₂ : Set (Set α)} (hD : D₁ ⊆ D₂) (hf : DirSupInaccOn D₂ s)
-        → DirSupInaccOn D₁ s
-    unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    mono hD hf = fold λ d hd. «unfold» hf d (hD ⬝ d ⬝ hd)
+    pub mono :
+        {s : α → α → Ω} {f : ι → α} (H : (a b : α) → El (r a b) → El (s a b)) (h : Directed r f)
+        → Directed s f
+    unfolding Directedᵖ
+    mono H h = in_all λ a. in_all λ b.
+        obtain (out_ex (h ⬝ a ⬝ b))
+          λ c hc. in_ex c (in_and (H _ _ (out_and hc).0) (H _ _ (out_and hc).1))
 
-pub mod DirSupClosedOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub «unfold» : {D : Set (Set α)} {s : Set α} (h : DirSupClosedOn D s) (d : Set α)
-        → d ∈ D
-        → d ⊆ s
-        → Set.Nonempty d
-        → DirectedOn ◌≤ᵖ◌ d
-        → (a : α) → IsLub d a
-        → a ∈ s
-    unfolding DirSupClosedOnᵖ
-    «unfold» h = dec h
+  pub mono_comp {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (r : α → α → Ω) {ι : Type μ}
+      ⦃cι : Coded ι⦄ {rb : β → β → Ω} {g : α → β} {f : ι → α}
+      (hg : (x y : α) → El (r x y) → El (rb (g x) (g y))) (hf : Directed r f)
+      → Directed rb (g ∘ f)
+  unfolding Directedᵖ Order.Preimageᵖ
+  mono_comp r hg hf = grind (mono, comp)
 
-    pub mono : {s : Set α} {D₁ D₂ : Set (Set α)} (hD : D₁ ⊆ D₂) (hf : DirSupClosedOn D₂ s)
-        → DirSupClosedOn D₁ s
-    unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    mono hD hf = fold λ d hd. «unfold» hf d (hD ⬝ d ⬝ hd)
+pub mod DirectedOn where
+  pub mono_comp {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω} {rb : β → β → Ω}
+      {g : α → β} {s : Set α} (hg : (x y : α) → El (r x y) → El (rb (g x) (g y)))
+      (hf : DirectedOn r s)
+      → DirectedOn rb (g '' s)
+  unfolding Order.Preimageᵖ
+  mono_comp hg hf = grind (image, mono)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  pub dir_sup_closed_on-compl :
-      {s : Set α} {D : Set (Set α)} → DirSupClosedOn D (s ᶜ) ↔ DirSupInaccOn D s
-  unfolding ◌≤ᵖ◌
-  dir_sup_closed_on-compl {s} =
-      (λ h. DirSupInaccOn.fold λ d hD hne hdir a ha has. suppose_not λ n.
-          (Set.mem-compl_iff s a).0
-            (DirSupClosedOn.unfold h d hD
-              (dec (
-                Set.Subset.fold λ x hx.
-                  (Set.mem-compl_iff s x).1
-                    λ xs. n (Set.Nonempty.fold (∣ (x, (Set.mem-inter_iff x d s).1 (hx, xs)) ∣₁))))
-              hne hdir a ha)
-            has,
-        λ h. DirSupClosedOn.fold λ d hD hsub hne hdir a ha. (Set.mem-compl_iff s a).1 λ has.
-          obtain (Set.Nonempty.unfold (DirSupInaccOn.unfold h d hD hne hdir a ha has)) λ x hx.
-            let p = (Set.mem-inter_iff x d s).0 hx in
-            (Set.mem-compl_iff s x).0 (Set.Subset.unfold hsub x p.0) p.1)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub on_fun_iff {κ} : {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω} {f : β → α} {s : Set β}
+        → DirectedOn (r on f) s ↔ DirectedOn r (f '' s)
+    unfolding DirectedOnᵖ Set.Unwrapᵖ Set.image ◌∈ᵖ◌
+    on_fun_iff {β} {r} {f} {s} = (mono_comp λ x y h. h, λ d. enc (go d))
+      where
+        go :
+            DirectedOn r (f '' s)
+            → (x : β) → x ∈ s
+            → (y : β) → y ∈ s
+            → ∥ ((z : β) × (z ∈ s × (El (r (f x) (f z)) × El (r (f y) (f z))))) ∥₁
+        go d x hx y hy =
+            obtain («unfold» d (f x) (Set.mem-image_of_mem f hx) (f y) (Set.mem-image_of_mem f hy))
+              λ w hw.
+                let t : ∥ ((a : β) × (a ∈ s × f a ≡ w)) ∥₁ = dec hw.0 in
+                obtain t λ z hz. ∣ (z, (hz.0, (subst (λ v'. El (r (f x) v')) (sym hz.1) hw.1.0,
+                  subst (λ v'. El (r (f y) v')) (sym hz.1) hw.1.1))) ∣₁
 
-  pub dir_sup_closed-compl : {s : Set α} → DirSupClosed (s ᶜ) ↔ DirSupInacc s
-  dir_sup_closed-compl =
-      Iff.trans (Iff.symm dir_sup_closed_on-univ)
-        (Iff.trans dir_sup_closed_on-compl dir_sup_inacc_on-univ)
+    -- A set stable by supremum is `≤`-directed.
+    pub of_sup-mem : ⦃lα : SemilatticeSup α⦄ {S : Set α} (H : (i j : α) → i ∈ S → j ∈ S → i ⊔ j ∈ S)
+        → DirectedOn ◌≤ᵖ◌ S
+    unfolding DirectedOnᵖ
+    of_sup-mem {S} H = enc go
+      where
+        go : (a : α)
+            → a ∈ S
+            → (b : α) → b ∈ S
+            → ∥ ((z : α) × (z ∈ S × (El (a ≤ᵖ z) × El (b ≤ᵖ z)))) ∥₁
+        go a ha b hb = ∣ (a ⊔ b, (H a b ha hb, (le-sup_left, le-sup_right))) ∣₁
 
-  pub dir_sup_inacc_on-compl :
-      {s : Set α} {D : Set (Set α)} → DirSupInaccOn D (s ᶜ) ↔ DirSupClosedOn D s
-  dir_sup_inacc_on-compl {s} =
-      Iff.trans (Iff.symm dir_sup_closed_on-compl) (rw (compl-compl s) Iff.rfl)
+pub mod Directed where
+  pub extend-bot {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      ⦃oα : Preorder α⦄ ⦃oα' : OrderBot α⦄ {e : ι → β} {f : ι → α} (hf : Directed ◌≤ᵖ◌ f)
+      (he : Injective e)
+      → Directed ◌≤ᵖ◌ (Function.extend e f ⊥ₒ)
+  extend-bot {ι} {e} hf he = fold λ a b.
+      or_elim (Or.symm (Mathlib-em (∃ λ (i : ι). e i ≡ a)))
+        (λ ha. ∣ (b, simp (Function.extend_apply' _ _ _ ha, bot-le, Std.le_refl, logic) tt) ∣₁)
+        λ h. obtain h λ i h. rw (← h) (
+          or_elim (Or.symm (Mathlib-em (∃ λ (i : ι). e i ≡ b)))
+            (λ hb.
+              ∣ (e i, simp (Std.le_refl, Function.extend_apply' _ _ _ hb, bot-le, logic) tt) ∣₁)
+            λ h. obtain h λ j h. rw (← h) (
+              obtain («unfold» hf i j) λ k (hi, hj).
+                ∣ (e k, simp (Injective.extend_apply he, ↔-true hi, ↔-true hj, logic) tt) ∣₁))
 
-  pub dir_sup_inacc-compl : {s : Set α} → DirSupInacc (s ᶜ) ↔ DirSupClosed s
-  dir_sup_inacc-compl {s} = Iff.trans (Iff.symm dir_sup_closed-compl) (rw (compl-compl s) Iff.rfl)
+pub mod DirectedOn where
+  -- A set stable by infimum is `≥`-directed.
+  pub of_inf-mem {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {S : Set α}
+      (H : (i j : α) → i ∈ S → j ∈ S → i ⊓ j ∈ S)
+      → DirectedOn ◌≥ᵖ◌ S
+  of_inf-mem H = fold λ x hx y hy. ∣ (x ⊓ y, (H x y hx hy, (inf-le_left, inf-le_right {b = y}))) ∣₁
 
-pub mod DirSupInaccOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} {D : Set (Set α)} where
-    pub compl : DirSupInaccOn D s → DirSupClosedOn D (s ᶜ)
-    compl h = grind dir_sup_closed_on-compl
+pub mod Std where
+  pub mod Total where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      pub directed {κ} :
+          {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} ⦃totalr : Total r⦄ (f : ι → α) → Directed r f
+      unfolding Directedᵖ
+      directed {ι} {r} f = enc go
+        where
+          go : (i j : ι) → ∥ ((z : ι) × (El (r (f i) (f z)) × El (r (f j) (f z)))) ∥₁
+          go i j =
+              or_elim (total_of r (f i) (f j)) (λ h. ∣ (j, (h, refl' {r = r} (f j))) ∣₁)
+                λ h. ∣ (i, (refl' {r = r} (f i), h)) ∣₁
 
-    pub of_compl : DirSupClosedOn D (s ᶜ) → DirSupInaccOn D s
-    of_compl h = grind dir_sup_closed_on-compl
+      pub directed_on : {r : α → α → Ω} ⦃totalr : Total r⦄ (s : Set α) → DirectedOn r s
+      directed_on {r} s = DirectedOn.fold λ a ha b hb.
+          or_elim (total_of r a b) (λ h. ∣ (b, (hb, (h, refl' {r = r} b))) ∣₁)
+            λ h. ∣ (a, (ha, (refl' {r = r} a, h))) ∣₁
 
-pub mod DirSupClosedOn where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} {D : Set (Set α)} where
-    pub compl : DirSupClosedOn D s → DirSupInaccOn D (s ᶜ)
-    compl h = grind dir_sup_inacc_on-compl
+pub mod DirectedOn where
+  pub of_LinearOrder {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ (s : Set α) → DirectedOn ◌≤ᵖ◌ s
+  of_LinearOrder s = Std.Total.directed_on _
 
-    pub of_compl : DirSupInaccOn D (s ᶜ) → DirSupClosedOn D s
-    of_compl h = grind dir_sup_inacc_on-compl
+-- `IsDirected α r` states that for any elements `a`, `b` there exists an element `c` such that
+-- `r a c` and `r b c`.
+pub record IsDirected {ℓ} (α : Type ℓ) (r : α → α → Ω) : Type ℓ where
+  -- For every pair of elements `a` and `b` there is a `c` such that `r a c` and `r b c`
+  pub directed' : (a b : α) → El (∃ᵖ λ (c : α). r a c ∧ᵖ r b c)
 
-pub mod DirSupInacc where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-    pub of_compl : DirSupClosed (s ᶜ) → DirSupInacc s
-    of_compl h = grind dir_sup_closed-compl
+abbrev pub IsDirectedᵖ {ℓ} : (α : Type ℓ) (r : α → α → Ω) → Ω
+IsDirectedᵖ α r = ⟪ IsDirected α r ⟫
 
-    pub compl : DirSupInacc s → DirSupClosed (s ᶜ)
-    compl h = grind dir_sup_closed-compl
+pub mod IsDirected where
+  mod _ {ℓ} {α : Type ℓ} {r : α → α → Ω} where
+    instance abbrev pub encodes : Enc (IsDirected α r)
+    encodes = by_prf λ x _ _. x
 
-pub mod DirSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub compl : {s : Set α} → DirSupClosed s → DirSupInacc (s ᶜ)
-    compl h = grind dir_sup_inacc-compl
+    instance pub mere : Mere (IsDirected α r)
+    mere = Root.mere λ x _ _. x
 
-    pub of_compl : {s : Set α} → DirSupInacc (s ᶜ) → DirSupClosed s
-    of_compl h = grind dir_sup_inacc-compl
+    pub mk : (directed : (a b : α) → El (∃ᵖ λ (c : α). r a c ∧ᵖ r b c)) → IsDirected α r
+    mk directed = record { directed' = directed }
 
-    pub empty : DirSupClosed {α = α} ∅
-    empty = fold λ d hd hn _ _ _.
-        absurd (Set.not-Nonempty-empty (subst Set.Nonempty (Set.subset-empty_iff.0 hd) hn))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
+    pub intro : (directed : (a b : α) → ∃ λ (c : α). El (r a c) × El (r b c)) → IsDirected α r
+    intro directed = mk (recode directed)
 
-pub mod DirSupInacc where
-  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → DirSupInacc {α = α} ∅
-  unfolding DirSupInaccᵖ
-  empty = of_true (simp (Set.not_mem-emptyᵖ, Set.inter-empty, logicᵖ))
+    pub directed : ⦃i : IsDirected α r⦄ (a b : α) → ∃ λ (c : α). El (r a c) × El (r b c)
+    directed ⦃i⦄ = recode i.directed'
 
-pub mod DirSupClosedOn where
-  pub empty {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D : Set (Set α)} → DirSupClosedOn D ∅
-  empty = search (DirSupClosed.dir_sup_closed_on, DirSupClosed.empty)
+pub from IsDirected use encodes as IsDirected-encodes, mere as IsDirected-mere
 
-pub mod DirSupInaccOn where
-  pub empty {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D : Set (Set α)} → DirSupInaccOn D ∅
-  empty = search (DirSupInacc.dir_sup_inacc_on, DirSupInacc.empty)
+mod _ {ℓ} (α : Type ℓ) ⦃leα : Le α⦄ where
+  abbrev pub IsDirectedOrderᵖ : Ω
+  IsDirectedOrderᵖ = IsDirectedᵖ α ◌≤ᵖ◌
 
-pub mod DirSupClosed where
-  pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → DirSupClosed (Set.univ {α = α})
-  unfolding DirSupClosedᵖ
-  univ = of_true (simp (Set.mem-univᵖ, logicᵖ))
+  -- A class for an `IsDirected` relation `≤`.
+  abbrev pub IsDirectedOrder : Type ℓ
+  IsDirectedOrder = IsDirected α ◌≤ᵖ◌
 
-pub mod DirSupInacc where
-  pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → DirSupInacc (Set.univ {α = α})
-  univ = grind (dir_sup_inacc-compl, Set.compl-empty, DirSupClosed.empty)
+  abbrev pub IsCodirectedOrderᵖ : Ω
+  IsCodirectedOrderᵖ = IsDirectedᵖ α λ x₁ x₂. x₂ ≤ᵖ x₁
 
-pub mod DirSupClosedOn where
-  pub univ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D : Set (Set α)} → DirSupClosedOn D Set.univ
-  univ = search (DirSupClosed.univ, DirSupClosed.dir_sup_closed_on)
+  -- A class for an `IsDirected` relation `≥`.
+  abbrev pub IsCodirectedOrder : Type ℓ
+  IsCodirectedOrder = IsDirected α λ x₁ x₂. x₂ ≤ᵖ x₁
 
-pub mod DirSupInaccOn where
-  pub univ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D : Set (Set α)} → DirSupInaccOn D Set.univ
-  univ = search (DirSupInacc.dir_sup_inacc_on, DirSupInacc.univ)
+pub mod IsDirected where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (r : α → α → Ω) ⦃dirαr : IsDirected α r⦄ where
+    pub of : (a b : α) → ∃ λ (c : α). El (r a c) × El (r b c)
+    of a b = grind directed
 
-pub mod DirSupClosedOn where
-  pub s_inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D s : Set (Set α)}
-      (hs : (x : Set α) → x ∈ s → DirSupClosedOn D x)
-      → DirSupClosedOn D (⋂₀ s)
-  s_inter hs = fold λ d hD hds hd hd' b ha.
-      Set.mem-s_inter.1
-        λ t ht. «unfold» (hs t ht) d hD (le_trans hds (Set.s_inter-subset_of_mem ht)) hd hd' b ha
+    pub of₃ :
+        ⦃transαr : IsTrans α r⦄ (a b c : α) → ∃ λ (d : α). El (r a d) × (El (r b d) × El (r c d))
+    of₃ a b c = obtain (of a b) λ e he.
+        obtain (of e c) λ g hg. ∣ (g, (trans_of r he.0 hg.0, (trans_of r he.1 hg.0, hg.1))) ∣₁
 
-pub mod DirSupClosed where
-  pub s_inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set (Set α)}
-      (hs : (x : Set α) → x ∈ s → DirSupClosed x)
-      → DirSupClosed (⋂₀ s)
-  s_inter hs = dir_sup_closed_on-univ.0 (DirSupClosedOn.s_inter λ x hx. dir_sup_closed_on (hs x hx))
+  pub on_fun {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {r : α → α → Ω} {f : ι → α}
+      → IsDirected ι (r on f) ↔ Directed r f
+  on_fun = (λ h. Directed.fold (directed ⦃i = h⦄), λ h. mk λ a b. enc (Directed.unfold h a b))
 
-pub mod DirSupInaccOn where
-  pub s_union {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D s : Set (Set α)}
-      (hs : (x : Set α) → x ∈ s → DirSupInaccOn D x)
-      → DirSupInaccOn D (⋃₀ s)
-  unfolding Set Set.image ◌∈ᵖ◌
-  s_union {D} {s} hs = dir_sup_closed_on-compl.0 (
-      rw (Set.compl-s_union s) (
-        DirSupClosedOn.s_inter λ x hx.
-          obtain (out_ex hx)
-            λ y hy. subst (DirSupClosedOn D) (out_eq (out_and hy).1) (compl (hs y (out_and hy).0))))
+pub mod Directed where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
+    pub id : ⦃dirαr : IsDirected α r⦄ → Directed r Root.id
+    id = fold (IsDirected.of r)
 
-pub mod DirSupInacc where
-  pub s_union {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set (Set α)}
-      (hs : (x : Set α) → x ∈ s → DirSupInacc x)
-      → DirSupInacc (⋃₀ s)
-  s_union hs = dir_sup_inacc_on-univ.0 (DirSupInaccOn.s_union λ x hx. dir_sup_inacc_on (hs x hx))
+    pub id_iff : Directed r Root.id ↔ IsDirected α r
+    id_iff = Iff.symm IsDirected.on_fun
 
-pub mod DirSupClosedOn where
-  pub i_inter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {D : Set (Set α)}
-      {f : ι → Set α} (hs : (i : ι) → DirSupClosedOn D (f i))
-      → DirSupClosedOn D (⋂ f)
-  i_inter {D} {f} hs =
-      rw (← Set.s_inter-range f)
-        (s_inter λ x hx. obtain (Set.mem-range.0 hx) λ y e. subst (DirSupClosedOn D) e (hs y))
+pub mod DirectedOn where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} where
+    pub univ : ⦃dirαr : IsDirected α r⦄ → DirectedOn r Set.univ
+    unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
+    univ = fold λ a _ b _. obtain (IsDirected.of r a b) λ c hc. ∣ (c, (in_true, hc)) ∣₁
 
-pub mod DirSupClosed where
-  pub i_inter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → Set α}
-      (hs : (i : ι) → DirSupClosed (f i))
-      → DirSupClosed (⋂ f)
-  i_inter {f} hs =
-      rw (← Set.s_inter-range f)
-        (s_inter λ x hx. obtain (Set.mem-range.0 hx) λ y e. subst DirSupClosed e (hs y))
-
-pub mod DirSupInaccOn where
-  pub i_union {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {D : Set (Set α)}
-      {f : ι → Set α} (hs : (i : ι) → DirSupInaccOn D (f i))
-      → DirSupInaccOn D (⋃ f)
-  i_union {D} {f} hs =
-      rw (← Set.s_union-range f)
-        (s_union λ x hx. obtain (Set.mem-range.0 hx) λ y e. subst (DirSupInaccOn D) e (hs y))
-
-pub mod DirSupInacc where
-  pub i_union {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {f : ι → Set α}
-      (hs : (i : ι) → DirSupInacc (f i))
-      → DirSupInacc (⋃ f)
-  i_union {f} hs =
-      rw (← Set.s_union-range f)
-        (s_union λ x hx. obtain (Set.mem-range.0 hx) λ y e. subst DirSupInacc e (hs y))
-
-pub mod DirSupClosedOn where
-  pub inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} {D : Set (Set α)}
-      (hs : DirSupClosedOn D s) (ht : DirSupClosedOn D t)
-      → DirSupClosedOn D (s ∩ t)
-  inter {s} {t} hs ht = rw (← Set.s_inter-pair s t) (
-      s_inter λ x hx.
-        or_elim (Set.mem-insert_iff.0 hx) (λ e. rw e hs) λ h. rw (Set.mem-singleton_iff.0 h) ht)
-
-pub mod DirSupClosed where
-  pub inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} (hs : DirSupClosed s)
-      (ht : DirSupClosed t)
-      → DirSupClosed (s ∩ t)
-  inter hs ht =
-      dir_sup_closed_on-univ.0 (DirSupClosedOn.inter (dir_sup_closed_on hs) (dir_sup_closed_on ht))
-
-pub mod DirSupInaccOn where
-  pub union {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} {D : Set (Set α)}
-      (hs : DirSupInaccOn D s) (ht : DirSupInaccOn D t)
-      → DirSupInaccOn D (s ∪ t)
-  union {s} {t} hs ht =
-      dir_sup_closed_on-compl.0
-        (rw (Set.compl-union s t) (DirSupClosedOn.inter (compl hs) (compl ht)))
-
-pub mod DirSupInacc where
-  pub union {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} (hs : DirSupInacc s)
-      (ht : DirSupInacc t)
-      → DirSupInacc (s ∪ t)
-  union hs ht =
-      dir_sup_inacc_on-univ.0 (DirSupInaccOn.union (dir_sup_inacc_on hs) (dir_sup_inacc_on ht))
-
-pub mod DirSupClosedOn where
-  pub union {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} {D : Set (Set α)}
-      (hDL : IsLowerSet D) (hs : DirSupClosedOn D s) (ht : DirSupClosedOn D t)
-      → DirSupClosedOn D (s ∪ t)
-  unfolding ◌≤ᵖ◌
-  union {α} {s} {t} {D} hDL hs ht = fold λ d hD hdu hd₀ hd₁ a ha.
-      let hdst : (d ∩ s) ∪ (d ∩ t) ≡ d = Set.ext λ x.
+    pub univ_iff : DirectedOn r Set.univ ↔ IsDirected α r
+    unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
+    univ_iff =
         (λ h.
-            or_elim ((Set.mem-union x (d ∩ s) (d ∩ t)).0 h)
-              (λ h1. ((Set.mem-inter_iff x d s).0 h1).0) λ h2. ((Set.mem-inter_iff x d t).0 h2).0,
-          λ hx.
-            or_elim ((Set.mem-union x s t).0 (Set.Subset.unfold hdu x hx))
-              (λ h1.
-                (Set.mem-union x (d ∩ s) (d ∩ t)).1 (or_inl ((Set.mem-inter_iff x d s).1 (hx, h1))))
-              λ h2.
-                (Set.mem-union x (d ∩ s) (d ∩ t)).1
-                  (or_inr ((Set.mem-inter_iff x d t).1 (hx, h2)))) in
-      let hdir : DirectedOn ◌≤ᵖ◌ ((d ∩ s) ∪ (d ∩ t)) = rw hdst hd₁ in
-      or_elim (DirectedOn.union_iff.0 hdir)
-        (λ (hds, hcof). (Set.mem-union a s t).1 (
-          or_inl (
-            go s hs d hD hd₀ a ha hds
-              (IsCofinalFor.mono_left (ge_of_eq hdst) (IsCofinalFor.union_right hcof)))))
-        λ (hdt, hcof). (Set.mem-union a s t).1 (
-          or_inr (
-            go t ht d hD hd₀ a ha hdt (
-              IsCofinalFor.mono_left (ge_of_eq (Set.union_comm (d ∩ t) (d ∩ s) ∙ hdst))
-                (IsCofinalFor.union_right hcof))))
-    where
-      go : (q : Set α)
-          → DirSupClosedOn D q
-          → (d : Set α) → d ∈ D
-          → Set.Nonempty d
-          → (a : α) → IsLub d a
-          → DirectedOn ◌≤ᵖ◌ (d ∩ q)
-          → IsCofinalFor d (d ∩ q)
-          → a ∈ q
-      go q hq d hD hd₀ a ha hds hcof' =
-          «unfold» hq (d ∩ q) (IsLowerSet.unfold hDL d (d ∩ q) Set.inter-subset_left hD)
-            Set.inter-subset_right (IsCofinalFor.nonempty hcof' hd₀) hds a
-            (IsLub.of_IsCofinalFor ha Set.inter-subset_left hcof')
+            IsDirected.intro λ a b. obtain («unfold» h a in_true b in_true) λ c hc. ∣ (c, hc.1) ∣₁,
+          λ d. univ ⦃dirαr = d⦄)
 
-pub mod DirSupInaccOn where
-  pub inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} {D : Set (Set α)}
-      (hDL : IsLowerSet D) (hs : DirSupInaccOn D s) (ht : DirSupInaccOn D t)
-      → DirSupInaccOn D (s ∩ t)
-  inter {s} {t} hDL hs ht =
-      dir_sup_closed_on-compl.0
-        (rw (Set.compl-inter s t) (DirSupClosedOn.union hDL (compl hs) (compl ht)))
+pub mod Std where
+  pub mod Total where
+    instance pub to_is_directed {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃totalr : Total r⦄ → IsDirected α r
+    to_is_directed = Directed.id_iff.0 (directed _)
 
-pub mod DirSupClosed where
-  pub union {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} (hs : DirSupClosed s)
-      (ht : DirSupClosed t)
-      → DirSupClosed (s ∪ t)
-  union hs ht =
-      dir_sup_closed_on-univ.0
-        (DirSupClosedOn.union IsLowerSet.univ (dir_sup_closed_on hs) (dir_sup_closed_on ht))
+  from Total use to_is_directed as Total-to_is_directed
 
-pub mod DirSupInacc where
-  pub inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s t : Set α} (hs : DirSupInacc s)
-      (ht : DirSupInacc t)
-      → DirSupInacc (s ∩ t)
-  inter hs ht =
-      dir_sup_inacc_on-univ.0
-        (DirSupInaccOn.inter IsLowerSet.univ (dir_sup_inacc_on hs) (dir_sup_inacc_on ht))
+pub from Std.Total use to_is_directed as Std-Total-to_is_directed
 
-pub mod DirSupInaccOn where
-  pub of_inter-subset {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} {D : Set (Set α)}
-      (h : (d : Set α)
-        → d ∈ D
-        → Set.Nonempty d
-        → DirectedOn ◌≤ᵖ◌ d
-        → (a : α) → IsLub d a
-        → a ∈ s
-        → ∃ λ (b : α). b ∈ d × Set.Ici b ∩ d ⊆ s)
-      → DirSupInaccOn D s
-  unfolding Set Set.Ici ◌∈ᵖ◌
-  of_inter-subset h = fold λ d hd hn hdir a hl ha. Set.Nonempty.fold (
-      ∥∥₁_map (h d hd hn hdir a hl ha) λ (b, (hbd, hb)).
-        (b, Set.mem-inter hbd (Set.mem_of_subset_of_mem hb (Set.mem-inter le_rfl hbd))))
+pub mod IsDirected where
+  pub mono {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} (s : α → α → Ω) ⦃dirαr : IsDirected α r⦄
+      (h : (a b : α) → El (r a b) → El (s a b))
+      → IsDirected α s
+  mono {r} s h =
+      mk λ a b. obtain (directed {r = r} a b) λ c hc. in_ex c (in_and (h a c hc.0) (h b c hc.1))
 
-pub mod DirSupInacc where
-  pub of_inter-subset {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
-      (h : (d : Set α)
-        → Set.Nonempty d
-        → DirectedOn ◌≤ᵖ◌ d
-        → (a : α) → IsLub d a
-        → a ∈ s
-        → ∃ λ (b : α). b ∈ d × Set.Ici b ∩ d ⊆ s)
-      → DirSupInacc s
-  of_inter-subset h = dir_sup_inacc_on-univ.0 (DirSupInaccOn.of_inter-subset λ d _. h d)
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+  pub exists_ge-ge : ⦃doα : IsDirectedOrder α⦄ (a b : α) → ∃ λ (c : α). a ≤ c × b ≤ c
+  exists_ge-ge a b = ∥∥₁_map (IsDirected.of (λ x y. x ≤ᵖ y) a b) λ (c, h). (c, (h.0, h.1))
 
-pub mod DirSupInaccOn where
-  -- The condition `Set.Nonempty (d ∩ s)` in `DirSupInaccOn` can be replaced with the stronger
-  -- `∃ λ b. b ∈ d × Ici b ∩ d ⊆ s` (under mild assumptions on `D`).
-  pub iff_inter-subset {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} {D : Set (Set α)}
-      (hDL : IsLowerSet D)
-      → DirSupInaccOn D s ↔ (
-          (d : Set α)
-          → d ∈ D
-          → Set.Nonempty d
-          → DirectedOn ◌≤ᵖ◌ d
-          → (a : α) → IsLub d a
-          → a ∈ s
-          → ∃ λ (b : α). b ∈ d × Set.Ici b ∩ d ⊆ s)
-  iff_inter-subset {s} hDL =
-      (λ h t hD ht0 ht1 a ha has. suppose_not λ H.
-          let hcof = IsCofinalFor.fold λ x hx.
-            ∥∥₁_map (Set.not-subset.0 λ sub. H (∣ (x, (hx, sub)) ∣₁)) λ (y, (hy, hny)).
-              let q = (Set.mem-inter_iff y (Set.Ici x) t).0 hy in
-              (y, ((Set.mem-sdiff y).1 (q.1, hny), Set.mem-Ici.0 q.0)) in
-          obtain
-            (Set.Nonempty.unfold (
-              «unfold» h (t ∖ s) (IsLowerSet.unfold hDL t (t ∖ s) Set.sdiff-subset hD)
-                (IsCofinalFor.nonempty hcof ht0)
-                (DirectedOn.of_IsCofinalFor ht1 Set.sdiff-subset hcof) a
-                (IsLub.of_IsCofinalFor ha Set.sdiff-subset hcof) has))
-            λ x hx. let p = (Set.mem-inter_iff x (t ∖ s) s).0 hx in ((Set.mem-sdiff x).0 p.0).1 p.1,
-        of_inter-subset)
+  pub exists_le-le : ⦃coα : IsCodirectedOrder α⦄ (a b : α) → ∃ λ (c : α). c ≤ a × c ≤ b
+  exists_le-le a b = ∥∥₁_map (IsDirected.of (λ x y. x ≥ᵖ y) a b) λ (c, h). (c, (h.0, h.1))
 
-pub mod DirSupInacc where
-  -- The condition `Set.Nonempty (d ∩ s)` in `DirSupInacc` can be replaced with the stronger
-  -- `∃ λ b. b ∈ d × Ici b ∩ d ⊆ s`.
-  pub iff_inter-subset {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
-      → DirSupInacc s ↔ (
-          (d : Set α)
-          → Set.Nonempty d
-          → DirectedOn ◌≤ᵖ◌ d
-          → (a : α) → IsLub d a
-          → a ∈ s
-          → ∃ λ (b : α). b ∈ d × Set.Ici b ∩ d ⊆ s)
-  iff_inter-subset = Iff.trans (Iff.symm dir_sup_inacc_on-univ) (
-      Iff.trans (DirSupInaccOn.iff_inter-subset IsLowerSet.univ)
-        (λ H d. H d (Set.mem-univ d), λ H d _. H d))
+pub mod OrderDual where
+  instance pub is_directed_ge {ℓ} :
+      {α : Type ℓ} ⦃leα : Le α⦄ ⦃doα : IsDirectedOrder α⦄ → IsCodirectedOrder (α ᵒᵈ)
+  unfolding OrderDual ◌≤ᵖ◌
+  is_directed_ge ⦃doα⦄ = IsDirected.mk doα.directed'
 
-pub mod IsUpperSet where
+  instance pub is_directed_le {ℓ} :
+      {α : Type ℓ} ⦃leα : Le α⦄ ⦃coα : IsCodirectedOrder α⦄ → IsDirectedOrder (α ᵒᵈ)
+  unfolding OrderDual ◌≤ᵖ◌
+  is_directed_le ⦃coα⦄ = IsDirected.mk coα.directed'
+
+pub from OrderDual use
+    is_directed_ge as OrderDual-is_directed_ge, is_directed_le as OrderDual-is_directed_le
+
+pub mod Directed where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃leα : Le α⦄ where
+    -- A monotone function on an upward-directed type is directed.
+    pub of_IsDirected-le :
+        ⦃doα : IsDirectedOrder α⦄ {f : α → β} {r : β → β → Ω}
+        (H : (i j : α) → i ≤ j → El (r (f i) (f j)))
+        → Directed r f
+    of_IsDirected-le H = mono_comp (λ x y. x ≤ᵖ y) H id
+
+    -- An antitone function on a downward-directed type is directed.
+    pub of_IsDirected-ge :
+        ⦃coα : IsCodirectedOrder α⦄ {f : α → β} {r : β → β → Ω}
+        (H : (j i : α) → j ≤ i → El (r (f i) (f j)))
+        → Directed r f
+    of_IsDirected-ge H = mono_comp (λ x y. y ≤ᵖ x) (λ x y. H y x) id
+
+pub mod Monotone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
+    pub Directed-ge : ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+        → Monotone f
+        → Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f
+    Directed-ge h = Directed.of_IsDirected-ge (Monotone.unfold h)
+
+    pub Directed-le :
+        ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} → Monotone f → Directed ◌≤ᵖ◌ f
+    Directed-le h = Directed.of_IsDirected-le (Monotone.unfold h)
+
+pub mod Antitone where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ where
+    pub Directed-le : ⦃coα : IsCodirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Antitone f)
+        → Directed ◌≤ᵖ◌ f
+    Directed-le hf = Directed.of_IsDirected-ge (Antitone.unfold hf)
+
+    pub Directed-ge : ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f : α → β} (hf : Antitone f)
+        → Directed (λ x₁ x₂. x₂ ≤ᵖ x₁) f
+    Directed-ge hf = Directed.of_IsDirected-le (Antitone.unfold hf)
+
+pub mod DirectedOn where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} where
+    pub iff_IsDirectedOrder : DirectedOn ◌≤ᵖ◌ s ↔ IsDirectedOrder (↥ s)
+    unfolding ◌≤ᵖ◌
+    iff_IsDirectedOrder =
+        Iff.trans iff_Directed (λ h. IsDirected.mk λ a b. enc (Directed.unfold h a b),
+          λ h. Directed.fold (IsDirected.directed ⦃i = h⦄))
+
+    pub iff_IsCodirectedOrder : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s ↔ IsCodirectedOrder (↥ s)
+    unfolding ◌≤ᵖ◌
+    iff_IsCodirectedOrder =
+        Iff.trans iff_Directed (λ h. IsDirected.mk λ a b. enc (Directed.unfold h a b),
+          λ h. Directed.fold (IsDirected.directed ⦃i = h⦄))
+
+    pub of_IsDirectedOrder : IsDirectedOrder (↥ s) → DirectedOn ◌≤ᵖ◌ s
+    of_IsDirectedOrder h = grind iff_IsDirectedOrder
+
+    pub of_IsCodirectedOrder : IsCodirectedOrder (↥ s) → DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s
+    of_IsCodirectedOrder h = grind iff_IsCodirectedOrder
+
+    pub is_directed_order : DirectedOn ◌≤ᵖ◌ s → IsDirectedOrder (↥ s)
+    is_directed_order h = grind iff_IsDirectedOrder
+
+    pub is_codirected_order : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s → IsCodirectedOrder (↥ s)
+    is_codirected_order h = grind iff_IsCodirectedOrder
+
+  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} → DirectedOn r ∅
+  empty = fold λ x hx. absurd (Set.not_mem-empty x hx)
+
+pub mod Set where
+  pub mod Subsingleton where
+    pub directed_on {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃reflr : Std.Refl r⦄ {s : Set α}
+        (h : Subsingleton s)
+        → DirectedOn r s
+    directed_on {r} h = DirectedOn.fold λ x hx y hy. ∣ (x, (hx, (refl' {r = r} x,
+        subst (λ z. El (r z x)) (Set.Subsingleton.unfold h x hx y hy) (refl' {r = r} x)))) ∣₁
+
+pub mod DirectedOn where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {r : α → α → Ω} ⦃reflr : Std.Refl r⦄ where
+    pub insert :
+        (a : α) {s : Set α} (hd : DirectedOn r s)
+        (ha : (b : α) → b ∈ s → ∃ λ (c : α). c ∈ s × (El (r a c) × El (r b c)))
+        → DirectedOn r (Root.insert a s)
+    insert a {s} hd ha = fold λ x hx y hy.
+        or_elim (Set.mem-insert_iff.0 hx)
+          (λ ex.
+            or_elim (Set.mem-insert_iff.0 hy)
+              (λ ey.
+                rw (ex, ey) (∣ (a, (Set.mem-insert a s, (refl' {r = r} a, refl' {r = r} a))) ∣₁))
+              λ hy'. rw ex (
+                ∥∥₁_map (ha y hy')
+                  λ (c, (hc, (h1, h2))). (c, (Set.mem-insert_of_mem a hc, (h1, h2)))))
+          λ hx'.
+            or_elim (Set.mem-insert_iff.0 hy)
+              (λ ey. rw ey (
+                ∥∥₁_map (ha x hx')
+                  λ (c, (hc, (h1, h2))). (c, (Set.mem-insert_of_mem a hc, (h2, h1)))))
+              λ hy'.
+                ∥∥₁_map («unfold» hd x hx' y hy')
+                  λ (c, (hc, h)). (c, (Set.mem-insert_of_mem a hc, h))
+
+    pub singleton : (a : α) → DirectedOn r ｛ a ｝ˢ
+    singleton a = search (Set.Subsingleton.directed_on, Set.Subsingleton.singleton)
+
+    pub pair : {a b : α} (hab : El (r a b)) → DirectedOn r ｛ a ， b ｝ˢ
+    pair {a} {b} hab = insert a (singleton b) λ c hc. ∣ (c, (hc,
+        (subst (λ z. El (r a z)) (sym (Set.mem-singleton_iff.0 hc)) hab, refl' {r = r} c))) ∣₁
+
+    pub pair' : {a b : α} (hab : El (r a b)) → DirectedOn r ｛ b ， a ｝ˢ
+    pair' {a} {b} hab = rw (Set.pair_comm b a) (pair hab)
+
+pub mod IsMax where
+  pub is_top {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ {a : α} (h : IsMax a)
+      → IsTop a
+  unfolding IsTopᵖ
+  is_top {a} h = in_all λ b. obtain (exists_ge-ge a b) λ c hc. le_trans hc.1 (IsMax.unfold h c hc.0)
+
+pub mod IsMin where
+  pub is_bot {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃coα : IsCodirectedOrder α⦄ {a : α}
+      (h : IsMin a)
+      → IsBot a
+  unfolding IsBotᵖ
+  is_bot {a} h = in_all λ b. obtain (exists_le-le a b) λ c hc. ge_trans hc.1 (IsMin.unfold h c hc.0)
+
+pub mod DirectedOn where
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-    pub dir_sup_closed : (hs : IsUpperSet s) → DirSupClosed s
-    unfolding IsLeastᵖ IsLubᵖ Set.Subsetᵖ Set.Unwrapᵖ upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    dir_sup_closed hs = DirSupClosed.fold λ d hds hn hdir a ha.
-        obtain (Set.Nonempty.unfold hn)
-          λ b hb. IsUpperSet.unfold hs b a ((ha ⬝₀) ⬝ b ⬝ hb) (hds ⬝ b ⬝ hb)
+    pub is_top_of_is_max :
+        (hd : DirectedOn ◌≤ᵖ◌ s) {m : α} (hm : m ∈ s) (hmax : (a : α) → a ∈ s → m ≤ a → a ≤ m)
+        (a : α)
+        → a ∈ s
+        → a ≤ m
+    is_top_of_is_max hd {m} hm hmax a h =
+        obtain («unfold» hd m hm a h) λ x hx. le_trans hx.1.1 (hmax x hx.0 hx.1.0)
 
-    pub dir_sup_closed_on : {D : Set (Set α)} (hs : IsUpperSet s) → DirSupClosedOn D s
-    dir_sup_closed_on hs = search (dir_sup_closed, DirSupClosed.dir_sup_closed_on)
+    pub is_bot_of_is_min :
+        (hd : DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s) {m : α} (hm : m ∈ s)
+        (hmin : (a : α) → a ∈ s → a ≤ m → m ≤ a) (a : α)
+        → a ∈ s
+        → m ≤ a
+    is_bot_of_is_min hd {m} hm hmin a h =
+        obtain («unfold» hd m hm a h) λ x hx. ge_trans hx.1.1 (hmin x hx.0 hx.1.0)
 
-pub mod IsLowerSet where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} where
-    pub dir_sup_inacc : (hs : IsLowerSet s) → DirSupInacc s
-    dir_sup_inacc hs = search (IsUpperSet.dir_sup_closed, DirSupInacc.of_compl, compl)
+pub mod IsTop where
+  pub or_exists_gt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ (a : α)
+      → IsTop a ∨₁ ∃ λ (b : α). a < b
+  or_exists_gt a =
+      or_elim (Mathlib-em (El (IsMaxᵖ a))) (λ m. or_inl (IsMax.is_top m))
+        λ n. or_inr (not-IsMax_iff.0 n)
 
-    pub dir_sup_inacc_on : {D : Set (Set α)} (hs : IsLowerSet s) → DirSupInaccOn D s
-    dir_sup_inacc_on hs = search (IsUpperSet.dir_sup_closed_on, DirSupInaccOn.of_compl, compl)
+pub mod IsBot where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃coα : IsCodirectedOrder α⦄ where
+    pub or_exists_lt : (a : α) → IsBot a ∨₁ ∃ λ (b : α). b < a
+    or_exists_lt a =
+        or_elim (Mathlib-em (El (IsMinᵖ a))) (λ m. or_inl (IsMin.is_bot m))
+          λ n. or_inr (not-IsMin_iff.0 n)
 
-pub mod DirSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub mem_imp_of_AntisymmRel :
-        {s : Set α} (hs : DirSupClosed s) {a b : α} (h : AntisymmRel ◌≤ᵖ◌ a b) (ha : a ∈ s) → b ∈ s
-    mem_imp_of_AntisymmRel hs {a} {b} h ha =
-        «unfold» hs ｛ a ｝ˢ (Set.singleton-subset_iff.1 ha)
-          (Set.Nonempty.fold (∣ (a, Set.singleton-subset_iff.0 le_rfl) ∣₁)) (DirectedOn.singleton a)
-          b ((IsLub.congr_of_AntisymmRel h).0 IsLub.singleton)
+    pub iff_IsMin : {a : α} → IsBot a ↔ IsMin a
+    iff_IsMin = search (IsMin.is_bot, is_min)
 
-    pub mem_iff_of_AntisymmRel :
-        {s : Set α} (hs : DirSupClosed s) {a b : α} (h : AntisymmRel ◌≤ᵖ◌ a b) → a ∈ s ↔ b ∈ s
-    mem_iff_of_AntisymmRel hs h = search (mem_imp_of_AntisymmRel, AntisymmRel.symm)
+pub mod IsTop where
+  pub iff_IsMax {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃doα : IsDirectedOrder α⦄ {a : α}
+      → IsTop a ↔ IsMax a
+  iff_IsMax = search (IsMax.is_top, is_max)
 
-pub mod DirSupInacc where
-  pub mem_iff_of_AntisymmRel {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α} (hs : DirSupInacc s) {a b : α}
-      (h : AntisymmRel ◌≤ᵖ◌ a b)
-      → a ∈ s ↔ b ∈ s
-  mem_iff_of_AntisymmRel {s} hs {a} {b} h =
-      let e = DirSupClosed.mem_iff_of_AntisymmRel (compl hs) h in
-      (λ ha. suppose_not λ nb. (Set.mem-compl_iff s a).0 (e.1 ((Set.mem-compl_iff s b).1 nb)) ha,
-        λ hb. suppose_not λ na. (Set.mem-compl_iff s b).0 (e.0 ((Set.mem-compl_iff s a).1 na)) hb)
+pub mod Monotone where
+  -- If `f` is monotone, `g` is antitone, and `f ≤ g`, then for all `a`, `b` we have `f a ≤ g b`.
+  pub forall_le_of_Antitone {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+      ⦃doα : IsDirectedOrder α⦄ ⦃oβ : Preorder β⦄ {f g : α → β} (hf : Monotone f) (hg : Antitone g)
+      (h : f ≤ g) (m n : α)
+      → f m ≤ g n
+  unfolding ◌≤ᵖ◌
+  forall_le_of_Antitone {β} {f} {g} hf hg h m n = obtain (exists_ge-ge m n) λ k hk.
+      let hk' : f k ≤ g k = h ⬝ k in
+      le_trans {α = β} (Monotone.unfold hf m k hk.0)
+        (le_trans {α = β} hk' (Antitone.unfold hg n k hk.1))
 
-pub mod DirSupClosed where
-  pub iic {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (a : α) → DirSupClosed (Set.Iic a)
-  unfolding Set.Iic Set.Subsetᵖ Set.Unwrapᵖ upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  iic {α} a = fold λ d h _ _ b ha. (Set.mem-Iic {α = α}).1 ((IsLub.le_iff ha).1 h)
+mod _ {ℓ} (β : Type ℓ) ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄ where
+  pub exists_lt_of_directed_ge : ⦃coβ : IsCodirectedOrder β⦄ → ∃₂ λ (a b : β). a < b
+  exists_lt_of_directed_ge = obtain (exists_pair-ne β) λ a e. obtain e λ b hne.
+      or_elim (IsBot.or_exists_lt a)
+        (λ ha. ∣ (a, ∣ (b, lt_of_le_of_ne (IsBot.unfold ha b) hne) ∣₁) ∣₁)
+        λ e2. obtain e2 λ c hc. ∣ (c, ∣ (a, hc) ∣₁) ∣₁
 
-pub mod DirSupClosedOn where
-  pub iic {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D : Set (Set α)} (a : α)
-      → DirSupClosedOn D (Set.Iic a)
-  iic a = search (DirSupClosed.iic, DirSupClosed.dir_sup_closed_on)
+  pub exists_lt_of_directed_le : ⦃doβ : IsDirectedOrder β⦄ → ∃₂ λ (a b : β). b < a
+  exists_lt_of_directed_le = obtain (exists_pair-ne β) λ a e. obtain e λ b hne.
+      or_elim (IsTop.or_exists_gt a)
+        (λ ha. ∣ (a, ∣ (b, lt_of_le_of_ne' (IsTop.unfold ha b) hne) ∣₁) ∣₁)
+        λ e2. obtain e2 λ c hc. ∣ (c, ∣ (a, hc) ∣₁) ∣₁
 
-pub mod DirSupInacc where
-  pub iic {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (a : α) → DirSupInacc (Set.Iic a)
-  iic a = search (IsLowerSet.dir_sup_inacc, IsLowerSet.iic)
+pub mod IsMin where
+  pub not-IsMax {ℓ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄
+      ⦃coβ : IsCodirectedOrder β⦄ {b : β} (hb : IsMin b)
+      → ¬ IsMax b
+  unfolding IsBotᵖ
+  not-IsMax {β} {b} hb hb' = obtain (exists_lt_of_directed_ge β) λ a e. obtain e λ c hac.
+      let t : b ≤ a = is_bot hb ⬝ a in
+      let eq : a ≡ b = ge_antisymm t (IsMax.unfold hb' a t) in
+      IsMax.not-lt hb' (subst (λ z. z < c) eq hac)
 
-pub mod DirSupInaccOn where
-  pub iic {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {D : Set (Set α)} (a : α)
-      → DirSupInaccOn D (Set.Iic a)
-  iic a = search (IsLowerSet.dir_sup_inacc_on, IsLowerSet.iic)
+pub mod IsMax where
+  pub not-IsMin {ℓ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄
+      ⦃doβ : IsDirectedOrder β⦄ {b : β} (hb : IsMax b)
+      → ¬ IsMin b
+  not-IsMin {β} {b} hb hb' = obtain (exists_lt_of_directed_le β) λ a e. obtain e λ c hac.
+      let t : a ≤ b = IsTop.unfold (is_top hb) a in
+      let eq : a ≡ b = le_antisymm t (IsMin.unfold hb' a t) in
+      IsMin.not-lt hb' (subst (λ z. c < z) eq hac)
 
-pub mod PartialOrder {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ where
-  pub DirSupClosed-singleton : (a : α) → DirSupClosed ｛ a ｝ˢ
-  DirSupClosed-singleton a = DirSupClosed.fold λ d hda hdn _ b hb.
-      Set.mem-singleton_of_eq
-        (IsLub.unique hb (rw ((Set.Nonempty.subset-singleton_iff hdn).0 hda) IsLub.singleton))
+  pub not-IsMin' {ℓ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄
+      ⦃coβ : IsCodirectedOrder β⦄ {b : β} (hb : IsMax b)
+      → ¬ IsMin b
+  not-IsMin' hb hb' = not-IsMin (IsMin.to_dual hb') (to_dual hb)
 
-  pub DirSupClosedOn-singleton : {D : Set (Set α)} (a : α) → DirSupClosedOn D ｛ a ｝ˢ
-  DirSupClosedOn-singleton a = search (DirSupClosed-singleton, DirSupClosed.dir_sup_closed_on)
+pub mod IsMin where
+  pub not-IsMax' {ℓ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ ⦃ntβ : Nontrivial β⦄
+      ⦃doβ : IsDirectedOrder β⦄ {b : β} (hb : IsMin b)
+      → ¬ IsMax b
+  not-IsMax' hb hb' = not-IsMax (IsMax.to_dual hb') (to_dual hb)
 
-pub mod DirSupClosedOn where
-  pub iff_of_LinearOrder {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {s : Set α} {D : Set (Set α)}
-      → DirSupClosedOn D s
-        ↔ ((d : Set α) → d ∈ D → d ⊆ s → Set.Nonempty d → (a : α) → IsLub d a → a ∈ s)
-  iff_of_LinearOrder = (λ H d hD hs hn. «unfold» H d hD hs hn (DirectedOn.of_LinearOrder d),
-      λ H. fold λ d hD hs hn _. H d hD hs hn)
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄
+    ⦃oα : Preorder α⦄ where
+  -- If `f` is monotone and antitone on a directed order, then `f` is constant.
+  pub constant_of_Monotone-Antitone :
+      ⦃doα : IsDirectedOrder α⦄ {f : α → β} (hf : Monotone f) (hf' : Antitone f) (a b : α)
+      → f a ≡ f b
+  constant_of_Monotone-Antitone hf hf' a b =
+      let t = Monotone.forall_le_of_Antitone hf hf' le_rfl in le_antisymm (t a b) (t b a)
 
-pub mod DirSupClosed where
-  pub iff_of_LinearOrder {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {s : Set α}
-      → DirSupClosed s ↔ ((d : Set α) → d ⊆ s → Set.Nonempty d → (a : α) → IsLub d a → a ∈ s)
-  iff_of_LinearOrder = (λ H d hs hn. «unfold» H d hs hn (DirectedOn.of_LinearOrder d),
-      λ H. fold λ d hs hn _. H d hs hn)
+  -- If `f` is monotone and antitone on a directed set `s`, then `f` is constant on `s`.
+  pub constant_of_MonotoneOn-AntitoneOn :
+      {f : α → β} {s : Set α} (hf : MonotoneOn f s) (hf' : AntitoneOn f s) (hs : DirectedOn ◌≤ᵖ◌ s)
+      {a : α}
+      → a ∈ s
+      → {b : α} → b ∈ s
+      → f a ≡ f b
+  constant_of_MonotoneOn-AntitoneOn hf hf' hs {a} h₁ {b} h₂ =
+      obtain (DirectedOn.unfold hs a h₁ b h₂) λ c p.
+        le_antisymm
+          (le_trans (MonotoneOn.unfold hf a h₁ c p.0 p.1.0)
+            (AntitoneOn.unfold hf' b h₂ c p.0 p.1.1))
+          (le_trans (MonotoneOn.unfold hf b h₂ c p.0 p.1.1)
+            (AntitoneOn.unfold hf' a h₁ c p.0 p.1.0))
 
-pub mod DirSupInaccOn where
-  pub iff_of_LinearOrder {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {s : Set α} {D : Set (Set α)}
-      → DirSupInaccOn D s ↔ (
-          (d : Set α) → d ∈ D → Set.Nonempty d → (a : α) → IsLub d a → a ∈ s → Set.Nonempty (d ∩ s))
-  iff_of_LinearOrder = (λ h d hD hn. «unfold» h d hD hn (DirectedOn.of_LinearOrder d),
-      λ h. fold λ d hD hn _. h d hD hn)
+pub mod SemilatticeSup where
+  instance pub is_directed_order {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeSup α⦄ → IsDirectedOrder α
+  is_directed_order = IsDirected.mk λ a b. in_ex (a ⊔ b) (in_and le-sup_left le-sup_right)
 
-pub mod DirSupInacc where
-  pub iff_of_LinearOrder {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : LinearOrder α⦄ {s : Set α}
-      → DirSupInacc s
-        ↔ ((d : Set α) → Set.Nonempty d → (a : α) → IsLub d a → a ∈ s → Set.Nonempty (d ∩ s))
-  iff_of_LinearOrder =
-      (λ h d hn. «unfold» h d hn (DirectedOn.of_LinearOrder d), λ h. fold λ d hn _. h d hn)
+pub from SemilatticeSup use is_directed_order as SemilatticeSup-is_directed_order
 
-pub mod DirSupClosedOn where
-  pub iff_forall_s_sup {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α} {D : Set (Set α)}
-      → DirSupClosedOn D s
-        ↔ ((d : Set α) → d ∈ D → d ⊆ s → Set.Nonempty d → DirectedOn ◌≤ᵖ◌ d → s_sup d ∈ s)
-  iff_forall_s_sup {s} =
-      (λ h d hD hs hn hd. «unfold» h d hD hs hn hd (s_sup d) (IsLub.iff_s_sup-eq.1 refl),
-        λ h.
-          fold λ d hD hs hn hd a hl. subst (λ b. b ∈ s) (IsLub.iff_s_sup-eq.0 hl) (h d hD hs hn hd))
+pub mod SemilatticeInf where
+  instance pub is_codirected_order {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ → IsCodirectedOrder α
+  is_codirected_order = IsDirected.mk λ a b. in_ex (a ⊓ b) (in_and inf-le_left inf-le_right)
 
-pub mod DirSupInaccOn where
-  pub iff_forall_s_sup {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α} {D : Set (Set α)}
-      → DirSupInaccOn D s ↔ (
-          (d : Set α)
-          → d ∈ D
-          → Set.Nonempty d
-          → DirectedOn ◌≤ᵖ◌ d
-          → s_sup d ∈ s
-          → Set.Nonempty (d ∩ s))
-  iff_forall_s_sup {s} =
-      (λ h d hD hn hd. «unfold» h d hD hn hd (s_sup d) (IsLub.iff_s_sup-eq.1 refl),
-        λ h. fold λ d hD hn hd a hl ha.
-          h d hD hn hd (subst (λ b. b ∈ s) (sym (IsLub.iff_s_sup-eq.0 hl)) ha))
+pub from SemilatticeInf use is_codirected_order as SemilatticeInf-is_codirected_order
 
-pub mod DirSupClosed where
-  pub iff_forall_s_sup {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α}
-      → DirSupClosed s ↔ ((d : Set α) → d ⊆ s → Set.Nonempty d → DirectedOn ◌≤ᵖ◌ d → s_sup d ∈ s)
-  iff_forall_s_sup {s} =
-      (λ h d hs hn hd. «unfold» h d hs hn hd (s_sup d) (IsLub.iff_s_sup-eq.1 refl),
-        λ h. fold λ d hs hn hd a hl. subst (λ b. b ∈ s) (IsLub.iff_s_sup-eq.0 hl) (h d hs hn hd))
+pub mod OrderBot where
+  instance pub is_codirected_order {ℓ} :
+      {α : Type ℓ} ⦃leα : Le α⦄ ⦃oα : OrderBot α⦄ → IsCodirectedOrder α
+  is_codirected_order ⦃oα⦄ = IsDirected.mk λ a b. in_ex ⊥ₒ (in_and (oα.bot_le' a) (oα.bot_le' b))
 
-pub mod DirSupInacc where
-  pub iff_forall_s_sup {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α}
-      → DirSupInacc s
-        ↔ ((d : Set α) → Set.Nonempty d → DirectedOn ◌≤ᵖ◌ d → s_sup d ∈ s → Set.Nonempty (d ∩ s))
-  iff_forall_s_sup {s} = (λ h d hn hd. «unfold» h d hn hd (s_sup d) (IsLub.iff_s_sup-eq.1 refl),
-      λ h.
-        fold λ d hn hd a hl ha. h d hn hd (subst (λ b. b ∈ s) (sym (IsLub.iff_s_sup-eq.0 hl)) ha))
+pub from OrderBot use is_codirected_order as OrderBot-is_codirected_order
+
+pub mod OrderTop where
+  instance pub is_directed_order {ℓ} :
+      {α : Type ℓ} ⦃leα : Le α⦄ ⦃oα : OrderTop α⦄ → IsDirectedOrder α
+  is_directed_order ⦃oα⦄ = IsDirected.mk λ a b. in_ex oα.top (in_and (oα.le_top' a) (oα.le_top' b))
+
+pub from OrderTop use is_directed_order as OrderTop-is_directed_order
+
+pub mod DirectedOn where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      {r : (i : ι) → α i → α i → Ω} where
+    pub proj :
+        {d : Set ((i : ι) → α i)} (hd : DirectedOn (λ x y. ∀ᵖ λ (i : ι). r i (x i) (y i)) d) (i : ι)
+        → DirectedOn (r i) ((λ a. a i) '' d)
+    proj hd i = mono_comp (λ _ _ h. h) (mono hd λ _ _ h. h ⬝ i)
+
+    pub pi : {d : (i : ι) → Set (α i)} (hd : (i : ι) → DirectedOn (r i) (d i))
+        → DirectedOn (λ x y. ∀ᵖ λ (i : ι). r i (x i) (y i)) (Set.pi Set.univ d)
+    unfolding Set Set.pi Set.univ ◌∈ᵖ◌
+    pi {d} hd = fold λ a ha b hb.
+        let x : (i : ι)
+            → Classical.choose (enc
+                («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true)))
+                ∈ d i
+              × (El (
+                    r i (a i) (
+                      Classical.choose (enc
+                        («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true)))))
+                  × El (
+                      r i (b i) (
+                        Classical.choose (enc
+                          («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true)))))) =
+          λ i. dec (Classical.choose_spec (enc
+              («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true)))) in
+        ∣ (λ i. Classical.choose (enc
+              («unfold» (hd i) (a i) (ha ⬝ i ⬝ in_true) (b i) (hb ⬝ i ⬝ in_true))),
+          (in_all₂ λ i _. (x i).0, (in_all λ i. (x i).1.0, in_all λ i. (x i).1.1))) ∣₁
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {r : α → α → Ω}
+      {r₂ : β → β → Ω} where
+    pub fst : {d : Set (α × β)} (hd : DirectedOn (λ p q. r p.0 q.0 ∧ᵖ r₂ p.1 q.1) d)
+        → DirectedOn r ((λ a. a.0) '' d)
+    fst hd = mono_comp (λ _ _ h. h) (mono hd λ _ _ h. (out_and h).0)
+
+    pub snd : {d : Set (α × β)} (hd : DirectedOn (λ p q. r p.0 q.0 ∧ᵖ r₂ p.1 q.1) d)
+        → DirectedOn r₂ ((λ a. a.1) '' d)
+    snd hd = mono_comp (λ _ _ h. h) (mono hd λ _ _ h. (out_and h).1)
+
+    pub prod : {d₁ : Set α} {d₂ : Set β} (h₁ : DirectedOn r d₁) (h₂ : DirectedOn r₂ d₂)
+        → DirectedOn (λ p q. r p.0 q.0 ∧ᵖ r₂ p.1 q.1) (d₁ ×ˢ d₂)
+    unfolding Set.Unwrapᵖ Set.prod ◌∈ᵖ◌
+    prod h₁ h₂ = fold λ p hp q hq.
+        obtain («unfold» h₁ p.0 (out_and hp).0 q.0 (out_and hq).0) λ x hx.
+          obtain («unfold» h₂ p.1 (out_and hp).1 q.1 (out_and hq).1)
+            λ y hy. ∣ ((x, y), (in_and hx.0 hy.0, (in_and hx.1.0 hy.1.0, in_and hx.1.1 hy.1.1))) ∣₁
 
 -- ── rulesets
-pub ruleset simps = (dir_sup_closed_on-compl, dir_sup_inacc_on-compl, DirSupClosed.univ,
-    dir_sup_closed_on-univ, dir_sup_inacc_on-univ, dir_sup_closed-compl,
-    DirSupInacc.dir_sup_inacc_on, DirSupInacc.of_IsEmpty, DirSupClosed.empty,
-    DirSupClosed.of_IsEmpty, DirSupClosed.dir_sup_closed_on, DirSupInacc.empty, dir_sup_inacc-compl,
-    DirSupInacc.univ)
-
-pub ruleset gcongr = (DirSupClosedOn.mono, DirSupInaccOn.mono)
+pub ruleset simps = (DirectedOn.of_LinearOrder)

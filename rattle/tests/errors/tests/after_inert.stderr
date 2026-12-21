@@ -1,37 +1,28 @@
-error: something follows the end of this attribute
-  --> after_inert.rt:28:1
-   |
-28 | after_arguments!();
-   | ^^^^^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: something follows the end of this attribute
-  --> after_inert.rt:29:1
-   |
-29 | after_value!();
-   | ^^^^^^^^^^^^^^^
+#![cfg(test)]
 
-error: something follows the end of this attribute
-  --> after_inert.rt:30:1
-   |
-30 | after_path!();
-   | ^^^^^^^^^^^^^^
+struct Counter {
+    #[cfg(test)]
+    calls: u8,
+}
 
-error: something follows the end of this attribute
-  --> after_inert.rt:31:1
-   |
-31 | after_fragment!(allow(unused));
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+enum Source {
+    #[cfg(test)]
+    Fake,
+}
 
-error: something follows the end of this attribute
-  --> after_inert.rt:32:1
-   |
-32 | as_value!();
-   | ^^^^^^^^^^^^
+impl Counter {
+    #[test]
+    fn method() {}
+}
 
-error: something follows the end of this attribute
-  --> after_inert.rt:33:1
-   |
-33 | same!(#[allow(unused), never_panics] struct Fifth;);
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn outer() {
+    #[test]
+    fn inner() {}
+}
 
-found 6 errors
+#[cfg(test)]
+#![never_panics]
+fn hides_a_mark() {}

@@ -1,766 +1,770 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Universe levels: those in scope, and those that a path writes.
+//! Written types.
 
+ghost { from Rattle.resolve.specs.Scopes use Continues, IsReady, Stays, items_of };
+ghost { from Rattle.resolve.specs.Steps.Written use IsNext };
+ghost { from Rattle.resolve.specs.Terms use Adds };
+ghost { from Rattle.types.specs.Closure.Closed use KnowsNode };
+ghost { from Rattle.types.specs.Known use AddsNothing };
+ghost { from Rattle.types.specs.Ranges use HasAll };
 ghost { from Rattle.types.specs.Table use Has };
+ghost { from RattleLemmas.Results use IfOk };
 
-use super::path::{last_segment, next_term};
-use crate::error::Outcome;
+use super::lifetime::{ArrowOf, FnModifiers};
+use super::path::Leading;
+use super::written::{Frame, Next, Task, call, done};
+use crate::Error;
+use crate::constant::integer_bits;
+use crate::error::{Outcome, at};
 use crate::names::{Namespace, Target};
-use crate::scope::Scope;
-use crate::terms::Arguments;
-use crate::{Error, LevelError};
-use base::{ItemId, Name, SmallVec, Span, checked};
-use std::marker::Model;
+use crate::scope::{Generic, Numbers, Omitted, Scope};
+use base::{ItemId, SmallVec, Span};
+use std::collections::HashSet;
 use syntax::{
-    ArithmeticOp, BinaryOp, Expr, ExprKind, Generic, GenericArgument, GenericKind, Ident, List,
-    Literal, Path, Predicate, Segment, SegmentArguments, StatementKind, TypeKind,
+    Bound, Expr, ExprKind, GenericArgument, List, Literal, Path, StatementKind, Type, TypeKind,
 };
 use types::proved::Inference;
 use types::{
-    Generics, Head, Item, ItemKind, Level, LevelParameter, LevelParameters, Parameter, Ty,
+    Access, FloatTy, Head, Initializer, IntTy, Item, ItemKind, LangItem, Lifetime, Scalar, Table,
+    Ty, UnknownKind, Written,
 };
-use walk::Preorder;
-
-#[derive(Drop)]
-pub(crate) struct Levels<'a> {
-    logic: Option<&'a str>,
-    /// Which of the levels that are yet to be declared is the logic's.
-    logic_to_declare: Option<&'a str>,
-    least: Level,
-    further: Vec<Further<'a>>,
-    inherited: u32,
-    logic_position: Option<u32>,
-    /// Whether a path has to write them, as in the head of a type, a trait or an impl that names the logic's.
-    are_written: bool,
-    /// But not this trait's, in an impl that `std` derives.
-    derived_trait: Option<ItemId>,
-    /// Those that a body's latest path wrote for a function or for its trait.
-    latest: SmallVec<Option<Level>>,
-}
-
-/// No contract reads them.
-impl<'a> Model for Levels<'a> {
-    ghost Value = { Unit {0} };
-
-    ghost Levels = {
-        λ logic logic_to_declare least further inherited logic_position are_written derived_trait latest. tt
-    };
-}
 
 #[derive(Clone, Copy)]
-struct Further<'a> {
-    name: &'a str,
-    binder: ItemId,
-    least: Level,
+enum Referent {
+    Slice,
+    Dyn,
+    /// A type that ends in a `dyn`, with its reference's form.
+    Tailed(ItemId),
 }
 
-impl<'a> Levels<'a> {
-    pub(super) fn new() -> Self {
-        Levels {
-            logic: None,
-            logic_to_declare: None,
-            least: Level::ZERO,
-            further: Vec::new(),
-            inherited: 0,
-            logic_position: None,
-            are_written: false,
-            derived_trait: None,
-            latest: SmallVec::new(),
+/// A reference to something with no size, less its element or `dyn`. It becomes a struct.
+#[derive(Clone, Copy)]
+pub(crate) struct Unsized {
+    lifetime: Lifetime,
+    access: Access,
+    referent: Referent,
+    target: Span,
+}
+
+impl Unsized {
+    fn slice(lifetime: Lifetime, is_mutable: bool, target: Span) -> Self {
+        Unsized {
+            lifetime,
+            access: if is_mutable {
+                Access::Unique
+            } else {
+                Access::Shared
+            },
+            referent: Referent::Slice,
+            target,
         }
     }
+}
 
-    pub(super) fn inherited(generics: &'a Generics) -> Self {
-        let mut levels = Levels::new();
-        levels.logic = generics.level().map(|it| it.as_str());
-        levels.least = generics.least_level();
-        for parameter in generics.levels() {
-            levels.further.push(Further {
-                name: parameter.name().as_str(),
-                binder: parameter.binder(),
-                least: parameter.least(),
-            });
-        }
-        levels.inherited = checked::to_u32(levels.count());
-        levels
-    }
-
-    fn for_member(&self) -> Self {
-        Levels {
-            logic: self.logic,
-            logic_to_declare: None,
-            least: self.least,
-            further: self.further.to_vec(),
-            inherited: checked::to_u32(self.count()),
-            logic_position: None,
-            are_written: false,
-            derived_trait: None,
-            latest: SmallVec::new(),
-        }
-    }
-
-    fn are_written_for(&self, item: ItemId) -> bool {
-        self.are_written && self.derived_trait != Some(item)
-    }
-
-    /// How many further levels there are.
-    pub(super) fn count(&self) -> usize {
-        self.further.len()
-    }
-
-    pub(super) fn export(&self) -> LevelParameters {
-        self.export_with(self.inherited)
-    }
-
-    /// For an item that isn't a member.
-    pub(super) fn export_alone(&self) -> LevelParameters {
-        self.export_with(0)
-    }
-
-    fn export_with(&self, inherited: u32) -> LevelParameters {
-        let mut further = Vec::with_capacity(self.count());
-        for it in &self.further {
-            further.push(LevelParameter::new(Name::new(it.name), it.binder, it.least));
-        }
-        LevelParameters::new(
-            self.logic.map(|it| Name::new(it)),
-            self.least,
-            further,
-            inherited,
-            self.logic_position,
-        )
-    }
-
-    fn declare(
-        &mut self,
-        generics: List<'a, Generic<'a>>,
-        predicates: List<'a, Predicate<'a>>,
-        binder: Option<ItemId>,
-    ) -> Outcome<()> {
-        if let Some(name) = logic_in(predicates) {
-            self.take_logic(generics, name)?;
-        }
-        for index in 0..generics.len() {
-            if let GenericKind::Level = generics.element(index).kind() {
-                self.add(generics.element(index).name(), binder)?;
-            }
-        }
-        for index in 0..predicates.len() {
-            if let Predicate::LevelBound { name, least } = predicates.element(index) {
-                self.bound(name, least)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn take_logic(&mut self, generics: List<'a, Generic<'a>>, name: Ident<'a>) -> Outcome<()> {
-        if !binds_level(generics, Some(name.as_str())) {
-            return Err((name.span(), Error::Level(LevelError::UnboundLogic)));
-        } else if self.logic.is_some() {
-            return Err((name.span(), Error::Level(LevelError::SecondLogic)));
-        }
-        self.logic_to_declare = Some(name.as_str());
-        Ok(())
-    }
-
-    fn add(&mut self, written: Ident<'a>, binder: Option<ItemId>) -> Outcome<()> {
-        let (name, count) = (written.as_str(), checked::to_u32(self.count()));
-        if self.named(name).is_some() {
-            return Err((written.span(), Error::DuplicateName));
-        } else if self.logic_to_declare == Some(name) {
-            self.logic = self.logic_to_declare.take();
-            self.logic_position = Some(count.saturating_sub(self.inherited));
-            self.are_written = true;
-            return Ok(());
-        }
-
-        let level = Level::declared(count).ok_or((
-            written.span(),
-            Error::Level(LevelError::TooManyLevels),
-        ))?;
-        self.further.push(Further {
-            name,
-            binder: binder.ok_or((written.span(), Error::Internal))?,
-            least: Level::ZERO,
-        });
-        self.least = self.least.max(level);
-        Ok(())
-    }
-
-    /// `name >= least`
-    fn bound(&mut self, name: Ident<'a>, least: Expr<'a>) -> Outcome<()> {
-        if self.named(name.as_str()).is_none() {
-            return Err((name.span(), Error::Level(LevelError::UnknownLevel)));
-        }
-        let bound = self
-            .evaluate(only_value(least).unwrap_or(least))
-            .ok_or((name.span(), Error::Level(LevelError::ExpectedLevel)))?;
-        let index = self.index_of(name.as_str());
-        if !names_only_first(bound, index.unwrap_or(limits::MAX_LEVELS)) {
-            return Err((name.span(), Error::Level(LevelError::LaterLevelInBound)));
-        }
-
-        match index.and_then(|it| self.further.get_mut(it as usize)) {
-            Some(level) => level.least = level.least.max(bound),
-            None => self.least = self.least.max(bound),
-        }
-        Ok(())
-    }
-
-    /// Whether these meet an item's bounds. A number may be above the logic's level, since a
-    /// contract takes the bounds of what it names.
-    fn are_allowed(&self, generics: &Generics, given: &[Option<Level>]) -> Option<bool> {
-        let bare = Some(Level::LOGIC);
-        let mut below_logic = generics.least_level().at(given, bare)?;
-        for (index, parameter) in generics.levels().iter().enumerate() {
-            let level = given.get(index).copied().unwrap_or(bare)?;
-            let least = parameter.least().at(given, bare)?;
-            if !least.is_at_most(self.with_all_below(level)?) {
-                return Some(false);
-            }
-            below_logic = below_logic.max(level);
-        }
-        let logic = self.with_all_below(Level::LOGIC)?;
-        Some(below_logic.without_constant().is_at_most(logic))
-    }
-
-    /// The same level, with all that the bounds put below it.
-    fn with_all_below(&self, level: Level) -> Option<Level> {
-        let mut all = level;
-        if let Some(added) = level.above_logic() {
-            all = all.max(self.least.plus(added)?);
-        }
-        // A bound names only earlier levels.
-        for index in (0..self.count()).rev() {
-            if let Some(added) = all.above_declared(checked::to_u32(index)) {
-                all = all.max(self.further.get(index)?.least.plus(added)?);
-            }
-        }
-        Some(all)
-    }
-
-    fn named(&self, name: &str) -> Option<Level> {
-        if self.logic == Some(name) {
-            return Some(Level::LOGIC);
-        }
-        Level::declared(self.index_of(name)?)
-    }
-
-    fn index_of(&self, name: &str) -> Option<u32> {
-        let index = self.further.iter().position(|it| it.name == name)?;
-        Some(checked::to_u32(index))
-    }
-
-    /// A name, a number or a block.
-    fn read(&self, written: GenericArgument<'_>) -> Option<Level> {
-        match written {
-            GenericArgument::Type(_) => self.named(name_in(written)?.as_str()),
-            GenericArgument::Literal(value) => Level::number(number_in(value)?),
-            GenericArgument::Const(value) => self.evaluate(only_value(value)?),
-            _ => None,
-        }
-    }
-
-    fn evaluate(&self, whole: Expr<'_>) -> Option<Level> {
-        // Adding to the greatest of some levels adds to each.
-        let (mut greatest, mut left) = (Level::ZERO, vec![(whole, 0u32)]);
-        while let Some((part, more)) = left.pop() {
-            let level = match part.kind() {
-                ExprKind::Path(path) => self.named(path.as_ident()?.as_str())?,
-                ExprKind::Binary {
-                    op: BinaryOp::Arithmetic(ArithmeticOp::Add),
-                    left: base,
-                    right,
-                } => {
-                    left.push((base, more.checked_add(number_in(right)?)?));
-                    continue;
-                }
-                ExprKind::Call { callee, arguments } if is_max(callee) && arguments.len() > 1 => {
-                    for index in 0..arguments.len() {
-                        left.push((arguments.element(index), more));
-                    }
-                    continue;
-                }
-                _ => Level::number(number_in(part)?)?,
-            };
-            greatest = greatest.max(level.plus(more)?);
-        }
-        Some(greatest)
-    }
+/// Where a stand-in for a number is inert: no search meets it, and no other header copies it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Inert {
+    Never,
+    /// In the types that the item declares for its values, and in its discriminants.
+    InDeclared,
+    /// One of those is being resolved.
+    Here { has_stand_in: bool },
 }
 
 impl<'a> Scope<'a> {
-    ghost { from Rattle.resolve.specs.Scopes use Stays };
-    ghost { from Rattle.types.specs.Table use Has };
-
-    pub(super) fn is_level(&self, name: &str) -> bool {
-        self.levels.named(name).is_some()
-    }
-
-    pub(super) fn inherit_levels(&mut self, owner: &Scope<'a>)
+    /// Comes before the item's declared types, and says whether no other header depends on them.
+    pub(crate) fn declare_values(&mut self, are_its_own: bool)
         ensures { Stays self.old self.new }
     {
-        self.levels = owner.levels.for_member();
+        if are_its_own {
+            self.inert = Inert::InDeclared;
+        }
     }
 
-    /// Declares the levels with their bounds, which the item's types are then held to.
-    pub(super) fn declare_levels(
-        &mut self,
-        generics: List<'a, Generic<'a>>,
-        predicates: List<'a, Predicate<'a>>,
-    ) -> Outcome<()>
-        ensures { Stays self.old self.new }
+    /// The type of a field, a constant, a parameter or a result.
+    pub(crate) fn declared_type(&mut self, types: &mut Inference, written: Type<'a>) -> Outcome<Ty>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
     {
-        let binder = self.site.map(|it| it.0);
-        self.levels.declare(generics, predicates, binder)
-    }
-
-    /// An impl that passes one of its levels as its trait's logic level gives that its name.
-    pub(crate) fn take_logic_of_trait(
-        &mut self,
-        path: Path<'a>,
-        generics: List<'a, Generic<'a>>,
-        predicates: List<'a, Predicate<'a>>,
-    ) -> Outcome<()>
-        ensures { Stays self.old self.new }
-    {
-        if !binds_level(generics, None) {
-            return Ok(());
+        if self.inert == Inert::Never {
+            return self.ty(types, written);
         }
-        // Resolving the bound reports what is wrong with the path.
-        let Ok(Target::Item(id)) = self.whole_path(path, Namespace::Types) else {
-            return Ok(());
+        let first = types.count();
+        self.inert = Inert::Here {
+            has_stand_in: false,
         };
-        let Some(position) = self
-            .items()
-            .find(id)
-            .and_then(|it| it.generics().logic_position())
-        else {
-            return Ok(());
-        };
-
-        if let Some(name) = logic_in(predicates) {
-            // A derive is expanded before any trait is known, so it can't tell whether to pass the level.
-            if is_from_std_macro(path) {
-                self.levels.derived_trait = Some(id);
-                return Ok(());
-            }
-            return Err((name.span(), Error::Level(LevelError::MisplacedLogic)));
-        }
-        match argument_at(last_segment(path), position as usize).and_then(name_in) {
-            Some(name) if binds_level(generics, Some(name.as_str())) => self
-                .levels
-                .take_logic(generics, name),
-            _ => Ok(()),
-        }
-    }
-
-    pub(crate) fn refuse_further_levels(&self, generics: List<'a, Generic<'a>>) -> Outcome<()> {
-        for index in 0..generics.len() {
-            let (kind, name) = (
-                generics.element(index).kind(),
-                generics.element(index).name(),
-            );
-            if matches!(kind, GenericKind::Level) && self.levels.logic != Some(name.as_str()) {
-                return Err((name.span(), Error::Level(LevelError::MisplacedFurtherLevel)));
-            }
-        }
-        Ok(())
-    }
-
-    /// How many of a segment's first arguments, after the lifetimes, are meant as levels. A path
-    /// writes all of the item's own or none.
-    pub(super) fn level_argument_count(&self, item: &Item, segment: Segment<'a>) -> usize {
-        let count = item.generics().written_level_count();
-        if count == 0 {
-            return 0;
-        }
-        let mut position = 0;
-        let Some(first) = next_term(item, segment, &mut position) else {
-            return 0;
-        };
-
-        let mut written = 1usize;
-        while next_term(item, segment, &mut position).is_some() {
-            written = written.saturating_add(1);
-        }
-        let (terms, has_const) = own_terms(item);
-        let is_certain = match (first, self.levels.read(first)) {
-            (GenericArgument::Type(_), level) => level.is_some(),
-            (_, Some(level)) if !level.is_number() => true,
-            _ => !has_const,
-        };
-        if is_certain || written == count.saturating_add(terms) {
-            count
-        } else {
-            0
-        }
-    }
-
-    /// Sets the levels that the segment writes for the item's further levels, and gives how many
-    /// of its arguments are levels.
-    pub(crate) fn set_levels(
-        &self,
-        types: &Inference,
-        item: &Item,
-        segment: Segment<'a>,
-        arguments: &mut Arguments,
-    ) -> Outcome<usize>
-        ensures { arguments.new.terms ≡ arguments.old.terms }
-    {
-        let (span, generics) = (segment.name().span(), item.generics());
-        let count = match segment.arguments() {
-            SegmentArguments::LevelFn { levels, .. } => levels.len(),
-            _ => self.level_argument_count(item, segment),
-        };
-        self.refuse_levels_from(segment, count)?;
-        if count == 0
-            && self.levels.are_written_for(item.id())
-            && generics.written_level_count() > 0
+        let outcome = self.ty(types, written);
+        if self.inert == (Inert::Here { has_stand_in: true })
+            && !only_data_holds_stand_ins(types.table(), first)
         {
-            return Err((span, Error::Level(LevelError::MissingLevel)));
-        } else if count > 0 && count != generics.written_level_count() {
-            return Err((span, Error::Level(LevelError::WrongLevelCount)));
-        } else if count > 0 {
-            arguments.levels = self.level_arguments(types, generics, segment)?;
+            self.definitions.computed.note_that_one_matters();
         }
-
-        self.check_levels(generics, arguments.levels.as_slice(), span)?;
-        Ok(count)
+        self.inert = Inert::InDeclared;
+        outcome
     }
 
-    /// The prover does this for a body, once it has inferred the rest.
-    fn check_levels(&self, of: &Generics, given: &[Option<Level>], span: Span) -> Outcome<()> {
-        if self.is_body || of.levels().is_empty() {
-            return Ok(());
-        }
-        match self.levels.are_allowed(of, given) {
-            Some(true) => Ok(()),
-            Some(false) => Err((span, Error::Level(LevelError::UnmetLevelBound))),
-            None => Err((span, Error::Level(LevelError::LevelTooHigh))),
+    pub(crate) fn discriminant(
+        &mut self,
+        types: &mut Inference,
+        value: Expr<'a>,
+        ty: Scalar,
+    ) -> Outcome<Ty>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        self.inert = Inert::Here {
+            has_stand_in: false,
+        };
+        let outcome = self.number(types, value, ty);
+        self.inert = Inert::InDeclared;
+        outcome
+    }
+
+    pub(crate) fn ty(&mut self, types: &mut Inference, written: Type<'a>) -> Outcome<Ty>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        match self.look_up(types, written)? {
+            Leading::Found(ty) => Ok(ty),
+            Leading::Wanted(task) => self.resolve(types, task),
         }
     }
 
-    /// The same, for an impl that a header uses. No level in it is above what it asks of the logic's,
-    /// so this also finds each that would be too high.
-    pub(super) fn allows_levels(
-        &self,
-        types: &Inference,
-        of: &Generics,
-        given: &[Option<Level>],
-    ) -> bool {
-        let checked = self.check_levels(of, given, Span::new(0, 0));
-        if let Err((_, Error::Level(LevelError::LevelTooHigh))) = checked {
-            types.give_up_at(limits::Limit::LevelOffset);
+    /// What an alias stands for, which may be a `dyn`. That is `'static` unless it says otherwise.
+    pub(crate) fn aliased(&mut self, types: &mut Inference, written: Type<'a>) -> Outcome<Ty>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        if let TypeKind::Dyn(bounds) = written.kind() {
+            return self.resolve(types, Task::Dyn(bounds, Lifetime::Static));
         }
-        checked.is_ok()
+        if self.dyn_alias(written).is_some() {
+            return self.resolve(types, Task::Tailed(written));
+        }
+        self.declared_type(types, written)
     }
 
-    /// Those of the item's block are bare.
-    fn level_arguments(
-        &self,
-        types: &Inference,
-        generics: &Generics,
-        segment: Segment<'a>,
-    ) -> Outcome<SmallVec<Option<Level>>> {
-        let (mut levels, span) = (SmallVec::new(), segment.name().span());
-        for _ in 0..generics.inherited_levels() {
-            levels.push(types.bare_level());
-        }
-        for position in 0..generics.written_level_count() {
-            let written = argument_at(segment, position).ok_or((
-                span,
-                Error::Level(LevelError::WrongLevelCount),
-            ))?;
-            if generics.logic_position() != Some(checked::to_u32(position)) {
-                levels.push(self.level_argument(written, span)?);
-            } else if !is_inferred(written)
-                && self.level_argument(written, span)? != Some(Level::LOGIC)
-            {
-                return Err((span, Error::Level(LevelError::ExpectedLogic)));
+    pub(super) fn start_type(&mut self, types: &mut Inference, written: Type<'a>) -> Next<'a>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures next { IsNext (items_of self.old) types.new.table result }
+    {
+        let span = written.span();
+        match written.kind() {
+            TypeKind::Path(path) => self.start_path(
+                types,
+                path,
+                path.segments().len(),
+                Omitted::Defaults,
+            ),
+            TypeKind::Reference {
+                lifetime,
+                access,
+                target,
+            } => {
+                let lifetime = self.lifetime_or_elided(lifetime, span)?;
+                if access.is_pinned()
+                    && let TypeKind::Slice(element) = target.kind()
+                {
+                    let slice = Unsized::slice(lifetime, access.is_mutable(), target.span());
+                    return call(Task::Type(element), Frame::PinnedSlice(slice, span));
+                }
+                match access_of(access) {
+                    Some(plain) => self.start_reference(types, lifetime, plain, target),
+                    None => call(Task::Type(target), Frame::SharedPin(lifetime, span)),
+                }
             }
-        }
-        Ok(levels)
-    }
-
-    fn refuse_levels_from(&self, segment: Segment<'a>, first: usize) -> Outcome<()> {
-        let mut position = first;
-        while let Some(written) = argument_at(segment, position) {
-            if let Some(name) = name_in(written)
-                && self.is_level(name.as_str())
-            {
-                return Err((
-                    segment.name().span(),
-                    Error::Level(LevelError::WrongLevelCount),
-                ));
+            TypeKind::Pointer { is_mutable, target } => call(
+                Task::Type(target),
+                Frame::Pointer { is_mutable },
+            ),
+            TypeKind::Array { element, length } => call(Task::Type(element), Frame::Array(length)),
+            TypeKind::Tuple(fields) => next_field(types, fields, SmallVec::new()),
+            TypeKind::Fn {
+                lifetimes,
+                is_unsafe,
+                abi,
+                levels,
+                inputs,
+                output,
+            } => {
+                let modifiers = FnModifiers::new(
+                    is_unsafe,
+                    abi,
+                    self.pointer_level(types, levels, span)?,
+                )?;
+                let binder = self.open_binder(written.span(), Some(lifetimes))?;
+                self.start_arrow(types, binder, inputs, output, ArrowOf::Function(modifiers))
             }
-            position = position.saturating_add(1);
+            TypeKind::Impl(_) => done(self.impl_type(span)?),
+            TypeKind::Macro { .. } => Err((span, Error::Macro(expansion::Error::UnknownMacro))),
+            TypeKind::Never => done(types.leaf(Head::Never)),
+            TypeKind::Inferred => done(self.unknown(types, span)?),
+            TypeKind::Slice(_) | TypeKind::Dyn(_) => Err((span, Error::Unsized)),
         }
-        Ok(())
     }
 
-    /// The `m` of `fn<m>(A)`.
-    pub(super) fn pointer_level(
-        &self,
-        types: &Inference,
-        written: List<'a, GenericArgument<'a>>,
+    pub(super) fn array(
+        &mut self,
+        types: &mut Inference,
+        element: Ty,
+        length: GenericArgument<'a>,
+    ) -> Outcome<Ty>
+        requires ready { IsReady self.old types.old }
+        requires has { Has types.old.table element }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        let parts = [
+            element,
+            self.const_argument(types, length, Scalar::Int(IntTy::Usize))?,
+        ];
+        Ok(types.make(Head::Array, &[], &parts))
+    }
+
+    /// A number has no type of its own, so this is what checks an argument against its parameter's.
+    pub(crate) fn const_argument(
+        &mut self,
+        types: &mut Inference,
+        written: GenericArgument<'a>,
+        wanted: Scalar,
+    ) -> Outcome<Ty>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        match written {
+            GenericArgument::Literal(value) | GenericArgument::Const(value) =>
+                self.const_expression(types, value, wanted),
+            GenericArgument::Type(ty) => match ty.kind() {
+                TypeKind::Path(path) => self.const_path(types, path, Written::Type, wanted),
+                TypeKind::Inferred => self.unknown(types, ty.span()),
+                _ => Err((ty.span(), Error::ExpectedNumber)),
+            },
+            GenericArgument::Lifetime(name) | GenericArgument::AssociatedType { name, .. } => Err((
+                name.span(),
+                Error::ExpectedNumber,
+            )),
+            GenericArgument::GenericAssociatedType { left, .. }
+            | GenericArgument::AssociatedBound { left, .. } => Err((
+                left.span(),
+                Error::ExpectedNumber,
+            )),
+        }
+    }
+
+    pub(crate) fn const_expression(
+        &mut self,
+        types: &mut Inference,
+        value: Expr<'a>,
+        wanted: Scalar,
+    ) -> Outcome<Ty>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        if is_underscore(value) {
+            return self.unknown(types, value.span());
+        }
+        let inner = without_braces(value);
+        if let ExprKind::Path(path) = inner.kind() {
+            return self.const_path(types, path, Written::Expression, wanted);
+        }
+        self.number(types, inner, wanted)
+    }
+
+    fn number(&mut self, types: &mut Inference, value: Expr<'a>, ty: Scalar) -> Outcome<Ty>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        if let Some(bits) = plain_bits(value, ty) {
+            return Ok(types.leaf(Head::Number(bits)));
+        }
+        self.computed_at(types, value.span(), form_of(value), ty)
+    }
+
+    fn computed_at(
+        &mut self,
+        types: &mut Inference,
         span: Span,
-    ) -> Outcome<Option<Level>> {
-        match written.len() {
-            0 => Ok(types.bare_level()),
-            1 => self.at_most_logic(self.level_argument(written.element(0), span)?, span),
-            _ => Err((span, Error::Level(LevelError::WrongLevelCount))),
-        }
-    }
-
-    fn at_most_logic(&self, given: Option<Level>, span: Span) -> Outcome<Option<Level>> {
-        if let (Some(level), Some(logic)) = (given, self.levels.with_all_below(Level::LOGIC))
-            && !level.without_constant().is_at_most(logic)
-        {
-            return Err((span, Error::Level(LevelError::UnmetLevelBound)));
-        }
-        Ok(given)
-    }
-
-    /// Whether the structs and enums in the type are at the item's own levels, each once and in order,
-    /// with no bound added.
-    pub(crate) fn is_at_any_levels(&self, types: &Inference, ty: Ty) -> bool
-        requires { Has types.now.table ty }
+        written: Written,
+        ty: Scalar,
+    ) -> Outcome<Ty>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
     {
-        let (mut walk, mut any) = (Preorder::new(ty), AnyLevels::new(&self.levels));
-        while let Some(part) = walk.next() {
-            if let Head::Named(id) = types.head(part)
-                && let Some(item) = self.items().find(id)
-                && !any.add(item.generics(), types.levels(part))
-            {
-                return false;
-            }
-            walk.enter(types.children(part));
-        }
-        any.adds_nothing()
+        let (item, offset) = self.site.ok_or((span, Error::Uncomputed))?;
+        let start = span.start().saturating_add(offset);
+        self.computed(types, span, Head::Uncomputed(ty, written, start, item))
     }
 
-    fn level_argument(&self, written: GenericArgument<'a>, span: Span) -> Outcome<Option<Level>> {
-        if !is_inferred(written) {
-            let level = self.levels.read(written);
-            Ok(Some(level.ok_or((span, Error::Level(LevelError::ExpectedLevel)))?))
-        } else if self.is_body {
-            Ok(None)
+    /// The value that the caller found for this stand-in, or else the stand-in itself.
+    fn computed(&mut self, types: &mut Inference, span: Span, stand_in: Head) -> Outcome<Ty>
+        requires ready { IsReady self.old types.old }
+        requires known { KnowsNode (items_of self.old) stand_in 0 }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        let value = match (&mut self.numbers, &self.definitions.computed.values) {
+            (Some(numbers), _) => find_or_add(numbers, stand_in, self.module),
+            (None, Some(computed)) => computed.get(&stand_in).copied(),
+            (None, None) => return Err((span, Error::Uncomputed)),
+        };
+        if let Some(number) = value {
+            return Ok(types.leaf(Head::Number(number)));
+        }
+        if self.numbers.is_none() {
+            self.note_stand_in();
+        }
+        Ok(types.leaf(stand_in))
+    }
+
+    /// Naming an alias copies its type.
+    pub(super) fn note_stand_ins_of(&mut self, alias: &Item)
+        ensures { Stays self.old self.new }
+    {
+        if self.definitions.computed.values.is_some() && has_stand_in(alias.table()) {
+            self.note_stand_in();
+        }
+    }
+
+    fn note_stand_in(&mut self)
+        ensures { Stays self.old self.new }
+    {
+        match self.inert {
+            Inert::Here { .. } => self.inert = Inert::Here { has_stand_in: true },
+            _ => self.definitions.computed.note_that_one_matters(),
+        }
+    }
+
+    fn const_path(
+        &mut self,
+        types: &mut Inference,
+        path: Path<'a>,
+        written: Written,
+        wanted: Scalar,
+    ) -> Outcome<Ty>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        if let Some(name) = path.as_ident()
+            && let Some(index) = self.parameter_named(name.as_str())
+            && let Generic::Const(_, found) = self.parameters.as_slice()[index as usize]
+        {
+            if found != wanted {
+                return Err((path.span(), Error::ExpectedNumber));
+            }
+            return Ok(types.leaf(Head::Parameter(index)));
+        }
+
+        let id = match self.whole_path(path, Namespace::Values) {
+            Ok(Target::Item(id)) => id,
+            Ok(_) => return Err((path.span(), Error::ExpectedNumber)),
+            Err(_) if path.as_ident().is_none() => {
+                return self.computed_at(types, path.span(), written, wanted);
+            }
+            Err(error) => return Err(error),
+        };
+        let item = at(path.span(), self.item(id))?;
+        if matches!(item.kind(), ItemKind::Static(_)) {
+            return self.computed_at(types, path.span(), written, wanted);
+        }
+        if !is_constant_of(item, wanted) {
+            return Err((path.span(), Error::ExpectedNumber));
+        }
+
+        // Its value is for one target, so only a caller that computes constants may have it in a header.
+        if !self.is_body
+            && self.definitions.computed.values.is_none()
+            && matches!(item.constant(), Some((_, Initializer::Computed(_))))
+        {
+            return Err((path.span(), Error::Uncomputed));
+        }
+
+        match item.literal() {
+            Some(number) => Ok(types.leaf(Head::Number(number))),
+            // All headers share one stand-in for a constant, which has no text.
+            None if !self.is_body => {
+                let stand_in = Head::Uncomputed(wanted, Written::Elsewhere, 0, id);
+                self.computed(types, path.span(), stand_in)
+            }
+            None => self.computed_at(types, path.span(), written, wanted),
+        }
+    }
+
+    pub(crate) fn unknown(&self, types: &mut Inference, span: Span) -> Outcome<Ty>
+        requires { IsReady self.now types.old }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        if self.is_body {
+            Ok(types.fresh(UnknownKind::Any))
         } else {
             Err((span, Error::InferredInHeader))
         }
     }
 
-    /// Keeps those that a body's path wrote.
-    pub(crate) fn note_levels(&mut self, written: &[Option<Level>])
+    /// As with a scalar's name, a type that is called `str` hides it, and a module doesn't.
+    pub(super) fn is_str(&mut self, written: Type<'a>) -> bool
         ensures { Stays self.old self.new }
     {
-        if written.iter().any(|it| it.is_some()) {
-            self.levels.latest = either(written, self.levels.latest.as_slice());
-        }
-    }
-
-    /// Forgets the levels and the lifetimes that the latest path wrote.
-    pub(crate) fn forget_written(&mut self)
-        ensures { Stays self.old self.new }
-    {
-        self.levels.latest.truncate(0);
-        self.latest_lifetimes.clear();
-    }
-
-    pub(crate) fn latest_levels(&self) -> &[Option<Level>] {
-        self.levels.latest.as_slice()
-    }
-
-    /// From here on, a path may leave them out, as in a function's signature.
-    pub(crate) fn allow_bare_levels(&mut self)
-        ensures { Stays self.old self.new }
-    {
-        self.levels.are_written = false;
-    }
-}
-
-/// An item's own further levels.
-#[inline(always)]
-pub(crate) fn declared_levels(count: usize) -> SmallVec<Option<Level>> {
-    let mut levels = SmallVec::new();
-    for index in 0..checked::to_u32(count) {
-        levels.push(Level::declared(index));
-    }
-    levels
-}
-
-/// Each of the first, or else the second's.
-pub(super) fn either(first: &[Option<Level>], second: &[Option<Level>]) -> SmallVec<Option<Level>> {
-    let mut levels = SmallVec::new();
-    for index in 0..first.len().max(second.len()) {
-        let other = second.get(index).copied().flatten();
-        levels.push(first.get(index).copied().flatten().or(other));
-    }
-    levels
-}
-
-/// Whether it starts with `std`'s own `$crate`.
-fn is_from_std_macro(path: Path<'_>) -> bool {
-    match path.segments().get(0) {
-        Some(first) => first.name().origin() == syntax::Origin::Crate(ItemId::root("std")),
-        None => false,
-    }
-}
-
-fn logic_in<'a>(predicates: List<'a, Predicate<'a>>) -> Option<Ident<'a>> {
-    for index in 0..predicates.len() {
-        if let Predicate::Logic { name } = predicates.element(index) {
-            return Some(name);
-        }
-    }
-    None
-}
-
-/// What the types in an impl's header ask of its levels.
-#[derive(Drop)]
-struct AnyLevels {
-    /// What each further level is at least, until a type has used it.
-    unused: Vec<Option<Level>>,
-    next: u32,
-    written: Level,
-    /// What the logic's level has to be at least in any case.
-    needed: Level,
-}
-
-impl AnyLevels {
-    fn new(levels: &Levels<'_>) -> Self {
-        let (mut unused, mut needed) = (Vec::new(), Level::ZERO);
-        for it in &levels.further {
-            needed = needed.max(Level::declared(checked::to_u32(unused.len())).unwrap_or(needed));
-            unused.push(Some(it.least));
-        }
-        AnyLevels {
-            unused,
-            next: 0,
-            written: levels.least.without_constant(),
-            needed,
-        }
-    }
-
-    fn add(&mut self, of_type: &Generics, given: &[Option<Level>]) -> bool {
-        if given.len() != of_type.levels().len() {
+        let TypeKind::Path(path) = written.kind() else {
             return false;
-        }
-        for (parameter, &level) in of_type.levels().iter().zip(given) {
-            let index = level.and_then(|it| it.as_declared()).unwrap_or(u32::MAX);
-            let Some(least) = self.unused.get_mut(index as usize) else {
-                return false;
-            };
-            if index != self.next || least.take() != parameter.least().at(given, None) {
-                return false;
-            }
-            self.next = index.saturating_add(1);
-        }
-        let least = of_type.least_level().at(given, None);
-        self.needed = self.needed.max(least.unwrap_or(Level::ZERO));
-        true
+        };
+        matches!(path.as_ident(), Some(name) if name.as_str() == "str")
+            && self.parameter_named("str").is_none()
+            && !matches!(
+                self.walk(path, path.segments().len(), Namespace::Types),
+                Ok((Target::Item(_), _))
+            )
     }
 
-    fn adds_nothing(&self) -> bool {
-        self.next as usize == self.unused.len() && self.written.is_at_most(self.needed)
+    fn start_reference(
+        &mut self,
+        types: &mut Inference,
+        lifetime: Lifetime,
+        access: Access,
+        target: Type<'a>,
+    ) -> Next<'a>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures next { IsNext (items_of self.old) types.new.table result }
+    {
+        if access == Access::Shared
+            && self.is_str(target)
+            && let Some(id) = self.items().known_lang(LangItem::RefStr)
+        {
+            return done(types.make(Head::Named(id), &[lifetime], &[]));
+        }
+
+        if let Some(own) = self.reference_to_own(types, lifetime, access, target)? {
+            return done(own);
+        }
+
+        let (argument, referent) = match target.kind() {
+            TypeKind::Slice(element) => (Task::Type(element), Referent::Slice),
+            TypeKind::Dyn(bounds) => (Task::Dyn(bounds, lifetime), Referent::Dyn),
+            _ => return self.start_sized_reference(types, lifetime, access, target),
+        };
+        let reference = Unsized {
+            lifetime,
+            access,
+            referent,
+            target: target.span(),
+        };
+        call(argument, Frame::Unsized(reference))
+    }
+
+    #[inline]
+    fn start_sized_reference(
+        &mut self,
+        types: &mut Inference,
+        lifetime: Lifetime,
+        access: Access,
+        target: Type<'a>,
+    ) -> Next<'a>
+        requires { IsReady self.old types.old }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures next { IsNext (items_of self.old) types.new.table result }
+    {
+        match self.look_up(types, target)? {
+            Leading::Found(ty) => done(types.make(Head::Reference(access), &[lifetime], &[ty])),
+            Leading::Wanted(task) => match self.unsized_name(target) {
+                Some(name) if access == Access::Shared => done(at(
+                    target.span(),
+                    self.reference_form(types, name, lifetime),
+                )?),
+                _ => match self.tailed_referent(lifetime, access, target) {
+                    Some((bounds, reference)) => call(
+                        Task::Dyn(bounds, self.owned_dyn_lifetime()),
+                        Frame::Unsized(reference),
+                    ),
+                    None if self.dyn_alias(target).is_some() => {
+                        let reference = Unsized {
+                            lifetime,
+                            access,
+                            referent: Referent::Dyn,
+                            target: target.span(),
+                        };
+                        call(Task::Tailed(target), Frame::Unsized(reference))
+                    }
+                    None => call(task, Frame::Reference(lifetime, access)),
+                },
+            },
+        }
+    }
+
+    /// If the target ends in a `dyn`, this gives that `dyn`'s bounds.
+    fn tailed_referent(
+        &mut self,
+        lifetime: Lifetime,
+        access: Access,
+        target: Type<'a>,
+    ) -> Option<(List<'a, Bound<'a>>, Unsized)>
+        ensures { Stays self.old self.new }
+    {
+        let tailed = self.tailed(target)?;
+        let reference = Unsized {
+            lifetime,
+            access,
+            referent: Referent::Tailed(tailed.reference?),
+            target: target.span(),
+        };
+        Some((tailed.bounds, reference))
+    }
+
+    /// `&pin const T`, given `T`.
+    pub(crate) fn shared_pin(
+        &self,
+        types: &mut Inference,
+        span: Span,
+        lifetime: Lifetime,
+        target: Ty,
+    ) -> Outcome<Ty>
+        requires { Has types.old.table target }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        let reference = types.make(Head::Reference(Access::Shared), &[lifetime], &[target]);
+        self.pin_ref(types, span, reference)
+    }
+
+    pub(super) fn pin_ref(&self, types: &mut Inference, span: Span, reference: Ty) -> Outcome<Ty>
+        requires { Has types.old.table reference }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        let Some(id) = self.items().known_lang(LangItem::PinRef) else {
+            return Err((span, Error::MissingLangItem(LangItem::PinRef)));
+        };
+        Ok(types.make(Head::Named(id), &[], &[reference]))
+    }
+
+    /// `extern "C" fn(..)`, given `fn(..)`.
+    pub(super) fn extern_pointer(
+        &self,
+        types: &mut Inference,
+        abi: Span,
+        function: Ty,
+    ) -> Outcome<Ty>
+        requires { Has types.old.table function }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        let Some(id) = self.items().known_lang(LangItem::ExternFn) else {
+            return Err((abi, Error::MissingLangItem(LangItem::ExternFn)));
+        };
+        Ok(types.make(Head::Named(id), &[], &[function]))
+    }
+
+    pub(super) fn unsized_reference(
+        &self,
+        types: &mut Inference,
+        reference: Unsized,
+        argument: Ty,
+    ) -> Outcome<Ty>
+        requires ready { IsReady self.now types.old }
+        requires argument { Has types.old.table argument }
+        ensures keeps { Adds (items_of self.now) types.old types.new }
+        ensures has { IfOk result (Has types.new.table) }
+    {
+        let lang = match (reference.access, reference.referent) {
+            (Access::Shared, Referent::Slice) => LangItem::RefSlice,
+            (Access::Unique, Referent::Slice) => LangItem::MutSlice,
+            (Access::Shared, Referent::Dyn) => LangItem::RefDyn,
+            (Access::Unique, Referent::Dyn) => LangItem::MutDyn,
+            (Access::Pinned, Referent::Dyn) => LangItem::PinDyn,
+            (Access::Shared, Referent::Tailed(form)) => {
+                let ty = self.tail_reference(types, form, reference.lifetime, argument);
+                return at(reference.target, ty);
+            }
+            _ => return Err((reference.target, Error::Unsized)),
+        };
+        let Some(id) = self.items().known_lang(lang) else {
+            return Err((reference.target, Error::MissingLangItem(lang)));
+        };
+        Ok(types.make(Head::Named(id), &[reference.lifetime], &[argument]))
     }
 }
 
-/// Whether it binds a level, and one with this name if one is given.
-fn binds_level(generics: List<'_, Generic<'_>>, name: Option<&str>) -> bool {
-    for index in 0..generics.len() {
-        let generic = generics.element(index);
-        if matches!(generic.kind(), GenericKind::Level)
-            && name.is_none_or(|it| it == generic.name().as_str())
-        {
+fn next_field<'a>(
+    types: &mut Inference,
+    fields: List<'a, Type<'a>>,
+    parts: SmallVec<Ty>,
+) -> Next<'a>
+    requires { HasAll types.old.table parts }
+    ensures keeps { AddsNothing types.old.table types.new.table }
+    ensures next { (items : _) → IsNext items types.new.table result }
+{
+    match fields.get(parts.len()) {
+        Some(field) => call(Task::Type(field), Frame::Tuple(fields, parts)),
+        None => done(types.tuple(parts.as_slice())),
+    }
+}
+
+pub(super) fn after_field<'a>(
+    types: &mut Inference,
+    fields: List<'a, Type<'a>>,
+    mut parts: SmallVec<Ty>,
+    field: Ty,
+) -> Next<'a>
+    requires parts { HasAll types.old.table parts }
+    requires has { Has types.old.table field }
+    ensures keeps { AddsNothing types.old.table types.new.table }
+    ensures next { (items : _) → IsNext items types.new.table result }
+{
+    parts.push(field);
+    next_field(types, fields, parts)
+}
+
+fn has_stand_in(table: &Table) -> bool {
+    for index in 0..table.len() {
+        if matches!(table.head_at(Ty::from_index(index)), Head::Uncomputed(..)) {
             return true;
         }
     }
     false
 }
 
-/// Counting after the lifetimes.
-fn argument_at(segment: Segment<'_>, position: usize) -> Option<GenericArgument<'_>> {
-    let (SegmentArguments::Angle(written)
-    | SegmentArguments::LevelFn {
-        levels: written,
-        ..
-    }) = segment.arguments()
-    else {
-        return None;
-    };
-    let mut first = 0;
-    while let Some(GenericArgument::Lifetime(_)) = written.get(first) {
-        first = first.saturating_add(1);
-    }
-    written.get(first.saturating_add(position))
-}
-
-/// How many types and constants a path may write for the item, and whether any is a constant.
-fn own_terms(item: &Item) -> (usize, bool) {
-    let generics = item.generics();
-    let first = match item.kind() {
-        ItemKind::Trait(_) => 1,
-        _ => generics.inherited() as usize,
-    };
-    let (mut count, mut has_const) = (0usize, false);
-    for parameter in generics.parameters().iter().skip(first) {
-        if !matches!(parameter, Parameter::Witness(_)) && !parameter.is_impl_trait() {
-            count = count.saturating_add(1);
-            has_const |= matches!(parameter, Parameter::Const(_));
+/// Among the types from `first` on. A search would have left its bound there, since a header forgets
+/// no type.
+#[cold]
+fn only_data_holds_stand_ins(table: &Table, first: u32) -> bool {
+    let mut holders = HashSet::new();
+    for index in first..table.len() {
+        let ty = Ty::from_index(index);
+        let head = table.head_at(ty);
+        if matches!(head, Head::Uncomputed(..)) {
+            holders.insert(ty);
+        } else if table.children_at(ty).iter().any(|it| holders.contains(it)) {
+            match head {
+                Head::Array | Head::Named(_) | Head::Tuple => holders.insert(ty),
+                Head::Pointer { .. } | Head::Reference(_) => holders.insert(ty),
+                _ => return false,
+            };
         }
     }
-    (count, has_const)
+    true
 }
 
-fn names_only_first(level: Level, count: u32) -> bool {
-    for index in count..limits::MAX_LEVELS {
-        if level.above_declared(index).is_some() {
-            return false;
-        }
-    }
-    level.above_logic().is_none()
+fn is_underscore(value: Expr<'_>) -> bool {
+    let ExprKind::Path(path) = value.kind() else {
+        return false;
+    };
+    matches!(path.as_ident(), Some(name) if name.as_str() == "_")
 }
 
-fn name_in(written: GenericArgument<'_>) -> Option<Ident<'_>> {
-    if let GenericArgument::Type(ty) = written
-        && let TypeKind::Path(path) = ty.kind()
+/// So `{ N }` may name a parameter, as `N` may.
+fn without_braces<'s>(value: Expr<'s>) -> Expr<'s> {
+    if let ExprKind::Block { label: None, block } = value.kind()
+        && block.statements().len() == 1
+        && let StatementKind::Expr {
+            value: inner,
+            has_semicolon: false,
+        } = block.statements().element(0).kind()
     {
-        return path.as_ident();
+        return inner;
     }
-    None
+    value
 }
 
-fn is_inferred(written: GenericArgument<'_>) -> bool {
-    matches!(written, GenericArgument::Type(ty) if matches!(ty.kind(), TypeKind::Inferred))
+/// A block, a literal and a negative number are the expressions that a `>` may follow.
+fn form_of(value: Expr<'_>) -> Written {
+    match value.kind() {
+        ExprKind::Block { label: None, .. } => Written::Block,
+        ExprKind::Literal(_) => Written::Literal,
+        ExprKind::Unary {
+            op: syntax::UnaryOp::Neg,
+            operand,
+        } if matches!(operand.kind(), ExprKind::Literal(_))
+            && end_of(operand.span()) == end_of(value.span()) => Written::Literal,
+        _ => Written::Expression,
+    }
 }
 
-fn number_in(value: Expr<'_>) -> Option<u32> {
-    let ExprKind::Literal(token) = value.kind() else {
+fn end_of(span: Span) -> u32 {
+    span.start().saturating_add(span.len())
+}
+
+/// A literal that plainly has the type, or its negation. These need no computing.
+fn plain_bits(value: Expr<'_>, ty: Scalar) -> Option<u64> {
+    let (is_negative, operand) = match value.kind() {
+        ExprKind::Unary {
+            op: syntax::UnaryOp::Neg,
+            operand,
+        } => (true, operand),
+        _ => (false, value),
+    };
+    let ExprKind::Literal(token) = operand.kind() else {
         return None;
     };
-    match token.value() {
-        Ok(Literal::Integer { value, suffix: "" }) if value <= limits::MAX_LEVEL_BOUND =>
-            u32::try_from(value).ok(),
+    match (token.value().ok()?, ty) {
+        (Literal::Bool(truth), Scalar::Bool) if !is_negative => Some(truth as u64),
+        (
+            Literal::Integer {
+                value: magnitude,
+                suffix,
+            },
+            Scalar::Int(int),
+        ) if suffix.is_empty() || primitive(suffix) == Some(ty) => u64::try_from(integer_bits(
+            int,
+            is_negative,
+            magnitude,
+        )?).ok(),
         _ => None,
     }
 }
 
-fn is_max(callee: Expr<'_>) -> bool {
-    matches!(callee.kind(), ExprKind::Path(path) if path.as_ident().is_some_and(|it| it.as_str() == "max"))
+fn find_or_add(numbers: &mut Numbers, stand_in: Head, module: ItemId) -> Option<u64> {
+    for &(head, value, _) in numbers.as_slice() {
+        if head == stand_in {
+            return value;
+        }
+    }
+    numbers.push((stand_in, None, module));
+    None
 }
 
-/// The `e` of `{ e }`.
-fn only_value(written: Expr<'_>) -> Option<Expr<'_>> {
-    if let ExprKind::Block { label: None, block } = written.kind()
-        && block.statements().len() == 1
-        && let StatementKind::Expr {
-            value,
-            has_semicolon: false,
-        } = block.statements().element(0).kind()
-    {
-        return Some(value);
+fn is_constant_of(item: &Item, wanted: Scalar) -> bool {
+    matches!(item.kind(), ItemKind::Const(ty) if item.own_table().head_at(*ty) == Head::Scalar(wanted))
+}
+
+/// `&pin const` has none, since it is a struct of the library.
+pub(crate) fn access_of(written: syntax::Access) -> Option<Access> {
+    match (written.is_pinned(), written.is_mutable()) {
+        (false, false) => Some(Access::Shared),
+        (false, true) => Some(Access::Unique),
+        (true, true) => Some(Access::Pinned),
+        (true, false) => None,
     }
-    None
+}
+
+pub(crate) fn primitive(name: &str) -> Option<Scalar> {
+    Some(match name {
+        "bool" => Scalar::Bool,
+        "char" => Scalar::Char,
+        "u8" => Scalar::Int(IntTy::U8),
+        "u16" => Scalar::Int(IntTy::U16),
+        "u32" => Scalar::Int(IntTy::U32),
+        "u64" => Scalar::Int(IntTy::U64),
+        "u128" => Scalar::Int(IntTy::U128),
+        "usize" => Scalar::Int(IntTy::Usize),
+        "i8" => Scalar::Int(IntTy::I8),
+        "i16" => Scalar::Int(IntTy::I16),
+        "i32" => Scalar::Int(IntTy::I32),
+        "i64" => Scalar::Int(IntTy::I64),
+        "i128" => Scalar::Int(IntTy::I128),
+        "isize" => Scalar::Int(IntTy::Isize),
+        "f32" => Scalar::Float(FloatTy::Binary32),
+        "f64" => Scalar::Float(FloatTy::Binary64),
+        _ => return None,
+    })
 }

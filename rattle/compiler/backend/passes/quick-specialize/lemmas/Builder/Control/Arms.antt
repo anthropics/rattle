@@ -1,579 +1,324 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An arm begins and shows a variant, or a switch ends.
+-- A block is closed: its last exit may go, and then it is dropped or ended.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.codegen.specs.Lemmas.Lists use map_both
 from Rattle.specializer.specs.Internal.Building use
-    AddsOwn, Advances, ArmsExist, CanStore, Does, ExistsIn, Forgets, GainsExits, IsBrought, IsSound,
-    IsStorage, IsWhole, Sees, StaysWhole, arm_count, held_after, held_of, held_values,
-    may_be_brought, row_of, state_of, stored_value
-from Rattle.specializer.specs.Internal.Relinking use HasArm, IsOnlyKey, IsShownBy, narrowed_to
-from Rattle.specializer.specs.Internal.Tables use flags_of, instruction_of, op_of, tables_of
+    AddsNoLeaf, AddsOwn, Advances, Forgets, GainsExits, IsBlockAt, IsSound, NamesWhatExists, Sees,
+    StaysWhole, mark_at, nothing_stored, row_of, state_of
+from Rattle.specializer.specs.Internal.Relinking use OnlyMoves, TookBack
+from Rattle.specializer.specs.Internal.Tables use instruction_of
 from Rattle.specializer.specs.Internal.Terms.Meaning use Scope
-from Rattle.specializer.specs.Internal.Terms.Steps use Grows
-from Rattle.specializer.specs.Internal.Terms.Table use IsTable, graph_of
-from Rattle.specializer.specs.Lemmas.Builder.Control.Moving use marker_is_fair, row_at
+from Rattle.specializer.specs.Lemmas.Builder.Control.Linking use first_is_exit, nests_after_set
+from Rattle.specializer.specs.Lemmas.Builder.Control.Moving use
+    adds_by_moving, does_not_fold, moves_by_linking, moves_by_pop, moves_by_push, moves_by_set,
+    moves_nothing, moves_then, no_new_leaf, rearranges, row_at
 from Rattle.specializer.specs.Lemmas.Builder.Control.Sound use
-    forgotten_is_sound, uses_after_forgetting
-from Rattle.specializer.specs.Lemmas.Builder.Control.Variants use has_so_many_variants
-from Rattle.specializer.specs.Lemmas.Builder.Terms use
-    StoragesLast, can_still_store, names_none, not_brought, storages_with_pushed
+    forgotten_is_sound, rewrites_below, rewritten_is_sound, rewritten_is_whole,
+    uses_after_forgetting
 from Rattle.specializer.specs.Lemmas.Builder.Whole use
-    can_store, knows_the_same, names_of, operand_exists, stays_then, whole_since_mark,
-    whole_with_one_row
-from Rattle.specializer.specs.Lemmas.Building use advances_then, row_is_sound, terms_are_sound
+    stays_then, whole_since_mark, whole_with_stored
+from Rattle.specializer.specs.Lemmas.Building use advances_then
 from Rattle.specializer.specs.Types.Builder use Builder
-from Rattle.specializer.specs.Types.Terms use Terms
 from Rattle.specializer.types use
-    builder-Arms as Arms, builder-Stored as Stored, builder-Variable as Variable,
-    code-Instruction as Instruction, code-Op as Kind
+    builder-Variable as Variable, code-Instruction as Instruction, code-Op as Kind
+from Rattle.specializer_passes.specs.Lemmas.Opening use adds_end, drops_block, takes_back_exit
+from Rattle.specializer_passes.specs.Nested use IsNesting
 from Rattle.specializer_rules.specs.Building use
-    Foresees, Held, Lasts, Scene, State, StoreBegins, is_target, no_index
-from Rattle.specializer_rules.specs.Existing use HeldExists, NamesExisting, StillExist
-from Rattle.specializer_rules.specs.Lemmas.Building.Holding use narrowed
-from Rattle.specializer_rules.specs.Lemmas.Building.Joining use arm_opens, switch_closes
-from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use foreseen, lasts_then, row_is_written
+    Condition, Falls, IsBuilt, IsClosed, IsLinked, IsUnderWay, Scene, State, no_index
+from Rattle.specializer_rules.specs.Lemmas.Building.Closing use
+    IsClosing, closes_as_is, closes_without_exit, dropped, kept_block
+from Rattle.specializer_rules.specs.Lemmas.Building.Ending use
+    block_dropped, block_ended, exit_taken_back, is_unused, taken_back
+from Rattle.specializer_rules.specs.Lemmas.Building.Exiting use
+    Rewrites, rewrites_itself, rewrites_then
+from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use foreseen
 from Rattle.specializer_rules.specs.Lemmas.Building.Listing use
-    op_is_inside, row_front, row_in_world
-from Rattle.specializer_rules.specs.Lemmas.Building.Narrowing use key_is_variant
-from Rattle.specializer_rules.specs.Lemmas.Building.Using use uses_row
-from Rattle.specializer_rules.specs.Moves use
-    ArmOpened, Fork, HasArms, IsSwitching, Narrowed, SwitchClosed, Takes, in_arm, joined, marker,
-    since_mark, unknown
-from Rattle.specializer_rules.specs.Open use row
-from Rattle.specializer_rules.specs.Using use IsFair
-from RattleLanguage.Options use is_some
+    op_is_inside, row_front, row_set_same
+from Rattle.specializer_rules.specs.Moves use AreWritten, Closed, Implies, in_block
+from Rattle.specializer_rules.specs.Open use AreLike, IsTargeted, row
+from Rattle.specializer_rules.specs.Scoping use Rearranges
 from RattleLanguage.Types use Declarations
-from RattleLemmas.Options use IfSome
-from RattleLists.Cases use not_none, same_found, same_some
-from RattleLists.Elements use at_front, mapped_at, still_at
+from RattleLists.Cases use same_found
+from RattleLists.Elements use at_below, at_front, at_set, is_below
 from RattleLists.Ends use length_next
-from RattleLists.Members use in_back, in_front, in_front_or_last, in_parts
-from RattleSpecializer.Code use Op, Store
-from RattleSpecializer.Meaning use at
-from RattleTables.Table use IsIn
-from native.Bool use eqb
-from native.List use get_elem?, length, length-map, length-take_of_le
-from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, [], ◌++◌, ◌∷◌
+from RattleSpecializer.Code use Op
+from RattleSpecializer.Meaning use AreAmong, Ready
+from native.List use get_elem?, length, length-map, length-take_of_le, map-set, set
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, Option as Maybe, none as None, some, some as Some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-abbrev pub HasDone : Declarations → (old new : Builder) → (Scene → State → State → Type 1) → Type 1
-HasDone declarations old new P =
-    IsSound declarations new
-    × Advances old new (2 ^ 32)
-    × ((scope : Scope) (scene : Scene)
-        → Sees declarations scope scene new
-        → P scene (state_of old) (state_of new))
-    × GainsExits old new λ _. ⊥
+abbrev rewritten : Builder → List Instruction → Bool → Builder
+rewritten old out is_reachable = record old { out = out; is_reachable = is_reachable }
 
--- ## The variant
+abbrev IsReadyToClose : State → (out : List Instruction) → Bool → (position : ℕ) → Type 1
+IsReadyToClose old out is_reachable position =
+    (scene : Scene) (start : State) (ready there inside : Ready)
+    (Here Lands Inside : Condition scene.Index)
+    → let inner = in_block scene start old ready there Here Lands in
+      IsUnderWay scene start ready Here
+      → (position ≡ length start.out) × AreLike (λ target. target) start.out old.out 0 position
+      → IsClosed scene.world.frame there × (IsTargeted old.out position → AreWritten old.out there)
+      → IsUnderWay inner old inside Inside
+      → (old.is_reachable ≡ true
+          → AreAmong there inside × Implies (Falls inner old inside Inside) Lands)
+      → IsClosing scene start old ready there Here Lands (map instruction_of out) is_reachable
 
-pub has_arm : (all : Store) (first count arm : ℕ)
-    → HasArms all first count
-    → arm < count
-    → HasArm all (first + arm)
-has_arm _ _ _ arm has inside =
-    let (keys, found, listed, last) = has.listed arm inside in
-    (keys, found,
-      λ one. elim listed [
-        | inl within ↦ omega only (one, within)
-        | inr is_last ↦ absurd (omega only (one, last is_last))
-      ])
+-- The block's last exit has been taken back, if it could be.
+pub record IsMidway (old : Builder) (out : List Instruction) (is_reachable : Bool) (position : ℕ)
+    : Type 1 where
+  pub built : IsBuilt (state_of (rewritten old out is_reachable))
+  pub rewrites : Rewrites (state_of old) (state_of (rewritten old out is_reachable)) (2 ^ 32) λ _. ⊥
+  pub moves : OnlyMoves old.out out none
+  pub is_block : (row (map instruction_of out) position).op ≡ Op.block
+  pub mark : (row (map instruction_of out) position).a ≡ mark_at old position
+  pub closing : IsReadyToClose (state_of old) out is_reachable position
+  pub nests : (scopes : List ℕ)
+      → IsNesting (state_of old).out scopes
+      → IsNesting (map instruction_of out) scopes
 
-still_only : {old new : Store} (arm : ℕ) {key : ℕ}
-    → StoreBegins old new
-    → IsOnlyKey old arm key
-    → IsOnlyKey new arm key
-still_only arm begins (keys, found, one, has) =
-    (keys, begins.arms arm keys found, one, begins.keys _ _ has)
+pub record HasClosed (declarations : Declarations) (old new : Builder) (position : ℕ)
+    (ended : Option ℕ) : Type 1 where
+  pub does :
+      IsSound declarations new
+      × Advances old new position
+      × ((scope : Scope) (scene : Scene)
+          → Sees declarations scope scene new
+          → Closed scene (state_of old) (state_of new) position)
+      × GainsExits old new λ _. ⊥
+  pub adds : AddsOwn old new [] []
+  pub no_leaf : AddsNoLeaf old new
+  pub shape : Rearranges (state_of old).out (state_of new).out ended
+  pub whole : NamesWhatExists old → StaysWhole old new []
+  pub nests : (outer : List ℕ)
+      → IsNesting (state_of old).out (position ∷ outer)
+      → IsNesting (state_of new).out outer
+
+pub only_rewrites : (old new : Builder) (position : ℕ) {own : Instruction}
+    → (new ≡ old) ⊎ TookBack old new position
+    → get_elem? new.out position ≡ some own
+    → (new ≡ record old { out = new.out; is_reachable = new.is_reachable })
+      × (own.a ≡ mark_at old position)
+only_rewrites old _ position (inl same) found =
+    (rw same refl, rw (row_at old.out position (rw same at found)) refl)
+only_rewrites old _ position (inr it) found =
+    let inside = is_below it.front position it.has_block in
+    let was = rw (← it.was) at (at_front it.front [ it.last ] position inside ∙ it.has_block) in
+    let is = same_found (rw it.is at found) (at_set it.front position _ inside) in
+    (rw it.is refl, rw (row_at old.out position was, is) refl)
 
 mod _ (declarations : Declarations) (old : Builder) (sound : IsSound declarations old)
-    (terms : Terms)
-    (steps : IsTable declarations terms × Grows old.terms terms × (terms.own ≡ old.terms.own)) where
-  narrowing_is_sound : (variant : ℕ)
-      → let new = narrowed_to old terms variant in
-        IsSound declarations new × Advances old new (2 ^ 32)
-  narrowing_is_sound _ =
-      let (it, advances, _) = terms_are_sound declarations old sound terms steps in
-      (record {
-        table = it.table;
-        stocked = it.stocked;
-        built = it.built;
-        has_flags = it.has_flags;
-        listed = it.listed;
-      },
-        record {
-          terms = advances.terms;
-          own = advances.own;
-          store = advances.store;
-          instructions = advances.instructions;
-          lasts = record {
-            rows = advances.lasts.rows;
-            blocks = advances.lasts.blocks;
-            variables = advances.lasts.variables;
-            store = advances.lasts.store;
-            untouched = advances.lasts.untouched;
-          };
-          types = advances.types;
-          opens = advances.opens;
-          floor = refl;
-          first_list = refl;
-        })
+    (position : ℕ) (block : IsBlockAt old position) where
+  unfolded : (row (state_of old).out position).folds ≡ false
+  unfolded =
+      let inside = op_is_inside (state_of old).out position λ p. cc only (p, block.1) in
+      let (own, found) =
+        at_below old.out position (rw (length-map old.out instruction_of) at inside) in
+      let is = row_at old.out position found in
+      rw is (does_not_fold own (sound.has_flags own (position, found)) (rw (rw is at block.1) refl))
 
-  mod _ (value first count arm : ℕ) where
-    pub shows_nothing :
-        HasDone declarations old
-          (record old { terms = terms })
-          λ scene old new. Narrowed scene old new value first count arm
-    shows_nothing =
-        let (it, advances, gains) = terms_are_sound declarations old sound terms steps in
-        (it, advances, λ _ _ _ _ _ (way, _, _) _ _. way, gains)
+  as_it_is : IsMidway old old.out old.is_reachable position
+  as_it_is = record {
+    built = sound.built;
+    rewrites = rewrites_itself _ _ _;
+    moves = moves_nothing old.out none;
+    is_block = block.1;
+    mark = refl;
+    closing = λ scene start ready there _ Here Lands _ first (is, earlier) (_, written) way.
+        closes_as_is scene start _ ready there Here Lands first way (rw is at earlier)
+          (rw is at block.1, rw is at unfolded) (rw is at written);
+    nests = λ _ p. p;
+  }
 
-    pub shows_variant : (variant : ℕ)
-        → (value ≡ old.stored.value) × ¬ (old.stored.storage ≡ no_index)
-        → IsShownBy declarations (graph_of terms) old first count arm variant
-        → HasDone declarations old
-            (narrowed_to old terms variant)
-            λ scene old new. Narrowed scene old new value first count arm
-    shows_variant variant (same, holds) shown =
-        let (it, advances) = narrowing_is_sound variant in
-        (it, advances,
-          λ _ scene sees ready Here (way, alive, _).
-            rw same
-              let expects = sees.foresees.expects in
-                let (small, can, _, is_storage) = (way.are_ready.at_hand alive).held holds in
-                let (inside, lasts) = way.are_ready.written _ (can small).0 in
-                let stands : at scene.world.frame old.stored.storage
-                    ≡ row (state_of old).out old.stored.storage =
-                  elim (row_in_world expects old.stored.storage inside lasts).1 [
-                    | inl is ↦ is
-                    | inr (loops, is) ↦ absurd (cc only (loops, rw is at is_storage))
-                  ] in
-                narrowed scene (state_of old) sound.built first count arm variant
-                  (elim shown [
-                    | inl only ↦ inl (still_only _ expects.store only)
-                    | inr (key, only, other, two) ↦ inr (key, still_only _ expects.store only,
-                        other,
-                        rw (stands, sees.same_program)
-                          (has_so_many_variants declarations _ 2 sees.reads (omega only) two))
-                  ])
-                  ready Here (way, alive, tt),
-          λ _ p. inl p)
-
--- ## A row that ends an arm
-
-abbrev pub after_arm :
-    Builder → List Variable → List ℕ → Stored → Kind → (position : ℕ) → Bool → Builder
-after_arm old variables trail stored op position is_reachable = record old {
-  out = old.out ++ [ row_of op (flags_of (op_of op)) 0 0 0 position ];
-  variables = variables;
-  trail = trail;
-  is_reachable = is_reachable;
-  stored = stored;
-}
-
-abbrev IsMarker : Kind → Type 0
-IsMarker op = (op ≡ Kind.Case) ⊎ (op ≡ Kind.EndSwitch)
-
-mod _ (old : Builder) (variables : List Variable) (trail : List ℕ) (stored : Stored)
-    (position mark : ℕ) (is_reachable : Bool) where
-  marker_is_sound : (declarations : Declarations) (op : Kind)
-      → let new = after_arm old variables trail stored op position is_reachable in
-        IsMarker op
-        → IsSound declarations old
-        → Forgets old new mark
-        → IsSound declarations new × Advances old new (2 ^ 32) × GainsExits old new λ _. ⊥
-  marker_is_sound declarations op is sound forgets =
-      let between = record old { variables = variables; trail = trail; stored = stored } in
-      let own = row_of op (flags_of (op_of op)) 0 0 0 position in
-      let (forgot, first) =
-        forgotten_is_sound declarations old sound variables trail stored mark
-          (record { variables = forgets.variables; trail = forgets.trail }) in
-      let plain : ¬ (op_of op ≡ Op.exit) × ¬ (op_of op ≡ Op.end_block) = elim is [
-        | inl p ↦ rw p (λ q. cc only q, λ q. cc only q)
-        | inr p ↦ rw p (λ q. cc only q, λ q. cc only q)
-      ] in
-      let unlinked : is_target (op_of op) ≡ true → 0 ≡ no_index = λ target.
-        absurd
-          (elim is [ inl p ↦ false≢true (rw p at target) | inr p ↦ false≢true (rw p at target) ]) in
-      let (it, second, gains) =
-        row_is_sound declarations between forgot own (inl refl) plain unlinked λ has.
-          absurd
-            (elim is [ inl p ↦ false≢true (rw p at has) | inr p ↦ false≢true (rw p at has) ]) in
-      let both = advances_then (2 ^ 32) (omega only, omega only) (inr (omega only)) first second in
-      (record {
-        table = it.table;
-        stocked = it.stocked;
-        built = rw (map_both instruction_of old.out [ own ]) (
-            row_is_written (state_of between) (instruction_of own) is_reachable plain unlinked
-              forgot.built);
-        has_flags = it.has_flags;
-        listed = it.listed;
-      },
-        record {
-          terms = both.terms;
-          own = both.own;
-          store = both.store;
-          instructions = both.instructions;
-          lasts = record {
-            rows = both.lasts.rows;
-            blocks = both.lasts.blocks;
-            variables = both.lasts.variables;
-            store = both.lasts.store;
-            untouched = both.lasts.untouched;
-          };
-          types = both.types;
-          opens = both.opens;
-          floor = refl;
-          first_list = refl;
-        },
-        gains)
-
-  pub marker_is_whole : (op : Kind)
-      → let new = after_arm old variables trail stored op position is_reachable in
-        IsMarker op
-        → IsWhole old
-        → Forgets old new mark
-        → CanStore old stored
-        → StaysWhole old new []
-  marker_is_whole op is whole forgets held =
-      let new = after_arm old variables trail stored op position is_reachable in
-      let between = record old { variables = variables; trail = trail } in
-      let own = row_of op (flags_of (op_of op)) 0 0 0 position in
-      let first =
-        whole_since_mark old whole between mark
-          (record { variables = forgets.variables; trail = forgets.trail }) refl in
-      let names : NamesExisting (state_of between) (length old.out) (instruction_of own) = elim is [
-        | inl p ↦ rw p (names_nothing between Op.case (inl refl))
-        | inr p ↦ rw p (names_nothing between Op.end_switch (inr refl))
-      ] in
-      stays_then first (
-        whole_with_one_row between new first.whole
-          (marker_is_sound whole.declarations op is whole.sound forgets).0 (omega only)
-          (knows_the_same between new first.whole (record { variables = refl; trail = refl }) held)
-          own (refl, refl, refl)
-          (names, names_none _ _ (elim is [ inl p ↦ rw p refl | inr p ↦ rw p refl ])))
-    where
-      names_nothing : (b : Builder) (own : Op)
-          → (own ≡ Op.case) ⊎ (own ≡ Op.end_switch)
-          → NamesExisting (state_of b) (length old.out) (marker own position)
-      names_nothing _ _ either = record {
-        operands = λ _ p. absurd (elim either [ inl q ↦ rw q at p | inr q ↦ rw q at p ]);
-        variable = λ p. absurd (grind_qf only (p, either));
-        arms = λ p. absurd (grind_qf only (p, either));
-        returned = λ p. absurd (grind_qf only (p, either));
-      }
-
-  pub marker_adds : (op : Kind) (terms : Terms) (given results : List ℕ)
-      → let new = after_arm old variables trail stored op position is_reachable in
-        IsMarker op
-        → Forgets old new mark
-        → ((P : ℕ → Type 0)
-            → let Fair = IsFair P (tables_of old.store) in
-              (¬ (old.stored.storage ≡ no_index) → Fair old.stored.value)
-              → ((value : ℕ) → IsIn value given → Fair value)
-              → (¬ (stored.storage ≡ no_index) → Fair stored.value)
-                × ((value : ℕ) → IsIn value results → Fair value))
-        → AddsOwn old (record new { terms = terms }) given results
-  marker_adds op _ _ _ is forgets fair =
-      let own = row_of op (flags_of (op_of op)) 0 0 0 position in
-      let out = map_both instruction_of old.out [ own ] in
+  without_exit : {new : Builder} (it : TookBack old new position)
+      → IsMidway old (set it.front position (record it.block { b = it.last.b })) true position
+  without_exit it =
+      let front = map instruction_of it.front in
+      let last = instruction_of it.last in
+      let count = length-map it.front instruction_of in
+      let inside = is_below it.front position it.has_block in
+      let is_whole : (state_of old).out ≡ front ++ [ last ] =
+        ap (map instruction_of) it.was ∙ map_both instruction_of it.front [ it.last ] in
+      let own = row_at it.front position it.has_block in
+      let same = row_front front last position (rw count inside) ∙ own in
+      let small : length (state_of old).out ≤ no_index =
+        rw (length-map old.out instruction_of, it.was, length_next it.front it.last)
+          (omega only it.is_first.1) in
+      let back =
+        exit_taken_back (state_of old) front last position is_whole
+          (rw is_whole at (sound.built.links small)) (rw is_whole at sound.built)
+          (rw is_whole at block.1) (rw is_whole at block.0) (rw (same, count) it.is_first.0)
+          (rw count it.is_first.1)
+          (λ end p. rw (← is_whole) (it.is_plain end (omega only (p, count, it.is_first.0)))) in
+      let is : map instruction_of (set it.front position (record it.block { b = it.last.b }))
+          ≡ taken_back front last position =
+        rw (own, map-set instruction_of it.front position _) refl in
+      let is_one = rw (is_whole, same) at block.1 in
+      let was = rw (← it.was) at (at_front it.front [ it.last ] position inside ∙ it.has_block) in
+      let here =
+        row_set_same front (record (row front position) { b = last.b }) position
+          (rw count inside) in
       record {
-        rows = λ it listed.
-            elim (in_front_or_last (state_of old).out (instruction_of own) it (rw out at listed)) [
-              | inl was ↦ inl was
-              | inr last ↦ inr (inr
-                    (rw last (elim is [ inl p ↦ rw p (refl, refl) | inr p ↦ rw p (refl, refl) ])))
-            ];
-        tables = (refl, refl, refl, refl);
-        constants = λ _ _ p. p;
-        uses = λ P _ (uses, _) _ given.
-            let (held, results) = fair P uses.held given in
-            inl
-              (uses_row _ _ (instruction_of own) (out, refl, refl) (inl refl)
-                  (marker_is_fair P _ (instruction_of own)
-                    (elim is [ inl p ↦ inl (ap op_of p) | inr p ↦ inr (ap op_of p) ]))
-                  (uses_after_forgetting P (state_of old) mark _ (held_of stored) forgets.variables
-                    held uses),
-                results);
+        built = rw is back.built;
+        rewrites = rw is back.rewrites;
+        moves = moves_then old.out it.front _ none (rw it.was (moves_by_pop it.front it.last)) (
+            moves_by_linking it.front position it.block it.last.b it.has_block
+              (sound.has_flags it.block (position, was)) (inl (rw is_one refl)));
+        is_block = rw (is, here, own) is_one;
+        mark = rw (is, here, own, is_whole, same) refl;
+        closing =
+            λ scene start ready there _ Here Lands _ first (placed, earlier) (closed, written) way
+                _.
+              rw (is, placed)
+                (closes_without_exit scene start _ ready there Here Lands first way
+                  (rw placed at earlier) (rw placed at block.1, rw placed at unfolded)
+                  (rw placed at written) front last is_whole (rw placed at back) closed);
+        nests = λ scopes nesting. rw is (
+            nests_after_set front scopes position _ (rw count inside) (refl, refl)
+              (takes_back_exit front scopes last back.is_exit.0 (rw is_whole at nesting)));
       }
 
-pub stored_is_fair : (Fair : ℕ → Type 0) (it : Stored)
-    → ((value : ℕ) → IsIn value (stored_value it) → Fair value)
-    → ¬ (it.storage ≡ no_index)
-    → Fair it.value
-stored_is_fair _ it each holds =
-    let test : eqb it.storage no_index ≡ false = grind_qf only holds in
-    each it.value (rw test (inl refl))
+  pub midway : (new : Builder)
+      → (new ≡ old) ⊎ TookBack old new position
+      → IsMidway old new.out new.is_reachable position
+  midway _ (inl same) = rw same as_it_is
+  midway _ (inr it) = rw it.is (without_exit it)
 
-value_is_fair : (Fair : ℕ → Type 0) (it : Stored)
-    → (¬ (it.storage ≡ no_index) → Fair it.value)
-    → (value : ℕ) → IsIn value (stored_value it)
-    → Fair value
-value_is_fair Fair it fair value = by_test (eqb it.storage no_index) refl
-  where
-    by_test : (test : Bool)
-        → eqb it.storage no_index ≡ test
-        → IsIn value (cond test [] [ it.value ])
-        → Fair value
-    by_test true _ never = absurd never
-    by_test false is (inl same) = rw same (fair (grind_qf only is))
-    by_test false _ (inr never) = absurd never
+  mod _ (out : List Instruction) (is_reachable : Bool) (it : IsMidway old out is_reachable position)
+      (own : Instruction) (found : get_elem? out position ≡ some own)
+      (small : (length out < 2 ^ 32) × (position < 2 ^ 32)) where
+    abbrev middle : State
+    middle = state_of (rewritten old out is_reachable)
 
--- What the arms leave was stored by an earlier arm, or by this one.
-joined_is : (P : Held → Type 0) (old : Builder) (after : Maybe Stored) (it : Held)
-    → joined (held_after after) (state_of old) ≡ some it
-    → P unknown × P (held_of old.stored)
-    → ((other : Stored) → after ≡ Some other → P (held_of other))
-    → P it
-joined_is P old after it joins (nothing, here) earlier =
-    by_cases old.is_reachable after joins earlier
-  where
-    either : (test : Bool) → some (cond test (held_of old.stored) unknown) ≡ some it → P it
-    either true is = subst P (same_some is) here
-    either false is = subst P (same_some is) nothing
+    linked : IsLinked middle.out position
+    linked =
+        (it.built.links (rw (length-map out instruction_of) (omega only small.0))).linked position
+          (rw it.is_block refl)
 
-    by_cases : (is_reachable : Bool) (left : Maybe Stored)
-        → joined (held_after left) (record (state_of old) { is_reachable = is_reachable }) ≡ some it
-        → ((other : Stored) → left ≡ Some other → P (held_of other))
-        → P it
-    by_cases true None is _ = either true is
-    by_cases true (Some _) is _ = either _ is
-    by_cases false None never _ = absurd (not_none never)
-    by_cases false (Some other) is each = subst P (same_some is) (each other refl)
+    pub block_is_dropped :
+        own.b ≡ no_index
+        → HasClosed declarations old
+            (rewritten old (set out position (row_of Kind.Nothing 8 0 0 0 0)) is_reachable)
+            position none
+    block_is_dropped last =
+        let nothing = row_of Kind.Nothing 8 0 0 0 0 in
+        let new = rewritten old (set out position nothing) is_reachable in
+        let is = map-set instruction_of out position nothing in
+        let unused = is_unused middle.out position linked (rw (row_at out position found) last) in
+        let (built, rewrites) = block_dropped middle position it.built it.is_block unused small.1 in
+        let moves =
+          moves_then old.out out _ none it.moves
+            (moves_by_set out position nothing (refl, λ p. cc only p) refl λ p. cc only p) in
+        let (is_sound, advances, gains) =
+          rewritten_is_sound declarations old sound new.out is_reachable none position (λ _. ⊥)
+            moves
+            (rw is (built, rewrites_then (rewrites_below position small.1 it.rewrites) rewrites)) in
+        record {
+          does = (is_sound, advances,
+              λ _ scene sees start ready there inside Here Lands Inside (first, _, _)
+                  (placed, _, _, _, earlier) (_, closed, written) way falls.
+                let closing =
+                  it.closing scene start ready there inside Here Lands Inside first
+                    (placed, earlier) (closed, written) way falls in
+                let marked : scene.mark ≤ length old.trail =
+                  omega only (first.marked, way.marked) in
+                let (step, more) =
+                  dropped scene start _ ready there Here Lands first _ is_reachable closing
+                    (foreseen (marked, marked) advances.lasts sees.foresees) way.marked
+                    (rw placed at unused) (rw (is, placed) at sees.foresees.expects) in
+                rw (is, placed)
+                  (step, λ alive. (rw more (closing.lands alive), closing.came alive)),
+              gains);
+          adds = adds_by_moving old new none moves refl λ _ uses. uses;
+          no_leaf = no_new_leaf old.out new.out none moves;
+          shape = rearranges old.out new.out none moves;
+          whole = rewritten_is_whole old new.out is_reachable none moves (is_sound, advances.lasts);
+          nests = λ outer nesting. rw is (
+              drops_block middle.out outer position (instruction_of nothing)
+                (it.is_block, unused, refl) (it.nests _ nesting));
+        }
 
--- The values that the arms hand on stay fair.
-pub held_stays_fair : (Fair : ℕ → Type 0) (old : Builder) (arms : Arms) (after : Maybe Stored)
-    → held_after after ≡ joined (held_after arms.after) (state_of old)
-    → (¬ (old.stored.storage ≡ no_index) → Fair old.stored.value)
-    → ((value : ℕ) → IsIn value (held_values arms) → Fair value)
-    → (it : Stored) → after ≡ Some it
-    → ¬ (it.storage ≡ no_index)
-    → Fair it.value
-held_stays_fair Fair old arms _ joins here given it is =
-    joined_is (λ held. ¬ (held.storage ≡ no_index) → Fair held.value) old arms.after (held_of it)
-      (sym joins ∙ ap held_after is) (λ never. absurd (never refl), here)
-      λ other was.
-        stored_is_fair Fair other
-          λ value listed. given value (in_back (stored_value arms.before) _ value (rw was listed))
-
-pub joined_exists : (old : Builder) (arms : Arms) (after : Maybe Stored)
-    → held_after after ≡ joined (held_after arms.after) (state_of old)
-    → IsWhole old × ArmsExist old arms
-    → IfSome after (CanStore old)
-joined_exists _ _ None _ _ = tt
-joined_exists old arms (Some it) joins (whole, exist) =
-    joined_is (λ held. HeldExists (state_of old) held × IsStorage (state_of old) held) old
-      arms.after (held_of it) (sym joins)
-      ((λ never. absurd (never refl), λ never. absurd (never refl)), can_store old whole)
-      λ _ was. rw was at exist.after
-
--- The switch's row stays, and so does all that its arms hand on.
-pub arms_go_on : (old new : Builder) (arms : Arms) (count : ℕ) (after : Maybe Stored)
-    → (last : Instruction) × (new.out ≡ old.out ++ [ last ])
-    → StillExist (state_of old) (state_of new)
-    → ArmsExist old arms
-    → IfSome after (CanStore old)
-    → ArmsExist new (record arms { count = count; after = after })
-arms_go_on old new arms _ after (last, out) still exist held = record {
-  is_switch =
-      rw (out, map_both instruction_of old.out [ last ],
-          row_front (state_of old).out _ arms.position
-            (op_is_inside (state_of old).out arms.position λ p. cc only (p, exist.is_switch)))
-        exist.is_switch;
-  before = can_still_store old new arms.before (still, storages) exist.before;
-  after = by_cases after held;
-}
-  where
-    storages : StoragesLast (state_of old) (state_of new)
-    storages = storages_with_pushed old new last out
-
-    by_cases : (left : Maybe Stored) → IfSome left (CanStore old) → IfSome left (CanStore new)
-    by_cases (Some it) there = can_still_store old new it (still, storages) there
-    by_cases None _ = tt
-
--- What the look-ups at the start of an arm need.
-pub record HasBegun (old new : Builder) (arms : Arms) : Type 0 where
-  pub stays : StaysWhole old new []
-  pub inside : arms.position < length new.out
-  pub switch : (it : Instruction)
-      → get_elem? new.out arms.position ≡ some it
-      → ExistsIn new it.a × HasArms (tables_of new.store) it.c it.b × (arms.count < it.b)
-
-pub arm_begins : (old ended : Builder) (arms : Arms) (out : List Instruction)
-    → IsWhole old × ArmsExist old arms × (arms.count < arm_count old arms)
-    → Forgets old ended arms.mark
-      × (ended ≡ record old { variables = ended.variables; trail = ended.trail })
-    → out ≡ ended.out ++ [ row_of Kind.Case 80 0 0 0 arms.position ]
-    → HasBegun old (record ended { out = out; is_reachable = true; stored = arms.before }) arms
-arm_begins old ended arms _ (whole, exist, counted) (forgets, rest) is =
-    let new = after_arm old ended.variables ended.trail arms.before Kind.Case arms.position true in
-    let stays =
-      marker_is_whole old ended.variables ended.trail arms.before arms.position arms.mark true
-        Kind.Case (inl refl) whole (record { variables = forgets.variables; trail = forgets.trail })
-        exist.before in
-    let inside =
-      rw (length-map old.out instruction_of) at
-        (op_is_inside (state_of old).out arms.position λ p. cc only (p, exist.is_switch)) in
-    let begun : HasBegun old new arms = record {
-      stays = stays;
-      inside = omega only (inside, length_next old.out (row_of Kind.Case 80 0 0 0 arms.position));
-      switch = λ it found.
-          let own = row_at old.out arms.position (sym (at_front old.out _ _ inside) ∙ found) in
-          let is_switch = rw own at exist.is_switch in
-          (operand_exists new stays.whole arms.position it it.a found (rw is_switch (inl refl)),
-            (names_of new stays.whole arms.position it found).arms is_switch, rw own at counted);
-    } in
-    rw (is, rest) begun
-
-pub next_is_fair : (Fair : ℕ → Type 0) (arms : Arms) (count : ℕ) (after : Maybe Stored)
-    → ((value : ℕ) → IsIn value (held_values arms) → Fair value)
-    → ((it : Stored) → after ≡ Some it → ¬ (it.storage ≡ no_index) → Fair it.value)
-    → (value : ℕ) → IsIn value (held_values (record arms { count = count; after = after }))
-    → Fair value
-next_is_fair _ arms _ None given _ value listed =
-    elim (in_parts (stored_value arms.before) [] value listed) [
-      | inl before ↦ given value (in_front _ _ value before)
-      | inr never ↦ absurd never
-    ]
-next_is_fair Fair arms _ (Some it) given fair value listed =
-    elim (in_parts (stored_value arms.before) (stored_value it) value listed) [
-      | inl before ↦ given value (in_front _ _ value before)
-      | inr later ↦ value_is_fair Fair it (fair it refl) value later
-    ]
-
-pub no_leaf_is_added : (old : List Instruction) (new : Instruction)
-    → may_be_brought (op_of new.op) ≡ false
-    → (it : Instruction) → IsIn it (old ++ [ new ])
-    → IsBrought it
-    → IsIn it old
-no_leaf_is_added old new other it listed is = elim (in_front_or_last old new it listed) [
-  | inl was ↦ was
-  | inr last ↦ absurd (not_brought new other (rw last at is))
-]
-
--- ## The switch
-
-seen_at_start :
-    {scene : Scene} {old new : State} (fork : Fork scene) {done : ℕ} {after : Option Held}
-    → IsSwitching scene fork done after old
-    → Lasts old new × (new.trail ≡ (since_mark old (length fork.start.trail)).trail)
-    → Foresees scene new
-    → Foresees scene fork.start
-seen_at_start {old = old} fork so_far (lasts, trail) foresees =
-    let marked = so_far.can_fork.under_way.marked in
-    foreseen (marked, rw (trail, length-take_of_le _ old.trail so_far.marked) marked)
-      (lasts_then (inl so_far.marked) so_far.lasts lasts) foresees
-
-mod _ (declarations : Declarations) (old : Builder) (sound : IsSound declarations old)
-    (variables : List Variable) (trail : List ℕ) (stored : Stored) (position mark : ℕ) where
-  pub switch_is_closed : (after : Option Held)
-      → let new = after_arm old variables trail stored Kind.EndSwitch position (is_some after) in
-        Forgets old new mark
-        → ((own : Held) → after ≡ some own → held_of stored ≡ own)
-        → HasDone declarations old new
-            λ scene old new. SwitchClosed scene old new position mark after
-  switch_is_closed after forgets held =
-      let (it, advances, gains) =
-        marker_is_sound old variables trail stored position mark (is_some after) declarations
-          Kind.EndSwitch (inr refl) sound forgets in
-      (it, advances,
-        λ _ scene sees fork so_far (placed, marked, closed).
-          switch_closes scene sees.is_world fork after _ _ so_far
-            (rw (← placed) (map_both instruction_of old.out _), refl, refl) held
-            (rw (← marked) (forgets.variables, forgets.trail)) closed advances.lasts sees.foresees,
-        gains)
-
-  abbrev opened : Builder
-  opened = after_arm old variables trail stored Kind.Case position true
-
-  mod _ (forgets : Forgets old opened mark) (count : ℕ) where
-    pub arm_is_opened :
-        HasDone declarations old opened
-          λ scene old new. ArmOpened scene old new position mark count (held_of stored)
-    arm_is_opened =
-        let (it, advances, gains) =
-          marker_is_sound old variables trail stored position mark true declarations Kind.Case
-            (inl refl) sound forgets in
-        (it, advances,
-          λ _ scene sees fork after so_far (placed, marked, before, _) foresees.
-            arm_opens scene sees.is_world fork count after _ _ so_far
-              (rw (← placed) (map_both instruction_of old.out _), refl, before, refl)
-              (rw (← marked) (forgets.variables, forgets.trail))
-              (seen_at_start fork so_far (advances.lasts, rw (← marked) forgets.trail)
-                  sees.foresees,
-                foresees),
-          gains)
-
-    -- The switch tests a variant.
-    pub arm_is_narrowed : (switch test : Instruction) (terms : Terms) (variant : ℕ)
-        → let new = narrowed_to opened terms variant in
-          get_elem? opened.out position ≡ some switch
-          → (switch.a < 2 ^ 31)
-            × (get_elem? opened.out switch.a ≡ some test)
-            × (test.op ≡ Kind.VariantOf)
-          → Does opened new (λ scene old new. Narrowed scene old new test.a switch.c switch.b count)
-          → HasDone declarations old new
-              λ scene old new. ArmOpened scene old new position mark count (held_of stored)
-    arm_is_narrowed switch test terms variant has_switch (small, has_test, is_test) narrows =
-        let new = narrowed_to opened terms variant in
-        let (between, first, opens, gains) = arm_is_opened in
-        let (it, second, narrowing, gains_too) = narrows.at declarations between tt in
-        let earlier = λ (scene : Scene) (seen : Foresees scene (state_of new)).
-          let seen_before : Foresees scene (state_of opened) = record {
-            expects = record {
-              rows = seen.expects.rows;
-              variables = seen.expects.variables;
-              store = seen.expects.store;
-            };
-            untouched = seen.untouched;
+    pub block_is_ended : (variables : List Variable) (trail : List ℕ)
+        → let end = row_of Kind.EndBlock 16 0 (cond is_reachable 1 0) 0 position in
+          let ended = rewritten old (out ++ [ end ]) true in
+          let new = record ended {
+            variables = variables;
+            trail = trail;
+            stored = nothing_stored;
           } in
-          seen_before in
-        (it, advances_then (2 ^ 32) (omega only, omega only) (inr (omega only)) first second,
-          λ scope scene sees fork after so_far (placed, marked, before, inside) foresees.
-            let inner = in_arm scene fork (length (state_of old).out) count in
-            let way =
-              arm_opens scene sees.is_world fork count after _ (state_of opened) so_far
-                (rw (← placed) (map_both instruction_of old.out _), refl, before, refl)
-                (rw (← marked) (forgets.variables, forgets.trail))
-                (seen_at_start fork so_far (first.lasts, rw (← marked) forgets.trail)
-                    (earlier scene sees.foresees),
-                  earlier inner foresees) in
-            let still =
-              still_at (state_of old).out [ marker Op.case position ] (length fork.start.out)
-                so_far.has_row in
-            let same =
-              same_found
-                (rw (map_both instruction_of old.out _, placed) at
-                  (mapped_at instruction_of opened.out position has_switch))
-                (rw placed at still) in
-            let (tested, counted, keyed) : (switch.a ≡ fork.test)
-                × (switch.b ≡ fork.count)
-                × (switch.c ≡ fork.first) =
-              (cc only same, cc only same, cc only same) in
-            let is_row = row_at opened.out switch.a has_test in
-            narrowing scope inner
-              (record {
-                same_program = sees.same_program;
-                is_world = sees.is_world;
-                reads = sees.reads;
-                foresees = foresees;
-              })
-              fork.ready (Takes scene fork count) (way, refl, tt)
-              (rw (keyed, counted) (so_far.can_fork.has_arms, inside))
-              λ _ _ _ _ (knows, _, (_, x, key, has, is_key, takes)).
-                let (own, fields, whole) =
-                  key_is_variant switch.a fork.first key x
-                    ((earlier inner foresees).expects, way.are_ready)
-                    (small, rw tested so_far.can_fork.has_test.is_ready, rw (is_row, is_test) refl)
-                    knows (rw tested has, is_key) in
-                (own, key, fields, rw is_row at whole, rw (keyed, counted) takes),
-          λ target p. elim (gains_too target p) [
-            | inl was ↦ gains target was
-            | inr never ↦ absurd never
-          ])
+          ¬ (own.b ≡ no_index)
+          → Forgets ended new own.a
+          → HasClosed declarations old new position (some position)
+    block_is_ended variables trail more forgets =
+        let end = row_of Kind.EndBlock 16 0 (cond is_reachable 1 0) 0 position in
+        let ended = rewritten old (out ++ [ end ]) true in
+        let new = record ended { variables = variables; trail = trail; stored = nothing_stored } in
+        let is = map_both instruction_of out [ end ] in
+        let is_own = row_at out position found in
+        let (exits, leaves) = first_is_exit middle.out position linked (rw is_own more) in
+        let used : IsTargeted middle.out position = (_, exits, leaves) in
+        let is_open = it.rewrites.opens position (λ never. absurd (omega only never)) block.0 in
+        let (built, rewrites) =
+          block_ended middle position it.built it.is_block is_open used small.1 in
+        let moves =
+          moves_then old.out out _ (some position) it.moves
+            (moves_by_push out end (some position) (refl, refl, λ p. cc only p) λ _. refl) in
+        let (between, advances, gains) =
+          rewritten_is_sound declarations old sound ended.out true (some position) position (λ _. ⊥)
+            moves
+            (rw is (built, rewrites_then (rewrites_below position small.1 it.rewrites) rewrites)) in
+        let (is_sound, forgot) =
+          forgotten_is_sound declarations ended between variables trail nothing_stored own.a
+            forgets in
+        let both =
+          advances_then position (omega only, omega only small.1) (inl (omega only)) advances
+            forgot in
+        let mark : own.a ≡ mark_at old position = rw is_own at it.mark in
+        let came : IsTargeted (state_of old).out position = elim (it.rewrites.gains position used) [
+          | inl was ↦ was
+          | inr never ↦ absurd never
+        ] in
+        record {
+          does = (is_sound, both,
+              λ _ scene sees start ready there inside Here Lands Inside (first, _, _)
+                  (placed, is_mark, _, _, earlier) (among, closed, written) way falls.
+                let closing =
+                  it.closing scene start ready there inside Here Lands Inside first
+                    (placed, earlier) (closed, written) way falls in
+                let since = rw (mark ∙ is_mark) at forgets in
+                let cut : length trail ≡ length start.trail =
+                  rw since.trail (length-take_of_le _ old.trail way.marked) in
+                let marks : scene.mark ≤ length old.trail × scene.mark ≤ length trail =
+                  (omega only (first.marked, way.marked), omega only (first.marked, cut)) in
+                let (step, same) =
+                  kept_block scene start _ ready there Here Lands first _ is_reachable closing
+                    (foreseen marks both.lasts sees.foresees) way.marked (rw placed at used)
+                    (state_of new) (rw (← placed) is) (refl, refl, refl)
+                    (since.variables, since.trail) (among, closed) way.kept_ready in
+                (step, λ _. (rw same λ _ p. p, inr came)),
+              gains);
+          adds = adds_by_moving old new (some position) moves refl λ P uses.
+              uses_after_forgetting P _ own.a _ _ forgets.variables (λ never. absurd (never refl))
+                uses;
+          no_leaf = no_new_leaf old.out new.out (some position) moves;
+          shape = rearranges old.out new.out (some position) moves;
+          whole = λ intact.
+              let first =
+                rewritten_is_whole old ended.out true (some position) moves
+                  (between, advances.lasts) intact in
+              let second =
+                whole_since_mark ended first.whole
+                  (record ended { variables = variables; trail = trail }) own.a
+                  (record { variables = forgets.variables; trail = forgets.trail }) refl in
+              stays_then (stays_then first second) (
+                whole_with_stored _ second.whole nothing_stored
+                  (λ never. absurd (never refl), λ never. absurd (never refl)));
+          nests = λ outer nesting. rw is (
+              adds_end middle.out outer (instruction_of end) (refl, it.is_block)
+                (it.nests _ nesting));
+        }

@@ -1,161 +1,224 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Answers for pairs that were dear. Nested calls name their arguments again in their bodies, so one pair is met many times.
+//! Levels: those of a pattern held against the place's, substitution, and proposals for those that stand in joins alone.
 
-use super::Key;
-use super::bundles::Misses;
-use super::fit::{At, Fit};
+use super::Binds;
+use super::fit::Fit;
 use crate::tc::Tc;
-use antt_values::{Level, Map, Val};
-use std::mem::take;
-use std::rc::Rc;
+use antt_values::{Cx, LEVEL, Lenv, Level, Machine, Node, Set, Tm, Val};
 
-/// A pair that took more steps than this is not read twice.
-const WORTH_KEEPING: u64 = 16;
-
-/// What one reading keeps.
-#[derive(Default)]
-pub(super) struct Answers {
-    /// the last two for each pair: a pair is mostly met by turns before and after the notes of its neighbors
-    answers: Map<(Val, Val, u8), [Option<Rc<Answer>>; 2]>,
-    /// how often the notes have been looked at, or something was let through unread
-    pub looks: u64,
-    /// how often two λs have been entered at no type: at another position they may have one, so what rests on that is not kept
-    pub untyped: u64,
-}
-
-struct Answer {
-    yes: bool,
-    /// The notes after the reading, and how many stood before it. None: it did not look at them.
-    notes: Option<(Vec<(Key, Val)>, Vec<(u32, Level)>, [usize; 2])>,
-    /// how many variables had lost their provisional notes before the reading
-    spoiled: usize,
-    reports: Reports,
-}
-
-/// The reports that are taken back somewhere, so that they have to be raised again.
-struct Reports {
-    flags: [bool; 3],
-    missed: Misses,
-    spoiled: Vec<Key>,
-}
-
-impl Answers {
-    /// What a reading that goes on with these notes has met counts here too. (One that only tests a line or cases does not count.)
-    pub fn counts_too(&mut self, inner: &Answers) {
-        self.looks += inner.looks;
-        self.untyped += inner.untyped;
-    }
-}
+/// The steps in which a lemma's type has to be written.
+const TO_WRITE: u64 = 2_000;
+/// The passes over the joins: a proposal may leave a single unknown in a further join.
+const PASSES: u32 = 3;
 
 impl Fit<'_> {
-    fn flags(&mut self) -> [&mut bool; 3] {
-        let b = &mut *self.b;
-        [&mut b.numeral, &mut b.unread, &mut b.shown_by_eta]
+    /// Of two references or declared constants.
+    pub fn levels(&mut self, tc: &mut Tc, p: Val, t: Val) -> bool {
+        if self.vars.levels.is_empty() {
+            return true;
+        }
+        let [ours, its] = [p, t].map(|it| tc.m.terms.levels(Lenv::of(tc.m.part(it, 0)).levels()));
+        (ours.iter().zip(its)).all(|(&l, &k)| self.level(tc, l, k))
     }
 
-    /// What `read` answers for the pair, or has answered. In a second reading the answer also turns on whether binders are around,
-    /// and on whether the position may tell types.
-    pub fn once(
-        &mut self,
-        tc: &mut Tc,
-        (p, t): (Val, Val),
-        at: At,
-        read: impl FnOnce(&mut Self, &mut Tc) -> bool,
-    ) -> bool {
-        let typed = self.under.is_some() && !matches!(at, At::Unknown);
-        let (b, wild) = (&*self.b, self.wild.is_some());
-        let how = [b.in_a_type, b.late, self.eta, wild, self.is_inside(), typed];
-        let key = (
-            p,
-            t,
-            how.into_iter().fold(0, |all, it| all << 1 | u8::from(it)),
-        );
-        if let Some(known) = self.known(key) {
-            return known;
+    /// A parameter that is sought, bare or joined with its own bound, is the level that it meets, each time. Any other level fits unread;
+    /// a join is kept, since it may be all that tells a parameter.
+    pub fn level(&mut self, tc: &mut Tc, l: Level, met: Level) -> bool {
+        if self.vars.levels.is_empty() {
+            return true;
         }
-        let (began, mark, looks) = (tc.steps(), self.mark(), self.kept.looks);
-        let untyped = self.kept.untyped;
-        let (had, missed) = (self.flags().map(take), take(&mut self.b.missed));
-        let around = self.missed_around;
-        self.missed_around |= missed.projected;
-        tc.m.meter.enters();
-        let yes = read(self, tc);
-        tc.m.meter.leaves();
-        self.missed_around = around;
-        if tc.steps() - began > WORTH_KEEPING && untyped == self.kept.untyped {
-            let (terms, levels) = (&self.b.terms, &self.b.levels);
-            tc.m.holds_beside(
-                size_of::<Answer>() + size_of_val(&terms[..]) + size_of_val(&levels[..]),
-            );
-            let notes = (self.kept.looks > looks)
-                .then(|| (terms.clone(), levels.clone(), [mark.terms, mark.levels]));
-            let under = self.under.as_ref();
-            let reports = Reports {
-                spoiled: under.map_or(Vec::new(), |it| it.spoiled[mark.spoiled..].to_vec()),
-                missed: self.b.missed,
-                flags: self.flags().map(|it| *it),
-            };
-            let it = Rc::new(Answer {
-                yes,
-                notes,
-                spoiled: mark.spoiled,
-                reports,
-            });
-            let last = self.kept.answers.entry(key).or_default();
-            *last = [Some(it), last[0].take()];
+        let ([l, met], terms) = ([l, met].map(|it| tc.m.solved_level(it)), tc.m.terms);
+        if !(terms.level_pairs(l)).any(|it| self.vars.levels.contains(&it.0)) {
+            return true;
         }
-        self.flags()
-            .into_iter()
-            .zip(had)
-            .for_each(|(it, had)| *it |= had);
-        self.b.missed = missed.or(self.b.missed);
-        yes
-    }
-
-    /// An answer holds at the notes at which it was found. Later notes keep a yes whose own notes come first among them, and a no but
-    /// in a second reading, where a variable that has a note, or has lost it, fits more.
-    fn known(&mut self, key: (Val, Val, u8)) -> Option<bool> {
-        let (b, spoiled) = (&*self.b, self.mark().spoiled);
-        let holds = |it: &&Rc<Answer>| {
-            let Some((terms, levels, [n, m])) = &it.notes else {
-                return true;
-            };
-            let (before, its) = (&terms[..*n], &levels[..*m]);
-            match it.yes {
-                true if b.terms.starts_with(terms) && b.levels.starts_with(levels) => true,
-                true => b.terms == before && b.levels == its,
-                false if self.under.is_some() => {
-                    b.terms == before && b.levels == its && it.spoiled == spoiled
-                }
-                false => b.terms.starts_with(before) && b.levels.starts_with(its),
+        let alone = match terms.atom(l) {
+            Some((p, offset)) => (offset == 0).then_some(p),
+            None => {
+                self.b.joins.push((l, met));
+                tc.m.holds_beside(size_of::<(Level, Level)>());
+                let with_its_bound = |&&(p, least): &&(u32, Level)| {
+                    let (own, least) = (tc.m.level_param(p), tc.m.solved_level(least));
+                    self.vars.levels.contains(&p) && tc.m.level_max(own, least) == l
+                };
+                tc.pattern_bounds.iter().find(with_its_bound).map(|it| it.0)
             }
         };
-        let it = self
-            .kept
-            .answers
-            .get(&key)?
-            .iter()
-            .flatten()
-            .find(holds)?
-            .clone();
-        if let Some((terms, levels, _)) = &it.notes {
-            self.kept.looks += 1;
-            if it.yes {
-                self.b
-                    .terms
-                    .extend(terms.get(self.b.terms.len()..).unwrap_or_default());
-                self.b
-                    .levels
-                    .extend(levels.get(self.b.levels.len()..).unwrap_or_default());
+        let Some(p) = alone else {
+            return true;
+        };
+        self.kept.looks += 1;
+        match self.b.levels.iter().find(|it| it.0 == p) {
+            Some(&(_, old)) => tc.m.solved_level(old) == met,
+            None => {
+                self.b.levels.push((p, met));
+                true
             }
         }
-        self.b.missed = self.b.missed.or(it.reports.missed);
-        (self.flags().into_iter().zip(it.reports.flags)).for_each(|(it, raised)| *it |= raised);
-        if let Some(under) = self.under.as_mut().filter(|_| it.yes) {
-            under.spoiled.extend(&it.reports.spoiled);
-        }
-        Some(it.yes)
     }
+}
+
+impl Binds {
+    /// Whether every one of these levels has a note.
+    pub fn has_each_of(&self, levels: &[u32]) -> bool {
+        (levels.iter()).all(|&p| self.levels.iter().any(|it| it.0 == p))
+    }
+
+    /// The level notes followed by `besides`. If some of `levels` are still missing and joins were met, proposals are added
+    /// ([`in_joins`], one unknown a join) for those that the lemma's type `whole` names in joins only ([`Tc::only_in_joins`]).
+    pub fn levels_at_last(
+        &self,
+        tc: &mut Tc,
+        cx: Cx,
+        whole: Val,
+        levels: &[u32],
+        besides: &[(u32, Level)],
+    ) -> Vec<(u32, Level)> {
+        let known = [&self.levels, besides].concat();
+        let missing = |p: &u32| known.iter().all(|it| it.0 != *p);
+        let missing = Vec::from_iter(levels.iter().copied().filter(missing));
+        if missing.is_empty() || self.joins.is_empty() {
+            return known;
+        }
+        let joined = tc.only_in_joins(cx, whole, &missing);
+        in_joins(tc, &self.joins, &joined, known, false)
+    }
+}
+
+/// The greatest level that comes to no more than `t` when it is raised by `n`; none, if even 0 comes to more.
+fn lowered(m: &mut Machine, t: Level, n: u64) -> Option<Level> {
+    let constant = m.terms.level_constant(t).checked_sub(n)?;
+    let pairs = m.terms.level_pairs(t);
+    let pairs = pairs.filter_map(|(p, k)| Some((p, k.checked_sub(n)?)));
+    Some(m.level(constant, pairs.collect()))
+}
+
+/// `known` followed by proposals for those of `levels` that have no entry there. Each of `joins` is a pattern level with the level that it met.
+/// For the one unknown `x` of a join, in which it stands as `x + n` and which met `t`: the first of 0 and the differences of all joins that
+/// name `x` at which these come out right, else `t - n`. `several`: each unknown of a join gets `t - n` outright.
+pub fn in_joins(
+    tc: &mut Tc,
+    joins: &[(Level, Level)],
+    levels: &[u32],
+    mut known: Vec<(u32, Level)>,
+    several: bool,
+) -> Vec<(u32, Level)> {
+    let terms = tc.m.terms;
+    let joins = Vec::from_iter(
+        joins
+            .iter()
+            .map(|&(l, t)| (tc.m.solved_level(l), tc.m.solved_level(t))),
+    );
+    // (a long value meets one join many times)
+    let (mut seen, mut tried) = (Set::default(), Set::default());
+    let distinct = Vec::from_iter(joins.iter().copied().filter(|&it| seen.insert(it)));
+    for _ in 0..PASSES {
+        for &(join, met) in &joins {
+            if !tried.insert((join, met, known.len())) {
+                continue;
+            }
+            let open =
+                |it: &(u32, u64)| levels.contains(&it.0) && known.iter().all(|k| k.0 != it.0);
+            let open = Vec::from_iter(terms.level_pairs(join).filter(open));
+            match open[..] {
+                [(x, n)] if !several => {
+                    let it = tc.proposed(&distinct, levels, &known, x);
+                    known.extend(it.or_else(|| lowered(tc.m, met, n)).map(|it| (x, it)));
+                }
+                _ if several => {
+                    let each = |&(x, n)| Some((x, lowered(tc.m, met, n)?));
+                    known.extend(Vec::from_iter(open.iter().filter_map(each)));
+                }
+                _ => {}
+            }
+        }
+    }
+    known
+}
+
+impl Tc<'_, '_> {
+    /// The first value for `x` at which each join that names it equals the level that it met, with 0 for the other unknowns.
+    fn proposed(
+        &mut self,
+        joins: &[(Level, Level)],
+        levels: &[u32],
+        known: &[(u32, Level)],
+        x: u32,
+    ) -> Option<Level> {
+        let (terms, zero) = (self.m.terms, self.m.level_nat(0));
+        let offset = |l| Some(terms.level_pairs(l).find(|it| it.0 == x)?.1);
+        let naming = Vec::from_iter(joins.iter().filter(|it| offset(it.0).is_some()));
+        let mut values = vec![zero];
+        values.extend((naming.iter()).filter_map(|it| lowered(self.m, it.1, offset(it.0)?)));
+        let others = Vec::from_iter(levels.iter().map(|&p| (p, zero)));
+        values.into_iter().find(|&value| {
+            let with = [known, &[(x, value)], &others].concat();
+            naming.iter().all(|&&(join, met)| {
+                let it = self.level_with(join, &with);
+                self.m.solved_level(it) == met
+            })
+        })
+    }
+
+    /// Those of `levels` that the written type never names bare or with an offset alone; none if it takes more than 2,000 steps to write.
+    pub fn only_in_joins(&mut self, cx: Cx, whole: Val, levels: &[u32]) -> Vec<u32> {
+        let Some(Some(t)) = self.within(TO_WRITE, |tc| tc.reading(cx, whole)) else {
+            return Vec::new();
+        };
+        let (terms, mut left) = (self.m.terms, levels.to_vec());
+        antt_values::data::any_node(terms, t, &mut Default::default(), |node| {
+            let own = match node {
+                Node::Type(ref l) => std::slice::from_ref(l),
+                Node::Def(_, ls) | Node::Record(_, ls) | Node::PathCon(_, ls) => terms.levels(ls),
+                Node::Data(_, _, ls) | Node::Elim(_, _, ls, ..) => terms.levels(ls),
+                _ => &[],
+            };
+            for (p, _) in own.iter().filter_map(|&l| terms.atom(l)) {
+                left.retain(|&it| it != p);
+            }
+            false
+        });
+        left
+    }
+
+    /// Substitution in a level.
+    pub fn level_with(&mut self, l: Level, levels: &[(u32, Level)]) -> Level {
+        level_with(self.m, l, levels)
+    }
+
+    /// Substitution of levels in a term; the parameters may be level blanks.
+    pub fn with_levels(&mut self, t: Tm, levels: &[(u32, Level)]) -> Tm {
+        let has_none = |m: &Machine, t| m.terms.flags(t) & LEVEL == 0 && !m.terms.hole(t);
+        if levels.is_empty() || has_none(self.m, t) {
+            return t;
+        }
+        self.m.rewrite(t, &mut |m, t, _| {
+            if has_none(m, t) {
+                return Some(t);
+            } else if let Node::Type(l) = m.node(t) {
+                let l = level_with(m, l, levels);
+                return Some(m.out().mk(Node::Type(l)));
+            }
+            let own = m.terms.levels(m.terms.levels_at(t)?);
+            let own = Vec::from_iter(own.iter().map(|&l| level_with(m, l, levels)));
+            let own = m.levels(&own);
+            Some(m.at_levels(t, own))
+        })
+    }
+}
+
+fn level_with(m: &mut Machine, l: Level, levels: &[(u32, Level)]) -> Level {
+    let terms = m.terms;
+    let (mut n, mut pairs) = (terms.level_constant(l), Vec::new());
+    for (p, k) in terms.level_pairs(l) {
+        match levels.iter().find(|it| it.0 == p) {
+            Some(&(_, to)) => {
+                n = n.max(terms.level_constant(to) + k);
+                pairs.extend(terms.level_pairs(to).map(|(q, j)| (q, j + k)));
+            }
+            None => pairs.push((p, k)),
+        }
+    }
+    m.level(n, pairs)
 }

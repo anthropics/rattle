@@ -1,13 +1,13 @@
--- expect: reject [InvalidSignature] L
+-- expect: reject [CannotInfer] K
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A dimension parameter SHADOWING a field of the same name: `seg : (i : A) → (i : 𝕀) → L A [i = 0 ↦ pt i | …]`. Names
--- resolve innermost-first (by scope, not by name, as in fixtures/reject/signatures/ShadowedParameter.core.antt), so
--- in the face `i` is the dimension, which IS in scope there (docs/kernel/signatures.md R1: "Dimension parameters are
--- in scope in boundary terms — including their external subterms"). `pt i` then applies `pt` to an interval variable
--- where a term of type A is wanted. The grammar of boundary terms refuses that: an external term is of the class of
--- terms (docs/kernel/theory-data.md, 17.3, "An external term"). The two binders are never confused into an accepted face.
+-- An external subterm of a face is scope-checked before the declaration is derived and TYPED only
+-- afterward (docs/kernel/hits.md "This stage": "the grammar is checked syntactically first; then …
+-- each face is typed"). Derivation computes nothing: a redex that a face wrote stays as written. So
+-- an untypable divergent term written directly in a face — Ω below — neither hangs nor exhausts
+-- memory: it is refused by the boundary check like any other un-annotated redex (it has no
+-- inferable head).
 
-data L (A : Type 0) : Type 0 where
-  pt  : A → L A
-  seg : (i : A) → (i : 𝕀) → L A [i = 0 ↦ pt i | i = 1 ↦ pt i]
+data K (A : Type 0) : Type 0 where
+  pt : A → K A
+  ln : (a : A) → (x : 𝕀) → K A [x = 0 ↦ pt ((λ u. u u) (λ u. u u)) | x = 1 ↦ pt a]

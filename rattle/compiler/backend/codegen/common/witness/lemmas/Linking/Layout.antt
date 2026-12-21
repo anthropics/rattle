@@ -1,297 +1,337 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where each symbol is, and the bytes at each address.
+-- A listing's bytes at a known address, and a test that they are its instructions.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use HasFragment
-from Rattle.assembler.specs.Lemmas.Detours use loaded_directly
-from Rattle.assembler.specs.Loaded use HasText, IsLoaded, Linked, Text
-from Rattle.assembler.specs.Machine use load
-from Rattle.o3_witness.specs.Lemmas.Linking.Listing use
-    AreBytes, assembled, assembled_bytes, has_listing, joined_bytes, length-assembled,
-    little_endian_bytes, tested_bytes, total_size
-from Rattle.o3_witness.specs.Lemmas.Linking.Routines use routine_fits, routine_in, slot_size
-from Rattle.o3_witness.specs.Witness use HasNoStubs, IsSmall, sample_limits
-from Rattle.object.specs.Code use Code, distance, fill, is_close, overwrite, relocate
-from Rattle.object.specs.Lemmas.Relocate use length-relocate
-from Rattle.object.types use
-    AddressOrStub, Compare, Fill, Function, Overflow, Panic, Remainder, Runtime, Settings, Table,
-    relocation-Field as Field, relocation-Relocation as Relocation, symbol-Symbol as Symbol
-from Rattle.tables.specs.Listings use AreListed
-from RattleLanguage.Options use is_some
-from RattleLanguage.Syntax use FunctionId
-from RattleTables.BuiltIn use built_in_bytes
-from RattleTables.Format use first_power
-from RattleTables.Table use or_zero
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use HasFragment, HasLabels, Placement, RefersTo, from_near
+from Rattle.assembler.specs.Encoding use
+    InRange, IsI32, SourceInRange, encode, relative, relative_opcode
+from Rattle.assembler.specs.Lemmas.Appends use displace-distance, split_text
+from Rattle.assembler.specs.Loaded use HasText, Linked, displace
+from Rattle.assembler.types use LeaWide, Rorx
+from Rattle.o3_witness.specs.Witness use sample_limits
+from Rattle.object.specs.Code use distance, little_endian
+from Rattle.object.specs.Lemmas.Relocate use length-little_endian
+from Rattle.object.types use Overflow, Runtime, Settings, Table, symbol-Symbol as Symbol
+from Rattle.table_listings.types use
+    Bind, Emit, Fail, FindOverflow, FindSettings, Goto, Limit, Line, LoadLimit, Refer
+from Rattle.tables.specs.Listings use AreListed, IsListed, limit_value
+from Rattle.x64_refinement.specs.Instructions use
+    Alu, EqualWide, Imm, Imul, Instruction, Jump, Lea, Load, LoadAddress, LoadWide, Locked, Mem,
+    Mov, MovAbs, Reg, Relative, RelativeOp, ShiftImm, Source, Store, StoreWide
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Options use all, any
 from native.Bool use eqb, ltb
-from native.List use
-    drop, elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, length, lengths, take
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use none, some
-from std.Path use refl, ◌∙◌, ◌≡◌
+from native.Decide use ℕ_discrete
+from native.List use get_or, length, length-append
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub code_address : ℕ
-code_address = 2 ^ 28
+-- ## Bytes
 
--- No byte of the distance to the second trap, from a jump at the code's start, begins an
--- instruction.
-abbrev pub trap_address : ℕ
-trap_address = code_address + 3 + 0x06060606
+abbrev pub AreBytes : List ℕ → Type 0
+AreBytes bytes = (i : ℕ) → get_or bytes i 0 < 256
 
--- Nor does a byte of the distance to this.
-abbrev pub others_address : ℕ
-others_address = code_address + 5 + 0x07070707
+pub tested_bytes : (bytes : List ℕ) → all (λ n. ltb n 256) bytes ≡ true → AreBytes bytes
+tested_bytes [] _ _ = omega only
+tested_bytes (_ ∷ _) passes zero = grind_qf only passes
+tested_bytes (_ ∷ rest) passes (suc i) = tested_bytes rest (grind_qf only passes) i
 
-abbrev pub cache_address : ℕ
-cache_address = 2 ^ 29
+pub joined_bytes : (first rest : List ℕ) → AreBytes first → AreBytes rest → AreBytes (first ++ rest)
+joined_bytes [] _ _ later i = later i
+joined_bytes (_ ∷ _) _ early _ zero = early 0
+joined_bytes (_ ∷ first) rest early later (suc i) =
+    joined_bytes first rest (λ j. early (suc j)) later i
 
-abbrev pub cache_bytes : ℕ
-cache_bytes = 2 ^ 28
+pub little_endian_bytes : (count n : ℕ) → AreBytes (little_endian count n)
+unfolding little_endian
+little_endian_bytes zero _ _ = omega only
+little_endian_bytes (suc _) _ zero = omega only
+little_endian_bytes (suc count) n (suc i) = little_endian_bytes count (n / 256) i
 
-abbrev pub stack_address : ℕ
-stack_address = 2 ^ 40
+-- ## The test
 
-abbrev pub stack_bytes : ℕ
-stack_bytes = 2 ^ 24
+abbrev is_i32 : ℤ → Bool
+is_i32 (pos n) = ltb n (2 ^ 31)
+is_i32 (negsuc n) = ltb n (2 ^ 31)
 
-abbrev pub trap : List ℕ
-trap = [ 0x0f, 0x0b, 0x0f, 0x0b ]
+abbrev is_source : Source → Bool
+is_source (Reg _) = true
+is_source (Mem a) = is_i32 a.offset
+is_source (Imm n) = is_i32 n
 
--- A return, and then the settings: the cache's address and size.
-abbrev last_bytes : List ℕ
-last_bytes = [ 0xc3, 0, 0, 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 0 ]
+abbrev is_in_range : Instruction → Bool
+is_in_range (Mov _ from) = is_source from
+is_in_range (MovAbs _ n) = ltb n (2 ^ 64)
+is_in_range (Lea _ a) = is_i32 a.offset
+is_in_range (Load _ _ a) = is_i32 a.offset
+is_in_range (Store _ a _) = is_i32 a.offset
+is_in_range (LoadWide a) = is_i32 a.offset
+is_in_range (StoreWide a) = is_i32 a.offset
+is_in_range (EqualWide a) = is_i32 a.offset
+is_in_range (Alu _ _ from) = is_source from
+is_in_range (Imul _ from) = is_source from
+is_in_range (ShiftImm _ _ count) = ltb count 256
+is_in_range (Locked _ _ a _) = is_i32 a.offset
+is_in_range (Relative _ n) = ltb n (2 ^ 32)
+is_in_range (LeaWide _ n) = ltb n (2 ^ 32)
+is_in_range (Rorx _ count) = ltb count 256
+is_in_range _ = true
 
--- ## Lists of bytes
+i32_fits : (n : ℤ) → is_i32 n ≡ true → IsI32 n
+i32_fits (pos _) passes = record { fits = grind_qf only passes }
+i32_fits (negsuc _) passes = record { fits = grind_qf only passes }
 
-overwritten_bytes :
-    (offset word : ℕ) (bytes : List ℕ) → AreBytes bytes → AreBytes (overwrite offset word bytes)
-unfolding overwrite
-overwritten_bytes offset word bytes are_bytes =
-    joined_bytes _ (drop (offset + 4) bytes)
-      (joined_bytes (take offset bytes) _ (λ i. grind (lengths, elements, are_bytes i))
-        (little_endian_bytes 4 word))
-      λ i. grind (lengths, elements, are_bytes (offset + 4 + i))
+source_fits : (from : Source) → is_source from ≡ true → SourceInRange from
+source_fits (Reg _) _ = tt
+source_fits (Mem a) passes = i32_fits a.offset passes
+source_fits (Imm n) passes = i32_fits n passes
 
-filled_bytes : (field : Field) (offset place target : ℕ) (bytes : List ℕ)
-    → AreBytes bytes
-    → AreBytes (fill field offset place target bytes)
-filled_bytes (AddressOrStub gap) offset place target bytes are_bytes =
-    let direct = overwrite (offset + 3) (distance (place + 7) target) bytes in
-    let jump = overwrite (offset + 1) gap (overwrite offset 0xE9 bytes) in
-    elim (is_close (place + 7) target) as (λ close. AreBytes (cond close direct jump)) [
-      | true ↦ overwritten_bytes _ _ bytes are_bytes
-      | false ↦ overwritten_bytes _ gap _ (overwritten_bytes offset 0xE9 bytes are_bytes)
-    ]
-filled_bytes _ _ _ _ bytes are_bytes = overwritten_bytes _ _ bytes are_bytes
+instruction_fits : (i : Instruction) → is_in_range i ≡ true → InRange i
+instruction_fits (Mov _ from) passes = source_fits from passes
+instruction_fits (MovAbs _ _) passes = grind_qf only passes
+instruction_fits (Lea _ a) passes = i32_fits a.offset passes
+instruction_fits (Load _ _ a) passes = i32_fits a.offset passes
+instruction_fits (Store _ a _) passes = i32_fits a.offset passes
+instruction_fits (LoadWide a) passes = i32_fits a.offset passes
+instruction_fits (StoreWide a) passes = i32_fits a.offset passes
+instruction_fits (EqualWide a) passes = i32_fits a.offset passes
+instruction_fits (Alu _ _ from) passes = source_fits from passes
+instruction_fits (Imul _ from) passes = source_fits from passes
+instruction_fits (ShiftImm _ _ _) passes = grind_qf only passes
+instruction_fits (Locked _ _ a _) passes = i32_fits a.offset passes
+instruction_fits (Relative _ _) passes = grind_qf only passes
+instruction_fits (LeaWide _ _) passes = grind_qf only passes
+instruction_fits (Rorx _ _) passes = grind_qf only passes
+instruction_fits _ _ = tt
 
-relocated_bytes :
-    (address : Symbol → ℕ) (base : ℕ) (relocations : List (Relocation Symbol)) (bytes : List ℕ)
-    → AreBytes bytes
-    → AreBytes (relocate address base relocations bytes)
-relocated_bytes _ _ [] _ are_bytes = are_bytes
-relocated_bytes address base (r ∷ rest) bytes are_bytes =
-    relocated_bytes address base rest _ (filled_bytes r.field r.offset _ _ bytes are_bytes)
+limit_fits : (which : Limit) → limit_value sample_limits which < 2 ^ 64
+limit_fits Limit.TypeDepth = omega only
 
-found_byte : (bytes : List ℕ) (i n : ℕ)
-    → AreBytes bytes
-    → get_elem? bytes i ≡ some n
-    → (i < length bytes) × (n < 256)
-found_byte bytes i n are_bytes found =
-    grind (get_elem?-eq-none bytes {n = i}, get_elem?-eq-get_or bytes 0 {n = i}, are_bytes i)
+-- The bytes that don't depend on an address.
+abbrev pub fixed_part : Line → List ℕ
+fixed_part (Emit i) = encode i
+fixed_part (Refer op _) = relative_opcode op
+fixed_part (FindSettings to) = relative_opcode (LoadAddress to)
+fixed_part (LoadLimit to which) = encode (MovAbs to (limit_value sample_limits which))
+fixed_part (FindOverflow to) = relative_opcode (LoadAddress to)
+fixed_part Fail = relative_opcode Jump
+fixed_part (Goto op _) = relative_opcode op
+fixed_part (Bind _) = []
 
-either_bytes : (test : Bool) (first second : List ℕ)
-    → AreBytes first
-    → AreBytes second
-    → AreBytes (cond test first second)
-either_bytes true _ _ are_bytes _ = are_bytes
-either_bytes false _ _ _ are_bytes = are_bytes
+abbrev pub size_of : Line → ℕ
+size_of (Emit i) = length (encode i)
+size_of (LoadLimit to which) = length (fixed_part (LoadLimit to which))
+size_of (Bind _) = 0
+size_of line = length (fixed_part line) + 4
 
--- The runtime's constants have the place of a routine.
-abbrev constants_slot : ℕ
-constants_slot = 258
+abbrev pub total_size : List Line → ℕ
+total_size [] = 0
+total_size (first ∷ rest) = size_of first + total_size rest
 
-pub constants_fit :
-    AreBytes built_in_bytes
-    × (8 * first_power ≤ length built_in_bytes)
-    × (length built_in_bytes ≤ slot_size)
-unfolding built_in_bytes
-constants_fit = (tested_bytes built_in_bytes refl, omega only, omega only)
+abbrev binds : (name : ℕ) → Line → Bool
+binds name (Bind other) = eqb other name
+binds _ _ = false
 
-mod _ (id : FunctionId) where
-  -- Every other function only returns. A symbol that nothing defines is at the start.
-  abbrev pub address_of : Symbol → ℕ
-  address_of (Function other) = cond (eqb other id) code_address others_address
-  address_of (Runtime Overflow) = trap_address
-  address_of (Runtime Panic) = trap_address + 2
-  address_of (Runtime Settings) = others_address + 1
-  address_of (Runtime Fill) = slot_size * 2
-  address_of (Runtime Compare) = slot_size * 3
-  address_of (Runtime Remainder) = slot_size * 4
-  address_of (Runtime (Table index)) = slot_size * suc (suc (suc (suc (suc (index % 256)))))
-  address_of _ = slot_size
+abbrev is_fine : Line → (rest : List Line) → Bool
+is_fine (Emit i) _ = is_in_range i
+is_fine (Bind name) rest = not (any (binds name) rest)
+is_fine _ _ = true
 
-  pub is_inside :
-      (symbol : Symbol) → (slot_size ≤ address_of symbol) × (address_of symbol ≤ cache_address)
-  is_inside (Function _) = grind_qf
-  is_inside (Runtime Overflow) = omega
-  is_inside (Runtime Panic) = omega
-  is_inside _ = omega
+bound_once : (first : Line) (rest : List Line) (name : ℕ)
+    → is_fine first rest ≡ true
+    → any (binds name) rest ≡ true
+    → binds name first ≡ false
+bound_once (Bind other) rest name fine later = elim (ℕ_discrete other name) [
+  | yes same ↦ absurd (grind_qf only (rw same at fine, later))
+  | no differs ↦ grind_qf only differs
+]
+bound_once _ _ _ _ _ = refl
 
-  abbrev slot_bytes : (slot : ℕ) → List ℕ
-  slot_bytes slot =
-      cond (eqb slot constants_slot) built_in_bytes
-        (assembled address_of (routine_in slot) (slot_size * slot))
+unfoldable pub are_fine : List Line → Bool
+are_fine [] = true
+are_fine (first ∷ rest) =
+    is_fine first rest && all (λ n. ltb n 256) (fixed_part first) && are_fine rest
 
-  in_a_slot :
-      (slot offset n : ℕ) → get_elem? (slot_bytes slot) offset ≡ some n → (0 < slot) × (n < 256)
-  unfolding routine_in assembled
-  in_a_slot zero _ _ found = absurd (cc only found)
-  in_a_slot (suc slot) offset n found = (omega only,
-      (found_byte _ offset n
-        (either_bytes (eqb (suc slot) constants_slot) _ _ constants_fit.0 (
-          assembled_bytes address_of (routine_in (suc slot)) _
-            (grind_qf only (routine_fits (suc slot)))))
-        found).1)
+-- ## The bytes
 
-  mod _ (code : Code) where
-    abbrev code_bytes : List ℕ
-    code_bytes = relocate address_of code_address code.relocations code.bytes
+-- Where the label is bound, if the lines start at `from`.
+abbrev place_of : (name : ℕ) → List Line → (from : ℕ) → ℕ
+place_of _ [] from = from
+place_of name (first ∷ rest) from =
+    let later = place_of name rest (from + size_of first) in cond (binds name first) from later
 
-    pub text : Text
-    text address =
-        cond (ltb address code_address)
-          (get_elem? (slot_bytes (address / slot_size)) (address % slot_size))
-          (cond (ltb address trap_address) (get_elem? code_bytes (address - code_address)) (
-            cond (ltb address others_address) (get_elem? trap (address - trap_address))
-              (get_elem? last_bytes (address - others_address))))
+place_is_inside : (name : ℕ) (lines : List Line) (from : ℕ)
+    → (from ≤ place_of name lines from) × (place_of name lines from ≤ from + total_size lines)
+place_is_inside _ [] _ = omega
+place_is_inside name (first ∷ rest) from =
+    grind_qf only (place_is_inside name rest (from + size_of first))
 
-    abbrev pub linked : Linked
-    linked = record {
-      text = text;
-      address = address_of;
-      start = slot_size;
-      end = cache_address;
-      has_symbol = is_inside;
-      in_user_space = omega;
+mod _ (symbol_at : Symbol → ℕ) (label_at : ℕ → ℕ) where
+  abbrev reaching : RelativeOp → (from target : ℕ) → List ℕ
+  reaching op from target = relative op (distance (from + (length (relative_opcode op) + 4)) target)
+
+  abbrev line_bytes : Line → (from : ℕ) → List ℕ
+  line_bytes (Emit i) _ = encode i
+  line_bytes (Refer op index) from = reaching op from (symbol_at (Runtime (Table index)))
+  line_bytes (FindSettings to) from = reaching (LoadAddress to) from (symbol_at (Runtime Settings))
+  line_bytes (LoadLimit to which) _ = fixed_part (LoadLimit to which)
+  line_bytes (FindOverflow to) from = reaching (LoadAddress to) from (symbol_at (Runtime Overflow))
+  line_bytes Fail from = reaching Jump from (symbol_at (Runtime Overflow))
+  line_bytes (Goto op name) from = reaching op from (label_at name)
+  line_bytes (Bind _) _ = []
+
+  abbrev spelled : List Line → (from : ℕ) → List ℕ
+  spelled [] _ = []
+  spelled (first ∷ rest) from = line_bytes first from ++ spelled rest (from + size_of first)
+
+  length-reaching : (op : RelativeOp) (from target : ℕ)
+      → length (reaching op from target) ≡ length (relative_opcode op) + 4
+  length-reaching op from target = omega only (length-append (relative_opcode op) _,
+      length-little_endian 4 (distance (from + (length (relative_opcode op) + 4)) target))
+
+  length-line_bytes : (line : Line) (from : ℕ) → length (line_bytes line from) ≡ size_of line
+  length-line_bytes (Emit _) _ = refl
+  length-line_bytes (LoadLimit _ _) _ = refl
+  length-line_bytes (Bind _) _ = refl
+  length-line_bytes _ from = length-reaching _ from _
+
+  length-spelled : (lines : List Line) (from : ℕ) → length (spelled lines from) ≡ total_size lines
+  length-spelled [] _ = refl
+  length-spelled (first ∷ rest) from =
+      omega only (length-append (line_bytes first from) (spelled rest (from + size_of first)),
+        length-line_bytes first from, length-spelled rest (from + size_of first))
+
+  line_has_bytes :
+      (line : Line) (from : ℕ) → AreBytes (fixed_part line) → AreBytes (line_bytes line from)
+  line_has_bytes (Emit _) _ fixed = fixed
+  line_has_bytes (LoadLimit _ _) _ fixed = fixed
+  line_has_bytes (Bind _) _ fixed = fixed
+  line_has_bytes _ _ fixed = joined_bytes _ _ fixed (little_endian_bytes 4 _)
+
+  spelled_bytes :
+      (lines : List Line) (from : ℕ) → are_fine lines ≡ true → AreBytes (spelled lines from)
+  unfolding are_fine
+  spelled_bytes [] _ _ _ = omega
+  spelled_bytes (first ∷ rest) from fine i =
+      joined_bytes _ _ (line_has_bytes first from (tested_bytes _ (grind_qf only fine)))
+        (spelled_bytes rest (from + size_of first) (grind_qf only fine)) i
+
+unfoldable pub assembled : (symbol_at : Symbol → ℕ) → List Line → (base : ℕ) → List ℕ
+assembled symbol_at lines base =
+    spelled symbol_at (λ name. base + (place_of name lines base - base)) lines base
+
+pub length-assembled : (symbol_at : Symbol → ℕ) (lines : List Line) (base : ℕ)
+    → length (assembled symbol_at lines base) ≡ total_size lines
+unfolding assembled
+length-assembled symbol_at lines base = length-spelled symbol_at _ lines base
+
+pub assembled_bytes : (symbol_at : Symbol → ℕ) (lines : List Line) (base : ℕ)
+    → are_fine lines ≡ true
+    → AreBytes (assembled symbol_at lines base)
+unfolding assembled
+assembled_bytes symbol_at lines base = spelled_bytes symbol_at _ lines base
+
+-- ## They are the listing
+
+mod _ (at : Placement) (is_inside : at.image.start ≤ at.base)
+    (is_small : at.image.end < at.image.start + 2 ^ 31) where
+  abbrev label_at : ℕ → ℕ
+  label_at name = at.base + at.offset name
+
+  refers : (op : RelativeOp) (from target : ℕ)
+      → HasText at.image.text from (reaching at.image.address label_at op from target)
+      → (at.image.start ≤ from) × (from + (length (relative_opcode op) + 4) ≤ at.image.end)
+      → (at.image.start ≤ target) × (target ≤ at.image.end)
+      → RefersTo op target at from (from + (length (relative_opcode op) + 4))
+  unfolding encode
+  refers op from target text starts ends =
+      let to = from + (length (relative_opcode op) + 4) in
+      let from_zero : to ≡ 0 + to = omega only in
+      (distance to target,
+        record {
+          has_text = text;
+          ends = ap (from +◌) (sym (length-reaching at.image.address label_at op from target));
+          in_range = omega only;
+        },
+        ap (λ it. displace it (distance to target)) from_zero
+          ∙ displace-distance 0 to target
+              (omega only (starts, ends, is_small, at.image.in_user_space))
+          ∙ omega only)
+
+  is_listed : (line : Line) (from : ℕ)
+      → HasText at.image.text from (line_bytes at.image.address label_at line from)
+      → (at.image.start ≤ from) × (from + size_of line ≤ at.image.end)
+      → ((i : Instruction) → line ≡ Emit i → InRange i)
+      → ((name : ℕ) → binds name line ≡ true → label_at name ≡ from)
+      → IsListed sample_limits (λ name. name) line at from (from + size_of line)
+  is_listed (Emit i) _ text _ fits _ = record {
+    has_text = text;
+    ends = refl;
+    in_range = fits i refl;
+  }
+  is_listed (LoadLimit _ which) _ text _ _ _ = record {
+    has_text = text;
+    ends = refl;
+    in_range = limit_fits which;
+  }
+  is_listed (Bind name) _ _ _ _ placed = (omega only, placed name grind_qf)
+  is_listed (Goto op name) from text inside _ _ =
+      refers op from _ text inside (omega only (is_inside, at.has_label name))
+  is_listed _ from text inside _ _ = from_near (refers _ from _ text inside (at.image.has_symbol _))
+
+  are_listed : (lines : List Line) (from : ℕ)
+      → are_fine lines ≡ true
+      → HasText at.image.text from (spelled at.image.address label_at lines from)
+      → (at.image.start ≤ from) × (from + total_size lines ≤ at.image.end)
+      → ((name : ℕ) → any (binds name) lines ≡ true → label_at name ≡ place_of name lines from)
+      → AreListed sample_limits (λ name. name) lines at from (from + total_size lines)
+  unfolding are_fine
+  are_listed [] _ _ _ _ _ = omega only
+  are_listed (first ∷ rest) from fine text inside placed =
+      let middle = from + size_of first in
+      let parts = split_text (line_bytes at.image.address label_at first from) _ text in
+      let ends : middle + total_size rest ≡ from + (size_of first + total_size rest) = omega only in
+      record {
+        middle = middle;
+        first =
+            is_listed first from parts.0 (omega only inside)
+              (λ i same.
+                instruction_fits i
+                  (subst (λ line. is_fine line rest ≡ true) same (grind_qf only fine)))
+              λ name here. placed name (rw here) ∙ rw here;
+        rest = subst (AreListed sample_limits (λ name. name) rest at middle) ends (
+            are_listed rest middle (grind_qf only fine)
+              (subst
+                (λ n.
+                  HasText at.image.text (from + n) (spelled at.image.address label_at rest middle))
+                (length-line_bytes at.image.address label_at first from) parts.1)
+              (omega only inside)
+              λ name later.
+                let not_here = bound_once first rest name (grind_qf only fine) later in
+                placed name (rw (not_here, later)) ∙ rw not_here);
+      }
+
+pub has_listing : (linked : Linked) (lines : List Line) (base : ℕ)
+    → are_fine lines ≡ true
+    → linked.end < linked.start + 2 ^ 31
+    → (linked.start ≤ base) × (base + total_size lines ≤ linked.end)
+    → HasText linked.text base (assembled linked.address lines base)
+    → HasFragment linked base (AreListed sample_limits (λ name. name) lines)
+unfolding assembled
+has_listing linked lines base fine is_small inside text =
+    let offset = λ (name : ℕ). place_of name lines base - base in
+    let has_label : HasLabels linked base offset =
+      λ name. omega only (is_small, inside, place_is_inside name lines base) in
+    record {
+      offset = offset;
+      has_label = has_label;
+      to = base + total_size lines;
+      meets =
+          are_listed
+            (record { image = linked; base = base; offset = offset; has_label = has_label })
+            inside.0 is_small lines base fine text inside
+            λ name _. omega only (place_is_inside name lines base);
     }
-
-    pub has_routine : (slot : ℕ)
-        → (0 < slot) × (slot < 4096) × ¬ (slot ≡ constants_slot)
-        → HasFragment linked
-            (slot_size * slot)
-            (AreListed sample_limits (λ name. name) (routine_in slot))
-    unfolding text
-    has_routine slot is_slot =
-        let base = slot_size * slot in
-        let fits : total_size (routine_in slot) ≤ slot_size = grind_qf only (routine_fits slot) in
-        let size = length-assembled address_of (routine_in slot) base in
-        has_listing linked (routine_in slot) base (grind_qf only (routine_fits slot)) (omega only)
-          (omega only (is_slot, fits))
-          (record {
-            in_user_space = omega only (is_slot, fits, size);
-            byte = λ i inside.
-                let is_early : ltb (base + i) code_address ≡ true =
-                  grind_qf only (is_slot, fits, size, inside) in
-                let has_slot : (base + i) / slot_size ≡ slot = omega only (fits, size, inside) in
-                let has_offset : (base + i) % slot_size ≡ i = omega only (fits, size, inside) in
-                let is_code : eqb slot constants_slot ≡ false = grind_qf only is_slot in
-                rw (is_early, has_slot, has_offset, is_code)
-                  (get_elem?-eq-get_or (assembled address_of (routine_in slot) base) 0 inside);
-          })
-
-    pub has_constants : (index n : ℕ)
-        → get_elem? built_in_bytes index ≡ some n
-        → text (address_of (Runtime (Table 253)) + index) ≡ some n
-    unfolding text
-    has_constants index n found =
-        let address = slot_size * constants_slot + index in
-        let inside = (found_byte built_in_bytes index n constants_fit.0 found).0 in
-        let is_early : ltb address code_address ≡ true = grind_qf only (inside, constants_fit.2) in
-        let has_slot : address / slot_size ≡ constants_slot =
-          omega only (inside, constants_fit.2) in
-        let has_offset : address % slot_size ≡ index = omega only (inside, constants_fit.2) in
-        rw (is_early, has_slot, has_offset) found
-
-    pub has_trap : HasText text trap_address trap
-    unfolding text
-    has_trap = record {
-      in_user_space = omega;
-      byte = λ i inside.
-          let is_late : (ltb (trap_address + i) code_address ≡ false)
-              × (ltb (trap_address + i) trap_address ≡ false)
-              × (ltb (trap_address + i) others_address ≡ true) =
-            grind_qf only inside in
-          let has_offset : trap_address + i - trap_address ≡ i = omega only in
-          rw (is_late.0, is_late.1, is_late.2, has_offset) (get_elem?-eq-get_or trap 0 inside);
-    }
-
-    pub has_return : HasText text others_address [ 0xc3 ]
-    unfolding text
-    has_return = record {
-      in_user_space = omega;
-      byte = λ i inside. let is_first : i ≡ 0 = omega only inside in rw is_first;
-    }
-
-    pub settings_are_there : (address : ℕ)
-        → others_address ≤ address
-        → address < others_address + 17
-        → is_some (text address) ≡ true
-    unfolding text
-    settings_are_there address above below =
-        let is_last : (ltb address code_address ≡ false)
-            × (ltb address trap_address ≡ false)
-            × (ltb address others_address ≡ false) =
-          grind_qf only above in
-        let inside : address - others_address < length last_bytes = omega only (above, below) in
-        rw (is_last.0, is_last.1, is_last.2, get_elem?-eq-get_or last_bytes 0 inside)
-
-    pub settings_hold :
-        (load 8 (others_address + 1) (λ address. or_zero (text address)) ≡ cache_address)
-        × (load 8 (others_address + 1 + 8) (λ address. or_zero (text address)) ≡ cache_bytes)
-    unfolding text load
-    settings_hold = (refl, refl)
-
-    mod _ (is_small : IsSmall code) where
-      length-code_bytes : length code_bytes ≡ length code.bytes
-      length-code_bytes =
-          length-relocate address_of code_address code.relocations code.bytes is_small.are_inside
-
-      code_at : (i : ℕ) → i ≤ length code.bytes → text (code_address + i) ≡ get_elem? code_bytes i
-      unfolding text
-      code_at i inside =
-          let is_between : (ltb (code_address + i) code_address ≡ false)
-              × (ltb (code_address + i) trap_address ≡ true) =
-            grind_qf only (inside, is_small.is_short) in
-          let has_offset : code_address + i - code_address ≡ i = omega only in
-          rw (is_between.0, is_between.1, has_offset)
-
-      pub has_no_stubs : HasNoStubs linked code_address code
-      has_no_stubs =
-          (record {
-            in_user_space = omega only (is_small.is_short, length-code_bytes);
-            byte = λ i inside.
-                code_at i (omega only (inside, length-code_bytes))
-                ∙ get_elem?-eq-get_or code_bytes 0 inside;
-          },
-            omega only)
-
-      pub has_code : IsLoaded linked code_address code
-      has_code =
-          loaded_directly code (omega only is_small.is_short) has_no_stubs.0 λ _. has_no_stubs.1
-
-      pub nothing_follows : text (code_address + length code.bytes) ≡ none
-      nothing_follows =
-          code_at _ omega ∙ get_elem?-eq-none code_bytes (omega only length-code_bytes)
-
-      pub text_is_low : (address n : ℕ)
-          → text address ≡ some n
-          → (4096 ≤ address) × (address < cache_address) × (n < 256)
-      unfolding text
-      text_is_low address n found = grind_qf only (found,
-          in_a_slot (address / slot_size) (address % slot_size) n,
-          found_byte code_bytes (address - code_address) n (
-            relocated_bytes address_of code_address code.relocations code.bytes is_small.are_bytes),
-          found_byte trap (address - trap_address) n (tested_bytes trap refl),
-          found_byte last_bytes (address - others_address) n (tested_bytes last_bytes refl))

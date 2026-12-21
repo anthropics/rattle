@@ -2,32 +2,43 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# build.sh: builds antt and antt-core in target/pgo/release with profile-guided optimization.
-# It builds both with counters, has them check antt's own libraries, and builds again with the counts.
-# It needs Linux and the llvm-profdata of rustc's own LLVM: `rustup component add llvm-tools`, or its path in LLVM_PROFDATA.
+# train.sh PROGRAM LLVM_PROFDATA PROFILE [CORE]: has PROGRAM, an antt built with counters, check antt's own libraries, and writes the counts to PROFILE.
+# CORE, an antt-core built with counters, checks the checked files again.
 set -euo pipefail
-unset CDPATH
-cd "$(dirname "$0")/../.."
+program=$(realpath -s "$1")
+work=$(mktemp -d)
+trap 'kill $(jobs -p) 2>/dev/null || true; wait; rm -rf "$work"' EXIT
+# Project files name libraries by relative paths, which Bazel's links would lead astray.
+cp -rL "$(dirname "$0")"/../../{lib,port} "$work"
 
-merge=${LLVM_PROFDATA:-$(rustc --print target-libdir)/../bin/llvm-profdata}
-if [[ ! -x $merge ]]; then
-  echo "There is no llvm-profdata at $merge. Run \`rustup component add llvm-tools\`, or set LLVM_PROFDATA to the path of one for the LLVM version that \`rustc -vV\` prints." >&2
-  exit 2
+declare -A folders again
+for folder in "$work"/{lib,lib/native-text,lib/reals-classical,port/*}/; do
+  folder=${folder%/}
+  # One thread each, since threads overwrite each other's counts.
+  ANTT_CACHE_DIR=$folder/cache LLVM_PROFILE_FILE=$work/%p.profraw \
+    "$program" check -j 1 "$folder" >"$folder/log" 2>&1 &
+  folders[$!]=${folder#"$work"/}
+done
+for check in "${!folders[@]}"; do
+  wait "$check" || {
+    echo "\`antt check ${folders[$check]}\` ended with status $?, so there is no profile. Its last lines:" >&2
+    tail -n 20 "$work/${folders[$check]}/log" >&2
+    exit 1
+  }
+done
+if (($# > 3)); then
+  for folder in "${folders[@]}"; do
+    LLVM_PROFILE_FILE=$work/%p.profraw "$4" --kernel both --allow-native-ext nat,char,string \
+      --allow-axioms Prim.Axiom.lem,Prim.Axiom.ac "$work/$folder/cache" >"$work/$folder/log" 2>&1 &
+    again[$!]=$folder
+  done
+  for check in "${!again[@]}"; do
+    wait "$check" || {
+      echo "\`antt-core\` on the checked files of ${again[$check]} ended with status $?, so there is no profile. Its last line:" >&2
+      tail -n 1 "$work/${again[$check]}/log" >&2
+      exit 1
+    }
+  done
 fi
-if [[ -n "${RUSTFLAGS+x}${CARGO_ENCODED_RUSTFLAGS+x}" ]]; then
-  echo "RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS is set, and would replace the flags for the profile. Unset it and run again." >&2
-  exit 2
-fi
-
-out=$(realpath -m "${CARGO_TARGET_DIR:-target}")/pgo
-# Thin link-time optimization builds on many threads, and with the counts it is nearly as fast as fat.
-export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-build() {
-  tools/workspace/run cargo build --release -p antt -p antt-core --target-dir "$1" --config "target.'cfg(all())'.rustflags = [$2]"
-}
-
-build "$out/counting" "'-Cprofile-generate=$out/unused'"
-tools/pgo/train.sh "$out/counting/release/antt" "$merge" "$out/antt.profdata" "$out/counting/release/antt-core"
-# -pgso=false: LLVM would otherwise compile for size what these libraries seldom run, and other texts may run it often.
-build "$out" "'-Cprofile-use=$out/antt.profdata', '-Cllvm-args=-pgso=false'"
-echo "Built $out/release/antt and $out/release/antt-core."
+# -sparse: a function that never ran is compiled as without a profile.
+"$2" merge -sparse -o "$3" "$work"/*.profraw

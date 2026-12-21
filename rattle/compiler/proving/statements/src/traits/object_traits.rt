@@ -1,227 +1,175 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which traits a `dyn` can be stated for.
+//! `F: FnOnce(A) + OnAccount`, which adds `F-FnOnce-call_once-rule`, a triple on the thread's account.
 
-use crate::scope::{Scope, Slot, Sort};
-use crate::{Error, Summaries, if_stated};
-use base::{ItemId, checked};
-use types::{
-    Awaited, BoundRef, GhostMembers, Group, Head, HeadRef, ItemRef, PartRef, TraitRef, TypeRef,
-};
-use walk::Preorder;
+use crate::callable::method_arguments;
+use crate::names::{Named, logic, quote_bool};
+use crate::scope::{Scope, Sort, Value};
+use crate::terms::{Selection, Terms};
+use crate::writing::{After, Draft, draft, value_type, value_types};
+use crate::{Error, Flaw, Library, if_stated, is_generic_method};
+use antt::Term;
+use base::checked;
+use types::{FunctionRef, LangItem};
 
-/// What fills one of a trait's slots, for a `dyn`.
-#[derive(Clone, Copy)]
-pub(crate) enum Role<'s, 'a> {
-    /// `Self`.
-    Hidden,
-    /// One of the trait's other arguments.
-    Argument,
-    /// The associated type with this index, as the `dyn` gives it.
-    Fixed(u32),
-    /// A supertrait's associated type, likewise.
-    Inherited,
-    /// One that a bound on another type leaves open. No method reads it, so `Self` stands in for it.
-    Unread,
-    /// The future that a method returns. A `dyn Future` stands for it. This has the path of its trait's witness.
-    Future(&'s [u32], Awaited<'a>),
-    /// This and the next two are of a witness that the `dyn` hides.
-    Witness,
-    HiddenLifetime,
-    /// The default members of a supertrait, or of a bound on an associated type.
-    Defaults,
-    /// The trait's own.
-    Members,
-}
-
-/// Nothing fills an associated type that takes types, or one that a bound on anything but `Self` leaves open and
-/// a method may read.
-pub(crate) fn role_of<'s, 'a>(declared: TraitRef<'a>, slot: &'s Slot) -> Option<Role<'s, 'a>> {
-    Some(match (slot.sort, slot.path.as_slice()) {
-        (Sort::Lifetime | Sort::TypeGhosts, _) => Role::Argument,
-        (Sort::Type, [first]) if *first == 0 => Role::Hidden,
-        (Sort::Type | Sort::Const, [_]) => Role::Argument,
-        (Sort::Type, [_, index]) => Role::Fixed(*index),
-        (Sort::Type | Sort::ByLifetimes, [_, route @ .., _])
-            if let Some(it) = awaited_along(declared, route)
-                && let [owner @ .., _, _] = slot.path.as_slice() => Role::Future(owner, it),
-        (Sort::Type, [_, route @ ..]) if is_inherited(declared, route) => Role::Inherited,
-        (Sort::Type, _) if !declared.methods_read_a_bound() => Role::Unread,
-        (Sort::ByLifetimes, [_, index, _])
-            if declared.family(*index).is_some_and(|it| it.has_type()) => Role::Fixed(*index),
-        (Sort::Witness, _) => Role::Witness,
-        (Sort::HiddenLifetime, _) => Role::HiddenLifetime,
-        (Sort::Members, [_]) => Role::Members,
-        (Sort::Members, _) => Role::Defaults,
-        _ => return None,
-    })
-}
-
-/// The future whose family these parts lead to, through supertraits.
-fn awaited_along<'a>(mut of: TraitRef<'a>, route: &[u32]) -> Option<Awaited<'a>> {
-    for &index in route {
-        match of.parts().get(index as usize).copied() {
-            Some(PartRef::Witness(bound)) if bound.subject.head() == Head::Parameter(0) => {
-                of = bound.of
-            }
-            _ => return of.awaited_at(index),
+impl<'a> Scope<'a> {
+    pub(crate) fn add_rules(&mut self) -> Result<(), Error> {
+        let marked = self.bounded_by(LangItem::OnAccount)?;
+        if marked.is_empty() {
+            return Ok(());
         }
-    }
-    None
-}
 
-/// Whether these parts lead through supertraits to an associated type.
-fn is_inherited(mut of: TraitRef<'_>, route: &[u32]) -> bool {
-    for &index in route {
-        match of.parts().get(index as usize).copied() {
-            Some(PartRef::Witness(bound)) if bound.subject.head() == Head::Parameter(0) => {
-                of = bound.of
+        for slot in &self.slots_of(Sort::Members) {
+            let witness = self.follow(&slot.path, &self.own())?;
+            if !self.part(&witness, 0)?.is_among(&marked) {
+                continue;
             }
-            Some(PartRef::Type(_)) => return true,
-            _ => return false,
-        }
-    }
-    false
-}
 
-/// Something has to fill each slot. A `dyn`'s name holds its methods' signatures, so only a group's can
-/// lead back to it.
-pub(crate) fn may_be_dyn(declared: TraitRef<'_>) -> Result<bool, Error> {
-    let Some(mut scope) = if_stated(Scope::new(declared.item()))? else {
-        return Ok(false);
-    };
-    if takes_types(declared)
-        || scope
-            .slots()
-            .iter()
-            .any(|slot| role_of(declared, slot).is_none())
+            let (of, _) = self.bound_of(&witness)?;
+            for (index, method) in of.methods().iter().enumerate() {
+                if !is_generic_method(*method) {
+                    let name = format!("{}-{}-rule", slot.name, method.item().name());
+                    let path = longer(&slot.path, checked::to_u32(index));
+                    self.add_slot(&name, Sort::Rule, &path)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The witness that a rule's path leads to, and its method's index.
+    pub(crate) fn ruled(
+        &mut self,
+        path: &[u32],
+        at: &crate::Arguments<'a>,
+    ) -> Result<(Value<'a>, u32), Error>
+        requires { 1 < length path.now }
     {
-        return Ok(false);
+        let last = path.len() - 1;
+        Ok((self.follow(&path[..last], at)?, path[last]))
     }
-
-    let own = scope.own();
-    for slot in scope.slots_of(Sort::Members) {
-        if !matches!(role_of(declared, &slot), Some(Role::Defaults)) {
-            continue;
-        }
-        let Some(witness) = if_stated(scope.follow(&slot.path, &own))? else {
-            return Ok(false);
-        };
-        let found = scope.stated_trait(&witness)?;
-        if found.is_none_or(|of| of.ghosts() == GhostMembers::SomeLackDefaults) {
-            return Ok(false);
-        }
-    }
-    Ok(!mentions_itself(declared) || Group::of(declared).is_some() && declared.awaited().is_empty())
 }
 
-/// Whether one of its associated types does.
-pub(crate) fn takes_types(declared: TraitRef<'_>) -> bool {
-    for index in 0..checked::to_u32(declared.get().parts().len()) {
-        if declared.family(index).is_some_and(|it| it.type_count() > 0) {
-            return true;
-        }
-    }
-    false
+fn longer(path: &[u32], next: u32) -> Vec<u32>
+    ensures { length result ≡ length path.now + 1 }
+{
+    let mut longer = path.to_vec();
+    longer.push(next);
+    longer
 }
 
-/// Whether a header has a `dyn` whose trait's clauses could name the members of a bound on a
-/// parameter or an associated type. They would see the defaults, and not the members of the type that the `dyn` gives.
-pub(crate) fn hides_family_members(
-    summaries: &Summaries,
-    item: ItemRef<'_>,
-) -> Result<bool, Error> {
-    for ty in item.types() {
-        if ty.head() != Head::Dyn {
-            continue;
+impl<'a> Terms<'a> {
+    fn ruled_method(&mut self, witness: &Value<'a>, index: u32) -> Result<FunctionRef<'a>, Error> {
+        let (of, _) = self.scope.bound_of(witness)?;
+        let method = of.methods().get(index as usize).copied();
+        method.ok_or(Error::IllFormed(Flaw::MissingSlot))
+    }
+
+    /// What a condition on a method's call binds. The last one goes on to the result and the new account.
+    fn rule_binders(
+        &mut self,
+        witness: &Value<'a>,
+        index: u32,
+        is_last: bool,
+    ) -> Result<Named, Error> {
+        let method = self.ruled_method(witness, index)?;
+        let at = method_arguments(method.item(), self.scope.bound_of(witness)?.1);
+        let (output, parameters) = self.split_signature(method, &at)?;
+
+        let mut binders = Named::new().with("_", logic("ThisCall"));
+        for parameter in &parameters {
+            binders.push("_", self.value_type(parameter)?);
         }
-        for bound in ty.children() {
-            if let HeadRef::Bound { of, .. } = &bound.head_ref()
-                && has_bounded_type(*of)
-                && (has_clauses(summaries, *of)? || has_starred_clauses(summaries, *of))
+        if is_last {
+            binders.push("_", self.value_type(&output)?);
+            binders.push("_", logic("Account"));
+        }
+        Ok(binders)
+    }
+
+    pub(crate) fn type_of_rule(&mut self, witness: &Value<'a>, index: u32) -> Result<Term, Error> {
+        let call = self.rule_binders(witness, index, false)?;
+        let last = self.rule_binders(witness, index, true)?;
+        let limit = self.rule_binders(witness, index, false)?;
+        Ok(
+            logic("BoundRule")
+                .apply(call.into_pis(Term::UniverseAboveLevel(0)))
+                .apply(limit.into_pis(logic("Effects")))
+                .apply(last.into_pis(Term::UniverseAboveLevel(0))),
+        )
+    }
+
+    /// The rule of a method of one of the item's own bounds.
+    pub fn own_rule(&mut self, witness: &Value<'a>, index: u32) -> Result<Option<Term>, Error> {
+        let own = self.scope.own();
+        for slot in &self.scope.slots_of(Sort::Rule) {
+            if let Some((bound, its)) = &if_stated(self.scope.ruled(&slot.path, &own))?
+                && *its == index
+                && bound.is(&witness.general())
             {
-                return Ok(true);
+                return Ok(Some(self.variable(slot)));
             }
         }
+        Ok(None)
     }
-    Ok(false)
-}
 
-/// Whether it or a supertrait bounds a type other than `Self`.
-fn has_bounded_type(of: TraitRef<'_>) -> bool {
-    let (mut walk, mut seen) = (Preorder::new(of), Vec::new());
-    while let Some(declared) = walk.next() {
-        if seen.contains(&declared.id()) {
-            continue;
+    /// What a caller passes for a method's rule. It then has to show the bound at that.
+    pub fn rule_of(&mut self, witness: &Value<'a>, index: u32) -> Result<Term, Error> {
+        let rule = self.draft_rule(witness, index)?;
+        self.write(rule)
+    }
+
+    pub(crate) fn draft_rule(
+        &mut self,
+        witness: &Value<'a>,
+        index: u32,
+    ) -> Result<Draft<'a>, Error> {
+        if let Some(rule) = self.own_rule(witness, index)? {
+            return Ok(draft(rule));
         }
-        seen.push(declared.id());
 
-        for index in 0..checked::to_u32(declared.get().parts().len()) {
-            if declared
-                .family(index)
-                .is_some_and(|it| !bounds_of(it.as_trait()).is_empty())
-            {
-                return true;
+        let declared = self.ruled_method(witness, index)?;
+        if let Some(it) = witness.as_impl() {
+            for method in &it.methods() {
+                if method.item().name() == declared.item().name()
+                    && self.changing.contains(&method.id())
+                {
+                    let (item, plain) = (method.item(), Selection::Plain);
+                    let at = method_arguments(item, witness.arguments());
+                    let rule = self.draft_cite(Library::Contracts, item, "rule", &at, plain)?;
+                    return Ok(draft(logic("given_rule")).apply(rule.apply(logic("no_ghosts"))));
+                }
             }
         }
-        for bound in bounds_of(declared) {
-            if bound.subject.head() != Head::Parameter(0) {
-                return true;
-            }
-            walk.push(bound.of);
-        }
+
+        // It doesn't name the types that it binds, but they have to have values.
+        let at = method_arguments(declared.item(), self.scope.bound_of(witness)?.1);
+        let (output, parameters) = self.split_signature(declared, &at)?;
+        let types = draft(logic("ThisCall"))
+            .apply_all(value_types(&parameters, None))
+            .apply(value_type(&output));
+        Ok(types.then(After::NoRule {
+            parameters: parameters.len(),
+        }))
     }
-    false
 }
 
-/// The bounds among its parts. It leaves out markers, which have no members.
-fn bounds_of<'a>(declared: TraitRef<'a>) -> Vec<BoundRef<'a>> {
-    let mut bounds = Vec::new();
-    for part in &declared.parts() {
-        if let PartRef::Witness(bound) = part
-            && !bound.of.get().is_marker()
-        {
-            bounds.push(*bound);
+/// For a method with this many parameters.
+pub(crate) fn no_rule(parameters: usize) -> Term {
+    let of_call = |body: &str| {
+        let mut term = Term::lambda("_", logic(body));
+        for _ in 0..parameters {
+            term = Term::lambda("_", term);
         }
-    }
-    bounds
-}
-
-pub(crate) fn has_clauses(summaries: &Summaries, declared: TraitRef<'_>) -> Result<bool, Error> {
-    for &method in declared.get().methods() {
-        let summary = summaries.required(method)?;
-        if summary.has_requires || summary.has_ensures {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn has_starred_clauses(summaries: &Summaries, declared: TraitRef<'_>) -> bool {
-    let mut methods = declared.get().methods().iter();
-    methods.any(|id| matches!(summaries.find(*id), Some(it) if it.has_starred))
-}
-
-pub(crate) fn mentions_itself(declared: TraitRef<'_>) -> bool {
-    let (mut seen, mut pending) = (Vec::new(), vec![declared]);
-    while let Some(next) = pending.pop() {
-        for method in next.methods() {
-            add_listed(method.ty(), &mut seen, &mut pending);
-        }
-    }
-    seen.contains(&declared.id())
-}
-
-/// Adds each trait that a `dyn` in this type lists to both, unless it was seen.
-fn add_listed<'a>(ty: TypeRef<'a>, seen: &mut Vec<ItemId>, pending: &mut Vec<TraitRef<'a>>) {
-    let mut walk = ty.parts();
-    while let Some(part) = walk.next() {
-        if let HeadRef::Bound { of, .. } = &part.head_ref()
-            && !seen.contains(&of.id())
-        {
-            seen.push(of.id());
-            pending.push(*of);
-        }
-    }
+        term
+    };
+    let at_the_end = Term::lambda("_", Term::lambda("_", of_call("Never")));
+    Named::new()
+        .with("is_given", quote_bool(false))
+        .with("requires", Term::lambda("_", of_call("Never")))
+        .with("ensures", Term::lambda("_", at_the_end))
+        .with("total_if", Term::lambda("_", of_call("Never")))
+        .with("allows", of_call("any_effects"))
+        .into_record()
 }

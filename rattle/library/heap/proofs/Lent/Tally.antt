@@ -1,310 +1,193 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The counts in `lent.rt`.
-from RattleGenerated.Prelude use ThisTarget
-mod Tally {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Prim.Native.String use String
-use Rattle.heap.crate.goals {𝓁} as goals
-from Rattle.heap.crate.proofs.Calling.Bodies {𝓁} use call, declares, leave
-from Rattle.heap.crate.proofs.Calling.Calls {𝓁} use to_segment_of
-from Rattle.heap.crate.proofs.Calling.Lent {𝓁} use to_lent_hand_back
-from Rattle.heap.crate.proofs.Calling.Tally {𝓁} use
-    in_lent_count, in_lent_count_all, in_lent_count_unfilled, in_lent_has_unfilled,
-    in_lent_note_gain, in_lent_note_sweep, in_lent_uncount, to_lent_count, to_lent_one_less,
-    to_lent_sum
-from Rattle.heap.crate.proofs.Laws.Links {𝓁} use lending_next, reach
-from Rattle.heap.crate.proofs.Lent.Laws {𝓁} use lending_size, lent_field, lent_in, lent_out, parts
-use Rattle.heap.mir
-from Rattle.heap.specs.Basics use has_size
-from Rattle.heap.specs.Lent use blanks, header_at, spread
-from Rattle.heap.specs.Queue {𝓁} use IsFirst, queue
-from RattleAssertions.Shares use whole
-from RattleSpecs.Proofs.SepQuantifiers use there_is
-from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
-from RattleLanguage.Value use Pointer, ptr
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use a_usize
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place, points_room
-from RattleSep.Places.Typing use place_non_null
-from RattleSep.Statements.Accesses {𝓁} use loading, loading_from, storing
-from RattleSep.Statements.Copies {𝓁} use past_copies
-from RattleSep.Statements.Effects {𝓁} use addressing_part, in_bounds
-from RattleSep.Statements.Scalars use space_at_least, usize_result
-from RattleSep.Statements.Steps {𝓁} use
-    Invariant, assigning, branching, computing, looping, repeating, returning
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, applied, itself, mono, same, ◌⨾◌
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing
-from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
-from native.List use length
-from std.Bool use false, true
-from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
-abbrev both : List String
-both = [ "segments", "counts" ]
-
-first_link : (p : Pointer) (back : List Pointer)
-    → IsFirst p back
-    → ¬ (p.address ≡ 0)
-    → (rest : List Pointer) × (back ≡ p ∷ rest) × length rest < length back
-first_link _ [] null not_null = absurd (not_null null)
-first_link _ (x ∷ rest) is _ = (rest, ap (λ y. y ∷ rest) (sym is), omega)
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub lent-note_gain-by_hand : goals.lent-note_gain
-  lent-note_gain-by_hand = in_lent_note_gain λ B t here τ p first. do
-    it ← obtain "pre" (lent_out p)
-    have [ "pre" ] parts itself
-    n ← obtain "gains" itself
-    loading _ _ "gains" refl itself
-    new ← call (to_lent_sum here refl n 1) [] "_" refl itself
-    storing "gains" refl (points_room _ _ _)
-    have [ "gains" ] [ "gains" ] (there_is (λ k. mean (has_size whole (lent_field p 10) k)) new)
-    all ← call (to_lent_sum here refl new first) [] "_" refl itself
-    returning refl
-    leave _ parts refl all refl (lent_in p it)
-
-  pub lent-count_unfilled-by_hand : goals.lent-count_unfilled
-  lent-count_unfilled-by_hand = in_lent_count_unfilled λ B t here τ p page_count change. do
-    it ← obtain "pre" (lent_out p)
-    have [ "pre" ] parts itself
-    past_copies refl
-    assigning refl
-    _ ← branching refl λ _. do
-      n ← obtain "small" itself
-      loading _ _ "small" refl itself
-      new ← call (to_lent_sum here refl n change) [] "_" refl itself
-      storing "small" refl (points_room _ _ _)
-      have [ "small" ] [ "small" ] (there_is (λ k. mean (has_size whole (lent_field p 8) k)) new)
-      returning refl
-      leave _ parts refl tt refl (lent_in p it)
-    n ← obtain "larger" itself
-    loading _ _ "larger" refl itself
-    new ← call (to_lent_sum here refl n change) [] "_" refl itself
-    storing "larger" refl (points_room _ _ _)
-    have [ "larger" ] [ "larger" ] (there_is (λ k. mean (has_size whole (lent_field p 9) k)) new)
-    returning refl
-    leave _ parts refl tt refl (lent_in p it)
-
-  pub lent-has_unfilled-by_hand : goals.lent-has_unfilled
-  lent-has_unfilled-by_hand = in_lent_has_unfilled λ B t here τ p page_count. do
-    it ← obtain "pre" (lent_out p)
-    have [ "pre" ] parts itself
-    past_copies refl
-    assigning refl
-    _ ← branching refl λ _. do
-      n ← obtain "small" itself
-      loading _ _ "small" refl itself
-      have [ "small" ] [ "small" ] (there_is (λ k. mean (has_size whole (lent_field p 8) k)) n)
-      assigning refl
-      returning refl
-      leave _ parts refl _ refl (lent_in p it)
-    n ← obtain "larger" itself
-    loading _ _ "larger" refl itself
-    have [ "larger" ] [ "larger" ] (there_is (λ k. mean (has_size whole (lent_field p 9) k)) n)
-    assigning refl
-    returning refl
-    leave _ parts refl _ refl (lent_in p it)
-
-  pub lent-note_sweep-by_hand : goals.lent-note_sweep
-  lent-note_sweep-by_hand = in_lent_note_sweep λ B t here τ p. do
-    it ← obtain "pre" (lent_out p)
-    have [ "pre" ] parts itself
-    n ← obtain "sweeps" itself
-    loading _ _ "sweeps" refl itself
-    new ← call (to_lent_sum here refl n 1) [] "_" refl itself
-    past_copies refl
-    assigning refl
-    _ ← branching refl λ _. do
-      storing "sweeps" refl (points_room _ _ _)
-      have [ "sweeps" ] [ "sweeps" ] (there_is (λ k. mean (has_size whole (lent_field p 3) k)) new)
-      returning refl
-      leave _ parts refl tt refl (lent_in p it)
-    storing "sweeps" refl (points_room _ _ _)
-    have [ "sweeps" ] [ "sweeps" ] (there_is (λ k. mean (has_size whole (lent_field p 3) k)) 0)
-    fewest ← obtain "fewest" itself
-    loading _ _ "fewest" refl itself
-    have [ "fewest" ] [ "fewest" ] (there_is (λ k. mean (has_size whole (lent_field p 2) k)) fewest)
-    _ ← call (to_lent_hand_back here refl p fewest) parts "pre" refl (lent_in p it)
-    it ← obtain "pre" (lent_out p)
-    have [ "pre" ] parts itself
-    blanks ← obtain "blanks" itself
-    loading _ _ "blanks" refl itself
-    have [ "blanks" ] [ "blanks" ] (there_is (λ k. mean (has_size whole (lent_field p 1) k)) blanks)
-    _ ← obtain "fewest" itself
-    storing "fewest" refl (points_room _ _ _)
-    have [ "fewest" ] [ "fewest" ] (there_is (λ k. mean (has_size whole (lent_field p 2) k)) blanks)
-    returning refl
-    leave _ parts refl tt refl (lent_in p it)
-
-  pub lent-uncount-by_hand : goals.lent-uncount
-  lent-uncount-by_hand = in_lent_uncount λ B t here τ p address. do
-    let space = space_at_least S.declarations.target
-    let walk : Invariant = record {
-      Ghost = ℕ;
-      locals = λ i. [ (2, a_usize i) ];
-      holds = λ _. mean (spread p);
-      size = λ i. 8 - i;
-    }
-    past_copies refl
-    i ← looping walk 0 [ "pre" ] "pre" refl itself
-    past_copies refl
-    assigning refl
-    _ ← branching refl λ more. do
-      let small : i < 8 = grind only more
-      have [ "pre" ] both itself
-      have [ "segments" ] [ "one", "segments" ] (lending_size (lent_field p 6) i small)
-      there ← obtain "one" itself
-      place ← learn [ "one" ] (points_place _ _ _ _)
-      past_copies refl
-      addressing_part refl (in_bounds i 8 small) (place_non_null place)
-      loading _ _ "one" refl itself
-      have [ "segments", "one" ] [ "segments" ] (mono itself (choosing _ there itself) ⨾ applied _)
-      assigning refl
-      _ ← branching refl λ _. do
-        have [ "counts" ] [ "one", "counts" ] (lending_size (lent_field p 7) i small)
-        n ← obtain "one" itself
-        place ← learn [ "one" ] (points_place _ _ _ _)
-        past_copies refl
-        addressing_part refl (in_bounds i 8 small) (place_non_null place)
-        loading _ _ "one" refl itself
-        new ← call (to_lent_one_less here refl n) [] "_" refl itself
-        past_copies refl
-        addressing_part refl (in_bounds i 8 small) (place_non_null place)
-        storing "one" refl (points_room _ _ _)
-        have [ "counts", "one" ] [ "counts" ] (mono itself (choosing _ new itself) ⨾ applied _)
-        computing refl (usize_result (i + 1) omega)
-        repeating (i + 1) both refl itself itself omega
-      computing refl (usize_result (i + 1) omega)
-      repeating (i + 1) both refl itself itself omega
-    returning refl
-    leave _ [ "pre" ] refl tt refl itself
-
-  pub lent-count-by_hand : goals.lent-count
-  lent-count-by_hand = in_lent_count λ B t here τ p address. do
-    let space = space_at_least S.declarations.target
-    let walk : Invariant = record {
-      Ghost = ℕ × (free : ℕ) × free ≤ 8;
-      locals = λ g. [ (3, a_usize g.1), (4, a_usize g.0) ];
-      holds = λ _. mean (spread p);
-      size = λ g. 8 - g.0;
-    }
-    past_copies refl
-    (i, free, within) ← looping walk (0, 8, omega) [ "pre" ] "pre" refl itself
-    past_copies refl
-    assigning refl
-    have [ "pre" ] both itself
-    _ ← branching refl λ more. do
-      let small : i < 8 = grind only more
-      have [ "counts" ] [ "one", "counts" ] (lending_size (lent_field p 7) i small)
-      n ← obtain "one" itself
-      place ← learn [ "one" ] (points_place _ _ _ _)
-      past_copies refl
-      addressing_part refl (in_bounds i 8 small) (place_non_null place)
-      loading _ _ "one" refl itself
-      have [ "counts", "one" ] [ "counts" ] (mono itself (choosing _ n itself) ⨾ applied _)
-      assigning refl
-      _ ← branching refl λ _. do
-        past_copies refl
-        computing refl (usize_result (i + 1) omega)
-        repeating (i + 1, i, omega) both refl itself itself omega
-      have [ "segments" ] [ "one", "segments" ] (lending_size (lent_field p 6) i small)
-      there ← obtain "one" itself
-      place ← learn [ "one" ] (points_place _ _ _ _)
-      past_copies refl
-      addressing_part refl (in_bounds i 8 small) (place_non_null place)
-      loading _ _ "one" refl itself
-      have [ "segments", "one" ] [ "segments" ] (mono itself (choosing _ there itself) ⨾ applied _)
-      assigning refl
-      _ ← branching refl λ _. do
-        new ← call (to_lent_sum here refl n 1) [] "_" refl itself
-        have [ "counts" ] [ "one", "counts" ] (lending_size (lent_field p 7) i small)
-        _ ← obtain "one" itself
-        place ← learn [ "one" ] (points_place _ _ _ _)
-        past_copies refl
-        addressing_part refl (in_bounds i 8 small) (place_non_null place)
-        storing "one" refl (points_room _ _ _)
-        have [ "counts", "one" ] [ "counts" ] (mono itself (choosing _ new itself) ⨾ applied _)
-        returning refl
-        leave _ both refl true refl itself
-      computing refl (usize_result (i + 1) omega)
-      repeating (i + 1, free, within) both refl itself itself omega
-    past_copies refl
-    assigning refl
-    some_free ← branching refl λ _. do
-      returning refl
-      leave _ both refl false refl itself
-    let small : free < 8 = grind only (some_free, within)
-    have [ "segments" ] [ "one", "segments" ] (lending_size (lent_field p 6) free small)
-    _ ← obtain "one" itself
-    place ← learn [ "one" ] (points_place _ _ _ _)
-    past_copies refl
-    addressing_part refl (in_bounds free 8 small) (place_non_null place)
-    storing "one" refl (points_room _ _ _)
-    have [ "segments", "one" ] [ "segments" ] (mono itself (choosing _ address itself) ⨾ applied _)
-    have [ "counts" ] [ "one", "counts" ] (lending_size (lent_field p 7) free small)
-    _ ← obtain "one" itself
-    place ← learn [ "one" ] (points_place _ _ _ _)
-    past_copies refl
-    addressing_part refl (in_bounds free 8 small) (place_non_null place)
-    storing "one" refl (points_room _ _ _)
-    have [ "counts", "one" ] [ "counts" ] (mono itself (choosing _ 1 itself) ⨾ applied _)
-    past_copies refl
-    returning refl
-    leave _ both refl true refl itself
-
-  pub lent-count_all-by_hand : goals.lent-count_all
-  lent-count_all-by_hand = in_lent_count_all λ B t here τ p. do
-    let head = lent_field p 0
-    let declared = declares here _ mir.queue-Link refl
-    it ← obtain "pre" (lent_out p)
-    have [ "pre" ] parts itself
-    all ← obtain "blank" itself
-    let l = map header_at all
-    have [ "blank" ] [ "queue", "pages" ] itself
-    have [ "queue" ] [ "head", "links" ] itself
-    first ← obtain "head" itself
-    loading _ _ "head" refl itself
-    have [ "head", "links" ] [ "queue" ] (mono (choosing _ first itself) itself)
-    let walk : Invariant = record {
-      Ghost = (q : Pointer) × (front back : List Pointer) × IsFirst q back × (l ≡ front ++ back);
-      locals = λ g. [ (1, ptr g.0) ];
-      holds = λ _. mean (queue head l) ∗ mean (spread p);
-      size = λ g. length g.2;
-    }
-    g ←
-        looping walk (first.0, [], l, first.1, refl) [ "queue", "segments", "counts" ] "state" refl
-          itself
-    let (q, front, back, is_first, split) = g
-    have [ "state" ] [ "queue", "segments", "counts" ] itself
-    past_copies refl
-    assigning refl
-    assigning refl
-    _ ← branching refl λ not_null. do
-      let (rest, starts, fewer) = first_link q back is_first grind
-      let is : l ≡ front ++ q ∷ rest = split ∙ ap (λ x. front ++ x) starts
-      have [ "queue" ] [ "queue" ] (along (λ x. mean (queue head x)) is)
-      earlier ← obtain "queue" (reach declared head front [] (q ∷ rest) (q ∷ rest) tt)
-      have [ "queue" ] [ "chain", "close" ] itself
-      next ← obtain "chain" (lending_next declared head earlier.0 q rest)
-      loading_from _ _ _ "chain" refl itself
-      have [ "close", "chain" ] [ "queue" ]
-          (applied _ ⨾ along (λ x. mean (queue head x)) (sym is))
-      past_copies refl
-      _ ← call (to_segment_of here refl q) [] "_" refl itself
-      past_copies refl
-      assigning refl
-      _ ← call (to_lent_count here refl p _) both "spread" refl itself
-      past_copies refl
-      repeating (next.0, front ++ [ q ], rest, next.1, is ∙ sym (append_assoc front [ q ] rest))
-          [ "queue", "spread" ] refl itself itself fewer
-    have [ "queue", "pages" ] [ "blank" ] (choosing _ all itself ⨾ same (mean (blanks head 32)))
-    returning refl
-    leave _ parts refl tt refl (lent_in p it)
+mod proofs {𝓁} where
+pub mod Laws
+pub mod Threads
+pub mod Calling
+pub mod Size
+pub mod Queue
+pub mod Stack
+pub mod Mapping
+pub mod Page
+pub mod Recent
+pub mod Segment
+pub mod Vacant
+pub mod Shared
+pub mod Left
+pub mod Lent
+pub mod Local
+pub mod Heap
+pub mod Alloc
+pub from Rattle.heap.crate.proofs.Alloc.Answers {𝓁} use
+    alloc-declining, alloc-gets_new_zeros, alloc-header_of, alloc-is_medium, alloc-is_small,
+    alloc-outgrows, alloc-kept-end_slot, alloc-kept-first_slot, alloc-kept-kept_like,
+    alloc-kept-slots_below, alloc-lent-room_for, alloc-padding, alloc-usual_align
+pub from Rattle.heap.crate.proofs.Size {𝓁} use
+    size-bin_of, size-block_size, size-is_natural, size-spaced_bin_of
+pub from Rattle.heap.crate.proofs.Segment.Lookups {𝓁} use
+    segment-is_filled-by_hand, segment-of-by_hand, segment-owner-by_hand, segment-page_of-by_hand,
+    segment-set_owner-by_hand
+pub from Rattle.heap.crate.proofs.Segment.Pages {𝓁} use
+    segment-map-by_hand, segment-return_page-by_hand, segment-start_page-by_hand,
+    segment-take_blank-by_hand, segment-unmap-by_hand
+pub from Rattle.heap.crate.proofs.Page.Life {𝓁} use
+    page-clear-by_hand, page-init-by_hand, page-owner-by_hand, page-set_owner-by_hand,
+    page-set_was_free-by_hand
+pub from Rattle.heap.crate.proofs.Page.Owner {𝓁} use
+    page-block_of-by_hand, page-cut_zeros-by_hand, page-extend-by_hand, page-free_local-by_hand,
+    page-pop-by_hand
+pub from Rattle.heap.crate.proofs.Vacant.Keeping {𝓁} use
+    vacant-pop-by_hand, vacant-push-by_hand, vacant-reset-by_hand, vacant-shrink-by_hand,
+    vacant-step-by_hand
+pub from Rattle.heap.crate.proofs.Vacant.Sharing {𝓁} use
+    vacant-clear-by_hand, vacant-keep-by_hand, vacant-take-by_hand, vacant-take_from_host-by_hand,
+    vacant-try_lock-by_hand, vacant-unlock-by_hand
+pub from Rattle.heap.crate.proofs.Vacant.Mapping {𝓁} use
+    vacant-give_up-by_hand, vacant-map-by_hand, vacant-map_aligned-by_hand, vacant-settle-by_hand
+pub from Rattle.heap.crate.proofs.Mapping {𝓁} use
+    mapping-fresh-by_hand, mapping-map-by_hand, mapping-release-by_hand, mapping-unmap-by_hand
+pub from Rattle.heap.crate.proofs.Queue {𝓁} use
+    queue-is_alone-by_hand, queue-push-by_hand, queue-remove-by_hand
+pub from Rattle.heap.crate.proofs.Lent.Tally {𝓁} use
+    lent-count-by_hand, lent-uncount-by_hand, lent-count_all-by_hand, lent-note_sweep-by_hand,
+    lent-note_gain-by_hand, lent-count_unfilled-by_hand, lent-has_unfilled-by_hand
+pub from Rattle.heap.crate.proofs.Lent.Pages {𝓁} use
+    lent-keep-by_hand, lent-take-by_hand, lent-borrow-by_hand, lent-keep_medium-by_hand,
+    lent-take_medium-by_hand, lent-borrow_medium-by_hand, lent-hand_back-by_hand,
+    lent-give_up-by_hand
+pub from Rattle.heap.crate.proofs.Threads {𝓁} use
+    stack-Block-threads-by_hand, shared-Shared-threads-by_hand, alloc-Heaps-threads-by_hand,
+    alloc-kept-Kept-threads-by_hand, slots-Slots-threads-by_hand
+pub from Rattle.heap.crate.proofs.Heap.Derived {𝓁} use Current-impl-Drop-drop-by_hand
+pub from Rattle.heap.crate.proofs.Heap.Methods {𝓁} use
+    allocate-by_hand, allocate_zeros-by_hand, allocate_first-by_hand, deallocate-by_hand,
+    trim-by_hand, make_room-by_hand, replace_heap-by_hand, impl-Drop-for-Ending-drop-by_hand,
+    replace_ending-by_hand
+pub from Rattle.heap.crate.proofs.Local.Allocating {𝓁} use
+    local-allocate-by_hand, local-allocate_aligned-by_hand, local-allocate_block-by_hand,
+    local-allocate_generic-by_hand, local-size_to_map-by_hand, local-add_page-by_hand,
+    local-fill_segment-by_hand, local-enter-by_hand, local-queue_of-by_hand
+pub from Rattle.heap.crate.proofs.Local.Sweeping {𝓁} use
+    local-trim-by_hand, local-give_back-by_hand, local-sweep_if_due-by_hand
+pub from Rattle.heap.crate.proofs.Local.Returning {𝓁} use
+    local-deallocate-by_hand, local-free_slowly-by_hand, local-deallocate_remote-by_hand,
+    local-free_delayed-by_hand, local-free_recent-by_hand, local-free_kept-by_hand
+pub from Rattle.heap.crate.proofs.Local.FreePage {𝓁} use
+    local-free_page-by_hand, local-free_lent-by_hand
+pub from Rattle.heap.crate.proofs.Local.Retire {𝓁} use local-retire-by_hand
+pub from Rattle.heap.crate.proofs.Local.FreeBlock {𝓁} use
+    local-free_block-by_hand, local-free_quickly-by_hand
+pub from Rattle.heap.crate.proofs.Local.Unfilled {𝓁} use local-take_unfilled-by_hand
+pub from Rattle.heap.crate.proofs.Local.FullPages {𝓁} use
+    local-move_to_full-by_hand, local-move_from_full-by_hand
+pub from Rattle.heap.crate.proofs.Local.Ends {𝓁} use
+    local-new-by_hand, local-ending-abandon-by_hand, local-ending-empty_bin-by_hand,
+    local-ending-end-by_hand
+pub from Rattle.heap.crate.proofs.Local.Zeros {𝓁} use
+    local-finding-reuse-by_hand, local-zeros-allocate-by_hand, local-zeros-cleared-by_hand
+pub from Rattle.heap.crate.proofs.Local.Walk {𝓁} use
+    local-free_empty_pages-by_hand, local-finding-search-by_hand, local-reopen_larger-by_hand
+pub from Rattle.heap.crate.proofs.Shared {𝓁} use
+    shared-SHARED-by_hand, shared-spare_segment-by_hand, shared-spare_heap-by_hand,
+    shared-spares-by_hand, shared-new_id-by_hand
+pub from Rattle.heap.crate.proofs.Alloc.Remapping {𝓁} use
+    alloc-growing-move_up-by_hand, alloc-growing-remap-by_hand
+pub from Rattle.heap.crate.proofs.Alloc.Methods {𝓁} use
+    alloc-impl-Allocator-for-Heap-allocate-by_hand,
+    alloc-impl-Allocator-for-Heap-deallocate-by_hand,
+    alloc-impl-Allocator-for-Heap-allocate_zeroed-by_hand
+pub from Rattle.heap.crate.proofs.Alloc.Extending {𝓁} use alloc-extending-extend-by_hand
+pub from Rattle.heap.crate.proofs.Alloc.Kept {𝓁} use
+    alloc-kept-KEPT-by_hand, alloc-kept-replace-by_hand, alloc-kept-unmap-by_hand,
+    alloc-kept-suits-by_hand, alloc-kept-room_of-by_hand, alloc-kept-take-by_hand,
+    alloc-kept-take_roomy-by_hand, alloc-kept-has-by_hand, alloc-kept-keep-by_hand,
+    alloc-kept-release-by_hand
+pub from Rattle.heap.crate.proofs.Alloc.Growing {𝓁} use
+    alloc-growing-grow-by_hand, alloc-impl-Heaps-relocate-by_hand,
+    alloc-impl-Heaps-reallocate-by_hand, alloc-impl-Allocator-for-Heap-reallocate-by_hand
+pub from Rattle.heap.crate.proofs.Alloc.Ledger {𝓁} use alloc-HEAPS-by_hand
+pub from Rattle.heap.crate.proofs.Alloc.Functions {𝓁} use
+    alloc-map_aligned-by_hand, alloc-impl-Heaps-map-by_hand,
+    alloc-impl-Heaps-allocate_slowly-by_hand, alloc-impl-Heaps-allocate_roomy-by_hand,
+    alloc-impl-Heaps-allocate-by_hand, alloc-impl-Heaps-allocate_zeroed-by_hand,
+    alloc-impl-Heaps-deallocate-by_hand
+pub from Rattle.heap.crate.proofs.Recent.Methods {𝓁} use
+    recent-pop-by_hand, recent-push-by_hand, recent-take-by_hand, recent-open-by_hand
+pub from Rattle.heap.crate.proofs.Lent.Run {𝓁} use run-join-by_hand, run-restart-by_hand
+pub from Rattle.heap.crate.proofs.Left.Hints {𝓁} use
+    hints-mark-overflow_mul-kind, hints-mark-overflow_add-kind, hints-mark-in_bounds-value,
+    hints-mark-overflow_shl-word, hints-mark-loop-seen-init, hints-mark-overflow_sub-tries,
+    hints-mark-loop-seen-preserved, hints-mark-loop-seen-smaller, hints-mark-in_bounds-value-2,
+    hints-home-overflow_shr-number, hints-home-overflow_mul-result, hints-home-overflow_add-result,
+    hints-home-returns, hints-room_in-returns-then-bin-lt77, hints-room_in-overflow_sub-larger,
+    hints-room_in-overflow_add-result, hints-room_in-overflow_add-result-else,
+    hints-room_in-overflow_add-result-then, hints-room_in-returns, hints-free_in-returns,
+    hints-is_worth_marking-overflow_sub-result, hints-is_marked-overflow_mul-kind,
+    hints-is_marked-overflow_add-kind, hints-is_marked-in_bounds-value,
+    hints-is_marked-overflow_shr-result, hints-marked-in_bounds-value,
+    hints-marked-returns-then-load-eq0, hints-marked-scan-at-requires,
+    hints-marked-returns-then-at-ne4096, hints-marked-scan-at-2-requires, hints-marked-returns,
+    hints-scan-overflow_add-index, hints-scan-overflow_mul-kind, hints-scan-overflow_add-kind,
+    hints-scan-in_bounds-value, hints-scan-overflow_mul-at, hints-scan-cast-at,
+    hints-scan-overflow_add-at, hints-scan-mark-requires, hints-scan-returns-then-seen-ne0,
+    hints-scan-loop-step-smaller, hints-scan-returns, hints-clear_notes-is_marked-requires,
+    hints-clear_notes-is_marked-2-requires, hints-clear_notes-mark-requires,
+    hints-clear_notes-mark-then-is_stale-requires, hints-note_visit-is_marked-was_wanted-requires,
+    hints-note_visit-mark-requires, hints-note_visit-mark-then-was_wanted-was_misled-requires,
+    hints-turn-returns, hints-start_after-overflow_add-result, hints-with_kind-overflow_shl-result,
+    hints-mark_all-overflow_mul-kind, hints-mark_all-cast-kind, hints-mark_all-overflow_add-kind,
+    hints-mark_all-mark-requires, hints-mark_all-overflow_sub-left,
+    hints-mark_all-loop-left-smaller, abandoned-reclaim_freed-loop-left-init,
+    abandoned-reclaim_freed-marked-at-requires, abandoned-reclaim_freed-mark-requires,
+    abandoned-reclaim_freed-overflow_sub-passes, abandoned-reclaim_freed-look-requires,
+    abandoned-reclaim_freed-overflow_sub-left, abandoned-reclaim_freed-loop-left-preserved,
+    abandoned-reclaim_freed-loop-left-smaller, abandoned-reclaim_for-overflow_mul-size,
+    abandoned-reclaim_for-overflow_add-size, abandoned-reclaim_all-is_empty-requires,
+    abandoned-reclaim_all-look-requires, abandoned-reclaim_all-loop-at-smaller,
+    abandoned-reclaim_known-is_empty-requires, abandoned-reclaim_known-look-requires,
+    abandoned-reclaim_in_turn-overflow_add-at, abandoned-reclaim_in_turn-is_empty-requires,
+    abandoned-reclaim_in_turn-overflow_add-at-then-not-is_empty,
+    abandoned-reclaim_in_turn-look-requires, abandoned-reclaim_in_turn-loop-step-smaller,
+    abandoned-reclaim_in_turn-overflow_add-first, abandoned-note_free-mark-requires,
+    abandoned-note_room-mark-requires, hints-serves-overflow_sub-kind,
+    hints-serves-overflow_add-kind, hints-serves-overflow_sub-kind-else-mark-kind,
+    hints-serves-overflow_add-kind-else-mark-kind
+pub from Rattle.heap.crate.proofs.Left.Lending {𝓁} use
+    segment-lending-park-by_hand, segment-lending-unpark-by_hand, segment-lending-is_parked-by_hand,
+    segment-lending-hand_back-by_hand, segment-lending-hand_back_blank-by_hand,
+    segment-lending-is_back-by_hand, segment-lending-take_back-by_hand
+pub from Rattle.heap.crate.proofs.Left.Pages {𝓁} use
+    abandoned-visits-tidy_page-by_hand, abandoned-visits-lend_page-by_hand,
+    abandoned-visits-mark_of-by_hand
+pub from Rattle.heap.crate.proofs.Left.Searching {𝓁} use
+    abandoned-leave-by_hand, abandoned-give_up-by_hand, abandoned-lend_room-by_hand,
+    abandoned-lend_free-by_hand
+pub from Rattle.heap.crate.proofs.Left.Slots {𝓁} use
+    slots-WAITING-by_hand, slots-top-by_hand, slots-is_empty-by_hand
+pub from Rattle.heap.crate.proofs.Left.Visits {𝓁} use
+    abandoned-visits-look-by_hand, abandoned-visits-settle-by_hand,
+    abandoned-visits-lend_room-by_hand, abandoned-visits-lend_free-by_hand,
+    abandoned-visits-arrive-by_hand, abandoned-visits-is_gone-by_hand,
+    abandoned-visits-put_back-by_hand, abandoned-visits-push-by_hand
+pub from Rattle.heap.crate.proofs.Left.Walks {𝓁} use
+    abandoned-visits-tidy-by_hand, abandoned-visits-take_room-by_hand,
+    abandoned-visits-take_free-by_hand, abandoned-visits-offers-by_hand,
+    abandoned-visits-put-by_hand
+pub from Rattle.heap.crate.proofs.Page.Shared {𝓁} use
+    page-remote-collect-by_hand, page-remote-count_in-by_hand, page-remote-count_out-by_hand,
+    page-remote-free_counted-by_hand, page-remote-free_down_to-by_hand,
+    page-remote-free_remote-by_hand, page-remote-mark_full-by_hand, page-remote-out-by_hand,
+    page-remote-unmark_full-by_hand
+pub from Rattle.heap.crate.proofs.Page.Word {𝓁} use
+    page-word-has_all, page-word-less, page-word-more, page-word-offset, page-word-out_with,
+    page-word-pushed
+pub from Rattle.heap.crate.proofs.Stack {𝓁} use
+    stack-next-by_hand, stack-push-by_hand, stack-take-by_hand, stack-wait_for-by_hand
+pub from Rattle.heap.crate.proofs.Page.Life {𝓁} use page-was_free-by_hand
+pub from Rattle.heap.crate.proofs.Local.Finding {𝓁} use
+    local-finding-search_left-by_hand, local-finding-lend_room-by_hand,
+    local-finding-lend_in_either-by_hand, local-finding-start_small-by_hand,
+    local-finding-start_larger-by_hand, local-finding-start-by_hand
+pub from Rattle.heap.crate.proofs.Lent.Frees {𝓁} use
+    run-end-by_hand, run-free_left-by_hand, run-free_other-by_hand

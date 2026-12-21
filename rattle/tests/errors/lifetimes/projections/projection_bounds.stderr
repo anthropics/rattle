@@ -1,55 +1,49 @@
-error: a lifetime may not live long enough
-  --> projection_bounds.rt:18:16
-   |
-18 |     let item = T::lend(short);
-   |                ^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a lifetime may not live long enough
-  --> projection_bounds.rt:26:5
-   |
-26 |     T::lend(short);
-   |     ^^^^^^^^^^^^^^
+// An impl may take its arguments from inside a function pointer or a `dyn`. Each keeps its own `for<..>`.
 
-error: a lifetime may not live long enough
-  --> projection_bounds.rt:36:10
-   |
-36 |     send(T::lend(short));
-   |          ^^^^^^^^^^^^^^
+trait Gives { type Out; }
+trait Takes<T> {}
 
-error: a lifetime may not live long enough
-  --> projection_bounds.rt:43:5
-   |
-43 |     T::lend(short).into()
-   |     ^^^^^^^^^^^^^^
+struct Called<F>(F);
 
-error: a lifetime may not live long enough
-  --> projection_bounds.rt:51:10
-   |
-51 |     call(T::lend(short))
-   |          ^^^^^^^^^^^^^^
+impl<'a> Gives for fn(&'a u8) { type Out = &'a u8; }
+impl<T> Gives for &dyn Takes<T> { type Out = T; }
+impl<F: Fn() -> R, R> Gives for Called<F> { type Out = R; }
 
-error: this has to work for every lifetime, and doesn't
-  --> projection_bounds.rt:64:5
-   |
-64 |     marked::<T>();
-   |     ^^^^^^^^^^^^^
+type Inner = for<'x> fn(&'x u8) -> for<'c> fn(&'c u8) -> &'c u8;
+type Outer = for<'x> fn(&'x u8) -> for<'c> fn(&'c u8) -> &'x u8;
 
-error: this has to work for every lifetime, and doesn't
-  --> projection_bounds.rt:80:5
-   |
-80 |     marked::<Same>();
-   |     ^^^^^^^^^^^^^^^^
+type ByLifetime = for<'x> fn(&'x u8) -> for<'c> fn(&'c u8) -> <fn(&'c u8) as Gives>::Out;
+type ByType = for<'x> fn(&'x u8) -> for<'c> fn(&'c u8) -> <&'c dyn Takes<&'c u8> as Gives>::Out;
+type ByCall = for<'x> fn(&'x u8) -> for<'c> fn(&'c u8) -> <Called<fn() -> &'c u8> as Gives>::Out;
 
-error: this has to work for every lifetime, and doesn't
-  --> projection_bounds.rt:98:5
-   |
-98 |     marked_through_impl::<Same>();
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn by_lifetime(f: ByLifetime) -> Inner { f }
+fn by_type(f: ByType) -> Inner { f }
+fn by_call(f: ByCall) -> Inner { f }
 
-error: this has to work for every lifetime, and doesn't
-   --> projection_bounds.rt:129:5
-    |
-129 |     dialect::drops::<Once>(short);
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn bad_by_lifetime(f: ByLifetime) -> Outer { f }
+fn bad_by_type(f: ByType) -> Outer { f }
+fn bad_by_call(f: ByCall) -> Outer { f }
 
-found 9 errors
+// So does one that a family's binding names.
+
+trait Lends { type Item<'b>; }
+trait Makes { type Lender<'a>: for<'b> Lends<Item<'b> = &'a u8>; }
+
+fn by_binding<T: Makes>(f: for<'c> fn(&'c u8) -> <T::Lender<'c> as Lends>::Item<'static>) -> fn(&u8) -> &u8 { f }
+fn bad_by_binding<T: Makes>(f: for<'c> fn(&'c u8) -> <T::Lender<'c> as Lends>::Item<'static>) -> fn(&u8) -> &'static u8 { f }
+
+// A witness that a struct holds gives no lifetime, and may have its own bound's.
+
+trait At<'t> { type Out; }
+struct Holds<T: for<'t> At<'t>>(T);
+
+impl<'t> At<'t> for &u8 { type Out = &'t u8; }
+impl<'a> Gives for Holds<&'a u8> { type Out = &'a u8; }
+
+type ByHeld = for<'x> fn(&'x u8) -> for<'c> fn(&'c u8) -> <Holds<&'c u8> as Gives>::Out;
+
+fn by_held(f: ByHeld) -> Inner { f }
+fn held_inside<'a>(it: <&'a dyn Takes<Holds<&'a u8>> as Gives>::Out) -> Holds<&'a u8> { it }

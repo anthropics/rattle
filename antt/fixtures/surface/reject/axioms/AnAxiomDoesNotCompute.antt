@@ -1,16 +1,15 @@
--- expect: reject [TypeMismatch] value
+-- expect: reject [Scope] f
+-- message: an axiom stands by itself, and is no member of a `mutual` block
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Nothing unfolds an axiom (docs/surface-syntax.md §2.2): `f zero` is stuck, and is equal to no constructor. `same`, which needs only
--- that a call is equal to itself, is admitted. The twin under a hole is reject/holes/AnAssumedDefinitionDoesNotCompute.antt.
+-- A `mutual` block is admitted as a whole and reported so. An axiom has a report of its own, so that the run's list names it:
+-- it stands above the block.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-axiom f : ℕ → ℕ
+mutual
+  axiom f : ℕ
 
-abbrev same : Id ℕ (f zero) (f zero)
-same = refl
-
-abbrev value : Id ℕ (f zero) zero
-value = refl
+  g : ℕ
+  g = zero

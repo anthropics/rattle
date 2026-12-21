@@ -2,246 +2,524 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Floats {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use bit_xor, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌≤◌
+mod ImplBodyLanesOf {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.machine.specs.Sizes use size, width
-from Rattle.machine.types use Float, Size, Width
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.types use BinOp, Operand
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.machine.specs.Sizes use width
+from Rattle.mid.types use Inst, Operand, Reg-Type as Reg, ThreeOp, UnOp
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Lemmas.Emitting.Numbers use Floating-of, Precise-same, converted, flip
-from Rattle.vector.specs.Lemmas.Emitting.Writing use held_on
-from Rattle.vector.specs.Lemmas.RowLines.Moments use Keeps-on, bounded, with
-from Rattle.vector.specs.Lemmas.RowLines.Working use
-    Both-values, Carries-so, Float-at, Floats-at, Three-values, fused_at, line_at, needed,
-    step_after, value_after, with_at
-from Rattle.vector.specs.Turns.Moment use
-    Moment as vector-specs-Moment-Moment, Scene as vector-specs-Moment-Scene, turns, value_of
-from Rattle.vector_theory.specs.Lemmas.Carrying.Rows use Precise
-from RattleIeee.Float use binary32
-from RattleLemmas.Floats use from_int
-from RattleLemmas.Widths use bits, sign_place, w32
-from RattleLemmas.Words use truncate
-from std.Logic use ◌⊎◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from Rattle.vector.specs.Groups use group_of
+from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-then
+from Rattle.vector.specs.Lemmas.RowLines.Giving use
+    assumed, binned, cast, chosen, divided, float_binned, float_negated, floated, fused_three,
+    lane_Did, lined, moved, sign_extended, tested, truncated, unary, zero_extended
+from Rattle.vector.specs.Lemmas.RowLines.Moments use Did-never, Keeps-on, with
+from Rattle.vector.specs.Lemmas.Source.Rows use some_same
+from Rattle.vector.specs.Lemmas.Source.Viewing use Row-as, row_moved
+from Rattle.vector.specs.Turns.Moment use scene_of, value_of
+from Rattle.vector.specs.View use row_at, rows_of
+from Rattle.vector_theory.specs.Turns use gives
+from RattleLemmas.Widths use bits
+from native.List use get_elem?, set
+from std.Bool use true≢false
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ⊎_elim
+from std.Option use some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub body-floats-float-wordwise-requires : goal.body-floats-float-wordwise-requires-goal
-body-floats-float-wordwise-requires known =
-    let a₂ = known.value-b.ensures.value.1.1.1 in
-    (a₂.0.0,
-      held_on known.borrow-value.new.e known.borrow-value-2.new.e _ a₂ _
-        known.value-a.ensures.value.0.0,
-      (known.value-b.ensures.value.0.0,
-      known.value-b.ensures.value.0.1
-        ∙ Precise-same _ _ _ known.of_float.ensures.value known.of_float-2.ensures.value
-        ∙ sym known.value-a.ensures.value.0.1))
-
-pub body-floats-float-returns : goal.body-floats-float-returns-goal
-body-floats-float-returns known =
-    let b = known.args.body.old in
-    let x = Operand.Reg known.args.lhs in
-    let y = Operand.Reg known.args.rhs in
-    let d = known.wordwise.result in
-    let b₂ = known.borrow-value-2.new in
-    let is_d =
-      known.wordwise.ensures.value.0.1
-      ∙ ((simp known.end-body at
-          (bridge.beside known.args.body.new known.value-a.ensures.value.0.1)).0) in
-    let exact : Precise known.args.f d.w = rw is_d known.of_float.ensures.value in
-    let is_v =
-      known.value-b.ensures.value.0.1
-      ∙ Precise-same _ _ _ known.of_float.ensures.value known.of_float-2.ensures.value
-      ∙ sym is_d in
-    let both =
-      Both-values b known.borrow-value.new b₂ x y known.value-a.result known.value-b.result
-        known.requires
-        ((simp known.end-body at
-          (bridge.beside known.args.body.new known.value-a.ensures.value.0.0)).0)
-        (rw known.reg.ensures.value at (
-          (simp known.end-body at
-            (bridge.beside known.args.body.new known.value-a.ensures.value.1)).0))
-        (rw known.reg-2.ensures.value at known.value-b.ensures.value.1) in
-    bridge.but known.args.body.new (
-      simp known.end-body ((known.wordwise.ensures.value.0.0, exact,
-          step_after b b₂ (with b₂ known.borrow-wordwise.new) _ _ _ known.requires both
-            (Keeps-on b₂ known.borrow-wordwise.new _ both.0.0 known.wordwise.ensures.value.1.1)
-            known.wordwise.ensures.value.1
-            λ f₁ f₂ σ is μ ρ ρ₁ ρ₂ count below p q sx sy.
-              Float-at (turns σ) b₂.e.turns count _ ρ₁ ρ₂ d.w d known.value-a.result
-                known.value-b.result refl (sym known.wordwise.ensures.value.0.1) is_v
-                (value_of σ μ x) (value_of σ μ y) known.args.op (Floating-of _ _ exact) q (p.0 sx)
-                (p.1 sy)),
-        refl))
-
-pub body-floats-fused-returns : goal.body-floats-fused-returns-goal
-body-floats-fused-returns known =
-    let b = known.args.body.old in
-    let x = Operand.Reg known.args.a in
-    let y = Operand.Reg known.args.b in
-    let s = Operand.Reg known.args.c in
-    let d = known.fused.result in
-    let b₂ = known.borrow-value-2.new in
-    let b₃ = known.borrow-value-3.new in
-    let is_d =
-      known.fused.ensures.value.0.1
-      ∙ ((simp known.end-body at
-          (bridge.beside known.args.body.new known.value-x.ensures.value.0.1)).0) in
-    let exact : Precise known.args.f d.w = rw is_d known.of_float-w.ensures.value in
-    let is_v = known.value-y.ensures.value.0.1 ∙ sym is_d in
-    let is_t = known.value-z.ensures.value.0.1 ∙ sym is_d in
-    let both =
-      Both-values b known.borrow-value.new b₂ x y known.value-x.result known.value-y.result
-        known.requires
-        ((simp known.end-body at
-          (bridge.beside known.args.body.new known.value-x.ensures.value.0.0)).0)
-        (rw known.reg.ensures.value at (
-          (simp known.end-body at
-            (bridge.beside known.args.body.new known.value-x.ensures.value.1)).0))
-        (rw known.reg-2.ensures.value at known.value-y.ensures.value.1) in
-    let three =
-      Three-values b b₂ b₃ x y s known.value-x.result known.value-y.result known.value-z.result
-        known.requires
-        (held_on known.borrow-value.new.e b₂.e _ known.value-y.ensures.value.1.1.1 _ (
-          (simp known.end-body at
-            (bridge.beside known.args.body.new known.value-x.ensures.value.0.0)).0))
-        known.value-y.ensures.value.0.0 both
-        (rw known.reg-3.ensures.value at known.value-z.ensures.value.1) in
-    bridge.but known.args.body.new (
-      simp known.end-body ((known.fused.ensures.value.0.0, exact,
-          step_after b b₃ (with b₃ known.borrow-fused.new) _ _ _ known.requires three
-            (Keeps-on b₃ known.borrow-fused.new _ three.0.0 known.fused.ensures.value.1.1)
-            known.fused.ensures.value.1
-            λ f₁ f₂ σ is μ ρ ρ₁ ρ₂ count below p q sx sy sz.
-              fused_at (turns σ) b₃.e.turns count _ ρ₁ ρ₂ d.w d known.value-x.result
-                known.value-y.result known.value-z.result refl (sym known.fused.ensures.value.0.1)
-                is_v is_t (value_of σ μ x) (value_of σ μ y) (value_of σ μ s) known.args.f q (p.0 sx)
-                (p.1 sy) (p.2 sz)),
-        refl))
-
-pub body-floats-negated-returns : goal.body-floats-negated-returns-goal
-body-floats-negated-returns known =
-    let b = known.args.body.old in
-    let d = known.with.result in
-    let w = width d.w in
-    bridge.but known.args.body.new (
-      simp known.end-body
-        (let f = λ (σ : vector-specs-Moment-Scene) (μ : vector-specs-Moment-Moment σ).
-              value_of σ μ (Operand.Reg known.args.src) in
-            let b₁ = known.borrow-value.new in
-            let is_d =
-              known.with.ensures.value.0.1
-              ∙ ((simp known.end-body at
-                  (bridge.beside known.args.body.new known.value-a.ensures.value.0.1)).0) in
-            let first = rw known.reg.ensures.value at (
-              (simp known.end-body at
-                (bridge.beside known.args.body.new known.value-a.ensures.value.1)).0) in
-            (known.with.ensures.value.0.0, rw is_d known.of_float-w.ensures.value,
-              step_after b b₁ (with b₁ known.borrow-with.new) _ _ _ known.requires first
-                (Keeps-on b₁ known.borrow-with.new _ first.0.0 known.with.ensures.value.1.1)
-                known.with.ensures.value.1
-                λ f₁ f₂ σ is μ ρ ρ₁ ρ₂ count below p q sx.
-                  Carries-so (turns σ) ρ₂ d d.w
-                    (λ j.
-                      bin BinOp.Xor w (truncate w (f σ μ j))
-                        (truncate w ((2 ^ bits w - 1) / 2 + 1)))
-                    (λ j. bit_xor (truncate w (f σ μ j)) (2 ^ sign_place w)) refl
-                    (λ j l.
-                      ap (truncate (width d.w))
-                        (flip d.w (value_of σ μ (Operand.Reg known.args.src) j)))
-                    (with_at (turns σ) b₁.e.turns count _ ρ₁ ρ₂ d.w d known.value-a.result refl
-                      (sym known.with.ensures.value.0.1) BinOp.Xor (f σ μ)
-                      ((2 ^ bits w - 1) / 2 + 1)
-                      (rw (known.each.ensures.value, known.mask.ensures.value, ← is_d) at q)
-                      (p sx))),
-          refl))
-
-pub body-floats-single-returns : goal.body-floats-single-returns-goal
-body-floats-single-returns known =
-    let b = known.args.body.old in
-    let x = known.args.lhs in
-    let y = known.args.rhs in
-    let d = known.wordwise.result in
-    let b₂ = known.borrow-value-2.new in
-    let is_d =
-      known.wordwise.ensures.value.0.1
-      ∙ ((simp known.end-body at
-          (bridge.beside known.args.body.new known.value-a.ensures.value.0.1)).0) in
-    let both =
-      Both-values b known.borrow-value.new b₂ x y known.value-a.result known.value-b.result
-        known.requires
-        ((simp known.end-body at
-          (bridge.beside known.args.body.new known.value-a.ensures.value.0.0)).0)
-        ((simp known.end-body at
-          (bridge.beside known.args.body.new known.value-a.ensures.value.1)).0)
-        known.value-b.ensures.value.1 in
-    bridge.but known.args.body.new (
-      simp known.end-body (((known.wordwise.ensures.value.0.0, is_d),
-          step_after b b₂ (with b₂ known.borrow-wordwise.new) _ _ _ known.requires both
-            (Keeps-on b₂ known.borrow-wordwise.new _ both.0.0 known.wordwise.ensures.value.1.1)
-            known.wordwise.ensures.value.1
-            λ f₁ f₂ σ is μ ρ ρ₁ ρ₂ count below p q sx sy taken.
-              line_at (turns σ) b₂.e.turns count _ ρ₁ ρ₂ Width.W32 d known.value-a.result
-                known.value-b.result is_d
-                ((simp known.end-body at
-                  (bridge.beside known.args.body.new known.value-a.ensures.value.0.1)).0)
-                known.value-b.ensures.value.0.1 (value_of σ μ x) (value_of σ μ y) known.args.op refl
-                taken q (p.0 sx) (p.1 sy)),
-        refl))
-
-pub body-floats-to_float-returns : goal.body-floats-to_float-returns-goal
-body-floats-to_float-returns known =
-    let b = known.args.body.old in
-    let b₀ = with b known.borrow-need.new in
-    let kept =
-      Keeps-on b known.borrow-need.new _ known.requires (
-        (simp known.end-body at
-          (bridge.beside known.args.body.new known.need.ensures.value.0)).0) in
-    let d = known.wordwise.result in
-    let s = known.args.s in
-    let x = Operand.Reg known.args.src in
-    let most = known.most-most.result in
-    let b₁ = known.borrow-value.new in
-    let is_d =
-      known.wordwise.ensures.value.0.1
-      ∙ ((simp known.end-body at
-          (bridge.beside known.args.body.new known.value-a.ensures.value.0.1)).0) in
-    bridge.but known.args.body.new (
-      simp known.end-body
-        (let few =
-              needed b b₀ ((known.args.f ≡ Float.F32) × ((s ≡ Size.S32) ⊎ (most ≤ 2147483647))) kept
-                ((simp known.end-body at
-                  (bridge.beside known.args.body.new known.need.ensures.value.0)).0)
-                λ fine. known.converts.ensures.value (
-                  ((simp known.end-body at
-                      (bridge.beside known.args.body.new known.need.ensures.value.2)).0)
-                    fine.1) in
-            let first = value_after b b₀ b₁ _ x known.value-a.result known.requires few (
-              rw known.reg-2.ensures.value at (
-                (simp known.end-body at
-                  (bridge.beside known.args.body.new known.value-a.ensures.value.1)).0)) in
-            (known.wordwise.ensures.value.0.0,
-              step_after b b₁ (with b₁ known.borrow-wordwise.new) _ _ _ known.requires first
-                (Keeps-on b₁ known.borrow-wordwise.new _ first.0.0 known.wordwise.ensures.value.1.1)
-                known.wordwise.ensures.value.1
-                λ f₁ f₂ σ is μ ρ ρ₁ ρ₂ count below p q sx.
-                  let top = bounded σ μ x most (
-                    rw (is ∙ first.0.1) (
-                      rw known.reg.ensures.value at (
-                        (simp known.end-body at
-                          (bridge.beside known.args.body.new known.most-most.ensures.value)).0))) in
-                  rw p.1.0.0 (
-                    Carries-so (turns σ) ρ₂ d Width.W32
-                      (λ j. from_int binary32 w32 (truncate w32 (value_of σ μ x j)))
-                      (λ j. from_int binary32 (size s) (truncate (size s) (value_of σ μ x j))) is_d
-                      (λ j l.
-                        ap (truncate w32)
-                          (converted binary32 s (value_of σ μ x j) most (top j l) p.1.0.1))
-                      (Floats-at (turns σ) b₁.e.turns count _ ρ₁ ρ₂ d known.value-a.result is_d
-                        ((simp known.end-body at
-                          (bridge.beside known.args.body.new known.value-a.ensures.value.0.1)).0)
-                        (value_of σ μ x) (rw known.vector.ensures.value at q) (p.3 sx)))),
-          refl))
-
-pub body-floats-to_float-returns-in-F64 : goal.body-floats-to_float-returns-in-F64-goal
-body-floats-to_float-returns-in-F64 known = rw known.in-F64.is known.to_double.ensures.value
+pub body-impl-Body-lanes_of-returns : goal.body-impl-Body-lanes_of-returns-goal
+body-impl-Body-lanes_of-returns known = elim known.after-match-row.branch [
+  | inl way ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.value.result in
+      let x = Inst.Move way.in-Move.dst way.in-Move.src in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-Move.is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is way.value.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      moved (scene_of b) μ ρ' (group_of r) u way.in-Move.dst way.in-Move.src
+                        (row_moved f t u way.in-Move.dst way.in-Move.src known.requires.1 is
+                          known.requires.2)
+                        (p tied.0)) in
+              (way.value.ensures.value.0.0, got.0, got.1),
+            refl))
+  | inr (inl way) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.value-in-AssumeFits.result in
+      let x = Inst.AssumeFits way.in-AssumeFits.w way.in-AssumeFits.dst way.in-AssumeFits.src in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-AssumeFits.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  way.value-in-AssumeFits.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      assumed (scene_of b) μ ρ' (group_of r) u way.in-AssumeFits.dst
+                        way.in-AssumeFits.w way.in-AssumeFits.src fixed
+                        ((simp (way.reg.ensures.value, way.in-AssumeFits.is) at p) tied.0)) in
+              (way.value-in-AssumeFits.ensures.value.0.0, got.0, got.1),
+            refl))
+  | inr (inr (inl way)) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.arith.result in
+      let x = Inst.Bin way.in-Bin.op way.in-Bin.s way.in-Bin.dst way.in-Bin.lhs way.in-Bin.rhs in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-Bin.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is way.arith.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      binned (scene_of b) μ ρ' (group_of r) u way.in-Bin.dst way.in-Bin.op
+                        way.in-Bin.s way.in-Bin.lhs way.in-Bin.rhs fixed (p tied.0 tied.1.0)) in
+              (way.arith.ensures.value.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inl way))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.divide.result in
+      let x = Inst.Div way.in-Div.op way.in-Div.s way.in-Div.dst way.in-Div.lhs way.in-Div.rhs in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-Div.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  way.divide.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      p tied.0 (value_of (scene_of b) μ (Operand.Reg way.in-Div.dst)) (
+                        divided (scene_of b) μ ρ' (group_of r) u way.in-Div.dst way.in-Div.op
+                          way.in-Div.s way.in-Div.lhs way.in-Div.rhs fixed)) in
+              (way.divide.ensures.value.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inr (inl way)))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.flipped.result in
+      let x = Inst.Un UnOp.Not way.in-Un.s way.in-Un.dst way.in-Un.src in
+      let e : known.row.result ≡ x = cc in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ e in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  way.flipped.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      unary (scene_of b) μ ρ' (group_of r) u way.in-Un.dst UnOp.Not way.in-Un.s
+                        way.in-Un.src fixed (p tied.0)) in
+              (way.flipped.ensures.value.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inr (inr (inl way))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.swap.result in
+      let x = Inst.Un UnOp.SwapBytes way.in-Un.s way.in-Un.dst way.in-Un.src in
+      let e : known.row.result ≡ x = cc in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ e in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is way.swap.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      unary (scene_of b) μ ρ' (group_of r) u way.in-Un.dst UnOp.SwapBytes
+                        way.in-Un.s way.in-Un.src fixed (p tied.0)) in
+              (way.swap.ensures.value.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inr (inr (inr (inl way)))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.count.result in
+      let x = Inst.Un UnOp.CountOnes way.in-Un.s way.in-Un.dst way.in-Un.src in
+      let e : known.row.result ≡ x = cc in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ e in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is way.count.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      unary (scene_of b) μ ρ' (group_of r) u way.in-Un.dst UnOp.CountOnes
+                        way.in-Un.s way.in-Un.src fixed (p tied.0)) in
+              (way.count.ensures.value.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inl way))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.value-in-Zext.result in
+      let x = Inst.Zext way.in-Zext.from way.in-Zext.dst way.in-Zext.src in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-Zext.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      let small : bits (width r.w) ≤ bits (width way.in-Zext.from) =
+        rw way.value-in-Zext.ensures.value.0.1
+          (⊎_elim (λ y. rw y.0 y.1) (λ y. rw y.0 omega) way.narrower.ensures.value) in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  way.value-in-Zext.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      zero_extended (scene_of b) μ ρ' (group_of r) u way.in-Zext.dst
+                        way.in-Zext.from way.in-Zext.src fixed small
+                        ((simp (way.reg-in-Zext.ensures.value, way.in-Zext.is) at p) tied.0)) in
+              (way.value-in-Zext.ensures.value.0.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.sign_extended.result in
+      let x = Inst.Sext way.in-Sext.from way.in-Sext.to way.in-Sext.dst way.in-Sext.src in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-Sext.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  way.sign_extended.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      sign_extended (scene_of b) μ ρ' (group_of r) u way.in-Sext.dst
+                        way.in-Sext.from way.in-Sext.to way.in-Sext.src fixed (p tied.0)) in
+              (way.sign_extended.ensures.value.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.set.result in
+      let x = Inst.Set way.in-Set.test way.in-Set.dst in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-Set.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is way.set.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      tested (scene_of b) μ ρ' (group_of r) u way.in-Set.dst way.in-Set.test fixed
+                        (p tied)) in
+              (way.set.ensures.value.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.select.result in
+      let x = Inst.Select way.in-Select.test way.in-Select.dst way.in-Select.yes way.in-Select.no in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-Select.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  way.select.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      chosen (scene_of b) μ ρ' (group_of r) u way.in-Select.dst way.in-Select.test
+                        way.in-Select.yes way.in-Select.no fixed
+                        (p (tied.0, (tied.1.0, tt)) tied.1.1.0 tied.1.1.1.0)) in
+              (way.select.ensures.value.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))) ↦ grind usual
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.float.result in
+      let x =
+        Inst.FloatBin way.in-FloatBin.op way.in-FloatBin.f way.in-FloatBin.dst way.in-FloatBin.lhs
+          way.in-FloatBin.rhs in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-FloatBin.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is way.float.ensures.value.2
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      float_binned (scene_of b) μ ρ' (group_of r) u way.in-FloatBin.dst
+                        way.in-FloatBin.op way.in-FloatBin.f way.in-FloatBin.lhs way.in-FloatBin.rhs
+                        fixed way.float.ensures.value.1 (p tied.0 tied.1.0)) in
+              (way.float.ensures.value.0, got.0, got.1),
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way))))))))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.negated.result in
+      let x = Inst.FloatNeg way.in-FloatNeg.f way.in-FloatNeg.dst way.in-FloatNeg.src in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-FloatNeg.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  ((simp spelled at (bridge.beside (spelled 0) way.negated.ensures.value.2)).0)
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      float_negated (scene_of b) μ ρ' (group_of r) u way.in-FloatNeg.dst
+                        way.in-FloatNeg.f way.in-FloatNeg.src fixed
+                        ((simp spelled at
+                          (bridge.beside (spelled 0) way.negated.ensures.value.1)).0)
+                        (p tied.0)) in
+              ((simp spelled at (bridge.beside (spelled 0) way.negated.ensures.value.0)).0, got.0,
+                got.1),
+            refl))
+  | inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inl way)))))))))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.line.result in
+      let op = way.in-Lanes.op in
+      let w = way.in-Lanes.w in
+      let dst = way.in-Lanes.dst in
+      let x = Inst.Lanes op w dst way.in-Lanes.lhs way.in-Lanes.rhs in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-Lanes.is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is way.line.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same dst d written in
+                    let fixed : get_elem? (rows_of f t) u ≡ some (gives dst x) =
+                      Row-as f t u x known.requires.1 is in
+                    rw (← same) (
+                      lined (scene_of b) μ ρ' (group_of r) u dst op w way.in-Lanes.lhs
+                        way.in-Lanes.rhs fixed (p tied.0 tied.1.0)) in
+              (way.line.ensures.value.0, got.0, got.1),
+            refl))
+  | inr
+        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
+            (inl way))))))))))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.to_float.result in
+      let x =
+        Inst.IntToFloat way.in-IntToFloat.f way.in-IntToFloat.s way.in-IntToFloat.dst
+          way.in-IntToFloat.src in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-IntToFloat.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  way.to_float.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      floated (scene_of b) μ ρ' (group_of r) u way.in-IntToFloat.dst
+                        way.in-IntToFloat.f way.in-IntToFloat.s way.in-IntToFloat.src fixed
+                        (p tied.0)) in
+              (way.to_float.ensures.value.0, got.0, got.1),
+            refl))
+  | inr
+        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
+            (inl way)))))))))))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.converted.result in
+      let x =
+        Inst.FloatToFloat way.in-FloatToFloat.to way.in-FloatToFloat.dst way.in-FloatToFloat.src in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-FloatToFloat.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  way.converted.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      cast (scene_of b) μ ρ' (group_of r) u way.in-FloatToFloat.dst
+                        way.in-FloatToFloat.to way.in-FloatToFloat.src fixed (p tied.0)) in
+              (way.converted.ensures.value.0, got.0, got.1),
+            refl))
+  | inr
+        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
+            (inl way))))))))))))))))) ↦
+      let spelled = way.value-is in
+      let b = known.args.self.old in
+      let f = b.f.now in
+      let t = b.t.now in
+      let u = known.args.row in
+      let r = way.truncated.result in
+      let x =
+        Inst.FloatToInt way.in-FloatToInt.f way.in-FloatToInt.s way.in-FloatToInt.dst
+          way.in-FloatToInt.src in
+      let is : row_at f t u ≡ x = sym known.row.ensures.value ∙ way.in-FloatToInt.is in
+      let fixed = Row-as f t u x known.requires.1 is in
+      bridge.but (spelled 0) (
+        simp spelled
+          (let got =
+                lane_Did b known.args.self.new u r x _ known.requires.1 is
+                  way.truncated.ensures.value.1
+                  λ μ ρ ρ' d written tied p.
+                    let same = some_same _ d written in
+                    rw (← same) (
+                      truncated (scene_of b) μ ρ' (group_of r) u way.in-FloatToInt.dst
+                        way.in-FloatToInt.f way.in-FloatToInt.s way.in-FloatToInt.src fixed
+                        (p tied.0)) in
+              (way.truncated.ensures.value.0, got.0, got.1),
+            refl))
+  | inr
+        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
+            (inl way)))))))))))))))))) ↦
+      elim way.match-op-in-Three.branch [
+        | inl way_2 ↦
+            let spelled = way.value-is in
+            let spelled_2 = way_2.value-is in
+            let b = known.args.self.old in
+            let f = b.f.now in
+            let t = b.t.now in
+            let u = known.args.row in
+            let r = way_2.fused.result in
+            let x =
+              Inst.Three (ThreeOp.Fma way_2.in-Fma.f) way.in-Three.dst way.in-Three.a way.in-Three.b
+                way.in-Three.c in
+            let is : row_at f t u ≡ x =
+              rw (← way_2.in-Fma.is) (sym known.row.ensures.value ∙ way.in-Three.is) in
+            let fixed = Row-as f t u x known.requires.1 is in
+            bridge.but (spelled 0) (
+              simp (spelled, spelled_2)
+                (let got =
+                      lane_Did b known.args.self.new u r x _ known.requires.1 is
+                        way_2.fused.ensures.value.2
+                        λ μ ρ ρ' d written tied p.
+                          let same = some_same _ d written in
+                          rw (← same) (
+                            fused_three (scene_of b) μ ρ' (group_of r) u way.in-Three.dst
+                              way_2.in-Fma.f way.in-Three.a way.in-Three.b way.in-Three.c fixed
+                              way_2.fused.ensures.value.1 (p tied.0 tied.1.0 tied.1.1.0)) in
+                    (way_2.fused.ensures.value.0, got.0, got.1),
+                  refl))
+        | inr way_2 ↦
+            let spelled = way.value-is in
+            let spelled_2 = way_2.value-is in
+            let spelled_3 = way_2.end-self in
+            let b = known.args.self.old in
+            let a₁ =
+              (simp (spelled, spelled_2, spelled_3) at
+                (bridge.beside known.args.self.new way_2.need.ensures.value.0)).0 in
+            let a₂ = way_2.splat.ensures.value.2.1 in
+            let all = Added-then b.e way_2.borrow-need.new way_2.borrow-splat.new [] _ a₁ a₂ in
+            bridge.but known.args.self.new (
+              simp (spelled, spelled_2, spelled_3) ((way_2.splat.ensures.value.0.0,
+                    Keeps-on b way_2.borrow-splat.new _ known.requires.0 all,
+                    Did-never b (with b way_2.borrow-splat.new) _ _ _ all λ fine. true≢false (sym (
+                        ((simp (spelled, spelled_2, spelled_3) at
+                            (bridge.beside known.args.self.new way_2.need.ensures.value.2)).0)
+                          (a₂.0.3 fine.1)))),
+                  refl))
+      ]
+  | inr
+        (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr (inr
+            (inr way)))))))))))))))))) ↦
+      elim way.match-row.branch [
+        | inl way_2 ↦
+            let spelled = way.end-self in
+            let spelled_2 = way.value-is in
+            let b = known.args.self.old in
+            let a₁ =
+              (simp (spelled, spelled_2) at
+                (bridge.beside known.args.self.new way.need-2.ensures.value.0)).0 in
+            let a₂ = way.splat-2.ensures.value.2.1 in
+            let all = Added-then b.e way.borrow-need-2.new way.borrow-splat-2.new [] _ a₁ a₂ in
+            bridge.but known.args.self.new (
+              simp (spelled, spelled_2) ((way.splat-2.ensures.value.0.0,
+                    Keeps-on b way.borrow-splat-2.new _ known.requires.0 all,
+                    Did-never b (with b way.borrow-splat-2.new) _ _ _ all λ fine. true≢false (sym (
+                        ((simp (spelled, spelled_2) at
+                            (bridge.beside known.args.self.new way.need-2.ensures.value.2)).0)
+                          (a₂.0.3 fine.1)))),
+                  refl))
+        | inr way_2 ↦
+            let spelled = way.end-self in
+            let spelled_2 = way.value-is in
+            let b = known.args.self.old in
+            let a₁ =
+              (simp (spelled, spelled_2) at
+                (bridge.beside known.args.self.new way.need-2.ensures.value.0)).0 in
+            let a₂ = way.splat-2.ensures.value.2.1 in
+            let all = Added-then b.e way.borrow-need-2.new way.borrow-splat-2.new [] _ a₁ a₂ in
+            bridge.but known.args.self.new (
+              simp (spelled, spelled_2) ((way.splat-2.ensures.value.0.0,
+                    Keeps-on b way.borrow-splat-2.new _ known.requires.0 all,
+                    Did-never b (with b way.borrow-splat-2.new) _ _ _ all λ fine. true≢false (sym (
+                        ((simp (spelled, spelled_2) at
+                            (bridge.beside known.args.self.new way.need-2.ensures.value.2)).0)
+                          (a₂.0.3 fine.1)))),
+                  refl))
+      ]
+]

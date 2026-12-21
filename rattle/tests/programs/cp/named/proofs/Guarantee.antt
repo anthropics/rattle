@@ -1,33 +1,29 @@
--- What the verdict claims. This fails if `main` loses a mark or a clause.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
-from Rattle.named.contracts use main-guarantee
-use Rattle.named.specs as specs
-from RattleDescriptions.Io.Sessions use AlwaysInSessions, Log
-from RattleDescriptions.Program use EndsInSessions
-from RattleGenerated.Logic.Special use Both
-from RattleGuarantees.Guarantee use AfterEachCall, Claim, OfCalls, apart_from_reports
-from RattleLinuxInputs.Inputs use Inputs
-from RattleStatements.Io.Models use strings_are
+from Rattle.named.crate.given use copy-given, copy_between-given, is_path-given
+from Rattle.named.specs use OpensOnly
+from Rattle.std.specs.Lemmas.Fs use ghost_for
+from RattleLanguage.Options use all
+from native.Bool use ltb
 from std.Bool use true
-from std.List use List
-from std.Option use none
 from std.Path use ◌≡◌
 
-abbrev Always : (arguments : List (List ℕ)) → Log → Type 0
-Always arguments log = specs.Kept (specs.OpensOnly (specs.paths_in arguments)) log
+abbrev pub is_path {𝓁} : is_path-given {𝓁, _}
+is_path = record {
+  loop-rest = λ now. all (ltb 0) now.rest.now ≡ true → all (ltb 0) now.args.text.now ≡ true;
+}
 
-abbrev opens_only {𝓁} : (arguments : List (List ℕ)) → Claim {0, 0}
-opens_only arguments = apart_from_reports (record {
-  always = AfterEachCall (AlwaysInSessions (Always arguments));
-  ensures = OfCalls (EndsInSessions (Always arguments) λ _ _. Both {𝓁, _, _} (Unit {0}) (Unit {0}));
-  may_panic = true;
-  total = none;
-  detaches = true;
-  limit = none;
-})
+abbrev pub copy {𝓁} : (ghosts : _) → copy-given {𝓁, _} ghosts
+copy ghosts = record {
+  File-ghosts = record { allows = ghost_for (OpensOnly ghosts.paths) };
+  loop-count = λ _. Unit {0};
+  loop-bytes = λ _. Unit {0};
+}
 
-its_claim {𝓁} : (inputs : Inputs) → main-guarantee {𝓁} inputs ≡ opens_only {𝓁} inputs.arguments
-its_claim inputs = λ i. opens_only {𝓁} (strings_are inputs.arguments i)
+abbrev pub copy_between {𝓁} : copy_between-given {𝓁}
+copy_between = record { copy-ghosts = λ args. record { paths = (args.source, args.target) } }

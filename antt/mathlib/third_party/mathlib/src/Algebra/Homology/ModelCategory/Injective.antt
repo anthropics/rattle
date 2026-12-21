@@ -3,528 +3,450 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The model category structure on bounded below complexes
+-- # Lifting properties in cochain complexes
 --
--- Let `C` be an abelian category with enough injectives. In this file, we define a model category
--- structure on the category `CochainComplex.Plus C` of bounded below cochain complexes in `C`. The
--- cofibrations are monomorphisms, the weak equivalences are quasi-isomorphisms and the fibrations
--- are those morphisms that are degreewise epimorphisms with an injective kernel.
---
--- ## References
--- * [Daniel G. Quillen, Homotopical algebra, §I.1, Example B][Quillen1967]
+-- Let `C` be an abelian category. Consider a commutative diagram
+-- in the category `CochainComplex C ℤ`.
+-- ```
+--    t
+--  A ⟶ X
+-- i|   |p
+--  v   v
+--  B ⟶ Y
+--    b
+-- ```
+-- Assume that there exists a degreewise lifting `B.X n ⟶ X.X n` for any `n : ℤ`,
+-- that `Q` is a cokernel of `i`, and `K` is a kernel of `p`. In this situation,
+-- we construct a cocycle in `CochainComplex.HomComplex.Cocycle Q K 𝟙` and show that there exists
+-- a lifting `B ⟶ X` if this cocycle is a coboundary.
 
-from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_le as Int-has_le, has_min as Int-has_min,
-    has_nat_cast as Int-has_nat_cast, has_sub as Int-has_sub
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, ℤ#
 from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Group.Defs use AddGroup-to_add_cancel_monoid
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_monoid, Int-add_group
+from mathlib.Algebra.Group.Action.Defs use one-smul
+from mathlib.Algebra.Group.Basic use
+    SubtractionMonoid-to_sub_neg_zero_monoid, eq-sub_of_add-eq, sub-zero
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
+    AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid, sub_self
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid
+from mathlib.Algebra.Group.Int.Defs use Int-add_semigroup, Int-monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCancelMonoid-to_add_right_cancel_monoid, AddRightCancelMonoid-to_add_right_cancel_semigroup
+    AddCancelMonoid-to_add_right_cancel_monoid, AddMonoid-to_add_zero_class,
+    AddRightCancelMonoid-to_add_right_cancel_semigroup, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, add-zero, zero-add
 from mathlib.Algebra.Group.Semigroup use
     AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
-    AddSemigroup-to_add
-from mathlib.Algebra.Homology.Additive use HomologicalComplex-preadditive
-from mathlib.Algebra.Homology.CochainComplexPlus use
-    CochainComplex-Plus-has_finite_colimits, CochainComplex-Plus-has_finite_limits,
-    CochainComplex-Plus-has_two_out_of_three_property_quasi_iso,
-    CochainComplex-Plus-is_stable_under_retracts_quasi_iso
+    AddSemigroup-to_add, add_assoc
+from mathlib.Algebra.Group.Units.Defs use Units-monoid, ◌ˣ
+from mathlib.Algebra.Homology.Additive use HomologicalComplex-has_zero_hom
 use mathlib.Algebra.Homology.ComplexShape.ComplexShape
-from mathlib.Algebra.Homology.Embedding.IsSupported use
-    HomologicalComplex-IsStrictlySupported-encodes
-from mathlib.Algebra.Homology.Factorizations.Basic use
-    CochainComplex-is_stable_under_retracts_int_degreewise
 from mathlib.Algebra.Homology.HomologicalComplex use
-    CochainComplex, HomologicalComplex-category, HomologicalComplex-coded,
-    HomologicalComplex-has_zero_morphisms, HomologicalComplexᶜ
-from mathlib.Algebra.Homology.HomologicalComplexAbelian use HomologicalComplex-abelian
+    CochainComplex, CochainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded,
+    HomologicalComplex-has_zero_morphisms
 from mathlib.Algebra.Homology.HomologicalComplexLimits use
-    HomologicalComplex-has_colimit, HomologicalComplex-has_limit,
-    HomologicalComplex-preserves_limit_eval
-from mathlib.Algebra.Homology.QuasiIso use QuasiIso, QuasiIso-encodes
-from mathlib.Algebra.Homology.ShortComplex.Abelian use category_with_homology_of_abelian
-from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex use
-    HomologicalComplex-HasHomology-encodes
-from mathlib.Algebra.Homology.ShortComplex.Homology use
-    CategoryWithHomology-has_homology, ShortComplex-HasHomology-encodes
-from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
-from mathlib.Algebra.Order.Group.Unbundled.Basic use le-sub_iff_add-le
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid-to_add_right_mono
+    HomologicalComplex-preserves_colimit_eval, HomologicalComplex-preserves_limit_eval
+from mathlib.Algebra.Homology.HomotopyCategory.HomComplex use
+    CochainComplex-HomComplex-Cochain-add_comm_group, CochainComplex-HomComplex-Cochain-coded
+from mathlib.Algebra.Module.NatInt use mul_action_int_of_subtraction_monoid
 from mathlib.Algebra.Ring.Defs use Ring-to_add_group_with_one
-from mathlib.Algebra.Ring.Int.Defs use Int-ring
-from mathlib.AlgebraicTopology.ModelCategory.Basic use ModelCategory
-use mathlib.AlgebraicTopology.ModelCategory.Basic.ModelCategory
-from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations use
-    CategoryWithCofibrations, CategoryWithFibrations, CategoryWithWeakEquivalences, Cofibration,
-    Cofibration-encodes, Fibration, WeakEquivalence, WeakEquivalence-encodes, cofibrations,
-    fibrations, trivial_cofibrations, trivial_fibrations, weak_equivalences
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Cofibration
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Fibration
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.WeakEquivalence
-from mathlib.AlgebraicTopology.ModelCategory.IsCofibrant use IsFibrant
-use mathlib.AlgebraicTopology.ModelCategory.IsCofibrant.IsFibrant
-from mathlib.Base.Codes use ℕ_coded
+use mathlib.Algebra.Ring.Parity.Even
 from mathlib.CategoryTheory.Abelian.Basic use
     Abelian, Abelian-has_coequalizers, Abelian-has_equalizers, Abelian-has_finite_colimits,
     Abelian-has_finite_limits, Abelian-to_preadditive
-use mathlib.CategoryTheory.Abelian.EpiWithInjectiveKernel.Abelian
-from mathlib.CategoryTheory.CommSq use CommSq, CommSq-HasLift-mere, CommSq-LiftStruct-coded
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.CommSq use CommSq
 use mathlib.CategoryTheory.CommSq.CommSq
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.LiftingProperties.Basic use HasLiftingProperty
-use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels use
-    has_kernel_map_of_preserves, is_iso_kernel_comparison
-use mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor
 from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
-    HasCoequalizer-of, HasEqualizer-of, WalkingParallelPair-coded, coequalizer-π_epi,
-    equalizer-ι_mono, parallel_pair, walking_parallel_pair_hom_category
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    fintype_walking_pair, has_finite_wide_pullbacks_of_has_finite_limits,
-    has_limits_of_shape_wide_pullback_shape
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use
-    has_finite_products_of_has_finite_limits, has_limits_of_shape_discrete
-from mathlib.CategoryTheory.Limits.Shapes.Kernels use
-    HasCokernel-of, HasKernel-of, cokernel-condition, cokernel_is_cokernel, kernel,
-    kernel-condition, kernel-ι, kernel_comparison, kernel_is_kernel
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongMono-mono
-from mathlib.CategoryTheory.Limits.Shapes.Terminal use terminal, terminal-is_split_mono_from
-from mathlib.CategoryTheory.MorphismProperty.Retract use
-    MorphismProperty-IsStableUnderRetracts-monomorphisms,
-    MorphismProperty-is_stable_under_retracts_inverse_image
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-full_subcategory_inclusion_additive, Functor-preserves_zero_morphisms_of_additive
-from mathlib.CategoryTheory.Preadditive.Injective.Basic use
-    CategoryTheory-Injective-encodes, EnoughInjectives
-use mathlib.CategoryTheory.Preadditive.Injective.Basic.CategoryTheory
-from mathlib.Data.Fintype.OfMap use Fintype-has_pempty
+    WalkingParallelPair-coded, walking_parallel_pair_hom_category
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+use mathlib.Core.Classical.Exists
 from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-preorder
 from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
+from mathlib.Instances.Parts.Data use encodings, integers, units
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, SameCode-refl, dec, eqv, iff_by, in_and, in_eq, in_ex, min,
-    obtain, or_elim, or_inl, or_inr, out_ex, recode, Π_encodes, ℤ, ℤ_coded, ⇓, ∀ᵖ, ∥∥₁_mere,
-    ≡_encodes, 𝟘, -◌, ◌-◌, ◌↔◌, ◌∨₁◌, ◌⬝₁, ◌⬝◌
-from mathlib.Prelude.Basic use
-    Finite-of_fintype, LinearOrder-to_partial_order, PEmpty-coded, PartialOrder-to_preorder,
-    Preorder-to_le, le_refl, min-le_iff
+    Coded, El-prop, any_proof, ap, ap₂, dec, enc, in_eq, in_refl, out_eq, refl, sym, ℤ, ℤ_coded, ⇓,
+    ∃, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, FullSubcategoryᶜ, HasLimit-encodes,
-    HasZeroMorphisms-zero, Mono, Mono-encodes, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, ObjectProperty-FullSubcategory-has_zero_morphisms,
-    Preadditive-full_subcategory, Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, WalkingPair-coded, as_iso, cancel_Mono,
-    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, ◌⟶⟨◌⟩◌
-from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
-use std.Logic.Iff
-use std.Logic.Or
+    Category, Category-to_category_struct, CategoryStruct-comp, HasZeroMorphisms-zero, IsColimit,
+    IsLimit, Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, cancel_Epi, cancel_Mono, comp-zero,
+    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, is_colimit_of_preserves,
+    is_limit_of_preserves, zero-comp, ◌≫◌, ◌⟶⟨◌⟩◌
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
 pub mod CochainComplex where
-  pub from mathlib.Algebra.Homology.CochainComplexPlus.CochainComplex use Plus, Plusᶜ
-  pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex use
-      IsZero-of_IsStrictlyGe
-  pub from mathlib.Algebra.Homology.Factorizations.Basic.CochainComplex use
-      degreewise_epi_with_injective_kernel-epi, degreewise_epi_with_injective_kernel_iff_of_IsZero
-  pub from mathlib.Algebra.Homology.Factorizations.Cm5b.CochainComplex use cm5b
-  unfoldable pub from mathlib.Algebra.Homology.CochainComplexPlus.CochainComplex use plus
-  unfoldable pub from mathlib.Algebra.Homology.Factorizations.Basic.CochainComplex use
-      degreewise_epi_with_injective_kernel
+  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex use
+      Cochain as HomComplex-Cochain
 
-  pub mod IsKInjective where
-    pub from mathlib.Algebra.Homology.HomotopyCategory.KInjective.CochainComplex.IsKInjective use
-        eq-δ_of_cocycle, eq-δ_of_cocycle', of_Injective
+  pub mod HomComplex where
+    pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex use
+        Cocycle, δ, δ-comp-of_hom, δ-of_hom-comp, δ-sub, δ-v, δ-zero-Cochain-v, δ-δ
 
-  pub mod IsStrictlyGe where
-    pub from mathlib.Algebra.Homology.Embedding.CochainComplex.CochainComplex.IsStrictlyGe use
-        iff, of_ge
+    pub mod Cochain where
+      pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cochain use
+          comp, comp-zero-Cochain-v, congr_v, ext, of_hom, of_hom-v, of_homs, of_homs-v, sub-v,
+          zero-Cochain-comp-v, zero-v
+      unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cochain use
+          mk, v
 
-  pub mod Lifting where
-    pub from mathlib.Algebra.Homology.ModelCategory.Lifting.CochainComplex.Lifting use
-        cocycle₁, has_lift
+    pub mod Cocycle where
+      pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cocycle use
+          δ-eq-zero
+      unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cocycle use
+          hom_of, mk
 
-  pub mod Plus where
-    pub from mathlib.Algebra.Homology.CochainComplexPlus.CochainComplex.Plus use
-        Mono-iff, has_finite_colimits, has_finite_limits, has_two_out_of_three_property_quasi_iso,
-        is_stable_under_retracts_quasi_iso, mono_int_hom_full_subcategory_plus, ι
-    pub from mathlib.Algebra.Homology.Factorizations.Cm5a.CochainComplex.Plus use
-        model_category_quillen-cm5a
-    unfoldable pub from mathlib.Algebra.Homology.CochainComplexPlus.CochainComplex.Plus use
-        quasi_iso
+mod Cofork where
+  pub mod IsColimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers.Cofork.IsColimit use epi
+
+mod CokernelCofork where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.CokernelCofork use
+      is_colimit_map_cocone_equiv
+  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork use of_π
+
+  pub mod IsColimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.CokernelCofork.IsColimit use desc'
+
+mod Fork where
+  pub mod IsLimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Equalizers.Fork.IsLimit use mono
 
 mod HomologicalComplex where
   pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
-      eval, preserves_zero_morphisms_eval
+      eval, hom_ext, preserves_zero_morphisms_eval
   pub from mathlib.Algebra.Homology.HomologicalComplexLimits.HomologicalComplex use
-      mono_f, preserves_limit_eval
-  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      HasHomology, sc
-  unfoldable pub from mathlib.Algebra.Homology.QuasiIso.HomologicalComplex use quasi_iso
+      epi_f, mono_f, preserves_limit_eval
+  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp
 
-mod IsZero where
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.IsZero use
-      iff_id-eq-zero, of_Mono-zero
-  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use eq_of_tgt
+  pub mod Hom where
+    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm, comm_assoc
 
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use monomorphisms
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      HasTwoOutOfThreeProperty
-  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
-      HasFactorization
-  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
-      IsStableUnderRetracts, is_stable_under_retracts_inverse_image
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      inverse_image
+mod Int where
+  pub from mathlib.Algebra.Ring.NegOnePow.Int use neg_one_pow-Even
+  unfoldable pub from mathlib.Base.Int.Int use computes
 
-  pub mod HasFactorization where
-    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.HasFactorization use
-        mk
+mod KernelFork where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Kernels.KernelFork use
+      is_limit_map_cone_equiv
+  pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork use of_ι
 
-  pub mod IsStableUnderRetracts where
-    pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty.IsStableUnderRetracts use
-        monomorphisms
+  pub mod IsLimit where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.KernelFork.IsLimit use lift'
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
-
-mod ShortComplex where
-  pub mod Exact where
-    pub from mathlib.CategoryTheory.Abelian.Exact.ShortComplex.Exact use cokernel, kernel
-
-  pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.HomologySequenceLemmas.ShortComplex.ShortExact use
-        Acyclic-X₁, Acyclic-X₃
-    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use mk
 
 pub mod CochainComplex where
-  pub mod Plus where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
-      -- The weak equivalences in the category `CochainComplex.Plus C` of bounded
-      -- below cochain complexes are quasi-isomorphisms.
-      -- This instance is in no set of instances: bring it in by name.
-      instance abbrev pub model_category_quillen-category_with_weak_equivalences :
-          CategoryWithWeakEquivalences (CochainComplex.Plusᶜ 𝒞)
-      model_category_quillen-category_with_weak_equivalences = record {
-        weak_equivalences = quasi_iso 𝒞;
-      }
+  pub mod Lifting where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
+        {A B X Y : CochainComplex 𝒞 ℤ} {t : A ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ X}
+        {i : A ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ B} {p : X ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Y}
+        {b : B ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Y} (sq : CommSq t i p b)
+        (hsq : (n : ℤ)
+          → CommSq.LiftStruct
+              (CommSq.map (HomologicalComplex.eval 𝒞 (ComplexShape.up ℤ) n) sq)) where
+      -- The `0`-cochain from `B` to `X` given by the degreewise liftings.
+      abbrev pub cochain₀ : HomComplex-Cochain B X 𝟘
+      cochain₀ = HomComplex.Cochain.of_homs λ n. (hsq n).l
 
-      -- The cofibrations in the category `CochainComplex.Plus C` of bounded
-      -- below cochain complexes are monomorphisms.
-      -- This instance is in no set of instances: bring it in by name.
-      instance abbrev pub model_category_quillen-category_with_cofibrations :
-          CategoryWithCofibrations (CochainComplex.Plusᶜ 𝒞)
-      model_category_quillen-category_with_cofibrations = record {
-        cofibrations =
-            MorphismProperty.monomorphisms
-              (FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞));
-      }
+      -- A `1`-cocycle from `B` to `X` obtained as the boundary of the `0`-cochain
+      -- `cochain₀ sq hsq` consisting of the degreewise liftings. This is refined
+      -- below as a `1`-cocycle from `Q` to `K` where `Q` is a cokernel of `i : A ⟶ B` and `K` a
+      -- kernel of `p : X ⟶ Y` (see `CochainComplex.Lifting.cocycle₁`).
+      unfoldable pub cocycle₁' : HomComplex.Cocycle B X 𝟙
+      unfolding Int.computes
+      cocycle₁' =
+          HomComplex.Cocycle.mk (HomComplex.δ (# 0) (# 1) cochain₀) (# 2) in_refl
+            (in_eq (rw HomComplex.δ-δ))
 
-      -- The fibrations in the category `CochainComplex.Plus C` of bounded
-      -- below cochain complexes are the morphisms that are degreewise epi with
-      -- an injective kernel.
-      -- This instance is in no set of instances: bring it in by name.
-      instance abbrev pub model_category_quillen-category_with_fibrations :
-          CategoryWithFibrations (CochainComplex.Plusᶜ 𝒞)
-      model_category_quillen-category_with_fibrations = record {
-        fibrations = MorphismProperty.inverse_image (degreewise_epi_with_injective_kernel 𝒞) (ι 𝒞);
-      }
+      pub coe-cocycle₁'-v-comp-eq-zero :
+          (n m : ℤ) (hnm : n + 𝟙 ≐ m) → HomComplex.Cochain.v cocycle₁'.0 n m hnm ≫ (⇓ p).f m ≡ 𝟘
+      unfolding cocycle₁' HomComplex.Cocycle.mk
+      coe-cocycle₁'-v-comp-eq-zero n m hnm =
+          ap (◌≫ (⇓ p).f m) (
+            rw (HomComplex.Cochain.of_homs-v, HomComplex.Cochain.of_homs-v) at
+              (HomComplex.δ-zero-Cochain-v {F = B} {G = X}
+                (HomComplex.Cochain.of_homs λ k. (hsq k).l) n m hnm))
+          ∙ grind only (Preadditive.sub-comp, Category.assoc, HomologicalComplex.Hom.comm (⇓ p) n m,
+              HomologicalComplex.Hom.comm (⇓ b) n m, CommSq.LiftStruct.fac_right (hsq n),
+              CommSq.LiftStruct.fac_right (hsq m), sub_self)
 
-      instance pub model_category_quillen-has_two_out_of_three_property_weak_equivalences :
-          MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences (CochainComplex.Plusᶜ 𝒞))
-      unfolding weak_equivalences
-      model_category_quillen-has_two_out_of_three_property_weak_equivalences =
-          has_two_out_of_three_property_quasi_iso C
+      pub coe-cocycle₁'-v-comp-eq-zero_assoc :
+          (n m : ℤ) (hnm : n + 𝟙 ≐ m) {Z : C} (h : Y.X m ⟶⟨ 𝒞 ⟩ Z)
+          → HomComplex.Cochain.v cocycle₁'.0 n m hnm ≫ (⇓ p).f m ≫ h ≡ 𝟘 ≫ h
+      coe-cocycle₁'-v-comp-eq-zero_assoc n m hnm h =
+          rw (← Category.assoc) (Reassoc.eq-whisker' (coe-cocycle₁'-v-comp-eq-zero n m hnm) h)
 
-      instance pub model_category_quillen-is_stable_under_retracts_weak_equivalences :
-          MorphismProperty.IsStableUnderRetracts (weak_equivalences (CochainComplex.Plusᶜ 𝒞))
-      unfolding weak_equivalences
-      model_category_quillen-is_stable_under_retracts_weak_equivalences =
-          is_stable_under_retracts_quasi_iso C
+      pub comp-coe-cocyle₁'-v-eq-zero :
+          (n m : ℤ) (hnm : n + 𝟙 ≐ m) → (⇓ i).f n ≫ HomComplex.Cochain.v cocycle₁'.0 n m hnm ≡ 𝟘
+      unfolding cocycle₁' HomComplex.Cocycle.mk
+      comp-coe-cocyle₁'-v-eq-zero n m hnm =
+          let e : HomComplex.Cochain.v (cocycle₁').0 n m hnm
+              ≡ HomComplex.Cochain.v (HomComplex.δ (# 0) (# 1) cochain₀) n m hnm =
+            refl in
+          ap (λ x. (⇓ i).f n ≫ x) (e ∙ HomComplex.δ-zero-Cochain-v cochain₀ n m hnm)
+          ∙ grind only (HomComplex.Cochain.of_homs-v, Preadditive.comp-sub, Category.assoc,
+              CommSq.LiftStruct.fac_left (hsq n),
+              Reassoc.eq-whisker' (CommSq.LiftStruct.fac_left (hsq n)),
+              HomologicalComplex.Hom.comm_assoc (⇓ i), CommSq.LiftStruct.fac_left (hsq m),
+              HomologicalComplex.Hom.comm (⇓ t), sub_self, El-prop)
 
-      instance pub model_category_quillen-is_stable_under_retracts_cofibrations :
-          MorphismProperty.IsStableUnderRetracts (cofibrations (CochainComplex.Plusᶜ 𝒞))
-      unfolding cofibrations
-      model_category_quillen-is_stable_under_retracts_cofibrations =
-          MorphismProperty.IsStableUnderRetracts.monomorphisms
+      pub comp-coe-cocyle₁'-v-eq-zero_assoc :
+          (n m : ℤ) (hnm : n + 𝟙 ≐ m) {Z : C} (h : X.X m ⟶⟨ 𝒞 ⟩ Z)
+          → (⇓ i).f n ≫ HomComplex.Cochain.v cocycle₁'.0 n m hnm ≫ h ≡ 𝟘 ≫ h
+      comp-coe-cocyle₁'-v-eq-zero_assoc n m hnm h =
+          rw (← Category.assoc) (Reassoc.eq-whisker' (comp-coe-cocyle₁'-v-eq-zero n m hnm) h)
 
-      instance pub model_category_quillen-is_stable_under_retracts_fibrations :
-          MorphismProperty.IsStableUnderRetracts (fibrations (CochainComplex.Plusᶜ 𝒞))
-      unfolding fibrations
-      model_category_quillen-is_stable_under_retracts_fibrations =
-          MorphismProperty.is_stable_under_retracts_inverse_image (ι 𝒞)
-            (degreewise_epi_with_injective_kernel 𝒞)
+      pub exists_hom :
+          {Q : CochainComplex 𝒞 ℤ} {π : B ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Q} {hπ : i ≫ π ≐ 𝟘}
+          (hQ : IsColimit (CokernelCofork.of_π π hπ)) {K : CochainComplex 𝒞 ℤ}
+          {ι : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ X} {hι : ι ≫ p ≐ 𝟘} (hK : IsLimit (KernelFork.of_ι ι hι))
+          (n m : ℤ) (hnm : n + 𝟙 ≐ m)
+          → ∃ λ (φ : Q.X n ⟶⟨ 𝒞 ⟩ K.X m).
+            (⇓ π).f n ≫ φ ≫ (⇓ ι).f m ≡ HomComplex.Cochain.v cocycle₁'.0 n m hnm
+      exists_hom {π} {hπ} hQ {ι} {hι} hK n m hnm =
+          let G = HomologicalComplex.eval 𝒞 (ComplexShape.up ℤ) in
+          let eπ = HomologicalComplex.epi_f π ⦃epiφ = Cofork.IsColimit.epi hQ⦄ n in
+          let l =
+            CokernelCofork.IsColimit.desc'
+              ((CokernelCofork.is_colimit_map_cocone_equiv (CokernelCofork.of_π π hπ) (G n)
+                  ⦃pzmG = HomologicalComplex.preserves_zero_morphisms_eval C (ComplexShape.up ℤ)
+                    n⦄).0
+                (is_colimit_of_preserves (G n) hQ))
+              (HomComplex.Cochain.v (cocycle₁').0 n m hnm)
+              (in_eq (comp-coe-cocyle₁'-v-eq-zero n m hnm)) in
+          let l2 =
+            KernelFork.IsLimit.lift'
+              ((KernelFork.is_limit_map_cone_equiv (KernelFork.of_ι ι hι) (G m)
+                  ⦃pzmG = HomologicalComplex.preserves_zero_morphisms_eval C (ComplexShape.up ℤ)
+                    m⦄).0
+                (is_limit_of_preserves (G m) hK
+                  ⦃plKF = HomologicalComplex.preserves_limit_eval _ m⦄))
+              l.0
+              (in_eq (
+                (cancel_Epi ((⇓ π).f n) ⦃epif = eπ⦄).0 (
+                  sym (Category.assoc _ _ _)
+                  ∙ Reassoc.eq-whisker' (out_eq l.1) _
+                  ∙ coe-cocycle₁'-v-comp-eq-zero n m hnm
+                  ∙ sym comp-zero))) in
+          ∣ (l2.0, ap ((⇓ π).f n ≫◌) (out_eq l2.1) ∙ out_eq l.1) ∣₁
 
-      pub model_category_quillen-Cofibration-iff :
-          {X Y : Plus 𝒞} (f : X ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ Y) → Cofibration f ↔ Mono f
-      unfolding cofibrations
-      model_category_quillen-Cofibration-iff f = iff_by (eqv (Cofibration.iff f))
+      -- The `1`-cochain from `Q` to `K` which refines `cocycle₁'`.
+      unfoldable pub cochain₁ :
+          {Q : CochainComplex 𝒞 ℤ} {π : B ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Q} {hπ : i ≫ π ≐ 𝟘}
+          (hQ : IsColimit (CokernelCofork.of_π π hπ)) {K : CochainComplex 𝒞 ℤ}
+          {ι : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ X} {hι : ι ≫ p ≐ 𝟘} (hK : IsLimit (KernelFork.of_ι ι hι))
+          → HomComplex-Cochain Q K 𝟙
+      cochain₁ {hπ} hQ {hι} hK =
+          HomComplex.Cochain.mk
+            λ n m hnm. Exists.choose (enc (exists_hom {hπ = hπ} hQ {hι = hι} hK n m hnm))
 
-      pub model_category_quillen-Fibration-iff :
-          {X Y : Plus 𝒞} (f : X ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ Y)
-          → Fibration f ↔ El (degreewise_epi_with_injective_kernel 𝒞 X.obj Y.obj (⇓ f).hom)
-      unfolding MorphismProperty.inverse_image fibrations ∀ᵖ
-      model_category_quillen-Fibration-iff f = Fibration.iff f
+      pub π-f-cochain₁-v-ι-f :
+          {Q : CochainComplex 𝒞 ℤ} {π : B ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Q} {hπ : i ≫ π ≐ 𝟘}
+          (hQ : IsColimit (CokernelCofork.of_π π hπ)) {K : CochainComplex 𝒞 ℤ}
+          {ι : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ X} {hι : ι ≫ p ≐ 𝟘} (hK : IsLimit (KernelFork.of_ι ι hι))
+          (n m : ℤ) (hnm : n + 𝟙 ≐ m)
+          → (⇓ π).f n ≫ HomComplex.Cochain.v (cochain₁ hQ hK) n m hnm ≫ (⇓ ι).f m
+            ≡ HomComplex.Cochain.v cocycle₁'.0 n m hnm
+      unfolding cochain₁ HomComplex-Cochain HomComplex.Cochain.mk HomComplex.Cochain.v
+      π-f-cochain₁-v-ι-f hQ hK n m hnm = dec (Exists.choose_spec (enc (exists_hom hQ hK n m hnm)))
 
-      pub model_category_quillen-IsFibrant-iff : (X : Plus 𝒞)
-          → IsFibrant (CochainComplex.Plusᶜ 𝒞) X
-            ↔ ((n : ℤ) → CategoryTheory.Injective 𝒞 (X.obj.X n))
-      model_category_quillen-IsFibrant-iff X = Iff.trans (IsFibrant.iff X) (
-          Iff.trans (model_category_quillen-Fibration-iff _) (
-            degreewise_epi_with_injective_kernel_iff_of_IsZero _ (
-              Functor.map-IsZero (ι 𝒞) (
-                IsZero.of_Mono-zero
-                  (terminal (FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞)))
-                  X))))
+      pub π-f-cochain₁-v-ι-f_assoc :
+          {Q : CochainComplex 𝒞 ℤ} {π : B ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Q} {hπ : i ≫ π ≐ 𝟘}
+          (hQ : IsColimit (CokernelCofork.of_π π hπ)) {K : CochainComplex 𝒞 ℤ}
+          {ι : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ X} {hι : ι ≫ p ≐ 𝟘} (hK : IsLimit (KernelFork.of_ι ι hι))
+          (n m : ℤ) (hnm : n + 𝟙 ≐ m) {Z : C} (h : X.X m ⟶⟨ 𝒞 ⟩ Z)
+          → (⇓ π).f n ≫ HomComplex.Cochain.v (cochain₁ hQ hK) n m hnm ≫ (⇓ ι).f m ≫ h
+            ≡ HomComplex.Cochain.v cocycle₁'.0 n m hnm ≫ h
+      π-f-cochain₁-v-ι-f_assoc {π} hQ hK n m hnm h =
+          sym (ap ((⇓ π).f n ≫◌) (Category.assoc _ _ h))
+          ∙ sym (Category.assoc _ _ h)
+          ∙ Reassoc.eq-whisker' (π-f-cochain₁-v-ι-f hQ hK n m hnm) h
 
-      pub model_category_quillen-WeakEquivalence-iff-has_homology :
-          (Y : Plus 𝒞) (i : ℤ) → HomologicalComplex.HasHomology Y.obj i
-      model_category_quillen-WeakEquivalence-iff-has_homology Y i =
-          recode (category_with_homology_of_abelian.has_homology (HomologicalComplex.sc Y.obj i))
+      -- A `1`-cocycle from a cokernel `Q` of `i : A ⟶ B` to a kernel `K` of
+      -- `p : X ⟶ Y`. If this is a coboundary, then the square in `CochainComplex C ℤ`
+      -- has a lifting, see the lemma `CochainComplex.Lifting.has_lift` below.
+      unfoldable pub cocycle₁ :
+          {Q : CochainComplex 𝒞 ℤ} {π : B ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Q} {hπ : i ≫ π ≐ 𝟘}
+          (hQ : IsColimit (CokernelCofork.of_π π hπ)) {K : CochainComplex 𝒞 ℤ}
+          {ι : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ X} {hι : ι ≫ p ≐ 𝟘} (hK : IsLimit (KernelFork.of_ι ι hι))
+          → HomComplex.Cocycle Q K 𝟙
+      unfolding Int.computes
+      cocycle₁ {π} {hπ} hQ {ι} {hι} hK =
+          HomComplex.Cocycle.mk (cochain₁ {hπ = hπ} hQ {hι = hι} hK) (# 2) in_refl (
+            in_eq (
+              HomComplex.Cochain.ext _ _ λ n q hq.
+                let instance mι = Fork.IsLimit.mono hK in
+                let instance eπ = Cofork.IsColimit.epi hQ in
+                let h2 : n + # 1 + # 1 ≡ q = add_assoc n (# 1) (# 1) ∙ hq in
+                let h1 : n + # 1 ≡ q - # 1 = eq-sub_of_add-eq h2 in
+                let this =
+                  rw (HomComplex.δ-v (# 1) (# 2) refl (cocycle₁').0 n q (in_eq hq) _ _ h1 refl,
+                      Int.neg_one_pow-Even (# 2) Even.two, one-smul (ℤ ˣ),
+                      HomComplex.Cochain.zero-v n q (in_eq hq))
+                    at
+                    (HomComplex.Cochain.congr_v (HomComplex.Cocycle.δ-eq-zero cocycle₁' (# 2)) n q
+                      (in_eq hq)) in
+                rw (HomComplex.δ-v (# 1) (# 2) refl (cochain₁ hQ hK) n q (in_eq hq) _ _ h1 refl,
+                    Int.neg_one_pow-Even (# 2) Even.two, one-smul (ℤ ˣ),
+                    HomComplex.Cochain.zero-v n q (in_eq hq))
+                  ((cancel_Mono ((⇓ ι).f q) ⦃monof = HomologicalComplex.mono_f ι ⦃monoφ = mι⦄ q⦄).0
+                    ((cancel_Epi ((⇓ π).f n) ⦃epif = HomologicalComplex.epi_f π ⦃epiφ = eπ⦄ n⦄).0 (
+                      rw (Preadditive.add-comp, Category.assoc, Category.assoc,
+                          Preadditive.comp-add, HomologicalComplex.Hom.comm_assoc (⇓ π),
+                          any_proof
+                            (λ w.
+                              (⇓ π).f (n + # 1)
+                              ≫ HomComplex.Cochain.v (cochain₁ {hπ = hπ} hQ {hι = hι} hK) (n + # 1)
+                                  q w
+                              ≫ (⇓ ι).f q)
+                            (π-f-cochain₁-v-ι-f hQ hK (n + # 1) q (in_eq h2)),
+                          zero-comp, comp-zero, ← HomologicalComplex.Hom.comm (⇓ ι) (n + # 1) q,
+                          any_proof
+                            (λ w.
+                              (⇓ π).f n
+                              ≫ HomComplex.Cochain.v (cochain₁ {hπ = hπ} hQ {hι = hι} hK) n
+                                  (n + # 1) w
+                              ≫ (⇓ ι).f (n + # 1)
+                              ≫ X.d (n + # 1) q)
+                            (π-f-cochain₁-v-ι-f_assoc hQ hK n (n + # 1) in_refl (X.d (n + # 1) q)))
+                        this)))))
 
-      pub model_category_quillen-WeakEquivalence-iff :
-          {X Y : Plus 𝒞} (f : X ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ Y)
-          → WeakEquivalence f
-            ↔ QuasiIso
-                (⇓ f).hom
-                ⦃homK = model_category_quillen-WeakEquivalence-iff-has_homology X⦄
-                ⦃homL = model_category_quillen-WeakEquivalence-iff-has_homology Y⦄
-      unfolding quasi_iso HomologicalComplex.quasi_iso MorphismProperty.inverse_image
-          weak_equivalences
-      model_category_quillen-WeakEquivalence-iff f = iff_by (eqv (WeakEquivalence.iff f))
+      pub comp-coe-cocycle₁-comp :
+          {Q : CochainComplex 𝒞 ℤ} {π : B ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Q} {hπ : i ≫ π ≐ 𝟘}
+          (hQ : IsColimit (CokernelCofork.of_π π hπ)) {K : CochainComplex 𝒞 ℤ}
+          {ι : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ X} {hι : ι ≫ p ≐ 𝟘} (hK : IsLimit (KernelFork.of_ι ι hι))
+          → HomComplex.Cochain.comp
+              (HomComplex.Cochain.of_hom π)
+              (HomComplex.Cochain.comp
+                (cocycle₁ hQ hK).0
+                (HomComplex.Cochain.of_hom ι)
+                (in_eq (add-zero (ℤ# 1))))
+              (in_eq (zero-add 𝟙))
+            ≡ cocycle₁'.0
+      unfolding cocycle₁ HomComplex.Cocycle.mk
+      comp-coe-cocycle₁-comp hQ hK = HomComplex.Cochain.ext _ _ λ n m hnm.
+          rw (HomComplex.Cochain.zero-Cochain-comp-v _ _ n m (in_eq hnm),
+              HomComplex.Cochain.of_hom-v,
+              HomComplex.Cochain.comp-zero-Cochain-v _ _ n m (in_eq hnm),
+              HomComplex.Cochain.of_hom-v)
+            (π-f-cochain₁-v-ι-f hQ hK n m (in_eq hnm))
 
-      instance pub model_category_quillen-mono :
-          {A B : Plus 𝒞} (i : A ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ B) ⦃cofi : Cofibration i⦄ → Mono i
-      model_category_quillen-mono i ⦃cofi⦄ = (model_category_quillen-Cofibration-iff i).0 cofi
-
-      -- Let `sq` be a commutative square in the category of bounded below cochain complexes
-      -- in an abelian category. We assume that the left morphism `i` is a monomorphism,
-      -- and `p` an epimorphism with a degreewise injective kernel. Then, there exists
-      -- a lifting for `sq` if `i` or `p` is a quasi-isomorphism.
-      model_category_quillen-lifting :
-          {A B X Y : Plus 𝒞}
-          (i : A ⟶⟨ FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞) ⟩ B)
-          (p : X ⟶⟨ FullSubcategoryᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) (plus 𝒞) ⟩ Y)
-          ⦃monoi : Mono i⦄ ⦃fibp : Fibration p⦄ (hip : WeakEquivalence i ∨₁ WeakEquivalence p)
-          → HasLiftingProperty i p
-      unfolding Abelian.epi_with_injective_kernel CategoryStruct-comp
-          degreewise_epi_with_injective_kernel plus
-      model_category_quillen-lifting {A} {B} {X} {Y} i p ⦃monoi⦄ ⦃fibp⦄ hip =
-          HasLiftingProperty.mk λ t b r.
-            let h =
-              g ⦃mi = mono_int_hom_full_subcategory_plus C i⦄
-                ((model_category_quillen-Fibration-iff p).0 fibp) X.property'
-                (Or.imp (model_category_quillen-WeakEquivalence-iff i).0
-                  (model_category_quillen-WeakEquivalence-iff p).0 hip)
-                (CommSq.map (ObjectProperty.ι _ _) r) in
-            CommSq.HasLift.mk (Nonempty.intro (record {
-              l = ObjectProperty.hom_mk (CommSq.lift _ ⦃hsq = h⦄);
-              fac_left' = in_eq (ObjectProperty.hom_ext _ (CommSq.fac_left _ ⦃hsq = h⦄));
-              fac_right' = in_eq (ObjectProperty.hom_ext _ (CommSq.fac_right _ ⦃hsq = h⦄));
-            }))
+      -- Consider a commutative square in the category `CochainComplex C ℤ`
+      -- where `C` is an abelian category.
+      -- ```
+      --    t
+      --  A ⟶ X
+      -- i|   |p
+      --  v   v
+      --  B ⟶ Y
+      --    b
+      -- ```
+      -- Assume that there exists a degreewise lifting `B.X n ⟶ X.X n` for any `n : ℤ`, that `Q` is
+      -- a cokernel of `i`, and `K` is a kernel of `p`.
+      -- If the cocycle `cocycle₁ sq hsq hQ hK : HomComplex.Cocycle Q K 𝟙` is a
+      -- coboundary, we show that the square admits a lifting `B ⟶ X`.
+      pub has_lift :
+          {Q : CochainComplex 𝒞 ℤ} {π : B ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ Q} {hπ : i ≫ π ≐ 𝟘}
+          (hQ : IsColimit (CokernelCofork.of_π π hπ)) {K : CochainComplex 𝒞 ℤ}
+          {ι : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ X} {hι : ι ≫ p ≐ 𝟘} (hK : IsLimit (KernelFork.of_ι ι hι))
+          (α : HomComplex-Cochain Q K 𝟘) (hα : HomComplex.δ 𝟘 𝟙 α ≡ (cocycle₁ hQ hK).0)
+          → CommSq.HasLift sq
+      unfolding cocycle₁' HomComplex.Cocycle.hom_of HomComplex.Cocycle.mk
+      has_lift {Q} {π} {hπ} hQ {K} {ι} {hι} hK α hα = CommSq.HasLift.mk (Nonempty.intro (record {
+        l = HomComplex.Cocycle.hom_of L;
+        fac_left' = in_eq fl;
+        fac_right' = in_eq fr;
+      }))
         where
-          H : (K : CochainComplex 𝒞 ℤ) (n : ℤ) → HomologicalComplex.HasHomology K n
-          H K n =
-              recode (
-                (category_with_homology_of_abelian ⦃𝒞 = 𝒞⦄).has_homology
-                  (HomologicalComplex.sc K n))
+          Φ : HomComplex-Cochain B X (# 0)
+          Φ =
+              cochain₀
+              - HomComplex.Cochain.comp (HomComplex.Cochain.of_hom π)
+                  (HomComplex.Cochain.comp α (HomComplex.Cochain.of_hom ι) (in_eq (add-zero (# 0))))
+                  (in_eq (zero-add (# 0)))
 
-          g :
-              {A B Z Y : CochainComplex 𝒞 ℤ}
-              {j : A ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ) ⟩ B}
-              {q : Z ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ) ⟩ Y} ⦃mi : Mono j⦄
-              (e : El (degreewise_epi_with_injective_kernel 𝒞 Z Y q)) (x : El (plus 𝒞 Z))
-              (o : QuasiIso j ⦃homK = H A⦄ ⦃homL = H B⦄ ∨₁ QuasiIso q ⦃homK = H Z⦄ ⦃homL = H Y⦄)
-              {t : A ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ) ⟩ Z}
-              {b : B ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ) ⟩ Y} (s : CommSq t j q b)
-              → CommSq.HasLift s
-          g {Z} {j} {q} ⦃mi⦄ e x o s =
-              let E = HomologicalComplex.eval 𝒞 (ComplexShape.up ℤ) in
-              let L : (n : ℤ) → CommSq.LiftStruct (CommSq.map (E n) s) = λ n.
-                Nonempty.some
-                  ((Abelian.epi_with_injective_kernel-has_lifting_property (e ⬝ n) ((⇓ j).f n)
-                      ⦃monoi = HomologicalComplex.mono_f j n⦄).sq_has_lift'
-                    _ _ (CommSq.map (E n) s)).exists_lift' in
-              let β =
-                Lifting.cocycle₁ s L (cokernel_is_cokernel j) {hι = in_eq (kernel-condition q)}
-                  (kernel_is_kernel q) in
-              obtain (out_ex x) λ d u.
-                let instance sg = (IsStrictlyGe.iff (kernel q) d).1 λ k l.
-                  (IsZero.iff_id-eq-zero _).1 (
-                    (cancel_Mono ((⇓ (kernel-ι q)).f k)
-                        ⦃monof = HomologicalComplex.mono_f (kernel-ι q) ⦃monoφ = equalizer-ι_mono⦄
-                          k⦄).0
-                      (IsZero.eq_of_tgt (IsZero-of_IsStrictlyGe Z d k l ⦃sgKn = dec u⦄) _ _)) in
-                let instance ij : (n : ℤ) → CategoryTheory.Injective 𝒞 ((kernel q).X n) = λ n.
-                  let instance z =
-                    HomologicalComplex.preserves_zero_morphisms_eval C ⦃𝒱 = 𝒞⦄ (ComplexShape.up ℤ)
-                      n in
-                  let instance y = HomologicalComplex.preserves_limit_eval (parallel_pair q 𝟘) n in
-                  let instance v = has_kernel_map_of_preserves (E n) q in
-                  CategoryTheory.Injective.of_iso
-                    (Iso.symm (
-                      as_iso (kernel_comparison q (E n)) ⦃isof = is_iso_kernel_comparison (E n) q⦄))
-                    (dec (e ⬝ n ⬝₁)) in
-                let instance ki = IsKInjective.of_Injective (kernel q) d in
-                obtain
-                  (or_elim o
-                    (λ h.
-                      IsKInjective.eq-δ_of_cocycle β
-                        (ShortComplex.ShortExact.Acyclic-X₃
-                          (ShortComplex.ShortExact.mk (ShortComplex.Exact.cokernel j) ⦃mono_f = mi⦄
-                            ⦃epi_g = coequalizer-π_epi⦄)
-                          h)
-                        (# 0) (omega (nat_arith, int_arith)))
-                    λ h.
-                      IsKInjective.eq-δ_of_cocycle' β
-                        (ShortComplex.ShortExact.Acyclic-X₁
-                          (ShortComplex.ShortExact.mk (ShortComplex.Exact.kernel q)
-                            ⦃mono_f = equalizer-ι_mono⦄
-                            ⦃epi_g = degreewise_epi_with_injective_kernel-epi e⦄)
-                          h)
-                        (# 0) (omega (nat_arith, int_arith)))
-                  λ a w.
-                    Lifting.has_lift s L {hπ = in_eq (cokernel-condition j)}
-                      (cokernel_is_cokernel j) {hι = in_eq (kernel-condition q)}
-                      (kernel_is_kernel q) a w
+          L : HomComplex.Cocycle B X (# 0)
+          L = HomComplex.Cocycle.mk Φ (# 1) (in_eq (zero-add (# 1))) (
+              in_eq (
+                HomComplex.δ-sub (# 0) (# 1) _ _
+                ∙ ap (λ y. HomComplex.δ (# 0) (# 1) cochain₀ - y)
+                    (HomComplex.δ-of_hom-comp π
+                        (HomComplex.Cochain.comp α (HomComplex.Cochain.of_hom ι)
+                          (in_eq (add-zero (# 0))))
+                        (# 1)
+                      ∙ ap
+                          (λ z.
+                            HomComplex.Cochain.comp (HomComplex.Cochain.of_hom π) z
+                              (in_eq (zero-add (# 1))))
+                          (HomComplex.δ-comp-of_hom α ι (# 1)
+                            ∙ ap
+                                (λ z.
+                                  HomComplex.Cochain.comp z (HomComplex.Cochain.of_hom ι)
+                                    (in_eq (add-zero (ℤ# 1))))
+                                hα)
+                      ∙ comp-coe-cocycle₁-comp hQ hK)
+                ∙ sub_self _))
 
-      instance pub model_category_quillen-has_lifting_property_of_mono_of_weak_equivalence :
-          {A B X Y : Plus 𝒞} (i : A ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ B)
-          (p : X ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ Y) ⦃monoi : Mono i⦄ ⦃wei : WeakEquivalence i⦄
-          ⦃fibp : Fibration p⦄
-          → HasLiftingProperty i p
-      model_category_quillen-has_lifting_property_of_mono_of_weak_equivalence i p ⦃wei⦄ =
-          model_category_quillen-lifting i p (or_inl wei)
+          h₁ : (n : ℤ) → (⇓ i).f n ≫ (⇓ π).f n ≡ 𝟘
+          h₁ n =
+              unfold CategoryStruct-comp HomologicalComplex.comp in ap (λ f. (⇓ f).f n) (out_eq hπ)
 
-      instance pub model_category_quillen-has_lifting_property_of_mono_of_fibration :
-          {A B X Y : Plus 𝒞} (i : A ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ B)
-          (p : X ⟶⟨ CochainComplex.Plusᶜ 𝒞 ⟩ Y) ⦃monoi : Mono i⦄ ⦃fibp : Fibration p⦄
-          ⦃wep : WeakEquivalence p⦄
-          → HasLiftingProperty i p
-      model_category_quillen-has_lifting_property_of_mono_of_fibration i p ⦃wep⦄ =
-          model_category_quillen-lifting i p (or_inr wep)
+          h₂ : (n : ℤ) → (⇓ ι).f n ≫ (⇓ p).f n ≡ 𝟘
+          h₂ n =
+              unfold CategoryStruct-comp HomologicalComplex.comp in ap (λ f. (⇓ f).f n) (out_eq hι)
 
-      instance pub model_category_quillen-has_factorization_trivial_cofibrations :
-          ⦃eiC : EnoughInjectives 𝒞⦄
-          → MorphismProperty.HasFactorization
-              (trivial_cofibrations (CochainComplex.Plusᶜ 𝒞))
-              (fibrations (CochainComplex.Plusᶜ 𝒞))
-      unfolding CategoryStruct-comp plus trivial_cofibrations
-      model_category_quillen-has_factorization_trivial_cofibrations =
-          MorphismProperty.HasFactorization.mk λ X Y f. obtain (out_ex X.property') λ n hn.
-            obtain (out_ex Y.property') λ m hm.
-              obtain
-                (model_category_quillen-cm5a (⇓ f).hom (min (n - # 1) m)
-                  ⦃sgKn = IsStrictlyGe.of_ge X.obj _ n
-                    (le-sub_iff_add-le.0 (min-le_iff.1 (or_inl (le_refl (n - # 1)))))
-                    ⦃sgKq = dec hn⦄⦄
-                  ⦃sgLn = IsStrictlyGe.of_ge Y.obj _ m (min-le_iff.1 (or_inr (le_refl m)))
-                    ⦃sgKq = dec hm⦄⦄)
-                λ K' e1. obtain e1 λ hK e2. obtain e2 λ i e3. obtain e3 λ p h.
-                  Nonempty.intro (record {
-                    Z = record { obj = K'; property' = in_ex _ hK };
-                    i = ObjectProperty.hom_mk i;
-                    p = ObjectProperty.hom_mk p;
-                    fac' = in_eq (ObjectProperty.hom_ext _ h.1.1.1);
-                    hi' =
-                        in_and
-                          ((Cofibration.iff (ObjectProperty.hom_mk i)).0 (
-                            (model_category_quillen-Cofibration-iff (ObjectProperty.hom_mk i)).1
-                              ((Mono-iff (ObjectProperty.hom_mk i)).1 h.0)))
-                          ((WeakEquivalence.iff (ObjectProperty.hom_mk i)).0 (
-                            (model_category_quillen-WeakEquivalence-iff (ObjectProperty.hom_mk i)).1
-                              h.1.0));
-                    hp' = (Fibration.iff (ObjectProperty.hom_mk p)).0 (
-                        (model_category_quillen-Fibration-iff (ObjectProperty.hom_mk p)).1 h.1.1.0);
-                  })
+          hv : (n : ℤ)
+              → HomComplex.Cochain.v Φ n n (in_eq (add-zero n))
+                ≡ (hsq n).l
+                  - (⇓ π).f n ≫ HomComplex.Cochain.v α n n (in_eq (add-zero n)) ≫ (⇓ ι).f n
+          hv n =
+              HomComplex.Cochain.sub-v {F = B} {G = X} _ _ n n (in_eq (add-zero n))
+              ∙ ap₂ (λ x y. x - y) (HomComplex.Cochain.of_homs-v {F = B} {G = X} (λ k. (hsq k).l) n)
+                  (HomComplex.Cochain.zero-Cochain-comp-v {F = B} {K = X} _ _ n n
+                      (in_eq (add-zero n))
+                    ∙ ap₂ ◌≫◌ (HomComplex.Cochain.of_hom-v π n) (
+                        HomComplex.Cochain.comp-zero-Cochain-v {F = Q} {K = X} _ _ n n
+                          (in_eq (add-zero n))
+                        ∙ ap₂ ◌≫◌ refl (HomComplex.Cochain.of_hom-v ι n)))
 
-      instance pub model_category_quillen-has_factorization_cofibrations_trivial :
-          ⦃eiC : EnoughInjectives 𝒞⦄
-          → MorphismProperty.HasFactorization
-              (cofibrations (CochainComplex.Plusᶜ 𝒞))
-              (trivial_fibrations (CochainComplex.Plusᶜ 𝒞))
-      unfolding CategoryStruct-comp plus trivial_fibrations
-      model_category_quillen-has_factorization_cofibrations_trivial =
-          MorphismProperty.HasFactorization.mk λ X Y f. obtain (out_ex X.property') λ n hn.
-            obtain (out_ex Y.property') λ m hm.
-              obtain
-                (cm5b (⇓ f).hom (min (n - # 1) m)
-                  ⦃sgKn = IsStrictlyGe.of_ge X.obj _ n
-                    (le-sub_iff_add-le.0 (min-le_iff.1 (or_inl (le_refl (n - # 1)))))
-                    ⦃sgKq = dec hn⦄⦄
-                  ⦃sgLn = IsStrictlyGe.of_ge Y.obj _ m (min-le_iff.1 (or_inr (le_refl m)))
-                    ⦃sgKq = dec hm⦄⦄)
-                λ L' e1. obtain e1 λ hL e2. obtain e2 λ i e3. obtain e3 λ p e4. obtain e4 λ hi e5.
-                  obtain e5 λ hp e6. obtain e6 λ hq fac. Nonempty.intro (record {
-                    Z = record { obj = L'; property' = in_ex _ hL };
-                    i = ObjectProperty.hom_mk i;
-                    p = ObjectProperty.hom_mk p;
-                    fac' = in_eq (ObjectProperty.hom_ext _ fac);
-                    hi' = (Cofibration.iff (ObjectProperty.hom_mk i)).0 (
-                        (model_category_quillen-Cofibration-iff (ObjectProperty.hom_mk i)).1
-                          ((Mono-iff (ObjectProperty.hom_mk i)).1 (dec hi)));
-                    hp' =
-                        in_and
-                          ((Fibration.iff (ObjectProperty.hom_mk p)).0
-                            ((model_category_quillen-Fibration-iff (ObjectProperty.hom_mk p)).1 hp))
-                          ((WeakEquivalence.iff (ObjectProperty.hom_mk p)).0 (
-                            (model_category_quillen-WeakEquivalence-iff (ObjectProperty.hom_mk p)).1
-                              (dec hq)));
-                  })
+          gl :
+              {P0 P1 P2 P3 : C} {f : P0 ⟶⟨ 𝒞 ⟩ P1} {g : P1 ⟶⟨ 𝒞 ⟩ P2} {m : P2 ⟶⟨ 𝒞 ⟩ P3}
+              {l : P1 ⟶⟨ 𝒞 ⟩ P3} {u : P0 ⟶⟨ 𝒞 ⟩ P3} (h : f ≫ g ≡ 𝟘) (e : f ≫ l ≡ u)
+              → f ≫ (l - g ≫ m) ≡ u
+          gl {m = m} h e =
+              Preadditive.comp-sub _ _ _
+              ∙ ap₂ (λ x y. x - y) e (sym (Category.assoc _ _ _) ∙ ap (◌≫ m) h ∙ zero-comp)
+              ∙ sub-zero _
 
-      -- The Quillen model category structure on the category `CochainComplex.Plus C`
-      -- of bounded below cochain complexes in an abelian category `C` with enough injectives.
-      -- This instance is in no set of instances: bring it in by name.
-      instance abbrev pub model_category_quillen-model_category :
-          ⦃eiC : EnoughInjectives 𝒞⦄ → ModelCategory (CochainComplex.Plusᶜ 𝒞)
-      model_category_quillen-model_category =
-          ModelCategory.of_defaults model_category_quillen-category_with_fibrations
-            model_category_quillen-category_with_cofibrations
-            model_category_quillen-category_with_weak_equivalences (has_finite_limits C)
-            (has_finite_colimits C)
-            model_category_quillen-has_two_out_of_three_property_weak_equivalences
-            model_category_quillen-is_stable_under_retracts_weak_equivalences
-            model_category_quillen-is_stable_under_retracts_fibrations
-            model_category_quillen-is_stable_under_retracts_cofibrations
-            (λ _ _ _ _ i p j k l.
-              model_category_quillen-has_lifting_property_of_mono_of_weak_equivalence i p
-                ⦃monoi = model_category_quillen-mono i ⦃cofi = j⦄⦄ ⦃wei = k⦄ ⦃fibp = l⦄)
-            (λ _ _ _ _ i p j k l.
-              model_category_quillen-has_lifting_property_of_mono_of_fibration i p
-                ⦃monoi = model_category_quillen-mono i ⦃cofi = j⦄⦄ ⦃fibp = k⦄ ⦃wep = l⦄)
-            model_category_quillen-has_factorization_trivial_cofibrations
-            model_category_quillen-has_factorization_cofibrations_trivial
+          gr :
+              {P1 P2 P3 P4 P5 : C} {g : P1 ⟶⟨ 𝒞 ⟩ P2} {m : P2 ⟶⟨ 𝒞 ⟩ P3} {j : P3 ⟶⟨ 𝒞 ⟩ P4}
+              {l : P1 ⟶⟨ 𝒞 ⟩ P4} {q : P4 ⟶⟨ 𝒞 ⟩ P5} {u : P1 ⟶⟨ 𝒞 ⟩ P5} (h : j ≫ q ≡ 𝟘)
+              (e : l ≫ q ≡ u)
+              → (l - g ≫ m ≫ j) ≫ q ≡ u
+          gr {g = g} {m = m} h e =
+              Preadditive.sub-comp _ _ _
+              ∙ ap₂ (λ x y. x - y) e
+                  (Category.assoc _ _ _
+                    ∙ ap (g ≫◌) (Category.assoc _ _ _ ∙ ap (m ≫◌) h ∙ comp-zero)
+                    ∙ comp-zero)
+              ∙ sub-zero _
 
-  from Plus use
-      model_category_quillen-category_with_weak_equivalences as Plus-model_category_quillen-category_with_weak_equivalences,
-      model_category_quillen-category_with_cofibrations as Plus-model_category_quillen-category_with_cofibrations,
-      model_category_quillen-category_with_fibrations as Plus-model_category_quillen-category_with_fibrations,
-      model_category_quillen-has_two_out_of_three_property_weak_equivalences as Plus-model_category_quillen-has_two_out_of_three_property_weak_equivalences,
-      model_category_quillen-is_stable_under_retracts_weak_equivalences as Plus-model_category_quillen-is_stable_under_retracts_weak_equivalences,
-      model_category_quillen-is_stable_under_retracts_cofibrations as Plus-model_category_quillen-is_stable_under_retracts_cofibrations,
-      model_category_quillen-is_stable_under_retracts_fibrations as Plus-model_category_quillen-is_stable_under_retracts_fibrations,
-      model_category_quillen-mono as Plus-model_category_quillen-mono,
-      model_category_quillen-has_lifting_property_of_mono_of_weak_equivalence as Plus-model_category_quillen-has_lifting_property_of_mono_of_weak_equivalence,
-      model_category_quillen-has_lifting_property_of_mono_of_fibration as Plus-model_category_quillen-has_lifting_property_of_mono_of_fibration,
-      model_category_quillen-has_factorization_trivial_cofibrations as Plus-model_category_quillen-has_factorization_trivial_cofibrations,
-      model_category_quillen-has_factorization_cofibrations_trivial as Plus-model_category_quillen-has_factorization_cofibrations_trivial,
-      model_category_quillen-model_category as Plus-model_category_quillen-model_category
+          fl : i ≫ HomComplex.Cocycle.hom_of L ≡ t
+          fl = HomologicalComplex.hom_ext _ _ λ n.
+              unfold CategoryStruct-comp HomologicalComplex.comp in
+              ap (λ x. (⇓ i).f n ≫ x) (hv n) ∙ gl (h₁ n) (CommSq.LiftStruct.fac_left (hsq n))
 
-pub from CochainComplex.Plus use
-    model_category_quillen-category_with_weak_equivalences as CochainComplex-Plus-model_category_quillen-category_with_weak_equivalences,
-    model_category_quillen-category_with_cofibrations as CochainComplex-Plus-model_category_quillen-category_with_cofibrations,
-    model_category_quillen-category_with_fibrations as CochainComplex-Plus-model_category_quillen-category_with_fibrations,
-    model_category_quillen-has_two_out_of_three_property_weak_equivalences as CochainComplex-Plus-model_category_quillen-has_two_out_of_three_property_weak_equivalences,
-    model_category_quillen-is_stable_under_retracts_weak_equivalences as CochainComplex-Plus-model_category_quillen-is_stable_under_retracts_weak_equivalences,
-    model_category_quillen-is_stable_under_retracts_cofibrations as CochainComplex-Plus-model_category_quillen-is_stable_under_retracts_cofibrations,
-    model_category_quillen-is_stable_under_retracts_fibrations as CochainComplex-Plus-model_category_quillen-is_stable_under_retracts_fibrations,
-    model_category_quillen-mono as CochainComplex-Plus-model_category_quillen-mono,
-    model_category_quillen-has_lifting_property_of_mono_of_weak_equivalence as CochainComplex-Plus-model_category_quillen-has_lifting_property_of_mono_of_weak_equivalence,
-    model_category_quillen-has_lifting_property_of_mono_of_fibration as CochainComplex-Plus-model_category_quillen-has_lifting_property_of_mono_of_fibration,
-    model_category_quillen-has_factorization_trivial_cofibrations as CochainComplex-Plus-model_category_quillen-has_factorization_trivial_cofibrations,
-    model_category_quillen-has_factorization_cofibrations_trivial as CochainComplex-Plus-model_category_quillen-has_factorization_cofibrations_trivial,
-    model_category_quillen-model_category as CochainComplex-Plus-model_category_quillen-model_category
+          fr : HomComplex.Cocycle.hom_of L ≫ p ≡ b
+          fr = HomologicalComplex.hom_ext _ _ λ n.
+              unfold CategoryStruct-comp HomologicalComplex.comp in
+              ap (λ x. x ≫ (⇓ p).f n) (hv n) ∙ gr (h₂ n) (CommSq.LiftStruct.fac_right (hsq n))
+
+-- ── rulesets
+pub ruleset simps = (CochainComplex.Lifting.comp-coe-cocyle₁'-v-eq-zero,
+    CochainComplex.Lifting.coe-cocycle₁'-v-comp-eq-zero, CochainComplex.Lifting.π-f-cochain₁-v-ι-f,
+    CochainComplex.Lifting.π-f-cochain₁-v-ι-f_assoc,
+    CochainComplex.Lifting.comp-coe-cocyle₁'-v-eq-zero_assoc,
+    CochainComplex.Lifting.coe-cocycle₁'-v-comp-eq-zero_assoc)

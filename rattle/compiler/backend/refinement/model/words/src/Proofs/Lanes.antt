@@ -1,198 +1,148 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A bit vector as lanes of `w` bits. Two vectors are shown equal by `same_lanes`, and the other
--- lemmas work out a lane of each.
+-- Membership in the lists that the model's functions make. `X86.Proofs.Basics` has more.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLemmas.Digits use of_digits, to_digits
-from RattleLemmas.Proofs.Digits use map-mod-to_digits, of_digits-to_digits
-from RattleLemmas.Proofs.Numbers use div-two-pow-div, mul-add-le
-from RattleX86Words.Proofs.Bits use bit-lane, bitwise_rules, same_bits
-from RattleX86Words.Proofs.Lists use contains-range', length-map, length-range', map-range_congr
-from RattleX86Words.Proofs.Words use
-    lane_lowest, toNat-lane, toNat-ofNat_of_lt, toNat-zero, zext_self
-from X86.Arith.Lanes use mapLanes, setLanes, zipLanes
-from X86.Base.Bits use Bits, Byte, lane, ofBytes, ofLanes, ofList, ofNat, splice, toNat, zext
-from X86.Init use eqNat, ◌>>>◌
-from X86.Std.BitVec use append, ext, toNat_lt, toNat_ofNat
-from X86.Std.List use List, [], contains, foldr, getD, length, map, range, range', ◌∷◌
-from native.Bits use two-pow-le-two-pow, two-pow-pos
-from native.Bool use eqb, ltb
-from native.Nat use
-    add-mul-div_left, add-mul-mod_self_left, div-add-mod, div-eq_of_lt, div-one, mod-eq_of_lt,
-    mul-div-le, mul-suc, mul-zero, zero-div, zero-mod
-from std.Bool use cond
-from std.List use map-map
-from std.Path use ap, fun_ext, refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleX86Words.Lists use Every
+from X86.Init use DecidableEq, eqNat, ◌==◌
+from X86.Proofs.Basics use any_mem, by_cases
+from X86.Std.List use
+    List, [], all, any, contains, filter, flatten, head, length, map, range, range', tail, zip,
+    ◌++◌, ◌∈◌, ◌∷◌
+from native.Bool use leb, ltb
+from std.Bool use Bool, false, false≢true, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, refl, subst⁻¹, ◌≡◌
 
--- A lane ends before a later one starts. This is the one fact here that isn't linear.
-before : (w i later : ℕ) → i < later → w * i + w ≤ w * later
-before w i later is_earlier = omega (mul-add-le i w later w is_earlier omega)
+mod _ {A : Type 0} where
+  -- ## Taking a membership apart
 
--- ## Lanes of a part
+  abbrev HeadOrTail : A → List A → Type 0
+  HeadOrTail _ [] = ⊥
+  HeadOrTail a (first ∷ rest) = (a ≡ first) ⊎ (a ∈ rest)
 
-pub lane_whole : {n : ℕ} (x : Bits n) → lane x n 0 ≡ x
-lane_whole x = rw (lane_lowest, zext_self)
+  head_or_tail : {a : A} {xs : List A} → a ∈ xs → HeadOrTail a xs
+  head_or_tail head = inl refl
+  head_or_tail (tail later) = inr later
 
-pub lane-zero : (n w i : ℕ) → lane (ofNat n 0) w i ≡ ofNat w 0
-lane-zero n w i = same_bits _ _ λ j _. simp bitwise_rules grind_qf
+  pub not-mem-nil : {a : A} → a ∈ [] → ⊥
+  not-mem-nil member = head_or_tail member
 
-mod _ {n : ℕ} where
-  pub lane-zext : (m w i : ℕ) (x : Bits n) → w * suc i ≤ m → lane (zext m x) w i ≡ lane x w i
-  lane-zext m w i x inside = same_bits _ _ λ j _. simp bitwise_rules grind_qf
+  pub mem-cons : {a first : A} {rest : List A} → a ∈ first ∷ rest → (a ≡ first) ⊎ (a ∈ rest)
+  mem-cons member = head_or_tail member
 
-  pub lane-shr :
-      (x : Bits n) (w skipped i : ℕ) → lane (x >>> (w * skipped)) w i ≡ lane x w (skipped + i)
-  lane-shr x w skipped i = same_bits _ _ λ j _. simp bitwise_rules grind_qf
+  pub Every-nil : (P : A → Type 0) → Every [] P
+  Every-nil P _ member = absurd (not-mem-nil member)
 
-  pub lane-lane : (x : Bits n) (outer w count block i : ℕ)
-      → outer ≡ w * count
-      → i < count
-      → lane (lane x outer block) w i ≡ lane x w (count * block + i)
-  lane-lane x outer w count block i divides inside =
-      same_bits _ _
-        λ j _. simp bitwise_rules (grind_qf (before w i count inside, ap (◌* block) divides))
+  pub Every-cons :
+      {P : A → Type 0} {first : A} {rest : List A} → P first → Every rest P → Every (first ∷ rest) P
+  Every-cons {P} of_first of_rest a member = elim (mem-cons member) [
+    | inl same ↦ subst⁻¹ P same of_first
+    | inr later ↦ of_rest a later
+  ]
 
-  pub lane-append : {m : ℕ} (w count : ℕ) (low : Bits n) (high : Bits m) (i : ℕ)
-      → n ≡ w * count
-      → lane (append high low) w i ≡ cond (ltb i count) (lane low w i) (lane high w (i - count))
-  lane-append w count low high i divides = same_bits _ _ λ j _.
-      let split : count ≤ i → w * i ≡ w * (count + (i - count)) = λ later. ap (w *◌) omega in
-      simp bitwise_rules (grind_qf (before w i count))
+  pub Every-tail :
+      {P : A → Type 0} {first : A} {rest : List A} → Every (first ∷ rest) P → Every rest P
+  Every-tail every a later = every a (tail later)
 
-  pub lane-splice : {w : ℕ} (x : Bits n) (index : ℕ) (part : Bits w) (i : ℕ)
-      → w * i + w ≤ n
-      → lane (splice x (w * index) part) w i ≡ cond (eqb i index) part (lane x w i)
-  lane-splice {w} x index part i inside = same_bits _ _ λ j small.
-      let same : i ≡ index → w * i ≡ w * index = ap (w *◌) in
-      simp bitwise_rules (grind_qf (before w i index, before w index i))
+  -- ## Appending
 
-  pub same_lanes : (w : ℕ) (x y : Bits n)
-      → w * (n / w) ≡ n
-      → ((i : ℕ) → i < n / w → lane x w i ≡ lane y w i)
-      → x ≡ y
-  same_lanes w x y divides agree = same_bits x y λ j inside. grind_qf (agree (j / w),
-      bit-lane x w (j / w) (j % w), bit-lane y w (j / w) (j % w), div-add-mod j w,
-      before w (n / w) (j / w + 1))
+  pub mem-append_left : {a : A} {xs : List A} (ys : List A) → a ∈ xs → a ∈ xs ++ ys
+  mem-append_left ys head = head
+  mem-append_left ys (tail later) = tail (mem-append_left ys later)
 
--- ## A vector from its lanes
+  pub mem-append_right : {a : A} (xs : List A) {ys : List A} → a ∈ ys → a ∈ xs ++ ys
+  mem-append_right [] member = member
+  mem-append_right (_ ∷ rest) member = tail (mem-append_right rest member)
 
-mod _ {w : ℕ} where
-  abbrev value : List (Bits w) → ℕ
-  value lanes = of_digits (2 ^ w) (map (λ (it : Bits w). toNat it) lanes)
+  pub mem-flatten : {a : A} {l : List A} {ls : List (List A)} → l ∈ ls → a ∈ l → a ∈ flatten ls
+  mem-flatten head inner = mem-append_left _ inner
+  mem-flatten (tail {x} later) inner = mem-append_right x (mem-flatten later inner)
 
-  value-lt : (lanes : List (Bits w)) → value lanes < 2 ^ (w * length lanes)
-  value-lt [] = two-pow-pos _
-  value-lt (first ∷ rest) =
-      rw (mul-suc w (length rest)) (omega (toNat_lt first, before (2 ^ w) _ _ (value-lt rest)))
+  -- ## Tests
 
-  value_digit : (lanes : List (Bits w)) (i : ℕ)
-      → value lanes / 2 ^ (w * i) % 2 ^ w ≡ toNat (getD lanes i (ofNat w 0))
-  value_digit [] i = simp (zero-div, zero-mod, toNat-zero)
-  value_digit (first ∷ rest) zero =
-      simp (mul-zero, div-one, add-mul-mod_self_left) (mod-eq_of_lt (toNat_lt first))
-  value_digit (first ∷ rest) (suc i) =
-      let shifted : value (first ∷ rest) / 2 ^ w ≡ value rest =
-        omega (add-mul-div_left (toNat first) (value rest) (two-pow-pos w),
-          div-eq_of_lt (toNat_lt first)) in
-      let start : w * suc i ≡ w + w * i = omega in
-      rw (start, ← div-two-pow-div, shifted) (value_digit rest i)
+  pub passes_of_all :
+      (test : A → Bool) {a : A} {l : List A} → a ∈ l → all l test ≡ true → test a ≡ true
+  passes_of_all test head passed = grind_qf
+  passes_of_all test (tail later) passed = passes_of_all test later grind_qf
 
-pub ofList-eq-ofNat : (n : ℕ) {w : ℕ} (lanes : List (Bits w))
-    → ofList n lanes ≡ ofNat n (of_digits (2 ^ w) (map (λ (it : Bits w). toNat it) lanes))
-unfolding ofList
-ofList-eq-ofNat n {w} lanes = ap (ofNat n) (folds lanes)
-  where
-    folds : (lanes : List (Bits w))
-        → foldr (λ (it : Bits w) above. toNat it + 2 ^ w * above) 0 lanes ≡ value lanes
-    folds [] = refl
-    folds (_ ∷ rest) = rw (folds rest)
+  pub any_found :
+      (xs : List A) (test : A → Bool) → any xs test ≡ true → (a : A) × (a ∈ xs) × (test a ≡ true)
+  any_found [] test passed = absurd (false≢true passed)
+  any_found (first ∷ rest) test passed =
+      by_cases (test first) (λ yes. (first, head, yes))
+        λ no. let later = any_found rest test grind_qf in (later.0, tail later.1, later.2)
 
-toNat-ofList : (n : ℕ) {w : ℕ} (lanes : List (Bits w))
-    → w * length lanes ≤ n
-    → toNat (ofList n lanes) ≡ value lanes
-toNat-ofList n lanes fit =
-    rw ofList-eq-ofNat (toNat-ofNat_of_lt n _ (omega (value-lt lanes, two-pow-le-two-pow _ n fit)))
+  pub not-any :
+      (xs : List A) (test : A → Bool) → Every xs (λ a. test a ≡ false) → any xs test ≡ false
+  not-any [] test _ = refl
+  not-any (first ∷ rest) test fails = rw (fails first head) (not-any rest test (Every-tail fails))
 
-pub lane-ofList : (n : ℕ) {w : ℕ} (lanes : List (Bits w)) (i : ℕ)
-    → w * length lanes ≤ n
-    → lane (ofList n lanes) w i ≡ getD lanes i (ofNat w 0)
-lane-ofList n lanes i fit =
-    ext _ _ (rw (toNat-lane, toNat-ofList n lanes fit) (value_digit lanes i))
+  pub filter_keeps_all :
+      (test : A → Bool) (xs : List A) → Every xs (λ a. test a ≡ true) → filter test xs ≡ xs
+  filter_keeps_all test [] _ = refl
+  filter_keeps_all test (first ∷ rest) passes =
+      rw (passes first head, filter_keeps_all test rest (Every-tail passes))
 
-getD-map-range' : {A : Type 0} (f : ℕ → A) (start count i : ℕ) (default : A)
-    → i < count
-    → getD (map f (range' start count)) i default ≡ f (start + i)
-getD-map-range' f start zero i default inside = absurd omega
-getD-map-range' f start (suc count) zero default _ = ap f omega
-getD-map-range' f start (suc count) (suc i) default inside =
-    getD-map-range' f (suc start) count i default omega ∙ ap f omega
+mod _ {A : Type 0} ⦃i : DecidableEq A⦄ where
+  pub contains_of_mem : {a : A} {l : List A} → a ∈ l → contains l a ≡ true
+  contains_of_mem {a} member = any_mem (λ it. a == it) member (i.beq_self a)
 
-mod _ (n w : ℕ) (f : ℕ → Bits w) where
-  unfolding ofLanes
+  pub mem_of_contains : (xs : List A) (a : A) → contains xs a ≡ true → a ∈ xs
+  mem_of_contains xs a contained =
+      let found = any_found xs (λ it. a == it) contained in
+      subst⁻¹ (◌∈ xs) (i.eq_of_beq a found.0 found.2) found.1
 
-  lanes_fit : w * length (map f (range (n / w))) ≤ n
-  lanes_fit = rw (length-map, length-range') (mul-div-le n w)
+-- ## Mapping
 
-  pub toNat-ofLanes :
-      toNat (ofLanes n w f) ≡ of_digits (2 ^ w) (map (λ i. toNat (f i)) (range (n / w)))
-  toNat-ofLanes = rw (toNat-ofList n _ lanes_fit, map-map)
+mod _ {A B : Type 0} where
+  pub length-map : (f : A → B) (xs : List A) → length (map f xs) ≡ length xs
+  length-map f [] = refl
+  length-map f (_ ∷ rest) = ap suc (length-map f rest)
 
-  pub lane-ofLanes : (i : ℕ) → i < n / w → lane (ofLanes n w f) w i ≡ f i
-  lane-ofLanes i inside =
-      lane-ofList n _ i lanes_fit ∙ getD-map-range' f 0 _ i _ inside ∙ ap f omega
+  pub Every-map :
+      (P : B → Type 0) (f : A → B) (xs : List A) → Every xs (λ a. P (f a)) → Every (map f xs) P
+  Every-map P f [] _ = Every-nil P
+  Every-map P f (first ∷ rest) every =
+      Every-cons (every first head) (Every-map P f rest (Every-tail every))
 
-  pub ofLanes_congr :
-      (g : ℕ → Bits w) → ((i : ℕ) → i < n / w → f i ≡ g i) → ofLanes n w f ≡ ofLanes n w g
-  ofLanes_congr g agree = rw (map-range_congr f g (n / w) agree)
+  pub map_source : (f : A → B) (xs : List A) {b : B} → b ∈ map f xs → (a : A) × (a ∈ xs) × (f a ≡ b)
+  map_source f xs {b} =
+      Every-map (λ it. (a : A) × (a ∈ xs) × (f a ≡ it)) f xs (λ a member. (a, member, refl)) b
 
-mod _ {n : ℕ} (w : ℕ) where
-  unfolding mapLanes zipLanes setLanes
+  pub mem-zip : (xs : List A) (ys : List B) {p : A × B} → p ∈ zip xs ys → (p.0 ∈ xs) × (p.1 ∈ ys)
+  mem-zip (x ∷ xs) (y ∷ ys) {p} member =
+      Every-cons {P = λ (it : A × B). (it.0 ∈ x ∷ xs) × (it.1 ∈ y ∷ ys)} {first = (x, y)}
+        (head, head) (λ it later. let both = mem-zip xs ys later in (tail both.0, tail both.1)) p
+        member
+  mem-zip _ _ member = absurd (not-mem-nil member)
 
-  pub eq-ofLanes : (x : Bits n) (f : ℕ → Bits w)
-      → w * (n / w) ≡ n
-      → ((i : ℕ) → i < n / w → lane x w i ≡ f i)
-      → x ≡ ofLanes n w f
-  eq-ofLanes x f divides agree =
-      same_lanes w _ _ divides λ i inside. rw (lane-ofLanes n w f i inside, agree i inside)
+-- ## Ranges
 
-  pub lane-mapLanes : (f : Bits w → Bits w) (x : Bits n) (i : ℕ)
-      → i < n / w
-      → lane (mapLanes w f x) w i ≡ f (lane x w i)
-  lane-mapLanes f x = lane-ofLanes n w λ i. f (lane x w i)
+pub length-range' : (start count : ℕ) → length (range' start count) ≡ count
+length-range' start zero = refl
+length-range' start (suc count) = ap suc (length-range' (suc start) count)
 
-  pub lane-zipLanes : (f : Bits w → Bits w → Bits w) (x y : Bits n) (i : ℕ)
-      → i < n / w
-      → lane (zipLanes w f x y) w i ≡ f (lane x w i) (lane y w i)
-  lane-zipLanes f x y = lane-ofLanes n w λ i. f (lane x w i) (lane y w i)
+pub contains-range' :
+    (start count n : ℕ) → contains (range' start count) n ≡ (leb start n && ltb n (start + count))
+contains-range' start zero n = grind_qf
+contains-range' start (suc count) n = grind_qf (contains-range' (suc start) count n)
 
-  lane-setLanes : (f : ℕ → Bits w) (indices : List ℕ) (x : Bits n) (i : ℕ)
-      → w * i + w ≤ n
-      → lane (setLanes x (map (λ index. (index, f index)) indices)) w i
-        ≡ cond (contains indices i) (f i) (lane x w i)
-  lane-setLanes f [] x i _ = refl
-  lane-setLanes f (first ∷ rest) x i inside =
-      lane-setLanes f rest _ i inside ∙ rw (lane-splice x first (f first) i inside) grind_qf
+pub range'_bounds :
+    (start count : ℕ) {i : ℕ} → i ∈ range' start count → (start ≤ i) × (i < start + count)
+range'_bounds start count {i} member =
+    grind_qf (contains_of_mem member, contains-range' start count i)
 
-  pub setLanes_all :
-      w * (n / w) ≡ n
-      → (f : ℕ → Bits w) (x : Bits n)
-      → setLanes x (map (λ index. (index, f index)) (range (n / w))) ≡ ofLanes n w f
-  setLanes_all divides f x = eq-ofLanes _ f divides λ i inside.
-      lane-setLanes f (range (n / w)) x i (omega (before w i _ inside))
-      ∙ rw (contains-range' 0 (n / w) i) grind_qf
+pub map-range'_alike : {A : Type 0} (f g : ℕ → A) (count here there : ℕ)
+    → ((index : ℕ) → index < count → f (here + index) ≡ g (there + index))
+    → map f (range' here count) ≡ map g (range' there count)
+map-range'_alike _ _ zero _ _ _ = refl
+map-range'_alike f g (suc count) here there alike = ap₂ ◌∷◌ (grind_qf only (alike 0 omega)) (
+    map-range'_alike f g count (suc here) (suc there)
+      λ index inside. grind_qf only (alike (suc index) omega))
 
--- ## Bytes
-
-pub ofBytes-eq-ofNat : (n : ℕ) (bytes : List Byte)
-    → ofBytes n bytes ≡ ofNat n (of_digits 256 (map (λ (it : Byte). toNat it) bytes))
-unfolding ofBytes
-ofBytes-eq-ofNat n = ofList-eq-ofNat n
-
-pub ofBytes-to_digits : (n count value : ℕ)
-    → ofBytes n (map (ofNat 8) (to_digits 256 count value)) ≡ ofNat n (value % 256 ^ count)
-ofBytes-to_digits n count value =
-    let cut : (λ (digit : ℕ). toNat (ofNat 8 digit)) ≡ (λ digit. digit % 256) =
-      fun_ext (toNat_ofNat 8) in
-    rw (ofBytes-eq-ofNat, map-map, cut, map-mod-to_digits, of_digits-to_digits 256 omega)
+pub map-range_congr : {A : Type 0} (f g : ℕ → A) (count : ℕ)
+    → ((i : ℕ) → i < count → f i ≡ g i)
+    → map f (range count) ≡ map g (range count)
+map-range_congr f g count agree = map-range'_alike f g count 0 0 λ i inside. agree (0 + i) omega

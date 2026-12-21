@@ -1,411 +1,437 @@
--- Copyright (c) 2024 Andrew Yang. All rights reserved.
+-- Copyright (c) 2025 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Formally smooth local algebras
+-- # Smooth locus of an algebra
+--
+-- Most results in this file are proved for algebras of finite presentations.
+-- Some of them are true for arbitrary algebras but the proof is substantially harder.
+--
+-- ## Main results
+-- - `Algebra.smooth_locus` : The set of primes that are smooth over the base.
+-- - `Algebra.basic_open-subset-smooth_locus_iff` : D(f) is contained in the smooth locus if and
+--   only if A_f is smooth over `R`.
+-- - `Algebra.smooth_locus-eq-univ_iff` :
+--   The smooth locus is the whole spectrum if and only if `A` is smooth over `R`.
+-- - `Algebra.IsOpen-smooth_locus` : The smooth locus is open.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Monoid.MulOneClass
-use mathlib.Algebra.Ring.Defs.CommRing
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
-from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+use mathlib.Algebra.Algebra.Tower.AlgEquiv
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+from mathlib.Algebra.Group.Submonoid.Basic use Submonoid-complete_lattice
+use mathlib.Algebra.Group.Submonoid.Membership.Submonoid
+from mathlib.Algebra.Module.LocalizedModule.Basic use LocalizedModule
+use mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule
+from mathlib.Algebra.Module.Projective use Module-Projective-of_free
+from mathlib.Base.Codes use ℕ_coded
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.GroupTheory.OreLocalization.Basic use
+    OreLocalization-coded, OreLocalization-is_scalar_tower, OreLocalization-is_scalar_tower_base,
+    OreLocalization-smul_comm_class
+from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
 use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Function
-use mathlib.Logic.Function.Basic.Injective
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one,
-    AlgHomClass-to_ring_hom_class, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul,
-    Algebra-to_smul_comm_class, CommMonoid-to_monoid, CommRing, CommRing-to_comm_semiring,
-    CommRing-to_ring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
-    DistribMulAction-to_mul_action, DivisionRing-to_ring, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Ideal-is_two_sided, IsScalarTower,
-    IsScalarTower-left, IsScalarTower-right, IsScalarTower-to_smul_comm_class, LinearMap-coded,
-    LinearMap-fun_like, LinearMap-fun_like-coe, Module-to_distrib_mul_action,
-    NonAssocSemiring-to_add_comm_monoid_with_one, Ring-to_add_comm_group, Ring-to_semiring,
-    RingHom-coded, RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomCompTriple-ids,
-    RingHomInvPair-ids, SMulCommClass, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    Submodule-add_comm_monoid, Submodule-has_module, Submodule-partial_order, Submodule-set_like,
-    Submodule-set_like-sort, TensorProduct-add_comm_monoid, TensorProduct-coded,
-    TensorProduct-has_module, TensorProduct-is_scalar_tower_left,
-    TensorProduct-left_distrib_mul_action, TensorProduct-left_module, algebra_map, mul-one,
-    one-smul, smul-eq-mul, smul_comm_class_self, ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌≪≫ₗ◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one, Algebra, Algebra-id,
+    Algebra-to_module, Algebra-to_smul, Algebra-to_smul_comm_class, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, DistribMulAction-to_mul_action, Ideal,
+    IsScalarTower, IsScalarTower-right, Module, Module-to_distrib_mul_action, Monoid-to_mul_action,
+    Monoid-to_semigroup, MulAction-to_semigroup_action, MulZeroOneClass-to_mul_one_class,
+    Ring-to_add_group_with_one, RingHomInvPair-ids, SemigroupAction-to_smul,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid, Submodule-set_like,
+    Submodule-set_like-coe, Submonoid-coded, Submonoid-partial_order, algebra_map, ◌≃ₗ⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, SameCode-refl, ap, fun_ext⁻, in_eq, refl, subst, sym, Π_encodes,
-    Σ_coded, ≡_encodes, 𝟘, 𝟙, ↥◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El-coded, El-encodes, ap, dec, enc, eqv, iff_by, mere, obtain, out_eq, out_ex, subst,
+    sym, unbox, via, Π_coded, Π_encodes, Ω, Ω_coded, ∃, ∥∥₁_mere, ⊥_encodes, 𝟙, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌,
+    ◌∙◌, ◌∩◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bijective, Injective, PartialOrder-to_preorder, Preorder-to_le, SetLike-has_membership,
-    Surjective, ◌∘◌
-from mathlib.RingTheory.Derivation.Basic use Derivation-fun_like-coe
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, PartialOrder-to_preorder,
+    Preorder-to_le, Set, Set-boolean_algebra, Set-coded, Set-has_compl, Set-has_inter, Set-has_le,
+    Set-has_membership, SetLike-has_membership, and_comm, and_congr, bot-le, compl-compl, set_of,
+    ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
+from mathlib.Prelude.Topology use IsOpen, IsOpenMapᵖ, IsTopologicalBasis-encodes
+from mathlib.RingTheory.EssentialFiniteness use
+    Algebra-EssFiniteType-of_finite_type, Algebra-ess_finite_type_localization
+from mathlib.RingTheory.Etale.Kaehler use
+    Algebra-H1Cotangent-is_localized_module, KaehlerDifferential-is_localized_module_map
 from mathlib.RingTheory.Extension.Basic use
-    Algebra-Extension-Cotangent-add_comm_group, Algebra-Extension-Cotangent-coded,
     Algebra-Extension-Cotangent-has_module_base, Algebra-Extension-is_scalar_tower_cotangent
-use mathlib.RingTheory.Finiteness.Defs.Submodule
-from mathlib.RingTheory.Flat.FaithfullyFlat.Basic use Module-FaithfullyFlat-of_nontrivial_of_free
+from mathlib.RingTheory.Extension.Cotangent.Basic use
+    Algebra-Extension-H1Cotangent-add_comm_group, Algebra-Extension-H1Cotangent-coded,
+    Algebra-Extension-H1Cotangent-has_module, Algebra-H1Cotangent-finite,
+    Algebra-finite_presentation_kaehler_differential
+from mathlib.RingTheory.FinitePresentation use Algebra-FiniteType-of_finite_presentation
+from mathlib.RingTheory.Flat.Basic use Module-Flat-of_projective
+use mathlib.RingTheory.Ideal.Prime.Ideal
 from mathlib.RingTheory.Kaehler.Basic use
-    KaehlerDifferential-add_comm_group, KaehlerDifferential-coded, KaehlerDifferential-has_module,
-    Ω⟨◌⁄◌⟩
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing, IsLocalRing-to_nontrivial
-from mathlib.RingTheory.LocalRing.ResidueField.Basic use
-    IsLocalRing-ResidueField-algebra, IsLocalRing-is_scalar_tower_residue_field
-from mathlib.RingTheory.LocalRing.ResidueField.Defs use
-    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-comm_ring,
-    IsLocalRing-ResidueField-field
-from mathlib.RingTheory.TensorProduct.Finite use Module-Finite-base_change
-from mathlib.RingTheory.TensorProduct.Free use Algebra-TensorProduct-free
+    KaehlerDifferential-add_comm_group, KaehlerDifferential-coded, KaehlerDifferential-finite,
+    KaehlerDifferential-has_module, KaehlerDifferential-is_scalar_tower_of_tower, Ω⟨◌⁄◌⟩
+from mathlib.RingTheory.Localization.AtPrime.Basic use Localization-AtPrime-is_local_ring
+from mathlib.RingTheory.Localization.Away.AdjoinRoot use Localization-Away-finite_presentation
+from mathlib.RingTheory.Localization.Defs use Localization-is_localization
+from mathlib.RingTheory.OreLocalization.Basic use OreLocalization-add_comm_monoid
+from mathlib.RingTheory.OreLocalization.Ring use
+    OreLocalization-algebra, OreLocalization-comm_ring, OreLocalization-has_module,
+    OreLocalization-module_of_is_scalar_tower
+from mathlib.RingTheory.Smooth.Basic use
+    Algebra-FormallySmooth-encodes, Algebra-Smooth-finite_presentation
+from mathlib.RingTheory.Spectrum.Prime.Defs use
+    PrimeSpectrum, PrimeSpectrum-coded, PrimeSpectrum-is_prime
+from mathlib.RingTheory.Spectrum.Prime.Topology use PrimeSpectrum-zariski_topology
+use mathlib.Topology.Bases.IsTopologicalBasis
+use mathlib.Topology.Defs.Basic.IsClosed
+use mathlib.Topology.Maps.Basic.IsOpenEmbedding
+from mathlib.Topology.Sets.Opens use Opens-coded, Opens-set_like, Opens-set_like-coe
+use mathlib.Topology.Sets.Opens.Opens
 use std.Logic.Iff
 
 pub mod Algebra where
-  pub from mathlib.Algebra.Algebra.Basic.Algebra use to_smul_comm_class
-  pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id, of_id_apply
-  pub from mathlib.RingTheory.Extension.Basic.Algebra use Extension
-  pub from mathlib.RingTheory.Smooth.Basic.Algebra use FormallySmooth
+  pub from mathlib.RingTheory.EssentialFiniteness.Algebra use EssFiniteType
+  pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra use H1Cotangent
+  pub from mathlib.RingTheory.FinitePresentation.Algebra use FinitePresentation
+  pub from mathlib.RingTheory.Smooth.Basic.Algebra use FormallySmooth, FormallySmoothᵖ, Smooth
 
   pub mod Extension where
-    pub from mathlib.RingTheory.Extension.Basic.Algebra.Extension use
-        Cotangent, cotangent_equiv, is_scalar_tower_cotangent, ker, ring_of_is_scalar_tower
-    pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.Extension use
-        cotangent_complex, cotangent_complex_base_change-eq-l_tensor-cotangent_complex
-    pub from mathlib.RingTheory.Smooth.Basic.Algebra.Extension use
-        FormallySmooth-iff_split_injection
+    pub mod H1Cotangent where
+      pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.Extension.H1Cotangent use
+          has_module
 
-    pub mod Cotangent where
-      pub from mathlib.RingTheory.Extension.Basic.Algebra.Extension.Cotangent use
-          add_comm_group, has_module_base, mk-Surjective
+  pub mod FinitePresentation where
+    pub from mathlib.RingTheory.FinitePresentation.Algebra.FinitePresentation use trans
 
-mod Ideal where
-  pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fg
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fgᵖ
+  pub mod FormallySmooth where
+    pub from mathlib.RingTheory.Smooth.Basic.Algebra.FormallySmooth use iff, iff_of_equiv
 
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use liftₐ
+  pub mod H1Cotangent where
+    pub from mathlib.RingTheory.Etale.Kaehler.Algebra.H1Cotangent use is_localized_module
+    pub from mathlib.RingTheory.Extension.Cotangent.Basic.Algebra.H1Cotangent use map
 
-mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
-  pub from mathlib.RingTheory.LocalRing.Module.IsLocalRing use
-      split_Injective_iff_l_tensor-ResidueField-Injective
-  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use ResidueField
+  pub mod Smooth where
+    pub from mathlib.RingTheory.Smooth.Basic.Algebra.Smooth use mk
 
-  pub mod ResidueField where
-    pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing.ResidueField use comm_ring
+mod IsLocalization where
+  pub from mathlib.RingTheory.Localization.Away.Basic.IsLocalization use Away
+  pub from mathlib.RingTheory.Localization.Basic.IsLocalization use alg_equiv, at_units
+  pub from mathlib.RingTheory.Localization.LocalizationLocalization.IsLocalization use
+      IsLocalization-IsLocalization-AtPrime-IsLocalization
 
-mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use of_algebra_map-eq'
-  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use to₁₃₄
+  pub mod Away where
+    pub from mathlib.RingTheory.Localization.Away.AdjoinRoot.IsLocalization.Away use
+        finite_presentation
+
+mod IsOpen where
+  pub from mathlib.Topology.Closure.IsOpen use iff_forall_mem-IsOpen
+  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
 
 mod KaehlerDifferential where
-  pub from mathlib.RingTheory.Extension.Cotangent.Basic.KaehlerDifferential use
-      cotangent_complex_base_change, cotangent_complex_base_change-tmul
-  pub from mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential use D, ker_to_tensor_apply
+  pub from mathlib.RingTheory.Etale.Kaehler.KaehlerDifferential use is_localized_module_map
+  pub from mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential use is_scalar_tower_of_tower, map
 
 mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      bijective, coe-coe, injective, symm, to_equiv
-  pub from mathlib.LinearAlgebra.TensorProduct.Tower.LinearEquiv use base_change
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm, to_equiv
+  pub from mathlib.RingTheory.Localization.Module.LinearEquiv use extend_scalars_of_is_localization
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp
-  pub from mathlib.LinearAlgebra.TensorProduct.Tower.LinearMap use
-      base_change-eq-l_tensor, base_change-tmul
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₂, flip, lcompₛₗ, mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use l_tensor
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.LinearMap use base_change
+mod Localization where
+  pub from mathlib.GroupTheory.MonoidLocalization.Away.Localization use Away
+  pub from mathlib.RingTheory.Localization.AtPrime.Basic.Localization use AtPrime
+
+  pub mod Away where
+    pub from mathlib.RingTheory.Localization.Away.AdjoinRoot.Localization.Away use
+        finite_presentation
+
+mod LocalizedModule where
+  pub from mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule use Away
+  pub from mathlib.RingTheory.Support.LocalizedModule use Subsingleton-iff_support-subset
 
 mod Module where
+  pub from mathlib.Algebra.Module.Projective.Module use Projective
   pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub from mathlib.RingTheory.Spectrum.Prime.FreeLocus.Module use
+      IsOpen-free_locus, basic_open-subset-free_locus_iff, free_locus, mem-free_locus
+  pub from mathlib.RingTheory.Support.Module use not_mem-support_iff, support, support-eq-zero_locus
 
-  pub mod FaithfullyFlat where
-    pub from mathlib.RingTheory.Flat.FaithfullyFlat.Basic.Module.FaithfullyFlat use
-        l_tensor-Injective_iff_Injective
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use of_equiv'
+    pub from mathlib.RingTheory.LocalRing.Module.Module.Free use of_Flat_of_IsLocalRing
 
-  pub mod Finite where
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use
-        of_Fg, of_Surjective, of_restrict_scalars-Finite
+  pub mod Projective where
+    pub from mathlib.Algebra.Module.Projective.Module.Projective use of_equiv, of_free
 
-mod RingHom where
-  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker·, mem-ker
+mod PrimeSpectrum where
+  pub from mathlib.RingTheory.Spectrum.Prime.Basic.PrimeSpectrum use mem-zero_locusᵖ, zero_locus
+  pub from mathlib.RingTheory.Spectrum.Prime.Topology.PrimeSpectrum use
+      IsBasis-basic-Opens, IsClosed-zero_locus, basic_open, basic_open-eq-zero_locus-compl,
+      basic_open-one, localization-Away-IsOpenEmbedding, localization-Away-comap-range
+  unfoldable pub from mathlib.RingTheory.Spectrum.Prime.RingHom.PrimeSpectrum use comap
 
-mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use left_has_smul, smul-tmul'
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
-
-  pub mod AlgebraTensorModule where
-    pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        cancel_base_change, cancel_base_change-tmul, cancel_base_change_symm_tmul, ext
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        lift, map, mk
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use
+      inter-subset_left, mem-inter, mem-inter_iff, mem_of_mem-inter_right, subset-inter_iff,
+      univ-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Image.Set use image-preimage-eq-inter-range
+  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iffᵖ
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image, mem-range
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use subset-compl_comm
+  unfoldable pub from mathlib.Data.Set.Defs.Set use image
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
 pub mod Algebra where
-  pub mod FormallySmooth where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-        ⦃rS : CommRing S⦄ where
-      pub iff_Injective-l_tensor-ResidueField-smul_comm_class {μ} :
-          ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S)
-          → let instance cP = P.Ring.coded in
-            let instance iP = P.comm_ring in
-            let instance i = Extension.ring_of_is_scalar_tower P {R₀ = R} in
-            SMulCommClass R P.Ring.carrier P.Ring.carrier
-      iff_Injective-l_tensor-ResidueField-smul_comm_class P =
-          to_smul_comm_class ⦃cA = P.Ring.coded⦄
-            ⦃sA = (CommRing.to_comm_semiring ⦃s = P.comm_ring⦄).to_semiring⦄
-            ⦃algRA = Extension.ring_of_is_scalar_tower P⦄
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
+      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ (p : Ideal A) ⦃primep : Ideal.IsPrime p⦄ where
+    abbrev pub IsSmoothAtᵖ : Ω
+    IsSmoothAtᵖ = FormallySmoothᵖ R (Localization.AtPrime p)
 
-      -- The **Jacobian criterion** for smoothness of local algebras. Suppose `S` is a local
-      -- `R`-algebra, and `𝟘 → I → P → S → 𝟘` is a presentation such that `P` is formally-smooth
-      -- over `R`, `Ω⟨ P ⁄ R ⟩` is finite free over `P`, (typically satisfied when `P` is the
-      -- localization of a polynomial ring of finite type) and `I` is finitely generated. Then `S`
-      -- is formally smooth iff k ⊗_S I/I² → k ⊗_P Ω_{P/R} is injective, where `k` is the residue
-      -- field of `S`.
-      pub iff_Injective-l_tensor-ResidueField {μ} :
-          ⦃lrS : IsLocalRing S⦄ ⦃algRS : Algebra R S⦄ (P : Extension {ℓ, κ, μ} R S)
-          ⦃fsRP : FormallySmooth R P.Ring.carrier ⦃cA = P.Ring.coded⦄ ⦃rA = P.comm_ring⦄
-            ⦃algRA = Extension.ring_of_is_scalar_tower P⦄⦄
-          ⦃freePR : let instance cP = P.Ring.coded in
-            let instance iP = P.comm_ring in
-            let instance j = Extension.ring_of_is_scalar_tower P {R₀ = R} in
-            Module.Free P.Ring.carrier Ω⟨ P.Ring.carrier ⁄ R ⟩⦄
-          ⦃finPR : let instance cP = P.Ring.coded in
-            let instance iP = P.comm_ring in
-            let instance j = Extension.ring_of_is_scalar_tower P {R₀ = R} in
-            Module.Finite P.Ring.carrier Ω⟨ P.Ring.carrier ⁄ R ⟩⦄
-          (h' : Ideal.Fg ⦃sR = _⦄ (Extension.ker P))
-          → let instance cP = P.Ring.coded in
-            let instance iP = P.comm_ring in
-            let instance i = P.algebra₂ in
-            let instance k = Extension.ring_of_is_scalar_tower P {R₀ = R} in
-            FormallySmooth R S
-            ↔ Injective
-                ⟦ LinearMap.l_tensor (IsLocalRing.ResidueField S) (Extension.cotangent_complex P) ⟧
-      unfolding Ideal.Fgᵖ Submodule.Fgᵖ
-      iff_Injective-l_tensor-ResidueField P h' =
-          let instance cP = P.Ring.coded in
-          let instance iP = Extension.comm_ring P in
-          let instance iP' = Extension.ring_of_is_scalar_tower P {R₀ = R} in
-          let instance iP₄ = Extension.algebra₂ P in
-          let instance iC = Extension.Cotangent.add_comm_group P in
-          let l = Extension.Cotangent.has_module_base {R₀ = S} {P = P} in
-          Iff.trans (Extension.FormallySmooth-iff_split_injection P) (
-            IsLocalRing.split_Injective_iff_l_tensor-ResidueField-Injective ⦃modRM = l⦄
-              ⦃finRM = Module.Finite.of_restrict_scalars-Finite P.Ring.carrier S _ ⦃modRM = _⦄
-                ⦃modAM = l⦄ ⦃stR = Extension.is_scalar_tower_cotangent {P = P}⦄
-                ⦃hM = Module.Finite.of_Surjective ⦃mM = _⦄ ⦃modSP = _⦄
-                  ⦃hM = Module.Finite.of_Fg {N = Extension.ker P} h'⦄ _
-                  (Extension.Cotangent.mk-Surjective {R = R} {P = P})⦄⦄
-              _)
+    -- An `R`-algebra `A` is smooth at a prime `p` of `A` if `Aₚ` is formally smooth over `R`.
+    --
+    -- This does not imply `Aₚ` is smooth over `R` under this library's definition even if `A` is
+    -- finitely presented, but it can be shown that this is equivalent to the stacks project
+    -- definition that `A` is smooth at `p` if and only if there exists `f ∉ p` such that A_f is
+    -- smooth over `R`. See `Algebra.basic_open-subset-smooth_locus_iff_Smooth` and
+    -- `Algebra.IsOpen-smooth_locus`.
+    abbrev pub IsSmoothAt : Type (ℓ ⊔ κ)
+    IsSmoothAt = FormallySmooth R (Localization.AtPrime p)
 
-    pub iff_Injective-cotangent_complex_base_change-ResidueField {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃lrS : IsLocalRing S⦄ ⦃algRS : Algebra R S⦄ (P : Type μ) ⦃cP : Coded P⦄ ⦃rP : CommRing P⦄
-        ⦃algRP : Algebra R P⦄ ⦃algPS : Algebra P S⦄ ⦃stR : IsScalarTower R P S⦄
-        ⦃fsRP : FormallySmooth R P⦄ ⦃freePR : Module.Free P Ω⟨ P ⁄ R ⟩⦄
-        ⦃finPR : Module.Finite P Ω⟨ P ⁄ R ⟩⦄ (h₁ : Surjective ⟦ algebra_map P S ⟧)
-        (h₂ : Ideal.Fg (RingHom.ker· (algebra_map P S)))
-        → FormallySmooth R S
-          ↔ Injective
-              ⟦ KaehlerDifferential.cotangent_complex_base_change R S P
-                (IsLocalRing.ResidueField S) ⟧
-    unfolding DFunLike.coe LinearMap.base_change LinearMap.compl₂ LinearMap.flip LinearMap.l_tensor
-        LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-        TensorProduct.AlgebraTensorModule.lift TensorProduct.AlgebraTensorModule.map
-        TensorProduct.AlgebraTensorModule.mk TensorProduct.map
-    iff_Injective-cotangent_complex_base_change-ResidueField {R} {S} P ⦃cP⦄ ⦃rP⦄ ⦃algRP⦄ ⦃algPS⦄
-          ⦃stR⦄ h₁ h₂ =
-        subst
-          (λ a.
-            FormallySmooth R S
-            ↔ Injective
-                ⟦ KaehlerDifferential.cotangent_complex_base_change R S P
-                  (IsLocalRing.ResidueField S) ⟧)
-          (sym e) main
-      where
-        P' : Extension {ℓ, κ, μ} R S
-        P' = record {
-          Ring = ⟨ P ⟩;
-          comm_ring = rP;
-          algebra₁ = algRP;
-          algebra₂ = algPS;
-          is_scalar_tower = stR;
-          σ = Function.surj_inv h₁;
-          algebra_map_σ' = λ x. in_eq (Function.surj_inv-eq h₁ x);
-        }
+  -- `smooth_locus R A` is the set of primes `p` of `A`
+  -- such that `Aₚ` is formally smooth over `R`.
+  unfoldable pub smooth_locus {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
+      ⦃algRA : Algebra R A⦄
+      → Set (PrimeSpectrum A)
+  smooth_locus R A = set_of λ p. IsSmoothAtᵖ R p.as_ideal ⦃primep = p.is_prime⦄
 
-        e : algRP ≡ Extension.ring_of_is_scalar_tower P' {R₀ = R}
-        e = refl
-
-        main :
-            FormallySmooth R S
-            ↔ Injective
-                ⟦ KaehlerDifferential.cotangent_complex_base_change R S P
-                  (IsLocalRing.ResidueField S) ⟧
-        main = Iff.trans (iff_Injective-l_tensor-ResidueField P' h₂) (
-            Iff.symm (
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄
+      ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ where
+    pub smooth_locus-eq-compl-support-inter : ⦃eftRA : EssFiniteType R A⦄
+        → smooth_locus R A
+          ≡ (Module.support A (H1Cotangent R A) ⦃modRM = Extension.H1Cotangent.has_module⦄) ᶜ
+            ∩ Module.free_locus A Ω⟨ A ⁄ R ⟩
+    smooth_locus-eq-compl-support-inter = Set.ext λ p.
+        let instance ip = PrimeSpectrum-is_prime p in
+        Iff.trans (h0 p) (
+          Iff.trans (FormallySmooth.iff _ _) (
+            Iff.trans and_comm (
               Iff.trans
-                (let p =
-                    ap (λ f. Injective ⟦ f ⟧)
-                      (Extension.cotangent_complex_base_change-eq-l_tensor-cotangent_complex P'
-                        (IsLocalRing.ResidueField S)) in
-                  (subst (λ X. X) p, subst (λ X. X) (sym p)))
-                let instance cP = P'.Ring.coded in
-                  Iff.trans
-                    (Equiv.comp-Injective _ (
-                      LinearEquiv.to_equiv (
-                        TensorProduct.AlgebraTensorModule.cancel_base_change P'.Ring.carrier S
-                          (IsLocalRing.ResidueField S) (IsLocalRing.ResidueField S)
-                          Ω⟨ P'.Ring.carrier ⁄ R ⟩)))
-                    (Equiv.Injective-comp
-                      (LinearEquiv.to_equiv (
-                        LinearEquiv.symm (
-                          TensorProduct.AlgebraTensorModule.cancel_base_change P'.Ring.carrier S
-                            (IsLocalRing.ResidueField S) (IsLocalRing.ResidueField S)
-                            (↥ Extension.ker P'))
-                        ≪≫ₗ LinearEquiv.base_change S (IsLocalRing.ResidueField S)
-                            (S ⊗⟨ P'.Ring.carrier ⟩ ↥ Extension.ker P') (Extension.Cotangent P')
-                            (Extension.cotangent_equiv P')))
-                      _)))
-
-    -- The **Jacobian criterion** for smoothness of local algebras. Suppose `S` is a local
-    -- `R`-algebra, and `𝟘 → I → P → S → 𝟘` is a presentation such that `P` is formally-smooth over
-    -- `R`, `Ω⟨ P ⁄ R ⟩` is finite free over `P`, (typically satisfied when `P` is the localization
-    -- of a polynomial ring of finite type) and `I` is finitely generated. Then `S` is formally
-    -- smooth iff k ⊗_S I → k ⊗_P Ω_{P/R} is injective, where `k` any field extension of the residue
-    -- field of `S`.
-    pub iff_Injective-cotangent_complex_base_change {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃lrS : IsLocalRing S⦄ ⦃algRS : Algebra R S⦄ (P : Type μ) ⦃cP : Coded P⦄ (K : Type ν)
-        ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃rP : CommRing P⦄ ⦃algRP : Algebra R P⦄ ⦃algPS : Algebra P S⦄
-        ⦃stR : IsScalarTower R P S⦄ ⦃algSK : Algebra S K⦄ ⦃algPK : Algebra P K⦄
-        ⦃stP : IsScalarTower P S K⦄ ⦃fsRP : FormallySmooth R P⦄ ⦃freePR : Module.Free P Ω⟨ P ⁄ R ⟩⦄
-        ⦃finPR : Module.Finite P Ω⟨ P ⁄ R ⟩⦄ (h₁ : Surjective ⟦ algebra_map P S ⟧)
-        (h₂ : Ideal.Fg (RingHom.ker· (algebra_map P S)))
-        (h₃ : IsLocalRing.maximal_ideal S ≤ RingHom.ker· (algebra_map S K))
-        → FormallySmooth R S
-          ↔ Injective ⟦ KaehlerDifferential.cotangent_complex_base_change R S P K ⟧
-    iff_Injective-cotangent_complex_base_change {R} {S} P K h₁ h₂ h₃ =
-        let instance cF = IsLocalRing.ResidueField.comm_ring S in
-        let instance algFK = RingHom.to_algebra (
-          RingHomClass.to_ring_hom {α = IsLocalRing.ResidueField S} {β = K} ⦃flF = AlgHom.fun_like⦄
-            ⦃rhF = AlgHomClass-to_ring_hom_class ⦃a = AlgHom.fun_like⦄ ⦃i = AlgHom.alg_hom_class⦄⦄
-            f) in
-        let instance st1 = IsScalarTower.of_algebra_map-eq' (sym (AlgHom.comp-algebra_map f)) in
-        let instance st2 = IsScalarTower.to₁₃₄ P S (IsLocalRing.ResidueField S) K in
-        let cc =
-          KaehlerDifferential.cotangent_complex_base_change R S P (IsLocalRing.ResidueField S) in
-        let bc = LinearMap.base_change K cc in
-        let e1 =
-          TensorProduct.AlgebraTensorModule.cancel_base_change P (IsLocalRing.ResidueField S) K K
-            (↥ (RingHom.ker· (algebra_map P S))) in
-        let e2 =
-          TensorProduct.AlgebraTensorModule.cancel_base_change P (IsLocalRing.ResidueField S) K K
-            Ω⟨ P ⁄ R ⟩ in
-        let l1 = (LinearEquiv.symm e1).to_linear_map in
-        let l2 = e2.to_linear_map in
-        let g =
-          LinearMap.comp {σ₁₂ = RingHom.id K} {σ₂₃ = RingHom.id K}
-            ⦃rhctσ₁₂ = mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple.ids⦄ l2
-            (LinearMap.comp {σ₁₂ = RingHom.id K} {σ₂₃ = RingHom.id K}
-              ⦃rhctσ₁₂ = mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple.ids⦄ bc l1) in
-        let gc : ⟦ g ⟧ ≡ ⟦ l2 ⟧ ∘ (⟦ bc ⟧ ∘ ⟦ l1 ⟧) = unfold DFunLike.coe in refl in
-        let H : g ≡ KaehlerDifferential.cotangent_complex_base_change R S P K =
-          TensorProduct.AlgebraTensorModule.ext λ x y.
-            fun_ext⁻ gc (x ⊗ₜ⟨ P ⟩ y)
-            ∙ ap (λ t. ⟦ l2 ⟧ (⟦ bc ⟧ t))
-                (fun_ext⁻ (LinearEquiv.coe-coe (LinearEquiv.symm e1)) (x ⊗ₜ⟨ P ⟩ y)
-                  ∙ TensorProduct.AlgebraTensorModule.cancel_base_change_symm_tmul P
-                      (IsLocalRing.ResidueField S) K x y)
-            ∙ ap ⟦ l2 ⟧ (
-                LinearMap.base_change-tmul cc x
-                  (𝟙 {α = IsLocalRing.ResidueField S} ⦃i = _⦄ ⊗ₜ⟨ P ⟩ y)
-                ∙ ap (λ t. x ⊗ₜ⟨ IsLocalRing.ResidueField S ⟩ t) (cbc_f _ y))
-            ∙ fun_ext⁻ (LinearEquiv.coe-coe e2) (
-                x
-                ⊗ₜ⟨ IsLocalRing.ResidueField S ⟩
-                  (𝟙 {α = IsLocalRing.ResidueField S} ⦃i = _⦄
-                    ⊗ₜ⟨ P ⟩ ⟦ KaehlerDifferential.D R P ⟧ y.0))
-            ∙ TensorProduct.AlgebraTensorModule.cancel_base_change-tmul P
-                (IsLocalRing.ResidueField S) K x (⟦ KaehlerDifferential.D R P ⟧ y.0)
-                (𝟙 {α = IsLocalRing.ResidueField S} ⦃i = _⦄)
-            ∙ ap (λ t. t ⊗ₜ⟨ P ⟩ ⟦ KaehlerDifferential.D R P ⟧ y.0)
-                (one-smul (IsLocalRing.ResidueField S) x)
-            ∙ sym (cbc_k x y) in
-        Iff.trans (iff_Injective-cotangent_complex_base_change-ResidueField P h₁ h₂) (
-          Iff.trans
-            (Iff.symm (
-              Module.FaithfullyFlat.l_tensor-Injective_iff_Injective (IsLocalRing.ResidueField S) K
-                cc))
-            (Iff.trans
-              (subst (λ φ. Injective ⟦ LinearMap.l_tensor K cc ⟧ ↔ Injective φ)
-                (sym (LinearMap.base_change-eq-l_tensor cc)) Iff.rfl)
-              (Iff.trans
-                (subst (λ φ. Injective ⟦ bc ⟧ ↔ Injective φ) (sym gc)
-                  (Iff.symm (
-                    Iff.trans
-                      (Injective.of_comp_iff
-                        (subst (λ φ. Injective φ) (sym (LinearEquiv.coe-coe e2))
-                          (LinearEquiv.injective e2))
-                        (⟦ bc ⟧ ∘ ⟦ l1 ⟧))
-                      (Injective.of_comp_iff' ⟦ bc ⟧ (
-                        subst (λ φ. Bijective φ) (sym (LinearEquiv.coe-coe (LinearEquiv.symm e1)))
-                          (LinearEquiv.bijective (LinearEquiv.symm e1)))))))
-                (subst (λ φ. Injective ⟦ g ⟧ ↔ Injective ⟦ φ ⟧) H Iff.rfl))))
+                (Iff.and
+                  (Iff.trans
+                    (Iff.symm (Equiv.Subsingleton-congr (
+                        LinearEquiv.to_equiv ⦃mM = _⦄ ⦃modM = _⦄ ⦃modM₂ = _⦄ (
+                          IsLocalizedModule.iso (Ideal.prime_compl p.as_ideal) ⦃modRM = mH⦄
+                            ⦃modRM' = _⦄
+                            (H1Cotangent.map R R A (Localization.AtPrime p.as_ideal) ⦃stR = _⦄)
+                            ⦃lmSf = H1Cotangent.is_localized_module R
+                              (Localization.AtPrime p.as_ideal) (Ideal.prime_compl p.as_ideal)⦄))))
+                    (Iff.trans (Iff.symm (Module.not_mem-support_iff ⦃modRM = mH⦄))
+                      (Iff.symm (Set.mem-compl_iff _ p))))
+                  (Iff.trans (h2 p) (Iff.symm Module.mem-free_locus)))
+                (Iff.symm (Set.mem-inter_iff p _ _)))))
       where
-        f : IsLocalRing.ResidueField S →ₐ⟨ S ⟩ K
-        f =
-            unfold IsLocalRing.ResidueField in
-            Ideal.Quotient.liftₐ (IsLocalRing.maximal_ideal S) (of_id S K) λ a ha.
-              let h : ⟦ algebra_map S K ⟧ a ≡ 𝟘 ⦃i = _⦄ =
-                (RingHom.mem-ker {R = S} {S = K} {F = S →+* K} ⦃flF = _⦄ {f = algebra_map S K}).0
-                  unfold ◌≤ᵖ◌ in h₃ ⬝ a ⬝ ha in
-              in_eq (of_id_apply {R = S} K a ∙ h)
+        mH : Module A (H1Cotangent R A)
+        mH = Extension.H1Cotangent.has_module
 
-        cbc_k : (a : K) (b : ↥ (RingHom.ker· (algebra_map P S)))
-            → ⟦ KaehlerDifferential.cotangent_complex_base_change R S P K ⟧ (a ⊗ₜ⟨ P ⟩ b)
-              ≡ a ⊗ₜ⟨ P ⟩ ⟦ KaehlerDifferential.D R P ⟧ b.0
-        cbc_k a b =
-            KaehlerDifferential.cotangent_complex_base_change-tmul {R = R} {S = S} a b
-            ∙ ap
-                (λ (t : K ⊗⟨ P ⟩ Ω⟨ P ⁄ R ⟩).
-                  ◌•◌
-                    ⦃i = TensorProduct.left_has_smul {R = P} {R' = K} {M = K} {N = Ω⟨ P ⁄ R ⟩}
-                      ⦃scR = to_smul_comm_class {R = P} {A = K}⦄⦄
-                    a t)
-                (KaehlerDifferential.ker_to_tensor_apply R P K _)
-            ∙ TensorProduct.smul-tmul' {R = P} a 𝟙 (⟦ KaehlerDifferential.D R P ⟧ b.0)
-            ∙ ap (λ (t : K). t ⊗ₜ⟨ P ⟩ ⟦ KaehlerDifferential.D R P ⟧ b.0)
-                (smul-eq-mul {α = K}
-                    ⦃mulα = mathlib.Algebra.Group.Monoid.MulOne-to_mul
-                      ⦃i = MulOneClass.to_mul_one ⦃i = Monoid.to_mul_one_class⦄⦄⦄
-                    a 𝟙
-                  ∙ mul-one {M = K} ⦃moM = Monoid.to_mul_one_class⦄ a)
+        h0 : (p : PrimeSpectrum A)
+            → let instance ip = PrimeSpectrum-is_prime p in
+              p ∈ smooth_locus R A ↔ FormallySmooth R (Localization.AtPrime p.as_ideal)
+        h0 p = unfold smooth_locus Set ◌∈ᵖ◌ in (dec, enc)
 
-        cbc_f : (a : IsLocalRing.ResidueField S) (b : ↥ (RingHom.ker· (algebra_map P S)))
-            → ⟦ KaehlerDifferential.cotangent_complex_base_change R S P
-                  (IsLocalRing.ResidueField S) ⟧
-                (a ⊗ₜ⟨ P ⟩ b)
-              ≡ a ⊗ₜ⟨ P ⟩ ⟦ KaehlerDifferential.D R P ⟧ b.0
-        cbc_f a b =
-            KaehlerDifferential.cotangent_complex_base_change-tmul {R = R} {S = S} a b
-            ∙ ap
-                (λ (t : IsLocalRing.ResidueField S ⊗⟨ P ⟩ Ω⟨ P ⁄ R ⟩).
-                  ◌•◌
-                    ⦃i = TensorProduct.left_has_smul {R = P} {R' = IsLocalRing.ResidueField S}
-                      {M = IsLocalRing.ResidueField S} {N = Ω⟨ P ⁄ R ⟩}
-                      ⦃scR = to_smul_comm_class {R = P} {A = IsLocalRing.ResidueField S}⦄⦄
-                    a t)
-                (KaehlerDifferential.ker_to_tensor_apply R P (IsLocalRing.ResidueField S) _)
-            ∙ TensorProduct.smul-tmul' {R = P} a 𝟙 (⟦ KaehlerDifferential.D R P ⟧ b.0)
-            ∙ ap (λ (t : IsLocalRing.ResidueField S). t ⊗ₜ⟨ P ⟩ ⟦ KaehlerDifferential.D R P ⟧ b.0)
-                (smul-eq-mul {α = IsLocalRing.ResidueField S}
-                    ⦃mulα = mathlib.Algebra.Group.Monoid.MulOne-to_mul
-                      ⦃i = MulOneClass.to_mul_one ⦃i = Monoid.to_mul_one_class⦄⦄⦄
-                    a 𝟙
-                  ∙ mul-one {M = IsLocalRing.ResidueField S} ⦃moM = Monoid.to_mul_one_class⦄ a)
+        h2 : (p : PrimeSpectrum A)
+            → let instance ip = PrimeSpectrum-is_prime p in
+              Module.Projective
+                (Localization.AtPrime p.as_ideal)
+                Ω⟨ Localization.AtPrime p.as_ideal ⁄ R ⟩
+              ↔ Module.Free
+                  (Localization.AtPrime p.as_ideal)
+                  (LocalizedModule (Ideal.prime_compl p.as_ideal) Ω⟨ A ⁄ R ⟩)
+        h2 p =
+            let instance ip = PrimeSpectrum-is_prime p in
+            let e =
+              LinearEquiv.extend_scalars_of_is_localization (Ideal.prime_compl p.as_ideal)
+                (Localization.AtPrime p.as_ideal)
+                ⦃stR' = KaehlerDifferential.is_scalar_tower_of_tower R
+                  (Localization.AtPrime p.as_ideal)⦄
+                (IsLocalizedModule.iso (Ideal.prime_compl p.as_ideal)
+                  (KaehlerDifferential.map R R A (Localization.AtPrime p.as_ideal) ⦃stR' = _⦄)
+                  ⦃lmSf = KaehlerDifferential.is_localized_module_map R A
+                    (Localization.AtPrime p.as_ideal) (Ideal.prime_compl p.as_ideal)⦄) in
+            (λ hh.
+                let instance hi = hh in
+                Module.Free.of_equiv' Module.Free.of_Flat_of_IsLocalRing (LinearEquiv.symm e),
+              λ hh. let instance hi = Module.Free.of_equiv' hh e in Module.Projective.of_free)
+
+    pub basic_open-subset-smooth_locus_iff : ⦃fpRA : FinitePresentation R A⦄ {f : A}
+        → ⟦ PrimeSpectrum.basic_open f ⟧ ⊆ smooth_locus R A ↔ FormallySmooth R (Localization.Away f)
+    basic_open-subset-smooth_locus_iff {f} =
+        subst (λ S. ⟦ PrimeSpectrum.basic_open f ⟧ ⊆ S ↔ FormallySmooth R (Localization.Away f))
+          (sym smooth_locus-eq-compl-support-inter)
+          (Iff.trans Set.subset-inter_iff (
+            Iff.trans and_comm (
+              Iff.trans
+                (and_congr hP (
+                  Iff.trans Set.subset-compl_comm (
+                    tr
+                      (ap (λ T. T ᶜ) (PrimeSpectrum.basic_open-eq-zero_locus-compl f)
+                        ∙ compl-compl (PrimeSpectrum.zero_locus ｛ f ｝ˢ))
+                      (Iff.trans
+                        (Iff.symm (LocalizedModule.Subsingleton-iff_support-subset ⦃modRM = _⦄))
+                        (Equiv.Subsingleton-congr (
+                          LinearEquiv.to_equiv ⦃mM = _⦄ ⦃modM = _⦄ ⦃modM₂ = _⦄ (
+                            IsLocalizedModule.iso (Submonoid.powers f) ⦃modRM = _⦄ ⦃modRM' = _⦄ (
+                              H1Cotangent.map R R A (Localization.Away f)
+                                ⦃stR = IsScalarTower.left R⦄))))))))
+                (Iff.symm (FormallySmooth.iff R (Localization.Away f))))))
+      where
+        tr : {X s t : Set (PrimeSpectrum A)} {Q : Type (ℓ ⊔ κ)} → s ≡ t → (X ⊆ t ↔ Q) → X ⊆ s ↔ Q
+        tr {X} {Q = Q} p h = subst (λ S. X ⊆ S ↔ Q) (sym p) h
+
+        e : LocalizedModule.Away f Ω⟨ A ⁄ R ⟩ ≃ₗ⟨ Localization.Away f ⟩ Ω⟨ Localization.Away f ⁄ R ⟩
+        e =
+            LinearEquiv.extend_scalars_of_is_localization (Submonoid.powers f) (Localization.Away f)
+              (IsLocalizedModule.iso (Submonoid.powers f)
+                (KaehlerDifferential.map R R A (Localization.Away f) ⦃stR' = IsScalarTower.left R⦄))
+
+        hP :
+            ⟦ PrimeSpectrum.basic_open f ⟧ ⊆ Module.free_locus A Ω⟨ A ⁄ R ⟩
+            ↔ Module.Projective (Localization.Away f) Ω⟨ Localization.Away f ⁄ R ⟩
+        hP =
+            Iff.trans Module.basic_open-subset-free_locus_iff
+              (λ h. Module.Projective.of_equiv e ⦃proRM = h⦄,
+                λ h. Module.Projective.of_equiv (LinearEquiv.symm e) ⦃proRM = h⦄)
+
+    pub basic_open-subset-smooth_locus_iff_Smooth : ⦃fpRA : FinitePresentation R A⦄ {f : A}
+        → ⟦ PrimeSpectrum.basic_open f ⟧ ⊆ smooth_locus R A ↔ Smooth R (Localization.Away f)
+    basic_open-subset-smooth_locus_iff_Smooth {f} =
+        Iff.trans basic_open-subset-smooth_locus_iff
+          (λ H. Smooth.mk H (
+              FinitePresentation.trans R A (Localization.Away f)
+                ⦃fpAB = IsLocalization.Away.finite_presentation f⦄),
+            λ H. H.formally_smooth)
+
+    pub smooth_locus-eq-univ_iff :
+        ⦃fpRA : FinitePresentation R A⦄ → smooth_locus R A ≡ Set.univ ↔ FormallySmooth R A
+    smooth_locus-eq-univ_iff =
+        simp
+          (FormallySmooth.iff_of_equiv (
+              AlgEquiv.restrict_scalars R (
+                IsLocalization.at_units A (Submonoid.powers 𝟙) {S = Localization.Away {M = A} 𝟙}
+                  (simp Submonoid.powers-one bot-le))),
+            ← basic_open-subset-smooth_locus_iff)
+          (simp (PrimeSpectrum.basic_open-one, Opens.coe-top, Set.univ-subset_iff) Iff.rfl)
+
+    pub smooth_locus-eq-univ : ⦃smoRA : Smooth R A⦄ → smooth_locus R A ≡ Set.univ
+    smooth_locus-eq-univ =
+        smooth_locus-eq-univ_iff.1 mathlib.RingTheory.Smooth.Basic.Algebra.Smooth-formally_smooth
+
+    pub smooth_locus-comap_of_IsLocalization {μ} :
+        {Af : Type μ} ⦃cAf : Coded Af⦄ ⦃rAf : CommRing Af⦄ ⦃algAAf : Algebra A Af⦄
+        ⦃algRAf : Algebra R Af⦄ ⦃stR : IsScalarTower R A Af⦄ (f : A)
+        ⦃awayfAf : IsLocalization.Away f Af⦄
+        → PrimeSpectrum.comap (algebra_map A Af) ⁻¹' smooth_locus R A ≡ smooth_locus R Af
+    unfolding smooth_locus PrimeSpectrum.comap Set ◌∈ᵖ◌
+    smooth_locus-comap_of_IsLocalization {Af} f = Set.ext λ p.
+        let instance ip = PrimeSpectrum-is_prime p in
+        let q = PrimeSpectrum.comap (algebra_map A Af) p in
+        let instance iq = PrimeSpectrum-is_prime q in
+        iff_by (eqv (FormallySmooth.iff_of_equiv (
+          AlgEquiv.restrict_scalars R (
+            IsLocalization.alg_equiv (Ideal.prime_compl q.as_ideal)
+              (Localization.AtPrime q.as_ideal) (Localization.AtPrime p.as_ideal)
+              ⦃locMQ = IsLocalization.IsLocalization-IsLocalization-AtPrime-IsLocalization
+                (Submonoid.powers f) (Localization.AtPrime p.as_ideal) p.as_ideal⦄))))
+
+  pub IsOpen-smooth_locus {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
+      ⦃algRA : Algebra R A⦄ ⦃fpRA : FinitePresentation R A⦄
+      → IsOpen (smooth_locus R A)
+  unfolding IsOpenMapᵖ Opens.IsBasisᵖ
+  IsOpen-smooth_locus {R} {A} = IsOpen.iff_forall_mem-IsOpen.1 λ x hx.
+      obtain
+        (IsTopologicalBasis.exists_subset_of_mem-IsOpen
+          (unbox ⦃m = mere λ x _ _. x⦄ PrimeSpectrum.IsBasis-basic-Opens) (fr x hx)
+          Module.IsOpen-free_locus)
+        λ v h. obtain (bas v h.0) λ f p.
+          main x hx f (subst (λ S. x ∈ S) (sym p) h.1.0)
+            (subst (λ S. S ⊆ Module.free_locus A Ω⟨ A ⁄ R ⟩) (sym p) h.1.1)
+    where
+      bas : (v : Set (PrimeSpectrum A))
+          → v ∈ SetLike.coe {B = PrimeSpectrum A} '' Set.range (PrimeSpectrum.basic_open {R = A})
+          → ∃ λ (f : A). ⟦ PrimeSpectrum.basic_open f ⟧ ≡ v
+      bas v hv =
+          obtain ((Set.mem-image _ _ v).0 hv)
+            λ U hU. obtain (Set.mem-range.0 hU.0) λ f hf. ∣ (f, ap (λ W. ⟦ W ⟧) hf ∙ hU.1) ∣₁
+
+      fr : (x : PrimeSpectrum A) → x ∈ smooth_locus R A → x ∈ Module.free_locus A Ω⟨ A ⁄ R ⟩
+      fr x hx =
+          Set.mem_of_mem-inter_right (subst (λ S. x ∈ S) smooth_locus-eq-compl-support-inter hx)
+
+      prj : (f : A)
+          → ⟦ PrimeSpectrum.basic_open f ⟧ ⊆ Module.free_locus A Ω⟨ A ⁄ R ⟩
+          → Module.Projective (Localization.Away f) Ω⟨ Localization.Away f ⁄ R ⟩
+      prj f hf =
+          Module.Projective.of_equiv
+            (LinearEquiv.extend_scalars_of_is_localization (Submonoid.powers f)
+              (Localization.Away f)
+              (IsLocalizedModule.iso (Submonoid.powers f) (
+                KaehlerDifferential.map R R A (Localization.Away f) ⦃stR' = IsScalarTower.left R⦄)))
+            ⦃proRM = Module.basic_open-subset-free_locus_iff.0 hf⦄
+
+      sm : (f : A)
+          → ⟦ PrimeSpectrum.basic_open f ⟧ ⊆ Module.free_locus A Ω⟨ A ⁄ R ⟩
+          → IsOpen (smooth_locus R (Localization.Away f))
+      sm f hf =
+          let instance i1 : FinitePresentation A (Localization.Away f) =
+            IsLocalization.Away.finite_presentation f in
+          let instance pr : Module.Projective (Localization.Away f) Ω⟨ Localization.Away f ⁄ R ⟩ =
+            prj f hf in
+          subst IsOpen
+            (sym (
+              smooth_locus-eq-compl-support-inter
+              ∙ ap (λ T. T ᶜ ∩ Module.free_locus (Localization.Away f) Ω⟨ Localization.Away f ⁄ R ⟩)
+                  (Module.support-eq-zero_locus ⦃modRM = _⦄)))
+            (IsOpen.inter (IsClosed.IsOpen-compl ⦃i = PrimeSpectrum.IsClosed-zero_locus _⦄)
+              Module.IsOpen-free_locus)
+
+      opn : (f : A)
+          → ⟦ PrimeSpectrum.basic_open f ⟧ ⊆ Module.free_locus A Ω⟨ A ⁄ R ⟩
+          → IsOpen (smooth_locus R A ∩ ⟦ PrimeSpectrum.basic_open f ⟧)
+      opn f hf =
+          subst IsOpen
+            (Set.image-preimage-eq-inter-range
+              ∙ ap (λ T. smooth_locus R A ∩ T)
+                  (PrimeSpectrum.localization-Away-comap-range (Localization.Away f) f))
+            (IsOpenEmbedding.is_open_map
+                (PrimeSpectrum.localization-Away-IsOpenEmbedding (Localization.Away f) f)
+              ⬝ _
+              ⬝ subst IsOpen (sym (smooth_locus-comap_of_IsLocalization f)) (sm f hf))
+
+      main : (x : PrimeSpectrum A)
+          → x ∈ smooth_locus R A
+          → (f : A) → x ∈ ⟦ PrimeSpectrum.basic_open f ⟧
+          → ⟦ PrimeSpectrum.basic_open f ⟧ ⊆ Module.free_locus A Ω⟨ A ⁄ R ⟩
+          → ∃ λ (t : Set (PrimeSpectrum A)). t ⊆ smooth_locus R A × (IsOpen t × x ∈ t)
+      main x hx f hxf hf = ∣ (smooth_locus R A ∩ ⟦ PrimeSpectrum.basic_open f ⟧,
+          (Set.inter-subset_left, (opn f hf, Set.mem-inter hx hxf))) ∣₁
+
+  pub mod IsSmoothAt where
+    pub exists_not_mem-Smooth {ℓ κ} :
+        (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
+        ⦃algRA : Algebra R A⦄ ⦃fpRA : FinitePresentation R A⦄ (p : Ideal A)
+        ⦃primep : Ideal.IsPrime p⦄ ⦃saRp : IsSmoothAt R p⦄
+        → ∃ λ (f : A). f ∉ p × Smooth R (Localization.Away f)
+    unfolding smooth_locus Opens.IsBasisᵖ Set Set.image Set.range ◌∈ᵖ◌
+    exists_not_mem-Smooth R p ⦃primep⦄ ⦃saRp⦄ =
+        obtain
+          (IsTopologicalBasis.exists_subset_of_mem-IsOpen
+            {b = SetLike.coe ⦃i = mathlib.Topology.Sets.Opens.Opens.set_like⦄
+              '' Set.range PrimeSpectrum.basic_open}
+            (dec PrimeSpectrum.IsBasis-basic-Opens) {a = record { as_ideal = p; is_prime = primep }}
+            (dec (enc saRp)) (IsOpen-smooth_locus {R = R}))
+          λ w (l, r). obtain (out_ex l) λ o h'. obtain (out_ex (h' ⬝₀)) λ f h.
+            let (hxf, hf) = rw (← out_eq (h' ⬝₁), ← out_eq h) at r in
+            ∣ (f,
+              (via hxf (
+                simp (PrimeSpectrum.basic_open-eq-zero_locus-compl, PrimeSpectrum.mem-zero_locusᵖ,
+                  Set.singleton-subset_iffᵖ)),
+              Smooth.mk (simp basic_open-subset-smooth_locus_iff at hf)
+                (Localization.Away.finite_presentation f))) ∣₁

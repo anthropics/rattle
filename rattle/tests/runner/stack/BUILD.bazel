@@ -1,17 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:rules.bzl", "rattle_library", "rattle_test")
-
-exports_files(["report.txt"])
-
-rattle_library(
-    name = "stack",
-    deps = ["//library/std"],
-)
-
-rattle_test(
-    name = "stack_test",
-    size = "small",
-    crate = ":stack",
-)
+ok      stack::joins_threads
+ok      stack::tests::starts_empty
+ok      stack::tests::reads_private_fields
+ok      stack::tests::nested::calls_both_impls_through_dyn
+4 passed, 0 failed

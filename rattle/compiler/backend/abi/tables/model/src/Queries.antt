@@ -1,92 +1,117 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What compiled code asks of the runtime.
+-- What compiled code finds when it reads a table. A backend's proof assumes only this and `Queries`.
 
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-from RattleDenotation.Constants use constant_of
-from RattleDenotation.Expressions use method_of
-from RattleLanguage.Layout use shape_of
-from RattleLanguage.Layout.Shapes use Shape
-from RattleLanguage.Options use all, bind, is_some
-from RattleLanguage.Syntax use TraitId
-from RattleLanguage.Types use Concrete, Environment
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleDenotation.Expressions use impl_of
+from RattleLanguage.Options use is_some
+from RattleLanguage.Syntax use Impl
+from RattleLanguage.Types use Concrete, a_const
 from RattleLanguage.Value use Callee
-from RattleTables.Executable use Executable, IsNested, environment_of, item_of, needs_of
-from RattleTables.Format use explicit_flag
-from RattleTables.Metadata use has_flag
-from RattleTables.Prepared use CanCall, IsConstant, IsLaidOut, IsStarted
-from RattleTables.Requests use Needs, has_layouts, has_method
-from RattleTables.Table use Item, Table, globals, scope_table, vtable, word_at
-from RattleTables.View use Represents, View
+from RattleTables.Executable use Executable, IsCodeFor, IsPlaced, IsSharedWord, needs_of, number_at
+from RattleTables.Format use
+    code_slot, constant_head, first_address, first_argument, first_part, info_at, uncallable_head
+from RattleTables.Metadata use HasLayout, is_scalar_type
+from RattleTables.Prepared use IsStarted, address_of, part_at
+from RattleTables.Requests use Needs, in_slot
+from RattleTables.Table use
+    Item, Table, descriptor, function_item, globals, slot_at, uncallable, value_table, vtable,
+    word_at
+from RattleTables.View use IsSet, PointsTo, Represents, View
 from native.List use get_elem?, length
-from std.Bool use false, true, ◌&&◌
-from std.List use List
+from std.Bool use false, true
 from std.Logic use ◌⊎◌
-from std.Option use Option, none, some
+from std.Option use none, some
 from std.Path use ◌≡◌
 
-pub data Query : Type 0 where
-  start_query : Table → Needs → Environment → Query
-  method_query : (witness : Concrete) → TraitId → (more : List Concrete) → Query
-  constant_query : (witness : Concrete) → TraitId → Query
-  scope_query : (id : ℕ) (witness : Concrete) (enclosing : Table) → Needs → Environment → Query
-
--- What the MIR of the code that asks allows.
-pub record Asker : Type 1 where
-  pub word : (address : ℕ) → Option ℕ  -- the words of its stack that the routine may read
-  pub MayRunOut : Type 0
-  pub MayAbort : Type 0
-
 mod _ (executable : Executable) (view : View) where
-  pub record MayStart (asker : Asker) (recipe : ℕ) (table : Table) (needs : Needs)
-      (environment : Environment) : Type 0 where
-    pub may_run_out : asker.MayRunOut
-    pub is_nested : IsNested executable table
-    pub has_recipe : bind (item_of executable table) executable.recipe_address ≡ some recipe
-    pub has_needs : needs_of executable table ≡ some needs
-    pub has_environment : environment_of executable table ≡ some environment
-    pub may_abort :
-        all is_some environment
-            && has_layouts executable.program.declarations environment needs.required
-          ≡ false
-        → asker.MayAbort
+  -- Code tests only a slot 0 or a vtable's part while it may be empty.
+  pub data IsAwaited (address : ℕ) : Type 0 where
+    first_slot : (own : ℕ) (table : Table) (needs : Needs)
+        → view.table_at own ≡ some table
+        → needs_of executable table ≡ some needs
+        → 0 < needs.slot_count
+        → address ≡ address_of table own (in_slot 0)
+        → IsAwaited address
+    vtable_part : (own : ℕ) (witness : Concrete) (impl : Impl) (index : ℕ)
+        → view.table_at own ≡ some (vtable witness)
+        → impl_of executable.program.declarations witness ≡ some impl
+        → index < length impl.parts
+        → address ≡ word_at own (first_part + index)
+        → IsAwaited address
 
-  -- The stubs find such an enum's discriminants in its recipe.
-  abbrev pub IsExplicit : (table : ℕ) → Concrete → Shape → Type 0
-  IsExplicit table ty shape =
-      (it : IsLaidOut executable view table ty) × (has_flag it.1.info explicit_flag ≡ true)
-      × (shape_of executable.program.declarations ty ≡ some shape)
+  -- The word can be loaded, and is zero unless it is filled.
+  abbrev pub CanRead : (address : ℕ) → Type 0
+  CanRead address =
+      (IsSharedWord executable address × IsAwaited address) ⊎ (is_some (view.word address) ≡ true)
 
-  -- The numbers are the routine's arguments.
-  abbrev pub MayAsk : Asker → Query → ℕ → ℕ → ℕ → ℕ → Type 0
-  MayAsk asker (start_query table needs environment) recipe address _ _ =
-      MayStart asker recipe table needs environment × (view.table_at address ≡ some table)
-  MayAsk asker (method_query witness trait more) address index list count =
-      asker.MayRunOut
-      × (view.table_at address ≡ some (vtable witness))
-      × (has_method executable.program.declarations witness trait index ≡ true)
-      × (method_of executable.program.declarations witness trait index more ≡ none → asker.MayAbort)
-      × ((count ≡ length more) × count < 2 ^ 47)
-      × ((i : ℕ) (value : Concrete)
-          → get_elem? more i ≡ some value
-          → (n : ℕ) × (asker.word (word_at list i) ≡ some n) × Represents view n value)
-  MayAsk _ (constant_query witness trait) address index _ _ =
-      (view.table_at address ≡ some (vtable witness))
-      × (is_some (constant_of executable.program.declarations witness trait index) ≡ true)
-  MayAsk asker (scope_query id witness enclosing needs environment) recipe outer address _ =
-      MayStart asker recipe (scope_table id witness enclosing) needs environment
-      × (view.table_at address ≡ some (vtable witness))
-      × (((item : Item) × (enclosing ≡ globals item)) ⊎ (view.table_at outer ≡ some enclosing))
+  pub record IsValue (table : ℕ) (value : Concrete) : Type 0 where
+    pub if_const : (n : ℕ) → value ≡ a_const n → view.word (word_at table first_argument) ≡ some n
+    -- A thunk asks whether a type is a scalar, before anything has laid it out.
+    pub head : ℕ
+    pub has_head : view.word table ≡ some head
+    pub if_scalar : is_scalar_type value ≡ true → head ≡ constant_head
+    pub if_constant :
+        head ≡ constant_head
+        → HasLayout executable.program.declarations view.word table value
+          ⊎ ((is_scalar_type value ≡ false) × (view.word (slot_at table info_at) ≡ some 0))
 
-  abbrev pub IsAnswer : Query → (second result : ℕ) → Type 0
-  IsAnswer (start_query table _ _) address result =
-      (result ≡ address) × IsStarted executable view address table
-  IsAnswer (method_query witness trait more) index result =
-      (callee : Callee) × (method_of executable.program.declarations witness trait index more
-        ≡ some callee)
-      × CanCall executable view result callee
-  IsAnswer (constant_query witness _) index result = IsConstant executable view result witness index
-  IsAnswer (scope_query id witness enclosing _ _) _ result =
-      (view.table_at result ≡ some (scope_table id witness enclosing))
-      × IsStarted executable view result (scope_table id witness enclosing)
+  pub record IsVtable (address : ℕ) (witness : Concrete) : Type 0 where
+    pub has_witness : PointsTo view (word_at address first_argument) witness
+    pub too_deep : (impl : Impl) (index : ℕ)
+        → impl_of executable.program.declarations witness ≡ some impl
+        → index < length impl.parts
+        → part_at executable view witness index ≡ none
+        → CanRead (word_at address (first_part + index))
+          × ¬ IsSet view (word_at address (first_part + index))
+
+  pub record HasSlots (address : ℕ) (table : Table) : Type 0 where
+    pub if_none : (needs : Needs)
+        → needs_of executable table ≡ some needs
+        → needs.slot_count ≡ 0
+        → IsStarted executable view address table
+    pub if_any : (needs : Needs)
+        → needs_of executable table ≡ some needs
+        → 0 < needs.slot_count
+        → CanRead (address_of table address (in_slot 0))
+          × (IsSet view (address_of table address (in_slot 0))
+              → IsStarted executable view address table)
+
+  pub record IsDescriptor (address : ℕ) (callee : Callee) : Type 0 where
+    pub code :
+        (n : ℕ) × IsCodeFor executable callee n × (view.word (slot_at address code_slot) ≡ some n)
+    pub arguments : (index : ℕ) (value : Concrete)
+        → get_elem? callee.generic_args index ≡ some value
+        → PointsTo view (word_at address (first_argument + index)) value
+    pub slots : HasSlots address (descriptor callee)
+    pub has_needs :
+        0 < length callee.generic_args → is_some (executable.needs (function_item callee.id)) ≡ true
+
+  abbrev pub Overflows : (address head : ℕ) → Type 0
+  Overflows address head =
+      (view.word address ≡ some head)
+      × (view.word (slot_at address code_slot) ≡ some executable.overflow_address)
+
+  abbrev pub IsTable : (address : ℕ) → Table → Type 0
+  IsTable address (value_table value) = IsValue address value
+  IsTable address (vtable witness) = IsVtable address witness
+  IsTable address (descriptor callee) = IsDescriptor address callee
+  IsTable address uncallable = Overflows address uncallable_head
+  IsTable address table = HasSlots address table
+
+  pub record AreTables : Type 0 where
+    pub is_placed : IsPlaced executable
+    -- A constant table's words are the executable's own.
+    pub words : (address n : ℕ)
+        → view.word address ≡ some n
+        → n < 2 ^ 64 × (IsSharedWord executable address ⊎ (number_at executable 8 address ≡ some n))
+    pub tables : (address : ℕ) (table : Table)
+        → view.table_at address ≡ some table
+        → first_address ≤ address × address < 2 ^ 47 × IsTable address table
+    pub has_globals : (item : Item) (address : ℕ)
+        → executable.globals_address item ≡ some address
+        → view.table_at address ≡ some (globals item)
+    -- So comparing addresses compares witnesses.
+    pub is_unique :
+        (a b : ℕ) (value : Concrete) → Represents view a value → Represents view b value → a ≡ b

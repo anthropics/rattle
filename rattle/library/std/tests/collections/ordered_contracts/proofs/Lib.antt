@@ -1,62 +1,76 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Traits.Cmp use nat_cmp
-use Rattle.ordered_contracts.crate.needs {𝓁} as needs
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-from Rattle.std.specs.Collections.BTree use altered, entries, is_some, lookup
-from native.List use length
-from std.Bool use false, not
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none, some
-from std.Path use ap, ◌∙◌, ◌≡◌
+//! Its status follows only from the contracts of `BTreeMap` and `BTreeSet`.
 
-pub map-returns-then-len-ne1 : needs.map-returns-then-len-ne1-goal
-map-returns-then-len-ne1 it =
-    let first = it.insert.ensures.value.1 in
-    let second = it.insert-2.ensures.value.1 in
-    let third = it.remove.ensures.removes.1 in
-    let left : entries it.borrow-remove.new ≡ [ (1, 40) ] =
-      third.1
-      ∙ ap (altered (nat_cmp 2) none none) (
-          second.1
-          ∙ ap (altered (nat_cmp 1) (some (1, 40)) (some 40)) (
-              first.1
-              ∙ ap (altered (nat_cmp 2) (some (2, 7)) (some 7)) it.new-map.ensures.value)) in
-    elim it.after-if-contains_key-2.branch [
-      | inl h ↦
-          let gone : it.contains_key.result ≡ false =
-            it.contains_key.ensures.value ∙ ap (λ all. is_some (lookup (nat_cmp 2) all)) left in
-          absurd (cc only (gone, h.if-contains_key.is))
-      | inr h ↦
-          let one : h.len.result ≡ 1 = h.len.ensures.value ∙ ap length left in
-          absurd (h.if-len-ne1.is one)
-    ]
+#![total]
 
-pub map-returns : needs.map-returns-goal
-map-returns it =
-    let first = it.insert.ensures.value.1 in
-    let second = it.insert-2.ensures.value.1 in
-    let third = it.remove.ensures.removes.1 in
-    let left : entries it.borrow-remove.new ≡ [ (1, 40) ] =
-      third.1
-      ∙ ap (altered (nat_cmp 2) none none) (
-          second.1
-          ∙ ap (altered (nat_cmp 1) (some (1, 40)) (some 40)) (
-              first.1
-              ∙ ap (altered (nat_cmp 2) (some (2, 7)) (some 7)) it.new-map.ensures.value)) in
-    let found = it.get.ensures.value ∙ ap (lookup (nat_cmp 1)) left in grind found
+use std::collections::{BTreeMap, BTreeSet};
 
-pub set-returns : needs.set-returns-goal
-set-returns it =
-    let first = it.insert-first.ensures.value in
-    let again = it.insert-again.ensures.value in
-    let one : entries it.borrow-insert.new ≡ [ (5, tt) ] =
-      (first.1).1 ∙ ap (altered (nat_cmp 5) (some (5, tt)) (some tt)) it.new-set.ensures.value in
-    let was_new =
-      first.0 ∙ ap (λ all. not (is_some (lookup (nat_cmp 5) all))) it.new-set.ensures.value in
-    let was_there = again.0 ∙ ap (λ all. not (is_some (lookup (nat_cmp 5) all))) one in
-    grind (was_new, was_there)
+fn map() -> u8
+    ensures { result ≡ 40 }
+{
+    let mut map: BTreeMap<u32, u8> = BTreeMap::new();
+    map.insert(2, 7);
+    map.insert(1, 40);
+    map.remove(&2);
+    if map.contains_key(&2) || map.len() != 1 {
+        return 0;
+    }
+    match map.get(&1) {
+        Some(value) => *value,
+        None => 0,
+    }
+}
+
+/// It needs nothing of its map, even after methods that have no contract.
+#[partial]
+fn finds_what_it_has(map: &mut BTreeMap<u32, u8>, key: u32) -> bool
+    ensures { result ≡ true }
+{
+    *map.entry(3).or_insert(0) = 1;
+    for value in map.values_mut() {
+        *value = 2;
+    }
+    map.pop_first();
+
+    let is_there = map.contains_key(&key);
+    let Some(_) = map.remove(&key) else { return !is_there };
+    is_there
+}
+
+fn set() -> u8
+    ensures { result ≡ 2 }
+{
+    let mut set: BTreeSet<u32> = BTreeSet::new();
+    let first = set.insert(5);
+    let again = set.insert(5);
+    if first && !again { 2 } else { 0 }
+}
+
+/// Either the key is there, or the map is as it was.
+fn puts_or_leaves(map: &mut BTreeMap<u32, u8>, key: u32, value: u8) -> bool
+    ensures { result ≡ true }
+{
+    let (len, was_there) = (map.len(), map.contains_key(&key));
+    match map.try_put(key, value) {
+        Ok(old) => old.is_some() == was_there,
+        Err(entry) => entry.0 == key && entry.1 == value && map.len() == len && !was_there,
+    }
+}
+
+fn puts_or_leaves_key(set: &mut BTreeSet<u32>, key: u32) -> bool
+    ensures { result ≡ true }
+{
+    let was_there = set.contains(&key);
+    match set.try_put(key) {
+        Ok(is_new) => is_new != was_there,
+        Err(back) => back == key && !was_there && !set.contains(&key),
+    }
+}
+
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    map() + set()
+}

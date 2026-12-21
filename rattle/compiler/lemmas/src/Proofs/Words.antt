@@ -1,74 +1,68 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The result of each operation is a word.
+-- Facts about a list's elements.
+--
+-- Most go by index, so that `grind` can use them with no induction. They quantify over `get_or`'s
+-- default, so that they match a read with any default.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleIntegers.Integer use floor_div, negsuc, pos, ℤ
-from RattleLemmas.Integers use extent
-from RattleLemmas.Proofs.Integers use extent-floor_div
-from RattleLemmas.Proofs.Widths use FitsSigned-to_ℤ, lower_half_fits, pow-bytes
-from RattleLemmas.Widths use Width, bits, bytes, of_ℤ, to_ℤ, w64, w8
-from RattleLemmas.Words use
-    low_part, replace_low, shift_right, shift_right_signed, sign_extend, swap_bytes, truncate
-from RattleLists.Cases use either_way
-from native.Bits use two-pow-le-two-pow, two-pow-pos
-from native.Nat use div-le_self, mod-lt, mul-le-mul_right
-from std.Bool use Bool, cond
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from native.List use get_or, length, take
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
 
-pub cond-lt : (test : Bool) {a b limit : ℕ} → a < limit → b < limit → cond test a b < limit
-cond-lt test {a} {b} {limit} = either_way (λ n. n < limit) test a b
+mod _ {ℓ κ} {A : Type ℓ} where
+  abbrev pub All : (A → Type κ) → List A → Type (ℓ ⊔ κ)
+  All P xs = (i : ℕ) (default : A) → i < length xs → P (get_or xs i default)
 
--- This also serves the operations that wrap, since each ends with `truncate`.
-pub truncate-lt : (w : Width) (n : ℕ) → truncate w n < 2 ^ bits w
-truncate-lt w n = mod-lt n (two-pow-pos (bits w))
+  -- From `start` up to, but not including, `end`.
+  abbrev pub AllWithin : (A → Type κ) → List A → (start end : ℕ) → Type (ℓ ⊔ κ)
+  AllWithin P xs start end = (i : ℕ) (default : A) → start ≤ i → i < end → P (get_or xs i default)
 
-pub low_part-lt : (w : Width) (register : ℕ) → register < 2 ^ 64 → low_part w register < 2 ^ bits w
-low_part-lt w64 _ small = small
-low_part-lt _ _ small = omega only small
+  abbrev pub HoldsAt : (A → Type κ) → List A → ℕ → Type (ℓ ⊔ κ)
+  HoldsAt P xs i = (default : A) → P (get_or xs i default)
 
-pub replace_low-lt : (w : Width) (vector word : ℕ)
-    → vector < 2 ^ 128
-    → word < 2 ^ bits w
-    → replace_low w vector word < 2 ^ 128
-replace_low-lt w8 _ _ old new = omega only (old, new)
-replace_low-lt _ _ _ old new = omega only (old, new)
+  -- Each element is related to every later one.
+  abbrev pub AllPairs : (A → A → Type κ) → List A → Type (ℓ ⊔ κ)
+  AllPairs R xs =
+      (i j : ℕ) (default : A)
+      → i < j
+      → j < length xs
+      → R (get_or xs i default) (get_or xs j default)
 
-pub shift_right-lt :
-    (w : Width) (word count : ℕ) → word < 2 ^ bits w → shift_right w word count < 2 ^ bits w
-shift_right-lt _ word count small = omega only (small, div-le_self word (2 ^ count))
+  -- The element serves as its own default, since `A` may have no other value at hand.
+  abbrev pub Any : (A → Type κ) → List A → Type (ℓ ⊔ κ)
+  Any P xs = (i : ℕ) × (x : A) × (i < length xs) × (get_or xs i x ≡ x) × P x
 
-of_ℤ-lt : (w : Width) (a : ℤ) (limit : ℕ) → 2 ^ bits w ≤ limit → extent a < limit → of_ℤ w a < limit
-of_ℤ-lt _ (pos _) _ _ small = small
-of_ℤ-lt _ (negsuc _) _ room small = omega only (room, small)
+  abbrev pub SomeIndex : List A → (ℕ → Type κ) → Type κ
+  SomeIndex xs P = (i : ℕ) × (i < length xs) × P i
 
-pub shift_right_signed-lt :
-    (w : Width) (word count : ℕ) → shift_right_signed w word count < 2 ^ bits w
-shift_right_signed-lt w word count = of_ℤ-lt w (floor_div (to_ℤ w word) (2 ^ count)) _ omega (
-    omega only
-      (extent-floor_div (to_ℤ w word) (2 ^ count), lower_half_fits w (FitsSigned-to_ℤ w word).fits))
+-- `x` is at some index. As in `Any`, it is its own default.
+abbrev pub Contains {ℓ} : {A : Type ℓ} → List A → A → Type ℓ
+Contains xs x = (i : ℕ) × (i < length xs) × (get_or xs i x ≡ x)
 
-pub swap_bytes-lt : (size word : ℕ) → swap_bytes size word < 256 ^ size
-unfolding swap_bytes
-swap_bytes-lt zero _ = omega
-swap_bytes-lt (suc size) word =
-    let highest : word % 256 * 256 ^ size ≤ 255 * 256 ^ size =
-      mul-le-mul_right (256 ^ size) omega in
-    omega only (highest, swap_bytes-lt size (word / 256))
+-- ## Two lists
 
-pub swap_bytes-bytes-lt : (w : Width) (word : ℕ) → swap_bytes (bytes w) word < 2 ^ bits w
-swap_bytes-bytes-lt w word = rw (← pow-bytes w) (swap_bytes-lt (bytes w) word)
+-- The lists are equally long, and related at each index.
+abbrev pub AllZip {ℓ κ} : {A : Type ℓ} {B : Type κ} → (A → B → Type 0) → List A → List B → Type 0
+AllZip _ [] [] = Unit
+AllZip _ [] (_ ∷ _) = ⊥
+AllZip _ (_ ∷ _) [] = ⊥
+AllZip R (x ∷ xs) (y ∷ ys) = R x y × AllZip R xs ys
 
--- ## Fitting a general register
+mod _ {ℓ} {A : Type ℓ} where
+  abbrev pub StartsWith : (xs front : List A) → Type ℓ
+  StartsWith xs front = take (length front) xs ≡ front
 
-pub fits_register : (w : Width) {word : ℕ} → bits w ≤ 64 → word < 2 ^ bits w → word < 2 ^ 64
-fits_register w narrow small = omega only (small, two-pow-le-two-pow (bits w) 64 narrow)
+  -- The lengths follow, but stating them spares `omega` a rewrite.
+  abbrev pub IsFirstAndRest : List A → A → List A → Type ℓ
+  IsFirstAndRest xs first rest = (xs ≡ first ∷ rest) × (length rest + 1 ≡ length xs)
 
-pub of_ℤ_fits_register : (w : Width) (a : ℤ) → bits w ≤ 64 → extent a < 2 ^ 64 → of_ℤ w a < 2 ^ 64
-of_ℤ_fits_register w a narrow = of_ℤ-lt w a _ (two-pow-le-two-pow (bits w) 64 narrow)
+  abbrev pub SameBelow : (old new : List A) (end : ℕ) → Type ℓ
+  SameBelow old new end =
+      (i : ℕ) (default : A) → i < end → get_or new i default ≡ get_or old i default
 
-pub sign_extend_fits_register :
-    (from to : Width) (word : ℕ) → bits from ≤ 64 → bits to ≤ 64 → sign_extend from to word < 2 ^ 64
-sign_extend_fits_register from to word before after =
-    let small = lower_half_fits from (FitsSigned-to_ℤ from word).fits in
-    of_ℤ_fits_register to (to_ℤ from word) after (fits_register from before small)
+  -- From `start` on, `new` has what `old` had one place later.
+  abbrev pub ShiftedDown : (old new : List A) (start : ℕ) → Type ℓ
+  ShiftedDown old new start =
+      (i : ℕ) (default : A) → start ≤ i → get_or new i default ≡ get_or old (i + 1) default

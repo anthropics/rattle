@@ -1,8 +1,6 @@
--- expect: reject [NotKan] claim
+-- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `hcom` composes in a type, and a is an element of one. In an hcom's type that refusal has the kind NotKan
--- (docs/kernel/interface.md, the error kinds). Twin: accept/cubical/HcomAtATermThatIsNoTypeTwin.core.antt.
-
-claim : (A : Type 0) (a : A) → A
-claim = λ A a. hcom 0 1 a [] a
+-- [φ] → A is never Kan, even inside a Π codomain: (x : A) → [φ] → A is a pretype
+bad : (A : Type 0) (f : A → [⊤] → A) → A → [⊤] → A
+bad = λ A f. hcom 0 1 (A → [⊤] → A) [] f

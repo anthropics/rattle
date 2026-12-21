@@ -1,146 +1,96 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A tag names at most one function or witness.
+-- The step that names a thread local, from its function's use of it.
 
-mod Tags {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleDescriptions.Pointers {𝓁} use
-    NamesCallee, NamesWitness, callee_model, concrete_model, generics_model, int_number, ty_model
-from RattleIeee.Float use Format, binary32, binary64, prec
-from RattleLanguage.Syntax use IntTy, Ty
-from RattleLanguage.Types use
-    Concrete, GenericArgs, a_const, array_of, from_args, instance_of, maybe_uninit_of, next_arg,
-    no_args, scalar, simd_of, to_args, witness_of
-from RattleLanguage.Value use Callee
-from RattleOwnership.Model use Model, left_of, number, number_of, pair, right_of
-from native.Bool use eqb
-from std.Bool use cond
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+mod ThreadLocal {𝓁} where
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌⊢◌
+from RattleContracts.Threads.Locals {𝓁} use HasLocal, finding_local, from_zeros, local_at
+from RattleDescriptions.ThreadLocal {𝓁} use HasThreadLocal, ThreadLocalItem, as_local
+from RattleLanguage.Syntax use StaticId, ThreadLocal, assign, thread_local_pointer
+from RattleLanguage.Target use Target
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, ptr
+from RattleOwnership.Meaning {𝓁} use own
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use non_null_type
+from RattleSep.Statements.Control {𝓁} use Activation, Stack
+from RattleSep.Statements.Steps {𝓁} use After, At
+from RattleSep.Statements.Symbolic use Assigned, local_type
+from RattleSpecs.Accounts use Thread
+from RattleSpecs.Ambient {𝓁} use HasGlobals
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, have, hypothesis, remove, ◌>>=◌, ◌>>◌
+from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
+from std.List use [], ◌∷◌
+from std.Option use Option, some
+from std.Path use ◌≡◌
 
-abbrev int_among : ℕ → List IntTy → IntTy
-int_among _ [] = IntTy.u8
-int_among n (first ∷ rest) = cond (eqb (int_number first) n) first (int_among n rest)
+-- The item as it is on one target, and the same on every other.
+abbrev pub fixed_at : Target → ThreadLocalItem → ThreadLocalItem
+fixed_at target it = record {
+  type = λ _. it.type target;
+  model = it.model;
+  value = λ _. it.value target;
+}
 
-abbrev int_from : ℕ → IntTy
-int_from n = int_among n [ IntTy.u16, IntTy.u32, IntTy.u64, IntTy.u128, IntTy.i8, IntTy.i16,
-    IntTy.i32, IntTy.i64, IntTy.i128 ]
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ where
+  abbrev pub OwnsZeros : ThreadLocalItem → Type (𝓁 + 1)
+  OwnsZeros it = emp ⊢ own (it.type S.declarations.target) it.model (it.value S.declarations.target)
 
-int_back : (it : IntTy) → int_from (int_number it) ≡ it
-int_back IntTy.u8 = refl
-int_back IntTy.u16 = refl
-int_back IntTy.u32 = refl
-int_back IntTy.u64 = refl
-int_back IntTy.u128 = refl
-int_back IntTy.i8 = refl
-int_back IntTy.i16 = refl
-int_back IntTy.i32 = refl
-int_back IntTy.i64 = refl
-int_back IntTy.i128 = refl
+  pub only_this_target : {id : StaticId} {mir : ThreadLocal} (it : ThreadLocalItem)
+      → HasThreadLocal G.globals id mir it
+      → HasThreadLocal G.globals id mir (fixed_at S.declarations.target it)
+  only_this_target _ used = record {
+    listed = used.listed;
+    declared = used.declared;
+    starts = record {
+      supported = used.starts.supported;
+      concrete = used.starts.concrete;
+      zeros = used.starts.zeros;
+    };
+  }
 
-abbrev format_from : ℕ → Format
-format_from n = cond (eqb n (prec binary32)) binary32 binary64
+  pub has_local : {id : StaticId} {mir : ThreadLocal} {it : ThreadLocalItem}
+      → HasThreadLocal G.globals id mir it
+      → OwnsZeros it
+      → HasLocal id (as_local S.declarations.target it)
+  has_local {mir} {it} used owns = record {
+    item = mir;
+    listed = used.listed;
+    declared = used.declared;
+    concrete = used.starts.concrete;
+    zeroed = λ p is_place.
+        choosing _ (it.value S.declarations.target)
+          (alone ⨾ mono (from_zeros used.starts.zeros p is_place) owns);
+  }
 
-format_back : (it : Format) → format_from (prec it) ≡ it
-format_back binary32 = refl
-format_back binary64 = refl
-
-abbrev numbered : {A : Type 0} (otherwise : A) → List A → ℕ → A
-numbered otherwise [] _ = otherwise
-numbered _ (first ∷ _) zero = first
-numbered otherwise (_ ∷ rest) (suc n) = numbered otherwise rest n
-
-abbrev mutual
-  ty_from : Model → Ty
-  ty_from (number n) =
-      numbered Ty.unit [ Ty.unit, Ty.bool, Ty.usize, Ty.isize, Ty.raw_pointer, Ty.non_null ] n
-  ty_from (pair kind it) =
-      let n = number_of it in
-      let count = number_of (right_of it) in
-      numbered Ty.unit [ Ty.int (int_from n), Ty.float (format_from n),
-          Ty.maybe_nan (format_from n), Ty.array (left_ty it) count, Ty.simd (left_ty it) count,
-          Ty.named n, Ty.maybe_uninit (ty_from it), Ty.generic n ]
-        (number_of kind)
-
-  left_ty : Model → Ty
-  left_ty (pair it _) = ty_from it
-  left_ty (number _) = Ty.unit
-
-ty_back : (it : Ty) → ty_from (ty_model it) ≡ it
-ty_back Ty.unit = refl
-ty_back Ty.bool = refl
-ty_back Ty.usize = refl
-ty_back Ty.isize = refl
-ty_back Ty.raw_pointer = refl
-ty_back Ty.non_null = refl
-ty_back (Ty.int it) = ap Ty.int (int_back it)
-ty_back (Ty.float it) = ap Ty.float (format_back it)
-ty_back (Ty.maybe_nan it) = ap Ty.maybe_nan (format_back it)
-ty_back (Ty.array it n) = λ i. Ty.array (ty_back it i) n
-ty_back (Ty.simd it n) = λ i. Ty.simd (ty_back it i) n
-ty_back (Ty.named _) = refl
-ty_back (Ty.maybe_uninit it) = ap Ty.maybe_uninit (ty_back it)
-ty_back (Ty.generic _) = refl
-
-abbrev mutual
-  concrete_from : Model → Concrete
-  concrete_from (number _) = a_const 0
-  concrete_from (pair kind it) =
-      let id = number_of (left_of it) in
-      let count = number_of (right_of it) in
-      numbered (a_const 0) [ scalar (ty_from it), array_of (left_concrete it) count,
-          simd_of (left_concrete it) count, maybe_uninit_of (concrete_from it),
-          instance_of id (right_generics it), a_const (number_of it),
-          witness_of id (right_generics it) ]
-        (number_of kind)
-
-  left_concrete : Model → Concrete
-  left_concrete (pair it _) = concrete_from it
-  left_concrete (number _) = a_const 0
-
-  right_generics : Model → GenericArgs
-  right_generics (pair _ all) = generics_from all
-  right_generics (number _) = no_args
-
-  generics_from : Model → GenericArgs
-  generics_from (pair first rest) = next_arg (concrete_from first) (generics_from rest)
-  generics_from _ = no_args
-
-mutual
-  concrete_back : (it : Concrete) → concrete_from (concrete_model it) ≡ it
-  concrete_back (scalar it) = ap scalar (ty_back it)
-  concrete_back (array_of it n) = λ i. array_of (concrete_back it i) n
-  concrete_back (simd_of it n) = λ i. simd_of (concrete_back it i) n
-  concrete_back (maybe_uninit_of it) = ap maybe_uninit_of (concrete_back it)
-  concrete_back (instance_of id all) = ap (instance_of id) (generics_back all)
-  concrete_back (a_const _) = refl
-  concrete_back (witness_of id all) = ap (witness_of id) (generics_back all)
-
-  generics_back : (all : GenericArgs) → generics_from (generics_model all) ≡ all
-  generics_back no_args = refl
-  generics_back (next_arg first rest) = λ i. next_arg (concrete_back first i) (generics_back rest i)
-
-listed_back : (all : List Concrete) → from_args (to_args all) ≡ all
-listed_back [] = refl
-listed_back (first ∷ rest) = λ i. first ∷ listed_back rest i
-
-abbrev callee_from : Model → Option Callee
-callee_from (pair (number id) all) =
-    some (record { id = id; generic_args = from_args (generics_from all) })
-callee_from _ = none
-
-callee_back : (it : Option Callee) → callee_from (callee_model it) ≡ it
-callee_back none = refl
-callee_back (some f) =
-    let same = ap from_args (generics_back (to_args f.generic_args)) ∙ listed_back f.generic_args in
-    λ i. some (record { id = f.id; generic_args = same i })
-
-pub one_callee : (tag : Model) (f g : Option Callee) → NamesCallee tag f → NamesCallee tag g → f ≡ g
-one_callee _ f g first second =
-    sym (callee_back f) ∙ ap callee_from (first ∙ sym second) ∙ callee_back g
-
-pub one_witness : (tag : Model) (a b : Concrete) → NamesWitness tag a → NamesWitness tag b → a ≡ b
-one_witness _ a b first second =
-    sym (concrete_back a) ∙ ap concrete_from (first ∙ sym second) ∙ concrete_back b
+  -- The equation is `refl`.
+  pub finding_thread_local :
+      {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ} {id : StaticId}
+      {mir : ThreadLocal} {it : ThreadLocalItem} (t : Thread)
+      → HasThreadLocal G.globals id mir it
+      → OwnsZeros it
+      → (out : String)
+      → ◌≡◌ {A = Option Concrete × Assertion × ℕ}
+          (local_type X.frame x, hypothesis "thread" Γ, t.id)
+          (some non_null_type, on_thread t, X.claim.thread)
+      → ((p : Pointer)
+          → After X
+              ((out, local_at t.home (it.type S.declarations.target) it.model p)
+                ∷ ("thread", on_thread t)
+                ∷ remove "thread" Γ)
+              ((x, (non_null_type, ptr p)) ∷ A)
+              s)
+      → At X Γ A (assign x (thread_local_pointer id)) s
+  finding_thread_local t used owns out e next = do
+    p ←
+        finding_local ⦃locals = used.starts.supported⦄ t (has_local used owns)
+          (used.starts.zeros).laid "local" e
+    have [ "local" ] [ out ] itself
+    next p

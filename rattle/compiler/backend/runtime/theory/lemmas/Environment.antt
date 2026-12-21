@@ -1,618 +1,417 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The strings that Linux leaves on the first stack.
+-- The model's Linux is as the runtime needs.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Follows use AllPass
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Rattle.assembler.specs.Encoding use encode, head, opcode_bytes, rex_prefix
+use Rattle.assembler.specs.Lemmas.Running
+from Rattle.assembler.specs.Lemmas.Running use processor_of
 from Rattle.assembler.specs.Loaded use IsUserAddress
-from Rattle.assembler.specs.Machine use load
-pub from Rattle.linux.specs.Lemmas.Follows.Mapping.Stack use
-    pointer_is_below_top, pointer_is_high, segment_is_below, top_is_low, top_is_near_strings
-from Rattle.linux.specs.Observe use numbers
-from Rattle.runtime_theory.specs.Lemmas.Bounds use Bounds, HoldsEach
-from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Lemmas.Values use word_bytes-load
-from RattleBehavior.Proofs.Arrays use pointer_count
-from RattleLanguage.Bytes use range
-from RattleLinuxInputs.Inputs use pointers_to, terminated
-from X86.Base.Bits use Bits, Byte, ofNat, toBytes, toNat
-from X86.Base.Prelude use compareNat, ◌<ᵇ◌
-from X86.Init use eqBits, if◌then◌else◌, ◌#◌, ◌∈◌
-from X86.Proofs.Bytes use Bits-toNat_lane
+from Rattle.assembler.types use
+    R10, R11, R12, R13, R14, R15, R8, R9, Rax, Rbp, Rbx, Rcx, Rdi, Rdx, Rsi, Rsp, Syscall, Ud2,
+    instruction-Instruction as Instruction, instruction-Register as Register
+from Rattle.assembler_theory.specs.Lemmas.Chip use x86_chip
+from Rattle.linux.specs.Lemmas.Clock use
+    Clock, HasReadClock, ResumesIf, ResumesIn, clock_service, is_at_clock, service_in
+from Rattle.linux.specs.Lemmas.Listed use has_known_flags, list_service
+from Rattle.linux.specs.Lemmas.Operands use
+    by_its_row, for_rows, is_clear, is_transfer_of, service_for, was_asked
+use Rattle.linux.specs.Lemmas.Services
+from Rattle.runtime.specs.Object use ignore_action
+from Rattle.runtime_theory.specs.Lemmas.Runs use passes
+from Rattle.runtime_theory.specs.Lemmas.Words use sign_of
+from Rattle.runtime_theory.specs.Linux use
+    HasClock, IsAt, IsLinux, Means, survives_call, to_advise, to_claim_stack, to_clone, to_discard,
+    to_end_thread, to_exit, to_map, to_map_stack, to_read_limit, to_read_memory, to_remap,
+    to_transfer, to_unmap, to_use_list, to_wait, to_wake, to_yield
+use Rattle.x86_processor.specs.Instruction as Processor
+from RattleFunction.Processor use Cpu, Image, Rights
+from RattleIntegers.Integer use pos, ℤ
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Options use bind, find, is_some, only_if
+from RattleLanguage.Proofs.Options use only_if_found
+from RattleLinux.Proofs use Indirect, by_attribute, by_header, by_list, indirect_row
+from RattleLinux.Vectored use at_cursor
+from RattleThreads.Kernel use Kernel, Service, sets_up
+from RattleThreads.Machine use code_bytes
+from X86.Base.Bits use toNat
+use X86.Base.Table
+from X86.Decode.Decoder use decode
+use X86.Decode.Head
+use X86.Decode.Parser
+from X86.Decode.Unmodelled use unlessOmitted
+use X86.State.Regs
 use X86.Std.BitVec
-from X86.Std.List use contains, drop, flatMap, isEmpty, length
-from X86User.Abi.Elf use File
-from X86User.Linux.Execve.Loaded use
-    Launch, Launch-strings, Launch-valid, ProcessImage, ProcessImage-Valid, ProcessImage-byteAt,
-    ProcessImage-rsp, loadable
-from X86User.Linux.Execve.Stack use
-    ByteView, ByteView-Contains, argBlock, auxWords, cStrings, pointers
-from X86User.Linux.State use Boot
-from X86User.Proofs.Basics use length_append, length_map, mem_left, mem_right
-from native.Bool use ltb
-from std.Bool use Bool, false, true
-from std.List use List, [], append-nil, append_assoc, map, ◌++◌, ◌∷◌
+from X86User.Linux.Execve.Loaded use ProcessImage, ProcessImage-rsp
+from native.Bool use eqb
+from native.List use drop, get_or, length, length as ListN-length, replicate, take
+from native.Nat use add-zero
+from std.Bool use cond, false, not, true, ◌&&◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, subst⁻¹, ◌∙◌, ◌≡◌
+from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub byte_or_zero : Option Byte → ℕ
-byte_or_zero (some it) = toNat it
-byte_or_zero none = 0
+abbrev pub linux_kernel : (host : Processor.Host) (abi : Running.Abi (x86_chip host))
+    → Clock
+    → Image
+    → Kernel (processor_of (x86_chip host) abi)
+linux_kernel _ _ clock image = record {
+  service_at = service_in clock image;
+  Resumes = ResumesIn clock image;
+  Forks = Services.Forks;
+}
 
-abbrev pub ram_of : ProcessImage → (address : ℕ) → ℕ
-ram_of process address = byte_or_zero (ProcessImage-byteAt process address)
+has_two_bytes : {image : Image} {i : Instruction} {pc : ℕ} (it : IsAt image i pc) (second : ℕ)
+    → encode i ≡ [ 0x0F, second ]
+    → (Processor.has_byte image pc 0x0F ≡ true)
+      × ((image.bytes (pc + 1) ≡ some second) × (in_range image.code (pc + 1) ≡ true))
+      × (it.next ≡ pc + 2)
+has_two_bytes {pc} it _ is_encoding =
+    let text = rw is_encoding at it.is.has_text in
+    let first = rw (add-zero pc) at (it.has_code _ _ (text.byte 0 omega)) in
+    (rw (first.1, first.0), it.has_code _ _ (text.byte 1 omega), rw is_encoding at it.is.ends)
 
-is_a_byte : (found : Option Byte) → byte_or_zero found < 256
-is_a_byte (some it) = BitVec.toNat_lt it
-is_a_byte none = omega
+encode-Syscall : encode Syscall ≡ [ 0x0F, 0x05 ]
+unfolding encode head rex_prefix opcode_bytes
+encode-Syscall = refl
 
-pub ram_has_bytes : (process : ProcessImage) (address : ℕ) → ram_of process address < 256
-ram_has_bytes process address = is_a_byte (ProcessImage-byteAt process address)
+encode-Ud2 : encode Ud2 ≡ [ 0x0F, 0x0B ]
+unfolding encode head rex_prefix opcode_bytes
+encode-Ud2 = refl
 
-length_of_texts : (front rest : List (List Byte))
-    → length (cStrings (front ++ rest)) ≡ length (cStrings front) + length (cStrings rest)
-unfolding cStrings
-length_of_texts [] _ = omega
-length_of_texts (first ∷ front) rest =
-    let own = first ++ [ 0 # 8 ] in
-    omega only (length_of_texts front rest, length_append own (cStrings (front ++ rest)),
-      length_append own (cStrings front))
+same_word_at : (i : ℕ) {xs ys : List ℕ} → xs ≡ ys → Path ℕ (get_or xs i 0) (get_or ys i 0)
+same_word_at i = ap λ words. get_or words i 0
 
-with_text : (text : List Byte) (codes : List ℕ) (rest : List Byte)
-    → length codes ≡ length rest
-    → length (numbers text ++ 0 ∷ codes) ≡ length ((text ++ [ 0 # 8 ]) ++ rest)
-with_text [] _ _ same = ap suc same
-with_text (_ ∷ text) codes rest same = ap suc (with_text text codes rest same)
+abbrev service_named : (value : Regs.Gpr → ℕ) → Option Service
+service_named value =
+    bind (find (λ (row : ℕ × Option Service). eqb row.0 (value Regs.rax)) (Services.services value))
+      λ row. row.1
 
-as_long :
-    (texts : List (List Byte)) → length (terminated (map numbers texts)) ≡ length (cStrings texts)
-unfolding cStrings
-as_long [] = refl
-as_long (first ∷ rest) = with_text first _ _ (as_long rest)
+value_at : (value : Regs.Gpr → ℕ) (names : List Regs.Gpr) (i : ℕ)
+    → value (get_or names i Regs.r9) ≡ get_or (map value names) i (value Regs.r9)
+value_at _ [] _ = refl
+value_at _ (_ ∷ _) zero = refl
+value_at value (_ ∷ rest) (suc i) = value_at value rest i
 
-abbrev pub bounds_from : (start list : ℕ) (arguments variables : List (List ℕ)) → Bounds
-bounds_from start list arguments variables =
-    let argv = pointers_to 0 arguments in
-    record {
-      start = start + 0;
-      middle = start + length (terminated arguments);
-      end = start + length (terminated arguments ++ terminated variables);
-      argv = list + 0;
-      envp = list + 8 * length argv;
-      after_envp =
-          list + 8 * length (argv ++ pointers_to (length (terminated arguments)) variables);
-    }
+abbrev service_numbered : (value : Regs.Gpr → ℕ) (number : ℕ) → Option Service
+service_numbered value number =
+    bind (find (λ (it : ℕ × Option Service). eqb it.0 number) (Services.services value)) λ it. it.1
 
--- What `pointers_to` stands for.
-abbrev pub addresses_from : (start : ℕ) → List (List ℕ) → List ℕ
-addresses_from _ [] = [ 0 ]
-addresses_from start (first ∷ rest) = start ∷ addresses_from (start + length first + 1) rest
+-- This keeps the table of calls out of a later search.
+by_number : (value : Regs.Gpr → ℕ) {number : ℕ} {found : Option Service}
+    → value Regs.rax ≡ number
+    → service_numbered value number ≡ found
+    → service_named value ≡ found
+by_number value is_number is_found = ap (service_numbered value) is_number ∙ is_found
 
-list_size : (start : ℕ) (texts : List (List Byte)) (words : List (Bits 64))
-    → length (flatMap toBytes (pointers start texts ++ words))
-      ≡ 8 * length texts + 8 + length (flatMap toBytes words)
-unfolding pointers toBytes
-list_size _ [] _ = omega only
-list_size start (first ∷ rest) words = omega only (list_size (start + length first + 1) rest words)
+is_list_service : (value : Regs.Gpr → ℕ) (call : Indirect)
+    → service_numbered value (indirect_row call).number
+      ≡ list_service call λ i. value (Services.argument_register i)
+is_list_service _ (by_list (true, at_cursor)) = refl
+is_list_service _ (by_list (false, at_cursor)) = refl
+is_list_service _ (by_header true) = refl
+is_list_service _ (by_attribute true) = refl
+is_list_service _ _ = refl
 
--- Where the auxiliary vector is.
-abbrev pub after_lists : (rsp arguments variables : ℕ) → ℕ
-after_lists rsp arguments variables = rsp + 8 + 8 * arguments + 8 + 8 * variables + 8
+is_service : (value : Regs.Gpr → ℕ) {words : List ℕ} {service : Service}
+    → Means words service
+    → take
+        (length words)
+        (map value [ Regs.rax, Regs.rdi, Regs.rsi, Regs.rdx, Regs.r10, Regs.r8, Regs.r9 ])
+      ≡ words
+    → service_named value ≡ some service
+is_service value (to_transfer {row} member found) names =
+    let numbered = λ (number : ℕ).
+      bind (find (λ (it : ℕ × Option Service). eqb it.0 number) (Services.services value))
+        λ it. it.1 in
+    let word = λ (i : ℕ). value (Services.argument_register i) in
+    let serves =
+      ap (service_for row)
+        (fun_ext (value_at value [ Regs.rdi, Regs.rsi, Regs.rdx, Regs.r10, Regs.r8 ]))
+      ∙ ap (λ (all : List ℕ). service_for row λ i. get_or (take 5 (drop 1 all)) i (get_or all 6 0))
+          names
+      ∙ found in
+    ap numbered (same_word_at 0 names)
+    ∙ for_rows member (λ it. numbered it.number)
+        (λ it. Services.row_service value it.number (Services.is_probe value it.number)) refl
+    ∙ ap (Services.row_service value row.number)
+        (Services.row_is_no_probe value member (was_asked row word _ serves).0)
+    ∙ by_its_row word _ member serves
+is_service value (to_use_list call found) names =
+    ap (service_numbered value) (same_word_at 0 names)
+    ∙ is_list_service value call
+    ∙ ap (list_service call)
+        (fun_ext (value_at value [ Regs.rdi, Regs.rsi, Regs.rdx, Regs.r10, Regs.r8 ]))
+    ∙ ap (λ (all : List ℕ). list_service call λ i. get_or (take 5 (drop 1 all)) i (get_or all 6 0))
+        names
+    ∙ found
+is_service value (to_map has_size) names = by_number value (same_word_at 0 names) (
+    rw (same_word_at 1 names, same_word_at 2 names, same_word_at 3 names, same_word_at 4 names,
+        same_word_at 6 names)
+      (grind_qf only has_size))
+is_service value (to_map_stack has_size) names = by_number value (same_word_at 0 names) (
+    rw (same_word_at 1 names, same_word_at 2 names, same_word_at 3 names, same_word_at 4 names,
+        same_word_at 6 names)
+      (grind_qf only has_size))
+is_service value (to_unmap is_aligned has_size) names =
+    by_number value (same_word_at 0 names)
+      (rw (same_word_at 1 names, same_word_at 2 names) (grind_qf only (is_aligned, has_size)))
+is_service value (to_advise is_page has_size is_advice) names =
+    by_number value (same_word_at 0 names) (
+      rw (same_word_at 1 names, same_word_at 2 names, same_word_at 3 names)
+        (grind_qf only (is_page, has_size, is_advice)))
+is_service value (to_discard is_aligned has_size) names = by_number value (same_word_at 0 names) (
+    rw (same_word_at 1 names, same_word_at 2 names, same_word_at 3 names)
+      (grind_qf only (is_aligned, has_size)))
+is_service value (to_remap grows) names = by_number value (same_word_at 0 names) (
+    rw (same_word_at 1 names, same_word_at 2 names, same_word_at 3 names, same_word_at 4 names)
+      (grind_qf only grows))
+is_service value (to_clone has_stack) names =
+    by_number value (same_word_at 0 names)
+      (rw (same_word_at 1 names, same_word_at 2 names) (grind_qf only has_stack))
+is_service value (to_read_limit has_place) names =
+    by_number value (same_word_at 0 names)
+      (rw (same_word_at 1 names, same_word_at 2 names) (grind_qf only has_place))
+is_service value (to_read_memory has_place) names =
+    by_number value (same_word_at 0 names) (rw (same_word_at 1 names) (grind_qf only has_place))
+is_service value (to_claim_stack has_place) names = by_number value (same_word_at 0 names) (
+    rw (same_word_at 1 names, same_word_at 2 names, same_word_at 3 names, same_word_at 4 names)
+      (grind_qf only has_place))
+is_service value to_end_thread names = by_number value (same_word_at 0 names) refl
+is_service value (to_wait is_small) names = by_number value (same_word_at 0 names) (
+    rw (same_word_at 1 names, same_word_at 2 names, same_word_at 3 names, same_word_at 4 names)
+      (grind_qf only is_small))
+is_service value to_yield names = by_number value (same_word_at 0 names) refl
+is_service value (to_wake is_small) names =
+    by_number value (same_word_at 0 names) (
+      rw (same_word_at 1 names, same_word_at 2 names, same_word_at 3 names)
+        (grind_qf only is_small))
+is_service value to_exit names = by_number value (same_word_at 0 names) (rw (same_word_at 1 names))
 
-mod _ (readable : ℕ → Bool) (ram : ℕ → ℕ) where
-  -- A zero byte ends it.
-  abbrev pub HasText : (address : ℕ) (text : List ℕ) → Type 0
-  HasText address [] = AllPass readable (range address 1) × (load 1 address ram ≡ 0)
-  HasText address (code ∷ rest) =
-      AllPass readable (range address 1)
-      × (load 1 address ram ≡ code)
-      × ¬ (code ≡ 0)
-      × HasText (address + 1) rest
+is_setting_up : (value : Regs.Gpr → ℕ) (action : ℕ)
+    → 0 < action
+    → map value [ Regs.rax, Regs.rdi, Regs.rsi, Regs.rdx, Regs.r10 ] ≡ [ 13, 13, action, 0, 8 ]
+    → service_named value ≡ some (sets_up (range action 32))
+is_setting_up value _ is_above names = by_number value (same_word_at 0 names) (
+    rw (same_word_at 1 names, same_word_at 2 names, same_word_at 3 names, same_word_at 4 names)
+      (grind_qf only is_above))
 
-  -- `count` rising addresses, and then a null pointer. The highest is `best` if there are none.
-  abbrev pub Rises : (count address best highest : ℕ) → Type 0
-  Rises zero address best highest =
-      AllPass readable (range address 8) × (load 8 address ram ≡ 0) × (best ≡ highest)
-  Rises (suc count) address best highest =
-      AllPass readable (range address 8)
-      × best < load 8 address ram
-      × Rises count (address + 8) (load 8 address ram) highest
+needs_no_settings : {words : List ℕ} {service : Service} (image : Image)
+    → Means words service
+    → Services.has_settings image service ≡ true
+needs_no_settings image (to_transfer {row} {a} {b} {c} {d} {e} {f} {service} _ found) =
+    ap (Services.has_settings image)
+      (sym (is_transfer_of row (λ i. get_or [ a, b, c, d, e ] i f) service found))
+needs_no_settings {service} image (to_use_list {a} {b} {c} {d} {e} {f} call found) =
+    let word = λ (i : ℕ). get_or [ a, b, c, d, e ] i f in
+    ap (Services.has_settings image) (
+      sym
+        (only_if_found (is_clear (indirect_row call) word && has_known_flags call word) _ found).1)
+needs_no_settings _ _ = refl
 
-  abbrev pub EndsAt : (start end : ℕ) → Type 0
-  EndsAt start end = (text : List ℕ) × HasText start text × (start + length text + 1 ≡ end)
+is_checked : {service : Service} (image : Image) (registers : Processor.Registers)
+    → Services.service_of_call registers ≡ some service
+    → Services.has_settings image service ≡ true
+    → Services.checked_call image registers ≡ some service
+is_checked image _ is_named passes =
+    ap (λ found. bind found λ service. only_if (Services.has_settings image service) service)
+      is_named
+    ∙ rw passes
 
-  -- The pointers to the arguments and to the environment variables, which the path follows.
-  pub record HasStrings (rsp : ℕ) (bounds : Bounds) (end : ℕ) : Type 0 where
-    pub arguments : ℕ
-    pub variables : ℕ
-    pub last_argument : ℕ
-    pub last : ℕ
-    pub has_first : AllPass readable (range (rsp + 8) 8) × (load 8 (rsp + 8) ram ≡ bounds.start)
-    pub has_arguments : Rises arguments (rsp + 8) 0 last_argument
-    pub has_last_argument : EndsAt last_argument bounds.middle
-    pub has_variables : Rises variables (rsp + 8 + 8 * arguments + 8) last_argument last
-    pub has_last : EndsAt last bounds.end
-    pub has_path : EndsAt bounds.end end
-    pub has_lists :
-        (rsp + 8 ≡ bounds.argv)
-        × (rsp + 8 + 8 * arguments + 8 ≡ bounds.envp)
-        × (rsp + 8 + 8 * arguments + 8 + 8 * variables + 8 ≡ bounds.after_envp)
+-- These also keep the table out of a search.
+with_any_call : (image : Image) (registers : Processor.Registers) {found : Option Service}
+    → ((call : Option Service) → Services.service_with image registers call ≡ found)
+    → Services.service_with image registers (Services.checked_call image registers) ≡ found
+with_any_call image registers holds = holds (Services.checked_call image registers)
 
-  -- Keys and values, and then a key of zero.
-  abbrev pub HasPairs : (address : ℕ) → List (Bits 64 × Bits 64) → Type 0
-  HasPairs address [] =
-      AllPass readable (range address 8)
-      × AllPass readable (range (address + 8) 8)
-      × (load 8 address ram ≡ 0)
-  HasPairs address (first ∷ rest) =
-      AllPass readable (range address 8)
-      × AllPass readable (range (address + 8) 8)
-      × (load 8 address ram ≡ toNat first.0)
-      × (load 8 (address + 8) ram ≡ toNat first.1)
-      × HasPairs (address + 8 + 8) rest
+abbrev IsAtCall : Image → Processor.Registers → Type 0
+IsAtCall image registers =
+    (call : Option Service) → Services.service_with image registers call ≡ call
 
-  abbrev Spells : (address : ℕ) → List Byte → Type 0
-  Spells _ [] = Unit
-  Spells address (first ∷ rest) =
-      (readable address ≡ true)
-      × IsUserAddress (address + 1)
-      × (ram address ≡ toNat first)
-      × Spells (address + 1) rest
+has_front : (image : Image) (start : ℕ) (front rest : List ℕ)
+    → ((i : ℕ)
+        → i < ListN-length (front ++ rest)
+        → (image.bytes (start + i) ≡ some (get_or (front ++ rest) i 0))
+          × (in_range image.code (start + i) ≡ true))
+    → Services.has_code image start front ≡ true
+has_front _ _ [] _ _ = refl
+has_front image start (_ ∷ front) rest has =
+    let first = rw (add-zero start) at (has 0 omega) in
+    rw (first.1, first.0)
+      (grind_qf only (
+        has_front image (start + 1) front rest λ i inside.
+          let same : start + suc i ≡ start + 1 + i = omega in
+          rw same at (has (suc i) (omega only inside))))
 
-  moved : (old new : ℕ) (bytes : List Byte) → old ≡ new → Spells old bytes → Spells new bytes
-  moved _ _ bytes = subst λ address. Spells address bytes
+-- Unfolding this computes a register's name from its number.
+register_names : Unit {0}
+unfolding Regs.Gpr-ofNumber Regs.Gpr-ofBits BitVec.toNat BitVec.ofNat
+register_names = tt
 
-  after_front : (address : ℕ) (front rest : List Byte)
-      → Spells address (front ++ rest)
-      → Spells (address + length front) rest
-  after_front _ [] rest it = moved _ _ rest omega it
-  after_front address (_ ∷ front) rest it =
-      moved _ _ rest omega (after_front (address + 1) front rest it.3)
+keeps_register : (host : Processor.Host) {before after : Processor.Registers} {result : ℤ}
+    → Services.Resumes before result after
+    → (r : Register) → survives_call r ≡ true
+    → (x86_chip host).register after r ≡ (x86_chip host).register before r
+unfolding register_names
+keeps_register _ _ Rax survives = cc only survives
+keeps_register _ _ Rcx survives = cc only survives
+keeps_register _ _ R11 survives = cc only survives
+keeps_register _ resumes Rdx _ = ap toNat (resumes.keeps_others Regs.rdx cc cc cc)
+keeps_register _ resumes Rbx _ = ap toNat (resumes.keeps_others Regs.rbx cc cc cc)
+keeps_register _ resumes Rsp _ = ap toNat (resumes.keeps_others Regs.rsp cc cc cc)
+keeps_register _ resumes Rbp _ = ap toNat (resumes.keeps_others Regs.rbp cc cc cc)
+keeps_register _ resumes Rsi _ = ap toNat (resumes.keeps_others Regs.rsi cc cc cc)
+keeps_register _ resumes Rdi _ = ap toNat (resumes.keeps_others Regs.rdi cc cc cc)
+keeps_register _ resumes R8 _ = ap toNat (resumes.keeps_others Regs.r8 cc cc cc)
+keeps_register _ resumes R9 _ = ap toNat (resumes.keeps_others Regs.r9 cc cc cc)
+keeps_register _ resumes R10 _ = ap toNat (resumes.keeps_others Regs.r10 cc cc cc)
+keeps_register _ resumes R12 _ = ap toNat (resumes.keeps_others Regs.r12 cc cc cc)
+keeps_register _ resumes R13 _ = ap toNat (resumes.keeps_others Regs.r13 cc cc cc)
+keeps_register _ resumes R14 _ = ap toNat (resumes.keeps_others Regs.r14 cc cc cc)
+keeps_register _ resumes R15 _ = ap toNat (resumes.keeps_others Regs.r15 cc cc cc)
 
-  front_passes : (address : ℕ) (first : Byte) (front rest : List Byte)
-      → Spells address (first ∷ front ++ rest)
-      → AllPass readable (range address (suc (length front)))
-  front_passes _ _ [] _ it = record {
-    each = λ _ above below. ap readable (omega only (above, below)) ∙ it.0;
-    is_low = it.1;
-  }
-  front_passes address _ (next ∷ front) rest it =
-      let later = front_passes (address + 1) next front rest it.3 in
+pub stack_pointer : (host : Processor.Host) (process : ProcessImage)
+    → (x86_chip host).register (Processor.registers_of process.regs) Rsp ≡ ProcessImage-rsp process
+unfolding register_names ProcessImage-rsp
+stack_pointer _ _ = refl
+
+abbrev plain_kernel : (host : Processor.Host) (abi : Running.Abi (x86_chip host))
+    → Image
+    → Kernel (processor_of (x86_chip host) abi)
+plain_kernel _ _ image = record {
+  service_at = Services.service_at image;
+  Resumes = Services.Resumes;
+  Forks = Services.Forks;
+}
+
+plain_is_linux : (host : Processor.Host) (abi : Running.Abi (x86_chip host)) (image : Image)
+    → IsLinux (x86_chip host) abi (plain_kernel host abi image) image
+unfolding register_names Services.service_at Processor.MayRun replicate
+plain_is_linux host _ image = record {
+  is_not_run = λ _ cpu may_run. Services.no_service image cpu.registers may_run.0;
+  panics = λ registers _ trap is_at.
+      let (first, second, _) = has_two_bytes trap 0x0B encode-Ud2 in
+      with_any_call image registers λ _. rw (is_at, first, second.1, second.0);
+  overflows = λ registers pc _ has_code text is_at.
+      let first = rw (add-zero pc) at (has_code _ _ (text.byte 0 omega)) in
+      let second = has_code _ _ (text.byte 1 omega) in
+      with_any_call image registers λ _. rw (is_at, first.1, first.0, second.1, second.0);
+  serves = λ registers _ _ _ call is_at names means.
+      let (first, second, _) = has_two_bytes call 0x05 encode-Syscall in
+      let is_call : IsAtCall image registers = λ _. rw (is_at, first, second.1, second.0) in
+      is_call (Services.checked_call image registers)
+      ∙ (is_checked image registers (is_service (Services.register registers) means names)
+          (needs_no_settings image means));
+  ignores = λ registers _ action _ call is_at names is_above has_code text.
+      let (first, second, _) = has_two_bytes call 0x05 encode-Syscall in
+      let is_call : IsAtCall image registers = λ _. rw (is_at, first, second.1, second.0) in
+      is_call (Services.checked_call image registers)
+      ∙ (is_checked image registers
+          (is_setting_up (Services.register registers) action is_above names)
+          (has_front image action [ 1, 0, 0, 0, 0, 0, 0, 0 ] (drop 8 ignore_action.bytes)
+            λ i inside. has_code _ _ (text.byte i inside)));
+  resumes = λ _ _ _ _ call is_at resumes.
+      (omega only (is_at, resumes.is_next, (has_two_bytes call 0x05 encode-Syscall).2),
+        resumes.has_result, keeps_register host resumes);
+  forks = λ _ child _ call is_at forks.
+      (omega only (is_at, forks.is_next, (has_two_bytes call 0x05 encode-Syscall).2),
+        (sign_of _ (BitVec.toNat_lt (Table.get child.gpr Regs.rax)) (pos 0) forks.has_result).0,
+        (keeps_register host forks Rdx refl ∙ rw Table.get_set,
+        keeps_register host forks R8 refl ∙ rw Table.get_set,
+        keeps_register host forks R9 refl ∙ rw Table.get_set,
+        keeps_register host forks Rsi refl ∙ rw Table.get_set));
+}
+
+runs_elsewhere :
+    (host : Processor.Host) (clock : Clock) (image : Image) (rights : Rights)
+    (cpu : Cpu Processor.Registers)
+    → Processor.MayRun host image rights cpu
+    → is_at_clock clock image cpu.registers ≡ false
+unfolding Processor.MayRun decode Head.maxLength Head.parse Parser.byte Parser.bind Parser.upTo
+    unlessOmitted
+runs_elsewhere _ _ image _ cpu may_run =
+    let decodes = (may_run.2 cpu Processor.at_first).2 (record { val = 0; isLt = omega }) false in
+    grind_qf only (
+      has_first_byte (code_bytes image (toNat cpu.registers.rip))
+        λ missing. cc (rw missing at decodes))
+  where
+    has_first_byte : (byte : Option ℕ) → ¬ (byte ≡ none) → is_some byte ≡ true
+    has_first_byte none never = absurd (never refl)
+    has_first_byte (some _) _ = refl
+
+mod _ (clock : Clock) (old new : Image) (same : code_bytes new ≡ code_bytes old) where
+  same_place : (registers : Processor.Registers)
+      → is_at_clock clock new registers ≡ is_at_clock clock old registers
+  same_place registers =
+      let pc = toNat registers.rip in λ i. clock.is_entry pc && not (is_some (same i pc))
+
+  pub same_services_in : service_in clock new ≡ service_in clock old
+  same_services_in = λ i registers.
+      let value = Services.register registers in
+      cond (same_place registers i)
+        (clock_service clock (value Regs.rdi) (value Regs.rsi) (value Regs.rsp))
+        (Services.same_services old new same i registers)
+
+  pub same_resuming : ResumesIn clock new ≡ ResumesIn clock old
+  same_resuming = λ i before. ResumesIf clock (same_place before i) before
+
+mod _ (host : Processor.Host) (abi : Running.Abi (x86_chip host)) (clock : Clock)
+    (image : Image) where
+  is_in_code : (registers : Processor.Registers) {pc : ℕ}
+      → toNat registers.rip ≡ pc
+      → {byte : ℕ} → Processor.has_byte image pc byte ≡ true
+      → is_at_clock clock image registers ≡ false
+  is_in_code _ is_at has = rw is_at (grind_qf only has)
+
+  pub model_is_linux : IsLinux (x86_chip host) abi (linux_kernel host abi clock image) image
+  model_is_linux =
+      let it = plain_is_linux host abi image in
+      let at_call =
+        λ (registers : Processor.Registers) (pc : ℕ) (call : IsAt image Syscall pc)
+            (is_at : toNat registers.rip ≡ pc).
+          is_in_code registers is_at {byte = 0x0F} (has_two_bytes call 0x05 encode-Syscall).0 in
       record {
-        each = λ a above below. grind_qf only (above, below, it.0, later.each a);
-        is_low = omega only later.is_low;
+        is_not_run = λ rights cpu may_run.
+            rw (runs_elsewhere host clock image rights cpu may_run)
+              (it.is_not_run rights cpu may_run);
+        panics = λ registers pc trap is_at.
+            rw (is_in_code registers is_at {byte = 0x0F} (has_two_bytes trap 0x0B encode-Ud2).0)
+              (it.panics registers pc trap is_at);
+        overflows = λ registers pc linked has_code text is_at.
+            let first = rw (add-zero pc) at (has_code _ _ (text.byte 0 omega)) in
+            rw (is_in_code registers is_at {byte = 0xCC} (rw (first.1, first.0)))
+              (it.overflows registers pc linked has_code text is_at);
+        serves = λ registers pc words service call is_at names means.
+            rw (at_call registers pc call is_at)
+              (it.serves registers pc words service call is_at names means);
+        ignores = λ registers pc action linked call is_at names is_above has_code text.
+            rw (at_call registers pc call is_at)
+              (it.ignores registers pc action linked call is_at names is_above has_code text);
+        resumes = λ before after pc result call is_at resumes.
+            it.resumes before after pc result call is_at (
+              subst (λ test. ResumesIf clock test before result after)
+                (at_call before pc call is_at) resumes);
+        forks = it.forks;
       }
 
-  reads_byte : (address : ℕ) (first : Byte) (rest : List Byte)
-      → Spells address (first ∷ rest)
-      → AllPass readable (range address 1) × (load 1 address ram ≡ toNat first)
-  unfolding load
-  reads_byte address first rest it =
-      (front_passes address first [] rest it, omega only (it.2, BitVec.toNat_lt first))
-
-  reads_word : (address : ℕ) (word : Bits 64) (rest : List Byte)
-      → Spells address (toBytes word ++ rest)
-      → AllPass readable (range address 8)
-        × (load 8 address ram ≡ toNat word)
-        × Spells (address + 8) rest
-  unfolding load toBytes
-  reads_word address word rest it =
-      let lane = λ (i : ℕ) (inside : 8 * i ≤ 64). Bits-toNat_lane word i inside in
-      (front_passes address _ (drop 1 (toBytes word)) rest it,
-        rw (it.2, it.3.2, it.3.3.2, it.3.3.3.2, it.3.3.3.3.2, it.3.3.3.3.3.2, it.3.3.3.3.3.3.2,
-            it.3.3.3.3.3.3.3.2, lane 0 omega, lane 1 omega, lane 2 omega, lane 3 omega,
-            lane 4 omega, lane 5 omega, lane 6 omega, lane 7 omega)
-          (omega only (BitVec.toNat_lt word)),
-        after_front address (toBytes word) rest it)
-
-  has_text : (address : ℕ) (text rest : List Byte)
-      → contains text (0 # 8) ≡ false
-      → Spells address ((text ++ [ 0 # 8 ]) ++ rest)
-      → HasText address (numbers text)
-  has_text address [] rest _ it =
-      let read = reads_byte address _ rest it in (read.0, read.1 ∙ BitVec.toNat_ofNat 8 0)
-  has_text address (first ∷ text) rest no_zero it =
-      let read = reads_byte address first _ it in
-      (read.0, read.1, λ is_zero. grind_qf only (no_zero, is_zero, BitVec.toNat_ofNat 8 0),
-        has_text (address + 1) text rest (grind_qf only no_zero) it.3)
-
-  text_is_low : (address : ℕ) (text : List ℕ) → HasText address text → IsUserAddress address
-  text_is_low _ [] it = omega only it.0.is_low
-  text_is_low _ (_ ∷ _) it = omega only it.0.is_low
-
-  text_is_readable : (address : ℕ) (text : List ℕ) → HasText address text → readable address ≡ true
-  text_is_readable address [] it = it.0.each address omega omega
-  text_is_readable address (_ ∷ _) it = it.0.each address omega omega
-
-  ends_at : (address : ℕ) (text rest : List Byte)
-      → contains text (0 # 8) ≡ false
-      → Spells address ((text ++ [ 0 # 8 ]) ++ rest)
-      → EndsAt address (address + length text + 1)
-  ends_at address text rest no_zero it =
-      (numbers text, has_text address text rest no_zero it, rw (length_map toNat text))
-
-  rises : (address best start : ℕ) (texts more : List (List Byte)) (words : List (Bits 64))
-      → ((text : List Byte) → text ∈ texts → contains text (0 # 8) ≡ false)
-      → best < start
-      → (texts ≡ [] → EndsAt best start)
-      → Spells start (cStrings (texts ++ more))
-      → Spells address (flatMap toBytes (pointers start texts ++ words))
-      → (highest : ℕ) × Rises (length texts) address best highest
-        × EndsAt highest (start + length (cStrings texts))
-  unfolding cStrings pointers
-  rises address best _ [] _ _ _ _ before _ it =
-      let read = reads_word address _ _ it in
-      (best, (read.0, read.1 ∙ BitVec.toNat_ofNat 64 0, refl),
-        subst (EndsAt best) omega (before refl))
-  rises address _ start (first ∷ texts) more words no_zero is_above _ packed it =
-      let read = reads_word address _ _ it in
-      let own = first ++ [ 0 # 8 ] in
-      let text = ends_at start first _ (no_zero first ◌∈◌.head) packed in
-      let points : load 8 address ram ≡ start =
-        omega only (read.1, BitVec.toNat_ofNat 64 start, text_is_low start _ text.1) in
-      let (highest, later, ends) =
-        rises (address + 8) start (start + length first + 1) texts more words
-          (λ other member. no_zero other (◌∈◌.tail member)) omega (λ _. text)
-          (moved _ _ _ (omega only (length_append first [ 0 # 8 ]))
-            (after_front start own _ packed))
-          read.2 in
-      (highest, (read.0, omega only (points, is_above),
-          subst⁻¹ (λ at. Rises (length texts) (address + 8) at highest) points later),
-        subst (EndsAt highest)
-          (omega only (length_append first [ 0 # 8 ], length_append own (cStrings texts))) ends)
-
-  first_pointer : (address start : ℕ) (texts : List (List Byte)) (words : List (Bits 64))
-      → ¬ (texts ≡ [])
-      → IsUserAddress start
-      → Spells address (flatMap toBytes (pointers start texts ++ words))
-      → AllPass readable (range address 8) × (load 8 address ram ≡ start)
-  unfolding pointers
-  first_pointer _ _ [] _ never _ _ = absurd (never refl)
-  first_pointer address start (_ ∷ _) _ _ is_low it =
-      let read = reads_word address _ _ it in
-      (read.0, omega only (read.1, BitVec.toNat_ofNat 64 start, is_low))
-
-  mod _ (later : ℕ → ℕ)
-      (same : (address : ℕ) → readable address ≡ true → later address ≡ ram address) where
-    abbrev Gives : (bytes : List Byte) (codes : List ℕ) → Type 0
-    Gives bytes codes = (address : ℕ) → Spells address bytes → HoldsEach 1 later codes address
-
-    gives_byte : (first : Byte) (code : ℕ) (rest : List Byte) (codes : List ℕ)
-        → toNat first ≡ code
-        → Gives rest codes
-        → Gives (first ∷ rest) (code ∷ codes)
-    gives_byte first _ _ _ is_code more address it =
-        (elim [
-          | zero ↦ λ _.
-              ap later (omega only)
-              ∙ same address it.0
-              ∙ omega only (it.2, is_code, BitVec.toNat_lt first)
-          | suc _ ↦ λ never. absurd (omega only never)
-        ],
-          more (address + 1) it.3)
-
-    gives_text : (rest : List Byte) (codes after : List ℕ) (text : List Byte)
-        → Gives rest (codes ++ after)
-        → Gives ((text ++ [ 0 # 8 ]) ++ rest) ((numbers text ++ 0 ∷ codes) ++ after)
-    gives_text rest codes after [] more =
-        gives_byte (0 # 8) 0 rest (codes ++ after) (BitVec.toNat_ofNat 8 0) more
-    gives_text rest codes after (first ∷ text) more =
-        gives_byte first (toNat first) ((text ++ [ 0 # 8 ]) ++ rest)
-          ((numbers text ++ 0 ∷ codes) ++ after) refl (gives_text rest codes after text more)
-
-    gives_texts : (rest : List (List Byte)) (after : List ℕ) (texts : List (List Byte))
-        → Gives (cStrings rest) after
-        → Gives (cStrings (texts ++ rest)) (terminated (map numbers texts) ++ after)
-    unfolding cStrings
-    gives_texts _ _ [] more = more
-    gives_texts rest after (first ∷ texts) more =
-        gives_text (cStrings (texts ++ rest)) (terminated (map numbers texts)) after first
-          (gives_texts rest after texts more)
-
-    abbrev GivesWords : List (Bits 64) → List ℕ → Type 0
-    GivesWords words codes =
-        (address : ℕ) → Spells address (flatMap toBytes words) → HoldsEach 8 later codes address
-
-    mod _ (are_bytes : (address : ℕ) → ram address < 256) where
-      gives_word : (code : ℕ) (rest : List (Bits 64)) (codes : List ℕ)
-          → code < 2 ^ 64
-          → GivesWords rest codes
-          → GivesWords (ofNat 64 code ∷ rest) (code ∷ codes)
-      gives_word code rest _ is_low more address it =
-          let read = reads_word address (ofNat 64 code) (flatMap toBytes rest) it in
-          let is_code : load 8 address ram ≡ code =
-            omega only (read.1, BitVec.toNat_ofNat 64 code, is_low) in
-          (λ i inside.
-              same (address + i) (read.0.each (address + i) (omega only) (omega only inside))
-              ∙ omega only (word_bytes-load 8 address i ram inside, are_bytes (address + i),
-                  ap (λ word. word_bytes word i) is_code),
-            more (address + 8) read.2)
-
-      gives_pointers :
-          (words : List (Bits 64)) (after : List ℕ) (start : ℕ) (texts : List (List Byte))
-          → start + length (cStrings texts) < 2 ^ 64
-          → GivesWords words after
-          → GivesWords
-              (pointers start texts ++ words)
-              (addresses_from start (map numbers texts) ++ after)
-      unfolding cStrings pointers
-      gives_pointers words after _ [] _ more = gives_word 0 words after (omega only) more
-      gives_pointers words after start (first ∷ texts) is_low more =
-          let next = start + length first + 1 in
-          let codes =
-            λ (size : ℕ). addresses_from (start + size + 1) (map numbers texts) ++ after in
-          gives_word start (pointers next texts ++ words) (codes (length (numbers first)))
-            (omega only is_low)
-            (subst⁻¹ (λ size. GivesWords (pointers next texts ++ words) (codes size))
-              (length_map toNat first)
-              (gives_pointers words after next texts
-                (omega only (is_low, length_append first [ 0 # 8 ],
-                  length_append (first ++ [ 0 # 8 ]) (cStrings texts)))
-                more))
-
-  after_pointers : (address start : ℕ) (texts : List (List Byte)) (words more : List (Bits 64))
-      → Spells address (flatMap toBytes ((pointers start texts ++ words) ++ more))
-      → Spells (address + 8 * length texts + 8) (flatMap toBytes (words ++ more))
-  unfolding pointers
-  after_pointers address _ [] _ _ it = moved _ _ _ omega (reads_word address _ _ it).2
-  after_pointers address _ (_ ∷ texts) words more it =
-      moved _ _ _ omega
-        (after_pointers (address + 8) _ texts words more (reads_word address _ _ it).2)
-
-  has_pairs : (address : ℕ) (pairs : List (Bits 64 × Bits 64))
-      → Spells address (flatMap toBytes (auxWords pairs))
-      → HasPairs address pairs
-  unfolding auxWords
-  has_pairs address [] it =
-      let key = reads_word address _ _ it in
-      (key.0, (reads_word (address + 8) _ _ key.2).0, key.1 ∙ BitVec.toNat_ofNat 64 0)
-  has_pairs address (_ ∷ rest) it =
-      let key = reads_word address _ _ it in
-      let value = reads_word (address + 8) _ _ key.2 in
-      (key.0, value.0, key.1, value.1, has_pairs (address + 8 + 8) rest value.2)
-
-  after_texts : (start : ℕ) (texts later more : List (List Byte))
-      → Spells start (cStrings ((texts ++ later) ++ more))
-      → Spells (start + length (cStrings texts)) (cStrings (later ++ more))
-  unfolding cStrings
-  after_texts _ [] _ _ it = moved _ _ _ omega it
-  after_texts start (first ∷ texts) later more it =
-      let own = first ++ [ 0 # 8 ] in
-      moved _ _ _ (omega only (length_append own (cStrings texts)))
-        (after_texts (start + length own) texts later more (after_front start own _ it))
-
-mod _ {process : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
-    (valid : ProcessImage-Valid process boot file launch) where
-  abbrev pub strings_start : ℕ
-  strings_start = valid.argBlock.0.stringsAddr
-
-  abbrev pub lists_start : ℕ
-  lists_start = ProcessImage-rsp process + 8
-
-  abbrev pub bounds_of : Bounds
-  bounds_of =
-      bounds_from strings_start lists_start (map numbers launch.args) (map numbers launch.env)
-
-  has_lengths :
-      (bounds_of.middle ≡ strings_start + length (cStrings launch.args))
-      × (bounds_of.end ≡ strings_start
-            + length (cStrings launch.args)
-            + length (cStrings launch.env))
-  has_lengths = omega only (as_long launch.args, as_long launch.env,
-      length_append (terminated (map numbers launch.args)) (terminated (map numbers launch.env)))
-
-  has_counts :
-      (bounds_of.envp ≡ lists_start + 8 * length launch.args + 8)
-      × (bounds_of.after_envp ≡ bounds_of.envp + 8 * length launch.env + 8)
-  has_counts =
-      let arguments = map numbers launch.args in
-      let middle = length (terminated arguments) in
-      omega only (pointer_count 0 arguments, pointer_count middle (map numbers launch.env),
-        length_map numbers launch.args, length_map numbers launch.env,
-        length_append (pointers_to 0 arguments) (pointers_to middle (map numbers launch.env)))
-
-  pub lists_are_below : (lists_start % 8 ≡ 0) × (bounds_of.after_envp ≤ strings_start)
-  unfolding ProcessImage-rsp argBlock toBytes
-  lists_are_below =
-      let laid = valid.argBlock.1 in
-      let middle = strings_start + length (cStrings launch.args) in
-      let ends : (words : List (Bits 64)) (limit : ℕ)
-          → ProcessImage-rsp process
-              + length (
-                  flatMap toBytes (
-                    0 # 64 ∷ (pointers strings_start launch.args ++ pointers middle launch.env)
-                    ++ words))
-            ≤ limit
-          → bounds_of.after_envp ≤ limit =
-        λ words _ fits.
-          omega only (rw (append_assoc (pointers strings_start launch.args) _ _) at fits,
-            has_counts, list_size strings_start launch.args (pointers middle launch.env ++ words),
-            list_size middle launch.env words) in
-      omega only (ends _ _ laid.argBlockFirst, laid.stringsLast, laid.aligned)
-
-  pub strings_are_above : ProcessImage-rsp process < strings_start
-  unfolding ProcessImage-rsp argBlock toBytes
-  strings_are_above = omega only (valid.argBlock.1.argBlockFirst, valid.argBlock.1.stringsLast)
-
-mod _ {process : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
-    (valid : ProcessImage-Valid process boot file launch) (readable : ℕ → Bool)
-    (may_read : (address : ℕ)
-      → ProcessImage-rsp process < address
-      → address < process.stackTop
-      → readable address ≡ true) where
-  abbrev view : ByteView
-  view address =
-      if toNat address <ᵇ process.stackTop
-      then ProcessImage-byteAt process (toNat address)
-      else none
-
-  spelled_from : (address : ℕ) (bytes : List Byte)
-      → ProcessImage-rsp process ≤ address
-      → (address < process.stackTop → readable address ≡ true)
-      → ByteView-Contains view address bytes
-      → Spells readable (ram_of process) address bytes
-  spelled_from _ [] _ _ _ = tt
-  spelled_from address (first ∷ rest) above here (fits, each) =
-      let same : toNat (ofNat 64 (address + 0)) ≡ address =
-        omega only (fits, BitVec.toNat_ofNat 64 (address + 0)) in
-      let facts : (address < process.stackTop)
-          × (ProcessImage-byteAt process address ≡ some first) =
-        grind_qf only (rw same at (each 0 omega)) in
-      (here facts.0, omega only (facts.0, top_is_low valid), ap byte_or_zero facts.1,
-        spelled_from (address + 1) rest (omega only above) (may_read _ (omega only above))
-          (omega only fits,
-            λ i inside. ap (λ at. view (ofNat 64 at)) omega ∙ each (suc i) (omega only inside)))
-
-  is_spelled : (address : ℕ) (bytes : List Byte)
-      → ProcessImage-rsp process < address
-      → ByteView-Contains view address bytes
-      → Spells readable (ram_of process) address bytes
-  is_spelled address bytes above =
-      spelled_from address bytes (omega only above) (may_read address above)
-
-  after_count : (count : Bits 64) (rest : List Byte)
-      → ByteView-Contains view (ProcessImage-rsp process) (toBytes count ++ rest)
-      → Spells readable (ram_of process) (ProcessImage-rsp process + 8) rest
-  unfolding toBytes
-  after_count _ rest (fits, each) = is_spelled _ rest (omega only) (omega only fits,
-      λ i inside.
-        ap (λ at. view (ofNat 64 at)) omega
-        ∙ each (suc (suc (suc (suc (suc (suc (suc (suc i)))))))) (omega only inside))
-
-  has_arguments : ¬ (launch.args ≡ [])
-  unfolding Launch-valid loadable
-  has_arguments none_given = grind_qf only (valid.loads, ap isEmpty none_given)
-
-  pub has_strings :
-      (end : ℕ) × (it : HasStrings readable
-        (ram_of process)
-        (ProcessImage-rsp process)
-        (bounds_of valid)
-        end)
-      × (process.stackTop ≤ end + 9216)
-      × HasPairs readable
-          (ram_of process)
-          (after_lists (ProcessImage-rsp process) it.arguments it.variables)
-          process.auxv
-  unfolding ProcessImage-rsp argBlock cStrings Launch-strings
-  has_strings =
-      let layout = valid.argBlock.0 in
-      let laid = valid.argBlock.1 in
-      let rsp = ProcessImage-rsp process in
-      let ram = ram_of process in
-      let start = layout.stringsAddr in
-      let is_above : rsp < start = strings_are_above valid in
-      let lists = after_count _ _ laid.holdsArgBlock in
-      let packed = is_spelled _ _ is_above laid.holdsStrings in
-      let after_arguments =
-        after_texts readable ram _ launch.args launch.env [ launch.path ] packed in
-      let (last_argument, arguments, first_ends) =
-        rises readable ram (rsp + 8) 0 start launch.args (launch.env ++ [ launch.path ]) _
-          (λ text member. laid.noZeroByte text (mem_left _ (mem_left _ member)))
-          (omega only (is_above, pointer_is_high valid)) (λ never. absurd (has_arguments never))
-          (rw (append_assoc launch.args launch.env [ launch.path ]) at packed)
-          (rw (append_assoc (pointers start launch.args) _ _) at lists) in
-      let (last, variables, last_ends) =
-        rises readable ram _ last_argument _ launch.env [ launch.path ] _
-          (λ text member. laid.noZeroByte text (mem_left _ (mem_right launch.args member)))
-          (omega only first_ends.2) (λ _. first_ends) after_arguments
-          (after_pointers readable ram (rsp + 8) _ launch.args _ _ lists) in
-      let path =
-        ends_at readable ram _ launch.path [] (laid.noZeroByte launch.path (mem_right _ ◌∈◌.head)) (
-          after_texts readable ram _ launch.env [] [ launch.path ]
-            (rw (← append-nil launch.env) at after_arguments)) in
-      let end =
-        start
-        + length (cStrings launch.args)
-        + length (cStrings launch.env)
-        + length launch.path
-        + 1 in
-      (end,
-        record {
-          arguments = length launch.args;
-          variables = length launch.env;
-          last_argument = last_argument;
-          last = last;
-          has_first =
-              let first =
-                first_pointer readable ram (rsp + 8) start launch.args _ has_arguments
-                  (omega only (text_is_low readable ram _ _ path.1))
-                  (rw (append_assoc (pointers start launch.args) _ _) at lists) in
-              (first.0, omega only first.1);
-          has_last_argument =
-              subst⁻¹ (EndsAt readable ram last_argument) (has_lengths valid).0 first_ends;
-          has_arguments = arguments;
-          has_lists = omega only (has_counts valid);
-          has_variables = variables;
-          has_last = subst⁻¹ (EndsAt readable ram last) (has_lengths valid).1 last_ends;
-          has_path = subst⁻¹ (λ at. EndsAt readable ram at end) (has_lengths valid).1 path;
-        },
-        omega only (top_is_near_strings valid, length_of_texts launch.args launch.env,
-          length_of_texts (launch.args ++ launch.env) [ launch.path ],
-          length_append (launch.path ++ [ 0 # 8 ]) [], length_append launch.path [ 0 # 8 ]),
-        let variables_start = start + length (cStrings launch.args) in
-          has_pairs readable ram _ process.auxv (
-            after_pointers readable ram _ variables_start launch.env [] (auxWords process.auxv) (
-              rw (append-nil (pointers variables_start launch.env)) (
-                after_pointers readable ram (rsp + 8) start launch.args
-                  (pointers variables_start launch.env) (auxWords process.auxv) lists))))
-
-  pub holds_strings : (later : ℕ → ℕ)
-      → ((address : ℕ) → readable address ≡ true → later address ≡ ram_of process address)
-      → HoldsEach 1 later
-          (terminated (map numbers launch.args) ++ terminated (map numbers launch.env))
-          (strings_start valid)
-  holds_strings later same =
-      let gives = gives_texts readable (ram_of process) later same in
-      let packed =
-        is_spelled (strings_start valid) _ (omega only (strings_are_above valid))
-          valid.argBlock.1.holdsStrings in
-      rw (append-nil (terminated (map numbers launch.env))) at (
-        gives (launch.env ++ [ launch.path ]) (terminated (map numbers launch.env) ++ [])
-          launch.args (gives [ launch.path ] [] launch.env λ _ _. tt) (strings_start valid)
-          (rw (append_assoc launch.args launch.env [ launch.path ]) at packed))
-
-pub strings_are_below :
-    {process : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
-    (valid : ProcessImage-Valid process boot file launch)
-    → (bounds_of valid).end < process.stackTop
-strings_are_below {process} valid =
-    let is_below = λ (address : ℕ). ltb address process.stackTop in
-    let path = (has_strings valid is_below λ _ _ below. grind_qf only below).1.has_path in
-    grind_qf only (text_is_readable is_below (ram_of process) _ path.0 path.1)
-
-pub holds_lists :
-    {process : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
-    (valid : ProcessImage-Valid process boot file launch) (readable : ℕ → Bool)
-    → ((address : ℕ)
-        → ProcessImage-rsp process ≤ address
-        → address < process.stackTop
-        → readable address ≡ true)
-    → (later : ℕ → ℕ)
-    → ((address : ℕ) → readable address ≡ true → later address ≡ ram_of process address)
-    → HoldsEach 8 later
-        (addresses_from (strings_start valid) (map numbers launch.args)
-          ++ (addresses_from (bounds_of valid).middle (map numbers launch.env) ++ []))
-        (lists_start valid)
-unfolding ProcessImage-rsp argBlock
-holds_lists {process} {launch} valid readable may_read later same =
-    let ram = ram_of process in
-    let start = strings_start valid in
-    let middle = start + length (cStrings launch.args) in
-    let gives = gives_pointers readable ram later same (ram_has_bytes process) in
-    let rsp = ProcessImage-rsp process in
-    let count = reads_word readable ram rsp _ _ (
-      spelled_from valid readable (λ a above. may_read a (omega only above)) rsp _ omega
-        (may_read rsp omega) valid.argBlock.1.holdsArgBlock) in
-    let is_low : middle + length (cStrings launch.env) < 2 ^ 64 =
-      omega only (has_lengths valid, strings_are_below valid, top_is_low valid) in
-    let variables = λ (at : ℕ). addresses_from at (map numbers launch.env) ++ [] in
-    subst⁻¹
-      (λ at.
-        HoldsEach 8 later (addresses_from start (map numbers launch.args) ++ variables at)
-          (rsp + 8))
-      (has_lengths valid).0
-      (gives (pointers middle launch.env ++ _) (variables middle) start launch.args
-        (omega only is_low) (gives _ [] middle launch.env is_low λ _ _. tt) (rsp + 8)
-        (rw (append_assoc (pointers start launch.args) _ _) at count.2))
+  pub model_has_clock :
+      ((address : ℕ)
+        → clock.is_entry address ≡ true
+        → IsUserAddress address × (is_some (code_bytes image address) ≡ false))
+      → HasClock (x86_chip host) abi (linux_kernel host abi clock image) clock
+  unfolding register_names
+  model_has_clock each =
+      let at_clock : (registers : Processor.Registers)
+          → clock.is_entry (toNat registers.rip) ≡ true
+          → is_at_clock clock image registers ≡ true =
+        λ _ is_entry i. is_entry i && not ((each _ is_entry).1 i) in
+      record {
+        is_low = λ address is_entry. (each address is_entry).0;
+        serves = λ registers is_entry. rw (at_clock registers is_entry);
+        returns = λ before after result is_entry resumes.
+            let it : HasReadClock clock before result after =
+              subst (λ test. ResumesIf clock test before result after) (at_clock before is_entry)
+                resumes in
+            (it.is_back, it.has_result, it.pops, ap (map toNat) it.keeps_others);
+      }

@@ -1,15 +1,14 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Under a false face a term need only be a raw term (docs/kernel/raw-terms.md): b need not be of type A.
--- Twin of reject/cubical/ADefinitionForADimensionUnderAFalseFace.core.antt.
+-- The twin of reject/cubical/AProofBinderHidesADefinitionNamedStar: outside a `λ [φ].` the name "*" means the definition,
+-- also after `[⊤] →`, which binds nothing.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+"*" : Type 1
+"*" = Type 0
 
-d : ℕ
-d = zero
+t : Type 1
+t = "*"
 
-claim : (A B : Type 0) (b : B) → [0 = 1] → A
-claim = λ A B b. λ [0 = 1]. coe 0 1 (z. A) b
+u : [⊤] → "*"
+u = λ [⊤]. {}

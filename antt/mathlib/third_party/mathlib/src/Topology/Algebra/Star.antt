@@ -1,191 +1,237 @@
--- Copyright (c) 2022 Eric Wieser. All rights reserved.
+-- Copyright (c) 2025 Monica Omar. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
+-- Authors: Monica Omar
 -- Modified by Anthropic, 2026-12-13
 --
--- # Continuity of `star`
+-- # Intrinsic star operation on continuous linear maps
 --
--- This file defines the `ContinuousStar` class, along with instances on `Pi`, `Prod`,
--- `MulOpposite`, and `Units`.
+-- This file defines the star operation on continuous linear maps: `(star f) x ≡ star (f (star x))`.
+-- This corresponds to a map being star-preserving, i.e., a map is self-adjoint iff it
+-- is star-preserving.
+--
+-- This is the continuous version of the intrinsic star on linear maps (see
+-- `mathlib.Algebra.Star.LinearMap`).
+--
+-- ## Implementation notes
+--
+-- Because there is a global `star` instance on `H →L⟨ 𝕜 ⟩ H` (defined as the linear map adjoint on
+-- Hilbert spaces), which is mathematically distinct from this `star`, we provide
+-- this instance on `WithConv (E →L⟨ R ⟩ F)`.
 
-pub mod LinearMap
-pub mod Real
-pub mod Unitary
-from mathlib.Algebra.Group.Opposite use MulOpposite-mul_one_class
-from mathlib.Algebra.Notation.Prod use Prod-has_star
+from mathlib.Algebra.Group.IsApply use add_apply, smul_apply
+use mathlib.Algebra.Star.Basic.StarModule
+from mathlib.Algebra.Star.LinearMap use LinearMap-intrinsic_star
+from mathlib.Algebra.Star.SelfAdjoint use IsSelfAdjoint
+use mathlib.Algebra.Star.SelfAdjoint.IsSelfAdjoint
+from mathlib.Algebra.WithConv use WithConv, WithConv-add_monoid, WithConv-coded, WithConv-mul_action
+use mathlib.Algebra.WithConv.WithConv
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Set.Defs use Set
-from mathlib.Instances.Parts.Ring use star_rings, units
-from mathlib.Order.Filter.Defs use Filter, Tendsto
+from mathlib.Instances.Parts.Ring use encodings, modules, semirings, star_rings
+use mathlib.Logic.Function.Basic.Involutive
 from mathlib.Prelude.Algebra use
-    Monoid, Monoid-to_mul_one_class, MonoidHom-fun_like-coe, MulOne-to_mul, MulOneClass-to_mul_one,
-    MulOpposite, MulOpposite-coded, MulOpposite-has_star, Pi-has_star, Prod-mul_one_class, Star,
-    StarMul, Units-star_mul, star, ◌ˣ, ◌ᵐᵒᵖ
-from mathlib.Prelude.Base use Coded, Enc, by_prf, refl, Π_coded, Σ_coded, Ω, ◌≡◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Topology.Algebra.Constructions use
-    MulOpposite-topological_space, Units-topological_space
-from mathlib.Topology.Constructions use Pi-topological_space
-from mathlib.Topology.Constructions.SumProd use
-    Prod-topological_space, continuous-fst, continuous-snd
-from mathlib.Topology.ContinuousMap.Defs use ContinuousMap-fun_like-coe, ◌→ᶜ◌
-from mathlib.Topology.Defs.Basic use Continuous, TopologicalSpace
-from mathlib.Topology.Defs.Filter use
-    ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousWithinAt, ContinuousWithinAtᵖ, 𝓝◌
-pub mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use apply, pi
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
-  pub from mathlib.Topology.Continuous.Continuous use comp, continuous_at, tendsto
-  pub from mathlib.Topology.ContinuousOn.Continuous use
-      comp-ContinuousOn, continuous_on, continuous_within_at
-  pub from mathlib.Topology.Order.Defs.Continuous use induced_rng
-pub mod ContinuousAt where
-  pub from mathlib.Topology.Continuous.ContinuousAt use comp
-pub mod MulOpposite where
-  pub from mathlib.Topology.Algebra.Constructions.MulOpposite use Continuous-op, Continuous-unop
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-pub mod Units where
-  pub from mathlib.Topology.Algebra.Constructions.Units use Continuous-embed_product
-  unfoldable pub from mathlib.Algebra.Group.Prod.Units use embed_product
-mod Root where
-  pub from mathlib.Prelude.Algebra use star
+    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddSemigroup-to_add,
+    AddZero-to_zero, CommSemiring, InvolutiveStar, LinearMap-fun_like-coe, Module,
+    Monoid-to_semigroup, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, RingHomCompTriple-right_ids,
+    RingHomInvPair-star_ring_end, RingHomInvPair-triples₂, SMulCommClass, SMulZeroClass-to_smul,
+    SemigroupAction-to_smul, Semiring, Semiring-to_add_comm_monoid, Star, StarAddMonoid, StarModule,
+    StarRing, conj, one-smul, star, star-add, star-eq_iff_star-eq, star-smul, star-star, star-zero,
+    ◌→ₗ⟨◌⟩◌
+from mathlib.Prelude.Base use Coded, ap, eq_comm, in_eq, law, refl, Π_congr, 𝟘, ◌↔◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Topology use
+    ContinuousAdd, ContinuousLinearMap-add_monoid, ContinuousLinearMap-coded,
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
+    ContinuousLinearMap-is_add_apply, ContinuousLinearMap-is_smul_apply,
+    ContinuousLinearMap-mul_action, ContinuousLinearMap-zero, TopologicalSpace, ◌→L⟨◌⟩◌, ◌∘L◌
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
+from mathlib.Topology.Algebra.Module.Star use star_l
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul
+from mathlib.Topology.Algebra.Star use ContinuousStar
+use std.Logic.Iff
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Star.Continuous use star
+  pub from mathlib.Topology.Continuous.Continuous use comp', id'
+pub mod ContinuousLinearMap where
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      Continuous-to_linear_map, ext, ext_iff, ext_ring
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+      comp, id, smul_right, to_span_singleton
 
--- Basic hypothesis to talk about a topological space with a continuous `star` operator.
-pub record ContinuousStar {ℓ} (R : Type ℓ) ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ : Type ℓ where
-  -- The `star` operator is continuous.
-  pub continuous_star' : Continuous (star {R = R})
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
 
-abbrev pub ContinuousStarᵖ {ℓ} : (R : Type ℓ) ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ → Ω
-ContinuousStarᵖ R = ⟪ ContinuousStar R ⟫
+  pub mod IntrinsicStar where
+    pub from mathlib.Algebra.Star.LinearMap.LinearMap.IntrinsicStar use IsSelfAdjoint-iff_map-star
 
-pub mod ContinuousStar {ℓ} {R : Type ℓ} ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ where
-  instance abbrev pub encodes : Enc (ContinuousStar R)
-  encodes = by_prf λ x _ _. x
+pub mod ContinuousLinearMap where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+      ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
+      ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tF : TopologicalSpace F⦄ ⦃csE : ContinuousStar E⦄ ⦃csF : ContinuousStar F⦄ where
+    -- The intrinsic star operation on continuous linear maps defined by
+    -- `(star f) x ≡ star (f (star x))`.
+    instance abbrev pub intrinsic_star : Star (WithConv (E →L⟨ R ⟩ F))
+    intrinsic_star = record {
+      star = λ f. record {
+        of_conv =
+            let x : E →ₗ⟨ R ⟩ F = (star (WithConv.to_conv f.of_conv.to_linear_map)).of_conv in
+            record {
+              to_linear_map = x;
+              cont' = Continuous.star (
+                  Continuous.comp' (Continuous-to_linear_map f.of_conv)
+                    (Continuous.star Continuous.id'));
+            };
+      };
+    }
 
-  pub mk : (continuous_star : Continuous (star {R = R})) → ContinuousStar R
-  mk continuous_star = record { continuous_star' = continuous_star }
+    pub intrinsic_star_apply : (f : WithConv (E →L⟨ R ⟩ F)) (x : E)
+        → ⟦ (star f).of_conv ⟧ x ≡ star (⟦ f.of_conv ⟧ (star x))
+    unfolding DFunLike.coe
+    intrinsic_star_apply f x = refl
 
-pub from ContinuousStar use encodes as ContinuousStar-encodes
+    pub to_linear_map-intrinsic_star : (f : WithConv (E →L⟨ R ⟩ F))
+        → (star f).of_conv.to_linear_map ≡ (star (WithConv.to_conv f.of_conv.to_linear_map)).of_conv
+    to_linear_map-intrinsic_star f = refl
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ where
-  pub continuous-star : ⦃i : ContinuousStar R⦄ → Continuous (star {R = R})
-  continuous-star ⦃i⦄ = i.continuous_star'
+    pub IntrinsicStar-IsSelfAdjoint-iff_map-star : (f : WithConv (E →L⟨ R ⟩ F))
+        → IsSelfAdjoint f ↔ ((x : E) → ⟦ f.of_conv ⟧ (star x) ≡ star (⟦ f.of_conv ⟧ x))
+    unfolding DFunLike.coe
+    IntrinsicStar-IsSelfAdjoint-iff_map-star f =
+        Iff.trans (IsSelfAdjoint.unfold, IsSelfAdjoint.fold)
+          (Iff.trans WithConv.ext_iff
+            (Iff.trans ext_iff (Π_congr λ x. Iff.trans star-eq_iff_star-eq eq_comm)))
 
-  mod _ ⦃csR : ContinuousStar R⦄ where
-    pub continuous_on-star : {s : Set R} → ContinuousOn star s
-    continuous_on-star = search (continuous-star, Continuous.continuous_on)
+    pub IntrinsicStar-IsSelfAdjoint-to_linear_map_iff : (f : WithConv (E →L⟨ R ⟩ F))
+        → IsSelfAdjoint (WithConv.to_conv f.of_conv.to_linear_map) ↔ IsSelfAdjoint f
+    unfolding DFunLike.coe
+    IntrinsicStar-IsSelfAdjoint-to_linear_map_iff f =
+        simp (LinearMap.IntrinsicStar.IsSelfAdjoint-iff_map-star,
+            IntrinsicStar-IsSelfAdjoint-iff_map-star)
+          Iff.rfl
 
-    pub continuous_within_at-star : {s : Set R} {x : R} → ContinuousWithinAt star s x
-    continuous_within_at-star = search (continuous-star, Continuous.continuous_within_at)
+    -- The involutive intrinsic star structure on continuous linear maps.
+    instance abbrev pub intrinsic_involutive_star : InvolutiveStar (WithConv (E →L⟨ R ⟩ F))
+    intrinsic_involutive_star = record {
+      to_star = intrinsic_star;
+      star_involutive' =
+          unfold law in
+          Involutive.fold λ _.
+            WithConv.ext
+              (ext λ x. rw (intrinsic_star_apply, intrinsic_star_apply, star-star x, star-star));
+    }
 
-    pub continuous_at-star : {x : R} → ContinuousAt star x
-    continuous_at-star = search (continuous-star, Continuous.continuous_at)
+    -- The intrinsic star additive monoid structure on continuous linear maps.
+    instance abbrev pub intrinsic_star_add_monoid :
+        ⦃caF : ContinuousAdd F⦄ → StarAddMonoid (WithConv (E →L⟨ R ⟩ F))
+    intrinsic_star_add_monoid = record {
+      to_involutive_star = intrinsic_involutive_star;
+      star_add' =
+          unfold DFunLike.coe in
+          λ _ _. in_eq (WithConv.ext (
+              ext λ _. simp (WithConv.of_conv-add {A = E →L⟨ R ⟩ F} _,
+                add_apply {F = E →L⟨ R ⟩ F} {α = E} {β = F} _, star-add {R = F})));
+    }
 
-    pub tendsto-star : (a : R) → Tendsto star (𝓝 a) (𝓝 (star a))
-    unfolding ContinuousAtᵖ
-    tendsto-star a = continuous_at-star
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+    mod _ {μ ν} {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄
+        ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄
+        ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄
+        ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ ⦃csE : ContinuousStar E⦄
+        ⦃csF : ContinuousStar F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄
+        ⦃modRG : Module R G⦄ ⦃mG' : StarAddMonoid G⦄ ⦃smRG : StarModule R G⦄
+        ⦃tG : TopologicalSpace G⦄ ⦃csG : ContinuousStar G⦄ where
+      pub intrinsic_star-comp : (f : WithConv (E →L⟨ R ⟩ F)) (g : WithConv (G →L⟨ R ⟩ E))
+          → star (WithConv.to_conv (f.of_conv ∘L g.of_conv))
+            ≡ WithConv.to_conv ((star f).of_conv ∘L (star g).of_conv)
+      unfolding comp DFunLike.coe
+      intrinsic_star-comp f g = WithConv.ext (ext λ _. simp (star-star {R = E}))
 
-pub mod Tendsto where
-  pub star {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ {f : α → R} {l : Filter α} {y : R}
-      (h : Tendsto f l (𝓝 y))
-      → Tendsto (λ x. Root.star (f x)) l (𝓝 (Root.star y))
-  star h = grind (continuous-star, Continuous.tendsto, comp)
+      pub intrinsic_star-comp' : (f : E →L⟨ R ⟩ F) (g : G →L⟨ R ⟩ E)
+          → star (WithConv.to_conv (f ∘L g))
+            ≡ WithConv.to_conv
+                ((star (WithConv.to_conv f)).of_conv ∘L (star (WithConv.to_conv g)).of_conv)
+      unfolding comp DFunLike.coe
+      intrinsic_star-comp' f g = WithConv.ext (ext λ _. simp star-star)
 
-pub mod Continuous where
-  pub star {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ ⦃tα : TopologicalSpace α⦄ {f : α → R}
-      (hf : Continuous f)
-      → Continuous λ (x : α). Root.star (f x)
-  star hf = grind (continuous-star, comp)
+    pub intrinsic_star-id :
+        ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+        ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃csE : ContinuousStar E⦄
+        → star (WithConv.to_conv (id R E)) ≡ WithConv.to_conv (id R E)
+    unfolding id DFunLike.coe
+    intrinsic_star-id = WithConv.ext (ext λ _. simp star-star)
 
-pub mod ContinuousAt where
-  pub star {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ ⦃tα : TopologicalSpace α⦄ {f : α → R} {x : α}
-      (hf : ContinuousAt f x)
-      → ContinuousAt (λ x. Root.star (f x)) x
-  star hf = grind (continuous_at-star, comp)
+    pub intrinsic_star-zero {μ} :
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄
+        ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄ ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄
+        ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄ ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄
+        ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ ⦃csE : ContinuousStar E⦄
+        ⦃csF : ContinuousStar F⦄
+        → star (WithConv.to_conv {A = E →L⟨ R ⟩ F} 𝟘) ≡ WithConv.to_conv 𝟘
+    unfolding DFunLike.coe
+    intrinsic_star-zero {F} = WithConv.ext (ext λ x. simp (star-zero F) refl)
 
-pub mod ContinuousOn where
-  pub star {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ ⦃tα : TopologicalSpace α⦄ {f : α → R} {s : Set α}
-      (hf : ContinuousOn f s)
-      → ContinuousOn (λ x. Root.star (f x)) s
-  star {R} hf =
-      let continuous-star = continuous-star {R = R} in
-      grind (continuous-star, Continuous.comp-ContinuousOn)
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ where
+    pub intrinsic_star-to_span_singleton {κ} :
+        ⦃mE : AddCommMonoid E⦄ ⦃mE' : StarAddMonoid E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃csE : ContinuousStar E⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄
+        ⦃mS : StarAddMonoid S⦄ ⦃smS : StarModule S S⦄ ⦃modSE : Module S E⦄ ⦃smSE : StarModule S E⦄
+        ⦃tS : TopologicalSpace S⦄ ⦃csS : ContinuousStar S⦄ ⦃csmSE : ContinuousSMul S E⦄ (a : E)
+        → star (WithConv.to_conv (to_span_singleton S a))
+          ≡ WithConv.to_conv (to_span_singleton S (star a))
+    unfolding to_span_singleton DFunLike.coe LinearMap.smul_right LinearMap.to_span_singleton
+    intrinsic_star-to_span_singleton {S} a =
+        WithConv.ext (ext_ring (simp (star-smul {R = S} {A = E}, star-star {R = S}, one-smul _)))
 
-pub mod ContinuousWithinAt where
-  pub star {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ ⦃tα : TopologicalSpace α⦄ {f : α → R} {s : Set α}
-      {x : α} (hf : ContinuousWithinAt f s x)
-      → ContinuousWithinAt (λ x. Root.star (f x)) s x
-  unfolding ContinuousWithinAtᵖ
-  star hf = grind Tendsto.star
+    pub intrinsic_star-smul_right {κ μ} :
+        {F : Type κ} ⦃cF : Coded F⦄ ⦃mE : AddCommMonoid E⦄ ⦃mE' : StarAddMonoid E⦄
+        ⦃mF : AddCommMonoid F⦄ ⦃mF' : StarAddMonoid F⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃tF : TopologicalSpace F⦄ ⦃csE : ContinuousStar E⦄ ⦃csF : ContinuousStar F⦄ {S : Type μ}
+        ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃mS : StarAddMonoid S⦄ ⦃smS : StarModule S S⦄
+        ⦃modSE : Module S E⦄ ⦃smSE : StarModule S E⦄ ⦃tS : TopologicalSpace S⦄
+        ⦃csS : ContinuousStar S⦄ ⦃modSF : Module S F⦄ ⦃smSF : StarModule S F⦄
+        ⦃csmSF : ContinuousSMul S F⦄ (f : WithConv (E →L⟨ S ⟩ S)) (x : F)
+        → star (WithConv.to_conv (smul_right f.of_conv x))
+          ≡ WithConv.to_conv (smul_right (star f).of_conv (star x))
+    unfolding smul_right DFunLike.coe
+    intrinsic_star-smul_right {F} {S} f x = WithConv.ext (ext λ _. simp (star-smul {R = S} {A = F}))
 
--- The star operation bundled as a continuous map.
-unfoldable pub star_continuous_map {ℓ} :
-    {R : Type ℓ} ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ → R →ᶜ R
-star_continuous_map ⦃csR⦄ = record { to_fun = star; continuous_to_fun' = csR.continuous_star' }
+  instance pub intrinsic_star_module {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃sR : Semiring R⦄ ⦃isR : InvolutiveStar R⦄ ⦃mE : AddCommMonoid E⦄ ⦃modRE : Module R E⦄
+      ⦃mE' : StarAddMonoid E⦄ ⦃smRE : StarModule R E⦄ ⦃mF : AddCommMonoid F⦄ ⦃modRF : Module R F⦄
+      ⦃mF' : StarAddMonoid F⦄ ⦃smRF : StarModule R F⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃tF : TopologicalSpace F⦄ ⦃csE : ContinuousStar E⦄ ⦃csF : ContinuousStar F⦄
+      ⦃scR : SMulCommClass R R F⦄ ⦃ccsmRF : ContinuousConstSMul R F⦄
+      → StarModule R (WithConv (E →L⟨ R ⟩ F))
+  unfolding DFunLike.coe WithConv.equiv
+  intrinsic_star_module = StarModule.mk λ r f.
+      in_eq (WithConv.ext (ext λ x. ap star (smul_apply f.of_conv r (star x)) ∙ star-smul r _))
 
-pub star_continuous_map_apply {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄
-    (a : R)
-    → ⟦ star_continuous_map {R = R} ⟧ a ≡ star a
-unfolding DFunLike.coe star_continuous_map
-star_continuous_map_apply a = refl
+  pub intrinsic_star-eq-comp {ℓ κ μ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃mE : AddCommMonoid E⦄
+      ⦃mE' : StarAddMonoid E⦄ ⦃mF : AddCommMonoid F⦄ ⦃mF' : StarAddMonoid F⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃tF : TopologicalSpace F⦄ ⦃csE : ContinuousStar E⦄
+      ⦃csF : ContinuousStar F⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃rR : StarRing R⦄
+      ⦃modRE : Module R E⦄ ⦃smRE : StarModule R E⦄ ⦃modRF : Module R F⦄ ⦃smRF : StarModule R F⦄
+      (f : WithConv (E →L⟨ R ⟩ F))
+      → star f
+        ≡ WithConv.to_conv (
+            comp (ContinuousLinearEquiv.to_continuous_linear_map (star_l R)) (
+              comp {σ₁₃ = conj R} f.of_conv
+                (ContinuousLinearEquiv.to_continuous_linear_map (star_l R))))
+  unfolding ContinuousLinearEquiv.to_continuous_linear_map comp DFunLike.coe star_l
+  intrinsic_star-eq-comp f = refl
 
-pub mod Prod where
-  instance pub continuous_star {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃starR : Star R⦄ ⦃starS : Star S⦄
-      ⦃tR : TopologicalSpace R⦄ ⦃tS : TopologicalSpace S⦄ ⦃csR : ContinuousStar R⦄
-      ⦃csS : ContinuousStar S⦄
-      → ContinuousStar (R × S)
-  continuous_star = ContinuousStar.mk (
-      Continuous.prod_mk (Continuous.comp continuous-star continuous-fst)
-        (Continuous.comp continuous-star continuous-snd))
-
-pub from Prod use continuous_star as Prod-continuous_star
-
-pub mod Pi where
-  instance pub continuous_star {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {C : ι → Type κ} ⦃cC : (a : ι) → Coded (C a)⦄
-      ⦃tC : (i : ι) → TopologicalSpace (C i)⦄ ⦃starC : (i : ι) → Star (C i)⦄
-      ⦃csC : (i : ι) → ContinuousStar (C i)⦄
-      → ContinuousStar ((i : ι) → C i)
-  continuous_star = ContinuousStar.mk (Continuous.pi λ i. Continuous.star (Continuous.apply i))
-
-pub from Pi use continuous_star as Pi-continuous_star
-
-pub mod MulOpposite where
-  instance pub continuous_star {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃starR : Star R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃csR : ContinuousStar R⦄
-      → ContinuousStar (R ᵐᵒᵖ)
-  continuous_star =
-      ContinuousStar.mk (Continuous.comp Continuous-op (Continuous.star Continuous-unop))
-
-pub from MulOpposite use continuous_star as MulOpposite-continuous_star
-
-pub mod Units where
-  instance pub continuous_star {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃smR : StarMul R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃csR : ContinuousStar R⦄
-      → ContinuousStar (R ˣ)
-  unfolding DFunLike.coe MulOpposite embed_product
-  continuous_star =
-      ContinuousStar.mk (Continuous.induced_rng.1 (Continuous.star Continuous-embed_product))
-
-pub from Units use continuous_star as Units-continuous_star
+pub from ContinuousLinearMap use
+    intrinsic_star as ContinuousLinearMap-intrinsic_star,
+    intrinsic_involutive_star as ContinuousLinearMap-intrinsic_involutive_star,
+    intrinsic_star_add_monoid as ContinuousLinearMap-intrinsic_star_add_monoid,
+    intrinsic_star_module as ContinuousLinearMap-intrinsic_star_module
 
 -- ── rulesets
-pub ruleset fun_prop = (Continuous.star, ContinuousOn.star, ContinuousAt.star)
-
-pub ruleset continuity = (Continuous.star)
-
-pub ruleset simps = (star_continuous_map_apply)
+pub ruleset simps = (ContinuousLinearMap.intrinsic_star-id, ContinuousLinearMap.intrinsic_star-zero,
+    ContinuousLinearMap.intrinsic_star_apply, ContinuousLinearMap.intrinsic_star-to_span_singleton)

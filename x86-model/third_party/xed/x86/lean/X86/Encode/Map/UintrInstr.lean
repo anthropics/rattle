@@ -22,7 +22,7 @@ module
 
 public import X86.Encode.SystemField
 
-/-! Forms of user interrupts.
+/-! Forms of the instructions of VMX and SVM.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -30,12 +30,46 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Encode
 open Insn Decode
 
-def uintrForms : UintrInstr → List Form
-  | .clui => op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xEE, .has .uintr] []
-  | .stui => op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xEF, .has .uintr] []
-  | .testui => op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xED, .has .uintr] []
-  | .uiret => op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xEC, .has .uintr] []
-  | .senduipi index =>
-    op 0x0FC7 [.only64, .mandatory .pF3, .register, .digit 6, .has .uintr] [rmGpr index]
+def vmxPointer (p : MandatoryPrefix) (n : Nat) (a : Address) : List Form :=
+  op 0x0FC7 [.mandatory p, .memory, .digit n, .has .vmx] [mem a]
+
+def invalidation (code moved : Nat) (x : List Operands) : List Form :=
+  op code [.mandatory .p66, .has .vmx, .memory] x ++
+  map4 moved [.mandatory .pF3, .has .vmx, .memory] x
+
+def vmxForms : VmxOp → List Form
+  | .vmxon pointer => vmxPointer .pF3 6 pointer
+  | .vmclear pointer => vmxPointer .p66 6 pointer
+  | .vmptrld pointer => vmxPointer .np 6 pointer
+  | .vmptrst dst => vmxPointer .np 7 dst
+  | .vmread sz dst field =>
+    op 0x0F78 [.mandatory .np, .has .vmx] [modeSize sz, rm dst, regGpr field]
+  | .vmwrite sz field src =>
+    op 0x0F79 [.mandatory .np, .has .vmx] [modeSize sz, regGpr field, rm src]
+  | .invept kind descriptor => invalidation 0x0F3880 0x04F0 [regGpr kind, mem descriptor]
+  | .invvpid kind descriptor => invalidation 0x0F3881 0x04F1 [regGpr kind, mem descriptor]
+  | .vmxoff => op 0x0F01 [.mandatory .np, .modrm 0xC4, .has .vmx] []
+  | .vmlaunch => op 0x0F01 [.mandatory .np, .modrm 0xC2, .has .vmx] []
+  | .vmresume => op 0x0F01 [.mandatory .np, .modrm 0xC3, .has .vmx] []
+  | .vmcall => op 0x0F01 [.mandatory .np, .modrm 0xC1, .has .vmx] []
+  | .vmfunc => op 0x0F01 [.mandatory .np, .modrm 0xD4, .has .vmx] []
+  | .enclv => op 0x0F01 [.mandatory .np, .modrm 0xC0, .has .vmx] []
+  | .seamcall => op 0x0F01 [.only64, .mandatory .p66, .modrm 0xCF, .has .vmx] []
+  | .seamops => op 0x0F01 [.only64, .mandatory .p66, .modrm 0xCE, .has .vmx] []
+  | .seamret => op 0x0F01 [.only64, .mandatory .p66, .modrm 0xCD, .has .vmx] []
+
+def svmForms : SvmOp → List Form
+  | .vmrun asz => op 0x0F01 [.mandatory .np, .modrm 0xD8, .has .svm] [addressSize asz]
+  | .vmload asz => op 0x0F01 [.mandatory .np, .modrm 0xDA, .has .svm] [addressSize asz]
+  | .vmsave asz => op 0x0F01 [.mandatory .np, .modrm 0xDB, .has .svm] [addressSize asz]
+  | .vmmcall => op 0x0F01 [.mandatory .np, .modrm 0xD9, .has .svm] []
+  | .stgi =>
+    op 0x0F01 [.mandatory .np, .modrm 0xDC, .has .svm] [] ++
+    op 0x0F01 [.mandatory .np, .modrm 0xDC, .has .svmLock] [] ++
+    op 0x0F01 [.mandatory .np, .modrm 0xDC, .has .skinit] []
+  | .clgi => op 0x0F01 [.mandatory .np, .modrm 0xDD, .has .svm] []
+  | .skinit =>
+    op 0x0F01 [.mandatory .np, .modrm 0xDE, .has .skinit] [] ++
+    op 0x0F01 [.mandatory .np, .modrm 0xDE, .has .svm] [needing (.fails (.has .svmLock))]
 
 end X86.Encode

@@ -1,62 +1,68 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Proves that a derived `Debug` writes what it `shows`, by the steps of std's `specs/Derive.antt`.
+//! Proves that a derived `default` ensures its `is_default`, by the steps of core's `specs/Derive/Defaults.antt`.
 
 use crate::builder::Builder;
-use crate::terms::expr::{Expr, count};
-use types::{HeadRef, KindRef, OwnerRef};
+use crate::terms::expr::Expr;
+use statements::DefaultSays;
+use types::{HeadRef, KindRef, OwnerRef, TypeRef};
 
 impl<'a> Builder<'a> {
-    /// Gives nothing unless this is such a method. Each call writes the next part of the text.
-    pub(crate) fn is_shown(&self, returned: Expr<'a>) -> Option<Expr<'a>> {
-        let (x, KindRef::Function(function)) = (self.exprs, self.own.seen.item().kind()) else {
-            return None;
+    /// Gives nothing unless this is such a method.
+    pub(crate) fn is_a_default(&self) -> Option<Expr<'a>> {
+        let x = self.exprs;
+        let HeadRef::Named(ty) = self.defaulted_type()?.head_ref() else {
+            let mut facts: Vec<Expr<'a>> = self.calls_so_far().iter().map(|it| it.1).collect();
+            let last = facts.pop()?;
+            return Some(x.nested(&facts, last));
         };
-        let OwnerRef::Impl(owner) = function.owner() else {
-            return None;
-        };
-        if !statements::shows_fields(self.plan.summaries(), owner.item().id()) {
-            return None;
-        }
-        let it = owner.with_trait()?;
-        let HeadRef::Named(ty) = it.bound.subject.head_ref() else {
-            return None;
-        };
-
-        let (variants, mut position, mut is) = (ty.get().variants(), 0, x.refl());
-        if let Some((variant, matched)) = self.matched_variant(ty) {
-            position = variants.iter().position(|it| it.name() == variant.name())?;
-            is = matched;
+        let has_model = self.has_model(HeadRef::Named(ty));
+        let says = statements::default_says(self.plan.summaries(), ty, has_model);
+        if says == DefaultSays::Nothing {
+            return Some(x.unit());
         }
 
-        let steps = statements::deriving_module(it.bound.of);
-        let mut calls = self.calls_so_far().into_iter();
-        let mut told = calls.next()?.1;
-        for (_, next) in calls {
-            told = x.apply(x.global(&steps, "then"), &[told, next]);
-        }
-        let [receiver, formatter] = self.state.parameters.as_slice() else {
-            return None;
-        };
-        let variant = variants.get(position)?;
-        if variant.fields().is_empty() {
-            let name: Vec<Expr<'a>> = statements::shown_name(ty, variant)
-                .bytes()
-                .map(|it| x.number(it as u32))
-                .collect();
-            let formatter = formatter.original.typed.term;
-            let (before, after) = (x.field(formatter, "old"), x.field(formatter, "new"));
-            let all = [x.list(&name), before, returned, after, told];
-            told = x.apply(x.global(&steps, "named"), &all);
+        let made = ty
+            .get()
+            .variants()
+            .iter()
+            .find(|it| statements::is_default_variant(ty, it))?;
+        if says == DefaultSays::OfParts && made.fields().is_empty() {
+            return Some(x.refl());
         }
 
-        let derived = self.cite_beside(self.own, owner.item(), "derived", &self.itself().arguments);
-        let whole = x.field(receiver.original.typed.term, "now");
-        let number = x.number(count(position));
-        Some(x.apply(
-            x.global(&steps, "at_variant"),
-            &[derived, number, whole, is, told, x.refl()],
-        ))
+        let (calls, mut names, mut said) = (self.calls_so_far(), Vec::new(), Vec::new());
+        let mut values = Vec::new();
+        for field in made.fields() {
+            let name = statements::field_name(field);
+            let (value, fact) = *calls.get(field.position() as usize)?;
+            let steps = self.cite_at(self.own, "steps", &self.itself().arguments);
+            let step = x.field(x.field(steps, &name), "said");
+            said.push(x.apply(step, &[value, fact]));
+            names.push(name);
+            values.push(value);
+        }
+
+        let mut each = Vec::new();
+        for (name, proof) in names.iter().zip(said.iter()) {
+            each.push((name.as_str(), *proof));
+        }
+        if says == DefaultSays::OfFields {
+            return Some(x.value(&each));
+        }
+        values.push(x.refl());
+        Some(x.nested(&values, x.value(&each)))
+    }
+
+    fn defaulted_type(&self) -> Option<TypeRef<'a>> {
+        if self.is_derived("default")
+            && self.own.clauses().has_ensures
+            && let KindRef::Function(function) = self.own.seen.item().kind()
+            && let OwnerRef::Impl(owner) = function.owner()
+        {
+            return Some(owner.self_ty());
+        }
+        None
     }
 }

@@ -1,124 +1,115 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the code learns from a bit for each lane, and from rounds of pairs.
+-- Loads and stores, in terms of one walker or one queue.
 
-from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.kernel.specs.Steps use LANES, Words, across, count, first, least, search
-from Rattle.routine.specs.Code use by_width
-from Rattle.routine.specs.Vectors use choose, quarters, smaller
-from RattleAssembly.Proofs.Bits use with_bits-not
-from RattleAssembly.Scalar use ones, trailing_zeros
-from RattleAssembly.Vector use picked, with_bits
-from native.Bits use bit_and-two-pow-sub-one
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.kernel.specs.Steps use LANES, WORDS, Words, column, enqueue, put, put_lanes
+from Rattle.routine.specs.Call use HasFloats, HasQueues, HasWalkers
+from Rattle.routine.specs.Vectors use Has, Holds, by_lanes, packed, spread_word, word, wrapping
+from RattleAssembly.Proofs.Lanes use lane-first, lane-lt
+from RattleAssembly.Proofs.Running use stored
+from RattleAssembly.State use Size, lane, size32, size8
+from RattleIeee.Float use Float
 from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, not
-from std.Path use ap, ap₂, refl, subst⁻¹, sym, transport, ◌∙◌, ◌≡◌
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Path use refl, ◌≡◌
 
-pub low_bits : (n : ℕ) → bit_and n 7 ≡ n % 8
-low_bits = bit_and-two-pow-sub-one 3
+pub stores_one : (size : Size) (index n : ℕ) (old : Words) (k : ℕ)
+    → stored size index 1 n old k ≡ cond (eqb k index) (lane size 0 n) (old k)
+unfolding stored
+stores_one _ _ _ _ _ = grind_qf
 
--- ---- Masks
+pub put-same : {A : Type 0} (k : ℕ) (new : A) (old : ℕ → A) → put k new old k ≡ new
+unfolding put
+put-same _ _ _ = grind_qf
 
-abbrev mask : (ℕ → Bool) → (from n : ℕ) → ℕ
-mask _ _ zero = 0
-mask f from (suc n) = cond (f from) 1 0 + 2 * mask f (from + 1) n
-
-abbrev tally : (ℕ → Bool) → (from n : ℕ) → ℕ
-tally _ _ zero = 0
-tally f from (suc n) = cond (f from) 1 0 + tally f (from + 1) n
-
-mod _ (f : ℕ → Bool) where
-  is_mask : mask f 0 LANES ≡ with_bits LANES f
-  unfolding with_bits
-  is_mask = omega
-
-  is_count : tally f 0 LANES ≡ count f
-  unfolding count
-  is_count = omega
-
-  halved : (k n : ℕ)
-      → (mask f k (suc n) % 2 ≡ cond (f k) 1 0) × (mask f k (suc n) / 2 ≡ mask f (k + 1) n)
-  halved _ _ = grind_qf
-
-  counts : (width k n : ℕ) → n ≤ width → ones width (mask f k n) ≡ tally f k n
-  unfolding ones
-  counts zero _ zero _ = refl
-  counts zero _ (suc _) _never = absurd omega
-  counts (suc width) k zero _ = omega only (counts width k 0 omega)
-  counts (suc width) k (suc n) _few =
-      ap₂ ◌+◌ (halved k n).0 (ap (ones width) (halved k n).1 ∙ counts width (k + 1) n omega)
-
-  searches : (width k n : ℕ)
-      → n < width
-      → 0 < tally f k (suc n)
-      → k + trailing_zeros width (mask f k (suc n)) ≡ search f k n
-  unfolding trailing_zeros search
-  searches zero _ _ _never _ = absurd omega
-  searches (suc _) k zero _ any = grind_qf only (any, halved k 0)
-  searches (suc width) k (suc n) _few any =
-      grind_qf only (any, halved k (suc n), searches width (k + 1) n omega)
-
-  stays : (k n : ℕ) → search f k n ≤ k + n
-  unfolding search
-  stays _ zero = omega
-  stays k (suc n) = grind_qf only (stays (k + 1) n)
-
-  is_empty : (k n : ℕ) → eqb (mask f k n) 0 ≡ eqb (tally f k n) 0
-  is_empty _ zero = refl
-  is_empty k (suc n) = grind_qf only (is_empty (k + 1) n)
-
-  pub counted : ones 64 (with_bits LANES f) ≡ count f
-  counted = ap (ones 64) (sym is_mask) ∙ counts 64 0 LANES omega ∙ is_count
-
-  pub has_any : ltb (with_bits LANES λ k. not (f k)) (2 ^ LANES - 1) ≡ not (eqb (count f) 0)
-  has_any =
-      let same = ap₂ (λ a b. eqb a 0 ≡ eqb b 0) is_mask is_count in
-      grind_qf only (with_bits-not LANES f, transport same (is_empty 0 LANES))
-
-  pub is_lane : first f < LANES
-  is_lane = omega only (stays 0 (LANES - 1))
-
-  pub finds : 0 < count f → trailing_zeros 64 (with_bits LANES f) ≡ first f
-  finds any =
-      ap (trailing_zeros 64) (sym is_mask)
-      ∙ omega only (searches 64 0 (LANES - 1) omega (subst⁻¹ (λ n. 0 < n) is_count any))
-
--- ---- The least key
-
-pub least_occurs : (keys : Words) → 0 < count λ k. eqb (least keys) (keys k)
-unfolding count least
-least_occurs keys =
-    let own = λ (k : ℕ). alone (least keys) (keys k) in
-    let part = λ (k : ℕ). choose (own k) (either _ _ _ _ _ (own k) (own (k + 8))) in
-    let one = λ (k : ℕ). either _ _ _ _ _ (part k) (part (k + 4)) in
-    let two = λ (k : ℕ). either _ _ _ _ _ (one k) (one (k + 2)) in
-    either _ _ _ _ _ (two 0) (two 1) refl
+put-at : (r : ℕ) (w : Words) (all : ℕ → Words) (n i : ℕ)
+    → put r w all n i ≡ cond (eqb n r) (w i) (all n i)
+unfolding put
+put-at r w all n i = by (eqb n r)
   where
-    alone : (n a : ℕ) → n ≡ a → 0 < cond (eqb n a) 1 0
-    alone _ _ same = grind_qf only same
+    by : (test : Bool) → cond test w (all n) i ≡ cond test (w i) (all n i)
+    by true = refl
+    by false = refl
 
-    either : (n a p b q : ℕ) → (n ≡ a → 0 < p) → (n ≡ b → 0 < q) → n ≡ smaller a b → 0 < p + q
-    either _ _ _ _ _ h l same = grind_qf only (h, l, same)
+-- ---- Walker r has become w, and the others are as they were.
 
-mod _ (f : ℕ → ℕ → ℕ) where
-  abbrev pub paired : (partner : ℕ → ℕ) → Words → Words
-  paired partner x k = f (x k) (x (partner k))
+pub record Shows (all : ℕ → Words) (r : ℕ) (flat w : Words) : Type 0 where
+  pub own : (i : ℕ) → i < WORDS → (flat (WORDS * r + i) ≡ w i) × w i < 2 ^ 32
+  pub others : (n i : ℕ)
+      → n < 256 × i < WORDS
+      → ¬ (n ≡ r)
+      → (flat (WORDS * n + i) ≡ all n i) × all n i < 2 ^ 32
 
-  abbrev pub rounds : Words → Words
-  rounds x =
-      let half = paired (quarters 0x4e) x in
-      paired (picked 0xb1) (paired (picked 0x4e) (by_width half (paired (quarters 0xb1) half)))
+pub opened : {all : ℕ → Words} {flat : Words}
+    → HasWalkers flat all
+    → (r : ℕ) → r < 256
+    → Shows all r flat (all r)
+opened h r small = record {
+  own = λ i few. h.at r i (small, few);
+  others = λ n i inside _. h.at n i inside;
+}
 
-  in_any_order :
-      ((a b : ℕ) → f a b ≡ f b a) → (x : Words) (k : ℕ) → k < LANES → rounds x k ≡ across f x
-  in_any_order _ _
-        (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc
-            (suc _))))))))))))))))
-        _never =
-      absurd omega
-  in_any_order commutes _ _ few = grind only (commutes, few)
+mod _ {all : ℕ → Words} {r : ℕ} {flat w : Words} (h : Shows all r flat w) where
+  pub closed : HasWalkers flat (put r w all)
+  closed = record {
+    at = λ n i inside.
+        rw (put-at r w all n i) (grind_qf only (h.own i inside.1, h.others n i inside));
+  }
 
-pub all_least : (keys : Words) (k : ℕ) → k < LANES → rounds smaller keys k ≡ least keys
-unfolding least
-all_least = in_any_order smaller λ _ _. grind_qf
+  pub spreads :
+      (i : ℕ) → ltb i WORDS ≡ true → Has (packed λ _. word 0 (flat (WORDS * r + i))) λ _. w i
+  spreads i few = spread_word _ (omega only (h.own i (grind_qf only few)))
+
+  pub reads_lanes :
+      (i : ℕ) → i + LANES ≤ WORDS → Has (packed λ k. flat (WORDS * r + i + k)) λ k. w (i + k)
+  reads_lanes i room = wrapping _ λ k few. grind_qf only (h.own (i + k) (omega only (room, few)))
+
+  pub writes : (k : ℕ) {n x : ℕ}
+      → k < WORDS × (n % 2 ^ 32 ≡ x)
+      → Shows all r (stored size32 (WORDS * r + k) 1 n flat) (put k x w)
+  unfolding put
+  writes k {n} is = record {
+    own = λ i few. rw stores_one (grind_qf only (h.own i few, is, lane-first size32 0 n omega));
+    others = λ m i inside apart.
+        rw stores_one (grind_qf only (h.others m i inside apart, is.0, inside, apart));
+  }
+
+  pub writes_lanes : (k : ℕ) {n : ℕ} {x : Words}
+      → k + LANES ≤ WORDS
+      → Has n x
+      → Shows all r (stored size32 (WORDS * r + k) LANES n flat) (put_lanes k x w)
+  unfolding put_lanes stored
+  writes_lanes k {n} room has = record {
+    own = λ i few. grind_qf only (h.own i few, has.at (i - k), lane-lt size32 (i - k) n);
+    others = λ m i inside apart. grind_qf only (h.others m i inside apart, room, inside, apart);
+  }
+
+-- ---- The other arrays
+
+pub joins : {flat : Words} {all : ℕ → Words}
+    → HasQueues flat all
+    → (kind r : ℕ) {a b : ℕ}
+    → let n = all kind 255 in
+      n < 256 × (a % 256 ≡ r) × (b % 256 ≡ (n + 1) % 256)
+      → HasQueues
+          (stored size8 (256 * kind + 255) 1 b (stored size8 (256 * kind + n) 1 a flat))
+          (enqueue kind r all)
+unfolding enqueue
+joins h _ _ {a} {b} is = record {
+  at = λ n i inside.
+      simp (stores_one, put-at)
+        unfold put in
+          grind_qf only
+            (h.at n i inside, inside, is, lane-first size8 0 a omega, lane-first size8 0 b omega);
+}
+
+pub loads : {rows : ℕ} {flat : Words} {all : List (List (List Float))}
+    → HasFloats rows flat all
+    → (n : ℕ) → n < length all
+    → (row : ℕ) → ltb row rows ≡ true
+    → Holds (packed λ k. flat (LANES * rows * n + LANES * row + k)) λ k. column all n k row
+loads h n inside row few = by_lanes _ λ k small. h.at n row k (inside, grind_qf only few, small)

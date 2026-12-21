@@ -1,12 +1,31 @@
 -- expect: reject [BoundaryMismatch] claim
 -- theory: HU2, 16.2
--- twin: accept/theory/HU2WhereTheFaceHoldsAtEveryPointOfTheLine.core.antt; broken: the face is x = 0 ∨ x = 1, and ∀x of it is taken as ⊤
+-- twin: accept/theory/HU2CoeAtAComposite.core.antt; broken: ∀x.(φ ∨ x = 0) is taken as ⊥, so the tubes on φ are left out of P and Q
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-universe.md, 16.2: ∀x.(x = 0 ∨ x = 1) is ⊥ ∨ ⊥. The face holds at both ends of
--- the line, so both ends are b 1, and it holds at no generic x. So coe is not coe along the tubes'
--- far ends.
+-- docs/kernel/theory-universe.md, 16.2: ∀x.(φ ∨ x = 0) is φ, not ⊥: the disjunct φ does not mention
+-- x and is kept. With ∀x.φ(x) too small the right side is still typed, and is another element.
 
-claim {α} : (b : 𝕀 → Type α) (m : b 1) →
-  Path (b 1) (coe 0 1 (x. hcom 0 1 (Type α) [x = 0 ∨ x = 1 ↦ k. b k] (b 0)) m) (coe 0 1 (x. b 1) m)
-claim = λ b m. ⟨_⟩ coe 0 1 (x. b 1) m
+claim {α} : (r r' j k : 𝕀) → (φ : 𝔽) → (b : (x z : 𝕀) → [z = j ∨ (φ ∨ x = 0)] → Type α)
+  → (m : hcom j k (Type α) [φ ∨ r = 0 ↦ z. b r z *] (b r j *))
+  → Sub (hcom j k (Type α) [φ ∨ r' = 0 ↦ z. b r' z *] (b r' j *))
+      [⊤ ↦ coe r r' (x. hcom j k (Type α) [φ ∨ x = 0 ↦ z. b x z *] (b x j *)) m]
+claim = λ (r r' j k : 𝕀) (φ : 𝔽) b m.
+  in_s (let O : (z : 𝕀) → b r j *
+             = λ (z : 𝕀). hcom k z (b r j *)
+                 [φ ∨ r = 0 ↦ v. coe v j (z'. b r z' *) (coe k v (z'. b r z' *) m)]
+                 (cap j k (b r j *) [φ ∨ r = 0 ↦ z'. b r z' *] m) in
+       let P : b r' j *
+             = hcom r r' (b r' j *)
+                 [ j = k ↦ x. coe x r' (x'. b x' j *) (coe r x (x'. b x' j *) m) ]
+                 (coe r r' (x'. b x' j *) (O j)) in
+       let Q : (z : 𝕀) → [φ ∨ r' = 0] → b r' z *
+             = λ (z : 𝕀). λ [φ ∨ r' = 0]. hcom j z (b r' z *)
+                 [ r = r' ↦ v. coe v z (z'. b r' z' *) (coe k v (z'. b r' z' *) m) ]
+                 (coe j z (z'. b r' z' *) P) in
+       let H : b r' j *
+             = hcom j k (b r' j *)
+                 [ φ ∨ r' = 0 ↦ v. coe v j (z'. b r' z' *) (Q v *)
+                 | r = r'     ↦ v. O v ]
+                 P in
+       box j k (b r' j *) [φ ∨ r' = 0 ↦ (z. b r' z *) (Q k *)] H)

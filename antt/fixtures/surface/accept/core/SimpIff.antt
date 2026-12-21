@@ -1,10 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An entry of `simp`'s list that ends in a pair of converse functions, `A ↔ B`, is an equation between two types
--- (docs/elaborator/s4 §4.13, "`↔` steps"). It is applied at the goal itself and wherever function types and
--- record types `×` lead from there, and the term is made of `let`s, λs, record values, projections and the lemma's two halves: no
--- path lies between the two types, which may stand at two universe levels (`levels`).
+-- An `↔` equation of `simp`'s list is carried through `→` and `×` with no lemma's help. Through any other former it is carried by a
+-- CONGRUENCE of the list: an `↔` equation with hypotheses, `(X ↔ Y) → (F X ↔ F Y)` (docs/elaborator/s4 §4.13, "`↔` steps").
+-- Where an instance of `F X` is a place at which `↔` equations are tried, so is what stands for `X`. What
+-- the steps make of that is `Y`, and the two functions between them prove the hypothesis.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -13,8 +13,8 @@ infix 4 ◌≡◌
 abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 ◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
-ap f p = λ i. f (p i)
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
 
 infix 1 ◌↔◌
 abbrev ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')
@@ -23,68 +23,69 @@ A ↔ B = (A → B) × (B → A)
 abbrev ↔-refl {ℓ} : {A : Type ℓ} → A ↔ A
 ↔-refl = (λ a. a, λ a. a)
 
+-- three congruences, each side at a level of its own
+trunc {ℓ ℓ'} : {X : Type ℓ} {Y : Type ℓ'} → (X ↔ Y) → (∥ X ∥₁ ↔ ∥ Y ∥₁)
+trunc e = (∥∥₁_rec squash₁ (λ x. ∣ e.0 x ∣₁), ∥∥₁_rec squash₁ (λ y. ∣ e.1 y ∣₁))
+
+dec {ℓ ℓ'} : {X : Type ℓ} {Y : Type ℓ'} → (X ↔ Y) → (Dec X ↔ Dec Y)
+dec e = (elim [ yes x ↦ yes (e.0 x) | no n ↦ no (λ y. n (e.1 y)) ], elim [ yes y ↦ yes (e.1 y) | no n ↦ no (λ x. n (e.0 x)) ])
+
+infixr 2 ◌⊎◌ ◌∨₁◌
+data ◌⊎◌ {ℓ ℓ'} (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ') where
+  inl : A → A ⊎ B
+  inr : B → A ⊎ B
+
+sum {ℓ ℓ' κ κ'} : {X : Type ℓ} {Y : Type ℓ'} {Z : Type κ} {W : Type κ'} → (X ↔ Y) → (Z ↔ W) → ((X ⊎ Z) ↔ (Y ⊎ W))
+sum e f = (elim [ inl x ↦ inl (e.0 x) | inr z ↦ inr (f.0 z) ], elim [ inl y ↦ inl (e.1 y) | inr w ↦ inr (f.1 w) ])
+
+abbrev ◌∨₁◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')
+A ∨₁ B = ∥ A ⊎ B ∥₁
+
 mod _ (P Q : ℕ → Type 0) (e : (n : ℕ) → P n ↔ Q n) (R : Type 0) (a b : ℕ) where
-  abbrev the-goal : Q a → P a
-  the-goal q = simp e q
+  truncated : ∥ Q a ∥₁ → ∥ P a ∥₁
+  truncated h = simp (e, trunc) h
 
-  abbrev the-other-way : P a → Q a
-  the-other-way p = simp (← e) p
+  a-hypothesis : ∥ P a ∥₁ → ∥ Q a ∥₁
+  a-hypothesis h = simp (e, trunc) at h
 
-  abbrev a-hypothesis : P a → Q a
-  a-hypothesis p = simp e at p
+  -- "there is an n with R and P n": the instance names the variable that the record type binds
+  exists : ∥ ((n : ℕ) × R × Q n) ∥₁ → ∥ ((n : ℕ) × R × P n) ∥₁
+  exists h = simp (e, trunc) h
 
-  -- the instance names the variable that the goal binds
-  abbrev a-codomain : ((n : ℕ) → Q n) → (n : ℕ) → P n
-  a-codomain h = simp e h
+  decided : Dec (Q a) → Dec (P a)
+  decided h = simp (e, dec) h
 
-  abbrev a-domain : (Q a → Q b) → P a → P b
-  a-domain h = simp e h
+  -- where nothing is rewritten under a hypothesis, its two sides are one
+  one-summand : R ⊎ Q a → R ⊎ P a
+  one-summand h = simp (e, sum) h
 
-  abbrev a-domain-forth : (P a → P b) → Q a → Q b
-  a-domain-forth h = simp e at h
+  both-summands : Q a ⊎ Q b → P a ⊎ P b
+  both-summands h = simp (e, sum) h
 
-  abbrev a-negation : ¬ Q a → ¬ P a
-  a-negation h = simp e h
+  -- one congruence beneath another, through a call that stands for the two formers
+  or : Q a ∨₁ (R ∨₁ Q b) → P a ∨₁ (R ∨₁ P b)
+  or h = simp (e, trunc, sum) h
 
-  abbrev fields : Q a × R × Q b → P a × R × P b
-  fields h = simp e h
+  -- beneath and above what needs no lemma
+  between : ((n : ℕ) → ¬ ∥ (Q n → R) × Dec (Q a) ∥₁) → (n : ℕ) → ¬ ∥ (P n → R) × Dec (P a) ∥₁
+  between h = simp (e, trunc, dec) h
 
-  -- each side of an `↔` stands at a domain and at a codomain
-  abbrev a-side : P a ↔ Q a
-  a-side = simp e ↔-refl
+  a-side : ∥ P a ∥₁ ↔ ∥ Q a ∥₁
+  a-side = simp (e, trunc) ↔-refl
 
-  -- under a field that the later field's type mentions
-  abbrev under-a-field : (n : ℕ) × Q n → (n : ℕ) × P n
-  under-a-field h = simp e h
+  -- a hypothesis of the context is a congruence too
+  local : (F : Type 0 → Type 0) (c : (X Y : Type 0) → (X ↔ Y) → (F X ↔ F Y)) → F (Q a) → F (P a)
+  local F c h = simp (e, c) h
 
-  abbrev under-a-field-forth : (n : ℕ) × R × P n → (n : ℕ) × R × Q n
-  under-a-field-forth h = simp e at h
+-- what a place becomes may stand at another level than the place
+levels : (P : ℕ → Type 0) (Q : ℕ → Type 1) (e : (n : ℕ) → P n ↔ Q n) (a : ℕ) → ∥ Q a ∥₁ → ∥ P a ∥₁
+levels P Q e a h = simp (e, trunc) h
 
-abbrev levels : (P : ℕ → Type 0) (Q : ℕ → Type 1) (e : (n : ℕ) → P n ↔ Q n) → ((n : ℕ) → Q n) → (n : ℕ) → P n
-levels P Q e h = simp e h
+-- the term is the congruence at the two functions, so it computes as the congruence does
+abbrev carried : (P Q : ℕ → Type 0) (e : (n : ℕ) → P n ↔ Q n) (a : ℕ) → Dec (Q a) → Dec (P a)
+unfolding dec
+carried P Q e a h = simp (e, dec) h
 
--- a side may be a path type, and the steps go on until none fits
-abbrev pred : ℕ → ℕ
-pred zero = zero
-pred (suc n) = n
-
-abbrev suc-inj-iff : (m n : ℕ) → (suc m ≡ suc n) ↔ (m ≡ n)
-suc-inj-iff m n = (λ p. ap pred p, λ p. ap suc p)
-
-abbrev three : (m n : ℕ) → m ≡ n → suc (suc (suc m)) ≡ suc (suc (suc n))
-three m n h = simp suc-inj-iff h
-
--- A call that stands for a function type is tried whole before it is opened. Were its parts tried first, `mem-single` would
--- rewrite inside `Sub (single a) t`, and `single-sub` would never fit.
-abbrev Sub : (ℕ → Type 0) → (ℕ → Type 0) → Type 0
-Sub s t = (x : ℕ) → s x → t x
-
-abbrev single : ℕ → ℕ → Type 0
-single a x = x ≡ a
-
-abbrev whole : (E : ℕ → ℕ → Type 0) (mem-single : (a x : ℕ) → single a x ↔ E x a) (single-sub : (a : ℕ) (t : ℕ → Type 0) → Sub (single a) t ↔ t a) (a : ℕ) (t : ℕ → Type 0) → t a → Sub (single a) t
-whole E mem-single single-sub a t h = simp (mem-single, single-sub) h
-
--- the proof of a side condition is the variable of the domain as it stood, though the domain is rewritten too
-abbrev conditional : (P Q Pos Neg : ℕ → Type 0) (c : (n : ℕ) → Pos n → (P n ↔ Q n)) (d : (n : ℕ) → Pos n ↔ Neg n) (a : ℕ) → (Pos a → P a) → Neg a → Q a
-conditional P Q Pos Neg c d a h = simp (c, d) at h
+computes : (P Q : ℕ → Type 0) (e : (n : ℕ) → P n ↔ Q n) (a : ℕ) (q : Q a) → carried P Q e a (yes q) ≡ yes ((e a).1 q)
+unfolding dec
+computes P Q e a q = refl

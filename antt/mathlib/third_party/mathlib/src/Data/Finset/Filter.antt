@@ -1,286 +1,136 @@
--- Copyright (c) 2015 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2018 Chris Hughes. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura, Jeremy Avigad, Minchao Wu, Mario Carneiro
+-- Authors: Chris Hughes, Kim Morrison, Johan Commelin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Filtering a finite set
+-- # Finsets in `Fin n`
+--
+-- A few constructions for Finsets in `Fin n`.
 --
 -- ## Main declarations
 --
--- * `Finset.filter`: Given a decidable predicate `p : α → Ω`, `Finset.filter p s` is
---   the finset consisting of those elements in `s` satisfying the predicate `p`.
---
--- ## Tags
---
--- finite sets, finset
+-- * `Finset.attach_fin`: Turns a Finset of naturals strictly less than `n` into a `Finset (Fin n)`.
 
+from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
+from mathlib.Base.Codes use ℕ_coded
 from mathlib.Base.Steps use in_all₂
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Classical use not-notᵖ, not_forallᵖ
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use ite-eq_left, ite-eq_right
-from mathlib.Core.Prelude use Decidable, DecidableEq, DecidablePred, if◌then◌else◌, ◌⊂◌, ◌⊆◌
-from mathlib.Core.PropLemmas use exists_propᵖ
-from mathlib.Core.SimpLemmas use and_iff_left_iff_impᵖ, implies_congr_ctx
+from mathlib.Core.Data.Function use Injectiveᵖ
+from mathlib.Core.Prelude use Fin-coded, Nat-decidable_eq, ◌⊂◌, ◌⊆◌
+from mathlib.Data.Finset.Card use ♯◌
 from mathlib.Data.Finset.Defs use
     Finset, Finset-coded, Finset-has_ssubset_sign, Finset-has_subset_sign, Finset-partial_order,
     Finset-set_like, Finset-set_like-coe
-from mathlib.Data.Finset.Empty use Finset-has_empty_collection, Finset-order_bot
-from mathlib.Data.Multiset.Defs use Multiset
-from mathlib.Data.Set.Defs use Set, Set-has_le, Set-has_membership, set_of
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
-from mathlib.Instances.Parts.Order use basics, decidables, orders
-from mathlib.Order.Disjoint use Disjoint
-use mathlib.Order.Disjoint.Disjoint
-from mathlib.Order.Monotone.Defs use Monotone
-use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Data.Multiset.Defs use Multiset, Multiset-has_membership
+from mathlib.Data.Set.Defs use Set
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.Instances.Parts.Order use orders
+use mathlib.Order.RelClasses.Lt
 from mathlib.Prelude.Base use
-    Coded, El, by_em, eqv, iff_by, in_and, in_true, obtain, out_and, out_eq, out_false, out_not,
-    refl, subst, suppose_not, sym, Ω, ∀ᵖ, ∃, ∅, ⊤ᵖ, ⊥ᵖ, ¬ᵖ◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+    El-mere, Fin, ap, in_eq, in_ex, in_refl, obtain, out_eq, ℕ, ∀ᵖ, ∃ᵖ, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 use std.Logic.Iff
-
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use eta
+  pub from mathlib.Core.Prelude.Fin use mk, val-eq_of_eq
+  pub from mathlib.Data.Fin.Embedding.Fin use val_embedding, val_embedding_apply
 pub mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use
-      eq_of_veq, ext, ext_iff, ext_iffᵖ, mem_of_subset, ssubset_iff_subset-ne, subset_iff
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, bot-eq-empty, not_mem-empty, subset-empty
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use iff_ne-emptyᵖ
+  pub from mathlib.Data.Finset.Defs.Finset use coe-Injective
+  pub from mathlib.Data.Finset.Image.Finset use
+      coe-image, image, map, map-eq-image, map-ssubset-map, map-subset-map
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
 
 mod Multiset where
-  pub from mathlib.Data.Multiset.Filter.Multiset use filter_congr, mem-filter, mem_of_mem-filter
+  pub from mathlib.Data.Multiset.Defs.Multiset use card-pmap, mem-pmap, pmap
   unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ
-  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
 
   pub mod Nodup where
-    pub from mathlib.Data.Multiset.Filter.Multiset.Nodup use filter
+    pub from mathlib.Data.Multiset.MapFold.Multiset.Nodup use pmap
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Defs.Set use ext, image
+  pub from mathlib.Data.Set.Image.Set use image-preimage-eq_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage
   unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-
-  pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
 pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ (p : α → Ω) ⦃dp : DecidablePred p⦄ (s : Finset α) where
-      -- ### filter
+  -- Given a Finset `s` of `ℕ` contained in {0, …, n - 1}, the corresponding Finset in `Fin n` is
+  -- `attach_fin s h` where `h` is a proof that all elements of `s` are less than `n`.
+  unfoldable pub attach_fin : (s : Finset ℕ) {n : ℕ} (h : (m : ℕ) → m ∈ s → m < n) → Finset (Fin n)
+  unfolding Set SetLike.coe ◌∈ᵖ◌
+  attach_fin s h = record {
+    val = Multiset.pmap Fin.mk s.val h;
+    nodup' = unfold Set in Multiset.Nodup.pmap (λ _ _ _ _. Fin.val-eq_of_eq) s.nodup';
+  }
 
-      -- `filter p s` is the set of elements of `s` that satisfy `p`.
-      --
-      -- For example, one can use `filter (λ x. x ∈ᵖ t) s` to get the intersection of `s` with
-      -- `t : Set α` as a `Finset α` (when a `DecidablePred (λ x. x ∈ᵖ t)` instance is available).
-      unfoldable pub filter : Finset α
-      filter = record { val = Multiset.filter p s.val; nodup' = Multiset.Nodup.filter p s.nodup' }
+  pub mem-attach_fin : {n : ℕ} {s : Finset ℕ} (h : (m : ℕ) → m ∈ s → m < n) {a : Fin n}
+      → a ∈ attach_fin s h ↔ a.val ∈ s
+  unfolding attach_fin
+  mem-attach_fin h {a} =
+      (λ h1. obtain (Multiset.mem-pmap.0 h1) λ b hb. obtain hb λ hb1 hb2. rw (← hb2) hb1,
+        λ h1. Multiset.mem-pmap.1 (∣ (a.val, ∣ (h1, Fin.eta a _) ∣₁) ∣₁))
 
-      pub filter-val : filter.val ≡ Multiset.filter p s.val
-      unfolding filter Multiset.filter
-      filter-val = refl
+  pub coe-attach_fin : {n : ℕ} {s : Finset ℕ} (h : (m : ℕ) → m ∈ s → m < n)
+      → ⟦ attach_fin s h ⟧ ≡ (λ a. a.val) ⁻¹' ⟦ s ⟧
+  coe-attach_fin h = Set.ext λ x.
+      Iff.trans SetLike.mem-coe
+        (Iff.trans (mem-attach_fin h) (Iff.symm (Iff.trans Set.mem-preimage SetLike.mem-coe)))
 
-      pub filter-subset : filter ⊆ s
-      unfolding filter Multiset Multiset.Memᵖ Multiset.filter Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-      filter-subset = subset_iff.1 λ x. Multiset.mem_of_mem-filter {p = p} {s = s.val}
+  pub card-attach_fin :
+      {n : ℕ} (s : Finset ℕ) (h : (m : ℕ) → m ∈ s → m < n) → ♯ (attach_fin s h) ≡ ♯ s
+  unfolding attach_fin card Multiset Multiset.Memᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+  card-attach_fin s h = Multiset.card-pmap Fin.mk s.val h
 
-    mod _ {p : α → Ω} ⦃dp : DecidablePred p⦄ {s : Finset α} where
-      pub mem-filter : {a : α} → a ∈ filter p s ↔ a ∈ s × El (p a)
-      unfolding filter Multiset Multiset.Memᵖ Multiset.filter Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-      mem-filter = (λ h. let r = (Multiset.mem-filter {p = p} {s = s.val}).0 h in (r.0, r.1),
-          λ hp. (Multiset.mem-filter {p = p} {s = s.val}).1 (hp.0, hp.1))
+  pub image-val-attach_fin :
+      {n : ℕ} {s : Finset ℕ} (h : (m : ℕ) → m ∈ s → m < n) → image (λ a. a.val) (attach_fin s h) ≡ s
+  unfolding Injectiveᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.range ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  image-val-attach_fin h = out_eq (
+      coe-Injective
+      ⬝ _
+      ⬝ _
+      ⬝ in_eq (
+          coe-image
+          ∙ ap (Set.image λ a. a.val) (coe-attach_fin h)
+          ∙ Set.image-preimage-eq_iff.1 (in_all₂ λ m hm. in_ex (Fin.mk m (h m hm)) in_refl)))
 
-      pub mem_of_mem-filter : (x : α) (h : x ∈ filter p s) → x ∈ s
-      mem_of_mem-filter x h = (mem-filter.0 h).0
+  pub map-val_embedding-attach_fin : {n : ℕ} {s : Finset ℕ} (h : (m : ℕ) → m ∈ s → m < n)
+      → map Fin.val_embedding (attach_fin s h) ≡ s
+  map-val_embedding-attach_fin h =
+      rw (map-eq-image, Fin.val_embedding_apply) (image-val-attach_fin h)
 
-      pub filter-ssubset : filter p s ⊂ s ↔ ∃ λ (x : α). x ∈ s × ¬ El (p x)
-      filter-ssubset =
-          (λ h.
-              let (sub, ne) = ssubset_iff_subset-ne.0 h in
-              suppose_not λ n. ne (
-                ext λ a. (subset_iff.0 sub a,
-                  λ ha.
-                    mem-filter.1 (ha, Classical.by_contradiction λ np. n (∣ (a, (ha, np)) ∣₁)))),
-            λ e. obtain e λ x hx.
-              ssubset_iff_subset-ne.1
-                (filter-subset p s, λ eq. hx.1 (mem-filter.0 (subst (λ t. x ∈ t) (sym eq) hx.0)).1))
+  pub attach_fin-subset-attach_fin_iff :
+      {n : ℕ} {s t : Finset ℕ} (hs : (m : ℕ) → m ∈ s → m < n) (ht : (m : ℕ) → m ∈ t → m < n)
+      → attach_fin s hs ⊆ attach_fin t ht ↔ s ⊆ t
+  attach_fin-subset-attach_fin_iff {s} {t} hs ht =
+      let e1 : map Fin.val_embedding (attach_fin s hs) ≡ s = map-val_embedding-attach_fin hs in
+      let e2 : map Fin.val_embedding (attach_fin t ht) ≡ t = map-val_embedding-attach_fin ht in
+      Iff.trans (Iff.symm (map-subset-map {f = Fin.val_embedding})) (rw (e1, e2) Iff.rfl)
 
-    mod _ (p q : α → Ω) ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄ (s : Finset α) where
-      pub filter-filter : filter q (filter p s) ≡ filter (λ a. p a ∧ᵖ q a) s
-      filter-filter = ext λ a.
-          (λ h.
-              let h1 = mem-filter.0 h in
-              let h2 = mem-filter.0 h1.0 in mem-filter.1 (h2.0, in_and h2.1 h1.1),
-            λ h.
-              let h1 = mem-filter.0 h in
-              let pq = out_and h1.1 in mem-filter.1 (mem-filter.1 (h1.0, pq.0), pq.1))
+  pub attach_fin-subset-attach_fin :
+      {n : ℕ} {s t : Finset ℕ} (hst : s ⊆ t) (ht : (m : ℕ) → m ∈ t → m < n)
+      → attach_fin s (unfold ◌≤ᵖ◌ in λ m hm. ht m (hst ⬝ m ⬝ hm)) ⊆ attach_fin t ht
+  attach_fin-subset-attach_fin {n} {s} hst ht =
+      let hs : (m : ℕ) → m ∈ s → m < n = unfold ◌≤ᵖ◌ in λ m hm. ht m (hst ⬝ m ⬝ hm) in
+      (attach_fin-subset-attach_fin_iff hs ht).1 hst
 
-      pub filter_comm : filter q (filter p s) ≡ filter p (filter q s)
-      filter_comm = ext λ a.
-          (λ h.
-              let h1 = mem-filter.0 h in
-              let h2 = mem-filter.0 h1.0 in mem-filter.1 (mem-filter.1 (h2.0, h1.1), h2.1),
-            λ h.
-              let h1 = mem-filter.0 h in
-              let h2 = mem-filter.0 h1.0 in mem-filter.1 (mem-filter.1 (h2.0, h1.1), h2.1))
+  pub attach_fin-ssubset-attach_fin_iff :
+      {n : ℕ} {s t : Finset ℕ} (hs : (m : ℕ) → m ∈ s → m < n) (ht : (m : ℕ) → m ∈ t → m < n)
+      → attach_fin s hs ⊂ attach_fin t ht ↔ s ⊂ t
+  attach_fin-ssubset-attach_fin_iff {s} {t} hs ht =
+      let e1 : map Fin.val_embedding (attach_fin s hs) ≡ s = map-val_embedding-attach_fin hs in
+      let e2 : map Fin.val_embedding (attach_fin t ht) ≡ t = map-val_embedding-attach_fin ht in
+      Iff.trans (Iff.symm (map-ssubset-map {f = Fin.val_embedding})) (rw (e1, e2) Iff.rfl)
 
-    pub filter_congr_decidable :
-        (s : Finset α) (p : α → Ω) (h : DecidablePred p) ⦃dp : DecidablePred p⦄
-        → filter p ⦃dp = h⦄ s ≡ filter p s
-    filter_congr_decidable s p h = ext λ a. Iff.trans (mem-filter ⦃dp = h⦄) (Iff.symm mem-filter)
-
-    pub mem-filterᵖ :
-        {p : α → Ω} ⦃dp : DecidablePred p⦄ {s : Finset α} {a : α} → a ∈ᵖ filter p s ≡ a ∈ᵖ s ∧ᵖ p a
-    mem-filterᵖ ⦃dp⦄ {s} {a} = eqv (mem-filter ⦃dp = dp⦄ {s = s} {a = a})
-
-    pub filter-true :
-        {h : DecidablePred λ (_ : α). ⊤ᵖ} (s : Finset α) → filter (λ _. ⊤ᵖ) ⦃dp = h⦄ s ≡ s
-    filter-true {h} s =
-        ext λ a. (λ h. ((mem-filter ⦃dp = _⦄).0 h).0, λ h. (mem-filter ⦃dp = _⦄).1 (h, in_true))
-
-    pub filter-false :
-        {h : DecidablePred λ (_ : α). ⊥ᵖ} (s : Finset α) → filter (λ _. ⊥ᵖ) ⦃dp = h⦄ s ≡ ∅
-    filter-false {h} s = ext λ a.
-        (λ h. absurd (out_false ((mem-filter ⦃dp = _⦄).0 h).1), λ h. absurd (not_mem-empty a h))
-
-    mod _ {p : α → Ω} ⦃dp : DecidablePred p⦄ {s : Finset α} where
-      pub filter-eq_self : filter p s ≡ s ↔ ((x : α) → x ∈ s → El (p x))
-      filter-eq_self = iff_by (simp (mem-filterᵖ, ext_iffᵖ, and_iff_left_iff_impᵖ))
-
-      pub filter-eq-empty_iff : filter p s ≡ ∅ ↔ ((x : α) → x ∈ s → ¬ El (p x))
-      filter-eq-empty_iff =
-          (λ e x hx hp. not_mem-empty x (subst (λ t. x ∈ t) e (mem-filter.1 (hx, hp))),
-            λ H. ext λ a. (λ h. absurd (H a (mem-filter.0 h).0 (mem-filter.0 h).1),
-              λ h. absurd (not_mem-empty a h)))
-
-      pub filter-eq-empty_iffᵖ : filter p s ≡ᵖ ∅ ≡ ∀ᵖ λ (x : α). x ∈ᵖ s →ᵖ ¬ᵖ p x
-      filter-eq-empty_iffᵖ = eqv filter-eq-empty_iff
-
-      pub filter-Nonempty_iff : Nonempty (filter p s) ↔ ∃ λ (a : α). a ∈ s × El (p a)
-      filter-Nonempty_iff =
-          iff_by (
-            simp
-              (filter-eq-empty_iffᵖ, exists_propᵖ, not-notᵖ, not_forallᵖ, Nonempty.iff_ne-emptyᵖ))
-
-      -- If all elements of a `Finset` satisfy the predicate `p`, `filter p s` is `s`.
-      pub filter-true_of_mem : (h : (x : α) → x ∈ s → El (p x)) → filter p s ≡ s
-      filter-true_of_mem h = grind filter-eq_self
-
-      -- If all elements of a `Finset` fail to satisfy the predicate `p`, `filter p s` is `∅`.
-      pub filter-false_of_mem : (h : (x : α) → x ∈ s → ¬ El (p x)) → filter p s ≡ ∅
-      filter-false_of_mem h = grind filter-eq-empty_iff
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub filter-const :
-        (p : Ω) ⦃dp : Decidable p⦄ (s : Finset α) → filter (λ _. p) s ≡ (if p then s else ∅)
-    filter-const p s =
-        by_em (El p)
-          (λ hp.
-            rw (ite-eq_left hp) (ext λ a. (λ h. (mem-filter.0 h).0, λ h. mem-filter.1 (h, hp))))
-          λ n.
-            rw (ite-eq_right n)
-              (ext λ a. (λ h. absurd (n (mem-filter.0 h).1), λ h. absurd (not_mem-empty a h)))
-
-    pub filter_congr :
-        {p q : α → Ω} ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄ {s : Finset α}
-        (H : (x : α) (h : x ∈ s) → El (p x) ↔ El (q x))
-        → filter p s ≡ filter q s
-    unfolding filter Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    filter_congr H = eq_of_veq (Multiset.filter_congr H)
-
-    pub filter-empty : (p : α → Ω) ⦃dp : DecidablePred p⦄ → filter p ∅ ≡ ∅
-    filter-empty p = grind (filter-subset, subset-empty)
-
-    pub filter-subset-filter :
-        (p : α → Ω) ⦃dp : DecidablePred p⦄ {s t : Finset α} (h : s ⊆ t) → filter p s ⊆ filter p t
-    filter-subset-filter p h =
-        subset_iff.1
-          λ x hx. mem-filter.1 (subset_iff.0 h x (mem-filter.0 hx).0, (mem-filter.0 hx).1)
-
-    pub Monotone-filter_left : (p : α → Ω) ⦃dp : DecidablePred p⦄ → Monotone (filter p)
-    Monotone-filter_left p = Monotone.fold λ a b. filter-subset-filter p
-
-    pub monotone_filter_right :
-        (s : Finset α) {p q : α → Ω} ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄
-        (h : (a : α) → a ∈ s → El (p a) → El (q a))
-        → filter p s ⊆ filter q s
-    monotone_filter_right s h = grind (subset_iff, mem-filter, implies_congr_ctx)
-
-    pub coe-filter : (p : α → Ω) ⦃dp : DecidablePred p⦄ (s : Finset α)
-        → ⟦ filter p s ⟧ ≡ set_of λ x. x ∈ᵖ s ∧ᵖ p x
-    unfolding Set ◌∈ᵖ◌
-    coe-filter p s = Set.ext λ x. (λ h. in_and (mem-filter.0 h).0 (mem-filter.0 h).1,
-        λ h. mem-filter.1 ((out_and h).0, (out_and h).1))
-
-    pub subset-coe-filter_of_subset_forall :
-        (p : α → Ω) ⦃dp : DecidablePred p⦄ (s : Finset α) {t : Set α} (h₁ : t ⊆ ⟦ s ⟧)
-        (h₂ : (x : α) → x ∈ t → El (p x))
-        → t ⊆ ⟦ filter p s ⟧
-    unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    subset-coe-filter_of_subset_forall p s h₁ h₂ =
-        rw (coe-filter p s) (in_all₂ λ x hx. in_and (h₁ ⬝ x ⬝ hx) (h₂ x hx))
-
-    pub Disjoint-filter-filter :
-        {s t : Finset α} {p q : α → Ω} ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄
-        → Disjoint s t
-        → Disjoint (filter p s) (filter q t)
-    Disjoint-filter-filter h = search (filter-subset, Disjoint.mono)
-
-    pub Disjoint-filter-and-not-filter :
-        (p q : α → Ω) ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄ {s : Finset α}
-        → Disjoint (filter (λ x. p x ∧ᵖ ¬ᵖ q x) s) (filter (λ x. q x ∧ᵖ ¬ᵖ p x) s)
-    Disjoint-filter-and-not-filter p q = Disjoint.fold λ u' hp hq. rw bot-eq-empty (
-        subset-empty.1 (
-          ext λ a.
-            (λ hx. absurd (
-                out_not (out_and (mem-filter.0 (mem_of_subset hq hx)).1).1
-                  (out_and (mem-filter.0 (mem_of_subset hp hx)).1).0),
-              λ hx. absurd (not_mem-empty a hx))))
-
-    pub filter_inj : {p : α → Ω} ⦃dp : DecidablePred p⦄ {s t : Finset α}
-        → filter p s ≡ filter p t ↔ ((a : α) (h : El (p a)) → a ∈ s ↔ a ∈ t)
-    filter_inj =
-        (λ e a pa.
-            let k = ext_iff.0 e a in
-            (λ h. (mem-filter.0 (k.0 (mem-filter.1 (h, pa)))).0,
-              λ h. (mem-filter.0 (k.1 (mem-filter.1 (h, pa)))).0),
-          λ H. ext λ a. (λ h. let m = mem-filter.0 h in mem-filter.1 ((H a m.1).0 m.0, m.1),
-            λ h. let m = mem-filter.0 h in mem-filter.1 ((H a m.1).1 m.0, m.1)))
-
-    pub filter_inj' : {p q : α → Ω} ⦃dp : DecidablePred p⦄ ⦃dq : DecidablePred q⦄ {s : Finset α}
-        → filter p s ≡ filter q s ↔ ((a : α) (h : a ∈ s) → El (p a) ↔ El (q a))
-    filter_inj' =
-        (λ e a ha.
-            let k = ext_iff.0 e a in
-            (λ pa. (mem-filter.0 (k.0 (mem-filter.1 (ha, pa)))).1,
-              λ pa. (mem-filter.0 (k.1 (mem-filter.1 (ha, pa)))).1),
-          λ H. ext λ a. (λ h. let m = mem-filter.0 h in mem-filter.1 (m.0, (H a m.0).0 m.1),
-            λ h. let m = mem-filter.0 h in mem-filter.1 (m.0, (H a m.0).1 m.1)))
-
-    pub filter-mem-eq_of_subset :
-        {s t : Finset α} ⦃dαs : DecidablePred λ (x : α). x ∈ᵖ s⦄ (hst : s ⊆ t)
-        → filter (◌∈ᵖ s) t ≡ s
-    filter-mem-eq_of_subset hst =
-        ext λ a. (λ h. (mem-filter.0 h).1, λ h. mem-filter.1 (subset_iff.0 hst a h, h))
-
-pub mod PairwiseDisjoint where
-  pub filter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ (f : α → β)
-      (s : Set β) (t : Finset α)
-      → PairwiseDisjoint s λ x. Finset.filter (λ x'. f x' ≡ᵖ x) t
-  unfolding PairwiseDisjointᵖ ◌≤ᵖ◌
-  filter f s t = Set.Pairwise.fold λ _ _ _ _ h. Disjoint.fold λ _ hi hj. in_all₂ λ x hx.
-      let (_, right) = simp Finset.mem-filter at (hi ⬝ x ⬝ hx) in
-      let h' = rw (← out_eq right) at h in
-      let (_, right) = simp Finset.mem-filter at (hj ⬝ x ⬝ hx) in
-      let h'' = rw (← out_eq right) at h' in absurd (h'' refl)
+  pub attach_fin-ssubset-attach_fin :
+      {n : ℕ} {s t : Finset ℕ} (hst : s ⊂ t) (ht : (m : ℕ) → m ∈ t → m < n)
+      → attach_fin s (unfold ◌≤ᵖ◌ in λ m hm. ht m (Lt.lt-subset hst ⬝ m ⬝ hm)) ⊂ attach_fin t ht
+  attach_fin-ssubset-attach_fin hst ht = (attach_fin-ssubset-attach_fin_iff _ ht).1 hst
 
 -- ── rulesets
-pub ruleset simps = (Finset.filter-subset, Finset.mem-filter, Finset.mem-filterᵖ, Finset.coe-filter,
-    Finset.filter-eq_self, Finset.filter-true, Finset.filter-false, Finset.filter-const,
-    Finset.filter-eq-empty_iff, Finset.filter-eq-empty_iffᵖ, Finset.filter-val, Finset.filter-empty,
-    Finset.filter-mem-eq_of_subset)
+pub ruleset simps = (Finset.mem-attach_fin, Finset.coe-attach_fin, Finset.image-val-attach_fin,
+    Finset.map-val_embedding-attach_fin, Finset.attach_fin-subset-attach_fin_iff,
+    Finset.attach_fin-ssubset-attach_fin_iff, Finset.card-attach_fin)
 
-pub ruleset gcongr = (Finset.filter-subset-filter, Finset.monotone_filter_right)
-
-pub ruleset grw_rules = (Finset.filter-subset-filter)
+pub ruleset gcongr = (Finset.attach_fin-ssubset-attach_fin, Finset.attach_fin-subset-attach_fin)

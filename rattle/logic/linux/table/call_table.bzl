@@ -1,46 +1,71 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""The model's table of system calls and all that it imports, as one antt library.
+"""Takes files from the model of x86, and only those that a lock has the sums of."""
 
-Adapted from the earlier Rattle's rule x86_src.
-"""
+def _find(rctx):
+    """Returns the folder that $X86_MODEL names, or else the one beside this workspace."""
+    named = rctx.getenv("X86_MODEL")
+    if named:
+        return rctx.path(named)
+    workspace = rctx.path(Label("//:MODULE.bazel")).realpath.dirname
+    beside = workspace.dirname.get_child("x86-model")
+    rctx.watch(beside)
+    if beside.exists:
+        return beside
+    fail("%s is missing: put the model of x86 there, or set X86_MODEL to its absolute path" % beside)
 
-load(":model.bzl", "copy_model")
-
-_NAME = "RattleCallTable"
-
-def _renamed(text):
-    for theirs in ["X86", "X86User"]:
-        parts = text.split(theirs + ".")
-        out = [parts[0]]
-        for before, after in zip(parts, parts[1:]):
-            is_path = after[:1].isupper() and not (before[-1:].isalnum() or before.endswith("_"))
-            out.append((_NAME if is_path else theirs) + "." + after)
-        text = "".join(out)
+def _without_license(text):
+    """A release begins each file with a comment that the lock's sums leave out."""
+    if text.startswith("-- Copyright "):
+        lines = text.split("\n")
+        for at, line in enumerate(lines):
+            if line.startswith(("-- SPDX-License-Identifier: ", "-- Modified by ")):
+                return "\n".join(lines[at + 1:])
+            if not line.startswith("--"):
+                break
     return text
 
-def _call_table_impl(rctx):
-    children = {}
-    for path in copy_model(rctx, Label(":model.lock")):
-        module = path.split("/", 3)[3]
-        rctx.file("src/" + module, _renamed(rctx.read("locked/" + path)), executable = False)
-        parent = "src"
-        for part in module.removesuffix(".antt").split("/"):
-            children.setdefault(parent, {})["pub mod %s\n" % part] = None
-            parent += "/" + part
-    for parent, lines in children.items():
-        if not rctx.path(parent + ".antt").exists:
-            rctx.file(parent + "/Lib.antt", "".join(lines.keys()), executable = False)
-    rctx.delete("locked")
+def _path(line):
+    sum, _, path = line.partition("  ")
+    if not sum.isalnum() or path.startswith("/") or ".." in path:
+        fail("This line of a lock isn't a sum and a path inside the model: " + line)
+    return path
 
-    # Under its usual name, antt would prefer it to the file that an editor reads.
-    project = json.decode(rctx.read(Label(":antt-project.json")))
-    project.pop("src")
-    rctx.file("project.json", json.encode(project), executable = False)
-    rctx.file("BUILD.bazel", """load("%s", "antt_library")
+def _others(model, paths):
+    """Returns what else is in the libraries that have these files."""
+    known = {}
+    for path in paths:
+        parts = path.split("/")
+        for end in range(3, len(parts) + 1):
+            known[model.get_child(*parts[:end])] = None
+    return [it for folder in known if folder.is_dir for it in folder.readdir() if it not in known]
 
-antt_library(name = "table", folder = "%s", project = "project.json")
-""" % (Label("//bazel:antt.bzl"), Label(":model.lock").package), executable = False)
+def copy_model(rctx, lock, is_whole = False):
+    """Copies a lock's files to locked/, and fails if one is missing or differs.
 
-call_table = repository_rule(implementation = _call_table_impl)
+    Args:
+      rctx: the repository's context.
+      lock: the label of a list that sha256sum wrote.
+      is_whole: whether to fail if their libraries have any other file.
+
+    Returns:
+      Their paths, which are like x86/antt/X86/Base/Bits.antt.
+    """
+    paths = [_path(line) for line in rctx.read(lock).splitlines()]
+    model = _find(rctx)
+    differs = "The model of x86 in %s differs from %s:\n" % (model, rctx.path(lock))
+
+    for path in paths:
+        file = model.get_child(path)
+        if not file.exists:
+            fail(differs + path + " is missing")
+        rctx.file("locked/" + path, _without_license(rctx.read(file)), executable = False)
+
+    compared = rctx.execute(["sha256sum", "--check", "--quiet", "--strict", lock], working_directory = "locked")
+    if compared.return_code:
+        fail(differs + compared.stdout + compared.stderr)
+    others = _others(model, paths) if is_whole else []
+    if others:
+        fail(differs + "%s isn't in the lock" % others[0])
+    return paths

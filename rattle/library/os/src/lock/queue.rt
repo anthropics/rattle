@@ -1,55 +1,117 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A queue of sleeping threads, which follows Dice and Kogan's Hemlock.
-//!
-//! A node is two flags on its thread's stack. The first lets the next thread go, and that one answers
-//! with the second once it is done with the node.
+//! A word that one thread holds at a time. Any thread may barge in on it, and one at a time may claim it.
 
 use crate::intrinsics;
 
-/// Returns at the head of the queue.
-pub unsafe fn enqueue(tail: *mut *mut u32, node: *mut u32)
-    spec rows { specs.lock_rows.Enqueues }
+const UNLOCKED: u32 = 0;
+const LOCKED: u32 = 1;
+
+/// It is held, and the claimer may be asleep on it.
+const WANTED: u32 = 2;
+
+/// It is free, but only for a claimer.
+const HANDED: u32 = 3;
+
+/// It is held, and the claimer is to be handed it.
+const DEMANDED: u32 = 4;
+
+pub unsafe fn try_lock(word: *mut u32) -> bool
+    spec rows { specs.lock_rows.TriesLock }
 {
-    unsafe {
-        intrinsics::store(node, 0);
-        let ahead = intrinsics::swap(tail, node);
-        if intrinsics::addr(ahead) == 0 {
+    unsafe { intrinsics::compare_exchange(word, UNLOCKED, LOCKED) == UNLOCKED }
+}
+
+/// A thread waits this long before each try, since every load slows the holder.
+const PAUSES: usize = 128;
+
+pub unsafe fn barge(word: *mut u32, mut tries: usize) -> bool
+    spec rows { specs.lock_rows.Barges }
+{
+    while tries != 0 {
+        tries -= 1;
+        let mut pauses = PAUSES;
+        while pauses != 0 {
+            pauses -= 1;
+            intrinsics::spin_loop();
+        }
+        if unsafe { intrinsics::atomic_load(word) == UNLOCKED && try_lock(word) } {
+            return true;
+        }
+    }
+    false
+}
+
+/// Races for the word, yielding before each try, while `seat` is held and nobody is asleep on the word. The
+/// queue is then slower than the lock. Otherwise a yield may only lose the core to a busy process.
+pub unsafe fn stand_by(word: *mut u32, seat: *mut u32, mut tries: usize) -> bool
+    spec rows { specs.lock_rows.StandsBy }
+{
+    while tries != 0 {
+        tries -= 1;
+        if unsafe { (intrinsics::atomic_load(seat) == UNLOCKED) | (intrinsics::atomic_load(word) > LOCKED) } {
+            return false;
+        }
+        // A wait with no time at all only yields.
+        unsafe { intrinsics::timed_wait(word, LOCKED, 0) };
+        if unsafe { intrinsics::atomic_load(word) == UNLOCKED && try_lock(word) } {
+            return true;
+        }
+    }
+    false
+}
+
+/// Races for the word, and demands it when it has no patience left.
+pub unsafe fn claim(word: *mut u32, mut patience: usize)
+    spec rows { specs.lock_rows.Claims }
+{
+    while patience != 0 {
+        patience -= 1;
+        if unsafe { attempt(word, WANTED) } {
             return;
         }
-        wait_for(ahead);
-        signal(intrinsics::with_addr(ahead, intrinsics::addr(ahead) + 4));
     }
+    unsafe { demand(word) }
 }
 
-pub unsafe fn dequeue(tail: *mut *mut u32, node: *mut u32)
-    spec rows { specs.lock_rows.Dequeues }
+/// Takes the word after its present holder.
+pub unsafe fn demand(word: *mut u32)
+    spec rows { specs.lock_rows.Demands }
 {
-    unsafe {
-        let last = intrinsics::compare_exchange(tail, node, 0 as *mut u32);
-        if intrinsics::addr(last) == intrinsics::addr(node) {
+    loop {
+        if unsafe { attempt(word, DEMANDED) } {
             return;
         }
-        let answer = intrinsics::with_addr(node, intrinsics::addr(node) + 4);
-        intrinsics::store(answer, 0);
-        signal(node);
-        wait_for(answer);
     }
 }
 
-unsafe fn wait_for(flag: *mut u32)
-    spec rows { specs.lock_rows.Awaits }
+pub unsafe fn give(word: *mut u32)
+    spec rows { specs.lock_rows.Gives }
 {
-    while unsafe { intrinsics::atomic_load(flag) } == 0 {
-        unsafe { intrinsics::wait(flag, 0) };
+    unsafe {
+        if intrinsics::compare_exchange(word, LOCKED, UNLOCKED) == LOCKED {
+            return;
+        }
+        if intrinsics::compare_exchange(word, WANTED, UNLOCKED) != WANTED {
+            intrinsics::swap(word, HANDED);
+        }
     }
+    intrinsics::wake_all(word);
 }
 
-unsafe fn signal(flag: *mut u32)
-    spec rows { specs.lock_rows.Signals }
+/// Takes the word if it is free, and otherwise marks it and sleeps.
+unsafe fn attempt(word: *mut u32, mark: u32) -> bool
+    spec rows { specs.lock_rows.Attempts }
 {
-    // The flag may be gone as soon as it is set, but waking reads no memory.
-    unsafe { intrinsics::atomic_store(flag, 1) };
-    intrinsics::wake_all(flag);
+    unsafe {
+        let found = intrinsics::swap(word, mark);
+        let has_won = (found == UNLOCKED) | (found == HANDED);
+        if has_won {
+            intrinsics::swap(word, LOCKED);
+        } else {
+            intrinsics::wait(word, mark);
+        }
+        has_won
+    }
 }

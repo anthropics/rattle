@@ -2,94 +2,46 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Origin {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+mod ShiftedIn {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌<◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.machine.specs.Sizes use width
+from Rattle.mid.specs.TheConstants use REGS
+use Rattle.mid.types as mid-types
 use Rattle.simplify.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreSum use bits-le
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreTrace use Shr-step, width-bits, zext_step
-from Rattle.simplify.specs.Merging use here
-from Rattle.walk_rules.specs.Lemmas.Bits use bits'
-from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from RattleLemmas.Widths use bits
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+use Rattle.simplify.types as simplify-types
+from Rattle.simplify.types use link-Link as Link
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from native.List use get_or-set_same, length, length-set
+from std.Logic use inr
+from std.Path use refl, sym, ◌≡◌
 
-pub cleanup-stores-origin-loop-counter-preserved :
-    goal.cleanup-stores-origin-loop-counter-preserved-goal
-cleanup-stores-origin-loop-counter-preserved known = elim known.after-match-writer.branch [
-  | inl way ↦
-      let counter-loop = known.loop-counter.invariant in
-      let counter-holds = counter-loop.holds in
-      let counter-starts = counter-loop.starts in
-      let counter-stays = counter-loop.stays in
-      loops.ranged_at (known.loop-counter.counter + 1) (first_of (grind_qf, grind usual)) (record {
-        starts = omega;
-        stays = grind_qf;
-        holds =
-            let step =
-              zext_step known.args.f.now known.args.t.now known.args.len known.loop-counter.word
-                known.writer.result _ _ _ known.requires.0 known.writer.ensures.value
-                counter-holds.0 way.in-Zext.is known.requires.1 in
-            let small = rw way.bits.ensures.value at way.if-shift-bits.is in
-            bridge.but (way.shift-is 0) (
-              simp (way.shift-is, way.word-is)
-                (rw way.reg-word.ensures.value (step.0, counter-holds.1,
-                    λ part up rest.
-                      counter-holds.2 part up (step.1 known.loop-counter.shift up part small rest)),
-                  refl));
-      })
-  | inr way ↦ elim way.not-in-Zext.branch [
-    | inl way_2 ↦
-        let counter-loop = known.loop-counter.invariant in
-        let counter-holds = counter-loop.holds in
-        let counter-starts = counter-loop.starts in
-        let counter-stays = counter-loop.stays in
-        loops.ranged_at (known.loop-counter.counter + 1) (first_of (grind_qf, grind usual))
-          (record {
-            starts = omega;
-            stays = grind_qf;
-            holds =
-                let a = known.args in
-                let l = known.loop-counter in
-                let shr = way.in-Bin in
-                let by = way.in-Imm.bits in
-                let step =
-                  Shr-step a.f.now a.t.now a.len l.word known.writer.result shr.s shr.dst shr.lhs by
-                    known.requires.0 known.writer.ensures.value counter-holds.0
-                    (rw (way.in-Shr.is, way.in-Imm.is) at shr.is) known.requires.1 in
-                let small : l.shift + by + a.len ≤ bits (width way.width_of.result) =
-                  rw way.bits-then-bits-lt64.ensures.value at way.if-shift-bits-then-bits-lt64.is in
-                let size_is : bits (width way.width_of.result) ≡ bits' shr.s =
-                  rw way.width_of.ensures.value (width-bits shr.s) in
-                rw (way.word-is, way.shift-is, way.shift.is) (step.0,
-                    omega (bits-le way.width_of.result),
-                    λ part up rest.
-                      counter-holds.2 part up
-                        (step.1 l.shift up part way.if-bits-lt64.is (rw size_is at small) rest));
-          })
-    | inr way_2 ↦
-        let counter-loop = known.loop-counter.invariant in
-        let counter-holds = counter-loop.holds in
-        let counter-starts = counter-loop.starts in
-        let counter-stays = counter-loop.stays in
-        loops.ranged_at (known.loop-counter.counter + 1) (first_of (grind_qf, grind usual))
-          (record {
-            starts = omega;
-            stays = grind_qf;
-            holds = first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-                grind (usual, elements));
-          })
-  ]
-]
-
-pub cleanup-stores-origin-returns : goal.cleanup-stores-origin-returns-goal
-cleanup-stores-origin-returns known =
-    let counter-loop = known.loop-counter.invariant in
-    let counter-holds = counter-loop.holds in
-    let counter-starts = counter-loop.starts in
-    let counter-stays = counter-loop.stays in (counter-holds.2 _ _ (here _ _), counter-holds.1)
+pub cleanup-stores-shifted_in-returns : goal.cleanup-stores-shifted_in-returns-goal
+cleanup-stores-shifted_in-returns known =
+    let same_0 = sym (
+      bridge.element_is known.args.roles.old.of known.fresh-dst.result.id
+        known.element-roles-of.value simplify-types.Value known.element-roles-of.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.t.old.writer known.fresh-dst.result.id
+        known.element-t-writer.value simplify-types.End known.element-t-writer.is) in
+    let same_2 = sym (
+      bridge.element_is known.borrow-fresh.new.insts known.args.row known.element-f-insts.value
+        mid-types.Nop known.element-f-insts.is) in
+    let F =
+      (simp (same_0, same_1, same_2, known.end-t, known.end-roles, known.end-f) at
+        (bridge.beside known.element-roles-of.value known.fresh-dst.ensures.value)).0 in
+    let is_f = F.10 known.requires.1 in
+    let is_id = F.5 known.requires.1 in
+    let d = known.fresh-dst.result.id in
+    let T₀ = known.args.t.old in
+    let len : length T₀.writer ≡ REGS = first_of (grind_qf, grind usual) in
+    let near : d < length T₀.writer = omega (len, F.0.1, F.0.0.nregs) in
+    let at_d = get_or-set_same T₀.writer d (Link.Row known.args.row) Link.End near in
+    bridge.but known.element-roles-of.value (
+      simp (same_0, same_1, same_2, known.end-t, known.end-roles, known.end-f)
+        ((inr (known.if-shift-eq0.is, rw (is_f, is_id, known.imm-rhs.ensures.value) refl,
+              rw (known.reg.ensures.value, is_id) refl, rw (← is_id) at_d,
+              λ x o.
+                get_or-set_other T₀.writer d x (Link.Row known.args.row) Link.End (rw is_id o)),
+            rw (length-set known.args.roles.old.of d _) known.requires.3),
+          refl))

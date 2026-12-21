@@ -1,522 +1,517 @@
--- Copyright (c) 2026 David Loeffler. All rights reserved.
+-- Copyright (c) 2023 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: David Loeffler
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Signature of a quadratic form
+-- # The quadratic form on a tensor product
 --
--- We define the signature of a quadratic form over a linearly ordered field, and show that it can
--- be computed from any sum-of-squares representation.
+-- ## Main definitions
 --
--- ## Main results and definitions
---
--- * `sig_pos`, `sig_neg`: for a quadratic form `Q`, the maximal dimension of a subspace on which
---   `Q` is positive-definite (resp. negative-definite).
--- * For any isomorphism from `Q` to a weighted sum of squares, the values of `sig_pos` and
---   `sig_neg` at `Q` are the number of positive and negative weights. (This is the uniqueness part
---   of **Sylvester's law of inertia**; the existence is
---   `QuadraticForm.Equivalent-one-zero-neg-one_weighted_sum_squared` in file
---   `mathlib.LinearAlgebra.QuadraticForm.Real`.)
---
--- ## Acknowledgments
---
--- This file is based on work carried out by Sina Keller, Philipp Schumann, and Nicolas Trutmann in
--- the course of their studies at ETH Zürich.
+-- * `⟦ QuadraticForm.tensor_distrib R A ⟧ (Q₁ ⊗ₜ⟨ R ⟩ Q₂)`: the quadratic form on `M₁ ⊗ M₂`
+--   constructed by applying `Q₁` on `M₁` and `Q₂` on `M₂`. This construction is not available in
+--   characteristic two.
 
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
-use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
-from mathlib.Algebra.Group.IsApply use neg_apply
-from mathlib.Algebra.GroupWithZero.Invertible use invertible_of_nonzero
-from mathlib.Algebra.Module.Submodule.Basic use Subspace
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-from mathlib.Algebra.Order.Module.Defs use smul-pos, smul_nonneg
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_self_nonneg, mul_self_pos
-use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Base.Steps use in_all₂
+pub mod Isometries
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+from mathlib.Algebra.Group.Invertible.Defs use
+    Invertible, Invertible-coded, Invertible-subsingleton, ⅟◌
+use mathlib.Algebra.Ring.Defs.Ring
+from mathlib.Algebra.Ring.Invertible use inv_of-two-add-inv_of-two
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.NeZero.NeZero
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Instances.Parts.Commutative use
-    algebras, basics, cancel_orders, commutative_algebra, fields, finsets, lattices,
-    linear_ordered_monoids, naturals, ordered_modules, ordered_rings, ring_homs, sets, submodules
-from mathlib.LinearAlgebra.Dimension.Finite use finrank-bot
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-use mathlib.LinearAlgebra.Dimension.Finrank.LinearEquiv
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.LinearAlgebra.InvariantBasisNumber use StrongRankCondition
+use mathlib.Core.Prelude.List
+from mathlib.Instances.Parts.Ring use algebras, encodings, linear_maps, rings, tensor_products
 from mathlib.LinearAlgebra.QuadraticForm.Basic use
-    QuadraticForm, QuadraticMap-add_comm_group, QuadraticMap-coded, QuadraticMap-fun_like,
-    QuadraticMap-fun_like-coe, QuadraticMap-is_neg_apply
-from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv use
-    QuadraticMap-IsometryEquiv-add_monoid_hom_class, QuadraticMap-IsometryEquiv-coded,
-    QuadraticMap-IsometryEquiv-equiv_like, QuadraticMap-IsometryEquiv-equiv_like-coe
-use mathlib.Order.Bounds.Defs.IsGreatest
+    QuadraticForm, QuadraticMap, QuadraticMap-add_comm_monoid, QuadraticMap-coded,
+    QuadraticMap-fun_like-coe, QuadraticMap-has_module, QuadraticMap-invertible_end,
+    QuadraticMap-is_scalar_tower
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddGroupWithOne-to_add_group, AddMonoidHomClass-to_zero_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    Algebra-id, CommRing, CommRing-to_comm_semiring, CommRing-to_ring, DivisionRing-to_ring, Field,
-    Field-to_comm_ring, IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_char_zero, Module, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroClass-to_smul_with_zero, MulZeroOneClass-to_mul_zero_class, Nat-add_semigroup,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-Function-has_module, Pi-add_comm_group, Pi-add_comm_monoid, Ring-to_add_comm_group,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_add_comm_monoid,
-    SubNegMonoid-to_add_monoid, Submodule, Submodule-unique_bot,
-    SubtractionMonoid-to_involutive_neg, is_left_cancel_add_of_add_left_reflect_le, mul-zero,
-    mul_nonpos_of_nonpos_of_nonneg, neg-mul, neg-neg, zero-le, #⟨◌⟩
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddCommMonoid-to_nat_module, AddZero-to_zero,
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, CommMonoid-to_monoid, CommRing,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, IsScalarTower, IsScalarTower-to_smul_comm_class,
+    IsScalarTower-to_smul_comm_class', LinearMap-is_scalar_tower, LinearMap-smul_comm_class, Module,
+    MulOne-to_one, NSMul-to_smul, Nat-ne_zero_succ, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring-to_add_comm_group, SMulCommClass,
+    SMulZeroClass-to_smul, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, add-smul,
+    algebra_map, map-of_nat, mul-one, one-smul, smul-add, smul-eq-mul, two-nsmul, #◌, #⟨◌⟩, ◌→ₗ⟨◌⟩◌,
+    ◌∘ₗ◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, ap₂, by_em, dec, dec_iff, enc_iff, fun_ext, funext_iff, in_all₃, in_and, in_eq,
-    in_ex, in_refl, nonempty_elim, obtain, out_eq, out_ex, propext, refl, subst, suppose_not, sym,
-    ℕ, ∃, ∃ᵖ, 𝟘, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Disjointᵖ, Fin-fintype, Finite-of_fintype, Finset, Fintype, IsGreatest, IsGreatestᵖ,
-    LinearOrder, LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, Subtype-finite,
-    Unique-subsingleton, classical_pred, is_preorder, lawful_order_lt', le-bot_iff, le_of_lt,
-    le_refl, lt_asymm, ne_iff_lt-or-gt, not-lt, set_of, upper_bounds, ⊥ₒ, ◌ᶜ
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Calls use ◌&◌
-from mathlib.SolverAdapter.Logic use prop, tauto
-use mathlib.Tactic.Contrapose.Contrapose
-use mathlib.Tactic.Nontriviality.Core.Nontriviality
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum, sum-neg_distrib
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-pos', sum_nonpos
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter, mem_of_mem-filter
-  pub from mathlib.Data.Finset.Max.Finset use le-max', max', max'-mem
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, mem-Iic
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
+    Coded, El, El-mere, Sub, ap, ap₂, congr_arg₂, fun_ext⁻, in_eq, out_eq, refl, sym, ℕ#, 𝟙, -◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Nat-at_least_two_hadd, Quotient, ◌•⟨◌⟩◌
+from mathlib.RingTheory.TensorProduct.Basic use Algebra-TensorProduct-ring
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Vectors use vectors
+mod AddCon where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
+mod Invertible where
+  pub from mathlib.Algebra.Group.Invertible.Basic.Invertible use map
+  pub from mathlib.Algebra.Group.Invertible.Defs.Invertible use copy
+mod LinearEquiv where
+  pub from mathlib.LinearAlgebra.BilinearForm.Hom.LinearEquiv use congr_right₂_apply
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use
+      arrow_congr, arrow_congr_add_equiv, congr_right
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl
+  unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Hom.LinearEquiv use congr_right₂
+  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Basic.LinearEquiv use congr_quadratic_map
 
-mod Grind where
-  pub mod Order where
-    pub from mathlib.Core.Grind.Order.Grind.Order use le-lt_trans, lt_unsat
+mod LinearMap where
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      ext, has_smul, map-add, map-smul, map-sub
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use BilinForm, BilinMap, compr₂, compr₂_apply
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Basic.LinearMap use comp_quadratic_map
+
+  pub mod BilinForm where
+    pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinForm use
+        tensor_distrib-tmul, tmul
+    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinForm use
+        base_change, tensor_distrib
+
+  pub mod BilinMap where
+    pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinMap use
+        tensor_distrib, tensor_distrib-tmul, tmul, tmul-IsSymm
+    unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Basic.LinearMap.BilinMap use
+        to_quadratic_map, to_quadratic_map_linear_map
+
+mod Meta where
+  pub mod FastSubsingleton where
+    pub from mathlib.Lean.Meta.CongrTheorems.Meta.FastSubsingleton use «elim», mk
 
 mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.Constructions.Module use finrank-Fintype-fun-eq-card
-  pub from mathlib.LinearAlgebra.Dimension.Finrank.Module use finrank-Subsingleton
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use add_comm
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card-eq-Fintype-card, card-Fin
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Pi where
-  pub from mathlib.LinearAlgebra.Dimension.Constructions.Pi use dim-span_subset
-  pub from mathlib.LinearAlgebra.StdBasis.Pi use mem-span_subset_iff, span_subset
-
-pub mod QuadraticForm where
-  pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticForm use
-      Equivalent-weighted_sum_squares
-  pub from mathlib.LinearAlgebra.QuadraticForm.Radical.QuadraticForm use
-      radical-weighted_sum_squares
+  pub mod End where
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use smul_def
 
 pub mod QuadraticMap where
   pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use
-      PosDef, PosDefᵖ, ext, restrict, restrict_apply, weighted_sum_squares,
-      weighted_sum_squares_apply
-  pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap use
-      Equivalent, IsometryEquiv
-  pub from mathlib.LinearAlgebra.QuadraticForm.Radical.QuadraticMap use radical
-  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap use Equivalentᵖ
+      associated, associated-sq, associated_IsSymm, associated_LeftInverse, associated_apply,
+      associated_eq_self_apply, coe-associated_hom, ext, half-module_end_apply_eq-half-smul,
+      invertible_end, map-smul, polar-add_left, polar-add_right, polar-smul_left, polar-smul_right,
+      polar_bilin, two-nsmul_associated
+  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use
+      lin_mul_lin, polar, sq
 
-  pub mod Equivalent where
-    pub from mathlib.LinearAlgebra.QuadraticForm.Radical.QuadraticMap.Equivalent use rank-radical-eq
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
-  pub mod IsometryEquiv where
-    pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap.IsometryEquiv use
-        map-app, symm
+mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use
+      add-tmul, induction_on, smul-tmul', tmul-add
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+      lift, lift_add_hom, lift_aux
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
 
-  pub mod PosDef where
-    pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap.PosDef use fold, «unfold»
-
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use to_finite
-  pub from mathlib.Data.Set.Basic.Set use mem-union
-  pub from mathlib.Data.Set.Card.Set use ncard, ncard-add-ncard-compl, ncard-union-eq
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-of_pred-eq
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use mk-eq-zero
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use eq-bot_iff
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map, mem-map
-  pub from mathlib.LinearAlgebra.Dimension.Constructions.Submodule use finrank-le
-  pub from mathlib.LinearAlgebra.FiniteDimensional.Lemmas.Submodule use
-      finrank-add-finrank-le_of_Disjoint
+  pub mod AlgebraTensorModule where
+    pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use rid
+    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+        lift, map, mk
 
 pub mod QuadraticMap where
-  pub mod IsometryEquiv where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M' : Type μ}
-        ⦃cM' : Coded M'⦄ ⦃gM : AddCommGroup M⦄ ⦃gM' : AddCommGroup M'⦄ ⦃rR : CommRing R⦄
-        ⦃oR : LinearOrder R⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module R M'⦄ {Q : QuadraticForm R M}
-        {Q' : QuadraticForm R M'} {V : Submodule R M} (e : IsometryEquiv Q Q') where
-      pub map-PosDef_iff :
-          PosDef (restrict Q' (Submodule.map e.to_linear_map V)) ↔ PosDef (restrict Q V)
-      unfolding DFunLike.coe
-      map-PosDef_iff =
-          (λ h. PosDef.fold λ x hx.
-              let m : ⟦ e ⟧ x.0 ∈ Submodule.map e.to_linear_map V =
-                Submodule.mem-map.1 (∣ (x.0, (x.1, refl)) ∣₁) in
-              rw (restrict_apply, ← map-app e)
-                (rw restrict_apply at (
-                  PosDef.unfold h (⟦ e ⟧ x.0, m)
-                    λ z. hx (
-                      (Submodule.mk-eq-zero _ x.1).1 (
-                        (EmbeddingLike.map-eq-zero_iff {f = e}).0
-                          ((Submodule.mk-eq-zero _ m).0 z))))),
-            λ h. PosDef.fold λ y hy. obtain (Submodule.mem-map.0 y.1) λ x (hx, ex).
-              rw (restrict_apply, ← ex, map-app e x)
-                (rw restrict_apply at (
-                  PosDef.unfold h (x, hx)
-                    λ z. hy (
-                      (Submodule.mk-eq-zero _ y.1).1 (
-                        sym ex
-                        ∙ (EmbeddingLike.map-eq-zero_iff {f = e}).1
-                            ((Submodule.mk-eq-zero _ hx).0 z))))))
+  -- The tensor product of two quadratic maps injects into quadratic maps on tensor products.
+  --
+  -- Note this is heterobasic; the quadratic map on the left can take values in a module over a
+  -- larger ring than the one on the right.
+  unfoldable pub tensor_distrib {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      (R : Type ℓ₁) ⦃cR : Coded R⦄ (A : Type ℓ₂) ⦃cA : Coded A⦄ {M₁ : Type ℓ₃} ⦃cM₁ : Coded M₁⦄
+      {M₂ : Type ℓ₄} ⦃cM₂ : Coded M₂⦄ {N₁ : Type ℓ₅} ⦃cN₁ : Coded N₁⦄ {N₂ : Type ℓ₆}
+      ⦃cN₂ : Coded N₂⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃gM₁ : AddCommGroup M₁⦄
+      ⦃gM₂ : AddCommGroup M₂⦄ ⦃gN₁ : AddCommGroup N₁⦄ ⦃gN₂ : AddCommGroup N₂⦄ ⦃algRA : Algebra R A⦄
+      ⦃modRM₁ : Module R M₁⦄ ⦃modAM₁ : Module A M₁⦄ ⦃modRN₁ : Module R N₁⦄ ⦃modAN₁ : Module A N₁⦄
+      ⦃scR : SMulCommClass R A M₁⦄ ⦃stR : IsScalarTower R A M₁⦄ ⦃stR' : IsScalarTower R A N₁⦄
+      ⦃modRM₂ : Module R M₂⦄ ⦃modRN₂ : Module R N₂⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      → QuadraticMap A M₁ N₁ ⊗⟨ R ⟩ QuadraticMap R M₂ N₂
+        →ₗ⟨ A ⟩ QuadraticMap A (M₁ ⊗⟨ R ⟩ M₂) (N₁ ⊗⟨ R ⟩ N₂)
+  tensor_distrib R A {M₁} {M₂} ⦃inst⦄ =
+      LinearMap.BilinMap.to_quadratic_map_linear_map A A (M₁ ⊗⟨ R ⟩ M₂)
+      ∘ₗ LinearMap.BilinMap.tensor_distrib R A
+      ∘ₗ TensorProduct.AlgebraTensorModule.map
+          (associated
+            ⦃inst = invertible_end
+              ⦃inst = Invertible.copy (Invertible.map {S = A} (algebra_map R A) (#⟨ R ⟩ 2)) (# 2)
+                (in_eq (sym (map-of_nat (algebra_map R A) 2)))⦄⦄)
+          associated
 
-      pub map-neg_def_iff :
-          PosDef (restrict (- Q') (Submodule.map e.to_linear_map V)) ↔ PosDef (restrict (- Q) V)
-      unfolding DFunLike.coe
-      map-neg_def_iff =
-          let s = Submodule.map e.to_linear_map V in
-          (λ h. PosDef.fold λ x hx.
-              let m : ⟦ e ⟧ x.0 ∈ s = Submodule.mem-map.1 (∣ (x.0, (x.1, refl)) ∣₁) in
-              let h' =
-                PosDef.unfold h (⟦ e ⟧ x.0, m)
-                  λ p. hx (
-                    (Submodule.mk-eq-zero V x.1).1 (
-                      (EmbeddingLike.map-eq-zero_iff {f = e}).0
-                        ((Submodule.mk-eq-zero s m).0 p))) in
-              subst (λ (z : R). 𝟘 < z)
-                (restrict_apply (- Q') s (⟦ e ⟧ x.0, m)
-                  ∙ neg_apply Q' (⟦ e ⟧ x.0)
-                  ∙ ap (λ (z : R). - z) (map-app e x.0)
-                  ∙ sym (neg_apply Q x.0)
-                  ∙ sym (restrict_apply (- Q) V x))
-                h',
-            λ h. PosDef.fold λ y hy. obtain (Submodule.mem-map.0 y.1) λ x (hx, ex).
-              let h' =
-                PosDef.unfold h (x, hx)
-                  λ p. hy (
-                    (Submodule.mk-eq-zero s y.1).1 (
-                      sym ex
-                      ∙ (EmbeddingLike.map-eq-zero_iff {f = e}).1
-                          ((Submodule.mk-eq-zero V hx).0 p))) in
-              subst (λ (z : R). 𝟘 < z)
-                (sym (
-                  restrict_apply (- Q') s y
-                  ∙ neg_apply Q' y.0
-                  ∙ ap (λ (z : M'). - ⟦ Q' ⟧ z) (sym ex)
-                  ∙ ap (λ (z : R). - z) (map-app e x)
-                  ∙ sym (neg_apply Q x)
-                  ∙ sym (restrict_apply (- Q) V (x, hx))))
-                h')
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {R : Type ℓ₁} ⦃cR : Coded R⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ {M₁ : Type ℓ₃}
+      ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₄} ⦃cM₂ : Coded M₂⦄ {N₁ : Type ℓ₅} ⦃cN₁ : Coded N₁⦄
+      {N₂ : Type ℓ₆} ⦃cN₂ : Coded N₂⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃gM₁ : AddCommGroup M₁⦄
+      ⦃gM₂ : AddCommGroup M₂⦄ ⦃gN₁ : AddCommGroup N₁⦄ ⦃gN₂ : AddCommGroup N₂⦄ ⦃algRA : Algebra R A⦄
+      ⦃modRM₁ : Module R M₁⦄ ⦃modAM₁ : Module A M₁⦄ ⦃modRN₁ : Module R N₁⦄ ⦃modAN₁ : Module A N₁⦄
+      ⦃scR : SMulCommClass R A M₁⦄ ⦃stR : IsScalarTower R A M₁⦄ ⦃stR' : IsScalarTower R A N₁⦄
+      ⦃modRM₂ : Module R M₂⦄ ⦃modRN₂ : Module R N₂⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+    pub tensor_distrib-tmul :
+        (Q₁ : QuadraticMap A M₁ N₁) (Q₂ : QuadraticMap R M₂ N₂) (m₁ : M₁) (m₂ : M₂)
+        → ⟦ ⟦ tensor_distrib R A {M₁ = M₁} {M₂ = M₂} {N₁ = N₁} {N₂ = N₂} ⟧ (Q₁ ⊗ₜ⟨ R ⟩ Q₂) ⟧
+            (m₁ ⊗ₜ⟨ R ⟩ m₂)
+          ≡ ⟦ Q₁ ⟧ m₁ ⊗ₜ⟨ R ⟩ ⟦ Q₂ ⟧ m₂
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
+        FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+        LinearMap.BilinMap.to_quadratic_map LinearMap.BilinMap.to_quadratic_map_linear_map
+        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
+        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl tensor_distrib
+        Quotient.lift_on' Quotient.mk TensorProduct.AlgebraTensorModule.lift
+        TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk
+        TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.mk
+        TensorProduct.tmul
+    tensor_distrib-tmul Q₁ Q₂ m₁ m₂ =
+        LinearMap.BilinMap.tensor_distrib-tmul _ _ m₁ m₂ m₁ m₂
+        ∙ congr_arg₂ (TensorProduct.tmul R)
+            (associated_eq_self_apply A
+              ⦃inst = invertible_end
+                ⦃inst = Invertible.copy (Invertible.map {R = R} (algebra_map R A) (# 2)) (# 2)
+                  (in_eq (sym (map-of_nat {R = R} (algebra_map R A) 2)))⦄⦄
+              Q₁ m₁)
+            (associated_eq_self_apply R Q₂ m₂)
 
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-    ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄ ⦃modRM : Module R M⦄ where
-  -- For quadratic forms on finite-dimensional spaces, the maximal finrank of a positive-definite
-  -- subspace of `M`. (Defined as `0` if `M` is infinite-dimensional).
-  unfoldable pub sig_pos : (Q : QuadraticForm R M) → ℕ
-  unfolding Finset.Nonemptyᵖ
-  sig_pos Q =
-      Finset.max'
-        (Finset.filter
-          (λ r. ∃ᵖ λ (V : Submodule R M).
-            finrank R (↥ V) ≡ᵖ r ∧ᵖ QuadraticMap.PosDefᵖ (QuadraticMap.restrict Q V))
-          ⦃dp = classical_pred⦄ (Finset.Iic (finrank R M)))
-        (in_ex (finrank R (↥ ⊥ₒ {α = Submodule R M})) (
-          simp (Finset.mem-filter, Finset.mem-Iic)
-            (Nontriviality.Subsingleton-or-Nontrivial_elim {α = R}
-                (λ a.
-                  rw (Module.finrank-Subsingleton ⦃ssR = a⦄, Module.finrank-Subsingleton ⦃ssR = a⦄)
-                    (Std.le_refl 1))
-                λ a. simp (finrank-bot _ _) zero-le,
-              in_ex ⊥ₒ (
-                in_and in_refl
-                  (QuadraticMap.PosDef.fold λ x hx'. absurd (hx' (Subsingleton.elim x 𝟘)))))))
+    -- The tensor product of two quadratic maps.
+    abbrev pub tmul : (Q₁ : QuadraticMap A M₁ N₁) (Q₂ : QuadraticMap R M₂ N₂)
+        → QuadraticMap A (M₁ ⊗⟨ R ⟩ M₂) (N₁ ⊗⟨ R ⟩ N₂)
+    tmul Q₁ Q₂ = ⟦ tensor_distrib R A {M₁ = M₁} {M₂ = M₂} {N₁ = N₁} {N₂ = N₂} ⟧ (Q₁ ⊗ₜ⟨ R ⟩ Q₂)
 
-  pub sig_pos-le-finrank : (Q : QuadraticForm R M) → sig_pos Q ≤ finrank R M
-  unfolding sig_pos
-  sig_pos-le-finrank Q =
-      Finset.mem-Iic.0 (Finset.mem_of_mem-filter ⦃dp = _⦄ _ (Finset.max'-mem _ _))
-
-  -- Defining property of `sig_pos`.
-  pub sig_pos-IsGreatest :
-      (Q : QuadraticForm R M) ⦃finRM : Module.Finite R M⦄ ⦃srcR : StrongRankCondition R⦄
-      → IsGreatest
-          (set_of λ r. ∃ᵖ λ (V : Submodule R M).
-            finrank R (↥ V) ≡ᵖ r ∧ᵖ QuadraticMap.PosDefᵖ (QuadraticMap.restrict Q V))
-          (sig_pos Q)
-  unfolding Set sig_pos upper_bounds ◌∈ᵖ◌
-  sig_pos-IsGreatest Q =
-      let ranks =
-        Finset.filter
-          (λ r. ∃ᵖ λ (V : Submodule R M).
-            finrank R (↥ V) ≡ᵖ r ∧ᵖ QuadraticMap.PosDefᵖ (QuadraticMap.restrict Q V))
-          ⦃dp = classical_pred⦄ (Finset.Iic (finrank R M)) in
-      IsGreatest.fold (((Finset.mem-filter ⦃dp = classical_pred⦄).0 (Finset.max'-mem ranks _)).1,
-        in_all₂ λ a a'.
-          obtain {P = λ V. finrank R (↥ V) ≡ a × QuadraticMap.PosDef (QuadraticMap.restrict Q V)}
-            (dec a')
-            λ (V : Submodule R M) (l, hV). rw (← l) (
-              Finset.le-max' ranks _ (
-                (Finset.mem-filter ⦃dp = classical_pred⦄).1
-                  (Finset.mem-Iic.1 (Submodule.finrank-le V), in_ex V (in_and in_refl hV)))))
-
-  pub exists_finrank-eq-sig_pos-and-PosDef :
-      (Q : QuadraticForm R M) ⦃finRM : Module.Finite R M⦄ ⦃srcR : StrongRankCondition R⦄
-      → ∃ λ (V : Submodule R M).
-        finrank R (↥ V) ≡ sig_pos Q × QuadraticMap.PosDef (QuadraticMap.restrict Q V)
-  unfolding IsGreatestᵖ Set ◌∈ᵖ◌
-  exists_finrank-eq-sig_pos-and-PosDef Q = dec (sig_pos-IsGreatest Q ⬝₀)
-
-  pub le-sig_pos_of_PosDef :
-      (Q : QuadraticForm R M) ⦃finRM : Module.Finite R M⦄ ⦃srcR : StrongRankCondition R⦄
-      {V : Submodule R M} (hV : QuadraticMap.PosDef (QuadraticMap.restrict Q V))
-      → finrank R (↥ V) ≤ sig_pos Q
-  unfolding IsGreatestᵖ Set upper_bounds ◌∈ᵖ◌
-  le-sig_pos_of_PosDef Q {V} hV =
-      sig_pos-IsGreatest Q ⬝₁ ⬝ finrank R (↥ V) ⬝ in_ex V (in_and in_refl hV)
-
-  -- For quadratic forms on finite-dimensional spaces, the maximal finrank of a negative-definite
-  -- subspace of `M`. (Defined as `0` if `M` is infinite-dimensional).
-  unfoldable pub sig_neg : (Q : QuadraticForm R M) → ℕ
-  sig_neg Q = sig_pos (- Q)
-
-  -- Defining property of `sig_neg`.
-  pub sig_neg-IsGreatest :
-      (Q : QuadraticForm R M) ⦃finRM : Module.Finite R M⦄ ⦃srcR : StrongRankCondition R⦄
-      → IsGreatest
-          (set_of λ r. ∃ᵖ λ (V : Submodule R M).
-            finrank R (↥ V) ≡ᵖ r ∧ᵖ QuadraticMap.PosDefᵖ (QuadraticMap.restrict (- Q) V))
-          (sig_neg Q)
-  unfolding sig_neg
-  sig_neg-IsGreatest Q = sig_pos-IsGreatest (- Q)
-
-  pub exists_finrank-eq-sig_neg-and-neg_def :
-      (Q : QuadraticForm R M) ⦃finRM : Module.Finite R M⦄ ⦃srcR : StrongRankCondition R⦄
-      → ∃ λ (V : Submodule R M).
-        finrank R (↥ V) ≡ sig_neg Q × QuadraticMap.PosDef (QuadraticMap.restrict (- Q) V)
-  unfolding sig_neg
-  exists_finrank-eq-sig_neg-and-neg_def Q = exists_finrank-eq-sig_pos-and-PosDef (- Q)
-
-  pub le-sig_neg_of_neg_def :
-      (Q : QuadraticForm R M) ⦃finRM : Module.Finite R M⦄ ⦃srcR : StrongRankCondition R⦄
-      {V : Submodule R M} (hV : QuadraticMap.PosDef (QuadraticMap.restrict (- Q) V))
-      → finrank R (↥ V) ≤ sig_neg Q
-  unfolding sig_neg
-  le-sig_neg_of_neg_def Q hV = le-sig_pos_of_PosDef (- Q) hV
-
-  pub sig_pos-neg : {Q : QuadraticForm R M} → sig_pos (- Q) ≡ sig_neg Q
-  unfolding sig_neg
-  sig_pos-neg = refl
-
-  pub sig_neg-neg : {Q : QuadraticForm R M} → sig_neg (- Q) ≡ sig_pos Q
-  sig_neg-neg {Q} = rw (← sig_pos-neg, neg-neg Q)
-
-pub mod QuadraticMap where
-  pub mod Equivalent where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {M' : Type μ}
-        ⦃cM' : Coded M'⦄ ⦃gM : AddCommGroup M⦄ ⦃gM' : AddCommGroup M'⦄ ⦃rR : CommRing R⦄
-        ⦃oR : LinearOrder R⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module R M'⦄ where
-      pub sig_pos-eq : {Q : QuadraticForm R M} {Q' : QuadraticForm R M'} (h : Equivalent Q Q')
-          → sig_pos Q ≡ sig_pos Q'
-      unfolding Equivalentᵖ sig_pos
-      sig_pos-eq h = nonempty_elim h λ e. mx (
-          ap₂ (λ P n. Finset.filter P ⦃dp = classical_pred⦄ (Finset.Iic n))
-            (fun_ext λ j.
-              propext
-                (λ h. obtain (out_ex h) λ V hV. in_ex (Submodule.map e.to_linear_map V) (
-                    in_and (in_eq (LinearEquiv.finrank-map-eq e.to_linear_equiv V ∙ out_eq (hV ⬝₀)))
-                      ((IsometryEquiv.map-PosDef_iff {V = V} e).1 (hV ⬝₁))),
-                  λ h. obtain (out_ex h) λ V hV.
-                    in_ex (Submodule.map (IsometryEquiv.symm e).to_linear_map V) (
-                      in_and
-                        (in_eq (
-                          LinearEquiv.finrank-map-eq (IsometryEquiv.symm e).to_linear_equiv V
-                          ∙ out_eq (hV ⬝₀)))
-                        ((IsometryEquiv.map-PosDef_iff {V = V} (IsometryEquiv.symm e)).1 (hV ⬝₁)))))
-            (LinearEquiv.finrank-eq e.to_linear_equiv))
-        where
-          mx : {s t : Finset ℕ} (p : s ≡ t) {H : Finset.Nonempty s} {H' : Finset.Nonempty t}
-              → Finset.max' s H ≡ Finset.max' t H'
-          mx {s} {t} p {H} {H'} =
-              subst (λ t. (H' : Finset.Nonempty t) → Finset.max' s H ≡ Finset.max' t H') p
-                (λ _. refl) H'
-
-      pub sig_neg-eq : {Q : QuadraticForm R M} {Q' : QuadraticForm R M'} (h : Equivalent Q Q')
-          → sig_neg Q ≡ sig_neg Q'
-      unfolding DFunLike.coe Equivalentᵖ sig_neg
-      sig_neg-eq {Q} {Q'} h = sig_pos-eq (
-          nonempty_elim h λ e. Nonempty.intro (record {
-            to_linear_equiv = e.to_linear_equiv;
-            map_app'' = λ m. in_eq (
-                neg_apply {α = M'} Q' _
-                ∙ ap (λ x. - x) (IsometryEquiv.map-app e m)
-                ∙ sym (neg_apply Q m));
-          }))
+    pub associated-tmul :
+        ⦃inst' : Invertible (#⟨ A ⟩ 2)⦄ (Q₁ : QuadraticMap A M₁ N₁) (Q₂ : QuadraticMap R M₂ N₂)
+        → ⟦ associated {R = A} {M = M₁ ⊗⟨ R ⟩ M₂} {N = N₁ ⊗⟨ R ⟩ N₂} ⟧ (tmul Q₁ Q₂)
+          ≡ LinearMap.BilinMap.tmul
+              (⟦ associated {R = A} {M = M₁} {N = N₁} ⟧ Q₁)
+              (⟦ associated {R = R} {M = M₂} {N = N₂} ⟧ Q₂)
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom AddCon.to_quotient
+        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+        FreeAddMonoid.sum_aux FreeAddMonoid.to_list LinearMap.BilinMap.to_quadratic_map_linear_map
+        LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
+        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl tensor_distrib Quotient
+        Quotient.lift_on' Quotient.mk TensorProduct.AlgebraTensorModule.lift
+        TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk
+        TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.mk
+        TensorProduct.tmul
+    associated-tmul Q₁ Q₂ =
+        ap (λ Q. ⟦ associated {R = A} {M = M₁ ⊗⟨ R ⟩ M₂} {N = N₁ ⊗⟨ R ⟩ N₂} ⟧ Q) (g _ _)
+        ∙ associated_LeftInverse A
+            (LinearMap.BilinMap.tmul-IsSymm (associated_IsSymm A Q₁) (associated_IsSymm R Q₂))
+      where
+        g : (i : Invertible (#◌ 2)) (j : Invertible (#◌ 2))
+            → LinearMap.BilinMap.to_quadratic_map (
+                LinearMap.BilinMap.tmul
+                  (⟦ associated {R = A} {M = M₁} {N = N₁} ⦃inst = i⦄ ⟧ Q₁)
+                  (⟦ associated {R = R} {M = M₂} {N = N₂} ⦃inst = j⦄ ⟧ Q₂))
+              ≡ LinearMap.BilinMap.to_quadratic_map (
+                  LinearMap.BilinMap.tmul
+                    (⟦ associated {R = A} {M = M₁} {N = N₁} ⟧ Q₁)
+                    (⟦ associated {R = R} {M = M₂} {N = N₂} ⟧ Q₂))
+        g i j =
+            ap₂
+              (λ a b. LinearMap.BilinMap.to_quadratic_map (
+                LinearMap.BilinMap.tmul (⟦ associated {R = A} {M = M₁} {N = N₁} ⦃inst = a⦄ ⟧ Q₁)
+                  (⟦ associated {R = R} {M = M₂} {N = N₂} ⦃inst = b⦄ ⟧ Q₂)))
+              (Meta.FastSubsingleton.elim ⦃h = Meta.FastSubsingleton.mk⦄ i _)
+              (Meta.FastSubsingleton.elim ⦃h = Meta.FastSubsingleton.mk⦄ j _)
 
 pub mod QuadraticForm where
-  -- Key lemma for Sylvester's law of inertia: the sum of `sig_pos Q` and the dimension of any
-  -- negative-semidefinite subspace is bounded above by the dimension of the whole space.
-  pub sig_pos-add-finrank-le_of_nonpos {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄
-      ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃mod𝕜M : Module 𝕜 M⦄ ⦃fd𝕜M : FiniteDimensional 𝕜 M⦄
-      {Q : QuadraticForm 𝕜 M} {V : Subspace 𝕜 M} (hV : (x : M) → x ∈ V → ⟦ Q ⟧ x ≤ 𝟘)
-      → sig_pos Q + finrank 𝕜 (↥ V) ≤ finrank 𝕜 M
-  unfolding Disjointᵖ ◌≤ᵖ◌
-  sig_pos-add-finrank-le_of_nonpos {Q} hV =
-      obtain (exists_finrank-eq-sig_pos-and-PosDef Q) λ Vp (hr, hVp). rw (← hr) (
-        Submodule.finrank-add-finrank-le_of_Disjoint (
-          in_all₃ λ W hWp hWm. le-bot_iff.1 (
-            (Submodule.eq-bot_iff W).1 λ x hx. suppose_not λ hx'.
-              let m : x ∈ Vp = hWp ⬝ x ⬝ hx in
-              Grind.Order.lt_unsat _ (
-                Grind.Order.le-lt_trans (hV x (hWm ⬝ x ⬝ hx)) (
-                  rw QuadraticMap.restrict_apply at (
-                    QuadraticMap.PosDef.unfold hVp (x, m)
-                      λ z. hx' ((Submodule.mk-eq-zero Vp m).0 z)))))))
+  -- The tensor product of two quadratic forms injects into quadratic forms on tensor products.
+  --
+  -- Note this is heterobasic; the quadratic form on the left can take values in a larger ring than
+  -- the one on the right.
+  unfoldable pub tensor_distrib {ℓ κ μ ν} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ {M₁ : Type μ} ⦃cM₁ : Coded M₁⦄
+      {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃gM₁ : AddCommGroup M₁⦄
+      ⦃gM₂ : AddCommGroup M₂⦄ ⦃algRA : Algebra R A⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modAM₁ : Module A M₁⦄
+      ⦃scR : SMulCommClass R A M₁⦄ ⦃stR : IsScalarTower R A M₁⦄ ⦃modRM₂ : Module R M₂⦄
+      ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      → QuadraticForm A M₁ ⊗⟨ R ⟩ QuadraticForm R M₂ →ₗ⟨ A ⟩ QuadraticForm A (M₁ ⊗⟨ R ⟩ M₂)
+  tensor_distrib R A =
+      (LinearEquiv.congr_quadratic_map (TensorProduct.AlgebraTensorModule.rid R A A)).to_linear_map
+      ∘ₗ QuadraticMap.tensor_distrib R A
 
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ {ι : Type κ}
-      ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ where
-    PosDef-span_subset : {w : ι → 𝕜} (s : Set ι) (hs : (i : ι) → i ∈ s → 𝟘 < w i)
-        → QuadraticMap.PosDef
-            (QuadraticMap.restrict (QuadraticMap.weighted_sum_squares 𝕜 w) (Pi.span_subset 𝕜 s))
-    PosDef-span_subset {w} s hs =
-        let instance ih𝕜 = is_left_cancel_add_of_add_left_reflect_le {α = 𝕜} in
-        QuadraticMap.PosDef.fold ⦃mM = _⦄ λ (v', hv) hv'.
-          let hv₁ = (Pi.mem-span_subset_iff {s = s} {v = v'}).0 hv in
-          subst (λ t. 𝟘 < t)
-            (sym (
-              QuadraticMap.restrict_apply (QuadraticMap.weighted_sum_squares 𝕜 w)
-                (Pi.span_subset 𝕜 s) _
-              ∙ QuadraticMap.weighted_sum_squares_apply w v'))
-            (Finset.sum-pos'
-              (λ i _.
-                by_em (i ∈ s) (λ hi. smul_nonneg (le_of_lt (hs i hi)) (mul_self_nonneg (v' i)))
-                  λ hi. simp (hv₁ i hi, mul-zero {M₀ = 𝕜} _) (Std.le_refl 𝟘))
-              (suppose_not λ n. hv' (
-                (Submodule.mk-eq-zero _ hv).1 (
-                  funext_iff.1 λ i. suppose_not λ ne. n (
-                    ∣ (i, (Finset.mem-univ i,
-                      smul-pos {b = v' i * v' i} (hs i (Contrapose.contrapose₂ (hv₁ i) ne))
-                        (mul_self_pos.1 ne))) ∣₁)))))
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {κ μ ν} {A : Type κ} ⦃cA : Coded A⦄ {M₁ : Type μ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ν}
+        ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃gM₁ : AddCommGroup M₁⦄
+        ⦃gM₂ : AddCommGroup M₂⦄ ⦃algRA : Algebra R A⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modAM₁ : Module A M₁⦄
+        ⦃scR : SMulCommClass R A M₁⦄ ⦃stR : IsScalarTower R A M₁⦄ ⦃modRM₂ : Module R M₂⦄
+        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+      pub tensor_distrib-tmul :
+          (Q₁ : QuadraticForm A M₁) (Q₂ : QuadraticForm R M₂) (m₁ : M₁) (m₂ : M₂)
+          → ⟦ ⟦ tensor_distrib R A {M₁ = M₁} {M₂ = M₂} ⟧ (Q₁ ⊗ₜ⟨ R ⟩ Q₂) ⟧ (m₁ ⊗ₜ⟨ R ⟩ m₂)
+            ≡ ⟦ Q₂ ⟧ m₂ • ⟦ Q₁ ⟧ m₁
+      unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe FreeAddMonoid.lift
+          FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+          LinearEquiv.arrow_congr LinearEquiv.arrow_congr_add_equiv LinearEquiv.congr_quadratic_map
+          LinearEquiv.congr_right LinearEquiv.congr_right₂ LinearEquiv.refl
+          LinearMap.BilinForm.tensor_distrib LinearMap.BilinMap.to_quadratic_map
+          LinearMap.BilinMap.to_quadratic_map_linear_map LinearMap.comp_quadratic_map LinearMap.mk₂
+          LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
+          LinearMap.to_add_monoid_hom' List.foldl tensor_distrib QuadraticMap.tensor_distrib
+          Quotient.lift_on' Quotient.mk TensorProduct.AlgebraTensorModule.lift
+          TensorProduct.AlgebraTensorModule.map TensorProduct.AlgebraTensorModule.mk
+          TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.mk
+          TensorProduct.tmul
+      tensor_distrib-tmul Q₁ Q₂ m₁ m₂ =
+          LinearMap.BilinForm.tensor_distrib-tmul R A _ _ m₁ m₂ m₁ m₂
+          ∙ congr_arg₂ ◌•◌ (QuadraticMap.associated_eq_self_apply R Q₂ m₂) (
+              QuadraticMap.associated_eq_self_apply A
+                ⦃inst = QuadraticMap.invertible_end
+                  ⦃inst = Invertible.copy (Invertible.map {R = R} (algebra_map R A) (# 2)) (# 2)
+                    (in_eq (sym (map-of_nat {R = R} (algebra_map R A) 2)))⦄⦄
+                Q₁ m₁)
 
-    neg_semidef-span_subset : {w : ι → 𝕜} (s : Set ι) (hs : (i : ι) → i ∈ s → w i ≤ 𝟘) (x : ι → 𝕜)
-        → x ∈ Pi.span_subset 𝕜 s
-        → ⟦ QuadraticMap.weighted_sum_squares 𝕜 w ⟧ x ≤ 𝟘
-    neg_semidef-span_subset {w} s hs x h = simp QuadraticMap.weighted_sum_squares_apply (
-        Finset.sum_nonpos λ i _.
-          by_em (i ∈ s) (λ hi. mul_nonpos_of_nonpos_of_nonneg (hs i hi) (mul_self_nonneg (x i)))
-            λ hi.
-              rw ((Pi.mem-span_subset_iff {s = s} {v = x}).0 h i hi, mul-zero (𝟘 {α = 𝕜}),
-                  mul-zero (w i))
-                (le_refl 𝟘))
+      -- The tensor product of two quadratic forms.
+      abbrev pub tmul :
+          (Q₁ : QuadraticForm A M₁) (Q₂ : QuadraticForm R M₂) → QuadraticForm A (M₁ ⊗⟨ R ⟩ M₂)
+      tmul Q₁ Q₂ = ⟦ tensor_distrib R A {M₁ = M₁} {M₂ = M₂} ⟧ (Q₁ ⊗ₜ⟨ R ⟩ Q₂)
 
-    -- Key lemma for Sylvester's law of inertia: compute the signature of a weighted sum of squares.
-    pub sig_pos-weighted_sum_squares : {w : ι → 𝕜}
-        → sig_pos (QuadraticMap.weighted_sum_squares 𝕜 w) ≡ Set.ncard (set_of λ (i : ι). 𝟘 <ᵖ w i)
-    unfolding Set upper_bounds ◌∈ᵖ◌
-    sig_pos-weighted_sum_squares {w} =
-        let p = set_of λ (i : ι). 𝟘 <ᵖ w i in
-        let s = QuadraticMap.weighted_sum_squares 𝕜 w in
-        let A = Set.ncard-add-ncard-compl p (Set.to_finite p) (Set.to_finite (p ᶜ)) in
-        let B =
-          (IsGreatest.unfold (sig_pos-IsGreatest s)).1
-          ⬝ Set.ncard p
-          ⬝ in_ex (Pi.span_subset 𝕜 p)
-              (in_and (in_eq Pi.dim-span_subset) (PosDef-span_subset p λ _ h. h)) in
-        let C =
-          sig_pos-add-finrank-le_of_nonpos
-            (neg_semidef-span_subset (p ᶜ) λ i hi. not-lt.0 ((Set.mem-compl_iff p i).0 hi)) in
-        arith _ _ _ _ _ _ A (dec {P = Set.ncard p ≤ sig_pos s} B) C Pi.dim-span_subset
-          (Module.finrank-Fintype-fun-eq-card 𝕜 ∙ sym Nat.card-eq-Fintype-card)
-      where
-        arith : (a b c n d f : ℕ) → b + c ≡ n → b ≤ a → a + d ≤ f → d ≡ c → f ≡ n → a ≡ b
-        arith a b c n d f x y z e k = omega (nat_arith, x, y, z, e, k)
+      pub associated-tmul :
+          ⦃inst' : Invertible (#⟨ A ⟩ 2)⦄ (Q₁ : QuadraticForm A M₁) (Q₂ : QuadraticForm R M₂)
+          → ⟦ QuadraticMap.associated {R = A} {M = M₁ ⊗⟨ R ⟩ M₂} {N = A} ⟧ (tmul Q₁ Q₂)
+            ≡ LinearMap.BilinForm.tmul
+                (⟦ QuadraticMap.associated {R = A} {M = M₁} {N = A} ⟧ Q₁)
+                (⟦ QuadraticMap.associated {R = R} {M = M₂} {N = R} ⟧ Q₂)
+      associated-tmul Q₁ Q₂ =
+          ap
+            (λ (q : QuadraticForm A (M₁ ⊗⟨ R ⟩ M₂)).
+              ⟦ QuadraticMap.associated {R = A} {M = M₁ ⊗⟨ R ⟩ M₂} {N = A} ⟧ q)
+            s1
+          ∙ key e (QuadraticMap.tmul Q₁ Q₂)
+          ∙ ap (λ (B : LinearMap.BilinMap A (M₁ ⊗⟨ R ⟩ M₂) (A ⊗⟨ R ⟩ R)). LinearMap.compr₂ B e)
+              (QuadraticMap.associated-tmul Q₁ Q₂)
+          ∙ sym
+              unfold DFunLike.coe LinearMap.BilinForm.tensor_distrib in
+                LinearEquiv.congr_right₂_apply {M = M₁ ⊗⟨ R ⟩ M₂}
+                  (TensorProduct.AlgebraTensorModule.rid R A A)
+                  (LinearMap.BilinMap.tmul {R = R} {A = A} {M₁ = M₁} {M₂ = M₂} {N₁ = A} {N₂ = R}
+                    (⟦ QuadraticMap.associated {R = A} {M = M₁} {N = A} ⟧ Q₁)
+                    (⟦ QuadraticMap.associated {R = R} {M = M₂} {N = R} ⟧ Q₂))
+        where
+          e : A ⊗⟨ R ⟩ R →ₗ⟨ A ⟩ A
+          e = (TensorProduct.AlgebraTensorModule.rid R A A).to_linear_map
 
-    pub sig_neg-weighted_sum_squares : {w : ι → 𝕜}
-        → sig_neg (QuadraticMap.weighted_sum_squares 𝕜 w) ≡ Set.ncard (set_of λ (i : ι). w i <ᵖ 𝟘)
-    unfolding sig_neg
-    sig_neg-weighted_sum_squares {w} =
-        let instance ih𝕜 = is_left_cancel_add_of_add_left_reflect_le {α = 𝕜} in
-        ap sig_pos (
-          QuadraticMap.ext λ x.
-            neg_apply (QuadraticMap.weighted_sum_squares 𝕜 w) x
-            ∙ ap (λ t. - t) (QuadraticMap.weighted_sum_squares_apply w x)
-            ∙ sym (Finset.sum-neg_distrib λ i. w i * (x i * x i))
-            ∙ ap (Finset.sum Finset.univ) (fun_ext λ i. sym (neg-mul (w i) (x i * x i)))
-            ∙ sym (QuadraticMap.weighted_sum_squares_apply (- w) x))
-        ∙ sig_pos-weighted_sum_squares
-        ∙ ap (λ p. Set.ncard (set_of p)) (fun_ext λ i. propext Left.neg-pos_iff)
+          s1 : tmul Q₁ Q₂ ≡ LinearMap.comp_quadratic_map e (QuadraticMap.tmul Q₁ Q₂)
+          s1 = unfold DFunLike.coe LinearEquiv.congr_quadratic_map tensor_distrib in refl
 
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : Field 𝕜⦄ ⦃o𝕜 : LinearOrder 𝕜⦄ ⦃mod𝕜M : Module 𝕜 M⦄ where
-    pub sig_pos-add-sig_neg-add-radical :
-        ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄ ⦃fd𝕜M : FiniteDimensional 𝕜 M⦄ {Q : QuadraticForm 𝕜 M}
-        → sig_pos Q + sig_neg Q + finrank 𝕜 (↥ (QuadraticMap.radical Q)) ≡ finrank 𝕜 M
-    sig_pos-add-sig_neg-add-radical {Q} =
-        let instance two = CharZero.NeZero-two {R = 𝕜} in
-        let instance half = invertible_of_nonzero (NeZero.ne (#⟨ 𝕜 ⟩ 2)) in
-        obtain (Equivalent-weighted_sum_squares Q) λ w e.
-          let F = Fin (finrank 𝕜 M) in
-          let p = λ (i : F). 𝟘 <ᵖ w i in
-          let q = λ (i : F). w i <ᵖ 𝟘 in
-          let r = λ (i : F). w i ≡ᵖ 𝟘 in
-          let Z = set_of r in
-          let disj =
-            (Set.Disjoint.left {s = set_of p} {t = set_of q}).1
-              λ a hp hq. lt_asymm (rw Set.mem-of_pred-eq at hp) (rw Set.mem-of_pred-eq at hq) in
-          let cover = Set.ext {a = set_of p ∪ set_of q} {b = Z ᶜ} λ x. dec_iff (
-            tauto
-              (enc_iff (Set.mem-union x (set_of p) (set_of q))
-                & enc_iff (Set.mem-compl_iff Z x)
-                & in_eq (Set.mem-of_pred-eq {x = x} {p = p})
-                & in_eq (Set.mem-of_pred-eq {x = x} {p = q})
-                & in_eq (Set.mem-of_pred-eq {x = x} {p = r})
-                & enc_iff (ne_iff_lt-or-gt {a = w x} {b = 𝟘}))
-              (reify prop) tt) in
-          ap₂ ◌+◌
-            (ap₂ ◌+◌ (QuadraticMap.Equivalent.sig_pos-eq e ∙ sig_pos-weighted_sum_squares)
-              (QuadraticMap.Equivalent.sig_neg-eq e ∙ sig_neg-weighted_sum_squares))
-            (QuadraticMap.Equivalent.rank-radical-eq e
-              ∙ ap (λ S. finrank 𝕜 (↥ S)) (radical-weighted_sum_squares {𝕜 = 𝕜} {ι = F})
-              ∙ Pi.dim-span_subset)
-          ∙ ap (◌+ Set.ncard Z) (
-              sym (Set.ncard-union-eq disj (Set.to_finite _) (Set.to_finite _))
-              ∙ ap Set.ncard cover)
-          ∙ Nat.add_comm _ (Set.ncard Z)
-          ∙ Set.ncard-add-ncard-compl Z (Set.to_finite _) (Set.to_finite _)
-          ∙ Nat.card-Fin _
+          hc :
+              (g : A ⊗⟨ R ⟩ R →ₗ⟨ A ⟩ A) (Q : QuadraticMap A (M₁ ⊗⟨ R ⟩ M₂) (A ⊗⟨ R ⟩ R))
+              (z : M₁ ⊗⟨ R ⟩ M₂)
+              → ⟦ LinearMap.comp_quadratic_map g Q ⟧ z ≡ ⟦ g ⟧ (⟦ Q ⟧ z)
+          hc g Q z = unfold DFunLike.coe LinearMap.comp_quadratic_map in refl
 
-    mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃sor𝕜 : IsStrictOrderedRing 𝕜⦄
-        {Q : QuadraticForm 𝕜 M} {w : ι → 𝕜}
-        (hQ : QuadraticMap.Equivalent Q (QuadraticMap.weighted_sum_squares 𝕜 w)) where
-      -- Uniqueness part of **Sylvester's law of inertia** (positive part):
-      -- for any weighted sum of squares equivalent to `Q`,
-      -- the number of strictly positive weights is equal to `sig_pos Q`.
-      pub sig_pos_of_equiv-weighted_sum_squares : sig_pos Q ≡ Set.ncard (set_of λ (i : ι). 𝟘 <ᵖ w i)
-      sig_pos_of_equiv-weighted_sum_squares =
-          rw (QuadraticMap.Equivalent.sig_pos-eq hQ) sig_pos-weighted_sum_squares
+          key : (g : A ⊗⟨ R ⟩ R →ₗ⟨ A ⟩ A) (Q : QuadraticMap A (M₁ ⊗⟨ R ⟩ M₂) (A ⊗⟨ R ⟩ R))
+              → ⟦ QuadraticMap.associated {R = A} {M = M₁ ⊗⟨ R ⟩ M₂} {N = A} ⟧
+                  (LinearMap.comp_quadratic_map g Q)
+                ≡ LinearMap.compr₂
+                    (⟦ QuadraticMap.associated {R = A} {M = M₁ ⊗⟨ R ⟩ M₂} {N = A ⊗⟨ R ⟩ R} ⟧ Q)
+                    g
+          key g Q = LinearMap.ext λ x. LinearMap.ext λ y.
+              let instance sA : Sub A =
+                Ring.to_add_comm_group.to_add_group.to_sub_neg_monoid.to_sub in
+              QuadraticMap.associated_apply A (LinearMap.comp_quadratic_map g Q) x y
+              ∙ Module.End.smul_def {R = A} _ _
+              ∙ QuadraticMap.half-module_end_apply_eq-half-smul {R = A} {M = A} _
+              ∙ ap (λ (t : A). ⅟ #⟨ A ⟩ 2 • t)
+                  (ap₂ (λ (a b : A). a - b) (ap₂ (λ (a b : A). a - b) (hc g Q (x + y)) (hc g Q x))
+                      (hc g Q y)
+                    ∙ sym (
+                        LinearMap.map-sub g _ _
+                        ∙ ap (λ (t : A). t - ⟦ g ⟧ (⟦ Q ⟧ y)) (LinearMap.map-sub g _ _)))
+              ∙ sym (LinearMap.map-smul g _ _)
+              ∙ ap (λ t. ⟦ g ⟧ t)
+                  (sym (
+                    QuadraticMap.associated_apply A Q x y
+                    ∙ Module.End.smul_def {R = A} _ _
+                    ∙ QuadraticMap.half-module_end_apply_eq-half-smul {R = A} {M = A ⊗⟨ R ⟩ R} _))
+              ∙ sym (LinearMap.compr₂_apply _ g x y)
 
-      -- Uniqueness part of **Sylvester's law of inertia** (negative part):
-      -- for any weighted sum of squares equivalent to `Q`,
-      -- the number of strictly negative weights is equal to `sig_neg Q`.
-      pub sig_neg_of_equiv-weighted_sum_squares : sig_neg Q ≡ Set.ncard (set_of λ (i : ι). w i <ᵖ 𝟘)
-      sig_neg_of_equiv-weighted_sum_squares =
-          rw (QuadraticMap.Equivalent.sig_neg-eq hQ) sig_neg-weighted_sum_squares
+      pub polar_bilin-tmul :
+          ⦃inst' : Invertible (#⟨ A ⟩ 2)⦄ (Q₁ : QuadraticForm A M₁) (Q₂ : QuadraticForm R M₂)
+          → QuadraticMap.polar_bilin (tmul Q₁ Q₂)
+            ≡ ⅟ (#⟨ A ⟩ 2)
+              • LinearMap.BilinForm.tmul (QuadraticMap.polar_bilin Q₁) (QuadraticMap.polar_bilin Q₂)
+      polar_bilin-tmul Q₁ Q₂ =
+          H (λ t. ⟦ LinearMap.BilinForm.tensor_distrib R A {M₁ = M₁} {M₂ = M₂} ⟧ t)
+            (LinearMap.map-add (LinearMap.BilinForm.tensor_distrib R A))
+            (QuadraticMap.two-nsmul_associated A (tmul Q₁ Q₂)) (associated-tmul Q₁ Q₂)
+            (QuadraticMap.two-nsmul_associated A Q₁) (QuadraticMap.two-nsmul_associated R Q₂)
+        where
+          fin :
+              {N : Type (κ ⊔ μ ⊔ ν)} ⦃cN : Coded N⦄ ⦃gN : AddCommMonoid N⦄ ⦃mN : Module A N⦄ (X : N)
+              → ⅟ (#⟨ A ⟩ 2) • ((X + X) + (X + X)) ≡ X + X
+          fin X =
+              smul-add (⅟ (#⟨ A ⟩ 2)) (X + X) (X + X)
+              ∙ sym (add-smul (⅟ (#⟨ A ⟩ 2)) (⅟ (#⟨ A ⟩ 2)) (X + X))
+              ∙ ap (λ (r : A). r • (X + X)) inv_of-two-add-inv_of-two
+              ∙ one-smul A (X + X)
+
+          H :
+              {X : Type (κ ⊔ μ)} {Y : Type (ℓ ⊔ ν)} {N : Type (κ ⊔ μ ⊔ ν)} ⦃cX : Coded X⦄
+              ⦃cY : Coded Y⦄ ⦃cN : Coded N⦄ ⦃mX : AddCommMonoid X⦄ ⦃mY : AddCommMonoid Y⦄
+              ⦃mN : AddCommMonoid N⦄ ⦃modX : Module R X⦄ ⦃modY : Module R Y⦄ ⦃modN : Module A N⦄
+              (g : X ⊗⟨ R ⟩ Y → N) (hg : (u v : X ⊗⟨ R ⟩ Y) → g (u + v) ≡ g u + g v) {c P : N}
+              {a a' : X} {b b' : Y} (e₀ : ℕ# 2 • c ≡ P) (e₁ : c ≡ g (a ⊗ₜ⟨ R ⟩ b))
+              (p : ℕ# 2 • a ≡ a') (q : ℕ# 2 • b ≡ b')
+              → P ≡ ⅟ (#⟨ A ⟩ 2) • g (a' ⊗ₜ⟨ R ⟩ b')
+          H {X} {Y} {N} g hg {a} {b} e₀ e₁ p q =
+              sym e₀
+              ∙ ap (λ (t : N). ℕ# 2 • t) e₁
+              ∙ two-nsmul (g (a ⊗ₜ⟨ R ⟩ b))
+              ∙ sym (fin (g (a ⊗ₜ⟨ R ⟩ b)))
+              ∙ ap (λ (t : N). ⅟ (#⟨ A ⟩ 2) • t)
+                  (sym (
+                    ap g (
+                      ap₂ (λ (x : X) (y : Y). x ⊗ₜ⟨ R ⟩ y) (sym p ∙ two-nsmul a)
+                        (sym q ∙ two-nsmul b)
+                      ∙ TensorProduct.add-tmul a a (b + b)
+                      ∙ ap (λ (z : X ⊗⟨ R ⟩ Y). z + z) (TensorProduct.tmul-add a b b))
+                    ∙ hg ((a ⊗ₜ⟨ R ⟩ b) + (a ⊗ₜ⟨ R ⟩ b)) ((a ⊗ₜ⟨ R ⟩ b) + (a ⊗ₜ⟨ R ⟩ b))
+                    ∙ ap (λ (y : N). y + y) (hg (a ⊗ₜ⟨ R ⟩ b) (a ⊗ₜ⟨ R ⟩ b))))
+
+    -- The base change of a quadratic form.
+    unfoldable pub base_change {κ μ} :
+        (A : Type κ) ⦃cA : Coded A⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄
+        ⦃rA : CommRing A⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃algRA : Algebra R A⦄ ⦃modRM₂ : Module R M₂⦄
+        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (Q : QuadraticForm R M₂)
+        → QuadraticForm A (A ⊗⟨ R ⟩ M₂)
+    base_change A Q = tmul QuadraticMap.sq Q
+
+    mod _ {κ μ} {A : Type κ} ⦃cA : Coded A⦄ {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄
+        ⦃rA : CommRing A⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃algRA : Algebra R A⦄ ⦃modRM₂ : Module R M₂⦄
+        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ where
+      pub base_change-tmul : (Q : QuadraticForm R M₂) (a : A) (m₂ : M₂)
+          → ⟦ base_change A Q ⟧ (a ⊗ₜ⟨ R ⟩ m₂) ≡ ⟦ Q ⟧ m₂ • (a * a)
+      unfolding DFunLike.coe base_change QuadraticMap.lin_mul_lin QuadraticMap.sq
+      base_change-tmul Q a m₂ = tensor_distrib-tmul QuadraticMap.sq Q a m₂
+
+      pub associated-base_change : ⦃inst' : Invertible (#⟨ A ⟩ 2)⦄ (Q : QuadraticForm R M₂)
+          → ⟦ QuadraticMap.associated {R = A} {M = A ⊗⟨ R ⟩ M₂} {N = A} ⟧ (base_change A Q)
+            ≡ LinearMap.BilinForm.base_change A
+                (⟦ QuadraticMap.associated {R = R} {M = M₂} {N = R} ⟧ Q)
+      unfolding LinearMap.BilinForm.base_change base_change
+      associated-base_change Q = associated-tmul (QuadraticMap.sq {R = A} {A = A}) Q ∙ λ i.
+          LinearMap.BilinForm.tmul (QuadraticMap.associated-sq {R = A} i)
+            (⟦ QuadraticMap.associated {N = R} ⦃modRM = modRM₂⦄ ⟧ Q)
+
+      pub polar_bilin-base_change : ⦃inst' : Invertible (#⟨ A ⟩ 2)⦄ (Q : QuadraticForm R M₂)
+          → QuadraticMap.polar_bilin (base_change A Q)
+            ≡ LinearMap.BilinForm.base_change A (QuadraticMap.polar_bilin Q)
+      unfolding LinearMap.BilinForm.base_change base_change
+      polar_bilin-base_change Q =
+          polar_bilin-tmul QuadraticMap.sq Q
+          ∙ ap
+              (λ (t : LinearMap.BilinForm A A).
+                ⅟ #⟨ A ⟩ 2 • LinearMap.BilinForm.tmul t (QuadraticMap.polar_bilin Q))
+              hs
+          ∙ ap (λ (t : LinearMap.BilinForm A (A ⊗⟨ R ⟩ M₂)). ⅟ #⟨ A ⟩ 2 • t)
+              (la (LinearMap.mul A A) (LinearMap.mul A A) (QuadraticMap.polar_bilin Q))
+          ∙ fin _ inv_of-two-add-inv_of-two _
+        where
+          hs : QuadraticMap.polar_bilin QuadraticMap.sq ≡ LinearMap.mul A A + LinearMap.mul A A
+          hs =
+              sym (QuadraticMap.two-nsmul_associated A QuadraticMap.sq)
+              ∙ two-nsmul _
+              ∙ ap (λ f. f + f)
+                  (fun_ext⁻ (QuadraticMap.coe-associated_hom A) QuadraticMap.sq
+                    ∙ QuadraticMap.associated-sq)
+
+          la : (a a' : LinearMap.BilinForm A A) (b : LinearMap.BilinMap R M₂ R)
+              → LinearMap.BilinForm.tmul (a + a') b
+                ≡ LinearMap.BilinForm.tmul a b + LinearMap.BilinForm.tmul a' b
+          la a a' b =
+              ap (λ t. ⟦ LinearMap.BilinForm.tensor_distrib R A {M₁ = A} {M₂ = M₂} ⟧ t)
+                (TensorProduct.add-tmul a a' b)
+              ∙ LinearMap.map-add _ _ _
+
+          fin :
+              (c : A) (hc : c + c ≡ 𝟙) (X : LinearMap.BilinMap A (A ⊗⟨ R ⟩ M₂) A) → c • (X + X) ≡ X
+          fin c hc X = smul-add c X X ∙ sym (add-smul c c X) ∙ ap (λ r. r • X) hc ∙ one-smul A X
+
+mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M₂ : Type μ}
+    ⦃cM₂ : Coded M₂⦄ {N₁ : Type ν} ⦃cN₁ : Coded N₁⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
+    ⦃gM₂ : AddCommGroup M₂⦄ ⦃gN₁ : AddCommGroup N₁⦄ ⦃algRA : Algebra R A⦄ ⦃modRN₁ : Module R N₁⦄
+    ⦃modAN₁ : Module A N₁⦄ ⦃stR : IsScalarTower R A N₁⦄ ⦃modRM₂ : Module R M₂⦄
+    {Q₁ Q₂ : QuadraticMap A (A ⊗⟨ R ⟩ M₂) N₁} where
+  -- If two quadratic maps from `A ⊗⟨ R ⟩ M₂` agree on elements of the form `𝟙 ⊗ m`, they are equal.
+  --
+  -- In other words, if a base change exists for a quadratic map, it is unique.
+  --
+  -- Note that unlike `QuadraticForm.base_change`, this does not need `Invertible (#⟨ R ⟩ 2)`.
+  pub base_change_ext : (h : (m : M₂) → ⟦ Q₁ ⟧ (𝟙 ⊗ₜ⟨ R ⟩ m) ≡ ⟦ Q₂ ⟧ (𝟙 ⊗ₜ⟨ R ⟩ m)) → Q₁ ≡ Q₂
+  base_change_ext h = QuadraticMap.ext λ x. out_eq (
+      TensorProduct.induction_on x (λ a m. in_eq (h' a m))
+        λ x y hx hy. in_eq (
+          e ⟦ Q₁ ⟧ x y
+          ∙ ap₂ (λ p q. p + q) (ap₂ (λ p q. p + q) (pxy x y) (out_eq hx)) (out_eq hy)
+          ∙ sym (e ⟦ Q₂ ⟧ x y)))
+    where
+      tm : (a : A) (m : M₂) → a ⊗ₜ⟨ R ⟩ m ≡ a • (𝟙 ⊗ₜ⟨ R ⟩ m)
+      tm a m =
+          sym (ap (λ t. t ⊗ₜ⟨ R ⟩ m) (smul-eq-mul a 𝟙 ∙ mul-one a))
+          ∙ sym (TensorProduct.smul-tmul' a 𝟙 m)
+
+      h' : (a : A) (m : M₂) → ⟦ Q₁ ⟧ (a ⊗ₜ⟨ R ⟩ m) ≡ ⟦ Q₂ ⟧ (a ⊗ₜ⟨ R ⟩ m)
+      h' a m =
+          ap ⟦ Q₁ ⟧ (tm a m)
+          ∙ QuadraticMap.map-smul Q₁ a (𝟙 ⊗ₜ⟨ R ⟩ m)
+          ∙ ap (λ t. (a * a) • t) (h m)
+          ∙ sym (QuadraticMap.map-smul Q₂ a (𝟙 ⊗ₜ⟨ R ⟩ m))
+          ∙ ap ⟦ Q₂ ⟧ (sym (tm a m))
+
+      pc : (f g : A ⊗⟨ R ⟩ M₂ → N₁) (u v : A ⊗⟨ R ⟩ M₂)
+          → f (u + v) ≡ g (u + v)
+          → f u ≡ g u
+          → f v ≡ g v
+          → QuadraticMap.polar f u v ≡ QuadraticMap.polar g u v
+      pc f g u v p1 p2 p3 = unfold QuadraticMap.polar in rw (p1, p2, p3)
+
+      pm : (m n : M₂)
+          → QuadraticMap.polar ⟦ Q₁ ⟧ (𝟙 ⊗ₜ⟨ R ⟩ m) (𝟙 ⊗ₜ⟨ R ⟩ n)
+            ≡ QuadraticMap.polar ⟦ Q₂ ⟧ (𝟙 ⊗ₜ⟨ R ⟩ m) (𝟙 ⊗ₜ⟨ R ⟩ n)
+      pm m n =
+          let t : 𝟙 ⊗ₜ⟨ R ⟩ (m + n) ≡ 𝟙 ⊗ₜ⟨ R ⟩ m + 𝟙 ⊗ₜ⟨ R ⟩ n = TensorProduct.tmul-add 𝟙 m n in
+          pc ⟦ Q₁ ⟧ ⟦ Q₂ ⟧ (𝟙 ⊗ₜ⟨ R ⟩ m) (𝟙 ⊗ₜ⟨ R ⟩ n) (ap ⟦ Q₁ ⟧ (sym t) ∙ h (m + n) ∙ ap ⟦ Q₂ ⟧ t)
+            (h m) (h n)
+
+      pt : (a : A) (m : M₂) (b : A) (n : M₂)
+          → QuadraticMap.polar ⟦ Q₁ ⟧ (a ⊗ₜ⟨ R ⟩ m) (b ⊗ₜ⟨ R ⟩ n)
+            ≡ QuadraticMap.polar ⟦ Q₂ ⟧ (a ⊗ₜ⟨ R ⟩ m) (b ⊗ₜ⟨ R ⟩ n)
+      pt a m b n =
+          ap₂ (λ s t. QuadraticMap.polar ⟦ Q₁ ⟧ s t) (tm a m) (tm b n)
+          ∙ QuadraticMap.polar-smul_left Q₁ _ _ _
+          ∙ ap (λ t. a • t)
+              (QuadraticMap.polar-smul_right Q₁ _ _ _
+                ∙ ap (λ t. b • t) (pm m n)
+                ∙ sym (QuadraticMap.polar-smul_right Q₂ _ _ _))
+          ∙ sym (QuadraticMap.polar-smul_left Q₂ _ _ _)
+          ∙ sym (ap₂ (λ s t. QuadraticMap.polar ⟦ Q₂ ⟧ s t) (tm a m) (tm b n))
+
+      pxy : (x y : A ⊗⟨ R ⟩ M₂) → QuadraticMap.polar ⟦ Q₁ ⟧ x y ≡ QuadraticMap.polar ⟦ Q₂ ⟧ x y
+      pxy x y = out_eq (
+          TensorProduct.induction_on
+            {motive = λ z. El (QuadraticMap.polar ⟦ Q₁ ⟧ z y ≡ᵖ QuadraticMap.polar ⟦ Q₂ ⟧ z y)} x
+            (λ a m.
+              TensorProduct.induction_on
+                {motive = λ w. El (
+                  QuadraticMap.polar ⟦ Q₁ ⟧ (a ⊗ₜ⟨ R ⟩ m) w
+                  ≡ᵖ QuadraticMap.polar ⟦ Q₂ ⟧ (a ⊗ₜ⟨ R ⟩ m) w)}
+                y (λ b n. in_eq (pt a m b n))
+                λ u v hu hv. in_eq (
+                  QuadraticMap.polar-add_right Q₁ _ _ _
+                  ∙ ap₂ (λ p q. p + q) (out_eq hu) (out_eq hv)
+                  ∙ sym (QuadraticMap.polar-add_right Q₂ _ _ _)))
+            λ u v hu hv. in_eq (
+              QuadraticMap.polar-add_left Q₁ _ _ _
+              ∙ ap₂ (λ p q. p + q) (out_eq hu) (out_eq hv)
+              ∙ sym (QuadraticMap.polar-add_left Q₂ _ _ _)))
+
+      e : (f : A ⊗⟨ R ⟩ M₂ → N₁) (u v : A ⊗⟨ R ⟩ M₂)
+          → f (u + v) ≡ QuadraticMap.polar f u v + f u + f v
+      e f u v = unfold QuadraticMap.polar in by_abel (reify vectors) tt
+
+  pub base_change_ext_iff : Q₁ ≡ Q₂ ↔ ((m : M₂) → ⟦ Q₁ ⟧ (𝟙 ⊗ₜ⟨ R ⟩ m) ≡ ⟦ Q₂ ⟧ (𝟙 ⊗ₜ⟨ R ⟩ m))
+  base_change_ext_iff = (λ e m. ap (λ Q. ⟦ Q ⟧ (𝟙 ⊗ₜ⟨ R ⟩ m)) e, base_change_ext)
 
 -- ── rulesets
-pub ruleset simps = (QuadraticMap.IsometryEquiv.map-neg_def_iff,
-    QuadraticMap.IsometryEquiv.map-PosDef_iff, sig_pos-neg, sig_neg-neg)
+pub ruleset simps = (QuadraticForm.tensor_distrib-tmul, QuadraticMap.tensor_distrib-tmul,
+    QuadraticForm.base_change-tmul)

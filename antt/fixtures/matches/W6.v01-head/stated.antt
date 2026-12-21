@@ -1,11 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
-from fx.src use head
-
--- the clauses, stated of the compiler's term
-abbrev cl-head-0 : (A : Type 0) (n : ℕ) (x₃ : A) (xs₃ : Vec A n) → Id (A) (head {A = A} {n = n} (cons {n = n} x₃ xs₃)) (x₃)
-cl-head-0 A n x₃ xs₃ = refl
-abbrev wl-head-0 : (A₁ : Type 0) (n₃ : ℕ) (a₃ : Vec A₁ (suc n₃)) (n₄ : ℕ) (f2₁ : A₁) (f3₁ : Vec A₁ n₄) (f2₂ : A₁) (f3₂ : Vec A₁ n₃) → Id (A₁) (head {A = A₁} {n = n₃} (cons {n = n₃} f2₂ f3₂)) (f2₂)
-wl-head-0 A₁ n₃ a₃ n₄ f2₁ f3₁ f2₂ f3₂ = refl
+=== tail
+3.8 root: [A : Type 0 , n : ℕ , a₁ : Vec A (suc n) ⊢ Vec A n]
+split a₁ : Vec A (suc n) ; Δ₂ = ()
+case nil: [A : Type 0 , n : ℕ , q₁ : zero ≗ suc n ⊢ Vec A n]
+  in hand q₁ : zero ≗ suc n at ℕ place [0]
+  Refute (conflict) zero ≠ suc; Ξ = ()
+case cons: [A : Type 0 , n : ℕ , n₁ : ℕ , x₁ : A , xs₁ : Vec A n₁ , q₂ : suc n₁ ≗ suc n ⊢ Vec A n]
+  in hand q₂ : suc n₁ ≗ suc n at ℕ place [0]
+  Heads suc; parts (q₃); Ξ = ()
+  in hand q₃ : n₁ ≗ n at ℕ place [0,"suc.0"]
+  Field case 2: n₁ ≔ n by J'; Ξ = (x₁ , xs₁) → [A : Type 0 , n : ℕ , x₃ : A , xs₃ : Vec A n ⊢ Vec A n]
+  leaf of clause 0: [A : Type 0 , n : ℕ , x₃ : A , xs₃ : Vec A n ⊢ Vec A n]
+WALK clause 0: Λ has 8 binders: A₁ n₃ †a₃ †n₄ †f2₁ †f3₁ f2₂ f3₂

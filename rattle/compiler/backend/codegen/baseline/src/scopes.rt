@@ -1,115 +1,145 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The blocks, loops and allocations around the current statement.
+//! The table of a `with_witness`.
 
-ghost { from RattleLemmas.Results use IfOk };
-ghost { from native.List use get_elem? as slice_get };
-ghost { from std.List use reverse };
+ghost { from Rattle.x64_backend.specs.Emits use HasHomes };
+ghost { from Rattle.x64_backend.specs.Meaning use repr_from };
+ghost {
+  from Rattle.x64_backend.specs.Frames.Tables use
+    AreListed, Each, IsAmongFirst, IsListed, IsOwnRepr, Joins, RequiresOpen
+};
+ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan, open_repr, repr_of };
+ghost { from Rattle.x64_refinement.specs.Internal.Prologue use is_open };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Results use IfOk, OnOk };
 
-pub mod table;
-pub mod terms;
-pub mod witness;
-
+use crate::frame::{Frame, Repr};
+use crate::generic::OwnTable;
 use crate::refusal::Refusal;
-use assembler::{Address, Label};
-use std::marker::Model;
+use crate::vector::spares::{name_vectors, widest_spares};
+use layout::Layouts;
+use mir::{Function, List, Local, Preorder, Statement};
+use recipes::Slots;
 
-/// Where an `exit` goes.
-#[derive(Clone, Copy)]
-pub struct Target {
-    pub label: Label,
-    /// How many allocations on `rsp` are live there.
-    pub allocations: usize,
-}
-
+/// Those of one function.
 #[derive(Drop)]
-pub struct Scopes {
-    /// The blocks and loops, innermost last.
-    targets: Vec<Target>,
-    /// Where each live allocation on `rsp` has saved the `rsp` from before it.
-    allocations: Vec<Address>,
+pub struct ScopeTables {
+    /// How many have begun.
+    pub(crate) count: usize,
+    pub(crate) finished: Vec<Slots>,
 }
 
-impl Model for Scopes {
-    ghost { from Rattle.assembler.types use instruction-Address as Address };
-    ghost { from Rattle.x64_backend.types use scopes-Target as Target };
+impl ScopeTables {
+    pub fn new() -> ScopeTables {
+        ScopeTables {
+            count: 0,
+            finished: Vec::new(),
+        }
+    }
+}
 
-    ghost Value = { List Target × List Address };
+/// A function's slots, with its scopes' added.
+pub fn with_scopes(table: OwnTable) -> Result<Slots, Refusal>
+    ensures { IfOk result (Joins table.slots table.scoped) }
+{
+    let OwnTable {
+        mut slots,
+        scoped,
+        ..
+    } = table;
+    let ScopeTables { finished, .. } = scoped;
+    if slots.is_scope() {
+        return Err(Refusal::IllTyped);
+    }
 
-    ghost Scopes = {
-        λ targets allocations. (targets, allocations)
+    add_all(&mut slots, finished);
+    Ok(slots)
+}
+
+fn add_all(slots: &mut Slots, mut finished: Vec<Slots>)
+    ensures same { slots.new.own ≡ slots.old.own }
+    ensures lists {
+        (scopes : _) (id : ℕ)
+        → Each (IsListed scopes id) slots.new.scopes
+        → AreListed scopes id finished
+    }
+{
+    while let Some(scope) = finished.pop() {
+        slots.add_scope(scope);
+    }
+}
+
+/// A scope lays out every open local as it starts, the outer ones too.
+pub fn require_locals(slots: &mut Slots, frame: &Frame<'_>, returned: Repr) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          (plan : Plan)
+          → HasHomes plan frame.now
+          → repr_from returned ≡ repr_of plan.shapes plan.f.result
+          → RequiresOpen (IsOwnRepr plan) slots.old slots.new)
+    }
+{
+    require(slots, returned)?;
+    require_first(slots, frame, frame.own_count())?;
+    Ok(())
+}
+
+fn require_first(slots: &mut Slots, frame: &Frame<'_>, count: Local) -> Result<(), Refusal>
+    ensures {
+        OnOk result (
+          (plan : Plan)
+          → HasHomes plan frame.now
+          → RequiresOpen (IsAmongFirst plan count) slots.old slots.new)
+    }
+{
+    for local in 0..count {
+        let home = frame.home(local)?;
+        require(slots, home.repr)?;
+    }
+    Ok(())
+}
+
+fn require(slots: &mut Slots, repr: Repr) -> Result<(), Refusal>
+    ensures { OnOk result (RequiresOpen (λ it. repr_from repr ≡ it) slots.old slots.new) }
+{
+    let Some(term) = open_term(repr) else {
+        return Ok(());
     };
+    slots.require(term)?;
+    Ok(())
 }
 
-impl Scopes {
-    pub fn new() -> Scopes
-        ensures { result ≡ ([], []) }
-    {
-        Scopes {
-            targets: Vec::new(),
-            allocations: Vec::new(),
+fn open_term(repr: Repr) -> Option<u32>
+    ensures open { IfSome result λ term. repr_from repr ≡ open_repr term }
+    ensures closed { result ≡ None → is_open (repr_from repr) ≡ false }
+{
+    match repr {
+        Repr::Open(term) => Some(term),
+        Repr::Unit => None,
+        Repr::Scalar(_) => None,
+        Repr::Fixed(..) => None,
+    }
+}
+
+/// Enough bytes for the homes of a function's locals and of all its scopes' variables.
+pub(crate) fn room_for(function: &Function<'_>, layouts: &Layouts<'_>) -> Result<u32, Refusal> {
+    let mut frame = Frame::new(function, layouts, Vec::new(), &[])?;
+    let mut has_vectors = name_vectors(function.generics.terms.clone());
+    let mut has_scopes = false;
+    let mut walk = Preorder::new(function.body.clone(), ());
+    while let Some((statement, ())) = walk.next() {
+        walk.enter(&statement, ());
+        if let Statement::WithWitness(_, _, terms, variables, _) = statement {
+            has_scopes = true;
+            let count = variables.len();
+            frame.add_all(variables, &[], false)?;
+
+            has_vectors = has_vectors || name_vectors(terms) || frame.shows_vectors();
+            if has_vectors {
+                frame.add_all(List::new(&widest_spares(count)), &[], false)?;
+            }
         }
     }
-
-    pub fn clear(&mut self)
-        ensures { self.new ≡ ([], []) }
-    {
-        self.targets.clear();
-        self.allocations.clear();
-    }
-
-    pub fn push_target(&mut self, label: Label)
-        ensures {
-            self.new ≡ (self.old.0 ++ [ record { label = label; allocations = length self.old.1 } ],
-              self.old.1)
-        }
-    {
-        let allocations = self.allocations.len();
-        self.targets.push(Target { label, allocations });
-    }
-
-    pub fn pop_target(&mut self) -> Target
-        requires { 0 < length self.old.0 }
-        ensures { self.old ≡ (self.new.0 ++ [ result ], self.new.1) }
-    {
-        self.targets.pop().unwrap()
-    }
-
-    pub fn push_allocation(&mut self, saved: Address)
-        ensures { self.new ≡ (self.old.0, self.old.1 ++ [ saved ]) }
-    {
-        self.allocations.push(saved);
-    }
-
-    pub fn pop_allocation(&mut self) -> Address
-        requires { 0 < length self.old.1 }
-        ensures { self.old ≡ (self.new.0, self.new.1 ++ [ result ]) }
-    {
-        self.allocations.pop().unwrap()
-    }
-
-    pub fn target_count(&self) -> u32 {
-        self.targets.len().min(u32::MAX as usize) as u32
-    }
-
-    /// The block or loop that has this many others inside it.
-    pub fn exit_target(&self, count: usize) -> Result<Target, Refusal>
-        ensures value { IfOk result λ it. slice_get (reverse self.now.0) count ≡ Some it }
-        ensures is_listed {
-            IfOk result λ it. slice_get self.now.0 (length self.now.0 - 1 - count) ≡ Some it
-        }
-    {
-        if count >= self.targets.len() {
-            return Err(Refusal::IllTyped);
-        }
-        Ok(self.targets[self.targets.len() - 1 - count])
-    }
-
-    /// Where `rsp` was saved after the first `kept` allocations, if there are more.
-    pub fn saved_after(&self, kept: usize) -> Option<Address>
-        ensures { result ≡ slice_get self.now.1 kept }
-    {
-        self.allocations.get(kept).copied()
-    }
+    Ok(if has_scopes { frame.size() } else { 0 })
 }

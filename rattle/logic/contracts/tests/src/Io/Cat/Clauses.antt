@@ -1,173 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each function's clauses, which are all plain. The signatures stand in for core's slices.
-mod Clauses {𝓁} where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌^◌
-from RattleAssertions.Shares use Share, whole
-from RattleContracts.Forms.Header {0, 𝓁} use confined, signature_of
-from RattleContracts.Forms.IoClauses {𝓁} use IoClauses, a_triple_with_io
-from RattleContractsTests.Io.Cat.Claim use Behind, Copying, Exits, HasFailed, IsDone
-from RattleContractsTests.Io.Cat.Code use copy_id, main_id, read_id, write_all_id, write_id
-from RattleContractsTests.Io.Interface {𝓁} use plainly
-from RattleContractsTests.Support.Files use events_of
-from RattleContractsTests.Support.Io {𝓁} use
-    KernelReply, MayAnswerWrite, Spells, bytes_moved, is_valid_reply, read_event, reply_code,
-    write_event
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Syntax use Ty, u32, u8
-from RattleLanguage.Target use address_space, signed_word
-from RattleLanguage.Types use Declarations, scalar
-from RattleLanguage.Value use Callee, Pointer, Value, bool, int, ptr
-from RattleOwnership.Atom {𝓁} use has_bytes, has_raw_bytes
-from RattleOwnership.Formula {𝓁} use Formula, fatom, ftrue
-from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
-from RattleOwnership.Needs use Needs
-from RattleOwnership.Values use AreBytes, a_usize, int_type, raw_pointer_type
-from RattleSep.Outside use Exchange
-from RattleSep.Statements.Scalars use usize_type
-from RattleSpecs.Forms.Header {0, 𝓁} use Header, Signature, header
-from RattleSpecs.Spec {𝓁} use partially
-from native.List use length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use ◌≡◌
+-- `cat` and core's two calls, in MIR. A slice is passed as its two parts, and a `Result` as the call's
+-- own answer or as whether it is `Ok`.
+from Prim.Native.Nat use ℕ
+from RattleLanguage.Syntax use
+    Body, Function, Intrinsic, Statement, add, addr, array, binary, bool, call, cast, constant,
+    copy, function, int, intrinsic, isize, loop, lt, raw_pointer, return, skip, strict, sub, u32,
+    u8, usize, with_addr, with_storage, ◌⨾◌
+from RattleMachineTests.Build use fn, word, ◌≔◌
+from std.Bool use Bool, cond
+from std.List use [], ◌∷◌
 
-pub record Slice : Type 0 where
-  pub share : Share
-  pub start : Pointer
-  pub bytes : Bytes
-  pub now : List ℕ
+abbrev pub main_id : ℕ
+main_id = 0
 
-pub record Buffer : Type 0 where
-  pub start : Pointer
-  pub size : ℕ
+abbrev pub copy_id : ℕ
+copy_id = 1
 
--- ---- core::io. A reply is the result, with the bytes that it counts.
+abbrev pub write_all_id : ℕ
+write_all_id = 2
 
-abbrev pub read_clauses : IoClauses (ℕ × Buffer) KernelReply
-read_clauses =
-    let Reads =
-      λ (a : ℕ × Buffer) (old : List Exchange) (reply : KernelReply) (new : List Exchange).
-        (is_valid_reply a.1.size reply ≡ true)
-        × (events_of old ++ [ read_event a.0 reply ] ≡ events_of new) in
-    record {
-      requires = λ a _. 0 < a.1.size;
-      always = λ a old io. (reply : KernelReply) × Reads a old reply io;
-      ensures = Reads;
-    }
+abbrev pub read_id : ℕ
+read_id = 3
 
-abbrev pub write_clauses : IoClauses (ℕ × Slice) KernelReply
-write_clauses =
-    let Writes =
-      λ (a : ℕ × Slice) (old : List Exchange) (reply : KernelReply) (new : List Exchange).
-        MayAnswerWrite a.1.now reply
-        × (events_of old ++ [ write_event a.0 reply ] ≡ events_of new) in
-    record {
-      requires = λ a _. 0 < length a.1.now;
-      always = λ a old io. (reply : KernelReply) × Writes a old reply io;
-      ensures = Writes;
-    }
+abbrev pub write_id : ℕ
+write_id = 4
 
--- ---- cat
+abbrev pub transfer_by : Intrinsic → Function
+transfer_by it = fn [ int u32, raw_pointer, usize ] isize [ isize ] λ file start size answer.
+    answer ≔ intrinsic it [ copy file, copy start, copy size ] ⨾ return (copy answer) ⨾ skip
 
-abbrev pub write_all_clauses : IoClauses Slice Bool
-write_all_clauses = record {
-  requires = λ slice old. Behind (events_of old) slice.now;
-  always = λ _ _ now. Copying (events_of now);
-  ensures = λ _ _ is_ok new. cond is_ok (Behind (events_of new) []) (HasFailed (events_of new));
-}
+abbrev pub read : Function
+read = transfer_by (Intrinsic.system_call "read")
 
-abbrev pub copy_clauses : IoClauses (Unit {0}) Bool
-copy_clauses = record {
-  requires = λ _ old. Behind (events_of old) [];
-  always = λ _ _ now. Copying (events_of now);
-  ensures = λ _ _ is_ok new. cond is_ok (IsDone (events_of new)) (HasFailed (events_of new));
-}
+abbrev pub write : Function
+write = transfer_by (Intrinsic.system_call "write")
 
-abbrev pub main_clauses : IoClauses (Unit {0}) ℕ
-main_clauses = record {
-  requires = λ _ old. [] ≡ old;
-  always = λ _ _ now. Copying (events_of now);
-  ensures = λ _ _ status new. Exits status (events_of new);
-}
+abbrev pub ok : Body
+ok = return (constant bool 1) ⨾ skip
 
--- ---- Signatures
+abbrev pub error : Body
+error = return (constant bool 0) ⨾ skip
 
-abbrev pub never_panics : Needs
-never_panics = record partially { fold = record partially.fold { may_abort = false } }
+--     fn write_all(mut bytes: &[u8]) -> Result<(), Errno> {
+--         while bytes.len() > 0 {
+--             let written = io::write(OUTPUT, bytes)?;
+--             bytes = bytes.split_at(written).1;    // or, unless it retries, `break`
+--         }
+--         Ok(())
+--     }
+abbrev pub write_all : (retries : Bool) (file : ℕ) → Function
+write_all retries file =
+    fn [ raw_pointer, usize ] bool [ bool, isize, usize, usize ]
+      λ start size test answer written address.
+        loop (
+          test ≔ binary lt usize (word 0) (copy size)
+          ⨾ Statement.cond (copy test) skip ok
+          ⨾ call answer (function write_id []) [ constant (int u32) file, copy start, copy size ]
+          ⨾ test ≔ binary lt isize (copy answer) (constant isize 0)
+          ⨾ Statement.cond (copy test) error (cond retries skip ok)
+          ⨾ written ≔ cast isize usize (copy answer)
+          ⨾ address ≔ intrinsic addr [ copy start ]
+          ⨾ address ≔ binary (add strict) usize (copy address) (copy written)
+          ⨾ start ≔ intrinsic with_addr [ copy start, copy address ]
+          ⨾ size ≔ binary (sub strict) usize (copy size) (copy written)
+          ⨾ skip)
+        ⨾ skip
 
-abbrev pub fslice : Slice → Formula
-fslice s = fatom (has_bytes s.share s.start (length s.now) s.bytes)
+--     fn copy() -> Result<(), Errno> {
+--         let mut buffer = [0; 4096];
+--         loop {
+--             let count = io::read(INPUT, &mut buffer)?;
+--             if count == 0 { return Ok(()) }
+--             write_all(buffer.split_at(count).0)?;
+--         }
+--     }
+abbrev pub copy_all : (size : ℕ) (repeats : Bool) → Function
+copy_all size repeats = fn [] bool [ raw_pointer, isize, bool, usize ] λ buffer answer test count.
+    with_storage buffer (array (int u8) 4096) (
+      loop (
+        call answer (function read_id []) [ constant (int u32) 0, copy buffer, word size ]
+        ⨾ test ≔ binary lt isize (copy answer) (constant isize 0)
+        ⨾ Statement.cond (copy test) error skip
+        ⨾ count ≔ cast isize usize (copy answer)
+        ⨾ test ≔ binary lt usize (word 0) (copy count)
+        ⨾ Statement.cond (copy test) skip ok
+        ⨾ call test (function write_all_id []) [ copy buffer, copy count ]
+        ⨾ Statement.cond (copy test) (cond repeats skip ok) error
+        ⨾ skip)
+      ⨾ skip)
+    ⨾ skip
 
-abbrev pub with_io :
-    (s : Signature) → IoClauses s.In s.Out → (Allowed : List Exchange → Type 𝓁) → Header
-with_io s clauses Allowed = header (confined s) [ a_triple_with_io Allowed never_panics clauses ]
+--     fn main() -> u8 { match copy() { Ok(()) => 0, Err(_) => 1 } }
+abbrev pub main : Function
+main = fn [] (int u8) [ bool ] λ test.
+    call test (function copy_id []) []
+    ⨾ Statement.cond (copy test) (return (constant (int u8) 0) ⨾ skip) skip
+    ⨾ return (constant (int u8) 1)
+    ⨾ skip
 
-mod _ ⦃D : Declarations⦄ where
-  pub record IsSlice (s : Slice) : Type 0 where
-    pub spells : Spells s.now s.bytes
-    pub is_small : length s.now < 2 ^ 31
-    pub in_space : s.start.address + length s.now < address_space D.target
-
-  abbrev pub answer_for : KernelReply → Value
-  answer_for reply = int (signed_word D.target) (reply_code reply)
-
-  abbrev pub read_header : (Allowed : List Exchange → Type 𝓁) → Header
-  read_header =
-      with_io
-        (signature_of [ int_type u32, raw_pointer_type, usize_type ]
-          (int_type (signed_word D.target)) (ℕ × Buffer) KernelReply
-          (λ a. [ int u32 (pos a.0), ptr a.1.start, a_usize a.1.size ])
-          (λ a. fgiven (a.1.size < 2 ^ 31) (fatom (has_raw_bytes a.1.start a.1.size)))
-          λ a v reply.
-            fsome ((b : Bytes) × (v ≡ answer_for reply) × AreBytes b × Spells (bytes_moved reply) b)
-              λ z. fatom (has_bytes whole a.1.start a.1.size z.0))
-        read_clauses
-
-  abbrev pub write_header : (Allowed : List Exchange → Type 𝓁) → Header
-  write_header =
-      with_io
-        (signature_of [ int_type u32, raw_pointer_type, usize_type ]
-          (int_type (signed_word D.target)) (ℕ × Slice) KernelReply
-          (λ a. [ int u32 (pos a.0), ptr a.1.start, a_usize (length a.1.now) ])
-          (λ a. fgiven (IsSlice a.1) (fslice a.1))
-          λ a v reply. fgiven (v ≡ answer_for reply) (fslice a.1))
-        write_clauses
-
-  abbrev pub write_all_header : (Allowed : List Exchange → Type 𝓁) → Header
-  write_all_header =
-      with_io
-        (signature_of [ raw_pointer_type, usize_type ] (scalar Ty.bool) Slice Bool
-          (λ s. [ ptr s.start, a_usize (length s.now) ]) (λ s. fgiven (IsSlice s) (fslice s))
-          λ s v is_ok. fgiven (v ≡ bool is_ok) (fslice s))
-        write_all_clauses
-
-abbrev pub copy_header : (Allowed : List Exchange → Type 𝓁) → Header
-copy_header =
-    with_io
-      (signature_of [] (scalar Ty.bool) (Unit {0}) Bool (λ _. []) (λ _. ftrue)
-        λ _ v is_ok. ftruth (v ≡ bool is_ok))
-      copy_clauses
-
-abbrev pub main_header : (Allowed : List Exchange → Type 𝓁) → Header
-main_header =
-    with_io
-      (signature_of [] (int_type u8) (Unit {0}) ℕ (λ _. []) (λ _. ftrue)
-        λ _ v status. ftruth (v ≡ int u8 (pos status)))
-      main_clauses
-
-pub data CoreSpecs (D : Declarations) : Callee → Header → Type (𝓁 + 1) where
-  read_spec : (Allowed : List Exchange → Type 𝓁)
-      → CoreSpecs D (plainly read_id) (read_header ⦃D = D⦄ Allowed)
-  write_spec : (Allowed : List Exchange → Type 𝓁)
-      → CoreSpecs D (plainly write_id) (write_header ⦃D = D⦄ Allowed)
-
-pub data CatSpecs (D : Declarations) : Callee → Header → Type (𝓁 + 1) where
-  write_all_spec : (Allowed : List Exchange → Type 𝓁)
-      → CatSpecs D (plainly write_all_id) (write_all_header ⦃D = D⦄ Allowed)
-  copy_spec :
-      (Allowed : List Exchange → Type 𝓁) → CatSpecs D (plainly copy_id) (copy_header Allowed)
-  main_spec :
-      (Allowed : List Exchange → Type 𝓁) → CatSpecs D (plainly main_id) (main_header Allowed)
+abbrev pub only_returns : (status : ℕ) → Function
+only_returns status = fn [] (int u8) [] (return (constant (int u8) status) ⨾ skip)

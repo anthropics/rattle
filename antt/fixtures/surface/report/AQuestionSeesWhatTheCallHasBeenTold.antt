@@ -1,29 +1,628 @@
--- report: whether an argument needs the goal is asked with what the call has been told since the last such question
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.5. The first argument gives way with `a` and `p` unknown. The second tells `a`, so `F (p 0)` computes, the
--- pair does not need the goal, and `B` comes from an argument. Where `a` is not told, `B` comes from the goal.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data List (A : Type 0) : Type 0 where
-  [] : List A
-data Is : ℕ → Type 0 where
-  is : (k : ℕ) → Is k
-data Loop (a : ℕ) : Path ℕ a a → Type 0 where
-  loop : (p : Path ℕ a a) → Loop a p
-abbrev F : ℕ → Type 0
-F zero = ℕ × ℕ
-F (suc _) = ℕ
-abbrev Pair : Type 0
-Pair = ℕ × ℕ
-
-f : {a : ℕ} {p : Path ℕ a a} {B : Type 0} → (Is (p 0) → Path ℕ zero zero) → Is a → F (p 0) → B → Loop a p → List B → List B
-f _ _ _ _ _ l = l
-told : ℕ × ℕ → List Pair
-told y = f (λ x. cc) (is zero) (zero, zero) y (loop (λ _. zero)) ?
-
-g : {a : ℕ} {p : Path ℕ a a} {B : Type 0} → (Is (p 0) → Path ℕ zero zero) → F (p 0) → Is a → B → Loop a p → List B → List B
-g _ _ _ _ _ l = l
-untold : ℕ × ℕ → List Pair
-untold y = g (λ x. cc) (zero, zero) (is zero) y (loop (λ _. zero)) ?
+{
+  "antt": {
+    "version": "0.0.0"
+  },
+  "caught": [],
+  "counters": {
+    "elab_micros": 0,
+    "elab_peak_bytes": 0,
+    "elab_peak_charged_bytes": 0,
+    "elab_steps": 0,
+    "generated_steps": 0,
+    "kernel_micros": 0,
+    "kernel_peak_bytes": 0,
+    "kernel_peak_charged_bytes": 0,
+    "kernel_steps": 0,
+    "metas_created": 0,
+    "metas_solved": 0
+  },
+  "declarations": [
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "ℕ",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          438,
+          441
+        ],
+        "end": [
+          6,
+          7
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          6,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "List",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          495,
+          499
+        ],
+        "end": [
+          9,
+          10
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          9,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "Is",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          547,
+          549
+        ],
+        "end": [
+          11,
+          8
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          11,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "data",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "Loop",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          604,
+          608
+        ],
+        "end": [
+          13,
+          10
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          13,
+          6
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "F",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          699,
+          700
+        ],
+        "end": [
+          15,
+          9
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          15,
+          8
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "Pair",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          761,
+          765
+        ],
+        "end": [
+          18,
+          12
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          18,
+          8
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [
+        {
+          "body": "(not printed: it is what the declaration's own text elaborates to)",
+          "name": "report.AQuestionSeesWhatTheCallHasBeenTold.f.@unfolding",
+          "type": "(a : ℕ) → (p : Path ℕ a a) → (B : Type 0) → (Is (p 0) → Path ℕ 0 0) → Is a → F (p 0) → B → Loop a p → List B → List B",
+          "what": "the declaration's body, which it equals where it unfolds"
+        }
+      ],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "f",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          794,
+          795
+        ],
+        "end": [
+          21,
+          2
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          21,
+          1
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [],
+          "cofibration": null,
+          "computed": null,
+          "context": [
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "y",
+              "note": null,
+              "type": {
+                "glued": "ℕ × ℕ"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "List (ℕ × ℕ)"
+          },
+          "id": "told/?0",
+          "name": null,
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              1057,
+              1058
+            ],
+            "end": [
+              24,
+              67
+            ],
+            "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+            "start": [
+              24,
+              66
+            ]
+          },
+          "unreachable": null
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "told",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          958,
+          962
+        ],
+        "end": [
+          23,
+          5
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          23,
+          1
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [
+        {
+          "body": "(not printed: it is what the declaration's own text elaborates to)",
+          "name": "report.AQuestionSeesWhatTheCallHasBeenTold.g.@unfolding",
+          "type": "(a : ℕ) → (p : Path ℕ a a) → (B : Type 0) → (Is (p 0) → Path ℕ 0 0) → F (p 0) → Is a → B → Loop a p → List B → List B",
+          "what": "the declaration's body, which it equals where it unfolds"
+        }
+      ],
+      "clauses_unconfirmed": false,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [],
+      "kernel_checked": true,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "g",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1060,
+          1061
+        ],
+        "end": [
+          26,
+          2
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          26,
+          1
+        ]
+      },
+      "status": "admitted",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    },
+    {
+      "assumed": false,
+      "auxiliary": [],
+      "clauses_unconfirmed": true,
+      "counters": {
+        "elab_micros": 0,
+        "kernel_micros": 0,
+        "metas_created": 0,
+        "metas_solved": 0
+      },
+      "depends_on_holes": [],
+      "depends_on_unadmitted": [],
+      "errors": [],
+      "goals": [
+        {
+          "boundary": [],
+          "cofibration": null,
+          "computed": null,
+          "context": [
+            {
+              "in_scope": true,
+              "kind": "term",
+              "name": "y",
+              "note": null,
+              "type": {
+                "glued": "ℕ × ℕ"
+              },
+              "value": null
+            }
+          ],
+          "goal": {
+            "glued": "List Pair",
+            "normal": "List (ℕ × ℕ)"
+          },
+          "id": "untold/?0",
+          "name": null,
+          "normal_note": null,
+          "probe": null,
+          "span": {
+            "bytes": [
+              1327,
+              1328
+            ],
+            "end": [
+              29,
+              69
+            ],
+            "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+            "start": [
+              29,
+              68
+            ]
+          },
+          "unreachable": null
+        }
+      ],
+      "kernel_checked": false,
+      "kind": "definition",
+      "memory": {
+        "elaboration_peak_bytes": 0,
+        "elaboration_peak_charged_bytes": 0,
+        "kernel_peak_bytes": 0,
+        "kernel_peak_charged_bytes": 0
+      },
+      "name": "untold",
+      "notes": [],
+      "obligations": [],
+      "reused": false,
+      "signature": "admitted",
+      "span": {
+        "bytes": [
+          1224,
+          1230
+        ],
+        "end": [
+          28,
+          7
+        ],
+        "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+        "start": [
+          28,
+          1
+        ]
+      },
+      "status": "has-holes",
+      "steps": {
+        "elaboration": 0,
+        "generated": 0,
+        "kernel": 0
+      }
+    }
+  ],
+  "elaborated_this_run": true,
+  "file": "fixtures/surface/report/AQuestionSeesWhatTheCallHasBeenTold.antt",
+  "holes": {
+    "declarations": 2,
+    "goals": 2
+  },
+  "module": "report.AQuestionSeesWhatTheCallHasBeenTold",
+  "modules": [],
+  "origin": "elaborated this run",
+  "reused_declarations": 0,
+  "stopped": null,
+  "trust": {
+    "assumed": [],
+    "clean": true,
+    "native_extensions": [],
+    "on_trust": [],
+    "on_trust_elsewhere": 0
+  },
+  "unused_use": [],
+  "verdict": "rejected:user"
+}

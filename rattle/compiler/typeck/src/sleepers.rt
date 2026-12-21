@@ -1,197 +1,277 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Goals or operators that are stuck. Each sleeps until one of its unknowns changes, so that a long
-//! body doesn't try all of them at every call. Those that wake are tried in their old order.
+//! The typed tree, stored flat. Its types are in the body's [`types::Inference`].
 
-use crate::context::Context;
-use base::SmallVec;
-use std::collections::BTreeSet;
-use types::UnknownKind;
+ghost { from Rattle.typeck.specs.Closed use IsEmpty };
 
-/// What an unknown is to a sleeper.
+mod closed;
+
+use crate::context::Target;
+use crate::{Arm, Closure, ExprKind, Opening, PatternKind, Statement};
+use base::{ItemId, Span, checked};
+pub use closed::ClosedTree;
+use std::collections::HashMap;
+use types::{Initializer, Settings, Ty, Variance};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Expr(pub(crate) u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pattern(pub(crate) u32);
+
+/// Variables are numbered through the whole body, its closures included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Variable(pub(crate) u32);
+
+impl Variable {
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+/// Part of one of a tree's lists.
 #[derive(Clone, Copy)]
-pub(crate) enum Role {
-    /// It could be any type, so becoming a number is a change too.
-    Open,
-    Number,
-    /// The associated type that a goal asks for. This wakes nobody.
-    Sought,
+pub struct Run {
+    pub(crate) start: u32,
+    pub(crate) end: u32,
 }
 
-impl Role {
-    pub(crate) fn of(kind: Option<UnknownKind>) -> Role {
-        match kind {
-            Some(UnknownKind::Any) => Role::Open,
-            _ => Role::Number,
+/// A run that is being filled, with room for more items up to `end`. It moves when that is full.
+#[derive(Clone, Copy)]
+pub(crate) struct Filling {
+    pub(crate) start: u32,
+    pub(crate) next: u32,
+    pub(crate) end: u32,
+    /// How much room to make for the first item and those after it.
+    pub(crate) wanted: usize,
+}
+
+impl Filling {
+    #[inline]
+    pub(crate) fn new(wanted: usize) -> Self
+        ensures { (result.start ≡ 0) × (result.next ≡ 0) × (result.end ≡ 0) }
+    {
+        Filling {
+            start: 0,
+            next: 0,
+            end: 0,
+            wanted,
+        }
+    }
+
+    /// The items so far.
+    #[inline]
+    pub(crate) fn run(self) -> Run
+        ensures { (result.start ≡ self.start) × (result.end ≡ self.next) }
+    {
+        Run {
+            start: self.start,
+            end: self.next,
         }
     }
 }
 
-/// They are numbered in the order in which they came.
+#[derive(Clone, Copy)]
+pub struct Declaration {
+    name: Span,
+    pub(crate) ty: Ty,
+    is_mutable: bool,
+    is_pinned: bool,
+    keeps_temporary: bool,
+}
+
+impl Declaration {
+    pub fn new(name: Span, ty: Ty, is_mutable: bool, is_pinned: bool) -> Self
+        ensures { result.ty ≡ ty }
+    {
+        Declaration {
+            name,
+            ty,
+            is_mutable,
+            is_pinned,
+            keeps_temporary: false,
+        }
+    }
+
+    pub(crate) fn keeping(self, keeps_temporary: bool) -> Self
+        ensures { result.ty ≡ self.ty }
+    {
+        Declaration {
+            keeps_temporary,
+            ..self
+        }
+    }
+
+    /// Whether it is written with `ref`, and under no `&`, so that its `let` keeps a temporary.
+    pub fn keeps_temporary(&self) -> bool {
+        self.keeps_temporary
+    }
+
+    /// Empty for a variable that the source doesn't have.
+    pub fn name(&self) -> Span {
+        self.name
+    }
+
+    pub fn ty(&self) -> Ty
+        ensures { result ≡ self.now.ty }
+    {
+        self.ty
+    }
+
+    pub fn is_mutable(&self) -> bool {
+        self.is_mutable
+    }
+
+    pub fn is_pinned(&self) -> bool {
+        self.is_pinned
+    }
+}
+
+pub(crate) fn is_in(inner: Span, outer: Span) -> bool {
+    outer.start() <= inner.start()
+        && inner.start().saturating_add(inner.len()) <= outer.start().saturating_add(outer.len())
+}
+
 #[derive(Drop)]
-pub(crate) struct Sleepers {
-    is_done: Vec<bool>,
-    awake: BTreeSet<usize>,
-    /// The latest link of each unknown in each role.
-    latest: Vec<Option<usize>>,
-    /// A sleeper, and the link before.
-    links: Vec<(usize, Option<usize>)>,
-    /// How many of the inference's changes have been heeded.
-    heeded: usize,
+pub struct Tree {
+    pub(crate) settings: Settings,
+    pub(crate) forwarded: Option<Initializer>,
+    /// Each is a `Value`.
+    pub(crate) const_blocks: Vec<u32>,
+    pub(crate) strings: Vec<(ItemId, Vec<u8>)>,
+    pub(crate) string_ids: HashMap<Vec<u8>, ItemId>,
+    pub(crate) promoted: Vec<Closure>,
+    /// Those whose bounds the solver assumes.
+    pub(crate) openings: Vec<Opening>,
+    pub(crate) hidden: Option<(Span, Ty)>,
+    pub(crate) real_witnesses: Vec<(ItemId, Ty)>,
+    pub(crate) nodes: Vec<(ExprKind, Ty, Span)>,
+    /// Each coercion's result and operand, in the order of the results.
+    pub(crate) coercions: Vec<(Expr, Expr)>,
+    pub(crate) patterns: Vec<(PatternKind, Ty, Span)>,
+    pub(crate) variables: Vec<Declaration>,
+    pub(crate) closures: Vec<Closure>,
+    pub(crate) exprs: Vec<Expr>,
+    pub(crate) types: Vec<Ty>,
+    pub(crate) fields: Vec<(u32, Expr)>,
+    pub(crate) statements: Vec<Statement>,
+    pub(crate) arms: Vec<Arm>,
+    pub(crate) subpatterns: Vec<(u32, Pattern)>,
+    pub(crate) written_instances: Vec<(Expr, Ty)>,
+    pub(crate) written_types: Vec<(Pattern, Variance, Ty)>,
+    pub(crate) annotations: Vec<(Variable, Ty)>,
+    /// By the id of its label.
+    pub(crate) targets: Vec<Target>,
 }
 
-impl Sleepers {
-    #[inline]
-    pub(crate) fn new() -> Self {
-        Sleepers {
-            is_done: Vec::new(),
-            awake: BTreeSet::new(),
-            latest: Vec::new(),
-            links: Vec::new(),
-            heeded: 0,
+impl Tree {
+    pub fn new() -> Self
+        ensures { IsEmpty result }
+    {
+        Tree {
+            settings: Settings::all_off(),
+            forwarded: None,
+            const_blocks: Vec::new(),
+            strings: Vec::new(),
+            string_ids: HashMap::new(),
+            promoted: Vec::new(),
+            hidden: None,
+            real_witnesses: Vec::new(),
+            nodes: Vec::new(),
+            coercions: Vec::new(),
+            patterns: Vec::new(),
+            variables: Vec::new(),
+            closures: Vec::new(),
+            openings: Vec::new(),
+            exprs: Vec::new(),
+            types: Vec::new(),
+            fields: Vec::new(),
+            statements: Vec::new(),
+            arms: Vec::new(),
+            subpatterns: Vec::new(),
+            written_instances: Vec::new(),
+            written_types: Vec::new(),
+            annotations: Vec::new(),
+            targets: Vec::new(),
         }
     }
 
-    /// Those that are done count too.
-    #[inline]
-    pub(crate) fn len(&self) -> usize {
-        self.is_done.len()
+    /// Whether it names a constant, or is a `const { .. }`.
+    pub(crate) fn is_constant(&self, expr: Expr) -> bool {
+        matches!(
+            self.nodes.get(expr.0 as usize),
+            Some((ExprKind::Const(..), _, _))
+        ) || self.const_blocks.contains(&expr.0)
     }
 
-    pub(crate) fn is_done(&self, id: usize) -> bool {
-        matches!(self.is_done.get(id), Some(&true))
+    /// What the body forwards, if it is a constant's and does nothing else.
+    pub fn forwarded(&self) -> Option<Initializer> {
+        self.forwarded
     }
 
-    /// The caller then wakes it, or says what it waits for.
-    pub(crate) fn add(&mut self) -> usize {
-        let id = self.is_done.len();
-        self.is_done.push(false);
-        id
+    /// A tuple of the real types that the result hides, and where the result is written.
+    pub fn hidden(&self) -> Option<(Span, Ty)> {
+        self.hidden
     }
 
-    pub(crate) fn finish(&mut self, id: usize) {
-        self.sleep(id);
-        if id < self.is_done.len() {
-            self.is_done[id] = true;
-        }
+    pub fn promoted_name(index: usize) -> String {
+        format!("promoted-{index}")
     }
 
-    fn sleep(&mut self, id: usize) {
-        self.awake.remove(&id);
+    pub fn string_name(index: usize) -> String {
+        format!("string-{index}")
     }
 
-    pub(crate) fn wake(&mut self, id: usize) {
-        if !self.is_done(id) {
-            self.awake.insert(id);
-        }
+    pub(crate) fn clear(&mut self)
+        ensures { IsEmpty self.new }
+    {
+        self.promoted.clear();
+        self.hidden = None;
+        self.real_witnesses.clear();
+        self.forwarded = None;
+        self.const_blocks.clear();
+        self.strings.clear();
+        self.string_ids = HashMap::new();
+        self.nodes.clear();
+        self.coercions.clear();
+        self.patterns.clear();
+        self.variables.clear();
+        self.closures.clear();
+        self.exprs.clear();
+        self.types.clear();
+        self.fields.clear();
+        self.statements.clear();
+        self.arms.clear();
+        self.subpatterns.clear();
+        self.written_instances.clear();
+        self.written_types.clear();
+        self.annotations.clear();
+        self.targets.clear();
     }
 
-    pub(crate) fn wake_all(&mut self) {
-        for id in 0..self.len() {
-            self.wake(id);
-        }
+    /// Each expression, with its type and its span.
+    pub fn nodes(&self) -> &[(ExprKind, Ty, Span)] {
+        &self.nodes
     }
 
-    pub(crate) fn wait_for(&mut self, cx: &Context<'_>, id: usize, unknowns: &[(u32, Role)]) {
-        if self.links.is_empty() {
-            self.heeded = cx.change_count();
-        }
-        self.sleep(id);
-        for &(unknown, role) in unknowns {
-            self.link(id, key(unknown, role));
-        }
+    /// That of the first of these `exprs`.
+    pub fn first_span(&self, run: Run) -> Option<Span> {
+        let first = self.exprs.get(run.start as usize)?;
+        let node = self.nodes.get(first.0 as usize)?;
+        (run.start < run.end).then_some(node.2)
     }
 
-    fn link(&mut self, id: usize, key: usize) {
-        if self.latest.len() <= key {
-            self.latest.resize(key.saturating_add(1), None);
-        }
-        if key < self.latest.len() {
-            let (before, own) = (self.latest[key], self.links.len());
-            self.links.push((id, before));
-            self.latest[key] = Some(own);
-        }
-    }
-
-    /// The first from `start` on.
-    #[inline]
-    pub(crate) fn next_awake(&mut self, cx: &Context<'_>, start: usize) -> Option<usize> {
-        if start >= self.len() {
-            return None;
-        }
-        self.heed(cx);
-        self.first_awake(start)
-    }
-
-    fn first_awake(&self, start: usize) -> Option<usize> {
-        self.awake.range(start..).next().copied()
-    }
-
-    fn heed(&mut self, cx: &Context<'_>) {
-        while let Some((set, narrowed)) = cx.change(self.heeded) {
-            self.heeded = self.heeded.saturating_add(1);
-            self.wake_on(key(set, Role::Open));
-            self.wake_on(key(set, Role::Number));
-            if let Some(other) = narrowed {
-                self.wake_on(key(other, Role::Open));
-            }
-        }
-    }
-
-    fn wake_on(&mut self, key: usize) {
-        if key >= self.latest.len() {
-            return;
-        }
-        let mut link = self.latest[key];
-        self.latest[key] = None;
-        while let Some((id, before)) = self.follow(link) {
-            self.wake(id);
-            link = before;
-        }
-    }
-
-    /// Those that wait for an unknown that could be any type.
-    pub(crate) fn waiting_for(&self, unknown: u32) -> SmallVec<usize> {
-        self.waiting_as(unknown, Role::Open)
-    }
-
-    pub(crate) fn waiting_as(&self, unknown: u32, role: Role) -> SmallVec<usize> {
-        let (mut found, mut link) = (SmallVec::new(), self.latest_of(unknown, role));
-        while let Some((id, before)) = self.follow(link) {
-            if !self.is_done(id) {
-                found.push(id);
-            }
-            link = before;
-        }
-        found
-    }
-
-    pub(crate) fn is_sought(&self, unknown: u32) -> bool {
-        let mut link = self.latest_of(unknown, Role::Sought);
-        while let Some((id, before)) = self.follow(link) {
-            if !self.is_done(id) {
-                return true;
-            }
-            link = before;
-        }
-        false
-    }
-
-    fn latest_of(&self, unknown: u32, role: Role) -> Option<usize> {
-        *self.latest.get(key(unknown, role))?
-    }
-
-    fn follow(&self, link: Option<usize>) -> Option<(usize, Option<usize>)> {
-        self.links.get(link?).copied()
+    /// Closures and `async` blocks, inner ones first.
+    pub fn closures(&self) -> &[Closure]
+        ensures { result.now ≡ self.now.closures }
+    {
+        &self.closures
     }
 }
 
-fn key(unknown: u32, role: Role) -> usize {
-    let offset = match role {
-        Role::Open => 0,
-        Role::Number => 1,
-        Role::Sought => 2,
-    };
-    (unknown as usize).saturating_mul(3).saturating_add(offset)
+pub(crate) fn count<T>(list: &[T]) -> u32
+    ensures { result ≡ length list.now }
+{
+    checked::to_u32(list.len())
 }

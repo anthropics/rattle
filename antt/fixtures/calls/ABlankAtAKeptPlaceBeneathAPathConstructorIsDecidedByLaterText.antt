@@ -1,8 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The shape of ABlankAtAKeptPlaceIsDecidedByLaterTextAtIndexEquations beneath a path constructor's pattern, `seg i`. The blank `zzd` is bound outside the call, stands
--- where the hypothesis keeps `zero`, and text after the call decides it as `suc zero`. antt refuses it (NotStructural).
+-- The match on `e1 p` states an index equation. The second argument is kept: the hypothesis of the first attempt has `zero` there. The call has a
+-- blank there, which text after the call decides as `suc zero`; and it moves `n`. antt refuses it (NotStructural). A pass that solved the blank by the
+-- kept place's comparison would be contradicted by later text.
 data ZZ0 : Type 0 where
   zz0c : ZZ0
   zz1c : ZZ0
@@ -33,16 +34,10 @@ data Wp : Type 0 where
 
 abbrev fn : Wp → ℕ
 fn (wp n c) = n
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-data Sg : Type 0 where
-  p0 : Sg
-  seg : (i : 𝕀) → Sg [ ]
-abbrev f : Sg → (w : Wp) → (d : ℕ) → T5 (pz (fn w)) → ℕ
-f p0 w d t = zero
-f (seg i) (wp n c) zero e0 = zero
-f (seg i) (wp n c) (suc d) e0 = zero
-f (seg i) (wp zero c) zero (e1 p) = zero
-f (seg i) (wp n c) (suc d) (e1 p) = zero
-f (seg i) (wp (suc k) c) zero (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzd : ℕ = _ in zzsame zzd (suc zero) (suc (f (seg i) (wp (suc k) c) zzd p)) zzjr
+
+abbrev f : (w : Wp) → (d : ℕ) → T5 (pz (fn w)) → ℕ
+f (wp n c) zero e0 = zero
+f (wp n c) (suc d) e0 = zero
+f (wp zero c) zero (e1 p) = zero
+f (wp n c) (suc d) (e1 p) = zero
+f (wp (suc k) c) zero (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzd : ℕ = _ in zzsame zzd (suc zero) (suc (f (wp (suc (suc k)) c) zzd p)) zzjr

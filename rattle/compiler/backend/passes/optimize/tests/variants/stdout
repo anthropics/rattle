@@ -1,6 +1,20 @@
-4 payloads: 2 switches
-5 payloads: 0 switches
-5 payloads, tested in a loop: 1 switches
-12 payloads, tested in a loop: 1 switches
-13 payloads, tested in a loop: 0 switches
-13 payloads, never moved: 0 built whole
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//compiler/test-harness:defs.bzl", "printing_test")
+
+printing_test(
+    name = "optimizer_views",
+    const_eval = True,
+    proved = False,
+    deps = [
+        "//compiler/backend/bodies:mir_library",
+        "//compiler/backend/passes/optimize/tests/rewritten",
+        "//compiler/backend/passes/optimize:mir_optimizer",
+        "//compiler/base",
+        "//compiler/limits",
+        "//compiler/mir",
+        "//compiler/pool",
+        "//library/std",
+    ],
+)

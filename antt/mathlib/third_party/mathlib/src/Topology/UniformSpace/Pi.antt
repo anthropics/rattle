@@ -1,282 +1,274 @@
--- Copyright (c) 2019 Patrick Massot. All rights reserved.
+-- Copyright (c) 2025 David Loeffler. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Massot
+-- Authors: David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Indexed product of uniform spaces
+-- # Uniform approximation by products
+--
+-- We show that if `X, Y` are compact Hausdorff spaces with `X` profinite, then any continuous
+-- function on `X × Y` valued in a ring (with a uniform structure) can be uniformly approximated by
+-- finite sums of functions of the form `f x * g y`.
 
-use mathlib.Core.Classical.Classical
-from mathlib.Data.Set.Lattice.Order use i_inf-s_union
-from mathlib.Instances.Parts.Order use basics, orders
-from mathlib.Order.Filter.CountablyGenerated use
-    Filter-comap-is_countably_generated, Filter-i_inf-is_countably_generated
-from mathlib.Order.Filter.Defs use Filter, Filter-inf_set, Filter-partial_order, NeBot, Tendstoᵖ
-from mathlib.Order.Filter.Map use Filter-map_ne_bot
-use mathlib.Order.Filter.Tendsto.Tendsto
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Function
+use mathlib.Core.Prelude.List
+from mathlib.Instances.Parts.Topology use
+    add_groups, algebras, basics, complete_lattices, continuous_maps, linear_maps,
+    monoids_with_zero, sets, tensor_products, topological_rings
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, Algebra-id, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
+    CommSemiring-to_semiring, Distrib-left_distrib_class, Distrib-right_distrib_class,
+    Distrib-to_mul, Monoid-to_semigroup, MonoidWithZero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_action_with_zero, MonoidWithZero-to_mul_zero_one_class, MulActionWithZero,
+    MulActionWithZero-to_mul_action, MulOne-to_one, MulZeroOneClass-to_mul_zero_class,
+    NegZeroClass-to_zero, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Ring, Ring-to_add_comm_group, Ring-to_semiring, SMulCommClass, SMulWithZero-to_smul_zero_class,
+    SMulZeroClass-to_smul, SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, add-mul, distrib_of_semiring,
+    map-sum, mul-add, one-smul, zero-smul, ∑∈, ∑◌, ◌→ₗ⟨◌⟩◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ⟦◌⟧₂
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, ap, dec, enc, fun_ext, in_eq, obtain, refl, subst, sym, Π_congr, ∀ᵖ, ∀₂ᵖ,
-    ∃, ∃ᵖ, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    Coded, Fin, ap, by_em, dec, fun_ext, fun_ext⁻, in_all, in_eq, in_refl, is_false, obtain,
+    obtain₃, of_false, refl, via, witness₂, witness₃, ℕ, ∀ᵖ, ∃₃, 𝟙, ◌*◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    CompleteLattice-to_complete_semilattice_inf, CompleteSemilatticeInf-to_inf_set, Countable, Set,
-    Set-Elem-sort, Set-has_membership, i_inf, i_inf-subtype'', i_inf_mono, set_of, ⨅∈, ⋃₀◌, ◌∘◌, ⨅◌
-from mathlib.Topology.Constructions use Pi-topological_space, nhds-pi
-use mathlib.Topology.Constructions.Continuous
-from mathlib.Topology.Defs.Basic use IsClosed, TopologicalSpace, TopologicalSpace-coded
-from mathlib.Topology.Defs.Filter use 𝓝◌
-from mathlib.Topology.Order.Defs use
-    TopologicalSpace-complete_lattice, TopologicalSpace-partial_order, induced_mono
-from mathlib.Topology.Separation.Hausdorff use T2Space
-from mathlib.Topology.UniformSpace.Basic use
-    UniformSpace-complete_lattice, UniformSpace-inf_set, i_inf-uniformity
-from mathlib.Topology.UniformSpace.Cauchy use Cauchy, CompleteSpace
-from mathlib.Topology.UniformSpace.Defs use
-    IsUniformInducing, UniformContinuous, UniformContinuousᵖ, UniformSpace, UniformSpace-coded,
-    UniformSpace-to_topological_space, uniformity, 𝓤◌
-use mathlib.Topology.UniformSpace.Defs.IsUniformInducing
-use std.Logic.Iff
-pub mod Cauchy where
-  pub from mathlib.Topology.UniformSpace.Cauchy.Cauchy use
-      comap-UniformSpace, i_inf-UniformSpace, i_inf-UniformSpace', iff_exists_le-nhds, «unfold»
-pub mod CompleteSpace where
-  pub from mathlib.Topology.UniformSpace.Cauchy.CompleteSpace use intro
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.CompleteSpace use iff_IsComplete-range
+    ChainCompletePartialOrder-to_partial_order, Fin-fintype, Quotient, Set, set_of, subset_refl,
+    true_implies, （◌，◌）
+from mathlib.Prelude.Topology use
+    CompactSpace, DenseRange, DenseRangeᵖ, Denseᵖ, Filter-has_membership,
+    IsSemitopologicalRing-to_is_topological_add_group, IsTopologicalRing, Prod-topological_space,
+    T2Space, TopologicalSpace, UniformSpace, UniformSpace-to_topological_space, mem-closure_iff,
+    mem-nhds-uniformity_iff_right, separately_continuous_mul_of_continuous_mul, ◌→ᶜ◌, 𝓤◌
+from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
+use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsTopologicalAddGroup
+use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
+from mathlib.Topology.Compactness.Compact use Prod-compact_space
+use mathlib.Topology.Compactness.Compact.IsCompact
+from mathlib.Topology.Connected.TotallyDisconnected use TotallyDisconnectedSpace
+use mathlib.Topology.Continuous.Continuous
+from mathlib.Topology.ContinuousMap.Algebra use
+    ContinuousMap-add_comm_monoid, ContinuousMap-algebra, ContinuousMap-has_add,
+    ContinuousMap-has_module, ContinuousMap-semiring, ContinuousMap-smul_comm_class
+use mathlib.Topology.Neighborhoods.IsOpen
+from mathlib.Topology.Sets.Closeds use Clopens-set_like, Clopens-set_like-coe
+use mathlib.Topology.Sets.Closeds.Clopens
+from mathlib.Topology.UniformSpace.Basic use nhds_set-diagonal-le-uniformity
+from mathlib.Topology.UniformSpace.CompactConvergence use
+    ContinuousMap-compact_convergence_uniform_space
+mod AddCon where
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on, to_quotient
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk', mk_add_hom
+pub mod ContinuousMap where
+  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use
+      add-comp, coe-sum, smul-comp, smul_comm_class, sum_apply
+  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use comp
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use mk
+  pub from mathlib.Topology.Separation.DisjointCover.ContinuousMap use
+      exists_finite_sum-const-indicator_approximation_of_mem-nhds-diagonal
+  pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
+      HasBasis-compact_convergence_uniformity_of_compact, mem-compact_convergence_entourage_iff
+  unfoldable pub from mathlib.Topology.CompactOpen.ContinuousMap use curry
+  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use const, fst, snd
+
 mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use Nonempty-of_NeBot
-  pub from mathlib.Order.Filter.CountablyGenerated.Filter use
-      IsCountablyGenerated, comap-is_countably_generated, i_inf-is_countably_generated
-  pub from mathlib.Order.Filter.Defs.Filter use comap, map, pi
-  pub from mathlib.Order.Filter.Map.Filter use comap-comap, comap-i_inf, comap-id'
-  pub from mathlib.Order.Filter.Pi.Filter use le-pi, map-eval-pi
-mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use eval
-  unfoldable pub from mathlib.Core.Prelude.Function use const
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use i_inter
-  pub from mathlib.Topology.Order.Defs.IsClosed use mono
-  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use eq
-  pub from mathlib.Topology.UniformSpace.Cauchy.IsClosed use is_complete
-pub mod Pi where
-  pub from mathlib.Topology.Constructions.Pi use topological_space
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+
+mod IsClopen where
+  pub from mathlib.Topology.Algebra.Indicator.IsClopen use Continuous-indicator
+
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      to_add_monoid_hom, to_add_monoid_hom'
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
+
+mod Quotient where
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+
 mod Set where
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_forall
-  pub from mathlib.Data.Set.Prod.Set use range-const-eq-diagonal
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
-pub mod UniformContinuous where
-  pub from mathlib.Topology.UniformSpace.Defs.UniformContinuous use comp, id
+  pub from mathlib.Algebra.Notation.Indicator.Set use
+      indicator, indicator_of_mem, indicator_of_not_mem
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff, mem_of_subset_of_mem
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-univᵖ
 
-mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Basic.UniformSpace use
-      comap, comap-comap, comap-i_inf, to_topological_space-i_inf
-  pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use ext, of_core_eq, to_core
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-  pub mod Core where
-    pub from mathlib.Topology.UniformSpace.Defs.UniformSpace.Core use to_topological_space
+mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use lift-tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+      lift, lift_add_hom, lift_aux
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul
 
-mod Root where
-  pub from mathlib.Prelude.Basic use i_inf
+pub mod ContinuousMap where
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {R : Type μ}
+      ⦃cR : Coded R⦄ where
+    -- A continuous function on `X × Y`, taking values in an `R`-module with a uniform structure,
+    -- can be uniformly approximated by sums of functions of the form `λ (x, y). f x • g y`.
+    --
+    -- Note that no continuity properties are assumed either for multiplication on `R`, or for the
+    -- scalar multiplication of `R` on `V`.
+    pub exists_finite_sum-smul_approximation_of_mem-uniformity {ν} :
+        {V : Type ν} ⦃cV : Coded V⦄ ⦃tX : TopologicalSpace X⦄ ⦃tdX : TotallyDisconnectedSpace X⦄
+        ⦃t2X : T2Space X⦄ ⦃cptX : CompactSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃cptY : CompactSpace Y⦄
+        ⦃gV : AddCommGroup V⦄ ⦃uV : UniformSpace V⦄ ⦃uagV : IsUniformAddGroup V⦄
+        ⦃tR : TopologicalSpace R⦄ ⦃mR : MonoidWithZero R⦄ ⦃actRV : MulActionWithZero R V⦄
+        {S : Set (V × V)} (f : (X × Y) →ᶜ V) (hS : S ∈ 𝓤 V)
+        → ∃₃ λ (n : ℕ) (g : Fin n → X →ᶜ R) (h : Fin n → Y →ᶜ V).
+          (x : X) (y : Y) → （ ⟦ f ⟧ (x, y) ， (∑ λ (i : Fin n). ⟦ g i ⟧ x • ⟦ h i ⟧ y) ） ∈ S
+    unfolding const curry DFunLike.coe Function.curry Set ◌∈ᵖ◌ ◌≤ᵖ◌
+    exists_finite_sum-smul_approximation_of_mem-uniformity {V} {S} f hS =
+        let T = set_of λ (x : (Y →ᶜ V) × (Y →ᶜ V)). ∀ᵖ λ (y : Y). （ ⟦ x.0 ⟧ y ， ⟦ x.1 ⟧ y ） ∈ᵖ S in
+        let hS' : T ∈ 𝓤 (Y →ᶜ V) = (mem-compact_convergence_entourage_iff _).1 (
+          witness₂ Set.univ S
+            (IsCompact.univ, (hS, simp (Set.mem-univᵖ, true_implies) (subset_refl T)))) in
+        obtain₃
+          (exists_finite_sum-const-indicator_approximation_of_mem-nhds-diagonal {S = T} (curry f)
+            (dec (nhds_set-diagonal-le-uniformity ⬝ T ⬝ hS')))
+          λ n U v hv.
+            let g : Fin n → X →ᶜ R = λ i.
+              mk (Set.indicator ⟦ U i ⟧ λ _. 𝟙)
+                (IsClopen.Continuous-indicator (Clopens.is_clopen (U i)) Continuous.const) in
+            witness₃ n g v λ x y. via (hv x ⬝ y) (
+              simp
+                let a : ∑ (λ i. ⟦ g i ⟧ x • ⟦ v i ⟧ y)
+                      ≡ ⟦ ∑ (λ i. Set.indicator ⟦ U i ⟧ (λ _. v i) x) ⟧ y =
+                    simp (sum_apply _) (
+                      ap ∑◌ (
+                        fun_ext λ i.
+                          by_em (x ∈ U i)
+                            (λ hi.
+                              rw (Set.indicator_of_mem hi, one-smul _, Set.indicator_of_mem hi))
+                            λ hi.
+                              simp
+                                (Set.indicator_of_not_mem {s = ⟦ U i ⟧} {a = x}
+                                    (of_false (simp (is_false hi))),
+                                  zero-smul R {A = V} _,
+                                  Set.indicator_of_not_mem {s = ⟦ U i ⟧} {a = x}
+                                    (of_false (simp (is_false hi)))))) in
+                  a)
 
-pub mod Pi where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    pub uniform_space-topology-eq {κ} :
-        (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄ ⦃U : (i : ι) → UniformSpace (α i)⦄
-        → topological_space {Y = α}
-          ≐ UniformSpace.Core.to_topological_space (UniformSpace.to_core
-              (⨅ λ (i : ι). UniformSpace.comap (Function.eval i) (U i)))
-    unfolding i_inf
-    uniform_space-topology-eq α ⦃U⦄ = in_eq (sym (
-          UniformSpace.to_topological_space-i_inf
-            ⦃u = λ i. UniformSpace.comap (Function.eval i) (U i)⦄))
+    -- A continuous function on `X × Y`, taking values in a ring `R` equipped with a uniformity
+    -- compatible with addition, can be uniformly approximated by sums of functions of the form
+    -- `λ (x, y). f x * g y`.
+    --
+    -- Note that no assumption is needed relating the multiplication on `R` to the uniformity.
+    pub exists_finite_sum-mul_approximation_of_mem-uniformity :
+        ⦃tX : TopologicalSpace X⦄ ⦃tdX : TotallyDisconnectedSpace X⦄ ⦃t2X : T2Space X⦄
+        ⦃cptX : CompactSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃cptY : CompactSpace Y⦄ ⦃rR : Ring R⦄
+        ⦃uR : UniformSpace R⦄ ⦃uagR : IsUniformAddGroup R⦄ (f : (X × Y) →ᶜ R) {S : Set (R × R)}
+        (hS : S ∈ 𝓤 R)
+        → ∃₃ λ (n : ℕ) (g : Fin n → X →ᶜ R) (h : Fin n → Y →ᶜ R).
+          (x : X) (y : Y) → （ ⟦ f ⟧ (x, y) ， (∑ λ (i : Fin n). ⟦ g i ⟧ x * ⟦ h i ⟧ y) ） ∈ S
+    exists_finite_sum-mul_approximation_of_mem-uniformity f hS =
+        exists_finite_sum-smul_approximation_of_mem-uniformity f hS
 
-    instance abbrev pub uniform_space {κ} :
-        (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄ ⦃U : (i : ι) → UniformSpace (α i)⦄
-        → UniformSpace ((i : ι) → α i)
-    uniform_space α ⦃U⦄ =
-        UniformSpace.of_core_eq
-          (UniformSpace.to_core (⨅ λ (i : ι). UniformSpace.comap (Function.eval i) (U i)))
-          topological_space (uniform_space-topology-eq α)
+  pub prod_mul-smul_comm_class {ℓ κ μ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ (Y : Type κ) ⦃cY : Coded Y⦄ (R : Type μ) ⦃cR : Coded R⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃rR : CommRing R⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄
+      → SMulCommClass R R ((X × Y) →ᶜ R)
+  prod_mul-smul_comm_class X Y R = smul_comm_class
 
-    mod _ {κ} (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄ ⦃U : (i : ι) → UniformSpace (α i)⦄ where
-      pub uniform_space-eq :
-          uniform_space α ≡ ⨅ λ (i : ι). UniformSpace.comap (Function.eval i) (U i)
-      unfolding mathlib.Topology.UniformSpace.Defs.uniformity
-      uniform_space-eq = UniformSpace.ext refl
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃rR : CommRing R⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄ where
+    -- The natural bilinear map sending `f, g` to the function `λ (x, y). f x * g y` on `X × Y`.
+    unfoldable pub prod_mul :
+        let instance itrR = prod_mul-smul_comm_class X Y R in
+        (X →ᶜ R) →ₗ⟨ R ⟩ (Y →ᶜ R) →ₗ⟨ R ⟩ (X × Y) →ᶜ R
+    prod_mul =
+        LinearMap.mk₂ R (λ f g. comp f fst * comp g snd)
+          (λ f f' g.
+            in_eq (ap (λ h. h * comp g snd) (add-comp f f' (fst {α = X} {β = Y})) ∙ add-mul _ _ _))
+          (λ r f g. in_eq (
+            ap (λ h. h * comp g snd) (smul-comp r f (fst {α = X} {β = Y}))
+            ∙ Algebra.smul-mul_assoc r _ _))
+          (λ f g g'.
+            in_eq (ap (λ h. comp f fst * h) (add-comp g g' (snd {α = X} {β = Y})) ∙ mul-add _ _ _))
+          λ r f g. in_eq (
+            ap (λ h. comp f fst * h) (smul-comp r g (snd {α = X} {β = Y}))
+            ∙ Algebra.mul-smul_comm r _ _)
 
-      pub uniformity : 𝓤 ((i : ι) → α i) ≡ ⨅ λ (i : ι). Filter.comap (λ a. (a.0 i, a.1 i)) (𝓤 (α i))
-      unfolding mathlib.Topology.UniformSpace.Defs.uniformity
-      uniformity = ap (λ u'. 𝓤 ((i : ι) → α i)) uniform_space-eq ∙ i_inf-uniformity ⦃u = _⦄
+    pub prod_mul_apply :
+        (f : X →ᶜ R) (g : Y →ᶜ R) (p : X × Y) → ⟦ ⟦ prod_mul ⟧₂ f g ⟧ p ≡ ⟦ f ⟧ p.0 * ⟦ g ⟧ p.1
+    unfolding prod_mul fst snd DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+    prod_mul_apply f g p = refl
 
-pub from Pi use uniform_space as Pi-uniform_space
+    pub prod_mul_def : (f : X →ᶜ R) (g : Y →ᶜ R) → ⟦ prod_mul ⟧₂ f g ≡ comp f fst * comp g snd
+    unfolding prod_mul DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+    prod_mul_def f g = refl
 
-instance pub is_countably_generated_pi_uniformity {ℓ κ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-    ⦃U : (i : ι) → UniformSpace (α i)⦄ ⦃cntι : Countable ι⦄
-    ⦃cgα : (i : ι) → Filter.IsCountablyGenerated (𝓤 (α i))⦄
-    → Filter.IsCountablyGenerated (𝓤 ((i : ι) → α i))
-is_countably_generated_pi_uniformity {α} =
-    rw (Pi.uniformity α)
-      (Filter.i_inf-is_countably_generated _ ⦃cgf = λ i. Filter.comap-is_countably_generated _ _⦄)
+  -- Tensor product version of `prod_mul`.
+  unfoldable pub tensor_hom {ℓ κ μ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃rR : CommRing R⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄
+      → (X →ᶜ R) ⊗⟨ R ⟩ (Y →ᶜ R) →ₗ⟨ R ⟩ (X × Y) →ᶜ R
+  tensor_hom = TensorProduct.lift prod_mul
 
-pub mod UniformContinuous where
-  pub pi {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃U : (i : ι) → UniformSpace (α i)⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄
-      {f : β → (i : ι) → α i}
-      → UniformContinuous f ↔ ((i : ι) → UniformContinuous λ (x : β). f x i)
-  unfolding UniformContinuousᵖ
-  pi {α} = simp (Pi.uniformity α, Tendsto.i_inf, Tendsto.comap_iff) Iff.rfl
+  mod _ {ℓ κ μ} {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃tX : TopologicalSpace X⦄ ⦃tY : TopologicalSpace Y⦄ ⦃rR : CommRing R⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄ where
+    pub tensor_hom-tmul : (f : X →ᶜ R) (g : Y →ᶜ R)
+        → ⟦ tensor_hom {X = X} {Y = Y} {R = R} ⟧ (f ⊗ₜ⟨ R ⟩ g)
+          ≡ ⟦ prod_mul {X = X} {Y = Y} {R = R} ⟧₂ f g
+    unfolding tensor_hom TensorProduct.lift
+    tensor_hom-tmul f g = TensorProduct.lift-tmul f g
 
-pub mod Pi where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    pub UniformContinuous-proj {κ} :
-        (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄ ⦃U : (i : ι) → UniformSpace (α i)⦄ (i : ι)
-        → UniformContinuous λ (a : (i : ι) → α i). a i
-    UniformContinuous-proj α i = UniformContinuous.pi.0 UniformContinuous.id i
+    pub DenseRange-tensor_hom :
+        ⦃cptX : CompactSpace X⦄ ⦃t2X : T2Space X⦄ ⦃cptY : CompactSpace Y⦄
+        ⦃tdX : TotallyDisconnectedSpace X⦄
+        → DenseRange ⟦ tensor_hom {X = X} {Y = Y} {R = R} ⟧
+    unfolding DenseRangeᵖ Denseᵖ
+    DenseRange-tensor_hom =
+        let instance uR = IsTopologicalAddGroup.right_uniform_space R in
+        let instance gR = IsUniformAddGroup.of_AddCommGroup {G = R} in
+        in_all λ f. mem-closure_iff.1 λ U hUo hUf.
+          obtain
+            ((Filter.HasBasis.mem_iff HasBasis-compact_convergence_uniformity_of_compact).0
+              (mem-nhds-uniformity_iff_right.0 (IsOpen.mem-nhds hUo hUf)))
+            λ J hJ. obtain (exists_finite_sum-mul_approximation_of_mem-uniformity f hJ.0) λ n r.
+              obtain r λ g r2. obtain r2 λ h hgh.
+                let T = tensor_hom {X = X} {Y = Y} {R = R} in
+                let t = ∑∈ Finset.univ λ i. TensorProduct.tmul R (g i) (h i) in
+                let F = ⟦ T ⟧ t in
+                let tm : (i : Fin n)
+                    → ⟦ T ⟧ (TensorProduct.tmul R (g i) (h i)) ≡ ⟦ prod_mul ⟧₂ (g i) (h i) =
+                  λ i.
+                    unfold AddCon.lift AddCon.lift_on AddCon.mk' AddCon.mk_add_hom
+                      AddCon.to_quotient tensor_hom DFunLike.coe Equiv.refl FreeAddMonoid.lift
+                      FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux
+                      FreeAddMonoid.to_list LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom'
+                      List.foldl Quotient Quotient.lift_on' Quotient.mk TensorProduct.lift
+                      TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.tmul in
+                    refl in
+                let e : (p : X × Y) → ⟦ F ⟧ p ≡ ∑∈ Finset.univ (λ i. ⟦ g i ⟧ p.0 * ⟦ h i ⟧ p.1) =
+                  λ p.
+                    ap (λ φ. ⟦ φ ⟧ p)
+                      (map-sum T (λ i. TensorProduct.tmul R (g i) (h i)) Finset.univ
+                        ∙ Finset.sum_congr refl λ i _. tm i)
+                    ∙ fun_ext⁻ (coe-sum Finset.univ λ i. ⟦ prod_mul ⟧₂ (g i) (h i)) p
+                    ∙ Finset.sum_apply p Finset.univ _
+                    ∙ Finset.sum_congr refl λ i _. prod_mul_apply (g i) (h i) p in
+                let hU : F ∈ U =
+                  unfold Set ◌∈ᵖ◌ in
+                  Set.mem_of_subset_of_mem hJ.1 (in_all λ p. rw (e p) (hgh p.0 p.1)) ⬝ in_refl in
+                Set.Nonempty.fold
+                  (∣ (F, (Set.mem-inter_iff F U _).1 (hU, Set.mem-range.1 (∣ (t, refl) ∣₁))) ∣₁)
 
-    pub UniformContinuous-precomp' {κ μ} :
-        {ι' : Type κ} ⦃cι' : Coded ι'⦄ (α : ι → Type μ) ⦃cα : (a : ι) → Coded (α a)⦄
-        ⦃U : (i : ι) → UniformSpace (α i)⦄ (φ : ι' → ι)
-        → UniformContinuous {β = (j : ι') → α (φ j)} λ (f : (i : ι) → α i) j. f (φ j)
-    UniformContinuous-precomp' α φ = UniformContinuous.pi.1 λ j. UniformContinuous-proj α (φ j)
-
-    pub UniformContinuous-precomp {κ μ} :
-        {ι' : Type κ} ⦃cι' : Coded ι'⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄
-        (φ : ι' → ι)
-        → UniformContinuous λ (x : ι → β). x ∘ φ
-    UniformContinuous-precomp φ = UniformContinuous-precomp' _ _
-
-    pub UniformContinuous-postcomp' {κ μ} :
-        (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄ ⦃U : (i : ι) → UniformSpace (α i)⦄
-        {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃uβ : (i : ι) → UniformSpace (β i)⦄
-        {g : (i : ι) → α i → β i} (hg : (i : ι) → UniformContinuous (g i))
-        → UniformContinuous {β = (i : ι) → β i} λ (f : (i : ι) → α i) i. g i (f i)
-    UniformContinuous-postcomp' α hg =
-        UniformContinuous.pi.1 λ i. UniformContinuous.comp (hg i) (UniformContinuous-proj α i)
-
-    pub UniformContinuous-postcomp {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄ {α : Type μ} ⦃cα : Coded α⦄
-        ⦃uα : UniformSpace α⦄ {g : α → β} (hg : UniformContinuous g)
-        → UniformContinuous λ (x : ι → α). g ∘ x
-    UniformContinuous-postcomp hg = UniformContinuous-postcomp' _ λ _. hg
-
-    pub uniform_space-comap-precomp' {κ μ} :
-        {ι' : Type κ} ⦃cι' : Coded ι'⦄ (α : ι → Type μ) ⦃cα : (a : ι) → Coded (α a)⦄
-        ⦃U : (i : ι) → UniformSpace (α i)⦄ (φ : ι' → ι)
-        → UniformSpace.comap
-            (λ (g : (x : ι) → α x) i'. g (φ i'))
-            (uniform_space λ (i' : ι'). α (φ i'))
-          ≡ ⨅ λ (i' : ι'). UniformSpace.comap (Function.eval (φ i')) (U (φ i'))
-    uniform_space-comap-precomp' α φ =
-        ap (UniformSpace.comap λ g i'. g (φ i')) (uniform_space-eq λ i'. α (φ i'))
-        ∙ UniformSpace.comap-i_inf
-        ∙ ap i_inf (fun_ext λ i'. sym UniformSpace.comap-comap)
-
-    pub uniform_space-comap-precomp {κ μ} :
-        {ι' : Type κ} ⦃cι' : Coded ι'⦄ {β : Type μ} ⦃cβ : Coded β⦄ ⦃uβ : UniformSpace β⦄
-        (φ : ι' → ι)
-        → UniformSpace.comap (λ (x : ι → β). x ∘ φ) (uniform_space λ _. β)
-          ≡ ⨅ λ (i' : ι'). UniformSpace.comap (Function.eval (φ i')) uβ
-    uniform_space-comap-precomp φ = uniform_space-comap-precomp' _ _
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃U : (i : ι) → UniformSpace (α i)⦄ (S : Set ι) where
-    pub UniformContinuous-restrict : UniformContinuous (Set.dom_restrict {π = α} S)
-    unfolding Set Set.dom_restrict
-    UniformContinuous-restrict = search UniformContinuous-precomp'
-
-    pub uniform_space-comap-restrict :
-        UniformSpace.comap (Set.dom_restrict S) (uniform_space λ i. α i.0)
-        ≡ ⨅∈ S λ (i : ι). UniformSpace.comap (Function.eval i) (U i)
-    unfolding Set.dom_restrict
-    uniform_space-comap-restrict =
-        uniform_space-comap-precomp' α (λ i. i.0)
-        ∙ i_inf-subtype'' S λ i. UniformSpace.comap (Function.eval i) (U i)
-
-pub mod Cauchy where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃U : (i : ι) → UniformSpace (α i)⦄ where
-    pub pi_iff : ⦃neι : Nonempty ι⦄ {l : Filter ((i : ι) → α i)}
-        → Cauchy l ↔ ((i : ι) → Cauchy (Filter.map (Function.eval i) l))
-    pi_iff = rw (Pi.uniform_space-eq α) (
-        Iff.trans (i_inf-UniformSpace ⦃u = λ i. UniformSpace.comap (Function.eval i) (U i)⦄)
-          (Π_congr λ i. comap-UniformSpace))
-
-    pub pi_iff' : {l : Filter ((i : ι) → α i)} ⦃nel : NeBot l⦄
-        → Cauchy l ↔ ((i : ι) → Cauchy (Filter.map (Function.eval i) l))
-    pi_iff' {l} =
-        subst (λ w. Cauchy ⦃uα = w⦄ l ↔ ((i : ι) → Cauchy (Filter.map (Function.eval i) l)))
-          (sym (Pi.uniform_space-eq α))
-          (Iff.trans (i_inf-UniformSpace' ⦃u = λ i. UniformSpace.comap (Function.eval i) (U i)⦄)
-            (Π_congr λ i. comap-UniformSpace))
-
-    pub pi : ⦃neι : Nonempty ι⦄ {l : (i : ι) → Filter (α i)} (hl : (i : ι) → Cauchy (l i))
-        → Cauchy (Filter.pi l)
-    pi {l} hl =
-        (pi_iff).1 λ i. rw (Filter.map-eval-pi l ⦃nef = λ j. (Cauchy.unfold (hl j)).0⦄ i) (hl i)
-
-pub mod Pi where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    instance pub complete {κ} :
-        (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄ ⦃U : (i : ι) → UniformSpace (α i)⦄
-        ⦃cplα : (i : ι) → CompleteSpace (α i)⦄
-        → CompleteSpace ((i : ι) → α i)
-    unfolding Tendstoᵖ
-    complete α = CompleteSpace.intro λ f hf.
-        let instance nb = (Cauchy.unfold hf).0 in
-        let c : (i : ι) → El (∃ᵖ λ x. Filter.map (Function.eval i) f ≤ᵖ 𝓝 x) =
-          λ i. enc (Cauchy.iff_exists_le-nhds.0 ((Cauchy.pi_iff' α).0 hf i)) in
-        ∣ (λ i. Classical.choose (c i),
-          rw nhds-pi (Filter.le-pi.1 λ i. Classical.choose_spec (c i))) ∣₁
-
-    pub uniform_space-comap-restrict-s_union {κ} :
-        (α : ι → Type κ) ⦃cα : (a : ι) → Coded (α a)⦄ ⦃U : (i : ι) → UniformSpace (α i)⦄
-        (𝔖 : Set (Set ι))
-        → UniformSpace.comap (Set.dom_restrict (⋃₀ 𝔖)) (uniform_space λ i. α i.0)
-          ≡ ⨅∈ 𝔖 λ (S : Set ι). UniformSpace.comap (Set.dom_restrict S) (uniform_space λ i. α i.0)
-    uniform_space-comap-restrict-s_union α ⦃U⦄ 𝔖 =
-        uniform_space-comap-restrict α (⋃₀ 𝔖)
-        ∙ i_inf-s_union 𝔖 (λ i. UniformSpace.comap (Function.eval i) (U i))
-        ∙ ap i_inf (fun_ext λ s. ap i_inf (fun_ext λ _. sym (uniform_space-comap-restrict α s)))
-
-pub from Pi use complete as Pi-complete
-
-pub mod CompleteSpace where
-  -- An infimum of complete uniformities is complete,
-  -- as long as the whole family is bounded by some common T2 topology.
-  pub i_inf {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃u : ι → UniformSpace X⦄
-      (hu : (i : ι) → CompleteSpace X ⦃uα = u i⦄)
-      (ht : ∃
-        λ (t : TopologicalSpace X). T2Space X ⦃tX = t⦄ × ((i : ι) → (u i).to_topological_space ≤ t))
-      → CompleteSpace X ⦃uα = ⨅ u⦄
-  unfolding Function.const
-  i_inf {ι} {X} ⦃u⦄ hu ht = intro ⦃uα = ⨅ u⦄ λ f hf. obtain ht λ t hh.
-      let instance nb = (Cauchy.unfold ⦃uα = _⦄ hf).0 in
-      dec ((cs (Filter.Nonempty-of_NeBot f) t hh).complete' f hf)
-    where
-      hind :
-          IsUniformInducing ⦃uα = ⨅ u⦄ ⦃uβ = Pi.uniform_space (λ _. X) ⦃U = u⦄⦄ (Function.const ι)
-      hind = IsUniformInducing.intro ⦃uα = ⨅ u⦄ ⦃uβ = Pi.uniform_space (λ _. X) ⦃U = u⦄⦄ (
-          rw (Pi.uniformity λ _. X, Filter.comap-i_inf, i_inf-uniformity)
-            (ap Root.i_inf (fun_ext λ i. Filter.comap-comap ∙ Filter.comap-id')))
-
-      cs :
-          Nonempty X
-          → (t : TopologicalSpace X)
-          → T2Space X ⦃tX = t⦄ × ((i : ι) → (u i).to_topological_space ≤ t)
-          → CompleteSpace X ⦃uα = ⨅ u⦄
-      cs hn t hh =
-          let le : Pi.topological_space ⦃t₂ = λ i. (u i).to_topological_space⦄
-              ≤ Pi.topological_space ⦃t₂ = λ _. t⦄ =
-            i_inf_mono λ i. induced_mono (hh.1 i) in
-          let cl : IsClosed ⦃tX = Pi.topological_space ⦃t₂ = λ _. t⦄⦄
-              (set_of λ (g : ι → X). ∀₂ᵖ λ (x y : ι). g x ≡ᵖ g y) =
-            rw (Set.of_pred_forall λ x (g : ι → X). ∀ᵖ λ (y : ι). g x ≡ᵖ g y) (
-              IsClosed.i_inter ⦃tX = _⦄ λ x.
-                rw (Set.of_pred_forall λ (y : ι) (g : ι → X). g x ≡ᵖ g y) (
-                  IsClosed.i_inter ⦃tX = _⦄ λ y.
-                    IsClosed.eq ⦃tX = t⦄ ⦃tY = _⦄ ⦃t2X = hh.0⦄ (Continuous.apply ⦃T = λ _. t⦄ x)
-                      (Continuous.apply ⦃T = λ _. t⦄ y))) in
-          (iff_IsComplete-range ⦃uα = ⨅ u⦄ ⦃uβ = Pi.uniform_space (λ _. X) ⦃U = u⦄⦄ hind).1 (
-            IsClosed.is_complete ⦃uα = Pi.uniform_space (λ _. X) ⦃U = u⦄⦄
-              ⦃cplα = Pi.complete (λ _. X) ⦃U = u⦄ ⦃cplα = hu⦄⦄
-              (rw (Set.range-const-eq-diagonal ⦃hβ = hn⦄) (IsClosed.mono cl le)))
+-- ── rulesets
+pub ruleset simps = (ContinuousMap.prod_mul_apply, ContinuousMap.tensor_hom-tmul)

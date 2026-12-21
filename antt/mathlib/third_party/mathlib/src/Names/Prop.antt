@@ -1,41 +1,52 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Prop`.
+-- What the library has under `ProperCone`.
 
-pub from mathlib.Basic.Countable.Defs.Prop use countable, countable'
-pub from mathlib.Basic.Finite.Defs.Prop use finite
-pub from mathlib.Basic.Logic.Basic.Prop use exists, existsᵖ, forall
-pub from mathlib.Basic.Nontrivial.Defs.Prop use nontrivial
-pub from mathlib.Core.Core.Prop use inhabited
-pub from mathlib.Data.Fintype.Card.Prop use well_founded_gt, well_founded_lt
-pub from mathlib.Data.Fintype.Sets.Prop use fintype
-pub from mathlib.Data.Set.Insert.Prop use compl-singleton
-pub from mathlib.Logic.Encodable.Basic.Prop use encodable
-pub from mathlib.MeasureTheory.MeasurableSpace.Instances.Prop use
-    measurable_singleton_class, measurable_space
-pub from mathlib.Order.Atoms.Prop use IsAtom-iff, IsCoatom-iff, is_simple_order
-pub from mathlib.Order.Basic.Prop use has_compl, partial_order
-pub from mathlib.Order.BooleanAlgebra.Defs.Prop use boolean_algebra
-pub from mathlib.Order.CompleteBooleanAlgebra.Prop use
-    complete_atomic_boolean_algebra, complete_boolean_algebra
-pub from mathlib.Order.CompleteLattice.Basic.Prop use complete_lattice, complete_linear_order
-pub from mathlib.Order.Defs.Prop.Prop use le
-pub from mathlib.Order.Defs.Unbundled.Prop use is_trans
-pub from mathlib.Order.Heyting.Basic.Prop use heyting_algebra
-pub from mathlib.Order.PropInstances.Prop use
-    Codisjoint-iff, Disjoint-iff, IsCompl-iff, bot-eq-false, bounded_order, decidable_pred_bot,
-    decidable_pred_top, decidable_rel_bot, decidable_rel_top, distrib_lattice, le_total,
-    linear_order, top-eq-true
-pub from mathlib.Topology.Order.LowerUpperTopology.Prop use is_upper
-pub from mathlib.Topology.Separation.LinearUpperLowerSetTopology.Prop use completely_normal_space
+pub from mathlib.Analysis.Convex.Cone.Basic use ProperCone
+pub from mathlib.Analysis.Convex.Cone.Basic.ProperCone use
+    Pointed-to_convex_cone, coded, coe-bot, coe-comap, coe-map, coe-positive, comap, comap-comap,
+    comap-id, convex, ext, ext_iff, is_closed, map, map-id, mem-bot, mem-comap, mem-map,
+    mem-positive, mem-to_pointed_cone, nonempty, partial_order, set_like, smul-mem, to_pointed_cone,
+    to_pointed_cone-Injective, to_pointed_cone-bot, to_pointed_cone-positive
+unfoldable pub from mathlib.Analysis.Convex.Cone.Basic.ProperCone use positive
+pub from mathlib.Analysis.Convex.Cone.Dual.ProperCone use
+    dual-dual-flip, dual-empty, dual-flip-dual, dual-i_union, dual-insert, dual-le-dual,
+    dual-s_union, dual-singleton, dual-union, dual-univ, dual-zero, hyperplane_separation,
+    hyperplane_separation_point, mem-dual, subset-dual-dual
+unfoldable pub from mathlib.Analysis.Convex.Cone.Dual.ProperCone use dual
+pub from mathlib.Analysis.Convex.Cone.InnerDual.ProperCone use
+    hyperplane_separation', hyperplane_separation_of_not_mem, inner_dual-empty, inner_dual-i_union,
+    inner_dual-inner_dual, inner_dual-insert, inner_dual-le-inner_dual, inner_dual-s_union,
+    inner_dual-singleton, inner_dual-to_submodule, inner_dual-union, inner_dual-univ,
+    inner_dual-zero, mem-inner_dual, relative_hyperplane_separation
+unfoldable pub from mathlib.Analysis.Convex.Cone.InnerDual.ProperCone use inner_dual
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Data.Set.Insert.Prop.compl-singleton,
-    mathlib.Order.PropInstances.Prop.Codisjoint-iff, mathlib.Order.PropInstances.Prop.Disjoint-iff,
-    mathlib.Order.PropInstances.Prop.IsCompl-iff)
+pub ruleset simps = (mathlib.Analysis.Convex.Cone.Basic.ProperCone.coe-bot,
+    mathlib.Analysis.Convex.Cone.Basic.ProperCone.coe-comap,
+    mathlib.Analysis.Convex.Cone.Basic.ProperCone.coe-map,
+    mathlib.Analysis.Convex.Cone.Basic.ProperCone.coe-positive,
+    mathlib.Analysis.Convex.Cone.Basic.ProperCone.comap-id,
+    mathlib.Analysis.Convex.Cone.Basic.ProperCone.map-id,
+    mathlib.Analysis.Convex.Cone.Basic.ProperCone.mem-map,
+    mathlib.Analysis.Convex.Cone.Basic.ProperCone.mem-positive,
+    mathlib.Analysis.Convex.Cone.Basic.ProperCone.to_pointed_cone-positive,
+    mathlib.Analysis.Convex.Cone.Dual.ProperCone.dual-dual-flip,
+    mathlib.Analysis.Convex.Cone.Dual.ProperCone.dual-empty,
+    mathlib.Analysis.Convex.Cone.Dual.ProperCone.dual-flip-dual,
+    mathlib.Analysis.Convex.Cone.Dual.ProperCone.dual-univ,
+    mathlib.Analysis.Convex.Cone.Dual.ProperCone.dual-zero,
+    mathlib.Analysis.Convex.Cone.Dual.ProperCone.mem-dual,
+    mathlib.Analysis.Convex.Cone.InnerDual.ProperCone.inner_dual-empty,
+    mathlib.Analysis.Convex.Cone.InnerDual.ProperCone.inner_dual-inner_dual,
+    mathlib.Analysis.Convex.Cone.InnerDual.ProperCone.inner_dual-to_submodule,
+    mathlib.Analysis.Convex.Cone.InnerDual.ProperCone.inner_dual-univ,
+    mathlib.Analysis.Convex.Cone.InnerDual.ProperCone.inner_dual-zero,
+    mathlib.Analysis.Convex.Cone.InnerDual.ProperCone.mem-inner_dual)
 
-pub ruleset unmarked = (mathlib.Order.PropInstances.Prop.decidable_pred_bot,
-    mathlib.Order.PropInstances.Prop.decidable_pred_top,
-    mathlib.Order.PropInstances.Prop.decidable_rel_bot,
-    mathlib.Order.PropInstances.Prop.decidable_rel_top)
+pub ruleset gcongr = (mathlib.Analysis.Convex.Cone.Dual.ProperCone.dual-le-dual,
+    mathlib.Analysis.Convex.Cone.InnerDual.ProperCone.inner_dual-le-inner_dual)
+
+pub ruleset grw_rules = (mathlib.Analysis.Convex.Cone.Dual.ProperCone.dual-le-dual,
+    mathlib.Analysis.Convex.Cone.InnerDual.ProperCone.inner_dual-le-inner_dual)

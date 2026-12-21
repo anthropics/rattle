@@ -1,55 +1,23 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `Own` has no method `get` in scope
+  --> crowded_name.rs:30:9
+   |
+30 |     Own.get()
+   |         ^^^
 
-macro_rules! crowd {
-    ($($name:ident $owner:ident),*) => {
-        $(
-            pub trait $name { fn get(self) -> u64; }
-            pub struct $owner;
-            impl $name for $owner { fn get(self) -> u64 { 0 } }
-        )*
-    };
-}
+error: can't move from behind a reference or a pointer, or out of a static or an array
+  --> crowded_name.rs:37:9
+   |
+37 |         it.get()
+   |         ^^
 
-crowd!(
-    T0 S0, T1 S1, T2 S2, T3 S3, T4 S4, T5 S5, T6 S6,
-    T7 S7, T8 S8, T9 S9, T10 S10, T11 S11, T12 S12, T13 S13,
-    T14 S14, T15 S15, T16 S16, T17 S17, T18 S18, T19 S19, T20 S20,
-    T21 S21, T22 S22, T23 S23, T24 S24, T25 S25, T26 S26, T27 S27,
-    T28 S28, T29 S29, T30 S30, T31 S31, T32 S32, T33 S33, T34 S34
-);
+error: a value is dropped while it is borrowed
+  --> crowded_name.rs:51:5
+   |
+51 |     }
+   |     ^
+note: the borrow is at crowded_name.rs:50:16
+   |
+50 |         lent = text.get();
+   |                ^^^^
 
-mod unseen {
-    pub trait Hidden { fn get(self) -> u64; }
-    impl Hidden for &super::Own { fn get(self) -> u64 { 1 } }
-}
-
-pub struct Own;
-
-fn not_in_scope() -> u64 {
-    Own.get()
-}
-
-mod narrow {
-    use super::T2;
-
-    pub fn moves_out(it: &super::S2) -> u64 {
-        it.get()
-    }
-}
-
-struct Text(String);
-
-trait Lent<'a> { fn get(self) -> &'a str; }
-impl<'a> Lent<'a> for &'a Text { fn get(self) -> &'a str { &self.0 } }
-
-fn outlives() -> usize {
-    let lent;
-    {
-        let text = Text(String::new());
-        lent = text.get();
-    }
-    lent.len()
-}
-
-fn main() {}
+found 3 errors

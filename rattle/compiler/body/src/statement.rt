@@ -1,170 +1,115 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Statements, as `specs/Syntax.antt` has them.
+//! Walking nested bodies to any depth.
 
-use crate::{Arguments, Arms, Body, CalleeId, Operands, Place, Types, Variable, Variables};
-use base::ItemId;
-use types::{Access, Ty, Variance, WideBits};
+ghost { from RattleLemmas.Options use MatchOption };
 
-/// An operand's variable lives in a local, as does a statement's destination.
-#[derive(Clone, Copy, Debug)]
-pub enum Operand {
-    Copy(Variable),
-    Move(Variable),
-    /// In two's complement, or a float's pattern.
-    Constant(Ty, u64),
+use crate::handle::Extent;
+use crate::{Body, Point};
+
+/// A position in a function's statements. For each body that it has entered, it keeps a frame with
+/// what its user does when that body ends.
+#[derive(Drop)]
+pub struct Walk<F> {
+    /// What is left of the innermost body.
+    rest: Body,
+    /// Each frame with what is left of the body around it, the outermost first.
+    open: Vec<(F, Body)>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnaryOp {
-    Neg,
-    Not,
-}
+impl<F> Walk<F> {
+    pub fn new() -> Self
+        ensures open { result.open ≡ [] }
+        ensures rest { result.rest.field-0.end ≡ 0 }
+    {
+        Walk {
+            rest: Body(Extent::EMPTY),
+            open: Vec::new(),
+        }
+    }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BinaryOp {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Rem,
-    BitAnd,
-    BitOr,
-    BitXor,
-    Shl,
-    Shr,
-    Eq,
-    Ne,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-}
+    pub fn over(body: Body) -> Self
+        ensures rest { result.rest ≡ body }
+        ensures open { result.open ≡ [] }
+    {
+        Walk {
+            rest: body,
+            open: Vec::new(),
+        }
+    }
 
-/// A method's `arguments` are only its own.
-#[derive(Clone, Copy, Debug)]
-pub enum Callee {
-    Function(ItemId, Arguments),
-    Method {
-        witness: Ty,
-        trait_id: ItemId,
-        index: u32,
-        arguments: Arguments,
-    },
-    /// Through the first operand's table, or a part of it, such as a supertrait's. If that operand
-    /// is a `BoxDyn`, the call frees it.
-    DynMethod {
-        in_part: Option<u32>,
-        trait_id: ItemId,
-        index: u32,
-        arguments: Arguments,
-    },
-    Indirect(Variable),
-}
+    /// Forgets an earlier walk, but keeps its memory.
+    pub fn start(&mut self, body: Body)
+    where
+        F: Drop,
+        ensures rest { self.new.rest ≡ body }
+        ensures open { self.new.open ≡ [] }
+    {
+        self.rest = body;
+        self.open.clear();
+    }
 
-#[derive(Clone, Copy, Debug)]
-pub enum Rvalue {
-    Operand(Operand),
-    /// A copy.
-    Read(Place),
-    /// A move.
-    Take(Place),
-    /// An owning borrow is a move.
-    Borrow(Access, Place),
-    /// `&raw`
-    Address(Place),
-    /// As a `u32`.
-    VariantOf(Place),
-    /// A const argument, as a `usize`.
-    ConstValue(Ty),
-    BorrowStatic(ItemId),
-    ThreadLocal(ItemId),
-    Unary(UnaryOp, Operand),
-    Binary(BinaryOp, Operand, Operand),
+    /// The innermost body's next statement. The walk moves on by one point, so it goes through what
+    /// the statement contains unless `go_to` passes that.
+    #[inline]
+    pub fn next_point(&mut self) -> Option<Point>
+        ensures point {
+            let rest = self.old.rest.field-0 in
+            MatchOption result
+              (rest.end ≤ rest.start)
+              λ it. (it.field-0 ≡ rest.start) × (rest.start < rest.end)
+        }
+        ensures moves {
+            MatchOption result
+              (self.new ≡ self.old)
+              λ it. self.new ≡ record self.old { rest.field-0.start = it.field-0 + 1 }
+        }
+    {
+        let Extent { start, end } = self.rest.0;
+        if start >= end {
+            return None;
+        }
+        self.rest.0.start = start + 1;
+        Some(Point(start))
+    }
 
-    // These give a value of the destination's type.
-    /// A constant that is too large for an operand.
-    WideConstant(WideBits),
-    Cast(Operand),
-    /// A variant, and its fields.
-    Construct(u32, Operands),
-    /// `[value; length]`
-    Repeat(Operand, Ty),
-    /// With the array's length.
-    ToSlice(Operand, Ty),
-    /// A slice's or a `dyn`'s two words, as `&*` and `&mut *` give them.
-    Reborrow(Place),
-    /// A library's `Table<T, dyn ..>`, with the witness for the table and those for the markers.
-    ToTable(Ty, Types),
-    ToPointer(CalleeId),
-}
+    /// Goes on from this point of the innermost body.
+    #[inline]
+    pub fn go_to(&mut self, point: Point)
+        ensures { self.new ≡ record self.old { rest.field-0.start = point.field-0 } }
+    {
+        self.rest.0.start = point.0;
+    }
 
-/// A step of the source that does nothing at run time.
-#[derive(Clone, Copy, Debug)]
-pub enum Note {
-    /// The clause with this number.
-    Prove(u32),
-    /// `let _ = place`
-    Mention(Place),
-    /// A type as its author wrote it.
-    Ascribe(Place, Variance, Ty),
-    /// A witness for a bound on the place's type, as a copy needs.
-    Requires(Place, Ty),
-    /// No reference to the variable may be used after this, even by a drop.
-    Ends(Variable),
-    /// A guard can't change the place while the variable is in use.
-    Freeze(Variable, Place),
-    /// A shared loan while the variable is in use. It comes before a two-phase `&mut`, as in
-    /// `v.push(v.len())`. If the variable is a `&pin mut` it also pins the place, as `&pin const` needs.
-    Reserve(Variable, Place),
-    /// The variable is in a coroutine's frame, and is about to be used.
-    Find(Variable),
-}
+    /// Walks `inner` before the rest of the innermost body.
+    #[inline]
+    pub fn enter(&mut self, inner: Body, frame: F)
+        ensures rest { self.new.rest ≡ inner }
+        ensures open { self.new.open ≡ self.old.open ++ [ (frame, self.old.rest) ] }
+    {
+        self.open.push((frame, self.rest));
+        self.rest = inner;
+    }
 
-/// Polls `future` until it is ready, and finishes it, which leaves it empty.
-#[derive(Clone, Copy, Debug)]
-pub struct Await {
-    pub destination: Variable,
-    pub future: Variable,
-    /// A local of type `Poll<Output>`, which only lowering uses.
-    pub polled: Variable,
-    pub witness: Ty,
-    /// These count from 1, in written order.
-    pub state: u32,
-    /// The variables that outlast it, which include all that are in scope and in memory.
-    pub kept: Variables,
-}
+    /// Goes back to the body around the innermost one, if there is one.
+    #[inline]
+    pub fn leave(&mut self) -> Option<F>
+        ensures {
+            MatchOption result
+              ((self.old.open ≡ []) × (self.new.open ≡ []))
+              λ frame. self.old.open ≡ self.new.open ++ [ (frame, self.new.rest) ]
+        }
+    {
+        let (frame, outer) = self.open.pop()?;
+        self.rest = outer;
+        Some(frame)
+    }
 
-#[derive(Clone, Copy, Debug)]
-pub enum Statement {
-    Assign(Variable, Rvalue),
-    Call(Variable, CalleeId, Operands),
-    /// Doesn't drop the old value.
-    Write(Place, Operand),
-    /// Takes apart this variant of a packed type, so that each field can be moved or dropped on its own.
-    Unpack(Place, u32),
-    /// Drops the old value with this witness, and writes the new one. It is for a place that is never
-    /// empty, such as `*r` or a field of a packed value.
-    Replace(Place, Operand, Ty),
-    /// With the witness of `Drop`. The function owns the place. If that is flagged, this does nothing
-    /// when it is empty.
-    Drop(Place, Ty),
-    /// The variables start empty, and end with the body. It doesn't count towards an exit's depth.
-    Scope(Variables, Body),
-
-    Branch(Operand, Body, Body),
-    /// On an enum's variant, or on an integer in a local. It takes the first arm with that key, or else
-    /// the last body.
-    Switch(Place, Arms, Body),
-    Block(Body),
-    Loop(Body),
-    /// To the end of an enclosing block or the top of an enclosing loop, counting from 0.
-    Exit(u32),
-    Return(Operand),
-    Unreachable,
-    /// With what runs if the coroutine is dropped here.
-    Await(Await, Body),
-
-    Note(Note),
+    /// What `enter` has kept, the outermost first.
+    pub fn open(&self) -> &[(F, Body)]
+        ensures { result.now ≡ self.now.open }
+    {
+        &self.open
+    }
 }

@@ -1,139 +1,168 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a row says of a success.
+-- What Linux's reply leaves in a call's buffers.
 
-from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use is_null_word
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Words use success_is_uncut
-from RattleX86Words.Proofs.Words use toNat-and, toNat-not
-use X86.Base.Bits
-from X86.Base.Bits use Byte, ofNat, toNat
-from X86.Init use eqBits, eqNat, ~~~◌, ◌&&&◌, ◌==◌
-from X86.Proofs.Basics use and_right, by_cases, eq_of_beq
-from X86.Proofs.Encode.Address use ofBytes_toBytes, zext_self
-use X86.Std.BitVec
-from X86.Std.BitVec use toNat_lt
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use
+    AreWithin, Rules, split_within, target_of
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Scatter use
+    AreInside, AreLow, all_scattered, targets_in
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Words use
+    length_of_numbers, numbers_are_bytes, or_false, same_length, take_all
+from Rattle.linux.specs.Lemmas.Operands use Room, span
+from Rattle.linux.specs.Observe use numbers
+from RattleLanguage.Bytes use Range, in_range
+from RattleLanguage.Options use all
+from RattleLists.Cases use both_true, both_true as and_right
+from RattleThreads.Kernel use filled_with, fits_buffers
+from X86.Base.Bits use Byte, toNat
 use X86.Std.List
-from X86User.Abi.Errno use EFAULT, EINVAL
-from X86User.Abi.Sysno use Sysno, eqSysno
 from X86User.Linux.External.Marshal use
-    Arg-unlessNull, Check-passes, Marshalled, Param-refusals, Result-allows, Signature-admits,
-    Signature-refusals
-from X86User.Linux.External.Signature use Check, Param, Result, Signature
-from X86User.Linux.Interface use Arg
-from X86User.Linux.Monad use isErrno, negErrno, u64At
+    Marshalled, OutBuffer, OutBuffer-fits, totalSize, wellFormedReply
+from X86User.Linux.Interface use SyscallReply
+from X86User.Linux.Monad use isErrno
 from X86User.Machine.Interface use U64
-from X86User.Proofs.Basics use all_append, all_of_mem, mem_of_any
-from X86User.Proofs.Unfold use all as x86_user-specs-Proofs-Unfold-all
-from native.Bits use bit_and_step
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Path use refl, ◌∙◌, ◌≡◌
+from native.Bool use eqb, leb, ltb
+from native.List use get_or, length
+from std.Bool use Bool, false, false≢true, true, ◌&&◌, ◌||◌
+from std.List use List, [], drop, map, ◌∷◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-abbrev are_failures : List (ℕ × Bool) → Bool
-are_failures refused = List.all refused λ it. isErrno (negErrno it.0)
+abbrev pub AllRules : List (Room U64) → Type 0
+AllRules [] = Unit {0}
+AllRules (_ ∷ rest) = Rules × AllRules rest
 
-usual_failures : (isErrno (negErrno EFAULT) ≡ true) × (isErrno (negErrno EINVAL) ≡ true)
-unfolding x86_user-specs-Proofs-Unfold-all
-usual_failures = (refl, refl)
+abbrev pub targets_for : (rooms : List (Room U64)) → AllRules rooms → List OutBuffer
+targets_for [] _ = []
+targets_for (room ∷ rest) rules = target_of room rules.0 ∷ targets_for rest rules.1
 
-if_unsure : (refused : List (ℕ × Bool))
-    → are_failures (List.map (λ (it : ℕ × Bool). (it.0, false)) refused) ≡ are_failures refused
-if_unsure [] = refl
-if_unsure (_ ∷ rest) = rw (if_unsure rest)
+abbrev pub HasTargets : List Marshalled → List (Room U64) → Type 0
+HasTargets args rooms = (rules : AllRules rooms) × (targets_in args ≡ targets_for rooms rules)
 
-mod _ (words : List U64) where
-  refuses : (arg : Arg) (param : Param) → are_failures (Param-refusals words arg param) ≡ true
-  unfolding Param-refusals Arg-unlessNull
-  refuses arg (Param.optional it) = grind_qf only (refuses arg it)
-  refuses arg (Param.perhaps it) = if_unsure _ ∙ refuses arg it
-  refuses arg (Param.checked _ it) = rw (all_append, refuses arg it) (grind_qf only usual_failures)
-  refuses _ _ = grind_qf only usual_failures
+abbrev pub limits_in : List Marshalled → List ℕ
+limits_in = List.filterMap λ (it : Marshalled). it.maxResult
 
-  refuse : (given : List (Param × Arg))
-      → are_failures (List.flatMap (λ (it : Param × Arg). Param-refusals words it.1 it.0) given)
-        ≡ true
-  refuse [] = refl
-  refuse (first ∷ rest) = rw (all_append, refuses first.1 first.0) (refuse rest)
+abbrev pub first_size : List Range → ℕ
+first_size [] = 0
+first_size (part ∷ _) = part.size
 
-  pub success_was_allowed :
-      (row : Signature) (args : List Marshalled) (allowed : U64 → Bool) (result : U64)
-      → Signature-admits row words args allowed result ≡ true
-      → isErrno result ≡ false
-      → allowed result ≡ true
-  unfolding Signature-admits
-  success_was_allowed row args _ result admitted succeeds =
-      let refused = Signature-refusals row words (List.map (λ (it : Marshalled). it.arg) args) in
-      let all_fail : are_failures refused ≡ true =
-        unfold Signature-refusals in
-        by_cases (row.call == Sysno.ioctl) (λ it. rw it) λ it. rw it (refuse _) in
-      by_cases (List.isEmpty refused) (λ empty. rw empty at admitted)
-        λ has_one.
-          by_cases (List.any refused λ it. negErrno it.0 == result)
-            (λ listed.
-              let (it, member, same) = mem_of_any _ refused listed in
-              grind_qf only (succeeds, eq_of_beq _ result same, all_of_mem _ member all_fail))
-            λ unlisted. grind_qf only (rw (has_one, unlisted) at admitted)
+abbrev pub each_fits : (result : U64) → List OutBuffer → List (List Byte) → Bool
+each_fits _ [] [] = true
+each_fits result (first ∷ rest) (bytes ∷ written) =
+    OutBuffer-fits first result bytes && each_fits result rest written
+each_fits _ _ _ = false
 
--- ## The largest success
+abbrev pub are_filled : (result : ℕ) → List (Room U64) → (received : List (List ℕ)) → Bool
+are_filled _ [] _ = true
+are_filled result (room ∷ rest) received =
+    leb (room.least result) (length (get_or received 0 []))
+    && are_filled result rest (drop 1 received)
 
-abbrev most_in : Check → ℕ
-most_in (Check.bits mask) = mask
-most_in (Check.range _ most) = most
-most_in _ = 2 ^ 64
+-- MIR receives these bytes where Linux writes those, if `Known` holds of memory.
+pub record Fills (Known : (ℕ → ℕ) → Type 0) (result : U64) (rooms : List (Room U64))
+    (written : List (OutBuffer × List Byte)) (received : List (List ℕ)) : Type 0 where
+  pub fits : fits_buffers (map (span toNat) rooms) received ≡ true
+  pub is_enough : isErrno result ≡ false → are_filled (toNat result) rooms received ≡ true
+  pub is_stored : (old : ℕ → ℕ)
+      → Known old
+      → all_scattered written old ≡ filled_with (map (span toNat) rooms) received old
 
-abbrev pub largest : Result → ℕ
-largest Result.zero = 0
-largest Result.small = 2 ^ 31 - 1
-largest (Result.atLeast _) = 2 ^ 31 - 1
-largest Result.unsigned = 2 ^ 32 - 1
-largest (Result.passing check) = most_in check
-largest (Result.infallible it) = largest it
-largest (Result.failsWith _ it) = largest it
-largest (Result.cutWith _ it) = largest it
-largest (Result.noWait it) = largest it
-largest _ = 2 ^ 64
+-- Linux's targets stand for MIR's rooms.
+pub record StandFor (filled : List Range) (Known : (ℕ → ℕ) → Type 0)
+    (shown : List (List ℕ) → List (List ℕ)) (rooms : List (Room U64)) (targets : List OutBuffer)
+    : Type 0 where
+  pub are_inside : AreInside filled (List.flatMap (λ (it : OutBuffer). it.ranges) targets)
+  pub fills : (result : U64) (written : List (List Byte))
+      → each_fits result targets written ≡ true
+      → Fills Known result rooms (List.zip targets written) (shown (map numbers written))
 
-pub within_mask : (width n mask : ℕ)
-    → n < 2 ^ width
-    → mask < 2 ^ width
-    → bit_and n (2 ^ width - 1 - mask) ≡ 0
-    → n ≤ mask
-within_mask zero _ _ low _ _ = omega low
-within_mask (suc width) n mask low fits clear =
-    let twice : 2 ^ suc width ≡ 2 ^ width * 2 = omega in
-    let half : (2 ^ suc width - 1 - mask) / 2 ≡ 2 ^ width - 1 - mask / 2 = omega (twice, fits) in
-    let step = rw half at (bit_and_step n (2 ^ suc width - 1 - mask)) in
-    omega (twice, step, clear, fits,
-      within_mask width (n / 2) (mask / 2) (omega (twice, low)) (omega (twice, fits))
-        (omega (step, clear)))
+mod _ (room : Room U64) (rules : Rules) where
+  pub is_between : (result : U64) (bytes : List Byte)
+      → OutBuffer-fits (target_of room rules) result bytes ≡ true
+      → length bytes ≤ room.size
+        × (isErrno result ≡ false → room.least (toNat result) ≤ length bytes)
+  unfolding OutBuffer-fits totalSize
+  is_between _ bytes fits = (grind_qf only (fits, same_length bytes),
+      λ succeeds. grind_qf only (fits, succeeds, same_length bytes))
 
-passes_below : (bytes : List Byte) (check : Check)
-    → Check-passes bytes check ≡ true
-    → toNat (u64At bytes 0) ≤ most_in check
-unfolding Check-passes
-passes_below bytes (Check.bits mask) holds =
-    let word = u64At bytes 0 in
-    let others = ~~~ ofNat 64 mask in
-    omega (BitVec.toNat_ofNat 64 mask,
-      within_mask 64 (toNat word) (toNat (ofNat 64 mask)) (toNat_lt word) (toNat_lt (ofNat 64 mask))
-        (rw (← toNat-not (ofNat 64 mask), ← toNat-and word others)
-          (grind_qf only (holds, is_null_word (word &&& others)))))
-passes_below _ (Check.range _ _) holds = grind_qf only holds
-passes_below bytes _ _ = omega (toNat_lt (u64At bytes 0))
+abbrev pub ArePlain : (filled : List Range) → List (Room U64) → List OutBuffer → Type 0
+ArePlain filled = StandFor filled (λ _. Unit {0}) λ outputs. outputs
 
-mod _ (given : List U64) (result : U64) (succeeds : isErrno result ≡ false) where
-  pub is_at_most :
-      (kind : Result) → Result-allows given result kind ≡ true → toNat result ≤ largest kind
-  unfolding Result-allows
-  is_at_most (Result.passing check) holds =
-      let same : u64At (Bits.toBytes result) 0 ≡ result =
-        unfold u64At Bits.toBytes in ofBytes_toBytes 64 refl 64 result ∙ zext_self 64 result in
-      rw same at (passes_below _ check (rw succeeds at holds))
-  is_at_most (Result.infallible it) holds = is_at_most it (and_right _ _ holds)
-  is_at_most (Result.failsWith _ it) holds = is_at_most it (and_right _ _ holds)
-  is_at_most (Result.noWait it) holds = is_at_most it (and_right _ _ holds)
-  is_at_most (Result.cutWith _ it) holds =
-      is_at_most it (grind_qf only (holds, success_is_uncut result succeeds))
-  is_at_most _ holds = grind_qf only (succeeds, holds, is_null_word result, toNat_lt result)
+abbrev pub may_be_filled : Room U64 → Bool
+may_be_filled room = ltb 0 room.size || eqb (toNat room.start) 1
+
+pub plain_targets : (filled : List Range) (rooms : List (Room U64)) (rules : AllRules rooms)
+    → AreLow filled
+    → AreWithin (map (span toNat) rooms) filled
+    → all may_be_filled rooms ≡ true
+    → ArePlain filled rooms (targets_for rooms rules)
+plain_targets _ [] _ _ _ _ = record {
+  are_inside = tt;
+  fills = λ _. elim [
+    | [] ↦ λ _. record { fits = refl; is_enough = λ _. refl; is_stored = λ _ _. refl }
+    | _ ∷ _ ↦ λ never. absurd (false≢true never)
+  ];
+}
+plain_targets filled (room ∷ rest) rules is_low within have_bytes =
+    let parts = split_within (span toNat room) (map (span toNat) rest) filled within in
+    let later = plain_targets filled rest rules.1 is_low parts.1 (grind_qf only have_bytes) in
+    let start = toNat room.start in
+    record {
+      are_inside =
+          (record {
+            writes = refl;
+            starts_low = grind_qf only (have_bytes, is_low start, parts.0 start);
+            within = λ address here.
+                parts.0 address (or_false (in_range (span toNat room) address) here);
+          },
+            later.are_inside);
+      fills = λ result. elim [
+        | [] ↦ λ never. absurd (false≢true never)
+        | bytes ∷ written ↦ λ do_fit.
+            let here = OutBuffer-fits (target_of room rules.0) result bytes in
+            let others = each_fits result (targets_for rest rules.1) written in
+            let size = is_between room rules.0 result bytes ((both_true here others do_fit).0) in
+            let next = later.fills result written ((and_right here others do_fit).1) in
+            let with_first = λ (old : ℕ → ℕ) (own : List Byte).
+              filled_with [ span toNat room ] [ numbers own ] old in
+            record {
+              fits =
+                  grind_qf only
+                    (numbers_are_bytes bytes, size.0, length_of_numbers bytes, next.fits);
+              is_enough = λ succeeds.
+                  grind_qf only (size.1 succeeds, length_of_numbers bytes, next.is_enough succeeds);
+              is_stored = λ old _.
+                  ap
+                    (λ own.
+                      all_scattered (List.zip (targets_for rest rules.1) written)
+                        (with_first old own))
+                    (take_all room.size bytes size.0)
+                  ∙ next.is_stored (with_first old bytes) tt;
+            }
+      ];
+    }
+
+in_parts : (result : U64) (targets : List OutBuffer) (written : List (List Byte))
+    → each_fits result targets written ≡ (
+        eqb (List.length targets) (List.length written)
+        && List.all (List.zip targets written) λ it. OutBuffer-fits it.0 result it.1)
+in_parts result (_ ∷ rest) (_ ∷ written) = grind_qf only (in_parts result rest written)
+in_parts _ [] [] = refl
+in_parts _ _ _ = grind_qf
+
+mod _ (allowed : U64 → Bool) (args : List Marshalled) where
+  pub reply_is_bounded : (given : SyscallReply)
+      → wellFormedReply allowed args given ≡ true
+      → isErrno given.result ≡ false
+      → (allowed given.result ≡ true)
+        × (List.all (limits_in args) (λ most. leb (toNat given.result) most) ≡ true)
+  unfolding wellFormedReply
+  reply_is_bounded _ holds succeeds = grind_qf only (holds, succeeds)
+
+  pub reply_fits : (given : SyscallReply)
+      → wellFormedReply allowed args given ≡ true
+      → each_fits given.result (targets_in args) given.outputs ≡ true
+  unfolding wellFormedReply
+  reply_fits given holds =
+      grind_qf only (holds, in_parts given.result (targets_in args) given.outputs)

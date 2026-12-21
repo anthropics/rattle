@@ -2,61 +2,100 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Group {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌
-from Rattle.base.contracts {𝓁} use name-Name-read-Hidden
+mod Item {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.encoding.specs.Lemmas.Rules use formats
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.object.crate.needs {𝓁} as goal
-from Rattle.object.specs.Directory use AreAlike
-from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
-from RattleLemmas.Proofs.Quantifiers use All-push
-from RattleLemmas.Proofs.Rules use bounds, common_steps
-from native.List use take
-from std.List use List, [], foldl, ◌++◌, ◌∷◌
+from Rattle.object.specs.Lemmas.Keys use key_of-injective
+from Rattle.std_lemmas.specs.Lemmas.Comparisons use Decides-bytes_eq
+from RattleLemmas.Proofs.Rules use bounds
+from native.Bool use eqb
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
 from std.Path use refl, ◌≡◌
 
-pub group-groups-loop-rest-preserved :
-    ⦃hidden-0 : name-Name-read-Hidden⦄ → goal.group-groups-loop-rest-preserved-goal
-group-groups-loop-rest-preserved known = grind (usual, common_steps)
+pub item-impl-Declaration-has_details_of-returns :
+    goal.item-impl-Declaration-has_details_of-returns-goal
+item-impl-Declaration-has_details_of-returns known = elim known.after-if-ptr_eq.branch [
+  | inl way ↦ elim way.after-if-ptr_eq-2.branch [
+    | inl way_2 ↦ grind_qf
+    | inr way_2 ↦
+        let ours = known.fields_of-self.details in
+        let theirs = known.fields_of-other.details in
+        grind_qf (Decides-bytes_eq ours.name theirs.name,
+          Decides-bytes_eq ours.interface theirs.interface,
+          bridge.same_numbers ours.interface theirs.interface)
+  ]
+  | inr way ↦ elim way.not-then-eq.branch [ inl way_2 ↦ grind_qf | inr way_2 ↦ grind_qf ]
+]
 
-pub group-groups-returns : ⦃hidden-0 : name-Name-read-Hidden⦄ → goal.group-groups-returns-goal
-group-groups-returns known = search bounds
+same_bytes : (xs ys : List ℕ) → list_eq eqb xs ys ≡ true → xs ≡ ys
+same_bytes [] [] _ = refl
+same_bytes [] (_ ∷ _) is = absurd (cc only is)
+same_bytes (_ ∷ _) [] is = absurd (cc only is)
+same_bytes (x ∷ xs) (y ∷ ys) is = grind_qf (same_bytes xs ys)
 
-pub group-impl-Group-a-at_start-returns-clause-whole :
-    goal.group-impl-Group-a-at_start-returns-clause-whole-goal
-group-impl-Group-a-at_start-returns-clause-whole known = grind (usual, common_steps)
+same_self : (xs : List ℕ) → list_eq eqb xs xs ≡ true
+same_self [] = refl
+same_self (_ ∷ xs) = grind_qf (same_self xs)
 
-fold_push : {A B : Type 0} (f : B → A → B) (start : B) (xs : List A) (x : A)
-    → foldl f start (xs ++ [ x ]) ≡ f (foldl f start xs) x
-fold_push f start [] x = refl
-fold_push f start (first ∷ xs) x = fold_push f (f start first) xs x
+pub item-impl-Declaration-matches-returns : goal.item-impl-Declaration-matches-returns-goal
+item-impl-Declaration-matches-returns known = elim known.after-if-key-key.branch [
+  | inl way ↦
+      let a = known.fields_of-self.details in
+      let b = known.fields_of-other.details in
+      grind (same_bytes a.name b.name, same_bytes a.interface b.interface,
+        bridge.same_numbers a.interface b.interface,
+        key_of-injective known.fields_of-self.symbol known.fields_of-other.symbol)
+  | inr way ↦ elim way.not-then-key-key.branch [
+    | inl way_2 ↦ grind usual
+    | inr (inl way_2) ↦ grind usual
+    | inr (inr way_2) ↦
+        let a = known.fields_of-self.details in
+        let b = known.fields_of-other.details in
+        grind_qf (same_self a.interface, bridge.same_numbers a.interface b.interface)
+  ]
+]
 
-pub group-measure_first-returns-then-not-are_alike-clause-group :
-    goal.group-measure_first-returns-then-not-are_alike-clause-group-goal
-group-measure_first-returns-then-not-are_alike-clause-group known = grind (usual, common_steps)
+pub item-impl-Encode-for-Declaration-decode-returns-in_err-symbol :
+    goal.item-impl-Encode-for-Declaration-decode-returns-in_err-symbol-goal
+item-impl-Encode-for-Declaration-decode-returns-in_err-symbol known = grind formats
 
-pub group-measure_first-loop-index-preserved : goal.group-measure_first-loop-index-preserved-goal
-group-measure_first-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let all = known.args.definitions.now in
-          let index = known.loop-index.index in
-          let item = known.element-definitions.value in
-          let is_item =
-            λ (d : _). bridge.element_is all index item d known.element-definitions.is in
-          let more : take (index + 1) all ≡ take index all ++ [ item ] =
-            rw (take_next-get_or all index item grind_qf, is_item item) in
-          rw more (rw fold_push grind_qf,
-            All-push (AreAlike known.args.first.now) _ item index-holds.1
-              (known.are_alike.ensures.value known.if-not-are_alike.is),
-            λ k d inside. grind_qf (index-holds.2 k d, is_item d));
-    })
+pub item-impl-Encode-for-Declaration-decode-returns-in_err-name :
+    goal.item-impl-Encode-for-Declaration-decode-returns-in_err-name-goal
+item-impl-Encode-for-Declaration-decode-returns-in_err-name known = grind formats
 
-pub group-measure_first-returns-clause-group : goal.group-measure_first-returns-clause-group-goal
-group-measure_first-returns-clause-group known = grind (usual, common_steps)
+pub item-impl-Encode-for-Declaration-decode-returns-in_err-read_bytes :
+    goal.item-impl-Encode-for-Declaration-decode-returns-in_err-read_bytes-goal
+item-impl-Encode-for-Declaration-decode-returns-in_err-read_bytes known = grind formats
+
+pub item-impl-Encode-for-Declaration-decode-returns :
+    goal.item-impl-Encode-for-Declaration-decode-returns-goal
+item-impl-Encode-for-Declaration-decode-returns known = grind (usual, formats)
+
+pub item-impl-Encode-for-Declaration-encode-returns :
+    goal.item-impl-Encode-for-Declaration-encode-returns-goal
+item-impl-Encode-for-Declaration-encode-returns known = grind formats
+
+pub item-impl-Encode-for-Definition-decode-returns-in_err-declaration :
+    goal.item-impl-Encode-for-Definition-decode-returns-in_err-declaration-goal
+item-impl-Encode-for-Definition-decode-returns-in_err-declaration known = grind formats
+
+pub item-impl-Encode-for-Definition-decode-returns-in_err-contents :
+    goal.item-impl-Encode-for-Definition-decode-returns-in_err-contents-goal
+item-impl-Encode-for-Definition-decode-returns-in_err-contents known = grind formats
+
+pub item-impl-Encode-for-Definition-decode-returns :
+    goal.item-impl-Encode-for-Definition-decode-returns-goal
+item-impl-Encode-for-Definition-decode-returns known = grind formats
+
+pub item-impl-Encode-for-Definition-encode-returns :
+    goal.item-impl-Encode-for-Definition-encode-returns-goal
+item-impl-Encode-for-Definition-encode-returns known = grind formats
+
+pub item-impl-Object-new-returns : goal.item-impl-Object-new-returns-goal
+item-impl-Object-new-returns known = search bounds

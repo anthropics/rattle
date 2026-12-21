@@ -1,427 +1,657 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a row's role holds, from the rows before it.
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+-- The numbers of keep_apart and keep_behind, as signed words of 64 bits.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.expand_theory.specs.Running use Into
-from Rattle.lower_build.specs.Emits use Whole
-from Rattle.lower_theory.specs.Rules use Below
-from Rattle.machine.specs.Sizes use factor
-from Rattle.machine.types use Scale, Width
-from Rattle.mid.specs.Meaning use Regs, address, base_of, effect, index_of, operand
-from Rattle.mid.types use Addr, Base, Func, Index, Inst, Operand, Reg-Type as Reg
-from Rattle.simplify_theory.specs.Uses use All, OfReg, base, index, inputs, of_addr
-from Rattle.vector.specs.Lemmas.Source.Rows use carried_later, some_same, true-false
-from Rattle.vector.specs.Lemmas.Source.Viewing use is_Carried, row_carries, row_moved, writes_at_lem
-from Rattle.vector.specs.Turns.Roles use
-    Aiming, BaseYields, CarriedRow, Holds, IndexYields, Marked, NoStep, OfBase, OfIndex, RoleOf,
-    RowCloses, Setting, StartUnder, Stepping, Steps, Widened, Yields, role_at
-from Rattle.vector.specs.Turns.Tied use Outer, Reads
-from Rattle.vector.specs.View use
-    Found, Free, carried_of, len_of, loop_of, row_at, row_of, rows_of, writes_after, writes_at,
-    written_by
-from Rattle.vector.types use
-    roles-Based as Based, roles-Indexed as Indexed, roles-Role as Role, roles-Roles as Roles,
-    turn-Turn as Turn
-from Rattle.vector_theory.specs.Going use BasePart, IndexPart, no_disp
+from Rattle.machine.types use Size, Width
+from Rattle.mid.specs.Meaning use effect, test
+from Rattle.mid.specs.Ops use bin, compare
+from Rattle.mid.types use BinOp, Cond, Func, Inst, Operand, Reg-Type as Reg, Test-Type as Test
+from Rattle.vector.specs.Sizes use Near
+from Rattle.vector.specs.Turns.Apart use lead
+from Rattle.vector.types use ranges-Range as Range
 from Rattle.vector_theory.specs.Guards use Gives
-from Rattle.vector_theory.specs.Lemmas.Guards use Gives-Into, gives_Whole, gives_so, gives_then
-from Rattle.vector_theory.specs.Lemmas.Places.Fixed use
-    Fixed-assumed, Fixed-carried, Fixed-kept, Fixed-later, Fixed-moved, Fixed-number
-from Rattle.vector_theory.specs.Lemmas.Places.Going use
-    Aims-of, Aims-same, Goes-assumed, Goes-carried, Goes-kept, Goes-later, Goes-moved, Goes-number
-from Rattle.vector_theory.specs.Stepping use Stepper
-from Rattle.vector_theory.specs.Turns use gives
-from RattleIntegers.Integer use pos
-from RattleLemmas.Widths use of_ℤ, w64
-from native.Bits use two-pow-lt-two-pow, two-pow-lt-two-pow as pow-lt
-from native.Decide use dec_lt
-from native.List use get_elem?
-from native.Nat use mod-mod
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.vector_theory.specs.Lemmas.Guards use Gives-Into, gives_Whole, gives_then
+from Rattle.vector_theory.specs.Lemmas.Places.Windows use kept_test
+from RattleIntegers.Integer use
+    neg_ℤ, negative_part, negsuc, pos, positive_part as up, ℤ, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌
+from RattleIntegers.Proofs.Integer use eq_of_parts
+from RattleLemmas.Integers use IsWithin, leb_by_signs
+from RattleLemmas.Proofs.Integers use *ℤ_parts, +ℤ_parts, neg_ℤ_parts
+from RattleLemmas.Proofs.Tests use eq_of_Passes-eqb, le_of_leb
+from RattleLemmas.Proofs.Widths use
+    FitsSigned_of_IsWithin, signed_integers, to_ℤ-of_ℤ_parts, to_ℤ-pos_parts
+from RattleLemmas.Tests use Passes
+from RattleLemmas.Widths use FitsSigned, of_ℤ, to_ℤ, w64
+from RattleLemmas.Words use truncate
+from native.Bool use eqb
+from native.Nat use mod-mod, mul-le-mul, suc-mul
+from std.Bool use Bool, false, true
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub Some-number : {a b : ℕ} → Option.some a ≡ Option.some b → a ≡ b
-Some-number {a} e = ap (λ (o : Option ℕ). elim o [ Option.none ↦ a | Option.some x ↦ x ]) e
+-- a signed number that went to bits and is read again
+abbrev pub R : ℤ → ℤ
+R z = to_ℤ w64 (of_ℤ w64 z)
 
-pub one_shift : (x : ℕ) → x < 32 → 1 * 2 ^ x % 2 ^ 64 ≡ 2 ^ x
-one_shift x small = let low : 2 ^ x < 2 ^ 64 = two-pow-lt-two-pow _ 64 omega in omega
+abbrev pub Mid : ℤ → Type 0
+Mid z = IsWithin (2 ^ 40) z
 
-pub step_by : (a b : Operand) (x y : ℕ) → Role.Step a x ≡ Role.Step b y → x ≡ y
-step_by a b x y e =
-    ap
-      (λ (r : Role). elim r [
-        | Role.Step q k ↦ k
-        | Role.Lane ↦ x
-        | Role.Sum n d ↦ x
-        | Role.Other ↦ x
-        | Role.Paced p s e a ↦ x
-      ])
-      e
+pub near_parts :
+    (x : Range) → Near x → Mid x.from × Mid x.past × Passes (leb_by_signs x.from x.past)
+near_parts x n =
+    (omega (signed_integers, n.0, n.1, n.2), omega (signed_integers, n.0, n.1, n.2), n.1)
 
-pub role_moved : (f : Func) (t : Turn) (r : Roles) (p q : Reg) (b : Operand) (x y : ℕ)
-    → p ≡ q
-    → x ≡ y
-    → RoleOf f t r (Operand.Reg p) (Role.Step b x)
-    → RoleOf f t r (Operand.Reg q) (Role.Step b y)
-role_moved f t r p q b x y same_Reg same_by h =
-    subst (λ (z : Reg). RoleOf f t r (Operand.Reg z) (Role.Step b y)) same_Reg
-      (subst (λ (k : ℕ). RoleOf f t r (Operand.Reg p) (Role.Step b k)) same_by h)
+pub sub_is : (a b : ℤ)
+    → up (a -ℤ b) + negative_part a + up b ≡ negative_part (a -ℤ b) + up a + negative_part b
+sub_is a b = let s = +ℤ_parts a (neg_ℤ b) in let n = neg_ℤ_parts b in omega (s, n.0, n.1)
 
-pub closes_at :
-    (f : Func) (t : Turn) (r : Roles) (u v : ℕ) → u ≡ v → RowCloses f t r u → RowCloses f t r v
-closes_at f t r u v same h = subst (λ (k : ℕ). RowCloses f t r k) same h
+pub read_back : (z : ℤ) → IsWithin (2 ^ 63) z → R z ≡ z
+read_back z h = let b = to_ℤ-of_ℤ_parts w64 z h in eq_of_parts (R z) z (omega (b.0, b.1))
 
-pub not_step : (a : Operand) (by : ℕ) (x : Role) → NoStep x → x ≡ Role.Step a by → ⊥
-not_step a by x none e = subst NoStep e none
+pub read_count : (r : ℕ) → r ≤ 2 ^ 20 → to_ℤ w64 r ≡ pos r
+read_count r few =
+    let near = to_ℤ-pos_parts w64 r omega in
+    eq_of_parts (to_ℤ w64 r) (pos r) (omega (near.0, near.1))
 
-mod _ (f : Func) (t : Turn) (S : Stepper) (N area : ℕ) (ρ₀ : Regs) where
-  pub holds_later : (ρ : Regs) (n n' : ℕ) (o : Operand) (x : Role)
-      → n ≤ n'
-      → Holds f t S N area ρ₀ ρ n o x
-      → Holds f t S N area ρ₀ ρ n' o x
-  holds_later ρ n n' o (Role.Step start by) early h =
-      (Goes-later (loop_of f t) S N area ρ₀ n n' _ by o early h.0,
-        λ none. Fixed-later (loop_of f t) S N area ρ₀ n n' o _ early (h.1 none))
-  holds_later ρ n n' o Role.Lane early h = tt
-  holds_later ρ n n' o (Role.Sum nth of) early h = tt
-  holds_later ρ n n' o Role.Other early h = tt
-  holds_later ρ n n' o (Role.Paced phi start per ahead) early h =
-      (h.0, h.1, h.2, Goes-later (loop_of f t) S N area ρ₀ n n' _ _ o early h.3)
+wadd : (x y : ℤ) (h k : ℕ) → IsWithin h x → IsWithin k y → IsWithin (h + k) (x +ℤ y)
+wadd x y h k a b = let s = +ℤ_parts x y in omega (a, b, s)
 
-  -- what ρ and ρ' share
-  pub Holds-kept : (ρ ρ' : Regs) (m n : ℕ) (o : Operand) (x : Role)
-      → Below m ρ ρ'
-      → StartUnder m x
-      → Holds f t S N area ρ₀ ρ n o x
-      → Holds f t S N area ρ₀ ρ' n o x
-  Holds-kept ρ ρ' m n o (Role.Step (Operand.Reg r) by) below under h = rw (below r.id under) h
-  Holds-kept ρ ρ' m n o (Role.Step (Operand.Imm c) by) below under h = h
-  Holds-kept ρ ρ' m n o Role.Lane below under h = tt
-  Holds-kept ρ ρ' m n o (Role.Sum nth of) below under h = tt
-  Holds-kept ρ ρ' m n o Role.Other below under h = tt
-  Holds-kept ρ ρ' m n o (Role.Paced phi start per ahead) below under h =
-      (rw (below start.id under.0) h.0, below per.id under.1 ∙ h.1, h.2, h.3)
+wsub : (x y : ℤ) (h k : ℕ) → IsWithin h x → IsWithin k y → IsWithin (h + k) (x -ℤ y)
+wsub x y h k a b = let s = sub_is x y in omega (a, b, s)
 
-  -- An operand that a row reads: its writer comes before the row, or it stands.
-  pub Holds-role : (r : Roles) (n m : ℕ) (ρ : Regs) (a : Operand) (x : Role)
-      → Setting f t S N area ρ₀ r n m ρ
-      → OfReg (Free f t n) a
-      → OfReg (Reads f t) a
-      → RoleOf f t r a x
-      → Holds f t S N area ρ₀ ρ n a x
-  Holds-role r n m ρ (Operand.Imm c) x setting free reads is =
-      rw is (Goes-number (loop_of f t) S N area ρ₀ n c,
-        λ none. Fixed-number (loop_of f t) S N area ρ₀ n c)
-  Holds-role r n m ρ (Operand.Reg d) x setting free reads (inl (un, is)) =
-      let same : ρ₀ d.id ≡ ρ d.id = setting.tied d.id (reads, inl un) in
-      rw (is, sym same) (Goes-kept (loop_of f t) S N area ρ₀ n d un,
-          λ none. Fixed-kept (loop_of f t) S N area ρ₀ n d un)
-  Holds-role r n m ρ (Operand.Reg d) x setting free reads (inr (u, writer, is)) =
-      let early : u < n = elim (dec_lt u n) [
-        | yes l ↦ l
-        | no g ↦ absurd (
-            true-false (writes_at f t d.id u) (writes_at_lem f t u d.id writer.2)
-              (free u omega writer.0))
-      ] in
-      rw is (
-        holds_later ρ (suc u) n (Operand.Reg d) (role_at r u) omega
-          (setting.started u d early writer.1))
+wpos : (r : ℕ) → r ≤ 2 ^ 20 → IsWithin (2 ^ 21) (pos r)
+wpos r few = omega
 
-  pub Under-more : (m m' : ℕ) (x : Role) → m ≤ m' → StartUnder m x → StartUnder m' x
-  Under-more m m' (Role.Step (Operand.Reg d) by) low h = omega
-  Under-more m m' (Role.Step (Operand.Imm c) by) low h = tt
-  Under-more m m' Role.Lane low h = tt
-  Under-more m m' (Role.Sum nth of) low h = tt
-  Under-more m m' Role.Other low h = tt
-  Under-more m m' (Role.Paced phi start per ahead) low h = (omega h.0, omega h.1)
+wtwice : (r : ℕ) → r ≤ 2 ^ 20 → IsWithin (2 ^ 22) (pos 2 *ℤ pos r)
+wtwice r few = let f = *ℤ_parts (pos 2) (pos r) in omega (few, f.0, f.1)
 
-  -- lines that leave the registers below m leave the setting
-  pub Setting-kept : (r : Roles) (n m : ℕ) (ρ ρ' : Regs)
-      → Below m ρ ρ'
-      → Setting f t S N area ρ₀ r n m ρ
-      → Setting f t S N area ρ₀ r n m ρ'
-  Setting-kept r n m ρ ρ' below setting = record {
-    found = setting.found;
-    tied = λ x outer. setting.tied x outer ∙ sym (below x (setting.outers x outer));
-    started = λ u d early w.
-        Holds-kept ρ ρ' m (suc u) (Operand.Reg d) (role_at r u) below (setting.under u early)
-          (setting.started u d early w);
-    kept = λ u w d a h row.
-        let (low, read, named) = setting.kept u w d a h row in
-        (low, λ x keeps. read x keeps ∙ sym (below h.id low), named);
-    narrow = setting.narrow;
-    counter = setting.counter;
-    under = setting.under;
-    outers = setting.outers;
-  }
+wone : IsWithin 2 (pos 1)
+wone = omega
 
-  pub Setting-up : (r : Roles) (n m m' : ℕ) (ρ : Regs)
-      → m ≤ m'
-      → Setting f t S N area ρ₀ r n m ρ
-      → Setting f t S N area ρ₀ r n m' ρ
-  Setting-up r n m m' ρ low setting = record {
-    found = setting.found;
-    tied = setting.tied;
-    started = setting.started;
-    kept = λ u w d a h row.
-        let (early, read, named) = setting.kept u w d a h row in (omega, read, named);
-    narrow = setting.narrow;
-    counter = setting.counter;
-    under = λ u early. Under-more m m' (role_at r u) low (setting.under u early);
-    outers = λ x outer. omega (setting.outers x outer);
-  }
+wider : (z : ℤ) (h : ℕ) → IsWithin h z → h ≤ 2 ^ 63 → IsWithin (2 ^ 63) z
+wider z h a few = omega
 
--- a register that steps, copied into a new one, as the base of an address
-pub base_Gives :
-    (f : Func) (t : Turn) (r : Roles) (o o' : Rattle.mid.types.Func) (b h : Reg) (start : Operand)
-    (by : ℕ)
-    → RoleOf f t r (Operand.Reg b) (Role.Step start by)
-    → Into o o' (Inst.Move h start) h
-    → Gives o o'
-        (BaseYields f t r o.nregs (Base.Reg b) (Option.some record { base = Base.Reg h; by = by }))
-unfolding effect
-base_Gives f t r o o' b h start by role into =
-    gives_so o.nregs o.nregs o o' _ _
-      (Gives-Into o o' (Inst.Move h start) h (λ area ρ. operand ρ start) into λ area ρ m. refl)
-      (λ whole. omega)
-      λ whole area ρ ρ' below is g H N ρ₀ n setting free reads.
-        rw is
-          (Holds-role f t _ N area ρ₀ r n o.nregs ρ (Operand.Reg b) (Role.Step start by) setting
-            free reads role).0
+mod _ (P F Q G : ℤ) (r : ℕ) (p : Mid P) (f : Mid F) (q : Mid Q) (g : Mid G) (few : r ≤ 2 ^ 20) where
+  abbrev pub s₁ : ℤ
+  s₁ = R P +ℤ to_ℤ w64 r
 
--- and as its index
-pub index-Gives :
-    (f : Func) (t : Turn) (r : Roles) (o o' : Rattle.mid.types.Func) (b h : Reg) (s : Scale)
-    (start : Operand) (by : ℕ)
-    → RoleOf f t r (Operand.Reg b) (Role.Step start by)
-    → Into o o' (Inst.Move h start) h
-    → Gives o o' (
-        IndexYields f t r o.nregs
-          (Index.Scaled b s)
-          (Option.some record { index = Index.Scaled h s; by = by * factor s % 2 ^ 64 }))
-unfolding effect
-index-Gives f t r o o' b h s start by role into =
-    gives_so o.nregs o.nregs o o' _ _
-      (Gives-Into o o' (Inst.Move h start) h (λ area ρ. operand ρ start) into λ area ρ m. refl)
-      (λ whole. omega)
-      λ whole area ρ ρ' below is g H N ρ₀ n setting free reads. (operand ρ start, by,
-        (Holds-role f t _ N area ρ₀ r n o.nregs ρ (Operand.Reg b) (Role.Step start by) setting free
-          reads role).0,
-        ap (λ (x : ℕ). x * factor s) is, mod-mod (by * factor s) (2 ^ 64))
+  abbrev pub s₂ : ℤ
+  s₂ = R s₁ -ℤ R F
 
-base_read : (P : ℕ → Type 0) (b : Base) → OfReg P (base b) → OfBase P b
-base_read P Base.Area h = tt
-base_read P (Base.Reg r) h = h
+  abbrev pub s₃ : ℤ
+  s₃ = R s₂ -ℤ pos 1
 
-index_read : (P : ℕ → Type 0) (i : Index) → OfReg P (index i) → OfIndex P i
-index_read P Index.None h = tt
-index_read P (Index.Scaled r s) h = h
+  abbrev pub t₁ : ℤ
+  t₁ = R P -ℤ R F
 
-base_stays : (area m : ℕ) (ρ ρ' : Regs) (b : Base)
-    → Below m ρ ρ'
-    → OfBase (λ x. x < m) b
-    → base_of area ρ' b ≡ base_of area ρ b
-base_stays area m ρ ρ' Base.Area below under = refl
-base_stays area m ρ ρ' (Base.Reg r) below under = below r.id under
+  abbrev pub t₂ : ℤ
+  t₂ = R t₁ +ℤ R Q
 
--- Both parts of an address, and the line that gives the first turn's address: they aim as the
--- address does.
-pub aim_Gives :
-    (f : Func) (t : Turn) (r : Roles) (o o₁ o₂ o₃ : Func) (a : Addr) (b : Based) (i : Indexed)
-    (dst : Reg)
-    → Gives o o₁ (BaseYields f t r o.nregs a.base (Option.some b))
-    → Gives o₁ o₂ (IndexYields f t r o₁.nregs a.index (Option.some i))
-    → Into o₂ o₃ (Inst.Lea dst record { base = b.base; index = i.index; disp = pos 0 }) dst
-    → (Whole o₁ → OfBase (λ x. x < o₁.nregs) b.base)
-    → (Whole o₂ → OfIndex (λ x. x < o₂.nregs) i.index)
-    → Gives o o₃ (Aiming f t r o.nregs a (Role.Step (Operand.Reg dst) ((b.by + i.by) % 2 ^ 64)))
-unfolding effect address
-aim_Gives f t r o o₁ o₂ o₃ a b i dst base_lines index_lines into base_under index_under =
-    let first : Addr = record { base = b.base; index = i.index; disp = pos 0 } in
-    let lea =
-      Gives-Into o₂ o₃ (Inst.Lea dst first) dst (λ area ρ. address area ρ first) into
-        λ area ρ m. refl in
-    let whole₁ : Whole o₃ → Whole o₂ × (o₂.nregs ≤ o₃.nregs) =
-      λ whole. gives_Whole _ _ _ _ lea whole in
-    gives_then o.nregs o.nregs o₂.nregs o o₂ o₃ _ _ _
-      (gives_then o.nregs o.nregs o₁.nregs o o₁ o₂ _ _
-        (λ area ρ ρ₂.
-          (g : Roles) (H : Regs) (N : ℕ) (ρ₀ : Regs) (n : ℕ)
-          → Setting f t (Stepping f t g H area ρ₀) N area ρ₀ r n o.nregs ρ
-          → All (OfReg (Free f t n)) (of_addr a [])
-          → All (OfReg (Reads f t)) (of_addr a [])
-          → BasePart (loop_of f t) (Stepping f t g H area ρ₀) N area ρ₀ n a.base
-              (base_of area ρ₂ b.base) b.by
-            × IndexPart (loop_of f t) (Stepping f t g H area ρ₀) N area ρ₀ n a.index
-                (index_of area ρ₂ i.index) i.by)
-        base_lines index_lines
-        (λ whole.
-          (omega, (gives_Whole _ _ _ _ base_lines (gives_Whole _ _ _ _ index_lines whole).0).1))
-        λ whole area ρ ρ₁ ρ₂ below₁ below₂ first_part second_part g H N ρ₀ n setting free reads.
-          let whole₀ = gives_Whole _ _ _ _ index_lines whole in
-          let more = (gives_Whole _ _ _ _ base_lines whole₀.0).1 in
-          let base_free = base_read _ a.base free.0 in
-          let base_reads = base_read _ a.base reads.0 in
-          let index_free = index_read _ a.index free.1.0 in
-          let index_Reads = index_read _ a.index reads.1.0 in
-          let setting₁ =
-            Setting-up f t (Stepping f t g H area ρ₀) N area ρ₀ r n o.nregs o₁.nregs ρ₁ more (
-              Setting-kept f t (Stepping f t g H area ρ₀) N area ρ₀ r n o.nregs ρ ρ₁ below₁
-                setting) in
-          let stays = base_stays area o₁.nregs ρ₁ ρ₂ b.base below₂ (base_under whole₀.0) in
-          (rw stays (first_part g H N ρ₀ n setting base_free base_reads),
-            second_part g H N ρ₀ n setting₁ index_free index_Reads))
-      lea
-      (λ whole.
-        let w₂ = whole₁ whole in
-        let w₁ = gives_Whole _ _ _ _ index_lines w₂.0 in
-        let w₀ = gives_Whole _ _ _ _ base_lines w₁.0 in (omega, omega))
-      λ whole area ρ ρ₂ ρ₃ below₂ below₃ parts is g H N ρ₀ n setting free reads.
-        let (bp, ip) = parts g H N ρ₀ n setting free reads in
-        let x = base_of area ρ₂ b.base in
-        let y = index_of area ρ₂ i.index in
-        let none : of_ℤ w64 (pos 0) ≡ 0 = refl in
-        Aims-same (loop_of f t) (Stepping f t g H area ρ₀) N area ρ₀ n ((x + y) % 2 ^ 64)
-          (ρ₃ dst.id) (b.by + i.by) ((b.by + i.by) % 2 ^ 64) (no_disp a) (rw is omega) omega
-          (Aims-of (loop_of f t) (Stepping f t g H area ρ₀) N area ρ₀ n x y b.by i.by a bp ip)
+  abbrev pub t₃ : ℤ
+  t₃ = R t₂ -ℤ R G
 
--- the row that takes phi reads it, and it comes from before the turn
-pub Outer-carried : (f : Func) (t : Turn) (n : ℕ) (phi : Reg)
-    → n < len_of f t
-    → carried_of (row_of f t n) ≡ Option.some phi
-    → Outer f t phi.id
-Outer-carried f t n phi low carried =
-    let (later, d, is) = carried_later (writes_after f t n) (row_at f t n) phi carried in
-    (inl (n, low, λ all. (rw is at all).0 refl), inr (is_Carried f t n phi phi low carried refl))
+  abbrev pub m₁ : ℤ
+  m₁ = pos 2 *ℤ to_ℤ w64 r
 
--- a row that takes phi, which the guess says steps by by
-pub carried_Gives : (f : Func) (t : Turn) (r r' : Roles) (o o' : Func) (held phi s : Reg) (by : ℕ)
-    → Into o o' (Inst.Move s (Operand.Reg phi)) s
-    → Gives o o' λ area ρ ρ'. (n : ℕ)
-        → CarriedRow f t held phi n
-        → Yields f t r r' o.nregs n (Role.Step (Operand.Reg s) by) area ρ ρ'
-unfolding effect
-carried_Gives f t r r' o o' held phi s by into =
-    gives_so o.nregs o.nregs o o' _ _
-      (Gives-Into o o' (Inst.Move s (Operand.Reg phi)) s (λ area ρ. ρ phi.id) into λ area ρ m. refl)
-      (λ whole. omega)
-      λ whole area ρ ρ' below is n row g H N ρ₀ setting narrowed same d written.
-        let (low, carried, wrote) = row in
-        let (d', at, wrote') = row_carries f t n phi low carried in
-        let same_d : d' ≡ d = some_same d' d (sym wrote' ∙ written) in
-        let steps : Steps f t g phi.id by = (n, held, Operand.Reg s, carried, low, same) in
-        let tie : ρ₀ phi.id ≡ ρ phi.id =
-          setting.tied phi.id (Outer-carried f t n phi low carried) in
-        (rw (is, sym tie, sym same_d)
-            (Goes-carried (loop_of f t) (Stepping f t g H area ρ₀) N area ρ₀ n by d' phi at
-              (inl steps)),
-          λ none.
-            let still : Steps f t g phi.id 0 = rw none at steps in
-            rw (is, sym tie, sym same_d)
-              (Fixed-carried (loop_of f t) (Stepping f t g H area ρ₀) N area ρ₀ n n d' phi at
-                (omega) (inl still)))
+  abbrev pub t₄ : ℤ
+  t₄ = R t₃ +ℤ R m₁
 
--- what a move passes on
-moved_Holds :
-    (f : Func) (t : Turn) (S : Stepper) (N area : ℕ) (ρ₀ ρ : Regs) (n : ℕ) (d : Reg) (a : Operand)
-    (x : Role)
-    → get_elem? (rows_of f t) n ≡ some (gives d (Inst.Move d a))
-    → Holds f t S N area ρ₀ ρ n a x
-    → Holds f t S N area ρ₀ ρ (suc n) (Operand.Reg d) x
-moved_Holds f t S N area ρ₀ ρ n d a (Role.Step start by) row h =
-    (Goes-moved (loop_of f t) S N area ρ₀ n n _ by d a row omega h.0,
-      λ none. Fixed-moved (loop_of f t) S N area ρ₀ n n d a _ row omega (h.1 none))
-moved_Holds f t S N area ρ₀ ρ n d a Role.Lane row h = tt
-moved_Holds f t S N area ρ₀ ρ n d a (Role.Sum nth of) row h = tt
-moved_Holds f t S N area ρ₀ ρ n d a Role.Other row h = tt
-moved_Holds f t S N area ρ₀ ρ n d a (Role.Paced phi start per ahead) row h =
-    (h.0, h.1, h.2, Goes-moved (loop_of f t) S N area ρ₀ n n _ _ d a row omega h.3)
+  abbrev pub t₅ : ℤ
+  t₅ = R t₄ -ℤ pos 1
 
-pub assumed_Holds :
-    (f : Func) (t : Turn) (S : Stepper) (N area : ℕ) (ρ₀ ρ : Regs) (n : ℕ) (w : Width) (d a : Reg)
-    (x : Role)
-    → get_elem? (rows_of f t) n ≡ some (gives d (Inst.AssumeFits w d a))
-    → Holds f t S N area ρ₀ ρ n (Operand.Reg a) x
-    → Holds f t S N area ρ₀ ρ (suc n) (Operand.Reg d) x
-assumed_Holds f t S N area ρ₀ ρ n w d a (Role.Step start by) row h =
-    (Goes-assumed (loop_of f t) S N area ρ₀ n n _ by w d a row omega h.0,
-      λ none. Fixed-assumed (loop_of f t) S N area ρ₀ n n w d a _ row omega (h.1 none))
-assumed_Holds f t S N area ρ₀ ρ n w d a Role.Lane row h = tt
-assumed_Holds f t S N area ρ₀ ρ n w d a (Role.Sum nth of) row h = tt
-assumed_Holds f t S N area ρ₀ ρ n w d a Role.Other row h = tt
-assumed_Holds f t S N area ρ₀ ρ n w d a (Role.Paced phi start per ahead) row h =
-    (h.0, h.1, h.2, Goes-assumed (loop_of f t) S N area ρ₀ n n _ _ w d a row omega h.3)
+  pub s₁_is : s₁ ≡ P +ℤ pos r
+  s₁_is = rw (read_back P (wider P (2 ^ 40) p omega), read_count r few) refl
 
--- the row reads what it reads, and that is written before it
-pub Free-input : (f : Func) (t : Turn) (n : ℕ)
-    → Found f t
-    → n < len_of f t
-    → carried_of (row_of f t n) ≡ Option.none
-    → All (OfReg (Free f t n)) (inputs (row_at f t n))
-Free-input f t n found low plainly = rw plainly at (found.places n low).1
+  pub s₂_is : s₂ ≡ (P +ℤ pos r) -ℤ F
+  s₂_is =
+      rw (s₁_is,
+          read_back (P +ℤ pos r) (
+            wider (P +ℤ pos r) (2 ^ 40 + 2 ^ 21) (wadd P (pos r) (2 ^ 40) (2 ^ 21) p (wpos r few))
+              omega),
+          read_back F (wider F (2 ^ 40) f omega))
+        refl
 
--- what a row reads first and second
-pub Reads-first : (f : Func) (t : Turn) (n : ℕ) (a : Operand) (rest : List Operand)
-    → n < len_of f t
-    → inputs (row_at f t n) ≡ a ∷ rest
-    → OfReg (Reads f t) a
-Reads-first f t n (Operand.Imm c) rest low e = tt
-Reads-first f t n (Operand.Reg r) rest low e = inl (n, low, λ all. (rw e at all).0 refl)
+  pub s₃_is : s₃ ≡ ((P +ℤ pos r) -ℤ F) -ℤ pos 1
+  s₃_is =
+      rw (s₂_is,
+          read_back ((P +ℤ pos r) -ℤ F) (
+            wider ((P +ℤ pos r) -ℤ F) (2 ^ 40 + 2 ^ 21 + 2 ^ 40)
+              (wsub (P +ℤ pos r) F (2 ^ 40 + 2 ^ 21) (2 ^ 40)
+                (wadd P (pos r) (2 ^ 40) (2 ^ 21) p (wpos r few)) f)
+              omega))
+        refl
 
-pub Reads-second : (f : Func) (t : Turn) (n : ℕ) (a b : Operand) (rest : List Operand)
-    → n < len_of f t
-    → inputs (row_at f t n) ≡ a ∷ b ∷ rest
-    → OfReg (Reads f t) b
-Reads-second f t n a (Operand.Imm c) rest low e = tt
-Reads-second f t n a (Operand.Reg r) rest low e = inl (n, low, λ all. (rw e at all).1.0 refl)
+  pub t₁_is : t₁ ≡ P -ℤ F
+  t₁_is = rw (read_back P (wider P (2 ^ 40) p omega), read_back F (wider F (2 ^ 40) f omega)) refl
 
--- the row that moves a into d has a's role
-pub moved_Yields :
-    (f : Func) (t : Turn) (r r' : Roles) (m n : ℕ) (d : Reg) (a : Operand) (x : Role) (area : ℕ)
-    (ρ : Regs)
-    → n < len_of f t
-    → row_at f t n ≡ Inst.Move d a
-    → carried_of (row_of f t n) ≡ Option.none
-    → RoleOf f t r a x
-    → Yields f t r r' m n x area ρ ρ
-moved_Yields f t r r' m n d a x area ρ low is plainly role g H N ρ₀ setting narrowed same d'
-      written =
-    let free = rw is at (Free-input f t n setting.found low plainly) in
-    let reads = Reads-first f t n a [] low (ap inputs is) in
-    let same_d : d ≡ d' = some_same d d' (sym (ap written_by is) ∙ written) in
-    rw (sym same_d) (
-      moved_Holds f t _ N area ρ₀ ρ n d a x (row_moved f t n d a low is plainly)
-        (Holds-role f t _ N area ρ₀ r n m ρ a x setting free.0 reads role))
+  pub t₂_is : t₂ ≡ (P -ℤ F) +ℤ Q
+  t₂_is =
+      rw (t₁_is,
+          read_back (P -ℤ F)
+            (wider (P -ℤ F) (2 ^ 40 + 2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) omega),
+          read_back Q (wider Q (2 ^ 40) q omega))
+        refl
 
--- a role that does not step holds nothing
-pub Yields-none : (f : Func) (t : Turn) (r r' : Roles) (m n : ℕ) (x : Role) (area : ℕ) (ρ ρ' : Regs)
-    → NoStep x
-    → Yields f t r r' m n x area ρ ρ'
-Yields-none f t r r' m n (Role.Step a by) area ρ ρ' none = absurd none
-Yields-none f t r r' m n Role.Lane area ρ ρ' none = λ g H N ρ₀ s narrowed same d written. tt
-Yields-none f t r r' m n (Role.Sum nth of) area ρ ρ' none = λ g H N ρ₀ s narrowed same d written. tt
-Yields-none f t r r' m n Role.Other area ρ ρ' none = λ g H N ρ₀ s narrowed same d written. tt
-Yields-none f t r r' m n (Role.Paced phi start per ahead) area ρ ρ' none = absurd none
+  pub t₃_is : t₃ ≡ ((P -ℤ F) +ℤ Q) -ℤ G
+  t₃_is =
+      rw (t₂_is,
+          read_back ((P -ℤ F) +ℤ Q) (
+            wider ((P -ℤ F) +ℤ Q) (2 ^ 40 + 2 ^ 40 + 2 ^ 40)
+              (wadd (P -ℤ F) Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) q)
+              omega),
+          read_back G (wider G (2 ^ 40) g omega))
+        refl
 
-pub under_none : (m : ℕ) (x : Role) → NoStep x → StartUnder m x
-under_none m (Role.Step a by) none = absurd none
-under_none m Role.Lane none = tt
-under_none m (Role.Sum nth of) none = tt
-under_none m Role.Other none = tt
-under_none m (Role.Paced phi start per ahead) none = absurd none
+  pub m₁_is : m₁ ≡ pos 2 *ℤ pos r
+  m₁_is = rw (read_count r few) refl
 
--- the mark that note_narrow may make, on the row that takes phi
-pub Marked-from : (f : Func) (t : Turn) (held phi : Reg) (by n : ℕ) (r r' : Roles) (a : Operand)
-    → Widened f t held phi by r r'
-    → CarriedRow f t held phi n
-    → Marked f t r r' n (Role.Step a by)
-Marked-from f t held phi by n r r' a w row = (w.0, w.1, w.2,
-    elim w.3 [
-      | inl same ↦ inl same
-      | inr (none, some_phi, one, narrow) ↦
-          inr (held, phi, a, none, some_phi, row, narrow, ap (Role.Step a) one)
-    ],
-    w.4)
+  pub t₄_is : t₄ ≡ (((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)
+  t₄_is =
+      rw (t₃_is, m₁_is,
+          read_back (((P -ℤ F) +ℤ Q) -ℤ G) (
+            wider (((P -ℤ F) +ℤ Q) -ℤ G) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40)
+              (wsub ((P -ℤ F) +ℤ Q) G (2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 40)
+                (wadd (P -ℤ F) Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) q) g)
+              omega),
+          read_back (pos 2 *ℤ pos r) (wider (pos 2 *ℤ pos r) (2 ^ 22) (wtwice r few) omega))
+        refl
+
+  pub t₅_is : t₅ ≡ ((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) -ℤ pos 1
+  t₅_is =
+      rw (t₄_is,
+          read_back ((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) (
+            wider ((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r))
+              (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 22)
+              (wadd (((P -ℤ F) +ℤ Q) -ℤ G) (pos 2 *ℤ pos r) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40)
+                (2 ^ 22)
+                (wsub ((P -ℤ F) +ℤ Q) G (2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 40)
+                  (wadd (P -ℤ F) Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) q) g)
+                (wtwice r few))
+              omega))
+        refl
+
+  pub s₃_back : R s₃ ≡ ((P +ℤ pos r) -ℤ F) -ℤ pos 1
+  s₃_back =
+      rw (s₃_is,
+          read_back (((P +ℤ pos r) -ℤ F) -ℤ pos 1) (
+            wider (((P +ℤ pos r) -ℤ F) -ℤ pos 1) (2 ^ 40 + 2 ^ 21 + 2 ^ 40 + 2)
+              (wsub ((P +ℤ pos r) -ℤ F) (pos 1) (2 ^ 40 + 2 ^ 21 + 2 ^ 40) 2
+                (wsub (P +ℤ pos r) F (2 ^ 40 + 2 ^ 21) (2 ^ 40)
+                  (wadd P (pos r) (2 ^ 40) (2 ^ 21) p (wpos r few)) f)
+                wone)
+              omega))
+        refl
+
+  pub t₅_back : R t₅ ≡ ((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) -ℤ pos 1
+  t₅_back =
+      rw (t₅_is,
+          read_back (((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) -ℤ pos 1) (
+            wider (((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) -ℤ pos 1)
+              (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 22 + 2)
+              (wsub ((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) (pos 1)
+                (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 22) 2
+                (wadd (((P -ℤ F) +ℤ Q) -ℤ G) (pos 2 *ℤ pos r) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40)
+                  (2 ^ 22)
+                  (wsub ((P -ℤ F) +ℤ Q) G (2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 40)
+                    (wadd (P -ℤ F) Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) q)
+                    g)
+                  (wtwice r few))
+                wone)
+              omega))
+        refl
+
+  pub s₂_fits : FitsSigned w64 s₂
+  s₂_fits = rw s₂_is (
+      FitsSigned_of_IsWithin w64 ((P +ℤ pos r) -ℤ F) (
+        wider ((P +ℤ pos r) -ℤ F) (2 ^ 40 + 2 ^ 21 + 2 ^ 40)
+          (wsub (P +ℤ pos r) F (2 ^ 40 + 2 ^ 21) (2 ^ 40)
+            (wadd P (pos r) (2 ^ 40) (2 ^ 21) p (wpos r few)) f)
+          omega))
+
+  pub s₃_fits : FitsSigned w64 s₃
+  s₃_fits = rw s₃_is (
+      FitsSigned_of_IsWithin w64 (((P +ℤ pos r) -ℤ F) -ℤ pos 1) (
+        wider (((P +ℤ pos r) -ℤ F) -ℤ pos 1) (2 ^ 40 + 2 ^ 21 + 2 ^ 40 + 2)
+          (wsub ((P +ℤ pos r) -ℤ F) (pos 1) (2 ^ 40 + 2 ^ 21 + 2 ^ 40) 2
+            (wsub (P +ℤ pos r) F (2 ^ 40 + 2 ^ 21) (2 ^ 40)
+              (wadd P (pos r) (2 ^ 40) (2 ^ 21) p (wpos r few)) f)
+            wone)
+          omega))
+
+  pub t₁_fits : FitsSigned w64 t₁
+  t₁_fits = rw t₁_is (
+      FitsSigned_of_IsWithin w64 (P -ℤ F)
+        (wider (P -ℤ F) (2 ^ 40 + 2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) omega))
+
+  pub t₂_fits : FitsSigned w64 t₂
+  t₂_fits = rw t₂_is (
+      FitsSigned_of_IsWithin w64 ((P -ℤ F) +ℤ Q) (
+        wider ((P -ℤ F) +ℤ Q) (2 ^ 40 + 2 ^ 40 + 2 ^ 40)
+          (wadd (P -ℤ F) Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) q) omega))
+
+  pub t₃_fits : FitsSigned w64 t₃
+  t₃_fits = rw t₃_is (
+      FitsSigned_of_IsWithin w64 (((P -ℤ F) +ℤ Q) -ℤ G) (
+        wider (((P -ℤ F) +ℤ Q) -ℤ G) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40)
+          (wsub ((P -ℤ F) +ℤ Q) G (2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 40)
+            (wadd (P -ℤ F) Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) q) g)
+          omega))
+
+  pub m₁_fits : FitsSigned w64 m₁
+  m₁_fits = rw m₁_is (
+      FitsSigned_of_IsWithin w64 (pos 2 *ℤ pos r)
+        (wider (pos 2 *ℤ pos r) (2 ^ 22) (wtwice r few) omega))
+
+  pub t₄_fits : FitsSigned w64 t₄
+  t₄_fits = rw t₄_is (
+      FitsSigned_of_IsWithin w64 ((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) (
+        wider ((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r))
+          (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 22)
+          (wadd (((P -ℤ F) +ℤ Q) -ℤ G) (pos 2 *ℤ pos r) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 22)
+            (wsub ((P -ℤ F) +ℤ Q) G (2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 40)
+              (wadd (P -ℤ F) Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) q) g)
+            (wtwice r few))
+          omega))
+
+  pub t₅_fits : FitsSigned w64 t₅
+  t₅_fits = rw t₅_is (
+      FitsSigned_of_IsWithin w64 (((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) -ℤ pos 1) (
+        wider (((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) -ℤ pos 1)
+          (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 22 + 2)
+          (wsub ((((P -ℤ F) +ℤ Q) -ℤ G) +ℤ (pos 2 *ℤ pos r)) (pos 1)
+            (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 22) 2
+            (wadd (((P -ℤ F) +ℤ Q) -ℤ G) (pos 2 *ℤ pos r) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40)
+              (2 ^ 22)
+              (wsub ((P -ℤ F) +ℤ Q) G (2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 40)
+                (wadd (P -ℤ F) Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) q) g)
+              (wtwice r few))
+            wone)
+          omega))
+
+-- the shift of keep_behind, from the lowest place of a later load
+mod _ (P F N : ℤ) (p : Mid P) (f : Mid F) (n : IsWithin (2 ^ 21) N) where
+  abbrev pub b₁ : ℤ
+  b₁ = R P -ℤ N
+
+  abbrev pub b₂ : ℤ
+  b₂ = R b₁ -ℤ R F
+
+  abbrev pub b₃ : ℤ
+  b₃ = R b₂ -ℤ pos 1
+
+  wide₁ : IsWithin (2 ^ 40 + 2 ^ 21) (P -ℤ N)
+  wide₁ = wsub P N (2 ^ 40) (2 ^ 21) p n
+
+  wide₂ : IsWithin (2 ^ 40 + 2 ^ 21 + 2 ^ 40) ((P -ℤ N) -ℤ F)
+  wide₂ = wsub (P -ℤ N) F (2 ^ 40 + 2 ^ 21) (2 ^ 40) wide₁ f
+
+  wide₃ : IsWithin (2 ^ 40 + 2 ^ 21 + 2 ^ 40 + 2) (((P -ℤ N) -ℤ F) -ℤ pos 1)
+  wide₃ = wsub ((P -ℤ N) -ℤ F) (pos 1) (2 ^ 40 + 2 ^ 21 + 2 ^ 40) 2 wide₂ wone
+
+  b₁_is : b₁ ≡ P -ℤ N
+  b₁_is = rw (read_back P (wider P (2 ^ 40) p omega)) refl
+
+  b₂_is : b₂ ≡ (P -ℤ N) -ℤ F
+  b₂_is =
+      rw (b₁_is, read_back (P -ℤ N) (wider (P -ℤ N) (2 ^ 40 + 2 ^ 21) wide₁ omega),
+          read_back F (wider F (2 ^ 40) f omega))
+        refl
+
+  b₃_is : b₃ ≡ ((P -ℤ N) -ℤ F) -ℤ pos 1
+  b₃_is =
+      rw (b₂_is,
+          read_back ((P -ℤ N) -ℤ F) (wider ((P -ℤ N) -ℤ F) (2 ^ 40 + 2 ^ 21 + 2 ^ 40) wide₂ omega))
+        refl
+
+  pub b₃_back : R b₃ ≡ ((P -ℤ N) -ℤ F) -ℤ pos 1
+  b₃_back =
+      rw (b₃_is,
+          read_back (((P -ℤ N) -ℤ F) -ℤ pos 1)
+            (wider (((P -ℤ N) -ℤ F) -ℤ pos 1) (2 ^ 40 + 2 ^ 21 + 2 ^ 40 + 2) wide₃ omega))
+        refl
+
+  pub b₁_fits : FitsSigned w64 b₁
+  b₁_fits =
+      rw b₁_is (FitsSigned_of_IsWithin w64 (P -ℤ N) (wider (P -ℤ N) (2 ^ 40 + 2 ^ 21) wide₁ omega))
+
+  pub b₂_fits : FitsSigned w64 b₂
+  b₂_fits = rw b₂_is (
+      FitsSigned_of_IsWithin w64 ((P -ℤ N) -ℤ F)
+        (wider ((P -ℤ N) -ℤ F) (2 ^ 40 + 2 ^ 21 + 2 ^ 40) wide₂ omega))
+
+  pub b₃_fits : FitsSigned w64 b₃
+  b₃_fits = rw b₃_is (
+      FitsSigned_of_IsWithin w64 (((P -ℤ N) -ℤ F) -ℤ pos 1)
+        (wider (((P -ℤ N) -ℤ F) -ℤ pos 1) (2 ^ 40 + 2 ^ 21 + 2 ^ 40 + 2) wide₃ omega))
+
+-- what keep_behind compares with, from what keep_apart's first sums leave
+mod _ (P F Q G : ℤ) (r st : ℕ) (p : Mid P) (f : Mid F) (q : Mid Q) (g : Mid G) (few : r ≤ 2 ^ 20)
+    (small : st ≤ 2 ^ 20) where
+  abbrev z₀ : ℤ
+  z₀ = ((P -ℤ F) +ℤ Q) -ℤ G
+
+  abbrev pub v₁ : ℤ
+  v₁ = R (t₃ P F Q G r p f q g few) +ℤ to_ℤ w64 r
+
+  abbrev pub v₂ : ℤ
+  v₂ = R v₁ -ℤ to_ℤ w64 st
+
+  abbrev pub v₃ : ℤ
+  v₃ = R v₂ -ℤ pos 1
+
+  span₀ : IsWithin (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40) z₀
+  span₀ =
+      wsub ((P -ℤ F) +ℤ Q) G (2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 40)
+        (wadd (P -ℤ F) Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P F (2 ^ 40) (2 ^ 40) p f) q) g
+
+  span₁ : IsWithin (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21) (z₀ +ℤ pos r)
+  span₁ = wadd z₀ (pos r) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 21) span₀ (wpos r few)
+
+  span₂ : IsWithin (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21 + 2 ^ 21) ((z₀ +ℤ pos r) -ℤ pos st)
+  span₂ =
+      wsub (z₀ +ℤ pos r) (pos st) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21) (2 ^ 21) span₁
+        (wpos st small)
+
+  span₃ :
+      IsWithin
+        (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21 + 2 ^ 21 + 2)
+        (((z₀ +ℤ pos r) -ℤ pos st) -ℤ pos 1)
+  span₃ =
+      wsub ((z₀ +ℤ pos r) -ℤ pos st) (pos 1) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21 + 2 ^ 21) 2
+        span₂ wone
+
+  v₁_is : v₁ ≡ z₀ +ℤ pos r
+  v₁_is =
+      rw (t₃_is P F Q G r p f q g few,
+          read_back z₀ (wider z₀ (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40) span₀ omega), read_count r few)
+        refl
+
+  v₂_is : v₂ ≡ (z₀ +ℤ pos r) -ℤ pos st
+  v₂_is =
+      rw (v₁_is,
+          read_back (z₀ +ℤ pos r)
+            (wider (z₀ +ℤ pos r) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21) span₁ omega),
+          read_count st small)
+        refl
+
+  v₃_is : v₃ ≡ ((z₀ +ℤ pos r) -ℤ pos st) -ℤ pos 1
+  v₃_is =
+      rw (v₂_is,
+          read_back ((z₀ +ℤ pos r) -ℤ pos st) (
+            wider ((z₀ +ℤ pos r) -ℤ pos st) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21 + 2 ^ 21)
+              span₂ omega))
+        refl
+
+  pub v₃_back : R v₃ ≡ ((z₀ +ℤ pos r) -ℤ pos st) -ℤ pos 1
+  v₃_back =
+      rw (v₃_is,
+          read_back (((z₀ +ℤ pos r) -ℤ pos st) -ℤ pos 1) (
+            wider (((z₀ +ℤ pos r) -ℤ pos st) -ℤ pos 1)
+              (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21 + 2 ^ 21 + 2) span₃ omega))
+        refl
+
+  pub v₁_fits : FitsSigned w64 v₁
+  v₁_fits = rw v₁_is (
+      FitsSigned_of_IsWithin w64 (z₀ +ℤ pos r)
+        (wider (z₀ +ℤ pos r) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21) span₁ omega))
+
+  pub v₂_fits : FitsSigned w64 v₂
+  v₂_fits = rw v₂_is (
+      FitsSigned_of_IsWithin w64 ((z₀ +ℤ pos r) -ℤ pos st) (
+        wider ((z₀ +ℤ pos r) -ℤ pos st) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21 + 2 ^ 21) span₂
+          omega))
+
+  pub v₃_fits : FitsSigned w64 v₃
+  v₃_fits = rw v₃_is (
+      FitsSigned_of_IsWithin w64 (((z₀ +ℤ pos r) -ℤ pos st) -ℤ pos 1) (
+        wider (((z₀ +ℤ pos r) -ℤ pos st) -ℤ pos 1)
+          (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21 + 2 ^ 21 + 2) span₃ omega))
+
+pub Near-up : (N : ℤ) (st : ℕ) → st ≤ 2 ^ 20 → N ≡ to_ℤ w64 st → IsWithin (2 ^ 21) N × (N ≡ pos st)
+Near-up N st small is =
+    let same : N ≡ pos st = is ∙ read_count st small in (rw same (wpos st small), same)
+
+pub near_down : (N : ℤ) (r : ℕ)
+    → r ≤ 2 ^ 20
+    → N ≡ R (pos 0 -ℤ to_ℤ w64 r)
+    → IsWithin (2 ^ 21) N × (up N + r ≡ negative_part N)
+near_down N r few is =
+    let M = pos 0 -ℤ pos r in
+    let f = sub_is (pos 0) (pos r) in
+    let w : IsWithin (2 ^ 21 + 2 ^ 21) M =
+      wsub (pos 0) (pos r) (2 ^ 21) (2 ^ 21) (wpos 0 omega) (wpos r few) in
+    let same : N ≡ M =
+      is ∙ rw (read_count r few) (read_back M (wider M (2 ^ 21 + 2 ^ 21) w omega)) in
+    (rw same (omega (signed_integers, f, few)), rw same (omega (signed_integers, f)))
+
+pub lead_up : (way k st : ℕ) → way ≡ 1 → lead way k st ≡ 2 ^ 64 - st
+lead_up way k st e = rw e refl
+
+pub lead-not : (way k st : ℕ) → ¬ (way ≡ 1) → lead way k st ≡ (k - 1) * st
+lead-not way k st other = by (eqb way 1) refl
+  where
+    by : (t : Bool) → eqb way 1 ≡ t → lead way k st ≡ (k - 1) * st
+    by true e = absurd (other (eq_of_Passes-eqb way 1 (rw e tt)))
+    by false e = rw e refl
+
+pub near_lead-up : (N : ℤ) (way k st : ℕ)
+    → st ≤ 2 ^ 20
+    → way ≡ 1
+    → N ≡ to_ℤ w64 st
+    → IsWithin (2 ^ 21) N × ((lead way k st + up N) % 2 ^ 64 ≡ negative_part N % 2 ^ 64)
+near_lead-up N way k st small e is =
+    let (w, same) = Near-up N st small is in
+    (w, rw (same, lead_up way k st e) (omega signed_integers))
+
+pub near_lead-down : (N : ℤ) (way k st : ℕ)
+    → (k - 1) * st ≤ 2 ^ 20
+    → ¬ (way ≡ 1)
+    → N ≡ R (pos 0 -ℤ to_ℤ w64 ((k - 1) * st))
+    → IsWithin (2 ^ 21) N × ((lead way k st + up N) % 2 ^ 64 ≡ negative_part N % 2 ^ 64)
+near_lead-down N way k st few other is =
+    let (w, same) = near_down N ((k - 1) * st) few is in (w, rw (lead-not way k st other) omega)
+
+pub stride_few : (s : ℕ) → s ≤ 1024 → s ≤ 2 ^ 20
+stride_few s small = omega
+
+pub reach_split : (k st : ℕ) → 2 ≤ k → (k - 1) * st ≡ (k - 2) * st + st
+reach_split k st many = ap (λ (v : ℕ). v * st) omega ∙ suc-mul (k - 2) st
+
+pub reach_few : (k s : ℕ) → k ≤ 1024 → s ≤ 1024 → (k - 1) * s ≤ 2 ^ 20
+reach_few k s many few =
+    let less : k - 1 ≤ 1024 = omega in
+    let up : (k - 1) * s ≤ 1024 * 1024 = mul-le-mul less few in omega
+
+pub more : (x y : ℕ) → 0 < x → 0 < x + y
+more x y some = omega
+
+zero_of_le : (z : ℤ) → negative_part z ≤ up z → negative_part z ≡ 0
+zero_of_le (pos n) low = refl
+zero_of_le (negsuc n) low = absurd omega
+
+zero_of_up : (z : ℤ) → 0 < up z → negative_part z ≡ 0
+zero_of_up (pos n) some = refl
+zero_of_up (negsuc n) some = absurd omega
+
+-- a signed number's word, up to whole rounds of 2 ^ 64
+word_of :
+    (z : ℤ) → IsWithin (2 ^ 63) z → (c : ℕ) × (of_ℤ w64 z + negative_part z ≡ up z + c * 2 ^ 64)
+word_of (pos n) h = (0, omega)
+word_of (negsuc n) h = (1, omega)
+
+pos_word : (z : ℤ) → IsWithin (2 ^ 63) z → negative_part z ≡ 0 → of_ℤ w64 z % 2 ^ 64 ≡ up z
+pos_word (pos n) h zero = omega
+pos_word (negsuc n) h zero = absurd omega
+
+-- the shift that the test adds: the top of a, past the bottom of b
+pub shift_word : (P A B : ℤ) (r : ℕ)
+    → Mid P
+    → Mid A
+    → Mid B
+    → r ≤ 2 ^ 20
+    → 0 < up (P -ℤ A)
+    → (of_ℤ w64 (((P +ℤ pos r) -ℤ B) -ℤ pos 1) + of_ℤ w64 B + 1) % 2 ^ 64
+      ≡ (of_ℤ w64 A + (up (P -ℤ A) + r)) % 2 ^ 64
+shift_word P A B r p a b few some =
+    let z₁ = P +ℤ pos r in
+    let z₂ = z₁ -ℤ B in
+    let z = z₂ -ℤ pos 1 in
+    let f₁ = +ℤ_parts P (pos r) in
+    let f₂ = sub_is z₁ B in
+    let f₃ = sub_is z₂ (pos 1) in
+    let f₄ = sub_is P A in
+    let d₀ = zero_of_up (P -ℤ A) some in
+    let w₁ = word_of z (
+      wider z (2 ^ 40 + 2 ^ 21 + 2 ^ 40 + 2)
+        (wsub z₂ (pos 1) (2 ^ 40 + 2 ^ 21 + 2 ^ 40) 2
+          (wsub z₁ B (2 ^ 40 + 2 ^ 21) (2 ^ 40) (wadd P (pos r) (2 ^ 40) (2 ^ 21) p (wpos r few)) b)
+          wone)
+        omega) in
+    let w₂ = word_of B (wider B (2 ^ 40) b omega) in
+    let w₃ = word_of A (wider A (2 ^ 40) a omega) in
+    let c₁ = w₁.0 in
+    let c₂ = w₂.0 in let c₃ = w₃.0 in let e₁ = w₁.1 in let e₂ = w₂.1 in let e₃ = w₃.1 in omega
+
+-- the shift of keep_behind: E is what stands for N less whole rounds of memory
+pub shift_behind : (P A B N : ℤ) (E : ℕ)
+    → Mid P
+    → Mid A
+    → Mid B
+    → IsWithin (2 ^ 21) N
+    → 0 < up (P -ℤ A)
+    → (E + up N) % 2 ^ 64 ≡ negative_part N % 2 ^ 64
+    → (of_ℤ w64 (((P -ℤ N) -ℤ B) -ℤ pos 1) + of_ℤ w64 B + 1) % 2 ^ 64
+      ≡ (of_ℤ w64 A + (up (P -ℤ A) + E)) % 2 ^ 64
+shift_behind P A B N E p a b n some same =
+    let z₁ = P -ℤ N in
+    let z₂ = z₁ -ℤ B in
+    let z = z₂ -ℤ pos 1 in
+    let f₁ = sub_is P N in
+    let f₂ = sub_is z₁ B in
+    let f₃ = sub_is z₂ (pos 1) in
+    let f₄ = sub_is P A in
+    let d₀ = zero_of_up (P -ℤ A) some in
+    let w₁ = word_of z (
+      wider z (2 ^ 40 + 2 ^ 21 + 2 ^ 40 + 2)
+        (wsub z₂ (pos 1) (2 ^ 40 + 2 ^ 21 + 2 ^ 40) 2
+          (wsub z₁ B (2 ^ 40 + 2 ^ 21) (2 ^ 40) (wsub P N (2 ^ 40) (2 ^ 21) p n) b) wone)
+        omega) in
+    let w₂ = word_of B (wider B (2 ^ 40) b omega) in
+    let w₃ = word_of A (wider A (2 ^ 40) a omega) in
+    let c₁ = w₁.0 in
+    let c₂ = w₂.0 in let c₃ = w₃.0 in let e₁ = w₁.1 in let e₂ = w₂.1 in let e₃ = w₃.1 in omega
+
+-- what keep_behind compares with: both lengths and the spare L, less one
+pub both_behind : (P A Q B : ℤ) (r st L : ℕ)
+    → Mid P
+    → Mid A
+    → Mid Q
+    → Mid B
+    → r ≤ 2 ^ 20
+    → st ≤ 2 ^ 20
+    → r ≡ L + st
+    → 0 < up (P -ℤ A)
+    → Passes (leb_by_signs B Q)
+    → of_ℤ w64 ((((((P -ℤ A) +ℤ Q) -ℤ B) +ℤ pos r) -ℤ pos st) -ℤ pos 1) % 2 ^ 64
+      ≡ up (P -ℤ A) + up (Q -ℤ B) + L - 1
+both_behind P A Q B r st L p a q b few small split some order =
+    let z₁ = P -ℤ A in
+    let z₂ = z₁ +ℤ Q in
+    let z₃ = z₂ -ℤ B in
+    let z₄ = z₃ +ℤ pos r in
+    let z₅ = z₄ -ℤ pos st in
+    let z = z₅ -ℤ pos 1 in
+    let f₁ = sub_is P A in
+    let f₂ = +ℤ_parts z₁ Q in
+    let f₃ = sub_is z₂ B in
+    let f₄ = +ℤ_parts z₃ (pos r) in
+    let f₅ = sub_is z₄ (pos st) in
+    let f₆ = sub_is z₅ (pos 1) in
+    let f₇ = sub_is Q B in
+    let d₁ = zero_of_up z₁ some in
+    let up_q : negative_part (Q -ℤ B) ≤ up (Q -ℤ B) = omega (signed_integers, order, f₇) in
+    let d₂ = zero_of_le (Q -ℤ B) up_q in
+    let low : negative_part z ≤ up z = omega in
+    let d = zero_of_le z low in
+    let w =
+      wider z (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21 + 2 ^ 21 + 2)
+        (wsub z₅ (pos 1) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21 + 2 ^ 21) 2
+          (wsub z₄ (pos st) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 21) (2 ^ 21)
+            (wadd z₃ (pos r) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 21)
+              (wsub z₂ B (2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 40)
+                (wadd z₁ Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P A (2 ^ 40) (2 ^ 40) p a) q) b)
+              (wpos r few))
+            (wpos st small))
+          wone)
+        omega in
+    pos_word z w d ∙ omega
+
+-- what the test compares with: both lengths, less one
+pub both_word : (P A Q B : ℤ) (r : ℕ)
+    → Mid P
+    → Mid A
+    → Mid Q
+    → Mid B
+    → r ≤ 2 ^ 20
+    → 0 < up (P -ℤ A)
+    → Passes (leb_by_signs B Q)
+    → of_ℤ w64 (((((P -ℤ A) +ℤ Q) -ℤ B) +ℤ (pos 2 *ℤ pos r)) -ℤ pos 1) % 2 ^ 64
+      ≡ up (P -ℤ A) + r + (up (Q -ℤ B) + r) - 1
+both_word P A Q B r p a q b few some order =
+    let z₁ = P -ℤ A in
+    let z₂ = z₁ +ℤ Q in
+    let z₃ = z₂ -ℤ B in
+    let z₄ = z₃ +ℤ (pos 2 *ℤ pos r) in
+    let z = z₄ -ℤ pos 1 in
+    let f₁ = sub_is P A in
+    let f₂ = +ℤ_parts z₁ Q in
+    let f₃ = sub_is z₂ B in
+    let f₄ = *ℤ_parts (pos 2) (pos r) in
+    let f₅ = +ℤ_parts z₃ (pos 2 *ℤ pos r) in
+    let f₆ = sub_is z₄ (pos 1) in
+    let f₇ = sub_is Q B in
+    let d₁ = zero_of_up z₁ some in
+    let up_q : negative_part (Q -ℤ B) ≤ up (Q -ℤ B) = omega (signed_integers, order, f₇) in
+    let d₂ = zero_of_le (Q -ℤ B) up_q in
+    let f₄₀ = f₄.0 in
+    let f₄₁ = f₄.1 in
+    let low : negative_part z ≤ up z = omega in
+    let d = zero_of_le z low in
+    let w =
+      wider z (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 22 + 2)
+        (wsub z₄ (pos 1) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 22) 2
+          (wadd z₃ (pos 2 *ℤ pos r) (2 ^ 40 + 2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 22)
+            (wsub z₂ B (2 ^ 40 + 2 ^ 40 + 2 ^ 40) (2 ^ 40)
+              (wadd z₁ Q (2 ^ 40 + 2 ^ 40) (2 ^ 40) (wsub P A (2 ^ 40) (2 ^ 40) p a) q) b)
+            (wtwice r few))
+          wone)
+        omega in
+    pos_word z w d ∙ omega
+
+-- the two lines of the test, and the test itself
+pub kept_Gives : (o o₁ o₂ : Func) (d₁ d₂ sa sb : Reg) (fa fb La sh both : ℕ)
+    → Into o o₁ (Inst.Bin BinOp.Sub Size.S64 d₁ (Operand.Reg sa) (Operand.Reg sb)) d₁
+    → Into o₁ o₂ (Inst.Bin BinOp.Add Size.S64 d₂ (Operand.Reg d₁) (Operand.Imm sh)) d₂
+    → Gives o o₂ λ area ρ ρ'.
+      0 < La
+      → (sh + fb + 1) % 2 ^ 64 ≡ (fa + La) % 2 ^ 64
+      → test ρ' (Test.Int Cond.Uge Width.W64 (Operand.Reg d₂) (Operand.Imm both)) ≡ true
+      → truncate w64 both
+        ≤ ((ρ sa.id + fa) % 2 ^ 64 + La + 2 ^ 64 - 1 - (ρ sb.id + fb) % 2 ^ 64) % 2 ^ 64
+unfolding effect bin compare
+kept_Gives o o₁ o₂ d₁ d₂ sa sb fa fb La sh both into₁ into₂ =
+    let K = 2 ^ 64 in
+    let g₁ =
+      Gives-Into o o₁ _ d₁ (λ area ρ. (ρ sa.id % K + K - ρ sb.id % K) % K) into₁ λ area ρ m. refl in
+    let g₂ = Gives-Into o₁ o₂ _ d₂ (λ area ρ. (ρ d₁.id % K + sh % K) % K) into₂ λ area ρ m. refl in
+    gives_then o.nregs o.nregs o₁.nregs o o₁ o₂ _ _ _ g₁ g₂
+      (λ whole. (omega, (gives_Whole _ o o₁ _ g₁ (gives_Whole _ o₁ o₂ _ g₂ whole).0).1))
+      λ whole area ρ ρ₁ ρ₂ b₁ b₂ p q some same t.
+        let G = (ρ sa.id % K + K - ρ sb.id % K) % K in
+        let low : G % K ≡ G = mod-mod (ρ sa.id % K + K - ρ sb.id % K) K in
+        let top = kept_test (ρ sa.id) (ρ sb.id) fa fb La sh some same in
+        let v : ρ₂ d₂.id % K ≡ ((ρ sa.id + fa) % K + La + K - 1 - (ρ sb.id + fb) % K) % K =
+          rw (q, p, low) (mod-mod (G + sh % K) K ∙ top) in
+        let asked : truncate w64 both ≤ truncate w64 (ρ₂ d₂.id) = le_of_leb _ _ t in
+        rw (sym v) asked

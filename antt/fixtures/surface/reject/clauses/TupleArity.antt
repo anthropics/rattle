@@ -1,12 +1,18 @@
--- expect: reject [TypeMismatch] first3
+-- expect: reject [ConstructorOfWrongType] asVar
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A tuple pattern's arity must be exactly its type's: `ℕ × ℕ` is ONE flat two-component Σ, so a
--- three-component pattern does not match it (surface-syntax.md §1.5: `p.2` exists only for the
--- flat triple).
+-- Inside a tuple pattern a name that resolves to a constructor of anything in scope is that
+-- CONSTRUCTOR, exactly as at an argument position (matches §8.1: a component is a pattern):
+-- it does not bind a variable. Guards against `true` there
+-- silently binding a variable called `true`, which made `asVar (true , n)`
+-- total. Here `true` is `Bool`'s constructor, the pair's first component has type `ℕ`, and the
+-- pattern is refused; the twin that means a variable writes another name.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev first3 : ℕ × ℕ → ℕ
-first3 (a , b , c) = a
+data Bool : Type 0 where
+  true false : Bool
+
+abbrev asVar : ℕ × ℕ → ℕ
+asVar (true , n) = n

@@ -2,59 +2,43 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Statics {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Results {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.driver.crate.given {𝓁} as goal
-from Rattle.driver.specs.Internal.Admitted use ArePromoted
+from Rattle.driver.specs.Inputs use HasBatch, IsShared, MayAsk
+from Rattle.driver.specs.Keys use HasKind, kind_in
+from Rattle.engine.specs.Inputs use AreInputs
 use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use take
+from RattleLemmas.Quantifiers use All
+from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub passes-statics-does_work : goal.passes-statics-does_work-given {0}
-passes-statics-does_work = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+abbrev pub results-code : goal.results-code-given {0}
+results-code = record {
+  loop-key = λ now.
+      loops.Counted now.key-iterator-initial now.key-iterator
+        λ key-index. length now.all ≡ key-index;
 }
 
-abbrev pub passes-statics-follows_a_raw_pointer :
-    goal.passes-statics-follows_a_raw_pointer-given {0}
-passes-statics-follows_a_raw_pointer = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+abbrev pub results-keys_of : goal.results-keys_of-given {0}
+results-keys_of = record {
+  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
+      All (HasKind (kind_in now.layer)) now.keys
+      × ((inputs : _)
+          → AreInputs inputs IsShared
+          → All (HasBatch inputs) now.batches.now
+          → All (MayAsk inputs) now.keys)
+      × (length now.keys ≡ batch-index);
 }
 
-abbrev pub passes-statics-is_inert : goal.passes-statics-is_inert-given {0}
-passes-statics-is_inert = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+abbrev pub results-mentions : goal.results-mentions-given {0}
+results-mentions = record {
+  loop-key = λ now. loops.Counted now.key-iterator-initial now.key-iterator λ key-index. Unit;
 }
 
-abbrev pub passes-statics-is_simple : goal.passes-statics-is_simple-given {0}
-passes-statics-is_simple = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub passes-statics-may_drop : goal.passes-statics-may_drop-given {0}
-passes-statics-may_drop = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub passes-statics-names_a_type : goal.passes-statics-names_a_type-given {0}
-passes-statics-names_a_type = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub passes-statics-promoted_ids : goal.passes-statics-promoted_ids-given {0}
-passes-statics-promoted_ids = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. (items : _) → ArePromoted items (take item-index now.args.local.now) now.ids;
+abbrev pub results-mir : goal.results-mir-given {0}
+results-mir = record {
+  loop-key = λ now.
+      loops.Counted now.key-iterator-initial now.key-iterator
+        λ key-index. length now.all ≡ key-index;
 }

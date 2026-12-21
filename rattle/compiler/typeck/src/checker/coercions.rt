@@ -1,552 +1,514 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Coercions and automatic dereferences.
+//! What a use of a constant stands for, and what a constant's own body may do.
 
 ghost {
-  from Rattle.typeck.specs.Ids use
-    Builds, Column, Grows, HasAnyTy, HasCallee, HasExpr, HasRun, HasTrait, HasTy, HasTys, NamesData
+  from Rattle.typeck.specs.Ids use Grows, HasCallee, HasError, HasExpr, HasKind, HasSource, HasTys
 };
 ghost { from RattleLemmas.Options use IfSome };
 
+mod blocks;
+mod promotion;
+
 use super::Checker;
-use super::derefs::Derefs;
-use crate::{Callee, Error, Expr, ExprKind, Run};
+use super::literals::constant_of;
+use crate::context::Context;
+use crate::tree::is_in;
+use crate::{Callee, Error, Expr, ExprKind, Feature, PatternKind};
 use base::{ItemId, SmallVec, Span};
-use types::{Access, Head, LangItem, Lifetime, Ty};
+use types::{
+    Head, Implementation, Initializer, IntTy, ItemKind, Items, LangItem, Origin, Owner, Scalar, Ty,
+    WideBits,
+};
+use walk::{Preorder, Seen};
+
+/// What a body is the body of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Purpose {
+    Function,
+    /// A constant or a static.
+    Value,
+    /// A const argument or a discriminant.
+    Number,
+}
+
+/// Where following a constant through impls ends.
+#[derive(Clone, Copy)]
+enum Source {
+    Bits(WideBits),
+    /// At a body that depends on no parameter.
+    Written,
+    /// At the method of a returned `impl Trait` that has the caller's parameters.
+    Generic,
+    Parameter(Ty),
+    /// At a trait's constant, whose witness only the caller knows.
+    Witness(ItemId, Ty),
+}
 
 impl Checker<'_> {
-    pub(super) fn coerce(&mut self, expr: Expr, to: Ty) -> Expr
-        requires { HasExpr self.old.cx expr × HasTy self.old.cx to }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let coerced = self.convert(expr, to);
-        if coerced != expr {
-            self.cx.add_coercion(coerced, expr);
-        }
-        coerced
-    }
-
-    fn convert(&mut self, expr: Expr, to: Ty) -> Expr
-        requires { HasExpr self.old.cx expr × HasTy self.old.cx to }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let (from, span) = (self.cx.ty(expr), self.cx.span(expr));
-        if from == to && !matches!(self.cx.head(to), Head::Reference(_) | Head::Named(_)) {
-            return expr;
-        }
-
-        // Only a coercion to a pointer or a named type depends on what it starts from.
-        let found = match self.cx.head(to) {
-            Head::Unknown(_) | Head::Scalar(_) | Head::Array | Head::Tuple => self.head_so_far(
-                from,
-            ),
-            _ => self.head(from),
-        };
-        if found == Head::Never && self.cx.head(to) != Head::Never {
-            self.cx.keep_diverging(to);
-            return self.cx.add(ExprKind::NeverToAny(expr), to, span);
-        }
-
-        if let Some(pointer) = self.to_function(expr, to) {
-            return pointer;
-        }
-        if let Some(pinned) = self.to_pin_ref(expr, to) {
-            return pinned;
-        }
-        let plain = self.without_pin(expr);
-        if let Some(thin) = self.convert_pointer(plain, to) {
-            return thin;
-        }
-        if let Some(wide) = self.widen(plain, to) {
-            return wide;
-        }
-        if self.cx.unify(from, to) {
-            expr
-        } else {
-            self.reject(
-                span,
-                Error::MismatchedTypes {
-                    expected: to,
-                    found: from,
-                },
-            )
-        }
-    }
-
-    /// The coercions among references and raw pointers.
-    #[inline]
-    fn convert_pointer(&mut self, expr: Expr, to: Ty) -> Option<Expr>
-        requires { HasExpr self.old.cx expr × HasTy self.old.cx to }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let (from, span) = (self.cx.ty(expr), self.cx.span(expr));
-        if let Some((true, pointee)) = self.cx.as_pointer(from)
-            && let Some((false, target)) = self.cx.as_pointer(to)
-        {
-            self.expect(span, pointee, target);
-            return Some(self.cx.add(ExprKind::Cast(expr), to, span));
-        }
-
-        let (has, pointee) = self.cx.as_reference(from)?;
-        if let Some((needs, target)) = self.as_reference(to)
-            && can_reborrow(has, needs)
-        {
-            return Some(self.reborrow(expr, pointee, needs, to, target));
-        }
-
-        let (is_mutable, target) = self.cx.as_pointer(to)?;
-        if is_mutable && has != Access::Unique {
-            return None;
-        }
-        let place = self.pointee(expr, pointee);
-        self.expect(span, pointee, target);
-        Some(self.cx.add(ExprKind::Address(place), to, span))
-    }
-
-    /// It first solves whatever may reveal the type.
-    #[inline]
-    pub(super) fn as_reference(&mut self, ty: Ty) -> Option<(Access, Ty)>
-        requires { HasTy self.old.cx ty }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (λ it. HasTy self.new.cx it.1) }
-    {
-        self.head(ty);
-        self.cx.as_reference(ty)
-    }
-
-    /// `*expr`, for a reference or a raw pointer to a `ty`.
-    pub(super) fn pointee(&mut self, expr: Expr, ty: Ty) -> Expr
-        requires { HasExpr self.old.cx expr × HasTy self.old.cx ty }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        self.cx.add(ExprKind::Deref(expr), ty, self.cx.span(expr))
-    }
-
-    /// One automatic dereference, which never goes through a raw pointer.
-    pub(super) fn autoderef(&mut self, expr: Expr) -> Option<Expr>
+    /// Replaces a constant by its bits or by a parameter, now that its witnesses are known.
+    pub(super) fn settle_constant(&mut self, expr: Expr)
         requires { HasExpr self.old.cx expr }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+        ensures { self.new.cx ≡ self.old.cx }
     {
-        let (ty, span) = (self.cx.ty(expr), self.cx.span(expr));
-        if let Some((_, pointee)) = self.as_reference(ty) {
-            return Some(self.pointee(expr, pointee));
-        }
-        if let Some(pointee) = self.as_shared_pin(ty) {
-            let reference = self.without_pin(expr);
-            return Some(self.pointee(reference, pointee));
-        }
-        match self.cx.head(ty) {
-            Head::Named(_) | Head::Parameter(_) | Head::Part(_) => {
-                let trait_id = self.deref_trait(span, LangItem::Deref, ty)?;
-                let target = self.require_output(span, trait_id, &[ty]);
-                Some(self.cx.add(ExprKind::OverloadedDeref(expr), target, span))
-            }
-            _ => None,
-        }
-    }
-
-    pub(super) fn borrow(&mut self, access: Access, place: Expr) -> Expr
-        requires { HasExpr self.old.cx place }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        self.borrow_at(self.cx.span(place), access, place)
-    }
-
-    pub(super) fn borrow_at(&mut self, span: Span, access: Access, place: Expr) -> Expr
-        requires { HasExpr self.old.cx place }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let ty = self.cx.reference(access, self.cx.ty(place));
-        let borrow = self.cx.add(ExprKind::Borrow(access, place), ty, span);
-        if access == Access::Shared && self.may_promote(place) {
-            self.cx.keep_constant(borrow);
-        }
-        borrow
-    }
-
-    /// From a reference to a `pointee`, into `to`, which is one to a `target`.
-    fn reborrow(&mut self, reference: Expr, pointee: Ty, access: Access, to: Ty, target: Ty) -> Expr
-        requires {
-            HasExpr self.old.cx reference
-            × HasTy self.old.cx pointee
-            × HasTy self.old.cx to
-            × HasTy self.old.cx target
-        }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let span = self.cx.span(reference);
-
-        // Only a unique reference in a place needs a reborrow to stay usable.
-        let ty = self.cx.ty(reference);
-        if (access == Access::Shared || !self.cx.kind(reference).is_place())
-            && self.cx.may_unify(ty, to)
+        if matches!(self.cx.kind(expr), ExprKind::Const(id, _) if self.cx.item(id).literal().is_none())
         {
-            self.expect(span, ty, to);
-            return reference;
-        }
-
-        let mut place = self.pointee(reference, pointee);
-        let mut derefs = Derefs::new();
-        loop {
-            if self.cx.may_unify(self.cx.ty(place), target) {
-                self.expect(span, self.cx.ty(place), target);
-                return self.borrow(access, place);
+            match self.source_of(expr) {
+                Source::Bits(bits) => self.cx.set_kind(expr, constant_of(bits)),
+                Source::Parameter(it) => self.cx.set_kind(expr, ExprKind::ConstParameter(it)),
+                Source::Written | Source::Generic | Source::Witness(..) => {}
             }
-            let Some(next) = self.next_deref(&mut derefs, place) else {
-                break;
-            };
-            place = next;
-        }
-        self.reject(
-            span,
-            Error::MismatchedTypes {
-                expected: to,
-                found: self.cx.ty(reference),
-            },
-        )
-    }
-
-    /// The coercions to a slice or a `dyn` pointer, which are all library structs.
-    fn widen(&mut self, expr: Expr, to: Ty) -> Option<Expr>
-        requires { HasExpr self.old.cx expr × HasTy self.old.cx to }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let (from, span) = (self.cx.ty(expr), self.cx.span(expr));
-        let Some(wanted) = self.lang_of(to) else {
-            return self.widen_by_trait(expr, to);
-        };
-
-        if let Some(narrower) = self.upcast(expr, to) {
-            return Some(narrower);
-        }
-        if let Some((found, element)) = self.cx.as_wide(from)
-            && let Some((kind, target)) = self.cx.as_wide(to)
-            && lends(found, kind)
-        {
-            self.expect(span, element, target);
-            if kind == LangItem::PinDyn {
-                return Some(self.repin(expr, to));
-            }
-            return Some(self.cx.add(ExprKind::Reborrow(expr), to, span));
-        }
-
-        match wanted {
-            LangItem::RefSlice | LangItem::RefStr | LangItem::RefDyn => self.widen_reference(
-                expr,
-                Access::Shared,
-                wanted,
-                to,
-            ),
-            LangItem::MutSlice | LangItem::MutDyn => self.widen_reference(
-                expr,
-                Access::Unique,
-                wanted,
-                to,
-            ),
-            LangItem::PinDyn => self.widen_reference(expr, Access::Pinned, wanted, to),
-            LangItem::BoxDyn | LangItem::PinBoxDyn
-                if matches!(self.cx.head(from), Head::Named(_))
-                    && self.cx.head(from) != self.cx.head(to) => self.from_sized(expr, to),
-            _ => None,
         }
     }
 
-    /// Passes a `&pin mut dyn`. One in a place is reborrowed, so that it stays usable.
-    pub(crate) fn repin(&mut self, pointer: Expr, to: Ty) -> Expr
-        requires { HasExpr self.old.cx pointer × HasTy self.old.cx to }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        if !self.cx.kind(pointer).is_place() {
-            return pointer;
-        }
-        let span = self.cx.span(pointer);
-        self.cx.add(ExprKind::Reborrow(pointer), to, span)
-    }
-
-    /// The coercions of `widen`, to a struct that is no lang item.
-    fn widen_by_trait(&mut self, expr: Expr, to: Ty) -> Option<Expr>
-        requires { HasExpr self.old.cx expr × HasTy self.old.cx to }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let from = self.cx.ty(expr);
-        let (found, wanted) = (self.cx.head(from), self.cx.head(to));
-        if !matches!(wanted, Head::Named(_)) {
-            return None;
-        } else if found == wanted {
-            return self.upcast_counted(expr, to);
-        }
-
-        if let Some((_, pointee)) = self.cx.as_reference(from) {
-            let place = self.pointee(expr, pointee);
-            if self.is_tail_reference(to, pointee) {
-                let thin = self.borrow(Access::Shared, place);
-                return self.from_sized(thin, to);
-            }
-            self.lend_contents(place, Access::Shared, to)
-        } else if !matches!(found, Head::Named(_)) {
-            None
-        } else if self.owns_dyn(to) {
-            self.from_sized(expr, to)
-        } else {
-            self.from_array(expr, to)
-        }
-    }
-
-    /// The `dyn` that is a struct's first argument.
-    pub(crate) fn dyn_argument(&self, ty: Ty) -> Option<Ty>
-        requires { HasTy self.now.cx ty }
-        ensures { HasAnyTy self.now.cx result }
-    {
-        match (self.cx.head(ty), self.cx.children(ty).first()) {
-            (Head::Named(_), Some(&first)) if self.cx.head(first) == Head::Dyn => Some(first),
-            _ => None,
-        }
-    }
-
-    /// As `&Mutex<dyn Trait>` is for a `Mutex<T>`.
-    fn is_tail_reference(&mut self, reference: Ty, pointee: Ty) -> bool
-        requires { HasTy self.old.cx reference × HasTy self.old.cx pointee }
+    /// A constant or a `const fn` calls only `const fn`s. A constant also depends on no generic
+    /// parameter, unless all that it does is forward one of its impl's, or a constant of a bound.
+    pub(super) fn check_purpose(&mut self, purpose: Purpose, value: Expr)
+        requires { HasExpr self.old.cx value }
         ensures { Grows self.old.cx self.new.cx }
     {
-        if !self.owns_dyn(reference) {
+        if purpose == Purpose::Function && (!self.is_const_function() || self.is_librarys_own()) {
+            return;
+        }
+        if purpose == Purpose::Value
+            && let Some((Owner::Impl(_), _)) = self.cx.item(self.cx.own_id()).constant()
+            && let Some(initializer) = self.forwarded(value)
+        {
+            return self.cx.set_forwarded(initializer);
+        }
+
+        if let Some((span, error)) = self.first_uncomputable(purpose, Span::new(0, u32::MAX)) {
+            return self.report(span, error);
+        }
+
+        if purpose == Purpose::Value {
+            self.promote_pointed(value);
+            self.promote_kept(value);
+            if self.is_const_function() {
+                self.promote_result(value);
+            }
+        } else if purpose == Purpose::Number {
+            self.cx.add_promoted(self.cx.own_id(), value);
+        }
+    }
+
+    fn first_uncomputable(&mut self, purpose: Purpose, within: Span) -> Option<(Span, Error)>
+        ensures { (self.new.cx ≡ self.old.cx) × IfSome result (λ it. HasError self.new.cx it.1) }
+    {
+        let (mut searched, uncomputed) = (Seen::new(), self.uncomputed_parts(within));
+        for index in 0..self.cx.len() {
+            let expr = self.cx.nth(index);
+            if !is_in(self.cx.span(expr), within) || self.is_plain_number(expr) {
+                continue;
+            }
+            if purpose != Purpose::Function && self.is_generic(expr, &mut searched) {
+                return Some((self.cx.span(expr), Error::GenericConstant));
+            }
+            if purpose == Purpose::Number
+                && matches!(self.cx.kind(expr), ExprKind::Closure(_))
+                && !self.replaced_names.contains(&expr)
+            {
+                return Some((
+                    self.cx.span(expr),
+                    Error::Unsupported(Feature::ClosureInNumber),
+                ));
+            }
+            if is_in_any(self.cx.span(expr), &uncomputed) {
+                continue;
+            }
+            if self.looks_at_address(expr) {
+                return Some((self.cx.span(expr), Error::AddressInConstant));
+            }
+            if needs_run_time(&self.cx, self.cx.kind(expr)) {
+                return Some((self.cx.span(expr), Error::NotConstant));
+            }
+        }
+
+        // Such a pattern calls `PartialEq`.
+        for &(kind, ty, span) in self.cx.all_patterns() {
+            if matches!(kind, PatternKind::Equal(_))
+                && !matches!(self.cx.head(ty), Head::Scalar(_))
+                && is_in(span, within)
+                && !is_in_any(span, &uncomputed)
+            {
+                return Some((span, Error::NotConstant));
+            }
+        }
+        None
+    }
+
+    fn is_plain_number(&self, expr: Expr) -> bool
+        requires { HasExpr self.now.cx expr }
+    {
+        matches!(self.cx.kind(expr), ExprKind::Constant(_))
+            && matches!(self.cx.head(self.cx.ty(expr)), Head::Scalar(_))
+    }
+
+    /// The closures, which nothing calls at compile time, and the calls that never return, such as a
+    /// panic's. Nothing in those can reach a value, so they may do anything.
+    fn uncomputed_parts(&self, within: Span) -> Vec<Span> {
+        let (mut parts, mut endings, mut jumps) = (Vec::new(), Vec::new(), Vec::new());
+        for index in 0..self.cx.len() {
+            let expr = self.cx.nth(index);
+            let span = self.cx.span(expr);
+            match self.cx.kind(expr) {
+                _ if !is_in(span, within) => {}
+                ExprKind::Closure(_) => parts.push(span),
+                ExprKind::Call(..) if self.cx.head(self.cx.ty(expr)) == Head::Never => {
+                    endings.push(span)
+                }
+                ExprKind::Break(..) | ExprKind::Continue(_) | ExprKind::Return(_) => {
+                    jumps.push(span)
+                }
+                _ => {}
+            }
+        }
+
+        for &call in &endings {
+            if !jumps.iter().any(|jump| is_in(*jump, call)) {
+                parts.push(call);
+            }
+        }
+        parts
+    }
+
+    /// The library's private `const fn` may have a path that no constant can take, such as the
+    /// allocator's for a block that isn't empty.
+    fn is_librarys_own(&self) -> bool {
+        self.cx.is_in_library() && !self.cx.item(self.cx.own_id()).is_public()
+    }
+
+    /// Whether this is directly in a static's value or that of a constant with no generics, and not in
+    /// a closure there.
+    pub(super) fn is_in_value(&self) -> bool {
+        let item = self.cx.item(self.cx.own_id());
+        !self.cx.frame().may_return
+            && item.generics().parameters().is_empty()
+            && (item.constant().is_some() || !matches!(item.kind(), ItemKind::Function(_)))
+    }
+
+    fn is_const_function(&self) -> bool {
+        matches!(self.cx.item(self.cx.own_id()).kind(), ItemKind::Function(it) if it.is_const())
+    }
+
+    /// The interpreter's addresses aren't those of the program.
+    fn looks_at_address(&self, expr: Expr) -> bool
+        requires { HasExpr self.now.cx expr }
+    {
+        let (ExprKind::Cast(operand) | ExprKind::Binary(_, operand, _)) = self.cx.kind(expr) else {
+            return false;
+        };
+        let (from, to) = (
+            self.cx.head(self.cx.ty(operand)),
+            self.cx.head(self.cx.ty(expr)),
+        );
+        matches!(from, Head::Pointer { .. } | Head::Function { .. })
+            && matches!(to, Head::Scalar(_))
+    }
+
+    fn forwarded(&mut self, value: Expr) -> Option<Initializer>
+        requires { HasExpr self.old.cx value }
+        ensures { self.new.cx ≡ self.old.cx }
+    {
+        match self.source_of(self.without_reborrow(value)) {
+            Source::Parameter(_) if !self.may_forward_parameter(value) => None,
+            Source::Parameter(it) if let Head::Parameter(index) = self.cx.head(it) => Some(
+                Initializer::Parameter(index),
+            ),
+            Source::Witness(id, it) if let Head::Parameter(index) = self.cx.head(it) => Some(
+                Initializer::Forwarded(id, index),
+            ),
+            _ => None,
+        }
+    }
+
+    /// A slice or a `dyn` pointer that is lent as one of its own kind has the same value.
+    fn without_reborrow(&self, value: Expr) -> Expr
+        requires { HasExpr self.now.cx value }
+        ensures { HasExpr self.now.cx result }
+    {
+        match self.cx.kind(value) {
+            ExprKind::Reborrow(lender)
+                if self.cx.head(self.cx.ty(lender)) == self.cx.head(self.cx.ty(value)) => lender,
+            _ => value,
+        }
+    }
+
+    /// A table forwards a const parameter only as a `usize`.
+    fn may_forward_parameter(&self, value: Expr) -> bool
+        requires { HasExpr self.now.cx value }
+    {
+        let item = self.cx.item(self.cx.own_id());
+        let (ItemKind::Const(_), Some((owner, _))) = (item.kind(), item.constant()) else {
+            return true;
+        };
+        !self.cx.items().is_in_table(owner)
+            || self.cx.head(self.cx.ty(value)) == Head::Scalar(Scalar::Int(IntTy::Usize))
+    }
+
+    fn source_of(&mut self, expr: Expr) -> Source
+        requires { HasExpr self.old.cx expr }
+        ensures { (self.new.cx ≡ self.old.cx) × HasSource self.new.cx result }
+    {
+        match self.cx.kind(expr) {
+            ExprKind::ConstParameter(it) => Source::Parameter(it),
+            ExprKind::Const(id, types) => {
+                let arguments = SmallVec::from_slice(self.cx.types(types));
+                self.follow(id, arguments)
+            }
+            _ => Source::Written,
+        }
+    }
+
+    /// A trait's constant needs only its last argument, which is the witness. Forwarding goes to a
+    /// smaller witness, so this ends.
+    fn follow(&mut self, mut id: ItemId, mut arguments: SmallVec<Ty>) -> Source
+        requires { HasTys self.old.cx arguments }
+        ensures { (self.new.cx ≡ self.old.cx) × HasSource self.new.cx result }
+    {
+        'constants: loop {
+            self.cx.note_read(id);
+            if !self.cx.is_item(id) {
+                self.cx.note_flaw();
+                return Source::Written;
+            }
+            let item = self.cx.item(id);
+            let Some((owner, initializer)) = item.constant() else {
+                return self.called_with(arguments.as_slice());
+            };
+
+            if matches!(owner, Owner::Trait(..))
+                && let Some(&witness) = arguments.as_slice().last()
+            {
+                let Head::Impl(impl_id) = self.cx.head(witness) else {
+                    return Source::Witness(id, witness);
+                };
+                if self.cx.items().is_returned_impl(impl_id) {
+                    return Source::Witness(id, witness);
+                }
+                let member = impl_id.child(item.name());
+                self.cx.note_read(member);
+                if !keeps_default(self.cx.items(), impl_id, item.name()) {
+                    id = member;
+                    arguments = SmallVec::from_slice(self.cx.children(witness));
+                    continue;
+                }
+            }
+
+            match initializer {
+                Initializer::Required | Initializer::Written | Initializer::AtEachUse => {
+                    return Source::Written;
+                }
+                Initializer::Bits(bits) | Initializer::Computed(bits) => return Source::Bits(bits),
+                Initializer::Forwarded(other, index) => {
+                    let witness = self.cx.type_at(arguments.as_slice(), index as usize);
+                    id = other;
+                    arguments = SmallVec::from_slice(&[witness]);
+                }
+                Initializer::Parameter(index) => {
+                    let argument = self.cx.type_at(arguments.as_slice(), index as usize);
+                    return match self.cx.head(argument) {
+                        Head::Number(number) => Source::Bits(WideBits::new(number as u128)),
+                        _ => Source::Parameter(argument),
+                    };
+                }
+            }
+        }
+    }
+
+    fn called_with(&self, arguments: &[Ty]) -> Source
+        requires { HasTys self.now.cx arguments.now }
+        ensures { HasSource self.now.cx result }
+    {
+        if self.has_parameter(arguments, &mut Seen::new()) {
+            Source::Generic
+        } else {
+            Source::Written
+        }
+    }
+
+    /// `searched` has the types that earlier calls searched. Drop it once a call says yes.
+    pub(super) fn is_generic(&mut self, expr: Expr, searched: &mut Seen<Ty>) -> bool
+        requires { HasExpr self.old.cx expr }
+        ensures { self.new.cx ≡ self.old.cx }
+    {
+        if let ExprKind::Call(Callee::Item(_, types) | Callee::Dyn(_, types), _)
+        | ExprKind::Function(_, types)
+        | ExprKind::Table(types) = self.cx.kind(expr)
+            && self.has_parameter(self.cx.types(types), searched)
+        {
+            return true;
+        }
+        if self.points_to_closure(expr) {
+            return !self
+                .cx
+                .item(self.cx.own_id())
+                .generics()
+                .parameters()
+                .is_empty();
+        }
+        matches!(
+            self.source_of(expr),
+            Source::Generic | Source::Parameter(_) | Source::Witness(..)
+        ) || self.has_parameter(&[self.cx.ty(expr)], searched)
+    }
+
+    /// A closure may depend on the parameters of the function around it, though its type doesn't show them.
+    fn is_generic_by_closure(&mut self, expr: Expr) -> bool
+        requires { HasExpr self.old.cx expr }
+        ensures { self.new.cx ≡ self.old.cx }
+    {
+        if !self.involves_closure(expr) {
             return false;
         }
-        match (self.cx.head(reference), self.head(pointee)) {
-            (Head::Named(form), Head::Named(id)) => {
-                self.cx.scope().tail_reference_of(id) == Some(form)
+        if self.has_generic_closure.is_none() {
+            self.has_generic_closure = Some(self.find_generic_closure());
+        }
+        self.has_generic_closure == Some(true)
+    }
+
+    fn involves_closure(&self, expr: Expr) -> bool
+        requires { HasExpr self.now.cx expr }
+    {
+        if let ExprKind::Call(Callee::Item(_, types), _)
+        | ExprKind::Function(_, types)
+        | ExprKind::Table(types) = self.cx.kind(expr)
+            && self.any_names_closure(self.cx.types(types))
+        {
+            return true;
+        }
+        self.names_closure(self.cx.ty(expr))
+    }
+
+    /// Any of them counts, since one may capture another.
+    fn find_generic_closure(&mut self) -> bool
+        ensures { self.new.cx ≡ self.old.cx }
+    {
+        let (mut searched, closures) = (Seen::new(), self.closure_spans());
+        for index in 0..self.cx.len() {
+            let expr = self.cx.nth(index);
+            if is_in_any(self.cx.span(expr), &closures)
+                && !self.points_to_closure(expr)
+                && self.is_generic(expr, &mut searched)
+            {
+                return true;
             }
-            _ => false,
         }
+        false
     }
 
-    /// Whether it is a pointer to a `dyn`, other than a reference.
-    pub(super) fn owns_dyn(&self, ty: Ty) -> bool
-        requires { HasTy self.now.cx ty }
-    {
-        self.dyn_argument(ty).is_some()
-            && !matches!(
-                self.lang_of(ty),
-                Some(LangItem::RefDyn | LangItem::MutDyn | LangItem::PinDyn)
-            )
-            && self.candidate(LangItem::FromSized, ty).is_some()
-    }
-
-    /// `FromArray::from_array(expr)`, if its type's first argument is an array.
-    fn from_array(&mut self, expr: Expr, to: Ty) -> Option<Expr>
-        requires { HasExpr self.old.cx expr × HasTy self.old.cx to }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let (from, span) = (self.cx.ty(expr), self.cx.span(expr));
-        let first = *self.cx.children(from).first()?;
-        let trait_id = self.candidate(LangItem::FromArray, to)?;
-        self.head(first);
-        let (element, _) = self.cx.as_array(first)?;
-        let wanted = *self.cx.children(to).first()?;
-
-        self.expect(span, element, wanted);
-        let (callee, _) = self.trait_method(span, trait_id, &[to, from])?;
-        self.solve();
-        let operands = self.cx.add_exprs(&[expr]);
-        Some(self.cx.add(ExprKind::Call(callee, operands), to, span))
-    }
-
-    fn widen_reference(
-        &mut self,
-        reference: Expr,
-        access: Access,
-        wanted: LangItem,
-        to: Ty,
-    ) -> Option<Expr>
-        requires { HasExpr self.old.cx reference × HasTy self.old.cx to }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let span = self.cx.span(reference);
-        let (has, pointee) = self.cx.as_reference(self.cx.ty(reference))?;
-        if !can_reborrow(has, access) {
-            return None;
-        }
-
-        let place = self.pointee(reference, pointee);
-        if matches!(
-            wanted,
-            LangItem::RefDyn | LangItem::MutDyn | LangItem::PinDyn
-        ) {
-            // Lending its `dyn` does the same, and saves writing an impl for the pointer.
-            if self.leads_to_binder(pointee) && self.is_same_closure(pointee, to) {
-                let lent = self.lend(span, place, access)?;
-                if let Some(narrower) = self.upcast(lent, to) {
-                    return Some(narrower);
-                }
-                self.expect(span, self.cx.ty(lent), to);
-                return Some(self.cx.add(ExprKind::Reborrow(lent), to, span));
+    fn closure_spans(&self) -> Vec<Span> {
+        let mut spans = Vec::new();
+        for index in 0..self.cx.len() {
+            let expr = self.cx.nth(index);
+            if matches!(self.cx.kind(expr), ExprKind::Closure(_)) {
+                spans.push(self.cx.span(expr));
             }
-            let thin = self.borrow(access, place);
-            return self.from_sized(thin, to);
         }
+        spans
+    }
 
-        self.head(pointee);
-        let ((element, length), target) = match (self.cx.as_array(pointee), self.cx.as_slice(to)) {
-            (Some(array), Some((_, target))) => (array, target),
-            _ => return self.lend_contents(place, access, to),
+    pub(super) fn points_to_closure(&self, expr: Expr) -> bool
+        requires { HasExpr self.now.cx expr }
+    {
+        let ExprKind::Cast(operand) = self.cx.kind(expr) else {
+            return false;
         };
-        self.expect(span, element, target);
-        let thin = self.borrow(access, place);
-        Some(self.cx.add(ExprKind::ToSlice(thin, length), to, span))
+        matches!(self.cx.head(self.cx.ty(operand)), Head::Closure(_))
     }
 
-    /// Dereferences a place until it is unsized, and borrows that.
-    fn lend_contents(&mut self, mut place: Expr, access: Access, to: Ty) -> Option<Expr>
-        requires { HasExpr self.old.cx place × HasTy self.old.cx to }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+    fn has_parameter(&self, types: &[Ty], searched: &mut Seen<Ty>) -> bool
+        requires { HasTys self.now.cx types.now }
     {
-        let span = self.cx.span(place);
-        let mut derefs = Derefs::new();
-        loop {
-            if let Some(contents) = self.unsized_target(place) {
-                let lent = self.lend(span, contents, access)?;
-                return if self.cx.unify(self.cx.ty(lent), to) {
-                    Some(lent)
-                } else {
-                    None
-                };
+        let mut parts = Preorder::over(types);
+        while let Some(part) = parts.next() {
+            if let Head::Parameter(_) = self.cx.head(part) {
+                return true;
             }
-            place = self.next_deref(&mut derefs, place)?;
-            if self.cx.head(self.cx.ty(place)) == Head::Error {
-                return Some(place);
+            let children = self.cx.children(part);
+            if !children.is_empty() && searched.is_new(self.cx.resolve(part)) {
+                parts.enter(children);
             }
         }
-    }
-
-    /// A slice or a `dyn` reference.
-    pub(super) fn wide_type(&mut self, kind: LangItem, argument: Ty) -> Option<Ty>
-        requires { HasTy self.old.cx argument × NamesData kind }
-        ensures { Grows self.old.cx self.new.cx × HasAnyTy self.new.cx result }
-    {
-        Some(
-            self.cx.make(
-                Head::Named(self.cx.lang(kind)?),
-                &[Lifetime::Inferred],
-                &[argument],
-            ),
-        )
-    }
-
-    /// `FromSized::from_sized(expr, table)`, which makes every kind of `dyn` pointer.
-    fn from_sized(&mut self, expr: Expr, to: Ty) -> Option<Expr>
-        requires { HasExpr self.old.cx expr × HasTy self.old.cx to }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let span = self.cx.span(expr);
-        let trait_id = self.cx.lang(LangItem::FromSized)?;
-        let (callee, signature) = self.trait_method(span, trait_id, &[to, self.cx.ty(expr)])?;
-        self.solve();
-
-        let table_ty = self.cx.type_at(signature.as_slice(), 2);
-        let (value, object) = (self.cx.child(table_ty, 0), self.cx.child(table_ty, 1));
-        if self.cx.head(object) != Head::Dyn {
-            return Some(self.reject_type(
-                span,
-                object,
-                Error::MismatchedTypes {
-                    expected: to,
-                    found: self.cx.ty(expr),
-                },
-            ));
-        }
-
-        let witnesses = self.dyn_witnesses(span, value, object);
-        let table = self.cx.add(ExprKind::Table(witnesses), table_ty, span);
-        let operands = self.cx.add_exprs(&[expr, table]);
-        Some(self.cx.add(ExprKind::Call(callee, operands), to, span))
-    }
-
-    /// A trait's first method and its signature, given `Self` and the trait's other arguments.
-    /// It gives `None` if the library's trait has no such method.
-    pub(super) fn trait_method(
-        &mut self,
-        span: Span,
-        trait_id: ItemId,
-        given: &[Ty],
-    ) -> Option<(Callee, SmallVec<Ty>)>
-        requires { HasTrait self.old.cx trait_id × HasTys self.old.cx given.now }
-        ensures {
-            Grows self.old.cx self.new.cx
-            × IfSome result (λ it. HasCallee self.new.cx it.0 × HasTys self.new.cx it.1)
-        }
-    {
-        let methods = self.cx.trait_of(trait_id).methods();
-        if methods.is_empty() {
-            return None;
-        }
-        let method = methods[0];
-        let (item, declared) = self.cx.signature(method);
-        let arguments = self.cx.fresh_arguments(item);
-        if given.len() > arguments.len() {
-            return None;
-        }
-
-        for index in 0..given.len() {
-            self.expect(span, given[index], arguments.as_slice()[index]);
-        }
-        let mut signature = SmallVec::new();
-        self.require_bounds(span, item, arguments.as_slice());
-        self.add_signature(
-            span,
-            item,
-            declared.ty(),
-            arguments.as_slice(),
-            None,
-            &mut signature,
-        );
-        Some((
-            Callee::Item(method, self.cx.add_types(arguments.as_slice())),
-            signature,
-        ))
-    }
-
-    fn dyn_witnesses(&mut self, span: Span, ty: Ty, object: Ty) -> Run
-        requires { HasTy self.old.cx ty × HasTy self.old.cx object }
-        ensures { Grows self.old.cx self.new.cx × HasRun self.new.cx Column.types result }
-    {
-        let bounds = SmallVec::from_slice(self.cx.children(object));
-        let mut witnesses = SmallVec::new();
-        for &without_self in bounds.as_slice() {
-            let lifetimes = SmallVec::from_slice(self.cx.lifetimes(without_self));
-            let mut parts = SmallVec::from_slice(&[ty]);
-            let (head, children) = self.cx.node(without_self);
-            parts.extend_from_slice(children);
-
-            let bound = self.cx.make(head.with_self(true), lifetimes.as_slice(), parts.as_slice());
-            witnesses.push(self.require(span, bound));
-        }
-        self.cx.add_types(witnesses.as_slice())
+        false
     }
 }
 
-fn can_reborrow(has: Access, needs: Access) -> bool {
-    needs == Access::Shared || (has == needs && matches!(needs, Access::Unique | Access::Pinned))
+/// If the constant is a method, the impl then has a function that only calls the default.
+fn keeps_default(items: &Items, impl_id: ItemId, name: &str) -> bool {
+    let (Some(owner), Some(member)) = (items.find(impl_id), items.find_child(impl_id, name)) else {
+        return true;
+    };
+    member.constant().is_none()
+        && matches!(owner.kind(), ItemKind::Impl(it) if it.origin() == Origin::Written)
 }
 
-/// The kind of reference that a slice or a `dyn` pointer lends.
-pub(super) fn lent_as(owner: LangItem, access: Access) -> Option<LangItem>
-    ensures { IfSome result NamesData }
+fn is_in_any(inner: Span, parts: &[Span]) -> bool {
+    parts.iter().any(|outer| is_in(inner, *outer))
+}
+
+/// The calls that make a `&dyn`, a `&mut dyn` or an `extern "C" fn` only put their operands together.
+pub(super) fn is_constructor(cx: &Context, callee: Callee) -> bool
+    requires { HasCallee cx.now callee }
 {
-    use LangItem::{BoxDyn, MutDyn, MutSlice, PinDyn, RefDyn, RefSlice};
-
-    match (owner, access) {
-        (RefSlice | MutSlice, Access::Shared) => Some(RefSlice),
-        (MutSlice, Access::Unique) => Some(MutSlice),
-        (RefDyn | MutDyn | PinDyn | BoxDyn, Access::Shared) => Some(RefDyn),
-        (MutDyn | BoxDyn, Access::Unique) => Some(MutDyn),
-        (PinDyn, Access::Pinned) => Some(PinDyn),
-        _ => None,
+    let Callee::Item(id, types) = callee else {
+        return false;
+    };
+    if cx.lang(LangItem::ExternFnNew) == Some(id) {
+        return true;
     }
+    let (method, signature) = cx.signature(id);
+    matches!(signature.owner(), Owner::Trait(owner, _) if cx.lang(LangItem::FromSized) == Some(owner))
+        && is_impl_from(cx, cx.types(types), method.krate())
 }
 
-/// Whether one coerces to the other. A box has to be borrowed first.
-fn lends(found: LangItem, wanted: LangItem) -> bool {
-    found != LangItem::BoxDyn
-        && (lent_as(found, Access::Shared) == Some(wanted)
-            || lent_as(found, Access::Unique) == Some(wanted)
-            || lent_as(found, Access::Pinned) == Some(wanted))
+/// Whether the last argument is an impl that this crate has. Another crate's `from_sized` may do anything.
+fn is_impl_from(cx: &Context, arguments: &[Ty], krate: &str) -> bool
+    requires { HasTys cx.now arguments.now }
+{
+    let Some(&witness) = arguments.last() else {
+        return false;
+    };
+    let Head::Impl(id) = cx.head(witness) else {
+        return false;
+    };
+    matches!(cx.items().find(id), Some(item) if item.krate() == krate)
+}
+
+/// The library is trusted with every intrinsic.
+fn is_const(cx: &Context, callee: Callee) -> bool
+    requires { HasCallee cx.now callee }
+{
+    let Callee::Item(id, _) = callee else {
+        return false;
+    };
+    let (_, signature) = cx.signature(id);
+    if !matches!(signature.implementation(), Implementation::Intrinsic(_)) {
+        return signature.is_const();
+    }
+    cx.is_in_library() || !matches!(cx.items().find(id), Some(item) if sees_memory(item))
+}
+
+/// Whether this is a public operation on addresses or memory, which differ in the interpreter.
+fn sees_memory(intrinsic: &types::Item) -> bool {
+    intrinsic.path().as_str().starts_with("core::operations::")
+        && !matches!(
+            intrinsic.name(),
+            "align_of" | "field_offset" | "forget" | "select" | "size_of" | "transmute"
+        )
+}
+
+fn needs_run_time(cx: &Context, kind: ExprKind) -> bool
+    requires { HasKind cx.now kind }
+{
+    match kind {
+        ExprKind::Call(callee, _) => !is_constructor(cx, callee) && !is_const(cx, callee),
+        ExprKind::OverloadedDeref(_)
+        | ExprKind::OverloadedIndex(..)
+        | ExprKind::Elements(_)
+        | ExprKind::Subslice(..)
+        | ExprKind::ThreadLocal(_) => true,
+        _ => false,
+    }
 }

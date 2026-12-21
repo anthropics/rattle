@@ -1,21 +1,16 @@
--- expect: reject [Scope] bad
--- message: `big` is both a name and a part of the operator `big◌`
+-- expect: reject [TypeMismatch] f
+-- message: this binder is annotated `ℕ × Bool` but the function's domain at this binder is `ℕ × ℕ`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A label may be spelled like a part (s2 §2.4); a later field writes it in parentheses, and the operator by its whole name.
+-- docs/surface-syntax.md §2.2 (a pattern with its type): the type is held to the function's domain, as a named binder's is.
+-- twin: accept/records/AnnotatedPatternAfterALambda.antt; its `second`; broken: the pattern's type
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infix 5 big◌
-abbrev big◌ : ℕ → ℕ
-big◌ n = suc n
+data Bool : Type 0 where
+  tt : Bool
+  ff : Bool
 
-data P : ℕ → Type 0 where
-  p : (n : ℕ) → P n
-
-abbrev fine : Type 0
-fine = record { big : ℕ → ℕ ; a : P ((big) zero) ; b : P (big◌ zero) }
-
-abbrev bad : Type 0
-bad = record { big : ℕ → ℕ ; a : P (big zero) }
+f : ℕ × ℕ → ℕ
+f = λ ((x , y) : ℕ × Bool). x

@@ -1,12 +1,14 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An fcoe moves a value between INDICES; NONE of its parameters may vary along the line (docs/kernel/kan-data.md
--- "Coercion"). The first parameter, A, does not. The second, p @ z, does.
--- Accepted with the index moving: accept/indexed-families/FcoeSecondParameterVariesTwin.core.antt.
+-- What 𝕀 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
+-- types"). Here an `fcoe` ends at `the 𝕀 1`. It would evaluate to one, so nothing but that grammar refuses it.
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+data ℕ : Type 0 where
+  zero : ℕ
 
-bad : (A : Type 0) (a b c : A) (p : Path A a b) → Eq A a c → Eq A b c
-bad = λ A a b c p t. fcoe 0 1 (z. Eq A (p @ z) c) t
+data F : ℕ → Type 0 where
+  f : F zero
+
+t : F zero → F zero
+t = λ x. fcoe 0 (the 𝕀 1) (z. F zero) x

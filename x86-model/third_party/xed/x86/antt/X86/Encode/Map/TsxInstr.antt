@@ -19,32 +19,22 @@
 --   limitations under the License.
 -- Modified by Anthropic, 2026-12-13
 -- Mirrors the Lean file of the same name.
--- Forms of transactions.
+-- Forms of user interrupts.
 --
 -- Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE).
-use X86.Base.Size.{Size, Size16Up}
-use X86.Config.Feature.{hle, rtm, tsxLdtrk}
-use X86.Decode.Head.MandatoryPrefix.{np, pF2}
-use X86.Decode.Line.{When}
-use X86.Decode.Line.When.{has, mandatory, modrm}
-use X86.Encode.Field.{imm8, opSize, signedFor}
+use X86.Config.Feature.{uintr}
+use X86.Decode.Head.MandatoryPrefix.{pF3}
+use X86.Decode.Line.When.{digit, has, mandatory, modrm, only64, register}
+use X86.Encode.Field.{rmGpr}
 use X86.Encode.Form.{Form, op}
-use X86.Encode.Operands.{Operands}
-use X86.Init.{List, Nat, [], ◌++◌, ◌∷◌}
-use X86.Syntax.System.{TsxInstr}
-use X86.Syntax.System.TsxInstr.{xabort, xbegin, xend, xresldtrk, xsusldtrk, xtest}
+use X86.Init.{List, [], ◌∷◌}
+use X86.Syntax.System.{UintrInstr}
+use X86.Syntax.System.UintrInstr.{clui, senduipi, stui, testui, uiret}
 
-unfoldable pub rtmOp : (code : Nat) (conditions : List When) (x : List Operands) → List Form
-rtmOp code conditions x = op code (conditions ++ [ has rtm ]) x
-
-unfoldable pub tsxForms : TsxInstr → List Form
-tsxForms (xbegin offset) =
-    rtmOp 0xC7 [ modrm 0xF8 ] [ opSize Size16Up.b16, signedFor Size.b16 offset ]
-    ++ rtmOp 0xC7 [ modrm 0xF8 ] [ opSize Size16Up.b32, signedFor Size.b32 offset ]
-tsxForms (xabort reason) = rtmOp 0xC6 [ modrm 0xF8 ] [ imm8 reason ]
-tsxForms xend = rtmOp 0x0F01 [ mandatory np, modrm 0xD5 ] []
-tsxForms xtest =
-    rtmOp 0x0F01 [ mandatory np, modrm 0xD6 ] []
-    ++ op 0x0F01 [ mandatory np, modrm 0xD6, has hle ] []
-tsxForms xsusldtrk = op 0x0F01 [ mandatory pF2, modrm 0xE8, has tsxLdtrk ] []
-tsxForms xresldtrk = op 0x0F01 [ mandatory pF2, modrm 0xE9, has tsxLdtrk ] []
+unfoldable pub uintrForms : UintrInstr → List Form
+uintrForms clui = op 0x0F01 [ only64, mandatory pF3, modrm 0xEE, has uintr ] []
+uintrForms stui = op 0x0F01 [ only64, mandatory pF3, modrm 0xEF, has uintr ] []
+uintrForms testui = op 0x0F01 [ only64, mandatory pF3, modrm 0xED, has uintr ] []
+uintrForms uiret = op 0x0F01 [ only64, mandatory pF3, modrm 0xEC, has uintr ] []
+uintrForms (senduipi index) =
+    op 0x0FC7 [ only64, mandatory pF3, register, digit 6, has uintr ] [ rmGpr index ]

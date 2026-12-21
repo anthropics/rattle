@@ -1,17 +1,44 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod specs ⦃this_target : ThisTarget⦄ where
-from Rattle.std.specs.Lemmas.Shapes use
-    collections-vec_deque-VecDeque-first_value, string-String-first_value
-from RattleGenerated.Statics.Shape use Shape, any_scalar, exactly, with_fields
-from RattleLanguage.Syntax use IntTy, Ty
-from std.List use [], ◌∷◌
+//! Hidden types that another crate's static can start with.
 
-abbrev pub Queue-first_value {𝓁} : Shape {𝓁}
-Queue-first_value =
-    with_fields [ string-String-first_value, collections-vec_deque-VecDeque-first_value, any_scalar ]
+use std::collections::VecDeque;
 
-abbrev pub Percent-first_value {𝓁} : Shape {𝓁}
-Percent-first_value = with_fields [ exactly (Ty.int IntTy.u8) 0 ]
+#[derive(Drop)]
+pub struct Queue<T> {
+    name: String,
+    waiting: VecDeque<T>,
+    limit: u8,
+}
+
+impl<T> Queue<T> {
+    pub const fn new(limit: u8) -> Self {
+        Queue {
+            name: String::new(),
+            waiting: VecDeque::new(),
+            limit,
+        }
+    }
+
+    pub fn limit(&self) -> u8 {
+        self.limit
+    }
+}
+
+#[derive(Drop)]
+pub struct Percent {
+    value: u8,
+
+    ghost fits: { value ≤ 100 },
+}
+
+impl Percent {
+    pub const fn zero() -> Self {
+        Percent { value: 0 }
+    }
+
+    pub fn rest(&self) -> u8 {
+        100 - self.value
+    }
+}

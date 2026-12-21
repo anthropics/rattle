@@ -1,70 +1,67 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Functions with one graph: what Graph::fill gives for one, it gives for the other.
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.mid.specs.Edges use edge_at, edge_count
-from Rattle.mid.specs.Grown use no_block
-from Rattle.mid.types use Block-Type as Block, Func, Otherwise, Term
-from Rattle.mid_flow.specs.Flow use Flowing, Ordered
-from Rattle.mid_flow.specs.Walk use edge_of, nedges
-from Rattle.mid_flow.types use graph-Graph as Graph
-from native.List use get_or
-from std.List use List
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+-- What a read of the sets of live::Live needs: the words of a block's set lie in the table, and a
+-- number has its bit.
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mid.specs.TheConstants use BLOCKS, REGS
+from Rattle.mid_flow.specs.Closed use crossing, entry_set, exit_set, row_of
+from Rattle.mid_flow.specs.Listed use ListsSized
+from Rattle.mid_flow.specs.TheConstants use live-WORDS as WORDS, live_check-SET_WORDS as SET_WORDS
+from Rattle.mid_flow.types use graph-Graph as Graph, live-Live as Live
+from Rattle.mid_func.specs.Filled use Room
+from RattleLemmas.Tests use Passes
+from native.List use drop, get_or, length, length-drop, length-take, take
+from native.Nat use mul-le-mul_left, mul-le-mul_right, suc-mul
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
-abbrev pub SameEdges : Func → Func → Type 0
-SameEdges f g =
-    (g.nblocks ≡ f.nblocks)
-    × ((b : ℕ)
-        → b < f.nblocks
-        → (nedges g b ≡ nedges f b) × ((k : ℕ) → k < nedges f b → edge_of g b k ≡ edge_of f b k))
+abbrev pub RowIn : Live → Graph → ℕ → Type 0
+RowIn l g b = (b < BLOCKS) × (row_of l g b + l.stride ≤ WORDS)
 
-pub Same-edges : (f : Func) → SameEdges f f
-Same-edges f = (refl, λ b l. (refl, λ k e. refl))
+abbrev pub NumberIn : Live → Graph → ℕ → Type 0
+NumberIn l g r = Passes (crossing l g r) → get_or l.number r 0 / 64 < l.stride
 
--- the tables that the edges are read from are the same
-pub Same-of :
-    (f g : Func) → g.nblocks ≡ f.nblocks → g.blocks ≡ f.blocks → g.cases ≡ f.cases → SameEdges f g
-Same-of f g n b c = (n,
-    λ x l. (ap (λ (z : List Block). edge_count (get_or z x no_block).term) b, λ k e. same_at x k))
-  where
-    same_end : (t : Term) (k : ℕ) → edge_at g t k ≡ edge_at f t k
-    same_end (Term.Jump l) k = refl
-    same_end (Term.Branch x y z) k = refl
-    same_end (Term.Switch r cases Otherwise.Stuck) k = rw c refl
-    same_end (Term.Switch r cases (Otherwise.Goto l)) k = rw c refl
-    same_end (Term.Return v) k = refl
-    same_end Term.Stuck k = refl
+-- the tables have their size
+abbrev pub LiveSized : Live → Type 0
+LiveSized l =
+    (length l.entry ≡ WORDS)
+    × (length l.exit ≡ WORDS)
+    × (length l.passed ≡ WORDS)
+    × Room l.regs
+    × (length l.crosses ≡ REGS)
+    × (length l.number ≡ REGS)
+    × (length l.numbered ≡ REGS)
+    × ListsSized l.lists
+    × (length l.returns ≡ BLOCKS)
 
-    same_at : (x k : ℕ) → edge_of g x k ≡ edge_of f x k
-    same_at x k = rw b (same_end (get_or f.blocks x no_block).term k)
+take-length : (s r : ℕ) (e : List ℕ) → r + s ≤ length e → length (take s (drop r e)) ≡ s
+take-length s r e h = rw (length-take s (drop r e), length-drop r e) omega
 
-pub Same-then : (f g h : Func) → SameEdges f g → SameEdges g h → SameEdges f h
-Same-then f g h p q = (q.0 ∙ p.0,
-    λ b l.
-      let low : b < g.nblocks = rw p.0 l in
-      let x = p.1 b l in let y = q.1 b low in (y.0 ∙ x.0, λ k e. y.1 k (rw x.0 e) ∙ x.1 k e))
+-- a block's set has the words of one row
+pub entry_length :
+    (l : Live) (g : Graph) (b : ℕ) → RowIn l g b → LiveSized l → length (entry_set l g b) ≡ l.stride
+entry_length l g b r s = take-length l.stride (row_of l g b) l.entry (omega (r.1, s.0))
 
-Ordered-same : (f h : Func) (g : Graph) → SameEdges f h → Ordered f g → Ordered h g
-Ordered-same f h g s o = record {
-  some = o.some;
-  few = rw s.0 o.few;
-  entry = o.entry;
-  rows = λ i l. let r = o.rows i l in (rw s.0 r.0, r.1, r.2);
-  found = λ b l t. o.found b (rw s.0 at l) t;
-  closed = λ b k l t e.
-      let low : b < f.nblocks = rw s.0 at l in
-      let less : k < nedges f b = rw (s.1 b low).0 at e in
-      rw ((s.1 b low).1 k less) (o.closed b k low t less);
-  forward = λ x l t z.
-      let w = o.forward x (rw s.0 at l) t z in
-      let y = w.0 in
-      let k = w.1 in (y, k, rw s.0 w.2, w.3, rw (s.1 y w.2).0 w.4, (s.1 y w.2).1 k w.4 ∙ w.5, w.6);
-}
+pub exit_length :
+    (l : Live) (g : Graph) (b : ℕ) → RowIn l g b → LiveSized l → length (exit_set l g b) ≡ l.stride
+exit_length l g b r s =
+    elim l.coarse as (λ c. l.coarse ≡ c → length (exit_set l g b) ≡ l.stride) [
+      | true ↦ λ e.
+          rw e
+            (take-length l.stride 0 l.entry let q : 0 + l.stride ≤ WORDS = rw e at r.1 in omega s.0)
+      | false ↦ λ e. rw e (
+          take-length l.stride (get_or g.rank b 0 * l.stride) l.exit
+            let q : get_or g.rank b 0 * l.stride + l.stride ≤ WORDS = rw e at r.1 in omega s.1)
+    ]
+      refl
 
-pub Flowing-same : (f h : Func) (g : Graph) → SameEdges f h → Flowing f g → Flowing h g
-Flowing-same f h g s w = (Ordered-same f h g s w.0, w.1,
-    λ a b j la lb lj e.
-      let low = (w.0.rows a la).0 in
-      let q = s.1 _ low in let less = rw q.0 at lb in w.2 a b j la less lj (e ∙ q.1 b less))
+-- the arithmetic of a row of the sets
+pub room_fits : (r s : ℕ) → r < 2 ^ 32 → s ≤ SET_WORDS → (r + 1) * s < 2 ^ 64
+room_fits r s a b =
+    let x : (r + 1) * s ≤ 4294967296 * s = mul-le-mul_right s omega in
+    let y : 4294967296 * s ≤ 4294967296 * SET_WORDS = mul-le-mul_left 4294967296 b in omega
+
+pub row_ends : (r s : ℕ) → (r + 1) * s ≤ WORDS → r * s + s ≤ WORDS
+row_ends r s h = let e : r + 1 ≡ suc r = omega in rw (← suc-mul r s, ← e) h

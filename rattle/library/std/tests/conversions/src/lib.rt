@@ -1,42 +1,53 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a proof can learn from `Default` and `From`.
+//! What text and paths are made from.
 
-#![total]
+use std::borrow::CowStr;
+use std::ffi::{CString, OsString};
+use std::path::{Path, PathBuf};
 
-mod boxed;
-mod collections;
-mod defaults;
-mod environment;
-mod paths;
-
-fn empty() -> Vec<u8>
-    ensures { result ≡ [] }
+fn path_of(text: &str) -> OsString
+    ensures { result ≡ text.now }
 {
-    Vec::default()
+    PathBuf::from(String::from(text)).into_os_string()
 }
 
-fn copied(items: &[u8]) -> Vec<u8>
-    ensures { result ≡ items.now }
+fn parsed(text: &str) -> bool
+    ensures { result ≡ true }
 {
-    Vec::from(items)
+    text.parse::<PathBuf>().is_ok() && text.parse::<OsString>().is_ok()
 }
 
-fn listed() -> Vec<u8>
-    ensures { result ≡ [ 1, 2 ] }
+fn without_zero(text: CString) -> Vec<u8>
+    ensures { result ++ [ 0 ] ≡ text }
 {
-    Vec::from([1u8, 2])
+    Vec::from(text)
 }
 
-fn empty_by_default() -> (Vec<u8>, Vec<u8>)
-    ensures { result ≡ ([], []) }
+#[partial]
+fn added<'a>(start: CowStr<'a>, more: &'a str) -> usize
+    ensures { more.now ≡ [ 97 ] → 0 < result }
 {
-    (None.unwrap_or_default(), Err(0u8).unwrap_or_default())
+    (start + more).len()
 }
 
-fn through_bounds<T: Default, U: From<T>>() -> U
-    ensures { (first : T) × T-Default.is_default first × U-From.from_gives first result }
+fn replaced(path: &mut PathBuf)
+    ensures { path.new.bytes ≡ [ 47 ] }
 {
-    U::from(T::default())
+    Extend::extend_one(path, "/");
+}
+
+fn first_ancestor(text: &str) -> usize
+    ensures { result ≡ length text.now }
+{
+    let Some(path) = Path::new(text).ancestors().next() else { return 0 };
+    path.as_os_str().len()
+}
+
+fn has_root(text: &str) -> bool
+    requires { length text.now < 100 }
+{
+    let path = Path::new(text);
+    path.iter().any(|part| part.len() == 1) && path.ancestors().any(|above| above.has_root())
 }

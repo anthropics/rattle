@@ -1,122 +1,144 @@
--- Copyright (c) 2021 Johan Commelin. All rights reserved.
+-- Copyright (c) 2017 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Aaron Anderson
--- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
+-- Authors: Mario Carneiro
+-- Copyright (c) 2022 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl, Yuyang Zhao
--- Copyright (c) 2021 Floris van Doorn. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Floris van Doorn
--- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Simon Hudon, Mario Carneiro
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Kim Morrison
+-- Authors: Mario Carneiro, Leonardo de Moura
 -- Modified by Anthropic, 2026-12-14
 
--- Finitely supported functions into ℕ, as a commutative monoid with a truncated difference.
--- After mathlib 51e6992e, Mathlib/Data/Finsupp/Order.lean.
-from collections.AddMonoid use AddCommMonoid, IsAddCommMonoid
-use collections.Finsupp
-from collections.Finsupp use Finsupp, Finsupp-set, ext
-from std.Logic use ◌↔◌
-use std.Nat
-from std.Nat use
-    add-sub_cancel_left, add-sub_of_le, sub_self, zero, ℕ, ℕ_discrete, ℕ_set, ◌+◌, ◌-◌, ◌≤◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- Finite types, each with the finite set of all its elements.
+-- After mathlib 51e6992e; each part names its file.
+from collections.Embedding use Equiv-to_embedding
+from collections.Equiv use apply_symm_apply, symm
+use collections.Finset
+from collections.Finset use
+    Finset, Mem, Nonempty, Subset, disj_sum, eq_of_veq, inl-mem-disj_sum, inr-mem-disj_sum, insert,
+    map, mem-insert_of_mem, mem-insert_self, mem-map, mem-singleton_self, mk-mem-product, product,
+    singleton
+from collections.Multiset use of_list
+from std.Bool use Bool, Bool-discrete, false, true
+from std.Equiv use ◌≃◌
+from std.List use Nodup-fin_range, fin_range, mem-fin_range
+from std.Logic use inl, inr, ∥∥₁_map, ◌↔◌, ◌⊎◌
+from std.Nat use Fin, Fin-discrete, one, two, zero, ℕ
+use std.Nat.Fin as NatFin
+from std.Path use refl, ◌≡◌
 
--- Finsupps to ℕ: lemmas on ι →₀ ℕ, over ℕ's order laws (the port's)
--- The order of ι →₀ ℕ: pointwise ≤ at ℕ's order; no decision of equality is needed.
-mod _ {ℓ} {ι : Type ℓ} where
-  unfoldable pub Le : Finsupp ι ℕ zero → Finsupp ι ℕ zero → Type ℓ
-  Le = Finsupp.Le zero ◌≤◌
+-- ──── Mathlib/Data/Fintype/Defs.lean
 
-mod _ {ℓ} {ι : Type ℓ} (dec : (x y : ι) → Dec (x ≡ y)) where
-  -- The ℕ instances of +, ∸ and ≤ on ι →₀ ℕ (mathlib's instAdd, tsub, instLE at ℕ), with ℕ_discrete as the decision on values;
-  -- the lemmas below are stated with these, so a consumer's operations agree with them by construction.
-  unfoldable pub add : Finsupp ι ℕ zero → Finsupp ι ℕ zero → Finsupp ι ℕ zero
-  unfolding Finsupp.add
-  add = Finsupp.add zero ◌+◌ refl dec ℕ_discrete
+-- Defs.lean:57  class Fintype (α : Type*) where elems : Finset α; complete : ∀ x : α, x ∈ elems
+pub record Fintype {ℓ} (α : Type ℓ) : Type ℓ where
+  pub elems : Finset α
+  pub complete : (x : α) → Finset.Mem elems x
 
-  -- Order.lean:259  Finsupp.tsub
-  unfoldable pub tsub : Finsupp ι ℕ zero → Finsupp ι ℕ zero → Finsupp ι ℕ zero
-  unfolding Finsupp.tsub
-  tsub = Finsupp.tsub zero ◌-◌ refl dec ℕ_discrete
+mod _ {ℓ} {α : Type ℓ} (fin : Fintype α) where
+  -- Defs.lean:92  def Finset.univ [Fintype α] : Finset α := @Fintype.elems α _
+  unfoldable pub Finset-univ : Finset α
+  Finset-univ = fin.elems
 
-  abbrev ◌+ᶠ◌ : Finsupp ι ℕ zero → Finsupp ι ℕ zero → Finsupp ι ℕ zero
-  ◌+ᶠ◌ = add
+  -- Defs.lean:96  mem_univ (x : α) : x ∈ (univ : Finset α)
+  pub Finset-mem-univ : (x : α) → Finset.Mem Finset-univ x
+  unfolding Finset-univ
+  Finset-mem-univ = fin.complete
 
-  abbrev ◌∸ᶠ◌ : Finsupp ι ℕ zero → Finsupp ι ℕ zero → Finsupp ι ℕ zero
-  ◌∸ᶠ◌ = tsub
+  -- Defs.lean:101  eq_univ_iff_forall : s = univ ↔ ∀ x, x ∈ s  (s explicit)
+  pub Finset-eq-univ_iff_forall : (s : Finset α) → (s ≡ Finset-univ) ↔ ((x : α) → Finset.Mem s x)
+  unfolding Finset-univ
+  Finset-eq-univ_iff_forall s = (λ e x. coe 1 0 (i. Finset.Mem (e i) x) (fin.complete x),
+      λ h. Finset.ext s Finset-univ λ a. (λ _. fin.complete a, λ _. h a))
 
-  abbrev ◌≤ᶠ◌ : Finsupp ι ℕ zero → Finsupp ι ℕ zero → Type ℓ
-  ◌≤ᶠ◌ = Le
+  -- Defs.lean:113  subset_univ (s : Finset α) : s ⊆ univ
+  pub Finset-subset-univ : (s : Finset α) → Subset s Finset-univ
+  unfolding Finset-univ
+  Finset-subset-univ s a _ = fin.complete a
 
-  infixl 65 ◌+ᶠ◌ ◌∸ᶠ◌
-  infix 50 ◌≤ᶠ◌
-  -- Algebra/Order/Monoid/Canonical/Defs.lean:70  le_self_add : a ≤ a + b
-  -- Algebra/Order/Monoid/Canonical/Defs.lean:66  le_add_self : a ≤ b + a
-  -- At ι →₀ ℕ, pointwise from std.Nat's le-add_right and le-add_left.
-  pub le_self_add : (f g : Finsupp ι ℕ zero) → f ≤ᶠ (f +ᶠ g)
-  unfolding Le add
-  le_self_add f g = λ i. Nat.le-add_right (f.to_fun i) (g.to_fun i)
+-- Defs.lean:278  instance Bool.fintype : Fintype Bool := ⟨⟨{true, false}, by simp⟩, fun x => by cases x <;> simp⟩
+-- The literal {true, false} is insert true {false}, under Bool-discrete.
+unfoldable pub Bool-fintype : Fintype Bool
+Bool-fintype = record { elems = both; complete = complete' }
+  where
+    both : Finset Bool
+    both = insert Bool-discrete true (singleton false)
 
-  pub le-add_self : (f g : Finsupp ι ℕ zero) → f ≤ᶠ (g +ᶠ f)
-  unfolding Le add
-  le-add_self f g = λ i. Nat.le-add_left (f.to_fun i) (g.to_fun i)
+    complete' : (x : Bool) → Finset.Mem both x
+    complete' true = mem-insert_self Bool-discrete true (singleton false)
+    complete' false =
+        mem-insert_of_mem Bool-discrete (singleton false) false true (mem-singleton_self false)
 
-  -- Algebra/Order/Sub/Unbundled/Basic.lean:28  add_tsub_cancel_of_le (h : a ≤ b) : a + (b - a) = b
-  pub add-tsub_cancel_of_le : (f g : Finsupp ι ℕ zero) → f ≤ᶠ g → (f +ᶠ (g ∸ᶠ f)) ≡ g
-  unfolding Le add tsub
-  add-tsub_cancel_of_le f g h = ext zero (f +ᶠ (g ∸ᶠ f)) g λ i. add-sub_of_le (h i)
+-- ──── Mathlib/Data/Fintype/Basic.lean
 
-  -- Algebra/Group/Basic.lean:230  add_eq_left : a + b = a ↔ b = 0
-  pub add-eq_left : (f g : Finsupp ι ℕ zero) → ((f +ᶠ g) ≡ f) ↔ (g ≡ Finsupp.zero zero)
-  unfolding Finsupp.zero add
-  add-eq_left f g =
-      (λ e. ext zero g (Finsupp.zero zero) λ i.
-          sym (add-sub_cancel_left (f.to_fun i) (g.to_fun i))
-          ∙ ap (λ (n : ℕ). n - f.to_fun i) (λ k. (e k).to_fun i)
-          ∙ sub_self (f.to_fun i),
-        λ e. ext zero (f +ᶠ g) f λ i. ap (λ (u : Finsupp ι ℕ zero). f.to_fun i + u.to_fun i) e)
-
-  -- The monoid laws at ℕ, for convenience: add_comm, add_assoc, zero_add, add_zero on ι →₀ ℕ, pointwise.
-  pub add_comm : (f g : Finsupp ι ℕ zero) → (f +ᶠ g) ≡ (g +ᶠ f)
-  unfolding add
-  add_comm f g = ext zero (f +ᶠ g) (g +ᶠ f) λ i. Nat.add_comm (f.to_fun i) (g.to_fun i)
-
-  pub add_assoc : (f g h : Finsupp ι ℕ zero) → ((f +ᶠ g) +ᶠ h) ≡ (f +ᶠ (g +ᶠ h))
-  unfolding add
-  add_assoc f g h =
-      ext zero ((f +ᶠ g) +ᶠ h) (f +ᶠ (g +ᶠ h))
-        λ i. Nat.add_assoc (f.to_fun i) (g.to_fun i) (h.to_fun i)
-
-  pub zero-add : (f : Finsupp ι ℕ zero) → (Finsupp.zero zero +ᶠ f) ≡ f
-  unfolding Finsupp.zero add
-  zero-add f = ext zero (Finsupp.zero zero +ᶠ f) f λ i. Nat.zero-add (f.to_fun i)
-
-  pub add-zero : (f : Finsupp ι ℕ zero) → (f +ᶠ Finsupp.zero zero) ≡ f
-  unfolding Finsupp.zero add
-  add-zero f = ext zero (f +ᶠ Finsupp.zero zero) f λ i. refl
-
-  -- Algebra/Group/Finsupp.lean:358  Finsupp.instAddCommMonoid
-  -- At ℕ: the four laws above as the law record IsAddCommMonoid.
-  pub is_add_comm_monoid : IsAddCommMonoid (Finsupp ι ℕ zero) add (Finsupp.zero zero)
-  is_add_comm_monoid = record {
-    is_add_monoid = record {
-      is_add_semigroup = record { is_set = Finsupp-set zero ℕ_set; add_assoc = add_assoc };
-      zero-add = zero-add;
-      add-zero = add-zero;
-    };
-    add_comm = add_comm;
+pub mod Fin where
+  -- Basic.lean:36  instance Fin.fintype (n : ℕ) : Fintype (Fin n) := ⟨⟨List.finRange n, List.nodup_finRange n⟩, List.mem_finRange⟩
+  unfoldable pub fintype : (n : ℕ) → Fintype (Fin n)
+  unfolding fin_range
+  fintype n = record {
+    elems = record { val = of_list (fin_range n); nodup = Nodup-fin_range n };
+    complete = λ (x : Fin n). mem-fin_range x;
   }
 
-  -- The bundle that a Finset.sum of ℕ-valued finsupps takes: Finset.sum (add_comm_monoid dec) s f.
-  unfoldable pub add_comm_monoid : AddCommMonoid (Finsupp ι ℕ zero)
-  unfolding Finsupp.zero
-  add_comm_monoid = record {
-    add = add;
-    zero = Finsupp.zero zero;
-    is_add_comm_monoid = is_add_comm_monoid;
+-- :42  Finset.univ_fin2 : (univ : Finset (Fin 2)) = {0, 1} := rfl
+-- {0, 1} is insert 0 {1} under Fin-discrete. The nodup proofs differ, so the proof is eq_of_veq at refl: the two values
+-- compute to the same two-element list.
+pub Finset-univ_fin2 :
+    Finset-univ (Fin.fintype two)
+    ≡ insert (Fin-discrete two) (NatFin.zero one) (singleton (NatFin.succ (NatFin.zero zero)))
+unfolding Fin-discrete Fin.fintype Finset-univ
+Finset-univ_fin2 =
+    eq_of_veq (Finset-univ (Fin.fintype two))
+      (insert (Fin-discrete two) (NatFin.zero one) (singleton (NatFin.succ (NatFin.zero zero))))
+      refl
+
+-- ──── Mathlib/Data/Fintype/Prod.lean
+
+mod _ {ℓ μ} {α : Type ℓ} {β : Type μ} (finα : Fintype α) (finβ : Fintype β) where
+  -- Prod.lean:45  instance instFintypeProd (α β : Type*) [Fintype α] [Fintype β] : Fintype (α × β) := ⟨univ ×ˢ univ, fun ⟨a, b⟩ => by simp⟩
+  -- Completeness is mem_product at mem_univ twice.
+  unfoldable pub Prod-fintype : Fintype (α × β)
+  unfolding product Finset-univ
+  Prod-fintype = record {
+    elems = product (Finset-univ finα) (Finset-univ finβ);
+    complete = λ p.
+        mk-mem-product (Finset-univ finα) (Finset-univ finβ) p.0 p.1 (Finset-mem-univ finα p.0)
+          (Finset-mem-univ finβ p.1);
   }
+
+-- ──── Mathlib/Data/Fintype/Sum.lean
+
+mod _ {ℓ μ} {α : Type ℓ} {β : Type μ} (finα : Fintype α) (finβ : Fintype β) where
+  -- Sum.lean:27  instance (α β) [Fintype α] [Fintype β] : Fintype (α ⊕ β) where elems := univ.disjSum univ; complete := by rintro (_ | _) <;> simp
+  unfoldable pub Sum-fintype : Fintype (α ⊎ β)
+  unfolding Finset-univ
+  Sum-fintype = record {
+    elems = disj_sum (Finset-univ finα) (Finset-univ finβ);
+    complete = complete';
+  }
+    where
+      complete' : (x : α ⊎ β) → Mem (disj_sum (Finset-univ finα) (Finset-univ finβ)) x
+      complete' (inl a) =
+          (inl-mem-disj_sum (Finset-univ finα) (Finset-univ finβ) a).1 (Finset-mem-univ finα a)
+      complete' (inr b) =
+          (inr-mem-disj_sum (Finset-univ finα) (Finset-univ finβ) b).1 (Finset-mem-univ finβ b)
+
+-- ──── Mathlib/Data/Finset/BooleanAlgebra.lean
+
+mod _ {ℓ} where
+  mod _ {α : Type ℓ} (fin : Fintype α) where
+    -- :48  univ_nonempty_iff : (univ : Finset α).Nonempty ↔ Nonempty α
+    -- :52  univ_nonempty [Nonempty α]
+    pub univ-Nonempty_iff : Nonempty (Finset-univ fin) ↔ ∥ α ∥₁
+    univ-Nonempty_iff = (λ h. ∥∥₁_map h λ (w : (x : α) × Mem (Finset-univ fin) x). w.0,
+        λ n. ∥∥₁_map n λ (x : α). (x, Finset-mem-univ fin x))
+
+    pub univ-Nonempty : ∥ α ∥₁ → Nonempty (Finset-univ fin)
+    univ-Nonempty n = univ-Nonempty_iff.1 n
+
+  -- :241  univ_map_equiv_to_embedding {α β} [Fintype α] [Fintype β] (e : α ≃ β) : univ.map e.toEmbedding = univ
+  -- Proof: every b is the image of e.symm b (apply_symm_apply).
+  mod _ {μ} {α : Type ℓ} {β : Type μ} (finα : Fintype α) (finβ : Fintype β) where
+    pub univ-map_equiv-to_embedding :
+        (e : α ≃ β) → map (Equiv-to_embedding e) (Finset-univ finα) ≡ Finset-univ finβ
+    unfolding Equiv-to_embedding
+    univ-map_equiv-to_embedding e =
+        (Finset-eq-univ_iff_forall finβ (map (Equiv-to_embedding e) (Finset-univ finα))).1 λ b.
+          (mem-map (Equiv-to_embedding e) (Finset-univ finα) b).1
+            ∣ ((symm e).0 b, Finset-mem-univ finα ((symm e).0 b), apply_symm_apply e b) ∣₁

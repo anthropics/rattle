@@ -1,1207 +1,762 @@
--- Copyright (c) 2023 Yuma Mizuno. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yuma Mizuno, Fernando Chu
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Adjunctions in bicategories
+-- # Adjunctions in `Cat`
 --
--- For 1-morphisms `f : a ⟶ b` and `g : b ⟶ a` in a bicategory, an adjunction between `f` and `g`
--- consists of a pair of 2-morphisms `η : 𝟙ᶜ a ⟶ f ≫ g` and `ε : g ≫ f ⟶ 𝟙ᶜ b` satisfying the
--- triangle identities. The 2-morphism `η` is called the unit and `ε` is called the counit.
---
--- ## Main definitions
---
--- * `Bicategory.Adjunction`: adjunctions between two 1-morphisms.
--- * `Bicategory.Equivalence`: adjoint equivalences between two objects.
--- * `Bicategory.Equivalence.mk_of_adjointify_counit`: construct an adjoint equivalence from
---   2-isomorphisms
---   `η : 𝟙ᶜ a ≅ f ≫ g` and `ε : g ≫ f ≅ 𝟙ᶜ b`, by upgrading `ε` to a counit.
--- * `Pseudofunctor.map_adjunction`: a pseudofunctor `F` carries an adjunction `f ⊣ g`
---   between 1-morphisms to an adjunction `F $₁ f ⊣ F $₁ g`. An analogous definition is given
---   for `StrictPseudofunctor`.
+-- We show that adjunctions in the bicategory `Cat` correspond to
+-- adjunctions between functors in the usual categorical sense.
 
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
+from mathlib.CategoryTheory.Adjunction.Mates use conjugate_equiv, mate_equiv
 use mathlib.CategoryTheory.Bicategory.Adjunction as Up
+from mathlib.CategoryTheory.Bicategory.Adjunction.Adj use
+    Adjˢ, Bicategory-Adj-category_struct, Bicategory-Adj-coded
 from mathlib.CategoryTheory.Bicategory.Basic use
-    Bicategory, Bicategory-hom_category, Homᶜ, αᵇ⟨◌⟩, λᵇ⟨◌⟩, ρᵇ⟨◌⟩, ◌≅ᵇ⟨◌⟩◌, ◌≫ᵇ⟨◌⟩◌, ◌▷ᵇ◌, ◌◁ᵇ◌,
-    ◌⟶ᵇ⟨◌⟩◌, ◌⟹ᵇ⟨◌⟩◌, 𝟙ᵇ⟨◌⟩, 𝟙₂⟨◌⟩
-from mathlib.CategoryTheory.Bicategory.Functor.Prelax use ◌$₂◌
-use mathlib.CategoryTheory.Bicategory.Functor.Prelax.PrelaxFunctor
-from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor use
-    Pseudofunctor, Pseudofunctor-map_comp
-from mathlib.CategoryTheory.Bicategory.Functor.StrictPseudofunctor use StrictPseudofunctor
-use mathlib.CategoryTheory.Bicategory.Functor.StrictlyUnitary.StrictlyUnitaryPseudofunctor
+    Bicategory-hom_category, λᵇ⟨◌⟩, ρᵇ⟨◌⟩, ◌≫ᵇ⟨◌⟩◌, 𝟙ᵇ⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_iso
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Shapes.StrongEpi as ShapesStrongEpi
-from mathlib.Combinatorics.Quiver.Prefunctor use ◌$q◌
-from mathlib.Core.Prelude use Inhabited
+from mathlib.CategoryTheory.Category.Cat use
+    Cat, Cat-Hom-quiver, Cat-bicategory, Cat-coded, Cat-quiver, Cat-str
+from mathlib.CategoryTheory.ConcreteCategory.Bundled use
+    Bundled-coded, Bundled-α, Bundled-α-coded, ↥ᴮ◌
+use mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
+from mathlib.CategoryTheory.Functor.TwoSquare use TwoSquare
+use mathlib.CategoryTheory.HomCongr.Iso
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, Enc, Mere, Nonempty, ap, back, by_fields, by_prf, dec, in_eq, law,
-    mere, refl, sym, Σ_coded, Ω, ≡_encodes, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
+    Coded, El-encodes, ap, fun_ext, in_eq, out_eq, refl, sym, Π_encodes, ⇑, ⇓, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Category use
-    Category-to_category_struct, IsIso, Iso-coded, Quiver-Hom-coded, cancel_Epi, ◌ˢᵗ, ◌≪≫◌, ◌≫◌,
-    ◌⟶q⟨◌⟩◌, ◌⟶ˢ⟨◌⟩◌, 𝟙⟨◌⟩
+    Category, Category-coded, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟭, ◌$₁◌, ◌ˢᵗ,
+    ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶q⟨◌⟩◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
 from mathlib.Tactic.CategoryTheory.BicategoricalComp use
-    BicategoricalCoherence-assoc, BicategoricalCoherence-assoc', BicategoricalCoherence-left,
-    BicategoricalCoherence-left', BicategoricalCoherence-refl, BicategoricalCoherence-right',
-    BicategoricalCoherence-whisker_right, bicategorical_comp, bicategorical_iso_comp
-use mathlib.Tactic.CategoryTheory.BicategoricalComp.BicategoricalCoherence
+    BicategoricalCoherence-assoc, BicategoricalCoherence-assoc', BicategoricalCoherence-refl,
+    BicategoricalCoherence-whisker_right, bicategorical_comp
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+pub mod Adjunction where
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
+      comp, comp-counit-app, comp-unit-app, counit_naturality, ext, left_triangle_components,
+      right_triangle_components, unit_naturality
+  unfoldable pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use id
+
 pub mod Bicategory where
-  pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use
-      associator-inv_naturality_left_assoc, associator-inv_naturality_middle_assoc,
-      associator-inv_naturality_right_assoc, associator_naturality_left_assoc,
-      associator_naturality_middle_assoc, associator_naturality_right_assoc, comp-whisker_left,
-      comp-whisker_right, comp-whisker_right_assoc, hom-inv-whisker_right_assoc, id-whisker_left,
-      id-whisker_right, inv-hom-whisker_right, inv-hom-whisker_right_assoc,
-      left_unitor-comp-inv_assoc, left_unitor-inv-whisker_right,
-      left_unitor-inv-whisker_right_assoc, left_unitor-inv_naturality_assoc,
-      left_unitor-whisker_right, pentagon_assoc, pentagon_hom-hom-inv-hom-hom_assoc,
-      pentagon_hom-hom-inv-inv-hom, pentagon_hom-inv-inv-inv-inv_assoc,
-      pentagon_inv-hom-hom-hom-inv_assoc, pentagon_inv-inv-hom-hom-inv_assoc,
-      pentagon_inv-inv-hom-inv-inv_assoc, pentagon_inv_assoc, right_unitor-inv_naturality_assoc,
-      triangle, triangle_assoc, triangle_assoc_comp_right_assoc,
-      triangle_assoc_comp_right_inv_assoc, unitors_equal, unitors_inv_equal, whisker_assoc,
-      whisker_exchange, whisker_exchange_assoc, whisker_left-comp, whisker_left-comp_assoc,
-      whisker_left-hom-inv_assoc, whisker_left-id, whisker_left-inv-hom_assoc,
-      whisker_left-right_unitor, whisker_left-right_unitor-inv, whisker_left-right_unitor-inv_assoc,
-      whisker_left_is_iso, whisker_left_iso-hom, whisker_right-comp, whisker_right-comp_assoc,
-      whisker_right_is_iso, whisker_right_iso-hom
+  pub from mathlib.CategoryTheory.Bicategory.Adjunction.Adj.Bicategory use Adj
+  pub from mathlib.CategoryTheory.Bicategory.Adjunction.Basic.Bicategory use
+      Adjunction, right_zigzag
+  pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use id-whisker_right
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Adjunction.Mate.Bicategory use
+      conjugate_equiv, mate_equiv
   unfoldable pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use
       whisker_left_iso, whisker_right_iso
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-pub mod Pseudofunctor where
-  pub from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor.Pseudofunctor use
-      map₂-associator, map₂-whisker_left, map₂-whisker_right, map₂_left_unitor, map₂_right_unitor
-pub mod StrictPseudofunctor where
-  pub from mathlib.CategoryTheory.Bicategory.Functor.StrictPseudofunctor.StrictPseudofunctor use
-      map-comp, map_comp-eq-eq_to_iso
+
+  pub mod Adj where
+    pub from mathlib.CategoryTheory.Bicategory.Adjunction.Adj.Bicategory.Adj use coded
+
+  pub mod Adjunction where
+    pub from mathlib.CategoryTheory.Bicategory.Adjunction.Basic.Bicategory.Adjunction use ext
+    unfoldable pub from mathlib.CategoryTheory.Bicategory.Adjunction.Basic.Bicategory.Adjunction use
+        comp, comp_counit, comp_unit, id
+    unfoldable pub from mathlib.CategoryTheory.Bicategory.Adjunction.Mate.Bicategory.Adjunction use
+        hom_equiv₁, hom_equiv₂
+
+pub mod Cat where
+  pub from mathlib.CategoryTheory.Category.Cat.Cat use
+      associator-hom-app, associator-inv-app, bicategory, coded, left_unitor-hom-app,
+      left_unitor-inv-app, of, quiver, right_unitor-hom-app, right_unitor-inv-app, str,
+      whisker_left-app, whisker_right-app
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Functor.OplaxCasts.Cat use
+      bicategory-cast_triangle_hom
+  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Cat use
+      bicategory-cast_associator, bicategory-cast_associator_iso, bicategory-cast_hom_self,
+      bicategory-cast_left_unitor, bicategory-cast_left_unitor_iso, bicategory-cast_right_unitor,
+      bicategory-cast_right_unitor_iso, bicategory-cast_whisker_left, bicategory-cast_whisker_right
+
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Category.Cat.Cat.Hom use quiver, via_hom_of_cat_str
+    unfoldable pub from mathlib.CategoryTheory.Category.Cat.Cat.Hom use
+        cast_functor_bundled_str, category-cast, category-cast_comp_hom,
+        category-cast_comp_nat_trans, iso_mk
+    unfoldable pub from mathlib.CategoryTheory.WithTerminal.BasicCasts.Cat.Hom use
+        category-cast_nat_trans_source, category-cast_nat_trans_via_hom
+
+  pub mod Hom₂ where
+    pub from mathlib.CategoryTheory.Category.Cat.Cat.Hom₂ use comp-app, ext, id-app, of_nat_trans
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Category.Cat.Functor use to_cat_hom
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-id
+  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Functor use
+      cast_bundled_from_cat_of, cast_to_cat_of
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  unfoldable pub from mathlib.CategoryTheory.Category.Cat.NatTrans use to_cat_hom₂, to_cat_hom₂-cast
+
+pub mod Quiver where
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-coded, Hom-unwrap, Hom-unwrap-cast
+  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Quiver use Hom-cast_cat
+
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-pub mod Bicategory where
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B}
-      {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : b ⟶ᵇ⟨ bicB ⟩ a} (η : 𝟙ᵇ⟨ bicB ⟩ a ⟹ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g)
-      (ε : g ≫ᵇ⟨ bicB ⟩ f ⟹ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b) where
-    -- The 2-morphism defined by the following pasting diagram:
-    -- ```
-    -- a －－－－－－ ▸ a
-    --   ＼    η      ◥   ＼
-    --   f ＼   g  ／       ＼ f
-    --        ◢  ／     ε      ◢
-    --         b －－－－－－ ▸ b
-    -- ```
-    abbrev pub left_zigzag : 𝟙ᵇ⟨ bicB ⟩ a ≫ᵇ⟨ bicB ⟩ f ⟹ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b
-    left_zigzag =
-        bicategorical_comp
-          ⦃bcgh = BicategoricalCoherence.assoc f g f (f ≫ᵇ⟨ bicB ⟩ g ≫ᵇ⟨ bicB ⟩ f)
-            ⦃bcfg = BicategoricalCoherence.whisker_right f f (g ≫ᵇ⟨ bicB ⟩ f)⦄⦄
-          (η ▷ᵇ f) (f ◁ᵇ ε)
-
-    -- The 2-morphism defined by the following pasting diagram:
-    -- ```
-    --         a －－－－－－ ▸ a
-    --        ◥  ＼     η      ◥
-    --   g ／      ＼ f     ／ g
-    --   ／    ε      ◢   ／
-    -- b －－－－－－ ▸ b
-    -- ```
-    abbrev pub right_zigzag : g ≫ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ a ⟹ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b ≫ᵇ⟨ bicB ⟩ g
-    right_zigzag =
-        bicategorical_comp
-          ⦃bcgh = BicategoricalCoherence.assoc' g f g (g ≫ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g)
-            ⦃bcif = BicategoricalCoherence.whisker_right g g (f ≫ᵇ⟨ bicB ⟩ g)⦄⦄
-          (g ◁ᵇ η) (ε ▷ᵇ g)
-
-    pub right_zigzag_idempotent_of_left_triangle :
-        (h : left_zigzag ≡ (λᵇ⟨ bicB ⟩ f).hom ≫ (ρᵇ⟨ bicB ⟩ f).inv)
-        → bicategorical_comp ⦃bcgh = BicategoricalCoherence.left g (g ≫ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ a)⦄
-            right_zigzag right_zigzag
-          ≡ right_zigzag
-    unfolding whisker_right_iso bicategorical_comp
-    right_zigzag_idempotent_of_left_triangle h =
-        simp (Category.assoc, id-whisker_right, Category.id-comp)
-          (rw (E, ← whisker_exchange ε, ← associator-inv_naturality_right_assoc g f,
-            ← whisker_left-comp_assoc g, K1 ∙ ap (λ x. η ≫ x) K2 ∙ Category.comp-id η))
-      where
-        E :
-            (λᵇ⟨ bicB ⟩ g).hom ≫ (ρᵇ⟨ bicB ⟩ g).inv ≫ g ◁ᵇ η ≫ (αᵇ⟨ bicB ⟩ g f g).inv ≫ ε ▷ᵇ g
-            ≡ 𝟙ᵇ⟨ bicB ⟩ b
-              ◁ᵇ ((ρᵇ⟨ bicB ⟩ g).inv
-                  ≫ g ◁ᵇ η
-                  ≫ (αᵇ⟨ bicB ⟩ g f g).inv
-                  ≫ ε ▷ᵇ g
-                  ≫ (λᵇ⟨ bicB ⟩ g).hom)
-        E = rw id-whisker_left (simp (Category.assoc, Iso.hom-inv-id, Category.comp-id) refl)
-
-        K1 :
-            η
-              ≫ f
-                ◁ᵇ ((ρᵇ⟨ bicB ⟩ g).inv
-                    ≫ g ◁ᵇ η
-                    ≫ (αᵇ⟨ bicB ⟩ g f g).inv
-                    ≫ ε ▷ᵇ g
-                    ≫ (λᵇ⟨ bicB ⟩ g).hom)
-            ≡ η
-              ≫ (λᵇ⟨ bicB ⟩ (f ≫ᵇ⟨ bicB ⟩ g)).inv
-              ≫ η ▷ᵇ (f ≫ᵇ⟨ bicB ⟩ g)
-              ≫ (αᵇ⟨ bicB ⟩ f g (f ≫ᵇ⟨ bicB ⟩ g)).hom
-              ≫ f ◁ᵇ (αᵇ⟨ bicB ⟩ g f g).inv
-              ≫ f ◁ᵇ (ε ▷ᵇ g)
-              ≫ f ◁ᵇ (λᵇ⟨ bicB ⟩ g).hom
-        K1 = simp whisker_left-comp (
-            rw (whisker_left-right_unitor-inv_assoc f g, right_unitor-inv_naturality_assoc η,
-              ← associator_naturality_right_assoc f g η, ← whisker_exchange_assoc η η,
-              ← unitors_inv_equal {a = a}, ← left_unitor-inv_naturality_assoc η))
-
-        K2 :
-            (λᵇ⟨ bicB ⟩ (f ≫ᵇ⟨ bicB ⟩ g)).inv
-              ≫ η ▷ᵇ (f ≫ᵇ⟨ bicB ⟩ g)
-              ≫ (αᵇ⟨ bicB ⟩ f g (f ≫ᵇ⟨ bicB ⟩ g)).hom
-              ≫ f ◁ᵇ (αᵇ⟨ bicB ⟩ g f g).inv
-              ≫ f ◁ᵇ (ε ▷ᵇ g)
-              ≫ f ◁ᵇ (λᵇ⟨ bicB ⟩ g).hom
-            ≡ 𝟙₂⟨ bicB ⟩ (f ≫ᵇ⟨ bicB ⟩ g)
-        K2 =
-            rw (whisker_right-comp_assoc η f g, ← pentagon_assoc f g f g,
-                whisker_left-hom-inv_assoc f (αᵇ⟨ bicB ⟩ g f g),
-                ← associator_naturality_middle_assoc f ε g, triangle f g,
-                left_unitor-comp-inv_assoc f g,
-                Iso.hom-inv-id_assoc (αᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ a) f g))
-              (simp (← comp-whisker_right) (
-                rw
-                  (simp (Category.assoc, Iso.inv-hom-id_assoc, Iso.inv-hom-id) at
-                    (ap (λ x. (λᵇ⟨ bicB ⟩ f).inv ≫ x ≫ (ρᵇ⟨ bicB ⟩ f).hom)
-                      (simp (id-whisker_right, Category.comp-id) at h)))
-                  (id-whisker_right f g)))
-
-  -- Adjunction between two 1-morphisms.
-  pub record Adjunction {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄
-      {a b : B} (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : b ⟶ᵇ⟨ bicB ⟩ a) : Type μ where
-    -- The unit of an adjunction.
-    pub unit : 𝟙ᵇ⟨ bicB ⟩ a ⟹ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g
-    -- The counit of an adjunction.
-    pub counit : g ≫ᵇ⟨ bicB ⟩ f ⟹ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b
-    -- The composition of the unit and the counit is equal to the identity up to unitors.
-    pub left_triangle' : left_zigzag unit counit ≐ (λᵇ⟨ bicB ⟩ f).hom ≫ (ρᵇ⟨ bicB ⟩ f).inv
-    -- The composition of the unit and the counit is equal to the identity up to unitors.
-    pub right_triangle' : right_zigzag unit counit ≐ (ρᵇ⟨ bicB ⟩ g).hom ≫ (λᵇ⟨ bicB ⟩ g).inv
+  pub from mathlib.CategoryTheory.Adjunction.Mates use mate_equiv, conjugate_equiv
 
   pub mod Adjunction where
-    mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B}
-        {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : b ⟶ᵇ⟨ bicB ⟩ a} where
-      instance abbrev pub coded : Coded (Adjunction ⦃bicB = bicB⦄ f g)
-      coded =
-          by_fields (_ × (_ × (_ × _)))
-            (λ s. (s.unit, (s.counit, (s.left_triangle', s.right_triangle'))))
-            (λ t. record {
-              unit = t.0;
-              counit = t.1.0;
-              left_triangle' = t.1.1.0;
-              right_triangle' = t.1.1.1;
-            })
-            λ _. Id.refl
-
-      pub left_triangle : (s : Adjunction f g)
-          → left_zigzag s.unit s.counit ≡ (λᵇ⟨ bicB ⟩ f).hom ≫ (ρᵇ⟨ bicB ⟩ f).inv
-      left_triangle s = dec s.left_triangle'
-
-      pub right_triangle : (s : Adjunction f g)
-          → right_zigzag s.unit s.counit ≡ (ρᵇ⟨ bicB ⟩ g).hom ≫ (λᵇ⟨ bicB ⟩ g).inv
-      right_triangle s = dec s.right_triangle'
-
-      pub ext :
-          {x y : Adjunction ⦃bicB = bicB⦄ f g} (unit : x.unit ≡ y.unit)
-          (counit : x.counit ≡ y.counit)
-          → x ≡ y
-      ext {x} unit counit i = record {
-        unit = unit i;
-        counit = counit i;
-        left_triangle' = rw (back unit i, back counit i) x.left_triangle';
-        right_triangle' = rw (back unit i, back counit i) x.right_triangle';
-      }
-
-      pub ext_iff :
-          {x y : Adjunction ⦃bicB = bicB⦄ f g} → x ≡ y ↔ x.unit ≡ y.unit × x.counit ≡ y.counit
-      ext_iff = (λ h. rw (← h) (refl, refl), λ (left, right). ext left right)
-
-    -- Adjunction between identities.
-    unfoldable pub id {ℓ κ μ} : {B : Type ℓ} ⦃cB : Coded B⦄ (bicB : Bicategory {ℓ, κ, μ} B) (a : B)
-        → Adjunction ⦃bicB = bicB⦄ (𝟙ᵇ⟨ bicB ⟩ a) (𝟙ᵇ⟨ bicB ⟩ a)
-    unfolding bicategorical_comp
-    id bicB a =
-        let instance i = bicB in
-        record {
-          unit = (ρᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ a)).inv;
-          counit = (ρᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ a)).hom;
-          left_triangle' = in_eq (
-              simp (whisker_right_iso-hom, id-whisker_right, Category.comp-id)
-                (rw
-                  (← unitors_equal, triangle, inv-hom-whisker_right, unitors_equal, Iso.hom-inv-id)
-                  refl));
-          right_triangle' = in_eq (
-              rw (whisker_right_iso-hom, id-whisker_right, Category.id-comp, ← triangle,
-                Iso.inv-hom-id_assoc, ← whisker_left-comp, unitors_equal, Iso.inv-hom-id,
-                whisker_left-id, unitors_inv_equal, Iso.hom-inv-id));
-        }
-
-    mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a : B} where
-      instance abbrev pub inhabited :
-          Inhabited (Adjunction ⦃bicB = bicB⦄ (𝟙ᵇ⟨ bicB ⟩ a) (𝟙ᵇ⟨ bicB ⟩ a))
-      inhabited = record { default = id bicB a }
-
-      mod _ {b c : B} {f₁ : a ⟶ᵇ⟨ bicB ⟩ b} {g₁ : b ⟶ᵇ⟨ bicB ⟩ a} {f₂ : b ⟶ᵇ⟨ bicB ⟩ c}
-          {g₂ : c ⟶ᵇ⟨ bicB ⟩ b} (adj₁ : Adjunction ⦃bicB = bicB⦄ f₁ g₁)
-          (adj₂ : Adjunction ⦃bicB = bicB⦄ f₂ g₂) where
-        -- Auxiliary definition for `Bicategory.Adjunction.comp`.
-        unfoldable pub comp_unit :
-            𝟙ᵇ⟨ bicB ⟩ a ⟹ᵇ⟨ bicB ⟩ (f₁ ≫ᵇ⟨ bicB ⟩ f₂) ≫ᵇ⟨ bicB ⟩ g₂ ≫ᵇ⟨ bicB ⟩ g₁
-        comp_unit =
-            let instance ig₁ =
-              BicategoricalCoherence.whisker_left ⦃bicB = bicB⦄ f₁ g₁
-                (𝟙ᵇ⟨ bicB ⟩ b ≫ᵇ⟨ bicB ⟩ g₁) in
-            let l = BicategoricalCoherence.whisker_right f₂ f₂ (g₂ ≫ᵇ⟨ bicB ⟩ g₁) in
-            let l' =
-              BicategoricalCoherence.assoc f₂ g₂ g₁ (f₂ ≫ᵇ⟨ bicB ⟩ g₂ ≫ᵇ⟨ bicB ⟩ g₁) ⦃bcfg = l⦄ in
-            let instance ig₂ =
-              BicategoricalCoherence.whisker_left ⦃bicB = bicB⦄ f₁
-                ((f₂ ≫ᵇ⟨ bicB ⟩ g₂) ≫ᵇ⟨ bicB ⟩ g₁) (f₂ ≫ᵇ⟨ bicB ⟩ g₂ ≫ᵇ⟨ bicB ⟩ g₁) ⦃bcgh = l'⦄ in
-            bicategorical_comp adj₁.unit (
-              bicategorical_comp (f₁ ◁ᵇ (adj₂.unit ▷ᵇ g₁))
-                (𝟙₂⟨ bicB ⟩ ((f₁ ≫ᵇ⟨ bicB ⟩ f₂) ≫ᵇ⟨ bicB ⟩ g₂ ≫ᵇ⟨ bicB ⟩ g₁)))
-
-        -- Auxiliary definition for `Bicategory.Adjunction.comp`.
-        unfoldable pub comp_counit :
-            (g₂ ≫ᵇ⟨ bicB ⟩ g₁) ≫ᵇ⟨ bicB ⟩ f₁ ≫ᵇ⟨ bicB ⟩ f₂ ⟹ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ c
-        comp_counit =
-            let l = BicategoricalCoherence.whisker_right g₁ g₁ (f₁ ≫ᵇ⟨ bicB ⟩ f₂) in
-            let l' =
-              BicategoricalCoherence.assoc' g₁ f₁ f₂ (g₁ ≫ᵇ⟨ bicB ⟩ f₁ ≫ᵇ⟨ bicB ⟩ f₂) ⦃bcif = l⦄ in
-            let instance ig₂ =
-              BicategoricalCoherence.whisker_left ⦃bicB = bicB⦄ g₂ (g₁ ≫ᵇ⟨ bicB ⟩ f₁ ≫ᵇ⟨ bicB ⟩ f₂)
-                ((g₁ ≫ᵇ⟨ bicB ⟩ f₁) ≫ᵇ⟨ bicB ⟩ f₂) ⦃bcgh = l'⦄ in
-            let instance ig₂' =
-              BicategoricalCoherence.whisker_left ⦃bicB = bicB⦄ g₂ (𝟙ᵇ⟨ bicB ⟩ b ≫ᵇ⟨ bicB ⟩ f₂)
-                f₂ in
-            bicategorical_comp (𝟙₂⟨ bicB ⟩ ((g₂ ≫ᵇ⟨ bicB ⟩ g₁) ≫ᵇ⟨ bicB ⟩ f₁ ≫ᵇ⟨ bicB ⟩ f₂))
-              (bicategorical_comp (g₂ ◁ᵇ (adj₁.counit ▷ᵇ f₂)) adj₂.counit)
-
-        pub comp_left_triangle_aux :
-            left_zigzag comp_unit comp_counit
-            ≡ (λᵇ⟨ bicB ⟩ (f₁ ≫ᵇ⟨ bicB ⟩ f₂)).hom ≫ (ρᵇ⟨ bicB ⟩ (f₁ ≫ᵇ⟨ bicB ⟩ f₂)).inv
-        unfolding comp_counit comp_unit whisker_left_iso whisker_right_iso bicategorical_comp
-        comp_left_triangle_aux =
-            rw (UC.0, UC.1, Z, P, M δ)
-              (simp (whisker_left-comp, whisker_right-comp,
-                  Category.assoc {obj = b ⟶ˢ⟨ bicB.to_category_struct ⟩ c},
-                  Category.assoc {obj = a ⟶ˢ⟨ bicB.to_category_struct ⟩ c})
-                (rw (pentagon_hom-hom-inv-hom-hom_assoc f₁ g₁ f₁ f₂,
-                    ← associator_naturality_middle_assoc f₁ adj₁.counit f₂, triangle_assoc f₁ f₂,
-                    ← comp-whisker_right_assoc (αᵇ⟨ bicB ⟩ f₁ g₁ f₁).hom,
-                    ← comp-whisker_right_assoc (adj₁.unit ▷ᵇ f₁), T adj₁)
-                  (simp (comp-whisker_right {B = B},
-                      Category.assoc {obj = a ⟶ˢ⟨ bicB.to_category_struct ⟩ c},
-                      inv-hom-whisker_right_assoc {B = B}, left_unitor-whisker_right {B = B},
-                      whisker_left-right_unitor-inv {B = B},
-                      Iso.inv-hom-id_assoc {C = a ⟶ˢ⟨ bicB.to_category_struct ⟩ c}, Iso.hom-inv-id,
-                      Category.comp-id {obj = a ⟶ˢ⟨ bicB.to_category_struct ⟩ c})
-                    refl)))
-          where
-            χ : g₁ ⟹ᵇ⟨ bicB ⟩ f₂ ≫ᵇ⟨ bicB ⟩ (g₂ ≫ᵇ⟨ bicB ⟩ g₁)
-            χ = (λᵇ⟨ bicB ⟩ g₁).inv ≫ adj₂.unit ▷ᵇ g₁ ≫ (αᵇ⟨ bicB ⟩ f₂ g₂ g₁).hom
-
-            δ : g₁ ≫ᵇ⟨ bicB ⟩ (f₁ ≫ᵇ⟨ bicB ⟩ f₂) ⟹ᵇ⟨ bicB ⟩ f₂
-            δ = (αᵇ⟨ bicB ⟩ g₁ f₁ f₂).inv ≫ adj₁.counit ▷ᵇ f₂ ≫ (λᵇ⟨ bicB ⟩ f₂).hom
-
-            UC :
-                comp_unit ≡ adj₁.unit ≫ f₁ ◁ᵇ χ ≫ (αᵇ⟨ bicB ⟩ f₁ f₂ (g₂ ≫ᵇ⟨ bicB ⟩ g₁)).inv
-                × comp_counit ≡ (αᵇ⟨ bicB ⟩ g₂ g₁ (f₁ ≫ᵇ⟨ bicB ⟩ f₂)).hom ≫ g₂ ◁ᵇ δ ≫ adj₂.counit
-            UC =
-                simp (whisker_left-comp, id-whisker_right {B = B},
-                    Category.assoc {obj = a ⟶ˢ⟨ bicB.to_category_struct ⟩ a},
-                    Category.assoc {obj = c ⟶ˢ⟨ bicB.to_category_struct ⟩ c},
-                    Category.id-comp {obj = b ⟶ˢ⟨ bicB.to_category_struct ⟩ a},
-                    Category.id-comp {obj = b ⟶ˢ⟨ bicB.to_category_struct ⟩ c},
-                    Category.id-comp {obj = c ⟶ˢ⟨ bicB.to_category_struct ⟩ c},
-                    Category.comp-id {obj = b ⟶ˢ⟨ bicB.to_category_struct ⟩ c},
-                    Category.comp-id {obj = b ⟶ˢ⟨ bicB.to_category_struct ⟩ a},
-                    Category.comp-id {obj = a ⟶ˢ⟨ bicB.to_category_struct ⟩ a})
-                  (refl, refl)
-
-            Z :
-                {x y : B} {f : x ⟶ᵇ⟨ bicB ⟩ y} {g : y ⟶ᵇ⟨ bicB ⟩ x}
-                (η : 𝟙ᵇ⟨ bicB ⟩ x ⟹ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g)
-                (ε : g ≫ᵇ⟨ bicB ⟩ f ⟹ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ y)
-                → left_zigzag η ε ≡ η ▷ᵇ f ≫ (αᵇ⟨ bicB ⟩ f g f).hom ≫ f ◁ᵇ ε
-            Z η ε = simp (id-whisker_right, Category.comp-id) refl
-
-            T : {x y : B} {f : x ⟶ᵇ⟨ bicB ⟩ y} {g : y ⟶ᵇ⟨ bicB ⟩ x} (adj : Adjunction f g)
-                → adj.unit ▷ᵇ f ≫ (αᵇ⟨ bicB ⟩ f g f).hom ≫ f ◁ᵇ adj.counit
-                  ≡ (λᵇ⟨ bicB ⟩ f).hom ≫ (ρᵇ⟨ bicB ⟩ f).inv
-            T adj = sym (Z adj.unit adj.counit) ∙ left_triangle adj
-
-            P :
-                {m : c ⟶ᵇ⟨ bicB ⟩ a} {n : a ⟶ᵇ⟨ bicB ⟩ c} (x : g₁ ⟹ᵇ⟨ bicB ⟩ f₂ ≫ᵇ⟨ bicB ⟩ m)
-                (y : m ≫ᵇ⟨ bicB ⟩ n ⟹ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ c)
-                → (adj₁.unit ≫ f₁ ◁ᵇ x ≫ (αᵇ⟨ bicB ⟩ f₁ f₂ m).inv) ▷ᵇ n
-                    ≫ (αᵇ⟨ bicB ⟩ (f₁ ≫ᵇ⟨ bicB ⟩ f₂) m n).hom
-                    ≫ (f₁ ≫ᵇ⟨ bicB ⟩ f₂) ◁ᵇ y
-                  ≡ adj₁.unit ▷ᵇ n
-                    ≫ (αᵇ⟨ bicB ⟩ f₁ g₁ n).hom
-                    ≫ f₁ ◁ᵇ (x ▷ᵇ n ≫ (αᵇ⟨ bicB ⟩ f₂ m n).hom ≫ f₂ ◁ᵇ y)
-                    ≫ (αᵇ⟨ bicB ⟩ f₁ f₂ (𝟙ᵇ⟨ bicB ⟩ c)).inv
-            P x y =
-                simp (whisker_left-comp, comp-whisker_right, comp-whisker_left {B = B},
-                    whisker_assoc {B = B}, Category.assoc {obj = a ⟶ˢ⟨ bicB.to_category_struct ⟩ c},
-                    Iso.inv-hom-id_assoc {C = a ⟶ˢ⟨ bicB.to_category_struct ⟩ c},
-                    pentagon_inv-inv-hom-hom-inv_assoc {B = B})
-                  refl
-
-            M : {n : a ⟶ᵇ⟨ bicB ⟩ c} (d : g₁ ≫ᵇ⟨ bicB ⟩ n ⟹ᵇ⟨ bicB ⟩ f₂)
-                → χ ▷ᵇ n
-                    ≫ (αᵇ⟨ bicB ⟩ f₂ (g₂ ≫ᵇ⟨ bicB ⟩ g₁) n).hom
-                    ≫ f₂ ◁ᵇ ((αᵇ⟨ bicB ⟩ g₂ g₁ n).hom ≫ g₂ ◁ᵇ d ≫ adj₂.counit)
-                  ≡ d ≫ (ρᵇ⟨ bicB ⟩ f₂).inv
-            M {n} d =
-                simp (comp-whisker_right, whisker_left-comp,
-                    Category.assoc {obj = b ⟶ˢ⟨ bicB.to_category_struct ⟩ c})
-                  (rw (pentagon_assoc f₂ g₂ g₁ n, associator_naturality_left_assoc adj₂.unit g₁ n,
-                    left_unitor-inv-whisker_right_assoc, Iso.inv-hom-id_assoc,
-                    ← associator_naturality_right_assoc f₂ g₂ d,
-                    ← whisker_exchange_assoc adj₂.unit d, ← left_unitor-inv_naturality_assoc d,
-                    T adj₂, Iso.inv-hom-id_assoc))
-
-        pub comp_right_triangle_aux :
-            right_zigzag comp_unit comp_counit
-            ≡ (ρᵇ⟨ bicB ⟩ (g₂ ≫ᵇ⟨ bicB ⟩ g₁)).hom ≫ (λᵇ⟨ bicB ⟩ (g₂ ≫ᵇ⟨ bicB ⟩ g₁)).inv
-        unfolding whisker_left_iso whisker_right_iso bicategorical_comp
-        comp_right_triangle_aux = Z comp_unit comp_counit ∙ rw (U, C, P', M') Fin
-          where
-            Z :
-                {x y : B} {f : x ⟶ᵇ⟨ bicB ⟩ y} {g : y ⟶ᵇ⟨ bicB ⟩ x}
-                (η : (𝟙ᵇ⟨ bicB ⟩ x) ⟹ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g)
-                (ε : g ≫ᵇ⟨ bicB ⟩ f ⟹ᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ y))
-                → right_zigzag η ε ≡ g ◁ᵇ η ≫ (αᵇ⟨ bicB ⟩ g f g).inv ≫ ε ▷ᵇ g
-            Z η ε = rw (id-whisker_right, Category.id-comp)
-
-            T :
-                {x y : B} {f : x ⟶ᵇ⟨ bicB ⟩ y} {g : y ⟶ᵇ⟨ bicB ⟩ x}
-                (adj : Adjunction ⦃bicB = bicB⦄ f g)
-                → g ◁ᵇ adj.unit ≫ (αᵇ⟨ bicB ⟩ g f g).inv ≫ adj.counit ▷ᵇ g
-                  ≡ (ρᵇ⟨ bicB ⟩ g).hom ≫ (λᵇ⟨ bicB ⟩ g).inv
-            T adj = sym (Z adj.unit adj.counit) ∙ right_triangle adj
-
-            T2 :
-                {x y : B} {f : x ⟶ᵇ⟨ bicB ⟩ y} {g : y ⟶ᵇ⟨ bicB ⟩ x}
-                (adj : Adjunction ⦃bicB = bicB⦄ f g)
-                → (ρᵇ⟨ bicB ⟩ g).inv ≫ g ◁ᵇ adj.unit ≫ (αᵇ⟨ bicB ⟩ g f g).inv ≫ adj.counit ▷ᵇ g
-                  ≡ (λᵇ⟨ bicB ⟩ g).inv
-            T2 adj = rw (T adj, Iso.inv-hom-id_assoc)
-
-            D3 :
-                {x y z : B} {p q r s : x ⟶ᵇ⟨ bicB ⟩ y} (u : p ⟹ᵇ⟨ bicB ⟩ q) (v : q ⟹ᵇ⟨ bicB ⟩ r)
-                (e : r ⟹ᵇ⟨ bicB ⟩ s) (h : y ⟶ᵇ⟨ bicB ⟩ z)
-                → (u ≫ v ≫ e) ▷ᵇ h ≡ u ▷ᵇ h ≫ v ▷ᵇ h ≫ e ▷ᵇ h
-            D3 u v e h = simp comp-whisker_right
-
-            D3a :
-                {x y z : B} {p q r s : x ⟶ᵇ⟨ bicB ⟩ y} {t : x ⟶ᵇ⟨ bicB ⟩ z} (u : p ⟹ᵇ⟨ bicB ⟩ q)
-                (v : q ⟹ᵇ⟨ bicB ⟩ r) (e : r ⟹ᵇ⟨ bicB ⟩ s) (h : y ⟶ᵇ⟨ bicB ⟩ z)
-                (k : s ≫ᵇ⟨ bicB ⟩ h ⟹ᵇ⟨ bicB ⟩ t)
-                → (u ≫ v ≫ e) ▷ᵇ h ≫ k ≡ u ▷ᵇ h ≫ v ▷ᵇ h ≫ e ▷ᵇ h ≫ k
-            D3a u v e h k = simp (comp-whisker_right, Category.assoc)
-
-            WL3a :
-                {x y z : B} (h : x ⟶ᵇ⟨ bicB ⟩ y) {p q r s : y ⟶ᵇ⟨ bicB ⟩ z} {t : x ⟶ᵇ⟨ bicB ⟩ z}
-                (u : p ⟹ᵇ⟨ bicB ⟩ q) (v : q ⟹ᵇ⟨ bicB ⟩ r) (e : r ⟹ᵇ⟨ bicB ⟩ s)
-                (k : h ≫ᵇ⟨ bicB ⟩ s ⟹ᵇ⟨ bicB ⟩ t)
-                → h ◁ᵇ (u ≫ v ≫ e) ≫ k ≡ h ◁ᵇ u ≫ h ◁ᵇ v ≫ h ◁ᵇ e ≫ k
-            WL3a h u v e k = simp (whisker_left-comp, Category.assoc)
-
-            TW :
-                {w x y : B} {f : x ⟶ᵇ⟨ bicB ⟩ y} {g : y ⟶ᵇ⟨ bicB ⟩ x}
-                (adj : Adjunction ⦃bicB = bicB⦄ f g) (e : w ⟶ᵇ⟨ bicB ⟩ y) {t : w ⟶ᵇ⟨ bicB ⟩ x}
-                (k : e ≫ᵇ⟨ bicB ⟩ g ⟹ᵇ⟨ bicB ⟩ t)
-                → e ◁ᵇ (g ◁ᵇ adj.unit)
-                    ≫ e ◁ᵇ (αᵇ⟨ bicB ⟩ g f g).inv
-                    ≫ e ◁ᵇ (adj.counit ▷ᵇ g)
-                    ≫ e ◁ᵇ (λᵇ⟨ bicB ⟩ g).hom
-                    ≫ k
-                  ≡ e ◁ᵇ (ρᵇ⟨ bicB ⟩ g).hom ≫ k
-            TW {f} {g} adj e k =
-                rw
-                  (← WL3a e (g ◁ᵇ adj.unit) (αᵇ⟨ bicB ⟩ g f g).inv (adj.counit ▷ᵇ g)
-                      (e ◁ᵇ (λᵇ⟨ bicB ⟩ g).hom ≫ k),
-                    T adj, whisker_left-comp, Category.assoc, whisker_left-inv-hom_assoc)
-
-            RW :
-                {w x y : B} (f : w ⟶ᵇ⟨ bicB ⟩ x) (g : x ⟶ᵇ⟨ bicB ⟩ y) {t : w ⟶ᵇ⟨ bicB ⟩ y}
-                (k : f ≫ᵇ⟨ bicB ⟩ g ⟹ᵇ⟨ bicB ⟩ t)
-                → (αᵇ⟨ bicB ⟩ f g (𝟙ᵇ⟨ bicB ⟩ y)).hom ≫ f ◁ᵇ (ρᵇ⟨ bicB ⟩ g).hom ≫ k
-                  ≡ (ρᵇ⟨ bicB ⟩ (f ≫ᵇ⟨ bicB ⟩ g)).hom ≫ k
-            RW f g k = rw (whisker_left-right_unitor, Category.assoc, Iso.hom-inv-id_assoc)
-
-            RWi :
-                {w x y : B} (f : w ⟶ᵇ⟨ bicB ⟩ x) (g : x ⟶ᵇ⟨ bicB ⟩ y) {t : w ⟶ᵇ⟨ bicB ⟩ y}
-                (k : (f ≫ᵇ⟨ bicB ⟩ g) ≫ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ y ⟹ᵇ⟨ bicB ⟩ t)
-                → f ◁ᵇ (ρᵇ⟨ bicB ⟩ g).inv ≫ (αᵇ⟨ bicB ⟩ f g (𝟙ᵇ⟨ bicB ⟩ y)).inv ≫ k
-                  ≡ (ρᵇ⟨ bicB ⟩ (f ≫ᵇ⟨ bicB ⟩ g)).inv ≫ k
-            RWi f g k = rw (whisker_left-right_unitor-inv_assoc, Iso.hom-inv-id_assoc)
-
-            LW : {x y z : B} (f : x ⟶ᵇ⟨ bicB ⟩ y) (g : y ⟶ᵇ⟨ bicB ⟩ z)
-                → (λᵇ⟨ bicB ⟩ f).inv ▷ᵇ g ≫ (αᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ x) f g).hom
-                  ≡ (λᵇ⟨ bicB ⟩ (f ≫ᵇ⟨ bicB ⟩ g)).inv
-            LW f g =
-                rw (left_unitor-inv-whisker_right, Category.assoc, Iso.inv-hom-id, Category.comp-id)
-
-            SL :
-                {x y z : B} {p q : x ⟶ᵇ⟨ bicB ⟩ y} {f : y ⟶ᵇ⟨ bicB ⟩ z} {g : z ⟶ᵇ⟨ bicB ⟩ y}
-                {t : x ⟶ᵇ⟨ bicB ⟩ y} (d : p ⟹ᵇ⟨ bicB ⟩ q)
-                (η : 𝟙ᵇ⟨ bicB ⟩ y ⟹ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g)
-                (k : (q ≫ᵇ⟨ bicB ⟩ f) ≫ᵇ⟨ bicB ⟩ g ⟹ᵇ⟨ bicB ⟩ t)
-                → (ρᵇ⟨ bicB ⟩ p).inv ≫ p ◁ᵇ η ≫ (αᵇ⟨ bicB ⟩ p f g).inv ≫ (d ▷ᵇ f) ▷ᵇ g ≫ k
-                  ≡ d ≫ (ρᵇ⟨ bicB ⟩ q).inv ≫ q ◁ᵇ η ≫ (αᵇ⟨ bicB ⟩ q f g).inv ≫ k
-            SL {f} {g} d η k = rw (← associator-inv_naturality_left_assoc d f g,
-                whisker_exchange_assoc d η, ← right_unitor-inv_naturality_assoc d)
-
-            U :
-                comp_unit ≡ adj₁.unit
-                  ≫ ((ρᵇ⟨ bicB ⟩ f₁).inv ≫ f₁ ◁ᵇ adj₂.unit ≫ (αᵇ⟨ bicB ⟩ f₁ f₂ g₂).inv) ▷ᵇ g₁
-                  ≫ (αᵇ⟨ bicB ⟩ (f₁ ≫ᵇ⟨ bicB ⟩ f₂) g₂ g₁).hom
-            U =
-                unfold comp_unit in
-                rw (Category.id-comp (λᵇ⟨ bicB ⟩ g₁).inv, id-whisker_right f₂ (g₂ ≫ᵇ⟨ bicB ⟩ g₁),
-                    Category.comp-id (αᵇ⟨ bicB ⟩ f₂ g₂ g₁).hom,
-                    Category.comp-id
-                      (f₁ ◁ᵇ (αᵇ⟨ bicB ⟩ f₂ g₂ g₁).hom ≫ (αᵇ⟨ bicB ⟩ f₁ f₂ (g₂ ≫ᵇ⟨ bicB ⟩ g₁)).inv),
-                    ← triangle_assoc_comp_right_inv_assoc f₁ g₁,
-                    ← associator_naturality_middle_assoc f₁ adj₂.unit g₁,
-                    pentagon_hom-hom-inv-inv-hom f₁ f₂ g₂ g₁)
-                  (simp (comp-whisker_right, Category.assoc))
-
-            C :
-                comp_counit ≡ (αᵇ⟨ bicB ⟩ (g₂ ≫ᵇ⟨ bicB ⟩ g₁) f₁ f₂).inv
-                  ≫ ((αᵇ⟨ bicB ⟩ g₂ g₁ f₁).hom ≫ g₂ ◁ᵇ adj₁.counit ≫ (ρᵇ⟨ bicB ⟩ g₂).hom) ▷ᵇ f₂
-                  ≫ adj₂.counit
-            C =
-                unfold comp_counit in
-                rw (Category.id-comp, id-whisker_right g₁ (f₁ ≫ᵇ⟨ bicB ⟩ f₂),
-                  Category.id-comp (αᵇ⟨ bicB ⟩ g₁ f₁ f₂).inv, Category.comp-id (λᵇ⟨ bicB ⟩ f₂).hom,
-                  Category.assoc (αᵇ⟨ bicB ⟩ g₂ g₁ (f₁ ≫ᵇ⟨ bicB ⟩ f₂)).hom,
-                  D3a (αᵇ⟨ bicB ⟩ g₂ g₁ f₁).hom (g₂ ◁ᵇ adj₁.counit) (ρᵇ⟨ bicB ⟩ g₂).hom f₂
-                    adj₂.counit,
-                  ← triangle_assoc g₂ f₂, associator_naturality_middle_assoc g₂ adj₁.counit f₂,
-                  pentagon_inv-hom-hom-hom-inv_assoc g₂ g₁ f₁ f₂)
-
-            P' :
-                {m : a ⟶ᵇ⟨ bicB ⟩ c} {n : c ⟶ᵇ⟨ bicB ⟩ a} (x : f₁ ⟹ᵇ⟨ bicB ⟩ m ≫ᵇ⟨ bicB ⟩ g₂)
-                (y : n ≫ᵇ⟨ bicB ⟩ m ⟹ᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ c))
-                → n ◁ᵇ (adj₁.unit ≫ x ▷ᵇ g₁ ≫ (αᵇ⟨ bicB ⟩ m g₂ g₁).hom)
-                    ≫ (αᵇ⟨ bicB ⟩ n m (g₂ ≫ᵇ⟨ bicB ⟩ g₁)).inv
-                    ≫ y ▷ᵇ (g₂ ≫ᵇ⟨ bicB ⟩ g₁)
-                  ≡ n ◁ᵇ adj₁.unit
-                    ≫ (αᵇ⟨ bicB ⟩ n f₁ g₁).inv
-                    ≫ (n ◁ᵇ x ≫ (αᵇ⟨ bicB ⟩ n m g₂).inv ≫ y ▷ᵇ g₂) ▷ᵇ g₁
-                    ≫ (αᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ c) g₂ g₁).hom
-            P' {m} {n} x y =
-                rw (WL3a n adj₁.unit (x ▷ᵇ g₁) (αᵇ⟨ bicB ⟩ m g₂ g₁).hom, whisker_right-comp y g₂ g₁,
-                    pentagon_hom-inv-inv-inv-inv_assoc n m g₂ g₁,
-                    associator-inv_naturality_middle_assoc n x g₁)
-                  (simp (comp-whisker_right, Category.assoc))
-
-            M' : {n : c ⟶ᵇ⟨ bicB ⟩ a} (d : n ≫ᵇ⟨ bicB ⟩ f₁ ⟹ᵇ⟨ bicB ⟩ g₂)
-                → n ◁ᵇ ((ρᵇ⟨ bicB ⟩ f₁).inv ≫ f₁ ◁ᵇ adj₂.unit ≫ (αᵇ⟨ bicB ⟩ f₁ f₂ g₂).inv)
-                    ≫ (αᵇ⟨ bicB ⟩ n (f₁ ≫ᵇ⟨ bicB ⟩ f₂) g₂).inv
-                    ≫ ((αᵇ⟨ bicB ⟩ n f₁ f₂).inv ≫ d ▷ᵇ f₂ ≫ adj₂.counit) ▷ᵇ g₂
-                  ≡ d ≫ (λᵇ⟨ bicB ⟩ g₂).inv
-            M' {n} d = rw (WL3a n (ρᵇ⟨ bicB ⟩ f₁).inv (f₁ ◁ᵇ adj₂.unit) (αᵇ⟨ bicB ⟩ f₁ f₂ g₂).inv,
-                D3 (αᵇ⟨ bicB ⟩ n f₁ f₂).inv (d ▷ᵇ f₂) adj₂.counit g₂, pentagon_inv_assoc n f₁ f₂ g₂,
-                associator-inv_naturality_right_assoc n f₁ adj₂.unit, RWi n f₁, SL d adj₂.unit,
-                T2 adj₂)
-
-            Fin :
-                (g₂ ≫ᵇ⟨ bicB ⟩ g₁) ◁ᵇ adj₁.unit
-                  ≫ (αᵇ⟨ bicB ⟩ (g₂ ≫ᵇ⟨ bicB ⟩ g₁) f₁ g₁).inv
-                  ≫ (((αᵇ⟨ bicB ⟩ g₂ g₁ f₁).hom ≫ g₂ ◁ᵇ adj₁.counit ≫ (ρᵇ⟨ bicB ⟩ g₂).hom)
-                      ≫ (λᵇ⟨ bicB ⟩ g₂).inv)
-                    ▷ᵇ g₁
-                  ≫ (αᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ c) g₂ g₁).hom
-                ≡ (ρᵇ⟨ bicB ⟩ (g₂ ≫ᵇ⟨ bicB ⟩ g₁)).hom ≫ (λᵇ⟨ bicB ⟩ (g₂ ≫ᵇ⟨ bicB ⟩ g₁)).inv
-            Fin =
-                simp (comp-whisker_left, comp-whisker_right, Category.assoc)
-                  (rw (pentagon_inv-inv-hom-inv-inv_assoc g₂ g₁ f₁ g₁,
-                    ← associator-inv_naturality_middle_assoc g₂ adj₁.counit g₁,
-                    triangle_assoc_comp_right_assoc g₂ g₁, TW adj₁ g₂, RW g₂ g₁, LW g₂ g₁))
-
-        -- Composition of adjunctions.
-        unfoldable pub comp : Adjunction ⦃bicB = bicB⦄ (f₁ ≫ᵇ⟨ bicB ⟩ f₂) (g₂ ≫ᵇ⟨ bicB ⟩ g₁)
-        comp = record {
-          unit = comp_unit;
-          counit = comp_counit;
-          left_triangle' = in_eq comp_left_triangle_aux;
-          right_triangle' = in_eq comp_right_triangle_aux;
-        }
-
-        pub comp-counit : comp.counit ≡ comp_counit
-        unfolding comp
-        comp-counit = refl
-
-        pub comp-unit : comp.unit ≡ comp_unit
-        unfolding comp
-        comp-unit = refl
-
-  from Adjunction use coded as Adjunction-coded, inhabited as Adjunction-inhabited
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B}
-      {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : b ⟶ᵇ⟨ bicB ⟩ a} (η : 𝟙ᵇ⟨ bicB ⟩ a ≅ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g)
-      (ε : g ≫ᵇ⟨ bicB ⟩ f ≅ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b) where
-    -- The isomorphism version of `left_zigzag`.
-    abbrev pub left_zigzag_iso : 𝟙ᵇ⟨ bicB ⟩ a ≫ᵇ⟨ bicB ⟩ f ≅ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b
-    left_zigzag_iso =
-        bicategorical_iso_comp
-          ⦃bcgh = BicategoricalCoherence.assoc f g f (f ≫ᵇ⟨ bicB ⟩ g ≫ᵇ⟨ bicB ⟩ f)
-            ⦃bcfg = BicategoricalCoherence.whisker_right f f (g ≫ᵇ⟨ bicB ⟩ f)⦄⦄
-          (whisker_right_iso η f) (whisker_left_iso f ε)
-
-    -- The isomorphism version of `right_zigzag`.
-    abbrev pub right_zigzag_iso : g ≫ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ a ≅ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b ≫ᵇ⟨ bicB ⟩ g
-    right_zigzag_iso =
-        bicategorical_iso_comp
-          ⦃bcgh = BicategoricalCoherence.assoc' g f g (g ≫ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g)
-            ⦃bcif = BicategoricalCoherence.whisker_right g g (f ≫ᵇ⟨ bicB ⟩ g)⦄⦄
-          (whisker_left_iso g η) (whisker_right_iso ε g)
-
-    pub left_zigzag_iso-hom : left_zigzag_iso.hom ≡ left_zigzag η.hom ε.hom
-    unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-    left_zigzag_iso-hom = refl
-
-    pub right_zigzag_iso-hom : right_zigzag_iso.hom ≡ right_zigzag η.hom ε.hom
-    unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-    right_zigzag_iso-hom = refl
-
-    pub left_zigzag_iso-inv : left_zigzag_iso.inv ≡ right_zigzag ε.inv η.inv
-    unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-    left_zigzag_iso-inv = simp (id-whisker_right, Category.assoc, Category.id-comp) refl
-
-    pub right_zigzag_iso-inv : right_zigzag_iso.inv ≡ left_zigzag ε.inv η.inv
-    unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-    right_zigzag_iso-inv = simp (id-whisker_right, Category.assoc, Category.comp-id) refl
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B}
-      {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : b ⟶ᵇ⟨ bicB ⟩ a} (η : 𝟙ᵇ⟨ bicB ⟩ a ≅ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g)
-      (ε : g ≫ᵇ⟨ bicB ⟩ f ≅ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b) where
-    pub left_zigzag_iso_symm :
-        Iso.symm (left_zigzag_iso η ε) ≡ right_zigzag_iso (Iso.symm ε) (Iso.symm η)
-    unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-    left_zigzag_iso_symm = Iso.ext (left_zigzag_iso-inv η ε)
-
-    pub right_zigzag_iso_symm :
-        Iso.symm (right_zigzag_iso η ε) ≡ left_zigzag_iso (Iso.symm ε) (Iso.symm η)
-    unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-    right_zigzag_iso_symm = Iso.ext (right_zigzag_iso-inv η ε)
-
-    pub is_iso_hom_left_zigzag_hom : IsIso (left_zigzag η.hom ε.hom)
-    unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-    is_iso_hom_left_zigzag_hom = Iso.is_iso_hom (left_zigzag_iso η ε)
-
-    pub is_iso_hom_right_zigzag_hom : IsIso (right_zigzag η.hom ε.hom)
-    unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-    is_iso_hom_right_zigzag_hom = Iso.is_iso_hom (right_zigzag_iso η ε)
-
-    pub right_triangle_of_left_triangle :
-        (h : left_zigzag η.hom ε.hom ≡ (λᵇ⟨ bicB ⟩ f).hom ≫ (ρᵇ⟨ bicB ⟩ f).inv)
-        → right_zigzag η.hom ε.hom ≡ (ρᵇ⟨ bicB ⟩ g).hom ≫ (λᵇ⟨ bicB ⟩ g).inv
-    unfolding bicategorical_comp
-    right_triangle_of_left_triangle h =
-        let R = right_zigzag η.hom ε.hom in
-        let L = λᵇ⟨ bicB ⟩ g in
-        let P = ρᵇ⟨ bicB ⟩ g in
-        let k = right_zigzag_idempotent_of_left_triangle η.hom ε.hom h in
-        let k' : R ≫ (L.hom ≫ P.inv) ≫ R ≡ R = rw (← Category.id-comp P.inv) k in
-        let m : R ≡ (R ≫ L.hom ≫ P.inv) ≫ P.hom ≫ L.inv =
-          rw (Category.assoc R (L.hom ≫ P.inv) (P.hom ≫ L.inv),
-            Category.assoc L.hom P.inv (P.hom ≫ L.inv), Iso.inv-hom-id_assoc P L.inv,
-            Iso.hom-inv-id L, Category.comp-id R) in
-        (cancel_Epi (R ≫ L.hom ≫ P.inv)
-            ⦃epif = ShapesStrongEpi.StrongEpi-epi
-              ⦃i = ShapesStrongEpi.strong_epi_comp R (L.hom ≫ P.inv)
-                ⦃sef = ShapesStrongEpi.strong_epi_of_is_iso R ⦃isof = is_iso_hom_right_zigzag_hom⦄⦄
-                ⦃seg = ShapesStrongEpi.strong_epi_comp L.hom P.inv
-                  ⦃sef = ShapesStrongEpi.strong_epi_of_is_iso L.hom ⦃isof = Iso.is_iso_hom L⦄⦄
-                  ⦃seg = ShapesStrongEpi.strong_epi_of_is_iso P.inv ⦃isof = Iso.is_iso_inv P⦄⦄⦄⦄⦄).0
-          (rw (Category.assoc R (L.hom ≫ P.inv) R) (k' ∙ m))
-
-    -- An auxiliary definition for `Bicategory.Equivalence.mk_of_adjointify_counit`.
-    unfoldable pub adjointify_counit : g ≫ᵇ⟨ bicB ⟩ f ≅ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b
-    adjointify_counit =
-        whisker_left_iso g
-          (Iso.symm (ρᵇ⟨ bicB ⟩ f) ≪≫ right_zigzag_iso (Iso.symm ε) (Iso.symm η) ≪≫ λᵇ⟨ bicB ⟩ f)
-        ≪≫ ε
-
-    pub adjointify_counit_left_triangle :
-        left_zigzag_iso η adjointify_counit ≡ λᵇ⟨ bicB ⟩ f ≪≫ Iso.symm (ρᵇ⟨ bicB ⟩ f)
-    unfolding adjointify_counit whisker_left_iso whisker_right_iso bicategorical_iso_comp
-    adjointify_counit_left_triangle = Iso.ext (
-        A (Iso.symm (ρᵇ⟨ bicB ⟩ f) ≪≫ right_zigzag_iso (Iso.symm ε) (Iso.symm η) ≪≫ λᵇ⟨ bicB ⟩ f)
-        ∙ C (left_zigzag_iso η ε)
-            (Iso.symm (ρᵇ⟨ bicB ⟩ f) ≪≫ right_zigzag_iso (Iso.symm ε) (Iso.symm η) ≪≫ λᵇ⟨ bicB ⟩ f)
-            (sym
-              (ap (λ Y. (Iso.symm (ρᵇ⟨ bicB ⟩ f) ≪≫ Y ≪≫ λᵇ⟨ bicB ⟩ f).hom) left_zigzag_iso_symm)))
-      where
-        A : (X : f ≅ᵇ⟨ bicB ⟩ f)
-            → (left_zigzag_iso η (whisker_left_iso g X ≪≫ ε)).hom
-              ≡ 𝟙ᵇ⟨ bicB ⟩ a ◁ᵇ X.hom ≫ (left_zigzag_iso η ε).hom
-        A X =
-            simp (whisker_left-comp, id-whisker_right, Category.comp-id, whisker_exchange_assoc,
-                associator_naturality_right_assoc)
-              refl
-
-        C :
-            (Z : 𝟙ᵇ⟨ bicB ⟩ a ≫ᵇ⟨ bicB ⟩ f ≅ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b)
-            (X : f ≅ᵇ⟨ bicB ⟩ f)
-            → X.hom ≡ (ρᵇ⟨ bicB ⟩ f).inv ≫ Z.inv ≫ (λᵇ⟨ bicB ⟩ f).hom
-            → 𝟙ᵇ⟨ bicB ⟩ a ◁ᵇ X.hom ≫ Z.hom ≡ (λᵇ⟨ bicB ⟩ f).hom ≫ (ρᵇ⟨ bicB ⟩ f).inv
-        C Z X hX =
-            simp (id-whisker_left, hX, Category.assoc, Iso.hom-inv-id_assoc, Iso.inv-hom-id,
-                Category.comp-id)
-              refl
-
-  -- Adjoint equivalences between two objects.
-  pub record Equivalence {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ (bicB : Bicategory {ℓ, κ, μ} B)
-      (a b : B) : Type (κ ⊔ μ) where
-    -- A 1-morphism in one direction.
-    pub hom : a ⟶ᵇ⟨ bicB ⟩ b
-    -- A 1-morphism in the other direction.
-    pub inv : b ⟶ᵇ⟨ bicB ⟩ a
-    -- The composition `hom ≫ inv` is isomorphic to the identity.
-    pub unit : 𝟙ᵇ⟨ bicB ⟩ a ≅ᵇ⟨ bicB ⟩ hom ≫ᵇ⟨ bicB ⟩ inv
-    -- The composition `inv ≫ hom` is isomorphic to the identity.
-    pub counit : inv ≫ᵇ⟨ bicB ⟩ hom ≅ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b
-    -- The composition of the unit and the counit is equal to the identity up to unitors.
-    pub left_triangle' :
-        let instance ibicB = bicB in
-        left_zigzag_iso unit counit ≐ λᵇ⟨ bicB ⟩ hom ≪≫ Iso.symm (ρᵇ⟨ bicB ⟩ hom)
-
-  pub mod Equivalence where
-    mod _ {ℓ} {B : Type ℓ} ⦃cB : Coded B⦄ where
-      instance abbrev pub coded {κ μ} :
-          {bicB : Bicategory {ℓ, κ, μ} B} {a b : B} → Coded (Equivalence bicB a b)
-      coded =
-          by_fields (_ × (_ × (_ × (_ × _))))
-            (λ s. (s.hom, (s.inv, (s.unit, (s.counit, s.left_triangle')))))
-            (λ t. record {
-              hom = t.0;
-              inv = t.1.0;
-              unit = t.1.1.0;
-              counit = t.1.1.1.0;
-              left_triangle' = t.1.1.1.1;
-            })
-            λ _. Id.refl
-
-      pub left_triangle {κ μ} : ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B} (e : Equivalence bicB a b)
-          → left_zigzag_iso e.unit e.counit ≡ λᵇ⟨ bicB ⟩ e.hom ≪≫ Iso.symm (ρᵇ⟨ bicB ⟩ e.hom)
-      left_triangle e = dec e.left_triangle'
-
-      -- The identity 1-morphism is an equivalence.
-      unfoldable pub id {κ μ} : (bicB : Bicategory {ℓ, κ, μ} B) (a : B) → Equivalence bicB a a
-      unfolding bicategorical_iso_comp
-      id bicB a = record {
-        hom = 𝟙ᵇ⟨ bicB ⟩ a;
-        inv = 𝟙ᵇ⟨ bicB ⟩ a;
-        unit = Iso.symm ⦃𝒞 = _⦄ (ρᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ a));
-        counit = ρᵇ⟨ bicB ⟩ (𝟙ᵇ⟨ bicB ⟩ a);
-        left_triangle' = in_eq (
-            Iso.ext ⦃𝒞 = _⦄ (
-              rw (whisker_right_iso-hom, whisker_right_iso-hom, whisker_left_iso-hom,
-                id-whisker_right, Category.comp-id, ← unitors_equal, triangle, ← comp-whisker_right,
-                Iso.inv-hom-id, id-whisker_right, unitors_equal, Iso.hom-inv-id)));
-      }
-
-      mod _ {κ μ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a : B} where
-        instance abbrev pub inhabited : Inhabited (Equivalence bicB a a)
-        inhabited = record { default = id bicB a }
-
-        pub left_triangle_hom : {b : B} (e : Equivalence bicB a b)
-            → left_zigzag e.unit.hom e.counit.hom ≡ (λᵇ⟨ bicB ⟩ e.hom).hom ≫ (ρᵇ⟨ bicB ⟩ e.hom).inv
-        unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-        left_triangle_hom e = ap (λ i. i.hom) (left_triangle e)
-
-        pub right_triangle : {b : B} (e : Equivalence bicB a b)
-            → right_zigzag_iso e.unit e.counit ≡ ρᵇ⟨ bicB ⟩ e.inv ≪≫ Iso.symm (λᵇ⟨ bicB ⟩ e.inv)
-        unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-        right_triangle e =
-            Iso.ext (right_triangle_of_left_triangle e.unit e.counit (left_triangle_hom e))
-
-        pub right_triangle_hom : {b : B} (e : Equivalence bicB a b)
-            → right_zigzag e.unit.hom e.counit.hom ≡ (ρᵇ⟨ bicB ⟩ e.inv).hom ≫ (λᵇ⟨ bicB ⟩ e.inv).inv
-        unfolding whisker_left_iso whisker_right_iso bicategorical_comp bicategorical_iso_comp
-        right_triangle_hom e = ap (λ a. a.hom) (right_triangle e)
-
-        -- Construct an adjoint equivalence from 2-isomorphisms by upgrading `ε` to a counit.
-        unfoldable pub mk_of_adjointify_counit :
-            {b : B} {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : b ⟶ᵇ⟨ bicB ⟩ a}
-            (η : 𝟙ᵇ⟨ bicB ⟩ a ≅ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ g)
-            (ε : g ≫ᵇ⟨ bicB ⟩ f ≅ᵇ⟨ bicB ⟩ 𝟙ᵇ⟨ bicB ⟩ b)
-            → Equivalence bicB a b
-        mk_of_adjointify_counit {f} {g} η ε = record {
-          hom = f;
-          inv = g;
-          unit = η;
-          counit = adjointify_counit η ε;
-          left_triangle' = in_eq (adjointify_counit_left_triangle η ε);
-        }
-
-        -- The adjunction induced by an equivalence in a bicategory.
-        abbrev pub adj : {b : B} (e : Equivalence bicB a b) → Adjunction ⦃bicB = bicB⦄ e.hom e.inv
-        adj e = record {
-          unit = e.unit.hom;
-          counit = e.counit.hom;
-          left_triangle' = unfold law in in_eq (left_triangle_hom e);
-          right_triangle' = unfold law in in_eq (right_triangle_hom e);
-        }
-
-        pub adj-unit : {b : B} (e : Equivalence bicB a b) → (adj e).unit ≡ e.unit.hom
-        adj-unit e = refl
-
-        pub adj-counit : {b : B} (e : Equivalence bicB a b) → (adj e).counit ≡ e.counit.hom
-        adj-counit e = refl
-
-  from Equivalence use coded as Equivalence-coded, inhabited as Equivalence-inhabited
-
-  -- A structure giving a chosen right adjoint of a 1-morphism `left`.
-  pub record RightAdjoint {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄
-      {a b : B} (left : a ⟶ᵇ⟨ bicB ⟩ b) : Type (κ ⊔ μ) where
-    -- The right adjoint to `left`.
-    pub right : b ⟶ᵇ⟨ bicB ⟩ a
-    -- The adjunction between `left` and `right`.
-    pub adj : Adjunction ⦃bicB = bicB⦄ left right
-
-  pub mod RightAdjoint where
-    instance abbrev pub coded {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B}
-        {left : a ⟶ᵇ⟨ bicB ⟩ b}
-        → Coded (RightAdjoint ⦃bicB = bicB⦄ left)
-    coded =
-        by_fields (_ × _) (λ s. (s.right, s.adj)) (λ t. record { right = t.0; adj = t.1 })
-          λ _. Id.refl
-
-  from RightAdjoint use coded as RightAdjoint-coded
-
-  -- The existence of a right adjoint of `f`.
-  pub record IsLeftAdjoint {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄
-      {a b : B} (left : a ⟶ᵇ⟨ bicB ⟩ b) : Type 0 where
-    pub nonempty' : Nonempty (RightAdjoint ⦃bicB = bicB⦄ left)
-
-  abbrev pub IsLeftAdjointᵖ {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B} (left : a ⟶ᵇ⟨ bicB ⟩ b)
-      → Ω
-  IsLeftAdjointᵖ ⦃bicB⦄ left = ⟪ IsLeftAdjoint ⦃bicB = bicB⦄ left ⟫
-
-  pub mod IsLeftAdjoint where
-    mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B} where
-      mod _ {left : a ⟶ᵇ⟨ bicB ⟩ b} where
-        instance abbrev pub encodes : Enc (IsLeftAdjoint ⦃bicB = bicB⦄ left)
-        encodes = by_prf λ x _ _. x
-
-        instance pub mere : Mere (IsLeftAdjoint ⦃bicB = bicB⦄ left)
-        mere = Root.mere λ x _ _. x
-
-        pub mk' : (nonempty : Nonempty (RightAdjoint ⦃bicB = bicB⦄ left))
-            → IsLeftAdjoint ⦃bicB = bicB⦄ left
-        mk' nonempty = record { nonempty' = nonempty }
-
-        pub nonempty :
-            ⦃i : IsLeftAdjoint ⦃bicB = bicB⦄ left⦄ → Nonempty (RightAdjoint ⦃bicB = bicB⦄ left)
-        nonempty ⦃i⦄ = dec i.nonempty'
-
-      pub mk : {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : b ⟶ᵇ⟨ bicB ⟩ a} (adj : Adjunction ⦃bicB = bicB⦄ f g)
-          → IsLeftAdjoint ⦃bicB = bicB⦄ f
-      mk {g} adj = mk' (Nonempty.intro (record { right = g; adj = adj }))
-
-  from IsLeftAdjoint use encodes as IsLeftAdjoint-encodes, mere as IsLeftAdjoint-mere
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B}
-      (f : a ⟶ᵇ⟨ bicB ⟩ b) ⦃laf : IsLeftAdjoint ⦃bicB = bicB⦄ f⦄ where
-    -- Use the axiom of choice to extract a right adjoint from an `IsLeftAdjoint` instance.
-    unfoldable pub get_right_adjoint : RightAdjoint ⦃bicB = bicB⦄ f
-    get_right_adjoint = Classical.choice laf.nonempty'
-
-    -- The right adjoint of a 1-morphism.
-    unfoldable pub right_adjoint : b ⟶ᵇ⟨ bicB ⟩ a
-    right_adjoint = (get_right_adjoint).right
-
-  pub mod Adjunction where
-    -- Evidence that `right_adjoint f` is a right adjoint of `f`.
-    unfoldable pub of_is_left_adjoint {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
-        ⦃laf : IsLeftAdjoint ⦃bicB = bicB⦄ f⦄
-        → Adjunction ⦃bicB = bicB⦄ f (right_adjoint ⦃bicB = bicB⦄ f)
-    unfolding right_adjoint
-    of_is_left_adjoint f = (get_right_adjoint f).adj
-
-  -- A structure giving a chosen left adjoint of a 1-morphism `right`.
-  pub record LeftAdjoint {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄
-      {a b : B} (right : b ⟶ᵇ⟨ bicB ⟩ a) : Type (κ ⊔ μ) where
-    -- The left adjoint to `right`.
-    pub left : a ⟶ᵇ⟨ bicB ⟩ b
-    -- The adjunction between `left` and `right`.
-    pub adj : Adjunction ⦃bicB = bicB⦄ left right
-
-  pub mod LeftAdjoint where
-    instance abbrev pub coded {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B}
-        {right : b ⟶ᵇ⟨ bicB ⟩ a}
-        → Coded (LeftAdjoint ⦃bicB = bicB⦄ right)
-    coded =
-        by_fields (_ × _) (λ s. (s.left, s.adj)) (λ t. record { left = t.0; adj = t.1 })
-          λ _. Id.refl
-
-  from LeftAdjoint use coded as LeftAdjoint-coded
-
-  -- The existence of a left adjoint of `right`.
-  pub record IsRightAdjoint {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄
-      {a b : B} (right : b ⟶ᵇ⟨ bicB ⟩ a) : Type 0 where
-    pub nonempty' : Nonempty (LeftAdjoint ⦃bicB = bicB⦄ right)
-
-  abbrev pub IsRightAdjointᵖ {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B} (right : b ⟶ᵇ⟨ bicB ⟩ a)
-      → Ω
-  IsRightAdjointᵖ ⦃bicB⦄ right = ⟪ IsRightAdjoint ⦃bicB = bicB⦄ right ⟫
-
-  pub mod IsRightAdjoint where
-    mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B} where
-      mod _ {right : b ⟶ᵇ⟨ bicB ⟩ a} where
-        instance abbrev pub encodes : Enc (IsRightAdjoint ⦃bicB = bicB⦄ right)
-        encodes = by_prf λ x _ _. x
-
-        instance pub mere : Mere (IsRightAdjoint ⦃bicB = bicB⦄ right)
-        mere = Root.mere λ x _ _. x
-
-        pub mk' : (nonempty : Nonempty (LeftAdjoint ⦃bicB = bicB⦄ right))
-            → IsRightAdjoint ⦃bicB = bicB⦄ right
-        mk' nonempty = record { nonempty' = nonempty }
-
-        pub nonempty :
-            ⦃i : IsRightAdjoint ⦃bicB = bicB⦄ right⦄ → Nonempty (LeftAdjoint ⦃bicB = bicB⦄ right)
-        nonempty ⦃i⦄ = dec i.nonempty'
-
-      pub mk : {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : b ⟶ᵇ⟨ bicB ⟩ a} (adj : Adjunction ⦃bicB = bicB⦄ f g)
-          → IsRightAdjoint ⦃bicB = bicB⦄ g
-      mk {f} adj = mk' (Nonempty.intro (record { left = f; adj = adj }))
-
-  from IsRightAdjoint use encodes as IsRightAdjoint-encodes, mere as IsRightAdjoint-mere
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B}
-      (f : b ⟶ᵇ⟨ bicB ⟩ a) ⦃raf : IsRightAdjoint ⦃bicB = bicB⦄ f⦄ where
-    -- Use the axiom of choice to extract a left adjoint from an `IsRightAdjoint` instance.
-    unfoldable pub get_left_adjoint : LeftAdjoint ⦃bicB = bicB⦄ f
-    get_left_adjoint = Classical.choice raf.nonempty'
-
-    -- The left adjoint of a 1-morphism.
-    unfoldable pub left_adjoint : a ⟶ᵇ⟨ bicB ⟩ b
-    left_adjoint = (get_left_adjoint).left
-
-  pub mod Adjunction where
-    -- Evidence that `left_adjoint f` is a left adjoint of `f`.
-    unfoldable pub of_is_right_adjoint {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
-        ⦃raf : IsRightAdjoint ⦃bicB = bicB⦄ f⦄
-        → Adjunction ⦃bicB = bicB⦄ (left_adjoint ⦃bicB = bicB⦄ f) f
-    unfolding left_adjoint
-    of_is_right_adjoint f = (get_left_adjoint f).adj
-
-pub from Bicategory.Adjunction use
-    coded as Bicategory-Adjunction-coded, inhabited as Bicategory-Adjunction-inhabited
-pub from Bicategory.Equivalence use
-    coded as Bicategory-Equivalence-coded, inhabited as Bicategory-Equivalence-inhabited
-pub from Bicategory.RightAdjoint use coded as Bicategory-RightAdjoint-coded
-pub from Bicategory.LeftAdjoint use coded as Bicategory-LeftAdjoint-coded
-pub from Bicategory.IsLeftAdjoint use
-    encodes as Bicategory-IsLeftAdjoint-encodes, mere as Bicategory-IsLeftAdjoint-mere
-pub from Bicategory.IsRightAdjoint use
-    encodes as Bicategory-IsRightAdjoint-encodes, mere as Bicategory-IsRightAdjoint-mere
-
-pub mod Pseudofunctor where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {B : Type ℓ₁} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ₁, ℓ₂, ℓ₃} B⦄
-      {C : Type ℓ₄} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ₄, ℓ₅, ℓ₆} C⦄ {a b : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-      {g : b ⟶ᵇ⟨ bicB ⟩ a} (F : Pseudofunctor bicB bicC)
-      (adj : Bicategory.Adjunction ⦃bicB = bicB⦄ f g) where
-    pub left_zigzag-map :
-        Bicategory.left_zigzag
-          ((F.map_id a).inv
-            ≫ F.to_prelax_functor_struct $₂ adj.unit
-            ≫ (Pseudofunctor-map_comp F f g).hom)
-          ((Pseudofunctor-map_comp F g f).inv
-            ≫ F.to_prelax_functor_struct $₂ adj.counit
-            ≫ (F.map_id b).hom)
-        ≡ bicategorical_comp
-            ⦃bcgh = BicategoricalCoherence.whisker_right
-              (F.to_prefunctor $q 𝟙ᵇ⟨ bicB ⟩ a)
-              (F.to_prefunctor $q 𝟙ᵇ⟨ bicB ⟩ a)
-              (F.to_prefunctor $q f)⦄
-            ((F.map_id a).inv ▷ᵇ F.to_prefunctor $q f)
-            ((Pseudofunctor-map_comp F (𝟙ᵇ⟨ bicB ⟩ a) f).inv
-              ≫ F.to_prelax_functor_struct $₂ Bicategory.left_zigzag adj.unit adj.counit
-              ≫ bicategorical_comp
-                  ⦃bcgh = BicategoricalCoherence.whisker_right
-                    (F.to_prefunctor $q f)
-                    (F.to_prefunctor $q f)
-                    (F.to_prefunctor $q 𝟙ᵇ⟨ bicB ⟩ b)⦄
-                  (Pseudofunctor-map_comp F f (𝟙ᵇ⟨ bicB ⟩ b)).hom
-                  (F.to_prefunctor $q f ◁ᵇ (F.map_id b).hom))
-    unfolding bicategorical_comp
-    left_zigzag-map = simp (Bicategory.comp-whisker_right {B = C},
-        Bicategory.whisker_right_iso-hom {B = C}, Bicategory.whisker_right_iso-hom {B = B},
-        Bicategory.whisker_right-comp {B = C}, Bicategory.whisker_right-comp {B = B},
-        Bicategory.id-whisker_right {B = C}, Bicategory.id-whisker_right {B = B},
-        Category.id-comp {obj = (F.obj a) ⟶ˢ⟨ bicC.to_category_struct ⟩ (F.obj b)},
-        Category.id-comp {obj = a ⟶ˢ⟨ bicB.to_category_struct ⟩ b},
-        Iso.inv-hom-id {C = (F.obj a) ⟶ˢ⟨ bicC.to_category_struct ⟩ (F.obj b)},
-        Iso.inv-hom-id {C = a ⟶ˢ⟨ bicB.to_category_struct ⟩ b},
-        Category.comp-id {obj = (F.obj a) ⟶ˢ⟨ bicC.to_category_struct ⟩ (F.obj b)},
-        Category.comp-id {obj = a ⟶ˢ⟨ bicB.to_category_struct ⟩ b},
-        Bicategory.whisker_left-comp {B = C},
-        Category.assoc {obj = (F.obj a) ⟶ˢ⟨ bicC.to_category_struct ⟩ (F.obj b)},
-        Category.assoc {obj = (F.obj a) ⟶q⟨ bicC.to_quiver ⟩ (F.obj b)},
-        PrelaxFunctor.map₂-comp {B = B} {C = C}, map₂-whisker_right {B = B} {C = C},
-        map₂-associator {B = B} {C = C}, map₂-whisker_left {B = B} {C = C},
-        Iso.inv-hom-id_assoc {C = (F.obj a) ⟶q⟨ bicC.to_quiver ⟩ (F.obj b)},
-        Iso.inv-hom-id_assoc {C = (F.obj a) ⟶ˢ⟨ bicC.to_category_struct ⟩ (F.obj b)})
-
-    pub right_zigzag-map :
-        Bicategory.right_zigzag
-          ((F.map_id a).inv
-            ≫ F.to_prelax_functor_struct $₂ adj.unit
-            ≫ (Pseudofunctor-map_comp F f g).hom)
-          ((Pseudofunctor-map_comp F g f).inv
-            ≫ F.to_prelax_functor_struct $₂ adj.counit
-            ≫ (F.map_id b).hom)
-        ≡ bicategorical_comp
-            ⦃bcgh = BicategoricalCoherence.whisker_right
-              (F.to_prefunctor $q g)
-              (F.to_prefunctor $q g)
-              (F.to_prefunctor $q 𝟙ᵇ⟨ bicB ⟩ a)⦄
-            (F.to_prefunctor $q g ◁ᵇ (F.map_id a).inv)
-            ((Pseudofunctor-map_comp F g (𝟙ᵇ⟨ bicB ⟩ a)).inv
-              ≫ F.to_prelax_functor_struct $₂ Bicategory.right_zigzag adj.unit adj.counit
-              ≫ bicategorical_comp
-                  ⦃bcgh = BicategoricalCoherence.whisker_right
-                    (F.to_prefunctor $q 𝟙ᵇ⟨ bicB ⟩ b)
-                    (F.to_prefunctor $q 𝟙ᵇ⟨ bicB ⟩ b)
-                    (F.to_prefunctor $q g)⦄
-                  (Pseudofunctor-map_comp F (𝟙ᵇ⟨ bicB ⟩ b) g).hom
-                  ((F.map_id b).hom ▷ᵇ F.to_prefunctor $q g))
-    unfolding bicategorical_comp
-    right_zigzag-map =
-        rw (rz_c, bc, bc, rz_b, PrelaxFunctor.map₂-comp F.to_prelax_functor,
-            PrelaxFunctor.map₂-comp F.to_prelax_functor, map₂-whisker_left F g adj.unit, hα,
-            map₂-whisker_right F adj.counit g)
-          (simp (Bicategory.whisker_left-comp, Bicategory.comp-whisker_right, Category.assoc,
-              Iso.inv-hom-id_assoc)
-            refl)
-      where
-        w : {X Y Z : C} (h : X ⟶ᵇ⟨ bicC ⟩ Y) (k : Y ⟶ᵇ⟨ bicC ⟩ Z)
-            → (Iso.refl (Homᶜ bicC X Y) h).hom ▷ᵇ k ≡ 𝟙₂⟨ bicC ⟩ (h ≫ᵇ⟨ bicC ⟩ k)
-        w h k = Bicategory.id-whisker_right h k
-
-        c : {X Y : C} {h k : X ⟶ᵇ⟨ bicC ⟩ Y} (θ : h ⟹ᵇ⟨ bicC ⟩ k) → 𝟙⟨ Homᶜ bicC X Y ⟩ h ≫ θ ≡ θ
-        c θ = Category.id-comp θ
-
-        wB : {X Y Z : B} (h : X ⟶ᵇ⟨ bicB ⟩ Y) (k : Y ⟶ᵇ⟨ bicB ⟩ Z)
-            → (Iso.refl (Homᶜ bicB X Y) h).hom ▷ᵇ k ≡ 𝟙₂⟨ bicB ⟩ (h ≫ᵇ⟨ bicB ⟩ k)
-        wB h k = Bicategory.id-whisker_right h k
-
-        id_b : {X Y : B} {h k : X ⟶ᵇ⟨ bicB ⟩ Y} (θ : h ⟹ᵇ⟨ bicB ⟩ k) → 𝟙⟨ Homᶜ bicB X Y ⟩ h ≫ θ ≡ θ
-        id_b θ = Category.id-comp θ
-
-        rz_b :
-            Bicategory.right_zigzag adj.unit adj.counit
-            ≡ g ◁ᵇ adj.unit ≫ (αᵇ⟨ bicB ⟩ g f g).inv ≫ adj.counit ▷ᵇ g
-        rz_b = simp (wB, id_b, Iso.symm_hom, Bicategory.whisker_right_iso-hom) refl
-
-        rz_c :
-            {X Y : C} {p : X ⟶ᵇ⟨ bicC ⟩ Y} {q : Y ⟶ᵇ⟨ bicC ⟩ X}
-            (η : 𝟙ᵇ⟨ bicC ⟩ X ⟹ᵇ⟨ bicC ⟩ p ≫ᵇ⟨ bicC ⟩ q)
-            (ε : q ≫ᵇ⟨ bicC ⟩ p ⟹ᵇ⟨ bicC ⟩ 𝟙ᵇ⟨ bicC ⟩ Y)
-            → Bicategory.right_zigzag η ε ≡ q ◁ᵇ η ≫ (αᵇ⟨ bicC ⟩ q p q).inv ≫ ε ▷ᵇ q
-        rz_c η ε = simp (w, c, Iso.symm_hom, Bicategory.whisker_right_iso-hom) refl
-
-        bc :
-            {X Y Z : C} {h : X ⟶ᵇ⟨ bicC ⟩ Y} {k : Y ⟶ᵇ⟨ bicC ⟩ Z} {P R : X ⟶ᵇ⟨ bicC ⟩ Z}
-            (u : P ⟹ᵇ⟨ bicC ⟩ h ≫ᵇ⟨ bicC ⟩ k) (v : h ≫ᵇ⟨ bicC ⟩ k ⟹ᵇ⟨ bicC ⟩ R)
-            → bicategorical_comp ⦃bcgh = BicategoricalCoherence.whisker_right h h k⦄ u v ≡ u ≫ v
-        bc u v = simp (w, c, Bicategory.whisker_right_iso-hom) refl
-
-        inv_unique : {X Y : C} {p q : X ⟶ᵇ⟨ bicC ⟩ Y} {i x : q ⟹ᵇ⟨ bicC ⟩ p} {h : p ⟹ᵇ⟨ bicC ⟩ q}
-            → i ≫ h ≡ 𝟙₂⟨ bicC ⟩ q
-            → h ≫ x ≡ 𝟙₂⟨ bicC ⟩ p
-            → i ≡ x
-        inv_unique {i} {x} hi hx =
-            sym (Category.comp-id i)
-            ∙ ap (λ t. i ≫ t) (sym hx)
-            ∙ sym (Category.assoc _ _ x)
-            ∙ ap (λ t. t ≫ x) hi
-            ∙ Category.id-comp x
-
-        hα :
-            F.to_prelax_functor_struct $₂ (αᵇ⟨ bicB ⟩ g f g).inv
-            ≡ (Pseudofunctor-map_comp F g (f ≫ᵇ⟨ bicB ⟩ g)).hom
-              ≫ F.to_prefunctor $q g ◁ᵇ (Pseudofunctor-map_comp F f g).hom
-              ≫ (αᵇ⟨ bicC ⟩
-                  (F.to_prefunctor $q g)
-                  (F.to_prefunctor $q f)
-                  (F.to_prefunctor $q g)).inv
-              ≫ (Pseudofunctor-map_comp F g f).inv ▷ᵇ F.to_prefunctor $q g
-              ≫ (Pseudofunctor-map_comp F (g ≫ᵇ⟨ bicB ⟩ f) g).inv
-        hα =
-            inv_unique {h = F.to_prelax_functor_struct $₂ (αᵇ⟨ bicB ⟩ g f g).hom}
-              (rw (← PrelaxFunctor.map₂-comp F.to_prelax_functor, Iso.inv-hom-id,
-                PrelaxFunctor.map₂-id F.to_prelax_functor))
-              (rw (map₂-associator F g f g) (
-                simp (Category.assoc, Iso.inv-hom-id_assoc, Iso.hom-inv-id_assoc,
-                    Bicategory.whisker_left-inv-hom_assoc, Bicategory.hom-inv-whisker_right_assoc,
-                    Iso.hom-inv-id)
-                  refl))
-
-    pub map_adjunction-right_unitor_inv :
-        F.to_prelax_functor_struct $₂ (ρᵇ⟨ bicB ⟩ f).inv
-          ≫ (Pseudofunctor-map_comp F f (𝟙ᵇ⟨ bicB ⟩ b)).hom
-          ≫ F.to_prefunctor $q f ◁ᵇ (F.map_id b).hom
-        ≡ (ρᵇ⟨ bicC ⟩ (F.to_prefunctor $q f)).inv
-    map_adjunction-right_unitor_inv =
-        let ρFf = ρᵇ⟨ bicC ⟩ (F.to_prefunctor $q f) in
-        let μ = (Pseudofunctor-map_comp F f (𝟙ᵇ⟨ bicB ⟩ b)).hom in
-        let whisk = F.to_prefunctor $q f ◁ᵇ (F.map_id b).hom in
-        let h : μ ≫ whisk ≡ F.to_prelax_functor_struct $₂ (ρᵇ⟨ bicB ⟩ f).hom ≫ ρFf.inv = sym (
-          rw (map₂_right_unitor F f, ← Category.assoc μ whisk ρFf.hom)
-            (Iso.hom-inv-id_assoc-to_dual ρFf (μ ≫ whisk))) in
-        rw (h, PrelaxFunctor.map₂-inv-hom_assoc F.to_prelax_functor (ρᵇ⟨ bicB ⟩ f) ρFf.inv)
-
-    pub map_adjunction-left_unitor_inv :
-        F.to_prelax_functor_struct $₂ (λᵇ⟨ bicB ⟩ g).inv
-          ≫ (Pseudofunctor-map_comp F (𝟙ᵇ⟨ bicB ⟩ b) g).hom
-          ≫ (F.map_id b).hom ▷ᵇ F.to_prefunctor $q g
-        ≡ (λᵇ⟨ bicC ⟩ (F.to_prefunctor $q g)).inv
-    map_adjunction-left_unitor_inv =
-        let λFg = λᵇ⟨ bicC ⟩ (F.to_prefunctor $q g) in
-        let μ = (Pseudofunctor-map_comp F (𝟙ᵇ⟨ bicB ⟩ b) g).hom in
-        let whisk = (F.map_id b).hom ▷ᵇ F.to_prefunctor $q g in
-        let h : μ ≫ whisk ≡ F.to_prelax_functor_struct $₂ (λᵇ⟨ bicB ⟩ g).hom ≫ λFg.inv = sym (
-          rw (map₂_left_unitor F g, ← Category.assoc μ whisk λFg.hom)
-            (Iso.hom-inv-id_assoc-to_dual λFg (μ ≫ whisk))) in
-        rw (h, PrelaxFunctor.map₂-inv-hom_assoc F.to_prelax_functor (λᵇ⟨ bicB ⟩ g) λFg.inv)
-
-    -- A pseudofunctor carries an adjunction f ⊣ g to an adjunction between `F.to_prefunctor $q f`
-    -- and `F.to_prefunctor $q g`.
-    unfoldable pub map_adjunction :
-        Bicategory.Adjunction ⦃bicB = bicC⦄ (F.to_prefunctor $q f) (F.to_prefunctor $q g)
-    unfolding bicategorical_comp
-    map_adjunction = record {
-      unit =
-          (F.map_id a).inv
-          ≫ F.to_prelax_functor_struct $₂ adj.unit
-          ≫ (Pseudofunctor-map_comp F f g).hom;
-      counit =
-          (Pseudofunctor-map_comp F g f).inv
-          ≫ F.to_prelax_functor_struct $₂ adj.counit
-          ≫ (F.map_id b).hom;
+    pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
+        comp, comp-unit-app, counit_naturality, ext, id, left_triangle_components, unit_naturality
+
+pub mod Adjunction where
+  unfoldable abbrev pub to_cat-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄
+      ⦃catα₂ : Category {ℓ, κ} α₂⦄ {a : catα₁ ⥤ catα₂} {b : catα₂ ⥤ catα₁} (x : b ⋙ a ⟹ 𝟭 catα₂)
+      → (⇓ (Functor.to_cat_hom b ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ Functor.to_cat_hom a)).to_functor
+        ⟹ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ (Cat.of catα₂))).to_functor
+  unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+  to_cat-cast x = x
+
+  unfoldable abbrev pub to_cat-cast_unit {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄
+      ⦃catα₂ : Category {ℓ, κ} α₂⦄ {a : catα₁ ⥤ catα₂} {b : catα₂ ⥤ catα₁} (x : 𝟭 catα₁ ⟹ a ⋙ b)
+      → (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ (Cat.of catα₁))).to_functor
+        ⟹ (⇓ (Functor.to_cat_hom a ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ Functor.to_cat_hom b)).to_functor
+  unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+  to_cat-cast_unit x = x
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃𝒟 : Category {ℓ, κ} D⦄ {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj : F ⊣ G) where
+    pub to_cat-right_triangle :
+        Bicategory.right_zigzag {f = Functor.to_cat_hom F}
+          (⇑ (Cat.Hom₂.of_nat_trans (to_cat-cast_unit adj.unit)))
+          (⇑ (Cat.Hom₂.of_nat_trans (to_cat-cast adj.counit)))
+        ≐ (ρᵇ⟨ Cat.bicategory ⟩ (Functor.to_cat_hom G)).hom
+          ≫ (λᵇ⟨ Cat.bicategory ⟩ (Functor.to_cat_hom G)).inv
+    unfolding Bicategory.whisker_right_iso Cat.Hom.iso_mk NatTrans.to_cat_hom₂ bicategorical_comp
+    to_cat-right_triangle = in_eq (Cat.Hom₂.ext (NatTrans.ext' (
+          fun_ext λ X.
+            unfold Cat.bicategory-cast_associator Cat.bicategory-cast_associator_iso
+              Cat.bicategory-cast_hom_self Cat.bicategory-cast_left_unitor
+              Cat.bicategory-cast_left_unitor_iso Cat.bicategory-cast_right_unitor
+              Cat.bicategory-cast_right_unitor_iso Cat.bicategory-cast_whisker_left
+              Cat.bicategory-cast_whisker_right Functor.cast_bundled_from_cat_of
+              Functor.cast_to_cat_of NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat in
+            let h = right_triangle_components ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃cD = cD⦄ ⦃𝒟 = 𝒟⦄ adj X in
+            simp (Category.id-comp, Functor.map-id) h)))
+
+    -- The adjunction in the bicategorical sense attached to an adjunction between functors.
+    unfoldable pub to_cat :
+        Bicategory.Adjunction ⦃bicB = Cat.bicategory⦄ (Functor.to_cat_hom F) (Functor.to_cat_hom G)
+    to_cat = record {
+      unit = ⇑ (Cat.Hom₂.of_nat_trans (to_cat-cast_unit adj.unit));
+      counit = ⇑ (Cat.Hom₂.of_nat_trans (to_cat-cast adj.counit));
       left_triangle' =
-          let instance homFaFb = bicC.hom_category (F.obj a) (F.obj b) in
-          let instance homFbFb = bicC.hom_category (F.obj b) (F.obj b) in
-          let instance homab = bicB.hom_category a b in
-          in_eq (
-            rw (left_zigzag-map, Bicategory.Adjunction.left_triangle adj)
-              (simp (PrelaxFunctor.map₂-comp F.to_prelax_functor, map₂_left_unitor F f,
-                Bicategory.whisker_right_iso-hom, Bicategory.id-whisker_right ⦃i = bicC⦄,
-                Category.id-comp, Category.assoc, map_adjunction-right_unitor_inv,
-                Iso.inv-hom-id_assoc, Bicategory.inv-hom-whisker_right_assoc)));
-      right_triangle' =
-          let instance homFbFa = bicC.hom_category (F.obj b) (F.obj a) in
-          let instance homFbFb = bicC.hom_category (F.obj b) (F.obj b) in
-          let instance homba = bicB.hom_category b a in
-          in_eq (
-            rw (right_zigzag-map, Bicategory.Adjunction.right_triangle adj)
-              (simp (PrelaxFunctor.map₂-comp F.to_prelax_functor, map₂_right_unitor F g,
-                Bicategory.whisker_right_iso-hom, Bicategory.id-whisker_right ⦃i = bicC⦄,
-                Category.id-comp, Category.assoc, map_adjunction-left_unitor_inv,
-                Iso.inv-hom-id_assoc, Bicategory.whisker_left-inv-hom_assoc)));
+          unfold to_cat-cast to_cat-cast_unit Bicategory.whisker_right_iso Bundled-α
+            Bundled.str-cast Cat.Hom.cast_functor_bundled_str Cat.Hom.category-cast
+            Cat.Hom.category-cast_comp_hom Cat.Hom.category-cast_comp_nat_trans Cat.Hom.iso_mk
+            Cat.bicategory-cast_associator Cat.bicategory-cast_associator_iso
+            Cat.bicategory-cast_hom_self Cat.bicategory-cast_left_unitor
+            Cat.bicategory-cast_left_unitor_iso Cat.bicategory-cast_right_unitor
+            Cat.bicategory-cast_right_unitor_iso Cat.bicategory-cast_whisker_left
+            Cat.bicategory-cast_whisker_right CategoryStruct-comp CategoryStruct-id
+            Functor.cast_bundled_from_cat_of Functor.cast_to_cat_of NatTrans.to_cat_hom₂
+            NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat bicategorical_comp in
+          in_eq (Cat.Hom₂.ext (
+            NatTrans.ext' ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃cD = cD⦄ ⦃𝒟 = 𝒟⦄ (
+              fun_ext λ X.
+                let h = left_triangle_components ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ ⦃cD = cD⦄ ⦃𝒟 = 𝒟⦄ adj X in
+                simp (Category.id-comp, Functor.map-id) h)));
+      right_triangle' = to_cat-right_triangle;
     }
 
-    pub map_adjunction-counit :
-        map_adjunction.counit ≡ (Pseudofunctor-map_comp F g f).inv
-          ≫ F.to_prelax_functor_struct $₂ adj.counit
-          ≫ (F.map_id b).hom
-    unfolding map_adjunction
-    map_adjunction-counit = refl
+  unfoldable abbrev pub to_cat-unit-to_nat_trans-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄
+      ⦃catα₂ : Category {ℓ, κ} α₂⦄ {a : catα₁ ⥤ catα₂} {b : catα₂ ⥤ catα₁}
+      (x : (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ (Cat.of catα₁))).to_functor
+        ⟹ (⇓ (Functor.to_cat_hom a ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ Functor.to_cat_hom b)).to_functor)
+      → 𝟭 catα₁ ⟹ a ⋙ b
+  unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+  to_cat-unit-to_nat_trans-cast x = x
 
-    pub map_adjunction-unit :
-        map_adjunction.unit ≡ (F.map_id a).inv
-          ≫ F.to_prelax_functor_struct $₂ adj.unit
-          ≫ (Pseudofunctor-map_comp F f g).hom
-    unfolding map_adjunction
-    map_adjunction-unit = refl
+  pub to_cat-unit-to_nat_trans {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃𝒟 : Category D⦄ {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj : F ⊣ G)
+      → to_cat-unit-to_nat_trans-cast (⇓ (to_cat adj).unit).to_nat_trans ≡ adj.unit
+  unfolding to_cat to_cat-cast_unit
+  to_cat-unit-to_nat_trans adj = refl
 
-pub mod StrictPseudofunctor where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {B : Type ℓ₁} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ₁, ℓ₂, ℓ₃} B⦄
-      {C : Type ℓ₄} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ₄, ℓ₅, ℓ₆} C⦄ {a b : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-      {g : b ⟶ᵇ⟨ bicB ⟩ a} (F : StrictPseudofunctor bicB bicC)
-      (adj : Bicategory.Adjunction ⦃bicB = bicB⦄ f g) where
-    -- A strict pseudofunctor carries an adjunction f ⊣ g to an adjunction between
-    -- `F.to_prefunctor $q f` and `F.to_prefunctor $q g`.
-    unfoldable pub map_adjunction :
-        Bicategory.Adjunction ⦃bicB = bicC⦄ (F.to_prefunctor $q f) (F.to_prefunctor $q g)
-    map_adjunction = Pseudofunctor.map_adjunction F.to_pseudofunctor adj
+  unfoldable abbrev pub to_cat-counit-to_nat_trans-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄
+      ⦃catα₂ : Category {ℓ, κ} α₂⦄ {a : catα₁ ⥤ catα₂} {b : catα₂ ⥤ catα₁}
+      (x : (⇓ (Functor.to_cat_hom b ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ Functor.to_cat_hom a)).to_functor
+        ⟹ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ (Cat.of catα₂))).to_functor)
+      → b ⋙ a ⟹ 𝟭 catα₂
+  unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+  to_cat-counit-to_nat_trans-cast x = x
 
-    pub map_adjunction-unit :
-        map_adjunction.unit ≡ (F.map_id a).inv
-          ≫ F.to_prelax_functor_struct $₂ adj.unit
-          ≫ (Pseudofunctor-map_comp F.to_pseudofunctor f g).hom
-    unfolding Pseudofunctor.map_adjunction map_adjunction
-    map_adjunction-unit = refl
+  pub to_cat-counit-to_nat_trans {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃𝒟 : Category D⦄ {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj : F ⊣ G)
+      → to_cat-counit-to_nat_trans-cast (⇓ (to_cat adj).counit).to_nat_trans ≡ adj.counit
+  unfolding to_cat to_cat-counit-to_nat_trans-cast
+  to_cat-counit-to_nat_trans adj = refl
 
-    pub map_adjunction-counit :
-        map_adjunction.counit ≡ (Pseudofunctor-map_comp F.to_pseudofunctor g f).inv
-          ≫ F.to_prelax_functor_struct $₂ adj.counit
-          ≫ (F.map_id b).hom
-    unfolding Pseudofunctor.map_adjunction map_adjunction
-    map_adjunction-counit = refl
+  unfoldable abbrev pub of_cat-cast {ℓ κ} :
+      {a b : Cat {ℓ, κ}} {c : a ⟶q⟨ Cat.quiver ⟩ b} {d : b ⟶q⟨ Cat.quiver ⟩ a}
+      (x : (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a)).to_functor
+        ⟹ (⇓ (c ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ d)).to_functor)
+      → 𝟭 (Cat.str a) ⟹ (⇓ c).to_functor ⋙ (⇓ d).to_functor
+  unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+  of_cat-cast x = x
 
-    pub map_adjunction-unit' :
-        map_adjunction.unit ≡ eq_to_hom ((Homᶜ bicC (F.obj a) (F.obj a)) ˢᵗ) (
-            in_eq (sym (StrictlyUnitaryPseudofunctor.map-id F.to_strictly_unitary_pseudofunctor a)))
-          ≫ F.to_prelax_functor_struct $₂ adj.unit
-          ≫ eq_to_hom ((Homᶜ bicC (F.obj a) (F.obj a)) ˢᵗ) (in_eq (map-comp F f g))
-    unfolding eq_to_iso
-    map_adjunction-unit' =
-        simp (Up.Basic.StrictPseudofunctor.map_adjunction-unit,
-            StrictlyUnitaryPseudofunctor.map_id-eq-eq_to_iso, map_comp-eq-eq_to_iso)
-          refl
+  unfoldable abbrev pub of_cat-cast_counit {ℓ κ} :
+      {a b : Cat {ℓ, κ}} {c : a ⟶q⟨ Cat.quiver ⟩ b} {d : b ⟶q⟨ Cat.quiver ⟩ a}
+      (x : (⇓ (d ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ c)).to_functor
+        ⟹ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b)).to_functor)
+      → (⇓ d).to_functor ⋙ (⇓ c).to_functor ⟹ 𝟭 (Cat.str b)
+  unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+  of_cat-cast_counit x = x
 
-    pub map_adjunction-counit' :
-        map_adjunction.counit ≡ eq_to_hom
-            ((Homᶜ bicC (F.obj b) (F.obj b)) ˢᵗ)
-            (in_eq (sym (map-comp F g f)))
-          ≫ F.to_prelax_functor_struct $₂ adj.counit
-          ≫ eq_to_hom
-              ((Homᶜ bicC (F.obj b) (F.obj b)) ˢᵗ)
-              (in_eq (StrictlyUnitaryPseudofunctor.map-id F.to_strictly_unitary_pseudofunctor b))
-    unfolding eq_to_iso
-    map_adjunction-counit' =
-        simp (Up.Basic.StrictPseudofunctor.map_adjunction-counit, map_comp-eq-eq_to_iso,
-            StrictlyUnitaryPseudofunctor.map_id-eq-eq_to_iso)
-          refl
+  mod _ {ℓ κ} {C D : Cat {ℓ, κ}} {F : C ⟶q⟨ Cat.quiver ⟩ D} {G : D ⟶q⟨ Cat.quiver ⟩ C} where
+    pub of_cat-right_triangle-components :
+        (adj : Bicategory.Adjunction ⦃bicB = Cat.bicategory {ℓ, κ}⦄ F G) (Y : ↥ᴮ D)
+        → (⇓ (of_cat-cast (⇓ adj.unit).to_nat_trans)).app ((⇓ G).obj Y)
+            ≫ (⇓ G).to_functor $₁ (⇓ (of_cat-cast_counit (⇓ adj.counit).to_nat_trans)).app Y
+          ≐ 𝟙⟨ Cat.str C ⟩ ((⇓ G).obj Y)
+    unfolding Bicategory.whisker_right_iso bicategorical_comp
+    of_cat-right_triangle-components adj Y =
+        let instance c = Bundled.coded ⦃cc = λ a. Category.coded {ℓ, κ} ⦃c_obj = a.coded⦄⦄ in
+        in_eq
+          let e = ap (λ t. (⇓ (⇓ t).to_nat_trans).app Y) (out_eq adj.right_triangle') in
+            let e2 =
+              simp (Cat.Hom₂.comp-app, Cat.whisker_left-app, Cat.whisker_right-app,
+                  Cat.right_unitor-hom-app, Cat.left_unitor-inv-app, Cat.associator-inv-app)
+                at e in
+            let hm = mm ((⇓ G).obj Y) (⇓ G).to_functor (⇓ F).to_functor _ (Cat.Hom₂.id-app G Y) in
+            unfold of_cat-cast_counit in aux _ _ _ _ _ _ e2 hm
+      where
+        aux : {a b : ↥ᴮ C}
+            → let instance c = Bundled.coded ⦃cc = λ a. Category.coded {ℓ, κ} ⦃c_obj = a.coded⦄⦄ in
+              (x : a ⟶⟨ Cat.str C ⟩ b) (m : b ⟶⟨ Cat.str C ⟩ b) (z : b ⟶⟨ Cat.str C ⟩ a) (p : b ≐ b)
+              (q r : a ≐ a)
+              → x ≫ ((m ≫ eq_to_hom (Cat.str C ˢᵗ) p) ≫ z)
+                ≡ eq_to_hom (Cat.str C ˢᵗ) q ≫ eq_to_hom (Cat.str C ˢᵗ) r
+              → m ≡ 𝟙⟨ Cat.str C ⟩ b
+              → x ≫ z ≡ 𝟙⟨ Cat.str C ⟩ a
+        aux {a} {b} x m z p q r h hm =
+            let e1 : eq_to_hom (Cat.str C ˢᵗ) p ≡ 𝟙⟨ Cat.str C ⟩ b = eq_to_hom_refl b p in
+            let e3 : eq_to_hom (Cat.str C ˢᵗ) q ≡ 𝟙⟨ Cat.str C ⟩ a = eq_to_hom_refl a q in
+            let e4 : eq_to_hom (Cat.str C ˢᵗ) r ≡ 𝟙⟨ Cat.str C ⟩ a = eq_to_hom_refl a r in
+            simp (hm, e1, e3, e4, Category.id-comp) at h
+
+        mm :
+            let instance c = Bundled.coded ⦃cc = λ a. Category.coded {ℓ, κ} ⦃c_obj = a.coded⦄⦄ in
+            (Y' : ↥ᴮ C) (G' : Cat.str D ⥤ Cat.str C) (F' : Cat.str C ⥤ Cat.str D)
+            (t : Y' ⟶⟨ Cat.str C ⟩ Y')
+            → t ≡ 𝟙⟨ Cat.str C ⟩ Y'
+            → G' $₁ F' $₁ t ≡ 𝟙⟨ Cat.str C ⟩ (G'.obj (F'.obj Y'))
+        mm Y' G' F' t ht = rw (ht, Functor.map-id F', Functor.map-id G')
+
+    -- The adjunction of functors corresponding to an adjunction in the bicategory `Cat`.
+    unfoldable pub of_cat : (adj : Bicategory.Adjunction ⦃bicB = Cat.bicategory⦄ F G)
+        → (⇓ F).to_functor ⊣ (⇓ G).to_functor
+    of_cat adj = record {
+      unit = of_cat-cast {c = F} {d = G} (⇓ adj.unit).to_nat_trans;
+      counit = of_cat-cast_counit {c = F} {d = G} (⇓ adj.counit).to_nat_trans;
+      left_triangle_components' =
+          unfold Bicategory.whisker_right_iso Bundled-α CategoryStruct-comp CategoryStruct-id
+            bicategorical_comp in
+          λ X. in_eq (
+            simp (eq_to_hom_refl ⦃cC = Bundled.α-coded {s = D}⦄,
+                Category.id-comp ⦃c_obj = Bundled.α-coded {s = D}⦄)
+              at
+              (rw (Cat.Hom₂.comp-app, Cat.Hom₂.comp-app, Cat.Hom₂.comp-app, Cat.Hom₂.comp-app,
+                  Bicategory.id-whisker_right ⦃cB = Cat.coded⦄ ⦃i = Cat.bicategory⦄ F _,
+                  Cat.Hom₂.id-app, Cat.whisker_right-app, Cat.whisker_left-app,
+                  Cat.associator-hom-app, Cat.left_unitor-hom-app, Cat.right_unitor-inv-app)
+                at
+                (ap
+                  (λ t.
+                    (Quiver.Hom-unwrap {V = Cat.str C ⥤ Cat.str D}
+                        ⦃cV = Functor.coded ⦃cC = Bundled.α-coded {s = C}⦄
+                          ⦃cD = Bundled.α-coded {s = D}⦄⦄
+                        t.out.to_nat_trans).app
+                      X)
+                  (out_eq ⦃c = Quiver.Hom-coded⦄ adj.left_triangle'))));
+      right_triangle_components' = of_cat-right_triangle-components adj;
+    }
+
+  unfoldable abbrev pub of_cat-counit-cast {ℓ κ} :
+      {a b : Cat {ℓ, κ}} {c : a ⟶q⟨ Cat.quiver ⟩ b} {d : b ⟶q⟨ Cat.quiver ⟩ a}
+      (x : (⇓ d).to_functor ⋙ (⇓ c).to_functor ⟹ 𝟭 (Cat.str b))
+      → (⇓ (d ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ c)).to_functor ⟹ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b)).to_functor
+  unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+  of_cat-counit-cast x = x
+
+  pub of_cat-counit {ℓ κ} :
+      {C D : Cat {ℓ, κ}} {F : C ⟶q⟨ Cat.quiver ⟩ D} {G : D ⟶q⟨ Cat.quiver ⟩ C}
+      (adj : Bicategory.Adjunction F G)
+      → of_cat-counit-cast (of_cat adj).counit ≡ (⇓ adj.counit).to_nat_trans
+  unfolding of_cat of_cat-cast_counit
+  of_cat-counit adj = refl
+
+  unfoldable abbrev pub of_cat-unit-cast {ℓ κ} :
+      {a b : Cat {ℓ, κ}} {c : a ⟶q⟨ Cat.quiver ⟩ b} {d : b ⟶q⟨ Cat.quiver ⟩ a}
+      (x : 𝟭 (Cat.str a) ⟹ (⇓ c).to_functor ⋙ (⇓ d).to_functor)
+      → (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a)).to_functor ⟹ (⇓ (c ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ d)).to_functor
+  unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+  of_cat-unit-cast x = x
+
+  pub of_cat-unit {ℓ κ} :
+      {C D : Cat {ℓ, κ}} {F : C ⟶q⟨ Cat.quiver ⟩ D} {G : D ⟶q⟨ Cat.quiver ⟩ C}
+      (adj : Bicategory.Adjunction F G)
+      → of_cat-unit-cast (of_cat adj).unit ≡ (⇓ adj.unit).to_nat_trans
+  unfolding of_cat of_cat-unit-cast
+  of_cat-unit adj = refl
+
+  unfoldable abbrev pub to_cat-of_cat-cast {ℓ κ} :
+      {a b : Cat {ℓ, κ}} {c : a ⟶q⟨ Cat.quiver ⟩ b} {d : b ⟶q⟨ Cat.quiver ⟩ a}
+      (x : Bicategory.Adjunction ⦃bicB = Cat.bicategory {ℓ, κ}⦄ c d)
+      → Bicategory.Adjunction ⦃bicB = Cat.bicategory {ℓ, κ}⦄
+          (Functor.to_cat_hom (⇓ c).to_functor)
+          (Functor.to_cat_hom (⇓ d).to_functor)
+  unfolding Bundled-α
+  to_cat-of_cat-cast x = x
+
+  pub to_cat-of_cat {ℓ κ} :
+      {C D : Cat {ℓ, κ}} {F : C ⟶q⟨ Cat.quiver ⟩ D} {G : D ⟶q⟨ Cat.quiver ⟩ C}
+      (adj : Bicategory.Adjunction F G)
+      → to_cat (of_cat adj) ≡ to_cat-of_cat-cast adj
+  unfolding of_cat of_cat-cast_counit to_cat
+  to_cat-of_cat adj = refl
+
+  unfoldable abbrev pub of_cat-to_cat-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄
+      ⦃catα₂ : Category {ℓ, κ} α₂⦄ {a : catα₁ ⥤ catα₂} {b : catα₂ ⥤ catα₁} (x : a ⊣ b)
+      → (⇓ (Functor.to_cat_hom a)).to_functor ⊣ (⇓ (Functor.to_cat_hom b)).to_functor
+  unfolding Bundled-α
+  of_cat-to_cat-cast x = x
+
+  pub of_cat-to_cat {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      ⦃𝒟 : Category D⦄ {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞} (adj : F ⊣ G)
+      → of_cat (to_cat adj) ≡ of_cat-to_cat-cast adj
+  unfolding of_cat of_cat-cast_counit to_cat
+  of_cat-to_cat adj = refl
+
+pub mod Cat where
+  unfoldable abbrev pub bicategory-cast_pentagon_iso {ℓ κ} :
+      {a₁ a₂ a₃ a₄ a₅ : Cat {ℓ, κ}} {a₆ : a₁ ⟶q⟨ quiver ⟩ a₂} {a₇ : a₂ ⟶q⟨ quiver ⟩ a₃}
+      {a₈ : a₃ ⟶q⟨ quiver ⟩ a₄} {a₉ : a₄ ⟶q⟨ quiver ⟩ a₅}
+      (x : ((⇓ a₆).to_functor
+            ⋙ (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom
+                  ((⇓ a₇).to_functor ⋙ (⇓ a₈).to_functor)))).to_functor)
+          ⋙ (⇓ a₉).to_functor
+        ≅ᶠ (⇓ a₆).to_functor
+          ⋙ (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom
+                ((⇓ a₇).to_functor ⋙ (⇓ a₈).to_functor)))).to_functor
+          ⋙ (⇓ a₉).to_functor)
+      → (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom (
+              (⇓ a₆).to_functor
+              ⋙ (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom
+                    ((⇓ a₇).to_functor ⋙ (⇓ a₈).to_functor)))).to_functor)))).to_functor
+          ⋙ (⇓ a₉).to_functor
+        ≅ᶠ (⇓ a₆).to_functor
+          ⋙ (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom (
+                (Hom.via_hom_of_cat_str (⇓ (Functor.to_cat_hom
+                    ((⇓ a₇).to_functor ⋙ (⇓ a₈).to_functor)))).to_functor
+                ⋙ (⇓ a₉).to_functor)))).to_functor
+  unfolding Bundled-α
+  bicategory-cast_pentagon_iso x = x
+
+pub mod Adjunction where
+  unfoldable abbrev pub to_cat-comp-to_cat-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄
+      ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃catα₂ : Category {ℓ, κ} α₂⦄ ⦃catα₃ : Category {ℓ, κ} α₃⦄
+      {a : catα₁ ⥤ catα₂} {b : catα₂ ⥤ catα₁} {c : catα₂ ⥤ catα₃} {d : catα₃ ⥤ catα₂}
+      (x : Bicategory.Adjunction ⦃bicB = Cat.bicategory {ℓ, κ}⦄
+        (Functor.to_cat_hom (a ⋙ c))
+        (Functor.to_cat_hom (d ⋙ b)))
+      → Bicategory.Adjunction ⦃bicB = Cat.bicategory {ℓ, κ}⦄
+          (Functor.to_cat_hom a ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ Functor.to_cat_hom c)
+          (Functor.to_cat_hom d ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ Functor.to_cat_hom b)
+  unfolding Bundled-α CategoryStruct-comp
+  to_cat-comp-to_cat-cast x = x
+
+  pub to_cat-comp-to_cat {ℓ κ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type ℓ} ⦃cD : Coded D⦄ {E : Type ℓ} ⦃cE : Coded E⦄
+      ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃𝒟 : Category D⦄ ⦃ℰ : Category E⦄ {F : 𝒞 ⥤ 𝒟} {G : 𝒟 ⥤ 𝒞}
+      (adj : F ⊣ G) {F' : 𝒟 ⥤ ℰ} {G' : ℰ ⥤ 𝒟} (adj' : F' ⊣ G')
+      → Bicategory.Adjunction.comp (to_cat adj) (to_cat adj')
+        ≡ to_cat-comp-to_cat-cast (to_cat (comp adj adj'))
+  unfolding to_cat Bicategory.Adjunction.comp Bicategory.Adjunction.comp_counit
+      Bicategory.Adjunction.comp_unit Bicategory.whisker_left_iso Bicategory.whisker_right_iso
+      Bundled.str-cast Cat.bicategory-cast_pentagon_iso Cat.Hom.category-cast
+      Cat.Hom.category-cast_nat_trans_source Cat.Hom.category-cast_nat_trans_via_hom Cat.Hom.iso_mk
+      Cat.bicategory-cast_hom_self Cat.bicategory-cast_left_unitor
+      Cat.bicategory-cast_right_unitor_iso Cat.bicategory-cast_triangle_hom
+      Cat.bicategory-cast_whisker_left Cat.bicategory-cast_whisker_right CategoryStruct-comp
+      CategoryStruct-id Functor.cast_bundled_from_cat_of Functor.cast_to_cat_of NatTrans.to_cat_hom₂
+      NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat bicategorical_comp
+  to_cat-comp-to_cat ⦃cC⦄ ⦃cE⦄ adj adj' =
+      Bicategory.Adjunction.ext ⦃cB = Cat.coded⦄
+        (Cat.Hom₂.ext (
+          NatTrans.ext' ⦃cC = cC⦄ ⦃𝒞 = _⦄ ⦃cD = cC⦄ ⦃𝒟 = _⦄ (
+            fun_ext
+              λ X. simp (comp-unit-app, Category.id-comp, Category.comp-id, Functor.map-id) refl)))
+        (Cat.Hom₂.ext (
+          NatTrans.ext' ⦃cC = cE⦄ ⦃𝒞 = _⦄ ⦃cD = cE⦄ ⦃𝒟 = _⦄
+            (fun_ext λ X. simp (comp-counit-app, Category.id-comp, Functor.map-id) refl)))
+
+pub mod Bicategory where
+  pub mod Adjunction where
+    unfoldable abbrev pub of_cat-id-cast {ℓ κ} :
+        {a : Cat {ℓ, κ}} (x : 𝟭 (Cat.str a) ⊣ 𝟭 (Cat.str a))
+        → (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a)).to_functor ⊣ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a)).to_functor
+    unfolding Bundled-α CategoryStruct-id
+    of_cat-id-cast x = x
+
+    pub of_cat-id {ℓ κ} : (C : Cat {ℓ, κ})
+        → Up.Cat.Adjunction.of_cat (id Cat.bicategory C)
+          ≡ of_cat-id-cast (Root.Adjunction.id (Cat.str C))
+    unfolding mathlib.CategoryTheory.Adjunction.Basic.Adjunction.id Up.Cat.Adjunction.of_cat
+        Up.Cat.Adjunction.of_cat-cast_counit id Cat.Hom.iso_mk NatTrans.to_cat_hom₂
+    of_cat-id C = refl
+
+    unfoldable abbrev pub of_cat-comp-cast {ℓ κ} :
+        {a₁ a₂ a₃ : Cat {ℓ, κ}} {a₄ : a₁ ⟶q⟨ Cat.quiver ⟩ a₂} {a₅ : a₂ ⟶q⟨ Cat.quiver ⟩ a₁}
+        {a₆ : a₂ ⟶q⟨ Cat.quiver ⟩ a₃} {a₇ : a₃ ⟶q⟨ Cat.quiver ⟩ a₂}
+        (x : (⇓ a₄).to_functor ⋙ (⇓ a₆).to_functor ⊣ (⇓ a₇).to_functor ⋙ (⇓ a₅).to_functor)
+        → (⇓ (a₄ ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ a₆)).to_functor
+          ⊣ (⇓ (a₇ ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ a₅)).to_functor
+    unfolding Bundled-α CategoryStruct-comp
+    of_cat-comp-cast x = x
+
+    pub of_cat-comp {ℓ κ} :
+        {C D E : Cat {ℓ, κ}} {F : C ⟶q⟨ Cat.quiver ⟩ D} {G : D ⟶q⟨ Cat.quiver ⟩ C}
+        (adj : Adjunction F G) {F' : D ⟶q⟨ Cat.quiver ⟩ E} {G' : E ⟶q⟨ Cat.quiver ⟩ D}
+        (adj' : Adjunction F' G')
+        → Up.Cat.Adjunction.of_cat (comp adj adj')
+          ≡ of_cat-comp-cast
+              (Root.Adjunction.comp (Up.Cat.Adjunction.of_cat adj) (Up.Cat.Adjunction.of_cat adj'))
+    unfolding Up.Cat.Adjunction.of_cat comp comp_unit whisker_left_iso whisker_right_iso
+        Cat.bicategory-cast_pentagon_iso Cat.Hom.category-cast_nat_trans_source
+        Cat.Hom.category-cast_nat_trans_via_hom Cat.Hom.iso_mk Cat.bicategory-cast_hom_self
+        Cat.bicategory-cast_left_unitor Cat.bicategory-cast_right_unitor_iso
+        Cat.bicategory-cast_triangle_hom Cat.bicategory-cast_whisker_left
+        Cat.bicategory-cast_whisker_right CategoryStruct-comp CategoryStruct-id
+        Functor.cast_bundled_from_cat_of Functor.cast_to_cat_of NatTrans.to_cat_hom₂
+        NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat bicategorical_comp
+    of_cat-comp {C} {D} {E} adj adj' =
+        Root.Adjunction.ext ⦃cC = Bundled.α-coded {s = C}⦄ ⦃𝒞 = _⦄ ⦃cD = Bundled.α-coded {s = E}⦄
+          ⦃𝒟 = _⦄
+          (NatTrans.ext' ⦃cC = Bundled.α-coded {s = C}⦄ ⦃𝒞 = _⦄ ⦃cD = Bundled.α-coded {s = C}⦄
+            ⦃𝒟 = _⦄
+            (fun_ext λ X.
+              simp (Root.Adjunction.comp-unit-app, Category.id-comp {obj = C.α.carrier},
+                  Category.comp-id {obj = C.α.carrier}, Functor.map-id, C.α.coded, D.α.coded,
+                  E.α.coded)
+                refl))
+
+  unfoldable abbrev pub to_nat_trans-mate_equiv-cast_to_two_square {ℓ κ} :
+      {a₁ a₂ a₃ a₄ : Cat {ℓ, κ}} {a₅ : a₁ ⟶q⟨ Cat.quiver ⟩ a₃} {a₆ : a₂ ⟶q⟨ Cat.quiver ⟩ a₄}
+      {a₇ : a₁ ⟶q⟨ Cat.quiver ⟩ a₂} {a₈ : a₃ ⟶q⟨ Cat.quiver ⟩ a₄}
+      (x : (⇓ (a₅ ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ a₈)).to_functor
+        ⟹ (⇓ (a₇ ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ a₆)).to_functor)
+      → TwoSquare (⇓ a₅).to_functor (⇓ a₇).to_functor (⇓ a₈).to_functor (⇓ a₆).to_functor
+  unfolding Bundled-α CategoryStruct-comp
+  to_nat_trans-mate_equiv-cast_to_two_square x = x
+
+  unfoldable abbrev pub to_nat_trans-mate_equiv-cast {ℓ κ} :
+      {a₁ a₂ a₃ a₄ : Cat {ℓ, κ}} {a₅ : a₁ ⟶q⟨ Cat.quiver ⟩ a₃} {a₆ : a₂ ⟶q⟨ Cat.quiver ⟩ a₄}
+      {a₇ : a₂ ⟶q⟨ Cat.quiver ⟩ a₁} {a₈ : a₄ ⟶q⟨ Cat.quiver ⟩ a₃}
+      (x : TwoSquare (⇓ a₇).to_functor (⇓ a₆).to_functor (⇓ a₅).to_functor (⇓ a₈).to_functor)
+      → (⇓ (a₇ ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ a₅)).to_functor
+        ⟹ (⇓ (a₆ ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ a₈)).to_functor
+  unfolding Bundled-α CategoryStruct-comp
+  to_nat_trans-mate_equiv-cast x = x
+
+  pub to_nat_trans-mate_equiv {ℓ κ} :
+      {C D E F : Cat {ℓ, κ}} {G : C ⟶q⟨ Cat.quiver ⟩ E} {H : D ⟶q⟨ Cat.quiver ⟩ F}
+      {L₁ : C ⟶q⟨ Cat.quiver ⟩ D} {R₁ : D ⟶q⟨ Cat.quiver ⟩ C} {L₂ : E ⟶q⟨ Cat.quiver ⟩ F}
+      {R₂ : F ⟶q⟨ Cat.quiver ⟩ E} (adj₁ : Adjunction L₁ R₁) (adj₂ : Adjunction L₂ R₂)
+      (f : G ≫ᵇ⟨ Cat.bicategory ⟩ L₂ ⟶q⟨ Cat.Hom.quiver ⟩ L₁ ≫ᵇ⟨ Cat.bicategory ⟩ H)
+      → (⇓ (⟦ mate_equiv {g = G} {h = H} adj₁ adj₂ ⟧ f)).to_nat_trans
+        ≡ to_nat_trans-mate_equiv-cast (
+            ⟦ Root.mate_equiv {G = (⇓ G).to_functor} {H = (⇓ H).to_functor}
+                (Up.Cat.Adjunction.of_cat adj₁)
+                (Up.Cat.Adjunction.of_cat adj₂) ⟧
+              (to_nat_trans-mate_equiv-cast_to_two_square (⇓ f).to_nat_trans))
+  unfolding mathlib.CategoryTheory.Adjunction.Mates.mate_equiv Up.Cat.Adjunction.of_cat
+      Adjunction.hom_equiv₁ Adjunction.hom_equiv₂ mate_equiv Cat.Hom.iso_mk CategoryStruct-comp
+      CategoryStruct-id DFunLike.coe Equiv.trans Functor.cast_bundled_from_cat_of
+      Functor.cast_to_cat_of Iso.hom_congr NatTrans.to_cat_hom₂ NatTrans.to_cat_hom₂-cast
+  to_nat_trans-mate_equiv {C} {D} {E} adj₁ adj₂ f =
+      NatTrans.ext' ⦃cC = Bundled.α-coded {s = D}⦄ ⦃𝒞 = _⦄ ⦃cD = Bundled.α-coded {s = E}⦄ ⦃𝒟 = _⦄ (
+        fun_ext λ X.
+          simp (Category.id-comp {obj = E.α.carrier}, Category.comp-id {obj = E.α.carrier},
+              Category.assoc {obj = E.α.carrier}, C.α.coded, D.α.coded, E.α.coded)
+            refl)
+
+  pub to_nat_trans-conjugate_equiv {ℓ κ} :
+      {C D : Cat {ℓ, κ}} {L₁ L₂ : C ⟶q⟨ Cat.quiver ⟩ D} {R₁ R₂ : D ⟶q⟨ Cat.quiver ⟩ C}
+      (adj₁ : Adjunction L₁ R₁) (adj₂ : Adjunction L₂ R₂) (f : L₂ ⟶q⟨ Cat.Hom.quiver ⟩ L₁)
+      → (⇓ (⟦ conjugate_equiv adj₁ adj₂ ⟧ f)).to_nat_trans
+        ≡ ⟦ Root.conjugate_equiv (Up.Cat.Adjunction.of_cat adj₁) (Up.Cat.Adjunction.of_cat adj₂) ⟧
+            (⇓ f).to_nat_trans
+  unfolding mathlib.CategoryTheory.Adjunction.Mates.conjugate_equiv conjugate_equiv Cat.Hom.iso_mk
+      Equiv.trans Iso.hom_congr NatTrans.to_cat_hom₂
+  to_nat_trans-conjugate_equiv adj₁ adj₂ f =
+      unfold Bundled-α CategoryStruct-comp CategoryStruct-id DFunLike.coe in
+      rw to_nat_trans-mate_equiv
+
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_left_triangle_app {ℓ κ} :
+      {a b : Bicategory.Adj (Cat.bicategory {ℓ, κ})} {c : a ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ b}
+      {d : ↥ᴮ a.obj}
+      (x : (⇓ ((⇓ c).r ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ c).l)).obj ((⇓ (⇓ c).l).obj d)
+        ⟶⟨ Cat.str b.obj ⟩ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b.obj)).obj ((⇓ (⇓ c).l).obj d))
+      → (⇓ (⇓ c).l).obj ((⇓ ((⇓ c).l ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ c).r)).obj d)
+        ⟶⟨ Cat.str b.obj ⟩ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b.obj)).obj ((⇓ (⇓ c).l).obj d)
+  unfolding Bundled-α CategoryStruct-comp
+  Hom-cast_left_triangle_app x = x
+
+  unfoldable abbrev pub Hom-cast_left_triangle_id {ℓ κ} :
+      {a b : Bicategory.Adj (Cat.bicategory {ℓ, κ})} {c : a ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ b}
+      {d : ↥ᴮ a.obj} (x : (⇓ (⇓ c).l).obj d ⟶⟨ Cat.str b.obj ⟩ (⇓ (⇓ c).l).obj d)
+      → (⇓ (⇓ c).l).obj ((⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a.obj)).obj d)
+        ⟶⟨ Cat.str b.obj ⟩ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b.obj)).obj ((⇓ (⇓ c).l).obj d)
+  unfolding Bundled-α CategoryStruct-id
+  Hom-cast_left_triangle_id x = x
+
+pub mod Bicategory where
+  pub mod Adj where
+    mod _ {ℓ κ} {C₁ C₂ : Adj (Cat.bicategory {ℓ, κ})} (α : C₁ ⟶ˢ⟨ Adjˢ Cat.bicategory ⟩ C₂)
+        (X : ↥ᴮ C₁.obj) where
+      pub left_triangle_components :
+          (⇓ (⇓ α).l).to_functor $₁ (⇓ (⇓ (⇓ α).adj.unit).to_nat_trans).app X
+            ≫ Quiver.Hom-cast_left_triangle_app {c = α}
+                ((⇓ (⇓ (⇓ α).adj.counit).to_nat_trans).app ((⇓ (⇓ α).l).obj X))
+          ≡ Quiver.Hom-cast_left_triangle_id {c = α} (𝟙⟨ Cat.str C₂.obj ⟩ ((⇓ (⇓ α).l).obj X))
+      left_triangle_components =
+          let h = Root.Adjunction.left_triangle_components (Up.Cat.Adjunction.of_cat α.out.adj) X in
+          unfold Up.Cat.Adjunction.of_cat CategoryStruct-comp CategoryStruct-id
+            Quiver.Hom-cast_left_triangle_app Quiver.Hom-cast_left_triangle_id in
+          h
+
+      pub left_triangle_components_assoc :
+          {Z : ↥ᴮ C₂.obj}
+          (h : (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ C₂.obj)).obj ((⇓ (⇓ α).l).obj X) ⟶⟨ Cat.str C₂.obj ⟩ Z)
+          → (⇓ (⇓ α).l).to_functor $₁ (⇓ (⇓ (⇓ α).adj.unit).to_nat_trans).app X
+              ≫ Quiver.Hom-cast_left_triangle_app {c = α}
+                  ((⇓ (⇓ (⇓ α).adj.counit).to_nat_trans).app ((⇓ (⇓ α).l).obj X))
+              ≫ h
+            ≡ Quiver.Hom-cast_left_triangle_id {c = α} (𝟙⟨ Cat.str C₂.obj ⟩ ((⇓ (⇓ α).l).obj X)) ≫ h
+      left_triangle_components_assoc h =
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' left_triangle_components h
+
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_adj_counit_source {ℓ κ} :
+      {a b : Bicategory.Adj (Cat.bicategory {ℓ, κ})} {c : a ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ b}
+      {d : ↥ᴮ b.obj}
+      (x : (⇓ ((⇓ c).r ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ c).l)).obj d
+        ⟶⟨ Cat.str b.obj ⟩ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b.obj)).obj d)
+      → (⇓ (⇓ c).l).obj ((⇓ (⇓ c).r).obj d)
+        ⟶⟨ Cat.str b.obj ⟩ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b.obj)).obj d
+  unfolding Bundled-α CategoryStruct-comp
+  Hom-cast_adj_counit_source x = x
+
+  unfoldable abbrev pub Hom-cast_adj_unit_source_r {ℓ κ} :
+      {a b : Bicategory.Adj (Cat.bicategory {ℓ, κ})} {c : a ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ b}
+      {d : ↥ᴮ b.obj}
+      (x : (⇓ (⇓ c).r).obj ((⇓ (⇓ c).l).obj ((⇓ (⇓ c).r).obj d))
+        ⟶⟨ Cat.str a.obj ⟩ (⇓ (⇓ c).r).obj ((⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b.obj)).obj d))
+      → (⇓ ((⇓ c).l ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ c).r)).obj ((⇓ (⇓ c).r).obj d)
+        ⟶⟨ Cat.str a.obj ⟩ (⇓ (⇓ c).r).obj ((⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b.obj)).obj d)
+  unfolding Bundled-α CategoryStruct-comp
+  Hom-cast_adj_unit_source_r x = x
+
+  unfoldable abbrev pub Hom-cast_right_triangle_id {ℓ κ} :
+      {a b : Bicategory.Adj (Cat.bicategory {ℓ, κ})} {c : a ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ b}
+      {d : ↥ᴮ b.obj} (x : (⇓ (⇓ c).r).obj d ⟶⟨ Cat.str a.obj ⟩ (⇓ (⇓ c).r).obj d)
+      → (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a.obj)).obj ((⇓ (⇓ c).r).obj d)
+        ⟶⟨ Cat.str a.obj ⟩ (⇓ (⇓ c).r).obj ((⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ b.obj)).obj d)
+  unfolding Bundled-α CategoryStruct-id
+  Hom-cast_right_triangle_id x = x
+
+pub mod Bicategory where
+  pub mod Adj where
+    mod _ {ℓ κ} {C₁ C₂ : Adj (Cat.bicategory {ℓ, κ})} (α : C₁ ⟶ˢ⟨ Adjˢ Cat.bicategory ⟩ C₂)
+        (X : ↥ᴮ C₂.obj) where
+      pub right_triangle_components :
+          (⇓ (⇓ (⇓ α).adj.unit).to_nat_trans).app ((⇓ (⇓ α).r).obj X)
+            ≫ Quiver.Hom-cast_adj_unit_source_r {c = α} (
+                (⇓ (⇓ α).r).to_functor
+                $₁ Quiver.Hom-cast_adj_counit_source {c = α}
+                    ((⇓ (⇓ (⇓ α).adj.counit).to_nat_trans).app X))
+          ≡ Quiver.Hom-cast_right_triangle_id {c = α} (𝟙⟨ Cat.str C₁.obj ⟩ ((⇓ (⇓ α).r).obj X))
+      unfolding Up.Cat.Adjunction.of_cat
+      right_triangle_components =
+          unfold Bundled-α CategoryStruct-comp CategoryStruct-id in
+          mathlib.CategoryTheory.Adjunction.Basic.Adjunction.right_triangle_components
+            ⦃cC = Bundled.α-coded {s = C₁.obj}⦄ ⦃𝒞 = Cat.str C₁.obj⦄
+            ⦃cD = Bundled.α-coded {s = C₂.obj}⦄ ⦃𝒟 = Cat.str C₂.obj⦄
+            (Up.Cat.Adjunction.of_cat
+              (⇓
+                ⦃d = Quiver.Hom-unwrap-cast
+                  ⦃cV = coded ⦃cB = Bundled.coded ⦃cc = λ a. Category.coded ⦃c_obj = a.coded⦄⦄⦄⦄⦄
+                α).adj)
+            X
+
+      pub right_triangle_components_assoc :
+          {Z : ↥ᴮ C₁.obj}
+          (h : (⇓ (⇓ α).r).obj ((⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ C₂.obj)).obj X) ⟶⟨ Cat.str C₁.obj ⟩ Z)
+          → (⇓ (⇓ (⇓ α).adj.unit).to_nat_trans).app ((⇓ (⇓ α).r).obj X)
+              ≫ Quiver.Hom-cast_adj_unit_source_r {c = α} (
+                  (⇓ (⇓ α).r).to_functor
+                  $₁ Quiver.Hom-cast_adj_counit_source {c = α}
+                      ((⇓ (⇓ (⇓ α).adj.counit).to_nat_trans).app X))
+              ≫ h
+            ≡ Quiver.Hom-cast_right_triangle_id {c = α} (𝟙⟨ Cat.str C₁.obj ⟩ ((⇓ (⇓ α).r).obj X))
+              ≫ h
+      right_triangle_components_assoc h =
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' right_triangle_components h
+
+    unfoldable abbrev pub unit_naturality-cast {ℓ κ} :
+        {a₁ a₂ : Adj (Cat.bicategory {ℓ, κ})} {a₃ : a₁ ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ a₂}
+        {a₄ a₅ : ↥ᴮ a₁.obj}
+        (x : a₄ ⟶⟨ Cat.str a₁.obj ⟩ (⇓ ((⇓ a₃).l ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ a₃).r)).obj a₅)
+        → (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a₁.obj)).obj a₄
+          ⟶⟨ Cat.str a₁.obj ⟩ (⇓ (⇓ a₃).r).obj ((⇓ (⇓ a₃).l).obj a₅)
+    unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+    unit_naturality-cast x = x
+
+    unfoldable abbrev pub unit_naturality-cast_id_obj {ℓ κ} :
+        {a b : Adj (Cat.bicategory {ℓ, κ})} {c : a ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ b}
+        {d : ↥ᴮ a.obj}
+        (x : (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a.obj)).obj d
+          ⟶⟨ Cat.str a.obj ⟩ (⇓ ((⇓ c).l ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ c).r)).obj d)
+        → d ⟶⟨ Cat.str a.obj ⟩ (⇓ ((⇓ c).l ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ c).r)).obj d
+    unfolding Bundled-α CategoryStruct-id
+    unit_naturality-cast_id_obj x = x
+
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_adj_unit_source {ℓ κ} :
+      {a₁ a₂ : Bicategory.Adj (Cat.bicategory {ℓ, κ})}
+      {a₃ : a₁ ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ a₂} {a₄ a₅ : ↥ᴮ a₁.obj}
+      (x : (⇓ (⇓ a₃).r).obj ((⇓ (⇓ a₃).l).obj a₄)
+        ⟶⟨ Cat.str a₁.obj ⟩ (⇓ (⇓ a₃).r).obj ((⇓ (⇓ a₃).l).obj a₅))
+      → (⇓ ((⇓ a₃).l ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ a₃).r)).obj a₄
+        ⟶⟨ Cat.str a₁.obj ⟩ (⇓ (⇓ a₃).r).obj ((⇓ (⇓ a₃).l).obj a₅)
+  unfolding Bundled-α CategoryStruct-comp
+  Hom-cast_adj_unit_source x = x
+
+pub mod Bicategory where
+  pub mod Adj where
+    pub unit_naturality {ℓ κ} :
+        {C₁ C₂ : Adj (Cat.bicategory {ℓ, κ})} (α : C₁ ⟶ˢ⟨ Adjˢ Cat.bicategory ⟩ C₂)
+        {X Y : ↥ᴮ C₁.obj} (f : X ⟶⟨ Cat.str C₁.obj ⟩ Y)
+        → (⇓ (⇓ (⇓ α).adj.unit).to_nat_trans).app X
+            ≫ Quiver.Hom-cast_adj_unit_source {a₃ = α}
+                ((⇓ (⇓ α).r).to_functor $₁ (⇓ (⇓ α).l).to_functor $₁ f)
+          ≡ unit_naturality-cast {a₃ = α}
+              (f ≫ unit_naturality-cast_id_obj {c = α} ((⇓ (⇓ (⇓ α).adj.unit).to_nat_trans).app Y))
+    unfolding Up.Cat.Adjunction.of_cat
+    unit_naturality {C₁} {C₂} α f =
+        unfold Bundled-α CategoryStruct-comp CategoryStruct-id in
+        Root.Adjunction.unit_naturality ⦃cC = Bundled.α-coded {s = C₁.obj}⦄ ⦃𝒞 = Cat.str C₁.obj⦄
+          ⦃cD = Bundled.α-coded {s = C₂.obj}⦄ ⦃𝒟 = Cat.str C₂.obj⦄
+          (Up.Cat.Adjunction.of_cat α.out.adj) f
+
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_obj {ℓ κ} :
+      {a : Bicategory.Adj (Cat.bicategory {ℓ, κ})} {b c : ↥ᴮ a.obj} (x : b ⟶⟨ Cat.str a.obj ⟩ c)
+      → (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a.obj)).obj b ⟶⟨ Cat.str a.obj ⟩ c
+  unfolding Bundled-α CategoryStruct-id
+  Hom-cast_obj x = x
+
+pub mod Bicategory where
+  pub mod Adj where
+    unfoldable abbrev pub unit_naturality_assoc-cast {ℓ κ} :
+        {a b : Adj (Cat.bicategory {ℓ, κ})} {c : a ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ b}
+        {d : ↥ᴮ a.obj}
+        (x : (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a.obj)).obj d
+          ⟶⟨ Cat.str a.obj ⟩ (⇓ ((⇓ c).l ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ c).r)).obj d)
+        → d ⟶⟨ Cat.str a.obj ⟩ (⇓ (⇓ c).r).obj ((⇓ (⇓ c).l).obj d)
+    unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+    unit_naturality_assoc-cast x = x
+
+    pub unit_naturality_assoc {ℓ κ} :
+        {C₁ C₂ : Adj (Cat.bicategory {ℓ, κ})} (α : C₁ ⟶ˢ⟨ Adjˢ Cat.bicategory ⟩ C₂)
+        {X Y : ↥ᴮ C₁.obj} (f : X ⟶⟨ Cat.str C₁.obj ⟩ Y) {Z : ↥ᴮ C₁.obj}
+        (h : (⇓ (⇓ α).r).obj ((⇓ (⇓ α).l).obj Y) ⟶⟨ Cat.str C₁.obj ⟩ Z)
+        → (⇓ (⇓ (⇓ α).adj.unit).to_nat_trans).app X
+            ≫ Quiver.Hom-cast_adj_unit_source {a₃ = α}
+                ((⇓ (⇓ α).r).to_functor $₁ (⇓ (⇓ α).l).to_functor $₁ f)
+            ≫ h
+          ≡ Quiver.Hom-cast_obj f
+            ≫ unit_naturality_assoc-cast {c = α} ((⇓ (⇓ (⇓ α).adj.unit).to_nat_trans).app Y)
+            ≫ h
+    unfolding unit_naturality-cast_id_obj unit_naturality_assoc-cast CategoryStruct-comp
+        CategoryStruct-id Quiver.Hom-cast_adj_unit_source Quiver.Hom-cast_obj
+    unit_naturality_assoc {C₁} α f h =
+        sym (Category.assoc ⦃c_obj = C₁.obj.α.coded⦄ ⦃i = Cat.str C₁.obj⦄ _ _ h)
+        ∙ Reassoc.eq-whisker' ⦃cC = C₁.obj.α.coded⦄ ⦃𝒞 = Cat.str C₁.obj⦄ (unit_naturality α f) h
+        ∙ Category.assoc ⦃c_obj = C₁.obj.α.coded⦄ ⦃i = Cat.str C₁.obj⦄ _ _ h
+
+    unfoldable abbrev pub counit_naturality-cast {ℓ κ} :
+        {a₁ a₂ : Adj (Cat.bicategory {ℓ, κ})} {a₃ : a₁ ⟶ˢ⟨ Adjˢ (Cat.bicategory {ℓ, κ}) ⟩ a₂}
+        {a₄ a₅ : ↥ᴮ a₂.obj}
+        (x : (⇓ ((⇓ a₃).r ≫ᵇ⟨ Cat.bicategory {ℓ, κ} ⟩ (⇓ a₃).l)).obj a₄ ⟶⟨ Cat.str a₂.obj ⟩ a₅)
+        → (⇓ (⇓ a₃).l).obj ((⇓ (⇓ a₃).r).obj a₄)
+          ⟶⟨ Cat.str a₂.obj ⟩ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a₂.obj)).obj a₅
+    unfolding Bundled-α CategoryStruct-comp CategoryStruct-id
+    counit_naturality-cast x = x
+
+    pub counit_naturality {ℓ κ} :
+        {C₁ C₂ : Adj (Cat.bicategory {ℓ, κ})} (α : C₁ ⟶ˢ⟨ Adjˢ Cat.bicategory ⟩ C₂)
+        {X Y : ↥ᴮ C₂.obj} (f : X ⟶⟨ Cat.str C₂.obj ⟩ Y)
+        → (⇓ (⇓ α).l).to_functor $₁ (⇓ (⇓ α).r).to_functor $₁ f
+            ≫ Quiver.Hom-cast_adj_counit_source {c = α}
+                ((⇓ (⇓ (⇓ α).adj.counit).to_nat_trans).app Y)
+          ≡ counit_naturality-cast {a₃ = α}
+              ((⇓ (⇓ (⇓ α).adj.counit).to_nat_trans).app X ≫ Quiver.Hom-cast_obj f)
+    counit_naturality α f =
+        let h = Root.Adjunction.counit_naturality (Up.Cat.Adjunction.of_cat α.out.adj) f in
+        unfold Up.Cat.Adjunction.of_cat counit_naturality-cast CategoryStruct-comp CategoryStruct-id
+          Quiver.Hom-cast_adj_counit_source in
+        h
+
+    unfoldable abbrev pub counit_naturality_assoc-cast {ℓ κ} :
+        {a : Adj (Cat.bicategory {ℓ, κ})} {b c : ↥ᴮ a.obj} (x : b ⟶⟨ Cat.str a.obj ⟩ c)
+        → (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a.obj)).obj b
+          ⟶⟨ Cat.str a.obj ⟩ (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ a.obj)).obj c
+    unfolding Bundled-α CategoryStruct-id
+    counit_naturality_assoc-cast x = x
+
+    pub counit_naturality_assoc {ℓ κ} :
+        {C₁ C₂ : Adj (Cat.bicategory {ℓ, κ})} (α : C₁ ⟶ˢ⟨ Adjˢ Cat.bicategory ⟩ C₂)
+        {X Y : ↥ᴮ C₂.obj} (f : X ⟶⟨ Cat.str C₂.obj ⟩ Y) {Z : ↥ᴮ C₂.obj}
+        (h : (⇓ (𝟙ᵇ⟨ Cat.bicategory ⟩ C₂.obj)).obj Y ⟶⟨ Cat.str C₂.obj ⟩ Z)
+        → (⇓ (⇓ α).l).to_functor $₁ (⇓ (⇓ α).r).to_functor $₁ f
+            ≫ Quiver.Hom-cast_adj_counit_source {c = α}
+                ((⇓ (⇓ (⇓ α).adj.counit).to_nat_trans).app Y)
+            ≫ h
+          ≡ Quiver.Hom-cast_adj_counit_source {c = α} ((⇓ (⇓ (⇓ α).adj.counit).to_nat_trans).app X)
+            ≫ counit_naturality_assoc-cast f
+            ≫ h
+    unfolding CategoryStruct-comp CategoryStruct-id Quiver.Hom-cast_adj_counit_source
+        Quiver.Hom-cast_obj Quiver.Hom-cast_right_triangle_id
+    counit_naturality_assoc {C₂} α f h =
+        sym (Category.assoc ⦃c_obj = C₂.obj.α.coded⦄ ⦃i = Cat.str C₂.obj⦄ _ _ h)
+        ∙ Reassoc.eq-whisker' ⦃cC = C₂.obj.α.coded⦄ ⦃𝒞 = Cat.str C₂.obj⦄ (counit_naturality α f) h
+        ∙ Category.assoc ⦃c_obj = C₂.obj.α.coded⦄ ⦃i = Cat.str C₂.obj⦄ _ _ h
 
 -- ── rulesets
-pub ruleset unmarked =
-    (Bicategory.is_iso_hom_left_zigzag_hom, Bicategory.is_iso_hom_right_zigzag_hom)
-
-pub ruleset simps = (Bicategory.Adjunction.left_triangle, Bicategory.Adjunction.right_triangle,
-    StrictPseudofunctor.map_adjunction-unit, StrictPseudofunctor.map_adjunction-counit,
-    Bicategory.left_zigzag_iso-inv, Bicategory.left_zigzag_iso_symm,
-    Bicategory.Adjunction.comp-counit, Bicategory.left_zigzag_iso-hom,
-    Pseudofunctor.map_adjunction-counit, Bicategory.right_zigzag_iso-hom,
-    Bicategory.right_zigzag_iso-inv, Bicategory.right_zigzag_iso_symm,
-    Pseudofunctor.map_adjunction-unit, Bicategory.Adjunction.comp-unit)
+pub ruleset simps = (Adjunction.of_cat-counit, Adjunction.to_cat-unit-to_nat_trans,
+    Bicategory.Adj.right_triangle_components, Adjunction.of_cat-unit,
+    Bicategory.Adj.left_triangle_components, Bicategory.Adj.left_triangle_components_assoc,
+    Bicategory.Adj.unit_naturality, Adjunction.of_cat-to_cat, Bicategory.Adjunction.of_cat-id,
+    Bicategory.Adj.counit_naturality, Bicategory.Adj.counit_naturality_assoc,
+    Bicategory.Adj.unit_naturality_assoc, Adjunction.to_cat-of_cat,
+    Adjunction.to_cat-counit-to_nat_trans, Bicategory.Adj.right_triangle_components_assoc)

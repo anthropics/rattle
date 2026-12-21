@@ -1,1824 +1,1708 @@
 -- Copyright (c) 2022 Joseph Myers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joseph Myers
+-- Authors: Joseph Myers, Heather Macbeth
 -- Modified by Anthropic, 2026-12-13
 --
 -- # Oriented angles.
 --
--- This file defines oriented angles in Euclidean affine spaces.
+-- This file defines oriented angles in real inner product spaces.
 --
 -- ## Main definitions
 --
--- * `EuclideanGeometry.oangle`, with notation `∡⟨ V ⟩ p₁ p₂ p₃`, is the oriented angle determined
---   by three points.
+-- * `Orientation.oangle` is the oriented angle between two vectors with respect to an orientation.
+--
+-- ## Implementation notes
+--
+-- The definitions here use the `Real.Angle` type, angles modulo `# 2 * π`. For some purposes,
+-- angles modulo `π` are more convenient, because results are true for such angles with less
+-- configuration dependence. Results that are only equalities modulo `π` can be represented
+-- modulo `# 2 * π` as equalities of `ℤ# 2 • θ`.
+--
+-- ## References
+--
+-- * Evan Chen, Euclidean Geometry in Mathematical Olympiads.
 
-from mathlib.Algebra.CharP.Invertible use invertible_two
-use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.Algebra.Hom.AlgHom
+use mathlib.Algebra.Algebra.Hom.Algebra
 use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Field.Basic use add_self_div-two
-use mathlib.Algebra.GroupWithZero.Defs as AlgebraGroupWithZero
-use mathlib.Algebra.GroupWithZero.Defs.CommGroupWithZero
-use mathlib.Algebra.GroupWithZero.Defs.MonoidWithZero
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul_self_inj
-use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Algebra.Torsor.Basic use vsub-sub-vsub_cancel_left, vsub_right_cancel_iff
-from mathlib.Algebra.Torsor.Defs use
-    eq-vadd_iff_vsub-eq, neg-vsub-eq-vsub_rev, vsub-eq-zero_iff_eq, vsub-ne-zero, vsub-vadd,
-    vsub-vadd-eq-vsub-sub, vsub_self
-from mathlib.Analysis.Convex.Between use Sbtw, Wbtw
-from mathlib.Analysis.Normed.Group.AddTorsor use
-    NormedAddTorsor, dist-eq-norm-vsub, dist-eq-norm-vsub', is_topological_add_torsor_normed
-use mathlib.Analysis.Normed.Module.Basic.NormedSpace
-from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometryEquiv-equiv_like-coe
+use mathlib.Algebra.GroupWithZero.Units.Basic.GroupWithZero
+use mathlib.Algebra.GroupWithZero.Units.Basic.Units
+from mathlib.Algebra.Module.Torsion.Free use smul-ne-zero
+from mathlib.Algebra.Order.Monoid.NatCast use zero-le-two
+from mathlib.Analysis.Complex.Basic use Complex-normed_field, Complex-rc_like
+from mathlib.Analysis.Complex.Norm use Complex-normed_add_comm_group
+from mathlib.Analysis.InnerProductSpace.Continuous use continuous-inner
+from mathlib.Analysis.Normed.MulAction use norm-smul
+use mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousLinearMap
+from mathlib.Analysis.Normed.Operator.LinearIsometry use
+    LinearIsometryEquiv-equiv_like-coe, ◌≃ₗᵢ⟨◌⟩◌
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
 from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle use
     Real-Angle-coded, Real-Angle-normed_add_comm_group
 from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
 from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Basic.Sign.Basic use sign-mul
 from mathlib.Basic.Sign.Defs use
-    SignType-coded, SignType-comm_group_with_zero, SignType-decidable_eq, SignType-has_distrib_neg,
-    SignType-has_mul, SignType-has_neg, SignType-has_one, SignType-has_zero, sign-neg
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use ne_zero_nat_hadd_right
-from mathlib.Data.Fin.VecNotation use
-    !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩
+    SignType, SignType-coded, SignType-comm_group_with_zero, SignType-decidable_eq,
+    SignType-has_distrib_neg, SignType-has_mul, SignType-has_neg, SignType-has_one,
+    SignType-has_zero, SignType-linear_order, sign-neg, sign-pos, sign-zero
+use mathlib.Basic.Sign.Defs.SignType
+use mathlib.Core.Data.Function.Function
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Fin.VecNotation use !⟨◌，◌⟩
 use mathlib.Data.Fin.VecNotation.Matrix
-use mathlib.Data.Option.Basic.Option
-from mathlib.Geometry.Euclidean.Angle.Unoriented.Affine use
-    angle, angle-eq-pi_iff_Sbtw, angle-eq-zero_iff_ne-and-Wbtw, angle-point_reflection_right,
-    angle_comm, ∠⟨◌⟩
-from mathlib.Geometry.Euclidean.Angle.Unoriented.Basic use inner-eq-zero_iff_angle-eq-pi-div-two
+use mathlib.Data.Nat.Cast.Order.Ring.Nat
+use mathlib.Geometry.Euclidean.Angle.Oriented as Up
+from mathlib.Geometry.Euclidean.Angle.Unoriented.Basic use
+    angle-eq-pi_iff, angle-eq-zero_iff, angle-le-pi, angle-neg_right, angle-smul_right_of_pos,
+    angle-zero_left, angle-zero_right, angle_nonneg, cos-angle,
+    inner-eq-zero_iff_angle-eq-pi-div-two
+use mathlib.Geometry.Euclidean.Angle.Unoriented.Basic.InnerProductGeometry
 from mathlib.Instances.Parts.Analysis use
-    add_actions, basics, cancel_orders, fields, inner_product_spaces, lattices, linear_maps,
-    modules, ordered_rings, real_field, sets
-from mathlib.LinearAlgebra.AffineSpace.AffineEquiv use AffineEquiv-equiv_like, ⟦◌⟧ᵃᵉ
-use mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
-use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use
-    exists_eq-smul_of_Parallel, vadd_left_mem-affine_span-pair, vector_span-pair, ◌∥ₐ◌
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use
-    AffineSubspace, AffineSubspace-set_like, affine_span, affine_span-pair-le_of_mem_of_mem,
-    direction-affine_span, left_mem-affine_span-pair, right_mem-affine_span-pair,
-    smul-vsub_rev_mem-vector_span-pair, vector_span
-from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional use
-    Collinear, ne₁₂_of_not-Collinear, ne₂₃_of_not-Collinear
-from mathlib.LinearAlgebra.AffineSpace.Independent use AffineIndependent
-from mathlib.LinearAlgebra.AffineSpace.Midpoint use
-    left_vsub-midpoint, midpoint, midpoint_comm, midpoint_self, right_vsub-midpoint, vsub-midpoint
+    algebras, basics, cancel_orders, fields, fins, inner_product_spaces, lattices, linear_maps,
+    naturals, ordered_modules, ordered_rings, real_numbers, subgroups
+from mathlib.LinearAlgebra.Alternating.Basic use
+    AlternatingMap-add_comm_group, AlternatingMap-coded, AlternatingMap-has_module
 from mathlib.LinearAlgebra.Dimension.Finrank use finrank
 from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-use mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent
-from mathlib.LinearAlgebra.Orientation use Orientation, positive_orientation
-use mathlib.LinearAlgebra.Orientation.Module
-from mathlib.LinearAlgebra.Ray use SameRay, SameRayᵖ, exists_nonneg_left_iff_SameRay
+use mathlib.LinearAlgebra.LinearIndependent.Defs.Fintype
+from mathlib.LinearAlgebra.Orientation use Orientation
+from mathlib.LinearAlgebra.Ray use
+    Module-Ray-coded, Module-Ray-has_neg, SameRay, exists_nonneg_left_iff_SameRay
 use mathlib.LinearAlgebra.Ray.SameRay
-from mathlib.Logic.Equiv.Fin.Basic use fin_succ_above_equiv, fin_succ_equiv'
-use mathlib.Logic.Equiv.Option.Equiv
+use mathlib.LinearAlgebra.Span.Basic.Submodule
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommGroup-to_int_module,
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_group, AddSemigroupAction-to_vadd, AddZero-to_add, AddZero-to_zero,
-    CommMonoid-to_monoid, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring, DivisionRing-to_ring, Fin-has_of_nat, Int-has_nat_cast, Int-monoid, Int-semiring,
-    InvOneClass-to_inv, IsStrictOrderedRing, IsStrictOrderedRing-to_char_zero, Module,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_one, Nat-has_add, Nat-ne_zero_succ,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, Ring-to_add_comm_group, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, SemigroupAction-to_smul, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, Submodule, Submodule-coded, Submodule-partial_order,
-    Submodule-set_like, SubtractionMonoid-to_involutive_neg, ZSMul-to_smul, abs-div, add-zero,
-    add_assoc, add_comm, div_left_inj', is_left_cancel_add_of_add_left_reflect_le, neg-add, neg-mul,
-    neg-ne-zero, neg-neg, neg-one-smul, neg-zero, one-mul, one-smul, smul-add, smul-neg,
-    sub-eq-add-neg, sub-eq_iff_eq-add', zero-add, zero-le-one, zero-lt-one, zero-sub, #◌, ∣◌∣, ◌-ᵥ◌,
-    ◌-ᵥ⟨◌⟩◌, ◌•ℤ◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_int_module, AddCommMagma-to_add, AddCommMagma-to_is_commutative,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
+    AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
+    AddZero-to_add, AddZero-to_zero, Algebra-id, Algebra-to_smul, CommMonoid-to_monoid,
+    CommRing-to_comm_semiring, DivisionRing-to_ring, GroupWithZero-to_nontrivial,
+    HasQuotient-Quotient-coded, Int-has_nat_cast, Int-monoid, Int-semiring, InvolutiveNeg-to_neg,
+    IsCancelMulZero-to_is_right_cancel_mul_zero, IsStrictOrderedRing-to_zero_le_one_class,
+    LinearMap-add_comm_group, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZero-to_semigroup_with_zero, MulOne-to_mul,
+    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    SemigroupAction-to_smul, SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_sub_neg_monoid, SubtractionMonoid-to_involutive_neg, ZSMul-to_smul,
+    abs-eq-zero, abs-zero, abs_of_nonneg, abs_of_pos, add-mul, add-neg_cancel, add-smul,
+    add-sub_cancel_right, add-zero, add_assoc, add_comm, conj, div-eq-mul-inv, div-eq-zero_iff,
+    div-eq_iff, div-mul_cancel₀, div-pos_iff_of_pos_left, eq-sub_iff_add-eq, inv-eq-one,
+    le-add_of_nonneg_left, le-div_iff₀', map-neg, map-sub, map-zero, mul-eq_left₀, mul-ne-zero,
+    mul-neg, mul-one, mul-two, mul-zero, mul_assoc, mul_comm, mul_left_eq_self₀, mul_nonneg,
+    mul_right_cancel₀, neg-add, neg-add_cancel, neg-div, neg-eq-zero, neg-eq_iff_eq-neg, neg-mul,
+    neg-ne-zero, neg-neg, neg-pos_of_neg, neg-smul, neg-sub, neg-zero, one-mul, one-pos, one-smul,
+    pow-pos, smul-add, smul-neg, smul-smul, smul-zero, sub-add_cancel, sub-eq-add-neg,
+    sub-eq-neg-add, sub-eq-zero, sub-eq_iff_eq-add, sub-ne-zero_of_ne, sub-smul, sub-zero, sub_self,
+    two-mul, two-zsmul, zero-add, zero-mul, zero-ne-one, zero-smul, zero-sub, ℤ#, #◌, ∣◌∣, ◌•ℤ◌,
+    ◌→ₗ⟨◌⟩◌, ◌∙ₛ◌, ⟦◌⟧₂
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, InnerProductSpace, InnerProductSpace-to_normed_space,
-    NormedAddCommGroup, NormedField-to_field, Real-decidable_lt, Real-div_inv_monoid, Real-field,
-    Real-has_nat_cast, Real-normed_add_comm_group, Real-normed_field, Real-rc_like,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space, inner-add_right,
-    inner-neg_left, inner-neg_right, inner-smul_right, inner-sub-sub_self, inner-sub_left,
-    norm_nonneg, ℝ, ‖◌‖, ⟪◌，◌⟫_⟨◌⟩
+    Complex-coded, Complex-field, Complex-has_add, Complex-has_mul, Complex-inner_product_space,
+    Complex-non_unital_comm_ring, Complex-star_ring, InnerProductSpace,
+    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
+    NormedAddCommGroup-to_norm, NormedAlgebra-to_algebra, NormedDivisionRing-to_normed_ring,
+    NormedField-to_field, Real-add_comm_group, Real-decidable_lt, Real-densely_normed_field,
+    Real-div_inv_monoid, Real-field, Real-has_nat_cast,
+    SeminormedAddCommGroup-to_pseudo_metric_space, inner-zero_left, inner-zero_right, innerₛₗ, norm,
+    norm-eq-zero, norm-ne-zero_iff, norm-pos_iff, norm-zero, ℂ, ℝ, ‖◌‖, ↑ℂ◌, ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Prelude.Base use
-    #', Coded, Fin, Subtype, ap, ap₂, by_em, dec, enc, fun_ext, in_and, in_eq, insert, obtain,
-    or_elim, or_inl, or_inr, out_not, refl, subst, suc, suppose_not, sym, zero, ℕ, ℤ, ∃, ∨_congr, 𝟘,
-    𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≢ᵖ◌, ◌≤◌, ⟦◌⟧
+    #', Coded, Fin, ap, ap₂, by_em, dec, eq-false, logicᵖ, obtain, or_elim, or_inl, or_inr, out_eq,
+    refl, subst, suc, suppose_not, sym, via, ℤ, ∃, ∥∥₁_congr, ∨_congr, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Fact, Nat-at_least_two_hadd, Not-decidable, PartialOrder,
-    SemilatticeInf-to_partial_order, Set, le_of_eq, le_of_lt, lt-or-gt_of_ne, of_decide-eq-true,
-    or_iff_right, set_of, ◌''◌, ◌×ˢ◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ,
-    ｛◌｝ˢ
-from mathlib.Prelude.Topology use ContinuousAt, ContinuousOn, Prod-topological_space, dist
-from mathlib.Solve.Omega use nat_arith
+    Equiv-equiv_like-coe, Fact, LinearOrder-to_partial_order, Not-decidable,
+    SemilatticeInf-to_partial_order, Set-has_membership, eq-or-ne, lt-or-eq_of_le, lt-or-ge,
+    lt-or-gt_of_ne, lt_of_lt_of_le, lt_trichotomy, ne_of_gt, ne_of_lt, not-and-or, not-le, not-or,
+    of_decide-eq-true
+from mathlib.Prelude.Topology use ContinuousAt, Prod-topological_space
+from mathlib.SolverAdapter.Abel use by_abel
 from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
 from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Order use linarith, over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.Group.Torsor use IsTopologicalAddTorsor-to_continuous_vadd
+from mathlib.SolverAdapter.Syntax use 𝐄, 𝐋
+from mathlib.SolverAdapter.Vectors use vectors
+use mathlib.Topology.Connected.Basic.IsConnected
 from mathlib.Topology.Connected.PathConnected use
     PathConnectedSpace-connected_space, Real-path_connected_space
-use mathlib.Topology.MetricSpace.Algebra.IsBoundedSMul
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+use mathlib.Topology.Continuous.ContinuousAt
+from std.List use [], ◌∷◌
 use std.Logic.Iff
-use std.Logic.Or
-pub mod AffineIndependent where
-  pub from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.AffineIndependent use
-      iff_not-Collinear-Set
-  pub from mathlib.LinearAlgebra.AffineSpace.Independent.AffineIndependent use
-      iff_LinearIndependent-vsub, of_ne_of_mem_of_not_mem_of_mem
-
-pub mod AffineSubspace where
-  pub from mathlib.Analysis.Convex.Side.AffineSubspace use
-      IsConnected-set_of_pred-SSameSide, SOppSide, SSameSide, SSameSideᵖ
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace use
-      affine_span-pair-Parallel_iff_vector_span-eq
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.AffineSubspace use
-      direction, direction-le, vadd-mem_of_mem-direction
-
-  pub mod Parallel where
-    pub from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic.AffineSubspace.Parallel use
-        direction-eq
-
-  pub mod SOppSide where
-    pub from mathlib.Analysis.Convex.Side.AffineSubspace.SOppSide use
-        left_not_mem, point_reflection, right_not_mem, symm, trans
-
-  pub mod SSameSide where
-    pub from mathlib.Analysis.Convex.Side.AffineSubspace.SSameSide use
-        left_not_mem, nonempty, right_not_mem, self_iff, trans_SOppSide, «unfold»
-
-pub mod Collinear where
-  pub from mathlib.Analysis.Convex.Between.Collinear use Wbtw-or-Wbtw-or-Wbtw
-  pub from mathlib.LinearAlgebra.AffineSpace.FiniteDimensional.Collinear use
-      Collinear-insert_iff_of_ne, insert_iff_of_mem-affine_span, mem-affine_span_of_mem_of_ne, pair
-
-pub mod ContinuousAt where
-  pub from mathlib.Topology.Algebra.Group.Torsor.ContinuousAt use vsub
-  pub from mathlib.Topology.Constructions.SumProd.ContinuousAt use fst, prod_mk, snd
-  pub from mathlib.Topology.Continuous.ContinuousAt use comp', id'
-
+pub mod Complex where
+  pub from mathlib.LinearAlgebra.Complex.Module.Complex use Real-smul'
+  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-of_real
+  pub from mathlib.Analysis.InnerProductSpace.TwoDim.Complex use kahler
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use
+      ContinuousAt-arg-coe-Angle, arg, arg-Real-mul, arg-coe-Angle-eq_iff_eq-to_real,
+      arg-conj-coe-Angle, arg-eq-zero_iff, arg-mul-coe-Angle, arg-neg-coe-Angle,
+      arg-of_real_of_nonneg, arg-zero, cos-arg
+  pub from mathlib.Basic.Complex.Basic.Complex use I-im, I-re, add-re, mul-im, mul-re, of_real-pow
+  pub from mathlib.LinearAlgebra.Complex.FiniteDimensional.Complex use finrank-Real-Complex-Fact
+  pub from mathlib.LinearAlgebra.Complex.Orientation.Complex use orientation
+  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use of_real_clm, of_real_li
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I, add, mul
+  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use of_real_am
+mod Continuous where
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add, mul
+  pub from mathlib.Topology.Continuous.Continuous use comp, const, continuous_at
 mod ContinuousOn where
-  pub from mathlib.Topology.Algebra.MulAction.ContinuousOn use fun-smul, fun-vadd
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use add-const
+  pub from mathlib.Topology.Algebra.MulAction.ContinuousOn use fun-smul
   pub from mathlib.Topology.ContinuousOn.ContinuousOn use
-      const, fst, id', of_forall_ContinuousAt, prod_mk, snd
-
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
-
+      const, id', of_forall_ContinuousAt, prod_mk
+mod Even where
+  pub from mathlib.Algebra.Order.Ring.Basic.Even use pow_nonneg
+  pub from mathlib.Algebra.Ring.Parity.Even use two-mul
 mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Core.Prelude.Fin use mk
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use exists_Fin-two
+  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-two
   unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.SuccPred.Fin use succ_above
   unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-
-mod IsConnected where
-  pub from mathlib.Analysis.Normed.Module.Convex.IsConnected use set_of_pred-SameRay-and-ne-zero
-  pub from mathlib.Topology.Connected.Basic.IsConnected use image, prod, univ
-
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use abs-of_nat
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
+mod Left where
+  pub from mathlib.Basic.Sign.Defs.Left use sign-neg
+mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul, neg_apply
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use map-smul₂
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      flip, lcompₛₗ, llcomp, lsmul, mk₂, mk₂', mk₂'ₛₗ
+  unfoldable pub from mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap use
+      to_continuous_linear_map
 mod Ne where
   pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Orientation where
-  pub from mathlib.Geometry.Euclidean.Angle.Oriented.Basic.Orientation use
-      ContinuousAt-oangle, abs-oangle-sub_right_to_real-lt-pi-div-two, angle-eq-abs-oangle-to_real,
-      angle-eq_iff_oangle-eq-neg_of_sign-eq-neg, angle-eq_iff_oangle-eq-or-SameRay,
-      angle-eq_iff_oangle-eq_of_sign-eq, cos-oangle-eq-cos-angle,
-      eq-zero-or-angle-eq-zero-or-pi_of_sign-oangle-eq-zero,
-      inner-eq-zero_of_oangle-eq-neg-pi-div-two, inner-eq-zero_of_oangle-eq-pi-div-two,
-      left_ne-zero_of_oangle-ne-zero, ne_of_oangle-ne-zero, oangle, oangle-add,
-      oangle-add-oangle_rev, oangle-add-swap, oangle-eq-angle-or-eq-neg-angle,
-      oangle-eq-angle_of_sign-eq-one, oangle-eq-neg-angle_of_sign-eq-neg-one,
-      oangle-eq-neg_of_angle-eq_of_sign-eq-neg, oangle-eq-pi-sub-two-zsmul-oangle-sub_of_norm-eq,
-      oangle-eq-pi_iff_angle-eq-pi, oangle-eq-pi_iff_oangle_rev_eq-pi,
-      oangle-eq-zero_iff_angle-eq-zero, oangle-eq-zero_iff_oangle_rev_eq-zero,
-      oangle-eq_of_angle-eq_of_sign-eq, oangle-ne-zero-and-ne-pi_iff_LinearIndependent,
-      oangle-neg-neg, oangle-sign-smul-add-smul_right, oangle-smul_left_of_neg,
-      oangle-smul_left_of_pos, oangle-smul_right_of_neg, oangle-smul_right_of_pos,
-      oangle-sub-eq-oangle-sub_rev_of_norm-eq, oangle-sub_left, oangle-sub_right, oangle-zero_left,
-      oangle-zero_right, oangle_rev, oangle_self, right_ne-zero_of_oangle-ne-zero,
-      two-mul-angle-eq-abs-two-zsmul-oangle-to_real,
-      two-mul-angle-eq-two-pi-sub-abs-two-zsmul-oangle-to_real,
-      two-zsmul-oangle_of_span-eq_of_span-eq
-  pub from mathlib.Geometry.Euclidean.Angle.Oriented.Rotation.Orientation use
-      inner-eq-zero_iff_eq-zero-or-eq-smul-rotation-pi-div-two,
-      inner-smul-rotation-pi-div-two-smul_right, rotation
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+pub mod Orientation where
+  pub from mathlib.Analysis.InnerProductSpace.TwoDim.Orientation use
+      area_form, kahler-map, kahler-mul, kahler-ne-zero, kahler-neg-Orientation, kahler-swap,
+      kahler_apply_apply, kahler_apply_self, nonneg_inner-and-area_form-eq-zero_iff_SameRay,
+      norm-kahler
+  pub from mathlib.LinearAlgebra.Orientation.Orientation use map
+  unfoldable pub from mathlib.Analysis.InnerProductSpace.TwoDim.Orientation use area_form', kahler
 
 mod Real where
   pub from mathlib.Analysis.Complex.Trigonometric.Real use cos
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner_comm, inner_self_eq-norm-mul-norm
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real use Angle
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner_comm
+  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use abs-pi, pi-ne-zero, pi-pos
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real use Angle
 
   pub mod Angle where
     pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real.Angle use
-        «coe», coe-pi-add-coe-pi, cos, neg-coe-pi, neg-pi-div-two-ne-zero, pi-div-two-ne-zero,
-        pi-ne-zero, sign, sign-eq-zero_iff, sign-eq_of_ContinuousOn, sign-ne-zero_iff, sign-neg,
-        sign-zero, to_real, to_real-add-eq-to_real-add-to_real, two-zsmul-coe-pi,
-        two-zsmul-eq-zero_iff, two-zsmul-ne-zero_iff
-
-pub mod Sbtw where
-  pub from mathlib.Analysis.Convex.Between.Sbtw use
-      fold, left_ne, midpoint_of_ne, ne_left, ne_right, point_reflection_of_ne, right_ne, symm, wbtw
+        abs-to_real-coe-eq_self_iff, abs-to_real-eq-pi-div-two_iff, abs-to_real-neg,
+        abs-to_real-neg-coe-eq_self_iff, coe-add, coe-neg, coe-pi-add-coe-pi, cos, cos-coe,
+        cos-eq-Real-cos_iff_eq-or-eq-neg, eq_iff_abs-to_real-eq_of_sign-eq, neg-coe-pi,
+        neg-pi-div-two-ne-zero, pi-div-two-ne-zero, pi-ne-zero, sign, sign-add-pi,
+        sign-coe_nonneg_of_nonneg_of_le-pi, sign-eq-zero_iff, sign-eq_of_ContinuousOn,
+        sign-ne-zero_iff, sign-neg, sign-pi-sub, sign-two-zsmul-eq-sign_iff, sign-zero,
+        sub-coe-pi-eq-add-coe-pi, to_real, to_real-eq-zero_iff, to_real-pi, to_real-zero,
+        two-zsmul-coe-pi
+    unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real.Angle use «coe»
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use has_insert, univ
-  pub from mathlib.Data.Set.Insert.Set use
-      insert-eq_of_mem, insert_comm, mem-insert, mem-insert_of_mem, mem-singleton, pair_comm
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-image, mem-image_of_mem, mem-of_pred, mem-prod, mem-univ
-
-pub mod Wbtw where
-  pub from mathlib.Analysis.Convex.Between.Wbtw use
-      SameRay-vsub, SameRay-vsub_left, collinear, left_ne_right_of_ne_left,
-      or-Wbtw-smul-vadd_of_nonneg, self_iff, self_left, symm
-  pub from mathlib.Geometry.Euclidean.Angle.Unoriented.Affine.Wbtw use angle₂₁₃-eq-zero_of_ne
-
-mod Root where
-  pub mod Iff where
-    pub from mathlib.Basic.Logic.Basic.Iff use not
-
-pub mod EuclideanGeometry where
-  -- A fixed choice of positive orientation of Euclidean space ℝ²
-  abbrev pub o {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃modRM : Module R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃i : Module.Oriented R M ι⦄
-      → Orientation R M ι
-  o = positive_orientation
-
-  -- The oriented angle at `p₂` between the line segments to `p₁` and `p₃`, modulo `# 2 * π`. If
-  -- either of those points equals `p₂`, this is 0. See `angle` for the
-  -- corresponding unoriented angle definition.
-  unfoldable pub oangle {ℓ κ} :
-      (V : Type ℓ) ⦃cV : Coded V⦄ {P : Type κ} ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ (p₁ p₂ p₃ : P)
-      → Real.Angle
-  oangle V p₁ p₂ p₃ = Orientation.oangle o (p₁ -ᵥ⟨ V ⟩ p₂) (p₃ -ᵥ p₂)
-
-abbrev pub ∡⟨◌⟩ {ℓ κ} :
-    {P : Type ℓ} ⦃metP : MetricSpace P⦄ (V : Type κ) ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃natVP : NormedAddTorsor V P⦄ ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄
-    ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ (p₁ p₂ p₃ : P)
-    → Real.Angle
-∡⟨◌⟩ V p₁ p₂ p₃ = EuclideanGeometry.oangle V p₁ p₂ p₃
-
-pub mod ContinuousAt where
-  -- Oriented angles are continuous when neither endpoint equals the middle point.
-  pub oangle {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {x : P × (P × P)}
-      (hx12 : x.0 ≢ x.1.0) (hx32 : x.1.1 ≢ x.1.0)
-      → ContinuousAt (λ y. ∡⟨ V ⟩ y.0 y.1.0 y.1.1) x
-  unfolding EuclideanGeometry.oangle
-  oangle {x} hx12 hx32 =
-      comp'
-        (Orientation.ContinuousAt-oangle _ (λ e. hx12 (vsub-eq-zero_iff_eq.0 e))
-          λ e. hx32 (vsub-eq-zero_iff_eq.0 e))
-        (prod_mk (vsub (fst (id' x)) (fst (snd (id' x))))
-          (vsub (snd (snd (id' x))) (fst (snd (id' x)))))
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
-  mod _ (p₁ p₂ : P) where
-    -- The angle ∡AAB at a point.
-    pub oangle_self_left : ∡⟨ V ⟩ p₁ p₁ p₂ ≡ 𝟘
-    unfolding EuclideanGeometry.oangle
-    oangle_self_left = rw (vsub_self {G = V} {P = P} p₁) (Orientation.oangle-zero_left _ _)
-
-    -- The angle ∡ABB at a point.
-    pub oangle_self_right : ∡⟨ V ⟩ p₁ p₂ p₂ ≡ 𝟘
-    unfolding EuclideanGeometry.oangle
-    oangle_self_right = rw (vsub_self {G = V} {P = P} p₂) (Orientation.oangle-zero_right _ _)
-
-    -- The angle ∡ABA at a point.
-    pub oangle_self_left_right : ∡⟨ V ⟩ p₁ p₂ p₁ ≡ 𝟘
-    unfolding EuclideanGeometry.oangle
-    oangle_self_left_right = Orientation.oangle_self _ _
-
-  mod _ {p₁ p₂ p₃ : P} where
-    -- If the angle between three points is nonzero, the first two points are not equal.
-    pub left_ne_of_oangle-ne-zero : (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≢ 𝟘) → p₁ ≢ p₂
-    unfolding EuclideanGeometry.oangle
-    left_ne_of_oangle-ne-zero h e =
-        Orientation.left_ne-zero_of_oangle-ne-zero _ h (vsub-eq-zero_iff_eq.1 e)
-
-    -- If the angle between three points is nonzero, the last two points are not equal.
-    pub right_ne_of_oangle-ne-zero : (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≢ 𝟘) → p₃ ≢ p₂
-    unfolding EuclideanGeometry.oangle
-    right_ne_of_oangle-ne-zero h e =
-        Orientation.right_ne-zero_of_oangle-ne-zero _ h (vsub-eq-zero_iff_eq.1 e)
-
-    -- If the angle between three points is nonzero, the first and third points are not equal.
-    pub left_ne_right_of_oangle-ne-zero : (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≢ 𝟘) → p₁ ≢ p₃
-    unfolding EuclideanGeometry.oangle
-    left_ne_right_of_oangle-ne-zero h e = Orientation.ne_of_oangle-ne-zero _ h (ap (λ y. y -ᵥ p₂) e)
-
-    -- If the angle between three points is `π`, the first two points are not equal.
-    pub left_ne_of_oangle-eq-pi : (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe π) → p₁ ≢ p₂
-    left_ne_of_oangle-eq-pi h = left_ne_of_oangle-ne-zero λ e. Real.Angle.pi-ne-zero (sym h ∙ e)
-
-    -- If the angle between three points is `π`, the last two points are not equal.
-    pub right_ne_of_oangle-eq-pi : (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe π) → p₃ ≢ p₂
-    right_ne_of_oangle-eq-pi h = right_ne_of_oangle-ne-zero λ e. Real.Angle.pi-ne-zero (sym h ∙ e)
-
-    -- If the angle between three points is `π`, the first and third points are not equal.
-    pub left_ne_right_of_oangle-eq-pi : (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe π) → p₁ ≢ p₃
-    left_ne_right_of_oangle-eq-pi h =
-        left_ne_right_of_oangle-ne-zero λ e. Real.Angle.pi-ne-zero (sym h ∙ e)
-
-    -- If the angle between three points is `π / # 2`, the first two points are not equal.
-    pub left_ne_of_oangle-eq-pi-div-two : (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (π / # 2)) → p₁ ≢ p₂
-    left_ne_of_oangle-eq-pi-div-two h =
-        left_ne_of_oangle-ne-zero (rw h Real.Angle.pi-div-two-ne-zero)
-
-    -- If the angle between three points is `π / # 2`, the last two points are not equal.
-    pub right_ne_of_oangle-eq-pi-div-two :
-        (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (π / # 2)) → p₃ ≢ p₂
-    right_ne_of_oangle-eq-pi-div-two h =
-        right_ne_of_oangle-ne-zero (rw h Real.Angle.pi-div-two-ne-zero)
-
-    -- If the angle between three points is `π / # 2`, the first and third points are not equal.
-    pub left_ne_right_of_oangle-eq-pi-div-two :
-        (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (π / # 2)) → p₁ ≢ p₃
-    left_ne_right_of_oangle-eq-pi-div-two h =
-        left_ne_right_of_oangle-ne-zero (rw h Real.Angle.pi-div-two-ne-zero)
-
-    -- If the angle between three points is `- π / # 2`, the first two points are not equal.
-    pub left_ne_of_oangle-eq-neg-pi-div-two :
-        (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (- π / # 2)) → p₁ ≢ p₂
-    left_ne_of_oangle-eq-neg-pi-div-two h =
-        left_ne_of_oangle-ne-zero (rw h Real.Angle.neg-pi-div-two-ne-zero)
-
-    -- If the angle between three points is `- π / # 2`, the last two points are not equal.
-    pub right_ne_of_oangle-eq-neg-pi-div-two :
-        (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (- π / # 2)) → p₃ ≢ p₂
-    right_ne_of_oangle-eq-neg-pi-div-two h =
-        right_ne_of_oangle-ne-zero (rw h Real.Angle.neg-pi-div-two-ne-zero)
-
-    -- If the angle between three points is `- π / # 2`, the first and third points are not equal.
-    pub left_ne_right_of_oangle-eq-neg-pi-div-two :
-        (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (- π / # 2)) → p₁ ≢ p₃
-    left_ne_right_of_oangle-eq-neg-pi-div-two h =
-        left_ne_right_of_oangle-ne-zero (rw h Real.Angle.neg-pi-div-two-ne-zero)
-
-    -- If the sign of the angle between three points is nonzero, the first two points are not
-    -- equal.
-    pub left_ne_of_oangle-sign-ne-zero : (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≢ 𝟘) → p₁ ≢ p₂
-    left_ne_of_oangle-sign-ne-zero h = left_ne_of_oangle-ne-zero (Real.Angle.sign-ne-zero_iff.0 h).0
-
-    -- If the sign of the angle between three points is nonzero, the last two points are not
-    -- equal.
-    pub right_ne_of_oangle-sign-ne-zero : (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≢ 𝟘) → p₃ ≢ p₂
-    right_ne_of_oangle-sign-ne-zero h =
-        right_ne_of_oangle-ne-zero (Real.Angle.sign-ne-zero_iff.0 h).0
-
-    -- If the sign of the angle between three points is nonzero, the first and third points are not
-    -- equal.
-    pub left_ne_right_of_oangle-sign-ne-zero : (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≢ 𝟘) → p₁ ≢ p₃
-    left_ne_right_of_oangle-sign-ne-zero h =
-        left_ne_right_of_oangle-ne-zero (Real.Angle.sign-ne-zero_iff.0 h).0
-
-    -- If the sign of the angle between three points is positive, the first two points are not
-    -- equal.
-    pub left_ne_of_oangle-sign-eq-one : (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ 𝟙) → p₁ ≢ p₂
-    left_ne_of_oangle-sign-eq-one h =
-        left_ne_of_oangle-sign-ne-zero λ e. out_not (of_decide-eq-true refl) (in_eq (sym h ∙ e))
-
-    -- If the sign of the angle between three points is positive, the last two points are not
-    -- equal.
-    pub right_ne_of_oangle-sign-eq-one : (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ 𝟙) → p₃ ≢ p₂
-    right_ne_of_oangle-sign-eq-one h =
-        right_ne_of_oangle-sign-ne-zero (rw h (dec (of_decide-eq-true refl)))
-
-    -- If the sign of the angle between three points is positive, the first and third points are not
-    -- equal.
-    pub left_ne_right_of_oangle-sign-eq-one : (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ 𝟙) → p₁ ≢ p₃
-    left_ne_right_of_oangle-sign-eq-one h =
-        left_ne_right_of_oangle-sign-ne-zero (rw h (dec (of_decide-eq-true refl)))
-
-    -- If the sign of the angle between three points is negative, the first two points are not
-    -- equal.
-    pub left_ne_of_oangle-sign-eq-neg-one : (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ - 𝟙) → p₁ ≢ p₂
-    left_ne_of_oangle-sign-eq-neg-one h =
-        left_ne_of_oangle-sign-ne-zero (rw h (dec (of_decide-eq-true refl)))
-
-    -- If the sign of the angle between three points is negative, the last two points are not equal.
-    pub right_ne_of_oangle-sign-eq-neg-one : (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ - 𝟙) → p₃ ≢ p₂
-    right_ne_of_oangle-sign-eq-neg-one h =
-        right_ne_of_oangle-sign-ne-zero (rw h (dec (of_decide-eq-true refl)))
-
-    -- If the sign of the angle between three points is negative, the first and third points are not
-    -- equal.
-    pub left_ne_right_of_oangle-sign-eq-neg-one :
-        (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ - 𝟙) → p₁ ≢ p₃
-    left_ne_right_of_oangle-sign-eq-neg-one h =
-        left_ne_right_of_oangle-sign-ne-zero (rw h (dec (of_decide-eq-true refl)))
-
--- Reversing the order of the points passed to `oangle` negates the angle.
-pub oangle_rev {ℓ κ} :
-    {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ (p₁ p₂ p₃ : P)
-    → ∡⟨ V ⟩ p₃ p₂ p₁ ≡ - ∡⟨ V ⟩ p₁ p₂ p₃
-unfolding EuclideanGeometry.oangle
-oangle_rev p₁ p₂ p₃ = Orientation.oangle_rev _ _ _
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
-  -- Adding an angle to that with the order of the points reversed results in 0.
-  pub oangle-add-oangle_rev : (p₁ p₂ p₃ : P) → ∡⟨ V ⟩ p₁ p₂ p₃ + ∡⟨ V ⟩ p₃ p₂ p₁ ≡ 𝟘
-  unfolding EuclideanGeometry.oangle
-  oangle-add-oangle_rev p₁ p₂ p₃ = Orientation.oangle-add-oangle_rev _ _ _
-
-  -- An oriented angle is zero if and only if the angle with the order of the points reversed is
-  -- zero.
-  pub oangle-eq-zero_iff_oangle_rev_eq-zero :
-      {p₁ p₂ p₃ : P} → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ 𝟘 ↔ ∡⟨ V ⟩ p₃ p₂ p₁ ≡ 𝟘
-  unfolding EuclideanGeometry.oangle
-  oangle-eq-zero_iff_oangle_rev_eq-zero = Orientation.oangle-eq-zero_iff_oangle_rev_eq-zero _
-
-  -- An oriented angle is `π` if and only if the angle with the order of the points reversed is
-  -- `π`.
-  pub oangle-eq-pi_iff_oangle_rev_eq-pi :
-      {p₁ p₂ p₃ : P} → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe π ↔ ∡⟨ V ⟩ p₃ p₂ p₁ ≡ Real.Angle.coe π
-  unfolding EuclideanGeometry.oangle
-  oangle-eq-pi_iff_oangle_rev_eq-pi = Orientation.oangle-eq-pi_iff_oangle_rev_eq-pi _
-
-  -- A homothety with a nonzero scale factor preserves angles.
-  pub oangle-homothety : (p p₁ p₂ p₃ : P) {r : ℝ} (h : r ≢ 𝟘)
-      → ∡⟨ V ⟩
-          (⟦ AffineMap.homothety {V1 = V} p r ⟧ᵃ p₁)
-          (⟦ AffineMap.homothety {V1 = V} p r ⟧ᵃ p₂)
-          (⟦ AffineMap.homothety {V1 = V} p r ⟧ᵃ p₃)
-        ≡ ∡⟨ V ⟩ p₁ p₂ p₃
-  unfolding EuclideanGeometry.oangle
-  oangle-homothety p p₁ p₂ p₃ h =
-      simp (← AffineMap.linear_apply_vsub {k = ℝ} {V1 = V} {P1 = P} {V2 = V} {P2 = P}) (
-        rw AffineMap.homothety-linear (
-          or_elim (lt-or-gt_of_ne h)
-            (λ hlt. simp (LinearMap.smul_apply {M = V} _, LinearMap.id-coe,
-              Orientation.oangle-smul_right_of_neg _ _ _ hlt,
-              Orientation.oangle-smul_left_of_neg _ _ _ hlt, Orientation.oangle-neg-neg))
-            λ hlt. simp (LinearMap.smul_apply {M = V} _, LinearMap.id-coe,
-              Orientation.oangle-smul_right_of_pos _ _ _ hlt,
-              Orientation.oangle-smul_left_of_pos _ _ _ hlt)))
-
-  -- An oriented angle is not zero or `π` if and only if the three points are affinely
-  -- independent.
-  pub oangle-ne-zero-and-ne-pi_iff_AffineIndependent : {p₁ p₂ p₃ : P}
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≢ 𝟘 × ∡⟨ V ⟩ p₁ p₂ p₃ ≢ Real.Angle.coe π
-        ↔ AffineIndependent ℝ V !⟨ p₁ ， p₂ ， p₃ ⟩
-  unfolding DFunLike.coe Equiv.option_subtype EuclideanGeometry.oangle Fin.cases Fin.cons
-      Fin.induction Fin.induction-go Fin.succ_above Matrix.vec_cons Option.cases_on'
-      fin_succ_above_equiv fin_succ_equiv'
-  oangle-ne-zero-and-ne-pi_iff_AffineIndependent {p₁} {p₂} {p₃} =
-      Iff.trans (Orientation.oangle-ne-zero-and-ne-pi_iff_LinearIndependent EuclideanGeometry.o) (
-        Iff.trans
-          (subst
-            (λ (g : Fin 2 → V).
-              LinearIndependent ℝ g
-              ↔ LinearIndependent ℝ
-                  λ (i : Subtype λ (x : Fin 3).
-                      x ≢ᵖ let instance in' = ne_zero_nat_hadd_right {n = 2} {m = 1} in #' 1).
-                    ◌-ᵥ◌ {G = V} (!⟨ p₁ ， p₂ ， p₃ ⟩ i.0) (
-                      !⟨ p₁ ， p₂ ， p₃ ⟩
-                        let instance in' = ne_zero_nat_hadd_right {n = 2} {m = 1} in #' 1))
-            (fun_ext λ i. e i.val (Fin.is_lt i))
-            (LinearIndependent.equiv (
-              fin_succ_above_equiv
-                let instance in' = ne_zero_nat_hadd_right {n = 2} {m = 1} in #' 1)))
-          (Iff.symm (
-            AffineIndependent.iff_LinearIndependent-vsub ℝ _
-              let instance in' = ne_zero_nat_hadd_right {n = 2} {m = 1} in #' 1)))
-    where
-      e : (n : ℕ) (l : ◌<◌ ⦃i = _⦄ n 2)
-          → ◌-ᵥ◌ {G = V}
-              (!⟨ p₁ ， p₂ ， p₃ ⟩
-                (⟦ fin_succ_above_equiv {n = 2}
-                    (let instance in' = ne_zero_nat_hadd_right {n = 2} {m = 1} in #' 1) ⟧
-                  (Fin.mk n l)).0)
-              (!⟨ p₁ ， p₂ ， p₃ ⟩ let instance in' = ne_zero_nat_hadd_right {n = 2} {m = 1} in #' 1)
-            ≡ !⟨ p₁ -ᵥ p₂ ， p₃ -ᵥ p₂ ⟩ (Fin.mk n l)
-      e zero l = refl
-      e (suc zero) l = refl
-      e (suc (suc n)) l = let z : ⊥ = omega nat_arith in absurd z
-
-  -- An oriented angle is zero or `π` if and only if the three points are collinear.
-  pub oangle-eq-zero-or-eq-pi_iff_Collinear : {p₁ p₂ p₃ : P}
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ 𝟘 ∨₁ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe π ↔ Collinear ℝ V ｛ p₁ ， p₂ ， p₃ ｝ˢ
-  oangle-eq-zero-or-eq-pi_iff_Collinear =
-      (λ h. suppose_not λ n.
-          let q =
-            oangle-ne-zero-and-ne-pi_iff_AffineIndependent.1
-              (AffineIndependent.iff_not-Collinear-Set.1 n) in
-          or_elim h q.0 q.1,
-        λ c. suppose_not λ n.
-          AffineIndependent.iff_not-Collinear-Set.0
-            (oangle-ne-zero-and-ne-pi_iff_AffineIndependent.0
-              (λ e. n (or_inl e), λ e. n (or_inr e)))
-            c)
-
-  -- An oriented angle has a sign zero if and only if the three points are collinear.
-  pub oangle-sign-eq-zero_iff_Collinear :
-      {p₁ p₂ p₃ : P} → Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ 𝟘 ↔ Collinear ℝ V ｛ p₁ ， p₂ ， p₃ ｝ˢ
-  oangle-sign-eq-zero_iff_Collinear =
-      Iff.trans Real.Angle.sign-eq-zero_iff oangle-eq-zero-or-eq-pi_iff_Collinear
-
-  -- An oriented angle is not zero and `π` if and only if the three points are not collinear.
-  pub oangle-ne-zero-and-ne-pi_iff_not-Collinear : {p₁ p₂ p₃ : P}
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≢ 𝟘 × ∡⟨ V ⟩ p₁ p₂ p₃ ≢ Real.Angle.coe π ↔ ¬ Collinear ℝ V ｛ p₁ ， p₂ ， p₃ ｝ˢ
-  oangle-ne-zero-and-ne-pi_iff_not-Collinear =
-      Iff.trans oangle-ne-zero-and-ne-pi_iff_AffineIndependent
-        AffineIndependent.iff_not-Collinear-Set
-
-pub mod AffineIndependent where
-  -- If twice the oriented angles between two triples of points are equal, one triple is affinely
-  -- independent if and only if the other is.
-  pub iff_of_two-zsmul-oangle-eq {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ p₄ p₅ p₆ : P}
-      (h : # 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ # 2 •ℤ ∡⟨ V ⟩ p₄ p₅ p₆)
-      → AffineIndependent ℝ V !⟨ p₁ ， p₂ ， p₃ ⟩ ↔ AffineIndependent ℝ V !⟨ p₄ ， p₅ ， p₆ ⟩
-  iff_of_two-zsmul-oangle-eq h =
-      Iff.trans (Iff.symm oangle-ne-zero-and-ne-pi_iff_AffineIndependent) (
-        Iff.trans (Iff.symm Real.Angle.two-zsmul-ne-zero_iff) (
-          Iff.trans (rw h Iff.rfl) (
-            Iff.trans Real.Angle.two-zsmul-ne-zero_iff
-              oangle-ne-zero-and-ne-pi_iff_AffineIndependent)))
-
-pub mod Collinear where
-  -- If twice the oriented angles between two triples of points are equal, one triple is collinear
-  -- if and only if the other is.
-  pub iff_of_two-zsmul-oangle-eq {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ p₄ p₅ p₆ : P}
-      (h : # 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ # 2 •ℤ ∡⟨ V ⟩ p₄ p₅ p₆)
-      → Collinear ℝ V ｛ p₁ ， p₂ ， p₃ ｝ˢ ↔ Collinear ℝ V ｛ p₄ ， p₅ ， p₆ ｝ˢ
-  iff_of_two-zsmul-oangle-eq h = Iff.trans (Iff.symm oangle-eq-zero-or-eq-pi_iff_Collinear) (
-      Iff.trans (Iff.symm Real.Angle.two-zsmul-eq-zero_iff) (
-        Iff.trans (rw h Iff.rfl)
-          (Iff.trans Real.Angle.two-zsmul-eq-zero_iff oangle-eq-zero-or-eq-pi_iff_Collinear)))
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
-  -- If corresponding pairs of points in two angles have the same vector span, twice those angles
-  -- are equal.
-  pub two-zsmul-oangle_of_vector_span-eq :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P}
-      (h₁₂₄₅ : vector_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ ≡ vector_span ℝ ｛ p₄ ， p₅ ｝ˢ)
-      (h₃₂₆₅ : vector_span ℝ {V = V} ｛ p₃ ， p₂ ｝ˢ ≡ vector_span ℝ ｛ p₆ ， p₅ ｝ˢ)
-      → # 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ # 2 •ℤ ∡⟨ V ⟩ p₄ p₅ p₆
-  unfolding EuclideanGeometry.oangle
-  two-zsmul-oangle_of_vector_span-eq {p₁} {p₂} {p₃} {p₄} {p₅} {p₆} h₁₂₄₅ h₃₂₆₅ =
-      Orientation.two-zsmul-oangle_of_span-eq_of_span-eq EuclideanGeometry.o
-        (rw (vector_span-pair ℝ {V = V} {P = P} p₁ p₂, vector_span-pair ℝ {V = V} {P = P} p₄ p₅) at
-          h₁₂₄₅)
-        (rw (vector_span-pair ℝ {V = V} {P = P} p₃ p₂, vector_span-pair ℝ {V = V} {P = P} p₆ p₅) at
-          h₃₂₆₅)
-
-  -- If the lines determined by corresponding pairs of points in two angles are parallel, twice
-  -- those angles are equal.
-  pub two-zsmul-oangle_of_Parallel :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P}
-      (h₁₂₄₅ : affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ ∥ₐ affine_span ℝ ｛ p₄ ， p₅ ｝ˢ)
-      (h₃₂₆₅ : affine_span ℝ {V = V} ｛ p₃ ， p₂ ｝ˢ ∥ₐ affine_span ℝ ｛ p₆ ， p₅ ｝ˢ)
-      → # 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ # 2 •ℤ ∡⟨ V ⟩ p₄ p₅ p₆
-  two-zsmul-oangle_of_Parallel h₁₂₄₅ h₃₂₆₅ =
-      two-zsmul-oangle_of_vector_span-eq
-        (AffineSubspace.affine_span-pair-Parallel_iff_vector_span-eq.0 h₁₂₄₅)
-        (AffineSubspace.affine_span-pair-Parallel_iff_vector_span-eq.0 h₃₂₆₅)
-
-  -- Consider two angles ∡ p₁ p₂ p₃ and ∡ p₄ p₅ p₆ defined by triples of points. Each is the angle
-  -- between two lines; if the pair `p₁ p₂` and `p₄ p₅` of corresponding lines is parallel, and also
-  -- the pair `p₃ p₂` and `p₆ p₅` of corresponding lines is parallel, and also (roughly) the third
-  -- pair of lines `p₁ p₃` and `p₄ p₆` are the same line, then the two angles are equal. This is a
-  -- stronger version of `two-zsmul-oangle_of_Parallel`, which shows that the two angles are equal
-  -- mod `π` in the absence of the condition on the third pair of lines.
-  pub oangle-eq_of_Parallel :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P} (h₂ : p₂ ∉ affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ)
-      (h₄ : p₄ ∈ affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ) (h₆ : p₆ ∈ affine_span ℝ {V = V} ｛ p₁ ， p₃ ｝ˢ)
-      (h₁₂₄₅ : affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ ∥ₐ affine_span ℝ ｛ p₄ ， p₅ ｝ˢ)
-      (h₃₂₆₅ : affine_span ℝ {V = V} ｛ p₃ ， p₂ ｝ˢ ∥ₐ affine_span ℝ ｛ p₆ ， p₅ ｝ˢ)
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₄ p₅ p₆
-  unfolding EuclideanGeometry.oangle
-  oangle-eq_of_Parallel {p₁} {p₂} {p₃} {p₄} {p₅} {p₆} h₂ h₄ h₆ h₁₂₄₅ h₃₂₆₅ =
-      let hd : AffineSubspace.direction (affine_span ℝ ｛ p₆ ， p₄ ｝ˢ)
-          ≤ AffineSubspace.direction (affine_span ℝ ｛ p₃ ， p₁ ｝ˢ) =
-        rw (Set.pair_comm p₃)
-          (AffineSubspace.direction-le (affine_span-pair-le_of_mem_of_mem h₆ h₄)) in
-      obtain
-        (exists_eq-smul_of_Parallel h₂ h₁₂₄₅
-          (le_of_eq (sym (AffineSubspace.Parallel.direction-eq
-              (rw (Set.pair_comm p₃ p₂, Set.pair_comm p₆ p₅) at h₃₂₆₅))))
-          hd)
-        λ r hr.
-          let h₅₄ : ◌-ᵥ◌ p₄ p₅ ≡ r • (◌-ᵥ◌ p₁ p₂) =
-            sym (neg-vsub-eq-vsub_rev p₅ p₄)
-            ∙ ap -◌ hr.1.0
-            ∙ sym (smul-neg r (◌-ᵥ◌ p₂ p₁))
-            ∙ ap (λ x. r • x) (neg-vsub-eq-vsub_rev p₂ p₁) in
-          sym (
-            ap₂ (Orientation.oangle EuclideanGeometry.o) h₅₄ hr.1.1.0
-            ∙ or_elim (lt-or-gt_of_ne hr.0)
-                (λ hlt.
-                  Orientation.oangle-smul_left_of_neg _ _ _ hlt
-                  ∙ Orientation.oangle-smul_right_of_neg _ _ _ hlt
-                  ∙ Orientation.oangle-neg-neg _ _ _)
-                λ hlt.
-                  Orientation.oangle-smul_left_of_pos _ _ _ hlt
-                  ∙ Orientation.oangle-smul_right_of_pos _ _ _ hlt)
-
-  -- Given three points not equal to `p`, the angle between the first and the second at `p` plus
-  -- the angle between the second and the third equals the angle between the first and the third.
-  pub oangle-add : {p p₁ p₂ p₃ : P} (hp₁ : p₁ ≢ p) (hp₂ : p₂ ≢ p) (hp₃ : p₃ ≢ p)
-      → ∡⟨ V ⟩ p₁ p p₂ + ∡⟨ V ⟩ p₂ p p₃ ≡ ∡⟨ V ⟩ p₁ p p₃
-  unfolding EuclideanGeometry.oangle
-  oangle-add hp₁ hp₂ hp₃ =
-      Orientation.oangle-add EuclideanGeometry.o (vsub-ne-zero.1 hp₁) (vsub-ne-zero.1 hp₂)
-        (vsub-ne-zero.1 hp₃)
-
-  -- Given three points not equal to `p`, the angle between the second and the third at `p` plus
-  -- the angle between the first and the second equals the angle between the first and the third.
-  pub oangle-add-swap : {p p₁ p₂ p₃ : P} (hp₁ : p₁ ≢ p) (hp₂ : p₂ ≢ p) (hp₃ : p₃ ≢ p)
-      → ∡⟨ V ⟩ p₂ p p₃ + ∡⟨ V ⟩ p₁ p p₂ ≡ ∡⟨ V ⟩ p₁ p p₃
-  unfolding EuclideanGeometry.oangle
-  oangle-add-swap hp₁ hp₂ hp₃ =
-      Orientation.oangle-add-swap EuclideanGeometry.o (vsub-ne-zero.1 hp₁) (vsub-ne-zero.1 hp₂)
-        (vsub-ne-zero.1 hp₃)
-
-  -- Given three points not equal to `p`, the angle between the first and the third at `p` minus
-  -- the angle between the first and the second equals the angle between the second and the third.
-  pub oangle-sub_left : {p p₁ p₂ p₃ : P} (hp₁ : p₁ ≢ p) (hp₂ : p₂ ≢ p) (hp₃ : p₃ ≢ p)
-      → ∡⟨ V ⟩ p₁ p p₃ - ∡⟨ V ⟩ p₁ p p₂ ≡ ∡⟨ V ⟩ p₂ p p₃
-  unfolding EuclideanGeometry.oangle
-  oangle-sub_left hp₁ hp₂ hp₃ =
-      Orientation.oangle-sub_left EuclideanGeometry.o (vsub-ne-zero.1 hp₁) (vsub-ne-zero.1 hp₂)
-        (vsub-ne-zero.1 hp₃)
-
-  -- Given three points not equal to `p`, the angle between the first and the third at `p` minus
-  -- the angle between the second and the third equals the angle between the first and the second.
-  pub oangle-sub_right : {p p₁ p₂ p₃ : P} (hp₁ : p₁ ≢ p) (hp₂ : p₂ ≢ p) (hp₃ : p₃ ≢ p)
-      → ∡⟨ V ⟩ p₁ p p₃ - ∡⟨ V ⟩ p₂ p p₃ ≡ ∡⟨ V ⟩ p₁ p p₂
-  unfolding EuclideanGeometry.oangle
-  oangle-sub_right hp₁ hp₂ hp₃ =
-      Orientation.oangle-sub_right EuclideanGeometry.o (vsub-ne-zero.1 hp₁) (vsub-ne-zero.1 hp₂)
-        (vsub-ne-zero.1 hp₃)
-
-  -- Given three points not equal to `p`, adding the angles between them at `p` in cyclic order
-  -- results in 0.
-  pub oangle-add-cyc3 : {p p₁ p₂ p₃ : P} (hp₁ : p₁ ≢ p) (hp₂ : p₂ ≢ p) (hp₃ : p₃ ≢ p)
-      → ∡⟨ V ⟩ p₁ p p₂ + ∡⟨ V ⟩ p₂ p p₃ + ∡⟨ V ⟩ p₃ p p₁ ≡ 𝟘
-  oangle-add-cyc3 {p} {p₁} {p₃} hp₁ hp₂ hp₃ =
-      rw (oangle-add hp₁ hp₂ hp₃, oangle-add-oangle_rev p₁ p p₃)
-
-  -- Pons asinorum, oriented angle-at-point form.
-  pub oangle-eq-oangle_of_dist-eq :
-      {p₁ p₂ p₃ : P} (h : dist p₁ p₂ ≡ dist p₁ p₃) → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₂ p₃ p₁
-  unfolding EuclideanGeometry.oangle
-  oangle-eq-oangle_of_dist-eq {p₁} {p₂} {p₃} h =
-      rw (← vsub-sub-vsub_cancel_left {G = V} {P = P} p₃ p₂ p₁,
-          ← vsub-sub-vsub_cancel_left {G = V} {P = P} p₂ p₃ p₁)
-        (Orientation.oangle-sub-eq-oangle-sub_rev_of_norm-eq EuclideanGeometry.o
-          (rw (dist-eq-norm-vsub V p₁ p₂, dist-eq-norm-vsub V p₁ p₃) at h))
-
-  -- The angle at the apex of an isosceles triangle is `π` minus twice a base angle, oriented
-  -- angle-at-point form.
-  pub oangle-eq-pi-sub-two-zsmul-oangle_of_dist-eq :
-      {p₁ p₂ p₃ : P} (hn : p₂ ≢ p₃) (h : dist p₁ p₂ ≡ dist p₁ p₃)
-      → ∡⟨ V ⟩ p₃ p₁ p₂ ≡ Real.Angle.coe π - # 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃
-  unfolding EuclideanGeometry.oangle
-  oangle-eq-pi-sub-two-zsmul-oangle_of_dist-eq {p₁} {p₂} {p₃} hn h =
-      let h' = sym (dist-eq-norm-vsub V p₁ p₂) ∙ h ∙ dist-eq-norm-vsub V p₁ p₃ in
-      sym (
-        ap₂ (Orientation.oangle {V = V} EuclideanGeometry.o) (neg-vsub-eq-vsub_rev p₁ p₃)
-          (neg-vsub-eq-vsub_rev p₁ p₂))
-      ∙ Orientation.oangle-neg-neg EuclideanGeometry.o _ _
-      ∙ Orientation.oangle-eq-pi-sub-two-zsmul-oangle-sub_of_norm-eq EuclideanGeometry.o
-          (λ e. hn (vsub_right_cancel_iff.0 e)) h'
-      ∙ ap (λ t. Real.Angle.coe π - # 2 •ℤ t)
-          (sym (Orientation.oangle-sub-eq-oangle-sub_rev_of_norm-eq EuclideanGeometry.o h')
-            ∙ ap (Orientation.oangle {V = V} EuclideanGeometry.o (p₁ -ᵥ p₂))
-                (vsub-sub-vsub_cancel_left p₃ p₂ p₁))
-
-  -- A base angle of an isosceles triangle is acute, oriented angle-at-point form.
-  pub abs-oangle_right_to_real-lt-pi-div-two_of_dist-eq :
-      {p₁ p₂ p₃ : P} (h : dist p₁ p₂ ≡ dist p₁ p₃)
-      → ∣ Real.Angle.to_real (∡⟨ V ⟩ p₁ p₂ p₃) ∣ < π / # 2
-  unfolding EuclideanGeometry.oangle
-  abs-oangle_right_to_real-lt-pi-div-two_of_dist-eq {p₁} {p₂} {p₃} h =
-      rw (vsub-sub-vsub_cancel_left {G = V} p₃ p₂ p₁) at (
-        Orientation.abs-oangle-sub_right_to_real-lt-pi-div-two {V = V} EuclideanGeometry.o
-          (rw (dist-eq-norm-vsub V p₁ p₂, dist-eq-norm-vsub V p₁ p₃) at h))
-
-  -- A base angle of an isosceles triangle is acute, oriented angle-at-point form.
-  pub abs-oangle_left_to_real-lt-pi-div-two_of_dist-eq :
-      {p₁ p₂ p₃ : P} (h : dist p₁ p₂ ≡ dist p₁ p₃)
-      → ∣ Real.Angle.to_real (∡⟨ V ⟩ p₂ p₃ p₁) ∣ < π / # 2
-  abs-oangle_left_to_real-lt-pi-div-two_of_dist-eq h =
-      rw (← oangle-eq-oangle_of_dist-eq h) (abs-oangle_right_to_real-lt-pi-div-two_of_dist-eq h)
-
-  -- The cosine of the oriented angle at `p` between two points not equal to `p` equals that of the
-  -- unoriented angle.
-  pub cos-oangle-eq-cos-angle : {p p₁ p₂ : P} (hp₁ : p₁ ≢ p) (hp₂ : p₂ ≢ p)
-      → Real.Angle.cos (∡⟨ V ⟩ p₁ p p₂) ≡ Real.cos (∠⟨ V ⟩ p₁ p p₂)
-  unfolding EuclideanGeometry.oangle angle
-  cos-oangle-eq-cos-angle hp₁ hp₂ =
-      Orientation.cos-oangle-eq-cos-angle EuclideanGeometry.o (vsub-ne-zero.1 hp₁)
-        (vsub-ne-zero.1 hp₂)
-
-  -- The oriented angle at `p` between two points not equal to `p` is plus or minus the unoriented
-  -- angle.
-  pub oangle-eq-angle-or-eq-neg-angle : {p p₁ p₂ : P} (hp₁ : p₁ ≢ p) (hp₂ : p₂ ≢ p)
-      → ∡⟨ V ⟩ p₁ p p₂ ≡ Real.Angle.coe (∠⟨ V ⟩ p₁ p p₂)
-        ∨₁ ∡⟨ V ⟩ p₁ p p₂ ≡ - Real.Angle.coe (∠⟨ V ⟩ p₁ p p₂)
-  unfolding EuclideanGeometry.oangle angle
-  oangle-eq-angle-or-eq-neg-angle hp₁ hp₂ =
-      Orientation.oangle-eq-angle-or-eq-neg-angle EuclideanGeometry.o (vsub-ne-zero.1 hp₁)
-        (vsub-ne-zero.1 hp₂)
-
-  -- The unoriented angle at `p` between two points not equal to `p` is the absolute value of the
-  -- oriented angle.
-  pub angle-eq-abs-oangle-to_real : {p p₁ p₂ : P} (hp₁ : p₁ ≢ p) (hp₂ : p₂ ≢ p)
-      → ∠⟨ V ⟩ p₁ p p₂ ≡ ∣ Real.Angle.to_real (∡⟨ V ⟩ p₁ p p₂) ∣
-  unfolding EuclideanGeometry.oangle angle
-  angle-eq-abs-oangle-to_real hp₁ hp₂ =
-      Orientation.angle-eq-abs-oangle-to_real EuclideanGeometry.o (vsub-ne-zero.1 hp₁)
-        (vsub-ne-zero.1 hp₂)
-
-  -- If the unoriented angle at `p₂` between `p₁` and `p₃` is at most `π / # 2`, twice that angle is
-  -- the absolute value of twice the oriented angle.
-  pub two-mul-angle-eq-abs-two-zsmul-oangle-to_real :
-      {p₁ p₂ p₃ : P} (hp₁ : p₁ ≢ p₂) (hp₃ : p₃ ≢ p₂) (h : ∠⟨ V ⟩ p₁ p₂ p₃ ≤ π / # 2)
-      → # 2 * ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∣ Real.Angle.to_real (# 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃) ∣
-  unfolding EuclideanGeometry.oangle angle
-  two-mul-angle-eq-abs-two-zsmul-oangle-to_real hp₁ hp₃ h =
-      Orientation.two-mul-angle-eq-abs-two-zsmul-oangle-to_real EuclideanGeometry.o
-        (vsub-ne-zero.1 hp₁) (vsub-ne-zero.1 hp₃) h
-
-  -- If the unoriented angle at `p₂` between `p₁` and `p₃` is at least `π / # 2`, twice that angle
-  -- is `# 2 * π` minus the absolute value of twice the oriented angle.
-  pub two-mul-angle-eq-two-pi-sub-abs-two-zsmul-oangle-to_real :
-      {p₁ p₂ p₃ : P} (hp₁ : p₁ ≢ p₂) (hp₃ : p₃ ≢ p₂) (h : π / # 2 ≤ ∠⟨ V ⟩ p₁ p₂ p₃)
-      → # 2 * ∠⟨ V ⟩ p₁ p₂ p₃ ≡ # 2 * π - ∣ Real.Angle.to_real (# 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃) ∣
-  unfolding EuclideanGeometry.oangle angle
-  two-mul-angle-eq-two-pi-sub-abs-two-zsmul-oangle-to_real hp₁ hp₃ h =
-      Orientation.two-mul-angle-eq-two-pi-sub-abs-two-zsmul-oangle-to_real EuclideanGeometry.o
-        (vsub-ne-zero.1 hp₁) (vsub-ne-zero.1 hp₃) h
-
-  -- If the sign of the oriented angle at `p` between two points is zero, either one of the points
-  -- equals `p` or the unoriented angle is 0 or π.
-  pub eq-zero-or-angle-eq-zero-or-pi_of_sign-oangle-eq-zero :
-      {p p₁ p₂ : P} (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p p₂) ≡ 𝟘)
-      → p₁ ≡ p ∨₁ p₂ ≡ p ∨₁ ∠⟨ V ⟩ p₁ p p₂ ≡ 𝟘 ∨₁ ∠⟨ V ⟩ p₁ p p₂ ≡ π
-  unfolding EuclideanGeometry.oangle angle
-  eq-zero-or-angle-eq-zero-or-pi_of_sign-oangle-eq-zero h =
-      simp (vsub-eq-zero_iff_eq, Iff.or) at
-        (Orientation.eq-zero-or-angle-eq-zero-or-pi_of_sign-oangle-eq-zero EuclideanGeometry.o h)
-
-  -- If two unoriented angles are equal, and the signs of the corresponding oriented angles are
-  -- equal, then the oriented angles are equal (even in degenerate cases).
-  pub oangle-eq_of_angle-eq_of_sign-eq :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P} (h : ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₄ p₅ p₆)
-      (hs : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ Real.Angle.sign (∡⟨ V ⟩ p₄ p₅ p₆))
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₄ p₅ p₆
-  unfolding EuclideanGeometry.oangle angle
-  oangle-eq_of_angle-eq_of_sign-eq h hs =
-      Orientation.oangle-eq_of_angle-eq_of_sign-eq EuclideanGeometry.o h hs
-
-  -- If the signs of two nondegenerate oriented angles between points are equal, the oriented
-  -- angles are equal if and only if the unoriented angles are equal.
-  pub angle-eq_iff_oangle-eq_of_sign-eq :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P} (hp₁ : p₁ ≢ p₂) (hp₃ : p₃ ≢ p₂) (hp₄ : p₄ ≢ p₅) (hp₆ : p₆ ≢ p₅)
-      (hs : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ Real.Angle.sign (∡⟨ V ⟩ p₄ p₅ p₆))
-      → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₄ p₅ p₆ ↔ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₄ p₅ p₆
-  unfolding EuclideanGeometry.oangle angle
-  angle-eq_iff_oangle-eq_of_sign-eq hp₁ hp₃ hp₄ hp₆ hs =
-      Orientation.angle-eq_iff_oangle-eq_of_sign-eq EuclideanGeometry.o (vsub-ne-zero.1 hp₁)
-        (vsub-ne-zero.1 hp₃) (vsub-ne-zero.1 hp₄) (vsub-ne-zero.1 hp₆) hs
-
-  -- The oriented angles are equal or opposite if the unoriented angles are equal.
-  pub oangle-eq-or-eq-neg_of_angle-eq :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P} (h : ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₄ p₅ p₆) (h1 : p₂ ≢ p₁) (h2 : p₂ ≢ p₃)
-      (h3 : p₅ ≢ p₄) (h4 : p₅ ≢ p₆)
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₄ p₅ p₆ ∨₁ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ - ∡⟨ V ⟩ p₄ p₅ p₆
-  oangle-eq-or-eq-neg_of_angle-eq h h1 h2 h3 h4 =
-      or_elim (oangle-eq-angle-or-eq-neg-angle (Ne.symm h1) (Ne.symm h2))
-        (λ a.
-          or_elim (oangle-eq-angle-or-eq-neg-angle (Ne.symm h3) (Ne.symm h4))
-            (λ b. or_inl (a ∙ ap Real.Angle.coe h ∙ sym b))
-            λ b. or_inr (a ∙ ap Real.Angle.coe h ∙ sym (ap (λ x. - x) b ∙ neg-neg _)))
-        λ a.
-          or_elim (oangle-eq-angle-or-eq-neg-angle (Ne.symm h3) (Ne.symm h4))
-            (λ b. or_inr (a ∙ ap (λ x. - Real.Angle.coe x) h ∙ ap (λ x. - x) (sym b)))
-            λ b. or_inl (a ∙ ap (λ x. - Real.Angle.coe x) h ∙ sym b)
-
-  -- If two unoriented angles are equal, and the signs of the corresponding oriented angles are
-  -- negations of each other, then the oriented angles are negations of each other (even in
-  -- degenerate cases).
-  pub oangle-eq-neg_of_angle-eq_of_sign-eq-neg :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P} (h : ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₄ p₅ p₆)
-      (hs : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ - Real.Angle.sign (∡⟨ V ⟩ p₄ p₅ p₆))
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ - ∡⟨ V ⟩ p₄ p₅ p₆
-  unfolding EuclideanGeometry.oangle angle
-  oangle-eq-neg_of_angle-eq_of_sign-eq-neg h hs =
-      Orientation.oangle-eq-neg_of_angle-eq_of_sign-eq-neg EuclideanGeometry.o h hs
-
-  -- If the signs of two nondegenerate oriented angles between points are negations of each other,
-  -- the oriented angles are negations of each other if and only if the unoriented angles are equal.
-  pub angle-eq_iff_oangle-eq-neg_of_sign-eq-neg :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P} (hp₁ : p₁ ≢ p₂) (hp₃ : p₃ ≢ p₂) (hp₄ : p₄ ≢ p₅) (hp₆ : p₆ ≢ p₅)
-      (hs : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ - Real.Angle.sign (∡⟨ V ⟩ p₄ p₅ p₆))
-      → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₄ p₅ p₆ ↔ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ - ∡⟨ V ⟩ p₄ p₅ p₆
-  unfolding EuclideanGeometry.oangle angle
-  angle-eq_iff_oangle-eq-neg_of_sign-eq-neg hp₁ hp₃ hp₄ hp₆ hs =
-      Orientation.angle-eq_iff_oangle-eq-neg_of_sign-eq-neg EuclideanGeometry.o (vsub-ne-zero.1 hp₁)
-        (vsub-ne-zero.1 hp₃) (vsub-ne-zero.1 hp₄) (vsub-ne-zero.1 hp₆) hs
-
-  -- If two oriented angles are equal, and the four endpoint pairs are nondegenerate, then the
-  -- corresponding unoriented angles are equal.
-  pub angle-eq_of_oangle-eq :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P} (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₄ p₅ p₆) (hp₁ : p₁ ≢ p₂)
-      (hp₃ : p₃ ≢ p₂) (hp₄ : p₄ ≢ p₅) (hp₆ : p₆ ≢ p₅)
-      → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₄ p₅ p₆
-  angle-eq_of_oangle-eq h hp₁ hp₃ hp₄ hp₆ =
-      (angle-eq_iff_oangle-eq_of_sign-eq hp₁ hp₃ hp₄ hp₆ (ap Real.Angle.sign h)).1 h
-
-  -- If two oriented angles are equal, and the first triple is not collinear, then the
-  -- corresponding unoriented angles are equal.
-  pub angle-eq_of_oangle-eq_of_not-Collinear :
-      {p₁ p₂ p₃ p₄ p₅ p₆ : P} (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₄ p₅ p₆)
-      (hnc₁₂₃ : ¬ Collinear ℝ V ｛ p₁ ， p₂ ， p₃ ｝ˢ)
-      → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₄ p₅ p₆
-  angle-eq_of_oangle-eq_of_not-Collinear h hnc₁₂₃ =
-      let n =
-        (Root.Iff.not (Collinear.iff_of_two-zsmul-oangle-eq (ap (λ x. # 2 •ℤ x) h))).0 hnc₁₂₃ in
-      angle-eq_of_oangle-eq h (ne₁₂_of_not-Collinear hnc₁₂₃)
-        (Ne.symm (ne₂₃_of_not-Collinear hnc₁₂₃)) (ne₁₂_of_not-Collinear n)
-        (Ne.symm (ne₂₃_of_not-Collinear n))
-
-  -- The oriented angle between three points equals the unoriented angle if the sign is
-  -- positive.
-  pub oangle-eq-angle_of_sign-eq-one : {p₁ p₂ p₃ : P} (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ 𝟙)
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (∠⟨ V ⟩ p₁ p₂ p₃)
-  unfolding EuclideanGeometry.oangle angle
-  oangle-eq-angle_of_sign-eq-one h =
-      Orientation.oangle-eq-angle_of_sign-eq-one EuclideanGeometry.o h
-
-  -- The oriented angle between three points equals minus the unoriented angle if the sign is
-  -- negative.
-  pub oangle-eq-neg-angle_of_sign-eq-neg-one :
-      {p₁ p₂ p₃ : P} (h : Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ - 𝟙)
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ - Real.Angle.coe (∠⟨ V ⟩ p₁ p₂ p₃)
-  unfolding EuclideanGeometry.oangle angle
-  oangle-eq-neg-angle_of_sign-eq-neg-one h =
-      Orientation.oangle-eq-neg-angle_of_sign-eq-neg-one EuclideanGeometry.o h
-
-  -- The oriented angle at `p` between two points not equal to `p` is zero if and only if the
-  -- unoriented angle is zero.
-  pub oangle-eq-zero_iff_angle-eq-zero :
-      {p p₁ p₂ : P} (hp₁ : p₁ ≢ p) (hp₂ : p₂ ≢ p) → ∡⟨ V ⟩ p₁ p p₂ ≡ 𝟘 ↔ ∠⟨ V ⟩ p₁ p p₂ ≡ 𝟘
-  unfolding EuclideanGeometry.oangle angle
-  oangle-eq-zero_iff_angle-eq-zero hp₁ hp₂ =
-      Orientation.oangle-eq-zero_iff_angle-eq-zero EuclideanGeometry.o (vsub-ne-zero.1 hp₁)
-        (vsub-ne-zero.1 hp₂)
-
-  -- The oriented angle between three points is `π` if and only if the unoriented angle is `π`.
-  pub oangle-eq-pi_iff_angle-eq-pi :
-      {p₁ p₂ p₃ : P} → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe π ↔ ∠⟨ V ⟩ p₁ p₂ p₃ ≡ π
-  unfolding EuclideanGeometry.oangle angle
-  oangle-eq-pi_iff_angle-eq-pi = Orientation.oangle-eq-pi_iff_angle-eq-pi EuclideanGeometry.o
-
-  -- If the oriented angle between three points is `π / # 2`, so is the unoriented angle.
-  pub angle-eq-pi-div-two_of_oangle-eq-pi-div-two :
-      {p₁ p₂ p₃ : P} (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (π / # 2)) → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ π / # 2
-  unfolding EuclideanGeometry.oangle angle
-  angle-eq-pi-div-two_of_oangle-eq-pi-div-two h =
-      (inner-eq-zero_iff_angle-eq-pi-div-two _ _).0
-        (Orientation.inner-eq-zero_of_oangle-eq-pi-div-two EuclideanGeometry.o h)
-
-  -- If the oriented angle between three points is `π / # 2`, so is the unoriented angle
-  -- (reversed).
-  pub angle_rev_eq-pi-div-two_of_oangle-eq-pi-div-two :
-      {p₁ p₂ p₃ : P} (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (π / # 2)) → ∠⟨ V ⟩ p₃ p₂ p₁ ≡ π / # 2
-  angle_rev_eq-pi-div-two_of_oangle-eq-pi-div-two {p₁} {p₂} {p₃} h =
-      rw (angle_comm p₃ p₂ p₁) (angle-eq-pi-div-two_of_oangle-eq-pi-div-two h)
-
-  -- If the oriented angle between three points is `- π / # 2`, the unoriented angle is `π / # 2`.
-  pub angle-eq-pi-div-two_of_oangle-eq-neg-pi-div-two :
-      {p₁ p₂ p₃ : P} (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (- π / # 2)) → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ π / # 2
-  unfolding EuclideanGeometry.oangle angle
-  angle-eq-pi-div-two_of_oangle-eq-neg-pi-div-two h =
-      (inner-eq-zero_iff_angle-eq-pi-div-two _ _).0
-        (Orientation.inner-eq-zero_of_oangle-eq-neg-pi-div-two _ h)
-
-  -- If the oriented angle between three points is `- π / # 2`, the unoriented angle (reversed) is
-  -- `π / # 2`.
-  pub angle_rev_eq-pi-div-two_of_oangle-eq-neg-pi-div-two :
-      {p₁ p₂ p₃ : P} (h : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe (- π / # 2)) → ∠⟨ V ⟩ p₃ p₂ p₁ ≡ π / # 2
-  angle_rev_eq-pi-div-two_of_oangle-eq-neg-pi-div-two {p₁} {p₂} {p₃} h =
-      rw (angle_comm p₃ p₂ p₁) (angle-eq-pi-div-two_of_oangle-eq-neg-pi-div-two h)
-
-  -- Swapping the first and second points in an oriented angle negates the sign of that angle.
-  pub oangle-swap₁₂-sign :
-      (p₁ p₂ p₃ : P) → - Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ Real.Angle.sign (∡⟨ V ⟩ p₂ p₁ p₃)
-  unfolding Cut.one Cut.zero EuclideanGeometry.oangle Nat.Subtype.denumerable Nat.pow Nat.pred
-      Nat.shift_right Nat.sub
-  oangle-swap₁₂-sign p₁ p₂ p₃ =
-      let instance lc = is_left_cancel_add_of_add_left_reflect_le {α = ℝ} in
-      let e =
-        rw (sub-eq-add-neg {G = V}, neg-vsub-eq-vsub_rev {G = V} {P = P} p₂ p₁, add_comm {G = V},
-            ← neg-vsub-eq-vsub_rev {G = V} {P = P} p₃ p₂)
-          at (vsub-sub-vsub_cancel_left {G = V} p₁ p₃ p₂) in
-      let x = p₁ -ᵥ⟨ V ⟩ p₂ in
-      let y = p₃ -ᵥ⟨ V ⟩ p₂ in
-      let S = Real.Angle.sign (Orientation.oangle {V = V} EuclideanGeometry.o x y) in
-      let k : Real.Angle.sign (Orientation.oangle {V = V} EuclideanGeometry.o x (x + - y)) ≡ - S =
-        ap (λ v. Real.Angle.sign (Orientation.oangle {V = V} EuclideanGeometry.o x v))
-          (ap₂ ◌+◌ (sym (one-smul ℝ x)) (sym (neg-one-smul ℝ y)))
-        ∙ Orientation.oangle-sign-smul-add-smul_right {V = V} EuclideanGeometry.o x y 𝟙 (- 𝟙)
-        ∙ ap (λ s. s * S)
-            (sign-neg {α = ℝ}
-              ((Left.neg-neg_iff).1 (zero-lt-one {α = ℝ} ⦃h = NeZero.char_zero_one⦄)))
-        ∙ neg-mul 𝟙 S
-        ∙ ap -◌ (
-            one-mul
-              ⦃moM = AlgebraGroupWithZero.MulZeroOneClass-to_mul_one_class
-                ⦃i = MonoidWithZero.to_mul_zero_one_class
-                  ⦃i = AlgebraGroupWithZero.GroupWithZero-to_monoid_with_zero
-                    ⦃i = CommGroupWithZero.to_group_with_zero⦄⦄⦄⦄
-              S) in
-      sym k
-      ∙ ap (λ v. Real.Angle.sign (Orientation.oangle {V = V} EuclideanGeometry.o (p₁ -ᵥ p₂) v)) e
-      ∙ ap Real.Angle.sign (
-          sym (
-            ap₂ (Orientation.oangle {V = V} EuclideanGeometry.o) (neg-vsub-eq-vsub_rev p₂ p₁)
-              (neg-vsub-eq-vsub_rev p₃ p₁))
-          ∙ Orientation.oangle-neg-neg {V = V} EuclideanGeometry.o (p₂ -ᵥ p₁) (p₃ -ᵥ p₁))
-
-  -- Swapping the first and third points in an oriented angle negates the sign of that angle.
-  pub oangle-swap₁₃-sign :
-      (p₁ p₂ p₃ : P) → - Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ Real.Angle.sign (∡⟨ V ⟩ p₃ p₂ p₁)
-  oangle-swap₁₃-sign p₁ p₂ p₃ = rw (oangle_rev p₁ p₂ p₃, Real.Angle.sign-neg)
-
-  -- Swapping the second and third points in an oriented angle negates the sign of that angle.
-  pub oangle-swap₂₃-sign :
-      (p₁ p₂ p₃ : P) → - Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃) ≡ Real.Angle.sign (∡⟨ V ⟩ p₁ p₃ p₂)
-  oangle-swap₂₃-sign p₁ p₂ p₃ =
-      rw (oangle-swap₁₃-sign p₁ p₂ p₃, ← oangle-swap₁₂-sign p₂ p₃ p₁, oangle-swap₁₃-sign p₂ p₃ p₁)
-
-  -- Rotating the points in an oriented angle does not change the sign of that angle.
-  pub oangle-rotate-sign :
-      (p₁ p₂ p₃ : P) → Real.Angle.sign (∡⟨ V ⟩ p₂ p₃ p₁) ≡ Real.Angle.sign (∡⟨ V ⟩ p₁ p₂ p₃)
-  oangle-rotate-sign p₁ p₂ p₃ = rw (← oangle-swap₁₂-sign p₃ p₂ p₁, oangle-swap₁₃-sign p₃ p₂ p₁)
-
-  -- The oriented angle between three points is π if and only if the second point is strictly
-  -- between the other two.
-  pub oangle-eq-pi_iff_Sbtw :
-      {p₁ p₂ p₃ : P} → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe π ↔ Sbtw ℝ V p₁ p₂ p₃
-  oangle-eq-pi_iff_Sbtw = Iff.trans oangle-eq-pi_iff_angle-eq-pi angle-eq-pi_iff_Sbtw
-
-pub mod Sbtw where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-      (h : Sbtw ℝ V p₁ p₂ p₃) where
-    -- If the second of three points is strictly between the other two, the oriented angle at that
-    -- point is π.
-    pub oangle₁₂₃-eq-pi : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ Real.Angle.coe π
-    oangle₁₂₃-eq-pi = oangle-eq-pi_iff_Sbtw.1 h
-
-    -- If the second of three points is strictly between the other two, the oriented angle at that
-    -- point (reversed) is π.
-    pub oangle₃₂₁-eq-pi : ∡⟨ V ⟩ p₃ p₂ p₁ ≡ Real.Angle.coe π
-    oangle₃₂₁-eq-pi = oangle-eq-pi_iff_oangle_rev_eq-pi.0 oangle₁₂₃-eq-pi
-
-pub mod Wbtw where
-  -- If the second of three points is weakly between the other two, the oriented angle at the
-  -- first point is zero.
-  pub oangle₂₁₃-eq-zero {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-      (h : Wbtw ℝ V p₁ p₂ p₃)
-      → ∡⟨ V ⟩ p₂ p₁ p₃ ≡ 𝟘
-  oangle₂₁₃-eq-zero {p₁} {p₂} {p₃} h =
-      by_em (p₂ ≡ p₁) (λ e. rw (e, oangle_self_left p₁ p₃))
-        λ n2.
-          by_em (p₃ ≡ p₁) (λ e. rw (e, oangle_self_right p₂ p₁))
-            λ n3. (oangle-eq-zero_iff_angle-eq-zero n2 n3).1 (angle₂₁₃-eq-zero_of_ne h n2)
-
-pub mod Sbtw where
-  -- If the second of three points is strictly between the other two, the oriented angle at the
-  -- first point is zero.
-  pub oangle₂₁₃-eq-zero {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-      (h : Sbtw ℝ V p₁ p₂ p₃)
-      → ∡⟨ V ⟩ p₂ p₁ p₃ ≡ 𝟘
-  oangle₂₁₃-eq-zero h = Wbtw.oangle₂₁₃-eq-zero (wbtw h)
-
-pub mod Wbtw where
-  -- If the second of three points is weakly between the other two, the oriented angle at the
-  -- first point (reversed) is zero.
-  pub oangle₃₁₂-eq-zero {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-      (h : Wbtw ℝ V p₁ p₂ p₃)
-      → ∡⟨ V ⟩ p₃ p₁ p₂ ≡ 𝟘
-  oangle₃₁₂-eq-zero h = oangle-eq-zero_iff_oangle_rev_eq-zero.0 (oangle₂₁₃-eq-zero h)
-
-pub mod Sbtw where
-  -- If the second of three points is strictly between the other two, the oriented angle at the
-  -- first point (reversed) is zero.
-  pub oangle₃₁₂-eq-zero {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-      (h : Sbtw ℝ V p₁ p₂ p₃)
-      → ∡⟨ V ⟩ p₃ p₁ p₂ ≡ 𝟘
-  oangle₃₁₂-eq-zero h = Wbtw.oangle₃₁₂-eq-zero (wbtw h)
-
-pub mod Wbtw where
-  -- If the second of three points is weakly between the other two, the oriented angle at the
-  -- third point is zero.
-  pub oangle₂₃₁-eq-zero {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-      (h : Wbtw ℝ V p₁ p₂ p₃)
-      → ∡⟨ V ⟩ p₂ p₃ p₁ ≡ 𝟘
-  oangle₂₃₁-eq-zero h = oangle₂₁₃-eq-zero (symm h)
-
-pub mod Sbtw where
-  -- If the second of three points is strictly between the other two, the oriented angle at the
-  -- third point is zero.
-  pub oangle₂₃₁-eq-zero {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-      (h : Sbtw ℝ V p₁ p₂ p₃)
-      → ∡⟨ V ⟩ p₂ p₃ p₁ ≡ 𝟘
-  oangle₂₃₁-eq-zero h = Wbtw.oangle₂₃₁-eq-zero (wbtw h)
-
-pub mod Wbtw where
-  -- If the second of three points is weakly between the other two, the oriented angle at the
-  -- third point (reversed) is zero.
-  pub oangle₁₃₂-eq-zero {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-      (h : Wbtw ℝ V p₁ p₂ p₃)
-      → ∡⟨ V ⟩ p₁ p₃ p₂ ≡ 𝟘
-  oangle₁₃₂-eq-zero h = oangle₃₁₂-eq-zero (symm h)
-
-pub mod Sbtw where
-  -- If the second of three points is strictly between the other two, the oriented angle at the
-  -- third point (reversed) is zero.
-  pub oangle₁₃₂-eq-zero {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-      (h : Sbtw ℝ V p₁ p₂ p₃)
-      → ∡⟨ V ⟩ p₁ p₃ p₂ ≡ 𝟘
-  oangle₁₃₂-eq-zero h = Wbtw.oangle₁₃₂-eq-zero (wbtw h)
-
--- The oriented angle between three points is zero if and only if one of the first and third
--- points is weakly between the other two.
-pub oangle-eq-zero_iff_Wbtw {ℓ κ} :
-    {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P}
-    → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ 𝟘 ↔ Wbtw ℝ V p₂ p₁ p₃ ∨₁ Wbtw ℝ V p₂ p₃ p₁
-oangle-eq-zero_iff_Wbtw {p₁} {p₂} {p₃} =
-    by_em (p₁ ≡ p₂) (λ e. rw e (λ _. or_inl (Wbtw.self_left ℝ p₂ p₃), λ _. oangle_self_left p₂ p₃))
-      λ n1.
-        by_em (p₃ ≡ p₂)
-          (λ e. rw e (λ _. or_inr (Wbtw.self_left ℝ p₂ p₁), λ _. oangle_self_right p₁ p₂))
-          λ n3. Iff.trans (oangle-eq-zero_iff_angle-eq-zero n1 n3) (
-            Iff.trans angle-eq-zero_iff_ne-and-Wbtw
-              (Or.imp (λ a. a.1) λ a. a.1, Or.imp (λ a. (n1, a)) λ a. (n3, a)))
-
-pub mod Wbtw where
-  -- An oriented angle is unchanged by replacing the first point by one weakly further away on the
-  -- same ray.
-  pub oangle-eq_left {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₁' p₂ p₃ : P}
-      (h : Wbtw ℝ V p₂ p₁ p₁') (hp₁p₂ : p₁ ≢ p₂)
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₁' p₂ p₃
-  oangle-eq_left {V} {p₁} {p₁'} {p₂} {p₃} h hp₁p₂ =
-      by_em (p₃ ≡ p₂)
-        (λ e.
-          subst (λ q. ∡⟨ V ⟩ p₁ p₂ q ≡ ∡⟨ V ⟩ p₁' p₂ q) (sym e)
-            (oangle_self_right p₁ p₂ ∙ sym (oangle_self_right p₁' p₂)))
-        λ n3.
-          by_em (p₁' ≡ p₂) (λ e. absurd (hp₁p₂ ((self_iff ℝ).0 (subst (Wbtw ℝ V p₂ p₁) e h))))
-            λ n1.
-              sym (zero-add _)
-              ∙ ap (◌+ ∡⟨ V ⟩ p₁ p₂ p₃) (sym (oangle₃₁₂-eq-zero h))
-              ∙ oangle-add n1 hp₁p₂ n3
-
-pub mod Sbtw where
-  -- An oriented angle is unchanged by replacing the first point by one strictly further away on
-  -- the same ray.
-  pub oangle-eq_left {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₁' p₂ p₃ : P}
-      (h : Sbtw ℝ V p₂ p₁ p₁')
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₁' p₂ p₃
-  oangle-eq_left h = Wbtw.oangle-eq_left (wbtw h) (ne_left h)
-
-pub mod Wbtw where
-  -- An oriented angle is unchanged by replacing the third point by one weakly further away on the
-  -- same ray.
-  pub oangle-eq_right {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ p₃' : P}
-      (h : Wbtw ℝ V p₂ p₃ p₃') (hp₃p₂ : p₃ ≢ p₂)
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₁ p₂ p₃'
-  oangle-eq_right {p₁} {p₂} {p₃} {p₃'} h hp₃p₂ =
-      rw (oangle_rev p₃ p₂ p₁, oangle-eq_left h hp₃p₂, ← oangle_rev p₃' p₂ p₁)
-
-pub mod Sbtw where
-  -- An oriented angle is unchanged by replacing the third point by one strictly further away on
-  -- the same ray.
-  pub oangle-eq_right {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ p₃' : P}
-      (h : Sbtw ℝ V p₂ p₃ p₃')
-      → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₁ p₂ p₃'
-  oangle-eq_right h = Wbtw.oangle-eq_right (wbtw h) (ne_left h)
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ (p₁ p₂ p₃ : P) where
-  -- An oriented angle is unchanged by replacing the first point with the midpoint of the segment
-  -- between it and the second point.
-  pub oangle-midpoint_left :
-      ∡⟨ V ⟩ (midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂) p₂ p₃ ≡ ∡⟨ V ⟩ p₁ p₂ p₃
-  oangle-midpoint_left =
-      by_em (p₁ ≡ p₂) (λ e. rw (e, midpoint_self ℝ ⦃inst = _⦄ p₂))
-        λ n. Sbtw.oangle-eq_left (Sbtw.symm (Sbtw.midpoint_of_ne ℝ n))
-
-  -- An oriented angle is unchanged by replacing the first point with the midpoint of the segment
-  -- between the second point and that point.
-  pub oangle-midpoint_rev_left :
-      ∡⟨ V ⟩ (midpoint ℝ V ⦃inst = invertible_two⦄ p₂ p₁) p₂ p₃ ≡ ∡⟨ V ⟩ p₁ p₂ p₃
-  oangle-midpoint_rev_left = rw (midpoint_comm p₂ p₁) oangle-midpoint_left
-
-  -- An oriented angle is unchanged by replacing the third point with the midpoint of the segment
-  -- between it and the second point.
-  pub oangle-midpoint_right :
-      ∡⟨ V ⟩ p₁ p₂ (midpoint ℝ V ⦃inst = invertible_two⦄ p₃ p₂) ≡ ∡⟨ V ⟩ p₁ p₂ p₃
-  oangle-midpoint_right =
-      by_em (p₃ ≡ p₂) (λ e. rw (e, midpoint_self ℝ ⦃inst = _⦄ p₂))
-        λ n. Sbtw.oangle-eq_right (Sbtw.symm (Sbtw.midpoint_of_ne ℝ n))
-
-  -- An oriented angle is unchanged by replacing the third point with the midpoint of the segment
-  -- between the second point and that point.
-  pub oangle-midpoint_rev_right :
-      ∡⟨ V ⟩ p₁ p₂ (midpoint ℝ V ⦃inst = invertible_two⦄ p₂ p₃) ≡ ∡⟨ V ⟩ p₁ p₂ p₃
-  oangle-midpoint_rev_right = rw (midpoint_comm p₂ p₃) oangle-midpoint_right
-
-pub mod Sbtw where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
-    -- Replacing the first point by one on the same line but the opposite ray adds π to the oriented
-    -- angle.
-    pub oangle-eq-add-pi_left : {p₁ p₁' p₂ p₃ : P} (h : Sbtw ℝ V p₁ p₂ p₁') (hp₃p₂ : p₃ ≢ p₂)
-        → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₁' p₂ p₃ + Real.Angle.coe π
-    oangle-eq-add-pi_left h hp₃p₂ =
-        rw (← oangle₁₂₃-eq-pi h, oangle-add-swap (left_ne h) (right_ne h) hp₃p₂)
-
-    -- Replacing the third point by one on the same line but the opposite ray adds π to the oriented
-    -- angle.
-    pub oangle-eq-add-pi_right : {p₁ p₂ p₃ p₃' : P} (h : Sbtw ℝ V p₃ p₂ p₃') (hp₁p₂ : p₁ ≢ p₂)
-        → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₁ p₂ p₃' + Real.Angle.coe π
-    oangle-eq-add-pi_right h hp₁p₂ =
-        rw (← oangle₃₂₁-eq-pi h, oangle-add hp₁p₂ (right_ne h) (left_ne h))
-
-    -- Replacing both the first and third points by ones on the same lines but the opposite rays
-    -- does not change the oriented angle (vertically opposite angles).
-    pub oangle-eq_left_right :
-        {p₁ p₁' p₂ p₃ p₃' : P} (h₁ : Sbtw ℝ V p₁ p₂ p₁') (h₃ : Sbtw ℝ V p₃ p₂ p₃')
-        → ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₁' p₂ p₃'
-    oangle-eq_left_right {p₁'} {p₂} {p₃'} h₁ h₃ =
-        oangle-eq-add-pi_left h₁ (left_ne h₃)
-        ∙ ap (◌+ Real.Angle.coe π) (oangle-eq-add-pi_right h₃ (right_ne h₁))
-        ∙ add_assoc _ _ _
-        ∙ ap (λ t. ∡⟨ V ⟩ p₁' p₂ p₃' + t) Real.Angle.coe-pi-add-coe-pi
-        ∙ add-zero _
-
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
-  pub oangle-point_reflection_right : {p₁ p₂ p₃ : P} (h₁₂ : p₁ ≢ p₂) (h₃₂ : p₃ ≢ p₂)
-      → ∡⟨ V ⟩ p₁ p₂ (⟦ AffineEquiv.point_reflection ℝ {V₁ = V} p₂ ⟧ᵃᵉ p₃)
-        ≡ ∡⟨ V ⟩ p₁ p₂ p₃ + Real.Angle.coe π
-  oangle-point_reflection_right {p₂} {p₃} h₁₂ h₃₂ = sub-eq_iff_eq-add'.0 (
-      oangle-sub_left h₁₂ h₃₂ (λ e. h₃₂ (
-        Injective.unfold (AffineEquiv.injective (AffineEquiv.point_reflection ℝ p₂)) p₃ p₂
-          (e ∙ sym (AffineEquiv.point_reflection_self ℝ p₂))))
-      ∙ Sbtw.oangle₁₂₃-eq-pi (Sbtw.point_reflection_of_ne ℝ (Ne.symm h₃₂)))
-
-  pub oangle-point_reflection_left : {p₁ p₂ p₃ : P} (h₁₂ : p₁ ≢ p₂) (h₃₂ : p₃ ≢ p₂)
-      → ∡⟨ V ⟩ (⟦ AffineEquiv.point_reflection ℝ {V₁ = V} p₂ ⟧ᵃᵉ p₁) p₂ p₃
-        ≡ ∡⟨ V ⟩ p₁ p₂ p₃ + Real.Angle.coe π
-  oangle-point_reflection_left {p₁} {p₂} {p₃} h₁₂ h₃₂ =
-      oangle_rev p₃ p₂ _
-      ∙ ap -◌ (oangle-point_reflection_right h₃₂ h₁₂)
-      ∙ neg-add _ _
-      ∙ ap₂ ◌+◌ (sym (oangle_rev p₃ p₂ p₁)) Real.Angle.neg-coe-pi
-
-pub mod Collinear where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
-    -- Replacing the first point by one on the same line does not change twice the oriented angle.
-    pub two-zsmul-oangle-eq_left :
-        {p₁ p₁' p₂ p₃ : P} (h : Collinear ℝ V ｛ p₁ ， p₂ ， p₁' ｝ˢ) (hp₁p₂ : p₁ ≢ p₂)
-        (hp₁'p₂ : p₁' ≢ p₂)
-        → # 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ # 2 •ℤ ∡⟨ V ⟩ p₁' p₂ p₃
-    two-zsmul-oangle-eq_left {p₁} {p₁'} {p₂} {p₃} h hp₁p₂ hp₁'p₂ =
-        by_em (p₃ ≡ p₂) (λ e. rw (e, oangle_self_right p₁ p₂, oangle_self_right p₁' p₂) refl)
-          λ hp₃p₂.
-            or_elim (Wbtw-or-Wbtw-or-Wbtw h)
-              (λ hw.
-                rw
-                  (Sbtw.oangle-eq-add-pi_left (Sbtw.fold (hw, (Ne.symm hp₁p₂, Ne.symm hp₁'p₂)))
-                      hp₃p₂,
-                    smul-add {M = ℤ} {A = Real.Angle} _, Real.Angle.two-zsmul-coe-pi,
-                    add-zero {M = Real.Angle} _))
-              λ hw.
-                or_elim hw (λ hw. rw (Wbtw.oangle-eq_left {p₃ = p₃} hw hp₁'p₂))
-                  λ hw. rw (Wbtw.oangle-eq_left {p₃ = p₃} (Wbtw.symm hw) hp₁p₂)
-
-    -- Replacing the third point by one on the same line does not change twice the oriented angle.
-    pub two-zsmul-oangle-eq_right :
-        {p₁ p₂ p₃ p₃' : P} (h : Collinear ℝ V ｛ p₃ ， p₂ ， p₃' ｝ˢ) (hp₃p₂ : p₃ ≢ p₂)
-        (hp₃'p₂ : p₃' ≢ p₂)
-        → # 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ # 2 •ℤ ∡⟨ V ⟩ p₁ p₂ p₃'
-    two-zsmul-oangle-eq_right {p₁} {p₂} {p₃} {p₃'} h hp₃p₂ hp₃'p₂ =
-        ap (λ x. # 2 •ℤ x) (oangle_rev p₃ p₂ p₁)
-        ∙ smul-neg {M = ℤ} _ _
-        ∙ ap -◌ (two-zsmul-oangle-eq_left h hp₃p₂ hp₃'p₂)
-        ∙ sym (smul-neg {M = ℤ} _ _)
-        ∙ ap (λ x. # 2 •ℤ x) (sym (oangle_rev p₃' p₂ p₁))
-
--- Two different points are equidistant from a third point if and only if that third point equals
--- some multiple of a `π / # 2` rotation of the vector between those points, plus the midpoint of
--- those points.
-pub dist-eq_iff_eq-smul-rotation-pi-div-two-vadd-midpoint {ℓ κ} :
-    {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p : P} (h : p₁ ≢ p₂)
-    → dist p₁ p ≡ dist p₂ p
-      ↔ ∃ λ (r : ℝ).
-        r
-            • ⟦ Orientation.rotation (EuclideanGeometry.o ⦃i = oriV⦄) (Real.Angle.coe (π / # 2)) ⟧
-                (p₂ -ᵥ p₁)
-          +ᵥ midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂
-        ≡ p
-dist-eq_iff_eq-smul-rotation-pi-div-two-vadd-midpoint {V} {p₁} {p₂} {p} h = (fwd, bwd)
-  where
-    rg : (c a b : ℝ) → c * a + c * b - (c * b + c * a) ≡ 𝟘
-    rg c a b = by_ring (reify terms) tt
-
-    rg2 : (a k : ℝ) → - - a - 𝟘 - 𝟘 + k ≡ a - 𝟘 - 𝟘 + k
-    rg2 a k = by_ring (reify terms) tt
-
-    hi' :
-        (u w : V) (c : ℝ) → ⟪ u ， u ⟫_⟨ ℝ ⟩ ≡ ⟪ w ， w ⟫_⟨ ℝ ⟩ → ⟪ u - w ， c • u + c • w ⟫_⟨ ℝ ⟩ ≡ 𝟘
-    hi' u w c e =
-        inner-sub_left {𝕜 = ℝ} u w (c • u + c • w)
-        ∙ ap₂ (λ a b. a - b)
-            (inner-add_right u (c • u) (c • w)
-              ∙ ap₂ (λ a b. a + b) (inner-smul_right u u c) (inner-smul_right u w c))
-            (inner-add_right w (c • u) (c • w)
-              ∙ ap₂ (λ a b. a + b) (inner-smul_right w u c) (inner-smul_right w w c))
-        ∙ ap₂ (λ s t. c * s + c * ⟪ u ， w ⟫_⟨ ℝ ⟩ - (c * t + c * ⟪ w ， w ⟫_⟨ ℝ ⟩)) e
-            (Real.inner_comm u w)
-        ∙ rg c _ _
-
-    hi :
-        dist p₁ p ≡ dist p₂ p
-        → ⟪ p₂ -ᵥ⟨ V ⟩ p₁ ， p -ᵥ⟨ V ⟩ midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂ ⟫_⟨ ℝ ⟩ ≡ 𝟘
-    hi hd =
-        ap₂ (λ (a : V) (b : V). ⟪ a ， b ⟫_⟨ ℝ ⟩) (sym (vsub-sub-vsub_cancel_left p₂ p₁ p))
-          (vsub-midpoint ⦃inst = _⦄ p₁ p₂ p)
-        ∙ hi' _ _ _ (
-            Real.inner_self_eq-norm-mul-norm (p -ᵥ⟨ V ⟩ p₁)
-            ∙ ap (λ t. t * t) (sym (dist-eq-norm-vsub' V p₁ p) ∙ hd ∙ dist-eq-norm-vsub' V p₂ p)
-            ∙ sym (Real.inner_self_eq-norm-mul-norm (p -ᵥ⟨ V ⟩ p₂)))
-
-    fwd :
-        dist p₁ p ≡ dist p₂ p
-        → ∃ λ (r : ℝ).
-          ◌+ᵥ◌
-            (r
-              • ⟦ Orientation.rotation {V = V} EuclideanGeometry.o (Real.Angle.coe (π / # 2)) ⟧
-                  (p₂ -ᵥ⟨ V ⟩ p₁))
-            (midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂)
-          ≡ p
-    fwd hd =
-        obtain
-          ((or_iff_right ((vsub-ne-zero {G = V}).1 (Ne.symm h))).0 (
-            (Orientation.inner-eq-zero_iff_eq-zero-or-eq-smul-rotation-pi-div-two
-                EuclideanGeometry.o).0
-              (hi hd)))
-          λ r hr. ∣ (r, sym ((eq-vadd_iff_vsub-eq p _ _).1 (sym hr))) ∣₁
-
-    kn : (u w : V) → ⟪ u ， w ⟫_⟨ ℝ ⟩ ≡ 𝟘 → ‖ - u - w ‖ ≡ ‖ u - w ‖
-    kn u w e =
-        let s : ⟪ - u - w ， - u - w ⟫_⟨ ℝ ⟩ ≡ ⟪ u - w ， u - w ⟫_⟨ ℝ ⟩ =
-          inner-sub-sub_self {𝕜 = ℝ} (- u) w
-          ∙ ap (λ t. t + ⟪ w ， w ⟫_⟨ ℝ ⟩)
-              (ap₂ (λ a b. a - b)
-                (ap₂ (λ a b. a - b)
-                  (inner-neg_left u (- u) ∙ ap (λ t. - t) (inner-neg_right {𝕜 = ℝ} u u))
-                  (inner-neg_left u w ∙ ap (λ t. - t) e ∙ neg-zero))
-                (inner-neg_right {𝕜 = ℝ} w u ∙ ap (λ t. - t) (Real.inner_comm u w ∙ e) ∙ neg-zero))
-          ∙ rg2 _ _
-          ∙ sym (
-              inner-sub-sub_self {𝕜 = ℝ} u w
-              ∙ ap (λ t. t + ⟪ w ， w ⟫_⟨ ℝ ⟩)
-                  (ap₂ (λ a b. a - b) (ap (λ t. ⟪ u ， u ⟫_⟨ ℝ ⟩ - t) e)
-                    (Real.inner_comm u w ∙ e))) in
-        (mul_self_inj (norm_nonneg (- u - w)) (norm_nonneg (u - w))).0 (
-          sym (Real.inner_self_eq-norm-mul-norm (- u - w))
-          ∙ s
-          ∙ Real.inner_self_eq-norm-mul-norm (u - w))
-
-    kn' : (c : ℝ) (x y w : V) → - x ≡ y → ⟪ c • x ， w ⟫_⟨ ℝ ⟩ ≡ 𝟘 → ‖ c • y - w ‖ ≡ ‖ c • x - w ‖
-    kn' c x y w hy e =
-        subst (λ (z : V). ‖ c • z - w ‖ ≡ ‖ c • x - w ‖) hy
-          (ap (λ (t : V). ‖ t - w ‖) (smul-neg c x) ∙ kn _ _ e)
-
-    bwd' : (r : ℝ)
-        → dist p₁ (
-            ◌+ᵥ◌
-              (r
-                • ⟦ Orientation.rotation {V = V} EuclideanGeometry.o (Real.Angle.coe (π / # 2)) ⟧
-                    (p₂ -ᵥ⟨ V ⟩ p₁))
-              (midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂))
-          ≡ dist p₂ (
-              ◌+ᵥ◌
-                (r
-                  • ⟦ Orientation.rotation {V = V} EuclideanGeometry.o (Real.Angle.coe (π / # 2)) ⟧
-                      (p₂ -ᵥ⟨ V ⟩ p₁))
-                (midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂))
-    bwd' r =
-        dist-eq-norm-vsub V p₁ _
-        ∙ ap (λ (t : V). ‖ t ‖)
-            (vsub-vadd-eq-vsub-sub p₁ _ _
-              ∙ ap₂ (λ (a : V) (b : V). a - b) (left_vsub-midpoint ⦃inst = _⦄ p₁ p₂) refl)
-        ∙ kn' _ _ _ _ (neg-vsub-eq-vsub_rev p₂ p₁) (
-            Orientation.inner-smul-rotation-pi-div-two-smul_right EuclideanGeometry.o
-              (p₂ -ᵥ⟨ V ⟩ p₁) r _)
-        ∙ sym (
-            dist-eq-norm-vsub V p₂ _
-            ∙ ap (λ (t : V). ‖ t ‖)
-                (vsub-vadd-eq-vsub-sub p₂ _ _
-                  ∙ ap₂ (λ (a : V) (b : V). a - b) (right_vsub-midpoint ⦃inst = _⦄ p₁ p₂) refl))
-
-    bwd :
-        (∃ λ (r : ℝ).
-          ◌+ᵥ◌
-            (r
-              • ⟦ Orientation.rotation {V = V} EuclideanGeometry.o (Real.Angle.coe (π / # 2)) ⟧
-                  (p₂ -ᵥ⟨ V ⟩ p₁))
-            (midpoint ℝ V ⦃inst = invertible_two⦄ p₁ p₂)
-          ≡ p)
-        → dist p₁ p ≡ dist p₂ p
-    bwd hr = obtain hr λ r e. subst (λ q. dist p₁ q ≡ dist p₂ q) e (bwd' r)
-
-pub mod Collinear where
-  -- Given two pairs of distinct points on the same line, such that the vectors between those
-  -- pairs of points are on the same ray (oriented in the same direction on that line), and a fifth
-  -- point, the angles at the fifth point between each of those two pairs of points have the same
-  -- sign.
-  pub oangle-sign_of_SameRay-vsub {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ p₄ : P}
-      (p₅ : P) (hp₁p₂ : p₁ ≢ p₂) (hp₃p₄ : p₃ ≢ p₄) (hc : Collinear ℝ V ｛ p₁ ， p₂ ， p₃ ， p₄ ｝ˢ)
-      (hr : SameRay ℝ (p₂ -ᵥ⟨ V ⟩ p₁) (p₄ -ᵥ p₃))
-      → Real.Angle.sign (∡⟨ V ⟩ p₁ p₅ p₂) ≡ Real.Angle.sign (∡⟨ V ⟩ p₃ p₅ p₄)
-  oangle-sign_of_SameRay-vsub {V} {P} {p₁} {p₂} {p₃} {p₄} p₅ hp₁p₂ hp₃p₄ hc hr =
-      by_em (Collinear ℝ V ｛ p₅ ， p₁ ， p₂ ｝ˢ)
-        (λ h.
-          let z : (a b c : P) → Collinear ℝ V ｛ a ， b ， c ｝ˢ → Real.Angle.sign (∡⟨ V ⟩ b a c) ≡ 𝟘 =
-            λ a b c h. Real.Angle.sign-eq-zero_iff.1 (oangle-eq-zero-or-eq-pi_iff_Collinear.1
-                (subst (λ (t : Set P). Collinear ℝ V t) (Set.insert_comm a b _) h)) in
-          let c5 : Collinear ℝ V (insert ⦃i = Set.has_insert⦄ p₅ ｛ p₁ ， p₂ ， p₃ ， p₄ ｝ˢ) =
-            (Collinear-insert_iff_of_ne hc (Set.mem-insert p₁ _)
-                (Set.mem-insert_of_mem p₁ (Set.mem-insert p₂ _)) hp₁p₂).1
-              h in
-          z _ _ _ h
-          ∙ sym (
-              z p₅ p₃ p₄ (
-                (Collinear-insert_iff_of_ne hc
-                    (Set.mem-insert_of_mem p₁ (Set.mem-insert_of_mem p₂ (Set.mem-insert p₃ _)))
-                    (Set.mem-insert_of_mem p₁
-                      (Set.mem-insert_of_mem p₂ (Set.mem-insert_of_mem p₃ (Set.mem-singleton p₄))))
-                    hp₃p₄).0
-                  c5)))
-        λ n.
-          let w = p₂ -ᵥ⟨ V ⟩ p₁ in
-          let hw : w ≢ 𝟘 = vsub-ne-zero.1 (Ne.symm hp₁p₂) in
-          let A = affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ in
-          let g : ℝ × V → P × (P × P) = λ x. (x.0 • w +ᵥ p₁, (p₅, x.1 +ᵥ (x.0 • w +ᵥ p₁))) in
-          let D : Set (ℝ × V) = Set.univ ×ˢ set_of λ (y : V). SameRayᵖ ℝ w y ∧ᵖ y ≢ᵖ 𝟘 in
-          let dir : (r : ℝ) → r • w ∈ AffineSubspace.direction A = λ r.
-            subst (λ (S : Submodule ℝ V). r • w ∈ S)
-              (sym (direction-affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ))
-              (smul-vsub_rev_mem-vector_span-pair r p₁ p₂) in
-          let key : (t : ℝ) → t • w +ᵥ p₁ ∈ A = λ t.
-            AffineSubspace.vadd-mem_of_mem-direction (dir t) (left_mem-affine_span-pair ℝ p₁ p₂) in
-          let key2 : (t : ℝ) (v : V) → SameRay ℝ w v → v +ᵥ (t • w +ᵥ p₁) ∈ A = λ t v hv.
-            obtain ((exists_nonneg_left_iff_SameRay {R = ℝ} hw).1 hv)
-              λ r hq. rw (← hq.1) (AffineSubspace.vadd-mem_of_mem-direction (dir r) (key t)) in
-          let nm : p₅ ∈ A → ⊥ = λ h. n ((insert_iff_of_mem-affine_span h).1 (pair ℝ p₁ p₂)) in
-          let nA : (y : P) → y ∈ A → y ≢ p₅ = λ y h e. nm (rw e at h) in
-          let mD : (x : ℝ × V) → x ∈ D → SameRay ℝ w x.1 × x.1 ≢ 𝟘 =
-            λ x hx. dec (Set.mem-of_pred.0 (Set.mem-prod.0 hx).1) in
-          let ne13 : (q : P) (v : V) → v ≢ 𝟘 → q ≢ v +ᵥ q = λ q v h0 e. neg-ne-zero.1 h0 (
-            sym (zero-sub v)
-            ∙ ap (λ (a : V). a - v) (sym (vsub_self {G = V} q))
-            ∙ sym (vsub-vadd-eq-vsub-sub q q v)
-            ∙ ap (◌-ᵥ◌ {G = V} q) (sym e)
-            ∙ vsub_self q) in
-          let ha : ContinuousOn (λ (x : ℝ × V). x.0 • w +ᵥ p₁) D =
-            ContinuousOn.fun-vadd {M = V} {X = P}
-              (ContinuousOn.fun-smul {M = ℝ} {X = V}
-                ⦃csmMX = IsBoundedSMul.continuous_smul ⦃bsmαβ = NormedSpace.to_is_bounded_smul⦄⦄
-                (ContinuousOn.fst (ContinuousOn.id' D)) ContinuousOn.const)
-              ContinuousOn.const in
-          let mk : (q q' : P)
-              → q ∈ A
-              → SameRay ℝ w (q' -ᵥ⟨ V ⟩ q)
-              → q' -ᵥ⟨ V ⟩ q ≢ 𝟘
-              → (q, (p₅, q')) ∈ g '' D =
-            λ q q' hq hv h0.
-              obtain (vadd_left_mem-affine_span-pair.0 (rw (← vsub-vadd {G = V} q p₁) at hq)) λ r e.
-                (Set.mem-image g D _).1 (
-                  ∣ ((r, q' -ᵥ q),
-                    (Set.mem-prod.1 (Set.mem-univ _, Set.mem-of_pred.1 (in_and hv (enc h0))),
-                    ap (λ (y : P). (y, (p₅, (q' -ᵥ⟨ V ⟩ q) +ᵥ y)))
-                        (ap (λ (u : V). u +ᵥ p₁) e ∙ vsub-vadd {G = V} q p₁)
-                      ∙ ap (λ (y : P). (q, (p₅, y))) (vsub-vadd {G = V} q' q))) ∣₁) in
-          Real.Angle.sign-eq_of_ContinuousOn {f = λ (y : P × (P × P)). ∡⟨ V ⟩ y.0 y.1.0 y.1.1}
-            (IsConnected.image
-              (IsConnected.prod (IsConnected.univ {α = ℝ})
-                (IsConnected.set_of_pred-SameRay-and-ne-zero hw))
-              g
-              (ContinuousOn.prod_mk ha (
-                ContinuousOn.prod_mk ContinuousOn.const (
-                  ContinuousOn.fun-vadd {M = V} {X = P} (ContinuousOn.snd (ContinuousOn.id' D))
-                    ha))))
-            (ContinuousOn.of_forall_ContinuousAt λ z hz. obtain ((Set.mem-image g D z).0 hz) λ x hx.
-              rw (← hx.1) (
-                ContinuousAt.oangle {x = g x} (nA _ (key x.0)) (nA _ (key2 x.0 x.1 (mD x hx.0).0))))
-            (λ z hz. obtain ((Set.mem-image g D z).0 hz) λ x hx. rw (← hx.1) (
-              oangle-ne-zero-and-ne-pi_iff_AffineIndependent.1 (
-                AffineIndependent.of_ne_of_mem_of_not_mem_of_mem (ne13 _ x.1 (mD x hx.0).1)
-                  (key x.0) nm (key2 x.0 x.1 (mD x hx.0).0))))
-            (mk p₃ p₄
-              (mem-affine_span_of_mem_of_ne hc (Set.mem-insert p₁ _)
-                (Set.mem-insert_of_mem p₁ (Set.mem-insert p₂ _))
-                (Set.mem-insert_of_mem p₁ (Set.mem-insert_of_mem p₂ (Set.mem-insert p₃ _))) hp₁p₂)
-              hr (vsub-ne-zero.1 (Ne.symm hp₃p₄)))
-            (mk p₁ p₂ (left_mem-affine_span-pair ℝ p₁ p₂) SameRay.rfl hw)
-
-pub mod Sbtw where
-  -- Given three points in strict order on the same line, and a fourth point, the angles at the
-  -- fourth point between the first and second or second and third points have the same sign.
-  pub oangle-sign-eq {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P} (p₄ : P)
-      (h : Sbtw ℝ V p₁ p₂ p₃)
-      → Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₂) ≡ Real.Angle.sign (∡⟨ V ⟩ p₂ p₄ p₃)
-  oangle-sign-eq {p₂} {p₃} p₄ h =
-      Collinear.oangle-sign_of_SameRay-vsub p₄ (left_ne h) (ne_right h)
-        (rw (Set.insert-eq_of_mem (Set.mem-insert p₂ ｛ p₃ ｝ˢ)) (Wbtw.collinear (wbtw h)))
-        (Wbtw.SameRay-vsub (wbtw h))
-
-pub mod Wbtw where
-  -- Given three points in weak order on the same line, with the first not equal to the second,
-  -- and a fourth point, the angles at the fourth point between the first and second or first and
-  -- third points have the same sign.
-  pub oangle-sign-eq_of_ne_left {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P} (p₄ : P)
-      (h : Wbtw ℝ V p₁ p₂ p₃) (hne : p₁ ≢ p₂)
-      → Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₂) ≡ Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₃)
-  oangle-sign-eq_of_ne_left {p₁} {p₂} p₄ h hne =
-      Collinear.oangle-sign_of_SameRay-vsub p₄ hne (left_ne_right_of_ne_left h (Ne.symm hne))
-        (rw (Set.insert_comm p₂ p₁, Set.insert-eq_of_mem (Set.mem-insert p₁ _)) (collinear h))
-        (SameRay-vsub_left h)
-
-pub mod Sbtw where
-  -- Given three points in strict order on the same line, and a fourth point, the angles at the
-  -- fourth point between the first and second or first and third points have the same sign.
-  pub oangle-sign-eq_left {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P} (p₄ : P)
-      (h : Sbtw ℝ V p₁ p₂ p₃)
-      → Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₂) ≡ Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₃)
-  oangle-sign-eq_left p₄ h = Wbtw.oangle-sign-eq_of_ne_left p₄ (wbtw h) (left_ne h)
-
-pub mod Wbtw where
-  -- Given three points in weak order on the same line, with the second not equal to the third,
-  -- and a fourth point, the angles at the fourth point between the second and third or first and
-  -- third points have the same sign.
-  pub oangle-sign-eq_of_ne_right {ℓ κ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ {p₁ p₂ p₃ : P} (p₄ : P)
-      (h : Wbtw ℝ V p₁ p₂ p₃) (hne : p₂ ≢ p₃)
-      → Real.Angle.sign (∡⟨ V ⟩ p₂ p₄ p₃) ≡ Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₃)
-  oangle-sign-eq_of_ne_right {p₁} {p₂} {p₃} p₄ h hne =
-      ap Real.Angle.sign (oangle_rev p₃ p₄ p₂)
-      ∙ Real.Angle.sign-neg _
-      ∙ ap -◌ (oangle-sign-eq_of_ne_left p₄ (symm h) (Ne.symm hne))
-      ∙ sym (Real.Angle.sign-neg _)
-      ∙ ap Real.Angle.sign (sym (oangle_rev p₃ p₄ p₁))
-
-pub mod Sbtw where
-  mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-      ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-      ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
-    -- Given three points in strict order on the same line, and a fourth point, the angles at the
-    -- fourth point between the second and third or first and third points have the same sign.
-    pub oangle-sign-eq_right : {p₁ p₂ p₃ : P} (p₄ : P) (h : Sbtw ℝ V p₁ p₂ p₃)
-        → Real.Angle.sign (∡⟨ V ⟩ p₂ p₄ p₃) ≡ Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₃)
-    oangle-sign-eq_right p₄ h = Wbtw.oangle-sign-eq_of_ne_right p₄ (wbtw h) (ne_right h)
-
-    -- Given two lines intersecting at a common point lying strictly between the defining points on
-    -- each line. Fixing one point from each line as the endpoints, choosing either remaining point
-    -- as the vertex yields oriented angles with the same sign.
-    pub oangle-sign-eq_of_Sbtw :
-        {p p₁ p₂ p₃ p₄ : P} (hp₁₃ : Sbtw ℝ V p₁ p p₃) (hp₂₄ : Sbtw ℝ V p₂ p p₄)
-        → Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₂) ≡ Real.Angle.sign (∡⟨ V ⟩ p₁ p₃ p₂)
-    oangle-sign-eq_of_Sbtw {p} {p₃} {p₄} hp₁₃ hp₂₄ = rw (← oangle-eq_right (symm hp₂₄),
-        oangle-sign-eq p₄ hp₁₃, ← oangle-rotate-sign p p₄ p₃, oangle-sign-eq p₃ (symm hp₂₄),
-        oangle-eq_left (symm hp₁₃))
-
-    -- Given two lines sharing a common point lying strictly outside the segments determined by the
-    -- defining points. Fixing one point from each line as the endpoints, choosing either remaining
-    -- point as the vertex yields oriented angles with the same sign.
-    pub oangle-sign-eq_of_Sbtw_left :
-        {p p₁ p₂ p₃ p₄ : P} (hp₁₃ : Sbtw ℝ V p p₁ p₃) (hp₂₄ : Sbtw ℝ V p p₂ p₄)
-        → Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₂) ≡ Real.Angle.sign (∡⟨ V ⟩ p₁ p₃ p₂)
-    oangle-sign-eq_of_Sbtw_left {p} {p₃} {p₄} hp₁₃ hp₂₄ = rw (oangle-eq_right (symm hp₂₄),
-        oangle-sign-eq_right p₄ (symm hp₁₃), oangle-rotate-sign p p₃ p₄,
-        ← oangle-sign-eq_left p₃ hp₂₄, oangle-eq_left (symm hp₁₃))
-
-pub mod AffineSubspace where
-  pub mod SSameSide where
-    -- Given two points in an affine subspace, the angles between those two points at two other
-    -- points on the same side of that subspace have the same sign.
-    pub oangle-sign-eq {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-        ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄
-        {s : AffineSubspace ℝ V P} {p₁ p₂ p₃ p₄ : P} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s)
-        (hp₃p₄ : SSameSide s p₃ p₄)
-        → Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₂) ≡ Real.Angle.sign (∡⟨ V ⟩ p₁ p₃ p₂)
-    unfolding Set ◌∈ᵖ◌
-    oangle-sign-eq {V} {P} {s} {p₁} {p₂} {p₃} hp₁ hp₂ hp₃p₄ =
-        by_em (p₁ ≡ p₂) (λ h. simp (h, oangle_self_left_right, Real.Angle.sign-zero))
-          λ h.
-            let t = set_of (SSameSideᵖ s p₃) in
-            let g : P → P × (P × P) = λ p. (p₁, (p, p₂)) in
-            let d : (q : P) → q ∈ s → (x : P) → x ∈ t → q ≢ x =
-              λ q hq x hx a. (AffineSubspace.SSameSide.unfold (rw (← a) at (enc hx))).1.1 hq in
-            let hc =
-              IsConnected.image
-                (IsConnected-set_of_pred-SSameSide (AffineSubspace.SSameSide.unfold hp₃p₄).1.0
-                  (nonempty hp₃p₄))
-                g
-                (ContinuousOn.prod_mk ContinuousOn.const
-                  (ContinuousOn.prod_mk (ContinuousOn.id' t) ContinuousOn.const)) in
-            let hf = ContinuousOn.of_forall_ContinuousAt λ _ hp.
-              ContinuousAt.oangle
-                (obtain (simp Set.mem-image at hp) λ x (hx, r). rw (← r) (d p₁ hp₁ x hx))
-                (obtain (simp Set.mem-image at hp) λ x (hx, r). rw (← r) (d p₂ hp₂ x hx)) in
-            let hsp : (p : P × (P × P))
-                → p ∈ g '' t
-                → ∡⟨ V ⟩ p.0 p.1.0 p.1.1 ≢ 𝟘 × ∡⟨ V ⟩ p.0 p.1.0 p.1.1 ≢ Real.Angle.coe π =
-              λ _ hp. obtain (simp Set.mem-image at hp) λ _ (hp', r). rw (← r) (
-                oangle-ne-zero-and-ne-pi_iff_AffineIndependent.1 (
-                  AffineIndependent.of_ne_of_mem_of_not_mem_of_mem h hp₁
-                    (AffineSubspace.SSameSide.unfold hp').1.1 hp₂)) in
-            Real.Angle.sign-eq_of_ContinuousOn hc hf hsp
-              (Set.mem-image_of_mem g
-                (dec (self_iff.1 (nonempty hp₃p₄, (AffineSubspace.SSameSide.unfold hp₃p₄).1.0))))
-              (Set.mem-image_of_mem g (dec hp₃p₄))
-
-  pub mod SOppSide where
-    -- Given two points in an affine subspace, the angles between those two points at two other
-    -- points on opposite sides of that subspace have opposite signs.
-    pub oangle-sign-eq-neg {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-        ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄
-        {s : AffineSubspace ℝ V P} {p₁ p₂ p₃ p₄ : P} (hp₁ : p₁ ∈ s) (hp₂ : p₂ ∈ s)
-        (hp₃p₄ : SOppSide s p₃ p₄)
-        → Real.Angle.sign (∡⟨ V ⟩ p₁ p₄ p₂) ≡ - Real.Angle.sign (∡⟨ V ⟩ p₁ p₃ p₂)
-    oangle-sign-eq-neg {P} {s} {p₁} {p₂} {p₃} hp₁ hp₂ hp₃p₄ =
-        sym (
-          SSameSide.oangle-sign-eq hp₁ hp₂
-            (trans (symm hp₃p₄) (point_reflection hp₁ (left_not_mem hp₃p₄))))
-        ∙ sym (oangle-rotate-sign p₁ (DFunLike.coe (AffineEquiv.point_reflection ℝ p₁) p₃) p₂)
-        ∙ Sbtw.oangle-sign-eq p₂ (Sbtw.symm (Sbtw.point_reflection_of_ne ℝ hp₁p₃))
-        ∙ sym (oangle-swap₁₃-sign p₃ p₂ p₁)
-        ∙ ap (λ x. - x) (oangle-rotate-sign p₁ p₃ p₂)
+  pub from mathlib.Data.Set.Defs.Set use image, univ
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem, mem-univ
+
+pub mod Orientation where
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃ipV : InnerProductSpace ℝ V⦄
+      ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄ (o : Orientation ℝ V (Fin 2)) where
+    -- The oriented angle from `x` to `y`, modulo `# 2 * π`. If either vector is 0, this is 0.
+    -- See `InnerProductGeometry.angle` for the corresponding unoriented angle definition.
+    unfoldable pub oangle : (x y : V) → Real.Angle
+    oangle x y = Real.Angle.coe (Complex.arg (⟦ kahler o ⟧₂ x y))
+
+    -- Oriented angles are continuous when the vectors involved are nonzero.
+    pub ContinuousAt-oangle :
+        {x : V × V} (hx1 : x.0 ≢ 𝟘) (hx2 : x.1 ≢ 𝟘) → ContinuousAt (λ y. oangle y.0 y.1) x
+    unfolding AlgHom.to_linear_map Algebra.of_id Complex.of_real_am Complex.of_real_clm
+        Complex.of_real_li DFunLike.coe Function.uncurry LinearIsometry.to_continuous_linear_map
+        LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.lsmul LinearMap.mk₂
+        LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_continuous_linear_map oangle area_form' kahler
+        innerₛₗ
+    ContinuousAt-oangle a b =
+        ContinuousAt.comp (Complex.ContinuousAt-arg-coe-Angle (kahler-ne-zero o a b)) (
+          Continuous.continuous_at (
+            Continuous.add (Continuous.comp Complex.Continuous-of_real continuous-inner) (
+              Continuous.mul
+                (Continuous.comp Complex.Continuous-of_real
+                  (ContinuousLinearMap.continuous₂ (area_form' o)))
+                Continuous.const)))
+
+    -- If the first vector passed to `oangle` is 0, the result is 0.
+    pub oangle-zero_left : (x : V) → oangle 𝟘 x ≡ 𝟘
+    unfolding DFunLike.coe oangle Real.Angle.coe
+    oangle-zero_left x =
+        ap {A = V →ₗ⟨ ℝ ⟩ ℂ} (λ f. Real.Angle.coe (Complex.arg (⟦ f ⟧ x)))
+          (map-zero {M = V} (kahler o))
+        ∙ ap Real.Angle.coe Complex.arg-zero
+
+    -- If the second vector passed to `oangle` is 0, the result is 0.
+    pub oangle-zero_right : (x : V) → oangle x 𝟘 ≡ 𝟘
+    unfolding oangle Real.Angle.coe
+    oangle-zero_right x =
+        ap (λ w. Real.Angle.coe (Complex.arg w)) (map-zero _) ∙ ap Real.Angle.coe Complex.arg-zero
+
+    -- If the two vectors passed to `oangle` are the same, the result is 0.
+    pub oangle_self : (x : V) → oangle x x ≡ 𝟘
+    unfolding oangle Real.Angle Real.Angle.coe
+    oangle_self x =
+        rw (kahler_apply_self o x, ← Complex.of_real-pow,
+            Complex.arg-of_real_of_nonneg (Even.pow_nonneg (Even.two-mul 𝟙) ‖ x ‖))
+          refl
+
+    -- If the angle between two vectors is nonzero, the first vector is nonzero.
+    pub left_ne-zero_of_oangle-ne-zero : {x y : V} (h : oangle x y ≢ 𝟘) → x ≢ 𝟘
+    left_ne-zero_of_oangle-ne-zero {y} h e = h (rw (e, oangle-zero_left y) refl)
+
+    -- If the angle between two vectors is nonzero, the second vector is nonzero.
+    pub right_ne-zero_of_oangle-ne-zero : {x y : V} (h : oangle x y ≢ 𝟘) → y ≢ 𝟘
+    right_ne-zero_of_oangle-ne-zero {x} h e = h (rw (e, oangle-zero_right x) refl)
+
+    -- If the angle between two vectors is nonzero, the vectors are not equal.
+    pub ne_of_oangle-ne-zero : {x y : V} (h : oangle x y ≢ 𝟘) → x ≢ y
+    ne_of_oangle-ne-zero {y} h e = h (rw (e, oangle_self y) refl)
+
+    -- If the angle between two vectors is `π`, the first vector is nonzero.
+    pub left_ne-zero_of_oangle-eq-pi : {x y : V} (h : oangle x y ≡ Real.Angle.coe π) → x ≢ 𝟘
+    left_ne-zero_of_oangle-eq-pi {y} h =
+        left_ne-zero_of_oangle-ne-zero {y = y} (rw h Real.Angle.pi-ne-zero)
+
+    -- If the angle between two vectors is `π`, the second vector is nonzero.
+    pub right_ne-zero_of_oangle-eq-pi : {x y : V} (h : oangle x y ≡ Real.Angle.coe π) → y ≢ 𝟘
+    right_ne-zero_of_oangle-eq-pi {x} h =
+        right_ne-zero_of_oangle-ne-zero {x = x} (rw h Real.Angle.pi-ne-zero)
+
+    -- If the angle between two vectors is `π`, the vectors are not equal.
+    pub ne_of_oangle-eq-pi : {x y : V} (h : oangle x y ≡ Real.Angle.coe π) → x ≢ y
+    ne_of_oangle-eq-pi h = ne_of_oangle-ne-zero (rw h Real.Angle.pi-ne-zero)
+
+    -- If the angle between two vectors is `π / # 2`, the first vector is nonzero.
+    pub left_ne-zero_of_oangle-eq-pi-div-two :
+        {x y : V} (h : oangle x y ≡ Real.Angle.coe (π / # 2)) → x ≢ 𝟘
+    left_ne-zero_of_oangle-eq-pi-div-two {y} h =
+        left_ne-zero_of_oangle-ne-zero {y = y} (rw h Real.Angle.pi-div-two-ne-zero)
+
+    -- If the angle between two vectors is `π / # 2`, the second vector is nonzero.
+    pub right_ne-zero_of_oangle-eq-pi-div-two :
+        {x y : V} (h : oangle x y ≡ Real.Angle.coe (π / # 2)) → y ≢ 𝟘
+    right_ne-zero_of_oangle-eq-pi-div-two {x} h =
+        right_ne-zero_of_oangle-ne-zero {x = x} (rw h Real.Angle.pi-div-two-ne-zero)
+
+    -- If the angle between two vectors is `π / # 2`, the vectors are not equal.
+    pub ne_of_oangle-eq-pi-div-two : {x y : V} (h : oangle x y ≡ Real.Angle.coe (π / # 2)) → x ≢ y
+    ne_of_oangle-eq-pi-div-two h = ne_of_oangle-ne-zero (rw h Real.Angle.pi-div-two-ne-zero)
+
+    -- If the angle between two vectors is `- π / # 2`, the first vector is nonzero.
+    pub left_ne-zero_of_oangle-eq-neg-pi-div-two :
+        {x y : V} (h : oangle x y ≡ Real.Angle.coe (- π / # 2)) → x ≢ 𝟘
+    left_ne-zero_of_oangle-eq-neg-pi-div-two {y} h =
+        left_ne-zero_of_oangle-ne-zero {y = y} (rw h Real.Angle.neg-pi-div-two-ne-zero)
+
+    -- If the angle between two vectors is `- π / # 2`, the second vector is nonzero.
+    pub right_ne-zero_of_oangle-eq-neg-pi-div-two :
+        {x y : V} (h : oangle x y ≡ Real.Angle.coe (- π / # 2)) → y ≢ 𝟘
+    right_ne-zero_of_oangle-eq-neg-pi-div-two {x} h =
+        right_ne-zero_of_oangle-ne-zero {x = x} (rw h Real.Angle.neg-pi-div-two-ne-zero)
+
+    -- If the angle between two vectors is `- π / # 2`, the vectors are not equal.
+    pub ne_of_oangle-eq-neg-pi-div-two :
+        {x y : V} (h : oangle x y ≡ Real.Angle.coe (- π / # 2)) → x ≢ y
+    ne_of_oangle-eq-neg-pi-div-two h = ne_of_oangle-ne-zero (rw h Real.Angle.neg-pi-div-two-ne-zero)
+
+    -- If the sign of the angle between two vectors is nonzero, the first vector is nonzero.
+    pub left_ne-zero_of_oangle-sign-ne-zero :
+        {x y : V} (h : Real.Angle.sign (oangle x y) ≢ 𝟘) → x ≢ 𝟘
+    left_ne-zero_of_oangle-sign-ne-zero h =
+        left_ne-zero_of_oangle-ne-zero (Real.Angle.sign-ne-zero_iff.0 h).0
+
+    -- If the sign of the angle between two vectors is nonzero, the second vector is nonzero.
+    pub right_ne-zero_of_oangle-sign-ne-zero :
+        {x y : V} (h : Real.Angle.sign (oangle x y) ≢ 𝟘) → y ≢ 𝟘
+    right_ne-zero_of_oangle-sign-ne-zero h =
+        right_ne-zero_of_oangle-ne-zero (Real.Angle.sign-ne-zero_iff.0 h).0
+
+    -- If the sign of the angle between two vectors is nonzero, the vectors are not equal.
+    pub ne_of_oangle-sign-ne-zero : {x y : V} (h : Real.Angle.sign (oangle x y) ≢ 𝟘) → x ≢ y
+    ne_of_oangle-sign-ne-zero h = ne_of_oangle-ne-zero (Real.Angle.sign-ne-zero_iff.0 h).0
+
+    -- If the sign of the angle between two vectors is positive, the first vector is nonzero.
+    pub left_ne-zero_of_oangle-sign-eq-one :
+        {x y : V} (h : Real.Angle.sign (oangle x y) ≡ 𝟙) → x ≢ 𝟘
+    left_ne-zero_of_oangle-sign-eq-one {y} h =
+        left_ne-zero_of_oangle-sign-ne-zero {y = y} (rw h (dec (of_decide-eq-true refl)))
+
+    -- If the sign of the angle between two vectors is positive, the second vector is nonzero.
+    pub right_ne-zero_of_oangle-sign-eq-one :
+        {x y : V} (h : Real.Angle.sign (oangle x y) ≡ 𝟙) → y ≢ 𝟘
+    right_ne-zero_of_oangle-sign-eq-one h = right_ne-zero_of_oangle-sign-ne-zero λ e. n (sym h ∙ e)
       where
-        hp₁p₃ : p₁ ≢ p₃
-        hp₁p₃ e = left_not_mem hp₃p₄ (subst (λ x. x ∈ s) e hp₁)
+        n : 𝟙 {α = SignType} ≢ 𝟘
+        n = dec (of_decide-eq-true refl)
 
-mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-    ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄
-    ⦃hd2 : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃oriV : Module.Oriented ℝ V (Fin 2)⦄ where
-  -- The unoriented angles at `p₂` between `p₁` and `p₃`, and between `p₃` and `p₄`, are equal if
-  -- and only if the oriented angles are equal (`p₃` lies on the angle bisector) or one of `p₁` and
-  -- `p₄` is weakly between `p₂` and the other.
-  pub angle-eq_iff_oangle-eq-or-Wbtw : {p₁ p₂ p₃ p₄ : P} (hp₁ : p₁ ≢ p₂) (hp₄ : p₄ ≢ p₂)
-      → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₃ p₂ p₄
-        ↔ ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₃ p₂ p₄ ∨₁ Wbtw ℝ V p₂ p₁ p₄ ∨₁ Wbtw ℝ V p₂ p₄ p₁
-  unfolding EuclideanGeometry.oangle angle
-  angle-eq_iff_oangle-eq-or-Wbtw {p₁} {p₂} hp₁ hp₄ =
-      let n₁ = vsub-ne-zero.1 hp₁ in
-      let n₄ = vsub-ne-zero.1 hp₄ in
-      Iff.trans (Orientation.angle-eq_iff_oangle-eq-or-SameRay EuclideanGeometry.o n₁ n₄) (
-        ∨_congr Iff.rfl
-          (λ h. obtain (SameRay.exists_pos_left h n₁ n₄) λ r hr.
-              simp (one-smul ℝ {α = V}, vsub-vadd {G = V} {P = P}, hr.1) at
-                (Wbtw.or-Wbtw-smul-vadd_of_nonneg p₂ (◌-ᵥ◌ {G = V} p₁ p₂) zero-le-one
-                  (le_of_lt hr.0)),
-            λ h. or_elim h Wbtw.SameRay-vsub_left λ w. SameRay.symm (Wbtw.SameRay-vsub_left w)))
+    -- If the sign of the angle between two vectors is positive, the vectors are not equal.
+    pub ne_of_oangle-sign-eq-one : {x y : V} (h : Real.Angle.sign (oangle x y) ≡ 𝟙) → x ≢ y
+    ne_of_oangle-sign-eq-one h = ne_of_oangle-sign-ne-zero λ e. n (sym h ∙ e)
+      where
+        n : 𝟙 {α = SignType} ≢ 𝟘
+        n = dec (of_decide-eq-true refl)
 
-  -- If `p₃` bisects the angle `∡⟨ V ⟩ p₁ p₂ p₄`, and `p₃` and `p₄` lie on the same side of the line
-  -- `p₁ p₂`, then the unoriented angle `∠⟨ V ⟩ p₁ p₂ p₃` is half `∠⟨ V ⟩ p₁ p₂ p₄`.
-  pub angle-eq-angle-div-two_of_oangle-eq_of_SSameSide :
-      {p₁ p₂ p₃ p₄ : P} (h₁₂ : p₁ ≢ p₂) (ha : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₃ p₂ p₄)
-      (hs : AffineSubspace.SSameSide (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) p₃ p₄)
-      → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₁ p₂ p₄ / # 2
-  angle-eq-angle-div-two_of_oangle-eq_of_SSameSide {p₁} {p₂} {p₃} {p₄} h₁₂ ha hs =
-      let h₃₂ : p₃ ≢ p₂ =
-        λ a. AffineSubspace.SSameSide.left_not_mem hs (rw a (right_mem-affine_span-pair ℝ p₁ p₂)) in
-      let h₄₂ : p₄ ≢ p₂ = λ a.
-        AffineSubspace.SSameSide.right_not_mem hs (rw a (right_mem-affine_span-pair ℝ p₁ p₂)) in
-      let hadd = oangle-add {V = V} h₁₂ h₃₂ h₄₂ in
-      let h : ∡⟨ V ⟩ p₁ p₂ p₃ ≢ Real.Angle.coe π = λ h. AffineSubspace.SSameSide.left_not_mem hs (
-        Collinear.mem-affine_span_of_mem_of_ne (oangle-eq-zero-or-eq-pi_iff_Collinear.0 (or_inr h))
-          (Set.mem-insert p₁ _) (Set.mem-insert_of_mem p₁ (Set.mem-insert p₂ _))
-          (Set.mem-insert_of_mem p₁ (Set.mem-insert_of_mem p₂ (Set.mem-singleton p₃))) h₁₂) in
-      let T = Real.Angle.to_real in
-      let e : T (∡⟨ V ⟩ p₁ p₂ p₃) ≡ T (∡⟨ V ⟩ p₁ p₂ p₄) / # 2 =
-        sym (add_self_div-two ⦃h = CharZero.NeZero-two⦄ _)
-        ∙ ap (λ a. (T (∡⟨ V ⟩ p₁ p₂ p₃) + T a) / # 2) ha
-        ∙ (div_left_inj' {G₀ = ℝ} (OfNat.of_nat-ne-zero 2)).1 (
-            sym (
-              Real.Angle.to_real-add-eq-to_real-add-to_real h (rw ha at h) (
-                or_inr (
-                  sym (oangle-swap₂₃-sign p₁ p₃ p₂)
-                  ∙ ap -◌ (
+    -- If the sign of the angle between two vectors is negative, the first vector is nonzero.
+    pub left_ne-zero_of_oangle-sign-eq-neg-one :
+        {x y : V} (h : Real.Angle.sign (oangle x y) ≡ - 𝟙) → x ≢ 𝟘
+    left_ne-zero_of_oangle-sign-eq-neg-one h =
+        left_ne-zero_of_oangle-sign-ne-zero λ e. n (sym h ∙ e)
+      where
+        n : - 𝟙 {α = SignType} ≢ 𝟘
+        n = dec (of_decide-eq-true refl)
+
+    -- If the sign of the angle between two vectors is negative, the second vector is nonzero.
+    pub right_ne-zero_of_oangle-sign-eq-neg-one :
+        {x y : V} (h : Real.Angle.sign (oangle x y) ≡ - 𝟙) → y ≢ 𝟘
+    right_ne-zero_of_oangle-sign-eq-neg-one h =
+        right_ne-zero_of_oangle-sign-ne-zero λ e. n (sym h ∙ e)
+      where
+        n : - 𝟙 {α = SignType} ≢ 𝟘
+        n = dec (of_decide-eq-true refl)
+
+    -- If the sign of the angle between two vectors is negative, the vectors are not equal.
+    pub ne_of_oangle-sign-eq-neg-one : {x y : V} (h : Real.Angle.sign (oangle x y) ≡ - 𝟙) → x ≢ y
+    ne_of_oangle-sign-eq-neg-one h = ne_of_oangle-sign-ne-zero λ e. n (sym h ∙ e)
+      where
+        n : - 𝟙 {α = SignType} ≢ 𝟘
+        n = dec (of_decide-eq-true refl)
+
+    -- Swapping the two vectors passed to `oangle` negates the angle.
+    pub oangle_rev : (x y : V) → oangle y x ≡ - oangle x y
+    unfolding oangle
+    oangle_rev x y = rw (kahler-swap o y x, Complex.arg-conj-coe-Angle ((⟦ kahler o ⟧₂) x y)) refl
+
+    -- Adding the angles between two vectors in each order results in 0.
+    pub oangle-add-oangle_rev : (x y : V) → oangle x y + oangle y x ≡ 𝟘
+    oangle-add-oangle_rev x y = ap (◌+ oangle y x) (oangle_rev y x) ∙ neg-add_cancel (oangle y x)
+
+    -- Negating the first vector passed to `oangle` adds `π` to the angle.
+    pub oangle-neg_left :
+        {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) → oangle (- x) y ≡ oangle x y + Real.Angle.coe π
+    unfolding DFunLike.coe oangle
+    oangle-neg_left {x} {y} hx hy =
+        ap {A = V →ₗ⟨ ℝ ⟩ ℂ} (λ f. Real.Angle.coe (Complex.arg (⟦ f ⟧ y))) (map-neg (kahler o) x)
+        ∙ Complex.arg-neg-coe-Angle (kahler-ne-zero o hx hy)
+
+    -- Negating the second vector passed to `oangle` adds `π` to the angle.
+    pub oangle-neg_right :
+        {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) → oangle x (- y) ≡ oangle x y + Real.Angle.coe π
+    unfolding oangle
+    oangle-neg_right {y} hx hy =
+        grind only (map-neg _ y, Complex.arg-neg-coe-Angle (kahler-ne-zero o hx hy))
+
+    -- Negating the first vector passed to `oangle` does not change twice the angle.
+    pub two-zsmul-oangle-neg_left : (x y : V) → # 2 •ℤ oangle (- x) y ≡ # 2 •ℤ oangle x y
+    two-zsmul-oangle-neg_left x y =
+        by_em (x ≡ 𝟘) (λ hx. ap (λ w. # 2 •ℤ oangle w y) (ap (λ w. - w) hx ∙ neg-zero ∙ sym hx))
+          λ hx.
+            by_em (y ≡ 𝟘)
+              (λ hy.
+                ap (λ w. # 2 •ℤ oangle (- x) w) hy
+                ∙ ap (λ a. # 2 •ℤ a) (oangle-zero_right (- x) ∙ sym (oangle-zero_right x))
+                ∙ ap (λ w. # 2 •ℤ oangle x w) (sym hy))
+              λ hy.
+                ap (λ a. # 2 •ℤ a) (oangle-neg_left hx hy)
+                ∙ smul-add {M = ℤ} (# 2) (oangle x y) (Real.Angle.coe π)
+                ∙ ap (λ b. # 2 •ℤ oangle x y + b) Real.Angle.two-zsmul-coe-pi
+                ∙ add-zero (# 2 •ℤ oangle x y)
+
+    -- Negating the second vector passed to `oangle` does not change twice the angle.
+    pub two-zsmul-oangle-neg_right : (x y : V) → # 2 •ℤ oangle x (- y) ≡ # 2 •ℤ oangle x y
+    two-zsmul-oangle-neg_right x y =
+        by_em (x ≡ 𝟘)
+          (λ hx.
+            subst (λ z. # 2 •ℤ oangle z (- y) ≡ # 2 •ℤ oangle z y) (sym hx)
+              (ap (λ a. # 2 •ℤ a) (oangle-zero_left (- y) ∙ sym (oangle-zero_left y))))
+          λ hx.
+            by_em (y ≡ 𝟘)
+              (λ hy.
+                subst (λ z. # 2 •ℤ oangle x (- z) ≡ # 2 •ℤ oangle x z) (sym hy)
+                  (ap (λ a. # 2 •ℤ oangle x a) neg-zero))
+              λ hy.
+                ap (λ a. # 2 •ℤ a) (oangle-neg_right hx hy)
+                ∙ smul-add {M = ℤ} (# 2) (oangle x y) (Real.Angle.coe π)
+                ∙ ap (λ b. # 2 •ℤ oangle x y + b) Real.Angle.two-zsmul-coe-pi
+                ∙ add-zero _
+
+    -- Negating both vectors passed to `oangle` does not change the angle.
+    pub oangle-neg-neg : (x y : V) → oangle (- x) (- y) ≡ oangle x y
+    unfolding oangle
+    oangle-neg-neg x y =
+        ap (λ z. Real.Angle.coe (Complex.arg z))
+          (map-neg (⟦ kahler o ⟧ (- x)) y
+            ∙ ap {A = V →ₗ⟨ ℝ ⟩ ℂ} (λ f. - (⟦ f ⟧ y)) (map-neg (kahler o) x)
+            ∙ ap (λ z. - z) (LinearMap.neg_apply (⟦ kahler o ⟧ x) y)
+            ∙ neg-neg _)
+
+    -- Negating the first vector produces the same angle as negating the second vector.
+    pub oangle-neg_left_eq-neg_right : (x y : V) → oangle (- x) y ≡ oangle x (- y)
+    oangle-neg_left_eq-neg_right x y = rw neg-neg at (oangle-neg-neg x (- y))
+
+    -- The angle between the negation of a nonzero vector and that vector is `π`.
+    pub oangle-neg_self_left : {x : V} (hx : x ≢ 𝟘) → oangle (- x) x ≡ Real.Angle.coe π
+    oangle-neg_self_left {x} hx =
+        oangle-neg_left hx hx ∙ ap (◌+ Real.Angle.coe π) (oangle_self x) ∙ zero-add _
+
+    -- The angle between a nonzero vector and its negation is `π`.
+    pub oangle-neg_self_right : {x : V} (hx : x ≢ 𝟘) → oangle x (- x) ≡ Real.Angle.coe π
+    oangle-neg_self_right {x} hx =
+        oangle-neg_right hx hx ∙ ap (◌+ Real.Angle.coe π) (oangle_self x) ∙ zero-add _
+
+    -- Twice the angle between the negation of a vector and that vector is 0.
+    pub two-zsmul-oangle-neg_self_left : (x : V) → # 2 •ℤ oangle (- x) x ≡ 𝟘
+    two-zsmul-oangle-neg_self_left x =
+        by_em (x ≡ 𝟘)
+          (λ hx.
+            ap (λ a. # 2 •ℤ oangle (- a) a) hx
+            ∙ ap (λ a. # 2 •ℤ a) (oangle-zero_right (- 𝟘))
+            ∙ smul-zero {M = ℤ} (# 2))
+          λ hx. ap (λ a. # 2 •ℤ a) (oangle-neg_self_left hx) ∙ Real.Angle.two-zsmul-coe-pi
+
+    -- Twice the angle between a vector and its negation is 0.
+    pub two-zsmul-oangle-neg_self_right : (x : V) → # 2 •ℤ oangle x (- x) ≡ 𝟘
+    two-zsmul-oangle-neg_self_right x =
+        by_em (x ≡ 𝟘)
+          (λ hx.
+            ap (λ a. # 2 •ℤ oangle a (- a)) hx
+            ∙ ap (λ a. # 2 •ℤ a) (oangle-zero_left (- 𝟘))
+            ∙ smul-zero {M = ℤ} (# 2))
+          λ hx. ap (λ a. # 2 •ℤ a) (oangle-neg_self_right hx) ∙ Real.Angle.two-zsmul-coe-pi
+
+    -- Adding the angles between two vectors in each order, with the first vector in each angle
+    -- negated, results in 0.
+    pub oangle-add-oangle_rev_neg_left : (x y : V) → oangle (- x) y + oangle (- y) x ≡ 𝟘
+    oangle-add-oangle_rev_neg_left x y =
+        ap₂ ◌+◌ (oangle-neg_left_eq-neg_right x y) (oangle_rev x (- y)) ∙ add-neg_cancel _
+
+    -- Adding the angles between two vectors in each order, with the second vector in each angle
+    -- negated, results in 0.
+    pub oangle-add-oangle_rev_neg_right : (x y : V) → oangle x (- y) + oangle y (- x) ≡ 𝟘
+    oangle-add-oangle_rev_neg_right x y =
+        ap (oangle x (- y) +◌)
+          (oangle_rev (- x) y ∙ ap (λ t. - t) (oangle-neg_left_eq-neg_right x y))
+        ∙ add-neg_cancel _
+
+    -- Multiplying the first vector passed to `oangle` by a positive real does not change
+    -- the angle.
+    pub oangle-smul_left_of_pos : (x y : V) {r : ℝ} (hr : 𝟘 < r) → oangle (r • x) y ≡ oangle x y
+    unfolding DFunLike.coe oangle
+    oangle-smul_left_of_pos x y {r} hr =
+        ap Real.Angle.coe
+          (ap Complex.arg (LinearMap.map-smul₂ (kahler o) r x y) ∙ Complex.arg-Real-mul _ hr)
+
+    -- Multiplying the second vector passed to `oangle` by a positive real does not change
+    -- the angle.
+    pub oangle-smul_right_of_pos : (x y : V) {r : ℝ} (hr : 𝟘 < r) → oangle x (r • y) ≡ oangle x y
+    unfolding Complex.mul DFunLike.coe oangle
+    oangle-smul_right_of_pos x y {r} hr = ap Real.Angle.coe (
+        ap Complex.arg (LinearMap.map-smul (⟦ kahler o ⟧ x) r y ∙ Complex.Real-smul')
+        ∙ Complex.arg-Real-mul (⟦ kahler o ⟧₂ x y) hr)
+
+    -- Multiplying the first vector passed to `oangle` by a negative real produces the
+    -- same angle as negating that vector.
+    pub oangle-smul_left_of_neg : (x y : V) {r : ℝ} (hr : r < 𝟘) → oangle (r • x) y ≡ oangle (- x) y
+    oangle-smul_left_of_neg x y {r} hr =
+        ap (λ s. oangle (s • x) y) (sym (neg-neg r))
+        ∙ ap (λ v. oangle v y) (neg-smul (- r) x ∙ sym (smul-neg (- r) x))
+        ∙ oangle-smul_left_of_pos (- x) y (neg-pos_of_neg hr)
+
+    -- Multiplying the second vector passed to `oangle` by a negative real produces the
+    -- same angle as negating that vector.
+    pub oangle-smul_right_of_neg :
+        (x y : V) {r : ℝ} (hr : r < 𝟘) → oangle x (r • y) ≡ oangle x (- y)
+    oangle-smul_right_of_neg x y {r} hr =
+        ap (λ s. oangle x (s • y)) (sym (neg-neg r))
+        ∙ ap (oangle x) (neg-smul (- r) y ∙ sym (smul-neg (- r) y))
+        ∙ oangle-smul_right_of_pos x (- y) (neg-pos_of_neg hr)
+
+    -- The angle between a nonnegative multiple of a vector and that vector is 0.
+    pub oangle-smul_left_self_of_nonneg : (x : V) {r : ℝ} (hr : 𝟘 ≤ r) → oangle (r • x) x ≡ 𝟘
+    oangle-smul_left_self_of_nonneg x hr =
+        or_elim (lt-or-eq_of_le hr) (λ h. oangle-smul_left_of_pos x x h ∙ oangle_self x)
+          λ h.
+            subst (λ s. oangle (s • x) x ≡ 𝟘) h
+              (ap (λ v. oangle v x) (zero-smul ℝ x) ∙ oangle-zero_left x)
+
+    -- The angle between a vector and a nonnegative multiple of that vector is 0.
+    pub oangle-smul_right_self_of_nonneg : (x : V) {r : ℝ} (hr : 𝟘 ≤ r) → oangle x (r • x) ≡ 𝟘
+    oangle-smul_right_self_of_nonneg x hr =
+        or_elim (lt-or-eq_of_le hr) (λ h. oangle-smul_right_of_pos x x h ∙ oangle_self x)
+          λ h.
+            subst (λ s. oangle x (s • x) ≡ 𝟘) h
+              (ap (oangle x) (zero-smul ℝ x) ∙ oangle-zero_right x)
+
+    -- The angle between two nonnegative multiples of the same vector is 0.
+    pub oangle-smul-smul_self_of_nonneg :
+        (x : V) {r₁ r₂ : ℝ} (hr₁ : 𝟘 ≤ r₁) (hr₂ : 𝟘 ≤ r₂) → oangle (r₁ • x) (r₂ • x) ≡ 𝟘
+    oangle-smul-smul_self_of_nonneg x {r₂} hr₁ hr₂ =
+        or_elim (lt-or-eq_of_le hr₁)
+          (λ h. oangle-smul_left_of_pos x (r₂ • x) h ∙ oangle-smul_right_self_of_nonneg x hr₂)
+          λ h.
+            subst (λ s. oangle (s • x) (r₂ • x) ≡ 𝟘) h
+              (ap (λ v. oangle v (r₂ • x)) (zero-smul ℝ x) ∙ oangle-zero_left _)
+
+    -- Multiplying the first vector passed to `oangle` by a nonzero real does not change
+    -- twice the angle.
+    pub two-zsmul-oangle-smul_left_of_ne-zero :
+        (x y : V) {r : ℝ} (hr : r ≢ 𝟘) → # 2 •ℤ oangle (r • x) y ≡ # 2 •ℤ oangle x y
+    two-zsmul-oangle-smul_left_of_ne-zero x y hr =
+        or_elim (lt-or-gt_of_ne hr)
+          (λ h. ap (ℤ# 2 •◌) (oangle-smul_left_of_neg x y h) ∙ two-zsmul-oangle-neg_left x y)
+          λ h. ap (ℤ# 2 •◌) (oangle-smul_left_of_pos x y h)
+
+    -- Multiplying the second vector passed to `oangle` by a nonzero real does not change
+    -- twice the angle.
+    pub two-zsmul-oangle-smul_right_of_ne-zero :
+        (x y : V) {r : ℝ} (hr : r ≢ 𝟘) → # 2 •ℤ oangle x (r • y) ≡ # 2 •ℤ oangle x y
+    two-zsmul-oangle-smul_right_of_ne-zero x y hr =
+        or_elim (lt-or-gt_of_ne hr)
+          (λ h. ap (ℤ# 2 •◌) (oangle-smul_right_of_neg x y h) ∙ two-zsmul-oangle-neg_right x y)
+          λ h. ap (ℤ# 2 •◌) (oangle-smul_right_of_pos x y h)
+
+    -- Twice the angle between a multiple of a vector and that vector is 0.
+    pub two-zsmul-oangle-smul_left_self : (x : V) {r : ℝ} → # 2 •ℤ oangle (r • x) x ≡ 𝟘
+    two-zsmul-oangle-smul_left_self x {r} =
+        or_elim (lt-or-ge r 𝟘)
+          (λ h.
+            rw (oangle-smul_left_of_neg x x h, two-zsmul-oangle-neg_left x x, oangle_self x)
+              (smul-zero {M = ℤ} (# 2)))
+          λ h. rw (oangle-smul_left_self_of_nonneg x h) (smul-zero {M = ℤ} (# 2))
+
+    -- Twice the angle between a vector and a multiple of that vector is 0.
+    pub two-zsmul-oangle-smul_right_self : (x : V) {r : ℝ} → # 2 •ℤ oangle x (r • x) ≡ 𝟘
+    two-zsmul-oangle-smul_right_self x {r} =
+        or_elim (lt-or-ge r 𝟘)
+          (λ h.
+            rw (oangle-smul_right_of_neg x x h, two-zsmul-oangle-neg_right x x, oangle_self x)
+              (smul-zero {M = ℤ} (# 2)))
+          λ h. rw (oangle-smul_right_self_of_nonneg x h) (smul-zero {M = ℤ} (# 2))
+
+    -- Twice the angle between two multiples of a vector is 0.
+    pub two-zsmul-oangle-smul-smul_self : (x : V) {r₁ r₂ : ℝ} → # 2 •ℤ oangle (r₁ • x) (r₂ • x) ≡ 𝟘
+    two-zsmul-oangle-smul-smul_self x {r₁} {r₂} =
+        by_em (r₁ ≡ 𝟘)
+          (λ h. rw (h, zero-smul ℝ x, oangle-zero_left, smul-zero {M = ℤ} {A = Real.Angle} (# 2)))
+          λ n.
+            rw (two-zsmul-oangle-smul_left_of_ne-zero x (r₂ • x) n,
+              two-zsmul-oangle-smul_right_self x)
+
+    -- If the spans of two vectors are equal, twice angles with those vectors on the left are
+    -- equal.
+    pub two-zsmul-oangle_left_of_span-eq :
+        {x y : V} (z : V) (h : ℝ ∙ₛ x ≡ ℝ ∙ₛ y) → # 2 •ℤ oangle x z ≡ # 2 •ℤ oangle y z
+    two-zsmul-oangle_left_of_span-eq {x} z h =
+        obtain (Submodule.span-singleton-eq-span-singleton.0 h)
+          λ r e. grind only (e, sym (two-zsmul-oangle-smul_left_of_ne-zero x z (Units.ne-zero r)))
+
+    -- If the spans of two vectors are equal, twice angles with those vectors on the right are
+    -- equal.
+    pub two-zsmul-oangle_right_of_span-eq :
+        (x : V) {y z : V} (h : ℝ ∙ₛ y ≡ ℝ ∙ₛ z) → # 2 •ℤ oangle x y ≡ # 2 •ℤ oangle x z
+    two-zsmul-oangle_right_of_span-eq x {y} h =
+        obtain (Submodule.span-singleton-eq-span-singleton.0 h)
+          λ r e. grind only (e, sym (two-zsmul-oangle-smul_right_of_ne-zero x y (Units.ne-zero r)))
+
+    -- If the spans of two pairs of vectors are equal, twice angles between those vectors are
+    -- equal.
+    pub two-zsmul-oangle_of_span-eq_of_span-eq :
+        {w x y z : V} (hwx : ℝ ∙ₛ w ≡ ℝ ∙ₛ x) (hyz : ℝ ∙ₛ y ≡ ℝ ∙ₛ z)
+        → # 2 •ℤ oangle w y ≡ # 2 •ℤ oangle x z
+    two-zsmul-oangle_of_span-eq_of_span-eq {x} {y} hwx hyz =
+        two-zsmul-oangle_left_of_span-eq y hwx ∙ two-zsmul-oangle_right_of_span-eq x hyz
+
+    -- The oriented angle between two vectors is zero if and only if the angle with the vectors
+    -- swapped is zero.
+    pub oangle-eq-zero_iff_oangle_rev_eq-zero : {x y : V} → oangle x y ≡ 𝟘 ↔ oangle y x ≡ 𝟘
+    oangle-eq-zero_iff_oangle_rev_eq-zero {x} {y} = rw (oangle_rev y x) neg-eq-zero
+
+    -- The oriented angle between two vectors is zero if and only if they are on the same ray.
+    pub oangle-eq-zero_iff_SameRay : {x y : V} → oangle x y ≡ 𝟘 ↔ SameRay ℝ x y
+    unfolding Complex.I Complex.add Complex.mul DFunLike.coe oangle
+    oangle-eq-zero_iff_SameRay {x} {y} =
+        let a = ⟦ area_form o ⟧₂ x y in
+        let z = ↑ℂ ⟪ x ， y ⟫_⟨ ℝ ⟩ + ◌•◌ a Complex.I in
+        subst (λ w. Real.Angle.coe (Complex.arg w) ≡ 𝟘 ↔ SameRay ℝ x y)
+          (sym (kahler_apply_apply o x y))
+          (Iff.trans Complex.arg-coe-Angle-eq_iff_eq-to_real (
+            subst (λ t. Complex.arg z ≡ t ↔ SameRay ℝ x y) (sym Real.Angle.to_real-zero)
+              let er : z.re ≡ ⟪ x ， y ⟫_⟨ ℝ ⟩ =
+                  ap (λ t. ⟪ x ， y ⟫_⟨ ℝ ⟩ + t)
+                    (Complex.mul-re (↑ℂ a) Complex.I
+                      ∙ ap₂ (λ u v. u - v) (mul-zero a) (mul-one 𝟘)
+                      ∙ sub_self 𝟘)
+                  ∙ add-zero ⟪ x ， y ⟫_⟨ ℝ ⟩ in
+                let ei : z.im ≡ a =
+                  ap (λ t. 𝟘 + t)
+                    (Complex.mul-im (↑ℂ a) Complex.I
+                      ∙ ap₂ (λ u v. u + v) (mul-one a) (mul-zero 𝟘)
+                      ∙ add-zero a)
+                  ∙ zero-add a in
+                Iff.trans Complex.arg-eq-zero_iff (
+                  subst (λ t. 𝟘 ≤ t × z.im ≡ 𝟘 ↔ SameRay ℝ x y) (sym er)
+                    (subst (λ t. 𝟘 ≤ ⟪ x ， y ⟫_⟨ ℝ ⟩ × t ≡ 𝟘 ↔ SameRay ℝ x y) (sym ei)
+                      (nonneg_inner-and-area_form-eq-zero_iff_SameRay o x y)))))
+
+    -- The oriented angle between two vectors is `π` if and only if the angle with the vectors
+    -- swapped is `π`.
+    pub oangle-eq-pi_iff_oangle_rev_eq-pi :
+        {x y : V} → oangle x y ≡ Real.Angle.coe π ↔ oangle y x ≡ Real.Angle.coe π
+    oangle-eq-pi_iff_oangle_rev_eq-pi {x} {y} =
+        rw (oangle_rev y x)
+          (rw Real.Angle.neg-coe-pi at (neg-eq_iff_eq-neg {a = oangle y x} {b = Real.Angle.coe π}))
+
+    -- The oriented angle between two vectors is `π` if and only if they are nonzero and the first
+    -- is on the same ray as the negation of the second.
+    pub oangle-eq-pi_iff_SameRay-neg :
+        {x y : V} → oangle x y ≡ Real.Angle.coe π ↔ x ≢ 𝟘 × (y ≢ 𝟘 × SameRay ℝ x (- y))
+    oangle-eq-pi_iff_SameRay-neg {x} {y} =
+        (λ h.
+            by_em (x ≡ 𝟘)
+              (λ hx. absurd (Real.Angle.pi-ne-zero
+                  (sym h ∙ ap (λ v. oangle v y) hx ∙ oangle-zero_left y)))
+              λ hx.
+                by_em (y ≡ 𝟘)
+                  (λ hy.
+                    absurd (Real.Angle.pi-ne-zero (sym h ∙ ap (oangle x) hy ∙ oangle-zero_right x)))
+                  λ hy. (hx, (hy,
+                    (oangle-eq-zero_iff_SameRay).0 (
+                      oangle-neg_right hx hy
+                      ∙ ap (λ a. a + Real.Angle.coe π) h
+                      ∙ Real.Angle.coe-pi-add-coe-pi))),
+          λ (hx, (hy, h)). sub-eq-zero.0 (
+            Real.Angle.sub-coe-pi-eq-add-coe-pi _
+            ∙ sym (oangle-neg_right hx hy)
+            ∙ (oangle-eq-zero_iff_SameRay).1 h))
+
+    -- The oriented angle between two vectors is zero or `π` if and only if those two vectors are
+    -- not linearly independent.
+    pub oangle-eq-zero-or-eq-pi_iff_not-LinearIndependent : {x y : V}
+        → oangle x y ≡ 𝟘 ∨₁ oangle x y ≡ Real.Angle.coe π ↔ ¬ LinearIndependent ℝ !⟨ x ， y ⟩
+    oangle-eq-zero-or-eq-pi_iff_not-LinearIndependent =
+        Iff.trans (Iff.or oangle-eq-zero_iff_SameRay oangle-eq-pi_iff_SameRay-neg)
+          SameRay.or-ne-zero-and-SameRay-neg_iff_not-LinearIndependent
+
+    -- The oriented angle between two vectors is zero or `π` if and only if the first vector is zero
+    -- or the second is a multiple of the first.
+    pub oangle-eq-zero-or-eq-pi_iff_right_eq-smul : {x y : V}
+        → oangle x y ≡ 𝟘 ∨₁ oangle x y ≡ Real.Angle.coe π ↔ x ≡ 𝟘 ∨₁ ∃ λ (r : ℝ). y ≡ r • x
+    oangle-eq-zero-or-eq-pi_iff_right_eq-smul {x} {y} =
+        simp (Up.Basic.Orientation.oangle-eq-zero_iff_SameRay,
+            Up.Basic.Orientation.oangle-eq-pi_iff_SameRay-neg, ∨_congr)
+          (λ h. by_em (x ≡ 𝟘) or_inl λ hx. or_inr (
+              or_elim h (λ h. obtain (SameRay.exists_nonneg_left h hx) λ r (_, e). ∣ (r, sym e) ∣₁)
+                λ (_, (_, h)).
+                  obtain (SameRay.exists_nonneg_left h hx)
+                    λ r (_, e). ∣ (- r, rw (neg-smul r x, e, neg-neg y) refl) ∣₁),
+            λ h.
+              or_elim h (λ e. rw e (or_inl (SameRay.zero_left y)))
+                λ h. obtain h λ r e. rw e (
+                  by_em (x ≡ 𝟘) (λ hx. rw hx (or_inl (SameRay.zero_left (r • 𝟘))))
+                    λ hx.
+                      or_elim (lt_trichotomy r 𝟘)
+                        (λ hr. or_inr (hx, (smul-ne-zero (ne_of_lt hr) hx,
+                          rw (← neg-smul r x) (
+                            SameRay.SameRay-pos-smul_right x
+                              let hp : 𝟘 < - r =
+                                  linarith (over_field ℝ ⨾ hr) (reify terms) found tt in
+                                hp))))
+                        λ h.
+                          or_elim h (λ hr. or_inl (rw (hr, zero-smul ℝ x) (SameRay.zero_right x)))
+                            λ hr. or_inl (SameRay.SameRay-pos-smul_right x hr)))
+
+    -- The oriented angle between two vectors is not zero or `π` if and only if those two vectors
+    -- are linearly independent.
+    pub oangle-ne-zero-and-ne-pi_iff_LinearIndependent :
+        {x y : V} → oangle x y ≢ 𝟘 × oangle x y ≢ Real.Angle.coe π ↔ LinearIndependent ℝ !⟨ x ， y ⟩
+    oangle-ne-zero-and-ne-pi_iff_LinearIndependent =
+        (λ h.
+            suppose_not
+              λ n. or_elim ((oangle-eq-zero-or-eq-pi_iff_not-LinearIndependent).1 n) h.0 h.1,
+          λ li. (λ e. (oangle-eq-zero-or-eq-pi_iff_not-LinearIndependent).0 (or_inl e) li,
+            λ e. (oangle-eq-zero-or-eq-pi_iff_not-LinearIndependent).0 (or_inr e) li))
+
+    -- Two vectors are equal if and only if they have equal norms and zero angle between them.
+    pub eq_iff_norm-eq-and-oangle-eq-zero : (x y : V) → x ≡ y ↔ ‖ x ‖ ≡ ‖ y ‖ × oangle x y ≡ 𝟘
+    eq_iff_norm-eq-and-oangle-eq-zero x y =
+        (λ e.
+            subst (λ z. ‖ x ‖ ≡ ‖ z ‖ × oangle x z ≡ 𝟘) e
+              (refl, (oangle-eq-zero_iff_SameRay).1 (SameRay.refl x)),
+          λ p.
+            or_elim (eq-or-ne y 𝟘)
+              (λ e. norm-eq-zero.0 (p.0 ∙ ap norm e ∙ norm-zero {E = V}) ∙ sym e)
+              λ hy.
+                obtain (SameRay.exists_nonneg_right ((oangle-eq-zero_iff_SameRay).0 p.1) hy) λ r q.
+                  let h : r * ‖ y ‖ ≡ 𝟙 * ‖ y ‖ =
+                    sym (
+                      ap norm q.1
+                      ∙ norm-smul r y
+                      ∙ ap (λ a. a * ‖ y ‖) (Real.norm-eq-abs r ∙ abs_of_nonneg q.0))
+                    ∙ p.0
+                    ∙ sym (one-mul ‖ y ‖) in
+                  q.1
+                  ∙ ap (λ s. s • y) (mul_right_cancel₀ (λ e. hy (norm-eq-zero.0 e)) h)
+                  ∙ one-smul ℝ y)
+
+    -- Two vectors with equal norms are equal if and only if they have zero angle between them.
+    pub eq_iff_oangle-eq-zero_of_norm-eq : {x y : V} (h : ‖ x ‖ ≡ ‖ y ‖) → x ≡ y ↔ oangle x y ≡ 𝟘
+    eq_iff_oangle-eq-zero_of_norm-eq {x} {y} h =
+        (λ he. ((eq_iff_norm-eq-and-oangle-eq-zero x y).0 he).1,
+          λ ha. (eq_iff_norm-eq-and-oangle-eq-zero x y).1 (h, ha))
+
+    -- Two vectors with zero angle between them are equal if and only if they have equal norms.
+    pub eq_iff_norm-eq_of_oangle-eq-zero : {x y : V} (h : oangle x y ≡ 𝟘) → x ≡ y ↔ ‖ x ‖ ≡ ‖ y ‖
+    eq_iff_norm-eq_of_oangle-eq-zero {x} {y} h =
+        (λ he. ((eq_iff_norm-eq-and-oangle-eq-zero x y).0 he).0,
+          λ hn. (eq_iff_norm-eq-and-oangle-eq-zero x y).1 (hn, h))
+
+    -- Given three nonzero vectors, the angle between the first and the second plus the angle
+    -- between the second and the third equals the angle between the first and the third.
+    pub oangle-add :
+        {x y z : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘) → oangle x y + oangle y z ≡ oangle x z
+    unfolding oangle
+    oangle-add {x} {y} {z} hx hy hz =
+        grind only (Complex.arg-mul-coe-Angle (kahler-ne-zero o hx hy) (kahler-ne-zero o hy hz),
+          kahler-mul o y x z, Complex.of_real-pow,
+          Complex.arg-Real-mul _ (pow-pos (norm-pos_iff.1 hy) 2))
+
+    -- Given three nonzero vectors, the angle between the second and the third plus the angle
+    -- between the first and the second equals the angle between the first and the third.
+    pub oangle-add-swap :
+        {x y z : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘) → oangle y z + oangle x y ≡ oangle x z
+    oangle-add-swap hx hy hz = add_comm _ _ ∙ oangle-add hx hy hz
+
+    -- Given three nonzero vectors, the angle between the first and the third minus the angle
+    -- between the first and the second equals the angle between the second and the third.
+    pub oangle-sub_left :
+        {x y z : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘) → oangle x z - oangle x y ≡ oangle y z
+    oangle-sub_left hx hy hz = sub-eq_iff_eq-add.1 (sym (oangle-add-swap hx hy hz))
+
+    -- Given three nonzero vectors, the angle between the first and the third minus the angle
+    -- between the second and the third equals the angle between the first and the second.
+    pub oangle-sub_right :
+        {x y z : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘) → oangle x z - oangle y z ≡ oangle x y
+    oangle-sub_right hx hy hz = sub-eq_iff_eq-add.1 (sym (oangle-add hx hy hz))
+
+    -- Given three nonzero vectors, adding the angles between them in cyclic order results in 0.
+    pub oangle-add-cyc3 : {x y z : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘)
+        → oangle x y + oangle y z + oangle z x ≡ 𝟘
+    oangle-add-cyc3 {x} {z} hx hy hz = rw (oangle-add hx hy hz, oangle-add-oangle_rev x z)
+
+    -- Given three nonzero vectors, adding the angles between them in cyclic order, with the first
+    -- vector in each angle negated, results in π. If the vectors add to 0, this is a version of the
+    -- sum of the angles of a triangle.
+    pub oangle-add-cyc3-neg_left : {x y z : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘)
+        → oangle (- x) y + oangle (- y) z + oangle (- z) x ≡ Real.Angle.coe π
+    oangle-add-cyc3-neg_left {x} {y} {z} hx hy hz =
+        let e : oangle x y
+              + Real.Angle.coe π
+              + (oangle y z + Real.Angle.coe π)
+              + (oangle z x + Real.Angle.coe π)
+            ≡ oangle x y
+              + oangle y z
+              + oangle z x
+              + (Real.Angle.coe π + Real.Angle.coe π + Real.Angle.coe π) =
+          ab _ _ _ _ in
+        ap₂ (λ a c. a + c) (ap₂ (λ a b. a + b) (oangle-neg_left hx hy) (oangle-neg_left hy hz))
+          (oangle-neg_left hz hx)
+        ∙ e
+        ∙ ap₂ (λ a b. a + (b + Real.Angle.coe π)) (oangle-add-cyc3 hx hy hz)
+            Real.Angle.coe-pi-add-coe-pi
+        ∙ zero-add (𝟘 + Real.Angle.coe π)
+        ∙ zero-add (Real.Angle.coe π)
+      where
+        ab : {G : Type 0} ⦃cG : Coded G⦄ ⦃g : AddCommGroup G⦄ (a p b c : G)
+            → a + p + (b + p) + (c + p) ≡ a + b + c + (p + p + p)
+        ab a p b c = by_abel (reify vectors) tt
+
+    -- Given three nonzero vectors, adding the angles between them in cyclic order, with the second
+    -- vector in each angle negated, results in π. If the vectors add to 0, this is a version of the
+    -- sum of the angles of a triangle.
+    pub oangle-add-cyc3-neg_right : {x y z : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘)
+        → oangle x (- y) + oangle y (- z) + oangle z (- x) ≡ Real.Angle.coe π
+    oangle-add-cyc3-neg_right {x} {y} {z} hx hy hz =
+        rw (← oangle-neg_left_eq-neg_right x y, ← oangle-neg_left_eq-neg_right y z,
+            ← oangle-neg_left_eq-neg_right z x)
+          (oangle-add-cyc3-neg_left hx hy hz)
+
+    -- Pons asinorum, oriented vector angle form.
+    pub oangle-sub-eq-oangle-sub_rev_of_norm-eq :
+        {x y : V} (h : ‖ x ‖ ≡ ‖ y ‖) → oangle x (x - y) ≡ oangle (y - x) y
+    unfolding DFunLike.coe oangle
+    oangle-sub-eq-oangle-sub_rev_of_norm-eq {x} {y} h =
+        let K = kahler o in
+        let s = kahler_apply_self o in
+        ap (λ z. Real.Angle.coe (Complex.arg z))
+          (map-sub (⟦ K ⟧ x) x y
+            ∙ ap (◌- (((kahler o).to_fun x).to_fun y)) (s x ∙ ap (λ t. ↑ℂ t ^ₙ 2) h ∙ sym (s y))
+            ∙ ap (λ (f : V →ₗ⟨ ℝ ⟩ ℂ). DFunLike.coe f y) (sym (map-sub K y x)))
+
+    -- The angle at the apex of an isosceles triangle is `π` minus twice a base angle, oriented
+    -- vector angle form.
+    pub oangle-eq-pi-sub-two-zsmul-oangle-sub_of_norm-eq :
+        {x y : V} (hn : x ≢ y) (h : ‖ x ‖ ≡ ‖ y ‖)
+        → oangle y x ≡ Real.Angle.coe π - # 2 •ℤ oangle (y - x) y
+    oangle-eq-pi-sub-two-zsmul-oangle-sub_of_norm-eq {x} {y} hn h =
+        let hy : y ≢ 𝟘 = λ a. hn (norm-eq-zero.0 (rw (a, norm-zero {E = V}) at h) ∙ sym a) in
+        rw (two-zsmul {G = Real.Angle} _) (
+          eq-sub_iff_add-eq.1 (
+            rw (← add_assoc {G = Real.Angle} _) (
+              rw (neg-sub {α = V} _, neg-neg {G = V} _, oangle-neg-neg y x,
+                  oangle-sub-eq-oangle-sub_rev_of_norm-eq {x = x} {y = y} h)
+                at
+                (oangle-add-cyc3-neg_right {x = - y} {y = x} {z = y - x} (neg-ne-zero.1 hy)
+                  (norm-ne-zero_iff.0 (rw h (norm-ne-zero_iff.1 hy)))
+                  (sub-ne-zero_of_ne (Ne.symm hn))))))
+
+  -- The angle between two vectors, with respect to an orientation given by `Orientation.map`
+  -- with a linear isometric equivalence, equals the angle between those two vectors, transformed by
+  -- the inverse of that equivalence, with respect to the original orientation.
+  pub oangle-map {ℓ κ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ {V' : Type κ} ⦃cV' : Coded V'⦄ ⦃gV : NormedAddCommGroup V⦄
+      ⦃gV' : NormedAddCommGroup V'⦄ ⦃ipV : InnerProductSpace ℝ V⦄ ⦃ipV' : InnerProductSpace ℝ V'⦄
+      ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄ ⦃hV' : Fact (finrank ℝ V' ≡ᵖ 2)⦄ (o : Orientation ℝ V (Fin 2))
+      (x y : V') (f : V ≃ₗᵢ⟨ ℝ ⟩ V')
+      → oangle (⟦ map (Fin 2) f.to_linear_equiv ⟧ o) x y
+        ≡ oangle o (⟦ LinearIsometryEquiv.symm f ⟧ x) (⟦ LinearIsometryEquiv.symm f ⟧ y)
+  unfolding oangle
+  oangle-map o x y f = rw (kahler-map o f x y) refl
+
+pub mod Complex where
+  pub oangle : (w z : ℂ)
+      → Orientation.oangle ⦃hV = finrank-Real-Complex-Fact⦄ orientation w z
+        ≡ Real.Angle.coe (arg (⟦ conj ℂ ⟧ w * z))
+  unfolding Orientation.oangle
+  oangle w z = rw (kahler w z, mul_comm z)
+
+pub mod Orientation where
+  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃ipV : InnerProductSpace ℝ V⦄
+      ⦃hV : Fact (finrank ℝ V ≡ᵖ 2)⦄ (o : Orientation ℝ V (Fin 2)) where
+    -- The oriented angle on an oriented real inner product space of dimension 2 can be evaluated in
+    -- terms of a complex-number representation of the space.
+    pub oangle-map_complex :
+        (f : V ≃ₗᵢ⟨ ℝ ⟩ ℂ) (hf : ⟦ map (Fin 2) f.to_linear_equiv ⟧ o ≡ Complex.orientation)
+        (x y : V)
+        → oangle o x y ≡ Real.Angle.coe (Complex.arg (⟦ conj ℂ ⟧ (⟦ f ⟧ x) * ⟦ f ⟧ y))
+    oangle-map_complex f hf x y =
+        ap₂ (oangle o) (sym (LinearIsometryEquiv.symm_apply_apply f x))
+          (sym (LinearIsometryEquiv.symm_apply_apply f y))
+        ∙ sym (oangle-map ⦃hV' = Complex.finrank-Real-Complex-Fact⦄ o (⟦ f ⟧ x) (⟦ f ⟧ y) f)
+        ∙ ap (λ p. oangle ⦃hV = Complex.finrank-Real-Complex-Fact⦄ p (⟦ f ⟧ x) (⟦ f ⟧ y)) hf
+        ∙ Complex.oangle _ _
+
+    -- Negating the orientation negates the value of `oangle`.
+    pub oangle-neg-Orientation-eq-neg : (x y : V) → oangle (- o) x y ≡ - oangle o x y
+    unfolding oangle
+    oangle-neg-Orientation-eq-neg x y =
+        rw (kahler-neg-Orientation o x y, Complex.arg-conj-coe-Angle ((⟦ kahler o ⟧₂) x y)) refl
+
+    -- The inner product of two vectors is the product of the norms and the cosine of the oriented
+    -- angle between the vectors.
+    pub inner-eq-norm-mul-norm-mul-cos-oangle :
+        (x y : V) → ⟪ x ， y ⟫_⟨ ℝ ⟩ ≡ ‖ x ‖ * ‖ y ‖ * Real.Angle.cos (oangle o x y)
+    unfolding oangle
+    inner-eq-norm-mul-norm-mul-cos-oangle x y =
+        by_em (x ≡ 𝟘)
+          (λ e.
+            ap (λ t. ⟪ t ， y ⟫_⟨ ℝ ⟩) e
+            ∙ inner-zero_left y
+            ∙ sym (
+                ap (λ t. t * ‖ y ‖ * Real.Angle.cos (oangle o x y)) (ap norm e ∙ norm-zero {E = V})
+                ∙ ap (◌* Real.Angle.cos (oangle o x y)) (zero-mul _)
+                ∙ zero-mul _))
+          λ hx.
+            by_em (y ≡ 𝟘)
+              (λ e.
+                ap (λ t. ⟪ x ， t ⟫_⟨ ℝ ⟩) e
+                ∙ inner-zero_right x
+                ∙ sym (
+                    ap (λ t. ‖ x ‖ * t * Real.Angle.cos (oangle o x y))
+                      (ap norm e ∙ norm-zero {E = V})
+                    ∙ ap (◌* Real.Angle.cos (oangle o x y)) (mul-zero _)
+                    ∙ zero-mul _))
+              λ hy.
+                sym hre
+                ∙ fs hx hy _
+                ∙ ap (λ t. ‖ x ‖ * ‖ y ‖ * t)
+                    (sym (
+                        Complex.cos-arg (kahler-ne-zero o hx hy)
+                        ∙ ap (λ n. (⟦ kahler o ⟧₂ x y).re / n) (norm-kahler o x y))
+                      ∙ sym (Real.Angle.cos-coe _))
+      where
+        fs : x ≢ 𝟘 → y ≢ 𝟘 → (r : ℝ) → r ≡ ‖ x ‖ * ‖ y ‖ * (r / (‖ x ‖ * ‖ y ‖))
+        fs hx hy r = sym (
+            mul_comm (‖ x ‖ * ‖ y ‖) (r / (‖ x ‖ * ‖ y ‖))
+            ∙ div-mul_cancel₀ r (
+                mul-ne-zero ⦃nzdM₀ = GroupWithZero.no_zero_divisors⦄ (ne_of_gt (norm-pos_iff.1 hx))
+                  (ne_of_gt (norm-pos_iff.1 hy))))
+
+        k : (a : ℝ) → a * Complex.I.re - 𝟘 * Complex.I.im ≡ 𝟘
+        k a = rw (Complex.I-re, Complex.I-im, mul-zero {M₀ = ℝ}, zero-mul {M₀ = ℝ}, sub_self)
+
+        hre : (⟦ kahler o ⟧₂ x y).re ≡ ⟪ x ， y ⟫_⟨ ℝ ⟩
+        hre =
+            ap (λ c. c.re) (kahler_apply_apply o x y)
+            ∙ Complex.add-re _ _
+            ∙ ap (λ t. ⟪ x ， y ⟫_⟨ ℝ ⟩ + t)
+                (ap (λ c. c.re) Complex.Real-smul' ∙ Complex.mul-re _ _ ∙ k _)
+            ∙ add-zero _
+
+    -- The cosine of the oriented angle between two nonzero vectors is the inner product divided by
+    -- the product of the norms.
+    pub cos-oangle-eq-inner-div-norm-mul-norm : {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘)
+        → Real.Angle.cos (oangle o x y) ≡ ⟪ x ， y ⟫_⟨ ℝ ⟩ / (‖ x ‖ * ‖ y ‖)
+    cos-oangle-eq-inner-div-norm-mul-norm {x} {y} hx hy =
+        let a : ‖ x ‖ ≢ 𝟘 = ne_of_gt (norm-pos_iff.1 hx) in
+        let b : ‖ y ‖ ≢ 𝟘 = ne_of_gt (norm-pos_iff.1 hy) in
+        rw (inner-eq-norm-mul-norm-mul-cos-oangle x y)
+          (field_simp (in_field ℝ ⨾ a ⨾ b) (reify terms) found tt)
+
+    -- The cosine of the oriented angle between two nonzero vectors equals that of the unoriented
+    -- angle.
+    pub cos-oangle-eq-cos-angle : {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘)
+        → Real.Angle.cos (oangle o x y) ≡ Real.cos (InnerProductGeometry.angle x y)
+    cos-oangle-eq-cos-angle {x} {y} hx hy =
+        rw (cos-oangle-eq-inner-div-norm-mul-norm hx hy, cos-angle x y)
+
+    -- The oriented angle between two nonzero vectors is plus or minus the unoriented angle.
+    pub oangle-eq-angle-or-eq-neg-angle : {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘)
+        → oangle o x y ≡ Real.Angle.coe (InnerProductGeometry.angle x y)
+          ∨₁ oangle o x y ≡ - Real.Angle.coe (InnerProductGeometry.angle x y)
+    oangle-eq-angle-or-eq-neg-angle hx hy =
+        Real.Angle.cos-eq-Real-cos_iff_eq-or-eq-neg.0 (cos-oangle-eq-cos-angle hx hy)
+
+    -- The unoriented angle between two nonzero vectors is the absolute value of the oriented angle,
+    -- converted to a real.
+    pub angle-eq-abs-oangle-to_real : {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘)
+        → InnerProductGeometry.angle x y ≡ ∣ Real.Angle.to_real (oangle o x y) ∣
+    angle-eq-abs-oangle-to_real {x} {y} hx hy =
+        or_elim (oangle-eq-angle-or-eq-neg-angle hx hy)
+          (λ h.
+            rw h
+              (sym (Real.Angle.abs-to_real-coe-eq_self_iff.1 (angle_nonneg x y, angle-le-pi x y))))
+          λ h.
+            rw h (
+              sym
+                (Real.Angle.abs-to_real-neg-coe-eq_self_iff.1 (angle_nonneg x y, angle-le-pi x y)))
+
+    -- If the unoriented angle between two nonzero vectors is at most `π / # 2`, twice that angle is
+    -- the absolute value of twice the oriented angle, converted to a real.
+    pub two-mul-angle-eq-abs-two-zsmul-oangle-to_real :
+        {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (h : InnerProductGeometry.angle x y ≤ π / # 2)
+        → # 2 * InnerProductGeometry.angle x y ≡ ∣ Real.Angle.to_real (# 2 •ℤ oangle o x y) ∣
+    two-mul-angle-eq-abs-two-zsmul-oangle-to_real {x} {y} hx hy h =
+        let hd : # 2 * InnerProductGeometry.angle x y
+            ≡ ∣ Real.Angle.to_real (Real.Angle.coe (# 2 * InnerProductGeometry.angle x y)) ∣ =
+          sym (
+            Real.Angle.abs-to_real-coe-eq_self_iff.1
+              (mul_nonneg zero-le-two (angle_nonneg x y), (le-div_iff₀' Nat.of_nat-pos).0 h)) in
+        let c : Real.Angle.coe (# 2 * InnerProductGeometry.angle x y)
+            ≡ Real.Angle.coe (InnerProductGeometry.angle x y)
+              + Real.Angle.coe (InnerProductGeometry.angle x y) =
+          ap Real.Angle.coe (two-mul _) ∙ Real.Angle.coe-add _ _ in
+        or_elim (oangle-eq-angle-or-eq-neg-angle hx hy)
+          (λ he.
+            hd
+            ∙ ap (λ a. ∣ Real.Angle.to_real a ∣)
+                (c ∙ sym (two-zsmul _) ∙ ap (λ a. # 2 •ℤ a) (sym he)))
+          λ he.
+            hd
+            ∙ sym (Real.Angle.abs-to_real-neg _)
+            ∙ ap (λ a. ∣ Real.Angle.to_real a ∣)
+                (ap (λ a. - a) c ∙ neg-add _ _ ∙ sym (two-zsmul _) ∙ ap (λ a. # 2 •ℤ a) (sym he))
+
+    -- If the unoriented angle between two nonzero vectors is at least `π / # 2`, twice that angle
+    -- is `# 2 * π` minus the absolute value of twice the oriented angle, converted to a real.
+    pub two-mul-angle-eq-two-pi-sub-abs-two-zsmul-oangle-to_real :
+        {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (h : π / # 2 ≤ InnerProductGeometry.angle x y)
+        → # 2 * InnerProductGeometry.angle x y
+          ≡ # 2 * π - ∣ Real.Angle.to_real (# 2 •ℤ oangle o x y) ∣
+    two-mul-angle-eq-two-pi-sub-abs-two-zsmul-oangle-to_real {x} {y} hx hy h =
+        let key : # 2 * InnerProductGeometry.angle x (- y)
+            ≡ ∣ Real.Angle.to_real (# 2 •ℤ oangle o x (- y)) ∣ =
+          two-mul-angle-eq-abs-two-zsmul-oangle-to_real hx (neg-ne-zero.1 hy)
+            (rw angle-neg_right (linarith (over_field ℝ ⨾ h) (reify terms) found tt)) in
+        linarith
+          (over_field ℝ
+            ⨾ (rw two-zsmul-oangle-neg_right at (
+                subst (λ x'. # 2 * x' ≡ ∣ Real.Angle.to_real (# 2 •ℤ oangle o x (- y)) ∣)
+                  (angle-neg_right x y) key)))
+          (π ∷ InnerProductGeometry.angle x y ∷ ∣ Real.Angle.to_real (# 2 •ℤ oangle o x y) ∣ ∷ [],
+            [], 𝐋.equal 𝐋.none (𝐄.mul (𝐄.lit 2) (𝐄.sub (𝐄.var 0) (𝐄.var 1))) (𝐄.var 2),
+            𝐋.equal 𝐋.none (𝐄.mul (𝐄.lit 2) (𝐄.var 1))
+              (𝐄.sub (𝐄.mul (𝐄.lit 2) (𝐄.var 0)) (𝐄.var 2)),
+            refl, refl)
+          found tt
+
+    -- If the sign of the oriented angle between two vectors is zero, either one of the vectors is
+    -- zero or the unoriented angle is 0 or π.
+    pub eq-zero-or-angle-eq-zero-or-pi_of_sign-oangle-eq-zero :
+        {x y : V} (h : Real.Angle.sign (oangle o x y) ≡ 𝟘)
+        → x ≡ 𝟘 ∨₁ y ≡ 𝟘 ∨₁ InnerProductGeometry.angle x y ≡ 𝟘 ∨₁ InnerProductGeometry.angle x y ≡ π
+    eq-zero-or-angle-eq-zero-or-pi_of_sign-oangle-eq-zero {x} {y} h = by_em (x ≡ 𝟘) or_inl λ hx.
+        by_em (y ≡ 𝟘) (λ hy0. or_inr (or_inl hy0))
+          λ hy.
+            or_elim (Real.Angle.sign-eq-zero_iff.0 h)
+              (λ e. or_inr (or_inr (or_inl
+                  (rw (angle-eq-abs-oangle-to_real hx hy, e, Real.Angle.to_real-zero, abs-zero)))))
+              λ e. or_inr (or_inr (or_inr
+                  (rw (angle-eq-abs-oangle-to_real hx hy, e, Real.Angle.to_real-pi, Real.abs-pi))))
+
+    -- If two unoriented angles are equal, and the signs of the corresponding oriented angles are
+    -- equal, then the oriented angles are equal (even in degenerate cases).
+    pub oangle-eq_of_angle-eq_of_sign-eq :
+        {w x y z : V} (h : InnerProductGeometry.angle w x ≡ InnerProductGeometry.angle y z)
+        (hs : Real.Angle.sign (oangle o w x) ≡ Real.Angle.sign (oangle o y z))
+        → oangle o w x ≡ oangle o y z
+    oangle-eq_of_angle-eq_of_sign-eq {w} {x} {y} {z} h hs =
+        by_em (w ≡ 𝟘 ∨₁ x ≡ 𝟘) (λ p. zc0 p ∙ sym (key (sym hs ∙ zs p) (sym h ∙ za p)))
+          λ p.
+            by_em (y ≡ 𝟘 ∨₁ z ≡ 𝟘) (λ q. key (hs ∙ zs q) (h ∙ za q) ∙ sym (zc0 q))
+              λ q. (Real.Angle.eq_iff_abs-to_real-eq_of_sign-eq hs).1 (
+                sym (angle-eq-abs-oangle-to_real (λ e. p (or_inl e)) λ e. p (or_inr e))
+                ∙ h
+                ∙ angle-eq-abs-oangle-to_real (λ e. q (or_inl e)) λ e. q (or_inr e))
+      where
+        ne0 : π / # 2 ≢ 𝟘
+        ne0 e =
+            or_elim (div-eq-zero_iff.0 e) (λ g. ne_of_lt Real.pi-pos (sym g))
+              λ g. OfNat.of_nat-ne-zero 2 g
+
+        nepi : π / # 2 ≢ π
+        nepi e =
+            let h1 : π ≡ π + π = rw mul-two at ((div-eq_iff (OfNat.of_nat-ne-zero 2)).0 e) in
+            ne_of_lt Real.pi-pos (sym (sub_self π) ∙ ap (λ t. t - π) h1 ∙ add-sub_cancel_right π π)
+
+        zc0 : {a b : V} → a ≡ 𝟘 ∨₁ b ≡ 𝟘 → oangle o a b ≡ 𝟘
+        zc0 {a} {b} p =
+            or_elim p (λ e. rw (e, oangle-zero_left o b)) λ e. rw (e, oangle-zero_right o a)
+
+        zs : {a b : V} → a ≡ 𝟘 ∨₁ b ≡ 𝟘 → Real.Angle.sign (oangle o a b) ≡ 𝟘
+        zs p = rw (zc0 p) Real.Angle.sign-zero
+
+        za : {a b : V} → a ≡ 𝟘 ∨₁ b ≡ 𝟘 → InnerProductGeometry.angle a b ≡ π / # 2
+        za {a} {b} p = or_elim p (λ e. rw (e, angle-zero_left b)) λ e. rw (e, angle-zero_right a)
+
+        key : {a b : V}
+            → Real.Angle.sign (oangle o a b) ≡ 𝟘
+            → InnerProductGeometry.angle a b ≡ π / # 2
+            → oangle o a b ≡ 𝟘
+        key {a} {b} s g =
+            or_elim (eq-zero-or-angle-eq-zero-or-pi_of_sign-oangle-eq-zero s)
+              (λ e. rw (e, oangle-zero_left o b))
+              λ r.
+                or_elim r (λ e. rw (e, oangle-zero_right o a))
+                  λ r. or_elim r (λ e. absurd (ne0 (sym g ∙ e))) λ e. absurd (nepi (sym g ∙ e))
+
+    -- If the signs of two oriented angles between nonzero vectors are equal, the oriented angles
+    -- are equal if and only if the unoriented angles are equal.
+    pub angle-eq_iff_oangle-eq_of_sign-eq :
+        {w x y z : V} (hw : w ≢ 𝟘) (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘)
+        (hs : Real.Angle.sign (oangle o w x) ≡ Real.Angle.sign (oangle o y z))
+        → InnerProductGeometry.angle w x ≡ InnerProductGeometry.angle y z
+          ↔ oangle o w x ≡ oangle o y z
+    angle-eq_iff_oangle-eq_of_sign-eq hw hx hy hz hs = (λ h. oangle-eq_of_angle-eq_of_sign-eq h hs,
+        λ h. rw (angle-eq-abs-oangle-to_real hw hx, angle-eq-abs-oangle-to_real hy hz, h))
+
+    -- If two unoriented angles are equal, and the signs of the corresponding oriented angles are
+    -- negations of each other, then the oriented angles are negations of each other (even in
+    -- degenerate cases).
+    pub oangle-eq-neg_of_angle-eq_of_sign-eq-neg :
+        {w x y z : V} (h : InnerProductGeometry.angle w x ≡ InnerProductGeometry.angle y z)
+        (hs : Real.Angle.sign (oangle o w x) ≡ - Real.Angle.sign (oangle o y z))
+        → oangle o w x ≡ - oangle o y z
+    oangle-eq-neg_of_angle-eq_of_sign-eq-neg {y} {z} h hs = rw (← oangle_rev o y z) (
+        oangle-eq_of_angle-eq_of_sign-eq (h ∙ InnerProductGeometry.angle_comm y z)
+          (rw (← Real.Angle.sign-neg, ← oangle_rev o y z) at hs))
+
+    -- If the signs of two oriented angles between nonzero vectors are negations of each other, the
+    -- oriented angles are negations of each other if and only if the unoriented angles are equal.
+    pub angle-eq_iff_oangle-eq-neg_of_sign-eq-neg :
+        {w x y z : V} (hw : w ≢ 𝟘) (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hz : z ≢ 𝟘)
+        (hs : Real.Angle.sign (oangle o w x) ≡ - Real.Angle.sign (oangle o y z))
+        → InnerProductGeometry.angle w x ≡ InnerProductGeometry.angle y z
+          ↔ oangle o w x ≡ - oangle o y z
+    angle-eq_iff_oangle-eq-neg_of_sign-eq-neg {y} {z} hw hx hy hz hs =
+        rw (← oangle_rev o y z, InnerProductGeometry.angle_comm y z)
+          (angle-eq_iff_oangle-eq_of_sign-eq hw hx hz hy
+            (rw (← Real.Angle.sign-neg, ← oangle_rev o y z) at hs))
+
+    -- The oriented angle between two vectors equals the unoriented angle if the sign is positive.
+    pub oangle-eq-angle_of_sign-eq-one : {x y : V} (h : Real.Angle.sign (oangle o x y) ≡ 𝟙)
+        → oangle o x y ≡ Real.Angle.coe (InnerProductGeometry.angle x y)
+    oangle-eq-angle_of_sign-eq-one {x} {y} h =
+        by_em (x ≡ 𝟘)
+          (λ hx0. absurd (
+            zero-ne-one ⦃h = NeZero.one⦄
+              (rw (hx0, oangle-zero_left o y, Real.Angle.sign-zero) at h)))
+          λ hx.
+            by_em (y ≡ 𝟘)
+              (λ hy0. absurd (
+                zero-ne-one ⦃h = NeZero.one⦄
+                  (rw (hy0, oangle-zero_right o x, Real.Angle.sign-zero) at h)))
+              λ hy.
+                or_elim (oangle-eq-angle-or-eq-neg-angle hx hy) (λ e. e)
+                  λ e. absurd (
+                    not-le.1
+                      (SignType.neg_iff.1 (neg-eq_iff_eq-neg.0 (rw (e, Real.Angle.sign-neg) at h)))
+                      (Real.Angle.sign-coe_nonneg_of_nonneg_of_le-pi (angle_nonneg x y)
+                        (angle-le-pi x y)))
+
+    -- The oriented angle between two vectors equals minus the unoriented angle if the sign is
+    -- negative.
+    pub oangle-eq-neg-angle_of_sign-eq-neg-one :
+        {x y : V} (h : Real.Angle.sign (oangle o x y) ≡ - 𝟙)
+        → oangle o x y ≡ - Real.Angle.coe (InnerProductGeometry.angle x y)
+    oangle-eq-neg-angle_of_sign-eq-neg-one {x} {y} h =
+        by_em (x ≡ 𝟘)
+          (λ hx. absurd (
+            via h (
+              simp (hx, oangle-zero_left, Real.Angle.sign-zero,
+                eq-false {p = 𝟘 {α = SignType} ≡ᵖ - 𝟙} λ h. cc only (out_eq h)))))
+          λ hx.
+            by_em (y ≡ 𝟘)
+              (λ hy. absurd (
+                via h (
+                  simp (hy, oangle-zero_right, Real.Angle.sign-zero,
+                    eq-false {p = 𝟘 {α = SignType} ≡ᵖ - 𝟙} λ h. cc only (out_eq h)))))
+              λ hy. Or.resolve_left (oangle-eq-angle-or-eq-neg-angle hx hy) λ hxy.
+                not-le.1 (SignType.neg_iff.1 (rw hxy at h)) (
+                  Real.Angle.sign-coe_nonneg_of_nonneg_of_le-pi (angle_nonneg x y)
+                    (angle-le-pi x y))
+
+    -- The oriented angle between two nonzero vectors is zero if and only if the unoriented angle
+    -- is zero.
+    pub oangle-eq-zero_iff_angle-eq-zero :
+        {x y : V} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) → oangle o x y ≡ 𝟘 ↔ InnerProductGeometry.angle x y ≡ 𝟘
+    unfolding Real.Angle.coe
+    oangle-eq-zero_iff_angle-eq-zero hx hy =
+        (λ h.
+            rw (angle-eq-abs-oangle-to_real hx hy)
+              (abs-eq-zero.1 (Real.Angle.to_real-eq-zero_iff.1 h)),
+          λ h.
+            or_elim (oangle-eq-angle-or-eq-neg-angle hx hy) (λ e. e ∙ ap Real.Angle.coe h)
+              λ e. e ∙ ap (λ r. - Real.Angle.coe r) h ∙ neg-zero)
+
+    -- The oriented angle between two vectors is `π` if and only if the unoriented angle is `π`.
+    pub oangle-eq-pi_iff_angle-eq-pi :
+        {x y : V} → oangle o x y ≡ Real.Angle.coe π ↔ InnerProductGeometry.angle x y ≡ π
+    oangle-eq-pi_iff_angle-eq-pi {x} {y} =
+        by_em (x ≡ 𝟘)
+          (λ hx. (λ e. absurd (Real.Angle.pi-ne-zero (sym (rw (hx, oangle-zero_left) at e))),
+            λ e. absurd (nh (rw (hx, angle-zero_left) at e))))
+          λ hx.
+            by_em (y ≡ 𝟘)
+              (λ hy. (λ e. absurd (Real.Angle.pi-ne-zero (sym (rw (hy, oangle-zero_right) at e))),
+                λ e. absurd (nh (rw (hy, angle-zero_right) at e))))
+              λ hy.
+                (λ h. rw (angle-eq-abs-oangle-to_real hx hy, h, Real.Angle.to_real-pi, Real.abs-pi),
+                  λ h.
+                    or_elim (oangle-eq-angle-or-eq-neg-angle hx hy) (λ e. e ∙ ap Real.Angle.coe h)
+                      λ e. e ∙ ap (λ r. - Real.Angle.coe r) h ∙ Real.Angle.neg-coe-pi)
+      where
+        nh : π / # 2 ≢ π
+        nh e =
+            OfNat.of_nat-ne-one 2
+              (inv-eq-one.0 ((mul-eq_left₀ Real.pi-ne-zero).0 (rw (div-eq-mul-inv π (# 2)) at e)))
+
+    -- One of two vectors is zero or the oriented angle between them is plus or minus `π / # 2` if
+    -- and only if the inner product of those vectors is zero.
+    pub eq-zero-or-oangle-eq_iff_inner-eq-zero : {x y : V}
+        → x ≡ 𝟘
+            ∨₁ y ≡ 𝟘
+            ∨₁ oangle o x y ≡ Real.Angle.coe (π / # 2)
+            ∨₁ oangle o x y ≡ Real.Angle.coe (- π / # 2)
+          ↔ ⟪ x ， y ⟫_⟨ ℝ ⟩ ≡ 𝟘
+    eq-zero-or-oangle-eq_iff_inner-eq-zero {x} {y} =
+        by_em (x ≡ 𝟘) (λ hx. (λ _. rw (hx, inner-zero_left y), λ _. or_inl hx))
+          λ hx.
+            by_em (y ≡ 𝟘) (λ hy. (λ _. rw (hy, inner-zero_right x), λ _. or_inr (or_inl hy)))
+              λ hy.
+                (λ h. (inner-eq-zero_iff_angle-eq-pi-div-two x y).1 (
+                    rw (angle-eq-abs-oangle-to_real hx hy) (
+                      Real.Angle.abs-to_real-eq-pi-div-two_iff.1 (
+                        or_elim h (λ a. absurd (hx a))
+                          λ r. or_elim r (λ a. absurd (hy a)) λ r2. r2))),
+                  λ h. or_inr (
+                    or_inr
+                      let a = (inner-eq-zero_iff_angle-eq-pi-div-two x y).0 h in
+                        or_elim (oangle-eq-angle-or-eq-neg-angle hx hy) (λ e. or_inl (rw a at e))
+                          λ e. or_inr (rw (neg-div (# 2) π, Real.Angle.coe-neg) (rw a at e))))
+
+    -- If the oriented angle between two vectors is `π / # 2`, the inner product of those vectors
+    -- is zero.
+    pub inner-eq-zero_of_oangle-eq-pi-div-two :
+        {x y : V} (h : oangle o x y ≡ Real.Angle.coe (π / # 2)) → ⟪ x ， y ⟫_⟨ ℝ ⟩ ≡ 𝟘
+    inner-eq-zero_of_oangle-eq-pi-div-two h =
+        (eq-zero-or-oangle-eq_iff_inner-eq-zero).0 (or_inr (or_inr (or_inl h)))
+
+    -- If the oriented angle between two vectors is `π / # 2`, the inner product of those vectors
+    -- (reversed) is zero.
+    pub inner_rev_eq-zero_of_oangle-eq-pi-div-two :
+        {x y : V} (h : oangle o x y ≡ Real.Angle.coe (π / # 2)) → ⟪ y ， x ⟫_⟨ ℝ ⟩ ≡ 𝟘
+    inner_rev_eq-zero_of_oangle-eq-pi-div-two {x} {y} h =
+        rw (Real.inner_comm x y, inner-eq-zero_of_oangle-eq-pi-div-two h)
+
+    -- If the oriented angle between two vectors is `- π / # 2`, the inner product of those vectors
+    -- is zero.
+    pub inner-eq-zero_of_oangle-eq-neg-pi-div-two :
+        {x y : V} (h : oangle o x y ≡ Real.Angle.coe (- π / # 2)) → ⟪ x ， y ⟫_⟨ ℝ ⟩ ≡ 𝟘
+    inner-eq-zero_of_oangle-eq-neg-pi-div-two h =
+        (eq-zero-or-oangle-eq_iff_inner-eq-zero).0 (or_inr (or_inr (or_inr h)))
+
+    -- If the oriented angle between two vectors is `- π / # 2`, the inner product of those vectors
+    -- (reversed) is zero.
+    pub inner_rev_eq-zero_of_oangle-eq-neg-pi-div-two :
+        {x y : V} (h : oangle o x y ≡ Real.Angle.coe (- π / # 2)) → ⟪ y ， x ⟫_⟨ ℝ ⟩ ≡ 𝟘
+    inner_rev_eq-zero_of_oangle-eq-neg-pi-div-two {x} {y} h =
+        rw (Real.inner_comm x y, inner-eq-zero_of_oangle-eq-neg-pi-div-two h)
+
+    -- Negating the first vector passed to `oangle` negates the sign of the angle.
+    pub oangle-sign-neg_left :
+        (x y : V) → Real.Angle.sign (oangle o (- x) y) ≡ - Real.Angle.sign (oangle o x y)
+    oangle-sign-neg_left x y =
+        by_em (x ≡ 𝟘) (λ hx. rw (hx, neg-zero, oangle-zero_left, Real.Angle.sign-zero))
+          λ hx.
+            by_em (y ≡ 𝟘)
+              (λ hy. rw (hy, oangle-zero_right, oangle-zero_right, Real.Angle.sign-zero))
+              λ hy. rw (oangle-neg_left o hx hy, Real.Angle.sign-add-pi)
+
+    -- Negating the second vector passed to `oangle` negates the sign of the angle.
+    pub oangle-sign-neg_right :
+        (x y : V) → Real.Angle.sign (oangle o x (- y)) ≡ - Real.Angle.sign (oangle o x y)
+    oangle-sign-neg_right x y =
+        by_em (y ≡ 𝟘) (λ hy. rw (hy, neg-zero, oangle-zero_right, Real.Angle.sign-zero))
+          λ hy.
+            by_em (x ≡ 𝟘) (λ hx. rw (hx, oangle-zero_left, oangle-zero_left, Real.Angle.sign-zero))
+              λ hx. rw (oangle-neg_right o hx hy, Real.Angle.sign-add-pi)
+
+    -- Multiplying the first vector passed to `oangle` by a real multiplies the sign of
+    -- the angle by the sign of the real.
+    pub oangle-sign-smul_left : (x y : V) (r : ℝ)
+        → Real.Angle.sign (oangle o (r • x) y) ≡ SignType.sign· r * Real.Angle.sign (oangle o x y)
+    oangle-sign-smul_left x y r =
+        or_elim (lt_trichotomy r 𝟘)
+          (λ h. rw (oangle-smul_left_of_neg o x y h, Up.Basic.Orientation.oangle-sign-neg_left,
+            sign-neg h, neg-mul, one-mul))
+          λ h.
+            or_elim h
+              (λ h. rw (h, zero-smul ℝ x, oangle-zero_left, Real.Angle.sign-zero, sign-zero,
+                zero-mul (Real.Angle.sign (oangle o x y))))
+              λ h. rw (oangle-smul_left_of_pos o x y h, sign-pos h, one-mul)
+
+    -- Multiplying the second vector passed to `oangle` by a real multiplies the sign of
+    -- the angle by the sign of the real.
+    pub oangle-sign-smul_right : (x y : V) (r : ℝ)
+        → Real.Angle.sign (oangle o x (r • y)) ≡ SignType.sign· r * Real.Angle.sign (oangle o x y)
+    oangle-sign-smul_right x y r =
+        or_elim (lt_trichotomy r 𝟘)
+          (λ h. rw (oangle-smul_right_of_neg o x y h, Up.Basic.Orientation.oangle-sign-neg_right,
+            sign-neg h, neg-mul, one-mul))
+          λ h.
+            or_elim h
+              (λ h. rw (h, zero-smul ℝ y, oangle-zero_right, Real.Angle.sign-zero, sign-zero,
+                zero-mul (Real.Angle.sign (oangle o x y))))
+              λ h. rw (oangle-smul_right_of_pos o x y h, sign-pos h, one-mul)
+
+    -- Auxiliary lemma for the proof of `Orientation.oangle-sign-smul-add_right`; not intended to be
+    -- used outside of that proof.
+    pub oangle-smul-add_right_eq-zero-or-eq-pi_iff : {x y : V} (r : ℝ)
+        → oangle o x (r • x + y) ≡ 𝟘 ∨₁ oangle o x (r • x + y) ≡ Real.Angle.coe π
+          ↔ oangle o x y ≡ 𝟘 ∨₁ oangle o x y ≡ Real.Angle.coe π
+    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
+    oangle-smul-add_right_eq-zero-or-eq-pi_iff {x} {y} r =
+        simp oangle-eq-zero-or-eq-pi_iff_not-LinearIndependent (
+          simp (Fintype.not-LinearIndependent_iff {ι = Fin (suc (suc 0))} {R = ℝ} {M = V} {v = _}) (
+            simp Fin.sum-univ-two (
+              simp (Fin.exists_Fin-two, ∥∥₁_congr)
+                (λ h. obtain h λ m (h'', hm).
+                    let h₃ : m (#' 0) • x + m (#' 1) • (r • x + y) ≡ 𝟘 = h'' in
+                    ∣ (!⟨ m (#' 0) + m (#' 1) * r ， m (#' 1) ⟩,
+                      (rw (smul-add {M = ℝ} {A = V} _, smul-smul (m (#' 1)) r x,
+                          ← add_assoc {G = V} _, ← add-smul {R = ℝ} {M = V} _)
+                        at h₃,
+                      (not-and-or {a = m (#' 0) + m (#' 1) * r ≡ 𝟘} {b = m (#' 1) ≡ 𝟘}).0
+                        λ (h0', h1).
+                          via (rw h1 at hm)
+                            (simp (rw (h1, zero-mul r, add-zero (m (#' 0))) at h0', logicᵖ)))) ∣₁,
+                  λ h. obtain h λ m (h'', hm).
+                    let h₃ : m (#' 0) • x + m (#' 1) • y ≡ 𝟘 = h'' in
+                    ∣ (!⟨ m (#' 0) - m (#' 1) * r ， m (#' 1) ⟩,
+                      rw (sub-smul {R = ℝ} {M = V} _, smul-add {M = ℝ} {A = V} _,
+                          smul-smul (m (#' 1)) r x, ← add_assoc {G = V} _,
+                          sub-add_cancel (m (#' 0) • x) ((m (#' 1) * r) • x))
+                        (h₃,
+                          (not-and-or {a = m (#' 0) - m (#' 1) * r ≡ 𝟘} {b = m (#' 1) ≡ 𝟘}).0
+                            λ (h0', h1). via (rw h1 at hm) (
+                              simp
+                                (rw (h1, zero-mul r, sub-zero (m (#' 0))) at h0', logicᵖ)))) ∣₁))))
+
+    -- Adding a multiple of the first vector passed to `oangle` to the second vector does
+    -- not change the sign of the angle.
+    pub oangle-sign-smul-add_right : (x y : V) (r : ℝ)
+        → Real.Angle.sign (oangle o x (r • x + y)) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-smul-add_right x y r =
+        by_em (oangle o x y ≡ 𝟘 ∨₁ oangle o x y ≡ Real.Angle.coe π)
+          (λ h.
+            Real.Angle.sign-eq-zero_iff.1 ((oangle-smul-add_right_eq-zero-or-eq-pi_iff r).1 h)
+            ∙ sym (Real.Angle.sign-eq-zero_iff.1 h))
+          λ n.
+            Real.Angle.sign-eq_of_ContinuousOn
+              (IsConnected.image IsConnected.univ (λ r'. (x, r' • x + y))
+                (ContinuousOn.prod_mk ContinuousOn.const (
+                  ContinuousOn.add-const
+                    (ContinuousOn.fun-smul (ContinuousOn.id' _) ContinuousOn.const) y)))
+              (ContinuousOn.of_forall_ContinuousAt λ z hz.
+                ContinuousAt-oangle o
+                  (λ e. (hs n z hz).0 (ap (λ v. oangle o v z.1) e ∙ oangle-zero_left o z.1))
+                  λ e. (hs n z hz).0 (ap (oangle o z.0) e ∙ oangle-zero_right o z.0))
+              (hs n) (memg (x, y) 𝟘 (rw (zero-smul ℝ x, zero-add y))) (memg (x, r • x + y) r refl)
+      where
+        memg : (w : V × V) (r' : ℝ)
+            → Path (V × V) (x, r' • x + y) w
+            → w ∈ Set.image {α = ℝ} {β = V × V} (λ r'. (x, r' • x + y)) Set.univ
+        memg w r' p =
+            subst (λ v. v ∈ Set.image (λ r'. (x, r' • x + y)) Set.univ) p
+              (Set.mem-image_of_mem _ (Set.mem-univ r'))
+
+        hs :
+            ¬ (oangle o x y ≡ 𝟘 ∨₁ oangle o x y ≡ Real.Angle.coe π)
+            → (z : V × V) → z ∈ Set.image {α = ℝ} {β = V × V} (λ r'. (x, r' • x + y)) Set.univ
+            → oangle o z.0 z.1 ≢ 𝟘 × oangle o z.0 z.1 ≢ Real.Angle.coe π
+        hs n z hz = obtain ((Set.mem-image _ _ z).0 hz) λ r' hr.
+            subst (λ (w : V × V). oangle o w.0 w.1 ≢ 𝟘 × oangle o w.0 w.1 ≢ Real.Angle.coe π) hr.1
+              (not-or.0 λ e. n ((oangle-smul-add_right_eq-zero-or-eq-pi_iff r').0 e))
+
+    -- Adding a multiple of the second vector passed to `oangle` to the first vector does
+    -- not change the sign of the angle.
+    pub oangle-sign-add-smul_left : (x y : V) (r : ℝ)
+        → Real.Angle.sign (oangle o (x + r • y) y) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-add-smul_left x y r = rw (oangle_rev o y (x + r • y), oangle_rev o y x,
+        Real.Angle.sign-neg, Real.Angle.sign-neg, add_comm x,
+        Up.Basic.Orientation.oangle-sign-smul-add_right)
+
+    -- Subtracting a multiple of the first vector passed to `oangle` from the second
+    -- vector does not change the sign of the angle.
+    pub oangle-sign-sub-smul_right : (x y : V) (r : ℝ)
+        → Real.Angle.sign (oangle o x (y - r • x)) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-sub-smul_right x y r = rw (sub-eq-add-neg y (r • x), ← neg-smul r x, add_comm y,
+        Up.Basic.Orientation.oangle-sign-smul-add_right)
+
+    -- Subtracting a multiple of the second vector passed to `oangle` from the first
+    -- vector does not change the sign of the angle.
+    pub oangle-sign-sub-smul_left : (x y : V) (r : ℝ)
+        → Real.Angle.sign (oangle o (x - r • y) y) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-sub-smul_left x y r =
+        rw
+          (sub-eq-add-neg x (r • y), ← neg-smul r y, Up.Basic.Orientation.oangle-sign-add-smul_left)
+
+    -- Adding the first vector passed to `oangle` to the second vector does not change the
+    -- sign of the angle.
+    pub oangle-sign-add_right :
+        (x y : V) → Real.Angle.sign (oangle o x (x + y)) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-add_right x y = rw (← oangle-sign-smul-add_right x y 𝟙, one-smul ℝ x)
+
+    -- Adding the second vector passed to `oangle` to the first vector does not change the
+    -- sign of the angle.
+    pub oangle-sign-add_left :
+        (x y : V) → Real.Angle.sign (oangle o (x + y) y) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-add_left x y = rw (← oangle-sign-add-smul_left x y 𝟙, one-smul ℝ y)
+
+    -- Subtracting the first vector passed to `oangle` from the second vector does not
+    -- change the sign of the angle.
+    pub oangle-sign-sub_right :
+        (x y : V) → Real.Angle.sign (oangle o x (y - x)) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-sub_right x y = rw (← oangle-sign-sub-smul_right x y 𝟙, one-smul ℝ x)
+
+    -- Subtracting the second vector passed to `oangle` from the first vector does not
+    -- change the sign of the angle.
+    pub oangle-sign-sub_left :
+        (x y : V) → Real.Angle.sign (oangle o (x - y) y) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-sub_left x y = rw (← oangle-sign-sub-smul_left x y 𝟙, one-smul ℝ y)
+
+    -- Subtracting the second vector passed to `oangle` from a multiple of the first
+    -- vector negates the sign of the angle.
+    pub oangle-sign-smul-sub_right : (x y : V) (r : ℝ)
+        → Real.Angle.sign (oangle o x (r • x - y)) ≡ - Real.Angle.sign (oangle o x y)
+    oangle-sign-smul-sub_right x y r = rw (← oangle-sign-neg_right x y, sub-eq-add-neg (r • x) y,
+        oangle-sign-smul-add_right x (- y) r)
+
+    -- Subtracting the first vector passed to `oangle` from a multiple of the second
+    -- vector negates the sign of the angle.
+    pub oangle-sign-smul-sub_left : (x y : V) (r : ℝ)
+        → Real.Angle.sign (oangle o (r • y - x) y) ≡ - Real.Angle.sign (oangle o x y)
+    oangle-sign-smul-sub_left x y r =
+        rw (← oangle-sign-neg_left x y, sub-eq-neg-add (r • y) x,
+          oangle-sign-add-smul_left (- x) y r)
+
+    -- Subtracting the second vector passed to `oangle` from the first vector negates the
+    -- sign of the angle.
+    pub oangle-sign-sub_right_eq-neg :
+        (x y : V) → Real.Angle.sign (oangle o x (x - y)) ≡ - Real.Angle.sign (oangle o x y)
+    oangle-sign-sub_right_eq-neg x y = rw (← oangle-sign-smul-sub_right x y 𝟙, one-smul ℝ x)
+
+    -- Subtracting the first vector passed to `oangle` from the second vector negates the
+    -- sign of the angle.
+    pub oangle-sign-sub_left_eq-neg :
+        (x y : V) → Real.Angle.sign (oangle o (y - x) y) ≡ - Real.Angle.sign (oangle o x y)
+    oangle-sign-sub_left_eq-neg x y = rw (← oangle-sign-smul-sub_left x y 𝟙, one-smul ℝ y)
+
+    -- Subtracting the first vector passed to `oangle` from the second vector then
+    -- swapping the vectors does not change the sign of the angle.
+    pub oangle-sign-sub_right_swap :
+        (x y : V) → Real.Angle.sign (oangle o y (y - x)) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-sub_right_swap x y =
+        rw (oangle-sign-sub_right_eq-neg y x, oangle_rev o y x, Real.Angle.sign-neg)
+
+    -- Subtracting the second vector passed to `oangle` from the first vector then
+    -- swapping the vectors does not change the sign of the angle.
+    pub oangle-sign-sub_left_swap :
+        (x y : V) → Real.Angle.sign (oangle o (x - y) x) ≡ Real.Angle.sign (oangle o x y)
+    oangle-sign-sub_left_swap x y =
+        rw (oangle-sign-sub_left_eq-neg y x, oangle_rev o y x, Real.Angle.sign-neg)
+
+    -- The sign of the angle between a vector, and a linear combination of that vector with a second
+    -- vector, is the sign of the factor by which the second vector is multiplied in that
+    -- combination multiplied by the sign of the angle between the two vectors.
+    pub oangle-sign-smul-add-smul_right : (x y : V) (r₁ r₂ : ℝ)
+        → Real.Angle.sign (oangle o x (r₁ • x + r₂ • y))
+          ≡ SignType.sign· r₂ * Real.Angle.sign (oangle o x y)
+    oangle-sign-smul-add-smul_right x y r₁ r₂ =
+        oangle-sign-smul-add_right x (r₂ • y) r₁ ∙ oangle-sign-smul_right x y r₂
+
+    -- The sign of the angle between a linear combination of two vectors and the second vector is
+    -- the sign of the factor by which the first vector is multiplied in that combination multiplied
+    -- by the sign of the angle between the two vectors.
+    pub oangle-sign-smul-add-smul_left : (x y : V) (r₁ r₂ : ℝ)
+        → Real.Angle.sign (oangle o (r₁ • x + r₂ • y) y)
+          ≡ SignType.sign· r₁ * Real.Angle.sign (oangle o x y)
+    oangle-sign-smul-add-smul_left x y r₁ r₂ = rw (oangle_rev o y (r₁ • x + r₂ • y),
+        Real.Angle.sign-neg, add_comm (r₁ • x), oangle-sign-smul-add-smul_right y x r₂ r₁,
+        oangle_rev o y x, Real.Angle.sign-neg, mul-neg _ (Real.Angle.sign (oangle o y x)))
+
+    -- The sign of the angle between two linear combinations of two vectors is the sign of the
+    -- determinant of the factors in those combinations multiplied by the sign of the angle between
+    -- the two vectors.
+    pub oangle-sign-smul-add-smul-smul-add-smul : (x y : V) (r₁ r₂ r₃ r₄ : ℝ)
+        → Real.Angle.sign (oangle o (r₁ • x + r₂ • y) (r₃ • x + r₄ • y))
+          ≡ SignType.sign· (r₁ * r₄ - r₂ * r₃) * Real.Angle.sign (oangle o x y)
+    oangle-sign-smul-add-smul-smul-add-smul x y r₁ r₂ r₃ r₄ =
+        let C = Real.Angle.sign (oangle o x y) in
+        let u = r₃ • x in
+        let q = r₄ • y in
+        by_em (r₁ ≡ 𝟘)
+          (λ h.
+            let A = SignType.sign· r₂ in
+            let B = SignType.sign· r₃ in
+            grind only (h, zero-smul ℝ x, zero-mul r₄, zero-add (r₂ • y), zero-sub (r₂ * r₃),
+              Left.sign-neg (r₂ * r₃), oangle-sign-smul_left y (u + q) r₂, add_comm u q,
+              oangle-sign-smul-add-smul_right y x r₄ r₃, oangle_rev o x y,
+              Real.Angle.sign-neg (oangle o x y), sign-mul r₂ r₃, mul-neg B C, mul-neg A (B * C),
+              neg-mul (A * B) C, mul_assoc A B C))
+          λ n.
+            let c = - r₃ / r₁ in
+            let v = c * r₂ in
+            let w = v • y in
+            let p = r₁ • x + r₂ • y in
+            let D = v + r₄ in
+            grind only (oangle-sign-smul-add_right p (u + q) c, smul-add c (r₁ • x) (r₂ • y),
+              smul-smul c r₁ x, smul-smul c r₂ y, div-mul_cancel₀ (- r₃) n, neg-smul r₃ x,
+              add_assoc (- u + w) u q, add_comm (- u) w, sub-eq-add-neg w u, sub-add_cancel w u,
+              add-smul v r₄ y, oangle-sign-smul_right p y D,
+              oangle-sign-smul-add-smul_left x y r₁ r₂,
+              mul_assoc (SignType.sign· D) (SignType.sign· r₁) C, sign-mul D r₁, add-mul v r₄ r₁,
+              mul_assoc c r₂ r₁, mul_comm r₂ r₁, mul_assoc c r₁ r₂, add_comm (- r₃ * r₂) (r₄ * r₁),
+              neg-mul r₃ r₂, sub-eq-add-neg (r₄ * r₁) (r₃ * r₂), mul_comm r₄ r₁, mul_comm r₃ r₂)
+
+    -- A base angle of an isosceles triangle is acute, oriented vector angle form.
+    pub abs-oangle-sub_left_to_real-lt-pi-div-two :
+        {x y : V} (h : ‖ x ‖ ≡ ‖ y ‖) → ∣ Real.Angle.to_real (oangle o (y - x) y) ∣ < π / # 2
+    abs-oangle-sub_left_to_real-lt-pi-div-two {x} {y} h =
+        by_em (x ≡ y)
+          (λ hn.
+            let k : ∣ Real.Angle.to_real (oangle o (y - x) y) ∣ ≡ 𝟘 =
+              ap (λ z. ∣ Real.Angle.to_real (oangle o z y) ∣) (ap (λ z. y - z) hn ∙ sub_self y)
+              ∙ ap (λ t. ∣ Real.Angle.to_real t ∣) (oangle-zero_left o y)
+              ∙ ap (λ t. ∣ t ∣) Real.Angle.to_real-zero
+              ∙ abs-zero in
+            subst (λ z. z < π / # 2) (sym k)
+              ((div-pos_iff_of_pos_left Real.pi-pos).1 Nat.of_nat-pos))
+          λ n.
+            let hs = sym (
+              oangle-sign-sub_left_swap y x
+              ∙ ap Real.Angle.sign (oangle-eq-pi-sub-two-zsmul-oangle-sub_of_norm-eq o n h)
+              ∙ Real.Angle.sign-pi-sub _) in
+            or_elim (Real.Angle.sign-two-zsmul-eq-sign_iff.0 hs)
+              (λ hp.
+                let q =
+                  (oangle-eq-pi_iff_SameRay-neg o).0 ((oangle-eq-pi_iff_oangle_rev_eq-pi o).0 hp) in
+                let hy = q.0 in
+                obtain
+                  ((exists_nonneg_left_iff_SameRay hy).1 (subst (SameRay ℝ y) (neg-sub y x) q.1.1))
+                  λ r hr.
+                    let e : (r + 𝟙) • y ≡ x =
+                      add-smul r 𝟙 y
+                      ∙ ap (λ z. r • y + z) (one-smul ℝ y)
+                      ∙ eq-sub_iff_add-eq.0 hr.1 in
+                    let hp : 𝟘 < r + 𝟙 =
+                      lt_of_lt_of_le (one-pos ⦃h = NeZero.char_zero_one⦄)
+                        (le-add_of_nonneg_left hr.0) in
+                    let h' : (r + 𝟙) * ‖ y ‖ ≡ ‖ y ‖ =
                       sym (
-                        AffineSubspace.SSameSide.oangle-sign-eq
-                          (left_mem-affine_span-pair ℝ {V = V} p₁ p₂)
-                          (right_mem-affine_span-pair ℝ {V = V} p₁ p₂) hs))
-                  ∙ oangle-swap₂₃-sign p₁ p₄ p₂
-                  ∙ ap Real.Angle.sign (sym hadd))))
-            ∙ ap T hadd) in
-      angle-eq-abs-oangle-to_real h₁₂ h₃₂
-      ∙ ap (λ x. ∣ x ∣) e
-      ∙ abs-div {α = ℝ} _ _
-      ∙ ap (λ b. ∣ T (∡⟨ V ⟩ p₁ p₂ p₄) ∣ / b) (Nat.abs-of_nat {R = ℝ} 2)
-      ∙ ap (◌/ # 2) (sym (angle-eq-abs-oangle-to_real h₁₂ h₄₂))
+                        norm-smul (r + 𝟙) y
+                        ∙ ap (λ z. z * ‖ y ‖) (Real.norm-eq-abs (r + 𝟙) ∙ abs_of_pos hp))
+                      ∙ ap (λ z. ‖ z ‖) e
+                      ∙ h in
+                    or_elim (mul_left_eq_self₀.0 h')
+                      (λ h1.
+                        let r0 : r ≡ 𝟘 = eq-sub_iff_add-eq.1 h1 ∙ sub_self 𝟙 in
+                        absurd (n (sym (
+                          sym (one-smul ℝ y)
+                          ∙ ap (λ t. t • y) (sym (zero-add 𝟙) ∙ ap (λ z. z + 𝟙) (sym r0))
+                          ∙ e))))
+                      λ h2. absurd (norm-ne-zero_iff.1 hy h2))
+              λ hs. hs
 
-  -- If `p₃` bisects the angle `∡⟨ V ⟩ p₁ p₂ p₄`, and `p₃` and `p₄` lie on opposite sides of the
-  -- line `p₁ p₂`, then the unoriented angle `∠⟨ V ⟩ p₁ p₂ p₃` is `π` minus half `∠⟨ V ⟩ p₁ p₂ p₄`.
-  pub angle-eq-pi-sub-angle-div-two_of_oangle-eq_of_SOppSide :
-      {p₁ p₂ p₃ p₄ : P} (h₁₂ : p₁ ≢ p₂) (ha : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₃ p₂ p₄)
-      (hs : AffineSubspace.SOppSide (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) p₃ p₄)
-      → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ π - ∠⟨ V ⟩ p₁ p₂ p₄ / # 2
-  angle-eq-pi-sub-angle-div-two_of_oangle-eq_of_SOppSide {p₁} {p₂} {p₃} {p₄} h₁₂ ha hs =
-      ring_using (in_ring ℝ ⨾ h) (reify terms) found tt
-    where
-      h₃₂ : p₃ ≢ p₂
-      h₃₂ e =
-          AffineSubspace.SOppSide.left_not_mem hs (
-            subst (λ x. x ∈ affine_span ℝ ｛ p₁ ， p₂ ｝ˢ) (sym e)
-              (right_mem-affine_span-pair ℝ p₁ p₂))
+    -- A base angle of an isosceles triangle is acute, oriented vector angle form.
+    pub abs-oangle-sub_right_to_real-lt-pi-div-two :
+        {x y : V} (h : ‖ x ‖ ≡ ‖ y ‖) → ∣ Real.Angle.to_real (oangle o x (x - y)) ∣ < π / # 2
+    abs-oangle-sub_right_to_real-lt-pi-div-two h =
+        rw (oangle-sub-eq-oangle-sub_rev_of_norm-eq o h)
+          (abs-oangle-sub_left_to_real-lt-pi-div-two h)
 
-      h₄₂ : p₄ ≢ p₂
-      h₄₂ e =
-          AffineSubspace.SOppSide.right_not_mem hs (
-            subst (λ x. x ∈ affine_span ℝ ｛ p₁ ， p₂ ｝ˢ) (sym e)
-              (right_mem-affine_span-pair ℝ p₁ p₂))
+    -- `y` has equal unoriented angles to `x` and `z` if and only if it has equal oriented angles
+    -- (bisects the angle) or `x` and `z` are on the same ray.
+    pub angle-eq_iff_oangle-eq-or-SameRay : {x y z : V} (hx : x ≢ 𝟘) (hz : z ≢ 𝟘)
+        → InnerProductGeometry.angle x y ≡ InnerProductGeometry.angle y z
+          ↔ oangle o x y ≡ oangle o y z ∨₁ SameRay ℝ x z
+    angle-eq_iff_oangle-eq-or-SameRay {x} {y} {z} hx hz =
+        by_em (y ≡ 𝟘)
+          (λ hy.
+            (λ _. or_inl (
+                ap (oangle o x) hy
+                ∙ oangle-zero_right o x
+                ∙ sym (oangle-zero_left o z)
+                ∙ ap (λ w. oangle o w z) (sym hy)),
+              λ _.
+                ap (InnerProductGeometry.angle x) hy
+                ∙ angle-zero_right x
+                ∙ sym (angle-zero_left z)
+                ∙ ap (λ w. InnerProductGeometry.angle w z) (sym hy)))
+          λ hy.
+            by_em (SameRay ℝ x z)
+              (λ hr. (λ _. or_inr hr,
+                λ _. obtain (SameRay.exists_pos_left hr hx hz) λ r h.
+                  InnerProductGeometry.angle_comm x y
+                  ∙ sym (angle-smul_right_of_pos y x h.0)
+                  ∙ ap (InnerProductGeometry.angle y) h.1))
+              λ hr.
+                by_em (Real.Angle.sign (oangle o x y) ≡ Real.Angle.sign (oangle o y z))
+                  (λ hs. (λ he. or_inl ((angle-eq_iff_oangle-eq_of_sign-eq hx hy hy hz hs).0 he),
+                    λ d.
+                      (angle-eq_iff_oangle-eq_of_sign-eq hx hy hy hz hs).1
+                        (or_elim d (λ a. a) λ b. absurd (hr b))))
+                  λ hs. (λ he. or_inr (sr hy hs he),
+                    λ d. or_elim d (λ e. absurd (hs (ap Real.Angle.sign e))) λ b. absurd (hr b))
+      where
+        dsg : (a b : SignType) → a ≢ b → a ≢ - b → a ≡ 𝟘 ∨₁ b ≡ 𝟘
+        dsg SignType.zero b p q = or_inl refl
+        dsg SignType.neg SignType.zero p q = or_inr refl
+        dsg SignType.pos SignType.zero p q = or_inr refl
+        dsg SignType.neg SignType.neg p q = absurd (p refl)
+        dsg SignType.pos SignType.pos p q = absurd (p refl)
+        dsg SignType.neg SignType.pos p q = absurd (q refl)
+        dsg SignType.pos SignType.neg p q = absurd (q refl)
 
-      h : π - ∠⟨ V ⟩ p₁ p₂ p₃ ≡ ∠⟨ V ⟩ p₁ p₂ p₄ / # 2
-      h = rw angle-point_reflection_right at (
-          angle-eq-angle-div-two_of_oangle-eq_of_SSameSide h₁₂
-            (rw (oangle-point_reflection_left h₃₂ h₄₂, oangle-point_reflection_right h₁₂ h₃₂)
-              (ap (◌+ Real.Angle.coe π) ha))
-            (AffineSubspace.SOppSide.trans
-              (AffineSubspace.SOppSide.symm (
-                AffineSubspace.SOppSide.point_reflection (right_mem-affine_span-pair ℝ p₁ p₂)
-                  (AffineSubspace.SOppSide.left_not_mem hs)))
-              hs))
+        zc :
+            InnerProductGeometry.angle x y ≡ InnerProductGeometry.angle y z
+            → InnerProductGeometry.angle y z ≡ 𝟘
+            → SameRay ℝ x z
+        zc he e = obtain (angle-eq-zero_iff.0 e).1 λ r h.
+            obtain (angle-eq-zero_iff.0 (he ∙ e)).1 λ r' h'. (oangle-eq-zero_iff_SameRay o).0 (
+              ap (oangle o x) (h.1 ∙ ap (λ w. r • w) h'.1)
+              ∙ oangle-smul_right_of_pos o x (r' • x) h.0
+              ∙ oangle-smul_right_of_pos o x x h'.0
+              ∙ oangle_self o x)
 
-  -- If `p₃` bisects the angle `∡⟨ V ⟩ p₁ p₂ p₄` externally, and `p₃` and `p₄` lie on the same side
-  -- of the line `p₁ p₂`, then the unoriented angle `∠⟨ V ⟩ p₁ p₂ p₃` is half `∠⟨ V ⟩ p₁ p₂ p₄` plus
-  -- `π / # 2`.
-  pub angle-eq-angle-add-pi-div-two_of_oangle-eq-add-pi_of_SSameSide :
-      {p₁ p₂ p₃ p₄ : P} (h₁₂ : p₁ ≢ p₂) (ha : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₃ p₂ p₄ + Real.Angle.coe π)
-      (hs : AffineSubspace.SSameSide (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) p₃ p₄)
-      → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ (∠⟨ V ⟩ p₁ p₂ p₄ + π) / # 2
-  angle-eq-angle-add-pi-div-two_of_oangle-eq-add-pi_of_SSameSide {p₁} {p₂} {p₃} {p₄} h₁₂ ha hs =
-      field_simp (in_field ℝ ⨾ h) (reify terms) found tt
-    where
-      h₃₂ : p₃ ≢ p₂
-      h₃₂ e =
-          AffineSubspace.SSameSide.left_not_mem hs (
-            subst (λ x. x ∈ affine_span ℝ ｛ p₁ ， p₂ ｝ˢ) (sym e)
-              (right_mem-affine_span-pair ℝ p₁ p₂))
+        pc :
+            InnerProductGeometry.angle x y ≡ InnerProductGeometry.angle y z
+            → InnerProductGeometry.angle y z ≡ π
+            → SameRay ℝ x z
+        pc he e = obtain (angle-eq-pi_iff.0 e).1 λ r h.
+            obtain (angle-eq-pi_iff.0 (he ∙ e)).1 λ r' h'. (oangle-eq-zero_iff_SameRay o).0 (
+              ap (oangle o x) h.1
+              ∙ oangle-smul_right_of_neg o x y h.0
+              ∙ ap (λ w. oangle o x (- w)) h'.1
+              ∙ ap (oangle o x) (sym (smul-neg r' x))
+              ∙ oangle-smul_right_of_neg o x (- x) h'.0
+              ∙ ap (oangle o x) (neg-neg x)
+              ∙ oangle_self o x)
 
-      h₄₂ : p₄ ≢ p₂
-      h₄₂ e =
-          AffineSubspace.SSameSide.right_not_mem hs (
-            subst (λ x. x ∈ affine_span ℝ ｛ p₁ ， p₂ ｝ˢ) (sym e)
-              (right_mem-affine_span-pair ℝ p₁ p₂))
+        h0' :
+            y ≢ 𝟘
+            → InnerProductGeometry.angle x y ≡ InnerProductGeometry.angle y z
+            → Real.Angle.sign (oangle o x y) ≡ 𝟘 ∨₁ Real.Angle.sign (oangle o y z) ≡ 𝟘
+            → InnerProductGeometry.angle y z ≡ 𝟘 ∨₁ InnerProductGeometry.angle y z ≡ π
+        h0' hy he d =
+            or_elim d
+              (λ e.
+                or_elim (eq-zero-or-angle-eq-zero-or-pi_of_sign-oangle-eq-zero e)
+                  (λ a. absurd (hx a))
+                  λ r.
+                    or_elim r (λ a. absurd (hy a))
+                      λ r2. or_elim r2 (λ a. or_inl (sym he ∙ a)) λ a. or_inr (sym he ∙ a))
+              λ e.
+                or_elim (eq-zero-or-angle-eq-zero-or-pi_of_sign-oangle-eq-zero e)
+                  (λ a. absurd (hy a)) λ r. or_elim r (λ a. absurd (hz a)) λ r2. r2
 
-      ha' : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₃ p₂ (⟦ AffineEquiv.point_reflection ℝ {V₁ = V} p₂ ⟧ᵃᵉ p₄)
-      ha' = rw (oangle-point_reflection_right h₃₂ h₄₂) ha
-
-      h : ∠⟨ V ⟩ p₁ p₂ p₃ ≡ π - (π - ∠⟨ V ⟩ p₁ p₂ p₄) / # 2
-      h = rw angle-point_reflection_right at (
-          angle-eq-pi-sub-angle-div-two_of_oangle-eq_of_SOppSide h₁₂ ha' (
-            AffineSubspace.SSameSide.trans_SOppSide hs (
-              AffineSubspace.SOppSide.point_reflection (right_mem-affine_span-pair ℝ p₁ p₂)
-                (AffineSubspace.SSameSide.right_not_mem hs))))
-
-  -- If `p₃` bisects the angle `∡⟨ V ⟩ p₁ p₂ p₄` externally, and `p₃` and `p₄` lie on opposite sides
-  -- of the line `p₁ p₂`, then the unoriented angle `∠⟨ V ⟩ p₁ p₂ p₃` is `π / # 2` minus half
-  -- `∠⟨ V ⟩ p₁ p₂ p₄`.
-  pub angle-eq-pi-sub-angle-div-two_of_oangle-eq-add-pi_of_SOppSide :
-      {p₁ p₂ p₃ p₄ : P} (h₁₂ : p₁ ≢ p₂) (ha : ∡⟨ V ⟩ p₁ p₂ p₃ ≡ ∡⟨ V ⟩ p₃ p₂ p₄ + Real.Angle.coe π)
-      (hs : AffineSubspace.SOppSide (affine_span ℝ {V = V} ｛ p₁ ， p₂ ｝ˢ) p₃ p₄)
-      → ∠⟨ V ⟩ p₁ p₂ p₃ ≡ (π - ∠⟨ V ⟩ p₁ p₂ p₄) / # 2
-  angle-eq-pi-sub-angle-div-two_of_oangle-eq-add-pi_of_SOppSide {p₁} {p₂} {p₃} {p₄} h₁₂ ha hs =
-      rw angle-point_reflection_right at (
-        angle-eq-angle-div-two_of_oangle-eq_of_SSameSide h₁₂
-          (rw (oangle-point_reflection_right h₃₂ h₄₂) ha)
-          (AffineSubspace.SOppSide.trans hs (
-            AffineSubspace.SOppSide.point_reflection (right_mem-affine_span-pair ℝ p₁ p₂)
-              (AffineSubspace.SOppSide.right_not_mem hs))))
-    where
-      h₃₂ : p₃ ≢ p₂
-      h₃₂ e =
-          AffineSubspace.SOppSide.left_not_mem hs (
-            subst (λ x. x ∈ affine_span ℝ ｛ p₁ ， p₂ ｝ˢ) (sym e)
-              (right_mem-affine_span-pair ℝ p₁ p₂))
-
-      h₄₂ : p₄ ≢ p₂
-      h₄₂ e =
-          AffineSubspace.SOppSide.right_not_mem hs (
-            subst (λ x. x ∈ affine_span ℝ ｛ p₁ ， p₂ ｝ˢ) (sym e)
-              (right_mem-affine_span-pair ℝ p₁ p₂))
+        sr :
+            y ≢ 𝟘
+            → Real.Angle.sign (oangle o x y) ≢ Real.Angle.sign (oangle o y z)
+            → InnerProductGeometry.angle x y ≡ InnerProductGeometry.angle y z
+            → SameRay ℝ x z
+        sr hy hs he =
+            by_em (Real.Angle.sign (oangle o x y) ≡ - Real.Angle.sign (oangle o y z))
+              (λ hs'. (oangle-eq-zero_iff_SameRay o).0 (
+                sym (oangle-add o hx hy hz)
+                ∙ ap (λ a. a + oangle o y z)
+                    ((angle-eq_iff_oangle-eq-neg_of_sign-eq-neg hx hy hy hz hs').0 he)
+                ∙ neg-add_cancel (oangle o y z)))
+              λ hs'. or_elim (h0' hy he (dsg _ _ hs hs')) (zc he) (pc he)
 
 -- ── rulesets
-pub ruleset simps = (oangle-sub_left, oangle_self_right, oangle-add, oangle_self_left,
-    oangle-midpoint_right, oangle-midpoint_rev_right, oangle-add-swap, oangle_self_left_right,
-    oangle-sub_right, oangle-midpoint_left, oangle-add-oangle_rev, oangle-midpoint_rev_left,
-    oangle-homothety)
+pub ruleset simps = (Orientation.oangle-add, Orientation.oangle-add-swap,
+    Orientation.oangle-sub_left, Orientation.oangle-zero_left, Orientation.oangle-zero_right,
+    Orientation.oangle_self, Orientation.oangle-neg-neg, Orientation.oangle-add-oangle_rev_neg_left,
+    Orientation.oangle-add-oangle_rev, Orientation.oangle-add-cyc3-neg_left,
+    Orientation.oangle-add-cyc3-neg_right, Orientation.oangle-neg_self_right,
+    Orientation.oangle-smul_left_of_pos, Orientation.oangle-smul_left_self_of_nonneg,
+    Orientation.oangle-sign-smul-add_right, Orientation.oangle-sign-add-smul_left,
+    Orientation.oangle-sign-sub-smul_left, Orientation.oangle-smul_right_of_pos,
+    Orientation.oangle-smul_right_of_neg, Orientation.oangle-sign-neg_right,
+    Orientation.oangle-sign-smul_right, Complex.oangle, Orientation.oangle-map,
+    Orientation.oangle-sub_right, Orientation.oangle-sign-sub-smul_right,
+    Orientation.two-zsmul-oangle-neg_right, Orientation.oangle-smul_right_self_of_nonneg,
+    Orientation.two-zsmul-oangle-smul_right_self, Orientation.oangle-sign-smul-sub_right,
+    Orientation.oangle-neg_self_left, Orientation.oangle-smul_left_of_neg,
+    Orientation.two-zsmul-oangle-neg_left, Orientation.two-zsmul-oangle-smul_left_of_ne-zero,
+    Orientation.two-zsmul-oangle-smul-smul_self, Orientation.oangle-smul-smul_self_of_nonneg,
+    Orientation.two-zsmul-oangle-smul_right_of_ne-zero, Orientation.oangle-add-oangle_rev_neg_right,
+    Orientation.oangle-sign-add_left, Orientation.oangle-sign-neg_left,
+    Orientation.oangle-sign-smul-sub_left, Orientation.oangle-sign-sub_left_swap,
+    Orientation.two-zsmul-oangle-smul_left_self, Orientation.oangle-sign-smul_left,
+    Orientation.oangle-sign-sub_left, Orientation.oangle-sign-sub_right_swap,
+    Orientation.oangle-sign-add_right, Orientation.oangle-sign-sub_right)
+
+pub ruleset fun_prop = (Orientation.ContinuousAt-oangle)

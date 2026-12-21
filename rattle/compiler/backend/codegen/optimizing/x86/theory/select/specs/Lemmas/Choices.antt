@@ -1,148 +1,147 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- With x86-64's choices Mid's operations on floats are the processor's.
-from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
-use Rattle.mid.specs.Floats as Mid
-from Rattle.mid.specs.Floats use as_nan, first, operation, second
-from Rattle.mid.specs.Lemmas.Alike use nan_first, nan_fused, nan_second
-from Rattle.mid.specs.Lemmas.Floats use by_second, half_lt, kept_nan, nan_pattern, quieted
-from Rattle.mid.types use FloatOp
-from Rattle.wide_run.specs.Run use QuietNan
-use Rattle.x64.specs.Floats as Sse
-from Rattle.x64_select_theory.specs.Choices use choices, indefinite, sse
-use Rattle.x64_theory.specs.Lemmas.Floats as Laws
-from Rattle.x64_theory.specs.Lemmas.Floats use on_lane, on_three
-from RattleIeee.Arithmetic use mul_add
-from RattleIeee.Bits use nan_bits, of_bits, to_bits
-from RattleIeee.Float use Float, Format, binary32, binary64, is_nan
-from RattleLemmas.Floats use quieted as quiet
-from RattleLemmas.Proofs.Integers use leb_by_signs-eq
+-- Reading memory: Mid's load, and an operand that an operation takes from memory in place of a
+-- register that a load filled.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.ids.types use Class
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use Graph as MidGraph, Line
+use Rattle.mid.specs.Meaning as Mid
+from Rattle.mid.types use Addr, Inst as MidInst, Operand, Reg-Type as Reg
+from Rattle.selected.specs.Lemmas.Facts use Since
+from Rattle.selected.specs.Lemmas.Kit use Keeps-here, Tidy
+from Rattle.selected.specs.Lemmas.Memory use
+    AddrNames, Load-Gives, load-some, load_fact, load_gave, load_shorter, loaded_at
+from Rattle.selected.specs.Selected use Becomes, Live, Moment, Runs
+from Rattle.wide_low.specs.Meaning use core
+from Rattle.wide_low.types use Inst
+from Rattle.wide_run.specs.Places use Places
+from Rattle.wide_run.specs.Run use AreBytes, Mem, load
+from Rattle.wide_x64_low.specs.Low use Graph, Regs
+use Rattle.x64.specs.State as X
+from Rattle.x64.types use Mem-Type as Address, Rm
+from Rattle.x64_select_theory.specs.At use Choice
+from Rattle.x64_select_theory.specs.Lemmas.Addresses use AddrLive, spell, spell-address
+from Rattle.x64_select_theory.specs.Lemmas.At use vreg
+from Rattle.x64_select_theory.specs.Lemmas.Operands use lands_here
+from Rattle.x64_select_theory.specs.Lemmas.Rules.Ints use exec_zext, zext_op
+from Rattle.x64_select_theory.specs.Lemmas.Sources use Source
+from RattleLemmas.Instructions use mem, read
+from RattleLemmas.Processor use set_flags, set_gpr
+from RattleLemmas.Proofs.Memory use load_bytes-lt
 from RattleLemmas.Tests use Passes
-from RattleLemmas.Widths use Width, bits, width_of
-from RattleX86Floats.Results use result_bits, truncated, unless_nan
+from RattleLemmas.Widths use bits, bytes
+from RattleLemmas.Words use low_part, truncate
 from native.Nat use mod-eq_of_lt
-from std.Bool use Bool, cond, false, true
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Option use some
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
-indefinite_nan : (g : Format) → QuietNan g (indefinite g)
-indefinite_nan binary32 = omega
-indefinite_nan binary64 = omega
+-- reading memory through the processor is Mid's load
+pub read-load : (t : Regs) (m : Mem) (a : Address) (n : ℕ)
+    → read (core t m) (mem a n) ≡ load m n (X.address t.gpr a)
+unfolding load
+read-load t m a n = refl
 
-twice_passed : (t : Bool) (q v : ℕ) → cond t q v ≡ cond t q (cond t q v)
-twice_passed true q v = refl
-twice_passed false q v = refl
+pub load_word : (w : Width) (m : Mem) (a v : ℕ)
+    → AreBytes m.at
+    → load m (bytes (width w)) a ≡ some v
+    → low_part (width w) v ≡ v
+load_word Width.W8 m a v b e =
+    let h = load_bytes-lt m.at b 1 a in let k = load-some m 1 a v e in mod-eq_of_lt (rw k at h)
+load_word Width.W16 m a v b e =
+    let h = load_bytes-lt m.at b 2 a in let k = load-some m 2 a v e in mod-eq_of_lt (rw k at h)
+load_word Width.W32 m a v b e =
+    let h = load_bytes-lt m.at b 4 a in let k = load-some m 4 a v e in mod-eq_of_lt (rw k at h)
+load_word Width.W64 m a v b e = refl
 
-same_lane : (o : FloatOp) (g : Format) (a b : ℕ)
-    → on_lane (Sse.in_lanes (sse o)) g a b
-      ≡ unless_nan g
-          (first o a b)
-          (unless_nan g b (result_bits g (operation o g (of_bits g a) (of_bits g b))))
-unfolding on_lane
-same_lane (FloatOp.Of u) g a b = twice_passed (nan_bits g b) _ _
-same_lane _ g a b = refl
+-- what a read of the whole width gives of a number
+low-bytes :
+    (w : Width) (x : ℕ) → low_part (width w) (x % 256 ^ bytes (width w)) ≡ truncate (width w) x
+low-bytes Width.W8 x = omega
+low-bytes Width.W16 x = omega
+low-bytes Width.W32 x = omega
+low-bytes Width.W64 x = omega
 
-first-lt : (o : FloatOp) (a b n : ℕ) → a < n → b < n → first o a b < n
-first-lt FloatOp.Add a b n f k = f
-first-lt FloatOp.Sub a b n f k = f
-first-lt FloatOp.Mul a b n f k = f
-first-lt FloatOp.Div a b n f k = f
-first-lt (FloatOp.Of u) a b n f k = k
+pub load-narrow : (got : Width) (m : Mem) (a v : ℕ)
+    → AreBytes m.at
+    → load m (bytes (width got)) a ≡ some v
+    → v < 2 ^ bits (width got)
+load-narrow Width.W8 m a v b e =
+    let h = load_bytes-lt m.at b 1 a in let k = load-some m 1 a v e in let f = rw k at h in omega f
+load-narrow Width.W16 m a v b e =
+    let h = load_bytes-lt m.at b 2 a in let k = load-some m 2 a v e in let f = rw k at h in omega f
+load-narrow Width.W32 m a v b e =
+    let h = load_bytes-lt m.at b 4 a in let k = load-some m 4 a v e in let f = rw k at h in omega f
+load-narrow Width.W64 m a v b e =
+    let h = load_bytes-lt m.at b 8 a in let k = load-some m 8 a v e in let f = rw k at h in omega f
 
-neither :
-    (g : Format) (x : ℕ) (t : Bool) → cond t (indefinite g) x ≡ cond t (as_nan g (indefinite g)) x
-neither g x true = sym (kept_nan g _ (indefinite_nan g))
-neither g x false = refl
+pub load-fits : (got : Width) (m : Mem) (a v : ℕ)
+    → AreBytes m.at
+    → load m (bytes (width got)) a ≡ some v
+    → v < 2 ^ 64
+load-fits Width.W8 m a v b e =
+    let h = load_bytes-lt m.at b 1 a in let k = load-some m 1 a v e in let f = rw k at h in omega f
+load-fits Width.W16 m a v b e =
+    let h = load_bytes-lt m.at b 2 a in let k = load-some m 2 a v e in let f = rw k at h in omega f
+load-fits Width.W32 m a v b e =
+    let h = load_bytes-lt m.at b 4 a in let k = load-some m 4 a v e in let f = rw k at h in omega f
+load-fits Width.W64 m a v b e =
+    let h = load_bytes-lt m.at b 8 a in let k = load-some m 8 a v e in let f = rw k at h in omega f
 
--- r is the value of the operation, a NaN where an operand is one
-chosen : (g : Format) (a b : ℕ) (r : Float)
-    → a < 2 ^ bits (width_of g)
-    → b < 2 ^ bits (width_of g)
-    → (Passes (nan_bits g a) → is_nan r ≡ true)
-    → (Passes (nan_bits g b) → is_nan r ≡ true)
-    → (s t : Bool) → nan_bits g a ≡ s
-    → nan_bits g b ≡ t
-    → cond s (quiet g a) (cond t (quiet g b) (cond (is_nan r) (indefinite g) (to_bits g r)))
-      ≡ cond
-          (is_nan r)
-          (as_nan g (cond s (quiet g a) (cond t (quiet g b) (indefinite g))))
-          (to_bits g r)
-chosen g a b r f k left right true t e e' =
-    let q = quieted g a f (rw e tt) in rw (left (rw e tt)) (sym (kept_nan g _ q))
-chosen g a b r f k left right false true e e' =
-    let q = quieted g b k (rw e' tt) in rw (right (rw e' tt)) (sym (kept_nan g _ q))
-chosen g a b r f k left right false false e e' = neither g (to_bits g r) (is_nan r)
+mod _ (π : ℕ → Places) (G : MidGraph) (L : Graph) (κ : Choice) where
+  pub Load-Line :
+      (past : List Line) (live after : Live) (tidy : Tidy κ) (w : Width) (d : Reg) (a : Addr)
+      → d.id < κ.regs
+      → κ.class d.id ≡ Class.Int
+      → AddrLive κ live a L.outgoing
+      → ((r : ℕ) → Passes (after r) → r ≢ d.id → Passes (live r))
+      → Becomes π G L κ past live
+          (MidInst.Load w d a)
+          [ Inst.Op (zext_op w (vreg d) (Rm.Mem (spell L.outgoing a))) ]
+          after
+  unfolding Runs
+  Load-Line past live after tidy w d a l c h more =
+      lands_here π G L κ past live after tidy (MidInst.Load w d a) (loaded_at w a) d []
+        (zext_op w (vreg d) (Rm.Mem (spell L.outgoing a))) l c (Load-Gives w d a) more
+        λ area ρ m t first p st q.
+          let v = loaded_at w a area ρ m in
+          let e : load m (bytes (width w)) (X.address t.gpr (spell L.outgoing a)) ≡ some v =
+            rw (spell-address π G L κ a st h) (load_gave w d a area ρ m q) in
+          (refl, (Keeps-here κ after d.id t, t.flags,
+            exec_zext w (vreg d) (Rm.Mem (spell L.outgoing a)) (core t m) v
+                (read-load t m (spell L.outgoing a) (bytes (width w)) ∙ e)
+              ∙ ap (λ (n : ℕ). some (set_gpr (set_flags (core t m) t.flags) (32 + d.id) n))
+                  (load_word w m _ v st.bytes e)))
 
--- the choice reads the second operand only where it is a NaN
-heeds : (o : FloatOp) (g : Format) (b : ℕ)
-    → cond (nan_bits g (second o g b)) (quiet g (second o g b)) (indefinite g)
-      ≡ cond (nan_bits g b) (quiet g b) (indefinite g)
-heeds o g b =
-    by_second
-      (λ x.
-        cond (nan_bits g x) (quiet g x) (indefinite g)
-        ≡ cond (nan_bits g b) (quiet g b) (indefinite g))
-      o g b refl λ e z. rw (e, z) refl
+  -- ---- an operand read from memory, in place of the register that a load filled
+  pub Source-Load : (past : List Line) (live : Live) (w got : Width) (r : Reg) (a : Addr) (k : ℕ)
+      → bytes (width got) ≡ bytes (width w) + k
+      → AddrLive κ live a L.outgoing
+      → ¬ (AddrNames a r.id)
+      → Since (MidInst.Load got r a) r.id (AddrNames a) true past
+      → Source π G L κ past live (width w) (Rm.Mem (spell L.outgoing a)) (Operand.Reg r)
+  Source-Load past live w got r a k e h own since area ρ m t first p st =
+      let n = bytes (width w) in
+      let whole : load m (n + k) (Mid.address area ρ a) ≡ some (ρ r.id) =
+        subst (λ (x : ℕ). load m x (Mid.address area ρ a) ≡ some (ρ r.id)) e
+          (load_fact got r a own p since) in
+      let part : load m n (X.address t.gpr (spell L.outgoing a)) ≡ some (ρ r.id % 256 ^ n) =
+        rw (spell-address π G L κ a st h) (load_shorter m n k _ _ whole st.bytes) in
+      record {
+        word = ρ r.id % 256 ^ n;
+        reads = read-load t m (spell L.outgoing a) n ∙ part;
+        same = low-bytes w (ρ r.id);
+      }
 
-pub arith_is : (o : FloatOp) (g : Format) (a b : ℕ)
-    → a < 2 ^ bits (width_of g)
-    → b < 2 ^ bits (width_of g)
-    → Sse.arith (sse o) g a b ≡ Mid.arith choices o g a b
-unfolding result_bits Mid.arith choices
-arith_is o g a b f k =
-    Laws.float_lane_is _ g a b f k
-    ∙ same_lane o g a b
-    ∙ rw (heeds o g b) (
-        chosen g (first o a b) b (operation o g (of_bits g a) (of_bits g b)) (first-lt o a b _ f k)
-          k (nan_first o g a b) (λ t. nan_second o g _ _ (nan_pattern g b t))
-          (nan_bits g (first o a b)) (nan_bits g b) refl refl)
-
--- r is the value of the fused operation, a NaN where an operand is one
-chosen3 : (g : Format) (a b c : ℕ) (r : Float)
-    → a < 2 ^ bits (width_of g)
-    → b < 2 ^ bits (width_of g)
-    → c < 2 ^ bits (width_of g)
-    → (Passes (nan_bits g a) → is_nan r ≡ true)
-    → (Passes (nan_bits g b) → is_nan r ≡ true)
-    → (Passes (nan_bits g c) → is_nan r ≡ true)
-    → (s t u : Bool) → nan_bits g a ≡ s
-    → nan_bits g b ≡ t
-    → nan_bits g c ≡ u
-    → cond s
-        (quiet g a)
-        (cond t (quiet g b) (cond u (quiet g c) (cond (is_nan r) (indefinite g) (to_bits g r))))
-      ≡ cond
-          (is_nan r)
-          (as_nan g (cond s (quiet g a) (cond t (quiet g b) (cond u (quiet g c) (indefinite g)))))
-          (to_bits g r)
-chosen3 g a b c r f k l first second third true t u e e₁ e₂ =
-    let q = quieted g a f (rw e tt) in rw (first (rw e tt)) (sym (kept_nan g _ q))
-chosen3 g a b c r f k l first second third false true u e e₁ e₂ =
-    let q = quieted g b k (rw e₁ tt) in rw (second (rw e₁ tt)) (sym (kept_nan g _ q))
-chosen3 g a b c r f k l first second third false false true e e₁ e₂ =
-    let q = quieted g c l (rw e₂ tt) in rw (third (rw e₂ tt)) (sym (kept_nan g _ q))
-chosen3 g a b c r f k l first second third false false false e e₁ e₂ =
-    neither g (to_bits g r) (is_nan r)
-
-pub fused_is : (g : Format) (a b c : ℕ)
-    → a < 2 ^ bits (width_of g)
-    → b < 2 ^ bits (width_of g)
-    → c < 2 ^ bits (width_of g)
-    → Sse.fused g a b c ≡ Mid.fused choices g a b c
-unfolding on_three result_bits Mid.fused choices
-fused_is g a b c f k l =
-    let r = mul_add g (of_bits g a) (of_bits g b) (of_bits g c) in
-    let nans = nan_fused g (of_bits g a) (of_bits g b) (of_bits g c) in
-    Laws.fused_is g a b c f k l
-    ∙ chosen3 g a b c r f k l (λ t. nans.0 (nan_pattern g a t)) (λ t. nans.1 (nan_pattern g b t))
-        (λ t. nans.2 (nan_pattern g c t)) (nan_bits g a) (nan_bits g b) (nan_bits g c) refl refl
-        refl
-
-pub truncated_is : (g : Format) (w : Width) (a : ℕ) → truncated g w a ≡ Mid.to_int choices g w a
-unfolding Mid.to_int choices
-truncated_is g w a = rw (leb_by_signs-eq, mod-eq_of_lt (half_lt w))
-
-pub to_int_is : (g : Format) (w : Width) (a : ℕ)
-    → a < 2 ^ bits (width_of g)
-    → Sse.to_int g w a ≡ Mid.to_int choices g w a
-to_int_is g w a h = Laws.to_int_is g w a h ∙ truncated_is g w a
+  -- a register that a load filled holds a word
+  pub Loaded-word : (past : List Line) (live : Live) (got : Width) (r : Reg) (a : Addr)
+      → ¬ (AddrNames a r.id)
+      → Since (MidInst.Load got r a) r.id (AddrNames a) true past
+      → Moment π G L κ past live λ area ρ m t first. ρ r.id < 2 ^ 64
+  Loaded-word past live got r a own since area ρ m t first p st =
+      load-fits got m _ _ st.bytes (load_fact got r a own p since)

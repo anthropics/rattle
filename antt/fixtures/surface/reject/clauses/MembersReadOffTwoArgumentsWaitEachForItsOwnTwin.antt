@@ -1,55 +1,34 @@
--- expect: reject [TypeMismatch] gv2
+-- expect: reject [TypeMismatch] g0
+-- message: as printed, the two types first differ where one has `1` (expected), right after `Tk`, and the other has `0` (found): expected type `Tk 1 {Y = ((((
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- accept/clauses/MembersReadOffTwoArgumentsWaitEachForItsOwn.antt with `n` decided as `suc zero`. The first argument's comparison holds and its member is let through. The second's
--- fails, so neither its member nor the call is.
+-- As reject/core/MismatchTooLargeToPrint.antt, in the SECOND member of a `mutual` block of functions: the refusal is listed with the member
+-- in whose text it stands, as it is when the message can be finished, and the first member says "see `g0`" (docs/elaborator/s7 §7.2).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
+abbrev dup : {A : Type 0} → A → A × A
+dup x = (x , x)
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+data Tk (n : ℕ) {Y : Type 0} (y : Y) : Type 0 where
+  tk : Tk n y
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
+abbrev mk0 : {Y : Type 0} (y : Y) → Tk zero y
+mk0 y = tk
 
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
+mutual
+  data S0 : Type 0 where
+    c00 : S0
+    c01 : S1 → S0
+  data S1 : Type 0 where
+    c10 : S1
+    c11 : S0 → S1
 
-abbrev «use» : (n : ℕ) → F n → ℕ
-«use» zero g = g zero
-«use» (suc n) y = dbl y
-
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
-
-abbrev pty : (m a : ℕ) → ℕ → F (sel m a)
-pty zero a y = y
-pty (suc m) a y = λ k. k
-
-data P : Type 0 where
-  mk : (a : ℕ) → F a → P
-
-abbrev useP : P → ℕ
-useP (mk a y) = «use» a y
-
-abbrev add : ℕ → ℕ → ℕ
-add zero b = b
-add (suc a) b = suc (add a b)
-
-abbrev vapp : {n k : ℕ} → Vec ℕ n → Vec ℕ k → Vec ℕ (add n k)
-vapp nil w = w
-vapp (cons x xs) w = cons x (vapp xs w)
-
-abbrev gv2 : (p : P) → (q : P) → ℕ → Vec ℕ (useP p) → Vec ℕ (useP q) → Vec ℕ (add (useP p) (useP q))
-gv2 (mk zero g) q k v w = vapp v w
-gv2 (mk (suc a) y) (mk zero h) k v w = vapp v w
-gv2 (mk (suc a) y) (mk (suc b) z) zero v w = vapp v w
-gv2 (mk (suc a) y) (mk (suc b) z) (suc k) v w = let m : ℕ = _ in let n : ℕ = _ in let r : Vec ℕ (add (useP (mk (suc a) y)) (useP (mk (suc b) z))) = gv2 (mk (sel m a) (pty m a y)) (mk (sel n b) (pty n b z)) k v w in let e1 : Eq ℕ m zero = rfl in let e2 : Eq ℕ n (suc zero) = rfl in r
+abbrev mutual
+  g1 : S1 → ℕ
+  g1 c10 = zero
+  g1 (c11 u) = g0 u
+  g0 : S0 → ℕ
+  g0 c00 = zero
+  g0 (c01 v) = let x0 = dup v in let x1 = dup x0 in let x2 = dup x1 in let x3 = dup x2 in let x4 = dup x3 in let x5 = dup x4 in let x6 = dup x5 in let x7 = dup x6 in let x8 = dup x7 in let x9 = dup x8 in let x10 = dup x9 in let x11 = dup x10 in let x12 = dup x11 in let x13 = dup x12 in let x14 = dup x13 in let x15 = dup x14 in let x16 = dup x15 in let x17 = dup x16 in let x18 = dup x17 in let x19 = dup x18 in let x20 = dup x19 in let u : Tk (suc zero) x20 = mk0 x20 in g1 v

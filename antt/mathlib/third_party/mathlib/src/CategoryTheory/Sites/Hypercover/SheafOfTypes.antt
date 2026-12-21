@@ -3,715 +3,439 @@
 -- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # `1`-hypercovers and (pre)sheaves of types
+-- # Covers in subcanonical topologies
 --
--- In this file we provide some API for working with `1`-hypercovers for sheaves of types.
---
--- ## Main declarations
---
--- - `PreOneHypercover.IsStronglySheafFor`: A pre-`1`-hypercover `E`
---   satisfies the strong sheaf condition for a presheaf of types `F` if
---   `F` is a sheaf for the `0`-covering and separated for the `1`-coverings.
--- - `PreOneHypercover.IsStronglySheafFor.amalgamate`: Glue
---   a family of compatible sections along `E` if `E` satisfies the strong sheaf condition.
--- - `PreOneHypercover.IsStronglySheafFor.is_limit_multifork`: If `E`
---   satisfies the strong sheaf condition for `F`, then the multiequalizer diagram
---   for `E` is limiting.
+-- In this file we provide API related to covers in subcanonical topologies.
 
-from mathlib.Basic.ExistsUnique use ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nonempty.Nonempty
-use mathlib.Basic.Opposite.Opposite
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
-use mathlib.CategoryTheory.Functor.Basic.Functor
-from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
-    WalkingMulticospan-coded, WalkingMulticospan-small_category
+use mathlib.CategoryTheory.CommSq.CommSq
+from mathlib.CategoryTheory.EffectiveEpi.Basic use effective_epi_of_is_iso, epi_of_effective_epi
+use mathlib.CategoryTheory.Iso.CategoryTheory
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Iso.Iso
 from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback, HasPullback-encodes, HasPullbacks, pullback-condition, pullback-fst, pullback-lift,
-    pullback-lift-fst, pullback-lift-snd, pullback-snd
-from mathlib.CategoryTheory.Limits.Types.Multiequalizer use MulticospanIndex-Sections-coded
-use mathlib.CategoryTheory.Limits.Types.Multiequalizer.MulticospanIndex
+    HasPullback, HasPullback-encodes, HasPullback-of, HasPullbacks, pullback, pullback-condition,
+    pullback-condition_assoc, pullback-fst, pullback-hom_ext, pullback-lift, pullback-lift-fst,
+    pullback-lift-fst_assoc, pullback-lift-snd, pullback-lift-snd_assoc, pullback-map,
+    pullback-map_is_iso, pullback-snd
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Pasting use
+    has_pullback_horiz_paste, pullback_right_pullback_fst_iso,
+    pullback_right_pullback_fst_iso-hom-fst_assoc, pullback_right_pullback_fst_iso-hom-snd_assoc
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.MorphismProperty.Limits use
+    MorphismProperty-IsStableUnderBaseChange-isomorphisms
 from mathlib.CategoryTheory.Sites.Grothendieck use GrothendieckTopology
-from mathlib.CategoryTheory.Sites.Hypercover.One use
-    PreOneHypercover, PreOneHypercover-Y, PreOneHypercover-p₁, PreOneHypercover-p₂
+from mathlib.CategoryTheory.Sites.Hypercover.One use PreOneHypercover-p₁, PreOneHypercover-p₂
 from mathlib.CategoryTheory.Sites.Hypercover.Zero use PreZeroHypercover
 from mathlib.CategoryTheory.Sites.Precoverage use Precoverage, Precoverage-has_pullbacks
-from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve
-use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
-from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Prelude.PUnit
-use mathlib.Core.Prelude.Subtype
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Bijective
+from mathlib.CategoryTheory.Yoneda use Functor-is_representable_obj_opposite_type_yoneda, yoneda
+from mathlib.Core.Prelude use Option-coded
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, Nonempty, Nonemptyᵖ, Subtype, U, ap, by_prf, dec, fun_ext, in_all, in_and,
-    in_eq, in_ex, in_exists, in_refl, obtain, obtain₂, out_eq, out_ex, path_j, propext, refl, subst,
-    sym, Π_coded, Π_coded', Ω, ∀ᵖ, ∃, ∃₂, ∥∥₁_map, ≡_mere, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧,
-    ⟪◌⟫
-from mathlib.Prelude.Basic use Bijectiveᵖ, Equiv-equiv_like-coe, Opposite-coded, ◌ᵒᵖ₀
+    Coded, El-encodes, U-coded, ap, dec, enc, in_eq, subst, sym, Π_encodes, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, Functor-map, IsLimit, IsLimit-coded,
-    Quiver-Hom-coded, TypeCat-Fun-concrete_category-coe, op-comp, types, types-comp_apply,
-    types_congr_hom, ⌜◌⌝, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-from std.Equiv use ◌≃◌
-use std.Logic.Iff
+    Category, Category-to_category_struct, HasLimit-encodes, IsIso, IsIso-encodes, IsIso-id,
+    Quiver-Hom-coded, WalkingPair-coded, as_iso, cancel_Epi, epi_comp,
+    has_limit_of_has_limits_of_shape, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
 pub mod GrothendieckTopology where
-  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use pullback_stable
+  pub from mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology use Subcanonical
   pub from mathlib.CategoryTheory.Sites.Hypercover.One.GrothendieckTopology use OneHypercover
 
   pub mod OneHypercover where
-    pub from mathlib.CategoryTheory.Sites.Hypercover.One.GrothendieckTopology.OneHypercover use
-        mem₀, mem₁
+    pub from mathlib.CategoryTheory.Sites.Hypercover.SheafOfTypes.GrothendieckTopology.OneHypercover use
+        is_strongly_sheaf_for
 
-mod Multifork where
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multifork use ι
-  unfoldable pub from mathlib.CategoryTheory.Limits.Types.Multiequalizer.Multifork use to_sections
+  pub mod Subcanonical where
+    pub from mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology.Subcanonical use
+        IsSheaf-of_IsRepresentable
 
-  pub mod IsLimit where
-    pub from mathlib.CategoryTheory.Limits.Types.Multiequalizer.Multifork.IsLimit use types_iff
+mod HasPullback where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback.HasPullback use of
 
-pub mod PreOneHypercover where
-  pub from mathlib.CategoryTheory.Sites.Hypercover.One.PreOneHypercover use
-      multicospan_index, multicospan_shape, multifork, w
-  unfoldable pub from mathlib.CategoryTheory.Sites.Hypercover.One.PreOneHypercover use sieve₁
+mod IsPullback where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Basic.IsPullback use
+      of_iso-pullback, paste_vert_iff
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback use
+      flip, iso_pullback, iso_pullback-hom-fst, iso_pullback-hom-snd, of_HasPullback, to_comm_sq
 
-pub mod PreZeroHypercover where
-  pub from mathlib.CategoryTheory.Sites.Hypercover.One.PreZeroHypercover use to_pre_one_hypercover
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      isomorphisms, isomorphisms-iff
+  pub from mathlib.CategoryTheory.MorphismProperty.Local.MorphismProperty use IsLocalAtTarget
+
+  pub mod IsLocalAtTarget where
+    pub from mathlib.CategoryTheory.MorphismProperty.Local.MorphismProperty.IsLocalAtTarget use
+        iff_of_ZeroHypercover, mk_of_IsStableUnderBaseChange
+
+  pub mod IsStableUnderBaseChange where
+    pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.IsStableUnderBaseChange use
+        isomorphisms
+
+mod PreOneHypercover where
+  pub mod IsStronglySheafFor where
+    pub from mathlib.CategoryTheory.Sites.Hypercover.SheafOfTypes.PreOneHypercover.IsStronglySheafFor use
+        amalgamate, map-amalgamate
+
+mod PreZeroHypercover where
+  pub from mathlib.CategoryTheory.Sites.Hypercover.One.PreZeroHypercover use ext_of_IsSeparatedFor
   pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.PreZeroHypercover use
-      HasPullbacks, presieve₀, sieve₀
-
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.PreZeroHypercover.Hom use w₀
+      HasPullbacks, presieve₀
 
 pub mod Precoverage where
   pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.Precoverage use ZeroHypercover
-  pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.Precoverage.ZeroHypercover use
-      Hom as ZeroHypercover-Hom
-  pub from mathlib.CategoryTheory.Sites.Precoverage.Precoverage use IsStableUnderBaseChange
+  pub from mathlib.CategoryTheory.Sites.Precoverage.Precoverage use
+      IsStableUnderBaseChange, has_pullbacks
+  pub from mathlib.CategoryTheory.Sites.PrecoverageToGrothendieck.Precoverage use to_grothendieck
 
   pub mod ZeroHypercover where
+    pub from mathlib.CategoryTheory.Sites.Hypercover.One.Precoverage.ZeroHypercover use
+        to_one_hypercover
     pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.Precoverage.ZeroHypercover use
-        has_pullback_f, has_pullbacks_presieve₀
+        has_pullback_f_of_has_pullbacks_presieve₀, has_pullbacks_presieve₀, mem₀, pullback₁
     unfoldable pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.Precoverage.ZeroHypercover use
-        pullback₂
+        pullback_cover_of_left
 
 mod Presieve where
-  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use
-      FamilyOfElements, IsSeparatedFor, IsSheafFor, IsSheafForᵖ
-  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSeparated, IsSheaf
-  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use
-      of_arrows, of_arrows-le_iff, of_arrows-mk, of_arrows-pullback, of_arrows_surj
-  unfoldable pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSeparatedᵖ
-
-  pub mod Arrows where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows use Compatible, Compatibleᵖ
-    unfoldable pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows use to_compatible
-
-    pub mod Compatible where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.Arrows.Compatible use
-          family_of_elements-Compatible, family_of_elements-of_arrows-mk, fold, «unfold»
-
-  pub mod FamilyOfElements where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use
-        Compatible, IsAmalgamation, IsAmalgamationᵖ, comp_of_Compatible
-    unfoldable pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use
-        pullback
-
-    pub mod Compatible where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use
-          pullback
-
-    pub mod IsAmalgamation where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
-          fold, «unfold»
-
-  pub mod IsSeparated where
-    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSeparated use «unfold»
-
-  pub mod IsSeparatedFor where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSeparatedFor use
-        ext, iff_generate, «unfold»
+  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use HasPullbacks
 
   pub mod IsSheaf where
-    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use is_separated, «unfold»
+    pub from mathlib.CategoryTheory.Sites.PrecoverageToGrothendieck.Presieve.IsSheaf use
+        IsSheafFor-of_mem-Precoverage
 
   pub mod IsSheafFor where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use
-        amalgamate, arrows_iff, fold, iff_generate, is_separated_for,
-        of_arrows_iff_Bijective-to_compatible, subsieve_aux, «unfold», valid-glue
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-pub mod PreZeroHypercover where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {S : C}
-      (E : PreZeroHypercover {ℓ, κ, μ} 𝒞 S) ⦃pulE : HasPullbacks E⦄ (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝) where
-    pub sections_equiv_of_has_pullbacks-arrows-Compatible :
-        (s : MulticospanIndex.Sections
-          (PreOneHypercover.multicospan_index (to_pre_one_hypercover E) F))
-        → Presieve.Arrows.Compatible F E.f s.val
-    sections_equiv_of_has_pullbacks-arrows-Compatible s =
-        let instance code₁ = E.I₀.coded in
-        Presieve.Arrows.Compatible.fold λ i j W gi gj hgij.
-          let instance p = dec {P = HasPullback (E.f i) (E.f j)} (pulE.out ⬝ i ⬝ j) in
-          let l = pullback-lift gi gj (in_eq hgij) in
-          let heq =
-            out_eq
-              ⦃c = ((PreOneHypercover.multicospan_index (to_pre_one_hypercover E) F).right
-                record { fst = (i, j); snd = PUnit.unit }).coded⦄
-              (s.property' ⬝ record { fst = (i, j); snd = PUnit.unit }) in
-          ap (λ g. ⟦ F $₁ g ᵒᵖ₁ ⟧ (s.val i)) (sym (pullback-lift-fst gi gj (in_eq hgij)))
-          ∙ mc l (pullback-fst (E.f i) (E.f j)) (s.val i)
-          ∙ ap ⟦ F $₁ l ᵒᵖ₁ ⟧ heq
-          ∙ sym (mc l (pullback-snd (E.f i) (E.f j)) (s.val j))
-          ∙ ap (λ g. ⟦ F $₁ g ᵒᵖ₁ ⟧ (s.val j)) (pullback-lift-snd gi gj (in_eq hgij))
-      where
-        mc : {X Y Z : C} (g : X ⟶⟨ 𝒞 ⟩ Y) (h : Y ⟶⟨ 𝒞 ⟩ Z) (x : (F.obj (Z ᵒᵖ₀)).carrier)
-            → ⟦ F $₁ (g ≫ h) ᵒᵖ₁ ⟧ x ≡ ⟦ F $₁ g ᵒᵖ₁ ⟧ (⟦ F $₁ h ᵒᵖ₁ ⟧ x)
-        mc g h x =
-            ap (λ φ. ⟦ φ ⟧ x) (ap (Functor-map F) op-comp ∙ Functor.map-comp F (h ᵒᵖ₁) (g ᵒᵖ₁))
-            ∙ types-comp_apply ⦃cX = _⦄ ⦃cY = _⦄ ⦃cZ = _⦄ (F $₁ h ᵒᵖ₁) (F $₁ g ᵒᵖ₁) x
-
-    -- If the pre-`0`-hypercover `E` has pairwise pullbacks, the sections over the multifork
-    -- associated to a presheaf of types are equivalent to the compatible families on `E`.
-    unfoldable pub sections_equiv_of_has_pullbacks :
-        MulticospanIndex.Sections (PreOneHypercover.multicospan_index (to_pre_one_hypercover E) F)
-        ≃ Subtype (Presieve.Arrows.Compatibleᵖ F E.f)
-    sections_equiv_of_has_pullbacks =
-        Equiv.mk
-          ⦃cβ = Subtype.coded
-            ⦃cα = Π_coded ⦃a = E.I₀.coded⦄ ⦃b = λ i. (F.obj (record { unop = E.X i })).coded⦄⦄⦄
-          (λ s. (s.val, sections_equiv_of_has_pullbacks-arrows-Compatible s))
-          (λ s. record {
-            val = s.0;
-            property' = in_all λ r. in_eq (
-                Presieve.Arrows.Compatible.unfold ⦃cI = E.I₀.coded⦄ s.1 r.fst.0 r.fst.1 _ _ _
-                  (pullback-condition ⦃pulfg = dec (pulE.out ⬝ r.fst.0 ⬝ r.fst.1)⦄));
-          })
-          (in_all λ _. in_refl) (in_all λ _. in_refl)
-
-    pub sections_equiv_of_has_pullbacks_symm_apply_val :
-        (s : Subtype (Presieve.Arrows.Compatibleᵖ F E.f)) (i : E.I₀.carrier)
-        → let instance cF =
-            Π_coded' E.I₀.carrier
-              (λ i. (F.obj ((E.X i) ᵒᵖ₀)).carrier)
-              E.I₀.coded
-              λ i. (F.obj ((E.X i) ᵒᵖ₀)).coded in
-          (⟦ Equiv.symm sections_equiv_of_has_pullbacks ⟧ s).val i ≡ s.0 i
-    unfolding DFunLike.coe sections_equiv_of_has_pullbacks
-    sections_equiv_of_has_pullbacks_symm_apply_val s i = refl
-
-    pub sections_equiv_of_has_pullbacks_apply_coe :
-        (s : MulticospanIndex.Sections
-          (PreOneHypercover.multicospan_index (to_pre_one_hypercover E) F))
-        (i : (PreOneHypercover.multicospan_shape (to_pre_one_hypercover E)).L.carrier)
-        → let instance cF =
-            Π_coded' E.I₀.carrier
-              (λ i. (F.obj ((E.X i) ᵒᵖ₀)).carrier)
-              E.I₀.coded
-              λ i. (F.obj ((E.X i) ᵒᵖ₀)).coded in
-          (⟦ sections_equiv_of_has_pullbacks ⟧ s).0 i ≡ s.val i
-    unfolding DFunLike.coe sections_equiv_of_has_pullbacks
-    sections_equiv_of_has_pullbacks_apply_coe s i = refl
-
-    pub IsLimit-to_pre_one_hypercover-type_iff :
-        Nonempty (IsLimit (PreOneHypercover.multifork (to_pre_one_hypercover E) F))
-        ↔ Presieve.IsSheafFor F (presieve₀ E)
-    unfolding DFunLike.coe Multifork.to_sections Multifork.ι sections_equiv_of_has_pullbacks
-        Presieve.Arrows.to_compatible
-    IsLimit-to_pre_one_hypercover-type_iff =
-        let instance cF =
-          Π_coded' E.I₀.carrier (λ i. (F.obj (E.X i ᵒᵖ₀)).carrier) E.I₀.coded
-            λ i. (F.obj (E.X i ᵒᵖ₀)).coded in
-        simp (Multifork.IsLimit.types_iff,
-            Presieve.IsSheafFor.of_arrows_iff_Bijective-to_compatible _ ⦃cI = E.I₀.coded⦄,
-            ← Bijective.of_comp_iff' ⦃cγ = (F.obj (S ᵒᵖ₀)).coded⦄
-              (Equiv.bijective (Equiv.symm sections_equiv_of_has_pullbacks)))
-          Iff.rfl
-
-    pub IsLimit-to_pre_one_hypercover-type_iffᵖ :
-        Nonemptyᵖ (IsLimit (PreOneHypercover.multifork (to_pre_one_hypercover E) F))
-        ≡ Presieve.IsSheafForᵖ F (presieve₀ E)
-    IsLimit-to_pre_one_hypercover-type_iffᵖ = propext IsLimit-to_pre_one_hypercover-type_iff
-
-pub mod Precoverage where
-  pub mod ZeroHypercover where
-    pub mod Hom where
-      mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ ⦃pulC : HasPullbacks 𝒞⦄
-          {K : Precoverage 𝒞} where
-        pub IsSheafFor-iff-has_pullback {ℓ₄} :
-            {S : C} (𝒰 : ZeroHypercover {ℓ₁, ℓ₂, ℓ₄} K S) {X : C} (f : X ⟶⟨ 𝒞 ⟩ S)
-            (i : 𝒰.I₀.carrier)
-            → HasPullback (𝒰.f i) f
-        IsSheafFor-iff-has_pullback 𝒰 f =
-            has_pullback_f 𝒰.to_pre_zero_hypercover f ⦃pulEf = has_pullbacks_presieve₀ K 𝒰 f⦄
-
-        pub IsSheafFor-iff {ℓ₃ ℓ₄ ℓ₅} :
-            ⦃subcK : IsStableUnderBaseChange K⦄ {S : C} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ℓ₃} ⌝}
-            {𝒰 : ZeroHypercover {ℓ₁, ℓ₂, ℓ₄} K S} {𝒱 : ZeroHypercover {ℓ₁, ℓ₂, ℓ₅} K S}
-            (f : ZeroHypercover-Hom K 𝒰 𝒱) (H₁ : Presieve.IsSheafFor F (Presieve.of_arrows 𝒰.X 𝒰.f))
-            (H₂ : (X : C) (f : X ⟶⟨ 𝒞 ⟩ S)
-              → Presieve.IsSeparatedFor F (
-                  Presieve.of_arrows
-                    (pullback₂ f 𝒰 ⦃pulEf = IsSheafFor-iff-has_pullback 𝒰 f⦄).X
-                    (pullback₂ f 𝒰 ⦃pulEf = IsSheafFor-iff-has_pullback 𝒰 f⦄).f))
-            → Presieve.IsSheafFor F (Presieve.of_arrows 𝒱.X 𝒱.f)
-        unfolding pullback₂
-        IsSheafFor-iff {S} {F} {𝒰} {𝒱} f H₁ H₂ =
-            let instance code₁ = 𝒰.I₀.coded in
-            (Presieve.IsSheafFor.iff_generate (Presieve.of_arrows 𝒱.X 𝒱.f)).1 (
-              Presieve.IsSheafFor.subsieve_aux F
-                ((Sieve.generate-le_iff (Sieve.generate (Presieve.of_arrows 𝒰.X 𝒰.f)).arrows
-                    (Sieve.generate (Presieve.of_arrows 𝒱.X 𝒱.f))).0
-                  (rw (← Sieve.generate-Sieve (Sieve.generate (Presieve.of_arrows 𝒰.X 𝒰.f))) at (
-                    (Sieve.generate-le_iff (Presieve.of_arrows 𝒰.X 𝒰.f)
-                        (Sieve.generate (Presieve.of_arrows 𝒱.X 𝒱.f))).1
-                      (Presieve.of_arrows-le_iff.1 λ i.
-                        subst
-                          (λ (m : 𝒰.X i ⟶⟨ 𝒞 ⟩ S).
-                            El ((Sieve.generate (Presieve.of_arrows 𝒱.X 𝒱.f)).arrows (𝒰.X i) m))
-                          (PreZeroHypercover.Hom.w₀ f i)
-                          unfold Sieve.generate in
-                            in_ex (𝒱.X (f.s₀ i)) (
-                              in_ex (f.h₀ i) (
-                                in_ex (𝒱.f (f.s₀ i))
-                                  (in_and (Presieve.of_arrows-mk (f.s₀ i)) in_refl)))))))
-                ((Presieve.IsSheafFor.iff_generate (Presieve.of_arrows 𝒰.X 𝒰.f)).0 H₁)
-                λ Y g _.
-                  let instance p = has_pullbacks_presieve₀ K 𝒰 g in
-                  let instance q = has_pullback_f 𝒰.to_pre_zero_hypercover g in
-                  subst (λ (s : Sieve 𝒞 Y). Presieve.IsSeparatedFor F s.arrows)
-                    (Sieve.pullback_arrows_comm g (Presieve.of_arrows 𝒰.X 𝒰.f))
-                    (Presieve.IsSeparatedFor.iff_generate.0 (
-                      subst (λ (r : Presieve 𝒞 Y). Presieve.IsSeparatedFor F r)
-                        (Presieve.of_arrows-pullback g 𝒰.X 𝒰.f) (H₂ Y g))))
-
-pub mod PreOneHypercover where
-  -- A presheaf `F` of types is (strongly) separated for a pre-`1`-hypercover if `F` is separated
-  -- for both the `0` and the `1`-components.
-  pub record IsStronglySeparatedFor {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      {X : C} (E : PreOneHypercover {ℓ, κ, μ} 𝒞 X) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝) : Type (ℓ ⊔ μ ⊔ κ) where
-    pub is_separated_for_presieve₀' :
-        Presieve.IsSeparatedFor F (PreZeroHypercover.presieve₀ E.to_pre_zero_hypercover)
-    pub is_separated_for_sieve₁' :
-        (i j : E.I₀.carrier) (W : C) (p₁ : W ⟶⟨ 𝒞 ⟩ E.X i) (p₂ : W ⟶⟨ 𝒞 ⟩ E.X j)
-        → p₁ ≫ E.f i ≡ p₂ ≫ E.f j
-        → Presieve.IsSeparatedFor F (sieve₁ E {i₁ = i} {i₂ = j} p₁ p₂).arrows
-
-  abbrev pub IsStronglySeparatedForᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C}
-      (E : PreOneHypercover {ℓ, κ, μ} 𝒞 X) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝)
-      → Ω
-  IsStronglySeparatedForᵖ E F = ⟪ IsStronglySeparatedFor E F ⟫
-
-  pub mod IsStronglySeparatedFor where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C}
-        {E : PreOneHypercover {ℓ, κ, μ} 𝒞 X} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝} where
-      instance abbrev pub encodes : Enc (IsStronglySeparatedFor E F)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsStronglySeparatedFor E F)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (is_separated_for_presieve₀ : Presieve.IsSeparatedFor F
-            (PreZeroHypercover.presieve₀ E.to_pre_zero_hypercover))
-          (is_separated_for_sieve₁ : (i j : E.I₀.carrier) (W : C) (p₁ : W ⟶⟨ 𝒞 ⟩ E.X i)
-              (p₂ : W ⟶⟨ 𝒞 ⟩ E.X j)
-            → p₁ ≫ E.f i ≡ p₂ ≫ E.f j
-            → Presieve.IsSeparatedFor F (sieve₁ E p₁ p₂).arrows)
-          → IsStronglySeparatedFor E F
-      mk is_separated_for_presieve₀ is_separated_for_sieve₁ = record {
-        is_separated_for_presieve₀' = is_separated_for_presieve₀;
-        is_separated_for_sieve₁' = is_separated_for_sieve₁;
-      }
-
-      pub IsSeparatedFor-sieve₁ :
-          (h' : IsStronglySeparatedFor E F) {i j : E.I₀.carrier} {W : C} (p₁ : W ⟶⟨ 𝒞 ⟩ E.X i)
-          (p₂ : W ⟶⟨ 𝒞 ⟩ E.X j) (h : p₁ ≫ E.f i ≡ p₂ ≫ E.f j)
-          → Presieve.IsSeparatedFor F (sieve₁ E p₁ p₂).arrows
-      IsSeparatedFor-sieve₁ h' {i} {j} {W} p₁ p₂ h = h'.is_separated_for_sieve₁' i j W p₁ p₂ h
-
-    pub IsSeparatedFor-presieve₀ {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C}
-        {E : PreOneHypercover {ℓ, κ, μ} 𝒞 X} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝}
-        (h : IsStronglySeparatedFor E F)
-        → Presieve.IsSeparatedFor F (PreZeroHypercover.presieve₀ E.to_pre_zero_hypercover)
-    IsSeparatedFor-presieve₀ h = h.is_separated_for_presieve₀'
-
-  from IsStronglySeparatedFor use
-      encodes as IsStronglySeparatedFor-encodes, mere as IsStronglySeparatedFor-mere
-
-  -- A presheaf `F` of types is (strongly) a sheaf for a pre-`1`-hypercover if `F` is a sheaf for
-  -- both the `0` and the `1`-components. This implies that the multiequalizer diagram attached to
-  -- `E` is exact (see `PreOneHypercover.IsStronglySheafFor.is_limit_multifork`).
-  pub record IsStronglySheafFor {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      {X : C} (E : PreOneHypercover {ℓ, κ, μ} 𝒞 X) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝) : Type (ℓ ⊔ μ ⊔ κ) where
-    pub is_sheaf_for_presieve₀' :
-        Presieve.IsSheafFor F (PreZeroHypercover.presieve₀ E.to_pre_zero_hypercover)
-    pub is_separated_for_sieve₁' :
-        (i j : E.I₀.carrier) (W : C) (p₁ : W ⟶⟨ 𝒞 ⟩ E.X i) (p₂ : W ⟶⟨ 𝒞 ⟩ E.X j)
-        → p₁ ≫ E.f i ≡ p₂ ≫ E.f j
-        → Presieve.IsSeparatedFor F (sieve₁ E {i₁ = i} {i₂ = j} p₁ p₂).arrows
-
-  abbrev pub IsStronglySheafForᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C}
-      (E : PreOneHypercover {ℓ, κ, μ} 𝒞 X) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝)
-      → Ω
-  IsStronglySheafForᵖ E F = ⟪ IsStronglySheafFor E F ⟫
-
-  pub mod IsStronglySheafFor where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C}
-        {E : PreOneHypercover {ℓ, κ, μ} 𝒞 X} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝} where
-      instance abbrev pub encodes : Enc (IsStronglySheafFor E F)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsStronglySheafFor E F)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (is_sheaf_for_presieve₀ : Presieve.IsSheafFor F
-            (PreZeroHypercover.presieve₀ E.to_pre_zero_hypercover))
-          (is_separated_for_sieve₁ : (i j : E.I₀.carrier) (W : C) (p₁ : W ⟶⟨ 𝒞 ⟩ E.X i)
-              (p₂ : W ⟶⟨ 𝒞 ⟩ E.X j)
-            → p₁ ≫ E.f i ≡ p₂ ≫ E.f j
-            → Presieve.IsSeparatedFor F (sieve₁ E p₁ p₂).arrows)
-          → IsStronglySheafFor E F
-      mk is_sheaf_for_presieve₀ is_separated_for_sieve₁ = record {
-        is_sheaf_for_presieve₀' = is_sheaf_for_presieve₀;
-        is_separated_for_sieve₁' = is_separated_for_sieve₁;
-      }
-
-      pub IsSheafFor-presieve₀ : (h : IsStronglySheafFor E F)
-          → Presieve.IsSheafFor F (PreZeroHypercover.presieve₀ E.to_pre_zero_hypercover)
-      IsSheafFor-presieve₀ h = h.is_sheaf_for_presieve₀'
-
-      pub IsSeparatedFor-sieve₁ :
-          (h' : IsStronglySheafFor E F) {i j : E.I₀.carrier} {W : C} (p₁ : W ⟶⟨ 𝒞 ⟩ E.X i)
-          (p₂ : W ⟶⟨ 𝒞 ⟩ E.X j) (h : p₁ ≫ E.f i ≡ p₂ ≫ E.f j)
-          → Presieve.IsSeparatedFor F (sieve₁ E p₁ p₂).arrows
-      IsSeparatedFor-sieve₁ h' {i} {j} {W} p₁ p₂ h = h'.is_separated_for_sieve₁' i j W p₁ p₂ h
-
-      pub is_strongly_separated_for : (h : IsStronglySheafFor E F) → IsStronglySeparatedFor E F
-      is_strongly_separated_for h = record {
-        is_separated_for_presieve₀' =
-            Presieve.IsSheafFor.is_separated_for h.is_sheaf_for_presieve₀';
-        is_separated_for_sieve₁' = h.is_separated_for_sieve₁';
-      }
-
-  from IsStronglySheafFor use encodes as IsStronglySheafFor-encodes, mere as IsStronglySheafFor-mere
-
-  pub mod IsStronglySeparatedFor where
-    pub arrows_compatible {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C}
-        {E : PreOneHypercover {ℓ, κ, μ} 𝒞 X} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝}
-        (h : IsStronglySeparatedFor E F) (x : (i : E.I₀.carrier) → (F.obj ((E.X i) ᵒᵖ₀)).carrier)
-        (hc : (i j : E.I₀.carrier) (k : (E.I₁ i j).carrier)
-          → ⟦ F $₁ (PreOneHypercover-p₁ E k) ᵒᵖ₁ ⟧ (x i)
-            ≡ ⟦ F $₁ (PreOneHypercover-p₂ E k) ᵒᵖ₁ ⟧ (x j))
-        → Presieve.Arrows.Compatible F E.f x
-    arrows_compatible {C} ⦃𝒞⦄ {E} {F} h x hc =
-        let instance code₁ = E.I₀.coded in
-        Presieve.Arrows.Compatible.fold λ i₁ i₂ Z g₁ g₂ heq.
-          Presieve.IsSeparatedFor.ext (IsSeparatedFor-sieve₁ h g₁ g₂ heq) λ W f hf.
-            let instance cW = (F.obj (W ᵒᵖ₀)).coded in
-            unfold sieve₁ in
-            obtain (out_ex hf) λ k hk. obtain (out_ex hk) λ u hh.
-              sym (e f g₁ (x i₁))
-              ∙ ap (λ m. ⟦ F $₁ m ᵒᵖ₁ ⟧ (x i₁)) (out_eq (hh ⬝₀))
-              ∙ e u _ _
-              ∙ ap (λ y. ⟦ F $₁ u ᵒᵖ₁ ⟧ y) (hc i₁ i₂ k)
-              ∙ sym (e u _ _)
-              ∙ ap (λ m. ⟦ F $₁ m ᵒᵖ₁ ⟧ (x i₂)) (sym (out_eq (hh ⬝₁)))
-              ∙ e f g₂ _
-      where
-        e : {Y Z' V : C} (a : V ⟶⟨ 𝒞 ⟩ Y) (b : Y ⟶⟨ 𝒞 ⟩ Z') (y : (F.obj (Z' ᵒᵖ₀)).carrier)
-            → ⟦ F $₁ (a ≫ b) ᵒᵖ₁ ⟧ y ≡ ⟦ F $₁ a ᵒᵖ₁ ⟧ (⟦ F $₁ b ᵒᵖ₁ ⟧ y)
-        e a b y =
-            ap (λ m. ⟦ m ⟧ y)
-              (ap (Functor-map F) (op-comp {f = a} {g = b}) ∙ Functor.map-comp F (b ᵒᵖ₁) (a ᵒᵖ₁))
-            ∙ types-comp_apply ⦃cX = _⦄ ⦃cY = _⦄ ⦃cZ = _⦄ (F $₁ b ᵒᵖ₁) (F $₁ a ᵒᵖ₁) y
-
-  pub mod IsStronglySheafFor where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C}
-        {E : PreOneHypercover {ℓ, κ, μ} 𝒞 X} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝} where
-      mod _ (h : IsStronglySheafFor E F) (x : (i : E.I₀.carrier) → (F.obj ((E.X i) ᵒᵖ₀)).carrier)
-          (hc : (i j : E.I₀.carrier) (k : (E.I₁ i j).carrier)
-            → ⟦ F $₁ (PreOneHypercover-p₁ E k) ᵒᵖ₁ ⟧ (x i)
-              ≐ ⟦ F $₁ (PreOneHypercover-p₂ E k) ᵒᵖ₁ ⟧ (x j)) where
-        -- Glue sections of a `Type`-valued sheaf over a `1`-hypercover.
-        unfoldable pub amalgamate : (F.obj (X ᵒᵖ₀)).carrier
-        amalgamate =
-            let instance cE = E.I₀.coded in
-            Presieve.IsSheafFor.amalgamate h.is_sheaf_for_presieve₀' _ (
-              Presieve.Arrows.Compatible.family_of_elements-Compatible (
-                IsStronglySeparatedFor.arrows_compatible (is_strongly_separated_for h) x
-                  λ i j k. out_eq ⦃c = (F.obj (PreOneHypercover-Y E k ᵒᵖ₀)).coded⦄ (hc i j k)))
-
-        pub map-amalgamate : (i : E.I₀.carrier) → ⟦ F $₁ (E.f i) ᵒᵖ₁ ⟧ amalgamate ≡ x i
-        unfolding amalgamate
-        map-amalgamate i =
-            let instance code₁ = E.I₀.coded in
-            rw (Presieve.IsSheafFor.valid-glue _ _ _ (Presieve.of_arrows-mk i))
-              (Presieve.Arrows.Compatible.family_of_elements-of_arrows-mk {P = F} {x = x} _ i)
-
-      -- If `F` satisfies the (strong) sheaf condition for the pre-`1`-hypercover `E`, then the
-      -- multiequalizer diagram attached to `E` is limiting.
-      unfoldable pub is_limit_multifork : (h : IsStronglySheafFor E F) → IsLimit (multifork E F)
-      unfolding Bijectiveᵖ Multifork.to_sections Multifork.ι
-      is_limit_multifork h =
-          Nonempty.some
-            let instance cE = E.I₀.coded in
-              let instance cF = (multifork E F).pt.coded in
-              (Multifork.IsLimit.types_iff {μ, μ, ν} _).1 (
-                in_and
-                  (Injective.fold λ s t q.
-                    Presieve.IsSeparatedFor.ext
-                      (Presieve.IsSheafFor.is_separated_for h.is_sheaf_for_presieve₀')
-                      λ x g r.
-                        obtain₂ ⦃m = ≡_mere ⦃c = (F.obj (x ᵒᵖ₀)).coded⦄⦄
-                          (Presieve.of_arrows_surj E.f g r)
-                          λ i a e. rw e (
-                            path_j
-                              (λ y p.
-                                let m = eq_to_hom (𝒞 ˢᵗ) (in_eq (sym p)) ≫ E.f i in
-                                ⟦ F $₁ m ᵒᵖ₁ ⟧ s ≡ ⟦ F $₁ m ᵒᵖ₁ ⟧ t)
-                              (rw (eq_to_hom_refl (E.X i) (in_eq (sym refl)), Category.id-comp)
-                                λ j. (q j).val i)
-                              (dec a)))
-                  (Surjective.fold λ s.
-                    ∣ (amalgamate h s.val
-                        λ i j k. in_eq (MulticospanIndex.Sections.property s (Sigma.mk (i, j) k)),
-                      MulticospanIndex.Sections.ext (fun_ext (
-                          map-amalgamate h s.val λ i j k.
-                            in_eq (MulticospanIndex.Sections.property s (Sigma.mk (i, j) k))))) ∣₁))
-
-      mod _ (h₁ : IsStronglySheafFor E F)
-          (h₂ : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X)
-            → Presieve.IsSeparatedFor F
-                (Sieve.pullback f (PreZeroHypercover.sieve₀ E.to_pre_zero_hypercover)).arrows) where
-        pub IsSheafFor-Sieve_of_pullback :
-            {S : Sieve 𝒞 X}
-            (H : (i : E.I₀.carrier) → Presieve.IsSheafFor F (Sieve.pullback (E.f i) S).arrows)
-            (H' : (i j : E.I₀.carrier) (k : (E.I₁ i j).carrier)
-              → Presieve.IsSeparatedFor F
-                  (Sieve.pullback (PreOneHypercover-p₁ E k ≫ E.f i) S).arrows)
-            → Presieve.IsSheafFor F S.arrows
-        unfolding sieve₁ Presieve.FamilyOfElements.pullback Sieve.pullback
-        IsSheafFor-Sieve_of_pullback {S} H H' = Presieve.IsSheafFor.fold main
-          where
-            fmap : {A B Z : C} (a : Z ⟶⟨ 𝒞 ⟩ A) (b : A ⟶⟨ 𝒞 ⟩ B) (x : (F.obj (B ᵒᵖ₀)).carrier)
-                → ⟦ F $₁ a ᵒᵖ₁ ⟧ (⟦ F $₁ b ᵒᵖ₁ ⟧ x) ≡ ⟦ F $₁ (a ≫ b) ᵒᵖ₁ ⟧ x
-            fmap a b x =
-                sym (types-comp_apply ⦃cX = _⦄ ⦃cY = _⦄ ⦃cZ = _⦄ (F $₁ b ᵒᵖ₁) (F $₁ a ᵒᵖ₁) x)
-                ∙ sym (
-                    types_congr_hom ⦃cX = _⦄ ⦃cY = _⦄
-                      (ap (λ m. F $₁ m) (op-comp {f = a} {g = b}) ∙ Functor.map-comp F _ _) x)
-
-            tcong :
-                (t : Presieve.FamilyOfElements F S.arrows) {W : C} {g g' : W ⟶⟨ 𝒞 ⟩ X} (e : g ≡ g')
-                (h : El (S.arrows W g)) (h' : El (S.arrows W g'))
-                → t W g h ≡ t W g' h'
-            tcong t {W} {g} e h h' =
-                subst (λ m. (k : El (S.arrows W m)) → t W g h ≡ t W m k) e (λ _. refl) h'
-
-            ex :
-                (t : Presieve.FamilyOfElements F S.arrows)
-                (ht : Presieve.FamilyOfElements.Compatible {P = F} t) (i : E.I₀.carrier)
-                → ∃ λ (u : (F.obj (E.X i ᵒᵖ₀)).carrier).
-                  Presieve.FamilyOfElements.IsAmalgamation {P = F}
-                    (Presieve.FamilyOfElements.pullback {P = F} {S = S} (E.f i) t)
-                    u
-            ex t ht i =
-                let instance code₁ = (F.obj (Opposite.op (E.X i))).coded in
-                ∥∥₁_map
-                  (ExistsUnique.unfold (
-                    Presieve.IsSheafFor.unfold (H i) _
-                      (Presieve.FamilyOfElements.Compatible.pullback {S = S} (E.f i) ht)))
-                  λ (u, hu). (u, hu.0)
-
-            s :
-                (t : Presieve.FamilyOfElements F S.arrows)
-                (ht : Presieve.FamilyOfElements.Compatible {P = F} t) (i : E.I₀.carrier)
-                → (F.obj (E.X i ᵒᵖ₀)).carrier
-            s t ht i = Classical.choose ⦃cα = (F.obj (E.X i ᵒᵖ₀)).coded⦄ (in_exists (ex t ht i))
-
-            hs :
-                (t : Presieve.FamilyOfElements F S.arrows)
-                (ht : Presieve.FamilyOfElements.Compatible {P = F} t) (i : E.I₀.carrier)
-                → Presieve.FamilyOfElements.IsAmalgamation {P = F}
-                    (Presieve.FamilyOfElements.pullback {P = F} {S = S} (E.f i) t)
-                    (s t ht i)
-            hs t ht i =
-                let instance code₂ = (F.obj (E.X i ᵒᵖ₀)).coded in
-                Classical.choose_spec (in_exists (ex t ht i))
-
-            am_z :
-                (t : Presieve.FamilyOfElements F S.arrows)
-                (ht : Presieve.FamilyOfElements.Compatible {P = F} t) (t' : (F.obj (X ᵒᵖ₀)).carrier)
-                (ht' : (i : E.I₀.carrier) → ⟦ F $₁ E.f i ᵒᵖ₁ ⟧ t' ≡ s t ht i) {T Z : C}
-                (f : T ⟶⟨ 𝒞 ⟩ X) (hf : El (S.arrows T f)) (g : Z ⟶⟨ 𝒞 ⟩ T) (i : E.I₀.carrier)
-                (w : Z ⟶⟨ 𝒞 ⟩ E.X i) (e : g ≫ f ≡ w ≫ E.f i)
-                → ⟦ F $₁ g ᵒᵖ₁ ⟧ (⟦ F $₁ f ᵒᵖ₁ ⟧ t') ≡ ⟦ F $₁ g ᵒᵖ₁ ⟧ (t T f hf)
-            am_z t ht t' ht' {Z} f hf g i w e =
-                fmap g f t'
-                ∙ ap (λ m. ⟦ F $₁ m ᵒᵖ₁ ⟧ t') e
-                ∙ sym (fmap w (E.f i) t')
-                ∙ ap (λ z. ⟦ F $₁ w ᵒᵖ₁ ⟧ z) (ht' i)
-                ∙ Presieve.FamilyOfElements.IsAmalgamation.unfold (hs t ht i) Z w
-                    (subst (λ m. El (S.arrows Z m)) e (Sieve.downward_closed S hf g))
-                ∙ tcong t (sym e) _ _
-                ∙ Presieve.FamilyOfElements.comp_of_Compatible S ht hf g
-
-            main :
-                (t : Presieve.FamilyOfElements F S.arrows)
-                (ht : Presieve.FamilyOfElements.Compatible {P = F} t)
-                → ∃! λ (u : (F.obj (X ᵒᵖ₀)).carrier).
-                  Presieve.FamilyOfElements.IsAmalgamationᵖ {P = F} t u
-            main t ht =
-                let instance code₅ = (F.obj (Opposite.op X)).coded in
-                let instance code₄ = E.I₀.coded in
-                obtain
-                  (ExistsUnique.unfold (
-                    (Presieve.IsSheafFor.arrows_iff F E.f).0 (IsSheafFor-presieve₀ h₁) (s t ht) (
-                      Presieve.Arrows.Compatible.fold λ i j Z gi gj hgij.
-                        Presieve.IsSeparatedFor.ext (IsSeparatedFor-sieve₁ h₁ gi gj hgij) λ Y f hf.
-                          let hf' : ∃₂
-                              λ (k : (E.I₁ i j).carrier) (a : Y ⟶⟨ 𝒞 ⟩ PreOneHypercover-Y E k).
-                                (f ≫ gi ≡ a ≫ PreOneHypercover-p₁ E k)
-                                × (f ≫ gj ≡ a ≫ PreOneHypercover-p₂ E k) =
-                            dec hf in
-                          obtain₂ ⦃m = ≡_mere ⦃c = (F.obj (Y ᵒᵖ₀)).coded⦄⦄ hf' λ k a hh.
-                            let e : ⟦ F $₁ (PreOneHypercover-p₁ E k) ᵒᵖ₁ ⟧ (s t ht i)
-                                ≡ ⟦ F $₁ (PreOneHypercover-p₂ E k) ᵒᵖ₁ ⟧ (s t ht j) =
-                              Presieve.IsSeparatedFor.ext (H' i j k) λ W p hp.
-                                fmap p (PreOneHypercover-p₁ E k) (s t ht i)
-                                ∙ Presieve.FamilyOfElements.IsAmalgamation.unfold (hs t ht i) W
-                                    (p ≫ PreOneHypercover-p₁ E k)
-                                    (subst (λ m. El (S.arrows W m)) (sym (Category.assoc _ _ _)) hp)
-                                ∙ tcong t
-                                    (Category.assoc p (PreOneHypercover-p₁ E k) (E.f i)
-                                      ∙ ap (p ≫◌) (PreOneHypercover.w E k)
-                                      ∙ sym (Category.assoc p (PreOneHypercover-p₂ E k) (E.f j)))
-                                    _ _
-                                ∙ sym (
-                                    Presieve.FamilyOfElements.IsAmalgamation.unfold (hs t ht j) W
-                                      (p ≫ PreOneHypercover-p₂ E k)
-                                      (subst (λ m. El (S.arrows W m))
-                                        (ap (p ≫◌) (PreOneHypercover.w E k)
-                                          ∙ sym (Category.assoc _ _ _))
-                                        hp))
-                                ∙ sym (fmap p (PreOneHypercover-p₂ E k) (s t ht j)) in
-                            fmap f gi (s t ht i)
-                            ∙ ap (λ m. ⟦ F $₁ m ᵒᵖ₁ ⟧ (s t ht i)) hh.0
-                            ∙ sym (fmap a (PreOneHypercover-p₁ E k) (s t ht i))
-                            ∙ ap (λ z. ⟦ F $₁ a ᵒᵖ₁ ⟧ z) e
-                            ∙ fmap a (PreOneHypercover-p₂ E k) (s t ht j)
-                            ∙ ap (λ m. ⟦ F $₁ m ᵒᵖ₁ ⟧ (s t ht j)) (sym hh.1)
-                            ∙ sym (fmap f gj (s t ht j)))))
-                  λ t' hh.
-                    ExistsUnique.intro t'
-                      (Presieve.FamilyOfElements.IsAmalgamation.fold λ T f hf.
-                        Presieve.IsSeparatedFor.ext (h₂ T f) λ Z g hg.
-                          am_z t ht t'
-                            (λ i. out_eq ⦃c = (F.obj (Opposite.op (E.X i))).coded⦄ (hh.0 ⬝ i)) f hf
-                            g (Sieve.of_arrows-i hg) (Sieve.of_arrows-h hg)
-                            (sym (Sieve.of_arrows-fac {Y = E.X} {f = E.f} hg)))
-                      λ y hy. hh.1 y (
-                        in_all λ i. in_eq (sym (
-                            Presieve.IsSeparatedFor.unfold
-                              (Presieve.IsSheafFor.is_separated_for (H i)) _ _ _ (hs t ht i)
-                              (Presieve.FamilyOfElements.IsAmalgamation.fold λ Z g hg.
-                                fmap g (E.f i) y
-                                ∙ Presieve.FamilyOfElements.IsAmalgamation.unfold hy Z (g ≫ E.f i)
-                                    hg))))
-
-        -- Being a sheaf for a presieve `R` is local on the target in the following sense: If `E` is
-        -- a pre-`1`-hypercover for which `F` is separated and a sheaf for the `0`-components, then
-        -- to check that `F` is a sheaf for `R` it suffices to check:
-        --
-        -- - `F` is a sheaf for the pullbacks of `R` along the maps from the `0`-components.
-        -- - `F` is separated for the pullbacks of `R` along the maps from the `1`-components.
-        pub IsSheafFor-of_pullback :
-            {R : Presieve 𝒞 X}
-            (H : (i : E.I₀.carrier)
-              → Presieve.IsSheafFor F (Sieve.pullback (E.f i) (Sieve.generate R)).arrows)
-            (H' : (i j : E.I₀.carrier) (k : (E.I₁ i j).carrier)
-              → Presieve.IsSeparatedFor F
-                  (Sieve.pullback (PreOneHypercover-p₁ E k ≫ E.f i) (Sieve.generate R)).arrows)
-            → Presieve.IsSheafFor F R
-        IsSheafFor-of_pullback H H' =
-            (Presieve.IsSheafFor.iff_generate _).1 (IsSheafFor-Sieve_of_pullback H H')
-
-pub from PreOneHypercover.IsStronglySeparatedFor use
-    encodes as PreOneHypercover-IsStronglySeparatedFor-encodes,
-    mere as PreOneHypercover-IsStronglySeparatedFor-mere
-pub from PreOneHypercover.IsStronglySheafFor use
-    encodes as PreOneHypercover-IsStronglySheafFor-encodes,
-    mere as PreOneHypercover-IsStronglySheafFor-mere
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use is_separated_for
 
 pub mod GrothendieckTopology where
   pub mod OneHypercover where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-        {X : C} where
-      pub is_strongly_separated_for {μ ν} :
-          {E : OneHypercover {ℓ, κ, μ} J X} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝} (hf : Presieve.IsSeparated J F)
-          → PreOneHypercover.IsStronglySeparatedFor E.to_pre_one_hypercover F
-      is_strongly_separated_for {E} hf =
-          PreOneHypercover.IsStronglySeparatedFor.mk
-            (Presieve.IsSeparatedFor.iff_generate.1 (Presieve.IsSeparated.unfold hf X _ (mem₀ E)))
-            λ i j W p₁ p₂ h. Presieve.IsSeparated.unfold hf W _ (mem₁ E i j p₁ p₂ h)
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+        ⦃subJ : Subcanonical J⦄ {S T : C} (E : OneHypercover {ℓ, κ, μ} J S)
+        (f : (i : E.I₀.carrier) → E.X i ⟶⟨ 𝒞 ⟩ T) where
+      -- Glue a family of morphisms along a `1`-hypercover for a subcanonical topology.
+      unfoldable pub glue_morphisms :
+          (h : (i j : E.I₀.carrier) (k : (E.I₁ i j).carrier)
+            → PreOneHypercover-p₁ E.to_pre_one_hypercover k ≫ f i
+              ≐ PreOneHypercover-p₂ E.to_pre_one_hypercover k ≫ f j)
+          → S ⟶⟨ 𝒞 ⟩ T
+      unfolding DFunLike.coe
+      glue_morphisms h =
+          PreOneHypercover.IsStronglySheafFor.amalgamate {F = (yoneda 𝒞).obj T}
+            (is_strongly_sheaf_for {E = E}
+              (Subcanonical.IsSheaf-of_IsRepresentable ((yoneda 𝒞).obj T)))
+            f h
 
-      pub is_strongly_sheaf_for {μ ν} :
-          {E : OneHypercover {ℓ, κ, μ} J X} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝} (hf : Presieve.IsSheaf J F)
-          → PreOneHypercover.IsStronglySheafFor E.to_pre_one_hypercover F
-      unfolding Presieve.IsSeparatedᵖ ∀ᵖ
-      is_strongly_sheaf_for {E} hf =
-          PreOneHypercover.IsStronglySheafFor.mk
-            ((Presieve.IsSheafFor.iff_generate _).1 (Presieve.IsSheaf.unfold hf _ _ (mem₀ E)))
-            λ i j W p₁ p₂ h. Presieve.IsSheaf.is_separated hf ⬝ W ⬝ _ ⬝ mem₁ E i j p₁ p₂ h
+      pub f-glue_morphisms :
+          (h : (i j : E.I₀.carrier) (k : (E.I₁ i j).carrier)
+            → PreOneHypercover-p₁ E.to_pre_one_hypercover k ≫ f i
+              ≐ PreOneHypercover-p₂ E.to_pre_one_hypercover k ≫ f j)
+          (i : E.I₀.carrier)
+          → E.f i ≫ glue_morphisms h ≡ f i
+      unfolding glue_morphisms
+      f-glue_morphisms h i =
+          unfold DFunLike.coe in
+          PreOneHypercover.IsStronglySheafFor.map-amalgamate
+            (is_strongly_sheaf_for {E = E}
+              (Subcanonical.IsSheaf-of_IsRepresentable ((yoneda 𝒞).obj T)))
+            f h i
 
-      pub IsSheafFor-Sieve_of_pullback {μ ν} :
-          (E : OneHypercover {ℓ, κ, μ} J X) {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝} (hF : Presieve.IsSheaf J F)
-          {S : Sieve 𝒞 X}
-          (h₁ : (i : E.I₀.carrier) → Presieve.IsSheafFor F (Sieve.pullback (E.f i) S).arrows)
-          (h₂ : (i j : E.I₀.carrier) (k : (E.I₁ i j).carrier)
-            → Presieve.IsSeparatedFor F
-                (Sieve.pullback (PreOneHypercover-p₁ E.to_pre_one_hypercover k ≫ E.f i) S).arrows)
-          → Presieve.IsSheafFor F S.arrows
-      IsSheafFor-Sieve_of_pullback E hF h₁ h₂ =
-          PreOneHypercover.IsStronglySheafFor.IsSheafFor-Sieve_of_pullback
-            (is_strongly_sheaf_for {E = E} hF)
-            (λ Y f.
-              Presieve.IsSheafFor.is_separated_for
-                (Presieve.IsSheaf.unfold hF Y _ (pullback_stable J f (mem₀ E))))
-            h₁ h₂
+      pub f-glue_morphisms_assoc :
+          (h₁ : (i j : E.I₀.carrier) (k : (E.I₁ i j).carrier)
+            → PreOneHypercover-p₁ E.to_pre_one_hypercover k ≫ f i
+              ≐ PreOneHypercover-p₂ E.to_pre_one_hypercover k ≫ f j)
+          (i : E.I₀.carrier) {Z : C} (h₂ : T ⟶⟨ 𝒞 ⟩ Z)
+          → E.f i ≫ glue_morphisms h₁ ≫ h₂ ≡ f i ≫ h₂
+      f-glue_morphisms_assoc h₁ i h₂ =
+          sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (f-glue_morphisms h₁ i) h₂
 
-      -- If `F` is a `J`-sheaf, then being a sheaf for a presieve `R` is `J`-local on the target,
-      -- i.e. it can be checked on the pullbacks from a `1`-hypercover.
-      pub IsSheafFor-of_pullback {μ ν} :
-          {E : OneHypercover {ℓ, κ, μ} J X} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {ν} ⌝} (hF : Presieve.IsSheaf J F)
-          {R : Presieve 𝒞 X}
-          (h₁ : (i : E.I₀.carrier)
-            → Presieve.IsSheafFor F (Sieve.pullback (E.f i) (Sieve.generate R)).arrows)
-          (h₂ : (i j : E.I₀.carrier) (k : (E.I₁ i j).carrier)
-            → Presieve.IsSeparatedFor F
-                (Sieve.pullback
-                  (PreOneHypercover-p₁ E.to_pre_one_hypercover k ≫ E.f i)
-                  (Sieve.generate R)).arrows)
-          → Presieve.IsSheafFor F R
-      IsSheafFor-of_pullback {E} hF {R} h₁ h₂ =
-          (Presieve.IsSheafFor.iff_generate R).1 (IsSheafFor-Sieve_of_pullback E hF h₁ h₂)
+pub mod Precoverage where
+  pub mod ZeroHypercover where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+      pub hom_ext {μ} :
+          {J : Precoverage 𝒞} ⦃subJ : GrothendieckTopology.Subcanonical (to_grothendieck J)⦄
+          {X Y : C} (𝒰 : ZeroHypercover {ℓ, κ, μ} J X) {f g : X ⟶⟨ 𝒞 ⟩ Y}
+          (h : (i : 𝒰.I₀.carrier) → 𝒰.f i ≫ f ≡ 𝒰.f i ≫ g)
+          → f ≡ g
+      unfolding DFunLike.coe
+      hom_ext {J} {Y} 𝒰 h =
+          PreZeroHypercover.ext_of_IsSeparatedFor {P = (yoneda 𝒞).obj Y} 𝒰.to_pre_zero_hypercover
+            (Presieve.IsSheafFor.is_separated_for (
+              Presieve.IsSheaf.IsSheafFor-of_mem-Precoverage {J = J}
+                (GrothendieckTopology.Subcanonical.IsSheaf-of_IsRepresentable _) (mem₀ 𝒰)))
+            h
+
+      pub glue_morphisms-has_pullback {μ} :
+          {J : Precoverage 𝒞} {S : C} {𝒰 : ZeroHypercover {ℓ, κ, μ} J S}
+          ⦃pul𝒰 : PreZeroHypercover.HasPullbacks 𝒰.to_pre_zero_hypercover⦄ (i j : 𝒰.I₀.carrier)
+          → HasPullback (𝒰.f i) (𝒰.f j)
+      glue_morphisms-has_pullback ⦃pul𝒰⦄ i j = dec (pul𝒰.out ⬝ i ⬝ j)
+
+      mod _ {μ} {J : Precoverage 𝒞} ⦃subJ : GrothendieckTopology.Subcanonical (to_grothendieck J)⦄
+          {S T : C} (𝒰 : ZeroHypercover {ℓ, κ, μ} J S)
+          ⦃pul𝒰 : PreZeroHypercover.HasPullbacks 𝒰.to_pre_zero_hypercover⦄
+          (f : (i : 𝒰.I₀.carrier) → 𝒰.X i ⟶⟨ 𝒞 ⟩ T)
+          (hf : (i j : 𝒰.I₀.carrier)
+            → let instance ij = glue_morphisms-has_pullback {𝒰 = 𝒰} i j in
+              pullback-fst (𝒰.f i) (𝒰.f j) ≫ f i ≐ pullback-snd (𝒰.f i) (𝒰.f j) ≫ f j) where
+        -- Glue morphisms along a `0`-hypercover.
+        unfoldable pub glue_morphisms : S ⟶⟨ 𝒞 ⟩ T
+        glue_morphisms =
+            GrothendieckTopology.OneHypercover.glue_morphisms (to_one_hypercover 𝒰) f
+              λ i j _. hf i j
+
+        pub f-glue_morphisms : (i : 𝒰.I₀.carrier) → 𝒰.f i ≫ glue_morphisms ≡ f i
+        unfolding glue_morphisms
+        f-glue_morphisms i =
+            GrothendieckTopology.OneHypercover.f-glue_morphisms _ f (λ a b k. hf a b) i
+
+        pub f-glue_morphisms_assoc :
+            (i : 𝒰.I₀.carrier) {Z : C} (h : T ⟶⟨ 𝒞 ⟩ Z) → 𝒰.f i ≫ glue_morphisms ≫ h ≡ f i ≫ h
+        f-glue_morphisms_assoc i h =
+            sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (f-glue_morphisms i) h
+
+      mod _ ⦃pulC : HasPullbacks 𝒞⦄ {J : Precoverage 𝒞}
+          ⦃subJ : GrothendieckTopology.Subcanonical (to_grothendieck J)⦄
+          ⦃subcJ : IsStableUnderBaseChange J⦄ where
+        -- If `J` is a subcanonical precoverage, isomorphisms are local on the target for `J`.
+        instance pub is_local_at_target_isomorphisms :
+            MorphismProperty.IsLocalAtTarget (MorphismProperty.isomorphisms 𝒞) J
+        is_local_at_target_isomorphisms =
+            MorphismProperty.IsLocalAtTarget.mk_of_IsStableUnderBaseChange ⦃pulK = has_pullbacks J⦄
+              ⦃subcP = MorphismProperty.IsStableUnderBaseChange.isomorphisms C⦄
+              λ X Y f 𝒰 H.
+                let instance pb = has_pullbacks_presieve₀ J ⦃pulK = has_pullbacks J⦄ 𝒰 f in
+                let instance p𝒰 = pz 𝒰.to_pre_zero_hypercover in
+                let hi : (i : 𝒰.I₀.carrier) → IsIso (pullback-snd f (𝒰.f i)) = λ i. dec (H i) in
+                let u : (i : 𝒰.I₀.carrier) → 𝒰.X i ⟶⟨ 𝒞 ⟩ X = λ i.
+                  CategoryTheory.inv (pullback-snd f (𝒰.f i)) ⦃I = hi i⦄ ≫ pullback-fst f (𝒰.f i) in
+                let g = glue_morphisms 𝒰 u λ i j. in_eq (hf X Y f 𝒰 hi i j ⦃pij = _⦄) in
+                let hg : (i : 𝒰.I₀.carrier) → 𝒰.f i ≫ g ≡ u i = f-glue_morphisms 𝒰 u _ in
+                let left : f ≫ g ≡ 𝟙⟨ 𝒞 ⟩ X =
+                  hom_ext
+                    (pullback₁ f 𝒰
+                      ⦃pulfE = has_pullback_f_of_has_pullbacks_presieve₀ 𝒰.to_pre_zero_hypercover
+                        f⦄)
+                    λ i.
+                      pullback-condition_assoc {f = f} {g = 𝒰.f i} g
+                      ∙ ap (pullback-snd f (𝒰.f i) ≫◌) (hg i)
+                      ∙ IsIso.hom-inv-id_assoc _ ⦃I = hi i⦄ _
+                      ∙ sym (Category.comp-id _) in
+                let right : g ≫ f ≡ 𝟙⟨ 𝒞 ⟩ Y = hom_ext 𝒰 λ i.
+                  sym (Category.assoc _ g f)
+                  ∙ ap (◌≫ f) (hg i)
+                  ∙ Category.assoc _ _ f
+                  ∙ ap (CategoryTheory.inv _ ⦃I = hi i⦄ ≫◌) (pullback-condition {f = f} {g = 𝒰.f i})
+                  ∙ IsIso.inv-hom-id_assoc _ ⦃I = hi i⦄ (𝒰.f i)
+                  ∙ sym (Category.comp-id _) in
+                enc (IsIso.intro {f = f} (∣ (g, (left, right)) ∣₁))
+          where
+            pz :
+                {S : C} (E : PreZeroHypercover {ℓ, κ, ℓ ⊔ κ} 𝒞 S) → PreZeroHypercover.HasPullbacks E
+            pz E =
+                let instance cE = E.I₀.coded in
+                let h : (i₁ i₂ : E.I₀.carrier) → HasPullback (E.f i₁) (E.f i₂) =
+                  λ i₁ i₂. HasPullback.of in
+                record { out = enc h }
+
+            hf :
+                (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (𝒰 : ZeroHypercover {ℓ, κ, ℓ ⊔ κ} J Y)
+                ⦃if' : Presieve.HasPullbacks
+                  (PreZeroHypercover.presieve₀ 𝒰.to_pre_zero_hypercover)
+                  f⦄
+                (hi : (i : 𝒰.I₀.carrier) → IsIso (pullback-snd f (𝒰.f i))) (i j : 𝒰.I₀.carrier)
+                ⦃pij : HasPullback (𝒰.f i) (𝒰.f j)⦄
+                → pullback-fst (𝒰.f i) (𝒰.f j) ⦃pulfg = pij⦄
+                    ≫ CategoryTheory.inv (pullback-snd f (𝒰.f i)) ⦃I = hi i⦄
+                    ≫ pullback-fst f (𝒰.f i)
+                  ≡ pullback-snd (𝒰.f i) (𝒰.f j) ⦃pulfg = pij⦄
+                    ≫ CategoryTheory.inv (pullback-snd f (𝒰.f j)) ⦃I = hi j⦄
+                    ≫ pullback-fst f (𝒰.f j)
+            hf X Y f 𝒰 hi i j ⦃pij⦄ =
+                let a = pullback-fst f (𝒰.f i) in
+                let b = pullback-fst f (𝒰.f j) in
+                let e1 : (a ≫ f) ≫ 𝟙⟨ 𝒞 ⟩ Y ≡ pullback-snd f (𝒰.f i) ≫ 𝒰.f i =
+                  Category.comp-id _ ∙ pullback-condition in
+                let e2 : 𝒰.f j ≫ 𝟙⟨ 𝒞 ⟩ Y ≡ 𝟙⟨ 𝒞 ⟩ (𝒰.X j) ≫ 𝒰.f j =
+                  Category.comp-id _ ∙ sym (Category.id-comp _) in
+                let p = (pullback_right_pullback_fst_iso f (𝒰.f j) a).hom in
+                let m =
+                  pullback-map (a ≫ f) (𝒰.f j) (𝒰.f i) (𝒰.f j) ⦃pulg₁g₂ = pij⦄
+                    (pullback-snd f (𝒰.f i)) (𝟙⟨ 𝒞 ⟩ (𝒰.X j)) (𝟙⟨ 𝒞 ⟩ Y) (in_eq e1) (in_eq e2) in
+                let gi = CategoryTheory.inv (pullback-snd f (𝒰.f i)) ⦃I = hi i⦄ ≫ a in
+                let gj = CategoryTheory.inv (pullback-snd f (𝒰.f j)) ⦃I = hi j⦄ ≫ b in
+                (cancel_Epi (p ≫ m)
+                    ⦃epif = epi_comp _
+                      ⦃epif = epi_of_effective_epi _
+                        ⦃eef = effective_epi_of_is_iso _
+                          ⦃isof = Iso.is_iso_hom (pullback_right_pullback_fst_iso f (𝒰.f j) a)⦄⦄⦄
+                      _
+                      ⦃epig = epi_of_effective_epi _
+                        ⦃eef = effective_epi_of_is_iso _
+                          ⦃isof = pullback-map_is_iso _ _ _ _ ⦃pulg₁g₂ = pij⦄ _ _ _ (in_eq e1)
+                            (in_eq e2) ⦃isoi₁ = hi i⦄ ⦃isoi₂ = IsIso.id _⦄
+                            ⦃isoi₃ = IsIso.id _⦄⦄⦄⦄⦄).0
+                  (Category.assoc p m (pullback-fst (𝒰.f i) (𝒰.f j) ⦃pulfg = pij⦄ ≫ gi)
+                    ∙ ap (p ≫◌) (
+                        pullback-lift-fst_assoc ⦃pulfg = pij⦄ _ _ _ gi
+                        ∙ Category.assoc _ _ gi
+                        ∙ ap (pullback-fst (a ≫ f) (𝒰.f j) ≫◌)
+                            (IsIso.hom-inv-id_assoc _ ⦃I = hi i⦄ a))
+                    ∙ pullback_right_pullback_fst_iso-hom-fst_assoc f (𝒰.f j) a a
+                    ∙ pullback-condition {f = a} {g = b}
+                    ∙ sym (
+                        Category.assoc p m (pullback-snd (𝒰.f i) (𝒰.f j) ⦃pulfg = pij⦄ ≫ gj)
+                        ∙ ap (p ≫◌) (
+                            pullback-lift-snd_assoc ⦃pulfg = pij⦄ _ _ _ gj
+                            ∙ Category.assoc _ _ gj
+                            ∙ ap (pullback-snd (a ≫ f) (𝒰.f j) ≫◌) (Category.id-comp gj))
+                        ∙ pullback_right_pullback_fst_iso-hom-snd_assoc f (𝒰.f j) a gj
+                        ∙ ap (pullback-snd a b ≫◌) (IsIso.hom-inv-id_assoc _ ⦃I = hi j⦄ b)))
+
+        -- To show that
+        -- ```
+        -- P ---> X
+        -- |      |
+        -- v      v
+        -- Y ---> Z
+        -- ```
+        -- is a pullback square, it suffices to check that
+        -- ```
+        -- P ×[X] Uᵢ ---> Uᵢ
+        --    |           |
+        --    v           v
+        --    Y --------> Z
+        -- ```
+        -- is a pullback square for all `Uᵢ` in a cover of `X` for some subcanonical topology.
+        pub IsPullback-of_forall_IsPullback :
+            {P X Y Z : C} (fst : P ⟶⟨ 𝒞 ⟩ X) (snd : P ⟶⟨ 𝒞 ⟩ Y) (f : X ⟶⟨ 𝒞 ⟩ Z) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+            (𝒰 : ZeroHypercover {ℓ, κ, κ} J X)
+            (H : (i : 𝒰.I₀.carrier)
+              → IsPullback
+                  (pullback-snd fst (𝒰.f i))
+                  (pullback-fst fst (𝒰.f i) ≫ snd)
+                  (𝒰.f i ≫ f)
+                  g)
+            → IsPullback fst snd f g
+        unfolding pullback_cover_of_left
+        IsPullback-of_forall_IsPullback {P} {Y} fst snd f g 𝒰 H =
+            IsPullback.of_iso-pullback (CommSq.mk (in_eq h)) (as_iso L ⦃isof = iso⦄) Lfst Lsnd
+          where
+            h : fst ≫ f ≡ snd ≫ g
+            h = hom_ext (pullback₁ fst 𝒰) λ i.
+                pullback-condition_assoc f
+                ∙ CommSq.w (IsPullback.to_comm_sq (H i))
+                ∙ Category.assoc _ _ _
+
+            L : P ⟶⟨ 𝒞 ⟩ pullback f g
+            L = pullback-lift fst snd (in_eq h)
+
+            Lfst : L ≫ pullback-fst f g ≡ fst
+            Lfst = pullback-lift-fst fst snd (in_eq h)
+
+            Lsnd : L ≫ pullback-snd f g ≡ snd
+            Lsnd = pullback-lift-snd fst snd (in_eq h)
+
+            m : (i : 𝒰.I₀.carrier) → pullback (𝒰.f i ≫ f) g ⟶⟨ 𝒞 ⟩ pullback f g
+            m i = (pullback_cover_of_left 𝒰 f g).f i
+
+            mw : (i : 𝒰.I₀.carrier)
+                → (pullback-fst (𝒰.f i ≫ f) g ≫ 𝒰.f i) ≫ f
+                  ≡ (pullback-snd (𝒰.f i ≫ f) g ≫ 𝟙⟨ 𝒞 ⟩ Y) ≫ g
+            mw i = Category.assoc _ _ _ ∙ pullback-condition ∙ sym (ap (◌≫ g) (Category.comp-id _))
+
+            mfst : (i : 𝒰.I₀.carrier) → m i ≫ pullback-fst f g ≡ pullback-fst (𝒰.f i ≫ f) g ≫ 𝒰.f i
+            mfst i =
+                pullback-lift-fst (pullback-fst (𝒰.f i ≫ f) g ≫ 𝒰.f i)
+                  (pullback-snd (𝒰.f i ≫ f) g ≫ 𝟙⟨ 𝒞 ⟩ Y) (in_eq (mw i))
+
+            msnd : (i : 𝒰.I₀.carrier) → m i ≫ pullback-snd f g ≡ pullback-snd (𝒰.f i ≫ f) g
+            msnd i =
+                pullback-lift-snd (pullback-fst (𝒰.f i ≫ f) g ≫ 𝒰.f i)
+                  (pullback-snd (𝒰.f i ≫ f) g ≫ 𝟙⟨ 𝒞 ⟩ Y) (in_eq (mw i))
+                ∙ Category.comp-id _
+
+            this : (i : 𝒰.I₀.carrier)
+                → IsPullback (pullback-fst (𝒰.f i ≫ f) g) (m i) (𝒰.f i) (pullback-fst f g)
+            this i = (IsPullback.paste_vert_iff (IsPullback.of_HasPullback f g) (sym (mfst i))).0 (
+                subst (λ x. IsPullback (pullback-fst (𝒰.f i ≫ f) g) x (𝒰.f i ≫ f) g) (sym (msnd i))
+                  (IsPullback.of_HasPullback _ _))
+
+            wl : (i : 𝒰.I₀.carrier)
+                → pullback-snd fst (𝒰.f i) ≫ 𝒰.f i ≫ f ≡ (pullback-fst fst (𝒰.f i) ≫ snd) ≫ g
+            wl i = CommSq.w (IsPullback.to_comm_sq (H i))
+
+            l : (i : 𝒰.I₀.carrier) → pullback fst (𝒰.f i) ⟶⟨ 𝒞 ⟩ pullback (𝒰.f i ≫ f) g
+            l i =
+                pullback-lift (pullback-snd fst (𝒰.f i)) (pullback-fst fst (𝒰.f i) ≫ snd)
+                  (in_eq (wl i))
+
+            lfst : (i : 𝒰.I₀.carrier) → l i ≫ pullback-fst (𝒰.f i ≫ f) g ≡ pullback-snd fst (𝒰.f i)
+            lfst i =
+                pullback-lift-fst (pullback-snd fst (𝒰.f i)) (pullback-fst fst (𝒰.f i) ≫ snd)
+                  (in_eq (wl i))
+
+            lsnd : (i : 𝒰.I₀.carrier)
+                → l i ≫ pullback-snd (𝒰.f i ≫ f) g ≡ pullback-fst fst (𝒰.f i) ≫ snd
+            lsnd i =
+                pullback-lift-snd (pullback-snd fst (𝒰.f i)) (pullback-fst fst (𝒰.f i) ≫ snd)
+                  (in_eq (wl i))
+
+            e : (i : 𝒰.I₀.carrier) → pullback-fst fst (𝒰.f i) ≫ L ≡ l i ≫ m i
+            e i =
+                pullback-hom_ext
+                  (Category.assoc _ _ _
+                    ∙ ap (pullback-fst fst (𝒰.f i) ≫◌) Lfst
+                    ∙ pullback-condition
+                    ∙ ap (◌≫ 𝒰.f i) (sym (lfst i))
+                    ∙ Category.assoc _ _ _
+                    ∙ ap (l i ≫◌) (sym (mfst i))
+                    ∙ sym (Category.assoc _ _ _))
+                  (Category.assoc _ _ _
+                    ∙ ap (pullback-fst fst (𝒰.f i) ≫◌) Lsnd
+                    ∙ sym (lsnd i)
+                    ∙ ap (l i ≫◌) (sym (msnd i))
+                    ∙ sym (Category.assoc _ _ _))
+
+            H' : (i : 𝒰.I₀.carrier) → IsPullback (pullback-fst fst (𝒰.f i)) (l i) L (m i)
+            H' i = (IsPullback.paste_vert_iff (IsPullback.flip (this i)) (e i)).0 (
+                subst (λ x. IsPullback (pullback-fst fst (𝒰.f i)) x (L ≫ pullback-fst f g) (𝒰.f i))
+                  (sym (lfst i))
+                  (subst
+                    (λ x.
+                      IsPullback (pullback-fst fst (𝒰.f i)) (pullback-snd fst (𝒰.f i)) x (𝒰.f i))
+                    (sym Lfst) (IsPullback.of_HasPullback fst (𝒰.f i))))
+
+            lEq : (i : 𝒰.I₀.carrier) → l i ≡ (IsPullback.iso_pullback (H i)).hom
+            lEq i =
+                pullback-hom_ext (lfst i ∙ sym (IsPullback.iso_pullback-hom-fst (H i)))
+                  (lsnd i ∙ sym (IsPullback.iso_pullback-hom-snd (H i)))
+
+            heq : (i : 𝒰.I₀.carrier)
+                → pullback-snd L (m i) ≡ (IsPullback.iso_pullback (H' i)).inv ≫ l i
+            heq i =
+                (Iso.eq-inv-comp (IsPullback.iso_pullback (H' i))).1
+                  (IsPullback.iso_pullback-hom-snd (H' i))
+
+            iso_i : (i : 𝒰.I₀.carrier) → IsIso (pullback-snd L (m i))
+            iso_i i =
+                subst IsIso (sym (heq i ∙ ap ((IsPullback.iso_pullback (H' i)).inv ≫◌) (lEq i))) (
+                  IsIso.comp-IsIso' (Iso.is_iso_inv (IsPullback.iso_pullback (H' i)))
+                    (Iso.is_iso_hom (IsPullback.iso_pullback (H i))))
+
+            iso : IsIso L
+            iso = (MorphismProperty.isomorphisms-iff _).0 (
+                (MorphismProperty.IsLocalAtTarget.iff_of_ZeroHypercover
+                    {P = MorphismProperty.isomorphisms 𝒞} (pullback_cover_of_left 𝒰 f g)).1
+                  λ i. (MorphismProperty.isomorphisms-iff _).1 (iso_i i))
+
+  from ZeroHypercover use
+      is_local_at_target_isomorphisms as ZeroHypercover-is_local_at_target_isomorphisms
+
+pub from Precoverage.ZeroHypercover use
+    is_local_at_target_isomorphisms as Precoverage-ZeroHypercover-is_local_at_target_isomorphisms
 
 -- ── rulesets
-pub ruleset simps = (PreOneHypercover.IsStronglySheafFor.map-amalgamate,
-    PreZeroHypercover.sections_equiv_of_has_pullbacks_symm_apply_val,
-    PreZeroHypercover.sections_equiv_of_has_pullbacks_apply_coe)
+pub ruleset simps = (GrothendieckTopology.OneHypercover.f-glue_morphisms,
+    GrothendieckTopology.OneHypercover.f-glue_morphisms_assoc,
+    Precoverage.ZeroHypercover.f-glue_morphisms, Precoverage.ZeroHypercover.f-glue_morphisms_assoc)

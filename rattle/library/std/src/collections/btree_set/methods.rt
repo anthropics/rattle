@@ -1,155 +1,138 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The methods of a `BTreeSet` that reach a stored key, or move many.
+//! Holding one entry of a collection, with a way back to the whole of it.
 
-ghost {
-  from Rattle.std.specs.Collections.Extracting use EndsAt, Extracting, Extracts, OnKeys, StartsAt
-};
-ghost { from Rattle.std.specs.Collections.RawTree use IsEnd, extracting };
+ghost { from Rattle.std.specs.Collections.Focus use Focuses };
 
-use crate::collections::ord_key::ByOrd;
-use crate::collections::{OrdKey, OrdQuery};
-use crate::collections::btree_map::{Sorted, Untested};
-use super::BTreeSet;
-use core::marker::Model;
-use core::ops::RangeBounds;
+use core::marker::Owns;
 
-impl<K: Ord> BTreeSet<K> {
-    pub fn get<Q: OrdQuery>(&self, key: Q) -> Option<&K>
-    where
-        K: OrdKey<Q>,
-        ensures {
-            specs.btree.seen result
-            ≡ specs.btree.lookup_key (specs.against Q-Ord.cmp K-Borrow.borrowed key) (specs.btree.entries self.now)
-        }
-    {
-        Some(self.map.get_key_value(key)?.0)
-    }
+/// A `&mut` that is only read. Unlike a `&`, it can go to another thread whenever its target can.
+pub(crate) struct Unshared<'a, K> {
+    target: &'a mut K,
 }
 
-impl<K: Ord + Drop> BTreeSet<K> {
-    pub fn take<Q: OrdQuery>(&mut self, key: Q) -> Option<K>
-    where
-        K: OrdKey<Q>,
-        ensures {
-            let query = specs.against Q-Ord.cmp K-Borrow.borrowed key in
-            (result ≡ specs.btree.lookup_key query (specs.btree.entries self.old))
-            × specs.btree.Alters K-Ord.cmp self.old self.new query None None
-        }
-    {
-        Some(self.map.remove_entry(key)?.0)
-    }
-
-    /// A backward range has no keys.
-    pub fn extract_if<F, R>(&mut self, range: R, test: F) -> ExtractIf<'_, K, R, F>
-    where
-        F: FnMut(&K) -> bool + Unconditional,
-        R: RangeBounds<K> + Drop,
-        ensures lends { (result.map ≡ self) × (result.range ≡ range) × (result.test ≡ test) }
-        ensures starts { StartsAt K-Ord.cmp R-RangeBounds.starts_at result }
-        ensures ends { EndsAt K-Ord.cmp R-RangeBounds.ends_at result }
-    {
-        let start = self.map.sorted.raw.start_at(range.start_bound());
-        let end = self.map.sorted.raw.end_at(range.end_bound());
-        ExtractIf { map: &mut self.map.sorted, range, rest: Untested { start, end }, test }
-    }
-
-    /// Stores this key, and returns the equal one that was there.
-    pub fn replace(&mut self, key: K) -> Option<K>
-        ensures replaces {
-            let query = K-Ord.cmp key in
-            (result ≡ specs.btree.lookup_key query (specs.btree.entries self.old))
-            × (without : _)
-            × specs.btree.Alters K-Ord.cmp self.old without query None None
-            × specs.btree.Alters K-Ord.cmp without self.new query (Some (key, tt)) (Some tt)
-        }
-        ensures stores { specs.btree.lookup_key (K-Ord.cmp key) (specs.btree.entries self.new) ≡ Some key }
-    {
-        self.map.sorted.raw.replace_by(key, (), ByOrd)
-    }
-
-    pub fn append(&mut self, other: &mut BTreeSet<K>)
-        ensures value {
-            specs.btree.entries self.new
-            ≡ specs.merging.all_inserted K-Ord.cmp (specs.btree.entries self.old) (specs.btree.entries other.old)
-        }
-        ensures valid { specs.btree.IsValid K-Ord.cmp self.new }
-        ensures empties { specs.btree.entries other.new ≡ [] }
-    {
-        self.map.append(&mut other.map);
-    }
-
-    /// Keeps the keys that are below this one, and returns the others.
-    #[partial]
-    #[never_panics]
-    pub fn split_off<Q: OrdQuery>(&mut self, key: Q) -> BTreeSet<K>
-    where
-        K: OrdKey<Q>,
-        ensures kept {
-            specs.btree.entries self.new
-            ≡ specs.key_ranges.below (specs.against Q-Ord.cmp K-Borrow.borrowed key) (specs.btree.entries self.old)
-        }
-        ensures moved {
-            specs.btree.entries result
-            ≡ specs.key_ranges.not_below (specs.against Q-Ord.cmp K-Borrow.borrowed key) (specs.btree.entries self.old)
-        }
-        ensures valid { specs.btree.IsValid K-Ord.cmp self.new × specs.btree.IsValid K-Ord.cmp result }
-    {
-        BTreeSet { map: self.map.split_off(key) }
-    }
+unsafe impl<'a, K> Owns for Unshared<'a, K> {
+    ghost Value = { specs.RefValue K };
+    ghost decode = { λ ends model. record { now = K-decode ends model } };
+    ghost definition = { specs.focus.unshared K-name lifetime-a };
 }
 
-#[keyed_by(Ord, RangeBounds)]
-pub struct ExtractIf<'a, K: Ord, R: RangeBounds<K>, F> {
-    map: &'a mut Sorted<K, ()>,
-    range: R,
-    rest: Untested,
-    test: F,
+unsafe impl<K: Send> Send for Unshared<'_, K> {}
 
-    ghost ends: { IsEnd K-Ord.cmp R-RangeBounds.ends_at range map.old rest.end.field-0 },
-}
-
-impl<'a, K: Ord, R: RangeBounds<K>, F> Model for ExtractIf<'a, K, R, F> {
-    ghost Value = { Extracting K Unit R F };
-    ghost ExtractIf = {
-        λ map range rest test. extracting map.old map.new rest.start.field-0 rest.end.field-0 range test
-    };
-}
-
-unsafe impl<#[may_dangle] 'a, #[may_dangle] K: Ord, #[may_dangle] R: RangeBounds<K> + Drop, #[may_dangle] F: Drop> Drop
-    for ExtractIf<'a, K, R, F>
-{
-    ghost dropped = { λ it. (it.map.new ≡ it.map.old) × F-Drop.dropped it.test };
-
+unsafe impl<#[may_dangle] 'a, level m, #[may_dangle] K> Drop<m> for Unshared<'a, K> {
+    #[inline]
     fn drop(&mut self);
 }
 
-impl<K: Ord + Drop, R, F> Iterator for ExtractIf<'_, K, R, F>
+impl<'a, K> Unshared<'a, K> {
+    #[inline(always)]
+    pub(crate) fn new(target: &'a mut K) -> Self
+        ensures { (result.now ≡ target.old) × (target.new ≡ target.old) }
+    {
+        Unshared { target }
+    }
+}
+
+/// An entry whose value can change.
+pub(crate) type Held<'a, K, V> = (Unshared<'a, K>, &'a mut V);
+
+/// A `&mut T`, and an entry that is borrowed from it. A contract sees the whole as it will be once that borrow ends.
+pub(crate) struct Focus<'a, T, K, V> {
+    whole: &'a mut T,
+    key: &'a mut K,
+    value: &'a mut V,
+}
+
+unsafe impl<'a, T, K, V> Owns for Focus<'a, T, K, V> {
+    ghost Value = { specs.focus.Focus T K V };
+    ghost decode = { specs.focus.decode T-decode K-decode V-decode };
+    ghost reads_ends = { true };
+    ghost definition = { specs.focus.definition Self-mir T-name K-name V-name lifetime-a };
+}
+
+unsafe impl<T: Send, K: Send, V: Send> Send for Focus<'_, T, K, V> {}
+
+unsafe impl<T: Sync, K: Sync, V: Sync> Sync for Focus<'_, T, K, V> {}
+
+unsafe impl<#[may_dangle] 'a, level m, #[may_dangle] T, #[may_dangle] K, #[may_dangle] V> Drop<
+    m,
+> for Focus<'a, T, K, V> {
+    ghost dropped = { λ it. Lift {0, m} ((it.value.new ≡ it.value.old) × (it.whole.new ≡ it.whole.old)) };
+
+    #[inline]
+    fn drop(&mut self);
+}
+
+impl<'a, T, K, V> Focus<'a, T, K, V> {
+    /// It gives the whole back if there is no entry.
+    #[inline(always)]
+    pub(crate) fn new<F>(whole: &'a mut T, find: F) -> Result<Self, &'a mut T>
+    where
+        F: FnOnce(&mut T) -> Option<Held<'_, K, V>> + Unconditional,
+        ensures { Focuses (F-FnOnce.post find) whole result }
+    {
+        let whole = &raw mut *whole;
+        match find_in(unsafe { &mut *whole }, find) {
+            Ok(entry) => {
+                let (key, value) = entry;
+                let Unshared { target: key } = key;
+                Ok(Focus {
+                    whole: unsafe { &mut *whole },
+                    key,
+                    value,
+                })
+            }
+            Err(_absent) => Err(unsafe { &mut *whole }),
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn get(&self) -> (&K, &V)
+        ensures { (result.0.now ≡ self.now.key) × (result.1.now ≡ self.now.value.old) }
+    {
+        (self.key, self.value)
+    }
+
+    #[inline(always)]
+    pub(crate) fn get_mut(&mut self) -> &mut V
+        ensures value { result.old ≡ self.old.value.old }
+        ensures writes_back { self.new ≡ specs.focus.with_value self.old result.new }
+    {
+        self.value
+    }
+
+    #[inline(always)]
+    pub(crate) fn into_mut(self) -> &'a mut V
+        ensures { (result ≡ self.value) × (self.whole.new ≡ self.whole.old) }
+    {
+        let Focus {
+            whole: _,
+            key: _,
+            value,
+        } = self;
+        value
+    }
+
+    #[inline(always)]
+    pub(crate) fn into_whole(self) -> &'a mut T
+        ensures { (result ≡ self.whole) × (self.value.new ≡ self.value.old) }
+    {
+        let Focus {
+            whole,
+            key: _,
+            value: _,
+        } = self;
+        whole
+    }
+}
+
+/// A match moves all of a `Result`, which leaves no drop to prove by hand.
+#[inline(always)]
+fn find_in<T, K, V, F>(whole: &mut T, find: F) -> Result<Held<'_, K, V>, ()>
 where
-    R: RangeBounds<K>,
-    F: FnMut(&K) -> bool + Unconditional,
+    F: FnOnce(&mut T) -> Option<Held<'_, K, V>> + Unconditional,
+    ensures { F-FnOnce.post find whole (elim result [ Ok it ↦ Some it | Err _ ↦ None ]) }
 {
-    type Item = K;
-
-    ghost next_gives = {
-        specs.counted.GivesPart (λ (entry : K × Unit). entry.0)
-            (Extracts K-Ord.cmp R-RangeBounds.ends_at (OnKeys F-FnMut.post))
-    };
-
-    #[partial]
-    #[never_panics]
-    fn next(&mut self) -> Option<K> {
-        let test = &mut self.test;
-        let mut on_key = move |key: &K, _value: &mut ()| -> bool
-            ensures { F-FnMut.post test.old key result after.test.old × (after.test.new ≡ test.new) }
-        {
-            test(key)
-        };
-        Some(self.map.remove_next(&self.range, &mut self.rest, &mut on_key)?.0)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        (0, Some(self.map.raw.len()))
-    }
+    find(whole).ok_or(())
 }

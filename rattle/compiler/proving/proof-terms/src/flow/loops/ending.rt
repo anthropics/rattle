@@ -1,145 +1,122 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The goals that show that a loop ends.
-//!
-//! A measure that may read a last value needs a bound that doesn't. The checker counts down from the
-//! bound, and each cut says that the measure is within the count.
+//! What a loop's head says of a place that may be missing. The checker marks each part that is given up.
 
-use crate::builder::{Builder, Measure};
-use crate::ownership::values::Typed;
-use crate::terms::expr::Expr;
+use crate::builder::Builder;
+use crate::flow::flags::Flag;
+use crate::handles::Place;
+use crate::handles::steps::Rule;
+use crate::terms::expr::{Expr, count};
+use crate::walks::Pending;
 
 impl<'a> Builder<'a> {
-    /// There is one if the author gives it.
-    pub(super) fn declare_bound(&mut self, name: &str) -> Option<Expr<'a>> {
-        if !self.is_declared(&self.bound_name(name)) {
-            return None;
-        }
-        Some(self.declare_apart(&format!("{name}-bound"), self.exprs.library("Natural")))
-    }
-
-    fn bound_name(&self, name: &str) -> String {
-        format!("{}-{name}-bound", self.name)
-    }
-
-    /// A note for a loop's `-settled` goal.
-    pub(crate) fn bound_text(&self, goal: &str) -> String {
-        match goal.strip_suffix("-settled") {
-            Some(name) if !name.ends_with("-ghosts") => format!(
-                "  -- if that is false, as for a generic value's measure, give `{} : ℕ`\n",
-                self.bound_name(name)
-            ),
-            _ => String::new(),
-        }
-    }
-
-    /// What a cut says of a measure and the checker's sizes.
-    pub(crate) fn turn_claim(&self, measure: Measure<'a>, sizes: Expr<'a>) -> Expr<'a> {
-        let x = self.exprs;
-        let Some(bound) = measure.bound else {
-            let has_suspended = measure.has_suspended.unwrap_or(x.library("false"));
-            return x.call("InTurn", &[has_suspended, measure.term, sizes]);
-        };
-        let reason = self.reason_to_end().unwrap_or(x.library("NoFields"));
-        x.call("InCountdown", &[reason, bound, measure.term, sizes])
-    }
-
-    /// Before the first turn.
-    pub(super) fn show_bounded(&mut self, name: &str, term: Expr<'a>, bound: Expr<'a>) -> Expr<'a> {
-        let (x, goal) = (self.exprs, format!("{name}-bounded"));
-        let bounded = self.answer_for_reason(&goal, x.call("NaturalAtMost", &[term, bound]));
-        x.call("countdown_begins", &[bounded])
-    }
-
-    /// Gives the next turn's measure, and the proof from `is_total` that the checker's size falls.
-    pub(super) fn show_smaller(
+    /// Marks the place, and all that may have been given up with it. What a set flag is for stays.
+    pub(crate) fn with_given_up(
         &mut self,
-        name: &str,
-        old: Measure<'a>,
-        mut new: Measure<'a>,
-    ) -> (Measure<'a>, Expr<'a>) {
-        let (x, goal) = (self.exprs, format!("{name}-smaller"));
-        let less = x.call("Less", &[new.term, old.term]);
-        if new.bound.is_none() {
-            let smaller = self.ask_fallen(&goal, old, less);
-            return (
-                new,
-                x.call("turn_ends", &[new.is_size, old.is_size, smaller]),
-            );
+        moved: Place<'a>,
+        flags: &[(Flag<'a>, bool)],
+        mut loans: Expr<'a>,
+    ) -> Expr<'a> {
+        loans = self.with_missing(moved, flags, loans);
+        let mut pending = Pending::of(self.lost_with(moved));
+        while let Some(place) = pending.next() {
+            if self.has_flag_around(place, flags) {
+                continue;
+            }
+            if place != moved {
+                loans = self.with_missing(place, flags, loans);
+            }
+            for (variant, index) in self.fields_with_muts(place) {
+                match self.field_place(place, variant, index) {
+                    Some(field) => pending.enter_one(field),
+                    None => loans = self.with_missing_field(place, variant, index, loans),
+                }
+            }
         }
-
-        let turn = [new.term, old.is_size, self.answer_for_reason(&goal, less)];
-        let reason = self.show_reason();
-        new.is_size = x.call("countdown_turns", &turn);
-        (new, x.apply(x.call("countdown_falls", &turn), &[reason]))
+        loans
     }
 
-    /// A turn that has suspended ends in a later poll than it began in, so its measure needn't fall.
-    fn ask_fallen(&mut self, goal: &str, old: Measure<'a>, less: Expr<'a>) -> Expr<'a> {
-        let x = self.exprs;
-        let Some(has_suspended) = old.has_suspended else {
-            return x.constantly(self.answer_if_total(goal, less));
-        };
-        let went_on = x.call(
-            "Equal",
-            &[x.library("Boolean"), has_suspended, x.library("false")],
-        );
-        self.answer_if_total(goal, x.arrow(went_on, less))
+    /// The outermost enum that a join gives up with the field, or else the field.
+    fn lost_with(&self, field: Place<'a>) -> Place<'a> {
+        let mut lost = field;
+        for step in self.derivation.steps() {
+            if let Rule::DiscardPart(whole) = *step.rule()
+                && self.contains(whole, lost)
+                && self.variant_count(whole) > 1
+                && self.state.variant_at(whole).is_none()
+            {
+                lost = whole;
+            }
+        }
+        lost
     }
 
-    /// The proof may use `is_total`.
-    fn answer_if_total(&mut self, goal: &str, claim: Expr<'a>) -> Expr<'a> {
-        if !self.has_reason_to_end() {
-            return self.answer(goal, claim);
+    fn with_missing(
+        &mut self,
+        place: Place<'a>,
+        flags: &[(Flag<'a>, bool)],
+        mut loans: Expr<'a>,
+    ) -> Expr<'a> {
+        if self.has_flag_around(place, flags) || self.has_flag_inside(place, flags) {
+            return loans;
         }
-        self.name_this_poll();
-        let (x, own) = (self.exprs, self.own_clause("total_if", None));
-        let answer = self.answer(goal, x.call("Entails", &[own.term, claim]));
-        x.apply(answer, &[own.forward(x, x.the("is_total"))])
+        let (x, moved) = (self.exprs, self.exprs.library("maybe_moved"));
+        self.note_moved(place);
+
+        // A `&mut` that is released is moved from inside its place.
+        let is_slice = self.slice_access(self.named_at(place)) == Some(true);
+        if is_slice || (self.is_mut(place) && self.is_in_memory(place)) {
+            let inside = self.from_root(place, x.call("on_contents", &[moved]));
+            loans = x.apply(inside, &[loans]);
+        }
+        x.apply(self.from_root(place, moved), &[loans])
     }
 
-    /// The proof is a function, even if there is no reason to assume.
-    fn answer_for_reason(&mut self, goal: &str, claim: Expr<'a>) -> Expr<'a> {
-        let x = self.exprs;
-        match self.reason_to_end() {
-            Some(reason) => self.answer(goal, x.call("Entails", &[reason, claim])),
-            None => x.constantly(self.answer(goal, claim)),
-        }
+    fn with_missing_field(
+        &self,
+        place: Place<'a>,
+        variant: u32,
+        index: u32,
+        loans: Expr<'a>,
+    ) -> Expr<'a> {
+        let (x, moved) = (self.exprs, self.exprs.library("maybe_moved"));
+        let change = x.call("on_field", &[x.number(variant), x.number(index), moved]);
+        x.apply(self.from_root(place, change), &[loans])
     }
 
-    /// Whether goals may assume the function's own `total_if`. A loop under a lock may have to end without it.
-    pub(super) fn has_reason_to_end(&self) -> bool {
-        self.is_total() && !self.is_total_by_default(self.own) && !self.takes_locks()
+    /// Each one's variant and index.
+    fn fields_with_muts(&mut self, place: Place<'a>) -> Vec<(u32, u32)> {
+        let (ty, mut found) = (self.type_of(place), Vec::new());
+        if !self.has_mut(&ty, &self.lifetimes_in(&ty)) {
+            return found;
+        }
+        let variants = self.field_types(&ty);
+        for (variant, fields) in variants.iter().enumerate() {
+            for (index, field) in fields.iter().enumerate() {
+                if self.has_mut(field, &self.lifetimes_in(field)) {
+                    found.push((count(variant), count(index)));
+                }
+            }
+        }
+        found
     }
 
-    /// That clause, as a countdown assumes it. One may outlast a poll, so it has the clause of some poll.
-    pub(super) fn reason_to_end(&self) -> Option<Expr<'a>> {
-        let x = self.exprs;
-        if !self.has_reason_to_end() {
-            return None;
+    fn has_flag_around(&self, place: Place<'a>, flags: &[(Flag<'a>, bool)]) -> bool {
+        for (flag, is_set) in flags {
+            if *is_set && self.contains(flag.place, place) {
+                return true;
+            }
         }
-        if !self.is_async() {
-            return Some(self.own_clause("total_if", None).term);
-        }
-
-        let clause = self.async_clause("total_if", &[Typed::fixed(x.the("poll"))]);
-        let of_poll = x.function(&["poll"], clause.term);
-        Some(x.call("Tied", &[x.library("ThisCall"), of_poll]))
+        false
     }
 
-    /// From `is_total`.
-    fn show_reason(&self) -> Expr<'a> {
-        let (x, is_total) = (self.exprs, self.exprs.the("is_total"));
-        if !self.has_reason_to_end() {
-            return x.unit();
+    fn has_flag_inside(&self, place: Place<'a>, flags: &[(Flag<'a>, bool)]) -> bool {
+        for (flag, is_set) in flags {
+            if *is_set && self.contains(place, flag.place) {
+                return true;
+            }
         }
-        if !self.is_async() {
-            return self.own_clause("total_if", None).forward(x, is_total);
-        }
-
-        let poll = self.decoded_poll();
-        let clause = self.async_clause("total_if", &[Typed::fixed(poll)]);
-        x.pair(poll, clause.forward(x, is_total))
+        false
     }
 }

@@ -1,20 +1,21 @@
--- expect: reject [NotStructural] deepen
--- message: it passes `Box
+-- expect: reject [NotStructural] f
+-- message: changes what the outer one holds fixed in argument 1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The blank in the changed argument was made under the λ, and lost that variable when the argument was found.
+-- The block binds `p` once, so its hypotheses hold at that `p` alone, and a call beneath them may not change it (matches §11.8, 6).
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data N : Type 0 where
-  z : N
-  s : N → N
+data D (n : ℕ) : Type 0 where
+  tip : ℕ → D n
+  node : D n → D n
 
-data L (A : Type 0) : Type 0 where
-  nil : L A
-  cons : A → L A → L A
-
-data Box (A : Type 0) : Type 0 where
-  box : A → Box A
-
-abbrev deepen : {A B : Type 0} → (A → B) → L A → N
-deepen g nil = z
-deepen {A} {B} g (cons x xs) = s (deepen {B = _} (λ a. box _) xs)
+abbrev mutual
+  f : (p : ℕ × ℕ) → D p.0 → ℕ → ℕ
+  f p (tip x) m = p.1
+  f p (node t) zero = g p t
+  f p (node t) (suc m) = f (p.0 , suc p.1) (node t) m
+  g : (p : ℕ × ℕ) → D p.0 → ℕ
+  g p (tip x) = p.1
+  g p (node t) = f p t zero

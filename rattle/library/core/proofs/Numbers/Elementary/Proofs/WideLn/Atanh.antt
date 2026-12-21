@@ -1,221 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- `atanh` outside the range of the table's way.
+-- Small facts that the proofs of the logarithms share.
 
-from Prim.Native.Nat use suc, ℕ
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Basics use
-    abs_of, one, one_is, one_or_away, rat_size, sqrt_negative, which
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Ln1p use held, ltb_false, ltb_true
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.WideLn.Tools use tiny_argument
-from Rattle.core.specs.Numbers.Elementary use Near64, near, up_to
-use Rattle.core.specs.Numbers.Elementary.Functions as Functions
-from Rattle.core.specs.Numbers.Elementary.Models.Exp use odd, small
-from Rattle.core.specs.Numbers.Elementary.Models.Log use wide_atanh
-use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use sign_is, size_fits, size_pos, size_val
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use atanh_tiny
-use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary64, canonical_nan, fin, fits, inf, is_nan, lt
-from RattleFloats.Proofs.ErrorFree use Good, Good-neg
-from RattleFloats.Proofs.FloatOps use add_val, lt_iff
-from RattleFloats.Proofs.Patterns use Good_in_range, sign_bit
+from Prim.Native.Nat use suc, zero, ◌^◌
+from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit, sqrt
+from RattleFloats.Ieee use Float, binary64, canonical_nan, fin
+from RattleFloats.Proofs.ErrorFree use Good, Held-val
+from RattleFloats.Proofs.Exact use zero_or_step
+from RattleFloats.Proofs.FloatOps use val-zero
+from RattleFloats.Proofs.Held use Multiple-nat, Multiple-sub, Multiple_above
 use RattleFloats.Proofs.Real as Real
-from RattleFloats.Proofs.Real use rat-mul, rat_mono, rat_reflects, ℝ_algebra
-from RattleFloats.Proofs.Results use Close-of_Within, Within-of_Close, mul_rounds, round_rat_scaled
-from RattleFloats.Proofs.RoundRat use same_val, val-round_rat
-from RattleFloats.Proofs.Rounding use fl_mono
-from RattleFloats.Rounds use RoundsWithin, bit
-from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
+from RattleFloats.Proofs.Real use rat-sub, rat_mono, ℝ_algebra
+from RattleFloats.Proofs.Results use Close
+from RattleFloats.Proofs.Sizes use rat-abs
+from RattleFloats.Rounds use round_rat
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
 use RattleFloats.Solve.Real as Solve
 from RattleFloats.Solve.Real use of_≡
 from RattleFloats.Support.Numbers use T
 from RattleFloats.Tracking use tests
-from RattleFloats.Value use fl, grid_of, val
-from RattleIntegers.Integer use ℤ
+from RattleFloats.Value use IsFinite, largest, step, val
 from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use rat, ½, ◌*◌, ◌≤◌
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, 𝟘, ◌-◌, ◌≤±◌, ◌≤◌
 use reals.Rational.Rat as Q
-from reals.Rational.Rat use computes, ◌//◌
-from reals.Rational.RatLaws use total, ℚ_algebra, ≤_antisymm
+from reals.Rational.Rat use computes, ℚ, ◌//◌
+from reals.Rational.RatLaws use total, ℚ_algebra, ≤_antisymm, ≤_dec
 use reals.Solver.Order as Ord
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, false, true
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌≡◌
 
-abbrev half : Float
-half = lit 0x3fe0000000000000
+abbrev pub one : Float
+one = lit 0x3ff0000000000000
 
-pub literals : (Good small × (val small ≡ bit 30)) × (Good half × (val half ≡ 1 // 2))
+pub one_is : Good one × (val one ≡ Q.𝟙)
 unfolding tests
-literals = (((tt, tt), ≤_antisymm _ _ tt tt), ((tt, tt), ≤_antisymm _ _ tt tt))
+one_is = ((tt, tt), ≤_antisymm _ _ tt tt)
 
-held_small : fl binary64 (bit 33) ≡ bit 33
-unfolding computes fl grid_of
-held_small = ≤_antisymm _ _ tt tt
+pub limits :
+    (Good (lit 0) × (val (lit 0) ≡ Q.𝟘))
+    × (Good (lit 0x7fefffffffffffff) × (val (lit 0x7fefffffffffffff) ≡ largest binary64))
+unfolding tests
+limits = (((tt, tt), ≤_antisymm _ _ tt tt), ((tt, tt), ≤_antisymm _ _ tt tt))
 
-pub halved : (L : ℝ) (r : Float)
-    → Good r
-    → rat (bit 31) ≤ L
-    → RoundsWithin binary64 56 L r
-    → Good (Ops.◌*◌ r half) × RoundsWithin binary64 56 (½ * L) (Ops.◌*◌ r half)
-unfolding RoundsWithin
-halved L r G least h =
-    let hv = literals.1.1 in
-    let (lo, hi) = Good_in_range r G in
-    let w : Q.◌*◌ (val r) (val half) ≡ Q.◌*◌ (1 // 2) (val r) =
-      lin (multiple (val r) hv) (reify atom) unfold follows in tt in
-    (RattleFloats.Proofs.FloatOps.mul_val binary64 r half G.0 tt
-          (lin (w & lo & hi) (reify atom) unfold follows in tt,
-            lin (w & lo & hi) (reify atom) unfold follows in tt)
-        ▸ λ it. (it.0, RattleFloats.Proofs.ErrorFree.mul-fits binary64 r half),
-      λ k. h λ (q, within, is).
-        let (a, b) = Real.of_abs_le _ _ (Close-of_Within 56 L q within) in
-        let size =
-          of_≡
-            (Ord.abs_of_nonneg ℝ_algebra L (Solve.lin least (reify atom) unfold follows in tt)) in
-        let large : Q.◌≤◌ (bit 33) q =
-          rat_reflects _ _ (Solve.lin (a & size & least) (reify atom) unfold follows in tt) in
-        let v : val r ≡ fl binary64 q =
-          ap val (sym is)
-          ∙ val-round_rat binary64 q (subst RattleFloats.Value.IsFinite (sym is) G.0) in
-        let up = fl_mono binary64 _ _ large in
-        let c = held_small in
-        let p = Q.◌*◌ (1 // 2) q in
-        let W : Q.◌≤◌ (bit 34) (Q.◌*◌ (val r) (val half)) =
-          lin (w & v & up & c) (reify atom) unfold follows in tt in
-        let P : Q.◌≤◌ (bit 34) p = lin large (reify atom) unfold follows in tt in
-        let s = Ord.≤-abs ℚ_algebra p in
-        let t = Ord.≤-abs ℚ_algebra q in
-        let same =
-          mul_rounds binary64 r half G.0 tt (λ z. lin (z & W) (reify atom) unfold follows in tt)
-          ∙ round_rat_scaled binary64 1 0 p q _ (lin tt (reify atom) unfold follows in tt)
-              (lin (w & v) (reify atom) unfold follows in tt)
-              (lin (s & P) (reify atom) unfold follows in tt)
-              (lin (t & large) (reify atom) unfold follows in tt)
-              λ z. lin (z & W ✕ P & W & P) (reify atom) unfold follows in tt in
-        let e = of_≡ (rat-mul (1 // 2) q) in
-        let u = Ord.≤-abs ℝ_algebra (½ * L) in
-        k (p,
-          Within-of_Close 56 (bit 56) _ p
-            (Real.abs_le _ _ (Solve.lin (a & size & e & u) (reify atom) unfold follows in tt)
-              (Solve.lin (b & size & e & u) (reify atom) unfold follows in tt))
-            (Ord.≤_refl ℚ_algebra _),
-          sym same))
-  where
-    infixl 1 ◌▸◌
-    ◌▸◌ : {A B : Type 0} → A → (A → B) → B
-    a ▸ f = f a
+pub which : (b : Bool) → (T b × (b ≡ true)) ⊎ (¬ T b × (b ≡ false))
+which true = inl (tt, refl)
+which false = inr (λ h. h, refl)
 
-pub odd_nan : (x : Float) → is_nan (odd x canonical_nan) ≡ true
-unfolding odd
-odd_nan x = go _
-  where
-    go : (b : Bool) → is_nan (cond b (Ops.neg canonical_nan) canonical_nan) ≡ true
-    go true = refl
-    go false = refl
+pub abs_of : (x e : ℚ) → Q.◌≤◌ (Q.abs x) e → Q.◌≤◌ x e × Q.◌≤◌ (Q.neg x) e
+abs_of x e h =
+    let a = Ord.≤-abs ℚ_algebra x in
+    let b = Ord.neg-≤-abs ℚ_algebra x in
+    (lin (h & a) (reify atom) unfold follows in tt, lin (h & b) (reify atom) unfold follows in tt)
 
-mod _ (s : Bool) (m : ℕ) (e : ℤ) (fit : T (fits binary64 (fin s (suc m) e))) where
-  abbrev x : Float
-  x = fin s (suc m) e
+pub rat_within : (x e : ℚ) → Q.◌≤◌ (Q.abs x) e → rat {R = ℝ} x ≤± rat e
+rat_within x e h =
+    Real.of_abs_le _ _ (subst (λ z. z ≤ rat e) (rat-abs ℝ_algebra x) (rat_mono _ _ h))
 
-  abbrev size : Float
-  size = fin false (suc m) e
+pub rat_apart : (x y e : ℚ) → Q.◌≤◌ (Q.abs (Q.◌-◌ x y)) e → rat {R = ℝ} x - rat y ≤± rat e
+rat_apart x y e h = subst (λ z. z ≤± rat e) (rat-sub x y) (rat_within _ e h)
 
-  abbrev Goal : Float → Type 0
-  Goal =
-      Near64 (up_to (Q.abs (val x)) Q.𝟙 (inf (Q.ltb (val x) Q.𝟘)) (near (Functions.atanh (val x))))
+pub rat_size : (x : ℚ) → rat {R = ℝ} x ≤± rat (Q.abs x)
+rat_size x = rat_within x _ (Ord.≤_refl ℚ_algebra _)
 
-  tiny : Q.◌≤◌ (Q.abs (val x)) (bit 30) → Goal x
-  tiny h =
-      let (a, b) = abs_of _ _ h in
-      let k = rat_mono _ _ h in
-      let sized = rat_size (val x) in
-      let N = reals.Field.Size.≤±_nonneg _ _ sized in
-      let (c, d) =
-        atanh_tiny (val x) _ (λ z. lin (z & b) (reify atom) unfold follows in tt)
-          (λ z. lin (z & a) (reify atom) unfold follows in tt) sized
-          (Solve.lin k (reify atom) unfold follows in tt) in
-      let square : rat (Q.abs (val x)) * rat (Q.abs (val x)) ≤ rat {R = ℝ} (bit 60) =
-        Solve.lin (N ✕ k & k) (reify atom) unfold follows in tt in
-      rw (ltb_true (Q.abs (val x)) Q.𝟙 λ z. lin (z & h) (reify atom) unfold follows in tt) (
-        inl (
-          tiny_argument s m e _ fit
-            (Solve.lin (c & N ✕ square & N) (reify atom) unfold follows in tt,
-              Solve.lin (d & N ✕ square & N) (reify atom) unfold follows in tt)))
+pub zero_rounds : lit 0 ≡ round_rat binary64 Q.𝟘
+unfolding round_rat computes
+zero_rounds = refl
 
-  at_one : val size ≡ Q.𝟙 → Goal (odd x (Ops.◌/◌ size (Ops.sqrt (Ops.◌+◌ (Ops.neg size) one))))
-  unfolding odd
-  at_one h =
-      let a = size_val s (suc m) e in
-      let same =
-        same_val binary64 size one (size_fits s (suc m) e fit).1 one_is.0.1 (size_pos m e)
-          (h ∙ sym one_is.1) in
-      rw (ltb_false (Q.abs (val x)) Q.𝟙 (lin (a & h) (reify atom) unfold follows in tt),
-          ltb_false Q.𝟙 (Q.abs (val x)) (lin (a & h) (reify atom) unfold follows in tt),
-          sign_is s m e, sign_bit x fit)
-        (ap
-            (λ z.
-              cond s (Ops.neg (Ops.◌/◌ z (Ops.sqrt (Ops.◌+◌ (Ops.neg z) one))))
-                (Ops.◌/◌ z (Ops.sqrt (Ops.◌+◌ (Ops.neg z) one))))
-            same
-          ∙ go s)
-    where
-      go : (s : Bool) → cond s (Ops.neg (inf false)) (inf false) ≡ inf s
-      go true = refl
-      go false = refl
+pub Close-zero : (ρ p : ℚ) (L : ℝ) → L ≡ 𝟘 → p ≡ Q.𝟘 → Q.◌≤◌ Q.𝟘 ρ → Close ρ L p
+Close-zero ρ p L e f R =
+    let e = of_≡ e in
+    let f = of_≡ (ap (rat {R = ℝ}) f) in
+    let N = Ord.abs_nonneg ℝ_algebra L in
+    let R = Real.rat_nonneg ρ R in
+    Real.abs_le _ _ (Solve.lin (e & f & R ✕ N) (reify atom) unfold follows in tt)
+      (Solve.lin (e & f & R ✕ N) (reify atom) unfold follows in tt)
 
-  beyond :
-      Q.◌≤◌ (Q.◌+◌ Q.𝟙 (bit 53)) (val size)
-      → Goal (odd x (Ops.◌/◌ size (Ops.sqrt (Ops.◌+◌ (Ops.neg size) one))))
-  beyond h =
-      let a = size_val s (suc m) e in
-      let G = size_fits s (suc m) e fit in
-      let n = (Good-neg size G).1 in
-      let o = one_is.1 in
-      let (lo, hi) = Good_in_range size G in
-      let (H, v) =
-        add_val binary64 (F.neg size) one tt tt (lin (hi & o & n) (reify atom) unfold follows in tt,
-          lin (h & o & n & hi) (reify atom) unfold follows in tt) in
-      let down =
-        fl_mono binary64 (Q.◌+◌ (val (F.neg size)) (val one)) (Q.neg (bit 53))
-          (lin (h & o & n) (reify atom) unfold follows in tt) in
-      let b = held.1 in
-      rw (ltb_false (Q.abs (val x)) Q.𝟙 (lin (a & h) (reify atom) unfold follows in tt),
-          ltb_true Q.𝟙 (Q.abs (val x)) λ z. lin (z & a & h) (reify atom) unfold follows in tt,
-          sqrt_negative (Ops.◌+◌ (Ops.neg size) one) H
-            λ z. lin (z & v & down & b) (reify atom) unfold follows in tt)
-        (odd_nan x)
+steps : Q.◌*◌ (Q.nat (2 ^ 53)) (step binary64 1021) ≡ Q.𝟙
+unfolding computes
+steps = ≤_antisymm _ _ tt tt
 
-  finite : Q.◌<◌ (val size) (val small) ⊎ Q.◌≤◌ (val one) (val size) → Goal (wide_atanh x)
-  unfolding wide_atanh
-  finite outside =
-      let a = size_val s (suc m) e in
-      let G = size_fits s (suc m) e fit in
-      let t = literals.0.1 in
-      let o = one_is.1 in
-      elim (which (lt size small)) [
-        | inl h ↦
-            let b : Q.◌≤◌ (val size) (val small) = total _ _ ((lt_iff size small tt tt).0 h.0) in
-            rw h.1 (tiny (lin (a & b & t) (reify atom) unfold follows in tt))
-        | inr h ↦
-            let c : Q.◌≤◌ (val one) (val size) = elim outside [
-              | inl g ↦ absurd (h.0 ((lt_iff size small tt tt).1 g))
-              | inr g ↦ g
-            ] in
-            rw h.1 elim (one_or_away size G) [
-              | inl same ↦ at_one same
-              | inr away ↦
-                  let d =
-                    Ord.abs_of_nonneg ℚ_algebra (Q.◌-◌ (val size) Q.𝟙)
-                      (lin (c & o) (reify atom) unfold follows in tt) in
-                  beyond (lin (away & d) (reify atom) unfold follows in tt)
-            ]
+pub one_or_away :
+    (x : Float) → Good x → (val x ≡ Q.𝟙) ⊎ Q.◌≤◌ (1 // (2 ^ 53)) (Q.abs (Q.◌-◌ (val x) Q.𝟙))
+one_or_away x H = elim (≤_dec (1 // 2) (val x)) [
+  | inr h ↦
+      let a = Ord.neg-≤-abs ℚ_algebra (Q.◌-◌ (val x) Q.𝟙) in
+      let b = total _ _ h in inr (lin (a & b) (reify atom) unfold follows in tt)
+  | inl h ↦
+      let a = Ord.≤-abs ℚ_algebra (val x) in
+      let m =
+        Multiple_above binary64 1021 _ (Held-val x H)
+          (lin (a & h) (reify atom) unfold follows in tt) in
+      let o =
+        subst (RattleFloats.Proofs.Exact.Multiple binary64 1021) steps
+          (Multiple-nat binary64 1021 (2 ^ 53)) in
+      elim (zero_or_step binary64 1021 _ (Multiple-sub binary64 1021 _ _ m o)) [
+        | inl e ↦ inl (lin e (reify atom) unfold follows in tt)
+        | inr g ↦ inr (lin g (reify atom) unfold follows in tt)
       ]
+]
 
-  pub wide_atanh_finite :
-      Q.◌<◌ (val size) (val small) ⊎ Q.◌≤◌ (val one) (val size)
-      → Near64 (Rattle.core.specs.Numbers.Elementary.atanh x) (wide_atanh x)
-  wide_atanh_finite = finite
+pub sqrt_negative : (x : Float) → IsFinite x → Q.◌<◌ (val x) Q.𝟘 → sqrt x ≡ canonical_nan
+unfolding val
+sqrt_negative (fin true (suc m) e) _ _ = refl
+sqrt_negative (fin s zero e) _ h = absurd (h (Ord.≤_of_≡ ℚ_algebra _ _ (sym (val-zero s e))))
+sqrt_negative (fin false (suc m) e) _ h = absurd (h (reals.Rational.RatLaws.//_nonneg _ _))
+sqrt_negative _ F _ = absurd F

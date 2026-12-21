@@ -1,17 +1,7 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "admitted",
- "rules": [
-  "5.1",
-  "5.2",
-  "7.0",
-  "7.1",
-  "9.2",
-  "9.3",
-  "9.4"
- ],
- "derivation": "split x (Δ₁ = s, Δ₂ = b, one index, q : Id ⊤ y s, x̂ = J ⊤ y (λ k _. D k) x' s q). Case d t n: state s , t , n , q : Id ⊤ t s , b'; One element at ⊤ by J with the endpoint unnamed, Ξ = (b); q leaves, t stays unsolved; rest = r t n b''.",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, ⊤, D, d
+mod _ (G : (s : ⊤) → D s → ℕ → Type 0) (r : (t : ⊤) (n b : ℕ) → G t (d t n) b) where
+  abbrev pub f : (s : ⊤) (x : D s) (b : ℕ) → G s x b
+  f s (d t n) b = r t n b

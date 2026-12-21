@@ -3,1071 +3,1026 @@
 -- Authors: Sophie Morel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Properties of continuously polynomial functions
+-- # Continuously polynomial functions
 --
--- We expand the API around continuously polynomial functions. Notably, we show that this class is
--- stable under the usual operations (addition, subtraction, negation).
+-- We specialize the theory of analytic functions to the case of functions that admit a development
+-- given by a *finite* formal multilinear series. We call them "continuously polynomial". One reason
+-- to do that is that we no longer need a completeness assumption on the target space `F` to make
+-- the series converge, so some of the results are more general. The class of continuously
+-- polynomial functions includes functions defined by polynomials on a normed `𝕜`-algebra and
+-- continuous multilinear maps.
 --
--- We also prove that continuous multilinear maps are continuously polynomial, and so
--- are continuous linear maps into continuous multilinear maps. In particular, such maps are
--- analytic.
+-- ## Main definitions
+--
+-- Let `p` be a formal multilinear series from `E` to `F`, i.e., `p n` is a multilinear map on E^n
+-- for `n : ℕ`, and let `f` be a function from `E` to `F`.
+--
+-- * `HasFiniteFPowerSeriesOnBall f p x n r`: on the ball of center `x` with radius `r`,
+--   f (x + y) = ∑'_n pₘ yᵐ, and moreover `pₘ ≡ 𝟘` if `n ≤ m`.
+-- * `HasFiniteFPowerSeriesAt f p x n`: on some ball of center `x` with positive radius, holds
+--   `HasFiniteFPowerSeriesOnBall f p x n r`.
+-- * `CPolynomialAt 𝕜 f x`: there exists a power series `p` and a natural number `n` such that holds
+--   `HasFiniteFPowerSeriesAt f p x n`.
+-- * `CPolynomialOn 𝕜 f s`: the function `f` is analytic at every point of `s`.
+--
+-- In this file, we develop the basic properties of these notions, notably:
+-- * If a function is continuously polynomial, then it is analytic, see
+--   `HasFiniteFPowerSeriesAt.has_fpower_series_at`, `CPolynomialAt.analytic_at` and
+--   `CPolynomialOn.analytic_on_nhd`.
+-- * The sum of a finite formal power series with positive radius is well defined on the whole
+--   space, see `FormalMultilinearSeries.HasFiniteFPowerSeriesOnBall-of_finite`.
+-- * If a function admits a finite power series in a ball, then it is continuously polynomial at any
+--   point `y` of this ball, and the power series there can be expressed in terms of the initial
+--   power series `p` as `FormalMultilinearSeries.change_origin p y`, which is finite (with the same
+--   bound as `p`) by `FormalMultilinearSeries.change_origin_finite_of_finite`. See
+--   `HasFiniteFPowerSeriesOnBall.change_origin`. It follows in particular that the set of points at
+--   which a given function is continuously polynomial is open, see `IsOpen.cpolynomial_at`.
+--
+-- More results are available in the file `mathlib.Analysis.Analytic.CPolynomial`, with heavier
+-- imports.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-use mathlib.Algebra.Algebra.Tower.Algebra
-from mathlib.Algebra.Group.IsApply use smul_apply
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-use mathlib.Algebra.Module.LinearMap.End.DistribSMul
-use mathlib.Algebra.Module.NatInt.AddCommMonoid
-from mathlib.Algebra.Module.Prod use Prod-has_module
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.BigOperators.Pi use sum_apply
+from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupportᵖ
+from mathlib.Algebra.Group.IsApply use zero_apply
 use mathlib.Algebra.Notation.Pi.Defs.Pi
-use mathlib.Analysis.Analytic as Up
+use mathlib.Algebra.Notation.Support.Function
+from mathlib.Algebra.Order.Sub.Basic use tsub-pos_iff_lt
+from mathlib.Algebra.Order.Sub.Defs use lt-tsub_iff_right, tsub-le-tsub_right
 from mathlib.Analysis.Analytic.Basic use
-    AnalyticAt, AnalyticOn, AnalyticOnNhd, AnalyticWithinAt, HasFPowerSeriesOnBall
+    AnalyticAt, AnalyticAtᵖ, AnalyticOn, AnalyticOnNhd, AnalyticWithinAt, HasFPowerSeriesAt,
+    HasFPowerSeriesAtᵖ, HasFPowerSeriesOnBall, HasFPowerSeriesOnBall-encodes
 use mathlib.Analysis.Analytic.Basic.AnalyticAt
 use mathlib.Analysis.Analytic.Basic.AnalyticOnNhd
-from mathlib.Analysis.Analytic.CPolynomialDef use
-    CPolynomialAt, CPolynomialOn, HasFiniteFPowerSeriesAt, HasFiniteFPowerSeriesOnBall,
-    HasFiniteFPowerSeriesOnBall-encodes
-use mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesOnBall
-from mathlib.Analysis.Calculus.FormalMultilinearSeries use
-    FormalMultilinearSeries, FormalMultilinearSeries-add_comm_group,
-    const_formal_multilinear_series, const_formal_multilinear_series_apply_of_nonzero
-use mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries
-from mathlib.Analysis.Normed.Group.Constructions use
-    Pi-normed_add_comm_group, Prod-normed_add_comm_group
-from mathlib.Analysis.Normed.Module.Alternating.Basic use
-    ContinuousAlternatingMap-normed_add_comm_group, ContinuousAlternatingMap-normed_space
+use mathlib.Analysis.Analytic.Basic.HasFPowerSeriesAt
+use mathlib.Analysis.Analytic.Basic.HasFPowerSeriesOnBall
+from mathlib.Analysis.Calculus.FormalMultilinearSeries use FormalMultilinearSeries
 from mathlib.Analysis.Normed.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-normed_add_comm_group, ContinuousMultilinearMap-normed_add_comm_group',
-    ContinuousMultilinearMap-normed_space, ContinuousMultilinearMap-seminormed_add_comm_group'
-from mathlib.Analysis.Normed.Operator.Basic use
-    ContinuousLinearMap-to_normed_space, ContinuousLinearMap-to_seminormed_add_comm_group
-from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
+    ContinuousMultilinearMap-normed_add_comm_group', ContinuousMultilinearMap-normed_space'
+from mathlib.Analysis.Normed.Operator.LinearIsometry use
+    LinearIsometryEquiv-add_monoid_hom_class, LinearIsometryEquiv-coded,
+    LinearIsometryEquiv-equiv_like
 use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Fintype.Option use Option-fintype
-use mathlib.Data.Fintype.Option.Option
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-use mathlib.Data.Set.Operations.Set
-use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.Prelude.Fin
+use mathlib.Core.Prelude.Subtype
+from mathlib.Data.Fintype.Powerset use Finset-fintype
+use mathlib.Data.Set.Function.Injective
+from mathlib.Data.Sigma.Basic use sigma-mk-Injective
+from mathlib.Instances.Parts.Analysis use
+    basics, extended_reals, fields, fins, finsets, modules, naturals, normed_spaces, ordered_rings,
+    orders, readings, separation, sets
+use mathlib.LinearAlgebra.Multilinear.Basic.LinearMap
+use mathlib.Order.Filter.Basic.EventuallyEq
+use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-nat_smul_comm_class',
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
-    AddMonoidHom-fun_like-coe, AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add, AddZero-to_add,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CharZero, CommGroupWithZero-to_division_comm_monoid,
-    CommMonoid-to_monoid, CommRing-to_comm_monoid, CommSemiring-to_semiring,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvOneMonoid-to_inv_one_class,
-    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Function-has_smul, InvOneClass-to_inv,
-    IsScalarTower-left, Module-to_distrib_mul_action, Monoid-to_semigroup,
-    MulAction-to_semigroup_action, MulZeroClass-to_zero, NSMul-to_smul, Nat-has_add, Nat-has_max,
-    Nat-semiring, NegZeroClass-to_neg, NegZeroClass-to_zero, Pi-Function-has_module,
-    Pi-add_comm_monoid, Pi-has_add, Pi-has_module, Pi-has_neg, Pi-mul_action, Pi-sub_neg_monoid,
-    Prod-add_comm_monoid, Ring-to_add_group_with_one, Ring-to_semiring, RingHomInvPair-ids,
-    SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring, SemigroupAction-to_smul, Semiring-to_monoid,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    inv-mul_cancel₀, mul_zero_class_of_semiring, neg-zero, one-smul, smul-smul,
-    smul_comm_class_self, sub-eq-add-neg, zero-add, ℕ↑
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddMonoidHomClass-to_zero_hom_class, AddZero-to_zero,
+    CommMonoid-to_monoid, CommRing-to_comm_monoid, DivisionRing-to_ring, Field-to_comm_ring,
+    NegZeroClass-to_zero, Pi-has_zero, RingHomInvPair-ids, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-le-add,
+    add-sub_cancel, add-sub_cancel_right, add-zero, add_assoc, add_comm, le-add_of_le_left,
+    le-add_of_le_right, le_self_add, map-zero, zero-add, ∑∈
 from mathlib.Prelude.Analysis use
-    EnnReal-coded, EnnReal-has_top, EnnReal-linear_order,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
-    NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-id,
-    NormedAlgebra-to_normed_space, NormedCommRing-to_seminormed_comm_ring, NormedField-to_field,
-    NormedField-to_normed_comm_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
-    NormedSpace-to_module, Pi-normed_space, PolynormableSpace-continuous_smul, Prod-normed_space,
-    RingHomIsometric-ids, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_non_unital_seminormed_ring, SeminormedRing-to_pseudo_metric_space,
-    SeminormedRing-to_ring, is_normable_space, polynormable_space_of_is_normable_space, ℝ≥0∞, ∞
+    EnnReal, EnnReal-add_comm_monoid, NontriviallyNormedField, NormedAddCommGroup,
+    NormedAddCommGroup-to_metric_space, NormedField-to_field, NormedSpace, Real-has_lt,
+    Real-has_zero, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedRing-to_pseudo_metric_space, edist-eq-enorm-sub, edist-zero_right, enorm,
+    enorm-add-le, mem-eball-zero_iff, nnnorm, ℝ, ℝ≥0∞, ∞, ‖◌‖₊, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Coded, El-mere, Option, ap, ap₂, dec, fun_ext, in_eq, in_refl, max, obtain, obtain₂, out_eq,
-    subst, sym, Π_coded, Σ_coded, ℕ, ≡_encodes, 𝟘, -◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌∙◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El, Enc, Fin, Mere, Subtype, ap, by_em, by_prf, code_of, dec, enc, encoded, fun_ext,
+    fun_ext⁻, in_eq, in_ex, mere, obtain, obtain₂, recode, refl, subst, sym, witness₂, Ω, ℕ, ∃, ∃₂,
+    ∥∥₁_map, 𝟘, -◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Fin-coded, Fintype, Nat-decidable_eq, Nat-linear_order, Nat-preorder, Option-coded, Set,
-    Set-has_membership, classical_eq, dite, dite-eq_left, dite-eq_right, le-max_left, le-max_right,
-    le_trans, min_self, ne_of_lt, ⊤
+    EqOn, EqOnᵖ, Equiv-equiv_like-coe, EquivLike-to_fun_like, Finite-of_fintype, Finset,
+    LinearOrder-to_partial_order, Set, Sigma, Subtype-fintype, le-top, le_refl, le_rfl, le_trans,
+    lt_of_le_of_lt, nonempty_of_inhabited, not-lt, set_of, ⊤, ⋃◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ♯◌
 from mathlib.Prelude.Topology use
-    AddMonoid-continuous_const_smul_nat, ContinuousLinearMap-add_comm_group,
-    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
-    ContinuousLinearMap-has_module, ContinuousLinearMap-has_smul,
-    IsTopologicalAddGroup-to_continuous_add, Pi-topological_space, Prod-topological_space,
-    PseudoEMetricSpace-to_uniform_space, PseudoMetricSpace-to_pseudo_emetric_space,
-    PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space, eball, ◌→L⟨◌⟩◌
-from mathlib.Topology.Algebra.ConstMulAction use
-    Pi-continuous_const_smul, Prod-continuous_const_smul
-from mathlib.Topology.Algebra.Module.Alternating.Basic use
-    ContinuousAlternatingMap, ContinuousAlternatingMap-add_comm_group,
-    ContinuousAlternatingMap-add_comm_monoid, ContinuousAlternatingMap-coded,
-    ContinuousAlternatingMap-fun_like-coe, ContinuousAlternatingMap-has_module
-from mathlib.Topology.Algebra.Module.Alternating.Topology use
-    ContinuousAlternatingMap-topological_space
+    Continuous, ContinuousAt, ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousOn,
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ, Filter-has_membership, IsOpen,
+    PseudoEMetricSpace-to_uniform_space, ball, eball, edist_self, ∀ᶠ, ◌=ᶠ⟨◌⟩◌, ◌→L⟨◌⟩◌, 𝓝>◌, 𝓝ˢ◌, 𝓝◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-eq-sum
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ, Summableᵘ
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-has_support
 from mathlib.Topology.Algebra.Module.Multilinear.Basic use
-    ContinuousMultilinearMap, ContinuousMultilinearMap-add_comm_group,
-    ContinuousMultilinearMap-add_comm_monoid, ContinuousMultilinearMap-coded,
-    ContinuousMultilinearMap-fun_like-coe, ContinuousMultilinearMap-has_module
+    ContinuousMultilinearMap, ContinuousMultilinearMap-coded, ContinuousMultilinearMap-fun_like,
+    ContinuousMultilinearMap-fun_like-coe, ContinuousMultilinearMap-is_add_apply,
+    ContinuousMultilinearMap-is_zero_apply
 from mathlib.Topology.Algebra.Module.Multilinear.Topology use
-    ContinuousMultilinearMap-topological_space
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-continuous_const_smul, ContinuousLinearMap-is_topological_add_group,
-    ContinuousLinearMap-topological_space
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
-from mathlib.Topology.Instances.EnnReal.Lemmas use EnnReal-nhds_gt_zero_ne_bot
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-pub mod CPolynomialAt where
-  pub from mathlib.Analysis.Analytic.CPolynomialDef.CPolynomialAt use analytic_at, fold, «unfold»
-  pub from mathlib.Analysis.Analytic.Composition.CPolynomialAt use comp
-pub mod CPolynomialOn where
-  pub from mathlib.Analysis.Analytic.CPolynomialDef.CPolynomialOn use
-      analytic_on, analytic_on_nhd, fold, «unfold»
-pub mod ContinuousAlternatingMap where
-  pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
-      alternatization-to_continuous_multilinear_map
-  pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap use
-      comp_continuous_linear_map_clm, comp_continuous_linear_map_clm_apply
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
-      comp_continuous_linear_map
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap use
-      to_continuous_multilinear_map_clm
-mod ContinuousLinearEquiv where
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      to_continuous_linear_map
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Prod.ContinuousLinearEquiv use prod_comm
+    ContinuousMultilinearMap-continuous_const_smul, ContinuousMultilinearMap-topological_space
+use mathlib.Topology.ContinuousOn.ContinuousOn
+from mathlib.Topology.NhdsSet use mem-nhds_set_iff_forall
+from mathlib.Topology.Order.Real use EnnReal-topological_space
+from mathlib.Topology.Separation.Regular use t4_space_of_t1_space_of_normal_space
+from std.Equiv use ◌≃◌
 pub mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Analytic.CPolynomialDef.ContinuousLinearMap use comp-CPolynomialAt
-  pub from mathlib.Analysis.Analytic.Linear.ContinuousLinearMap use cpolynomial_at
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use ext
-  unfoldable pub from mathlib.Analysis.Normed.Module.Multilinear.Curry.ContinuousLinearMap use
-      continuous_multilinear_map_option
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
-      comp_l, comp_sl, comp_slₗ, flip
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Mul.ContinuousLinearMap use lsmul
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      coe_lmₛₗ, comp, id
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      fst, pi, proj, snd
-  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
-      to_linear_map₁₂
-pub mod ContinuousMultilinearMap where
-  unfoldable pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.ContinuousMultilinearMap use
-      to_formal_multilinear_series
-  unfoldable pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.ContinuousMultilinearMap use
-      comp_continuous_linear_map_continuous_multilinear, comp_continuous_linear_map_multilinear,
-      flip_linear
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousMultilinearMap use
-      alternatization_l
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap use
-      comp_continuous_linear_map, dom_dom_congr, prod
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Topology.ContinuousMultilinearMap use
-      comp_continuous_linear_map_l
+  pub from mathlib.Analysis.Analytic.Basic.ContinuousLinearMap use comp-HasFPowerSeriesOnBall
+  pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.ContinuousLinearMap use
+      comp_formal_multilinear_series, comp_formal_multilinear_series_apply
+  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousLinearMap use
+      comp_continuous_multilinear_map
+mod ContinuousMultilinearMap where
+  pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap use
+      ext, map-add-univ
+  pub from mathlib.Topology.Algebra.Module.Multilinear.Topology.ContinuousMultilinearMap use
+      HasSum-eval
+mod EqOn where
+  pub from mathlib.Data.Set.Function.EqOn use symm
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use injective, symm
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use HasSum-iff, Summable-iff
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use exists_mem, mono
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-single_of_mem
-  pub from mathlib.Data.Finset.Range.Finset use self_mem-range-succ
-mod Fintype where
-  pub from mathlib.Data.Fintype.Card.Fintype use card
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_fin_of_card_eq
-pub mod HasFiniteFPowerSeriesAt where
-  pub from mathlib.Analysis.Analytic.CPolynomialDef.HasFiniteFPowerSeriesAt use
-      cpolynomial_at, eventually, fold, «unfold»
-pub mod HasFiniteFPowerSeriesOnBall where
-  pub from mathlib.Analysis.Analytic.CPolynomialDef.HasFiniteFPowerSeriesOnBall use
-      CPolynomialAt-of_mem, finite, has_finite_fpower_series_at, intro, mk, mk',
-      to_has_fpower_series_on_ball
-mod LinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
-      mk_continuous_of_exists_bound₂, mk_continuous₂, mk_continuous₂_of_exists
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous, mk_continuous_of_exists_bound
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use pi, proj
-mod MultilinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.MultilinearMap use
-      mk_continuous, mk_continuous_linear
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use
-      comp_linear_map, dom_dom_congr, prod
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use ne-zero_of_lt, ne_of_lt, succ-le_iff
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
-  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
-  pub from mathlib.Base.Nat.Nat use beq
-  pub from mathlib.Core.Prelude.Nat use decidable_eq
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-ne-zero
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-zero
+  pub from mathlib.Data.Finset.Piecewise.Finset use piecewise
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, mem-rangeᵖ
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
+pub mod FormalMultilinearSeries where
+  pub from mathlib.Analysis.Analytic.ChangeOrigin.FormalMultilinearSeries use
+      change_origin-radius, change_origin_index_equiv, change_origin_index_equiv_apply_fst,
+      change_origin_series_term-change_origin_index_equiv_symm
+  pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use
+      radius-eq-top_of_Eventually-eq-zero, radius-eq-top_of_forall_image-add-eq-zero
+  unfoldable pub from mathlib.Analysis.Analytic.ChangeOrigin.FormalMultilinearSeries use
+      change_origin, change_origin_series, change_origin_series_term
+  unfoldable pub from mathlib.Analysis.Analytic.ConvergenceRadius.FormalMultilinearSeries use
+      partial_sum, sum
+mod HasSum where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use zero
+  pub from mathlib.Topology.Algebra.InfiniteSum.Constructions.HasSum use sigma_of_HasSum
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use
+      fintype, sum_of_ne-Finset-zero, summable, tsum-eq, unique
+pub mod IsOpen where
+  pub from mathlib.Topology.Neighborhoods.IsOpen use iff_mem-nhds, mem-nhds
+mod Metric where
+  pub from mathlib.Topology.EMetricSpace.Defs.Metric use eball-mem-nhds, mem-eball
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use IsOpen-iff, eball-top
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+
+mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Defs.Set use Subset, univ
+  pub from mathlib.Data.Set.Finite.Lattice.Set use finite-i_union
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred, mem-range_self, range
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use preimage, subset
+    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+
+mod Summable where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use of_HasFiniteSupport
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum, of_ne-Finset-zero
+
+mod Root where
+  pub from mathlib.Prelude.Base use mere
+
+-- Given a function `f : E → F`, a formal multilinear series `p` and `n : ℕ`, we say that
+-- `f` has `p` as a finite power series on the ball of radius `r > 𝟘` around `x` if
+-- f (x + y) = ∑' pₘ yᵐ for all `‖ y ‖ < r` and `pₙ ≡ 𝟘` for `n ≤ m`.
+pub record HasFiniteFPowerSeriesOnBall {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ}
+    ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃n𝕜F : NormedSpace 𝕜 F⦄ (f : E → F) (p : FormalMultilinearSeries 𝕜 E F) (x : E) (n : ℕ)
+    (r : ℝ≥0∞) : Type κ where
+  pub to_has_fpower_series_on_ball' : HasFPowerSeriesOnBall f p x r
+  pub open to_has_fpower_series_on_ball' use *
+  pub finite' : (m : ℕ) → n ≤ m → p m ≐ 𝟘
+
+abbrev pub HasFiniteFPowerSeriesOnBallᵖ {ℓ κ μ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (f : E → F)
+    (p : FormalMultilinearSeries 𝕜 E F) (x : E) (n : ℕ) (r : ℝ≥0∞)
+    → Ω
+HasFiniteFPowerSeriesOnBallᵖ f p x n r = ⟪ HasFiniteFPowerSeriesOnBall f p x n r ⟫
 
 pub mod HasFiniteFPowerSeriesOnBall where
-  pub const {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {c : F} {e : E}
-      → HasFiniteFPowerSeriesOnBall (λ _. c) (const_formal_multilinear_series 𝕜 E c) e 1 ∞
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  const =
-      mk HasFPowerSeriesOnBall.const
-        λ m hm. in_eq (const_formal_multilinear_series_apply_of_nonzero (Nat.ne-zero_of_lt hm))
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {n : ℕ} {r : ℝ≥0∞} where
+    instance abbrev pub encodes : Enc (HasFiniteFPowerSeriesOnBall f p x n r)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (HasFiniteFPowerSeriesOnBall f p x n r)
+    mere = Root.mere λ x _ _. x
+
+    pub mk :
+        (to_has_fpower_series_on_ball : HasFPowerSeriesOnBall f p x r)
+        (finite : (m : ℕ) → n ≤ m → p m ≐ 𝟘)
+        → HasFiniteFPowerSeriesOnBall f p x n r
+    mk to_has_fpower_series_on_ball finite = record {
+      to_has_fpower_series_on_ball' = to_has_fpower_series_on_ball;
+      finite' = finite;
+    }
+
+    pub finite : (h₁ : HasFiniteFPowerSeriesOnBall f p x n r) (m : ℕ) → n ≤ m → p m ≡ 𝟘
+    finite h₁ = recode h₁.finite'
+
+    pub intro :
+        (to_has_fpower_series_on_ball : HasFPowerSeriesOnBall f p x r)
+        (finite : (m : ℕ) → n ≤ m → p m ≡ 𝟘)
+        → HasFiniteFPowerSeriesOnBall f p x n r
+    intro to_has_fpower_series_on_ball finite = record {
+      to_has_fpower_series_on_ball' = to_has_fpower_series_on_ball;
+      finite' = recode finite;
+    }
+
+    pub to_has_fpower_series_on_ball :
+        (h : HasFiniteFPowerSeriesOnBall f p x n r) → HasFPowerSeriesOnBall f p x r
+    to_has_fpower_series_on_ball h = h.to_has_fpower_series_on_ball'
+
+    pub mk' :
+        (finite : (m : ℕ) → n ≤ m → p m ≡ 𝟘) (pos : 𝟘 < r)
+        (sum_eq : (y : E)
+          → y ∈ eball (𝟘 {α = E}) r
+          → ∑∈ (Finset.range n) (λ i. ⟦ p i ⟧ λ _. y) ≡ f (x + y))
+        → HasFiniteFPowerSeriesOnBall f p x n r
+    unfolding DFunLike.coe
+    mk' finite pos sum_eq = record {
+      to_has_fpower_series_on_ball' = record {
+        r_le' =
+            rw
+              (FormalMultilinearSeries.radius-eq-top_of_Eventually-eq-zero _
+                (Eventually.at_top.1 (∣ (n, recode finite) ∣₁)))
+              le-top;
+        r_pos' = pos;
+        has_sum' = λ y hy. rw (← sum_eq y hy) (
+            HasSum.sum_of_ne-Finset-zero λ m hm.
+              rw (finite m (simp (not-lt {α = ℕ} {a = _}) at (rw Finset.mem-rangeᵖ at hm))));
+      };
+      finite' = recode finite;
+    }
+
+pub from HasFiniteFPowerSeriesOnBall use
+    encodes as HasFiniteFPowerSeriesOnBall-encodes, mere as HasFiniteFPowerSeriesOnBall-mere
+
+mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (f : E → F)
+    (p : FormalMultilinearSeries 𝕜 E F) (x : E) (n : ℕ) where
+  unfoldable pub HasFiniteFPowerSeriesAtᵖ : Ω
+  HasFiniteFPowerSeriesAtᵖ = encoded (∃ λ (r : ℝ≥0∞). HasFiniteFPowerSeriesOnBall f p x n r)
+
+  -- Given a function `f : E → F`, a formal multilinear series `p` and `n : ℕ`, we say that
+  -- `f` has `p` as a finite power series around `x` if f (x + y) = ∑' pₙ yⁿ for all `y` in a
+  -- neighborhood of `0` and `pₙ ≡ 𝟘` for `n ≤ m`.
+  abbrev pub HasFiniteFPowerSeriesAt : Type 0
+  HasFiniteFPowerSeriesAt = El HasFiniteFPowerSeriesAtᵖ
 
 pub mod HasFiniteFPowerSeriesAt where
-  pub const {ℓ κ μ} :
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {n : ℕ} where
+    pub «unfold» : (h : HasFiniteFPowerSeriesAt f p x n)
+        → ∃ λ (r : ℝ≥0∞). HasFiniteFPowerSeriesOnBall f p x n r
+    unfolding HasFiniteFPowerSeriesAtᵖ
+    «unfold» h = dec h
+
+    pub fold : (h : ∃ λ (r : ℝ≥0∞). HasFiniteFPowerSeriesOnBall f p x n r)
+        → HasFiniteFPowerSeriesAt f p x n
+    unfolding HasFiniteFPowerSeriesAtᵖ
+    fold h = enc h
+
+    pub has_fpower_series_at : (hf : HasFiniteFPowerSeriesAt f p x n) → HasFPowerSeriesAt f p x
+    unfolding HasFPowerSeriesAtᵖ HasFiniteFPowerSeriesAtᵖ
+    has_fpower_series_at hf =
+        let h : ∥ ((r : ℝ≥0∞) × HasFiniteFPowerSeriesOnBall f p x n r) ∥₁ = dec hf in
+        obtain h λ r hr. in_ex r (enc (HasFiniteFPowerSeriesOnBall.to_has_fpower_series_on_ball hr))
+
+    pub finite : (hf : HasFiniteFPowerSeriesAt f p x n) (m : ℕ) → n ≤ m → p m ≡ 𝟘
+    finite hf m h = obtain («unfold» hf) λ r hr. HasFiniteFPowerSeriesOnBall.finite hr m h
+
+mod _ {ℓ κ μ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (f : E → F) where
+  unfoldable pub CPolynomialAtᵖ : (x : E) → Ω
+  CPolynomialAtᵖ x =
+      code_of (∃₂ λ (p : FormalMultilinearSeries 𝕜 E F) (n : ℕ). HasFiniteFPowerSeriesAt f p x n)
+
+  -- Given a function `f : E → F`, we say that `f` is continuously polynomial (cpolynomial)
+  -- at `x` if it admits a finite power series expansion around `x`.
+  abbrev pub CPolynomialAt : (x : E) → Type 0
+  CPolynomialAt x = El (CPolynomialAtᵖ x)
+
+  unfoldable pub CPolynomialOnᵖ : (s : Set E) → Ω
+  CPolynomialOnᵖ s = code_of ((x : E) → x ∈ s → CPolynomialAt x)
+
+  -- Given a function `f : E → F`, we say that `f` is continuously polynomial on a set `s`
+  -- if it is continuously polynomial around every point of `s`.
+  abbrev pub CPolynomialOn : (s : Set E) → Type 0
+  CPolynomialOn s = El (CPolynomialOnᵖ s)
+
+pub mod HasFiniteFPowerSeriesOnBall where
+  pub has_finite_fpower_series_at {ℓ κ μ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {c : F} {e : E}
-      → HasFiniteFPowerSeriesAt (λ _. c) (const_formal_multilinear_series 𝕜 E c) e 1
-  const = fold (∣ (∞, HasFiniteFPowerSeriesOnBall.const) ∣₁)
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n : ℕ}
+      (hf : HasFiniteFPowerSeriesOnBall f p x n r)
+      → HasFiniteFPowerSeriesAt f p x n
+  unfolding HasFiniteFPowerSeriesAtᵖ
+  has_finite_fpower_series_at {r} hf = in_ex r (enc hf)
 
 pub mod CPolynomialAt where
-  pub const {ℓ κ μ} :
+  pub fold {ℓ κ μ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {x : E} {v : F}
-      → CPolynomialAt 𝕜 (λ _. v) x
-  const {𝕜} {E} {v} =
-      fold (∣ (const_formal_multilinear_series 𝕜 E v, ∣ (1, HasFiniteFPowerSeriesAt.const) ∣₁) ∣₁)
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E}
+      (h : ∃₂ λ (p : FormalMultilinearSeries 𝕜 E F) (n : ℕ). HasFiniteFPowerSeriesAt f p x n)
+      → CPolynomialAt 𝕜 f x
+  unfolding CPolynomialAtᵖ
+  fold h = enc h
+
+pub mod HasFiniteFPowerSeriesAt where
+  pub cpolynomial_at {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {n : ℕ} (hf : HasFiniteFPowerSeriesAt f p x n)
+      → CPolynomialAt 𝕜 f x
+  cpolynomial_at {p} {n} hf = CPolynomialAt.fold (∣ (p, ∣ (n, hf) ∣₁) ∣₁)
+
+pub mod HasFiniteFPowerSeriesOnBall where
+  pub cpolynomial_at {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n : ℕ}
+      (hf : HasFiniteFPowerSeriesOnBall f p x n r)
+      → CPolynomialAt 𝕜 f x
+  cpolynomial_at hf = search (HasFiniteFPowerSeriesAt.cpolynomial_at, has_finite_fpower_series_at)
+
+pub mod CPolynomialAt where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E} where
+    pub «unfold» : (h : CPolynomialAt 𝕜 f x)
+        → ∃₂ λ (p : FormalMultilinearSeries 𝕜 E F) (n : ℕ). HasFiniteFPowerSeriesAt f p x n
+    unfolding CPolynomialAtᵖ
+    «unfold» h = dec h
+
+    pub analytic_at : (hf : CPolynomialAt 𝕜 f x) → AnalyticAt 𝕜 f x
+    unfolding AnalyticAtᵖ
+    analytic_at hf =
+        obtain («unfold» hf)
+          λ p h2. obtain h2 λ n hp. in_ex p (HasFiniteFPowerSeriesAt.has_fpower_series_at hp)
+
+    pub analytic_within_at : {s : Set E} (hf : CPolynomialAt 𝕜 f x) → AnalyticWithinAt 𝕜 f s x
+    analytic_within_at hf = search (analytic_at, AnalyticAt.analytic_within_at) steps 1000000
 
 pub mod CPolynomialOn where
-  pub const {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {s : Set E} {v : F}
-      → CPolynomialOn 𝕜 (λ _. v) s
-  const = fold λ _ _. CPolynomialAt.const
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {s : Set E} where
+    pub «unfold» : (h : CPolynomialOn 𝕜 f s) (x : E) → x ∈ s → CPolynomialAt 𝕜 f x
+    unfolding CPolynomialOnᵖ
+    «unfold» h = dec h
+
+    pub analytic_on_nhd : (hf : CPolynomialOn 𝕜 f s) → AnalyticOnNhd 𝕜 f s
+    analytic_on_nhd hf = AnalyticOnNhd.fold λ x hx. CPolynomialAt.analytic_at («unfold» hf x hx)
+
+    pub analytic_on : (hf : CPolynomialOn 𝕜 f s) → AnalyticOn 𝕜 f s
+    analytic_on hf = search (analytic_on_nhd, AnalyticOnNhd.analytic_on)
 
 pub mod HasFiniteFPowerSeriesOnBall where
-  pub add {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F}
-      {pf pg : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n m : ℕ}
-      (hf : HasFiniteFPowerSeriesOnBall f pf x n r) (hg : HasFiniteFPowerSeriesOnBall g pg x m r)
-      → HasFiniteFPowerSeriesOnBall (f + g) (pf + pg) x (max n m) r
-  add {pf} {pg} {n} {m} hf hg =
-      mk
-        (HasFPowerSeriesOnBall.add (to_has_fpower_series_on_ball hf)
-          (to_has_fpower_series_on_ball hg))
-        λ N hN. in_eq (
-          Pi.add_apply pf pg N
-          ∙ ap₂ ◌+◌ (finite hf N (le_trans (le-max_left n m) hN))
-              (finite hg N (le_trans (le-max_right n m) hN))
-          ∙ zero-add 𝟘)
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} where
+    pub congr :
+        {g : E → F} {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n : ℕ}
+        (hf : HasFiniteFPowerSeriesOnBall f p x n r) (hg : EqOn f g (eball x r))
+        → HasFiniteFPowerSeriesOnBall g p x n r
+    unfolding EnnReal EqOnᵖ eball
+    congr hf hg = search (to_has_fpower_series_on_ball, HasFPowerSeriesOnBall.congr)
+
+    pub of_le :
+        {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {m n : ℕ}
+        (h : HasFiniteFPowerSeriesOnBall f p x n r) (hmn : n ≤ m)
+        → HasFiniteFPowerSeriesOnBall f p x m r
+    of_le h hmn = mk (to_has_fpower_series_on_ball h) λ i hi. in_eq (finite h i (le_trans hmn hi))
 
 pub mod HasFiniteFPowerSeriesAt where
-  pub add {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F}
-      {pf pg : FormalMultilinearSeries 𝕜 E F} {x : E} {n m : ℕ}
-      (hf : HasFiniteFPowerSeriesAt f pf x n) (hg : HasFiniteFPowerSeriesAt g pg x m)
-      → HasFiniteFPowerSeriesAt (f + g) (pf + pg) x (max n m)
-  add {f} {g} {pf} {pg} {x} {n} {m} hf hg =
-      obtain (Eventually.exists (Eventually.and (eventually hf) (eventually hg))) λ r hr. fold (
-        ∣ (r,
-          HasFiniteFPowerSeriesOnBall.add (dec {P = HasFiniteFPowerSeriesOnBall f pf x n r} (hr ⬝₀))
-            (dec {P = HasFiniteFPowerSeriesOnBall g pg x m r} (hr ⬝₁))) ∣₁)
-
-pub mod CPolynomialAt where
-  pub add {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {x : E}
-      (hf : CPolynomialAt 𝕜 f x) (hg : CPolynomialAt 𝕜 g x)
-      → CPolynomialAt 𝕜 (f + g) x
-  add hf hg = obtain₂ (CPolynomialAt.unfold hf) λ p a hp.
-      obtain₂ (CPolynomialAt.unfold hg)
-        λ q b hq. HasFiniteFPowerSeriesAt.cpolynomial_at (HasFiniteFPowerSeriesAt.add hp hq)
-
-  pub fun-add {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {x : E}
-      (hf : CPolynomialAt 𝕜 f x) (hg : CPolynomialAt 𝕜 g x)
-      → CPolynomialAt 𝕜 (λ i. f i + g i) x
-  fun-add hf hg = add hf hg
-
-pub mod HasFiniteFPowerSeriesOnBall where
-  pub neg {ℓ κ μ} :
+  pub of_le {ℓ κ μ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
       ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
-      {pf : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n : ℕ}
-      (hf : HasFiniteFPowerSeriesOnBall f pf x n r)
-      → HasFiniteFPowerSeriesOnBall (- f) (- pf) x n r
-  neg {pf} hf =
-      mk (HasFPowerSeriesOnBall.neg (to_has_fpower_series_on_ball hf))
-        λ k hk. in_eq (rw (Pi.neg_apply pf k, finite hf k hk, neg-zero))
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {m n : ℕ} (h : HasFiniteFPowerSeriesAt f p x n)
+      (hmn : n ≤ m)
+      → HasFiniteFPowerSeriesAt f p x m
+  of_le h hmn = fold (∥∥₁_map («unfold» h) λ (r, hr). (r, HasFiniteFPowerSeriesOnBall.of_le hr hmn))
+
+pub mod HasFiniteFPowerSeriesOnBall where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} where
+    -- If a function `f` has a finite power series `p` around `x`, then the function
+    -- `λ z. f (z - y)` has the same finite power series around `x + y`.
+    pub comp-sub : {n : ℕ} (hf : HasFiniteFPowerSeriesOnBall f p x n r) (y : E)
+        → HasFiniteFPowerSeriesOnBall (λ z. f (z - y)) p (x + y) n r
+    comp-sub hf y =
+        mk (HasFPowerSeriesOnBall.comp-sub (to_has_fpower_series_on_ball hf) y)
+          λ m h. in_eq (finite hf m h)
+
+    pub mono :
+        {r' : ℝ≥0∞} {n : ℕ} (hf : HasFiniteFPowerSeriesOnBall f p x n r) (r'_pos : 𝟘 < r')
+        (hr : r' ≤ r)
+        → HasFiniteFPowerSeriesOnBall f p x n r'
+    mono hf r'_pos hr =
+        mk (HasFPowerSeriesOnBall.mono (to_has_fpower_series_on_ball hf) r'_pos hr)
+          λ m h. in_eq (finite hf m h)
 
 pub mod HasFiniteFPowerSeriesAt where
-  pub neg {ℓ κ μ} :
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} where
+    pub congr :
+        {g : E → F} {p : FormalMultilinearSeries 𝕜 E F} {x : E} {n : ℕ}
+        (hf : HasFiniteFPowerSeriesAt f p x n) (hg : f =ᶠ⟨ 𝓝 x ⟩ g)
+        → HasFiniteFPowerSeriesAt g p x n
+    congr hf hg = fold (
+        ∥∥₁_map (HasFPowerSeriesAt.unfold (HasFPowerSeriesAt.congr (has_fpower_series_at hf) hg))
+          λ (r, h). (r, HasFiniteFPowerSeriesOnBall.mk h λ m k. in_eq (finite hf m k)))
+
+    pub eventually :
+        {p : FormalMultilinearSeries 𝕜 E F} {x : E} {n : ℕ} (hf : HasFiniteFPowerSeriesAt f p x n)
+        → ∀ᶠ (𝓝> 𝟘) (HasFiniteFPowerSeriesOnBallᵖ f p x n)
+    eventually {x} hf =
+        Eventually.mono (HasFPowerSeriesAt.eventually (has_fpower_series_at hf)) λ r h. enc (
+          HasFiniteFPowerSeriesOnBall.mk {f = f} {x = x} {r = r} (dec h)
+            λ m k. in_eq (finite hf m k))
+
+pub mod CPolynomialAt where
+  pub congr {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {x : E}
+      (hf : CPolynomialAt 𝕜 f x) (hg : f =ᶠ⟨ 𝓝 x ⟩ g)
+      → CPolynomialAt 𝕜 g x
+  congr hf hg =
+      obtain₂ («unfold» hf)
+        λ p n h. HasFiniteFPowerSeriesAt.cpolynomial_at (HasFiniteFPowerSeriesAt.congr h hg)
+
+pub CPolynomialAt_congr {ℓ κ μ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {x : E} (h : f =ᶠ⟨ 𝓝 x ⟩ g)
+    → CPolynomialAt 𝕜 f x ↔ CPolynomialAt 𝕜 g x
+CPolynomialAt_congr h = search (CPolynomialAt.congr, EventuallyEq.symm) steps 1000000
+
+pub mod CPolynomialOn where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+    pub fold :
+        {f : E → F} {s : Set E} (h : (x : E) → x ∈ s → CPolynomialAt 𝕜 f x) → CPolynomialOn 𝕜 f s
+    unfolding CPolynomialOnᵖ
+    fold h = enc h
+
+    pub mono :
+        {f : E → F} {s t : Set E} (hf : CPolynomialOn 𝕜 f t) (hst : s ⊆ t) → CPolynomialOn 𝕜 f s
+    unfolding ◌≤ᵖ◌
+    mono hf hst = fold λ z hz. «unfold» hf z (Set.Subset.unfold hst z hz)
+
+    pub congr' : {f g : E → F} {s : Set E} (hf : CPolynomialOn 𝕜 f s) (hg : f =ᶠ⟨ 𝓝ˢ s ⟩ g)
+        → CPolynomialOn 𝕜 g s
+    unfolding EventuallyEqᵖ Eventuallyᵖ
+    congr' hf hg =
+        fold λ z hz. CPolynomialAt.congr («unfold» hf z hz) (mem-nhds_set_iff_forall.0 hg z hz)
+
+pub CPolynomialOn_congr' {ℓ κ μ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {s : Set E}
+    (h : f =ᶠ⟨ 𝓝ˢ s ⟩ g)
+    → CPolynomialOn 𝕜 f s ↔ CPolynomialOn 𝕜 g s
+CPolynomialOn_congr' h = search (CPolynomialOn.congr', EventuallyEq.symm)
+
+pub mod CPolynomialOn where
+  pub congr {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {s : Set E} (hs : IsOpen s)
+      (hf : CPolynomialOn 𝕜 f s) (hg : EqOn f g s)
+      → CPolynomialOn 𝕜 g s
+  unfolding EventuallyEqᵖ Eventuallyᵖ
+  congr {s} hs hf hg = congr' hf (
+      mem-nhds_set_iff_forall.1
+        λ z hz. EventuallyEq.iff_exists_mem.1 (∣ (s, (IsOpen.mem-nhds hs hz, hg)) ∣₁))
+
+pub CPolynomialOn_congr {ℓ κ μ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {s : Set E} (hs : IsOpen s)
+    (h : EqOn f g s)
+    → CPolynomialOn 𝕜 f s ↔ CPolynomialOn 𝕜 g s
+CPolynomialOn_congr hs h = search (CPolynomialOn.congr, EqOn.symm)
+
+pub mod ContinuousLinearMap where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
+      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f : E → F} where
+    -- If a function `f` has a finite power series `p` on a ball and `g` is a continuous linear map,
+    -- then `g ∘ f` has the finite power series `g ∘ p` on the same ball.
+    pub comp-HasFiniteFPowerSeriesOnBall :
+        {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n : ℕ} (g : F →L⟨ 𝕜 ⟩ G)
+        (h : HasFiniteFPowerSeriesOnBall f p x n r)
+        → HasFiniteFPowerSeriesOnBall (⟦ g ⟧ ∘ f) (comp_formal_multilinear_series g p) x n r
+    unfolding comp_continuous_multilinear_map DFunLike.coe LinearMap.comp_multilinear_map
+    comp-HasFiniteFPowerSeriesOnBall g h =
+        HasFiniteFPowerSeriesOnBall.intro
+          (comp-HasFPowerSeriesOnBall g h.to_has_fpower_series_on_ball')
+          λ m hm.
+            rw (comp_formal_multilinear_series_apply, HasFiniteFPowerSeriesOnBall.finite h m hm)
+              (ContinuousMultilinearMap.ext λ _. map-zero {M = F} g)
+
+    -- If a function `f` is continuously polynomial at a point `x` and `g` is a continuous linear
+    -- map, then `g ∘ f` is continuously polynomial at `x`.
+    pub comp-CPolynomialAt :
+        {x : E} (g : F →L⟨ 𝕜 ⟩ G) (h : CPolynomialAt 𝕜 f x) → CPolynomialAt 𝕜 (⟦ g ⟧ ∘ f) x
+    comp-CPolynomialAt g h = CPolynomialAt.fold (
+        obtain₂ (CPolynomialAt.unfold h) λ p n hp.
+          obtain (HasFiniteFPowerSeriesAt.unfold hp) λ r hr.
+            witness₂ (comp_formal_multilinear_series g p) n
+              (HasFiniteFPowerSeriesAt.fold (∣ (r, comp-HasFiniteFPowerSeriesOnBall g hr) ∣₁)))
+
+    -- If a function `f` is continuously polynomial on a set `s` and `g` is a continuous linear map,
+    -- then `g ∘ f` is continuously polynomial on `s`.
+    pub comp-CPolynomialOn :
+        {s : Set E} (g : F →L⟨ 𝕜 ⟩ G) (h : CPolynomialOn 𝕜 f s) → CPolynomialOn 𝕜 (⟦ g ⟧ ∘ f) s
+    comp-CPolynomialOn g h =
+        CPolynomialOn.fold λ x hx. comp-CPolynomialAt g (CPolynomialOn.unfold h x hx)
+
+pub mod HasFiniteFPowerSeriesOnBall where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} where
+    -- If a function admits a finite power series expansion bounded by `n`, then it is equal to
+    -- the `m`th partial sums of this power series at every point of the disk for `n ≤ m`.
+    pub eq-partial_sum :
+        {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n : ℕ}
+        (hf : HasFiniteFPowerSeriesOnBall f p x n r) (y : E)
+        → y ∈ eball (𝟘 {α = E}) r
+        → (m : ℕ) → n ≤ m
+        → f (x + y) ≡ FormalMultilinearSeries.partial_sum p m y
+    unfolding FormalMultilinearSeries.partial_sum
+    eq-partial_sum {p} hf y h₁ m h₂ =
+        HasSum.unique (HasFPowerSeriesOnBall.has_sum (to_has_fpower_series_on_ball hf) h₁) (
+          HasSum.sum_of_ne-Finset-zero {f = λ k. ⟦ p k ⟧ λ _. y} {s = Finset.range m} λ N hN.
+            rw (finite hf N (le_trans h₂ (not-lt.0 λ l. hN (Finset.mem-range.1 l))), zero_apply))
+
+    -- Variant of the previous result with the variable expressed as `y` instead of `x + y`.
+    pub eq-partial_sum' :
+        {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n : ℕ}
+        (hf : HasFiniteFPowerSeriesOnBall f p x n r) (y : E)
+        → y ∈ eball x r
+        → (m : ℕ) → n ≤ m
+        → f y ≡ FormalMultilinearSeries.partial_sum p m (y - x)
+    eq-partial_sum' {x} {r} hf y h₁ m h₂ =
+        let hy : y - x ∈ eball 𝟘 r =
+          mem-eball-zero_iff.1 (rw edist-eq-enorm-sub at (Metric.mem-eball.0 h₁)) in
+        rw (← eq-partial_sum hf (y - x) hy m h₂, add-sub_cancel)
+
+    -- The particular cases where `f` has a finite power series bounded by `𝟘` or `𝟙`.
+
+    -- If `f` has a formal power series on a ball bounded by `0`, then `f` is equal to `0` on
+    -- the ball.
+    pub eq-zero_of_bound_zero :
+        {pf : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞}
+        (hf : HasFiniteFPowerSeriesOnBall f pf x 0 r) (y : E)
+        → y ∈ eball x r
+        → f y ≡ 𝟘
+    unfolding Finset.range Finset.sum FormalMultilinearSeries.partial_sum List.foldr List.range
+        List.range-loop Multiset.foldr Multiset.map Multiset.range Multiset.sum
+    eq-zero_of_bound_zero hf y h = eq-partial_sum' hf y h 0 le_rfl
+
+    pub bound_zero_of_eq-zero :
+        {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞}
+        (hf : (y : E) → y ∈ eball x r → f y ≡ 𝟘) (r_pos : 𝟘 < r) (hp : (n : ℕ) → p n ≡ 𝟘)
+        → HasFiniteFPowerSeriesOnBall f p x 0 r
+    bound_zero_of_eq-zero {p} {x} hf r_pos hp =
+        mk
+          (HasFPowerSeriesOnBall.mk
+            (rw
+              (FormalMultilinearSeries.radius-eq-top_of_forall_image-add-eq-zero p 0
+                λ m. rw (add-zero m) (hp m))
+              le-top)
+            r_pos
+            λ y hy.
+              rw
+                (hf (x + y) (
+                  Metric.mem-eball.1 (
+                    rw (edist-eq-enorm-sub {E = E}, add_comm {G = E}, add-sub_cancel_right {G = E},
+                        ← edist-zero_right {E = E})
+                      (Metric.mem-eball.0 hy))))
+                let e : (λ (k : ℕ). ⟦ p k ⟧ λ _. y) ≡ (λ _. 𝟘) =
+                    fun_ext λ k. rw (hp k) (zero_apply _) in
+                  rw e HasSum.zero)
+          λ m _. in_eq (hp m)
+
+pub mod HasFiniteFPowerSeriesAt where
+  -- If `f` has a formal power series at `x` bounded by `0`, then `f` is equal to `0` in a
+  -- neighborhood of `x`.
+  pub eventually_zero_of_bound_zero {ℓ κ μ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
       ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
-      {pf : FormalMultilinearSeries 𝕜 E F} {x : E} {n : ℕ} (hf : HasFiniteFPowerSeriesAt f pf x n)
-      → HasFiniteFPowerSeriesAt (- f) (- pf) x n
-  neg hf = obtain (HasFiniteFPowerSeriesAt.unfold hf) λ r hr.
-      HasFiniteFPowerSeriesOnBall.has_finite_fpower_series_at (HasFiniteFPowerSeriesOnBall.neg hr)
+      {pf : FormalMultilinearSeries 𝕜 E F} {x : E} (hf : HasFiniteFPowerSeriesAt f pf x 0)
+      → f =ᶠ⟨ 𝓝 x ⟩ 𝟘
+  eventually_zero_of_bound_zero {x} hf = EventuallyEq.iff_exists_mem.1 (
+      obtain («unfold» hf) λ r h. ∣ (eball x r,
+        (Metric.eball-mem-nhds x (
+          HasFPowerSeriesOnBall.r-pos (HasFiniteFPowerSeriesOnBall.to_has_fpower_series_on_ball h)),
+        EqOn.fold λ y hy. HasFiniteFPowerSeriesOnBall.eq-zero_of_bound_zero h y hy)) ∣₁)
+
+pub mod HasFiniteFPowerSeriesOnBall where
+  -- If `f` has a formal power series on a ball bounded by `1`, then `f` is constant equal
+  -- to `f x` on the ball.
+  pub eq-const_of_bound_one {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {pf : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞}
+      (hf : HasFiniteFPowerSeriesOnBall f pf x 1 r) (y : E)
+      → y ∈ eball x r
+      → f y ≡ f x
+  unfolding Finset.range Finset.sum FormalMultilinearSeries.partial_sum List.foldr List.range
+      List.range-loop Multiset.foldr Multiset.map Multiset.range Multiset.sum
+  eq-const_of_bound_one {E} {pf} {x} hf y h =
+      eq-partial_sum' hf y h 1 le_rfl
+      ∙ ap (λ (g : Fin 0 → E). ⟦ pf 0 ⟧ g + 𝟘)
+          (fun_ext λ (j : Fin 0). absurd (omega (Fin.law j, nat_arith)))
+      ∙ sym (
+          eq-partial_sum' hf x
+            (Metric.mem-eball.1
+              (rw (edist_self x) (HasFPowerSeriesOnBall.r-pos hf.to_has_fpower_series_on_ball')))
+            1 le_rfl)
+
+pub mod HasFiniteFPowerSeriesAt where
+  -- If `f` has a formal power series at x bounded by `1`, then `f` is constant equal
+  -- to `f x` in a neighborhood of `x`.
+  pub eventually_const_of_bound_one {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {pf : FormalMultilinearSeries 𝕜 E F} {x : E} (hf : HasFiniteFPowerSeriesAt f pf x 1)
+      → f =ᶠ⟨ 𝓝 x ⟩ λ _. f x
+  eventually_const_of_bound_one {x} hf = EventuallyEq.iff_exists_mem.1 (
+      obtain («unfold» hf) λ r h. ∣ (eball x r,
+        (Metric.eball-mem-nhds x (HasFPowerSeriesOnBall.r-pos h.to_has_fpower_series_on_ball'),
+        EqOn.fold (HasFiniteFPowerSeriesOnBall.eq-const_of_bound_one h))) ∣₁)
+
+pub mod HasFiniteFPowerSeriesOnBall where
+  -- If a function admits a finite power series expansion on a disk, then it is continuous there.
+  pub continuous_on {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n : ℕ}
+      (hf : HasFiniteFPowerSeriesOnBall f p x n r)
+      → ContinuousOn f (eball x r)
+  continuous_on hf = search HasFPowerSeriesOnBall.continuous_on
+
+pub mod HasFiniteFPowerSeriesAt where
+  pub continuous_at {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {n : ℕ} (hf : HasFiniteFPowerSeriesAt f p x n)
+      → ContinuousAt f x
+  continuous_at hf = search (has_fpower_series_at, HasFPowerSeriesAt.continuous_at)
 
 pub mod CPolynomialAt where
-  pub neg {ℓ κ μ} :
+  pub continuous_at {ℓ κ μ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
       ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E}
       (hf : CPolynomialAt 𝕜 f x)
-      → CPolynomialAt 𝕜 (- f) x
-  neg hf =
-      obtain₂ (CPolynomialAt.unfold hf)
-        λ p n h. HasFiniteFPowerSeriesAt.cpolynomial_at (HasFiniteFPowerSeriesAt.neg h)
-
-  pub fun-neg {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E}
-      (hf : CPolynomialAt 𝕜 f x)
-      → CPolynomialAt 𝕜 (λ i. - f i) x
-  fun-neg hf = neg hf
-
-pub mod HasFiniteFPowerSeriesOnBall where
-  pub sub {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F}
-      {pf pg : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n m : ℕ}
-      (hf : HasFiniteFPowerSeriesOnBall f pf x n r) (hg : HasFiniteFPowerSeriesOnBall g pg x m r)
-      → HasFiniteFPowerSeriesOnBall (f - g) (pf - pg) x (max n m) r
-  sub {f} {g} {pf} {pg} hf hg = rw (sub-eq-add-neg f g, sub-eq-add-neg pf pg) (add hf (neg hg))
-
-pub mod HasFiniteFPowerSeriesAt where
-  pub sub {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F}
-      {pf pg : FormalMultilinearSeries 𝕜 E F} {x : E} {n m : ℕ}
-      (hf : HasFiniteFPowerSeriesAt f pf x n) (hg : HasFiniteFPowerSeriesAt g pg x m)
-      → HasFiniteFPowerSeriesAt (f - g) (pf - pg) x (max n m)
-  sub {f} {g} {pf} {pg} hf hg = rw (sub-eq-add-neg f g, sub-eq-add-neg pf pg) (add hf (neg hg))
-
-pub mod CPolynomialAt where
-  pub sub {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {x : E}
-      (hf : CPolynomialAt 𝕜 f x) (hg : CPolynomialAt 𝕜 g x)
-      → CPolynomialAt 𝕜 (f - g) x
-  sub {f} {g} hf hg = rw (sub-eq-add-neg f g) (add hf (neg hg))
-
-  pub fun-sub {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {x : E}
-      (hf : CPolynomialAt 𝕜 f x) (hg : CPolynomialAt 𝕜 g x)
-      → CPolynomialAt 𝕜 (λ i. f i - g i) x
-  fun-sub hf hg = sub hf hg
+      → ContinuousAt f x
+  continuous_at hf = search (analytic_at, AnalyticAt.continuous_at)
 
 pub mod CPolynomialOn where
-  pub add {ℓ κ μ} :
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} where
+    pub continuous_on : {s : Set E} (hf : CPolynomialOn 𝕜 f s) → ContinuousOn f s
+    continuous_on hf = search (analytic_on_nhd, AnalyticOnNhd.continuous_on)
+
+    -- Continuously polynomial everywhere implies continuous
+    pub continuous : (fa : CPolynomialOn 𝕜 f Set.univ) → Continuous f
+    continuous fa = ContinuousOn.univ.0 (continuous_on fa)
+
+pub mod FormalMultilinearSeries where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (p : FormalMultilinearSeries 𝕜 E F)
+      {n : ℕ} (hn : (m : ℕ) → n ≤ m → p m ≡ 𝟘) where
+    pub sum_of_finite : (x : E) → sum p x ≡ partial_sum p n x
+    unfolding partial_sum sum
+    sum_of_finite x =
+        tsum-eq-sum λ m hm. rw (hn m (not-lt.0 λ l. hm (Finset.mem-range.1 l)), zero_apply)
+
+    -- A finite formal multilinear series sums to its sum at every point.
+    pub HasSum-of_finite : (x : E) → HasSumᵘ (λ (n : ℕ). ⟦ p n ⟧ λ _. x) (sum p x)
+    unfolding DFunLike.coe sum
+    HasSum-of_finite x = Summable.has_sum (
+        Summable.of_ne-Finset-zero λ m hm. rw (hn m (not-lt.0 λ l. hm (Finset.mem-range.1 l))) refl)
+
+    -- The sum of a finite power series `p` admits `p` as a power series.
+    pub HasFiniteFPowerSeriesOnBall-of_finite : HasFiniteFPowerSeriesOnBall (sum p) p 𝟘 n ∞
+    HasFiniteFPowerSeriesOnBall-of_finite = record {
+      to_has_fpower_series_on_ball' =
+          HasFPowerSeriesOnBall.mk
+            (rw
+              (radius-eq-top_of_forall_image-add-eq-zero p n λ m. hn (m + n) (Nat.le-add_left n m))
+              (le_refl ⊤))
+            EnnReal.zero-lt-top λ y _. rw (zero-add y) (HasSum-of_finite y);
+      finite' = recode hn;
+    }
+
+pub mod HasFiniteFPowerSeriesOnBall where
+  pub sum {ℓ κ μ} :
       {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {s : Set E}
-      (hf : CPolynomialOn 𝕜 f s) (hg : CPolynomialOn 𝕜 g s)
-      → CPolynomialOn 𝕜 (f + g) s
-  add hf hg =
-      fold λ z hz. CPolynomialAt.add (CPolynomialOn.unfold hf z hz) (CPolynomialOn.unfold hg z hz)
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n : ℕ}
+      (h : HasFiniteFPowerSeriesOnBall f p x n r) {y : E} (hy : y ∈ eball (𝟘 {α = E}) r)
+      → f (x + y) ≡ FormalMultilinearSeries.sum p y
+  unfolding FormalMultilinearSeries.sum
+  sum h hy =
+      sym (HasSum.tsum-eq (HasFPowerSeriesOnBall.has_sum (to_has_fpower_series_on_ball h) hy))
+
+pub mod FormalMultilinearSeries where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+    -- The sum of a finite power series is continuous.
+    pub ContinuousOn-of_finite :
+        (p : FormalMultilinearSeries 𝕜 E F) {n : ℕ} (hn : (m : ℕ) → n ≤ m → p m ≡ 𝟘)
+        → Continuous (sum p)
+    ContinuousOn-of_finite p hn = ContinuousOn.univ.0 (
+        rw (Metric.eball-top 𝟘) at
+          (HasFiniteFPowerSeriesOnBall.continuous_on (HasFiniteFPowerSeriesOnBall-of_finite p hn)))
+
+    -- We study what happens when we change the origin of a finite formal multilinear series `p`.
+    -- The main point is that the new series `FormalMultilinearSeries.change_origin p x` is still
+    -- finite, with the same bound.
+
+    -- If `p` is a formal multilinear series such that `p m ≡ 𝟘` for `n ≤ m`, then
+    -- `FormalMultilinearSeries.change_origin_series_term p k l ≡ 𝟘` for `n ≤ k + l`.
+    pub change_origin_series_term_bound :
+        (p : FormalMultilinearSeries 𝕜 E F) {n : ℕ} (hn : (m : ℕ) → n ≤ m → p m ≡ 𝟘) (k l : ℕ)
+        {s : Finset (Fin (k + l))} (hs : ♯ s ≐ l) (hkl : n ≤ k + l)
+        → change_origin_series_term p k l s hs ≡ 𝟘
+    unfolding change_origin_series_term
+    change_origin_series_term_bound p hn k l hs hkl =
+        ap (DFunLike.coe _) (hn (k + l) hkl) ∙ map-zero _
+
+    -- If `p` is a finite formal multilinear series, then so is
+    -- `FormalMultilinearSeries.change_origin_series p k` for every `k` in `ℕ`. More precisely, if
+    -- `p m ≡ 𝟘` for `n ≤ m`, then `FormalMultilinearSeries.change_origin_series p k m ≡ 𝟘` for
+    -- `n ≤ k + m`.
+    pub change_origin_series_finite_of_finite :
+        (p : FormalMultilinearSeries 𝕜 E F) {n : ℕ} (hn : (m : ℕ) → n ≤ m → p m ≡ 𝟘) (k : ℕ) {m : ℕ}
+        → n ≤ k + m
+        → change_origin_series p k m ≡ 𝟘
+    unfolding change_origin_series
+    change_origin_series_finite_of_finite p hn k {m} h =
+        Finset.sum-eq-zero λ s _. change_origin_series_term_bound p hn k m (Subtype.property s) h
+
+    pub change_origin_series-sum-eq-partial_sum_of_finite :
+        (p : FormalMultilinearSeries 𝕜 E F) {n : ℕ} (hn : (m : ℕ) → n ≤ m → p m ≡ 𝟘) (k : ℕ)
+        → sum (change_origin_series p k) ≡ partial_sum (change_origin_series p k) (n - k)
+    unfolding partial_sum sum
+    change_origin_series-sum-eq-partial_sum_of_finite p hn k = fun_ext λ x. tsum-eq-sum λ m hm.
+        ap (λ q. ⟦ q ⟧ λ _. x)
+          (change_origin_series_finite_of_finite p hn k {m = m}
+            (rw (add_comm k m) (Nat.le-add_of_sub-le (not-lt.0 λ l. hm (Finset.mem-range.1 l)))))
+        ∙ zero_apply _
+
+  -- If `p` is a formal multilinear series such that `p m ≡ 𝟘` for `n ≤ m`, then
+  -- `FormalMultilinearSeries.change_origin p x k ≡ 𝟘` for `n ≤ k`.
+  pub change_origin_finite_of_finite {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {x : E}
+      (p : FormalMultilinearSeries 𝕜 E F) {n : ℕ} (hn : (m : ℕ) → n ≤ m → p m ≡ 𝟘) {k : ℕ}
+      (hk : n ≤ k)
+      → change_origin p x k ≡ 𝟘
+  unfolding change_origin partial_sum
+  change_origin_finite_of_finite {x} p hn {k} hk =
+      fun_ext⁻ (change_origin_series-sum-eq-partial_sum_of_finite p hn k) x
+      ∙ Finset.sum-eq-zero λ m hm.
+        rw (change_origin_series_finite_of_finite p hn k {m = m} (le-add_of_le_left hk), zero_apply)
 
   mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {s : Set E}
-      (hf : CPolynomialOn 𝕜 f s) (hg : CPolynomialOn 𝕜 g s) where
-    pub fun-add : CPolynomialOn 𝕜 (λ i. f i + g i) s
-    fun-add = add hf hg
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (p : FormalMultilinearSeries 𝕜 E F)
+      {n : ℕ} where
+    pub HasFiniteFPowerSeriesOnBall-change_origin : (k : ℕ) (hn : (m : ℕ) → n + k ≤ m → p m ≡ 𝟘)
+        → HasFiniteFPowerSeriesOnBall (λ x. change_origin p x k) (change_origin_series p k) 𝟘 n ∞
+    unfolding change_origin
+    HasFiniteFPowerSeriesOnBall-change_origin k hn =
+        HasFiniteFPowerSeriesOnBall-of_finite (change_origin_series p k) λ m hm.
+          change_origin_series_finite_of_finite p hn k
+            (rw (add_comm k m) (add-le-add hm (le_refl k)))
 
-    pub sub : CPolynomialOn 𝕜 (f - g) s
-    sub =
-        fold λ z hz. CPolynomialAt.sub (CPolynomialOn.unfold hf z hz) (CPolynomialOn.unfold hg z hz)
+    pub change_origin-eval_of_finite :
+        (hn : (m : ℕ) → n ≤ m → p m ≡ 𝟘) (x y : E) → sum (change_origin p x) y ≡ sum p (x + y)
+    change_origin-eval_of_finite hn x y = HasSum.unique hf (
+        (Equiv.HasSum-iff (Equiv.symm ie)).0 (
+          sig (HasSum-of_finite p hn (x + y)) hterm
+            ((Equiv.Summable-iff (Equiv.symm ie)).1 (HasSum.summable hf))))
+      where
+        Idx : Type 0
+        Idx = Sigma λ (k : ℕ). Sigma λ (l : ℕ). Subtype λ (s : Finset (Fin (k + l))). ♯ s ≡ᵖ l
 
-  pub fun-sub {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f g : E → F} {s : Set E}
-      (hf : CPolynomialOn 𝕜 f s) (hg : CPolynomialOn 𝕜 g s)
-      → CPolynomialOn 𝕜 (λ i. f i - g i) s
-  fun-sub hf hg = sub hf hg
+        ie : Idx ≃ Sigma λ (m : ℕ). Finset (Fin m)
+        ie = change_origin_index_equiv
 
-pub mod CPolynomialAt where
-  pub smul {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E}
-      (hf : CPolynomialAt 𝕜 f x) (c : 𝕜)
-      → CPolynomialAt 𝕜 (c • f) x
-  unfolding AlgHom.to_linear_map Algebra.lsmul ContinuousLinearMap.lsmul DFunLike.coe
-      DistribSMul.to_linear_map LinearMap.mk_continuous_of_exists_bound
-      LinearMap.mk_continuous_of_exists_bound₂ LinearMap.mk_continuous₂
-  smul {𝕜} {F} hf c =
-      ContinuousLinearMap.comp-CPolynomialAt (⟦ ContinuousLinearMap.lsmul 𝕜 {E = F} 𝕜 ⟧ c) hf
+        f : Idx → F
+        f s =
+            ⟦ ⟦ change_origin_series_term p s.fst s.snd.fst s.snd.snd.0
+                  (Subtype.property s.snd.snd) ⟧
+                (λ _. x) ⟧
+              λ _. y
 
-  pub fun-smul {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E}
-      (hf : CPolynomialAt 𝕜 f x) (c : 𝕜)
-      → CPolynomialAt 𝕜 (λ i. c • f i) x
-  fun-smul hf c = smul hf c
+        sig : {γ : ℕ → Type 0} ⦃cγ : (b : ℕ) → Coded (γ b)⦄ {g : Sigma γ → F} {h : ℕ → F} {a : F}
+            → HasSumᵘ h a
+            → ((b : ℕ) → HasSumᵘ (λ (c : γ b). g (Sigma.mk b c)) (h b))
+            → Summableᵘ g
+            → HasSumᵘ g a
+        sig ha hb hs =
+            let instance t4 = t4_space_of_t1_space_of_normal_space {X = F} in
+            HasSum.sigma_of_HasSum ha hb hs
 
-pub mod CPolynomialOn where
-  pub smul {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {s : Set E}
-      (hf : CPolynomialOn 𝕜 f s) (c : 𝕜)
-      → CPolynomialOn 𝕜 (c • f) s
-  smul hf c = fold λ x hx. CPolynomialAt.smul (CPolynomialOn.unfold hf x hx) c
+        finsub :
+            Set.Subset (Function.support f) (⟦ ie ⟧ ⁻¹' ⋃ λ (i : Fin n). Set.range (Sigma.mk i.val))
+        finsub = Set.Subset.fold λ s hs.
+            let ne : ¬ (f s ≡ 𝟘) = unfold Function.support in dec (Set.mem-of_pred.0 hs) in
+            Set.mem-of_pred.1 (
+              by_em ((⟦ ie ⟧ s).fst < n)
+                (λ h. Set.mem-i_union.1 (∣ (Fin.mk _ h, Set.mem-range_self _) ∣₁))
+                λ h. absurd (ne (
+                    ap (λ q. ⟦ ⟦ q ⟧ (λ _. x) ⟧ λ _. y)
+                      (change_origin_series_term_bound p hn s.fst s.snd.fst
+                        (Subtype.property s.snd.snd)
+                        (subst (λ a. n ≤ a) (change_origin_index_equiv_apply_fst s) (not-lt.0 h)))
+                    ∙ ap (λ (q : ContinuousMultilinearMap 𝕜 (λ (_ : Fin s.fst). E) F). ⟦ q ⟧ λ _. y)
+                        (zero_apply _)
+                    ∙ zero_apply _)))
 
-  pub fun-smul {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {s : Set E}
-      (hf : CPolynomialOn 𝕜 f s) (c : 𝕜)
-      → CPolynomialOn 𝕜 (λ i. c • f i) s
-  fun-smul hf c = smul hf c
+        finsupp : Set.Finite (Function.support f)
+        finsupp =
+            Set.Finite.subset
+              (Set.Finite.preimage (Injective.inj_on (Equiv.injective ie))
+                (Set.finite-i_union λ (i : Fin n). Set.Finite.range (Sigma.mk i.val)))
+              unfold ◌≤ᵖ◌ in finsub
+
+        hfk : (k : ℕ) → HasSumᵘ (λ c. f (Sigma.mk k c)) (⟦ change_origin p x k ⟧ λ _. y)
+        hfk k =
+            unfold change_origin change_origin_series in
+            sig
+              (ContinuousMultilinearMap.HasSum-eval
+                (HasSum-of_finite (change_origin_series p k)
+                  (λ m hm. change_origin_series_finite_of_finite p hn k (le-add_of_le_right hm)) x)
+                λ _. y)
+              (λ l.
+                subst (HasSumᵘ λ c. f (Sigma.mk k (Sigma.mk l c)))
+                  (sym (
+                    ap (λ (q : ContinuousMultilinearMap 𝕜 (λ (_ : Fin k). E) F). ⟦ q ⟧ λ _. y)
+                      (sum_apply _ _ _)
+                    ∙ sum_apply _ _ _))
+                  (HasSum.fintype _ _))
+              (Summable.of_HasFiniteSupport
+                unfold Function.support HasFiniteSupportᵖ Set ◌∈ᵖ◌ in
+                  Set.Finite.preimage (Injective.inj_on sigma-mk-Injective) finsupp)
+
+        hf : HasSumᵘ f (sum (change_origin p x) y)
+        hf =
+            sig (HasSum-of_finite (change_origin p x) (λ m. change_origin_finite_of_finite p hn) y)
+              hfk (Summable.of_HasFiniteSupport unfold HasFiniteSupportᵖ in finsupp)
+
+        hterm : (m : ℕ) → HasSumᵘ (λ c. f (⟦ Equiv.symm ie ⟧ (Sigma.mk m c))) (⟦ p m ⟧ λ _. x + y)
+        hterm m =
+            subst (λ (g : Finset (Fin m) → F). HasSumᵘ g (⟦ p m ⟧ λ _. x + y))
+              (sym (fun_ext λ c. change_origin_series_term-change_origin_index_equiv_symm p m c))
+              (subst (HasSumᵘ λ c. ⟦ p m ⟧ (Finset.piecewise c (λ _. x) λ _. y))
+                (sym (
+                  ap (λ v. ⟦ p m ⟧ v) (sym (Pi.add_def (λ _. x) λ _. y))
+                  ∙ ContinuousMultilinearMap.map-add-univ (p m) (λ _. x) λ _. y))
+                (HasSum.fintype _ _))
+
+    -- The terms of the formal multilinear series `FormalMultilinearSeries.change_origin p` are
+    -- continuously polynomial as we vary the origin
+    pub CPolynomialAt-change_origin_of_finite : (hn : (m : ℕ) → n ≤ m → p m ≡ 𝟘) (k : ℕ)
+        → CPolynomialAt 𝕜 (λ (x : E). change_origin p x k) 𝟘
+    CPolynomialAt-change_origin_of_finite hn k =
+        HasFiniteFPowerSeriesOnBall.cpolynomial_at
+          (HasFiniteFPowerSeriesOnBall-change_origin k λ m h. hn m (le_trans le_self_add h))
 
 pub mod HasFiniteFPowerSeriesOnBall where
-  pub prod_mk {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f : E → F}
-      {pf : FormalMultilinearSeries 𝕜 E F} {x : E} {r : ℝ≥0∞} {n m : ℕ} {g : E → G}
-      {pg : FormalMultilinearSeries 𝕜 E G} (hf : HasFiniteFPowerSeriesOnBall f pf x n r)
-      (hg : HasFiniteFPowerSeriesOnBall g pg x m r)
-      → HasFiniteFPowerSeriesOnBall
-          (λ x. (f x, g x))
-          (FormalMultilinearSeries.prod pf pg)
-          x
-          (max n m)
-          r
-  unfolding ContinuousMultilinearMap.prod DFunLike.coe FormalMultilinearSeries.prod
-      MultilinearMap.prod
-  prod_mk {x} {r} {n} {m} hf hg =
-      intro
-        (subst (HasFPowerSeriesOnBall _ _ x) (min_self r) (
-          HasFPowerSeriesOnBall.prod (to_has_fpower_series_on_ball hf)
-            (to_has_fpower_series_on_ball hg)))
-        λ N hN.
-          ap₂ ContinuousMultilinearMap.prod (finite hf N (le_trans (le-max_left n m) hN))
-            (finite hg N (le_trans (le-max_right n m) hN))
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F}
+      {p : FormalMultilinearSeries 𝕜 E F} {r : ℝ≥0∞} {n : ℕ} {x : E} where
+    pub change_origin : {y : E} (hf : HasFiniteFPowerSeriesOnBall f p x n r) (h : ↑ℝ≥0∞ ‖ y ‖₊ < r)
+        → HasFiniteFPowerSeriesOnBall f
+            (FormalMultilinearSeries.change_origin p y)
+            (x + y)
+            n
+            (r - ↑ℝ≥0∞ ‖ y ‖₊)
+    unfolding enorm nnnorm
+    change_origin {y} hf h =
+        mk
+          (HasFPowerSeriesOnBall.mk
+            (le_trans
+              (tsub-le-tsub_right (HasFPowerSeriesOnBall.r-le (to_has_fpower_series_on_ball hf)) _)
+              (FormalMultilinearSeries.change_origin-radius p))
+            (tsub-pos_iff_lt.1 h)
+            λ z hz.
+              rw (add_assoc x y z,
+                  sum hf (
+                    mem-eball-zero_iff.1 (
+                      lt_of_le_of_lt (enorm-add-le y z) (
+                        rw (add_comm {G = ℝ≥0∞}) at
+                          (lt-tsub_iff_right.0 (mem-eball-zero_iff.0 hz))))),
+                  ← FormalMultilinearSeries.change_origin-eval_of_finite p (finite hf) y z)
+                (FormalMultilinearSeries.HasSum-of_finite
+                  (FormalMultilinearSeries.change_origin p y)
+                  (λ m hm. FormalMultilinearSeries.change_origin_finite_of_finite p (finite hf) hm)
+                  z))
+          λ m hm. in_eq (FormalMultilinearSeries.change_origin_finite_of_finite p (finite hf) hm)
 
-pub mod HasFiniteFPowerSeriesAt where
-  pub prod_mk {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f : E → F}
-      {pf : FormalMultilinearSeries 𝕜 E F} {x : E} {n m : ℕ} {g : E → G}
-      {pg : FormalMultilinearSeries 𝕜 E G} (hf : HasFiniteFPowerSeriesAt f pf x n)
-      (hg : HasFiniteFPowerSeriesAt g pg x m)
-      → HasFiniteFPowerSeriesAt (λ x. (f x, g x)) (FormalMultilinearSeries.prod pf pg) x (max n m)
-  prod_mk hf hg =
-      obtain (Eventually.exists (Eventually.and (eventually hf) (eventually hg)))
-        λ r hr. fold (∣ (r, HasFiniteFPowerSeriesOnBall.prod_mk (dec (hr ⬝₀)) (dec (hr ⬝₁))) ∣₁)
+    -- If a function admits a finite power series expansion `p` on an open ball `B (x, r)`, then
+    -- it is continuously polynomial at every point of this ball.
+    pub CPolynomialAt-of_mem :
+        {y : E} (hf : HasFiniteFPowerSeriesOnBall f p x n r) (h : y ∈ eball x r)
+        → CPolynomialAt 𝕜 f y
+    unfolding enorm nnnorm
+    CPolynomialAt-of_mem {y} hf h =
+        rw (add-sub_cancel x y) at (
+          cpolynomial_at (change_origin hf (rw (edist-eq-enorm-sub y x) at (Metric.mem-eball.0 h))))
+
+    pub cpolynomial_on :
+        (hf : HasFiniteFPowerSeriesOnBall f p x n r) → CPolynomialOn 𝕜 f (eball x r)
+    cpolynomial_on hf = CPolynomialOn.fold λ z. CPolynomialAt-of_mem hf
+
+pub mod IsOpen where
+  -- For any function `f` from a normed vector space to a normed vector space, the set of points
+  -- `x` such that `f` is continuously polynomial at `x` is open.
+  pub cpolynomial_at {ℓ κ μ} :
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (f : E → F)
+      → IsOpen (set_of λ (x : E). CPolynomialAtᵖ 𝕜 f x)
+  unfolding ◌≤ᵖ◌
+  cpolynomial_at 𝕜 f = IsOpen.iff_mem-nhds.1 λ x hx.
+      obtain₂ (CPolynomialAt.unfold (Set.mem-of_pred.0 hx)) λ p n ha.
+        obtain (HasFiniteFPowerSeriesAt.unfold ha) λ r hr.
+          Filter.mem_of_superset
+            (Metric.eball-mem-nhds x (
+              HasFPowerSeriesOnBall.r-pos
+                (HasFiniteFPowerSeriesOnBall.to_has_fpower_series_on_ball hr)))
+            (dec (
+              Set.Subset.fold
+                λ y hy. Set.mem-of_pred.1 (HasFiniteFPowerSeriesOnBall.CPolynomialAt-of_mem hr hy)))
 
 pub mod CPolynomialAt where
-  pub prod_mk {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f : E → F} {x : E} {g : E → G}
-      (hf : CPolynomialAt 𝕜 f x) (hg : CPolynomialAt 𝕜 g x)
-      → CPolynomialAt 𝕜 {F = F × G} (λ x. (f x, g x)) x
-  prod_mk hf hg = obtain₂ (CPolynomialAt.unfold hf) λ p n h.
-      obtain₂ (CPolynomialAt.unfold hg)
-        λ q k h2. HasFiniteFPowerSeriesAt.cpolynomial_at (HasFiniteFPowerSeriesAt.prod_mk h h2)
-
-pub mod CPolynomialOn where
-  pub prod_mk {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f : E → F} {s : Set E} {g : E → G}
-      (hf : CPolynomialOn 𝕜 f s) (hg : CPolynomialOn 𝕜 g s)
-      → CPolynomialOn 𝕜 {F = F × G} (λ x. (f x, g x)) s
-  prod_mk hf hg =
-      fold
-        λ x hx. CPolynomialAt.prod_mk (CPolynomialOn.unfold hf x hx) (CPolynomialOn.unfold hg x hx)
-
-pub mod ContinuousMultilinearMap where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      {ι : Type μ} ⦃cι : Coded ι⦄ {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄
-      ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄ ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄
-      ⦃ftι : Fintype ι⦄ (f : ContinuousMultilinearMap 𝕜 Em F) where
-    -- ### Continuous multilinear maps
-    --
-    -- We show that continuous multilinear maps are continuously polynomial, and therefore analytic.
-
-    pub has_finite_fpower_series_on_ball :
-        HasFiniteFPowerSeriesOnBall ⟦ f ⟧ (to_formal_multilinear_series f) 𝟘 (Fintype.card ι + 1) ∞
-    unfolding ContinuousLinearMap.proj comp_continuous_linear_map dom_dom_congr
-        to_formal_multilinear_series DFunLike.coe LinearMap.proj MultilinearMap.comp_linear_map
-        MultilinearMap.dom_dom_congr
-    has_finite_fpower_series_on_ball =
-        HasFiniteFPowerSeriesOnBall.mk'
-          (λ x hm.
-            dite-eq_right {h = Nat.decidable_eq (Fintype.card ι) x}
-              λ x. ne_of_lt (Nat.succ-le_iff.0 hm) (dec x))
-          EnnReal.zero-lt-top
-          λ y _.
-            rw
-              (Finset.sum-eq-single_of_mem (Fintype.card ι)
-                  (Finset.self_mem-range-succ (Fintype.card ι))
-                  λ m _ ne. rw (
-                    dite-eq_right {c = ≡_encodes.code} {h = Nat.decidable_eq (Fintype.card ι) m}
-                      λ x. Ne.symm ne (dec x)),
-                zero-add y,
-                dite-eq_left {c = Fintype.card ι ≡ᵖ Fintype.card ι}
-                  {h = Nat.decidable_eq (Fintype.card ι) (Fintype.card ι)} in_refl)
-
-    pub cpolynomial_at : {x : (i : ι) → Em i} → CPolynomialAt 𝕜 ⟦ f ⟧ x
-    cpolynomial_at {x} =
-        HasFiniteFPowerSeriesOnBall.CPolynomialAt-of_mem has_finite_fpower_series_on_ball
-          (simp (Metric.eball-top _) (Set.mem-univ x))
-
-  pub cpolynomial_on {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃ftι : Fintype ι⦄
-      (f : ContinuousMultilinearMap 𝕜 Em F) {s : Set ((i : ι) → Em i)}
-      → CPolynomialOn 𝕜 ⟦ f ⟧ s
-  cpolynomial_on f = CPolynomialOn.fold λ x _. cpolynomial_at f
-
-  pub analytic_on_nhd {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃ftι : Fintype ι⦄
-      (f : ContinuousMultilinearMap 𝕜 Em F) {s : Set ((i : ι) → Em i)}
-      → AnalyticOnNhd 𝕜 ⟦ f ⟧ s
-  analytic_on_nhd f = CPolynomialOn.analytic_on_nhd (cpolynomial_on f)
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      {ι : Type μ} ⦃cι : Coded ι⦄ {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄
-      ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄ ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄
-      ⦃ftι : Fintype ι⦄ (f : ContinuousMultilinearMap 𝕜 Em F) where
-    pub analytic_on : {s : Set ((i : ι) → Em i)} → AnalyticOn 𝕜 ⟦ f ⟧ s
-    analytic_on = AnalyticOnNhd.analytic_on (analytic_on_nhd f)
-
-    pub analytic_at : {x : (i : ι) → Em i} → AnalyticAt 𝕜 ⟦ f ⟧ x
-    analytic_at = CPolynomialAt.analytic_at (cpolynomial_at f)
-
-  pub analytic_within_at {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃ftι : Fintype ι⦄
-      (f : ContinuousMultilinearMap 𝕜 Em F) {x : (i : ι) → Em i} {s : Set ((i : ι) → Em i)}
-      → AnalyticWithinAt 𝕜 ⟦ f ⟧ s x
-  analytic_within_at f = AnalyticAt.analytic_within_at (analytic_at f)
-
-pub mod ContinuousAlternatingMap where
-  pub cpolynomial_at {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
       ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ (f : ContinuousAlternatingMap 𝕜 E F ι) {x : ι → E}
-      → CPolynomialAt 𝕜 ⟦ f ⟧ x
-  unfolding DFunLike.coe
-  cpolynomial_at f = ContinuousMultilinearMap.cpolynomial_at f.to_continuous_multilinear_map
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E}
+      (h : CPolynomialAt 𝕜 f x) where
+    pub Eventually-CPolynomialAt : ∀ᶠ (𝓝 x) λ y. CPolynomialAtᵖ 𝕜 f y
+    unfolding Eventuallyᵖ
+    Eventually-CPolynomialAt = IsOpen.mem-nhds (IsOpen.cpolynomial_at 𝕜 f) (Set.mem-of_pred.1 h)
 
-  pub cpolynomial_on {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ (f : ContinuousAlternatingMap 𝕜 E F ι) {s : Set (ι → E)}
-      → CPolynomialOn 𝕜 ⟦ f ⟧ s
-  cpolynomial_on f = CPolynomialOn.fold λ x _. cpolynomial_at f
+    pub exists_mem-nhds-CPolynomialOn : ∃ λ (s : Set E). s ∈ 𝓝 x × CPolynomialOn 𝕜 f s
+    exists_mem-nhds-CPolynomialOn =
+        ∥∥₁_map (Eventually.exists_mem Eventually-CPolynomialAt)
+          λ t. (t.0, (t.1.0, CPolynomialOn.fold t.1.1))
 
-  pub analytic_on_nhd {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ (f : ContinuousAlternatingMap 𝕜 E F ι) {s : Set (ι → E)}
-      → AnalyticOnNhd 𝕜 ⟦ f ⟧ s
-  analytic_on_nhd f = CPolynomialOn.analytic_on_nhd (cpolynomial_on f)
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν}
-      ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (f : ContinuousAlternatingMap 𝕜 E F ι) where
-    pub analytic_on : {s : Set (ι → E)} → AnalyticOn 𝕜 ⟦ f ⟧ s
-    analytic_on = AnalyticOnNhd.analytic_on (analytic_on_nhd f)
-
-    pub analytic_at : {x : ι → E} → AnalyticAt 𝕜 ⟦ f ⟧ x
-    analytic_at = CPolynomialAt.analytic_at (cpolynomial_at f)
-
-  pub analytic_within_at {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ (f : ContinuousAlternatingMap 𝕜 E F ι) {x : ι → E} {s : Set (ι → E)}
-      → AnalyticWithinAt 𝕜 ⟦ f ⟧ s x
-  analytic_within_at f = AnalyticAt.analytic_within_at (analytic_at f)
-
-  -- Precomposition on spaces of `n`-alternating maps, as a continuous linear map, is continuously
-  -- polynomial when multiplied by `(card ι) !`.
-  pub CPolynomialAt-smul-comp_continuous_linear_map_clm {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ (f₀ : E →L⟨ 𝕜 ⟩ F)
-      → CPolynomialAt 𝕜 ((Fintype.card ι) ! • comp_continuous_linear_map_clm {ι = ι} {F = G}) f₀
-  CPolynomialAt-smul-comp_continuous_linear_map_clm {𝕜} {E} {F} {G} {ι} f₀ =
-      let instance d = classical_eq {α = ι} in
-      let A = ContinuousMultilinearMap.alternatization_l in
-      let C = to_continuous_multilinear_map_clm 𝕜 in
-      let B =
-        ContinuousMultilinearMap.comp_continuous_linear_map_continuous_multilinear 𝕜 (λ _. E)
-          (λ _. F) G in
-      let h =
-        ContinuousLinearMap.comp-CPolynomialAt
-          (⟦ ContinuousLinearMap.comp_l 𝕜 (ContinuousAlternatingMap 𝕜 F G ι)
-              (ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) G) (ContinuousAlternatingMap 𝕜 E G ι) ⟧
-            A)
-          (ContinuousLinearMap.comp-CPolynomialAt
-            (⟦ ContinuousLinearMap.flip (
-                ContinuousLinearMap.comp_l 𝕜 (ContinuousAlternatingMap 𝕜 F G ι)
-                  (ContinuousMultilinearMap 𝕜 (λ (_ : ι). F) G)
-                  (ContinuousMultilinearMap 𝕜 (λ (_ : ι). E) G)) ⟧
-              C)
-            (CPolynomialAt.comp (ContinuousMultilinearMap.cpolynomial_at B) (
-              ContinuousLinearMap.cpolynomial_at
-                (ContinuousLinearMap.pi λ _. ContinuousLinearMap.id 𝕜 (E →L⟨ 𝕜 ⟩ F)) f₀))) in
-      subst (λ k. CPolynomialAt 𝕜 k f₀)
-        (fun_ext λ f. ContinuousLinearMap.ext λ m.
-          unfold comp_continuous_linear_map to_continuous_multilinear_map_clm
-            ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.comp_l
-            ContinuousLinearMap.comp_sl ContinuousLinearMap.comp_slₗ ContinuousLinearMap.flip
-            ContinuousLinearMap.id ContinuousLinearMap.pi ContinuousLinearMap.to_linear_map₁₂
-            ContinuousMultilinearMap.alternatization_l
-            ContinuousMultilinearMap.comp_continuous_linear_map_continuous_multilinear
-            ContinuousMultilinearMap.comp_continuous_linear_map_l
-            ContinuousMultilinearMap.comp_continuous_linear_map_multilinear DFunLike.coe
-            LinearMap.flip LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ LinearMap.pi
-            MultilinearMap.mk_continuous in
-          sym (
-            smul_apply
-              ⦃i = mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap.is_smul_apply
-                ⦃dsmS₂M₂ = DistribMulAction.to_distrib_smul
-                  ⦃actMA = Module-to_distrib_mul_action ⦃i = AddCommMonoid.to_nat_module⦄⦄⦄⦄
-              (comp_continuous_linear_map_clm f) (Fintype.card ι !) m
-            ∙ ap (Fintype.card ι ! •◌) (comp_continuous_linear_map_clm_apply f m)
-            ∙ sym (alternatization-to_continuous_multilinear_map (comp_continuous_linear_map m f))))
-        h
-
-  -- Precomposition on spaces of `n`-alternating maps, as a continuous linear map, is continuously
-  -- polynomial.
-  pub CPolynomialAt-comp_continuous_linear_map_clm {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ ⦃cz𝕜 : CharZero 𝕜⦄ (f₀ : E →L⟨ 𝕜 ⟩ F)
-      → CPolynomialAt 𝕜 (comp_continuous_linear_map_clm {ι = ι} {F = G}) f₀
-  CPolynomialAt-comp_continuous_linear_map_clm {𝕜} {E} {F} {G} {ι} f₀ =
-      tr (Fintype.card ι !) (Nat.factorial-ne-zero (Fintype.card ι)) f₀
-        (comp_continuous_linear_map_clm {𝕜 = 𝕜} {ι = ι} {E = E} {F = G} {E' = F})
-        (CPolynomialAt-smul-comp_continuous_linear_map_clm {ι = ι} f₀)
-    where
-      tr :
-          {X : Type (ℓ₂ ⊔ ℓ₃)} ⦃cX : Coded X⦄ ⦃gX : NormedAddCommGroup X⦄ ⦃nX : NormedSpace 𝕜 X⦄
-          {Y : Type (ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄ ⊔ ℓ₅)} ⦃cY : Coded Y⦄ ⦃gY : NormedAddCommGroup Y⦄
-          ⦃nY : NormedSpace 𝕜 Y⦄ (m : ℕ) (hm : m ≢ 0) (x : X) (K : X → Y)
-          (h : CPolynomialAt 𝕜 (m • K) x)
-          → CPolynomialAt 𝕜 K x
-      tr m hm x K h =
-          subst (λ g. CPolynomialAt 𝕜 g x)
-            (ap ((ℕ↑ {R = 𝕜} m) ⁻¹ •◌) (sym (Nat.cast-smul-eq-nsmul 𝕜 m K))
-              ∙ smul-smul {M = 𝕜} ((ℕ↑ {R = 𝕜} m) ⁻¹) (ℕ↑ {R = 𝕜} m) K
-              ∙ ap (◌• K) (inv-mul_cancel₀ λ e. hm ((Nat.cast-eq-zero {R = 𝕜} {n = m}).0 e))
-              ∙ one-smul 𝕜 K)
-            (CPolynomialAt.smul h ((ℕ↑ {R = 𝕜} m) ⁻¹))
-
-  -- Precomposition on spaces of `n`-alternating maps, as a continuous linear map, is cpolynomial.
-  pub CPolynomialOn-comp_continuous_linear_map_clm {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ ⦃cz𝕜 : CharZero 𝕜⦄ (s : Set (E →L⟨ 𝕜 ⟩ F))
-      → CPolynomialOn 𝕜 (comp_continuous_linear_map_clm {ι = ι} {F = G}) s
-  CPolynomialOn-comp_continuous_linear_map_clm s =
-      CPolynomialOn.fold λ f _. CPolynomialAt-comp_continuous_linear_map_clm f
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₅}
-      ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃cz𝕜 : CharZero 𝕜⦄ where
-    pub AnalyticOnNhd-comp_continuous_linear_map_clm :
-        (s : Set (E →L⟨ 𝕜 ⟩ F)) → AnalyticOnNhd 𝕜 (comp_continuous_linear_map_clm {ι = ι} {F = G}) s
-    AnalyticOnNhd-comp_continuous_linear_map_clm s =
-        CPolynomialOn.analytic_on_nhd (CPolynomialOn-comp_continuous_linear_map_clm s)
-
-    pub AnalyticOn-comp_continuous_linear_map_clm :
-        (s : Set (E →L⟨ 𝕜 ⟩ F)) → AnalyticOn 𝕜 (comp_continuous_linear_map_clm {ι = ι} {F = G}) s
-    AnalyticOn-comp_continuous_linear_map_clm s =
-        CPolynomialOn.analytic_on (CPolynomialOn-comp_continuous_linear_map_clm s)
-
-    pub AnalyticAt-comp_continuous_linear_map_clm :
-        (f₀ : E →L⟨ 𝕜 ⟩ F) → AnalyticAt 𝕜 (comp_continuous_linear_map_clm {ι = ι} {F = G}) f₀
-    AnalyticAt-comp_continuous_linear_map_clm f₀ =
-        CPolynomialAt.analytic_at (CPolynomialAt-comp_continuous_linear_map_clm f₀)
-
-  pub AnalyticWithinAt-comp_continuous_linear_map_clm {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ ⦃cz𝕜 : CharZero 𝕜⦄ (s : Set (E →L⟨ 𝕜 ⟩ F)) (f₀ : E →L⟨ 𝕜 ⟩ F)
-      → AnalyticWithinAt 𝕜 (comp_continuous_linear_map_clm {ι = ι} {F = G}) s f₀
-  AnalyticWithinAt-comp_continuous_linear_map_clm s f₀ =
-      AnalyticAt.analytic_within_at (AnalyticAt-comp_continuous_linear_map_clm f₀)
-
--- ### Continuous linear maps into continuous multilinear maps
---
--- We show that a continuous linear map into continuous multilinear maps is continuously polynomial
--- (as a function of two variables, i.e., uncurried). Therefore, it is also analytic.
-
-pub mod ContinuousLinearMap where
-  -- Formal multilinear series associated to a linear map into multilinear maps.
-  unfoldable pub to_formal_multilinear_series_of_multilinear {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄
-      {Em : ι → Type ℓ₅} ⦃cEm : (a : ι) → Coded (Em a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃ftι : Fintype ι⦄
-      (f : G →L⟨ 𝕜 ⟩ ContinuousMultilinearMap 𝕜 Em F)
-      → FormalMultilinearSeries 𝕜 (G × ((i : ι) → Em i)) F
-  to_formal_multilinear_series_of_multilinear {ι} f n =
-      dite (Fintype.card (Option ι) ≡ᵖ n)
-        (λ h.
-          ContinuousMultilinearMap.dom_dom_congr (Fintype.equiv_fin_of_card_eq h)
-            (continuous_multilinear_map_option f))
-        λ _. 𝟘
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {G : Type ℓ₃}
-      ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₄}
-      ⦃cι : Coded ι⦄ {Em : ι → Type ℓ₅} ⦃cEm : (a : ι) → Coded (Em a)⦄
-      ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄ ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄
-      ⦃ftι : Fintype ι⦄ (f : G →L⟨ 𝕜 ⟩ ContinuousMultilinearMap 𝕜 Em F) where
-    pub HasFiniteFPowerSeriesOnBall-uncurry_of_multilinear :
-        HasFiniteFPowerSeriesOnBall
-          (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1)
-          (to_formal_multilinear_series_of_multilinear f)
-          𝟘
-          (Fintype.card (Option ι) + 1)
-          ∞
-    unfolding to_formal_multilinear_series_of_multilinear continuous_multilinear_map_option
-        ContinuousMultilinearMap.dom_dom_congr DFunLike.coe MultilinearMap.dom_dom_congr
-        MultilinearMap.mk_continuous ◌<ᵖ◌ ◌≤ᵖ◌
-    HasFiniteFPowerSeriesOnBall-uncurry_of_multilinear =
-        let N : ℕ = Fintype.card (Option ι) in
-        let P : FormalMultilinearSeries 𝕜 (G × ((i : ι) → Em i)) F =
-          to_formal_multilinear_series_of_multilinear f in
-        let z : (m : ℕ) → N ≢ m → P m ≡ 𝟘 = λ m n.
-          dite-eq_right
-            {h = record {
-              decide = Nat.beq (Fintype.card (Option ι) ⦃ftα = Option.fintype⦄) m;
-              reflects_decide' =
-                  (Nat.decidable_eq (Fintype.card (Option ι) ⦃ftα = Option.fintype⦄)
-                    m).reflects_decide';
-            }}
-            λ x. n (out_eq x) in
-        HasFiniteFPowerSeriesOnBall.mk' (λ m hm. z m (Nat.ne_of_lt hm)) EnnReal.zero-lt-top
-          λ y _.
-            Finset.sum-eq-single_of_mem N (Finset.self_mem-range-succ N)
-              (λ m _ ne. ap (λ q. ⟦ q ⟧ λ _. y) (z m (Ne.symm ne)))
-            ∙ ap (λ q. ⟦ q ⟧ λ _. y)
-                (dite-eq_left in_refl
-                  {t = λ h.
-                    ContinuousMultilinearMap.dom_dom_congr (Fintype.equiv_fin_of_card_eq h)
-                      (continuous_multilinear_map_option f)}
-                  {e = λ _. 𝟘})
-            ∙ ap (λ x. ⟦ ⟦ f ⟧ x.0 ⟧ x.1) (sym (zero-add y))
-
-    pub CPolynomialAt-uncurry_of_multilinear :
-        {x : G × ((i : ι) → Em i)} → CPolynomialAt 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) x
-    CPolynomialAt-uncurry_of_multilinear {x} =
-        let h : x ∈ eball ⦃edα = _⦄ 𝟘 ⊤ = rw (Metric.eball-top 𝟘) (Set.mem-univ x) in
-        HasFiniteFPowerSeriesOnBall.CPolynomialAt-of_mem
-          (Up.CPolynomial.ContinuousLinearMap.HasFiniteFPowerSeriesOnBall-uncurry_of_multilinear f)
-          h
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {G : Type ℓ₃}
-      ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₄}
-      ⦃cι : Coded ι⦄ {Em : ι → Type ℓ₅} ⦃cEm : (a : ι) → Coded (Em a)⦄
-      ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄ ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄
-      ⦃ftι : Fintype ι⦄ (f : G →L⟨ 𝕜 ⟩ ContinuousMultilinearMap 𝕜 Em F) where
-    pub CPolynomialOn-uncurry_of_multilinear :
-        {s : Set (G × ((i : ι) → Em i))} → CPolynomialOn 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) s
-    CPolynomialOn-uncurry_of_multilinear =
-        CPolynomialOn.fold λ y _. CPolynomialAt-uncurry_of_multilinear f
-
-    pub AnalyticOnNhd-uncurry_of_multilinear :
-        {s : Set (G × ((i : ι) → Em i))} → AnalyticOnNhd 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) s
-    AnalyticOnNhd-uncurry_of_multilinear =
-        CPolynomialOn.analytic_on_nhd
-          (Up.CPolynomial.ContinuousLinearMap.CPolynomialOn-uncurry_of_multilinear f)
-
-    pub AnalyticOn-uncurry_of_multilinear :
-        {s : Set (G × ((i : ι) → Em i))} → AnalyticOn 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) s
-    AnalyticOn-uncurry_of_multilinear =
-        AnalyticOnNhd.analytic_on
-          (Up.CPolynomial.ContinuousLinearMap.AnalyticOnNhd-uncurry_of_multilinear f)
-
-    pub AnalyticAt-uncurry_of_multilinear :
-        {x : G × ((i : ι) → Em i)} → AnalyticAt 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) x
-    AnalyticAt-uncurry_of_multilinear =
-        CPolynomialAt.analytic_at (CPolynomialAt-uncurry_of_multilinear f)
-
-    pub AnalyticWithinAt-uncurry_of_multilinear :
-        {s : Set (G × ((i : ι) → Em i))} {x : G × ((i : ι) → Em i)}
-        → AnalyticWithinAt 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) s x
-    AnalyticWithinAt-uncurry_of_multilinear =
-        AnalyticAt.analytic_within_at
-          (Up.CPolynomial.ContinuousLinearMap.AnalyticAt-uncurry_of_multilinear f)
-
-pub mod ContinuousMultilinearMap where
-  pub CPolynomialAt-uncurry_of_linear {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄
-      {Em : ι → Type ℓ₅} ⦃cEm : (a : ι) → Coded (Em a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃ftι : Fintype ι⦄
-      (f : ContinuousMultilinearMap 𝕜 Em (G →L⟨ 𝕜 ⟩ F)) {x : ((i : ι) → Em i) × G}
-      → CPolynomialAt 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) x
-  unfolding ContinuousLinearEquiv.prod_comm ContinuousLinearEquiv.to_continuous_linear_map
-      flip_linear DFunLike.coe LinearMap.mk_continuous MultilinearMap.mk_continuous
-      MultilinearMap.mk_continuous_linear
-  CPolynomialAt-uncurry_of_linear {𝕜} {G} {ι} {Em} f {x} =
-      CPolynomialAt.comp (ContinuousLinearMap.CPolynomialAt-uncurry_of_multilinear (flip_linear f))
-        (ContinuousLinearMap.cpolynomial_at
-          (ContinuousLinearEquiv.to_continuous_linear_map
-            (ContinuousLinearEquiv.prod_comm 𝕜 ((i : ι) → Em i) G))
-          x)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {G : Type ℓ₃}
-      ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {ι : Type ℓ₄}
-      ⦃cι : Coded ι⦄ {Em : ι → Type ℓ₅} ⦃cEm : (a : ι) → Coded (Em a)⦄
-      ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄ ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄
-      ⦃ftι : Fintype ι⦄ (f : ContinuousMultilinearMap 𝕜 Em (G →L⟨ 𝕜 ⟩ F)) where
-    pub CPolynomialOn-uncurry_of_linear :
-        {s : Set (((i : ι) → Em i) × G)} → CPolynomialOn 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) s
-    CPolynomialOn-uncurry_of_linear = CPolynomialOn.fold λ _ _. CPolynomialAt-uncurry_of_linear f
-
-    pub AnalyticOnNhd-uncurry_of_linear :
-        {s : Set (((i : ι) → Em i) × G)} → AnalyticOnNhd 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) s
-    AnalyticOnNhd-uncurry_of_linear =
-        CPolynomialOn.analytic_on_nhd
-          (Up.CPolynomial.ContinuousMultilinearMap.CPolynomialOn-uncurry_of_linear f)
-
-    pub AnalyticOn-uncurry_of_linear :
-        {s : Set (((i : ι) → Em i) × G)} → AnalyticOn 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) s
-    AnalyticOn-uncurry_of_linear =
-        AnalyticOnNhd.analytic_on
-          (Up.CPolynomial.ContinuousMultilinearMap.AnalyticOnNhd-uncurry_of_linear f)
-
-    pub AnalyticAt-uncurry_of_linear :
-        {x : ((i : ι) → Em i) × G} → AnalyticAt 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) x
-    AnalyticAt-uncurry_of_linear = CPolynomialAt.analytic_at (CPolynomialAt-uncurry_of_linear f)
-
-    pub AnalyticWithinAt-uncurry_of_linear :
-        {s : Set (((i : ι) → Em i) × G)} {x : ((i : ι) → Em i) × G}
-        → AnalyticWithinAt 𝕜 (λ p. ⟦ ⟦ f ⟧ p.0 ⟧ p.1) s x
-    AnalyticWithinAt-uncurry_of_linear =
-        AnalyticAt.analytic_within_at
-          (Up.CPolynomial.ContinuousMultilinearMap.AnalyticAt-uncurry_of_linear f)
-
-  pub CPolynomialAt-apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃ftι : Fintype ι⦄
-      {f : ContinuousMultilinearMap 𝕜 Em F × ((i : ι) → Em i)}
-      → CPolynomialAt 𝕜 (λ p. ⟦ p.0 ⟧ p.1) f
-  unfolding ContinuousLinearMap.id DFunLike.coe
-  CPolynomialAt-apply {𝕜} {F} {Em} =
-      ContinuousLinearMap.CPolynomialAt-uncurry_of_multilinear
-        (ContinuousLinearMap.id 𝕜 (ContinuousMultilinearMap 𝕜 Em F))
-
-  pub CPolynomialOn-apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃ftι : Fintype ι⦄
-      {s : Set (ContinuousMultilinearMap 𝕜 Em F × ((i : ι) → Em i))}
-      → CPolynomialOn 𝕜 (λ p. ⟦ p.0 ⟧ p.1) s
-  CPolynomialOn-apply = CPolynomialOn.fold λ _ _. CPolynomialAt-apply
-
-  pub AnalyticOnNhd-apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃ftι : Fintype ι⦄
-      {s : Set (ContinuousMultilinearMap 𝕜 Em F × ((i : ι) → Em i))}
-      → AnalyticOnNhd 𝕜 (λ p. ⟦ p.0 ⟧ p.1) s
-  AnalyticOnNhd-apply = CPolynomialOn.analytic_on_nhd CPolynomialOn-apply
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      {ι : Type μ} ⦃cι : Coded ι⦄ {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄
-      ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄ ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄
-      ⦃ftι : Fintype ι⦄ where
-    pub AnalyticOn-apply : {s : Set (ContinuousMultilinearMap 𝕜 Em F × ((i : ι) → Em i))}
-        → AnalyticOn 𝕜 (λ p. ⟦ p.0 ⟧ p.1) s
-    AnalyticOn-apply = AnalyticOnNhd.analytic_on AnalyticOnNhd-apply
-
-    pub AnalyticAt-apply :
-        {f : ContinuousMultilinearMap 𝕜 Em F × ((i : ι) → Em i)} → AnalyticAt 𝕜 (λ p. ⟦ p.0 ⟧ p.1) f
-    AnalyticAt-apply = CPolynomialAt.analytic_at CPolynomialAt-apply
-
-  pub AnalyticWithinAt-apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      {Em : ι → Type ν} ⦃cEm : (a : ι) → Coded (Em a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃ftι : Fintype ι⦄
-      {s : Set (ContinuousMultilinearMap 𝕜 Em F × ((i : ι) → Em i))}
-      {f : ContinuousMultilinearMap 𝕜 Em F × ((i : ι) → Em i)}
-      → AnalyticWithinAt 𝕜 (λ p. ⟦ p.0 ⟧ p.1) s f
-  AnalyticWithinAt-apply = AnalyticAt.analytic_within_at AnalyticAt-apply
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄
-      {ι : Type ℓ₃} ⦃cι : Coded ι⦄ {Em : ι → Type ℓ₄} ⦃cEm : (a : ι) → Coded (Em a)⦄
-      {Fm : ι → Type ℓ₅} ⦃cFm : (a : ι) → Coded (Fm a)⦄ ⦃gEm : (i : ι) → NormedAddCommGroup (Em i)⦄
-      ⦃n𝕜Em : (i : ι) → NormedSpace 𝕜 (Em i)⦄ ⦃gFm : (i : ι) → NormedAddCommGroup (Fm i)⦄
-      ⦃n𝕜Fm : (i : ι) → NormedSpace 𝕜 (Fm i)⦄ ⦃ftι : Fintype ι⦄ where
-    pub CPolynomialAt-uncurry-comp_continuous_linear_map :
-        {q : ((i : ι) → Fm i →L⟨ 𝕜 ⟩ Em i) × ContinuousMultilinearMap 𝕜 Em G}
-        → CPolynomialAt 𝕜 (λ p. comp_continuous_linear_map p.1 p.0) q
-    unfolding comp_continuous_linear_map_continuous_multilinear comp_continuous_linear_map_l
-        comp_continuous_linear_map_multilinear DFunLike.coe MultilinearMap.mk_continuous
-    CPolynomialAt-uncurry-comp_continuous_linear_map =
-        CPolynomialAt-uncurry_of_linear
-          (comp_continuous_linear_map_continuous_multilinear 𝕜 Fm Em G)
-
-    pub CPolynomialOn-uncurry-comp_continuous_linear_map :
-        {t : Set (((i : ι) → Fm i →L⟨ 𝕜 ⟩ Em i) × ContinuousMultilinearMap 𝕜 Em G)}
-        → CPolynomialOn 𝕜 (λ p. comp_continuous_linear_map p.1 p.0) t
-    unfolding comp_continuous_linear_map_continuous_multilinear comp_continuous_linear_map_l
-        comp_continuous_linear_map_multilinear DFunLike.coe MultilinearMap.mk_continuous
-    CPolynomialOn-uncurry-comp_continuous_linear_map =
-        CPolynomialOn-uncurry_of_linear
-          (comp_continuous_linear_map_continuous_multilinear 𝕜 Fm Em G)
-
-    pub AnalyticOnNhd-uncurry-comp_continuous_linear_map :
-        {t : Set (((i : ι) → Fm i →L⟨ 𝕜 ⟩ Em i) × ContinuousMultilinearMap 𝕜 Em G)}
-        → AnalyticOnNhd 𝕜 (λ p. comp_continuous_linear_map p.1 p.0) t
-    unfolding comp_continuous_linear_map_continuous_multilinear comp_continuous_linear_map_l
-        comp_continuous_linear_map_multilinear DFunLike.coe MultilinearMap.mk_continuous
-    AnalyticOnNhd-uncurry-comp_continuous_linear_map =
-        AnalyticOnNhd-uncurry_of_linear
-          (comp_continuous_linear_map_continuous_multilinear 𝕜 Fm Em G)
-
-    pub AnalyticOn-uncurry-comp_continuous_linear_map :
-        {t : Set (((i : ι) → Fm i →L⟨ 𝕜 ⟩ Em i) × ContinuousMultilinearMap 𝕜 Em G)}
-        → AnalyticOn 𝕜 (λ p. comp_continuous_linear_map p.1 p.0) t
-    unfolding comp_continuous_linear_map_continuous_multilinear comp_continuous_linear_map_l
-        comp_continuous_linear_map_multilinear DFunLike.coe MultilinearMap.mk_continuous
-    AnalyticOn-uncurry-comp_continuous_linear_map =
-        AnalyticOn-uncurry_of_linear (comp_continuous_linear_map_continuous_multilinear 𝕜 Fm Em G)
-
-    pub AnalyticAt-uncurry-comp_continuous_linear_map :
-        {q : ((i : ι) → Fm i →L⟨ 𝕜 ⟩ Em i) × ContinuousMultilinearMap 𝕜 Em G}
-        → AnalyticAt 𝕜 (λ p. comp_continuous_linear_map p.1 p.0) q
-    unfolding comp_continuous_linear_map_continuous_multilinear comp_continuous_linear_map_l
-        comp_continuous_linear_map_multilinear DFunLike.coe MultilinearMap.mk_continuous
-    AnalyticAt-uncurry-comp_continuous_linear_map =
-        AnalyticAt-uncurry_of_linear (comp_continuous_linear_map_continuous_multilinear 𝕜 Fm Em G)
-
-    pub AnalyticWithinAt-uncurry-comp_continuous_linear_map :
-        {t : Set (((i : ι) → Fm i →L⟨ 𝕜 ⟩ Em i) × ContinuousMultilinearMap 𝕜 Em G)}
-        {q : ((i : ι) → Fm i →L⟨ 𝕜 ⟩ Em i) × ContinuousMultilinearMap 𝕜 Em G}
-        → AnalyticWithinAt 𝕜 (λ p. comp_continuous_linear_map p.1 p.0) t q
-    unfolding comp_continuous_linear_map_continuous_multilinear comp_continuous_linear_map_l
-        comp_continuous_linear_map_multilinear DFunLike.coe MultilinearMap.mk_continuous
-    AnalyticWithinAt-uncurry-comp_continuous_linear_map =
-        AnalyticWithinAt-uncurry_of_linear
-          (comp_continuous_linear_map_continuous_multilinear 𝕜 Fm Em G)
-
-pub mod ContinuousAlternatingMap where
-  pub CPolynomialAt-apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ {f : ContinuousAlternatingMap 𝕜 E F ι × (ι → E)}
-      → CPolynomialAt 𝕜 (λ p. ⟦ p.0 ⟧ p.1) f
-  unfolding to_continuous_multilinear_map_clm ContinuousLinearMap.fst ContinuousLinearMap.snd
-      DFunLike.coe
-  CPolynomialAt-apply {𝕜} {E} {F} {ι} {f} =
-      CPolynomialAt.comp ContinuousMultilinearMap.CPolynomialAt-apply (
-        CPolynomialAt.prod_mk
-          (ContinuousLinearMap.comp-CPolynomialAt (to_continuous_multilinear_map_clm 𝕜) (
-            ContinuousLinearMap.cpolynomial_at
-              (ContinuousLinearMap.fst 𝕜 (ContinuousAlternatingMap 𝕜 E F ι) (ι → E)) f))
-          (ContinuousLinearMap.cpolynomial_at
-            (ContinuousLinearMap.snd 𝕜 (ContinuousAlternatingMap 𝕜 E F ι) (ι → E)) f))
-
-  pub CPolynomialOn-apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ {s : Set (ContinuousAlternatingMap 𝕜 E F ι × (ι → E))}
-      → CPolynomialOn 𝕜 (λ p. ⟦ p.0 ⟧ p.1) s
-  CPolynomialOn-apply = CPolynomialOn.fold λ _ _. CPolynomialAt-apply
-
-  pub AnalyticOnNhd-apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ {s : Set (ContinuousAlternatingMap 𝕜 E F ι × (ι → E))}
-      → AnalyticOnNhd 𝕜 (λ p. ⟦ p.0 ⟧ p.1) s
-  AnalyticOnNhd-apply = CPolynomialOn.analytic_on_nhd CPolynomialOn-apply
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν}
-      ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ where
-    pub AnalyticOn-apply :
-        {s : Set (ContinuousAlternatingMap 𝕜 E F ι × (ι → E))} → AnalyticOn 𝕜 (λ p. ⟦ p.0 ⟧ p.1) s
-    AnalyticOn-apply = AnalyticOnNhd.analytic_on AnalyticOnNhd-apply
-
-    pub AnalyticAt-apply :
-        {f : ContinuousAlternatingMap 𝕜 E F ι × (ι → E)} → AnalyticAt 𝕜 (λ p. ⟦ p.0 ⟧ p.1) f
-    AnalyticAt-apply = CPolynomialAt.analytic_at CPolynomialAt-apply
-
-  pub AnalyticWithinAt-apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ν} ⦃cι : Coded ι⦄
-      ⦃ftι : Fintype ι⦄ {f : ContinuousAlternatingMap 𝕜 E F ι × (ι → E)}
-      {s : Set (ContinuousAlternatingMap 𝕜 E F ι × (ι → E))}
-      → AnalyticWithinAt 𝕜 (λ p. ⟦ p.0 ⟧ p.1) s f
-  AnalyticWithinAt-apply = AnalyticAt.analytic_within_at AnalyticAt-apply
+    -- If `f` is continuously polynomial at a point, then it is continuously polynomial in a
+    -- nonempty ball around that point.
+    pub exists_ball-CPolynomialOn : ∃ λ (r : ℝ). 𝟘 < r × CPolynomialOn 𝕜 f (ball x r)
+    unfolding CPolynomialOnᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    exists_ball-CPolynomialOn = Metric.IsOpen-iff.0 (IsOpen.cpolynomial_at 𝕜 f) x h

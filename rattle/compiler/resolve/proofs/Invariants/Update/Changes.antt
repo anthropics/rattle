@@ -2,18 +2,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Changes {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Dependencies {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.resolve.crate.given {𝓁} use
-    update-changes-push_named_behind-given, update-changes-push_trait_arguments-given
-from Rattle.types.specs.Table use Has
+    update-dependencies-different_items-given,
+    update-dependencies-impl-Definitions-update_dependencies-given,
+    update-dependencies-update_binding-given
 
-abbrev pub update-changes-push_named_behind : update-changes-push_named_behind-given {0}
-update-changes-push_named_behind = record { loop-pointee = λ now. Has now.table.now now.behind }
+abbrev pub update-dependencies-different_items : update-dependencies-different_items-given {0}
+update-dependencies-different_items = record {
+  loop-a = λ now. Unit;
+  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index. Unit;
+  loop-item-2 =
+      λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-2-index. Unit;
+}
 
-abbrev pub update-changes-push_trait_arguments : update-changes-push_trait_arguments-given {0}
-update-changes-push_trait_arguments = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. Unit;
+abbrev pub update-dependencies-impl-Definitions-update_dependencies :
+    update-dependencies-impl-Definitions-update_dependencies-given {0}
+update-dependencies-impl-Definitions-update_dependencies = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
+  loop-id = λ now. Unit;
+}
+
+abbrev pub update-dependencies-update_binding : update-dependencies-update_binding-given {0}
+update-dependencies-update_binding = record {
+  loop-interface = λ now.
+      loops.Counted now.interface-iterator-initial now.interface-iterator λ interface-index. Unit;
 }

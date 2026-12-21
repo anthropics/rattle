@@ -1,265 +1,284 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The body of `measure` meets `IsEmitted`, so the wrapper and the body together are right.
+-- A call in which MIR reserves its frame, and then can go no further by itself.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use Is
-from Rattle.assembler.specs.Encoding use
-    based, encode, head, indirect, memory, opcode_bytes, rex_prefix
-from Rattle.assembler.specs.Follows use Shows as ShowsCore
-from Rattle.assembler.specs.Machine use Core, effective, execute, load
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Follows use AllPass, Shows
+from Rattle.assembler.specs.Machine use Core
+from Rattle.assembler_theory.specs.Lemmas.Chip use x86_chip
 from Rattle.mir.specs.Items use function_of
-from Rattle.o3_interface.specs.Boundary use AtReturn, IsAtEntry
-from Rattle.o3_interface.specs.Compiled use
-    Input, IsCompiledFrom, IsEmitted, IsJoinOf, IsRight, host_of, plan_of, scene_of
-from Rattle.o3_interface.specs.Emitted use Emitted, HoldsNext, Performs, Runs, arrives, assumes
-from Rattle.o3_interface.specs.Frame use
-    AvoidsSpills, CpuOf, Frame, Scene, Shows, core, frame_at, space
-from Rattle.o3_interface.specs.Held use Held, IsMonotone, memory_of, rank
-from Rattle.o3_refinement.specs.Lemmas.Theorem use halves_are_right
-from Rattle.o3_refinement_tests.specs.Lemmas.Generic use measure_is_lowered
-from Rattle.o3_refinement_tests.specs.Lemmas.Running use
-    cpu_with, first_instruction, may_read_return, placed, run, shows_itself
-from Rattle.o3_refinement_tests.specs.Lemmas.Words use all_allowed, allowed_at, load_le-load
-from Rattle.o3_refinement_tests.specs.Lemmas.Written.Listing use joins
-from Rattle.o3_refinement_tests.specs.Lemmas.WrongHalves use refines_itself
-from Rattle.o3_refinement_tests.specs.Measure use
-    Stage, body, finished, measure, measuring, needs, started, whole, wrapper
-from Rattle.o3_refinement_tests.specs.Subtract use names
-from Rattle.object.specs.Lemmas.Relocate use of_are_inside
-use Rattle.wide_run.specs.Run
-from Rattle.wide_run.specs.Run use Act, Bytes, Floats, Mem as Memory, go, perm_of, stuck
-from Rattle.x64_refinement.specs.Convention use callee_saved
-from Rattle.x64_refinement.specs.Instructions use Mem, Mov, Rax, Rdi, Register, Ret, Rsp
-from Rattle.x64_refinement.specs.Internal.Frame use below, repr_of_shape
-from Rattle.x64_refinement.specs.Internal.Generic use SuitsNeeds
-from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Options use only_if as given
-from RattleLanguage.Syntax use Function, FunctionId, generic
-from RattleLemmas.Memory use allowed, can_read, load_bytes
-from native.Bool use eqb
-from std.Bool use true
-from std.List use [], map, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, some
+from Rattle.o3_interface.specs.Compiled use IsRight, host_of, scene_of
+from Rattle.o3_refinement_tests.specs.Lemmas.Boundaries use frame_is_free
+from Rattle.o3_refinement_tests.specs.Lemmas.Entering use after_prologue
+from Rattle.o3_refinement_tests.specs.Lemmas.Refuting use
+    Bad, IsQuiet, Moves, entry, first, follow, is_valid, is_wrong, processor, starts_badly, trap
+from Rattle.o3_refinement_tests.specs.Subtract use names, subtracting
+from Rattle.o3_refinement_tests.specs.Witness use Call, IsOffImage
+from Rattle.object.specs.Code use Code
+from Rattle.x64_refinement.specs.Instructions use Rsp
+from Rattle.x64_refinement.specs.Lemmas.Activation use EndsCall
+from RattleDenotation.Operations use
+    Invocation, abort, fence, for_frame, on_memory, on_world, reserve
+from RattleDenotation.Program use tree_for
+from RattleDenotation.Tables use builds_tables
+from RattleFunction.Agreement use IsWellFormed, is_private
+from RattleFunction.Frames use Frame, frames_after
+from RattleFunction.Function use IsExit, Simulation, routine_of
+from RattleFunction.Operations use at_builtin, perform_local, resumed
+from RattleFunction.Processor use program_in
+from RattleFunction.Simulation use IsValid, Reaches, State
+from RattleInstances.Program use Program
+from RattleInstances.Thread use ThreadStep, calls, chooses, reserves, returns
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp
+from RattleLanguage.Syntax use Function, heap_overflow
+from RattleLanguage.Value use Value
+from RattleMachine.Thread use Caller, Computation, Thread, at_node
+from RattleMemory.Memory use Memory, MemoryChoice
+from RattleMemory.Result use done
+from RattleTrees.Node use ret
+from RattleTrees.Proofs.Tree use root-node
+from std.Bool use false, true
+from std.List use List, []
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-abbrev after_loading : Memory → Option ℕ → Act Stage
-after_loading m (some size) = go (λ _. finished size) m
-after_loading _ none = stuck
+abbrev pub IsStill : Thread → Type 0
+IsStill (at_builtin (on_world fence) _ _) = Unit
+IsStill (at_builtin (abort heap_overflow) _ _) = Unit
+IsStill (at_node (ret _) []) = Unit
+IsStill _ = ⊥
 
-loaded : (m : Memory) (address word : ℕ)
-    → Run.load m 8 address ≡ some word
-    → (allowed can_read (perm_of m) 8 address ≡ true) × (load_bytes m.at 8 address ≡ word)
-unfolding Run.load
-loaded m address _ is =
-    by_test (allowed can_read (perm_of m) 8 address) (λ may. (may, cc only (rw may at is)))
-      λ may_not. absurd (cc only (rw may_not at is))
+still_is_quiet : (thread : Thread) → IsStill thread → IsQuiet thread
+still_is_quiet (at_builtin (on_world fence) _ _) _ = tt
+still_is_quiet (at_builtin (abort heap_overflow) _ _) _ = tt
+still_is_quiet (at_node (ret _) []) _ = tt
+still_is_quiet _ never = absurd never
 
-mod _ (own : Scene) (last end : ℕ) where
-  abbrev scene : Scene
-  scene = record own { names = names; area = 0 }
+pub no_step :
+    {program : Program} {thread next : Thread} → ThreadStep program thread next → ¬ (IsStill thread)
+no_step (chooses _ _ _ _) never = never
+no_step (reserves _ _ _) never = never
+no_step (calls _ _ _) never = never
+no_step (returns _ _ _) never = never
 
-  mod _ (loads : Is (Mov Rax (Mem (below Rdi 8))) (placed own.linked) own.entry last)
-      (returns : Is Ret (placed own.linked) last end) (start : CpuOf scene) where
-    abbrev frame : Frame scene
-    frame = frame_at scene start ((core scene start).register Rsp)
+abbrev pub IsReserving : Thread → Type 0
+IsReserving (at_builtin (reserve _) _ _) = Unit
+IsReserving _ = ⊥
 
-    abbrev after : Core
-    after = execute (Mov Rax (Mem (below Rdi 8))) last 0 (core scene start)
+abbrev pub after_reserve : Thread → Thread
+after_reserve (at_builtin (reserve _) next callers) = resumed (next tt) callers
+after_reserve thread = thread
 
-    abbrev Holds : ℕ → Stage → Bytes → CpuOf scene → Type 0
-    Holds _ (started table) bytes cpu =
-        IsAtEntry frame
-        × (bytes ≡ start.bytes)
-        × (cpu ≡ start)
-        × (table ≡ (core scene start).register Rdi)
-    Holds _ (finished word) bytes cpu =
-        IsAtEntry frame
-        × (bytes ≡ start.bytes)
-        × (cpu.bytes ≡ start.bytes)
-        × ShowsCore own.host.chip cpu.registers last after
-        × (word ≡ after.register Rax)
+pub past_reserve : {program : Program} {thread next : Thread}
+    → ThreadStep program thread next
+    → IsReserving thread
+    → next ≡ after_reserve thread
+past_reserve (reserves _ _ _) _ = refl
+past_reserve (chooses _ _ _ _) never = absurd never
+past_reserve (calls _ _ _) never = absurd never
+past_reserve (returns _ _ _) never = absurd never
 
-    performs : (rank : ℕ) (held : Held) (s : Stage) (bytes : Bytes) (cpu : CpuOf scene)
-        → AvoidsSpills frame held
-        → Holds rank s bytes cpu
-        → Performs frame measuring Holds rank held bytes cpu
-            (measuring.act s (memory_of (space frame) held bytes))
-    performs rank held (started table) bytes cpu _ (entry, same_bytes, same_cpu, rdi) =
-        by_load _ refl
-      where
-        by_load : (it : Option ℕ)
-            → Run.load (memory_of (space frame) held bytes) 8 (table - 8) ≡ it
-            → Performs frame measuring Holds rank held bytes cpu
-                (after_loading (memory_of (space frame) held bytes) it)
-        by_load none _ = tt
-        by_load (some word) is = λ readable writable within _.
-            let from = table - 8 in
-            let (may, has_word) = loaded (memory_of (space frame) held bytes) from word is in
-            let can = λ (address : ℕ) (high : from ≤ address) (low : address < from + 8).
-              (within address).0 (allowed_at can_read _ 8 from may address high low) in
-            let Goal = HoldsNext frame measuring Holds rank (λ _. finished word) bytes in
-            subst⁻¹ (Runs scene readable writable Goal 0) same_cpu (
-              assumes {cpu = start} λ sane mapped.
-                let is_low = mapped from (grind_qf only (can from omega omega)) in
-                let address : effective (below Rdi 8) (core scene start) ≡ from =
-                  omega only (rdi, is_low) in
-                (run scene readable writable Goal (Mov Rax (Mem (below Rdi 8))) loads
-                    (λ _. (tt,
-                      record {
-                        each = λ it high low.
-                            can it (omega only (high, address)) (omega only (low, address));
-                        is_low = omega only (address, is_low);
-                      }))
-                    λ _ _. record {
-                      reaches = λ _ shows. arrives (λ _. 0, 0, inl omega, (entry, same_bytes, refl,
-                          shows,
-                          sym has_word
-                            ∙ ap (λ it. load_bytes it 8 from) same_bytes
-                            ∙ load_le-load 8 from start.bytes sane.has_bytes
-                            ∙ ap (λ it. load 8 it start.bytes) (sym address)));
-                    }).reaches
-                  start.registers
-                  (subst (λ at. ShowsCore own.host.chip start.registers at (core scene start))
-                    entry.is_at (shows_itself scene start)))
-    performs _ _ (finished word) bytes cpu _ (entry, same_bytes, has_bytes, shows, is_word) =
-        λ readable writable grants.
-          let Goal = λ (_ : ℕ). AtReturn frame [ word ] bytes in
-          subst⁻¹ (λ it. Runs scene readable writable Goal 0 (cpu_with scene cpu.registers it))
-            has_bytes
-            ((run scene readable writable Goal {s = after} Ret returns
-                (λ sane. (entry.is_called.can_return,
-                  may_read_return frame readable writable _ entry refl grants sane.0))
-                λ _ _. record {
-                  reaches = λ _ now. arrives (record {
-                    shows = λ address _. sym (ap (λ (it : Bytes). it address) same_bytes);
-                    is_back = record {
-                      is_at = now.is_at;
-                      has_popped = ap (λ (it : Register → ℕ). it Rsp) now.register;
-                      keeps_registers =
-                          ap (λ (it : Register → ℕ). map it callee_saved) now.register;
-                    };
-                    has_results =
-                        ap (λ (it : Register → ℕ). [ it Rax ]) now.register
-                        ∙ ap (λ it. [ it ]) (sym is_word);
-                  });
-                }).reaches
-              cpu.registers shows)
+mod _ {f : Function} {arguments : List Value} {code : Code} (it : Call f arguments code) where
+  pub has_function : it.x86.setting.program.functions it.site.callee.id ≡ some f
+  has_function =
+      ap it.x86.setting.program.functions it.is_direct.0
+      ∙ it.is_linked.has_function
+      ∙ ap some it.has_function
 
-    shows : (rank : ℕ) (s : Stage) (bytes : Bytes) (cpu : CpuOf scene)
-        → Holds rank s bytes cpu
-        → Shows frame bytes cpu
-    shows _ (started _) _ _ holds address _ =
-        ap (λ (it : CpuOf scene). it.bytes address) holds.2
-        ∙ sym (ap (λ (it : Bytes). it address) holds.1)
-    shows _ (finished _) _ _ holds address _ =
-        ap (λ (it : Bytes). it address) (holds.2 ∙ sym holds.1)
+  abbrev pub Simulates : Type 1
+  Simulates =
+      Simulation (processor it) it.x86.setting it.start
+        (EndsCall (host_of it.x86) (function_of it.input.function) it.site it.start)
 
-    is_emitted : Emitted frame measuring
-    is_emitted = record {
-      Holds = Holds;
-      shows = shows;
-      opens = λ _ _ entry _. arrives (
-          inr
-            (record {
-              is_placed = record {
-                is_aligned = λ never. absurd (omega only never);
-                is_inside = omega only (entry.is_called.has_limit, entry.is_called.is_above_limit);
-              };
-              keeps_bytes = λ _ _. refl;
-            },
-              0, λ _. 0, (entry, refl, refl, refl)));
-      performs = performs;
-    }
+  pub simulates : IsRight it.input it.needs code → Simulates
+  simulates is_right =
+      is_right it.linked it.x86 it.is_linked it.is_loaded it.site it.start it.is_direct.0
+        it.is_direct.2 it.starts
 
-pub measure_is_emitted : (floats : Floats) → IsEmitted names floats (λ _. 0) measuring body
-unfolding encode indirect memory based head rex_prefix opcode_bytes
-measure_is_emitted floats linked x86 entry is_loaded start =
-    let (loads, rest) =
-      first_instruction linked entry (Mov Rax (Mem (below Rdi 8))) [ 0xc3 ] grind_qf
-        is_loaded.has_text in
-    (_,
-      is_emitted (scene_of (host_of x86) names floats entry 0 measuring) _ _ loads
-        (first_instruction linked _ Ret [] tt rest).0 start)
+  pub starts_at_entry : (processor it).program_counter it.start.cpu.registers ≡ entry it
+  starts_at_entry =
+      let has_entry : it.x86.setting.image.entry (routine_of it.site) ≡ some (entry it) =
+        rw (it.is_direct.2, ← it.is_direct.0)
+          (it.x86.is_linked.entry (routine_of (record it.site { way = 0 }))) in
+      cc only (has_entry, it.starts.is_call.is_at)
 
-is_monotone : IsMonotone measuring
-unfolding Run.load
-is_monotone _ _ _ (finished _) _ _ = inr refl
-is_monotone where_ held more (started table) bytes grows =
-    let from = table - 8 in
-    by_test (allowed can_read (perm_of (memory_of where_ held bytes)) 8 from)
-      (λ may.
-        let still : allowed can_read (perm_of (memory_of where_ more bytes)) 8 from ≡ true =
-          all_allowed can_read _ 8 from λ address high low.
-            grind_qf only (allowed_at can_read _ 8 from may address high low, grows address) in
-        inr (rw (may, still)))
-      λ may_not. inl (rw may_not)
+  pub may_return :
+      AllPass (is_private it.x86.setting it.start.memory) (range ((first it).register Rsp) 8)
+  may_return =
+      let passes = it.starts.is_call.passes in
+      let rsp = (first it).register Rsp in
+      let on_stack : (address : ℕ)
+          → rsp ≤ address
+          → address < rsp + 8
+          → in_range it.x86.setting.stack address ≡ true =
+        λ _ high low.
+          grind_qf only (high, low, passes.has_limit, passes.is_above_limit,
+            passes.has_result_place.is_above) in
+      record {
+        each = λ address high low.
+            frame_is_free
+              (scene_of (host_of it.x86) names
+                (record { nan = λ _ _ _. 0; nan3 = λ _ _ _ _. 0; above = λ _ _ _. 0 }) 0 0
+                subtracting)
+              f it.site it.start it.starts it.is_valid.0 address (omega only low)
+              (on_stack address high low);
+        is_low =
+            omega only (it.is_valid.0.is_mapped rsp (grind_qf only (on_stack rsp omega omega)));
+      }
 
-is_joined : (id : FunctionId) → IsJoinOf (wrapper id) body (whole id)
-is_joined id =
-    joins (wrapper id) body (of_are_inside (wrapper id).relocations _ refl, of_are_inside [] _ refl)
-      (omega only)
+  mod _ (builds_none : builds_tables f ≡ false) (last : Thread)
+      (is_last : resumed (after_prologue it.x86.setting.program.declarations f it.site) [] ≡ last)
+      (is_still : IsStill last) where
+    abbrev pub tree : Computation
+    tree = after_prologue it.x86.setting.program.declarations f it.site
 
-pub measure_is_right : (floats : Floats) (input : Input)
-    → function_of input.function ≡ measure
-    → (shapes_of input.layouts).shape (generic 0) ≡ none
-    → IsRight input needs (whole input.id)
-measure_is_right floats input is_measure is_open =
-    halves_are_right names floats input needs (wrapper input.id) body (whole input.id) measuring
-      (measure_is_lowered floats input is_measure is_open) is_monotone
-      (record {
-        last = measuring;
-        Given = λ _. Unit;
-        constants = λ _. 0;
-        refines = refines_itself measuring;
-        is_monotone = is_monotone;
-        is_provided = λ _ _ _ _. record { given = λ _ _ _ _ _ _. tt };
-        is_emitted = measure_is_emitted floats;
-      })
-      (is_joined input.id)
+    abbrev pub reserving : Thread
+    reserving = at_builtin (reserve for_frame) (λ _. tree) []
 
-suits_needs : (input : Input)
-    → function_of input.function ≡ measure
-    → (shapes_of input.layouts).shape (generic 0) ≡ none
-    → SuitsNeeds (plan_of input needs)
-suits_needs input is_measure is_open =
-    let has_open_repr = ap (repr_of_shape (shapes_of input.layouts) 0) is_open in
-    subst⁻¹
-      (λ (f : Function).
-        SuitsNeeds
-          (record (plan_of input needs) { f = f; is_plain = eqb f.generics.parameter_count 0 }))
-      is_measure
-      (record {
-        is_plain = refl;
-        same_generics = refl;
-        checks_terms = inl omega;
-        requires_open = λ _ _ listed repr. elim listed [
-          | inl is_result ↦ absurd (cc only (rw is_result at repr))
-          | inr (inl is_size) ↦ absurd (cc only (rw is_size at repr))
-          | inr (inr (inl is_unused)) ↦ inl (cc only (rw is_unused at repr, has_open_repr))
-          | inr (inr (inr never)) ↦ absurd never
-        ];
-        are_flat = λ _ listed. elim listed [
-          | inl is_result ↦ rw is_result
-          | inr (inl is_size) ↦ rw is_size
-          | inr (inr (inl is_unused)) ↦ rw is_unused
-          | inr (inr (inr never)) ↦ absurd never
-        ];
-        only_locals = λ _ listed. elim listed [
-          | inl is_first ↦ inr (inr (inl (ap generic is_first)))
-          | inr never ↦ absurd never
-        ];
-      })
+    abbrev pub Waits : Thread → Memory → ℕ → Type 0
+    Waits thread memory steps =
+        (memory ≡ it.start.memory)
+        × (((thread ≡ reserving) × (steps ≡ it.start.steps))
+            ⊎ ((thread ≡ last) × (steps ≡ it.start.steps + 1)))
 
-pub measure_is_compiled : (floats : Floats) (input : Input)
-    → function_of input.function ≡ measure
-    → (shapes_of input.layouts).shape (generic 0) ≡ none
-    → IsCompiledFrom input (whole input.id) needs
-measure_is_compiled floats input is_measure is_open = record {
-  suits = suits_needs input is_measure is_open;
-  has_bytes = omega;
-  is_right = measure_is_right floats input is_measure is_open;
-}
+    begins : it.start.thread ≡ reserving
+    begins =
+        it.starts.has_entered
+        ∙ ap
+            (λ found.
+              resumed
+                (tree_for it.x86.setting.program found
+                  (Invocation.call it.site.callee it.site.arguments it.site.result_type))
+                it.site.callers)
+            has_function
+        ∙ (rw (it.is_outermost, builds_none) (ap (λ n. at_node n []) (root-node _)))
+
+    pub is_quiet :
+        (thread : Thread) (memory : Memory) (steps : ℕ) → Waits thread memory steps → IsQuiet thread
+    is_quiet _ _ _ (_, inl (same, _)) = subst⁻¹ IsQuiet same tt
+    is_quiet _ _ _ (_, inr (same, _)) = subst⁻¹ IsQuiet same (still_is_quiet last is_still)
+
+    pub is_early : (thread : Thread) (memory : Memory) (steps : ℕ)
+        → Waits thread memory steps
+        → steps ≤ it.start.steps + 1
+    is_early _ _ _ (_, inl (_, same)) = omega only same
+    is_early _ _ _ (_, inr (_, same)) = omega only same
+
+    pub steps_on : (thread next : Thread) (memory : Memory) (steps : ℕ)
+        → Waits thread memory steps
+        → ThreadStep (program_in it.x86.setting) thread next
+        → Waits next memory (suc steps)
+          × ((frames : List Frame) → frames_after thread frames ≡ frames)
+    steps_on _ _ _ _ (kept, inl (same, count)) step = ((kept,
+          inr (past_reserve step (subst⁻¹ IsReserving same tt) ∙ ap after_reserve same ∙ is_last,
+            omega only count)),
+        λ frames. ap (λ t. frames_after t frames) same)
+    steps_on _ _ _ _ (_, inr (same, _)) step = absurd (no_step step (subst⁻¹ IsStill same is_still))
+
+    pub stores :
+        (o : MemoryOp) (next : MemoryAnswer o → Computation) (callers : List Caller)
+        (memory : Memory) (steps : ℕ) (choice : MemoryChoice o)
+        → Waits (at_builtin (on_memory o) next callers) memory steps
+        → (answer : MemoryAnswer o) × (after : Memory) × (perform_local memory o choice 0
+            ≡ done (answer, after))
+          × Waits (resumed (next answer) callers) after (suc steps)
+          × ((frames : List Frame)
+              → frames_after (at_builtin (on_memory o) next callers) frames ≡ frames)
+    stores _ _ _ _ _ _ (_, inl (same, _)) = absurd (subst⁻¹ IsReserving same tt)
+    stores _ _ _ _ _ _ (_, inr (same, _)) = absurd (subst⁻¹ IsStill same is_still)
+
+    pub has_begun :
+        (thread : Thread) (memory : Memory) (steps : ℕ) (next : Unit {0} → Computation)
+        (callers : List Caller)
+        → Waits thread memory steps
+        → thread ≡ at_builtin (reserve for_frame) next callers
+        → steps ≡ it.start.steps
+    has_begun _ _ _ _ _ (_, inl (_, count)) _ = count
+    has_begun _ _ _ _ _ (_, inr (same, _)) is_at =
+        absurd (subst IsStill (sym same ∙ is_at) is_still)
+
+    pub is_fine : (thread : Thread) (memory : Memory) (steps : ℕ)
+        → Waits thread memory steps
+        → IsWellFormed it.x86.setting memory it.start.cpu.bytes
+          × AllPass (is_private it.x86.setting memory) (range ((first it).register Rsp) 8)
+          × IsOffImage it.x86 memory
+    is_fine _ _ _ (same, _) = rw same (it.is_valid.0, may_return, it.is_off_image)
+
+    mod _ (Spot : ℕ → Core → Type 0)
+        (moves : (at : ℕ) (s : Core) → Spot at s → (at ≡ trap it) ⊎ Moves it Spot at s) where
+      abbrev pub IsBad : State (processor it) → Type 0
+      IsBad = Bad it Spot moves Waits 1 is_quiet is_early steps_on stores has_begun is_fine
+
+      pub chase : {Goal : State (processor it) → Type 0} {now : State (processor it)}
+          → Reaches (processor it) it.x86.setting Goal now
+          → IsBad now
+          → (later : State (processor it)) × IsBad later × Goal later
+      chase = follow it Spot moves Waits 1 is_quiet is_early steps_on stores has_begun is_fine
+
+      pub stays_valid :
+          (now : State (processor it)) → IsBad now → IsValid (processor it) it.x86.setting now
+      stays_valid =
+          is_valid it Spot moves Waits 1 is_quiet is_early steps_on stores has_begun is_fine
+
+      pub first_is_bad : Spot (entry it) (first it) → IsBad it.start
+      first_is_bad spot =
+          starts_badly it Spot moves Waits 1 is_quiet is_early steps_on stores has_begun is_fine
+            (subst⁻¹ (λ at. Spot at (first it)) starts_at_entry spot) (refl, inl (begins, refl))
+
+      mod _
+          (not_done : (now : State (processor it)) (at : ℕ) (s : Core)
+            → Spot at s
+            → Shows (x86_chip it.x86.machine) now.cpu.registers at s
+            → (exit : IsExit (processor it) it.x86.setting it.site it.start now)
+            → at_node (ret exit.result) [] ≡ last
+            → ⊥) where
+        pub never_done : (now : State (processor it))
+            → IsBad now
+            → Simulation
+                (processor it)
+                it.x86.setting now
+                (EndsCall (host_of it.x86) (function_of it.input.function) it.site it.start)
+            → ⊥
+        never_done origin is_bad simulation =
+            is_wrong it Spot moves Waits 1 is_quiet is_early steps_on stores has_begun is_fine
+              (EndsCall (host_of it.x86) (function_of it.input.function) it.site it.start)
+              (λ now bad ends.
+                let returning =
+                  ends.0.is_returning ∙ ap (at_node (ret ends.0.result)) it.is_outermost in
+                elim bad.waits.1 [
+                  | inl (same, _) ↦ subst⁻¹ IsReserving (sym returning ∙ same) tt
+                  | inr (same, _) ↦
+                      not_done now bad.at bad.s bad.spot bad.shows ends.0 (sym returning ∙ same)
+                ])
+              origin simulation is_bad
+              (elim is_bad.waits.1 [
+                | inl (_, count) ↦ omega only count
+                | inr (_, count) ↦ omega only count
+              ])
+
+      pub is_refuted :
+          Spot (entry it) (first it)
+          → ((now : State (processor it)) (at : ℕ) (s : Core)
+              → Spot at s
+              → Shows (x86_chip it.x86.machine) now.cpu.registers at s
+              → (exit : IsExit (processor it) it.x86.setting it.site it.start now)
+              → at_node (ret exit.result) [] ≡ last
+              → ⊥)
+          → Simulates
+          → ⊥
+      is_refuted spot not_done = never_done not_done it.start (first_is_bad spot)
+
+      pub is_refused :
+          Spot (entry it) (first it)
+          → ((now : State (processor it)) (at : ℕ) (s : Core)
+              → Spot at s
+              → Shows (x86_chip it.x86.machine) now.cpu.registers at s
+              → (exit : IsExit (processor it) it.x86.setting it.site it.start now)
+              → at_node (ret exit.result) [] ≡ last
+              → ⊥)
+          → IsRight it.input it.needs code
+          → ⊥
+      is_refused spot not_done is_right = is_refuted spot not_done (simulates is_right)

@@ -1,389 +1,305 @@
--- Copyright (c) 2018 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2022 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura
+-- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
+--
+-- ## Bootstrapping theorems about arrays
+--
+-- This file contains some theorems about `Array` and `List` needed for
+-- `mathlib.Core.Data.List.Impl`.
 
 from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Base.Data use ℕ_coded
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
 from mathlib.Base.Std.Pairs use PSigma
-from mathlib.Core.Control.Id use Id', Id-monad
-use mathlib.Core.Control.Id.Id
-from mathlib.Core.Core use InvImage
-from mathlib.Core.Data.List.Basic use List-has_membership
-from mathlib.Core.GetElem use ◌⟬◌⟭'◌, ◌⟬◌⟭ᵃ'◌
+from mathlib.Core.Control.Id use Id-monad
+from mathlib.Core.Core use dite-eq_left, dite-eq_right, ite-eq_left, ite-eq_right
+use mathlib.Core.Core.PSigma
+from mathlib.Core.Data.Array.Basic use Array-has_append
+from mathlib.Core.Data.List.Basic use List-has_append
+from mathlib.Core.GetElem use ◌⟬◌⟭ᵃ'◌
 from mathlib.Core.Prelude use
-    Array, Array-coded, BEq, Bool-decidable_eq, List-coded, Monad, Nat-dec_le, Nat-dec_lt,
-    Nat-decidable_eq, beq_of_decidable_eq, dite, if◌then◌else◌, pure⟨◌⟩, ◌==◌, ◌>>=⟨◌⟩◌
+    Array, Array-coded, Bool-decidable_eq, Monad, Nat-dec_le, Nat-dec_lt, dite, pure⟨◌⟩, ◌>>=⟨◌⟩◌
 use mathlib.Core.Prelude.Fin
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Append, Bool, Coded, El-coded, Enc, Fin, List, Membership, Mere, U, ap, ap₂, by_prf, dec, enc,
-    false, no_confusion_of_nat, out_eq, out_false, refl, suc, true, zero, Π_coded, Σ_coded, Ω, ℕ,
-    ◌++◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟨◌⟩, ⟪◌⟫
-from std.Bool use ◌&&◌
+    Coded, List, PUnit, U, ap, by_em, dec, fun_ext, in_refl, refl, suc, sym, zero, ℕ, ◌++◌, ◌+◌,
+    ◌<ᵖ◌, ◌<◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤◌, ⟨◌⟩
 from std.List use [], ◌∷◌
 pub mod Array where
-  pub from mathlib.Core.Prelude.Array use empty, empty_with_capacity, push, size
-pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use length-concat
-  pub from mathlib.Core.Prelude.List use length, to_array
+  pub from mathlib.Core.Data.Array.Basic.Array use
+      ext', foldl, foldl_m, foldl_m-loop-cases_zero_succ, foldl_m-loop-f, foldl_m-loop-lt-size,
+      foldr, foldr_m
+  pub from mathlib.Core.Prelude.Array use push, size
+  unfoldable pub from mathlib.Core.Data.Array.Basic.Array use
+      append, foldl_between, foldl_m-loop, foldl_m_between, foldr_between, foldr_m-fold,
+      foldr_m_between, to_list_append
+mod List where
+  pub from mathlib.Core.Data.List.Basic.List use
+      append-nil, append_assoc, concat-eq-append, drop, drop-zero, foldr, take, take-zero
+  pub from mathlib.Core.Data.List.Control.List use foldr_m
+  pub from mathlib.Core.Data.List.Lemmas.List use
+      foldl-eq-foldl_m, foldl_m-reverse, foldr-cons-eq-append', foldr-eq-foldr_m, reverse-append
+  pub from mathlib.Core.Data.List.TakeDrop.List use drop_of_length-le, take-concat-get, take-length
+  pub from mathlib.Core.GetElem.List use get_elem-cons-drop
+  pub from mathlib.Core.Prelude.List use get, length, to_array
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use reverse, reverse_aux
+  unfoldable pub from mathlib.Core.Data.List.Control.List use foldl_m
+  unfoldable pub from mathlib.Core.Prelude.List use foldl
 mod Nat where
   pub from mathlib.Algebra.Arithmetic.Nat use
-      le-add_right, le_of_lt, le_of_succ-le, sub-ne-zero_iff_lt, sub-one-lt, sub-succ-lt_self,
-      succ-lt-succ
+      ge_of_not-lt, le_of_lt, not-le_of_gt, succ-add, zero-add
   pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      le_refl, le_trans, lt-succ_self, lt_of_lt_of_le, sub-le, zero-lt-succ
-  pub from mathlib.Core.Prelude.Nat use Below, brec_on
+      le_refl, lt-add-one, lt-succ_self, lt_irrefl, lt_of_lt_of_le, zero-lt-succ
+  pub from mathlib.Base.Data.Nat use rec
+  pub from mathlib.Core.Prelude.Nat use brec_on-eq, brec_on-go
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
 mod WellFounded where
   pub mod Nat where
-    pub from mathlib.Core.Wf.WellFounded.Nat use fix, fix-eq
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- ### Preliminary theorems
+    pub from mathlib.Core.Wf.WellFounded.Nat use fix
 
 pub mod Array where
-  pub size-push {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : Array α} (v : α) → size (push xs v) ≡ size xs + 1
-  size-push v = List.length-concat
-
-  ext-ext_aux {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (as' bs : List α) (h₁ : List.length as' ≡ List.length bs)
-      (h₂ : (i : ℕ) (hi₁ : i < List.length as') (hi₂ : i < List.length bs)
-        → as' ⟬ i ⟭' hi₁ ≡ bs ⟬ i ⟭' hi₂)
-      → as' ≡ bs
-  ext-ext_aux [] [] h₁ h₂ = refl
-  ext-ext_aux [] (b ∷ bs) h₁ h₂ = absurd (out_false (no_confusion_of_nat (λ x. x) h₁))
-  ext-ext_aux (a ∷ xs) [] h₁ h₂ = absurd (out_false (no_confusion_of_nat (λ x. x) h₁))
-  ext-ext_aux (a ∷ xs) (b ∷ bs) h₁ h₂ = ap₂ ◌∷◌ (h₂ 0 (Nat.zero-lt-succ _) (Nat.zero-lt-succ _)) (
-      ext-ext_aux xs bs (ap (λ n. elim n [ zero ↦ 0 | suc m ↦ m ]) h₁)
-        λ i p q. h₂ (suc i) (Nat.succ-lt-succ p) (Nat.succ-lt-succ q))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {xs : Array α} where
-    pub ext :
-        {ys : Array α} (h₁ : size xs ≡ size ys)
-        (h₂ : (i : ℕ) (hi₁ : i < size xs) (hi₂ : i < size ys) → xs ⟬ i ⟭ᵃ' hi₁ ≡ ys ⟬ i ⟭ᵃ' hi₂)
-        → xs ≡ ys
-    ext {ys} h₁ h₂ = ap (λ l. record { to_list = l }) (ext-ext_aux xs.to_list ys.to_list h₁ h₂)
-
-    pub ext' : {ys : Array α} (h : xs.to_list ≡ ys.to_list) → xs ≡ ys
-    ext' h = let g : List α → Array α = λ l. record { to_list = l } in ap g h
-
-    pub get_elem-to_list :
-        {i : ℕ} (h : i < List.length xs.to_list) → xs.to_list ⟬ i ⟭' h ≡ xs ⟬ i ⟭ᵃ' h
-    get_elem-to_list h = refl
-
-  -- `a ∈ as'` is a predicate which asserts that `a` is in the array `as'`.
-  pub record Mem {ℓ} {α : Type ℓ} (as' : Array α) (a : α) : Type 0 where
-    pub val' : a ∈ as'.to_list
-
-  abbrev pub Memᵖ {ℓ} : {α : Type ℓ} (as' : Array α) → α → Ω
-  Memᵖ as' a = ⟪ Mem as' a ⟫
-
-  pub mod Mem where
-    mod _ {ℓ} {α : Type ℓ} {as' : Array α} {a : α} where
-      instance abbrev pub encodes : Enc (Mem as' a)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (Mem as' a)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (val : a ∈ as'.to_list) → Mem as' a
-      mk val = record { val' = val }
-
-    pub val {ℓ} : {α : Type ℓ} {as' : Array α} {a : α} (h : Mem as' a) → a ∈ as'.to_list
-    val h = h.val'
-
-  from Mem use encodes as Mem-encodes, mere as Mem-mere
-
-  instance abbrev pub has_membership {ℓ} : {α : Type ℓ} → Membership α (Array α)
-  has_membership = record { mem = Memᵖ }
-
-  pub mem_def {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {as' : Array α} → a ∈ as' ↔ a ∈ as'.to_list
-  unfolding ◌∈ᵖ◌
-  mem_def {a} {as'} = (λ h. (dec {P = Mem as' a} h).val', λ h. enc (Mem.mk h))
-
-pub from Array.Mem use encodes as Array-Mem-encodes, mere as Array-Mem-mere
-pub from Array use has_membership as Array-has_membership
-
-pub mod List where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub mem-to_array : {a : α} {l : List α} → a ∈ to_array l ↔ a ∈ l
-    mem-to_array = Array.mem_def
-
-    pub size-to_array : {as' : List α} → Array.size (to_array as') ≡ length as'
-    size-to_array = search
-
-pub mod Array where
-  mod _ {ℓ} {α : Type ℓ} (xs ys : Array α) where
-    mod _ (hsz : size xs ≐ size ys) where
-      -- ### Definitions
-
-      pub is_eqv_aux-lt-size_right : (i : ℕ) (h : suc i ≤ size xs) → i < size ys
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      is_eqv_aux-lt-size_right i h = rw (← out_eq hsz) h
-
-      unfoldable pub is_eqv_aux : (p : α → α → Bool) (i : ℕ) → i ≤ size xs → Bool
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      is_eqv_aux p zero _ = true
-      is_eqv_aux p (suc j) h' =
-          p (xs ⟬ j ⟭ᵃ' h') (ys ⟬ j ⟭ᵃ' is_eqv_aux-lt-size_right j h')
-          && is_eqv_aux p j
-              (Nat.le_trans {n = j} {m = j + 1} {k = size xs} (Nat.le-add_right j 1) h')
-
-    -- Returns `true` if `xs` and `ys` have the same length and they are pairwise related by `p`.
-    --
-    -- Short-circuits at the first non-related pair of elements.
-    unfoldable pub is_eqv : (p : α → α → Bool) → Bool
-    is_eqv p =
-        dite (size xs ≡ᵖ size ys) (λ h. is_eqv_aux h p (size xs) (Nat.le_refl (size xs))) λ _. false
-
-  instance abbrev pub has_beq {ℓ} : {α : Type ℓ} ⦃beα : BEq α⦄ → BEq (Array α)
-  has_beq = record { beq = λ xs ys. is_eqv xs ys ◌==◌ }
-
-  pub of_fn-go-is_lt {ℓ} : {n : ℕ} (i : ℕ) (h : suc i ≤ n) → n - i - 1 < n
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  of_fn-go-is_lt {n} i h =
-      Nat.lt_of_lt_of_le (Nat.sub-one-lt (Nat.sub-ne-zero_iff_lt.1 h)) (Nat.sub-le n i)
-
-  mod _ {ℓ} {α : Type ℓ} {n : ℕ} (f : Fin n → α) where
-    unfoldable pub of_fn-go : (acc : Array α) (i : ℕ) → i ≤ n → Array α
-    of_fn-go acc' zero _ = acc'
-    of_fn-go acc' (suc j) h' =
-        of_fn-go (push acc' (f (Fin.mk (n - j - 1) (of_fn-go-is_lt {ℓ} j h')))) j
-          (Nat.le_of_succ-le h')
-
-    -- Creates an array by applying `f` to each potential index in order, starting at `0`.
-    unfoldable pub of_fn : Array α
-    of_fn = of_fn-go (empty_with_capacity n) n (Nat.le_refl n)
-
-  -- Constructs an array that contains all the numbers from `0` to `n`, exclusive.
-  unfoldable pub range : (n : ℕ) → Array ℕ
-  range n = of_fn {n = n} λ i. i.val
-
-  abbrev pub foldl_m-loop-cases_zero_succ {ℓ} :
+  abbrev pub foldl_m-loop-cases_zero_succ-splitter {ℓ} :
       (motive : ℕ → Type ℓ) (i : ℕ) (h₁ : Unit {0} → motive 0) (h₂ : (i' : ℕ) → motive (suc i'))
       → motive i
-  foldl_m-loop-cases_zero_succ motive i h₁ h₂ = elim i as motive [ zero ↦ h₁ tt | suc n ↦ h₂ n ]
-
-  mod _ {ℓ κ μ} {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {m : U {κ} → Type μ}
-      ⦃cm : (a : U {κ}) → Coded (m a)⦄ ⦃monadm : Monad m⦄ where
-    abbrev pub foldl_m-loop-f :
-        (f₁ : β → α → m ⟨ β ⟩) (as' : Array α) (stop : ℕ) (h : stop ≤ size as') (i : ℕ)
-        (f₂ : Nat.Below {motive = λ _. ℕ → β → m ⟨ β ⟩} i) (j : ℕ) (b : β)
-        → m ⟨ β ⟩
-    foldl_m-loop-f f₁ as' stop h i f₂ j b =
-        dite (j <ᵖ stop)
-          (λ hlt.
-            (elim i as (λ i. Nat.Below {motive = λ _. ℕ → β → m ⟨ β ⟩} i → m ⟨ β ⟩) [
-              | zero ↦ λ _. pure⟨ monadm.to_pure ⟩ b
-              | suc _ ↦ λ x.
-                  ◌>>=⟨◌⟩◌ (f₁ b (as' ⟬ j ⟭ᵃ' Nat.lt_of_lt_of_le hlt h)) monadm.to_bind
-                    λ (x' : β). x.0 (j + 1) x'
-            ])
-              f₂)
-          λ _. pure⟨ monadm.to_pure ⟩ b
-
-    unfoldable pub foldl_m-loop :
-        (f : β → α → m ⟨ β ⟩) (as' : Array α) (stop : ℕ) (h : stop ≤ size as') (i j : ℕ) (b : β)
-        → m ⟨ β ⟩
-    foldl_m-loop f as' stop h i j b = Nat.brec_on i (foldl_m-loop-f f as' stop h) j b
-
-    -- Folds a monadic function over an array from the left, accumulating a value starting with
-    -- `init`. The accumulated value is combined with each element of the array in order, using `f`.
-    --
-    -- The parameters `start` and `stop` control the region of the array to be folded. Folding
-    -- proceeds from `start` (inclusive) to `stop` (exclusive), so no folding occurs unless
-    -- `start < stop`.
-    unfoldable pub foldl_m_between :
-        (f : β → α → m ⟨ β ⟩) (init : β) (as' : Array α) (start stop : ℕ) → m ⟨ β ⟩
-    foldl_m_between f init as' start stop =
-        let fold : (stop : ℕ) → stop ≤ size as' → m ⟨ β ⟩ =
-          λ stop h. foldl_m-loop f as' stop h (stop - start) start init in
-        dite (stop ≤ᵖ size as') (λ h. fold stop h) λ _. fold (size as') (Nat.le_refl (size as'))
-
-  -- `foldl_m_between` on the whole array.
-  abbrev pub foldl_m {ℓ κ μ} :
-      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {m : U {κ} → Type μ} ⦃cm : (a : U {κ}) → Coded (m a)⦄
-      ⦃monadm : Monad m⦄ (f : β → α → m ⟨ β ⟩) (init : β) (as' : Array α)
-      → m ⟨ β ⟩
-  foldl_m {m} f init as' = foldl_m_between {m = m} f init as' 0 (size as')
-
-  pub foldl_m-loop-lt-size {ℓ} :
-      {α : Type ℓ} (as' : Array α) (stop : ℕ) (h : stop ≤ size as') (j : ℕ) (hlt : j < stop)
-      → j < size as'
-  foldl_m-loop-lt-size as' stop h j hlt = Nat.lt_of_lt_of_le hlt h
-
-  mod _ {ℓ κ μ} {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {m : U {κ} → Type μ} where
-    mod _ ⦃cm : (a : U {κ}) → Coded (m a)⦄ ⦃monadm : Monad m⦄ where
-      abbrev pub foldr_m-fold-f :
-          (f₁ : α → β → m ⟨ β ⟩) (as' : Array α) (stop i : ℕ)
-          (f₂ : Nat.Below {motive = λ i. i ≤ size as' → β → m ⟨ β ⟩} i) (h : i ≤ size as') (b : β)
-          → m ⟨ β ⟩
-      foldr_m-fold-f f₁ as' stop i f₂ h b =
-          if (i == stop) ≡ᵖ true
-          then pure⟨ monadm.to_pure ⟩ b
-          else (elim i
-                as (λ x.
-                  x ≤ size as' → Nat.Below {motive = λ i. i ≤ size as' → β → m ⟨ β ⟩} x → m ⟨ β ⟩) [
-                    | zero ↦ λ _ _. pure⟨ monadm.to_pure ⟩ b
-                    | suc i ↦ λ x x'.
-                        let this : i < size as' = Nat.lt_of_lt_of_le (Nat.lt-succ_self i) x in
-                        ◌>>=⟨◌⟩◌ (f₁ (as' ⟬ i ⟭ᵃ' this) b) monadm.to_bind
-                          λ (x : β). x'.0 (Nat.le_of_lt this) x
-                  ])
-              h f₂
-
-      unfoldable pub foldr_m-fold :
-          (f : α → β → m ⟨ β ⟩) (as' : Array α) (stop i : ℕ) (h : i ≤ size as') (b : β) → m ⟨ β ⟩
-      foldr_m-fold f as' stop i h b = Nat.brec_on i (foldr_m-fold-f f as' stop) h b
-
-      -- Folds a monadic function over an array from the right, accumulating a value starting with
-      -- `init`. The accumulated value is combined with the each element of the list in reverse
-      -- order, using `f`.
-      --
-      -- The parameters `start` and `stop` control the region of the array to be folded. Folding
-      -- proceeds from `start` (exclusive) to `stop` (inclusive), so no folding occurs unless
-      -- `start > stop`.
-      unfoldable pub foldr_m_between :
-          (f : α → β → m ⟨ β ⟩) (init : β) (as' : Array α) (start stop : ℕ) → m ⟨ β ⟩
-      foldr_m_between f init as' start stop =
-          dite (start ≤ᵖ size as')
-            (λ h.
-              if stop <ᵖ start
-              then foldr_m-fold f as' stop start h init
-              else pure⟨ monadm.to_pure ⟩ init)
-            λ _.
-              if stop <ᵖ size as'
-              then foldr_m-fold f as' stop (size as') (Nat.le_refl (size as')) init
-              else pure⟨ monadm.to_pure ⟩ init
-
-    mod _ ⦃monadm : Monad m⦄ (f : α → m ⟨ β ⟩) (as' : Array α) where
-      abbrev pub map_m-map-unary-step : (i : ℕ) (bs : Array β)
-          → ((y : PSigma λ (_ : ℕ). Array β)
-              → InvImage ◌<ᵖ◌ (λ x. size as' - x.0) y (i, bs)
-              → m ⟨ Array β ⟩)
-          → m ⟨ Array β ⟩
-      map_m-map-unary-step i bs a =
-          dite (i <ᵖ size as')
-            (λ hlt.
-              ◌>>=⟨◌⟩◌ (f (as' ⟬ i ⟭ᵃ' hlt)) monadm.to_bind
-                λ (x : β). a (i + 1, push bs x) (Nat.sub-succ-lt_self (size as') i hlt))
-            λ _. pure⟨ monadm.to_pure ⟩ bs
-
-      unfoldable pub map_m-map-unary : (x : PSigma λ (_ : ℕ). Array β) → m ⟨ Array β ⟩
-      map_m-map-unary x =
-          WellFounded.Nat.fix {motive = λ _. m ⟨ Array β ⟩} (λ x. size as' - x.0)
-            (λ x. map_m-map-unary-step x.0 x.1) x
-
-      unfoldable pub map_m-map : (i : ℕ) (bs : Array β) → m ⟨ Array β ⟩
-      map_m-map i bs = map_m-map-unary (i, bs)
-
-      -- Applies the monadic action `f` to every element in the array, left-to-right, and returns
-      -- the array of results.
-      unfoldable pub map_m : m ⟨ Array β ⟩
-      map_m = map_m-map 0 (empty_with_capacity (size as'))
-
-  -- `foldr_m_between` on the whole array.
-  abbrev pub foldr_m {ℓ κ μ} :
-      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ {m : U {κ} → Type μ} ⦃cm : (a : U {κ}) → Coded (m a)⦄
-      ⦃monadm : Monad m⦄ (f : α → β → m ⟨ β ⟩) (init : β) (as' : Array α)
-      → m ⟨ β ⟩
-  foldr_m {m} f init as' = foldr_m_between {m = m} f init as' (size as') 0
-
-  pub map_m-map-eq_def {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {m : U {κ} → Type μ}
-      ⦃cm : (a : U {κ}) → Coded (m a)⦄ ⦃monadm : Monad m⦄ (f : α → m ⟨ β ⟩) (as' : Array α) (i : ℕ)
-      (bs : Array β)
-      → map_m-map {m = m} f as' i bs
-        ≡ dite
-            (i <ᵖ size as')
-            (λ hlt.
-              f (as' ⟬ i ⟭ᵃ' hlt)
-              >>=⟨ monadm.to_bind ⟩ λ (x : β). map_m-map {m = m} f as' (i + 1) (push bs x))
-            λ _. pure⟨ monadm.to_pure ⟩ bs
-  unfolding map_m-map map_m-map-unary
-  map_m-map-eq_def f as' i bs = rw WellFounded.Nat.fix-eq
-
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- Folds a function over an array from the left, accumulating a value starting with `init`. The
-    -- accumulated value is combined with the each element of the array in order, using `f`.
-    --
-    -- The parameters `start` and `stop` control the region of the array to be folded. Folding
-    -- proceeds from `start` (inclusive) to `stop` (exclusive), so no folding occurs unless
-    -- `start < stop`.
-    unfoldable pub foldl_between : (f : β → α → β) (init : β) (as' : Array α) (start stop : ℕ) → β
-    foldl_between f init as' start stop = Id.run (
-        foldl_m_between {m = λ a. Id' a.carrier} ⦃cm = λ a. a.coded⦄
-          (λ x₁ x₂. pure⟨ Id.monad.to_pure ⟩ (f x₁ x₂)) init as' start stop)
-
-    -- Folds a function over an array from the right, accumulating a value starting with `init`. The
-    -- accumulated value is combined with the each element of the array in reverse order, using `f`.
-    --
-    -- The parameters `start` and `stop` control the region of the array to be folded. Folding
-    -- proceeds from `start` (exclusive) to `stop` (inclusive), so no folding occurs unless
-    -- `start > stop`.
-    unfoldable pub foldr_between : (f : α → β → β) (init : β) (as' : Array α) (start stop : ℕ) → β
-    foldr_between f init as' start stop = Id.run (
-        foldr_m_between {m = λ a. Id' a.carrier} ⦃cm = λ a. a.coded⦄
-          (λ x₁ x₂. pure⟨ Id.monad.to_pure ⟩ (f x₁ x₂)) init as' start stop)
-
-    -- Applies a function to each element of the array, returning the resulting array of values.
-    unfoldable pub map : (f : α → β) (as' : Array α) → Array β
-    map f as' = Id.run (map_m {m = λ α. Id' α.carrier} (λ x. pure⟨ Id.monad.to_pure ⟩ (f x)) as')
-
-  -- `foldl_between` on the whole array.
-  abbrev pub foldl {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ (f : β → α → β) (init : β) (as' : Array α) → β
-  foldl f init as' = foldl_between f init as' 0 (size as')
-
-  -- `foldr_between` on the whole array.
-  abbrev pub foldr {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β → β) (init : β) (as' : Array α) → β
-  foldr f init as' = foldr_between f init as' (size as') 0
+  foldl_m-loop-cases_zero_succ-splitter motive i h₁ h₂ = elim i as motive [
+    | zero ↦ h₁ tt
+    | suc n ↦ h₂ n
+  ]
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- Prepends an array to a list. The elements of the array are at the beginning of the resulting
-    -- list.
-    --
-    -- Equivalent to the underlying list of `as'` followed by `l`.
-    unfoldable pub to_list_append : (as' : Array α) (l : List α) → List α
-    to_list_append as' l = foldr_between ◌∷◌ l as' (size as') 0
+    foldl_m-loop-eq_def {κ μ} :
+        {β : Type κ} ⦃cβ : Coded β⦄ {m : U {κ} → Type μ} ⦃cm : (a : U {κ}) → Coded (m a)⦄
+        ⦃monadm : Monad {κ, μ} m⦄ (f : β → α → m ⟨ β ⟩) (as' : Array α) (stop : ℕ)
+        (h : stop ≤ size as') (i j : ℕ) (b : β)
+        → foldl_m-loop {m = m} f as' stop h i j b
+          ≡ dite
+              (j <ᵖ stop)
+              (λ hlt. elim i as (λ _. m ⟨ β ⟩) [
+                | zero ↦ pure⟨ monadm.to_pure ⟩ b
+                | suc i' ↦
+                    f b (as' ⟬ j ⟭ᵃ' Nat.lt_of_lt_of_le hlt h)
+                    >>=⟨ monadm.to_bind ⟩ foldl_m-loop {m = m} f as' stop h i' (j + 1)
+              ])
+              λ _. pure⟨ monadm.to_pure ⟩ b
+    unfolding foldl_m-loop
+    foldl_m-loop-eq_def {β} {m} ⦃monadm⦄ f as' stop h i j b =
+        let h'' : j < stop → j < size as' = λ x. Nat.lt_of_lt_of_le x h in
+        dec (
+          rw (Nat.brec_on-eq i (foldl_m-loop-f f as' stop h)) (
+            by_em (j < stop)
+              (λ h₃.
+                let h₄ = Nat.lt_of_lt_of_le h₃ h in
+                let h₅ = Nat.lt_of_lt_of_le h₃ h in
+                simp (dite-eq_left h₃) (
+                  foldl_m-loop-cases_zero_succ-splitter
+                    (λ i.
+                      foldl_m-loop-cases_zero_succ
+                        (λ i.
+                          (Nat.rec {motive = λ _. U} ⟨ PUnit ⟩
+                            (λ _ n_ih.
+                              let instance cn_ih = n_ih.coded in
+                              ⟨ (ℕ → β → m ⟨ β ⟩) × n_ih.carrier ⟩)
+                            i).carrier
+                          → m ⟨ β ⟩)
+                        i (λ _ _. pure⟨ monadm.to_pure ⟩ b)
+                        (λ _ x. ◌>>=⟨◌⟩◌ (f b (as' ⟬ j ⟭ᵃ' h₅)) monadm.to_bind (x.0 (j + 1)))
+                        (Nat.brec_on-go i (foldl_m-loop-f {m = m} f as' stop h)).1
+                      ≐ foldl_m-loop-cases_zero_succ (λ _. m ⟨ β ⟩) i
+                          (λ _. pure⟨ monadm.to_pure ⟩ b)
+                          λ i'.
+                            ◌>>=⟨◌⟩◌ (f b (as' ⟬ j ⟭ᵃ' h₄)) monadm.to_bind
+                              (foldl_m-loop {m = m} f as' stop h i' (j + 1)))
+                    i (λ _. in_refl) λ _. in_refl))
+              λ h₃. rw (dite-eq_right h₃, dite-eq_right h₃) in_refl))
 
-    -- Appends two arrays. Normally used via the `++` operator.
-    unfoldable pub append : (as' bs : Array α) → Array α
-    append as' bs = foldl_between push as' bs 0 (size bs)
+    foldl_m-to_list-aux-unary {κ μ} :
+        {xs : Array α}
+        (x : PSigma λ (m : U {κ} → U {μ}). PSigma λ (β : U {κ}).
+          PSigma λ (_ : Monad {κ, μ} λ a. (m a).carrier).
+            PSigma λ (_ : β.carrier → α → (m β).carrier).
+              PSigma λ (i : ℕ). PSigma λ (j : ℕ). PSigma λ (_ : size xs ≤ i + j). β.carrier)
+        → let instance cx = x.1.0.coded in
+          foldl_m-loop ⦃cm = λ a. (x.0 a).coded⦄ ⦃monadm = x.1.1.0⦄ x.1.1.1.0 xs
+            (size xs)
+            (Nat.le_refl (size xs))
+            x.1.1.1.1.0 x.1.1.1.1.1.0 x.1.1.1.1.1.1.1
+          ≡ List.foldl_m ⦃monadm = x.1.1.0⦄ x.1.1.1.0 x.1.1.1.1.1.1.1
+              (List.drop x.1.1.1.1.1.0 xs.to_list)
+    unfolding List.foldl_m
+    foldl_m-to_list-aux-unary {xs} x =
+        WellFounded.Nat.fix
+          {motive = λ x.
+            let instance cx = x.1.0.coded in
+            foldl_m-loop ⦃cm = λ a. (x.0 a).coded⦄ ⦃monadm = x.1.1.0⦄ x.1.1.1.0 xs (size xs)
+              (Nat.le_refl (size xs)) x.1.1.1.1.0 x.1.1.1.1.1.0 x.1.1.1.1.1.1.1
+            ≡ List.foldl_m ⦃monadm = x.1.1.0⦄ x.1.1.1.0 x.1.1.1.1.1.1.1
+                (List.drop x.1.1.1.1.1.0 xs.to_list)}
+          (λ x. PSigma.cases_on x λ _ β. PSigma.cases_on β λ _ i. PSigma.cases_on i λ _ f.
+            PSigma.cases_on f
+              λ _ i. PSigma.cases_on i λ i j. PSigma.cases_on j λ _ H. PSigma.cases_on H λ _ _. i)
+          (λ (m, (β', i)) a.
+            let instance cβ = β'.coded in
+            let instance cm = (m β').coded in
+            let (i, (f', (l, (j', (H', b))))) = i in
+            rw (foldl_m-loop-eq_def ⦃cm = λ a. (m a).coded⦄ ⦃monadm = i⦄) (
+              by_em (j' < size xs)
+                (λ h.
+                  rw (dite-eq_left h)
+                    let h₂ = foldl_m-loop-lt-size xs (size xs) (Nat.le_refl (size xs)) j' h in
+                      foldl_m-loop-cases_zero_succ-splitter
+                        (λ i₄.
+                          l ≡ i₄
+                          → foldl_m-loop-cases_zero_succ (λ _. (m β').carrier) l
+                              (λ _. pure⟨ i.to_pure ⟩ b)
+                              (λ i'.
+                                f' b (xs ⟬ j' ⟭ᵃ' h₂)
+                                >>=⟨ i.to_bind ⟩
+                                  foldl_m-loop ⦃cm = λ a. (m a).coded⦄ ⦃monadm = i⦄ f' xs (size xs)
+                                    (Nat.le_refl (size xs)) i' (j' + 1))
+                            ≡ List.foldl_m ⦃monadm = i⦄ f' b (List.drop j' xs.to_list))
+                        l
+                        (λ _ h''.
+                          rw h''
+                            let H'' : size xs ≤ 0 + j' = rw h'' at H' in
+                              absurd (Nat.not-le_of_gt h (rw (← Nat.zero-add j') H'')))
+                        (λ i' h''.
+                          rw h''
+                            let H'' : size xs ≤ suc i' + j' = rw h'' at H' in
+                              _
+                              ≡⟨ (λ i₄.
+                                  i.bind β' β'
+                                    (f' b
+                                      (xs ⟬ j' ⟭ᵃ' Nat.lt_of_lt_of_le h (Nat.le_refl (size xs))))
+                                    λ x.
+                                      a (m, (β', (i, (f', (i', (j' + 1, (rw Nat.succ-add at H'',
+                                          x)))))))
+                                        (rw h'' (Nat.lt-add-one i')) i₄) ⟩
+                                (f' b (xs ⟬ j' ⟭ᵃ' h₂) >>=⟨ i.to_bind ⟩ λ (x : β'.carrier).
+                                List.foldl_m ⦃monadm = i⦄ f' x (List.drop (j' + 1) xs.to_list))
+                              ≡⟨ (rw (← List.get_elem-cons-drop h) refl) ⟩ _ ∎)
+                        refl)
+                λ h. rw (dite-eq_right h, List.drop_of_length-le (Nat.ge_of_not-lt h))))
+          x
 
-    instance abbrev pub has_append : Append (Array α)
-    has_append = record { append = append }
+  mod _ {ℓ κ μ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {β : Type ℓ} ⦃cβ : Coded β⦄
+      {α : Type μ} ⦃cα : Coded α⦄ ⦃monadm : Monad m⦄ {f : β → α → m ⟨ β ⟩} where
+    foldl_m-to_list-aux : {xs : Array α} {i j : ℕ} (H : size xs ≤ i + j) {b : β}
+        → foldl_m-loop {m = m} f xs (size xs) (Nat.le_refl (size xs)) i j b
+          ≡ List.foldl_m {m = m} f b (List.drop j xs.to_list)
+    foldl_m-to_list-aux {i} {j} H {b} =
+        foldl_m-to_list-aux-unary (λ a. ⟨ m a ⟩, (⟨ β ⟩, (monadm, (f, (i, (j, (H, b)))))))
 
-    -- Appends the contents of array of arrays into a single array. The resulting array contains the
-    -- same elements as the nested arrays in the same order.
-    unfoldable pub flatten : (xss : Array (Array α)) → Array α
-    flatten xss = foldl_between ◌++◌ empty xss 0 (size xss)
+    pub foldl_m-to_list : {init : β} {xs : Array α}
+        → List.foldl_m {m = m} f init xs.to_list ≡ foldl_m_between {m = m} f init xs 0 (size xs)
+    unfolding foldl_m_between List.foldl_m Nat.sub
+    foldl_m-to_list {xs} = sym (
+        rw (dite-eq_left (Nat.le_refl (size xs)), foldl_m-to_list-aux (Nat.le_refl (size xs)),
+            List.drop-zero)
+          refl)
 
-    -- Returns the array of elements in `as'` for which `p` returns `true`.
-    --
-    -- Only elements from `start` (inclusive) to `stop` (exclusive) are considered. Elements outside
-    -- that range are discarded.
-    unfoldable pub filter_between : (p : α → Bool) (as' : Array α) (start stop : ℕ) → Array α
-    filter_between p as' start stop =
-        foldl_between (λ acc a. if p a ≡ᵖ true then push acc a else acc) (List.to_array []) as'
-          start stop
+  pub foldl-to_list {ℓ κ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {α : Type κ} ⦃cα : Coded α⦄ (f : β → α → β) {init : β}
+      {xs : Array α}
+      → List.foldl f init xs.to_list ≡ foldl_between f init xs 0 (size xs)
+  unfolding foldl_between Nat.sub
+  foldl-to_list f {xs} =
+      rw List.foldl-eq-foldl_m
+        unfold foldl_m_between List.foldl_m in
+          sym (
+            rw (dite-eq_left (Nat.le_refl (size xs)), foldl_m-to_list-aux (Nat.le_refl (size xs)),
+                List.drop-zero)
+              refl)
 
-  -- `filter_between` on the whole array.
-  abbrev pub filter {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (as' : Array α) → Array α
-  filter p as' = filter_between p as' 0 (size as')
+  foldr_m-eq-reverse-foldl_m-to_list-aux {ℓ κ μ} :
+      {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type μ} ⦃cα : Coded α⦄ {β : Type ℓ}
+      ⦃cβ : Coded β⦄ ⦃monadm : Monad {ℓ, κ} m⦄ {f : α → β → m ⟨ β ⟩} {xs : Array α} {init : β}
+      {i : ℕ} (h : i ≤ size xs)
+      → List.foldl_m {m = m} (λ x y. f y x) init (List.reverse (List.take i xs.to_list))
+        ≡ foldr_m-fold {m = m} f xs 0 i h init
+  unfolding foldr_m-fold List.foldl_m List.reverse List.reverse_aux
+  foldr_m-eq-reverse-foldl_m-to_list-aux {xs} {i = zero} h =
+      rw (List.take-zero {l = xs.to_list}) refl
+  foldr_m-eq-reverse-foldl_m-to_list-aux {m} ⦃monadm = mm⦄ {f} {xs} {init} {i = suc i} h =
+      rw (← List.take-concat-get (Nat.lt_of_lt_of_le (Nat.lt-succ_self i) h), List.concat-eq-append,
+          List.reverse-append)
+        (ap
+          (◌>>=⟨◌⟩◌
+            (f
+              (List.get xs.to_list
+                (Fin.mk {n = List.length xs.to_list} i (Nat.lt_of_lt_of_le (Nat.lt-succ_self i) h)))
+              init)
+            mm.to_bind)
+          (fun_ext λ s.
+            foldr_m-eq-reverse-foldl_m-to_list-aux {m = m} {f = f} {xs = xs} {init = s} {i = i}
+              (Nat.le_of_lt (Nat.lt_of_lt_of_le (Nat.lt-succ_self i) h))))
 
-  -- Applies a function that returns an array to each element of an array. The resulting arrays are
-  -- appended.
-  unfoldable pub flat_map {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃cβ : Coded β⦄ (f : α → Array β) (as' : Array α) → Array β
-  flat_map f as' = foldl_between (λ bs a. bs ++ f a) empty as' 0 (size as')
+  mod _ {ℓ κ μ} {m : U {ℓ} → Type κ} ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ {α : Type μ} ⦃cα : Coded α⦄
+      {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃monadm : Monad m⦄ {f : α → β → m ⟨ β ⟩} {init : β}
+      {xs : Array α} where
+    pub foldr_m-eq-reverse-foldl_m-to_list :
+        foldr_m_between {m = m} f init xs (size xs) 0
+        ≡ List.foldl_m {m = m} (λ x y. f y x) init (List.reverse xs.to_list)
+    unfolding foldr_m_between List.foldl_m List.reverse List.reverse_aux
+    foldr_m-eq-reverse-foldl_m-to_list = go xs.to_list
+      where
+        go : (l : List α)
+            → foldr_m_between {m = m} f init (List.to_array l) (List.length l) 0
+              ≡ List.foldl_m {m = m} (λ x y. f y x) init (List.reverse l)
+        go [] =
+            rw (dite-eq_left (Nat.le_refl 0),
+                ite-eq_right {c = 0 <ᵖ 0} (λ z. Nat.lt_irrefl 0 z) {α = m ⟨ β ⟩})
+              refl
+        go (a ∷ l) =
+            rw (dite-eq_left (Nat.le_refl (List.length (a ∷ l))),
+                ite-eq_left (Nat.zero-lt-succ (List.length l)) {α = m ⟨ β ⟩})
+              (sym (
+                rw (List.take-length {l = a ∷ l}) at (
+                  foldr_m-eq-reverse-foldl_m-to_list-aux {m = m} {f = f}
+                    {xs = List.to_array (a ∷ l)} {init = init}
+                    (Nat.le_refl (List.length (a ∷ l))))))
 
-pub from Array use has_beq as Array-has_beq, has_append as Array-has_append
+    pub foldr_m-to_list :
+        List.foldr_m {m = m} f init xs.to_list ≡ foldr_m_between {m = m} f init xs (size xs) 0
+    foldr_m-to_list = rw (foldr_m-eq-reverse-foldl_m-to_list, List.foldl_m-reverse)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub foldr-to_list {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (f : α → β → β) {init : β} {xs : Array α}
+        → List.foldr f init xs.to_list ≡ foldr_between f init xs (size xs) 0
+    unfolding foldr_between
+    foldr-to_list f = grind (foldr_m-to_list, List.foldr-eq-foldr_m)
+
+    pub to_list-push : {xs : Array α} {x : α} → (push xs x).to_list ≡ xs.to_list ++ x ∷ []
+    to_list-push = List.concat-eq-append
+
+    pub to_list_append-eq : {xs : Array α} {l : List α} → to_list_append xs l ≡ xs.to_list ++ l
+    unfolding to_list_append
+    to_list_append-eq = sym (foldr-to_list ◌∷◌) ∙ List.foldr-cons-eq-append'
+
+    pub append-eq-append : {xs ys : Array α} → append xs ys ≡ xs ++ ys
+    append-eq-append = refl
+
+    pub to_list-append : {xs ys : Array α} → (xs ++ ys).to_list ≡ xs.to_list ++ ys.to_list
+    unfolding append List.foldl
+    to_list-append {xs} {ys} = rw (← append-eq-append, ← foldl-to_list) (go xs ys.to_list)
+      where
+        go : (a : Array α) (l : List α)
+            → (List.foldl (λ x x'. push x x') a l).to_list ≡ a.to_list ++ l
+        go a [] = sym (List.append-nil a.to_list)
+        go a (b ∷ l) = go (push a b) l ∙ rw to_list-push (List.append_assoc a.to_list [ b ] l)
+
+    pub append-empty : {xs : Array α} → xs ++ List.to_array [] ≡ xs
+    append-empty = ext' (rw to_list-append (List.append-nil _))
+
+    pub empty-append : {xs : Array α} → List.to_array [] ++ xs ≡ xs
+    empty-append = ext' (to_list-append ∙ refl)
+
+    pub append_assoc : {xs ys zs : Array α} → xs ++ ys ++ zs ≡ xs ++ (ys ++ zs)
+    append_assoc {xs} {ys} {zs} = ext' (
+        rw (to_list-append, to_list-append, to_list-append, to_list-append)
+          (List.append_assoc xs.to_list ys.to_list zs.to_list))
 
 -- ── rulesets
-pub ruleset simps = (Array.size-push, List.mem-to_array)
+pub ruleset simps = (Array.to_list-push, Array.foldl_m-to_list, Array.foldl-to_list,
+    Array.to_list-append, Array.append_assoc, Array.to_list_append-eq, Array.append-empty,
+    Array.empty-append)

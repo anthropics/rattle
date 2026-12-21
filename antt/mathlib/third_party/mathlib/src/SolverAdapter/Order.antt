@@ -2,230 +2,278 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Where `linarith` runs: `over_ring R`, `over_field K`, `over_int`. Every law comes from a field of
--- a class, or from `native.Int`.
-from Prim.Axiom use lem
-from mathlib.Algebra.Arithmetic.Int use Ltᵖ as Int-Ltᵖ, has_le as Int-has_le, has_lt as Int-has_lt
-from mathlib.Algebra.Field.Defs use Field
-from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing
-from mathlib.Algebra.Ring.Defs use CommRing
-from mathlib.Base.Int use ℤ
-use mathlib.Base.Notation
-from mathlib.Base.Notation use ◌<ᵖ◌, ◌<◌, ◌≤ᵖ◌, ◌≤◌
-from mathlib.Base.Plain use out_eq, out_or
-from mathlib.Base.Prop use El-prop
+-- `by_order` on codes: propositional logic, with `≤ᵖ`, `<ᵖ` and `≡ᵖ` of one order between ⊔, ⊓, ⊤,
+-- ⊥ and atoms. The order is named by any point of its carrier; `LinearOrders`, `Lattices` and
+-- `Bounds` have the other classes. Every law comes from a field of a class.
+from Prim.Native.Nat use ℕ
+from mathlib.Base.Codes use Ω_coded
+from mathlib.Base.Logic use El-eq, El-iff, El-true, ⊤ᵖ, ⊥ᵖ, ◌→ᵖ◌, ◌↔ᵖ◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌
+from mathlib.Base.Notation use Le as LE, Lt, Max, Min, max, min, ◌<ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌
+from mathlib.Base.Plain use in_eq, out_eq
+from mathlib.Base.Prop use El, iff_of_eq, propext, Ω
 from mathlib.Base.Sets.Iter use Coded
-from mathlib.Order.Defs.LinearOrder use LinearOrder, LinearOrder-to_partial_order
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt
-from mathlib.SolverAdapter.Field use
-    any_field_setting, field, inverse, one-ne-zero, rational_setting
-from mathlib.SolverAdapter.Int use ℤ_ring
-from mathlib.SolverAdapter.Linarith use LinearBy, Signs, itself
-pub from mathlib.SolverAdapter.Linarith use by_numbers, linarith, nlinarith, ◌✕◌
-from mathlib.SolverAdapter.Ring use ring, ring_setting
-use native.Int as Z
-from native.Int use linear
-from solver.Facts use Facts
-use solver.Laws
-from solver.Linarith use Linear, of_integers
-from solver.Ordered use Ordered, char_zero, square_nonneg
-from solver.Ring use Setting
-from std.Bool use false
-use std.Logic.Or
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-mod Int where
-  pub from mathlib.Base.Int.Int use le_elim, le_intro
+from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder
+from mathlib.SolverAdapter.Logic use L
+from mathlib.SolverAdapter.Shut use Go, go, seal
+from solver.Algebra use Holds
+from solver.Exponent use at
+from solver.Facts use Passes
+use solver.Order as Solver
+from solver.Order use Kind, Order, Point, absent, claim, follows, holds, none, over, var, ◌&◌
+from std.Bool use false, true
+from std.List use List, []
+from std.Logic use ◌↔◌
+from std.Path use ap₂, refl, subst, subst⁻¹, ◌∙◌, ◌≡◌
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃o : LinearOrder R⦄ where
-  pub le_antisymm : (x y : R) → x ≤ y → y ≤ x → x ≡ y
-  le_antisymm x y h k = out_eq (o.le_antisymm' x y h k)
+pub record Over {ℓ} (α : Type ℓ) : Type (ℓ + 1) where
+  pub coded : Coded α
+  pub pre : Preorder α
+  pub join : α → α → α
+  pub meet : α → α → α
+  pub top : α
+  pub bot : α
+  pub kind : Kind
+  pub le_antisymm :
+      let instance i = pre.to_le in Holds kind.antisym → (a b : α) → a ≤ b → b ≤ a → El (a ≡ᵖ b)
+  pub le_of_not_le : let instance i = pre.to_le in Holds kind.total → (a b : α) → ¬ (a ≤ b) → b ≤ a
+  pub join_le_iff :
+      let instance i = pre.to_le in
+      Holds kind.joins → (a b c : α) → (join a b ≤ c) ↔ (a ≤ c × b ≤ c)
+  pub le_meet_iff :
+      let instance i = pre.to_le in
+      Holds kind.meets → (a b c : α) → (c ≤ meet a b) ↔ (c ≤ a × c ≤ b)
+  pub le_top : let instance i = pre.to_le in Holds kind.tops → (a : α) → a ≤ top
+  pub bot_le : let instance i = pre.to_le in Holds kind.bots → (a : α) → bot ≤ a
 
-  pub le_of_lt : (x y : R) → x < y → x ≤ y
-  le_of_lt x y h = ((o.lt_iff_le_not_ge' x y).0 h).0
+abbrev pub Le {ℓ} : {α : Type ℓ} → Preorder α → α → α → Type 0
+Le p a b = ◌≤◌ ⦃i = p.to_le⦄ a b
 
-  pub not-le_of_lt : (x y : R) → x < y → ¬ (y ≤ x)
-  not-le_of_lt x y h = ((o.lt_iff_le_not_ge' x y).0 h).1
-
-  pub lt_of_not-le : (x y : R) → ¬ (y ≤ x) → x < y
-  lt_of_not-le x y n =
-      let below : x ≤ y =
-        Or.«elim» (El-prop _) (out_or (o.le_total' x y)) (λ h. h) λ h. absurd (n h) in
-      (o.lt_iff_le_not_ge' x y).1 (below, n)
-
-  pub le_of_not-lt : (x y : R) → ¬ (y < x) → x ≤ y
-  le_of_not-lt x y n = elim (lem (x ≤ y) (El-prop _)) [
-    | yes h ↦ h
-    | no k ↦ absurd (n (lt_of_not-le y x k))
-  ]
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  abbrev pub Strict : CommRing R → LinearOrder R → Type ℓ
-  Strict c o = IsStrictOrderedRing R ⦃sR = c.to_semiring⦄ ⦃oR = o.to_partial_order⦄
-
-  mod _ (c : CommRing R) ⦃o : LinearOrder R⦄ (s : Strict c o) where
-    infixl 65 ◌+◌
-    infixl 70 ◌*◌
-    open (ring c λ x. x) use semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, mul-zero}
-
-    pub add-le-add_right : (x y z : R) → x ≤ y → x + z ≤ y + z
-    add-le-add_right x y z h = s.add_le_add_left' x y h z
-
-    pub ring_mul-pos : (x y : R) → 𝟘 < x → 𝟘 < y → 𝟘 < x * y
-    ring_mul-pos x y h k = subst (λ w. w < x * y) (mul-zero x) (s.mul_lt_mul_of_pos_left' x h 𝟘 y k)
-
-    pub mul_nonneg : (x y : R) → 𝟘 ≤ x → 𝟘 ≤ y → 𝟘 ≤ x * y
-    mul_nonneg x y h k = go (lem (𝟘 < x) (El-prop _)) (lem (𝟘 < y) (El-prop _))
-      where
-        of_zero : x * y ≡ 𝟘 → 𝟘 ≤ x * y
-        of_zero e = subst (λ w. 𝟘 ≤ w) (sym e) (o.le_refl' 𝟘)
-
-        go : Dec (𝟘 < x) → Dec (𝟘 < y) → 𝟘 ≤ x * y
-        go (yes p) (yes q) = le_of_lt 𝟘 (x * y) (ring_mul-pos x y p q)
-        go (yes p) (no n) =
-            of_zero (ap (λ w. x * w) (le_antisymm y 𝟘 (le_of_not-lt y 𝟘 n) k) ∙ mul-zero x)
-        go (no n) d = of_zero (
-            ap (λ w. w * y) (le_antisymm x 𝟘 (le_of_not-lt x 𝟘 n) h)
-            ∙ Laws.zero-mul (ring c λ w. w).semiring y)
-
-    pub ring_zero-lt-one : 𝟘 < 𝟙
-    ring_zero-lt-one =
-        lt_of_not-le 𝟘 𝟙 λ h.
-          one-ne-zero (ring c λ x. x).semiring s.to_nontrivial (le_antisymm 𝟙 𝟘 h s.zero_le_one')
-
-    abbrev pub ordered : (inv : R → R) → Ordered {ℓ, 0} (ring c inv)
-    ordered inv = record {
-      ◌≤◌ = λ x y. x ≤ y;
-      ◌<◌ = λ x y. x < y;
-      le_trans = o.le_trans';
-      le_antisymm = le_antisymm;
-      le_of_lt = le_of_lt;
-      not_le_of_lt = not-le_of_lt;
-      lt_of_not_le = lt_of_not-le;
-      le_of_not_lt = le_of_not-lt;
-      add-le-add_right = add-le-add_right;
-      mul_nonneg = mul_nonneg;
-      mul_pos = ring_mul-pos;
-      zero_lt_one = ring_zero-lt-one;
-    }
-
-    abbrev pub ring_linear : Linear {ℓ, 0} R
-    ring_linear = record {
-      T = ring_setting c;
-      add-neg = (ring c λ x. x).add-neg;
-      O = ordered λ x. x;
-      whole = false;
-      step = absurd;
-    }
-
-  abbrev pub field_linear :
-      (c : Field R) ⦃o : LinearOrder R⦄ → Strict c.to_comm_ring o → Linear {ℓ, 0} R
-  field_linear c s =
-      let O = ordered c.to_comm_ring s (inverse c.to_inv) in
-      record {
-        T = rational_setting c (char_zero O);
-        add-neg = (field c).ring.add-neg;
-        O = O;
-        whole = false;
-        step = absurd;
-      }
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  abbrev pub signs : Setting R → LinearOrder R → Signs R
-  signs T o = record { T = T; le = λ x y. ◌≤◌ ⦃i = o.to_le⦄ x y; lt = λ x y. ◌<◌ ⦃i = o.to_lt⦄ x y }
-
-  abbrev pub ring_by :
-      (c : CommRing R) ⦃o : LinearOrder R⦄ → Strict c o → LinearBy (signs (ring_setting c) o)
-  ring_by c s = record {
-    L = ring_linear c s;
-    same = λ m ρ σ a. refl;
-    same_le = refl;
-    same_lt = refl;
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  abbrev pub in_preorder : ⦃o : Preorder α⦄ → α → Over α
+  in_preorder ⦃o⦄ x = record {
+    coded = cα;
+    pre = o;
+    join = absent;
+    meet = absent;
+    top = absent x x;
+    bot = absent x x;
+    kind = record {
+      antisym = false;
+      total = false;
+      joins = false;
+      meets = false;
+      tops = false;
+      bots = false;
+    };
+    le_antisymm = absurd;
+    le_of_not_le = absurd;
+    join_le_iff = absurd;
+    le_meet_iff = absurd;
+    le_top = absurd;
+    bot_le = absurd;
   }
 
-  abbrev pub field_by : (c : Field R) ⦃o : LinearOrder R⦄
-      → Strict c.to_comm_ring o
-      → LinearBy (signs (any_field_setting c) o)
-  field_by c s = record {
-    L = field_linear c s;
-    same = λ m ρ σ a. refl;
-    same_le = refl;
-    same_lt = refl;
+  abbrev pub in_partial : ⦃o : PartialOrder α⦄ → α → Over α
+  in_partial ⦃o⦄ x =
+      let S = in_preorder ⦃o = o.to_preorder⦄ x in
+      record S { kind = record S.kind { antisym = true }; le_antisymm = λ _. o.le_antisymm' }
+
+-- ---- the shut form, for carriers on which ⊔ or ⊓ computes: `simp shut_order` moves the mark down,
+-- and `with_shut S` reads what it leaves
+pub marking {ℓ} : {G : Type ℓ} → G → Go G
+unfolding Go
+marking h = h
+
+pub Go-El : (p : Ω) → Go (El p) ↔ El (go p)
+unfolding Go go
+Go-El p = (λ h. h, λ h. h)
+
+pub go-top : go ⊤ᵖ ≡ ⊤ᵖ
+unfolding go
+go-top = refl
+
+pub go-bot : go ⊥ᵖ ≡ ⊥ᵖ
+unfolding go
+go-bot = refl
+
+pub go-and : (p q : Ω) → go (p ∧ᵖ q) ≡ go p ∧ᵖ go q
+unfolding go
+go-and p q = refl
+
+pub go-or : (p q : Ω) → go (p ∨ᵖ q) ≡ go p ∨ᵖ go q
+unfolding go
+go-or p q = refl
+
+pub go-imp : (p q : Ω) → go (p →ᵖ q) ≡ (go p →ᵖ go q)
+unfolding go
+go-imp p q = refl
+
+pub go-iff : (p q : Ω) → go (p ↔ᵖ q) ≡ (go p ↔ᵖ go q)
+unfolding go
+go-iff p q = refl
+
+mod _ {ℓ} {α : Type ℓ} where
+  pub go-eq : (x y : α) → go (x ≡ᵖ y) ≡ go x ≡ᵖ go y
+  unfolding go
+  go-eq x y = refl
+
+  pub go-le : {i : LE α} (x y : α) → go (◌≤ᵖ◌ ⦃i = i⦄ x y) ≡ ◌≤ᵖ◌ ⦃i = i⦄ (go x) (go y)
+  unfolding go
+  go-le x y = refl
+
+  pub go-lt : {i : Lt α} (x y : α) → go (◌<ᵖ◌ ⦃i = i⦄ x y) ≡ ◌<ᵖ◌ ⦃i = i⦄ (go x) (go y)
+  unfolding go
+  go-lt x y = refl
+
+  pub go-sup : {i : Max α} (x y : α) → go (◌⊔◌ ⦃i = i⦄ x y) ≡ seal i.max (go x) (go y)
+  unfolding go seal
+  go-sup x y = refl
+
+  pub go-max : {i : Max α} (x y : α) → go (max ⦃i = i⦄ x y) ≡ seal i.max (go x) (go y)
+  unfolding go seal
+  go-max x y = refl
+
+  pub go-inf : {i : Min α} (x y : α) → go (◌⊓◌ ⦃i = i⦄ x y) ≡ seal i.min (go x) (go y)
+  unfolding go seal
+  go-inf x y = refl
+
+  pub go-min : {i : Min α} (x y : α) → go (min ⦃i = i⦄ x y) ≡ seal i.min (go x) (go y)
+  unfolding go seal
+  go-min x y = refl
+
+pub ruleset shut_order = (Go-El, go-top, go-bot, go-and, go-or, go-imp, go-iff, go-eq, go-le, go-lt,
+    go-sup, go-max, go-inf, go-min)
+
+mod _ {ℓ} {α : Type ℓ} (S : Over α) where
+  pub shut_join :
+      Holds S.kind.joins
+      → (a b c : α) → Le S.pre (seal S.join a b) c ↔ (Le S.pre a c × Le S.pre b c)
+  unfolding seal
+  shut_join = S.join_le_iff
+
+  pub shut_meet :
+      Holds S.kind.meets
+      → (a b c : α) → Le S.pre c (seal S.meet a b) ↔ (Le S.pre c a × Le S.pre c b)
+  unfolding seal
+  shut_meet = S.le_meet_iff
+
+  pub shut_top : Holds S.kind.tops → (a : α) → Le S.pre a (go S.top)
+  unfolding go
+  shut_top = S.le_top
+
+  pub shut_bot : Holds S.kind.bots → (a : α) → Le S.pre (go S.bot) a
+  unfolding go
+  shut_bot = S.bot_le
+
+  abbrev pub with_shut : Over α
+  with_shut = record S {
+    join = seal S.join;
+    meet = seal S.meet;
+    top = go S.top;
+    bot = go S.bot;
+    join_le_iff = shut_join;
+    le_meet_iff = shut_meet;
+    le_top = shut_top;
+    bot_le = shut_bot;
   }
 
-pub over_ring {ℓ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ ⦃c : CommRing R⦄ ⦃o : LinearOrder R⦄ ⦃s : Strict c o⦄
-    → Facts (ring_by c s) (Unit {ℓ})
-over_ring R = record { out = tt }
+  abbrev pub order : Order {ℓ, 0} α
+  order = record {
+    ◌≤◌ = λ a b. El (◌≤ᵖ◌ ⦃i = S.pre.to_le⦄ a b);
+    ◌<◌ = λ a b. El (◌<ᵖ◌ ⦃i = S.pre.to_lt⦄ a b);
+    ◌≈◌ = λ a b. El (a ≡ᵖ b);
+    join = S.join;
+    meet = S.meet;
+    top = S.top;
+    bot = S.bot;
+    kind = S.kind;
+    le_refl = S.pre.le_refl';
+    le_trans = S.pre.le_trans';
+    lt_iff = S.pre.lt_iff_le_not_ge';
+    eq_iff = λ a b. (out_eq ⦃c = S.coded⦄, in_eq);
+    le_antisymm = S.le_antisymm;
+    le_of_not_le = S.le_of_not_le;
+    join_le_iff = S.join_le_iff;
+    le_meet_iff = S.le_meet_iff;
+    le_top = S.le_top;
+    bot_le = S.bot_le;
+  }
 
-pub over_field {ℓ} :
-    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃c : Field K⦄ ⦃o : LinearOrder K⦄ ⦃s : Strict c.to_comm_ring o⦄
-    → Facts (field_by c s) (Unit {ℓ})
-over_field K = record { out = tt }
+  abbrev pub codes : Solver.Coded L order
+  codes = record {
+    le = ◌≤ᵖ◌ ⦃i = S.pre.to_le⦄;
+    lt = ◌<ᵖ◌ ⦃i = S.pre.to_lt⦄;
+    eq = ◌≡ᵖ◌;
+    le_iff = λ a b. (λ h. h, λ h. h);
+    lt_iff = λ a b. (λ h. h, λ h. h);
+    eq_iff = λ a b. (λ h. h, λ h. h);
+  }
 
--- a fact for `linarith`
-pub square {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃c : CommRing R⦄ ⦃o : LinearOrder R⦄ ⦃s : Strict c o⦄ (x : R)
-    → Notation.𝟘 ⦃i = c.to_zero⦄ ≤ Notation.◌*◌ ⦃i = c.to_mul⦄ x x
-square ⦃c⦄ ⦃s⦄ = square_nonneg (ordered c s λ x. x)
+-- A negation is an implication, and `same` is an equation of two codes.
+pub data Formula : Type 0 where
+  prop : ℕ → Formula
+  top bot : Formula
+  le lt eq : Point → Point → Formula
+  and or imp iff same : Formula → Formula → Formula
 
--- ---- ℤ, where nothing lies between x and x + 1
-le_out : {x y : ℤ} → x ≤ y → Z.◌≤◌ x y
-unfolding ◌≤ᵖ◌
-le_out h = Int.le_elim h
+pub ruleset points = (var, prop)
 
-le-in : {x y : ℤ} → Z.◌≤◌ x y → x ≤ y
-unfolding ◌≤ᵖ◌
-le-in h = Int.le_intro h
+abbrev pub lower : Formula → Solver.Formula
+lower (prop i) = Solver.atom i
+lower top = Solver.top
+lower bot = Solver.bot
+lower (le a b) = Solver.le a b
+lower (lt a b) = Solver.lt a b
+lower (eq a b) = Solver.eq a b
+lower (and a b) = Solver.and (lower a) (lower b)
+lower (or a b) = Solver.or (lower a) (lower b)
+lower (imp a b) = Solver.imp (lower a) (lower b)
+lower (iff a b) = Solver.iff (lower a) (lower b)
+lower (same a b) = Solver.iff (lower a) (lower b)
 
-lt_out : {x y : ℤ} → x < y → Z.◌<◌ x y
-unfolding ◌<ᵖ◌ ◌≤ᵖ◌ Int-Ltᵖ
-lt_out h = Int.le_elim h
+iff-eq : (p q : Ω) → (p ↔ᵖ q) ≡ (p ≡ᵖ q)
+iff-eq p q = propext (λ h. El-eq.1 (propext (El-iff.0 h)), λ e. El-iff.1 (iff_of_eq (El-eq.0 e)))
 
-lt-in : {x y : ℤ} → Z.◌<◌ x y → x < y
-unfolding ◌<ᵖ◌ ◌≤ᵖ◌ Int-Ltᵖ
-lt-in h = Int.le_intro h
+mod _ {ℓ} {α : Type ℓ} (S : Over α) where
+  abbrev pub point : List α → Point → α
+  point = Solver.point (order S)
 
-pub int_laws :
-    ((x y z : ℤ) → x ≤ y → y ≤ z → x ≤ z)
-    × ((x y : ℤ) → x ≤ y → y ≤ x → x ≡ y)
-    × ((x y : ℤ) → x < y → x ≤ y)
-    × ((x y : ℤ) → x < y → ¬ (y ≤ x))
-    × ((x y : ℤ) → ¬ (y ≤ x) → x < y)
-    × ((x y : ℤ) → ¬ (y < x) → x ≤ y)
-    × ((x y z : ℤ) → x ≤ y → Z.◌+◌ x z ≤ Z.◌+◌ y z)
-    × ((x y : ℤ) → Z.𝟘 ≤ x → Z.𝟘 ≤ y → Z.𝟘 ≤ Z.◌*◌ x y)
-    × ((x y : ℤ) → Z.𝟘 < x → Z.𝟘 < y → Z.𝟘 < Z.◌*◌ x y)
-    × (Z.𝟘 < Z.𝟙)
-    × ((x y : ℤ) → x < y → Z.◌+◌ x Z.𝟙 ≤ y)
-int_laws = (λ x y z h k. le-in (omega (linear, le_out h, le_out k)),
-    λ x y h k. omega (linear, le_out h, le_out k), λ x y h. le-in (omega (linear, lt_out h)),
-    λ x y h k. omega (linear, lt_out h, le_out k),
-    λ x y n. let m : ¬ Z.◌≤◌ y x = λ h. n (le-in h) in lt-in (omega linear),
-    λ x y n. let m : ¬ Z.◌<◌ y x = λ h. n (lt-in h) in le-in (omega linear),
-    λ x y z h. le-in (Z.add-le-add_right (le_out h) z),
-    λ x y h k. le-in (Z.mul_nonneg (le_out h) (le_out k)),
-    λ x y h k. lt-in (Z.mul-pos (lt_out h) (lt_out k)), lt-in Z.zero-lt-one,
-    λ x y h. le-in (lt_out h))
+  abbrev pub code : List α → List Ω → Formula → Ω
+  code π ρ (prop i) = at ⊤ᵖ ρ i
+  code π ρ top = ⊤ᵖ
+  code π ρ bot = ⊥ᵖ
+  code π ρ (le a b) = ◌≤ᵖ◌ ⦃i = S.pre.to_le⦄ (point π a) (point π b)
+  code π ρ (lt a b) = ◌<ᵖ◌ ⦃i = S.pre.to_lt⦄ (point π a) (point π b)
+  code π ρ (eq a b) = point π a ≡ᵖ point π b
+  code π ρ (and a b) = code π ρ a ∧ᵖ code π ρ b
+  code π ρ (or a b) = code π ρ a ∨ᵖ code π ρ b
+  code π ρ (imp a b) = code π ρ a →ᵖ code π ρ b
+  code π ρ (iff a b) = code π ρ a ↔ᵖ code π ρ b
+  code π ρ (same a b) = code π ρ a ≡ᵖ code π ρ b
 
-abbrev pub ℤ_ordered : Ordered {0, 0} ℤ_ring
-ℤ_ordered = record {
-  ◌≤◌ = λ x y. x ≤ y;
-  ◌<◌ = λ x y. x < y;
-  le_trans = int_laws.0;
-  le_antisymm = int_laws.1;
-  le_of_lt = int_laws.2;
-  not_le_of_lt = int_laws.3;
-  lt_of_not_le = int_laws.4;
-  le_of_not_lt = int_laws.5;
-  add-le-add_right = int_laws.6;
-  mul_nonneg = int_laws.7;
-  mul_pos = int_laws.8;
-  zero_lt_one = int_laws.9;
-}
+  code-eq :
+      (π : List α) (ρ : List Ω) (a : Formula) → Solver.run (codes S) π ρ (lower a) ≡ code π ρ a
+  code-eq π ρ (and a b) = ap₂ ◌∧ᵖ◌ (code-eq π ρ a) (code-eq π ρ b)
+  code-eq π ρ (or a b) = ap₂ ◌∨ᵖ◌ (code-eq π ρ a) (code-eq π ρ b)
+  code-eq π ρ (imp a b) = ap₂ ◌→ᵖ◌ (code-eq π ρ a) (code-eq π ρ b)
+  code-eq π ρ (iff a b) = ap₂ ◌↔ᵖ◌ (code-eq π ρ a) (code-eq π ρ b)
+  code-eq π ρ (same a b) = ap₂ ◌↔ᵖ◌ (code-eq π ρ a) (code-eq π ρ b) ∙ iff-eq _ _
+  code-eq π ρ a = refl
 
-abbrev pub ℤ_linear : Linear {0, 0} ℤ
-ℤ_linear = of_integers ℤ_ring ℤ_ordered int_laws.10
+  -- what `reify` finds for the facts and the goal
+  abbrev pub Read : Ω → Ω → Type ℓ
+  Read H G =
+      (π : List α) × (ρ : List Ω) × (f : Formula) × (g : Formula) × (code π ρ f ≡ H)
+      × (code π ρ g ≡ G)
 
--- for facts and goals on ℤ and on ℕ
-pub over_int : Facts (itself ℤ_linear) (Unit {0})
-over_int = record { out = tt }
+  abbrev pub Follows : {H G : Ω} → Read H G → Type 0
+  Follows q =
+      Passes (follows S.kind (claim none (holds (lower q.2))) (claim none (holds (lower q.3))))
+
+  pub by_order : {H G : Ω} → El H → (q : Read H G) → Follows q → El G
+  by_order h (π, ρ, f, g, e, e') t = subst El (code-eq π ρ g ∙ e') (
+      Solver.order {0, 0, ℓ, 0} (over (codes S) & subst⁻¹ El (code-eq π ρ f ∙ e) h)
+        (π, ρ, [], claim none (holds (lower f)), claim none (holds (lower g)), refl, refl) t)
+
+  pub by_order₀ : {G : Ω} (q : Read ⊤ᵖ G) → Follows q → El G
+  by_order₀ = by_order (El-true.1 tt)

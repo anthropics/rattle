@@ -1,214 +1,193 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `F: FnMut(A) + Unconditional`, which adds the law `F-FnMut-unconditional` that `pre` always holds.
+//! Which thread locals a function needs alive: those that it passes to `replace` or `lend`, and those that
+//! the items which it names need, or else those that its `total_if` names. This isn't trusted, since a list
+//! that is too short has no proof.
 
-use crate::names::Named;
-use crate::scope::{Scope, Sort, Value};
-use crate::terms::Terms;
-use crate::writing::{After, Draft, Wanted, draft};
-use crate::{Error, if_stated};
-use antt::Term;
-use types::{Access, Head, LangItem, Origin};
+use crate::data::stages::{has_destructor, is_staged};
+use crate::names::part_name;
+use crate::opaque::opaque_type_of;
+use crate::{Located, Summaries, Summary};
+use base::ItemId;
+use std::collections::BTreeMap;
+use types::{ClosedItems, FullName, KindRef};
 
-/// A witness that a call is passed on to.
-#[derive(Clone, Drop)]
-pub struct Forwarded<'a> {
-    witness: Value<'a>,
-    /// These lead from the call's receiver to the witness's closure.
-    fields: Vec<&'static str>,
-}
+/// The items that each function or impl names in MIR. An impl names its methods.
+pub type Mentions = BTreeMap<ItemId, Vec<ItemId>>;
 
-impl Forwarded<'_> {
-    /// The law for the call's receiver, from the witness's own.
-    pub(crate) fn law(&self, own: Term) -> Term {
-        if self.fields.is_empty() {
-            return own;
-        }
-
-        let mut closure = Term::Innermost(1);
-        for field in &self.fields {
-            closure = Term::project(closure, field);
-        }
-        under_law(
-            own.apply(Term::Innermost(2))
-                .apply(closure)
-                .apply(Term::Innermost(0)),
-        )
-    }
-}
-
-impl<'a> Scope<'a> {
-    /// The types that the item bounds by this trait.
-    pub(crate) fn bounded_by(&mut self, marker: LangItem) -> Result<Vec<Value<'a>>, Error> {
-        let mut marked = Vec::new();
-        for witness in self.assumed() {
-            if self.lang_of(&witness)? == Some(marker) {
-                marked.push(self.part(&witness, 0)?);
-            }
-        }
-        Ok(marked)
-    }
-
-    pub(crate) fn add_unconditional_laws(&mut self) -> Result<(), Error> {
-        let marked = self.bounded_by(LangItem::Unconditional)?;
-        if marked.is_empty() {
-            return Ok(());
-        }
-
-        for slot in &self.slots_of(Sort::Members) {
-            let witness = self.follow(&slot.path, &self.own())?;
-            if self.is_callable(&witness)? && self.part(&witness, 0)?.is_among(&marked) {
-                let name = format!("{}-unconditional", slot.name);
-                self.add_slot(&name, Sort::Unconditional, &slot.path)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Whether it is a witness of `Fn`, `FnMut` or `FnOnce`.
-    pub fn is_callable(&mut self, witness: &Value<'a>) -> Result<bool, Error> {
-        Ok(matches!(
-            self.lang_of(witness)?,
-            Some(LangItem::Fn | LangItem::FnMut | LangItem::FnOnce | LangItem::DynFnOnce)
-        ))
-    }
-
-    /// For an impl that only passes a call on, the witness that gets it. There is also the field of the
-    /// receiver that has the closure, if the receiver is a reference. This goes by the impl's header, so
-    /// a struct's or an enum's may have some other `pre`.
-    pub fn forwards_to(
-        &mut self,
-        witness: &Value<'a>,
-    ) -> Result<Option<(Value<'a>, Option<&'static str>)>, Error> {
-        let Some(implementation) = witness.as_impl() else {
-            return Ok(None);
-        };
-        let Some(of) = self.stated_trait(witness)? else {
-            return Ok(None);
-        };
-        if let Head::Named(_) = implementation.self_ty().head()
-            && implementation.get().origin() == Origin::Written
+/// It gives a list for each function that needs any, of those that are linked or in `mentions`. An impl passes on
+/// what it names, and so does a function with no summary yet.
+pub(crate) fn infer(
+    items: ClosedItems<'_>,
+    all: &[Located<'_>],
+    mentions: &Mentions,
+    summaries: &Summaries,
+) -> BTreeMap<ItemId, Vec<FullName>> {
+    let replace = ItemId::root("os").child("thread_local").child("replace");
+    let lend = ItemId::root("os").child("thread_local").child("lend");
+    let (mut namers, mut pending) = (BTreeMap::new(), needed_by_linked(all, summaries));
+    for (id, named) in mentions {
+        if let Some(summary) = summaries.find(*id)
+            && summary.states_alive()
+            && let Some(function) = items.find(*id)
         {
-            let Some(inner) = self.wrapped(witness)? else {
-                return Ok(None);
-            };
-            return Ok(Some((inner, None)));
-        }
-        if implementation.item().krate() != of.item().krate() {
-            return Ok(None);
-        }
-
-        let field = match implementation.self_ty().head() {
-            Head::Parameter(_) => None,
-            Head::Reference(Access::Shared) => Some("now"),
-            Head::Reference(Access::Unique) => Some("old"),
-            _ => return Ok(None),
-        };
-        for argument in &witness.arguments().values {
-            if self.is_callable(argument)? {
-                return Ok(Some((argument.clone(), field)));
+            let stated = stated_by(items, function.path().first(), summary);
+            let is_spelled_out = !stated.is_empty() || summary.ends_if("AreAlive []");
+            for local in stated {
+                pending.push((*id, local));
+            }
+            if is_spelled_out {
+                continue;
             }
         }
-        Ok(None)
-    }
 
-    /// An impl's one closure bound, unless it has an `Unconditional` one. Then it needs no `pre` to call it.
-    fn wrapped(&mut self, witness: &Value<'a>) -> Result<Option<Value<'a>>, Error> {
-        let mut found = None;
-        for argument in &witness.arguments().values {
-            if self.lang_of(argument)? == Some(LangItem::Unconditional) {
-                return Ok(None);
-            }
-            if self.is_callable(argument)? {
-                if found.is_some() {
-                    return Ok(None);
+        let is_accessor = named.contains(&replace) || named.contains(&lend);
+        if is_accessor {
+            for local in named.iter().filter_map(|it| items.find(*it)) {
+                if has_destructor(local) {
+                    pending.push((*id, local.path().clone()));
                 }
-                found = Some(argument.clone());
             }
         }
-        Ok(found)
-    }
 
-    fn lang_of(&mut self, witness: &Value<'a>) -> Result<Option<LangItem>, Error> {
-        Ok(self.stated_trait(witness)?.and_then(|of| of.item().lang()))
-    }
-}
-
-impl<'a> Terms<'a> {
-    /// Its first argument only puts it in the universe that a header needs.
-    pub(crate) fn type_of_unconditional(&mut self, witness: &Value<'a>) -> Result<Term, Error> {
-        if let Some(of) = self.scope.as_clone(witness)? {
-            return self.type_of_exact(of, witness);
-        }
-
-        let (_, at) = self.scope.bound_of(witness)?;
-        let binders = Named::new()
-            .with("_", Term::UniverseAboveLevel(0))
-            .with("_", self.value_type(&at.values[0])?)
-            .with("_", self.value_type(&at.value(1)?)?);
-
-        let pre = Term::project(self.members(witness)?, "pre");
-        Ok(binders.into_pis(pre.apply(Term::Innermost(1)).apply(Term::Innermost(0))))
-    }
-
-    /// The law of one of the item's own bounds.
-    pub fn own_unconditional(&mut self, witness: &Value<'a>) -> Result<Option<Term>, Error> {
-        let own = self.scope.own();
-        for slot in &self.scope.slots_of(Sort::Unconditional) {
-            let Some(bound) = if_stated(self.scope.follow(&slot.path, &own))? else {
-                return Ok(None);
-            };
-            if bound.is(witness) {
-                return Ok(Some(self.variable(slot)));
+        let passes_on = is_impl(items, *id)
+            || summaries.find(*id).is_none_or(|it| it.has_total_calls());
+        if passes_on && !runs_no_code(items, *id) {
+            for other in named {
+                // An accessor names the value's `Drop` for the destructor, and doesn't call it.
+                if is_accessor && is_impl(items, *other) {
+                    continue;
+                }
+                namers.entry(*other).or_insert(Vec::new()).push(*id);
+                if !mentions.contains_key(other) {
+                    for local in summaries.needed_by(items, *other) {
+                        pending.push((*id, local.clone()));
+                    }
+                }
             }
         }
-        Ok(None)
     }
 
-    /// A proof of the law, which antt refuses if the witness has a precondition.
-    pub fn unconditional(&mut self, witness: &Value<'a>) -> Result<Term, Error> {
-        let whole = self.draft_unconditional(witness)?;
-        self.write(whole)
-    }
-
-    /// The same, as a part of another term.
-    pub(crate) fn draft_unconditional(&mut self, witness: &Value<'a>) -> Result<Draft<'a>, Error> {
-        self.draft_forwarded(&Forwarded {
-            witness: witness.clone(),
-            fields: Vec::new(),
-        })
-    }
-
-    pub(crate) fn draft_forwarded(&mut self, call: &Forwarded<'a>) -> Result<Draft<'a>, Error> {
-        match self.own_unconditional(&call.witness)? {
-            Some(law) => Ok(draft(law).then(After::OrForwarded(call.clone()))),
-            None => self.draft_further(call),
+    let mut needed = BTreeMap::new();
+    while let Some((id, local)) = pending.pop() {
+        let known: &mut Vec<FullName> = needed.entry(id).or_insert(Vec::new());
+        if known.contains(&local) {
+            continue;
+        }
+        known.push(local.clone());
+        if let Some(all) = namers.get(&id) {
+            for namer in all {
+                pending.push((*namer, local.clone()));
+            }
         }
     }
 
-    /// The proof for a witness with no law to cite.
-    pub(crate) fn draft_further(&mut self, call: &Forwarded<'a>) -> Result<Draft<'a>, Error> {
-        if let Some(of) = self.scope.as_clone(&call.witness)? {
-            return Ok(super::exact_clones::draft_exact(of, &call.witness));
+    let mut highest = BTreeMap::new();
+    for (id, locals) in &needed {
+        if !is_impl(items, *id) {
+            highest.insert(*id, highest_of(summaries, locals));
         }
-
-        let Some((witness, field)) = self.scope.forwards_to(&call.witness)? else {
-            return Ok(draft(trivial()));
-        };
-
-        let mut fields = call.fields.clone();
-        if let Some(field) = field {
-            fields.push(field);
-        }
-        Ok(Draft::Wanted(Wanted::Unconditional(Forwarded { witness, fields })))
     }
+    highest
 }
 
-fn trivial() -> Term {
-    under_law(Named::new().into_record())
+/// A linked function needs the linked types of its module and what its `total_if` names, whatever its body
+/// comes to be.
+fn needed_by_linked(all: &[Located<'_>], summaries: &Summaries) -> Vec<(ItemId, FullName)> {
+    let (mut linked, mut needed) = (Vec::new(), Vec::new());
+    for it in all {
+        if it.item.get().is_linked() {
+            linked.push(it.item);
+        }
+    }
+    for function in &linked {
+        for ty in &linked {
+            if let (KindRef::Function(_), KindRef::Type(_)) = (function.kind(), ty.kind())
+                && module_of(function.path()) == module_of(ty.path())
+            {
+                needed.push((function.id(), ty.path().clone()));
+            }
+        }
+        if let Some(summary) = summaries.find(function.id())
+            && summary.states_alive()
+        {
+            for local in stated_by(function.items(), function.path().first(), summary) {
+                needed.push((function.id(), local));
+            }
+        }
+    }
+    needed
 }
 
-fn under_law(proof: Term) -> Term {
-    Term::lambda("_", Term::lambda("_", Term::lambda("_", proof)))
+fn module_of(path: &FullName) -> Option<&str> {
+    path.as_str().strip_suffix(path.last())
+}
+
+/// Those whose stage it names, as `types.NAME-stage` or `specs.NAME-stage`.
+fn stated_by(items: ClosedItems<'_>, krate: &str, summary: &Summary) -> Vec<FullName> {
+    let mut stated = Vec::new();
+    for item in items.get().all() {
+        if item.stage() > 0 && items.find(item.id()).is_some_and(|it| is_staged(it)) {
+            let stage = part_name(item.path(), "stage");
+            if item.path().first() == krate && summary.ends_if(&format!("types.{stage}"))
+                || summary.ends_if(&format!("specs.{stage}"))
+            {
+                stated.push(item.path().clone());
+            }
+        }
+    }
+    stated
+}
+
+fn is_impl(items: ClosedItems<'_>, id: ItemId) -> bool {
+    matches!(items.find(id), Some(item) if matches!(item.kind(), KindRef::Impl(_)))
+}
+
+/// Whether it only makes a future or takes its result. Its MIR still names what the `async fn`'s body does.
+pub fn runs_no_code(items: ClosedItems<'_>, id: ItemId) -> bool {
+    if let Some(item) = items.find(id)
+        && let KindRef::Function(function) = item.kind()
+    {
+        let is_of_future = opaque_type_of(item).is_some();
+        return function.get().is_async() || is_of_future && item.name() == "finish";
+    }
+    false
+}
+
+/// Those that these declare that they use, directly or not.
+pub fn used_below(summaries: &Summaries, locals: &[FullName]) -> Vec<FullName> {
+    let (mut lower, mut next) = (Vec::new(), 0usize);
+    for local in locals {
+        add_new(summaries.used_by(local.id()), &mut lower);
+    }
+    while let Some(id) = lower.get(next).map(|it| it.id()) {
+        add_new(summaries.used_by(id), &mut lower);
+        next = next.saturating_add(1);
+    }
+    lower
+}
+
+/// Leaves out those that another one uses, and sorts the rest.
+fn highest_of(summaries: &Summaries, locals: &[FullName]) -> Vec<FullName> {
+    let (lower, mut highest) = (used_below(summaries, locals), BTreeMap::new());
+    for local in locals {
+        if !lower.contains(local) {
+            highest.insert(local.id(), local.clone());
+        }
+    }
+
+    let mut sorted = Vec::new();
+    for local in highest.values() {
+        sorted.push(local.clone());
+    }
+    sorted
+}
+
+fn add_new(locals: &[FullName], all: &mut Vec<FullName>) {
+    for local in locals {
+        if !all.contains(local) {
+            all.push(local.clone());
+        }
+    }
 }

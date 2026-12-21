@@ -1,13 +1,9 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A total function's own pointer is total if it calls that, though no callee's clause asks.
+load("//tests:defs.bzl", "program_test")
 
-#[total]
-fn idle() {}
-
-#[total]
-pub fn calls_its_own() {
-    let step: fn() = idle;
-    step()
-}
+program_test(
+    name = "written_discriminants",
+    deps = ["//library/std"],
+)

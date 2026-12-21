@@ -1,31 +1,14 @@
-error: computing this constant reads a static that holds a cell, in `app::first_count`
-  --> constant_reads_cell.rt:15:1
-   |
-15 | const SCALAR: u32 = first_count();
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: computing this constant reads a static that holds a cell, in `app::first_count`
-  --> constant_reads_cell.rt:16:1
-   |
-16 | const AFTER_A_STATIC: (u32, u32) = (COPIED, first_count());
-   | ^
+use std::os::linux;
 
-error: computing this constant reads a static that holds a cell
-  --> constant_reads_cell.rt:19:1
-   |
-19 | const AFTER_NO_BYTES: ((), u32) = (MIXED.0, MIXED.1);
-   | ^
+fn closes_or_replaces() {
+    linux::close(1);
+    linux::dup2(2, 1);
+    linux::dup3(2, 1, 0);
+}
 
-error: computing this constant reads a static that holds a cell
-  --> constant_reads_cell.rt:25:34
-   |
-25 | static IN_A_LENGTH: &[u8] = &[0; MIXED.1 as usize];
-   |                                  ^^^^^^^^^^^^^^^^
-
-error: computing this constant reads a static that holds a cell
-  --> constant_reads_cell.rt:24:1
-   |
-24 | static IN_A_BLOCK: fn() -> Count = || const { Count(MIXED.1) };
-   | ^
-
-found 5 errors
+fn only_adds() {
+    linux::dup(1);
+}

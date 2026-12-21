@@ -1,88 +1,93 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `SemimoduleCat`.
+-- What the library has under `Seminorm`.
 
-pub from mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat use
-    carrier-comm_semiring, hom-hom-associator, hom-hom-left_unitor, hom-hom-right_unitor,
-    hom-inv-associator, hom-inv-left_unitor, hom-inv-right_unitor, hom-tensor_hom, hom-whisker_left,
-    hom-whisker_right, monoidal_category
-unfoldable pub from mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat use braiding
-pub from mathlib.Algebra.Category.ModuleCat.Semi use SemimoduleCat
-pub from mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat use
-    Hom, IsZero-iff_Subsingleton, IsZero-of_Subsingleton, IsZero-of_iff_Subsingleton,
-    Iso-conj-eq-conj, Iso-hom_congr-eq-arrow_congr, Subsingleton-of_IsZero, add_comm_monoid_hom,
-    coded, coe_of, comp_apply, concrete_category, forget-obj, forget₂-map, forget₂-obj,
-    forget₂-obj-ModuleCat_of, has_add_hom, has_forget_to_add_comm_monoid, has_smul_hom,
-    has_smul_nat_hom, has_zero_hom, has_zero_morphisms, has_zero_object, hom-Bijective,
-    hom-Injective, hom-Surjective, hom-add, hom-comp, hom-id, hom-inv_apply, hom-nsmul, hom-of_hom,
-    hom-smul, hom-sum, hom-zero, hom_add_equiv_apply, hom_add_equiv_symm_apply_hom, hom_ext,
-    hom_ext_iff, hom_linear_equiv_apply, hom_linear_equiv_symm_apply, id_apply, inhabited,
-    inv-hom_apply, module_category, of, of_coe, of_hom, of_hom-comp, of_hom-hom, of_hom-id,
-    of_hom_apply, of_hom₂-hom_apply_hom, of_hom₂-hom₂, reflects_isomorphisms_add_comm,
-    reflects_isomorphisms_forget
-unfoldable pub from mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat use
-    carrier-coded, carrier-unwrap, carrier-wrap, hom_add_equiv, hom_equiv, hom_linear_equiv, of_hom₂
-pub from mathlib.RingTheory.PicardGroup.SemimoduleCat use carrier-invertible
-pub mod Algebra where
-  pub from mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.Algebra use
-      is_scalar_tower_carrier, module_carrier, smul_comm_class_carrier
-pub mod Hom where
-  pub from mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.Hom use
-      coded, ext, ext_iff, has_module, hom, hom₂-of_hom₂, hom₂_apply, mk
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.Hom use hom₂
-pub mod MonoidalCategory where
-  pub from mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory use
-      associator-hom_apply, associator-inv_apply, associator_def, associator_naturality,
-      id-tensor_hom-id, left_unitor-hom_apply, left_unitor-inv_apply, left_unitor_def,
-      left_unitor_naturality, monoidal_category_struct, pentagon, right_unitor-hom_apply,
-      right_unitor-inv_apply, right_unitor_def, right_unitor_naturality, tensor_ext, tensor_ext₃,
-      tensor_ext₃', tensor_hom-comp-tensor_hom, tensor_hom-tmul, tensor_hom_def, tensor_lift-tmul,
-      tensor_obj, tensor_obj_def, tensor_unit-carrier, triangle, whisker_left_apply,
-      whisker_left_def, whisker_right_apply, whisker_right_def
-  pub from mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat.MonoidalCategory use
-      braiding-hom_apply, braiding-inv_apply, braiding_naturality, braiding_naturality_left,
-      braiding_naturality_right, hexagon_forward, hexagon_reverse, symmetric_category,
-      tensor_μ-eq-tensor_tensor_tensor_comm, tensor_μ_apply
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory use
-      associator, left_unitor, right_unitor, tensor_hom, tensor_lift, whisker_left, whisker_right
+pub from mathlib.Analysis.Convex.EGauge.Seminorm use
+    div-le-egauge-ball, div-le-egauge-closed_ball, egauge-ball-le_of_one-lt-norm,
+    egauge-unit_ball-le_of_one-lt-norm, le-egauge-unit_ball, le-egauge-unit_closed_ball
+pub from mathlib.Analysis.Convex.Gauge.Seminorm use gauge-ball, gauge_seminorm-ball
+pub from mathlib.Analysis.LocallyConvex.Barreled.Seminorm use
+    Continuous-i_sup, Continuous-of_LowerSemicontinuous
+pub from mathlib.Analysis.LocallyConvex.WithSeminorms.Seminorm use
+    IsBounded, abs-le_of_le, bound_comp_of_IsInducing, bound_of_Continuous,
+    bound_of_Continuous-NormedSpace, bound_sum_of_Continuous, const-IsBounded,
+    exists_le-comp_of_IsInducing, induction_add_of_Continuous, induction_sup_of_Continuous,
+    map-eq-zero_of_norm-eq-zero
+unfoldable pub from mathlib.Analysis.LocallyConvex.WithSeminorms.Seminorm use IsBoundedᵖ
+pub from mathlib.Analysis.Normed.Module.Seminorm.Basic use Seminorm
+pub from mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm use
+    Absorbent-ball, Absorbent-ball-zero, Absorbent-closed_ball, Absorbent-closed_ball-zero,
+    Balanced-ball-zero, Balanced-closed_ball-zero, BddAbove-iff, BddAbove-of_Absorbent,
+    BddAbove-range_iff, BddBelow-range-add, Continuous-finset_sum, Continuous-finset_sup,
+    Continuous-iff, Continuous-of_ContinuousAt-zero, Continuous-of_forall, Continuous-of_forall',
+    Continuous-of_le, ContinuousAt-zero, ContinuousAt-zero', ContinuousAt-zero_of_forall,
+    ContinuousAt-zero_of_forall', Convex-ball, Convex-closed_ball, Finset-sup-le-sum,
+    Finset-sup-smul, Finset-sup_apply, Finset-sup_apply_le, Finset-sup_apply_lt, IsLub-s_sup,
+    UniformContinuous-of_ContinuousAt-zero, UniformContinuous-of_forall,
+    UniformContinuous-of_forall', UniformSpace-eq_of_HasBasis, add-comp, add_comm_monoid,
+    add_monoid, ball-Finset-sup, ball-Finset-sup', ball-Finset-sup-eq-i_inter, ball-add-ball-subset,
+    ball-bot, ball-comp, ball-eq-emptyset, ball-eq_metric, ball-mem-nhds, ball-norm-mul-subset,
+    ball-smul, ball-smul-ball, ball-smul-closed_ball, ball-subset-closed_ball, ball-sup, ball-zero',
+    ball-zero-Absorbs-ball-zero, ball-zero-eq, ball-zero-eq-preimage-ball, ball_antitone, ball_mono,
+    bot-eq-zero, bound_of_shell, bound_of_shell_smul, bound_of_shell_sup, closed_ball-Finset-sup,
+    closed_ball-Finset-sup', closed_ball-Finset-sup-eq-i_inter, closed_ball-add-closed_ball-subset,
+    closed_ball-bot, closed_ball-comp, closed_ball-eq-bi_inter-ball, closed_ball-eq-emptyset,
+    closed_ball-eq_metric, closed_ball-i_sup, closed_ball-smul, closed_ball-smul-ball,
+    closed_ball-smul-closed_ball, closed_ball-sup, closed_ball-zero', closed_ball-zero-eq,
+    closed_ball-zero-eq-preimage-closed_ball, closed_ball_antitone, closed_ball_mono, coded,
+    coe-bot, coe-comp, coe-i_sup-eq, coe-le-coe, coe-lt-coe, coe-restrict_scalars, coe-s_sup-eq,
+    coe-s_sup-eq', coe-sup, comp-add-le, comp-comp, comp-id, comp-smul, comp-smul_apply, comp-zero,
+    comp_apply, comp_mono, conditionally_complete_lattice, continuous, continuous', convex_on,
+    distrib_mul_action, exists_apply_eq-Finset-sup, ext, ext_iff, fun_like, has_add, has_inf,
+    has_module, has_smul, has_sup, has_zero, i_sup_apply, inf_apply, inhabited, is_add_apply,
+    is_ordered_cancel_add_monoid, is_ordered_smul, is_scalar_tower, is_smul_apply, is_zero_apply,
+    lattice, le-Finset-sup_apply, le_def, lt_def, mem-ball, mem-ball-zero, mem-ball-zeroᵖ,
+    mem-ball_self, mem-closed_ball, mem-closed_ball-zero, mem-closed_ball_self, mul_action,
+    neg-ball, neg-closed_ball, neg-mem-ball-zero, neg-mem-closed_ball-zero, norm-sub-map-le-sub,
+    order_bot, partial_order, preimage_metric_ball, preimage_metric_closed_ball, pullback_apply,
+    rescale_to_shell, rescale_to_shell_zpow, restrict_scalars-ball, restrict_scalars-closed_ball,
+    s_sup-empty, s_sup_apply, semilattice_sup, seminorm_class, smul', smul-ball-preimage,
+    smul-ball-zero, smul-closed_ball-preimage, smul-closed_ball-subset, smul-closed_ball-zero,
+    smul-comp, smul-inf, smul-sup, sub-mem-ball, sub-mem-closed_ball, sup_apply, sup_set,
+    uniform_continuous, uniform_continuous', uniformity-eq_of_HasBasis, vadd-ball, vadd-closed_ball,
+    zero-comp, zero-or_exists_apply_eq-Finset-sup
+unfoldable pub from mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm use
+    ball, closed_ball, comp, of, of_smul_le, pullback, restrict_scalars
+pub mod IsBounded where
+  pub from mathlib.Analysis.LocallyConvex.WithSeminorms.Seminorm.IsBounded use
+      const, fold, of_real, sup, «unfold»
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.associator-hom_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.associator-inv_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.left_unitor-hom_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.left_unitor-inv_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.right_unitor-hom_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.right_unitor-inv_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.tensor_hom-tmul,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.tensor_lift-tmul,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.whisker_left_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Basic.SemimoduleCat.MonoidalCategory.whisker_right_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat.MonoidalCategory.braiding-hom_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat.MonoidalCategory.braiding-inv_apply,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat.MonoidalCategory.braiding_naturality,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat.MonoidalCategory.braiding_naturality_left,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat.MonoidalCategory.braiding_naturality_right,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat.MonoidalCategory.hexagon_forward,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat.MonoidalCategory.hexagon_reverse,
-      mathlib.Algebra.Category.ModuleCat.Monoidal.Symmetric.SemimoduleCat.MonoidalCategory.tensor_μ_apply,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.Hom.hom₂-of_hom₂,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.Hom.hom₂_apply,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.IsZero-of_iff_Subsingleton,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.forget₂-map,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.hom-comp,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.hom-id,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.hom-sum,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.hom_add_equiv_apply,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.hom_add_equiv_symm_apply_hom,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.hom_linear_equiv_apply,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.hom_linear_equiv_symm_apply,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.of_coe,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.of_hom-comp,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.of_hom-hom,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.of_hom-id,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.of_hom₂-hom_apply_hom,
-      mathlib.Algebra.Category.ModuleCat.Semi.SemimoduleCat.of_hom₂-hom₂)
+pub ruleset simps = (mathlib.Analysis.Convex.Gauge.Seminorm.gauge-ball,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.ball-bot,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.ball-eq-emptyset,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.ball-zero',
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.closed_ball-bot,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.closed_ball-eq-emptyset,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.closed_ball-zero',
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.coe-bot,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.coe-le-coe,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.coe-lt-coe,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.coe-restrict_scalars,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.coe-sup,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.comp-id,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.comp-zero,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.comp_apply,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.inf_apply,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.mem-ball,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.mem-closed_ball,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.neg-ball,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.neg-closed_ball,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.pullback_apply,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.restrict_scalars-ball,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.restrict_scalars-closed_ball,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.smul-ball-preimage,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.smul-closed_ball-preimage,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.zero-comp)
 
-pub ruleset unmarked = (mathlib.RingTheory.PicardGroup.SemimoduleCat.carrier-invertible)
+pub ruleset gcongr = (mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.ball_mono,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.closed_ball_mono)
+
+pub ruleset grw_rules = (mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.ball_mono,
+    mathlib.Analysis.Normed.Module.Seminorm.Basic.Seminorm.closed_ball_mono)

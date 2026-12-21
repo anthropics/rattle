@@ -3,380 +3,404 @@
 -- Authors: Blake Farman
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ideal Filters
+-- # Topologies associated to ideal filters
 --
--- An **ideal filter** is a filter in the lattice of ideals of a ring `A`.
+-- This file constructs topological structures on a ring from an `IdealFilter` and characterizes
+-- uniform ideal filters in terms of ring filter bases.
 --
 -- ## Main definitions
---
--- * `IdealFilter A`: the type of an ideal filter on a ring `A`.
--- * `IdealFilter.IsUniform F` : a filter `F` is uniform if whenever `I` is an ideal in the filter,
---   then for all `a : A`, the colon ideal (I : {a}) is in `F`.
--- * `IdealFilter.IsTorsionElem` : Given a filter `F`, an element, `m`, of an `A`-module, `M`, is
---   `F`-torsion if there exists an ideal `L` in `F` that annihilates `m`.
--- * `IdealFilter.IsTorsion` : Given a filter `F`, an `A`-module, `M`, is `F`-torsion if every
---   element is torsion.
--- * `IdealFilter.gabriel_composition` : Given two filters `F` and `G`, the Gabriel composition of
---   `F` and `G` is the set of ideals `L` of `A` such that there exists an ideal `K` in `G` with K/L
---   `F`-torsion. This is again a filter.
--- * `IdealFilter.IsGabriel F` : a filter `F` is a Gabriel filter if it is uniform and satisfies
---   axiom T4: for all `I : Ideal A`, if there exists `J ∈ F` such that for all `a ∈ J` the colon
---   ideal (I : {a}) is in `F`, then `I ∈ F`.
+-- * `WithIdealFilter`: Type synonym for a ring that depends on a choice of ideal filter. This can
+--   be used to assign structures on a ring that depend on an ideal filter.
+-- * `IdealFilter.add_group_filter_basis`: the `AddGroupFilterBasis` with sets the ideals of `F`.
+-- * `IdealFilter.ring_filter_basis`: under `IdealFilter.IsUniform F`, the `RingFilterBasis` with
+--   sets the ideals of `F`.
 --
 -- ## Main statements
 --
--- * `IdealFilter.IsGabriel.iff`: a filter is Gabriel iff it is uniform and `F • F ≡ F`.
---
--- ## Notation
---
--- * `F • G`: the Gabriel composition of ideal filters `F` and `G`, defined by
---   `IdealFilter.gabriel_composition F G`.
---
--- ## Implementation notes
---
--- In the classical literature (e.g. Stenström), *right linear topologies* on a ring are often
--- described via filters of open **right** ideals, and the terminology is frequently abused by
--- identifying the topology with its filter of ideals.
---
--- In this development we work systematically with **left ideals**. Accordingly, Stenström’s
--- right-ideal construction (L : a) = {x ∈ A | a * x ∈ L} is replaced by the left ideal (L : {a}) =
--- {x ∈ A | x * a ∈ L}.
---
--- With this convention, uniform filters correspond to linear (additive) topologies, while the
--- additional Gabriel condition (axiom T4) imposes an algebraic saturation property that does not
--- change the induced topology.
+-- * `IdealFilter.IsUniform.iff_exists_RingFilterBasis`: An `IdealFilter` on a ring `A` is uniform
+--   if and only if its ideals form a `RingFilterBasis` for `A`.
 --
 -- ## References
 --
--- * [Bo Stenström, *Rings and Modules of Quotients*][stenstrom1971]
--- * [Bo Stenström, *Rings of Quotients*][stenstrom1975]
 -- * [nLab: Uniform filter](https://ncatlab.org/nlab/show/uniform+filter)
--- * [nLab: Gabriel filter](https://ncatlab.org/nlab/show/Gabriel+filter)
--- * [nLab: Gabriel composition](https://ncatlab.org/nlab/show/Gabriel+composition+of+filters)
 --
 -- ## Tags
 --
--- ring theory, ideal, filter, uniform filter, Gabriel filter, torsion theory
+-- ring theory, ideal, filter, linear topology
 
+from mathlib.Algebra.Group.Subgroup.Pointwise use neg-coe-Set
+from mathlib.Algebra.Group.Submonoid.Pointwise use coe-add-coe
+from mathlib.Algebra.Group.Subsemigroup.Defs use mul-mem
 use mathlib.Algebra.Module.Defs.Semiring
-use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Algebra.Ring.Defs.Ring
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.PropLemmas.And
-from mathlib.Instances.Parts.Ring use
-    add_monoids, basics, complete_lattices, modules, readings, submodules
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Directed.DirectedOn
-use mathlib.Order.OrderDual.OrderDual
-from mathlib.Order.PFilter use
-    Order-PFilter-coded, Order-PFilter-partial_order, Order-PFilter-set_like
+use mathlib.Core.Classical.Exists
+use mathlib.Data.Int.Cast.Defs.AddGroupWithOne
+from mathlib.Instances.Parts.Data use basics, pointwise, sets as sets_instances
+from mathlib.Order.Filter.Bases.Basic use FilterBasis-has_membership
+from mathlib.Order.PFilter use Order-PFilter-set_like
 from mathlib.Prelude.Algebra use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, Ideal, Module, Ring,
-    Ring-to_semiring, SMulZeroClass-to_smul, Semiring-to_add_comm_monoid, Semiring-to_monoid
+    AddCommMonoid-to_add_monoid, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_group, AddMonoid-to_add_action, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddSemigroup-to_add, AddSubmonoidClass-to_zero_mem_class,
+    Distrib-to_mul, HasDistribNeg-to_involutive_neg, Ideal, NPow-to_pow, NSMul-to_smul, Nat-has_add,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Ring,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class, Submodule-add_submonoid_class,
+    Submodule-coded, Submodule-complete_lattice, Submodule-has_min, Submodule-partial_order,
+    Submodule-set_like, Submodule-set_like-coe, SubtractionMonoid-to_sub_neg_zero_monoid,
+    ZSMul-to_smul, add-neg_cancel_comm, distrib_of_semiring, vadd_of_add, zero-mem, zero-vadd
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, by_prf, code_of, dec, enc, iff_by, in_all, in_and, in_ex, le_of_le_of_eq,
-    mere, obtain, out_all, out_ex, refl, sym, Ω, ∃, ∃_imp, ∃ᵖ, 𝟘, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El, Unwrap, Wrap, dec, decode, enc, eqv, iff_by, in_and, in_ex, in_refl, int_cast,
+    nat_cast, obtain, out_eq, out_ex, refl, subst, ↔_refl, ⇑, ⇓, ∀ᵖ, ∃, ∃ᵖ, ∥∥₁_congr, 𝟘, 𝟙, -◌,
+    ◌*◌, ◌*⟬◌⟭◌, ◌+ᵥ◌, ◌+⟬◌⟭◌, ◌-◌, ◌-⟬◌⟭◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀,
+    ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    OrderDual-coded, SemilatticeInf-to_min, Set, Set-has_membership, ge_of_eq, inf-le-inf,
-    inf-le_left, inf-le_right, le-top, le_of_eq, le_trans, set_of, ｛◌｝ˢ
-use mathlib.RingTheory.Ideal.Colon.Submodule
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_lattice, Lattice-to_semilattice_inf, PartialOrder-to_preorder,
+    Preorder-to_le, SemilatticeInf-to_min, Set, Set-Unwrap-cast, Set-wrap-cast,
+    exists_exists_and-eq-and, ge_of_eq, le_of_eq, le_refl, set_of, ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌, ｛◌｝ˢ
+from mathlib.Prelude.Topology use
+    Filter, Filter-has_membership, IsTopologicalAddGroup, IsTopologicalRing, TopologicalSpace, 𝓝◌
+use mathlib.RingTheory.Ideal.Defs.Ideal
+from mathlib.RingTheory.Ideal.Operations use
+    Ideal-non_unital_subring_class, Ideal-non_unital_subsemiring_class
+from mathlib.RingTheory.IdealFilter.Basic use IdealFilter, IdealFilter-IsUniform-mere
+from mathlib.RingTheory.NonUnitalSubring.Defs use NonUnitalSubringClass-to_neg_mem_class
+from mathlib.RingTheory.NonUnitalSubsemiring.Defs use NonUnitalSubsemiringClass-mul_mem_class
+from mathlib.Topology.Algebra.FilterBasis use
+    AddGroupFilterBasis, AddGroupFilterBasis-is_topological_add_group,
+    AddGroupFilterBasis-to_filter_basis, RingFilterBasis, RingFilterBasis-to_add_group_filter_basis
+use mathlib.Topology.Algebra.FilterBasis.AddGroupFilterBasis
+use mathlib.Topology.Algebra.FilterBasis.RingFilterBasis
+from mathlib.Topology.Algebra.LinearTopology use IsLinearTopology
+use mathlib.Topology.Algebra.LinearTopology.IsLinearTopology
 
-mod Order where
-  pub from mathlib.Order.PFilter.Order use IsPFilter, PFilter
+mod Filter where
+  pub from mathlib.Order.Filter.Defs.Filter use inter-mem, mem_of_superset, univ-mem
 
-  pub mod IsIdeal where
-    unfoldable pub from mathlib.Order.Ideal.Order.IsIdeal use to_ideal
-
-  pub mod IsPFilter where
-    pub from mathlib.Order.PFilter.Order.IsPFilter use of_def
-    unfoldable pub from mathlib.Order.PFilter.Order.IsPFilter use to_pfilter
-
-  pub mod PFilter where
-    pub from mathlib.Order.PFilter.Order.PFilter use coded, ext, inf-mem, mem_of_le, nonempty
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Insert.Set use singleton-subset_iff
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- `IdealFilter A` is the type of `Order.PFilter`s on the lattice of ideals of `A`.
-abbrev pub IdealFilter {ℓ} : (A : Type ℓ) ⦃rA : Ring A⦄ → Type ℓ
-IdealFilter A = Order.PFilter (Ideal A)
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff, mk
 
 pub mod IdealFilter where
-  abbrev pub coded {ℓ} : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ → Coded (IdealFilter A)
-  coded = Order.PFilter.coded
-
-  -- A filter of ideals is *uniform* if it is closed under colon by singletons.
-  pub record IsUniform {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ (F : IdealFilter A)
-      : Type ℓ where
-    -- **Axiom T3.**  See [stenstrom1975].
-    pub colon_mem' : (I : Ideal A) → I ∈ F → (a : A) → Submodule.colon I ｛ a ｝ˢ ∈ F
-
-  abbrev pub IsUniformᵖ {ℓ} : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ (F : IdealFilter A) → Ω
-  IsUniformᵖ F = ⟪ IsUniform F ⟫
+  pub from mathlib.RingTheory.IdealFilter.Basic.IdealFilter use IsUniform
 
   pub mod IsUniform where
-    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ {F : IdealFilter A} where
-      instance abbrev pub encodes : Enc (IsUniform F)
-      encodes = by_prf λ x _ _. x
+    pub from mathlib.RingTheory.IdealFilter.Basic.IdealFilter.IsUniform use colon-mem, mk
 
-      instance pub mere : Mere (IsUniform F)
-      mere = Root.mere λ x _ _. x
+mod Order where
+  pub mod PFilter where
+    pub from mathlib.Order.PFilter.Order.PFilter use inf-mem, mem_of_le, nonempty, set_like
 
-      pub mk :
-          (colon_mem : (I : Ideal A) → I ∈ F → (a : A) → Submodule.colon I ｛ a ｝ˢ ∈ F) → IsUniform F
-      mk colon_mem = record { colon_mem' = colon_mem }
+mod Set where
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use mul-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use coded
+  pub from mathlib.Data.Set.Image.Set use preimage-id'
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use subset-s_union_of_mem
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, inter, univ
+  unfoldable pub from mathlib.Order.SetNotation.Set use s_union
 
-      pub colon-mem :
-          ⦃i : IsUniform F⦄ {I : Ideal A} (hI : I ∈ F) (a : A) → Submodule.colon I ｛ a ｝ˢ ∈ F
-      colon-mem ⦃i⦄ {I} hI a = i.colon_mem' I hI a
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-  from IsUniform use encodes as IsUniform-encodes, mere as IsUniform-mere
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coded, smul-mem
+  pub from mathlib.RingTheory.Ideal.Colon.Submodule use colon, mem-colon-singleton
 
+pub mod IdealFilter where
   mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ where
-    mod _ {κ} (F : IdealFilter A) {M : Type κ} ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄
-        (m : M) where
-      unfoldable pub IsTorsionElemᵖ : Ω
-      IsTorsionElemᵖ = code_of (∃ λ (L : Ideal A). L ∈ F × ((a : A) → a ∈ L → a • m ≡ 𝟘))
+    -- The additive-group filter basis whose sets are the ideals belonging to the ideal filter `F`.
+    abbrev pub add_group_filter_basis : (F : IdealFilter A) → AddGroupFilterBasis A
+    add_group_filter_basis F = record {
+      to_filter_basis = record {
+        sets = set_of λ x. ∃ᵖ λ (I : Ideal A). I ∈ᵖ F ∧ᵖ ⟦ I ⟧ ≡ᵖ x;
+        nonempty' =
+            unfold Set Set.Nonemptyᵖ ◌∈ᵖ◌ in
+            in_ex ⟦ Exists.choose (Order.PFilter.nonempty F) ⟧ (
+              in_ex (Exists.choose (Order.PFilter.nonempty F))
+                (in_and (Exists.choose_spec (Order.PFilter.nonempty F)) in_refl));
+        inter_sets' =
+            unfold Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+            λ s t a. obtain {P = λ I. I ∈ F × ⟦ I ⟧ ≡ s} (dec a) λ (I : Ideal A) (hI, right).
+              rw (← right) λ a.
+                obtain {P = λ J. J ∈ F × ⟦ J ⟧ ≡ t} (dec a) λ (J : Ideal A) (hJ, right').
+                  rw (← right') (
+                    in_ex (⟦ I ⟧ ⊓ ⟦ J ⟧) (
+                      in_and
+                        (in_ex (I ⊓ J)
+                          (in_and (Order.PFilter.inf-mem {x = I} {y = J} {F = F} hI hJ) in_refl))
+                        (Set.Subset.fold λ _ h. h)));
+      };
+      zero'' =
+          unfold Set ◌∈ᵖ◌ in
+          λ U a.
+            obtain {P = λ w. w ∈ F × ⟦ w ⟧ ≡ U} (dec a)
+              λ (w : Ideal A) (_, right). rw (← right) (simp SetLike.mem-coe (zero-mem {M = A} w));
+      add'' =
+          unfold Set ◌∈ᵖ◌ in
+          λ U a.
+            simp (exists_exists_and-eq-and, coe-add-coe, decode, ∥∥₁_congr)
+              (obtain {P = λ w. w ∈ F × ⟦ w ⟧ ≡ U} (dec a) λ (w : Ideal A) (left, right).
+                rw (← right)
+                  (simp (SetLike.coe-subset-coe, ∥∥₁_congr) (∣ (w, (left, le_refl w)) ∣₁)));
+      neg'' =
+          unfold Set ◌∈ᵖ◌ in
+          λ U a. enc (
+            (exists_exists_and-eq-and {α = Ideal A} {β = Set A} {p = ◌∈ F} {q = ◌⊆ - U} {f = ⟦◌⟧}).1
+              (obtain {P = λ w. w ∈ F × ⟦ w ⟧ ≡ U} (dec a) λ (w : Ideal A) (left, right).
+                subst (λ U. ∃ λ (a : Ideal A). a ∈ F × ⟦ a ⟧ ⊆ - U) right
+                  (simp
+                    (neg-coe-Set {G = A} {S = Ideal A} {H = _}, SetLike.coe-subset-coe, ∥∥₁_congr)
+                    (∣ (w, (left, le_refl w)) ∣₁))));
+      conj'' =
+          unfold Set ◌∈ᵖ◌ in
+          λ _ U a.
+            simp (add-neg_cancel_comm {G = A} _, Set.preimage-id', exists_exists_and-eq-and, decode,
+                ∥∥₁_congr)
+              (obtain {P = λ w. w ∈ F × ⟦ w ⟧ ≡ U} (dec a) λ (w : Ideal A) (left, right).
+                rw (← right)
+                  (simp (SetLike.coe-subset-coe, ∥∥₁_congr) (∣ (w, (left, le_refl w)) ∣₁)));
+    }
 
-      -- We say that an element `m : M` is `F`-torsion if it is annihilated by some ideal belonging
-      -- to the filter `F`.
-      abbrev pub IsTorsionElem : Type 0
-      IsTorsionElem = El IsTorsionElemᵖ
+    -- Under `IdealFilter.IsUniform F`, the ring filter basis obtained from
+    -- `add_group_filter_basis`.
+    abbrev pub ring_filter_basis : (F : IdealFilter A) ⦃uniF : IsUniform F⦄ → RingFilterBasis A
+    ring_filter_basis F = record {
+      to_add_group_filter_basis = add_group_filter_basis F;
+      mul'' =
+          unfold Set ◌∈ᵖ◌ in
+          let instance iF = add_group_filter_basis F in
+          λ U a. obtain {P = λ I. I ∈ F × ⟦ I ⟧ ≡ U} (dec a) λ (I : Ideal A) (hI, e).
+            subst
+              (λ U. El (
+                ∃ᵖ λ (V : Set A).
+                  V ∈ᵖ (AddGroupFilterBasis-to_filter_basis {A = A}).sets ∧ᵖ V * V ⊆ᵖ U))
+              e
+              (in_ex ⟦ I ⟧ (
+                in_and (in_ex I (in_and hI in_refl))
+                  ((Set.mul-subset_iff).1 λ x h y k. dec (mul-mem (dec h) (dec k)))));
+      mul_left'' =
+          unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
+          let instance iF = add_group_filter_basis F in
+          λ x₀ U a. obtain {P = λ I. I ∈ F × ⟦ I ⟧ ≡ U} (dec a) λ I (hI, e).
+            subst
+              (λ U. El (
+                ∃ᵖ λ (V : Set A).
+                  V ∈ᵖ (AddGroupFilterBasis-to_filter_basis {A = A}).sets ∧ᵖ V ⊆ᵖ (x₀ *◌) ⁻¹' U))
+              e
+              (in_ex ⟦ I ⟧ (
+                in_and (in_ex I (in_and hI in_refl))
+                  (Set.Subset.fold λ c h. dec (Ideal.mul-mem_left I x₀ {b = c} (dec h)))));
+      mul_right'' =
+          unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
+          λ x₀ U a. obtain {P = λ I. I ∈ F × ⟦ I ⟧ ≡ U} (dec a) λ (I : Ideal A) (hI, e). rw (← e) (
+            in_ex ⟦ Submodule.colon I ｛ x₀ ｝ˢ ⟧ (
+              in_and (in_ex _ (in_and (IsUniform.colon-mem hI x₀) in_refl)) (
+                Set.Subset.fold λ b hb.
+                  (↔_refl {a = b ∈ (◌* x₀) ⁻¹' ⟦ I ⟧}).1
+                    (dec ((Submodule.mem-colon-singleton {N = I} {x = x₀} {r = b}).0 (dec hb))))));
+    }
 
-    mod _ {κ} {F : IdealFilter A} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃modAM : Module A M⦄ {m : M} where
-      pub mod IsTorsionElem where
-        pub fold :
-            (h : ∃ λ (L : Ideal A). L ∈ F × ((a : A) → a ∈ L → a • m ≡ 𝟘)) → IsTorsionElem F m
-        unfolding IsTorsionElemᵖ
-        fold h = enc h
+    pub ring_filter_basis-sets : {F : IdealFilter A} ⦃uniF : IsUniform F⦄
+        → (ring_filter_basis F).sets ≡ set_of λ x. ∃ᵖ λ (I : Ideal A). I ∈ᵖ F ∧ᵖ ⟦ I ⟧ ≡ᵖ x
+    ring_filter_basis-sets = refl
 
-        pub «unfold» :
-            (h : IsTorsionElem F m) → ∃ λ (L : Ideal A). L ∈ F × ((a : A) → a ∈ L → a • m ≡ 𝟘)
-        unfolding IsTorsionElemᵖ
-        «unfold» h = dec h
+  pub mod IsUniform where
+    -- An `IdealFilter` on a ring `A` is uniform if and only if its ideals form a `RingFilterBasis`
+    -- for `A`.
+    pub iff_exists_RingFilterBasis {ℓ} :
+        {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ {F : IdealFilter A}
+        → IsUniform F
+          ↔ ∃ λ (B : RingFilterBasis A).
+            let instance B' = B in
+            AddGroupFilterBasis-to_filter_basis.sets ≡ set_of
+              λ x. ∃ᵖ λ (I : Ideal A). I ∈ᵖ F ∧ᵖ ⟦ I ⟧ ≡ᵖ x
+    unfolding Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    iff_exists_RingFilterBasis {F} = (λ x. ∣ (ring_filter_basis F ⦃uniF = x⦄, refl) ∣₁,
+        λ x. obtain x λ B hB. mk λ I hI a.
+          obtain
+            (RingFilterBasis.mul_right B a
+              (Set.Subset.unfold (ge_of_eq hB) ⟦ I ⟧ (in_ex I (in_and hI in_refl))))
+            λ V (hbasis, hsub).
+              obtain {P = λ J. ◌∈◌ J F × ⟦◌⟧ J ≡ V} (dec (Set.Subset.unfold (le_of_eq hB) V hbasis))
+                λ J (hJ, e).
+                  let hs = rw (← e) at hsub in
+                  Order.PFilter.mem_of_le {x = J}
+                    (in_all₂ λ y hy. Submodule.mem-colon-singleton.1 (Set.Subset.unfold hs y hy))
+                    hJ)
 
-    mod _ {κ} (F : IdealFilter A) (M : Type κ) ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ where
-      unfoldable pub IsTorsionᵖ : Ω
-      IsTorsionᵖ = code_of ((m : M) → IsTorsionElem F m)
+-- Type synonym for a ring that depends on a choice of ideal filter. We use this to assign a
+-- topology generated by the ideal filter.
+unfoldable pub WithIdealFilter {ℓ} : {A : Type ℓ} ⦃rA : Ring A⦄ → IdealFilter A → Type ℓ
+WithIdealFilter {A} a = A
 
-      -- Module-level `F`-torsion: every element is `F`-torsion.
-      abbrev pub IsTorsion : Type 0
-      IsTorsion = El IsTorsionᵖ
+pub mod WithIdealFilter where
+  instance unfoldable abbrev pub coded {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ {rA : Ring A} {a : IdealFilter A ⦃rA = rA⦄}
+      → Coded (WithIdealFilter ⦃rA = rA⦄ a)
+  unfolding WithIdealFilter
+  coded ⦃cA⦄ = cA
 
-  pub mod IsTorsion where
-    mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ {F : IdealFilter A} {M : Type κ}
-        ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄ where
-      pub fold : (h : (m : M) → IsTorsionElem F m) → IsTorsion F M
-      unfolding IsTorsionᵖ
-      fold h = in_all h
+  mod _ {ℓ} {A : Type ℓ} {rA : Ring A} {a : IdealFilter A ⦃rA = rA⦄} where
+    unfoldable abbrev pub wrap : (x : A) → WithIdealFilter ⦃rA = rA⦄ a
+    unfolding WithIdealFilter
+    wrap x = x
 
-      pub «unfold» : (h : IsTorsion F M) (m : M) → IsTorsionElem F m
-      unfolding IsTorsionᵖ
-      «unfold» h = out_all h
+    instance abbrev pub wrap-cast : Wrap (WithIdealFilter ⦃rA = rA⦄ a)
+    wrap-cast = record { Inner = A; fn = wrap }
 
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ (F : IdealFilter A) (L K : Ideal A) where
-    unfoldable pub IsTorsionQuotᵖ : Ω
-    IsTorsionQuotᵖ =
-        code_of ((k : A) → k ∈ K → ∃ λ (I : Ideal A). I ∈ F × I ≤ Submodule.colon L ｛ k ｝ˢ)
+    unfoldable abbrev pub unwrap : (x : WithIdealFilter ⦃rA = rA⦄ a) → A
+    unfolding WithIdealFilter
+    unwrap x = x
 
-    -- We say that the quotient K/L is `F`-torsion if every element `k ∈ K` is annihilated (modulo
-    -- `L`) by some ideal in `F`. Equivalently, for each `k ∈ K` there exists `I ∈ F` such that
-    -- I ≤ (L : {k}). This formulation avoids forming the quotient module explicitly.
-    abbrev pub IsTorsionQuot : Type 0
-    IsTorsionQuot = El IsTorsionQuotᵖ
+    instance abbrev pub unwrap-cast : Unwrap (WithIdealFilter ⦃rA = rA⦄ a)
+    unwrap-cast = record { Inner = A; fn = unwrap }
 
-  pub mod IsTorsion where
-    pub def {ℓ κ} :
-        {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ (F : IdealFilter A) (M : Type κ) ⦃cM : Coded M⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃modAM : Module A M⦄
-        → IsTorsion F M ↔ ((m : M) → IsTorsionElem F m)
-    unfolding IsTorsionᵖ
-    def F M = iff_by refl
+  instance abbrev pub ring {ℓ} :
+      {A : Type ℓ} ⦃rA : Ring A⦄ (x : IdealFilter A) → Ring (WithIdealFilter x)
+  ring ⦃rA⦄ x = record {
+    to_semiring = record {
+      to_add_comm_monoid = record {
+        to_add_monoid = record {
+          to_zero = record { zero = ⇑ (𝟘 ⦃i = rA.to_zero⦄) };
+          to_add = record { add = λ a a''. ⇑ (⇓ a +⟬ rA.to_add ⟭ ⇓ a'') };
+          add_assoc' = unfold WithIdealFilter in rA.add_assoc';
+          zero_add' = unfold WithIdealFilter in rA.zero_add';
+          add_zero' = unfold WithIdealFilter in rA.add_zero';
+          to_nsmul = record { nsmul = λ a a''. ⇑ (rA.to_nsmul.nsmul a (⇓ a'')) };
+          nsmul_zero' = unfold WithIdealFilter in rA.nsmul_zero';
+          nsmul_succ' = unfold WithIdealFilter in rA.nsmul_succ';
+        };
+        add_comm' = unfold WithIdealFilter in rA.add_comm';
+      };
+      to_monoid = record {
+        to_one = record { one = ⇑ (𝟙 ⦃i = rA.to_one⦄) };
+        to_mul = record { mul = λ a a''. ⇑ (⇓ a *⟬ rA.to_mul ⟭ ⇓ a'') };
+        mul_assoc' = unfold WithIdealFilter in rA.mul_assoc';
+        one_mul' = unfold WithIdealFilter in rA.one_mul';
+        mul_one' = unfold WithIdealFilter in rA.mul_one';
+        to_npow = record { npow = λ a a''. ⇑ (rA.to_npow.npow a (⇓ a'')) };
+        npow_zero' = unfold WithIdealFilter in rA.npow_zero';
+        npow_succ' = unfold WithIdealFilter in rA.npow_succ';
+      };
+      zero_mul' = unfold WithIdealFilter in rA.zero_mul';
+      mul_zero' = unfold WithIdealFilter in rA.mul_zero';
+      left_distrib' = unfold WithIdealFilter in rA.left_distrib';
+      right_distrib' = unfold WithIdealFilter in rA.right_distrib';
+      to_nat_cast = record { nat_cast = λ a. ⇑ (nat_cast ⦃i = rA.to_nat_cast⦄ a) };
+      nat_cast_zero' = unfold WithIdealFilter in rA.nat_cast_zero';
+      nat_cast_succ' = unfold WithIdealFilter in rA.nat_cast_succ';
+    };
+    to_neg = record { neg = λ a. ⇑ (-◌ ⦃i = rA.to_neg⦄ (⇓ a)) };
+    to_sub = record { sub = λ a a''. ⇑ (⇓ a -⟬ rA.to_sub ⟭ ⇓ a'') };
+    to_zsmul = record { zsmul = λ a a''. ⇑ (rA.to_zsmul.zsmul a (⇓ a'')) };
+    sub_eq_add_neg' = unfold WithIdealFilter in rA.sub_eq_add_neg';
+    zsmul_zero'' = unfold WithIdealFilter in rA.zsmul_zero'';
+    zsmul_succ'' = unfold WithIdealFilter in rA.zsmul_succ'';
+    zsmul_neg'' = unfold WithIdealFilter in rA.zsmul_neg'';
+    neg_add_cancel' = unfold WithIdealFilter in rA.neg_add_cancel';
+    to_int_cast = record { int_cast = λ a. ⇑ (int_cast ⦃i = rA.to_int_cast⦄ a) };
+    int_cast_of_nat' = unfold WithIdealFilter in rA.int_cast_of_nat';
+    int_cast_neg_succ' = unfold WithIdealFilter in rA.int_cast_neg_succ';
+  }
 
-  pub mod IsTorsionQuot where
-    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ where
-      pub fold :
-          {F : IdealFilter A} {L K : Ideal A}
-          (h : (k : A) → k ∈ K → ∃ λ (I : Ideal A). I ∈ F × I ≤ Submodule.colon L ｛ k ｝ˢ)
-          → IsTorsionQuot F L K
-      unfolding IsTorsionQuotᵖ
-      fold h = enc h
+  -- View an ideal of `A` as a subset of `WithIdealFilter F`.
+  abbrev pub ideal_set {ℓ} :
+      {A : Type ℓ} ⦃rA : Ring A⦄ {F : IdealFilter A} (I : Ideal A) → Set (WithIdealFilter F)
+  ideal_set I = ⇑ λ b. ⇓ ⟦ I ⟧ (unwrap b)
 
-      pub «unfold» : {F : IdealFilter A} {L K : Ideal A} (h : IsTorsionQuot F L K) (k : A)
-          → k ∈ K
-          → ∃ λ (I : Ideal A). I ∈ F × I ≤ Submodule.colon L ｛ k ｝ˢ
-      unfolding IsTorsionQuotᵖ
-      «unfold» h = dec h
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ {F : IdealFilter A} where
+    -- The topology on `A` induced by `IdealFilter.add_group_filter_basis`.
+    instance abbrev pub topological_space : TopologicalSpace (WithIdealFilter F)
+    topological_space = record {
+      IsOpen = λ s. ∀ᵖ λ (a : A).
+          let u = ⇑ {F = Set A} λ b. ⇓ s (wrap b) in
+          a ∈ᵖ u →ᵖ u ∈ᵖ AddGroupFilterBasis.N (IdealFilter.add_group_filter_basis F) a;
+      is_open_univ' = unfold Set Set.univ in in_all₂ λ _ _. Filter.univ-mem;
+      is_open_inter' =
+          unfold Set Set.inter WithIdealFilter ◌∈ᵖ◌ in
+          λ s t hs ht.
+            in_all₂ λ a h. Filter.inter-mem {f = N a} (hs ⬝ a ⬝ (h ⬝₀)) (ht ⬝ a ⬝ (h ⬝₁));
+      is_open_s_union' =
+          unfold Set Set.s_union WithIdealFilter ◌∈ᵖ◌ in
+          λ S hS. in_all₂ λ a h. obtain {P = λ t. t ∈ S × a ∈ t} (dec h) λ (t : Set A) (ht, hat).
+            Filter.mem_of_superset {f = N a} (hS t ht ⬝ a ⬝ hat)
+              (Set.subset-s_union_of_mem ⦃cα = cA⦄ ht);
+    }
+      where
+        N : A → Filter A
+        N =
+            AddGroupFilterBasis.N
+              ⦃gG = AddGroupWithOne.to_add_group ⦃i = Ring.to_add_group_with_one⦄⦄
+              (IdealFilter.add_group_filter_basis F)
 
-      -- Intersecting the left ideal with `K` does not change `IsTorsionQuot` on the right.
-      -- In particular, `IsTorsionQuot F L K` need not require `L ≤ K` for it is equivalent
-      -- to asserting the quotient `K / (L ⊓ K)` is `F`-torsion.
-      pub inter_left_iff :
-          {F : IdealFilter A} {L K : Ideal A} → IsTorsionQuot F (L ⊓ K) K ↔ IsTorsionQuot F L K
-      unfolding ◌∈ᵖ◌
-      inter_left_iff =
-          (λ h. fold λ k hk. obtain («unfold» h k hk) λ I (hI, hI_le). ∣ (I, (hI,
-              rw (Submodule.colon-inf-eq_left_of_subset (Set.singleton-subset_iff.1 (dec hk))) at
-                hI_le)) ∣₁,
-            λ h. fold λ k hk. obtain («unfold» h k hk) λ I (hI, hI_le). ∣ (I, (hI,
-              rw (Submodule.colon-inf-eq_left_of_subset (Set.singleton-subset_iff.1 (dec hk)))
-                hI_le)) ∣₁)
+    -- The topology of the additive group filter basis `IdealFilter.add_group_filter_basis F` endows
+    -- `A` with the structure of a topological additive group.
+    instance pub is_topological_add_group : IsTopologicalAddGroup (WithIdealFilter F)
+    unfolding Set WithIdealFilter
+    is_topological_add_group = AddGroupFilterBasis.is_topological_add_group ⦃cG = cA⦄ ⦃gG = _⦄ _
 
-      pub def : {F : IdealFilter A} {L K : Ideal A}
-          → IsTorsionQuot F L K
-            ↔ ((k : A) → k ∈ ⟦ K ⟧ → ∃ λ (I : Ideal A). I ∈ F × I ≤ Submodule.colon L ｛ k ｝ˢ)
-      unfolding IsTorsionQuotᵖ ◌∈ᵖ◌
-      def = iff_by refl
+    -- A set `s` is a neighborhood of `a` iff it contains a left-additive coset of some ideal
+    -- `I ∈ F`.
+    pub mem-nhds_iff : {a : WithIdealFilter F} {s : Set (WithIdealFilter F)}
+        → s ∈ 𝓝 a ↔ ∃ λ (I : Ideal A). I ∈ F × a +ᵥ ideal_set I ⊆ s
+    unfolding ◌∈ᵖ◌
+    mem-nhds_iff {a} {s} =
+        unfold Set WithIdealFilter in
+        let B = (IdealFilter.add_group_filter_basis ⦃cA = cA⦄ ⦃rA = rA⦄ F).to_filter_basis in
+        let h = λ (t : Set A).
+          Filter.HasBasis.mem_iff ⦃cα = cA⦄ ⦃cι = Set.coded ⦃cα = cA⦄⦄ {t = t} (
+            AddGroupFilterBasis.nhds-HasBasis ⦃cG = cA⦄ ⦃gG = _⦄
+              (IdealFilter.add_group_filter_basis ⦃cA = cA⦄ ⦃rA = rA⦄ F) a) in
+        (λ hs. obtain ((h s).0 hs) λ t (ht, hts).
+            let ht' : El (t ∈ᵖ B) = ht in
+            obtain (out_ex ht') λ I hI.
+              let e = out_eq ⦃c = Set.coded ⦃cα = cA⦄⦄ (hI ⬝₁) in
+              ∣ (I, (hI ⬝₀, rw (← e) at hts)) ∣₁,
+          λ p. obtain p λ I (hI, hIs).
+            (h s).1 (∣ (ideal_set ⦃rA = rA⦄ {F = F} I, (in_ex I (in_and hI in_refl), hIs)) ∣₁))
 
-      pub self : (F : IdealFilter A) (I : Ideal A) → IsTorsionQuot F I I
-      unfolding ◌∈ᵖ◌
-      self F I = fold λ x hx. obtain (Set.Nonempty.unfold (Order.PFilter.nonempty F)) λ J hJ. ∣ (J,
-          (hJ,
-          le_of_le_of_eq le-top (
-            sym (
-              (Submodule.colon-eq-top_iff_subset ｛ x ｝ˢ).1
-                (Set.singleton-subset_iff.1 (dec hx)))))) ∣₁
+    -- A set `s` is a neighborhood of `𝟘` iff it contains an ideal belonging to `F`.
+    pub mem-nhds-zero_iff : {s : Set (WithIdealFilter F)}
+        → s ∈ 𝓝 (𝟘 {α = WithIdealFilter F}) ↔ ∃ λ (I : Ideal A). I ∈ F × ideal_set I ⊆ s
+    mem-nhds-zero_iff {s} =
+        simp (zero-vadd (WithIdealFilter F) {α = Set (WithIdealFilter F)} _) at
+          (mem-nhds_iff {a = 𝟘} {s = s})
 
-      pub mono_left :
-          {F : IdealFilter A} {I J K : Ideal A} (hIJ : I ≤ J) (hIK : IsTorsionQuot F I K)
-          → IsTorsionQuot F J K
-      mono_left hIJ hIK = fold λ x h.
-          ∃_imp (λ _. And.imp_right λ x. le_trans x (Submodule.colon_mono hIJ Set.Subset.rfl))
-            («unfold» hIK x h)
+    -- The topology is linear in the sense that `𝓝 𝟘` has a basis of ideals.
+    instance pub is_linear_topology : IsLinearTopology (WithIdealFilter F) (WithIdealFilter F)
+    unfolding Set SetLike.coe WithIdealFilter
+    is_linear_topology =
+        let l = coded ⦃cA = cA⦄ {rA = rA} {a = F} in
+        let r = ring ⦃rA = rA⦄ F in
+        let m = Semiring.to_module ⦃sR = rA.to_semiring⦄ in
+        let c = Submodule.coded ⦃cM = cA⦄ ⦃sR = _⦄ ⦃mM = _⦄ ⦃modRM = m⦄ in
+        IsLinearTopology.mk_of_HasBasis' (WithIdealFilter ⦃rA = rA⦄ F) ⦃cR = l⦄ ⦃cM = l⦄ ⦃rR = r⦄
+          ⦃gM = Ring.to_add_comm_group ⦃i = r⦄⦄ ⦃modRM = Semiring.to_module ⦃sR = r.to_semiring⦄⦄
+          ⦃tM = topological_space⦄ ⦃cι = c⦄ ⦃cS = c⦄
+          {p = λ I.
+            ◌∈ᵖ◌ ⦃i = SetLike.has_membership ⦃i = Order.PFilter.set_like ⦃cP = c⦄ ⦃oP = _⦄⦄⦄ I F}
+          {s = λ I. I} (Filter.HasBasis.mk λ x. iff_by (eqv (mem-nhds-zero_iff {s = x})))
+          λ I a _. Submodule.smul-mem ⦃cR = cA⦄ ⦃cM = cA⦄ ⦃sR = _⦄ ⦃mM = _⦄ ⦃module_M = _⦄ I a
 
-      pub anti_right :
-          {F : IdealFilter A} {I J K : Ideal A} (hJK : J ≤ K) (hIK : IsTorsionQuot F I K)
-          → IsTorsionQuot F I J
-      unfolding ◌≤ᵖ◌
-      anti_right hJK hIK = fold λ x hx. «unfold» hIK x (hJK ⬝ x ⬝ hx)
+    -- Under `IdealFilter.IsUniform F`, `A` is a topological ring with the induced topology.
+    instance pub is_topological_ring :
+        ⦃uniF : IdealFilter.IsUniform F⦄ → IsTopologicalRing (WithIdealFilter F)
+    unfolding Set Set.inter Set.s_union Set.univ
+    is_topological_ring =
+        let t = RingFilterBasis.is_topological_ring (IdealFilter.ring_filter_basis F) in
+        unfold WithIdealFilter in t
 
-      pub mono :
-          {F : IdealFilter A} {I J K L : Ideal A} (hIK : IsTorsionQuot F I K) (hIJ : I ≤ J)
-          (hLK : L ≤ K)
-          → IsTorsionQuot F J L
-      mono hIK hIJ hLK = anti_right hLK (mono_left hIJ hIK)
-
-      pub inf :
-          {F : IdealFilter A} {I J K : Ideal A} (hI : IsTorsionQuot F I K)
-          (hJ : IsTorsionQuot F J K)
-          → IsTorsionQuot F (I ⊓ J) K
-      inf hI hJ = fold λ x hx. obtain («unfold» hI x hx) λ I' (a, b).
-          obtain («unfold» hJ x hx) λ J' (c, d). ∣ (I' ⊓ J', (Order.PFilter.inf-mem a c,
-            le_trans (inf-le-inf b d) (ge_of_eq Submodule.inf-colon))) ∣₁
-
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ (F G : IdealFilter A) where
-    pub IsPFilter-gabriel_composition :
-        Order.IsPFilter (set_of λ (L : Ideal A). ∃ᵖ λ (K : Ideal A). K ∈ᵖ G ∧ᵖ IsTorsionQuotᵖ F L K)
-    unfolding Set ◌∈ᵖ◌
-    IsPFilter-gabriel_composition =
-        Order.IsPFilter.of_def
-          (obtain (Set.Nonempty.unfold (Order.PFilter.nonempty G)) λ J hJ.
-            Set.Nonempty.fold (∣ (J, dec (in_ex J (in_and hJ (IsTorsionQuot.self F J)))) ∣₁))
-          (DirectedOn.fold λ I a J b. obtain (out_ex a) λ K c. obtain (out_ex b) λ L d. ∣ (I ⊓ J,
-            (dec (
-              in_ex (K ⊓ L) (
-                in_and (Order.PFilter.inf-mem (dec (c ⬝₀)) (dec (d ⬝₀))) (
-                  IsTorsionQuot.inf (IsTorsionQuot.anti_right inf-le_left (c ⬝₁))
-                    (IsTorsionQuot.anti_right inf-le_right (d ⬝₁))))),
-            (inf-le_left, inf-le_right))) ∣₁)
-          λ I _ hIJ h.
-            obtain (out_ex h)
-              λ K c. dec (in_ex K (in_and (c ⬝₀) (IsTorsionQuot.mono_left hIJ (c ⬝₁))))
-
-    -- The Gabriel composition of ideal filters `F` and `G`.
-    -- See [nLab: Gabriel
-    -- composition](https://ncatlab.org/nlab/show/Gabriel+composition+of+filters).
-    unfoldable pub gabriel_composition : IdealFilter A
-    gabriel_composition = Order.IsPFilter.to_pfilter IsPFilter-gabriel_composition
-
-  -- An ideal filter is Gabriel if it satisfies `IsUniform` and axiom T4.
-  -- See [nLab: Gabriel filter](https://ncatlab.org/nlab/show/Gabriel+filter).
-  pub record IsGabriel {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ (F : IdealFilter A)
-      : Type ℓ where
-    pub to_is_uniform : IsUniform F
-    pub open to_is_uniform use *
-    -- **Axiom T4.** See [stenstrom1975].
-    pub gabriel_closed' : (I : Ideal A)
-        → ∃ (λ (J : Ideal A). J ∈ F × ((x : A) → x ∈ J → Submodule.colon I ｛ x ｝ˢ ∈ F))
-        → I ∈ F
-
-  abbrev pub IsGabrielᵖ {ℓ} : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ (F : IdealFilter A) → Ω
-  IsGabrielᵖ F = ⟪ IsGabriel F ⟫
-
-  pub mod IsGabriel where
-    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ {F : IdealFilter A} where
-      instance abbrev pub encodes : Enc (IsGabriel F)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsGabriel F)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          ⦃to_is_uniform : IsUniform F⦄
-          (gabriel_closed : (I : Ideal A)
-            → ∃ (λ (J : Ideal A). J ∈ F × ((x : A) → x ∈ J → Submodule.colon I ｛ x ｝ˢ ∈ F))
-            → I ∈ F)
-          → IsGabriel F
-      mk ⦃to_is_uniform⦄ gabriel_closed = record {
-        to_is_uniform = to_is_uniform;
-        gabriel_closed' = gabriel_closed;
-      }
-
-  from IsGabriel use encodes as IsGabriel-encodes, mere as IsGabriel-mere
-
-  instance pub IsGabriel-to_is_uniform {ℓ} :
-      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ {F : IdealFilter A} ⦃i : IsGabriel F⦄ → IsUniform F
-  IsGabriel-to_is_uniform ⦃i⦄ = i.to_is_uniform
-
-  pub mod IsGabriel where
-    mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : Ring A⦄ where
-      pub gabriel_closed :
-          {F : IdealFilter A} ⦃i : IsGabriel F⦄ (I : Ideal A)
-          (h : ∃ λ (J : Ideal A). J ∈ F × ((x : A) → x ∈ J → Submodule.colon I ｛ x ｝ˢ ∈ F))
-          → I ∈ F
-      gabriel_closed ⦃i⦄ = i.gabriel_closed'
-
-      -- Characterization of Gabriel filters via `IsUniform` and idempotence of
-      -- `gabriel_composition`.
-      pub iff : (F : IdealFilter A) → IsGabriel F ↔ IsUniform F × gabriel_composition F F ≡ F
-      unfolding DFunLike.coe Equiv.refl gabriel_composition Order.IsIdeal.to_ideal
-          Order.IsPFilter.to_pfilter OrderDual.of_dual OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      iff F =
-          (λ g. (g.to_is_uniform,
-              Order.PFilter.ext _ _ (
-                Set.ext λ I.
-                  (λ h. obtain (out_ex h) λ J c. dec (
-                      g.gabriel_closed' I (
-                        ∣ (J, (dec (c ⬝₀),
-                          λ x m.
-                            obtain (IsTorsionQuot.unfold (c ⬝₁) x m)
-                              λ _ (k, l). Order.PFilter.mem_of_le {F = F} l k)) ∣₁)),
-                    λ h. dec (in_ex I (in_and h (IsTorsionQuot.self F I)))))),
-            λ (a, b). mk ⦃to_is_uniform = a⦄ λ I h. obtain h λ J (j, c). dec (
-              le_of_eq b
-              ⬝ I
-              ⬝ in_ex J (
-                  in_and j (
-                    IsTorsionQuot.fold λ x m. ∣ (Submodule.colon I ｛ x ｝ˢ, (c x m,
-                      Std.le_refl (Submodule.colon ⦃modRM = Semiring.to_module⦄ I (｛◌｝ˢ x)))) ∣₁))))
-
-pub from IdealFilter.IsUniform use
-    encodes as IdealFilter-IsUniform-encodes, mere as IdealFilter-IsUniform-mere
-pub from IdealFilter.IsGabriel use
-    encodes as IdealFilter-IsGabriel-encodes, mere as IdealFilter-IsGabriel-mere
-pub from IdealFilter use IsGabriel-to_is_uniform as IdealFilter-IsGabriel-to_is_uniform
-
--- ── rulesets
-pub ruleset simps = (IdealFilter.IsTorsion.def, IdealFilter.IsTorsionQuot.def)
+unfoldable pub from WithIdealFilter use coded as WithIdealFilter-coded
+pub from WithIdealFilter use
+    wrap-cast as WithIdealFilter-wrap-cast, unwrap-cast as WithIdealFilter-unwrap-cast,
+    ring as WithIdealFilter-ring, topological_space as WithIdealFilter-topological_space,
+    is_topological_add_group as WithIdealFilter-is_topological_add_group,
+    is_linear_topology as WithIdealFilter-is_linear_topology,
+    is_topological_ring as WithIdealFilter-is_topological_ring

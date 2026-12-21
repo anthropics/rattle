@@ -1,255 +1,244 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The rules that read ends, faces and boundaries.
-use crate::cof::{clauses, end_of, equivalent, holds, same_dim};
+//! What is read off a data or record declaration.
 use crate::prelude::*;
-use crate::{data, decl, kan};
+use crate::{decl, globals};
 
+/// The declaration is the one whose faces are being checked. It has no constants yet, so its DATA1 and PCON1 are head forms.
 #[inline(always)]
-fn ends_meet(cx: T, v: T, at: usize) -> bool {
-    same_dim(cx, kid(v, at), kid(v, at + 1))
+pub fn is_open(g: &G, id: u64) -> bool {
+    !is_none(g.draft) && aux(g.draft) == id
 }
 
-/// Kid `then`, if the ends from `at` on meet.
+/// The data declaration, for the functions of decl.rs.
 #[inline(always)]
-fn at_rest(cx: T, v: T, at: usize, then: usize) -> T {
-    if ends_meet(cx, v, at) {
-        kid(v, then)
+pub fn declaration(m: &mut M, g: &G, id: u64) -> T {
+    if is_open(g, id) {
+        g.draft
     } else {
-        none()
+        globals::item(m, g, DATA, id)
     }
 }
 
-fn component(m: &mut M, cx: T, v: T) -> T {
-    if holds(m, cx, kid(v, 0)) {
-        kid(v, 1)
-    } else if holds(m, cx, kid(v, 2)) {
-        kid(v, 3)
-    } else {
-        none()
-    }
+/// The same of a DATA, PATHCON, DATA1, PCON1, FCOE or TCOE node, which has its number of levels.
+#[inline(always)]
+pub fn declaration_of(m: &mut M, g: &G, v: T) -> T {
+    let d = declaration(m, g, aux(v) / PAIR);
+    decl::has_levels(v, decl::levels(d));
+    d
 }
 
-/// Of an HCOM, FHCOM or FCOM.
-fn cap_or_tube(m: &mut M, cx: T, v: T, cap: usize) -> T {
-    if ends_meet(cx, v, 0) {
-        kid(v, cap)
-    } else if holds(m, cx, kid(v, 3)) {
-        app(m, kid(v, 4), kid(v, 1))
-    } else {
-        none()
-    }
+/// The function of an application; anything else itself.
+#[inline(always)]
+pub fn head(v: T) -> T {
+    if tag(v) == APP { kid(v, 0) } else { v }
 }
 
-/// Of a VTY or VIN.
-fn at_end(cx: T, v: T, at: usize) -> T {
-    match end_of(cx, kid(v, 0)) {
-        I0 => kid(v, at),
-        I1 => kid(v, at + 1),
-        _ => none(),
-    }
+/// How many arguments that has.
+#[inline(always)]
+pub fn count(v: T) -> usize {
+    if tag(v) == APP { len(v) - 1 } else { 0 }
 }
 
-fn vproj_at_end(m: &mut M, cx: T, v: T) -> T {
-    match end_of(cx, kid(v, 0)) {
-        I0 => {
-            let f = mk1(m, PROJ, 0, kid(v, 3));
-            app(m, f, kid(v, 4))
-        }
-        I1 => kid(v, 4),
-        _ => none(),
-    }
+/// A text at these levels and at the kids of `v` from `from` up to `to`.
+#[inline(always)]
+pub fn at_kids(m: &mut M, lv: T, t: T, v: T, from: usize, to: usize) -> T {
+    let mut vals = buffer(m);
+    push_kids(&mut vals, v, from, to);
+    let e = Env {
+        vals,
+        base: none(),
+        lv,
+    };
+    let r = later(m, &e, t);
+    leave(m, e);
+    r
 }
 
-fn box_on_face(m: &mut M, cx: T, v: T) -> T {
-    if ends_meet(cx, v, 0) {
-        kid(v, 6)
-    } else if holds(m, cx, kid(v, 3)) {
-        kid(v, 5)
-    } else {
-        none()
-    }
+/// A text under one variable, at these levels and a value.
+pub fn at_one(m: &mut M, lv: T, t: T, a: T) -> T {
+    let mut e = empty(m, lv);
+    bind(&mut e, a);
+    let r = later(m, &e, t);
+    leave(m, e);
+    r
 }
 
-fn cap_on_face(m: &mut M, cx: T, v: T) -> T {
-    if ends_meet(cx, v, 0) {
-        kid(v, 5)
-    } else if holds(m, cx, kid(v, 3)) {
-        mk4(m, COE, 0, kid(v, 1), kid(v, 0), kid(v, 4), kid(v, 5))
-    } else {
-        none()
+/// The RECTY or TUPLETY node that a type in head form is or unfolds to; else none.
+#[expect(unused_variables)]
+pub fn record_type(m: &mut M, g: &G, cx: T, ty: T) -> T {
+    if tag(ty) == RECTY || tag(ty) == TUPLETY {
+        return ty;
     }
-}
-
-fn path_on_face(m: &mut M, g: &G, cx: T, v: T) -> T {
-    let head = kid(v, 0);
-    if tag(head) != PATHCON || data::is_open(g, aux(head) / PAIR) {
+    let c = head(ty);
+    if tag(c) != RECORD {
         return none();
     }
-    let d = data::declaration_of(m, g, head);
-    let c = decl::con(d, (aux(head) % PAIR) as usize);
-    let from = 1 + decl::np(d) + decl::nf(c);
-    if len(v) != from + decl::dims(c) || decl::dims(c) == 0 {
+    let r = globals::item(m, g, RECORD, aux(c));
+    if count(ty) != decl::np(r) {
         return none();
     }
-    let phi = data::at_kids(m, kid(head, 0), decl::face(c), v, from, len(v));
-    if holds(m, cx, phi) {
-        data::at_kids(m, kid(head, 0), decl::boundary(c), v, 1, len(v))
-    } else {
-        none()
-    }
+    decl::has_levels(c, decl::levels(r));
+    let v = at_kids(m, kid(c, 0), decl::record_fields(r), ty, 1, 1 + decl::np(r));
+    let v = expose(m, v);
+    assert!(tag(v) == RECTY);
+    v
 }
 
-/// One step of a SPLIT, COE, HCOM, VTY, VIN, VPROJ, FCOM, BOX, CAP, FHCOM, LCOE, FCOE, TCOE or applied PATHCON whose ends meet or
-/// whose face holds; else none.
-pub fn on_face(m: &mut M, g: &G, cx: T, v: T) -> T {
-    match tag(v) {
-        SPLIT => component(m, cx, v),
-        COE | LCOE => at_rest(cx, v, 0, 3),
-        FCOE => at_rest(cx, v, 2, 5),
-        TCOE => at_rest(cx, v, 1, 5),
-        HCOM | FHCOM => cap_or_tube(m, cx, v, 5),
-        FCOM => cap_or_tube(m, cx, v, 2),
-        VTY => at_end(cx, v, 1),
-        VIN => at_end(cx, v, 4),
-        VPROJ => vproj_at_end(m, cx, v),
-        BOX => box_on_face(m, cx, v),
-        CAP => cap_on_face(m, cx, v),
-        APP => path_on_face(m, g, cx, v),
-        PCON1 => crate::open_data::on_face(m, g, cx, v),
-        _ => none(),
-    }
-}
-
-/// The head form of the type of a neutral; none of anything else.
-fn head_type(m: &mut M, g: &G, cx: T, v: T) -> T {
-    let ty = knot::type_of(m, g, cx, v);
-    if is_none(ty) {
-        ty
+/// The number of fields of a RECTY or TUPLETY.
+#[inline(always)]
+pub fn width(rt: T) -> usize {
+    if tag(rt) == RECTY {
+        len(kid(rt, 0))
     } else {
-        knot::whnf(m, g, cx, ty)
-    }
-}
-
-fn ext_app(m: &mut M, g: &G, cx: T, e: T, r: T) -> T {
-    if former(e) == ELAM {
-        return inst(m, e, 0, r);
-    }
-    let ty = head_type(m, g, cx, e);
-    if former(ty) != EXT {
-        return none();
-    }
-    let phi = inst(m, ty, 1, r);
-    if holds(m, cx, phi) {
-        inst(m, ty, 2, r)
-    } else {
-        none()
-    }
-}
-
-fn out_s(m: &mut M, g: &G, cx: T, t: T) -> T {
-    if tag(t) == INS {
-        return kid(t, 0);
-    }
-    let ty = head_type(m, g, cx, t);
-    if tag(ty) == SUB && holds(m, cx, kid(ty, 1)) {
-        kid(ty, 2)
-    } else {
-        none()
+        aux(rt) as usize
     }
 }
 
 #[inline(always)]
-fn same_type(m: &mut M, g: &G, cx: T, a: T, b: T) -> bool {
-    same(a, b) || knot::conv_ty(m, g, cx, a, b)
+pub fn label(rt: T, k: usize) -> u64 {
+    if tag(rt) == RECTY {
+        aux(kid(kid(rt, 0), k))
+    } else {
+        k as u64
+    }
 }
 
-/// The domains and equivalences that two nodes carry, in each of a LIST of contexts.
-fn same_equivs(m: &mut M, g: &G, all: T, x: T, y: T) -> bool {
-    let ty = kan::equiv_type(m, g, kid(x, 1), kid(x, 2));
+/// Its telescope: a chain of PI that ends in NIL.
+#[inline(always)]
+pub fn telescope(rt: T) -> T {
+    if tag(rt) == RECTY {
+        kid(rt, 1)
+    } else {
+        kid(rt, 0)
+    }
+}
+
+/// The place of the label; the width if it has none.
+pub fn position(rt: T, l: u64) -> usize {
     let mut k = 0;
-    while k < len(all) {
-        if !same_type(m, g, kid(all, k), kid(x, 1), kid(y, 1))
-            || !knot::conv(m, g, kid(all, k), ty, kid(x, 3), kid(y, 3))
-        {
-            return false;
-        }
+    while k < width(rt) && label(rt, k) != l {
         k += 1;
     }
-    true
+    k
 }
 
-/// Two nodes carry equal r, A, B and e. V is not injective in the model, so typing does not say so.
-fn same_v(m: &mut M, g: &G, cx: T, x: T, y: T) -> bool {
-    if !same_dim(cx, kid(x, 0), kid(y, 0)) || !same_type(m, g, cx, kid(x, 2), kid(y, 2)) {
-        return false;
+/// The domain number `k` of a text, if it is written with so many PI; else none.
+fn domain(mut t: T, mut k: usize) -> T {
+    while k > 0 && tag(t) == PI {
+        t = kid(t, 1);
+        k -= 1;
     }
-    if same(kid(x, 1), kid(y, 1)) && same(kid(x, 3), kid(y, 3)) {
-        return true;
-    }
-    let zero = mk0(m, I0, 0);
-    let face = mk2(m, CEQ, 0, kid(x, 0), zero);
-    let all = clauses(m, cx, face);
-    same_equivs(m, g, all, x, y)
+    if tag(t) == PI { kid(t, 0) } else { none() }
 }
 
-/// Two lines of types.
-fn same_line(m: &mut M, g: &G, cx: T, a: T, b: T) -> bool {
-    let sort = mk0(m, DIMT, 0);
-    let z = fvar(m, above(above(top(cx), a), b), sort);
-    let a = app(m, a, z);
-    let b = app(m, b, z);
-    knot::conv_ty(m, g, cx, a, b)
+/// The text may name this variable.
+#[inline(always)]
+fn may_name(t: T, i: usize) -> bool {
+    if i < 64 {
+        (mask(t) >> i) & 1 == 1
+    } else {
+        i < loose(t)
+    }
 }
 
-fn same_tube(m: &mut M, g: &G, cx: T, phi: T, a: T, b: T) -> bool {
-    if same(a, b) {
-        return true;
+/// Binds the first `k` fields of `r`, but for those that `t` does not name.
+fn bind_fields(m: &mut M, e: &mut Env, rt: T, r: T, t: T, k: usize) {
+    let mut j = 0;
+    while j < k {
+        let x = if may_name(t, k - 1 - j) {
+            mk1(m, PROJ, label(rt, j), r)
+        } else {
+            r
+        };
+        bind(e, x);
+        j += 1;
     }
-    let all = clauses(m, cx, phi);
-    let mut k = 0;
-    while k < len(all) {
-        if !same_line(m, g, kid(all, k), a, b) {
-            return false;
+}
+
+fn entry_slowly(m: &mut M, rt: T, r: T, k: usize) -> T {
+    let mut v = expose(m, telescope(rt));
+    let mut j = 0;
+    while j < k {
+        assert!(former(v) == PI);
+        let x = mk1(m, PROJ, label(rt, j), r);
+        let rest = inst(m, v, 1, x);
+        v = expose(m, rest);
+        j += 1;
+    }
+    assert!(former(v) == PI);
+    part(m, v, 0)
+}
+
+/// The type of field number `k` of `r : rt`.
+pub fn entry(m: &mut M, rt: T, r: T, k: usize) -> T {
+    assert!(k < width(rt));
+    let t = domain(text(telescope(rt)), k);
+    if is_none(t) {
+        return entry_slowly(m, rt, r, k);
+    }
+    let mut e = enter(m, telescope(rt));
+    bind_fields(m, &mut e, rt, r, t, k);
+    let v = later(m, &e, t);
+    leave(m, e);
+    v
+}
+
+/// The type of the field `label` of `r : ty`, with `ty` in head form; none if that is no record type.
+pub fn field_type(m: &mut M, g: &G, cx: T, ty: T, r: T, label: u64) -> T {
+    let rt = record_type(m, g, cx, ty);
+    if is_none(rt) {
+        return rt;
+    }
+    let k = position(rt, label);
+    want(k < width(rt), UNKNOWN_FIELD);
+    entry(m, rt, r, k)
+}
+
+/// The row of a point constructor of the sort that the DATA or DATA1 node names; else none.
+#[inline(always)]
+fn point(g: &G, d: T, x: T, con: u64) -> T {
+    if aux(x) / PAIR != con / PAIR {
+        return none();
+    }
+    let c = decl::con(d, (con % PAIR) as usize);
+    if aux(c) != aux(x) % PAIR {
+        return none();
+    }
+    want(decl::dims(c) == 0, CONSTRUCTOR_ARITY);
+    if is_open(g, con / PAIR) {
+        want(con % PAIR < g.stage, INVALID_SIGNATURE)
+    }
+    c
+}
+
+/// For a CON's aux and a type in head form: `(x̄ : fields) → X p̄ ē` at the type's levels and parameters. It is written with just
+/// one PI for each field. None if the type is not the constructor's sort.
+pub fn con_type(m: &mut M, g: &G, ty: T, con: u64) -> T {
+    if tag(ty) == DATA1 {
+        let d = declaration_of(m, g, ty);
+        let c = point(g, d, ty, con);
+        let p = expose(m, kid(ty, 1));
+        if is_none(c) || tag(p) != TUPLE || len(p) != decl::np(d) {
+            return none();
         }
-        k += 1;
+        return at_kids(m, kid(ty, 0), decl::con_text(c), p, 0, len(p));
     }
-    true
+    let x = head(ty);
+    if tag(x) != DATA || is_open(g, aux(x) / PAIR) {
+        return none();
+    }
+    let d = declaration_of(m, g, x);
+    let c = point(g, d, x, con);
+    if is_none(c) || count(ty) != decl::np(d) + decl::ni(d, decl::sort(c)) {
+        return none();
+    }
+    at_kids(m, kid(x, 0), decl::con_text(c), ty, 1, 1 + decl::np(d))
 }
 
-/// Two nodes carry equal r, s, A, φ and B.
-fn same_composite(m: &mut M, g: &G, cx: T, x: T, y: T) -> bool {
-    same_dim(cx, kid(x, 0), kid(y, 0))
-        && same_dim(cx, kid(x, 1), kid(y, 1))
-        && same_type(m, g, cx, kid(x, 2), kid(y, 2))
-        && equivalent(m, cx, kid(x, 3), kid(y, 3))
-        && same_tube(m, g, cx, kid(x, 3), kid(x, 4), kid(y, 4))
-}
-
-fn vproj(m: &mut M, g: &G, cx: T, v: T) -> T {
-    if tag(kid(v, 4)) == VIN && same_v(m, g, cx, v, kid(v, 4)) {
-        kid(kid(v, 4), 5)
-    } else {
-        none()
-    }
-}
-
-fn cap(m: &mut M, g: &G, cx: T, v: T) -> T {
-    if tag(kid(v, 5)) == BOX && same_composite(m, g, cx, v, kid(v, 5)) {
-        kid(kid(v, 5), 6)
-    } else {
-        none()
-    }
-}
-
-/// One step of an EAPP, OUTS, VPROJ or CAP with its principal as it stands (exposed): β, or the boundary of its type; else none.
-pub fn eliminate(m: &mut M, g: &G, cx: T, v: T) -> T {
-    match tag(v) {
-        EAPP => ext_app(m, g, cx, kid(v, 0), kid(v, 1)),
-        OUTS => out_s(m, g, cx, kid(v, 0)),
-        VPROJ => vproj(m, g, cx, v),
-        CAP => cap(m, g, cx, v),
-        _ => none(),
-    }
+/// The number of fields of a CON's aux.
+pub fn con_fields(m: &mut M, g: &G, con: u64) -> usize {
+    let d = declaration(m, g, con / PAIR);
+    decl::nf(decl::con(d, (con % PAIR) as usize))
 }

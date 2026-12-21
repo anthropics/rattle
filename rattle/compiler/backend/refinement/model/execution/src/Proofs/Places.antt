@@ -1,137 +1,105 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Ranges of virtual addresses: their permissions, their places and their bytes.
+-- How `Represents` follows a change of the state.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleLemmas.Memory use Permission, allowed, can_read, load_bytes
-from RattleLemmas.Proofs.Memory use allowed_at, load_bytes-lt, load_bytes_alike
-from RattleLemmas.Proofs.Tests use Passes_of_true, true_of_Passes
-from RattleX86Execution.Accesses use IsLockable, one
-from RattleX86Execution.Environment use
-    Environment, HasBytes, IsMapped, Permits, permits, place_of, places_of, to_physical
-from RattleX86Words.Lists use Every
-from RattleX86Words.Proofs.Lists use
-    Every-map, length-map, length-range', map-range'_alike, range'_bounds
-from X86.Base.Address use Contents, PAddr
-from X86.Base.Bits use toNat
-use X86.Base.Table
-from X86.Init use Bool, true, ◌++◌
-from X86.State.Translation use AccessKind
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from RattleLemmas.Processor use Core, State, at, set_flags, set_mem
+from RattleLists.Cases use same_some
+from RattleX86Execution.Environment use Environment, HasBytes
+from RattleX86Execution.Proofs.Rules use CanFault_of_stores
+from RattleX86Execution.Proofs.User use IsUserState_of_fixed
+from RattleX86Execution.Representation use
+    Executes, ExecutesRestartably, Meaning, Overwrites, Represents, View
+from RattleX86Execution.User use IsUserState, fixed_part, with_flags, with_raised, with_rip
+from X86.Base.Address use Contents
+from X86.Base.Bits use Bits, toNat
+from X86.Init use false, some
+from X86.State.Control use Flags
+from X86.State.Mxcsr use FloatExceptions
+from X86.State.Regs use Regs
 from X86.Std.BitVec use toNat_lt
-from X86.Std.List use headD, length, map, range'
-from std.List use map-id
-from std.Path use ap, ◌≡◌
+from X86.Syntax.Instr use Instr
+from X86.Syntax.Operand use Encoding
+from std.Bool use false≢true
+from std.Path use ap, fun_ext, refl, ◌∙◌, ◌≡◌
 
--- ## Permissions
+mod _ {view : View} {env : Environment} {core : Core view.isa} {pc : ℕ} {regs : Regs}
+    {memory : Contents} where
+  mod _ (represents : Represents view env core pc regs memory) where
+    pub Represents_is_user : IsUserState regs
+    Represents_is_user = IsUserState_of_fixed regs represents.same_fixed env.is_user
 
-pub can_read_of_permits : (kind : AccessKind) (permission : Permission)
-    → permits kind permission ≡ true
-    → can_read permission ≡ true
-can_read_of_permits _ _ permitted = grind_qf
+    pub Represents_same_system : regs.system ≡ env.start.system
+    unfolding fixed_part
+    Represents_same_system = ap (λ (it : Regs). it.system) represents.same_fixed
 
-pub allowed_within : (test : Permission → Bool) (permissions : ℕ → Permission) (size first : ℕ)
-    → allowed test permissions size first ≡ true
-    → (address : ℕ) → first ≤ address
-    → address < first + size
-    → test (permissions address) ≡ true
-allowed_within test permissions size first all_pass address above below =
-    let passes =
-      allowed_at test permissions size first (Passes_of_true _ all_pass) (address - first) omega in
-    let same : first + (address - first) ≡ address = omega in true_of_Passes _ (rw same at passes)
+    pub Represents_gpr_fits : (n : ℕ) → n < 16 → core.gpr n < 2 ^ 64
+    Represents_gpr_fits n exists = rw (← represents.gpr n exists) (toNat_lt _)
 
-pub Permits_of_allowed : (env : Environment) (kind : AccessKind) (address size : ℕ)
-    → allowed (permits kind) env.permissions size address ≡ true
-    → Permits env kind address size
-Permits_of_allowed _ _ address size passes = record { out = allowed_within _ _ size address passes }
+    -- ## Changing one part
 
-mod _ {env : Environment} {kind : AccessKind} {address size : ℕ}
-    (permitted : Permits env kind address size) where
-  pub Permits_at :
-      (index : ℕ) → index < size → permits kind (env.permissions (address + index)) ≡ true
-  Permits_at index inside = permitted.out (address + index) omega omega
+    pub Represents-with_flags : {flags : Flags} {known : view.isa.Flags}
+        → flags.df ≡ regs.flags.df
+        → view.Known flags known
+        → Represents view env (set_flags core known) pc (with_flags regs flags) memory
+    unfolding fixed_part
+    Represents-with_flags {flags} same_direction is_known =
+        let same_fixed : fixed_part (with_flags regs flags) ≡ fixed_part regs = rw same_direction in
+        assumption (same_fixed ∙ represents.same_fixed)
 
-  pub Permits-IsMapped : (index : ℕ) → index < size → IsMapped env (address + index)
-  Permits-IsMapped index inside = can_read_of_permits kind _ (Permits_at index inside)
+    pub Represents-with_rip :
+        (target : Bits 64) → Represents view env core (toNat target) (with_rip regs target) memory
+    unfolding fixed_part
+    Represents-with_rip target = let arrives : toNat target ≡ toNat target = refl in assumption
 
-  pub Permits-IsReadable :
-      (index : ℕ) → index < size → env.space.IsReadable (place_of env (address + index))
-  Permits-IsReadable index inside = env.readable _ (Permits-IsMapped index inside)
+    pub Represents-with_raised :
+        (raised : FloatExceptions) → Represents view env core pc (with_raised regs raised) memory
+    unfolding fixed_part
+    Represents-with_raised _ = assumption
 
-  pub Permits_part : (first count : ℕ)
-      → address ≤ first
-      → first + count ≤ address + size
-      → Permits env kind first count
-  Permits_part first count starts_inside ends_inside = record {
-    out = λ it above below. permitted.out it omega omega;
+    pub Represents-set_mem : {bytes : ℕ → ℕ} {new : Contents}
+        → HasBytes env bytes new
+        → Represents view env (set_mem core bytes) pc regs new
+    Represents-set_mem has_bytes = assumption
+
+  -- ## Meeting the result that a meaning gave
+
+  pub Represents_of_eq : {after : Core view.isa}
+      → core ≡ after
+      → Represents view env core pc regs memory
+      → Represents view env after pc regs memory
+  Represents_of_eq same represents = rw same at represents
+
+  pub Represents_of_some : {after : Core view.isa}
+      → some core ≡ some after
+      → Represents view env core pc regs memory
+      → Represents view env after pc regs memory
+  Represents_of_some same = Represents_of_eq (same_some same)
+
+  pub Represents_of_state : {after : State view.isa}
+      → some (at pc core) ≡ some after
+      → Represents view env core pc regs memory
+      → Represents view env after.core after.pc regs memory
+  Represents_of_state same represents = rw (← same_some same) represents
+
+mod _ {view : View} {meaning : Meaning view.isa} where
+  abbrev pub overwrites_nothing : Overwrites meaning
+  overwrites_nothing = record {
+    is_written = λ _ _. false;
+    writable = λ _ _ _ _ _ never. absurd (false≢true never);
+    ignores = λ next core _ same.
+        ap (λ bytes. meaning next (set_mem core bytes)) (fun_ext λ address. same address refl);
   }
 
-  pub Permits_ends_low : 0 < size → address + (size - 1) < 2 ^ 47 - 64
-  Permits_ends_low not_empty = (env.in_user_space _ (Permits-IsMapped (size - 1) omega)).1
-
-  -- ## Bytes
-
-  mod _ {bytes : ℕ → ℕ} {memory : Contents} (has_bytes : HasBytes env bytes memory) where
-    pub load_bytes_from_places :
-        load_bytes (λ index. toNat (Table.get memory (place_of env (address + index)))) size 0
-        ≡ load_bytes bytes size address
-    load_bytes_from_places =
-        load_bytes_alike _ bytes size 0 address
-          λ index inside. grind_qf only (has_bytes.out _ (Permits-IsMapped index inside))
-
-    pub load_bytes_fits : load_bytes bytes size address < 256 ^ size
-    load_bytes_fits = rw (← load_bytes_from_places) (
-        load_bytes-lt _ (λ index. toNat_lt (Table.get memory (place_of env (address + index)))) size
-          0)
-
--- ## Places
-
-mod _ (env : Environment) where
-  unfolding places_of to_physical
-
-  pub length-places_of : (address size : ℕ) → length (places_of env address size) ≡ size
-  length-places_of _ _ = rw (length-map, length-range')
-
-  pub places_of_by_index : (address first count : ℕ)
-      → places_of env (address + first) count
-        ≡ map (λ index. place_of env (address + index)) (range' first count)
-  places_of_by_index address first count =
-      map-range'_alike (place_of env) _ count (address + first) first λ index _.
-        ap (place_of env)
-          let same : address + first + index ≡ address + (first + index) = omega in same
-
-  pub places_of_from_start : (address size : ℕ)
-      → places_of env address size ≡ map (λ index. place_of env (address + index)) (range' 0 size)
-  places_of_from_start address size = grind_qf only (places_of_by_index address 0 size)
-
-  pub Every-places_of : (Fact : PAddr → Type 0) (address size : ℕ)
-      → ((index : ℕ) → index < size → Fact (place_of env (address + index)))
-      → Every (places_of env address size) Fact
-  Every-places_of Fact address size holds = rw (places_of_from_start address size) (
-      Every-map Fact _ (range' 0 size)
-        λ index listed. holds index (omega (range'_bounds 0 size listed).1))
-
-  pub places_of_split : (address size count : ℕ)
-      → count ≤ size
-      → places_of env address count ++ places_of env (address + count) (size - count)
-        ≡ places_of env address size
-  places_of_split address size zero _ = grind_qf
-  places_of_split _ zero (suc count) too_many = absurd omega
-  places_of_split address (suc size) (suc count) fits =
-      grind_qf (places_of_split (suc address) size count omega)
-
-  -- Translation keeps the offset in a page, so a page's bytes stay together and stay aligned.
-  pub places_of_in_page : (address size : ℕ)
-      → address % 4096 + size ≤ 4096
-      → range' (place_of env address) size ≡ places_of env address size
-  places_of_in_page address size in_page = rw map-id at (
-      map-range'_alike (λ place. place) (place_of env) size (place_of env address) address
-        λ index inside.
-          let same_page : (address + index) / 4096 ≡ address / 4096 = omega in rw same_page omega)
-
-  pub places_of_aligned : (address : ℕ) {size : ℕ}
-      → IsLockable size
-      → address % size ≡ 0
-      → headD (places_of env address size) 0 % size ≡ 0
-  places_of_aligned _ one _ = omega
-  places_of_aligned _ _ is_aligned = omega
+  pub Executes_restartably : {encoding : Encoding} {instruction : Instr}
+      → Executes view encoding meaning instruction
+      → ExecutesRestartably view encoding meaning instruction
+  Executes_restartably executes = record {
+    overwrites = overwrites_nothing;
+    is_lost = λ _. false;
+    ignores_lost = λ _ core. rw (view.forget_none core.flags);
+    out = λ env is_enabled core next regs memory after represents can_fault _.
+        executes.out env is_enabled core next regs memory after represents
+          (CanFault_of_stores can_fault);
+  }

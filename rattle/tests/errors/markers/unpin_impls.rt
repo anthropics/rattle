@@ -1,29 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: the field `0` of `Any` doesn't implement `Unpin`
+  --> unpin_impls.rt:12:1
+   |
+12 | impl<T> Unpin for Any<T> {}
+   | ^
 
-//! An impl of `Unpin` needs each `pin` field to be `Unpin`.
+error: the field `1` of `Held` doesn't implement `Unpin`
+  --> unpin_impls.rt:19:1
+   |
+19 | impl Unpin for Later {}
+   | ^
 
-struct Fixed;
-
-impl !Unpin for Fixed {}
-
-struct Any<T>(pin T);
-
-impl<T> Unpin for Any<T> {}
-
-enum Later {
-    Loose(Fixed),
-    Held(u8, pin Fixed),
-}
-
-impl Unpin for Later {}
-
-// These two are accepted.
-
-struct Mixed<A, B>(pin A, B);
-
-impl<A: Unpin, B> Unpin for Mixed<A, B> {}
-
-struct Loose(Fixed);
-
-impl Unpin for Loose {}
+found 2 errors

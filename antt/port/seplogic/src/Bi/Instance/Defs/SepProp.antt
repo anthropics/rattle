@@ -1,9 +1,27 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Bi.Instance's `SepProp`: other declarations stand between the names of that namespace, so they are declared in parts and passed on here.
-unfoldable pub from seplogic.Bi.Instance.Defs.SepPropCore use inst_bi_base
-pub from seplogic.Bi.Instance.Defs.SepPropMore use
-    Persistent-at_ucore, Persistent-of_ucore, Persistent-own, inst_bi_affine,
-    inst_bi_persistently_forall, inst_bi_pure_forall
-unfoldable pub from seplogic.Bi.Instance.Defs.SepPropMore use inst_bi, inst_bi_update
+-- seplogic.Bi.Instance's `SepProp`: a part of the names of that namespace, written `SepProp.inst_bi_base`.
+from seplogic.Bi.Basic use Entails, SepProp, and, exists, forall, impl, or, pure
+from seplogic.Bi.Class use BiBase
+from seplogic.Bi.Connectives use emp, sep, wand
+from seplogic.Bi.Persistently use persistently
+from seplogic.Ra.Basic use Ra, to_pcs
+
+mod _ {ℓ} {M : Type ℓ} (𝓡 : Ra M) where
+  open 𝓡 use op as ◌·◌
+
+  abbrev pub inst_bi_base : BiBase {ℓ + 1, ℓ} (SepProp M ◌·◌)
+  inst_bi_base = record {
+    Entails = λ P Q. Entails P Q;
+    emp = emp ◌·◌;
+    pure = pure ◌·◌;
+    and = and ◌·◌;
+    or = or ◌·◌;
+    imp = impl (to_pcs 𝓡);
+    forall = λ α Φ. forall ◌·◌ Φ;
+    exists = λ α Φ. exists ◌·◌ Φ;
+    sep = sep (to_pcs 𝓡);
+    wand = wand (to_pcs 𝓡);
+    persistently = persistently 𝓡;
+  }

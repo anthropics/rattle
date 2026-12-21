@@ -1,10 +1,1 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-use std::error::Error;
-use std::ffi::CString;
-
-fn main() {
-    let error = CString::new(vec![b'a', 0xff]).unwrap().into_string().unwrap_err();
-    println!("{error}: {}", error.source().unwrap());
-}
+C string contained non-utf8 bytes: invalid utf-8 sequence of 1 bytes from index 1

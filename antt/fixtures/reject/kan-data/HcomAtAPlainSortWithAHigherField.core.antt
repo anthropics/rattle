@@ -1,21 +1,19 @@
--- expect: reject [TypeMismatch] t
+-- expect: reject [BoundaryMismatch] notThroughDifferentHeads
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- hcom at a plain sort pushes into a field of a higher inductive type as a formal composite, which is not the field itself.
+-- A composite whose cap is `zero` and whose tube is `suc a` is not merely stuck, it is
+-- ill-typed: hcom's agreement premise demands that under the tube's equation (i = 0) the cap
+-- equal the tube at j = 0, and `zero ≢ suc a` (docs/kernel/cubical.md, hcom's premises). So a
+-- well-typed composite at a plain sort whose cap and tubes are constructor-headed always has a
+-- SHARED head, which is what the structural rule of docs/kernel/kan-data.md computes through.
+-- Twin: accept/kan-data/HcomThroughSuc.core.antt.
 
-data B : Type 0 where
-  tt : B
-  ff : B
+data ℕ : Type 0 where
+  zero : ℕ
+  suc  : ℕ → ℕ
 
-axiom Q : (T : Type 0) → T → Type 0
+EqN : ℕ → ℕ → Type 1
+EqN = λ m n. (P : ℕ → Type 0) → P m → P n
 
-data T1 : Type 0 where
-  base : T1
-  one : B → T1
-  loop : (i : 𝕀) → T1 [i = 0 ↦ base | i = 1 ↦ base]
-
-data W : Type 0 where
-  w : T1 → W
-
-t : (i : 𝕀) → Q W (hcom 0 1 W [i = 0 ↦ j. w (one tt)] (w (one tt))) → Q W (w (one tt))
-t = λ (i : 𝕀) x. x
+notThroughDifferentHeads : (i : 𝕀) (a : ℕ) → EqN (hcom 0 1 ℕ [ i = 0 ↦ j. suc a ] zero) zero
+notThroughDifferentHeads = λ (i : 𝕀) a P p. p

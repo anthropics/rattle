@@ -1,46 +1,132 @@
--- Copyright (c) 2021 Eric Wieser. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
--- Modified by Anthropic, 2026-12-13
---
--- # Image of `Zsqrtd` in `ℝ`
---
--- This file defines `Zsqrtd.to_real` and related lemmas.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-use mathlib.Algebra.Order.Ring.Cast.Int
-from mathlib.Analysis.Real.Sqrt use √◌
-use mathlib.Analysis.Real.Sqrt.Real
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use ℝ
-from mathlib.Instances.Parts.Ring use coded_types, ordered_rings, real_field, rings
-from mathlib.NumberTheory.Zsqrtd.Basic use Zsqrtd-coded, Zsqrtd-semiring, ℤ√◌
-from mathlib.Prelude.Algebra use
-    CommRing-to_comm_semiring, CommRing-to_ring, Int-has_le, Int-has_mul, Int-has_nat_cast,
-    NonAssocCommRing-to_non_assoc_ring, RingHom-coded, RingHom-fun_like-coe, ℤ↑, #◌, ◌→+*◌
-from mathlib.Prelude.Base use in_eq, refl, ℤ, ◌*◌, ◌+◌, ◌≡◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Injective
-from std.Logic use ◌≢◌
-pub mod Zsqrtd where
-  pub from mathlib.NumberTheory.Zsqrtd.Basic.Zsqrtd use lift-Injective
-  unfoldable pub from mathlib.NumberTheory.Zsqrtd.Basic.Zsqrtd use lift
-
-pub mod Zsqrtd where
-  -- The image of `Zsqrtd` in `ℝ`, using `Real.sqrt` which takes the positive root of `d`.
-  --
-  -- If the negative root is desired, use `to_real h (star a)`.
-  unfoldable pub to_real : {d : ℤ} (h : # 0 ≤ d) → ℤ√ d →+* ℝ
-  to_real {d} h =
-      ⟦ lift {R = ℝ} {d = d} ⟧ (√ (ℤ↑ d), in_eq (Real.mul_self_sqrt (Int.cast_nonneg h)))
-
-  pub to_real_apply :
-      {d : ℤ} (h : # 0 ≤ d) (a : ℤ√ d) → ⟦ to_real h ⟧ a ≡ ℤ↑ a.re + ℤ↑ a.im * √ (ℤ↑ d)
-  unfolding DFunLike.coe to_real lift
-  to_real_apply h a = refl
-
-  pub to_real-Injective :
-      {d : ℤ} (h0d : # 0 ≤ d) (hd : (n : ℤ) → d ≢ n * n) → Injective ⟦ to_real h0d ⟧
-  unfolding to_real
-  to_real-Injective h0d hd = lift-Injective _ hd
-
--- ── rulesets
-pub ruleset simps = (Zsqrtd.to_real_apply)
+pub mod Antichain
+pub mod Antisymmetrization
+pub mod Atoms
+pub mod Basic
+pub mod Birkhoff
+pub mod BooleanAlgebra
+pub mod BooleanGenerators
+pub mod BooleanSubalgebra
+pub mod Booleanization
+pub mod Bounded
+pub mod BoundedOrder
+pub mod Bounds
+pub mod BourbakiWitt
+pub mod Category
+pub mod Circular
+pub mod Closure
+pub mod Cofinal
+pub mod CompactlyGenerated
+pub mod Comparable
+pub mod Compare
+pub mod CompleteBooleanAlgebra
+pub mod CompleteLattice
+pub mod CompleteLatticeIntervals
+pub mod CompletePartialOrder
+pub mod CompleteSublattice
+pub mod Completion
+pub mod Concept
+pub mod ConditionallyCompleteLattice
+pub mod ConditionallyCompletePartialOrder
+pub mod Copy
+pub mod CountableDenseLinearOrder
+pub mod CountableSupClosed
+pub mod Cover
+pub mod Defs
+pub mod DirSupClosed
+pub mod Directed
+pub mod DirectedInverseSystem
+pub mod Disjoint
+pub mod Disjointed
+pub mod Extension
+pub mod Filter
+pub mod Fin
+pub mod FixedPoints
+pub mod GaloisConnection
+pub mod GameAdd
+pub mod Grade
+pub mod Height
+pub mod Heyting
+pub mod Hom
+pub mod Ideal
+pub mod InitialSeg
+pub mod Int
+pub mod Interval
+pub mod Irreducible
+pub mod IsNormal
+pub mod Iterate
+pub mod JordanHolder
+pub mod KonigLemma
+pub mod KrullDimension
+pub mod Lattice
+pub mod LatticeIntervals
+pub mod Lex
+pub mod LiminfLimsup
+pub mod Max
+pub mod MinMax
+pub mod Minimal
+pub mod ModularLattice
+pub mod Monotone
+pub mod Nat
+pub mod NonemptyFiniteChains
+pub mod Northcott
+pub mod Notation
+pub mod Nucleus
+pub mod OmegaCompletePartialOrder
+pub mod OrdContinuous
+pub mod OrderDual
+pub mod OrderIsoNat
+pub mod PFilter
+pub mod PSigma
+pub mod Part
+pub mod PartialSups
+pub mod Partition
+pub mod PiLex
+pub mod PiLexCasts
+pub mod Preorder
+pub mod PrimeIdeal
+pub mod PrimeSeparator
+pub mod Prod
+pub mod PropInstances
+pub mod Quotient
+pub mod Radical
+pub mod Rel
+pub mod RelClasses
+pub mod RelIso
+pub mod RelSeries
+pub mod Restriction
+pub mod SaddlePoint
+pub mod ScottContinuity
+pub mod SemiconjSup
+pub mod Set
+pub mod SetAccumulate
+pub mod SetDissipate
+pub mod SetIsMax
+pub mod SetNotation
+pub mod Setoid
+pub mod Shrink
+pub mod Sigma
+pub mod Std
+pub mod Sublattice
+pub mod Sublocale
+pub mod SuccPred
+pub mod Sum
+pub mod SupClosed
+pub mod SupIndep
+pub mod Sym2
+pub mod SymmDiff
+pub mod TeichmullerTukey
+pub mod TransfiniteIteration
+pub mod TypeTags
+pub mod Types
+pub mod ULift
+pub mod UpperLower
+pub mod WellFounded
+pub mod WellFoundedSet
+pub mod WellQuasiOrder
+pub mod WithBot
+pub mod WithBotTop
+pub mod Zorn
+pub mod ZornAtoms

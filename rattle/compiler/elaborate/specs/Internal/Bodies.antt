@@ -1,15 +1,10 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Rattle.body.specs.Types.Function use Function
-from Rattle.elaborate.specs.Bodies use Body
-from Rattle.elaborate.types use typed_body-Form as Form
-from std.Logic use inl, inr
+from Prim.Native.Nat use max, ℕ
+from std.List use List, [], ◌∷◌
 
-abbrev pub function_of : Form → Function
-function_of (Form.Function it) = it
-function_of (Form.Coroutine it) = it.function
-
-abbrev pub body_of : Form → Body
-body_of (Form.Function it) = inl it
-body_of (Form.Coroutine it) = inr it
+-- The most that any item needs.
+unfoldable pub bound : {A : Type 0} → List A → (A → ℕ) → ℕ
+bound [] need = 0
+bound (x ∷ xs) need = max (need x) (bound xs need)

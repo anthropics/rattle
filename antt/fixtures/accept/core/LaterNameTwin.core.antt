@@ -1,10 +1,15 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Twin of reject/core/LaterName.core.antt: the same two definitions in dependency order.
+-- The local definition's type well typed.
+-- Twin of reject/core/LetAtAnIllTypedType.core.antt.
 
-b : Type 1
-b = Type 0
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
 
-a : Type 1
-a = b
+K : (A : Type 0) → Bool → Type 0
+K = λ A b. A
+
+ok : Bool
+ok = let x : K Bool false = true in x

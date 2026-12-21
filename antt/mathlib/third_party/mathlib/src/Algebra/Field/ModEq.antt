@@ -1,62 +1,59 @@
--- Copyright (c) 2023 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2023 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Joël Riou, Johan Commelin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Congruence modulo multiples of an element in a (semi)field
---
--- In this file we prove a few theorems about the congruence relation a ≡ b [PMOD p] in a division
--- semiring or a semifield.
+-- # Integer powers of `- 𝟙` in a field
 
-from mathlib.Algebra.Field.Basic use add-div'
+from mathlib.Algebra.Arithmetic.Int use has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast, ℤ↑
 from mathlib.Algebra.Field.Defs use
-    DivisionSemiring, DivisionSemiring-to_semiring, Semifield, Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Basic use div-inv-eq-mul
-from mathlib.Algebra.Group.DivInvMonoid use div-eq-mul-inv
-from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, NSMul-to_smul
-from mathlib.Algebra.Group.Semigroup use mul_assoc, mul_comm
-from mathlib.Algebra.GroupWithZero.Defs use
-    GroupWithZero-to_div_inv_monoid, SemigroupWithZero-to_semigroup
-from mathlib.Algebra.GroupWithZero.NeZero use inv-ne-zero
-from mathlib.Algebra.GroupWithZero.Units.Basic use div_left_inj'
+    DivisionRing, DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring,
+    DivisionRing-to_nontrivial, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero
+from mathlib.Algebra.Group.Basic use
+    SubtractionMonoid-to_sub_neg_zero_monoid, neg-eq-zero, one-zpow, zpow-mul
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_division_add_comm_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_zpow, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid, ZPow-to_pow,
+    zpow-of_nat
+from mathlib.Algebra.Group.Monoid use mul-one, one-pow
+from mathlib.Algebra.GroupWithZero.Basic use GroupWithZero-to_division_monoid, zpow-add-one₀
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.NeZero use one-ne-zero
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring-to_non_unital_comm_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Semiring-to_add_comm_monoid,
-    nsmul-eq-mul
-from mathlib.Instances.Parts.Algebra use fields
-from mathlib.Prelude.Base use Coded, 𝟘, ◌*◌, ◌/◌, ◌↔◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+    Distrib-to_mul, NonAssocRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
+    Semiring-to_monoid, mul-neg, mul_zero_one_class_of_semiring
+from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
+use mathlib.Algebra.Ring.Parity.Even
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Data.Int.Cast.Defs use
+    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
+from mathlib.Prelude.Base use Coded, obtain, or_elim, refl, ℕ, ℤ, ℤ_coded, ≡_mere, 𝟙, -◌, ◌^◌, ◌≡◌
+pub mod Int where
+  pub from mathlib.Algebra.Ring.Int.Parity.Int use even_or_odd'
+  pub from mathlib.Algebra.Ring.NegOnePow.Int use
+      neg_one_pow, neg_one_pow-two-mul, neg_one_pow-two-mul-add-one
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one
 
-pub mod AddCommGroup where
-  pub from mathlib.Algebra.Group.ModEq.AddCommGroup use ModEq
-
-  pub mod ModEq where
-    pub from mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq use iff_nsmul
-
-pub mod AddCommGroup where
-  pub div-ModEq-div {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ {a b c p : K} (hc : c ≢ 𝟘)
-      → ModEq p (a / c) (b / c) ↔ ModEq (p * c) a b
-  div-ModEq-div {K} {a} {b} {c} hc = Iff.trans ModEq.iff_nsmul (
-      Iff.trans
-        (simp (Iff.trunc, add-div' a _ c hc, add-div' b _ c hc, div_left_inj' hc,
-            nsmul-eq-mul {α = K}, mul_assoc {G = K})
-          Iff.rfl)
-        (Iff.symm ModEq.iff_nsmul))
-
-  pub mul-ModEq-mul_right {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃sK : DivisionSemiring K⦄ {a b c p : K} (hc : c ≢ 𝟘)
-      → ModEq p (a * c) (b * c) ↔ ModEq (p / c) a b
-  mul-ModEq-mul_right {a} {b} {c} {p} hc =
-      rw (div-inv-eq-mul a c, div-inv-eq-mul b c, ← div-eq-mul-inv p c) at
-        (div-ModEq-div {a = a} {b = b} {p = p} (inv-ne-zero hc))
-
-  pub mul-ModEq-mul_left {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Semifield K⦄ {a b c p : K} (hc : c ≢ 𝟘)
-      → ModEq p (c * a) (c * b) ↔ ModEq (p / c) a b
-  mul-ModEq-mul_left {a} {b} {c} hc = rw (mul_comm c a, mul_comm c b) (mul-ModEq-mul_right hc)
-
--- ── rulesets
-pub ruleset simps =
-    (AddCommGroup.div-ModEq-div, AddCommGroup.mul-ModEq-mul_right, AddCommGroup.mul-ModEq-mul_left)
+pub mod Int where
+  pub cast-neg_one_pow {ℓ} : (K : Type ℓ) ⦃cK : Coded K⦄ (n : ℤ) ⦃rK : DivisionRing K⦄
+      → ℤ↑ {R = K} (neg_one_pow n).val ≡ (- 𝟙) ^ n
+  cast-neg_one_pow K n = obtain (even_or_odd' n) λ k h.
+      or_elim h
+        (λ e.
+          simp (e, neg_one_pow-two-mul k, cast-one {R = K}, zpow-mul {α = K}, zpow-of_nat {G = K},
+              Even.neg-pow {n = 2} (Even.two {α = ℕ}) (𝟙 {α = K}), one-pow {M = K},
+              one-zpow {α = K})
+            refl)
+        λ e.
+          simp (e, neg_one_pow-two-mul-add-one k, cast-neg {R = K}, cast-one {R = K},
+              zpow-add-one₀ λ z. one-ne-zero {α = K} ⦃h = NeZero.one⦄ (neg-eq-zero.0 z),
+              zpow-mul {α = K}, zpow-of_nat {G = K},
+              Even.neg-pow {n = 2} (Even.two {α = ℕ}) (𝟙 {α = K}), one-pow {M = K},
+              one-zpow {α = K}, mul-neg {α = K} _, mul-one {M = K} _)
+            refl

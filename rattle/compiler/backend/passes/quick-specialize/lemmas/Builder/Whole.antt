@@ -1,602 +1,405 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The builder stays whole: all that it names is there.
+-- A row is written, or measured.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
 from Rattle.specializer.specs.Internal.Building use
-    AddsConstant, Advances, CanAppend, CanStore, ExistsIn, Forgets, ForgetsEntry, HasConstant,
-    IsSound, IsStocked, IsWhole, KeepsKnowledge, Knows, NameTerms, NamesTerm, StaysWhole,
-    StoreGrows, listed_in, state_of, variable_of
-from Rattle.specializer.specs.Internal.Tables use HasFlags, instruction_of, tables_of
-from Rattle.specializer.specs.Internal.Terms.Steps use Steps
-from Rattle.specializer.specs.Internal.Terms.Table use graph_of
+    AddsRow, Advances, DoesIf, GainsExits, IsPlainRow, IsProduct, IsSound, Sees, row_of, state_of
+from Rattle.specializer.specs.Internal.Scoping use AppendsRow
+from Rattle.specializer.specs.Internal.Simplifying use Tries
+from Rattle.specializer.specs.Internal.Tables use
+    HasFlags, flags_of, has_folds, instruction_of, op_of, tables_of
+from Rattle.specializer.specs.Internal.Terms.Meaning use Scope
+from Rattle.specializer.specs.Internal.Terms.Shapes use IsSized
+from Rattle.specializer.specs.Internal.Terms.Steps use HasValue, Steps
+from Rattle.specializer.specs.Internal.Terms.Table use graph_of, value_of
 from Rattle.specializer.specs.Lemmas.Builder.Constants use
-    constant_of, plain, stays_sound, stocks_plain
-from Rattle.specializer.specs.Lemmas.Builder.Control.Sound use fine_forgotten
-from Rattle.specializer.specs.Lemmas.Builder.Terms use
-    AreLeft, StoragesLast, can_still_store, can_store_own, count_of, more_terms, name_with_row,
-    still_name, storages_with_pushed
+    Stocks, constant_of, in_world, is_in_world, scalar_is, stays_sound
+from Rattle.specializer.specs.Lemmas.Builder.Learning use no_leaf_with
+from Rattle.specializer.specs.Lemmas.Builder.Simplifying use row_is
 from Rattle.specializer.specs.Lemmas.Building use
-    forgets_no_variable, row_is_sound, same_store, store_begins, store_is_sound, terms_are_sound
-from Rattle.specializer.specs.Lemmas.Prefixes use is_itself
+    advances_then, reads_closed, row_is_sound, state_with_row, terms_are_sound
 from Rattle.specializer.specs.Types.Builder use Builder
 from Rattle.specializer.specs.Types.CodeStore use Store
 from Rattle.specializer.specs.Types.Terms use Terms
 from Rattle.specializer.types use
-    builder-Stored as Stored, builder-Variable as Own-Variable, code-Instruction as Instruction
-from Rattle.specializer_rules.specs.Building use
-    IsWritten, ListsLast, State, StoreBegins, Variable, can_be_read, is_lasting, is_target, no_index
-from Rattle.specializer_rules.specs.Existing use
-    AllExist, ExistsBefore, IsIntact, NamesExisting, StillExist
-from Rattle.specializer_rules.specs.Finished use operands_in
-from Rattle.specializer_rules.specs.Lemmas.Building.Listing use row_end
-from Rattle.specializer_rules.specs.Lemmas.Existing use
-    HasSameRows, exist_with_row, exist_with_same_rows, intact_with_row, intact_with_same_rows,
-    unit_exists
-from Rattle.specializer_rules.specs.Moves use with_row
-from Rattle.specializer_rules.specs.Open use row
-from RattleLanguage.Types use Declarations
-from RattleLemmas.Options use IfSome
-from RattleLists.Elements use
-    found_in_take, front_or_end, is_below, mapped_at, mapped_from, or_is, same_or_set
-from RattleLists.Ends use length_next
-from RattleLists.Members use at_in, in_at, in_front_or_last
-from RattleSpecializer.Code use Listing, Op, blank
+    code-Constant as Constant, code-Instruction as Instruction, code-Op as Op
+from Rattle.specializer_rules.specs.Building use Expects, IsLaid, Scene, State, is_lasting, no_index
+from Rattle.specializer_rules.specs.Lemmas.Building.Acting use computed_is_plain
+from Rattle.specializer_rules.specs.Lemmas.Building.Adding use CanAdd, adds_row
+from Rattle.specializer_rules.specs.Lemmas.Building.Folding use layout_is_folded, number_is_folded
+from Rattle.specializer_rules.specs.Lemmas.Building.Further use
+    AreCounted, IsOffset, further_is_assigned, further_is_computed
+from Rattle.specializer_rules.specs.Lemmas.Building.Rows use row_assigned, row_computed
+from Rattle.specializer_rules.specs.Lemmas.Building.Simplifying use folded_is_assigned
+from Rattle.specializer_rules.specs.Lemmas.Scoping use appends_one
+from Rattle.specializer_rules.specs.Moves use Assigned, Computed, with_row
+use Rattle.specializer_rules.specs.Open
+from Rattle.specializer_rules.specs.Scoping use IfRow, ReadsValues
+from Rattle.specializer_rules.specs.Using use IsFair
+from RattleDenotation.Context use concrete
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Declarations, a_const
+from RattleLists.Cases use is_there, same_found
+from RattleLists.Elements use mapped_at
+from RattleLists.Members use in_at
+use RattleSpecializer.Code as Theory
+from RattleSpecializer.Code use is_address
+from RattleSpecializer.Meaning use Computes
 from RattleTables.Table use IsIn
-from native.List use drop, get_elem?, length, length-map, length-set, set
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, [], map-append, ◌++◌, ◌∷◌
+from native.List use get_elem?, length, length-map
+from std.Bool use false, false≢true, true
+from std.List use [], map-append, ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option as Maybe, none as None, some, some as Some
+from std.Option use some, some as Some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## What is there
+few_flags : (op : Theory.Op) → has_folds (flags_of op) ≡ false
+few_flags Theory.nothing = refl
+few_flags _ = refl
 
-mod _ (b : Builder) where
+pub is_kept : (it : Instruction)
+    → HasFlags it
+    → is_address (op_of it.op) ≡ false
+    → (instruction_of it).folds ≡ false
+is_kept it (inl flags) _ = rw flags (few_flags (op_of it.op))
+is_kept _ (inr (inl (_, flags))) _ = rw flags refl
+is_kept _ (inr (inr (address, _))) never = absurd (false≢true (sym never ∙ address))
+
+abbrev pub Holds : Declarations → (old new : Builder) → (Scene → State → State → Type 1) → Type 1
+Holds declarations old new P =
+    IsSound declarations new
+    × Advances old new (2 ^ 32)
+    × ((scope : Scope) (scene : Scene)
+        → Sees declarations scope scene new
+        → P scene (state_of old) (state_of new))
+    × GainsExits old new λ _. ⊥
+
+-- Only the terms grow first.
+pub after_terms :
+    (b : Builder) (terms : Terms) (new : Builder) (Q : Type 0) (R : Declarations → Type 0)
+    (P : Scene → State → State → Type 1)
+    → Steps b.terms terms R × (terms.own ≡ b.terms.own) × (new.trail ≡ b.trail)
+    → ((declarations : Declarations)
+        → IsSound declarations (record b { terms = terms })
+        → Q
+        → R declarations
+        → Holds declarations (record b { terms = terms }) new P)
+    → DoesIf Q b new (2 ^ 32) P
+after_terms b terms _ _ _ _ (steps, own, _) rest = record {
+  at = λ declarations sound q.
+      let (table, grows, found) = steps.at declarations sound.table in
+      let (middle, first, _) = terms_are_sound declarations b sound terms (table, grows, own) in
+      let (last, second, holds, gains) = rest declarations middle q found in
+      (last, advances_then _ (omega only, omega only) (inl (omega only)) first second, holds,
+        gains);
+}
+
+mod _ (b : Builder) (it : Instruction) where
+  abbrev pub pushed : Builder
+  pushed = record b { out = b.out ++ [ it ] }
+
   count : length (state_of b).out ≡ length b.out
   count = length-map b.out instruction_of
 
-  -- What `source` requires.
-  pub is_row : (value : ℕ) → ExistsIn b value → value < 2 ^ 31 → value < length b.out
-  is_row _ (inl (below, _)) _ = omega only (below, count)
-  is_row _ (inr (large, _)) small = absurd (omega only (large, small))
+  pub as_pushed : (P : State → ℕ → Type 1)
+      → P (with_row (state_of b) (instruction_of it)) (length (state_of b).out)
+      → P (state_of pushed) (length b.out)
+  as_pushed P holds =
+      subst (P (state_of pushed)) count
+        (subst (λ state. P state (length (state_of b).out)) (sym (state_with_row b it)) holds)
 
-  pub constant_exists : (value : ℕ) → 2 ^ 31 ≤ value → HasConstant b.store value → ExistsIn b value
-  constant_exists _ large there = inr (large, rw (length-map b.store.constants _) (there large))
+  pub expects_row : {declarations : Declarations} {scope : Scope} {scene : Scene}
+      → Sees declarations scope scene pushed
+      → Expects scene.world (with_row (state_of b) (instruction_of it))
+  expects_row {scene = scene} sees =
+      subst (Expects scene.world) (state_with_row b it) sees.foresees.expects
 
-  pub exists_by_now : (here value : ℕ)
-      → here ≤ length b.out
-      → ExistsBefore (state_of b) here value
-      → ExistsIn b value
-  exists_by_now _ _ early (inl (below, reads)) = inl (omega only (early, below, count), reads)
-  exists_by_now _ _ _ (inr constant) = inr constant
+  pub plain_row_holds : (declarations : Declarations)
+      → IsSound declarations b
+      → IsPlainRow b it
+      → Holds declarations b pushed λ scene old new.
+        Computed scene old new (instruction_of it) (length b.out)
+        × Assigned scene old new (instruction_of it) (length b.out)
+  plain_row_holds declarations sound plain_row =
+      let row = instruction_of it in
+      let (later, advances, gains) =
+        row_is_sound declarations b sound it plain_row.has_flags
+          (λ p. false≢true (sym (ap is_lasting p) ∙ plain_row.is_lasting),
+            λ p. false≢true (sym (ap is_lasting p) ∙ plain_row.is_lasting))
+          (λ p. absurd (false≢true (sym plain_row.is_no_target ∙ p))) plain_row.lists_last in
+      (later, advances,
+        λ _ scene sees.
+          let kept = λ (e : Mir.Rvalue) (computes : Computes scene.world.frame row row.op e).
+            is_kept it plain_row.has_flags
+              (computed_is_plain scene.world.frame row row.op e computes).4 in
+          (as_pushed (λ new value. Computed scene (state_of b) new row value)
+              λ ready Here e begins facts.
+                row_computed scene sees.is_world (state_of b) row (expects_row sees)
+                  (kept e facts.0) ready Here e begins facts,
+            as_pushed (λ new value. Assigned scene (state_of b) new row value)
+              λ ready next target own e begins facts.
+                row_assigned scene sees.is_world (state_of b) row (expects_row sees)
+                  (kept e facts.0) ready next target own e begins facts),
+        gains)
 
-  -- The form that `CanAppend.names` asks for.
-  pub exists_here : (value : ℕ) → ExistsIn b value → ExistsBefore (state_of b) (length b.out) value
-  exists_here _ (inl (below, reads)) = inl (omega only (below, count), reads)
-  exists_here _ (inr constant) = inr constant
+  pub adds_passed : is_lasting (op_of it.op) ≡ true → AddsRow b pushed it (length b.out)
+  adds_passed lasts =
+      adds_row _ _ _ [] _ (instruction_of it) (map-append instruction_of b.out [ it ], refl, lasts)
+        (inl refl)
+        λ _ can last. (can.row _ refl, (can.uses.variables, can.uses.held),
+          λ _. elim [ inl same ↦ rw (same, ← count) last | inr never ↦ absurd never ])
 
-  -- A row that names no variable, arm or result.
-  pub names_operands : (it : Instruction)
-      → let op = (instruction_of it).op in
-        ¬ ((op ≡ Op.get) ⊎ (op ≡ Op.set)) × ¬ (op ≡ Op.switch) × ¬ (op ≡ Op.block)
-        → AllExist (state_of b) (operands_in (tables_of b.store) (instruction_of it))
-        → NamesExisting (state_of b) (length b.out) (instruction_of it)
-  names_operands _ (no_variable, no_arms, no_result) operands = record {
-    operands = λ value listed. exists_here value (operands value listed);
-    variable = λ never. absurd (no_variable never);
-    arms = λ never. absurd (no_arms never);
-    returned = λ never. absurd (no_result never);
-  }
-
-  pub operand_to_write : (it : Instruction) (value : ℕ)
-      → CanAppend b it
-      → IsIn value (operands_in (tables_of b.store) (instruction_of it))
-      → ExistsIn b value
-  operand_to_write _ value can listed =
-      exists_by_now (length b.out) value (omega only) (can.names.operands value listed)
-
-  mod _ (whole : IsWhole b) where
-    pub unit_is_there : ExistsIn b (2 ^ 31)
-    unit_is_there = unit_exists (state_of b) whole.intact.values
-
-    pub has_unit : HasConstant b.store (2 ^ 31)
-    has_unit _ = omega only (whole.intact.values.unit, length-map b.store.constants constant_of)
-
-    pub names_of : (position : ℕ) (it : Instruction)
-        → get_elem? b.out position ≡ some it
-        → NamesExisting (state_of b) position (instruction_of it)
-    names_of position _ found =
-        subst (NamesExisting (state_of b) position)
-          (or_is _ position blank (mapped_at instruction_of b.out position found))
-          (whole.intact.values.rows position)
-
-    pub operand_exists : (position : ℕ) (it : Instruction) (value : ℕ)
-        → get_elem? b.out position ≡ some it
-        → IsIn value (operands_in (tables_of b.store) (instruction_of it))
-        → ExistsIn b value
-    operand_exists position it value found listed =
-        exists_by_now position value (omega only (is_below b.out position found))
-          ((names_of position it found).operands value listed)
-
-    pub known_exists : (number : ℕ) (entry : Own-Variable)
-        → get_elem? b.variables number ≡ some entry
-        → ¬ (entry.value ≡ no_index)
-        → ExistsIn b entry.value
-    known_exists number _ found =
-        whole.intact.values.variables number _ (mapped_at variable_of b.variables number found)
-
-    -- What `forget_since` requires.
-    pub trail_is_inside : (number : ℕ) → IsIn number b.trail → number < length b.variables
-    trail_is_inside number listed =
-        omega only (whole.intact.values.trail number listed, length-map b.variables variable_of)
-
-    pub can_store : CanStore b b.stored
-    can_store = can_store_own b whole.intact
-
-    pub stays_itself : StaysWhole b b []
-    stays_itself = record {
-      whole = whole;
-      still = λ _ p. p;
-      given = λ _ never. absurd never;
-      instructions = refl;
-    }
-
--- ## Steps in a row
-
-pub stays_then : {first middle last : Builder} {earlier results : List ℕ}
-    → StaysWhole first middle earlier
-    → StaysWhole middle last results
-    → StaysWhole first last results
-stays_then one two = record {
-  whole = two.whole;
-  still = λ value p. two.still value (one.still value p);
-  given = two.given;
-  instructions = two.instructions ∙ one.instructions;
-}
-
-mod _ {old new : Builder} {earlier : List ℕ} (stays : StaysWhole old new earlier) where
-  pub giving_all : (results : List ℕ) → AllExist (state_of new) results → StaysWhole old new results
-  giving_all _ given = record {
-    whole = stays.whole;
-    still = stays.still;
-    given = given;
-    instructions = stays.instructions;
-  }
-
-  pub giving_none : StaysWhole old new []
-  giving_none = giving_all [] λ _ never. absurd never
-
-  pub giving : (value : ℕ) → ExistsIn new value → StaysWhole old new [ value ]
-  giving value there =
-      giving_all [ value ] λ _. elim [ inl same ↦ rw same there | inr never ↦ absurd never ]
-
-  pub giving_found :
-      (found : Maybe ℕ) → IfSome found (ExistsIn new) → StaysWhole old new (listed_in found)
-  giving_found (Some value) there = giving value there
-  giving_found None _ = giving_none
-
-pub given_one : {old new : Builder} {value : ℕ} → StaysWhole old new [ value ] → ExistsIn new value
-given_one {value = value} stays = stays.given value (inl refl)
-
--- ## Any step, once the new builder is sound
-
--- What it knows is there.
-pub record KnowsExisting (b : Builder) : Type 0 where
-  pub variables : (number : ℕ) (entry : Own-Variable)
-      → get_elem? b.variables number ≡ some entry
-      → ¬ (entry.value ≡ no_index)
-      → ExistsIn b entry.value
-  pub trail : (number : ℕ) → IsIn number b.trail → number < length b.variables
-  pub held : CanStore b b.stored
-
-mod _ (old new : Builder) (whole : IsWhole old) where
-  pub knows_the_same :
-      KeepsKnowledge old new → CanStore old new.stored → AreLeft old new → KnowsExisting new
-  knows_the_same keeps held still = record {
-    variables = λ number entry found known.
-        still.0 _ (known_exists old whole number entry (rw keeps.variables at found) known);
-    trail = rw (keeps.variables, keeps.trail) (trail_is_inside old whole);
-    held = can_still_store old new new.stored still held;
-  }
-
-  mod _ {declarations : Declarations} (sound : IsSound declarations new)
-      (more : length old.variables ≤ length new.variables)
-      (knows : AreLeft old new → KnowsExisting new) where
-    from_state : (middle : State)
-        → StillExist (state_of old) middle
-        → IsIntact middle
-        → HasSameRows middle (state_of new)
-        → new.store.instructions ≡ old.store.instructions
-        → NameTerms (graph_of new.terms) new.out × StoragesLast (state_of old) (state_of new)
-        → StaysWhole old new []
-    from_state middle first intact same instructions (terms, storages) =
-        let still : StillExist (state_of old) (state_of new) =
-          λ value p. exist_with_same_rows middle (state_of new) same value (first value p) in
-        let known = knows (still, storages) in
-        record {
-          whole = record {
-            declarations = declarations;
-            sound = sound;
-            intact = record {
-              values =
-                  intact_with_same_rows middle (state_of new) intact same
-                    (λ number entry found.
-                      let (own, there, is) = mapped_from variable_of new.variables number found in
-                      rw (← is) (known.variables number own there))
-                    (λ number listed.
-                      omega only (known.trail number listed, length-map new.variables variable_of))
-                    known.held.0;
-              terms = terms;
-              storage = known.held.1;
-            };
-          };
-          still = still;
-          given = λ _ never. absurd never;
-          instructions = instructions;
-        }
-
-    counted : length (state_of old).variables ≤ length (state_of new).variables
-    counted =
-        omega only
-          (more, length-map old.variables variable_of, length-map new.variables variable_of)
-
-    pub whole_with_same_rows :
-        (new.out ≡ old.out) × (count_of old.terms ≤ count_of new.terms)
-        → StoreBegins (tables_of old.store) (tables_of new.store)
-        → new.store.instructions ≡ old.store.instructions
-        → StaysWhole old new []
-    whole_with_same_rows (out, terms) begins instructions =
-        from_state (state_of old) (λ _ p. p) whole.intact.values
+  pub appends_passed : AppendsRow b pushed it (length b.out)
+  appends_passed =
+      appends_one _ _ _ [] _ (instruction_of it) (map-append instruction_of b.out [ it ]) (inl refl)
+        λ _ _ recalls _ _. (inl refl,
           (record {
-            out = rw out refl;
-            store = begins;
-            floor = old.first_list;
-            listed = whole.sound.listed;
-            count = counted;
-          })
-          instructions (rw out (still_name _ _ old.out terms whole.intact.terms), rw out λ _ p. p)
+            variables =
+                λ number entry found small. inl (recalls.variables number entry found small);
+            held = λ small. inl (recalls.held small);
+          },
+          λ _. elim [ inl same ↦ λ _. inr (same ∙ sym count) | inr never ↦ absurd never ]))
 
-    pub whole_with_one_row : (it : Instruction)
-        → (new.out ≡ old.out ++ [ it ]) × (new.store ≡ old.store) × (new.terms ≡ old.terms)
-        → NamesExisting (state_of old) (length old.out) (instruction_of it)
-          × NamesTerm (count_of old.terms) (instruction_of it)
-        → StaysWhole old new []
-    whole_with_one_row it (out, store, terms) (names, term) =
-        let rows : (state_of new).out ≡ (state_of old).out ++ [ instruction_of it ] =
-          rw out (map-append instruction_of old.out [ it ]) in
-        from_state (with_row (state_of old) (instruction_of it))
-          (exist_with_row (state_of old) (instruction_of it))
-          (intact_with_row (state_of old) (instruction_of it) whole.intact.values
-            (rw (length-map old.out instruction_of) names))
-          (record {
-            out = rows;
-            store = rw store (store_begins (same_store (tables_of old.store)));
-            floor = new.first_list;
-            listed = rw (← rows, ← store) sound.listed;
-            count = counted;
-          })
-          (rw store refl) (rw (out, terms) (name_with_row _ old.out it whole.intact.terms term),
-            storages_with_pushed old new it out)
+-- ## Measures
 
--- No row is written, and nothing is learned.
-pub whole_by_advancing : {declarations : Declarations} {below : ℕ} (old new : Builder)
-    → IsWhole old
-    → IsSound declarations new × Advances old new below
-    → (new.out ≡ old.out) × KeepsKnowledge old new
-    → CanStore old new.stored
-    → StaysWhole old new []
-whole_by_advancing old new whole (sound, advances) (out, keeps) held =
-    whole_with_same_rows old new whole sound (rw keeps.variables (omega only))
-      (knows_the_same old new whole keeps held) (out, more_terms advances.terms)
-      advances.lasts.store advances.instructions
+mod _ (b : Builder) (row : Instruction) (store : Store) (made : Constant) (value : ℕ)
+    (stocks : Stocks b.store store made value) (is_word : made.ty ≡ 2) (declarations : Declarations)
+    (sound : IsSound declarations b) where
+  abbrev later : Builder
+  later = record b { store = store }
 
--- The row that was written last gives a value.
-pub last_exists : (old new : Builder) (it : Instruction)
-    → new.out ≡ old.out ++ [ it ]
-    → can_be_read (instruction_of it).op ≡ true
-    → ExistsIn new (length old.out)
-last_exists old new it out reads =
-    let rows : (state_of new).out ≡ (state_of old).out ++ [ instruction_of it ] =
-      rw out (map-append instruction_of old.out [ it ]) in
-    let size = length-map old.out instruction_of in
-    inl (omega only (ap length rows, length_next (state_of old).out (instruction_of it), size),
-      rw (rows, ← size, row_end (state_of old).out (instruction_of it)) reads)
+  abbrev Goal : Type 1
+  Goal =
+      Holds declarations b later λ scene old new. Assigned scene old new (instruction_of row) value
 
--- ## The steps that the builder's callers take
+  word : {scope : Scope} {scene : Scene}
+      → Sees declarations scope scene later
+      → IsLaid scene.world.frame made.ty
+        × (scene.world.frame.reading.value made.ty ≡ concrete scene.world.frame.context Mir.usize)
+  word sees =
+      let is = scalar_is sees sound.table 2 Mir.usize refl in
+      rw is_word ((_, is, refl), is ∙ rw (sees.same_program, sound.table.lists.is_for_x86) refl)
 
--- Soundness says nothing of what the builder knows.
-pub sound_alike : {declarations : Declarations} (old new : Builder)
-    → IsSound declarations old
-    → new ≡ record old {
-      variables = new.variables;
-      trail = new.trail;
-      floor = new.floor;
-      stored = new.stored;
-    }
-    → IsSound declarations new
-sound_alike _ _ sound same = rw same (record {
-  table = sound.table;
-  stocked = sound.stocked;
-  built = sound.built;
-  has_flags = sound.has_flags;
-  listed = sound.listed;
-})
+  pub number_holds :
+      (made.size_of ≡ no_index) × (row.op ≡ Op.ConstValue) × HasValue b.terms row.c
+      → ((n : ℕ) → value_of b.terms row.c ≡ some (a_const n) → made.bits ≡ n)
+      → Goal
+  number_holds (no_size, is, has) number =
+      let (sound_later, advances, gains) =
+        stays_sound b store value made stocks declarations sound
+          (omega only is_word, λ never. absurd (never no_size)) in
+      let (own, found) = is_there _ has in
+      (sound_later, advances,
+        λ _ scene sees.
+          folded_is_assigned scene sees.is_world (state_of b) (tables_of store) (instruction_of row)
+            value
+            (number_is_folded scene sees.is_world (state_of b) (tables_of store)
+              (instruction_of row) value (constant_of made)
+              (is_in_world b store value made stocks sees.is_world sees.foresees.expects)
+              (word sees) (ap op_of is)
+              λ n p. number n (found ∙ ap some (same_found (reads_closed sees row.c own found) p))),
+        gains)
 
-written_if_over :
-    (out : Listing) (is_reachable : Bool) → IsWritten out is_reachable → IsWritten out false
-written_if_over _ _ written = record {
-  links = written.links;
-  after_exit =
-      λ position is. let (one, two, _) = written.after_exit position is in (one, two, λ _. refl);
-}
+  pub layout_holds : (size align : ℕ)
+      → IsSized declarations (graph_of b.terms) row.c size align
+      → (row.op ≡ Op.SizeOf) × (made.bits ≡ size) × (made.size_of ≡ row.c)
+        ⊎ (row.op ≡ Op.AlignOf) × (made.bits ≡ align) × (made.size_of ≡ no_index)
+      → Goal
+  layout_holds _ align sized kind =
+      let (own, layout, found, laid, has_size, has_align) = sized in
+      let (sound_later, advances, gains) =
+        stays_sound b store value made stocks declarations sound (omega only is_word,
+          elim kind [
+            | inl (_, bits, term) ↦ λ _. (is_word, align, rw (bits, term) sized)
+            | inr (_, _, no_size) ↦ λ never. absurd (never no_size)
+          ]) in
+      (sound_later, advances,
+        λ _ scene sees.
+          folded_is_assigned scene sees.is_world (state_of b) (tables_of store) (instruction_of row)
+            value
+            (layout_is_folded scene sees.is_world (state_of b) (tables_of store)
+              (instruction_of row) value (constant_of made)
+              (is_in_world b store value made stocks sees.is_world sees.foresees.expects)
+              (word sees) own layout (reads_closed sees row.c own found, rw sees.same_program laid)
+              (elim kind [
+                | inl (is, bits, _) ↦ inl (ap op_of is, bits ∙ sym has_size)
+                | inr (is, bits, _) ↦ inr (ap op_of is, bits ∙ sym has_align)
+              ])),
+        gains)
 
--- Any row but an exit or the end of a block.
-pub record CanPush (b : Builder) (it : Instruction) : Type 0 where
-  pub has_flags : HasFlags it
-  pub ends_nothing :
-      ¬ ((instruction_of it).op ≡ Op.exit) × ¬ ((instruction_of it).op ≡ Op.end_block)
-  pub unlinked : is_target (instruction_of it).op ≡ true → it.b ≡ no_index
-  pub lists_last : ListsLast (tables_of b.store) b.first_list (state_of b).out (instruction_of it)
-  pub names : NamesExisting (state_of b) (length b.out) (instruction_of it)
-  pub term : NamesTerm (count_of b.terms) (instruction_of it)
+-- ## An address further on
 
-pub can_push : {b : Builder} {it : Instruction} → CanAppend b it → CanPush b it
-can_push can = record {
-  has_flags = can.plain.has_flags;
-  ends_nothing = (λ p. false≢true (sym (ap is_lasting p) ∙ can.plain.is_lasting),
-      λ p. false≢true (sym (ap is_lasting p) ∙ can.plain.is_lasting));
-  unlinked = λ p. absurd (false≢true (sym can.plain.is_no_target ∙ p));
-  lists_last = can.plain.lists_last;
-  names = can.names;
-  term = can.term;
-}
+mod _ (b : Builder) (row sum address : Instruction) (count ty : ℕ) (is : row.op ≡ Op.WithAddr)
+    (has_sum : (row.b < 2 ^ 31)
+      × (get_elem? b.out row.b ≡ some sum)
+      × (op_of sum.op ≡ Theory.binary (Mir.add Mir.strict)))
+    (has_address : (sum.a < 2 ^ 31)
+      × (get_elem? b.out sum.a ≡ some address)
+      × (address.op ≡ Op.Addr)
+      × (address.a ≡ row.a))
+    (scaled : IsProduct b sum.b count ty ⊎ (count ≡ sum.b) × (ty ≡ 6)) where
+  abbrev step : Instruction
+  step = row_of Op.Further 43 ty row.a count ty
 
-mod _ (b : Builder) (whole : IsWhole b) where
-  abbrev begins : StoreBegins (tables_of b.store) (tables_of b.store)
-  begins = store_begins (same_store (tables_of b.store))
+  counted :
+      {declarations : Declarations} {scope : Scope} {scene : Scene}
+      (sees : Sees declarations scope scene (pushed b step))
+      → IsSound declarations b
+      → AreCounted scene sees.is_world (state_of b) (instruction_of row) count ty sum.b
+  counted {scene = scene} sees sound = elim scaled [
+    | inr (same, is_byte) ↦ inl (same, rw is_byte (scalar_is sees sound.table 6 _ refl))
+    | inl it ↦ inr (
+        rw (row_is b.out sum.b it.is_row.1) (it.is_row.0, it.multiplies, it.has_count,
+          elim it.factor [
+            | inl (size, small, found, measures, term) ↦
+                inl (rw (row_is b.out it.product.b found) (small, ap op_of measures, term))
+            | inr (size, large, found, term) ↦
+                let (_, sized) = sound.stocked.constants size (in_at _ _ found) in
+                let (is_word, _, (own, layout, value, laid, bits, _)) =
+                  sized (rw term it.is_found) in
+                inr (constant_of size, own, layout,
+                  in_world b.store scene.world.frame.store _ size
+                    sees.foresees.expects.store.constants (large, found),
+                  rw (is_word, sees.same_program, sound.table.lists.is_for_x86)
+                    (scalar_is sees sound.table 2 Mir.usize refl),
+                  reads_closed sees ty own (rw term at value), rw sees.same_program laid, bits)
+          ]))
+  ]
 
-  -- For a row that is pushed or performed, with what is stored after it.
-  pub whole_after_row : (it : Instruction) (stored : Stored)
-      → CanPush b it
-      → CanStore b stored
-      → StaysWhole b (record b { out = b.out ++ [ it ]; stored = stored }) []
-  whole_after_row it stored can held =
-      let new = record b { out = b.out ++ [ it ]; stored = stored } in
-      let (sound, _, _) =
-        row_is_sound whole.declarations b whole.sound it can.has_flags can.ends_nothing can.unlinked
-          can.lists_last in
-      whole_with_one_row b new whole
-        (sound_alike (record b { out = b.out ++ [ it ] }) new sound refl) (omega only)
-        (knows_the_same b new whole (record { variables = refl; trail = refl }) held) it
-        (refl, refl, refl) (can.names, can.term)
+  sum_row : Open.row (state_of b).out row.b ≡ instruction_of sum
+  sum_row = row_is b.out row.b has_sum.1
 
-  pub whole_after_push :
-      (it : Instruction) → CanPush b it → StaysWhole b (record b { out = b.out ++ [ it ] }) []
-  whole_after_push it can = whole_after_row it b.stored can (can_store b whole)
+  offset :
+      {declarations : Declarations} {scope : Scope} {scene : Scene}
+      (sees : Sees declarations scope scene (pushed b step))
+      → IsSound declarations b
+      → IsOffset scene sees.is_world (state_of b) (instruction_of row) count ty
+  offset sees sound = record {
+    is_with_addr = ap op_of is;
+    adds = (has_sum.0, rw sum_row has_sum.2);
+    from_address =
+        rw (sum_row, row_is b.out sum.a has_address.1)
+          (has_address.0, ap op_of has_address.2, has_address.3);
+    counted = rw sum_row (counted sees sound);
+  }
 
-  pub whole_after_value : (it : Instruction)
-      → CanPush b it
-      → can_be_read (instruction_of it).op ≡ true
-      → StaysWhole b (record b { out = b.out ++ [ it ] }) [ length b.out ]
-  whole_after_value it can reads =
-      giving (whole_after_push it can) _
-        (last_exists b (record b { out = b.out ++ [ it ] }) it refl reads)
+  listed : (position : ℕ) {it : Instruction}
+      → get_elem? b.out position ≡ some it
+      → IsIn (instruction_of it) (state_of b).out
+  listed position found = in_at _ position (mapped_at instruction_of b.out position found)
 
-  pub whole_when_over : StaysWhole b (record b { is_reachable = false }) []
-  whole_when_over =
-      let new = record b { is_reachable = false } in
-      let sound : IsSound whole.declarations new = record {
-        table = whole.sound.table;
-        stocked = whole.sound.stocked;
-        built = written_if_over _ _ whole.sound.built;
-        has_flags = whole.sound.has_flags;
-        listed = whole.sound.listed;
-      } in
-      whole_with_same_rows b new whole sound (omega only)
-        (knows_the_same b new whole (record { variables = refl; trail = refl }) (can_store b whole))
-        (refl, omega only) begins refl
+  is_fair : (P : ℕ → Type 0)
+      → CanAdd P (state_of b) (some (instruction_of row)) []
+      → P ty × IsFair P (tables_of b.store) count
+  is_fair P can =
+      let bytes =
+        (can.uses.rows _ (listed row.b has_sum.1)).1 sum.b (rw has_sum.2 (inr (inl refl))) in
+      elim scaled [
+        | inr (same, is_byte) ↦ (can.scalars ty (omega only is_byte), rw same bytes)
+        | inl it ↦
+            let operands = (can.uses.rows _ (listed sum.b it.is_row.1)).1 in
+            (elim it.factor [
+              | inl (size, _, found, measures, term) ↦
+                  rw (← term) ((can.uses.rows _ (listed _ found)).0.term (inl (rw measures refl)))
+              | inr (size, large, found, term) ↦
+                  elim (operands it.product.b (rw it.multiplies (inr (inl refl)))) [
+                    | inl small ↦ absurd (omega only (small, large))
+                    | inr (own, there, fits) ↦
+                        let same = same_found there (
+                          in_world b.store (tables_of b.store) _ size (λ _ _ p. p)
+                            (large, found)) in
+                        elim (rw (same, term) at fits) [
+                          | inl holds ↦ holds
+                          | inr never ↦ absurd (it.is_found never)
+                        ]
+                  ]
+            ],
+              rw (← it.has_count) (operands it.product.a (rw it.multiplies (inl refl))))
+      ]
 
-  pub whole_with_store : (store : Store)
-      → StoreGrows (tables_of b.store) (tables_of store)
-      → (store.instructions ≡ b.store.instructions)
-        × IsStocked whole.declarations (graph_of b.terms) store
-      → StaysWhole b (record b { store = store }) []
-  whole_with_store store grows rest =
-      let new = record b { store = store } in
-      whole_with_same_rows b new whole
-        (store_is_sound whole.declarations b whole.sound store grows rest).0 (omega only)
-        (knows_the_same b new whole (record { variables = refl; trail = refl }) (can_store b whole))
-        (refl, omega only) (store_begins grows) rest.0
+  is_drawn : (V : ℕ → Type 0)
+      → ((position : ℕ)
+          → V position
+          → ReadsValues V (tables_of b.store) (Open.row (state_of b).out position))
+      → V row.b
+      → IfRow V count
+  is_drawn _ rows first =
+      let bytes = (rw sum_row at (rows row.b first)).1 (rw has_sum.2 refl) in
+      elim scaled [
+        | inr (same, _) ↦ rw same bytes
+        | inl it ↦ rw (← it.has_count) (
+            (rw (row_is b.out sum.b it.is_row.1) at (rows sum.b (bytes it.is_row.0))).0
+              (rw it.multiplies refl) it.product.a (rw it.multiplies (inl refl)))
+      ]
 
-  pub whole_with_lists : (more : List ℕ)
-      → StaysWhole b (record b { store = record b.store { lists = b.store.lists ++ more } }) []
-  whole_with_lists more =
-      let stocked = whole.sound.stocked in
-      whole_with_store (record b.store { lists = b.store.lists ++ more })
-        (record {
-          instructions = is_itself _;
-          lists = record { more = more; is = refl };
-          constants = is_itself _;
-          arms = is_itself _;
-          keys = is_itself _;
-          others = is_itself _;
-        })
-        (refl,
-          record {
-            has_unit = stocked.has_unit;
-            cond_keys = stocked.cond_keys;
-            cond_last = stocked.cond_last;
-            constants = stocked.constants;
-          })
-
-  -- From the two clauses of `Store::constant`.
-  pub whole_with_constant : (store : Store) (ty bits value : ℕ)
-      → ty < 20
-      → AddsConstant b.store store ty bits value
-      → (HasConstant b.store (2 ^ 31) → HasConstant store value)
-      → StaysWhole b (record b { store = store }) [ value ]
-  whole_with_constant store ty bits value small adds there =
-      let new = record b { store = store } in
-      let which : (ty ≡ 0) ⊎ (0 < ty) = omega only in
-      let stays : StaysWhole b new [] = elim which [
-        | inl is_unit ↦ rw (adds.of_unit is_unit).0 (stays_itself b whole)
-        | inr other ↦
-            let (sound, advances, _) =
-              stays_sound b store value (plain ty bits)
-                (stocks_plain adds λ p. omega only (p, other)) whole.declarations whole.sound
-                (small, λ never. absurd (never refl)) in
-            whole_with_same_rows b new whole sound (omega only)
-              (knows_the_same b new whole (record { variables = refl; trail = refl })
-                (can_store b whole))
-              (refl, omega only) advances.lasts.store advances.instructions
-      ] in
-      giving stays value (constant_exists new value adds.is_constant (there (has_unit b whole)))
-
-  pub whole_with_terms : (terms : Terms) {R : Declarations → Type 0}
-      → Steps b.terms terms R
-      → terms.own ≡ b.terms.own
-      → StaysWhole b (record b { terms = terms }) []
-  whole_with_terms terms steps own =
-      let (table, grows, _) = steps.at whole.declarations whole.sound.table in
+  pub tries_further : Tries b (pushed b step) row (Some (length b.out))
+  tries_further =
+      let out = map-append instruction_of b.out [ step ] in
+      let size = length-map b.out instruction_of in
       record {
-        whole = record {
-          declarations = whole.declarations;
-          sound = (terms_are_sound whole.declarations b whole.sound terms (table, grows, own)).0;
-          intact = record {
-            values = whole.intact.values;
-            terms = still_name _ _ b.out (more_terms grows) whole.intact.terms;
-            storage = whole.intact.storage;
-          };
+        does = record {
+          unless_found = λ never. absurd (cc only never);
+          if_found = λ value same.
+              let here : value ≡ length b.out = cc only same in
+              rw here (record {
+                at = λ declarations sound _.
+                    let (later, advances, gains) =
+                      row_is_sound declarations b sound step (inl refl)
+                        (λ p. cc only p, λ p. cc only p) (λ p. absurd (false≢true p))
+                        λ p. absurd (false≢true p) in
+                    (later, advances,
+                      λ _ scene sees.
+                        let own = instruction_of row in
+                        (as_pushed b step (λ new at. Computed scene (state_of b) new own at)
+                            (further_is_computed scene sees.is_world (state_of b) own count ty
+                              (expects_row b step sees) (offset sees sound)),
+                          as_pushed b step (λ new at. Assigned scene (state_of b) new own at)
+                            (further_is_assigned scene sees.is_world (state_of b) own count ty
+                              (expects_row b step sees) (offset sees sound))),
+                      gains);
+              });
         };
-        still = λ _ p. p;
-        given = λ _ never. absurd never;
-        instructions = refl;
+        adds =
+            adds_row _ _ _ [] _ (instruction_of step) (out, refl, refl) (inr (refl, refl))
+              λ P can last.
+                let (term, number) = is_fair P can in
+                ((record {
+                  ty = λ _. term;
+                  term = λ _. term;
+                  leaf = λ _ _ never. absurd (cc only never);
+                },
+                    λ _. elim [
+                      | inl same ↦ rw same ((can.row _ refl).1 row.a (rw is (inl refl)))
+                      | inr (inl same) ↦ rw same number
+                      | inr (inr never) ↦ absurd never
+                    ]),
+                  (can.uses.variables, can.uses.held),
+                  λ _. elim [ inl same ↦ rw (same, ← size) last | inr never ↦ absurd never ]);
+        appends =
+            appends_one _ _ _ [] _ (instruction_of step) out (inr (refl, refl))
+              λ V rows recalls own _.
+                let reads = (own _ refl).0 (rw is refl) in
+                (inr λ _. elim [
+                  | inl same ↦ rw same (reads row.a (rw is (inl refl)))
+                  | inr (inl same) ↦
+                      rw same (is_drawn V rows (reads row.b (rw is (inr (inl refl))) has_sum.0))
+                  | inr (inr never) ↦ absurd never
+                ],
+                  (record {
+                    variables = λ number entry found small.
+                        inl (recalls.variables number entry found small);
+                    held = λ small. inl (recalls.held small);
+                  },
+                  λ _. elim [ inl same ↦ λ _. inr (same ∙ sym size) | inr never ↦ absurd never ]));
+        rest = record {
+          no_leaf =
+              no_leaf_with b step
+                (elim [ inl never ↦ cc only never | inr (_, never) ↦ false≢true never ]);
+          keeps = record { variables = refl; trail = refl };
+          stored = refl;
+          is_reachable = refl;
+          lists = refl;
+        };
       }
-
-  -- Only what it knows differs.
-  knows_otherwise : (new : Builder)
-      → new ≡ record b {
-        variables = new.variables;
-        trail = new.trail;
-        floor = new.floor;
-        stored = new.stored;
-      }
-      → length b.variables ≤ length new.variables
-      → (AreLeft b new → KnowsExisting new)
-      → StaysWhole b new []
-  knows_otherwise new same more knows =
-      whole_with_same_rows b new whole (sound_alike b new whole.sound same) more knows
-        (rw same refl, rw same (omega only)) (rw same begins) (rw same refl)
-
-  pub whole_with_floor : (floor : ℕ) → StaysWhole b (record b { floor = floor }) []
-  whole_with_floor floor =
-      let new = record b { floor = floor } in
-      knows_otherwise new refl (omega only)
-        (knows_the_same b new whole (record { variables = refl; trail = refl }) (can_store b whole))
-
-  pub whole_with_stored :
-      (stored : Stored) → CanStore b stored → StaysWhole b (record b { stored = stored }) []
-  whole_with_stored stored held =
-      let new = record b { stored = stored } in
-      knows_otherwise new refl (omega only)
-        (knows_the_same b new whole (record { variables = refl; trail = refl }) held)
-
-  pub whole_with_variable : (entry : Own-Variable)
-      → entry.value ≡ no_index
-      → StaysWhole b (record b { variables = b.variables ++ [ entry ] }) []
-  whole_with_variable entry unknown =
-      let longer = length_next b.variables entry in
-      let new = record b { variables = b.variables ++ [ entry ] } in
-      knows_otherwise new refl (omega only longer) λ still. record {
-        variables = λ number own found known. elim (front_or_end b.variables entry number found) [
-          | inl was ↦ still.0 _ (known_exists b whole number own was known)
-          | inr (_, same) ↦ absurd (known (rw (← same) unknown))
-        ];
-        trail = λ number listed. omega only (trail_is_inside b whole number listed, longer);
-        held = can_still_store b new b.stored still (can_store b whole);
-      }
-
-  pub whole_after_learning : (new : Builder) (number value : ℕ)
-      → Knows b new number value
-      → ExistsIn b value
-      → StaysWhole b new []
-  whole_after_learning _ number value knows there =
-      let entry = record knows.entry { value = value; since = length b.out } in
-      let size = length-set b.variables number entry in
-      let new = record b {
-        variables = set b.variables number entry;
-        trail = b.trail ++ [ number ];
-      } in
-      rw knows.is (
-        knows_otherwise new refl (omega only size) λ still. record {
-          variables = λ other own found known. elim (same_or_set b.variables number other _ found) [
-            | inl (_, same) ↦ rw (← same) (still.0 _ there)
-            | inr (_, was) ↦ still.0 _ (known_exists b whole other own was known)
-          ];
-          trail = λ other listed. elim (in_front_or_last b.trail number other listed) [
-            | inl was ↦ omega only (trail_is_inside b whole other was, size)
-            | inr last ↦ omega only (last, is_below b.variables number knows.was, size)
-          ];
-          held = can_still_store b new b.stored still (can_store b whole);
-        })
-
-  pub whole_after_forgetting :
-      (new : Builder) (number : ℕ) → ForgetsEntry b new number → StaysWhole b new []
-  whole_after_forgetting _ number forgets =
-      let entry = record forgets.entry { value = no_index } in
-      let size = length-set b.variables number entry in
-      let new = record b { variables = set b.variables number entry } in
-      rw forgets.is (
-        knows_otherwise new refl (omega only size) λ still. record {
-          variables = λ other own found known. elim (same_or_set b.variables number other _ found) [
-            | inl (_, same) ↦ absurd (known (rw (← same) refl))
-            | inr (_, was) ↦ still.0 _ (known_exists b whole other own was known)
-          ];
-          trail = λ other listed. omega only (trail_is_inside b whole other listed, size);
-          held = can_still_store b new b.stored still (can_store b whole);
-        })
-
-  -- From the two clauses of `forget_since`.
-  pub whole_since_mark : (new : Builder) (mark : ℕ)
-      → Forgets b new mark
-      → new ≡ record b { variables = new.variables; trail = new.trail }
-      → StaysWhole b new []
-  whole_since_mark new mark forgets same =
-      let size = forgets_no_variable b new mark forgets in
-      let fine =
-        fine_forgotten (λ entry. ¬ (entry.value ≡ no_index) → ExistsIn b entry.value)
-          (λ _ _ never. absurd (never refl)) (drop mark b.trail) (state_of b).variables
-          whole.intact.values.variables in
-      knows_otherwise new (rw same refl) (omega only size) λ still. record {
-        variables = λ number own found known.
-            still.0 _ (
-              fine number _ (rw forgets.variables at (mapped_at variable_of _ number found)) known);
-        trail = λ number listed.
-            let (at, found) = at_in _ (rw forgets.trail at listed) in
-            omega only (size,
-              trail_is_inside b whole number (in_at _ at (found_in_take b.trail mark at found).1));
-        held = can_still_store b new new.stored still (rw same (can_store b whole));
-      }
-
-pub whole_after_stop : (b : Builder) (it : Instruction)
-    → IsWhole b
-    → CanPush b it
-    → StaysWhole b (record b { out = b.out ++ [ it ]; is_reachable = false }) []
-whole_after_stop b it whole can =
-    let first = whole_after_push b whole it can in
-    stays_then first (whole_when_over (record b { out = b.out ++ [ it ] }) first.whole)
-
--- For `get` and `set`, which write a row and learn the variable's value.
-pub whole_after_access : (b new : Builder) (it : Instruction) (number value : ℕ)
-    → IsWhole b
-    → CanPush b it
-    → let pushed = record b { out = b.out ++ [ it ] } in
-      Knows pushed new number value × ExistsIn pushed value → StaysWhole b new [ value ]
-whole_after_access b new it number value whole can (knows, there) =
-    let first = whole_after_push b whole it can in
-    let second =
-      whole_after_learning (record b { out = b.out ++ [ it ] }) first.whole new number value knows
-        there in
-    giving (stays_then first second) value (second.still value there)

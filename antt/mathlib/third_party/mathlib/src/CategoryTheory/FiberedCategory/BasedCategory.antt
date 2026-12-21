@@ -3,1766 +3,745 @@
 -- Authors: Paul Lezeau, Calle Sönne
 -- Modified by Anthropic, 2026-12-13
 --
--- # The bicategory of based categories
+-- # Cartesian morphisms
 --
--- In this file we define the type `BasedCategory 𝒮`, and give it the structure of a strict
--- bicategory. Given a category `𝒮`, we define the type `BasedCategory 𝒮` as the type of categories
--- `𝒳` equipped with a functor `𝒳.p : 𝒳 ⥤ 𝒮`.
+-- This file defines Cartesian resp. strongly Cartesian morphisms with respect to a functor
+-- `p : 𝒳 ⥤ 𝒮`.
 --
--- We also define a type of functors between based categories `𝒳` and `𝒴`, which we call
--- `BasedFunctor 𝒳 𝒴`. These are defined as functors between the underlying categories `𝒳.obj` and
--- `𝒴.obj` which commute with the projections to `𝒮`.
+-- ## Main definitions
 --
--- Natural transformations between based functors F, G from 𝒳 to 𝒴 are given by the structure
--- `BasedNatTrans F G`. These are defined as natural transformations `α` between the functors
--- underlying `F` and `G` such that `α.app a` lifts `𝟙ᶜ S` whenever `𝒳.p.obj a ≡ S`.
+-- `Functor.IsCartesian p f φ` expresses that `φ` is a Cartesian morphism lying over `f` with
+-- respect to `p` in the sense of SGA 1 VI 5.1. This means that for any morphism `φ' : a' ⟶ b` lying
+-- over `f` there is a unique morphism `τ : a' ⟶ a` lying over `𝟙ᶜ R`, such that `φ' ≡ τ ≫ φ`.
+--
+-- `Functor.IsStronglyCartesian p f φ` expresses that `φ` is a strongly Cartesian morphism lying
+-- over `f` with respect to `p`, see <https://stacks.math.columbia.edu/tag/02XK>.
+--
+-- ## Implementation
+--
+-- The constructor of `Functor.IsStronglyCartesian` has been named
+-- `Functor.IsStronglyCartesian.universal_property'`, and is mainly intended to be used for
+-- constructing instances of this class. To use the universal property, we generally recommend to
+-- use the lemma `Functor.IsStronglyCartesian.universal_property` instead.
+--
+-- ## References
+-- * [A. Grothendieck, M. Raynaud, *SGA 1*](https://arxiv.org/abs/math/0206203)
+-- * [Stacks: Fibred Categories](https://stacks.math.columbia.edu/tag/02XJ)
 
-from mathlib.Base.Notation use Wrap
-from mathlib.CategoryTheory.Bicategory.Basic use Bicategory, Bicategory-hom_category
-from mathlib.CategoryTheory.EqToHom use
-    eq_to_hom, eq_to_hom_refl, eq_to_hom_trans, eq_to_hom_trans_assoc, eq_to_iso-hom
+from mathlib.Basic.ExistsUnique use ExistsUniqueᵖ, ∃!
+use mathlib.Basic.ExistsUnique.ExistsUnique
+use mathlib.CategoryTheory.Category.Basic.Category
 from mathlib.CategoryTheory.FiberedCategory.HomLift use
-    IsHomLift-comp_of_lift_id, IsHomLift-lift_id_inv_is_iso
+    Functor-IsHomLift-encodes, IsHomLift-comp, IsHomLift-comp_lift_id_left,
+    IsHomLift-comp_lift_id_right, IsHomLift-inv_lift
 use mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift
 use mathlib.CategoryTheory.Iso.CategoryTheory
 use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.Core.Classical.Classical
 from mathlib.Prelude.Base use
-    Coded, El-coded, U, U-coded, Unwrap, ap, back, codes, fun_ext, in_eq, in_refl, out_eq, refl,
-    sym, Π_coded, Σ_coded, ⇑, ⇓, ≡_encodes, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟨◌⟩
+    Coded, El-encodes, Enc, Mere, ap, by_prf, dec, enc, in_all, in_all₃, in_and, in_eq, in_ex,
+    in_exists, in_refl, law, out_and, out_eq, out_ex, refl, sym, Ω, ∀ᵖ, ≡_encodes, ◌→ᵖ◌, ◌∙◌, ◌∧ᵖ◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
 from mathlib.Prelude.Category use
-    Category, Category-coded, Category-to_category_struct, CategoryStruct, CategoryStruct-comp,
-    CategoryStruct-id, Functor-category, Functor-coded, IsIso, NatTrans, NatTrans-coded, Quiver,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟙ᶜ, 𝟙ₛ, 𝟭, ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌,
-    ◌≅ₛ◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⋙◌, ◌⟶q⟨◌⟩◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, IsIso, Quiver-Hom-coded, as_iso, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌,
+    ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
-mod Bicategory where
-  pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use of_defaults
-  pub from mathlib.CategoryTheory.Bicategory.Strict.Basic.Bicategory use Strict
-
-  pub mod Strict where
-    pub from mathlib.CategoryTheory.Bicategory.Strict.Basic.Bicategory.Strict use intro
-
-pub mod Category where
-  pub from mathlib.CategoryTheory.Category.Basic.Category use assoc, coded, comp-id, id-comp
-
-mod Functor where
-  pub from mathlib.CategoryTheory.EqToHom.Functor use congr_hom
+pub mod Functor where
   pub from mathlib.CategoryTheory.FiberedCategory.HomLift.Functor use IsHomLift
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use
-      coded, comp-map, comp-obj, map-comp, map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use assoc
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      whisker_left, whisker_left-app, whisker_right
+  unfoldable pub from mathlib.CategoryTheory.FiberedCategory.HomLift.Functor use IsHomLiftᵖ
 
-  pub mod ReflectsIsomorphisms where
-    pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor.ReflectsIsomorphisms use
-        mk, reflects
+  pub mod IsHomLift where
+    pub from mathlib.CategoryTheory.FiberedCategory.HomLift.Functor.IsHomLift use map
 
-pub mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use ext, hom-inv-id, inv-hom-id
-  pub from mathlib.CategoryTheory.NatIso.Iso use app, app-hom, app-inv
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  pub mod IsHomLift where
+    pub from mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift use
+        comp, lift_id_inv, iso_of_iso_lift-hom-inv-id, inv_lift, id, codomain_eq, domain-eq
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+pub mod Functor where
+  -- A morphism `φ : a ⟶ b` in `𝒳` lying over `f : R ⟶ S` in `𝒮` is Cartesian if for all
+  -- morphisms `φ' : a' ⟶ b`, also lying over `f`, there exists a unique morphism `χ : a' ⟶ a`
+  -- lifting `𝟙ᶜ R` such that `φ' ≡ χ ≫ φ`.
+  --
+  -- See SGA 1 VI 5.1.
+  pub record IsCartesian {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+      ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S)
+      (φ : a ⟶⟨ cat𝒳 ⟩ b) : Type (κ ⊔ ν) where
+    pub to_is_hom_lift : IsHomLift p R S a b f φ
+    pub universal_property' : (a' : 𝒳) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+        → IsHomLift p R S a' b f φ'
+        → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R R a' a (𝟙⟨ cat𝒮 ⟩ R) χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
 
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use id-app
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use coded, ext, id, naturality, vcomp
+  abbrev pub IsCartesianᵖ {ℓ κ μ ν} :
+      {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+      (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+      → Ω
+  IsCartesianᵖ p f φ = ⟪ IsCartesian p f φ ⟫
 
-pub mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unwrap, Hom-wrap, mk
+  pub mod IsCartesian where
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+        {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {φ : a ⟶⟨ cat𝒳 ⟩ b} where
+      instance abbrev pub encodes : Enc (IsCartesian p f φ)
+      encodes = by_prf λ x _ _. x
 
--- A based category over `𝒮` is a category `𝒳` together with a functor `p : 𝒳 ⥤ 𝒮`.
-pub record BasedCategory {ℓ κ μ ν} {𝒮 : Type ℓ} (cat𝒮 : Category {ℓ, κ} 𝒮)
-    : Type (ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1)) where
-  -- The type of objects in a `BasedCategory`
-  pub obj : U {μ}
-  -- The underlying category of a `BasedCategory`.
-  pub category : Category {μ, ν} obj.carrier
-  -- The functor to the base.
-  pub p : category ⥤ cat𝒮
+      instance pub mere : Mere (IsCartesian p f φ)
+      mere = Root.mere λ x _ _. x
 
-pub mod BasedCategory where
-  instance pub coded {ℓ κ μ ν} : {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {cat𝒮 : Category {ℓ, κ} 𝒮}
-      → Coded (BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-  coded = hlevel (codes, Category.coded, Functor.coded)
-
-  abbrev pub of_defaults {ℓ κ μ ν} :
-      {𝒮 : Type ℓ} ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ (obj : Type μ) ⦃c_obj : Coded obj⦄
-      (category : Category {μ, ν} obj) (p : category ⥤ cat𝒮)
-      → BasedCategory {ℓ, κ, μ, ν} cat𝒮
-  of_defaults obj category p = record { obj = ⟨ obj ⟩; category = category; p = p }
-
-pub from BasedCategory use coded as BasedCategory-coded
-
-unfoldable pub BasedCategory-obj {ℓ κ μ ν} :
-    {𝒮 : Type ℓ} ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ (s : BasedCategory {ℓ, κ, μ, ν} cat𝒮) → Type μ
-BasedCategory-obj s = s.obj.carrier
-
-pub mod BasedCategory where
-  mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} {cat𝒮 : Category {ℓ, κ} 𝒮}
-      {s : BasedCategory {ℓ, κ, μ, ν} cat𝒮} where
-    instance unfoldable abbrev pub obj-coded : Coded (BasedCategory-obj ⦃cat𝒮 = cat𝒮⦄ s)
-    unfolding BasedCategory-obj
-    obj-coded = s.obj.coded
-
-    unfoldable abbrev pub obj-unwrap : (x : BasedCategory-obj ⦃cat𝒮 = cat𝒮⦄ s) → s.obj.carrier
-    unfolding BasedCategory-obj
-    obj-unwrap x = x
-
-    instance abbrev pub obj-unwrap-cast : Unwrap (BasedCategory-obj ⦃cat𝒮 = cat𝒮⦄ s)
-    obj-unwrap-cast = record { Inner = s.obj.carrier; fn = obj-unwrap }
-
-  mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄
-      {s : BasedCategory {ℓ, κ, μ, ν} cat𝒮} where
-    unfoldable abbrev pub obj-wrap : (x : s.obj.carrier) → BasedCategory-obj s
-    unfolding BasedCategory-obj
-    obj-wrap x = x
-
-    instance abbrev pub obj-wrap-cast : Wrap (BasedCategory-obj s)
-    obj-wrap-cast = record { Inner = s.obj.carrier; fn = obj-wrap }
-
-pub from BasedCategory use obj-wrap-cast as BasedCategory-obj-wrap-cast
-unfoldable pub from BasedCategory use obj-coded as BasedCategory-obj-coded
-pub from BasedCategory use obj-unwrap-cast as BasedCategory-obj-unwrap-cast
-
-pub mod Quiver where
-  abbrev pub via_obj_based_category {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃catα : Category {ℓ, κ} α⦄ {a : BasedCategory {ℓ, κ, μ, ν} catα}
-      (x : Quiver {μ, ν} a.obj.carrier)
-      → Quiver {μ, ν} (BasedCategory-obj a)
-  via_obj_based_category x = record { Hom = λ a a''. x.Hom (⇓ a) (⇓ a'') }
-
-pub mod CategoryStruct where
-  abbrev pub via_obj_based_category {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃catα : Category {ℓ, κ} α⦄ {a : BasedCategory {ℓ, κ, μ, ν} catα}
-      (x : CategoryStruct {μ, ν} a.obj.carrier)
-      → CategoryStruct {μ, ν} (BasedCategory-obj a)
-  via_obj_based_category {a} x =
-      let instance ca = a.obj.coded in
-      record {
-        to_quiver = Quiver.via_obj_based_category x.to_quiver;
-        id = λ X. ⇑ (⇓ (x.id (⇓ X)));
-        comp = λ X Y Z a a''. ⇑ (⇓ (x.comp (⇓ X) (⇓ Y) (⇓ Z) (⇑ (⇓ a)) (⇑ (⇓ a''))));
+      pub mk :
+          ⦃to_is_hom_lift : IsHomLift p R S a b f φ⦄
+          (universal_property : (a' : 𝒳) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+            → IsHomLift p R S a' b f φ'
+            → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R R a' a (𝟙⟨ cat𝒮 ⟩ R) χ ∧ᵖ χ ≫ φ ≡ᵖ φ')
+          → IsCartesian p f φ
+      mk ⦃to_is_hom_lift⦄ universal_property = record {
+        to_is_hom_lift = to_is_hom_lift;
+        universal_property' = universal_property;
       }
 
-pub mod Category where
-  abbrev pub via_obj_based_category {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃catα : Category {ℓ, κ} α⦄ {a : BasedCategory {ℓ, κ, μ, ν} catα}
-      (x : Category {μ, ν} a.obj.carrier)
-      → Category {μ, ν} (BasedCategory-obj a)
-  via_obj_based_category x = record {
-    to_category_struct = CategoryStruct.via_obj_based_category (x ˢᵗ);
-    id_comp' = unfold BasedCategory-obj in x.id_comp';
-    comp_id' = unfold BasedCategory-obj in x.comp_id';
-    assoc' = unfold BasedCategory-obj in x.assoc';
-  }
+  from IsCartesian use encodes as IsCartesian-encodes, mere as IsCartesian-mere
 
-abbrev pub BasedCategory-category {ℓ κ μ ν} :
-    {𝒮 : Type ℓ} ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ (s : BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-    → Category {μ, ν} (BasedCategory-obj s)
-BasedCategory-category s = Category.via_obj_based_category s.category
+  instance pub IsCartesian-to_is_hom_lift {ℓ κ μ ν} :
+      {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+      {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {φ : a ⟶⟨ cat𝒳 ⟩ b}
+      ⦃i : IsCartesian p f φ⦄
+      → IsHomLift p R S a b f φ
+  IsCartesian-to_is_hom_lift ⦃i⦄ = i.to_is_hom_lift
 
-pub mod BasedCategory where
-  unfoldable abbrev pub p-cast {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃catα : Category {ℓ, κ} α⦄ {a : BasedCategory {ℓ, κ, μ, ν} catα}
-      (x : a.category ⥤ catα)
-      → BasedCategory-category a ⥤ catα
-  unfolding BasedCategory-obj
-  p-cast x = x
+  pub mod IsCartesian where
+    pub universal_property {ℓ κ μ ν} :
+        {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+        ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S)
+        {φ : a ⟶⟨ cat𝒳 ⟩ b} ⦃i : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+        ⦃hlp : IsHomLift p R S a' b f φ'⦄
+        → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R R a' a (𝟙⟨ cat𝒮 ⟩ R) χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
+    universal_property f ⦃i⦄ {a'} φ' ⦃hlp⦄ = i.universal_property' a' φ' hlp
 
-abbrev pub BasedCategory-p {ℓ κ μ ν} :
-    {𝒮 : Type ℓ} ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ (s : BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-    → BasedCategory-category s ⥤ cat𝒮
-BasedCategory-p s = BasedCategory.p-cast s.p
+  -- A morphism `φ : a ⟶ b` in `𝒳` lying over `f : R ⟶ S` in `𝒮` is strongly Cartesian if for
+  -- all morphisms `φ' : a' ⟶ b` and all diagrams of the form
+  -- ```
+  -- a'        a --φ--> b
+  -- |         |        |
+  -- v         v        v
+  -- R' --g--> R --f--> S
+  -- ```
+  -- such that `φ'` lifts `g ≫ f`, there exists a lift `χ` of `g` such that `φ' ≡ χ ≫ φ`.
+  pub record IsStronglyCartesian {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+      ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S)
+      (φ : a ⟶⟨ cat𝒳 ⟩ b) : Type (κ ⊔ μ ⊔ ν) where
+    pub to_is_hom_lift : IsHomLift p R S a b f φ
+    pub universal_property'' : (a' : 𝒳) (g : p.obj a' ⟶⟨ cat𝒮 ⟩ R) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+        → IsHomLift p (p.obj a') S a' b (g ≫ f) φ'
+        → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p (p.obj a') R a' a g χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
 
-pub mod BasedCategory where
-  mod _ {ℓ κ} {𝒮 : Type ℓ} ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ where
-    instance abbrev pub obj-category {μ ν} :
-        (𝒳 : BasedCategory {ℓ, κ, μ, ν} cat𝒮) → Category {μ, ν} (BasedCategory-obj 𝒳)
-    obj-category 𝒳 = BasedCategory-category 𝒳
+  abbrev pub IsStronglyCartesianᵖ {ℓ κ μ ν} :
+      {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+      (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+      → Ω
+  IsStronglyCartesianᵖ p f φ = ⟪ IsStronglyCartesian p f φ ⟫
 
-    -- The based category associated to a functor `p : 𝒳 ⥤ 𝒮`.
-    unfoldable pub of_functor {μ ν} :
-        {𝒳 : Type μ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒳 : Category {μ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮)
-        → BasedCategory {ℓ, κ, μ, ν} cat𝒮
-    of_functor {𝒳} ⦃cat𝒳⦄ p = of_defaults 𝒳 cat𝒳 p
+  pub mod IsStronglyCartesian where
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+        {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {φ : a ⟶⟨ cat𝒳 ⟩ b} where
+      instance abbrev pub encodes : Enc (IsStronglyCartesian p f φ)
+      encodes = by_prf λ x _ _. x
 
-pub from BasedCategory use obj-category as BasedCategory-obj-category
+      instance pub mere : Mere (IsStronglyCartesian p f φ)
+      mere = Root.mere λ x _ _. x
 
--- A functor between based categories is a functor between the underlying categories that commutes
--- with the projections.
-pub record BasedFunctor {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝒮 : Type ℓ₁} ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄
-    (𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮) (𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮)
-    : Type (ℓ₃ ⊔ ℓ₅ ⊔ ℓ₄ ⊔ ℓ₆) where
-  pub to_functor : BasedCategory.obj-category 𝒳 ⥤ BasedCategory.obj-category 𝒴
-  pub open to_functor use *
-  pub w' : to_functor ⋙ BasedCategory-p 𝒴 ≐ BasedCategory-p 𝒳
-
-pub mod BasedFunctor where
-  instance pub coded {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝒮 : Type ℓ₁} ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄ {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮}
-      {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮}
-      → Coded (BasedFunctor 𝒳 𝒴)
-  coded = hlevel (codes, BasedCategory.obj-coded, Functor.coded)
-
-  pub w {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝒮 : Type ℓ₁} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄
-      {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮} {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮}
-      (F : BasedFunctor 𝒳 𝒴)
-      → F.to_functor ⋙ BasedCategory-p 𝒴 ≡ BasedCategory-p 𝒳
-  w F = out_eq F.w'
-
-  -- The identity based functor.
-  abbrev pub id {ℓ κ μ ν} :
-      {𝒮 : Type ℓ} ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ (𝒳 : BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-      → BasedFunctor 𝒳 𝒳
-  id 𝒳 =
-      let x : BasedCategory.obj-category 𝒳 ⥤ BasedCategory.obj-category 𝒳 =
-        𝟭 (BasedCategory.obj-category 𝒳) in
-      record { to_functor = x; w' = in_refl }
-
-  pub id-to_functor {ℓ κ μ ν} :
-      {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ (𝒳 : BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-      → (id 𝒳).to_functor ≡ 𝟭 (BasedCategory.obj-category 𝒳)
-  id-to_functor 𝒳 = refl
-
-  mod _ {ℓ₁ ℓ₂} {𝒮 : Type ℓ₁} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄ where
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮}
-        {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮} {𝒵 : BasedCategory {ℓ₁, ℓ₂, ℓ₇, ℓ₈} cat𝒮}
-        (F : BasedFunctor 𝒳 𝒴) (G : BasedFunctor 𝒴 𝒵) where
-      pub comp-w : (F.to_functor ⋙ G.to_functor) ⋙ BasedCategory-p 𝒵 ≐ BasedCategory-p 𝒳
-      comp-w = rw (Functor.assoc ⦃𝒞 = BasedCategory.obj-category 𝒳⦄ _, w G, w F) in_refl
-
-      -- The composition of two based functors.
-      abbrev pub comp : BasedFunctor 𝒳 𝒵
-      comp =
-          let x : BasedCategory.obj-category 𝒳 ⥤ BasedCategory.obj-category 𝒵 =
-            F.to_functor ⋙ G.to_functor in
-          record { to_functor = x; w' = comp-w }
-
-      pub comp-to_functor : comp.to_functor ≡ F.to_functor ⋙ G.to_functor
-      comp-to_functor = refl
-
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮}
-        {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮} where
-      pub comp-id : (F : BasedFunctor 𝒳 𝒴) → comp F (id 𝒴) ≡ F
-      comp-id F = refl
-
-      pub id-comp : (F : BasedFunctor 𝒳 𝒴) → comp (id 𝒳) F ≡ F
-      id-comp F = refl
-
-      pub comp_assoc {ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-          {𝒵 : BasedCategory {ℓ₁, ℓ₂, ℓ₇, ℓ₈} cat𝒮} {𝒜 : BasedCategory {ℓ₁, ℓ₂, ℓ₉, ℓ₁₀} cat𝒮}
-          (F : BasedFunctor 𝒳 𝒴) (G : BasedFunctor 𝒴 𝒵) (H : BasedFunctor 𝒵 𝒜)
-          → comp (comp F G) H ≡ comp F (comp G H)
-      comp_assoc F G H = refl
-
-      pub w_obj : (F : BasedFunctor 𝒳 𝒴) (a : BasedCategory-obj 𝒳)
-          → (BasedCategory-p 𝒴).obj (F.obj a) ≡ (BasedCategory-p 𝒳).obj a
-      w_obj F a =
-          sym (Functor.comp-obj F.to_functor (BasedCategory-p 𝒴) a)
-          ∙ ap (λ G. G.obj a) (out_eq F.w')
-
-      pub is_hom_lift_obj_p_id_obj : (F : BasedFunctor 𝒳 𝒴) (a : BasedCategory-obj 𝒳)
-          → Functor.IsHomLift
-              (BasedCategory-p 𝒴)
-              ((BasedCategory-p 𝒳).obj a)
-              ((BasedCategory-p 𝒳).obj a)
-              (F.obj a)
-              (F.obj a)
-              (𝟙⟨ cat𝒮 ⟩ ((BasedCategory-p 𝒳).obj a))
-              (𝟙⟨ BasedCategory.obj-category 𝒴 ⟩ (F.obj a))
-      is_hom_lift_obj_p_id_obj F a = IsHomLift.id (w_obj F a)
-
-      mod _ (F : BasedFunctor 𝒳 𝒴) {R S : 𝒮} {a b : BasedCategory-obj 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S)
-          (φ : a ⟶⟨ BasedCategory.obj-category 𝒳 ⟩ b) where
-        -- For a based functor `F : 𝒳 ⟶ 𝒴`, then whenever an arrow `φ` in `𝒳` lifts some `f` in `𝒮`,
-        -- then F(φ) also lifts `f`.
-        pub preserves_is_hom_lift : ⦃hl𝒳 : Functor.IsHomLift (BasedCategory-p 𝒳) R S a b f φ⦄
-            → Functor.IsHomLift (BasedCategory-p 𝒴) R S (F.obj a) (F.obj b) f (F.to_functor $₁ φ)
-        preserves_is_hom_lift =
-            let ha = w_obj F a ∙ IsHomLift.domain-eq (BasedCategory-p 𝒳) f φ in
-            let hb = w_obj F b ∙ IsHomLift.codomain_eq (BasedCategory-p 𝒳) f φ in
-            IsHomLift.of_fac (BasedCategory-p 𝒴) f (F.to_functor $₁ φ) ha (in_eq hb) (
-              rw (← Functor.comp-map F.to_functor (BasedCategory-p 𝒴) φ,
-                  Functor.congr_hom (out_eq F.w') φ, Category.assoc, Category.assoc,
-                  eq_to_hom_trans_assoc, eq_to_hom_trans)
-                (IsHomLift.fac (BasedCategory-p 𝒳) f φ))
-
-        -- For a based functor `F : 𝒳 ⟶ 𝒴`, and an arrow `φ` in `𝒳`, then `φ` lifts an arrow `f` in
-        -- `𝒮` if F(φ) does.
-        pub IsHomLift-map :
-            ⦃hl𝒴 : Functor.IsHomLift
-              (BasedCategory-p 𝒴)
-              R S
-              (F.obj a)
-              (F.obj b)
-              f
-              (F.to_functor $₁ φ)⦄
-            → Functor.IsHomLift (BasedCategory-p 𝒳) R S a b f φ
-        IsHomLift-map =
-            let ha =
-              sym (w_obj F a) ∙ IsHomLift.domain-eq (BasedCategory-p 𝒴) f (F.to_functor $₁ φ) in
-            let hb =
-              sym (w_obj F b) ∙ IsHomLift.codomain_eq (BasedCategory-p 𝒴) f (F.to_functor $₁ φ) in
-            IsHomLift.of_fac (BasedCategory-p 𝒳) f φ ha (in_eq hb) (
-              rw (← Functor.comp-map F.to_functor (BasedCategory-p 𝒴) φ,
-                  Functor.congr_hom (out_eq F.w') φ, Category.assoc, Category.assoc,
-                  eq_to_hom_trans_assoc, eq_to_hom_trans)
-                at (IsHomLift.fac (BasedCategory-p 𝒴) f (F.to_functor $₁ φ)))
-
-        pub IsHomLift-iff :
-            Functor.IsHomLift (BasedCategory-p 𝒴) R S (F.obj a) (F.obj b) f (F.to_functor $₁ φ)
-            ↔ Functor.IsHomLift (BasedCategory-p 𝒳) R S a b f φ
-        IsHomLift-iff = (λ h. IsHomLift-map ⦃hl𝒴 = h⦄, λ h. preserves_is_hom_lift ⦃hl𝒳 = h⦄)
-
-pub from BasedFunctor use coded as BasedFunctor-coded
-
--- A `BasedNatTrans` between two `BasedFunctor`s is a natural transformation `α` between the
--- underlying functors, such that for all `a : 𝒳`, `α.app a` lifts `𝟙ᶜ S` whenever
--- `(BasedCategory-p 𝒳).obj a ≡ S`.
-pub record BasedNatTrans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝒮 : Type ℓ₁} ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄
-    {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮} {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮}
-    (F G : BasedFunctor 𝒳 𝒴) : Type (ℓ₃ ⊔ ℓ₆) where
-  pub to_nat_trans : NatTrans F.to_functor G.to_functor
-  pub open to_nat_trans use *
-  pub is_hom_lift'' : (a : BasedCategory-obj 𝒳)
-      → Functor.IsHomLift ⦃cat𝒳 = _⦄
-          (BasedCategory-p 𝒴)
-          ((BasedCategory-p 𝒳).obj a)
-          ((BasedCategory-p 𝒳).obj a)
-          (F.obj a)
-          (G.obj a)
-          (𝟙⟨ cat𝒮 ⟩ ((BasedCategory-p 𝒳).obj a))
-          (to_nat_trans.app a)
-
-pub mod BasedNatTrans where
-  instance pub coded {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝒮 : Type ℓ₁} ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄ {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮}
-      {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮} {F G : BasedFunctor 𝒳 𝒴}
-      → Coded (BasedNatTrans F G)
-  coded = hlevel (codes, BasedCategory.obj-coded, NatTrans.coded)
-
-  pub is_hom_lift' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝒮 : Type ℓ₁} ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄ {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮}
-      {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮} {F G : BasedFunctor 𝒳 𝒴} (s : BasedNatTrans F G)
-      (a : BasedCategory-obj 𝒳)
-      → Functor.IsHomLift ⦃cat𝒳 = _⦄
-          (BasedCategory-p 𝒴)
-          ((BasedCategory-p 𝒳).obj a)
-          ((BasedCategory-p 𝒳).obj a)
-          (F.obj a)
-          (G.obj a)
-          (𝟙⟨ cat𝒮 ⟩ ((BasedCategory-p 𝒳).obj a))
-          (s.to_nat_trans.app a)
-  is_hom_lift' s = s.is_hom_lift''
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝒮 : Type ℓ₁} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄
-      {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮} {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮}
-      {F G : BasedFunctor 𝒳 𝒴} where
-    pub ext : (α β : BasedNatTrans F G) (h : α.to_nat_trans ≡ β.to_nat_trans) → α ≡ β
-    ext α β h i = record { to_nat_trans = h i; is_hom_lift'' = rw (back h i) α.is_hom_lift'' }
-
-    pub ext_iff : {α β : BasedNatTrans F G} → α ≡ β ↔ α.to_nat_trans ≡ β.to_nat_trans
-    ext_iff {α} {β} = (ap λ t. t.to_nat_trans, ext α β)
-
-  pub app_is_hom_lift {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝒮 : Type ℓ₁} ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄ {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮}
-      {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮} {F G : BasedFunctor 𝒳 𝒴} (α : BasedNatTrans F G)
-      (a : BasedCategory-obj 𝒳)
-      → Functor.IsHomLift
-          (BasedCategory-p 𝒴)
-          ((BasedCategory-p 𝒳).obj a)
-          ((BasedCategory-p 𝒳).obj a)
-          (F.obj a)
-          (G.obj a)
-          (𝟙⟨ cat𝒮 ⟩ ((BasedCategory-p 𝒳).obj a))
-          (α.app a)
-  app_is_hom_lift α a = α.is_hom_lift'' a
-
-  mod _ {ℓ₁ ℓ₂} {𝒮 : Type ℓ₁} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄ where
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮}
-        {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮} where
-      pub is_hom_lift :
-          {F G : BasedFunctor 𝒳 𝒴} (α : BasedNatTrans F G) {a : BasedCategory-obj 𝒳} {S : 𝒮}
-          (ha : (BasedCategory-p 𝒳).obj a ≡ S)
-          → Functor.IsHomLift (BasedCategory-p 𝒴) S S (F.obj a) (G.obj a) (𝟙⟨ cat𝒮 ⟩ S) (α.app a)
-      is_hom_lift α {a} ha = rw (← ha) (app_is_hom_lift α a)
-
-      pub id-is_hom_lift' : (F : BasedFunctor 𝒳 𝒴) (a : BasedCategory-obj 𝒳)
-          → Functor.IsHomLift
-              (BasedCategory-p 𝒴)
-              ((BasedCategory-p 𝒳).obj a)
-              ((BasedCategory-p 𝒳).obj a)
-              (F.obj a)
-              (F.obj a)
-              (𝟙⟨ cat𝒮 ⟩ ((BasedCategory-p 𝒳).obj a))
-              ((NatTrans.id F.to_functor).app a)
-      unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-      id-is_hom_lift' F a =
-          IsHomLift.of_fac _ _ _ (BasedFunctor.w_obj F a) (in_eq (BasedFunctor.w_obj F a))
-            (hlp (BasedFunctor.w_obj F a) (Functor.map-id (BasedCategory-p 𝒴) (F.obj a)))
-        where
-          hlp : {x y : 𝒮} (h : y ≡ x) {g : y ⟶⟨ cat𝒮 ⟩ y}
-              → g ≡ 𝟙⟨ cat𝒮 ⟩ y
-              → 𝟙⟨ cat𝒮 ⟩ x
-                ≡ eq_to_hom (cat𝒮 ˢᵗ) (in_eq (sym h)) ≫ g ≫ eq_to_hom (cat𝒮 ˢᵗ) (in_eq h)
-          hlp {x} h hf = rw (hf, Category.id-comp, eq_to_hom_trans, eq_to_hom_refl x _)
-
-      -- The identity natural transformation is a `BasedNatTrans`.
-      unfoldable pub id : (F : BasedFunctor 𝒳 𝒴) → BasedNatTrans F F
-      id F =
-          let x : NatTrans F.to_functor F.to_functor = NatTrans.id F.to_functor in
-          record { to_nat_trans = x; is_hom_lift'' = id-is_hom_lift' F }
-
-      pub id-to_nat_trans : (F : BasedFunctor 𝒳 𝒴) → (id F).to_nat_trans ≡ NatTrans.id F.to_functor
-      unfolding id
-      id-to_nat_trans F = refl
-
-      -- Composition of `BasedNatTrans`, given by composition of the underlying natural
-      -- transformations.
-      unfoldable pub comp :
-          {F G H : BasedFunctor 𝒳 𝒴} (α : BasedNatTrans F G) (β : BasedNatTrans G H)
-          → BasedNatTrans F H
-      comp {F} {H} α β =
-          let x : NatTrans F.to_functor H.to_functor =
-            NatTrans.vcomp α.to_nat_trans β.to_nat_trans in
-          record {
-            to_nat_trans = x;
-            is_hom_lift'' = λ a.
-                IsHomLift.comp_of_lift_id (BasedCategory-p 𝒴) ((BasedCategory-p 𝒳).obj a) (α.app a)
-                  (β.app a) ⦃hlp = app_is_hom_lift α a⦄ ⦃hlp' = app_is_hom_lift β a⦄;
-          }
-
-      pub comp-to_nat_trans :
-          {F G H : BasedFunctor 𝒳 𝒴} (α : BasedNatTrans F G) (β : BasedNatTrans G H)
-          → (comp α β).to_nat_trans ≡ NatTrans.vcomp α.to_nat_trans β.to_nat_trans
-      unfolding comp
-      comp-to_nat_trans α β = refl
-
-    instance abbrev pub hom_category {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        (𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮) (𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮)
-        → Category {ℓ₃ ⊔ ℓ₅ ⊔ ℓ₄ ⊔ ℓ₆, ℓ₃ ⊔ ℓ₆} (BasedFunctor 𝒳 𝒴)
-    hom_category 𝒳 𝒴 = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ F G. ⟨ BasedNatTrans F G ⟩ };
-        id = λ X. ⇑ (id X);
-        comp = λ _ _ _ a a'. ⇑ (comp (⇓ a) (⇓ a'));
-      };
-      id_comp' =
-          unfold comp id CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap ⇑ (ext _ _ (NatTrans.ext (fun_ext λ x. Category.id-comp _))));
-      comp_id' =
-          unfold comp id CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap ⇑ (ext _ _ (NatTrans.ext (fun_ext λ x. Category.comp-id _))));
-      assoc' =
-          unfold comp id CategoryStruct-comp CategoryStruct-id in
-          λ _ _ _ _ f g h.
-            in_eq (ap ⇑ (ext _ _ (NatTrans.ext (fun_ext λ x. Category.assoc _ _ _))));
-    }
-
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} (𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮)
-        (𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮) where
-      pub hom_category-id : (F : BasedFunctor 𝒳 𝒴) → ⇓ (𝟙⟨ hom_category 𝒳 𝒴 ⟩ F) ≡ id F
-      unfolding CategoryStruct-id
-      hom_category-id F = refl
-
-      pub hom_category-comp :
-          {X Y Z : BasedFunctor 𝒳 𝒴} (α : BasedNatTrans X Y) (β : BasedNatTrans Y Z)
-          → ⇓ (⇑ {F = X ⟶⟨ hom_category 𝒳 𝒴 ⟩ Y} α ≫ ⇑ {F = Y ⟶⟨ hom_category 𝒳 𝒴 ⟩ Z} β) ≡ comp α β
-      unfolding CategoryStruct-comp
-      hom_category-comp α β = refl
-
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮}
-        {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮} {F G : BasedFunctor 𝒳 𝒴} where
-      pub hom_category-ext :
-          (α β : F ⟶⟨ hom_category 𝒳 𝒴 ⟩ G) (h : (⇓ α).to_nat_trans ≡ (⇓ β).to_nat_trans) → α ≡ β
-      hom_category-ext α β h = rw (ext (⇓ α) (⇓ β) h)
-
-      pub hom_category-ext_iff :
-          {α β : F ⟶⟨ hom_category 𝒳 𝒴 ⟩ G} → α ≡ β ↔ (⇓ α).to_nat_trans ≡ (⇓ β).to_nat_trans
-      hom_category-ext_iff {α} {β} = (ap λ x. (⇓ x).to_nat_trans, hom_category-ext α β)
-
-  mod _ {ℓ₁ ℓ₂} {𝒮 : Type ℓ₁} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄ where
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} (𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮)
-        (𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮) where
-      -- The forgetful functor from the category of based functors from 𝒳 to 𝒴 to the category of
-      -- functors between the underlying categories of 𝒳 and 𝒴.
-      abbrev pub forgetful :
-          hom_category 𝒳 𝒴 ⥤ BasedCategory.obj-category 𝒳 ⥤ᶜ BasedCategory.obj-category 𝒴
-      forgetful = record {
-        obj = λ F. F.to_functor;
-        map = λ _ _ α. ⇑ (⇓ α).to_nat_trans;
-        map_id' = unfold id CategoryStruct-id in λ _. in_refl;
-        map_comp' = unfold comp CategoryStruct-comp in λ _ _ _ _ _. in_refl;
+      pub mk :
+          ⦃to_is_hom_lift : IsHomLift p R S a b f φ⦄
+          (universal_property' : (a' : 𝒳) (g : p.obj a' ⟶⟨ cat𝒮 ⟩ R) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+            → IsHomLift p (p.obj a') S a' b (g ≫ f) φ'
+            → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p (p.obj a') R a' a g χ ∧ᵖ χ ≫ φ ≡ᵖ φ')
+          → IsStronglyCartesian p f φ
+      mk ⦃to_is_hom_lift⦄ universal_property' = record {
+        to_is_hom_lift = to_is_hom_lift;
+        universal_property'' = universal_property';
       }
 
-      pub forgetful-map : {X Y : BasedFunctor 𝒳 𝒴} (α : X ⟶⟨ hom_category 𝒳 𝒴 ⟩ Y)
-          → ⇓ (forgetful $₁ α) ≡ (⇓ α).to_nat_trans
-      forgetful-map α = refl
+  from IsStronglyCartesian use
+      encodes as IsStronglyCartesian-encodes, mere as IsStronglyCartesian-mere
 
-      pub forgetful-obj : (F : BasedFunctor 𝒳 𝒴) → forgetful.obj F ≡ F.to_functor
-      forgetful-obj F = refl
+  instance pub IsStronglyCartesian-to_is_hom_lift {ℓ κ μ ν} :
+      {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄
+      {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {φ : a ⟶⟨ cat𝒳 ⟩ b}
+      ⦃i : IsStronglyCartesian p f φ⦄
+      → IsHomLift p R S a b f φ
+  IsStronglyCartesian-to_is_hom_lift ⦃i⦄ = i.to_is_hom_lift
 
-    mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮}
-        {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮} where
-      instance pub reflects_isomorphisms_based_functor :
-          Functor.ReflectsIsomorphisms (forgetful 𝒳 𝒴)
-      unfolding comp id CategoryStruct-comp CategoryStruct-id
-      reflects_isomorphisms_based_functor = Functor.ReflectsIsomorphisms.mk λ F G α i.
-          let g = forgetful 𝒳 𝒴 $₁ α in
-          let β : G ⟶⟨ hom_category 𝒳 𝒴 ⟩ F = ⇑ record {
-            to_nat_trans = ⇓ (CategoryTheory.inv g ⦃I = i⦄);
-            is_hom_lift'' = λ a. rw (NatIso.IsIso-inv-app g ⦃isoα = i⦄ a) (
-                IsHomLift.lift_id_inv_is_iso (BasedCategory-p 𝒴) _ ((⇓ g).app a)
-                  ⦃isoφ = NatIso.is_iso_app_of_is_iso g ⦃isoα = i⦄ a⦄
-                  ⦃hlp = app_is_hom_lift (⇓ α) a⦄);
-          } in
-          IsIso.intro (
-            ∣ (β, (hom_category-ext _ _ (ap ⇓ (IsIso.hom-inv-id g ⦃I = i⦄)),
-              hom_category-ext _ _ (ap ⇓ (IsIso.inv-hom-id g ⦃I = i⦄)))) ∣₁)
+  pub mod IsStronglyCartesian where
+    pub universal_property' {ℓ κ μ ν} :
+        {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄ ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+        ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ {p : cat𝒳 ⥤ cat𝒮} {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S)
+        {φ : a ⟶⟨ cat𝒳 ⟩ b} ⦃i : IsStronglyCartesian p f φ⦄ {a' : 𝒳} (g : p.obj a' ⟶⟨ cat𝒮 ⟩ R)
+        (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃hlp : IsHomLift p (p.obj a') S a' b (g ≫ f) φ'⦄
+        → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p (p.obj a') R a' a g χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
+    universal_property' f ⦃i⦄ {a'} g φ' ⦃hlp⦄ = i.universal_property'' a' g φ' hlp
 
-      pub is_iso_functor_obj :
-          {F G : BasedFunctor 𝒳 𝒴} (α : F ⟶⟨ hom_category 𝒳 𝒴 ⟩ G) ⦃isoα : IsIso α⦄
-          → IsIso (⇑ {F = F.to_functor ⟹ G.to_functor} (⇓ α).to_nat_trans)
-      is_iso_functor_obj α = Functor.map_is_iso (forgetful 𝒳 𝒴) α
+  pub mod IsCartesian where
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} {𝒳 : Type κ} ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄
+        ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ where
+      -- Given a Cartesian morphism `φ : a ⟶ b` lying over `f : R ⟶ S` in `𝒳`, and another morphism
+      -- `φ' : a' ⟶ b` which also lifts `f`, then `map p f φ φ'` is the morphism
+      -- `a' ⟶ a` lifting `𝟙ᶜ R` obtained from the universal property of `φ`.
+      unfoldable pub map :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+          ⦃hlp : IsHomLift p R S a' b f φ'⦄
+          → a' ⟶⟨ cat𝒳 ⟩ a
+      unfolding ExistsUniqueᵖ
+      map p f φ ⦃carp⦄ {a'} φ' ⦃hlp⦄ = Classical.choose (carp.universal_property' a' φ' hlp)
 
-pub from BasedNatTrans use
-    coded as BasedNatTrans-coded, hom_category as BasedNatTrans-hom_category,
-    reflects_isomorphisms_based_functor as BasedNatTrans-reflects_isomorphisms_based_functor
+      instance pub map_is_hom_lift :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+          ⦃hlp : IsHomLift p R S a' b f φ'⦄
+          → IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) (map p f φ φ')
+      unfolding ExistsUniqueᵖ map
+      map_is_hom_lift p f φ ⦃carp⦄ {a'} φ' ⦃hlp⦄ =
+          dec (Classical.choose_spec (carp.universal_property' a' φ' hlp) ⬝₀ ⬝₀)
 
-pub mod BasedNatIso {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝒮 : Type ℓ₁} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄
-    {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮} {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮} where
-  -- The identity natural transformation is a based natural isomorphism.
-  unfoldable pub id : (F : BasedFunctor 𝒳 𝒴) → F ≅⟨ BasedNatTrans.hom_category 𝒳 𝒴 ⟩ F
-  id F = record {
-    hom = 𝟙⟨ BasedNatTrans.hom_category 𝒳 𝒴 ⟩ F;
-    inv = 𝟙⟨ BasedNatTrans.hom_category 𝒳 𝒴 ⟩ F;
-    hom_inv_id' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        in_eq (
-          BasedNatTrans.hom_category-ext _ _ (
-            NatTrans.ext (
-              fun_ext λ _. simp (BasedNatTrans.comp-to_nat_trans, BasedNatTrans.id-to_nat_trans,
-                Category.comp-id))));
-    inv_hom_id' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        in_eq (
-          BasedNatTrans.hom_category-ext _ _ (
-            NatTrans.ext (
-              fun_ext λ _. simp (BasedNatTrans.comp-to_nat_trans, BasedNatTrans.id-to_nat_trans,
-                Category.comp-id))));
-  }
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
+        ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ where
+      mod _ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃carp : IsCartesian p f φ⦄ where
+        pub fac :
+            {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃hlp : IsHomLift p R S a' b f φ'⦄ → map p f φ φ' ≫ φ ≡ φ'
+        unfolding ExistsUniqueᵖ map
+        fac φ' = out_eq ((Classical.choose_spec (universal_property f φ') ⬝₀) ⬝₁)
 
-  pub id-inv : (F : BasedFunctor 𝒳 𝒴) → (id F).inv ≡ 𝟙⟨ BasedNatTrans.hom_category 𝒳 𝒴 ⟩ F
-  unfolding id
-  id-inv F = refl
+        pub fac_assoc :
+            {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃hlp : IsHomLift p R S a' b f φ'⦄ {Z : 𝒳}
+            (h : b ⟶⟨ cat𝒳 ⟩ Z)
+            → map p f φ φ' ≫ φ ≫ h ≡ φ' ≫ h
+        fac_assoc φ' h = rw Category.assoc at (Reassoc.eq-whisker' (fac φ') h)
 
-  pub id-hom : (F : BasedFunctor 𝒳 𝒴) → (id F).hom ≡ 𝟙⟨ BasedNatTrans.hom_category 𝒳 𝒴 ⟩ F
-  unfolding id
-  id-hom F = refl
+        -- Given a Cartesian morphism `φ : a ⟶ b` lying over `f : R ⟶ S` in `𝒳`, and another
+        -- morphism `φ' : a' ⟶ b` which also lifts `f`. Then any morphism `ψ : a' ⟶ a` lifting
+        -- `𝟙ᶜ R` such that `ψ ≫ φ ≡ φ'` must equal the map induced from the universal property of
+        -- `φ`.
+        pub map_uniq :
+            {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃hlp : IsHomLift p R S a' b f φ'⦄ (ψ : a' ⟶⟨ cat𝒳 ⟩ a)
+            ⦃hlp' : IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) ψ⦄ (hψ : ψ ≫ φ ≡ φ')
+            → ψ ≡ map p f φ φ'
+        unfolding ExistsUniqueᵖ map
+        map_uniq φ' ψ ⦃hlp'⦄ hψ = out_eq (
+            (Classical.choose_spec (universal_property f φ') ⬝₁) ⬝ ψ ⬝ in_and (enc hlp') (in_eq hψ))
 
-  -- The inverse of a based natural transformation whose underlying natural transformation is an
-  -- isomorphism.
-  unfoldable pub mk_nat_iso :
-      {F G : BasedFunctor 𝒳 𝒴} (α : F.to_functor ≅ᶠ G.to_functor)
-      (is_hom_lift' : (a : BasedCategory-obj 𝒳)
-        → Functor.IsHomLift
-            (BasedCategory-p 𝒴)
-            ((BasedCategory-p 𝒳).obj a)
-            ((BasedCategory-p 𝒳).obj a)
-            (F.obj a)
-            (G.obj a)
-            (𝟙⟨ cat𝒮 ⟩ ((BasedCategory-p 𝒳).obj a))
-            ((⇓ α.hom).app a))
-      → F ≅⟨ BasedNatTrans.hom_category 𝒳 𝒴 ⟩ G
-  unfolding BasedNatTrans.comp BasedNatTrans.id CategoryStruct-comp CategoryStruct-id
-  mk_nat_iso α is_hom_lift' = record {
-    hom = ⇑ (record { to_nat_trans = ⇓ α.hom; is_hom_lift'' = is_hom_lift' });
-    inv = ⇑ (record {
-      to_nat_trans = ⇓ α.inv;
-      is_hom_lift'' = λ a.
-          rw (← Iso.app-inv α a)
-            (IsHomLift.lift_id_inv _ _ (Iso.app α a) ⦃hlp = rw (Iso.app-hom α a) (is_hom_lift' a)⦄);
-    });
-    hom_inv_id' = in_eq (BasedNatTrans.hom_category-ext _ _ (ap (λ f. ⇓ f) (Iso.hom-inv-id α)));
-    inv_hom_id' = in_eq (BasedNatTrans.hom_category-ext _ _ (ap (λ f. ⇓ f) (Iso.inv-hom-id α)));
-  }
+        -- Given a Cartesian morphism `φ : a ⟶ b` lying over `f : R ⟶ S` in `𝒳`, and two morphisms
+        -- `ψ ψ' : a' ⟶ a` such that `ψ ≫ φ ≡ ψ' ≫ φ`. Then we must have `ψ ≡ ψ'`.
+        pub ext :
+            {a' : 𝒳} (ψ ψ' : a' ⟶⟨ cat𝒳 ⟩ a) ⦃hlp : IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) ψ⦄
+            ⦃hlp' : IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) ψ'⦄ (h : ψ ≫ φ ≡ ψ' ≫ φ)
+            → ψ ≡ ψ'
+        ext ψ ψ' h = rw (map_uniq (ψ ≫ φ) ψ refl, map_uniq (ψ ≫ φ) ψ' (sym h))
 
-  pub IsIso-of_to_nat_trans-IsIso :
-      {F G : BasedFunctor 𝒳 𝒴} (α : F ⟶⟨ BasedNatTrans.hom_category 𝒳 𝒴 ⟩ G)
-      ⦃isoα : IsIso (⇑ {F = F.to_functor ⟹ G.to_functor} (⇓ α).to_nat_trans)⦄
-      → IsIso α
-  IsIso-of_to_nat_trans-IsIso α =
-      Functor.ReflectsIsomorphisms.reflects (BasedNatTrans.forgetful 𝒳 𝒴) α
+        pub map_self : map p f φ φ ≡ 𝟙⟨ cat𝒳 ⟩ a
+        unfolding IsHomLiftᵖ
+        map_self = sym (
+            map_uniq φ (𝟙⟨ cat𝒳 ⟩ a)
+              ⦃hlp' = dec (
+                enc (IsCartesian-to_is_hom_lift {p = p} {f = f} {φ = φ})
+                ⬝ (λ r s x y u v. IsHomLiftᵖ p r r x x (𝟙⟨ cat𝒮 ⟩ r) (𝟙⟨ cat𝒳 ⟩ x))
+                ⬝ in_all₃ λ x y z. enc (
+                    mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.is_hom_lift_id_obj p
+                      x))⦄
+              (Category.id-comp φ))
 
-pub mod BasedCategory where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {𝒮 : Type ℓ₁} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ₁, ℓ₂} 𝒮⦄
-      {𝒳 : BasedCategory {ℓ₁, ℓ₂, ℓ₃, ℓ₄} cat𝒮} {𝒴 : BasedCategory {ℓ₁, ℓ₂, ℓ₅, ℓ₆} cat𝒮}
-      {𝒵 : BasedCategory {ℓ₁, ℓ₂, ℓ₇, ℓ₈} cat𝒮} where
-    -- Left-whiskering in the bicategory `BasedCategory` is given by whiskering the underlying
-    -- functors and natural transformations.
-    unfoldable pub whisker_left :
-        (F : BasedFunctor 𝒳 𝒴) {G H : BasedFunctor 𝒴 𝒵}
-        (α : G ⟶⟨ BasedNatTrans.hom_category 𝒴 𝒵 ⟩ H)
-        → BasedFunctor.comp F G ⟶⟨ BasedNatTrans.hom_category 𝒳 𝒵 ⟩ BasedFunctor.comp F H
-    whisker_left F {G} {H} α = ⇑ (record {
-      to_nat_trans = ⇓ (
-          Functor.whisker_left F.to_functor
-            (⇑ {F = G.to_functor ⟹ H.to_functor} (⇓ α).to_nat_trans));
-      is_hom_lift'' = λ a. BasedNatTrans.is_hom_lift (⇓ α) (BasedFunctor.w_obj F a);
-    })
+        pub of_comp_iso :
+            {b' : 𝒳} (φ' : b ≅⟨ cat𝒳 ⟩ b') ⦃hlp : IsHomLift p S S b b' (𝟙⟨ cat𝒮 ⟩ S) φ'.hom⦄
+            → IsCartesian p f (φ ≫ φ'.hom)
+        unfolding ExistsUniqueᵖ
+        of_comp_iso φ' = mk λ c ψ hψ.
+            let h₂ =
+              mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.comp_lift_id_right p f ψ
+                ⦃hlp = hψ⦄ φ'.inv
+                ⦃hlp' = mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.lift_id_inv p S
+                  φ'⦄ in
+            let k = map_is_hom_lift p f φ (ψ ≫ φ'.inv) ⦃hlp = h₂⦄ in
+            in_ex (map p f φ (ψ ≫ φ'.inv) ⦃hlp = h₂⦄) (
+              in_and
+                (in_and (enc k) (
+                  in_eq (
+                    rw (fac_assoc (ψ ≫ φ'.inv) ⦃hlp = h₂⦄ φ'.hom, Category.assoc, Iso.inv-hom-id,
+                      Category.comp-id))))
+                (in_all λ τ. in_all λ hτ. in_eq (
+                  map_uniq (ψ ≫ φ'.inv) ⦃hlp = h₂⦄ τ ⦃hlp' = dec (hτ ⬝₀)⦄
+                    ((Iso.eq-comp-inv φ').1 (Category.assoc τ φ φ'.hom ∙ out_eq (hτ ⬝₁))))))
 
-    pub whisker_left-to_nat_trans :
-        (F : BasedFunctor 𝒳 𝒴) {G H : BasedFunctor 𝒴 𝒵}
-        (α : G ⟶⟨ BasedNatTrans.hom_category 𝒴 𝒵 ⟩ H)
-        → ⇑ (⇓ (whisker_left F α)).to_nat_trans
-          ≡ Functor.whisker_left F.to_functor
-              (⇑ {F = G.to_functor ⟹ H.to_functor} (⇓ α).to_nat_trans)
-    unfolding whisker_left
-    whisker_left-to_nat_trans F α = refl
+      mod _ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+          ⦃carp' : IsCartesian p f φ'⦄ where
+        -- The canonical isomorphism between the domains of two Cartesian arrows
+        -- lying over the same object.
+        unfoldable pub domain_unique_up_to_iso : a' ≅⟨ cat𝒳 ⟩ a
+        domain_unique_up_to_iso = record {
+          hom = map p f φ φ';
+          inv = map p f φ' φ;
+          hom_inv_id' = in_eq (e φ' φ);
+          inv_hom_id' = in_eq (e φ φ');
+        }
+          where
+            e :
+                {x y : 𝒳} (α : x ⟶⟨ cat𝒳 ⟩ b) (β : y ⟶⟨ cat𝒳 ⟩ b) ⦃cα : IsCartesian p f α⦄
+                ⦃cβ : IsCartesian p f β⦄
+                → map p f β α ≫ map p f α β ≡ 𝟙⟨ cat𝒳 ⟩ x
+            e α β =
+                map_uniq p f α α (map p f β α ≫ map p f α β)
+                  (rw (Category.assoc, fac p f α β, fac p f β α) refl)
+                ∙ map_self p f α
 
-    -- Right-whiskering in the bicategory `BasedCategory` is given by whiskering the underlying
-    -- functors and natural transformations.
-    unfoldable pub whisker_right :
-        {F G : BasedFunctor 𝒳 𝒴} (α : F ⟶⟨ BasedNatTrans.hom_category 𝒳 𝒴 ⟩ G)
-        (H : BasedFunctor 𝒴 𝒵)
-        → BasedFunctor.comp F H ⟶⟨ BasedNatTrans.hom_category 𝒳 𝒵 ⟩ BasedFunctor.comp G H
-    whisker_right {F} {G} α H = ⇑ (record {
-      to_nat_trans = ⇓ (
-          Functor.whisker_right (⇑ {F = F.to_functor ⟹ G.to_functor} (⇓ α).to_nat_trans)
-            H.to_functor);
-      is_hom_lift'' = λ x.
-          BasedFunctor.preserves_is_hom_lift H (𝟙⟨ cat𝒮 ⟩ ((BasedCategory-p 𝒳).obj x))
-            ((⇓ α).to_nat_trans.app x) ⦃hl𝒳 = BasedNatTrans.app_is_hom_lift (⇓ α) x⦄;
-    })
+        pub domain_unique_up_to_iso-inv : domain_unique_up_to_iso.inv ≡ map p f φ' φ
+        unfolding domain_unique_up_to_iso
+        domain_unique_up_to_iso-inv = refl
 
-    pub whisker_right-to_nat_trans :
-        {F G : BasedFunctor 𝒳 𝒴} (α : F ⟶⟨ BasedNatTrans.hom_category 𝒳 𝒴 ⟩ G)
-        (H : BasedFunctor 𝒴 𝒵)
-        → ⇑ {F = F.to_functor ⋙ H.to_functor ⟹ G.to_functor ⋙ H.to_functor}
-            (⇓ (whisker_right α H)).to_nat_trans
-          ≡ Functor.whisker_right (⇑ (⇓ α).to_nat_trans) H.to_functor
-    unfolding whisker_right
-    whisker_right-to_nat_trans α H = refl
+        pub domain_unique_up_to_iso-hom : domain_unique_up_to_iso.hom ≡ map p f φ φ'
+        unfolding domain_unique_up_to_iso
+        domain_unique_up_to_iso-hom = refl
 
-  mod _ {ℓ κ} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ where
-    -- The category of based categories.
-    instance abbrev pub has_category {μ ν} :
-        Category {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν} (BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-    has_category = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-        id = λ X. ⇑ (BasedFunctor.id X);
-        comp = λ _ _ _ a a'. ⇑ (BasedFunctor.comp (⇓ a) (⇓ a'));
-      };
-      id_comp' = unfold CategoryStruct-comp CategoryStruct-id in λ _ _ _. in_refl;
-      comp_id' = unfold CategoryStruct-comp CategoryStruct-id in λ _ _ _. in_refl;
-      assoc' = unfold CategoryStruct-comp in λ _ _ _ _ _ _ _. in_refl;
-    }
+      instance pub domain_unique_up_to_iso_inv_is_hom_lift :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃carp' : IsCartesian p f φ'⦄
+          → IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) (domain_unique_up_to_iso p f φ φ').hom
+      domain_unique_up_to_iso_inv_is_hom_lift p f φ φ' =
+          rw domain_unique_up_to_iso-hom (map_is_hom_lift p f φ φ')
 
-    pub comp_def {μ ν} :
-        {X Y Z : BasedCategory {ℓ, κ, μ, ν} cat𝒮} (F : BasedFunctor X Y) (G : BasedFunctor Y Z)
-        → ⇓ (⇑ {F = X ⟶⟨ has_category ⟩ Y} F ≫ ⇑ {F = Y ⟶⟨ has_category ⟩ Z} G)
-          ≡ BasedFunctor.comp F G
-    unfolding CategoryStruct-comp
-    comp_def F G = refl
+      instance pub domain_unique_up_to_iso_hom_is_hom_lift :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ⟶⟨ cat𝒳 ⟩ b) ⦃carp' : IsCartesian p f φ'⦄
+          → IsHomLift p R R a a' (𝟙⟨ cat𝒮 ⟩ R) (domain_unique_up_to_iso p f φ φ').inv
+      domain_unique_up_to_iso_hom_is_hom_lift p f φ φ' =
+          rw domain_unique_up_to_iso-inv (map_is_hom_lift p f φ' φ)
 
-    pub id_def {μ ν} :
-        (𝒳 : BasedCategory {ℓ, κ, μ, ν} cat𝒮) → ⇓ (𝟙⟨ has_category ⟩ 𝒳) ≡ BasedFunctor.id 𝒳
-    unfolding CategoryStruct-id
-    id_def 𝒳 = refl
+      -- Precomposing a Cartesian morphism with an isomorphism lifting the identity is Cartesian.
+      pub of_iso_comp :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃carp : IsCartesian p f φ⦄ {a' : 𝒳} (φ' : a' ≅⟨ cat𝒳 ⟩ a)
+          ⦃hlp : IsHomLift p R R a' a (𝟙⟨ cat𝒮 ⟩ R) φ'.hom⦄
+          → IsCartesian p f (φ'.hom ≫ φ)
+      of_iso_comp p {R} f φ φ' = mk λ c ψ hψ.
+          ExistsUnique.intro (map p f φ ψ ⦃hlp = hψ⦄ ≫ φ'.inv)
+            (in_and
+              (enc (
+                rw (Category.id-comp (𝟙⟨ cat𝒮 ⟩ R)) at (
+                  Root.IsHomLift.comp p (𝟙⟨ cat𝒮 ⟩ R) (𝟙⟨ cat𝒮 ⟩ R) (map p f φ ψ ⦃hlp = hψ⦄) φ'.inv
+                    ⦃hlp' = Root.IsHomLift.lift_id_inv p R φ'⦄)))
+              (in_eq (rw (Category.assoc, Iso.inv-hom-id_assoc) (fac p f φ ψ ⦃hlp = hψ⦄))))
+            λ τ hτ. (Iso.eq-comp-inv φ').1 (
+              map_uniq p f φ ψ ⦃hlp = hψ⦄ (τ ≫ φ'.hom)
+                ⦃hlp' = rw (Category.id-comp (𝟙⟨ cat𝒮 ⟩ R)) at
+                  (Root.IsHomLift.comp p (𝟙⟨ cat𝒮 ⟩ R) (𝟙⟨ cat𝒮 ⟩ R) τ φ'.hom ⦃hlp = dec (hτ ⬝₀)⦄)⦄
+                (rw Category.assoc (out_eq (hτ ⬝₁))))
 
-pub from BasedCategory use has_category as BasedCategory-has_category
+  from IsCartesian use
+      map_is_hom_lift as IsCartesian-map_is_hom_lift,
+      domain_unique_up_to_iso_inv_is_hom_lift as IsCartesian-domain_unique_up_to_iso_inv_is_hom_lift,
+      domain_unique_up_to_iso_hom_is_hom_lift as IsCartesian-domain_unique_up_to_iso_hom_is_hom_lift
 
-pub mod Category where
-  abbrev pub via_based_category {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a b : BasedCategory {ℓ, κ, μ, ν} catα}
-      (x : Category {ν ⊔ μ, ν ⊔ μ} (BasedFunctor a b))
-      → Category {ν ⊔ μ, ν ⊔ μ} (
-          a
-          ⟶q⟨ Quiver.mk {ℓ ⊔ κ ⊔ (ν + 1) ⊔ (μ + 1), ν ⊔ μ}
-              (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩
-            b)
-  via_based_category x = record {
-    to_category_struct = record {
-      to_quiver = record { Hom = λ a a''. (x ˢᵗ).to_quiver.Hom (⇓ a) (⇓ a'') };
-      id = λ X. ⇑ (⇓ ((x ˢᵗ).id (⇓ X)));
-      comp = λ X Y Z a a''. ⇑ (⇓ ((x ˢᵗ).comp (⇓ X) (⇓ Y) (⇓ Z) (⇑ (⇓ a)) (⇑ (⇓ a''))));
-    };
-    id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        λ x' x'' x₃. in_eq (ap (λ (x : ⇓ x' ⟶⟨ x ⟩ ⇓ x''). ⇑ (⇓ x)) (id-comp ⦃i = x⦄ _));
-    comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        λ x' x'' x₃. in_eq (ap (λ (x : ⇓ x' ⟶⟨ x ⟩ ⇓ x''). ⇑ (⇓ x)) (comp-id ⦃i = x⦄ _));
-    assoc' =
-        unfold CategoryStruct-comp in
-        λ x' x'' x₃ x₄ x₅ x₆ x₇.
-          in_eq (
-            ap (λ (x : ⇓ x' ⟶⟨ x ⟩ ⇓ x₄). ⇑ (⇓ x))
-              (assoc ⦃i = x⦄ (⇑ (⇓ x₅)) (⇑ (⇓ x₆)) (⇑ (⇓ x₇))));
-  }
+  pub mod IsStronglyCartesian where
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
+        ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ where
+      -- The universal property of a strongly Cartesian morphism.
+      --
+      -- This lemma is more flexible with respect to equalities than the field
+      -- `universal_property'` of `IsStronglyCartesian`.
+      pub universal_property :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp : IsStronglyCartesian p f φ⦄ {R' : 𝒮} {a' : 𝒳} (g : R' ⟶⟨ cat𝒮 ⟩ R)
+          (f' : R' ⟶⟨ cat𝒮 ⟩ S) (hf' : f' ≡ g ≫ f) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+          ⦃hlp : IsHomLift p R' S a' b f' φ'⦄
+          → ∃! λ (χ : a' ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R' R a' a g χ ∧ᵖ χ ≫ φ ≡ᵖ φ'
+      unfolding IsHomLiftᵖ
+      universal_property p {R} {a} f φ ⦃scp⦄ g f' hf' φ' ⦃hlp⦄ =
+          (enc hlp
+            ⬝ (λ R'' S'' x y k ψ. ∀ᵖ λ (f0 : R ⟶⟨ cat𝒮 ⟩ S''). ∀ᵖ λ (φ0 : a ⟶⟨ cat𝒳 ⟩ y).
+                IsStronglyCartesianᵖ p f0 φ0
+                →ᵖ ∀ᵖ λ (g0 : R'' ⟶⟨ cat𝒮 ⟩ R).
+                  (k ≡ᵖ g0 ≫ f0)
+                  →ᵖ ExistsUniqueᵖ
+                      λ (χ : x ⟶⟨ cat𝒳 ⟩ a). IsHomLiftᵖ p R'' R x a g0 χ ∧ᵖ χ ≫ φ0 ≡ᵖ ψ)
+            ⬝ in_all₃ λ x y ψ. in_all λ f0. in_all λ φ0. in_all λ i. in_all λ g0. in_all λ e. enc (
+                universal_property' {p = p} f0 {φ = φ0} ⦃i = dec i⦄ g0 ψ
+                  ⦃hlp = rw (← out_eq e) (IsHomLift.map ψ)⦄))
+          ⬝ f
+          ⬝ φ
+          ⬝ enc scp
+          ⬝ g
+          ⬝ in_eq hf'
 
-pub mod Iso where
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
-      {a b : BasedCategory {ℓ, κ, μ, ν} catα}
-      {c : a ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ b} where
-    unfoldable abbrev pub cast_based_right_unit_hom :
-        (x : NatTrans (⇓ c).to_functor (⇓ c).to_functor)
-        → NatTrans
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                c
-                (𝟙ᶜ
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  b))).to_functor
-            (⇓ c).to_functor
-    unfolding CategoryStruct-comp CategoryStruct-id
-    cast_based_right_unit_hom x = x
+      instance pub is_cartesian_of_is_strongly_cartesian :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp : IsStronglyCartesian p f φ⦄
+          → IsCartesian p f φ
+      is_cartesian_of_is_strongly_cartesian p {R} f φ = IsCartesian.mk λ a' φ' h.
+          universal_property p f φ (𝟙⟨ cat𝒮 ⟩ R) f (sym (Category.id-comp f)) φ' ⦃hlp = h⦄
 
-    unfoldable abbrev pub cast_based_right_unit_inv :
-        (x : NatTrans (⇓ c).to_functor (⇓ c).to_functor)
-        → NatTrans
-            (⇓ c).to_functor
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                c
-                (𝟙ᶜ
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  b))).to_functor
-    unfolding CategoryStruct-comp CategoryStruct-id
-    cast_based_right_unit_inv x = x
+      -- Given a diagram
+      -- ```
+      -- a'        a --φ--> b
+      -- |         |        |
+      -- v         v        v
+      -- R' --g--> R --f--> S
+      -- ```
+      -- such that `φ` is strongly Cartesian, and a morphism `φ' : a' ⟶ b`. Then `map` is the map
+      -- `a' ⟶ a` lying over `g` obtained from the universal property of `φ`.
+      unfoldable pub map :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp : IsStronglyCartesian p f φ⦄ {R' : 𝒮} {a' : 𝒳} {g : R' ⟶⟨ cat𝒮 ⟩ R}
+          {f' : R' ⟶⟨ cat𝒮 ⟩ S} (hf' : f' ≐ g ≫ f) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+          ⦃hlp : IsHomLift p R' S a' b f' φ'⦄
+          → a' ⟶⟨ cat𝒳 ⟩ a
+      unfolding ExistsUniqueᵖ
+      map p f φ {g} {f'} hf' φ' = Classical.choose (universal_property p f φ g f' (dec hf') φ')
 
-    abbrev pub via_based_cat_right_unitor : (x : ⇓ c ≅ₛ ⇓ c)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-              id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-              comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-            }⦄
-            c
-            (𝟙ᶜ
-              ⦃catC = record {
-                to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-              }⦄
-              b)
-          ≅⟨ Category.via_based_category (BasedNatTrans.hom_category a b) ⟩ c
-    via_based_cat_right_unitor x = record {
-      hom = record {
-        out = record {
-          to_nat_trans = cast_based_right_unit_hom (⇓ x.hom).to_nat_trans;
-          is_hom_lift'' = unfold CategoryStruct-comp CategoryStruct-id in (⇓ x.hom).is_hom_lift'';
-        };
-      };
-      inv = record {
-        out = record {
-          to_nat_trans = cast_based_right_unit_inv (⇓ x.inv).to_nat_trans;
-          is_hom_lift'' = unfold CategoryStruct-comp CategoryStruct-id in (⇓ x.inv).is_hom_lift'';
-        };
-      };
-      hom_inv_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in in_eq (ap (λ x. ⇑ (⇓ x)) (hom-inv-id x));
-      inv_hom_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in in_eq (ap (λ x. ⇑ (⇓ x)) (inv-hom-id x));
-    }
+      instance pub map_is_hom_lift :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp : IsStronglyCartesian p f φ⦄ {R' : 𝒮} {a' : 𝒳} {g : R' ⟶⟨ cat𝒮 ⟩ R}
+          {f' : R' ⟶⟨ cat𝒮 ⟩ S} (hf' : f' ≐ g ≫ f) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+          ⦃hlp : IsHomLift p R' S a' b f' φ'⦄
+          → IsHomLift p R' R a' a g (map p f φ hf' φ')
+      unfolding ExistsUniqueᵖ map
+      map_is_hom_lift p f φ {g} {f'} hf' φ' =
+          dec ((Classical.choose_spec (universal_property p f φ g f' (out_eq hf') φ') ⬝₀) ⬝₀)
 
-    unfoldable abbrev pub cast_based_left_unit_inv :
-        (x : NatTrans (⇓ c).to_functor (⇓ c).to_functor)
-        → NatTrans
-            (⇓ c).to_functor
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                (𝟙ᶜ
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  a)
-                c)).to_functor
-    unfolding CategoryStruct-comp CategoryStruct-id
-    cast_based_left_unit_inv x = x
+      mod _ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp : IsStronglyCartesian p f φ⦄ {R' : 𝒮} {a' : 𝒳} {g : R' ⟶⟨ cat𝒮 ⟩ R}
+          {f' : R' ⟶⟨ cat𝒮 ⟩ S} (hf' : f' ≐ g ≫ f) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+          ⦃hlp : IsHomLift p R' S a' b f' φ'⦄ where
+        pub fac : map p f φ hf' φ' ≫ φ ≡ φ'
+        unfolding ExistsUniqueᵖ map
+        fac = out_eq ((Classical.choose_spec (universal_property p f φ g f' (out_eq hf') φ') ⬝₀) ⬝₁)
 
-    unfoldable abbrev pub cast_based_left_unit_hom :
-        (x : NatTrans (⇓ c).to_functor (⇓ c).to_functor)
-        → NatTrans
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                (𝟙ᶜ
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  a)
-                c)).to_functor
-            (⇓ c).to_functor
-    unfolding CategoryStruct-comp CategoryStruct-id
-    cast_based_left_unit_hom x = x
+        pub fac_assoc : {Z : 𝒳} (h : b ⟶⟨ cat𝒳 ⟩ Z) → map p f φ hf' φ' ≫ φ ≫ h ≡ φ' ≫ h
+        fac_assoc h = rw Category.assoc at (Reassoc.eq-whisker' fac h)
 
-    pub via_based_cat_left_unitor-is_hom_lift : (x : ⇓ c ≅ₛ ⇓ c) (a' : BasedCategory-obj a)
-        → Functor.IsHomLift ⦃cat𝒳 = _⦄
-            (BasedCategory-p b)
-            ((BasedCategory-p a).obj a')
-            ((BasedCategory-p a).obj a')
-            ((⇓ (
-                ◌≫◌
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  (𝟙ᶜ
-                    ⦃catC = record {
-                      to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                      id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                      comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                    }⦄
-                    a)
-                  c)).obj
-              a')
-            ((⇓ c).obj a')
-            (𝟙⟨ catα ⟩ ((BasedCategory-p a).obj a'))
-            ((cast_based_left_unit_hom (⇓ x.hom).to_nat_trans).app a')
-    unfolding CategoryStruct-comp CategoryStruct-id
-    via_based_cat_left_unitor-is_hom_lift x = (⇓ x.hom).is_hom_lift''
+        -- Given a diagram
+        -- ```
+        -- a'        a --φ--> b
+        -- |         |        |
+        -- v         v        v
+        -- R' --g--> R --f--> S
+        -- ```
+        -- such that `φ` is strongly Cartesian, and morphisms `φ' : a' ⟶ b`, `ψ : a' ⟶ a` such that
+        -- `ψ ≫ φ ≡ φ'`. Then `ψ` is the map induced by the universal property.
+        pub map_uniq : (ψ : a' ⟶⟨ cat𝒳 ⟩ a) ⦃hlp' : IsHomLift p R' R a' a g ψ⦄ (hψ : ψ ≫ φ ≡ φ')
+            → ψ ≡ map p f φ hf' φ'
+        unfolding ExistsUniqueᵖ map
+        map_uniq ψ ⦃hlp'⦄ hψ = dec (
+            Classical.choose_spec
+              (in_exists (out_ex (universal_property p f φ g f' (out_eq hf') φ'))) ⬝₁
+            ⬝ ψ
+            ⬝ in_and hlp'.out (in_eq hψ))
 
-    pub via_based_cat_left_unitor-inv_is_hom_lift : (x : ⇓ c ≅ₛ ⇓ c) (a' : BasedCategory-obj a)
-        → Functor.IsHomLift ⦃cat𝒳 = _⦄
-            (BasedCategory-p b)
-            ((BasedCategory-p a).obj a')
-            ((BasedCategory-p a).obj a')
-            ((⇓ c).obj a')
-            ((⇓ (
-                ◌≫◌
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  (𝟙ᶜ
-                    ⦃catC = record {
-                      to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                      id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                      comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                    }⦄
-                    a)
-                  c)).obj
-              a')
-            (𝟙⟨ catα ⟩ ((BasedCategory-p a).obj a'))
-            ((cast_based_left_unit_inv (⇓ x.inv).to_nat_trans).app a')
-    unfolding CategoryStruct-comp CategoryStruct-id
-    via_based_cat_left_unitor-inv_is_hom_lift x = (⇓ x.inv).is_hom_lift''
+      mod _ (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp : IsStronglyCartesian p f φ⦄ where
+        -- Given a diagram
+        -- ```
+        -- a'        a --φ--> b
+        -- |         |        |
+        -- v         v        v
+        -- R' --g--> R --f--> S
+        -- ```
+        -- such that `φ` is strongly Cartesian, and morphisms `ψ ψ' : a' ⟶ a` such that
+        -- g ≫ ψ = φ' = g ≫ ψ'. Then we have that `ψ ≡ ψ'`.
+        pub ext :
+            {R' : 𝒮} {a' : 𝒳} (g : R' ⟶⟨ cat𝒮 ⟩ R) {ψ ψ' : a' ⟶⟨ cat𝒳 ⟩ a}
+            ⦃hlp : IsHomLift p R' R a' a g ψ⦄ ⦃hlp' : IsHomLift p R' R a' a g ψ'⦄
+            (h : ψ ≫ φ ≡ ψ' ≫ φ)
+            → ψ ≡ ψ'
+        ext g {ψ} {ψ'} h = rw (map_uniq p f φ (in_eq (refl {a = g ≫ f})) (ψ ≫ φ) ψ refl,
+            map_uniq p f φ (in_eq (refl {a = g ≫ f})) (ψ ≫ φ) ψ' (sym h))
 
-    pub via_based_cat_left_unitor-hom_inv_id : (x : ⇓ c ≅ₛ ⇓ c)
-        → let instance ib = Category.via_based_category (BasedNatTrans.hom_category a b) in
-          ⇑ {F = ◌≫◌ (𝟙ᶜ a) c ⟶ₛ c} (record {
-            to_nat_trans = cast_based_left_unit_hom (⇓ x.hom).to_nat_trans;
-            is_hom_lift'' = unfold CategoryStruct-comp CategoryStruct-id in (⇓ x.hom).is_hom_lift'';
-          })
-            ≫ ⇑ {F = c ⟶ₛ ◌≫◌ (𝟙ᶜ a) c} (record {
-              to_nat_trans = cast_based_left_unit_inv (⇓ x.inv).to_nat_trans;
-              is_hom_lift'' =
-                  unfold CategoryStruct-comp CategoryStruct-id in (⇓ x.inv).is_hom_lift'';
-            })
-          ≐ 𝟙ₛ (◌≫◌ (𝟙ᶜ a) c)
-    unfolding CategoryStruct-comp CategoryStruct-id
-    via_based_cat_left_unitor-hom_inv_id x = in_eq (ap (λ x. ⇑ (⇓ x)) (hom-inv-id x))
+        pub map_self : map p f φ (in_eq (sym (Category.id-comp f))) φ ≡ 𝟙⟨ cat𝒳 ⟩ a
+        unfolding IsHomLiftᵖ
+        map_self = sym (
+            map_uniq p f φ (in_eq (sym (Category.id-comp f))) φ (𝟙⟨ cat𝒳 ⟩ a)
+              ⦃hlp' = dec (
+                enc (IsStronglyCartesian-to_is_hom_lift {p = p} {f = f} {φ = φ})
+                ⬝ (λ r s x y u v. IsHomLiftᵖ p r r x x (𝟙⟨ cat𝒮 ⟩ r) (𝟙⟨ cat𝒳 ⟩ x))
+                ⬝ in_all₃ λ x y z. enc (
+                    mathlib.CategoryTheory.FiberedCategory.HomLift.IsHomLift.is_hom_lift_id_obj p
+                      x))⦄
+              (Category.id-comp φ))
 
-    pub via_based_cat_left_unitor-inv_hom_id : (x : ⇓ c ≅ₛ ⇓ c)
-        → let instance ib = Category.via_based_category (BasedNatTrans.hom_category a b) in
-          ⇑
-              {F = c
-                ⟶ₛ ◌≫◌
-                    ⦃catC = record {
-                      to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                      id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                      comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                    }⦄
-                    (𝟙ᶜ
-                      ⦃catC = record {
-                        to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                        id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                        comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                      }⦄
-                      a)
-                    c}
-              (record {
-                to_nat_trans = cast_based_left_unit_inv (⇓ x.inv).to_nat_trans;
-                is_hom_lift'' =
-                    unfold CategoryStruct-comp CategoryStruct-id in (⇓ x.inv).is_hom_lift'';
-              })
-            ≫ ⇑ (record {
-              to_nat_trans = cast_based_left_unit_hom (⇓ x.hom).to_nat_trans;
-              is_hom_lift'' =
-                  unfold CategoryStruct-comp CategoryStruct-id in (⇓ x.hom).is_hom_lift'';
-            })
-          ≐ 𝟙ₛ c
-    unfolding CategoryStruct-comp CategoryStruct-id
-    via_based_cat_left_unitor-inv_hom_id x = in_eq (ap (λ x. ⇑ (⇓ x)) (inv-hom-id x))
+        -- When it is possible to compare the two, the composition of two
+        -- `map` will also be given by a `map`.
+        -- In other words, given diagrams
+        -- ```
+        -- a''         a'        a --φ--> b
+        -- |           |         |        |
+        -- v           v         v        v
+        -- R'' --g'--> R' --g--> R --f--> S
+        -- ```
+        -- and
+        -- ```
+        -- a' --φ'--> b
+        -- |          |
+        -- v          v
+        -- R' --f'--> S
+        -- ```
+        -- and
+        -- ```
+        -- a'' --φ''--> b
+        -- |            |
+        -- v            v
+        -- R'' --f''--> S
+        -- ```
+        -- such that `φ` and `φ'` are strongly Cartesian morphisms, and such that `f' ≡ g ≫ f` and
+        -- `f'' ≡ g' ≫ f'`. Then composing the induced map from `a'' ⟶ a'` with the induced map from
+        -- `a' ⟶ a` gives the induced map from `a'' ⟶ a`.
+        pub map-comp-map :
+            {R' R'' : 𝒮} {a' a'' : 𝒳} {f' : R' ⟶⟨ cat𝒮 ⟩ S} {f'' : R'' ⟶⟨ cat𝒮 ⟩ S}
+            {g : R' ⟶⟨ cat𝒮 ⟩ R} {g' : R'' ⟶⟨ cat𝒮 ⟩ R'} (H : f' ≐ g ≫ f) (H' : f'' ≐ g' ≫ f')
+            (φ' : a' ⟶⟨ cat𝒳 ⟩ b) (φ'' : a'' ⟶⟨ cat𝒳 ⟩ b) ⦃scp' : IsStronglyCartesian p f' φ'⦄
+            ⦃hlp : IsHomLift p R'' S a'' b f'' φ''⦄
+            → map p f' φ' H' φ'' ≫ map p f φ H φ'
+              ≡ map p f φ {g = g' ≫ g} {f' = f''}
+                  (unfold law in rw (Category.assoc, ← out_eq H) H')
+                  φ''
+        map-comp-map {R'} {R''} {f'} {g} {g'} H H' φ' φ'' =
+            map_uniq p f φ (rw (out_eq (cat𝒮.assoc' R'' R' R S g' g f), ← out_eq H) H') φ'' _
+              (rw (Category.assoc, fac p f φ H φ', fac p f' φ' H' φ'') refl)
 
-    abbrev pub via_based_cat_left_unitor : (x : ⇓ c ≅ₛ ⇓ c)
-        → ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-              id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-              comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-            }⦄
-            (𝟙ᶜ
-              ⦃catC = record {
-                to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-              }⦄
-              a)
-            c
-          ≅⟨ Category.via_based_category (BasedNatTrans.hom_category a b) ⟩ c
-    via_based_cat_left_unitor x = record {
-      hom = record {
-        out = record {
-          to_nat_trans = cast_based_left_unit_hom (⇓ x.hom).to_nat_trans;
-          is_hom_lift'' = unfold CategoryStruct-comp CategoryStruct-id in (⇓ x.hom).is_hom_lift'';
-        };
-      };
-      inv = record {
-        out = record {
-          to_nat_trans = cast_based_left_unit_inv (⇓ x.inv).to_nat_trans;
-          is_hom_lift'' = unfold CategoryStruct-comp CategoryStruct-id in (⇓ x.inv).is_hom_lift'';
-        };
-      };
-      hom_inv_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in in_eq (ap (λ x. ⇑ (⇓ x)) (hom-inv-id x));
-      inv_hom_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in in_eq (ap (λ x. ⇑ (⇓ x)) (inv-hom-id x));
-    }
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
+        ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ where
+      pub map-comp-map_assoc :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp : IsStronglyCartesian p f φ⦄ {R' R'' : 𝒮} {a' a'' : 𝒳} {f' : R' ⟶⟨ cat𝒮 ⟩ S}
+          {f'' : R'' ⟶⟨ cat𝒮 ⟩ S} {g : R' ⟶⟨ cat𝒮 ⟩ R} {g' : R'' ⟶⟨ cat𝒮 ⟩ R'} (H : f' ≐ g ≫ f)
+          (H' : f'' ≐ g' ≫ f') (φ' : a' ⟶⟨ cat𝒳 ⟩ b) (φ'' : a'' ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp' : IsStronglyCartesian p f' φ'⦄ ⦃hlp : IsHomLift p R'' S a'' b f'' φ''⦄ {Z : 𝒳}
+          (h : a ⟶⟨ cat𝒳 ⟩ Z)
+          → map p f' φ' H' φ'' ≫ map p f φ H φ' ≫ h
+            ≡ map p f φ {g = g' ≫ g} {f' = f''}
+                (unfold law in rw (Category.assoc, ← out_eq H) H')
+                φ''
+              ≫ h
+      map-comp-map_assoc p f φ H H' φ' φ'' h =
+          rw (← Category.assoc, map-comp-map p f φ H H' φ' φ'') refl
 
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
-      {a₁ a₂ a₃ a₄ : BasedCategory {ℓ, κ, μ, ν} catα}
-      {a₅ : a₁ ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₂}
-      {a₆ : a₂ ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₃}
-      {a₇ : a₃ ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₄} where
-    mod _
-        (x : NatTrans
-          (BasedFunctor.comp (BasedFunctor.comp (⇓ a₅) (⇓ a₆)) (⇓ a₇)).to_functor
-          (BasedFunctor.comp (BasedFunctor.comp (⇓ a₅) (⇓ a₆)) (⇓ a₇)).to_functor) where
-      unfoldable abbrev pub cast_based_assoc_inv :
-          NatTrans
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                a₅
-                (◌≫◌
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  a₆ a₇))).to_functor
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                (◌≫◌
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  a₅ a₆)
-                a₇)).to_functor
-      unfolding CategoryStruct-comp
-      cast_based_assoc_inv = x
+      -- Given two strongly Cartesian morphisms `φ`, `ψ` as follows
+      -- ```
+      -- a --φ--> b --ψ--> c
+      -- |        |        |
+      -- v        v        v
+      -- R --f--> S --g--> T
+      -- ```
+      -- Then the composite `φ ≫ ψ` is also strongly Cartesian.
+      instance pub comp :
+          (p : cat𝒳 ⥤ cat𝒮) {R S T : 𝒮} {a b c : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {g : S ⟶⟨ cat𝒮 ⟩ T}
+          {φ : a ⟶⟨ cat𝒳 ⟩ b} {ψ : b ⟶⟨ cat𝒳 ⟩ c} ⦃scp : IsStronglyCartesian p f φ⦄
+          ⦃scp' : IsStronglyCartesian p g ψ⦄
+          → IsStronglyCartesian p (f ≫ g) (φ ≫ ψ)
+      comp p {f} {g} {φ} {ψ} = mk λ a' h τ hτ.
+          let e = sym (Category.assoc h f g) in
+          let lift_g = map p g ψ (in_eq e) τ ⦃hlp = hτ⦄ in
+          ExistsUnique.intro (map p f φ in_refl lift_g)
+            (in_and (map_is_hom_lift p f φ in_refl lift_g).out (
+              in_eq (
+                sym (Category.assoc _ φ ψ)
+                ∙ ap (◌≫ ψ) (fac p f φ in_refl lift_g)
+                ∙ fac p g ψ (in_eq e) τ ⦃hlp = hτ⦄)))
+            λ y hy. map_uniq p f φ in_refl lift_g y ⦃hlp' = dec (hy ⬝₀)⦄ (
+              map_uniq p g ψ (in_eq e) τ ⦃hlp = hτ⦄ (y ≫ φ)
+                ⦃hlp' = Root.IsHomLift.comp p h f y φ ⦃hlp = dec (hy ⬝₀)⦄⦄
+                (Category.assoc y φ ψ ∙ out_eq (hy ⬝₁)))
 
-      unfoldable abbrev pub cast_based_assoc_hom :
-          NatTrans
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                (◌≫◌
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  a₅ a₆)
-                a₇)).to_functor
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                a₅
-                (◌≫◌
-                  ⦃catC = record {
-                    to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                    id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                    comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                  }⦄
-                  a₆ a₇))).to_functor
-      unfolding CategoryStruct-comp
-      cast_based_assoc_hom = x
-
-    mod _
-        (x : BasedFunctor.comp (BasedFunctor.comp (⇓ a₅) (⇓ a₆)) (⇓ a₇)
-          ≅ₛ BasedFunctor.comp (BasedFunctor.comp (⇓ a₅) (⇓ a₆)) (⇓ a₇)) where
-      pub via_based_cat_associator-is_hom_lift : (a : BasedCategory-obj a₁)
-          → Functor.IsHomLift
-              (BasedCategory-p a₄)
-              ((BasedCategory-p a₁).obj a)
-              ((BasedCategory-p a₁).obj a)
-              ((⇓ (
-                  ◌≫◌
-                    ⦃catC = record {
-                      to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                      id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                      comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                    }⦄
-                    (◌≫◌
-                      ⦃catC = record {
-                        to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                        id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                        comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                      }⦄
-                      a₅ a₆)
-                    a₇)).obj
-                a)
-              ((⇓ (
-                  ◌≫◌
-                    ⦃catC = record {
-                      to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                      id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                      comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                    }⦄
-                    a₅
-                    (◌≫◌
-                      ⦃catC = record {
-                        to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                        id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                        comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                      }⦄
-                      a₆ a₇))).obj
-                a)
-              (𝟙⟨ catα ⟩ ((BasedCategory-p a₁).obj a))
-              ((cast_based_assoc_hom (⇓ x.hom).to_nat_trans).app a)
-      unfolding CategoryStruct-comp
-      via_based_cat_associator-is_hom_lift = (⇓ x.hom).is_hom_lift''
-
-      pub via_based_cat_associator-inv_is_hom_lift : (a : BasedCategory-obj a₁)
-          → Functor.IsHomLift
-              (BasedCategory-p a₄)
-              ((BasedCategory-p a₁).obj a)
-              ((BasedCategory-p a₁).obj a)
-              ((⇓ (
-                  ◌≫◌
-                    ⦃catC = record {
-                      to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                      id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                      comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                    }⦄
-                    a₅
-                    (◌≫◌
-                      ⦃catC = record {
-                        to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                        id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                        comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                      }⦄
-                      a₆ a₇))).obj
-                a)
-              ((⇓ (
-                  ◌≫◌
-                    ⦃catC = record {
-                      to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                      id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                      comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                    }⦄
-                    (◌≫◌
-                      ⦃catC = record {
-                        to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                        id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                        comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                      }⦄
-                      a₅ a₆)
-                    a₇)).obj
-                a)
-              (𝟙⟨ catα ⟩ ((BasedCategory-p a₁).obj a))
-              ((cast_based_assoc_inv (⇓ x.inv).to_nat_trans).app a)
-      unfolding CategoryStruct-comp
-      via_based_cat_associator-inv_is_hom_lift = (⇓ x.inv).is_hom_lift''
-
-      pub via_based_cat_associator-hom_inv_id :
-          let instance ia₄ = Category.via_based_category (BasedNatTrans.hom_category a₁ a₄) in
-          ⇑ {F = ◌≫◌ (◌≫◌ a₅ a₆) a₇ ⟶ₛ ◌≫◌ a₅ (◌≫◌ a₆ a₇)} (record {
-            to_nat_trans = cast_based_assoc_hom (⇓ x.hom).to_nat_trans;
-            is_hom_lift'' = unfold CategoryStruct-comp in (⇓ x.hom).is_hom_lift'';
-          })
-            ≫ ⇑ (record {
-              to_nat_trans = cast_based_assoc_inv (⇓ x.inv).to_nat_trans;
-              is_hom_lift'' = unfold CategoryStruct-comp in (⇓ x.inv).is_hom_lift'';
-            })
-          ≐ 𝟙ₛ (◌≫◌ (◌≫◌ a₅ a₆) a₇)
-      unfolding CategoryStruct-comp CategoryStruct-id
-      via_based_cat_associator-hom_inv_id = in_eq (ap (λ x. ⇑ (⇓ x)) (hom-inv-id x))
-
-      pub via_based_cat_associator-inv_hom_id :
-          let instance ia₄ = Category.via_based_category (BasedNatTrans.hom_category a₁ a₄) in
-          ⇑ {F = ◌≫◌ a₅ (◌≫◌ a₆ a₇) ⟶ₛ ◌≫◌ (◌≫◌ a₅ a₆) a₇} (record {
-            to_nat_trans = cast_based_assoc_inv (⇓ x.inv).to_nat_trans;
-            is_hom_lift'' = unfold CategoryStruct-comp in (⇓ x.inv).is_hom_lift'';
-          })
-            ≫ ⇑ (record {
-              to_nat_trans = cast_based_assoc_hom (⇓ x.hom).to_nat_trans;
-              is_hom_lift'' = unfold CategoryStruct-comp in (⇓ x.hom).is_hom_lift'';
-            })
-          ≐ 𝟙ₛ (◌≫◌ a₅ (◌≫◌ a₆ a₇))
-      unfolding CategoryStruct-comp CategoryStruct-id
-      via_based_cat_associator-inv_hom_id = in_eq (ap (λ x. ⇑ (⇓ x)) (inv-hom-id x))
-
-      abbrev pub via_based_cat_associator :
-          ◌≫◌
-            ⦃catC = record {
-              to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-              id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-              comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-            }⦄
-            (◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-              }⦄
-              a₅ a₆)
-            a₇
-          ≅⟨ Category.via_based_category (BasedNatTrans.hom_category a₁ a₄) ⟩
-            ◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-              }⦄
-              a₅
-              (◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                a₆ a₇)
-      via_based_cat_associator = record {
-        hom = record {
-          out = record {
-            to_nat_trans = cast_based_assoc_hom (⇓ x.hom).to_nat_trans;
-            is_hom_lift'' = unfold CategoryStruct-comp in (⇓ x.hom).is_hom_lift'';
-          };
-        };
-        inv = record {
-          out = record {
-            to_nat_trans = cast_based_assoc_inv (⇓ x.inv).to_nat_trans;
-            is_hom_lift'' = unfold CategoryStruct-comp in (⇓ x.inv).is_hom_lift'';
-          };
-        };
-        hom_inv_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq (ap (λ x. ⇑ (⇓ x)) (hom-inv-id x));
-        inv_hom_id' =
-            unfold CategoryStruct-comp CategoryStruct-id in
-            in_eq (ap (λ x. ⇑ (⇓ x)) (inv-hom-id x));
+      -- Given two commutative squares
+      -- ```
+      -- a --φ--> b --ψ--> c
+      -- |        |        |
+      -- v        v        v
+      -- R --f--> S --g--> T
+      -- ```
+      -- such that `φ ≫ ψ` and `ψ` are strongly Cartesian, then so is `φ`.
+      pub of_comp :
+          (p : cat𝒳 ⥤ cat𝒮) {R S T : 𝒮} {a b c : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {g : S ⟶⟨ cat𝒮 ⟩ T}
+          {φ : a ⟶⟨ cat𝒳 ⟩ b} {ψ : b ⟶⟨ cat𝒳 ⟩ c} ⦃scp : IsStronglyCartesian p g ψ⦄
+          ⦃scp' : IsStronglyCartesian p (f ≫ g) (φ ≫ ψ)⦄ ⦃hlp : IsHomLift p R S a b f φ⦄
+          → IsStronglyCartesian p f φ
+      of_comp p {f} {g} {φ} {ψ} ⦃hlp⦄ = record {
+        to_is_hom_lift = hlp;
+        universal_property'' = λ _ h τ hτ.
+            let h₁ = rw Category.assoc at (Root.IsHomLift.comp p (h ≫ f) g τ ψ ⦃hlp = hτ⦄) in
+            let χ = map p (f ≫ g) (φ ≫ ψ) in_refl (τ ≫ ψ) ⦃hlp = h₁⦄ in
+            let hχ = map_is_hom_lift p (f ≫ g) (φ ≫ ψ) in_refl (τ ≫ ψ) ⦃hlp = h₁⦄ in
+            ExistsUnique.fold (
+              ∣ (χ,
+                (in_and hχ.out (
+                  in_eq (
+                    ext p g ψ (h ≫ f) ⦃hlp' = hτ⦄
+                      (Category.assoc χ φ ψ ∙ fac p (f ≫ g) (φ ≫ ψ) in_refl (τ ≫ ψ) ⦃hlp = h₁⦄))),
+                λ π' k.
+                  let (hπ'₁, hπ'₂) = out_and k in
+                  map_uniq p (f ≫ g) (φ ≫ ψ) in_refl (τ ≫ ψ) ⦃hlp = h₁⦄ π' ⦃hlp' = dec hπ'₁⦄
+                    (sym (Category.assoc π' φ ψ) ∙ ap (λ z. z ≫ ψ) (out_eq hπ'₂)))) ∣₁);
       }
 
-pub mod BasedCategory where
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
-      {a₁ a₂ a₃ : BasedCategory {ℓ, κ, μ, ν} catα}
-      {a₄ : a₁ ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₂} where
-    unfoldable abbrev pub bicategory-id_whisker_right'-via_comp_whisker_right-cast :
-        {a₅ : a₁
-          ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₂}
-        {a₆ : a₂
-          ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₃}
-        (x : NatTrans
-          (BasedFunctor.comp (⇓ a₄) (⇓ a₆)).to_functor
-          (BasedFunctor.comp (⇓ a₅) (⇓ a₆)).to_functor)
-        → NatTrans
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                a₄ a₆)).to_functor
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                a₅ a₆)).to_functor
-    unfolding CategoryStruct-comp
-    bicategory-id_whisker_right'-via_comp_whisker_right-cast x = x
+      pub of_iso :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ≅⟨ cat𝒳 ⟩ b)
+          ⦃hlp : IsHomLift p R S a b f φ.hom⦄
+          → IsStronglyCartesian p f φ.hom
+      of_iso p f φ = mk λ _ g τ hτ.
+          ExistsUnique.intro (τ ≫ φ.inv)
+            (in_and
+              (rw (Category.assoc, Root.IsHomLift.iso_of_iso_lift-hom-inv-id, Category.comp-id) at
+                (Root.IsHomLift.comp p (g ≫ f) _ τ φ.inv ⦃hlp = hτ⦄
+                  ⦃hlp' = Root.IsHomLift.inv_lift p f φ⦄)).out
+              (in_eq (rw (Category.assoc, Iso.inv-hom-id, Category.comp-id) refl)))
+            λ y hy. rw (← out_eq (hy ⬝₁), Category.assoc, Iso.hom-inv-id, Category.comp-id) refl
 
-    abbrev pub bicategory-id_whisker_right'-via_comp_whisker_right :
-        {a₅ : a₁
-          ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₂}
-        {a₆ : a₂
-          ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₃}
-        (x : ((BasedNatTrans.hom_category a₁ a₃).Hom
-          (BasedFunctor.comp (⇓ a₄) (⇓ a₆))
-          (BasedFunctor.comp (⇓ a₅) (⇓ a₆))).carrier)
-        → ((Category.via_based_category (BasedNatTrans.hom_category a₁ a₃)).Hom
-            (◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-              }⦄
-              a₄ a₆)
-            (◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-              }⦄
-              a₅ a₆)).carrier
-    bicategory-id_whisker_right'-via_comp_whisker_right x = record {
-      to_nat_trans = bicategory-id_whisker_right'-via_comp_whisker_right-cast x.to_nat_trans;
-      is_hom_lift'' = unfold CategoryStruct-comp in x.is_hom_lift'';
-    }
+      pub of_is_iso :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃hlp : IsHomLift p R S a b f φ⦄ ⦃isoφ : IsIso φ⦄
+          → IsStronglyCartesian p f φ
+      of_is_iso p f φ = of_iso p f (as_iso φ)
 
-    unfoldable abbrev pub bicategory-whisker_left_id'-via_comp_whisker_left-cast :
-        {a₅ a₆ : a₂
-          ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₃}
-        (x : NatTrans
-          (BasedFunctor.comp (⇓ a₄) (⇓ a₅)).to_functor
-          (BasedFunctor.comp (⇓ a₄) (⇓ a₆)).to_functor)
-        → NatTrans
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                a₄ a₅)).to_functor
-            (⇓ (
-              ◌≫◌
-                ⦃catC = record {
-                  to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                  id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                  comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-                }⦄
-                a₄ a₆)).to_functor
-    unfolding CategoryStruct-comp
-    bicategory-whisker_left_id'-via_comp_whisker_left-cast x = x
+      -- A strongly Cartesian morphism lying over an isomorphism is an isomorphism.
+      pub IsIso-of_base-IsIso :
+          (p : cat𝒳 ⥤ cat𝒮) {R S : 𝒮} {a b : 𝒳} (f : R ⟶⟨ cat𝒮 ⟩ S) (φ : a ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp : IsStronglyCartesian p f φ⦄ ⦃isof : IsIso f⦄
+          → IsIso φ
+      IsIso-of_base-IsIso p {R} {a} {b} f φ ⦃scp⦄ =
+          let h₀ = scp.to_is_hom_lift in
+          let hb = Root.IsHomLift.id (Root.IsHomLift.codomain_eq p f φ ⦃hlp = h₀⦄) in
+          let inv_eq = sym (IsIso.inv-hom-id f) in
+          let ψ = map p f φ (in_eq inv_eq) (𝟙⟨ cat𝒳 ⟩ b) ⦃hlp = hb⦄ in
+          let inv_hom = fac p f φ (in_eq inv_eq) (𝟙⟨ cat𝒳 ⟩ b) ⦃hlp = hb⦄ in
+          let l = map_is_hom_lift p f φ (in_eq inv_eq) (𝟙⟨ cat𝒳 ⟩ b) ⦃hlp = hb⦄ in
+          let h₁ : IsHomLift p R R a a (𝟙⟨ cat𝒮 ⟩ R) (φ ≫ ψ) =
+            rw (← IsIso.hom-inv-id f)
+              (Root.IsHomLift.comp p f (CategoryTheory.inv f) φ ψ ⦃hlp = h₀⦄ ⦃hlp' = l⦄) in
+          IsIso.mk (
+            in_ex ψ (
+              in_and
+                (in_eq (
+                  ext p f φ (𝟙⟨ cat𝒮 ⟩ R) ⦃hlp = h₁⦄
+                    ⦃hlp' = Root.IsHomLift.id (Root.IsHomLift.domain-eq p f φ ⦃hlp = h₀⦄)⦄
+                    (rw (Category.assoc, inv_hom, Category.comp-id, Category.id-comp))))
+                (in_eq inv_hom)))
 
-    abbrev pub bicategory-whisker_left_id'-via_comp_whisker_left :
-        {a₅ a₆ : a₂
-          ⟶q⟨ Quiver.mk (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} catα). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩ a₃}
-        (x : ((BasedNatTrans.hom_category a₁ a₃).Hom
-          (BasedFunctor.comp (⇓ a₄) (⇓ a₅))
-          (BasedFunctor.comp (⇓ a₄) (⇓ a₆))).carrier)
-        → ((Category.via_based_category (BasedNatTrans.hom_category a₁ a₃)).Hom
-            (◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-              }⦄
-              a₄ a₅)
-            (◌≫◌
-              ⦃catC = record {
-                to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-                id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-                comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-              }⦄
-              a₄ a₆)).carrier
-    bicategory-whisker_left_id'-via_comp_whisker_left x = record {
-      to_nat_trans = bicategory-whisker_left_id'-via_comp_whisker_left-cast x.to_nat_trans;
-      is_hom_lift'' = unfold CategoryStruct-comp in x.is_hom_lift'';
-    }
+      mod _ (p : cat𝒳 ⥤ cat𝒮) {R R' S : 𝒮} {a a' b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {f' : R' ⟶⟨ cat𝒮 ⟩ S}
+          {g : R' ≅⟨ cat𝒮 ⟩ R} (h : f' ≐ g.hom ≫ f) (φ : a ⟶⟨ cat𝒳 ⟩ b) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+          ⦃scp : IsStronglyCartesian p f φ⦄ ⦃scp' : IsStronglyCartesian p f' φ'⦄ where
+        -- The canonical isomorphism between the domains of two strongly Cartesian morphisms lying
+        -- over isomorphic objects.
+        unfoldable pub domain_iso_of_base_iso : a' ≅⟨ cat𝒳 ⟩ a
+        domain_iso_of_base_iso = record {
+          hom = map p f φ h φ' ⦃hlp = IsStronglyCartesian-to_is_hom_lift⦄;
+          inv =
+              map p f' φ'
+                (in_eq
+                  (ap (λ (x : R' ⟶⟨ cat𝒮 ⟩ S). g.inv ≫ x) (sym {a = f'} {b = g.hom ≫ f} (dec h))))
+                φ ⦃hlp = simp Iso.inv-hom-id_assoc IsCartesian-to_is_hom_lift⦄;
+          hom_inv_id' =
+              let e : f' ≡ g.hom ≫ f = dec h in
+              let e' = ap (λ (x : R' ⟶⟨ cat𝒮 ⟩ S). g.inv ≫ x) (sym e) in
+              let l : IsHomLift p R S a b (g.inv ≫ g.hom ≫ f) φ =
+                rw (Iso.inv-hom-id_assoc g f) IsStronglyCartesian-to_is_hom_lift in
+              in_eq (
+                map_uniq p f' φ' (in_eq (sym (Category.id-comp f'))) φ' ⦃hlp = _⦄ _
+                  ⦃hlp' = rw (← Iso.hom-inv-id g) (
+                    Root.IsHomLift.comp p g.hom g.inv _ _
+                      ⦃hlp = map_is_hom_lift p f φ (in_eq e) φ' ⦃hlp = _⦄⦄
+                      ⦃hlp' = map_is_hom_lift p f' φ' (in_eq e') φ ⦃hlp = l⦄⦄)⦄
+                  (Category.assoc _ _ _
+                    ∙ ap
+                        (λ x.
+                          map p f φ h φ'
+                            ⦃hlp = IsStronglyCartesian-to_is_hom_lift {ℓ, κ, μ, ν} {𝒮 = 𝒮} {𝒳 = 𝒳}
+                              ⦃cat𝒮 = cat𝒮⦄ ⦃cat𝒳 = cat𝒳⦄ {p = p} {R = R'} {S = S} {a = a'} {b = b}
+                              {f = f'} {φ = φ'} ⦃i = scp'⦄⦄
+                          ≫ x)
+                        (fac p f' φ' (in_eq e') φ ⦃hlp = l⦄)
+                    ∙ fac p f φ (in_eq e) φ'
+                        ⦃hlp = IsStronglyCartesian-to_is_hom_lift {ℓ, κ, μ, ν} {𝒮 = 𝒮} {𝒳 = 𝒳}
+                          ⦃cat𝒮 = cat𝒮⦄ ⦃cat𝒳 = cat𝒳⦄ {p = p} {R = R'} {S = S} {a = a'} {b = b}
+                          {f = f'} {φ = φ'} ⦃i = scp'⦄⦄)
+                ∙ map_self p f' φ');
+          inv_hom_id' =
+              let e : g.inv ≫ g.hom ≫ f ≡ g.inv ≫ f' = ap (g.inv ≫◌) (sym (out_eq h)) in
+              let l : IsHomLift p R S a b (g.inv ≫ g.hom ≫ f) φ =
+                simp Iso.inv-hom-id_assoc IsCartesian-to_is_hom_lift in
+              let l' : IsHomLift p R' S a' b f' φ' = IsStronglyCartesian-to_is_hom_lift in
+              in_eq (
+                ext p f φ (𝟙⟨ cat𝒮 ⟩ R)
+                  ⦃hlp = rw (Iso.inv-hom-id g) at (
+                    Root.IsHomLift.comp p g.inv g.hom _ _
+                      ⦃hlp = map_is_hom_lift p f' φ' (in_eq e) φ ⦃hlp = l⦄⦄
+                      ⦃hlp' = map_is_hom_lift p f φ h φ' ⦃hlp = l'⦄⦄)⦄
+                  ⦃hlp' = Root.IsHomLift.id
+                    (Root.IsHomLift.domain-eq p (g.inv ≫ g.hom ≫ f) φ ⦃hlp = l⦄)⦄
+                  (Category.assoc _ _ _
+                    ∙ ap (map p f' φ' (in_eq e) φ ⦃hlp = l⦄ ≫◌) (fac p f φ h φ' ⦃hlp = l'⦄)
+                    ∙ fac p f' φ' (in_eq e) φ ⦃hlp = l⦄
+                    ∙ sym (Category.id-comp φ)));
+        }
 
-  pub bicategory-whisker_assoc {ℓ κ μ ν} : {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category 𝒮⦄
-      → let based_category₁ = BasedCategory cat𝒮 in
-        (a b c : based_category₁)
-        → let instance ic = Category.via_based_category (BasedNatTrans.hom_category b c) in
-          (d : BasedCategory cat𝒮)
-          → let instance id = Category.via_based_category (BasedNatTrans.hom_category a d) in
-            let mk₁ = Quiver.mk λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩ in
-            let Hom_bc = b ⟶q⟨ mk₁ ⟩ c in
-            (f : a ⟶q⟨ mk₁ ⟩ b) (g g' : Hom_bc) (η : g ⟶ₛ g') (h : c ⟶q⟨ mk₁ ⟩ d)
-            → (let s₂ = f ≫ g in
-                let s₃ = f ≫ g' in
-                ⇑ (bicategory-id_whisker_right'-via_comp_whisker_right (⇓ (
-                  whisker_right
-                    (⇑ {F = ⇓ s₂ ⟶ₛ ⇓ s₃} (
-                      bicategory-whisker_left_id'-via_comp_whisker_left (⇓
-                        (whisker_left (⇓ f) (⇑ {F = ⇓ g ⟶ₛ ⇓ g'} (⇓ η))))))
-                    (⇓ h)))))
-              ≐ (Iso.via_based_cat_associator {a₅ = f} {a₆ = g} {a₇ = h}
-                  (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ f) (⇓ g)) (⇓ h)))).hom
-                ≫ ⇑ (
-                    let s₂ = g ≫ h in
-                    let s₃ = g' ≫ h in
-                    bicategory-whisker_left_id'-via_comp_whisker_left (⇓ (
-                      whisker_left (⇓ f) (
-                        ⇑ {F = ⇓ s₂ ⟶ₛ ⇓ s₃} (
-                          bicategory-id_whisker_right'-via_comp_whisker_right (⇓
-                            (whisker_right (⇑ {F = ⇓ g ⟶ₛ ⇓ g'} (⇓ η)) (⇓ h))))))))
-                ≫ (Iso.via_based_cat_associator {a₅ = f} {a₆ = g'} {a₇ = h}
-                    (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ f) (⇓ g')) (⇓ h)))).inv
-  unfolding whisker_left whisker_right BasedNatIso.id BasedNatTrans.comp BasedNatTrans.id
-      CategoryStruct-comp CategoryStruct-id
-  bicategory-whisker_assoc x _ _ x' = λ x x₃ x₄ x₅ x₆. in_eq (
-      ap
-        (λ (x : BasedFunctor.comp (BasedFunctor.comp (⇓ x) (⇓ x₃)) (⇓ x₆)
-            ⟶ₛ BasedFunctor.comp (BasedFunctor.comp (⇓ x) (⇓ x₄)) (⇓ x₆)).
-          ⇑ (⇓ x))
-        (BasedNatTrans.hom_category-ext _ _ (
-          NatTrans.ext (
-            fun_ext λ x₇. sym (
-              ap (◌≫◌ (𝟙⟨ obj-category x' ⟩ ((⇓ x₆).obj ((⇓ x₃).obj ((⇓ x).obj x₇)))))
-                (Category.comp-id _)
-              ∙ Category.id-comp _)))))
+        pub domain_iso_of_base_iso-hom : domain_iso_of_base_iso.hom ≡ map p f φ h φ'
+        unfolding domain_iso_of_base_iso
+        domain_iso_of_base_iso-hom = refl
 
-  mod _ {ℓ κ} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ ⦃cat𝒮 : Category {ℓ, κ} 𝒮⦄ where
-    pub bicategory-whisker_left-id {μ ν} : (a b c : BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-        → let instance ic = Category.via_based_category (BasedNatTrans.hom_category a c) in
-          let instance ic' = Category.via_based_category (BasedNatTrans.hom_category b c) in
-          (f : a
-            ⟶q⟨ Quiver.mk {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν}
-                (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩
-              b)
-          (g : b
-            ⟶q⟨ Quiver.mk {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν}
-                (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩
-              c)
-          → ⇑ (
-              bicategory-whisker_left_id'-via_comp_whisker_left {a₄ = f} {a₅ = g} {a₆ = g}
-                (⇓ (whisker_left (⇓ f) (⇑ {F = ⇓ g ⟶ₛ ⇓ g} (⇓ (𝟙ₛ g))))))
-            ≐ 𝟙ₛ (◌≫◌ f g)
-    unfolding whisker_left BasedNatTrans.id CategoryStruct-comp CategoryStruct-id
-    bicategory-whisker_left-id x _ x' = λ x x₃. in_eq (
-        ap (λ (x : BasedFunctor.comp (⇓ x) (⇓ x₃) ⟶ₛ BasedFunctor.comp (⇓ x) (⇓ x₃)). ⇑ (⇓ x)) refl)
+        pub domain_iso_of_base_iso-inv :
+            (domain_iso_of_base_iso).inv
+            ≡ map p f' φ'
+                (in_eq (ap (λ (x : R' ⟶⟨ cat𝒮 ⟩ S). g.inv ≫ x) (sym (out_eq h))))
+                φ
+                ⦃hlp = unfold law in
+                  simp Iso.inv-hom-id_assoc
+                    (is_cartesian_of_is_strongly_cartesian p f φ).to_is_hom_lift⦄
+        unfolding domain_iso_of_base_iso
+        domain_iso_of_base_iso-inv = refl
 
-    pub bicategory-whisker_left-comp {μ ν} :
-        let based_category₁ = BasedCategory cat𝒮 in
-        (a b c : based_category₁)
-        → let instance ic = Category.via_based_category (BasedNatTrans.hom_category a c) in
-          let instance ic' = Category.via_based_category (BasedNatTrans.hom_category b c) in
-          let mk₁ = Quiver.mk λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩ in
-          let Hom_bc = b ⟶q⟨ mk₁ ⟩ c in
-          (f : a ⟶q⟨ mk₁ ⟩ b) (g h i : Hom_bc) (η : g ⟶ₛ h) (θ : h ⟶ₛ i)
-          → let fg = f ≫ g in
-            ⇑ {F = fg ⟶ₛ f ≫ i} (
-              bicategory-whisker_left_id'-via_comp_whisker_left (⇓
-                (whisker_left (⇓ f) (⇑ {F = ⇓ g ⟶ₛ ⇓ i} (⇓ (η ≫ θ))))))
-            ≐ ⇑ {F = fg ⟶ₛ f ≫ h} (
-                bicategory-whisker_left_id'-via_comp_whisker_left (⇓
-                  (whisker_left (⇓ f) (⇑ {F = ⇓ g ⟶ₛ ⇓ h} (⇓ η)))))
-              ≫ ⇑ (bicategory-whisker_left_id'-via_comp_whisker_left (⇓
-                  (whisker_left (⇓ f) (⇑ {F = ⇓ h ⟶ₛ ⇓ i} (⇓ θ)))))
-    unfolding whisker_left BasedNatTrans.comp CategoryStruct-comp
-    bicategory-whisker_left-comp x _ x' = λ x x₃ x₄ x₅ x₆ x₇. in_eq (
-        ap (λ (x : BasedFunctor.comp (⇓ x) (⇓ x₃) ⟶ₛ BasedFunctor.comp (⇓ x) (⇓ x₅)). ⇑ (⇓ x)) refl)
+    mod _ {ℓ κ μ ν} {𝒮 : Type ℓ} ⦃c𝒮 : Coded 𝒮⦄ {𝒳 : Type κ} ⦃c𝒳 : Coded 𝒳⦄
+        ⦃cat𝒮 : Category {ℓ, μ} 𝒮⦄ ⦃cat𝒳 : Category {κ, ν} 𝒳⦄ (p : cat𝒳 ⥤ cat𝒮) {R R' S : 𝒮}
+        {a a' b : 𝒳} {f : R ⟶⟨ cat𝒮 ⟩ S} {f' : R' ⟶⟨ cat𝒮 ⟩ S} {g : R' ≅⟨ cat𝒮 ⟩ R}
+        (h : f' ≐ g.hom ≫ f) (φ : a ⟶⟨ cat𝒳 ⟩ b) (φ' : a' ⟶⟨ cat𝒳 ⟩ b)
+        ⦃scp : IsStronglyCartesian p f φ⦄ ⦃scp' : IsStronglyCartesian p f' φ'⦄ where
+      pub domain_unique_up_to_iso_inv_is_hom_lift :
+          IsHomLift p R' R a' a g.hom (domain_iso_of_base_iso p {g = g} h φ φ').hom
+      domain_unique_up_to_iso_inv_is_hom_lift =
+          rw (domain_iso_of_base_iso-hom _ h) (map_is_hom_lift p f φ h φ')
 
-    pub bicategory-id-whisker_left {μ ν} : (a b : BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-        → let instance ib = Category.via_based_category (BasedNatTrans.hom_category a b) in
-          (f g : a
-            ⟶q⟨ Quiver.mk {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν}
-                (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩
-              b)
-          (η : f ⟶ₛ g)
-          → ⇑ (
-              bicategory-whisker_left_id'-via_comp_whisker_left {a₁ = a} {a₄ = 𝟙ᶜ a} {a₅ = f}
-                {a₆ = g}
-                (⇓ (
-                  whisker_left
-                    (⇓ (𝟙ᶜ {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν} a))
-                    (⇑ {F = ⇓ f ⟶ₛ ⇓ g} (⇓ η)))))
-            ≐ (Iso.via_based_cat_left_unitor {c = f} (BasedNatIso.id (⇓ f))).hom
-              ≫ η
-              ≫ (Iso.via_based_cat_left_unitor {c = g} (BasedNatIso.id (⇓ g))).inv
-    unfolding whisker_left BasedNatIso.id BasedNatTrans.comp BasedNatTrans.id
-        Iso.cast_based_left_unit_hom
-    bicategory-id-whisker_left a b f g η = in_eq (
-        ap ⇑ (
-          BasedNatTrans.ext _ _ (
-            NatTrans.ext (
-              fun_ext λ x.
-                simp (Category.id-comp ⦃i = obj-category b⦄ {X = _},
-                    Category.comp-id ⦃i = obj-category b⦄ {X = _})
-                  refl))))
+      pub domain_unique_up_to_iso_hom_is_hom_lift :
+          IsHomLift p R R' a a' g.inv (domain_iso_of_base_iso p {g = g} h φ φ').inv
+      domain_unique_up_to_iso_hom_is_hom_lift = rw (domain_iso_of_base_iso-inv p h φ φ') (
+          map_is_hom_lift p f' φ' (in_eq (sym (rw (out_eq h, Iso.inv-hom-id_assoc) refl))) φ
+            ⦃hlp = _⦄)
 
-    pub bicategory-comp-whisker_left {μ ν} :
-        let based_category₁ = BasedCategory cat𝒮 in
-        (a b c d : based_category₁)
-        → let instance id = Category.via_based_category (BasedNatTrans.hom_category c d) in
-          let instance id' = Category.via_based_category (BasedNatTrans.hom_category a d) in
-          let mk₁ = Quiver.mk λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩ in
-          let Hom_cd = c ⟶q⟨ mk₁ ⟩ d in
-          (f : a ⟶q⟨ mk₁ ⟩ b) (g : b ⟶q⟨ mk₁ ⟩ c) (h h' : Hom_cd) (η : h ⟶ₛ h')
-          → (let s₂ = f ≫ g in
-              ⇑ (bicategory-whisker_left_id'-via_comp_whisker_left (⇓
-                (whisker_left (⇓ s₂) (⇑ {F = ⇓ h ⟶ₛ ⇓ h'} (⇓ η))))))
-            ≐ (Iso.via_based_cat_associator {a₅ = f} {a₆ = g} {a₇ = h}
-                (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ f) (⇓ g)) (⇓ h)))).hom
-              ≫ ⇑ (
-                  let s₂ = g ≫ h in
-                  let gh' = g ≫ h' in
-                  bicategory-whisker_left_id'-via_comp_whisker_left (⇓ (
-                    whisker_left (⇓ f) (
-                      ⇑ {F = ⇓ s₂ ⟶ₛ ⇓ gh'} (
-                        bicategory-whisker_left_id'-via_comp_whisker_left (⇓
-                          (whisker_left (⇓ g) (⇑ {F = ⇓ h ⟶ₛ ⇓ h'} (⇓ η)))))))))
-              ≫ (Iso.via_based_cat_associator {a₅ = f} {a₆ = g} {a₇ = h'}
-                  (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ f) (⇓ g)) (⇓ h')))).inv
-    unfolding bicategory-whisker_left_id'-via_comp_whisker_left-cast whisker_left BasedNatIso.id
-        CategoryStruct-id
-    bicategory-comp-whisker_left a b c d f g h h' η = in_eq (sym (
-          Category.id-comp ⦃i = Category.via_based_category (BasedNatTrans.hom_category a d)⦄ _
-          ∙ Category.comp-id ⦃i = Category.via_based_category (BasedNatTrans.hom_category a d)⦄ _))
+  from IsStronglyCartesian use
+      is_cartesian_of_is_strongly_cartesian as IsStronglyCartesian-is_cartesian_of_is_strongly_cartesian,
+      map_is_hom_lift as IsStronglyCartesian-map_is_hom_lift, comp as IsStronglyCartesian-comp
 
-    pub bicategory-id-whisker_right {μ ν} : (a b : BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-        → let instance ib = Category.via_based_category (BasedNatTrans.hom_category a b) in
-          (c : BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-          → let instance ic = Category.via_based_category (BasedNatTrans.hom_category a c) in
-            (f : a
-              ⟶q⟨ Quiver.mk {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν}
-                  (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩
-                b)
-            (g : b
-              ⟶q⟨ Quiver.mk {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν}
-                  (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩
-                c)
-            → ⇑ (
-                bicategory-id_whisker_right'-via_comp_whisker_right {a₄ = f} {a₅ = f} {a₆ = g}
-                  (⇓ (whisker_right (⇑ {F = ⇓ f ⟶ₛ ⇓ f} (⇓ (𝟙ₛ f))) (⇓ g))))
-              ≐ 𝟙ₛ (◌≫◌ f g)
-    unfolding whisker_right BasedNatTrans.id CategoryStruct-comp CategoryStruct-id
-    bicategory-id-whisker_right a b c f g = in_eq (
-        ap ⇑ (
-          BasedNatTrans.ext _ _
-            (NatTrans.ext (fun_ext λ x. Functor.map-id (Quiver.Hom-unwrap g).to_functor _))))
-
-    pub bicategory-comp-whisker_right {μ ν} : (a b : BasedCategory cat𝒮)
-        → let instance ib = Category.via_based_category (BasedNatTrans.hom_category a b) in
-          (c : BasedCategory cat𝒮)
-          → let instance ic = Category.via_based_category (BasedNatTrans.hom_category a c) in
-            let mk₁ = Quiver.mk λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩ in
-            let Hom_ab = a ⟶q⟨ mk₁ ⟩ b in
-            (f g h : Hom_ab) (η : f ⟶ₛ g) (θ : g ⟶ₛ h) (i : b ⟶q⟨ mk₁ ⟩ c)
-            → let fi = f ≫ i in
-              ⇑ {F = fi ⟶ₛ h ≫ i} (
-                bicategory-id_whisker_right'-via_comp_whisker_right (⇓
-                  (whisker_right (⇑ {F = ⇓ f ⟶ₛ ⇓ h} (⇓ (η ≫ θ))) (⇓ i))))
-              ≐ ⇑ {F = fi ⟶ₛ g ≫ i} (
-                  bicategory-id_whisker_right'-via_comp_whisker_right (⇓
-                    (whisker_right (⇑ {F = ⇓ f ⟶ₛ ⇓ g} (⇓ η)) (⇓ i))))
-                ≫ ⇑ (bicategory-id_whisker_right'-via_comp_whisker_right (⇓
-                    (whisker_right (⇑ {F = ⇓ g ⟶ₛ ⇓ h} (⇓ θ)) (⇓ i))))
-    unfolding whisker_right BasedNatTrans.comp CategoryStruct-comp
-    bicategory-comp-whisker_right a b c f g h η θ i = in_eq (
-        ap ⇑ (
-          BasedNatTrans.ext _ _
-            (NatTrans.ext (fun_ext λ x. Functor.map-comp (Quiver.Hom-unwrap i).to_functor _ _))))
-
-    pub bicategory-whisker_right-id {μ ν} : (a b : BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-        → let instance ib = Category.via_based_category (BasedNatTrans.hom_category a b) in
-          (f g : a
-            ⟶q⟨ Quiver.mk {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν}
-                (λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩) ⟩
-              b)
-          (η : f ⟶ₛ g)
-          → ⇑ (
-              bicategory-id_whisker_right'-via_comp_whisker_right {a₃ = b} {a₄ = f} {a₅ = g}
-                {a₆ = 𝟙ᶜ b}
-                (⇓ (
-                  whisker_right
-                    (⇑ {F = ⇓ f ⟶ₛ ⇓ g} (⇓ η))
-                    (⇓ (𝟙ᶜ {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν} b)))))
-            ≐ (Iso.via_based_cat_right_unitor {c = f} (BasedNatIso.id (⇓ f))).hom
-              ≫ η
-              ≫ (Iso.via_based_cat_right_unitor {c = g} (BasedNatIso.id (⇓ g))).inv
-    unfolding whisker_right BasedNatIso.id BasedNatTrans.comp BasedNatTrans.id
-        Iso.cast_based_right_unit_inv
-    bicategory-whisker_right-id a b f g η = in_eq (
-        ap ⇑ (
-          BasedNatTrans.ext _ _
-            (NatTrans.ext (fun_ext λ x. sym (Category.id-comp _ ∙ Category.comp-id _)))))
-
-    pub bicategory-whisker_right-comp {μ ν} : (a b : BasedCategory cat𝒮)
-        → let instance ib = Category.via_based_category (BasedNatTrans.hom_category a b) in
-          (c d : BasedCategory cat𝒮)
-          → let instance id = Category.via_based_category (BasedNatTrans.hom_category a d) in
-            let mk₁ = Quiver.mk λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩ in
-            let Hom_ab = a ⟶q⟨ mk₁ ⟩ b in
-            (f f' : Hom_ab) (η : f ⟶ₛ f') (g : b ⟶q⟨ mk₁ ⟩ c) (h : c ⟶q⟨ mk₁ ⟩ d)
-            → (let s₂ = g ≫ h in
-                ⇑ (bicategory-id_whisker_right'-via_comp_whisker_right (⇓
-                  (whisker_right (⇑ {F = ⇓ f ⟶ₛ ⇓ f'} (⇓ η)) (⇓ s₂)))))
-              ≐ (Iso.via_based_cat_associator {a₅ = f} {a₆ = g} {a₇ = h}
-                  (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ f) (⇓ g)) (⇓ h)))).inv
-                ≫ ⇑ (
-                    let s₂ = f ≫ g in
-                    let f'g = f' ≫ g in
-                    bicategory-id_whisker_right'-via_comp_whisker_right (⇓ (
-                      whisker_right
-                        (⇑ {F = ⇓ s₂ ⟶ₛ ⇓ f'g} (
-                          bicategory-id_whisker_right'-via_comp_whisker_right (⇓
-                            (whisker_right (⇑ {F = ⇓ f ⟶ₛ ⇓ f'} (⇓ η)) (⇓ g)))))
-                        (⇓ h))))
-                ≫ (Iso.via_based_cat_associator {a₅ = f'} {a₆ = g} {a₇ = h}
-                    (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ f') (⇓ g)) (⇓ h)))).hom
-    unfolding bicategory-id_whisker_right'-via_comp_whisker_right-cast whisker_right BasedNatIso.id
-        BasedNatTrans.comp BasedNatTrans.id CategoryStruct-comp CategoryStruct-id
-        Iso.cast_based_assoc_hom Iso.cast_based_assoc_inv
-    bicategory-whisker_right-comp a b c d f f' η g h = in_eq (
-        ap Quiver.Hom-wrap (
-          BasedNatTrans.ext _ _
-            (NatTrans.ext (fun_ext λ X. sym (Category.id-comp _ ∙ Category.comp-id _)))))
-
-    pub bicategory-whisker_exchange {μ ν} : (a b : BasedCategory cat𝒮)
-        → let instance ib = Category.via_based_category (BasedNatTrans.hom_category a b) in
-          (c : BasedCategory cat𝒮)
-          → let instance ic = Category.via_based_category (BasedNatTrans.hom_category a c) in
-            let instance ic' = Category.via_based_category (BasedNatTrans.hom_category b c) in
-            let mk₁ = Quiver.mk λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩ in
-            let Hom_ab = a ⟶q⟨ mk₁ ⟩ b in
-            let Hom_bc = b ⟶q⟨ mk₁ ⟩ c in
-            (f g : Hom_ab) (h i : Hom_bc) (η : f ⟶ₛ g) (θ : h ⟶ₛ i)
-            → let fh = f ≫ h in
-              (let fi = f ≫ i in
-                ⇑ (bicategory-whisker_left_id'-via_comp_whisker_left (⇓
-                  (whisker_left (⇓ f) (⇑ {F = ⇓ h ⟶ₛ ⇓ i} (⇓ θ)))))
-                ≫ ⇑ {F = fi ⟶ₛ g ≫ i} (
-                    bicategory-id_whisker_right'-via_comp_whisker_right (⇓
-                      (whisker_right (⇑ {F = ⇓ f ⟶ₛ ⇓ g} (⇓ η)) (⇓ i)))))
-              ≐ ⇑ {F = fh ⟶ₛ g ≫ h} (
-                  bicategory-id_whisker_right'-via_comp_whisker_right (⇓
-                    (whisker_right (⇑ {F = ⇓ f ⟶ₛ ⇓ g} (⇓ η)) (⇓ h))))
-                ≫ ⇑ (bicategory-whisker_left_id'-via_comp_whisker_left (⇓
-                    (whisker_left (⇓ g) (⇑ {F = ⇓ h ⟶ₛ ⇓ i} (⇓ θ)))))
-    unfolding whisker_left whisker_right BasedNatTrans.comp CategoryStruct-comp
-    bicategory-whisker_exchange a b c f g h i η θ = in_eq (
-        ap ⇑ (
-          BasedNatTrans.ext _ _ (
-            NatTrans.ext (
-              fun_ext
-                λ x. sym (NatTrans.naturality (⇓ θ).to_nat_trans ((⇓ η).to_nat_trans.app x))))))
-
-    pub bicategory-pentagon {μ ν} :
-        let based_category₁ = BasedCategory cat𝒮 in
-        (a b c d e : based_category₁)
-        → let instance ie = Category.via_based_category (BasedNatTrans.hom_category a e) in
-          let mk₁ = Quiver.mk λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩ in
-          (f : a ⟶q⟨ mk₁ ⟩ b) (g : b ⟶q⟨ mk₁ ⟩ c) (h : c ⟶q⟨ mk₁ ⟩ d) (i : d ⟶q⟨ mk₁ ⟩ e)
-          → let fg = f ≫ g in
-            let hi = h ≫ i in
-            (let gh = g ≫ h in
-              (let s₄ = fg ≫ h in
-                let s₅ = f ≫ gh in
-                ⇑ (bicategory-id_whisker_right'-via_comp_whisker_right (⇓ (
-                  whisker_right
-                    (⇑ {F = ⇓ s₄ ⟶ₛ ⇓ s₅} (
-                      ⇓
-                        (Iso.via_based_cat_associator {a₅ = f} {a₆ = g} {a₇ = h} (
-                          BasedNatIso.id
-                            (BasedFunctor.comp (BasedFunctor.comp (⇓ f) (⇓ g)) (⇓ h)))).hom))
-                    (⇓ i)))))
-              ≫ (Iso.via_based_cat_associator {a₅ = f} {a₆ = gh} {a₇ = i}
-                  (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ f) (⇓ gh)) (⇓ i)))).hom
-              ≫ ⇑
-                  let s₄ = gh ≫ i in
-                    let s₅ = g ≫ hi in
-                    bicategory-whisker_left_id'-via_comp_whisker_left (⇓ (
-                      whisker_left (⇓ f) (
-                        ⇑ {F = ⇓ s₄ ⟶ₛ ⇓ s₅} (
-                          ⇓
-                            (Iso.via_based_cat_associator {a₅ = g} {a₆ = h} {a₇ = i} (
-                              BasedNatIso.id
-                                (BasedFunctor.comp (BasedFunctor.comp (⇓ g) (⇓ h)) (⇓ i)))).hom)))))
-            ≐ (Iso.via_based_cat_associator (BasedNatIso.id
-                  (BasedFunctor.comp (BasedFunctor.comp (⇓ fg) (⇓ h)) (⇓ i)))).hom
-              ≫ (Iso.via_based_cat_associator (BasedNatIso.id
-                    (BasedFunctor.comp (BasedFunctor.comp (⇓ f) (⇓ g)) (⇓ hi)))).hom
-    unfolding bicategory-whisker_left_id'-via_comp_whisker_left-cast whisker_left whisker_right
-        BasedNatIso.id BasedNatTrans.comp BasedNatTrans.id CategoryStruct-id
-    bicategory-pentagon a b c d e f g h i = in_eq (
-        ap ⇑ (
-          BasedNatTrans.ext _ _ (
-            NatTrans.ext (
-              fun_ext λ X.
-                simp (NatTrans.id-app, Functor.map-id (⇓ i).to_functor,
-                    Category.id-comp ⦃i = obj-category e⦄)
-                  refl))))
-
-    pub bicategory-triangle {μ ν} :
-        let based_category₁ = BasedCategory cat𝒮 in
-        (a b c : based_category₁)
-        → let instance ic = Category.via_based_category (BasedNatTrans.hom_category a c) in
-          let mk₁ = Quiver.mk λ (𝒳 𝒴 : BasedCategory {ℓ, κ, μ, ν} cat𝒮). ⟨ BasedFunctor 𝒳 𝒴 ⟩ in
-          (f : a ⟶q⟨ mk₁ ⟩ b) (g : b ⟶q⟨ mk₁ ⟩ c)
-          → let id_b = 𝟙ᶜ b in
-            (Iso.via_based_cat_associator (BasedNatIso.id
-                  (BasedFunctor.comp (BasedFunctor.comp (⇓ f) (⇓ id_b)) (⇓ g)))).hom
-              ≫ ⇑ {F = f ≫ ((𝟙ᶜ b) ≫ g) ⟶ₛ f ≫ g} (
-                  bicategory-whisker_left_id'-via_comp_whisker_left (⇓ (
-                    whisker_left (⇓ f) (
-                      ⇑ {F = ⇓ (id_b ≫ g) ⟶ₛ ⇓ g}
-                        (⇓ (Iso.via_based_cat_left_unitor (BasedNatIso.id (⇓ g))).hom)))))
-            ≐ ⇑ (bicategory-id_whisker_right'-via_comp_whisker_right (⇓ (
-                whisker_right
-                  (⇑ {F = ⇓ (f ≫ id_b) ⟶ₛ ⇓ f}
-                    (⇓ (Iso.via_based_cat_right_unitor (BasedNatIso.id (⇓ f))).hom))
-                  (⇓ g))))
-    unfolding whisker_left whisker_right BasedNatIso.id BasedNatTrans.comp BasedNatTrans.id
-        Iso.cast_based_left_unit_hom
-    bicategory-triangle a b c f g = in_eq (
-        ap ⇑ (
-          BasedNatTrans.ext _ _ (
-            NatTrans.ext (
-              fun_ext λ x.
-                simp
-                  (Category.id-comp ⦃i = obj-category c⦄, Functor.map-id, Functor.whisker_left-app)
-                  refl))))
-
-    -- The bicategory of based categories.
-    instance abbrev pub bicategory {μ ν} :
-        Bicategory {ℓ ⊔ (μ + 1) ⊔ κ ⊔ (ν + 1), μ ⊔ ν, μ ⊔ ν} (BasedCategory {ℓ, κ, μ, ν} cat𝒮)
-    bicategory =
-        Bicategory.of_defaults
-          ⦃catB = record {
-            to_quiver = record { Hom = λ 𝒳 𝒴. ⟨ BasedFunctor 𝒳 𝒴 ⟩ };
-            id = λ 𝒳. ⇑ (BasedFunctor.id 𝒳);
-            comp = λ _ _ _ F G. ⇑ (BasedFunctor.comp (⇓ F) (⇓ G));
-          }⦄
-          (λ 𝒳 𝒴. Category.via_based_category (BasedNatTrans.hom_category 𝒳 𝒴))
-          (λ _ _ _ F x x' α. ⇑ (
-            bicategory-whisker_left_id'-via_comp_whisker_left ⦃catα = cat𝒮⦄ {a₄ = F} {a₅ = x}
-              {a₆ = x'} (⇓ (whisker_left (⇓ F) (⇑ {F = ⇓ x ⟶ₛ ⇓ x'} (⇓ α))))))
-          (λ _ _ _ x x' α H. ⇑ (
-            bicategory-id_whisker_right'-via_comp_whisker_right ⦃catα = cat𝒮⦄ {a₄ = x} {a₅ = x'}
-              {a₆ = H} (⇓ (whisker_right (⇑ {F = ⇓ x ⟶ₛ ⇓ x'} (⇓ α)) (⇓ H)))))
-          (λ _ _ _ _ x x' x''. record {
-            hom = ⇑ (record {
-              to_nat_trans =
-                  Iso.cast_based_assoc_hom {a₅ = x} {a₆ = x'} {a₇ = x''}
-                    (⇓
-                      (BasedNatIso.id (
-                        BasedFunctor.comp (BasedFunctor.comp (⇓ x) (⇓ x'))
-                          (⇓ x''))).hom).to_nat_trans;
-              is_hom_lift'' =
-                  Iso.via_based_cat_associator-is_hom_lift {a₅ = x} {a₆ = x'} {a₇ = x''}
-                    (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ x) (⇓ x')) (⇓ x'')));
-            });
-            inv = ⇑ (record {
-              to_nat_trans =
-                  Iso.cast_based_assoc_inv {a₅ = x} {a₆ = x'} {a₇ = x''}
-                    (⇓
-                      (BasedNatIso.id (
-                        BasedFunctor.comp (BasedFunctor.comp (⇓ x) (⇓ x'))
-                          (⇓ x''))).inv).to_nat_trans;
-              is_hom_lift'' =
-                  Iso.via_based_cat_associator-inv_is_hom_lift {a₅ = x} {a₆ = x'} {a₇ = x''}
-                    (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ x) (⇓ x')) (⇓ x'')));
-            });
-            hom_inv_id' =
-                Iso.via_based_cat_associator-hom_inv_id {a₅ = x} {a₆ = x'} {a₇ = x''}
-                  (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ x) (⇓ x')) (⇓ x'')));
-            inv_hom_id' =
-                Iso.via_based_cat_associator-inv_hom_id {a₅ = x} {a₆ = x'} {a₇ = x''}
-                  (BasedNatIso.id (BasedFunctor.comp (BasedFunctor.comp (⇓ x) (⇓ x')) (⇓ x'')));
-          })
-          (λ _ _ F. record {
-            hom = ⇑ (record {
-              to_nat_trans =
-                  Iso.cast_based_left_unit_hom {c = F} (⇓ (BasedNatIso.id (⇓ F)).hom).to_nat_trans;
-              is_hom_lift'' =
-                  Iso.via_based_cat_left_unitor-is_hom_lift {c = F} (BasedNatIso.id (⇓ F));
-            });
-            inv = ⇑ (record {
-              to_nat_trans =
-                  Iso.cast_based_left_unit_inv {c = F} (⇓ (BasedNatIso.id (⇓ F)).inv).to_nat_trans;
-              is_hom_lift'' =
-                  Iso.via_based_cat_left_unitor-inv_is_hom_lift {c = F} (BasedNatIso.id (⇓ F));
-            });
-            hom_inv_id' = Iso.via_based_cat_left_unitor-hom_inv_id {c = F} (BasedNatIso.id (⇓ F));
-            inv_hom_id' = Iso.via_based_cat_left_unitor-inv_hom_id (BasedNatIso.id (⇓ F));
-          })
-          (λ _ _ F. Iso.via_based_cat_right_unitor (BasedNatIso.id (⇓ F)))
-          (bicategory-whisker_left-id {μ, ν}) (bicategory-whisker_left-comp {μ, ν})
-          (bicategory-id-whisker_left {μ, ν}) (bicategory-comp-whisker_left {μ, ν})
-          (bicategory-id-whisker_right {μ, ν}) (bicategory-comp-whisker_right {μ, ν})
-          (bicategory-whisker_right-id {μ, ν}) (bicategory-whisker_right-comp {μ, ν})
-          (bicategory-whisker_assoc {ℓ, κ, μ, ν}) (bicategory-whisker_exchange {μ, ν})
-          (bicategory-pentagon {μ, ν}) (bicategory-triangle {μ, ν})
-
-    -- The bicategory structure on `BasedCategory {_, _, μ, ν} 𝒮` is strict.
-    instance pub strict {μ ν} : Bicategory.Strict (bicategory {μ, ν})
-    unfolding BasedNatIso.id Iso.cast_based_assoc_hom Iso.cast_based_right_unit_inv
-    strict =
-        Bicategory.Strict.intro (λ _ _ _. refl) (λ _ _ _. refl) (λ _ _ _ _ _ _ _. refl)
-          (λ a b f. Iso.ext (sym (eq_to_iso-hom in_refl ∙ eq_to_hom_refl _ in_refl)))
-          (λ a b f. Iso.ext (sym (eq_to_iso-hom in_refl ∙ eq_to_hom_refl _ in_refl)))
-          λ a b c d f g h. Iso.ext (sym (eq_to_iso-hom in_refl ∙ eq_to_hom_refl _ in_refl))
-
-pub from BasedCategory use bicategory as BasedCategory-bicategory, strict as BasedCategory-strict
+pub from Functor.IsCartesian use
+    encodes as Functor-IsCartesian-encodes, map_is_hom_lift as Functor-IsCartesian-map_is_hom_lift,
+    domain_unique_up_to_iso_inv_is_hom_lift as Functor-IsCartesian-domain_unique_up_to_iso_inv_is_hom_lift,
+    domain_unique_up_to_iso_hom_is_hom_lift as Functor-IsCartesian-domain_unique_up_to_iso_hom_is_hom_lift,
+    mere as Functor-IsCartesian-mere
+pub from Functor use
+    IsCartesian-to_is_hom_lift as Functor-IsCartesian-to_is_hom_lift,
+    IsStronglyCartesian-to_is_hom_lift as Functor-IsStronglyCartesian-to_is_hom_lift
+pub from Functor.IsStronglyCartesian use
+    encodes as Functor-IsStronglyCartesian-encodes,
+    is_cartesian_of_is_strongly_cartesian as Functor-IsStronglyCartesian-is_cartesian_of_is_strongly_cartesian,
+    map_is_hom_lift as Functor-IsStronglyCartesian-map_is_hom_lift,
+    comp as Functor-IsStronglyCartesian-comp, mere as Functor-IsStronglyCartesian-mere
 
 -- ── rulesets
-pub ruleset simps = (BasedFunctor.w_obj, BasedNatTrans.comp-to_nat_trans,
-    BasedNatTrans.id-to_nat_trans, BasedCategory.comp_def, BasedCategory.whisker_left-to_nat_trans,
-    BasedCategory.whisker_right-to_nat_trans, BasedNatIso.id-inv, BasedNatIso.id-hom,
-    BasedNatTrans.hom_category-id, BasedCategory.id_def, BasedNatTrans.hom_category-comp)
+pub ruleset simps = (Functor.IsStronglyCartesian.fac, Functor.IsStronglyCartesian.fac_assoc,
+    Functor.IsStronglyCartesian.map-comp-map, Functor.IsStronglyCartesian.map_self,
+    Functor.IsCartesian.fac, Functor.IsCartesian.domain_unique_up_to_iso-inv,
+    Functor.IsCartesian.fac_assoc, Functor.IsStronglyCartesian.domain_iso_of_base_iso-hom,
+    Functor.IsCartesian.map_self, Functor.IsCartesian.domain_unique_up_to_iso-hom,
+    Functor.IsStronglyCartesian.map-comp-map_assoc,
+    Functor.IsStronglyCartesian.domain_iso_of_base_iso-inv)
 
-pub ruleset unmarked = (BasedNatTrans.app_is_hom_lift, BasedFunctor.preserves_is_hom_lift,
-    BasedNatTrans.is_iso_functor_obj, BasedFunctor.is_hom_lift_obj_p_id_obj)
+pub ruleset unmarked = (Functor.IsCartesian.of_comp_iso, Functor.IsStronglyCartesian.of_iso,
+    Functor.IsStronglyCartesian.of_is_iso,
+    Functor.IsStronglyCartesian.domain_unique_up_to_iso_inv_is_hom_lift,
+    Functor.IsStronglyCartesian.domain_unique_up_to_iso_hom_is_hom_lift,
+    Functor.IsCartesian.of_iso_comp)

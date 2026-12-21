@@ -1,434 +1,451 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Rewriting as a rule: `simp`'s rounds rewrite the goal by the list's equations, and what is left is the rule's premise.
+//! What stands at a goal: the hypotheses, the terms at hand, and the rules that may fit.
 
-use super::Means;
-use super::course::{Call, Ended};
-use super::fit::Instance;
-use super::proof::{Head, Proof};
-use super::seeker::Seeker;
-use super::table::{Asked, Table};
+use super::fit::Rule;
+use super::proof::{By, Making, Proof};
 use crate::added::*;
-use crate::lemma::Lemma;
-use crate::no::{Part, Res};
-use crate::rules::{Fact, Rules, Unfit};
-use crate::simp::rounds::Short;
+use crate::lemma::{Arg, Lemma, open_of};
+use crate::matcher::{Binds, Costly, Frame, Heads, Last, Var, lasts_may_fit};
+use crate::no::Res;
+use crate::rules::{Fact, Rules};
 use crate::tc::Tc;
-use antt_values::data::any_node;
-use antt_values::{Cx, Entry, Name, Node, Set, Sort, Tm, Val};
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use crate::written::How;
+use antt_values::{Binder, Cx, Entry, Tag, Tm, Val, View};
+use std::cell::OnceCell;
+use std::ops::Range;
+use std::rc::Rc;
 
-/// The rounds of one rewriting.
-const ROUNDS: usize = 64;
-/// How many equations, and how many premises that were wanted, a refusal names.
-const NAMED: (usize, usize) = (8, 3);
-/// The steps in which such a premise is written.
-const TO_TELL: u64 = 10_000;
+/// The steps of one look at a fact that was made forward.
+pub(super) const ONE_LOOK: u64 = 50_000;
 
-/// What the rewritings of an attempt keep.
-#[derive(Default)]
-pub struct State {
-    /// the search that waits for the rounds
-    paused: Option<Paused>,
-    /// the equations have been read
-    read: bool,
-    /// the entries that end in a path and rewrite nothing, with why, and whether they are marked
-    unfit: Vec<(usize, Part, bool)>,
-    /// those that have fitted their own result
-    looped: Vec<usize>,
-    /// why goals were left as they stood
-    stopped: Vec<(Short, Part)>,
-    /// rounds were cut short at the search's count of steps
-    cut: bool,
-    /// the fits ran out under a premise of an equation
-    pub(super) ran_out: bool,
-    /// the searches have ended, so no stop is told any more
-    pub(super) ended: bool,
-    /// the equation, the goal if it is not the call's, and the premise
-    wanted: Vec<(usize, Option<Tm>, Tm)>,
-    /// what has been looked at for that
-    asked: Set<((usize, Val, Val), bool)>,
-    /// what the call's goal came to
-    left: Option<Val>,
-    /// the entries that have rewritten a goal
-    applied: Vec<usize>,
-    /// those of the search in hand that are no listed terms
-    lemmas: Vec<usize>,
-    /// a search that rewrites has proved its goal
-    pub(super) proved: bool,
+#[derive(Clone, Copy)]
+pub struct Hypothesis {
+    pub var: Val,
+    pub level: u32,
+    pub ty: Val,
 }
 
-pub(super) struct Paused {
-    table: Table,
-    cx: Cx,
-    goal: Val,
-    place: usize,
-    height: u32,
-    /// no binder of a goal was entered on the way to the place
-    own: bool,
-    under_a_face: bool,
-    asked: Asked,
+impl Hypothesis {
+    pub(super) fn proof(&self) -> Proof {
+        let (val, by) = (self.var, By::Variable(self.level));
+        Proof { val, by }
+    }
 }
 
-impl Seeker<'_, '_, '_> {
-    /// The rule from what the rounds leave of the goal, if they change it.
-    pub(super) fn rewrites(
-        &mut self,
-        goal: Val,
-        (place, height, own): (usize, u32, bool),
-    ) -> Res<(Option<Instance>, Asked)> {
-        let cx = self.cx;
-        if !matches!(self.tc.m.sort_of(cx.depth, goal), Sort::Kan(_)) {
-            return Ok((None, Asked::default()));
+/// A search under way.
+pub struct Seeker<'e, 'a, 'h> {
+    pub tc: &'e mut Tc<'a, 'h>,
+    pub rules: &'e mut Rules,
+    /// where the present goal stands
+    pub cx: Cx,
+    /// in the order in which they were bound
+    pub hypotheses: Vec<Hypothesis>,
+    /// for the next fit alone: arguments that count where they have the type, and whose types tell levels
+    pub proposed: Option<Vec<Option<Val>>>,
+    /// the goal that was asked about last: how many arguments it takes, and what is left then
+    beneath: (Val, usize, Val),
+    pub(super) table: super::table::Table,
+}
+
+/// The type of a rule, with its arguments opened.
+pub struct Laid {
+    pub args: Vec<Arg>,
+    pub open: Vec<Var>,
+    pub end: Val,
+    premise: OnceCell<Rc<[bool]>>,
+    heads: OnceCell<Option<Heads>>,
+}
+
+/// The far end of a type: how many path types lie on the way through its arguments and families, and the former that is left.
+/// `None`: an instance may have any. Declared types are numbered as `Tc::constant` numbers them.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Ending(pub u32, pub Option<[u32; 3]>);
+
+impl Ending {
+    pub const RECORD: [u32; 3] = [4, 0, 0];
+    pub const UNIVERSE: [u32; 3] = [5, 0, 0];
+    const CONSTANT: u32 = 6;
+    const VARIABLE: u32 = 7;
+    const SHAPE: u32 = 8;
+
+    /// False only if no instances of the two types end alike.
+    pub fn may_agree(self, other: Ending) -> bool {
+        let (fewer, more) = if self.0 <= other.0 {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        fewer.1.is_none() || fewer.0 == more.0 && more.1.is_none_or(|it| Some(it) == fewer.1)
+    }
+}
+
+pub trait Formers {
+    /// Variables below `depth` are fixed, so they count as formers.
+    fn end_of(&mut self, ty: Val, depth: u32) -> Ending;
+    /// False only if the formers show that the types do not convert: a look that spares the comparison.
+    fn one_former(&mut self, a: Val, b: Val) -> bool;
+}
+
+/// What tells a type in head form from those with which it cannot convert. `None`: it may come to anything.
+fn former(tc: &mut Tc, ty: Val, depth: u32) -> Option<[u32; 3]> {
+    match tc.m.view(ty) {
+        View::Data(d, sort, ..) => Some([0, d.0, sort]),
+        View::Record(r, ..) => Some([2, r.0, 0]),
+        View::RecTy(..) => Some(Ending::RECORD),
+        View::Type(_) => Some(Ending::UNIVERSE),
+        View::Pi(..) | View::Ext(..) => Some([Ending::SHAPE, tc.shape(ty).into(), 0]),
+        _ if !ty.neutral() => None,
+        _ => {
+            let head = tc.head_of(ty);
+            match tc.m.view(head) {
+                View::Var(l) if l < depth => Some([Ending::VARIABLE, l, 0]),
+                View::Rigid(d, ..) => Some([Ending::CONSTANT, d.0, 0]),
+                _ => None,
+            }
         }
-        let marks = self.rules.marks();
-        let clear = (vec![false; marks.0.len()], vec![false; marks.1.len()]);
-        self.rules.search.rewriting.paused = Some(Paused {
-            table: std::mem::take(&mut self.table),
-            cx,
-            goal,
-            place,
-            height,
-            own,
-            under_a_face: self.rules.under_a_face,
-            asked: Asked::default(),
+    }
+}
+
+impl Formers for Tc<'_, '_> {
+    fn end_of(&mut self, mut ty: Val, depth: u32) -> Ending {
+        let mut paths = 0;
+        loop {
+            ty = self.open_some(ty, &[], usize::MAX).1;
+            let pi = self.m.force(ty);
+            if pi.tag() == Tag::Pi && self.m.pi_dom(pi) == Val::INTERVAL {
+                let i = Val::dim(self.m.fresh(pi.flags()));
+                ty = self.m.pi_cod(pi, i);
+                continue;
+            }
+            let Some((.., family)) = self.ends(ty) else {
+                break;
+            };
+            (ty, paths) = (family, paths + 1);
+        }
+        let ty = self.m.force(ty);
+        // (what waits for a term or a dimension may come to anything at another instance)
+        let waits = |it: &Frame| matches!(it, Frame::Elim(_) | Frame::ExtApp(_));
+        let spine = ty.neutral().then(|| self.spine(ty)).flatten();
+        if spine.is_some_and(|it| it.frames.iter().any(waits)) {
+            return Ending(paths, None);
+        }
+        let shape = |it: &[u32; 3]| it[0] != Ending::SHAPE;
+        Ending(paths, former(self, ty, depth).filter(shape))
+    }
+
+    fn one_former(&mut self, a: Val, b: Val) -> bool {
+        let [a, b] = [a, b].map(|it| {
+            let it = self.m.force(it);
+            former(self, it, crate::tc::RIGID)
         });
-        let mut stopped = None;
-        let (came, used) = loop {
-            self.rules.put_marks(clear.clone());
-            let came = self.rules.rounds_of_their_own(self.tc, cx, goal)?;
-            let used = self.rules.marks();
-            let (stop, told) = match came {
-                Ok(it) => break (Some(it), used),
-                Err(Short::Refused(_)) => break (None, used),
-                Err(Short::Rounds) => {
-                    let rounds = ("rounds", Part::Number(ROUNDS as i128));
-                    (Short::Rounds, Part::Form("AfterItsRounds", vec![rounds]))
-                }
-                Err(Short::Endless(it)) => {
-                    let why = ("why", it.part(self.rules));
-                    (Short::Endless(it), Part::Form("WouldNeverEnd", vec![why]))
-                }
-            };
-            let again = matches!(stop, Short::Endless(_)) && self.bars(&used.0);
-            stopped = stopped.or(Some((stop, told)));
-            if !again {
-                break (None, used);
-            }
-        };
-        self.rules.put_marks(marks);
-        let paused = (self.rules.search.rewriting.paused.take()).expect("it was put back");
-        self.table = paused.table;
-        let it = &mut self.rules.search.rewriting;
-        it.cut |= std::mem::take(&mut self.rules.cut_at_the_count) && !it.ended;
-        let changed = came.filter(|it| !it.0.is_empty() && !self.rules.spent);
-        let Some((turns, left)) = changed else {
-            self.rules.search.rewriting.stops(stopped);
-            return Ok((None, paused.asked));
-        };
-        // (as it is written, with the projections of written records computed)
-        let left = self.written(left);
-        let left = self.tc.m.eval_in(cx.env, left);
-        if goal == self.tc.goal {
-            self.rules.search.rewriting.left = Some(left);
-        }
-        let zero = self.tc.m.level_nat(0);
-        let x = self.tc.m.out().var(0);
-        let back = self.tc.carried_back(cx, &turns, None, (x, 1));
-        // (nobody looks at what the telescope ends in)
-        let end = self.tc.mk(Node::Type(zero));
-        let from = self.tc.m.out().pi(Name(0), x, end);
-        let from = self.tc.m.eval_with(cx.env, &[left], from);
-        let mut fitted = self.built((Head::Body(back), from, [true].into()), None);
-        if let Some(it) = &mut fitted {
-            it.uses = self.served(used);
-        }
-        Ok((fitted, paused.asked))
-    }
-
-    /// Bars the equations that were used and fit their own result. Whether there was one.
-    fn bars(&mut self, used: &[bool]) -> bool {
-        let had = self.rules.barred.len();
-        for n in (0..used.len()).filter(|&n| used[n]) {
-            if !self.rules.barred.contains(&n) && self.rules.nests(self.tc, self.cx, n) {
-                self.rules.barred.push(n);
-                let entry = self.rules.has.equations[n].of.entry;
-                self.rules.search.rewriting.looped.push(entry);
-            }
-        }
-        self.rules.barred.len() > had
-    }
-
-    /// The listed terms that serve with a rewriting. A lemma that has rewritten has served if the search finds a proof.
-    fn served(&mut self, (equations, givens): (Vec<bool>, Vec<bool>)) -> Vec<usize> {
-        let (has, listed) = (&self.rules.has, self.listed());
-        let mut used = Vec::from_iter((0..listed).filter(|&k| givens[k]));
-        for it in (has.equations.iter().zip(equations)).filter_map(|it| it.1.then_some(&it.0.of)) {
-            let term = (0..listed).find(|&k| has.givens[k].entry == Some(it.entry));
-            used.extend(term.iter().chain(&it.settled_by));
-            self.rules.search.rewriting.applied.push(it.entry);
-            (self.rules.search.rewriting.lemmas).extend(term.is_none().then_some(it.entry));
-        }
-        used
+        a.is_none() || b.is_none() || a == b
     }
 }
 
-impl State {
-    /// Notes a premise that has no proof, if it can be shown where the call stands; or takes it off, once it has one.
-    fn wants(&mut self, tc: &mut Tc, it: (usize, Val, Val), fails: bool) {
-        let ((equation, goal, premise), call, here) = (it, tc.goal, tc.cx);
-        if !fails && self.wanted.is_empty() || !self.asked.insert((it, fails)) {
-            return;
-        }
-        let write = |tc: &mut Tc| {
-            let of = tc.reading(here, goal)?;
-            let another = goal != call && tc.reading(here, call) != Some(of);
-            Some((another.then_some(of), tc.reading(here, premise)?))
-        };
-        let Some((of, premise)) = tc.for_a_note(TO_TELL, write).flatten() else {
-            return;
-        };
-        let known = (self.wanted.iter()).position(|it| (it.0, it.2) == (equation, premise));
-        match known {
-            Some(k) if fails => self.wanted[k].1 = self.wanted[k].1.and(of),
-            Some(k) => _ = self.wanted.remove(k),
-            None if fails => self.wanted.push((equation, of, premise)),
-            None => {}
-        }
-    }
-
-    fn stops(&mut self, stop: Option<(Short, Part)>) {
-        let same = |it: &(Short, Part), stop: &(Short, Part)| match (&it.0, &stop.0) {
-            (Short::Endless(one), Short::Endless(other)) => one == other,
-            (Short::Rounds, Short::Rounds) => true,
-            _ => false,
-        };
-        let new = |stop: &_| !self.ended && !self.stopped.iter().any(|it| same(it, stop));
-        let stop = stop.filter(new);
-        self.stopped.extend(stop);
-    }
-}
-
-/// The rounds that a search has begun ask that search for the premise `ty` of the equation that they try at a place of `cx`.
-pub fn premise_of_a_rewriting(tc: &mut Tc, cx: Cx, rules: &mut Rules, ty: Val) -> Res<Option<Val>> {
-    let Some(mut paused) = rules.search.rewriting.paused.take() else {
-        return Ok(None);
+/// The level of the variable that the lemma is, if the list names a hypothesis bare.
+pub(super) fn bare(tc: &Tc, it: &Fact) -> Option<u32> {
+    let Lemma::Term(t) = it.of.lemma else {
+        return None;
     };
-    let depth = paused.cx.depth;
-    let binds = |l| matches!(tc.m.entry_at(cx, l), Entry::Var | Entry::Let);
-    // (a face may assume something of what was bound since, as at an end of a path, and leave all else as it is)
-    let (face, as_it_was) = (
-        rules.under_a_face,
-        tc.m.outer(cx, depth).env == paused.cx.env,
-    );
-    let outside =
-        as_it_was && !(depth..cx.depth).any(binds) && !rules.kept.written.may_name(tc, ty, depth);
-    let (trying, open) = (
-        rules.rounds.trying,
-        std::mem::take(&mut rules.rounds.left_open),
-    );
-    rules.under_a_face &= paused.under_a_face || !outside;
-    let mut seeker = Seeker::new(tc, rules, if outside { paused.cx } else { cx });
-    seeker.table = std::mem::take(&mut paused.table);
-    let (at, second) = ((paused.place, paused.height), seeker.rules.rounds.second);
-    // (a look that is broken off unwinds through here, and the search that waits needs its table back)
-    let came = catch_unwind(AssertUnwindSafe(|| {
-        seeker.for_the_rounds(ty, at, &mut paused.asked)
-    }));
-    // (if it unwound from rounds further in, those have the table)
-    let inner = seeker.rules.search.rewriting.paused.take();
-    paused.table = inner.map_or(seeker.table, |it| it.table);
-    rules.rounds.second = second;
-    if rules.rounds.left_open && !second {
-        rules.rounds.may_differ(trying);
-    }
-    rules.rounds.left_open |= open;
-    rules.under_a_face = face;
-    let (goal, own) = (paused.goal, paused.own && !paused.under_a_face);
-    rules.search.rewriting.paused = Some(paused);
-    let came = came.unwrap_or_else(|it| resume_unwind(it))?;
-    if let Some(equation) = trying.filter(|_| own && as_it_was) {
-        (rules.search.rewriting).wants(tc, (equation, goal, ty), came.is_none());
-    }
-    let used = came.map(|it| rules.search.used_by(it.by));
-    rules.tried.extend(used.into_iter().flatten());
-    Ok(came.map(|it| it.val))
+    let x = (tc.m.terms.var(t)).filter(|_| it.of.settled.iter().all(Option::is_none))?;
+    Some(tc.cx.depth - 1 - x)
 }
 
-impl Call<'_, '_, '_> {
-    /// A search that rewrites has ended.
-    pub fn has_rewritten(&mut self, proved: bool) {
-        let it = &mut self.rules.search.rewriting;
-        let lemmas = std::mem::take(&mut it.lemmas);
-        it.proved |= proved;
-        let served = |f: &&Fact| proved && lemmas.contains(&f.of.entry);
-        (self.rules.has.facts.iter().filter(served)).for_each(|f| f.fitted.set(true));
-    }
-
-    /// Sets `rules.rewrites`, if an entry rewrites. Fits by η are held back.
-    pub fn begins_to_rewrite(&mut self) -> bool {
-        let rules = &mut self.rules;
-        if !std::mem::replace(&mut rules.search.rewriting.read, true) {
-            let beside = rules.takes_back_from(0);
-            let (equations, unfit) = self.tc.equations_of(self.list.kept.clone(), rules);
-            rules.puts_at_hand(beside);
-            rules.rewrite_by(self.tc, equations);
-            let why = |it| match it {
-                Unfit::NoEnds => Part::Form("NoEnds", Vec::new()),
-                Unfit::LineVaries => Part::Form("LineVaries", Vec::new()),
-                Unfit::Bare(_) => Part::Form("BareVariable", Vec::new()),
-                Unfit::Unshown(name, under) => {
-                    let argument = ("argument", Part::Name(name));
-                    Part::Form(
-                        "Unshown",
-                        vec![argument, ("under_a_binder", Part::Flag(under))],
-                    )
-                }
-            };
-            let told = unfit
-                .into_iter()
-                .map(|it| (it.0.entry, why(it.0.why), it.1));
-            rules.search.rewriting.unfit = told.collect();
-        } else if !rules.barred.is_empty() {
-            // (the rounds forget where nothing fitted while an equation was barred)
-            rules.rewrite_by(self.tc, rules.has.equations.to_vec());
-        }
-        (rules.most_rounds, rules.rounds.second) = (ROUNDS, false);
-        (rules.by_eta.held_back, rules.by_eta.wanted) = (true, false);
-        let it = &mut rules.search.rewriting;
-        (it.ended, it.cut, it.ran_out, it.left) = (false, false, false, None);
-        it.stopped.clear();
-        it.wanted.clear();
-        it.asked.clear();
-        rules.barred.clear();
-        rules.rewrites = !rules.has.equations.is_empty();
-        rules.rewrites
-    }
-
-    /// The search once more, if a fit by η was held back. Where it fails, all stands as the first search has left it.
-    pub fn rewrites_by_eta_too(&mut self, goal: Val, may: Means, steps: u64) -> Res<Option<Proof>> {
-        if !self.rules.by_eta.wanted {
-            return Ok(None);
-        }
-        let it = &self.rules.search.rewriting;
-        let was = (it.wanted.clone(), it.left, it.looped.len());
-        let barred = self.rules.barred.clone();
-        self.rules.by_eta.held_back = false;
-        self.tc.counts_anew();
-        // (what did not fit once a count had run out may fit now)
-        self.rules.search.table = Default::default();
-        self.gives(Some(steps));
-        let proof = self.searches(goal, self.depth, may)?.ok();
-        if proof.is_none() {
-            let it = &mut self.rules.search.rewriting;
-            (it.wanted, it.left) = (was.0, was.1);
-            it.looped.truncate(was.2);
-            (self.rules.barred, self.rules.by_eta.held_back) = (barred, true);
-        }
-        Ok(proof)
-    }
-
-    /// The searches that rewrite have ended. Whether a rewriting was stopped, so that not every way was tried.
-    pub fn a_rewriting_was_stopped(&mut self) -> bool {
-        let it = &mut self.rules.search.rewriting;
-        it.ended = true;
-        it.cut || !it.stopped.is_empty()
-    }
-
-    /// Whether the equations have changed the call's goal.
-    pub fn rewrote_the_goal(&self) -> bool {
-        self.rules.search.rewriting.left.is_some()
-    }
-
-    /// The pass, for a refusal.
-    pub fn rewriting_pass(&self, ended: Ended, share: u64) -> Part {
-        let (rules, cx) = (&self.rules, self.tc.cx);
-        let cut = rules.search.rewriting.cut;
-        let ended = if cut { Ended::BrokeOff } else { ended };
-        let (it, mut entries) = (&rules.search.rewriting, Vec::new());
-        for (n, equation) in rules.has.equations.iter().enumerate() {
-            if entries
-                .iter()
-                .all(|it: &(usize, _)| it.0 != equation.of.entry)
-            {
-                entries.push((equation.of.entry, n));
-            }
-        }
-        let wanted = |&(equation, of, premise): &(usize, Option<Tm>, Tm)| {
-            let of = of.map_or(Part::Absent, |t| Part::Tm(cx, t));
-            Part::Row(vec![
-                ("equation", rules.entry(equation)),
-                ("fits_a_part_of", of),
-                ("premise", Part::Tm(cx, premise)),
-            ])
+impl<'e, 'a, 'h> Seeker<'e, 'a, 'h> {
+    /// The hypotheses are the call's, and then the variables by which `cx` extends its context.
+    pub fn new(tc: &'e mut Tc<'a, 'h>, rules: &'e mut Rules, cx: Cx) -> Self {
+        tc.needs_the_hypotheses();
+        let since = (tc.cx.depth..cx.depth)
+            .filter(|&l| matches!(tc.m.entry_at(cx, l), Entry::Var | Entry::Let));
+        let levels = Vec::from_iter(tc.reach.iter().copied().chain(since));
+        let typed = |level| {
+            let (var, ty) = (tc.m.value_at(cx, level), tc.m.type_at(cx, level));
+            (ty != Val::NONE && var != Val::DEAD).then_some(Hypothesis { var, level, ty })
         };
-        let more = |all: usize, named| Part::Number(all.saturating_sub(named) as i128);
-        let named = entries.iter().take(NAMED.0).map(|it| rules.entry(it.1));
-        let stopped = it.stopped.iter().map(|it| it.1.clone());
-        let left = it.left.map_or(Part::Absent, |it| Part::Val(cx, it));
-        // (with more fits they may have proofs)
-        let all = if it.ran_out { &[] } else { &it.wanted[..] };
-        let told = all.iter().take(NAMED.1).map(wanted);
-        Part::Form(
-            "Rewriting",
-            vec![
-                ("ended", ended.part(share)),
-                ("equations", Part::List(named.collect())),
-                ("more_equations", more(entries.len(), NAMED.0)),
-                ("stopped", Part::List(stopped.collect())),
-                ("wanted", Part::List(told.collect())),
-                ("more_wanted", more(all.len(), NAMED.1)),
-                ("rewritten_to", left),
-            ],
-        )
+        Seeker {
+            hypotheses: levels.into_iter().filter_map(typed).collect(),
+            tc,
+            rules,
+            cx,
+            proposed: None,
+            beneath: (Val::NONE, 0, Val::NONE),
+            table: Default::default(),
+        }
     }
 
-    /// The proof under an idle `let` for each term with `let`s that has served a rewriting search as an equation or a lemma.
-    /// The rounds write such a term without them, and the declaration rests on what they name.
-    pub fn with_the_lets(&mut self, mut proof: Tm) -> Tm {
-        let (cx, state, mut bound) = (self.tc.cx, &self.rules.search, Vec::new());
-        for it in (self.list.kept.iter()).filter(|_| state.rewriting.proved) {
-            let a_lemma = |f: &Fact| f.of.entry == it.entry;
-            let served = state.served.entries.contains(&it.entry)
-                && (state.rewriting.applied.contains(&it.entry)
-                    || it.levels.is_empty() && self.list.facts.iter().any(a_lemma));
-            let a_let = |node: Node| matches!(node, Node::Let(..));
-            if let Lemma::Term(term) = it.lemma
-                && served
-                && !bound.contains(&it.entry)
-                && any_node(self.tc.m.terms, term, &mut Default::default(), a_let)
-            {
-                bound.push(it.entry);
-                let (term, ty) = self.tc.at_level_0(cx, (term, it.ty), &it.levels);
-                let (ty, body) = (self.tc.m.quote(cx, ty), self.tc.m.shift(proof, 1));
-                proof = self.tc.m.out().let_in(Name(0), ty, term, body);
-            }
-        }
-        proof
+    pub fn converts(&mut self, a: Val, b: Val) -> bool {
+        self.tc.m.conv_ty(self.cx.depth as usize, a, b)
     }
 
-    /// The notes on entries that rewrite nothing, and on stops where a proof was found.
-    pub fn notes_of_rewriting(&mut self, refused: bool) {
-        let (it, at, listed) = (&self.rules.search.rewriting, self.tc.at, &self.list.listed);
-        let told = |it: &&(usize, Part, bool)| listed[it.0].by.is_none() && (it.2 || refused);
-        let unfit = it.unfit.iter().filter(told).map(|it| (it.0, it.1.clone()));
-        let looped = (it.looped.iter()).map(|&k| (k, Part::Form("FitsItsOwnResult", Vec::new())));
-        let (mut once, mut rows) = (Vec::new(), Vec::new());
-        for (entry, why) in unfit.chain(looped) {
-            if !once.contains(&entry) {
-                once.push(entry);
-                let row = vec![("entry", listed[entry].written()), ("why", why)];
-                rows.push(Part::Row(row));
+    /// For a match: nothing noted yet, and the search's settings.
+    pub fn binds(&self) -> Binds {
+        let mut it = Binds::default();
+        it.by_normal_forms = self.rules.search.by_normal_forms;
+        it.give_up_at = Some(self.rules.breaks_off_at());
+        it
+    }
+
+    /// The type as a term, with calls folded and parts shared.
+    pub fn written(&mut self, ty: Val) -> Tm {
+        (self.rules.kept.written).of(self.tc, self.cx, (ty, Val::NONE), How::Folded)
+    }
+
+    /// Whether the search may go on. Past its share of steps it has broken off.
+    pub(super) fn goes_on(&mut self) -> bool {
+        if self.tc.steps() > self.rules.give_up_at {
+            (self.rules.gave_up, self.rules.spent) = (true, true);
+        }
+        !self.rules.spent
+    }
+
+    /// How many of the givens are listed terms.
+    pub(super) fn listed(&self) -> usize {
+        (self.rules.search.listed).min(self.rules.has.givens.len())
+    }
+
+    /// [`Formers::one_former`] of an instance of the pattern. A native operation computes at numerals, and so do the cases that wait for it.
+    pub(super) fn may_become(&mut self, pattern: Val, ty: Val) -> bool {
+        let it = self.tc.m.force(pattern);
+        let head = self.tc.m.is_eliminated(it).then(|| self.tc.head_of(it));
+        head.is_some_and(|it| matches!(self.tc.m.view(it), View::Rigid(..)))
+            || self.tc.one_former(pattern, ty)
+    }
+
+    /// Calls of one definition may convert with neither computed.
+    fn called_alike(&mut self, a: Val, b: Val) -> bool {
+        let [a, b] = [a, b].map(|it| self.tc.fold(it));
+        let a = self.tc.called(a);
+        a.is_some() && a == self.tc.called(b)
+    }
+
+    fn is_of_type(&mut self, ty: Val, goal: Val) -> bool {
+        (!self.rules.search.may.strict || self.goes_on())
+            && (self.called_alike(goal, ty) || self.tc.one_former(goal, ty))
+            && self.converts(goal, ty)
+    }
+
+    /// A look at a given. One at a made fact is bounded: past that the fact is left out for good.
+    pub(super) fn looks_at<T>(
+        &mut self,
+        k: usize,
+        look: impl FnOnce(&mut Self) -> Option<T>,
+    ) -> Option<T> {
+        let beside = |at: usize| Some((at, self.rules.search.beside[at].made_by?));
+        let Some((at, lemma)) = k.checked_sub(self.listed()).and_then(beside) else {
+            return look(self);
+        };
+        if self.rules.search.beside[at].left_out.get() {
+            return None;
+        }
+        let seen = self.one_look(lemma, look);
+        self.rules.search.beside[at].left_out.set(seen.is_none());
+        seen?
+    }
+
+    /// A look at what the lemma of this entry yields, if it takes no more than [`ONE_LOOK`].
+    pub(super) fn one_look<T>(
+        &mut self,
+        lemma: usize,
+        look: impl FnOnce(&mut Self) -> T,
+    ) -> Option<T> {
+        let (cx, met) = (self.cx, self.tc.met_a_bound);
+        let seen = crate::tc::within(self, |seeker| seeker.tc, ONE_LOOK, look);
+        (self.cx, self.tc.met_a_bound) = (cx, met);
+        let first = &mut self.rules.search.left_out;
+        *first = first.or(seen.is_none().then_some(lemma));
+        seen
+    }
+
+    /// The first of these givens that has the type.
+    pub(super) fn given(&mut self, among: Range<usize>, goal: Val) -> Option<(usize, Proof)> {
+        let listed = self.listed();
+        for k in among {
+            if k >= listed && !self.goes_on() {
+                return None;
+            }
+            let (val, ty) = (self.rules.has.givens[k].val, self.rules.has.givens[k].ty);
+            let by = self.rules.search.origin(By::Given(k));
+            let fits = |seeker: &mut Self| seeker.is_of_type(ty, goal).then_some(Proof { val, by });
+            if let Some(it) = self.looks_at(k, fits) {
+                return Some((k, it));
             }
         }
-        if !rows.is_empty() {
-            let entries = vec![("entries", Part::List(rows))];
-            self.tc.note(at, "search-does-not-rewrite-by", entries);
+        None
+    }
+
+    /// A listed term of the type.
+    pub(super) fn listed_term(&mut self, goal: Val) -> Option<Proof> {
+        Some(self.given(0..self.listed(), goal)?.1)
+    }
+
+    pub(super) fn constant_path(&mut self, goal: Val) -> Option<Proof> {
+        let path = self.tc.refl(self.cx, goal)?;
+        Some(Proof::plain(self.tc.m.eval_in(self.cx.env, path)))
+    }
+
+    /// A listed term, the constant path or a hypothesis.
+    pub fn closes(&mut self, goal: Val) -> Option<Proof> {
+        let found = (self.listed_term(goal)).or_else(|| self.constant_path(goal));
+        if found.is_some() {
+            return found;
         }
-        for stop in it.stopped.iter().filter(|_| !refused && it.proved) {
-            let stop = vec![("stop", stop.1.clone())];
-            self.tc.note(at, "search-a-rewriting-was-stopped", stop);
+        for k in (0..self.hypotheses.len()).rev() {
+            let it = self.hypotheses[k];
+            if self.is_of_type(it.ty, goal) {
+                return Some(it.proof());
+            }
         }
+        None
+    }
+
+    /// Goes on in the context `inner`, whose last variable becomes a hypothesis.
+    pub(super) fn goes_under(&mut self, inner: Cx) {
+        let level = inner.depth - 1;
+        let (var, ty) = (
+            self.tc.m.value_at(inner, level),
+            self.tc.m.type_at(inner, level),
+        );
+        self.hypotheses.push(Hypothesis { var, level, ty });
+        self.cx = inner;
+    }
+
+    /// Back to `outer`, with the proof of `cod` as a function.
+    pub(super) fn comes_out(
+        &mut self,
+        outer: Cx,
+        (pi, cod): (Val, Val),
+        inside: Option<Proof>,
+    ) -> Option<Proof> {
+        let inner = std::mem::replace(&mut self.cx, outer);
+        self.hypotheses.pop();
+        let (inside, m) = (inside?, &mut *self.tc.m);
+        let (body, name) = (
+            m.quote_at(inner, inside.val, cod),
+            m.terms.binder(m.text_in(pi)),
+        );
+        let function = m.out().lam(name, Binder::Term, body);
+        let val = m.eval_in(outer.env, function);
+        Some(self.keep(val, Making::Under(inner, name, inside, cod)))
+    }
+
+    /// Only `search` and the side conditions ask what a proof has used.
+    pub(super) fn keep(&mut self, val: Val, making: Making) -> Proof {
+        let it = &mut self.rules.search;
+        if it.searches && !it.own {
+            return Proof::plain(val);
+        }
+        self.tc.m.holds_beside(size_of::<Making>());
+        it.keep(val, making)
+    }
+
+    /// `inner` at what the function type comes to under its binder; its proof as a function.
+    pub fn enters(
+        &mut self,
+        pi: Val,
+        inner: impl FnOnce(&mut Self, Val) -> Res<Option<Val>>,
+    ) -> Res<Option<Val>> {
+        let (outer, dom) = (self.cx, self.tc.m.pi_dom(pi));
+        let (under, x) = self.tc.m.assume(outer, dom);
+        let cod = self.tc.m.pi_cod(pi, x);
+        self.goes_under(under);
+        let inside = inner(self, cod)?.map(Proof::plain);
+        Ok(self.comes_out(outer, (pi, cod), inside).map(|it| it.val))
+    }
+
+    /// How many arguments the goal takes, and what it ends in.
+    pub(super) fn beneath(&mut self, goal: Val) -> (usize, Val) {
+        if self.beneath.0 != goal {
+            let (args, end) = self.tc.open_some(goal, &[], usize::MAX);
+            self.beneath = (goal, args.len(), end);
+        }
+        (self.beneath.1, self.beneath.2)
+    }
+
+    pub(super) fn laid_out(&mut self, ty: Val) -> Rc<Laid> {
+        let lasts = !self.rules.under_a_face;
+        if let Some(it) = self.rules.search.laid_out.get(&ty).filter(|_| lasts) {
+            return it.clone();
+        }
+        let (args, end) = self.tc.open_some(ty, &[], usize::MAX);
+        let it = Rc::new(Laid {
+            open: open_of(&args),
+            args,
+            end,
+            premise: OnceCell::new(),
+            heads: OnceCell::new(),
+        });
+        (self.rules.search.laid_out).extend(lasts.then(|| (ty, it.clone())));
+        it
+    }
+
+    /// Of each argument of the fact, whether it is a premise. Under a face that goes by its type outside.
+    pub(super) fn premises_of(&mut self, it: &Fact) -> Rc<[bool]> {
+        let outside = it.of.premise(self.tc);
+        let all = it.of.args.len().max(outside.len());
+        (0..all).map(|k| outside.get(k) == Some(&true)).collect()
+    }
+
+    /// Whether a rule that ends so may fit a goal that ends so. `whole`: the goal takes no argument, so the two are matched.
+    fn may_fit(&mut self, rule: Option<&Heads>, goal: &Heads, whole: bool, brackets: bool) -> bool {
+        let Some(rule) = rule else { return true };
+        let stuck = matches!(rule.last, Last::NoPattern | Last::Eliminated);
+        rule.defs.iter().any(|d| goal.defs.contains(d))
+            || lasts_may_fit(rule.last, goal.last)
+            || stuck && (!whole || self.rules.search.by_normal_forms)
+            || rule.may_fit_late(self.tc, goal) && self.rules.reads_late()
+            || rule.last == Last::UnderAProjection
+                && (!whole || brackets && self.tc.is_still_paid(Costly::AtInstances))
+    }
+
+    /// Hypotheses and lemmas by rank, but for those that are seen not to fit. A side condition passes none over by heads.
+    pub fn rules_for(&mut self, goal: Val) -> Vec<Rule> {
+        let (takes, end) = self.beneath(goal);
+        let (mut heads, mut rules) = (None, Vec::new());
+        let mut may_fit = |seeker: &mut Self, rule: Option<&Heads>, brackets| {
+            let sifts = seeker.rules.search.searches;
+            let goal =
+                heads.get_or_insert_with(|| sifts.then(|| seeker.tc.heads_within(None, end))?);
+            (goal.as_ref()).is_none_or(|it| seeker.may_fit(rule, it, takes == 0, brackets))
+        };
+        for k in (0..self.hypotheses.len()).rev() {
+            let Hypothesis { level, ty, .. } = self.hypotheses[k];
+            if self.tc.m.force(ty).tag() != Tag::Pi {
+                continue;
+            }
+            let laid = self.laid_out(ty);
+            if laid.args.len() <= takes {
+                continue;
+            }
+            let sifts = self.rules.search.searches;
+            let read = || sifts.then(|| self.tc.heads_within(Some(&laid.open), laid.end))?;
+            let its = laid.heads.get_or_init(read);
+            if may_fit(self, its.as_ref(), false) {
+                let read = || self.tc.premises(self.cx, ty, &[]).into();
+                let premise = laid.premise.get_or_init(read).clone();
+                rules.push(Rule::Hypothesis(level, ty, premise));
+            }
+        }
+        let (facts, mut listed) = (self.rules.has.facts.clone(), Vec::new());
+        (self.tc).spend((facts.len() + self.hypotheses.len()) as u64 / 8);
+        for (n, it) in facts.iter().enumerate() {
+            let once = !self.rules.search.keeps_the_listed
+                && bare(self.tc, it).is_some_and(|l| self.hypotheses.iter().any(|h| h.level == l));
+            if once || it.of.args.len() < takes {
+                continue;
+            }
+            if !self.rules.search.searches && !self.may_become(it.proves, end) {
+                continue;
+            }
+            let its = self.rules.search.searches.then(|| it.heads(self.tc));
+            if may_fit(self, its.flatten(), it.of.in_brackets.contains(&true)) {
+                let premises = self.premises_of(it).iter().filter(|it| **it).count();
+                listed.push((premises, n));
+            }
+        }
+        listed.sort();
+        rules.extend(listed.into_iter().map(|it| Rule::Fact(it.1)));
+        rules
     }
 }

@@ -1,13 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same under a written motive.
+-- Three such constructors: the exchange makes two cases overlap, which the tree itself refuses.
 -- FAULTS: m9
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : Bool → Bool
-f x = elim x as (λ _. Bool) [ true ↦ false | false ↦ true ]
+abbrev f : C3 → ℕ
+f x = elim x as (λ _. ℕ) [ ca ↦ zero | cb ↦ n1 | cc ↦ n2 ]
 
-ok : Id Bool (f true) false
+ok : Id ℕ (f ca) zero
 ok = refl

@@ -3,181 +3,359 @@
 -- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Binomial random graphs
+-- # Conditional variance
 --
--- This file constructs the binomial distribution with parameter `p` on simple graphs with
--- vertices `V`. This is the law G(V, p) of binomial random graphs with probability `p`.
---
--- ## Historical note
---
--- This is usually called the Erdős–Rényi model, but this name is historically inaccurate as Erdős
--- and Rényi introduced a closely related but different model. We therefore choose the name
--- "binomial random graph" to avoid confusion with this other model and because it is a more
--- descriptive name.
---
--- ## Tags
---
--- Erdős-Rényi graph, Erdős-Renyi graph, Erdös-Rényi graph, Erdös-Renyi graph, Erdos-Rényi graph,
--- Erdos-Renyi graph
+-- This file defines the variance of a real-valued random variable conditional to a sigma-algebra.
 
-from mathlib.Algebra.Order.Interval.Set.Instances use Set-Icc-has_one, Set-Icc-has_zero
-from mathlib.Basic.Countable.Basic use Prod-countable
-from mathlib.Basic.Finite.Prod use Finite-has_prod
-from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph
-use mathlib.Data.Fintype.Basic.Nonempty
-from mathlib.Data.Sym.Sym2 use Sym2
-from mathlib.Instances.Parts.Ring use basics, complete_lattices, graphs, monoids, real_field, sets
-from mathlib.MeasureTheory.Constructions.SimpleGraph use SimpleGraph-measurable_space
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    MeasurableSpace-pi, Set-measurable_space
-from mathlib.MeasureTheory.MeasurableSpace.Instances use Prop-measurable_space
-from mathlib.MeasureTheory.Measure.MeasureSpaceDef use Measure, Measure-fun_like-coe
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
+from mathlib.Algebra.GroupWithZero.Pi use Pi-monoid_with_zero
+from mathlib.Algebra.Order.Monoid.NatCast use one-le-two
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+from mathlib.Algebra.Ring.Commute use sub-sq
+from mathlib.Algebra.Ring.Pi use Pi-comm_ring
+from mathlib.Basic.EnnReal.Holder use EnnReal-HolderConjugate-two_two
+use mathlib.Basic.EnnReal.Inv.EnnReal
+from mathlib.Core.Data.NeZero use NeZero
+use mathlib.Data.Nat.Cast.Basic.Pi
+from mathlib.Instances.Parts.Measure use
+    actions, add_groups, basics, extended_reals, inner_product_spaces, lattices, measures,
+    monoids_with_zero, ordered_rings, real_numbers
+from mathlib.MeasureTheory.Function.AeEqFun use ⟦◌⟧ᵐ
+from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic use
+    cond_exp, cond_exp-add, cond_exp-bot', cond_exp-const, cond_exp-neg, cond_exp-of_nat,
+    cond_exp-smul, cond_exp-sub, cond_exp-zero, cond_exp_congr_ae,
+    cond_exp_of_AeStronglyMeasurable', cond_exp_of_SigmaFinite, cond_exp_of_StronglyMeasurable,
+    cond_exp_of_not-Integrable, cond_exp_of_not-SigmaFinite, cond_exp_of_not-le, integral-cond_exp,
+    set_integral-cond_exp
+from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL1 use cond_exp_l1
+from mathlib.MeasureTheory.Function.ConditionalExpectation.PullOut use
+    cond_exp-mul_of_StronglyMeasurable_right
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
+from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp
+from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
+    AeStronglyMeasurable⟬◌⟭
+use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous
+from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic use
+    StronglyMeasurableᵖ⟬◌⟭, StronglyMeasurable⟬◌⟭
+from mathlib.MeasureTheory.Integral.Average use average, average-eq-integral, ⨍∂
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+    integral-smul-measure, integral-sub', integral_congr_ae, ∫∂, ∫∈∂
+from mathlib.MeasureTheory.Measure.Filter use ae-zero
+from mathlib.MeasureTheory.Measure.Trim use is_finite_measure_trim
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure, IsFiniteMeasure-mere
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
+    IsProbabilityMeasure, IsProbabilityMeasure-has_ne_zero
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite
 use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Basic.EventuallyEq
+use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    CommSemiring-to_semiring, Distrib-to_mul, Nat-has_sub, Semiring-to_monoid, distrib_of_semiring
-from mathlib.Prelude.Analysis use EnnReal-comm_semiring, ↑ℝ≥0∞◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroupWithOne-to_add_monoid_with_one,
+    AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add, AddZero-to_zero,
+    CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul, Field-to_semifield,
+    Function-has_smul, IsOrderedRing-to_zero_le_one_class, Module-to_distrib_mul_action,
+    Nat-ne_zero_succ, NegZeroClass-to_neg, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Pi-has_mul, Pi-has_of_nat, Pi-has_sub, Pi-monoid, Pi-semigroup, Ring-to_add_group_with_one,
+    Ring-to_semiring, SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_monoid,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, distrib_of_semiring, eq-zero-or-NeZero,
+    mul-pow, mul-sub, mul_assoc, of_nat_at_least_two, pow-ne-zero, sub-neg-eq-add, sub-zero,
+    sub_self, zero-pow, #◌
+from mathlib.Prelude.Analysis use
+    DenselyNormedField-to_normed_field, EnnReal-add_comm_monoid, EnnReal-comm_semiring,
+    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_normed_add_comm_group,
+    NormedField-to_field, NormedRing-to_ring, Real-has_nat_cast, Real-normed_add_comm_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, dec, decode, enc, fun_ext, in_ex, nonempty_elim, propext, refl, sym, Ω, ⊥ᵖ, 𝟘,
-    𝟙, ¬ᵖ◌, ↥◌, ◌*◌, ◌-◌, ◌^◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+    #', Coded, ap, by_em, dec, fun_ext⁻, in_all, in_eq, in_refl, or_elim, out_eq, refl, 𝟘, -◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌^ₙ◌, ◌•◌, ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    Countable, Finite, Finite-to_countable, Quot-finite, Quotient-countable,
-    SemilatticeInf-to_partial_order, Set, Subtype-finite, classical_eq, compl-compl, sdiff-eq_left,
-    ⊤, ⊥ₒ, ◌''◌, ◌ᶜ, ◌⊆ᵖ◌, ｛◌｝ˢ
-from mathlib.Probability.Distributions.Bernoulli use bernoulli_measure
-from mathlib.Probability.Distributions.SetBernoulli use
-    is_probability_measure_set_set_bernoulli, set_bernoulli, set_bernoulli-ae-subset,
-    set_bernoulli-one, set_bernoulli-singleton, set_bernoulli-zero, set_bernoulli_apply
-use mathlib.SetTheory.Cardinal.Finite.Fintype
-from mathlib.Topology.UnitInterval use unit_interval, unit_interval-symm, unit_interval-to_nn_real
-mod MeasurableEmbedding where
-  pub from mathlib.MeasureTheory.Measure.Restrict.MeasurableEmbedding use comap_apply
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.Probability.MeasurableEmbedding use
-      IsProbabilityMeasure-comap
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, Nat-at_least_two_hadd,
+    OrderBot-to_bot, SemilatticeInf-to_partial_order, Set, eq-or-ne, set_of, ⊥ₒ, ifᶜ◌then◌else◌
+from mathlib.Prelude.Measure use
+    AeMeasurable, MeasurableSpace, Measure, ae, MeasurableSet⟬◌⟭, Measure⟬◌⟭, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
+from mathlib.Prelude.Topology use EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, continuous-pow
+use mathlib.Probability as Up
+from mathlib.Probability.Moments.Variance use variance, variance-eq-integral, variance-eq-sub
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
+mod AeStronglyMeasurable where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL1.AeStronglyMeasurable use
+      cond_exp_l1
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
+      mk, sub
+pub mod Integrable where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic.Integrable use cond_exp
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
+      const-mul, const_iff_IsFiniteMeasure, sub
 mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Comap.Measure use comap
-  pub from mathlib.MeasureTheory.Measure.Dirac.Basic.Measure use map-dirac'
-  pub from mathlib.MeasureTheory.Measure.Dirac.Def.Measure use dirac
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use map-eq-comap
-  pub from mathlib.Probability.ProductMeasure.Measure use infinite_pi
-mod Nat where
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use choose
-  pub from mathlib.Data.Set.Card.Nat use card-coe-Set-eq
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
+  pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
+  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+mod MemLp where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Real.MemLp use cond_exp
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MemLp use
+      integrable, one_iff_Integrable
+  pub from mathlib.MeasureTheory.Function.L2Space.MemLp use Integrable-sq
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.CompareExp.MemLp use mul
+pub mod StronglyMeasurable where
+  pub from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic.StronglyMeasurable use
+      cond_exp
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable use
+      aestrongly_measurable
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.StronglyMeasurable use pow, sub
 
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use to_finite
-  pub from mathlib.Data.Set.Card.Set use ncard, ncard-sdiff
-  pub from mathlib.Data.Set.Image.Set use image-comp, image-singleton
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use subset-compl_iff_Disjoint_right
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+-- Conditional variance of a real-valued random variable. It is defined as `𝟘` if any one of the
+-- following conditions is true:
+-- - `m` is not a sub-σ-algebra of `m₀`,
+-- - `μ` is not σ-finite with respect to `m`,
+-- - `X - cond_exp m μ X` is not square-integrable.
+unfoldable pub cond_var {ℓ} :
+    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m₀ : MeasurableSpace Ω₀} (m : MeasurableSpace Ω₀) (X : Ω₀ → ℝ)
+    (μ : Measure⟬ m₀ ⟭)
+    → Ω₀
+    → ℝ
+cond_var m X μ a = cond_exp m μ ((X - cond_exp m μ X) ^ₙ 2) a
 
-  pub mod Disjoint where
-    pub from mathlib.Order.BooleanAlgebra.Set.Set.Disjoint use compl_right_iff_subset
+mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m₀ m : MeasurableSpace Ω₀} where
+  pub cond_var_of_not-le : {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} (hm : ¬ m ≤ m₀) → cond_var m X μ ≡ 𝟘
+  unfolding cond_var
+  cond_var_of_not-le hm = rw (cond_exp_of_not-le ⦃m₀ = _⦄ hm)
 
-pub mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use
-      edge_set, edge_set-from_edge_set, edge_set-subset-compl-diag_set, from_edge_set,
-      from_edge_set-edge_set, from_edge_set-empty, from_edge_set-not-IsDiag
-  pub from mathlib.MeasureTheory.Constructions.SimpleGraph.SimpleGraph use
-      Measurable-from_edge_set, MeasurableEmbedding-edge_set
+  pub cond_var_of_not-SigmaFinite :
+      {hm : m ≤ m₀} {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} (hμm : ¬ SigmaFinite (Measure.trim μ hm))
+      → cond_var m X μ ≡ 𝟘
+  unfolding cond_var
+  cond_var_of_not-SigmaFinite {hm} hμm = rw (cond_exp_of_not-SigmaFinite ⦃m₀ = _⦄ hm hμm)
 
-mod Sym2 where
-  pub from mathlib.Data.Sym.Card.Sym2 use card-diag_set-compl
-  pub from mathlib.Data.Sym.Sym2.Sym2 use IsDiag, IsDiagᵖ, diag_set, mem-diag_set
+  pub cond_var_of_SigmaFinite :
+      {hm : m ≤ m₀} {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄
+      → cond_var m X μ ≡ (
+          ifᶜ Integrableᵖ (λ ω. (X ω - cond_exp m μ X ω) ^ₙ 2) μ
+          then ifᶜ StronglyMeasurableᵖ⟬ m ⟭ (λ ω. (X ω - cond_exp m μ X ω) ^ₙ 2)
+            then (λ ω. (X ω - cond_exp m μ X ω) ^ₙ 2)
+            else AeStronglyMeasurable.mk
+                ⟦ (cond_exp_l1 hm μ λ ω. (X ω - cond_exp m μ X ω) ^ₙ 2).0 ⟧ᵐ
+                (AeStronglyMeasurable.cond_exp_l1 ⦃m0 = m₀⦄)
+          else 𝟘)
+  unfolding cond_var
+  cond_var_of_SigmaFinite {hm} = cond_exp_of_SigmaFinite ⦃m₀ = _⦄ hm
 
-pub mod SimpleGraph where
-  mod _ {ℓ} (V : Type ℓ) ⦃cV : Coded V⦄ (p : ↥ unit_interval) where
-    -- The binomial distribution with parameter `p` on simple graphs with vertices `V`.
-    unfoldable pub binomial_random : Measure (SimpleGraph V)
-    binomial_random = Measure.comap edge_set (set_bernoulli (Sym2.diag_set ᶜ) p)
+  pub cond_var_of_StronglyMeasurable :
+      {hm : m ≤ m₀} {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄
+      (hX : StronglyMeasurable⟬ m ⟭ X) (h_xint : Integrable ((X - cond_exp m μ X) ^ₙ 2) μ)
+      → cond_var m X μ ≡ λ ω. (X ω - cond_exp m μ X ω) ^ₙ 2
+  unfolding cond_var
+  cond_var_of_StronglyMeasurable {hm} hX h_xint =
+      cond_exp_of_StronglyMeasurable hm
+        (StronglyMeasurable.pow ⦃mα = _⦄
+          (StronglyMeasurable.sub ⦃mα = _⦄ hX StronglyMeasurable.cond_exp) 2)
+        h_xint
 
-    pub binomial_random-eq-map : ⦃cntV : Countable V⦄
-        → binomial_random ≡ Measure.map from_edge_set (set_bernoulli (Sym2.diag_set ᶜ) p)
-    unfolding Set Set.range binomial_random ◌∈ᵖ◌
-    binomial_random-eq-map = sym (
-        Measure.map-eq-comap Measurable-from_edge_set MeasurableEmbedding-edge_set
-          (Eventually.mono set_bernoulli-ae-subset λ S hS. in_ex (from_edge_set S) (
-            simp (edge_set-from_edge_set, sdiff-eq_left, decode)
-              (simp Set.subset-compl_iff_Disjoint_right at hS)))
-          from_edge_set-edge_set)
+  pub cond_var_of_not-Integrable :
+      {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭}
+      (h_xint : ¬ Integrable (λ ω. (X ω - cond_exp m μ X ω) ^ₙ 2) μ)
+      → cond_var m X μ ≡ 𝟘
+  unfolding cond_var
+  cond_var_of_not-Integrable h_xint = cond_exp_of_not-Integrable ⦃m₀ = _⦄ h_xint
 
-  mod _ {ℓ} {V : Type ℓ} ⦃cV : Coded V⦄ (p : ↥ unit_interval) ⦃cntV : Countable V⦄
-      (S : Set (SimpleGraph V)) where
-    pub binomial_random_apply' :
-        ⟦ binomial_random V p ⟧ S ≡ ⟦ set_bernoulli ((Sym2.diag_set {α = V}) ᶜ) p ⟧ (edge_set '' S)
-    unfolding binomial_random
-    binomial_random_apply' = MeasurableEmbedding.comap_apply MeasurableEmbedding-edge_set _ S
+  pub cond_var-zero : {μ : Measure⟬ m₀ ⟭} → cond_var m 𝟘 μ ≡ 𝟘
+  unfolding cond_var
+  cond_var-zero {μ} =
+      let instance im = m₀ in
+      ap (cond_exp m μ) (
+        ap (λ (f : Ω₀ → ℝ). (𝟘 - f) ^ₙ 2) cond_exp-zero
+        ∙ ap (◌^ₙ 2) (sub_self 𝟘)
+        ∙ zero-pow λ e. omega nat_arith)
+      ∙ cond_exp-zero
 
-    pub binomial_random_apply :
-        ⟦ binomial_random V p ⟧ S
-        ≡ ⟦ Measure.infinite_pi (λ (e : Sym2 V). bernoulli_measure (¬ᵖ Sym2.IsDiagᵖ e) ⊥ᵖ p) ⟧
-            ((λ G e. e ∈ᵖ edge_set G) '' S)
-    binomial_random_apply =
-        binomial_random_apply'
-        ∙ set_bernoulli_apply _
-        ∙ ap₂
-            (λ (f : Sym2 V → Ω) (s : Set (Sym2 V → Ω)).
-              ⟦ Measure.infinite_pi (λ (e : Sym2 V). bernoulli_measure (f e) ⊥ᵖ p) ⟧ s)
-            (fun_ext λ i.
-              propext
-                (λ h.
-                    let n : ¬ Sym2.IsDiag i =
-                      λ d. (Set.mem-compl_iff Sym2.diag_set i).0 h (Sym2.mem-diag_set.1 d) in
-                    enc n,
-                  λ h.
-                    let n : ¬ Sym2.IsDiag i = dec h in
-                    (Set.mem-compl_iff Sym2.diag_set i).1 λ m. n (Sym2.mem-diag_set.0 m)))
-            (sym (Set.image-comp _ _ S))
+  pub cond_var-const : {μ : Measure⟬ m₀ ⟭} (hm : m ≤ m₀) (c : ℝ) → cond_var m (λ _. c) μ ≡ 𝟘
+  unfolding cond_var
+  cond_var-const {μ} hm c =
+      let instance im = m₀ in
+      or_elim (eq-or-ne c 𝟘) (λ e. rw e cond_var-zero)
+        λ ne.
+          by_em (IsFiniteMeasure μ)
+            (λ h.
+              ap (cond_exp m μ) (
+                ap (λ (f : Ω₀ → ℝ). ((λ _. c) - f) ^ₙ 2) (cond_exp-const hm c ⦃fmμ = h⦄)
+                ∙ ap (◌^ₙ 2) (sub_self λ (_ : Ω₀). c)
+                ∙ zero-pow λ e. omega nat_arith)
+              ∙ cond_exp-zero)
+            λ h.
+              ap (cond_exp m μ) (
+                ap (λ (f : Ω₀ → ℝ). ((λ _. c) - f) ^ₙ 2)
+                  (cond_exp_of_not-Integrable
+                    λ i. h ((Integrable.const_iff_IsFiniteMeasure ne).0 i))
+                ∙ ap (◌^ₙ 2) (sub-zero λ (_ : Ω₀). c))
+              ∙ cond_exp_of_not-Integrable
+                  λ i. h ((Integrable.const_iff_IsFiniteMeasure (pow-ne-zero 2 ne)).0 i)
 
-  instance pub is_probability_measure_binomial_random {ℓ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃cntV : Countable V⦄ {p : ↥ unit_interval}
-      → IsProbabilityMeasure (binomial_random V p)
-  unfolding Set Set.range binomial_random ◌∈ᵖ◌
-  is_probability_measure_binomial_random {V} =
-      MeasurableEmbedding.IsProbabilityMeasure-comap MeasurableEmbedding-edge_set (
-        Eventually.mono {p = ◌⊆ᵖ Sym2.diag_set ᶜ} set_bernoulli-ae-subset λ s hs.
-          in_ex (from_edge_set s) (
-            simp (edge_set-from_edge_set, sdiff-eq_left {x = s} {y = Sym2.diag_set}, decode)
-              (simp (← Set.Disjoint.compl_right_iff_subset, compl-compl {α = Set (Sym2 V)} _) at
-                hs)))
+  pub cond_var_congr_ae :
+      {X Y : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} (h : X =ᵐ⟨ μ ⟩ Y) → cond_var m X μ =ᵐ⟨ μ ⟩ cond_var m Y μ
+  unfolding EventuallyEqᵖ Eventuallyᵖ cond_var
+  cond_var_congr_ae {X} {Y} {μ} h =
+      let instance im₀ = m₀ in
+      cond_exp_congr_ae {m = m} (
+        Eventually.mp {f = ae μ} (cond_exp_congr_ae {m = m} h)
+          (Eventually.mono {f = ae μ} h λ _ hω. in_all λ hω'. rw (out_eq hω, out_eq hω') in_refl))
 
-  mod _ {ℓ} (V : Type ℓ) ⦃cV : Coded V⦄ ⦃cntV : Countable V⦄ where
-    pub binomial_random-zero : binomial_random V 𝟘 ≡ Measure.dirac ⊥ₒ
-    binomial_random-zero = rw (binomial_random-eq-map V 𝟘, set_bernoulli-zero,
-        Measure.map-dirac' Measurable-from_edge_set, from_edge_set-empty)
+  pub cond_var_of_AeStronglyMeasurable :
+      {hm : m ≤ m₀} {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} ⦃hμm : SigmaFinite (Measure.trim μ hm)⦄
+      (hX : AeStronglyMeasurable⟬ m ⟭ X μ) (h_xint : Integrable ((X - cond_exp m μ X) ^ₙ 2) μ)
+      → cond_var m X μ =ᵐ⟨ μ ⟩ (X - cond_exp m μ X) ^ₙ 2
+  unfolding cond_var
+  cond_var_of_AeStronglyMeasurable {hm} hX h_xint =
+      cond_exp_of_AeStronglyMeasurable' ⦃m₀ = m₀⦄ hm
+        (Continuous.comp-AeStronglyMeasurable (continuous-pow 2) (
+          AeStronglyMeasurable.sub hX
+            (StronglyMeasurable.aestrongly_measurable StronglyMeasurable.cond_exp)))
+        h_xint
 
-    pub binomial_random-one : binomial_random V 𝟙 ≡ Measure.dirac ⊤
-    binomial_random-one = rw (binomial_random-eq-map V 𝟙, set_bernoulli-one,
-        Measure.map-dirac' Measurable-from_edge_set, from_edge_set-not-IsDiag)
+  -- The integral of the conditional variance `cond_var m X μ` over an `m`-measurable set is equal
+  -- to the integral of `(X - cond_exp m μ X) ^ₙ 2` on that set.
+  pub set_integral-cond_var :
+      {hm : m ≤ m₀} {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} {s : Set Ω₀}
+      ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ (hX : Integrable ((X - cond_exp m μ X) ^ₙ 2) μ)
+      (hs : MeasurableSet⟬ m ⟭ s)
+      → ∫∈∂ s μ (λ ω. cond_var m X μ ω) ≡ ∫∈∂ s μ λ ω. (X ω - cond_exp m μ X ω) ^ₙ 2
+  unfolding cond_var
+  set_integral-cond_var {hm} hX hs = set_integral-cond_exp hm hX hs
 
-  pub binomial_random-singleton {ℓ} :
-      {V : Type ℓ} ⦃cV : Coded V⦄ (p : ↥ unit_interval) ⦃finV : Finite V⦄ (G : SimpleGraph V)
-      → ⟦ binomial_random V p ⟧ ｛ G ｝ˢ
-        ≡ ↑ℝ≥0∞ (unit_interval-to_nn_real p) ^ Set.ncard (edge_set G)
-          * ↑ℝ≥0∞ (unit_interval-to_nn_real (unit_interval-symm p))
-            ^ (Nat.choose (Nat.card V) 2 - Set.ncard (edge_set G))
-  unfolding binomial_random
-  binomial_random-singleton {V} p G =
-      let instance iV = classical_eq {α = V} in
-      let h = edge_set-subset-compl-diag_set G in
-      let c : Set.ncard (Sym2.diag_set ᶜ) ≡ Nat.choose (Nat.card V) 2 =
-        nonempty_elim (Nonempty.fintype V) λ val.
-          let instance fV = val in
-          sym (Nat.card-coe-Set-eq _)
-          ∙ sym Fintype.card-eq-Nat-card
-          ∙ Sym2.card-diag_set-compl
-          ∙ ap (λ n. Nat.choose n 2) Fintype.card-eq-Nat-card in
-      simp (MeasurableEmbedding.comap_apply (MeasurableEmbedding-edge_set {V = V}),
-          Set.image-singleton, set_bernoulli-singleton _ h (Set.to_finite (Sym2.diag_set ᶜ)))
-        (rw (Set.ncard-sdiff h (Set.to_finite (edge_set G)), c) refl)
+  pub cond_var-ae-eq-cond_exp-sq-sub-sq-cond_exp :
+      {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} (hm : m ≤ m₀) ⦃fmμ : IsFiniteMeasure μ⦄
+      (hX : MemLp X (# 2) μ)
+      → cond_var m X μ =ᵐ⟨ μ ⟩ cond_exp m μ (X ^ₙ 2) - cond_exp m μ X ^ₙ 2
+  unfolding EventuallyEqᵖ Eventuallyᵖ Set cond_var ◌∈ᵖ◌
+  cond_var-ae-eq-cond_exp-sq-sub-sq-cond_exp {X} {μ} hm hX =
+      let instance im₀ = m₀ in
+      let instance i2 = Pi.has_of_nat {α = Ω₀} {π = λ _. ℝ} 2 ⦃onπn = λ _. of_nat_at_least_two⦄ in
+      let E : (Ω₀ → ℝ) → Ω₀ → ℝ = cond_exp m μ in
+      let Y = E X in
+      let S : (Ω₀ → ℝ) → (Ω₀ → ℝ) → Set Ω₀ = λ f g. set_of λ x. f x ≡ᵖ g x in
+      let hY : MemLp Y (# 2) μ = MemLp.cond_exp one-le-two hX in
+      let aux₀ : Integrable (X ^ₙ 2) μ = MemLp.Integrable-sq hX in
+      let aux₁ : Integrable (#' 2 * X * Y) μ =
+        rw (mul_assoc (#' 2) X Y)
+          (Integrable.const-mul (MemLp.one_iff_Integrable.0 (MemLp.mul hX hY)) (# 2)) in
+      let aux₂ : Integrable (Y ^ₙ 2) μ = MemLp.Integrable-sq hY in
+      Filter.mp_mem {f = ae μ} (cond_exp-add (Integrable.sub aux₀ aux₁) aux₂ m) (
+        Filter.mp_mem {f = ae μ} (cond_exp-sub aux₀ aux₁ m) (
+          Filter.mp_mem {f = ae μ}
+            (cond_exp-mul_of_StronglyMeasurable_right StronglyMeasurable.cond_exp aux₁
+              (Integrable.const-mul (MemLp.integrable one-le-two hX) (# 2)))
+            (Filter.mp_mem {f = ae μ} (cond_exp-of_nat 2 X) (
+              Filter.univ-mem' {f = ae μ} λ ω. in_all λ k₃. in_all λ k₂. in_all λ k₁. in_all λ k₀.
+                in_eq (
+                  fin
+                    (ap (λ f. E f ω) (sub-sq X Y)
+                      ∙ out_eq k₀
+                      ∙ ap (E (X ^ₙ 2 - #' 2 * X * Y) ω +◌) (
+                          fun_ext⁻
+                            (cond_exp_of_StronglyMeasurable hm
+                              (StronglyMeasurable.pow ⦃mα = _⦄ StronglyMeasurable.cond_exp 2) aux₂)
+                            ω))
+                    (out_eq k₁) (out_eq k₂) (out_eq k₃))))))
+    where
+      fin :
+          {e d a b c y : ℝ} → e ≡ d + y ^ₙ 2 → d ≡ a - b → b ≡ c * y → c ≡ # 2 * y → e ≡ a - y ^ₙ 2
+      fin p q r s = rw (p, q, r, s) (by_ring (reify terms) tt)
 
-pub from SimpleGraph use
-    is_probability_measure_binomial_random as SimpleGraph-is_probability_measure_binomial_random
+  pub cond_var-ae-le-cond_exp-sq :
+      {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} (hm : m ≤ m₀) ⦃fmμ : IsFiniteMeasure μ⦄
+      (hX : MemLp X (# 2) μ)
+      → cond_var m X μ ≤ᵐ⟨ μ ⟩ cond_exp m μ (X ^ₙ 2)
+  unfolding EventuallyEqᵖ EventuallyLeᵖ Eventuallyᵖ
+  cond_var-ae-le-cond_exp-sq {X} {μ} hm hX =
+      let instance im₀ = m₀ in
+      Eventually.mono {f = ae μ} (cond_var-ae-eq-cond_exp-sq-sub-sq-cond_exp hm hX) λ ω hω.
+        let e : cond_var m X μ ω ≡ cond_exp m μ (X ^ₙ 2) ω - cond_exp m μ X ω ^ₙ 2 = dec hω in
+        linarith (over_field ℝ ⨾ e ⨾ (sq_nonneg (cond_exp m μ X ω))) (reify terms) found tt
+
+  -- **Law of total variance**
+  pub integral-cond_var-add-variance-cond_exp :
+      {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} (hm : m ≤ m₀) ⦃pmμ : IsProbabilityMeasure μ⦄
+      (hX : MemLp X (# 2) μ)
+      → ∫∂ μ (λ x. cond_var m X μ x) + variance (cond_exp m μ X) μ ≡ variance X μ
+  integral-cond_var-add-variance-cond_exp {X} {μ} hm hX =
+      let instance im₀ = m₀ in
+      _
+      ≡⟨ (rw (← integral_congr_ae (cond_var-ae-eq-cond_exp-sq-sub-sq-cond_exp hm hX))
+          let e_a : variance (cond_exp m μ X) μ
+                ≡ ∫∂ μ (cond_exp m μ X ^ₙ 2) - ∫∂ μ (cond_exp m μ X) ^ₙ 2 =
+              variance-eq-sub (MemLp.cond_exp one-le-two hX) in
+            rw e_a) ⟩
+        ∫∂ μ (cond_exp m μ (X ^ₙ 2) - cond_exp m μ X ^ₙ 2)
+        + (∫∂ μ (cond_exp m μ X ^ₙ 2) - ∫∂ μ (cond_exp m μ X) ^ₙ 2)
+      ≡⟨ (rw
+          (integral-sub' Integrable.cond_exp
+              (MemLp.Integrable-sq (MemLp.cond_exp {m = m} one-le-two hX)),
+            integral-cond_exp {μ = μ} {f = X ^ₙ 2} hm, integral-cond_exp hm)) ⟩
+        ∫∂ μ (X ^ₙ 2) - ∫∂ μ (cond_exp m μ X ^ₙ 2) + (∫∂ μ (cond_exp m μ X ^ₙ 2) - ∫∂ μ X ^ₙ 2)
+      ≡⟨ (rw (variance-eq-sub hX) (by_ring (reify terms) tt)) ⟩ _ ∎
+
+pub mod StronglyMeasurable where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m₀ m : MeasurableSpace Ω₀} where
+    pub cond_var :
+        {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} → StronglyMeasurable⟬ m ⟭ (Up.CondVar.cond_var m X μ)
+    unfolding Up.CondVar.cond_var
+    cond_var = StronglyMeasurable.cond_exp
+
+pub mod Integrable where
+  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m₀ m : MeasurableSpace Ω₀} where
+    pub cond_var : {X : Ω₀ → ℝ} {μ : Measure⟬ m₀ ⟭} → Integrable (Up.CondVar.cond_var m X μ) μ
+    unfolding Up.CondVar.cond_var
+    cond_var = Integrable.cond_exp ⦃m₀ = _⦄
+
+mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m₀ : MeasurableSpace Ω₀⦄ where
+  pub cond_var-bot' : {μ : Measure Ω₀} ⦃nzμ : NeZero μ⦄ (X : Ω₀ → ℝ)
+      → cond_var ⊥ₒ X μ ≡ λ _. ⨍∂ μ λ ω. (X ω - ⨍∂ μ X) ^ₙ 2
+  unfolding Measure.real average cond_var
+  cond_var-bot' X = simp (cond_exp-bot', integral-smul-measure, EnnReal.to_real-inv)
+
+  pub cond_var-bot-ae-eq :
+      {μ : Measure Ω₀} (X : Ω₀ → ℝ) → cond_var ⊥ₒ X μ =ᵐ⟨ μ ⟩ λ _. ⨍∂ μ λ ω. (X ω - ⨍∂ μ X) ^ₙ 2
+  unfolding EventuallyEqᵖ
+  cond_var-bot-ae-eq {μ} X =
+      or_elim (eq-zero-or-NeZero μ) (λ e. rw (e, ae-zero) Eventually.bot)
+        λ hμ. Eventually.of_forall λ x. in_eq (fun_ext⁻ (cond_var-bot' ⦃nzμ = hμ⦄ X) x)
+
+  pub cond_var-bot :
+      {X : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃pmμ : IsProbabilityMeasure μ⦄ (hX : AeMeasurable X μ)
+      → cond_var ⊥ₒ X μ ≡ λ _. variance X μ
+  cond_var-bot {X} {μ} hX =
+      simp (cond_var-bot' X, average-eq-integral μ, variance-eq-integral hX) refl
+
+mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m₀ m : MeasurableSpace Ω₀} {μ : Measure⟬ m₀ ⟭} where
+  pub cond_var-smul : (c : ℝ) (X : Ω₀ → ℝ) → cond_var m (c • X) μ =ᵐ⟨ μ ⟩ c ^ₙ 2 • cond_var m X μ
+  unfolding EventuallyEqᵖ Eventuallyᵖ cond_var
+  cond_var-smul c X =
+      let instance im₀ = m₀ in
+      EventuallyEq.trans {l = ae μ} {f = cond_var m (c • X) μ}
+        {g = cond_exp m ⦃nE = _⦄ μ (c ^ₙ 2 • (X - cond_exp m ⦃nE = _⦄ μ X) ^ₙ 2)}
+        {h = c ^ₙ 2 • cond_var m X μ}
+        (cond_exp_congr_ae {m = m} {μ = μ} {f = (c • X - cond_exp m μ (c • X)) ^ₙ 2}
+          {g = c ^ₙ 2 • (X - cond_exp m μ X) ^ₙ 2}
+          (Eventually.mono {p = λ x. cond_exp m μ (c • X) x ≡ᵖ (c • cond_exp m μ X) x}
+            {q = λ x.
+              ((c • X - cond_exp m μ (c • X)) ^ₙ 2) x ≡ᵖ (c ^ₙ 2 • (X - cond_exp m μ X) ^ₙ 2) x}
+            {f = ae μ} (cond_exp-smul {μ = μ} c X m)
+            λ _ hω. in_eq (simp (out_eq hω, ← mul-sub {α = ℝ} _, mul-pow {M = ℝ} _))))
+        (cond_exp-smul {μ = μ} (c ^ₙ 2) ((X - cond_exp m μ X) ^ₙ 2) m)
+
+  pub cond_var-neg : (X : Ω₀ → ℝ) → cond_var m (- X) μ =ᵐ⟨ μ ⟩ cond_var m X μ
+  unfolding EventuallyEqᵖ Eventuallyᵖ cond_var
+  cond_var-neg X =
+      let instance im₀ = m₀ in
+      cond_exp_congr_ae {m = m} (
+        Eventually.mono {p = λ x. cond_exp m μ (- X) x ≡ᵖ (- cond_exp m μ X) x}
+          {q = λ x. ((- X - cond_exp m μ (- X)) ^ₙ 2) x ≡ᵖ ((X - cond_exp m μ X) ^ₙ 2) x} {f = ae μ}
+          (cond_exp-neg {μ = μ} X m)
+          λ _ hω. simp (out_eq hω, sub-neg-eq-add {α = ℝ} _) (in_eq (by_ring (reify terms) tt)))
 
 -- ── rulesets
-pub ruleset simps = (SimpleGraph.binomial_random-zero, SimpleGraph.binomial_random-singleton,
-    SimpleGraph.binomial_random-one)
+pub ruleset simps = (cond_var-neg, cond_var-bot, cond_var-zero, cond_var-const)

@@ -1,393 +1,389 @@
--- Copyright (c) 2024 Brendan Murphy. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Brendan Murphy
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Function types of a given heterogeneous arity
+-- # Iterations of a function
 --
--- This provides `Function.FromTypes`, such that `Function.FromTypes !⟨ α ， β ⟩ τ ≡ α → β → τ`. Note
--- that it is often preferable to use `((i : Fin n) → p i) → τ` in place of
--- `Function.FromTypes p τ`.
+-- In this file we prove simple properties of `Nat.iterate f n` a.k.a. `f ^⟨ n ⟩`:
 --
--- ## Main definitions
+-- * `Function.iterate-zero`, `Function.iterate-succ`, `Function.iterate-succ'`,
+--   `Function.iterate-add`, `Function.iterate-mul`: formulas for `f ^⟨ 0 ⟩`, `f ^⟨ n + 1 ⟩` (two
+--   versions), `f ^⟨ n + m ⟩`, and `f ^⟨ n * m ⟩`;
 --
--- * `Function.FromTypes p τ`: `n`-ary function p 0 → p 1 → ... → p (n - 1) → β.
+-- * `Function.iterate-id` : `id ^⟨ n ⟩ ≡ id`;
+--
+-- * `Injective.iterate`, `Surjective.iterate`, `Bijective.iterate` :
+--   iterates of an injective/surjective/bijective function belong to the same class;
+--
+-- * `LeftInverse.iterate`, `RightInverse.iterate`, `Function.Commute.iterate_left`,
+--   `Function.Commute.iterate_right`, `Function.Commute.iterate-iterate`:
+--   some properties of pairs of functions survive under iterations
+--
+-- * `Function.iterate_fixed`, `Function.Semiconj₂.iterate`: if `f` fixes a point (resp.,
+--   semiconjugates unary/binary operations), then so does `f ^⟨ n ⟩`.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Prelude.PUnit
-from mathlib.Data.Fin.VecNotation use []ᵥ, ◌::ᵥ◌
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Algebra use Fin-has_of_nat, Nat-has_add, Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_lt as Nat-has_lt, has_mul as Nat-has_mul, has_sub as Nat-has_sub
+from mathlib.Core.Data.Function use Injective, LeftInverse, RightInverse, Surjective
+from mathlib.Core.Prelude use id, ◌∘◌
+from mathlib.Logic.Function.Basic use Involutive
+from mathlib.Logic.Function.Conjugate use Semiconj
+from mathlib.Logic.Function.Defs use Bijective
 from mathlib.Prelude.Base use
-    #', Coded, Fin, U, U-coded, refl, suc, Π_coded, Π_coded', Σ_coded, ℕ, ◌+◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Fin-coded, Inhabited, default
-from std.Equiv use ◌≃◌
-mod Fin where
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-pub mod Matrix where
-  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons, vec_head, vec_tail
-mod Nat where
-  pub from mathlib.Base.Nat.Nat use add
-  pub from mathlib.Core.Prelude.Nat use Below, brec_on
+    Coded, List, ap, fun_ext, fun_ext⁻, funext_iff, in_all, in_eq, or_elim, refl, subst, suc, sym,
+    zero, Π_coded, ℕ, ≡_mere, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∙◌, ◌≡◌
+from mathlib.Solve.Omega use nat_arith
+from std.List use [], ◌∷◌
+use std.Logic.Iff
+pub mod Bijective where
+  pub from mathlib.Logic.Function.Defs.Bijective use fold, «unfold»
 
 pub mod Function where
-  pub mod FromTypes where
-    abbrev pub F {ℓ} :
-        (x : ℕ) (f : Nat.Below {motive = λ x. (Fin x → U {ℓ}) → U {ℓ} → U {ℓ}} x)
-        (y : Fin x → Type ℓ) ⦃cy : (a : Fin x) → Coded (y a)⦄ (z : Type ℓ) ⦃cz : Coded z⦄
-        → Type ℓ
-    F x f y z =
-        ((elim x as (λ x. (Fin x → U) → Nat.Below {motive = λ x. (Fin x → U) → U → U} x → U) [
-          | ℕ.zero ↦ λ _ _. ⟨ z ⟩
-          | suc _ ↦ λ x x''.
-              ⟨◌⟩ ((Matrix.vec_head x).carrier → (x''.0 (Matrix.vec_tail x) ⟨ z ⟩).carrier)
-                ⦃c = Π_coded ⦃a = (Matrix.vec_head x).coded⦄
-                  ⦃b = λ _. (x''.0 (Matrix.vec_tail x) ⟨ z ⟩).coded⦄⦄
-        ])
-          (λ a. ⟨ y a ⟩) f).carrier
+  pub from mathlib.Logic.Function.Conjugate.Function use Commute, Semiconj₂
+  pub from mathlib.Logic.Function.Conjugate.Function.Commute use refl as Commute-refl
+  unfoldable pub from mathlib.Logic.Function.Conjugate.Function use Commuteᵖ
 
-    abbrev pub F-coded {ℓ} :
-        {x : ℕ} {f : Nat.Below {motive = λ x. (Fin x → U {ℓ}) → U {ℓ} → U {ℓ}} x}
-        {y : Fin x → Type ℓ} ⦃cy : (a : Fin x) → Coded (y a)⦄ {z : Type ℓ} ⦃cz : Coded z⦄
-        → Coded (F x f y z)
-    F-coded {x} {f} {y} {z} =
-        ((elim x as (λ x. (Fin x → U) → Nat.Below {motive = λ x. (Fin x → U) → U → U {ℓ}} x → U) [
-          | ℕ.zero ↦ λ _ _. ⟨ z ⟩
-          | suc _ ↦ λ x x''.
-              ⟨◌⟩ ((Matrix.vec_head x).carrier → (x''.0 (Matrix.vec_tail x) ⟨ z ⟩).carrier)
-                ⦃c = Π_coded ⦃a = (Matrix.vec_head x).coded⦄
-                  ⦃b = λ _. (x''.0 (Matrix.vec_tail x) ⟨ z ⟩).coded⦄⦄
-        ])
-          (λ a. ⟨ y a ⟩) f).coded
+  pub mod Commute where
+    pub from mathlib.Logic.Function.Conjugate.Function.Commute use symm
 
-  -- The type of `n`-ary functions p 0 → p 1 → ... → p (n - 1) → τ.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub FromTypes {ℓ} :
-      {n : ℕ} (A : Fin n → Type ℓ) ⦃cA : (a : Fin n) → Coded (A a)⦄ (B : Type ℓ) ⦃cB : Coded B⦄
-      → Type ℓ
-  FromTypes {n} A B =
-      (Nat.brec_on {motive = λ x. (Fin x → U {ℓ}) → U {ℓ} → U {ℓ}} n
-        (λ t f a a'.
-          ⟨◌⟩
-            (FromTypes.F t f (λ a''. (a a'').carrier) ⦃cy = λ a''. (a a'').coded⦄ a'.carrier
-              ⦃cz = a'.coded⦄)
-            ⦃c = FromTypes.F-coded {y = λ a''. (a a'').carrier} ⦃cy = λ a''. (a a'').coded⦄
-              ⦃cz = a'.coded⦄⦄)
-        (λ a. ⟨ A a ⟩) ⟨ B ⟩).carrier
+  pub mod Semiconj₂ where
+    pub from mathlib.Logic.Function.Conjugate.Function.Semiconj₂ use comp, id_left
 
-  pub mod FromTypes where
-    abbrev pub coded {ℓ} :
-        {n : ℕ} {A : Fin n → Type ℓ} ⦃cA : (a : Fin n) → Coded (A a)⦄ {B : Type ℓ} ⦃cB : Coded B⦄
-        → Coded (FromTypes A B)
-    coded {n} {A} {B} =
-        (Nat.brec_on {motive = λ x. (Fin x → U {ℓ}) → U {ℓ} → U {ℓ}} n
-          (λ t f a a'.
-            ⟨◌⟩
-              (F t f (λ a''. (a a'').carrier) ⦃cy = λ a''. (a a'').coded⦄ a'.carrier
-                ⦃cz = a'.coded⦄)
-              ⦃c = F-coded {y = λ a''. (a a'').carrier} ⦃cy = λ a''. (a a'').coded⦄
-                ⦃cz = a'.coded⦄⦄)
-          (λ a. ⟨ A a ⟩) ⟨ B ⟩).coded
+pub mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use comp, eq_iff, id
 
-    pub zero {ℓ} : (p : Fin 0 → Type ℓ) ⦃cp : (a : Fin 0) → Coded (p a)⦄ (τ : Type ℓ) ⦃cτ : Coded τ⦄
-        → ⟨ FromTypes p τ ⟩ ≡ ⟨ τ ⟩
-    zero p τ = refl
+pub mod Involutive where
+  pub from mathlib.Logic.Function.Basic.Involutive use fold, «unfold»
 
-    pub nil {ℓ} : (τ : Type ℓ) ⦃cτ : Coded τ⦄
-        → ⟨ FromTypes (λ a. ([]ᵥ {α = U {ℓ}} a).carrier) ⦃cA = λ a. ([]ᵥ {α = U {ℓ}} a).coded⦄ τ ⟩
-          ≡ ⟨ τ ⟩
-    nil τ = refl
+pub mod LeftInverse where
+  pub from mathlib.Logic.Function.Basic.LeftInverse use comp
 
-    pub succ {ℓ} :
-        {n : ℕ} (p : Fin (n + 1) → Type ℓ) ⦃cp : (a : Fin (n + 1)) → Coded (p a)⦄ (τ : Type ℓ)
-        ⦃cτ : Coded τ⦄
-        → let h = Matrix.vec_head λ a. ⟨ p a ⟩ in
-          let t = Matrix.vec_tail λ a. ⟨ p a ⟩ in
-          let F = FromTypes (λ a. (t a).carrier) ⦃cA = λ a. (t a).coded⦄ τ in
-          ⟨ FromTypes p τ ⟩ ⦃c = coded ⦃cA = cp⦄⦄
-          ≡ ⟨ (h.carrier → F) ⟩
-              ⦃c = Π_coded' h.carrier (λ _. F) h.coded λ _. coded ⦃cA = λ a. (t a).coded⦄⦄
-    succ p τ = refl
+pub mod List where
+  pub from mathlib.Core.Prelude.List use length
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+  unfoldable pub from mathlib.Core.Prelude.List use foldl
 
-    pub cons {ℓ} :
-        {n : ℕ} (α : Type ℓ) ⦃cα : Coded α⦄ (p : Fin n → Type ℓ) ⦃cp : (a : Fin n) → Coded (p a)⦄
-        (τ : Type ℓ) ⦃cτ : Coded τ⦄
-        → ⟨ FromTypes (λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).carrier) ⦃cA = _⦄ τ ⟩
-            ⦃c = coded ⦃cA = λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).coded⦄⦄
-          ≡ ⟨ (α → FromTypes p τ) ⟩ ⦃c = Π_coded' α (λ _. FromTypes p τ) cα λ _. coded {B = τ}⦄
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Matrix.vec_head
-        Matrix.vec_tail
-    cons α p τ = refl
+pub mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      add-succ, add_assoc, add_comm, add_right_comm, le_total, mul-succ, mul-zero, mul_comm,
+      sub-add_cancel, sub-eq-zero_of_le, succ-pred-eq_of_pos, zero-add
+  pub from mathlib.Base.Nat.Nat use pred
 
-  -- The equivalence between `0`-ary heterogeneous functions into `τ` and `τ`.
-  unfoldable pub from_types_zero_equiv {ℓ} :
-      (p : Fin 0 → Type ℓ) ⦃cp : (a : Fin 0) → Coded (p a)⦄ (τ : Type ℓ) ⦃cτ : Coded τ⦄
-      → FromTypes p τ ≃ τ
-  from_types_zero_equiv p τ = Equiv.refl (FromTypes p τ) ⦃cα = FromTypes.coded {A = p}⦄
+pub mod Pi where
+  unfoldable pub from mathlib.Logic.Function.Defs.Pi use map
 
-  pub mod FromTypes where
-    mod _ {ℓ} (p : Fin 0 → Type ℓ) ⦃cp : (a : Fin 0) → Coded (p a)⦄ (τ : Type ℓ) ⦃cτ : Coded τ⦄
-        (a : FromTypes p τ) where
-      pub zero-equiv_symm_apply : ⟦ Equiv.symm (from_types_zero_equiv p τ) ⟧ a ≡ a
-      unfolding DFunLike.coe Equiv.refl from_types_zero_equiv
-      zero-equiv_symm_apply = refl
+pub mod Semiconj where
+  pub from mathlib.Logic.Function.Conjugate.Semiconj use
+      comp-eq, comp_right, eq, fold, id_right, trans
 
-      pub zero-equiv_apply : ⟦ from_types_zero_equiv p τ ⟧ a ≡ a
-      unfolding DFunLike.coe Equiv.refl from_types_zero_equiv
-      zero-equiv_apply = refl
+pub mod Surjective where
+  pub from mathlib.Core.Data.Function.Surjective use comp, id
 
-  -- The equivalence between `[]ᵥ`-ary heterogeneous functions into `τ` and `τ`.
-  unfoldable pub from_types_nil_equiv {ℓ} : (τ : Type ℓ) ⦃cτ : Coded τ⦄
-      → FromTypes (λ a. ([]ᵥ {α = U {ℓ}} a).carrier) ⦃cA = λ a. ([]ᵥ {α = U {ℓ}} a).coded⦄ τ ≃ τ
-  from_types_nil_equiv τ =
-      from_types_zero_equiv (λ a. ([]ᵥ {α = U} a).carrier) ⦃cp = λ a. ([]ᵥ {α = U} a).coded⦄ τ
+pub mod Nat where
+  -- Iterate a function.
+  unfoldable pub iterate {ℓ} : {α : Type ℓ} (op : α → α) → ℕ → α → α
+  iterate op zero a' = a'
+  iterate op (suc k) a' = iterate op k (op a')
 
-  pub mod FromTypes where
-    mod _ {ℓ} (τ : Type ℓ) ⦃cτ : Coded τ⦄
-        (a : FromTypes
-          (λ a. ([]ᵥ {α = U {ℓ}} a).carrier)
-          ⦃cA = λ a. ([]ᵥ {α = U {ℓ}} a).coded⦄
-          τ) where
-      pub nil-equiv_apply : ⟦ from_types_nil_equiv τ ⟧ a ≡ a
-      unfolding DFunLike.coe Equiv.refl from_types_nil_equiv from_types_zero_equiv
-      nil-equiv_apply = refl
-
-      pub nil-equiv_symm_apply : ⟦ Equiv.symm (from_types_nil_equiv τ) ⟧ a ≡ a
-      unfolding DFunLike.coe Equiv.refl from_types_nil_equiv from_types_zero_equiv
-      nil-equiv_symm_apply = refl
-
-  -- The equivalence between `p`-ary heterogeneous functions into `τ` and function from
-  -- `Matrix.vec_head p` to `(Matrix.vec_tail p)`-ary heterogeneous functions into `τ`.
-  unfoldable pub from_types_succ_equiv {ℓ} :
-      {n : ℕ} (p : Fin (n + 1) → Type ℓ) ⦃cp : (a : Fin (n + 1)) → Coded (p a)⦄ (τ : Type ℓ)
-      ⦃cτ : Coded τ⦄
-      → FromTypes p τ ≃ (
-          (Matrix.vec_head λ a. ⟨ p a ⟩).carrier
-          → FromTypes
-              (λ a. (Matrix.vec_tail (λ a. ⟨ p a ⟩) a).carrier)
-              ⦃cA = λ a. (Matrix.vec_tail (λ a. ⟨ p a ⟩) a).coded⦄
-              τ)
-  from_types_succ_equiv p ⦃cp⦄ τ = Equiv.refl (FromTypes p τ) ⦃cα = FromTypes.coded ⦃cA = cp⦄⦄
-
-  pub mod FromTypes where
-    mod _ {ℓ} {n : ℕ} (p : Fin (n + 1) → Type ℓ) ⦃cp : (a : Fin (n + 1)) → Coded (p a)⦄ (τ : Type ℓ)
-        ⦃cτ : Coded τ⦄ (a : FromTypes p τ) where
-      pub succ-equiv_symm_apply :
-          let instance ccτ' = coded ⦃cA = cp⦄ {B = τ} in
-          ⟦ Equiv.symm (from_types_succ_equiv p τ) ⟧ a ≡ a
-      unfolding DFunLike.coe Equiv.refl from_types_succ_equiv
-      succ-equiv_symm_apply = refl
-
-      pub succ-equiv_apply :
-          let instance ccτ' =
-            Π_coded'
-              (Matrix.vec_head λ a. ⟨ p a ⟩).carrier
-              (λ _.
-                FromTypes
-                  (λ a. (Matrix.vec_tail (λ a. ⟨ p a ⟩) a).carrier)
-                  ⦃cA = λ a. (Matrix.vec_tail (λ a. ⟨ p a ⟩) a).coded⦄
-                  τ)
-              (Matrix.vec_head λ a. ⟨ p a ⟩).coded
-              λ _. coded ⦃cA = λ a. (Matrix.vec_tail (λ a. ⟨ p a ⟩) a).coded⦄ in
-          ⟦ from_types_succ_equiv p τ ⟧ a ≡ a
-      unfolding DFunLike.coe Equiv.refl from_types_succ_equiv
-      succ-equiv_apply = refl
-
-  -- The equivalence between `(Matrix.vec_cons α p)`-ary heterogeneous functions into `τ` and
-  -- function from `α` to `p`-ary heterogeneous functions into `τ`.
-  unfoldable pub from_types_cons_equiv {ℓ} :
-      {n : ℕ} (α : Type ℓ) ⦃cα : Coded α⦄ (p : Fin n → Type ℓ) ⦃cp : (a : Fin n) → Coded (p a)⦄
-      (τ : Type ℓ) ⦃cτ : Coded τ⦄
-      → FromTypes
-          (λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).carrier)
-          ⦃cA = λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).coded⦄
-          τ
-        ≃ (α → FromTypes p τ)
-  unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Matrix.vec_head
-      Matrix.vec_tail
-  from_types_cons_equiv α p τ =
-      from_types_succ_equiv (λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).carrier)
-        ⦃cp = λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).coded⦄ τ
-
-  pub mod FromTypes where
-    unfoldable abbrev pub cons-equiv_symm_apply-cast {ℓ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ {a : ℕ} {α₂ : Fin a → Type ℓ}
-        ⦃cα₂ : (a : Fin a) → Coded (α₂ a)⦄
-        (x : ((elim (Nat.add a 0)
-            as (λ t.
-              ((Fin t → U {ℓ}) → U {ℓ} → U {ℓ})
-              × Nat.Below {motive = λ x. (Fin x → U {ℓ}) → U {ℓ} → U {ℓ}} t) [
-                | ℕ.zero ↦
-                    (λ x α.
-                        ⟨◌⟩
-                          (F ℕ.zero PUnit.unit
-                            (λ a. (x a).carrier)
-                            ⦃cy = λ a. (x a).coded⦄
-                            α.carrier
-                            ⦃cz = α.coded⦄)
-                          ⦃c = F-coded {x = ℕ.zero} {f = PUnit.unit} ⦃cy = λ a. (x a).coded⦄
-                            ⦃cz = α.coded⦄⦄,
-                      record {})
-                | suc (n → n_ih) ↦
-                    (λ x α.
-                        ⟨◌⟩
-                          (F
-                            (suc n)
-                            n_ih
-                            (λ a. (x a).carrier)
-                            ⦃cy = λ a. (x a).coded⦄
-                            α.carrier
-                            ⦃cz = α.coded⦄)
-                          ⦃c = F-coded {x = suc n} {f = n_ih} ⦃cy = λ a. (x a).coded⦄
-                            ⦃cz = α.coded⦄⦄,
-                      n_ih)
-              ]).0
-          (Matrix.vec_tail (⟨ α₁ ⟩ ::ᵥ λ a. ⟨ α₂ a ⟩))
-          ⟨ α₃ ⟩).carrier)
-        → FromTypes α₂ α₃
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Matrix.vec_tail
-    cons-equiv_symm_apply-cast x = x
-
-pub mod Matrix where
-  unfoldable abbrev pub vec_head-cast_vec_head_cons {ℓ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {a : ℕ} {α₂ : Fin a → Type ℓ}
-      ⦃cα₂ : (a : Fin a) → Coded (α₂ a)⦄ (x : α₁)
-      → (vec_head (◌::ᵥ◌ ⟨ α₁ ⟩ λ a. ⟨ α₂ a ⟩)).carrier
-  unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go vec_cons vec_head
-  vec_head-cast_vec_head_cons x = x
+infixl 1024 ◌^⟨◌⟩
+abbrev pub ◌^⟨◌⟩ {ℓ} : {α : Type ℓ} (f : α → α) (n : ℕ) → α → α
+◌^⟨◌⟩ f n a = Nat.iterate f n a
 
 pub mod Function where
-  pub mod FromTypes where
-    pub cons-equiv_symm_apply {ℓ} :
-        {n : ℕ} (α : Type ℓ) ⦃cα : Coded α⦄ (p : Fin n → Type ℓ) ⦃cp : (a : Fin n) → Coded (p a)⦄
-        (τ : Type ℓ) ⦃cτ : Coded τ⦄
-        (a : FromTypes
-          (λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).carrier)
-          ⦃cA = λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).coded⦄
-          τ)
-        → let instance ccτ = Π_coded' α (λ _. FromTypes p τ) cα λ _. coded {B = τ} in
-          let instance ccτ' = coded ⦃cA = λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).coded⦄ {B = τ} in
-          ⟦ Equiv.symm (from_types_cons_equiv α p τ) ⟧
-            (λ a'. cons-equiv_symm_apply-cast {α₂ = p} (a (Matrix.vec_head-cast_vec_head_cons a')))
-          ≡ a
-    unfolding DFunLike.coe Equiv.refl from_types_cons_equiv from_types_succ_equiv
-    cons-equiv_symm_apply α p τ a = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → α) where
+    pub iterate-zero : f ^⟨ 0 ⟩ ≡ id
+    unfolding Nat.iterate
+    iterate-zero = refl
 
-    unfoldable abbrev pub cons-equiv_apply-cast_from_types {ℓ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₃ : Type ℓ} ⦃cα₃ : Coded α₃⦄ {a : ℕ} {α₂ : Fin a → Type ℓ}
-        ⦃cα₂ : (a : Fin a) → Coded (α₂ a)⦄ (x : FromTypes α₂ α₃)
-        → ((elim (Nat.add a 0)
-              as (λ t.
-                ((Fin t → U {ℓ}) → U {ℓ} → U {ℓ})
-                × Nat.Below {motive = λ x. (Fin x → U {ℓ}) → U {ℓ} → U {ℓ}} t) [
-                  | ℕ.zero ↦
-                      (λ x α.
-                          ⟨◌⟩
-                            (F ℕ.zero PUnit.unit
-                              (λ a. (x a).carrier)
-                              ⦃cy = λ a. (x a).coded⦄
-                              α.carrier
-                              ⦃cz = α.coded⦄)
-                            ⦃c = F-coded {x = ℕ.zero} {f = PUnit.unit} ⦃cy = λ a. (x a).coded⦄
-                              ⦃cz = α.coded⦄⦄,
-                        record {})
-                  | suc (n → n_ih) ↦
-                      (λ x α.
-                          ⟨◌⟩
-                            (F
-                              (suc n)
-                              n_ih
-                              (λ a. (x a).carrier)
-                              ⦃cy = λ a. (x a).coded⦄
-                              α.carrier
-                              ⦃cz = α.coded⦄)
-                            ⦃c = F-coded {x = suc n} {f = n_ih} ⦃cy = λ a. (x a).coded⦄
-                              ⦃cz = α.coded⦄⦄,
-                        n_ih)
-                ]).0
-            (Matrix.vec_tail (⟨ α₁ ⟩ ::ᵥ λ a. ⟨ α₂ a ⟩))
-            ⟨ α₃ ⟩).carrier
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Matrix.vec_tail
-    cons-equiv_apply-cast_from_types x = x
+    pub iterate-zero_apply : (x : α) → (f ^⟨ 0 ⟩) x ≡ x
+    unfolding Nat.iterate
+    iterate-zero_apply x = refl
 
-    unfoldable abbrev pub cons-equiv_apply-cast {ℓ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {a : ℕ} {α₂ : Fin a → Type ℓ}
-        ⦃cα₂ : (a : Fin a) → Coded (α₂ a)⦄
-        (x : (Matrix.vec_head (◌::ᵥ◌ ⟨ α₁ ⟩ λ a. ⟨ α₂ a ⟩)).carrier)
-        → α₁
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Matrix.vec_head
-    cons-equiv_apply-cast x = x
+    pub iterate-succ : (n : ℕ) → f ^⟨ suc n ⟩ ≡ f ^⟨ n ⟩ ∘ f
+    unfolding Nat.iterate
+    iterate-succ n = refl
 
-    pub cons-equiv_apply {ℓ} :
-        {n : ℕ} (α : Type ℓ) ⦃cα : Coded α⦄ (p : Fin n → Type ℓ) ⦃cp : (a : Fin n) → Coded (p a)⦄
-        (τ : Type ℓ) ⦃cτ : Coded τ⦄
-        (a : FromTypes
-          (λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).carrier)
-          ⦃cA = λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).coded⦄
-          τ)
-        → let instance ccτ = Π_coded' α (λ _. FromTypes p τ) cα λ _. coded {B = τ} in
-          let instance ccτ' = coded ⦃cA = λ a. ((⟨ α ⟩ ::ᵥ λ a. ⟨ p a ⟩) a).coded⦄ {B = τ} in
-          (λ a'.
-            cons-equiv_apply-cast_from_types {α₂ = p}
-              (⟦ from_types_cons_equiv α p τ ⟧ a (cons-equiv_apply-cast a')))
-          ≡ a
-    unfolding DFunLike.coe Equiv.refl from_types_cons_equiv from_types_succ_equiv Matrix.vec_cons
-        Matrix.vec_head Matrix.vec_tail
-    cons-equiv_apply α p τ a = refl
+    pub iterate-succ_apply : (n : ℕ) (x : α) → (f ^⟨ suc n ⟩) x ≡ (f ^⟨ n ⟩) (f x)
+    unfolding Nat.iterate
+    iterate-succ_apply n x = refl
 
-    -- Constant `n`-ary function with value `t`.
-    unfoldable pub const {ℓ} :
-        {n : ℕ} (p : Fin n → Type ℓ) ⦃cp : (a : Fin n) → Coded (p a)⦄ {τ : Type ℓ} ⦃cτ : Coded τ⦄
-        (t : τ)
-        → FromTypes p τ
-    const {n = ℕ.zero} _ t' = t'
-    const {n = suc n'} p' ⦃cp = cp'⦄ ⦃cτ = cτ'⦄ t' = λ _.
-        const (λ a. (Matrix.vec_tail (λ a. ⟨ p' a ⟩) a).carrier)
-          ⦃cp = λ a. (Matrix.vec_tail (λ a. ⟨ p' a ⟩) a).coded⦄ t'
+  pub iterate-id {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (n : ℕ) → id {α = α} ^⟨ n ⟩ ≡ id
+  unfolding Nat.iterate
+  iterate-id zero = refl
+  iterate-id (suc n) = iterate-succ id n ∙ ap (λ g. g ∘ id) (iterate-id n)
 
-    pub const-zero {ℓ} :
-        (p : Fin 0 → Type ℓ) ⦃cp : (a : Fin 0) → Coded (p a)⦄ {τ : Type ℓ} ⦃cτ : Coded τ⦄ (t : τ)
-        → const p t ≡ t
-    unfolding const
-    const-zero p t = refl
+  pub iterate-add {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → α) (m n : ℕ) → f ^⟨ m + n ⟩ ≡ f ^⟨ m ⟩ ∘ f ^⟨ n ⟩
+  unfolding Nat.iterate
+  iterate-add f m zero = refl
+  iterate-add f m (suc n) =
+      rw (Nat.add-succ m n, iterate-succ f (m + n), iterate-succ f n, iterate-add f m n)
 
-    pub const-succ {ℓ} :
-        {n : ℕ} (p : Fin (n + 1) → Type ℓ) ⦃cp : (a : Fin (n + 1)) → Coded (p a)⦄ {τ : Type ℓ}
-        ⦃cτ : Coded τ⦄ (t : τ)
-        → const p t ≡ λ _. const (λ a. (Matrix.vec_tail (λ a. ⟨ p a ⟩) a).carrier) ⦃cp = _⦄ t
-    unfolding const
-    const-succ p t = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → α) where
+    pub iterate-add_apply : (m n : ℕ) (x : α) → (f ^⟨ m + n ⟩) x ≡ (f ^⟨ m ⟩) ((f ^⟨ n ⟩) x)
+    iterate-add_apply m n x = rw (iterate-add f m n)
 
-pub mod Matrix where
-  unfoldable abbrev pub vec_head-cast_vec_head {ℓ} :
-      {a : ℕ} {α : Fin (a + 1) → Type ℓ} ⦃cα : (a : Fin (a + 1)) → Coded (α a)⦄ (x : α (#' 0))
-      → (vec_head {n = Nat.add a 0} λ a. ⟨ α a ⟩).carrier
-  unfolding vec_head
-  vec_head-cast_vec_head x = x
+    pub iterate-one : f ^⟨ 1 ⟩ ≡ f
+    unfolding Nat.iterate
+    iterate-one = refl
+
+  pub iterate-mul {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → α) (m n : ℕ) → f ^⟨ m * n ⟩ ≡ f ^⟨ m ⟩ ^⟨ n ⟩
+  unfolding Nat.iterate
+  iterate-mul f m zero = ap (λ k. f ^⟨ k ⟩) (Nat.mul-zero m)
+  iterate-mul f m (suc n) =
+      ap (λ k. f ^⟨ k ⟩) (Nat.mul-succ m n)
+      ∙ iterate-add f (m * n) m
+      ∙ ap (λ g. g ∘ f ^⟨ m ⟩) (iterate-mul f m n)
+      ∙ sym (iterate-succ (f ^⟨ m ⟩) n)
+
+  pub iterate_fixed {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {x : α} (h : f x ≡ x) (n : ℕ) → (f ^⟨ n ⟩) x ≡ x
+  unfolding Nat.iterate
+  iterate_fixed h zero = refl
+  iterate_fixed {f} {x} h (suc n) = iterate-succ_apply f n x ∙ ap (f ^⟨ n ⟩) h ∙ iterate_fixed h n
+
+  -- If a function `g` is invariant under composition with a function `f` (i.e., `g ∘ f ≡ g`), then
+  -- `g` is invariant under composition with any iterate of `f`.
+  pub iterate_invariant {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → α} {g : α → β}
+      (h : g ∘ f ≡ g) (n : ℕ)
+      → g ∘ f ^⟨ n ⟩ ≡ g
+  unfolding Nat.iterate
+  iterate_invariant h zero = refl
+  iterate_invariant {f} h (suc m) =
+      fun_ext λ a. fun_ext⁻ (iterate_invariant h m) (f a) ∙ fun_ext⁻ h a
+
+pub mod Injective where
+  pub iterate {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} (Hinj : Injective f) (n : ℕ) → Injective (f ^⟨ n ⟩)
+  unfolding Nat.iterate
+  iterate Hinj zero = id
+  iterate {f} Hinj (suc n) = rw (Function.iterate-succ f n) (comp (iterate Hinj n) Hinj)
+
+pub mod Surjective where
+  pub iterate {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} (Hsurj : Surjective f) (n : ℕ) → Surjective (f ^⟨ n ⟩)
+  unfolding Nat.iterate
+  iterate Hsurj zero = id
+  iterate {f} Hsurj (suc n) = rw (Function.iterate-succ f n) (comp (iterate Hsurj n) Hsurj)
+
+pub mod Bijective where
+  pub iterate {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} (Hbij : Bijective f) (n : ℕ) → Bijective (f ^⟨ n ⟩)
+  iterate Hbij n = fold (Injective.iterate (Bijective.unfold Hbij).0 n,
+      Surjective.iterate (Bijective.unfold Hbij).1 n)
+
+pub mod Semiconj where
+  pub iterate_right {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} {ga : α → α} {gb : β → β}
+      (h : Semiconj f ga gb) (n : ℕ)
+      → Semiconj f (ga ^⟨ n ⟩) (gb ^⟨ n ⟩)
+  unfolding Nat.iterate
+  iterate_right h zero = id_right
+  iterate_right {ga} {gb} h (suc n) =
+      rw (Function.iterate-succ ga n, Function.iterate-succ gb n) (comp_right (iterate_right h n) h)
+
+  pub iterate_left {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {g : ℕ → α → α}
+      (H : (n : ℕ) → Semiconj f (g n) (g (n + 1))) (n k : ℕ)
+      → Semiconj (f ^⟨ n ⟩) (g k) (g (n + k))
+  unfolding Nat.iterate
+  iterate_left {g} H zero k = fold λ x. ap (λ m. g m x) (sym (Nat.zero-add k))
+  iterate_left {f} {g} H (suc n) k =
+      subst (λ m. Semiconj (f ^⟨ suc n ⟩) (g k) (g m))
+        (sym (Nat.add_right_comm n 1 k ∙ Nat.add_assoc n k 1))
+        (trans (H k) (iterate_left H n (k + 1)))
 
 pub mod Function where
-  pub mod FromTypes where
-    pub const-succ_apply {ℓ} :
-        {n : ℕ} (p : Fin (n + 1) → Type ℓ) ⦃cp : (a : Fin (n + 1)) → Coded (p a)⦄ {τ : Type ℓ}
-        ⦃cτ : Coded τ⦄ (t : τ) (x : p (#' 0))
-        → const p t (Matrix.vec_head-cast_vec_head x)
-          ≡ const (λ a. (Matrix.vec_tail (λ a. ⟨ p a ⟩) a).carrier) ⦃cp = _⦄ t
-    unfolding const
-    const-succ_apply p t x = refl
+  pub mod Commute where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      pub iterate_right : {f g : α → α} (h : Commute f g) (n : ℕ) → Commute f (g ^⟨ n ⟩)
+      unfolding Commuteᵖ
+      iterate_right h n = grind Semiconj.iterate_right
 
-    abbrev pub inhabited {ℓ} :
-        {τ : Type ℓ} ⦃cτ : Coded τ⦄ ⦃inhτ : Inhabited τ⦄ {n : ℕ} {p : Fin n → Type ℓ}
-        ⦃cp : (a : Fin n) → Coded (p a)⦄
-        → Inhabited (FromTypes p τ)
-    inhabited {p} = record { default = const p default }
+      pub iterate_left : {f g : α → α} (h : Commute f g) (n : ℕ) → Commute (f ^⟨ n ⟩) g
+      iterate_left h n = search (iterate_right, symm)
+
+      mod _ {f g : α → α} (h : Commute f g) where
+        pub iterate-iterate : (m n : ℕ) → Commute (f ^⟨ m ⟩) (g ^⟨ n ⟩)
+        iterate-iterate m n = search (iterate_left, iterate_right)
+
+        pub iterate-eq_of_map-eq : (n : ℕ) {x : α} (hx : f x ≡ g x) → (f ^⟨ n ⟩) x ≡ (g ^⟨ n ⟩) x
+        unfolding Commuteᵖ Nat.iterate
+        iterate-eq_of_map-eq n {x} hx = go n
+          where
+            go : (k : ℕ) → (f ^⟨ k ⟩) x ≡ (g ^⟨ k ⟩) x
+            go zero = refl
+            go (suc k) =
+                fun_ext⁻ (iterate-succ f k) x
+                ∙ ap (f ^⟨ k ⟩) hx
+                ∙ Semiconj.eq (iterate_left h k) x
+                ∙ ap g (go k)
+                ∙ Semiconj.eq (iterate_right (Commute-refl g) k) x
+                ∙ sym (fun_ext⁻ (iterate-succ g k) x)
+
+        pub comp-iterate : (n : ℕ) → (f ∘ g) ^⟨ n ⟩ ≡ f ^⟨ n ⟩ ∘ g ^⟨ n ⟩
+        unfolding Commuteᵖ Nat.iterate
+        comp-iterate n = go n
+          where
+            go : (k : ℕ) → (f ∘ g) ^⟨ k ⟩ ≡ f ^⟨ k ⟩ ∘ g ^⟨ k ⟩
+            go zero = refl
+            go (suc k) = fun_ext λ x.
+                fun_ext⁻ (iterate-succ (f ∘ g) k) x
+                ∙ fun_ext⁻ (go k) (f (g x))
+                ∙ ap (f ^⟨ k ⟩) (sym (Semiconj.eq (iterate_right h k) (g x)))
+                ∙ sym (ap (λ y. (f ^⟨ k ⟩) (f y)) (fun_ext⁻ (iterate-succ g k) x))
+                ∙ sym (fun_ext⁻ (iterate-succ f k) ((g ^⟨ suc k ⟩) x))
+
+      pub iterate_self : (f : α → α) (n : ℕ) → Commute (f ^⟨ n ⟩) f
+      iterate_self f n = search (iterate_left, Commute-refl)
+
+      pub self_iterate : (f : α → α) (n : ℕ) → Commute f (f ^⟨ n ⟩)
+      self_iterate f n = search (iterate_right, Commute-refl)
+
+      pub iterate-iterate_self : (f : α → α) (m n : ℕ) → Commute (f ^⟨ m ⟩) (f ^⟨ n ⟩)
+      iterate-iterate_self f m n = search (iterate-iterate, Commute-refl)
+
+  pub mod Semiconj₂ where
+    pub iterate {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} {op : α → α → α} (hf : Semiconj₂ f op op) (n : ℕ)
+        → Semiconj₂ (f ^⟨ n ⟩) op op
+    unfolding Nat.iterate
+    iterate {f} {op} hf n = go n
+      where
+        go : (k : ℕ) → Semiconj₂ (f ^⟨ k ⟩) op op
+        go zero = id_left op
+        go (suc k) = rw (iterate-succ f k) (comp (go k) hf)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (f : α → α) where
+    pub iterate-succ' : (n : ℕ) → f ^⟨ suc n ⟩ ≡ f ∘ f ^⟨ n ⟩
+    unfolding Commuteᵖ
+    iterate-succ' n = rw (iterate-succ f n) (sym (Semiconj.comp-eq (Commute.self_iterate f n)))
+
+    pub iterate-succ_apply' : (n : ℕ) (x : α) → (f ^⟨ suc n ⟩) x ≡ f ((f ^⟨ n ⟩) x)
+    iterate-succ_apply' n x = rw (iterate-succ' n)
+
+    pub iterate-pred-comp_of_pos : {n : ℕ} (hn : 0 < n) → f ^⟨ Nat.pred n ⟩ ∘ f ≡ f ^⟨ n ⟩
+    iterate-pred-comp_of_pos hn = rw (← iterate-succ f, Nat.succ-pred-eq_of_pos hn)
+
+    pub comp-iterate-pred_of_pos : {n : ℕ} (hn : 0 < n) → f ∘ f ^⟨ Nat.pred n ⟩ ≡ f ^⟨ n ⟩
+    comp-iterate-pred_of_pos hn = rw (← iterate-succ', Nat.succ-pred-eq_of_pos hn)
+
+unfoldable abbrev pub cast_iterate {ℓ κ} :
+    {α₁ : Type ℓ} {α₂ : α₁ → Type κ} {a : α₁ → α₁} {b : α₁} (x : α₂ b) → α₂ ((a ^⟨ 0 ⟩) b)
+unfolding Nat.iterate
+cast_iterate x = x
+
+pub mod Function where
+  pub mod Iterate where
+    unfoldable abbrev pub rec-cast_iterate_succ {ℓ κ} :
+        {α₁ : Type ℓ} {α₂ : α₁ → Type κ} {a : α₁ → α₁} {b : α₁} {c : ℕ} (x : α₂ ((a ^⟨ c ⟩) (a b)))
+        → α₂ ((a ^⟨ suc c ⟩) b)
+    unfolding Nat.iterate
+    rec-cast_iterate_succ x = x
+
+    -- A recursor for the iterate of a function.
+    unfoldable pub rec {ℓ κ} :
+        {α : Type ℓ} (motive : α → Type κ) {a : α} (arg : motive a) {f : α → α}
+        (app : (a : α) → motive a → motive (f a)) (n : ℕ)
+        → motive ((f ^⟨ n ⟩) a)
+    rec motive {a = a'} arg' {f} app zero = cast_iterate {α₂ = motive} {a = f} {b = a'} arg'
+    rec motive {a = a'} arg' {f} app (suc m) =
+        Iterate.rec-cast_iterate_succ {α₂ = motive} {a = f} {b = a'} {c = m}
+          (rec motive {a = f a'} (app a' arg') {f = f} app m)
+
+    pub rec_zero {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ (motive : α → Type κ) ⦃c_motive : (a : α) → Coded (motive a)⦄
+        {f : α → α} (app : (a : α) → motive a → motive (f a)) {a : α} (arg : motive a)
+        → rec motive arg app 0 ≡ cast_iterate {α₂ = motive} arg
+    unfolding rec cast_iterate
+    rec_zero motive app arg = refl
+
+pub mod LeftInverse where
+  pub iterate {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f g : α → α} (hg : LeftInverse g f) (n : ℕ)
+      → LeftInverse (g ^⟨ n ⟩) (f ^⟨ n ⟩)
+  unfolding Nat.iterate
+  iterate {f} {g} hg n = go n
+    where
+      go : (k : ℕ) → LeftInverse (g ^⟨ k ⟩) (f ^⟨ k ⟩)
+      go zero = in_all λ x. in_eq refl
+      go (suc k) =
+          subst (λ h. LeftInverse h (f ^⟨ suc k ⟩)) (sym (Function.iterate-succ g k))
+            (subst (LeftInverse (g ^⟨ k ⟩ ∘ g)) (sym (Function.iterate-succ' f k))
+              (comp {f = g} {h = g ^⟨ k ⟩} hg (go k)))
+
+pub mod RightInverse where
+  pub iterate {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f g : α → α} (hg : RightInverse g f) (n : ℕ)
+      → RightInverse (g ^⟨ n ⟩) (f ^⟨ n ⟩)
+  iterate hg n = LeftInverse.iterate hg n
+
+pub mod Function where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub iterate_comm : (f : α → α) (m n : ℕ) → f ^⟨ n ⟩ ^⟨ m ⟩ ≡ f ^⟨ m ⟩ ^⟨ n ⟩
+    iterate_comm f m n =
+        sym (iterate-mul f n m) ∙ ap (Nat.iterate f) (Nat.mul_comm n m) ∙ iterate-mul f m n
+
+    pub iterate-Commute : (m n : ℕ) → Commute (λ (f : α → α). f ^⟨ m ⟩) λ f. f ^⟨ n ⟩
+    unfolding Commuteᵖ
+    iterate-Commute m n = Semiconj.fold λ f. iterate_comm f m n
+
+    pub iterate-add-eq-iterate : {f : α → α} {m n : ℕ} {a : α} (hf : Injective f)
+        → (f ^⟨ m + n ⟩) a ≡ (f ^⟨ n ⟩) a ↔ (f ^⟨ m ⟩) a ≡ a
+    iterate-add-eq-iterate {f} {m} {n} {a} hf =
+        let step : ((f ^⟨ m + n ⟩) a ≡ (f ^⟨ n ⟩) a) ↔ ((f ^⟨ n ⟩) ((f ^⟨ m ⟩) a) ≡ (f ^⟨ n ⟩) a) =
+          rw (Nat.add_comm m n, iterate-add_apply f n m a) Iff.rfl in
+        Iff.trans step (Injective.eq_iff (Injective.iterate hf n))
+
+    pub iterate_cancel_of_add : {f : α → α} {m n : ℕ} {a : α} (hf : Injective f)
+        → (f ^⟨ m + n ⟩) a ≡ (f ^⟨ n ⟩) a
+        → (f ^⟨ m ⟩) a ≡ a
+    iterate_cancel_of_add hf h = grind (nat_arith, iterate-add-eq-iterate)
+
+    pub iterate_cancel :
+        {f : α → α} {m n : ℕ} {a : α} (hf : Injective f) (ha : (f ^⟨ m ⟩) a ≡ (f ^⟨ n ⟩) a)
+        → (f ^⟨ m - n ⟩) a ≡ a
+    unfolding Nat.iterate
+    iterate_cancel {m} {n} hf ha =
+        or_elim (Nat.le_total m n) (λ h. rw (Nat.sub-eq-zero_of_le h) refl)
+          λ h. iterate_cancel_of_add {m = m - n} {n = n} hf (rw (Nat.sub-add_cancel h) ha)
+
+pub mod Involutive where
+  pub iff_iter_2_eq-id {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {f : α → α} → Involutive f ↔ f ^⟨ 2 ⟩ ≡ id
+  unfolding Nat.iterate
+  iff_iter_2_eq-id = (λ h. funext_iff.1 (Involutive.unfold h), λ h. fold (funext_iff.0 h))
+
+pub mod List where
+  pub foldl-const {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : α → α) (a : α) (l : List β)
+      → foldl (λ b _. f b) a l ≡ (f ^⟨ length l ⟩) a
+  unfolding foldl Nat.iterate
+  foldl-const f a [] = refl
+  foldl-const f a (b ∷ l) = foldl-const f (f a) l
+
+  pub foldr-const {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ (f : β → β) (b : β) (l : List α)
+      → foldr (λ _. f) b l ≡ (f ^⟨ length l ⟩) b
+  unfolding foldr Nat.iterate
+  foldr-const f b [] = refl
+  foldr-const f b (x ∷ l) =
+      ap f (foldr-const f b l) ∙ sym (Function.iterate-succ_apply' f (length l) b)
+
+pub mod Pi where
+  pub map-iterate {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      (f : (i : ι) → α i → α i) (n : ℕ)
+      → map f ^⟨ n ⟩ ≡ map λ i. f i ^⟨ n ⟩
+  unfolding Nat.iterate map
+  map-iterate f n = go n
+    where
+      go : (k : ℕ) → map f ^⟨ k ⟩ ≡ map λ i. f i ^⟨ k ⟩
+      go zero = refl
+      go (suc k) =
+          rw (Function.iterate-succ (map f) k, go k)
+            (fun_ext λ g. fun_ext λ i. sym (fun_ext⁻ (Function.iterate-succ (f i) k) (g i)))
 
 -- ── rulesets
-pub ruleset simps = (Function.FromTypes.cons-equiv_symm_apply,
-    Function.FromTypes.succ-equiv_symm_apply, Function.FromTypes.const-succ,
-    Function.FromTypes.nil-equiv_apply, Function.FromTypes.zero-equiv_symm_apply,
-    Function.FromTypes.zero-equiv_apply, Function.FromTypes.succ-equiv_apply,
-    Function.FromTypes.cons-equiv_apply, Function.FromTypes.nil-equiv_symm_apply,
-    Function.FromTypes.const-zero)
-
-pub ruleset unmarked = (Function.FromTypes.inhabited)
+pub ruleset simps = (Function.iterate-succ, Function.iterate-one, Pi.map-iterate,
+    Function.iterate-zero, Function.iterate-id)

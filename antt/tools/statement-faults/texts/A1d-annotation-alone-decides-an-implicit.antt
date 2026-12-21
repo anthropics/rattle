@@ -1,18 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The implicit `{n}` of `idx` is decided by a λ binder's annotation alone: `u` is 1 as written. In a body the annotation stays in the term, so a
--- filling that does not fit it is refused when the kernel admits `u`.
--- WATCH: u
+-- The annotation says `Bool`, the domain is `ℕ`. In a body the annotation stays in the term, `λ x. let _ : Bool = x in x`, so the kernel holds
+-- it to the domain when it admits `f`.
+-- WATCH: f
 
-abbrev idx : {n : ℕ} → (F n → ℕ) → ℕ
-idx {n = n} g = n
-
-abbrev u : ℕ
-u = idx (λ (x : F (suc zero)). zero)
-
-reads-true : Eq ℕ u (suc zero)
-reads-true = rfl
-
-reads-false : Eq ℕ u zero
-reads-false = rfl
+abbrev f : ℕ → ℕ
+f = λ (x : Bool). x

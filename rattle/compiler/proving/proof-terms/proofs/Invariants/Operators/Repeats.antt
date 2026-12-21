@@ -2,16 +2,10 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Repeats {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.proof_terms.crate.given {𝓁} use operators-repeats-impl-Builder-a-always_twice-given
+mod Vectors {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.proof_terms.crate.given {𝓁} use operators-vectors-impl-Builder-a-on_lanes-given
 
-abbrev pub operators-repeats-impl-Builder-a-always_twice :
-    operators-repeats-impl-Builder-a-always_twice-given {0}
-operators-repeats-impl-Builder-a-always_twice = record {
-  loop-visit = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ visit-at. Unit;
-}
+abbrev pub operators-vectors-impl-Builder-a-on_lanes :
+    operators-vectors-impl-Builder-a-on_lanes-given {0}
+operators-vectors-impl-Builder-a-on_lanes = record { loop-operand = λ now. Unit }

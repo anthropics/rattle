@@ -1,39 +1,60 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A pinned pointer to a `dyn` sheds traits and markers, and stays pinned.
+load("//tests:defs.bzl", "program_test")
 
-use std::future::Future;
-use std::pin::Pin;
-use std::task::{Context, Poll, Waker};
+# Don't regenerate an output with the compiler that it tests.
+program_test(
+    name = "counted",
+    srcs = ["counted.rt"],
+    const_eval = True,
+    optimize_too = True,
+    output = "counted.stdout",
+    root = "counted.rt",
+    deps = ["//library/std"],
+)
 
-trait Named: Future<Output = u8> {}
+program_test(
+    name = "parts",
+    srcs = ["parts.rt"],
+    const_eval = True,
+    optimize_too = True,
+    output = "parts.stdout",
+    root = "parts.rt",
+    deps = ["//library/std"],
+)
 
-struct Ready(u8);
+program_test(
+    name = "projected",
+    srcs = ["projected.rt"],
+    optimize_too = True,
+    root = "projected.rt",
+    deps = ["//library/std"],
+)
 
-impl Future for Ready {
-    type Output = u8;
+program_test(
+    name = "shown",
+    srcs = ["shown.rt"],
+    const_eval = True,
+    optimize_too = True,
+    output = "shown.stdout",
+    root = "shown.rt",
+    deps = ["//library/std"],
+)
 
-    fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u8> {
-        Poll::Ready(self.0)
-    }
-}
+program_test(
+    name = "bounds",
+    srcs = ["bounds.rt"],
+    optimize_too = True,
+    root = "bounds.rt",
+    deps = ["//library/std"],
+)
 
-impl Named for Ready {}
-
-fn show(future: Pin<&mut dyn Future<Output = u8>>) {
-    if let Poll::Ready(it) = future.poll(&mut Context::from_waker(Waker::noop())) {
-        println!("{it}");
-    }
-}
-
-fn main() {
-    let mut named: Pin<Box<dyn Named>> = Box::pin(Ready(3));
-    show(named.as_mut());
-    let mut plain: Pin<Box<dyn Future<Output = u8>>> = named;
-    show(plain.as_mut());
-
-    let sent: Pin<Box<dyn Future<Output = u8> + Send>> = Box::pin(async { 4 });
-    plain = sent;
-    show(plain.as_mut());
-}
+program_test(
+    name = "cleared",
+    srcs = ["cleared.rt"],
+    optimize_too = True,
+    output = "cleared.stdout",
+    root = "cleared.rt",
+    deps = ["//library/std"],
+)

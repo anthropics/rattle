@@ -1,193 +1,92 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A type's recipe, which ends with its table if it has no parameters.
+//! The copies that a function's recipe puts behind its callees' descriptors.
 
-ghost { from Rattle.mir.specs.Items use type_definition_of };
-ghost { from Rattle.recipes.specs.Data use number_data };
-ghost {
-  from Rattle.recipes.specs.Items use
-    AddsNumbers, AddsRange, AddsShared, AddsVariant, IsDescribedIn, layout_words, with_table
-};
-ghost { from Rattle.recipes.specs.Loops use Repeats };
-ghost { from Rattle.recipes.specs.Order use IsOrdered };
-ghost { from Rattle.recipes.specs.Recipes use IsRecipeOfGeneric, IsRecipeOfPlain };
+ghost { from Rattle.recipes.specs.Slots use as_known };
+ghost { use Rattle.table_linking.specs.Written as spec };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Results use IfOk };
-ghost { from RattleTables.Table use gather };
+ghost { from RattleTables.Table use IsIn };
 
 use crate::Error;
-use crate::data::{Data, Datum};
-use crate::format::{CONSTANT_HEAD, LAYOUT_WORDS, NO_VARIANT, TYPE_KIND};
-use crate::graph::Graph;
-use crate::repr::{Description, describe};
-use crate::scratch::{Planning, Scratch};
-use crate::sections::{END, Sections};
-use crate::writer::Written;
-use mir::{Ty, TypeDefinition};
+use crate::slots::known_terms;
+use base::ItemId;
+use mir::{GenericArg, List, TermIndex};
+use std::marker::Model;
 
-pub fn generic_recipe(
-    definition: &TypeDefinition<'_>,
-    scratch: &mut Scratch,
-) -> Result<Written, Error>
-    requires { 0 < definition.now.generics.parameter_count }
-    ensures { IfOk result (IsRecipeOfGeneric (type_definition_of definition.now)) }
-{
-    let description = describe(definition)?;
-    let Scratch {
-        graph,
-        sections,
-        planning,
-    } = scratch;
-    graph.start(&definition.generics, 0)?;
-
-    let own = own_words(&description)?;
-    start_described(sections, &description, own, &mut planning.data);
-    let place = add_shared(sections, graph, description.fields.as_slice(), planning)?;
-
-    let word_count = sections.word_count();
-    sections.finish(&[
-        Datum::Number(TYPE_KIND as u64),
-        Datum::Number(definition.generics.parameter_count as u64),
-        Datum::Number(word_count as u64),
-        Datum::Position(place),
-    ])
+/// A plain function's ask for `callee` at these of its terms, which `copy` answers.
+#[derive(Drop)]
+pub struct Use {
+    callee: ItemId,
+    terms: Vec<TermIndex>,
+    copy: ItemId,
 }
 
-/// `words` are those below its table's address.
-pub fn plain_recipe(
-    definition: &TypeDefinition<'_>,
-    words: &[u64],
-    scratch: &mut Scratch,
-) -> Result<Written, Error>
-    requires { definition.now.generics.parameter_count ≡ 0 }
-    ensures { IfOk result (IsRecipeOfPlain (type_definition_of definition.now) words.now) }
-{
-    let description = describe(definition)?;
-    let Scratch {
-        graph,
-        sections,
-        planning,
-    } = scratch;
-    graph.start(&definition.generics, 0)?;
+impl Model for Use {
+    ghost Value = { spec.Use };
 
-    start_described(sections, &description, 0, &mut planning.data);
-    add_shared(sections, graph, description.fields.as_slice(), planning)?;
-    let place = add_table(sections, words, &mut planning.data);
-
-    let word_count = sections.word_count();
-    sections.finish(&[
-        Datum::Number(TYPE_KIND as u64),
-        Datum::Number(0),
-        Datum::Number(word_count as u64),
-        Datum::Position(place),
-    ])
+    ghost Use = {
+        λ callee terms copy. record { callee = callee; terms = terms; copy = copy }
+    };
 }
 
-/// How many words its layout takes.
-fn own_words(description: &Description) -> Result<usize, Error>
-    ensures { IfOk result λ it. it ≡ layout_words description.now }
-{
-    let count = description.fields.len();
-    if count > NO_VARIANT as usize {
-        return Err(Error::TooManyMembers);
+impl Use {
+    pub fn new(callee: ItemId, terms: Vec<TermIndex>, copy: ItemId) -> Self
+        ensures { result ≡ record { callee = callee; terms = terms; copy = copy } }
+    {
+        Use {
+            callee,
+            terms,
+            copy,
+        }
     }
-    Ok(LAYOUT_WORDS + count + if description.is_enum { 2 } else { 0 })
-}
 
-/// Its header, as far as its fields.
-fn start_described(
-    sections: &mut Sections,
-    description: &Description,
-    word_count: usize,
-    spare: &mut Data,
-)
-    ensures { IsDescribedIn description.now word_count sections.new }
-{
-    sections.start(word_count);
-    set_numbers(spare, description.header.as_slice());
-    sections.push_head(spare.as_slice());
-    add_range(sections, description.valid.as_slice(), spare);
-    add_variants(sections, description.variants.as_slice(), spare);
-}
+    pub fn callee(&self) -> ItemId
+        ensures { result ≡ self.now.callee }
+    {
+        self.callee
+    }
 
-fn set_numbers(out: &mut Data, items: &[u64])
-    ensures { out.new ≡ gather number_data items.now }
-{
-    out.clear();
-    out.push_numbers(items);
-}
+    pub fn terms(&self) -> &[TermIndex]
+        ensures { result.now ≡ self.now.terms }
+    {
+        &self.terms
+    }
 
-fn add_range(sections: &mut Sections, range: &[u64], spare: &mut Data)
-    ensures { AddsRange sections.old range.now sections.new }
-{
-    if range.len() == 0 {
-        sections.push_head(&[Datum::Number(0)]);
-    } else {
-        add_numbers(sections, range, spare);
+    pub fn copy(&self) -> ItemId
+        ensures { result ≡ self.now.copy }
+    {
+        self.copy
     }
 }
 
-fn add_variants(sections: &mut Sections, items: &[Vec<u64>], spare: &mut Data)
-    ensures { Repeats AddsVariant sections.old items.now sections.new }
+pub fn known_arguments(arguments: List<'_, GenericArg>) -> Result<Vec<TermIndex>, Error>
+    ensures { IfOk result λ terms. arguments ≡ as_known terms }
 {
-    for item in items {
-        add_variant(sections, item, spare);
+    let terms = known_terms(arguments)?;
+    Ok(terms.as_slice().to_vec())
+}
+
+pub(crate) fn find<'a>(uses: &'a [Use], callee: ItemId, terms: &[TermIndex]) -> Option<&'a Use>
+    ensures {
+        IfSome result λ it.
+          IsIn it.now uses.now × (callee ≡ it.now.callee) × (terms.now ≡ it.now.terms)
     }
+{
+    for it in uses {
+        if is_for(it, callee, terms) {
+            return Some(it);
+        }
+    }
+    None
 }
 
-fn add_variant(sections: &mut Sections, variant: &Vec<u64>, spare: &mut Data)
-    ensures { AddsVariant sections.old variant.now sections.new }
+fn is_for(it: &Use, callee: ItemId, terms: &[TermIndex]) -> bool
+    ensures { result ≡ true → (callee ≡ it.now.callee) × (terms.now ≡ it.now.terms) }
 {
-    add_numbers(sections, variant.as_slice(), spare);
-}
-
-fn add_numbers(sections: &mut Sections, items: &[u64], spare: &mut Data)
-    ensures { AddsNumbers sections.old items.now sections.new }
-{
-    set_numbers(spare, items);
-    let place = sections.add_piece(spare.as_slice());
-    sections.push_head(&[Datum::Position(place)]);
-}
-
-/// These fields share one list of steps, whose place this gives.
-fn add_shared(
-    sections: &mut Sections,
-    graph: &Graph,
-    fields: &[Ty],
-    planning: &mut Planning,
-) -> Result<u64, Error>
-    requires { IsOrdered graph.now }
-    ensures { IfOk result (AddsShared graph.now fields.now sections.old sections.new) }
-{
-    let Planning {
-        plan,
-        work,
-        values,
-        operands,
-        data: units,
-        ..
-    } = planning;
-    graph.types(fields, values)?;
-    let first = sections.word_count();
-    plan.make(graph.nodes(), values.as_slice(), &[], first, work)?;
-    plan.operands(work.cells(), values.as_slice(), operands);
-    let place = sections.add_plan(plan, &[END]);
-
-    units.clear();
-    units.push_fields(place, operands.as_slice());
-    sections.push_head(units.as_slice());
-    Ok(place)
-}
-
-/// Gives the place of its head.
-fn add_table(sections: &mut Sections, words: &[u64], below: &mut Data) -> u64
-    ensures { sections.new ≡ with_table sections.old words.now result }
-{
-    below.clear();
-    below.push_words(words);
-    sections.push_body(below.as_slice());
-
-    let place = sections.add_piece(&[Datum::Word(CONSTANT_HEAD as u64)]);
-    sections.push_body(&[Datum::Back(place)]);
-    place
+    if callee.to_bits() != it.callee().to_bits() {
+        return false;
+    }
+    terms == it.terms()
 }

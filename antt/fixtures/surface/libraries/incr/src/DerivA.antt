@@ -1,15 +1,16 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module DerivA: a data type, and `hlevel` over what antt derives for it. A constructor added to `Tri`
--- changes that, so `Tri-isSet` must re-elaborate; an edit to `pick0` below touches none of it.
-pub data Tri : Type 0 where
-  t0 : Tri
-  t1 : Tri
-  t2 : Tri
+-- Module DerivB: a record that is a set by DerivA's lemma — so this module reads `Tri-isSet`'s
+-- TYPE. Its group keys and reads must come out the same whether the
+-- session checked DerivA first (a directory) or loaded it (this file alone).
+from incr.DerivA use Tri, t1, Tri-isSet
 
-abbrev pub Tri-isSet : IsSet Tri
-Tri-isSet = hlevel
+pub record Tagged : Type 0 where
+  pub tag : Tri
 
-abbrev pick0 : Tri
-pick0 = t0
+Tagged-isSet : IsSet Tagged
+Tagged-isSet = hlevel Tri-isSet
+
+abbrev one-tag : Tagged
+one-tag = record { tag = t1 }

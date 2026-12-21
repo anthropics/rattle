@@ -1,258 +1,235 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- Copyright (c) 2026 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # The topology on the standard simplex
+-- # Convex hull
 --
--- In this file, we define a topology on the standard simplex `StdSimplex R M`.
--- When `M` is finite, this is the topology that is induced by the
--- embedding `StdSimplex R M → (M → R)`. In general, we use the supremum of
--- the coinduced topologies for the maps `StdSimplex.map f : StdSimplex R ι → StdSimplex R M`
--- where `f : ι → M` is a map from a finite set `ι`.
+-- This file defines the convex hull of a set in a convex space. `Convexity.convex_hull R s` is the
+-- smallest convex set containing `s`. In order theory speak, this is a closure operator.
 
-from mathlib.Base.Std.Lifts use ULift
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Fintype.EquivFin.Fintype
-from mathlib.Geometry.Convex.ConvexSpace.Defs use StdSimplex, StdSimplex-coded
-from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, finsets, order_topologies, rings, topological_rings
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Algebra use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, IsStrictOrderedRing,
-    NonAssocRing-to_non_unital_non_assoc_ring, Ring, Ring-to_non_assoc_ring,
-    Semiring-to_add_comm_monoid, ∑∈
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Geometry.Convex.ConvexSpace.Defs use ConvexSpace, IsAffineMap
+from mathlib.Geometry.Convex.Set use IsConvexSet, IsConvexSetᵖ
+from mathlib.Instances.Parts.Data use complete_lattices, sets
+from mathlib.Order.Closure use ClosureOperator, ClosureOperator-fun_like-coe
+use mathlib.Order.Closure.ClosureOperator
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Prelude.Algebra use IsStrictOrderedRing, Semiring
 from mathlib.Prelude.Base use
-    Coded, El, El-coded', Fin, U, ap, by_em, dec, enc, fun_ext, fun_ext⁻, in_eq, refl, subst, sym,
-    Π_congr, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El-encodes, El-mere, by_em, dec, in_all, in_and, in_false, in_refl, out_eq, out_false,
+    sym, Π_coded, Ω_coded, ∅, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Fin-fintype, Finite, Finite-encodes, Finite-of_fintype, Finiteᵖ, Finset,
-    Finsupp-fun_like-coe, PartialOrder, Set, ULift-finite, i_sup-le, id, le-i_sup, le_antisymm,
-    le_refl, le_trans, ◌∘◌, ⨆◌
-from mathlib.Prelude.Topology use
-    Continuous, IsClosedEmbedding, IsEmbedding, IsOpenᵖ, IsTopologicalRing, OrderClosedTopology,
-    Pi-topological_space, TopologicalSpace, TopologicalSpace-coded
-use mathlib.SetTheory.Cardinal.Finite.Nat
-use mathlib.Topology.Constructions.Pi
-use mathlib.Topology.Defs.Induced.IsClosedEmbedding
-use mathlib.Topology.Defs.Induced.IsEmbedding
-use mathlib.Topology.Defs.Induced.IsInducing
-use mathlib.Topology.Defs.Induced.TopologicalSpace
-from std.Equiv use ◌≃◌
+    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order, PartialOrder, Set,
+    Set-coded, i_inf, le_trans, subset_antisymm_iff, ⋂◌, ◌''◌, ◌⊆◌, ｛◌｝ˢ
 use std.Logic.Iff
-mod Continuous where
-  pub from mathlib.Topology.Algebra.Monoid.Continuous use finset_sum
-  pub from mathlib.Topology.Constructions.Continuous use apply, pi_iff
-  pub from mathlib.Topology.Continuous.Continuous use comp, const
-  pub from mathlib.Topology.Order.Defs.Continuous use
-      coinduced-le, coinduced_dom, i_sup_dom, iff_coinduced-le, iff_le-induced, induced_rng
-mod Finite where
-  pub from mathlib.Data.Fintype.EquivFin.Finite use of_fintype
-  pub from mathlib.SetTheory.Cardinal.NatCard.Finite use equiv_fin
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
-  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use coe-finset_sum
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use map_domain-Fintype
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use ext
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single, single-eq_of_ne', single-eq_same
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use i_inter, inter
-  pub from mathlib.Topology.Order.OrderClosed.IsClosed use le
-  pub from mathlib.Topology.Separation.Hausdorff.IsClosed use eq
-pub mod StdSimplex where
-  pub from mathlib.Geometry.Convex.ConvexSpace.Defs.StdSimplex use
-      ext, map, map-comp', map-id', range-to_fun-comp-weights, weights-map
+pub mod IsConvexSet where
+  pub from mathlib.Geometry.Convex.Set.IsConvexSet use
+      empty, image, preimage, s_inter, singleton, univ
 
-pub mod StdSimplex where
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃oR : PartialOrder R⦄ ⦃rR : Ring R⦄
-      ⦃tR : TopologicalSpace R⦄ where
-    -- The topology on `StdSimplex R ι` that is induced by the embedding
-    -- `StdSimplex R ι → (ι → R)`. This is the correct topoplogy only when
-    -- `ι` is finite, see `StdSimplex.IsEmbedding-to_fun-comp-weights`.
-    abbrev pub topological_space_induced {κ} :
-        (ι : Type κ) ⦃cι : Coded ι⦄ → TopologicalSpace (StdSimplex R ι)
-    topological_space_induced ι = TopologicalSpace.induced (λ t. ⟦ t.weights ⟧) Pi.topological_space
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use not-Nonempty_iff_eq-empty, subset-empty_iff
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, univ
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff, image_mono
+  pub from mathlib.Data.Set.Insert.Set use singleton-ne-empty
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_inter-Subtype
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter-and
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-subset
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, diff, singleton
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, s_inter
 
-    topological_space_induced-Continuous-iff {κ μ} :
-        {T : Type κ} ⦃cT : Coded T⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃tT : TopologicalSpace T⦄
-        (f : T → StdSimplex R ι)
-        → Continuous ⦃tY = topological_space_induced ι⦄ f
-          ↔ ((i : ι) → Continuous λ (t : T). ⟦ (f t).weights ⟧ i)
-    topological_space_induced-Continuous-iff f = Iff.trans Continuous.induced_rng Continuous.pi_iff
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
+    pub from mathlib.Data.Set.Insert.Set.Nonempty use subset-singleton_iff
 
-    topological_space_induced-Continuous-weights_apply {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ (i : ι)
-        → Continuous ⦃tX = topological_space_induced ι⦄ λ t. ⟦ t.weights ⟧ i
-    topological_space_induced-Continuous-weights_apply {ι} i =
-        Continuous.comp ⦃tX = _⦄ (Continuous.apply i)
-          ((Continuous.iff_le-induced ⦃t₁ = topological_space_induced ι⦄).1 (le_refl _))
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-    mod _ {κ μ} ⦃sorR : IsStrictOrderedRing R⦄ ⦃trR : IsTopologicalRing R⦄ {ι₁ : Type κ}
-        ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type μ} ⦃cι₂ : Coded ι₂⦄ ⦃finι₁ : Finite ι₁⦄ (f : ι₁ → ι₂) where
-      topological_space_induced-Continuous-map-weights_apply :
-          (i₂ : ι₂) → Continuous ⦃tX = topological_space_induced ι₁⦄ λ t. ⟦ (map f t).weights ⟧ i₂
-      topological_space_induced-Continuous-map-weights_apply i₂ =
-          let instance ihι₁ = Fintype.of_finite ι₁ in
-          let this : (λ t. ⟦ (map {R = R} f t).weights ⟧ i₂)
-              ≡ (λ t. ∑∈ Finset.univ λ i. ⟦ Finsupp.single (f i) (⟦ t.weights ⟧ i) ⟧ i₂) =
-            fun_ext λ t.
-              rw (weights-map, Finsupp.map_domain-Fintype,
-                  Finsupp.coe-finset_sum Finset.univ
-                    λ (a : ι₁). Finsupp.single (f a) (⟦ t.weights ⟧ a),
-                  Finset.sum_apply _)
-                refl in
-          rw this (
-            Continuous.finset_sum ⦃tX = _⦄ Finset.univ λ i _.
-              by_em (f i ≡ i₂)
-                (λ e. rw e (
-                  simp Finsupp.single-eq_same
-                    (topological_space_induced-Continuous-weights_apply i)))
-                λ n. simp (Finsupp.single-eq_of_ne' n) (Continuous.const ⦃tX = _⦄))
+pub mod Convexity where
+  -- The convex hull of a set `s` is the minimal convex set that includes `s`.
+  unfoldable pub convex_hull {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄
+      → ClosureOperator (Set X)
+  unfolding Set.s_inter
+  convex_hull R = ClosureOperator.of_complete_pred (IsConvexSetᵖ R) λ _. IsConvexSet.s_inter
 
-      topological_space_induced-Continuous-map :
-          Continuous ⦃tX = topological_space_induced ι₁⦄ ⦃tY = topological_space_induced ι₂⦄ (map f)
-      topological_space_induced-Continuous-map =
-          (topological_space_induced-Continuous-iff ⦃tT = _⦄ (map f)).1
-            topological_space_induced-Continuous-map-weights_apply
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+    ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ {s : Set X} where
+  pub subset-convex_hull_iff : {t : Set X}
+      → t ⊆ ⟦ Convexity.convex_hull R {X = X} ⟧ s ↔ ((C : Set X) → s ⊆ C → IsConvexSet R C → t ⊆ C)
+  unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred Convexity.convex_hull
+  subset-convex_hull_iff = (λ h C hs hc. le_trans h (ClosureOperator.closure-min hs hc),
+      λ h.
+        h _ (ClosureOperator.le-closure (Convexity.convex_hull R) s)
+          (ClosureOperator.IsClosed-closure (Convexity.convex_hull R) s))
 
-  -- This is the topology on `StdSimplex R M` when `M` is a possibly infinite type. The lemma
-  -- `StdSimplex.Continuous-iff` shows that this topology is characterized by the fact that a map
-  -- `f` from `StdSimplex R M` is continuous iff for any map `g : ι → M` with a finite `ι`, the
-  -- composition `f ∘ map g` on `StdSimplex R ι` is continuous, where `StdSimplex R ι` is
-  -- equipped with the topology that is induced by the embedding `StdSimplex R ι → (ι → R)`.
-  instance unfoldable pub topological_space {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃oR : PartialOrder R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ (M : Type κ) ⦃cM : Coded M⦄
-      → TopologicalSpace (StdSimplex R M)
-  topological_space R M = ⨆ λ (ι : U {κ}).
-      let instance cι = ι.coded in
-      ⨆ λ (_ : El (Finiteᵖ ι.carrier)). ⨆ λ (f : ι.carrier → M).
-        TopologicalSpace.coinduced (map f) (topological_space_induced R ι.carrier)
+  pub subset-convex_hull_self : s ⊆ ⟦ Convexity.convex_hull R {X = X} ⟧ s
+  subset-convex_hull_self = ClosureOperator.le-closure _ _
 
-  topological_space-eq {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃oR : PartialOrder R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ ⦃trR : IsTopologicalRing R⦄ (M : Type κ) ⦃cM : Coded M⦄
-      ⦃finM : Finite M⦄
-      → topological_space R M ≡ topological_space_induced R M
-  unfolding IsOpenᵖ Set topological_space ◌∈ᵖ◌
-  topological_space-eq R M ⦃finM⦄ =
-      let I = topological_space_induced R M in
-      let G = λ (f : M → M). TopologicalSpace.coinduced (map f) I in
-      le_antisymm
-        (i_sup-le λ ι.
-          let instance cι = ι.coded in
-          i_sup-le λ x. i_sup-le λ f.
-            Continuous.coinduced-le ⦃t = _⦄
-              (topological_space_induced-Continuous-map R ⦃finι₁ = dec x⦄ f))
-        (le_trans
-          (le_trans (le_trans (rw map-id' (le_refl I)) (le-i_sup G id))
-            (le-i_sup (λ (_ : El (Finiteᵖ M)). ⨆ G) (enc finM)))
-          (le-i_sup
-            (λ ι.
-              let instance cι = ι.coded in
-              ⨆ λ (_ : El (Finiteᵖ ι.carrier)). ⨆ λ (f : ι.carrier → M).
-                TopologicalSpace.coinduced (map f) (topological_space_induced R ι.carrier))
-            ⟨ M ⟩))
+pub mod IsConvexSet where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ where
+    pub convex_hull : {s : Set X} → IsConvexSet R (⟦ Convexity.convex_hull R {X = X} ⟧ s)
+    unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred Convexity.convex_hull
+    convex_hull {s} = ClosureOperator.IsClosed-closure (Convexity.convex_hull R) s
 
-  pub Continuous-iff {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃oR : PartialOrder R⦄ ⦃rR : Ring R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ ⦃trR : IsTopologicalRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
-      {T : Type μ} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄ (f : StdSimplex R M → T)
-      → Continuous f ↔ (
-          (ι : U {κ})
-          → let instance cι = ι.coded in
-            Finite ι.carrier → (g : ι.carrier → M) → Continuous (f ∘ map g))
-  unfolding topological_space
-  Continuous-iff {R} f = Iff.trans (Continuous.i_sup_dom ⦃t₁ = _⦄) (
-      Π_congr λ ι.
-        let instance cι = ι.coded in
-        Iff.trans (Continuous.i_sup_dom ⦃t₁ = _⦄) (
-          Iff.trans
-            (Π_congr λ hι. Iff.trans (Continuous.i_sup_dom ⦃t₁ = _⦄) (
-              Π_congr λ g.
-                Iff.trans (Continuous.coinduced_dom ⦃t₁ = _⦄)
-                  (rw (topological_space-eq R ι.carrier ⦃finM = dec hι⦄) Iff.rfl)))
-            (λ h hι. h (enc hι), λ h hι. h (dec hι))))
+    pub convex_hull-subset_iff :
+        {C s : Set X} (hC : IsConvexSet R C) → ⟦ Convexity.convex_hull R {X = X} ⟧ s ⊆ C ↔ s ⊆ C
+    unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred Convexity.convex_hull
+    convex_hull-subset_iff hC = ClosureOperator.IsClosed-closure-le_iff hC
 
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃oR : PartialOrder R⦄ ⦃rR : Ring R⦄
-      ⦃tR : TopologicalSpace R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃trR : IsTopologicalRing R⦄ where
-    pub Continuous-map {κ μ} : {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ (f : M → N)
-        → Continuous (map {R = R} f)
-    unfolding topological_space
-    Continuous-map {N} f = (Continuous-iff (map f)).1 λ ι hι g.
-        let instance cι = ι.coded in
-        let instance fι = hι in
-        let J = ⟨◌⟩ {μ} (ULift (Fin (Nat.card ι.carrier))) in
-        let instance cJ = J.coded in
-        let e : ι.carrier ≃ J.carrier =
-          Equiv.trans (Finite.equiv_fin ι.carrier) (Equiv.symm Equiv.ulift) in
-        let ef : ι.carrier → J.carrier = ⟦ e ⟧ in
-        let es : J.carrier → ι.carrier = ⟦ Equiv.symm e ⟧ in
-        let h : J.carrier → N = f ∘ g ∘ es in
-        let fJ : Finite J.carrier = fin {A = J.carrier} ⦃cA = J.coded⦄ in
-        let E : Continuous ⦃tX = topological_space R ι.carrier⦄ ⦃tY = topological_space R J.carrier⦄
-            (map {R = R} ef) =
-          rw (topological_space-eq R ι.carrier, topological_space-eq R J.carrier)
-            (topological_space_induced-Continuous-map R ef) in
-        let H : Continuous ⦃tX = topological_space R J.carrier⦄ ⦃tY = topological_space R N⦄
-            (map {R = R} h) =
-          Continuous.iff_coinduced-le.1 (
-            rw (topological_space-eq R J.carrier) (
-              le_trans (le_trans (le-i_sup _ h) (le-i_sup ⦃cι = El-coded' _⦄ _ (enc fJ)))
-                (le-i_sup _ J))) in
-        let p : f ∘ g ≡ h ∘ ef = ap (λ k. f ∘ g ∘ k) (sym (Equiv.symm_comp_self e)) in
-        let q : map {R = R} f ∘ map g ≡ map h ∘ map ef =
-          sym (map-comp' g f) ∙ ap (map {R = R}) p ∙ map-comp' ef h in
-        subst (λ k. Continuous k) (sym q) (Continuous.comp H E)
-      where
-        fin : {A : Type μ} ⦃cA : Coded A⦄ ⦃i : Finite A⦄ → Finite A
-        fin ⦃i⦄ = i
+pub mod Convexity where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ where
+    pub convex_hull-eq-i_inter : {s : Set X}
+        → ⟦ convex_hull R {X = X} ⟧ s
+          ≡ ⋂ λ (t : Set X). ⋂ λ (_ : s ⊆ t). ⋂ λ (_ : IsConvexSet R t). t
+    unfolding convex_hull Set Set.i_inter i_inf
+    convex_hull-eq-i_inter =
+        simp (ClosureOperator.of_complete_pred_apply, Set.i_inter-Subtype, Set.i_inter-and)
 
-    -- Same as `Continuous-iff` but we only consider inclusions of
-    -- finite subsets of `M` instead of all maps `ι → M` for arbitrary finite types `ι`.
-    pub Continuous-iff' {κ μ} :
-        {M : Type κ} ⦃cM : Coded M⦄ {T : Type μ} ⦃cT : Coded T⦄ ⦃tT : TopologicalSpace T⦄
-        (f : StdSimplex R M → T)
-        → Continuous f ↔ ((s : Finset M) → Continuous (f ∘ map λ (a : ↥ s). a.0))
-    Continuous-iff' {M} f =
-        (λ h s. (Continuous-iff f).0 h ⟨ ↥ s ⟩ (Finite.of_fintype (↥ s)) λ a. a.0,
-          λ h. (Continuous-iff f).1 λ ι hι g.
-            let instance cι = ι.coded in
-            let instance fι = Fintype.of_finite ι.carrier ⦃finα = hι⦄ in
-            let s =
-              Finset.image ⦃dβ = λ (a b : M). Classical.prop_decidable (a ≡ᵖ b)⦄ g Finset.univ in
-            let g' : ι.carrier → ↥ s =
-              λ i. (g i, (Finset.mem-image ⦃dβ = _⦄).1 (∣ (i, (Finset.mem-univ i, refl)) ∣₁)) in
-            subst (λ m. Continuous (f ∘ m)) (sym (map-comp' g' λ (a : ↥ s). a.0))
-              (Continuous.comp (h s) (Continuous-map g')))
+    pub mem-convex_hull_iff : {s : Set X} {x : X}
+        → x ∈ ⟦ convex_hull R {X = X} ⟧ s ↔ ((t : Set X) → s ⊆ t → IsConvexSet R t → x ∈ t)
+    unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred convex_hull Set.Subsetᵖ ◌≤ᵖ◌
+    mem-convex_hull_iff {s} {x} =
+        (λ h t hs hc. Set.Subset.unfold (ClosureOperator.closure-min {c = convex_hull R} hs hc) x h,
+          λ h.
+            h _ (ClosureOperator.le-closure (convex_hull R) s)
+              (ClosureOperator.IsClosed-closure (convex_hull R) s))
 
-    pub Continuous-weights_apply {κ} :
-        {M : Type κ} ⦃cM : Coded M⦄ (m : M) → Continuous λ (t : StdSimplex R M). ⟦ t.weights ⟧ m
-    Continuous-weights_apply {M} m =
-        (Continuous-iff λ (t : StdSimplex R M). ⟦ t.weights ⟧ m).1 λ ι hι g.
-          let instance hh = hι in
-          rw (topological_space-eq R ι.carrier ⦃cM = ι.coded⦄)
-            (topological_space_induced-Continuous-map-weights_apply R ⦃cι₁ = _⦄ g m)
+    pub convex_hull-min : {C s : Set X} → s ⊆ C → IsConvexSet R C → ⟦ convex_hull R {X = X} ⟧ s ⊆ C
+    unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred convex_hull
+    convex_hull-min h₁ h₂ = ClosureOperator.closure-min h₁ h₂
 
-    pub IsEmbedding-to_fun-comp-weights {κ} : (M : Type κ) ⦃cM : Coded M⦄ ⦃finM : Finite M⦄
-        → IsEmbedding λ (t : StdSimplex R M). ⟦ t.weights ⟧
-    IsEmbedding-to_fun-comp-weights M =
-        IsEmbedding.mk (IsInducing.mk (in_eq (topological_space-eq R M)))
-          (Injective.fold λ a b h. ext (Finsupp.ext (fun_ext⁻ h)))
+    pub convex_hull_mono :
+        {s t : Set X} (hst : s ⊆ t) → ⟦ convex_hull R {X = X} ⟧ s ⊆ ⟦ convex_hull R {X = X} ⟧ t
+    convex_hull_mono {s} {t} hst =
+        Monotone.unfold (ClosureOperator.monotone (convex_hull R)) s t hst
 
-    pub IsClosedEmbedding-to_fun-comp-weights {κ} :
-        ⦃octR : OrderClosedTopology R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃finM : Finite M⦄
-        → IsClosedEmbedding λ (t : StdSimplex R M). ⟦ t.weights ⟧
-    IsClosedEmbedding-to_fun-comp-weights M =
-        IsClosedEmbedding.mk (IsEmbedding-to_fun-comp-weights M) (
-          rw (range-to_fun-comp-weights ⦃ftX = Fintype.of_finite M⦄) (
-            IsClosed.inter (IsClosed.i_inter λ i. IsClosed.le Continuous.const (Continuous.apply i))
-              (IsClosed.eq (Continuous.finset_sum _ λ i _. Continuous.apply i) Continuous.const)))
+    pub convex_hull-eq_self : {C : Set X} → ⟦ convex_hull R {X = X} ⟧ C ≡ C ↔ IsConvexSet R C
+    unfolding ClosureOperator.of_complete_pred ClosureOperator.of_pred convex_hull DFunLike.coe
+    convex_hull-eq_self = ((ClosureOperator.IsClosed-iff (convex_hull R)).1,
+        (ClosureOperator.IsClosed-iff (convex_hull R)).0)
 
-unfoldable pub from StdSimplex use topological_space as StdSimplex-topological_space
+pub convex_hull-subset_self {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+    ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ {C : Set X}
+    → ⟦ Convexity.convex_hull R {X = X} ⟧ C ⊆ C ↔ IsConvexSet R C
+convex_hull-subset_self =
+    (λ h. Convexity.convex_hull-eq_self.0 (subset_antisymm_iff.1 (h, subset-convex_hull_self)),
+      λ h. (subset_antisymm_iff.0 (Convexity.convex_hull-eq_self.1 h)).0)
+
+pub mod IsConvexSet where
+  pub convex_hull-eq_self {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ {C : Set X}
+      → IsConvexSet R C
+      → ⟦ Convexity.convex_hull R {X = X} ⟧ C ≡ C
+  convex_hull-eq_self h = Convexity.convex_hull-eq_self.1 h
+
+pub mod Convexity where
+  pub convex_hull-empty {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄
+      → ⟦ convex_hull R {X = X} ⟧ ∅ ≡ ∅
+  convex_hull-empty R = IsConvexSet.convex_hull-eq_self IsConvexSet.empty
+
+  pub convex_hull-eq-empty {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ {s : Set X}
+      → ⟦ convex_hull R {X = X} ⟧ s ≡ ∅ ↔ s ≡ ∅
+  convex_hull-eq-empty =
+      Iff.trans (Iff.symm Set.subset-empty_iff)
+        (Iff.trans (IsConvexSet.convex_hull-subset_iff IsConvexSet.empty) Set.subset-empty_iff)
+
+pub convex_hull-Nonempty {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+    ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ {s : Set X}
+    → Set.Nonempty (⟦ Convexity.convex_hull R {X = X} ⟧ s) ↔ Set.Nonempty s
+convex_hull-Nonempty =
+    Iff.trans Set.Nonempty.iff_ne-empty
+      (Iff.trans (Iff.not Convexity.convex_hull-eq-empty) (Iff.symm Set.Nonempty.iff_ne-empty))
+
+pub mod Convexity where
+  pub Set-Nonempty-convex_hull' {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ {s : Set X}
+      → Set.Nonempty s
+      → Set.Nonempty (⟦ convex_hull R {X = X} ⟧ s)
+  Set-Nonempty-convex_hull' h = convex_hull-Nonempty.1 h
+
+  pub convex_hull-singleton {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ (x : X)
+      → ⟦ convex_hull R {X = X} ⟧ ｛ x ｝ˢ ≡ ｛ x ｝ˢ
+  convex_hull-singleton R x = IsConvexSet.convex_hull-eq_self IsConvexSet.singleton
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ where
+    pub convex_hull-univ : ⟦ convex_hull R {X = X} ⟧ Set.univ ≡ Set.univ
+    convex_hull-univ = IsConvexSet.convex_hull-eq_self IsConvexSet.univ
+
+    pub convex_hull-eq-singleton :
+        {s : Set X} {x : X} → ⟦ convex_hull R {X = X} ⟧ s ≡ ｛ x ｝ˢ ↔ s ≡ ｛ x ｝ˢ
+    convex_hull-eq-singleton {s} {x} =
+        (λ hs.
+            by_em (Set.Nonempty s)
+              (λ ne. (Set.Nonempty.subset-singleton_iff ne).0 (rw (← hs) subset-convex_hull_self))
+              λ n. absurd (
+                Set.singleton-ne-empty x (
+                  sym
+                    (rw (convex_hull-empty R) at (rw (Set.not-Nonempty_iff_eq-empty.0 n) at hs)))),
+          λ hs. rw hs (convex_hull-singleton R x))
+
+mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+    ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄
+    (s t : Set X) where
+  pub convex_hull-convex_hull-union :
+      ⟦ Convexity.convex_hull R {X = X} ⟧ (⟦ Convexity.convex_hull R {X = X} ⟧ s ∪ t)
+      ≡ ⟦ Convexity.convex_hull R {X = X} ⟧ (s ∪ t)
+  convex_hull-convex_hull-union = ClosureOperator.closure-sup-closure_left _ _ _
+
+  pub convex_hull-union-convex_hull :
+      ⟦ Convexity.convex_hull R {X = X} ⟧ (s ∪ ⟦ Convexity.convex_hull R {X = X} ⟧ t)
+      ≡ ⟦ Convexity.convex_hull R {X = X} ⟧ (s ∪ t)
+  convex_hull-union-convex_hull = ClosureOperator.closure-sup-closure_right _ _ _
+
+pub mod IsConvexSet where
+  pub sdiff-singleton_iff_not_mem-convex_hull {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃sR : Semiring R⦄
+      ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃conRX : ConvexSpace R X⦄ {s : Set X}
+      {x : X} (hs : IsConvexSet R s)
+      → IsConvexSet R (s ∖ ｛ x ｝ˢ) ↔ x ∉ ⟦ Convexity.convex_hull R {X = X} ⟧ (s ∖ ｛ x ｝ˢ)
+  unfolding Set Set.diff Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+  sdiff-singleton_iff_not_mem-convex_hull hs =
+      (λ hsx hx. out_false ((rw (convex_hull-eq_self hsx) at hx) ⬝₁ ⬝ in_refl),
+        λ hx. convex_hull-subset_self.0 (dec (
+            Set.Subset.fold λ y hy. dec (
+              in_and (Set.Subset.unfold (Convexity.convex_hull-min Set.sdiff-subset hs) y hy)
+                (in_all λ a. in_false (hx (rw (out_eq a) at hy)))))))
+
+pub mod IsAffineMap where
+  pub image-convex_hull {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {X : Type κ} ⦃cX : Coded X⦄ {Y : Type μ} ⦃cY : Coded Y⦄
+      ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
+      ⦃conRX : ConvexSpace R X⦄ ⦃conRY : ConvexSpace R Y⦄ {f : X → Y} (hf : IsAffineMap R f)
+      (s : Set X)
+      → f '' ⟦ Convexity.convex_hull R {X = X} ⟧ s ≡ ⟦ Convexity.convex_hull R {X = Y} ⟧ (f '' s)
+  image-convex_hull hf s =
+      subset_antisymm_iff.1
+        (Set.image-subset_iff.1 (
+            (IsConvexSet.convex_hull-subset_iff (IsConvexSet.preimage hf IsConvexSet.convex_hull)).1
+              (Set.image-subset_iff.0 subset-convex_hull_self)),
+          (IsConvexSet.convex_hull-subset_iff (IsConvexSet.image hf IsConvexSet.convex_hull)).1
+            (Set.image_mono subset-convex_hull_self))
 
 -- ── rulesets
-pub ruleset fun_prop = (StdSimplex.Continuous-map, StdSimplex.Continuous-weights_apply)
+pub ruleset simps = (Convexity.convex_hull-empty, Convexity.convex_hull-eq-empty,
+    subset-convex_hull_self, convex_hull-Nonempty, convex_hull-convex_hull-union,
+    Convexity.convex_hull-singleton, Convexity.convex_hull-eq-singleton, Convexity.convex_hull-univ,
+    convex_hull-union-convex_hull)
+
+pub ruleset gcongr = (Convexity.convex_hull_mono)
+
+pub ruleset grw_rules = (Convexity.convex_hull_mono)

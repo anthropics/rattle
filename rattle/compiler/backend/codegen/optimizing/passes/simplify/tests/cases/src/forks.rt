@@ -1,121 +1,125 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Loops that fork on their items, over lists whose addresses and lengths lie in memory.
+//! A loop that appends to a list whose address, length and capacity are registers.
 
 use crate::{report, simplified};
-use ids::{Class, Label};
+use ids::{Class, FnId, Label};
 use machine::{Scale, Size, Width};
 use mid::{Addr, Base, BinOp, Cond, Func, Index, Inst, Reg, Term, Test};
 use mid_func::build;
 use mid_func::operand::{imm, reg};
 use o3_passes::Tables;
 
-const LISTS: Reg = Reg { id: 0 };
+const ITEMS: Reg = Reg { id: 0 };
 
-const TURNS: Reg = Reg { id: 1 };
+const LEN: Reg = Reg { id: 1 };
 
-fn field(disp: i32) -> Addr {
-    let (base, index) = (Base::Reg { reg: LISTS }, Index::None);
-    Addr { base, index, disp }
+const ROOM: Reg = Reg { id: 2 };
+
+const TURNS: Reg = Reg { id: 3 };
+
+const SOURCE: Reg = Reg { id: 4 };
+
+fn add(f: &mut Func, dst: Reg, by: u64) {
+    let (op, s, lhs, rhs) = (BinOp::Add, Size::S64, reg(dst), imm(by));
+    let line = Inst::Bin {
+        op,
+        s,
+        dst,
+        lhs,
+        rhs,
+    };
+    build::push(f, line);
 }
 
-fn item(list: Reg, nth: Reg) -> Addr {
-    let (reg, scale) = (nth, Scale::X8);
-    let (base, index) = (Base::Reg { reg: list }, Index::Scaled { reg, scale });
-    let disp = 0;
-    Addr { base, index, disp }
-}
-
-fn load(f: &mut Func, addr: Addr) -> Reg {
-    let (w, dst) = (Width::W64, build::fresh(f, Class::Int));
-    build::push(f, Inst::Load { w, dst, addr });
-    dst
-}
-
-fn below(f: &mut Func, from: Label, lhs: Reg, rhs: Reg, yes: Label, no: Label) {
-    let (cond, w, lhs, rhs) = (Cond::Ult, Width::W64, reg(lhs), reg(rhs));
-    let test = Test::Int { cond, w, lhs, rhs };
+/// Ends the open block with the test for room, and leaves the block open that stores the item.
+fn append(f: &mut Func, from: Label, item: Reg) -> Label {
+    let (grow, put) = (build::label(f), build::label(f));
+    let (cond, w, lhs, rhs) = (Cond::Eq, Width::W64, reg(LEN), reg(ROOM));
+    let (test, yes, no) = (Test::Int { cond, w, lhs, rhs }, grow, put);
     build::end(f, from, Term::Branch { test, yes, no });
+
+    build::start(f, grow);
+    let first = f.nresults;
+    build::push_result(f, ITEMS);
+    let call = Inst::Call {
+        callee: FnId { id: 1 },
+        args: support::run::EMPTY,
+        results: support::run::from(first, first + 1),
+    };
+    build::push(f, call);
+    add(f, ROOM, 64);
+    build::end(f, grow, Term::Jump { to: put });
+
+    build::start(f, put);
+    let (base, scale) = (Base::Reg { reg: ITEMS }, Scale::X8);
+    let (index, disp) = (Index::Scaled { reg: LEN, scale }, 0);
+    let (addr, src) = (Addr { base, index, disp }, reg(item));
+    build::push(f, Inst::Store { w, addr, src });
+    add(f, LEN, 1);
+    put
 }
 
-/// Raises the items of one list to those of another. With `checks`, it tests both lengths.
-fn raises(f: &mut Func, checks: bool) {
+/// Each turn appends its number or, if there are more items, a word that it loads.
+fn appends(f: &mut Func, items: u32) {
     build::clear(f);
-    for _ in 0..2 {
+    for _ in 0..5 {
         let param = build::fresh(f, Class::Int);
         build::push_result(f, param);
     }
-    f.params = support::run::from(0, 2);
-    let (entry, head, arm) = (build::label(f), build::label(f), build::label(f));
-    let (next, after, trap) = (build::label(f), build::label(f), build::label(f));
-    let (turn, mut at) = (build::fresh(f, Class::Int), build::label(f));
+    f.params = support::run::from(0, 5);
+    let (entry, head, after) = (build::label(f), build::label(f), build::label(f));
+    let turn = build::fresh(f, Class::Int);
 
     build::start(f, entry);
     let (dst, src) = (turn, imm(0));
     build::push(f, Inst::Move { dst, src });
     build::end(f, entry, Term::Jump { to: head });
     build::start(f, head);
-    below(f, head, turn, TURNS, at, after);
-    build::start(f, at);
-    for disp in [16, 40] {
-        if checks {
-            let (len, inside) = (load(f, field(disp)), build::label(f));
-            below(f, at, turn, len, inside, trap);
-            build::start(f, inside);
-            at = inside;
-        }
+    let mut item = turn;
+    if items > 1 {
+        item = build::fresh(f, Class::Int);
+        let (base, reg, scale) = (Base::Reg { reg: SOURCE }, turn, Scale::X8);
+        let (index, disp) = (Index::Scaled { reg, scale }, 0);
+        let (w, dst, addr) = (Width::W64, item, Addr { base, index, disp });
+        build::push(f, Inst::Load { w, dst, addr });
     }
-    let (low, high) = (load(f, field(0)), load(f, field(24)));
-    let (was, src) = (load(f, item(low, turn)), load(f, item(high, turn)));
-    below(f, at, was, src, arm, next);
-    build::start(f, arm);
-    let (w, addr, src) = (Width::W64, item(low, turn), reg(src));
-    build::push(f, Inst::Store { w, addr, src });
-    build::end(f, arm, Term::Jump { to: next });
-    build::start(f, next);
-    let step = Inst::Bin {
-        op: BinOp::Add,
-        s: Size::S64,
-        dst: turn,
-        lhs: reg(turn),
-        rhs: imm(1),
-    };
-    build::push(f, step);
-    build::end(f, next, Term::Jump { to: head });
-    build::start(f, trap);
-    build::end(f, trap, Term::Stuck);
+    let mut last = head;
+    for _ in 0..items {
+        last = append(f, last, item);
+    }
+    add(f, turn, 1);
+    let (cond, w, lhs, rhs) = (Cond::Ult, Width::W64, reg(turn), reg(TURNS));
+    let (test, yes, no) = (Test::Int { cond, w, lhs, rhs }, head, after);
+    build::end(f, last, Term::Branch { test, yes, no });
     build::start(f, after);
     let values = support::run::from(f.noperands, f.noperands);
     build::end(f, after, Term::Return { values });
 }
 
-/// Whether a block loads items and no field.
-fn loads_items_alone(f: &Func) -> bool {
-    for b in 0..f.nblocks {
+/// Whether a block makes the stores of several turns, with no test of the capacity between them.
+fn stores_at_once(f: &Func) -> bool {
+    (0..f.nblocks).any(|b| {
         let insts = f.blocks[b].insts;
-        let (mut items, mut fields) = (false, false);
-        for row in insts.first..insts.first + insts.len {
-            if let Inst::Load { addr, .. } = f.insts[row as usize] {
-                let is_field = matches!(addr.index, Index::None);
-                (items, fields) = (items || !is_field, fields || is_field);
-            }
-        }
-        if items && !fields {
-            return true;
-        }
-    }
-    false
+        let rows = insts.first..insts.first + insts.len;
+        rows.filter(|row| matches!(f.insts[*row as usize], Inst::Store { .. }))
+            .count()
+            > 2
+    })
 }
 
 pub fn run(t: &mut Tables) {
-    let cases = [
-        ("the fields leave a loop that forks", true),
-        ("they stay where too little would leave", false),
-    ];
-    for (name, checks) in cases {
-        raises(t.function, checks);
-        let is_done = simplified(t, true);
-        report(name, is_done && loads_items_alone(t.function) == checks);
-    }
+    appends(t.function, 1);
+    let is_done = simplified(t, true);
+    report(
+        "turns that have room make no test",
+        is_done && stores_at_once(t.function),
+    );
+    appends(t.function, 4);
+    let is_done = simplified(t, true);
+    report(
+        "so do turns of four items",
+        is_done && stores_at_once(t.function),
+    );
 }

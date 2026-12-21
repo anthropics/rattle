@@ -1,401 +1,329 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The witness of a `for<..>` bound, at the lifetimes of each use.
-//!
-//! Under `for<'a> &'a T: IntoIterator`, `Item` is a different type at each lifetime. If the witness is
-//! the function's own, that is like a generic associated type whose value isn't known. If it is an
-//! argument, it is checked once, at placeholders. An associated type depends only on its trait's
-//! arguments, so each use then renames the value that was found there.
+//! A method of a trait assumes that its impl's header is well formed, since each use of the impl shows that.
 
-ghost {
-  from Rattle.borrowck.specs.Ids.Tables use
-    Grows, HasArgument, HasEvidence, HasOrigin, IsEvidence, IsRenaming
-};
-ghost {
-  from Rattle.borrowck.specs.Internal.Known.Scopes use
-    Covers, HasPart, IsComplete, Serves, Shows, shown_in
-};
-ghost { from Rattle.borrowck.specs.Internal.Terms.Evidence use IsGeneral, ReadsWitness };
-ghost { from Rattle.borrowck.specs.Internal.Terms.Machine use Leads };
-ghost {
-  from Rattle.borrowck.specs.Internal.Terms.Outcomes use ShowsSame, evidence_like, evidence_of
-};
+ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasOrigin };
+ghost { from Rattle.borrowck.specs.Internal.Known.Scopes use Serves };
 ghost { from Rattle.types.specs.Table use Has };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from RattleLemmas.Options use IfSome };
 
-use crate::context::Scope;
-use crate::ids::{ArgumentId, EvidenceId, OriginId, key};
-use crate::origins::Holder;
-use crate::range::IdRange;
-use crate::regions::renaming::Renaming;
-use crate::regions::terms::{Frame, Next, OnEvidence, Task, Term, Value};
-use crate::regions::{Argument, Instance, Region, Regions, Relations};
-use crate::witnesses::evidence::read_witness;
-use crate::witnesses::instances::extend_arguments;
-use crate::witnesses::{Evidence, Source};
-use stack::Step;
-use types::{Head, Lifetime, Table, Ty};
+use crate::context::{Known, Scope};
+use crate::ids::OriginId;
+use crate::regions::Relations;
+use crate::signature::{assume, assume_origin};
+use base::ItemId;
+use limits::UNREMEMBERED_NODES;
+use types::{Head, Item, ItemKind, Items, Lifetime, Outlives, Owner, Table, Ty};
+use walk::Seen;
 
-// Opening a `for<..>`
-
-/// The origins at which a bound was opened, unless its trait's arguments have none of them.
-#[inline]
-pub fn binder_of_arguments(
-    table: &Table,
-    bound: Ty,
-    binder: IdRange<key::Origin>,
-) -> IdRange<key::Origin>
-    requires { Has table.now bound }
-    ensures { result.end ≤ binder.end }
-{
-    if binder.is_empty() || table.taken_at(bound) == 0 {
-        return IdRange::empty();
+/// The impl that a function is in, if it is generic.
+pub fn impl_around<'a>(items: Known<'a>, function: ItemId) -> Option<&'a Item> {
+    if let ItemKind::Function(signature) = items.find(function)?.kind()
+        && let Owner::Impl(owner) = signature.owner()
+        && let Some(item) = items.find(owner)
+        && !(item.generics().lifetimes().is_empty() && item.generics().parameters().is_empty())
+    {
+        return Some(item);
     }
-    binder
+    None
 }
 
-/// Whether it names an associated type of a `for<..>` bound.
-pub fn takes_lifetimes(table: &Table, ty: Ty) -> bool
-    requires { Has table.now ty }
+pub fn assume_impl_header(relations: &mut Relations, scope: &Scope<'_>, around: Option<&Item>)
+    requires { Serves scope.now relations.old.tables }
+    ensures { Grows relations.old.tables relations.new.tables }
 {
-    table.any_part(ty, |part| is_taken(table, part))
-}
-
-#[inline]
-fn is_taken(table: &Table, ty: Ty) -> bool
-    requires { Has table.now ty }
-{
-    matches!(table.head_at(ty), Head::Part(_)) && !table.lifetimes_at(ty).is_empty()
-}
-
-/// Makes the associated types of one of the function's own witnesses depend on its binder.
-#[inline]
-pub fn apply_to_binder(relations: &mut Relations, id: EvidenceId) -> EvidenceId
-    requires { HasEvidence relations.old.tables id }
-    ensures { ShowsSame relations.old.tables relations.new.tables id result }
-{
-    let it = relations.tables.evidence(id);
-    if it.of.binder.is_empty() {
-        return id;
-    }
-    match it.source {
-        Source::Opaque(origin) => apply(relations, id, origin, id, IdRange::empty()),
-        Source::Applied {
-            origin,
-            root,
-            arguments,
-        } => apply(relations, id, origin, root, arguments),
-        _ => id,
-    }
-}
-
-fn apply(
-    relations: &mut Relations,
-    id: EvidenceId,
-    origin: OriginId,
-    root: EvidenceId,
-    earlier: Regions,
-) -> EvidenceId
-    requires id { HasEvidence relations.old.tables id }
-    requires origin { HasOrigin relations.old.tables origin }
-    requires root { HasEvidence relations.old.tables root }
-    requires earlier { earlier.end ≤ relations.old.tables.regions }
-    ensures { ShowsSame relations.old.tables relations.new.tables id result }
-{
-    let binder = relations.tables.evidence(id).of.binder;
-    let own = as_regions(relations, binder);
-    let source = Source::Applied {
-        origin,
-        root,
-        arguments: relations.concat(own, earlier),
+    let Some(item) = around else {
+        return;
     };
-    let it = relations.tables.evidence(id);
-    relations.tables.push_evidence(Evidence { source, ..it })
-}
-
-fn as_regions(relations: &mut Relations, origins: IdRange<key::Origin>) -> Regions
-    requires { origins.end ≤ relations.old.tables.origins }
-    ensures grows { Grows relations.old.tables relations.new.tables }
-    ensures valid { result.end ≤ relations.new.tables.regions }
-{
-    let start = relations.tables.next_region();
-    for offset in 0..origins.len() {
-        relations
-            .tables
-            .push_region(Region::Origin(origins.at(offset)));
+    let ItemKind::Impl(it) = item.kind() else {
+        return;
+    };
+    let Some(header) = it.implements() else {
+        return;
+    };
+    let Some(implied) = implied_by(scope.items.items(), item.table(), header) else {
+        return relations.tables.refuse();
+    };
+    for &bound in implied.as_slice() {
+        assume_implied(relations, scope, item.table(), bound);
     }
-    relations.tables.regions_since(start)
 }
 
-// Keeping a witness that has met such a bound
-
-/// A bound under a `for<..>`, and the first origin that was made under that.
 #[derive(Clone, Copy)]
-pub struct General {
-    bound: Evidence,
-    first: OriginId,
+enum Longer {
+    Lifetime(Lifetime),
+    Parameter(u32),
+    /// An associated type, in the impl's table.
+    Associated(Ty),
 }
 
-impl General {
-    /// The bound, with the associated types that this witness gives it.
-    fn shown_by(self, relations: &mut Relations, witness: EvidenceId) -> EvidenceId
-        requires { IsGeneral relations.old.tables self witness }
-        ensures { ShowsSame relations.old.tables relations.new.tables witness result }
-    {
-        let Source::General { shown, first } = relations.tables.evidence(witness).source else {
-            return self.push(relations, witness);
-        };
-        let first = earlier(first, self.first);
-        General { first, ..self }.push(relations, shown)
-    }
+/// The first outlives the second.
+type Implied = (Longer, Lifetime);
 
-    fn push(self, relations: &mut Relations, shown: EvidenceId) -> EvidenceId
-        requires { IsGeneral relations.old.tables self shown }
-        ensures { ShowsSame relations.old.tables relations.new.tables shown result }
-    {
-        let General { bound, first } = self;
-        let source = Source::General { shown, first };
-        relations.tables.push_evidence(Evidence { source, ..bound })
+/// `None` if the header is ill formed. No entry has tested the impl, unless the body names it.
+fn implied_by(items: &Items, table: &Table, header: Ty) -> Option<Vec<Implied>> {
+    let mut found = Vec::new();
+    for part in parts_of(items, table, header, true)?.as_slice() {
+        add_outermost(items, table, part, &mut found)?;
     }
+    Some(found)
+}
 
-    pub fn after_witness<'a>(
-        self,
-        relations: &mut Relations,
-        scope: &Scope<'a>,
-        witness: EvidenceId,
-    ) -> Next<'a>
-        requires { IsGeneral relations.old.tables self witness }
-        ensures {
-            Leads scope.now (evidence_like relations.old.tables witness) relations.new.tables result
+fn add_outermost(
+    items: &Items,
+    table: &Table,
+    part: &Part<'_>,
+    found: &mut Vec<Implied>,
+) -> Option<()> {
+    match (part.head, part.lifetimes, part.children) {
+        (Head::Reference(_), &[shorter], &[pointee]) => add_type(
+            items, table, pointee, shorter, found,
+        ),
+        (Head::Reference(_), ..) => None,
+        // A function's own types aren't among these, and their bounds aren't assumed.
+        (Head::Named(id), ..) if let Some(item) = items.find(id) => {
+            for &bound in item.generics().outlives() {
+                add_declared(
+                    items,
+                    item,
+                    bound,
+                    table,
+                    part.lifetimes,
+                    part.children,
+                    found,
+                )?;
+            }
+            Some(())
         }
-    {
-        Step::Done(Value::Evidence(self.shown_by(relations, witness)))
+        _ => Some(()),
     }
 }
 
-fn earlier(origin: OriginId, other: OriginId) -> OriginId {
-    if origin.index() < other.index() {
-        origin
-    } else {
-        other
-    }
-}
-
-/// What a witness shows once it has met a bound that has a binder.
-pub fn generalize(relations: &mut Relations, bound: Evidence, witness: EvidenceId) -> EvidenceId
-    requires bound { IsEvidence relations.old.tables bound × IsComplete relations.old.tables bound }
-    requires witness { HasEvidence relations.old.tables witness }
-    requires same { Shows relations.old.tables witness (Some bound.trait_id) }
-    ensures { ShowsSame relations.old.tables relations.new.tables witness result }
-{
-    let first = bound.of.binder.start();
-    General { bound, first }.shown_by(relations, witness)
-}
-
-/// Ends the reading of a part of `whole`, which is no impl. `part` is what its trait declares.
-pub fn finish_part<'a>(
-    relations: &mut Relations,
-    scope: &Scope<'a>,
-    whole: EvidenceId,
-    index: u32,
-    part: Evidence,
-) -> Next<'a>
-    requires serves { Serves scope.now relations.old.tables }
-    requires whole { HasEvidence relations.old.tables whole }
-    requires index { HasPart relations.old.tables whole index (Some part.trait_id) }
-    requires valid { IsEvidence relations.old.tables part }
-    requires complete { IsComplete relations.old.tables part }
-    ensures {
-        Leads scope.now
-          (evidence_of relations.old.tables (Some part.trait_id))
-          relations.new.tables result
-    }
-{
-    if let Source::General { shown, first } = relations.tables.evidence(whole).source {
-        let frame = OnEvidence::General(General { bound: part, first });
-        return Step::Call(Task::PartEvidence(shown, index), Frame::Evidence(frame));
-    }
-    let id = relations.tables.push_evidence(part);
-    Step::Done(Value::Evidence(apply_to_binder(relations, id)))
-}
-
-// Using it
-
-/// Whether it is at the placeholders where it was checked.
-#[inline]
-pub fn is_closed(relations: &Relations, id: EvidenceId) -> bool
-    requires { HasEvidence relations.now.tables id }
-{
-    let binder = relations.tables.evidence(id).of.binder;
-    !binder.is_empty() && matches!(relations.tables.holder(binder.start()), Holder::Placeholder)
-}
-
-/// An argument's evidence, with new origins in place of any placeholders.
-pub fn reopen(relations: &mut Relations, id: EvidenceId) -> EvidenceId
-    requires { HasEvidence relations.old.tables id }
-    ensures { ShowsSame relations.old.tables relations.new.tables id result }
-{
-    if !is_closed(relations, id) {
-        return id;
-    }
-    let Evidence { of, opened, .. } = relations.tables.evidence(id);
-    let (closed, first) = (of.binder, of.binder.start());
-    let binder = relations
-        .tables
-        .add_origins(closed.len(), Holder::Statement);
-    let (old, new) = (as_regions(relations, closed), as_regions(relations, binder));
-    let renaming = Renaming { old, new, first };
-    let implied = rename_opened(relations, renaming, closed, opened);
-    renamed(relations, id, renaming, binder, implied)
-}
-
-/// Reads a witness from which a part is taken at these lifetimes.
-#[inline]
-pub fn read_witness_at<'a>(
-    relations: &mut Relations,
-    scope: &Scope<'a>,
-    term: Term<'a>,
+/// One of an item's bounds, at these arguments.
+fn add_declared(
+    items: &Items,
+    item: &Item,
+    bound: Outlives,
+    table: &Table,
     lifetimes: &[Lifetime],
-) -> Next<'a>
-    requires reads { ReadsWitness scope.now relations.old.tables term }
-    requires covers { All (Covers term.instance) lifetimes.now }
-    ensures {
-        Leads scope.now
-          (evidence_of relations.old.tables
-            (shown_in relations.old.tables term.home term.ty))
-          relations.new.tables result
+    arguments: &[Ty],
+    found: &mut Vec<Implied>,
+) -> Option<()> {
+    match bound {
+        Outlives::Lifetime {
+            longer: Lifetime::Declared(first),
+            shorter: Lifetime::Declared(second),
+        } => {
+            let longer = *lifetimes.get(first as usize)?;
+            found.push((Longer::Lifetime(longer), *lifetimes.get(second as usize)?));
+            Some(())
+        }
+        Outlives::Type(ty, _) if !item.table().has(ty) => None,
+        Outlives::Type(ty, Lifetime::Declared(index))
+            if let Head::Parameter(parameter) = item.table().head_at(ty) => {
+            let longer = *arguments.get(parameter as usize)?;
+            add_type(items, table, longer, *lifetimes.get(index as usize)?, found)
+        }
+        Outlives::Type(ty, Lifetime::Static)
+            if let Head::Parameter(parameter) = item.table().head_at(ty) => {
+            let longer = *arguments.get(parameter as usize)?;
+            add_type(items, table, longer, Lifetime::Static, found)
+        }
+        _ => Some(()),
     }
+}
+
+/// What an inner reference points to outlives that reference, so its bounds follow by a chain.
+fn add_type(
+    items: &Items,
+    table: &Table,
+    longer: Ty,
+    shorter: Lifetime,
+    found: &mut Vec<Implied>,
+) -> Option<()> {
+    for part in parts_of(items, table, longer, false)?.as_slice() {
+        for &lifetime in part.lifetimes {
+            found.push((Longer::Lifetime(lifetime), shorter));
+        }
+        match part.head {
+            Head::Parameter(index) => found.push((Longer::Parameter(index), shorter)),
+            Head::Part(_) => found.push((Longer::Associated(part.ty), shorter)),
+            _ => {}
+        }
+    }
+    Some(())
+}
+
+#[derive(Clone, Copy)]
+struct Part<'a> {
+    ty: Ty,
+    head: Head,
+    lifetimes: &'a [Lifetime],
+    children: &'a [Ty],
+}
+
+/// An associated type may ignore its lifetimes and its parts, so it has none here.
+fn part_at(table: &Table, ty: Ty) -> Part<'_>
+    requires { Has table.now ty }
 {
-    if lifetimes.is_empty() {
-        return read_witness(relations, scope, term, IdRange::empty());
+    let head = table.head_at(ty);
+    let (lifetimes, children): (&[Lifetime], &[Ty]) = match head {
+        Head::Part(_) => (&[], &[]),
+        _ => (table.lifetimes_at(ty), table.children_at(ty)),
+    };
+    Part {
+        ty,
+        head,
+        lifetimes,
+        children,
     }
-    let taken = relations.lifetimes(lifetimes, &term.instance);
-    Step::Call(
-        Task::Evidence(term),
-        Frame::Evidence(OnEvidence::Taken(taken)),
+}
+
+/// The type and its parts, but for witnesses. Without `wants_all`, it stops at a reference, and leaves out a
+/// type that may outlive its arguments.
+fn parts_of<'a>(
+    items: &Items,
+    table: &'a Table,
+    whole: Ty,
+    wants_all: bool,
+) -> Option<Vec<Part<'a>>> {
+    let (mut found, mut seen) = (Vec::with_capacity(limits::USUAL_FRAMES), Seen::new());
+    let mut pending = Vec::with_capacity(limits::USUAL_FRAMES);
+    pending.push(whole);
+    while let Some(ty) = pending.pop() {
+        if !table.has(ty) {
+            return None;
+        }
+        let part = part_at(table, ty);
+        if !is_witness(part.head)
+            && (wants_all || !may_outlive_arguments(items, part.head))
+            && !is_among_first(&found, ty)
+            && seen.is_new(ty.index())
+        {
+            found.push(part);
+            if wants_all || !is_named_reference(part) {
+                pending.extend_from_slice(part.children);
+            }
+        }
+    }
+    Some(found)
+}
+
+/// Of those that `Seen` doesn't remember.
+fn is_among_first(found: &[Part<'_>], ty: Ty) -> bool {
+    let mut first = found.iter().take(UNREMEMBERED_NODES as usize);
+    first.any(|it| it.ty == ty)
+}
+
+fn is_named_reference(part: Part<'_>) -> bool {
+    matches!(
+        (part.head, part.lifetimes),
+        (
+            Head::Reference(_),
+            &[Lifetime::Declared(_) | Lifetime::Static]
+        )
     )
 }
 
-pub fn after_taken<'a>(
-    relations: &mut Relations,
-    scope: &Scope<'a>,
-    id: EvidenceId,
-    taken: Regions,
-) -> Next<'a>
-    requires id { HasEvidence relations.old.tables id }
-    requires taken { taken.end ≤ relations.old.tables.regions }
-    ensures { Leads scope.now (evidence_like relations.old.tables id) relations.new.tables result }
-{
-    Step::Done(Value::Evidence(take_at(relations, id, taken)))
-}
-
-/// The flows hold only at this step, and a type may be kept. So the result has `taken` itself.
-fn take_at(relations: &mut Relations, id: EvidenceId, taken: Regions) -> EvidenceId
-    requires id { HasEvidence relations.old.tables id }
-    requires taken { taken.end ≤ relations.old.tables.regions }
-    ensures { ShowsSame relations.old.tables relations.new.tables id result }
-{
-    let Evidence { of, opened, .. } = relations.tables.evidence(id);
-    if of.binder.is_empty() {
-        return id;
-    }
-    let renaming = Renaming {
-        old: as_regions(relations, of.binder),
-        new: taken,
-        first: of.binder.start(),
+/// A returned `impl Trait + 'a` may, and so may a function's own types, which are its closures and `async` blocks.
+fn may_outlive_arguments(items: &Items, head: Head) -> bool {
+    let Head::Named(id) = head else {
+        return false;
     };
-    relations.equate(renaming.old, taken);
-    rename_opened(relations, renaming, of.binder, opened);
-    renamed(relations, id, renaming, IdRange::empty(), opened)
-}
-
-/// The same witness at other lifetimes, with the binder and the implied bounds that it has there.
-fn renamed(
-    relations: &mut Relations,
-    id: EvidenceId,
-    renaming: Renaming,
-    binder: IdRange<key::Origin>,
-    opened: IdRange<key::Opened>,
-) -> EvidenceId
-    requires id { HasEvidence relations.old.tables id }
-    requires renaming { IsRenaming relations.old.tables renaming }
-    requires binder { binder.end ≤ relations.old.tables.origins }
-    requires opened { opened.end ≤ relations.old.tables.opened }
-    ensures { ShowsSame relations.old.tables relations.new.tables id result }
-{
-    let Evidence { trait_id, of, .. } = relations.tables.evidence(id);
-    let arguments = extend_arguments(relations, of.arguments, 0);
-    rename_types(relations, renaming, arguments);
-    let lifetimes = renaming.regions(relations, of.lifetimes);
-    let bound = Evidence {
-        trait_id,
-        of: Instance {
-            lifetimes,
-            arguments,
-            binder,
-            ..of
-        },
-        fixed: IdRange::empty(),
-        source: Source::Other,
-        opened,
+    let Some(item) = items.find(id) else {
+        return true;
     };
-    let first = renaming.first;
-    General { bound, first }.shown_by(relations, id)
+    matches!(item.kind(), ItemKind::Type(definition) if definition.promised().is_some())
 }
 
-fn rename_types(relations: &mut Relations, renaming: Renaming, arguments: IdRange<key::Argument>)
-    requires renaming { IsRenaming relations.old.tables renaming }
-    requires arguments { arguments.end ≤ relations.old.tables.arguments }
+fn is_witness(head: Head) -> bool {
+    matches!(head, Head::Impl(_) | Head::BuiltIn(_) | Head::DynTable | Head::Apply(_))
+}
+
+fn assume_implied(relations: &mut Relations, scope: &Scope<'_>, of_impl: &Table, bound: Implied)
+    requires { Serves scope.now relations.old.tables }
     ensures { Grows relations.old.tables relations.new.tables }
 {
-    for offset in 0..arguments.len() {
-        rename_type(relations, renaming, arguments.at(offset));
-    }
-}
-
-fn rename_type(relations: &mut Relations, renaming: Renaming, argument: ArgumentId)
-    requires renaming { IsRenaming relations.old.tables renaming }
-    requires argument { HasArgument relations.old.tables argument }
-    ensures { Grows relations.old.tables relations.new.tables }
-{
-    let Argument::Type(old) = relations.tables.argument(argument) else {
+    let Some(shorter) = origin_of(relations, bound.1) else {
         return;
     };
-    let new = renaming.regions(relations, old);
-    relations.tables.set_type(argument, new);
-}
-
-/// The implied bounds on the binder's lifetimes. A bound that is being read takes these on too, so
-/// `for<'b> <&'b T as IntoIterator>::Item: Drop` ranges only over the lifetimes that `T` outlives.
-fn rename_opened(
-    relations: &mut Relations,
-    renaming: Renaming,
-    binder: IdRange<key::Origin>,
-    opened: IdRange<key::Opened>,
-) -> IdRange<key::Opened>
-    requires renaming { IsRenaming relations.old.tables renaming }
-    requires opened { opened.end ≤ relations.old.tables.opened }
-    ensures grows { Grows relations.old.tables relations.new.tables }
-    ensures valid { result.end ≤ relations.new.tables.opened }
-{
-    let start = relations.tables.next_opened();
-    for offset in 0..opened.len() {
-        let (longer, shorter) = relations.tables.opened(opened.at(offset));
-        if binder.offset_of(shorter).is_some() || binder.offset_of(longer).is_some() {
-            rename_pair(relations, renaming, longer, shorter);
+    let arguments = relations.tables.own().arguments;
+    match bound.0 {
+        Longer::Lifetime(lifetime) => {
+            if let Some(longer) = origin_of(relations, lifetime) {
+                assume_origin(relations, longer, shorter);
+            }
         }
+        Longer::Parameter(index) if index < arguments.len() => {
+            let longer = relations.argument_regions(arguments.at(index));
+            assume(relations, longer, shorter);
+        }
+        Longer::Parameter(_) => relations.tables.refuse(),
+        Longer::Associated(ty) => assume_associated(relations, scope, of_impl, ty, shorter),
     }
-    relations.tables.opened_since(start)
 }
 
-fn rename_pair(relations: &mut Relations, renaming: Renaming, longer: OriginId, shorter: OriginId)
-    requires renaming { IsRenaming relations.old.tables renaming }
-    requires longer { HasOrigin relations.old.tables longer }
+/// Only if the body names that type, and it is a witness parameter's.
+fn assume_associated(
+    relations: &mut Relations,
+    scope: &Scope<'_>,
+    of_impl: &Table,
+    written: Ty,
+    shorter: OriginId,
+)
+    requires serves { Serves scope.now relations.old.tables }
     requires shorter { HasOrigin relations.old.tables shorter }
     ensures { Grows relations.old.tables relations.new.tables }
 {
-    let from = renaming.origin(relations, longer);
-    let to = renaming.origin(relations, shorter);
-    relations.tables.push_opened((from, to));
+    if let Some(ty) = find_same_part(of_impl, written, scope.table)
+        && scope.table.has(ty)
+    {
+        let own = relations.tables.own();
+        let longer = relations.regions_of(scope, scope.home(), ty, &own);
+        assume(relations, longer, shorter);
+    }
+}
+
+fn find_same_part(of_impl: &Table, written: Ty, of_body: &Table) -> Option<Ty> {
+    let wanted = path_of(of_impl, written)?;
+    for index in 0..of_body.len() {
+        let ty = Ty::from_index(index);
+        if matches!(path_of(of_body, ty), Some(path) if path == wanted) {
+            return Some(ty);
+        }
+    }
+    None
+}
+
+/// The index of each part on the way to a parameter, and then the parameter's.
+fn path_of(table: &Table, mut ty: Ty) -> Option<Vec<u32>> {
+    let mut path = Vec::new();
+    while table.has(ty) && table.lifetimes_at(ty).is_empty() {
+        match (table.head_at(ty), table.children_at(ty)) {
+            (Head::Part(index), &[whole]) => {
+                path.push(index);
+                ty = whole;
+            }
+            (Head::Parameter(index), _) => {
+                path.push(index);
+                return Some(path);
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// A function's lifetimes start with those of its impl. One under a `for<..>` has no origin.
+fn origin_of(relations: &mut Relations, lifetime: Lifetime) -> Option<OriginId>
+    ensures grows { Grows relations.old.tables relations.new.tables }
+    ensures valid { IfSome result (HasOrigin relations.new.tables) }
+{
+    let own = relations.tables.own().lifetimes;
+    match lifetime {
+        Lifetime::Static => Some(relations.tables.static_origin()),
+        Lifetime::Declared(index) => Some(relations.origin_at(own, index)),
+        _ => None,
+    }
 }

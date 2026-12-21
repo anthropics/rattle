@@ -1,10 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- fixtures/surface/accept/clauses/ACallAtAFunctionValuedFieldThatAMatchBelowMadeOneWithAnotherVariable with the data type's argument implicit, and written in the patterns and in the call. Right, and
--- admitted; guards against a failure of antt's own. It stands here and not beside that fixture because the
--- written `{t = …}` decide which argument is matched first: with them deleted the function is compiled by a match on `D` alone, so the test that deletes written implicit arguments
--- rightly finds another term.
+-- The index `pz n` is `zero` whatever `n` is, so a call that moves `n` is still at the recursive field's own index, and the index equation holds by
+-- `refl`. antt refuses it (NotStructural). `chk` has what the function would compute.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -12,20 +10,21 @@ data ℕ : Type 0 where
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
-data T : Type 0 where
-  lf : T
-  nd : (ℕ → T) → T
+abbrev pz : ℕ → ℕ
+pz zero = zero
+pz (suc n) = zero
 
-data D : T → Type 0 where
-  dz : D lf
-  dn : {g : ℕ → T} → ((k : ℕ) → D (g k)) → D (nd g)
+data T5 : ℕ → Type 0 where
+  e0 : {b : ℕ} → T5 b
+  e1 : {b : ℕ} → T5 b → T5 b
 
-abbrev dsize4 : {t : T} → D t → ℕ
-dsize4 {t = lf} dz = zero
-dsize4 {t = nd g} (dn d) = suc (dsize4 {t = g zero} (d zero))
+data W5 : Type 0 where
+  mk5 : (n : ℕ) → T5 (pz n) → W5
 
-abbrev dtwo : D (nd (λ k. nd (λ j. lf)))
-dtwo = dn (λ k. dn (λ j. dz))
+abbrev g : W5 → ℕ
+g (mk5 n e0) = zero
+g (mk5 zero (e1 p)) = zero
+g (mk5 (suc k) (e1 p)) = suc (g (mk5 (suc (suc k)) p))
 
-chk4 : Eq ℕ (dsize4 dtwo) (suc (suc zero))
-chk4 = rfl
+abbrev chk : Eq ℕ (g (mk5 (suc zero) (e1 (e1 (e0 {b = zero}))))) (suc (suc zero))
+chk = rfl

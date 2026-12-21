@@ -1,715 +1,1068 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2023 Michael Stoll. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Abhimanyu Pallavi Sudhir, Jean Lo, Calle Sönne, Benjamin Davidson
+-- Authors: Michael Stoll
 -- Modified by Anthropic, 2026-12-13
 --
--- # The complex `log` function
+-- # Estimates for the complex logarithm
 --
--- Basic properties, relationship with `exp`.
+-- We show that `log (𝟙 + z)` differs from its Taylor polynomial up to degree `n` by at most
+-- ‖z‖^(n+1)/((n+1)*(1-‖z‖)) when `‖ z ‖ < 𝟙`; see `Complex.norm-log-sub-log_taylor-le`.
+--
+-- To this end, we derive the representation of `log (𝟙 + z)` as the integral of 1/(1+tz) over the
+-- unit interval (`Complex.log-eq-integral`) and introduce `Complex.log_taylor n` for the Taylor
+-- polynomial up to degree n-1.
 
-from mathlib.Algebra.Algebra.Rat use
-    DivisionSemiring-to_nn_rat_algebra, RingHomClass-to_linear_map_class_nn_rat
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Field.Basic use Field-to_grind_field
-use mathlib.Algebra.Group.DivInvMonoid.ZSMul
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-ne-zero
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use nonneg_of_mul_nonneg_left
-from mathlib.Algebra.Order.ToIntervalMod use to_ioc_div, to_ioc_mod, to_ioc_mod-eq_self
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Algebra.Ring.Periodic.Periodic
-from mathlib.Analysis.Complex.Basic use Complex-normed_field
+use mathlib.Algebra.Algebra.Defs.Algebra
+from mathlib.Algebra.Field.GeomSum use geom_sum-eq
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+from mathlib.Algebra.Order.Monoid.NatCast use two-pos
+use mathlib.Algebra.Order.Monoid.Unbundled.Basic.Right
+from mathlib.Algebra.Ring.Commute use neg-pow
+from mathlib.Analysis.Asymptotics.Basic use is_big_o-norm_left
+use mathlib.Analysis.Asymptotics.Basic.IsBigOWith
+from mathlib.Analysis.Asymptotics.Defs use ◌=O⟨◌⟩◌, ◌=o⟨◌⟩◌
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, HasDerivAtᵖ
+from mathlib.Analysis.Calculus.Deriv.Pow use has_deriv_at-pow
+from mathlib.Analysis.Complex.Basic use
+    Complex-complete_space, Complex-densely_normed_field, Complex-normed_field, Complex-rc_like
 from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
-from mathlib.Analysis.Normed.Field.Basic use
-    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
-    NormedDivisionRing-to_normed_ring, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring
+use mathlib.Analysis.Convex.Star.StarConvex
 from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
-from mathlib.Analysis.Normed.Group.Basic use norm-ne-zero_iff, norm-neg, norm-pos_iff, norm-zero
-from mathlib.Analysis.Normed.Group.Continuity use continuous-norm
-from mathlib.Analysis.Normed.Group.Defs use
-    NormedAddCommGroup-to_normed_add_group, NormedAddGroup-to_norm,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_norm,
-    SeminormedAddGroup-to_pseudo_metric_space, norm, ‖◌‖
-from mathlib.Analysis.Normed.Group.Real use Real-normed_add_comm_group
+use mathlib.Analysis.Normed.Module.Basic.NormedAlgebra
 from mathlib.Analysis.Normed.Order.Lattice use
     HasSolidNorm-order_closed_topology, Real-has_solid_norm
-from mathlib.Analysis.Normed.Ring.Basic use
-    NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass-to_no_zero_divisors,
-    NormedCommRing-to_seminormed_comm_ring, NormedRing-to_non_unital_normed_ring,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, norm-mul, norm-one
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Base.Encode use the
-from mathlib.Basic.Complex.Basic use Complex-can_lift, Complex-re, ℂ, ↑ℂ◌
-from mathlib.Basic.Countable.Basic use Int-countable
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-comm_ring, Real-decidable_eq, Real-field, Real-has_int_cast,
-    Real-has_inv, Real-has_le, Real-has_lt, Real-has_nat_cast, Real-has_neg,
-    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice,
-    Real-linear_order, Real-partial_order, Real-preorder, Real-ring, Real-zero_le_one_class, ℝ
-from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
-use mathlib.Core.SimpLemmas.Or
-from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
-from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
-from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0
-from mathlib.Instances.Parts.Topology use
-    add_groups, basics, complete_lattices, complex_field, groups_with_zero, metric_spaces,
-    ordered_rings, ring_homs, sets, topological_rings
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_is_topological_ring
+from mathlib.Analysis.SpecialFunctions.Integrals.Basic use integral-pow
+from mathlib.Analysis.SpecialFunctions.Pow.Complex use Complex-has_pow
+from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
+from mathlib.Analysis.SpecificLimits.Normed use has_summable_geom_series
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real.Cut use Real-coded
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.List.Basic.List
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
+    IntervalIntegrable, interval_integral, interval_integral-integral-mul-const,
+    interval_integral-norm-integral-le_of_norm-le, ∫⟨◌⋯◌⟩
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use
+    interval_integral-integral-unit_interval-deriv-eq-sub
+from mathlib.MeasureTheory.Measure.Haar.OfBasis use Real-measure_space
+from mathlib.MeasureTheory.Measure.Lebesgue.Basic use Real-locally_finite_volume
+use mathlib.Order.Filter.Defs.Filter
+from mathlib.Order.Max use no_top_order_of_no_max_order
+from mathlib.Order.Nat use Nat-no_max_order
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, Algebra-to_module,
-    CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring, Distrib-left_distrib_class,
-    Distrib-to_mul, DivInvMonoid-to_monoid, DivisionSemiring-to_group_with_zero,
-    DivisionSemiring-to_semiring, Field-to_division_ring, Field-to_semifield,
-    HasDistribNeg-to_involutive_neg, Int-has_le, Int-has_nat_cast, Int-has_neg, Int-monoid,
-    Int-semigroup, InvolutiveNeg-to_neg, IsDomain-to_is_cancel_mul_zero, Monoid-to_mul_one_class,
-    MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHom-fun_like-coe, MulOne-to_mul,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-has_dvd, Nat-ne_zero_succ,
-    NegZeroClass-to_neg, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_add_comm_group_with_one, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-to_smul,
+    CommGroupWithZero-to_division_comm_monoid, CommMagma-to_mul, CommMonoid-to_monoid,
+    CommRing-to_comm_monoid, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
+    Distrib-to_mul, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
+    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivInvOneMonoid-to_div_inv_monoid, DivInvOneMonoid-to_inv_one_class,
+    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_monoid,
+    DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    Field, Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid,
+    GroupWithZero-to_monoid_with_zero, HasDistribNeg-to_involutive_neg, InvOneClass-to_inv,
+    InvolutiveNeg-to_neg, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
+    IsOrderedRing-to_zero_le_one_class, IsScalarTower-right,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
+    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_npow, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
+    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NPow-to_pow,
+    Nat-add_monoid_with_one, Nat-has_add, Nat-has_sub, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonUnitalCommRing-to_non_unital_comm_semiring,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalCommSemiring-to_non_unital_semiring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
     NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_add_comm_group,
     NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalSemiring-to_semigroup_with_zero, Real-archimedean, Real-floor_ring,
-    Ring-to_add_group_with_one, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
-    Semigroup-to_mul, SemigroupWithZero-to_semigroup, SemilinearMapClass-to_add_hom_class,
-    Semiring-to_add_comm_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, abs, abs-eq-zeroᵖ, add-sub_assoc, add-zero, conj, distrib_of_semiring,
-    div-eq-one_iff_eq, div-eq_iff, dvd_def, eq-neg_iff_add-eq-zero, inv-pos, inv-zero,
-    is_domain_of_semifield, map-add, map-mul, mul-add, mul-div_assoc, mul-div_cancel₀, mul-eq-zero,
-    mul-ne-zero, mul-one, mul-zero, mul_assoc, mul_comm, mul_right_inj',
-    mul_zero_one_class_of_semiring, neg-add_cancel_left, neg-mul, neg-zero, sub-eq-add-neg,
-    sub-eq_iff_eq-add', sub-mul, sub-zero, sub_self, two-mul, zero-add, zero-mul, ℕ↑, ℤ↑, #◌, ◌→+*◌
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalSemiring-to_semigroup_with_zero, Pi-has_add, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Real-archimedean, Real-floor_ring,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubNegZeroMonoid-to_sub_neg_monoid, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-eq-zero_iff_neg-eq, add-neg_cancel,
+    add-sub_cancel, add-zero, distrib_of_semiring, div-eq-mul-inv, div-le-div_of_nonneg_right,
+    div-le-div₀, div-le_iff₀, div-neg, div-one, div-zero, eq-mul-inv_iff_mul-eq₀, inv-eq-one-div,
+    inv-le_comm₀, inv-pos, inv_anti₀, is_domain_of_semifield, mul-div_assoc, mul-div_cancel₀,
+    mul-inv_cancel_right₀, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-one, mul-pow,
+    mul-sub, mul_assoc, mul_comm, mul_nonneg, mul_zero_class_of_semiring, neg-add', neg-div,
+    neg-eq_iff_eq-neg, neg-mul, neg-neg, neg-one-mul, neg-sub', no_max_order_of_nontrivial,
+    no_min_order_of_nontrivial, one-half-lt-one, one-mul, one-ne-zero, one-pos, one-pow, pow-succ,
+    pow-succ', pow-zero, pow_nonneg, smul-eq-mul, smul-neg, sub-add_cancel, sub-eq-add-neg,
+    sub-neg-eq-add, sub-zero, sub_self, zero-add, zero-eq-neg, zero-le-one, zero-pow, ℕ↑, ∑∈, #◌
+from mathlib.Prelude.Analysis use
+    Complex-add_comm_group, Complex-add_group_with_one, Complex-char_zero, Complex-coded,
+    Complex-comm_ring, Complex-div_inv_monoid, Complex-field, Complex-has_inv, Complex-has_mul,
+    Complex-has_nat_cast, Complex-has_one, Complex-inner_product_space, Complex-nontrivial,
+    DenselyNormedField-to_nontrivially_normed_field, InnerProductSpace-to_normed_space,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
+    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAddGroup-to_enormed_add_monoid, NormedAlgebra-id, NormedAlgebra-to_algebra,
+    NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing-to_division_ring,
+    NormedDivisionRing-to_norm, NormedDivisionRing-to_norm_mul_class,
+    NormedDivisionRing-to_norm_one_class, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedField-to_metric_space, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring, NormedRing-to_ring,
+    NormedRing-to_seminormed_ring, NormedSpace-to_module, NormedSpace-to_norm_smul_class,
+    PolynormableSpace-continuous_smul, RcLike-inner_product_space, RcLike-norm_smul_class_int,
+    RcLike-to_normed_algebra, Real-add_comm_group, Real-add_group, Real-comm_ring,
+    Real-div_inv_monoid, Real-field, Real-has_inv, Real-has_le, Real-has_lt, Real-has_max,
+    Real-has_mul, Real-has_nat_cast, Real-has_one, Real-has_zero, Real-is_ordered_add_monoid,
+    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order,
+    Real-nontrivial, Real-normed_add_comm_group, Real-normed_field, Real-partial_order,
+    Real-preorder, Real-rc_like, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
+    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, SeminormedRing-to_ring, is_normable_space, norm,
+    norm-add-le_of_le, norm-div, norm-inv, norm-mul, norm-neg, norm-norm, norm-one, norm-pow,
+    norm-sub-norm-le, norm-sub_rev, norm_nonneg, polynormable_space_of_is_normable_space, ℂ, ℝ, 𝟘ℝ,
+    ‖◌‖, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, dec, enc, eq-false, eqv, in_and, in_eq, in_ex, in_not, obtain,
-    of_eq-true, of_true, or_elim, out_and, out_eq, out_ex, out_not, refl, sym, via, ℕ, ℤ, ∀ᵖ, ∃,
-    ∃_congr, ∃ᵖ, ∥∥₁_map, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El-coded, El-encodes, El-mere, SameCode-refl, U-coded, ap, ap₂, dec, enc, eq_self,
+    fun_ext, fun_ext⁻, in_all, in_eq, in_refl, logic, max, or_elim, or_inl, refl, subst, suc, sym,
+    via, zero, Π_encodes, ℕ, ℚ_coded, →_encodes, ≡_encodes, ⊥_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    AtLeastTwo, Nat-at_least_two_hadd, SemilatticeInf-to_partial_order, Set, id, inf-eq_left,
-    ite-eq_left, ite-eq_right, ite_self, le_of_lt, ne_of_gt, ne_of_lt, ne_of_ltᵖ, not-false-eq-true,
-    set_of, true-and, if◌then◌else◌, ◌ᶜ, ◌⁻¹'◌, ｛◌｝ˢ
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
+    LinearOrder-to_partial_order, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_partial_order, Set, Set-has_membership,
+    distrib_lattice_of_linear_order, id, le-max_iff, le-max_right, le-sup_right, le_of_lt, le_refl,
+    le_rfl, le_trans, lt_of_le_of_lt, not-true-eq-false, set_of, ◌•⟨◌⟩◌
+from mathlib.Prelude.Measure use
+    Measure-coded, Measure-fun_like, Measure-outer_measure_class, Real-measurable_space, ae_of_all,
+    volume
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousWithinAt, ContinuousWithinAtᵖ,
-    Eventuallyᵖ, Filter, Filter-coded, Filter-complete_lattice, Real-pseudo_metric_space, Tendsto,
-    TopologicalSpace, at_bot, at_top, continuous-mul-const, nhds_within,
-    separately_continuous_mul_of_continuous_mul, 𝓝≠◌, 𝓝◌, 𝓝⟨◌⟩
+    Continuous, ContinuousOn, EMetricSpace-metrizable_space, EventuallyEq, EventuallyEqᵖ,
+    Eventuallyᵖ, Filter-coded, Filter-complete_lattice, IsSemitopologicalRing-to_continuous_neg,
+    IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
+    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
+    MetricSpace-to_emetric_space, PseudoMetricSpace-to_bornology,
+    PseudoMetricSpace-to_uniform_space, Real-order_topology, Real-pseudo_metric_space, Tendsto,
+    UniformSpace-to_topological_space, at_top, closed_ici_topology, closed_iic_topology, dist_comm,
+    separately_continuous_add_of_continuous_add, separately_continuous_mul_of_continuous_mul, 𝓝◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.Field use by_field, by_field'
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use by_numbers, linarith, ◌✕◌
+from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Tactic.Lift use Int-can_lift
-use mathlib.Tactic.Lift.CanLift
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Bornology.Basic use cobounded
-use mathlib.Topology.Bornology.Basic.Bornology
-from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph
-from std.Logic use ◌≢◌
-use std.Logic.Iff
+use mathlib.Tactic.Ring.RingNf.RingNf
+from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_continuous_inv₀
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
+from mathlib.Topology.Bornology.Real use Real-is_order_bornology
+from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
+use mathlib.Topology.Order.Bornology.IsOrderBornology
+from mathlib.Topology.Order.LiminfLimsup use BoundedLeNhdsClass-of_closed_ici_topology
+from mathlib.Topology.Separation.GDelta use T6Space-to_t5_space
+from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
+
 pub mod Complex where
+  pub from mathlib.LinearAlgebra.Complex.Module.Complex use Real-smul'
   pub from mathlib.Analysis.Complex.Basic.Complex use
-      Continuous-im, Continuous-of_real, IsOpen-slit_plane, slit_plane-ne-zero
-  pub from mathlib.Analysis.Complex.Exponential.Complex use
-      exp, exp-ne-zero, exp-sub, exp-zero, of_real-exp
-  pub from mathlib.Analysis.Complex.Norm.Complex use
-      norm-I, norm-conj, norm-div, norm_of_nonneg, norm_real, norm_sq-eq-norm-sq
-  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
-      exp-add-mul-I, exp-eq-exp-re-mul-sin-add-cos, norm-exp, of_real-cos, of_real-sin
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use
-      ContinuousAt-arg, ContinuousWithinAt-arg_of_re-neg_of_im-zero,
-      Tendsto-arg-nhds_within-im-neg_of_re-neg_of_im-zero, arg, arg-I, arg-Real-mul, arg-conj,
-      arg-div_self, arg-eq-pi_iff, arg-exp, arg-le-piᵖ, arg-lt-pi_iffᵖ, arg-mul-cos-add-sin-mul-I,
-      arg-mul-eq-add-arg_iff, arg-neg-I, arg-neg-one, arg-of_real_of_nonneg, arg-one, arg-zero,
-      cos-arg, exp-mem-slit_planeᵖ, neg-pi-lt-argᵖ, sin-arg
-  pub from mathlib.Analysis.SpecialFunctions.Exp.Complex use
-      comap-exp-cobounded, comap-exp-nhds-zero
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use exp-Periodic
+      Continuous-of_real, mem-slit_plane_of_norm-lt-one, slit_plane, slit_plane-ne-zero
+  pub from mathlib.Analysis.Complex.Convex.Complex use StarConvex-one-slit_plane
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, of_real-exp
+  pub from mathlib.Analysis.Complex.Norm.Complex use dist-eq, norm-nat_cast, norm_of_nonneg
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use slit_plane-arg-ne-pi
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use
+      log, log-inv, log-one, of_real-log
+  pub from mathlib.Analysis.SpecialFunctions.Exp.Complex use Continuous-exp
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Complex.Complex use
+      cpow-nat_cast, cpow_def_of_ne-zero
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Complex use of_real-cpow
   pub from mathlib.Basic.Complex.Basic.Complex use
-      I-ne-zero, can_lift, conj-I, conj-of_real, ext, ext_iff, inv_def, mul-im, mul-re, norm_sq,
-      norm_sq-pos, of_real, of_real-add, of_real-div, of_real-eq-zero, of_real-im, of_real-mul,
-      of_real-nat_cast, of_real-ne-zero, of_real-neg, of_real-re, of_real-sub, re-add-im
-  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use slit_plane
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I, add
-pub mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use continuous_at, iff_ContinuousAt, tendsto
-  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_within_at
-pub mod ContinuousAt where
-  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousAt use add
-  pub from mathlib.Topology.Continuous.ContinuousAt use comp, tendsto
-  pub from mathlib.Topology.ContinuousOn.ContinuousAt use comp-ContinuousWithinAt
-pub mod ContinuousOn where
-  pub from mathlib.Analysis.SpecialFunctions.Exp.ContinuousOn use cexp
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use id, id'
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
-pub mod ContinuousWithinAt where
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.ContinuousWithinAt use log
-  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousWithinAt use mul
-  pub from mathlib.Topology.ContinuousOn.ContinuousWithinAt use tendsto
+      of_real-add, of_real-eq-zero, of_real-inv, of_real-mul, of_real-one, of_real-zero,
+      of_real_injᵖ
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use add, has_inv, mul
+
+  pub mod HasDerivAt where
+    pub from mathlib.Analysis.SpecialFunctions.Complex.LogDeriv.Complex.HasDerivAt use log
+
+mod Continuous where
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Continuous use interval_integrable
+  pub from mathlib.Topology.Algebra.Group.Defs.Continuous use fun-neg
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use fun-pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul-const
+  pub from mathlib.Topology.Continuous.Continuous use id', tendsto
+  pub from mathlib.Topology.ContinuousOn.Continuous use continuous_on
+
+mod ContinuousOn where
+  pub from mathlib.Analysis.Normed.Group.Continuity.ContinuousOn use norm
+  pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.ContinuousOn use
+      interval_integrable
+  pub from mathlib.Topology.Algebra.GroupWithZero.ContinuousOn use inv₀
+  pub from mathlib.Topology.Algebra.Monoid.ContinuousOn use fun-pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use const-add, fun-mul
+  pub from mathlib.Topology.Algebra.MulAction.ContinuousOn use fun-smul
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use const, id'
+
 mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use zero
-mod ExistsUnique where
-  pub from mathlib.Algebra.Order.Archimedean.Basic.ExistsUnique use add-zsmul-mem-Ioc
-  pub from mathlib.Basic.ExistsUnique.ExistsUnique use «unfold»
-mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use le-principal_iff
-  pub from mathlib.Order.Filter.Defs.Filter use comap, map
-  pub from mathlib.Order.Filter.Map.Filter use map-comap
-mod Int where
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-leᵖ
-  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use of_nat-dvd
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_inj
-  pub from mathlib.Tactic.Lift.Int use can_lift
-mod IsOpen where
-  pub from mathlib.Topology.Continuous.IsOpen use preimage
-  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioo
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+
+mod Eventually where
+  pub from mathlib.Analysis.Normed.Group.Lemmas.Eventually use norm-sub-lt
+  pub from mathlib.Order.Filter.AtTopBot.Defs.Eventually use ne-at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use mono
+
+mod EventuallyEq where
+  pub from mathlib.Analysis.SpecificLimits.Basic.EventuallyEq use div-mul_cancel_at_top
+  pub from mathlib.Order.Filter.Basic.EventuallyEq use of_eq, symm, trans
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-range-one, sum-range-succ, sum-singleton
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-range-zero
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
+
+mod HasDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+  pub from mathlib.Analysis.Calculus.Deriv.Shift.HasDerivAt use comp-const-add
+
+mod HasSum where
+  pub from mathlib.Analysis.Normed.Group.InfiniteSum.HasSum use iff_Tendsto-Nat_of_Summable-norm
+  pub from mathlib.Topology.Algebra.InfiniteSum.Group.HasSum use neg
+  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum use Nat-add_iff
+
+mod IsBigO where
+  pub from mathlib.Analysis.Asymptotics.Basic.IsBigO use
+      comp-Tendsto, refl, trans, trans_EventuallyEq, trans_IsLittleO
+  pub from mathlib.Analysis.Asymptotics.Defs.IsBigO use iff
+  pub from mathlib.Analysis.Asymptotics.Lemmas.IsBigO use const-one, const_of_Tendsto, trans_Tendsto
+  pub from mathlib.Analysis.Asymptotics.Ring.IsBigO use mul, pow
+
+mod IsLittleO where
+  pub from mathlib.Analysis.Asymptotics.Basic.IsLittleO use trans_IsBigO
+  pub from mathlib.Analysis.Asymptotics.Lemmas.IsLittleO use Tendsto-inv-smul-nhds-zero, iff_Tendsto
+  pub from mathlib.Analysis.SpecificLimits.Normed.IsLittleO use pow-pow_of_lt_left
+
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
+
 mod Nat where
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-ne-zero
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
-mod Rat where
-  unfoldable pub from mathlib.Base.Rat.Rat use computes
-mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp-pos
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm_of_nonneg
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use
-      ContinuousAt-log, exp-log, log, log-abs, log-div_self, log-exp, log-inv, log-mul, log-one,
-      log-pow, log-zero
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-ne-zero, two-pi-pos
-  pub from mathlib.Basic.Real.Basic.Real use add_comm_group, decidable_eq
+  pub from mathlib.Algebra.Arithmetic.Nat use eq-zero-or-pos, succ-ne-zero
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero, cast-ne-zero
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use floor-nat_cast
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-succ, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast_nonneg'
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
-pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use subset-union_left
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-preimage-eq-inter-range
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iffᵖ, union-singleton
-  pub from mathlib.Data.Set.Lattice.Image.Set use bi_union-preimage-singleton
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_exists
-  pub from mathlib.Data.Set.Operations.Set use sdiff-eq
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-union_self
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioc, mem-Iooᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, Ioo
+mod NeZero where
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
 
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use
-        bi_union, empty, i_union, image, insert, mono, singleton
+mod RcLike where
+  pub from mathlib.Analysis.Complex.Basic.RcLike use of_real-eq-Complex-of_real
+  pub from mathlib.Analysis.SpecificLimits.RcLike.RcLike use Tendsto-of_real-at_top-cobounded
 
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add, mul
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+pub mod Real where
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use log
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use rpow-nat_cast
+
+mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, mem-Icc, mem-Ioc
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc_of_le
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+
+mod Summable where
+  pub from mathlib.Analysis.SpecificLimits.Normed.Summable use geometric_of_norm-lt-one
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
+
+mod Tactic where
+  pub mod Ring where
+    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use mul-zero, zero-mul
+
+mod Tendsto where
+  pub from mathlib.Analysis.Complex.Basic.Tendsto use of_real, of_real_iff
+  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use norm
+  pub from mathlib.Analysis.SpecificLimits.Normed.Tendsto use
+      smul-comp-Nat-floor_of_Tendsto-mul, zero_of_IsBoundedUnder-smul_of_Tendsto-cobounded
+  pub from mathlib.Order.Filter.AtTopBot.Archimedean.Tendsto use nat_cast-at_top-at_top
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr, congr', id, id'
+  pub from mathlib.Topology.Algebra.Group.ContinuousDiv.Tendsto use sub-nhds-zero_iff
+  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-at_top-zero
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Tendsto use congr_dist
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds, nhds_of_Eventually-eq
+  pub from mathlib.Topology.Order.LiminfLimsup.Tendsto use IsBoundedUnder-le
+  pub from mathlib.Topology.Order.OrderClosed.Tendsto use Eventually-const-le
+  pub from mathlib.Topology.Separation.Basic.Tendsto use Eventually-ne
+
+mod Root where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+
+  pub mod HasDerivAt where
+    pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use const
+    pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use add, sub
+    pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul, mul-const
+    pub from mathlib.Analysis.Calculus.Deriv.Shift.HasDerivAt use comp-const-add
+
+-- ### Integral representation of the complex log
 
 pub mod Complex where
-  -- Inverse of the `exp` function. Returns values such that `(log x).im > - π` and
-  -- `(log x).im ≤ π`. `log 𝟘 ≡ 𝟘`
-  unfoldable pub log : (x : ℂ) → ℂ
-  log x = ↑ℂ (Real.log ‖ x ‖) + ↑ℂ (arg x) * I
+  pub ContinuousOn-one-add-mul-inv : {z : ℂ} (hz : 𝟙 + z ∈ slit_plane)
+      → ContinuousOn (λ (t : ℝ). (𝟙 + t •⟨ Algebra-to_smul ⟩ z) ⁻¹) (Set.Icc 𝟘 𝟙)
+  unfolding mul DFunLike.coe Set.Icc Set.Unwrapᵖ ◌∈ᵖ◌
+  ContinuousOn-one-add-mul-inv hz =
+      ContinuousOn.inv₀
+        (ContinuousOn.const-add (ContinuousOn.fun-smul (ContinuousOn.id' _) ContinuousOn.const) 𝟙)
+        λ _ h.
+          slit_plane-ne-zero
+            (StarConvex.add-smul-mem StarConvex-one-slit_plane hz (dec (h ⬝₀)) (dec (h ⬝₁)))
 
-  pub log-re : (x : ℂ) → (log x).re ≡ Real.log ‖ x ‖
-  unfolding log I add
-  log-re x =
-      simp (mul-re, mul-zero {M₀ = ℝ} _, sub_self {G = ℝ} _, add-zero {M = ℝ} _, mul-one {M = ℝ} _)
+  -- Represent `log (𝟙 + z)` as an integral over the unit interval
+  pub log-eq-integral : {z : ℂ} (hz : 𝟙 + z ∈ slit_plane)
+      → log (𝟙 + z) ≡ z * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ t. (𝟙 + t •⟨ Algebra-to_smul ⟩ z) ⁻¹
+  unfolding mul DFunLike.coe Set Set.Icc ◌∈ᵖ◌
+  log-eq-integral {z} hz =
+      sym (sub-zero _)
+      ∙ ap (λ w. log (𝟙 + z) - w) (sym log-one)
+      ∙ sym (
+          interval_integral-integral-unit_interval-deriv-eq-sub {f' = ◌⁻¹}
+            (ContinuousOn-one-add-mul-inv hz)
+            λ x ht.
+              HasDerivAt.log
+                (StarConvex.add-smul-mem StarConvex-one-slit_plane hz (dec (ht ⬝₀)) (dec (ht ⬝₁))))
 
-  pub log-im : (x : ℂ) → (log x).im ≡ arg x
-  unfolding log I add
-  log-im x =
-      simp (mul-im, mul-one {M = ℝ} _, mul-zero {M₀ = ℝ} _, add-zero {M = ℝ} _, zero-add {M = ℝ} _)
+  -- Represent `log ((𝟙 - z) ⁻¹)` as an integral over the unit interval
+  pub log-inv-eq-integral : {z : ℂ} (hz : 𝟙 - z ∈ slit_plane)
+      → log ((𝟙 - z) ⁻¹) ≡ z * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ t. (𝟙 - t •⟨ Algebra-to_smul ⟩ z) ⁻¹
+  unfolding mul DFunLike.coe
+  log-inv-eq-integral {z} hz =
+      let h = subst (λ w. w ∈ slit_plane) (sub-eq-add-neg 𝟙 z) hz in
+      ap (λ w. log (w ⁻¹)) (sub-eq-add-neg 𝟙 z)
+      ∙ log-inv _ (slit_plane-arg-ne-pi h)
+      ∙ ap (λ w. - w) (log-eq-integral h)
+      ∙ neg-eq_iff_eq-neg.1 (
+          neg-mul _ _
+          ∙ ap (λ w. - (z * w))
+              (ap (λ g. ∫⟨ 𝟘 ⋯ 𝟙 ⟩ g)
+                (fun_ext λ t.
+                  ap (λ w. (𝟙 + w) ⁻¹) (smul-neg t z) ∙ ap (λ w. w ⁻¹) (sym (sub-eq-add-neg 𝟙 _)))))
 
-  pub neg-pi-lt-log-im : (x : ℂ) → - π < (log x).im
-  neg-pi-lt-log-im x = of_true (simp (neg-pi-lt-argᵖ, log-im))
+  -- ### The Taylor polynomials of the logarithm
 
-  pub log-im-le-pi : (x : ℂ) → (log x).im ≤ π
-  log-im-le-pi x = of_true (simp (arg-le-piᵖ, log-im))
+  -- The `n`th Taylor polynomial of `log` at `𝟙`, as a function `ℂ → ℂ`
+  unfoldable pub log_taylor : (n : ℕ) → ℂ → ℂ
+  log_taylor n x = ∑∈ (Finset.range n) λ j. (- 𝟙) ^ (j + 1) * x ^ j / ℕ↑ j
 
-  pub exp-log : {x : ℂ} (hx : x ≢ 𝟘) → exp (log x) ≡ x
-  unfolding log
-  exp-log {x} hx =
-      let hn : 𝟘 < ‖ x ‖ = norm-pos_iff.1 hx in
-      let nz : ↑ℂ ‖ x ‖ ≢ 𝟘 = of_real-ne-zero.1 (norm-ne-zero_iff.1 hx) in
-      exp-add-mul-I _ _
-      ∙ ap₂ ◌*◌ (sym (of_real-exp _) ∙ ap of_real (Real.exp-log hn)) (
-          ap₂ ◌+◌ (sym (of_real-cos _) ∙ ap of_real (cos-arg hx) ∙ of_real-div _ _)
-            (ap (◌* I) (sym (of_real-sin _) ∙ ap of_real (sin-arg x) ∙ of_real-div _ _)))
-      ∙ mul-add _ _ _
-      ∙ ap₂ ◌+◌ (mul-div_cancel₀ _ nz) (sym (mul_assoc _ _ _) ∙ ap (◌* I) (mul-div_cancel₀ _ nz))
-      ∙ re-add-im x
+  pub log_taylor-zero : log_taylor 0 ≡ λ _. 𝟘
+  unfolding log_taylor
+  log_taylor-zero = fun_ext λ z. Finset.sum-range-zero λ j. (- 𝟙) ^ (j + 1) * z ^ j / ℕ↑ j
 
-  pub range-exp : Set.range exp ≡ ｛ 𝟘 ｝ˢ ᶜ
-  unfolding Set.Unwrapᵖ Set.range Set.singleton ∃ᵖ ◌∈ᵖ◌ ◌≡ᵖ◌
-  range-exp = Set.ext λ x.
-      (λ h. in_not λ e. obtain (out_ex h) λ y hy. exp-ne-zero y (out_eq hy ∙ out_eq e),
-        λ hx. in_ex (log x) (in_eq (exp-log λ e. out_not hx (in_eq e))))
+  pub log_taylor-succ :
+      (n : ℕ) → log_taylor (n + 1) ≡ log_taylor n + λ z. (- 𝟙) ^ (n + 1) * z ^ n / ℕ↑ n
+  unfolding log_taylor
+  log_taylor-succ n = fun_ext λ z. Finset.sum-range-succ (λ j. (- 𝟙) ^ (j + 1) * z ^ j / ℕ↑ j) n
 
-  pub log-exp : {x : ℂ} (hx₁ : - π < x.im) (hx₂ : x.im ≤ π) → log (exp x) ≡ x
-  unfolding log Set.Ioc Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  log-exp {x} hx₁ hx₂ = rw (norm-exp, Real.log-exp, exp-eq-exp-re-mul-sin-add-cos x, ← of_real-exp,
-      arg-mul-cos-add-sin-mul-I (Real.exp-pos _) (in_and hx₁ hx₂), re-add-im)
+  pub log_taylor_at_zero : (n : ℕ) → log_taylor n 𝟘 ≡ 𝟘
+  unfolding add Cut.zero norm
+  log_taylor_at_zero zero = fun_ext⁻ log_taylor-zero 𝟘
+  log_taylor_at_zero (suc zero) =
+      rw
+        (fun_ext⁻ (log_taylor-succ 0) 𝟘, log_taylor_at_zero zero, Nat.cast-zero, div-zero, zero-add)
+  log_taylor_at_zero (suc (suc m)) = rw (fun_ext⁻ (log_taylor-succ (suc m)) 𝟘,
+      log_taylor_at_zero (suc m), zero-pow {M₀ = ℂ} {n = suc m} λ e. omega nat_arith,
+      Tactic.Ring.mul-zero, div-eq-mul-inv, Tactic.Ring.zero-mul, zero-add)
 
-  pub log-exp-eq-re-add-to_ioc_mod :
-      (x : ℂ) → log (exp x) ≡ ↑ℂ x.re + ↑ℂ (to_ioc_mod Real.two-pi-pos (- π) x.im) * I
-  unfolding log
-  log-exp-eq-re-add-to_ioc_mod x =
-      ap₂ (λ a b. ↑ℂ a + ↑ℂ b * I) (ap Real.log (norm-exp x) ∙ Real.log-exp x.re) (arg-exp x)
+  pub mod HasDerivAt where
+    pub log_taylor : (n : ℕ) (z : ℂ)
+        → Root.HasDerivAt
+            (Complex.log_taylor (n + 1))
+            (∑∈ (Finset.range n) λ j. (- 𝟙) ^ j * z ^ j)
+            z
+    unfolding Complex.log_taylor Cut.one Cut.zero Nat.sub
+    log_taylor n z = go n
+      where
+        cv : {f g : ℂ → ℂ} {a b : ℂ} → f ≡ g → a ≡ b → Root.HasDerivAt f a z → Root.HasDerivAt g b z
+        cv {f} {b} p q h =
+            subst (λ k. Root.HasDerivAt k b z) p (subst (λ d. Root.HasDerivAt f d z) q h)
 
-  pub log-exp-eq-sub-to_ioc_div :
-      (x : ℂ) → log (exp x) ≡ x - ℤ↑ (to_ioc_div Real.two-pi-pos (- π) x.im) * (# 2 * ↑ℂ π * I)
-  unfolding to_ioc_mod
-  log-exp-eq-sub-to_ioc_div x =
-      log-exp-eq-re-add-to_ioc_mod x ∙ go (to_ioc_div Real.two-pi-pos (- π) x.im)
+        e : Complex.log_taylor 1 ≡ λ _. 𝟘
+        e = fun_ext λ w.
+            let h : ∑∈ (Finset.range 1) (λ j. (- 𝟙) ^ (j + 1) * w ^ j / ℕ↑ j) ≡ 𝟘 =
+              rw Finset.sum-range-one (div-zero _) in
+            h
+
+        ef : (m : ℕ)
+            → ◌≡◌ {A = ℂ → ℂ}
+                (λ y. (- 𝟙) ^ (m + 1 + 1) * (y ^ (m + 1) * (ℕ↑ (m + 1)) ⁻¹))
+                λ y. (- 𝟙) ^ (m + 1 + 1) * y ^ (m + 1) / ℕ↑ (m + 1)
+        ef m = fun_ext λ y. rw (mul-div_assoc {G = ℂ}, div-eq-mul-inv {G = ℂ}) refl
+
+        ed : (m : ℕ)
+            → (- 𝟙) ^ (m + 1 + 1) * (ℕ↑ {R = ℂ} (m + 1) * z ^ (m + 1 - 1) * (ℕ↑ {R = ℂ} (m + 1)) ⁻¹)
+              ≡ (- 𝟙) ^ m * z ^ m
+        ed m =
+            rw (Nat.cast-succ {R = ℂ} m, mul_comm (ℕ↑ {R = ℂ} m + 𝟙),
+                mul-inv_cancel_right₀ (Nat.cast-add-one-ne-zero {R = ℂ} m) (z ^ m),
+                pow-succ (- 𝟙 {α = ℂ}) (m + 1), pow-succ (- 𝟙 {α = ℂ}) m,
+                mul_assoc ((- 𝟙 {α = ℂ}) ^ m) (- 𝟙) (- 𝟙), neg-one-mul (- 𝟙 {α = ℂ}),
+                neg-neg (𝟙 {α = ℂ}), mul-one ((- 𝟙 {α = ℂ}) ^ m))
+              refl
+
+        go : (m : ℕ)
+            → Root.HasDerivAt
+                (Complex.log_taylor (m + 1))
+                (∑∈ (Finset.range m) λ j. (- 𝟙) ^ j * z ^ j)
+                z
+        go zero = cv (sym e) (sym (Finset.sum-range-zero _)) (Root.HasDerivAt.const z 𝟘)
+        go (suc m) = cv (sym (log_taylor-succ (m + 1))) (sym (Finset.sum-range-succ _ m)) (
+            Root.HasDerivAt.add (go m) (
+              cv (ef m) (ed m) (
+                Root.HasDerivAt.const-mul ((- 𝟙) ^ (m + 1 + 1))
+                  (Root.HasDerivAt.mul-const (has_deriv_at-pow (m + 1) z) ((ℕ↑ (m + 1)) ⁻¹)))))
+
+    -- ### Bounds for the difference between log and its Taylor polynomials
+
+    pub log-sub-log_taylor : (n : ℕ) {z : ℂ} (hz : 𝟙 + z ∈ slit_plane)
+        → Root.HasDerivAt
+            (λ z. Complex.log (𝟙 + z) - Complex.log_taylor (n + 1) z)
+            ((- z) ^ n * (𝟙 + z) ⁻¹)
+            z
+    log-sub-log_taylor n {z} hz =
+        simp
+          (let a : HasDerivAtᵖ (λ z. Complex.log (𝟙 + z) - Complex.log_taylor (n + 1) z)
+                  ((- z) ^ n * (𝟙 + z) ⁻¹) z
+                ≡ HasDerivAtᵖ (λ z. Complex.log (𝟙 + z) - Complex.log_taylor (n + 1) z)
+                    ((𝟙 + z) ⁻¹ - ∑∈ (Finset.range n) λ j. (- 𝟙) ^ j * z ^ j) z =
+              rw
+                (← let a' : (- z) ^ n * (𝟙 + z) ⁻¹
+                      ≡ (𝟙 + z) ⁻¹ - ∑∈ (Finset.range n) λ j. (- 𝟙) ^ j * z ^ j =
+                    let hz' : - z ≢ 𝟙 = λ H.
+                      slit_plane-ne-zero
+                        (simp
+                          (simp (neg-eq_iff_eq-neg {G = ℂ} {a = _}) at H, add-neg_cancel {G = ℂ} _)
+                          at hz)
+                        refl in
+                    simp (← mul-pow {M = ℂ} _) (
+                      simp (neg-one-mul {α = ℂ} _) (
+                        simp (geom_sum-eq hz') (
+                          simp (← neg-add' {α = ℂ} _)
+                            (simp (div-neg {R = ℂ} {b = _}) (by_field (reify terms) tt))))) in
+                  a') in
+            a)
+          (Root.HasDerivAt.sub (Root.HasDerivAt.comp-const-add 𝟙 z (log hz)) (log_taylor n z))
+
+  -- Give a bound on `‖ (𝟙 + t * z) ⁻¹ ‖` for 0 ≤ t ≤ 1 and `‖ z ‖ < 𝟙`.
+  pub norm-one-add-mul-inv-le : {t : ℝ} (ht : t ∈ Set.Icc 𝟘ℝ 𝟙) {z : ℂ} (hz : ‖ z ‖ < 𝟙)
+      → ‖ (𝟙 + ↑ℂ t * z) ⁻¹ ‖ ≤ (𝟙 - ‖ z ‖) ⁻¹
+  norm-one-add-mul-inv-le {t} ht {z} hz =
+      rw (norm-inv (𝟙 + ↑ℂ t * z))
+        (inv_anti₀ p (le_trans a (rw (norm-mul {α = ℂ}, norm_of_nonneg h.0) at b)))
     where
-      go : (d : ℤ)
-          → ↑ℂ x.re
-              + ↑ℂ (x.im - ◌•◌ ⦃i = ZSMul.to_smul ⦃zmM = Real.add_comm_group.to_zsmul⦄⦄ d (# 2 * π))
-                * I
-            ≡ x - ℤ↑ d * (# 2 * ↑ℂ π * I)
-      go d = rw (zsmul-eq-mul (# 2 * π) d, of_real-sub x.im (ℤ↑ d * (# 2 * π)), sub-mul {α = ℂ},
-          ← add-sub_assoc {G = ℂ}, re-add-im, of_real-mul (ℤ↑ d) (# 2 * π), of_real-mul (# 2) π,
-          mul_assoc {G = ℂ})
+      h : 𝟘 ≤ t × t ≤ 𝟙
+      h = Set.mem-Icc.0 ht
 
-  pub exp_inj_of_neg-pi-lt_of_le-pi :
-      {x y : ℂ} (hx₁ : - π < x.im) (hx₂ : x.im ≤ π) (hy₁ : - π < y.im) (hy₂ : y.im ≤ π)
-      (hxy : exp x ≡ exp y)
-      → x ≡ y
-  exp_inj_of_neg-pi-lt_of_le-pi hx₁ hx₂ hy₁ hy₂ hxy =
-      sym (log-exp hx₁ hx₂) ∙ ap log hxy ∙ log-exp hy₁ hy₂
+      p : 𝟘 < 𝟙 - ‖ z ‖
+      p = linarith (over_field ℝ ⨾ hz) (reify terms) found tt
 
-  pub of_real-log : {x : ℝ} (hx : 𝟘 ≤ x) → ↑ℂ (Real.log x) ≡ log (↑ℂ x)
-  of_real-log hx =
-      ext (simp (log-re, of_real-re, norm_of_nonneg hx) refl)
-        (simp (of_real-im, log-im, arg-of_real_of_nonneg hx) refl)
+      a : 𝟙 - ‖ z ‖ ≤ 𝟙 - t * ‖ z ‖
+      a = linarith (over_field ℝ ⨾ h.1 ✕ (norm_nonneg z)) (reify terms) found tt
 
-  pub nat_cast-log : {n : ℕ} → ↑ℂ (Real.log (ℕ↑ n)) ≡ log (ℕ↑ n)
-  nat_cast-log = search (of_real-log, Nat.cast_nonneg)
+      b : 𝟙 - ‖ ↑ℂ t * z ‖ ≤ ‖ 𝟙 + ↑ℂ t * z ‖
+      b =
+          simp (norm-one, norm-neg (↑ℂ t * z), sub-neg-eq-add 𝟙 (↑ℂ t * z)) at
+            (norm-sub-norm-le 𝟙 (- (↑ℂ t * z)))
 
-  pub of_nat-log : {n : ℕ} ⦃altn : AtLeastTwo n⦄ → ↑ℂ (Real.log (ℕ↑ n)) ≡ log (ℕ↑ n)
-  of_nat-log = nat_cast-log
+  pub integrable_pow-mul-norm-one-add-mul-inv : (n : ℕ) {z : ℂ} (hz : ‖ z ‖ < 𝟙)
+      → IntervalIntegrable (λ t. t ^ n * ‖ (𝟙 + ↑ℂ t * z) ⁻¹ ‖) volume 𝟘 𝟙
+  unfolding DFunLike.coe
+  integrable_pow-mul-norm-one-add-mul-inv n hz = ContinuousOn.interval_integrable (
+      ContinuousOn.fun-mul (ContinuousOn.fun-pow (ContinuousOn.id' _) n) (
+        ContinuousOn.norm (
+          rw (← Set.u_icc_of_le (zero-le-one {α = ℝ})) at
+            (ContinuousOn-one-add-mul-inv (mem-slit_plane_of_norm-lt-one hz)))))
 
-  pub log-of_real-re : (x : ℝ) → (log (↑ℂ x)).re ≡ Real.log x
-  unfolding norm
-  log-of_real-re x = simp (log-re, Real.log-abs, norm_real)
+  -- The difference of `log (𝟙 + z)` and its (n+1)st Taylor polynomial can be bounded in
+  -- terms of `‖ z ‖`.
+  pub norm-log-sub-log_taylor-le : (n : ℕ) {z : ℂ} (hz : ‖ z ‖ < 𝟙)
+      → ‖ log (𝟙 + z) - log_taylor (n + 1) z ‖ ≤ ‖ z ‖ ^ (n + 1) * (𝟙 - ‖ z ‖) ⁻¹ / (ℕ↑ n + 𝟙)
+  norm-log-sub-log_taylor-le n {z} hz =
+      let I =
+        interval_integral ⦃nE = NormedAlgebra.to_normed_space ℂ⦄
+          (λ (t : ℝ). (- (↑ℂ t * z)) ^ n * (𝟙 + ↑ℂ t * z) ⁻¹) 𝟘 𝟙 volume in
+      subst (λ (x : ℝ). x ≤ ‖ z ‖ ^ (n + 1) * (𝟙 - ‖ z ‖) ⁻¹ / (ℕ↑ n + 𝟙))
+        (sym (ap ‖◌‖ H ∙ norm-mul z I))
+        (subst (λ (x : ℝ). ‖ z ‖ * ‖ I ‖ ≤ x) E (mul-le-mul_of_nonneg_left B (norm_nonneg z)))
+    where
+      C2 : Continuous λ (t : ℝ). ◌•◌ ⦃i = Algebra-to_smul⦄ t z
+      C2 = simp Real-smul' (Continuous.mul-const Continuous-of_real z)
 
-  pub log-of_real-mul :
-      {r : ℝ} (hr : 𝟘 < r) {x : ℂ} (hx : x ≢ 𝟘) → log (↑ℂ r * x) ≡ ↑ℂ (Real.log r) + log x
-  unfolding log
-  log-of_real-mul {r} hr {x} hx =
-      let hx' : ‖ x ‖ ≢ 𝟘 = norm-ne-zero_iff.1 hx in
-      rw (norm-mul (↑ℂ r) x, norm_real, arg-Real-mul _ hr, Real.norm_of_nonneg (le_of_lt hr))
-        (simp (Real.log-mul (ne_of_gt hr) hx')
-          (rw (of_real-add (Real.log r) (Real.log ‖ x ‖)) (by_ring (reify terms) tt)))
+      H1 :
+          log (𝟙 + z) - log_taylor (n + 1) z
+          ≡ (log (𝟙 + (𝟘 + z)) - log_taylor (n + 1) (𝟘 + z)) - (log (𝟙 + 𝟘) - log_taylor (n + 1) 𝟘)
+      H1 = sym (
+          ap
+            (λ (w : ℂ). (log (𝟙 + w) - log_taylor (n + 1) w) - (log (𝟙 + 𝟘) - log_taylor (n + 1) 𝟘))
+            (zero-add z)
+          ∙ ap (λ (u : ℂ). (log (𝟙 + z) - log_taylor (n + 1) z) - u)
+              (ap (λ (a : ℂ). log a - log_taylor (n + 1) 𝟘) (add-zero 𝟙)
+                ∙ ap₂ (λ (a b : ℂ). a - b) log-one (log_taylor_at_zero (n + 1))
+                ∙ sub_self 𝟘)
+          ∙ sub-zero _)
 
-  pub log-mul-of_real :
-      (r : ℝ) (hr : 𝟘 < r) (x : ℂ) (hx : x ≢ 𝟘) → log (x * ↑ℂ r) ≡ ↑ℂ (Real.log r) + log x
-  log-mul-of_real r hr x hx = rw (mul_comm, log-of_real-mul)
+      H :
+          log (𝟙 + z) - log_taylor (n + 1) z
+          ≡ z
+            * interval_integral ⦃nE = NormedAlgebra.to_normed_space ℂ⦄
+                (λ (t : ℝ). (- (↑ℂ t * z)) ^ n * (𝟙 + ↑ℂ t * z) ⁻¹)
+                𝟘 𝟙 volume
+      H =
+          let L =
+            interval_integral-integral-unit_interval-deriv-eq-sub
+              ⦃nE = NormedAlgebra.to_normed_space ℂ⦄ {f' = λ w. (- w) ^ n * (𝟙 + w) ⁻¹}
+              (subst (λ (g : ℝ → ℂ). ContinuousOn g (Set.Icc 𝟘 𝟙))
+                (fun_ext λ (t : ℝ). ap (λ (w : ℂ). (- w) ^ n * (𝟙 + w) ⁻¹) (sym (zero-add _)))
+                (ContinuousOn.fun-mul
+                  (Continuous.continuous_on (Continuous.fun-pow (Continuous.fun-neg C2) n))
+                  (ContinuousOn-one-add-mul-inv (mem-slit_plane_of_norm-lt-one hz))))
+              λ t ht.
+                subst
+                  (λ (w : ℂ).
+                    Root.HasDerivAt (λ (w : ℂ). log (𝟙 + w) - log_taylor (n + 1) w)
+                      ((- w) ^ n * (𝟙 + w) ⁻¹) w)
+                  (sym (zero-add _))
+                  (Complex.HasDerivAt.log-sub-log_taylor n (
+                    StarConvex.add-smul-mem ⦃mod𝕜E = Algebra.to_module⦄ StarConvex-one-slit_plane
+                      (mem-slit_plane_of_norm-lt-one hz) (Set.mem-Icc.0 ht).0
+                      (Set.mem-Icc.0 ht).1)) in
+          H1
+          ∙ sym L
+          ∙ smul-eq-mul z _
+          ∙ ap (z *◌) (
+              ap (λ g. interval_integral ⦃nE = NormedAlgebra.to_normed_space ℂ⦄ g 𝟘 𝟙 volume)
+                (fun_ext
+                  λ (t : ℝ). ap (λ (w : ℂ). (- w) ^ n * (𝟙 + w) ⁻¹) (zero-add _ ∙ Real-smul')))
 
-  pub log-mul-eq-add-log_iff : {x y : ℂ} (hx₀ : x ≢ 𝟘) (hy₀ : y ≢ 𝟘)
-      → log (x * y) ≡ log x + log y ↔ arg x + arg y ∈ Set.Ioc (- π) π
-  unfolding add
-  log-mul-eq-add-log_iff hx₀ hy₀ = Iff.trans ext_iff (
-      Iff.trans
-        (simp (log-re, log-im, norm-mul {α = ℂ},
-            Real.log-mul (norm-ne-zero_iff.1 hx₀) (norm-ne-zero_iff.1 hy₀))
-          (λ h. h.1, λ h. (refl, h)))
-        (arg-mul-eq-add-arg_iff hx₀ hy₀))
+      E2 : (t : ℝ) → 𝟘 < t → ‖ (- (↑ℂ t * z)) ^ n ‖ ≡ t ^ n * ‖ z ‖ ^ n
+      E2 t h0 =
+          norm-pow (- (↑ℂ t * z)) n
+          ∙ ap (◌^ n) (
+              norm-neg (↑ℂ t * z)
+              ∙ norm-mul (↑ℂ t) z
+              ∙ ap (◌* ‖ z ‖) (norm_of_nonneg (le_of_lt h0)))
+          ∙ mul-pow t (‖ z ‖) n
 
-  pub log-mul : {x y : ℂ} (hx₀ : x ≢ 𝟘) (hy₀ : y ≢ 𝟘)
-      → arg x + arg y ∈ Set.Ioc (- π) π
-      → log (x * y) ≡ log x + log y
-  log-mul hx₀ hy₀ h = (log-mul-eq-add-log_iff hx₀ hy₀).1 h
+      P : (t : ℝ)
+          → 𝟘 < t
+          → t ≤ 𝟙
+          → ‖ (- (↑ℂ t * z)) ^ n * (𝟙 + ↑ℂ t * z) ⁻¹ ‖ ≤ t ^ n * ‖ z ‖ ^ n * (𝟙 - ‖ z ‖) ⁻¹
+      P t h0 h1 =
+          let u = (- (↑ℂ t * z)) ^ n in
+          let v = (𝟙 + ↑ℂ t * z) ⁻¹ in
+          subst (λ (x : ℝ). x ≤ t ^ n * ‖ z ‖ ^ n * (𝟙 - ‖ z ‖) ⁻¹) (sym (norm-mul u v))
+            (subst (λ (x : ℝ). ‖ u ‖ * ‖ v ‖ ≤ x * (𝟙 - ‖ z ‖) ⁻¹) (E2 t h0)
+              (mul-le-mul_of_nonneg_left
+                (norm-one-add-mul-inv-le (Set.mem-Icc.1 (le_of_lt h0, h1)) hz) (norm_nonneg u)))
 
-  pub log-zero : log 𝟘 ≡ 𝟘
-  log-zero = ext (rw (log-re, norm-zero {E = ℂ}, Real.log-zero) refl) (rw (log-im, arg-zero) refl)
+      Q : (t : ℝ)
+          → t ∈ Set.Ioc {α = ℝ} 𝟘 𝟙
+          → ‖ (- (↑ℂ t * z)) ^ n * (𝟙 + ↑ℂ t * z) ⁻¹ ‖ ≤ t ^ n * ‖ z ‖ ^ n * (𝟙 - ‖ z ‖) ⁻¹
+      Q t ht = P t (Set.mem-Ioc.0 ht).0 (Set.mem-Ioc.0 ht).1
 
-  pub log-one : log 𝟙 ≡ 𝟘
-  log-one = ext (rw (log-re, norm-one, Real.log-one) refl) (rw (log-im, arg-one) refl)
+      B :
+          ‖ interval_integral ⦃nE = NormedAlgebra.to_normed_space ℂ⦄
+            (λ (t : ℝ). (- (↑ℂ t * z)) ^ n * (𝟙 + ↑ℂ t * z) ⁻¹)
+            𝟘 𝟙 volume ‖
+          ≤ ∫⟨ 𝟘 ⋯ 𝟙 ⟩ λ (t : ℝ). t ^ n * ‖ z ‖ ^ n * (𝟙 - ‖ z ‖) ⁻¹
+      B =
+          interval_integral-norm-integral-le_of_norm-le ⦃nE = NormedAlgebra.to_normed_space ℂ⦄
+            zero-le-one (ae_of_all volume λ t. enc (Q t))
+            (Continuous.interval_integrable
+              (Continuous.mul-const
+                (Continuous.mul-const (Continuous.fun-pow Continuous.id' n) (‖ z ‖ ^ n))
+                ((𝟙 - ‖ z ‖) ⁻¹))
+              𝟘 𝟙)
 
-  -- This holds true for all `x : ℂ` because of the junk values `𝟘 / 𝟘 ≡ 𝟘` and `log 𝟘 ≡ 𝟘`.
-  pub log-div_self : (x : ℂ) → log (x / x) ≡ 𝟘
-  unfolding log
-  log-div_self x = rw (norm-div, Real.log-div_self, arg-div_self, zero-mul I) (add-zero _)
+      A : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (a b c d : K)
+          → a * (𝟙 / b * c * d) ≡ a * c * d / b
+      A a b c d = by_field' (reify terms) tt
 
-  pub log-neg-one : log (- 𝟙) ≡ ↑ℂ π * I
-  unfolding log
-  log-neg-one =
-      simp
-        (norm-neg {E = ℂ} _, the (norm-one {α = ℂ}), Real.log-one, arg-neg-one, zero-add {M = ℂ} _)
+      E :
+          ‖ z ‖ * ∫⟨ 𝟘 ⋯ 𝟙 ⟩ (λ (t : ℝ). t ^ n * ‖ z ‖ ^ n * (𝟙 - ‖ z ‖) ⁻¹)
+          ≡ ‖ z ‖ ^ (n + 1) * (𝟙 - ‖ z ‖) ⁻¹ / (ℕ↑ n + 𝟙)
+      E =
+          ap (‖ z ‖ *◌) (
+            interval_integral-integral-mul-const ((𝟙 - ‖ z ‖) ⁻¹) (λ (t : ℝ). t ^ n * ‖ z ‖ ^ n)
+            ∙ ap (◌* (𝟙 - ‖ z ‖) ⁻¹) (
+                interval_integral-integral-mul-const (‖ z ‖ ^ n) (λ (t : ℝ). t ^ n)
+                ∙ ap (◌* ‖ z ‖ ^ n) (
+                    integral-pow n
+                    ∙ ap (◌/ (ℕ↑ n + 𝟙)) (
+                        ap₂ (λ (a b : ℝ). a - b) (one-pow (n + 1)) (zero-pow (Nat.succ-ne-zero n))
+                        ∙ sub-zero 𝟙))))
+          ∙ A (‖ z ‖) (ℕ↑ n + 𝟙) (‖ z ‖ ^ n) ((𝟙 - ‖ z ‖) ⁻¹)
+          ∙ sym (ap (λ (x : ℝ). x * (𝟙 - ‖ z ‖) ⁻¹ / (ℕ↑ n + 𝟙)) (pow-succ' (‖ z ‖) n))
 
-  pub log-I : log I ≡ ↑ℂ π / # 2 * I
-  unfolding log
-  log-I = simp (norm-I, Real.log-one, arg-I, of_real-div, zero-add {M = ℂ} _)
+  -- The difference `log (𝟙 + z) - z` is bounded by ‖z‖^2/(2*(1-‖z‖)) when `‖ z ‖ < 𝟙`.
+  pub norm-log-one-add-sub_self_le :
+      {z : ℂ} (hz : ‖ z ‖ < 𝟙) → ‖ log (𝟙 + z) - z ‖ ≤ ‖ z ‖ ^ₙ 2 * (𝟙 - ‖ z ‖) ⁻¹ / # 2
+  unfolding log_taylor has_inv Cut.one Cut.zero Finset.range Finset.sum List.foldr List.range
+      List.range-loop Multiset.foldr Multiset.map Multiset.range Multiset.sum
+  norm-log-one-add-sub_self_le {z} hz = rw (eL z, e2) at (norm-log-sub-log_taylor-le 1 hz)
+    where
+      eL : (w : ℂ) → log_taylor 2 w ≡ w
+      eL w =
+          rw (Nat.cast-zero {R = ℝ}, div-zero {G₀ = ℂ}, Nat.cast-one {R = ℕ}, div-one {G = ℂ})
+            (by_ring (reify terms) tt)
 
-  pub log-neg-I : log (- I) ≡ - (↑ℂ π / # 2) * I
-  unfolding log
-  log-neg-I = simp (norm-neg {E = ℂ} _, norm-I, Real.log-one, arg-neg-I, of_real-neg, of_real-div,
-      neg-mul {α = ℂ} _, zero-add {M = ℂ} _)
+      e2 : ℕ↑ {R = ℝ} 1 + 𝟙 ≡ # 2
+      e2 = rw (← Nat.cast-one, ← Nat.cast-add 1 1) refl
 
-  pub log-conj-eq-ite :
-      (x : ℂ) → log (⟦ conj ℂ ⟧ x) ≡ (if arg x ≡ᵖ π then log x else ⟦ conj ℂ ⟧ (log x))
-  unfolding log
-  log-conj-eq-ite x =
-      rw (norm-conj x, arg-conj x,
-          map-add {M = ℂ} {N = ℂ} {F = ℂ →+* ℂ}
-            ⦃ahF = SemilinearMapClass-to_add_hom_class {σ = RingHom.id ℚ≥0}⦄ (conj ℂ)
-            (↑ℂ Real.log (‖ x ‖)) ((↑ℂ arg x) * I),
-          map-mul {N = ℂ} (conj ℂ) (↑ℂ (arg x)) I, conj-of_real (Real.log ‖ x ‖),
-          conj-of_real (arg x))
-        (by_em (El (arg x ≡ᵖ π))
-          (λ h.
+  pub log-sub-log_taylor-IsBigO :
+      (n : ℕ) → (λ (z : ℂ). log (𝟙 + z) - log_taylor (n + 1) z) =O⟨ 𝓝 𝟘 ⟩ (◌^ (n + 1))
+  unfolding Eventuallyᵖ Set ◌∈ᵖ◌
+  log-sub-log_taylor-IsBigO n = IsBigO.iff.1 (
+      ∣ (# 2 / (ℕ↑ n + 𝟙),
+        Filter.mp_mem {f = 𝓝 (𝟘 {α = ℂ})} (Eventually.norm-sub-lt 𝟘 (inv-pos.1 t))
+          (Filter.univ-mem' {f = 𝓝◌ (𝟘 {α = ℂ})} λ x. in_all (bd x))) ∣₁)
+    where
+      t : 𝟘 {α = ℝ} < # 2
+      t = two-pos ⦃h = NeZero.char_zero_one⦄
+
+      G : (y : ℝ) → y < (# 2) ⁻¹ → (y < 𝟙) × (𝟘 < 𝟙 - y) × ((# 2) ⁻¹ ≤ 𝟙 - y)
+      G y h = (linarith (over_field ℝ ⨾ h) (reify terms) found tt,
+          linarith (over_field ℝ ⨾ h) (reify terms) found tt,
+          linarith (over_field ℝ ⨾ h) (reify terms) found tt)
+
+      bd : (x : ℂ)
+          → ‖ x - 𝟘 ‖ < (# 2) ⁻¹
+          → ‖ log (𝟙 + x) - log_taylor (n + 1) x ‖ ≤ # 2 / (ℕ↑ n + 𝟙) * ‖ x ^ (n + 1) ‖
+      bd x h =
+          let g = G (‖ x ‖) (rw (sub-zero x) at h) in
+          let m : ‖ x ‖ ^ (n + 1) * (𝟙 - ‖ x ‖) ⁻¹ ≤ ‖ x ‖ ^ (n + 1) * # 2 =
+            rw (mul_comm (‖ x ‖ ^ (n + 1)), mul_comm (‖ x ‖ ^ (n + 1)) (# 2))
+              (mul-le-mul_of_nonneg_right ((inv-le_comm₀ g.1 t).1 g.2)
+                (pow_nonneg (norm_nonneg x) (n + 1))) in
+          rw (norm-pow x (n + 1)) (
+            le_trans (norm-log-sub-log_taylor-le n g.0) (
+              rw (mul-div_assoc (‖ x ‖ ^ (n + 1)) (# 2) (ℕ↑ n + 𝟙),
+                  mul_comm (‖ x ‖ ^ (n + 1)) (# 2 / (ℕ↑ n + 𝟙)))
+                at
+                (div-le-div_of_nonneg_right m (
+                  le_of_lt (
+                    Right.add-pos_of_nonneg_of_pos (Nat.cast_nonneg' n)
+                      (one-pos ⦃h = NeZero.char_zero_one⦄))))))
+
+  pub log-sub_self_IsBigO : (λ (z : ℂ). log (𝟙 + z) - z) =O⟨ 𝓝 𝟘 ⟩ (◌^ₙ 2)
+  unfolding log_taylor has_inv Cut.one Cut.zero Finset.range Finset.sum List.foldr List.range
+      List.range-loop Multiset.foldr Multiset.map Multiset.range Multiset.sum
+  log-sub_self_IsBigO = simp eL at (log-sub-log_taylor-IsBigO 1)
+    where
+      eL : (w : ℂ) → log_taylor 2 w ≡ w
+      eL w =
+          rw (Nat.cast-zero {R = ℝ}, div-zero {G₀ = ℂ}, Nat.cast-one {R = ℕ}, div-one {G = ℂ})
+            (by_ring (reify terms) tt)
+
+  pub norm-log-one-add-le :
+      {z : ℂ} (hz : ‖ z ‖ < 𝟙) → ‖ log (𝟙 + z) ‖ ≤ ‖ z ‖ ^ₙ 2 * (𝟙 - ‖ z ‖) ⁻¹ / # 2 + ‖ z ‖
+  norm-log-one-add-le {z} hz =
+      rw (← sub-add_cancel (log (𝟙 + z)) z)
+        (norm-add-le_of_le {E = ℂ} (norm-log-one-add-sub_self_le hz) le_rfl)
+
+  -- For `‖ z ‖ ≤ 𝟙 / # 2`, the complex logarithm is bounded by `(# 3 / # 2) * ‖ z ‖`.
+  pub norm-log-one-add-half-le_self :
+      {z : ℂ} (hz : ‖ z ‖ ≤ 𝟙 / # 2) → ‖ log (𝟙 + z) ‖ ≤ # 3 / # 2 * ‖ z ‖
+  norm-log-one-add-half-le_self {z} hz =
+      let n = norm_nonneg z in
+      let hz3 : (𝟙 - ‖ z ‖) ⁻¹ ≤ # 2 = rw (inv-eq-one-div {G = ℝ} _) (
+        (div-le_iff₀ {c = 𝟙 - ‖ z ‖} (linarith (over_field ℝ ⨾ hz) (reify terms) found tt)).1
+          (linarith (over_field ℝ ⨾ hz) (reify terms) found tt)) in
+      let hz4 =
+        mul-le-mul_of_nonneg_left {a = ‖ z ‖ ^ₙ 2} hz3
+          (linarith (over_field ℝ ⨾ n ✕ n) (reify terms) found tt) in
+      linarith
+        (over_field ℝ ⨾ (norm-log-one-add-le (lt_of_le_of_lt hz one-half-lt-one)) ⨾ hz4 ⨾ n ✕ hz)
+        (reify terms) found tt
+
+  -- The difference of `log ((𝟙 - z) ⁻¹)` and its (n+1)st Taylor polynomial can be bounded in
+  -- terms of `‖ z ‖`.
+  pub norm-log-one-sub-inv-add-log_taylor-neg-le : (n : ℕ) {z : ℂ} (hz : ‖ z ‖ < 𝟙)
+      → ‖ log ((𝟙 - z) ⁻¹) + log_taylor (n + 1) (- z) ‖
+        ≤ ‖ z ‖ ^ (n + 1) * (𝟙 - ‖ z ‖) ⁻¹ / (ℕ↑ n + 𝟙)
+  norm-log-one-sub-inv-add-log_taylor-neg-le n {z} hz =
+      let h : ‖ - z ‖ < 𝟙 = rw (norm-neg z) hz in
+      rw (sub-eq-add-neg 𝟙 z, log-inv _ (slit_plane-arg-ne-pi (mem-slit_plane_of_norm-lt-one h)),
+          ← sub-neg-eq-add (- log (𝟙 + - z)), ← neg-sub' {α = ℂ} _, norm-neg {E = ℂ} _)
+        (rw (norm-neg z) at (norm-log-sub-log_taylor-le n h))
+
+  -- The difference `log ((𝟙 - z) ⁻¹) - z` is bounded by ‖z‖^2/(2*(1-‖z‖)) when `‖ z ‖ < 𝟙`.
+  pub norm-log-one-sub-inv-sub_self_le :
+      {z : ℂ} (hz : ‖ z ‖ < 𝟙) → ‖ log ((𝟙 - z) ⁻¹) - z ‖ ≤ ‖ z ‖ ^ₙ 2 * (𝟙 - ‖ z ‖) ⁻¹ / # 2
+  norm-log-one-sub-inv-sub_self_le {z} hz =
+      let e : log_taylor (1 + 1) (- z) ≡ - z =
+        rw (log_taylor-succ 1, log_taylor-succ 0, log_taylor-zero, Nat.cast-zero {R = ℂ}, div-zero,
+            Nat.cast-one {R = ℂ}, div-one)
+          (by_ring (reify terms) tt) in
+      let c : ℕ↑ {R = ℝ} 1 + 𝟙 ≡ # 2 = by_ring (reify terms) tt in
+      rw (sub-eq-add-neg (log ((𝟙 - z) ⁻¹)) z, ← e, ← c)
+        (norm-log-one-sub-inv-add-log_taylor-neg-le 1 hz)
+
+  -- The Taylor series of the complex logarithm at `𝟙` converges to the logarithm in the open unit
+  -- disk.
+  pub HasSum-taylor_series-log :
+      {z : ℂ} (hz : ‖ z ‖ < 𝟙) → HasSumᵘ (λ (n : ℕ). (- 𝟙) ^ (n + 1) * z ^ n / ℕ↑ n) (log (𝟙 + z))
+  HasSum-taylor_series-log {z} hz =
+      (HasSum.iff_Tendsto-Nat_of_Summable-norm (
+          Summable.of_nonneg_of_le (λ b. norm_nonneg {E = ℂ} _) le
+            (Summable.geometric_of_norm-lt-one hz'))).1
+        unfold log_taylor in Tendsto.sub-nhds-zero_iff.0 T
+    where
+      hz' : ‖ (‖ z ‖) ‖ < 𝟙
+      hz' = rw (norm-norm z) hz
+
+      le : (b : ℕ) → ‖ (- 𝟙) ^ (b + 1) * z ^ b / ℕ↑ b ‖ ≤ ‖ z ‖ ^ b
+      le b =
+          rw (norm-div ((- 𝟙) ^ (b + 1) * z ^ b) (ℕ↑ b), norm-mul {α = ℂ} ((- 𝟙) ^ (b + 1)) (z ^ b),
+              norm-pow {α = ℂ} (- 𝟙) (b + 1), norm-neg {E = ℂ} 𝟙, norm-one {α = ℂ},
+              one-pow {M = ℝ} (b + 1), one-mul (‖ z ^ b ‖), norm-pow z b, norm-nat_cast b)
+            (or_elim (Nat.eq-zero-or-pos b)
+              (λ e.
+                rw (ap (ℕ↑ {R = ℝ}) e, Nat.cast-zero {R = ℝ}, div-zero (‖ z ‖ ^ b))
+                  (pow_nonneg (norm_nonneg z) b))
+              λ p.
+                let q : 1 ≤ b = omega nat_arith in
+                let q' : 𝟙 ≤ ℕ↑ b = rw (← Nat.cast-one) (Nat.cast-le.1 q) in
+                rw (div-one (‖ z ‖ ^ b)) at (
+                  div-le-div₀ (pow_nonneg (norm_nonneg z) b) (le_refl (‖ z ‖ ^ b))
+                    (one-pos ⦃h = NeZero.char_zero_one⦄) q'))
+
+      hac : (m : ℕ)
+          → ‖ z ‖ ^ (m + 1) * (𝟙 - ‖ z ‖) ⁻¹
+            ≤ ‖ z ‖ ^ (m + 1) * max (‖ log (𝟙 + z) ‖) ((𝟙 - ‖ z ‖) ⁻¹)
+      hac m =
+          rw (mul_comm (‖ z ‖ ^ (m + 1)) ((𝟙 - ‖ z ‖) ⁻¹),
+              mul_comm (‖ z ‖ ^ (m + 1)) (max (‖ log (𝟙 + z) ‖) ((𝟙 - ‖ z ‖) ⁻¹)))
+            (mul-le-mul_of_nonneg_right (le-max_right (‖ log (𝟙 + z) ‖) ((𝟙 - ‖ z ‖) ⁻¹))
+              (pow_nonneg (norm_nonneg z) (m + 1)))
+
+      hc : (m : ℕ) → 𝟘 ≤ ‖ z ‖ ^ (m + 1) * max (‖ log (𝟙 + z) ‖) ((𝟙 - ‖ z ‖) ⁻¹)
+      hc m =
+          mul_nonneg (pow_nonneg (norm_nonneg z) (m + 1)) (
+            le_trans (norm_nonneg (log (𝟙 + z)))
+              (le-max_iff.1 (or_inl (le_refl (‖ log (𝟙 + z) ‖)))))
+
+      hdb : (m : ℕ) → 𝟙 ≤ ℕ↑ {R = ℝ} m + 𝟙
+      hdb m =
+          let q : 1 ≤ m + 1 = omega nat_arith in
+          rw (← Nat.cast-one, ← Nat.cast-add {R = ℝ} m 1) (Nat.cast-le.1 q)
+
+      hb : (x : ℕ)
+          → ‖ log_taylor x z - log (𝟙 + z) ‖
+            ≤ max (‖ log (𝟙 + z) ‖) ((𝟙 - ‖ z ‖) ⁻¹) * ‖ (‖ z ‖ ^ x) ‖
+      hb zero =
+          rw (norm-sub_rev (log_taylor 0 z) (log (𝟙 + z)), norm-pow (‖ z ‖) 0, norm-norm {E = ℂ} z,
+              log_taylor-zero, sub-zero {G = ℂ}, pow-zero {M = mathlib.Base.Real.Cut.Real},
+              mul-one {M = ℝ})
+            (le-max_iff.1 (or_inl (le_refl (‖ log (𝟙 + z) ‖))))
+      hb (suc m) =
+          rw (norm-sub_rev (log_taylor (suc m) z) (log (𝟙 + z)), norm-pow (‖ z ‖) (suc m),
+              norm-norm z)
+            (le_trans (norm-log-sub-log_taylor-le m hz) (
+              rw (div-one (‖ z ‖ ^ (m + 1) * max (‖ log (𝟙 + z) ‖) ((𝟙 - ‖ z ‖) ⁻¹)),
+                  mul_comm (‖ z ‖ ^ (m + 1)) (max (‖ log (𝟙 + z) ‖) ((𝟙 - ‖ z ‖) ⁻¹)))
+                at (div-le-div₀ (hc m) (hac m) (one-pos ⦃h = NeZero.char_zero_one⦄) (hdb m))))
+
+      H : (λ (n : ℕ). log_taylor n z - log (𝟙 + z)) =O⟨ at_top ⟩ λ (n : ℕ). ‖ z ‖ ^ n
+      H = IsBigOWith.is_big_o (IsBigOWith.of_le' at_top hb)
+
+      L3 : (λ (n : ℕ). ‖ z ‖ ^ n) =o⟨ at_top ⟩ λ (_ : ℕ). 𝟙 {α = ℝ}
+      L3 = simp (one-pow {M = ℝ}) at (IsLittleO.pow-pow_of_lt_left (norm_nonneg z) hz)
+
+      L : (λ (n : ℕ). log_taylor n z - log (𝟙 + z)) =o⟨ at_top ⟩ λ (_ : ℕ). 𝟙 {α = ℂ}
+      L =
+          IsLittleO.trans_IsBigO (IsBigO.trans_IsLittleO H L3)
+            (IsBigO.const-one ℂ (𝟙 {α = ℝ}) at_top)
+
+      T : Tendsto (λ (n : ℕ). log_taylor n z - log (𝟙 + z)) at_top (𝓝 𝟘)
+      T =
+          simp (div-one {G = ℂ}) at
+            ((IsLittleO.iff_Tendsto λ x e. absurd (one-ne-zero ⦃h = NeZero.char_zero_one⦄ e)).0 L)
+
+  -- The series ∑ z^n/n converges to `- log (𝟙 - z)` on the open unit disk.
+  pub HasSum-taylor_series-neg-log :
+      {z : ℂ} (hz : ‖ z ‖ < 𝟙) → HasSumᵘ (λ (n : ℕ). z ^ n / ℕ↑ n) (- log (𝟙 - z))
+  HasSum-taylor_series-neg-log {z} hz =
+      subst (λ F. HasSumᵘ F (- log (𝟙 - z))) (fun_ext key)
+        (rw (RingNf.add-neg {R = ℂ}) at
+          (HasSum.neg (HasSum-taylor_series-log {z = - z} (rw (norm-neg z) hz))))
+    where
+      key : (n : ℕ) → - ((- 𝟙) ^ (n + 1) * (- z) ^ n / ℕ↑ n) ≡ z ^ n / ℕ↑ n
+      key n =
+          let ss : (- 𝟙 {α = ℂ}) ^ n * (- 𝟙) ^ n ≡ 𝟙 =
+            rw (← mul-pow (- 𝟙 {α = ℂ}) (- 𝟙) n, neg-mul {α = ℂ}, one-mul {M = ℂ}, neg-neg {G = ℂ},
+                one-pow {M = ℂ})
+              refl in
+          let r : (- 𝟙) * (- 𝟙) ^ n * ((- 𝟙) ^ n * z ^ n) ≡ - (z ^ n) =
+            ring_using (in_ring ℂ ⨾ ss) (reify terms) found tt in
+          let e : (- 𝟙) ^ (n + 1) * (- z) ^ n ≡ - (z ^ n) =
+            ap₂ ◌*◌ (pow-succ' (- 𝟙) n) (neg-pow z n) ∙ r in
+          ap (λ y. - (y / ℕ↑ n)) e
+          ∙ sym (neg-div (ℕ↑ n) (- (z ^ n)))
+          ∙ ap (λ y. y / ℕ↑ n) (neg-neg (z ^ n))
+
+  pub HasSum-taylor_series-neg-log' :
+      {z : ℂ} (hz : ‖ z ‖ < 𝟙) → HasSumᵘ (λ (n : ℕ). z ^ (n + 1) / (ℕ↑ n + 𝟙)) (- log (𝟙 - z))
+  unfolding Finset.range List.range List.range-loop Multiset.cons Multiset.of_list Multiset.range
+      Multiset.zero
+  HasSum-taylor_series-neg-log' {z} hz =
+      let f = λ (n : ℕ). z ^ n / ℕ↑ n in
+      let e : ∑∈ (Finset.range 1) f ≡ 𝟘 =
+        Finset.sum-singleton f 0 ∙ rw (pow-zero z, Nat.cast-zero, div-zero 𝟙) in
+      let G : (λ (n : ℕ). z ^ (n + 1) / ℕ↑ (n + 1)) ≡ (λ (n : ℕ). z ^ (n + 1) / (ℕ↑ n + 𝟙)) =
+        fun_ext λ n. ap (z ^ (n + 1) /◌) (Nat.cast-add n 1 ∙ ap (ℕ↑ n +◌) Nat.cast-one) in
+      subst (λ g. HasSumᵘ g (- log (𝟙 - z))) G
+        ((HasSum.Nat-add_iff 1).1 (
+          subst (λ x. HasSumᵘ f (- log (𝟙 - z) + x)) (sym e)
+            (rw (add-zero _) (HasSum-taylor_series-neg-log hz))))
+
+  -- Limits of functions of the form (1 + t/x + o(1/x)) ^ x as `x → ∞`.
+
+  -- The limit of `x * log (𝟙 + g x)` as x → ∞ for real x is `t`, where `t : ℂ` is the limit of
+  -- `x * g x`.
+  pub Tendsto-mul-log-one-add_of_Tendsto :
+      {g : ℝ → ℂ} {t : ℂ} (hg : Tendsto (λ (x : ℝ). ↑ℂ x * g x) at_top (𝓝 t))
+      → Tendsto (λ (x : ℝ). ↑ℂ x * log (𝟙 + g x)) at_top (𝓝 t)
+  Tendsto-mul-log-one-add_of_Tendsto {g} hg = Tendsto.congr_dist hg (
+      rw
+        (fun_ext λ x.
+          dist_comm (↑ℂ x * g x) (↑ℂ x * log (𝟙 + g x))
+          ∙ dist-eq _ _
+          ∙ ap (λ (z : ℂ). ‖ z ‖) (sym (mul-sub (↑ℂ x) _ _)))
+        (IsBigO.trans_Tendsto
+          (is_big_o-norm_left.1 (
+            IsBigO.trans
+              (IsBigO.trans_EventuallyEq
+                (IsBigO.mul (IsBigO.refl _ _) (
+                  IsBigO.comp-Tendsto log-sub_self_IsBigO (
+                    Tendsto.zero_of_IsBoundedUnder-smul_of_Tendsto-cobounded
+                      (simp (smul-eq-mul {α = ℂ}) (Tendsto.IsBoundedUnder-le (Tendsto.norm hg)))
+                      (rw RcLike.of_real-eq-Complex-of_real at
+                        (RcLike.Tendsto-of_real-at_top-cobounded ℂ)))))
+                e)
+              (simp (one-pow {M = ℂ}, one-mul {M = ℂ}) at
+                (IsBigO.mul
+                  (IsBigO.pow (IsBigO.const_of_Tendsto hg (one-ne-zero ⦃h = NeZero.one⦄)) 2)
+                  (IsBigO.refl (λ x. ↑ℂ (x ⁻¹)) at_top)))))
+          (rw of_real-zero at (Tendsto.of_real Tendsto.inv-at_top-zero))))
+    where
+      p : (x : ℝ) → x ≢ 𝟘 → ↑ℂ x * g x ^ₙ 2 ≡ (↑ℂ x * g x) ^ₙ 2 * ↑ℂ (x ⁻¹)
+      p x h =
+          simp of_real-inv
+            ((eq-mul-inv_iff_mul-eq₀ λ e. h (of_real-eq-zero.0 e)).1 (by_ring (reify terms) tt))
+
+      e : EventuallyEq at_top (λ x. ↑ℂ x * g x ^ₙ 2) λ x. (↑ℂ x * g x) ^ₙ 2 * ↑ℂ (x ⁻¹)
+      e =
+          unfold EventuallyEqᵖ in
+          Eventually.mono (Eventually.ne-at_top 𝟘) λ x h. in_eq (p x (dec h))
+
+  -- The limit of `(𝟙 + g x) ^ x` as x → ∞ for real x is `exp t`, where `t : ℂ` is the limit of
+  -- `x * g x`.
+  pub Tendsto-one-add-cpow-exp_of_Tendsto :
+      {g : ℝ → ℂ} {t : ℂ} (hg : Tendsto (λ (x : ℝ). ↑ℂ x * g x) at_top (𝓝 t))
+      → Tendsto (λ (x : ℝ). (𝟙 + g x) ^ ↑ℂ x) at_top (𝓝 (exp t))
+  unfolding DFunLike.coe EventuallyEqᵖ Eventuallyᵖ
+  Tendsto-one-add-cpow-exp_of_Tendsto {g} {t} hg =
+      Tendsto.congr'
+        (Eventually.mono {f = at_top}
+          (Tendsto.Eventually-ne
+            (Tendsto.zero_of_IsBoundedUnder-smul_of_Tendsto-cobounded {g = g}
+              (Tendsto.IsBoundedUnder-le (Tendsto.norm hg))
+              (RcLike.Tendsto-of_real-at_top-cobounded ℂ))
+            λ e. one-ne-zero ⦃h = NeZero.char_zero_one⦄ (zero-eq-neg.0 e))
+          λ x hg1.
             rw
-              (ite-eq_left {c = arg x ≡ᵖ π} {h = Real.decidable_eq (arg x) π} h {t = π}
-                  {e = - arg x},
-                ite-eq_left {c = arg x ≡ᵖ π} {h = Real.decidable_eq (arg x) π} h {α = ℂ}, out_eq h))
-          λ h.
-            rw
-              (ite-eq_right {c = arg x ≡ᵖ π} {h = Real.decidable_eq (arg x) π} h {t = π}
-                  {e = - arg x},
-                ite-eq_right {c = arg x ≡ᵖ π} {h = Real.decidable_eq (arg x) π} h {α = ℂ},
-                of_real-neg (arg x), conj-I)
-              (by_ring (reify terms) tt))
+              (cpow_def_of_ne-zero λ e.
+                  simp (eq_self, not-true-eq-false, logic) at
+                    (rw (← add-eq-zero_iff_neg-eq.0 e) at hg1),
+                mul_comm (↑ℂ x))
+              in_refl)
+        (Tendsto.comp (Continuous.tendsto Continuous-exp t) (Tendsto-mul-log-one-add_of_Tendsto hg))
 
-  pub log-conj : (x : ℂ) (h : arg x ≢ π) → log (⟦ conj ℂ ⟧ x) ≡ ⟦ conj ℂ ⟧ (log x)
-  log-conj x h = log-conj-eq-ite x ∙ ite-eq_right (λ e. h (out_eq e)) {t = log x}
+  -- The limit of `(𝟙 + t / x) ^ x` as x → ∞ is `exp t` for `t : ℂ`.
+  pub Tendsto-one-add-div-cpow-exp :
+      (t : ℂ) → Tendsto (λ (x : ℝ). (𝟙 + t / ↑ℂ x) ^ ↑ℂ x) at_top (𝓝 (exp t))
+  Tendsto-one-add-div-cpow-exp t = Tendsto-one-add-cpow-exp_of_Tendsto (
+      Tendsto.nhds_of_Eventually-eq (
+        Eventually.mono (Eventually.ne-at_top 𝟘ℝ)
+          λ x hx0. in_eq (mul-div_cancel₀ t (via hx0 (simp (← of_real_injᵖ))))))
 
-  pub log-inv-eq-ite : (x : ℂ) → log (x ⁻¹) ≡ (if arg x ≡ᵖ π then - ⟦ conj ℂ ⟧ (log x) else - log x)
-  log-inv-eq-ite x =
-      by_em (x ≡ 𝟘)
-        (λ hx.
-          let h0 : log x ≡ 𝟘 = ap log hx ∙ log-zero in
-          ap (λ y. log (y ⁻¹)) hx
-          ∙ ap log inv-zero
-          ∙ log-zero
-          ∙ sym (
-              ap₂ (λ a b. if arg x ≡ᵖ π then - a else - b)
-                (ap (λ t. ⟦ conj ℂ ⟧ t) h0 ∙ RingHom.map-zero (conj ℂ)) h0
-              ∙ ite_self _
-              ∙ neg-zero))
-        λ hx.
-          by_em (El (arg x ≡ᵖ π))
-            (λ h.
-              r hx
-              ∙ ap (◌+◌ _) (log-conj-eq-ite x ∙ ite-eq_left h {e = ⟦ conj ℂ ⟧ (log x)})
-              ∙ (g q).0
-              ∙ sym (ite-eq_left h {e = - log x}))
-            λ h.
-              r hx
-              ∙ ap (◌+◌ _) (log-conj-eq-ite x ∙ ite-eq_right h {t = log x})
-              ∙ (g q).1
-              ∙ sym (ite-eq_right h {t = - ⟦ conj ℂ ⟧ (log x)})
-    where
-      hl : log x ≡ ↑ℂ (Real.log ‖ x ‖) + ↑ℂ (arg x) * I
-      hl = unfold log in refl
+  -- The limit of `n * log (𝟙 + g n)` as n → ∞ is `t`, where `t : ℂ` is the limit of `n * g n`.
+  pub Tendsto-Nat-mul-log-one-add_of_Tendsto :
+      {g : ℕ → ℂ} {t : ℂ} (hg : Tendsto (λ (n : ℕ). ℕ↑ n * g n) at_top (𝓝 t))
+      → Tendsto (λ (n : ℕ). ℕ↑ n * log (𝟙 + g n)) at_top (𝓝 t)
+  unfolding DFunLike.coe
+  Tendsto-Nat-mul-log-one-add_of_Tendsto hg =
+      Tendsto.congr (λ n. rw (Nat.floor-nat_cast n) refl)
+        (Tendsto.comp
+          (Tendsto-mul-log-one-add_of_Tendsto (Tendsto.smul-comp-Nat-floor_of_Tendsto-mul hg))
+          Tendsto.nat_cast-at_top-at_top)
 
-      r : x ≢ 𝟘 → log (x ⁻¹) ≡ ↑ℂ (Real.log ((⟦ norm_sq ⟧ x) ⁻¹)) + log (⟦ conj ℂ ⟧ x)
-      r hx =
-          ap log (inv_def x)
-          ∙ log-mul-of_real _ (inv-pos.1 (norm_sq-pos.1 hx)) _ ((map-ne-zero (conj ℂ)).1 hx)
+  -- The limit of `(𝟙 + g n) ^ n` as n → ∞ is `exp t`, where `t : ℂ` is the limit of `n * g n`.
+  pub Tendsto-one-add-pow-exp_of_Tendsto :
+      {g : ℕ → ℂ} {t : ℂ} (hg : Tendsto (λ (n : ℕ). ℕ↑ n * g n) at_top (𝓝 t))
+      → Tendsto (λ (n : ℕ). (𝟙 + g n) ^ n) at_top (𝓝 (exp t))
+  unfolding DFunLike.coe
+  Tendsto-one-add-pow-exp_of_Tendsto hg =
+      Tendsto.congr (λ n. rw (Nat.floor-nat_cast n, cpow-nat_cast) refl)
+        (Tendsto.comp
+          (Tendsto-one-add-cpow-exp_of_Tendsto (Tendsto.smul-comp-Nat-floor_of_Tendsto-mul hg))
+          Tendsto.nat_cast-at_top-at_top)
 
-      k : {l a : ℂ} → ℕ↑ 2 * l ≡ (l + a * I) + (l + a * - I)
-      k = by_ring (reify terms) tt
+  -- The limit of `(𝟙 + t / n) ^ n` as n → ∞ is `exp t` for `t : ℂ`.
+  pub Tendsto-one-add-div-pow-exp :
+      (t : ℂ) → Tendsto (λ (n : ℕ). (𝟙 + t / ℕ↑ n) ^ n) at_top (𝓝 (exp t))
+  Tendsto-one-add-div-pow-exp t =
+      Tendsto.congr (λ n. rw cpow-nat_cast refl)
+        (Tendsto.comp (Tendsto-one-add-div-cpow-exp t) Tendsto.nat_cast-at_top-at_top)
 
-      p : ℕ↑ 2 * ↑ℂ (Real.log ‖ x ‖) ≡ log x + ⟦ conj ℂ ⟧ (log x)
-      p =
-          k
-          ∙ sym (
-              ap₂ ◌+◌ hl (
-                ap (λ t. ⟦ conj ℂ ⟧ t) hl
-                ∙ RingHom.map-add (conj ℂ) _ _
-                ∙ ap₂ ◌+◌ (conj-of_real _)
-                    (RingHom.map-mul (conj ℂ) _ _ ∙ ap₂ ◌*◌ (conj-of_real _) conj-I)))
+  -- (1 + t/n + o(1/n)) ^ n → exp t for `t ∈ ℂ`.
+  pub Tendsto-pow-exp_of_IsLittleO-sub-add-div :
+      {f : ℕ → ℂ} (t : ℂ)
+      (hf : ◌=o⟨◌⟩◌ {F = ℂ} (λ (n : ℕ). f n - (𝟙 + t / ℕ↑ n)) at_top λ n. 𝟙 / ℕ↑ n)
+      → Tendsto (λ (n : ℕ). f n ^ n) at_top (𝓝 (exp t))
+  unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+  Tendsto-pow-exp_of_IsLittleO-sub-add-div {f} t hf =
+      rw (fun_ext λ n. ap (◌^ n) (sym (add-sub_cancel 𝟙 (f n)))) (
+        Tendsto-one-add-pow-exp_of_Tendsto (Tendsto.sub-nhds-zero_iff.0 (
+          Tendsto.congr'
+            (Filter.mp_mem {f = at_top} (Eventually.ne-at_top 0) (
+              Filter.univ-mem' {f = at_top} λ n. in_all λ h0.
+                let hn : ℕ↑ {R = ℂ} n ≢ 𝟘 = Nat.cast-ne-zero.1 (dec h0) in
+                let e : ◌•◌ {M = ℂ} ((𝟙 / ℕ↑ n) ⁻¹) (f n - (𝟙 + t / ℕ↑ n)) ≡ ℕ↑ n * (f n - 𝟙) - t =
+                  rw smul-eq-mul (field_simp (in_field ℂ ⨾ hn) (reify terms) found tt) in
+                in_eq e))
+            (IsLittleO.Tendsto-inv-smul-nhds-zero hf))))
 
-      q : ↑ℂ (Real.log ((⟦ norm_sq ⟧ x) ⁻¹)) ≡ - (log x + ⟦ conj ℂ ⟧ (log x))
-      q =
-          ap of_real (
-            Real.log-inv _
-            ∙ ap (λ t. - Real.log t) (norm_sq-eq-norm-sq x)
-            ∙ ap (λ t. - t) (Real.log-pow _ 2))
-          ∙ of_real-neg _
-          ∙ ap (λ t. - t)
-              (of_real-mul _ _ ∙ ap (λ t. t * of_real (Real.log ‖ x ‖)) (of_real-nat_cast 2) ∙ p)
+pub mod Real where
+  -- The limit of `x * log (𝟙 + g x)` as x → ∞ for real x is `t`, where `t : ℝ` is the limit of
+  -- `x * g x`.
+  pub Tendsto-mul-log-one-add_of_Tendsto :
+      {g : ℝ → ℝ} {t : ℝ} (hg : Tendsto (λ (x : ℝ). x * g x) at_top (𝓝 t))
+      → Tendsto (λ (x : ℝ). x * log (𝟙 + g x)) at_top (𝓝 t)
+  unfolding EventuallyEqᵖ Eventuallyᵖ
+  Tendsto-mul-log-one-add_of_Tendsto {g} {t} hg =
+      let hg0 : Tendsto g at_top (𝓝 𝟘) =
+        Tendsto.zero_of_IsBoundedUnder-smul_of_Tendsto-cobounded {K = ℝ} {f = id}
+          (Tendsto.IsBoundedUnder-le (Tendsto.norm hg))
+          (Tendsto.id'.1 (rw (IsOrderBornology.cobounded-eq {α = ℝ}) le-sup_right)) in
+      let hv : - 𝟙 {α = ℝ} < 𝟘 = by_numbers (over_field ℝ) (reify terms) tt in
+      let hc : Tendsto (λ x. ↑ℂ x * ↑ℂ (g x)) at_top (𝓝 (↑ℂ t)) =
+        simp Complex.of_real-mul at (Tendsto.of_real_iff.1 hg) in
+      Tendsto.of_real_iff.0 (
+        Tendsto.congr'
+          (Filter.mp_mem {s = set_of λ x. - 𝟙 ≤ᵖ g x} (dec (Tendsto.Eventually-const-le hv hg0)) (
+            Filter.univ-mem' λ x.
+              unfold Set ◌∈ᵖ◌ in
+              in_all λ h. in_eq (sym (
+                  rw (Complex.of_real-mul x (log (𝟙 + g x)),
+                      Complex.of_real-log {x = 𝟙 + g x}
+                        (linarith (over_field ℝ ⨾ h) (reify terms) found tt),
+                      Complex.of_real-add 𝟙 (g x), Complex.of_real-one)
+                    refl))))
+          (Complex.Tendsto-mul-log-one-add_of_Tendsto hc))
 
-      g : {w a c : ℂ} → w ≡ - (a + c) → (w + a ≡ - c) × (w + c ≡ - a)
-      g e = (rw e (by_ring (reify terms) tt), rw e (by_ring (reify terms) tt))
+  pub Tendsto-mul-log-one-add-div-at_top :
+      (t : ℝ) → Tendsto (λ (x : ℝ). x * log (𝟙 + t / x)) at_top (𝓝 t)
+  Tendsto-mul-log-one-add-div-at_top t = Tendsto-mul-log-one-add_of_Tendsto (
+      Tendsto.congr'
+        (EventuallyEq.trans (EventuallyEq.symm (EventuallyEq.div-mul_cancel_at_top Tendsto.id))
+          (EventuallyEq.of_eq (fun_ext λ x. mul_comm (t / x) x)))
+        Tendsto.const-nhds)
 
-  pub log-inv : (x : ℂ) (hx : arg x ≢ π) → log (x ⁻¹) ≡ - log x
-  log-inv x hx = rw (log-inv-eq-ite x, ite-eq_right λ e. hx (out_eq e))
+  -- The limit of `(𝟙 + g x) ^ x` as x → ∞ for real x is `exp t`, where `t : ℝ` is the limit of
+  -- `x * g x`.
+  pub Tendsto-one-add-rpow-exp_of_Tendsto :
+      {g : ℝ → ℝ} {t : ℝ} (hg : Tendsto (λ (x : ℝ). x * g x) at_top (𝓝 t))
+      → Tendsto (λ (x : ℝ). (𝟙 + g x) ^ x) at_top (𝓝 (exp t))
+  unfolding EventuallyEqᵖ Eventuallyᵖ
+  Tendsto-one-add-rpow-exp_of_Tendsto {g} {t} hg =
+      let hg0 : Tendsto g at_top (𝓝 𝟘) =
+        Tendsto.zero_of_IsBoundedUnder-smul_of_Tendsto-cobounded {K = ℝ} {f = id}
+          (Tendsto.IsBoundedUnder-le (Tendsto.norm hg))
+          (Tendsto.id'.1 (rw (IsOrderBornology.cobounded-eq {α = ℝ}) le-sup_right)) in
+      let hv : - 𝟙 {α = ℝ} < 𝟘 = by_numbers (over_field ℝ) (reify terms) tt in
+      let hc : Tendsto (λ x. ↑ℂ x * ↑ℂ (g x)) at_top (𝓝 (↑ℂ t)) =
+        simp Complex.of_real-mul at (Tendsto.of_real_iff.1 hg) in
+      let hk : Tendsto (λ x. (𝟙 + ↑ℂ (g x)) ^ ↑ℂ x) at_top (𝓝 (↑ℂ (exp t))) =
+        rw (Complex.of_real-exp t) (Complex.Tendsto-one-add-cpow-exp_of_Tendsto hc) in
+      Tendsto.of_real_iff.0 (
+        Tendsto.congr'
+          (Filter.mp_mem {s = set_of λ x. - 𝟙 ≤ᵖ g x} (dec (Tendsto.Eventually-const-le hv hg0)) (
+            Filter.univ-mem' λ x.
+              unfold Set ◌∈ᵖ◌ in
+              in_all λ h. in_eq (sym (
+                  rw
+                    (Complex.of_real-cpow {x = 𝟙 + g x}
+                        (linarith (over_field ℝ ⨾ h) (reify terms) found tt) x,
+                      Complex.of_real-add 𝟙 (g x), Complex.of_real-one)
+                    refl))))
+          hk)
 
-  pub two-pi-I-ne-zero : # 2 * ↑ℂ π * I ≢ 𝟘
-  two-pi-I-ne-zero h =
-      or_elim (mul-eq-zero.0 h)
-        (λ h1.
-          or_elim (mul-eq-zero.0 h1) (OfNat.of_nat-ne-zero 2)
-            λ h3. Real.pi-ne-zero (of_real-eq-zero.0 h3))
-        I-ne-zero
+  -- The limit of `(𝟙 + t / x) ^ x` as x → ∞ is `exp t` for `t : ℝ`.
+  pub Tendsto-one-add-div-rpow-exp :
+      (t : ℝ) → Tendsto (λ (x : ℝ). (𝟙 + t / x) ^ x) at_top (𝓝 (exp t))
+  Tendsto-one-add-div-rpow-exp t = Tendsto-one-add-rpow-exp_of_Tendsto (
+      Tendsto.nhds_of_Eventually-eq
+        (Eventually.mono (Eventually.ne-at_top 𝟘ℝ) λ x hx0. in_eq (mul-div_cancel₀ t (dec hx0))))
 
-  pub exp-eq-one_iff : {x : ℂ} → exp x ≡ 𝟙 ↔ ∃ λ (n : ℤ). x ≡ ℤ↑ n * (# 2 * ↑ℂ π * I)
-  unfolding I add
-  exp-eq-one_iff {x} =
-      (λ h.
-          obtain (ExistsUnique.unfold (ExistsUnique.add-zsmul-mem-Ioc Real.two-pi-pos x.im (- π)))
-            λ n (hn, _). ∣ (- n,
-              rw (Int.cast-neg {R = ℂ} n, neg-mul {α = ℂ} _)
-                (eq-neg_iff_add-eq-zero.1
-                  let this : (- π < (x + ℤ↑ n * (# 2 * ↑ℂ π * I)).im)
-                        × ((x + ℤ↑ n * (# 2 * ↑ℂ π * I)).im ≤ π) =
-                      via (rw (zsmul-eq-mul (# 2 * π) n) at (Set.mem-Ioc.0 hn)) (
-                        simp (two-mul {α = ℂ} _, mul-im, mul-one {M = ℝ} _, add-zero {M = ℝ} _,
-                          mul-zero {M₀ = ℝ} _, mul-add {R = ℝ} _, mul-re, sub_self {G = ℝ} _,
-                          two-mul {α = ℝ} _, neg-add_cancel_left {G = ℝ} _)) in
-                    rw (← log-exp {x = x + ℤ↑ n * (# 2 * ↑ℂ π * I)} this.0 this.1,
-                      Periodic.unfold (Periodic.Int-mul exp-Periodic n) x, h, log-one))) ∣₁,
-        λ a. obtain a λ n h. rw h (Periodic.eq (Periodic.Int-mul exp-Periodic n) ∙ exp-zero))
+  -- The limit of `n * log (𝟙 + g n)` as n → ∞ is `t`, where `t : ℝ` is the limit of `n * g n`.
+  pub Tendsto-Nat-mul-log-one-add_of_Tendsto :
+      {g : ℕ → ℝ} {t : ℝ} (hg : Tendsto (λ (n : ℕ). ℕ↑ n * g n) at_top (𝓝 t))
+      → Tendsto (λ (n : ℕ). ℕ↑ n * log (𝟙 + g n)) at_top (𝓝 t)
+  Tendsto-Nat-mul-log-one-add_of_Tendsto hg =
+      Tendsto.congr (λ n. rw (Nat.floor-nat_cast n) refl)
+        (Tendsto.comp
+          (Tendsto-mul-log-one-add_of_Tendsto (Tendsto.smul-comp-Nat-floor_of_Tendsto-mul hg))
+          Tendsto.nat_cast-at_top-at_top)
 
-  pub exp-eq-one_iff_of_im_nonneg :
-      {x : ℂ} (hx : 𝟘 ≤ x.im) → exp x ≡ 𝟙 ↔ ∃ λ (n : ℕ). x ≡ ℕ↑ n * (# 2 * ↑ℂ π * I)
-  unfolding I Cut.zero Rat.computes
-  exp-eq-one_iff_of_im_nonneg hx =
-      Iff.trans exp-eq-one_iff
-        (λ h. obtain h λ n hn.
-            obtain {P = λ n'. ℕ↑ n' ≡ n}
-              (CanLift.prf ⦃i = Int.can_lift⦄ n (
-                via
-                  (nonneg_of_mul_nonneg_left
-                    (simp (hn, mul-im, mul-re, mul-zero {M₀ = mathlib.Base.Real.Cut.Real},
-                        sub-zero {G = mathlib.Base.Real.Cut.Real},
-                        mul-one {M = mathlib.Base.Real.Cut.Real},
-                        zero-mul {M₀ = mathlib.Base.Real.Cut.Real}, add-zero {M = ℝ},
-                        add-zero {M = mathlib.Base.Real.Cut.Real})
-                      at hx)
-                    Real.two-pi-pos)
-                  (simp (Int.cast-leᵖ {R = ℝ} ⦃h = NeZero.char_zero_one⦄ {m = ℕ↑ 0}))))
-              λ (m : ℕ) e. ∣ (m, rw (← e) at hn) ∣₁,
-          λ h. obtain h λ n hn. ∣ (ℕ↑ n, rw hn) ∣₁)
+  -- The limit of `(𝟙 + g n) ^ n` as n → ∞ is `exp t`, where `t : ℝ` is the limit of `n * g n`.
+  pub Tendsto-one-add-pow-exp_of_Tendsto :
+      {g : ℕ → ℝ} {t : ℝ} (hg : Tendsto (λ (n : ℕ). ℕ↑ n * g n) at_top (𝓝 t))
+      → Tendsto (λ (n : ℕ). (𝟙 + g n) ^ n) at_top (𝓝 (exp t))
+  Tendsto-one-add-pow-exp_of_Tendsto hg =
+      Tendsto.congr (λ n. rw (Nat.floor-nat_cast n, rpow-nat_cast) refl)
+        (Tendsto.comp
+          (Tendsto-one-add-rpow-exp_of_Tendsto (Tendsto.smul-comp-Nat-floor_of_Tendsto-mul hg))
+          Tendsto.nat_cast-at_top-at_top)
 
-  pub exp-two-pi-mul-I-mul-div-eq-one_iff :
-      {k N : ℕ} (hN : N ≢ 0) → exp (# 2 * ↑ℂ π * I * ℕ↑ k / ℕ↑ N) ≡ 𝟙 ↔ N ∣ k
-  exp-two-pi-mul-I-mul-div-eq-one_iff {k} {N} hN =
-      Iff.trans exp-eq-one_iff (Iff.trans (∃_congr g) (Iff.trans (Iff.symm dvd_def) Int.of_nat-dvd))
-    where
-      z : ℕ↑ {R = ℂ} N ≢ 𝟘
-      z = Nat.cast-ne-zero.1 hN
-
-      h : (n : ℤ) → ℕ↑ {R = ℂ} k / ℕ↑ N ≡ ℤ↑ n ↔ ℕ↑ {R = ℂ} k ≡ ℕ↑ N * ℤ↑ n
-      h n = Iff.trans (div-eq_iff z) (rw (mul_comm (ℤ↑ n)) Iff.rfl)
-
-      g : (n : ℤ) → # 2 * ↑ℂ π * I * ℕ↑ k / ℕ↑ N ≡ ℤ↑ n * (# 2 * ↑ℂ π * I) ↔ ℕ↑ k ≡ ℕ↑ N * n
-      g n =
-          rw (mul_comm {G = ℂ} (ℤ↑ n), mul-div_assoc {G = ℂ})
-            (Iff.trans
-              (mul_right_inj' (
-                mul-ne-zero
-                  (mul-ne-zero (OfNat.of_nat-ne-zero 2) λ e. Real.pi-ne-zero (of_real-eq-zero.0 e))
-                  I-ne-zero))
-              (Iff.trans (h n) (
-                rw (← Int.cast-nat_cast {R = ℂ} k, ← Int.cast-nat_cast {R = ℂ} N,
-                    ← Int.cast-mul {α = ℂ})
-                  Int.cast_inj)))
-
-  pub exp-eq-exp_iff_exp-sub-eq-one : {x y : ℂ} → exp x ≡ exp y ↔ exp (x - y) ≡ 𝟙
-  exp-eq-exp_iff_exp-sub-eq-one {x} {y} =
-      rw (exp-sub x y) (Iff.symm (div-eq-one_iff_eq (exp-ne-zero y)))
-
-  pub exp-eq-one_iffᵖ : {x : ℂ} → exp x ≡ᵖ 𝟙 ≡ ∃ᵖ λ (n : ℤ). x ≡ᵖ ℤ↑ n * (# 2 * ↑ℂ π * I)
-  exp-eq-one_iffᵖ {x} = eqv (exp-eq-one_iff {x = x})
-
-  pub exp-eq-exp_iff_exists_int :
-      {x y : ℂ} → exp x ≡ exp y ↔ ∃ λ (n : ℤ). x ≡ y + ℤ↑ n * (# 2 * ↑ℂ π * I)
-  exp-eq-exp_iff_exists_int = Iff.trans exp-eq-exp_iff_exp-sub-eq-one (
-      Iff.trans exp-eq-one_iff (λ h. ∥∥₁_map h λ (n, e). (n, sub-eq_iff_eq-add'.0 e),
-        λ h. ∥∥₁_map h λ (n, e). (n, sub-eq_iff_eq-add'.1 e)))
-
-  pub re-eq-re_of_cexp-eq-cexp : {x y : ℂ} (h : exp x ≡ exp y) → x.re ≡ y.re
-  unfolding I add
-  re-eq-re_of_cexp-eq-cexp h = obtain (exp-eq-exp_iff_exists_int.0 h) λ _ hn. simp (hn, mul-re,
-      mul-zero {M₀ = ℝ} _, sub-zero {G = ℝ} _, mul-im, zero-mul {M₀ = ℝ} _, add-zero {M = ℝ} _,
-      mul-one {M = ℝ} _)
-
-  pub log-exp_exists : (z : ℂ) → ∃ λ (n : ℤ). log (exp z) ≡ z + ℤ↑ n * (# 2 * ↑ℂ π * I)
-  log-exp_exists z = exp-eq-exp_iff_exists_int.0 (exp-log (exp-ne-zero z))
-
-  exp-eq-exp_iff_exists_intᵖ :
-      {x y : ℂ} → exp x ≡ᵖ exp y ≡ ∃ᵖ λ (n : ℤ). x ≡ᵖ y + ℤ↑ n * (# 2 * ↑ℂ π * I)
-  exp-eq-exp_iff_exists_intᵖ {x} {y} = eqv (exp-eq-exp_iff_exists_int {x = x} {y = y})
-
-  pub Countable-preimage-exp : {s : Set ℂ} → Set.Countable (exp ⁻¹' s) ↔ Set.Countable s
-  unfolding Set.singleton
-  Countable-preimage-exp =
-      (λ hs.
-          Set.Countable.mono
-            (rw (Set.image-preimage-eq-inter-range, range-exp, ← Set.sdiff-eq,
-                ← Set.union-singleton, Set.sdiff-union_self)
-              (Set.subset-union_left {t = ｛ 𝟘 ｝ˢ}))
-            (Set.Countable.insert 𝟘 (Set.Countable.image hs exp)),
-        λ hs. rw (← Set.bi_union-preimage-singleton) (
-          Set.Countable.bi_union hs λ z _.
-            by_em (∃ λ (w : ℂ). exp w ≡ z)
-              (λ h. obtain h λ w h. rw (← h) (
-                simp (Set.mem-singleton_iffᵖ, exp-eq-exp_iff_exists_intᵖ, Set.of_pred_exists)
-                  (Set.Countable.i_union λ m. Set.Countable.singleton _)))
-              λ h.
-                simp (Set.mem-singleton_iffᵖ,
-                    λ (x : ℂ). eq-false {p = exp x ≡ᵖ z} λ e. h (∣ (x, out_eq e) ∣₁))
-                  Set.Countable.empty))
-
-pub mod Set where
-  pub mod Countable where
-    pub preimage-cexp : {s : Set ℂ} → Countable s → Countable (Complex.exp ⁻¹' s)
-    preimage-cexp h = grind Complex.Countable-preimage-exp
-
-pub mod Complex where
-  pub Tendsto-log-nhds_within-im-neg_of_re-neg_of_im-zero :
-      {z : ℂ} (hre : z.re < 𝟘) (him : z.im ≡ 𝟘)
-      → Tendsto log (𝓝⟨ set_of (λ z. z.im <ᵖ 𝟘) ⟩ z) (𝓝 (↑ℂ (Real.log ‖ z ‖) - ↑ℂ π * I))
-  unfolding log
-  Tendsto-log-nhds_within-im-neg_of_re-neg_of_im-zero hre him =
-      rw (sub-eq-add-neg {G = ℂ}, ← neg-mul (↑ℂ π) I, ← of_real-neg π)
-        (Tendsto.add
-          (ContinuousWithinAt.tendsto (
-            ContinuousAt.comp-ContinuousWithinAt (Continuous.continuous_at Continuous-of_real) (
-              ContinuousWithinAt.log (Continuous.continuous_within_at continuous-norm)
-                (norm-ne-zero_iff.1 λ e. ne_of_lt hre (ap Complex-re e)))))
-          (Tendsto.mul
-            (Tendsto.comp (Continuous.tendsto Continuous-of_real (- π))
-              (Tendsto-arg-nhds_within-im-neg_of_re-neg_of_im-zero hre him))
-            Tendsto.const-nhds))
-
-  pub ContinuousWithinAt-log_of_re-neg_of_im-zero :
-      {z : ℂ} (hre : z.re < 𝟘) (him : z.im ≡ 𝟘) → ContinuousWithinAt log (set_of λ z. 𝟘 ≤ᵖ z.im) z
-  unfolding log ContinuousWithinAtᵖ abs ∀ᵖ ⊥ᵖ ◌≡ᵖ◌ norm
-  ContinuousWithinAt-log_of_re-neg_of_im-zero {z} hre him =
-      Tendsto.add
-        (ContinuousWithinAt.tendsto (
-          ContinuousAt.comp-ContinuousWithinAt (Continuous.continuous_at Continuous-of_real) (
-            ContinuousWithinAt.log (Continuous.continuous_within_at continuous-norm) (
-              obtain {P = λ z'. ↑ℂ z' ≡ z} (CanLift.prf ⦃i = can_lift⦄ z (in_eq him)) λ (_ : ℝ) h.
-                rw (← h)
-                  let hre' = rw (← h) at hre in
-                    via (ne_of_lt hre') (simp (norm_real, abs-eq-zeroᵖ))))))
-        (ContinuousWithinAt.mul
-          (ContinuousAt.comp-ContinuousWithinAt (Continuous.continuous_at Continuous-of_real)
-            (ContinuousWithinAt-arg_of_re-neg_of_im-zero hre him))
-          Tendsto.const-nhds)
-
-  pub Tendsto-log-nhds_within-im_nonneg_of_re-neg_of_im-zero :
-      {z : ℂ} (hre : z.re < 𝟘) (him : z.im ≡ 𝟘)
-      → Tendsto log (𝓝⟨ set_of (λ z. 𝟘 ≤ᵖ z.im) ⟩ z) (𝓝 (↑ℂ (Real.log ‖ z ‖) + ↑ℂ π * I))
-  unfolding log
-  Tendsto-log-nhds_within-im_nonneg_of_re-neg_of_im-zero {z} hre him =
-      let h : Tendsto log (𝓝⟨ set_of (λ z. 𝟘 ≤ᵖ z.im) ⟩ z)
-          (𝓝 (↑ℂ (Real.log ‖ z ‖) + ↑ℂ (arg z) * I)) =
-        ContinuousWithinAt.tendsto (ContinuousWithinAt-log_of_re-neg_of_im-zero hre him) in
-      rw (arg-eq-pi_iff.1 (hre, him)) at h
-
-  pub map-exp-comap-re-at_bot : Filter.map exp (Filter.comap (λ a. a.re) at_bot) ≡ 𝓝≠ 𝟘
-  unfolding nhds_within
-  map-exp-comap-re-at_bot = rw (← comap-exp-nhds-zero, Filter.map-comap, range-exp)
-
-  pub map-exp-comap-re-at_top : Filter.map exp (Filter.comap (λ a. a.re) at_top) ≡ cobounded ℂ
-  unfolding Eventuallyᵖ Set Set.singleton ◌∈ᵖ◌
-  map-exp-comap-re-at_top =
-      rw (← comap-exp-cobounded, Filter.map-comap, range-exp)
-        (inf-eq_left.1 (Filter.le-principal_iff.1 (dec (Bornology.Eventually-ne-cobounded
-            (𝟘 {α = ℂ})))))
-
-pub continuous_at-clog : {x : ℂ} (h : x ∈ Complex.slit_plane) → ContinuousAt Complex.log x
-unfolding Complex.log
-continuous_at-clog h =
-    ContinuousAt.add
-      (ContinuousAt.comp (Continuous.continuous_at Complex.Continuous-of_real) (
-        ContinuousAt.comp
-          (Real.ContinuousAt-log (norm-ne-zero_iff.1 (Complex.slit_plane-ne-zero h)))
-          (Continuous.continuous_at continuous-norm)))
-      (ContinuousAt.comp (Continuous.continuous_at (continuous-mul-const Complex.I)) (
-        ContinuousAt.comp (Continuous.continuous_at Complex.Continuous-of_real)
-          (Complex.ContinuousAt-arg h)))
-
-pub mod Tendsto where
-  pub clog {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {l : Filter α} {f : α → ℂ} {x : ℂ} (h : Tendsto f l (𝓝 x))
-      (hx : x ∈ Complex.slit_plane)
-      → Tendsto (λ t. Complex.log (f t)) l (𝓝 (Complex.log x))
-  clog h hx = comp (ContinuousAt.tendsto (continuous_at-clog hx)) h
-
-pub mod ContinuousAt where
-  pub clog {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {f : α → ℂ} {x : α}
-      (h₁ : ContinuousAt f x) (h₂ : f x ∈ Complex.slit_plane)
-      → ContinuousAt (λ t. Complex.log (f t)) x
-  unfolding ContinuousAtᵖ
-  clog h₁ h₂ = grind Tendsto.clog
-
-pub mod ContinuousWithinAt where
-  pub clog {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {f : α → ℂ} {s : Set α} {x : α}
-      (h₁ : ContinuousWithinAt f s x) (h₂ : f x ∈ Complex.slit_plane)
-      → ContinuousWithinAt (λ t. Complex.log (f t)) s x
-  unfolding ContinuousWithinAtᵖ
-  clog h₁ h₂ = grind Tendsto.clog
-
-pub mod ContinuousOn where
-  pub clog {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {f : α → ℂ} {s : Set α}
-      (h₁ : ContinuousOn f s) (h₂ : (x : α) → x ∈ s → f x ∈ Complex.slit_plane)
-      → ContinuousOn (λ t. Complex.log (f t)) s
-  clog h₁ h₂ = fold λ x hx. ContinuousWithinAt.clog (ContinuousOn.unfold h₁ x hx) (h₂ x hx)
-
-pub mod Continuous where
-  pub clog {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ {f : α → ℂ} (h₁ : Continuous f)
-      (h₂ : (x : α) → f x ∈ Complex.slit_plane)
-      → Continuous λ (t : α). Complex.log (f t)
-  clog h₁ h₂ = iff_ContinuousAt.1 λ x. ContinuousAt.clog (continuous_at h₁) (h₂ x)
-
-pub mod Complex where
-  -- `Complex.exp` as an `OpenPartialHomeomorph` with source = {z | -π < im z < π} and
-  -- `target ≡ (set_of λ z. 𝟘 <ᵖ re z) ∪ set_of λ z. im z ≢ᵖ 𝟘` (a.k.a. `Complex.slit_plane`).
-  -- This definition is used to prove that `log`
-  -- is complex differentiable at all points but the negative real semi-axis.
-  unfoldable pub exp_open_partial_homeomorph : OpenPartialHomeomorph ℂ ℂ
-  exp_open_partial_homeomorph = record {
-    to_partial_homeomorph = record {
-      to_partial_equiv = record {
-        to_fun = exp;
-        inv_fun = log;
-        source = set_of λ (z : ℂ). z.im ∈ᵖ Set.Ioo (- π) π;
-        target = slit_plane;
-        map_source'' =
-            unfold Set Set.Ioc Set.Ioo ◌∈ᵖ◌ in
-            λ x a.
-              let (h₁, h₂) = out_and a in
-              of_eq-true (
-                simp (exp-mem-slit_planeᵖ,
-                  let a' : to_ioc_mod Real.two-pi-pos (- π) x.im ≡ x.im =
-                      (to_ioc_mod-eq_self Real.two-pi-pos).1 (
-                        in_and h₁ (
-                          simp (two-mul {α = ℝ} _, neg-add_cancel_left {G = ℝ} _) (le_of_lt h₂))) in
-                    a',
-                  ne_of_ltᵖ h₂, not-false-eq-true));
-        map_target'' =
-            unfold slit_plane Set ◌∈ᵖ◌ in
-            λ z h.
-              simp (Set.mem-Iooᵖ, log-im, neg-pi-lt-argᵖ, arg-lt-pi_iffᵖ, true-and)
-                (enc (Or.imp_left {c = z.im ≢ 𝟘} (le_of_lt {a = 𝟘} {b = z.re}) (dec h)));
-        left_inv'' = unfold Set Set.Ioo ◌∈ᵖ◌ in λ _ hx. in_eq (log-exp (hx ⬝₀) (le_of_lt (hx ⬝₁)));
-        right_inv'' = λ _ hx. in_eq (exp-log (slit_plane-ne-zero hx));
-      };
-      continuous_on_to_fun' = ContinuousOn.cexp (ContinuousOn.id' _);
-      continuous_on_inv_fun' = ContinuousOn.clog ContinuousOn.id λ _. id;
-    };
-    open_source' = IsOpen.preimage Continuous-im IsOpen.ioo;
-    open_target' = IsOpen-slit_plane;
-  }
-
--- ── rulesets
-pub ruleset simps = (Complex.log-one, Complex.nat_cast-log, Complex.range-exp,
-    Complex.map-exp-comap-re-at_top, Complex.map-exp-comap-re-at_bot,
-    Complex.Countable-preimage-exp, Complex.log-div_self, Complex.of_nat-log, Complex.log-zero)
+  -- The limit of `(𝟙 + t / n) ^ n` as n → ∞ is `exp t` for `t : ℝ`.
+  pub Tendsto-one-add-div-pow-exp :
+      (t : ℝ) → Tendsto (λ (n : ℕ). (𝟙 + t / ℕ↑ n) ^ n) at_top (𝓝 (exp t))
+  Tendsto-one-add-div-pow-exp t =
+      Tendsto.congr (λ n. rpow-nat_cast (𝟙 + t / ℕ↑ n) n)
+        (Tendsto.comp (Tendsto-one-add-div-rpow-exp t) Tendsto.nat_cast-at_top-at_top)

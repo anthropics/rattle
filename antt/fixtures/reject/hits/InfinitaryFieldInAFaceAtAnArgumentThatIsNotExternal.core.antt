@@ -1,14 +1,10 @@
--- expect: reject [InvalidSignature] W
+-- expect: reject [UnboundName] S¹
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- In a boundary term m e, e ranges "over external terms", and the grammar of faces "keeps the sorts and the recursive fields
--- out of every external subterm" (docs/kernel/signatures.md, "What the kernel accepts"). g's argument holds W and w.
--- Twin: accept/hits/InfinitaryFieldInAFaceAtAnArgumentThatIsNotExternalTwin.
+-- A boundary term mentions EARLIER constructors only (docs/kernel/signatures.md, BdryTm: "c over
+-- earlier constructors") — the signature is a telescope. Declaring `loop` before `base` leaves
+-- `base` unbound where the boundary is read.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data W : Type 0 where
-  leaf : W
-  cell : (g : ℕ → W) → (w : W) → (i : 𝕀) → W [i = 0 ↦ g ((the (W → ℕ) (λ _. zero)) w) | i = 1 ↦ leaf]
+data S¹ : Type 0 where
+  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
+  base : S¹

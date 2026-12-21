@@ -7,4 +7,4 @@ public import X86.Proofs.Encode.Tactic
 @[expose] public section
 open X86.Encode.Prover
 
-lines_encode map7Lines
+lines_encode oneByteLines

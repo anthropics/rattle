@@ -1,476 +1,459 @@
--- Copyright (c) 2025 Christian Merten. All rights reserved.
+-- Copyright (c) 2023 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten, Joël Riou
+-- Authors: Joël Riou, Adam Topaz
 -- Modified by Anthropic, 2026-12-13
 --
--- # Affine étale site
+-- # The big Zariski site of schemes
 --
--- In this file we define the small affine étale site of a scheme `S`. The underlying
--- category is the category of commutative rings `R` equipped with an étale structure
--- morphism `Spec R ⟶ S`. We show that this category is essentially small,
--- that it is a dense subsite of the small étale site, and that it is `1`-hypercover
--- dense, which allows to show that if `S : Scheme {ℓ}`, then we can sheafify
--- étale presheaves with values in `Type ℓ`, `AddCommGrpCat {ℓ}`, etc.
---
--- ## Main results
---
--- - `Scheme.AffineEtale.sheaf_equiv`: The category of sheaves on the
---   small affine étale site is equivalent to the category of schemes on the small étale site.
--- - `Scheme.is_grothendieck_abelian_sheaf_small_etale_topology`: The category of sheaves on the
---   étale site with values in a Grothendieck abelian category is Grothendieck abelian.
+-- In this file, we define the Zariski topology, as a Grothendieck topology on the category
+-- `Scheme {ℓ}`: this is `Scheme.zariski_topology {ℓ}`. If `X : Scheme {ℓ}`, the Zariski topology on
+-- `Over X` can be obtained from `Scheme.zariski_topology` (see
+-- `mathlib.CategoryTheory.Sites.Over`.).
 
-from mathlib.Algebra.Category.Ring.Basic use CommRingCat
-from mathlib.AlgebraicGeometry.GammaSpecAdjunction use Spec-faithful, Spec-full, Spec-reflective
-from mathlib.AlgebraicGeometry.Morphisms.Etale use
-    Etale, Etale-encodes, Etale-etale_is_stable_under_base_change,
-    Etale-has_of_postcomp_property_scheme, Etale-has_ring_hom_property, Etale-is_multiplicative,
-    Etale-smooth, Etaleᵖ, Scheme-Etale-category
-use mathlib.AlgebraicGeometry.Morphisms.Etale.Etale
-from mathlib.AlgebraicGeometry.Morphisms.FinitePresentation use
-    locally_of_finite_type_of_finite_presentation
-from mathlib.AlgebraicGeometry.Morphisms.FiniteType use LocallyOfFiniteType-encodes
-use mathlib.AlgebraicGeometry.Morphisms.FiniteType.EssentiallySmall
-use mathlib.AlgebraicGeometry.Morphisms.RingHomProperties.HasRingHomProperty
-from mathlib.AlgebraicGeometry.Morphisms.Smooth use locally_of_finite_presentation_of_smooth
-from mathlib.AlgebraicGeometry.Pullbacks use Scheme-Pullback-has_pullbacks
-from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded, Spec, Spec-map
-from mathlib.AlgebraicGeometry.Sites.Affine use
-    Scheme-is_cover_dense_to_over_spec, Scheme-is_one_hypercover_dense_to_over_spec
-from mathlib.CategoryTheory.Abelian.Basic use Abelian
-use mathlib.CategoryTheory.Abelian.GrothendieckAxioms.Sheaf.Sheaf
-from mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic use
-    IsGrothendieckAbelian, IsGrothendieckAbelian-has_filtered_colimits_of_size
-use mathlib.CategoryTheory.Abelian.GrothendieckCategory.Basic.IsGrothendieckAbelian
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.EssentiallySmall use
-    EssentiallySmall, equiv_small_model, small_category_small_model
-from mathlib.CategoryTheory.Limits.Filtered use
-    has_colimits_of_shape_of_has_filtered_colimits,
-    has_filtered_colimits_of_size_of_has_colimits_of_size
-from mathlib.CategoryTheory.Limits.MorphismProperty use
-    MorphismProperty-CostructuredArrow-has_pullbacks
-from mathlib.CategoryTheory.Limits.Preserves.Filtered use PreservesFilteredColimitsOfSize
-from mathlib.CategoryTheory.Limits.Shapes.Countable use
-    has_countable_colimits_of_has_colimits, has_finite_colimits_of_has_countable_colimits,
-    has_finite_limits_of_has_countable_limits
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex
-from mathlib.CategoryTheory.Limits.Shapes.Opposites.Pullbacks use has_pullbacks_opposite
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use HasPullbacks
-from mathlib.CategoryTheory.Monad.Adjunction use
-    is_right_adjoint_of_monadic_right_adjoint, monadic_of_reflective
-from mathlib.CategoryTheory.MorphismProperty.Comma use
-    MorphismProperty-Comma-Hom-coded, MorphismProperty-Comma-category, MorphismProperty-Comma-coded,
-    MorphismProperty-faithful_costructured_arrow, MorphismProperty-full_costructured_arrow
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.AlgebraicGeometry.Cover.Open use Scheme-has_pullbacks_is_open_immersion
+from mathlib.AlgebraicGeometry.Gluing use Scheme-IsLocallyDirected-has_colimit
+from mathlib.AlgebraicGeometry.Limits use
+    Scheme-coproducts_of_shape_disjoint, Scheme-finitary_extensive, Scheme-has_initial,
+    initial_is_empty, sigma_open_cover
+from mathlib.AlgebraicGeometry.Morphisms.Basic use IsZariskiLocalAtSource
+from mathlib.AlgebraicGeometry.OpenImmersion use
+    AlgebraicGeometry-IsOpenImmersion-preserves_limit_cospan_forget_to_top, IsOpenImmersion,
+    IsOpenImmersion-has_pullback_of_right, IsOpenImmersion-mono,
+    is_open_immersion_is_multiplicative, is_open_immersion_is_stable_under_composition,
+    is_open_immersion_respects_iso, is_open_immersion_stable_under_base_change
+use mathlib.AlgebraicGeometry.OpenImmersion.IsOpenImmersion
+from mathlib.AlgebraicGeometry.Pullbacks use
+    Scheme-Pullback-has_pullback, Scheme-Pullback-has_pullbacks
+from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded
+from mathlib.AlgebraicGeometry.Sites.MorphismProperty use
+    Scheme-has_isos_precoverage, Scheme-has_pullbacks_precoverage,
+    Scheme-is_jointly_surjective_preserving_open_immersion,
+    Scheme-is_stable_under_base_change_precoverage, Scheme-is_stable_under_composition_precoverage
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Countable.Small use Countable-to_small
+use mathlib.Basic.ExistsUnique.ExistsUnique
+from mathlib.Basic.FunLike.Basic use ⟦◌⟧⟨◌⟩
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.IsEmpty.Defs.IsEmpty
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.EssentiallySmall use Discrete-small
+use mathlib.CategoryTheory.Extensive.FinitaryExtensive
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.Cones.Cocone
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+from mathlib.CategoryTheory.Limits.Shapes.DisjointCoproduct use
+    CoproductsOfShapeDisjoint-coproduct_disjoint
+use mathlib.CategoryTheory.Limits.Shapes.DisjointCoproduct.CoproductDisjoint
+use mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial
+from mathlib.CategoryTheory.Limits.Shapes.Products use
+    coproduct_is_coproduct, coproduct_is_coproduct'
+use mathlib.CategoryTheory.Limits.Shapes.Products.Limits
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+    pullback, pullback-condition, pullback-fst, pullback-snd
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use initial_is_initial, ⊥_
+use mathlib.CategoryTheory.Limits.VanKampen.IsVanKampenColimit
+from mathlib.CategoryTheory.LocallyDirected use is_locally_directed_discrete
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
 from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-IsMultiplicative-has_top,
-    MorphismProperty-IsMultiplicative-to_contains_identities,
-    MorphismProperty-IsMultiplicative-to_is_stable_under_composition
-from mathlib.CategoryTheory.Sites.Abelian use sheaf_is_abelian
-from mathlib.CategoryTheory.Sites.DenseSubsite.Basic use
-    Functor-IsDenseSubsite-is_cocontinuous, Functor-IsDenseSubsite-is_continuous
-from mathlib.CategoryTheory.Sites.DenseSubsite.InducedTopology use
-    Functor-is_dense_subsite_induced_topology, Functor-locally_cover_dense_of_is_cover_dense
-from mathlib.CategoryTheory.Sites.Equivalence use has_sheafify_essentially_small_site
+    MorphismProperty-IsMultiplicative-to_contains_identities
 from mathlib.CategoryTheory.Sites.Grothendieck use
-    GrothendieckTopology, GrothendieckTopology-Cover-coded, GrothendieckTopology-Cover-inhabited,
-    GrothendieckTopology-Cover-preorder, GrothendieckTopology-Cover-semilattice_inf
-from mathlib.CategoryTheory.Sites.LeftExact use has_sheafify_of_preserves_limits_forget
-from mathlib.CategoryTheory.Sites.LocallyBijective use
-    GrothendieckTopology-w_equals_locally_bijective
-from mathlib.CategoryTheory.Sites.LocallyFullyFaithful use
-    Functor-IsLocallyFaithful-of_faithful, Functor-IsLocallyFull-of_full
-from mathlib.CategoryTheory.Sites.PreservesSheafification use
-    GrothendieckTopology-preserves_sheafification_forget
-from mathlib.CategoryTheory.Sites.Sheaf use Sheafᶜ
-from mathlib.CategoryTheory.Sites.Sheafification use HasSheafify, has_weak_sheafify_of_has_sheafify
-from mathlib.CategoryTheory.Sites.Whiskering use has_sheaf_compose_of_preserves_multicospan
-use mathlib.Core.Prelude.PUnit
-from mathlib.Instances.Parts.Commutative use basics, categories, limits, ring_categories
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
-from mathlib.Order.Directed use SemilatticeInf-is_codirected_order
+    GrothendieckTopology, GrothendieckTopology-dfun_like-coe
+from mathlib.CategoryTheory.Sites.Hypercover.Zero use PreZeroHypercover-HasPullbacks-encodes
+use mathlib.CategoryTheory.Sites.JointlySurjective.Types
+from mathlib.CategoryTheory.Sites.Precoverage use
+    Precoverage, Precoverage-coded, Precoverage-complete_lattice, Precoverage-has_min,
+    Precoverage-has_pullbacks, Precoverage-partial_order
+from mathlib.CategoryTheory.Sites.Pretopology use Pretopology
+use mathlib.CategoryTheory.Sites.Pretopology.Pretopology
+from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve, Sieve-coded, Sieve-complete_lattice
+use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
+from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve-has_pairwise_pullbacks
+from mathlib.CategoryTheory.Yoneda use yoneda
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Data.Set.Defs.Set
+use mathlib.Geometry.RingedSpace.LocallyRingedSpace.LocallyRingedSpace
+use mathlib.Geometry.RingedSpace.PresheafedSpace.PresheafedSpace
+from mathlib.Instances.Parts.Limits use
+    basics, categories, class_codes, complete_lattices, finiteness, limits, type_categories
+use mathlib.Logic.Pairwise.Pairwise
+from mathlib.Logic.Small.Basic use small_prod
+from mathlib.Logic.Small.Defs use Small
+use mathlib.Order.Hom.Basic.OrderHom
 from mathlib.Prelude.Base use
-    Coded, ap, dec, enc, in_all₄, in_eq, recode, refl, ⇑, ⇓, ◌≡◌, ◌≤ᵖ◌, ⟨◌⟩
+    Coded, El, Empty, U, dec, enc, eq_of_heq, iff_by, in_all₃, in_all₄, in_eq, obtain, obtain₃,
+    out_eq, recode, refl, subst, sym, ⇓, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    CompleteBooleanAlgebra-to_boolean_algebra, Finite-of_fintype, FunLike, Opposite-small,
-    nonempty_of_inhabited, ⊤, ◌ᵒᵖ₀
+    BoundedOrder-to_order_bot, ChainCompletePartialOrder-to_partial_order,
+    CompleteLattice-to_lattice, Empty-coded, Empty-is_empty, Finite, OrderBot-to_bot, Set,
+    Set-has_membership, eq-bot_iff, inf-le-inf, le_refl, ⊥ₒ
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory,
-    Functor-IsEquivalence-ess_surj, HasColimits, HasLimits, PreservesLimits,
-    has_limit_of_has_limits_of_shape, types, ⌜◌⌝, ◌$₁◌, ◌ᵘⁿᵒᵖ₁, ◌≌◌, ◌⟶◌, ◌⥤◌
+    Category, CategoryStruct-comp, CategoryStruct-id, Cocone, Discrete, Discrete-is_iso,
+    Discrete-subsingleton_discrete_hom, IsColimit, PreservesLimitsOfShape,
+    PreservesLimitsOfShape-preserves_limit, Quiver-IsThin-encodes,
+    colimit-comp-cocone_point_unique_up_to_iso-inv, colimit-desc, colimit-is_colimit, ⌜◌⌝, ⌜◌⌝ₛ,
+    ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵠ, ◌≫◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+from mathlib.Topology.Category.TopCat.Basic use
+    TopCat-carrier-coded, TopCat-category, TopCat-coded, TopCat-str
+from mathlib.Topology.Category.TopCat.GrothendieckTopology use
+    TopCat-is_stable_under_base_change_precoverage
+from mathlib.Topology.Category.TopCat.Limits.Basic use TopCat-top_cat_has_limits
+use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
+from mathlib.Topology.Defs.Induced use IsOpenEmbedding-encodes
+
+mod AlgebraicGeometry where
+  pub mod IsOpenImmersion where
+    pub from mathlib.AlgebraicGeometry.OpenImmersion.AlgebraicGeometry.IsOpenImmersion use
+        preserves_limit_cospan_forget_to_top
+
+mod Cofan where
+  pub mod IsColimit where
+    unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Cofan.IsColimit use desc
+
+mod Empty where
+  pub from mathlib.Basic.IsEmpty.Defs.Empty use is_empty
+  pub from mathlib.Core.Core.Empty use «elim»
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, as_equivalence
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
-  pub from mathlib.CategoryTheory.Sites.Continuous.Functor use sheaf_pushforward_continuous
-  pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Functor use IsCoverDense, IsDenseSubsite
-  pub from mathlib.CategoryTheory.Sites.DenseSubsite.InducedTopology.Functor use
-      is_dense_subsite_induced_topology
-  pub from mathlib.CategoryTheory.Sites.DenseSubsite.OneHypercoverDense.Functor use
-      IsOneHypercoverDense
-  pub from mathlib.CategoryTheory.Sites.InducedTopology.Functor use induced_topology
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+  pub from mathlib.CategoryTheory.LocallyDirected.Functor use IsLocallyDirected
+  pub from mathlib.CategoryTheory.Sites.Continuous.Functor use IsContinuous
 
-  pub mod IsDenseSubsite where
-    pub from mathlib.CategoryTheory.Sites.DenseSubsite.Basic.Functor.IsDenseSubsite use
-        HasSheafify-of_IsEquivalence, cover_preserving
+  pub mod IsContinuous where
+    pub from mathlib.CategoryTheory.Sites.Continuous.Functor.IsContinuous use
+        to_grothendieck_of_PullbacksPreservedBy
 
-  pub mod IsEquivalence where
-    pub from mathlib.CategoryTheory.Sites.DenseSubsite.OneHypercoverDense.Functor.IsEquivalence use
-        of_IsOneHypercoverDense
+  pub mod PreservesPairwisePullbacks where
+    pub from mathlib.CategoryTheory.Sites.Precoverage.Functor.PreservesPairwisePullbacks use mk
 
 mod GrothendieckTopology where
-  pub from mathlib.CategoryTheory.Sites.LocallyBijective.GrothendieckTopology use
-      WEqualsLocallyBijective, w_equals_locally_bijective
+  pub from mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology use Subcanonical
+  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use
+      dfun_like, pullback-mem_iff_of_IsIso, superset_covering
+  pub from mathlib.CategoryTheory.Sites.Hypercover.One.GrothendieckTopology use OneHypercover
 
-  pub mod Cover where
-    pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology.Cover use index
+  pub mod OneHypercover where
+    pub from mathlib.CategoryTheory.Sites.Hypercover.One.GrothendieckTopology.OneHypercover use mk'
 
-  pub mod WEqualsLocallyBijective where
-    pub from mathlib.CategoryTheory.Sites.Equivalence.GrothendieckTopology.WEqualsLocallyBijective use
-        of_essentially_small, transport
+  pub mod Subcanonical where
+    pub from mathlib.CategoryTheory.Sites.Canonical.GrothendieckTopology.Subcanonical use
+        of_IsSheaf-yoneda-obj
+
+mod HEq where
+  pub from mathlib.Base.Primitives.HEq use refl
 
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty use
-      CostructuredArrow, faithful_costructured_arrow, full_costructured_arrow
+  pub from mathlib.CategoryTheory.Sites.MorphismProperty.MorphismProperty use
+      comap-precoverage, precoverage_monotone
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      inverse_image
+  unfoldable pub from mathlib.CategoryTheory.Sites.MorphismProperty.MorphismProperty use precoverage
 
-  pub mod Comma where
-    pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma use Hom
-    unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma use id
+mod PreZeroHypercover where
+  pub from mathlib.CategoryTheory.Sites.Hypercover.One.PreZeroHypercover use
+      refine_one_hypercover, sieve₁'-refine_one_hypercover
+  pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.PreZeroHypercover use HasPullbacks, sieve₀
 
-    pub mod Hom where
-      pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma.Hom use ext
-      unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma.Hom use
-          comp
+mod Precoverage where
+  pub from mathlib.CategoryTheory.Sites.Coverage.Precoverage use
+      IsSheaf-to_grothendieck_iff_of_IsStableUnderBaseChange
+  pub from mathlib.CategoryTheory.Sites.Precoverage.Precoverage use comap, comap-comp, comap-inf
+  pub from mathlib.CategoryTheory.Sites.PrecoverageToGrothendieck.Precoverage use
+      to_grothendieck-to_pretopology-eq-to_grothendieck
+  unfoldable pub from mathlib.CategoryTheory.Sites.Pretopology.Precoverage use to_pretopology
 
-  pub mod CostructuredArrow where
-    pub from mathlib.CategoryTheory.Limits.MorphismProperty.MorphismProperty.CostructuredArrow use
-        has_pullbacks
-    pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.CostructuredArrow use
-        coded, mk, to_over
+  pub mod PullbacksPreservedBy where
+    pub from mathlib.CategoryTheory.Sites.Precoverage.Precoverage.PullbacksPreservedBy use mk
 
-pub mod Scheme where
-  pub from mathlib.AlgebraicGeometry.Morphisms.Etale.Scheme use Etale
-  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use Spec
-  pub from mathlib.AlgebraicGeometry.Sites.Affine.Scheme use
-      is_cover_dense_to_over_spec, is_one_hypercover_dense_to_over_spec
-  unfoldable pub from mathlib.AlgebraicGeometry.Sites.Etale.Scheme use small_etale_topology
+pub mod PreservesLimitsOfShape where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Products.PreservesLimitsOfShape use
+      of_Discrete
 
-mod Root where
-  pub from mathlib.AlgebraicGeometry.Scheme use Spec
-  pub from mathlib.AlgebraicGeometry.Morphisms.Etale use Etale
+mod Presieve where
+  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use IsSheafFor, IsSheafForᵖ
+  pub from mathlib.CategoryTheory.Sites.Preserves.Presieve use preserves_product_of_IsSheafFor
+  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSheaf
+  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use
+      OfArrowsᴰ, of_arrows-le_iff, of_arrows-mk, of_arrows-mkᴰ, of_arrows_of_IsEmpty, singleton
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use of_arrows
 
-  pub mod Etale where
-    pub from mathlib.AlgebraicGeometry.Morphisms.Etale.Etale use has_ring_hom_property
+  pub mod FamilyOfElements where
+    pub mod Compatible where
+      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use
+          «unfold»
 
-pub mod Scheme where
-  -- The small affine étale site: The category of affine schemes étale over `S`, whose objects are
-  -- commutative rings `R` with an étale structure morphism `Spec R ⟶ S`.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub AffineEtale {ℓ} : (S : Scheme {ℓ}) → Type (ℓ + 1)
-  AffineEtale S = MorphismProperty.CostructuredArrow (λ _ _. Etaleᵖ) ⊤ Spec S
+    pub mod IsAmalgamation where
+      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
+          fold, «unfold»
 
-  pub mod AffineEtale where
-    abbrev pub coded {ℓ} : {S : Scheme {ℓ}} → Coded (AffineEtale S)
-    coded = MorphismProperty.CostructuredArrow.coded
+  pub mod IsSheaf where
+    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use is_sheaf_for
 
-    instance abbrev pub category {ℓ} : (S : Scheme {ℓ}) → Category {ℓ + 1, ℓ} (AffineEtale S)
-    category S = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ a a'. ⟨ MorphismProperty.Comma.Hom a a' ⟩ };
-        id = λ X. ⇑ (MorphismProperty.Comma.id X);
-        comp = λ _ _ _ f g. ⇑ (MorphismProperty.Comma.Hom.comp (⇓ f) (⇓ g));
-      };
-      id_comp' =
-          unfold CategoryStruct-comp CategoryStruct-id MorphismProperty.Comma.Hom.comp
-            MorphismProperty.Comma.id in
-          λ _ _ f. in_eq (
-            ap (λ h. record { out = h })
-              (MorphismProperty.Comma.Hom.ext (Category.id-comp (⇓ f).left)
-                (Category.id-comp (⇓ f).right)));
-      comp_id' =
-          unfold CategoryStruct-comp CategoryStruct-id MorphismProperty.Comma.Hom.comp
-            MorphismProperty.Comma.id in
-          λ _ _ f. in_eq (
-            ap (λ h. record { out = h })
-              (MorphismProperty.Comma.Hom.ext (Category.comp-id (⇓ f).left)
-                (Category.comp-id (⇓ f).right)));
-      assoc' =
-          unfold CategoryStruct-comp MorphismProperty.Comma.Hom.comp in
-          λ _ _ _ _ f g h. in_eq (
-            ap (λ k. record { out = k })
-              (MorphismProperty.Comma.Hom.ext (Category.assoc (⇓ f).left (⇓ g).left (⇓ h).left)
-                (Category.assoc (⇓ f).right (⇓ g).right (⇓ h).right)));
-    }
+  pub mod IsSheafFor where
+    pub from mathlib.CategoryTheory.Sites.CoproductSheafCondition.Presieve.IsSheafFor use
+        sigma_desc_iff
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use fold
 
-    instance pub has_pullbacks {ℓ} : (S : Scheme {ℓ}) → HasPullbacks ⌜ AffineEtale S ⌝
-    has_pullbacks S = MorphismProperty.CostructuredArrow.has_pullbacks (λ _ _. Etaleᵖ) S
-
-    mod _ {ℓ} {S : Scheme {ℓ}} {R : CommRingCat {ℓ}} (f : Root.Spec R ⟶ S)
-        ⦃etalef : Root.Etale f⦄ where
-      -- Construct an object of the small affine étale site.
-      abbrev pub mk : AffineEtale S
-      mk = MorphismProperty.CostructuredArrow.mk ⊤ {A = R ᵒᵖ₀} f (enc etalef)
-
-      pub mk_left : mk.left ≡ R ᵒᵖ₀
-      mk_left = refl
-
-      pub mk_right_as : mk.right.as' ≡ PUnit.unit
-      mk_right_as = refl
-
-      pub mk-hom : mk.hom ≡ f
-      mk-hom = refl
-
-    -- The `Spec` functor from the small affine étale site of `S` to the small étale
-    -- site of `S`.
-    abbrev pub Spec {ℓ} : (S : Scheme {ℓ}) → ⌜ AffineEtale S ⌝ ⥤ ⌜ Etale S ⌝
-    Spec S = MorphismProperty.CostructuredArrow.to_over (λ _ _. Etaleᵖ) Scheme.Spec S
-
-    pub Spec-map_left {ℓ} :
-        (S : Scheme {ℓ}) {X Y : MorphismProperty.CostructuredArrow (λ _ _. Etaleᵖ) ⊤ Scheme.Spec S}
-        (f : X ⟶ Y)
-        → (⇓ (Spec S $₁ f)).left ≡ Spec-map ((⇓ f).left ᵘⁿᵒᵖ₁)
-    Spec-map_left S f = refl
-
-    mod _ {ℓ} (S : Scheme {ℓ})
-        (A : MorphismProperty.CostructuredArrow (λ _ _. Etaleᵖ) ⊤ Scheme.Spec S) where
-      pub Spec-obj-hom : ((Spec S).obj A).hom ≡ A.hom
-      Spec-obj-hom = refl
-
-      pub Spec-obj_left : ((Spec S).obj A).left ≡ Root.Spec A.left.unop
-      Spec-obj_left = refl
-
-    instance pub faithful_etale_spec {ℓ} : {S : Scheme {ℓ}} → Functor.Faithful (Spec S)
-    faithful_etale_spec {S} =
-        MorphismProperty.faithful_costructured_arrow (λ _ _. Etaleᵖ) Scheme.Spec S
-
-    instance pub full_etale_spec {ℓ} : {S : Scheme {ℓ}} → Functor.Full (Spec S)
-    full_etale_spec {S} = MorphismProperty.full_costructured_arrow (λ _ _. Etaleᵖ) Scheme.Spec S
-
-    instance pub is_cover_dense_spec {ℓ} :
-        {S : Scheme {ℓ}} → Functor.IsCoverDense (Spec S) (small_etale_topology S)
-    unfolding small_etale_topology
-    is_cover_dense_spec =
-        is_cover_dense_to_over_spec _
-          ⦃zlasP = HasRingHomProperty.is_zariski_local_at_source
-            ⦃rhpPQ = Root.Etale.has_ring_hom_property⦄⦄
-
-    -- The topology on the small affine étale site is the topology induced by `Spec`
-    -- from the small étale site.
-    unfoldable pub topology {ℓ} : (S : Scheme {ℓ}) → GrothendieckTopology ⌜ AffineEtale S ⌝
-    topology S = Functor.induced_topology (Spec S) (small_etale_topology S)
-
-    instance pub is_dense_subsite_etale_topology {ℓ} :
-        {S : Scheme {ℓ}} → Functor.IsDenseSubsite (topology S) (small_etale_topology S) (Spec S)
-    unfolding topology
-    is_dense_subsite_etale_topology = Functor.is_dense_subsite_induced_topology _ _
-
-    instance pub is_one_hypercover_dense_etale_spec {ℓ} : {S : Scheme {ℓ}}
-        → Functor.IsOneHypercoverDense {ℓ + 1, ℓ + 1, ℓ, ℓ, ℓ}
-            (Spec S)
-            (topology S)
-            (small_etale_topology S)
-    unfolding topology small_etale_topology
-    is_one_hypercover_dense_etale_spec =
-        is_one_hypercover_dense_to_over_spec _
-          ⦃zlasP = HasRingHomProperty.is_zariski_local_at_source
-            ⦃rhpPQ = Root.Etale.has_ring_hom_property⦄⦄
-
-    instance pub essentially_small {ℓ} :
-        {S : Scheme {ℓ}} → EssentiallySmall {ℓ + 1, ℓ, ℓ} ⌜ AffineEtale S ⌝
-    unfolding ◌≤ᵖ◌
-    essentially_small {S} =
-        let instance i =
-          (HasRingHomProperty.is_zariski_local_at_source
-            ⦃rhpPQ = Root.Etale.has_ring_hom_property {ℓ}⦄).to_respects in
-        EssentiallySmall.CostructuredArrow-Spec (λ _ _. Etaleᵖ)
-          (in_all₄ λ _ _ x x'.
-            let instance ix = dec {P = Root.Etale x} x' in
-            enc (locally_of_finite_type_of_finite_presentation x))
-
-  from AffineEtale use
-      category as AffineEtale-category, has_pullbacks as AffineEtale-has_pullbacks,
-      faithful_etale_spec as AffineEtale-faithful_etale_spec,
-      full_etale_spec as AffineEtale-full_etale_spec,
-      is_cover_dense_spec as AffineEtale-is_cover_dense_spec,
-      is_dense_subsite_etale_topology as AffineEtale-is_dense_subsite_etale_topology,
-      is_one_hypercover_dense_etale_spec as AffineEtale-is_one_hypercover_dense_etale_spec,
-      essentially_small as AffineEtale-essentially_small
-
-  pub has_sheafify_affine_etale_topology {ℓ κ μ} :
-      {A : Type κ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {κ, ℓ} A⦄ {FA : A → A → Type μ}
-      ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CD : A → Type ℓ} ⦃cCD : (a : A) → Coded (CD a)⦄
-      ⦃flFA : (X Y : A) → FunLike (FA X Y) (CD X) (CD Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CD⦄
-      ⦃plA : PreservesLimits forget⟨ conAFA ⟩⦄ ⦃colA : HasColimits 𝒜⦄ ⦃limA : HasLimits 𝒜⦄
-      ⦃riA : Functor.ReflectsIsomorphisms forget⟨ conAFA ⟩⦄
-      ⦃pfcosA : PreservesFilteredColimitsOfSize {κ, ℓ, ℓ + 1, ℓ, ℓ, ℓ} forget⟨ conAFA ⟩⦄
-      {S : Scheme {ℓ}}
-      → HasSheafify (AffineEtale.topology S) 𝒜
-  has_sheafify_affine_etale_topology {A} ⦃conAFA⦄ {S} =
-      has_sheafify_essentially_small_site {ℓ + 1, ℓ, κ, ℓ, ℓ} _ A
-        ⦃sheCJ = has_sheafify_of_preserves_limits_forget _ A ⦃conDFD = conAFA⦄
-          ⦃h = λ P _ S. recode (has_limit_of_has_limits_of_shape (MulticospanIndex.multicospan
-              (GrothendieckTopology.Cover.index S P)))⦄⦄
-
-pub from Scheme.AffineEtale use
-    category as Scheme-AffineEtale-category, has_pullbacks as Scheme-AffineEtale-has_pullbacks,
-    faithful_etale_spec as Scheme-AffineEtale-faithful_etale_spec,
-    full_etale_spec as Scheme-AffineEtale-full_etale_spec,
-    is_cover_dense_spec as Scheme-AffineEtale-is_cover_dense_spec,
-    is_dense_subsite_etale_topology as Scheme-AffineEtale-is_dense_subsite_etale_topology,
-    is_one_hypercover_dense_etale_spec as Scheme-AffineEtale-is_one_hypercover_dense_etale_spec,
-    essentially_small as Scheme-AffineEtale-essentially_small
+mod Prf where
+  pub from mathlib.Base.Codes.Inductive.Prf use ind
 
 pub mod Scheme where
-  instance pub is_equivalence_sheaf_pushforward_spec' {ℓ κ} :
-      {A : Type κ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {κ, ℓ} A⦄ ⦃limA : HasLimits 𝒜⦄ {S : Scheme {ℓ}}
-      → Functor.IsEquivalence (
-          Functor.sheaf_pushforward_continuous
-            (Scheme.AffineEtale.Spec S)
-            𝒜
-            (Scheme.AffineEtale.topology S)
-            (Scheme.small_etale_topology S))
-  is_equivalence_sheaf_pushforward_spec' {A} {S} =
-      Functor.IsEquivalence.of_IsOneHypercoverDense {ℓ + 1, ℓ + 1, ℓ, ℓ, κ, ℓ, ℓ}
-        (Scheme.AffineEtale.Spec S) (Scheme.AffineEtale.topology S) (Scheme.small_etale_topology S)
-        A
+  pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme use Cover
+  pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use
+      OpenCover, affine_cover, is_open_immersion_f
+  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use category, forget, forget_to_top
+  pub from mathlib.AlgebraicGeometry.Sites.MorphismProperty.Scheme use
+      jointly_surjective_precoverage
+  pub from mathlib.AlgebraicGeometry.Sites.Pretopology.Scheme use
+      bot-mem-grothendieck_topology, exists_Cover_of_mem-pretopology, grothendieck_topology
+  unfoldable pub from mathlib.AlgebraicGeometry.Sites.MorphismProperty.Scheme use precoverage
+  unfoldable pub from mathlib.AlgebraicGeometry.Sites.Pretopology.Scheme use pretopology
+
+  pub mod Cover where
+    pub from mathlib.AlgebraicGeometry.Cover.Sigma.Scheme.Cover use presieve₀-sigma, sigma
+    pub from mathlib.AlgebraicGeometry.Gluing.Scheme.Cover use hom_ext, ι-glue_morphisms
+    pub from mathlib.AlgebraicGeometry.Sites.Pretopology.Scheme.Cover use mem-grothendieck_topology
+
+  pub mod Hom where
+    pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme.Hom use is_open_embedding
+
+  pub mod IsLocallyDirected where
+    pub from mathlib.AlgebraicGeometry.Gluing.Scheme.IsLocallyDirected use
+        has_colimit, is_open_immersion_ι, open_cover
+
+  pub mod Pullback where
+    pub from mathlib.AlgebraicGeometry.Pullbacks.Scheme.Pullback use has_pullback
+
+mod TopCat where
+  pub from mathlib.Topology.Category.TopCat.Basic.TopCat use forget
+  pub from mathlib.Topology.Category.TopCat.GrothendieckTopology.TopCat use grothendieck_topology
+  unfoldable pub from mathlib.Topology.Category.TopCat.GrothendieckTopology.TopCat use
+      is_open_embedding, precoverage
+
+  pub mod Hom where
+    unfoldable pub from mathlib.Topology.Category.TopCat.Opens.TopCat.Hom use frame_hom
+
+pub mod Scheme where
+  -- The Zariski pretopology on the category of schemes.
+  unfoldable pub zariski_pretopology {ℓ} : Pretopology ⌜ Scheme {ℓ} ⌝
+  zariski_pretopology = pretopology IsOpenImmersion
+
+  -- The Zariski topology on the category of schemes.
+  abbrev pub zariski_topology {ℓ} : GrothendieckTopology ⌜ Scheme {ℓ} ⌝
+  zariski_topology = grothendieck_topology IsOpenImmersion
+
+  pub zariski_topology-eq {ℓ} :
+      zariski_topology {ℓ} ≡ Pretopology.to_grothendieck zariski_pretopology
+  unfolding zariski_pretopology pretopology
+  zariski_topology-eq = sym Precoverage.to_grothendieck-to_pretopology-eq-to_grothendieck
+
+  instance pub subcanonical_zariski_topology {ℓ} :
+      GrothendieckTopology.Subcanonical (zariski_topology {ℓ})
+  unfolding DFunLike.coe Precoverage.to_pretopology pretopology
+  subcanonical_zariski_topology = GrothendieckTopology.Subcanonical.of_IsSheaf-yoneda-obj _ λ X.
+      (Precoverage.IsSheaf-to_grothendieck_iff_of_IsStableUnderBaseChange _).1 λ Y R hR.
+        obtain (exists_Cover_of_mem-pretopology {P = IsOpenImmersion} hR) λ 𝒰 e.
+          subst (λ r. Presieve.IsSheafFor ((yoneda category).obj X) r) (sym e)
+            (Presieve.IsSheafFor.fold λ x hx.
+              let ι =
+                Cover.ι-glue_morphisms 𝒰 (λ j. x (𝒰.X j) (𝒰.f j) (Presieve.of_arrows-mk j))
+                  λ i k.
+                    let instance iy = is_open_immersion_f 𝒰 k in
+                    in_eq (
+                      Presieve.FamilyOfElements.Compatible.unfold hx _ _ _
+                        (pullback-fst (𝒰.f i) (𝒰.f k)) (pullback-snd (𝒰.f i) (𝒰.f k)) (𝒰.f i)
+                        (𝒰.f k) (Presieve.of_arrows-mk i) (Presieve.of_arrows-mk k)
+                        pullback-condition) in
+              ExistsUnique.intro _
+                (Presieve.FamilyOfElements.IsAmalgamation.fold λ Z f h.
+                  out_eq
+                    (Prf.ind (λ d. in_eq (go X Y 𝒰 _ x ι Z f h d)) unfold Presieve.of_arrows in h))
+                λ y hy. Cover.hom_ext 𝒰 _ _ λ j.
+                  Presieve.FamilyOfElements.IsAmalgamation.unfold hy _ (𝒰.f j)
+                    (Presieve.of_arrows-mk j)
+                  ∙ sym (ι j))
+    where
+      go :
+          (X Y : Scheme {ℓ}) (𝒰 : OpenCover {ℓ, ℓ + 1} Y) (t : Y ⟶ X)
+          (x : (Z : Scheme {ℓ}) (f : Z ⟶ Y) → El (Presieve.of_arrows 𝒰.X 𝒰.f Z f) → Z ⟶ X)
+          (hj : (j : 𝒰.I₀.carrier) → 𝒰.f j ≫ t ≡ x (𝒰.X j) (𝒰.f j) (Presieve.of_arrows-mk j))
+          (Z : Scheme {ℓ}) (f : Z ⟶ Y) (h : El (Presieve.of_arrows 𝒰.X 𝒰.f Z f))
+          (d : Presieve.OfArrowsᴰ 𝒰.X 𝒰.f Z f)
+          → f ≫ t ≡ x Z f h
+      go X Y 𝒰 t x hj _ _ h (Presieve.of_arrows-mkᴰ j) = hj j
+
+  instance pub is_continuous_top_cat {ℓ} :
+      Functor.IsContinuous (forget_to_top {ℓ}) zariski_topology TopCat.grothendieck_topology
+  is_continuous_top_cat =
+      Functor.IsContinuous.to_grothendieck_of_PullbacksPreservedBy forget_to_top
+        (precoverage IsOpenImmersion) TopCat.precoverage
+        ⦃ppbJF = Precoverage.PullbacksPreservedBy.mk λ _ _ hR.
+          Functor.PreservesPairwisePullbacks.mk λ x _ f g hf _.
+            AlgebraicGeometry.IsOpenImmersion.preserves_limit_cospan_forget_to_top f g
+              ⦃H = unfold MorphismProperty.precoverage precoverage Set Set.inter ◌∈ᵖ◌ in
+                hR ⬝₁ ⬝ x ⬝ f ⬝ hf⦄⦄
+        unfold precoverage TopCat.precoverage in
+          rw
+            (Precoverage.comap-inf {F = forget_to_top {ℓ}}
+              {J = Precoverage.comap (TopCat.forget {ℓ}) Types.jointly_surjective_precoverage}
+              {K = MorphismProperty.precoverage TopCat.is_open_embedding})
+            (inf-le-inf {α = Precoverage ⌜ Scheme {ℓ} ⌝}
+              (rw (← Precoverage.comap-comp) (le_refl (jointly_surjective_precoverage {ℓ})))
+              (rw MorphismProperty.comap-precoverage (
+                MorphismProperty.precoverage_monotone
+                  unfold MorphismProperty.inverse_image TopCat.is_open_embedding ◌≤ᵖ◌ in
+                    in_all₄ λ _ _ f hf. enc (Hom.is_open_embedding f ⦃H = hf⦄))))
+
+  -- A Zariski-`1`-hypercover of a scheme where all components are affine.
+  unfoldable pub affine_one_hypercover {ℓ} :
+      (X : Scheme {ℓ}) → GrothendieckTopology.OneHypercover {ℓ + 1, ℓ, ℓ} zariski_topology X
+  affine_one_hypercover X =
+      let instance cX = (affine_cover X).I₀.coded in
+      let R =
+        PreZeroHypercover.refine_one_hypercover (affine_cover X).to_pre_zero_hypercover
+          ⦃pulE = dec (
+            in_all₂
+              λ i₁ i₂. (Pullback.has_pullback ((affine_cover X).f i₁) ((affine_cover X).f i₂)).out)⦄
+          λ i j.
+            (affine_cover
+              (pullback ((affine_cover X).f i) ((affine_cover X).f j))).to_pre_zero_hypercover in
+      let instance cR = R.I₀.coded in
+      GrothendieckTopology.OneHypercover.mk' R
+        ⦃pulE = dec (in_all₂ λ i₁ i₂. (Pullback.has_pullback (R.f i₁) (R.f i₂)).out)⦄
+        (Cover.mem-grothendieck_topology (affine_cover X))
+        λ i j.
+          let instance iX : PreZeroHypercover.HasPullbacks (affine_cover X).to_pre_zero_hypercover =
+            dec (
+              in_all₂ λ i₁ i₂.
+                (Pullback.has_pullback ((affine_cover X).f i₁) ((affine_cover X).f i₂)).out) in
+          let c = affine_cover in
+          let P = pullback ((c X).f i) ((c X).f j) in
+          let m = Cover.mem-grothendieck_topology (c P) in
+          let e : PreZeroHypercover.sieve₀ (c P).to_pre_zero_hypercover ≡ _ = sym (
+            PreZeroHypercover.sieve₁'-refine_one_hypercover (c X).to_pre_zero_hypercover
+              (λ a b. (c (pullback ((c X).f a) ((c X).f b))).to_pre_zero_hypercover) i j) in
+          subst
+            (λ s. ◌∈◌ {γ = Set (Sieve category P)} s (
+              ⟦ grothendieck_topology
+                  mathlib.AlgebraicGeometry.OpenImmersion.IsOpenImmersion ⟧⟨ GrothendieckTopology.dfun_like
+                    (Scheme) ⦃𝒞 = ⌜◌⌝ Scheme⦄ ⟩
+                (pullback ((affine_cover X).f i) ((affine_cover X).f j))))
+            e m
+
+  pub affine_one_hypercover-to_pre_one_hypercover-to_pre_zero_hypercover {ℓ} : (X : Scheme {ℓ})
+      → (affine_one_hypercover X).to_pre_zero_hypercover ≡ (affine_cover X).to_pre_zero_hypercover
+  unfolding affine_one_hypercover
+  affine_one_hypercover-to_pre_one_hypercover-to_pre_zero_hypercover X = refl
 
 pub from Scheme use
-    is_equivalence_sheaf_pushforward_spec' as Scheme-is_equivalence_sheaf_pushforward_spec'
-pub from Scheme use
-    is_equivalence_sheaf_pushforward_spec' as Scheme-is_equivalence_sheaf_pushforward_spec'
+    subcanonical_zariski_topology as Scheme-subcanonical_zariski_topology,
+    is_continuous_top_cat as Scheme-is_continuous_top_cat
+
+pub mod PreservesLimitsOfShape where
+  -- Zariski sheaves preserve products.
+  pub Discrete_of_IsSheaf-zariski_topology {ℓ κ μ} :
+      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃smallι : Small {μ, ℓ} ι⦄ ⦃smallι' : Small {μ, κ} ι⦄
+      {F : ⌜ Scheme {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝} (hF : Presieve.IsSheaf Scheme.zariski_topology F)
+      → PreservesLimitsOfShape ⌜ Discrete ι ⌝ₛ F
+  unfolding IsInitial.to Sieve.generate initial_is_initial ◌≤ᵖ◌
+  Discrete_of_IsSheaf-zariski_topology {ι} {F} hF =
+      of_Discrete F
+        ⦃plF = λ X.
+          let G = Discrete.functor ⌜ Scheme {ℓ} ⌝ λ j. (X j).unop in
+          let s =
+            Scheme.IsLocallyDirected.has_colimit G
+              ⦃thinJ = recode (Discrete.subsingleton_discrete_hom {α = ι})⦄
+              ⦃oiF = λ _ _ g.
+                let instance i = Functor.map_is_iso G g in IsOpenImmersion.of_is_iso (G $₁ g)⦄ in
+          let e = λ (a : Empty).
+            IsEmpty.elim Empty.is_empty {p = λ x. Empty.elim x ⟶ ⊥_ ⌜ Scheme {ℓ} ⌝} a in
+          let R = Presieve.of_arrows {ℓ + 1, ℓ, 0} Empty.elim e in
+          let b : Sieve.generate R ≡ ⊥ₒ = eq-bot_iff.1 (
+            in_all₃ λ Y f a.
+              obtain₃ {β = Y ⟶◌} {γ = λ g _. g ⟶ ⊥_ ⌜ Scheme {ℓ} ⌝}
+                {P = λ g w w'. El (R g w') × w ≫ w' ≡ f} (dec a)
+                λ (_ : Scheme {ℓ}) _ _ (l, _). rw (Presieve.of_arrows_of_IsEmpty e) at l) in
+          Presieve.preserves_product_of_IsSheafFor F
+            (Presieve.IsSheaf.is_sheaf_for hF R (rw b (Scheme.bot-mem-grothendieck_topology _)))
+            (initial_is_initial _) _ (coproduct_is_coproduct' G ⦃copαX = recode s⦄)
+            ⦃monoc = λ i.
+              IsOpenImmersion.mono (Limits.Sigma.ι _ (λ j. (X j).unop) ⦃copf = recode s⦄ i)
+                ⦃H = Scheme.IsLocallyDirected.is_open_immersion_ι G
+                  ⦃thinJ = recode (Discrete.subsingleton_discrete_hom {α = ι})⦄
+                  ⦃oiF = λ _ _ g.
+                    let instance i = Functor.map_is_iso G g in IsOpenImmersion.of_is_iso (G $₁ g)⦄
+                  (Discrete.mk i)⦄⦄
+            (Pairwise.fold λ i j. recode (
+              CoproductDisjoint.IsPullback-of_IsInitial
+                (coproduct_is_coproduct' G ⦃copαX = recode s⦄) (initial_is_initial _) {i = i}
+                {j = j}))
+            (Presieve.IsSheaf.is_sheaf_for hF _
+              (Scheme.Cover.mem-grothendieck_topology (sigma_open_cover λ j. (X j).unop)))⦄
+
+-- Let `F` be a locally directed diagram of open immersions, i.e., a diagram of schemes
+-- for which whenever `xᵢ ∈ Fᵢ` and `xⱼ ∈ Fⱼ` map to the same `xₖ ∈ Fₖ`, there exists
+-- some `xₗ ∈ Fₗ` that maps to `xᵢ` and `xⱼ` (e.g, the diagram indexing a coproduct).
+-- Then the colimit inclusions are a Zariski covering.
+pub of_arrows-ι-mem-zariski_topology_of_IsColimit {ℓ κ μ} :
+    {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ (F : 𝒥 ⥤ ⌜ Scheme {μ} ⌝)
+    ⦃thinJ : Quiver.IsThin (𝒥 ᵠ)⦄ ⦃smallJ : Small {ℓ, μ} J⦄
+    ⦃oiF : (i j : J) (f : i ⟶⟨ 𝒥 ⟩ j) → El (IsOpenImmersion (F.obj i) (F.obj j) (F $₁ f))⦄
+    ⦃ldF : Functor.IsLocallyDirected (F ⋙ Scheme.forget)⦄ (c : Cocone F) (hc : IsColimit c)
+    → Sieve.of_arrows F.obj (⇓ c.ι).app ∈ ⟦ Scheme.zariski_topology {μ} ⟧ c.pt
+unfolding Sieve.pullback
+of_arrows-ι-mem-zariski_topology_of_IsColimit F ⦃oiF⦄ c hc =
+    (GrothendieckTopology.pullback-mem_iff_of_IsIso
+        ⦃isoi = Iso.is_iso_inv
+          (IsColimit.cocone_point_unique_up_to_iso hc (colimit-is_colimit F))⦄).0
+      (GrothendieckTopology.superset_covering _
+        ((Sieve.generate-le_iff _ _).1 (
+          Presieve.of_arrows-le_iff.1 λ i.
+            subst (λ x. El ((Sieve.of_arrows F.obj (⇓ c.ι).app).arrows (F.obj i) x))
+              (sym (colimit-comp-cocone_point_unique_up_to_iso-inv hc i))
+              (Presieve.of_arrows-le_iff.0
+                (Sieve.le-generate (Presieve.of_arrows F.obj (⇓ c.ι).app)) i)))
+        (Scheme.Cover.mem-grothendieck_topology
+          (Scheme.IsLocallyDirected.open_cover F ⦃oiF = in_all₃ oiF⦄)))
 
 pub mod Scheme where
-  mod _ {ℓ κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {κ, ℓ} A⦄ where
-    pub has_sheafify_etale_small_etale_topology {μ} :
-        {FA : A → A → Type μ} ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CD : A → Type ℓ}
-        ⦃cCD : (a : A) → Coded (CD a)⦄ ⦃flFA : (X Y : A) → FunLike (FA X Y) (CD X) (CD Y)⦄
-        ⦃conAFA : ConcreteCategory 𝒜 FA CD⦄ ⦃plA : PreservesLimits forget⟨ conAFA ⟩⦄
-        ⦃colA : HasColimits 𝒜⦄ ⦃limA : HasLimits 𝒜⦄
-        ⦃riA : Functor.ReflectsIsomorphisms forget⟨ conAFA ⟩⦄
-        ⦃pfcosA : PreservesFilteredColimitsOfSize {κ, ℓ, ℓ + 1, ℓ, ℓ, ℓ} forget⟨ conAFA ⟩⦄
-        {S : Scheme {ℓ}}
-        → HasSheafify (small_etale_topology S) 𝒜
-    has_sheafify_etale_small_etale_topology {FA} {CD} {S} =
-        Functor.IsDenseSubsite.HasSheafify-of_IsEquivalence (AffineEtale.topology S)
-          (small_etale_topology S) (AffineEtale.Spec S)
-          ⦃sheJA = has_sheafify_affine_etale_topology {FA = FA} {CD = CD}⦄
-
-    instance pub is_equivalence_sheaf_pushforward_spec : ⦃limA : HasLimits 𝒜⦄ {S : Scheme {ℓ}}
-        → Functor.IsEquivalence (
-            Functor.sheaf_pushforward_continuous
-              (AffineEtale.Spec S)
-              𝒜
-              (AffineEtale.topology S)
-              (small_etale_topology S))
-    is_equivalence_sheaf_pushforward_spec {S} =
-        Functor.IsEquivalence.of_IsOneHypercoverDense {ℓ + 1, ℓ + 1, ℓ, ℓ, κ, ℓ, ℓ}
-          (AffineEtale.Spec S) _ _ A
-
-    mod _ {μ} {FA : A → A → Type μ} ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CD : A → Type ℓ}
-        ⦃cCD : (a : A) → Coded (CD a)⦄ where
-      mod _ ⦃flFA : (X Y : A) → FunLike (FA X Y) (CD X) (CD Y)⦄ ⦃conAFA : ConcreteCategory 𝒜 FA CD⦄
-          ⦃plA : PreservesLimits forget⟨ conAFA ⟩⦄ ⦃colA : HasColimits 𝒜⦄ ⦃limA : HasLimits 𝒜⦄
-          ⦃riA : Functor.ReflectsIsomorphisms forget⟨ conAFA ⟩⦄
-          ⦃pfcosA : PreservesFilteredColimitsOfSize {κ, ℓ, ℓ + 1, ℓ, ℓ, ℓ} forget⟨ conAFA ⟩⦄
-          {S : Scheme {ℓ}} where
-        instance pub w_equals_locally_bijective_affine_etale :
-            GrothendieckTopology.WEqualsLocallyBijective (AffineEtale.topology S) 𝒜 FA CD
-        w_equals_locally_bijective_affine_etale =
-            let J =
-              Functor.induced_topology (equiv_small_model ⌜ AffineEtale S ⌝).inverse
-                (AffineEtale.topology S) in
-            GrothendieckTopology.WEqualsLocallyBijective.of_essentially_small
-              (AffineEtale.topology S)
-              ⦃welbCJ = GrothendieckTopology.w_equals_locally_bijective J
-                ⦃wsJD = has_weak_sheafify_of_has_sheafify J A
-                  ⦃sheJA = has_sheafify_of_preserves_limits_forget J A ⦃conDFD = conAFA⦄
-                    ⦃h = λ P _ S. recode (has_limit_of_has_limits_of_shape (
-                      MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P)))⦄⦄⦄⦄
-
-        instance pub w_equals_locally_bijective_small_etale :
-            GrothendieckTopology.WEqualsLocallyBijective (small_etale_topology S) 𝒜 FA CD
-        w_equals_locally_bijective_small_etale =
-            GrothendieckTopology.WEqualsLocallyBijective.transport (small_etale_topology S)
-              (AffineEtale.topology S) (AffineEtale.Spec S)
-              (Functor.IsDenseSubsite.cover_preserving (AffineEtale.topology S)
-                (small_etale_topology S) (AffineEtale.Spec S))
-
-      mod _ {flFA : (X Y : A) → FunLike (FA X Y) (CD X) (CD Y)}
-          ⦃conAFA : ConcreteCategory 𝒜 FA CD ⦃flFC = flFA⦄⦄ ⦃plA : PreservesLimits forget⟨ conAFA ⟩⦄
-          ⦃colA : HasColimits 𝒜⦄ ⦃limA : HasLimits 𝒜⦄
-          ⦃riA : Functor.ReflectsIsomorphisms forget⟨ conAFA ⟩⦄
-          ⦃pfcosA : PreservesFilteredColimitsOfSize {κ, ℓ, ℓ + 1, ℓ, ℓ, ℓ} forget⟨ conAFA ⟩⦄
-          ⦃abA : Abelian 𝒜⦄ {S : Scheme {ℓ}} where
-        abbrev pub abelian_sheaf_affine_etale_topology : Abelian (Sheafᶜ (AffineEtale.topology S) 𝒜)
-        abelian_sheaf_affine_etale_topology =
-            sheaf_is_abelian ⦃sheJD = has_sheafify_affine_etale_topology ⦃flFA = flFA⦄⦄
-
-        abbrev pub abelian_sheaf_etale_small_etale_topology :
-            Abelian (Sheafᶜ (small_etale_topology S) 𝒜)
-        abelian_sheaf_etale_small_etale_topology =
-            sheaf_is_abelian ⦃sheJD = has_sheafify_etale_small_etale_topology ⦃flFA = flFA⦄⦄
-
-  pub mod AffineEtale where
-    mod _ {ℓ κ} (S : Scheme {ℓ}) (A : Type κ) ⦃cA : Coded A⦄ ⦃𝒜 : Category {κ, ℓ} A⦄
-        ⦃limA : HasLimits 𝒜⦄ where
-      -- The category of sheaves on the small affine étale site is equivalent to the category of
-      -- sheaves on the small étale site.
-      unfoldable pub sheaf_equiv : Sheafᶜ (topology S) 𝒜 ≌ Sheafᶜ (small_etale_topology S) 𝒜
-      sheaf_equiv = Equivalence.symm (Functor.as_equivalence
-            (Functor.sheaf_pushforward_continuous (Spec S) 𝒜 (topology S) (small_etale_topology S)))
-
-      pub sheaf_equiv-inverse :
-          sheaf_equiv.inverse ≡ Functor.sheaf_pushforward_continuous
-            (Spec S)
-            𝒜
-            (topology S)
-            (small_etale_topology S)
-      unfolding sheaf_equiv
-      sheaf_equiv-inverse = refl
-
-  mod _ {ℓ κ μ} (S : Scheme {ℓ}) (A : Type κ) ⦃cA : Coded A⦄ ⦃𝒜 : Category {κ, ℓ} A⦄
-      {FA : A → A → Type μ} ⦃cFA : (a a' : A) → Coded (FA a a')⦄ {CD : A → Type ℓ}
-      ⦃cCD : (a : A) → Coded (CD a)⦄ ⦃flFA : (X Y : A) → FunLike (FA X Y) (CD X) (CD Y)⦄
-      ⦃conAFA : ConcreteCategory 𝒜 FA CD⦄ ⦃plA : PreservesLimits forget⟨ conAFA ⟩⦄
-      ⦃colA : HasColimits 𝒜⦄ ⦃limA : HasLimits 𝒜⦄
-      ⦃riA : Functor.ReflectsIsomorphisms forget⟨ conAFA ⟩⦄
-      ⦃pfcosA : PreservesFilteredColimitsOfSize {κ, ℓ, ℓ + 1, ℓ, ℓ, ℓ} forget⟨ conAFA ⟩⦄
-      ⦃abA : Abelian 𝒜⦄ ⦃gaA : IsGrothendieckAbelian {κ, ℓ, ℓ} 𝒜⦄ where
-    pub is_grothendieck_abelian_sheaf_affine_etale_topology :
-        IsGrothendieckAbelian {(ℓ + 1) ⊔ κ, ℓ + 1, ℓ}
-          (Sheafᶜ (AffineEtale.topology S) 𝒜)
-          ⦃abC = abelian_sheaf_affine_etale_topology ⦃conAFA = conAFA⦄⦄
-    is_grothendieck_abelian_sheaf_affine_etale_topology =
-        let J =
-          Functor.induced_topology (equiv_small_model ⌜ AffineEtale S ⌝).inverse
-            (AffineEtale.topology S) in
-        Sheaf.IsGrothendieckAbelian-of_EssentiallySmall (AffineEtale.topology S) A
-          ⦃sheCJ = has_sheafify_of_preserves_limits_forget J A ⦃conDFD = conAFA⦄
-            ⦃h = λ P _ S. recode (has_limit_of_has_limits_of_shape (MulticospanIndex.multicospan
-                (GrothendieckTopology.Cover.index S P)))⦄⦄
-
-    pub is_grothendieck_abelian_sheaf_small_etale_topology :
-        IsGrothendieckAbelian {(ℓ + 1) ⊔ κ, ℓ + 1, ℓ}
-          (Sheafᶜ (small_etale_topology S) 𝒜)
-          ⦃abC = abelian_sheaf_etale_small_etale_topology ⦃conAFA = conAFA⦄⦄
-    is_grothendieck_abelian_sheaf_small_etale_topology =
-        IsGrothendieckAbelian.of_Equivalence ⦃abC = _⦄
-          ⦃abD = abelian_sheaf_etale_small_etale_topology ⦃conAFA = conAFA⦄⦄
-          ⦃gaC = is_grothendieck_abelian_sheaf_affine_etale_topology⦄ (AffineEtale.sheaf_equiv S A)
-
-pub from Scheme use
-    is_equivalence_sheaf_pushforward_spec as Scheme-is_equivalence_sheaf_pushforward_spec,
-    w_equals_locally_bijective_affine_etale as Scheme-w_equals_locally_bijective_affine_etale,
-    w_equals_locally_bijective_small_etale as Scheme-w_equals_locally_bijective_small_etale
+  pub mod Cover where
+    pub IsSheafFor-sigma_iff {ℓ κ} :
+        {P : MorphismProperty ((category {ℓ}) ˢᵗ)} {F : ⌜ Scheme ⌝ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
+        ⦃zlasP : IsZariskiLocalAtSource P⦄ (hF : Presieve.IsSheaf zariski_topology F)
+        {S : Scheme {ℓ}} (𝒰 : Cover {ℓ, ℓ} (precoverage P) S) ⦃fin𝒰 : Finite 𝒰.I₀.carrier⦄
+        → Presieve.IsSheafFor F (Presieve.of_arrows (sigma 𝒰).X (sigma 𝒰).f)
+          ↔ Presieve.IsSheafFor F (Presieve.of_arrows 𝒰.X 𝒰.f)
+    unfolding Cocone.ext Cofan.IsColimit.desc IsColimit.desc_cocone_morphism
+        IsColimit.mk_cocone_morphism IsColimit.of_iso_colimit LocallyRingedSpace.comp
+        LocallyRingedSpace.id PresheafedSpace.comp PresheafedSpace.id colimit-desc
+        coproduct_is_coproduct
+    IsSheafFor-sigma_iff {F} hF 𝒰 =
+        let instance c = 𝒰.I₀.coded in
+        let a = PreservesLimitsOfShape.Discrete_of_IsSheaf-zariski_topology hF in
+        let s =
+          coproduct_is_coproduct ⌜ Scheme ⌝ 𝒰.X
+            ⦃copf = recode (
+              IsLocallyDirected.has_colimit (Discrete.functor ⌜ Scheme ⌝ 𝒰.X)
+                ⦃thinJ = recode (Discrete.subsingleton_discrete_hom {α = 𝒰.I₀.carrier})⦄
+                ⦃oiF = λ _ _ f.
+                  let instance g = Functor.map_is_iso (Discrete.functor ⌜ Scheme ⌝ 𝒰.X) f in
+                  IsOpenImmersion.of_is_iso (Discrete.functor ⌜ Scheme ⌝ 𝒰.X $₁ f)⦄)⦄ in
+        let b = PreservesLimitsOfShape.Discrete_of_IsSheaf-zariski_topology hF in
+        simp
+          (← Presieve.IsSheafFor.sigma_desc_iff _ s
+            (IsVanKampenColimit.is_universal (FinitaryExtensive.IsVanKampen-finite_coproducts s)) _
+            ⦃plιX = PreservesLimitsOfShape-preserves_limit ⦃i = b⦄⦄
+            ⦃plιf = PreservesLimitsOfShape-preserves_limit ⦃i = a⦄⦄)
+          (iff_by (
+            eq_of_heq
+              let e : Presieve.of_arrows (sigma 𝒰).X (sigma 𝒰).f
+                    ≡ Presieve.singleton (Cofan.IsColimit.desc s 𝒰.f) =
+                  unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
+                    OrderHom.of_class Set SetLike.coe TopCat.Hom.frame_hom ◌∈ᵖ◌ in
+                  rw (presieve₀-sigma 𝒰) refl in
+                rw (← e)
+                  (HEq.refl (Presieve.IsSheafForᵖ F (Presieve.of_arrows (sigma 𝒰).X (sigma 𝒰).f)))))
 
 -- ── rulesets
-pub ruleset simps = (Scheme.AffineEtale.sheaf_equiv-inverse)
-
-pub ruleset unmarked = (Scheme.has_sheafify_affine_etale_topology,
-    Scheme.abelian_sheaf_affine_etale_topology, Scheme.has_sheafify_etale_small_etale_topology,
-    Scheme.abelian_sheaf_etale_small_etale_topology,
-    Scheme.is_grothendieck_abelian_sheaf_affine_etale_topology,
-    Scheme.is_grothendieck_abelian_sheaf_small_etale_topology)
+pub ruleset simps = (Scheme.affine_one_hypercover-to_pre_one_hypercover-to_pre_zero_hypercover)

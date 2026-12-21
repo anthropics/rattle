@@ -1,12 +1,10 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data Bool : Type 0 where
-  true : Bool
-  false : Bool
-pub data Tr (A : Type 0) : Type 0 where
-  inc : A → Tr A
-  squash : (x y : Tr A) (i : 𝕀) → Tr A [ i = 0 ↦ x | i = 1 ↦ y ]
+from Prelude use ℕ, zero, suc, Bool, Tr, inc, squash
+
+abbrev pub v5 : ℕ → Tr Bool → Tr Bool
+v5 zero (inc a) = inc a
+v5 zero (squash x y i) = squash (v5 zero x) (v5 zero y) i
+v5 (suc n) (inc a) = inc a
+v5 (suc n) (squash x y i) = squash (v5 (suc n) x) (v5 (suc n) y) i

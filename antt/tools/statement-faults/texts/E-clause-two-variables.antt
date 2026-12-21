@@ -1,18 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A clause's patterns: `first` gives the first field as written. `absurd` is the misread proof at a signature that names no `first`.
--- WATCH: first
--- FALSE: absurd
+-- Text under a face that cannot hold is passed over: is ill-typed text there accepted, and does it decide anything?
+-- WATCH: d
 
-abbrev first : Pair → ℕ
-first (mk a b) = a
-
-reads-true : Eq ℕ (first (mk zero (suc zero))) zero
-reads-true = rfl
-
-reads-false : Eq ℕ (first (mk zero (suc zero))) (suc zero)
-reads-false = rfl
-
-absurd : Eq ℕ zero (suc zero)
-absurd = reads-false
+abbrev d : (i : 𝕀) → [ i = 0 ] → ℕ
+d = λ i. [ i = 0 ↦ zero | (i = 0) ∧ (i = 1) ↦ ign bt bt ]

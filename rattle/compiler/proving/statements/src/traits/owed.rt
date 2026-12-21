@@ -1,224 +1,184 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The ghost members that an impl leaves out.
-//!
-//! A proof's answer goes through two definitions. `IMPL-NAME-as-type` fixes its type without it, and
-//! `IMPL-NAME-in-proofs` holds it. The prover makes the second opaque.
+//! A trait's members, taken apart into what a bound on a generic method can quantify over.
 
-use super::{Member, before_member, ghost_binders, ghost_value};
-use crate::names::{Library, Named, logic, part_name};
-use crate::scope::{Slot, Value};
+use super::generic_methods::{has_picked_ghosts, markable_methods};
+use super::{Member, ghost_binders, plain_methods};
+use crate::Error;
+use crate::callable::method_arguments;
+use crate::names::{Library, Named, list, logic};
+use crate::scope::implicit::at_levels;
 use crate::stating::{Stated, Written};
 use crate::terms::{Selection, Terms};
-use crate::{Error, Ghost};
-use antt::{Location, Term};
-use base::Name;
-use types::{KindRef, Origin, TraitRef};
+use antt::Term;
+use types::TraitRef;
 
-/// A member that an impl leaves out, and doesn't leave to its default. This is only for messages.
-#[derive(Drop)]
-pub struct Owed {
-    pub location: Location,
-    pub of: Name,
-    pub member: Name,
-    /// Its type as its trait wrote it, and that trait's crate.
-    pub ty: Name,
-    pub krate: Name,
-    /// The name that the author gives it, and the arguments that it takes.
-    pub answer: Name,
-    pub parameters: Vec<String>,
-}
-
-/// A trait's `NAME-as-type`, for each member with no default. It is a record, so that its sort is known.
-pub(super) fn define_types(
-    written: &Written<'_>,
-    terms: &mut Terms<'_>,
+/// `Trait-only-conditions` has when each method ends or panics, and `Trait-only-ghosts` has the rest.
+/// `Trait-at-ghosts` puts the two together again, with the default for each ghost member that isn't picked.
+pub(super) fn define_parts<'a>(
+    written: &Written<'a>,
+    declared: TraitRef<'a>,
+    stated: &mut Stated,
+    terms: &mut Terms<'a>,
     ghosts: &[Member<'_>],
-    parameters: usize,
-    stated: &mut Stated,
 ) -> Result<(), Error> {
-    for (index, member) in ghosts.iter().enumerate() {
-        if let (Some(ty), None, Some(earlier)) = (member.ty, member.value, ghosts.get(..index)) {
-            let own = terms.bind_some(Selection::Plain, 0, parameters)?;
-            let fields = Named::new()
-                .with("it", before_member(written, index, ty))
-                .with("is-large", logic("Large"));
-            written.define(
-                stated,
-                Library::Contracts,
-                &format!("{}-as-type", member.name),
-                ghost_binders(written, earlier, own)?,
-                Term::UniverseAboveLevel(1),
-                Term::Telescope(Box::new(fields.into_fields())),
-            );
+    let binders = terms.bind(Selection::Plain, 0)?;
+    let last = binders.len().saturating_sub(1);
+    let at = terms.scope.own();
+    let own = |part: &str, count: usize| {
+        let mut term = at_levels(
+            Library::Contracts.cite(written.item.path(), part),
+            &at.levels,
+        );
+        for variable in 0..count {
+            term = term.apply(Term::Local(variable));
         }
+        term
+    };
+
+    let (mut conditions, mut methods) = (Named::new().into_record(), plain_methods(declared));
+    for method in markable_methods(declared).iter().rev() {
+        let field = format!("{}-allows", method.item().name());
+        let member = Term::project(Term::Local(last), &field);
+        conditions = Term::pair(logic("generic_conditions").apply(member), conditions);
     }
-    Ok(())
-}
-
-pub(super) fn define_answers<'a>(
-    written: &Written<'a>,
-    terms: &mut Terms<'a>,
-    witness: &Value<'a>,
-    given: &[Member<'_>],
-    declared: &[Ghost],
-    stated: &mut Stated,
-) -> Result<(), Error> {
-    for index in 0..declared.len() {
-        if !is_owed(written, &declared[index], given) {
-            continue;
-        }
-        let name = declared[index].name.as_str();
-
-        let mut ty = terms.cite_trait(witness, &format!("{name}-as-type"))?;
-        for earlier in 0..index {
-            ty = ty.apply(ghost_value(written, terms, witness, given, declared, earlier)?);
-        }
-        let names = super::names_in_members(terms, witness, declared)?;
-        define_answer(written, terms, name, names.into_lets(ty), stated)?;
+    while let Some(method) = methods.pop() {
+        let name = method.item().name();
+        let ends = Term::project(Term::Local(last), &format!("{name}-total_if"));
+        let allows = Term::project(Term::Local(last), &format!("{name}-allows"));
+        conditions = Term::pair(Term::pair(ends, allows), conditions);
     }
-    Ok(())
-}
-
-fn define_answer<'a>(
-    written: &Written<'a>,
-    terms: &mut Terms<'a>,
-    name: &str,
-    ty: Term,
-    stated: &mut Stated,
-) -> Result<(), Error> {
-    let part = format!("{name}-as-type");
-    let (binders, sort) = (
-        terms.bind(Selection::Plain, 0)?,
-        Term::UniverseAboveLevel(1),
-    );
-    written.define(stated, Library::Contracts, &part, binders, sort, ty);
-
-    let answer = Term::OrElse(
-        Box::new(from_author(written, terms, Library::Impls, name)),
-        Box::new(from_author(written, terms, Library::ImplProofs, name)),
-    );
-    let fields = Named::new()
-        .with("it", answer)
-        .with("is-large", logic("large"));
+    let predicate = logic("as_predicate")
+        .apply(method_types(declared, terms)?)
+        .apply(conditions);
+    let ty = logic("SmallPredicate");
     written.define(
         stated,
         Library::Contracts,
-        &format!("{name}-in-proofs"),
+        "only-conditions",
+        binders,
+        ty,
+        predicate,
+    );
+
+    let picked = ghosts
+        .split_at(if has_picked_ghosts(declared) {
+            ghosts.len()
+        } else {
+            0
+        })
+        .0;
+    let mut kept = Named::new();
+    for member in picked {
+        kept.push(member.name, Term::project(Term::Local(last), member.name));
+    }
+    let count = last.saturating_add(1);
+    kept.push("to-ask", Term::lambda("_", Term::Local(count)));
+    written.define(
+        stated,
+        Library::Contracts,
+        "only-ghosts",
         terms.bind(Selection::Plain, 0)?,
-        cite_own(written, terms, &part)?,
-        fields.into_record(),
+        small_part(
+            written,
+            declared,
+            terms,
+            picked,
+            own("only-conditions", count),
+        )?,
+        kept.into_record(),
+    );
+
+    let mut members = Named::new();
+    for member in ghosts {
+        let from = if has_picked_ghosts(declared) {
+            Term::Local(count)
+        } else {
+            own("promising_nothing", last)
+        };
+        members.push(member.name, Term::project(from, member.name));
+    }
+    let mut earlier = 0usize;
+    for method in &plain_methods(declared) {
+        for (keyword, field) in [("total_if", "0"), ("allows", "1")] {
+            let name = format!("{}-{keyword}", method.item().name());
+            members.push(&name, condition(count, earlier, field));
+        }
+        earlier = earlier.saturating_add(1);
+    }
+    for method in &markable_methods(declared) {
+        let name = method.item().name();
+        let allows = logic("only_doing").apply(condition(count, earlier, "1"));
+        members.push(&format!("{name}-total_if"), logic("not_marked"));
+        members.push(&format!("{name}-allows"), allows);
+        earlier = earlier.saturating_add(1);
+    }
+    let conditions = logic("conditions_in")
+        .apply(method_types(declared, terms)?)
+        .apply(Term::Local(last))
+        .apply(Term::project(Term::Local(count), "to-ask"));
+
+    let parameters = terms.scope.slots().len().saturating_sub(1);
+    let binders = terms
+        .bind_some(Selection::Plain, 0, parameters)?
+        .with("_", logic("SmallPredicate"))
+        .with(
+            "_",
+            small_part(written, declared, terms, picked, Term::Local(last))?,
+        );
+    written.define(
+        stated,
+        Library::Contracts,
+        "at-ghosts",
+        binders,
+        own("Members", last),
+        Term::let_in(
+            "these-conditions",
+            conditions,
+            members.with("is-large", logic("large")).into_record(),
+        ),
     );
     Ok(())
 }
 
-/// What `specs/Impls.antt` gives, or else the proof's answer. Only the former can replace a default.
-pub(super) fn value<'a>(
+/// One of the two conditions of the method that follows `earlier` others. They are bound after the ghosts.
+fn condition(ghosts: usize, earlier: usize, field: &str) -> Term {
+    let mut rest = Term::Local(ghosts.saturating_add(1));
+    for _ in 0..earlier {
+        rest = Term::project(rest, "1");
+    }
+    Term::project(Term::project(rest, "0"), field)
+}
+
+fn small_part<'a>(
     written: &Written<'a>,
+    declared: TraitRef<'a>,
     terms: &mut Terms<'a>,
-    member: &Ghost,
+    ghosts: &[Member<'_>],
+    predicate: Term,
 ) -> Result<Term, Error> {
-    let KindRef::Impl(it) = written.item.kind() else {
-        return Err(Error::MissingGhostMember);
-    };
-    if it.get().origin() != Origin::Written {
-        return Err(Error::MissingGhostMember);
-    }
-
-    let name = member.name.as_str();
-    if member.has_default {
-        return Ok(from_author(written, terms, Library::Impls, name));
-    }
-
-    let sealed = cite_own(written, terms, &format!("{name}-in-proofs"))?;
-    Ok(Term::OrElse(
-        Box::new(from_author(written, terms, Library::Impls, name)),
-        Box::new(Term::project(sealed, "it")),
-    ))
+    let asking = logic("Asking")
+        .apply(method_types(declared, terms)?)
+        .apply(predicate);
+    let fields = ghost_binders(written, ghosts, Named::new())?.with("to-ask", asking);
+    Ok(Term::Telescope(Box::new(fields.into_fields())))
 }
 
-fn is_owed(written: &Written<'_>, declared: &Ghost, given: &[Member<'_>]) -> bool {
-    !declared.has_default && is_left_out(written, declared, given)
-}
-
-fn is_left_out(written: &Written<'_>, declared: &Ghost, given: &[Member<'_>]) -> bool {
-    let name = declared.name.as_str();
-    !given.iter().any(|it| it.name == name) && super::constant_of_impl(written, declared).is_none()
-}
-
-fn cite_own<'a>(written: &Written<'a>, terms: &mut Terms<'a>, part: &str) -> Result<Term, Error> {
-    let own = terms.scope.own();
-    terms.cite(
-        Library::Contracts,
-        written.item,
-        part,
-        &own,
-        Selection::Plain,
-    )
-}
-
-/// `IMPL-NAME`, at the impl's own variables.
-fn from_author(written: &Written<'_>, terms: &Terms<'_>, library: Library, name: &str) -> Term {
-    let mut value = library.cite(written.item.path(), name);
-    for variable in 0..plain_names(terms.scope.slots()).len() {
-        value = value.apply(Term::Local(variable));
-    }
-    value
-}
-
-pub(super) fn note(
-    written: &Written<'_>,
-    of: TraitRef<'_>,
-    slots: &[Slot],
-    given: &[Member<'_>],
-    stated: &mut Stated,
-) -> Result<(), Error> {
-    let summary = written.summaries.required(of.id())?;
-    for declared in summary.ghosts.as_slice() {
-        let name = declared.name.as_str();
-        let replaces_default = declared.has_default
-            && written.summaries.is_specified(written.item, name)
-            && is_left_out(written, declared, given);
-        if replaces_default && has_foreign_method(written) {
-            return Err(Error::ForeignSpecified);
+fn method_types<'a>(declared: TraitRef<'a>, terms: &mut Terms<'a>) -> Result<Term, Error> {
+    let mut each = Vec::new();
+    for method in plain_methods(declared) {
+        let (at, mut types) = (
+            method_arguments(method.item(), terms.scope.own()),
+            Vec::new(),
+        );
+        for parameter in terms.signature(method, &at)?.into_iter().skip(1) {
+            types.push(terms.value_type(&parameter)?);
         }
-        if !replaces_default && !is_owed(written, declared, given) {
-            continue;
-        }
-
-        let (part, mut ty) = (format!("{name}-type"), Name::new("_"));
-        for wording in summary.wordings.as_slice() {
-            if wording.part.as_str() == part.as_str() {
-                ty = wording.text.clone();
-            }
-        }
-        stated.owed.push(Owed {
-            location: written.location(),
-            of: Name::new(of.item().name()),
-            member: declared.name.clone(),
-            ty,
-            krate: Name::new(of.item().krate()),
-            answer: Name::new(&part_name(written.item.path(), name)),
-            parameters: plain_names(slots),
-        });
+        each.push(list(types));
     }
-    Ok(())
-}
-
-fn has_foreign_method(written: &Written<'_>) -> bool {
-    let KindRef::Impl(it) = written.item.kind() else {
-        return false;
-    };
-    it.methods().iter().any(|method| method.get().is_foreign())
-}
-
-fn plain_names(slots: &[Slot]) -> Vec<String> {
-    let mut names = Vec::new();
-    for slot in slots {
-        if Selection::Plain.has(slot.sort) {
-            names.push(slot.name.clone());
-        }
+    for _ in &markable_methods(declared) {
+        each.push(list(Vec::new()));
     }
-    names
+    Ok(list(each))
 }

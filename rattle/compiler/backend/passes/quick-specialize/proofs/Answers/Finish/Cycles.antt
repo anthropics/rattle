@@ -2,29 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Cycles {𝓁} ⦃this_target : ThisTarget⦄ where
+mod DropLatest {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 use Rattle.specializer.crate.needs {𝓁} as goal
-from Rattle.specializer.specs.Lemmas.Policy.Choosing use below_at
-from Rattle.specializer.specs.Lemmas.Sessions.Holding use adds_then
-from RattleLemmas.Proofs.Rules use bounds
-from std.Path use ◌∙◌
+from Rattle.specializer.specs.Internal.Core use core_of
+from Rattle.specializer.specs.Lemmas.Finishing use drops_latest, drops_nothing
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use sym, ◌∙◌, ◌≡◌
 
-pub finish-cycles-member_at-returns : goal.finish-cycles-member_at-returns-goal
-finish-cycles-member_at-returns known =
-    below_at _ _ known.ranges.g-invariant.opened known.item.ensures.value
-
-pub finish-cycles-put_off-returns-clause-adjusts :
-    goal.finish-cycles-put_off-returns-clause-adjusts-goal
-finish-cycles-put_off-returns-clause-adjusts known = λ terms rest.
-    adds_then (known.take_out.ensures.adjusts terms rest) (known.close-2.ensures.adjusts terms rest)
-
-pub finish-cycles-take_out-marking-init : goal.finish-cycles-take_out-marking-init-goal
-finish-cycles-take_out-marking-init known = search bounds
-
-pub finish-cycles-take_out-marking-preserved : goal.finish-cycles-take_out-marking-preserved-goal
-finish-cycles-take_out-marking-preserved known =
-    (known.set_plan.ensures.records ∙ known.marking.invariant.0,
-      λ terms rest.
-        adds_then (known.marking.invariant.1 terms rest)
-          (known.set_plan.ensures.adjusts terms rest))
+pub finish-drop_latest-returns-clause-steps : goal.finish-drop_latest-returns-clause-steps-goal
+finish-drop_latest-returns-clause-steps known =
+    let was = sym known.take.ensures.value in
+    let is_none : known.borrow-take.new ≡ bridge.none = known.take.ensures.unnamed-2 in
+    let old = core_of known.args.s.old in
+    rw (known.end-s, is_none)
+      (elim known.after-match-take.branch [
+        | inl w ↦
+            rw (w.s-b-store-instructions-is, w.s-b-store-lists-is, w.truncate.ensures.value,
+                w.truncate-in-Some.ensures.value)
+              (drops_latest old w.in-Some.field-0.0 w.in-Some.field-0.1 (was ∙ w.in-Some.is))
+        | inr w ↦
+            rw (w.s-b-store-instructions-is, w.s-b-store-lists-is)
+              (drops_nothing old (was ∙ w.in-None.is))
+      ])

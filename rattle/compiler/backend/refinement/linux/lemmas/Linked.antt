@@ -1,88 +1,81 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is left for the linker to prove of a file.
+-- The name that a filter sees in a call's registers.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌^◌
 from Prim.Native.String use String
-from Rattle.linux.specs.Executable use HasNoWritableCode
-from Rattle.linux.specs.Internal.Executable use IsExecutableOf, IsHost
-from Rattle.linux.specs.Internal.Settings use launched
-from Rattle.linux.specs.Lemmas.Executable use chip_of, first_process, is_executable
-from Rattle.linux.specs.Lemmas.Follows.Mapping.Loaded use IsLoadedAs, first_mapped
-from Rattle.linux.specs.Lemmas.Follows.Scene use linux_host
-from Rattle.linux.specs.Lemmas.Follows.Space use Loading
-from Rattle.linux.specs.Lemmas.Operands use IsListed, is_indirect, which_row
-from Rattle.x86_processor.specs.Instruction use Host, registers_of
-from Rattle.x86_processor.specs.Processor use Abi, x86
-from RattleBehavior.Locals use LocalsNeed
-from RattleDenotation.Platform use Event, Exchange, SystemCall
-from RattleInstances.Behavior use IsSafe, Source
-from RattleLinux.Proofs use by_list, rows
-from RattleLinux.SystemCalls use linux_calls
-from RattleThreads.Proofs.Theorem use threads_are_correct
-from RattleThreads.Start use IsStart, Layouts
-from RattleThreads.Theorem use IsLinked
-from X86User.Abi.Elf use File
-from X86User.Linux.Execve.Loaded use
-    Launch, Launch-valid, ProcessImage, ProcessImage-Valid, ProcessImage-machine, WellFormed,
-    loadable
-use X86User.Linux.Host as Linux
-from X86User.Linux.State use Boot
-from std.Bool use true
-from std.List use List
+from Rattle.linux.specs.Executable use are_clear, name_in, name_or_report
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Passing use word_in
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Rows use call_for
+from Rattle.linux.specs.Lemmas.Listed use has_known_flags, indirect_name, reports
+from Rattle.linux.specs.Lemmas.Operands use for_rows, is_clear
+from RattleLinux.Proofs use
+    Indirect, Row, by_attribute, by_header, by_list, call_table, indirect_row, rows, vectored_row
+from RattleLinux.SystemCalls use has_report_form, kinds_named
+from RattleLinux.Vectored use at_cursor, with_flags
+from RattleLists.Cases use by_test
+from X86.Base.Bits use toNat
+from X86.Init use eqBits, eqNat, ◌∈◌
+from X86.State.Regs use UserRegs
+use X86User.Abi.Sysno
+from X86User.Abi.Sysno use Sysno
+from X86User.Linux.External.Marshal use argNat
+from X86User.Linux.Monad use syscallArgs
+from X86User.Machine.Interface use U64
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], map, ◌∷◌
 from std.Option use some
-from std.Path use refl, ◌≡◌
+from std.Path use ap, refl, subst⁻¹, ◌∙◌, ◌≡◌
 
-pub rows_ignore_trace : (name : String) (row : SystemCall) (a b : List Event) (it : Exchange)
-    → linux_calls name ≡ some row
-    → row.allows a it ≡ row.allows b it
-rows_ignore_trace name row a b it found = each (which_row name row found)
-  where
-    each : {own : String} {call : SystemCall}
-        → IsListed rows own call
-        → call.allows a it ≡ call.allows b it
-    each (is_indirect (by_list _)) = refl
-    each _ = refl
+pub row_is_no_report : {row : Row}
+    → row ∈ rows
+    → (args : List U64) → name_or_report row.number args ≡ name_in row.number args
+unfolding Sysno.number Sysno.numbers
+row_is_no_report {row} member args =
+    ap
+      (λ test.
+        cond (test && has_report_form (map (argNat args) [ 0, 2, 3, 4, 5 ])) (some "report")
+          (name_in row.number args))
+      (for_rows member (λ it. eqb it.number (Sysno.number Sysno.pwritev2)) (λ _. false) refl)
 
-pub record IsLinkedAt (source : Source) (chip : Host) (loaded : ProcessImage) (boot : Boot)
-    (launch : Launch) : Type 1 where
-  pub abi : Abi
-  pub loading : Loading
-  pub ram : ℕ → ℕ
-  pub is_loaded : IsLoadedAs loading ram loaded boot launch
-  pub layouts : Layouts (linux_host chip abi loading) source
-  pub is_linked : (place : layouts.Place) → IsLinked (layouts.build place)
-  pub starts :
-      IsStart
-        (linux_host chip abi loading)
-        layouts
-        (first_process (x86 chip abi) (registers_of loaded.regs) ram (first_mapped loading loaded))
+same_report : (word : ℕ → ℕ)
+    → is_clear (vectored_row (false, with_flags)) word ≡ true
+    → eqb (word 4) 0 ≡ true
+    → has_report_form (map word [ 0, 2, 3, 4, 5 ]) ≡ reports (false, with_flags) word
+same_report word is_low is_zero =
+    let file : word 0 ≡ word 0 % 2 ^ 32 = grind_qf only is_low in
+    let upper : word 4 ≡ 0 = grind_qf only is_zero in
+    let flags : word 5 ≡ word 5 % 2 ^ 32 = grind_qf only is_low in
+    λ i. has_report_form [ file i, word 2, word 3, upper i, flags i ]
 
-pub linked_is_executable : (source : Source) (file : File)
-    → ((launch : Launch) → Launch-valid launch ≡ true → loadable file launch ≡ true)
-    → HasNoWritableCode file
-    → (locals_size : ℕ) → LocalsNeed source.program.declarations locals_size
-    → ((host : Linux.Host) (loaded : ProcessImage) (launch : Launch)
-          (is_host : IsHost (launched launch locals_size source) host launch)
-        → IsSafe (launched launch locals_size source)
-        → ProcessImage-Valid loaded (Linux.boot host) file launch
-        → WellFormed (ProcessImage-machine loaded (Linux.boot host) launch)
-        → IsLinkedAt
-            (launched launch locals_size source)
-            (chip_of is_host)
-            loaded
-            (Linux.boot host)
-            launch)
-    → IsExecutableOf source file
-linked_is_executable source file can_load is_read_only size needed linked =
-    is_executable source file can_load is_read_only size needed
-      λ host loaded launch is_host safe valid formed.
-        let it = linked host loaded launch is_host safe valid formed in
-        (it.abi,
-          record {
-            loading = it.loading;
-            ram = it.ram;
-            is_loaded = it.is_loaded;
-            follows = threads_are_correct _ _ _ it.layouts _ it.is_linked it.starts safe;
-          })
+abbrev pub HasName : Indirect → UserRegs → String → Type 0
+HasName call context name =
+    (name_or_report (Sysno.number (call_for (indirect_row call))) (syscallArgs context) ≡ some name)
+    × (are_clear (kinds_named name) (map toNat (syscallArgs context)) ≡ true)
+
+pub has_list_name : (call : Indirect) (context : UserRegs)
+    → let word = λ (i : ℕ). toNat (word_in context i) in
+      is_clear (indirect_row call) word ≡ true
+      → has_known_flags call word ≡ true
+      → HasName call context (indirect_name call word)
+unfolding Sysno.number Sysno.numbers Sysno.decode syscallArgs argNat call_table
+has_list_name (by_list (false, with_flags)) context is_low is_known =
+    let word = λ (i : ℕ). toNat (word_in context i) in
+    let test = reports (false, with_flags) word in
+    let same : has_report_form (map word [ 0, 2, 3, 4, 5 ]) ≡ test =
+      same_report word is_low is_known in
+    let name = λ (it : Bool). cond it "report" "pwritev2" in
+    let Holds = λ (it : Bool).
+      (cond test (some "report") (some "pwritev2") ≡ some (name it))
+      × (are_clear (kinds_named (name it)) (map toNat (syscallArgs context)) ≡ true) in
+    let named = λ (it : Bool). cond it (some "report") (some "pwritev2") in
+    let both : Holds test =
+      by_test test (λ does. subst⁻¹ Holds does (ap named does, refl))
+        λ does_not. subst⁻¹ Holds does_not (ap named does_not, is_low) in
+    (ap named same ∙ both.0, both.1)
+has_list_name (by_list (true, at_cursor)) _ is_low _ = (refl, is_low)
+has_list_name (by_header true) _ is_low _ = (refl, is_low)
+has_list_name (by_attribute true) _ is_low _ = (refl, is_low)
+has_list_name _ _ is_low _ = (refl, is_low)

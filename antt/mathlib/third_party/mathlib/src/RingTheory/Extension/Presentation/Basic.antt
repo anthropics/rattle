@@ -1,1315 +1,1461 @@
--- Copyright (c) 2024 Christian Merten. All rights reserved.
+-- Copyright (c) 2025 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jung Tao Cheng, Christian Merten, Andrew Yang
+-- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # Presentations of algebras
+-- # Presentations on subrings
 --
--- A presentation of an `R`-algebra `S` is a distinguished family of generators and relations.
+-- In this file we establish the API for realizing a presentation over a subring of `R`. We define a
+-- property `Algebra.Presentation.HasCoeffs P R₀` for a presentation `P` to mean the (sub)ring `R₀`
+-- contains the coefficients of the relations of `P`. In this case there exists a model of `S` over
+-- `R₀`, i.e., there exists an `R₀`-algebra `S₀` such that `S` is isomorphic to `R ⊗⟨ R₀ ⟩ S₀`.
 --
--- ## Main definition
---
--- - `Algebra.Presentation`: A presentation of an `R`-algebra `S` is a family of
---   generators with
---   1. `σ`: The type of relations.
---   2. `relation : σ → MvPolynomial ι R`: The assignment of each relation to a polynomial in the
---      generators.
--- - A presentation is called finite if both variables and relations are finite.
--- - `Algebra.Presentation.dimension`: The dimension of a presentation is the number of generators
---   minus the number of relations.
--- - `Algebra.Presentation.mv_polynomial`: The canonical `R`-presentation of the polynomial algebra
---   `MvPolynomial ι R`, with generators the variables `X i` for `i : ι` and no relations.
---
--- We also give constructors for localization, base change and composition.
---
--- ## Notes
---
--- This contribution was created as part of the AIM workshop "Formalizing algebraic geometry"
--- in June 2024.
+-- If the presentation is finite, `R₀` may be chosen as a Noetherian ring. In this case,
+-- this API can be used to remove Noetherian hypothesis in certain cases.
 
-from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class
-from mathlib.Algebra.Algebra.Defs use
-    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
-from mathlib.Algebra.Algebra.Equiv use ◌≃ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.Hom use AlgHomClass-to_ring_hom_class, ◌→ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgEquiv-add_hom_class
-from mathlib.Algebra.BigOperators.Finsupp.Basic use map-finsupp_sum
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower, one-smul
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, SubNegMonoid-to_sub, sub-eq-add-neg
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Algebra.Defs.AlgebraLaws
+from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
+from mathlib.Algebra.Algebra.Subalgebra.Basic use
+    Subalgebra, Subalgebra-algebra, Subalgebra-coded, Subalgebra-faithful_smul_subtype_mem,
+    Subalgebra-set_like, Subalgebra-set_like-coe, Subalgebra-set_like-sort, Subalgebra-to_algebra,
+    Subalgebra-to_comm_ring, Subalgebra-to_comm_semiring
+use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
+from mathlib.Algebra.Algebra.Subalgebra.Tower use
+    IsScalarTower-subalgebra, IsScalarTower-subalgebra'
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul, faithful_smul_self
+use mathlib.Algebra.Group.Commute.Defs.Commute
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_monoid, Finsupp-add_zero_class
-from mathlib.Algebra.Group.Hom.Defs use map-add, map-mul, map-neg, map-one, map-zero
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, mul-one, one-mul, pow-one
-use mathlib.Algebra.GroupWithZero.Action.Defs.MulActionWithZero
-use mathlib.Algebra.GroupWithZero.Action.Defs.MulZeroClass
-from mathlib.Algebra.GroupWithZero.Defs use zero-mul
-use mathlib.Algebra.Module.Defs.Module
-use mathlib.Algebra.Module.TransferInstance.AddEquiv
-from mathlib.Algebra.MonoidAlgebra.Defs use AddMonoidAlgebra-add_monoid
-from mathlib.Algebra.MonoidAlgebra.Module use AddMonoidAlgebra-distrib_mul_action
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
+from mathlib.Algebra.MonoidAlgebra.Defs use
+    AddMonoidAlgebra-add_comm_group, AddMonoidAlgebra-add_comm_monoid, AddMonoidAlgebra-coded,
+    AddMonoidAlgebra-comm_ring, AddMonoidAlgebra-comm_semiring, AddMonoidAlgebra-decidable_eq,
+    AddMonoidAlgebra-has_mul, AddMonoidAlgebra-non_assoc_semiring, AddMonoidAlgebra-ring,
+    AddMonoidAlgebra-semiring, AddMonoidAlgebra-zero
+from mathlib.Algebra.MonoidAlgebra.Module use AddMonoidAlgebra-has_module
 from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-from mathlib.Algebra.NeZero use one-ne-zero
-from mathlib.Algebra.Order.Sub.Basic use tsub_self
-from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
 use mathlib.Algebra.Quotient.HasQuotient
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_comm_monoid, NonAssocSemiring-to_mul_zero_one_class,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    Ring-to_add_comm_group, Semiring, Semiring-to_add_comm_monoid
 use mathlib.Algebra.Ring.Equiv.RingEquiv
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Notation use ◌≢◌
+use mathlib.Algebra.Ring.InjSurj.CommRing
+from mathlib.Algebra.Ring.Subring.Defs use Subring-set_like-coe
+use mathlib.Algebra.Ring.Subring.Defs.Subring
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Base.Notation use Unwrap, Wrap
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
 use mathlib.Core.Classical.Exists
-from mathlib.Core.Core use PUnit-inhabited
-use mathlib.Core.Core.PEmpty
-use mathlib.Core.Core.Quotient
 use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.Instances.Parts.CommutativeAlgebra use
-    algebra_homs, algebras, basics, class_codes, commutative_algebra, complete_lattices, finiteness,
-    finsupps, ideals, monoid_algebras, naturals, rings, tensor_products
-from mathlib.LinearAlgebra.TensorProduct.Defs use TensorProduct-has_zero, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.List
+use mathlib.Core.Prelude.Subtype
+use mathlib.Data.Fintype.Basic.Nonempty
+use mathlib.Data.Fintype.EquivFin.Fintype
+from mathlib.Data.Set.Defs use Set-uses_set_notation_for_order
+use mathlib.GroupTheory.Congruence.Hom.AddCon
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
+from mathlib.Instances.Parts.Ring use
+    algebras, basics, class_codes, complete_lattices, ideals, monoids_with_zero, naturals, subgroups
+from mathlib.Lean.Meta.CongrTheorems use
+    Lean-Meta-fast_subsingleton_forall, Meta-fast_subsingleton_decidable
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix-coded
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_zero, Submodule-Quotient-module'
+use mathlib.LinearAlgebra.Quotient.Defs.Submodule
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Prelude.Algebra use
+    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add, AddMonoid-to_add_zero_class,
+    AddMonoid-to_nsmul, AddMonoid-to_zero, AddMonoidWithOne-to_one, AlgEquiv-fun_like-coe,
+    AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class, Algebra, Algebra-id,
+    Algebra-to_module, Algebra-to_smul, CommMagma-to_mul, CommRing, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    Finsupp-add_comm_monoid, Finsupp-add_monoid, Finsupp-add_zero_class, Finsupp-has_add,
+    HasQuotient-Quotient, HasQuotient-Quotient-coded, Ideal, Int-comm_ring, Int-comm_semiring,
+    Int-has_nat_cast, IsScalarTower, IsScalarTower-to_smul_comm_class, IsUnit, Monoid-to_mul,
+    Monoid-to_one, MonoidHomClass-to_one_hom_class, MonoidWithZeroHomClass-to_monoid_hom_class,
+    NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalRingHomClass-to_mul_hom_class,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_int_algebra, Ring-to_int_cast,
+    Ring-to_neg, Ring-to_semiring, Ring-to_sub, Ring-to_zsmul, RingHom-coded, RingHom-fun_like,
+    RingHom-fun_like-coe, RingHom-ring_hom_class, RingHomClass-to_add_monoid_hom_class,
+    RingHomClass-to_monoid_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
+    RingHomClass-to_non_unital_ring_hom_class, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    Semiring-to_nat_cast, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    TensorProduct-coded, TensorProduct-is_scalar_tower_left, Units-has_inv, algebra_map,
+    distrib_of_semiring, is_dedekind_finite_monoid, map-mul, map-one, map-sub, map-sum, mul-zero,
+    mul_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-mul, sub-eq-zero,
+    sub_self, ∑◌, ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, Fin, Nonempty, PEmpty, ap, ap₂, codes, dec, enc, fun_ext, fun_ext⁻, in_all, in_eq, in_ex,
-    in_refl, law, obtain, obtain₂, out_all, out_eq, refl, subst, sym, witness₂, ℕ, ↔_mp, ∀ᵖ, ∃, ∃ᵖ,
-    ∃₂, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧
+    Coded, Enc, Mere, ap, ap₂, by_prf, dec, decode, enc, fun_ext⁻, in_eq, in_ex, in_exists, in_refl,
+    nonempty_elim, obtain, of_true, out_eq, out_ex, recode, refl, subst, sym, Ω, ℤ, ↔_mpr, ⇑, ⇓, ∃,
+    ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌-◌, ◌•◌, ◌•⟬◌⟭◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧,
+    ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Bijective, Equiv-equiv_like-coe, Finite, PEmpty-coded, Set, Set-has_membership, Surjective,
-    Unit', le_antisymm, ◌''◌, ◌→₀◌, ◌∘◌, ｛◌｝ˢ
-from mathlib.RingTheory.Extension.Generators use Algebra-Generators-coded
+    ChainCompletePartialOrder-to_partial_order, Decidable-coded, DecidableEq, False-is_empty,
+    Finite, Finset-set_like-coe, Finsupp-coded, Finsupp-decidable_eq, Finsupp-has_zero, Fintype,
+    Fintype-coded, Fintype-fast_subsingleton, Quotient, Set, Set-complete_atomic_boolean_algebra,
+    Set-has_le, Set-has_membership, Set-has_union, Surjective, classical_eq, le_trans, subset_trans,
+    ⋃◌, ◌⊆◌, ⟦◌⟧⟨◌⟩
 use mathlib.RingTheory.Extension.Presentation as Up
 from mathlib.RingTheory.FinitePresentation use
-    Algebra-FinitePresentation-mv_polynomial, Algebra-FinitePresentation-self
-from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Ideal.Maps use RingHom-is_two_sided_ker
-from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-comm_ring, Ideal-has_quotient
-from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-Quotient-algebra
-from mathlib.RingTheory.TensorProduct.Basic use Algebra-TensorProduct-non_assoc_semiring
-from std.Equiv use ◌≃◌
-from std.Fin use val
-mod AddMonoidAlgebra where
-  pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coded, coeff-add, coeff-single, is_scalar_tower, of_coeff, of_coeff-finsupp_sum, semiring
-  pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use lsingle_apply
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Basic.AddMonoidAlgebra use map_alg_hom
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use
-      coeff_equiv, single, single_add_hom
-  unfoldable pub from mathlib.Algebra.MonoidAlgebra.Module.AddMonoidAlgebra use
-      coeff_linear_equiv, lsingle
+    Algebra-FinitePresentation-mere, Algebra-FinitePresentation-mv_polynomial,
+    Algebra-FinitePresentation-self
+from mathlib.RingTheory.Ideal.Quotient.Defs use
+    Ideal-Quotient-comm_ring, Ideal-Quotient-one, Ideal-has_quotient
+from mathlib.RingTheory.Ideal.Quotient.Operations use
+    Ideal-Quotient-algebra, Ideal-Quotient-is_scalar_tower, Ideal-algebra_quotient
+from mathlib.RingTheory.TensorProduct.Basic use
+    Algebra-TensorProduct-algebra, Algebra-TensorProduct-left_algebra,
+    Algebra-TensorProduct-semiring
 mod AlgEquiv where
   pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use
-      apply_symm_apply, bijective, coe-to_alg_hom, commutes
-  pub from mathlib.Algebra.Algebra.Tower.AlgEquiv use restrict_scalars
-  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use symm, to_alg_hom
+      coe-to_alg_hom, surjective, symm_apply_apply, to_alg_hom
+  pub from mathlib.Algebra.Algebra.Tower.AlgEquiv use restrict_scalars, restrict_scalars_apply
+  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use of_alg_hom, symm
 mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use
-      alg_hom_class, coe-id, comp-to_ring_hom, comp_apply, id
-  pub from mathlib.RingTheory.Ideal.Maps.AlgHom use comap-ker
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use cancel_right, comp, comp_apply, ext, id, id_apply
+  pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars_apply
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use of_linear_map, to_linear_map
 
 pub mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use algebra_map_self, smul_def
-  pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id_apply
-  pub from mathlib.RingTheory.Extension.Generators.Algebra use Generators
-  pub from mathlib.RingTheory.Extension.Generators.Algebra.Generators use σ as Generators-σ
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, subset-adjoinᵖ
+  pub from mathlib.RingTheory.Extension.Presentation.Basic.Algebra use Presentation
+  pub from mathlib.RingTheory.Extension.Presentation.Basic.Algebra.Presentation use
+      Quotient as Presentation-Quotient
+  pub from mathlib.RingTheory.Extension.Presentation.Submersive.Algebra use
+      PreSubmersivePresentation, SubmersivePresentation
   pub from mathlib.RingTheory.FinitePresentation.Algebra use FinitePresentation
+  pub from mathlib.RingTheory.FiniteType.Algebra use FiniteType
+  unfoldable pub from mathlib.Algebra.Algebra.BasicCasts.Algebra use of_subsemiring-cast
   unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Algebra use cast_subalgebra_hom
 
   pub mod FinitePresentation where
-    pub from mathlib.RingTheory.FinitePresentation.Algebra.FinitePresentation use
-        equiv, ker-Fg_of_Surjective, out, quotient
+    pub from mathlib.RingTheory.FinitePresentation.Algebra.FinitePresentation use quotient
+
+  pub mod FiniteType where
+    pub from mathlib.RingTheory.FiniteType.Algebra.FiniteType use adjoin_of_Finite
 
   pub mod Generators where
     pub from mathlib.RingTheory.Extension.Generators.Algebra.Generators use
-        Ring, aeval-val-Surjective, aeval-val-σ, algebra_map-Surjective, algebra_map_apply,
-        algebra_ring, base_change-val, coded, comp, comp-val, is_scalar_tower_ring, ker,
-        ker-eq-ker-aeval-val, ker-mv_polynomial, ker-naive, ker-of_alg_equiv, localization_away,
-        localization_away-val, mk, mv_polynomial, of_defaults, reindex-val
-    unfoldable pub from mathlib.RingTheory.Extension.Generators.Algebra.Generators use
-        base_change, naive, of_alg_equiv, of_surjective, of_surjective_algebra_map, reindex
+        Ring, aeval-val-σ, algebra_map_apply, is_scalar_tower_ring, ker, σ
+    unfoldable pub from mathlib.RingTheory.Extension.Generators.Algebra.Generators use naive
+
+  pub mod PreSubmersivePresentation where
+    pub from mathlib.RingTheory.Extension.Presentation.Submersive.Algebra.PreSubmersivePresentation use
+        jacobi_matrix, jacobi_matrix_apply, jacobian, jacobian-eq-jacobi_matrix-det
+
+  pub mod Presentation where
+    pub from mathlib.RingTheory.Extension.Presentation.Basic.Algebra.Presentation use
+        aeval-val-relation, quotient_equiv, quotient_equiv-mk, span-range-relation-eq-ker
+    unfoldable pub from mathlib.RingTheory.Extension.Presentation.Basic.Algebra.Presentation use
+        naive
 
   pub mod TensorProduct where
-    pub from mathlib.LinearAlgebra.TensorProduct.RightExactness.Algebra.TensorProduct use
-        l_tensor-ker
     pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
-        algebra_map_apply, include_right, include_right_apply
+        ext_ring, include_right_apply
     pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use map, map-tmul
+    unfoldable pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
+        alg_hom_of_linear_map_tensor_product, lift
 
-mod Bijective where
-  pub from mathlib.Logic.Function.Basic.Bijective use injective, surjective
-  pub from mathlib.Logic.Function.Defs.Bijective use id, «unfold»
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use self_comp_symm, symm
-  pub from mathlib.Logic.Equiv.Set.Equiv use range-eq-univ
-  unfoldable pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_equiv
-
-mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use
-      prod, sum, sum-single, sum-single-add-single
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      map_domain, map_domain-single, map_domain-zero, prod-map_domain_index_inj
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use coded
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single, single-eq-zero
-  unfoldable pub from mathlib.Algebra.Group.Finsupp.Finsupp use single_add_hom
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use lsingle
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum, sum-const-zero
+  pub from mathlib.Data.Finset.Image.Finset use coe-image, image
+  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, univ
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
 
 mod Ideal where
-  pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fg
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
-      comap-Injective_of_Surjective, comap-comapₐ, comap-idₐ, comap-map_of_Bijective,
-      comap-map_of_Surjective', map-mapₐ, map-span, mem-map_of_mem
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use
-      span, span-empty, span-le, span-union, subset-span
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fgᵖ
-  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap, map
-  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use
-      quotient_ker_alg_equiv_of_right_inverse
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use mem-span-range_iff_exists_fun
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span, span-le
 
   pub mod Fg where
     pub from mathlib.RingTheory.Finiteness.Defs.Ideal.Fg use fold
 
   pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use mkₐ, mkₐ-eq-mk, mkₐ-ker
+    pub from mathlib.RingTheory.Ideal.Quotient.Basic.Ideal.Quotient use mk-span-range
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk-Surjective
+    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use
+        liftₐ-comp, mkₐ, mkₐ-eq-mk
     unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use lift, mk
-
-mod IsLocalization where
-  pub from mathlib.RingTheory.Localization.Away.Basic.IsLocalization use Away
-
-  pub mod Away where
-    pub from mathlib.RingTheory.MvPolynomial.Localization.IsLocalization.Away use
-        mv_polynomial_quotient_equiv, mv_polynomial_quotient_equiv_apply
+    unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use liftₐ
 
 mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Defs.IsScalarTower use right
-  pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom_apply
+  pub from mathlib.Algebra.Algebra.Subalgebra.Tower.IsScalarTower use subalgebra
   pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map-eq
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
+
+mod LinearMap where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      of_class, restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂, mk₂', mk₂'ₛₗ
+
+mod Matrix where
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, unwrap
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of
+
+mod Meta where
+  pub mod FastSubsingleton where
+    pub from mathlib.Lean.Meta.CongrTheorems.Meta.FastSubsingleton use «elim»
 
 mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
-      AlgHom-C, AlgHom-ext, C, C-mul-X-eq-monomial, C_apply, C·, X-pow-eq-monomial, algebra_map-eq,
-      induction_on, monomial-eq, monomial·
-  pub from mathlib.Algebra.MvPolynomial.CommRing.MvPolynomial use C-neg
-  pub from mathlib.Algebra.MvPolynomial.Equiv.MvPolynomial use
-      aeval-Injective_iff_of_IsEmpty, sum_alg_equiv, sum_alg_equiv-X-inl, sum_alg_equiv-X-inr,
-      sum_alg_equiv-comp-rename-inr
+  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use AlgHom-ext, X, coeffs
   pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
-      aeval-X, aeval-monomial, aeval_def, aeval_tower-C, aeval_tower-X, aeval·, comp-aeval, eval₂,
-      eval₂-comp_left, map-C, map-X, map·
-  pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use
-      aeval-comp-rename, aeval-rename, rename, rename-comp-rename, rename-id, rename·
-  pub from mathlib.RingTheory.MvPolynomial.Tower.MvPolynomial use
-      aeval-C-comp_left, aeval-map-algebra_map
-  pub from mathlib.RingTheory.Polynomial.Basic.MvPolynomial use ker-map_alg_hom
+      aeval, aeval-X, aeval·, map, map-Injective, map·, mem-range-map_iff_coeffs-subset
+  pub from mathlib.Algebra.MvPolynomial.PDeriv.MvPolynomial use pderiv-map
+  pub from mathlib.RingTheory.MvPolynomial.Tower.MvPolynomial use aeval-map-algebra_map
   pub from mathlib.RingTheory.TensorProduct.MvPolynomial.MvPolynomial use
-      algebra_tensor_alg_equiv, algebra_tensor_alg_equiv-tmul, algebra_tensor_alg_equiv_symm_X
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use X, monomial
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use
-      aeval, aeval_tower, map, map_alg_hom
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use rename_equiv
+      algebra_tensor_alg_equiv, algebra_tensor_alg_equiv_symm_map
 
-mod Nat where
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card-eq-Fintype-card, card_congr
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-  unfoldable pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod Quotient where
+  pub from mathlib.Data.Quot.Quotient use map'
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
 mod RingHom where
-  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, id_apply
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use
-      Injective-iff_ker-eq-bot, comap-ker, ker-coe-to_ring_hom, ker-equiv, mem-ker
-  unfoldable pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker
-  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.RingHom use
-      ker_lift, quotient_ker_equiv_of_right_inverse
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use fun_like
+  pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix_apply
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.RingHom use map-det
+  pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker, mem-ker
+  unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use range
+  unfoldable pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use
-      Sum-elim_range, image-univ, range-comp, range-const, range-eq-empty, range-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Basic.Set use subset-union_left, subset-union_right, subset-univ
+  pub from mathlib.Data.Set.Finite.Lattice.Set use finite-i_union
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff, image-univ, preimage-range, range-comp
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use subset-i_union, subset-i_union_of_subset
+  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, coded
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
   pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, to_finset
-    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use union, univ
+    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use i_union
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-mod Submodule where
-  pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fgᵖ
+mod TensorProduct where
+  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul-zero
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+      lift, lift_add_hom, lift_aux
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul
 
-  pub mod Fg where
-    pub from mathlib.RingTheory.Finiteness.Defs.Submodule.Fg use iff_exists_Fin_generating_family
-
-  pub mod Quotient where
-    unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inr-at
-  pub from mathlib.Core.Data.Sum.Basic.Sum use elim_inl, elim_inr
-  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+  pub mod AlgebraTensorModule where
+    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+        lift
 
 mod Root where
-  pub mod Unit where
-    pub from mathlib.Core.Prelude.Unit use unit
+  pub from mathlib.Prelude.Base use mere
+
+  pub mod TensorProduct where
+    pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul-zero
 
 pub mod Algebra where
-  -- A presentation of an `R`-algebra `S` is a family of
-  -- generators with `σ → MvPolynomial ι R`: The assignment of
-  -- each relation to a polynomial in the generators.
-  pub record Presentation {ℓ κ μ ν} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄
-      (ι : Type μ) ⦃cι : Coded ι⦄ (σ : Type ν) ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-      ⦃algRS : Algebra R S⦄ : Type (ν ⊔ ℓ ⊔ κ ⊔ μ) where
-    pub to_generators : Generators R S ι
-    pub open to_generators use *
-    -- The assignment of each relation to a polynomial in the generators.
-    pub relation : σ → Generators.Ring to_generators
-    -- The relations span the kernel of the canonical map.
-    pub span_range_relation_eq_ker' : Ideal.span (Set.range relation) ≐ Generators.ker to_generators
-
   pub mod Presentation where
-    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ}
-        ⦃cι : Coded ι⦄ where
-      instance pub coded {ν} :
-          {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          → Coded (Presentation R S ι σ)
-      coded = hlevel (codes, Generators.coded, Finsupp.coded, AddMonoidAlgebra.coded)
-
-      pub of_defaults-algebra_map_eq {ν} :
-          ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (val : ι → S)
-          → algebra_map
-              (MvPolynomial ι R)
-              S
-              ⦃i = RingHom.to_algebra (MvPolynomial.aeval val).to_ring_hom⦄
-            ≐ RingHomClass.to_ring_hom (MvPolynomial.aeval {R = R} val)
-      unfolding DFunLike.coe RingHomClass.to_ring_hom
-      of_defaults-algebra_map_eq val = in_refl
-
-      abbrev pub of_defaults {ν} :
-          {σ : Type ν} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (val : ι → S)
-          (σ' : S → MvPolynomial ι R) (aeval_val_σ' : (s : S) → MvPolynomial.aeval· val (σ' s) ≐ s)
-          (relation : σ
-            → Generators.Ring (
-                Generators.mk val σ' aeval_val_σ'
-                  (RingHom.to_algebra (MvPolynomial.aeval val).to_ring_hom)
-                  (of_defaults-algebra_map_eq {ν} val)))
-          (span_range_relation_eq_ker : Ideal.span (Set.range relation)
-            ≐ Generators.ker (
-                Generators.mk val σ' aeval_val_σ'
-                  (RingHom.to_algebra (MvPolynomial.aeval val).to_ring_hom)
-                  (of_defaults-algebra_map_eq {ν} val)))
-          → Presentation R S ι σ
-      of_defaults val σ' aeval_val_σ' relation span_range_relation_eq_ker = record {
-        to_generators = Generators.of_defaults val σ' aeval_val_σ';
-        relation = relation;
-        span_range_relation_eq_ker' = span_range_relation_eq_ker;
-      }
-
-      pub span-range-relation-eq-ker {ν} :
-          {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          (p : Presentation R S ι σ)
-          → Ideal.span (Set.range p.relation) ≡ Generators.ker p.to_generators
-      span-range-relation-eq-ker p = dec p.span_range_relation_eq_ker'
-
-      pub aeval-val-relation {ν} :
-          {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          (P : Presentation R S ι σ) (i : σ)
-          → MvPolynomial.aeval· P.val (P.relation i) ≡ 𝟘
-      unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-      aeval-val-relation P i =
-          ↔_mp
-            (RingHom.mem-ker
-              ⦃rhF = AlgHomClass-to_ring_hom_class {R = R} ⦃i = AlgHom.alg_hom_class⦄⦄)
-            (subst (λ I. P.relation i ∈ I)
-              (span-range-relation-eq-ker P ∙ Generators.ker-eq-ker-aeval-val P.to_generators)
-              (dec (
-                Set.Subset.unfold (Ideal.subset-span {s = Set.range P.relation}) (P.relation i)
-                  (dec (in_ex i in_refl)))))
-
-      pub relation-mem-ker {ν} :
-          {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          (P : Presentation R S ι σ) (i : σ)
-          → P.relation i ∈ Generators.ker P.to_generators
-      unfolding Set.Subsetᵖ Set.Unwrapᵖ Set.range ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      relation-mem-ker P i =
-          rw (← span-range-relation-eq-ker P)
-            ((Ideal.subset-span {s = Set.range P.relation}) ⬝ P.relation i ⬝ in_ex i (in_eq refl))
-
-      -- The polynomial algebra w.r.t. a family of generators modulo a family of relations.
-      abbrev pub Quotient {ν} :
-          {σ : Type ν} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          (P : Presentation R S ι σ)
-          → Type (ℓ ⊔ μ)
-      Quotient P = Generators.Ring P.to_generators ⧸ Generators.ker P.to_generators
-
-    pub mod Quotient where
-      abbrev pub coded {ℓ κ μ ν} :
-          {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-          {σ : Type ν} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          {P : Presentation R S ι σ}
-          → Coded (Quotient P)
-      coded = HasQuotient.Quotient-coded
-
-    unfoldable abbrev pub quotient_equiv-cast {ℓ κ μ ν} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
-        {α₄ : Type ν} ⦃rα₁ : CommRing α₁⦄ ⦃rα₂ : CommRing α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄
-        {a : Presentation α₁ α₂ α₃ α₄}
-        (x : let instance ia = Generators.algebra_ring a.to_generators in
-          (Generators.Ring a.to_generators
-            ⧸ RingHom.ker {R = Generators.Ring a.to_generators} α₂
-                (of_id (Generators.Ring a.to_generators) α₂))
-          ≃ₐ⟨ Generators.Ring a.to_generators ⟩ α₂)
-        → ◌≃ₐ⟨◌⟩◌
-            (Quotient a)
-            (Generators.Ring a.to_generators)
-            α₂
-            ⦃algRB = Generators.algebra_ring a.to_generators⦄
-    unfolding of_id DFunLike.coe Ideal.comap RingHom.ker
-    quotient_equiv-cast x = x
+    -- The coefficients of a presentation are the coefficients of the relations.
+    unfoldable pub coeffs {ℓ κ μ ν} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+        {σ : Type ν} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        (P : Presentation R S ι σ)
+        → Set R
+    coeffs {σ} P = ⋃ λ (i : σ). ⟦ MvPolynomial.coeffs (P.relation i) ⟧
 
     mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ}
         ⦃cι : Coded ι⦄ {σ : Type ν} where
-      -- `Quotient P` is `Algebra.Generators.Ring P.to_generators`-isomorphic to
-      -- `S` and in particular `R`-isomorphic to `S`.
-      unfoldable pub quotient_equiv :
+      pub coeffs-relation-subset-coeffs :
+          ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ} (x : σ)
+          → ⟦ MvPolynomial.coeffs (P.relation x) ⟧ ⊆ coeffs P
+      unfolding coeffs
+      coeffs-relation-subset-coeffs x = Set.subset-i_union_of_subset x (Std.le_refl _)
+
+      pub Finite-coeffs :
+          ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃finσ : Finite σ⦄
+          {P : Presentation R S ι σ}
+          → Set.Finite (coeffs P)
+      unfolding coeffs
+      Finite-coeffs = grind (Set.finite-i_union, Finset.Finite-to_set)
+
+      -- The core of a presentation is the subalgebra generated by the coefficients of the
+      -- relations.
+      unfoldable pub core :
           ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (P : Presentation R S ι σ)
-          → (Quotient P ≃ₐ⟨ Generators.Ring P.to_generators ⟩ S)
-              ⦃algRB = Generators.algebra_ring P.to_generators⦄
-      quotient_equiv P =
-          let instance iP = Generators.algebra_ring P.to_generators in
-          quotient_equiv-cast {a = P} (
-            Ideal.quotient_ker_alg_equiv_of_right_inverse {g = Generators-σ P.to_generators} (
-              in_all λ _.
-                rw (of_id_apply, Generators.algebra_map_apply, Generators.aeval-val-σ) in_refl))
+          → Subalgebra ℤ R
+      core P = adjoin ℤ (coeffs P)
 
-      mod _ ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          (P : Presentation R S ι σ) where
-        pub quotient_equiv-mk : (p : Generators.Ring P.to_generators)
-            → let instance iP = Generators.algebra_ring P.to_generators in
-              ⟦ quotient_equiv P ⟧ (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ p)
-              ≡ ⟦ algebra_map (Generators.Ring P.to_generators) S ⟧ p
-        unfolding quotient_equiv of_id Ideal.Quotient.lift Ideal.Quotient.mk
-            Ideal.quotient_ker_alg_equiv_of_right_inverse RingHom.ker_lift
-        quotient_equiv-mk p = refl
-
-        pub quotient_equiv_symm : (x : S)
-            → let instance iP = Generators.algebra_ring P.to_generators in
-              ⟦ AlgEquiv.symm (quotient_equiv P) ⟧ x
-              ≡ ⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧
-                  (Generators-σ P.to_generators x)
-        unfolding mathlib.Core.Core.Quotient.mk AlgEquiv.symm quotient_equiv quotient_equiv-cast
-            of_id Ideal.quotient_ker_alg_equiv_of_right_inverse MulEquiv.symm RingEquiv.symm
-            RingHom.quotient_ker_equiv_of_right_inverse Submodule.Quotient.mk ◌≡ᵖ◌
-        quotient_equiv_symm x = refl
-
-        -- Dimension of a presentation defined as the cardinality of the generators
-        -- minus the cardinality of the relations.
-        --
-        -- Note: this definition is completely non-sensical for non-finite presentations and
-        -- even then for this to make sense, you should assume that the presentation
-        -- is a complete intersection.
-        unfoldable pub dimension : ℕ
-        dimension = Nat.card ι - Nat.card σ
-
-        pub Fg-ker : ⦃finσ : Finite σ⦄ → Ideal.Fg (Generators.ker P.to_generators)
-        Fg-ker = Ideal.Fg.fold (
-            ∣ (Set.Finite.to_finset (Set.Finite.range P.relation),
-              rw (Set.Finite.coe-to_finset (Set.Finite.range P.relation))
-                (span-range-relation-eq-ker P)) ∣₁)
-
-    pub mod Quotient where
-      -- If a presentation is finite, the corresponding quotient is
-      -- of finite presentation.
-      pub finite_presentation {ℓ κ μ ν} :
-          {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-          {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          (P : Presentation R S ι σ) ⦃finσ : Finite σ⦄ ⦃finι : Finite ι⦄
-          → FinitePresentation R (Quotient P)
-      finite_presentation P = search (Fg-ker, FinitePresentation.quotient)
-
-    pub FinitePresentation-of_IsFinite {ℓ κ μ ν} :
+    pub coeffs-subset-core {ℓ κ μ ν} :
         {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
         {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-        ⦃finσ : Finite σ⦄ ⦃finι : Finite ι⦄ (P : Presentation R S ι σ)
-        → FinitePresentation R S
-    FinitePresentation-of_IsFinite {R} P =
-        let instance ist = Generators.is_scalar_tower_ring P.to_generators {R₀ = R} in
-        FinitePresentation.equiv ⦃fpRA = Quotient.finite_presentation P⦄
-          (AlgEquiv.restrict_scalars R ⦃algSB = _⦄ (quotient_equiv P))
+        (P : Presentation R S ι σ)
+        → coeffs P ⊆ ⟦ core P ⟧
+    unfolding core
+    coeffs-subset-core P = of_true (simp subset-adjoinᵖ)
 
-    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-        ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃fpRS : FinitePresentation R S⦄ where
-      pub exists_Presentation-Fin : ∃₂ λ (n m : ℕ). Nonempty (Presentation R S (Fin n) (Fin m))
-      unfolding Generators.of_surjective Ideal.Fgᵖ RingHom.ker Submodule.Fgᵖ
-      exists_Presentation-Fin = obtain₂ (FinitePresentation.out {R = R} {A = S}) λ n f hf.
-          let hfg : Submodule.Fg (RingHom.ker {R = MvPolynomial (Fin n) R} S f.to_ring_hom) =
-            hf.1 in
-          obtain₂ (Submodule.Fg.iff_exists_Fin_generating_family.0 hfg) λ m v' hv.
-            let e0 : MvPolynomial.aeval (λ x. ⟦ f ⟧ (MvPolynomial.X x)) ≡ f =
-              MvPolynomial.AlgHom-ext (MvPolynomial.aeval-X _) in
-            witness₂ n m (
-              Nonempty.intro (record {
-                to_generators =
-                    Generators.of_surjective (λ x. ⟦ f ⟧ (MvPolynomial.X x)) (rw e0 hf.0);
-                relation = v';
-                span_range_relation_eq_ker' = in_eq (
-                    hv
-                    ∙ ap
-                        (λ (g : MvPolynomial (Fin n) R →ₐ⟨ R ⟩ S).
-                          RingHom.ker {R = MvPolynomial (Fin n) R} S g.to_ring_hom)
-                        (sym e0));
-              }))
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ {σ : Type ν} where
+      pub coeffs-relation-subset-core :
+          ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ} (x : σ)
+          → ⟦ MvPolynomial.coeffs (P.relation x) ⟧ ⊆ ⟦ core P ⟧
+      coeffs-relation-subset-core x =
+          grind (coeffs-subset-core, coeffs-relation-subset-coeffs, subset_trans)
 
-      -- The index of generators to `Algebra.Presentation.of_finite_presentation`.
-      unfoldable pub of_finite_presentation_vars : ℕ
-      of_finite_presentation_vars = Exists.choose (enc exists_Presentation-Fin)
-
-      -- The index of relations to `Algebra.Presentation.of_finite_presentation`.
-      unfoldable pub of_finite_presentation_rels : ℕ
-      of_finite_presentation_rels = Exists.choose (Exists.choose_spec (enc exists_Presentation-Fin))
-
-      -- An arbitrary choice of a finite presentation of a finitely presented algebra.
-      unfoldable pub of_finite_presentation :
-          Presentation R S (Fin of_finite_presentation_vars) (Fin of_finite_presentation_rels)
-      unfolding of_finite_presentation_rels of_finite_presentation_vars
-      of_finite_presentation =
-          Nonempty.some (Exists.choose_spec (Exists.choose_spec (enc exists_Presentation-Fin)))
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
-        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} where
-      -- Transport a presentation along an algebra isomorphism.
-      unfoldable pub of_alg_equiv {ℓ₅} :
+      -- The core, as a type.
+      unfoldable pub Core :
           ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (P : Presentation R S ι σ)
-          {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄ (e : S ≃ₐ⟨ R ⟩ T)
-          → Presentation R T ι σ
-      of_alg_equiv P {T} e =
-          let x : Generators R T ι = Generators.of_alg_equiv P.to_generators e in
-          record {
-            to_generators = x;
-            relation = λ i. P.relation i;
-            span_range_relation_eq_ker' =
-                in_eq (simp (out_eq P.span_range_relation_eq_ker', Generators.ker-of_alg_equiv _));
-          }
+          → Type ℓ
+      Core P = ↥ (core P)
 
-      mod _ {ℓ₅} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          (P : Presentation R S ι σ) {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄
-          ⦃algRT : Algebra R T⦄ (e : S ≃ₐ⟨ R ⟩ T) where
-        pub of_alg_equiv-to_generators :
-            (of_alg_equiv P e).to_generators ≡ Generators.of_alg_equiv P.to_generators e
-        unfolding of_alg_equiv Generators.of_alg_equiv
-        of_alg_equiv-to_generators = refl
+    pub mod Core where
+      instance unfoldable abbrev pub coded {ℓ κ μ ν} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+          {σ : Type ν} {rR : CommRing R} {rS : CommRing S}
+          {algRS : let instance irR = rR in let instance irS = rS in Algebra R S}
+          {P : Presentation R S ι σ ⦃rR = rR⦄ ⦃rS = rS⦄ ⦃algRS = algRS⦄}
+          → Coded (Core ⦃rR = rR⦄ ⦃rS = rS⦄ ⦃algRS = algRS⦄ P)
+      unfolding Core
+      coded = Subtype.coded
 
-        pub of_alg_equiv-relation : (i : σ) → (of_alg_equiv P e).relation i ≡ P.relation i
-        unfolding of_alg_equiv
-        of_alg_equiv-relation i = refl
+      mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ}
+          ⦃cι : Coded ι⦄ {σ : Type ν} where
+        mod _ {rR : CommRing R} {rS : CommRing S}
+            {algRS : let instance irR = rR in let instance irS = rS in Algebra R S}
+            {P : Presentation R S ι σ ⦃rR = rR⦄ ⦃rS = rS⦄ ⦃algRS = algRS⦄} where
+          unfoldable abbrev pub wrap :
+              (x : let instance irR = rR in ↥ (core ⦃rS = rS⦄ ⦃algRS = algRS⦄ P))
+              → Core ⦃rR = rR⦄ ⦃rS = rS⦄ ⦃algRS = algRS⦄ P
+          unfolding Core
+          wrap x = x
 
-        pub dimension-of_alg_equiv : dimension (of_alg_equiv P e) ≡ dimension P
-        unfolding dimension of_alg_equiv
-        dimension-of_alg_equiv = refl
+          unfoldable abbrev pub unwrap : (x : Core ⦃rR = rR⦄ ⦃rS = rS⦄ ⦃algRS = algRS⦄ P)
+              → let instance irR = rR in ↥ (core ⦃rS = rS⦄ ⦃algRS = algRS⦄ P)
+          unfolding Core
+          unwrap x = x
 
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-        ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (h : Bijective ⟦ algebra_map R S ⟧) where
-      -- If `algebra_map R S` is bijective, the empty generators are a presentation with no
-      -- relations.
-      unfoldable pub of_bijective_algebra_map {μ ν} : Presentation R S (PEmpty {μ}) (PEmpty {ν})
-      of_bijective_algebra_map =
-          let x : Generators R S (PEmpty {μ}) =
-            Generators.of_surjective_algebra_map (Bijective.surjective h) in
-          record {
-            to_generators = x;
-            relation = PEmpty.elim {ℓ ⊔ μ, ν};
-            span_range_relation_eq_ker' =
-                unfold Generators.of_surjective Generators.of_surjective_algebra_map DFunLike.coe in
-                rw (Set.range-eq-empty,
-                    Ideal.span-empty ⦃sα = AddMonoidAlgebra.semiring {R = R} {M = PEmpty {μ} →₀ ℕ}⦄)
-                  (in_eq (sym (
-                      (RingHom.Injective-iff_ker-eq-bot _).0
-                        (MvPolynomial.aeval-Injective_iff_of_IsEmpty.1 (Bijective.injective h)))));
-          }
+        mod _ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+            {P : Presentation R S ι σ} where
+          pub comm_ring-wrap_unwrap : (a : Core P) → wrap (unwrap a) ≐ a
+          unfolding Core
+          comm_ring-wrap_unwrap _ = in_refl
 
-      pub of_bijective_algebra_map-dimension {μ ν} : dimension (of_bijective_algebra_map {μ, ν}) ≡ 0
-      unfolding dimension Nat.sub
-      of_bijective_algebra_map-dimension =
-          rw (Nat.card-eq-Fintype-card, Fintype.card-eq-zero, Nat.card-eq-Fintype-card,
-              Fintype.card-eq-zero)
-            refl
+          pub comm_ring-unwrap_wrap : (b : ↥ (core P)) → unwrap (wrap b) ≐ b
+          unfolding Core
+          comm_ring-unwrap_wrap _ = in_refl
 
-    -- The canonical `R`-presentation of `R` with no generators and no relations.
-    unfoldable pub id {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Presentation R R (PEmpty {κ}) (PEmpty {μ})
-    unfolding DFunLike.coe
-    id R = of_bijective_algebra_map Bijective.id
+          instance abbrev pub comm_ring : CommRing (Core P)
+          comm_ring = CommRing.along wrap unwrap comm_ring-wrap_unwrap comm_ring-unwrap_wrap
 
-    pub id-dimension {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → dimension (id {ℓ, κ, μ} R) ≡ 0
-    unfolding id
-    id-dimension = simp of_bijective_algebra_map-dimension
+      mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ}
+          ⦃cι : Coded ι⦄ {σ : Type ν} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ} where
+        instance abbrev pub wrap-cast : Wrap (Core P)
+        wrap-cast = record { Inner = ↥ (core P); fn = wrap }
 
-    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (ι : Type κ) ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄ where
-      -- The canonical `R`-presentation of the polynomial algebra `MvPolynomial ι R`,
-      -- with generators `X` indexed by `ι` and no relations.
-      unfoldable pub mv_polynomial {μ} : Presentation R (MvPolynomial ι R) ι (PEmpty {μ})
-      mv_polynomial =
-          let x : Generators R (MvPolynomial ι R) ι = Generators.mv_polynomial R ι in
-          record {
-            to_generators = x;
-            relation = PEmpty.elim;
-            span_range_relation_eq_ker' =
-                rw (Set.range-eq-empty, Generators.ker-mv_polynomial) (in_eq Ideal.span-empty);
-          }
+        instance abbrev pub unwrap-cast : Unwrap (Core P)
+        unwrap-cast = record { Inner = ↥ (core P); fn = unwrap }
 
-      pub mv_polynomial-relation {μ} : (mv_polynomial {μ}).relation ≡ PEmpty.elim
-      unfolding mv_polynomial PEmpty.elim
-      mv_polynomial-relation = refl
+    from Core use coded as Core-coded, comm_ring as Core-comm_ring
 
-    pub dimension-mv_polynomial {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃rR : CommRing R⦄
-        → dimension (mv_polynomial {ℓ, κ, μ} R ι) ≡ Nat.card ι
-    unfolding dimension Nat.card Nat.sub
-    dimension-mv_polynomial = rw (Nat.card-eq-Fintype-card {α = PEmpty}, Fintype.card-eq-zero) refl
+    unfoldable abbrev pub algebra_core_base-cast {ℓ κ μ ν} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+        {α₄ : Type ν} ⦃rα₁ : CommRing α₁⦄ ⦃rα₂ : CommRing α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄
+        {a : Presentation α₁ α₂ α₃ α₄} (x : ↥ (core a) →+* α₁)
+        → Core a →+* α₁
+    unfolding Core
+    algebra_core_base-cast x = x
 
-  from Presentation use coded as Presentation-coded
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ {σ : Type ν} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        {P : Presentation R S ι σ} where
+      instance abbrev pub algebra_core_base : Algebra (Core P) R
+      algebra_core_base = record {
+        to_smul = record { smul = λ a a'. Core.unwrap a • a' };
+        algebra_map = algebra_core_base-cast (algebra_map (↥ (core P)) R);
+        laws = unfold Core in (Subalgebra.to_algebra (core P)).laws;
+      }
 
-  pub mod Generators where
-    pub ker-localization_away {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃algRS : Algebra R S⦄ (r : R) ⦃awayrS : IsLocalization.Away r S⦄
-        → ker (localization_away S r) ≡ Ideal.span ｛ MvPolynomial.C· r * MvPolynomial.X tt - 𝟙 ｝ˢ
-    unfolding RingHom.ker
-    ker-localization_away {R} {S} r =
-        let I = Ideal.span ｛ MvPolynomial.C· r * MvPolynomial.X Root.Unit.unit - 𝟙 ｝ˢ in
-        let e = IsLocalization.Away.mv_polynomial_quotient_equiv S r in
-        let f = AlgEquiv.to_alg_hom e in
-        let q = Ideal.Quotient.mkₐ R I in
-        let g =
-          RingHomClass.to_ring_hom {α = MvPolynomial Unit' R} {β = MvPolynomial Unit' R ⧸ I} q in
-        ker-eq-ker-aeval-val (localization_away S r)
-        ∙ ap (RingHom.ker {R = MvPolynomial Unit' R} S) (
-            MvPolynomial.AlgHom-ext λ i.
-              MvPolynomial.aeval-X _ i
-              ∙ localization_away-val S r i
-              ∙ sym (
-                  AlgHom.comp_apply f q (MvPolynomial.X i)
-                  ∙ fun_ext⁻ (AlgEquiv.coe-to_alg_hom e) (⟦ q ⟧ (MvPolynomial.X i))
-                  ∙ ap (λ y. ⟦ e ⟧ y) (fun_ext⁻ (Ideal.Quotient.mkₐ-eq-mk R I) (MvPolynomial.X i))
-                  ∙ IsLocalization.Away.mv_polynomial_quotient_equiv_apply S r (MvPolynomial.X i)
-                  ∙ MvPolynomial.aeval-X _ i))
-        ∙ sym (RingHom.ker-coe-to_ring_hom (AlgHom.comp f q))
-        ∙ ap (RingHom.ker {R = MvPolynomial Unit' R} S) (AlgHom.comp-to_ring_hom f q)
-        ∙ sym (
-            RingHom.comap-ker (RingHomClass.to_ring_hom {α = MvPolynomial Unit' R ⧸ I} {β = S} f) g)
-        ∙ ap (Ideal.comap g) (
-            RingHom.ker-coe-to_ring_hom f
-            ∙ (unfold AlgEquiv.to_alg_hom DFunLike.coe Ideal.comap in refl)
-            ∙ RingHom.ker-equiv {S = S} e)
-        ∙ Ideal.Quotient.mkₐ-ker R I
+      instance pub faithful_smul_core : FaithfulSMul (Core P) R
+      unfolding Core
+      faithful_smul_core = Subalgebra.faithful_smul_subtype_mem (core P)
 
-  pub mod Presentation where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄
-        ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ (r : R) ⦃awayrS : IsLocalization.Away r S⦄ where
-      pub localization_away-span-range-relation-eq-ker :
-          Ideal.span (Set.range λ (_ : Unit {0}). MvPolynomial.C· r * MvPolynomial.X tt - 𝟙)
-          ≐ Generators.ker (Generators.localization_away S r)
-      localization_away-span-range-relation-eq-ker =
-          rw Set.range-const (in_eq (sym (Generators.ker-localization_away r)))
+    unfoldable abbrev pub algebra_core-cast {ℓ κ μ ν} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄
+        {α₄ : Type ν} ⦃rα₁ : CommRing α₁⦄ ⦃rα₂ : CommRing α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄
+        {a : Presentation α₁ α₂ α₃ α₄} (x : ↥ (core a) →+* α₂)
+        → Core a →+* α₂
+    unfolding Core
+    algebra_core-cast x = x
 
-      -- If `S` is the localization of `R` away from `r`, we can construct a natural presentation of
-      -- `S` as `R`-algebra with a single generator `X` and the relation `r * X - 𝟙 ≡ 𝟘`.
-      abbrev pub localization_away : Presentation R S (Unit {0}) (Unit {0})
-      localization_away =
-          let x : Generators R S Unit = Generators.localization_away S r in
-          record {
-            to_generators = x;
-            relation = λ _. MvPolynomial.C· r * MvPolynomial.X tt - 𝟙;
-            span_range_relation_eq_ker' = localization_away-span-range-relation-eq-ker;
-          }
-
-      pub localization_away-relation :
-          (x : Unit {0}) → localization_away.relation x ≡ MvPolynomial.C· r * MvPolynomial.X tt - 𝟙
-      localization_away-relation x = refl
-
-    pub localization_away-dimension-zero {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃algRS : Algebra R S⦄ (r : R) ⦃awayrS : IsLocalization.Away r S⦄
-        → dimension (localization_away S r) ≡ 0
-    unfolding dimension
-    localization_away-dimension-zero r = rw (tsub_self (Nat.card Unit')) refl
-
-  pub mod Generators where
-    pub C-mul-X-sub-one-mem-ker {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃algRS : Algebra R S⦄ (r : R) ⦃awayrS : IsLocalization.Away r S⦄
-        → MvPolynomial.C· {σ = Unit {0}} r * MvPolynomial.X tt - 𝟙 ∈ ker (localization_away S r)
-    C-mul-X-sub-one-mem-ker {S} r =
-        Presentation.relation-mem-ker (Presentation.localization_away S r) Root.Unit.unit
-
-  pub mod Presentation where
-    algebra_map-tmul_one {ℓ κ μ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-        ⦃sR : CommSemiring R⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
-        ⦃algRB : Algebra R B⦄ (a : A)
-        → ⟦ algebra_map A (A ⊗⟨ R ⟩ B) ⟧ a ≡ a ⊗ₜ⟨ R ⟩ 𝟙
-    algebra_map-tmul_one {R} {A} a =
-        rw (TensorProduct.algebra_map_apply {R = R} a, algebra_map_self {R = A}, RingHom.id_apply a)
-
-    pub span-range-relation-eq-ker-base_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
-        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-        (T : Type ℓ₅) ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄
-        (P : Presentation R S ι σ)
-        → Ideal.span (Set.range λ (i : σ). MvPolynomial.map· (algebra_map R T) (P.relation i))
-          ≡ RingHom.ker
-              (T ⊗⟨ R ⟩ S)
-              (MvPolynomial.aeval {R = T} (Generators.base_change T P.to_generators).val)
-    span-range-relation-eq-ker-base_change {R} {S} {ι} {σ} T P =
-        le_antisymm
-          (Ideal.span-le.1 (
-            Set.range-subset_iff.1 λ y. SetLike.mem-coe.1 (RingHom.mem-ker.1 (
-                MvPolynomial.aeval-map-algebra_map T v (P.relation y)
-                ∙ ap (λ w. MvPolynomial.aeval· w (P.relation y)) bv
-                ∙ sym (ap (λ h. ⟦ h ⟧ (P.relation y)) (MvPolynomial.comp-aeval P.val j))
-                ∙ AlgHom.comp_apply j g (P.relation y)
-                ∙ ap ⟦ j ⟧ (aeval-val-relation P y)
-                ∙ map-zero j))))
-          ((IsConcreteLe.le_iff ⦃leA = _⦄ ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le _⦄).1
-            λ x hx.
-              rw (← AlgEquiv.apply_symm_apply e x, ← M)
-                (Ideal.mem-map_of_mem e (
-                  subst (λ I. ⟦ AlgEquiv.symm e ⟧ x ∈ I) H
-                    (RingHom.mem-ker.1 (key x ∙ RingHom.mem-ker.0 hx)))))
-      where
-        v : ι → T ⊗⟨ R ⟩ S
-        v = (Generators.base_change T P.to_generators).val
-
-        g : MvPolynomial ι R →ₐ⟨ R ⟩ S
-        g = MvPolynomial.aeval P.val
-
-        j : S →ₐ⟨ R ⟩ T ⊗⟨ R ⟩ S
-        j = TensorProduct.include_right
-
-        ir : MvPolynomial ι R →ₐ⟨ R ⟩ T ⊗⟨ R ⟩ MvPolynomial ι R
-        ir = TensorProduct.include_right
-
-        e : T ⊗⟨ R ⟩ MvPolynomial ι R ≃ₐ⟨ T ⟩ MvPolynomial ι T
-        e = MvPolynomial.algebra_tensor_alg_equiv R T
-
-        φ : T ⊗⟨ R ⟩ MvPolynomial ι R →ₐ⟨ R ⟩ T ⊗⟨ R ⟩ S
-        φ = TensorProduct.map (AlgHom.id R T) g
-
-        f : MvPolynomial ι T →ₐ⟨ T ⟩ T ⊗⟨ R ⟩ S
-        f = MvPolynomial.aeval v
-
-        bv : v ≡ λ i. ⟦ j ⟧ (P.val i)
-        bv = fun_ext λ i.
-            Generators.base_change-val T P.to_generators i
-            ∙ sym (TensorProduct.include_right_apply (P.val i))
-
-        kt : (a : T) (p : MvPolynomial ι R) → ⟦ φ ⟧ (a ⊗ₜ⟨ R ⟩ p) ≡ a ⊗ₜ⟨ R ⟩ ⟦ g ⟧ p
-        kt a p =
-            TensorProduct.map-tmul (AlgHom.id R T) g a p
-            ∙ ap (λ (u : T). u ⊗ₜ⟨ R ⟩ ⟦ g ⟧ p) (fun_ext⁻ (AlgHom.coe-id R T) a)
-
-        cP : (a : T) → ⟦ AlgEquiv.symm e ⟧ (MvPolynomial.C· a) ≡ a ⊗ₜ⟨ R ⟩ 𝟙
-        cP a =
-            ap (λ h. ⟦ AlgEquiv.symm e ⟧ (⟦ h ⟧ a)) (sym (MvPolynomial.algebra_map-eq T ι))
-            ∙ AlgEquiv.commutes (AlgEquiv.symm e) a
-            ∙ algebra_map-tmul_one a
-
-        key : (x : MvPolynomial ι T) → ⟦ φ ⟧ (⟦ AlgEquiv.symm e ⟧ x) ≡ ⟦ f ⟧ x
-        key x =
-            MvPolynomial.induction_on x
-              (λ a.
-                ap ⟦ φ ⟧ (cP a)
-                ∙ kt a 𝟙
-                ∙ ap (λ s. a ⊗ₜ⟨ R ⟩ s) (map-one g)
-                ∙ sym (MvPolynomial.AlgHom-C f a ∙ algebra_map-tmul_one a))
-              (λ p q hp hq.
-                ap ⟦ φ ⟧ (map-add (AlgEquiv.symm e) p q)
-                ∙ map-add φ _ _
-                ∙ ap₂ ◌+◌ hp hq
-                ∙ sym (map-add f p q))
-              λ p i hp.
-                ap ⟦ φ ⟧ (map-mul (AlgEquiv.symm e) p (MvPolynomial.X i))
-                ∙ map-mul φ _ _
-                ∙ ap₂ ◌*◌ hp (
-                    ap ⟦ φ ⟧ (MvPolynomial.algebra_tensor_alg_equiv_symm_X R T i)
-                    ∙ kt 𝟙 (MvPolynomial.X i)
-                    ∙ ap (λ s. 𝟙 {α = T} ⊗ₜ⟨ R ⟩ s) (MvPolynomial.aeval-X P.val i)
-                    ∙ sym
-                        (MvPolynomial.aeval-X v i ∙ Generators.base_change-val T P.to_generators i))
-                ∙ sym (map-mul f p (MvPolynomial.X i))
-
-        H : RingHom.ker (T ⊗⟨ R ⟩ S) φ ≡ Ideal.span (⟦ ir ⟧ '' Set.range P.relation)
-        H =
-            TensorProduct.l_tensor-ker g (Generators.aeval-val-Surjective P.to_generators)
-            ∙ ap (Ideal.map ir) (
-                sym
-                  (span-range-relation-eq-ker P ∙ Generators.ker-eq-ker-aeval-val P.to_generators))
-            ∙ Ideal.map-span ir _
-
-        M :
-            Ideal.map e (Ideal.span (⟦ ir ⟧ '' Set.range P.relation))
-            ≡ Ideal.span (Set.range λ (i : σ). MvPolynomial.map· (algebra_map R T) (P.relation i))
-        M =
-            rw (Ideal.map-span e, ← Set.range-comp, ← Set.range-comp)
-              (ap (λ h. Ideal.span (Set.range h))
-                (fun_ext λ i.
-                  ap ⟦ e ⟧ (TensorProduct.include_right_apply (P.relation i))
-                  ∙ MvPolynomial.algebra_tensor_alg_equiv-tmul R T 𝟙 (P.relation i)
-                  ∙ one-smul T _))
-
-    -- If `P` is a presentation of `S` over `R` and `T` is an `R`-algebra, we
-    -- obtain a natural presentation of `T ⊗⟨ R ⟩ S` over `T`.
-    unfoldable pub base_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
-        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-        (T : Type ℓ₅) ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄
-        (P : Presentation R S ι σ)
-        → Presentation T (T ⊗⟨ R ⟩ S) ι σ
-    base_change {R} T P = record {
-      to_generators = Generators.base_change T P.to_generators;
-      relation = λ i. MvPolynomial.map· (algebra_map R T) (P.relation i);
-      span_range_relation_eq_ker' =
-          unfold Generators.base_change Generators.of_surjective DFunLike.coe Ideal.comap
-            RingHom.ker in
-          in_eq (span-range-relation-eq-ker-base_change T P);
+    instance abbrev pub algebra_core {ℓ κ μ ν} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+        {σ : Type ν} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        {P : Presentation R S ι σ}
+        → Algebra (Core P) S
+    algebra_core {S} {P} = record {
+      to_smul = record { smul = λ a a'. Core.unwrap a • a' };
+      algebra_map = algebra_core-cast (algebra_map (↥ (core P)) S);
+      laws =
+          unfold Core in
+          AlgebraLaws.of (λ r x. in_eq (mul_comm _ _)) (Subalgebra.to_algebra _).smul_def'';
     }
 
+    pub mod Core where
+      instance pub is_scalar_tower {ℓ κ μ ν} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+          {σ : Type ν} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ}
+          → IsScalarTower (Core P) R S
+      unfolding Core
+      is_scalar_tower {R} {S} {P} = IsScalarTower.subalgebra ℤ R S (core P)
+
+    from Core use is_scalar_tower as Core-is_scalar_tower
+
+    instance pub finite_type_int_core {ℓ κ μ ν} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+        {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        ⦃finσ : Finite σ⦄ {P : Presentation R S ι σ}
+        → FiniteType ℤ (Core P)
+    unfolding Core core DFunLike.coe
+    finite_type_int_core = FiniteType.adjoin_of_Finite Finite-coeffs
+
+    -- A ring `R₀` has the coefficients of the presentation `P` if the coefficients of the relations
+    -- of `P` lie in the image of `R₀` in `R`.
+    -- The smallest subring of `R` satisfying this is given by `Core P`.
+    pub record HasCoeffs {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄
+        {ι : Type ℓ₃} ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ (P : Presentation R S ι σ) (R₀ : Type ℓ₅) ⦃rR₀ : CommRing R₀⦄
+        ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄ : Type 0 where
+      pub coeffs_subset_range' : coeffs P ⊆ Set.range ⟦ algebra_map R₀ R ⟧
+
+    abbrev pub HasCoeffsᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        (P : Presentation R S ι σ) (R₀ : Type ℓ₅) ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄
+        ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+        → Ω
+    HasCoeffsᵖ P R₀ = ⟪ HasCoeffs P R₀ ⟫
+
+    pub mod HasCoeffs where
+      instance abbrev pub encodes {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+          {σ : Type ℓ₄} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ} {R₀ : Type ℓ₅} ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄
+          ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+          → Enc (HasCoeffs P R₀)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+          {σ : Type ℓ₄} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ} {R₀ : Type ℓ₅} ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄
+          ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+          → Mere (HasCoeffs P R₀)
+      mere = Root.mere λ x _ _. x
+
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+          ⦃cι : Coded ι⦄ {σ : Type ℓ₄} where
+        pub mk {ℓ₅} :
+            ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {R₀ : Type ℓ₅}
+            ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+            ⦃stR₀ : IsScalarTower R₀ R S⦄ {P : Presentation R S ι σ}
+            (coeffs_subset_range : coeffs P ⊆ Set.range ⟦ algebra_map R₀ R ⟧)
+            → HasCoeffs P R₀
+        mk coeffs_subset_range = record { coeffs_subset_range' = coeffs_subset_range }
+
+        pub coeffs-subset-range {ℓ₅} :
+            ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {R₀ : Type ℓ₅}
+            ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+            ⦃stR₀ : IsScalarTower R₀ R S⦄ {P : Presentation R S ι σ} ⦃i : HasCoeffs P R₀⦄
+            → coeffs P ⊆ Set.range ⟦ algebra_map R₀ R ⟧
+        coeffs-subset-range ⦃i⦄ = i.coeffs_subset_range'
+
+    from HasCoeffs use encodes as HasCoeffs-encodes, mere as HasCoeffs-mere
+
+    pub mod Core where
+      instance pub has_coeffs {ℓ κ μ ν} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+          {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ}
+          → HasCoeffs P (Core P)
+      unfolding Core cast_subalgebra_hom of_subsemiring-cast DFunLike.coe Set Set.range
+          Subsemiring.subtype ◌∈ᵖ◌ ◌≤ᵖ◌
+      has_coeffs {R} {P} =
+          HasCoeffs.mk ⦃rR₀ = _⦄ ⦃algR₀R = _⦄ ⦃algR₀S = _⦄ ⦃stR₀ = is_scalar_tower⦄ (
+            subset_trans {α = Set R} (coeffs-subset-core P)
+              (dec (Set.Subset.fold λ x hx. in_ex (x, hx) in_refl)))
+
+    from Core use has_coeffs as Core-has_coeffs
+
+    pub coeffs-subset-range {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+        ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+        ⦃coePR₀ : HasCoeffs P R₀⦄
+        → coeffs P ⊆ Set.range ⟦ algebra_map R₀ R ⟧
+    coeffs-subset-range R₀ = HasCoeffs.coeffs-subset-range
+
+    pub mod HasCoeffs where
+      pub of_IsScalarTower {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+          {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+          {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+          ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+          {R₁ : Type ℓ₆} ⦃cR₁ : Coded R₁⦄ ⦃rR₁ : CommRing R₁⦄ ⦃algR₀R₁ : Algebra R₀ R₁⦄
+          ⦃algR₁R : Algebra R₁ R⦄ ⦃stR₀' : IsScalarTower R₀ R₁ R⦄ ⦃algR₁S : Algebra R₁ S⦄
+          ⦃stR₁ : IsScalarTower R₁ R S⦄ ⦃coePR₀ : HasCoeffs P R₀⦄
+          → HasCoeffs P R₁
+      unfolding DFunLike.coe
+      of_IsScalarTower {R} R₀ {R₁} = mk (
+          subset_trans (Algebra.Presentation.coeffs-subset-range R₀) (
+            rw (IsScalarTower.algebra_map-eq R₀ R₁ R,
+                Set.range-comp ⟦ algebra_map R₁ R ⟧ ⟦ algebra_map R₀ R₁ ⟧)
+              (Set.image-subset_iff.1 (rw Set.preimage-range (Set.subset-univ _)))))
+
+    instance pub has_coeffs_subtype_mem_subalgebra_adjoin {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+        ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+        ⦃coePR₀ : HasCoeffs P R₀⦄ (s : Set R)
+        → HasCoeffs P (↥ (adjoin R₀ s))
+    has_coeffs_subtype_mem_subalgebra_adjoin R₀ s = HasCoeffs.of_IsScalarTower R₀
+
+    pub mod HasCoeffs where
+      pub coeffs-relation-mem-range {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+          {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+          ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+          ⦃coePR₀ : HasCoeffs P R₀⦄ (x : σ)
+          → ⟦ MvPolynomial.coeffs (P.relation x) ⟧ ⊆ Set.range ⟦ algebra_map R₀ R ⟧
+      coeffs-relation-mem-range R₀ x = search (coeffs-relation-subset-coeffs, subset_trans)
+
+      pub relation-mem-range-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+          {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+          ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+          ⦃coePR₀ : HasCoeffs P R₀⦄ (x : σ)
+          → P.relation x ∈ Set.range (MvPolynomial.map· {σ = ι} (algebra_map R₀ R))
+      relation-mem-range-map {P} R₀ x =
+          MvPolynomial.mem-range-map_iff_coeffs-subset.1 (coeffs-relation-mem-range {P = P} R₀ x)
+
+    -- The `r`-th relation of `P` as a polynomial in `R₀`. This is the (arbitrary) choice of a
+    -- pre-image under the map `MvPolynomial ι R₀ → MvPolynomial ι R`.
+    unfoldable pub relation_of_has_coeffs {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        (P : Presentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+        ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+        ⦃coePR₀ : HasCoeffs P R₀⦄ (r : σ)
+        → MvPolynomial ι R₀
+    unfolding Set Set.range ◌∈ᵖ◌
+    relation_of_has_coeffs P R₀ ⦃coePR₀⦄ r =
+        Exists.choose (HasCoeffs.relation-mem-range-map R₀ ⦃coePR₀ = coePR₀⦄ r)
+
+    pub map-relation_of_has_coeffs {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+        ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+        ⦃coePR₀ : HasCoeffs P R₀⦄ (r : σ)
+        → MvPolynomial.map· (algebra_map R₀ R) (relation_of_has_coeffs P R₀ r) ≡ P.relation r
+    unfolding relation_of_has_coeffs Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
+    map-relation_of_has_coeffs {P} R₀ r =
+        out_eq (Exists.choose_spec (HasCoeffs.relation-mem-range-map {P = P} R₀ r))
+
     mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
-        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} where
-      mod _ {ℓ₅} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
-          (T : Type ℓ₅) ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃algRT : Algebra R T⦄
-          (P : Presentation R S ι σ) where
-        pub base_change-relation : (i : σ)
-            → (base_change T P).relation i ≡ MvPolynomial.map· (algebra_map R T) (P.relation i)
-        unfolding base_change
-        base_change-relation i = refl
+        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ where
+      mod _ {ℓ₅} {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+          ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+          ⦃coePR₀ : HasCoeffs P R₀⦄ (r : σ) where
+        pub aeval-val-relation_of_has_coeffs :
+            MvPolynomial.aeval· P.val (relation_of_has_coeffs P R₀ r) ≡ 𝟘
+        aeval-val-relation_of_has_coeffs =
+            rw (← MvPolynomial.aeval-map-algebra_map R P.val (relation_of_has_coeffs P R₀ r),
+              map-relation_of_has_coeffs R₀ r, aeval-val-relation P r)
 
-        pub base_change-to_generators :
-            (base_change T P).to_generators ≡ Generators.base_change T P.to_generators
-        unfolding base_change Generators.base_change
-        base_change-to_generators = refl
+        pub algebra_tensor_alg_equiv_symm_relation :
+            ⟦ AlgEquiv.symm (MvPolynomial.algebra_tensor_alg_equiv R₀ {σ = ι} R) ⟧ (P.relation r)
+            ≡ 𝟙 ⊗ₜ⟨ R₀ ⟩ relation_of_has_coeffs P R₀ r
+        algebra_tensor_alg_equiv_symm_relation =
+            rw (← map-relation_of_has_coeffs {R = R} {S = S} {ι = ι} {σ = σ} {P = P} R₀ r,
+              MvPolynomial.algebra_tensor_alg_equiv_symm_map R₀ R)
 
-      mod _ {ℓ₅ ℓ₆ ℓ₇} ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ {ι' : Type ℓ₅}
-          ⦃cι' : Coded ι'⦄ {σ' : Type ℓ₆} {T : Type ℓ₇} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄
-          ⦃algST : Algebra S T⦄ (Q : Presentation S T ι' σ') (P : Presentation R S ι σ) where
-        -- ### Composition of presentations
-        --
-        -- Let `S` be an `R`-algebra with presentation `P` and `T` be an `S`-algebra with
-        -- presentation `Q`. In this section we construct a presentation of `T` as an `R`-algebra.
-        --
-        -- For the underlying generators see `Algebra.Generators.comp`. The family of relations is
-        -- indexed by `σ' ⊎ σ`.
-        --
-        -- We have two canonical maps: `MvPolynomial ι R →ₐ⟨ R ⟩ MvPolynomial (ι' ⊎ ι) R` induced by
-        -- `Sum.inr` and `aux : MvPolynomial (ι' ⊎ ι) R →ₐ⟨ R ⟩ MvPolynomial ι' S` induced by the
-        -- evaluation `MvPolynomial ι R →ₐ⟨ R ⟩ S` (see below).
-        --
-        -- Now `i : σ` is mapped to the image of `P.relation i` under the first map and `j : σ'` is
-        -- mapped to a pre-image under `aux` of `Q.relation j` (see
-        -- `Algebra.Presentation.comp_relation_aux` for the construction of the pre-image).
-        --
-        -- The evaluation map factors as:
-        -- `MvPolynomial (ι' ⊎ ι) R →ₐ⟨ R ⟩ MvPolynomial ι' S →ₐ⟨ R ⟩ T`, where the first map is
-        -- `aux`. The goal is to compute that the kernel of this composition is spanned by the
-        -- relations indexed by `σ' ⊎ σ` (`Algebra.Presentation.span-range-relation-eq-ker-comp`).
-        -- One easily sees that this kernel is the pre-image under `aux` of the kernel of the
-        -- evaluation of `Q`, where the latter is by assumption spanned by the relations
-        -- `Q.relation j`.
-        --
-        -- Since `aux` is surjective, the pre-image is the sum of the ideal spanned by the
-        -- constructed pre-images of the `Q.relation j` and the kernel of `aux`. It hence remains to
-        -- show that the kernel of `aux` is spanned by the image of the `P.relation i` under the
-        -- canonical map `MvPolynomial ι R →ₐ⟨ R ⟩ MvPolynomial (ι' ⊕ ι) R`. By assumption this span
-        -- is the kernel of the evaluation map of `P`. For this, we use the isomorphism
-        -- `MvPolynomial (ι' ⊕ ι) R ≃ₐ⟨ R ⟩ MvPolynomial ι' (MvPolynomial ι R)` and
-        -- `MvPolynomial.ker-map`.
+      -- The model of `S` over a `R₀` that contains the coefficients of `P` is `MvPolynomial ι R₀`
+      -- quotiented by the same relations.
+      abbrev pub ModelOfHasCoeffs {ℓ₅} :
+          (P : Presentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+          ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+          ⦃coePR₀ : HasCoeffs P R₀⦄
+          → Type (ℓ₃ ⊔ ℓ₅)
+      ModelOfHasCoeffs P R₀ =
+          MvPolynomial ι R₀ ⧸ Ideal.span (Set.range (relation_of_has_coeffs P R₀))
 
-        -- The evaluation map `MvPolynomial (ι' ⊕ ι) →ₐ⟨ R ⟩ T` factors via this map. For more
-        -- details, see the discussion at the beginning of the section.
-        unfoldable pub aux : MvPolynomial (ι' ⊎ ι) R →ₐ⟨ R ⟩ MvPolynomial ι' S
-        aux = MvPolynomial.aeval (Sum.elim MvPolynomial.X (MvPolynomial.C· ∘ P.val))
+    pub mod ModelOfHasCoeffs where
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+          ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+          ⦃algRS : Algebra R S⦄ {P : Presentation R S ι σ} where
+        abbrev pub coded {ℓ₅} :
+            {R₀ : Type ℓ₅} ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄
+            ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃coePR₀ : HasCoeffs P R₀⦄
+            → Coded (ModelOfHasCoeffs P R₀)
+        coded = HasQuotient.Quotient-coded
 
-        -- A choice of pre-image of `Q.relation r` under the canonical map
-        -- `MvPolynomial (ι' ⊎ ι) R →ₐ⟨ R ⟩ MvPolynomial ι' S` given by the evaluation of `P`.
-        unfoldable pub comp_relation_aux : (r : σ') → MvPolynomial (ι' ⊎ ι) R
-        comp_relation_aux r = Finsupp.sum (Q.relation r).coeff λ x j.
-            MvPolynomial.rename· Sum.inr (Generators-σ P.to_generators j)
-            * MvPolynomial.monomial· (Finsupp.map_domain Sum.inl x) 𝟙
+        instance pub finite_presentation {ℓ₅} :
+            (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄
+            ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃finι : Finite ι⦄
+            ⦃finσ : Finite σ⦄ ⦃coePR₀ : HasCoeffs P R₀⦄
+            → FinitePresentation R₀ (ModelOfHasCoeffs P R₀)
+        finite_presentation R₀ =
+            let instance d = classical_eq {α = MvPolynomial ι R₀} in
+            nonempty_elim (Nonempty.fintype σ) λ f. FinitePresentation.quotient (Ideal.Fg.fold (
+                ∣ (Finset.image (relation_of_has_coeffs P R₀) (Finset.univ ⦃ftα = f⦄),
+                  simp (Finset.coe-image, Finset.coe-univ ⦃ftα = f⦄, Set.image-univ)) ∣₁))
 
-      mod _ ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ where
-        mod _ {ℓ₅ ℓ₆ ℓ₇} {ι' : Type ℓ₅} ⦃cι' : Coded ι'⦄ {σ' : Type ℓ₆} ⦃cσ' : Coded σ'⦄
-            {T : Type ℓ₇} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃algST : Algebra S T⦄
-            (Q : Presentation S T ι' σ') (P : Presentation R S ι σ) where
-          aux_X : (i : ι' ⊎ ι)
-              → ⟦ aux Q P ⟧ (MvPolynomial.X i) ≡ Sum.elim MvPolynomial.X (MvPolynomial.C· ∘ P.val) i
-          unfolding aux MvPolynomial.X Sum.elim
-          aux_X i = simp MvPolynomial.aeval-X
+    from ModelOfHasCoeffs use finite_presentation as ModelOfHasCoeffs-finite_presentation
 
-          -- The pre-images constructed in `comp_relation_aux` are indeed
-          -- pre-images under `aux Q P`.
-          comp_relation_aux-map : (r : σ') → ⟦ aux Q P ⟧ (comp_relation_aux Q P r) ≡ Q.relation r
-          unfolding aux comp_relation_aux Sum.elim
-          comp_relation_aux-map r =
-              map-finsupp_sum (aux Q P) (Q.relation r).coeff _
-              ∙ ap (Finsupp.sum (Q.relation r).coeff) (
-                  fun_ext λ u'. fun_ext λ s.
-                    map-mul (aux Q P) _ _
-                    ∙ ap₂ ◌*◌ (hA s) (hB u')
-                    ∙ sym (MvPolynomial.monomial-eq {a = s} {s = u'})
-                    ∙ unfold AddEquiv.linear_equiv AddMonoidAlgebra.coeff_equiv
-                        AddMonoidAlgebra.coeff_linear_equiv AddMonoidAlgebra.lsingle
-                        AddMonoidAlgebra.single AddMonoidAlgebra.single_add_hom DFunLike.coe
-                        Equiv.add_equiv Finsupp.lsingle Finsupp.single_add_hom
-                        MvPolynomial.monomial in
-                      refl)
-              ∙ sym (AddMonoidAlgebra.of_coeff-finsupp_sum (Q.relation r).coeff Finsupp.single)
-              ∙ ap AddMonoidAlgebra.of_coeff (Finsupp.sum-single (Q.relation r).coeff)
-            where
-              hA : (s : S)
-                  → ⟦ aux Q P ⟧ (MvPolynomial.rename· Sum.inr (Generators-σ P.to_generators s))
-                    ≡ MvPolynomial.C· {σ = ι'} s
-              hA s =
-                  MvPolynomial.aeval-rename Sum.inr _ _
-                  ∙ MvPolynomial.aeval_def _ _
-                  ∙ ap
-                      (λ f.
-                        MvPolynomial.eval₂ f (MvPolynomial.C· {σ = ι'} ∘ P.val)
-                          (Generators-σ P.to_generators s))
-                      (IsScalarTower.algebra_map-eq R S (MvPolynomial ι' S)
-                          ⦃stR = AddMonoidAlgebra.is_scalar_tower
-                            ⦃smzNR = mathlib.Algebra.GroupWithZero.Action.Defs.SMulWithZero-to_smul_zero_class
-                              ⦃i = MulActionWithZero.to_smul_with_zero R S ⦃mM₀ = _⦄
-                                ⦃m = Module.to_mul_action_with_zero⦄⦄⦄
-                            ⦃smzOR = mathlib.Algebra.GroupWithZero.Action.Defs.SMulWithZero-to_smul_zero_class
-                              ⦃i = MulZeroClass.to_smul_with_zero S⦄⦄
-                            ⦃stN = IsScalarTower.right⦄⦄
-                        ∙ ap (λ h. RingHom.comp h (algebra_map R S))
-                            (MvPolynomial.algebra_map-eq S ι'))
-                  ∙ sym (
-                      MvPolynomial.eval₂-comp_left (MvPolynomial.C {σ = ι'}) (algebra_map R S) P.val
-                        (Generators-σ P.to_generators s))
-                  ∙ ap (MvPolynomial.C· {σ = ι'}) (
-                      sym (MvPolynomial.aeval_def P.val (Generators-σ P.to_generators s))
-                      ∙ Generators.aeval-val-σ P.to_generators s)
+    -- (Implementation detail): The underlying `AlgHom` of
+    -- `Algebra.Presentation.tensor_model_of_has_coeffs_equiv`.
+    unfoldable pub tensor_model_of_has_coeffs_hom {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        (P : Presentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+        ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+        ⦃coePR₀ : HasCoeffs P R₀⦄
+        → R ⊗⟨ R₀ ⟩ ModelOfHasCoeffs P R₀ →ₐ⟨ R ⟩ S
+    unfolding Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
+    tensor_model_of_has_coeffs_hom {R} {S} P R₀ =
+        TensorProduct.lift (of_id R S)
+          (Ideal.Quotient.liftₐ (Ideal.span (Set.range (relation_of_has_coeffs P R₀)))
+            (MvPolynomial.aeval P.val)
+            (simp (← RingHom.mem-ker, decode)
+              (dec (
+                (Ideal.span-le {s = Set.range (relation_of_has_coeffs P R₀)}
+                    {I = RingHom.ker S (MvPolynomial.aeval {R = R₀} P.val)}).1
+                  (Set.Subset.fold λ _ a. obtain (out_ex a) λ _ h.
+                    rw (← out_eq h) (simp (RingHom.mem-ker, aeval-val-relation_of_has_coeffs)))))))
+          λ _ _. Commute.all _ _
 
-              hB : (u' : ι' →₀ ℕ)
-                  → ⟦ aux Q P ⟧ (MvPolynomial.monomial· (Finsupp.map_domain Sum.inl u') 𝟙)
-                    ≡ Finsupp.prod u' λ n e. MvPolynomial.X {R = S} n ^ e
-              hB u' =
-                  MvPolynomial.aeval-monomial _ _ 𝟙
-                  ∙ rw
-                      (map-one (algebra_map R (MvPolynomial ι' S)), one-mul {M = MvPolynomial ι' S})
-                      (Finsupp.prod-map_domain_index_inj Sum.inl-Injective)
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ where
+      pub tensor_model_of_has_coeffs_hom-tmul {ℓ₅} :
+          {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+          ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+          ⦃coePR₀ : HasCoeffs P R₀⦄ (x : R) (y : MvPolynomial ι R₀)
+          → ⟦ tensor_model_of_has_coeffs_hom P R₀ ⟧ (
+              x
+              ⊗ₜ⟨ R₀ ⟩
+                ⟦ Ideal.Quotient.mk (Ideal.span (Set.range (relation_of_has_coeffs P R₀))) ⟧ y)
+            ≡ ⟦ algebra_map R S ⟧ x * MvPolynomial.aeval· P.val y
+      unfolding AddCon.mk' AlgHom.of_linear_map AlgHom.to_linear_map tensor_model_of_has_coeffs_hom
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lift
+          of_id DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+          FreeAddMonoid.sum_aux FreeAddMonoid.to_list Ideal.Quotient.lift Ideal.Quotient.liftₐ
+          Ideal.Quotient.mk LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+          LinearMap.of_class LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
+          LinearMap.to_add_monoid_hom' List.foldl Quotient Quotient.lift_on' Quotient.mk
+          QuotientAddGroup.lift RingHomClass.to_ring_hom Submodule.Quotient.mk
+          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
+          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
+          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
+          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
+          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
+      tensor_model_of_has_coeffs_hom-tmul R₀ x y = refl
 
-          aux_Surjective : Surjective ⟦ aux Q P ⟧
-          unfolding aux Sum.elim
-          aux_Surjective = Surjective.fold λ p. dec (
-              MvPolynomial.induction_on p
-                (λ c.
-                  in_ex
-                    (⟦ MvPolynomial.rename {τ = ι' ⊎ ι} {R = R} Sum.inr ⟧
-                      (Generators-σ P.to_generators c))
-                    (in_eq (
-                      rw (MvPolynomial.aeval-rename, MvPolynomial.aeval-C-comp_left,
-                        Generators.aeval-val-σ))))
-                (λ p q hp hq.
-                  let r : ∃ λ a. ⟦ aux Q P ⟧ a ≡ p + q =
-                    obtain (dec hp)
-                      λ a ha. obtain (dec hq) λ b hb. ∣ (a + b, map-add _ a b ∙ ap₂ ◌+◌ ha hb) ∣₁ in
-                  enc r)
-                λ p i hp.
-                  let r : ∃ λ a. ⟦ aux Q P ⟧ a ≡ p * MvPolynomial.X i = obtain (dec hp) λ a ha.
-                    ∣ (a * MvPolynomial.X (Sum.inl i),
-                      map-mul _ a _ ∙ ap₂ ◌*◌ ha (aux_X (Sum.inl i))) ∣₁ in
-                  enc r)
-
-          aux_image-relation :
-              ⟦ aux Q P ⟧ '' Set.range (comp_relation_aux Q P) ≡ Set.range Q.relation
-          aux_image-relation =
-              let m = comp_relation_aux-map in
-              Set.ext λ x.
-                (λ h. obtain ((Set.mem-image _ _ x).0 h) λ y (hy, e).
-                    obtain (Set.mem-range.0 hy)
-                      λ a ea. Set.mem-range.1 (∣ (a, sym (m a) ∙ ap ⟦ aux Q P ⟧ ea ∙ e) ∣₁),
-                  λ h. obtain (Set.mem-range.0 h) λ y e.
-                    (Set.mem-image _ _ x).1
-                      (∣ (comp_relation_aux Q P y, (Set.mem-range.1 (∣ (y, refl) ∣₁), m y ∙ e)) ∣₁))
-
-          aux_eq-comp :
-              aux Q P
-              ≡ AlgHom.comp
-                  (MvPolynomial.map_alg_hom (MvPolynomial.aeval P.val))
-                  (AlgEquiv.to_alg_hom (MvPolynomial.sum_alg_equiv R ι' ι))
-          unfolding AddMonoidAlgebra.map_alg_hom AlgEquiv.to_alg_hom AlgHom.comp DFunLike.coe
-              MvPolynomial.map MvPolynomial.map_alg_hom RingHomClass.to_ring_hom
-          aux_eq-comp = MvPolynomial.AlgHom-ext (elim [
-            | Sum.inl _ ↦ simp (Up.Basic.Algebra.Presentation.aux_X, Sum.elim_inl,
-                MvPolynomial.sum_alg_equiv-X-inl, MvPolynomial.map-X)
-            | Sum.inr _ ↦ simp (Up.Basic.Algebra.Presentation.aux_X, Sum.elim_inr,
-                MvPolynomial.sum_alg_equiv-X-inr, MvPolynomial.map-C, MvPolynomial.aeval-X)
-          ])
-
-          aux_ker :
-              RingHom.ker {R = MvPolynomial (ι' ⊎ ι) R} (MvPolynomial ι' S) (aux Q P)
-              ≡ Ideal.map
-                  (MvPolynomial.rename {R = R} (Sum.inr-at {α = ι'} {β = ι}))
-                  (RingHom.ker {R = MvPolynomial ι R} S (MvPolynomial.aeval {R = R} P.val))
-          aux_ker =
-              let K : Ideal (MvPolynomial ι R) =
-                RingHom.ker {R = MvPolynomial ι R} S (MvPolynomial.aeval {R = R} P.val) in
-              let ch : Ideal.map {S = MvPolynomial ι' (MvPolynomial ι R)}
-                    (MvPolynomial.C {R = MvPolynomial ι R} {σ = ι'}) K
-                  ≡ Ideal.map
-                      (AlgHom.comp (AlgEquiv.to_alg_hom (MvPolynomial.sum_alg_equiv R ι' ι))
-                        (MvPolynomial.rename {R = R} Sum.inr))
-                      K =
-                rw (MvPolynomial.sum_alg_equiv-comp-rename-inr R ι' ι)
-                  unfold Ideal.map in
-                    ap
-                      (λ (f : MvPolynomial ι R → MvPolynomial ι' (MvPolynomial ι R)).
-                        Ideal.span (f '' SetLike.coe K))
-                      (fun_ext λ x.
-                        rw
-                          (IsScalarTower.to_alg_hom_apply R (MvPolynomial ι R)
-                              (MvPolynomial ι' (MvPolynomial ι R)) ⦃stR = _⦄ x,
-                            MvPolynomial.algebra_map-eq (MvPolynomial ι R) ι')
-                          refl) in
-              let hb : Bijective ⟦ AlgEquiv.to_alg_hom (MvPolynomial.sum_alg_equiv R ι' ι) ⟧ =
-                unfold AlgEquiv.to_alg_hom DFunLike.coe in
-                AlgEquiv.bijective (MvPolynomial.sum_alg_equiv R ι' ι) in
-              ap (RingHom.ker (MvPolynomial ι' S)) aux_eq-comp
-              ∙ sym (
-                  AlgHom.comap-ker (MvPolynomial.map_alg_hom (MvPolynomial.aeval {R = R} P.val))
-                    (AlgEquiv.to_alg_hom (MvPolynomial.sum_alg_equiv R ι' ι)))
-              ∙ ap (Ideal.comap (AlgEquiv.to_alg_hom (MvPolynomial.sum_alg_equiv R ι' ι))) (
-                  MvPolynomial.ker-map_alg_hom (MvPolynomial.aeval {R = R} P.val)
-                  ∙ ch
-                  ∙ sym (
-                      Ideal.map-mapₐ (MvPolynomial.rename {R = R} Sum.inr)
-                        (AlgEquiv.to_alg_hom (MvPolynomial.sum_alg_equiv R ι' ι))))
-              ∙ Ideal.comap-map_of_Bijective _ hb
-
-          aeval-comp-val-eq : ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄
-              → MvPolynomial.aeval (Generators.comp Q.to_generators P.to_generators).val
-                ≡ AlgHom.comp
-                    (MvPolynomial.aeval_tower (IsScalarTower.to_alg_hom R S T) Q.val)
-                    (aux Q P)
-          unfolding AlgHom.comp DFunLike.coe IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
-          aeval-comp-val-eq = MvPolynomial.AlgHom-ext (elim [
-            | Sum.inl _ ↦ simp (MvPolynomial.aeval-X, Generators.comp-val, Sum.elim_inl,
-                Up.Basic.Algebra.Presentation.aux_X, MvPolynomial.aeval_tower-X)
-            | Sum.inr _ ↦ simp (MvPolynomial.aeval-X, Generators.comp-val, Sum.elim_inr,
-                Up.Basic.Algebra.Presentation.aux_X, MvPolynomial.aeval_tower-C)
-          ])
-
-          pub span-range-relation-eq-ker-comp : ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄
-              → Ideal.span (Set.range (
-                  Sum.elim
-                    (comp_relation_aux Q P)
-                    λ (rp : σ). MvPolynomial.rename· Sum.inr (P.relation rp)))
-                ≡ Generators.ker (Generators.comp Q.to_generators P.to_generators)
-          unfolding DFunLike.coe Ideal.comap IsScalarTower.to_alg_hom MvPolynomial.aeval
-              MvPolynomial.aeval_tower RingHom.ker RingHomClass.to_ring_hom
-          span-range-relation-eq-ker-comp =
-              let A = aux Q P in
-              let s = Set.range (comp_relation_aux Q P) in
-              let g = MvPolynomial.aeval_tower (IsScalarTower.to_alg_hom R S T) Q.val in
-              let c : RingHom.ker {R = MvPolynomial ι' S} T g
-                  ≡ RingHom.ker {R = MvPolynomial ι' S} T (MvPolynomial.aeval {R = S} Q.val) =
-                refl in
-              let k : RingHom.ker {R = MvPolynomial (ι' ⊎ ι) R} (MvPolynomial ι' S) A
-                  ≡ Ideal.span
-                      (Set.range λ (rp : σ). MvPolynomial.rename· Sum.inr-at (P.relation rp)) =
-                aux_ker
-                ∙ ap (Ideal.map (MvPolynomial.rename {σ = ι} {R = R} (Sum.inr-at {α = ι'}))) (
-                    sym (Generators.ker-eq-ker-aeval-val P.to_generators)
-                    ∙ sym (span-range-relation-eq-ker P))
-                ∙ Ideal.map-span (MvPolynomial.rename {R = R} Sum.inr-at) (Set.range P.relation)
-                ∙ ap Ideal.span
-                    (sym (Set.range-comp (MvPolynomial.rename· Sum.inr-at) P.relation)) in
-              ap Ideal.span (Set.Sum-elim_range _ _)
-              ∙ Ideal.span-union _ _
-              ∙ sym (
-                  Generators.ker-eq-ker-aeval-val (Generators.comp Q.to_generators P.to_generators)
-                  ∙ ap (RingHom.ker T) aeval-comp-val-eq
-                  ∙ sym (AlgHom.comap-ker g A)
-                  ∙ ap (Ideal.comap A) (
-                      c
-                      ∙ sym (Generators.ker-eq-ker-aeval-val Q.to_generators)
-                      ∙ sym (span-range-relation-eq-ker Q)
-                      ∙ ap Ideal.span (sym aux_image-relation)
-                      ∙ sym (Ideal.map-span A s))
-                  ∙ rw k at (Ideal.comap-map_of_Surjective' A aux_Surjective (Ideal.span s)))
-
-          -- Given presentations of `T` over `S` and of `S` over `R`,
-          -- we may construct a presentation of `T` over `R`.
-          abbrev pub comp :
-              ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄ → Presentation R T (ι' ⊎ ι) (σ' ⊎ σ)
-          comp =
-              let x : Generators R T (ι' ⊎ ι) = Generators.comp Q.to_generators P.to_generators in
-              record {
-                to_generators = x;
-                relation =
-                    Sum.elim (comp_relation_aux Q P)
-                      λ rp. MvPolynomial.rename· Sum.inr (P.relation rp);
-                span_range_relation_eq_ker' = unfold law in in_eq span-range-relation-eq-ker-comp;
-              }
-
-          pub comp-relation : ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄ (a : σ' ⊎ σ)
-              → comp.relation a
-                ≡ Sum.elim
-                    (comp_relation_aux Q P)
-                    (λ rp. MvPolynomial.rename· Sum.inr (P.relation rp))
-                    a
-          comp-relation a = refl
-
-          pub to_generators-comp : ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄
-              → comp.to_generators ≡ Generators.comp Q.to_generators P.to_generators
-          to_generators-comp = refl
-
-          pub comp-relation-inr : ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄ (r : σ)
-              → comp.relation (Sum.inr r) ≡ MvPolynomial.rename· Sum.inr (P.relation r)
-          unfolding DFunLike.coe Sum.elim
-          comp-relation-inr r = refl
-
-          pub comp-aeval-relation-inl : ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄ (r : σ')
-              → MvPolynomial.aeval·
-                  (Sum.elim MvPolynomial.X (MvPolynomial.C· ∘ P.val))
-                  (comp.relation (Sum.inl r))
-                ≡ Q.relation r
-          unfolding aux Sum.elim
-          comp-aeval-relation-inl r = rw (comp-relation (Sum.inl r)) (comp_relation_aux-map r)
-
-        -- The composition of a presentation `P` with a localization away from an element has the
-        -- form R[Xᵢ, Y]/(fⱼ, σ(g) Y - 1), if the chosen section σ of `P` preserves `- 𝟙` and `𝟘`.
-        -- Note: If `S` is non-trivial, we can ensure this by only modifying the section.
-        pub relation-comp-localization_away-inl {ℓ₅} :
-            {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃rT : CommRing T⦄ ⦃algST : Algebra S T⦄
-            ⦃algRT : Algebra R T⦄ ⦃stR : IsScalarTower R S T⦄ (g : S)
-            ⦃awaygT : IsLocalization.Away g T⦄ (P : Presentation R S ι σ)
-            (h1 : Generators-σ P.to_generators (- 𝟙) ≡ - 𝟙)
-            (h0 : Generators-σ P.to_generators 𝟘 ≡ 𝟘) (r : Unit {0})
-            → (comp (localization_away T g) P).relation (Sum.inl r)
-              ≡ MvPolynomial.rename· Sum.inr (Generators-σ P.to_generators g)
-                  * MvPolynomial.X (Sum.inl tt)
-                - 𝟙
-        unfolding comp_relation_aux Sum.elim
-        relation-comp-localization_away-inl {T} g P h1 h0 r =
-            ap (λ c. Finsupp.sum c F) hc ∙ Finsupp.sum-single-add-single _ _ g (- 𝟙) F hne hF ∙ rest
+      mod _ {ℓ₅} (P : Presentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+          ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+          ⦃coePR₀ : HasCoeffs P R₀⦄ where
+        pub tensor_model_of_has_coeffs_inv-eq-zero_of_mem-ker : (a : MvPolynomial ι R)
+            → a ∈ Generators.ker P.to_generators
+            → ⟦ AlgHom.comp
+                  (Algebra.TensorProduct.map
+                    (AlgHom.id R R)
+                    (Ideal.Quotient.mkₐ R₀ (Ideal.span (Set.range (relation_of_has_coeffs P R₀)))))
+                  (AlgEquiv.to_alg_hom (AlgEquiv.symm
+                      (MvPolynomial.algebra_tensor_alg_equiv R₀ R))) ⟧
+                a
+              ≐ 𝟘
+        unfolding ◌≤ᵖ◌
+        tensor_model_of_has_coeffs_inv-eq-zero_of_mem-ker a ha = in_eq (RingHom.mem-ker.0 (
+              IsConcreteLe.le_iff.0
+                (Ideal.span-le.1 (
+                  Set.Subset.fold λ x hx.
+                    obtain (Set.mem-range.0 hx)
+                      λ i e. grind only (e, SetLike.mem-coe.1 (RingHom.mem-ker.1 (rel i)))))
+                a (subst (λ I. a ∈ I) (sym (span-range-relation-eq-ker P)) ha)))
           where
-            F : (Unit' →₀ ℕ) → S → MvPolynomial (Unit' ⊎ ι) R
-            F x j =
-                MvPolynomial.rename· {τ = Unit' ⊎ ι} Sum.inr (Generators-σ P.to_generators j)
-                * MvPolynomial.monomial· (Finsupp.map_domain Sum.inl x) 𝟙
+            rel : (i : σ)
+                → ⟦ AlgHom.comp
+                      (Algebra.TensorProduct.map (AlgHom.id R R) (
+                        Ideal.Quotient.mkₐ R₀
+                          (Ideal.span (Set.range (relation_of_has_coeffs P R₀)))))
+                      (AlgEquiv.to_alg_hom (AlgEquiv.symm
+                          (MvPolynomial.algebra_tensor_alg_equiv R₀ R))) ⟧
+                    (P.relation i)
+                  ≡ 𝟘
+            rel i =
+                let M =
+                  Algebra.TensorProduct.map (AlgHom.id R R) (
+                    Ideal.Quotient.mkₐ R₀ (Ideal.span (Set.range (relation_of_has_coeffs P R₀)))) in
+                AlgHom.comp_apply M _ _
+                ∙ ap ⟦ M ⟧ (
+                    fun_ext⁻ (AlgEquiv.coe-to_alg_hom _) _
+                    ∙ algebra_tensor_alg_equiv_symm_relation R₀ i)
+                ∙ Algebra.TensorProduct.map-tmul _ _ _ _
+                ∙ ap (λ y. ⟦ AlgHom.id R R ⟧ 𝟙 ⊗ₜ⟨ R₀ ⟩ y)
+                    (fun_ext⁻ (Ideal.Quotient.mkₐ-eq-mk R₀ _) _
+                      ∙ Ideal.Quotient.mk-span-range (relation_of_has_coeffs P R₀) i)
+                ∙ Root.TensorProduct.tmul-zero _ _
 
-            hmc : (s : Unit' →₀ ℕ) (a : S)
-                → (MvPolynomial.monomial· {σ = Unit'} s a).coeff ≡ Finsupp.single s a
-            hmc s a =
-                unfold MvPolynomial.monomial in
-                ap (λ p. p.coeff) (AddMonoidAlgebra.lsingle_apply {R = S} s a)
-                ∙ AddMonoidAlgebra.coeff-single s a
+        -- (Implementation detail): The inverse of
+        -- `tensor_model_of_has_coeffs_hom`.
+        unfoldable pub tensor_model_of_has_coeffs_inv : S →ₐ⟨ R ⟩ R ⊗⟨ R₀ ⟩ ModelOfHasCoeffs P R₀
+        tensor_model_of_has_coeffs_inv =
+            AlgHom.comp
+              (Ideal.Quotient.liftₐ (Generators.ker P.to_generators)
+                (AlgHom.comp
+                  (TensorProduct.map (AlgHom.id R R)
+                    (Ideal.Quotient.mkₐ R₀ (Ideal.span (Set.range (relation_of_has_coeffs P R₀)))))
+                  (AlgEquiv.to_alg_hom (AlgEquiv.symm
+                      (MvPolynomial.algebra_tensor_alg_equiv R₀ R))))
+                tensor_model_of_has_coeffs_inv-eq-zero_of_mem-ker)
+              (AlgEquiv.to_alg_hom (AlgEquiv.symm (
+                  AlgEquiv.restrict_scalars R ⦃algSB = _⦄
+                    ⦃stR' = Generators.is_scalar_tower_ring P.to_generators⦄ (quotient_equiv P))))
 
-            hn1 : - 𝟙 {α = MvPolynomial Unit' S} ≡ MvPolynomial.monomial· (𝟘 {α = Unit' →₀ ℕ}) (- 𝟙)
-            hn1 =
-                sym (ap (λ x. - x) (map-one (MvPolynomial.C {R = S} {σ = Unit'})))
-                ∙ sym (MvPolynomial.C-neg Unit' 𝟙)
-                ∙ MvPolynomial.C_apply
+    pub tensor_model_of_has_coeffs_inv-aeval-val {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+        ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+        ⦃coePR₀ : HasCoeffs P R₀⦄ (x : MvPolynomial ι R₀)
+        → ⟦ tensor_model_of_has_coeffs_inv P R₀ ⟧ (MvPolynomial.aeval· P.val x)
+          ≡ 𝟙
+            ⊗ₜ⟨ R₀ ⟩ ⟦ Ideal.Quotient.mk (Ideal.span (Set.range (relation_of_has_coeffs P R₀))) ⟧ x
+    tensor_model_of_has_coeffs_inv-aeval-val {R} {S} {P} R₀ x =
+        ap ⟦ tensor_model_of_has_coeffs_inv P R₀ ⟧ s ∙ t
+      where
+        q : Presentation-Quotient P ≃ₐ⟨ R ⟩ S
+        q =
+            AlgEquiv.restrict_scalars R ⦃algSB = _⦄
+              ⦃stR' = Generators.is_scalar_tower_ring P.to_generators⦄ (quotient_equiv P)
 
-            hpoly :
-                MvPolynomial.C· {σ = Unit'} g * MvPolynomial.X Root.Unit.unit - 𝟙
-                ≡ MvPolynomial.monomial· (Finsupp.single Root.Unit.unit 1) g
-                  + MvPolynomial.monomial· (𝟘 {α = Unit' →₀ ℕ}) (- 𝟙)
-            hpoly = sub-eq-add-neg _ _ ∙ ap₂ ◌+◌ MvPolynomial.C-mul-X-eq-monomial hn1
+        p : Generators.Ring P.to_generators
+        p = MvPolynomial.map· (algebra_map R₀ R) x
 
-            hc :
-                ((localization_away T g).relation r).coeff
-                ≡ Finsupp.single (Finsupp.single Root.Unit.unit 1) g
-                  + Finsupp.single (𝟘 {α = Unit' →₀ ℕ}) (- 𝟙)
-            hc =
-                ap (λ p. p.coeff) (localization_away-relation T g r ∙ hpoly)
-                ∙ AddMonoidAlgebra.coeff-add _ _
-                ∙ ap₂ ◌+◌ (hmc _ _) (hmc _ _)
+        s :
+            MvPolynomial.aeval· P.val x
+            ≡ ⟦ q ⟧ (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ p)
+        s =
+            let r : ⟦ q ⟧ (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ p)
+                ≡ ⟦ quotient_equiv P ⟧ (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ p) =
+              AlgEquiv.restrict_scalars_apply R ⦃algSB = _⦄
+                ⦃stR' = Generators.is_scalar_tower_ring P.to_generators⦄ (quotient_equiv P)
+                (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ p) in
+            sym (
+              r
+              ∙ quotient_equiv-mk P p
+              ∙ Generators.algebra_map_apply P.to_generators p
+              ∙ MvPolynomial.aeval-map-algebra_map R P.val x)
 
-            hne : Finsupp.single {M = ℕ} Root.Unit.unit 1 ≢ 𝟘
-            hne e = one-ne-zero (Finsupp.single-eq-zero.0 e)
+        t :
+            ⟦ tensor_model_of_has_coeffs_inv P R₀ ⟧
+              (⟦ q ⟧ (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ p))
+            ≡ 𝟙
+              ⊗ₜ⟨ R₀ ⟩
+                ⟦ Ideal.Quotient.mk (Ideal.span (Set.range (relation_of_has_coeffs P R₀))) ⟧ x
+        t =
+            unfold tensor_model_of_has_coeffs_inv in
+            let M =
+              TensorProduct.map (AlgHom.id R R)
+                (Ideal.Quotient.mkₐ R₀ (Ideal.span (Set.range (relation_of_has_coeffs P R₀)))) in
+            let L =
+              Ideal.Quotient.liftₐ (Generators.ker P.to_generators)
+                (AlgHom.comp M (
+                  AlgEquiv.to_alg_hom (AlgEquiv.symm (MvPolynomial.algebra_tensor_alg_equiv R₀ R))))
+                (recode (tensor_model_of_has_coeffs_inv-eq-zero_of_mem-ker P R₀)) in
+            let lc : AlgHom.comp L (Ideal.Quotient.mkₐ R (Generators.ker P.to_generators))
+                ≡ AlgHom.comp M (
+                    AlgEquiv.to_alg_hom (AlgEquiv.symm
+                      (MvPolynomial.algebra_tensor_alg_equiv R₀ R))) =
+              Ideal.Quotient.liftₐ-comp _ _
+                (recode (tensor_model_of_has_coeffs_inv-eq-zero_of_mem-ker P R₀)) in
+            AlgHom.comp_apply L _ _
+            ∙ ap ⟦ L ⟧ (
+                fun_ext⁻ (AlgEquiv.coe-to_alg_hom (AlgEquiv.symm q)) _
+                ∙ AlgEquiv.symm_apply_apply q
+                    (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ p)
+                ∙ sym (fun_ext⁻ (Ideal.Quotient.mkₐ-eq-mk R (Generators.ker P.to_generators)) p))
+            ∙ sym (AlgHom.comp_apply L (Ideal.Quotient.mkₐ R (Generators.ker P.to_generators)) p)
+            ∙ ap (λ g. ⟦ g ⟧ p) lc
+            ∙ AlgHom.comp_apply M
+                (AlgEquiv.to_alg_hom (AlgEquiv.symm (MvPolynomial.algebra_tensor_alg_equiv R₀ R))) p
+            ∙ ap ⟦ M ⟧ (
+                fun_ext⁻
+                  (AlgEquiv.coe-to_alg_hom (AlgEquiv.symm
+                      (MvPolynomial.algebra_tensor_alg_equiv R₀ R)))
+                  p
+                ∙ MvPolynomial.algebra_tensor_alg_equiv_symm_map R₀ R x)
+            ∙ TensorProduct.map-tmul (AlgHom.id R R)
+                (Ideal.Quotient.mkₐ R₀ (Ideal.span (Set.range (relation_of_has_coeffs P R₀)))) 𝟙 x
+            ∙ ap₂ (λ a b. a ⊗ₜ⟨ R₀ ⟩ b) (AlgHom.id_apply _)
+                (fun_ext⁻
+                  (Ideal.Quotient.mkₐ-eq-mk R₀
+                    (Ideal.span (Set.range (relation_of_has_coeffs P R₀))))
+                  x)
 
-            hF : (x : Unit' →₀ ℕ) → F x 𝟘 ≡ 𝟘
-            hF x =
-                ap
-                  (λ a.
-                    MvPolynomial.rename· {τ = Unit' ⊎ ι} Sum.inr a
-                    * MvPolynomial.monomial· (Finsupp.map_domain Sum.inl x) 𝟙)
-                  h0
-                ∙ ap (◌* MvPolynomial.monomial· (Finsupp.map_domain Sum.inl x) 𝟙)
-                    (map-zero (MvPolynomial.rename {σ = ι} {τ = Unit' ⊎ ι} {R = R} Sum.inr))
-                ∙ zero-mul _
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄
+        ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃coePR₀ : HasCoeffs P R₀⦄ where
+      pub tensor_model_of_has_coeffs_hom-comp :
+          AlgHom.comp (tensor_model_of_has_coeffs_hom P R₀) (tensor_model_of_has_coeffs_inv P R₀)
+          ≡ AlgHom.id R S
+      tensor_model_of_has_coeffs_hom-comp =
+          (AlgHom.cancel_right h).0 (MvPolynomial.AlgHom-ext λ i. l i ∙ sym (r i))
+        where
+          q : Presentation-Quotient P ≃ₐ⟨ R ⟩ S
+          q =
+              AlgEquiv.restrict_scalars R ⦃algSB = _⦄
+                ⦃stR' = Generators.is_scalar_tower_ring P.to_generators⦄ (quotient_equiv P)
 
-            hm1 : MvPolynomial.monomial· {σ = Unit' ⊎ ι} (𝟘 {α = (Unit' ⊎ ι) →₀ ℕ}) (𝟙 {α = R}) ≡ 𝟙
-            hm1 = sym MvPolynomial.C_apply ∙ map-one (MvPolynomial.C {R = R} {σ = Unit' ⊎ ι})
+          f : Generators.Ring P.to_generators →ₐ⟨ R ⟩ S
+          f =
+              AlgHom.comp (AlgEquiv.to_alg_hom q)
+                (Ideal.Quotient.mkₐ R (Generators.ker P.to_generators))
 
-            rest :
-                F (Finsupp.single Root.Unit.unit 1) g + F 𝟘 (- 𝟙)
-                ≡ MvPolynomial.rename· Sum.inr (Generators-σ P.to_generators g)
-                    * MvPolynomial.X (Sum.inl Root.Unit.unit)
-                  - 𝟙
-            rest =
-                ap₂ ◌+◌
-                  (ap
-                      (λ m.
-                        MvPolynomial.rename· {τ = Unit' ⊎ ι} Sum.inr
-                          (Generators-σ P.to_generators g)
-                        * MvPolynomial.monomial· m 𝟙)
-                      Finsupp.map_domain-single
-                    ∙ ap
-                        (MvPolynomial.rename· {τ = Unit' ⊎ ι} Sum.inr
-                          (Generators-σ P.to_generators g) *◌)
-                        (sym (MvPolynomial.X-pow-eq-monomial {R = R} {e = 1}) ∙ pow-one _))
-                  (ap₂
-                      (λ a m.
-                        MvPolynomial.rename· {τ = Unit' ⊎ ι} Sum.inr a * MvPolynomial.monomial· m 𝟙)
-                      h1 (Finsupp.map_domain-zero {M = ℕ})
-                    ∙ ap₂ ◌*◌
-                        (map-neg (MvPolynomial.rename {σ = ι} {τ = Unit' ⊎ ι} {R = R} Sum.inr) 𝟙
-                          ∙ ap (λ x. - x)
-                              (map-one
-                                (MvPolynomial.rename {σ = ι} {τ = Unit' ⊎ ι} {R = R} Sum.inr)))
-                        hm1
-                    ∙ mul-one _)
-                ∙ sym (sub-eq-add-neg _ _)
+          e : (x : Generators.Ring P.to_generators)
+              → ⟦ f ⟧ x ≡ ⟦ q ⟧ (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ x)
+          e x =
+              AlgHom.comp_apply _ _ x
+              ∙ fun_ext⁻ (AlgEquiv.coe-to_alg_hom q) _
+              ∙ ap ⟦ q ⟧ (fun_ext⁻ (Ideal.Quotient.mkₐ-eq-mk R _) x)
 
-        mod _ {ℓ₅ ℓ₆} (P : Presentation R S ι σ) {ι' : Type ℓ₅} ⦃cι' : Coded ι'⦄ {σ' : Type ℓ₆}
-            ⦃cσ' : Coded σ'⦄ (e : ι' ≃ ι) (f : σ' ≃ σ) where
-          -- Given a presentation `P` and equivalences `ι' ≃ ι` and
-          -- `σ' ≃ σ`, this is the induced presentation with variables indexed
-          -- by `ι'` and relations indexed by `σ'`
-          unfoldable pub reindex : Presentation R S ι' σ'
-          reindex =
-              let x : Generators R S ι' = Generators.reindex P.to_generators e in
-              record {
-                to_generators = x;
-                relation = MvPolynomial.rename· ⟦ Equiv.symm e ⟧ ∘ P.relation ∘ ⟦ f ⟧;
-                span_range_relation_eq_ker' =
-                    unfold DFunLike.coe MvPolynomial.rename_equiv in
-                    let r = MvPolynomial.rename ⟦ Equiv.symm e ⟧ in
-                    let I = Ideal.span (Set.range P.relation) in
-                    let hf : Bijective (MvPolynomial.rename· ⟦ Equiv.symm e ⟧) =
-                      AlgEquiv.bijective (MvPolynomial.rename_equiv R (Equiv.symm e)) in
-                    in_eq (
-                      ap Ideal.span (
-                        Set.range-comp (MvPolynomial.rename· ⟦ Equiv.symm e ⟧) (P.relation ∘ ⟦ f ⟧)
-                        ∙ ap (λ t. MvPolynomial.rename· ⟦ Equiv.symm e ⟧ '' t)
-                            (Set.range-comp P.relation ⟦ f ⟧
-                              ∙ ap (λ t. P.relation '' t) (Equiv.range-eq-univ f)
-                              ∙ Set.image-univ))
-                      ∙ sym (Ideal.map-span r (Set.range P.relation))
-                      ∙ Injective.unfold
-                          (Ideal.comap-Injective_of_Surjective r (Bijective.unfold hf).1) _ _
-                          (Ideal.comap-map_of_Bijective r hf
-                            ∙ sym (Ideal.comap-idₐ I)
-                            ∙ ap (λ φ. Ideal.comap φ I)
-                                (sym (MvPolynomial.rename-id)
-                                  ∙ ap (MvPolynomial.rename) (sym (Equiv.self_comp_symm e))
-                                  ∙ sym (MvPolynomial.rename-comp-rename ⟦ Equiv.symm e ⟧ ⟦ e ⟧))
-                            ∙ sym (Ideal.comap-comapₐ r (MvPolynomial.rename ⟦ e ⟧)))
-                      ∙ sym (
-                          Generators.ker-eq-ker-aeval-val (Generators.reindex P.to_generators e)
-                          ∙ ap (λ v. RingHom.ker S (MvPolynomial.aeval {R = R} v))
-                              (Generators.reindex-val P.to_generators e)
-                          ∙ ap (RingHom.ker S) (sym (MvPolynomial.aeval-comp-rename ⟦ e ⟧ P.val))
-                          ∙ sym (
-                              AlgHom.comap-ker (MvPolynomial.aeval P.val)
-                                (MvPolynomial.rename ⟦ e ⟧))
-                          ∙ ap (Ideal.comap (MvPolynomial.rename ⟦ e ⟧)) (
-                              sym (Generators.ker-eq-ker-aeval-val P.to_generators)
-                              ∙ sym (dec P.span_range_relation_eq_ker'))));
-              }
+          h : Surjective ⟦ f ⟧
+          h = Surjective.fold λ b. obtain (Surjective.unfold (AlgEquiv.surjective q) b) λ a ha.
+              obtain (Surjective.unfold Ideal.Quotient.mk-Surjective a)
+                λ x hx. ∣ (x, e x ∙ ap ⟦ q ⟧ hx ∙ ha) ∣₁
 
-          pub reindex-to_generators : reindex.to_generators ≡ Generators.reindex P.to_generators e
-          unfolding reindex Generators.reindex
-          reindex-to_generators = refl
+          e0 : (x : Generators.Ring P.to_generators)
+              → ⟦ q ⟧ (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ x)
+                ≡ ⟦ quotient_equiv P ⟧ (⟦ Ideal.Quotient.mk (Generators.ker P.to_generators) ⟧ x)
+          e0 x =
+              AlgEquiv.restrict_scalars_apply R ⦃algSB = _⦄
+                ⦃stR' = Generators.is_scalar_tower_ring P.to_generators⦄ (quotient_equiv P) _
 
-          pub dimension-reindex : dimension reindex ≡ dimension P
-          unfolding dimension
-          dimension-reindex = rw (Nat.card_congr e, Nat.card_congr f) refl
+          r' : (i : ι) → ⟦ f ⟧ (MvPolynomial.X i) ≡ P.val i
+          r' i =
+              e (MvPolynomial.X i)
+              ∙ e0 (MvPolynomial.X i)
+              ∙ quotient_equiv-mk P (MvPolynomial.X i)
+              ∙ Generators.algebra_map_apply P.to_generators (MvPolynomial.X i)
+              ∙ MvPolynomial.aeval-X P.val i
 
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {ι : Type κ} where
-      -- The naive presentation of a quotient R[Xᵢ] ⧸ (vⱼ).
-      unfoldable pub naive {μ} :
-          {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ {v : ι → MvPolynomial σ R}
-          (s : MvPolynomial σ R ⧸ Ideal.span (Set.range v) → MvPolynomial σ R)
-          (hs : (x : MvPolynomial σ R ⧸ Ideal.span (Set.range v))
-            → ⟦ Ideal.Quotient.mk (Ideal.span (Set.range v)) ⟧ (s x) ≐ x)
-          → Presentation R (MvPolynomial σ R ⧸ Ideal.span (Set.range v)) σ ι
-      naive {σ} {v} s hs =
-          let x : Generators R (MvPolynomial σ R ⧸ Ideal.span (Set.range v)) σ =
-            Generators.naive s hs in
-          record {
-            to_generators = x;
-            relation = v;
-            span_range_relation_eq_ker' = in_eq (sym (Generators.ker-naive s (dec (in_all hs))));
-          }
+          r : (i : ι) → ⟦ AlgHom.comp (AlgHom.id R S) f ⟧ (MvPolynomial.X i) ≡ P.val i
+          r i = AlgHom.comp_apply _ _ _ ∙ AlgHom.id_apply _ ∙ r' i
 
-      mod _ {μ} ⦃cι : Coded ι⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄
-          {v : ι → MvPolynomial σ R}
-          (s : MvPolynomial σ R ⧸ Ideal.span (Set.range v) → MvPolynomial σ R)
-          (hs : (x : MvPolynomial σ R ⧸ Ideal.span (Set.range v))
-            → ⟦ Ideal.Quotient.mk (Ideal.span (Set.range v)) ⟧ (s x) ≐ x) where
-        pub naive-to_generators : (naive s hs).to_generators ≡ Generators.naive s hs
-        unfolding naive Generators.naive
-        naive-to_generators = refl
+          l₁ : (i : ι)
+              → ⟦ tensor_model_of_has_coeffs_inv P R₀ ⟧ (P.val i)
+                ≡ 𝟙
+                  ⊗ₜ⟨ R₀ ⟩
+                    ⟦ Ideal.Quotient.mk (Ideal.span (Set.range (relation_of_has_coeffs P R₀))) ⟧
+                      (MvPolynomial.X i)
+          l₁ i =
+              ap ⟦ tensor_model_of_has_coeffs_inv P R₀ ⟧ (sym (MvPolynomial.aeval-X P.val i))
+              ∙ tensor_model_of_has_coeffs_inv-aeval-val R₀ (MvPolynomial.X i)
 
-        pub naive-relation : (naive s hs).relation ≡ v
-        unfolding naive
-        naive-relation = refl
+          l₂ : (i : ι)
+              → ⟦ tensor_model_of_has_coeffs_hom P R₀ ⟧ (
+                  𝟙
+                  ⊗ₜ⟨ R₀ ⟩
+                    ⟦ Ideal.Quotient.mk (Ideal.span (Set.range (relation_of_has_coeffs P R₀))) ⟧
+                      (MvPolynomial.X i))
+                ≡ P.val i
+          l₂ i =
+              tensor_model_of_has_coeffs_hom-tmul R₀ 𝟙 (MvPolynomial.X i)
+              ∙ ap₂ (λ a b. a * b) (map-one (algebra_map R S)) (MvPolynomial.aeval-X P.val i)
+              ∙ one-mul _
 
-        pub naive-relation_apply : (i : ι) → (naive s hs).relation i ≡ v i
-        unfolding naive
-        naive-relation_apply i = refl
+          l : (i : ι)
+              → ⟦ AlgHom.comp
+                    (AlgHom.comp
+                      (tensor_model_of_has_coeffs_hom P R₀)
+                      (tensor_model_of_has_coeffs_inv P R₀))
+                    f ⟧
+                  (MvPolynomial.X i)
+                ≡ P.val i
+          l i =
+              AlgHom.comp_apply _ _ _
+              ∙ AlgHom.comp_apply _ _ _
+              ∙ ap ⟦ tensor_model_of_has_coeffs_hom P R₀ ⟧
+                  (ap ⟦ tensor_model_of_has_coeffs_inv P R₀ ⟧ (r' i) ∙ l₁ i)
+              ∙ l₂ i
 
-        pub mem-ker-naive : (i : ι) → v i ∈ Generators.ker (naive s hs).to_generators
-        unfolding naive
-        mem-ker-naive i = relation-mem-ker (naive s (out_all (enc hs))) i
+      pub tensor_model_of_has_coeffs_inv-comp :
+          AlgHom.comp (tensor_model_of_has_coeffs_inv P R₀) (tensor_model_of_has_coeffs_hom P R₀)
+          ≡ AlgHom.id R (R ⊗⟨ R₀ ⟩ ModelOfHasCoeffs P R₀)
+      tensor_model_of_has_coeffs_inv-comp =
+          let I = tensor_model_of_has_coeffs_inv P R₀ in
+          let H = tensor_model_of_has_coeffs_hom P R₀ in
+          TensorProduct.ext_ring (
+            AlgHom.ext λ x. obtain (Surjective.unfold Ideal.Quotient.mk-Surjective x) λ y hy.
+              let g : ⟦ I ⟧ (⟦ H ⟧ (𝟙 ⊗ₜ⟨ R₀ ⟩ x)) ≡ 𝟙 ⊗ₜ⟨ R₀ ⟩ x =
+                subst (λ z. ⟦ I ⟧ (⟦ H ⟧ (𝟙 ⊗ₜ⟨ R₀ ⟩ z)) ≡ 𝟙 ⊗ₜ⟨ R₀ ⟩ z) hy
+                  (ap ⟦ I ⟧ (
+                      tensor_model_of_has_coeffs_hom-tmul R₀ 𝟙 y
+                      ∙ ap (◌* ⟦ MvPolynomial.aeval {R = R₀} P.val ⟧ y) (map-one (algebra_map R S))
+                      ∙ one-mul _)
+                    ∙ tensor_model_of_has_coeffs_inv-aeval-val R₀ y) in
+              AlgHom.comp_apply _ _ x
+              ∙ AlgHom.restrict_scalars_apply R₀ _ _
+              ∙ AlgHom.comp_apply _ _ _
+              ∙ ap (λ t. ⟦ I ⟧ (⟦ H ⟧ t)) (TensorProduct.include_right_apply x)
+              ∙ g
+              ∙ sym (
+                  AlgHom.comp_apply _ _ x
+                  ∙ AlgHom.restrict_scalars_apply R₀ _ _
+                  ∙ AlgHom.id_apply _
+                  ∙ TensorProduct.include_right_apply x))
 
-  pub mod Generators where
-    pub Fg-ker_of_FinitePresentation {ℓ κ μ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
-        ⦃algRS : Algebra R S⦄ ⦃fpRS : FinitePresentation R S⦄ {α : Type μ} ⦃cα : Coded α⦄
-        (P : Generators R S α) ⦃finα : Finite α⦄
-        → Ideal.Fg (ker P)
-    unfolding DFunLike.coe Ideal.comap RingHom.ker
-    Fg-ker_of_FinitePresentation R S P = rw (ker-eq-ker-aeval-val P) (
-        FinitePresentation.ker-Fg_of_Surjective (MvPolynomial.aeval P.val) (aeval-val-Surjective P))
+      -- The natural isomorphism `R ⊗⟨ R₀ ⟩ S₀ ≃ₐ⟨ R ⟩ S`.
+      unfoldable pub tensor_model_of_has_coeffs_equiv : R ⊗⟨ R₀ ⟩ ModelOfHasCoeffs P R₀ ≃ₐ⟨ R ⟩ S
+      tensor_model_of_has_coeffs_equiv =
+          AlgEquiv.of_alg_hom (tensor_model_of_has_coeffs_hom P R₀)
+            (tensor_model_of_has_coeffs_inv P R₀) (in_eq tensor_model_of_has_coeffs_hom-comp)
+            (in_eq tensor_model_of_has_coeffs_inv-comp)
 
-pub from Algebra.Presentation use coded as Algebra-Presentation-coded
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ {P : Presentation R S ι σ} (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄
+        ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃coePR₀ : HasCoeffs P R₀⦄ where
+      pub tensor_model_of_has_coeffs_equiv-tmul : (x : R) (y : MvPolynomial ι R₀)
+          → ⟦ tensor_model_of_has_coeffs_equiv R₀ ⦃coePR₀ = coePR₀⦄ ⟧ (
+              x
+              ⊗ₜ⟨ R₀ ⟩
+                ⟦ Ideal.Quotient.mk (Ideal.span (Set.range (relation_of_has_coeffs P R₀))) ⟧ y)
+            ≡ ⟦ algebra_map R S ⟧ x * MvPolynomial.aeval· P.val y
+      unfolding AddCon.mk' AlgEquiv.of_alg_hom AlgHom.of_linear_map AlgHom.to_linear_map
+          tensor_model_of_has_coeffs_equiv tensor_model_of_has_coeffs_hom
+          Algebra.TensorProduct.alg_hom_of_linear_map_tensor_product Algebra.TensorProduct.lift
+          of_id Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
+          FreeAddMonoid.sum_aux FreeAddMonoid.to_list Ideal.Quotient.lift Ideal.Quotient.liftₐ
+          Ideal.Quotient.mk LinearMap.flip LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+          LinearMap.of_class LinearMap.restrict_scalars LinearMap.to_add_monoid_hom
+          LinearMap.to_add_monoid_hom' List.foldl RingHomClass.to_ring_hom
+          mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule.lift
+          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift
+          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_add_hom
+          mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct.lift_aux
+          mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct.tmul
+      tensor_model_of_has_coeffs_equiv-tmul x y = refl
+
+      pub tensor_model_of_has_coeffs_equiv_symm_tmul : (x : MvPolynomial ι R₀)
+          → ⟦ AlgEquiv.symm (tensor_model_of_has_coeffs_equiv R₀ ⦃coePR₀ = coePR₀⦄) ⟧
+              (MvPolynomial.aeval· P.val x)
+            ≡ 𝟙
+              ⊗ₜ⟨ R₀ ⟩
+                ⟦ Ideal.Quotient.mk (Ideal.span (Set.range (relation_of_has_coeffs P R₀))) ⟧ x
+      unfolding AlgEquiv.of_alg_hom AlgEquiv.symm tensor_model_of_has_coeffs_equiv DFunLike.coe
+          MulEquiv.symm RingEquiv.symm
+      tensor_model_of_has_coeffs_equiv_symm_tmul x = simp tensor_model_of_has_coeffs_inv-aeval-val
+
+  from Presentation.Core use
+      coded as Presentation-Core-coded, comm_ring as Presentation-Core-comm_ring,
+      is_scalar_tower as Presentation-Core-is_scalar_tower,
+      has_coeffs as Presentation-Core-has_coeffs
+  from Presentation use
+      algebra_core_base as Presentation-algebra_core_base,
+      faithful_smul_core as Presentation-faithful_smul_core,
+      algebra_core as Presentation-algebra_core,
+      finite_type_int_core as Presentation-finite_type_int_core,
+      has_coeffs_subtype_mem_subalgebra_adjoin as Presentation-has_coeffs_subtype_mem_subalgebra_adjoin
+  from Presentation.HasCoeffs use
+      encodes as Presentation-HasCoeffs-encodes, mere as Presentation-HasCoeffs-mere
+  from Presentation.ModelOfHasCoeffs use
+      finite_presentation as Presentation-ModelOfHasCoeffs-finite_presentation
+
+  pub mod PreSubmersivePresentation where
+    -- The presubmersive presentation on `Presentation.ModelOfHasCoeffs P.to_presentation R₀`
+    -- provided `Presentation.HasCoeffs P.to_presentation R₀`.
+    unfoldable pub of_has_coeffs {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        (P : PreSubmersivePresentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+        ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄
+        ⦃coePR₀ : Presentation.HasCoeffs P.to_presentation R₀⦄
+        → PreSubmersivePresentation R₀ (Presentation.ModelOfHasCoeffs P.to_presentation R₀) ι σ
+    of_has_coeffs {ι} P R₀ =
+        let I : Ideal (MvPolynomial ι R₀) =
+          Ideal.span (Set.range (Presentation.relation_of_has_coeffs P.to_presentation R₀)) in
+        record {
+          to_presentation =
+              Presentation.naive (Function.surj_inv (Ideal.Quotient.mk-Surjective {I = I}))
+                (recode (Function.surj_inv-eq (Ideal.Quotient.mk-Surjective {I = I})));
+          map = P.map;
+          map_inj' = P.map_inj';
+        }
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ (P : PreSubmersivePresentation R S ι σ) (R₀ : Type ℓ₅)
+        ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃coePR₀ : Presentation.HasCoeffs P.to_presentation R₀⦄ where
+      pub of_has_coeffs-map : (a : σ) → (of_has_coeffs P R₀).map a ≡ P.map a
+      unfolding of_has_coeffs
+      of_has_coeffs-map a = refl
+
+      pub of_has_coeffs-relation : (r : σ)
+          → (of_has_coeffs P R₀).relation r
+            ≡ Presentation.relation_of_has_coeffs P.to_presentation R₀ r
+      unfolding of_has_coeffs Presentation.relation_of_has_coeffs Presentation.naive
+          Classical.choose
+      of_has_coeffs-relation r = refl
+
+      pub of_has_coeffs-σ' :
+          (b : MvPolynomial ι R₀
+            ⧸ Ideal.span (Set.range (Presentation.relation_of_has_coeffs P.to_presentation R₀)))
+          → (of_has_coeffs P R₀).σ' b ≡ Function.surj_inv Ideal.Quotient.mk-Surjective b
+      unfolding of_has_coeffs Generators.naive Presentation.naive
+      of_has_coeffs-σ' b = refl
+
+      pub of_has_coeffs-algebra-algebra_map_apply : (x : MvPolynomial ι R₀)
+          → ⟦ algebra_map
+                (MvPolynomial ι R₀)
+                (MvPolynomial ι R₀
+                  ⧸ Ideal.span (Set.range
+                      (Presentation.relation_of_has_coeffs P.to_presentation R₀)))
+                ⦃i = (of_has_coeffs P R₀).algebra⦄ ⟧
+              x
+            ≡ ⟦ Ideal.Quotient.mk (Ideal.span (Set.range
+                    (Presentation.relation_of_has_coeffs P.to_presentation R₀))) ⟧
+                x
+      unfolding of_has_coeffs Generators.naive Presentation.naive DFunLike.coe
+      of_has_coeffs-algebra-algebra_map_apply x = refl
+
+      pub of_has_coeffs-val : (i : ι)
+          → (of_has_coeffs P R₀).val i
+            ≡ ⟦ Ideal.Quotient.mk (Ideal.span (Set.range
+                    (Presentation.relation_of_has_coeffs P.to_presentation R₀))) ⟧
+                (MvPolynomial.X i)
+      unfolding of_has_coeffs Generators.naive Presentation.naive
+      of_has_coeffs-val i = refl
+
+      pub of_has_coeffs-algebra-smul :
+          (a : MvPolynomial ι R₀)
+          (b : Quotient (Submodule.quotient_rel (Ideal.span (Set.range
+              (Presentation.relation_of_has_coeffs P.to_presentation R₀)))))
+          → ⇓ (a •⟬ (of_has_coeffs P R₀).algebra.to_smul ⟭ ⇑ b)
+            ≡ Quotient.map' ⦃s₁ = _⦄
+                ⦃s₂ = Submodule.quotient_rel (Ideal.span (Set.range
+                    (Presentation.relation_of_has_coeffs P.to_presentation R₀)))⦄
+                (a *◌)
+                (Submodule.Quotient.has_smul'-smul-respects
+                  (Ideal.span (Set.range
+                      (Presentation.relation_of_has_coeffs P.to_presentation R₀)))
+                  a)
+                b
+      unfolding of_has_coeffs Generators.naive Presentation.naive HasQuotient-Quotient
+      of_has_coeffs-algebra-smul a b = refl
+
+  pub mod SubmersivePresentation where
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) where
+      pub exists_sum-eq-σ-jacobian-mul-σ-jacobian-inv-sub-one :
+          ⦃dσ : DecidableEq σ⦄ ⦃ftσ : Fintype σ⦄
+          → ∃ λ (v : σ → MvPolynomial ι R).
+            ∑ (λ (i : σ). v i * P.relation i)
+            ≡ Matrix.det (PreSubmersivePresentation.jacobi_matrix P.to_pre_submersive_presentation)
+                * Generators.σ P.to_generators ((IsUnit.unit P.jacobian_is_unit') ⁻¹).val
+              - 𝟙
+      exists_sum-eq-σ-jacobian-mul-σ-jacobian-inv-sub-one =
+          let d =
+            Matrix.det (PreSubmersivePresentation.jacobi_matrix P.to_pre_submersive_presentation) in
+          let u = ((IsUnit.unit P.jacobian_is_unit') ⁻¹).val in
+          let x = d * Generators.σ P.to_generators u - 𝟙 in
+          let e =
+            PreSubmersivePresentation.jacobian-eq-jacobi_matrix-det P.to_pre_submersive_presentation
+            ∙ Generators.algebra_map_apply P.to_generators d in
+          let h : x ∈ Generators.ker P.to_generators = simp RingHom.mem-ker (
+            Generators.algebra_map_apply P.to_generators x
+            ∙ map-sub _ _ _
+            ∙ ap₂ ◌-◌
+                (map-mul _ _ _
+                  ∙ ap₂ ◌*◌ (sym e) (Generators.aeval-val-σ P.to_generators u)
+                  ∙ IsUnit.mul-val-inv P.jacobian_is_unit')
+                (map-one _)
+            ∙ sub_self _) in
+          Ideal.mem-span-range_iff_exists_fun.0
+            (subst (λ I. x ∈ I) (sym (Presentation.span-range-relation-eq-ker P.to_presentation)) h)
+
+      -- An arbitrarily chosen relation exhibiting the fact that the Jacobian of `P` is invertible.
+      unfoldable pub jacobian_relations : (s : σ) → MvPolynomial ι R
+      jacobian_relations s =
+          let instance ifinσ = Fintype.of_finite σ in
+          let instance iσ = classical_eq {α = σ} in
+          Exists.choose (enc exists_sum-eq-σ-jacobian-mul-σ-jacobian-inv-sub-one) s
+
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) where
+      pub jacobian_relations_spec : ⦃dσ : DecidableEq σ⦄ ⦃ftσ : Fintype σ⦄
+          → ∑ (λ (i : σ). jacobian_relations P i * P.relation i)
+            ≡ Matrix.det (PreSubmersivePresentation.jacobi_matrix P.to_pre_submersive_presentation)
+                * Generators.σ P.to_generators ((IsUnit.unit P.jacobian_is_unit') ⁻¹).val
+              - 𝟙
+      unfolding jacobian_relations
+      jacobian_relations_spec =
+          subst
+            (λ (c : DecidableEq σ × Fintype σ).
+              Finset.sum (Finset.univ ⦃ftα = c.1⦄)
+                (λ (i : σ). jacobian_relations P i * P.relation i)
+              ≡ Matrix.det ⦃dn = c.0⦄ ⦃ftn = c.1⦄ (
+                    PreSubmersivePresentation.jacobi_matrix P.to_pre_submersive_presentation
+                      ⦃ftσ = c.1⦄ ⦃dσ = c.0⦄)
+                  * Generators.σ P.to_generators (IsUnit.unit P.jacobian_is_unit' ⁻¹).val
+                - 𝟙)
+            (ap₂ (λ a b. (a, b)) (Meta.FastSubsingleton.elim _ _) (Meta.FastSubsingleton.elim _ _))
+            (out_eq (Exists.choose_spec (in_exists (
+                ∥∥₁_map
+                  (exists_sum-eq-σ-jacobian-mul-σ-jacobian-inv-sub-one P ⦃dσ = classical_eq⦄
+                    ⦃ftσ = Fintype.of_finite σ⦄)
+                  λ (v, h). (v, in_eq h)))))
+
+      -- The set of coefficients that is enough to descend a submersive presentation `P`.
+      unfoldable pub coeffs : Set R
+      coeffs =
+          Presentation.coeffs P.to_presentation
+          ∪ ⟦ MvPolynomial.coeffs
+              (Generators.σ P.to_generators ((IsUnit.unit P.jacobian_is_unit') ⁻¹).val) ⟧
+          ∪ ⋃ λ (i : σ). ⟦ MvPolynomial.coeffs (jacobian_relations P i) ⟧
+
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ {σ : Type ν} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) where
+      pub Finite-coeffs : Set.Finite (coeffs P)
+      unfolding coeffs
+      Finite-coeffs =
+          Set.Finite.union (Set.Finite.union Presentation.Finite-coeffs (Finset.Finite-to_set _)) (
+            Set.Finite.i_union Set.Finite.univ (λ _ _. Finset.Finite-to_set _)
+              λ _ n. absurd (n (Set.mem-univ _)))
+
+      pub coeffs-to_presentation-subset-coeffs : Presentation.coeffs P.to_presentation ⊆ coeffs P
+      unfolding coeffs
+      coeffs-to_presentation-subset-coeffs = le_trans Set.subset-union_left Set.subset-union_left
+
+    -- A class witnessing the fact that `R₀` contains enough coefficients to descend
+    -- `P` to a submersive presentation.
+    pub record HasCoeffs {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄
+        {ι : Type ℓ₃} ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄
+        ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃finσ : Finite σ⦄
+        (P : SubmersivePresentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄
+        ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄ ⦃stR₀ : IsScalarTower R₀ R S⦄ : Type 0 where
+      pub coeffs_subset_range' : coeffs P ⊆ ⟦ RingHom.range (algebra_map R₀ R) ⟧
+
+    abbrev pub HasCoeffsᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄
+        ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄
+        → Ω
+    HasCoeffsᵖ P R₀ = ⟪ HasCoeffs P R₀ ⟫
+
+    pub mod HasCoeffs where
+      instance abbrev pub encodes {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+          {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          ⦃finσ : Finite σ⦄ {P : SubmersivePresentation R S ι σ} {R₀ : Type ℓ₅} ⦃cR₀ : Coded R₀⦄
+          ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+          ⦃stR₀ : IsScalarTower R₀ R S⦄
+          → Enc (HasCoeffs P R₀)
+      encodes = by_prf λ x _ _. x
+
+      instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+          {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+          {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+          ⦃finσ : Finite σ⦄ {P : SubmersivePresentation R S ι σ} {R₀ : Type ℓ₅} ⦃cR₀ : Coded R₀⦄
+          ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+          ⦃stR₀ : IsScalarTower R₀ R S⦄
+          → Mere (HasCoeffs P R₀)
+      mere = Root.mere λ x _ _. x
+
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+          ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+          ⦃algRS : Algebra R S⦄ ⦃finσ : Finite σ⦄ {R₀ : Type ℓ₅} ⦃cR₀ : Coded R₀⦄
+          ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+          ⦃stR₀ : IsScalarTower R₀ R S⦄ {P : SubmersivePresentation R S ι σ} where
+        pub mk :
+            (coeffs_subset_range : coeffs P ⊆ ⟦ RingHom.range (algebra_map R₀ R) ⟧) → HasCoeffs P R₀
+        mk coeffs_subset_range = record { coeffs_subset_range' = coeffs_subset_range }
+
+        pub coeffs-subset-range :
+            ⦃i : HasCoeffs P R₀⦄ → coeffs P ⊆ ⟦ RingHom.range (algebra_map R₀ R) ⟧
+        coeffs-subset-range ⦃i⦄ = i.coeffs_subset_range'
+
+    from HasCoeffs use encodes as HasCoeffs-encodes, mere as HasCoeffs-mere
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) (R₀ : Type ℓ₅)
+        ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃coePR₀ : HasCoeffs P R₀⦄ where
+      pub has_coeffs : Presentation.HasCoeffs P.to_presentation R₀
+      unfolding RingHom.range Set.coded Set.range Subring.copy
+      has_coeffs =
+          Presentation.HasCoeffs.mk
+            (le_trans (coeffs-to_presentation-subset-coeffs P) HasCoeffs.coeffs-subset-range)
+
+      -- The jacobian of a presentation in the smaller coefficient ring, provided
+      -- `HasCoeffs P R₀`.
+      unfoldable pub jacobian_of_has_coeffs : MvPolynomial ι R₀
+      jacobian_of_has_coeffs =
+          let instance ifinσ = Fintype.of_finite σ in
+          let instance icoePR₀ = has_coeffs in
+          let instance iσ = classical_eq {α = σ} in
+          Matrix.det (PreSubmersivePresentation.jacobi_matrix
+            (PreSubmersivePresentation.of_has_coeffs P.to_pre_submersive_presentation R₀))
+
+    pub map-jacobian_of_has_coeffs {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄
+        ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃ftσ : Fintype σ⦄ ⦃dσ : DecidableEq σ⦄
+        ⦃coePR₀ : HasCoeffs P R₀⦄
+        → MvPolynomial.map· (algebra_map R₀ R) (jacobian_of_has_coeffs P R₀)
+          ≡ Matrix.det (PreSubmersivePresentation.jacobi_matrix P.to_pre_submersive_presentation)
+    unfolding jacobian_of_has_coeffs DFunLike.coe Equiv.refl Matrix.map Matrix.of RingHom.map_matrix
+    map-jacobian_of_has_coeffs {R} {ι} {σ} P R₀ ⦃ftσ⦄ ⦃dσ⦄ =
+        let instance c = has_coeffs P R₀ in
+        let Q = P.to_pre_submersive_presentation in
+        let P₀ = PreSubmersivePresentation.of_has_coeffs Q R₀ in
+        let a = algebra_map R₀ R in
+        let f = MvPolynomial.map {σ = ι} a in
+        let F = Fintype.of_finite σ in
+        let D = classical_eq {α = σ} in
+        RingHom.map-det ⦃dn = D⦄ ⦃ftn = F⦄ f _
+        ∙ ap (Matrix.det ⦃dn = D⦄ ⦃ftn = F⦄) (
+            Matrix.ext λ i j.
+              ap (λ M. Matrix.unwrap M i j)
+                (RingHom.map_matrix_apply f
+                  (PreSubmersivePresentation.jacobi_matrix P₀ ⦃ftσ = F⦄ ⦃dσ = D⦄))
+              ∙ ap (MvPolynomial.map· a)
+                  (PreSubmersivePresentation.jacobi_matrix_apply P₀ ⦃ftσ = F⦄ ⦃dσ = D⦄ i j)
+              ∙ rw
+                  (PreSubmersivePresentation.of_has_coeffs-map P.to_pre_submersive_presentation R₀
+                      i,
+                    PreSubmersivePresentation.of_has_coeffs-relation, ← MvPolynomial.pderiv-map,
+                    Presentation.map-relation_of_has_coeffs)
+                  (sym (PreSubmersivePresentation.jacobi_matrix_apply Q i j)))
+        ∙ ap₂ (λ d e. Matrix.det ⦃dn = d⦄ ⦃ftn = e⦄ (PreSubmersivePresentation.jacobi_matrix Q))
+            (Meta.FastSubsingleton.elim D dσ) (Meta.FastSubsingleton.elim F ftσ)
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) (R₀ : Type ℓ₅)
+        ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃coePR₀ : HasCoeffs P R₀⦄ where
+      pub aeval-jacobian_of_has_coeffs :
+          MvPolynomial.aeval· P.val (jacobian_of_has_coeffs P R₀)
+          ≡ PreSubmersivePresentation.jacobian P.to_pre_submersive_presentation
+      aeval-jacobian_of_has_coeffs =
+          rw (← MvPolynomial.aeval-map-algebra_map R P.val,
+              map-jacobian_of_has_coeffs P R₀ ⦃ftσ = Fintype.of_finite σ⦄ ⦃dσ = classical_eq⦄)
+            (sym (
+              PreSubmersivePresentation.jacobian-eq-jacobi_matrix-det
+                P.to_pre_submersive_presentation ⦃ftσ = Fintype.of_finite σ⦄ ⦃dσ = classical_eq⦄
+              ∙ Generators.algebra_map_apply P.to_generators _))
+
+      -- The inverse jacobian of a presentation in the smaller coefficient ring,
+      -- provided `HasCoeffs P R₀`.
+      unfoldable pub inv_jacobian_of_has_coeffs : MvPolynomial ι R₀
+      unfolding coeffs RingHom.range Set Set.range SetLike.coe Subring.copy ◌∈ᵖ◌
+      inv_jacobian_of_has_coeffs = Exists.choose (
+          ↔_mpr MvPolynomial.mem-range-map_iff_coeffs-subset (
+            le_trans (le_trans Set.subset-union_right Set.subset-union_left)
+              coePR₀.coeffs_subset_range'))
+
+      pub map-inv_jacobian_of_has_coeffs :
+          MvPolynomial.map·
+            (algebra_map R₀ R)
+            (Up.Core.Algebra.SubmersivePresentation.inv_jacobian_of_has_coeffs P R₀)
+          ≡ Generators.σ P.to_generators ((IsUnit.unit P.jacobian_is_unit') ⁻¹).val
+      unfolding coeffs inv_jacobian_of_has_coeffs RingHom.range Set Set.range SetLike.coe
+          Subring.copy ◌∈ᵖ◌
+      map-inv_jacobian_of_has_coeffs = dec (Exists.choose_spec (
+          MvPolynomial.mem-range-map_iff_coeffs-subset.1 (
+            le_trans (le_trans Set.subset-union_right Set.subset-union_left)
+              HasCoeffs.coeffs-subset-range)))
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃}
+        ⦃cι : Coded ι⦄ {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄
+        ⦃algRS : Algebra R S⦄ ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) (R₀ : Type ℓ₅)
+        ⦃cR₀ : Coded R₀⦄ ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃coePR₀ : HasCoeffs P R₀⦄ where
+      pub aeval-inv_jacobian_of_has_coeffs :
+          MvPolynomial.aeval· P.val (inv_jacobian_of_has_coeffs P R₀)
+          ≡ ((IsUnit.unit P.jacobian_is_unit') ⁻¹).val
+      aeval-inv_jacobian_of_has_coeffs =
+          rw (← MvPolynomial.aeval-map-algebra_map R P.val (inv_jacobian_of_has_coeffs P R₀),
+            map-inv_jacobian_of_has_coeffs P R₀, Generators.aeval-val-σ)
+
+      -- An arbitrarily chosen relation exhibiting the fact that the Jacobian of `P` is invertible,
+      -- provided `HasCoeffs P R₀`.
+      unfoldable pub jacobian_relations_of_has_coeffs : (i : σ) → MvPolynomial ι R₀
+      unfolding coeffs RingHom.range Set Set.range SetLike.coe Subring.copy ◌∈ᵖ◌
+      jacobian_relations_of_has_coeffs i = Exists.choose (
+          ↔_mpr MvPolynomial.mem-range-map_iff_coeffs-subset (
+            le_trans (Set.subset-i_union (λ i. ⟦ MvPolynomial.coeffs (jacobian_relations P i) ⟧) i)
+              (le_trans Set.subset-union_right coePR₀.coeffs_subset_range')))
+
+      pub map-jacobian_relations_of_has_coeffs : (i : σ)
+          → MvPolynomial.map·
+              (algebra_map R₀ R)
+              (Up.Core.Algebra.SubmersivePresentation.jacobian_relations_of_has_coeffs P R₀ i)
+            ≡ jacobian_relations P i
+      unfolding coeffs jacobian_relations_of_has_coeffs RingHom.range Set Set.range Subring.copy
+          ◌∈ᵖ◌
+      map-jacobian_relations_of_has_coeffs i = dec (Exists.choose_spec (
+          MvPolynomial.mem-range-map_iff_coeffs-subset.1 (
+            le_trans (Set.subset-i_union (λ i. ⟦ MvPolynomial.coeffs (jacobian_relations P i) ⟧) i)
+              (le_trans Set.subset-union_right HasCoeffs.coeffs-subset-range))))
+
+    pub sum-jacobian_relations_of_has_coeffs-mul-relation_of_has_coeffs {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄
+        ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃fsmR₀R : FaithfulSMul R₀ R⦄ ⦃ftσ : Fintype σ⦄
+        ⦃coePR₀ : HasCoeffs P R₀⦄
+        → ∑ (λ (i : σ).
+          jacobian_relations_of_has_coeffs P R₀ i
+          * Presentation.relation_of_has_coeffs P.to_presentation R₀ ⦃coePR₀ = has_coeffs P R₀⦄ i)
+          ≡ jacobian_of_has_coeffs P R₀ * inv_jacobian_of_has_coeffs P R₀ - 𝟙
+    sum-jacobian_relations_of_has_coeffs-mul-relation_of_has_coeffs {R} {ι} {σ} P R₀ =
+        let instance d = classical_eq {α = σ} in
+        let F = RingHom.fun_like {α = MvPolynomial ι R₀} {β = MvPolynomial ι R} in
+        Injective.unfold
+          (MvPolynomial.map-Injective (algebra_map R₀ R) (FaithfulSMul.algebra_map-Injective R₀ R))
+          _ _
+          (simp (map-sum, map-mul _, map-jacobian_relations_of_has_coeffs,
+            Presentation.map-relation_of_has_coeffs, jacobian_relations_spec, map-sub _,
+            map-jacobian_of_has_coeffs, map-inv_jacobian_of_has_coeffs, map-one _))
+
+    -- The submersive presentation on `Presentation.ModelOfHasCoeffs P.to_presentation R₀`
+    -- provided `HasCoeffs P R₀`.
+    unfoldable pub of_has_coeffs {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+        {R : Type ℓ₁} ⦃cR : Coded R⦄ {S : Type ℓ₂} ⦃cS : Coded S⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {σ : Type ℓ₄} ⦃cσ : Coded σ⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄
+        ⦃finσ : Finite σ⦄ (P : SubmersivePresentation R S ι σ) (R₀ : Type ℓ₅) ⦃cR₀ : Coded R₀⦄
+        ⦃rR₀ : CommRing R₀⦄ ⦃algR₀R : Algebra R₀ R⦄ ⦃algR₀S : Algebra R₀ S⦄
+        ⦃stR₀ : IsScalarTower R₀ R S⦄ ⦃fsmR₀R : FaithfulSMul R₀ R⦄ ⦃coePR₀ : HasCoeffs P R₀⦄
+        → let instance i = has_coeffs P R₀ in
+          SubmersivePresentation R₀ (Presentation.ModelOfHasCoeffs P.to_presentation R₀) ι σ
+    unfolding PreSubmersivePresentation.of_has_coeffs jacobian_of_has_coeffs Generators.naive
+        Presentation.naive DFunLike.coe
+    of_has_coeffs {ι} {σ} P R₀ =
+        let instance icoePR₀ = has_coeffs P R₀ in
+        record {
+          to_pre_submersive_presentation =
+              PreSubmersivePresentation.of_has_coeffs P.to_pre_submersive_presentation R₀;
+          jacobian_is_unit' =
+              let instance ft = Fintype.of_finite σ in
+              let instance d = classical_eq {α = σ} in
+              let I =
+                Ideal.span (Set.range (Presentation.relation_of_has_coeffs P.to_presentation R₀)) in
+              let mk : MvPolynomial ι R₀ →+* (MvPolynomial ι R₀ ⧸ I) = Ideal.Quotient.mk I in
+              let F = RingHom.fun_like {α = MvPolynomial ι R₀} {β = MvPolynomial ι R₀ ⧸ I} in
+              let e0 =
+                ap (λ x. ⟦ mk ⟧⟨ F ⟩ x)
+                  (sum-jacobian_relations_of_has_coeffs-mul-relation_of_has_coeffs P R₀) in
+              let h : ⟦ mk ⟧⟨ F ⟩ (jacobian_of_has_coeffs P R₀)
+                    * ⟦ mk ⟧⟨ F ⟩ (inv_jacobian_of_has_coeffs P R₀)
+                  ≡ 𝟙 =
+                sub-eq-zero.0 (
+                  sym (
+                    map-sub ⦃flF = F⦄ mk _ _
+                    ∙ ap₂ ◌-◌ (map-mul ⦃flF = F⦄ mk _ _) (map-one ⦃flF = F⦄ mk))
+                  ∙ sym e0
+                  ∙ map-sum ⦃flG = F⦄ mk _ _
+                  ∙ Finset.sum_congr refl (λ i _.
+                    map-mul ⦃flF = F⦄ mk _ _
+                    ∙ ap (⟦ mk ⟧⟨ F ⟩ (jacobian_relations_of_has_coeffs P R₀ i) *◌)
+                        (Ideal.Quotient.mk-span-range _ i)
+                    ∙ mul-zero _)
+                  ∙ Finset.sum-const-zero) in
+              subst (λ x. IsUnit x)
+                (sym (PreSubmersivePresentation.jacobian-eq-jacobi_matrix-det
+                    (PreSubmersivePresentation.of_has_coeffs P.to_pre_submersive_presentation R₀)))
+                (IsUnit.of_mul-eq-one _ h);
+        }
+
+  from SubmersivePresentation.HasCoeffs use
+      encodes as SubmersivePresentation-HasCoeffs-encodes,
+      mere as SubmersivePresentation-HasCoeffs-mere
+
+pub from Algebra.Presentation.Core use
+    wrap-cast as Algebra-Presentation-Core-wrap-cast,
+    unwrap-cast as Algebra-Presentation-Core-unwrap-cast
+unfoldable pub from Algebra.Presentation.Core use coded as Algebra-Presentation-Core-coded
+pub from Algebra.Presentation.Core use
+    comm_ring as Algebra-Presentation-Core-comm_ring,
+    is_scalar_tower as Algebra-Presentation-Core-is_scalar_tower,
+    has_coeffs as Algebra-Presentation-Core-has_coeffs
+pub from Algebra.Presentation use
+    algebra_core_base as Algebra-Presentation-algebra_core_base,
+    faithful_smul_core as Algebra-Presentation-faithful_smul_core,
+    algebra_core as Algebra-Presentation-algebra_core,
+    finite_type_int_core as Algebra-Presentation-finite_type_int_core,
+    has_coeffs_subtype_mem_subalgebra_adjoin as Algebra-Presentation-has_coeffs_subtype_mem_subalgebra_adjoin
+pub from Algebra.Presentation.HasCoeffs use
+    encodes as Algebra-Presentation-HasCoeffs-encodes, mere as Algebra-Presentation-HasCoeffs-mere
+pub from Algebra.Presentation.ModelOfHasCoeffs use
+    finite_presentation as Algebra-Presentation-ModelOfHasCoeffs-finite_presentation
+pub from Algebra.SubmersivePresentation.HasCoeffs use
+    encodes as Algebra-SubmersivePresentation-HasCoeffs-encodes,
+    mere as Algebra-SubmersivePresentation-HasCoeffs-mere
 
 -- ── rulesets
-pub ruleset simps = (Algebra.Presentation.naive-relation_apply,
-    Algebra.Presentation.of_alg_equiv-to_generators, Algebra.Presentation.aeval-val-relation,
-    Algebra.Presentation.localization_away-relation,
-    Algebra.Presentation.localization_away-dimension-zero,
-    Algebra.Presentation.dimension-of_alg_equiv, Algebra.Presentation.dimension-mv_polynomial,
-    Algebra.Presentation.quotient_equiv-mk, Algebra.Presentation.base_change-relation,
-    Algebra.Presentation.reindex-to_generators, Algebra.Presentation.comp-relation-inr,
-    Algebra.Presentation.mv_polynomial-relation, Algebra.Presentation.dimension-reindex,
-    Algebra.Presentation.quotient_equiv_symm, Algebra.Presentation.naive-to_generators,
-    Algebra.Presentation.of_alg_equiv-relation)
+pub ruleset unmarked = (Algebra.SubmersivePresentation.has_coeffs)
 
-pub ruleset unmarked = (Algebra.Presentation.Quotient.finite_presentation)
+pub ruleset simps = (Algebra.PreSubmersivePresentation.of_has_coeffs-map,
+    Algebra.PreSubmersivePresentation.of_has_coeffs-relation,
+    Algebra.SubmersivePresentation.map-jacobian_of_has_coeffs,
+    Algebra.SubmersivePresentation.aeval-jacobian_of_has_coeffs,
+    Algebra.Presentation.aeval-val-relation_of_has_coeffs,
+    Algebra.Presentation.tensor_model_of_has_coeffs_hom-tmul,
+    Algebra.SubmersivePresentation.map-jacobian_relations_of_has_coeffs,
+    Algebra.Presentation.algebra_tensor_alg_equiv_symm_relation,
+    Algebra.Presentation.tensor_model_of_has_coeffs_inv-aeval-val,
+    Algebra.Presentation.tensor_model_of_has_coeffs_equiv-tmul,
+    Algebra.SubmersivePresentation.map-inv_jacobian_of_has_coeffs,
+    Algebra.PreSubmersivePresentation.of_has_coeffs-σ',
+    Algebra.Presentation.tensor_model_of_has_coeffs_equiv_symm_tmul,
+    Algebra.PreSubmersivePresentation.of_has_coeffs-algebra-algebra_map_apply,
+    Algebra.PreSubmersivePresentation.of_has_coeffs-val,
+    Algebra.SubmersivePresentation.aeval-inv_jacobian_of_has_coeffs,
+    Algebra.PreSubmersivePresentation.of_has_coeffs-algebra-smul)

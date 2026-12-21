@@ -1,108 +1,98 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What Linux shares with other kinds of Unix.
+//! A panic aborts, so nothing here catches one. These items let code that expects unwinding compile,
+//! and it behaves as it would with unwinding turned off.
 
-pub mod net;
+mod hook;
+mod location;
 
-pub use crate::os::fd as io;
+pub use hook::{PanicHookInfo, set_hook, take_hook};
+pub use location::Location;
+pub(crate) use hook::report;
+use core::any::Any;
+use core::ops::{Deref, DerefMut};
+use crate::boxed::Box;
+use crate::fmt::{self, Debug, Formatter};
+use crate::string::String;
 
-/// `OsStr` and `OsString` have these methods themselves, since Linux is the only host.
-pub mod ffi {
-    use crate::ffi::{OsStr, OsString};
-    use crate::vec::Vec;
+/// Every type has it, since nothing sees a value after a panic.
+pub trait UnwindSafe {}
 
-    pub trait OsStrExt<'a> {
-        ghost bytes: { Self → List ℕ };
+impl<T> UnwindSafe for T {}
 
-        fn as_bytes(self) -> &'a [u8]
-            ensures value { result.now ≡ bytes self };
-    }
+/// The same, for what a reference points to.
+pub trait RefUnwindSafe {}
 
-    impl<'a> OsStrExt<'a> for &'a OsStr {
-        ghost bytes = { λ it. it.bytes.now };
+impl<T> RefUnwindSafe for T {}
 
-        fn as_bytes(self) -> &'a [u8] {
-            self.as_encoded_bytes()
-        }
-    }
+#[derive(Default, Drop)]
+pub struct AssertUnwindSafe<T>(pub T);
 
-    pub trait OsStringExt {
-        ghost bytes: { Self → List ℕ };
+impl<T> Deref for AssertUnwindSafe<T> {
+    type Target = T;
 
-        fn into_vec(self) -> Vec<u8>
-            ensures value { result ≡ bytes self };
-    }
+    ghost deref_gives = { λ it target. target ≡ it.field-0 };
 
-    impl OsStringExt for OsString {
-        ghost bytes = { λ it. it };
-
-        fn into_vec(self) -> Vec<u8> {
-            self.into_encoded_bytes()
-        }
+    fn deref(&self) -> &T {
+        &self.0
     }
 }
 
-pub mod fs {
-    pub use crate::fs::attributes::{FileTypeExt, PermissionsExt};
-    pub use crate::fs::directory::DirEntryExt;
-    pub use crate::fs::file::offsets::FileExt;
-    pub use crate::fs::links::symlink;
-    pub use crate::fs::ownership::{chown, fchown, lchown};
-    pub use crate::fs::tree::DirBuilderExt;
+impl<T> DerefMut for AssertUnwindSafe<T> {
+    ghost deref_mut_gives = { λ it target. target ≡ it.field-0 };
 
-    pub trait OpenOptionsExt {
-        /// The permissions of a file that is created, before the umask.
-        fn mode(&mut self, mode: u32) -> &mut Self;
+    ghost writes_back = { λ _ value after. after ≡ record { field-0 = value } };
 
-        /// More flags for `open`. The access bits are ignored, and `open` refuses `O_ASYNC` and `O_DIRECT`.
-        fn custom_flags(&mut self, flags: i32) -> &mut Self;
-    }
-
-    pub trait MetadataExt {
-        ghost status: { Self → specs.status.Status };
-
-        fn dev(&self) -> u64
-            ensures { result ≡ (status self.now).device };
-
-        fn ino(&self) -> u64
-            ensures { result ≡ (status self.now).inode };
-
-        fn mode(&self) -> u32
-            ensures { result ≡ (status self.now).mode };
-
-        fn size(&self) -> u64
-            ensures { result ≡ (status self.now).size };
-
-        fn mtime(&self) -> i64
-            ensures { result ≡ (status self.now).modified.seconds };
-
-        fn mtime_nsec(&self) -> i64
-            ensures { result ≡ (status self.now).modified.nanoseconds };
-
-        fn ctime(&self) -> i64
-            ensures { result ≡ (status self.now).changed.seconds };
-
-        fn ctime_nsec(&self) -> i64
-            ensures { result ≡ (status self.now).changed.nanoseconds };
-
-        fn nlink(&self) -> u64;
-        fn uid(&self) -> u32;
-        fn gid(&self) -> u32;
-        /// Which device a file of that kind stands for.
-        fn rdev(&self) -> u64;
-
-        fn blksize(&self) -> u64;
-        fn blocks(&self) -> u64;
-        fn atime(&self) -> i64;
-        fn atime_nsec(&self) -> i64;
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
     }
 }
 
-pub mod prelude {
-    pub use super::ffi::{OsStrExt, OsStringExt};
-    pub use super::fs::{
-        DirEntryExt, FileExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt,
-    };
-    pub use crate::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+impl<T: Debug> Debug for AssertUnwindSafe<T> {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("AssertUnwindSafe").field(&self.0).finish()
+    }
+}
+
+impl<R, F: FnOnce() -> R> FnOnce<()> for AssertUnwindSafe<F> {
+    type Output = R;
+
+    ghost pre = { λ it. F-FnOnce.pre it.field-0 };
+
+    ghost post = { λ it. F-FnOnce.post it.field-0 };
+
+    fn call_once(self, _: ()) -> R {
+        (self.0)()
+    }
+}
+
+/// It returns only if `f` does.
+pub fn catch_unwind<F: FnOnce() -> R + UnwindSafe, R>(f: F) -> Result<R, Box<dyn Any + Drop + Send>>
+    requires { F-FnOnce.pre f tt }
+    ensures { (value : R) × (result ≡ Ok value) × F-FnOnce.post f tt value }
+{
+    Ok(f())
+}
+
+/// Ends the program, without the hook or a message.
+#[partial]
+#[unconfined]
+pub fn resume_unwind(_payload: Box<dyn Any + Drop + Send>) -> !
+    ensures { ⊥ }
+{
+    crate::rt::end_in_panic()
+}
+
+#[partial]
+#[unconfined]
+#[track_caller]
+pub fn panic_any<M: Any + Drop + Send>(message: M) -> !
+    ensures { ⊥ }
+{
+    let payload: &(dyn Any + Drop + Send) = &message;
+    let text = payload.downcast_ref::<String>().map(|text| text.as_str());
+    report(payload, text, Location::caller());
+    crate::rt::end_in_panic()
 }

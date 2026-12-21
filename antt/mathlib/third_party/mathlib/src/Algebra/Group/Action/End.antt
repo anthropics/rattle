@@ -1,460 +1,361 @@
--- Copyright (c) 2018 Chris Hughes. All rights reserved.
+-- Copyright (c) 2024 Felix Weilacher. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Chris Hughes, Yury Kudryashov
+-- Authors: Felix Weilacher
 -- Modified by Anthropic, 2026-12-13
 --
--- # Interaction between actions and endomorphisms/automorphisms
+-- # Equidecompositions
 --
--- This file provides two things:
--- * The tautological actions by endomorphisms/automorphisms on their base type.
--- * An action by a monoid/group on a type is the same as a hom from the monoid/group to
---   endomorphisms/automorphisms of the type.
+-- This file develops the basic theory of equidecompositions.
 --
--- ## Tags
+-- ## Main Definitions
 --
--- monoid action, group action
+-- Let `G` be a group acting on a space `X`, and `A B : Set X`.
+--
+-- An *equidecomposition* of `A` and `B` is typically defined as a finite partition of `A` together
+-- with a finite list of elements of `G` of the same size such that applying each element to the
+-- matching piece of the partition yields a partition of `B`.
+--
+-- This yields a bijection `f : A ≃ B` where, given `a : A`, `f a ≡ γ • a` for `γ : G` the group
+-- element for `a`'s piece of the partition. Reversing this is easy, and so we get an equivalent
+-- (up to the choice of group elements) definition: an *Equidecomposition* of `A` and `B` is a
+-- bijection `f : A ≃ B` such that for some `S : Finset G`, `f a ∈ S • a` for all `a`.
+--
+-- We take this as our definition as it is easier to work with. It is implemented as an element
+-- `PartialEquiv X X` with source `A` and target `B`.
+--
+-- ## Implementation Notes
+--
+-- * Equidecompositions are implemented as elements of `PartialEquiv X X` together with a
+--   `Finset` of elements of the acting group and a proof that every point in the source is moved
+--   by an element in the finset.
+--
+-- * The requirement that `G` be a group is relaxed where possible.
+--
+-- * We introduce a non-standard predicate, `Equidecomp.IsDecompOn`, to state that a function
+--   satisfies the main combinatorial property of equidecompositions, even if it is not injective or
+--   surjective.
 
-from mathlib.Algebra.Group.Action.Basic use arrow_mul_distrib_mul_action
 from mathlib.Algebra.Group.Action.Defs use
-    AddAction, AddAction-to_add_semigroup_action, AddDistribAddAction, AddSemigroupAction-to_vadd,
-    MulAction, MulDistribMulAction, MulDistribMulAction-to_mul_action, SemigroupAction-to_smul,
-    mul-smul, one-smul, zero-vadd
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul, FaithfulVAdd
-use mathlib.Algebra.Group.Action.Faithful.FaithfulSMul
-use mathlib.Algebra.Group.Action.Faithful.FaithfulVAdd
-from mathlib.Algebra.Group.Action.TypeTags use Additive-add_action, Multiplicative-mul_action
-from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid, InvOneClass-to_inv,
-    InvOneClass-to_one, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.End use
-    AddAut, AddAut-add_group, Equiv-Perm-perm_group, Function-End-coded, Function-End-monoid,
-    Function-End-unwrap-cast, Function-End-wrap-cast, MulAut, MulAut-group
-from mathlib.Algebra.Group.Equiv.Defs use ◌≃*◌
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class,
-    MonoidHomClass-to_mul_hom_class, map-add, map-mul, map-one, map-zero, ◌→*◌, ◌→+◌
+    MulAction, SemigroupAction-to_smul, inv-smul-smul, mul-smul, one-smul
+from mathlib.Algebra.Group.Defs use Group, Group-to_division_monoid
+from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_monoid, InvOneClass-to_inv
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid, AddZero-to_add, AddZero-to_zero, Monoid, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one
-from mathlib.Algebra.Group.Pi.Basic use Pi-monoid
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Additive, Additive-add_monoid, Additive-add_zero_class, Additive-coded, Additive-wrap-cast,
-    Multiplicative, Multiplicative-coded, Multiplicative-group, Multiplicative-monoid,
-    Multiplicative-mul_one_class
-use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
-use mathlib.Algebra.Group.TypeTags.Hom.AddMonoidHom
+    Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one
+from mathlib.Algebra.Group.Pointwise.Finset.Basic use Finset-inv, Finset-mul
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Prelude use id, ◌∘◌
-from mathlib.Instances.Parts.Algebra use actions, encodings, fields, monoid_homs
-from mathlib.Logic.Equiv.Defs use Equiv-coded, Equiv-equiv_like-coe
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Operations.EqOn
+use mathlib.Data.Set.Operations.LeftInvOn
+use mathlib.Data.Set.Operations.MapsTo
+from mathlib.Instances.Parts.Algebra use actions, basics, groups, readings
+from mathlib.Logic.Equiv.PartialEquiv use PartialEquiv, PartialEquiv-coded, ◌≫ₚ◌
+use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
+use mathlib.Logic.Function.Basic.Involutive
 from mathlib.Prelude.Base use
-    Coded, fun_ext, in_eq, in_refl, law, recode, refl, Π_coded, ⇑, ⇓, 𝟘, 𝟙, ◌*◌, ◌+ᵥ◌, ◌•◌, ◌⁻¹,
-    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-pub mod AddAction where
-  pub from mathlib.Algebra.Group.Action.Basic.AddAction use to_perm_apply
-  pub from mathlib.Algebra.Group.Action.Hom.AddAction use comp_hom
-  unfoldable pub from mathlib.Algebra.Group.Action.Basic.AddAction use to_perm
-mod Additive where
-  pub from mathlib.Algebra.Group.Action.TypeTags.Additive use add_action
-  pub from mathlib.Algebra.Group.TypeTags.Basic.Additive use of_mul·
+    Coded, El, SMul, back, code_of, codes, congr_fun, dec, enc, in_ex, in_exists, logicᵖ, obtain,
+    of_eq-true, of_true, refl, Ω, ∃, ∃ᵖ, ∥∥₁_map, 𝟙, ◌*◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+from mathlib.Prelude.Basic use
+    Bijective, EqOn, Finset, Finset-coded, Finset-set_like, Injective, Involutive, Involutiveᵖ,
+    LeftInvOn, MapsTo, Set, Set-has_inter, Set-has_le, Set-has_membership, SetLike-has_membership,
+    classical_eq, exists_eq_leftᵖ, ◌''◌, ◌*⟨◌⟩◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ｛◌｝ᶠ
+use std.Logic.Iff
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use coe-fn-mk
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Logic.Equiv.PartialEquiv.Equiv use
+      to_partial_equiv, to_partial_equiv_of_image_eq
+mod Finset where
+  pub from mathlib.Algebra.Group.Pointwise.Finset.Basic.Finset use
+      inv, inv-mem-inv, mul, mul-mem-mul
+  pub from mathlib.Data.Finset.Insert.Finset use mem-singletonᵖ
 
-pub mod Equiv where
-  pub from mathlib.Logic.Equiv.Basic.Equiv use swap, swap_apply_left
-  pub from mathlib.Logic.Equiv.Defs.Equiv use Perm, ext
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use inter-eq_self_of_subset_right, left_eq-inter, subset-univ
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.Set use mem-univᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, inter
 
-  pub mod Perm where
-    pub from mathlib.Logic.Equiv.Defs.Equiv.Perm use ext
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-pub mod Function where
-  unfoldable pub from mathlib.Algebra.Group.End.Function use End
+mod Root where
+  pub from mathlib.Prelude.Base use refl
 
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use map-mul'
-  unfoldable pub from mathlib.Algebra.Group.TypeTags.Hom.MonoidHom use to_additive_right
+pub mod Equidecomp where
+  mod _ {ℓ κ} {X : Type ℓ} {G : Type κ} ⦃smulGX : SMul G X⦄ (f : X → X) (A : Set X)
+      (S : Finset G) where
+    unfoldable pub IsDecompOnᵖ : Ω
+    IsDecompOnᵖ = code_of ((a : X) → a ∈ A → ∃ λ (g : G). g ∈ S × f a ≡ g • a)
 
-pub mod MulAction where
-  pub from mathlib.Algebra.Group.Action.Basic.MulAction use to_perm_apply
-  pub from mathlib.Algebra.Group.Action.Hom.MulAction use comp_hom
-  pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction use IsPretransitive
-  unfoldable pub from mathlib.Algebra.Group.Action.Basic.MulAction use to_perm
-
-  pub mod IsPretransitive where
-    pub from mathlib.Algebra.Group.Action.Pretransitive.MulAction.IsPretransitive use intro
-
-pub mod MulDistribMulAction where
-  unfoldable pub from mathlib.Algebra.Group.Action.Basic.MulDistribMulAction use to_monoid_hom
-
-pub mod Function where
-  pub mod End where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      -- ### Tautological actions
-
-      -- #### Tautological action by `Function.End`
-
-      pub apply_mul_action-mul-smul : (x y : End α) (b : α) → ⇓ (x * y) b ≐ ⇓ x (⇓ y b)
-      unfolding End
-      apply_mul_action-mul-smul _ _ _ = in_refl
-
-      pub apply_mul_action-one-smul : (b : α) → ⇓ (𝟙 {α = End α}) b ≐ b
-      unfolding End
-      apply_mul_action-one-smul _ = in_refl
-
-      -- The tautological action by `Function.End α` on `α`.
-      --
-      -- This is generalized to bundled endomorphisms by:
-      -- * `Equiv.Perm.apply_mul_action`
-      -- * `AddMonoid.End.apply_distrib_mul_action`
-      -- * `AddMonoid.End.apply_module`
-      -- * `MulAut.apply_mul_distrib_mul_action`
-      -- * `LinearEquiv.apply_distrib_mul_action`
-      -- * `Module.End.apply_module`
-      -- * `RingHom.apply_mul_semiring_action`
-      -- * `RingAut.apply_mul_semiring_action`
-      -- * `AlgEquiv.apply_mul_semiring_action`
-      -- * `RelHom.apply_mul_action`
-      -- * `RelEmbedding.apply_mul_action`
-      -- * `RelIso.apply_mul_action`
-      instance abbrev pub apply_mul_action : MulAction (End α) α
-      apply_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record { smul = λ x₁ x₂. ⇓ x₁ x₂ };
-          mul_smul' = apply_mul_action-mul-smul;
-        };
-        one_smul' = apply_mul_action-one-smul;
-      }
-
-      -- The tautological additive action by `Additive (End α)` on `α`.
-      instance abbrev pub apply_add_action : AddAction (Additive (End α)) α
-      apply_add_action = record {
-        to_add_semigroup_action = AddAction-to_add_semigroup_action;
-        zero_vadd' = (Additive.add_action {α = End α}).zero_vadd';
-      }
-
-      pub smul_def : (f : End α) (a : α) → f • a ≡ ⇓ f a
-      smul_def f a = refl
-
-      pub mul_def : (f g : End α) → f * g ≡ ⇑ (⇓ f ∘ ⇓ g)
-      mul_def f g = refl
-
-      pub one_def : 𝟙 {α = End α} ≡ ⇑ id
-      one_def = refl
-
-      -- `apply_mul_action` is faithful.
-      instance pub apply_faithful_smul : FaithfulSMul (End α) α
-      unfolding End
-      apply_faithful_smul = FaithfulSMul.intro λ m₁ m₂. fun_ext
-
-  from End use
-      apply_mul_action as End-apply_mul_action, apply_add_action as End-apply_add_action,
-      apply_faithful_smul as End-apply_faithful_smul
-
-pub from Function.End use
-    apply_mul_action as Function-End-apply_mul_action,
-    apply_add_action as Function-End-apply_add_action,
-    apply_faithful_smul as Function-End-apply_faithful_smul
-
-pub mod Equiv where
-  pub mod Perm where
-    mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
-      -- #### Tautological action by `Equiv.Perm`
-
-      pub apply_mul_action-mul-smul : (x y : Perm α) (b : α) → ⟦ x * y ⟧ b ≐ ⟦ x ⟧ (⟦ y ⟧ b)
-      unfolding DFunLike.coe trans
-      apply_mul_action-mul-smul _ _ _ = in_refl
-
-      pub apply_mul_action-one-smul : (b : α) → ⟦ 𝟙 {α = Perm α} ⟧ b ≐ b
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe
-      apply_mul_action-one-smul _ = in_refl
-
-    -- The tautological action by `Equiv.Perm α` on `α`.
+    -- Let `G` act on a space `X` and `A : Set X`. We say `f : X → X` is a decomposition on `A`
+    -- as witnessed by some `S : Finset G` if for all `a ∈ A`, the value `f a` can be obtained
+    -- by applying some element of `S` to `a` instead.
     --
-    -- This generalizes `Function.End.apply_mul_action`.
-    instance abbrev pub apply_mul_action {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → MulAction (Perm α) α
-    apply_mul_action α = record {
-      to_semigroup_action = record {
-        to_smul = record { smul = λ f. ⟦ f ⟧ };
-        mul_smul' = apply_mul_action-mul-smul α;
-      };
-      one_smul' = apply_mul_action-one-smul α;
+    -- More familiarly, the restriction of `f` to `A` is the result of partitioning `A` into
+    -- finitely many pieces, then applying a single element of `G` to each piece.
+    abbrev pub IsDecompOn : Type 0
+    IsDecompOn = El IsDecompOnᵖ
+
+-- Let `G` act on a space `X`. An `Equidecomp` with respect to `X` and `G` is a partial bijection
+-- `f : PartialEquiv X X` with the property that for some set `elements : Finset G`, (which we
+-- record), for each `a ∈ f.source`, `f a` can be obtained by applying some `g ∈ elements` instead.
+-- We call `f` an equidecomposition of `f.source` with `f.target`.
+--
+-- More familiarly, `f` is the result of partitioning `f.source` into finitely many pieces,
+-- then applying a single element of `G` to each to get a partition of `f.target`.
+pub record Equidecomp {ℓ κ} (X : Type ℓ) (G : Type κ) ⦃smulGX : SMul G X⦄ : Type ℓ where
+  pub to_partial_equiv : PartialEquiv X X
+  pub open to_partial_equiv use *
+  pub is_decomp_on'' : El (
+      ∃ᵖ λ (S : Finset G). Equidecomp.IsDecompOnᵖ to_partial_equiv.to_fun to_partial_equiv.source S)
+
+pub mod Equidecomp where
+  instance pub coded {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃smulGX : SMul G X⦄ → Coded (Equidecomp X G)
+  coded = hlevel (codes, PartialEquiv.coded)
+
+  pub is_decomp_on' {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄
+      (s : Equidecomp X G)
+      → ∃ λ (S : Finset G).
+        Equidecomp.IsDecompOn s.to_partial_equiv.to_fun s.to_partial_equiv.source S
+  is_decomp_on' s = dec s.is_decomp_on''
+
+  -- A finite set of group elements witnessing that `f` is an equidecomposition.
+  unfoldable pub witness {ℓ κ} :
+      {X : Type ℓ} {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄ (f : Equidecomp X G) → Finset G
+  witness f = Exists.choose f.is_decomp_on''
+
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄ where
+    pub is_decomp_on : (f : Equidecomp X G) → IsDecompOn f.to_fun f.source (witness f)
+    unfolding witness
+    is_decomp_on f =
+        Exists.choose_spec {p = IsDecompOnᵖ f.to_fun f.source}
+          (in_exists (∥∥₁_map (dec f.is_decomp_on'') λ (S, h). (S, h)))
+
+    pub apply_mem-target : {f : Equidecomp X G} {x : X} (h : x ∈ f.source) → f.to_fun x ∈ f.target
+    apply_mem-target h = of_true (simp PartialEquiv.map-sourceᵖ)
+
+    pub to_partial_equiv-Injective : Injective λ (a : Equidecomp X G). a.to_partial_equiv
+    to_partial_equiv-Injective = Injective.fold λ a b e i. record {
+      to_partial_equiv = e i;
+      is_decomp_on'' = rw (back e i) a.is_decomp_on'';
     }
 
-    pub smul_def {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (f : Perm α) (a : α) → f • a ≡ ⟦ f ⟧ a
-    smul_def f a = refl
+  pub mod IsDecompOn where
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄ where
+      pub fold :
+          {f : X → X} {A : Set X} {S : Finset G}
+          (h : (a : X) → a ∈ A → ∃ λ (g : G). g ∈ S × f a ≡ g • a)
+          → IsDecompOn f A S
+      unfolding IsDecompOnᵖ
+      fold h = enc h
 
-    -- `apply_mul_action` is faithful.
-    instance pub apply_faithful_smul {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ → FaithfulSMul (Perm α) α
-    apply_faithful_smul α = FaithfulSMul.intro λ _ _. Equiv.ext
+      pub «unfold» : {f : X → X} {A : Set X} {S : Finset G} (h : IsDecompOn f A S) (a : X)
+          → a ∈ A
+          → ∃ λ (g : G). g ∈ S × f a ≡ g • a
+      unfolding IsDecompOnᵖ
+      «unfold» h = dec h
 
-    -- The permutation group of `α` acts transitively on `α`.
-    instance pub is_pretransitive {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ → MulAction.IsPretransitive (Perm α) α
-    is_pretransitive = MulAction.IsPretransitive.intro λ x y.
-        ∣ (swap ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ x y,
-          swap_apply_left ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ x y) ∣₁
+      pub mono :
+          {f f' : X → X} {A A' : Set X} {S : Finset G} (h : IsDecompOn f A S) (hA' : A' ⊆ A)
+          (hf' : EqOn f f' A')
+          → IsDecompOn f' A' S
+      unfolding Set.Subsetᵖ ◌≤ᵖ◌
+      mono {A} h hA' hf' = fold λ a ha.
+          let h2 : a ∈ A = dec (hA' ⬝ a ⬝ enc ha) in rw (← EqOn.unfold hf' a ha) («unfold» h a h2)
 
-  from Perm use
-      apply_mul_action as Perm-apply_mul_action, apply_faithful_smul as Perm-apply_faithful_smul,
-      is_pretransitive as Perm-is_pretransitive
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃smulGX : SMul G X⦄ where
+    mod _ (f : Equidecomp X G) (A : Set X) where
+      -- The restriction of an equidecomposition as an equidecomposition.
+      unfoldable pub restr : Equidecomp X G
+      restr =
+          let x : PartialEquiv X X = PartialEquiv.restr f.to_partial_equiv A in
+          record {
+            to_partial_equiv = x;
+            is_decomp_on'' =
+                unfold PartialEquiv.IsImage.restr PartialEquiv.restr in
+                in_ex (witness f) (
+                  IsDecompOn.mono (is_decomp_on f)
+                    (PartialEquiv.source-restr-subset-source f.to_partial_equiv A)
+                    (EqOn.fold λ x. congr_fun Root.refl));
+          }
 
-pub from Equiv.Perm use
-    apply_mul_action as Equiv-Perm-apply_mul_action,
-    apply_faithful_smul as Equiv-Perm-apply_faithful_smul,
-    is_pretransitive as Equiv-Perm-is_pretransitive
+      pub restr-target :
+          restr.target ≡ f.target ∩ (PartialEquiv.symm f.to_partial_equiv).to_fun ⁻¹' A
+      unfolding restr PartialEquiv.IsImage.restr PartialEquiv.restr Set.inter
+      restr-target = mathlib.Prelude.Base.refl
 
-pub mod MulAut where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    -- #### Tautological action by `MulAut`
+      pub restr-to_fun : (a : X) → restr.to_fun a ≡ f.to_fun a
+      unfolding restr PartialEquiv.IsImage.restr PartialEquiv.restr
+      restr-to_fun a = mathlib.Prelude.Base.refl
 
-    pub apply_mul_action-mul-smul : (x y : MulAut M) (b : M) → ⟦ x * y ⟧ b ≐ ⟦ x ⟧ (⟦ y ⟧ b)
-    unfolding DFunLike.coe Equiv.trans MulEquiv.trans
-    apply_mul_action-mul-smul _ _ _ = in_refl
+      pub restr-source : restr.source ≡ f.source ∩ A
+      unfolding restr PartialEquiv.IsImage.restr PartialEquiv.restr Set.inter
+      restr-source = mathlib.Prelude.Base.refl
 
-    pub apply_mul_action-one-smul : (b : M) → ⟦ 𝟙 {α = MulAut M} ⟧ b ≐ b
-    unfolding DFunLike.coe MulEquiv.refl
-    apply_mul_action-one-smul _ = in_refl
+      pub restr-inv_fun :
+          (a : X) → restr.inv_fun a ≡ (PartialEquiv.symm f.to_partial_equiv).to_fun a
+      unfolding restr PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm
+      restr-inv_fun a = mathlib.Prelude.Base.refl
 
-    -- The tautological action by `MulAut M` on `M`.
-    instance abbrev pub apply_mul_action : MulAction (MulAut M) M
-    apply_mul_action = record {
-      to_semigroup_action = record {
-        to_smul = record { smul = λ x₁. ⟦ x₁ ⟧ };
-        mul_smul' = apply_mul_action-mul-smul;
-      };
-      one_smul' = apply_mul_action-one-smul;
-    }
+      pub to_partial_equiv-restr : restr.to_partial_equiv ≡ PartialEquiv.restr f.to_partial_equiv A
+      unfolding restr PartialEquiv.restr
+      to_partial_equiv-restr = mathlib.Prelude.Base.refl
 
-pub from MulAut use apply_mul_action as MulAut-apply_mul_action
+    pub source-restr : (f : Equidecomp X G) {A : Set X} (hA : A ⊆ f.source) → (restr f A).source ≡ A
+    source-restr f hA = simp (restr-source, Set.inter-eq_self_of_subset_right)
 
-pub mod AddAut where
-  -- The tautological action by `AddAut M` on `M`.
-  instance abbrev pub apply_add_action {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ → AddAction (AddAut M) M
-  apply_add_action = record {
-    to_add_semigroup_action = record {
-      to_vadd = record { vadd = λ x₁. ⟦ x₁ ⟧ };
-      add_vadd' = unfold AddEquiv.trans DFunLike.coe Equiv.trans in λ _ _ _. in_refl;
-    };
-    zero_vadd' =
-        unfold mathlib.Logic.Equiv.Defs.Equiv.refl AddEquiv.refl DFunLike.coe in λ _. in_refl;
-  }
+    pub restr_of_source-subset :
+        {f : Equidecomp X G} {A : Set X} (hA : f.source ⊆ A) → restr f A ≡ f
+    restr_of_source-subset {f} {A} hA =
+        Injective.unfold to_partial_equiv-Injective _ _
+          (to_partial_equiv-restr f A ∙ PartialEquiv.restr-eq_of_source-subset hA)
 
-pub from AddAut use apply_add_action as AddAut-apply_add_action
+    pub restr-univ : (f : Equidecomp X G) → restr f Set.univ ≡ f
+    restr-univ f = search (restr_of_source-subset, Set.subset-univ)
 
-pub mod MulAut where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub apply_mul_distrib_mul_action-smul-mul :
-        (f : MulAut M) (x y : M) → ⟦ f ⟧ (x * y) ≐ ⟦ f ⟧ x * ⟦ f ⟧ y
-    apply_mul_distrib_mul_action-smul-mul = recode (map-mul {M = M} {N = M} {F = MulAut M})
+  mod _ {ℓ κ} (X : Type ℓ) ⦃cX : Coded X⦄ (G : Type κ) ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
+      ⦃actGX : MulAction G X⦄ where
+    -- The identity function is an equidecomposition of the space with itself.
+    unfoldable pub refl : Equidecomp X G
+    refl =
+        let x : PartialEquiv X X = PartialEquiv.refl X in
+        record {
+          to_partial_equiv = x;
+          is_decomp_on'' =
+              unfold IsDecompOnᵖ Equiv.refl Equiv.to_partial_equiv
+                Equiv.to_partial_equiv_of_image_eq PartialEquiv.refl in
+              in_ex ｛ 𝟙 ｝ᶠ (
+                of_eq-true (
+                  simp (Set.mem-univᵖ, Equiv.coe-fn-mk, Finset.mem-singletonᵖ, exists_eq_leftᵖ,
+                    one-smul _, logicᵖ)));
+        }
 
-    -- The tautological action by `MulAut M` on `M`.
-    --
-    -- This generalizes `Function.End.apply_mul_action`.
-    instance abbrev pub apply_mul_distrib_mul_action : MulDistribMulAction (MulAut M) M
-    apply_mul_distrib_mul_action = record {
-      to_mul_action = apply_mul_action;
-      smul_one' = unfold law in recode (map-one {M = M} {N = M} {F = MulAut M});
-      smul_mul' = apply_mul_distrib_mul_action-smul-mul;
-    }
+    pub refl_to_partial_equiv : refl.to_partial_equiv ≡ PartialEquiv.refl X
+    unfolding refl PartialEquiv.refl
+    refl_to_partial_equiv = mathlib.Prelude.Base.refl
 
-pub from MulAut use apply_mul_distrib_mul_action as MulAut-apply_mul_distrib_mul_action
+  pub mod IsDecompOn where
+    mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
+        ⦃actGX : MulAction G X⦄ {g f : X → X} {B A : Set X} {T S : Finset G} (hg : IsDecompOn g B T)
+        (hf : IsDecompOn f A S) where
+      pub comp' : IsDecompOn (g ∘ f) (A ∩ f ⁻¹' B) (T *⟨ Finset.mul ⦃dα = classical_eq⦄ ⟩ S)
+      unfolding Set Set.inter ◌∈ᵖ◌
+      comp' = fold λ a ha. obtain («unfold» hf a (ha ⬝₀)) λ γ hγ.
+          obtain («unfold» hg (f a) (ha ⬝₁)) λ δ hδ.
+            ∣ (δ * γ, (Finset.mul-mem-mul ⦃dα = _⦄ hδ.0 hγ.0, rw (mul-smul δ γ a, ← hγ.1) hδ.1)) ∣₁
 
-pub mod AddAut where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ where
-    -- The tautological action by `AddAut M` on `M`.
-    instance abbrev pub apply_add_distrib_add_action : AddDistribAddAction (AddAut M) M
-    apply_add_distrib_add_action = record {
-      to_add_action = apply_add_action;
-      vadd_zero' = unfold law in recode (map-zero {M = M} {N = M} {F = AddAut M});
-      vadd_add' = unfold law in recode (map-add {M = M} {N = M} {F = AddAut M});
-    }
+      pub comp : (h : MapsTo f A B) → IsDecompOn (g ∘ f) A (T *⟨ Finset.mul ⦃dα = classical_eq⦄ ⟩ S)
+      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+      comp h =
+          let s : A ⊆ f ⁻¹' B = dec (Set.Subset.fold (MapsTo.unfold h)) in
+          rw (Set.left_eq-inter.1 s) comp'
 
-    pub vadd_def : (f : AddAut M) (a : M) → f +ᵥ a ≡ ⟦ f ⟧ a
-    vadd_def f a = refl
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄
+      ⦃actGX : MulAction G X⦄ (f g : Equidecomp X G) where
+    -- The composition of two equidecompositions as an equidecomposition.
+    unfoldable pub trans : Equidecomp X G
+    trans =
+        let x : PartialEquiv X X = f.to_partial_equiv ≫ₚ g.to_partial_equiv in
+        record {
+          to_partial_equiv = x;
+          is_decomp_on'' =
+              unfold PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm
+                PartialEquiv.trans PartialEquiv.trans' in
+              in_ex (witness g *⟨ Finset.mul ⦃dα = classical_eq⦄ ⟩ witness f)
+                (IsDecompOn.comp' (is_decomp_on g) (is_decomp_on f));
+        }
 
-pub from AddAut use apply_add_distrib_add_action as AddAut-apply_add_distrib_add_action
+    pub trans_to_partial_equiv : trans.to_partial_equiv ≡ f.to_partial_equiv ≫ₚ g.to_partial_equiv
+    unfolding trans PartialEquiv.trans
+    trans_to_partial_equiv = mathlib.Prelude.Base.refl
 
-pub mod MulAut where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub smul_def : (f : MulAut M) (a : M) → f • a ≡ ⟦ f ⟧ a
-    smul_def f a = refl
+  pub mod IsDecompOn where
+    pub of_LeftInvOn {ℓ κ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+        ⦃actGX : MulAction G X⦄ {f g : X → X} {A : Set X} {S : Finset G} (hf : IsDecompOn f A S)
+        (h : LeftInvOn g f A)
+        → IsDecompOn g (f '' A) (◌⁻¹ ⦃i = Finset.inv ⦃dα = classical_eq⦄⦄ S)
+    unfolding Set Set.image ◌∈ᵖ◌
+    of_LeftInvOn {f} {A} hf h = fold λ b hb. obtain (dec {P = ∃ λ a. a ∈ A × f a ≡ b} hb) λ a hab.
+        rw (← hab.1) (
+          obtain («unfold» hf a hab.0) λ γ hγ. ∣ (γ ⁻¹, (Finset.inv-mem-inv ⦃dα = _⦄ hγ.0,
+            rw (hγ.1, inv-smul-smul, ← hγ.1) (LeftInvOn.unfold h a hab.0))) ∣₁)
 
-    -- The action of `MulAut M` on `M` by application is faithful.
-    instance pub apply_faithful_smul : FaithfulSMul (MulAut M) M
-    apply_faithful_smul = FaithfulSMul.intro λ m₁ m₂. MulEquiv.ext
+  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      ⦃actGX : MulAction G X⦄ where
+    -- The inverse function of an equidecomposition as an equidecomposition.
+    unfoldable pub symm : (f : Equidecomp X G) → Equidecomp X G
+    symm f =
+        let x : PartialEquiv X X = PartialEquiv.symm f.to_partial_equiv in
+        record {
+          to_partial_equiv = x;
+          is_decomp_on'' = in_ex (◌⁻¹ ⦃i = Finset.inv ⦃dα = classical_eq⦄⦄ (witness f)) (
+              rw
+                (let a : (PartialEquiv.symm f.to_partial_equiv).source ≡ f.to_fun '' f.source =
+                    rw PartialEquiv.image-source-eq-target
+                      (PartialEquiv.symm_source f.to_partial_equiv) in
+                  a)
+                (IsDecompOn.of_LeftInvOn (is_decomp_on f)
+                  (PartialEquiv.left_inv_on f.to_partial_equiv)));
+        }
 
-pub from MulAut use apply_faithful_smul as MulAut-apply_faithful_smul
+    pub symm_to_partial_equiv :
+        (f : Equidecomp X G) → (symm f).to_partial_equiv ≡ PartialEquiv.symm f.to_partial_equiv
+    unfolding symm PartialEquiv.symm
+    symm_to_partial_equiv f = mathlib.Prelude.Base.refl
 
-pub mod AddAut where
-  -- `apply_add_distrib_add_action` is faithful.
-  instance pub apply_faithful_vadd {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ → FaithfulVAdd (AddAut M) M
-  apply_faithful_vadd = FaithfulVAdd.intro λ _ _. AddEquiv.ext
+    pub map-target : {f : Equidecomp X G} {x : X} (h : x ∈ f.target) → (symm f).to_fun x ∈ f.source
+    unfolding symm
+    map-target h = of_true (simp PartialEquiv.map-targetᵖ)
 
-pub from AddAut use apply_faithful_vadd as AddAut-apply_faithful_vadd
+    pub left_inv : {f : Equidecomp X G} {x : X} (h : x ∈ f.source)
+        → (PartialEquiv.symm f.to_partial_equiv).to_fun (f.to_fun x) ≡ x
+    left_inv h = simp PartialEquiv.left_inv
 
-pub mod MulAction where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : Monoid M⦄ where
-    -- ### Converting actions to and from homs to the monoid/group of endomorphisms/automorphisms
+    pub right_inv : {f : Equidecomp X G} {x : X} (h : x ∈ f.target)
+        → f.to_fun ((PartialEquiv.symm f.to_partial_equiv).to_fun x) ≡ x
+    right_inv h = simp PartialEquiv.right_inv
 
-    -- The monoid hom representing a monoid action.
-    --
-    -- When `M` is a group, see `MulAction.to_perm_hom`.
-    unfoldable pub to_end_hom : ⦃actMα : MulAction M α⦄ → M →* Function.End α
-    unfolding Function.End
-    to_end_hom = record {
-      to_one_hom = record { to_fun = ◌•◌; map_one'' = in_eq (fun_ext (one-smul M)) };
-      map_mul'' = λ x y. in_eq (fun_ext (mul-smul x y));
-    }
+    pub symm_symm : (f : Equidecomp X G) → symm (symm f) ≡ f
+    unfolding symm PartialEquiv.symm
+    symm_symm f = mathlib.Prelude.Base.refl
 
-    -- The monoid action induced by a monoid hom to `Function.End α`
-    abbrev pub of_end_hom : (f : M →* Function.End α) → MulAction M α
-    of_end_hom f = comp_hom α f
+    pub symm_apply_eq : (f : Equidecomp X G) {x y : X} (hx : x ∈ f.target) (hy : y ∈ f.source)
+        → (symm f).to_fun x ≡ y ↔ x ≡ f.to_fun y
+    unfolding symm
+    symm_apply_eq f hx hy = simp PartialEquiv.symm_apply_eq Iff.rfl
 
-pub mod AddAction where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mM : AddMonoid M⦄ where
-    -- The additive monoid hom representing an additive monoid action.
-    --
-    -- When `M` is a group, see `AddAction.to_perm_hom`.
-    unfoldable pub to_end_hom : ⦃actMα : AddAction M α⦄ → M →+ Additive (Function.End α)
-    to_end_hom = ⟦ MonoidHom.to_additive_right {α = M} {β = Function.End α} ⟧ MulAction.to_end_hom
+    pub eq_symm_apply : (f : Equidecomp X G) {x y : X} (hx : x ∈ f.target) (hy : y ∈ f.source)
+        → y ≡ (symm f).to_fun x ↔ f.to_fun y ≡ x
+    unfolding symm
+    eq_symm_apply f hx hy = simp PartialEquiv.eq_symm_apply Iff.rfl
 
-    -- The additive action induced by a hom to `Additive (Function.End α)`
-    abbrev pub of_end_hom : (f : M →+ Additive (Function.End α)) → AddAction M α
-    of_end_hom f = comp_hom α f
+    pub symm_Involutive : Involutive symm
+    unfolding Involutiveᵖ
+    symm_Involutive = of_true (simp (symm_symm, logicᵖ))
 
-pub mod MulAction where
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃gG : Group G⦄
-      ⦃actGα : MulAction G α⦄ where
-    -- Given an action of a group `G` on a set `α`, each `g : G` defines a permutation of `α`.
-    unfoldable pub to_perm_hom : G →* Equiv.Perm α
-    to_perm_hom = record {
-      to_one_hom = record {
-        to_fun = to_perm;
-        map_one'' =
-            unfold mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe to_perm in
-            in_eq (Equiv.ext (one-smul G));
-      };
-      map_mul'' =
-          unfold DFunLike.coe Equiv.trans to_perm in λ u₁ u₂. in_eq (Equiv.ext (mul-smul u₁ u₂));
-    }
+    pub symm_Bijective : Bijective symm
+    symm_Bijective = search (symm_Involutive, Involutive.bijective)
 
-    pub to_perm_hom_apply : (a : G) → ⟦ to_perm_hom ⟧ a ≡ to_perm a
-    unfolding DFunLike.coe to_perm_hom to_perm
-    to_perm_hom_apply a = refl
+    pub refl_symm : symm (refl X G) ≡ refl X G
+    unfolding refl symm Equiv.refl Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
+        PartialEquiv.refl PartialEquiv.symm
+    refl_symm = mathlib.Prelude.Base.refl
 
-    pub coe-to_perm_hom : ⟦ to_perm_hom ⟧ ≡ to_perm
-    unfolding DFunLike.coe to_perm_hom to_perm
-    coe-to_perm_hom = refl
+    pub restr_refl_symm : (A : Set X) → symm (restr (refl X G) A) ≡ restr (refl X G) A
+    unfolding DFunLike.coe refl restr symm Equiv.refl Equiv.to_partial_equiv
+        Equiv.to_partial_equiv_of_image_eq PartialEquiv.IsImage.restr PartialEquiv.refl
+        PartialEquiv.restr PartialEquiv.symm Set Set.inter ◌∈ᵖ◌
+    restr_refl_symm A = mathlib.Prelude.Base.refl
 
-pub mod AddAction where
-  pub to_perm-zero {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃gG : AddGroup G⦄
-      ⦃actGα : AddAction G α⦄
-      → to_perm {β = α} (𝟘 {α = G}) ≡ 𝟙
-  unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe
-  to_perm-zero G α = Equiv.Perm.ext λ x. rw (to_perm_apply, zero-vadd G x) refl
-
-pub mod MulAction where
-  pub to_perm-one {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄
-      → to_perm {β = α} (𝟙 {α = G}) ≡ 𝟙
-  unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe
-  to_perm-one G α = Equiv.Perm.ext λ x. rw (to_perm_apply, one-smul G x) refl
-
-pub mod AddAction where
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃gG : AddGroup G⦄
-      ⦃actGα : AddAction G α⦄ where
-    -- Given an action of an additive group `G` on a set `α`, each `g : G` defines a permutation of
-    -- `α`.
-    unfoldable pub to_perm_hom : G →+ Additive (Equiv.Perm α)
-    to_perm_hom =
-        ⟦ MonoidHom.to_additive_right {α = G} {β = Equiv.Perm α} ⟧
-          (MulAction.to_perm_hom (Multiplicative G) α)
-
-    pub to_perm_hom_apply : (a : G)
-        → ⟦ to_perm_hom ⟧ a ≡ Additive.of_mul· (MulAction.to_perm (Multiplicative.of_add· a))
-    unfolding to_perm_hom AddMonoidHom.to_multiplicative_left DFunLike.coe
-        MonoidHom.to_additive_right MulAction.to_perm_hom
-    to_perm_hom_apply a = refl
-
-    pub coe-to_perm_hom : ⟦ to_perm_hom ⟧ ≡ λ a. ⇑ (to_perm a)
-    unfolding to_perm_hom to_perm AddMonoidHom.to_multiplicative_left Additive DFunLike.coe
-        MonoidHom.to_additive_right MulAction.to_perm_hom MulAction.to_perm Multiplicative
-    coe-to_perm_hom = refl
-
-pub mod MulDistribMulAction where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : Group G⦄ ⦃mM : Monoid M⦄
-      ⦃actGM : MulDistribMulAction G M⦄ (x : G) where
-    -- Each element of the group defines a multiplicative monoid isomorphism.
-    --
-    -- This is a stronger version of `MulAction.to_perm`.
-    unfoldable pub to_mul_equiv : M ≃* M
-    unfolding DFunLike.coe MulAction.to_perm_hom MulAction.to_perm to_monoid_hom
-    to_mul_equiv = record {
-      to_equiv = ⟦ MulAction.to_perm_hom G M ⟧ x;
-      map_mul'' = recode (MonoidHom.map-mul' (to_monoid_hom M x));
-    }
-
-    pub to_mul_equiv_symm_apply : (a : M) → ⟦ MulEquiv.symm to_mul_equiv ⟧ a ≡ x ⁻¹ • a
-    unfolding DFunLike.coe MulAction.to_perm_hom MulAction.to_perm to_mul_equiv MulEquiv.symm
-    to_mul_equiv_symm_apply a = refl
-
-    pub to_mul_equiv_apply : (a : M) → ⟦ to_mul_equiv ⟧ a ≡ x • a
-    unfolding DFunLike.coe to_mul_equiv to_monoid_hom
-    to_mul_equiv_apply a = refl
-
-  mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : Group G⦄ ⦃mM : Monoid M⦄
-      ⦃actGM : MulDistribMulAction G M⦄ where
-    -- Each element of the group defines a multiplicative monoid isomorphism.
-    --
-    -- This is a stronger version of `MulAction.to_perm_hom`.
-    unfoldable pub to_mul_aut : G →* MulAut M
-    to_mul_aut = record {
-      to_one_hom = record {
-        to_fun = to_mul_equiv M;
-        map_one'' =
-            unfold mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe to_mul_equiv to_monoid_hom
-              MulEquiv.refl in
-            in_eq (MulEquiv.ext (one-smul G));
-      };
-      map_mul'' =
-          unfold DFunLike.coe Equiv.trans to_mul_equiv to_monoid_hom MulEquiv.trans in
-          λ x x'. in_eq (MulEquiv.ext (mul-smul x x'));
-    }
-
-    pub to_mul_aut_apply : (x : G) → ⟦ to_mul_aut ⟧ x ≡ to_mul_equiv M x
-    unfolding DFunLike.coe to_mul_aut to_mul_equiv
-    to_mul_aut_apply x = refl
-
-mod _ {ℓ κ μ} {G : Type ℓ} ⦃cG : Coded G⦄ {M : Type κ} ⦃cM : Coded M⦄ {A : Type μ} ⦃cA : Coded A⦄
-    ⦃gG : Group G⦄ ⦃actGA : MulAction G A⦄ ⦃mM : Monoid M⦄ where
-  -- Given a group `G` acting on `A` and a monoid `M`, `G` acts by multiplicative automorphisms on
-  -- `A → M`.
-  unfoldable pub mul_aut_arrow : G →* MulAut (A → M)
-  mul_aut_arrow = MulDistribMulAction.to_mul_aut G (A → M) ⦃actGM = arrow_mul_distrib_mul_action⦄
-
-  pub mul_aut_arrow_apply_symm_apply : (x : G) (a : A → M) (b : A)
-      → let instance i = arrow_mul_distrib_mul_action {M = M} {G = G} {A = A} in
-        ⟦ MulEquiv.symm (⟦ mul_aut_arrow ⟧ x) ⟧ a b ≡ (x ⁻¹ • a) b
-  unfolding DFunLike.coe MulAction.to_perm_hom MulAction.to_perm MulDistribMulAction.to_mul_aut
-      MulDistribMulAction.to_mul_equiv MulEquiv.symm mul_aut_arrow
-  mul_aut_arrow_apply_symm_apply x a b = refl
-
-  pub mul_aut_arrow_apply_apply : (x : G) (a : A → M) (b : A)
-      → let instance i = arrow_mul_distrib_mul_action {M = M} {G = G} {A = A} in
-        ⟦ ⟦ mul_aut_arrow ⟧ x ⟧ a b ≡ (x • a) b
-  unfolding DFunLike.coe MulDistribMulAction.to_mul_aut MulDistribMulAction.to_mul_equiv
-      MulDistribMulAction.to_monoid_hom mul_aut_arrow
-  mul_aut_arrow_apply_apply x a b = refl
+pub from Equidecomp use coded as Equidecomp-coded
 
 -- ── rulesets
-pub ruleset simps = (mul_aut_arrow_apply_symm_apply, MulDistribMulAction.to_mul_equiv_symm_apply,
-    AddAction.to_perm_hom_apply, MulDistribMulAction.to_mul_aut_apply, mul_aut_arrow_apply_apply,
-    MulAction.to_perm_hom_apply, MulDistribMulAction.to_mul_equiv_apply)
+pub ruleset simps = (Equidecomp.restr-target, Equidecomp.symm_symm, Equidecomp.restr-to_fun,
+    Equidecomp.symm_to_partial_equiv, Equidecomp.refl_to_partial_equiv, Equidecomp.restr_refl_symm,
+    Equidecomp.restr-source, Equidecomp.to_partial_equiv-restr, Equidecomp.refl_symm,
+    Equidecomp.restr-inv_fun, Equidecomp.trans_to_partial_equiv, Equidecomp.restr-univ)

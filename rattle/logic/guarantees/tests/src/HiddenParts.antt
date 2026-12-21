@@ -1,147 +1,151 @@
--- MIR doesn't say what a `dyn`'s type fixes, so the type checker can't test a bound against that.
---
---     trait Takes<A> {}
---     trait Runs<B> { fn run<Q: Takes<B>>() -> u8; }
---     impl Runs<u8> for u8 { .. }
---
--- `main` calls `run` through a table, with a witness of `Takes<u8>` or wrongly of `Takes<()>`.
+-- Programs that abort at once, which any `ensures` allows, and one whose ids collide.
 
-from Prim.Native.Nat use ℕ
-from RattleDenotation.Program use Program
-from RattleGuarantees.Crates use CrateCode, link
-from RattleGuarantees.Guarantee use main_call
-from RattleGuarantees.Typed use CrateHeaders, CrateIsTyped
-from RattleGuaranteesTests.Endings use crate_of
-from RattleGuaranteesTests.IllFormed use taking
-from RattleIntegers.Integer use pos
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleGuarantees.Crates use CrateCode
+from RattleGuarantees.Guarantee use Claim, main_call
+from RattleGuarantees.Typed use
+    AreTyped, CrateHeaders, ProgramIsTyped, declarations_seen, header_index, headers_seen,
+    next_crate, no_crates, own_headers
+from RattleGuarantees.Verified use IsVerified
+from RattleGuaranteesTests.Endings use crate_of, on_linux
+from RattleLanguage.Options use all, bind, is_some, only_if
 from RattleLanguage.Syntax use
-    Function, GenericArg, Impl, Statement, Term, TraitId, Ty, assign, call, const_term, constant,
-    copy, from_table, generic, impl_term, int, known, method, non_null, operand, part_term, return,
-    simd_term, skip, table_pointer, type_overflow, type_term, u8, unit, with_witness, ◌⨾◌
+    AbortKind, Function, Ty, abort, call, constant, copy, function, heap_overflow, int, known,
+    return, skip, stack_overflow, type_overflow, type_term, u8, ◌⨾◌
 from RattleLanguage.Target use x86_64
-from RattleLanguage.Value use Value
+from RattleLanguage.Types use Declarations
 from RattleLinux.SystemCalls use linux_calls
-from RattleMachine.Machine use MayEnd, Outcome, aborted, faulted, returned
-from RattleMachineTests.Build use over, usual_limits
+from RattleLinuxInputs.Inputs use Inputs, linux_loader
+from RattleMachine.Machine use MayEnd, aborted
+from RattleMachineTests.Build use fn, generic_fn, over, usual_limits
 from RattleMachineTests.Run use by_running
 from RattleMachineTests.Script use no_scripts
-from RattleTypeCheck.Headers use Kind, Signature, Trait, a_type, a_witness
+from RattleTypeCheck.Headers use Headers, Kind, Signature, Trait, a_type
+from RattleTypeCheck.Items use function_is_typed, trait_ok, types_in
+from RattleTypeCheck.Kinds use are_arguments, checked_type, kind_ok, terms_ok
+from RattleTypeCheck.OpenTerms use Site, holds_of, own_parameters, pairwise, same, terms_of
+from native.List use length
+from std.Bool use Bool, false, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use refl
+from std.Option use Option, none, some
+from std.Path use refl, subst, ◌≡◌
 
-abbrev byte : Ty
-byte = int u8
+abbrev giving_up : AbortKind → CrateCode
+giving_up kind = crate_of [ (0, fn [] (int u8) [] (abort kind ⨾ skip)) ]
 
--- ---- Traits 1 and 2 are `Takes` and `Runs`
+fails_last : (a b : Bool) → is_some (only_if {A = ℕ} (a && b && false) 0) ≡ false
+fails_last _ _ = grind_qf
 
-abbrev takes : (term : ℕ) → Kind
-takes term = a_witness 1 [ record { path = [ 1 ]; term = term } ]
+fails_within : (a b c rest : Bool) → rest ≡ false → (a && b && c && rest) ≡ false
+fails_within _ _ _ _ fails = grind_qf only fails
 
-abbrev signature : (count : ℕ) → List Kind → Term → Signature
-signature count kinds term = record (taking []) {
-  scope = record { generics = over count [ term ]; kinds = kinds };
+fails_after : {A : Type 0} (found : Option A) (next : A → Option ℕ)
+    → ((a : A) → is_some (next a) ≡ false)
+    → is_some (bind found next) ≡ false
+fails_after (some a) _ each = each a
+fails_after none _ _ = refl
+
+holds_of_none : {A : Type 0} (found : Option A) (test : A → Bool)
+    → ((a : A) → test a ≡ false)
+    → holds_of found test ≡ false
+holds_of_none (some a) _ each = each a
+holds_of_none none _ _ = refl
+
+abbrev forged : Function
+forged = fn [] (int u8) [] (abort stack_overflow ⨾ skip)
+
+is_refused : (D : Declarations) (H : Headers) → function_is_typed D H 0 forged ≡ false
+is_refused D H = holds_of_none (H.functions 0) _ λ it.
+    let site : Site = record { declarations = D; headers = H; scope = it.scope } in
+    let generics = it.scope.generics in
+    let own = own_parameters site in
+    fails_within (terms_ok site generics own)
+      (all (kind_ok site (terms_of site generics own)) it.scope.kinds)
+      (are_arguments site generics it.scope.kinds own) _
+      (fails_after (checked_type site (terms_of site forged.generics own) (int u8)) _ λ result.
+        fails_after (types_in site it own) _ λ declared.
+          fails_last (terms_ok site forged.generics own) (pairwise same declared [ result ]))
+
+never_both : (b : Bool) → ¬ ((b && true && true && false) ≡ true)
+never_both _ both = grind_qf only both
+
+under_no_headers : ¬ (AreTyped x86_64 usual_limits [ giving_up stack_overflow ])
+under_no_headers (next_crate _ headers typed _) =
+    let seen = header_index (own_headers (giving_up stack_overflow) headers ++ headers.imported) in
+    let D = declarations_seen x86_64 usual_limits seen in
+    let H = headers_seen seen in
+    let traits = all (λ (one : ℕ × Trait). trait_ok D H one.0 one.1) headers.traits in
+    never_both traits
+      (subst (λ b. (traits && true && true && (b && true && true)) ≡ true) (is_refused D H) typed)
+
+a_forged_overflow : (claim : Inputs → Claim {0, 0})
+    → ¬ (
+        IsVerified x86_64 usual_limits linux_calls linux_loader
+          [ giving_up stack_overflow ]
+          0 claim)
+a_forged_overflow _ verified = under_no_headers verified.typed.each
+
+abbrev pub taking : List Kind → Signature
+taking kinds = record {
+  scope = record { generics = over (length kinds) []; kinds = kinds };
+  parameters = [];
+  result = int u8;
 }
 
-abbrev trait_with : List Signature → Trait
-trait_with methods = record { generics = over 1 []; parts = [ a_type, a_type ]; methods = methods }
-
-abbrev headers : CrateHeaders
-headers = record {
+abbrev pub declaring : List Signature → CrateHeaders
+declaring signatures = record {
   type_kinds = [];
   impl_kinds = [];
-  signatures = [ taking [], signature 1 [ takes 1 ] (type_term byte) ];
-  traits = [
-    (1, trait_with []),
-    (2, trait_with [ signature 2 [ a_witness 2 [], takes 2 ] (part_term 0 1) ]),
-  ];
+  signatures = signatures;
+  traits = [];
   imported = [];
 }
 
-abbrev for_byte : TraitId → (argument : Ty) → List (ℕ × List ℕ) → Impl
-for_byte trait argument methods = record {
-  trait = trait;
-  generics = over 0 [ type_term byte, type_term argument ];
-  parts = [ 0, 1 ];
-  constants = [];
-  methods = methods;
+-- ---- Ids are hashes, so two functions could share one.
+
+abbrev pub returning : (status : ℕ) → Function
+returning status = fn [] (int u8) [] (return (constant (int u8) status) ⨾ skip)
+
+abbrev one_and_two : (second_id : ℕ) → List CrateCode
+one_and_two second_id = [ crate_of [ (1, returning 1), (second_id, returning 2) ] ]
+
+two_ids : ProgramIsTyped x86_64 usual_limits [] (one_and_two 2)
+two_ids = record {
+  each = next_crate _ (declaring [ taking [], taking [] ]) refl no_crates;
+  agree = refl;
 }
 
--- ---- Two bodies of `run`, whose term 2 is the witness's `A`
+one_id : ¬ (ProgramIsTyped x86_64 usual_limits [] (one_and_two 1))
+one_id typed = let clash : false ≡ true = λ i. (typed.agree i).1 in cc only clash
 
-abbrev run_with : List Term → (variable : Ty) → Statement → Function
-run_with terms variable first = record {
-  generics = over 1 ([ type_term byte, part_term 0 1 ] ++ terms);
-  parameters = [];
-  result = byte;
-  variables = [ variable ];
-  body = first ⨾ return (constant byte 7) ⨾ skip;
+-- ---- Two that the type checker accepts
+
+-- An allocator is a library, so MIR can say that the heap is full.
+a_full_heap : ProgramIsTyped x86_64 usual_limits [] [ giving_up heap_overflow ]
+a_full_heap = record { each = next_crate _ (declaring [ taking [] ]) refl no_crates; agree = refl }
+
+abbrev nested : Ty → (depth : ℕ) → Ty
+nested inner zero = inner
+nested inner (suc depth) = Ty.array (nested inner depth) 1
+
+-- Each nests a one-byte type 65 deep, and together they pass the limit of 128.
+abbrev too_deep : List (ℕ × Function)
+too_deep = [
+  (0,
+      generic_fn (over 0 [ type_term (nested (int u8) 65) ]) [] (int u8) [ int u8 ]
+        λ x. call x (function 1 [ known 0 ]) [] ⨾ return (copy x) ⨾ skip),
+  (1,
+      generic_fn (over 1 []) [] (int u8) [ nested (Ty.generic 0) 65 ]
+        λ _. return (constant (int u8) 7) ⨾ skip),
+]
+
+it_is_typed : ProgramIsTyped x86_64 usual_limits [] [ crate_of too_deep ]
+it_is_typed = record {
+  each = next_crate _ (declaring [ taking [], taking [ a_type ] ]) refl no_crates;
+  agree = refl;
 }
 
-abbrev holds_a_byte : Function
-holds_a_byte = run_with [] (generic 2) (assign 0 (operand (constant byte 7)))
-
-abbrev names_a_vector : Function
-names_a_vector = run_with [ const_term 16, simd_term 2 3 ] (generic 4) (return (constant byte 7))
-
--- ---- Two ways to call it
-
-abbrev calling : (witness : GenericArg) → Statement
-calling witness = call 1 (method witness 2 0 [ known 1 ]) []
-
-abbrev through_table : Statement
-through_table = calling (from_table (copy 0))
-
-abbrev once_opened : Statement
-once_opened = with_witness (copy 0) 2 [] [] (calling (known 2) ⨾ skip)
-
-abbrev crate : (run : Function) (given : Ty) (the_call : Statement) → CrateCode
-crate run given the_call =
-    let main : Function = record {
-      generics = over 0 [ impl_term 2 [], impl_term 1 [] ];
-      parameters = [];
-      result = byte;
-      variables = [ non_null, byte ];
-      body = assign 0 (table_pointer 0) ⨾ the_call ⨾ return (copy 1) ⨾ skip;
-    } in
-    record (crate_of [ (0, main), (1, run) ]) {
-      impls = [ (1, for_byte 1 given []), (2, for_byte 2 byte [ (1, []) ]) ];
-    }
-
-abbrev linked : CrateCode → Program
-linked code = link x86_64 usual_limits linux_calls [ code ]
-
-abbrev PassesAndEnds : CrateCode → Outcome → Type 0
-PassesAndEnds code outcome =
-    CrateIsTyped x86_64 usual_limits code headers × MayEnd (linked code) (main_call 0) outcome []
-
-the_right_witness :
-    PassesAndEnds (crate holds_a_byte byte through_table) (returned (Value.int u8 (pos 7)))
-the_right_witness =
-    let whole = linked (crate holds_a_byte byte through_table) in
-    (refl,
-      by_running whole (no_scripts whole) (main_call 0) [] (returned (Value.int u8 (pos 7)), [])
-        refl)
-
-a_wrong_one_faults : PassesAndEnds (crate holds_a_byte unit through_table) faulted
-a_wrong_one_faults =
-    let whole = linked (crate holds_a_byte unit through_table) in
-    (refl, by_running whole (no_scripts whole) (main_call 0) [] (faulted, []) refl)
-
-a_vector_of_bytes :
-    PassesAndEnds (crate names_a_vector byte through_table) (returned (Value.int u8 (pos 7)))
-a_vector_of_bytes =
-    let whole = linked (crate names_a_vector byte through_table) in
-    (refl,
-      by_running whole (no_scripts whole) (main_call 0) [] (returned (Value.int u8 (pos 7)), [])
-        refl)
-
--- There is no vector of `()`, so this aborts as an oversized type would.
-or_has_no_layout : PassesAndEnds (crate names_a_vector unit through_table) (aborted type_overflow)
-or_has_no_layout =
-    let whole = linked (crate names_a_vector unit through_table) in
-    (refl, by_running whole (no_scripts whole) (main_call 0) [] (aborted type_overflow, []) refl)
-
-and_so_once_opened : PassesAndEnds (crate names_a_vector unit once_opened) (aborted type_overflow)
-and_so_once_opened =
-    let whole = linked (crate names_a_vector unit once_opened) in
-    (refl, by_running whole (no_scripts whole) (main_call 0) [] (aborted type_overflow, []) refl)
+it_overflows : MayEnd (on_linux too_deep) (main_call 0) (aborted type_overflow) []
+it_overflows =
+    by_running (on_linux too_deep) (no_scripts (on_linux too_deep)) (main_call 0) []
+      (aborted type_overflow, []) refl

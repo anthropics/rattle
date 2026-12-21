@@ -2,35 +2,33 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Symbols {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Table {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.hosted.crate.given {𝓁} as goal
 from native.List use length
 
-abbrev pub symbols-addresses : goal.symbols-addresses-given {0}
-symbols-addresses = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub symbols-impl-SymbolTable-add : goal.symbols-impl-SymbolTable-add-given {0}
-symbols-impl-SymbolTable-add = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub symbols-merge : goal.symbols-merge-given {0}
-symbols-merge = record {
-  loop-section =
-      λ now. loops.Counted now.section-iterator-initial now.section-iterator λ section-index. Unit;
-  loop-section-2 = λ now. Unit;
-  loop-section-3 = λ now.
+abbrev pub table-impl-Writer-finish : goal.table-impl-Writer-finish-given {0}
+table-impl-Writer-finish = record {
+  loop-section = λ now.
       loops.Counted now.section-iterator-initial now.section-iterator
-        λ section-3-index. length now.file-initial.old ≤ length now.file.old;
-  loop-section-measure = λ now. length now.section-iterator;
-  loop-section-2-measure = λ now. length now.section-iterator.rest.old;
-  loop-section-3-measure = λ now. length now.section-iterator;
+        λ section-index. length now.file-initial ≤ length now.file;
+}
+
+abbrev pub table-imports : goal.table-imports-given {0}
+table-imports = record {
+  loop-function = λ now. Unit;
+  loop-import =
+      λ now. loops.Counted now.import-iterator-initial now.import-iterator λ import-index. Unit;
+  loop-export =
+      λ now. loops.Counted now.export-iterator-initial now.export-iterator λ export-index. Unit;
+  loop-name = λ now. Unit;
+}
+
+abbrev pub table-read_entries : goal.table-read_entries-given {0}
+table-read_entries = record {
+  loop-_count = λ now.
+      loops.Ranged now._count-initial
+        (λ at. now._count-initial ≤ now._count-end → at ≤ now._count-end) now._count
+        λ _count-at. Unit;
 }

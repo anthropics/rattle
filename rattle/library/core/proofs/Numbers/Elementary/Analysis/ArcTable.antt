@@ -1,110 +1,49 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The arctangent of a rational, against a rational, by a test that computes.
-from Rattle.core.specs.Lemmas.Numbers.Elementary.ArcLaws use In-atan, atan_nonneg
-from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use π/2_within
-from Rattle.core.specs.Lemmas.Numbers.Elementary.TrigValues use
-    IsSmall, cos_at, cos_value, sin_at, sin_value, slack
-from reals.Analysis.Atan use atan, cos-atan-pos, sin-atan
-from reals.Analysis.Trig use cos, sin, sin-sub, third-≤-sin
+-- 2 ^ (j / 128), against a rational whose 128th power is worked out.
+from Rattle.core.specs.Numbers.Elementary.Functions use exp2
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp2-whole
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ
+use RattleFloats.Proofs.Real as Real
+from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, to_≡
+from reals.Analysis.Exp use exp, exp-whole-mul, exp_nonneg
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use In, neg, rat, whole, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
-from reals.Field.FieldLaws use not-≤_of_<, rat-add, rat-mul, rat_mono, rat_reflects, ≤_of_not-≤
-from reals.Field.Size use mul_cancel
-from reals.Field.Solve use
-    algebra, fold-rat, follows, lin, multiple, of_≡, over, reify, var, ◌&◌, ◌✕◌
+from reals.Field.CompleteField use operations, rat, whole, ◌*◌, ◌^◌, ◌≤◌
+from reals.Field.FieldLaws use ≤_of_not-≤
+from reals.Field.RatField use rat-^, ℚ_field
+from reals.Field.Size use ^_mono
 use reals.Rational.Rat as Q
-from reals.Rational.Rat use ℚ, ◌//◌
-from reals.Solver.Ring use rat-neg
-from std.Path use ◌≡◌
+from reals.Rational.Rat use nat, ℚ, ◌//◌
+from std.Path use ap, subst₂, sym, ◌∙◌, ◌≡◌
 
--- An angle from the arctangent on has at least that slope, and one up to it at most.
-slope_after : (t a : ℝ) → 𝟘 ≤ t → a ≤ whole 2 → atan t ≤ a → t * cos a ≤ sin a
-slope_after t a p q h =
-    let inside = place _ a (atan_nonneg t p) q h in
-    mul_cancel _ _ _ (not-≤_of_< _ _ (cos-atan-pos t))
-      (go _ _ _ _ _ _ t inside.0 (third-≤-sin _ inside) (sin-sub a (atan t)) (sin-atan t))
+abbrev pub root : ℕ → ℝ
+root j = exp2 (rat (j // 128))
+
+root_power : (j : ℕ) → root j ^ 128 ≡ rat (nat (N.◌^◌ 2 j))
+root_power j =
+    let whole_part : whole 128 * rat {R = ℝ} (j // 128) ≡ whole j =
+      sym (Real.rat-mul (nat 128) (j // 128))
+      ∙ ap rat (reals.Rational.RatLaws.mul_comm _ _ ∙ reals.Rational.RatLaws.//-mul j 128 omega) in
+    sym (exp-whole-mul 128 _)
+    ∙ ap exp (go _ _ _ whole_part)
+    ∙ exp2-whole j
   where
-    place : (θ a : ℝ) → 𝟘 ≤ θ → a ≤ whole 2 → θ ≤ a → In 𝟘 (whole 2) (a - θ)
-    place = over (algebra ℝ) 2 _ λ ρ.
-        simp (reify, fold-rat ρ)
-          λ p q h. (lin h unfold follows in tt, lin (p & q) unfold follows in tt)
+    go : (a b l : ℝ) → whole 128 * a ≡ b → whole 128 * (a * l) ≡ b * l
+    go a b l e = to_≡ (lin (multiple l (of_≡ e)) (reify atom) unfold follows in tt)
 
-    go : (d w s c u k t : ℝ)
-        → 𝟘 ≤ d
-        → rat (1 // 3) * d ≤ w
-        → w ≡ s * k - c * u
-        → u ≡ t * k
-        → k * (t * c) ≤ k * s
-    go = over (algebra ℝ) 7 _ λ ρ.
-        simp (reify, fold-rat ρ)
-          λ p q e f. lin (p & q & of_≡ e & multiple (var 3) (of_≡ f)) unfold follows in tt
+rat_power : (q : ℚ) → rat {R = ℝ} q ^ 128 ≡ rat (Q.◌^◌ q 128)
+rat_power q = unfold operations ℚ_field in sym (rat-^ ℝ q 128)
 
-slope_before : (t a : ℝ) → 𝟘 ≤ a → a ≤ atan t → sin a ≤ t * cos a
-slope_before t a q h =
-    let inside = place _ a _ (In-atan t).1 π/2_within.1 q h in
-    mul_cancel _ _ _ (not-≤_of_< _ _ (cos-atan-pos t))
-      (go _ _ _ _ _ _ t inside.0 (third-≤-sin _ inside) (sin-sub (atan t) a) (sin-atan t))
-  where
-    place : (θ a p : ℝ) → θ ≤ p → p ≤ rat (158 // 100) → 𝟘 ≤ a → a ≤ θ → In 𝟘 (whole 2) (θ - a)
-    place = over (algebra ℝ) 3 _ λ ρ.
-        simp (reify, fold-rat ρ)
-          λ p k q h. (lin h unfold follows in tt, lin (p & k & q) unfold follows in tt)
+pub root_above : (j : ℕ) (q : ℚ) → Q.◌<◌ (Q.◌^◌ q 128) (nat (N.◌^◌ 2 j)) → rat q ≤ root j
+root_above j q h = ≤_of_not-≤ _ _ λ k. h (
+    Real.rat_reflects _ _
+      (subst₂ ◌≤◌ (root_power j) (rat_power q) (^_mono _ _ 128 (exp_nonneg _) k)))
 
-    go : (d w s c u k t : ℝ)
-        → 𝟘 ≤ d
-        → rat (1 // 3) * d ≤ w
-        → w ≡ u * c - k * s
-        → u ≡ t * k
-        → k * s ≤ k * (t * c)
-    go = over (algebra ℝ) 7 _ λ ρ.
-        simp (reify, fold-rat ρ)
-          λ p q e f. lin (p & q & of_≡ e & multiple (var 3) (of_≡ f)) unfold follows in tt
-
-abbrev pub Brackets : (t v e : ℚ) → Type 0
-Brackets t v e =
-    let low = Q.◌+◌ v (Q.neg e) in
-    let high = Q.◌+◌ v e in
-    Q.◌≤◌ Q.𝟘 t
-    × Q.◌≤◌ Q.𝟘 high
-    × IsSmall low
-    × IsSmall high
-    × Q.◌<◌ (Q.◌+◌ (sin_at 34 low) (slack 34)) (Q.◌*◌ t (Q.◌+◌ (cos_at 34 low) (Q.neg (slack 34))))
-    × Q.◌<◌ (Q.◌+◌ (Q.◌*◌ t (Q.◌+◌ (cos_at 34 high) (slack 34))) (slack 34)) (sin_at 34 high)
-
-pub atan_value : (t v e : ℚ) → Brackets t v e → atan (rat t) - rat v ≤± rat e
-atan_value t v e (nonneg, high_nonneg, is_low, is_high, under, over_it) =
-    let low = Q.◌+◌ v (Q.neg e) in
-    let high = Q.◌+◌ v e in
-    let p = rat_mono ℝ _ _ nonneg in
-    let above : rat low ≤ atan (rat t) = ≤_of_not-≤ _ _ λ h. under (
-      rat_reflects ℝ _ _ (
-        rw (rat-mul t _, rat-add (cos_at 34 low) _, rat-neg (algebra ℝ) (slack 34),
-            rat-add (sin_at 34 low) _)
-          (first _ _ _ _ _ _ p (sin_value 34 low omega is_low) (cos_value 34 low omega is_low)
-            (slope_after _ _ p (rat_mono ℝ _ _ is_low.1) h)))) in
-    let below : atan (rat t) ≤ rat high = ≤_of_not-≤ _ _ λ h. over_it (
-      rat_reflects ℝ _ _ (
-        rw (rat-add (Q.◌*◌ t _) _, rat-mul t _, rat-add (cos_at 34 high) _)
-          (second _ _ _ _ _ _ p (sin_value 34 high omega is_high) (cos_value 34 high omega is_high)
-            (slope_before _ _ (rat_mono ℝ _ _ high_nonneg) h)))) in
-    ends _ _ _ _ _ _ (rat-add v (Q.neg e)) (rat-neg (algebra ℝ) e) (rat-add v e) above below
-  where
-    first :
-        (t s c u k e : ℝ) → 𝟘 ≤ t → s - u ≤± e → c - k ≤± e → t * c ≤ s → t * (k + neg e) ≤ u + e
-    first =
-        over (algebra ℝ) 6 _
-          λ ρ. simp (reify, fold-rat ρ) λ p a b h. lin (a.1 & p ✕ b.0 & h) unfold follows in tt
-
-    second : (t s c u k e : ℝ) → 𝟘 ≤ t → s - u ≤± e → c - k ≤± e → s ≤ t * c → u ≤ t * (k + e) + e
-    second =
-        over (algebra ℝ) 6 _
-          λ ρ. simp (reify, fold-rat ρ) λ p a b h. lin (a.0 & p ✕ b.1 & h) unfold follows in tt
-
-    ends : (a v e l n h : ℝ) → l ≡ v + n → n ≡ neg e → h ≡ v + e → l ≤ a → a ≤ h → a - v ≤± e
-    ends = over (algebra ℝ) 6 _ λ ρ.
-        simp (reify, fold-rat ρ)
-          λ p q r s t.
-            (lin (of_≡ p & of_≡ q & s) unfold follows in tt, lin (of_≡ r & t) unfold follows in tt)
+pub root_below :
+    (j : ℕ) (q : ℚ) → Q.◌≤◌ Q.𝟘 q → Q.◌<◌ (nat (N.◌^◌ 2 j)) (Q.◌^◌ q 128) → root j ≤ rat q
+root_below j q p h = ≤_of_not-≤ _ _ λ k. h (
+    Real.rat_reflects _ _
+      (subst₂ ◌≤◌ (rat_power q) (root_power j) (^_mono _ _ 128 (Real.rat_nonneg _ p) k)))

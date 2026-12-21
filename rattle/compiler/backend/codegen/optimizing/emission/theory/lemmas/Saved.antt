@@ -1,80 +1,136 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Registers that two states share, above all those that a callee saves.
+-- What the processor's registers and bytes say of a core, and the reverse.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from Rattle.o3_emission.specs.Internal.Setup use Setup, entry_core, limit_register, thread_register
-from Rattle.o3_emission.specs.Internal.Tracks use AreSaved, HasReserved
-from Rattle.wide_low.specs.Meaning use restored
-from Rattle.wide_run.specs.Places use Where, gpr
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌^◌
+from Rattle.assembler.specs.Machine use load, register_number, xmm_number
+from Rattle.assembler_theory.specs.Lemmas.Encodes use number-lt, xmm_number-lt
+from Rattle.assembler_theory.specs.Lemmas.Words use load-eq
+from Rattle.o3_emission.specs.Internal.Holds use Holds
+from Rattle.o3_emission.specs.Internal.Setup use
+    AreMatched, CodeAt, Setup, ShownAt, Stands, frame, measure, scene
+from Rattle.o3_emission.specs.Internal.Tracks use Tracks, Unmade
+from Rattle.o3_emission.specs.Rewritten use where_of
+from Rattle.o3_interface.specs.Boundary use pc, return_address
+from Rattle.o3_interface.specs.Frame use Shows, core as core_in
+from Rattle.o3_interface.specs.Names use Place, in_register, in_xmm, on_stack, word_at
+from Rattle.wide_low.specs.Meaning use state
+from Rattle.wide_run.specs.Processor use word_at as word_of
+from Rattle.wide_run.specs.Run use AreBytes, Bytes
+from Rattle.wide_x64_low.specs.Low use LowEnd, LowInst, Regs
 from Rattle.x64.specs.Abi use callee_saved
 from Rattle.x64.specs.State use Core, rsp
-from Rattle.x64_layout_theory.specs.Laid use Each, Spares, Travels
-from RattleLemmas.Tests use is_one_of
-from native.Decide use ℕ_discrete
-from std.Bool use false, true
+use Rattle.x64_refinement.specs.Convention
+from Rattle.x64_refinement.specs.Instructions use Register, Rsp, Xmm
+from Rattle.x86_processor.specs.Instruction use Registers
+from Rattle.x86_processor.specs.Lemmas.Execute use core_of, shows_its_core
+from RattleFunction.Processor use Cpu
+from RattleLemmas.Memory use load_bytes
+from RattleLemmas.Processor use IsWellFormed, set_mem
+from X86.Init use if◌then◌else◌
+from X86.Std.BitVec use toNat_lt
+from std.Bool use Bool, false, true
 from std.List use List, [], map, ◌∷◌
-from std.Path use ap₂, refl, ◌∙◌, ◌≡◌
+from std.Logic use inl
+from std.Path use ap, ap₂, fun_ext, refl, sym, ◌∙◌, ◌≡◌
 
-pub map_each : {A : Type 0} (Fact : A → Type 0) (left right : A → ℕ) (list : List A)
-    → ((it : A) → Fact it → left it ≡ right it)
-    → Each Fact list
-    → map left list ≡ map right list
-map_each _ _ _ [] _ _ = refl
-map_each Fact left right (first ∷ rest) same (holds, more) =
-    ap₂ ◌∷◌ (same first holds) (map_each Fact left right rest same more)
+pub core_fits : (cpu : Cpu Registers) → AreBytes cpu.bytes → IsWellFormed (core_of cpu)
+core_fits cpu are_bytes = (λ _. toNat_lt _, λ _. omega, are_bytes)
 
-pub spares_rsp :
-    (words : ℕ) (places : List Where) → Each (Travels words) places → Each (Spares rsp) places
-spares_rsp _ [] _ = tt
-spares_rsp words (gpr _ ∷ rest) (travels, more) = (travels.1, spares_rsp words rest more)
-spares_rsp words (_ ∷ rest) (_, more) = (tt, spares_rsp words rest more)
+low_half : (is_wide : Bool) (whole low high : ℕ)
+    → whole % 2 ^ (if is_wide then 512 else 256)
+      ≡ (low + 2 ^ 128 * high) % 2 ^ (if is_wide then 512 else 256)
+    → whole % 2 ^ 128 % 2 ^ 64 ≡ low % 2 ^ 64
+low_half true _ _ _ same = omega
+low_half false _ _ _ same = omega
 
-abbrev pub SameBut : (number : ℕ) (before after : ℕ → ℕ) → Type 0
-SameBut number before after = (other : ℕ) → ¬ (other ≡ number) → after other ≡ before other
+mod _ (it : Setup) where
+  pub shows_own_core : (cpu : Cpu Registers) → ShownAt it (pc (scene it) cpu) (core_of cpu) cpu
+  shows_own_core = shows_its_core it.x86.machine
 
-pub same_on : (number : ℕ) (before after : ℕ → ℕ) (numbers : List ℕ)
-    → SameBut number before after
-    → is_one_of numbers number ≡ false
-    → map after numbers ≡ map before numbers
-same_on _ _ _ [] _ _ = refl
-same_on number before after (first ∷ rest) same missing =
-    ap₂ ◌∷◌ (same first (grind_qf only missing))
-      (same_on number before after rest same (grind_qf only missing))
+  mod _ {address : ℕ} {core : Core} {cpu : Cpu Registers}
+      (shown : ShownAt it address core cpu) where
+    pub shown_register :
+        (r : Register) → (core_in (scene it) cpu).register r ≡ core.gpr (register_number r)
+    shown_register r = shown.gpr _ (number-lt r)
 
-pub same_at_key : (left right : ℕ → ℕ) (keys : List ℕ) (key : ℕ)
-    → map left keys ≡ map right keys
-    → is_one_of keys key ≡ true
-    → left key ≡ right key
-same_at_key _ _ [] _ _ never = cc
-same_at_key left right (first ∷ rest) key same found = elim (ℕ_discrete first key) [
-  | yes is_key ↦ cc
-  | no other ↦ same_at_key left right rest key cc (grind_qf only (other, found))
-]
+    pub shown_xmm : (x : Xmm) → (core_in (scene it) cpu).xmm x ≡ core.vec (xmm_number x) % 2 ^ 64
+    shown_xmm x =
+        low_half it.x86.machine.config.xcr0.zmmHi256 _ _ _
+          (shown.vec (xmm_number x) (omega (xmm_number-lt x))).0
 
-pub restored_are_same : (now first : ℕ → ℕ) (numbers : List ℕ)
-    → restored now first numbers ≡ true
-    → map now numbers ≡ map first numbers
-restored_are_same _ _ [] _ = refl
-restored_are_same now first (number ∷ rest) both =
-    ap₂ ◌∷◌ (grind_qf only both) (restored_are_same now first rest (grind_qf only both))
+    pub shown_saved :
+        map (core_in (scene it) cpu).register Convention.callee_saved ≡ map core.gpr callee_saved
+    shown_saved = ap (λ read. map read Convention.callee_saved) (fun_ext shown_register)
 
-pub saved_alike : (left right : ℕ → ℕ)
-    → ((number : ℕ) → number < 32 → ¬ (number ≡ rsp) → left number ≡ right number)
-    → map left callee_saved ≡ map right callee_saved
-saved_alike left right alike =
-    map_each (λ number. number < 32 × ¬ (number ≡ rsp)) left right callee_saved
-      (λ number real. alike number real.0 real.1) omega
+    pub shown_load :
+        AreBytes core.mem → (size at : ℕ) → load size at cpu.bytes ≡ load_bytes core.mem size at
+    shown_load are_bytes size at =
+        ap (load size at) (fun_ext shown.bytes) ∙ sym (load-eq core.mem are_bytes size at)
 
-pub still_reserved : (it : Setup) (core after : Core)
-    → map after.gpr callee_saved ≡ map core.gpr callee_saved
-    → HasReserved it core
-    → HasReserved it after
-still_reserved _ core after saved reserved =
-    (same_at_key after.gpr core.gpr callee_saved thread_register saved refl ∙ reserved.0,
-      same_at_key after.gpr core.gpr callee_saved limit_register saved refl ∙ reserved.1)
+    pub shown_word :
+        AreBytes core.mem
+        → (place : Place) → word_at (core_in (scene it) cpu) place ≡ word_of core (where_of place)
+    shown_word _ (in_register r) = shown_register r
+    shown_word _ (in_xmm x) = shown_xmm x
+    shown_word are_bytes (on_stack index) =
+        ap (λ pointer. load 8 (pointer + 8 + 8 * index) cpu.bytes) (shown_register Rsp)
+        ∙ shown_load are_bytes 8 _
 
--- Both reserved registers are among the saved ones.
-pub saved_are_reserved : (it : Setup) (core : Core) → AreSaved it core.gpr → HasReserved it core
-saved_are_reserved it core saved = still_reserved it (entry_core it) core saved (refl, refl)
+    pub shown_words :
+        AreBytes core.mem
+        → (places : List Place)
+        → map (word_at (core_in (scene it) cpu)) places ≡ map (word_of core) (map where_of places)
+    shown_words _ [] = refl
+    shown_words are_bytes (first ∷ rest) =
+        ap₂ ◌∷◌ (shown_word are_bytes first) (shown_words are_bytes rest)
+
+    pub shown_return_address :
+        AreBytes core.mem
+        → return_address (core_in (scene it) cpu) ≡ load_bytes core.mem 8 (core.gpr rsp)
+    shown_return_address are_bytes =
+        ap (λ pointer. load 8 pointer cpu.bytes) (shown_register Rsp) ∙ shown_load are_bytes 8 _
+
+    -- Other threads change bytes and no register.
+    pub shown_with_bytes : (later : Cpu Registers)
+        → later.registers ≡ cpu.registers
+        → ShownAt it address (set_mem core later.bytes) later
+    shown_with_bytes later same = record {
+      rip = rw same shown.rip;
+      gpr = rw same shown.gpr;
+      flags = rw same shown.flags;
+      vec = rw same shown.vec;
+      mask = rw same shown.mask;
+      bytes = λ _. refl;
+    }
+
+    mod _ {registers : Regs} {first : ℕ → ℕ} {bytes : Bytes} where
+      pub unmade_shows : Unmade it registers first bytes core → Shows (frame it) bytes cpu
+      unmade_shows unmade at outside = shown.bytes at ∙ unmade.has_bytes at outside
+
+  pub tracks_shows :
+      {item : ℕ} {registers : Regs} {first : ℕ → ℕ} {bytes : Bytes} {core : Core}
+      {cpu : Cpu Registers}
+      → Stands it item core cpu
+      → Tracks it registers first bytes core
+      → Shows (frame it) bytes cpu
+  tracks_shows stands tracks at outside =
+      stands.is_shown.bytes at ∙ tracks.agrees.usable at (rw outside tt)
+
+  pub is_inside :
+      {item : ℕ} {lines : List LowInst} {end : LowEnd} {registers : Regs} {first : ℕ → ℕ}
+      {bytes : Bytes} {core : Core} {cpu : Cpu Registers} (code : CodeAt it item lines end)
+      → AreMatched it lines
+      → Tracks it registers first bytes core
+      → Stands it item core cpu
+      → Holds it (measure it item code) (state (lines, end) registers first) bytes cpu
+  is_inside {item} {core = core} code matched tracks stands = inl (record {
+    item = item;
+    code = code;
+    is_ranked = omega;
+    matched = matched;
+    core = core;
+    tracks = tracks;
+    stands = stands;
+  })

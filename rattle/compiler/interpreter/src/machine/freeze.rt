@@ -1,612 +1,223 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Turns a value into a static's initializer, which undoes `statics.rt`. The semantics has no such step.
+//! How items write their types. A concrete type has `u64` for `usize`, which MIR's type checker tells
+//! apart, so a static's terms follow these.
 
-ghost {
-  from Rattle.interpreter.specs.Freezing use
-    AddsOne, AreListed, Extends, FreezesRest, IsApplied, IsFreezing, IsListed, IsWhole, ListsRest,
-    freezing, listing
-};
-ghost { from Rattle.interpreter.specs.Holding use Fits, IsLaidOut, IsSettled, Owns };
-ghost { from Rattle.stack.specs.Machine use Goes, lifted };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Results use IfOk, OnOk };
-
-mod written;
-
-use crate::denotation::context::Evaluator;
-use crate::language::bytes::Byte;
-use crate::language::value::{Pointer, Provenance, Value};
-use crate::machine::world::World;
-use crate::outcome::{Fault, Outcome, require};
+use super::Entry;
 use crate::types::Types;
 use base::ItemId;
-use base::checked::to_u32;
-use layout::{Concrete, View};
-use mir::{
-    Constant, ConstantBuf, Constants, Declaration, Function, List, PackedDeclaration, Static, Term,
-    TermBuf, TermIndex, Ty,
-};
-use stack::{Machine, Step};
-use written::{Forms, Written, listed, nth};
+use mir::{Declaration, List, Term, TermIndex, Ty};
 
-/// `source` is the function that returned the value.
-pub(crate) fn freeze<level l>(
-    evaluator: &mut Evaluator<'_>,
-    id: ItemId,
-    writable: bool,
-    source: &Function<'_>,
-    concrete: Concrete,
-    value: &Value,
-) -> Result<PackedDeclaration, Outcome>
-    logic l
-    requires {
-        (Owns {l}) evaluator.old.types concrete
-        × (Fits {l}) evaluator.old.types value.now
-        × (IsSettled {l}) evaluator.old.types value.now
-    }
-{
-    let mut forms = Forms::new(evaluator.program.items().limits().max_held_types());
-    let scope = forms.instantiate(Vec::new(), source.generics.terms.clone());
-    let mut terms = Terms {
-        list: TermBuf::new(),
-        entries: Vec::new(),
-        forms,
-    };
-    let whole = terms.term(
-        &evaluator.types,
-        Written::of(&scope, source.result),
-        concrete,
-    )?;
-
-    let mut freezer = Freezer { evaluator, terms };
-    let task = Freeze {
-        term: whole,
-        value,
-        out: ConstantBuf::new(),
-    };
-    let only = stack::run(&mut freezer, task)?;
-
-    let terms = freezer.terms;
-    let (ty, initial) = (terms.ty(whole), only.as_constants().next().unwrap());
-    Ok(PackedDeclaration::new(&Declaration::Static(Static {
-        id,
-        terms: terms.list.as_list(),
-        ty,
-        initial,
-        writable,
-    })))
-}
-
-#[derive(Drop)]
-struct Terms {
-    list: TermBuf,
-    /// One for each of the list.
-    entries: Vec<Entry>,
-    forms: Forms,
-}
-
-#[derive(Drop)]
-struct Entry {
-    concrete: Concrete,
-    scalar: Option<Ty>,
-    /// Only a witness has one.
-    impl_id: Option<ItemId>,
-    parts: Vec<TermIndex>,
-    /// Whether it is written with no `usize` or `isize`, at any depth.
-    is_exact: bool,
-}
-
-#[derive(Drop)]
-struct Freezer<'e, 'a> {
-    evaluator: &'e mut Evaluator<'a>,
-    terms: Terms,
-}
-
-/// Adds `value`, of type `term`, to the end of `out`, and gives `out` back.
-#[derive(Drop)]
-struct Freeze<'v> {
-    term: TermIndex,
-    value: &'v Value,
-    out: ConstantBuf,
-}
-
-/// An aggregate that has reached the field at `index`. `out` is the list that it joins, not its fields.
-#[derive(Drop)]
-struct Freezing<'v> {
-    ty: Ty,
-    concrete: Concrete,
-    is_array: bool,
-    variant: u32,
-    values: &'v [Value],
-    repeats: u64,
-    index: usize,
-    written: Vec<Written>,
-    /// The forms from this one on are its fields'.
-    first_form: usize,
-    out: ConstantBuf,
-}
-
-type FreezeStep<'v> = Step<Freeze<'v>, Freezing<'v>, Result<ConstantBuf, Fault>>;
-
-impl<'v, level l> Machine<l, Freeze<'v>> for Freezer<'_, '_> {
-    type Frame = Freezing<'v>;
-
-    type Value = Result<ConstantBuf, Fault>;
-
-    ghost contract = { lifted (freezing {l}) };
-
-    fn start(&mut self, task: Freeze<'v>) -> FreezeStep<'v> {
-        Step::or_error(self.start_freezing(task))
-    }
-
-    fn resume(&mut self, mut frame: Freezing<'v>, fields: Self::Value) -> FreezeStep<'v> {
-        match fields {
-            Ok(fields) => {
-                frame.index += 1;
-                Step::or_error(self.freeze_rest(frame, fields))
-            }
-            Err(fault) => Step::Done(Err(fault)),
-        }
-    }
-}
-
-impl Freezer<'_, '_> {
-    fn start_freezing<'v, level l>(&mut self, task: Freeze<'v>) -> Result<FreezeStep<'v>, Fault>
-        logic l
-        requires { (freezing {l}).Pre self.old task }
-        ensures { IfOk result (Goes (freezing {l}) self.old task self.new) }
-    {
-        let Freeze {
-            term,
-            value,
-            mut out,
-        } = task;
-        let evaluator = &mut *self.evaluator;
-        let ty = self.terms.ty(term);
-        match value {
-            Value::Aggregate(own, variant, values, repeats, _) => {
-                evaluator.types.has_shape(*own);
-                let first_form = self.terms.forms.len();
-                let written = self
-                    .terms
-                    .fields_of(&evaluator.types, term, *own, *variant)
-                    .ok_or(Fault::WrongType)?;
-                let frame = Freezing {
-                    ty,
-                    concrete: *own,
-                    is_array: matches!(evaluator.types.view(*own), View::Array(..)),
-                    variant: *variant,
-                    values,
-                    repeats: *repeats,
-                    index: 0,
-                    written,
-                    first_form,
-                    out,
-                };
-                return self.freeze_rest(frame, ConstantBuf::new());
-            }
-
-            // MIR has no constant for a `maybe_uninit` that holds something.
-            Value::AnyBytes(_, bytes) => {
-                require(
-                    bytes.iter().all(|it| matches!(it, Byte::Uninit)),
-                    Fault::InvalidConstant,
-                )?;
-                out.push(&Constant::Scalar(ty, 0));
-            }
-            Value::Pointer(pointer) if pointer.provenance != Provenance::None => self
-                .terms
-                .push_pointer(&evaluator.types, &evaluator.world, *pointer, &mut out)?,
-            Value::Float(float) => out.push(&Constant::Scalar(
-                ty,
-                float.choose_bits(&mut evaluator.world.choices) as u128,
-            )),
-            _ => out.push(&Constant::Scalar(literal_type(ty), value.bits().unwrap())),
-        }
-        Ok(Step::Done(Ok(out)))
-    }
-
-    fn freeze_rest<'v, level l>(
-        &mut self,
-        frame: Freezing<'v>,
-        fields: ConstantBuf,
-    ) -> Result<FreezeStep<'v>, Fault>
-        logic l
-        requires { (IsFreezing {l}) self.old frame }
-        ensures { IfOk result ((FreezesRest {l}) self.old frame self.new) }
-    {
-        let Some(value) = frame.values.get(frame.index) else {
-            self.terms.forms.truncate(frame.first_form);
-            return Ok(Step::Done(Ok(frame.finish(fields))));
-        };
-
-        let types = &self.evaluator.types;
-        let found = types.field(frame.concrete, frame.variant, frame.index as u64);
-        let (_, field_ty) = found.unwrap();
-        let written = frame.written_field();
-        let field = Freeze {
-            term: self.terms.term(types, written, field_ty)?,
-            value,
-            out: fields,
-        };
-        Ok(Step::Call(field, frame))
-    }
-}
-
-impl Freezing<'_> {
-    fn written_field(&self) -> Written {
-        match self.written.get(self.index) {
-            Some(written) => *written,
-            None => nth(&self.written, 0),
-        }
-    }
-
-    /// An array of copies becomes a repeat.
-    fn finish<level l>(self, mut fields: ConstantBuf) -> ConstantBuf
-        logic l
-        ensures { (AddsOne {l}) self.out result }
-    {
-        let mut out = self.out;
-        let mut all = fields.as_constants();
-        let count = self.repeats.saturating_add(all.len() as u64);
-        if self.is_array
-            && (all.are_copies() || all.len() == 1 && self.repeats > 0)
-            && let Some(first) = all.next()
-        {
-            let mut element = ConstantBuf::new();
-            element.push(&first);
-            out.push_repeat(self.ty, count, &mut element);
-            return out;
-        }
-
-        if self.repeats > 0 {
-            repeat_last(&mut fields, self.repeats);
-        }
-        out.push_aggregate(self.ty, self.variant, &mut fields);
-        out
-    }
-}
-
-/// MIR has no `non_null` literal, but a raw pointer's can be stored as one.
-fn literal_type(ty: Ty) -> Ty {
-    match ty {
-        Ty::NonNull => Ty::RawPointer,
-        _ => ty,
-    }
-}
-
-fn last_of(constants: Constants<'_>) -> Option<Constant<'_>> {
-    let mut last = None;
-    for constant in constants {
-        last = Some(constant);
-    }
-    last
-}
-
-fn repeat_last(fields: &mut ConstantBuf, repeats: u64) {
-    let mut only = ConstantBuf::new();
-    if let Some(last) = last_of(fields.as_constants()) {
-        only.push(&last);
-    }
-    if let Some(last) = only.as_constants().next() {
-        for _ in 0..repeats {
-            fields.push(&last);
-        }
-    }
-}
-
-/// A type that needs a term, and how it is written.
 #[derive(Clone, Copy)]
-struct Wanted<'t> {
-    types: &'t Types<'t>,
-    written: Written,
-    concrete: Concrete,
+pub(super) enum Written {
+    /// Only the concrete type says what it is.
+    Plain,
+    /// `usize` or `isize`.
+    Word(Ty),
+    /// One of the static's terms.
+    Listed(TermIndex),
+    /// One of the `Forms`.
+    Form(usize),
 }
 
-/// A type that waits for the term of one of its parts.
+impl Written {
+    /// `scope` has an item's generic arguments, and then its terms.
+    pub(super) fn of(scope: &[Written], ty: Ty) -> Written {
+        match ty {
+            Ty::Usize | Ty::Isize => Written::Word(ty),
+            Ty::Term(index) => nth(scope, index as usize),
+            _ => Written::Plain,
+        }
+    }
+
+    pub(super) fn word(self) -> Option<Ty> {
+        match self {
+            Written::Word(ty) => Some(ty),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn nth(all: &[Written], index: usize) -> Written {
+    all.get(index).copied().unwrap_or(Written::Plain)
+}
+
+pub(super) fn listed(indices: &[TermIndex]) -> Vec<Written> {
+    let mut all = Vec::new();
+    for index in indices {
+        all.push(Written::Listed(*index));
+    }
+    all
+}
+
+fn select(scope: &[Written], indices: List<'_, TermIndex>) -> Vec<Written> {
+    let mut all = Vec::new();
+    for index in indices {
+        all.push(nth(scope, index as usize));
+    }
+    all
+}
+
+/// An item's term, at some arguments.
 #[derive(Drop)]
-enum Waiting<'t> {
-    Array(Concrete, u64),
-    Simd(Concrete, u32),
-    MaybeUninit(Concrete),
-    Argument(Applied<'t>),
+enum Form {
+    /// With its element or its arguments.
+    Type(Vec<Written>),
+    Witness(ItemId, Vec<Written>),
+    Part(Written, u32),
+    Apply(Written, Vec<Written>),
 }
 
-/// A named type or a witness. `parts` has the terms of the arguments so far.
 #[derive(Drop)]
-struct Applied<'t> {
-    whole: Wanted<'t>,
-    id: ItemId,
-    is_witness: bool,
-    written: Vec<Written>,
-    arguments: Vec<Concrete>,
-    parts: Vec<TermIndex>,
+pub(super) struct Forms {
+    all: Vec<Form>,
+    /// A type can be written in exponentially many parts, so each is followed for only this many steps.
+    max_steps: u32,
+    steps_left: u32,
 }
 
-type TermStep<'t> = Step<Wanted<'t>, Waiting<'t>, Result<TermIndex, Fault>>;
-
-impl<'t> Wanted<'t> {
-    fn part(self, written: Written, concrete: Concrete) -> Self
-        ensures { result ≡ record self { written = written; concrete = concrete } }
-    {
-        Wanted {
-            written,
-            concrete,
-            ..self
+impl Forms {
+    pub(super) fn new(max_steps: u32) -> Self {
+        Forms {
+            all: Vec::new(),
+            max_steps,
+            steps_left: max_steps,
         }
     }
-}
 
-impl<'t, level l> Machine<l, Wanted<'t>> for Terms {
-    type Frame = Waiting<'t>;
-
-    type Value = Result<TermIndex, Fault>;
-
-    ghost contract = { lifted (listing {l}) };
-
-    fn start(&mut self, wanted: Wanted<'t>) -> TermStep<'t> {
-        let found = self
-            .forms
-            .resolve(wanted.types, &self.entries, wanted.written);
-        let written = found.unwrap_or(Written::Plain);
-        if let Some(index) = self.find(written, wanted.concrete) {
-            return Step::Done(Ok(index));
-        }
-        let parts = self.forms.parts_of(written);
-        self.made_of(wanted, parts, written.word())
+    pub(super) fn start_type(&mut self) {
+        self.steps_left = self.max_steps;
     }
 
-    fn resume(&mut self, frame: Waiting<'t>, part: Self::Value) -> TermStep<'t> {
-        let Ok(part) = part else {
-            return Step::Done(part);
-        };
-        let (concrete, term) = match frame {
-            Waiting::Array(whole, length) => (whole, Term::FixedArray(self.ty(part), length)),
-            Waiting::Simd(whole, count) => (whole, Term::FixedSimd(self.ty(part), count)),
-            Waiting::MaybeUninit(whole) => (whole, Term::MaybeUninit(self.ty(part))),
-            Waiting::Argument(mut applied) => {
-                applied.parts.push(part);
-                return self.apply_rest(applied);
-            }
-        };
-        Step::Done(Ok(self.add(concrete, None, &[part], &term)))
+    pub(super) fn len(&self) -> usize {
+        self.all.len()
     }
-}
 
-impl Terms {
-    fn push_pointer<level l>(
+    pub(super) fn truncate(&mut self, length: usize) {
+        self.all.truncate(length);
+    }
+
+    /// Adds an item's terms to its arguments.
+    pub(super) fn instantiate(
         &mut self,
-        types: &Types<'_>,
-        world: &World,
-        pointer: Pointer,
-        out: &mut ConstantBuf,
-    ) -> Result<(), Fault>
-        logic l
-        requires { (IsWhole {l}) self.old }
-        ensures kept { OnOk result ((Extends {l}) self.old self.new) }
-        ensures added { OnOk result ((AddsOne {l}) out.old out.new) }
-    {
-        if let Ok(callee) = types.as_callee(pointer) {
-            let mut arguments = Vec::new();
-            for argument in callee.generic_args.iter() {
-                arguments.push(self.term(types, Written::Plain, *argument)?);
-            }
-            out.push(&Constant::Function(callee.id, List::new(&arguments)));
-        } else if let Ok(witness) = types.as_witness(pointer) {
-            out.push(&Constant::Table(self.term(types, Written::Plain, witness)?));
-        } else {
-            let found = world.memory.lazy.locate(pointer);
-            let (id, offset) = found.ok_or(Fault::UseAfterFree)?;
-            out.push(&Constant::Static(id, offset));
+        arguments: Vec<Written>,
+        terms: List<'_, Term<'_>>,
+    ) -> Vec<Written> {
+        let mut scope = arguments;
+        for term in terms {
+            let written = self.add_term(&scope, term);
+            scope.push(written);
         }
-        Ok(())
+        scope
     }
 
-    fn ty<level l>(&self, index: TermIndex) -> Ty
-        logic l
-        requires { (IsListed {l}) self.now index }
-    {
-        match self.entries[index as usize].scalar {
-            Some(scalar) => scalar,
-            None => Ty::Term(index),
-        }
-    }
-
-    /// How the fields of a variant are written. An array has one, for all of its elements. The term
-    /// has to stand for the value's own type.
-    fn fields_of<level l>(
-        &mut self,
-        types: &Types<'_>,
-        index: TermIndex,
-        concrete: Concrete,
-        variant: u32,
-    ) -> Option<Vec<Written>>
-        logic l
-        requires {
-            (IsListed {l}) self.old index
-            × (Owns {l}) types.now concrete
-            × (IsLaidOut {l}) types.now concrete
-        }
-        ensures { (self.new.list ≡ self.old.list) × (self.new.entries ≡ self.old.entries) }
-    {
-        let entry = &self.entries[index as usize];
-        if entry.concrete != concrete {
-            return None;
-        }
-        let arguments = listed(&entry.parts);
-        let Some(definition) = types.definition(concrete) else {
-            return Some(arguments);
+    fn add_term(&mut self, scope: &[Written], term: Term<'_>) -> Written {
+        let form = match term {
+            Term::Type(ty) => return Written::of(scope, ty),
+            Term::Const(_) => return Written::Plain,
+            Term::FixedArray(part, _) | Term::FixedSimd(part, _) | Term::MaybeUninit(part) =>
+                Form::Type(vec![Written::of(scope, part)]),
+            Term::Array(part, _) | Term::Simd(part, _) => Form::Type(
+                vec![nth(scope, part as usize)],
+            ),
+            Term::Named(_, arguments) => Form::Type(select(scope, arguments)),
+            Term::Impl(id, arguments) => Form::Witness(id, select(scope, arguments)),
+            Term::Part(witness, index) => Form::Part(nth(scope, witness as usize), index),
+            Term::Apply(witness, more) => Form::Apply(
+                nth(scope, witness as usize),
+                select(scope, more),
+            ),
         };
-
-        let scope = self
-            .forms
-            .instantiate(arguments, definition.generics.terms.clone());
-        let (mut fields, mut position) = (Vec::new(), 0u32);
-        for written in definition.variants.clone() {
-            if position == variant {
-                for field in written {
-                    fields.push(Written::of(&scope, field));
-                }
-            }
-            position = position.saturating_add(1);
-        }
-        Some(fields)
+        self.add(form)
     }
 
-    /// The concrete type gives it its shape, and `written` says where it has `usize` or `isize`.
-    fn term<level l>(
-        &mut self,
-        types: &Types<'_>,
-        written: Written,
-        concrete: Concrete,
-    ) -> Result<TermIndex, Fault>
-        logic l
-        requires { (IsWhole {l}) self.old × (Owns {l}) types.now concrete }
-        ensures { IfOk result λ it. (Extends {l}) self.old self.new × (IsListed {l}) self.new it }
-    {
-        let wanted = Wanted {
-            types,
-            written,
-            concrete,
-        };
-        self.forms.start_type();
-        stack::run(self, wanted)
+    fn add(&mut self, form: Form) -> Written {
+        let index = self.all.len();
+        self.all.push(form);
+        Written::Form(index)
     }
 
-    /// A scalar is written as `word`, if there is one.
-    fn made_of<'t, level l>(
-        &mut self,
-        whole: Wanted<'t>,
-        written: Vec<Written>,
-        word: Option<Ty>,
-    ) -> TermStep<'t>
-        logic l
-        requires { (listing {l}).Pre self.old whole }
-        ensures { (ListsRest {l}) self.old self.new result }
-    {
-        let concrete = whole.concrete;
-        let (part, frame) = match whole.types.view(concrete) {
-            View::Scalar(exact) => {
-                let scalar = word.unwrap_or(exact);
-                return Step::Done(Ok(self.add(concrete, Some(scalar), &[], &Term::Type(scalar))));
-            }
-            View::Const(number) => {
-                return Step::Done(Ok(self.add(concrete, None, &[], &Term::Const(number))));
-            }
-            View::Instance(id) => return self.apply(whole, id, false, written),
-            View::Witness(id) => return self.apply(whole, id, true, written),
-            View::Array(part, length) => (part, Waiting::Array(concrete, length)),
-            View::Simd(part, count) => match u32::try_from(count) {
-                Ok(count) => (part, Waiting::Simd(concrete, count)),
-                Err(_) => return Step::Done(Err(Fault::InvalidConstant)),
-            },
-            View::MaybeUninit(part) => (part, Waiting::MaybeUninit(concrete)),
-        };
-        Step::Call(whole.part(nth(&written, 0), part), frame)
-    }
-
-    /// A type that repeats its parts has exponentially many, so each is listed once.
-    fn find<level l>(&self, written: Written, concrete: Concrete) -> Option<TermIndex>
-        logic l
-        ensures { IfSome result ((IsListed {l}) self.now) }
-    {
+    fn get(&self, written: Written) -> Option<&Form> {
         match written {
-            Written::Listed(index) if (index as usize) < self.entries.len() => Some(index),
-            Written::Plain => self.find_exact(concrete),
+            Written::Form(index) => self.all.get(index),
             _ => None,
         }
     }
 
-    fn find_exact<level l>(&self, concrete: Concrete) -> Option<TermIndex>
-        logic l
-        ensures { IfSome result ((IsListed {l}) self.now) }
-    {
-        for (index, it) in self.entries.iter().enumerate() {
-            if it.concrete == concrete && it.is_exact {
-                return Some(to_u32(index));
-            }
+    /// The element or the arguments of what `resolve` gave.
+    pub(super) fn parts_of(&self, written: Written) -> Vec<Written> {
+        match self.get(written) {
+            Some(Form::Type(parts) | Form::Witness(_, parts)) => parts.clone(),
+            _ => Vec::new(),
         }
-        None
     }
 
-    fn apply<'t, level l>(
+    /// Follows a witness's part to what its impl writes for it. Gives `None` once the steps run out.
+    pub(super) fn resolve(
         &mut self,
-        whole: Wanted<'t>,
+        types: &Types<'_>,
+        entries: &[Entry],
+        whole: Written,
+    ) -> Option<Written> {
+        let (mut written, mut waiting) = (whole, Vec::new());
+        loop {
+            if let Written::Form(_) = written {
+                self.steps_left = self.steps_left.checked_sub(1)?;
+            }
+
+            if let Some(witness) = self.witness_in(written) {
+                waiting.push(written);
+                written = witness;
+            } else if let Some(outer) = waiting.pop() {
+                let (id, arguments) = self.as_witness(entries, written)?;
+                written = self.reduce(types, outer, id, arguments)?;
+            } else {
+                return Some(written);
+            }
+        }
+    }
+
+    /// The witness that it is a part of, or that it applies.
+    fn witness_in(&self, written: Written) -> Option<Written> {
+        match self.get(written)? {
+            Form::Part(witness, _) | Form::Apply(witness, _) => Some(*witness),
+            _ => None,
+        }
+    }
+
+    fn as_witness(&self, entries: &[Entry], written: Written) -> Option<(ItemId, Vec<Written>)> {
+        if let Written::Listed(index) = written {
+            let entry = entries.get(index as usize)?;
+            return Some((entry.impl_id?, listed(&entry.parts)));
+        }
+        match self.get(written)? {
+            Form::Witness(id, arguments) => Some((*id, arguments.clone())),
+            _ => None,
+        }
+    }
+
+    /// What `outer` stands for, if the witness in it is this impl.
+    fn reduce(
+        &mut self,
+        types: &Types<'_>,
+        outer: Written,
         id: ItemId,
-        is_witness: bool,
-        written: Vec<Written>,
-    ) -> TermStep<'t>
-        logic l
-        requires { (listing {l}).Pre self.old whole }
-        ensures { (ListsRest {l}) self.old self.new result }
-    {
-        self.apply_rest(Applied {
-            whole,
-            id,
-            is_witness,
-            written,
-            arguments: whole.types.arguments_of(whole.concrete),
-            parts: Vec::new(),
-        })
-    }
-
-    fn apply_rest<'t, level l>(&mut self, applied: Applied<'t>) -> TermStep<'t>
-        logic l
-        requires { (IsWhole {l}) self.old × (IsApplied {l}) self.old applied }
-        ensures { (ListsRest {l}) self.old self.new result }
-    {
-        let parts = &applied.parts;
-        if let Some(argument) = applied.arguments.get(parts.len()) {
-            let written = nth(&applied.written, parts.len());
-            let part = applied.whole.part(written, *argument);
-            return Step::Call(part, Waiting::Argument(applied));
-        }
-
-        let term = if applied.is_witness {
-            Term::Impl(applied.id, List::new(parts))
-        } else {
-            Term::Named(applied.id, List::new(parts))
-        };
-        Step::Done(Ok(self.add(applied.whole.concrete, None, parts, &term)))
-    }
-
-    fn add<level l>(
-        &mut self,
-        concrete: Concrete,
-        scalar: Option<Ty>,
-        parts: &[TermIndex],
-        term: &Term<'_>,
-    ) -> TermIndex
-        logic l
-        requires { (IsWhole {l}) self.old × (AreListed {l}) self.old parts.now }
-        ensures { (Extends {l}) self.old self.new × (IsListed {l}) self.new result }
-    {
-        for (index, it) in self.entries.iter().enumerate() {
-            if it.concrete == concrete && it.scalar == scalar && it.parts.as_slice() == parts {
-                return to_u32(index);
+        mut arguments: Vec<Written>,
+    ) -> Option<Written> {
+        match self.get(outer)? {
+            Form::Apply(_, more) => {
+                arguments.extend_from_slice(more);
+                Some(self.add(Form::Witness(id, arguments)))
             }
+            &Form::Part(_, index) => {
+                let Declaration::Impl(item) = types.declaration(id)? else {
+                    return None;
+                };
+                let scope = self.instantiate(arguments, item.generics.terms.clone());
+                Some(nth(&select(&scope, item.parts.clone()), index as usize))
+            }
+            _ => None,
         }
-
-        let mut is_exact = !matches!(scalar, Some(Ty::Usize | Ty::Isize));
-        for part in parts {
-            is_exact &= self.entries[*part as usize].is_exact;
-        }
-        self.entries.push(Entry {
-            concrete,
-            scalar,
-            impl_id: impl_of(term),
-            parts: parts.to_vec(),
-            is_exact,
-        });
-        self.list.push(term)
-    }
-}
-
-fn impl_of(term: &Term<'_>) -> Option<ItemId> {
-    match term {
-        Term::Impl(id, _) => Some(*id),
-        _ => None,
     }
 }

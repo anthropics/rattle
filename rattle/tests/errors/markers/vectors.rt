@@ -1,52 +1,61 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: only core's own types have this trait, so neither a new type nor an `impl Trait` can
+  --> vectors.rt:12:1
+   |
+12 | impl SimdElement for Pair {}
+   | ^
 
-//! No program can name a vector that MIR has no layout for.
+error: only core's own types have this trait, so neither a new type nor an `impl Trait` can
+  --> vectors.rt:14:1
+   |
+14 | impl SupportedLaneCount for Pair {}
+   | ^
 
-use core::mem::size_of;
-use core::simd::{Simd, SimdElement, SupportedLaneCount};
+error: `core::simd::Simd` has a bound of `core::simd::SimdElement`, which doesn't hold here
+  --> vectors.rt:16:1
+   |
+16 | fn of_pairs(_: &Simd<(u8, u8), 4>) {}
+   | ^
 
-#[derive(Clone, Copy)]
-struct Pair(u8, u8);
+error: `core::simd::Simd` has a bound of `core::simd::SupportedLaneCount`, which doesn't hold here
+  --> vectors.rt:18:1
+   |
+18 | struct Unbounded<const N: usize>(Simd<u8, N>);
+   | ^
 
-impl SimdElement for Pair {}
+error: `core::simd::Simd` has a bound of `core::simd::SupportedLaneCount`, which doesn't hold here
+  --> vectors.rt:24:1
+   |
+24 | impl<const N: usize> Widen for [u8; N] {
+   | ^
 
-impl SupportedLaneCount for Pair {}
+error: `LaneCount<5>` doesn't implement `SupportedLaneCount`
+  --> vectors.rt:31:5
+   |
+31 |     size_of::<Option<Bytes<5>>>()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn of_pairs(_: &Simd<(u8, u8), 4>) {}
+error: `LaneCount<N>` doesn't implement `SupportedLaneCount`
+  --> vectors.rt:35:5
+   |
+35 |     size_of::<Simd<u8, N>>()
+   |     ^^^^^^^^^^^^^^^^^^^^^^
 
-struct Unbounded<const N: usize>(Simd<u8, N>);
+error: this type is built in, so it has no constructor or pattern: use its functions
+  --> vectors.rt:39:5
+   |
+39 |     Simd {}
+   |     ^^^^
 
-trait Widen {
-    type Wide;
-}
+error: `core::simd::Simd` has a bound of `core::simd::SupportedLaneCount`, which doesn't hold here
+  --> vectors.rt:46:1
+   |
+46 | fn in_a_result<const N: usize>() -> impl Mentions<Simd<u8, N>> {
+   | ^
 
-impl<const N: usize> Widen for [u8; N] {
-    type Wide = Simd<u8, N>;
-}
+error: only core's own types have this trait, so neither a new type nor an `impl Trait` can
+  --> vectors.rt:50:1
+   |
+50 | fn as_a_lane() -> impl SimdElement {
+   | ^
 
-type Bytes<const N: usize> = Simd<u8, N>;
-
-fn through_an_alias() -> usize {
-    size_of::<Option<Bytes<5>>>()
-}
-
-fn at_any_count<const N: usize>() -> usize {
-    size_of::<Simd<u8, N>>()
-}
-
-fn from_nothing() -> Simd<u8, 4> {
-    Simd {}
-}
-
-trait Mentions<V> {}
-
-impl<V> Mentions<V> for u8 {}
-
-fn in_a_result<const N: usize>() -> impl Mentions<Simd<u8, N>> {
-    0u8
-}
-
-fn as_a_lane() -> impl SimdElement {
-    0u8
-}
+found 10 errors

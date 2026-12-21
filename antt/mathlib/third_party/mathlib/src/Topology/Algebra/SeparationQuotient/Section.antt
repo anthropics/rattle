@@ -1,151 +1,191 @@
--- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2022 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Algebraic operations on `SeparationQuotient`
+-- # Continuity of `star`
 --
--- In this file we construct a section of the quotient map `E → SeparationQuotient E` as a
--- continuous linear map `SeparationQuotient E →L⟨ K ⟩ E`.
+-- This file defines the `ContinuousStar` class, along with instances on `Pi`, `Prod`,
+-- `MulOpposite`, and `Units`.
 
-from mathlib.Algebra.Module.Projective use Module-Projective-of_free
+pub mod LinearMap
+pub mod Real
+pub mod Unitary
+from mathlib.Algebra.Group.Opposite use MulOpposite-mul_one_class
+from mathlib.Algebra.Notation.Prod use Prod-has_star
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Exists
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Topology use linear_maps, modules, rings, topological_groups
-from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+from mathlib.Data.Set.Defs use Set
+from mathlib.Instances.Parts.Ring use star_rings, units
+from mathlib.Order.Filter.Defs use Filter, Tendsto
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid,
-    AddZero-to_zero, DivisionRing, DivisionRing-to_ring, Module, RingHomCompTriple-right_ids,
-    SMulZeroClass-to_smul, Semiring, SubNegMonoid-to_add_monoid, ◌→+*◌, ◌→ₗ⟨◌⟩◌
-from mathlib.Prelude.Base use
-    Coded, ap, enc, fun_ext, in_all, in_eq, in_exists, obtain, out_eq, ∃, ∃_encodes, ∥∥₁_map,
-    ∥∥₁_mere, ≡_encodes, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Injective, Quotient-coded, Surjective, id, ◌∘◌
-from mathlib.Prelude.Topology use
-    ContinuousLinearMap-coded, ContinuousLinearMap-continuous_map_class,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, IsEmbedding,
-    IsTopologicalAddGroup, IsUniformEmbedding, IsUniformInducing, SeparationQuotient,
-    TopologicalSpace, UniformContinuous, UniformSpace, UniformSpace-to_topological_space,
-    map-Continuous, ◌→L⟨◌⟩◌, ◌∘L◌
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
-from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-use mathlib.Topology.Algebra.SeparationQuotient as Up
-from mathlib.Topology.Algebra.SeparationQuotient.Basic use
-    SeparationQuotient-add_comm_group, SeparationQuotient-add_comm_monoid,
-    SeparationQuotient-has_module
-use mathlib.Topology.Continuous.Continuous
-use mathlib.Topology.Defs.Induced.IsEmbedding
-from mathlib.Topology.Inseparable use SeparationQuotient-topological_space
-use mathlib.Topology.Maps.Basic.IsInducing
-use mathlib.Topology.Maps.Basic.LeftInverse
-use mathlib.Topology.UniformSpace.Defs.IsUniformEmbedding
-from mathlib.Topology.UniformSpace.Separation use SeparationQuotient-uniform_space
-use mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Projective.LinearMap use exists_RightInverse_of_surjective
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range-eq-top
-pub mod SeparationQuotient where
-  pub from mathlib.Topology.Inseparable.SeparationQuotient use
-      Continuous-mk, IsInducing-mk, Surjective-mk, mk
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.SeparationQuotient use
-      IsUniformInducing-mk
-  unfoldable pub from mathlib.Topology.Algebra.SeparationQuotient.Basic.SeparationQuotient use
-      mk_clm
+    Monoid, Monoid-to_mul_one_class, MonoidHom-fun_like-coe, MulOne-to_mul, MulOneClass-to_mul_one,
+    MulOpposite, MulOpposite-coded, MulOpposite-has_star, Pi-has_star, Prod-mul_one_class, Star,
+    StarMul, Units-star_mul, star, ◌ˣ, ◌ᵐᵒᵖ
+from mathlib.Prelude.Base use Coded, Enc, by_prf, refl, Π_coded, Σ_coded, Ω, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Topology.Algebra.Constructions use
+    MulOpposite-topological_space, Units-topological_space
+from mathlib.Topology.Constructions use Pi-topological_space
+from mathlib.Topology.Constructions.SumProd use
+    Prod-topological_space, continuous-fst, continuous-snd
+from mathlib.Topology.ContinuousMap.Defs use ContinuousMap-fun_like-coe, ◌→ᶜ◌
+from mathlib.Topology.Defs.Basic use Continuous, TopologicalSpace
+from mathlib.Topology.Defs.Filter use
+    ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousWithinAt, ContinuousWithinAtᵖ, 𝓝◌
+pub mod Continuous where
+  pub from mathlib.Topology.Constructions.Continuous use apply, pi
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
+  pub from mathlib.Topology.Continuous.Continuous use comp, continuous_at, tendsto
+  pub from mathlib.Topology.ContinuousOn.Continuous use
+      comp-ContinuousOn, continuous_on, continuous_within_at
+  pub from mathlib.Topology.Order.Defs.Continuous use induced_rng
+pub mod ContinuousAt where
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+pub mod MulOpposite where
+  pub from mathlib.Topology.Algebra.Constructions.MulOpposite use Continuous-op, Continuous-unop
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+pub mod Units where
+  pub from mathlib.Topology.Algebra.Constructions.Units use Continuous-embed_product
+  unfoldable pub from mathlib.Algebra.Group.Prod.Units use embed_product
+mod Root where
+  pub from mathlib.Prelude.Algebra use star
 
-pub mod SeparationQuotient where
-  mod _ {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ where
-    mod _ {κ} (E : Type κ) ⦃cE : Coded E⦄ ⦃rK : DivisionRing K⦄ ⦃gE : AddCommGroup E⦄
-        ⦃modKE : Module K E⦄ ⦃tE : TopologicalSpace E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-        ⦃ccsmKE : ContinuousConstSMul K E⦄ where
-      -- There exists a continuous `K`-linear map from `SeparationQuotient E` to `E` such that
-      -- `mk (SeparationQuotient.out_clm K E x) ≡ x` for all `x`.
-      --
-      -- Note that continuity of this map comes for free, because `mk` is a topology inducing map.
-      pub exists_out-ContinuousLinearMap : ∃ λ (f : SeparationQuotient E →L⟨ K ⟩ E).
-          mk_clm K E ∘L f ≡ ContinuousLinearMap.id K (SeparationQuotient E)
-      unfolding ContinuousLinearMap.comp ContinuousLinearMap.id DFunLike.coe mk_clm
-      exists_out-ContinuousLinearMap =
-          obtain
-            (LinearMap.exists_RightInverse_of_surjective (mk_clm K E).to_linear_map
-              (LinearMap.range-eq-top.1 Surjective-mk))
-            λ f hf.
-              let hf' : mk ∘ ⟦ f ⟧ ≡ id =
-                ap (λ (h : SeparationQuotient E →ₗ⟨ K ⟩ SeparationQuotient E). ⟦ h ⟧) hf in
-              ∣ (record {
-                to_linear_map = f;
-                cont' = (IsInducing.Continuous-iff IsInducing-mk).1 (rw hf' Continuous.id);
-              },
-                DFunLike.ext' hf') ∣₁
+-- Basic hypothesis to talk about a topological space with a continuous `star` operator.
+pub record ContinuousStar {ℓ} (R : Type ℓ) ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ : Type ℓ where
+  -- The `star` operator is continuous.
+  pub continuous_star' : Continuous (star {R = R})
 
-      -- A continuous `K`-linear map from `SeparationQuotient E` to `E` such that
-      -- `mk (out_clm K E x) ≡ x` for all `x`.
-      unfoldable pub out_clm : SeparationQuotient E →L⟨ K ⟩ E
-      out_clm = Exists.choose (enc exists_out-ContinuousLinearMap)
+abbrev pub ContinuousStarᵖ {ℓ} : (R : Type ℓ) ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ → Ω
+ContinuousStarᵖ R = ⟪ ContinuousStar R ⟫
 
-      pub mk_clm-comp-out_clm :
-          mk_clm K E ∘L out_clm ≡ ContinuousLinearMap.id K (SeparationQuotient E)
-      unfolding out_clm
-      mk_clm-comp-out_clm = out_eq (Exists.choose_spec (in_exists
-            (∥∥₁_map exists_out-ContinuousLinearMap λ (f, hf). (f, in_eq hf))))
+pub mod ContinuousStar {ℓ} {R : Type ℓ} ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ where
+  instance abbrev pub encodes : Enc (ContinuousStar R)
+  encodes = by_prf λ x _ _. x
 
-    pub mk-out_clm {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃rK : DivisionRing K⦄ ⦃gE : AddCommGroup E⦄ ⦃modKE : Module K E⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-        ⦃ccsmKE : ContinuousConstSMul K E⦄ (x : SeparationQuotient E)
-        → mk (⟦ out_clm E ⟧ x) ≡ x
-    unfolding ContinuousLinearMap.comp ContinuousLinearMap.id DFunLike.coe mk_clm
-    mk-out_clm {E} x = ap (λ g. ⟦ g ⟧ x) (mk_clm-comp-out_clm E)
+  pub mk : (continuous_star : Continuous (star {R = R})) → ContinuousStar R
+  mk continuous_star = record { continuous_star' = continuous_star }
 
-    pub mk-comp-out_clm {κ} :
-        (E : Type κ) ⦃cE : Coded E⦄ ⦃rK : DivisionRing K⦄ ⦃gE : AddCommGroup E⦄ ⦃modKE : Module K E⦄
-        ⦃tE : TopologicalSpace E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-        ⦃ccsmKE : ContinuousConstSMul K E⦄
-        → mk ∘ ⟦ out_clm E ⟧ ≡ id
-    mk-comp-out_clm E = simp Up.Section.SeparationQuotient.mk-out_clm
+pub from ContinuousStar use encodes as ContinuousStar-encodes
 
-  pub postcomp-mk_clm-Surjective {ℓ κ μ ν} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃rK : DivisionRing K⦄
-      ⦃gE : AddCommGroup E⦄ ⦃modKE : Module K E⦄ ⦃tE : TopologicalSpace E⦄
-      ⦃tagE : IsTopologicalAddGroup E⦄ ⦃ccsmKE : ContinuousConstSMul K E⦄ {L : Type μ}
-      ⦃cL : Coded L⦄ ⦃sL : Semiring L⦄ (σ : L →+* K) (F : Type ν) ⦃cF : Coded F⦄
-      ⦃mF : AddCommMonoid F⦄ ⦃modLF : Module L F⦄ ⦃tF : TopologicalSpace F⦄
-      → Surjective (ContinuousLinearMap.comp {M₁ = F} {σ₁₂ = σ} {σ₁₃ = σ} (mk_clm K E))
-  unfolding ContinuousLinearMap.comp DFunLike.coe mk_clm
-  postcomp-mk_clm-Surjective {K} E σ F = Surjective.fold λ f.
-      ∣ (ContinuousLinearMap.comp (out_clm K E) f,
-        DFunLike.ext' (fun_ext λ x. mk-out_clm K (⟦ f ⟧ x))) ∣₁
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ where
+  pub continuous-star : ⦃i : ContinuousStar R⦄ → Continuous (star {R = R})
+  continuous-star ⦃i⦄ = i.continuous_star'
 
-  mod _ {ℓ κ} (K : Type ℓ) ⦃cK : Coded K⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃rK : DivisionRing K⦄
-      ⦃gE : AddCommGroup E⦄ ⦃modKE : Module K E⦄ where
-    mod _ ⦃tE : TopologicalSpace E⦄ ⦃tagE : IsTopologicalAddGroup E⦄
-        ⦃ccsmKE : ContinuousConstSMul K E⦄ where
-      -- The `out_clm K E` map is a topological embedding.
-      pub IsEmbedding-out_clm : IsEmbedding ⟦ out_clm K E ⟧
-      IsEmbedding-out_clm =
-          LeftInverse.is_embedding (in_all λ x. in_eq (mk-out_clm K x)) Continuous-mk
-            (map-Continuous (out_clm K E))
+  mod _ ⦃csR : ContinuousStar R⦄ where
+    pub continuous_on-star : {s : Set R} → ContinuousOn star s
+    continuous_on-star = search (continuous-star, Continuous.continuous_on)
 
-      pub out_clm-Injective : Injective ⟦ out_clm K E ⟧
-      out_clm-Injective = IsEmbedding.injective IsEmbedding-out_clm
+    pub continuous_within_at-star : {s : Set R} {x : R} → ContinuousWithinAt star s x
+    continuous_within_at-star = search (continuous-star, Continuous.continuous_within_at)
 
-    mod _ ⦃uE : UniformSpace E⦄ ⦃uagE : IsUniformAddGroup E⦄
-        ⦃ccsmKE : ContinuousConstSMul K E⦄ where
-      pub out_clm-IsUniformInducing : IsUniformInducing ⟦ out_clm K E ⟧
-      out_clm-IsUniformInducing =
-          (IsUniformInducing.of_comp_iff IsUniformInducing-mk).0
-            (rw (mk-comp-out_clm K E) IsUniformInducing.id)
+    pub continuous_at-star : {x : R} → ContinuousAt star x
+    continuous_at-star = search (continuous-star, Continuous.continuous_at)
 
-      pub out_clm-IsUniformEmbedding : IsUniformEmbedding ⟦ out_clm K E ⟧
-      out_clm-IsUniformEmbedding = IsUniformEmbedding.mk out_clm-IsUniformInducing out_clm-Injective
+    pub tendsto-star : (a : R) → Tendsto star (𝓝 a) (𝓝 (star a))
+    unfolding ContinuousAtᵖ
+    tendsto-star a = continuous_at-star
 
-      pub out_clm-UniformContinuous : UniformContinuous ⟦ out_clm K E ⟧
-      out_clm-UniformContinuous = IsUniformInducing.uniform_continuous out_clm-IsUniformInducing
+pub mod Tendsto where
+  pub star {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ {f : α → R} {l : Filter α} {y : R}
+      (h : Tendsto f l (𝓝 y))
+      → Tendsto (λ x. Root.star (f x)) l (𝓝 (Root.star y))
+  star h = grind (continuous-star, Continuous.tendsto, comp)
+
+pub mod Continuous where
+  pub star {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ ⦃tα : TopologicalSpace α⦄ {f : α → R}
+      (hf : Continuous f)
+      → Continuous λ (x : α). Root.star (f x)
+  star hf = grind (continuous-star, comp)
+
+pub mod ContinuousAt where
+  pub star {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ ⦃tα : TopologicalSpace α⦄ {f : α → R} {x : α}
+      (hf : ContinuousAt f x)
+      → ContinuousAt (λ x. Root.star (f x)) x
+  star hf = grind (continuous_at-star, comp)
+
+pub mod ContinuousOn where
+  pub star {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ ⦃tα : TopologicalSpace α⦄ {f : α → R} {s : Set α}
+      (hf : ContinuousOn f s)
+      → ContinuousOn (λ x. Root.star (f x)) s
+  star {R} hf =
+      let continuous-star = continuous-star {R = R} in
+      grind (continuous-star, Continuous.comp-ContinuousOn)
+
+pub mod ContinuousWithinAt where
+  pub star {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ ⦃tα : TopologicalSpace α⦄ {f : α → R} {s : Set α}
+      {x : α} (hf : ContinuousWithinAt f s x)
+      → ContinuousWithinAt (λ x. Root.star (f x)) s x
+  unfolding ContinuousWithinAtᵖ
+  star hf = grind Tendsto.star
+
+-- The star operation bundled as a continuous map.
+unfoldable pub star_continuous_map {ℓ} :
+    {R : Type ℓ} ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄ → R →ᶜ R
+star_continuous_map ⦃csR⦄ = record { to_fun = star; continuous_to_fun' = csR.continuous_star' }
+
+pub star_continuous_map_apply {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃tR : TopologicalSpace R⦄ ⦃starR : Star R⦄ ⦃csR : ContinuousStar R⦄
+    (a : R)
+    → ⟦ star_continuous_map {R = R} ⟧ a ≡ star a
+unfolding DFunLike.coe star_continuous_map
+star_continuous_map_apply a = refl
+
+pub mod Prod where
+  instance pub continuous_star {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃starR : Star R⦄ ⦃starS : Star S⦄
+      ⦃tR : TopologicalSpace R⦄ ⦃tS : TopologicalSpace S⦄ ⦃csR : ContinuousStar R⦄
+      ⦃csS : ContinuousStar S⦄
+      → ContinuousStar (R × S)
+  continuous_star = ContinuousStar.mk (
+      Continuous.prod_mk (Continuous.comp continuous-star continuous-fst)
+        (Continuous.comp continuous-star continuous-snd))
+
+pub from Prod use continuous_star as Prod-continuous_star
+
+pub mod Pi where
+  instance pub continuous_star {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {C : ι → Type κ} ⦃cC : (a : ι) → Coded (C a)⦄
+      ⦃tC : (i : ι) → TopologicalSpace (C i)⦄ ⦃starC : (i : ι) → Star (C i)⦄
+      ⦃csC : (i : ι) → ContinuousStar (C i)⦄
+      → ContinuousStar ((i : ι) → C i)
+  continuous_star = ContinuousStar.mk (Continuous.pi λ i. Continuous.star (Continuous.apply i))
+
+pub from Pi use continuous_star as Pi-continuous_star
+
+pub mod MulOpposite where
+  instance pub continuous_star {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃starR : Star R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃csR : ContinuousStar R⦄
+      → ContinuousStar (R ᵐᵒᵖ)
+  continuous_star =
+      ContinuousStar.mk (Continuous.comp Continuous-op (Continuous.star Continuous-unop))
+
+pub from MulOpposite use continuous_star as MulOpposite-continuous_star
+
+pub mod Units where
+  instance pub continuous_star {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃smR : StarMul R⦄ ⦃tR : TopologicalSpace R⦄
+      ⦃csR : ContinuousStar R⦄
+      → ContinuousStar (R ˣ)
+  unfolding DFunLike.coe MulOpposite embed_product
+  continuous_star =
+      ContinuousStar.mk (Continuous.induced_rng.1 (Continuous.star Continuous-embed_product))
+
+pub from Units use continuous_star as Units-continuous_star
 
 -- ── rulesets
-pub ruleset simps = (SeparationQuotient.mk_clm-comp-out_clm, SeparationQuotient.mk-out_clm,
-    SeparationQuotient.mk-comp-out_clm)
+pub ruleset fun_prop = (Continuous.star, ContinuousOn.star, ContinuousAt.star)
 
-pub ruleset fun_prop = (SeparationQuotient.out_clm-IsUniformInducing,
-    SeparationQuotient.out_clm-UniformContinuous, SeparationQuotient.out_clm-IsUniformEmbedding)
+pub ruleset continuity = (Continuous.star)
+
+pub ruleset simps = (star_continuous_map_apply)

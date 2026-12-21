@@ -1,104 +1,96 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two operations that are alike run alike.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌^◌
-from Rattle.alloc_theory.specs.Alike use
-    Alike, Equal, SameWrites, all_of, memory, nothing, register, vector
-from Rattle.alloc_theory.specs.Lemmas.Knows use Knows, Knows-put, knows-unnamed, knows_Read
-from Rattle.alloc_theory.specs.Lemmas.Locs use
-    held, same-high, same-masks, same_flags, same_low, unnamed, unnamed-with, with_unnamed
-from Rattle.alloc_theory.specs.Names use All, Names, Read, reg, vreg, write, writes, ◌⇒◌
-from Rattle.equation.types use Equation, Pair
-from Rattle.wide_low.specs.Meaning use Regs, core, from_core, put, put_both
+-- Allocation keeps what a function does.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+use Rattle.alloc_theory.specs.Allocated as A
+from Rattle.alloc_theory.specs.Allocated use Allocated
+from Rattle.alloc_theory.specs.Lemmas.Entry use enters, real
+from Rattle.alloc_theory.specs.Lemmas.Knows use Knows-start
+from Rattle.alloc_theory.specs.Lemmas.Locs use rest, same_low
+from Rattle.alloc_theory.specs.Lemmas.Walks use Answers, Related, Runs, walks
+from Rattle.alloc_theory.specs.Names use Demand, Names, const_entry, entries, entry_const, reg, ◌∈◌
+from Rattle.equation.types use Equation, Val
+from Rattle.wide_low.specs.Graph use Graph, jmp
+from Rattle.wide_low.specs.Lemmas.Pauses use at_lines
+from Rattle.wide_low.specs.Meaning use State, initial, meaning, state
 from Rattle.wide_low.specs.Target use Target
-from Rattle.wide_run.specs.Run use Mem, perm_of, refill
-from RattleLanguage.Options use only_if, ◌>>=◌
-from RattleLemmas.Instructions use Destination, perform, read_all, write_all
-from RattleLemmas.Memory use allowed, can_write, store_bytes
-from RattleLemmas.Processor use Core
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use refl, ◌≡◌
+from Rattle.wide_run.specs.Calls use Calls
+from Rattle.wide_run.specs.Lemmas.Follows use Follows, refines
+from Rattle.wide_run.specs.Lemmas.Lagging use Goal, has_lines, only_at_lines
+from Rattle.wide_run.specs.Places use Places
+from Rattle.wide_run.specs.Run use AreWords, Junk, Mem, ◌⊑◌
+from std.List use List, []
+from std.Logic use inl
+from std.Option use some
+from std.Path use refl, subst, sym, ◌≡◌
 
--- where the first gives an answer, the second gives one that is related to it
-abbrev pub Also : {A B : Type 0} → (A → B → Type 0) → Option A → Option B → Type 0
-Also R none o = Unit {0}
-Also {B} R (some a) o = (b : B) × (o ≡ some b) × R a b
+abbrev blank : Names
+blank = record { before = λ x. some (Val.Entry x); after = λ l. some (Val.Entry l); locals = 0 }
 
-Also-bind : {A B : Type 0} (R : B → B → Type 0) (o : Option A) (f f' : A → Option B)
-    → ((a : A) → Also R (f a) (f' a))
-    → Also R (o >>= f) (o >>= f')
-Also-bind R none f f' h = tt
-Also-bind R (some a) f f' h = h a
+Demand-own : (here : List Equation) (e : Equation) → e ∈ here → Demand here blank e
+Demand-own here (Equation.Same x l) i = entries i
+Demand-own here (Equation.BeforeIs x c) i = entry_const i
+Demand-own here (Equation.AfterIs l c) i = const_entry i
 
-Also-given : {A B : Type 0} (R : B → B → Type 0) (t : Bool) (a a' : A) (f f' : A → Option B)
-    → Also R (f a) (f' a')
-    → Also R (only_if t a >>= f) (only_if t a' >>= f')
-Also-given R true a a' f f' h = h
-Also-given R false a a' f f' h = tt
+mod _ {O C : Type 0} {τ : Target O C} (π : ℕ → Places) (G G' : Graph τ) (H : Allocated π G G') where
+  follows : (X : Calls) (Q : Goal (State τ))
+      → Follows (meaning π G) (meaning π G') (at_lines π G) (λ s t m. Related π G G' H s t) X Q
+  follows X Q = record {
+    on_go = λ s t m m' k r e.
+        subst
+          (λ a.
+            Answers π G G' H X Q (has_lines s.lines) a m
+              (Runs π G G' H X Q (has_lines s.lines) t m))
+          e (answers s t m r);
+    on_call = λ s t m g ws k r e.
+        subst
+          (λ a.
+            Answers π G G' H X Q (has_lines s.lines) a m
+              (Runs π G G' H X Q (has_lines s.lines) t m))
+          e (answers s t m r);
+    on_ret = λ s t m rs r e.
+        subst
+          (λ a.
+            Answers π G G' H X Q (has_lines s.lines) a m
+              (Runs π G G' H X Q (has_lines s.lines) t m))
+          e (answers s t m r);
+  }
+    where
+      answers : (s t : State τ) (m : Mem)
+          → Related π G G' H s t
+          → Answers π G G' H X Q
+              (has_lines s.lines)
+              ((meaning π G).act s m)
+              m
+              (Runs π G G' H X Q (has_lines s.lines) t m)
+      answers s t m r =
+          walks π G G' H X Q (has_lines s.lines) r.here s.first t.first r.saved m
+            ⦃may = only_at_lines⦄ r.walk s.regs t.regs r.knows r.level
 
-mod _ {O C : Type 0} {τ : Target O C} where
-  mod _ (here : List Equation) where
-    abbrev pub After : Names → Regs τ → Regs τ → Core τ.isa → Core τ.isa → Type 0
-    After σ ρ ρ' c c' =
-        Knows here σ (held (from_core ρ c)) (held (from_core ρ' c'))
-        × (unnamed (from_core ρ c) ≡ unnamed (from_core ρ' c'))
-        × (c.mem ≡ c'.mem)
+  starts : (base : ℕ) (ws : List ℕ) (z' : Junk)
+      → AreWords ws
+      → (z : Junk) × Related π G G' H
+          ((meaning π G).enter base ws z)
+          ((meaning π G').enter base ws z')
+  unfolding initial
+  starts base ws z' words =
+      let (z, holds, level, same) =
+        enters τ _ _ H.entered (base + 2 ^ 64 - 8 * G.outgoing) ws z' words in
+      let alike : initial π G' base ws z' ≡ initial π G base ws z' = rw (H.id, H.outgoing) in
+      (z,
+        subst (λ ρ'. Related π G G' H ((meaning π G).enter base ws z) (state ([], jmp 0) ρ' ρ'.gpr))
+          (sym alike)
+          record {
+            here = H.equations 0;
+            names = blank;
+            walk = A.end (A.jumps 0 (Demand-own _));
+            level = level;
+            knows = Knows-start _ blank _ _ (λ x. inl refl) (λ l. inl refl) holds;
+            saved = λ r i. same_low (same (reg r) (rest (real τ) r i));
+          })
 
-    -- addresses are worked out from the registers before the operation, ρ₀ and ρ₀'
-    written : (rs : List Pair) (ρ₀ ρ₀' : Regs τ)
-        → Equal rs ρ₀ ρ₀'
-        → {ds ds' : List (Destination τ.isa)} {ws : List Pair} → SameWrites τ rs ds ds' ws
-        → (vs : List ℕ) (σ : Names) (ρ ρ' : Regs τ) (m : Mem) → Knows here σ (held ρ) (held ρ')
-        → unnamed ρ ≡ unnamed ρ'
-        → Also
-            (After (writes σ ws) ρ ρ')
-            (write_all ρ₀.gpr ds vs (core ρ m))
-            (write_all ρ₀'.gpr ds' vs (core ρ' m))
-    written rs ρ₀ ρ₀' e nothing vs σ ρ ρ' m k f = (core ρ' m, refl, (k, f, refl))
-    written rs ρ₀ ρ₀' e (register r r' w) [] σ ρ ρ' m k f = tt
-    written rs ρ₀ ρ₀' e (register r r' w) (v ∷ vs) σ ρ ρ' m k f =
-        written rs ρ₀ ρ₀' e w vs (write σ (reg r ⇒ reg r')) (put ρ (reg r) v) (put ρ' (reg r') v) m
-          (Knows-put here ρ ρ' k (reg r ⇒ reg r') v 0 refl) f
-    written rs ρ₀ ρ₀' e (vector x x' w) [] σ ρ ρ' m k f = tt
-    written rs ρ₀ ρ₀' e (vector x x' w) (v ∷ vs) σ ρ ρ' m k f =
-        written rs ρ₀ ρ₀' e w vs (write σ (vreg x ⇒ vreg x')) (put ρ (vreg x) v)
-          (put ρ' (vreg x') v) m (Knows-put here ρ ρ' k (vreg x ⇒ vreg x') v 0 refl) f
-    written rs ρ₀ ρ₀' e (all_of x x' w) [] σ ρ ρ' m k f = tt
-    written rs ρ₀ ρ₀' e (all_of x x' w) (v ∷ vs) σ ρ ρ' m k f =
-        written rs ρ₀ ρ₀' e w vs (write σ (vreg x ⇒ vreg x'))
-          (put_both ρ (vreg x) (v % 2 ^ 128) (v / 2 ^ 128))
-          (put_both ρ' (vreg x') (v % 2 ^ 128) (v / 2 ^ 128)) m
-          (Knows-put here ρ ρ' k (vreg x ⇒ vreg x') (v % 2 ^ 128) (v / 2 ^ 128) refl) f
-    written rs ρ₀ ρ₀' e (memory n h w) [] σ ρ ρ' m k f = tt
-    written rs ρ₀ ρ₀' e (memory {ws} {a} n h w) (v ∷ vs) σ ρ ρ' m k f =
-        let at = τ.isa.address ρ₀.gpr a in
-        rw (← (h.equal ρ₀ ρ₀' e)) (
-          Also-given (After (writes σ ws) ρ ρ') (allowed can_write (perm_of m) n at) _ _ _ _
-            (written rs ρ₀ ρ₀' e w vs σ ρ ρ' (refill m (store_bytes m.at n at v) m.world) k f))
-
-    pub Alike-runs : {a b : O} {rs ws : List Pair}
-        → Alike τ a b rs ws
-        → (σ : Names) (ρ ρ' : Regs τ) (m : Mem) → All (Read here σ) rs
-        → Knows here σ (held ρ) (held ρ')
-        → unnamed ρ ≡ unnamed ρ'
-        → Also
-            (After (writes σ ws) ρ ρ')
-            (perform (τ.meaning a) (core ρ m))
-            (perform (τ.meaning b) (core ρ' m))
-    unfolding perform
-    Alike-runs {a} {rs} {ws} h σ ρ ρ' m r k f =
-        let e : Equal rs ρ ρ' = record {
-          low = λ p i. same_low (knows_Read here k p (r p i));
-          high = λ p i. same-high (knows_Read here k p (r p i));
-          masks = same-masks ρ ρ' f;
-        } in
-        rw (← (h.reads.equal ρ ρ' m e), ← h.run, ← (same_flags ρ ρ' f))
-          (Also-bind (After (writes σ ws) ρ ρ') (read_all (core ρ m) (τ.meaning a).reads) _ _ λ vs.
-            Also-bind (After (writes σ ws) ρ ρ') ((τ.meaning a).run vs ρ.flags) _ _ λ out.
-              written rs ρ ρ' e h.writes out.0 σ (with_unnamed ρ out.1 ρ.mask)
-                (with_unnamed ρ' out.1 ρ'.mask) m
-                (knows-unnamed here ρ ρ' k out.1 out.1 ρ.mask ρ'.mask)
-                (unnamed-with ρ ρ' _ _ _ _ refl (same-masks ρ ρ' f)))
+  pub allocated_refines : meaning π G ⊑ meaning π G'
+  allocated_refines =
+      refines _ _ (at_lines π G) (λ s t m. Related π G G' H s t) H.area follows
+        λ base ws m at z' words fresh. starts base ws z' words

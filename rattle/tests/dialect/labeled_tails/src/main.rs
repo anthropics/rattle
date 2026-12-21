@@ -1,43 +1,10 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A `break` tells a labeled block's tail its type only if the block is expected to have one.
+load("//tests:defs.bzl", "program_test")
 
-/// It is given a byte if its result is expected to point to one.
-fn measure<'a, T>(value: &'a T, size: &mut usize) -> &'a T {
-    *size = size_of::<T>();
-    value
-}
-
-fn in_branch(leaves: bool, pointer: &&u8) -> usize {
-    let mut size = 0;
-    let _byte = if leaves {
-        &1u8
-    } else {
-        'found: {
-            if leaves {
-                break 'found &2u8;
-            }
-            measure(pointer, &mut size)
-        }
-    };
-    size
-}
-
-fn in_let(leaves: bool, pointer: &&u8) -> usize {
-    let mut size = 0;
-    let _byte = {
-        'found: {
-            if leaves {
-                break 'found &2u8;
-            }
-            measure(pointer, &mut size)
-        }
-    };
-    size
-}
-
-fn main() {
-    assert!(in_branch(false, &&3) == size_of::<&u8>());
-    assert!(in_let(false, &&3) == size_of::<u8>());
-}
+program_test(
+    name = "last_semicolon",
+    status = 0,
+    deps = ["//library/std"],
+)

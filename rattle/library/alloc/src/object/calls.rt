@@ -1,43 +1,51 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A boxed `dyn Fn` is a closure too.
+//! A boxed `dyn Iterator` is an iterator too.
 
-use core::marker::Unconditional;
-use crate::boxed::Box;
+use core::object::{DynDoubleEndedIterator, DynExactSizeIterator, DynIterator};
+use super::BoxDyn;
 
-macro_rules! calls {
-    ($($marker:ident)*) => {
-        impl<'a, A, R> Fn<A> for Box<dyn Fn<A, Output = R> + Unconditional + Drop $(+ $marker)* + 'a> {
-            type Output = R;
+impl<D: DynIterator> Iterator for BoxDyn<D> {
+    type Item = D::Item;
 
-            #[partial]
-            fn call(&self, arguments: A) -> R {
-                self.as_ref().call(arguments)
-            }
-        }
+    #[partial]
+    fn next(&mut self) -> Option<D::Item> {
+        D::next(self.as_mut())
+    }
 
-        impl<'a, A, R> FnMut<A> for Box<dyn FnMut<A, Output = R> + Unconditional + Drop $(+ $marker)* + 'a> {
-            type Output = R;
+    #[partial]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        D::size_hint(self.as_ref())
+    }
 
-            #[partial]
-            fn call_mut(&mut self, arguments: A) -> R {
-                self.as_mut().call_mut(arguments)
-            }
-        }
-
-        impl<'a, A, R> FnOnce<A> for Box<dyn FnOnce<A, Output = R> + Unconditional + Drop $(+ $marker)* + 'a> {
-            type Output = R;
-
-            #[partial]
-            fn call_once(self, arguments: A) -> R {
-                self.call_once(arguments)
-            }
-        }
-    };
+    #[partial]
+    fn nth(&mut self, index: usize) -> Option<D::Item>
+    where
+        D::Item: Drop,
+    {
+        Iterator::nth(&mut self.as_mut(), index)
+    }
 }
 
-calls!();
-calls!(Send);
-calls!(Sync);
-calls!(Send Sync);
+impl<T, D: DynIterator<Item = T> + DynDoubleEndedIterator<Item = T>> DoubleEndedIterator for BoxDyn<D> {
+    #[partial]
+    fn next_back(&mut self) -> Option<T> {
+        D::next_back(self.as_mut())
+    }
+
+    #[partial]
+    fn nth_back(&mut self, index: usize) -> Option<T>
+    where
+        T: Drop,
+    {
+        DoubleEndedIterator::nth_back(&mut self.as_mut(), index)
+    }
+}
+
+impl<T, D: DynIterator<Item = T> + DynExactSizeIterator> ExactSizeIterator for BoxDyn<D> {
+    #[partial]
+    fn len(&self) -> usize {
+        D::len(self.as_ref())
+    }
+}

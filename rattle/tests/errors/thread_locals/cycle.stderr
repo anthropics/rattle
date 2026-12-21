@@ -1,13 +1,16 @@
-error: this depends on itself, or on an item that has an error
- --> cycle.rt:6:21
-  |
-6 | #[thread_local(uses(SECOND))]
-  |                     ^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this depends on itself, or on an item that has an error
- --> cycle.rt:9:21
-  |
-9 | #[thread_local(uses(FIRST))]
-  |                     ^^^^^
+// A `ThreadLocal` may hold any type that has `Drop`. Those named `BAD` are refused.
 
-found 2 errors
+use std::thread_local::ThreadLocal;
+struct Linear;
+
+#[thread_local]
+static BOXED: ThreadLocal<Box<u8>>;
+
+#[thread_local]
+static BAD_LINEAR: ThreadLocal<Linear>;
+
+#[thread_local]
+static BAD_NESTED: (u8, ThreadLocal<Box<u8>>);

@@ -1,529 +1,288 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The fields of a hypothesis that is a record (s4 §4.13, "A record's fields"): one walk for all tactics.
+//! `grind` and `grind_qf` (s4 §4.13): one search over equality, arithmetic on ℕ, cases and instances of lemmas.
 //!
-//! Of each root, a value with its type: each field, and the fields of a field that is a record again, breadth first.
-//! A field that the call's author could not write is not taken, nor is anything behind it. A field whose record is declared
-//! above Type 0 and is a structure is taken and not entered. A field that its record opens is gone through where it stands;
-//! if that meets a count, a second walk takes it up in its turn, and what that finds besides is added.
+//! A *call* (courses.rs) makes searches. A *search* reads values as terms (terms.rs) and types as statements (says.rs), takes the
+//! goal apart (goal.rs), and in each *case* goes through its *means*, its ways of making progress, in a fixed order (search.rs).
+//! What a case adds is undone when it is left (trail.rs). A proof is noted as a graph (proof.rs), and written as a term at the end
+//! (write.rs).
+//!
+//! *The text* is what the author wrote: the goal, the list and the hypotheses. A proof is *at hand* if it is among the facts of the
+//! case. A term is *in sight* once the case counts it among those that lemmas, splits and arithmetic may use. *The values* are
+//! numbers that satisfy all constraints known in the case. A *try* is work on a share of the steps whose failure does not end the
+//! search. A *count* is a limit, of steps, splits, instances and the like (told.rs).
 
-use crate::no::Part;
-use crate::tc::Tc;
-use antt_values::globals::Record;
-use antt_values::{DefId, Labels, Lenv, Machine, Map, Name, Node, RecId, Scope, Tm, Val, View};
-use std::collections::VecDeque;
+mod anew;
+mod asked;
+mod cases;
+mod check;
+mod chosen;
+mod closed;
+mod code;
+mod compute;
+mod courses;
+mod equal;
+mod factors;
+mod facts;
+mod forced;
+mod goal;
+mod instances;
+mod keys;
+mod learn;
+mod levels;
+mod lines;
+mod list;
+mod matching;
+mod near;
+mod numbers;
+mod plain;
+mod powers;
+mod premises;
+mod probe;
+mod products;
+mod proof;
+mod propositions;
+mod read;
+mod returns;
+mod says;
+mod search;
+mod sets;
+mod shown;
+mod sought;
+mod splits;
+mod sums;
+mod terms;
+mod told;
+mod trail;
+mod witness;
+mod write;
 
-/// How many records one walk enters, of those with a name or places, and again of those with labels alone.
-pub const RECORDS: u32 = 128;
-/// How deep it goes.
-pub const DEPTH: u32 = 64;
-/// Its steps.
-pub const STEPS: u64 = 1_000_000;
-/// The steps in which to tell whether a record is a structure.
-const FOR_A_STRUCTURE: u64 = 20_000;
-/// How many sealed definitions are named.
-const NAMED: usize = 5;
+use crate::lemma::Lemma;
+use crate::matcher::HeldBack;
+use crate::omega::kit::{Kit, Piece};
+use crate::{Given, Made, No, Res, Tc};
+use antt_tree::syntax::TmId;
+use antt_values::{Cx, Tm, Val};
+use courses::{How, Met};
+use std::rc::Rc;
 
-/// The bound for which a walk left fields out.
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub enum Cut {
-    #[default]
-    No,
-    Records,
-    Steps,
+pub use plain::{asks_for_no_value, is_plainly_a_proposition};
+pub use told::nested_too_deep;
+
+/// How many steps a search has if the call names none. A question of `search`'s never has more.
+pub const STEPS: u64 = 4_000_000;
+
+/// What a call's options are when left out. There is one, `steps`, which is read from `tc.options[0]`.
+pub const OPTIONS: [u64; 1] = [STEPS];
+
+/// How long a chain of instances may grow, where each lemma is taken at a term that the instance before it has brought.
+/// `search` passes its own depth instead if that is less.
+pub const GENERATIONS: u8 = 5;
+
+/// The prelude's lemmas that a proof may use without their being listed. `Tc::built_in` finds them by these names.
+pub(crate) const FOR_PROPOSITIONS: [&str; 2] = ["Prim.∥∥₁_rec", "Prim.Derive.is_prop→PathP"];
+
+/// What all searches of a call start from.
+struct Call {
+    kit: Kit,
+    pieces: Vec<Piece>,
+    cx: Cx,
+    goal: Val,
+    /// it is a call of `grind_qf`
+    ground: bool,
+    for_search: bool,
+    /// the steps of one search, which a refusal at that count names
+    steps: u64,
+    list: Vec<list::Listed>,
+    /// the answer of `takes_any_term`, once it is asked
+    any_term: std::cell::OnceCell<bool>,
+    /// the same of `is_plain`
+    plain: std::cell::OnceCell<bool>,
+    /// a value was tried after work on an earlier one had been broken off, of which a note tells
+    chose_past_a_cut: std::cell::Cell<bool>,
 }
 
-#[derive(Clone, Copy)]
-pub struct Field {
-    pub value: Val,
-    pub ty: Val,
-    pub root: usize,
-    /// its place in [`Fields::links`]
-    way: u32,
+/// Why work ended short of a proof.
+enum Stop {
+    Count(told::Count),
+    Outside(told::Outside),
+    /// A case is left open. There is no refusal where none would be told, as in a try.
+    Open(Option<Box<told::Left>>),
 }
 
-#[derive(Default)]
-pub struct Fields {
-    pub fields: Vec<Field>,
-    /// First one for each root. Of a field: its label, and the record that has it.
-    links: Vec<(Name, u32)>,
-    ways: Map<(u32, Name), u32>,
-    pub missed: Missed,
-    /// a field above Type 0 was met whose declaration does not show that it is a structure
-    pub may_be_no_structure: bool,
-}
-
-/// What walks did not look into.
-#[derive(Clone, Default)]
-pub struct Missed {
-    pub cut: Cut,
-    /// for `Cut::Records`: the first record that was not entered
-    pub not_entered: Option<Val>,
-    /// the fields above Type 0 that were not entered, but for roots and records with private fields alone
-    pub large: Vec<Val>,
-    /// the sealed definitions of which the type of a root or a field is a call
-    pub seals: Vec<DefId>,
-}
-
-/// Of the records asked about, whether each is a structure.
-pub type Structures = Map<RecId, bool>;
-
-impl Fields {
-    /// The labels from its root to the field.
-    pub fn path(&self, it: &Field) -> Vec<Name> {
-        let (mut at, mut labels) = (it.way as usize, Vec::new());
-        while at != it.root {
-            labels.push(self.links[at].0);
-            at = self.links[at].1 as usize;
-        }
-        labels.reverse();
-        labels
+impl Stop {
+    /// Values have been checked at which the goal fails, so nothing more is tried.
+    fn is_final(&self) -> bool {
+        matches!(self, Stop::Open(Some(it)) if it.0.goal_fails)
     }
-
-    /// The field as projections from a term for its root.
-    pub fn projected(&self, tc: &mut Tc, it: &Field, root: Tm) -> Tm {
-        (self.path(it).into_iter()).fold(root, |of, f| tc.mk(Node::Proj(of, f)))
-    }
 }
 
-impl Missed {
-    /// As a clause of a refusal (`NotLookedInto` in codes/types-fields.md); `cx` is the walk's.
-    pub fn told(&self, cx: antt_values::Cx) -> Part {
-        let shown = |v: Option<Val>| v.map_or(Part::Absent, |v| Part::Val(cx, v));
-        let bound = match self.cut {
-            Cut::No => Part::Absent,
-            Cut::Records => Part::Form(
-                "Records",
-                vec![
-                    ("most", Part::Number(RECORDS.into())),
-                    ("deep", Part::Number(DEPTH.into())),
-                    ("first_not_entered", shown(self.not_entered)),
-                ],
-            ),
-            Cut::Steps => Part::Form("Steps", vec![("most", Part::Number(STEPS.into()))]),
-        };
-        let sealed = self.seals.iter().take(NAMED).map(|d| Part::Ref(d.0));
-        Part::Row(vec![
-            ("bound", bound),
-            (
-                "above_type_0",
-                self.large.first().map_or(Part::Absent, |&v| {
-                    Part::Clipped(Part::Val(cx, v).into(), 120)
-                }),
-            ),
-            ("sealed", Part::List(sealed.collect())),
-            ("and_more_sealed", Part::Flag(self.seals.len() > NAMED)),
-        ])
-    }
-}
+type Try<T = ()> = Result<T, Stop>;
 
-/// The fields of the roots, whose variables are below `depth`.
-pub fn of(tc: &mut Tc, depth: u32, roots: &[(Val, Val)]) -> Fields {
-    both_ways(tc, depth, roots, false)
-}
-
-/// The same, with the fields above Type 0 entered too.
-pub fn of_any_universe(tc: &mut Tc, depth: u32, roots: &[(Val, Val)]) -> Fields {
-    both_ways(tc, depth, roots, true)
-}
-
-/// Bounded by [`STEPS`] alone.
-pub fn all_of(tc: &mut Tc, depth: u32, roots: &[(Val, Val)]) -> Fields {
-    let how = How {
-        counts: (u32::MAX, u32::MAX, STEPS),
-        ..How::PLAIN
-    };
-    alone(tc, depth, roots, how, &mut Structures::default())
-}
-
-/// One walk, with no count unless `bounded`. `large`: what is above Type 0 and no structure is entered last, within counts
-/// of its own; else not at all.
-pub fn once(
-    tc: &mut Tc,
-    depth: u32,
-    (roots, bounded): (&[(Val, Val)], bool),
-    (large, known): (bool, &mut Structures),
-) -> Fields {
-    let none = (u32::MAX, u32::MAX, u64::MAX);
-    let how = How {
-        counts: if bounded { How::PLAIN.counts } else { none },
-        large: Some(large),
-        ..How::PLAIN
-    };
-    alone(tc, depth, roots, how, known)
-}
-
-fn alone(
-    tc: &mut Tc,
-    depth: u32,
-    roots: &[(Val, Val)],
+/// One search.
+struct Search<'c, 'a, 'h> {
+    tc: &'c mut Tc<'a, 'h>,
+    call: &'c Call,
+    kit: Kit,
+    ground: bool,
     how: How,
-    known: &mut Structures,
-) -> Fields {
-    let mut found = Fields::default();
-    walk(tc, depth, roots, how, known, &mut found);
-    found
+    met: Met,
+    /// the count of steps at which the call ends, and at which the work in hand ends
+    ceiling: u64,
+    until: u64,
+    /// the counts of steps at which the order of splits in hand began, and past which no split is made in it (`begun_anew`); how much
+    /// it had closed when `gets_on` last asked
+    round: (u64, u64, u64),
+    /// `until` outside all tries, and by how much tries were let run longer
+    ends: u64,
+    allowed: u64,
+    /// the address of the stack when the search began
+    began_at: usize,
+    /// the bytes of its tables of which the machine has been told
+    held: usize,
+    /// how many tries stand around the work in hand
+    tries: u32,
+    /// `tries` inside the innermost try of a late stage, and the steps that each stage has taken in vain
+    stages: u32,
+    spent_late: [u64; 5],
+    /// the steps of the turns at a whole equation that failed
+    lost_whole: u64,
+    /// how often the classes of terms that are alike may have changed
+    changes: u64,
+    used: search::Used,
+    broken: told::Broken,
+    /// a try was broken off inside one computation, which ends the search
+    ran_on: bool,
+    /// `where_nothing_waits`
+    hurries: [bool; 3],
+    /// bookkeeping that is not yet paid for, in looks
+    toiled: std::cell::Cell<u64>,
+    /// the value by which a refusal shows a term
+    spellings: antt_values::Map<terms::N, Val>,
+    chain: facts::Chain,
+    /// the steps that checks of values ahead of the late means have taken; `MAX` once they are given up
+    checked_early: u64,
+    /// in a probe, the instances that were concluded
+    uses: Vec<probe::Use>,
+    /// the refusal for a case that was closed by more means, which stands if the search fails after all
+    first_no: Option<Box<No>>,
+    // What lasts for the search.
+    terms: terms::Terms,
+    statements: says::Statements,
+    proofs: proof::Proofs,
+    of_lines: lines::Kept,
+    /// a proof of an equation whose parts are being proved, by the place at which that began
+    whole: Option<(proof::Under, proof::P)>,
+    of_premises: premises::Kept,
+    of_witnesses: witness::Kept,
+    of_propositions: propositions::Kept,
+    of_numbers: numbers::Kept,
+    of_products: products::Kept,
+    of_lemmas: keys::Kept,
+    of_instances: instances::Kept,
+    of_matching: matching::Kept,
+    of_sought: sought::Kept,
+    of_splits: splits::Kept,
+    lessons: learn::Lessons,
+    distances: near::Distances,
+    // What a case changes.
+    cx: Cx,
+    way: search::Way,
+    cuts: told::Cuts,
+    equal: equal::Equal,
+    computed: compute::Computed,
+    lines: lines::Lines,
+    sought: sought::Sought,
+    facts: facts::Facts,
+    premises: premises::Premises,
+    propositions: propositions::Propositions,
+    witnesses: witness::Witnesses,
+    numbers: numbers::Numbers,
+    products: products::Products,
+    lemmas: keys::InUse,
+    instances: instances::Instances,
+    splits: splits::Splits,
 }
 
-fn both_ways(tc: &mut Tc, depth: u32, roots: &[(Val, Val)], any_universe: bool) -> Fields {
-    let (from, mut found, known) = (tc.steps(), Fields::default(), &mut Structures::default());
-    let how = How {
-        any_universe,
-        ..How::PLAIN
-    };
-    let wide = walk(tc, depth, roots, how, known, &mut found);
-    if found.missed.cut != Cut::Records
-        || !wide.met_an_opened_field
-        || tc.steps() - from - wide.asking > STEPS / 4
-    {
-        return found;
-    }
-    let (first, was) = (
-        std::mem::take(&mut found.fields),
-        std::mem::take(&mut found.missed),
-    );
-    let in_turn = How {
-        in_place: false,
-        ..how
-    };
-    let deep = walk(tc, depth, roots, in_turn, known, &mut found);
-    let mut had = vec![false; found.links.len()];
-    first.iter().for_each(|it| had[it.way as usize] = true);
-    let more = std::mem::replace(&mut found.fields, first);
-    found
-        .fields
-        .extend(more.into_iter().filter(|it| !had[it.way as usize]));
-    let now = &mut found.missed;
-    now.not_entered = (now
-        .not_entered
-        .filter(|_| !wide.entered.contains(&deep.stopped_at)))
-    .or(was
-        .not_entered
-        .filter(|_| !deep.entered.contains(&wide.stopped_at)));
-    if !was.large.is_empty() {
-        now.large = was.large;
-    }
-    now.seals.retain(|d| !was.seals.contains(d));
-    now.seals.splice(..0, was.seals);
-    found
-}
-
-#[derive(Clone, Copy)]
-struct How {
-    any_universe: bool,
-    /// An opened field is gone through where it stands; else it waits for its turn, and counts for no bound.
-    in_place: bool,
-    /// as of [`once`]; `None`: in its turn
-    large: Option<bool>,
-    /// records, depth, steps
-    counts: (u32, u32, u64),
-}
-
-impl How {
-    const PLAIN: How = How {
-        any_universe: false,
-        in_place: true,
-        large: None,
-        counts: (RECORDS, DEPTH, STEPS),
-    };
-}
-
-#[derive(Default)]
-struct Walked {
-    met_an_opened_field: bool,
-    /// the steps of [`is_a_structure`]
-    asking: u64,
-    entered: Vec<u32>,
-    stopped_at: u32,
-}
-
-/// The fields of a record type that are left.
-#[derive(Clone, Copy)]
-struct Tele<'h> {
-    at: Scope,
-    types: &'h [Tm],
-    labels: &'h [Name],
-    next: u32,
-    declared: Option<RecId>,
-}
-
-fn tele<'h>(m: &mut Machine<'h>, ty: Val) -> Option<Tele<'h>> {
-    let declared = declared_record(m, ty);
-    declared.map(|r| m.record(r));
-    let (at, types, labels): (_, _, Labels) = m.record_fields(ty)?;
-    Some(Tele {
-        at,
-        types,
-        labels: m.terms.labels(labels),
-        next: 0,
-        declared,
-    })
-}
-
-impl Tele<'_> {
-    fn first(&self, m: &mut Machine) -> Option<(Name, Val)> {
-        let k = self.next as usize;
-        Some((*self.labels.get(k)?, m.eval_in(self.at, self.types[k])))
-    }
-
-    fn past(self, m: &mut Machine, v: Val) -> Self {
-        let (at, next) = (m.push_on(self.at, v), self.next + 1);
-        Tele { at, next, ..self }
-    }
-}
-
-fn walk(
-    tc: &mut Tc,
-    depth: u32,
-    roots: &[(Val, Val)],
-    how: How,
-    known: &mut Structures,
-    found: &mut Fields,
-) -> Walked {
-    let (mut records, deep, steps) = how.counts;
-    let mut walked = Walked::default();
-    if found.links.is_empty() {
-        found
-            .links
-            .extend((0..roots.len() as u32).map(|k| (Name(0), k)));
-    }
-    // with each: how deep it is, its place among the fields; of an opened one, how many opened fields lead to it
-    let root = |(root, &(value, ty)): (usize, &(Val, Val))| {
-        let way = root as u32;
-        (
-            Field {
-                value,
-                ty,
-                root,
-                way,
-            },
-            0,
-            None,
-            None,
-        )
-    };
-    let mut queue: VecDeque<(Field, u32, Option<usize>, Option<u64>)> =
-        roots.iter().enumerate().map(root).collect();
-    let (mut entered, mut give_up_at) = ([0, 0], tc.steps().saturating_add(steps));
-    let (mut last, mut in_the_last) = (VecDeque::new(), false);
-    let zero = tc.m.name("0");
-    while let at_last = queue.is_empty()
-        && let Some((it, below, place, opened)) = queue.pop_front().or_else(|| last.pop_front())
-    {
-        let v = it.value;
-        if at_last && !in_the_last {
-            (records, give_up_at) = (entered[0].max(entered[1]) + RECORDS, tc.steps() + STEPS);
-        }
-        in_the_last |= at_last;
-        if tc.steps() > give_up_at {
-            // what is handed over is what has been looked at
-            if !at_last {
-                found.fields.truncate(place.unwrap_or(0));
-            }
-            match in_the_last {
-                true => found.missed.large.push(v),
-                false => found.missed.cut = Cut::Steps,
-            }
-            break;
-        }
-        if at_last && entered[0] == records {
-            found.missed.large.push(v);
-            break;
-        }
-        let ty = tc.m.force(it.ty);
-        let Some(all) = tele(tc.m, ty) else {
-            if let View::Rigid(d, ..) = tc.m.view(ty)
-                && tc.is_sealed(d)
-                && !found.missed.seals.contains(&d)
-            {
-                found.missed.seals.push(d);
-            }
-            continue;
-        };
-        if all.types.is_empty() {
-            continue;
-        }
-        let waits = !at_last && how.large.is_some();
-        if let View::Record(r, lv, _) = tc.m.view(ty)
-            && place.is_some()
-            && opened.is_none()
-            && !how.any_universe
-            && let read = tc.m.record(r)
-            && tc.m.terms.level_constant(read.universe) > 0
-            && let writes = writes_a_type(tc.m, read)
-            && (waits
-                || writes
-                // costly, so not asked of what the count keeps out anyway, and not at the walk's cost
-                || (entered[0] < records || read.fields.len() == 1)
-                    && *known.entry(r).or_insert_with(|| {
-                        let from = tc.steps();
-                        let is = is_a_structure(tc, depth, r, lv);
-                        walked.asking += tc.steps() - from;
-                        give_up_at = give_up_at.saturating_add(tc.steps() - from);
-                        is
-                    }))
-        {
-            if roots.iter().any(|root| root.0 == v)
-                || (0..all.types.len() as u32).all(|k| tc.field_hidden(r, k))
-            {
-                continue;
-            }
-            if waits && !writes {
-                found.may_be_no_structure = true;
-                if how.large == Some(true) {
-                    last.push_back((it, below, place, None));
-                    continue;
+impl<'c, 'a, 'h> Search<'c, 'a, 'h> {
+    fn new(tc: &'c mut Tc<'a, 'h>, call: &'c Call, how: How) -> Self {
+        macro_rules! with_the_default_for {
+            ($($field:ident)*) => {
+                Search {
+                    ceiling: tc.ceiling(),
+                    until: tc.steps() + how.steps,
+                    tc,
+                    call,
+                    kit: call.kit.clone(),
+                    ground: call.ground,
+                    how,
+                    cx: call.cx,
+                    began_at: antt_values::limit::stack_address(),
+                    round: (0, u64::MAX, 0),
+                    $($field: Default::default(),)*
                 }
-            }
-            found.missed.large.push(v);
-            continue;
-        }
-        let entered = &mut entered[usize::from(all.declared.is_none() && all.labels[0] != zero)];
-        let wraps = |tc: &mut Tc, r| {
-            all.types.len() == 1
-                && tc.m.terms.var(all.types[0]).is_some()
-                && !tc.looks_through(r, 0)
-        };
-        // where no depth bounds a chain of wrappers, they count
-        let counts =
-            opened.is_none() && !(deep == DEPTH && all.declared.is_some_and(|r| wraps(tc, r)));
-        if opened.is_none() && below == deep || counts && *entered == records {
-            if in_the_last {
-                found.missed.large.push(v);
-                continue;
-            }
-            found.missed.cut = Cut::Records;
-            if found.missed.not_entered.is_none() {
-                (walked.stopped_at, found.missed.not_entered) = (it.way, Some(v));
-            }
-            continue;
-        }
-        walked.entered.push(it.way);
-        // the record, and above it what it opens
-        let (mut stack, mut holds_a_field) = (vec![(v, all, it.way, opened.unwrap_or(0))], false);
-        while let Some((v, left, own, parents)) = stack.pop() {
-            let Some((f, ty)) = left.first(tc.m) else {
-                continue;
             };
-            tc.spend(1 + parents / 16 + u64::from(below.saturating_sub(DEPTH) / 4));
-            let value = tc.m.proj(v, f);
-            stack.push((v, left.past(tc.m, value), own, parents));
-            let is_parent = left
-                .declared
-                .is_some_and(|r| tc.looks_through(r, left.next));
-            if is_parent && tc.steps() > give_up_at {
-                found.missed.cut = Cut::Steps;
-                break;
-            }
-            walked.met_an_opened_field |= is_parent;
-            holds_a_field |= !is_parent;
-            if left.declared.is_some_and(|r| tc.field_hidden(r, left.next)) {
-                continue;
-            }
-            let way = *found.ways.entry((own, f)).or_insert_with(|| {
-                found.links.push((f, own));
-                found.links.len() as u32 - 1
-            });
-            let (field, at) = (
-                Field {
-                    value,
-                    ty,
-                    way,
-                    ..it
-                },
-                Some(found.fields.len()),
-            );
-            if is_parent && how.in_place {
-                let ty = tc.m.force(ty);
-                stack.extend(tele(tc.m, ty).map(|its| (value, its, way, parents + 1)));
-            } else if is_parent {
-                queue.push_back((field, below, at, Some(parents + 1)));
-            } else {
-                queue.push_back((field, below + 1, at, None));
-            }
-            found.fields.push(field);
         }
-        *entered += u32::from(holds_a_field && counts);
+        with_the_default_for! {
+            met held ends allowed tries stages changes spent_late lost_whole used broken ran_on hurries toiled spellings chain checked_early
+            uses first_no terms statements proofs of_lines whole of_premises of_witnesses
+            of_propositions of_numbers of_products of_lemmas of_instances of_matching of_sought
+            of_splits lessons distances way cuts equal computed lines sought facts premises
+            propositions witnesses numbers products lemmas instances splits
+        }
     }
-    walked
-}
 
-/// Whether a field's type ends in a universe as it is written.
-fn writes_a_type(m: &Machine, r: &Record) -> bool {
-    r.fields.iter().any(|&(mut ty)| {
-        while let Node::Pi(_, rest) = m.node(ty) {
-            ty = rest;
-        }
-        matches!(m.node(ty), Node::Type(_))
-    })
-}
-
-/// Whether the record, at variables for its parameters, holds a type; yes if the steps do not tell.
-fn is_a_structure(tc: &mut Tc, mut depth: u32, r: RecId, lv: Lenv) -> bool {
-    let is = tc.within(FOR_A_STRUCTURE, |tc| {
-        let (mut at, mut params) = (Scope::empty(lv), Vec::new());
-        for &ty in &tc.m.record(r).params {
-            let ty = tc.m.eval_in(at, ty);
-            let x = tc.m.variable(depth, ty).1;
-            (at, depth) = (tc.m.push_on(at, x), depth + 1);
-            params.push(x);
-        }
-        let ty = tc.m.record_type(r, lv, &params);
-        let all = tele(tc.m, ty).expect("a record");
-        holds_a_type(tc, depth, all)
-    });
-    is.unwrap_or(true)
-}
-
-/// Whether a field is a type, or a function into a type or into a record that holds one. Pairs and opened fields are looked through.
-fn holds_a_type<'h>(tc: &mut Tc<'_, 'h>, mut depth: u32, mut left: Tele<'h>) -> bool {
-    while let Some((_, ty)) = left.first(tc.m) {
-        tc.m.deeper();
-        let (mut under, mut ends) = (depth, tc.m.force(ty));
-        while let View::Pi(..) = tc.m.view(ends) {
-            let dom = tc.m.pi_dom(ends);
-            let x = tc.m.variable(under, dom).1;
-            let cod = tc.m.pi_cod(ends, x);
-            (under, ends) = (under + 1, tc.m.force(cod));
-        }
-        let opened = left
-            .declared
-            .is_some_and(|r| tc.looks_through(r, left.next));
-        let inner = tele(tc.m, ends).filter(|it| under > depth || opened || it.declared.is_none());
-        if matches!(tc.m.view(ends), View::Type(_))
-            || inner.is_some_and(|it| holds_a_type(tc, under, it))
-        {
-            return true;
-        }
-        let x = tc.m.variable(depth, ty).1;
-        (left, depth) = (left.past(tc.m, x), depth + 1);
-    }
-    false
-}
-
-/// The declared record of which a type in head form is an instance.
-pub fn declared_record(m: &Machine, ty: Val) -> Option<RecId> {
-    match m.view(ty) {
-        View::Record(r, ..) => Some(r),
-        _ => None,
+    /// A term of the goal, not yet checked.
+    fn run(&mut self) -> Try<(proof::P, Tm)> {
+        self.terms.brought.by_the_text = true;
+        self.hurries = self.where_nothing_waits();
+        let goal = self.stated(self.call.goal);
+        self.know_the_text()?;
+        let proof = self.prove(goal)?;
+        self.cx = self.call.cx;
+        Ok((proof, self.written(proof)?))
     }
 }
 
-/// The first field that is private to another module.
-pub fn private_field(tc: &mut Tc, r: RecId) -> Option<Name> {
-    let labels = tc.m.record(r).labels;
-    let labels = tc.m.terms.labels(labels);
-    (0..labels.len())
-        .find(|&k| tc.field_hidden(r, k as u32))
-        .map(|k| labels[k])
+/// Runs a call written in the text: of `grind_qf` if `ground`, else of `grind`. The members of `arith` come in `given.list` or,
+/// if the module has the set in scope, in `given.own`.
+pub fn grind(tc: &mut Tc, given: Given, ground: bool) -> Res<Made> {
+    let outer = std::mem::replace(&mut tc.m.comparisons_nest, true);
+    let work = || courses::of_the_text(tc, given, ground);
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+    tc.m.comparisons_nest = outer;
+    done.unwrap_or_else(|it| std::panic::resume_unwind(it))
 }
 
-/// Why the call cannot build the record from its fields (`Shut` in codes/types-fields.md).
-pub fn shut(tc: &mut Tc, r: RecId) -> Option<Part> {
-    let field = private_field(tc, r)?;
-    Some(Part::Row(vec![
-        ("record", Part::Writable(r.0)),
-        ("field", Part::Name(field)),
-    ]))
+/// What `closes` answers.
+pub enum Closed {
+    /// a proof in the given context, which `search` may use unchecked
+    Proof(Tm),
+    /// no search was made: the goal is data such as ℕ or a list and no statement, or members of `arith` are missing
+    NotRead,
+    /// the refusal, for `search` to quote; `goal_fails` marks a false goal, and `Class::BoundMet` a search that ended at a limit
+    Refused(Box<No>),
+    /// a single computation ran far past the steps, and was broken off
+    RanOn,
+}
+
+/// An entry of `search`'s list that is a function: the lemma; for each argument, whether it stands in `⦃ ⦄`; the type, with pattern
+/// levels (`Tc::pattern_level`) for the lemma's own; the number of those levels; the text of the entry, if it has no mark `←`.
+pub type ForASearch = (Lemma, Rc<[bool]>, Val, usize, Option<TmId>);
+
+/// The limits of a question: its steps, the longest chain of instances, and the thousandths of every other count that it has.
+pub type Bounds = (u64, u8, u64);
+
+/// Answers a question of `search`'s: a proof of the type in its context (`at`), from the hypotheses in `tc.reach` and the listed
+/// functions. The first switch turns on `Means::more` from the start, the second the reading of code up to the parts that name no
+/// binder. `wanted` is set on a switch whose means might serve.
+pub fn closes(
+    tc: &mut Tc,
+    at: (Cx, Val),
+    given: (&[Piece], &[ForASearch]),
+    switches: [&HeldBack; 2],
+    bounds: Bounds,
+) -> Res<Closed> {
+    courses::for_a_search(tc, at, given, switches, bounds)
 }

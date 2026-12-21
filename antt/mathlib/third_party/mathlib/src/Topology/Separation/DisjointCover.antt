@@ -1,352 +1,387 @@
--- Copyright (c) 2024 David Loeffler. All rights reserved.
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: David Loeffler
+-- Authors: Johannes Hölzl, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Disjoint covers of profinite spaces
+-- # Separation properties of topological spaces.
 --
--- We prove various results about covering profinite spaces by disjoint clopens, including
+-- ## Main definitions
 --
--- * `IsOpenCover.exists_finite_nonempty_Disjoint_clopen_cover`: any open cover of a
---   profinite space can be refined to a finite cover by pairwise disjoint nonempty clopens.
+-- * `PerfectlyNormalSpace`: A perfectly normal space is a normal space such that
+--   closed sets are Gδ.
+-- * `T6Space`: A T₆ space is a perfectly normal T₀ space. T₆ implies T₅.
 --
--- * `ContinuousMap.exists_finite_approximation_of_mem-nhds-diagonal`: if `f : X → V` is continuous
---   with `X` profinite, and `S` is a neighborhood of the diagonal in `V × V`, then `f` can be
---   `S`-approximated by a function factoring through `Fin n` for some `n`.
+-- Note that this library adopts the modern convention that `m ≤ n` if and only if T_m implies T_n,
+-- but occasionally the literature swaps definitions for e.g. T₃ and regular.
 
-from mathlib.Basic.ExistsUnique use ExistsUniqueᵖ, ∃!
-use mathlib.Basic.ExistsUnique.ExistsUnique
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Base.Steps use in_all₂
 use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Not
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Data.Subtype.Subtype
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Pairwise.Pairwise
-use mathlib.Order.BooleanAlgebra.Basic.GeneralizedBooleanAlgebra
-from mathlib.Prelude.Algebra use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_monoid, Monoid-to_mul_one_class,
-    MulOne-to_one, MulOneClass-to_mul_one, ∏◌, ∑◌
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Instances.Parts.Data use basics, complete_lattices, sets
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Fin, dec, enc, in_and, in_eq, in_refl, obtain,
-    obtain₂, obtain₃, out_eq, subst, sym, via, witness₂, witness₃, ×_encodes, Π_coded, Π_encodes,
-    Σ_coded, Ω_coded, ℕ, →_encodes, ∃, ∃_encodes, ∃₂, ∃₃, ∥∥₁_mere, ≡_encodes, ⊥_encodes, ↥◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ｛◌｝
+    Coded, Enc, Mere, by_prf, dec, enc, fun_ext, in_all, in_true, obtain, or_elim, out_and, propext,
+    subst, subst⁻¹, Ω, ℕ, ∃, ↥◌, ◌∈ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_heyting_algebra, BooleanAlgebra-to_biheyting_algebra,
-    BooleanAlgebra-to_generalized_boolean_algebra,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, DecidablePred, Disjointᵖ,
-    DistribLattice-to_lattice, Equiv-equiv_like-coe, Fin-coded, Fin-fintype, Finset,
-    Finset-set_like, Finset-set_like-sort, HeytingAlgebra-to_order_bot, Lattice-to_semilattice_inf,
-    Not-decidable, Pairwise, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeInf-to_partial_order, Set, Set-coded, Set-complete_atomic_boolean_algebra,
-    Set-has_inter, Set-has_le, Set-has_membership, Set-has_singleton, SetLike-has_membership,
-    classical, subset_trans, ⊥ₒ, ⋃∈, ⋃◌, ◌on◌, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ♯◌, （◌，◌）, ｛◌｝ˢ
+    ConditionallyCompletePartialOrderSup-to_partial_order, Disjoint, Finset, Finset-set_like-coe,
+    Nat-countable, Set, Subtype-countable, le_antisymm, le_refl, le_trans, ⋂◌, ◌ᶜ, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    CompactSpace, Continuous, ContinuousMap-coded, ContinuousMap-continuous_map_class,
-    ContinuousMap-fun_like, ContinuousMap-fun_like-coe, Filter-has_membership,
-    Fin-discrete_topology, Fin-topological_space, IsClopen, IsOpen, Prod-topological_space, T2Space,
-    TopologicalSpace, map-Continuous, mem-nhds-prod_iff', ◌→ᶜ◌, 𝓝ˢ◌
-use mathlib.Topology.Compactness.Compact.IsCompact
-from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_compact_space
-from mathlib.Topology.Connected.TotallyDisconnected use TotallyDisconnectedSpace
-use mathlib.Topology.Continuous.ContinuousAt
-from mathlib.Topology.InductiveDimension.Classes use
-    ZeroDimensionalSpace, exists_IsClopen-mem_of_IsOpen
-from mathlib.Topology.NhdsSet use mem-nhds_set_iff_forall
-from mathlib.Topology.Separation.Regular use zero_dimensional_space_of_weakly_locally_compact
-from mathlib.Topology.Sets.Closeds use
-    Clopens, Clopens-boolean_algebra, Clopens-coded, Clopens-has_bot, Clopens-partial_order,
-    Clopens-set_like, Clopens-set_like-coe
-use mathlib.Topology.Sets.Closeds.Clopens
-from mathlib.Topology.Sets.OpenCover use IsOpenCover
-from mathlib.Topology.Sets.Opens use Opens, Opens-set_like, Opens-set_like-coe
-use mathlib.Topology.Sets.Opens.Opens
-from std.Logic use ◌≢◌
-mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use continuous_at
-  pub from mathlib.Topology.Order.Defs.Continuous use discrete_rng
-pub mod ContinuousMap where
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use prod_map
-mod Finset where
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  pub from mathlib.Data.Fintype.EquivFin.Finset use equiv_fin
-  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup
-mod Fintype where
-  pub from mathlib.Data.Fintype.BigOperators.Fintype use prod-eq-single, sum-eq-single
-  pub from mathlib.Order.Disjointed.Fintype use exists_disjointed-le
-mod IsClopen where
-  pub from mathlib.Topology.Clopen.IsClopen use discrete, preimage
-  pub from mathlib.Topology.Defs.Basic.IsClopen use «unfold»
+    FirstCountableTopology, FirstCountableTopology-nhds_generated_countable, IsClosed,
+    IsClosed-encodes, IsEmbedding, IsInducing, IsOpen, R0Space, Subtype-topological_space, T0Space,
+    T1Space, TopologicalSpace, bi_inter-basis-nhds, closure, closure-compl, closure-eq_iff_IsClosed,
+    nhds-basis_opens, subset-closure, t1_space_of_t0_space_of_r0_space, ◌⤳◌, 𝓝◌
+from mathlib.Topology.GDelta.Basic use IsGδ
+use mathlib.Topology.Inseparable.Specializes
+use mathlib.Topology.Separation.Basic.R0Space
+from mathlib.Topology.Separation.Regular use
+    CompletelyNormalSpace, CompletelyNormalSpace-to_normal_space, NormalSpace, T5Space,
+    normal_exists_closure-subset
+use mathlib.Topology.Separation.Regular.CompletelyNormalSpace
+use mathlib.Topology.Separation.Regular.T5Space
+from mathlib.Topology.Separation.SeparatedNhds use
+    HasSeparatingCover, has_separating_covers_iff_SeparatedNhds
+use mathlib.Topology.Separation.SeparatedNhds.HasSeparatingCover
+use mathlib.Topology.Separation.SeparatedNhds.SeparatedNhds
+pub mod Disjoint where
+  pub from mathlib.Order.BooleanAlgebra.Set.Disjoint use subset-compl_left
+  pub from mathlib.Order.Disjoint.Disjoint use symm
+
+mod Filter where
+  pub from mathlib.Order.Filter.Bases.Basic.Filter use HasBasis
+
+  pub mod HasAntitoneBasis where
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasAntitoneBasis use to_has_basis
+
+  pub mod HasBasis where
+    pub from mathlib.Order.Filter.CountablyGenerated.Filter.HasBasis use exists_antitone_subbasis
+
+pub mod Finset where
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
+
+pub mod IsClosed where
+  pub from mathlib.Topology.Closure.IsClosed use closure
+
+pub mod IsEmbedding where
+  pub from mathlib.Topology.Constructions.IsEmbedding use subtype_val
+  pub from mathlib.Topology.Defs.Induced.IsEmbedding use to_is_inducing
+  pub from mathlib.Topology.Separation.Basic.IsEmbedding use t0_space
+
+pub mod IsGδ where
+  pub from mathlib.Topology.GDelta.Basic.IsGδ use bi_inter, empty, preimage, «unfold», union
+
+pub mod IsInducing where
+  pub from mathlib.Topology.Maps.Basic.IsInducing use IsClosed-iff, continuous
+  pub from mathlib.Topology.Separation.Regular.IsInducing use completely_normal_space
+
 mod IsOpen where
-  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
-pub mod IsOpenCover where
-  pub from mathlib.Topology.Sets.OpenCover.IsOpenCover use exists_mem, of_sets
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Topology.Basic.IsOpen use compl_iff
+  pub from mathlib.Topology.Closure.IsOpen use subset-interior-closure
+  pub from mathlib.Topology.GDelta.Basic.IsOpen use is_g_δ
+  pub from mathlib.Topology.Separation.Basic.IsOpen use compl-singleton
 
-mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator_of_mem, indicator_of_not_mem, mul_indicator, mul_indicator_of_mem,
-      mul_indicator_of_not_mem
-  pub from mathlib.Data.Set.Basic.Set use univ-subset_iff
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Disjoint.Set use not-Disjoint_iff
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union-Subtype
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_union_of_mem, mem-i_union₂
+pub mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty
+  pub from mathlib.Data.Set.Countable.Set use Countable, to_Countable
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use
+      bi_union_of_singleton, s_inter-empty, s_inter-subset_of_mem, subset-s_inter
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      compl-i_inter, compl-i_union₂, i_inter-subset_of_subset, subset-i_inter
   pub from mathlib.Data.Set.Operations.Set use mem-univ
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, inter, singleton
-  unfoldable pub from mathlib.Data.Set.Operations.Set use diagonal, prod
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use subset-compl_comm
+  pub from mathlib.Order.SetNotation.Set use mem-s_inter
+  pub from mathlib.Topology.Separation.SeparatedNhds.Set use HasSeparatingCover-empty_left
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, insert, singleton, union
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty, iff_ne-emptyᵖ
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+  pub mod Countable where
+    pub from mathlib.Data.Set.Countable.Set.Countable use exists_Surjective
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use univ
+    pub from mathlib.Order.BooleanAlgebra.Set.Set.Disjoint use compl_left_iff_subset
 
-pub mod IsOpenCover where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃cptX : CompactSpace X⦄ ⦃zdX : ZeroDimensionalSpace X⦄ {U : ι → Opens X}
-      (hU : IsOpenCover U) where
-    -- Any open cover of a profinite space can be refined to a finite cover by clopens.
-    pub exists_finite_clopen_cover : ∃₂ λ (n : ℕ) (V : Fin n → Clopens X).
-        ((j : Fin n) → ∃ λ (i : ι). ⟦ V j ⟧ ⊆ ⟦ U i ⟧) × Set.univ ⊆ ⋃ λ (j : Fin n). ⟦ V j ⟧
-    unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_finite_clopen_cover =
-        let i : X → ι = λ a. Classical.choose (enc (exists_mem hU a)) in
-        let hi : (a : X) → a ∈ U (i a) = λ a. dec (Classical.choose_spec (enc (exists_mem hU a))) in
-        let W : X → Set X = λ x. Classical.choose (enc
-            (exists_IsClopen-mem_of_IsOpen {x = x} (Opens.is_open (U (i x))) (dec (hi x)))) in
-        let hW : (x : X) → IsClopen (W x) × (x ∈ W x × W x ⊆ ⟦ U (i x) ⟧) = λ x. dec (
-          Classical.choose_spec (enc
-            (exists_IsClopen-mem_of_IsOpen {x = x} (Opens.is_open (U (i x))) (dec (hi x))))) in
-        obtain
-          (IsCompact.elim_finite_subcover IsCompact.univ W (λ x. (IsClopen.unfold (hW x).0).1)
-            (dec (Set.Subset.fold λ x _. Set.mem-i_union.1 (∣ (x, (hW x).1.0) ∣₁))))
-          λ t ht.
-            let e = Finset.equiv_fin t in
-            let s : Fin (♯ t) → X = λ j. (⟦ Equiv.symm e ⟧ j).0 in
-            witness₂ (♯ t) (λ j. record { carrier = W (s j); is_clopen'' = (hW (s j)).0 })
-              (λ j. ∣ (i (s j), (hW (s j)).1.1) ∣₁,
-                dec (
-                  Set.Subset.fold λ x hx.
-                    obtain₂ (Set.mem-i_union₂.0 (Set.Subset.unfold ht x hx)) λ m hm hm'.
-                      Set.mem-i_union_of_mem (⟦ e ⟧ (m, hm)) (
-                        subst (λ (p : ↥ t). x ∈ W p.0) (sym (Equiv.symm_apply_apply e (m, hm)))
-                          hm')))
+  pub mod Finite where
+    pub from mathlib.Data.Set.Countable.Set.Finite use countable
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use induction_on
 
-    -- Any open cover of a profinite space can be refined to a finite cover by pairwise disjoint
-    -- nonempty clopens.
-    pub exists_finite_nonempty_Disjoint_clopen_cover : ∃₂ λ (n : ℕ) (W : Fin n → Clopens X).
-        ((j : Fin n) → W j ≢ ⊥ₒ × ∃ λ (i : ι). ⟦ W j ⟧ ⊆ ⟦ U i ⟧)
-        × (Set.univ ⊆ ⋃ (λ (j : Fin n). ⟦ W j ⟧) × Pairwise (Disjointᵖ on W))
-    unfolding Finset.sup Set.Subsetᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_finite_nonempty_Disjoint_clopen_cover =
-        let instance i₂ = GeneralizedBooleanAlgebra.to_order_bot {α = Clopens X} in
-        obtain₂ exists_finite_clopen_cover λ n V (hV, hVu).
-          obtain (Fintype.exists_disjointed-le V) λ W (hWl, (hWu, hWd)).
-            let instance dp : DecidablePred (λ (j : Fin n). W j ≢ᵖ ⊥ₒ) =
-              λ a. let instance ia = classical {p = W a ≡ᵖ ⊥ₒ} in Not.decidable in
-            let t = Finset.filter (λ (j : Fin n). W j ≢ᵖ ⊥ₒ) (Finset.univ {α = Fin n}) in
-            let e = Finset.equiv_fin t in
-            let m : (j : Fin n) → j ∈ t ↔ j ∈ Finset.univ {α = Fin n} × El (W j ≢ᵖ ⊥ₒ) =
-              λ j. Finset.mem-filter in
-            let s : Fin (♯ t) → Fin n = λ k. (⟦ Equiv.symm e ⟧ k).0 in
-            witness₂ (♯ t) (λ k. W (s k))
-              (λ k. (dec ((m (s k)).0 (dec (⟦ Equiv.symm e ⟧ k).1)).1,
-                  obtain (hV (s k))
-                    λ i hi. ∣ (i, subset_trans {α = Set X} (dec (hWl ⬝ s k)) hi) ∣₁),
-                (dec (
-                  Set.Subset.fold λ x hx.
-                    obtain (Set.mem-i_union.0 (Set.Subset.unfold hVu x hx)) λ j₀ h₀.
-                      let y : x ∈ ⋃∈ (Finset.univ {α = Fin n}) (λ i. ⟦ W i ⟧) =
-                        rw (← Clopens.coe-Finset-sup Finset.univ W, hWu,
-                            Clopens.coe-Finset-sup Finset.univ V)
-                          (Set.mem-i_union₂.1 (∣ (j₀, ∣ (Finset.mem-univ j₀, h₀) ∣₁) ∣₁)) in
-                      obtain₂ (Set.mem-i_union₂.0 y) λ j _ hj.
-                        let this : W j ≢ ⊥ₒ =
-                          simp (← SetLike.coe-ne-coe {B = X}, ← Set.Nonempty.iff_ne-empty)
-                            (Set.Nonempty.fold (∣ (x, hj) ∣₁)) in
-                        Set.mem-i_union.1 (
-                          ∣ (⟦ e ⟧ (j, (m j).1 (Finset.mem-univ j, enc this)),
-                            simp Equiv.symm_apply_apply hj) ∣₁)),
-                Pairwise.comp_of_Injective hWd
-                  (Injective.comp Subtype.val-Injective (Equiv.injective (Equiv.symm e)))))
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Subsingleton use finite
 
-pub mod TopologicalSpace {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ where
-  -- If `S` is any neighborhood of the diagonal in a topological space `X`, any point of `X` has an
-  -- open neighborhood `U` such that `U ×ˢ U ⊆ S`.
-  pub exists_IsOpen-prod-subset_of_mem-nhds-diagonal :
-      {S : Set (X × X)} (hS : S ∈ 𝓝ˢ (Set.diagonal X)) (x : X)
-      → ∃ λ (U : Set X). IsOpen U × (x ∈ U × U ×ˢ U ⊆ S)
-  unfolding Set Set.diagonal Set.inter Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
-  exists_IsOpen-prod-subset_of_mem-nhds-diagonal hS x =
-      obtain₂ (mem-nhds-prod_iff'.0 (mem-nhds_set_iff_forall.0 hS (x, x) (dec in_refl)))
-        λ u' v (a, (b, (c, (d, H)))). ∣ (u' ∩ v, (IsOpen.inter a c, (dec (in_and b d),
-          dec (
-            Set.Subset.fold
-              λ p hp. Set.Subset.unfold H p (dec (in_and (hp ⬝₀ ⬝₀) (hp ⬝₁ ⬝₁))))))) ∣₁
+mod Std where
+  pub mod Symm where
+    pub from mathlib.Core.Core.Std.Symm use mk
 
-  -- If `S` is any neighborhood of the diagonal in a compact topological space `X`, then there
-  -- exists a finite cover of `X` by opens `U i` such that `U i ×ˢ U i ⊆ S` for all `i`.
-  --
-  -- That the indexing set is a finset of `X` is an artifact of the proof; it could be any finite
-  -- type.
-  pub exists_finite_OpenCover-prod-subset_of_mem-nhds-diagonal_of_compact :
-      ⦃cptX : CompactSpace X⦄ {S : Set (X × X)} (hS : S ∈ 𝓝ˢ (Set.diagonal X))
-      → ∃₂
-          λ (t : Finset X) (U : ↥ t → Opens X). IsOpenCover U × ((i : ↥ t) → ⟦ U i ⟧ ×ˢ ⟦ U i ⟧ ⊆ S)
-  unfolding SetLike.coe ◌≤ᵖ◌
-  exists_finite_OpenCover-prod-subset_of_mem-nhds-diagonal_of_compact {S} hS =
-      let U : X → Set X =
-        λ x. Classical.choose (enc (exists_IsOpen-prod-subset_of_mem-nhds-diagonal hS x)) in
-      let h : (x : X) → IsOpen (U x) × (x ∈ U x × U x ×ˢ U x ⊆ S) = λ x.
-        dec (Classical.choose_spec (enc (exists_IsOpen-prod-subset_of_mem-nhds-diagonal hS x))) in
-      obtain
-        (IsCompact.elim_finite_subcover IsCompact.univ U (λ x. (h x).0)
-          (dec (Set.Subset.fold λ x _. Set.mem-i_union.1 (∣ (x, (h x).1.0) ∣₁))))
-        λ t ht.
-          witness₂ t (λ i. record { carrier = U i.0; is_open'' = (h i.0).0 })
-            (IsOpenCover.of_sets (λ i. (h i.0).0)
-                (simp (Set.i_union-Subtype, ← Set.univ-subset_iff) ht),
-              λ i. (h i.0).1.1)
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-  -- If `S` is any neighborhood of the diagonal in a profinite topological space `X`, then there
-  -- exists a finite cover of `X` by disjoint nonempty clopens `U i` with `U i ×ˢ U i ⊆ S` for all
-  -- `i`.
-  pub exists_finite_Disjoint_nonempty_clopen_cover_of_mem-nhds-diagonal_of_profinite :
-      ⦃cptX : CompactSpace X⦄ ⦃tdX : TotallyDisconnectedSpace X⦄ ⦃t2X : T2Space X⦄ {S : Set (X × X)}
-      (hS : S ∈ 𝓝ˢ (Set.diagonal X))
-      → ∃₂ λ (n : ℕ) (D : Fin n → Clopens X).
-        ((i : Fin n) → D i ≢ ⊥ₒ)
-        × (((i : Fin n) (y : X) → y ∈ D i → (z : X) → z ∈ D i → （ y ， z ） ∈ S)
-            × (Set.univ ⊆ ⋃ (λ (i : Fin n). ⟦ D i ⟧) × Pairwise (Disjointᵖ on D)))
-  unfolding Set Set.prod ◌∈ᵖ◌ ◌≤ᵖ◌
-  exists_finite_Disjoint_nonempty_clopen_cover_of_mem-nhds-diagonal_of_profinite hS =
-      obtain₂ (exists_finite_OpenCover-prod-subset_of_mem-nhds-diagonal_of_compact hS)
-        λ (_ : Finset X) _ (hUc, hUS).
-          obtain₂ (IsOpenCover.exists_finite_nonempty_Disjoint_clopen_cover hUc) λ n W (hW₁, right).
-            witness₂ n W (λ j. (hW₁ j).0,
-              (λ j y hy z hz. obtain (hW₁ j).1 λ i hi.
-                Set.Subset.unfold (hUS i) (y, z)
-                  (in_and (Set.Subset.unfold hi (（ y ， z ）).0 hy)
-                    (Set.Subset.unfold hi (（ y ， z ）).1 hz)),
-              right))
+pub mod IsGδ where
+  pub compl-singleton {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (x : X) ⦃t1X : T1Space X⦄
+      → IsGδ (｛ x ｝ˢ ᶜ)
+  compl-singleton x = search (IsOpen.compl-singleton, IsOpen.is_g_δ)
 
-pub mod ContinuousMap where
-  -- For any continuous function `f : X → V`, with `X` profinite, and `S` a neighborhood of the
-  -- diagonal in `V × V`, there exists a finite cover of `X` by pairwise-disjoint nonempty clopens,
-  -- on each of which `f` varies within `S`.
-  pub exists_Disjoint_nonempty_clopen_cover_of_mem-nhds-diagonal {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tdX : TotallyDisconnectedSpace X⦄ ⦃t2X : T2Space X⦄
-      ⦃cptX : CompactSpace X⦄ {S : Set (V × V)} (f : X →ᶜ V) (hS : S ∈ 𝓝ˢ (Set.diagonal V))
-      → ∃₂ λ (n : ℕ) (D : Fin n → Clopens X).
-        ((i : Fin n) → D i ≢ ⊥ₒ)
-        × (((i : Fin n) (y : X) → y ∈ D i → (z : X) → z ∈ D i → （ ⟦ f ⟧ y ， ⟦ f ⟧ z ） ∈ S)
-            × (Set.univ ⊆ ⋃ (λ (i : Fin n). ⟦ D i ⟧) × Pairwise (Disjointᵖ on D)))
-  unfolding prod_map DFunLike.coe Set Set.diagonal ◌∈ᵖ◌
-  exists_Disjoint_nonempty_clopen_cover_of_mem-nhds-diagonal {X} {S} f hS =
-      let h : ⟦ prod_map f f ⟧ ⁻¹' S ∈ 𝓝ˢ (Set.diagonal X) = mem-nhds_set_iff_forall.1 λ (y, _) a.
-        rw (← out_eq a) (
-          ContinuousAt.preimage-mem-nhds (Continuous.continuous_at (map-Continuous (prod_map f f)))
-            (mem-nhds_set_iff_forall.0 hS _ (dec in_refl))) in
-      TopologicalSpace.exists_finite_Disjoint_nonempty_clopen_cover_of_mem-nhds-diagonal_of_profinite
-        h
+pub mod Set where
+  pub mod Countable where
+    pub IsGδ-compl {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ {s : Set X}
+        (hs : Countable s)
+        → IsGδ (s ᶜ)
+    IsGδ-compl {s} hs =
+        rw (← bi_union_of_singleton s, compl-i_union₂)
+          (IsGδ.bi_inter hs λ x _. IsGδ.compl-singleton x)
 
-  -- For any continuous function `f : X → V`, with `X` profinite, and `S` a neighborhood of the
-  -- diagonal in `V × V`, the function `f` can be `S`-approximated by a function factoring through
-  -- `Fin n`, for some `n`.
-  pub exists_finite_approximation_of_mem-nhds-diagonal {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tdX : TotallyDisconnectedSpace X⦄ ⦃t2X : T2Space X⦄
-      ⦃cptX : CompactSpace X⦄ {S : Set (V × V)} (f : X →ᶜ V) (hS : S ∈ 𝓝ˢ (Set.diagonal V))
-      → ∃₃ λ (n : ℕ) (g : X → Fin n) (h : Fin n → V).
-        Continuous g × ((x : X) → （ ⟦ f ⟧ x ， h (g x) ） ∈ S)
-  unfolding ExistsUniqueᵖ Set Set.Nonemptyᵖ Set.singleton SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  exists_finite_approximation_of_mem-nhds-diagonal {X} f hS =
-      obtain₂ (exists_Disjoint_nonempty_clopen_cover_of_mem-nhds-diagonal f hS)
-        λ n E (a, (b, (c, d))).
-          let u' : (x : X) → ∃! λ (i : Fin n). x ∈ᵖ E i = λ x.
-            obtain (Set.mem-i_union.0 (Set.Subset.unfold c x (Set.mem-univ x))) λ i hi.
-              ExistsUnique.fold (
-                ∣ (i, (hi,
-                  λ j hj. Pairwise.eq d λ hD.
-                    Set.not-Disjoint_iff.1 (∣ (x, (hj, hi)) ∣₁) (Clopens.coe-Disjoint.1 hD))) ∣₁) in
-          let g : X → Fin n = λ x. Classical.choose (u' x) in
-          let p : (x : X) → El (x ∈ᵖ E (g x)) × ((y : Fin n) → El (x ∈ᵖ E y) → y ≡ g x) =
-            λ x. dec (Classical.choose_spec (u' x)) in
-          let e : (i : Fin n) → ∃ λ (x : X). x ∈ E i =
-            λ i. via (a i) (simp (← SetLike.coe-Set-eqᵖ {B = X}, ← Set.Nonempty.iff_ne-emptyᵖ)) in
-          let r : Fin n → X = λ i. Classical.choose (enc (e i)) in
-          witness₃ n g (⟦ f ⟧ ∘ r)
-            (Continuous.discrete_rng.1 λ j.
-                rw
-                  (Set.ext {a = g ⁻¹' ｛ j ｝ˢ} λ x.
-                    (λ hj. rw (← out_eq hj) (dec (p x).0), λ hx. dec (in_eq (sym ((p x).1 j hx)))))
-                  (Clopens.is_open (E j)),
-              λ x. b (g x) x (dec (p x).0) (r (g x)) (dec (Classical.choose_spec (enc (e (g x))))))
+  pub mod Finite where
+    pub IsGδ-compl {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ {s : Set X}
+        (hs : Finite s)
+        → IsGδ (s ᶜ)
+    IsGδ-compl hs = search (Countable.IsGδ-compl, countable)
 
-  mod _ {ℓ κ} {X : Type ℓ} ⦃cX : Coded X⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃tV : TopologicalSpace V⦄ ⦃tdX : TotallyDisconnectedSpace X⦄ ⦃t2X : T2Space X⦄
-      ⦃cptX : CompactSpace X⦄ {S : Set (V × V)} (f : X →ᶜ V) where
-    -- If `f` is a continuous map from a profinite space to a topological space with a commutative
-    -- monoid structure, then we can approximate `f` by finite products of indicator functions of
-    -- clopen sets.
-    --
-    -- (Note no compatibility is assumed between the monoid structure on `V` and the topology.)
-    pub exists_finite_sum-const-mul_indicator_approximation_of_mem-nhds-diagonal :
-        ⦃mV : CommMonoid V⦄ (hS : S ∈ 𝓝ˢ (Set.diagonal V))
-        → ∃₃ λ (n : ℕ) (U : Fin n → Clopens X) (v : Fin n → V).
-          (x : X) → （ ⟦ f ⟧ x ， (∏ λ (n : Fin n). Set.mul_indicator ⟦ U n ⟧ (λ _. v n) x) ） ∈ S
-    exists_finite_sum-const-mul_indicator_approximation_of_mem-nhds-diagonal hS =
-        obtain (exists_finite_approximation_of_mem-nhds-diagonal f hS) λ n r. obtain r λ g r2.
-          obtain r2 λ h p. ∣ (n,
-            ∣ (λ i. record {
-              carrier = g ⁻¹' ｛ i ｝;
-              is_clopen'' = IsClopen.preimage (IsClopen.discrete _) p.0;
-            },
-              ∣ (h,
-                λ x.
-                  rw
-                    (Fintype.prod-eq-single (g x) λ i hi.
-                        Set.mul_indicator_of_not_mem
-                          (λ m. hi (sym unfold Set Set.singleton SetLike.coe ◌∈ᵖ◌ in out_eq m)) _,
-                      Set.mul_indicator_of_mem
-                        (unfold Set Set.singleton SetLike.coe ◌∈ᵖ◌ in in_refl) _)
-                    (p.1 x)) ∣₁) ∣₁) ∣₁
+  pub mod Subsingleton where
+    pub IsGδ-compl {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ {s : Set X}
+        (hs : Subsingleton s)
+        → IsGδ (s ᶜ)
+    IsGδ-compl hs = search (Finite.IsGδ-compl, finite)
 
-    -- If `f` is a continuous map from a profinite space to a topological space with a
-    -- commutative additive monoid structure, then we can approximate `f` by finite sums of
-    -- indicator functions of clopen sets.
-    --
-    -- (Note no compatibility is assumed between the monoid structure on `V` and the topology.)
-    pub exists_finite_sum-const-indicator_approximation_of_mem-nhds-diagonal :
-        ⦃mV : AddCommMonoid V⦄ (hS : S ∈ 𝓝ˢ (Set.diagonal V))
-        → ∃₃ λ (n : ℕ) (U : Fin n → Clopens X) (v : Fin n → V).
-          (x : X) → （ ⟦ f ⟧ x ， (∑ λ (n : Fin n). Set.indicator ⟦ U n ⟧ (λ _. v n) x) ） ∈ S
-    unfolding Set Set.indicator Set.singleton SetLike.coe ◌∈ᵖ◌
-    exists_finite_sum-const-indicator_approximation_of_mem-nhds-diagonal hS =
-        obtain₃ (exists_finite_approximation_of_mem-nhds-diagonal f hS) λ n g h (hg, hgh).
-          witness₃ n
-            (λ i. record {
-              carrier = g ⁻¹' ｛ i ｝ˢ;
-              is_clopen'' = IsClopen.preimage (IsClopen.discrete ｛ i ｝ˢ) hg;
-            })
-            h
-            λ x. via (hgh x) (
-              simp
-                (Fintype.sum-eq-single (g x)
-                    λ i hi. Set.indicator_of_not_mem {s = g x ≡ᵖ◌} (λ x. Ne.symm hi (dec x)) h,
-                  Set.indicator_of_mem {s = g x ≡ᵖ◌} {a = g x} (dec in_refl)))
+pub mod Finset where
+  pub IsGδ-compl {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t1X : T1Space X⦄ (s : Finset X)
+      → IsGδ (⟦ s ⟧ ᶜ)
+  IsGδ-compl s = search (Set.Finite.IsGδ-compl, Finite-to_set)
+
+pub mod IsGδ where
+  pub singleton {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃fctX : FirstCountableTopology X⦄
+      ⦃t1X : T1Space X⦄ (x : X)
+      → IsGδ ｛ x ｝ˢ
+  singleton x = obtain (Filter.HasBasis.exists_antitone_subbasis (nhds-basis_opens x)) λ U hU.
+      rw
+        (← bi_inter-basis-nhds (
+          subst (λ p. Filter.HasBasis (𝓝 x) p U)
+            (fun_ext λ i. propext (λ _. Set.mem-univ i, λ _. in_true))
+            (Filter.HasAntitoneBasis.to_has_basis ⦃oι'' = _⦄ hU.1)))
+        (bi_inter (Set.to_Countable Set.univ) λ n _. IsOpen.is_g_δ (out_and (hU.0 n)).1)
+
+pub mod Set where
+  pub mod Finite where
+    pub is_g_δ {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃fctX : FirstCountableTopology X⦄
+        ⦃t1X : T1Space X⦄ {s : Set X} (hs : Finite s)
+        → IsGδ s
+    unfolding Unwrapᵖ insert singleton union ◌∈ᵖ◌ ◌≡ᵖ◌
+    is_g_δ {X} {s} hs = dec (
+        induction_on s hs (enc (IsGδ.empty {X = X}))
+          λ a t _ _ ih. enc (IsGδ.union (IsGδ.singleton a) (dec {P = IsGδ t} ih)))
+
+-- A topological space `X` is a *perfectly normal space* provided it is normal and
+-- closed sets are Gδ.
+pub record PerfectlyNormalSpace {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+    : Type ℓ where
+  pub to_normal_space : NormalSpace X
+  pub open to_normal_space use *
+  pub closed_gdelta' : (h : Set X) → IsClosed h → IsGδ h
+
+abbrev pub PerfectlyNormalSpaceᵖ {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Ω
+PerfectlyNormalSpaceᵖ X = ⟪ PerfectlyNormalSpace X ⟫
+
+pub mod PerfectlyNormalSpace where
+  instance abbrev pub encodes {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Enc (PerfectlyNormalSpace X)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Mere (PerfectlyNormalSpace X)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃to_normal_space : NormalSpace X⦄
+      (closed_gdelta : (h : Set X) → IsClosed h → IsGδ h)
+      → PerfectlyNormalSpace X
+  mk ⦃to_normal_space⦄ closed_gdelta = record {
+    to_normal_space = to_normal_space;
+    closed_gdelta' = closed_gdelta;
+  }
+
+pub from PerfectlyNormalSpace use
+    encodes as PerfectlyNormalSpace-encodes, mere as PerfectlyNormalSpace-mere
+
+instance pub PerfectlyNormalSpace-to_normal_space {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : PerfectlyNormalSpace X⦄
+    → NormalSpace X
+PerfectlyNormalSpace-to_normal_space ⦃i⦄ = i.to_normal_space
+
+pub mod PerfectlyNormalSpace where
+  pub IsClosed-gdelta {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : PerfectlyNormalSpace X⦄ {h : Set X}
+      → IsClosed h
+      → IsGδ h
+  IsClosed-gdelta ⦃i⦄ {h} h' = enc i.closed_gdelta' ⬝ h ⬝ enc h'
+
+pub mod Disjoint where
+  -- Lemma that allows the easy conclusion that perfectly normal spaces are completely normal.
+  pub HasSeparatingCover-IsClosed_gdelta_right {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃norX : NormalSpace X⦄ {s t : Set X}
+      (st_dis : Disjoint s t) (t_cl : IsClosed t) (t_gd : IsGδ t)
+      → HasSeparatingCover s t
+  HasSeparatingCover-IsClosed_gdelta_right {X} {t} st_dis t_cl t_gd =
+      obtain (IsGδ.unfold t_gd) λ T (T_open, (T_count, T_int)).
+        or_elim (Set.eq-empty-or-Nonempty T)
+          (λ h.
+            let T_int' = rw h at T_int in
+            rw (Set.Disjoint.univ.0 (rw (T_int', Set.s_inter-empty) at st_dis))
+              (Set.HasSeparatingCover-empty_left t))
+          λ T_nonempty. obtain (Set.Countable.exists_Surjective T_nonempty T_count) λ g g_surj.
+            let E : (n : ℕ) → ∃ λ (u' : Set X). IsOpen u' × (t ⊆ u' × closure u' ⊆ (g n).0) = λ n.
+              normal_exists_closure-subset t_cl (T_open (g n).0 (dec (g n).1))
+                (rw T_int (Set.s_inter-subset_of_mem (dec (g n).1))) in
+            let G : ℕ → Set X = λ n. Classical.choose (enc (E n)) in
+            let H : (n : ℕ) → IsOpen (G n) × (t ⊆ G n × closure (G n) ⊆ (g n).0) =
+              λ n. dec (Classical.choose_spec (enc (E n))) in
+            let c : t ≡ ⋂ (λ (i : ℕ). closure (G i)) =
+              le_antisymm (Set.subset-i_inter λ n. le_trans (H n).1.0 subset-closure) (
+                subst⁻¹ (⋂ (λ (i : ℕ). closure (G i)) ⊆◌) T_int (
+                  Set.subset-s_inter λ t' k. obtain (Surjective.unfold g_surj (t', k)) λ n gn.
+                    Set.i_inter-subset_of_subset n (le_trans (H n).1.1 (rw gn (le_refl t'))))) in
+            HasSeparatingCover.fold (
+              ∣ (λ n. closure (G n) ᶜ,
+                (rw (← Set.compl-i_inter)
+                  (Set.subset-compl_comm.1 (rw (← c) (subset-compl_left st_dis))),
+                λ n. (IsOpen.compl_iff.1 IsClosed.closure,
+                  rw closure-compl (
+                    Set.Disjoint.compl_left_iff_subset.1 (
+                      le_trans subset-closure (
+                        le_trans (subst⁻¹ (λ y. y ⊆ G n) (closure-eq_iff_IsClosed.1 t_cl) (H n).1.0)
+                          (IsOpen.subset-interior-closure (H n).0))))))) ∣₁)
+
+pub mod PerfectlyNormalSpace where
+  instance pub to_completely_normal_space {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pnX : PerfectlyNormalSpace X⦄
+      → CompletelyNormalSpace X
+  to_completely_normal_space = CompletelyNormalSpace.mk λ s t hd₁ hd₂.
+      SeparatedNhds.iff_Disjoint.0 (
+        has_separating_covers_iff_SeparatedNhds.0
+          (HasSeparatingCover.mono
+              (Disjoint.HasSeparatingCover-IsClosed_gdelta_right hd₂ IsClosed.closure
+                (IsClosed-gdelta IsClosed.closure))
+              (le_refl s) subset-closure,
+            HasSeparatingCover.mono
+              (Disjoint.HasSeparatingCover-IsClosed_gdelta_right (Disjoint.symm hd₁)
+                IsClosed.closure (IsClosed-gdelta IsClosed.closure))
+              (le_refl t) subset-closure))
+
+pub from PerfectlyNormalSpace use
+    to_completely_normal_space as PerfectlyNormalSpace-to_completely_normal_space
+
+pub mod IsClosed where
+  -- In a perfectly normal space, all closed sets are Gδ.
+  pub is_g_δ {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pnX : PerfectlyNormalSpace X⦄
+      {s : Set X} (hs : IsClosed s)
+      → IsGδ s
+  is_g_δ hs = search PerfectlyNormalSpace.IsClosed-gdelta
+
+instance pub r0_space_of_perfectly_normal_space {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pnX : PerfectlyNormalSpace X⦄ → R0Space X
+r0_space_of_perfectly_normal_space {X} =
+    R0Space.mk (Std.Symm.mk (dec (in_all₂ λ x y. in_all (go x y))))
+  where
+    go : (x y : X) → x ⤳ y → y ⤳ x
+    go x y hxy = Specializes.iff_forall_IsClosed.1 λ K hK hyK.
+        obtain (IsGδ.unfold (IsClosed.is_g_δ hK)) λ T hT. rw hT.1.1 (
+          Set.mem-s_inter.1 λ t ht.
+            Specializes.mem-IsOpen hxy (hT.0 t ht) (Set.mem-s_inter.0 (rw hT.1.1 at hyK) t ht))
+
+pub mod IsInducing where
+  pub perfectly_normal_space {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃pnY : PerfectlyNormalSpace Y⦄ {e : X → Y} (he : IsInducing e)
+      → PerfectlyNormalSpace X
+  perfectly_normal_space {X} he =
+      PerfectlyNormalSpace.mk ⦃to_normal_space = nx ⦃c = completely_normal_space he⦄⦄ (
+        dec (
+          in_all₂ λ t hs. enc {P = IsGδ t} (
+            obtain ((IsClosed-iff he).0 (dec {P = IsClosed t} hs))
+              λ u' hu. rw (← hu.1) (IsGδ.preimage (continuous he) (IsClosed.is_g_δ hu.0)))))
+    where
+      nx : ⦃c : CompletelyNormalSpace X⦄ → NormalSpace X
+      nx = CompletelyNormalSpace.to_normal_space
+
+pub mod Set where
+  pub mod Elem where
+    instance pub perfectly_normal_space {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pnX : PerfectlyNormalSpace X⦄
+        {s : Set X}
+        → PerfectlyNormalSpace (↥ s)
+    perfectly_normal_space =
+        IsInducing.perfectly_normal_space (IsEmbedding.to_is_inducing IsEmbedding.subtype_val)
+
+  from Elem use perfectly_normal_space as Elem-perfectly_normal_space
+
+pub from Set.Elem use perfectly_normal_space as Set-Elem-perfectly_normal_space
+
+-- A T₆ space is a perfectly normal T₀ space.
+pub record T6Space {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ : Type ℓ where
+  pub to_t0_space : T0Space X
+  pub open to_t0_space use *
+  pub to_perfectly_normal_space : PerfectlyNormalSpace X
+  pub open to_perfectly_normal_space use *
+
+abbrev pub T6Spaceᵖ {ℓ} : (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Ω
+T6Spaceᵖ X = ⟪ T6Space X ⟫
+
+pub mod T6Space where
+  instance abbrev pub encodes {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Enc (T6Space X)
+  encodes = by_prf λ x _ _. x
+
+  instance pub mere {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ → Mere (T6Space X)
+  mere = Root.mere λ x _ _. x
+
+  pub mk {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃to_t0_space : T0Space X⦄
+      ⦃to_perfectly_normal_space : PerfectlyNormalSpace X⦄
+      → T6Space X
+  mk ⦃to_t0_space⦄ ⦃to_perfectly_normal_space⦄ = record {
+    to_t0_space = to_t0_space;
+    to_perfectly_normal_space = to_perfectly_normal_space;
+  }
+
+pub from T6Space use encodes as T6Space-encodes, mere as T6Space-mere
+
+instance pub T6Space-to_perfectly_normal_space {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : T6Space X⦄ → PerfectlyNormalSpace X
+T6Space-to_perfectly_normal_space ⦃i⦄ = i.to_perfectly_normal_space
+
+instance pub T6Space-to_t0_space {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃i : T6Space X⦄ → T0Space X
+T6Space-to_t0_space ⦃i⦄ = i.to_t0_space
+
+pub mod T6Space where
+  -- A `T₆` space is a `T₅` space.
+  instance pub to_t5_space {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t6X : T6Space X⦄ → T5Space X
+  to_t5_space = T5Space.mk ⦃to_t1_space = t1_space_of_t0_space_of_r0_space⦄
+
+pub from T6Space use to_t5_space as T6Space-to_t5_space
+
+pub mod IsEmbedding where
+  pub t6_space {ℓ κ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ ⦃tX : TopologicalSpace X⦄
+      ⦃tY : TopologicalSpace Y⦄ ⦃t6Y : T6Space Y⦄ {e : X → Y} (he : IsEmbedding e)
+      → T6Space X
+  t6_space he =
+      T6Space.mk ⦃to_t0_space = t0_space he⦄
+        ⦃to_perfectly_normal_space = IsInducing.perfectly_normal_space (to_is_inducing he)⦄
+
+pub mod Set where
+  pub mod Elem where
+    instance pub t6_space {ℓ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃t6X : T6Space X⦄ {s : Set X}
+        → T6Space (↥ s)
+    t6_space = IsEmbedding.t6_space IsEmbedding.subtype_val
+
+  from Elem use t6_space as Elem-t6_space
+
+pub from Set.Elem use t6_space as Set-Elem-t6_space

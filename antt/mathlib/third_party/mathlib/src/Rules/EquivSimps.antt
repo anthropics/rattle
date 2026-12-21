@@ -2,79 +2,78 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Equivalences, permutations, embeddings and order isomorphisms at a point: `simp equiv_simps`.
--- At `Equiv.mk` list `Equiv.coe-fn-mk`. It is left out since it also opens `Equiv.symm e`.
-pub ruleset equiv_simps = (mathlib.Logic.Equiv.Defs.Equiv.apply_symm_apply,
-    mathlib.Logic.Equiv.Defs.Equiv.symm_apply_apply, mathlib.Logic.Equiv.Defs.Equiv.trans_apply,
-    mathlib.Logic.Equiv.Defs.Equiv.refl_apply, mathlib.Logic.Equiv.Defs.Equiv.symm_symm,
-    mathlib.Logic.Equiv.Defs.Equiv.refl_symm, mathlib.Logic.Equiv.Defs.Equiv.symm_trans,
-    mathlib.Logic.Equiv.Defs.Equiv.self_trans_symm, mathlib.Logic.Equiv.Defs.Equiv.symm_trans_self,
-    mathlib.Logic.Equiv.Defs.Equiv.refl_trans, mathlib.Logic.Equiv.Defs.Equiv.trans_refl,
-    mathlib.Logic.Equiv.Defs.Equiv.coe_refl, mathlib.Logic.Equiv.Defs.Equiv.coe_trans,
-    mathlib.Logic.Equiv.Defs.Equiv.self_comp_symm, mathlib.Logic.Equiv.Defs.Equiv.symm_comp_self,
-    mathlib.Logic.Equiv.Defs.Equiv.of_bijective_apply,
-    mathlib.Logic.Equiv.Defs.Equiv.of_bijective_symm_apply_apply,
-    mathlib.Logic.Equiv.Defs.Equiv.arrow_congr_apply,
-    mathlib.Logic.Equiv.Defs.Equiv.arrow_congr_symm,
-    mathlib.Logic.Equiv.Defs.Equiv.perm_congr_apply,
-    mathlib.Logic.Equiv.Defs.Equiv.fun_unique_apply, mathlib.Logic.Equiv.Defs.Equiv.ulift_apply,
-    mathlib.Logic.Equiv.Defs.Equiv.ulift_symm_apply, mathlib.Logic.Equiv.Defs.Equiv.cast_apply,
-    mathlib.Logic.Equiv.Basic.Equiv.swap_apply_left,
-    mathlib.Logic.Equiv.Basic.Equiv.swap_apply_right,
-    mathlib.Logic.Equiv.Basic.Equiv.swap_apply_self, mathlib.Logic.Equiv.Basic.Equiv.swap_self,
-    mathlib.Logic.Equiv.Basic.Equiv.swap-swap, mathlib.Logic.Equiv.Basic.Equiv.symm_swap,
-    mathlib.Logic.Equiv.Basic.Equiv.subtype_equiv_apply,
-    mathlib.Logic.Equiv.Basic.Equiv.subtype_equiv_symm,
-    mathlib.Logic.Equiv.Basic.Equiv.pi_congr_right_apply,
-    mathlib.Logic.Equiv.Basic.Equiv.pi_congr_right_symm_apply,
-    mathlib.Logic.Equiv.Basic.Equiv.pi_comm_apply, mathlib.Logic.Equiv.Basic.Involutive.coe-to_perm,
-    mathlib.Logic.Equiv.Basic.Involutive.to_perm_symm,
-    mathlib.Logic.Equiv.Prod.Equiv.prod_congr_apply, mathlib.Logic.Equiv.Prod.Equiv.prod_congr_symm,
-    mathlib.Logic.Equiv.Prod.Equiv.prod_comm_apply, mathlib.Logic.Equiv.Prod.Equiv.prod_comm_symm,
-    mathlib.Logic.Equiv.Prod.Equiv.prod_assoc_apply,
-    mathlib.Logic.Equiv.Prod.Equiv.prod_assoc_symm_apply,
-    mathlib.Logic.Equiv.Prod.Equiv.curry_apply, mathlib.Logic.Equiv.Prod.Equiv.curry_symm_apply,
-    mathlib.Logic.Equiv.Sum.Equiv.sum_congr_apply, mathlib.Logic.Equiv.Sum.Equiv.sum_congr_symm,
-    mathlib.Logic.Equiv.Sum.Equiv.sum_comm_apply, mathlib.Logic.Equiv.Sum.Equiv.sum_comm_symm,
-    mathlib.Logic.Equiv.Option.Equiv.option_congr_apply,
-    mathlib.Logic.Equiv.Option.Equiv.option_congr_symm,
-    mathlib.Logic.Equiv.Set.Equiv.image-preimage, mathlib.Logic.Equiv.Set.Equiv.preimage-image,
-    mathlib.Logic.Equiv.Set.Equiv.image_symm_image, mathlib.Logic.Equiv.Set.Equiv.symm_image-image,
-    mathlib.Logic.Equiv.Set.Equiv.preimage_symm_preimage,
-    mathlib.Logic.Equiv.Set.Equiv.symm_preimage-preimage,
-    mathlib.Logic.Equiv.Set.Equiv.image-eq_iff_eq, mathlib.Logic.Equiv.Set.Equiv.of_injective_apply,
-    mathlib.Logic.Equiv.Set.Equiv.of_injective_symm_apply,
-    mathlib.Logic.Equiv.Set.EquivLike.range-eq-univ, mathlib.Logic.Equiv.Set.Set.mem-image-equiv,
-    mathlib.Logic.Embedding.Basic.Embedding.coe_fn-mk,
-    mathlib.Logic.Embedding.Basic.Embedding.refl_apply,
-    mathlib.Logic.Embedding.Basic.Embedding.trans_apply,
-    mathlib.Logic.Embedding.Basic.Embedding.subtype_apply,
-    mathlib.Logic.Embedding.Basic.Embedding.some_apply,
-    mathlib.Logic.Embedding.Basic.Embedding.inl_apply,
-    mathlib.Logic.Embedding.Basic.Embedding.inr_apply,
-    mathlib.Logic.Embedding.Basic.Embedding.coe-prod_map,
-    mathlib.Logic.Embedding.Basic.Equiv.coe-to_embedding,
-    mathlib.Basic.FunLike.Embedding.EmbeddingLike.apply_eq_iff_eq,
-    mathlib.Logic.Function.Basic.Function.update_self,
-    mathlib.Logic.Function.Basic.Function.update_of_ne,
-    mathlib.Logic.Function.Basic.Function.update-eq_self,
-    mathlib.Logic.Function.Basic.Function.update_idem, mathlib.Algebra.Group.End.Equiv.Perm.coe-mul,
-    mathlib.Algebra.Group.End.Equiv.Perm.coe-one, mathlib.Algebra.Group.End.Equiv.swap-inv,
-    mathlib.Algebra.Group.End.Equiv.swap-mul_self,
-    mathlib.Algebra.Group.End.Equiv.swap-mul_self_mul,
-    mathlib.Algebra.Group.End.Equiv.mul-swap-mul_self,
-    mathlib.Order.Hom.Basic.OrderIso.apply_symm_apply,
-    mathlib.Order.Hom.Basic.OrderIso.symm_apply_apply, mathlib.Order.Hom.Basic.OrderIso.trans_apply,
-    mathlib.Order.Hom.Basic.OrderIso.refl_apply, mathlib.Order.Hom.Basic.OrderIso.symm_symm,
-    mathlib.Order.Hom.Basic.OrderIso.symm_trans_apply, mathlib.Order.Hom.Basic.OrderIso.lt_iff_lt,
-    mathlib.Order.Hom.Basic.OrderIso.le_iff_le, mathlib.Order.Hom.Basic.OrderIso.coe-to_equiv,
-    mathlib.Order.Hom.Basic.OrderIso.coe_symm_to_equiv,
-    mathlib.Order.Hom.Basic.OrderIso.coe-to_order_embedding,
-    mathlib.Order.Hom.Basic.OrderEmbedding.le_iff_le,
-    mathlib.Order.Hom.Basic.OrderEmbedding.lt_iff_lt, mathlib.Order.Hom.Basic.OrderHom.coe-mk,
-    mathlib.Order.Hom.Basic.OrderHom.comp-coe, mathlib.Order.Hom.Basic.OrderHom.id-coe,
-    mathlib.Order.RelIso.Basic.RelIso.coe-fn-mk, mathlib.Order.RelIso.Basic.RelIso.coe-fn_symm_mk,
-    mathlib.Order.RelIso.Basic.RelEmbedding.coe-mk, mathlib.Core.Data.Sum.Basic.Sum.map-inl,
-    mathlib.Core.Data.Sum.Basic.Sum.map-inr, mathlib.Core.Data.Sum.Basic.Sum.swap-inl,
-    mathlib.Core.Data.Sum.Basic.Sum.swap-inr, mathlib.Core.Data.Option.Basic.Option.map-some,
-    mathlib.Core.Data.Option.Basic.Option.map-none)
+-- The dimension of a space that is written out: functions, matrices, products, maps, `⊤` and `⊥ₒ`.
+from mathlib.Algebra.Algebra.Defs use Algebra-id
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+from mathlib.Algebra.EuclideanDomain.Int use Int-euclidean_domain
+from mathlib.Algebra.Field.Defs use Field
+from mathlib.Algebra.Group.Defs use AddCommGroup
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid, Nat-comm_monoid
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group
+from mathlib.Algebra.Group.Prod use Prod-add_comm_group
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.NatInt use AddCommGroup-to_int_module
+from mathlib.Algebra.Module.Prod use Prod-has_module
+from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
+from mathlib.Basic.Complex.Basic use Complex-coded, Complex-field, ℂ
+from mathlib.Basic.Real.Basic use Real-field, ℝ
+from mathlib.Data.Fintype.Basic use Fin-fintype
+from mathlib.Data.Fintype.Card.Fintype use card-Fin
+from mathlib.Instances.Algebra use all_algebra
+from mathlib.LinearAlgebra.Basis.VectorSpace use Module-Free-of_division_ring
+from mathlib.LinearAlgebra.Complex.Module.Complex use basis_one_i
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+from mathlib.LinearAlgebra.TensorProduct.Defs use
+    TensorProduct-coded, TensorProduct-has_module, ◌⊗⟨◌⟩◌
+from mathlib.Prelude.Base use Coded, Fin, ℕ, ℤ, ◌*◌, ◌+◌, ◌∙◌, ◌≡◌
+from mathlib.SolverAdapter.Copies.Roads use Algebra-to_module'
+from mathlib.SolverAdapter.Copies.Scalars use Complex-real_algebra
+mod Module where
+  pub from mathlib.LinearAlgebra.Dimension.Constructions.Module use
+      finrank-Fin-fun, finrank-TensorProduct, finrank-prod
+  pub from mathlib.LinearAlgebra.Dimension.StrongRankCondition.Module use
+      finrank-eq-card-Basis, finrank_self
+
+-- The laws at a field, where the sets give the module by another proof than the lemma has.
+pub mod Field where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ where
+    pub finrank_self : finrank K K ≡ 1
+    finrank_self = Module.finrank_self K
+
+    mod _ {κ μ} {V : Type κ} ⦃cV : Coded V⦄ ⦃gV : AddCommGroup V⦄ ⦃mV : Module K V⦄ {W : Type μ}
+        ⦃cW : Coded W⦄ ⦃gW : AddCommGroup W⦄ ⦃mW : Module K W⦄ where
+      pub finrank-TensorProduct : finrank K (V ⊗⟨ K ⟩ W) ≡ finrank K V * finrank K W
+      finrank-TensorProduct = Module.finrank-TensorProduct
+
+      pub finrank-prod : ⦃fV : FiniteDimensional K V⦄ ⦃fW : FiniteDimensional K W⦄
+          → finrank K (V × W) ≡ finrank K V + finrank K W
+      finrank-prod = Module.finrank-prod
+
+pub finrank-Fin-fun_int : (n : ℕ) → finrank ℤ (Fin n → ℤ) ≡ n
+finrank-Fin-fun_int n = Module.finrank-Fin-fun ℤ
+
+-- `Complex.finrank-Real-Complex` would load many more modules.
+pub finrank-Complex_real : finrank ℝ ℂ ≡ 2
+unfolding mathlib.Basic.Complex.Basic.Complex.mul mathlib.Basic.FunLike.Basic.DFunLike.coe
+finrank-Complex_real = Module.finrank-eq-card-Basis {R = ℝ} {M = ℂ} basis_one_i ∙ card-Fin 2
+
+pub ruleset finrank_simps = (Field.finrank_self, Field.finrank-prod, Field.finrank-TensorProduct,
+    finrank-Fin-fun_int, finrank-Complex_real, Module.finrank_self, Module.finrank-prod,
+    Module.finrank-Fin-fun, mathlib.LinearAlgebra.Dimension.Constructions.Module.finrank-pi,
+    mathlib.LinearAlgebra.Dimension.Constructions.Module.finrank-Matrix,
+    mathlib.LinearAlgebra.Dimension.Constructions.Module.finrank-base_change,
+    mathlib.LinearAlgebra.Dimension.Constructions.Module.finrank-Finsupp_self,
+    mathlib.LinearAlgebra.FreeModule.Finite.Matrix.Module.finrank-LinearMap,
+    mathlib.LinearAlgebra.Dual.Lemmas.Subspace.Dual-finrank-eq,
+    mathlib.LinearAlgebra.Dimension.Finrank.finrank-top,
+    mathlib.LinearAlgebra.Dimension.Finite.finrank-bot,
+    mathlib.LinearAlgebra.FiniteDimensional.Basic.finrank-span-singleton,
+    mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField.finrank-top,
+    mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField.finrank-top',
+    mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField.finrank-bot,
+    mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField.finrank-bot', card-Fin)

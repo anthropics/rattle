@@ -1,123 +1,305 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Changing the middle of a string's bytes, in place.
+mod adding;
+mod counts;
+mod object;
+mod raw;
+mod weak;
 
-use crate::vec::Vec;
-use core::slice::copy_run;
-use core::str;
+pub use object::{ArcDyn, ArcTail, WeakDyn, WeakTail};
+pub(crate) use object::{Block, counted_pointers, field, from_boxed_dyn, pointers_to_dyns, round_up, value_offset};
+pub use weak::Weak;
 
-pub(super) fn splice(bytes: &mut Vec<u8>, start: usize, end: usize, text: &[u8])
-    requires { start ≤ end × end ≤ length bytes.old }
-    ensures { bytes.new ≡ (take start bytes.old ++ text.now) ++ drop end bytes.old }
-{
-    let tail = bytes.len() - end;
+use core::cmp::Ordering;
+use core::hash::{Hash, Hasher};
+use core::marker::Owns;
+use core::ops::Deref;
+use core::option::ToTarget;
+use core::ptr::NonNull;
+use crate::alloc::allocate_one;
+use crate::boxed::Box;
+use crate::intrinsics;
+use counts::Observer;
+use adding::add_one;
 
-    // This only makes room, for the part of the text that doesn't fit in the range.
-    Vec::extend_from_bytes(bytes, beyond(text, end - start));
+/// A value on the heap with several owners, on any threads. A contract sees just the value.
+#[str_form(super::ArcStr)]
+#[slice_form(super::ArcSlice)]
+#[dyn_form(ArcDyn)]
+#[tail_form(ArcTail)]
+pub struct Arc<T>(NonNull<ArcInner<T>>);
 
-    let len = splice_within(bytes.as_mut_slice(), start, end, tail, text);
-    bytes.truncate(len);
+pub(crate) struct ArcInner<T> {
+    pub(crate) owners: usize,
+    /// One for each weak pointer, and one for all the owners together.
+    pub(crate) observers: usize,
+    pub(crate) value: T,
 }
 
-#[inline]
-fn beyond(text: &[u8], len: usize) -> &[u8]
-    ensures { length result.now ≡ length text.now - len }
-{
-    text.split_at(if len < text.len() { len } else { text.len() }).1
+unsafe impl<T> Owns for Arc<T> {
+    ghost Value = { T };
+    ghost decode = { T-decode };
+    ghost agrees = { true };
+    ghost definition = { specs.arc.definition Self-mir T-name };
 }
 
-/// Returns the new length.
-#[inline]
-fn splice_within(all: &mut [u8], start: usize, end: usize, tail: usize, text: &[u8]) -> usize
-    requires { start ≤ end × end + tail ≤ length all.old × start + length text.now + tail ≤ length all.old }
-    ensures { take result all.new ≡ (take start all.old ++ text.now) ++ take tail (drop end all.old) }
-{
-    // This shows that the sums fit.
-    all.len();
+unsafe impl<T: Send + Sync> Send for Arc<T> {}
+unsafe impl<T: Send + Sync> Sync for Arc<T> {}
 
-    let after = start + text.len();
-    copy_run(all, end, after, tail);
-    overwrite(all, start, text);
-    after + tail
-}
-
-#[inline]
-fn overwrite(all: &mut [u8], start: usize, text: &[u8])
-    requires { start + length text.now ≤ length all.old }
-    ensures { all.new ≡ take start all.old ++ (text.now ++ drop (length text.now) (drop start all.old)) }
-{
-    let (_, rest) = all.split_at_mut(start);
-    rest.split_at_mut(text.len()).0.copy_from_slice(text);
-}
-
-/// Moves the characters that are kept to the front, and returns how many bytes they take.
-pub(super) fn sift<F: FnMut(char) -> bool + Unconditional + Drop>(bytes: &mut [u8], mut keep: F) -> usize
-    requires { specs.str.is_utf8 bytes.old ≡ true }
-    ensures is_utf8 { specs.str.is_utf8 (take result bytes.new) ≡ true }
-    ensures kept {
-        (all kept : List ℕ)
-        × specs.utf8.Encodes all bytes.old
-        × specs.vec.Retains (λ state it. F-FnMut.post state it.now) keep all kept
-        × (take result bytes.new ≡ specs.utf8.encode_all kept)
+impl<T> Arc<T> {
+    pub fn new(value: T) -> Arc<T>
+        ensures { result ≡ value }
+    {
+        Arc(with_one_owner(value))
     }
-{
-    let (mut kept, mut read) = (0, 0);
-    while read < bytes.len() {
-        let (character, len) = char_at(bytes, read);
-        if keep(character) {
-            move_back(bytes, read, kept, len);
-            kept += len;
+
+    pub fn as_ref(&self) -> &T
+        ensures { result.now ≡ self.now }
+    {
+        &**self
+    }
+
+    /// The value, if this was its last owner. If every owner calls this, exactly one gets it.
+    pub fn into_inner(this: Arc<T>) -> Option<T>
+        ensures { elim result [ Some value ↦ value ≡ this | None ↦ ⊤ ] }
+    {
+        let inner = this.0;
+        intrinsics::forget(this);
+        let place: *mut ArcInner<T> = unsafe { intrinsics::retype(inner) };
+
+        // This subtracts 1.
+        if unsafe { intrinsics::fetch_add_seq_cst(&raw mut (*place).owners, !0) } == 1 {
+            let value = unsafe { intrinsics::load::<T>(&raw const (*place).value) };
+            Observer(inner).release();
+            return Some(value);
         }
-        read += len;
+        None
     }
-    kept
+
+    /// The value, if this is its only owner.
+    pub fn try_unwrap(this: Arc<T>) -> Result<T, Arc<T>>
+        ensures { (result ≡ Ok this) ⊎ (result ≡ Err this) }
+    {
+        let inner = this.0;
+        intrinsics::forget(this);
+        let place: *mut ArcInner<T> = unsafe { intrinsics::retype(inner) };
+
+        if unsafe { intrinsics::compare_exchange_seq_cst(&raw mut (*place).owners, 1, 0) } == 1 {
+            let value = unsafe { intrinsics::load::<T>(&raw const (*place).value) };
+            Observer(inner).release();
+            return Ok(value);
+        }
+        Err(Arc(inner))
+    }
+
+    /// The value, to write to, if it has no other owner and no weak pointer.
+    pub fn get_mut(this: &mut Arc<T>) -> Option<&mut T>
+        ensures {
+            elim result [
+                | Some value ↦ (value.old ≡ this.old) × (this.new ≡ value.new)
+                | None ↦ this.new ≡ this.old
+            ]
+        }
+    {
+        let inner: *mut ArcInner<T> = unsafe { intrinsics::retype(this.0) };
+
+        // This locks the count, so that no weak pointer becomes an owner meanwhile. Every step on a
+        // count is sequentially consistent, which is how the proof knows that the load isn't stale.
+        if unsafe { intrinsics::compare_exchange_seq_cst(&raw mut (*inner).owners, 1, !0) } != 1 {
+            return None;
+        }
+        if unsafe { intrinsics::atomic_load_seq_cst(&raw const (*inner).observers) } != 1 {
+            unsafe { intrinsics::swap_seq_cst(&raw mut (*inner).owners, 1) };
+            return None;
+        }
+
+        unsafe { (*inner).owners = 1 };
+        unsafe { (*inner).observers = 1 };
+        Some(unsafe { &mut (*inner).value })
+    }
 }
 
-#[inline]
-fn char_at(bytes: &[u8], start: usize) -> (char, usize)
-    requires { start < length bytes.now × (specs.str.is_utf8 (drop start bytes.now) ≡ true) }
-    ensures first { specs.utf8.IsFirst (drop start bytes.now) result.0 (drop (start + result.1) bytes.now) }
-    ensures len { 0 < result.1 × (take result.1 (drop start bytes.now) ≡ specs.utf8.encode result.0) }
-    ensures parts {
-        start + result.1 ≤ length bytes.now
-        × (specs.str.is_utf8 (take result.1 (drop start bytes.now)) ≡ true)
-        × (specs.str.is_utf8 (drop (start + result.1) bytes.now) ≡ true)
-    }
+pub(crate) fn with_one_owner<T>(value: T) -> NonNull<ArcInner<T>>
+    ensures* { specs.arc.is_new T-name value-model result }
 {
-    let mut chars = unsafe { str::from_utf8_unchecked(bytes.split_at(start).1) }.chars();
-    let Some(first) = chars.next() else { core::panicking::abort("index out of bounds, or not on a char boundary") };
-    prove! { specs.utf8.IsFirst (drop start bytes.now) first chars };
-    (first, first.len_utf8())
+    let inner = allocate_one::<ArcInner<T>>();
+    unsafe { intrinsics::store(intrinsics::retype(inner), ArcInner { owners: 1, observers: 1, value }) };
+    inner
 }
 
-#[inline]
-fn move_back(bytes: &mut [u8], read: usize, kept: usize, len: usize)
-    requires fits { kept ≤ read × read + len ≤ length bytes.old }
-    requires front { specs.str.is_utf8 (take kept bytes.old) ≡ true }
-    requires moved { specs.str.is_utf8 (take len (drop read bytes.old)) ≡ true }
-    ensures {
-        (specs.str.is_utf8 (take (kept + len) bytes.new) ≡ true)
-        × (drop (read + len) bytes.new ≡ drop (read + len) bytes.old)
-        × (take (kept + len) bytes.new ≡ take kept bytes.old ++ take len (drop read bytes.old))
+impl<T: Clone + Drop> Arc<T> {
+    /// The value, to write to. If it has other owners, this one gets a clone of it first.
+    /// Otherwise its weak pointers lose it.
+    pub fn make_mut(this: &mut Arc<T>) -> &mut T
+        ensures { specs.clone.or_itself T-Clone.is_clone this.old result.old }
+        ensures { this.new ≡ result.new }
+        total_if {
+            T-Clone.clone-total_if this-call (record { now = this.old }) × T-Drop.drop-total_if this-call this.old
+        }
+        panics_only_if {
+            T-Clone.clone-allows this-call (record { now = this.old }) panic
+            ⊎ T-Drop.drop-allows this-call this.old panic
+        }
+    {
+        if Arc::weak_count(this) > 0 {
+            detach(this);
+        }
+        if let Some(value) = Arc::get_mut(this) {
+            return value;
+        }
+        let copy = T::clone(&**this);
+        reset(this, copy)
     }
-{
-    if len == 1 {
-        bytes[kept] = bytes[read];
-        return;
+
+    pub fn unwrap_or_clone(this: Arc<T>) -> T
+        ensures { specs.clone.or_itself T-Clone.is_clone this result }
+    {
+        match Arc::try_unwrap(this) {
+            Ok(value) => value,
+            Err(shared) => T::clone(&*shared),
+        }
     }
-    copy_run(bytes, read, kept, len);
 }
 
-/// The character at a boundary, and where it ends.
-#[inline]
-pub(super) fn char_range(text: &str, start: usize) -> (char, usize)
-    ensures range { specs.str.IsRange text.now start result.1 }
-    ensures first { specs.utf8.IsFirst (drop start text.now) result.0 (drop result.1 text.now) }
-    panics_only_if { ¬ (specs.str.IsBoundary text.now start) ⊎ (start ≡ length text.now) }
+/// Moves an only owner's value to a new block.
+fn detach<T>(this: &mut Arc<T>)
+    ensures { this.new ≡ this.old }
 {
-    let mut chars = text.split_at(start).1.chars();
-    let Some(first) = chars.next() else { core::panicking::abort("index out of bounds, or not on a char boundary") };
-    let end = text.as_bytes().len() - chars.as_str().len();
-    prove! { specs.str.IsRange text.now start end × (drop end text.now ≡ chars) };
-    (first, end)
+    let place: *mut Arc<T> = unsafe { intrinsics::retype(this) };
+    let moved = detached(unsafe { intrinsics::load(place) });
+    unsafe { intrinsics::store(place, moved) };
 }
+
+fn detached<T>(this: Arc<T>) -> Arc<T>
+    ensures { result ≡ this }
+{
+    match Arc::try_unwrap(this) {
+        Ok(value) => Arc::new(value),
+        Err(shared) => shared,
+    }
+}
+
+/// Points an owner to a new value, and lends that.
+fn reset<T: Drop>(this: &mut Arc<T>, value: T) -> &mut T
+    ensures { result.old ≡ value }
+    ensures { this.new ≡ result.new }
+    total_if { T-Drop.drop-total_if this-call this.old }
+    panics_only_if { T-Drop.drop-allows this-call this.old panic }
+{
+    let fresh = with_one_owner(value);
+    *this = Arc(fresh);
+    let inner: *mut ArcInner<T> = unsafe { intrinsics::retype(fresh) };
+    unsafe { &mut (*inner).value }
+}
+
+impl<T> Deref for Arc<T> {
+    type Target = T;
+
+    ghost deref_gives = { λ it target. target ≡ it };
+
+    fn deref(&self) -> &T {
+        let inner: *const ArcInner<T> = unsafe { intrinsics::retype(self.0) };
+        unsafe { &(*inner).value }
+    }
+}
+
+impl<T> AsRef<T> for Arc<T> {
+    fn as_ref(&self) -> &T {
+        &**self
+    }
+}
+
+impl<'a, T> ToTarget for &'a Arc<T> {
+    type Target = &'a T;
+
+    ghost to_target_gives = { λ it target. target.now ≡ it.now };
+
+    fn to_target(it: &'a Arc<T>) -> &'a T {
+        it
+    }
+}
+
+impl<T> Clone for Arc<T> {
+    ghost is_clone = { specs.clone.Equal };
+    ghost exact = { specs.clone.always };
+
+    fn clone(&self) -> Arc<T> {
+        let shared = self.0;
+        let inner: *mut ArcInner<T> = unsafe { intrinsics::retype(shared) };
+        unsafe { add_one(&raw mut (*inner).owners) };
+        Arc(shared)
+    }
+}
+
+unsafe impl<#[may_dangle] T: Drop> Drop for Arc<T> {
+    fn drop(&mut self)
+        total_if { T-Drop.drop-total_if this-call self }
+        panics_only_if { T-Drop.drop-allows this-call self panic }
+        spec defaults { record { ends = λ bounds. (bounds.0).0 self; panics = λ cause. inl (inl (self, cause)) } }
+    {
+        let inner = self.0;
+        let place: *mut ArcInner<T> = unsafe { intrinsics::retype(inner) };
+
+        // This subtracts 1.
+        if unsafe { intrinsics::fetch_add_seq_cst(&raw mut (*place).owners, !0) } == 1 {
+            unsafe { intrinsics::drop_in_place(&raw mut (*place).value) };
+            Observer(inner).release();
+        }
+    }
+}
+
+// ---- It is made, compared and hashed as its value is.
+
+impl<T: Default> Default for Arc<T> {
+    ghost is_default = { T-Default.is_default };
+
+    fn default() -> Arc<T> {
+        Arc::new(T::default())
+    }
+}
+
+impl<T> From<T> for Arc<T> {
+    ghost from_gives = { λ value shared. shared ≡ value };
+
+    fn from(value: T) -> Arc<T> {
+        Arc::new(value)
+    }
+}
+
+impl<T> From<Box<T>> for Arc<T> {
+    ghost from_gives = { λ boxed shared. shared ≡ boxed };
+
+    fn from(boxed: Box<T>) -> Arc<T> {
+        Arc::new(Box::into_inner(boxed))
+    }
+}
+
+impl<T: PartialEq> PartialEq for Arc<T> {
+    fn eq(&self, other: &Self) -> bool {
+        T::eq(&**self, &**other)
+    }
+}
+
+impl<T: Eq> Eq for Arc<T> {}
+
+impl<T: PartialOrd> PartialOrd for Arc<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        T::partial_cmp(&**self, &**other)
+    }
+}
+
+impl<T: Ord> Ord for Arc<T> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        T::cmp(&**self, &**other)
+    }
+}
+
+impl<T: Hash> Hash for Arc<T> {
+    ghost hash = { T-Hash.hash };
+
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        T::hash(&**self, state);
+    }
+}
+
+core::lang::rust::loose_like!([] Arc<T>, |it| &**it);

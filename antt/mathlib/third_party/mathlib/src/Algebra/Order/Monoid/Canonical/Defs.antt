@@ -3,480 +3,515 @@
 -- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl, Yuyang Zhao
 -- Modified by Anthropic, 2026-12-13
 --
--- # Canonically ordered monoids
+-- # Ordered monoids
+--
+-- This file provides the definitions of ordered monoids.
 
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, MulOneClass,
-    MulOneClass-to_mul_one, add-zero, is_dedekind_finite_add_monoid, is_dedekind_finite_monoid,
-    mul-one, one-mul, zero-add
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul_one_class,
+    MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma, AddCommMagma-to_add, AddSemigroup, AddSemigroup-to_add, CommMagma,
-    CommMagma-to_mul, CommSemigroup-to_comm_magma, Semigroup, Semigroup-to_mul, add_assoc, add_comm,
-    mul_assoc, mul_comm
-use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
-from mathlib.Algebra.Group.Units.Basic use add-eq-zeroᵖ, mul-eq-one
-from mathlib.Algebra.Group.Units.Defs use AddUnits, AddUnits-inhabited, Units-inhabited, ◌ˣ
-use mathlib.Algebra.Group.Units.Defs.AddUnits
-use mathlib.Algebra.Group.Units.Defs.Units
-from mathlib.Algebra.Order.IsBotOne use
-    IsBotOneClass, IsBotZeroClass, bot-eq-one, bot-eq-zero, le-one_iff_eq-one, nonpos_iff_eq-zero,
-    one-lt_iff_ne-one, pos_iff_ne-zero, pos_iff_ne-zeroᵖ
-use mathlib.Algebra.Order.IsBotOne.IsBotOneClass
-use mathlib.Algebra.Order.IsBotOne.IsBotZeroClass
-from mathlib.Algebra.Order.Monoid.Defs use IsOrderedAddMonoid, IsOrderedMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedMonoid
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, CommSemigroup-to_comm_magma,
+    IsCancelAdd, IsCancelMul, add_comm, mul_comm
+use mathlib.Algebra.Group.Semigroup.IsCancelAdd
+use mathlib.Algebra.Group.Semigroup.IsLeftCancelAdd
+use mathlib.Algebra.Group.Semigroup.IsLeftCancelMul
+use mathlib.Algebra.Group.Semigroup.IsRightCancelAdd
+use mathlib.Algebra.Group.Semigroup.IsRightCancelMul
 from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-le-add_left, lt-add_of_pos_right, lt-mul_of_one-lt_right'
+    add-le-add_left, add-le-add_right, add-neg', add-pos', add_nonneg, add_nonpos,
+    le_of_add-le-add_left, le_of_add-le-add_right, le_of_mul-le-mul_left', le_of_mul-le-mul_right',
+    mul-le-mul_left, mul-le-mul_right, mul-le-one', mul-lt-one', one-le-mul, one-lt-mul''
 from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono, AddLeftMono-encodes, AddLeftMono-to_add_right_mono, AddLeftStrictMono,
-    CovariantClass, CovariantClass-encodes, MulLeftMono, MulLeftMono-encodes, MulLeftStrictMono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Covariant
+    AddLeftMono, AddLeftMono-encodes, AddLeftReflectLe, AddLeftReflectLt, AddLeftReflectLt-encodes,
+    AddRightMono, AddRightMono-encodes, AddRightReflectLt, AddRightReflectLt-encodes,
+    ContravariantClass-encodes, Contravariantᵖ, CovariantClass-encodes, Covariantᵖ, MulLeftMono,
+    MulLeftMono-encodes, MulLeftReflectLe, MulLeftReflectLt, MulLeftReflectLt-encodes, MulRightMono,
+    MulRightMono-encodes, MulRightReflectLt, MulRightReflectLt-encodes,
+    add_right_reflect_le_of_add_left_reflect_le, contravariant_swap_add_of_contravariant_add,
+    contravariant_swap_mul_of_contravariant_mul, mul_right_reflect_le_of_mul_left_reflect_le
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddLeftReflectLe
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Contravariant
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.ContravariantClass
 use mathlib.Algebra.Order.Monoid.Unbundled.Defs.CovariantClass
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use
-    ExistsAddOfLe, ExistsMulOfLe, exists_add_of_le, exists_mul_of_le
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.Logic.Basic use not-and-or, not-and-orᵖ
-from mathlib.Basic.Unique use Unique, Unique-subsingleton
-from mathlib.Core.Core use gt_iff_lt
-from mathlib.Core.Prelude use default
-from mathlib.Instances.Parts.Algebra use add_monoids, basics, lattices, units
-from mathlib.Order.Basic use lt_iff_le-and-ne, lt_self_iff_false
-from mathlib.Order.BoundedOrder.Basic use OrderBot, OrderBot-to_bot
-from mathlib.Order.Defs.Lattice use
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, inf_of_le_left, inf_of_le_right
-from mathlib.Order.Defs.LinearOrder use LinearOrder, le_total, min_comm
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.MulLeftReflectLe
+from mathlib.Core.Data.Function use Injectiveᵖ
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Grind.Ordered.Module.Grind
+from mathlib.Core.Prelude use has_hadd
+from mathlib.Instances.Parts.Order use encodings, lattices
+from mathlib.Order.Basic use eq-or-lt_of_le
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder, not-le, not-lt
 from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, Preorder, ge_trans, le_of_eq, le_of_lt, le_trans
-from mathlib.Order.Max use IsBotᵖ
-from mathlib.Order.Notation use ⊥ₒ
+    PartialOrder, Preorder, ge_of_eq, is_preorder, le_antisymm, le_of_eq, le_of_lt
 from mathlib.Prelude.Base use
-    Add, Coded, Enc, Le, Mul, ap, by_prf, enc, eq-true, eqv, fun_ext, iff_by, in_all, in_eq, law,
-    le_of_le_of_eq, obtain, or_elim, recode, refl, subst, sym, Ω, ∃, ∃₂, ∥∥₁_map, ⊤ᵖ, 𝟘, 𝟙, ◌*◌,
-    ◌+◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌↔◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ⟪◌⟫
+    Coded, El-mere, Enc, by_prf, dec, in_all₄, in_eq, or_elim, out_eq, recode, suppose_not, Ω, 𝟘, 𝟙,
+    ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌≤◌, ⟪◌⟫
+use mathlib.Tactic.Contrapose.Contrapose
 use std.Logic.Iff
+mod Root where
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
+      add-le-add_right, mul-le-mul_right, mul-le-mul_left, add-le-add_left, le_of_add-le-add_left,
+      le_of_add-le-add_right
 
--- An ordered additive monoid is `CanonicallyOrderedAdd`
--- if the ordering coincides with the subtractibility relation,
--- which is to say, `a ≤ b` iff there exists `c` with `b ≡ a + c`.
--- This is satisfied by the natural numbers, for example, but not
--- the integers or other nontrivial ordered groups.
---
--- We have `a ≤ b + a` and `a ≤ a + b` as separate fields. In the commutative case the second field
--- is redundant, but in the noncommutative case (satisfied most relevantly by the ordinals), this
--- extra field allows us to prove more things without the extra commutativity assumption.
-pub record CanonicallyOrderedAdd {ℓ} (α : Type ℓ) ⦃addα : Add α⦄ ⦃leα : Le α⦄ : Type ℓ where
-  pub to_exists_add_of_le : ExistsAddOfLe α
-  pub open to_exists_add_of_le use *
-  -- For any `a` and `b`, `a ≤ a + b`
-  pub le_add_self' : (a b : α) → a ≤ b + a
-  pub le_self_add' : (a b : α) → a ≤ a + b
+-- An ordered (additive) monoid is a monoid with a preorder such that addition is monotone.
+pub record IsOrderedAddMonoid {ℓ} (α : Type ℓ) ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄
+    : Type ℓ where
+  pub add_le_add_left' : (a b : α) → a ≤ b → (c : α) → a + c ≤ b + c
+  pub add_le_add_right' : (a b : α) → a ≤ b → (c : α) → c + a ≤ c + b
 
-abbrev pub CanonicallyOrderedAddᵖ {ℓ} : (α : Type ℓ) ⦃addα : Add α⦄ ⦃leα : Le α⦄ → Ω
-CanonicallyOrderedAddᵖ α = ⟪ CanonicallyOrderedAdd α ⟫
+abbrev pub IsOrderedAddMonoidᵖ {ℓ} : (α : Type ℓ) ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ → Ω
+IsOrderedAddMonoidᵖ α = ⟪ IsOrderedAddMonoid α ⟫
 
-pub mod CanonicallyOrderedAdd where
-  mod _ {ℓ} {α : Type ℓ} ⦃addα : Add α⦄ ⦃leα : Le α⦄ where
-    instance abbrev pub encodes : Enc (CanonicallyOrderedAdd α)
+pub mod IsOrderedAddMonoid where
+  mod _ {ℓ} {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ where
+    instance abbrev pub encodes : Enc (IsOrderedAddMonoid α)
     encodes = by_prf λ x _ _. x
 
     pub mk :
-        ⦃to_exists_add_of_le : ExistsAddOfLe α⦄ (le_add_self : (a b : α) → a ≤ b + a)
-        (le_self_add : (a b : α) → a ≤ a + b)
-        → CanonicallyOrderedAdd α
-    mk ⦃to_exists_add_of_le⦄ le_add_self le_self_add = record {
-      to_exists_add_of_le = to_exists_add_of_le;
-      le_add_self' = le_add_self;
-      le_self_add' = le_self_add;
+        (add_le_add_left : (a b : α) → a ≤ b → (c : α) → a + c ≤ b + c)
+        (add_le_add_right : (a b : α) → a ≤ b → (c : α) → c + a ≤ c + b)
+        → IsOrderedAddMonoid α
+    mk add_le_add_left add_le_add_right = record {
+      add_le_add_left' = add_le_add_left;
+      add_le_add_right' = add_le_add_right;
     }
 
-pub from CanonicallyOrderedAdd use encodes as CanonicallyOrderedAdd-encodes
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ where
+    pub of_defaults :
+        (add_le_add_left : (a b : α) → a ≤ b → (c : α) → a + c ≤ b + c) → IsOrderedAddMonoid α
+    of_defaults add_le_add_left = record {
+      add_le_add_left' = add_le_add_left;
+      add_le_add_right' = λ a b h c. rw (add_comm c a, add_comm c b) (add_le_add_left a b h c);
+    }
 
-instance pub CanonicallyOrderedAdd-to_exists_add_of_le {ℓ} :
-    {α : Type ℓ} ⦃addα : Add α⦄ ⦃leα : Le α⦄ ⦃i : CanonicallyOrderedAdd α⦄ → ExistsAddOfLe α
-CanonicallyOrderedAdd-to_exists_add_of_le ⦃i⦄ = i.to_exists_add_of_le
+    pub add-le-add_left : ⦃i : IsOrderedAddMonoid α⦄ (a b : α) → a ≤ b → (c : α) → a + c ≤ b + c
+    add-le-add_left ⦃i⦄ = i.add_le_add_left'
 
-pub mod CanonicallyOrderedAdd where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ ⦃leα : Le α⦄
-      ⦃i : CanonicallyOrderedAdd α⦄ where
-    pub le-add_self : (a b : α) → a ≤ b + a
-    le-add_self = i.le_add_self'
+    pub add-le-add_right : ⦃i : IsOrderedAddMonoid α⦄ (a b : α) → a ≤ b → (c : α) → c + a ≤ c + b
+    add-le-add_right ⦃i⦄ = i.add_le_add_right'
 
-    pub le_self_add : (a b : α) → a ≤ a + b
-    le_self_add = i.le_self_add'
+pub from IsOrderedAddMonoid use encodes as IsOrderedAddMonoid-encodes
 
--- An ordered monoid is `CanonicallyOrderedMul`
--- if the ordering coincides with the divisibility relation,
--- which is to say, `a ≤ b` iff there exists `c` with `b ≡ a * c`.
--- Examples seem rare; it seems more likely that the `OrderDual`
--- of a naturally-occurring lattice satisfies this than the lattice
--- itself (for example, dual of the lattice of ideals of a PID or
--- Dedekind domain satisfy this; collections of all things ≤ 1 seem to
--- be more natural that collections of all things ≥ 1).
-pub record CanonicallyOrderedMul {ℓ} (α : Type ℓ) ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ : Type ℓ where
-  pub to_exists_mul_of_le : ExistsMulOfLe α
-  pub open to_exists_mul_of_le use *
-  -- For any `a` and `b`, `a ≤ a * b`
-  pub le_mul_self' : (a b : α) → a ≤ b * a
-  pub le_self_mul' : (a b : α) → a ≤ a * b
+-- An ordered monoid is a monoid with a preorder such that multiplication is monotone.
+pub record IsOrderedMonoid {ℓ} (α : Type ℓ) ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ : Type ℓ where
+  pub mul_le_mul_left' : (a b : α) → a ≤ b → (c : α) → a * c ≤ b * c
+  pub mul_le_mul_right' : (a b : α) → a ≤ b → (c : α) → c * a ≤ c * b
 
-abbrev pub CanonicallyOrderedMulᵖ {ℓ} : (α : Type ℓ) ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ → Ω
-CanonicallyOrderedMulᵖ α = ⟪ CanonicallyOrderedMul α ⟫
+abbrev pub IsOrderedMonoidᵖ {ℓ} : (α : Type ℓ) ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ → Ω
+IsOrderedMonoidᵖ α = ⟪ IsOrderedMonoid α ⟫
 
-pub mod CanonicallyOrderedMul where
-  mod _ {ℓ} {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ where
-    instance abbrev pub encodes : Enc (CanonicallyOrderedMul α)
+pub mod IsOrderedMonoid where
+  mod _ {ℓ} {α : Type ℓ} ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ where
+    instance abbrev pub encodes : Enc (IsOrderedMonoid α)
     encodes = by_prf λ x _ _. x
 
     pub mk :
-        ⦃to_exists_mul_of_le : ExistsMulOfLe α⦄ (le_mul_self : (a b : α) → a ≤ b * a)
-        (le_self_mul : (a b : α) → a ≤ a * b)
-        → CanonicallyOrderedMul α
-    mk ⦃to_exists_mul_of_le⦄ le_mul_self le_self_mul = record {
-      to_exists_mul_of_le = to_exists_mul_of_le;
-      le_mul_self' = le_mul_self;
-      le_self_mul' = le_self_mul;
+        (mul_le_mul_left : (a b : α) → a ≤ b → (c : α) → a * c ≤ b * c)
+        (mul_le_mul_right : (a b : α) → a ≤ b → (c : α) → c * a ≤ c * b)
+        → IsOrderedMonoid α
+    mk mul_le_mul_left mul_le_mul_right = record {
+      mul_le_mul_left' = mul_le_mul_left;
+      mul_le_mul_right' = mul_le_mul_right;
     }
 
-pub from CanonicallyOrderedMul use encodes as CanonicallyOrderedMul-encodes
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ where
+    pub of_defaults :
+        (mul_le_mul_left : (a b : α) → a ≤ b → (c : α) → a * c ≤ b * c) → IsOrderedMonoid α
+    of_defaults mul_le_mul_left = record {
+      mul_le_mul_left' = mul_le_mul_left;
+      mul_le_mul_right' = λ a b h c. rw (mul_comm c a, mul_comm c b) (mul_le_mul_left a b h c);
+    }
 
-instance pub CanonicallyOrderedMul-to_exists_mul_of_le {ℓ} :
-    {α : Type ℓ} ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ ⦃i : CanonicallyOrderedMul α⦄ → ExistsMulOfLe α
-CanonicallyOrderedMul-to_exists_mul_of_le ⦃i⦄ = i.to_exists_mul_of_le
+    pub mul-le-mul_left : ⦃i : IsOrderedMonoid α⦄ (a b : α) → a ≤ b → (c : α) → a * c ≤ b * c
+    mul-le-mul_left ⦃i⦄ = i.mul_le_mul_left'
 
-pub mod CanonicallyOrderedMul where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ ⦃leα : Le α⦄
-      ⦃i : CanonicallyOrderedMul α⦄ where
-    pub le-mul_self : (a b : α) → a ≤ b * a
-    le-mul_self = i.le_mul_self'
+    pub mul-le-mul_right : ⦃i : IsOrderedMonoid α⦄ (a b : α) → a ≤ b → (c : α) → c * a ≤ c * b
+    mul-le-mul_right ⦃i⦄ = i.mul_le_mul_right'
 
-    pub le_self_mul : (a b : α) → a ≤ a * b
-    le_self_mul = i.le_self_mul'
+pub from IsOrderedMonoid use encodes as IsOrderedMonoid-encodes
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub le-add_self :
-      ⦃addα : Add α⦄ ⦃leα : Le α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b : α} → a ≤ b + a
-  le-add_self = CanonicallyOrderedAdd.le-add_self _ _
-
-  pub le-mul_self :
-      ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b : α} → a ≤ b * a
-  le-mul_self = CanonicallyOrderedMul.le-mul_self _ _
-
-  pub le_self_add :
-      ⦃addα : Add α⦄ ⦃leα : Le α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b : α} → a ≤ a + b
-  le_self_add = CanonicallyOrderedAdd.le_self_add _ _
-
-  pub le_self_mul :
-      ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b : α} → a ≤ a * b
-  le_self_mul = CanonicallyOrderedMul.le_self_mul _ _
-
-  pub self_le-add_left :
-      ⦃addα : Add α⦄ ⦃leα : Le α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ (a b : α) → a ≤ b + a
-  self_le-add_left a b = le-add_self
-
-  pub self_le-mul_left :
-      ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ ⦃comα : CanonicallyOrderedMul α⦄ (a b : α) → a ≤ b * a
-  self_le-mul_left a b = le-mul_self
-
-  pub self_le-add_right :
-      ⦃addα : Add α⦄ ⦃leα : Le α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ (a b : α) → a ≤ a + b
-  self_le-add_right a b = le_self_add
-
-  pub self_le-mul_right :
-      ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ ⦃comα : CanonicallyOrderedMul α⦄ (a b : α) → a ≤ a * b
-  self_le-mul_right a b = le_self_mul
-
-  pub self_le-add_rightᵖ :
-      ⦃addα : Add α⦄ ⦃leα : Le α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ (a b : α) → a ≤ᵖ a + b ≡ ⊤ᵖ
-  self_le-add_rightᵖ a b = eq-true (self_le-add_right a b)
-
-  pub le_iff_exists_add : ⦃addα : Add α⦄ ⦃leα : Le α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b : α}
-      → a ≤ b ↔ ∃ λ (c : α). b ≡ a + c
-  le_iff_exists_add = (exists_add_of_le, λ h. obtain h λ c e. rw e le_self_add)
-
-  pub le_iff_exists_mul : ⦃mulα : Mul α⦄ ⦃leα : Le α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b : α}
-      → a ≤ b ↔ ∃ λ (c : α). b ≡ a * c
-  le_iff_exists_mul = (exists_mul_of_le, λ h. obtain h λ c e. rw e le_self_mul)
-
-  pub le_of_mul-le_left :
-      ⦃mulα : Mul α⦄ ⦃oα : Preorder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b c : α}
-      → a * b ≤ c
-      → a ≤ c
-  le_of_mul-le_left h = search (le_self_mul, le_trans)
-
-  pub le_of_add-le_left :
-      ⦃addα : Add α⦄ ⦃oα : Preorder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b c : α}
-      → a + b ≤ c
-      → a ≤ c
-  le_of_add-le_left h = search (le_self_add, le_trans)
-
-  pub le-add_of_le_left :
-      ⦃addα : Add α⦄ ⦃oα : Preorder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b c : α}
-      → a ≤ b
-      → a ≤ b + c
-  le-add_of_le_left h = search (le_self_add, ge_trans)
-
-  pub le-mul_of_le_left :
-      ⦃mulα : Mul α⦄ ⦃oα : Preorder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b c : α}
-      → a ≤ b
-      → a ≤ b * c
-  le-mul_of_le_left h = search (le_self_mul, ge_trans)
-
-  pub le_of_add-le_right :
-      ⦃addα : Add α⦄ ⦃oα : Preorder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b c : α}
-      → a + b ≤ c
-      → b ≤ c
-  le_of_add-le_right h = search (le-add_self, le_trans)
-
-  pub le_of_mul-le_right :
-      ⦃mulα : Mul α⦄ ⦃oα : Preorder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b c : α}
-      → a * b ≤ c
-      → b ≤ c
-  le_of_mul-le_right h = search (le-mul_self, le_trans)
-
-  pub le-add_of_le_right :
-      ⦃addα : Add α⦄ ⦃oα : Preorder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b c : α}
-      → a ≤ c
-      → a ≤ b + c
-  le-add_of_le_right h = search (le-add_self, ge_trans)
-
-  pub le-mul_of_le_right :
-      ⦃mulα : Mul α⦄ ⦃oα : Preorder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b c : α}
-      → a ≤ c
-      → a ≤ b * c
-  le-mul_of_le_right h = search (le-mul_self, ge_trans)
-
-  pub le-add_left : ⦃addα : Add α⦄ ⦃oα : Preorder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b c : α}
-      → a ≤ c
-      → a ≤ b + c
-  le-add_left h = search le-add_of_le_right
-
-  pub le-mul_left : ⦃mulα : Mul α⦄ ⦃oα : Preorder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b c : α}
-      → a ≤ c
-      → a ≤ b * c
-  le-mul_left h = search le-mul_of_le_right
-
-  pub le-add_right : ⦃addα : Add α⦄ ⦃oα : Preorder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b c : α}
-      → a ≤ b
-      → a ≤ b + c
-  le-add_right h = search le-add_of_le_left
-
-  pub le-mul_right : ⦃mulα : Mul α⦄ ⦃oα : Preorder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b c : α}
-      → a ≤ b
-      → a ≤ b * c
-  le-mul_right h = search le-mul_of_le_left
-
-  pub le_iff_exists_add' :
-      ⦃acmα : AddCommMagma α⦄ ⦃oα : Preorder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b : α}
-      → a ≤ b ↔ ∃ λ (c : α). b ≡ c + a
-  le_iff_exists_add' = simp (le_iff_exists_add, add_comm) Iff.rfl
-
-  pub le_iff_exists_mul' :
-      ⦃cmα : CommMagma α⦄ ⦃oα : Preorder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b : α}
-      → a ≤ b ↔ ∃ λ (c : α). b ≡ c * a
-  le_iff_exists_mul' {a} {b} =
-      subst (λ P. a ≤ b ↔ ∃ P) (fun_ext λ c. ap (λ z. b ≡ z) (mul_comm a c)) le_iff_exists_mul
-
-  instance pub is_bot_one_class :
-      ⦃moα : MulOneClass α⦄ ⦃leα : Le α⦄ ⦃comα : CanonicallyOrderedMul α⦄ → IsBotOneClass α
-  unfolding IsBotᵖ
-  is_bot_one_class = IsBotOneClass.mk (in_all λ b. le_of_le_of_eq le_self_mul (one-mul b))
-
-  instance pub is_bot_zero_class :
-      ⦃azα : AddZeroClass α⦄ ⦃leα : Le α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ → IsBotZeroClass α
-  unfolding IsBotᵖ
-  is_bot_zero_class = IsBotZeroClass.mk (in_all λ b. le_of_le_of_eq le_self_add (zero-add b))
-
-  pub exists_pos-add_of_lt :
-      ⦃azα : AddZeroClass α⦄ ⦃oα : PartialOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b : α}
-      (h : a < b)
-      → ∃₂ λ (c : α) (_ : 𝟘 < c). a + c ≡ b
-  exists_pos-add_of_lt {a} h = obtain (le_iff_exists_add.0 (le_of_lt h)) λ c hc. ∣ (c,
-      ∣ (enc
-          ((pos_iff_ne-zero {a = c}).1 λ e. (lt_self_iff_false a).0 (rw (hc, e, add-zero a) at h)),
-        sym hc) ∣₁) ∣₁
-
-  pub exists_one-lt-mul_of_lt :
-      ⦃moα : MulOneClass α⦄ ⦃oα : PartialOrder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b : α}
-      (h : a < b)
-      → ∃₂ λ (c : α) (_ : 𝟙 < c). a * c ≡ b
-  exists_one-lt-mul_of_lt {a} h = obtain (le_iff_exists_mul.0 (le_of_lt h)) λ c hc. ∣ (c,
-      ∣ (enc
-          ((one-lt_iff_ne-one {a = c}).1 λ e. (lt_self_iff_false a).0 (rw (hc, e, mul-one a) at h)),
-        sym hc) ∣₁) ∣₁
-
-  pub lt_iff_exists_mul :
-      ⦃moα : MulOneClass α⦄ ⦃oα : PartialOrder α⦄ ⦃comα : CanonicallyOrderedMul α⦄
-      ⦃mlsmα : MulLeftStrictMono α⦄ {a b : α}
-      → a < b ↔ ∃ λ (c : α). c > 𝟙 × b ≡ a * c
-  lt_iff_exists_mul {a} {b} =
-      (λ h.
-          let h2 : a ≤ b × a ≢ b = lt_iff_le-and-ne.0 h in
-          obtain (exists_mul_of_le h2.0)
-            λ c e. ∣ (c, (one-lt_iff_ne-one.1 λ c1. h2.1 (sym (rw (c1, mul-one a) at e)), e)) ∣₁,
-        λ h. obtain h λ c hc. rw hc.1 (lt-mul_of_one-lt_right' a hc.0))
-
-  pub lt_iff_exists_add :
-      ⦃azα : AddZeroClass α⦄ ⦃oα : PartialOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄
-      ⦃alsmα : AddLeftStrictMono α⦄ {a b : α}
-      → a < b ↔ ∃ λ (c : α). c > 𝟘 × b ≡ a + c
-  lt_iff_exists_add {a} {b} = (f, g)
-    where
-      f : a < b → ∥ ((c : α) × (c > 𝟘 × b ≡ a + c)) ∥₁
-      f h = obtain (le_iff_exists_add.0 (lt_iff_le-and-ne.0 h).0) λ c hc. ∣ (c,
-          (gt_iff_lt.1
-            (pos_iff_ne-zero.1 λ e. (lt_iff_le-and-ne.0 h).1 (sym (rw (e, add-zero a) at hc))),
-          hc)) ∣₁
-
-      g : ∥ ((c : α) × (c > 𝟘 × b ≡ a + c)) ∥₁ → a < b
-      g h = obtain h λ c hc. rw hc.1 (lt-add_of_pos_right a (gt_iff_lt.0 hc.0))
-
-pub mod CanonicallyOrderedAdd where
-  instance pub to_add_left_mono {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ ⦃leα : Le α⦄
-      ⦃coaα : CanonicallyOrderedAdd α⦄
-      → AddLeftMono α
-  to_add_left_mono {α} =
-      let c : CovariantClass α α (λ x y. x + y) (λ x y. x ≤ᵖ y) = CovariantClass.mk (
-        Covariant.fold λ a b c h.
-          le_iff_exists_add.1
-            (∥∥₁_map (exists_add_of_le h) λ (e, he). (e, rw (he, add_assoc a b e) refl))) in
-      recode c
-
-pub from CanonicallyOrderedAdd use to_add_left_mono as CanonicallyOrderedAdd-to_add_left_mono
-
-pub mod CanonicallyOrderedMul where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance pub to_mul_left_mono :
-        ⦃sgα : Semigroup α⦄ ⦃leα : Le α⦄ ⦃comα : CanonicallyOrderedMul α⦄ → MulLeftMono α
-    to_mul_left_mono =
-        let h : CovariantClass α α ◌*◌ ◌≤ᵖ◌ = CovariantClass.mk (
-          Covariant.fold λ a b c hbc.
-            le_iff_exists_mul.1
-              (obtain (exists_mul_of_le hbc) λ d hd. ∣ (d, rw (hd, mul_assoc a b d)) ∣₁)) in
-        recode h
-
-    pub to_is_ordered_monoid :
-        ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ → IsOrderedMonoid α
-    to_is_ordered_monoid =
-        IsOrderedMonoid.mk (λ a b h c. rw (mul_comm a c, mul_comm b c) (hr a b h c)) hr
-      where
-        hr : (a b : α) → a ≤ b → (c : α) → c * a ≤ c * b
-        hr a b h c =
-            obtain (exists_mul_of_le h)
-              λ d hd. le_iff_exists_mul.1 (∣ (d, rw (hd, mul_assoc c a d)) ∣₁)
-
-pub from CanonicallyOrderedMul use to_mul_left_mono as CanonicallyOrderedMul-to_mul_left_mono
-
-pub mod CanonicallyOrderedAdd where
-  pub to_is_ordered_add_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄
-      ⦃coaα : CanonicallyOrderedAdd α⦄
+pub mod IsOrderedAddMonoid where
+  pub of_AddLeftMono {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃almα : AddLeftMono α⦄
       → IsOrderedAddMonoid α
-  to_is_ordered_add_monoid =
-      IsOrderedAddMonoid.mk (λ _ _. add-le-add_left)
-        λ a b h c.
-          let e₁ : c + a ≡ a + c = add_comm ⦃acmG = AddCommSemigroup.to_add_comm_magma⦄ c a in
-          let e₂ : c + b ≡ b + c = add_comm ⦃acmG = AddCommSemigroup.to_add_comm_magma⦄ c b in
-          rw (e₁, e₂) (add-le-add_left h c)
+  of_AddLeftMono =
+      mk (λ a b h c. rw (add_comm a c, add_comm b c) (Root.add-le-add_right h c))
+        λ a b. Root.add-le-add_right
 
-pub mod CanonicallyOrderedCommMonoid where
-  instance abbrev pub to_unique_units {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃oα : PartialOrder α⦄
-      ⦃comα : CanonicallyOrderedMul α⦄
-      → Unique (α ˣ)
-  to_unique_units = record {
-    to_inhabited = Units.inhabited;
-    uniq' =
-        unfold law in
-        λ a.
-          in_eq (Units.ext (le-one_iff_eq-one.0 (le_of_mul-le_left (le_of_eq (Units.mul-inv a)))));
+pub mod IsOrderedMonoid where
+  pub of_MulLeftMono {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃mlmα : MulLeftMono α⦄
+      → IsOrderedMonoid α
+  of_MulLeftMono =
+      mk (λ a b h c. rw (mul_comm a c, mul_comm b c) (Root.mul-le-mul_right h c))
+        λ a b. Root.mul-le-mul_right
+
+  pub add_le_add_left {ℓ} :
+      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄
+      (add_le_add_left : (a b : α) → a ≤ b → (c : α) → a + c ≤ b + c) (a b : α) (h : a ≤ b) (c : α)
+      → c + a ≤ c + b
+  add_le_add_left α add_le_add_left' a b h c = search add_comm
+
+  pub of_MulRightMono {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃mrmα : MulRightMono α⦄
+      → IsOrderedMonoid α
+  of_MulRightMono =
+      mk (λ a b. Root.mul-le-mul_left)
+        λ a b h c. rw (mul_comm c a, mul_comm c b) (Root.mul-le-mul_left h c)
+
+pub mod IsOrderedAddMonoid where
+  pub of_AddRightMono {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃armα : AddRightMono α⦄
+      → IsOrderedAddMonoid α
+  of_AddRightMono =
+      mk (λ a b. Root.add-le-add_left)
+        λ a b h c. rw (add_comm c a, add_comm c b) (Root.add-le-add_left h c)
+
+pub mod IsOrderedMonoid where
+  instance pub to_mul_left_mono {ℓ} :
+      {α : Type ℓ} ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃omα : IsOrderedMonoid α⦄ → MulLeftMono α
+  unfolding Covariantᵖ
+  to_mul_left_mono ⦃omα⦄ =
+      recode (CovariantClass.mk (in_all₄ λ a x x' bc. omα.mul_le_mul_right' x x' bc a))
+
+pub from IsOrderedMonoid use to_mul_left_mono as IsOrderedMonoid-to_mul_left_mono
+
+pub mod IsOrderedAddMonoid where
+  instance pub to_add_left_mono {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
+      → AddLeftMono α
+  unfolding Covariantᵖ
+  to_add_left_mono ⦃oamα⦄ =
+      recode (CovariantClass.mk (in_all₄ λ a x y h. oamα.add_le_add_right' x y (dec h) a))
+
+pub from IsOrderedAddMonoid use to_add_left_mono as IsOrderedAddMonoid-to_add_left_mono
+
+pub mod IsOrderedMonoid where
+  instance pub to_mul_right_mono {ℓ} :
+      {α : Type ℓ} ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃omα : IsOrderedMonoid α⦄ → MulRightMono α
+  unfolding Covariantᵖ
+  to_mul_right_mono ⦃omα⦄ =
+      recode (CovariantClass.mk (in_all₄ λ a x x' bc. omα.mul_le_mul_left' x x' bc a))
+
+pub from IsOrderedMonoid use to_mul_right_mono as IsOrderedMonoid-to_mul_right_mono
+
+pub mod IsOrderedAddMonoid where
+  instance pub to_add_right_mono {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄
+      → AddRightMono α
+  unfolding Covariantᵖ
+  to_add_right_mono ⦃oamα⦄ =
+      recode (CovariantClass.mk (in_all₄ λ a b c h. oamα.add_le_add_left' b c h a))
+
+pub from IsOrderedAddMonoid use to_add_right_mono as IsOrderedAddMonoid-to_add_right_mono
+
+-- An ordered cancellative additive monoid is an ordered additive
+-- monoid in which addition is cancellative and monotone.
+pub record IsOrderedCancelAddMonoid {ℓ} (α : Type ℓ) ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄
+    : Type ℓ where
+  pub to_is_ordered_add_monoid : IsOrderedAddMonoid α
+  pub open to_is_ordered_add_monoid use *
+  pub le_of_add_le_add_left' : (a b c : α) → a + b ≤ a + c → b ≤ c
+  pub le_of_add_le_add_right' : (a b c : α) → b + a ≤ c + a → b ≤ c
+
+abbrev pub IsOrderedCancelAddMonoidᵖ {ℓ} : (α : Type ℓ) ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ → Ω
+IsOrderedCancelAddMonoidᵖ α = ⟪ IsOrderedCancelAddMonoid α ⟫
+
+pub mod IsOrderedCancelAddMonoid where
+  mod _ {ℓ} {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ where
+    instance abbrev pub encodes : Enc (IsOrderedCancelAddMonoid α)
+    encodes = by_prf λ x _ _. x
+
+    pub mk :
+        ⦃to_is_ordered_add_monoid : IsOrderedAddMonoid α⦄
+        (le_of_add_le_add_left : (a b c : α) → a + b ≤ a + c → b ≤ c)
+        (le_of_add_le_add_right : (a b c : α) → b + a ≤ c + a → b ≤ c)
+        → IsOrderedCancelAddMonoid α
+    mk ⦃to_is_ordered_add_monoid⦄ le_of_add_le_add_left le_of_add_le_add_right = record {
+      to_is_ordered_add_monoid = to_is_ordered_add_monoid;
+      le_of_add_le_add_left' = le_of_add_le_add_left;
+      le_of_add_le_add_right' = le_of_add_le_add_right;
+    }
+
+pub from IsOrderedCancelAddMonoid use encodes as IsOrderedCancelAddMonoid-encodes
+
+instance pub IsOrderedCancelAddMonoid-to_is_ordered_add_monoid {ℓ} :
+    {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃i : IsOrderedCancelAddMonoid α⦄
+    → IsOrderedAddMonoid α
+IsOrderedCancelAddMonoid-to_is_ordered_add_monoid ⦃i⦄ = i.to_is_ordered_add_monoid
+
+pub mod IsOrderedCancelAddMonoid where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ where
+    pub of_defaults :
+        (add_le_add_left : (a b : α) → a ≤ b → (c : α) → a + c ≤ b + c)
+        (le_of_add_le_add_left : (a b c : α) → a + b ≤ a + c → b ≤ c)
+        → IsOrderedCancelAddMonoid α
+    of_defaults add_le_add_left le_of_add_le_add_left = record {
+      to_is_ordered_add_monoid = record {
+        add_le_add_left' = add_le_add_left;
+        add_le_add_right' = λ a b h c. rw (add_comm c a, add_comm c b) (add_le_add_left a b h c);
+      };
+      le_of_add_le_add_left' = le_of_add_le_add_left;
+      le_of_add_le_add_right' =
+          λ a b c h. le_of_add_le_add_left a b c (rw (add_comm b a, add_comm c a) at h);
+    }
+
+    pub le_of_add-le-add_left : ⦃i : IsOrderedCancelAddMonoid α⦄ (a b c : α) → a + b ≤ a + c → b ≤ c
+    le_of_add-le-add_left ⦃i⦄ = i.le_of_add_le_add_left'
+
+    pub le_of_add-le-add_right :
+        ⦃i : IsOrderedCancelAddMonoid α⦄ (a b c : α) → b + a ≤ c + a → b ≤ c
+    le_of_add-le-add_right ⦃i⦄ = i.le_of_add_le_add_right'
+
+-- An ordered cancellative monoid is an ordered monoid in which
+-- multiplication is cancellative and monotone.
+pub record IsOrderedCancelMonoid {ℓ} (α : Type ℓ) ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄
+    : Type ℓ where
+  pub to_is_ordered_monoid : IsOrderedMonoid α
+  pub open to_is_ordered_monoid use *
+  pub le_of_mul_le_mul_left' : (a b c : α) → a * b ≤ a * c → b ≤ c
+  pub le_of_mul_le_mul_right' : (a b c : α) → b * a ≤ c * a → b ≤ c
+
+abbrev pub IsOrderedCancelMonoidᵖ {ℓ} : (α : Type ℓ) ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ → Ω
+IsOrderedCancelMonoidᵖ α = ⟪ IsOrderedCancelMonoid α ⟫
+
+pub mod IsOrderedCancelMonoid where
+  mod _ {ℓ} {α : Type ℓ} ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ where
+    instance abbrev pub encodes : Enc (IsOrderedCancelMonoid α)
+    encodes = by_prf λ x _ _. x
+
+    pub mk :
+        ⦃to_is_ordered_monoid : IsOrderedMonoid α⦄
+        (le_of_mul_le_mul_left : (a b c : α) → a * b ≤ a * c → b ≤ c)
+        (le_of_mul_le_mul_right : (a b c : α) → b * a ≤ c * a → b ≤ c)
+        → IsOrderedCancelMonoid α
+    mk ⦃to_is_ordered_monoid⦄ le_of_mul_le_mul_left le_of_mul_le_mul_right = record {
+      to_is_ordered_monoid = to_is_ordered_monoid;
+      le_of_mul_le_mul_left' = le_of_mul_le_mul_left;
+      le_of_mul_le_mul_right' = le_of_mul_le_mul_right;
+    }
+
+pub from IsOrderedCancelMonoid use encodes as IsOrderedCancelMonoid-encodes
+
+instance pub IsOrderedCancelMonoid-to_is_ordered_monoid {ℓ} :
+    {α : Type ℓ} ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃i : IsOrderedCancelMonoid α⦄
+    → IsOrderedMonoid α
+IsOrderedCancelMonoid-to_is_ordered_monoid ⦃i⦄ = i.to_is_ordered_monoid
+
+pub mod IsOrderedCancelMonoid where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ where
+    pub of_defaults :
+        (mul_le_mul_left : (a b : α) → a ≤ b → (c : α) → a * c ≤ b * c)
+        (le_of_mul_le_mul_left : (a b c : α) → a * b ≤ a * c → b ≤ c)
+        → IsOrderedCancelMonoid α
+    of_defaults mul_le_mul_left le_of_mul_le_mul_left = record {
+      to_is_ordered_monoid = record {
+        mul_le_mul_left' = mul_le_mul_left;
+        mul_le_mul_right' = λ a b h c. rw (mul_comm c a, mul_comm c b) (mul_le_mul_left a b h c);
+      };
+      le_of_mul_le_mul_left' = le_of_mul_le_mul_left;
+      le_of_mul_le_mul_right' =
+          λ a b c h. le_of_mul_le_mul_left a b c (rw (mul_comm b a, mul_comm c a) at h);
+    }
+
+    pub le_of_mul-le-mul_left : ⦃i : IsOrderedCancelMonoid α⦄ (a b c : α) → a * b ≤ a * c → b ≤ c
+    le_of_mul-le-mul_left ⦃i⦄ = i.le_of_mul_le_mul_left'
+
+    pub le_of_mul-le-mul_right : ⦃i : IsOrderedCancelMonoid α⦄ (a b c : α) → b * a ≤ c * a → b ≤ c
+    le_of_mul-le-mul_right ⦃i⦄ = i.le_of_mul_le_mul_right'
+
+instance pub ordered_add_of_is_ordered_cancel_add_monoid {ℓ} :
+    {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃ocamα : IsOrderedCancelAddMonoid α⦄
+    → Grind.OrderedAdd α
+ordered_add_of_is_ordered_cancel_add_monoid ⦃ocamα⦄ =
+    Grind.OrderedAdd.mk
+      λ a b c. (λ h. ocamα.add_le_add_left' a b h c, ocamα.le_of_add_le_add_right' c a b)
+
+pub mod IsOrderedCancelAddMonoid where
+  instance pub to_add_left_reflect_le {ℓ} :
+      {α : Type ℓ} ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃ocamα : IsOrderedCancelAddMonoid α⦄
+      → AddLeftReflectLe α
+  to_add_left_reflect_le = search le_of_add-le-add_left
+
+pub from IsOrderedCancelAddMonoid use
+    to_add_left_reflect_le as IsOrderedCancelAddMonoid-to_add_left_reflect_le
+
+pub mod IsOrderedCancelMonoid where
+  instance pub to_mul_left_reflect_le {ℓ} :
+      {α : Type ℓ} ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃ocmα : IsOrderedCancelMonoid α⦄
+      → MulLeftReflectLe α
+  to_mul_left_reflect_le = search le_of_mul-le-mul_left
+
+pub from IsOrderedCancelMonoid use
+    to_mul_left_reflect_le as IsOrderedCancelMonoid-to_mul_left_reflect_le
+
+pub mod IsOrderedCancelAddMonoid where
+  instance pub to_add_left_reflect_lt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
+      ⦃ocamα : IsOrderedCancelAddMonoid α⦄
+      → AddLeftReflectLt α
+  unfolding Contravariantᵖ
+  to_add_left_reflect_lt {α} = recode (
+      ContravariantClass.mk {r = λ x y. x <ᵖ y} (
+        Contravariant.lt_of_Contravariant-le α α (λ x y. x + y)
+          (in_all₄ λ a b c. AddLeftReflectLe.le_of_add-le-add_left)))
+
+pub from IsOrderedCancelAddMonoid use
+    to_add_left_reflect_lt as IsOrderedCancelAddMonoid-to_add_left_reflect_lt
+
+pub mod IsOrderedCancelMonoid where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : PartialOrder α⦄
+      ⦃ocmα : IsOrderedCancelMonoid α⦄ where
+    instance pub to_mul_left_reflect_lt : MulLeftReflectLt α
+    unfolding Contravariantᵖ
+    to_mul_left_reflect_lt = recode (
+        ContravariantClass.mk {r = λ x y. x <ᵖ y} (
+          Contravariant.lt_of_Contravariant-le α α (λ x y. x * y)
+            (in_all₄ λ a b c. MulLeftReflectLe.le_of_mul-le-mul_left')))
+
+    pub to_mul_right_reflect_lt : MulRightReflectLt α
+    to_mul_right_reflect_lt =
+        recode (
+          contravariant_swap_mul_of_contravariant_mul α ◌<ᵖ◌ ⦃conN = recode to_mul_left_reflect_lt⦄)
+
+pub from IsOrderedCancelMonoid use
+    to_mul_left_reflect_lt as IsOrderedCancelMonoid-to_mul_left_reflect_lt
+
+pub mod IsOrderedCancelAddMonoid where
+  pub to_add_right_reflect_lt {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
+      ⦃ocamα : IsOrderedCancelAddMonoid α⦄
+      → AddRightReflectLt α
+  to_add_right_reflect_lt {α} = recode (
+      contravariant_swap_add_of_contravariant_add α ◌<ᵖ◌
+        ⦃conN = recode (to_add_left_reflect_lt {α = α})⦄)
+
+pub mod IsOrderedCancelMonoid where
+  instance pub to_is_cancel_mul {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : PartialOrder α⦄
+      ⦃ocmα : IsOrderedCancelMonoid α⦄
+      → IsCancelMul α
+  to_is_cancel_mul = record {
+    to_is_left_cancel_mul = IsLeftCancelMul.mk λ x. Injective.fold λ _ _ h.
+        le_antisymm (le_of_mul-le-mul_left' (le_of_eq h)) (le_of_mul-le-mul_left' (ge_of_eq h));
+    to_is_right_cancel_mul = IsRightCancelMul.mk λ x. Injective.fold λ _ _ h.
+        le_antisymm (le_of_mul-le-mul_right' (le_of_eq h)) (le_of_mul-le-mul_right' (ge_of_eq h));
   }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃oα : PartialOrder α⦄
-      ⦃coaα : CanonicallyOrderedAdd α⦄ where
-    pub to_unique_add_units-uniq : (a : AddUnits α) → a ≐ default
-    to_unique_add_units-uniq a = in_eq (AddUnits.ext (nonpos_iff_eq-zero.0 (le_of_add-le_left (
-        le_of_eq (AddUnits.add-neg a)))))
+pub from IsOrderedCancelMonoid use to_is_cancel_mul as IsOrderedCancelMonoid-to_is_cancel_mul
 
-    instance abbrev pub to_unique_add_units : Unique (AddUnits α)
-    to_unique_add_units = record {
-      to_inhabited = AddUnits.inhabited;
-      uniq' = to_unique_add_units-uniq;
-    }
+pub mod IsOrderedCancelAddMonoid where
+  instance pub to_is_cancel_add {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
+      ⦃ocamα : IsOrderedCancelAddMonoid α⦄
+      → IsCancelAdd α
+  unfolding Injectiveᵖ
+  to_is_cancel_add =
+      IsCancelAdd.mk
+        ⦃to_is_left_cancel_add = IsLeftCancelAdd.mk (dec (
+            in_all₄ λ a x y e. in_eq (
+              le_antisymm (Root.le_of_add-le-add_left (le_of_eq (out_eq e)))
+                (Root.le_of_add-le-add_left (ge_of_eq (out_eq e))))))⦄
+        ⦃to_is_right_cancel_add = IsRightCancelAdd.mk (dec (
+            in_all₄ λ a x y e. in_eq (
+              le_antisymm (Root.le_of_add-le-add_right (le_of_eq (out_eq e)))
+                (Root.le_of_add-le-add_right (ge_of_eq (out_eq e))))))⦄
 
-pub from CanonicallyOrderedCommMonoid use
-    to_unique_units as CanonicallyOrderedCommMonoid-to_unique_units,
-    to_unique_add_units as CanonicallyOrderedCommMonoid-to_unique_add_units
+pub from IsOrderedCancelAddMonoid use to_is_cancel_add as IsOrderedCancelAddMonoid-to_is_cancel_add
+
+pub mod IsOrderedCancelMonoid where
+  pub of_mul-lt-mul_left {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : LinearOrder α⦄
+      (hmul : (a b c : α) → b < c → a * b < a * c)
+      → IsOrderedCancelMonoid α
+  of_mul-lt-mul_left {α} hmul = mk ⦃to_is_ordered_monoid = IsOrderedMonoid.mk mr ml⦄ cl cr
+    where
+      ml : (a b : α) → a ≤ b → (c : α) → c * a ≤ c * b
+      ml a b h c =
+          or_elim (eq-or-lt_of_le h) (λ e. rw e (Std.le_refl _)) λ l. le_of_lt (hmul c a b l)
+
+      mr : (a b : α) → a ≤ b → (c : α) → a * c ≤ b * c
+      mr a b h c = rw (mul_comm a c, mul_comm b c) (ml a b h c)
+
+      cl : (a b c : α) → a * b ≤ a * c → b ≤ c
+      cl a b c h = suppose_not λ n. not-le.1 (hmul a c b (not-le.0 n)) h
+
+      cr : (a b c : α) → b * a ≤ c * a → b ≤ c
+      cr a b c h = cl a b c (rw (mul_comm a b, mul_comm a c) h)
+
+pub mod IsOrderedCancelAddMonoid where
+  pub of_add-lt-add_left {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄
+      (hadd : (a b c : α) → b < c → a + b < a + c)
+      → IsOrderedCancelAddMonoid α
+  of_add-lt-add_left {α} hadd = mk ⦃to_is_ordered_add_monoid = IsOrderedAddMonoid.mk mr ml⦄ cl cr
+    where
+      ml : (a b : α) → a ≤ b → (c : α) → c + a ≤ c + b
+      ml a b h c =
+          or_elim (eq-or-lt_of_le h) (λ e. rw e (Std.le_refl _)) λ l. le_of_lt (hadd c a b l)
+
+      mr : (a b : α) → a ≤ b → (c : α) → a + c ≤ b + c
+      mr a b h c = rw (add_comm a c, add_comm b c) (ml a b h c)
+
+      cl : (a b c : α) → a + b ≤ a + c → b ≤ c
+      cl a b c h = suppose_not λ n. not-le.1 (hadd a c b (not-le.0 n)) h
+
+      cr : (a b c : α) → b + a ≤ c + a → b ≤ c
+      cr a b c h = cl a b c (rw (add_comm a b, add_comm a c) h)
 
 mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub one-lt-mul_iff :
-      ⦃mα : CommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ {a b : α}
-      → 𝟙 < a * b ↔ 𝟙 < a ∨₁ 𝟙 < b
-  one-lt-mul_iff = Iff.trans one-lt_iff_ne-one (
-      Iff.trans (Iff.not mul-eq-one)
-        (Iff.trans not-and-or (Iff.or (Iff.symm one-lt_iff_ne-one) (Iff.symm one-lt_iff_ne-one))))
+  pub nonneg_add_self_iff :
+      ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄ {a : α}
+      → 𝟘 ≤ a + a ↔ 𝟘 ≤ a
+  nonneg_add_self_iff {a} =
+      (λ h. suppose_not λ n. let l : a < 𝟘 = not-le.0 n in not-le.1 (add-neg' l l) h,
+        λ h. add_nonneg h h)
 
-  pub add-pos_iff :
-      ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b : α}
-      → 𝟘 < a + b ↔ 𝟘 < a ∨₁ 𝟘 < b
-  add-pos_iff = iff_by (simp (pos_iff_ne-zeroᵖ, add-eq-zeroᵖ, not-and-orᵖ))
+  pub one-le-mul_self_iff :
+      ⦃mα : CommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ {a : α} → 𝟙 ≤ a * a ↔ 𝟙 ≤ a
+  one-le-mul_self_iff {a} =
+      (λ h. suppose_not λ n. let l : a < 𝟙 = not-le.0 n in not-le.1 (mul-lt-one' l l) h,
+        λ h. one-le-mul h h)
 
-  pub add-pos_iffᵖ :
-      ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ {a b : α}
-      → 𝟘 <ᵖ a + b ≡ 𝟘 <ᵖ a ∨ᵖ 𝟘 <ᵖ b
-  add-pos_iffᵖ {a} {b} = eqv (add-pos_iff {a = a} {b = b})
+  pub pos-add_self_iff :
+      ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄ {a : α}
+      → 𝟘 < a + a ↔ 𝟘 < a
+  pos-add_self_iff {a} =
+      (λ h. suppose_not λ n. let l : a ≤ 𝟘 = not-lt.0 n in not-lt.1 (add_nonpos l l) h,
+        λ h. add-pos' h h)
 
-  pub min-add_distrib :
-      ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ (a b c : α)
-      → a ⊓ (b + c) ≡ a ⊓ (a ⊓ b + a ⊓ c)
-  min-add_distrib a b c =
-      or_elim (le_total a b)
-        (λ hb. rw (inf_of_le_left (le-add_right hb), inf_of_le_left hb,
-          inf_of_le_left (self_le-add_right a (a ⊓ c))))
-        λ hb.
-          or_elim (le_total a c)
-            (λ hc. rw (inf_of_le_left (le-add_left hc), inf_of_le_left hc,
-              inf_of_le_left (self_le-add_left a (a ⊓ b))))
-            λ hc. rw (inf_of_le_right hb, inf_of_le_right hc)
+  pub one-lt-mul_self_iff :
+      ⦃mα : CommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ {a : α} → 𝟙 < a * a ↔ 𝟙 < a
+  one-lt-mul_self_iff = (λ h. suppose_not λ n. let k = not-lt.0 n in not-lt.1 (mul-le-one' k k) h,
+      λ h. one-lt-mul'' h h)
 
-  pub min-mul_distrib :
-      ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ (a b c : α)
-      → a ⊓ b * c ≡ a ⊓ (a ⊓ b) * (a ⊓ c)
-  min-mul_distrib a b c =
-      or_elim (le_total a b)
-        (λ hb. rw (inf_of_le_left (le-mul_right hb), inf_of_le_left hb,
-          inf_of_le_left (self_le-mul_right a (a ⊓ c))))
-        λ hb.
-          or_elim (le_total a c)
-            (λ hc. rw (inf_of_le_left (le-mul_left hc), inf_of_le_left hc,
-              inf_of_le_left (self_le-mul_left a (a ⊓ b))))
-            λ hc. rw (inf_of_le_right hb, inf_of_le_right hc)
+  pub add_self_nonpos_iff :
+      ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄ {a : α}
+      → a + a ≤ 𝟘 ↔ a ≤ 𝟘
+  add_self_nonpos_iff = (λ h. suppose_not λ n. not-le.1 (pos-add_self_iff.1 (not-le.0 n)) h,
+      λ h. suppose_not λ n. not-le.1 (pos-add_self_iff.0 (not-le.0 n)) h)
 
-  pub min-mul_distrib' :
-      ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ (a b c : α)
-      → a * b ⊓ c ≡ (a ⊓ c) * (b ⊓ c) ⊓ c
-  min-mul_distrib' a b c =
-      rw (min_comm (a * b) c, min_comm a c, min_comm b c, min_comm _ c) (min-mul_distrib c a b)
+  pub mul_self_le-one_iff :
+      ⦃mα : CommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ {a : α} → a * a ≤ 𝟙 ↔ a ≤ 𝟙
+  mul_self_le-one_iff = Contrapose.contrapose_iff₁ (simp not-le one-lt-mul_self_iff)
 
-  pub min-add_distrib' :
-      ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ (a b c : α)
-      → (a + b) ⊓ c ≡ (a ⊓ c + b ⊓ c) ⊓ c
-  min-add_distrib' a b c =
-      rw (min_comm (a + b) c, min_comm a c, min_comm b c, min_comm _ c) (min-add_distrib c a b)
+  pub add_self_neg_iff :
+      ⦃mα : AddCommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃oamα : IsOrderedAddMonoid α⦄ {a : α}
+      → a + a < 𝟘 ↔ a < 𝟘
+  add_self_neg_iff = (λ h. suppose_not λ n. not-lt.1 (nonneg_add_self_iff.1 (not-lt.0 n)) h,
+      λ h. suppose_not λ n. not-lt.1 (nonneg_add_self_iff.0 (not-lt.0 n)) h)
 
-  pub bot-eq-one' :
-      ⦃mα : Monoid α⦄ ⦃oα : LinearOrder α⦄ ⦃comα : CanonicallyOrderedMul α⦄ ⦃oα' : OrderBot α⦄
-      → ⊥ₒ {α = α} ≡ 𝟙
-  bot-eq-one' = bot-eq-one
-
-  pub bot-eq-zero' :
-      ⦃mα : AddMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃oα' : OrderBot α⦄
-      → ⊥ₒ {α = α} ≡ 𝟘
-  bot-eq-zero' = bot-eq-zero
+  pub mul_self_lt-one_iff :
+      ⦃mα : CommMonoid α⦄ ⦃oα : LinearOrder α⦄ ⦃omα : IsOrderedMonoid α⦄ {a : α} → a * a < 𝟙 ↔ a < 𝟙
+  mul_self_lt-one_iff =
+      Contrapose.contrapose_iff₁
+        (Iff.trans not-lt (Iff.trans one-le-mul_self_iff (Iff.symm not-lt)))
 
 -- ── rulesets
-pub ruleset simps = (self_le-add_right, self_le-add_rightᵖ, self_le-add_left, one-lt-mul_iff,
-    self_le-mul_right, self_le-mul_left, add-pos_iff, add-pos_iffᵖ, bot-eq-zero', bot-eq-one')
+pub ruleset simps = (pos-add_self_iff, nonneg_add_self_iff, add_self_neg_iff, add_self_nonpos_iff,
+    one-lt-mul_self_iff, mul_self_le-one_iff, one-le-mul_self_iff, mul_self_lt-one_iff)

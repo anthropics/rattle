@@ -1,271 +1,244 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A look at a function, before anything is done to it, for a loop that `hold` may take. What makes
-//! a copy possible changes the function, and that costs where no copy follows.
+//! Runs several turns of a loop at once, as the lanes of vectors. A jump into a block that is a
+//! counted loop first makes some tests, and goes through a wide loop where they hold. The old loop
+//! takes the turns that are left. `README.md` has the stages.
 
+#![targets("x86_64-linux")]
+#![total]
+
+mod body;
+mod bounds;
+pub mod chain;
+mod copying;
+mod flags;
+mod groups;
+mod hold;
+mod ranges;
+mod roles;
+mod rows;
+mod sums;
+mod turn;
+mod wide;
+mod widths;
+
+ghost { from Rattle.expand_theory.specs.Expanded use Expanded };
+ghost { from Rattle.mid.specs.Graph use graph };
 ghost { from Rattle.mid.specs.Grown use Sized };
+ghost { from Rattle.mid.specs.Shape use Below, Shaped };
+ghost { from Rattle.mid.specs.TheConstants use REGS };
+ghost { from Rattle.mid_func.specs.Filled use Room, ids_of };
+ghost { from Rattle.vector.specs.Readers use Inner, Marked, Noted };
+ghost { from Rattle.vector.specs.Sizes use PlanSized, TablesSized };
+ghost { from Rattle.vector.specs.View use Found };
 
-use crate::ranges::access;
-use crate::turn::{ROWS, written};
+use copying::copy_block;
+use expand::sites::Lines;
+use hold::scan;
 use ids::Label;
-use mid::{Addr, Base, Func, Index, Inst, Reg, Term};
+use mid::{Func, LaneSet, REGS, Reg};
+use mid_func::operand::{reg, same};
+use mid_func::regs;
+use mid_func::regs::Regs;
+use turn::Turn;
+pub use turn::takes_line;
+use wide::gain;
 
-/// The most blocks of a loop that `may_hold` follows.
-const MAX_CHAIN: usize = 64;
+/// What is known of the loop in hand.
+#[derive(Drop)]
+pub struct Plan {
+    pub roles: roles::Roles,
+    pub bounds: bounds::Bounds,
+    pub widths: widths::Widths,
+    pub ranges: ranges::Ranges,
+}
 
-/// Whether the block is one that no turn goes on from, as a failed bounds check is.
-fn is_dead_end(f: &Func, b: Label) -> bool
-    requires { Sized f.now }
+impl Plan {
+    fn new() -> Plan
+        ensures { PlanSized result }
+    {
+        Plan {
+            roles: roles::Roles::new(),
+            bounds: bounds::Bounds::new(),
+            widths: widths::Widths::new(),
+            ranges: ranges::Ranges::new(),
+        }
+    }
+}
+
+/// The blocks that read a register.
+#[derive(Clone, Copy)]
+pub enum Readers {
+    None,
+    One { block: Label },
+    Many,
+}
+
+#[derive(Drop)]
+pub struct Tables {
+    pub plan: Plan,
+    pub readers: [Readers; REGS],
+    pub list: Regs,
+    pub lines: Lines,
+    /// The turns that the loop in hand seems to take.
+    pub most: Option<u64>,
+    /// This round is for the short runs of loops that only test bytes.
+    pub laps: bool,
+}
+
+impl Tables {
+    /// Makes the plan and the list anew, so that no clause speaks of the last function.
+    fn reset(&mut self)
+        ensures { TablesSized self.new }
+    {
+        self.plan = Plan::new();
+        self.list = Regs::new();
+    }
+
+    fn note_listed(&mut self, block: Label)
+        requires { TablesSized self.old × Below REGS (ids_of self.old.list) }
+        ensures { TablesSized self.new × Marked self.old self.new block.id }
+    {
+        for k in 0..self.list.len {
+            let seen = &mut self.readers[self.list.regs[k].id as usize];
+            *seen = match *seen {
+                Readers::None => Readers::One { block },
+                Readers::One { block: other } if other.id == block.id => Readers::One { block },
+                _ => Readers::Many,
+            };
+        }
+    }
+
+    /// Whether only the turn reads the register, after writing it.
+    fn is_inner(&self, f: &Func, t: &Turn, r: Reg) -> bool
+        requires { Found f.now t.now × TablesSized self.now × Noted f.now self.now × (r.id < REGS) }
+        ensures { result ≡ true → Inner f.now t.now r.id }
+    {
+        let is_local = match self.readers[r.id as usize] {
+            Readers::None => true,
+            Readers::One { block } => block.id == t.head.id,
+            Readers::Many => false,
+        };
+        is_local && r.id != t.count.id && !same(t.end, reg(r)) && !t.is_carried(f, r)
+    }
+
+    fn note_readers(&mut self, f: &Func)
+        requires { Sized f.now × Shaped f.now × TablesSized self.old }
+        ensures { TablesSized self.new × Noted f.now self.new }
+    {
+        let r_end = f.nregs;
+        for r in 0..r_end {
+            self.readers[r] = Readers::None;
+        }
+        let _kept = r_end; // The loop's invariant reads this.
+        let b_end = f.nblocks;
+        let mut b = 0;
+        while b < b_end {
+            let block = Label { id: b as u32 };
+            let insts = f.blocks[b].insts;
+            let row_end = insts.first + insts.len;
+            for row in insts.first..row_end {
+                regs::reads(f, &f.insts[row as usize], &mut self.list);
+                self.note_listed(block);
+            }
+            let _kept = row_end; // The loop's invariant reads this.
+            regs::term_reads(f, &f.blocks[b].term, &mut self.list);
+            self.note_listed(block);
+            b += 1;
+        }
+        let _kept = b_end; // The loop's invariant reads this.
+    }
+}
+
+/// Whether some block may be a loop that is worth a look.
+fn has_turn(f: &Func, list: &mut Regs, holds: bool) -> bool
+    requires { Sized f.now × Shaped f.now × Room list.old }
+    ensures { Room list.new }
 {
-    if b.id as usize >= f.nblocks {
+    for b in 0..f.nblocks {
+        if let Some(t) = turn::find(f, Label { id: b as u32 }, list, turn::most_rows(holds)) {
+            if gain::may_gain(f, &t, holds) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Writes `f` to `out`, and returns whether a loop got a loop before it: a wide one or, with
+/// `holds`, a copy that holds cells in registers.
+fn rewrite<'a>(
+    f: &'a Func,
+    out: &'a mut Func,
+    set: &'a LaneSet,
+    t: &mut Tables,
+    holds: bool,
+) -> bool
+    requires { Sized f.now × Shaped f.now × Sized out.old }
+    ensures { Sized out.new × (result ≡ true → Expanded (graph f.now) (graph out.new)) }
+{
+    t.reset();
+    if !has_turn(f, &mut t.list, holds) {
         return false;
     }
-    if let Term::Stuck = f.blocks[b.id as usize].term {
-        true
-    } else {
-        false
+    t.lines.fill(f);
+    t.note_readers(f);
+    expand::copy_tables(f, out);
+    let mut changed = false;
+    for b in 0..f.nblocks {
+        changed |= copy_block(f, out, set, t, Label { id: b as u32 }, holds);
     }
+    changed && !out.full
 }
 
-/// The block that follows, if there is one way on.
-fn next_of(f: &Func, b: Label) -> Option<Label>
-    requires { Sized f.now }
+/// Writes `f` to `out`, and returns whether a loop got a wide loop before it. With `laps` it takes
+/// only the short runs of loops that test bytes, whose long runs a call without it has taken.
+pub fn vectorize<'a>(
+    f: &'a Func,
+    out: &'a mut Func,
+    set: &'a LaneSet,
+    t: &mut Tables,
+    laps: bool,
+) -> bool
+    requires { Sized f.now × Shaped f.now × Sized out.old }
+    ensures { Sized out.new × (result ≡ true → Expanded (graph f.now) (graph out.new)) }
 {
-    if b.id as usize >= f.nblocks {
-        return None;
-    }
-    match f.blocks[b.id as usize].term {
-        Term::Jump { to } => Some(to),
-        Term::Branch { yes, no, .. } => {
-            if is_dead_end(f, yes) {
-                Some(no)
-            } else if is_dead_end(f, no) {
-                Some(yes)
-            } else {
-                None
-            }
-        }
-        _ => None,
-    }
+    t.laps = laps;
+    rewrite(f, out, set, t, false)
 }
 
-/// Whether the block ends by going back to `head`.
-fn goes_back(f: &Func, b: Label, head: Label) -> bool
-    requires { Sized f.now }
-{
-    if b.id as usize >= f.nblocks {
-        return false;
-    }
-    if let Term::Branch { yes, no, .. } = f.blocks[b.id as usize].term {
-        return yes.id == head.id || no.id == head.id;
-    }
-    false
-}
-
-/// How many blocks lead from `head` back to it, each to the next. `tidy` may make such a chain one
-/// block, and so a turn. 0 if there is no chain.
-fn chain_of(f: &Func, head: Label) -> usize
-    requires { Sized f.now }
-{
-    let mut b = head;
-    for n in 0..MAX_CHAIN {
-        if goes_back(f, b, head) {
-            return n + 1;
-        }
-        match next_of(f, b) {
-            Some(to) => b = to,
-            None => return 0,
-        }
-    }
-    0
-}
-
-/// The line at the row of the block, if it has one.
-fn line_at(f: &Func, b: Label, row: usize) -> Option<Inst>
-    requires { Sized f.now }
-{
-    if b.id as usize >= f.nblocks {
-        return None;
-    }
-    let lines = f.blocks[b.id as usize].insts;
-    if row >= lines.len as usize {
-        return None;
-    }
-    let at = lines.first as usize + row;
-    if at >= f.ninsts {
-        return None;
-    }
-    Some(f.insts[at])
-}
-
-/// How many lines the block has.
-fn lines_in(f: &Func, b: Label) -> usize
-    requires { Sized f.now }
-{
-    if b.id as usize >= f.nblocks {
-        return 0;
-    }
-    f.blocks[b.id as usize].insts.len as usize
-}
-
-/// Whether the lines of the `n` blocks from `head` fit in a turn.
-fn chain_fits(f: &Func, head: Label, n: usize) -> bool
-    requires { Sized f.now }
-{
-    let (mut b, mut room) = (head, ROWS);
-    for counter in 0..n {
-        let lines = lines_in(f, b);
-        if lines > room {
-            return false;
-        }
-        room -= lines;
-        b = match next_of(f, b) {
-            Some(to) => to,
-            None => return true,
-        };
-    }
-    true
-}
-
-/// Whether a line of the `n` blocks from `head` writes the register.
-fn chain_writes(f: &Func, head: Label, n: usize, r: Reg) -> bool
-    requires { Sized f.now }
-{
-    let mut b = head;
-    for counter in 0..n {
-        for row in 0..lines_in(f, b) {
-            if let Some(inst) = line_at(f, b, row) {
-                if let Some(d) = written(inst) {
-                    if d.id == r.id {
-                        return true;
-                    }
-                }
-            }
-        }
-        b = match next_of(f, b) {
-            Some(to) => to,
-            None => return false,
-        };
-    }
-    false
-}
-
-/// Whether the address looks to stay in place over the turns of the chain.
-fn stays(f: &Func, head: Label, n: usize, a: Addr) -> bool
-    requires { Sized f.now }
-{
-    if let Index::Scaled { reg, .. } = a.index {
-        if chain_writes(f, head, n, reg) {
-            return false;
-        }
-    }
-    match a.base {
-        Base::Reg { reg } => !chain_writes(f, head, n, reg),
-        _ => true,
-    }
-}
-
-/// Whether the chain looks to have a cell that is worth a register: it stores, and two of its
-/// accesses stay in place, at least one of them a load.
-fn chain_may_hold(f: &Func, head: Label, n: usize) -> bool
-    requires { Sized f.now }
-{
-    let (mut b, mut stores, mut fixed, mut read, mut worth) = (head, false, false, false, false);
-    for counter in 0..n {
-        for row in 0..lines_in(f, b) {
-            if let Some(inst) = line_at(f, b, row) {
-                if let Some(a) = access(inst) {
-                    stores |= a.stores;
-                    if stays(f, head, n, a.addr) {
-                        read |= !a.stores;
-                        worth |= read && (a.stores || fixed);
-                        fixed = true;
-                    }
-                    if stores && worth {
-                        return true;
-                    }
-                }
-            }
-        }
-        if let Some(to) = next_of(f, b) {
-            b = to;
-        }
-    }
-    false
+/// Whether some loop looks as if it may lap.
+pub fn may_lap(f: &Func) -> bool {
+    wide::some_join_tests(f)
 }
 
 /// Whether some loop looks to have a cell that a copy would hold.
 pub fn may_hold(f: &Func) -> bool
     requires { Sized f.now }
 {
-    for b in 0..f.nblocks {
-        let head = Label { id: b as u32 };
-        let n = chain_of(f, head);
-        if n != 0 && chain_fits(f, head, n) && chain_may_hold(f, head, n) {
-            return true;
-        }
-    }
-    false
+    scan::may_hold(f)
 }
 
-/// Whether the block, a loop of its own, stores at a place that stays and at one that moves, and
-/// loads from none that stays.
-fn stores_in_place(f: &Func, head: Label) -> bool
-    requires { Sized f.now }
-{
-    let (mut stay, mut step) = (false, false);
-    for row in 0..lines_in(f, head) {
-        if let Some(inst) = line_at(f, head, row) {
-            if let Some(a) = access(inst) {
-                let is_fixed = stays(f, head, 1, a.addr);
-                if is_fixed && !a.stores {
-                    return false;
-                }
-                stay |= is_fixed;
-                step |= a.stores && !is_fixed;
-            }
-        }
-    }
-    stay && step
-}
-
-/// Whether some loop may be wide once a store leaves it, as that of a vector's length does.
-pub fn may_sink(f: &Func) -> bool
-    requires { Sized f.now }
-{
-    for b in 0..f.nblocks {
-        let head = Label { id: b as u32 };
-        if goes_back(f, head, head) && chain_fits(f, head, 1) && stores_in_place(f, head) {
-            return true;
-        }
-    }
-    false
-}
-
-/// The most bytes of a copy that lanes may take as words.
-const MAX_COPIED: u32 = 16;
-
-fn copies_words(f: &Func, head: Label) -> bool
-    requires { Sized f.now }
-{
-    for row in 0..lines_in(f, head) {
-        if let Some(Inst::Copy { len, .. }) = line_at(f, head, row) {
-            return len <= MAX_COPIED;
-        }
-    }
-    false
-}
-
-/// Whether some loop of one block may be wide once its short copy is loads and stores.
+/// Whether some loop looks to have a copy that keeps it from being wide.
 pub fn may_part(f: &Func) -> bool
     requires { Sized f.now }
 {
-    for b in 0..f.nblocks {
-        let head = Label { id: b as u32 };
-        if goes_back(f, head, head) && copies_words(f, head) {
-            return true;
-        }
-    }
-    false
+    scan::may_part(f)
+}
+
+/// Whether some loop looks to have a store that keeps it from being wide.
+pub fn may_sink(f: &Func) -> bool
+    requires { Sized f.now }
+{
+    scan::may_sink(f)
+}
+
+/// Writes `f` to `out`, and returns whether a loop got a copy before it that holds cells.
+pub fn hold<'a>(f: &'a Func, out: &'a mut Func, set: &'a LaneSet, t: &mut Tables) -> bool
+    requires { Sized f.now × Shaped f.now × Sized out.old }
+    ensures { Sized out.new × (result ≡ true → Expanded (graph f.now) (graph out.new)) }
+{
+    t.laps = false;
+    rewrite(f, out, set, t, true)
 }

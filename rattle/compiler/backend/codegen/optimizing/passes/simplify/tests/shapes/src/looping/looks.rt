@@ -1,88 +1,108 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-// A join is copied for the way in that decides the test after its own.
+//! Loops that look each key up in a table.
+
 use crate::Run;
-use crate::lines::{at, bin, branch, branches, done, jump, local, open, set, store, words};
-use ids::Label;
-use machine::Width;
-use mid::{BinOp, Cond, Func, Reg, Term};
+use crate::lines::{at, bin, branch, give, jump, load, local, loops, open, set, words};
+use ids::FnId;
+use machine::{Scale, Width};
+use mid::{Addr, Base, BinOp, Cond, Func, Index, Inst, Reg};
 use mid_func::build;
 use mid_func::operand::{imm, reg};
 
-const LEN: Reg = Reg { id: 1 };
+const TABLE: Reg = Reg { id: 0 };
 
-/// Two forks, one in the other, which take the rounds that come before such copies. Returns the
-/// block after them.
-fn forks(f: &mut Func, entry: Label) -> Label {
-    let (outer, inner, other) = (build::label(f), build::label(f), build::label(f));
-    let (rest, met, after) = (build::label(f), build::label(f), build::label(f));
-    let word = local(f);
-    branch(f, entry, words(Cond::Ult, LEN, imm(7)), outer, rest);
-    build::start(f, outer);
-    branch(
-        f,
-        outer,
-        words(Cond::Ult, Reg { id: 2 }, imm(9)),
-        inner,
-        other,
-    );
-    for (arm, gives, to) in [(inner, 2, met), (other, 3, met), (rest, 4, after)] {
-        build::start(f, arm);
-        set(f, word, reg(Reg { id: gives }));
-        jump(f, arm, to);
+const KEYS: Reg = Reg { id: 1 };
+
+const COUNT: Reg = Reg { id: 2 };
+
+const LEN: Reg = Reg { id: 3 };
+
+fn item(base: Reg, index: Reg) -> Addr {
+    Addr {
+        base: Base::Reg { reg: base },
+        index: Index::Scaled {
+            reg: index,
+            scale: Scale::X8,
+        },
+        disp: 0,
     }
-    build::start(f, met);
-    jump(f, met, after);
-    build::start(f, after);
-    store(f, Width::W64, at(Reg { id: 0 }, 16), reg(word));
-    after
 }
 
-/// Stores the counter while it is below the length, and else another number, if that is below
-/// `bound`.
-fn picks(f: &mut Func, bound: Reg) {
-    let first = open(f, 5);
-    let (head, below, past) = (build::label(f), build::label(f), build::label(f));
-    let (join, check, turn) = (build::label(f), build::label(f), build::label(f));
-    let (after, trap) = (build::label(f), build::label(f));
-    let (count, word) = (local(f), local(f));
-    let entry = forks(f, first);
-    set(f, count, imm(0));
+/// Reads the mask and the items from the table, and calls unless the item stands so to the key.
+fn calls_unless(f: &mut Func, cond: Cond) {
+    let entry = open(f, 4);
+    let (i, sum, key) = (local(f), local(f), local(f));
+    let (slot, items, found) = (local(f), local(f), local(f));
+    let (head, hit, miss) = (build::label(f), build::label(f), build::label(f));
+    let (next, after) = (build::label(f), build::label(f));
+    set(f, i, imm(0));
+    set(f, sum, imm(0));
     jump(f, entry, head);
     build::start(f, head);
-    branch(f, head, words(Cond::Ult, count, reg(LEN)), below, past);
-    build::start(f, below);
-    store(f, Width::W8, at(Reg { id: 0 }, 8), imm(1));
-    set(f, word, reg(count));
-    jump(f, below, join);
-    build::start(f, past);
-    store(f, Width::W8, at(Reg { id: 0 }, 9), imm(1));
-    set(f, word, reg(Reg { id: 2 }));
-    jump(f, past, join);
-    build::start(f, join);
-    branch(
-        f,
-        join,
-        words(Cond::Ne, word, reg(Reg { id: 3 })),
-        check,
-        after,
-    );
-    build::start(f, check);
-    branch(f, check, words(Cond::Ult, word, reg(bound)), turn, trap);
-    build::start(f, turn);
-    store(f, Width::W64, at(Reg { id: 0 }, 0), reg(word));
-    bin(f, BinOp::Add, count, reg(count), imm(1));
-    jump(f, turn, head);
-    build::start(f, trap);
-    build::end(f, trap, Term::Stuck);
+    load(f, Width::W64, key, item(KEYS, i));
+    load(f, Width::W64, slot, at(TABLE, 0));
+    load(f, Width::W64, items, at(TABLE, 8));
+    bin(f, BinOp::And, slot, reg(slot), reg(key));
+    load(f, Width::W64, found, item(items, slot));
+    branch(f, head, words(cond, found, reg(key)), hit, miss);
+    build::start(f, hit);
+    bin(f, BinOp::Add, sum, reg(sum), reg(slot));
+    jump(f, hit, next);
+    build::start(f, miss);
+    let call = Inst::Call {
+        callee: FnId { id: 1 },
+        args: support::run::EMPTY,
+        results: support::run::EMPTY,
+    };
+    build::push(f, call);
+    jump(f, miss, next);
+    build::start(f, next);
+    bin(f, BinOp::Add, i, reg(i), imm(1));
+    branch(f, next, words(Cond::Ult, i, reg(COUNT)), head, after);
     build::start(f, after);
-    done(f, after);
+    give(f, after, reg(sum));
+}
+
+/// Probes for each key unless the table's length is the number.
+fn probes(f: &mut Func, empty: u64) {
+    let entry = open(f, 4);
+    let (i, sum, key, slot, found) = (local(f), local(f), local(f), local(f), local(f));
+    let (head, start, probe) = (build::label(f), build::label(f), build::label(f));
+    let (hit, next, after) = (build::label(f), build::label(f), build::label(f));
+    set(f, i, imm(0));
+    set(f, sum, imm(0));
+    jump(f, entry, head);
+    build::start(f, head);
+    load(f, Width::W64, key, item(KEYS, i));
+    branch(f, head, words(Cond::Eq, LEN, imm(empty)), next, start);
+    build::start(f, start);
+    set(f, slot, reg(key));
+    jump(f, start, probe);
+    build::start(f, probe);
+    bin(f, BinOp::Shr, slot, reg(slot), imm(1));
+    load(f, Width::W64, found, item(TABLE, slot));
+    branch(f, probe, words(Cond::Eq, found, reg(key)), hit, probe);
+    build::start(f, hit);
+    bin(f, BinOp::Xor, sum, reg(sum), reg(slot));
+    jump(f, hit, next);
+    build::start(f, next);
+    bin(f, BinOp::Add, i, reg(i), imm(1));
+    branch(f, next, words(Cond::Ult, i, reg(COUNT)), head, after);
+    build::start(f, after);
+    give(f, after, reg(sum));
 }
 
 pub fn cases(r: &mut Run) {
-    picks(&mut r.f, LEN);
-    let copied = branches(r.simplified(false));
-    picks(&mut r.f, Reg { id: 4 });
-    assert!(copied > branches(r.simplified(false)));
+    // The hits get a loop of their own.
+    calls_unless(&mut r.f, Cond::Eq);
+    let parted = loops(r.simplified(true));
+    calls_unless(&mut r.f, Cond::Slt);
+    assert!(parted > loops(r.simplified(true)));
+    // So does the empty table.
+    probes(&mut r.f, 0);
+    let parted = loops(r.simplified(true));
+    probes(&mut r.f, 5);
+    assert!(parted > loops(r.simplified(true)));
 }

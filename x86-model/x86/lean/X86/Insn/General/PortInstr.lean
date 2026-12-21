@@ -2,159 +2,211 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Delivery.Tss
+public import X86.Sem.SegmentLoad
 public import X86.Sem.Fault
-public import X86.Insn.General.StringInstr
+public import X86.Syntax.General
+public import X86.Insn.ReadWrite
 
-/-! Ports are a separate space of 65536 byte addresses that devices answer. Code less privileged
-than RFLAGS.IOPL, or in virtual-8086 mode, may use a port only if its bits are clear in a map in
-the task-state segment. SDM 1 20.3, 20.5 and 20.6, APM 1 3.8 and 2 12.2.4. -/
+/-! Loading data and stack segment registers, and inspecting descriptors without loading them.
+SDM 3A 6.6 and 6.10, APM 2 4.10 and 6.4. -/
 
 @[expose] public section
-namespace X86
-open Insn Sem
-namespace Port
+namespace X86.Insn
+open Sem
 
-def numbered (number : Option (Bits 8)) : Sem (Bits 16) := do
-  pure ((number.map (Bits.zext 16)).getD (← readGpr .b16 .rdx))
-
-def bytes (p : Port) : Nat := p.width.size.bytes
-
-/-- Two bytes of the map are read. A map that starts in the last 8 KB of 64 KB may be refused;
-APM 2 12.2.4 and SDM 3B 25.28.5 differ. A 16-bit task may be refused after the reads. -/
-def checkMap (p : Port) : Sem Unit := do
-  let tss := (← regs).tr.table
-  let size := (← Tss.current).size
-  let long := (← regs).efer.lma
-  let checkTask := if long then void (longModeTask false) else gpIf (size == .b16)
-  unlessShownIf .systemChecksReorder (!long && size == .b16) checkTask
-  let map ← tss.ioMapBase
-  let offset := map.toNat + p.number.toNat / 8
-  gpIf (← showsIf .highPortMapRefused (0xE000 ≤ᵇ map.toNat))
-  let denied ← tss.read 16 offset (.generalProtection .zero)
-  checkTask
-  gpIf (denied.field (p.number.toNat % 8) p.bytes != 0)
-
-def authorize (p : Port) : Sem Unit := do
+def LoadableSeg.load (dst : LoadableSeg) (s : Selector) : Sem Unit := do
+  let protectedLoad := if dst.seg == .ss then loadStack s else loadData dst.seg s
+  setSegment dst.seg (← if (← regs).in8086Mode then realSegment dst.seg s else protectedLoad)
   let r ← regs
-  when (!r.ioPrivileged || r.inV86Mode) p.checkMap
+  when (dst.seg == .ss && r.cs.codeSize == .code32) (setStack (r.gpr.get .rsp))
 
-def aligned (p : Port) : Bool := p.number.toNat % p.bytes == 0
+/-- Of consecutive delays only the first is sure. SDM 3A 7.8.3. -/
+def delayInterrupts : Sem Unit := do
+  let delay := modifyRegs fun r => { r with interruptShadow := .movSs }
+  match (← startRegs).interruptShadow with
+  | .none => delay
+  | .sti => whenShown .movSsShadowAfterSti delay
+  | .movSs => whenShown .movSsShadowAfterMovSs delay
 
-/-- The offset and width of the largest aligned parts of a misaligned access. -/
-def alignedParts (p : Port) : List (Nat × Size32Down) :=
-  if p.bytes == 2 then [(0, .b8), (1, .b8)]
-  else if p.number.bit 0 then [(0, .b8), (1, .b16), (3, .b8)]
-  else [(0, .b16), (2, .b16)]
+def LoadableSeg.loadAlone (dst : LoadableSeg) (s : Selector) : Sem Unit := do
+  dst.load s
+  when (dst.seg == .ss) delayInterrupts
 
-/-- A misaligned access may be split, in any order. Parts past the last port wrap around or reach
-no device. SDM 1 20.3, APM 1 3.8.2.1. -/
-def parts (p : Port) : Sem (List (Nat × Port)) := do
-  let split ← anyOf [(0, p.width)] [p.alignedParts, (List.range p.bytes).map (·, .b8)]
-  let made ← anyOf split [split.filter fun x => p.number.toNat + x.1 <ᵇ 2 ^ 16]
-  lift (Prog.permute (made.map fun x => (x.1, ⟨p.number + Bits.ofNat 16 x.1, x.2⟩)))
+/-- Start the instruction again, with interrupts no longer delayed. -/
+def endDelay : Sem Unit := do
+  let start ← startRegs
+  modifyRegs fun _ => { start with interruptShadow := .none }
 
-def readParts {n : Nat} (v : Bits n) : List (Nat × Port) → Sem (Bits n)
-  | [] => pure v
-  | x :: rest => do readParts (v.splice (8 * x.1) (← askPlatform (.portIn x.2))) rest
+/-- On AMD a second load of SS may end the delay, or lose a held trap while stepping. -/
+def LoadableSeg.moveFrom (dst : LoadableSeg) (src : Sem Selector) : Sem Unit := do
+  let delayed := dst.seg == .ss && (← startRegs).interruptShadow != .none
+  let doubtful := delayed && (← quirk .stackLoadEndsDelay)
+  let ends ← anyBoolIf doubtful
+  if ends then endDelay else do
+    let r ← regs
+    when (doubtful && r.systemFlags.tf && r.trapDue && !r.in8086Mode)
+      (unlessShown .heldTrapFree (modifyRegs fun s => { s with breakpointDue := .no }))
+    dst.loadAlone (← src)
 
-def read (p : Port) : Sem p.Value := do
-  if p.aligned then askPlatform (.portIn p)
-  else do readParts (← anyBits p.width.size.bits) (← p.parts)
+def RegMem16.write (v : Bits 64) : RegMem16 → Sem Unit
+  | .reg size r => writeGpr size.size r (Bits.zext size.bits v)
+  | .mem a => writeMem .b16 a (Bits.zext 16 v)
 
-def write (p : Port) (v : p.Value) : Sem Unit := do
-  if p.aligned then askPlatform (.portOut p v) else do
-    Sem.forM (fun x => askPlatform (.portOut x.2 (v.slice (8 * x.1) x.2.width.size.bits)))
-      (← p.parts)
+def RegMem16.writeSelector (dst : RegMem16) (s : Selector) : Sem Unit :=
+  dst.write (Bits.zext 64 s.toBits)
 
-/-- Input waits for older stores. -/
-def reading (permit body : Sem Unit) : Sem Unit := do
-  permit
-  fence .drain
-  body
+def BaseSeg.seg : BaseSeg → Seg
+  | .fs => .fs
+  | .gs => .gs
 
-/-- Output waits for older stores, and the next instruction for the output. SDM 3A 11.2.5, APM 1
-3.8.2. -/
-def writing (permit body : Sem Unit) : Sem Unit := do
-  permit
-  fence .drain
-  body
-  fence .drain
-
-/-- Transfer this many elements, keeping the progress made if one faults. -/
-def transferSome (s : StringInstr) (element : Sem Unit) : Nat → Sem Unit
-  | .zero => pure ()
-  | .succ left => do
-    element
-    s.advance 1
-    let count ← readGpr s.addressSize.size .rcx
-    writeGpr s.addressSize.size .rcx (count - 1#s.addressSize.bits)
-    commitProgress
-    transferSome s element left
-
-/-- One element when single-stepping, otherwise from one to all. -/
-def transferBatch (s : StringInstr) (element : Sem Unit) (count : Nat) : Sem Unit := do
+def BaseSeg.segment (x : BaseSeg) : Sem Segment := do
   let r ← regs
-  let extra ← anyUpTo (if r.stepsInstructions then 0 else count - 1)
-  transferSome s element (extra + 1)
-  if extra + 1 == count then fence (.buffered .endString) else do
-    whenShown .portSuspendSetsRf setResumeFlag
-    s.suspend r.flags
+  udIf (!r.cr4.fsgsbase)
+  pure (r.segment x.seg)
 
-def transferRepeated (s : StringInstr) (element : Sem Unit) : Sem Unit := do
-  when (s.addressSize == .b32)
-    (Sem.forM (StringInstr.mayClearUpper .repPortClearsUpper) (.rcx :: s.pointers))
-  let count ← s.remaining
-  when (count != 0) (transferBatch s element count)
+structure FarAddress where
+  selector : Selector
+  offset : Bits 64
 
-/-- Step the registers as `s` does, with `element` in place of its memory access. -/
-def transfer (s : StringInstr) (element : Sem Unit) : Sem Unit :=
-  if s.single then do
-    element
-    s.advance 1
-  else transferRepeated s element
+def readFarAddress (size : Size) (a : Address) : Sem FarAddress := do
+  let width := if size == .b64 && (← quirk .farOffsetAtMost32) then Size.b32 else size
+  let (offset, selector) ←
+    loadInTurn .laterFaultFirst (readMem width a) (readMem .b16 (a.plus width.bytes))
+  pure ⟨.ofBits selector, Bits.zext 64 offset⟩
 
-/-- Permission is checked first, even with a zero count, except under `portOperandFirst` and
-`emptyPortRepIdle`. A zero count need not wait for stores. -/
-def permittedFirst (permit : Sem Unit) (s : StringInstr) (operand : Sem Loc) (body : Sem Unit) :
-    Sem Unit := do
-  let empty := s.repeats && (← s.remaining) == 0
-  whenShownIf .portOperandFirst (!empty) (void operand)
-  if !empty then body else unlessShown .emptyPortRepIdle do
-    permit
-    transfer s (pure ())
+def FarPointer.follow {size : Size} (transfer : Selector → Sem (Bits 64) → Sem Unit) :
+    FarPointer size → Sem Unit
+  | .mem a => do
+    let pointer ← readFarAddress size a
+    transfer pointer.selector do return (← loadLate pointer (readFarAddress size a)).offset
+  | .imm selector offset => do
+    let before := (← regs).cet
+    transfer (.ofBits selector) (pure (Bits.zext 64 offset))
+    let r ← regs
+    whenShownIf .directFarUntracked r.tracking
+      (setTracker { r with cet := before }.cetControl.tracker)
 
-/-- The port may be read even if the store faults. SDM 2 INS. -/
-def readString (p : Port) (permit : Sem Unit) (addressSize : Size16Up) (times : Times) :
-    Sem Unit :=
-  let s : StringInstr := ⟨.stos times, p.width.size, addressSize⟩
-  permittedFirst permit s (s.target .write 0) <| reading permit <| transfer s do
-    let (loc, v) ← par (s.target .write 0) p.read
-    storeAs (← s.atomicity) s.storeKind loc v
+/-- The whole slot may be used even where a selector usually takes 16 bits of it. -/
+def selectorWidth (slot : Size) : Sem Size := do
+  if ← quirk .selectorSlotNarrow then do
+    let user := (← regs).inUserMode && !(← regs).inV86Mode
+    let whole ← shows (if user then .selectorFillsSlot else .kernelSelectorFillsSlot)
+    pure (if whole then slot else .b16)
+  else pure slot
 
-def writeString (p : Port) (permit : Sem Unit) (seg : Seg) (addressSize : Size16Up)
-    (times : Times) : Sem Unit :=
-  let s : StringInstr := ⟨.lods seg times, p.width.size, addressSize⟩
-  permittedFirst permit s (s.source seg 0) <| writing permit <| transfer s do
-    p.write (← s.loadSource seg 0)
+def stackSelector (size : Size) (offset : Nat) : Sem Selector := do
+  pure (.ofBits (Bits.zext 16 (← stackWord (← selectorWidth size) offset)))
 
-end Port
+def popSelector (size : Size) : Sem Selector := do
+  let s ← stackSelector size 0
+  moveStack (Bits.ofNat 64 size.bytes)
+  pure s
 
-/-- The permission is not looked up again if it was `granted` already. -/
-def Insn.PortInstr.runAfter (granted : Bool) : PortInstr → Sem Unit
-  | .inPort size number => do
-    let port : Port := ⟨← Port.numbered number, size⟩
-    Port.reading (when (!granted) port.authorize) do writeGpr size.size .rax (← port.read)
-  | .outPort size number => do
-    let port : Port := ⟨← Port.numbered number, size⟩
-    Port.writing (when (!granted) port.authorize) do port.write (← readGpr size.size .rax)
-  | .ins size addressSize times => do
-    let port : Port := ⟨← readGpr .b16 .rdx, size⟩
-    port.readString (when (!granted) port.authorize) addressSize times
-  | .outs size seg addressSize times => do
-    let port : Port := ⟨← readGpr .b16 .rdx, size⟩
-    port.writeString (when (!granted) port.authorize) seg addressSize times
+def pushSelector (size : Size) (s : Selector) : Sem Unit := do
+  let width ← if size == .b32 then selectorWidth size else pure size
+  moveStack (-Bits.ofNat 64 (size.bytes - width.bytes))
+  pushValue (Bits.zext width.bits s.toBits)
 
-def Insn.PortInstr.run (i : PortInstr) : Sem Unit := i.runAfter false
+/-- Tables and gates take two entries, and the second must have type zero. -/
+def wellFormedPair (s : Selector) : Sem Bool := do
+  pure ((← findDescriptor s 1).any fun upper => upper.type == 0#5)
 
-end X86
+/-- The descriptor, if this privilege level may see it. -/
+def visibleDescriptor (s : Selector) : Sem (Option Descriptor) := do
+  let cpl := (← regs).cpl
+  pure ((← findDescriptor s 0).filter fun d =>
+    if d.isSystem then visibleAt cpl s d.dpl else (d.segment s).usableAt cpl)
+
+/-- Set ZF to whether the descriptor is visible and `accepted`; if so, `report` on it. If
+`paired`, it may have a second entry. -/
+def queryDescriptor (src : RegMem .b16) (paired : Bool)
+    (accepted : Selector → Descriptor → Sem Bool) (report : Descriptor → Sem Unit) : Sem Unit := do
+  udIn8086Mode
+  let s := Selector.ofBits (← src.read)
+  readingAhead (if paired && (← regs).efer.lma then [void (findDescriptor s 1)] else []) do
+    match ← visibleDescriptor s with
+    | none => setFlag .zf false
+    | some d => do
+      let ok ← accepted s d
+      setFlag .zf ok
+      when ok (report d)
+
+def verifySegment (src : RegMem .b16) (allows : Segment → Bool) : Sem Unit :=
+  queryDescriptor src false (fun s d => pure (!d.isSystem && allows (d.segment s))) fun _ => pure ()
+
+/-- On AMD the memory form may run in an 8086 mode, against APM 3 VERW. -/
+def execVerw : RegMem .b16 → Sem Unit
+  | .reg r => verifySegment (.reg r) Segment.writable
+  | .mem a => do
+    if (← regs).in8086Mode && (← quirk .verwWithoutProtection) then do
+      let free ← shows (.free .realVerw)
+      when free (maybe udIn8086Mode)
+      let s := Selector.ofBits (← readMem .b16 a)
+      if free then do
+        maybe (void (findDescriptor s 0))
+        setFlag .zf (← anyBool)
+      else do
+        setFlag .zf ((← visibleDescriptor s).any fun d => !d.isSystem && (d.segment s).writable)
+    else verifySegment (.mem a) Segment.writable
+
+/-- Only 64-bit code checks the type of a table's second entry. APM 3 LSL. -/
+def hasLimit (s : Selector) (d : Descriptor) : Sem Bool := do
+  let r ← regs
+  if d.isTable r && r.in64BitMode then wellFormedPair s
+  else if ← showsIf .larLslSecondEntryInLimit (d.isTable r && r.efer.lma) then do
+    pure (← findDescriptor s 1).isSome
+  else pure (d.isTable r || !d.isSystem)
+
+def hasRights (s : Selector) (d : Descriptor) : Sem Bool := do
+  let r ← regs
+  let gate := d.hasType r Descriptor.callGate || d.isTaskGate r
+  if ← showsIf .larSkipsSecondEntry (r.efer.lma && (gate || d.isTable r)) then pure true
+  else if !gate then hasLimit s d
+  else if r.efer.lma then wellFormedPair s else pure true
+
+def accessRights (d : Descriptor) : Sem (Bits 32) := do
+  let rights := d.bits.slice 32 32 &&& 0xFFFF00#32
+  if ← shows .larFreesLimit then do pure (rights.splice 16 (← anyBits 4))
+  else pure rights
+
+def mayRefuseSegment : RegMem .b16 → Sem Unit
+  | .reg _ => pure ()
+  | .mem a => do
+    whenShownIf .arplNeedsWritable (!((← regs).segment a.seg).writable)
+      (void (linearPart a 0 2 .write))
+
+def SegmentInstr.run : SegmentInstr → Sem Unit
+  | .movToSeg dst src => dst.moveFrom do return .ofBits (← src.read)
+  | .movFromSeg dst src => do dst.writeSelector ((← regs).segment src).selector
+  | .pushSeg size src => do pushSelector size.size ((← regs).segment src).selector
+  | .popSeg size dst => dst.moveFrom (popSelector size.size)
+  | .loadFar size seg dst src => do  -- LDS LES LFS LGS LSS
+    let read := withRegs (← regs) (readFarAddress size.size src)
+    let pointer ← read
+    seg.load pointer.selector
+    writeGpr size.size dst (Bits.zext size.bits (← loadLate pointer read).offset)
+  | .readBase size dst src => do  -- RDFSBASE RDGSBASE
+    writeGpr size.size dst (Bits.zext size.bits (← src.segment).base)
+  | .writeBase size dst src => do  -- WRFSBASE WRGSBASE
+    let old ← dst.segment
+    let base := Bits.zext 64 (← readGpr size.size src)
+    gpIf (!Segmentation.canonical (← regs) base)
+    setSegment dst.seg { old with base := base }
+  | .lar size dst selector =>
+    queryDescriptor selector true hasRights fun d => do
+      writeGpr size.size dst (Bits.zext size.bits (← accessRights d))
+  | .lsl size dst selector =>
+    queryDescriptor selector true hasLimit fun d =>
+      writeGpr size.size dst (Bits.zext size.bits d.limit)
+  | .verr selector => verifySegment selector Segment.readable
+  | .verw selector => execVerw selector
+  | .arpl dst src => do
+    udIn8086Mode
+    let level := (Selector.ofBits (← readGpr .b16 src)).rpl
+    mayRefuseSegment dst
+    let s := Selector.ofBits (← dst.read)
+    let raised := Bits.ult s.rpl level
+    when raised (dst.write { s with rpl := level }.toBits)
+    setFlag .zf raised
+
+end X86.Insn

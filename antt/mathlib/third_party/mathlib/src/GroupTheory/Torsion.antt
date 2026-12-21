@@ -1,1471 +1,1067 @@
--- Copyright (c) 2022 Julian Berman. All rights reserved.
+-- Copyright (c) 2022 Thomas Browning. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Julian Berman
+-- Authors: Thomas Browning
 -- Modified by Anthropic, 2026-12-13
 --
--- # Torsion groups
+-- # The Transfer Homomorphism
 --
--- This file defines torsion groups, i.e. groups where all elements have finite order.
+-- In this file we construct the transfer homomorphism.
 --
 -- ## Main definitions
 --
--- * `IsMulTorsion` a predicate asserting `G` is torsion, i.e. that all
---   elements are of finite order.
--- * `CommGroup.torsion G`, the torsion subgroup of an abelian group `G`
--- * `CommMonoid.torsion G`, the above stated for commutative monoids
--- * `IsAddTorsion`, the additive version of `IsMulTorsion`
+-- - `diff ϕ S T` : The difference of two left transversals `S` and `T` under the homomorphism `ϕ`.
+-- - `MonoidHom.transfer ϕ` : The transfer homomorphism induced by `ϕ`.
+-- - `MonoidHom.transfer_center_pow`: The transfer homomorphism `G →* center G`.
 --
--- ## Implementation
---
--- All torsion monoids are really groups (which is proven here as `IsMulTorsion.group`), but since
--- the definition can be stated on monoids it is implemented on `Monoid` to match other declarations
--- in the group theory library.
---
--- ## Tags
---
--- periodic group, aperiodic group, torsion subgroup, torsion abelian group
+-- ## Main results
+-- - `MonoidHom.transfer_center_pow_apply`:
+--   The transfer homomorphism `G →* center G` is given by `λ g. g ^ Subgroup.index (center G)`.
+-- - `MonoidHom.ker-transfer_sylow-IsComplement'`: Burnside's transfer (or normal `p`-complement)
+--   theorem: If `hP` proves N(P) ≤ C(P), then the kernel of `MonoidHom.transfer P hP` is a normal
+--   `p`-complement.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, -⟨◌+1⟩, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Group.Action.Defs use SMulCommClass, smul_comm
-from mathlib.Algebra.Group.Basic use add_left_iterate, inv-pow, mul-pow, neg-nsmul, nsmul-add
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup,
-    AddGroup-to_subtraction_monoid, CommGroup, CommGroup-to_group, Group, Group-to_cancel_monoid,
-    Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, InvOneClass-to_one, InvolutiveNeg-to_neg, NegZeroClass-to_zero,
-    SubNegMonoid-to_add_monoid, inv-one, neg-zero, zpow_rec, zsmul_rec
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
-use mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid
-from mathlib.Algebra.Group.Equiv.Defs use ◌≃*◌, ◌≃+◌
-from mathlib.Algebra.Group.Hom.Basic use
-    nsmul_add_monoid_hom, nsmul_add_monoid_hom_apply, pow_monoid_hom, pow_monoid_hom_apply
-from mathlib.Algebra.Group.Hom.Defs use ◌→*◌, ◌→+◌
-from mathlib.Algebra.Group.Monoid use
-    AddCancelMonoid-to_add_left_cancel_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddMonoid, AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_add, AddZero-to_zero,
-    CancelMonoid-to_left_cancel_monoid, CommMonoid, CommMonoid-to_comm_semigroup,
-    CommMonoid-to_monoid, IsAddTorsionFree, IsMulTorsionFree, Monoid, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_one, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, add-zero,
-    mul-nsmul, nsmul-zero, one-mul, one-pow, pow-add, pow-mul, pow-succ, succ-nsmul, zero-add
-from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
-from mathlib.Algebra.Group.Prod use Prod-add_comm_group, Prod-comm_group, Prod-comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommMagma-to_is_commutative, CommMagma-to_is_commutative,
-    CommSemigroup-to_comm_magma, mul_comm
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroup, Subgroup, Subgroup-to_group
-from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoid, AddSubmonoid-to_add_comm_monoid, Submonoid
-use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass
+use mathlib.Algebra.Divisibility.Basic.Dvd
+use mathlib.Algebra.Group.Action.Basic.AddAction
+from mathlib.Algebra.Group.Center use IsMulCentral-encodes
+use mathlib.Algebra.Group.Center.IsMulCentral
+use mathlib.Algebra.Group.Commute.Basic.Commute
+use mathlib.Algebra.Group.DivInvMonoid.DivInvOneMonoid
+use mathlib.Algebra.Group.DivInvMonoid.SubNegZeroMonoid
+from mathlib.Algebra.Group.End use MulAut, MulAut-group
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-mul
+from mathlib.Algebra.Group.Subgroup.Actions use Subgroup-mul_action_subtype_mem
+from mathlib.Algebra.Group.Subgroup.Finite use Subgroup-finite_subtype_mem
+from mathlib.Algebra.Group.Subgroup.Ker use MonoidHom-normal_ker
+from mathlib.Algebra.Group.Subgroup.Lattice use
+    Subgroup-complete_lattice, Subgroup-has_bot, Subgroup-has_top, Subgroup-unique
 use mathlib.Algebra.Group.Submonoid.Defs.SubmonoidClass
-from mathlib.Algebra.Group.Units.Defs use Units-coded
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    AddMonoid-nat_smul_comm_class, SMulZeroClass-to_smul, smul-zero, zero-smul
-from mathlib.Algebra.GroupWithZero.Associated use eq_of_Prime-pow-eq
-from mathlib.Algebra.GroupWithZero.Defs use MonoidWithZero-to_monoid
-from mathlib.Algebra.GroupWithZero.Nat use Nat-comm_monoid_with_zero, Nat-is_cancel_mul_zero
-from mathlib.Algebra.Module.Defs use Module
-use mathlib.Algebra.Module.Submodule.Defs.Submodule
-from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos
-from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
-from mathlib.Algebra.Quotient use HasQuotient-Quotient, HasQuotient-Quotient-coded, ◌⧸◌
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring-to_non_unital_comm_semiring, HasDistribNeg, HasDistribNeg-to_involutive_neg,
-    NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring, Ring-to_add_group_with_one, Ring-to_semiring,
-    Semiring, Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring
-from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
-use mathlib.Algebra.Ring.Parity.Even
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.GroupWithZero.Divisibility use ne-zero_of_dvd-ne-zero
+from mathlib.Algebra.Order.Sub.Basic use tsub-pos_iff_lt
+use mathlib.Algebra.Quotient.HasQuotient
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Data.Zero use npow_rec, nsmul_rec
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, nsmul-one
-from mathlib.Dynamics.PeriodicPts.Defs use IsPeriodicPt, IsPeriodicPtᵖ
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Fintype.Sigma use Sigma-fintype
+use mathlib.Data.Int.Cast.Basic.Int
+from mathlib.Data.ZMod.Defs use ZMod
 use mathlib.Dynamics.PeriodicPts.Defs.Function
-use mathlib.GroupTheory as Up
-use mathlib.GroupTheory.Exponent.Monoid
-from mathlib.GroupTheory.Finiteness use
-    QuotientAddGroup-fg, QuotientGroup-fg, is_add_fg_of_finite, is_mul_fg_of_finite
-from mathlib.GroupTheory.OrderOfElement use
-    IsOfFinAddOrder, IsOfFinAddOrderᵖ, IsOfFinOrder, IsOfFinOrderᵖ, add_order_of,
-    add_order_of-AddSubmonoid, add_order_of-nsmul-eq-zero, exists_add_order_of-eq-Prime-pow_iff,
-    exists_order_of-eq-Prime-pow_iff, not-IsAddTorsionFree_iff_IsOfFinAddOrder,
-    not-IsMulTorsionFree_iff_IsOfFinOrder, order_of, order_of-Submonoid, order_of-eq-one_iff,
-    pow-order_of-eq-one
-use mathlib.GroupTheory.OrderOfElement.IsAddTorsionFree
-use mathlib.GroupTheory.OrderOfElement.IsMulTorsionFree
-use mathlib.GroupTheory.OrderOfElement.IsOfFinOrder
+from mathlib.GroupTheory.Complement use
+    AddSubgroup-LeftTransversal-add_action, AddSubgroup-LeftTransversal-inhabited,
+    Subgroup-LeftTransversal-inhabited, Subgroup-LeftTransversal-mul_action
+from mathlib.GroupTheory.Coset.Defs use
+    QuotientAddGroup-has_quotient_add_subgroup, QuotientGroup-has_quotient_subgroup
+use mathlib.GroupTheory.Coset.Defs.QuotientAddGroup
+from mathlib.GroupTheory.GroupAction.Quotient use
+    AddAction-left_quotient_action, AddAction-quotient, MulAction-left_quotient_action,
+    MulAction-quotient
+from mathlib.GroupTheory.Index use
+    Subgroup-finite_index_of_finite, Subgroup-fintype_quotient_of_finite_index
 from mathlib.GroupTheory.PGroup use IsPGroup
 use mathlib.GroupTheory.PGroup.IsPGroup
-from mathlib.GroupTheory.QuotientGroup.Defs use QuotientAddGroup-Quotient-add_comm_group
+from mathlib.GroupTheory.QuotientGroup.Defs use QuotientGroup-Quotient-group
+from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use IsCyclic-is_mul_commutative
+from mathlib.GroupTheory.Subgroup.Center use
+    Subgroup-center-is_mul_commutative, Subgroup-normal_center
+from mathlib.GroupTheory.Sylow use
+    Sylow, Sylow-coded, Sylow-set_like, Sylow-set_like-coe, Sylow-subgroup_class
+use mathlib.GroupTheory.Sylow.Sylow
 from mathlib.Instances.Parts.Ring use
-    add_groups, basics, groups, linear_ordered_monoids, modules, monoid_homs, naturals,
-    ordered_monoids, orders, pairs, subgroups, submodules, submonoids
-from mathlib.LinearAlgebra.Quotient.Defs use Submodule-has_quotient
-use mathlib.Logic.Equiv.Defs.Equiv
+    actions, add_actions, basics, fields, lattices, linear_ordered_monoids, monoid_homs, naturals,
+    sets, zmods
+use mathlib.Logic.Function.Defs.Bijective
+use mathlib.Order.Disjoint.Disjoint
+from mathlib.Prelude.Algebra use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup,
+    AddGroup-to_subtraction_monoid, AddSemigroupAction-to_vadd, AddSubgroup,
+    AddSubgroup-add_subgroup_class, AddSubgroup-set_like, AddSubgroup-set_like-coe,
+    AddSubgroup-set_like-sort, AddSubgroupClass-to_add_submonoid_class,
+    AddSubmonoidClass-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
+    CancelCommMonoid-to_left_cancel_monoid, CancelMonoid-to_left_cancel_monoid, CommGroup,
+    CommGroup-to_cancel_comm_monoid, CommGroup-to_group, CommMonoid-to_comm_semigroup,
+    CommRing-to_comm_semiring, CommSemigroup-to_comm_magma, Commuteᵖ, DivInvMonoid-to_inv,
+    DivInvMonoid-to_monoid, DivInvOneMonoid-to_div_inv_monoid, Group, Group-to_cancel_monoid,
+    Group-to_division_monoid, HasQuotient-Quotient, HasQuotient-Quotient-coded,
+    HasQuotient-Quotient-unwrap-cast, Int-add_comm_group, Int-comm_ring, Int-has_nat_cast, Int-ring,
+    InvOneClass-to_one, IsCyclic, IsMulCommutative, LeftCancelMonoid-to_left_cancel_semigroup,
+    LeftCancelSemigroup-to_is_left_cancel_mul, Monoid-to_mul_action, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class, MulOne-to_mul, MulOne-to_one,
+    Nat-monoid_with_zero, NegZeroClass-to_neg, NegZeroClass-to_zero, One-nonempty,
+    Ring-to_add_comm_group, SemiconjByᵖ, Semigroup-to_mul, SemigroupAction-to_smul,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_sub_neg_monoid, Subgroup,
+    Subgroup-coded, Subgroup-mul, Subgroup-partial_order, Subgroup-set_like, Subgroup-set_like-coe,
+    Subgroup-set_like-sort, Subgroup-subgroup_class, Subgroup-to_group,
+    SubgroupClass-to_submonoid_class, SubmonoidClass-has_pow, SubmonoidClass-to_mul_one_class,
+    add-eq_left, add-neg_cancel_left, add-sub_cancel, add-vadd, add-zero, add_assoc, add_comm,
+    dvd_rfl, eq-zero-or-pos, inv-eq_of_mul-eq-one_right, inv-mul_cancel, inv-mul_cancel_left,
+    map-mul, map-one, mul-eq_left, mul-inv_cancel_left, mul-inv_cancel_right, mul-inv_rev, mul-one,
+    mul-smul, mul_assoc, mul_comm, mul_right_inj, neg-add-eq-sub, neg-add_cancel_left, neg-add_rev,
+    neg-eq_of_add-eq-zero_right, one-mul, one-pow, one-smul, pow-add, pow-zero, smul-eq-mul,
+    vadd-eq-add, zero-vadd, zpow-add, zpow-nat_cast, zpow-neg-one, zpow-one-add, zpow-zero, ℕ↑, ℤ↑,
+    #◌, -#◌, ∏◌, ∑◌, ◌^ℤ◌, ◌→*◌, ◌→+◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, El, El-reads, Inv, Neg, ap, ap_left, code_of, dec, enc, in_all, in_all₃, in_all₄, in_and,
-    in_eq, in_ex, in_refl, obtain, out_all, out_eq, out_ex, refl, subst, suc, suppose_not, sym,
-    zero, Π_reads, Ω, ℕ, ∀₂ᵖ, ∃, ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌>◌, ◌^◌, ◌•◌,
-    ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, H, List, ap, ap₂, by_em, dec, fun_ext, in_eq, in_ex, in_refl, obtain, or_elim,
+    out_eq, refl, subst, suppose_not, sym, ℕ, ℤ, ⇓, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌^◌, ◌^⟬◌⟭◌,
+    ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, Disjoint, Fact, Finite, Injective,
-    IsFixedPtᵖ, Nontrivial, Set, Set-has_membership, Surjective, Unique-subsingleton, eq-bot_iff,
-    exists_ne, not_forall, set_of, ⊤, ⊥ₒ, ◌•⟨◌⟩◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Abel use by_abel_monoid, by_comm_monoid, vectors
-from mathlib.SolverAdapter.Plain use by_default
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-pub mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use
-      apply_symm_apply, coe-to_add_monoid_hom, injective
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use
-      refl, symm, to_add_monoid_hom, trans
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.AddEquiv use add_submonoid_congr
-mod AddGroup where
-  pub from mathlib.GroupTheory.Finiteness.AddGroup use Fg
-  pub from mathlib.GroupTheory.Rank.AddGroup use rank-eq-zero_iff, rank-le_of_Surjective, rank_congr
-  unfoldable pub from mathlib.GroupTheory.Rank.AddGroup use rank
+    Bijective, BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_lattice, Disjoint, Equiv-equiv_like-coe, Fact, Finite, Finite-of_fintype,
+    Fintype, Quotient, Quotient-coded, Quotient-fintype, SemilatticeInf-to_min, Set, Sigma,
+    Subtype-finite, Unique-subsingleton, default, has_equiv_of_setoid, inf-le_left, inf-le_right,
+    ite-eq_left, ite-eq_right, ne_of_gt, not-le, sup_comm, ⊤, ⊥ₒ, if◌then◌else◌
+from std.Equiv use ◌≃◌
+from std.List use [], ◌∷◌
+pub mod AddMonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add
 
-mod AddMonoid where
-  pub from mathlib.Algebra.GroupWithZero.Action.Defs.AddMonoid use nat_smul_comm_class
-  pub from mathlib.GroupTheory.Exponent.AddMonoid use
-      ExponentExists, exponent-ne-zero, exponent-ne-zero_iff_range-add_order_of-Finite
-  pub from mathlib.GroupTheory.OrderOfElement.AddMonoid use add_order_of-eq-one_iff
+pub mod AddSubgroup where
+  pub from mathlib.GroupTheory.Complement.AddSubgroup use
+      LeftTransversal, vadd_apply_eq-vadd_apply_neg-vadd
+  pub from mathlib.GroupTheory.Index.AddSubgroup use FiniteIndex, fintype_quotient_of_finite_index
 
-  pub mod ExponentExists where
-    pub from mathlib.GroupTheory.Exponent.AddMonoid.ExponentExists use of_Finite, «unfold»
+  pub mod IsComplement where
+    pub from mathlib.GroupTheory.Complement.AddSubgroup.IsComplement use
+        left_quotient_equiv, quotient_add_group_mk-left_quotient_equiv
 
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-nsmul, of_class
-  pub from mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom use ker, mem-ker, mem-range, range
-  pub from mathlib.GroupTheory.OrderOfElement.AddMonoidHom use is_of_fin_add_order
+mod Equiv where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv use prod-comp
+  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, bijective, symm, symm_apply_apply
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective, trans
 
-mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup use mem-prod, prod
-  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use
-      Normal, coe-nsmul, coe-zero, ext, normal_of_is_add_commutative
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use eq-top_iff', mem-bot
-  pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use
-      map, map-equiv-eq-comap_symm, map-id, map-le_iff_le-comap, mem-comap
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use comap
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod-mul_distrib, prod_congr, sum-add_distrib, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
+      prod-map-to_list, sum-map-to_list, sum_induction
+  pub from mathlib.Data.Finset.Dedup.Finset use to_list
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
 
-mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Basic.AddSubmonoid use Disjoint-def
-  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use
-      add_submonoid_class, ext, ext_iff, mem-top
-  pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use mem-prod, prod
-  pub from mathlib.GroupTheory.OrderOfElement.AddSubmonoid use IsOfFinAddOrder-coe
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.AddSubmonoid use top_equiv
+mod Fintype where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype use prod-equiv, sum-equiv
+  pub from mathlib.Data.Fintype.BigOperators.Fintype use prod-eq-single, prod-sigma, prod_congr
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use of_finite
 
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+pub mod IsCyclic where
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsCyclic use is_mul_commutative
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.IsCyclic use card-MulAut
 
-mod Group where
-  pub from mathlib.GroupTheory.Finiteness.Group use Fg
-  pub from mathlib.GroupTheory.Rank.Group use rank-eq-zero_iff, rank-le_of_Surjective, rank_congr
-  unfoldable pub from mathlib.GroupTheory.Rank.Group use rank
+mod IsMulCommutative where
+  pub from mathlib.Algebra.Group.IsCommutative.IsMulCommutative use comm_group
+  pub from mathlib.Algebra.Group.Semigroup.IsMulCommutative use mk
 
-mod Injective where
-  pub from mathlib.Algebra.Module.Defs.Injective use «module»
-  pub from mathlib.GroupTheory.OrderOfElement.Injective use IsOfFinAddOrder-iff, IsOfFinOrder-iff
+mod List where
+  pub from mathlib.Algebra.BigOperators.Group.List.Basic.List use prod-map-hom
+  pub from mathlib.Core.Data.List.Lemmas.List use map-map
+  pub from mathlib.Core.Prelude.List use map
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod, sum
 
-mod Int where
-  unfoldable pub from mathlib.Base.Int.Int use computes
+pub mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use id, map-mul
+  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use
+      dom_restrict-range, ker, ker-dom_restrict, ker-eq-bot_iff, range-eq-top
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use dom_restrict
 
-mod Inv where
-  pub from mathlib.Base.Notation.Classes.Inv use mk
+mod MulAction where
+  pub from mathlib.Algebra.Group.Action.Basic.MulAction use to_perm, to_perm_symm_apply
+  pub from mathlib.Data.ZMod.QuotientGroup.MulAction use minimal_period_pos
+  pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use orbit_rel-Quotient
+  pub from mathlib.GroupTheory.GroupAction.Quotient.MulAction use left_quotient_action, quotient
+  unfoldable pub from mathlib.GroupTheory.GroupAction.Defs.MulAction use orbit_rel
 
-mod IsOfFinAddOrder where
-  pub from mathlib.GroupTheory.OrderOfElement.IsOfFinAddOrder use
-      add, add_order_of-pos, exists_nsmul-eq-zero, iff_nsmul-eq-zero, neg, prod_iff, zero
-
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use map-pow, of_class
-  pub from mathlib.Algebra.Group.Subgroup.Ker.MonoidHom use ker, mem-ker, mem-range, range
-  pub from mathlib.GroupTheory.OrderOfElement.MonoidHom use is_of_fin_order
-
-pub mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use injective
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use symm, trans
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.MulEquiv use submonoid_congr
+  pub mod Quotient where
+    pub from mathlib.GroupTheory.GroupAction.Quotient.MulAction.Quotient use coe-smul-out
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
-  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
+  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
+  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
+      Coprime-dvd_left as Coprime-Coprime-dvd_left, comm as Coprime-comm,
+      mul_right as Coprime-mul_right, one_right as Coprime-one_right, pow_right as Coprime-pow_right
+  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd, gcd-dvd_left, gcd-le_right
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use sub-one-lt_of_le
+  pub from mathlib.Data.Nat.Gcd.Basic.Nat use eq-one_of_dvd-coprimes
+  pub from mathlib.Data.Nat.Init.Nat use two-le_iff
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use
+      Prime, Primeᵖ, min_fac, min_fac-Prime, min_fac-le_of_dvd, min_fac-pos
+  pub from mathlib.Data.Nat.Totient.Nat use totient-Prime-pow, totient-one
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card, card-eq-one_iff_unique, card-pos
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use prime
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use Coprime-iff_not-dvd, one-lt
 
-mod Neg where
-  pub from mathlib.Base.Notation.Classes.Neg use mk
+mod Quotient where
+  pub from mathlib.Data.Fintype.Basic.Quotient use fintype
+  pub from mathlib.Data.Fintype.EquivFin.Quotient use finite
+  pub from mathlib.Data.Quot.Quotient use exact'
+  unfoldable pub from mathlib.Data.Quot.Quotient use out
 
-pub mod QuotientAddGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientAddGroup use induction_on, mk, mk-Surjective
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup use
-      Subsingleton-iff, congr, eq-zero_iff, map, map-Surjective_of_Surjective, mk-nsmul
-
-pub mod QuotientGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use induction_on, mk, mk-Surjective
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup use
-      Subsingleton-iff, congr, eq-one_iff, map, map-Surjective_of_Surjective, mk-pow
+mod QuotientGroup where
+  pub from mathlib.GroupTheory.Coset.Defs.QuotientGroup use
+      has_quotient_subgroup, left_rel, left_rel_apply, mk
+  pub from mathlib.GroupTheory.GroupAction.Quotient.QuotientGroup use
+      out-conj-pow-minimal_period-mem
+  pub from mathlib.GroupTheory.QuotientGroup.Basic.QuotientGroup use ker_lift-Injective
 
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Algebra.Group.Center.Set use center, centralizer
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
 
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use mem-prod, prod
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use coe-one, coe-pow, ext
-  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use eq-top_iff', mem-bot
+mod SetLike where
+  pub from mathlib.Basic.SetLike.Basic.SetLike use ext'_iff
+  pub from mathlib.Data.SetLike.Fintype.SetLike use finite
+  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
+
+mod Sigma where
+  pub from mathlib.Core.Core.Sigma use mk
+  pub from mathlib.Data.Fintype.Sigma.Sigma use fintype
+  pub from mathlib.Data.Sigma.Basic.Sigma use eta
+
+mod Std where
+  pub mod Commutative where
+    pub from mathlib.Core.Core.Std.Commutative use intro, mk
+
+pub mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Actions.Subgroup use mul_action_subtype_mem
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use
+      coe-one, le-normalizer, mul, mul-mem, normalizer, one-mem, pow-mem, subtype, to_group
+  pub from mathlib.Algebra.Group.Subgroup.Finite.Subgroup use val-List-prod
+  pub from mathlib.Algebra.Group.Subgroup.Ker.Subgroup use comap-map-eq
+  pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use coe-top, unique
   pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use
-      map, map-equiv-eq-comap_symm, map-le_iff_le-comap, mem-comap
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap
+      comap, comap-top, map, map-bot, subgroup_of, subgroup_of-map-subtype
+  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use zpowers
+  pub from mathlib.Data.ZMod.QuotientGroup.Subgroup use
+      index-eq-sum-minimal_period, quotient_equiv_sigma_zmod_apply,
+      quotient_equiv_sigma_zmod_symm_apply
+  pub from mathlib.GroupTheory.Complement.Subgroup use
+      IsComplement', LeftTransversal, smul_apply_eq-smul_apply_inv-smul
+  pub from mathlib.GroupTheory.Coset.Card.Subgroup use
+      card-Subgroup-dvd-card, card-dvd_of_Injective, card-dvd_of_le
+  pub from mathlib.GroupTheory.Index.Subgroup use
+      FiniteIndex, card-eq-one, fintype_of_index_ne_zero, rel_index-dvd-card,
+      rel_index-dvd-index_of_le, rel_index-dvd_of_le_left, rel_index-eq-one
+  pub from mathlib.GroupTheory.OrderOfElement.Subgroup use pow-index-mem
+  pub from mathlib.GroupTheory.Subgroup.Centralizer.Subgroup use
+      le-centralizer, normalizer_monoid_hom, normalizer_monoid_hom-ker
+  unfoldable pub from mathlib.Data.ZMod.QuotientGroup.Subgroup use quotient_equiv_sigma_zmod
+  unfoldable pub from mathlib.GroupTheory.Index.Subgroup use index, rel_index
+  unfoldable pub from mathlib.GroupTheory.Subgroup.Center.Subgroup use center
+  unfoldable pub from mathlib.GroupTheory.Subgroup.Centralizer.Subgroup use centralizer
+
+  pub mod IsComplement where
+    pub from mathlib.GroupTheory.Complement.Subgroup.IsComplement use
+        left_quotient_equiv_apply, range_left
+    unfoldable pub from mathlib.GroupTheory.Complement.Subgroup.IsComplement use left_quotient_equiv
+
+  pub mod IsComplement' where
+    pub from mathlib.GroupTheory.Complement.Subgroup.IsComplement' use
+        bot-top, index-eq-card, of_Disjoint-and-mul-eq-univ
+
+  pub mod Normal where
+    pub from mathlib.Algebra.Group.Subgroup.Pointwise.Subgroup.Normal use mul
 
 mod Submonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Basic.Submonoid use Disjoint-def
-  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use ext, ext_iff, mem-top
-  pub from mathlib.Algebra.Group.Submonoid.Operations.Submonoid use mem-prod, prod
-  pub from mathlib.GroupTheory.OrderOfElement.Submonoid use IsOfFinOrder-coe
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.Submonoid use top_equiv
+  unfoldable pub from mathlib.GroupTheory.Submonoid.Center.Submonoid use center
+  unfoldable pub from mathlib.GroupTheory.Submonoid.Centralizer.Submonoid use centralizer
 
 mod Subtype where
   pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use property
-
-mod _ {ℓ} (G : Type ℓ) ⦃mG : Monoid G⦄ where
-  unfoldable pub IsMulTorsionᵖ : Ω
-  IsMulTorsionᵖ = code_of ((g : G) → IsOfFinOrder g)
-
-  -- A predicate on a monoid saying that all elements are of finite order.
-  abbrev pub IsMulTorsion : Type 0
-  IsMulTorsion = El IsMulTorsionᵖ
-
-pub mod IsMulTorsion where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ where
-    pub fold : (h : (g : G) → IsOfFinOrder g) → IsMulTorsion G
-    unfolding IsMulTorsionᵖ
-    fold h = in_all h
-
-    pub «unfold» : (h : IsMulTorsion G) (g : G) → IsOfFinOrder g
-    unfolding IsMulTorsionᵖ
-    «unfold» h = out_all h
-
-mod _ {ℓ} (G : Type ℓ) ⦃mG : AddMonoid G⦄ where
-  unfoldable pub IsAddTorsionᵖ : Ω
-  IsAddTorsionᵖ = code_of ((g : G) → IsOfFinAddOrder g)
-
-  -- A predicate on an additive monoid saying that all elements are of finite order.
-  abbrev pub IsAddTorsion : Type 0
-  IsAddTorsion = El IsAddTorsionᵖ
-
-pub mod IsAddTorsion where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : AddMonoid G⦄ where
-    pub fold : (h : (g : G) → IsOfFinAddOrder g) → IsAddTorsion G
-    unfolding IsAddTorsionᵖ
-    fold h = in_all h
-
-    pub «unfold» : (h : IsAddTorsion G) (g : G) → IsOfFinAddOrder g
-    unfolding IsAddTorsionᵖ
-    «unfold» h = out_all h
-
-mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ where
-  -- A monoid is not a torsion monoid if it has an element of infinite order.
-  pub not-IsMulTorsion_iff : ⦃mG : Monoid G⦄ → ¬ IsMulTorsion G ↔ ∃ λ (g : G). ¬ IsOfFinOrder g
-  unfolding IsMulTorsionᵖ
-  not-IsMulTorsion_iff =
-      (λ n. ∥∥₁_map (not_forall.0 λ f. n (IsMulTorsion.fold f)) λ (x, hx). (x, hx),
-        λ e t. obtain e λ x hx. hx (t ⬝ x))
-
-  -- An additive monoid is not a torsion additive monoid if it has an element of infinite order.
-  pub not-IsAddTorsion_iff :
-      ⦃mG : AddMonoid G⦄ → ¬ IsAddTorsion G ↔ ∃ λ (g : G). ¬ IsOfFinAddOrder g
-  unfolding IsAddTorsionᵖ
-  not-IsAddTorsion_iff =
-      (λ n. ∥∥₁_map (not_forall.0 λ f. n (IsAddTorsion.fold f)) λ (x, hx). (x, hx),
-        λ e t. obtain e λ x hx. hx (t ⬝ x))
-
-pub mod IsMulTorsion where
-  mod _ {ℓ} {G : Type ℓ} ⦃mG : Monoid G⦄ where
-    pub group-div-eq-mul-inv : (a b : G)
-        → DivInvMonoid.div' ⦃invG = record { inv = λ g. g ^ (order_of g - 1) }⦄ a b
-          ≐ a * b ^ (order_of b - 1)
-    unfolding DivInvMonoid.div'
-    group-div-eq-mul-inv _ _ = in_refl
-
-    pub group-zpow-neg' :
-        let instance i = Inv.mk λ (g : G). g ^ (order_of g - 1) in
-        (n : ℕ) (a : G)
-        → zpow_rec npow_rec -⟨ n +1⟩ a
-          ≐ zpow_rec npow_rec (↑ℤ (suc n)) a ^ (order_of (zpow_rec npow_rec (↑ℤ (suc n)) a) - 1)
-    unfolding zpow_rec
-    group-zpow-neg' _ _ = unfold Int.computes in in_refl
-
-    pub group-zpow-zero' :
-        (a : G) → zpow_rec ⦃invG = record { inv = λ g. g ^ (order_of g - 1) }⦄ npow_rec (# 0) a ≐ 𝟙
-    unfolding npow_rec zpow_rec
-    group-zpow-zero' _ = unfold Int.computes in in_refl
-
-    pub group-zpow-succ' :
-        let instance i = Inv.mk λ (g : G). g ^ (order_of g - 1) in
-        (n : ℕ) (a : G) → zpow_rec npow_rec (↑ℤ (suc n)) a ≐ zpow_rec npow_rec (↑ℤ n) a * a
-    unfolding npow_rec zpow_rec
-    group-zpow-succ' _ _ = unfold Int.computes in in_refl
-
-  -- Torsion monoids are really groups.
-  abbrev pub group {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : Monoid G⦄ (tG : IsMulTorsion G) → Group G
-  group {G} ⦃mG⦄ tG = record {
-    to_div_inv_monoid = record {
-      to_monoid = mG;
-      to_inv = iv;
-      to_div = record { div = DivInvMonoid.div' ⦃invG = iv⦄ };
-      to_zpow = record { zpow = zpow_rec ⦃invG = iv⦄ npow_rec };
-      div_eq_mul_inv' = group-div-eq-mul-inv;
-      zpow_zero'' = group-zpow-zero';
-      zpow_succ'' = group-zpow-succ';
-      zpow_neg'' = group-zpow-neg';
-    };
-    inv_mul_cancel' =
-        unfold IsMulTorsionᵖ ◌<ᵖ◌ ◌≤ᵖ◌ in
-        λ g.
-          rw (← pow-succ,
-              tsub-add_cancel_of_le {b = order_of g} (IsOfFinOrder.order_of-pos (tG ⬝ g)),
-              pow-order_of-eq-one)
-            in_refl;
-  }
-    where
-      iv : Inv G
-      iv = Inv.mk λ g. g ^ (order_of g - 1)
-
-pub mod IsAddTorsion where
-  mod _ {ℓ} {G : Type ℓ} ⦃mG : AddMonoid G⦄ where
-    pub add_group-sub-eq-add-neg : (a b : G)
-        → SubNegMonoid.sub' ⦃negG = record { neg = λ g. (add_order_of g - 1) • g }⦄ a b
-          ≐ a + (add_order_of b - 1) • b
-    unfolding SubNegMonoid.sub'
-    add_group-sub-eq-add-neg a b = in_refl
-
-    pub add_group-zsmul-zero' : (a : G)
-        → zsmul_rec ⦃negG = record { neg = λ g. (add_order_of g - 1) • g }⦄ nsmul_rec (# 0) a ≐ 𝟘
-    unfolding nsmul_rec zsmul_rec
-    add_group-zsmul-zero' _ = unfold Int.computes in in_refl
-
-    pub add_group-zsmul-succ' :
-        let instance i = Neg.mk λ (g : G). (add_order_of g - 1) • g in
-        (n : ℕ) (a : G) → zsmul_rec nsmul_rec (↑ℤ (suc n)) a ≐ zsmul_rec nsmul_rec (↑ℤ n) a + a
-    unfolding nsmul_rec zsmul_rec
-    add_group-zsmul-succ' _ _ = unfold Int.computes in in_refl
-
-    pub add_group-zsmul-neg' :
-        let instance i = Neg.mk λ (g : G). (add_order_of g - 1) • g in
-        (n : ℕ) (a : G)
-        → zsmul_rec nsmul_rec -⟨ n +1⟩ a
-          ≐ (add_order_of (zsmul_rec nsmul_rec (↑ℤ (suc n)) a) - 1)
-            • zsmul_rec nsmul_rec (↑ℤ (suc n)) a
-    unfolding zsmul_rec
-    add_group-zsmul-neg' _ _ = unfold Int.computes in in_refl
-
-  -- Torsion additive monoids are really additive groups.
-  abbrev pub add_group {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : AddMonoid G⦄ (tG : IsAddTorsion G) → AddGroup G
-  add_group {G} ⦃mG⦄ tG = record {
-    to_sub_neg_monoid = record {
-      to_add_monoid = mG;
-      to_neg = ng;
-      to_sub = record { sub = SubNegMonoid.sub' ⦃negG = ng⦄ };
-      to_zsmul = record { zsmul = zsmul_rec ⦃negG = ng⦄ nsmul_rec };
-      sub_eq_add_neg' = add_group-sub-eq-add-neg;
-      zsmul_zero'' = add_group-zsmul-zero';
-      zsmul_succ'' = add_group-zsmul-succ';
-      zsmul_neg'' = add_group-zsmul-neg';
-    };
-    neg_add_cancel' =
-        unfold IsAddTorsionᵖ ◌<ᵖ◌ ◌≤ᵖ◌ in
-        λ g.
-          let h : (add_order_of g - 1) • g + g ≡ 𝟘 =
-            rw (← succ-nsmul,
-                tsub-add_cancel_of_le {b = add_order_of g}
-                  (IsOfFinAddOrder.add_order_of-pos (tG ⬝ g)),
-                add_order_of-nsmul-eq-zero)
-              refl in
-          in_eq h;
-  }
-    where
-      ng : Neg G
-      ng = record { neg = λ g. (add_order_of g - 1) • g }
-
-pub mod IsMulTorsion where
-  -- Subgroups of torsion groups are torsion groups.
-  pub subgroup {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (tG : IsMulTorsion G) (H : Subgroup G)
-      → IsMulTorsion (↥ H)
-  unfolding SetLike.coe ◌∈ᵖ◌
-  subgroup tG H =
-      fold ⦃mG = _⦄
-        λ h. (Submonoid.IsOfFinOrder-coe {H = Subgroup.to_submonoid H}).0 («unfold» tG h.0)
-
-pub mod IsAddTorsion where
-  -- Additive subgroups of torsion additive groups are torsion additive groups.
-  pub add_subgroup {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (tG : IsAddTorsion G) (H : AddSubgroup G)
-      → IsAddTorsion (↥ H)
-  unfolding SetLike.coe ◌∈ᵖ◌
-  add_subgroup tG H = fold ⦃mG = _⦄ λ h.
-      (AddSubmonoid.IsOfFinAddOrder-coe {H = AddSubgroup.to_add_submonoid H}).0 («unfold» tG h.0)
-
-pub mod IsMulTorsion where
-  -- The image of a surjective torsion group homomorphism is torsion.
-  pub of_Surjective {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-      {f : G →* H} (hf : Surjective ⟦ f ⟧) (tG : IsMulTorsion G)
-      → IsMulTorsion H
-  of_Surjective {f} hf tG = fold λ h.
-      obtain (Surjective.unfold hf h) λ g e. rw (← e) (MonoidHom.is_of_fin_order f («unfold» tG g))
-
-pub mod IsAddTorsion where
-  -- The image of a surjective torsion additive group homomorphism is torsion.
-  pub of_Surjective {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
-      {f : G →+ H} (hf : Surjective ⟦ f ⟧) (tG : IsAddTorsion G)
-      → IsAddTorsion H
-  of_Surjective {f} hf tG = fold λ h.
-      obtain (Surjective.unfold hf h)
-        λ g e. rw (← e) (AddMonoidHom.is_of_fin_add_order f («unfold» tG g))
-
-pub mod IsMulTorsion where
-  -- Torsion groups are closed under extensions.
-  pub extension_closed {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-      {N : Subgroup G} {f : G →* H} (hN : N ≡ MonoidHom.ker f) (tH : IsMulTorsion H)
-      (tN : IsMulTorsion (↥ N))
-      → IsMulTorsion G
-  extension_closed {N} {f} hN tH tN = fold λ g.
-      obtain (IsOfFinOrder.exists_pow-eq-one («unfold» tH (⟦ f ⟧ g))) λ n hn.
-        let x : ↥ N = (g ^ n,
-          subst (λ K. g ^ n ∈ K) (sym hN) (MonoidHom.mem-ker.1 (MonoidHom.map-pow f g n ∙ hn.1))) in
-        obtain (IsOfFinOrder.exists_pow-eq-one («unfold» tN x)) λ m hm.
-          IsOfFinOrder.iff_pow-eq-one.1 (
-            ∣ (n * m, (mul-pos hn.0 hm.0,
-              rw pow-mul
-                (sym (Subgroup.coe-pow N x m) ∙ ap (λ y. y.0) hm.1 ∙ Subgroup.coe-one N))) ∣₁)
-
-pub mod IsAddTorsion where
-  -- Torsion additive groups are closed under extensions.
-  pub extension_closed {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
-      {N : AddSubgroup G} {f : G →+ H} (hN : N ≡ AddMonoidHom.ker f) (tH : IsAddTorsion H)
-      (tN : IsAddTorsion (↥ N))
-      → IsAddTorsion G
-  extension_closed {N} {f} hN tH tN = fold λ g.
-      obtain (IsOfFinAddOrder.exists_nsmul-eq-zero («unfold» tH (⟦ f ⟧ g))) λ n hn.
-        let x : ↥ N = (n • g,
-          subst (λ K. n • g ∈ K) (sym hN)
-            (AddMonoidHom.mem-ker.1 (AddMonoidHom.map-nsmul f n g ∙ hn.1))) in
-        obtain (IsOfFinAddOrder.exists_nsmul-eq-zero («unfold» tN x)) λ m hm.
-          IsOfFinAddOrder.iff_nsmul-eq-zero.1 (
-            ∣ (n * m, (mul-pos hn.0 hm.0,
-              rw (mul-nsmul g n m) (
-                sym (AddSubgroup.coe-nsmul N x m)
-                ∙ ap (λ y. y.0) hm.1
-                ∙ AddSubgroup.coe-zero N))) ∣₁)
-
-pub mod IsMulTorsion where
-  -- The image of a quotient is torsion iff the group is torsion.
-  pub quotient_iff {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-      {N : Subgroup G} {f : G →* H} (hf : Surjective ⟦ f ⟧) (hN : N ≡ MonoidHom.ker f)
-      (tN : IsMulTorsion (↥ N))
-      → IsMulTorsion H ↔ IsMulTorsion G
-  quotient_iff hf hN tN = (λ tH. extension_closed hN tH tN, of_Surjective hf)
-
-pub mod IsAddTorsion where
-  -- The image of a quotient is torsion iff the additive group is torsion.
-  pub quotient_iff {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddGroup G⦄ ⦃gH : AddGroup H⦄
-      {N : AddSubgroup G} {f : G →+ H} (hf : Surjective ⟦ f ⟧) (hN : N ≡ AddMonoidHom.ker f)
-      (tN : IsAddTorsion (↥ N))
-      → IsAddTorsion H ↔ IsAddTorsion G
-  quotient_iff hf hN tN = (λ tH. extension_closed hN tH tN, of_Surjective hf)
-
-pub mod ExponentExists {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-  -- If a group exponent exists, the group is torsion.
-  pub is_mul_torsion : ⦃gG : Group G⦄ (h : Monoid.ExponentExists G) → IsMulTorsion G
-  is_mul_torsion h = IsMulTorsion.fold λ g.
-      IsOfFinOrder.iff_pow-eq-one.1
-        (∥∥₁_map (Monoid.ExponentExists.unfold h) λ (n, (np, hn)). (n, (np, hn g)))
-
-  -- If a group exponent exists, the additive group is torsion.
-  pub is_add_torsion : ⦃gG : AddGroup G⦄ (h : AddMonoid.ExponentExists G) → IsAddTorsion G
-  is_add_torsion h = IsAddTorsion.fold λ g.
-      IsOfFinAddOrder.iff_nsmul-eq-zero.1
-        (∥∥₁_map (AddMonoid.ExponentExists.unfold h) λ (n, (np, hn)). (n, (np, hn g)))
-
-pub mod IsMulTorsion where
-  -- The group exponent exists for any bounded torsion group.
-  pub exponent_exists {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (tG : IsMulTorsion G)
-      (bounded : Set.Finite (Set.range λ (g : G). order_of g))
-      → Monoid.ExponentExists G
-  exponent_exists tG bounded = Monoid.exponent-ne-zero.0 (
-      (Monoid.exponent-ne-zero_iff_range-order_of-Finite
-          λ g. IsOfFinOrder.order_of-pos («unfold» tG g)).1
-        bounded)
-
-pub mod IsAddTorsion where
-  -- The group exponent exists for any bounded torsion additive group.
-  pub exponent_exists {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (tG : IsAddTorsion G)
-      (bounded : Set.Finite (Set.range λ (g : G). add_order_of g))
-      → AddMonoid.ExponentExists G
-  exponent_exists tG bounded = AddMonoid.exponent-ne-zero.0 (
-      (AddMonoid.exponent-ne-zero_iff_range-add_order_of-Finite
-          λ g. IsOfFinAddOrder.add_order_of-pos («unfold» tG g)).1
-        bounded)
-
-pub mod IsMulTorsion where
-  -- Finite groups are torsion groups.
-  pub of_Finite {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ → IsMulTorsion G
-  of_Finite = search (ExponentExists.is_mul_torsion, Monoid.ExponentExists.of_Finite)
-
-pub mod IsAddTorsion where
-  -- Finite additive groups are torsion additive groups.
-  pub of_Finite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃finG : Finite G⦄ → IsAddTorsion G
-  of_Finite = search (ExponentExists.is_add_torsion, AddMonoid.ExponentExists.of_Finite)
-
-mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-  -- A nontrivial torsion abelian group is not torsion-free.
-  pub not-IsMulTorsionFree_of_IsMulTorsion :
-      ⦃gG : CommGroup G⦄ ⦃ntG : Nontrivial G⦄ (hG : IsMulTorsion G) → ¬ IsMulTorsionFree G
-  not-IsMulTorsionFree_of_IsMulTorsion hG =
-      not-IsMulTorsionFree_iff_IsOfFinOrder.1
-        (obtain (exists_ne 𝟙) λ x hx. ∣ (x, (hx, IsMulTorsion.unfold hG x)) ∣₁)
-
-  -- A nontrivial torsion additive abelian group is not torsion-free.
-  pub not-IsAddTorsionFree_of_IsAddTorsion :
-      ⦃gG : AddCommGroup G⦄ ⦃ntG : Nontrivial G⦄ (hG : IsAddTorsion G) → ¬ IsAddTorsionFree G
-  not-IsAddTorsionFree_of_IsAddTorsion hG =
-      not-IsAddTorsionFree_iff_IsOfFinAddOrder.1
-        (obtain (exists_ne 𝟘) λ x hx. ∣ (x, (hx, IsAddTorsion.unfold hG x)) ∣₁)
-
-  -- A nontrivial torsion-free abelian group is not torsion.
-  pub not-IsMulTorsion_of_IsMulTorsionFree :
-      ⦃gG : CommGroup G⦄ ⦃ntG : Nontrivial G⦄ ⦃mtfG : IsMulTorsionFree G⦄ → ¬ IsMulTorsion G
-  not-IsMulTorsion_of_IsMulTorsionFree = search not-IsMulTorsionFree_of_IsMulTorsion
-
-  -- A nontrivial torsion-free additive abelian group is not torsion.
-  pub not-IsAddTorsion_of_IsAddTorsionFree :
-      ⦃gG : AddCommGroup G⦄ ⦃ntG : Nontrivial G⦄ ⦃atfG : IsAddTorsionFree G⦄ → ¬ IsAddTorsion G
-  not-IsAddTorsion_of_IsAddTorsionFree = search not-IsAddTorsionFree_of_IsAddTorsion
-
-pub mod IsAddTorsion where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ where
-    -- A module whose scalars are torsion is torsion.
-    pub Module-of_torsion :
-        ⦃sR : Semiring R⦄ ⦃modRM : Module R M⦄ (tR : IsAddTorsion R) → IsAddTorsion M
-    Module-of_torsion tR = fold λ f. IsOfFinAddOrder.iff_nsmul-eq-zero.1 (
-        obtain (IsOfFinAddOrder.exists_nsmul-eq-zero («unfold» tR 𝟙)) λ n p. ∣ (n, (p.0,
-          sym (Nat.cast-smul-eq-nsmul R n f) ∙ rw (← nsmul-one {A = R} n, p.1) (zero-smul R f))) ∣₁)
-
-    -- A module with a finite ring of scalars is torsion.
-    pub Module-of_Finite : ⦃rR : Ring R⦄ ⦃finR : Finite R⦄ ⦃modRM : Module R M⦄ → IsAddTorsion M
-    Module-of_Finite = search (Up.Torsion.IsAddTorsion.Module-of_torsion, of_Finite)
-
-pub mod CommMonoid where
-  -- The torsion submonoid of a commutative monoid.
-  --
-  -- (Note that by `IsMulTorsion.group` torsion monoids are truthfully groups.)
-  unfoldable pub torsion {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ → Submonoid G
-  torsion G = record {
-    to_subsemigroup = record {
-      carrier = set_of λ x. IsOfFinOrderᵖ x;
-      mul_mem'' = unfold Set ◌∈ᵖ◌ in λ _ _. IsOfFinOrder.mul;
-    };
-    one_mem'' = unfold Set ◌∈ᵖ◌ in IsOfFinOrder.one;
-  }
-
-pub mod AddCommMonoid where
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ where
-    -- The torsion additive submonoid of an additive commutative monoid.
-    unfoldable pub add_torsion : AddSubmonoid G
-    add_torsion = record {
-      to_add_subsemigroup = record {
-        carrier = set_of λ x. IsOfFinAddOrderᵖ x;
-        add_mem'' = unfold Set ◌∈ᵖ◌ in λ _ _. IsOfFinAddOrder.add;
-      };
-      zero_mem'' = unfold Set ◌∈ᵖ◌ in IsOfFinAddOrder.zero;
-    }
-
-    pub mem-torsion : (g : G) → g ∈ add_torsion ↔ IsOfFinAddOrder g
-    unfolding add_torsion Function.periodic_pts Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    mem-torsion g = Iff.rfl
-
-pub mod CommMonoid where
-  pub mem-torsion {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ (g : G) → g ∈ torsion G ↔ IsOfFinOrder g
-  unfolding torsion Function.periodic_pts IsOfFinOrderᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  mem-torsion G g = Iff.rfl
-
-pub mod AddCommMonoid where
-  pub torsion-sum {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mG : AddCommMonoid G⦄
-      ⦃mH : AddCommMonoid H⦄
-      → add_torsion (G × H) ≡ AddSubmonoid.prod (add_torsion G) (add_torsion H)
-  torsion-sum G {H} = AddSubmonoid.ext_iff.1 λ x. Iff.trans (mem-torsion (G × H) x) (
-      Iff.trans IsOfFinAddOrder.prod_iff (
-        Iff.trans (Iff.and (Iff.symm (mem-torsion G x.0)) (Iff.symm (mem-torsion H x.1)))
-          (Iff.symm AddSubmonoid.mem-prod)))
-
-pub mod CommMonoid where
-  pub torsion-prod {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃mG : CommMonoid G⦄
-      ⦃mH : CommMonoid H⦄
-      → torsion (G × H) ≡ Submonoid.prod (torsion G) (torsion H)
-  torsion-prod G {H} = Submonoid.ext_iff.1 λ x. Iff.trans (mem-torsion (G × H) x) (
-      Iff.trans IsOfFinOrder.prod_iff (
-        Iff.trans (Iff.and (Iff.symm (mem-torsion G x.0)) (Iff.symm (mem-torsion H x.1)))
-          (Iff.symm Submonoid.mem-prod)))
-
-  -- Torsion submonoids are torsion.
-  pub torsion-is_mul_torsion {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ → IsMulTorsion (↥ (torsion G))
-  torsion-is_mul_torsion {G} = IsMulTorsion.fold λ g. IsOfFinOrder.iff_pow-eq-one.1 (
-      obtain (IsOfFinOrder.exists_pow-eq-one ((mem-torsion G g.0).0 g.1))
-        λ n p. ∣ (n, (p.0, Subtype.ext (SubmonoidClass.coe-pow g n ∙ p.1))) ∣₁)
-
-pub mod AddCommMonoid where
-  -- Torsion additive submonoids are torsion.
-  pub add_torsion-is_add_torsion {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ → IsAddTorsion (↥ (add_torsion G))
-  add_torsion-is_add_torsion {G} = IsAddTorsion.fold λ g. IsOfFinAddOrder.iff_nsmul-eq-zero.1 (
-      obtain (IsOfFinAddOrder.exists_nsmul-eq-zero ((mem-torsion G g.0).0 g.1)) λ n p. ∣ (n, (p.0,
-        Subtype.ext
-          (AddSubmonoidClass.coe-nsmul ⦃asAM = AddSubmonoid.add_submonoid_class⦄ g n ∙ p.1))) ∣₁)
-
-pub mod CommMonoid where
-  -- The `p`-primary component is the submonoid of elements `g` such that `g ^ p ^ k ≡ 𝟙`
-  -- for some `k`. For prime `p`, these are exactly the elements of `p`-power order.
-  unfoldable pub primary_component {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ (p : ℕ) → Submonoid G
-  primary_component G p = record {
-    to_subsemigroup = record {
-      carrier = set_of λ g. ∃ᵖ λ (k : ℕ). g ^ p ^ k ≡ᵖ 𝟙;
-      mul_mem'' =
-          unfold Set ◌∈ᵖ◌ in
-          λ a _ x x'. obtain (out_ex x) λ m hm. obtain (out_ex x') λ n hn. in_ex (m + n) (
-            rw (mul-pow {M = G}, pow-add p m n, pow-mul a (p ^ m) (p ^ n), out_eq {A = G} hm,
-                one-pow {M = G}, one-mul {M = G} _, mul_comm {G = ℕ} _, pow-mul {M = G},
-                out_eq {A = G} hn, one-pow {M = G})
-              in_refl);
-    };
-    one_mem'' = unfold Set ◌∈ᵖ◌ in in_ex 0 (in_eq (by_comm_monoid (reify vectors) tt));
-  }
-
-pub mod AddCommMonoid where
-  -- The additive `p`-primary component is the submonoid of elements `g` such that `p ^ k • g ≡ 𝟘`
-  -- for some `k`. For prime `p`, these are exactly the elements of additive `p`-power order.
-  unfoldable pub primary_component {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ (p : ℕ) → AddSubmonoid G
-  primary_component G p = record {
-    to_add_subsemigroup = record {
-      carrier = set_of λ g. ∃ᵖ λ (k : ℕ). p ^ k • g ≡ᵖ 𝟘;
-      add_mem'' =
-          unfold Set ◌∈ᵖ◌ in
-          dec (
-            in_all₄ λ a b ha hb. obtain (out_ex ha) λ m hm. obtain (out_ex hb) λ n hn.
-              in_ex (m + n) (
-                in_eq (
-                  rw (pow-add {M = ℕ}, mul-nsmul {M = G}, nsmul-add {M = G}, out_eq {A = G} hm,
-                    zero-add {M = G}, ← mul-nsmul {M = G}, mul_comm {G = ℕ} (p ^ m),
-                    mul-nsmul {M = G}, out_eq {A = G} hn, nsmul-zero {M = G}))));
-    };
-    zero_mem'' = unfold Set ◌∈ᵖ◌ in in_ex 0 (in_eq (by_abel_monoid (reify vectors) tt));
-  }
-
-pub mod CommMonoid where
-  -- `g` lies in the `p`-primary component iff `g ^ p ^ k ≡ 𝟙` for some `k`.
-  pub mem-primary_component {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ {p : ℕ} {g : G}
-      → g ∈ primary_component G p ↔ ∃ λ (k : ℕ). g ^ p ^ k ≡ 𝟙
-  unfolding primary_component Set.Unwrapᵖ SetLike.coe ∃ᵖ ◌∈ᵖ◌
-  mem-primary_component = (dec, enc)
-
-pub mod AddCommMonoid where
-  -- `g` lies in the additive `p`-primary component iff `p ^ k • g ≡ 𝟘` for some `k`.
-  pub mem-primary_component {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ {p : ℕ} {g : G}
-      → g ∈ primary_component G p ↔ ∃ λ (k : ℕ). p ^ k • g ≡ 𝟘
-  unfolding primary_component Set.Unwrapᵖ SetLike.coe ∃ᵖ ◌∈ᵖ◌
-  mem-primary_component = (dec, enc)
-
-pub mod CommMonoid where
-  -- For prime `p`, `g` lies in the `p`-primary component iff its order is a power of `p`.
-  pub mem-primary_component_iff_order_of {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {g : G}
-      → g ∈ primary_component G p ↔ ∃ λ (n : ℕ). order_of g ≡ p ^ n
-  unfolding primary_component Set SetLike.coe ◌∈ᵖ◌
-  mem-primary_component_iff_order_of = (λ h. exists_order_of-eq-Prime-pow_iff.1 (dec h),
-      λ h. enc (exists_order_of-eq-Prime-pow_iff.0 h))
-
-pub mod AddCommMonoid where
-  -- For prime `p`, `g` lies in the additive `p`-primary component iff its additive
-  -- order is a power of `p`.
-  pub mem-primary_component_iff_add_order_of {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {g : G}
-      → g ∈ primary_component G p ↔ ∃ λ (n : ℕ). add_order_of g ≡ p ^ n
-  unfolding primary_component Set SetLike.coe ◌∈ᵖ◌
-  mem-primary_component_iff_add_order_of = (λ h. exists_add_order_of-eq-Prime-pow_iff.1 (dec h),
-      λ h. enc (exists_add_order_of-eq-Prime-pow_iff.0 h))
-
-pub mod CommMonoid where
-  -- Elements of the `p`-primary component have order `p ^ n` for some `n`.
-  pub primary_component-exists_order_of-eq-Prime-pow {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      (g : ↥ (primary_component G p))
-      → ∃ λ (n : ℕ). order_of g ≡ p ^ n
-  primary_component-exists_order_of-eq-Prime-pow g =
-      rw (← order_of-Submonoid g) (mem-primary_component_iff_order_of.0 (Subtype.property g))
-
-pub mod AddCommMonoid where
-  -- Elements of the `p`-primary component have additive order `p ^ n` for some `n`.
-  pub primary_component-exists_order_of-eq-Prime-nsmul {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄
-      (g : ↥ (primary_component G p))
-      → ∃ λ (n : ℕ). add_order_of g ≡ p ^ n
-  primary_component-exists_order_of-eq-Prime-nsmul g =
-      rw (← add_order_of-AddSubmonoid g)
-        (mem-primary_component_iff_add_order_of.0 (Subtype.property g))
-
-pub mod CommMonoid where
-  -- The `p`- and `q`-primary components are disjoint for `p ≢ q`.
-  pub primary_component-disjoint {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {p' : ℕ}
-      ⦃hp' : Fact (Nat.Primeᵖ p')⦄ (hne : p ≢ p')
-      → Disjoint (primary_component G p) (primary_component G p')
-  unfolding Nat.pow
-  primary_component-disjoint {G} {p} {p'} hne = Submonoid.Disjoint-def.1 λ x hg hg'.
-      obtain (mem-primary_component_iff_order_of.0 hg)
-        λ n hn. obtain (mem-primary_component_iff_order_of.0 hg') λ m. go x n m hn
-    where
-      go : (x : G) (n m : ℕ) → order_of x ≡ p ^ n → order_of x ≡ p' ^ m → x ≡ 𝟙
-      go x zero m hn hm = order_of-eq-one_iff.0 hn
-      go x (suc k) m hn hm = absurd (hne (
-            eq_of_Prime-pow-eq (Nat.Prime.prime Fact.out) (Nat.Prime.prime Fact.out)
-              (Nat.succ-pos k) (sym hn ∙ hm)))
-
-pub mod AddCommMonoid where
-  -- The `p`- and `q`-primary components are disjoint for `p ≢ q`.
-  pub primary_component-disjoint {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {p' : ℕ}
-      ⦃hp' : Fact (Nat.Primeᵖ p')⦄ (hne : p ≢ p')
-      → Disjoint (primary_component G p) (primary_component G p')
-  unfolding Nat.pow
-  primary_component-disjoint {G} {p} {p'} hne = AddSubmonoid.Disjoint-def.1 λ x hg hg'.
-      obtain (mem-primary_component_iff_add_order_of.0 hg)
-        λ n hn. obtain (mem-primary_component_iff_add_order_of.0 hg') λ m. go x n m hn
-    where
-      go : (x : G) (n m : ℕ) → add_order_of x ≡ p ^ n → add_order_of x ≡ p' ^ m → x ≡ 𝟘
-      go x zero m hn hm = AddMonoid.add_order_of-eq-one_iff.0 hn
-      go x (suc k) m hn hm = absurd (hne (
-            eq_of_Prime-pow-eq (Nat.Prime.prime Fact.out) (Nat.Prime.prime Fact.out)
-              (Nat.succ-pos k) (sym hn ∙ hm)))
-
-pub mod IsMulTorsion where
-  -- The torsion submonoid of a torsion monoid is `⊤`.
-  pub torsion-eq-top {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ (tG : IsMulTorsion G)
-      → CommMonoid.torsion G ≡ ⊤
-  torsion-eq-top {G} tG =
-      Submonoid.ext
-        λ x. (λ _. Submonoid.mem-top x, λ _. (CommMonoid.mem-torsion G x).1 («unfold» tG x))
-
-pub mod IsAddTorsion where
-  -- The torsion additive submonoid of a torsion additive monoid is `⊤`.
-  pub torsion-eq-top {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ (tG : IsAddTorsion G)
-      → AddCommMonoid.add_torsion G ≡ ⊤
-  unfolding AddCommMonoid.add_torsion Set SetLike.coe ◌∈ᵖ◌
-  torsion-eq-top tG = AddSubmonoid.ext λ x. (λ _. AddSubmonoid.mem-top x, λ _. «unfold» tG x)
-
-pub mod IsMulTorsion where
-  -- A torsion monoid is isomorphic to its torsion submonoid.
-  unfoldable pub torsion_mul_equiv {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ (tG : IsMulTorsion G)
-      → ↥ (CommMonoid.torsion G) ≃* G
-  torsion_mul_equiv tG =
-      MulEquiv.trans (MulEquiv.submonoid_congr (in_eq (torsion-eq-top tG))) Submonoid.top_equiv
-
-pub mod IsAddTorsion where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄ (tG : IsAddTorsion G) where
-    -- A torsion additive monoid is isomorphic to its torsion additive submonoid.
-    unfoldable pub torsion_add_equiv : ↥ (AddCommMonoid.add_torsion G) ≃+ G
-    torsion_add_equiv =
-        AddEquiv.trans (AddEquiv.add_submonoid_congr (in_eq (torsion-eq-top tG)))
-          AddSubmonoid.top_equiv
-
-    pub torsion_add_equiv_symm_apply_coe : (a : G) → (⟦ AddEquiv.symm torsion_add_equiv ⟧ a).0 ≡ a
-    unfolding AddEquiv.add_submonoid_congr AddEquiv.symm AddEquiv.trans AddSubmonoid.top_equiv
-        DFunLike.coe Equiv.trans torsion_add_equiv
-    torsion_add_equiv_symm_apply_coe a = refl
-
-    pub torsion_add_equiv_apply : (a : ↥ (AddCommMonoid.add_torsion G))
-        → ⟦ torsion_add_equiv ⟧ a
-          ≡ (⟦ AddEquiv.add_submonoid_congr (in_eq (torsion-eq-top tG)) ⟧ a).0
-    unfolding AddEquiv.trans AddSubmonoid.top_equiv DFunLike.coe Equiv.trans torsion_add_equiv
-    torsion_add_equiv_apply a = refl
-
-pub mod IsMulTorsion where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ (tG : IsMulTorsion G) where
-    pub torsion_mul_equiv_apply : (a : ↥ (CommMonoid.torsion G))
-        → ⟦ torsion_mul_equiv tG ⟧ a
-          ≡ (⟦ MulEquiv.submonoid_congr (in_eq (torsion-eq-top tG)) ⟧ a).0
-    unfolding DFunLike.coe Equiv.trans torsion_mul_equiv MulEquiv.trans Submonoid.top_equiv
-    torsion_mul_equiv_apply a = refl
-
-    pub torsion_mul_equiv_symm_apply_coe :
-        (a : G) → (⟦ MulEquiv.symm (torsion_mul_equiv tG) ⟧ a).0 ≡ a
-    unfolding DFunLike.coe Equiv.trans torsion_mul_equiv MulEquiv.submonoid_congr MulEquiv.symm
-        MulEquiv.trans Submonoid.top_equiv
-    torsion_mul_equiv_symm_apply_coe a = refl
-
-pub mod CommMonoid where
-  -- Torsion submonoids of a torsion submonoid are isomorphic to the submonoid.
-  unfoldable pub Torsion-of_torsion {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : CommMonoid G⦄ → ↥ (torsion (↥ (torsion G))) ≃* ↥ (torsion G)
-  Torsion-of_torsion G = IsMulTorsion.torsion_mul_equiv torsion-is_mul_torsion
-
-pub mod AddCommMonoid where
-  -- Torsion additive submonoids of a torsion additive submonoid are
-  -- isomorphic to the additive submonoid.
-  unfoldable pub Torsion-of_torsion {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mG : AddCommMonoid G⦄
-      → ↥ (add_torsion (↥ (add_torsion G))) ≃+ ↥ (add_torsion G)
-  Torsion-of_torsion G = IsAddTorsion.torsion_add_equiv add_torsion-is_add_torsion
-
-pub mod CommGroup where
-  -- The torsion subgroup of an abelian group.
-  unfoldable pub torsion {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ → Subgroup G
-  torsion G = record {
-    to_submonoid = CommMonoid.torsion G;
-    inv_mem'' = unfold CommMonoid.torsion Set ◌∈ᵖ◌ in λ _. IsOfFinOrder.inv;
-  }
-
-pub mod AddCommGroup where
-  -- The torsion additive subgroup of an additive abelian group.
-  unfoldable pub torsion {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ → AddSubgroup G
-  torsion G = record {
-    to_add_submonoid = AddCommMonoid.add_torsion G;
-    neg_mem'' = unfold AddCommMonoid.add_torsion Set ◌∈ᵖ◌ in λ _. IsOfFinAddOrder.neg;
-  }
-
-pub mod CommGroup where
-  -- The torsion submonoid of an abelian group equals the torsion subgroup as a submonoid.
-  pub torsion-eq-torsion-Submonoid {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄
-      → CommMonoid.torsion G ≡ (torsion G).to_submonoid
-  unfolding torsion CommMonoid.torsion
-  torsion-eq-torsion-Submonoid G = refl
-
-pub mod AddCommGroup where
-  -- The torsion additive submonoid of an abelian group equals the torsion
-  -- additive subgroup as an additive submonoid.
-  pub torsion-eq-torsion-AddSubmonoid {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄
-      → AddCommMonoid.add_torsion G ≡ (torsion G).to_add_submonoid
-  unfolding torsion AddCommMonoid.add_torsion
-  torsion-eq-torsion-AddSubmonoid G = refl
-
-pub mod CommGroup where
-  pub mem-torsion {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ (g : G) → g ∈ torsion G ↔ IsOfFinOrder g
-  unfolding torsion CommMonoid.torsion Function.periodic_pts Set.Unwrapᵖ SetLike.coe ∃ᵖ ◌∈ᵖ◌
-  mem-torsion g = Iff.rfl
-
-pub mod AddCommGroup where
-  pub mem-torsion {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ (g : G) → g ∈ torsion G ↔ IsOfFinAddOrder g
-  unfolding torsion AddCommMonoid.add_torsion Function.periodic_pts Set.Unwrapᵖ SetLike.coe ∃ᵖ ◌∈ᵖ◌
-  mem-torsion g = Iff.rfl
-
-pub mod CommGroup where
-  pub torsion-eq-top_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ → torsion G ≡ ⊤ ↔ IsMulTorsion G
-  unfolding torsion CommMonoid.torsion Set SetLike.coe ∃ᵖ ◌∈ᵖ◌
-  torsion-eq-top_iff {G} =
-      Iff.trans (Subgroup.eq-top_iff' (torsion G)) (λ h. IsMulTorsion.fold h, IsMulTorsion.unfold)
-
-pub mod AddCommGroup where
-  pub torsion-eq-top_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ → torsion G ≡ ⊤ ↔ IsAddTorsion G
-  unfolding torsion AddCommMonoid.add_torsion Set.Unwrapᵖ SetLike.coe ∃ᵖ ◌∈ᵖ◌
-  torsion-eq-top_iff {G} =
-      Iff.trans (AddSubgroup.eq-top_iff' (torsion G))
-        (λ h. IsAddTorsion.fold h, IsAddTorsion.unfold)
-
-pub mod CommGroup where
-  pub IsMulTorsionFree-iff_torsion-eq-bot {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ → IsMulTorsionFree G ↔ torsion G ≡ ⊥ₒ
-  IsMulTorsionFree-iff_torsion-eq-bot = Iff.trans IsMulTorsionFree.iff_not-IsOfFinOrder (
-      Iff.trans
-        (λ h.
-            IsConcreteLe.le_iff.1
-              λ x hx. Subgroup.mem-bot.1 (suppose_not λ n. h x n ((mem-torsion x).0 hx)),
-          λ h x ne fo. ne (Subgroup.mem-bot.0 (IsConcreteLe.le_iff.0 h x ((mem-torsion x).1 fo))))
-        (Iff.symm eq-bot_iff))
-
-pub mod AddCommGroup where
-  pub IsAddTorsionFree-iff_torsion-eq-bot {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ → IsAddTorsionFree G ↔ torsion G ≡ ⊥ₒ
-  IsAddTorsionFree-iff_torsion-eq-bot = Iff.trans IsAddTorsionFree.iff_not-IsOfFinAddOrder (
-      Iff.trans
-        (λ h.
-            IsConcreteLe.le_iff.1
-              λ x hx. AddSubgroup.mem-bot.1 (suppose_not λ n. h x n ((mem-torsion x).0 hx)),
-          λ h x ne fo.
-            ne (AddSubgroup.mem-bot.0 (IsConcreteLe.le_iff.0 h x ((mem-torsion x).1 fo))))
-        (Iff.symm eq-bot_iff))
-
-pub mod CommGroup where
-  pub le-comap-torsion {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : CommGroup G⦄ ⦃gH : CommGroup H⦄
-      (f : G →* H)
-      → torsion G ≤ Subgroup.comap f (torsion H)
-  unfolding torsion CommMonoid.torsion Set SetLike.coe Subgroup.comap ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-comap-torsion f = in_all₂ λ x hx. MonoidHom.is_of_fin_order f (dec hx)
-
-pub mod AddCommGroup where
-  pub le-comap-torsion {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddCommGroup G⦄
-      ⦃gH : AddCommGroup H⦄ (f : G →+ H)
-      → torsion G ≤ AddSubgroup.comap f (torsion H)
-  unfolding torsion AddCommMonoid.add_torsion AddSubgroup.comap Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-comap-torsion f = in_all₂ λ x hx. AddMonoidHom.is_of_fin_add_order f (dec hx)
-
-pub mod CommGroup where
-  pub map-torsion-le {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : CommGroup G⦄ ⦃gH : CommGroup H⦄
-      (f : G →* H)
-      → Subgroup.map f (torsion G) ≤ torsion H
-  map-torsion-le f = grind (le-comap-torsion, Subgroup.map-le_iff_le-comap)
-
-pub mod AddCommGroup where
-  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddCommGroup G⦄
-      ⦃gH : AddCommGroup H⦄ where
-    pub map-torsion-le : (f : G →+ H) → AddSubgroup.map f (torsion G) ≤ torsion H
-    map-torsion-le f = grind (le-comap-torsion, AddSubgroup.map-le_iff_le-comap)
-
-    pub comap-torsion_of_Injective :
-        {f : G →+ H} (hf : Injective ⟦ f ⟧) → AddSubgroup.comap f (torsion H) ≡ torsion G
-    comap-torsion_of_Injective {f} hf = AddSubgroup.ext λ x.
-        Iff.trans (Iff.trans AddSubgroup.mem-comap (mem-torsion (⟦ f ⟧ x)))
-          (Iff.trans (Injective.IsOfFinAddOrder-iff hf) (Iff.symm (mem-torsion x)))
-
-pub mod CommGroup where
-  pub comap-torsion_of_Injective {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : CommGroup G⦄ ⦃gH : CommGroup H⦄
-      {f : G →* H} (hf : Injective ⟦ f ⟧)
-      → Subgroup.comap f (torsion H) ≡ torsion G
-  comap-torsion_of_Injective {f} hf = Subgroup.ext λ x.
-      Iff.trans (Iff.trans Subgroup.mem-comap (mem-torsion (⟦ f ⟧ x)))
-        (Iff.trans (Injective.IsOfFinOrder-iff hf) (Iff.symm (mem-torsion x)))
-
-pub mod AddEquiv where
-  pub comap-torsion {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddCommGroup G⦄
-      ⦃gH : AddCommGroup H⦄ (e : G ≃+ H)
-      → AddSubgroup.comap (AddMonoidHom.of_class e) (AddCommGroup.torsion H)
-        ≡ AddCommGroup.torsion G
-  unfolding DFunLike.coe
-  comap-torsion e = AddCommGroup.comap-torsion_of_Injective (injective e)
-
-pub mod MulEquiv where
-  pub comap-torsion {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : CommGroup G⦄ ⦃gH : CommGroup H⦄
-      (e : G ≃* H)
-      → Subgroup.comap (MonoidHom.of_class e) (CommGroup.torsion H) ≡ CommGroup.torsion G
-  unfolding DFunLike.coe
-  comap-torsion e = CommGroup.comap-torsion_of_Injective (injective e)
-
-  pub map-torsion {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : CommGroup G⦄ ⦃gH : CommGroup H⦄
-      (e : G ≃* H)
-      → Subgroup.map (MonoidHom.of_class e) (CommGroup.torsion G) ≡ CommGroup.torsion H
-  map-torsion {G} e =
-      rw (Subgroup.map-equiv-eq-comap_symm e (CommGroup.torsion G), comap-torsion (symm e))
-
-pub mod AddEquiv where
-  pub map-torsion {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddCommGroup G⦄
-      ⦃gH : AddCommGroup H⦄ (e : G ≃+ H)
-      → AddSubgroup.map (AddMonoidHom.of_class e) (AddCommGroup.torsion G) ≡ AddCommGroup.torsion H
-  map-torsion {G} e =
-      rw (AddSubgroup.map-equiv-eq-comap_symm e (AddCommGroup.torsion G), comap-torsion (symm e))
-
-pub mod CommGroup where
-  pub torsion-prod {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : CommGroup G⦄ ⦃gH : CommGroup H⦄
-      → torsion (G × H) ≡ Subgroup.prod (torsion G) (torsion H)
-  torsion-prod = Subgroup.ext λ x. Iff.trans (mem-torsion x) (
-      Iff.trans IsOfFinOrder.prod_iff (
-        Iff.trans (Iff.and (Iff.symm (mem-torsion x.0)) (Iff.symm (mem-torsion x.1)))
-          (Iff.symm Subgroup.mem-prod)))
-
-pub mod AddCommGroup where
-  pub torsion-sum {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddCommGroup G⦄
-      ⦃gH : AddCommGroup H⦄
-      → torsion (G × H) ≡ AddSubgroup.prod (torsion G) (torsion H)
-  torsion-sum = AddSubgroup.ext λ x. Iff.trans (mem-torsion x) (
-      Iff.trans IsOfFinAddOrder.prod_iff (
-        Iff.trans (Iff.and (Iff.symm (mem-torsion x.0)) (Iff.symm (mem-torsion x.1)))
-          (Iff.symm AddSubgroup.mem-prod)))
-
-  pub IsAddTorsion-quotient-range-nsmul_add_monoid_hom {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {n : ℕ} (hn : n ≢ 0)
-      → IsAddTorsion (G ⧸ AddMonoidHom.range (nsmul_add_monoid_hom {α = G} n))
-  IsAddTorsion-quotient-range-nsmul_add_monoid_hom G {n} hn = IsAddTorsion.fold λ g.
-      IsOfFinAddOrder.iff_nsmul-eq-zero.1 (dec (
-        QuotientAddGroup.induction_on {C = λ q. El (∃ᵖ λ m. (0 <ᵖ m) ∧ᵖ (m • q ≡ᵖ 𝟘))} g λ a.
-          in_ex n (
-            in_and (omega nat_arith) (
-              in_eq (
-                rw (← QuotientAddGroup.mk-nsmul) (
-                  (QuotientAddGroup.eq-zero_iff (n • a)).1
-                    (AddMonoidHom.mem-range.1 (∣ (a, nsmul_add_monoid_hom_apply n a) ∣₁))))))))
-
-pub mod CommGroup where
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ where
-    pub IsMulTorsion-quotient-range-pow_monoid_hom :
-        {n : ℕ} (hn : n ≢ 0) → IsMulTorsion (G ⧸ MonoidHom.range (pow_monoid_hom {α = G} n))
-    IsMulTorsion-quotient-range-pow_monoid_hom {n} hn = IsMulTorsion.fold λ g.
-        IsOfFinOrder.iff_pow-eq-one.1 (dec (
-          QuotientGroup.induction_on {C = λ q. El (∃ᵖ λ m. (0 <ᵖ m) ∧ᵖ (q ^ m ≡ᵖ 𝟙))} g λ a.
-            in_ex n (
-              in_and (Nat.pos_of_ne-zero hn) (
-                in_eq (
-                  rw (← QuotientGroup.mk-pow) (
-                    (QuotientGroup.eq-one_iff (a ^ n)).1
-                      (MonoidHom.mem-range.1 (∣ (a, pow_monoid_hom_apply n a) ∣₁))))))))
-
-    -- The `p`-primary component is the subgroup of elements `g` such that `g ^ p ^ k ≡ 𝟙`
-    -- for some `k`. For prime `p`, these are exactly the elements of `p`-power order.
-    unfoldable pub primary_component : (p : ℕ) → Subgroup G
-    primary_component p =
-        let x : Submonoid G = CommMonoid.primary_component G p in
-        record {
-          to_submonoid = x;
-          inv_mem'' =
-              unfold CommMonoid.primary_component Set ◌∈ᵖ◌ in
-              λ _ x.
-                obtain (out_ex x)
-                  λ k hk. in_ex k (rw (inv-pow {α = G} _, out_eq hk, inv-one {G = G}) in_refl);
-        }
-
-pub mod AddCommGroup where
-  -- The additive `p`-primary component is the subgroup of elements `g` such that `p ^ k • g ≡ 𝟘`
-  -- for some `k`. For prime `p`, these are exactly the elements of additive `p`-power order.
-  unfoldable pub primary_component {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ (p : ℕ) → AddSubgroup G
-  primary_component G p =
-      let x : AddSubmonoid G = AddCommMonoid.primary_component G p in
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective
+
+mod ZMod where
+  pub from mathlib.Data.ZMod.Basic.ZMod use cast, cast-sub-one, cast-zero, int_cast-ZMod-cast
+  pub from mathlib.Data.ZMod.Defs.ZMod use comm_ring, fintype
+
+mod Root where
+  pub from mathlib.Prelude.Algebra use map-mul
+
+pub mod Subgroup where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub left_transversals-diff-inv-mul-mem : {H : Subgroup G} (S T : LeftTransversal H) (q : G ⧸ H)
+        → (⟦ IsComplement.left_quotient_equiv S.1 ⟧ q).0 ⁻¹
+            * (⟦ IsComplement.left_quotient_equiv T.1 ⟧ q).0
+          ∈ H
+    unfolding DFunLike.coe Equiv.of_bijective HasQuotient-Quotient Set.dom_restrict
+        IsComplement.left_quotient_equiv
+    left_transversals-diff-inv-mul-mem S T q = (QuotientGroup.left_rel_apply ⦃cα = cG⦄).0 (
+        Quotient.exact' ⦃cα = cG⦄ ⦃s₁ = _⦄ (
+          Equiv.symm_apply_apply
+            ⦃cα = HasQuotient.Quotient-coded {i = QuotientGroup.has_quotient_subgroup ⦃cα = cG⦄}⦄
+            ⦃cβ = Subtype.coded ⦃cα = cG⦄⦄ (IsComplement.left_quotient_equiv ⦃cG = cG⦄ S.1) q
+          ∙ sym (
+              Equiv.symm_apply_apply
+                ⦃cα = HasQuotient.Quotient-coded
+                  {i = QuotientGroup.has_quotient_subgroup ⦃cα = cG⦄}⦄
+                ⦃cβ = Subtype.coded ⦃cα = cG⦄⦄ (IsComplement.left_quotient_equiv ⦃cG = cG⦄ T.1) q)))
+
+    mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : CommGroup A⦄ {H : Subgroup G} (ϕ : ↥ H →* A) where
+      -- The difference of two left transversals
+      unfoldable pub left_transversals-diff : (S T : LeftTransversal H) ⦃fiH : FiniteIndex H⦄ → A
+      left_transversals-diff S T =
+          let α : G ⧸ H ≃ ↥ S.0 = IsComplement.left_quotient_equiv S.1 in
+          let β : G ⧸ H ≃ ↥ T.0 = IsComplement.left_quotient_equiv T.1 in
+          ∏ λ (q : G ⧸ H).
+            ⟦ ϕ ⟧ ((⟦ α ⟧ q).0 ⁻¹ * (⟦ β ⟧ q).0, left_transversals-diff-inv-mul-mem S T q)
+
+      pub left_transversals-diff-mul-diff : (R S T : LeftTransversal H) ⦃fiH : FiniteIndex H⦄
+          → left_transversals-diff R S * left_transversals-diff S T ≡ left_transversals-diff R T
+      unfolding left_transversals-diff
+      left_transversals-diff-mul-diff R S T =
+          sym Finset.prod-mul_distrib
+          ∙ Finset.prod_congr refl λ q _.
+            sym (MonoidHom.map-mul ϕ _ _)
+            ∙ ap (DFunLike.coe ϕ) (
+                Subtype.ext (
+                  h (⟦ IsComplement.left_quotient_equiv R.1 ⟧ q).0
+                    (⟦ IsComplement.left_quotient_equiv S.1 ⟧ q).0
+                    (⟦ IsComplement.left_quotient_equiv T.1 ⟧ q).0))
+        where
+          h : (a b c : G) → a ⁻¹ * b * (b ⁻¹ * c) ≡ a ⁻¹ * c
+          h a b c = mul_assoc (a ⁻¹) b (b ⁻¹ * c) ∙ ap (λ x. a ⁻¹ * x) (mul-inv_cancel_left b c)
+
+      pub left_transversals-diff_self :
+          (T : LeftTransversal H) ⦃fiH : FiniteIndex H⦄ → left_transversals-diff T T ≡ 𝟙
+      left_transversals-diff_self T = mul-eq_left.0 (left_transversals-diff-mul-diff T T T)
+
+pub mod AddSubgroup where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {A : Type κ} ⦃cA : Coded A⦄
+      ⦃gA : AddCommGroup A⦄ {H : AddSubgroup G} (ϕ : ↥ H →+ A) where
+    -- The difference of two left transversals
+    unfoldable pub left_transversals-diff : (S T : LeftTransversal H) ⦃fiH : FiniteIndex H⦄ → A
+    left_transversals-diff S T =
+        let α = IsComplement.left_quotient_equiv S.1 in
+        let β = IsComplement.left_quotient_equiv T.1 in
+        ∑◌ ⦃ftι = fintype_quotient_of_finite_index⦄ λ (q : G ⧸ H).
+          ⟦ ϕ ⟧ (- (⟦ α ⟧ q).0 + (⟦ β ⟧ q).0,
+            QuotientAddGroup.left_rel_apply.0 (
+              Quotient.exact' ⦃s₁ = _⦄ (
+                IsComplement.quotient_add_group_mk-left_quotient_equiv S.1 q
+                ∙ sym (IsComplement.quotient_add_group_mk-left_quotient_equiv T.1 q))))
+
+    pub left_transversals-diff-add-diff : (R S T : LeftTransversal H) ⦃fiH : FiniteIndex H⦄
+        → left_transversals-diff R S + left_transversals-diff S T ≡ left_transversals-diff R T
+    unfolding left_transversals-diff
+    left_transversals-diff-add-diff R S T =
+        sym Finset.sum-add_distrib
+        ∙ Finset.sum_congr refl λ q _.
+          sym (AddMonoidHom.map-add ϕ _ _)
+          ∙ ap (DFunLike.coe ϕ) (
+              Subtype.ext (
+                h (⟦ IsComplement.left_quotient_equiv R.1 ⟧ q).0
+                  (⟦ IsComplement.left_quotient_equiv S.1 ⟧ q).0
+                  (⟦ IsComplement.left_quotient_equiv T.1 ⟧ q).0))
+      where
+        h : (a b c : G) → - a + b + (- b + c) ≡ - a + c
+        h a b c = add_assoc (- a) b (- b + c) ∙ ap (λ x. - a + x) (add-neg_cancel_left b c)
+
+    pub left_transversals-diff_self :
+        (T : LeftTransversal H) ⦃fiH : FiniteIndex H⦄ → left_transversals-diff T T ≡ 𝟘
+    left_transversals-diff_self T = add-eq_left.0 (left_transversals-diff-add-diff T T T)
+
+    pub left_transversals-diff-neg : (S T : LeftTransversal H) ⦃fiH : FiniteIndex H⦄
+        → - left_transversals-diff S T ≡ left_transversals-diff T S
+    left_transversals-diff-neg S T =
+        neg-eq_of_add-eq-zero_right
+          (left_transversals-diff-add-diff S T S ∙ left_transversals-diff_self S)
+
+pub mod Subgroup where
+  pub left_transversals-diff-inv {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : CommGroup A⦄
+      {H : Subgroup G} (ϕ : ↥ H →* A) (S T : LeftTransversal H) ⦃fiH : FiniteIndex H⦄
+      → (left_transversals-diff ϕ S T) ⁻¹ ≡ left_transversals-diff ϕ T S
+  left_transversals-diff-inv ϕ S T =
+      inv-eq_of_mul-eq-one_right
+        (left_transversals-diff-mul-diff ϕ S T S ∙ left_transversals-diff_self ϕ S)
+
+pub mod AddSubgroup where
+  pub left_transversals-vadd-diff-vadd {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {A : Type κ} ⦃cA : Coded A⦄
+      ⦃gA : AddCommGroup A⦄ {H : AddSubgroup G} (ϕ : ↥ H →+ A) (S T : LeftTransversal H)
+      ⦃fiH : FiniteIndex H⦄ (g : G)
+      → left_transversals-diff ϕ (g +ᵥ S) (g +ᵥ T) ≡ left_transversals-diff ϕ S T
+  unfolding left_transversals-diff
+  left_transversals-vadd-diff-vadd ⦃cG⦄ ⦃gG⦄ ϕ S T g =
+      Fintype.sum-equiv ⦃ftι = fintype_quotient_of_finite_index⦄
+        ⦃ftκ = fintype_quotient_of_finite_index⦄ (Equiv.symm (AddAction.to_perm g)) _ _
+        λ q. ap (DFunLike.coe ϕ) (
+          Subtype.ext_iff.1 (
+            ap₂ (λ a b. - a + b) (vadd_apply_eq-vadd_apply_neg-vadd g S q ∙ vadd-eq-add _ _)
+              (vadd_apply_eq-vadd_apply_neg-vadd g T q ∙ vadd-eq-add _ _)
+            ∙ ap
+                (λ x.
+                  x
+                  + (gG.add g
+                      (⟦◌⟧ (IsComplement.left_quotient_equiv ⦃cG = cG⦄ T.1) (
+                        mathlib.Algebra.Notation.Defs.has_hvadd.hvadd
+                          (SubNegZeroMonoid.to_neg_zero_class.neg g) q)).0))
+                (neg-add_rev _ _)
+            ∙ add_assoc _ _ _
+            ∙ ap
+                (gG.neg
+                  (⟦◌⟧ (IsComplement.left_quotient_equiv ⦃cG = cG⦄ S.1) (
+                    mathlib.Algebra.Notation.Defs.has_hvadd.hvadd
+                      (SubNegZeroMonoid.to_neg_zero_class.neg g) q)).0
+                  +◌)
+                (neg-add_cancel_left _ _)
+            ∙ ap
+                (λ r.
+                  - (⟦ IsComplement.left_quotient_equiv S.1 ⟧ r).0
+                  + (⟦ IsComplement.left_quotient_equiv T.1 ⟧ r).0)
+                (sym (AddAction.to_perm_symm_apply g q))))
+
+pub mod Subgroup where
+  pub left_transversals-smul-diff-smul {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : CommGroup A⦄
+      {H : Subgroup G} (ϕ : ↥ H →* A) (S T : LeftTransversal H) ⦃fiH : FiniteIndex H⦄ (g : G)
+      → left_transversals-diff ϕ (g • S) (g • T) ≡ left_transversals-diff ϕ S T
+  unfolding left_transversals-diff
+  left_transversals-smul-diff-smul ⦃cG⦄ ⦃gG⦄ ϕ S T g =
+      Fintype.prod-equiv (Equiv.symm (MulAction.to_perm g)) _ _ λ q. ap (DFunLike.coe ϕ) (
+        Subtype.ext_iff.1 (
+          ap₂ (λ a b. a ⁻¹ * b) (smul_apply_eq-smul_apply_inv-smul g S q ∙ smul-eq-mul _ _)
+            (smul_apply_eq-smul_apply_inv-smul g T q ∙ smul-eq-mul _ _)
+          ∙ ap
+              (λ x.
+                x
+                * (gG.mul g
+                    (⟦◌⟧ (IsComplement.left_quotient_equiv ⦃cG = cG⦄ T.1) (
+                      mathlib.Core.Prelude.has_hsmul.hsmul (DivInvOneMonoid.to_inv_one_class.inv g)
+                        q)).0))
+              (mul-inv_rev _ _)
+          ∙ mul_assoc _ _ _
+          ∙ ap
+              (gG.inv
+                (⟦◌⟧ (IsComplement.left_quotient_equiv ⦃cG = cG⦄ S.1) (
+                  mathlib.Core.Prelude.has_hsmul.hsmul (DivInvOneMonoid.to_inv_one_class.inv g)
+                    q)).0
+                *◌)
+              (inv-mul_cancel_left _ _)
+          ∙ ap
+              (λ r.
+                (⟦ IsComplement.left_quotient_equiv S.1 ⟧ r).0 ⁻¹
+                * (⟦ IsComplement.left_quotient_equiv T.1 ⟧ r).0)
+              (sym (MulAction.to_perm_symm_apply g q))))
+
+  -- The transfer transversal as a function. Given a ⟨g⟩-orbit q₀, g • q₀, ..., g ^ (m - 1) • q₀
+  -- in `G ⧸ H`, an element `g ^ k • q₀` is mapped to `g ^ k • g₀` for a fixed choice of
+  -- representative `g₀` of `q₀`.
+  unfoldable pub transfer_function {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) (g : G) → G ⧸ H → G
+  unfolding DFunLike.coe Equiv.trans HasQuotient-Quotient MulAction.orbit_rel Quotient.out
+      quotient_equiv_sigma_zmod
+  transfer_function {G} ⦃cG⦄ ⦃gG⦄ H g a =
+      let q = QuotientGroup.has_quotient_subgroup ⦃cα = cG⦄ ⦃gα = gG⦄ in
+      let c = HasQuotient.Quotient-coded {i = q} {a = H} in
+      let z = zpowers ⦃cG = cG⦄ ⦃gG = gG⦄ g in
+      let m =
+        MulAction.quotient ⦃cG = cG⦄ G ⦃cX = cG⦄ ⦃gG = gG⦄ ⦃mX = _⦄ ⦃actXG = _⦄ H
+          ⦃quoXH = MulAction.left_quotient_action ⦃cG = cG⦄ ⦃gG = gG⦄ H⦄ in
+      let s = (quotient_equiv_sigma_zmod ⦃cG = cG⦄ H g).0 a in
+      g ^ℤ ZMod.cast s.snd
+      * Quotient.out ⦃cα = cG⦄ {s = QuotientGroup.left_rel ⦃cα = cG⦄ H} (
+          Quotient.out ⦃cα = c⦄
+            {s = MulAction.orbit_rel (↥ z) ⦃cG = Subtype.coded ⦃cα = cG⦄ {p = ◌∈ᵖ z}⦄
+              (◌⧸◌ G ⦃quoAB = q⦄ H) ⦃cα = c⦄ ⦃gG = to_group ⦃cG = cG⦄ ⦃gG = gG⦄ z⦄
+              ⦃actGα = mul_action_subtype_mem ⦃cG = cG⦄ ⦃cα = c⦄ ⦃gG = gG⦄ ⦃actGα = m⦄ {S = z}⦄}
+            s.fst)
+
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub transfer_function_apply : {H : Subgroup G} (g : G) (q : G ⧸ H)
+        → transfer_function H g q
+          ≡ g ^ ZMod.cast {R = ℤ} (⟦ quotient_equiv_sigma_zmod H g ⟧ q).snd
+            * Quotient.out (⇓ (Quotient.out (⟦ quotient_equiv_sigma_zmod H g ⟧ q).fst))
+    unfolding transfer_function
+    transfer_function_apply g q = refl
+
+    pub coe-transfer_function :
+        {H : Subgroup G} (g : G) (q : G ⧸ H) → QuotientGroup.mk (transfer_function H g q) ≡ q
+    coe-transfer_function {H} g q =
+        let e = quotient_equiv_sigma_zmod H g in
+        let p = ⟦ e ⟧ q in
+        ap QuotientGroup.mk (transfer_function_apply g q ∙ sym (smul-eq-mul _ _))
+        ∙ MulAction.Quotient.coe-smul-out {X = G} H _ _
+        ∙ sym (quotient_equiv_sigma_zmod_symm_apply H g p.fst p.snd)
+        ∙ ap (λ x. ⟦ Equiv.symm e ⟧ x) (Sigma.eta p)
+        ∙ Equiv.symm_apply_apply e q
+
+    -- The transfer transversal as a set. Contains elements of the form `g ^ k • g₀` for fixed
+    -- choices of representatives `g₀` of fixed choices of representatives `q₀` of ⟨g⟩-orbits in
+    -- `G ⧸ H`.
+    unfoldable pub transfer_set : (H : Subgroup G) (g : G) → Set G
+    transfer_set H g = Set.range (transfer_function H g)
+
+    pub mem-transfer_set :
+        {H : Subgroup G} (g : G) (q : G ⧸ H) → transfer_function H g q ∈ transfer_set H g
+    unfolding Set Set.range transfer_set ◌∈ᵖ◌
+    mem-transfer_set g q = in_ex q in_refl
+
+    -- The transfer transversal. Contains elements of the form `g ^ k • g₀` for fixed choices
+    -- of representatives `g₀` of fixed choices of representatives `q₀` of ⟨g⟩-orbits in `G ⧸ H`.
+    unfoldable pub transfer_transversal : (H : Subgroup G) (g : G) → LeftTransversal H
+    transfer_transversal H g =
+        (transfer_set H g, unfold transfer_set in IsComplement.range_left (coe-transfer_function g))
+
+    pub transfer_transversal_apply : {H : Subgroup G} (g : G) (q : G ⧸ H)
+        → (⟦ IsComplement.left_quotient_equiv (transfer_transversal H g).1 ⟧ q).0
+          ≡ transfer_function H g q
+    unfolding transfer_set transfer_transversal
+    transfer_transversal_apply g q =
+        IsComplement.left_quotient_equiv_apply (coe-transfer_function g) q
+
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} (g : G)
+      (q : MulAction.orbit_rel-Quotient (↥ (zpowers g)) (G ⧸ H))
+      (k : ZMod (Function.minimal_period (g •◌) (Quotient.out q))) where
+    pub transfer_transversal_apply' :
+        (⟦ IsComplement.left_quotient_equiv (transfer_transversal H g).1 ⟧
+          (g ^ ZMod.cast {R = ℤ} k • Quotient.out q)).0
+        ≡ g ^ ZMod.cast {R = ℤ} k * Quotient.out (⇓ (Quotient.out q))
+    transfer_transversal_apply' =
+        let e = quotient_equiv_sigma_zmod H g in
+        transfer_transversal_apply g _
+        ∙ transfer_function_apply g _
+        ∙ ap (λ x. ◌^◌ {β = ℤ} g (ZMod.cast x.snd) * Quotient.out (⇓ (Quotient.out x.fst)))
+            (ap (λ y. ⟦ e ⟧ y) (sym (quotient_equiv_sigma_zmod_symm_apply H g q k))
+              ∙ Equiv.apply_symm_apply e (Sigma.mk q k))
+
+    pub transfer_transversal_apply'' :
+        (⟦ IsComplement.left_quotient_equiv (g • transfer_transversal H g).1 ⟧
+          (g ^ ZMod.cast {R = ℤ} k • Quotient.out q)).0
+        ≡ (if k ≡ᵖ 𝟘
+            then g ^ Function.minimal_period (g •◌) (Quotient.out q)
+              * Quotient.out (⇓ (Quotient.out q))
+            else g ^ ZMod.cast {R = ℤ} k * Quotient.out (⇓ (Quotient.out q)))
+    transfer_transversal_apply'' =
+        smul_apply_eq-smul_apply_inv-smul g (transfer_transversal H g)
+          (g ^ ZMod.cast {R = ℤ} k • Quotient.out q)
+        ∙ ap (g •◌) (
+            transfer_transversal_apply g _
+            ∙ ap (transfer_function H g) e
+            ∙ transfer_function_apply g _
+            ∙ ap
+                (λ (s : Sigma λ (q' : MulAction.orbit_rel-Quotient (↥ zpowers g) (G ⧸ H)).
+                    ZMod (Function.minimal_period (g •◌) (Quotient.out q'))).
+                  g ^ ZMod.cast {R = ℤ} s.snd * Quotient.out (⇓ (Quotient.out s.fst)))
+                (quotient_equiv_sigma_zmod_apply H g q (-# 1 + ZMod.cast {R = ℤ} k)))
+        ∙ smul-eq-mul g _
+        ∙ sym (mul_assoc g _ _)
+        ∙ ap (◌* Quotient.out (⇓ (Quotient.out q)))
+            (sym (zpow-one-add g _) ∙ ap (λ x. g ^ x) (hz _ k))
+        ∙ fin
+      where
+        e :
+            g ⁻¹ • g ^ ZMod.cast {R = ℤ} k • Quotient.out q
+            ≡ g ^ (-# 1 + ZMod.cast {R = ℤ} k) • Quotient.out q
+        e =
+            sym (mul-smul (g ⁻¹) (g ^ ZMod.cast {R = ℤ} k) (Quotient.out q))
+            ∙ ap (λ x. x • Quotient.out q)
+                (ap (◌* g ^ ZMod.cast {R = ℤ} k) (sym (zpow-neg-one g))
+                  ∙ sym (zpow-add g (-# 1) (ZMod.cast {R = ℤ} k)))
+
+        fin :
+            g
+                ^ (if k ≡ᵖ 𝟘
+                    then ℕ↑ {R = ℤ} (Function.minimal_period (g •◌) (Quotient.out q))
+                    else ZMod.cast {R = ℤ} k)
+              * Quotient.out (⇓ (Quotient.out q))
+            ≡ (if k ≡ᵖ 𝟘
+                then g ^ Function.minimal_period (g •◌) (Quotient.out q)
+                  * Quotient.out (⇓ (Quotient.out q))
+                else g ^ ZMod.cast {R = ℤ} k * Quotient.out (⇓ (Quotient.out q)))
+        fin =
+            by_em (El (k ≡ᵖ 𝟘))
+              (λ hk.
+                ap {A = ℤ} (λ x. g ^ x * Quotient.out (⇓ (Quotient.out q)))
+                  (ite-eq_left hk {e = ZMod.cast {R = ℤ} k})
+                ∙ ap (◌* Quotient.out (⇓ (Quotient.out q)))
+                    (zpow-nat_cast g (Function.minimal_period (g •◌) (Quotient.out q)))
+                ∙ sym (
+                    ite-eq_left hk
+                      {e = g ^ ZMod.cast {R = ℤ} k * Quotient.out (⇓ (Quotient.out q))}))
+              λ hk.
+                ap (λ x. g ^ x * Quotient.out (⇓ (Quotient.out q)))
+                  (ite-eq_right hk
+                    {t = ℕ↑ {R = ℤ} (Function.minimal_period (g •◌) (Quotient.out q))})
+                ∙ sym (
+                    ite-eq_right hk
+                      {t = g ^ Function.minimal_period (g •◌) (Quotient.out q)
+                        * Quotient.out (⇓ (Quotient.out q))})
+
+        hz : (n : ℕ) (k : ZMod n)
+            → # 1
+                + ZMod.cast {R = ℤ} (
+                    ℤ↑ {R = ZMod n} ⦃icR = (ZMod.comm_ring n).to_ring.to_int_cast⦄
+                      (-# 1 + ZMod.cast k))
+              ≡ (if k ≡ᵖ 𝟘 then ℕ↑ n else ZMod.cast k)
+        hz n k =
+            let instance r = (ZMod.comm_ring n).to_ring in
+            let instance c = ZMod.comm_ring n in
+            let e : ℤ↑ {R = ZMod n} ⦃icR = (ZMod.comm_ring n).to_ring.to_int_cast⦄
+                  (-# 1 + ZMod.cast k)
+                ≡ k - 𝟙 ⦃i = (ZMod.comm_ring n).to_ring.to_semiring.to_monoid.to_one⦄ =
+              Int.cast-add {R = ZMod n} (-# 1) (ZMod.cast k)
+              ∙ ap₂ (λ a b. a + b)
+                  (Int.cast-neg {R = ZMod n} (# 1) ∙ ap (λ x. - x) (Int.cast-one {R = ZMod n}))
+                  (ZMod.int_cast-ZMod-cast k)
+              ∙ neg-add-eq-sub {α = ZMod n} (𝟙 ⦃i = _⦄) k in
+            ap (λ x. # 1 + ZMod.cast {R = ℤ} x) e
+            ∙ rw (ZMod.cast-sub-one {R = ℤ} k) (add-sub_cancel _ _)
+
+pub mod MonoidHom where
+  -- Given `ϕ : H →* A` from `H : Subgroup G` to a commutative group `A`,
+  -- the transfer homomorphism is `transfer ϕ : G →* A`.
+  unfoldable pub transfer {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : CommGroup A⦄
+      {H : Subgroup G} (ϕ : ↥ H →* A) ⦃fiH : Subgroup.FiniteIndex H⦄
+      → G →* A
+  transfer {G} {H} ϕ =
+      let T : Subgroup.LeftTransversal H = default in
       record {
-        to_add_submonoid = x;
-        neg_mem'' =
-            unfold AddCommMonoid.primary_component Set ◌∈ᵖ◌ in
-            λ _ x.
-              obtain (out_ex x)
-                λ k hk. in_ex k (rw (neg-nsmul {α = G} _, out_eq hk, neg-zero {G = G}) in_refl);
+        to_one_hom = record {
+          to_fun = λ g. Subgroup.left_transversals-diff ϕ T (g • T);
+          map_one'' =
+              rw (one-smul G (default {α = Subgroup.LeftTransversal H}),
+                  Subgroup.left_transversals-diff_self)
+                in_refl;
+        };
+        map_mul'' = λ g h.
+            rw (mul-smul g h (default {α = Subgroup.LeftTransversal H}),
+                ← Subgroup.left_transversals-diff-mul-diff ϕ default (g • default)
+                  (g • h • default),
+                Subgroup.left_transversals-smul-diff-smul)
+              in_refl;
       }
 
-pub mod CommGroup where
-  -- `g` lies in the `p`-primary component iff `g ^ p ^ k ≡ 𝟙` for some `k`.
-  pub mem-primary_component {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ {p : ℕ} {g : G}
-      → g ∈ primary_component G p ↔ ∃ λ (k : ℕ). g ^ p ^ k ≡ 𝟙
-  unfolding primary_component CommMonoid.primary_component Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  mem-primary_component = (dec, enc)
+pub mod AddMonoidHom where
+  -- Given `ϕ : H →+ A` from `H : AddSubgroup G` to an additive commutative group `A`,
+  -- the transfer homomorphism is `transfer ϕ : G →+ A`.
+  unfoldable pub transfer {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {A : Type κ} ⦃cA : Coded A⦄
+      ⦃gA : AddCommGroup A⦄ {H : AddSubgroup G} (ϕ : ↥ H →+ A) ⦃fiH : AddSubgroup.FiniteIndex H⦄
+      → G →+ A
+  transfer {G} {H} ϕ =
+      let T : AddSubgroup.LeftTransversal H = default in
+      record {
+        to_zero_hom = record {
+          to_fun = λ g. AddSubgroup.left_transversals-diff ϕ T (g +ᵥ T);
+          map_zero'' =
+              rw (zero-vadd G (default {α = AddSubgroup.LeftTransversal H}),
+                  AddSubgroup.left_transversals-diff_self)
+                in_refl;
+        };
+        map_add'' = λ g h.
+            rw (add-vadd {P = AddSubgroup.LeftTransversal H} g h default,
+                ← AddSubgroup.left_transversals-diff-add-diff ϕ default (g +ᵥ default)
+                  (g +ᵥ h +ᵥ default),
+                AddSubgroup.left_transversals-vadd-diff-vadd)
+              in_refl;
+      }
 
-pub mod AddCommGroup where
-  -- `g` lies in the additive `p`-primary component iff `p ^ k • g ≡ 𝟘` for some `k`.
-  pub mem-primary_component {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {p : ℕ} {g : G}
-      → g ∈ primary_component G p ↔ ∃ λ (k : ℕ). p ^ k • g ≡ 𝟘
-  unfolding primary_component AddCommMonoid.primary_component Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  mem-primary_component = (dec, enc)
+pub mod MonoidHom where
+  pub transfer_def {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : CommGroup A⦄
+      {H : Subgroup G} (ϕ : ↥ H →* A) (T : Subgroup.LeftTransversal H)
+      ⦃fiH : Subgroup.FiniteIndex H⦄ (g : G)
+      → ⟦ transfer ϕ ⟧ g ≡ Subgroup.left_transversals-diff ϕ T (g • T)
+  unfolding DFunLike.coe transfer
+  transfer_def {G} {A} {H} ϕ T g =
+      let d0 = default in
+      sym (Subgroup.left_transversals-diff-mul-diff ϕ d0 T (g • d0))
+      ∙ rw (← Subgroup.left_transversals-diff-mul-diff ϕ T (g • T) (g • d0),
+          Subgroup.left_transversals-smul-diff-smul ϕ T d0 g,
+          mul_comm {G = A} (Subgroup.left_transversals-diff ϕ d0 T), mul_assoc {G = A},
+          Subgroup.left_transversals-diff-mul-diff ϕ T d0 T,
+          Subgroup.left_transversals-diff_self {G = G} {A = A} ϕ T, mul-one {M = A})
 
-pub mod CommGroup where
-  -- For prime `p`, `g` lies in the `p`-primary component iff its order is a power of `p`.
-  pub mem-primary_component_iff_order_of {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {g : G}
-      → g ∈ primary_component G p ↔ ∃ λ (n : ℕ). order_of g ≡ p ^ n
-  unfolding primary_component CommMonoid.primary_component Set SetLike.coe ∃ᵖ ◌∈ᵖ◌
-  mem-primary_component_iff_order_of {G} {p} {g} =
-      let t : g ∈ primary_component G p ↔ ∃ λ k. g ^ p ^ k ≡ 𝟙 = (dec, enc) in
-      Iff.trans t (Iff.symm exists_order_of-eq-Prime-pow_iff)
+pub mod AddMonoidHom where
+  pub transfer_def {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {A : Type κ} ⦃cA : Coded A⦄
+      ⦃gA : AddCommGroup A⦄ {H : AddSubgroup G} (ϕ : ↥ H →+ A) (T : AddSubgroup.LeftTransversal H)
+      ⦃fiH : AddSubgroup.FiniteIndex H⦄ (g : G)
+      → ⟦ transfer ϕ ⟧ g ≡ AddSubgroup.left_transversals-diff ϕ T (g +ᵥ T)
+  unfolding transfer DFunLike.coe
+  transfer_def {G} {A} {H} ϕ T g =
+      let d0 = default in
+      sym (AddSubgroup.left_transversals-diff-add-diff ϕ d0 T (g +ᵥ d0))
+      ∙ rw (← AddSubgroup.left_transversals-diff-add-diff ϕ T (g +ᵥ T) (g +ᵥ d0),
+          AddSubgroup.left_transversals-vadd-diff-vadd ϕ T d0 g,
+          add_comm {G = A} (AddSubgroup.left_transversals-diff ϕ d0 T), add_assoc {G = A},
+          AddSubgroup.left_transversals-diff-add-diff ϕ T d0 T,
+          AddSubgroup.left_transversals-diff_self {G = G} {A = A} ϕ T, add-zero {M = A})
 
-pub mod AddCommGroup where
-  -- For prime `p`, `g` lies in the additive `p`-primary component iff its additive
-  -- order is a power of `p`.
-  pub mem-primary_component_iff_add_order_of {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {p : ℕ} ⦃hp : Fact (Nat.Primeᵖ p)⦄ {g : G}
-      → g ∈ primary_component G p ↔ ∃ λ (n : ℕ). add_order_of g ≡ p ^ n
-  unfolding primary_component AddCommMonoid.primary_component Set.Unwrapᵖ SetLike.coe ∃ᵖ ◌∈ᵖ◌
-  mem-primary_component_iff_add_order_of {G} {p} {g} =
-      let t : g ∈ primary_component G p ↔ ∃ λ k. p ^ k • g ≡ 𝟘 = (dec, enc) in
-      Iff.trans t (Iff.symm exists_add_order_of-eq-Prime-pow_iff)
+pub mod MonoidHom where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    -- Explicit computation of the transfer homomorphism.
+    pub transfer-eq-prod-quotient-orbit_rel-zpowers-quot {κ} :
+        {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : CommGroup A⦄ {H : Subgroup G} (ϕ : ↥ H →* A)
+        ⦃fiH : Subgroup.FiniteIndex H⦄ (g : G)
+        ⦃ftGg : Fintype (Quotient (MulAction.orbit_rel (↥ (Subgroup.zpowers g)) (G ⧸ H)))⦄
+        → ⟦ transfer ϕ ⟧ g
+          ≡ ∏ λ (q : Quotient (MulAction.orbit_rel (↥ (Subgroup.zpowers g)) (G ⧸ H))).
+            ⟦ ϕ ⟧
+              ((Quotient.out (⇓ (Quotient.out q))) ⁻¹
+                  * g ^ Function.minimal_period (g •◌) (Quotient.out q)
+                  * Quotient.out (⇓ (Quotient.out q)),
+                QuotientGroup.out-conj-pow-minimal_period-mem H g (Quotient.out q))
+    unfolding Subgroup.left_transversals-diff
+    transfer-eq-prod-quotient-orbit_rel-zpowers-quot {H} ϕ g =
+        transfer_def ϕ (Subgroup.transfer_transversal H g) g
+        ∙ sym (
+            Equiv.prod-comp
+              ⦃ftι = Sigma.fintype
+                ⦃ftκ = λ q. ZMod.fintype _ ⦃nzn = MulAction.minimal_period_pos g _⦄⦄⦄
+              (Equiv.symm (Subgroup.quotient_equiv_sigma_zmod H g)) _)
+        ∙ Fintype.prod-sigma ⦃ftα = _⦄ _
+        ∙ Fintype.prod_congr _ _ λ q.
+          Fintype.prod-eq-single ⦃ftα = _⦄ 𝟘 (λ k hk.
+            ap (λ x. ⟦ ϕ ⟧ x)
+              (Subtype.ext (
+                ap₂ (λ x y. x ⁻¹ * y)
+                  (ap
+                      (λ z.
+                        (⟦ Subgroup.IsComplement.left_quotient_equiv
+                            (Subgroup.transfer_transversal H g).1 ⟧
+                          z).0)
+                      (Subgroup.quotient_equiv_sigma_zmod_symm_apply H g q k)
+                    ∙ Subgroup.transfer_transversal_apply' g q k)
+                  (ap
+                      (λ z.
+                        (⟦ Subgroup.IsComplement.left_quotient_equiv
+                            (g • Subgroup.transfer_transversal H g).1 ⟧
+                          z).0)
+                      (Subgroup.quotient_equiv_sigma_zmod_symm_apply H g q k)
+                    ∙ Subgroup.transfer_transversal_apply'' g q k
+                    ∙ ite-eq_right (λ e. hk (out_eq e))
+                        {t = g ^ Function.minimal_period (g •◌) (Quotient.out q)
+                          * Quotient.out (⇓ (Quotient.out q))})
+                ∙ inv-mul_cancel _
+                ∙ sym (Subgroup.coe-one H)))
+            ∙ map-one ⦃ohF = mathlib.Algebra.Group.Hom.Defs.MonoidHomClass-to_one_hom_class⦄ ϕ)
+          ∙ ap (λ x. ⟦ ϕ ⟧ x)
+              (Subtype.ext (
+                ap₂ (λ x y. x ⁻¹ * y)
+                  (ap
+                      (λ z.
+                        (⟦ Subgroup.IsComplement.left_quotient_equiv
+                            (Subgroup.transfer_transversal H g).1 ⟧
+                          z).0)
+                      (Subgroup.quotient_equiv_sigma_zmod_symm_apply H g q 𝟘)
+                    ∙ Subgroup.transfer_transversal_apply' g q 𝟘
+                    ∙ ap (λ m. g ^ m * Quotient.out (⇓ (Quotient.out q))) (ZMod.cast-zero {R = ℤ})
+                    ∙ ap (◌* Quotient.out (⇓ (Quotient.out q))) (zpow-zero g)
+                    ∙ one-mul _)
+                  (ap
+                      (λ z.
+                        (⟦ Subgroup.IsComplement.left_quotient_equiv
+                            (g • Subgroup.transfer_transversal H g).1 ⟧
+                          z).0)
+                      (Subgroup.quotient_equiv_sigma_zmod_symm_apply H g q 𝟘)
+                    ∙ Subgroup.transfer_transversal_apply'' g q 𝟘
+                    ∙ ite-eq_left in_refl
+                        {e = g ^ ZMod.cast {R = ℤ} 𝟘 * Quotient.out (⇓ (Quotient.out q))})
+                ∙ sym (mul_assoc _ _ _)))
 
-pub mod CommGroup where
-  -- The `p`-primary component is a `p`-group.
-  pub primary_component-is_pgroup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ {p : ℕ}
-      → IsPGroup p (↥ (primary_component G p))
-  primary_component-is_pgroup =
-      IsPGroup.fold
-        λ g. ∥∥₁_map (mem-primary_component.0 (Subtype.property g)) λ (k, hk). (k, Subtype.ext hk)
+    -- Auxiliary lemma in order to state `MonoidHom.transfer-eq-pow`.
+    pub transfer-eq-pow_aux :
+        {H : Subgroup G} (g : G)
+        (key : (k : ℕ) (g₀ : G) → g₀ ⁻¹ * g ^ k * g₀ ∈ H → g₀ ⁻¹ * g ^ k * g₀ ≡ g ^ k)
+        → g ^ Subgroup.index H ∈ H
+    transfer-eq-pow_aux {H} g key =
+        by_em (Subgroup.index H ≡ 0) (λ hH. rw (hH, pow-zero) (Subgroup.one-mem H))
+          λ hH. fin ⦃i = Subgroup.fintype_of_index_ne_zero hH⦄
+      where
+        key2 : (q : G ⧸ H) → g ^ Function.minimal_period (g •◌) q ∈ H
+        key2 q = let h = QuotientGroup.out-conj-pow-minimal_period-mem H g q in rw (key _ _ h) at h
 
-  -- The free rank of a finitely generated abelian group is the rank of its free part.
-  unfoldable pub free_rank {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃fgG : Group.Fg G⦄ → ℕ
-  free_rank G = Group.rank (G ⧸ torsion G)
+        ftq : ⦃i : Fintype (G ⧸ H)⦄
+            → Fintype (Quotient (MulAction.orbit_rel (↥ Subgroup.zpowers g) (G ⧸ H)))
+        ftq = Fintype.of_finite _ ⦃finα = Quotient.finite _⦄
 
-pub mod AddCommGroup where
-  -- The free rank of a finitely generated abelian group is the rank of its free part.
-  unfoldable pub free_rank {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃fgG : AddGroup.Fg G⦄ → ℕ
-  free_rank G = AddGroup.rank (G ⧸ torsion G)
+        fin : ⦃i : Fintype (G ⧸ H)⦄ → g ^ Subgroup.index H ∈ H
+        fin = rw (Subgroup.index-eq-sum-minimal_period H g ⦃ftGg = ftq⦄) (
+            Finset.sum_induction (λ q. Function.minimal_period (g •◌) (Quotient.out q))
+              (λ n. g ^ n ∈ H) (λ a b ha hb. rw (pow-add g a b) (Subgroup.mul-mem H ha hb))
+              (rw (pow-zero g) (Subgroup.one-mem H)) λ q _. key2 (Quotient.out q))
 
-pub mod CommGroup where
-  pub free_rank_def {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃fgG : Group.Fg G⦄
-      → free_rank G ≡ Group.rank (G ⧸ torsion G)
-  unfolding free_rank Group.rank
-  free_rank_def G = refl
+    pub transfer-eq-pow {κ} :
+        {A : Type κ} ⦃cA : Coded A⦄ ⦃gA : CommGroup A⦄ {H : Subgroup G} (ϕ : ↥ H →* A)
+        ⦃fiH : Subgroup.FiniteIndex H⦄ (g : G)
+        (key : (k : ℕ) (g₀ : G) → g₀ ⁻¹ * g ^ k * g₀ ∈ H → g₀ ⁻¹ * g ^ k * g₀ ≡ g ^ k)
+        → ⟦ transfer ϕ ⟧ g ≡ ⟦ ϕ ⟧ (g ^ Subgroup.index H, transfer-eq-pow_aux g key)
+    unfolding List.foldr List.prod List.sum
+    transfer-eq-pow {H} ϕ g key =
+        transfer-eq-prod-quotient-orbit_rel-zpowers-quot ϕ g ⦃ftGg = fq⦄
+        ∙ sym (Finset.prod-map-to_list (Finset.univ ⦃ftα = fq⦄) _)
+        ∙ List.prod-map-hom (Finset.to_list (Finset.univ ⦃ftα = fq⦄)) _ ϕ
+        ∙ ap (λ x. ⟦ ϕ ⟧ x)
+            (Injective.unfold Subtype.coe-Injective _ _ (
+              Subgroup.val-List-prod H _
+              ∙ ap List.prod List.map-map
+              ∙ ap List.prod (
+                  ap (λ h. List.map h (Finset.to_list (Finset.univ ⦃ftα = fq⦄)))
+                    (fun_ext λ q.
+                      key _ _ (QuotientGroup.out-conj-pow-minimal_period-mem H g (Quotient.out q))))
+              ∙ lp (λ q. Function.minimal_period (g •◌) (Quotient.out q))
+                  (Finset.to_list (Finset.univ ⦃ftα = fq⦄))
+              ∙ ap (g ^◌) (
+                  Finset.sum-map-to_list (Finset.univ ⦃ftα = fq⦄) _
+                  ∙ sym (Subgroup.index-eq-sum-minimal_period H g ⦃ftGg = fq⦄))))
+      where
+        fq : Fintype (Quotient (MulAction.orbit_rel (↥ Subgroup.zpowers g) (G ⧸ H)))
+        fq =
+            Quotient.fintype (MulAction.orbit_rel (↥ Subgroup.zpowers g) (G ⧸ H))
+              ⦃dα = λ x y. Classical.prop_decidable _⦄
 
-pub mod AddCommGroup where
-  pub free_rank_def {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃fgG : AddGroup.Fg G⦄
-      → free_rank G ≡ AddGroup.rank (G ⧸ torsion G)
-  unfolding free_rank AddGroup.rank
-  free_rank_def G = refl
+        lp :
+            (m : Quotient (MulAction.orbit_rel (↥ Subgroup.zpowers g) (G ⧸ H)) → ℕ)
+            (l : List (Quotient (MulAction.orbit_rel (↥ Subgroup.zpowers g) (G ⧸ H))))
+            → List.prod (List.map (λ q. g ^ m q) l) ≡ g ^ List.sum (List.map m l)
+        lp m [] = sym (pow-zero g)
+        lp m (a ∷ l) = ap (g ^ m a *◌) (lp m l) ∙ sym (pow-add g (m a) (List.sum (List.map m l)))
 
-pub mod CommGroup where
-  pub free_rank-eq-zero_iff {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃fgG : Group.Fg G⦄
-      → free_rank G ≡ 0 ↔ IsMulTorsion G
-  unfolding free_rank
-  free_rank-eq-zero_iff =
-      Iff.trans Group.rank-eq-zero_iff (Iff.trans QuotientGroup.Subsingleton-iff torsion-eq-top_iff)
+    pub transfer-center-eq-pow : ⦃fiG : Subgroup.FiniteIndex (Subgroup.center G)⦄ (g : G)
+        → ⟦ transfer ⦃gA = IsMulCommutative.comm_group⦄ (id (↥ (Subgroup.center G))) ⟧ g
+          ≡ (g ^ Subgroup.index (Subgroup.center G), Subgroup.pow-index-mem (Subgroup.center G) g)
+    unfolding Commuteᵖ DFunLike.coe SemiconjByᵖ Set Set.center SetLike.coe Subgroup.center
+        Submonoid.center ◌∈ᵖ◌
+    transfer-center-eq-pow g =
+        transfer-eq-pow ⦃gA = _⦄ (id (↥ (Subgroup.center G)) ⦃moM = _⦄) g λ k g₀ hk.
+          let c : g₀ ⁻¹ * g ^ k * g₀ * g₀ ⁻¹ ≡ g₀ ⁻¹ * (g₀ ⁻¹ * g ^ k * g₀) =
+            dec (IsMulCentral.comm (dec hk) (g₀ ⁻¹)) in
+          (mul_right_inj (g₀ ⁻¹)).0 (sym (rw mul-inv_cancel_right at c))
 
-pub mod AddCommGroup where
-  pub free_rank-eq-zero_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃fgG : AddGroup.Fg G⦄
-      → free_rank G ≡ 0 ↔ IsAddTorsion G
-  unfolding free_rank
-  free_rank-eq-zero_iff =
-      Iff.trans AddGroup.rank-eq-zero_iff
-        (Iff.trans QuotientAddGroup.Subsingleton-iff torsion-eq-top_iff)
+  -- The transfer homomorphism `G →* center G`.
+  unfoldable pub transfer_center_pow {ℓ} :
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃fiG : Subgroup.FiniteIndex (Subgroup.center G)⦄
+      → G →* ↥ (Subgroup.center G)
+  transfer_center_pow G = record {
+    to_one_hom = record {
+      to_fun = λ g.
+          (g ^ Subgroup.index (Subgroup.center G), Subgroup.pow-index-mem (Subgroup.center G) g);
+      map_one'' = in_eq (Subtype.ext (one-pow (Subgroup.index (Subgroup.center G))));
+    };
+    map_mul'' = λ a b.
+        let e = transfer-center-eq-pow in
+        in_eq (sym (e (a * b)) ∙ Root.map-mul _ a b ∙ ap₂ ◌*◌ (e a) (e b));
+  }
 
-pub mod CommGroup where
-  pub free_rank-eq-zero {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ (hG : IsMulTorsion G) ⦃fgG : Group.Fg G⦄
-      → free_rank G ≡ 0
-  free_rank-eq-zero hG = grind free_rank-eq-zero_iff
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
+    pub transfer_center_pow_apply : ⦃fiG : Subgroup.FiniteIndex (Subgroup.center G)⦄ (g : G)
+        → (⟦ transfer_center_pow G ⟧ g).0 ≡ g ^ Subgroup.index (Subgroup.center G)
+    unfolding DFunLike.coe transfer_center_pow
+    transfer_center_pow_apply g = refl
 
-pub mod AddCommGroup where
-  pub free_rank-eq-zero {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ (hG : IsAddTorsion G) ⦃fgG : AddGroup.Fg G⦄
-      → free_rank G ≡ 0
-  free_rank-eq-zero hG = grind free_rank-eq-zero_iff
+    mod _ {p : ℕ} (P : Sylow p G)
+        (hP : Subgroup.normalizer ⟦ P ⟧ ≤ Subgroup.centralizer ⟦ P ⟧) where
+      pub transfer_sylow-IsMulCommutative : IsMulCommutative (↥ P.to_subgroup)
+      unfolding Set.centralizer Subgroup.centralizer Submonoid.centralizer
+      transfer_sylow-IsMulCommutative = IsMulCommutative.mk (
+          Std.Commutative.mk λ a b. in_eq (Subtype.ext (dec (
+              ◌⬝◌ {p = λ m. m ∈ᵖ ⟦ P ⟧ →ᵖ m * b.0 ≡ᵖ b.0 * m}
+                (unfold Set SetLike.coe ◌∈ᵖ◌ in
+                  ◌⬝◌ {p = λ x. x ∈ᵖ Subgroup.normalizer ⟦ P ⟧ →ᵖ x ∈ᵖ Subgroup.centralizer ⟦ P ⟧}
+                    (unfold ◌≤ᵖ◌ in hP) b.0
+                  ⬝ (◌⬝◌ {p = λ x. x ∈ᵖ P.to_subgroup →ᵖ x ∈ᵖ Subgroup.normalizer ⟦ P.to_subgroup ⟧}
+                        (unfold ◌≤ᵖ◌ in Subgroup.le-normalizer {H = P.to_subgroup}) b.0
+                      ⬝ b.1))
+                a.0
+              ⬝ unfold SetLike.coe ◌∈ᵖ◌ in a.1))))
 
-pub mod CommGroup where
-  pub free_rank-eq-zero_of_Finite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄ → free_rank G ≡ 0
-  free_rank-eq-zero_of_Finite = search (free_rank-eq-zero, IsMulTorsion.of_Finite)
+      -- The homomorphism `G →* P` in Burnside's transfer theorem.
+      unfoldable pub transfer_sylow :
+          ⦃fiP : Subgroup.FiniteIndex P.to_subgroup⦄ → G →* ↥ P.to_subgroup
+      transfer_sylow =
+          transfer ⦃gA = IsMulCommutative.comm_group ⦃mcG = transfer_sylow-IsMulCommutative⦄⦄
+            (id (↥ P.to_subgroup))
 
-pub mod AddCommGroup where
-  pub free_rank-eq-zero_of_Finite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ ⦃finG : Finite G⦄ → free_rank G ≡ 0
-  free_rank-eq-zero_of_Finite = search (IsAddTorsion.of_Finite, free_rank-eq-zero)
+      -- Auxiliary lemma in order to state `MonoidHom.transfer_sylow-eq-pow`.
+      pub transfer_sylow-eq-pow_aux :
+          ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃finpG : Finite (Sylow p G)⦄ (g : G) (hg : g ∈ P) (k : ℕ)
+          (g₀ : G) (h : g₀ ⁻¹ * g ^ k * g₀ ∈ P)
+          → g₀ ⁻¹ * g ^ k * g₀ ≡ g ^ k
+      unfolding Commuteᵖ SemiconjByᵖ Set Set.centralizer SetLike.coe Subgroup.centralizer
+          Submonoid.centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+      transfer_sylow-eq-pow_aux g hg k g₀ h =
+          let hg' = Subgroup.pow-mem P.to_subgroup (dec hg) k in
+          obtain
+            (Sylow.conj-eq-normalizer-conj_of_mem P
+              ⦃mcGP = IsMulCommutative.mk ⦃mulM = _⦄ (
+                Std.Commutative.mk λ a b. in_eq (Subtype.ext (out_eq (
+                    hP
+                    ⬝ b.0
+                    ⬝ ((Subgroup.le-normalizer {H = P.to_subgroup}) ⬝ b.0 ⬝ b.1)
+                    ⬝ a.0
+                    ⬝ a.1))))⦄
+              (g ^ k) g₀ (dec hg') h)
+            λ n hn.
+              hn.1 ∙ Commute.inv-mul_cancel (in_eq (sym (out_eq (hP ⬝ n ⬝ hn.0 ⬝ (g ^ k) ⬝ hg'))))
 
-pub mod CommGroup where
-  pub free_rank_congr {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : CommGroup G⦄ ⦃gH : CommGroup H⦄
-      ⦃fgG : Group.Fg G⦄ ⦃fgH : Group.Fg H⦄ (e : G ≃* H)
-      → free_rank G ≡ free_rank H
-  unfolding free_rank
-  free_rank_congr {G} {H} e =
-      Group.rank_congr
-        (QuotientGroup.congr (torsion G) (torsion H) e (in_eq (MulEquiv.map-torsion e)))
+      pub transfer_sylow-eq-pow :
+          ⦃hp : Fact (Nat.Primeᵖ p)⦄ ⦃finpG : Finite (Sylow p G)⦄
+          ⦃fiP : Subgroup.FiniteIndex P.to_subgroup⦄ (g : G) (hg : g ∈ P)
+          → ⟦ transfer_sylow ⟧ g ≡ (g ^ Subgroup.index P.to_subgroup,
+              unfold SetLike.coe ◌∈ᵖ◌ in transfer-eq-pow_aux g (transfer_sylow-eq-pow_aux g hg))
+      unfolding DFunLike.coe transfer_sylow Set Set.centralizer SetLike.coe Subgroup.centralizer
+          Submonoid.centralizer ◌∈ᵖ◌ ◌≤ᵖ◌
+      transfer_sylow-eq-pow g hg =
+          transfer-eq-pow
+            ⦃gA = IsMulCommutative.comm_group ⦃gG = Subgroup.to_group P.to_subgroup⦄
+              ⦃mcG = IsMulCommutative.mk ⦃mulM = Subgroup.mul P.to_subgroup⦄ (
+                Std.Commutative.intro λ a b. Subtype.ext (dec (
+                    hP
+                    ⬝ b.0
+                    ⬝ (Subgroup.le-normalizer {H = P.to_subgroup} ⬝ b.0 ⬝ b.1)
+                    ⬝ a.0
+                    ⬝ a.1)))⦄⦄
+            _ g λ k g₀ a. transfer_sylow-eq-pow_aux g hg k g₀ (dec a)
 
-pub mod AddCommGroup where
-  pub free_rank_congr {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddCommGroup G⦄
-      ⦃gH : AddCommGroup H⦄ ⦃fgG : AddGroup.Fg G⦄ ⦃fgH : AddGroup.Fg H⦄ (e : G ≃+ H)
-      → free_rank G ≡ free_rank H
-  unfolding free_rank
-  free_rank_congr {G} {H} e =
-      AddGroup.rank_congr
-        (QuotientAddGroup.congr (torsion G) (torsion H) e (in_eq (AddEquiv.map-torsion e)))
+  pub transfer_sylow-dom_restrict-eq-pow {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {p : ℕ} (P : Sylow p G)
+      (hP : Subgroup.normalizer ⟦ P ⟧ ≤ Subgroup.centralizer ⟦ P ⟧) ⦃hp : Fact (Nat.Primeᵖ p)⦄
+      ⦃finpG : Finite (Sylow p G)⦄ ⦃fiP : Subgroup.FiniteIndex P.to_subgroup⦄
+      → ⟦ dom_restrict (transfer_sylow P hP) P.to_subgroup ⟧ ≡ λ x.
+          (((x.0, unfold SetLike.coe ◌∈ᵖ◌ in x.1)
+              ^⟬ SubmonoidClass.has_pow P ⟭ Subgroup.index P.to_subgroup).0,
+            unfold SetLike.coe ◌∈ᵖ◌ in
+              ((x.0, x.1) ^⟬ SubmonoidClass.has_pow P ⟭ Subgroup.index P.to_subgroup).1)
+  unfolding DFunLike.coe dom_restrict SetLike.coe SubmonoidClass.subtype ◌∈ᵖ◌
+  transfer_sylow-dom_restrict-eq-pow P hP = fun_ext λ g. transfer_sylow-eq-pow P hP g.0 g.1
 
-pub mod CommGroup where
-  pub free_rank-ge_of_Surjective {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : CommGroup G⦄ ⦃gH : CommGroup H⦄
-      ⦃fgG : Group.Fg G⦄ ⦃fgH : Group.Fg H⦄ (e : G →* H) (he : Surjective ⟦ e ⟧)
-      → free_rank H ≤ free_rank G
-  unfolding free_rank
-  free_rank-ge_of_Surjective {G} {H} e he =
-      Group.rank-le_of_Surjective (QuotientGroup.map (torsion G) (torsion H) e (le-comap-torsion e))
-        (QuotientGroup.map-Surjective_of_Surjective (torsion G) (torsion H) e
-          (Surjective.comp QuotientGroup.mk-Surjective he) (le-comap-torsion e))
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {p : ℕ} (P : Sylow p G)
+      (hP : Subgroup.normalizer ⟦ P ⟧ ≤ Subgroup.centralizer ⟦ P ⟧) ⦃hp : Fact (Nat.Primeᵖ p)⦄
+      ⦃finpG : Finite (Sylow p G)⦄ ⦃fiP : Subgroup.FiniteIndex P.to_subgroup⦄ where
+    -- **Burnside's normal p-complement theorem**: If N(P) ≤ C(P), then `P` has a normal
+    -- complement.
+    pub ker-transfer_sylow-IsComplement' :
+        Subgroup.IsComplement' (ker (transfer_sylow P hP)) P.to_subgroup
+    unfolding DFunLike.coe IsPGroup.pow_equiv
+    ker-transfer_sylow-IsComplement' =
+        let f = transfer_sylow P hP in
+        let l = SubgroupClass-to_submonoid_class {G = G} in
+        let l' = SubmonoidClass.to_mul_one_class {M = G} P.to_subgroup in
+        let d = dom_restrict ⦃moN = l'⦄ ⦃subSM = l⦄ f P.to_subgroup in
+        let e = transfer_sylow-dom_restrict-eq-pow P hP in
+        let hf : Bijective ⟦ d ⟧ =
+          subst Bijective (sym e)
+            (Equiv.bijective (IsPGroup.pow_equiv' P.is_pgroup'' (Sylow.not-dvd-index P))) in
+        let b = Bijective.unfold hf in
+        let r : Subgroup.map f P.to_subgroup ≡ ⊤ =
+          sym (dom_restrict-range P.to_subgroup f) ∙ (range-eq-top {f = d}).1 b.1 in
+        let k : Subgroup.subgroup_of (ker f) P.to_subgroup ≡ ⊥ₒ =
+          sym (ker-dom_restrict P.to_subgroup f) ∙ (ker-eq-bot_iff ⦃moM = l'⦄ d).1 b.0 in
+        let k2 =
+          rw (Subgroup.subgroup_of-map-subtype, Subgroup.map-bot) at
+            (ap (Subgroup.map (Subgroup.subtype P.to_subgroup)) k) in
+        let u =
+          rw (Subgroup.comap-map-eq, Subgroup.comap-top, sup_comm P.to_subgroup (ker f)) at
+            (ap (Subgroup.comap f) r) in
+        let v = rw (Subgroup.Normal.mul, Subgroup.coe-top) at ((SetLike.ext'_iff {B = G}).0 u) in
+        Subgroup.IsComplement'.of_Disjoint-and-mul-eq-univ (Disjoint.iff.1 k2) v
 
-pub mod AddCommGroup where
-  pub free_rank-ge_of_Surjective {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : AddCommGroup G⦄
-      ⦃gH : AddCommGroup H⦄ ⦃fgG : AddGroup.Fg G⦄ ⦃fgH : AddGroup.Fg H⦄ (e : G →+ H)
-      (he : Surjective ⟦ e ⟧)
-      → free_rank H ≤ free_rank G
-  unfolding free_rank
-  free_rank-ge_of_Surjective {G} {H} e he =
-      AddGroup.rank-le_of_Surjective
-        (QuotientAddGroup.map (torsion G) (torsion H) e (le-comap-torsion e))
-        (QuotientAddGroup.map-Surjective_of_Surjective (torsion G) (torsion H) e
-          (Surjective.comp QuotientAddGroup.mk-Surjective he) (le-comap-torsion e))
+    pub not-dvd-card-ker-transfer_sylow : ¬ p ∣ Nat.card (↥ (ker (transfer_sylow P hP)))
+    not-dvd-card-ker-transfer_sylow =
+        rw (← Subgroup.IsComplement'.index-eq-card ker-transfer_sylow-IsComplement')
+          (Sylow.not-dvd-index P)
 
-pub mod QuotientGroup where
-  -- Quotienting a group by its torsion subgroup yields a torsion-free group.
-  instance pub is_mul_torsion_free {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ → IsMulTorsionFree (G ⧸ CommGroup.torsion G)
-  unfolding CommGroup.torsion CommMonoid.torsion Function.periodic_pts IsOfFinOrderᵖ Set SetLike.coe
-      ∃ᵖ ◌∈ᵖ◌
-  is_mul_torsion_free G = IsMulTorsionFree.of_not-IsOfFinOrder λ g hne hfin. hne (out_eq (
-        induction_on {s = CommGroup.torsion G} {C = λ q. El (IsOfFinOrderᵖ q →ᵖ q ≡ᵖ 𝟙)} g
-          (λ z. in_all λ h. in_eq (k z h))
-        ⬝ hfin))
-    where
-      k : (x : G)
-          → IsOfFinOrder (mk {s = CommGroup.torsion G} x)
-          → mk {s = CommGroup.torsion G} x ≡ 𝟙
-      k x hf = obtain (IsOfFinOrder.exists_pow-eq-one hf) λ m p.
-          let (mpos, hm) = p in
-          let t : x ^ m ∈ CommGroup.torsion G =
-            (eq-one_iff (x ^ m)).0 (mk-pow (CommGroup.torsion G) x m ∙ hm) in
-          obtain (IsOfFinOrder.exists_pow-eq-one {x = x ^ m} t) λ n q.
-            let (npos, hn) = q in
-            (eq-one_iff x).1 (
-              IsOfFinOrder.iff_pow-eq-one.1
-                (∣ (m * n, (mul-pos mpos npos, rw (pow-mul x m n) hn)) ∣₁))
+    pub ker-transfer_sylow-Disjoint :
+        (Q : Subgroup G) (hQ : IsPGroup p (↥ Q)) → Disjoint (ker (transfer_sylow P hP)) Q
+    ker-transfer_sylow-Disjoint Q hQ = Disjoint.iff.1 (Subgroup.card-eq-one.0 (
+          Or.resolve_right (IsPGroup.card-eq-or-dvd (IsPGroup.to_le hQ inf-le_right)) λ h.
+            not-dvd-card-ker-transfer_sylow
+              (Dvd.dvd-trans h (Subgroup.card-dvd_of_le inf-le_left))))
 
-pub from QuotientGroup use is_mul_torsion_free as QuotientGroup-is_mul_torsion_free
+pub mod IsCyclic where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ {p : ℕ}
+      (hp : Nat.min_fac (Nat.card G) ≡ p) {P : Sylow p G} (hP : IsCyclic (↥ P.to_subgroup)) where
+    pub normalizer-le-centralizer : Subgroup.normalizer ⟦ P ⟧ ≤ Subgroup.centralizer ⟦ P ⟧
+    unfolding SetLike.coe
+    normalizer-le-centralizer =
+        by_em (Nat.card G ≡ 1)
+          (λ hn. Subgroup.rel_index-eq-one.0 (
+            Nat.eq-one_of_dvd-coprimes
+              (cp_g _ (rw hn (Nat.Coprime-comm.0 (Nat.Coprime-one_right _)))) dvd_rfl dvd_rfl))
+          λ hn. Subgroup.rel_index-eq-one.0 (
+            Nat.eq-one_of_dvd-coprimes (cop hn) dvd_rfl
+              unfold Subgroup.index Subgroup.rel_index in
+                rw (Subgroup.normalizer_monoid_hom-ker P.to_subgroup) at (
+                  Subgroup.card-dvd_of_Injective _ (
+                    QuotientGroup.ker_lift-Injective
+                      (Subgroup.normalizer_monoid_hom P.to_subgroup))))
+      where
+        pp : Nat.card G ≢ 1 → Nat.Prime p
+        pp hn = rw hp at (Nat.min_fac-Prime hn)
 
-pub mod QuotientAddGroup where
-  -- Quotienting an additive group by its torsion additive subgroup yields a torsion-free additive
-  -- group.
-  instance pub is_add_torsion_free {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄
-      → IsAddTorsionFree (G ⧸ AddCommGroup.torsion G)
-  unfolding AddCommGroup.torsion AddCommMonoid.add_torsion Function.periodic_pts IsOfFinAddOrderᵖ
-      Set SetLike.coe ∃ᵖ ◌∈ᵖ◌
-  is_add_torsion_free G = IsAddTorsionFree.of_not-IsOfFinAddOrder λ g hne hfin. hne (out_eq (
-        induction_on {s = AddCommGroup.torsion G} {C = λ q. El (IsOfFinAddOrderᵖ q →ᵖ q ≡ᵖ 𝟘)} g
-          (λ z. in_all λ h. in_eq (k z h))
-        ⬝ hfin))
-    where
-      k : (x : G)
-          → IsOfFinAddOrder (mk {s = AddCommGroup.torsion G} x)
-          → mk {s = AddCommGroup.torsion G} x ≡ 𝟘
-      k x hf = obtain (IsOfFinAddOrder.exists_nsmul-eq-zero hf) λ m p.
-          let t : m • x ∈ AddCommGroup.torsion G =
-            (eq-zero_iff (m • x)).0 (mk-nsmul (AddCommGroup.torsion G) x m ∙ p.1) in
-          obtain (IsOfFinAddOrder.exists_nsmul-eq-zero {x = m • x} t) λ n q. (eq-zero_iff x).1 (
-            IsOfFinAddOrder.iff_nsmul-eq-zero.1
-              (∣ (m * n, (mul-pos p.0 q.0, mul-nsmul x m n ∙ q.1)) ∣₁))
-
-pub from QuotientAddGroup use is_add_torsion_free as QuotientAddGroup-is_add_torsion_free
-
-pub mod HasQuotient where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-    pub Quotient-has_module-smul-mem' : (r : R) (m : M)
-        → m ∈ (AddCommGroup.torsion M).carrier
-        → r • m ∈ (AddCommGroup.torsion M).carrier
-    unfolding AddCommGroup.torsion AddCommMonoid.add_torsion Function.periodic_pts IsFixedPtᵖ
-        IsOfFinAddOrderᵖ IsPeriodicPtᵖ Set ◌∈ᵖ◌
-    Quotient-has_module-smul-mem' = λ r m x.
-        obtain {P = λ n. n > 0 × IsPeriodicPt (λ x. m + x) n 𝟘} (dec x) λ n (hn, hn'). in_ex n (
-          in_and hn (
-            in_eq (
-              rw (add_left_iterate (r • m) n, add-zero {M = M}, smul_comm n r m,
-                  rw (add_left_iterate m n, add-zero) at (out_eq hn'), smul-zero {M = R} {A = M} r)
-                refl)))
-
-    pub Quotient-has_module-map-torsion-eq-smul_mem : El (
-        ∀₂ᵖ λ (c : R) (x : M).
-          x ∈ᵖ (AddCommGroup.torsion M).carrier →ᵖ c • x ∈ᵖ (AddCommGroup.torsion M).carrier)
-    unfolding AddCommGroup.torsion AddCommMonoid.add_torsion Function.periodic_pts IsFixedPtᵖ
-        IsOfFinAddOrderᵖ IsPeriodicPtᵖ Set ◌∈ᵖ◌
-    Quotient-has_module-map-torsion-eq-smul_mem = in_all₃ λ r m x.
-        obtain {P = λ n. n > 0 × IsPeriodicPt (λ (x : M). m + x) n 𝟘} (dec x) λ (n : ℕ) (hn, hn').
-          in_ex n (
-            in_and hn (
-              Eq.mpr⁰
-                (ap_left ◌≡ᵖ◌ (
-                  ap (λ (x : M → M). x 𝟘) (add_left_iterate _ n)
-                  ∙ ap_left ◌+◌ (smul_comm n r m)
-                  ∙ add-zero _))
-                (in_eq (
-                  ap (r •◌) (sym (add-zero _) ∙ coe 0 1 (i. add_left_iterate m n i 𝟘 ≡ 𝟘) (dec hn'))
-                  ∙ smul-zero r))))
-
-    pub Quotient-has_module-map-torsion-eq :
-        AddSubgroup.map (AddMonoidHom.of_class (AddEquiv.refl M)) (AddCommGroup.torsion M)
-        ≐ Submodule.to_add_subgroup {R = R} (
-            Submodule.mk
-              ((AddCommGroup.torsion M).to_add_submonoid)
-              Quotient-has_module-map-torsion-eq-smul_mem)
-    unfolding AddCommGroup.torsion AddEquiv.refl DFunLike.coe
-    Quotient-has_module-map-torsion-eq = in_eq (AddSubgroup.map-id _)
-
-  unfoldable abbrev pub Quotient-has_module-cast_torsion_equiv_left {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : Ring α₁⦄
-      ⦃gα₂ : AddCommGroup α₂⦄ ⦃modα₁α₂ : Module α₁ α₂⦄
-      (x : α₂ ⧸ AddCommGroup.torsion α₂
-        ≃+ α₂ ⧸ Submodule.to_add_subgroup {R = α₁} {M = α₂} (
-            Submodule.mk
-              ((AddCommGroup.torsion α₂).to_add_submonoid)
-              (enc (Quotient-has_module-smul-mem' {R = α₁} {M = α₂}))))
-      → α₂ ⧸ AddCommGroup.torsion α₂
-        ≃+ α₂ ⧸ Submodule.mk {R = α₁}
-            (AddCommGroup.torsion α₂).to_add_submonoid
-            (enc (Quotient-has_module-smul-mem' {R = α₁} {M = α₂}))
-  unfolding HasQuotient-Quotient
-  Quotient-has_module-cast_torsion_equiv_left x = x
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-    pub Quotient-has_module-torsion-Normal : AddSubgroup.Normal (Submodule.to_add_subgroup (record {
-      to_add_submonoid = (AddCommGroup.torsion M).to_add_submonoid;
-      smul_mem'' = enc (Quotient-has_module-smul-mem' {R = R} {M = M});
-    }))
-    unfolding AddCommGroup.torsion AddCommMonoid.add_torsion Function.periodic_pts IsFixedPtᵖ
-        IsOfFinAddOrderᵖ IsPeriodicPtᵖ Set ◌∈ᵖ◌
-    Quotient-has_module-torsion-Normal = AddSubgroup.normal_of_is_add_commutative (
-        Submodule.to_add_subgroup (record {
-          to_add_submonoid = (AddCommGroup.torsion M).to_add_submonoid;
-          smul_mem'' = in_all₃ λ r m x.
-              obtain {P = λ n. n > 0 × IsPeriodicPt (λ (x : M). m + x) n 𝟘} (dec x)
-                λ (n : ℕ) (hn, hn'). in_ex n (
-                  in_and hn (
-                    Eq.mpr⁰
-                      (ap_left ◌≡ᵖ◌ (
-                        ap (λ (x : M → M). x 𝟘) (add_left_iterate _ n)
-                        ∙ ap_left ◌+◌ (
-                            let x' : SMulCommClass ℕ R M = AddMonoid.nat_smul_comm_class in
-                            smul_comm ⦃i = x'⦄ n r m)
-                        ∙ add-zero _))
-                      (in_eq (
-                        ap (r •◌)
-                          (sym (add-zero _) ∙ coe 0 1 (i. add_left_iterate m n i 𝟘 ≡ 𝟘) (dec hn'))
-                        ∙ smul-zero r))));
-        }))
-
-    pub Quotient-has_module-smul : (c : R) (x : M ⧸ AddCommGroup.torsion M)
-        → ⟦ AddEquiv.to_add_monoid_hom (
-              Quotient-has_module-cast_torsion_equiv_left {α₁ = R} (
-                QuotientAddGroup.congr
-                  (AddCommGroup.torsion M)
-                  (Submodule.to_add_subgroup {R = R} (record {
-                    to_add_submonoid = (AddCommGroup.torsion M).to_add_submonoid;
-                    smul_mem'' = enc (Quotient-has_module-smul-mem' {R = R} {M = M});
-                  }))
-                  (AddEquiv.refl M)
-                  (Quotient-has_module-map-torsion-eq {R = R}))) ⟧
-            (c
-              •⟨ record {
-                smul = λ r m.
-                    ⟦ AddEquiv.symm (
-                        Quotient-has_module-cast_torsion_equiv_left {α₁ = R} (
-                          QuotientAddGroup.congr
-                            (AddCommGroup.torsion M)
-                            (Submodule.to_add_subgroup {R = R} (record {
-                              to_add_submonoid = (AddCommGroup.torsion M).to_add_submonoid;
-                              smul_mem'' = enc (Quotient-has_module-smul-mem' {R = R} {M = M});
-                            }))
-                            (AddEquiv.refl M)
-                            (Quotient-has_module-map-torsion-eq {R = R}))) ⟧
-                      (r
-                        • ⟦ Quotient-has_module-cast_torsion_equiv_left {α₁ = R} (
-                              QuotientAddGroup.congr
-                                (AddCommGroup.torsion M)
-                                (Submodule.to_add_subgroup {R = R} (record {
-                                  to_add_submonoid = (AddCommGroup.torsion M).to_add_submonoid;
-                                  smul_mem'' = enc (Quotient-has_module-smul-mem' {R = R} {M = M});
-                                }))
-                                (AddEquiv.refl M)
-                                (Quotient-has_module-map-torsion-eq {R = R})) ⟧
-                            m);
-              } ⟩
-                x)
-          ≐ c
-            • ⟦ AddEquiv.to_add_monoid_hom (
-                  Quotient-has_module-cast_torsion_equiv_left {α₁ = R} (
-                    QuotientAddGroup.congr
-                      (AddCommGroup.torsion M)
-                      (Submodule.to_add_subgroup {R = R} (record {
-                        to_add_submonoid = (AddCommGroup.torsion M).to_add_submonoid;
-                        smul_mem'' = enc (Quotient-has_module-smul-mem' {R = R} {M = M});
-                      }))
-                      (AddEquiv.refl M)
-                      (Quotient-has_module-map-torsion-eq {R = R}))) ⟧
+        cp_g : (x : ℕ)
+            → Nat.Coprime (Nat.card G) x
+            → Nat.Coprime
+                (Subgroup.rel_index
+                  (Subgroup.centralizer ⟦ P.to_subgroup ⟧)
+                  (Subgroup.normalizer ⟦ P.to_subgroup ⟧))
                 x
-    unfolding AddEquiv.to_add_monoid_hom DFunLike.coe
-    Quotient-has_module-smul c x =
-        in_eq
-          unfold Quotient-has_module-cast_torsion_equiv_left in
-            AddEquiv.apply_symm_apply ⦃cM = _⦄ ⦃cN = _⦄ ⦃addM = _⦄ ⦃addN = _⦄
-              (QuotientAddGroup.congr {G = M} ⦃cG = cM⦄ {H = M} ⦃cH = cM⦄ _ _ ⦃norG' = _⦄
-                ⦃norH' = _⦄ (AddEquiv.refl M ⦃cM = cM⦄)
-                (Quotient-has_module-map-torsion-eq {R = R} ⦃cR = cR⦄ ⦃cM = cM⦄ ⦃rR = rR⦄
-                  ⦃modRM = modRM⦄))
-              _
+        cp_g x h =
+            Nat.Coprime-Coprime-dvd_left (Subgroup.rel_index-dvd-card _ _)
+              (Nat.Coprime-Coprime-dvd_left (Subgroup.card-Subgroup-dvd-card _) h)
 
-    instance abbrev pub Quotient-has_module : Module R (M ⧸ AddCommGroup.torsion M)
-    Quotient-has_module =
-        let instance imodRM = Quotient-has_module-torsion-Normal in
-        let congr₁ =
-          QuotientAddGroup.congr (AddCommGroup.torsion M)
-            (Submodule.to_add_subgroup
-              let x : AddSubgroup M = AddCommGroup.torsion M in
-                record {
-                  to_add_submonoid = x.to_add_submonoid;
-                  smul_mem'' = enc (Quotient-has_module-smul-mem' ⦃modRM = modRM⦄);
-                })
-            (AddEquiv.refl M) (Quotient-has_module-map-torsion-eq {R = R}) in
-        let s₄ = Quotient-has_module-cast_torsion_equiv_left ⦃rα₁ = rR⦄ congr₁ in
-        Injective.module R
-          ⦃smulRM₂ = record {
-            smul = λ r m.
-                let cast_equiv = Quotient-has_module-cast_torsion_equiv_left ⦃rα₁ = rR⦄ congr₁ in
-                ⟦ AddEquiv.symm cast_equiv ⟧ (r • ⟦ cast_equiv ⟧ m);
-          }⦄
-          (AddEquiv.to_add_monoid_hom s₄)
-          (subst (λ f. Injective f) (sym (AddEquiv.coe-to_add_monoid_hom s₄))
-            (AddEquiv.injective s₄))
-          Quotient-has_module-smul
+        cop :
+            Nat.card G ≢ 1
+            → Nat.Coprime
+                (Subgroup.rel_index
+                  (Subgroup.centralizer ⟦ P.to_subgroup ⟧)
+                  (Subgroup.normalizer ⟦ P.to_subgroup ⟧))
+                (Nat.card (MulAut (↥ P.to_subgroup)))
+        cop hn = rw (card-MulAut (↥ P.to_subgroup) ⦃h = hP⦄) (
+            obtain (IsPGroup.exists_card-eq ⦃hp = Fact.mk (pp hn)⦄ (Sylow.is_pgroup' P)) λ k hk.
+              rw hk (
+                or_elim (eq-zero-or-pos k)
+                  (λ h0. rw (h0, pow-zero p, Nat.totient-one) (Nat.Coprime-one_right _))
+                  λ h0. rw (Nat.totient-Prime-pow (pp hn) h0) (
+                    Nat.Coprime-mul_right
+                      (Nat.Coprime-pow_right _ (
+                        Nat.Coprime-Coprime-dvd_left
+                          (Subgroup.rel_index-dvd_of_le_left _ (
+                            Subgroup.le-centralizer P.to_subgroup
+                              ⦃h = is_mul_commutative ⦃cycα = hP⦄⦄))
+                          (Nat.Coprime-Coprime-dvd_left
+                            (Subgroup.rel_index-dvd-index_of_le Subgroup.le-normalizer)
+                            (Nat.Coprime-comm.0 (
+                              (Nat.Prime.Coprime-iff_not-dvd (pp hn)).1
+                                (Sylow.not-dvd-index ⦃hp = Fact.mk (pp hn)⦄ P))))))
+                      (cp_g _ (
+                        suppose_not λ nc.
+                          not-le.1
+                            (rw hp at (
+                              Nat.sub-one-lt_of_le (Nat.min_fac-pos (Nat.card G)) (
+                                Nat.min_fac-le_of_dvd
+                                  ((Nat.two-le_iff (Nat.gcd (Nat.card G) (p - 1))).1
+                                    (ne-zero_of_dvd-ne-zero (ne_of_gt Nat.card-pos)
+                                        (Nat.gcd-dvd_left (Nat.card G) (p - 1)),
+                                      λ e. nc (in_eq e)))
+                                  (Nat.gcd-dvd_left (Nat.card G) (p - 1)))))
+                            (Nat.gcd-le_right _ (tsub-pos_iff_lt.1 (Nat.Prime.one-lt (pp hn)))))))))
 
-pub from HasQuotient use Quotient-has_module as HasQuotient-Quotient-has_module
-
-pub neg-one-mem-torsion {ℓ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ ⦃dnM : HasDistribNeg M⦄
-    → - 𝟙 {α = M} ∈ CommMonoid.torsion M
-unfolding CommMonoid.torsion Function.periodic_pts Set.Unwrapᵖ SetLike.coe ∃ᵖ ◌∈ᵖ◌
-neg-one-mem-torsion =
-    IsOfFinOrder.iff_pow-eq-one.1 (∣ (2, (zero-lt-two, Even.neg-pow Even.two 𝟙 ∙ one-pow 2)) ∣₁)
+    -- A cyclic Sylow subgroup for the smallest prime has a normal complement.
+    pub is_complement' :
+        Subgroup.IsComplement'
+          (MonoidHom.ker (MonoidHom.transfer_sylow P normalizer-le-centralizer))
+          P.to_subgroup
+    is_complement' =
+        by_em (Nat.card G ≡ 1)
+          (λ hn.
+            let instance i = Subgroup.unique ⦃ssG = ((Nat.card-eq-one_iff_unique).0 hn).0⦄ in
+            subst (λ x. Subgroup.IsComplement' x P.to_subgroup)
+              (sym (
+                Subsingleton.elim
+                  (MonoidHom.ker (MonoidHom.transfer_sylow P normalizer-le-centralizer)) ⊥ₒ))
+              (subst (Subgroup.IsComplement' ⊥ₒ) (sym (Subsingleton.elim P.to_subgroup ⊤))
+                Subgroup.IsComplement'.bot-top))
+          λ hn.
+            MonoidHom.ker-transfer_sylow-IsComplement' P normalizer-le-centralizer
+              ⦃hp = Fact.mk (subst Nat.Prime hp (Nat.min_fac-Prime hn))⦄
+              ⦃finpG = SetLike.finite {B = G}⦄
 
 -- ── rulesets
-pub ruleset simps = (CommGroup.mem-primary_component, not-IsAddTorsion_iff,
-    IsMulTorsion.torsion-eq-top, IsAddTorsion.torsion-eq-top, AddCommMonoid.mem-primary_component,
-    CommMonoid.mem-primary_component, IsAddTorsion.torsion_add_equiv_symm_apply_coe,
-    IsAddTorsion.torsion_add_equiv_apply, IsMulTorsion.torsion_mul_equiv_apply,
-    AddCommGroup.mem-primary_component, IsMulTorsion.torsion_mul_equiv_symm_apply_coe,
-    not-IsMulTorsion_iff)
+pub ruleset simps = (MonoidHom.transfer_center_pow_apply)

@@ -1,12 +1,11 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- On the diagonal the two are one value.
--- Twin of reject/hits/PathConstructorAtTwoDimensions.core.antt.
+-- One path constructor at the same dimensions (docs/kernel/theory.md, J9).
 
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [i = 0 ↦ base | i = 1 ↦ base]
+data T : Type 0 where
+  b : T
+  sq : (i : 𝕀) → (j : 𝕀) → T
 
-ok : (i j : 𝕀) → [ i = j ] → Path S¹ (loop i) (loop j)
-ok = λ (i j : 𝕀). λ [ i = j ]. ⟨_⟩ loop i
+row : (i j k : 𝕀) (P : T → Type 0) → P (sq i k) → P (sq i k)
+row = λ (i j k : 𝕀) P x. x

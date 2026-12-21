@@ -1,327 +1,317 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A thread that keeps moving, and whose excuses run out, gets to the end of its plan.
+-- What adequacy learns by looking at a thread that doesn't move.
 --
--- Ghost steps are chosen one at a time, and without choice there is no endless sequence of them. So
--- the argument is about traps: sets of moments that nothing leads out of.
-mod Traps {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use ◌or◌
-from RattleAssertions.Quantifiers use for_any
+-- Ghost state is only known to be possible at each moment, so nothing says that a sleeper keeps its
+-- berth. To follow one, adequacy narrows the thread's assertion to a single berth.
+mod Watching {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use
+    Assertion, Objective, Resources, all₀, all₁, exists₀, exists₁, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Quantifiers use exists, for_any
+from RattleLanguage.Proofs.Options use index_in_bounds
 from RattleLanguage.Types use Declarations
+from RattleMachine.Machine use is_asleep
+from RattleMachine.World use World
 from RattleMemory.Memory use ThreadId
-from RattleSep.Adequate.Plans {𝓁} use
-    Game, Move, Plan, Stand, and_then, arrived, moved, round_ends, stand
-from RattleSpecs.Proofs.SepAssertion {𝓁} use applied, comm, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use for_each, picking
-from RattleTriples.Leading {𝓁} use
-    Leads, by_cases, by_ghost, by_jumping, by_repeating, by_step, by_waiting, by_way_of, retry
+from RattleSep.Adequate.Books {𝓁} use
+    Books, Good, Moved, Seat, holds_of, own_objective, own_part, reseated
+from RattleSep.Adequate.Excuses {𝓁} use Finding, awaits_own, awaits_paid, owes_no_more
+from RattleSep.Adequate.Findings {𝓁} use Concerns, Found
+from RattleSep.Adequate.Machine use Thread, is_blocked
+from RattleSep.Adequate.Plans {𝓁} use AtStep, Game, Move, Plan, and_then, moved, stand, step_of
+from RattleSep.Adequate.Pool {𝓁} use is_at, pool_of, seat, think
+from RattleSep.Adequate.Seats {𝓁} use take_one
+from RattleSep.Adequate.Settled {𝓁} use blocked_account
+from RattleSep.Adequate.Thread {𝓁} use Bodies
+from RattleSep.Ghost {𝓁} use each_mono
+from RattleSep.Milestones {𝓁} use heard_twice, nothing_visible
+from RattleSep.Operations.Ledger {𝓁} use obligations_objective
+from RattleSep.Operations.Ledger.Joining {𝓁} use ends_clear
+from RattleSep.Proofs.Possible use still, updated, witness₁
+from RattleSep.Proofs.Sleepers {𝓁} use IsBound, credits_at, in_berth, sleeper_waits, sole_milestone
+from RattleSep.Script {𝓁} use in_left, ◌▸◌
+from RattleSep.State.Sleep {𝓁} use accounted_for, ticket_objective
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    along, assoc, assoc', at_mono, choosing₁, comm, first, from_view, itself, mono, second, under,
+    ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use
+    choosing, exists_objective, for_each, for_each_beside, picking, there_is
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, cases, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Leading {𝓁} use by_step
 from RattleTriples.Memory {𝓁} use Machine
-from RattleTriples.Milestones {𝓁} use excused, free, heard
-from RattleTriples.Obligations use News, Patience
-from RattleTriples.Rule {𝓁} use Logic
-from std.Bool use false, true
-from std.List use []
-from std.Logic use inl, inr, ∥∥₁_elim, ◌⊎◌
-from std.Path use refl, subst, ◌≡◌
+from RattleTriples.Milestones {𝓁} use may_end, reached
+from RattleTriples.Obligations use
+    Milestone, News, Obligation, is_kept, is_noticed, is_visible, owner_of
+from RattleTriples.Rule {𝓁} use Logic, everything
+from RattleTriples.State {𝓁} use machine_state
+from RattleTriples.State.Ledger {𝓁} use ledger
+from RattleTriples.State.Sleep {𝓁} use Berth
+from native.Decide use ℕ_discrete
+from native.List use get_elem?, length
+from std.Bool use cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use Lift, ∥∥₁_map
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, subst_refl, sym, ◌∙◌, ◌≡◌
 
-pub record Timeline : Type (𝓁 + 3) where
-  pub Moment : Type (𝓁 + 2)
-  pub Evolves : Moment → Moment → Type (𝓁 + 2)
+mod _ ⦃R : Resources⦄ where
+  abbrev as_well : Assertion → Assertion → Assertion
+  as_well P Q = for_any λ side. cond side P Q
 
-pub record Trap (line : Timeline) : Type (𝓁 + 3) where
-  pub Has : line.Moment → Type (𝓁 + 2)
-  pub closed : (a b : line.Moment) → line.Evolves a b → Has a → Has b
-  pub moment : line.Moment
-  pub inhabited : Has moment
-
-mod _ {line : Timeline} where
-  abbrev pub Inner : (T U : Trap line) → Type (𝓁 + 2)
-  Inner T U = (a : line.Moment) → U.Has a → T.Has a
-
-  abbrev pub everywhere : line.Moment → Trap line
-  everywhere a = record {
-    Has = λ _. Unit {𝓁 + 2};
-    closed = λ _ _ _ _. tt;
-    moment = a;
-    inhabited = tt;
+  one_of_them : {X : Type 0} (P : Assertion) (Φ : X → Assertion)
+      → P ⊢ exists Φ
+      → P ⊢ exists λ x. as_well P (Φ x)
+  unfolding exists₀ exists₁ all₀ all₁
+  one_of_them P Φ e = record {
+    at_view = λ V. record {
+      apply = λ r h. ∥∥₁_map ((e.at_view V).apply r h) λ t. (t.0,
+          λ side.
+            elim side.lower.lower as (λ b. ((cond b P (Φ t.0.lower.lower)).at_view V).holds r) [
+              | true ↦ h
+              | false ↦ t.1
+            ]);
+    };
   }
 
-  abbrev pub narrowed : (T : Trap line) (P : line.Moment → Type (𝓁 + 2)) (a : line.Moment)
-      → T.Has a
-      → P a
-      → ((b c : line.Moment) → line.Evolves b c → T.Has b → T.Has c → P b → P c)
-      → Trap line
-  narrowed T P a inside holds remains = record {
-    Has = λ b. T.Has b × P b;
-    closed =
-        λ b c step h. (T.closed b c step h.0, remains b c step h.0 (T.closed b c step h.0) h.1);
-    moment = a;
-    inhabited = (inside, holds);
-  }
+mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ ⦃B : Bodies⦄ where
+  abbrev Seats : Type (𝓁 + 2)
+  Seats = (me : ThreadId) → Seat me
 
-  -- Some trap within T has the property.
-  abbrev pub Settles : Trap line → (Trap line → Type (𝓁 + 2)) → Type (𝓁 + 3)
-  Settles T P = ((U : Trap line) → Inner T U → P U → ⊥) → ⊥
+  pub with_seat : Seats → (u : ThreadId) → Seat u → Seats
+  with_seat seats u s me = elim (ℕ_discrete u me) [ yes e ↦ subst Seat e s | no _ ↦ seats me ]
 
-pub not_both : ¬ (true ≡ false)
-not_both clash = cc
+  pub its_new_seat : (seats : Seats) (u : ThreadId) (s : Seat u) → s ≡ with_seat seats u s u
+  unfolding with_seat
+  its_new_seat seats u s =
+      elim (ℕ_discrete u u)
+        as (λ d. s ≡ elim d as (λ _. Seat u) [ yes e ↦ subst Seat e s | no _ ↦ seats u ]) [
+          | yes e ↦
+              let unique : IsProp (u ≡ u) = hlevel ℕ_discrete in
+              sym (subst_refl Seat s) ∙ ap (λ p. subst Seat p s) (unique refl e)
+          | no differ ↦ absurd (differ refl)
+        ]
 
-pub refuting {ℓ} : {A : Type ℓ} → ∥ A ∥₁ → (A → ⊥) → ⊥
-refuting h = ∥∥₁_elim h hlevel
+  pub their_old_seats : (seats : Seats) (u : ThreadId) (s : Seat u) (me : ThreadId)
+      → ¬ (u ≡ me)
+      → seats me ≡ with_seat seats u s me
+  unfolding with_seat
+  their_old_seats seats u s me differ =
+      elim (ℕ_discrete u me)
+        as (λ d. seats me ≡ elim d as (λ _. Seat me) [ yes e ↦ subst Seat e s | no _ ↦ seats me ]) [
+          | yes e ↦ absurd (differ e)
+          | no _ ↦ refl
+        ]
 
-mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ {me : ThreadId}
-    {G : Game me} where
-  -- What one thread does within a trap. `At` says where it stands at a moment.
-  pub record Pressed (line : Timeline) (outer : Trap line)
-      (At : line.Moment → Stand me G → Type (𝓁 + 2)) : Type (𝓁 + 3) where
-    pub follows : (a b : line.Moment) (p : Stand me G)
-        → line.Evolves a b
-        → At a p
-        → At b p ⊎ ((m : Move p.plan) × At b (moved p.plan m))
-    pub moves : (T : Trap line)
-        → Inner outer T
-        → (p : Stand me G) → ((a : line.Moment) → T.Has a → At a p)
-        → ¬ ((m : Move p.plan) (a : line.Moment) → T.Has a → ¬ (At a (moved p.plan m)))
-    pub news : line.Moment → News
-    pub hears : (a : line.Moment) (p : Stand me G) (m : Move p.plan)
-        → At a p
-        → ((s : G.system.State) → p.holds s ∗ heard (news a) ⊢ (moved p.plan m).holds s)
-        → ∥ ((b : line.Moment) × line.Evolves a b × At b (moved p.plan m)) ∥₁
-    pub runs_out : (own : Patience) (T : Trap line)
-        → Inner outer T
-        → Settles T λ U.
-          (a b : line.Moment) (P : G.system.State → Assertion)
-          (p : Plan me G λ s. excused me own (news a) (P s))
-          → U.Has a
-          → U.Has b
-          → ¬ (At b (stand p))
-    -- The thread never gets to owe nothing in partial code.
-    pub never_free :
-        G.system.MayRepeat
-        → (p : Stand me G) (P : G.system.State → Assertion)
-        → ((s : G.system.State) → p.holds s ⊢ free me (P s))
-        → (a : line.Moment) → outer.Has a
-        → ¬ (At a p)
+  pub by_seat {ℓ} :
+      (P : (me : ThreadId) → Seat me → Type ℓ) (seats : Seats) (u : ThreadId) (s : Seat u)
+      → P u s
+      → ((me : ThreadId) → ¬ (u ≡ me) → P me (seats me))
+      → (me : ThreadId) → P me (with_seat seats u s me)
+  by_seat P seats u s here elsewhere me = elim (ℕ_discrete u me) [
+    | yes e ↦ subst (λ t. P t (with_seat seats u s t)) e (subst (P u) (its_new_seat seats u s) here)
+    | no differ ↦ subst (P me) (their_old_seats seats u s me differ) (elsewhere me differ)
+  ]
 
-  mod _ (line : Timeline) (outer : Trap line) (At : line.Moment → Stand me G → Type (𝓁 + 2))
-      (it : Pressed line outer At) where
-    abbrev Avoids : Trap line → Stand me G → Type (𝓁 + 2)
-    Avoids T p = (a : line.Moment) → T.Has a → ¬ (At a p)
+  abbrev pub reseating : Books → (u : ThreadId) → Seat u → Books
+  reseating books u s = record books { seats = with_seat books.seats u s }
 
-    before_avoided : (T : Trap line)
-        → Inner outer T
-        → (p : Stand me G) → ((m : Move p.plan) → Avoids T (moved p.plan m))
-        → Avoids T p
-    before_avoided T inner p next a inside here =
-        it.moves
-          (narrowed T (λ b. At b p) a inside here
-            λ b c step _ later was. elim (it.follows b c p step was) [
-              | inl remains ↦ remains
-              | inr left ↦ absurd (next left.0 c later left.1)
-            ])
-          (λ b h. inner b h.0) p (λ b h. h.1) λ m b h. next m b h.0
+  is_at_mono : (P Q : Thread → Assertion)
+      → ((thread : Thread) → P thread ⊢ Q thread)
+      → (found : Option Thread) → is_at P found ⊢ is_at Q found
+  is_at_mono P Q e (some thread) = e thread
+  is_at_mono P Q e none = itself
 
-    abbrev Stays : (Has : Stand me G → Type (𝓁 + 2)) (exit p : Stand me G) → Type (𝓁 + 2)
-    Stays Has exit p =
-        Avoids outer p ⊎ ((m : Move p.plan) → Has (moved p.plan m) ⊎ (exit ≡ moved p.plan m))
+  abbrev all_seated : World → Books → List Thread → ThreadId → Assertion
+  all_seated w books threads = seat (λ me. holds_of (books.seats me)) threads w.history.views
 
-    -- The stands between two. No trap stays among them.
-    record Stretch (entry exit : Stand me G) : Type (𝓁 + 3) where
-      Has : Stand me G → Type (𝓁 + 2)
-      starts : Has entry
-      closed : (p : Stand me G) → Has p → Stays Has exit p
-      passes :
-          (T : Trap line) → Inner outer T → Avoids T exit → (p : Stand me G) → Has p → Avoids T p
+  pub still_good :
+      (books : Books) (u : ThreadId) (s : Seat u) (n : ℕ) (threads : List Thread) (w : World)
+      → ((thread : Thread) → holds_of (books.seats u) thread ⊢ holds_of s thread)
+      → Good books n threads w
+      → Good (reseating books u s) n threads w
+  still_good books u s n threads w weaker =
+      let each =
+        by_seat (λ me t. (thread : Thread) → holds_of (books.seats me) thread ⊢ holds_of t thread)
+          books.seats u s weaker λ _ _ _. itself in
+      still (
+        mono itself (
+          mono itself (
+            mono itself (
+              each_mono (length threads) (all_seated w books threads)
+                (all_seated w (reseating books u s) threads)
+                λ me _. at_mono _ (is_at_mono _ _ (each me) (get_elem? threads me))))))
 
-    one_move : (entry exit : Stand me G)
-        → ((m : Move entry.plan) → exit ≡ moved entry.plan m)
-        → Stretch entry exit
-    one_move entry exit next = record {
-      Has = λ p. entry ≡ p;
-      starts = refl;
-      closed = λ p is. subst (Stays (λ q. entry ≡ q) exit) is (inr λ n. inr (next n));
-      passes = λ T inner out p is.
-          subst (Avoids T) is (before_avoided T inner entry λ m. subst (Avoids T) (next m) out);
-    }
+  -- The same seat, but its assertion also gives A.
+  pub record Narrowing {me : ThreadId} (s : Seat me) (A : Assertion) : Type (𝓁 + 2) where
+    pub seat : Seat me
+    pub as_strict : s.mode.strict ≡ seat.mode.strict
+    pub moves : (after : Seat me) → Moved seat after → Moved s after
+    pub narrows : (thread : Thread) → as_well (holds_of s thread) A ⊢ holds_of seat thread
+    pub widens : (thread : Thread) → holds_of seat thread ⊢ holds_of s thread
+    pub gives : (thread : Thread) → holds_of seat thread ⊢ A
 
-    dead_end : (entry exit : Stand me G) → Avoids outer entry → Stretch entry exit
-    dead_end entry exit never = record {
-      Has = λ p. entry ≡ p;
-      starts = refl;
-      closed = λ p is. inl (subst (Avoids outer) is never);
-      passes = λ T inner out p is a h. subst (Avoids outer) is never a (inner a h);
-    }
+  narrow_plan :
+      {me : ThreadId} {G : Game me} {I : G.system.State → Assertion} (A : Assertion)
+      (p : Plan me G I)
+      → AtStep p
+      → (q : Plan me G λ s. as_well (I s) A) × ((m : Move q)
+          → (n : Move p) × (moved p n ≡ moved q m))
+  narrow_plan A (and_then _ _ (by_step I O e) rest) _ =
+      (and_then _ O (by_step (λ s. as_well (I s) A) O λ s. picking _ true ⨾ e s) rest,
+        λ _. (tt, refl))
+  narrow_plan _ _ ready = absurd ready
 
-    stays_wider : (Has Wider : Stand me G → Type (𝓁 + 2)) (exit last p : Stand me G)
-        → ((q : Stand me G) → Has q → Wider q)
-        → ((q : Stand me G) → exit ≡ q → Wider q ⊎ (last ≡ q))
-        → Stays Has exit p
-        → Stays Wider last p
-    stays_wider Has Wider exit last p more out (inl never) = inl never
-    stays_wider Has Wider exit last p more out (inr next) =
-        inr λ m. elim (next m) [ inl k ↦ inl (more _ k) | inr e ↦ out _ e ]
+  narrowing : {me : ThreadId} (s : Seat me) → AtStep s.stands.plan → (A : Assertion) → Narrowing s A
+  narrowing {me} s ready A =
+      let it = narrow_plan A s.stands.plan ready in
+      record {
+        seat = record s { stands = stand it.0 };
+        as_strict = refl;
+        moves = λ after move.
+            ((it.1 move.0).0, (λ i. record s { stands = (it.1 move.0).1 i }) ∙ move.1);
+        narrows = λ _. itself;
+        widens = λ _. picking _ true;
+        gives = λ _. picking _ false;
+      }
 
-    in_turn : {a b c : Stand me G} → Stretch a b → Stretch b c → Stretch a c
-    in_turn {b} {c} one two =
-        let Has = λ (p : Stand me G). one.Has p ⊎ two.Has p in
-        record {
-          Has = Has;
-          starts = inl one.starts;
-          closed = λ p. elim [
-            | inl h ↦
-                stays_wider one.Has Has b c p (λ _. inl)
-                  (λ _ e. inl (inr (subst two.Has e two.starts))) (one.closed p h)
-            | inr h ↦ stays_wider two.Has Has c c p (λ _. inr) (λ _. inr) (two.closed p h)
-          ];
-          passes = λ T inner out p. elim [
-            | inl h ↦ one.passes T inner (two.passes T inner out _ two.starts) p h
-            | inr h ↦ two.passes T inner out p h
-          ];
-        }
+  pub berth_objective : (u : ThreadId) (y : Option Berth) → Objective (in_berth u y)
+  berth_objective u (some z) = ticket_objective u z.0 z.1
+  berth_objective u none = exists_objective (obligations_objective u)
 
-    after_move : (entry exit : Stand me G)
-        → ((m : Move entry.plan) → Stretch (moved entry.plan m) exit)
-        → Stretch entry exit
-    after_move entry exit each =
-        let Has = λ (p : Stand me G). (entry ≡ p) ⊎ ((m : Move entry.plan) × (each m).Has p) in
-        record {
-          Has = Has;
-          starts = inl refl;
-          closed = λ p. elim [
-            | inl is ↦ subst (Stays Has exit) is (inr λ n. inl (inr (n, (each n).starts)))
-            | inr h ↦
-                stays_wider (each h.0).Has Has exit exit p (λ _ k. inr (h.0, k)) (λ _. inr)
-                  ((each h.0).closed p h.1)
-          ];
-          passes = λ T inner out p. elim [
-            | inl is ↦
-                subst (Avoids T) is
-                  (before_avoided T inner entry λ m. (each m).passes T inner out _ (each m).starts)
-            | inr h ↦ (each h.0).passes T inner out p h.1
-          ];
-        }
+  pub berth_of_seat : (books : Books) (u : ThreadId) (P : Assertion)
+      → Objective P
+      → (threads : List Thread) (w : World) (thread : Thread) → get_elem? threads u ≡ some thread
+      → holds_of (books.seats u) thread ⊢ P
+      → pool_of (length threads) (λ me. holds_of (books.seats me)) threads w ⊢ P
+  berth_of_seat books u P objective threads w thread found gives =
+      second _
+      ⨾ take_one (length threads) u (seat (λ me. holds_of (books.seats me)) threads w.history.views)
+          (index_in_bounds threads u thread found)
+      ⨾ first _
+      ⨾ at_mono _ (along (is_at (holds_of (books.seats u))) found ⨾ gives)
+      ⨾ from_view _ objective
 
-    mod _ (O : G.system.State → Assertion) (own : Patience)
-        (Top : News → G.system.State → Assertion)
-        (body : (latest : News)
-          → Leads me G.system (Top latest) λ s. O s or retry me G.system own Top latest s)
-        (rest : Plan me G O) where
-      abbrev bottom : News → Stand me G
-      bottom news = stand (round_ends O own Top news body rest)
+  pub narrow_to_berth :
+      (books : Books) (u : ThreadId) (n : ℕ) (threads : List Thread) (w : World) (thread : Thread)
+      → get_elem? threads u ≡ some thread
+      → AtStep (books.seats u).stands.plan
+      → is_blocked w u thread ≡ true
+      → Good books n threads w
+      → ∥ (
+          (x : Option Berth) × (it : Narrowing (books.seats u) (in_berth u x)) × Good
+            (reseating books u it.seat)
+            n threads w) ∥₁
+  narrow_to_berth books u n threads w thread found ready blocked good =
+      let s = books.seats u in
+      let next = step_of s.stands.plan ready in
+      let somewhere : holds_of s thread ⊢ exists (in_berth u) =
+        next.1 thread
+        ⨾ blocked_account w n u s.mode (holds_of (reseated s next.0)) thread (Unit {0}) blocked
+            (λ _. tt)
+        ⨾ either (there_is (in_berth u) none)
+            (for_each λ z. there_is (in_berth u) (some (z.0, z.1))) in
+      ∥∥₁_map
+        (think (λ t. holds_of (books.seats t)) threads w u _ n thread
+          (Lift {0, 𝓁 + 1} (Option Berth)) (λ _. own_part books.news books.horizon)
+          (λ x. as_well (holds_of s thread) (in_berth u x.lower))
+          (own_objective books.news books.horizon) (λ _. own_objective books.news books.horizon)
+          found
+          (entailed (
+            mono itself (one_of_them _ (in_berth u) somewhere)
+            ⨾ comm _ _
+            ⨾ for_each_beside _ _ λ x. choosing₁ _ (record { lower = x }) (comm _ _)))
+          good)
+        λ t.
+          let it = narrowing s ready (in_berth u t.0.lower) in
+          (t.0.lower, it,
+            t.1 (λ me. holds_of (with_seat books.seats u it.seat me))
+              (λ me differ _.
+                ap holds_of (their_old_seats books.seats u it.seat me λ e. differ (sym e)))
+              (it.narrows thread
+                ⨾ along (λ (x : Seat u). holds_of x thread) (its_new_seat books.seats u it.seat)))
 
-      abbrev excusing : News → Stand me G
-      excusing news = moved (bottom news).plan (inr tt)
+mod _ ⦃R : Resources⦄ ⦃D : Declarations⦄ ⦃M : Machine⦄ ⦃L : Logic⦄ ⦃B : Bodies⦄
+    (on_ledger : (P Q : Assertion) → Update ledger P Q → Update L.world P Q) where
+  pub from_sleep :
+      (u : ThreadId) (mine : Option Obligation) (news : News) (horizon : ℕ) (w : World) (n : ℕ)
+      (x : Option Berth) (P : Assertion)
+      → Concerns u mine
+      → is_asleep w u ≡ true
+      → P ⊢ accounted_for u (IsBound w.sleepers w.history.woken u mine news)
+      → P ⊢ in_berth u x
+      → Update ledger ((machine_state w n ∗ own_part news horizon) ∗ P) (
+          ((machine_state w n ∗ own_part news horizon) ∗ P)
+          ∗ exists λ (z : Found mine (credits_at x) (sole_milestone x) news). reached z.0)
+  unfolding machine_state
+  from_sleep u mine news horizon w n x P e sleeps why pinned = by do
+    begin [ "all", "pool" ]
+    have [ "all" ] [ "state", "news", "mint", "horizon" ] itself
+    have [ "state" ] [ "heap", "sleep", "log" ] itself
+    have [ "news" ] [ "news", "copy" ] (heard_twice news)
+    update [ "sleep", "copy", "pool" ] [ "sleep", "pool", "either" ] (
+        sleeper_waits w.sleepers w.history.woken u news mine x P sleeps
+          (λ o is. sym (subst (Concerns u) is e)) why pinned)
+    have [ "heap", "sleep", "log" ] [ "state" ] itself
+    cases "either" itself do
+      z ← obtain "either" itself
+      have [ "state", "news", "mint", "horizon" ] [ "all" ] itself
+      finish [ "all", "pool", "either" ]
+          (assoc' _ _ _ ⨾ mono itself (choosing _ (is_kept z.0, owes_no_more z.0 z.1) itself))
+    z ← obtain "either" itself
+    cases "either" itself do
+      i ← obtain "either" itself
+      have [ "state", "news", "mint", "horizon" ] [ "all" ] itself
+      finish [ "all", "pool", "either" ] (
+          assoc' _ _ _
+          ⨾ mono itself (
+              choosing _ (is_noticed i.0 (is_kept z.0), awaits_paid i.0 (is_kept z.0) i.1 z.1 z.2)
+                itself))
+    is_own ← obtain "either" itself
+    let finding =
+        subst (λ own. Finding mine (credits_at x) own news (is_visible 0)) (sym is_own)
+          (awaits_own z.1 z.2)
+    have [ "state", "news", "mint", "horizon" ] [ "all" ] itself
+    finish [ "all", "pool", "either" ]
+        (assoc' _ _ _ ⨾ mono itself (choosing _ (is_visible 0, finding) nothing_visible))
 
-      abbrev top : News → Stand me G
-      top news = moved (excusing []).plan (record { lower = news })
+  -- More news, from a look at everything.
+  pub noting : (Q : Milestone → Type 0) (books : Books) (n : ℕ) (threads : List Thread) (w : World)
+      → (let P =
+            (machine_state w n ∗ own_part books.news books.horizon)
+            ∗ pool_of (length threads) (λ u. holds_of (books.seats u)) threads w in
+          Update ledger P (P ∗ exists λ (z : (m : Milestone) × Q m). reached z.0))
+      → Good books n threads w
+      → ∥ ((m : Milestone) × Q m × Good (record books { news = m ∷ books.news }) n threads w) ∥₁
+  noting Q books n threads w e good =
+      let pool = pool_of (length threads) (λ u. holds_of (books.seats u)) threads w in
+      let Φ = λ (z : Lift {0, 𝓁 + 1} ((m : Milestone) × Q m)).
+        everything w n ∗ own_part (z.lower.0 ∷ books.news) books.horizon ∗ pool in
+      ∥∥₁_map
+        (witness₁ Φ (
+          updated _ (
+            still
+              (assoc _ _ _
+                ⨾ mono itself (assoc' _ _ _)
+                ⨾ (in_left L.outer (on_ledger _ _ e)).it
+                ⨾ under (
+                    by do
+                      from [ "world", "all", "found" ]
+                      z ← obtain "found" itself
+                      have [ "all" ] [ "state", "own", "pool" ] (assoc _ _ _)
+                      have [ "world", "state" ] [ "state" ] itself
+                      have [ "found", "own" ] [ "own" ] (assoc' _ _ _)
+                      exact [ "state", "own", "pool" ] (choosing₁ Φ (record { lower = z }) itself)))
+              good)))
+        λ t. (t.0.lower.0, t.0.lower.1, t.1)
 
-      -- Once the excuses have run out, the round after the latest news can't go round again.
-      round_and_round :
-          ((news : News) → Stretch (top news) (bottom news))
-          → (news : News) → Stretch (top news) (stand rest)
-      round_and_round round earliest =
-          let Has = λ (p : Stand me G).
-            (news : News) × ((round news).Has p ⊎ ((bottom news ≡ p) ⊎ (excusing news ≡ p))) in
-          let closed : (p : Stand me G) → Has p → Stays Has (stand rest) p = λ p h. elim h.1 [
-            | inl k ↦
-                stays_wider (round h.0).Has Has (bottom h.0) (stand rest) p (λ _ l. (h.0, inl l))
-                  (λ _ e. inl (h.0, inr (inl e))) ((round h.0).closed p k)
-            | inr k ↦ elim k [
-              | inl is ↦
-                  subst (Stays Has (stand rest)) is
-                    (inr (elim [ inl _ ↦ inr refl | inr _ ↦ inl (h.0, inr (inr refl)) ]))
-              | inr is ↦
-                  subst (Stays Has (stand rest)) is
-                    (inr λ m. inl (m.lower, inl (round m.lower).starts))
-            ]
-          ] in
-          record {
-            Has = Has;
-            starts = (earliest, inl (round earliest).starts);
-            closed = closed;
-            passes = λ T inner out p h a inside here.
-                let looping =
-                  narrowed T (λ c. (q : Stand me G) × Has q × At c q) a inside (p, h, here)
-                    λ c d step before later was. elim (it.follows c d was.0 step was.2) [
-                      | inl remains ↦ (was.0, was.1, remains)
-                      | inr left ↦ elim (closed was.0 was.1) [
-                        | inl never ↦ absurd (never c (inner c before) was.2)
-                        | inr next ↦ elim (next left.0) [
-                          | inl k ↦ (_, k, left.1)
-                          | inr e ↦ absurd (subst (Avoids T) e out d later left.1)
-                        ]
-                      ]
-                    ] in
-                it.runs_out own looping (λ c k. inner c k.0)
-                  λ U narrower no_excuse.
-                    let within : Inner outer U = λ c k. inner c (narrower c k).0 in
-                    let no_bottom : (news : News)
-                        → Avoids U (excusing news)
-                        → Avoids U (bottom news) =
-                      λ news none_left.
-                        before_avoided U within (bottom news)
-                          (elim [ inl _ ↦ λ c k. out c (narrower c k).0 | inr _ ↦ none_left ]) in
-                    let no_round = λ (news : News) (none_left : Avoids U (excusing news)).
-                      (round news).passes U within (no_bottom news none_left) in
-                    let no_retry : (news : News) → Avoids U (excusing news) = λ news c k there.
-                      refuting
-                        (it.hears c (excusing news) (record { lower = it.news c }) there
-                          λ s.
-                            mono
-                              (for_each
-                                λ z. second _ ⨾ comm _ _ ⨾ applied _ ⨾ picking _ (it.news c))
-                              itself
-                            ⨾ applied (heard (it.news c)))
-                        λ t.
-                          no_round (it.news c)
-                            (λ d l.
-                              no_excuse c d
-                                (λ s. for_any λ later. heard later -∗ G.system.rule (Top later) s)
-                                (excusing (it.news c)).plan k l)
-                            _ (round (it.news c)).starts t.0 (U.closed c t.0 t.1 k) t.2 in
-                    let now = (narrower U.moment U.inhabited).1.0 in
-                    let news = (narrower U.moment U.inhabited).1.1.0 in
-                    let avoided : Avoids U now = elim (narrower U.moment U.inhabited).1.1.1 [
-                      | inl k ↦ no_round news (no_retry news) now k
-                      | inr k ↦ elim k [
-                        | inl is ↦ subst (Avoids U) is (no_bottom news (no_retry news))
-                        | inr is ↦ subst (Avoids U) is (no_retry news)
-                      ]
-                    ] in
-                    avoided U.moment U.inhabited (narrower U.moment U.inhabited).1.2;
-          }
-
-    through : {I O : G.system.State → Assertion} (d : Leads me G.system I O) (rest : Plan me G O)
-        → Stretch (stand (and_then I O d rest)) (stand rest)
-    through (by_ghost _ _ _) rest = one_move _ _ λ _. refl
-    through (by_step _ _ _) rest = one_move _ _ λ _. refl
-    through (by_way_of _ _ _ one two) rest =
-        after_move _ _ λ _. in_turn (through one _) (through two rest)
-    through (by_cases _ _ _ _ _ each) rest = after_move _ _ λ a. through (each a) rest
-    through (by_waiting _ O own Top _ _ body) rest = after_move _ _ λ news.
-        round_and_round O own Top body rest
-          (λ latest.
-            in_turn (one_move _ _ λ _. refl)
-              (through (body latest) (round_ends O own Top latest body rest)))
-          news.lower
-    through (by_repeating _ _ may Top e _) rest =
-        dead_end _ _ (it.never_free may _ (G.system.rule Top) e)
-    through (by_jumping _ _ may j e _) rest = dead_end _ _ (it.never_free may _ (G.system.from j) e)
-
-    pub nowhere : {I : G.system.State → Assertion} (p : Plan me G I) (a : line.Moment)
-        → outer.Has a
-        → ¬ (At a (stand p))
-    nowhere (arrived _ _) = before_avoided outer (λ a h. h) _ λ m. absurd m.lower
-    nowhere (and_then _ _ d rest) =
-        (through d rest).passes outer (λ a h. h) (nowhere rest) _ (through d rest).starts
-    nowhere (round_ends O own Top news body rest) =
-        let again =
-          through (by_waiting (retry me G.system own Top news) O own Top news (λ s. itself) body)
-            rest in
-        before_avoided outer (λ a h. h) _
-          (elim [
-            | inl _ ↦ nowhere rest
-            | inr _ ↦ again.passes outer (λ a h. h) (nowhere rest) _ again.starts
-          ])
+  pub owes_nothing : (o : Obligation) (P : Assertion)
+      → P ⊢ may_end (owner_of o.name)
+      → Update ledger P (P ∗ exists λ (z : (m : Milestone) × (m ≡ is_kept o)). reached z.0)
+  owes_nothing o P e =
+      ends_clear o P e ▸ entailed (mono itself (choosing _ (is_kept o, refl) itself))

@@ -1,130 +1,190 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `DependsOnUnadmitted`: a declaration mentions one that was not admitted, or needs what is derived from one.
+//! `ExpectedDataType`: something that only a data type, or an element of one, can be stands at another type.
 
-use super::matches::{Asked, Derived, Of};
-use super::{NamedItem, NotYet, Worded, Wording};
+use super::clauses::Undetermined;
+use super::matches::{Entry, HeadKind, Of, Valued};
+use super::reason::Reason;
+use super::{NamedItem, ShownTerm, Worded, Wording, matches_words};
 
 shaped! {
 /// What is found.
-pub enum Finding in DependsOnUnadmitted {
-    /// A constructor is used whose data type was not admitted.
-    DataTypeOfAConstructorNotAdmitted = "data-type-of-a-constructor-not-admitted" {
-        constructor: NamedItem,
+pub enum Finding in ExpectedDataType {
+    /// The type of what an `elim … as` matches on is not determined yet. The error's place is the whole `elim`.
+    ElimWithAMotiveOnAnOpenType = "elim-with-a-motive-on-an-open-type" { undetermined: Box<Undetermined> },
+    /// What an `elim … as` matches on is an element of no data type. The error's place is the whole `elim`.
+    ElimWithAMotiveOnNoDataType = "elim-with-a-motive-on-no-data-type" { actual: ShownTerm, reason: Reason },
+    /// The line of an `fcoe` is a data type that has no indices.
+    FcoeAtADataTypeWithoutIndices = "fcoe-at-a-data-type-without-indices" { data_type: NamedItem },
+    /// The line of a `tcoe` is not written as the data type of what the `tcoe` moves, applied to its parameters alone.
+    LineOfATcoeIsAnother = "line-of-a-tcoe-is-another" {
+        /// the data type of what it moves
         data_type: NamedItem,
-        /// several data types declare a constructor of this name, and this one was not admitted
-        one_of_several: bool,
+        line: ShownTerm,
+        reason: Reason,
     },
-    /// A derived definition of a data type that was not admitted is named.
-    DerivedDefinitionsOfWhatWasNotAdmitted = "derived-definitions-of-what-was-not-admitted" { sort: NamedItem },
-    /// A derived definition of a data type is named, and the type's derived definitions were refused when it was declared.
-    DerivedDefinitionsWereRefused = "derived-definitions-were-refused" { sort: NamedItem, why: NotYet },
-    /// The match needs a definition that antt derives from a data type's declaration (`no_confusion`, `Below` and their like), and those of that type were refused when it was declared (the matches
-    /// specification, 18.6).
-    MatchNeedsDerivedDefinitionsThatWereNotAdmitted = "match-needs-derived-definitions-that-were-not-admitted" {
+    /// The line of a `tcoe` is not determined yet.
+    LineOfATcoeIsOpen = "line-of-a-tcoe-is-open" {
+        /// the data type of what it moves
+        data_type: NamedItem,
+        undetermined: Box<Undetermined>,
+    },
+    /// The line of an `fcoe` is no data type.
+    LineOfAnFcoeIsNoDataType = "line-of-an-fcoe-is-no-data-type" { line: ShownTerm, reason: Reason },
+    /// The line of an `fcoe` is not determined yet.
+    LineOfAnFcoeIsOpen = "line-of-an-fcoe-is-open" { undetermined: Box<Undetermined> },
+    /// A constructor pattern, or an `elim`, matches on something whose type is no data type, or is stuck (the matches specification, 5.1, 12.1, 13.3).
+    MatchOnNoDataType = "match-on-no-data-type" {
         of: Box<Of>,
-        /// the data type
-        data_type: Box<NamedItem>,
-        /// which derived definition the match needs
-        wanted: Derived,
-        /// which rule of the matches specification was asking, and which of its premises
-        asked: Box<Asked>,
+        /// the variable; none where what is matched on is no variable of the match
+        matched: Option<Box<Entry>>,
+        /// what is matched on, with its type
+        scrutinee: Box<Valued>,
+        /// the head form of that type
+        head: HeadKind,
+        /// Where the type is stuck on a definition that does not unfold here: which, and what to do about it (`Elab::waits_on`). Otherwise empty.
+        reason: Reason,
     },
-    /// A name is used that was not admitted; or, of a section of a constructor, its data type was not. (As in all findings of this kind, the name is bare, with no whole name: it stands for
-    /// nothing in the kernel.)
-    NotAdmitted = "not-admitted" { item: NamedItem },
-    /// A front end's `open` names a record that was not admitted.
-    OpenedRecordNotAdmitted = "opened-record-not-admitted" { record: NamedItem },
-    /// A constructor's type ends in an application of a name that was not admitted, so that antt cannot tell whether it spells a path type.
-    TypeOfAConstructorEndsInIt = "type-of-a-constructor-ends-in-what-was-not-admitted" {
-        /// (It stands for nothing in the kernel: `whole()` is `None`.)
-        item: NamedItem,
-    },
-    /// An `unfolding` line, or an `unfold … in`, names a definition that was not admitted.
-    UnfoldingOfIt = "unfolding-of-what-was-not-admitted" {
-        /// (It stands for nothing in the kernel: `whole()` is `None`.)
-        item: NamedItem,
-    },
-    /// A term names a `where`-bound function that was not elaborated, for an earlier error in its block. (No text is known to reach it: a block is read no further than its first error.)
-    WhereFunctionWasNotElaborated = "where-function-was-not-elaborated" { function: NamedItem },
+    /// What a `tcoe` moves is an element of a data type that has no indices.
+    TcoeAtADataTypeWithoutIndices = "tcoe-at-a-data-type-without-indices" { data_type: NamedItem },
+    /// The type of what a `tcoe` moves is not determined yet.
+    TcoeOfAnOpenType = "tcoe-of-an-open-type" { undetermined: Box<Undetermined> },
+    /// What a `tcoe` moves is an element of no data type.
+    TcoeOfNoDataType = "tcoe-of-no-data-type" { actual: ShownTerm, reason: Reason },
 }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
         match self {
-            Finding::DataTypeOfAConstructorNotAdmitted {
-                constructor,
+            Finding::ElimWithAMotiveOnAnOpenType { undetermined } => {
+                to.words("`elim … as` needs a scrutinee of a data type, but this one has a type not yet determined here");
+                undetermined.which_it_is(to);
+                undetermined.or_else(to);
+                to.words("give the scrutinee a type (annotate its binder, or bind it with a typed `let`)");
+            }
+            Finding::ElimWithAMotiveOnNoDataType { actual, reason } => {
+                to.words("`elim … as` needs a scrutinee of a data type, but this one has type `")
+                    .term(actual)
+                    .words("`")
+                    .clause(reason);
+            }
+            Finding::FcoeAtADataTypeWithoutIndices { data_type } => {
+                to.words("an `fcoe` moves between the indices of a data type, and `")
+                    .name(data_type)
+                    .words("` has none")
+                    .advice()
+                    .words("write `coe`, which moves along any line of types");
+            }
+            Finding::LineOfATcoeIsAnother {
                 data_type,
-                one_of_several,
+                line,
+                reason,
             } => {
-                match one_of_several {
-                    true => to
-                        .words("`")
-                        .name(data_type)
-                        .words("`, one of the data types"),
-                    false => to.words("the data type"),
-                };
-                to.words(" of constructor `")
-                    .name(constructor)
-                    .words("` was not admitted (it has holes or undetermined implicits, or was rejected), so this cannot be checked");
+                to.words("the line of this `tcoe` must begin with the name `")
+                    .name(data_type)
+                    .words("`, the data type of what it moves, and give its parameters alone; this line comes to `")
+                    .term(line)
+                    .words("`")
+                    .clause(reason)
+                    .advice()
+                    .words("write the data type's own name with its parameters and no index: antt reads the indices off the type of what the `tcoe` moves");
             }
-            Finding::DerivedDefinitionsOfWhatWasNotAdmitted { sort } => {
-                to.words("`")
-                    .name(sort)
-                    .words("` was not admitted (it has holes or was rejected), so its derived definitions cannot be used");
+            Finding::LineOfATcoeIsOpen {
+                data_type,
+                undetermined,
+            } => {
+                to.words("the line of this `tcoe` is `")
+                    .name(data_type)
+                    .words("` applied to its parameters, but this line is not yet determined here");
+                undetermined.which_it_is(to);
+                undetermined.or_else(to);
+                to.words("write it out");
             }
-            Finding::DerivedDefinitionsWereRefused { sort, why } => {
-                to.words("`").name(sort).words("` ").not_yet(why);
+            Finding::LineOfAnFcoeIsNoDataType { line, reason } => {
+                to.words("the line of an `fcoe` is a data type applied to its parameters and indices, but this is `")
+                    .term(line)
+                    .words("`")
+                    .clause(reason)
+                    .advice()
+                    .words("write `coe`, which moves along any line of types");
             }
-            Finding::MatchNeedsDerivedDefinitionsThatWereNotAdmitted { data_type, .. } => {
+            Finding::LineOfAnFcoeIsOpen { undetermined } => {
+                to.words("the line of an `fcoe` is a data type applied to its parameters and indices, but this line is not yet determined here");
+                undetermined.which_it_is(to);
+                undetermined.or_else(to);
+                to.words("write the data type out");
+            }
+            Finding::MatchOnNoDataType {
+                scrutinee,
+                head,
+                reason,
+                ..
+            } => {
                 to.words(
-                    "this match needs a definition that antt derives from the declaration of `",
+                    "a match on constructors stands here, and the type of what it matches on, `",
                 )
-                .name(data_type)
-                .words("`, and those were not admitted, so this cannot be checked")
-                .advice()
-                .words("mend first what is told at the declaration of `")
-                .name(data_type)
-                .words("`");
+                .term(&scrutinee.ty)
+                .words("`, is ")
+                .clause(head);
+                match head {
+                    // (the type is only sealed: the clause says which definition to unfold, and antt tries that line)
+                    HeadKind::Stuck if !reason.0.is_empty() => {
+                        to.clause(reason);
+                    }
+                    HeadKind::Stuck => {
+                        to.words(" (a type that does not compute yet is not waited for)")
+                            .advice()
+                            .words("match first on the argument from which the type computes: declare it earlier, or match on it in one function and do the present match in a helper");
+                    }
+                    HeadKind::Record => {
+                        to.advice()
+                            .words("write a tuple or a record's pattern, a variable or `_` here");
+                    }
+                    HeadKind::DeclaredRecord => {
+                        to.advice()
+                            .words("write a record's pattern, a variable or `_` here");
+                    }
+                    HeadKind::Subtype => {
+                        to.advice().words("write a variable or `_` here");
+                        matches_words::or_the_body_under_a_let(to);
+                    }
+                    _ => {
+                        to.advice().words("write a variable or `_` here");
+                    }
+                }
             }
-            Finding::NotAdmitted { item } => {
-                to.words("`")
-                    .name(item)
-                    .words("` was not admitted (it has holes or undetermined implicits, or was rejected), so this cannot be checked");
+            Finding::TcoeAtADataTypeWithoutIndices { data_type } => {
+                to.words("a `tcoe` moves an element of a data type that has indices, and `")
+                    .name(data_type)
+                    .words("`, the type of this, has none")
+                    .advice()
+                    .words("write `coe`");
             }
-            Finding::OpenedRecordNotAdmitted { record } => {
-                to.words("record `")
-                    .name(record)
-                    .words("` was not admitted, so what opens one of its values cannot be checked");
+            Finding::TcoeOfAnOpenType { undetermined } => {
+                to.words("a `tcoe` reads the indices off the type of what it moves, but this has a type not yet determined here");
+                undetermined.which_it_is(to);
+                undetermined.or_else(to);
+                to.words("give it a type: bind it with a typed `let`");
             }
-            Finding::TypeOfAConstructorEndsInIt { item } => {
-                to.words("`")
-                    .name(item)
-                    .words("` was not admitted (it has holes or undetermined implicits, or was rejected), so this constructor's type cannot be read");
-            }
-            Finding::UnfoldingOfIt { item } => {
-                to.words("`")
-                    .name(item)
-                    .words("` cannot be unfolded because it was not admitted: it has an error, a hole, or an implicit argument that could not be determined. Mend `")
-                    .name(item)
-                    .words("` first");
-            }
-            Finding::WhereFunctionWasNotElaborated { function } => {
-                to.words("the `where`-bound function `")
-                    .name(function)
-                    .words("` was not elaborated (an earlier error in its block), so this cannot be checked");
+            Finding::TcoeOfNoDataType { actual, reason } => {
+                to.words("a `tcoe` moves an element of a data type that has indices, but this has type `")
+                    .term(actual)
+                    .words("`")
+                    .clause(reason)
+                    .advice()
+                    .words("write `coe`, which moves along any line of types");
             }
         }
     }
 }
 
 impl Finding {
-    /// The match that this finding refuses, if it is a refusal from the compiler of matches ([`super::Matter::of_a_match`]).
+    /// The match that this finding refuses, if the compiler of matches raised it ([`super::Matter::of_a_match`]).
     pub(super) fn of_a_match(&self) -> Option<&Of> {
         match self {
-            Finding::MatchNeedsDerivedDefinitionsThatWereNotAdmitted { of, .. } => Some(of),
+            Finding::MatchOnNoDataType { of, .. } => Some(of),
             _ => None,
         }
     }

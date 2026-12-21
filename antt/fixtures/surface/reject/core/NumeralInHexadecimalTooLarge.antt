@@ -1,12 +1,13 @@
 -- expect: reject [NumeralTooLarge] big
--- message: the numeral `1048576` is too large for `ℕ`
+-- message: the most is 700000
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The bound on a numeral at a data type shaped like ℕ (docs/elaborator/s4 §4.5 "numerals") is on the number, however
--- it is written, and the refusal prints the number in decimal. Its twin is accept/core/NumeralsInOtherBases.antt.
+-- At a data type shaped like ℕ a numeral is written out in constructors, and the term is as deep as the number
+-- (docs/elaborator/s4 §4.5 "numerals"): there is a bound. Its twin is
+-- accept/core/NumeralThatIsLarge.antt.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
 abbrev big : ℕ
-big = 0x10_0000
+big = 700001

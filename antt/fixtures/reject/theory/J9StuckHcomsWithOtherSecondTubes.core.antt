@@ -1,14 +1,20 @@
 -- expect: reject [BoundaryMismatch] claim
--- theory: J9.q, H4.2, L2.3
--- twin: accept/theory/J9CongruenceAtAStuckHcom.core.antt; broken: on the right the second tube is another variable w
+-- theory: J9.q, N6
+-- twin: accept/theory/J9CongruenceAtAStuckTcoeFromItsStart.core.antt; broken: on the right the start is 1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J9: equals for equals. Each tube counts, not the first alone.
+-- docs/kernel/theory.md, J9: equals for equals. The start counts, also where the argument and the
+-- line are the same and are typed at both starts.
 
-claim : (A : Type 0) (a : A) (l : 𝕀) (u v w : Path A a a) (c : Sub A [l = 0 ∨ l = 1 ↦ a])
-  (i j r : 𝕀) → [i = j] → [r = 0] →
-  Path A (hcom 0 i A [l = 0 ↦ k. u @ k | l = 1 ↦ k. v @ k] (out_s c))
-    (hcom r j A [0 = l ↦ k. (the (Path A a a) u) @ k | 1 = l ↦ k. (the (Path A a a) w) @ k]
-        (the A (out_s c)))
-claim = λ A a (l : 𝕀) u v w c (i j r : 𝕀). λ [i = j]. λ [r = 0].
-  ⟨_⟩ hcom 0 i A [l = 0 ↦ k. u @ k | l = 1 ↦ k. v @ k] (out_s c)
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data Vec (A : Type 0) : ℕ → Type 0 where
+  vnil : Vec A zero
+  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
+
+claim : (X : Type 0) (P : Path (Type 0) X X) (m : ℕ) (v : Vec X m) (i j : 𝕀) → [i = 0] →
+  Path (Vec (P @ j) m) (tcoe 0 j (k. Vec (P @ k)) ⟨m⟩ v)
+    (tcoe 1 j (k. Vec ((the (Path (Type 0) X X) P) @ k)) ⟨the ℕ m⟩ (the (Vec X m) v))
+claim = λ X P m v (i j : 𝕀). λ [i = 0]. ⟨_⟩ tcoe 0 j (k. Vec (P @ k)) ⟨m⟩ v

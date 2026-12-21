@@ -1,15 +1,13 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, Δ5: an axiom's type is typed against all that came before it, other axioms among them.
+-- docs/kernel/interface.md, `add_assumed_definition`: an axiom has prenex level parameters as a definition has. In `row` the instance at
+-- level 1 stands in the type and the instance at level 0 in the body.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+axiom pick {α} : (A : Type α) → A → A
 
-axiom a : ℕ
+row : (A : Type 0) → A → (pick {1}) (Type 0) A → A
+row = λ A a _. (pick {0}) A a
 
-axiom law : Path ℕ a (suc a)
-
-twice : Path ℕ a (suc a)
-twice = law
+same : (A : Type 0) → (a : A) → Path A ((pick {0}) A a) ((pick {0}) A a)
+same = λ A a. ⟨_⟩ (pick {0}) A a

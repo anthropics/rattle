@@ -1,1025 +1,796 @@
--- Copyright (c) 2023 Scott Carnahan. All rights reserved.
+-- Copyright (c) 2021 Paul Lezeau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Scott Carnahan
+-- Authors: Anne Baanen, Paul Lezeau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Binomial rings
+-- # Chains of divisors
 --
--- In this file we introduce the binomial property as a mixin, and define the `Ring.multichoose` and
--- `Ring.choose` functions generalizing binomial coefficients.
+-- The results in this file show that in the monoid `Associates M` of a `UniqueFactorizationMonoid`
+-- `M`, an element `a` is an n-th prime power iff its set of divisors is a strictly increasing chain
+-- of length `n + 1`, meaning that we can find a strictly increasing bijection between `Fin (n + 1)`
+-- and the set of factors of `a`.
 --
--- According to our main reference [elliott2006binomial] (which lists many equivalent conditions), a
--- binomial ring is a torsion-free commutative ring `R` such that for any `x ∈ R` and any `k ∈ ℕ`,
--- the product x(x-1)⋯(x-k+1) is divisible by `k !`. The torsion-free condition lets us divide by
--- `k !` unambiguously, so we get uniquely defined binomial coefficients.
---
--- The defining condition doesn't require commutativity or associativity, and we get a theory with
--- essentially the same power by replacing subtraction with addition. Thus, we consider any additive
--- commutative monoid with a notion of natural number exponents in which multiplication by positive
--- integers is injective, and demand that the evaluation of the ascending Pochhammer polynomial
--- X(X+1)⋯(X+(k-1)) at any element is divisible by `k !`. The quotient is called `multichoose r k`,
--- because for `r` a natural number, it is the number of multisets of cardinality `k` taken from a
--- type of cardinality `n`.
---
--- ## Definitions
---
--- * `BinomialRing`: a mixin class specifying a suitable `multichoose` function.
--- * `Ring.multichoose`: the quotient of an ascending Pochhammer evaluation by a factorial.
--- * `Ring.choose`: the quotient of a descending Pochhammer evaluation by a factorial.
---
--- ## Results
---
--- * Basic results with choose and multichoose, e.g., `Ring.choose-zero_right`
--- * Relations between choose and multichoose, negated input.
--- * Fundamental recursion: `Ring.choose-succ-succ`
--- * Chu-Vandermonde identity: `Ring.add-choose-eq`
--- * Pochhammer API
---
--- ## References
---
--- * [J. Elliott, *Binomial rings, integer-valued polynomials, and λ-rings*][elliott2006binomial]
+-- ## Main results
+-- - `DivisorChain.exists_chain_of_Prime-pow` : existence of a chain for prime powers.
+-- - `DivisorChain.IsPrimePow-of_has_chain` : elements that have a chain are prime powers.
+-- - `emultiplicity_prime_eq-emultiplicity-image_by_factor_OrderIso` : if there is a monotone
+--   bijection `d` between the set of factors of `a : Associates M` and the set of factors of
+--   `b : Associates N` then for any prime `p ∣ a`, `multiplicity p a ≡ multiplicity (d p) b`.
+-- - `emultiplicity_factor_dvd-iso-eq-emultiplicity_of_mem-normalized_factors` : if there is a
+--   bijection between the set of factors of `a : M` and `b : N` then for any prime `p ∣ a`,
+--   `multiplicity p a ≡ multiplicity (d p) b`
 
-from mathlib.Algebra.Field.Rat use NnRat-has_inv
-from mathlib.Algebra.Group.NatPowAssoc use Monoid-nat_pow_assoc, NatPowAssoc, npow-one, npow-zero
-use mathlib.Algebra.Group.Semigroup.Commute
-from mathlib.Algebra.Group.Torsion use nsmul_right_inj
-from mathlib.Algebra.GroupWithZero.Action.Units use Units-distrib_smul_units, inv-smul-smul₀
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.Algebra.Module.Rat.HasUniqueDiv
-use mathlib.Algebra.Module.RingHom.RingHom
-from mathlib.Algebra.Order.Antidiag.Prod use antidiagonal
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.Field.Rat use NnRat-linear_ordered_comm_group_with_zero
-from mathlib.Algebra.Order.Ring.NnRat use NnRat-is_strict_ordered_ring
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Encode use the
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
+from mathlib.Algebra.Divisibility.Basic use
+    dvd-pow, dvd_refl, dvd_rfl, dvd_trans, one-dvd, semigroup_dvd
+from mathlib.Algebra.Divisibility.Units use not-IsUnit_of_not-IsUnit-dvd
+from mathlib.Algebra.GcdMonoid.Basic use
+    StrongNormalizationMonoid-to_normalization_monoid, associates_equiv_of_unique_units,
+    associates_equiv_of_unique_units-left_inv, associates_equiv_of_unique_units-right_inv,
+    associates_equiv_of_unique_units_apply, associates_equiv_of_unique_units_symm_apply,
+    normalize-eq, strong_normalization_monoid
+from mathlib.Algebra.Group.Basic use pow-mul-pow-sub
+from mathlib.Algebra.Group.Equiv.Defs use MulEquiv-equiv_like-coe
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
+from mathlib.Algebra.Group.Monoid use
+    CommMonoid-to_monoid, Monoid-to_npow, Monoid-to_semigroup, NPow-to_pow, pow-one, pow-zero
+from mathlib.Algebra.Group.Nat.Defs use Nat-has_one
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, Semigroup-to_mul
+from mathlib.Algebra.Group.Units.Defs use IsUnit, Units-coded, ◌ˣ
+from mathlib.Algebra.GroupWithZero.Associated use
+    Associates, Associates-comm_monoid, Associates-comm_monoid_with_zero,
+    Associates-decomposition_monoid, Associates-has_mul, Associates-has_one, Associates-has_zero,
+    Associates-is_bot_one_class, Associates-is_cancel_mul_zero, Associates-no_zero_divisors,
+    Associates-order_bot, Associates-partial_order, Associates-preorder, Associates-unique_units,
+    dvd-Prime-pow, ◌~ᵤ◌
+use mathlib.Algebra.GroupWithZero.Associated.Associated
+from mathlib.Algebra.GroupWithZero.Basic use is_reduced_of_no_zero_divisors, pow-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use
+    CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
+    IsCancelMulZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MonoidWithZero-to_semigroup_with_zero, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class,
+    SemigroupWithZero-to_semigroup
+from mathlib.Algebra.GroupWithZero.Divisibility use ne-zero_of_dvd-ne-zero
+from mathlib.Algebra.GroupWithZero.Nat use
+    Fin-has_one_of_of_nat, Fin-has_zero_of_of_nat, Nat-mul_zero_class
+from mathlib.Algebra.IsPrimePow use IsPrimePow
+use mathlib.Algebra.IsPrimePow.IsPrimePow
+from mathlib.Algebra.NeZero use one-ne-zero
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Order.GroupWithZero.Canonical use
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class
+from mathlib.Algebra.Order.IsBotOne use one-le, zero-lt_iff, zero_le_one_class_of_is_bot_zero_class
+from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
+use mathlib.Algebra.Order.SuccPred.Basic.Order
+from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
+from mathlib.Algebra.Prime.Defs use Prime
+use mathlib.Algebra.Prime.Defs.Prime
+from mathlib.Algebra.Prime.Lemmas use
+    not-Irreducible_of_not-IsUnit_of_DvdNotUnit, pow-Injective_of_not-IsUnit
+from mathlib.Algebra.Ring.Nat use Nat-add_monoid_with_one
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-from mathlib.Data.NnRat.Defs use NnRat-comm_semiring, NnRat-linear_order
-from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0
-from mathlib.GroupTheory.GroupAction.Ring use
-    NonUnitalNonAssocRing-int_is_scalar_tower, NonUnitalNonAssocSemiring-nat_is_scalar_tower,
-    NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Ring use
-    algebras, basics, fields, integers, lattices, linear_ordered_monoids, naturals, number_algebras,
-    ordered_rings, polynomials, ring_homs, units
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommGroupWithOne,
-    AddCommGroupWithOne-to_add_comm_monoid_with_one, AddCommMagma-to_add, AddCommMonoid,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_comm_monoid,
-    AddGroup-int_smul_comm_class, AddGroupWithOne-to_add_group, AddMonoid-nat_smul_comm_class,
-    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add,
-    AddZero-to_add, AddZero-to_zero, Algebra-to_module, CharZero,
-    CommSemiring-to_non_unital_comm_semiring, Commute, DivisionRing-to_ring, Field,
-    Field-to_comm_ring, GroupWithZero-to_nontrivial, HasUniqueDiv, Int-add_comm_group,
-    Int-comm_ring, Int-has_add, Int-has_unique_div, Int-monoid, Int-semigroup, InvOneClass-to_inv,
-    IsOrderedRing-to_is_ordered_add_monoid, IsScalarTower, IsStrictOrderedRing-to_zero_le_one_class,
-    Module, Monoid-to_mul_action, Monoid-to_mul_one_class, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_action_with_zero, MonoidWithZero-to_mul_zero_one_class, MulOne-to_one,
-    MulOneClass, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NSMul-nsmul, NSMul-to_smul,
-    Nat-comm_semiring, Nat-has_unique_div, Nat-semigroup, Nat-unique_ring_hom, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring, NonAssocRing,
-    NonAssocRing-to_non_assoc_semiring, NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class, Ring,
-    Ring-to_non_assoc_ring, RingHomClass, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
-    SubtractionMonoid-to_sub_neg_monoid, Units-monoid, ZSMul-to_smul, add-mul, add-nsmul, add-smul,
-    add-sub_cancel_right, add-zero, add_assoc, add_comm, map-add, map-nat_cast, map-nsmul, map-one,
-    map-sub, mul-add, mul-inv_cancel₀, mul-nsmul', mul-one, mul-smul, mul-zero, mul_assoc, mul_comm,
-    nat_cast-zsmul, neg-add, neg-add_cancel, neg-add_cancel_comm, neg-add_cancel_right, neg-add_rev,
-    neg-mul, neg-mul_comm, neg-neg, nsmul-eq-mul, nsmul-one, nsmul_left_comm, nsmul_right_Injective,
-    one-mul, one-nsmul, one-smul, pow-one, pow-zero, smul-add, smul-mul-smul_comm, smul-mul_assoc,
-    smul-smul, smul-zero, smul_comm, sub-add, sub-add_cancel, sub-eq-add-neg, sub-mul, sub-zero,
-    succ-nsmul, zero-add, zero-mul, zero-sub, zsmul-one, ℕ↑, ℤ#, ∑∈, 𝐗, #◌, #⟨◌⟩, -#◌, ↑ℤ◌, ◌ˣ, 𝐂◌
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Quotient
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.ENat.Basic use ENat-has_le, ENat-linear_order, ENat-order_top
+from mathlib.Data.ENat.Defs use ENat-coded
+use mathlib.Data.Set.Function.InjOn
+from mathlib.Instances.Parts.Data use
+    add_monoids, basics, equivs, fins, finsets, lattices, sets, subtypes
+use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Order.Atoms use IsAtom
+use mathlib.Order.Atoms.IsAtom
+from mathlib.Order.Fin.Basic use Fin-is_bot_zero_class
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.Interval.Set.Defs.Set
+from mathlib.Order.LatticeIntervals use Set-Iic-order_bot
+use mathlib.Order.RelIso.Basic.RelIso
+from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
 from mathlib.Prelude.Base use
-    Coded, Pow, ap, ap₂, by_em, codes, dec, enc, in_eq, in_refl, law, refl, subst, suc, sym, zero,
-    ℕ, ℕ#, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∎, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌,
-    ◌≤◌
+    #', Coded, Fin, Subtype, ap, ap_proof, back, by_em, dec, in_all, in_eq, in_ex, logic, obtain,
+    or_elim, or_inl, or_inr, out_eq, refl, subst, subst⁻¹, suc, sym, zero, ℕ, ↔-false, ∃, 𝟘, 𝟙, -◌,
+    ↥◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    FunLike, SemilatticeInf-to_partial_order, Unique-subsingleton, ne_of_gt, not-lt, if◌then◌else◌,
-    ⟦◌⟧⟨◌⟩, ｛◌｝ᶠ
-from mathlib.RingTheory.Polynomial.Pochhammer use
-    asc_pochhammer, asc_pochhammer-Nat-eq-desc_factorial, asc_pochhammer-one,
-    asc_pochhammer-succ_left, asc_pochhammer-succ_right, asc_pochhammer-zero, desc_pochhammer,
-    desc_pochhammer-eq-asc_pochhammer, desc_pochhammer-mul, desc_pochhammer-succ_left,
-    desc_pochhammer-succ_right, desc_pochhammer-zero
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Abel use by_abel
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.SolverAdapter.Vectors use vectors
+    DecidableEq, Finset, Monotoneᵖ, Multiset-has_membership, Nat-linear_order, Nat-partial_order,
+    Nat-preorder, OrderBot-to_bot, OrderIso-fun_like-coe, Quotient-coded,
+    SemilatticeInf-to_partial_order, Set, StrictMono, Subsingleton, Unique-subsingleton, bot-le,
+    classical_eq, eq_of_le_of_not-lt', ge_antisymm, le-top, le_antisymm, le_of_lt, le_trans,
+    ne-bot_of_gt, ne_of_gt, ⊥ₒ, ◌≃o◌, ♯◌
+from mathlib.RingTheory.Multiplicity use
+    emultiplicity, emultiplicity-mk-eq-emultiplicity, emultiplicity-zero_right, multiplicity,
+    pow-dvd_iff_le-emultiplicity, pow-multiplicity-dvd
+from mathlib.RingTheory.UniqueFactorizationDomain.Basic use
+    Associates-ufm, WfDvdMonoid-wf_dvd_monoid_associates
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use
+    UniqueFactorizationMonoid, UniqueFactorizationMonoid-decomposition_monoid,
+    UniqueFactorizationMonoid-to_is_cancel_mul_zero, UniqueFactorizationMonoid-to_well_founded
+use mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+pub mod Associates where
+  pub from mathlib.Algebra.GcdMonoid.Basic.Associates use out-dvd_iff, out-mk
+  pub from mathlib.Algebra.GroupWithZero.Associated.Associates use
+      DvdNotUnit-iff_lt, IsUnit-iff_eq-bot, IsUnit-iff_eq-one, Prime-mk, bot-eq-one, le-one_iff, mk,
+      mk-dvd-mk, mk-le-mk_iff_dvd, mk-le-mk_of_dvd, mk-ne-zero, preorder
+mod DvdNotUnit where
+  pub from mathlib.Algebra.GroupWithZero.Divisibility.DvdNotUnit use fold, «unfold»
+  pub from mathlib.Algebra.Prime.Lemmas.DvdNotUnit use not-IsUnit
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast_succ, succ
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use
+      cast_succ-lt-succ, eq-zero-or-eq-succ, ext, lt_def, pos_iff_ne-zero, val-zero, zero-le
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use law, mk
+  pub from mathlib.Data.Fin.Basic.Fin use ne_zero_hadd_nat', prop, val-pos_iff
+  pub from mathlib.Data.Fin.SuccPred.Fin use cast_succ-pos_iff
+mod FiniteMultiplicity where
+  pub from mathlib.RingTheory.Multiplicity.FiniteMultiplicity use emultiplicity-eq-multiplicity
+  pub from mathlib.RingTheory.UniqueFactorizationDomain.Multiplicity.FiniteMultiplicity use
+      of_Prime_left
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-singleton, sum_congr
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Data.Nat.Choose.Sum.Finset use sum-antidiagonal-choose-succ-mul
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on, cast
-  pub from mathlib.Algebra.Arithmetic.IntLemmas use nat_cast-add, nat_cast-one, neg-of_nat-succ
-  pub from mathlib.Algebra.Group.Int.Defs.Int use has_unique_div
-  pub from mathlib.Algebra.Ring.NegOnePow.Int use neg_one_pow, neg_one_pow-succ, neg_one_pow-zero
-  pub from mathlib.Base.Int.Int use rec
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-zero
-  unfoldable pub from mathlib.Base.Int.Int use computes
-pub mod Nat where
+  pub from mathlib.Data.Finset.Card.Finset use card-image-le, card-image_iff, card-le-card
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Fintype.Card.Finset use card-Fin
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub from mathlib.Data.Set.Function.Injective use inj_on
+mod Irreducible where
+  pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use
+      IsUnit-or-IsUnit, intro, not-IsUnit
+  pub from mathlib.Algebra.Prime.Defs.Irreducible use iff_Prime, ne-zero
+mod IsUnit where
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use one
+  pub from mathlib.Algebra.GroupWithZero.Associated.IsUnit use of_Associated-mul
+mod Multiset where
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod-replicate
+  pub from mathlib.Data.Multiset.Defs.Multiset use card
+  pub from mathlib.Data.Multiset.Replicate.Multiset use eq-replicate_of_mem
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use not_mem-zero
+mod Nat where
   pub from mathlib.Algebra.Arithmetic.Nat use
-      add-sub_cancel, le-add_left, sub-add_cancel, succ-pred-eq_of_pos
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
-  pub from mathlib.Algebra.Group.Nat.Defs.Nat use has_unique_div
-  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
-  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Commute.Nat use cast_comm
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one, cast-succ, cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-pos'
-  pub from mathlib.Data.Nat.Choose.Basic.Nat use
-      choose, choose-mul-factorial-mul-factorial, choose_self, choose_symm_of_eq-add,
-      desc_factorial-eq-factorial-mul-choose, multichoose, multichoose-eq
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use
-      desc_factorial, desc_factorial-eq-zero_iff_lt, desc_factorial-succ, desc_factorial-zero,
-      factorial-ne-zero, factorial-one, factorial-pos, factorial-succ
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C-eq-nat_cast, X-mul
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use hom-eval₂
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use comp, eval, eval₂
-  pub from mathlib.Algebra.Polynomial.Smeval.Polynomial use
-      eval-eq-smeval, eval₂-smul_one_hom-eq-smeval, smeval-C, smeval-C-mul, smeval-Commute,
-      smeval-X, smeval-X-mul, smeval-add, smeval-comp, smeval-mul, smeval-mul-X, smeval-nat_cast,
-      smeval-neg, smeval-neg_nat, smeval-one, smeval-sub, smeval_at_nat_cast
-  unfoldable pub from mathlib.Algebra.Polynomial.Smeval.Polynomial use smeval
-mod Units where
-  pub from mathlib.Algebra.Group.Action.Units.Units use smul_def
-  pub from mathlib.Algebra.Module.Basic.Units use neg-smul
+      lt-succ_iff, lt_of_succ-lt-succ, sub-pos_of_lt, succ-le-succ_iff, succ-le_iff
+  pub from mathlib.Algebra.Arithmetic.NatDiv use mod-eq_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add-eq-zero_iff, one-le_iff_ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le_of_succ-le-succ, lt-succ_of_le, not-lt-zero
+mod StrictMono where
+  pub from mathlib.Order.Monotone.Basic.StrictMono use injective, lt_iff_lt
+  pub from mathlib.Order.Monotone.Defs.StrictMono use fold, monotone, «unfold»
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use mk
+  pub from mathlib.Order.Basic.Subtype use coe-le-coe, mk-le-mk, mk-lt-mk
+  pub from mathlib.Order.BoundedOrder.Basic.Subtype use coe-eq-bot_iff, mk-eq-bot_iff, order_bot
 
--- A binomial ring is a ring for which ascending Pochhammer evaluations are uniquely divisible by
--- suitable factorials. We define this notion as a mixin for additive commutative monoids with
--- natural number powers, but retain the ring name. We introduce `Ring.multichoose` as the uniquely
--- defined quotient.
-pub record BinomialRing {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄
-    : Type ℓ where
-  pub to_has_unique_div' : HasUniqueDiv R
-  pub open to_has_unique_div' use *
-  -- A multichoose function, giving the quotient of Pochhammer evaluations by factorials.
-  pub multichoose : R → ℕ → R
-  -- The `n`th ascending Pochhammer polynomial evaluated at any element is divisible by `n !`
-  pub factorial_nsmul_multichoose' :
-      (r : R) (n : ℕ) → n ! • multichoose r n ≐ Polynomial.smeval (asc_pochhammer ℕ n) r
+pub mod Associates where
+  pub IsAtom-iff {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄
+      {p : Associates M} (h₁ : p ≢ 𝟘)
+      → IsAtom p ↔ Irreducible p
+  unfolding ◌∣ᵖ◌
+  IsAtom-iff {p} h₁ =
+      (λ hp.
+          Irreducible.intro (λ u. (IsAtom.unfold hp).0 ((IsUnit-iff_eq-one p).0 u ∙ sym bot-eq-one))
+            λ a b h.
+              let l : a ≤ p = unfold ◌≤ᵖ◌ in in_ex b (in_eq h) in
+              or_elim ((IsAtom.le_iff hp).0 l)
+                (λ e. or_inl ((IsUnit-iff_eq-one a).1 (e ∙ bot-eq-one)))
+                λ e. or_inr (
+                  IsUnit.of_Associated-mul (subst (λ z. z ~ᵤ p) (rw e at h) (Associated.refl p))
+                    h₁),
+        λ hp.
+          IsAtom.fold (λ e. Irreducible.not-IsUnit hp ((IsUnit-iff_eq-one p).1 (e ∙ bot-eq-one)),
+            λ b hb. obtain (DvdNotUnit.unfold (DvdNotUnit-iff_lt.1 hb)).1 λ x hx.
+              or_elim (Irreducible.IsUnit-or-IsUnit hp hx.1)
+                (λ u. (IsUnit-iff_eq-one b).0 u ∙ sym bot-eq-one) λ u. absurd (hx.0 u)))
 
-pub mod BinomialRing where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄ where
-    instance pub coded : Coded (BinomialRing R)
-    coded = hlevel codes
+pub mod DivisorChain where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄ where
+    pub exists_chain_of_Prime-pow : {p : Associates M} {n : ℕ} (hn : n ≢ 0) (hp : Prime p)
+        → ∃ λ (c : Fin (n + 1) → Associates M).
+          c (#' 1) ≡ p
+          × (StrictMono c × ((r : Associates M) → r ≤ p ^ n ↔ ∃ λ (i : Fin (n + 1)). r ≡ c i))
+    unfolding ◌<ᵖ◌ ◌∣ᵖ◌ ◌≤ᵖ◌
+    exists_chain_of_Prime-pow {p} {n} hn hp = ∣ (λ i. p ^ i.val,
+        (rw (Nat.mod-eq_of_lt (Nat.lt-succ_of_le (Nat.one-le_iff_ne-zero.1 hn))) (pow-one p),
+        (StrictMono.fold λ n m h. Associates.DvdNotUnit-iff_lt.0 (
+          DvdNotUnit.fold (pow-ne-zero n.val (Prime.ne-zero hp),
+            ∣ (p ^ (m.val - n.val),
+              (not-IsUnit_of_not-IsUnit-dvd (Prime.not-IsUnit hp)
+                (dvd-pow dvd_rfl (ne_of_gt (Nat.sub-pos_of_lt h))),
+              sym (pow-mul-pow-sub p (le_of_lt {a = n} {b = m} h)))) ∣₁)),
+        λ y.
+          (λ h. obtain ((dvd-Prime-pow hp n).0 h) λ i (i_le, hi).
+              ∣ (Fin.mk i (Nat.lt-succ_of_le i_le), simp Associated.iff_eq at hi) ∣₁,
+            λ a. obtain a λ i h. rw h (
+              in_ex (p ^ (n - i.val))
+                (in_eq (sym (pow-mul-pow-sub p (Nat.succ-le-succ_iff.0 (Fin.is_lt i)))))))))) ∣₁
 
-    instance pub to_has_unique_div : ⦃i : BinomialRing R⦄ → HasUniqueDiv R
-    to_has_unique_div ⦃i⦄ = i.to_has_unique_div'
+    pub element_of_chain-not-IsUnit_of_index_ne-zero :
+        {n : ℕ} {i : Fin (n + 1)} (i_pos : i ≢ #' 0) {c : Fin (n + 1) → Associates M}
+        (h₁ : StrictMono c)
+        → ¬ IsUnit (c i)
+    element_of_chain-not-IsUnit_of_index_ne-zero {i} i_pos h₁ = DvdNotUnit.not-IsUnit (
+        Associates.DvdNotUnit-iff_lt.1
+          (StrictMono.unfold h₁ (#' 0) i (Fin.pos_iff_ne-zero.1 i_pos)))
 
-pub from BinomialRing use
-    coded as BinomialRing-coded, to_has_unique_div as BinomialRing-to_has_unique_div
+    pub first_of_chain-IsUnit :
+        {q : Associates M} {n : ℕ} {c : Fin (n + 1) → Associates M} (h₁ : StrictMono c)
+        (h₂ : (r : Associates M) → r ≤ q ↔ ∃ λ (i : Fin (n + 1)). r ≡ c i)
+        → IsUnit (c (#' 0))
+    unfolding Monotoneᵖ
+    first_of_chain-IsUnit {c} h₁ h₂ = obtain ((h₂ 𝟙).0 one-le) λ i hr.
+        (Associates.IsUnit-iff_eq-one (c (#' 0))).1
+          (Associates.le-one_iff.0 (rw hr (StrictMono.monotone h₁ ⬝ #' 0 ⬝ i ⬝ Fin.zero-le i)))
 
-abbrev pub BinomialRing-multichoose {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄ ⦃i : BinomialRing R⦄
-    → R
-    → ℕ
-    → R
-BinomialRing-multichoose ⦃i⦄ a n = i.multichoose a n
-
-pub mod BinomialRing where
-  pub factorial-nsmul-multichoose {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄ ⦃i : BinomialRing R⦄
-      (r : R) (n : ℕ)
-      → n ! • BinomialRing-multichoose r n ≡ Polynomial.smeval (asc_pochhammer ℕ n) r
-  factorial-nsmul-multichoose ⦃i⦄ = dec (enc i.factorial_nsmul_multichoose')
-
-pub mod Ring where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃powR : Pow R ℕ⦄
-      ⦃rR : BinomialRing R⦄ where
-    -- The multichoose function is the quotient of ascending Pochhammer evaluation by the
-    -- corresponding factorial. When applied to natural numbers, `multichoose k n` describes
-    -- choosing a multiset of `n` items from a type of size `k`, i.e., choosing with replacement.
-    unfoldable pub multichoose : (r : R) (n : ℕ) → R
-    multichoose r n = BinomialRing-multichoose r n
-
-    pub multichoose-eq-multichoose :
-        (r : R) (n : ℕ) → BinomialRing-multichoose r n ≡ multichoose r n
-    unfolding multichoose
-    multichoose-eq-multichoose r n = refl
-
-    pub factorial-nsmul-multichoose-eq-asc_pochhammer :
-        (r : R) (n : ℕ) → n ! • multichoose r n ≡ Polynomial.smeval (asc_pochhammer ℕ n) r
-    unfolding Polynomial.smeval multichoose
-    factorial-nsmul-multichoose-eq-asc_pochhammer r n =
-        simp (BinomialRing.factorial-nsmul-multichoose {R = R})
-
-    pub multichoose-zero_right' : (r : R) → multichoose r 0 ≡ r ^ₙ 0
-    unfolding Nat.factorial
-    multichoose-zero_right' r = (nsmul_right_inj (Nat.factorial-ne-zero 0)).0 (
-        rw (factorial-nsmul-multichoose-eq-asc_pochhammer r 0, asc_pochhammer-zero ℕ,
-            Polynomial.smeval-one ℕ r)
-          refl)
-
-    pub multichoose-zero_right :
-        ⦃moR : MulOneClass R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) → multichoose r 0 ≡ 𝟙
-    multichoose-zero_right r = multichoose-zero_right' r ∙ npow-zero r
-
-    pub multichoose-one_right' : (r : R) → multichoose r 1 ≡ r ^ₙ 1
-    multichoose-one_right' r = (nsmul_right_inj (Nat.factorial-ne-zero 1)).0 (
-        rw (factorial-nsmul-multichoose-eq-asc_pochhammer, asc_pochhammer-one, Polynomial.smeval-X,
-          Nat.factorial-one, one-smul ℕ))
-
-    pub multichoose-one_right :
-        ⦃moR : MulOneClass R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) → multichoose r 1 ≡ r
-    multichoose-one_right r = multichoose-one_right' r ∙ npow-one r
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃powR : Pow R ℕ⦄
-      ⦃npaR : NatPowAssoc R⦄ ⦃rR : BinomialRing R⦄ where
-    pub multichoose-zero-succ : (k : ℕ) → multichoose {R = R} 𝟘 (k + 1) ≡ 𝟘
-    multichoose-zero-succ k = (nsmul_right_inj (Nat.factorial-ne-zero (k + 1))).0 (
-        rw (factorial-nsmul-multichoose-eq-asc_pochhammer {R = R}, asc_pochhammer-succ_left,
-          Polynomial.smeval-X-mul, zero-mul {M₀ = R}, nsmul-eq-mul {α = R}, mul-zero {M₀ = R}))
-
-    pub asc_pochhammer-succ-succ : (r : R) (k : ℕ)
-        → Polynomial.smeval (asc_pochhammer ℕ (k + 1)) (r + 𝟙)
-          ≡ (k + 1) ! • multichoose (r + 𝟙) k + Polynomial.smeval (asc_pochhammer ℕ (k + 1)) r
-    unfolding Nat.factorial
-    asc_pochhammer-succ-succ r k =
-        lhs
-        ∙ alg (Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙))
-        ∙ sym (ap₂ (λ a b. a + b) rh1 rh2)
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ where
+    -- The second element of a chain is irreducible.
+    pub second_of_chain_is_Irreducible :
+        ⦃cmzM : IsCancelMulZero M⦄ {q : Associates M} {n : ℕ} (hn : n ≢ 0)
+        {c : Fin (n + 1) → Associates M} (h₁ : StrictMono c)
+        (h₂ : (r : Associates M) → r ≤ q ↔ ∃ λ (i : Fin (n + 1)). r ≡ c i) (hq : q ≢ 𝟘)
+        → Irreducible (c (#' 1))
+    unfolding ◌≤ᵖ◌
+    second_of_chain_is_Irreducible {n = zero} hn {c} _ _ hq = absurd (hn refl)
+    second_of_chain_is_Irreducible {n = suc n} _ {c} h₁ h₂ hq =
+        let h1 = (h₂ (c (#' 1))).1 (∣ (#' 1, refl) ∣₁) in
+        (Associates.IsAtom-iff (ne-zero_of_dvd-ne-zero hq (dec h1))).0 (
+          IsAtom.fold
+            (ne-bot_of_gt
+                (StrictMono.unfold h₁ 𝟘 (#' 1) (zero-lt-one ⦃h = Fin.ne_zero_hadd_nat' {m = 1}⦄)),
+              λ b hb.
+                obtain ((h₂ b).0 (le_trans {α = Associates M} (le_of_lt hb) h1))
+                  λ w e. rw e (go w.val (Fin.law w) (rw e at hb))))
       where
-        sx : (x : R) → Polynomial.smeval {R = ℕ} (𝐗 + ℕ↑ k) x ≡ x + k • 𝟙
-        sx x =
-            Polynomial.smeval-add ℕ 𝐗 (ℕ↑ k) x
-            ∙ ap₂ (λ a b. a + b) (Polynomial.smeval-X ℕ x ∙ npow-one x)
-                (ap (λ p. Polynomial.smeval p x) (sym (Polynomial.C-eq-nat_cast k))
-                  ∙ Polynomial.smeval-C k x
-                  ∙ ap (λ y. k • y) (npow-zero x))
+        go : (k : ℕ) (hi : k < n + 1 + 1) → c (Fin.mk k hi) < c (#' 1) → c (Fin.mk k hi) ≡ ⊥ₒ
+        go zero _ _ = (Associates.IsUnit-iff_eq-one _).0 (first_of_chain-IsUnit h₁ h₂)
+        go (suc k) hi hb = absurd (
+            simp (Fin.lt_def, Order.lt-one_iff, Nat.add-eq-zero_iff {m = 1}, ↔-false one-ne-zero,
+                logic)
+              at ((StrictMono.lt_iff_lt h₁).0 hb))
 
-        lhs :
-            Polynomial.smeval (asc_pochhammer ℕ (k + 1)) (r + 𝟙)
-            ≡ (r + 𝟙 + k • 𝟙) * Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙)
-        lhs =
-            ap (λ p. Polynomial.smeval p (r + 𝟙))
-              (asc_pochhammer-succ_right ℕ k ∙ mul_comm (asc_pochhammer ℕ k) (𝐗 + ℕ↑ k))
-            ∙ Polynomial.smeval-mul ℕ _ _ (r + 𝟙)
-            ∙ ap (λ y. y * Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙)) (sx (r + 𝟙))
+    pub eq_second_of_chain_of_Prime-dvd :
+        ⦃cmzM : IsCancelMulZero M⦄ {p q r : Associates M} {n : ℕ} (hn : n ≢ 0)
+        {c : Fin (n + 1) → Associates M} (h₁ : StrictMono c)
+        (h₂ : (r : Associates M) → r ≤ q ↔ ∃ λ (i : Fin (n + 1)). r ≡ c i) (hp : Prime p)
+        (hr : r ∣ q) (hp' : p ∣ r)
+        → p ≡ c (#' 1)
+    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+    eq_second_of_chain_of_Prime-dvd {n = zero} hn _ _ hp hr hp' = absurd (hn refl)
+    eq_second_of_chain_of_Prime-dvd {p} {n = suc n} _ h₁ h₂ hp hr hp' =
+        obtain ((h₂ p).0 (dec (dvd_trans hp' hr))) λ i h.
+          rw h
+            let hq = rw h at hp in
+              rw
+                (eq_of_le_of_not-lt' {a = i} {b = #' 1}
+                  (dec (
+                    (Fin.pos_iff_ne-zero {a = i}).1
+                      λ e. Prime.not-IsUnit (rw e at hq) (first_of_chain-IsUnit h₁ h₂)))
+                  λ hi.
+                    or_elim (Fin.eq-zero-or-eq-succ i)
+                      (λ e. Nat.not-lt-zero _ (
+                        rw (Fin.val-zero (suc n + 1)) at
+                          ((Fin.lt_def {n = suc n + 1} {a = #' 1} {b = #' 0}).0 (rw e at hi))))
+                      λ e. obtain e λ j e.
+                        not-Irreducible_of_not-IsUnit_of_DvdNotUnit
+                          (DvdNotUnit.not-IsUnit (Associates.DvdNotUnit-iff_lt.1 (
+                              StrictMono.unfold h₁ (#' 0) (Fin.cast_succ j) (
+                                (Fin.cast_succ-pos_iff {i = j}).1 (
+                                  (Fin.val-pos_iff {a = j}).0 (
+                                    Nat.lt_of_succ-lt-succ (
+                                      (Fin.lt_def {a = #' 1} {b = Fin.succ j}).0 (rw e at hi))))))))
+                          (Associates.DvdNotUnit-iff_lt.1
+                            (StrictMono.unfold h₁ _ _ (Fin.cast_succ-lt-succ {i = j})))
+                          (Prime.irreducible (rw e at hq)))
+                refl
 
-        alg : (Q : R) → (r + 𝟙 + k • 𝟙) * Q ≡ (k + 1) • Q + r * Q
-        alg Q =
-            add-mul (r + 𝟙) (k • 𝟙) Q
-            ∙ ap₂ (λ a b. a + b) (add-mul r 𝟙 Q ∙ ap (λ y. r * Q + y) (one-mul Q))
-                (ap (λ y. y * Q) (nsmul-one k) ∙ sym (nsmul-eq-mul k Q))
-            ∙ add_comm (r * Q + Q) (k • Q)
-            ∙ ap (λ y. k • Q + y) (add_comm (r * Q) Q)
-            ∙ sym (add_assoc (k • Q) Q (r * Q))
-            ∙ ap (λ y. y + r * Q) (sym (succ-nsmul Q k))
-
-        rh1 :
-            (k + 1) ! • multichoose (r + 𝟙) k
-            ≡ (k + 1) • Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙)
-        rh1 =
-            mul-smul (k + 1) (k !) _
-            ∙ ap (λ y. (k + 1) • y) (factorial-nsmul-multichoose-eq-asc_pochhammer (r + 𝟙) k)
-
-        o : Polynomial.smeval {R = ℕ} 𝟙 r ≡ 𝟙
-        o = rw (Polynomial.smeval-one ℕ, npow-zero, one-smul ℕ (𝟙 {α = R})) refl
-
-        rh2 :
-            Polynomial.smeval (asc_pochhammer ℕ (k + 1)) r
-            ≡ r * Polynomial.smeval (asc_pochhammer ℕ k) (r + 𝟙)
-        rh2 =
-            ap (λ p. Polynomial.smeval p r) (asc_pochhammer-succ_left ℕ k)
-            ∙ Polynomial.smeval-mul ℕ _ _ r
-            ∙ ap₂ (λ a b. a * b) (Polynomial.smeval-X ℕ r ∙ npow-one r)
-                (Polynomial.smeval-comp ℕ _ _ r
-                  ∙ ap (Polynomial.smeval (asc_pochhammer ℕ k)) (
-                      Polynomial.smeval-add ℕ 𝐗 𝟙 r
-                      ∙ ap₂ (λ a b. a + b) (Polynomial.smeval-X ℕ r ∙ npow-one r) o))
-
-    pub multichoose-succ-succ : (r : R) (k : ℕ)
-        → multichoose (r + 𝟙) (k + 1) ≡ multichoose r (k + 1) + multichoose (r + 𝟙) k
-    multichoose-succ-succ r k = (nsmul_right_inj (Nat.factorial-ne-zero (k + 1))).0 (
-        factorial-nsmul-multichoose-eq-asc_pochhammer (r + 𝟙) (k + 1)
-        ∙ asc_pochhammer-succ-succ r k
-        ∙ add_comm _ _
-        ∙ ap₂ ◌+◌ (sym (factorial-nsmul-multichoose-eq-asc_pochhammer r (k + 1))) refl
-        ∙ sym (smul-add ((k + 1) !) _ _))
-
-  pub multichoose-one {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
-      ⦃rR : BinomialRing R⦄ (k : ℕ)
-      → multichoose {R = R} 𝟙 k ≡ 𝟙
-  multichoose-one zero = multichoose-zero_right 𝟙
-  multichoose-one {R} (suc n) = rw (← zero-add {M = R} 𝟙, multichoose-succ-succ,
-      multichoose-zero-succ, zero-add {M = R}, zero-add {M = R}, multichoose-one n)
-
-  pub multichoose-two {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
-      ⦃rR : BinomialRing R⦄ (k : ℕ)
-      → multichoose (#⟨ R ⟩ 2) k ≡ ℕ↑ k + 𝟙
-  multichoose-two zero = rw (multichoose-zero_right, Nat.cast-zero, zero-add)
-  multichoose-two {R} (suc n) =
-      let ih' = rw (Nat.cast-succ 1, Nat.cast-one) at (multichoose-two {R = R} n) in
-      rw (Nat.cast-succ {R = R} 1, Nat.cast-one {R = R}, multichoose-succ-succ,
-        multichoose-one {R = R}, ih', Nat.cast-succ {R = R} n, add_comm {G = R} 𝟙)
-
-  pub map-multichoose {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ ⦃rR' : BinomialRing R⦄ ⦃rS' : BinomialRing S⦄
-      ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄ (f : F) (a : R) (n : ℕ)
-      → ⟦ f ⟧⟨ flF ⟩ (multichoose a n) ≡ multichoose (⟦ f ⟧⟨ flF ⟩ a) n
-  unfolding DFunLike.coe RingHomClass.to_ring_hom
-  map-multichoose ⦃flF⦄ f a n =
-      Injective.unfold (nsmul_right_Injective (Nat.factorial-ne-zero n)) _ _ (
-        sym (map-nsmul f _ (multichoose a n))
-        ∙ ap (λ x. ⟦ f ⟧⟨ flF ⟩ x)
-            (factorial-nsmul-multichoose-eq-asc_pochhammer a n
-              ∙ sym (Polynomial.eval₂-smul_one_hom-eq-smeval ℕ (asc_pochhammer ℕ n) a))
-        ∙ Polynomial.hom-eval₂ (asc_pochhammer ℕ n) RingHom.smul_one_hom
-            (RingHomClass.to_ring_hom f) a
-        ∙ ap (λ g. Polynomial.eval₂ g (⟦ f ⟧⟨ flF ⟩ a) (asc_pochhammer ℕ n)) (Subsingleton.elim _ _)
-        ∙ Polynomial.eval₂-smul_one_hom-eq-smeval ℕ (asc_pochhammer ℕ n) (⟦ f ⟧⟨ flF ⟩ a)
-        ∙ sym (factorial-nsmul-multichoose-eq-asc_pochhammer (⟦ f ⟧⟨ flF ⟩ a) n))
-
-pub mod Polynomial where
-  pub asc_pochhammer-smeval-cast {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {S : Type κ} ⦃cS : Coded S⦄
-      ⦃sS : NonAssocSemiring S⦄ ⦃powS : Pow S ℕ⦄ ⦃modRS : Module R S⦄ ⦃stR : IsScalarTower R S S⦄
-      ⦃npaS : NatPowAssoc S⦄ (x : S) (n : ℕ)
-      → smeval (asc_pochhammer R n) x ≡ smeval (asc_pochhammer ℕ n) x
-  unfolding asc_pochhammer
-  asc_pochhammer-smeval-cast R x zero = smeval-one R x ∙ sym (smeval-one ℕ x)
-  asc_pochhammer-smeval-cast R x (suc n) =
-      let A = asc_pochhammer R n in
-      let B = asc_pochhammer ℕ n in
-      let a : smeval (A * (𝐗 + ℕ↑ n)) x ≡ smeval A x * x + n • smeval A x =
-        ap (λ p. smeval p x)
-          (mul-add A 𝐗 (ℕ↑ n)
-            ∙ ap (λ q. A * 𝐗 + q)
-                (sym (Nat.cast_comm n A) ∙ ap (λ c. c * A) (sym (C-eq-nat_cast n))))
-        ∙ smeval-add R (A * 𝐗) (𝐂 (ℕ↑ n) * A) x
-        ∙ ap₂ ◌+◌ (smeval-mul-X R A x)
-            (smeval-C-mul R (ℕ↑ n) A x ∙ Nat.cast-smul-eq-nsmul R n (smeval A x)) in
-      let b : smeval (B * (𝐗 + ℕ↑ n)) x ≡ smeval B x * x + n • smeval B x =
-        ap (λ p. smeval p x)
-          (mul-add B 𝐗 (ℕ↑ n)
-            ∙ ap (λ q. B * 𝐗 + q)
-                (sym (Nat.cast_comm n B) ∙ ap (λ c. c * B) (sym (C-eq-nat_cast n))))
-        ∙ smeval-add ℕ (B * 𝐗) (𝐂 (ℕ↑ n) * B) x
-        ∙ ap₂ ◌+◌ (smeval-mul-X ℕ B x)
-            (smeval-C-mul ℕ (ℕ↑ n) B x ∙ Nat.cast-smul-eq-nsmul ℕ n (smeval B x)) in
-      ap (λ p. smeval p x) (asc_pochhammer-succ_right R n)
-      ∙ a
-      ∙ ap (λ s. s * x + n • s) (asc_pochhammer-smeval-cast R x n)
-      ∙ sym b
-      ∙ sym (ap (λ p. smeval p x) (asc_pochhammer-succ_right ℕ n))
-
-  pub asc_pochhammer-smeval-eq-eval {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (r : R) (n : ℕ)
-      → smeval (asc_pochhammer ℕ n) r ≡ eval r (asc_pochhammer R n)
-  asc_pochhammer-smeval-eq-eval {R} r n =
-      sym (eval-eq-smeval r (asc_pochhammer R n) ∙ asc_pochhammer-smeval-cast R r n)
-
-  pub desc_pochhammer-smeval-eq-asc_pochhammer {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
-      (r : R) (n : ℕ)
-      → smeval (desc_pochhammer ℤ n) r ≡ smeval (asc_pochhammer ℕ n) (r - ℕ↑ n + 𝟙)
-  unfolding asc_pochhammer desc_pochhammer
-  desc_pochhammer-smeval-eq-asc_pochhammer r zero =
-      smeval-one ℤ r
-      ∙ one-nsmul (r ^ₙ 0)
-      ∙ npow-zero r
-      ∙ sym (
-          smeval-one ℕ (r - ℕ↑ 0 + 𝟙) ∙ ap (NSMul-nsmul 1) (npow-zero (r - ℕ↑ 0 + 𝟙)) ∙ one-nsmul 𝟙)
-  desc_pochhammer-smeval-eq-asc_pochhammer {R} r (suc n) =
-      ap (λ p. smeval p r) (desc_pochhammer-succ_right ℤ n)
-      ∙ smeval-mul ℤ (desc_pochhammer ℤ n) (𝐗 - ℕ↑ n) r
-      ∙ ap₂ ◌*◌ (desc_pochhammer-smeval-eq-asc_pochhammer r n) (
-          smeval-sub ℤ 𝐗 (ℕ↑ n) r
-          ∙ ap₂ ◌-◌ (smeval-X ℤ r ∙ npow-one r) (
-              ap (λ p. smeval p r) (sym (C-eq-nat_cast {R = ℤ} n))
-              ∙ smeval-C (ℕ↑ n) r
-              ∙ ap (λ z. (↑ℤ n) • z) (npow-zero r)
-              ∙ zsmul-one (↑ℤ n)
-              ∙ Int.cast-nat_cast n))
-      ∙ sym (
-          ap (λ p. smeval p (r - ℕ↑ n)) (asc_pochhammer-succ_left ℕ n ∙ X-mul)
-          ∙ smeval-mul-X ℕ (comp (asc_pochhammer ℕ n) (𝐗 + 𝟙)) (r - ℕ↑ n)
-          ∙ ap (◌* (r - ℕ↑ n)) (
-              smeval-comp ℕ (asc_pochhammer ℕ n) (𝐗 + 𝟙) (r - ℕ↑ n)
-              ∙ ap (smeval (asc_pochhammer ℕ n)) (
-                  smeval-add ℕ 𝐗 𝟙 (r - ℕ↑ n)
-                  ∙ ap₂ ◌+◌ (smeval-X ℕ (r - ℕ↑ n) ∙ npow-one (r - ℕ↑ n)) (
-                      smeval-one ℕ (r - ℕ↑ n)
-                      ∙ ap (NSMul-nsmul 1) (npow-zero (r - ℕ↑ n))
-                      ∙ one-nsmul 𝟙))))
-      ∙ sym (
-          ap (smeval (asc_pochhammer ℕ (suc n))) (
-            ap (λ z. r - z + 𝟙) (Nat.cast-succ n)
-            ∙ sub-add r (ℕ↑ n + 𝟙) 𝟙
-            ∙ ap (λ z. r - z) (add-sub_cancel_right (ℕ↑ n) 𝟙)))
-
-  pub desc_pochhammer-smeval-eq-desc_factorial {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
-      (n k : ℕ)
-      → smeval (desc_pochhammer ℤ k) (ℕ↑ {R = R} n) ≡ ℕ↑ (Nat.desc_factorial n k)
-  desc_pochhammer-smeval-eq-desc_factorial {R} n zero = rw (desc_pochhammer-zero,
-      Nat.desc_factorial-zero, Nat.cast-one {R = R}, smeval-one _, npow-zero,
-      one-smul ℕ (𝟙 {α = R}))
-  desc_pochhammer-smeval-eq-desc_factorial {R} n (suc k') =
-      rw (desc_pochhammer-succ_right, Nat.desc_factorial-succ, smeval-mul ℤ _ _ {S = R} _,
-          desc_pochhammer-smeval-eq-desc_factorial {R = R} n k',
-          mul_comm (n - k') (Nat.desc_factorial n k'), Nat.cast-mul {α = R} _,
-          smeval-sub ℤ {S = R} _, smeval-X _, smeval-nat_cast ℤ (ℕ↑ {R = R} n) k')
-        (_
-          ≡⟨ (λ i.
-              ℕ↑ (Nat.desc_factorial n k')
-              * (let a : ℕ↑ {R = R} n ^ₙ 1 - k' • ℕ↑ n ^ₙ 0 ≡ ℕ↑ n - ℕ↑ k' =
-                      rw (npow-one, npow-zero, nsmul-one {A = R} k') in
-                    a)
-                  i) ⟩
-            ℕ↑ (Nat.desc_factorial n k') * (ℕ↑ n - ℕ↑ k')
-          ≡⟨ by_em (n < k')
-              (λ h. simp (Nat.desc_factorial-eq-zero_iff_lt.1 h, the (Nat.cast-zero {R = R}),
-                zero-mul {M₀ = R} _))
-              (λ h. rw (Nat.cast-sub {R = R} (simp (not-lt {α = ℕ} {a = _}) at h))) ⟩
-            _ ∎)
-
-  pub asc_pochhammer-smeval-neg-eq-desc_pochhammer {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
-      (r : R) (k : ℕ)
-      → smeval (asc_pochhammer ℕ k) (- r) ≡ Int.neg_one_pow (↑ℤ k) • smeval (desc_pochhammer ℤ k) r
-  asc_pochhammer-smeval-neg-eq-desc_pochhammer r zero =
-      let a : smeval (asc_pochhammer ℕ 0) (- r) ≡ 𝟙 =
-        rw (asc_pochhammer-zero ℕ, smeval-one ℕ (- r), npow-zero (- r), one-nsmul) refl in
-      let b : smeval (desc_pochhammer ℤ 0) r ≡ 𝟙 =
-        rw (desc_pochhammer-zero ℤ, smeval-one ℤ r, npow-zero r, one-nsmul) refl in
-      a
-      ∙ sym (
-          ap₂ (λ u x. u • x) (ap Int.neg_one_pow Nat.cast-zero ∙ Int.neg_one_pow-zero) b
-          ∙ one-smul (ℤ ˣ) 𝟙)
-  asc_pochhammer-smeval-neg-eq-desc_pochhammer {R} r (suc k) =
-      let U = Int.neg_one_pow (ℕ↑ k) in
-      let D = smeval (desc_pochhammer ℤ k) r in
-      let W = smeval {R = ℤ} (𝐗 + - ℕ↑ k) r in
-      let h : smeval {R = ℕ} (𝐗 + ℕ↑ k) (- r) ≡ - W =
-        smeval-add ℕ 𝐗 (ℕ↑ k) (- r)
-        ∙ ap₂ ◌+◌ (smeval-X ℕ (- r) ∙ npow-one (- r))
-            (smeval-nat_cast ℕ (- r) k ∙ ap (λ z. k • z) (npow-zero (- r)))
-        ∙ add_comm (- r) (k • 𝟙)
-        ∙ ap (λ z. z + - r) (sym (neg-neg (k • 𝟙)))
-        ∙ sym (neg-add_rev r (- (k • 𝟙)))
-        ∙ ap (λ z. - z)
-            (sym (
-              smeval-add ℤ 𝐗 (- ℕ↑ k) r
-              ∙ ap₂ ◌+◌ (smeval-X ℤ r ∙ npow-one r) (
-                  smeval-neg ℤ (ℕ↑ k) r
-                  ∙ ap (λ z. - z) (smeval-nat_cast ℤ r k ∙ ap (λ z. k • z) (npow-zero r))))) in
-      let m : smeval (asc_pochhammer ℕ k) (- r) * smeval {R = ℕ} (𝐗 + ℕ↑ k) (- r) ≡ U • D * - W =
-        ap₂ ◌*◌ (asc_pochhammer-smeval-neg-eq-desc_pochhammer r k) h in
-      let e : Int.neg_one_pow (ℕ↑ (k + 1)) • smeval (desc_pochhammer ℤ (k + 1)) r
-          ≡ - (U.val • (D * W)) =
-        ap₂ (λ a b. a • b)
-          (ap Int.neg_one_pow (Int.nat_cast-add k 1 ∙ ap (λ z. ℕ↑ k + z) Int.nat_cast-one)
-            ∙ Int.neg_one_pow-succ (ℕ↑ k))
-          (ap (λ p. smeval p r)
-              (desc_pochhammer-succ_right ℤ k
-                ∙ ap (λ q. desc_pochhammer ℤ k * q) (sub-eq-add-neg 𝐗 (ℕ↑ k)))
-            ∙ smeval-mul ℤ (desc_pochhammer ℤ k) (𝐗 + - ℕ↑ k) r)
-        ∙ Units.neg-smul U (D * W)
-        ∙ ap (λ z. - z) (Units.smul_def U (D * W)) in
-      ap (λ p. smeval p (- r)) (asc_pochhammer-succ_right ℕ k)
-      ∙ smeval-mul ℕ (asc_pochhammer ℕ k) (𝐗 + ℕ↑ k) (- r)
-      ∙ m
-      ∙ sym (neg-mul_comm (U • D) W)
-      ∙ ap (λ z. - z * W) (Units.smul_def U D)
-      ∙ neg-mul (U.val • D) W
-      ∙ ap (λ z. - z) (smul-mul_assoc U.val D W)
-      ∙ sym e
-
-pub mod Nat where
-  pub binomial_ring-factorial-nsmul-multichoose :
-      (r n : ℕ) → n ! • multichoose r n ≐ Polynomial.smeval (asc_pochhammer ℕ n) r
-  binomial_ring-factorial-nsmul-multichoose _ _ =
-      rw (multichoose-eq, ← desc_factorial-eq-factorial-mul-choose, ← Polynomial.eval-eq-smeval,
-          asc_pochhammer-Nat-eq-desc_factorial)
-        in_refl
-
-  instance abbrev pub binomial_ring : BinomialRing ℕ
-  binomial_ring = record {
-    to_has_unique_div' = has_unique_div;
-    multichoose = multichoose;
-    factorial_nsmul_multichoose' = binomial_ring-factorial-nsmul-multichoose;
-  }
-
-pub from Nat use binomial_ring as Nat-binomial_ring
-
-pub mod Int where
-  -- The multichoose function for integers.
-  unfoldable pub multichoose : (n : ℤ) (k : ℕ) → ℤ
-  multichoose n k =
-      cases_on {motive = λ _. ℤ} n (λ a. ↑ℤ (Nat.choose (a + k - 1) k))
-        λ a. (neg_one_pow (↑ℤ k)).val * ↑ℤ (Nat.choose (a + 1) k)
-
-  instance abbrev pub binomial_ring : BinomialRing ℤ
-  binomial_ring = record {
-    to_has_unique_div' = has_unique_div;
-    multichoose = multichoose;
-    factorial_nsmul_multichoose' =
-        unfold multichoose computes in
-        λ r k. in_eq (
-          rec {motive = λ r. k ! • multichoose r k ≡ Polynomial.smeval (asc_pochhammer ℕ k) r}
-            (λ n.
-              nsmul-eq-mul (k !) (Nat.cast (Nat.choose (n + k - 1) k))
-              ∙ sym (Nat.cast-mul (k !) (Nat.choose (n + k - 1) k))
-              ∙ ap Nat.cast (
-                  sym (Nat.desc_factorial-eq-factorial-mul-choose (n + k - 1) k)
-                  ∙ sym (asc_pochhammer-Nat-eq-desc_factorial n k)
-                  ∙ Polynomial.eval-eq-smeval n (asc_pochhammer ℕ k))
-              ∙ sym (Polynomial.smeval_at_nat_cast (asc_pochhammer ℕ k) n))
-            (λ n.
-              let q =
-                ap (Polynomial.smeval (asc_pochhammer ℕ k)) (sym (neg-of_nat-succ n))
-                ∙ Polynomial.asc_pochhammer-smeval-neg-eq-desc_pochhammer (ℕ↑ (suc n)) k
-                ∙ ap (neg_one_pow (↑ℤ k) •◌) (
-                    Polynomial.desc_pochhammer-smeval-eq-desc_factorial (suc n) k
-                    ∙ ap Nat.cast (Nat.desc_factorial-eq-factorial-mul-choose (suc n) k)
-                    ∙ Nat.cast-mul (k !) (Nat.choose (suc n) k)) in
-              nsmul-eq-mul (k !) ((neg_one_pow (↑ℤ k)).val * Nat.cast (Nat.choose (suc n) k))
-              ∙ sym (
-                  mul_assoc (Nat.cast (k !)) (neg_one_pow (↑ℤ k)).val
-                    (Nat.cast (Nat.choose (suc n) k)))
-              ∙ ap (◌* Nat.cast (Nat.choose (suc n) k))
-                  (mul_comm (Nat.cast (k !)) (neg_one_pow (↑ℤ k)).val)
-              ∙ mul_assoc (neg_one_pow (↑ℤ k)).val (Nat.cast (k !))
-                  (Nat.cast (Nat.choose (suc n) k))
-              ∙ sym q)
-            r);
-  }
-
-pub from Int use binomial_ring as Int-binomial_ring
-
-instance abbrev pub binomial_ring_of_module_nn_rat {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ ⦃modR : Module ℚ≥0 R⦄ ⦃powR : Pow R ℕ⦄
-    → BinomialRing R
-binomial_ring_of_module_nn_rat {R} = record {
-  to_has_unique_div' = HasUniqueDiv.of_Module_nn_rat R;
-  multichoose = λ r n. (ℕ↑ {R = ℚ≥0} (n !)) ⁻¹ • Polynomial.smeval (asc_pochhammer ℕ n) r;
-  factorial_nsmul_multichoose' =
-      unfold law in
-      λ r n. in_eq (
-        rw (← Nat.cast-smul-eq-nsmul ℚ≥0 {M = R}, smul-smul,
-          mul-inv_cancel₀ (ne_of_gt
-              ((Nat.cast-pos' {α = ℚ≥0} ⦃h = NeZero.one {M₀ = ℚ≥0}⦄).1 (Nat.factorial-pos n))),
-          one-smul ℚ≥0 (Polynomial.smeval (asc_pochhammer ℕ n) r)));
-}
-
-pub mod Ring where
-  pub smeval-asc_pochhammer_self_neg :
-      (n : ℕ) → Polynomial.smeval (asc_pochhammer ℕ n) (- ↑ℤ n) ≡ (-# 1) ^ n * ↑ℤ (n !)
-  unfolding Nat.factorial
-  smeval-asc_pochhammer_self_neg zero = rw (asc_pochhammer-zero ℕ, Polynomial.smeval-one ℕ,
-      pow-zero {M = ℤ} (- ℕ↑ {R = ℤ} 0), pow-zero {M = ℤ} (- # 1), Nat.cast-one {R = ℤ},
-      one-mul {M = ℤ} 𝟙)
-  smeval-asc_pochhammer_self_neg (suc n) =
-      ap (λ p. Polynomial.smeval p (- ℕ↑ {R = ℤ} (suc n))) (asc_pochhammer-succ_left ℕ n)
-      ∙ Polynomial.smeval-X-mul ℕ _ _
-      ∙ ap (λ y. - ℕ↑ {R = ℤ} (suc n) * y)
-          (Polynomial.smeval-comp ℕ _ _ _
-            ∙ ap (Polynomial.smeval (asc_pochhammer ℕ n)) q
-            ∙ smeval-asc_pochhammer_self_neg n)
-      ∙ fin
-    where
-      q : Polynomial.smeval {R = ℕ} (𝐗 + 𝟙) (- ℕ↑ {R = ℤ} (suc n)) ≡ - ℕ↑ n
-      q =
-          Polynomial.smeval-add ℕ 𝐗 𝟙 _
-          ∙ ap₂ (λ a b. a + b) (Polynomial.smeval-X ℕ _ ∙ pow-one _)
-              (Polynomial.smeval-one ℕ _ ∙ ap (λ y. ℕ# 1 • y) (pow-zero _) ∙ one-smul ℕ (𝟙 {α = ℤ}))
-          ∙ ap (λ y. - y + 𝟙) (Nat.cast-succ n)
-          ∙ ap (λ y. y + 𝟙) (neg-add_rev (ℕ↑ n) 𝟙)
-          ∙ neg-add_cancel_comm 𝟙 (- ℕ↑ n)
-
-      fin : - ℕ↑ {R = ℤ} (suc n) * ((-# 1) ^ n * ↑ℤ n !) ≡ (-# 1) ^ (suc n) * ↑ℤ (suc n) !
-      fin = rw (Nat.cast-mul {α = ℤ} (suc n) (n !)) (by_ring (reify terms) tt)
-
-  pub smeval-asc_pochhammer-succ-neg :
-      (n : ℕ) → Polynomial.smeval (asc_pochhammer ℕ (n + 1)) (- ↑ℤ n) ≡ 𝟘
-  smeval-asc_pochhammer-succ-neg n = rw (asc_pochhammer-succ_right ℕ n,
-      Polynomial.smeval-mul ℕ (asc_pochhammer ℕ n) _ {S = ℤ} (- (↑ℤ n)),
-      Polynomial.smeval-add ℕ 𝐗 (ℕ↑ n) (- ↑ℤ n), Polynomial.smeval-X ℕ (- (↑ℤ n)),
-      ← Polynomial.C-eq-nat_cast {R = ℕ} n, Polynomial.smeval-C (ℕ↑ n) (- (↑ℤ n)),
-      pow-zero {M = ℤ} (- ↑ℤ n), pow-one {M = ℤ} (- ↑ℤ n), mul-one {M = ℤ} (ℕ↑ {R = ℤ} n),
-      neg-add_cancel {G = ℤ} (↑ℤ n), mul-zero {M₀ = ℤ} _)
-
-  pub smeval-asc_pochhammer-neg-add :
-      (n k : ℕ) → Polynomial.smeval (asc_pochhammer ℕ (n + k + 1)) (- ↑ℤ n) ≡ 𝟘
-  smeval-asc_pochhammer-neg-add n zero = rw (add-zero n) (smeval-asc_pochhammer-succ-neg n)
-  smeval-asc_pochhammer-neg-add n (suc k) = rw (asc_pochhammer-succ_right ℕ,
-      Polynomial.smeval-mul ℕ, smeval-asc_pochhammer-neg-add n k, zero-mul {M₀ = ℤ})
-
-  pub smeval-asc_pochhammer-neg_of_lt :
-      {n k : ℕ} (h : n < k) → Polynomial.smeval (asc_pochhammer ℕ k) (- ↑ℤ n) ≡ 𝟘
-  smeval-asc_pochhammer-neg_of_lt {n} {k} h =
-      let e : k ≡ n + (k - n - 1) + 1 = omega nat_arith in
-      subst (λ m. Polynomial.smeval (asc_pochhammer ℕ m) (- ℕ↑ n) ≡ ℤ# 0) (sym e)
-        (smeval-asc_pochhammer-neg-add n (k - n - 1))
-
-  pub smeval-asc_pochhammer-Nat-cast {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : NonAssocSemiring R⦄ ⦃powR : Pow R ℕ⦄ ⦃npaR : NatPowAssoc R⦄
-      (n k : ℕ)
-      → Polynomial.smeval (asc_pochhammer ℕ k) (ℕ↑ {R = R} n)
-        ≡ ℕ↑ (Polynomial.smeval (asc_pochhammer ℕ k) n)
-  smeval-asc_pochhammer-Nat-cast n k = Polynomial.smeval_at_nat_cast _ _
-
-  pub multichoose-neg_self : (n : ℕ) → multichoose (- ↑ℤ n) n ≡ (-# 1) ^ n
-  multichoose-neg_self n = (nsmul_right_inj (Nat.factorial-ne-zero n)).0 (
-      factorial-nsmul-multichoose-eq-asc_pochhammer _ _
-      ∙ smeval-asc_pochhammer_self_neg n
-      ∙ sym (Nat.cast_comm _ _)
-      ∙ sym (nsmul-eq-mul _ _))
-
-  pub multichoose-neg-succ : (n : ℕ) → multichoose (- ↑ℤ n) (n + 1) ≡ 𝟘
-  multichoose-neg-succ n = (nsmul_right_inj (Nat.factorial-ne-zero (n + 1))).0 (
-      factorial-nsmul-multichoose-eq-asc_pochhammer _ _
-      ∙ smeval-asc_pochhammer-succ-neg n
-      ∙ sym (smul-zero {M = ℕ} _))
-
-  pub multichoose-neg-add : (n k : ℕ) → multichoose (- ↑ℤ n) (n + k + 1) ≡ 𝟘
-  multichoose-neg-add n k = (nsmul_right_inj (Nat.factorial-ne-zero (n + k + 1))).0 (
-      factorial-nsmul-multichoose-eq-asc_pochhammer _ _
-      ∙ smeval-asc_pochhammer-neg-add n k
-      ∙ sym (smul-zero {M = ℕ} _))
-
-  pub multichoose-neg_of_lt : (n k : ℕ) (h : n < k) → multichoose (- ↑ℤ n) k ≡ 𝟘
-  multichoose-neg_of_lt n k h = (nsmul_right_inj (Nat.factorial-ne-zero k)).0 (
-      factorial-nsmul-multichoose-eq-asc_pochhammer _ _
-      ∙ smeval-asc_pochhammer-neg_of_lt h
-      ∙ sym (smul-zero {M = ℕ} _))
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    mod _ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ where
-      pub multichoose-succ-neg-nat_cast : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (n : ℕ)
-          → multichoose (- ℕ↑ {R = R} n) (n + 1) ≡ 𝟘
-      multichoose-succ-neg-nat_cast n = (nsmul_right_inj (Nat.factorial-ne-zero (n + 1))).0 (
-          factorial-nsmul-multichoose-eq-asc_pochhammer _ _
-          ∙ Polynomial.smeval-neg_nat R _ n
-          ∙ ap (Int.cast ⦃icR = mathlib.Data.Int.Cast.Defs.AddGroupWithOne-to_int_cast⦄)
-              (smeval-asc_pochhammer-succ-neg n)
-          ∙ Int.cast-zero
-          ∙ sym (smul-zero {M = ℕ} _))
-
-      pub smeval-asc_pochhammer-Int-of_nat : ⦃npaR : NatPowAssoc R⦄ (r : R) (n : ℕ)
-          → Polynomial.smeval (asc_pochhammer ℤ n) r ≡ Polynomial.smeval (asc_pochhammer ℕ n) r
-      smeval-asc_pochhammer-Int-of_nat r zero = simp (asc_pochhammer-zero, Polynomial.smeval-one _)
-      smeval-asc_pochhammer-Int-of_nat r (suc n') =
-          simp (asc_pochhammer-succ_right, Polynomial.smeval-mul ℤ _ _ {S = R} _,
-              Polynomial.smeval-mul ℕ _ _ {S = R} _)
-            (rw (smeval-asc_pochhammer-Int-of_nat r n') (
-              simp (← Polynomial.C-eq-nat_cast, Polynomial.smeval-add ℤ _ _ {S = R} _,
-                Polynomial.smeval-X _, Polynomial.smeval-C _, nat_cast-zsmul {G = R} _,
-                nsmul-eq-mul {α = R} _, Polynomial.smeval-add ℕ _ _ {S = R} _)))
-
-    -- The binomial coefficient `choose r n` generalizes the natural number `Nat.choose`
-    -- function, interpreted in terms of choosing without replacement.
-    unfoldable pub choose :
-        ⦃gR : AddCommGroupWithOne R⦄ ⦃powR : Pow R ℕ⦄ ⦃rR : BinomialRing R⦄ (r : R) (n : ℕ) → R
-    choose r n = multichoose (r - ℕ↑ n + 𝟙) n
-
-    mod _ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ ⦃rR' : BinomialRing R⦄ where
-      pub multichoose-eq : (r : R) (n : ℕ) → multichoose r n ≡ choose (r + ℕ↑ n - 𝟙) n
-      unfolding choose
-      multichoose-eq r n = ap (λ x. multichoose x n) (by_abel (reify vectors) tt)
-
-      pub desc_pochhammer-eq-factorial-smul-choose : ⦃npaR : NatPowAssoc R⦄ (r : R) (n : ℕ)
-          → Polynomial.smeval (desc_pochhammer ℤ n) r ≡ n ! • choose r n
-      desc_pochhammer-eq-factorial-smul-choose r n =
-          let h : Polynomial.smeval (𝐗 {R = ℤ} - ℕ↑ n + 𝟙) r ≡ r - ℕ↑ n + 𝟙 =
-            rw (Polynomial.smeval-add ℤ (𝐗 - ℕ↑ n) 𝟙 r, Polynomial.smeval-sub ℤ 𝐗 (ℕ↑ n) r,
-              Polynomial.smeval-X ℤ r, npow-one r, ← Polynomial.C-eq-nat_cast {R = ℤ} n,
-              Polynomial.smeval-C (ℕ↑ {R = ℤ} n) r, Polynomial.smeval-one ℤ r, npow-zero r,
-              zsmul-one {R = R} (ℕ↑ n), Int.cast-nat_cast {R = R} n, one-smul ℕ (𝟙 {α = R})) in
-          rw (desc_pochhammer-eq-asc_pochhammer n,
-              Polynomial.smeval-comp ℤ (asc_pochhammer ℤ n) (𝐗 - ℕ↑ n + 𝟙) r, h,
-              smeval-asc_pochhammer-Int-of_nat (r - ℕ↑ n + 𝟙) n,
-              ← factorial-nsmul-multichoose-eq-asc_pochhammer (r - ℕ↑ n + 𝟙) n)
-            unfold choose in refl
-
-      pub choose-nat_cast :
-          ⦃npaR : NatPowAssoc R⦄ (n k : ℕ) → choose (ℕ↑ {R = R} n) k ≡ ℕ↑ (Nat.choose n k)
-      choose-nat_cast n k =
-          (nsmul_right_inj {M = R} ⦃udM = BinomialRing.to_has_unique_div ⦃i = rR'⦄⦄
-              (Nat.factorial-ne-zero k)).0
-            (sym (desc_pochhammer-eq-factorial-smul-choose (ℕ↑ n) k)
-              ∙ Polynomial.desc_pochhammer-smeval-eq-desc_factorial n k
-              ∙ rw (Nat.desc_factorial-eq-factorial-mul-choose n k,
-                    Nat.cast-mul {α = R} (k !) (Nat.choose n k),
-                    nsmul-eq-mul {α = R} (k !) (ℕ↑ (Nat.choose n k)))
-                  refl)
-
-      pub choose-zero_right' : (r : R) → choose r 0 ≡ (r + 𝟙) ^ₙ 0
-      unfolding Nat.factorial choose
-      choose-zero_right' r =
-          (nsmul_right_inj (Nat.factorial-ne-zero 0)).0
-            (rw (multichoose-zero_right', Nat.cast-zero {R = R}, sub-zero {G = R}))
-
-      pub choose-zero_right : ⦃npaR : NatPowAssoc R⦄ (r : R) → choose r 0 ≡ 𝟙
-      choose-zero_right r = rw (choose-zero_right', npow-zero)
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄
-      ⦃npaR : NatPowAssoc R⦄ ⦃rR' : BinomialRing R⦄ where
-    pub choose-zero-succ : (n : ℕ) → choose {R = R} 𝟘 (n + 1) ≡ 𝟘
-    unfolding choose
-    choose-zero-succ n = rw (Nat.cast-succ {R = R}, zero-sub {G = R}, neg-add {α = R},
-        neg-add_cancel_right {G = R}, multichoose-succ-neg-nat_cast {R = R})
-
-    pub choose-zero-pos : {k : ℕ} (h_pos : 0 < k) → choose {R = R} 𝟘 k ≡ 𝟘
-    choose-zero-pos h_pos = rw (← Nat.succ-pred-eq_of_pos h_pos, choose-zero-succ)
-
-    pub choose-zero-ite : (k : ℕ) → choose {R = R} 𝟘 k ≡ (if k ≡ᵖ 0 then 𝟙 else 𝟘)
-    choose-zero-ite zero = choose-zero_right 𝟘
-    choose-zero-ite (suc k) = choose-zero-succ k
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonAssocRing R⦄ ⦃powR : Pow R ℕ⦄ where
-    pub choose-one_right' : ⦃rR' : BinomialRing R⦄ (r : R) → choose r 1 ≡ r ^ₙ 1
-    unfolding choose
-    choose-one_right' r = rw (Nat.cast-one, sub-add_cancel, multichoose-one_right')
-
-    pub choose-one_right : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) → choose r 1 ≡ r
-    choose-one_right r = rw (choose-one_right', npow-one)
-
-    pub choose-neg : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) (n : ℕ)
-        → choose (- r) n ≡ Int.neg_one_pow (↑ℤ n) • choose (r + ℕ↑ n - 𝟙) n
-    choose-neg r n = (nsmul_right_inj (Nat.factorial-ne-zero n)).0 (
-        rw (← desc_pochhammer-eq-factorial-smul-choose {R = R},
-          smul_comm {M = ℕ} {N = ℤ ˣ} {α = R} _, ← desc_pochhammer-eq-factorial-smul-choose {R = R},
-          Polynomial.desc_pochhammer-smeval-eq-asc_pochhammer (- r) n,
-          by_abel {M = R} {s = - r - ℕ↑ n + 𝟙} {t = - (r + ℕ↑ n - 𝟙)} (reify vectors) tt,
-          Polynomial.asc_pochhammer-smeval-neg-eq-desc_pochhammer {R = R}))
-
-    pub choose-neg' : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) (n : ℕ)
-        → choose (- r) n ≡ Int.neg_one_pow (↑ℤ n) • multichoose r n
-    choose-neg' r n = rw (choose-neg, multichoose-eq)
-
-    pub desc_pochhammer-succ-succ-smeval : ⦃npaR : NatPowAssoc R⦄ (r : R) (k : ℕ)
-        → Polynomial.smeval (desc_pochhammer ℤ (k + 1)) (r + 𝟙)
-          ≡ (k + 1) • Polynomial.smeval (desc_pochhammer ℤ k) r
-            + Polynomial.smeval (desc_pochhammer ℤ (k + 1)) r
-    desc_pochhammer-succ-succ-smeval r k =
-        let D = desc_pochhammer ℤ k in
-        let s = Polynomial.smeval D r in
-        let hA : Polynomial.smeval (desc_pochhammer ℤ (k + 1)) (r + 𝟙) ≡ (r + 𝟙) * s =
-          rw (desc_pochhammer-succ_left ℤ k,
-              Polynomial.smeval-mul ℤ 𝐗 (Polynomial.comp D (𝐗 - 𝟙)) (r + 𝟙),
-              Polynomial.smeval-X ℤ (r + 𝟙), npow-one (r + 𝟙),
-              Polynomial.smeval-comp ℤ D (𝐗 - 𝟙) (r + 𝟙), Polynomial.smeval-sub ℤ 𝐗 𝟙 (r + 𝟙),
-              Polynomial.smeval-X ℤ (r + 𝟙), npow-one (r + 𝟙), Polynomial.smeval-one ℤ (r + 𝟙),
-              npow-zero (r + 𝟙), one-smul ℕ (𝟙 {α = R}), add-sub_cancel_right r 𝟙)
-            refl in
-        let hB : Polynomial.smeval (desc_pochhammer ℤ (k + 1)) r ≡ r * s - ℕ↑ k * s =
-          rw (desc_pochhammer-succ_right ℤ k, mul_comm D (𝐗 - ℕ↑ k), sub-mul 𝐗 (ℕ↑ k) D,
-              Polynomial.smeval-sub ℤ (𝐗 * D) (ℕ↑ k * D) r, Polynomial.smeval-mul ℤ 𝐗 D r,
-              Polynomial.smeval-X ℤ r, npow-one r, Polynomial.smeval-mul ℤ (ℕ↑ k) D r,
-              ← Polynomial.C-eq-nat_cast {R = ℤ} k, Polynomial.smeval-C _ r, npow-zero r,
-              zsmul-one {R = R} (ℕ↑ k), Int.cast-nat_cast {R = R} k)
-            refl in
-        rw (hA, hB, add-mul r 𝟙 s, one-mul s, add-smul k 1 s, one-smul ℕ s, nsmul-eq-mul k s)
-          (by_abel (reify vectors) tt)
-
-    pub choose-succ-succ : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) (k : ℕ)
-        → choose (r + 𝟙) (k + 1) ≡ choose r k + choose r (k + 1)
-    choose-succ-succ r k = (nsmul_right_inj (Nat.factorial-ne-zero (k + 1))).0 (
-        simp (← desc_pochhammer-eq-factorial-smul-choose {R = R}, smul-add {M = ℕ} {A = R} _)
-          (rw (Nat.factorial-succ, mul-smul {α = ℕ} {β = R} _,
-            ← desc_pochhammer-eq-factorial-smul-choose {R = R}, desc_pochhammer-succ-succ-smeval)))
-
-    pub choose-smul-choose :
-        ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) {n k : ℕ} (hkn : k ≤ n)
-        → Nat.choose n k • choose r n ≡ choose r k * choose (r - ℕ↑ k) (n - k)
-    choose-smul-choose r {n} {k} hkn =
-        let d = desc_pochhammer-eq-factorial-smul-choose {R = R} in
-        (nsmul_right_inj (Nat.factorial-ne-zero n)).0 (
-          rw (nsmul_left_comm {M = R}, ← d, ← Nat.choose-mul-factorial-mul-factorial hkn,
-              ← smul-mul-smul_comm {α = ℕ} {β = R}, ← d, mul-nsmul' {M = R}, ← d,
-              smul-mul_assoc {α = ℕ} {β = R})
-            (ap (Nat.choose n k •◌) (
-              subst
-                (λ x.
-                  Polynomial.smeval (desc_pochhammer ℤ x) r
-                  ≡ Polynomial.smeval (desc_pochhammer ℤ k) r
-                    * Polynomial.smeval (desc_pochhammer ℤ (n - k)) (r - ℕ↑ k))
-                (Nat.sub-add_cancel hkn)
-                (rw (add_comm {G = ℕ} (n - k) k, ← desc_pochhammer-mul,
-                  Polynomial.smeval-mul ℤ (desc_pochhammer ℤ k) _ r,
-                  Polynomial.smeval-comp ℤ (desc_pochhammer ℤ (n - k)) _ r,
-                  Polynomial.smeval-sub ℤ 𝐗 (ℕ↑ k) r, Polynomial.smeval-X ℤ r,
-                  ← Polynomial.C-eq-nat_cast {R = ℤ} k, Polynomial.smeval-C (ℕ↑ k) r,
-                  npow-one {M = R} r, npow-zero {M = R} r, zsmul-one {R = R} (ℕ↑ k),
-                  Int.cast-nat_cast {R = R} k)))))
-
-    pub choose-add-smul-choose : ⦃rR' : BinomialRing R⦄ ⦃npaR : NatPowAssoc R⦄ (r : R) (n k : ℕ)
-        → Nat.choose (n + k) k • choose (r + ℕ↑ k) (n + k) ≡ choose (r + ℕ↑ k) k * choose r n
-    choose-add-smul-choose r n k = rw (choose-smul-choose (r + ℕ↑ k) (Nat.le-add_left k n),
-        Nat.add-sub_cancel, add-sub_cancel_right {G = R})
-
-  pub choose-eq-smul {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ ⦃czR : CharZero R⦄ {a : R} {n : ℕ}
-      → choose a n ≡ (ℕ↑ {R = R} (n !)) ⁻¹ • Polynomial.smeval (desc_pochhammer ℤ n) a
-  choose-eq-smul {R} {a} {n} =
-      sym (
-        inv-smul-smul₀ (λ e. Nat.factorial-ne-zero n ((Nat.cast-eq-zero {R = R}).0 e)) (choose a n))
-      ∙ ap (λ x. ℕ↑ {R = R} (n !) ⁻¹ • x)
-          (Nat.cast-smul-eq-nsmul R (n !) (choose a n)
-            ∙ sym (desc_pochhammer-eq-factorial-smul-choose a n))
-
-  -- Pochhammer version of Chu-Vandermonde identity
-  pub desc_pochhammer-smeval-add {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {r s : R} (k : ℕ) (h : Commute r s)
-      → Polynomial.smeval (desc_pochhammer ℤ k) (r + s)
-        ≡ ∑∈ (antidiagonal k) λ ij.
-          ℕ↑ (Nat.choose k ij.0)
-          * (Polynomial.smeval (desc_pochhammer ℤ ij.0) r
-              * Polynomial.smeval (desc_pochhammer ℤ ij.1) s)
-  desc_pochhammer-smeval-add {R} {r} {s} zero h =
-      z
-      ∙ sym (
-          ap
-            (λ t. ∑∈ t λ ij.
-              ℕ↑ (Nat.choose 0 ij.0)
-              * (Polynomial.smeval (desc_pochhammer ℤ ij.0) r
-                  * Polynomial.smeval (desc_pochhammer ℤ ij.1) s))
-            e
-          ∙ Finset.sum-singleton _ (0, 0))
-    where
-      e : antidiagonal {A = ℕ} 0 ≡ ｛ (0, 0) ｝ᶠ
-      e = HasAntidiagonal.antidiagonal-zero
-
-      e0 : (x : R) → Polynomial.smeval (desc_pochhammer ℤ 0) x ≡ 𝟙
-      e0 x =
-          ap (λ p. Polynomial.smeval p x) (desc_pochhammer-zero ℤ)
-          ∙ Polynomial.smeval-one ℤ x
-          ∙ ap (λ y. ℕ# 1 • y) (pow-zero x)
-          ∙ one-nsmul 𝟙
-
-      z :
-          Polynomial.smeval (desc_pochhammer ℤ 0) (r + s)
-          ≡ ℕ↑ (Nat.choose 0 0)
-            * (Polynomial.smeval (desc_pochhammer ℤ 0) r
-                * Polynomial.smeval (desc_pochhammer ℤ 0) s)
-      z =
-          e0 (r + s)
-          ∙ sym (
-              ap₂ (λ a b. ℕ↑ (Nat.choose 0 0) * (a * b)) (e0 r) (e0 s)
-              ∙ ap (λ m. ℕ↑ m * (𝟙 * 𝟙)) (Nat.choose_self 0)
-              ∙ ap (λ y. y * (𝟙 * 𝟙)) Nat.cast-one
-              ∙ one-mul _
-              ∙ mul-one 𝟙)
-  desc_pochhammer-smeval-add {R} {r} {s} (suc k) h =
-      sm k (r + s)
-      ∙ ap (λ x. Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s) * x) (desc_pochhammer-smeval-add k h)
-      ∙ Finset.mul-sum _ _ _
-      ∙ Finset.sum_congr refl (λ ij hij. term ij.0 ij.1 (HasAntidiagonal.mem-antidiagonal.0 hij))
-      ∙ Finset.sum-add_distrib
-      ∙ sym (
-          Finset.sum-antidiagonal-choose-succ-mul
-            (λ i j.
-              Polynomial.smeval (desc_pochhammer ℤ i) r * Polynomial.smeval (desc_pochhammer ℤ j) s)
-            k)
-    where
-      sm : (n : ℕ) (x : R)
-          → Polynomial.smeval (desc_pochhammer ℤ (n + 1)) x
-            ≡ Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ n) x * Polynomial.smeval (desc_pochhammer ℤ n) x
-      sm n x =
-          ap (λ p. Polynomial.smeval p x)
-            (desc_pochhammer-succ_right ℤ n ∙ mul_comm (desc_pochhammer ℤ n) (𝐗 - ℕ↑ n))
-          ∙ Polynomial.smeval-mul ℤ _ _ x
-
-      hdx : (i j : ℕ)
-          → Polynomial.smeval (desc_pochhammer ℤ i) r * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s
-            ≡ Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s * Polynomial.smeval (desc_pochhammer ℤ i) r
-      hdx i j =
-          (Commute.iff_eq _ _).0 (Polynomial.smeval-Commute ℤ (desc_pochhammer ℤ i) (𝐗 - ℕ↑ j) h)
-
-      ab : (a b c d : R) → a + b - (c + d) ≡ b - d + (a - c)
-      ab a b c d = by_abel (reify vectors) tt
-
-      sx : (n : ℕ) (x : R) → Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ n) x ≡ x - n • 𝟙
-      sx n x =
-          Polynomial.smeval-sub ℤ 𝐗 (ℕ↑ n) x
-          ∙ ap₂ (λ a b. a - b) (Polynomial.smeval-X ℤ x ∙ pow-one x)
-              (Polynomial.smeval-nat_cast ℤ x n ∙ ap (λ y. n • y) (pow-zero x))
-
-      ts : (i j : ℕ)
-          → i + j ≡ k
-          → Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s)
-            ≡ Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s + Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ i) r
-      ts i j e =
-          sx k (r + s)
-          ∙ ap (λ m. r + s - m • 𝟙) (sym e)
-          ∙ rw (add-nsmul 𝟙 i j) (ab r s _ _)
-          ∙ sym (ap₂ (λ a b. a + b) (sx j s) (sx i r))
-
-      hl : (i j : ℕ)
-          → i + j ≡ k
-          → Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s) * ℕ↑ (Nat.choose k i)
-            ≡ ℕ↑ (Nat.choose k i) * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s
-              + ℕ↑ (Nat.choose k j) * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ i) r
-      hl i j e =
-          sym (Nat.cast_comm (Nat.choose k i) (Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s)))
-          ∙ ap (λ x. ℕ↑ (Nat.choose k i) * x) (ts i j e)
-          ∙ mul-add _ _ _
-          ∙ ap
-              (λ m.
-                ℕ↑ (Nat.choose k i) * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ j) s
-                + ℕ↑ m * Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ i) r)
-              (Nat.choose_symm_of_eq-add (sym e))
-
-      alg : (T C D A B Sj Ri B' A' : R)
-          → A * Sj ≡ Sj * A
-          → T * C ≡ C * Sj + D * Ri
-          → B' ≡ Sj * B
-          → A' ≡ Ri * A
-          → T * (C * (A * B)) ≡ C * (A * B') + D * (A' * B)
-      alg T C D A B Sj Ri B' A' hd hc hB hA =
-          sym (mul_assoc T C (A * B))
-          ∙ ap (λ x. x * (A * B)) hc
-          ∙ add-mul _ _ _
-          ∙ ap₂ (λ a b. a + b)
-              (mul_assoc C Sj (A * B)
-                ∙ ap (λ x. C * x)
-                    (sym (mul_assoc Sj A B) ∙ ap (λ x. x * B) (sym hd) ∙ mul_assoc A Sj B)
-                ∙ ap (λ m. C * (A * m)) (sym hB))
-              (mul_assoc D Ri (A * B)
-                ∙ ap (λ x. D * x) (sym (mul_assoc Ri A B))
-                ∙ ap (λ m. D * (m * B)) (sym hA))
-
-      term : (i j : ℕ)
-          → i + j ≡ k
-          → Polynomial.smeval {R = ℤ} (𝐗 - ℕ↑ k) (r + s)
-              * (ℕ↑ (Nat.choose k i)
-                  * (Polynomial.smeval (desc_pochhammer ℤ i) r
-                      * Polynomial.smeval (desc_pochhammer ℤ j) s))
-            ≡ ℕ↑ (Nat.choose k i)
-                * (Polynomial.smeval (desc_pochhammer ℤ i) r
-                    * Polynomial.smeval (desc_pochhammer ℤ (j + 1)) s)
-              + ℕ↑ (Nat.choose k j)
-                * (Polynomial.smeval (desc_pochhammer ℤ (i + 1)) r
-                    * Polynomial.smeval (desc_pochhammer ℤ j) s)
-      term i j e = alg _ _ _ _ _ _ _ _ _ (hdx i j) (hl i j e) (sm j s) (sm i r)
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    -- The Chu-Vandermonde identity for binomial rings
-    pub add-choose-eq : ⦃rR : Ring R⦄ ⦃rR' : BinomialRing R⦄ {r s : R} (k : ℕ) (h : Commute r s)
-        → choose (r + s) k ≡ ∑∈ (antidiagonal k) λ ij. choose r ij.0 * choose s ij.1
-    add-choose-eq {r} {s} k h =
-        (nsmul_right_inj ⦃udM = BinomialRing.to_has_unique_div⦄ (Nat.factorial-ne-zero k)).0 (
-          sym (desc_pochhammer-eq-factorial-smul-choose {R = R} (r + s) k)
-          ∙ desc_pochhammer-smeval-add k h
-          ∙ Finset.sum_congr refl (λ x hx.
-            let m : x.0 + x.1 ≡ k = HasAntidiagonal.mem-antidiagonal.0 hx in
-            let e : k - x.0 ≡ x.1 = rw (← m) (omega nat_arith) in
-            ap₂ (λ a b. ℕ↑ (Nat.choose k x.0) * (a * b))
-              (desc_pochhammer-eq-factorial-smul-choose {R = R} r x.0)
-              (desc_pochhammer-eq-factorial-smul-choose {R = R} s x.1)
-            ∙ alg (Nat.choose k x.0) (x.0 !) (x.1 !) (choose r x.0) (choose s x.1)
-            ∙ ap (λ n. n • (choose r x.0 * choose s x.1))
-                (ap (λ t. Nat.choose k x.0 * x.0 ! * t !) (sym e)
-                  ∙ Nat.choose-mul-factorial-mul-factorial
-                      (HasAntidiagonal.antidiagonal-fst-le hx)))
-          ∙ sym (Finset.smul-sum {M = ℕ}))
+    pub card-subset-divisors-le-length_of_chain :
+        {q : Associates M} {n : ℕ} {c : Fin (n + 1) → Associates M}
+        (h₂ : (r : Associates M) → r ≤ q ↔ ∃ λ (i : Fin (n + 1)). r ≡ c i)
+        {m : Finset (Associates M)} (hm : (r : Associates M) → r ∈ m → r ≤ q)
+        → ♯ m ≤ n + 1
+    unfolding ◌≤ᵖ◌
+    card-subset-divisors-le-length_of_chain {n} {c} h₂ hm =
+        le_trans {α = ℕ}
+          (Finset.card-le-card (
+            in_all₂ λ x hx.
+              (Finset.mem-image ⦃dβ = d⦄).1
+                (obtain ((h₂ x).0 (hm x hx)) λ i hi. ∣ (i, (Finset.mem-univ i, sym hi)) ∣₁)))
+          (rw (Finset.card-Fin (n + 1)) at
+            (Finset.card-image-le ⦃dβ = d⦄ {s = Finset.univ} {f = c}))
       where
-        alg : (c a b : ℕ) (A B : R) → ℕ↑ c * (a • A * (b • B)) ≡ (c * a * b) • (A * B)
-        alg c a b A B =
-            rw (nsmul-eq-mul a A, nsmul-eq-mul b B, nsmul-eq-mul (c * a * b) (A * B),
-                Nat.cast-mul {α = R} (c * a) b, Nat.cast-mul {α = R} c a)
-              (simp (mul_assoc {G = R})
-                (rw (← mul_assoc A (ℕ↑ b) B, ← Nat.cast_comm b A, mul_assoc (ℕ↑ {R = R} b) A B)))
+        d : DecidableEq (Associates M)
+        d = λ a b. Classical.prop_decidable _
 
-    pub map-choose {κ μ} :
-        {S : Type κ} ⦃cS : Coded S⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃rR : Ring R⦄ ⦃rS : Ring S⦄
-        ⦃rR' : BinomialRing R⦄ ⦃rS' : BinomialRing S⦄ ⦃flF : FunLike F R S⦄
-        ⦃rhF : RingHomClass F R S⦄ (f : F) (a : R) (n : ℕ)
-        → ⟦ f ⟧⟨ flF ⟩ (choose a n) ≡ choose (⟦ f ⟧⟨ flF ⟩ a) n
-    unfolding choose
-    map-choose f a n =
-        map-multichoose f (a - ℕ↑ n + 𝟙) n
-        ∙ ap (λ x. multichoose x n)
-            (map-add f (a - ℕ↑ n) 𝟙
-              ∙ ap₂ ◌+◌ (map-sub f a (ℕ↑ n) ∙ ap (λ y. DFunLike.coe f a - y) (map-nat_cast f n))
-                  (map-one f))
+  pub element_of_chain-eq-pow_second_of_chain {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃ufmM : UniqueFactorizationMonoid M⦄
+      {q r : Associates M} {n : ℕ} (hn : n ≢ 0) {c : Fin (n + 1) → Associates M} (h₁ : StrictMono c)
+      (h₂ : (r : Associates M) → r ≤ q ↔ ∃ λ (i : Fin (n + 1)). r ≡ c i) (hr : r ∣ q) (hq : q ≢ 𝟘)
+      → ∃ λ (i : Fin (n + 1)). r ≡ c (#' 1) ^ i.val
+  unfolding ◌<ᵖ◌ ◌∣ᵖ◌ ◌≤ᵖ◌
+  element_of_chain-eq-pow_second_of_chain {n = zero} hn _ _ _ _ = absurd (hn refl)
+  element_of_chain-eq-pow_second_of_chain {M} {q} {r} {n = suc n} hn {c} h₁ h₂ hr hq =
+      let instance imM = classical_eq {α = Associates M} in
+      let i = Multiset.card (UniqueFactorizationMonoid.normalized_factors r) in
+      let hi = Multiset.eq-replicate_of_mem λ b hb.
+        eq_second_of_chain_of_Prime-dvd hn h₁ h₂
+          (UniqueFactorizationMonoid.Prime-of_normalized_factor b hb) hr
+          (UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hb) in
+      let H : r ≡ c (#' 1) ^ i = sym (
+        rw (hi, Multiset.prod-replicate) at
+          (simp Associated.iff_eq at
+            (UniqueFactorizationMonoid.prod-normalized_factors (ne-zero_of_dvd-ne-zero hq hr)))) in
+      let s = Finset.image (λ (m : Fin (i + 1)). c (#' 1) ^ m.val) Finset.univ in
+      let card : ♯ s ≡ i + 1 =
+        Finset.card-image_iff.1 (InjOn.of_Injective (
+          Injective.fold λ a b e. Fin.ext (
+            Injective.unfold
+              (pow-Injective_of_not-IsUnit
+                (element_of_chain-not-IsUnit_of_index_ne-zero
+                  (one-ne-zero ⦃h = Fin.ne_zero_hadd_nat' {m = 1}⦄) h₁)
+                (Irreducible.ne-zero (second_of_chain_is_Irreducible hn h₁ h₂ hq)))
+              a.val b.val e)))
+        ∙ Finset.card-Fin (i + 1) in
+      let H' : (r' : Associates M) → r' ∈ s → r' ≤ q = λ r' h.
+        obtain (Finset.mem-image.0 h) λ a (_, e). rw (← e) (
+          dec (
+            dvd_trans
+              (dec (
+                in_ex (c (#' 1) ^ (i - a.val)) (
+                  rw (pow-mul-pow-sub (c (#' 1)) (Nat.succ-le-succ_iff.0 (dec (Fin.law a))))
+                    (in_eq H))))
+              hr)) in
+      ∣ (Fin.mk i (Nat.succ-le_iff.0 (rw card at (card-subset-divisors-le-length_of_chain h₂ H'))),
+        H) ∣₁
+
+  pub eq-pow_second_of_chain_of_has_chain {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃ufmM : UniqueFactorizationMonoid M⦄
+      {q : Associates M} {n : ℕ} (hn : n ≢ 0) {c : Fin (n + 1) → Associates M} (h₁ : StrictMono c)
+      (h₂ : (r : Associates M) → r ≤ q ↔ ∃ λ (i : Fin (n + 1)). r ≡ c i) (hq : q ≢ 𝟘)
+      → q ≡ c (#' 1) ^ n
+  unfolding ◌≤ᵖ◌
+  eq-pow_second_of_chain_of_has_chain {M} {q} {n} hn {c} h₁ h₂ hq =
+      let instance imM = classical_eq {α = Associates M} in
+      dec (
+        obtain (element_of_chain-eq-pow_second_of_chain hn h₁ h₂ (dvd_refl q) hq) λ i hi'.
+          let g = λ (m : Fin (i.val + 1)). c (#' 1) ^ m.val in
+          let S = Finset.card-le-card (
+            in_all₂ λ _ hr. obtain (Finset.mem-image.0 hr) λ j (_, e). rw (← e) (
+              obtain
+                ((dvd-Prime-pow
+                    (Irreducible.iff_Prime.0 (second_of_chain_is_Irreducible hn h₁ h₂ hq)) i.val).0
+                  (rw hi' at ((h₂ (c j)).1 (∣ (j, refl) ∣₁))))
+                λ u (hu, hu'). Finset.mem-image.1 (
+                  ∣ (Fin.mk u (Nat.lt-succ_of_le hu), (Finset.mem-univ _,
+                    sym (Associated.iff_eq.0 hu'))) ∣₁))) in
+          let B : ♯ (Finset.image g Finset.univ) ≤ i.val + 1 =
+            subst (λ k. ♯ (Finset.image g Finset.univ) ≤ k) (Finset.card-Fin (i.val + 1))
+              Finset.card-image-le in
+          let A : ♯ (Finset.image c Finset.univ) ≡ n + 1 =
+            Finset.card-image_iff.1 (Injective.inj_on (StrictMono.injective h₁))
+            ∙ Finset.card-Fin (n + 1) in
+          in_eq (
+            hi'
+            ∙ ap {A = ℕ} (λ k. c (#' 1) ^ k)
+                (ge_antisymm
+                  (Nat.le_of_succ-le-succ (subst (λ k. k ≤ i.val + 1) A (le_trans {α = ℕ} S B)))
+                  (Nat.lt-succ_iff.0 (Fin.prop i)))))
+
+  pub IsPrimePow-of_has_chain {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃ufmM : UniqueFactorizationMonoid M⦄
+      {q : Associates M} {n : ℕ} (hn : n ≢ 0) {c : Fin (n + 1) → Associates M} (h₁ : StrictMono c)
+      (h₂ : (r : Associates M) → r ≤ q ↔ ∃ λ (i : Fin (n + 1)). r ≡ c i) (hq : q ≢ 𝟘)
+      → IsPrimePow q
+  IsPrimePow-of_has_chain {n} hn {c} h₁ h₂ hq = IsPrimePow.fold (
+      ∣ (c (#' 1),
+        ∣ (n, (Irreducible.iff_Prime.0 (second_of_chain_is_Irreducible hn h₁ h₂ hq),
+          (zero-lt_iff.1 hn, sym (eq-pow_second_of_chain_of_has_chain hn h₁ h₂ hq)))) ∣₁) ∣₁)
+
+pub factor_OrderIso-map-one-eq-bot {ℓ κ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄ {N : Type κ}
+    ⦃cN : Coded N⦄ ⦃mN : CommMonoidWithZero N⦄ ⦃cmzN : IsCancelMulZero N⦄ {m : Associates M}
+    {n : Associates N}
+    (d : Subtype (λ (l : Associates M). l ≤ᵖ m) ≃o Subtype λ (l : Associates N). l ≤ᵖ n)
+    → (⟦ d ⟧ (𝟙, unfold ◌≤ᵖ◌ in one-dvd m)).0 ≡ 𝟙
+factor_OrderIso-map-one-eq-bot {M} {N} {m} {n} d =
+    let l = Quotient.coded in
+    let l' = Quotient.coded in
+    let instance a = Subtype.order_bot ⦃cα = l'⦄ {p = ◌≤ᵖ n} (bot-le {a = n}) in
+    let instance b = Subtype.order_bot ⦃cα = l⦄ {p = ◌≤ᵖ m} (bot-le {a = m}) in
+    (Subtype.coe-eq-bot_iff (bot-le {a = n})).1 (OrderIso.map-bot d)
+
+pub coe_factor_OrderIso-map-eq-one_iff {ℓ κ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄ {N : Type κ}
+    ⦃cN : Coded N⦄ ⦃mN : CommMonoidWithZero N⦄ ⦃cmzN : IsCancelMulZero N⦄ {m u : Associates M}
+    {n : Associates N} (hu' : u ≤ m) (d : ↥ (Set.Iic m) ≃o ↥ (Set.Iic n))
+    → (⟦ d ⟧ (u, unfold Set Set.Iic ◌∈ᵖ◌ in hu')).0 ≡ 𝟙 ↔ u ≡ 𝟙
+unfolding Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌
+coe_factor_OrderIso-map-eq-one_iff {u} {n} hu' d =
+    (λ hu.
+        ap (λ x. x.0)
+          (sym (OrderIso.symm_apply_apply d (u, hu'))
+            ∙ ap ⟦ OrderIso.symm d ⟧ {y = (𝟙, one-dvd n)}
+                λ i. (hu i, rw (back hu i) (⟦ d ⟧ (u, hu')).1))
+        ∙ factor_OrderIso-map-one-eq-bot (OrderIso.symm d),
+      λ hu.
+        ap (λ x. (⟦ d ⟧ x).0) (λ i. (hu i, rw (back hu i) hu')) ∙ factor_OrderIso-map-one-eq-bot d)
+
+mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄
+    {N : Type κ} ⦃cN : Coded N⦄ ⦃mN : CommMonoidWithZero N⦄ ⦃ufmN : UniqueFactorizationMonoid N⦄
+    ⦃ufmM : UniqueFactorizationMonoid M⦄ {m p : Associates M} {n : Associates N} where
+  pub pow-image_of_prime_by_factor_OrderIso-dvd :
+      (hn : n ≢ 𝟘) (hp : p ∈ UniqueFactorizationMonoid.normalized_factors m)
+      (d : ↥ (Set.Iic m) ≃o ↥ (Set.Iic n)) {s : ℕ} (hs' : p ^ s ≤ m)
+      → (⟦ d ⟧ (p,
+            unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in
+              UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).0
+          ^ s
+        ≤ n
+  pow-image_of_prime_by_factor_OrderIso-dvd hn hp d {s} hs' =
+      by_em (s ≡ 0) (λ hs. rw (hs, pow-zero {M = Associates N}) unfold ◌≤ᵖ◌ in one-dvd n)
+        λ hs.
+          obtain
+            (DivisorChain.exists_chain_of_Prime-pow hs
+              (UniqueFactorizationMonoid.Prime-of_normalized_factor p hp))
+            λ c₁ hx.
+              let D = ⟦ d ⟧ (p ^ s, ps) in
+              let mc : (t : Fin (s + 1)) → c₁ t ∈ Set.Iic m =
+                λ t. mem (c₁ t) (le_trans ((hx.1.1 (c₁ t)).1 (∣ (t, refl) ∣₁)) hs') in
+              let ch2 : (r : Associates N)
+                  → r ≤ D.0 ↔ ∃ λ (i : Fin (s + 1)). r ≡ (⟦ d ⟧ (c₁ i, mc i)).0 =
+                λ r.
+                  (λ hr.
+                      let h = le_trans hr (mem_n D) in
+                      let R : ↥ Set.Iic n = (r, unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in h) in
+                      obtain
+                        ((hx.1.1 (⟦ OrderIso.symm d ⟧ R).0).0 (
+                          rw (OrderIso.symm_apply_apply d (p ^ s, ps)) at
+                            (le_s R (⟦ d ⟧ (p ^ s, ps)) hr)))
+                        λ j hj. ∣ (j,
+                          sym (ap (λ z. z.0) (OrderIso.apply_symm_apply d R))
+                            ∙ congr_d _ (c₁ j) hj (⟦ OrderIso.symm d ⟧ R).1 (mc j)) ∣₁,
+                    λ ex. obtain ex λ j hr.
+                      rw hr (le_d (c₁ j) (p ^ s) (mc j) ps ((hx.1.1 (c₁ j)).1 (∣ (j, refl) ∣₁)))) in
+              subst (λ (z : Associates N). z ≤ n)
+                (DivisorChain.eq-pow_second_of_chain_of_has_chain {q = D.0} hs
+                    (StrictMono.fold
+                      λ t u h. lt_d (c₁ t) (c₁ u) (mc t) (mc u) (StrictMono.unfold hx.1.0 t u h))
+                    ch2 (ne-zero_of_dvd-ne-zero hn unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in D.1)
+                  ∙ ap (λ z. z ^ s)
+                      (congr_d (c₁ (#' 1)) p hx.0 (mc (#' 1))
+                        unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                          UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp))
+                (mem_n D)
+    where
+      mem : (x : Associates M) → x ≤ m → x ∈ Set.Iic m
+      mem x h = unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in h
+
+      mem_n : (y : ↥ Set.Iic n) → y.0 ≤ n
+      mem_n y = unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in y.1
+
+      ps : p ^ s ∈ Set.Iic m
+      ps = mem (p ^ s) hs'
+
+      congr_d : (x y : Associates M) (e : x ≡ y) (hx : x ∈ Set.Iic m) (hy : y ∈ Set.Iic m)
+          → (⟦ d ⟧ (x, hx)).0 ≡ (⟦ d ⟧ (y, hy)).0
+      congr_d x y e hx hy =
+          subst (λ z. (hz : z ∈ Set.Iic m) → (⟦ d ⟧ (x, hx)).0 ≡ (⟦ d ⟧ (z, hz)).0) e (λ hz. refl)
+            hy
+
+      lt_d : (x y : Associates M) (hx : x ∈ Set.Iic m) (hy : y ∈ Set.Iic m)
+          → x < y
+          → (⟦ d ⟧ (x, hx)).0 < (⟦ d ⟧ (y, hy)).0
+      lt_d x y hx hy h = (Subtype.mk-lt-mk {p = λ z. z ∈ᵖ Set.Iic n}).0 (
+          (OrderIso.lt_iff_lt d {x = (x, hx)} {y = (y, hy)}).1
+            ((Subtype.mk-lt-mk {p = λ z. z ∈ᵖ Set.Iic m}).1 h))
+
+      le_d : (x y : Associates M) (hx : x ∈ Set.Iic m) (hy : y ∈ Set.Iic m)
+          → x ≤ y
+          → (⟦ d ⟧ (x, hx)).0 ≤ (⟦ d ⟧ (y, hy)).0
+      le_d x y hx hy h =
+          Subtype.mk-le-mk.0
+            ((OrderIso.le_iff_le d {x = (x, hx)} {y = (y, hy)}).1 (Subtype.mk-le-mk.1 h))
+
+      le_s : (x y : ↥ Set.Iic n) → x.0 ≤ y.0 → (⟦ OrderIso.symm d ⟧ x).0 ≤ (⟦ OrderIso.symm d ⟧ y).0
+      le_s x y h =
+          Subtype.mk-le-mk.0
+            ((OrderIso.le_iff_le (OrderIso.symm d)).1 ((Subtype.mk-le-mk {y = y.0}).1 h))
+
+  pub map-Prime_of_factor_OrderIso :
+      (hn : n ≢ 𝟘) (hp : p ∈ UniqueFactorizationMonoid.normalized_factors m)
+      (d : ↥ (Set.Iic m) ≃o ↥ (Set.Iic n))
+      → Prime
+          (⟦ d ⟧ (p,
+            unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in
+              UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).0
+  unfolding Set Set.Iic ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+  map-Prime_of_factor_OrderIso hn hp d =
+      let s = UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp in
+      let t = (⟦ d ⟧ (p, s)).1 in
+      simp (← Irreducible.iff_Prime) (
+        (Associates.IsAtom-iff (ne-zero_of_dvd-ne-zero hn t)).0 (
+          IsAtom.fold
+            (simp (← Associates.IsUnit-iff_eq-bot) (
+                simp Associates.IsUnit-iff_eq-one (
+                  simp (coe_factor_OrderIso-map-eq-one_iff s) λ a.
+                    Prime.not-IsUnit
+                      (UniqueFactorizationMonoid.Prime-of_normalized_factor 𝟙 (rw a at hp))
+                      IsUnit.one)),
+              λ b hb.
+                let e0 : b ≤ n = le_trans {c = n} (le_of_lt ⦃oα = Associates.preorder⦄ hb) t in
+                obtain (Surjective.unfold (OrderIso.surjective d) (b, e0)) λ x hx.
+                  let e1 : x ≡ ⊥ₒ =
+                    let (a, ha) = x in
+                    (Subtype.mk-eq-bot_iff (bot-le {a = m}) ha).1 (
+                      (IsAtom.unfold (
+                          (Associates.IsAtom-iff (Prime.ne-zero
+                                (UniqueFactorizationMonoid.Prime-of_normalized_factor p hp))).1
+                            (UniqueFactorizationMonoid.Irreducible-of_normalized_factor p hp))).1
+                        a
+                        (dec (Iff.rfl.0 (
+                            (OrderIso.lt_iff_lt d {x = (a, ha)} {y = (p, s)}).0
+                              (dec (subst⁻¹ (λ x. x.0 < (⟦ d ⟧ (p, s)).0) hx hb)))))) in
+                  (Subtype.mk-eq-bot_iff (bot-le {a = n}) e0).0
+                    (sym (rw (e1, OrderIso.map-bot d) at hx)))))
+
+  pub mem-normalized_factors_factor_OrderIso_of_mem-normalized_factors :
+      (hn : n ≢ 𝟘) (hp : p ∈ UniqueFactorizationMonoid.normalized_factors m)
+      (d : ↥ (Set.Iic m) ≃o ↥ (Set.Iic n))
+      → (⟦ d ⟧ (p,
+          unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in
+            UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).0
+        ∈ UniqueFactorizationMonoid.normalized_factors n
+  unfolding Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌
+  mem-normalized_factors_factor_OrderIso_of_mem-normalized_factors hn hp d =
+      obtain
+        (UniqueFactorizationMonoid.exists_mem-normalized_factors_of_dvd hn
+          (Prime.irreducible (map-Prime_of_factor_OrderIso hn hp d))
+          (⟦ d ⟧ (p, UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).1)
+        λ _ (hq, hq'). rw (simp Associated.iff_eq at hq') hq
+
+  pub emultiplicity_prime_le-emultiplicity-image_by_factor_OrderIso :
+      (hp : p ∈ UniqueFactorizationMonoid.normalized_factors m) (d : ↥ (Set.Iic m) ≃o ↥ (Set.Iic n))
+      → emultiplicity p m
+        ≤ emultiplicity
+            (⟦ d ⟧ (p,
+              unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).0
+            n
+  unfolding ◌≤ᵖ◌
+  emultiplicity_prime_le-emultiplicity-image_by_factor_OrderIso hp d =
+      by_em (n ≡ 𝟘)
+        (λ hn.
+          simp (hn, emultiplicity-zero_right {α = Associates N} _) (le-top {a = emultiplicity p m}))
+        λ hn.
+          by_em (m ≡ 𝟘)
+            (λ hm. absurd (
+              simp (hm, UniqueFactorizationMonoid.normalized_factors-zero,
+                  ↔-false (Multiset.not_mem-zero p))
+                at hp))
+            λ hm.
+              rw
+                (FiniteMultiplicity.emultiplicity-eq-multiplicity {a = p} {b = m} (
+                  FiniteMultiplicity.of_Prime_left
+                    (UniqueFactorizationMonoid.Prime-of_normalized_factor p hp) hm))
+                (simp (← pow-dvd_iff_le-emultiplicity) (
+                  pow-image_of_prime_by_factor_OrderIso-dvd hn hp d {s = multiplicity p m}
+                    (pow-multiplicity-dvd p m)))
+
+mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ where
+  pub emultiplicity_prime_eq-emultiplicity-image_by_factor_OrderIso {κ} :
+      ⦃cmzM : IsCancelMulZero M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mN : CommMonoidWithZero N⦄
+      ⦃ufmN : UniqueFactorizationMonoid N⦄ ⦃ufmM : UniqueFactorizationMonoid M⦄ {m p : Associates M}
+      {n : Associates N} (hn : n ≢ 𝟘) (hp : p ∈ UniqueFactorizationMonoid.normalized_factors m)
+      (d : ↥ (Set.Iic m) ≃o ↥ (Set.Iic n))
+      → emultiplicity p m
+        ≡ emultiplicity
+            (⟦ d ⟧ (p,
+              unfold Set Set.Iic ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).0
+            n
+  unfolding Set.Iic
+  emultiplicity_prime_eq-emultiplicity-image_by_factor_OrderIso {m} {p} {n} hn hp d =
+      le_antisymm (emultiplicity_prime_le-emultiplicity-image_by_factor_OrderIso hp d)
+        let this : emultiplicity
+                (⟦ d ⟧ (p,
+                  unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                    UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).0
+                n
+              ≤ emultiplicity
+                  (⟦ OrderIso.symm d ⟧ (
+                    ⟦ d ⟧ (p,
+                      unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                        UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp))).0
+                  m =
+            emultiplicity_prime_le-emultiplicity-image_by_factor_OrderIso
+              (mem-normalized_factors_factor_OrderIso_of_mem-normalized_factors hn hp d)
+              (OrderIso.symm d) in
+          rw OrderIso.symm_apply_apply at this
+
+  pub mk_factor_order_iso_of_factor_dvd_equiv-equiv_apply_dvd :
+      ⦃ssM : Subsingleton (M ˣ)⦄ {m : M} (l : ↥ (Set.Iic (Associates.mk m)))
+      → ⟦ associates_equiv_of_unique_units {α = M} ⟧ l.0 ∣ m
+  unfolding Set Set.Iic ◌∈ᵖ◌
+  mk_factor_order_iso_of_factor_dvd_equiv-equiv_apply_dvd {m} l =
+      let (x, hx) = l in
+      rw associates_equiv_of_unique_units_apply ((Associates.out-dvd_iff m x).1 hx)
+
+  -- The order isomorphism between the factors of `mk m` and the factors of `mk n` induced by a
+  -- bijection between the factors of `m` and the factors of `n` that preserves `∣`.
+  unfoldable pub mk_factor_order_iso_of_factor_dvd_equiv {κ} :
+      {N : Type κ} ⦃cN : Coded N⦄ ⦃mN : CommMonoidWithZero N⦄ ⦃ssM : Subsingleton (M ˣ)⦄
+      ⦃ssN : Subsingleton (N ˣ)⦄ {m : M} {n : N}
+      {d : Subtype (λ (l : M). l ∣ᵖ m) ≃ Subtype λ (l : N). l ∣ᵖ n}
+      (hd : (l l' : Subtype λ (l : M). l ∣ᵖ m) → (⟦ d ⟧ l).0 ∣ (⟦ d ⟧ l').0 ↔ l.0 ∣ l'.0)
+      → ↥ (Set.Iic (Associates.mk m)) ≃o ↥ (Set.Iic (Associates.mk n))
+  unfolding Set Set.Iic ◌∈ᵖ◌
+  mk_factor_order_iso_of_factor_dvd_equiv {N} {m} {n} {d} hd = record {
+    to_equiv =
+        Equiv.mk (λ l. dN (⟦ d ⟧ (uM l))) (λ l. dM (⟦ Equiv.symm d ⟧ (uN l)))
+          (in_all λ l. in_eq (
+            ap (λ z. dM (⟦ Equiv.symm d ⟧ z)) (ud_n (⟦ d ⟧ (uM l)))
+            ∙ ap dM (Equiv.symm_apply_apply d (uM l))
+            ∙ du_m l))
+          (in_all λ l. in_eq (
+            ap (λ z. dN (⟦ d ⟧ z)) (ud_m (⟦ Equiv.symm d ⟧ (uN l)))
+            ∙ ap dN (Equiv.apply_symm_apply d (uN l))
+            ∙ du_n l));
+    map_rel_iff'' =
+        unfold DFunLike.coe in
+        λ a b.
+          let q : (dM (uM a)).0 ≤ (dM (uM b)).0 ↔ dM (uM a) ≤ dM (uM b) = Subtype.coe-le-coe in
+          Iff.trans (Iff.symm Subtype.coe-le-coe) (
+            Iff.trans Associates.mk-le-mk_iff_dvd (
+              Iff.trans (hd (uM a) (uM b)) (
+                Iff.trans (Iff.symm Associates.mk-le-mk_iff_dvd)
+                  (Iff.trans q (rw (du_m a, du_m b) Iff.rfl)))));
+  }
+    where
+      me_m : (a : Associates M) → Associates.mk (⟦ associates_equiv_of_unique_units {α = M} ⟧ a) ≡ a
+      me_m a =
+          ap Associates.mk (associates_equiv_of_unique_units_apply a)
+          ∙ out_eq (associates_equiv_of_unique_units-left_inv a)
+
+      me_n : (a : Associates N) → Associates.mk (⟦ associates_equiv_of_unique_units {α = N} ⟧ a) ≡ a
+      me_n a =
+          ap Associates.mk (associates_equiv_of_unique_units_apply a)
+          ∙ out_eq (associates_equiv_of_unique_units-left_inv a)
+
+      uM : ↥ Set.Iic (Associates.mk m) → Subtype λ l. l ∣ᵖ m
+      uM l = (⟦ associates_equiv_of_unique_units {α = M} ⟧ l.0,
+          let h : Associates.mk (⟦ associates_equiv_of_unique_units {α = M} ⟧ l.0)
+                ≤ Associates.mk m =
+              rw (me_m l.0) (Set.mem-Iic.0 l.1) in
+            Associates.mk-le-mk_iff_dvd.0 h)
+
+      uN : ↥ Set.Iic (Associates.mk n) → Subtype λ l. l ∣ᵖ n
+      uN l = (⟦ associates_equiv_of_unique_units {α = N} ⟧ l.0,
+          let h : Associates.mk (⟦ associates_equiv_of_unique_units {α = N} ⟧ l.0)
+                ≤ Associates.mk n =
+              rw (me_n l.0) (Set.mem-Iic.0 l.1) in
+            Associates.mk-le-mk_iff_dvd.0 h)
+
+      dM : (Subtype λ l. l ∣ᵖ m) → ↥ Set.Iic (Associates.mk m)
+      dM y = (Associates.mk y.0, Set.mem-Iic.1 (Associates.mk-le-mk_iff_dvd.1 y.1))
+
+      dN : (Subtype λ l. l ∣ᵖ n) → ↥ Set.Iic (Associates.mk n)
+      dN y = (Associates.mk y.0, Set.mem-Iic.1 (Associates.mk-le-mk_iff_dvd.1 y.1))
+
+      ud_m : (y : Subtype λ l. l ∣ᵖ m) → uM (dM y) ≡ y
+      ud_m y = Subtype.ext (
+          associates_equiv_of_unique_units_apply _
+          ∙ out_eq (associates_equiv_of_unique_units-right_inv y.0))
+
+      ud_n : (y : Subtype λ l. l ∣ᵖ n) → uN (dN y) ≡ y
+      ud_n y = Subtype.ext (
+          associates_equiv_of_unique_units_apply _
+          ∙ out_eq (associates_equiv_of_unique_units-right_inv y.0))
+
+      du_m : (l : ↥ Set.Iic (Associates.mk m)) → dM (uM l) ≡ l
+      du_m l = Subtype.ext (me_m l.0)
+
+      du_n : (l : ↥ Set.Iic (Associates.mk n)) → dN (uN l) ≡ l
+      du_n l = Subtype.ext (me_n l.0)
+
+mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ {N : Type κ} ⦃cN : Coded N⦄
+    ⦃mN : CommMonoidWithZero N⦄ ⦃ssM : Subsingleton (M ˣ)⦄ ⦃ssN : Subsingleton (N ˣ)⦄ {m : M}
+    {n : N} {d : Subtype (λ (l : M). l ∣ᵖ m) ≃ Subtype λ (l : N). l ∣ᵖ n}
+    (hd : (l l' : Subtype λ (l : M). l ∣ᵖ m) → (⟦ d ⟧ l).0 ∣ (⟦ d ⟧ l').0 ↔ l.0 ∣ l'.0) where
+  pub mk_factor_order_iso_of_factor_dvd_equiv_apply_coe : (l : ↥ (Set.Iic (Associates.mk m)))
+      → (⟦ mk_factor_order_iso_of_factor_dvd_equiv hd ⟧ l).0
+        ≡ Associates.mk
+            (⟦ d ⟧ (⟦ associates_equiv_of_unique_units {α = M} ⟧ l.0,
+              mk_factor_order_iso_of_factor_dvd_equiv-equiv_apply_dvd l)).0
+  unfolding DFunLike.coe Quotient.mk mk_factor_order_iso_of_factor_dvd_equiv
+  mk_factor_order_iso_of_factor_dvd_equiv_apply_coe l = refl
+
+  pub mk_factor_order_iso_of_factor_dvd_equiv_symm_apply_coe : (l : ↥ (Set.Iic (Associates.mk n)))
+      → (⟦ RelIso.symm (mk_factor_order_iso_of_factor_dvd_equiv hd) ⟧ l).0
+        ≡ Associates.mk
+            (⟦ Equiv.symm d ⟧ (⟦ associates_equiv_of_unique_units {α = N} ⟧ l.0,
+              mk_factor_order_iso_of_factor_dvd_equiv-equiv_apply_dvd l)).0
+  unfolding DFunLike.coe RelIso.symm mk_factor_order_iso_of_factor_dvd_equiv
+  mk_factor_order_iso_of_factor_dvd_equiv_symm_apply_coe l = refl
+
+mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄
+    {N : Type κ} ⦃cN : Coded N⦄ ⦃mN : CommMonoidWithZero N⦄ ⦃ssM : Subsingleton (M ˣ)⦄
+    ⦃ssN : Subsingleton (N ˣ)⦄ ⦃ufmM : UniqueFactorizationMonoid M⦄
+    ⦃ufmN : UniqueFactorizationMonoid N⦄ {m p : M} {n : N} (hm : m ≢ 𝟘) (hn : n ≢ 𝟘)
+    (hp : p ∈ UniqueFactorizationMonoid.normalized_factors m)
+    {d : Subtype (λ (l : M). l ∣ᵖ m) ≃ Subtype λ (l : N). l ∣ᵖ n}
+    (hd : (l l' : Subtype λ (l : M). l ∣ᵖ m) → (⟦ d ⟧ l).0 ∣ (⟦ d ⟧ l').0 ↔ l.0 ∣ l'.0) where
+  pub mem-normalized_factors_factor_dvd-iso_of_mem-normalized_factors :
+      (⟦ d ⟧ (p, UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).0
+      ∈ UniqueFactorizationMonoid.normalized_factors n
+  mem-normalized_factors_factor_dvd-iso_of_mem-normalized_factors =
+      let hP : Associates.mk p ∈ UniqueFactorizationMonoid.normalized_factors (Associates.mk m) =
+        obtain
+          (UniqueFactorizationMonoid.exists_mem-normalized_factors_of_dvd
+            (Associates.mk-ne-zero.1 hm)
+            (Prime.irreducible (Associates.Prime-mk.1
+                (UniqueFactorizationMonoid.Prime-of_normalized_factor p hp)))
+            (Associates.mk-dvd-mk.1 (UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)))
+          λ q h. rw (Associated.iff_eq.0 h.1) h.0 in
+      let P = rw (mk_factor_order_iso_of_factor_dvd_equiv_apply_coe hd) at (
+        map-Prime_of_factor_OrderIso (Associates.mk-ne-zero.1 hn) hP
+          (mk_factor_order_iso_of_factor_dvd_equiv hd)) in
+      let Q =
+        g _ (Associates.Prime-mk.0 P)
+          (rw (associates_equiv_of_unique_units_apply, Associates.out-mk, normalize-eq) refl) in
+      obtain
+        (UniqueFactorizationMonoid.exists_mem-normalized_factors_of_dvd hn (Prime.irreducible Q)
+          (⟦ d ⟧ (p, UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).1)
+        λ q h. rw (Associated.iff_eq.0 h.1) h.0
+    where
+      g : (x : Subtype λ l. l ∣ᵖ m)
+          → Prime (⟦ d ⟧ x).0
+          → x.0 ≡ p
+          → Prime (⟦ d ⟧ (p, UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).0
+      g x h e = subst (λ y. Prime (⟦ d ⟧ y).0) (Subtype.ext e) h
+
+  pub emultiplicity_factor_dvd-iso-eq-emultiplicity_of_mem-normalized_factors :
+      emultiplicity (⟦ d ⟧ (p, UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp)).0 n
+      ≡ emultiplicity p m
+  unfolding DFunLike.coe MulEquiv.symm Set Set.Iic associates_equiv_of_unique_units ◌∈ᵖ◌ ◌≤ᵖ◌
+  emultiplicity_factor_dvd-iso-eq-emultiplicity_of_mem-normalized_factors =
+      sym
+        let e = associates_equiv_of_unique_units {α = M} in
+          let pp = ⟦ MulEquiv.symm e ⟧ p in
+          let H = UniqueFactorizationMonoid.dvd_of_mem-normalized_factors hp in
+          let hq : ⟦ e ⟧ pp ∣ m =
+            rw (associates_equiv_of_unique_units_symm_apply, associates_equiv_of_unique_units_apply,
+                Associates.out-mk, normalize-eq)
+              H in
+          let h₁ = Associates.mk-le-mk_of_dvd H in
+          let hl : pp ≤ Associates.mk m = rw associates_equiv_of_unique_units_symm_apply h₁ in
+          let φ = mk_factor_order_iso_of_factor_dvd_equiv {d = d} hd in
+          let this' : Associates.mk (⟦ d ⟧ (⟦ e ⟧ pp, hq)).0 ≡ (⟦ φ ⟧ (pp, hl)).0 =
+            rw (mk_factor_order_iso_of_factor_dvd_equiv_apply_coe hd (pp, hl)) refl in
+          let this : emultiplicity (Associates.mk p) (Associates.mk m)
+              ≡ emultiplicity (Associates.mk (⟦ d ⟧ (⟦ e ⟧ pp, hq)).0) (Associates.mk n) =
+            rw this' (
+              emultiplicity_prime_eq-emultiplicity-image_by_factor_OrderIso
+                (Associates.mk-ne-zero.1 hn)
+                (obtain
+                  (UniqueFactorizationMonoid.exists_mem-normalized_factors_of_dvd
+                    (Associates.mk-ne-zero.1 hm)
+                    (Prime.irreducible (Associates.Prime-mk.1
+                        (UniqueFactorizationMonoid.Prime-of_normalized_factor p hp)))
+                    h₁)
+                  λ _ (hq₀, hq'). rw (Associated.iff_eq.0 hq') hq₀)
+                φ) in
+          simp (emultiplicity-mk-eq-emultiplicity,
+              ap_proof (Subtype.mk {p = ◌∣ᵖ m}) {b = p}
+                (rw (associates_equiv_of_unique_units_symm_apply,
+                  associates_equiv_of_unique_units_apply, Associates.out-mk, normalize-eq))
+                hq)
+            at this
 
 -- ── rulesets
-pub ruleset simps = (Polynomial.asc_pochhammer-smeval-cast, Ring.smeval-asc_pochhammer-succ-neg,
-    Ring.smeval-asc_pochhammer_self_neg, Ring.multichoose-one_right', Ring.choose-zero-succ,
-    Ring.multichoose-eq-multichoose, Ring.multichoose-zero_right', Ring.multichoose-zero-succ,
-    Ring.multichoose-one, Ring.smeval-asc_pochhammer-neg_of_lt, Ring.multichoose-neg_of_lt,
-    Ring.choose-one_right', Ring.multichoose-neg-succ, Ring.choose-zero_right')
+pub ruleset simps = (mk_factor_order_iso_of_factor_dvd_equiv_apply_coe,
+    mk_factor_order_iso_of_factor_dvd_equiv_symm_apply_coe)

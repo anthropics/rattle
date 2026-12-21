@@ -1,39 +1,118 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-ghost { from Rattle.engine.specs.Table use Table };
-ghost { from RattleLemmas.Tests use IsTrue };
+//! Decides which slots to attempt next. The results don't depend on it, so its contracts say only
+//! that it hands a slot out once.
 
-use crate::key::QueryKey;
+ghost {
+  from Rattle.engine.specs.Internal.Schedule use
+    AreQueuedOnce, AreTaken, IsIdle, Moves, Queues, SameWaiters, after_start, count_started, idle,
+    queued, status, taken
+};
 
-/// A program's keys and values, the contracts of its queries, and when a value counts as the same.
-pub trait Rules: Drop + Send + Sync {
-    type Key: QueryKey + Send + Sync;
+use crate::key::{Slot, SlotId};
+use base::IdVec;
+use std::marker::Model;
+use std::mem;
 
-    type Value: Drop + Send + Sync;
+#[derive(Drop)]
+pub(crate) struct Schedule {
+    ready: Vec<SlotId>,
 
-    /// This key may be set to this value, as an input.
-    ghost can_set: { Self-Key → Self-Value → Type 0 };
+    /// For each slot in progress, the slots that are blocked on it.
+    waiters: IdVec<Slot, Option<Vec<SlotId>>>,
 
-    /// Having read this table, the query may return this value.
-    ghost computes: { Table Self-Key Self-Value → Self-Key → Self-Value → Type 0 };
+    /// How many slots are in progress.
+    in_progress: usize,
+    ghost invariant: {
+        AreQueuedOnce ready waiters
+          × (in_progress ≡ count_started waiters)
+    },
+}
 
-    /// Having read this table, the first query can't go on without the second.
-    ghost needs: { Table Self-Key Self-Value → Self-Key → Self-Key → Type 0 };
+impl Model for Schedule {
+    ghost Value = { Queues };
 
-    /// The first key may be asked for only once the second is set. An input is never unset.
-    ///
-    /// A key that presumes itself is never run.
-    ghost presumes: { Self-Key → Self-Key → Type 0 };
+    ghost Schedule = {
+        λ ready waiters in_progress. record { ready = ready; waiters = waiters }
+    };
+}
 
-    /// The first key may hold this value only once the second is set, as where the value names it.
-    ghost names: { Self-Key → Self-Value → Self-Key → Type 0 };
+impl Schedule {
+    pub(crate) fn new() -> Schedule
+        ensures { IsIdle result }
+    {
+        Schedule {
+            ready: Vec::new(),
+            waiters: IdVec::new(),
+            in_progress: 0,
+        }
+    }
 
-    /// Whether the engine can keep `old` in place of `new`, and so not rerun the queries that read it.
-    fn is_unchanged(key: Self::Key, old: &Self::Value, new: &Self::Value) -> bool
-        ensures {
-            IsTrue result
-            → (reads : _) → computes reads key new.now
-            → computes reads key old.now
-        };
+    /// Starts on the slot, unless it is in progress already.
+    pub(crate) fn start(&mut self, slot: SlotId)
+        ensures { Moves self.old slot (after_start (status self.old slot)) self.new }
+    {
+        make_room(&mut self.waiters, slot);
+
+        if self.waiters.at(slot).is_none() {
+            *self.waiters.at_mut(slot) = Some(Vec::new());
+            self.in_progress += 1;
+            self.ready.push(slot);
+        }
+    }
+
+    /// Tries `slot` again once `blocker` is no longer in progress.
+    pub(crate) fn wait(&mut self, slot: SlotId, blocker: SlotId)
+        requires { status self.old slot ≡ taken }
+        ensures { Moves self.old slot queued self.new }
+    {
+        make_room(&mut self.waiters, blocker);
+
+        match self.waiters.at_mut(blocker) {
+            Some(waiters) => waiters.push(slot),
+
+            // It finished earlier in the same wave.
+            None => self.ready.push(slot),
+        }
+    }
+
+    pub(crate) fn finish(&mut self, slot: SlotId)
+        requires { status self.old slot ≡ taken }
+        ensures { Moves self.old slot idle self.new }
+    {
+        let mut waiters = self.waiters.at_mut(slot).take().unwrap();
+        self.in_progress -= 1;
+        self.ready.append(&mut waiters);
+    }
+
+    /// Once nothing is ready, a slot that is still in progress is waiting on a cycle.
+    pub(crate) fn give_up_on_stuck_slots(&mut self)
+        ensures { IsIdle self.new }
+    {
+        if self.in_progress > 0 {
+            *self = Schedule::new();
+        }
+    }
+
+    pub(crate) fn has_ready(&self) -> bool {
+        !self.ready.is_empty()
+    }
+
+    pub(crate) fn take_ready(&mut self) -> Vec<SlotId>
+        ensures taken { AreTaken self.new result }
+        ensures idle { (slot : ℕ) → status self.old slot ≡ idle → status self.new slot ≡ idle }
+    {
+        mem::replace(&mut self.ready, Vec::new())
+    }
+}
+
+fn make_room(waiters: &mut IdVec<Slot, Option<Vec<SlotId>>>, slot: SlotId)
+    ensures room { slot < length waiters.new }
+    ensures fits { length waiters.new < 0x1_0000_0000 }
+    ensures same { SameWaiters waiters.old waiters.new }
+{
+    'grow: while waiters.len() <= slot.index() {
+        waiters.push(None);
+    }
 }

@@ -1,146 +1,150 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A data type's PARAMETER that is not the same wherever the type occurs in its constructors' types:
--- 'all : (σ : S) → Fm Δ (σ ∷ Γ) → Fm Δ Γ' has Fm at 'σ ∷ Γ'. Agda allows that in a constructor's
--- arguments. antt allows it nowhere ('NotASignature: … what varies between constructors is an
--- INDEX'). That parameter and all after it
--- are printed as indices: 'data Lang-Fm (S : Type 0) (Δ : Lang-Ctx S) : (Γ : Lang-Ctx S) → Type 0',
--- and each constructor binds '{Γ : Lang-Ctx S}'. A use of a constructor has nothing written there.
-module VariedParameter where
-
+-- A 'with' whose branch matches 'refl' and so DETERMINES a variable of the parent's clause, or
+-- matches a constructor on one. The with-function has that variable, and every variable whose
+-- type mentions it, as arguments OF ITS OWN (src/withs.rs stays_own; fixtures/slips/README.md)
+module WithDetermines where
 open import Base
 
-data List (A : Set) : Set where
-  []  : List A
-  _∷_ : A → List A → List A
-
-infixr 5 _∷_
-
-data _∈_ {A : Set} (x : A) : List A → Set where
-  here  : ∀ {xs} → x ∈ (x ∷ xs)
-  there : ∀ {y xs} → x ∈ xs → x ∈ (y ∷ xs)
-
 plus : ℕ → ℕ → ℕ
-plus zero n = n
+plus zero    n = n
 plus (suc m) n = suc (plus m n)
 
-data Both (A B : Set) : Set where
-  both : A → B → Both A B
+dbl : ℕ → ℕ
+dbl n = plus n n
 
--- in a section: the section's parameter comes first and stays a parameter
-module Lang (S : Set) where
+even? : ℕ → Bool
+even? zero          = true
+even? (suc zero)    = false
+even? (suc (suc n)) = even? n
 
-  Ctx : Set
-  Ctx = List S
+data T : Set where
+  lf   : ℕ → T
+  node : T → T → T
 
-  -- Δ stays a parameter, Γ varies
-  data Fm (Δ : Ctx) (Γ : Ctx) : Set where
-    var  : ∀ {σ} → σ ∈ Γ → Fm Δ Γ
-    rel  : ∀ {σ} → σ ∈ Δ → Fm Δ Γ
-    _∧_  : Fm Δ Γ → Fm Δ Γ → Fm Δ Γ
-    all  : (σ : S) → Fm Δ (σ ∷ Γ) → Fm Δ Γ
+data Cmp (i n : ℕ) : Set where
+  differ : Cmp i n
+  same   : i ≡ n → Cmp i n
 
-  -- its one parameter varies, and a field has another type of the kind at a closed context
-  data Sch (Δ : Ctx) : Set where
-    fo   : Fm Δ [] → Sch Δ
-    all² : (π : S) → Sch (π ∷ Δ) → Sch Δ
+-- a comparison that computes. (Its own 'with' makes no cycle: the recursive call is the
+-- matched value, and the function Agda makes for the 'with' does not call 'cmp'.)
+cmp : (i n : ℕ) → Cmp i n
+cmp zero    zero    = same refl
+cmp zero    (suc n) = differ
+cmp (suc i) zero    = differ
+cmp (suc i) (suc n) with cmp i n
+... | differ    = differ
+... | same refl = same refl
 
-  Idx : Ctx → Set
-  Idx Γ = ∀ {σ} → σ ∈ Γ → ℕ
+-- (a) 'same refl' determines the clause's LAST variable, n (n ≔ i, on the equality's index
+-- side): the with-function keeps n as an argument of its own and takes l, r and i from the
+-- clause
+reach : T → ℕ → ℕ → ℕ
+reach (lf v)     i n = plus v (plus (dbl i) n)
+reach (node l r) i n with cmp i n
+... | differ    = reach l i (suc n)
+... | same refl = suc (reach r i i)
 
-  none : Idx []
-  none ()
+data Tag (i : ℕ) : Set where
+  tag : ℕ → Tag i
 
-  under : ∀ {Γ τ} → Idx Γ → Idx (τ ∷ Γ)
-  under ι here      = zero
-  under ι (there v) = suc (ι v)
+untag : {i : ℕ} → Tag i → ℕ
+untag (tag m) = m
 
-  up : ∀ {Γ} → Idx Γ → Idx Γ
-  up ι v = suc (ι v)
+retag : {i j : ℕ} → Tag i → Tag j
+retag (tag m) = tag m
 
-  -- hidden contexts; the arguments typed by them stand BEFORE the formula; the call changes them
-  enc : ∀ {Δ Γ} → Idx Γ → Idx Δ → Fm Δ Γ → ℕ
-  enc ι κ (var v)   = ι v
-  enc ι κ (rel v)   = suc (suc (suc (κ v)))
-  enc ι κ (φ ∧ ψ)   = plus (enc ι κ φ) (enc ι κ ψ)
-  enc ι κ (all σ φ) = enc (under ι) (up κ) φ
+-- (b) n stands BEFORE i, so 'same refl' determines i (i ≔ n, on the equality's parameter side),
+-- in the MIDDLE of the clause's variables; h's type mentions i, d's does not: the with-function
+-- keeps i and h and takes l, r, n and d. The weights (v + 2n + 4i + 8d + 16h) tell exchanges apart
+span : T → (n i d : ℕ) → Tag i → ℕ
+span (lf v)     n i d h =
+  plus v (plus (dbl n) (plus (dbl (dbl i)) (plus (dbl (dbl (dbl d))) (dbl (dbl (dbl (dbl (untag h))))))))
+span (node l r) n i d h with cmp i n
+... | differ    = span l n (suc i) d (retag h)
+... | same refl = suc (span r n n d h)
 
-  encS : ∀ {Δ} → Idx Δ → Sch Δ → ℕ
-  encS κ (fo φ)     = enc none κ φ
-  encS κ (all² π s) = encS (under κ) s
+infixr 4 _,_
+record Σ′ (A : Set) (B : A → Set) : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : B fst
+open Σ′
 
--- the formula FIRST, the argument typed by its context after it; the result a type; a call under a binder
-module Truth (S : Set) (El : S → Set) where
-  open Lang S
+data Chain : ℕ → Set where
+  stop : Chain zero
+  link : {m m′ : ℕ} (c : Chain m) (e : suc m ≡ m′) → Chain m′
 
-  Env : Ctx → Set
-  Env Γ = ∀ {σ} → σ ∈ Γ → El σ
+-- what 'e' says, as a pair of a number and an equation about m′
+inv : {m m′ : ℕ} → suc m ≡ m′ → Σ′ ℕ (λ k → suc k ≡ m′)
+inv {m} e = m , e
 
-  ε : Env []
-  ε ()
+-- (c) two matched values; 'refl' inside a declared pair's pattern determines the HIDDEN m′
+-- (m′ ≔ suc k), which stands BEFORE the recursive field c; e's type mentions m′: the
+-- with-function keeps m′ and e and takes m, c and a
+weigh : {m′ : ℕ} → Chain m′ → ℕ → ℕ
+weigh stop       a = a
+weigh (link c e) a with inv e | even? a
+... | k , refl | true  = plus (dbl k) (weigh c (suc a))
+... | k , refl | false = suc (weigh c a)
 
-  _▸_ : ∀ {Γ τ} → Env Γ → El τ → Env (τ ∷ Γ)
-  (γ ▸ x) here      = x
-  (γ ▸ x) (there v) = γ v
+-- (d) a with-clause MATCHES on a variable of the parent's clause, b, by its constructors: the
+-- with-function keeps b as an argument of its own and takes l, r and a from the clause
+tilt : T → Bool → ℕ → ℕ
+tilt (lf v)     b     a = plus v a
+tilt (node l r) b     a with even? a
+tilt (node l r) true  a | true  = tilt l false (suc a)
+tilt (node l r) false a | true  = dbl (tilt r true (suc a))
+tilt (node l r) b     a | false = suc (tilt r b (suc a))
 
-  Tr : ∀ {Δ Γ} → Fm Δ Γ → Env Γ → Set
-  Tr (var v)   γ = γ v ≡ γ v
-  Tr (rel v)   γ = ℕ
-  Tr (φ ∧ ψ)   γ = Both (Tr φ γ) (Tr ψ γ)
-  Tr (all σ φ) γ = (x : El σ) → Tr φ (γ ▸ x)
+one two three four five six : ℕ
+one   = suc zero
+two   = suc one
+three = suc two
+four  = suc three
+five  = suc four
+six   = suc five
 
--- the parameter that varies is NOT the last: the one after it becomes an index with it
-data Mid (xs : List ℕ) (n : ℕ) : Set where
-  stop : Mid xs n
-  more : Mid (n ∷ xs) n → Mid xs n
+-- 1 ≠ 2: reach (lf 1) 1 3 = 1 + (2 + 3) = 6
+reach-it : reach (node (lf one) (lf five)) one two ≡ six
+reach-it = refl
 
-len : List ℕ → ℕ
-len []       = zero
-len (x ∷ xs) = suc (len xs)
+-- 2 = 2 twice: 2 + reach (lf 3) 2 2 = 2 + (3 + (4 + 2)) = 11
+reach-it′ : reach (node (lf one) (node (lf two) (lf three))) two two ≡ suc (dbl five)
+reach-it′ = refl
 
-mid : ∀ {xs n} → Mid xs n → ℕ
-mid {xs} {n} stop = plus n (len xs)
-mid (more m)      = mid m
+-- 0 ≠ 1: span (lf 1) 1 1 1 (tag 1) = 1 + 2 + 4 + 8 + 16 = 31
+span-it : span (node (lf one) (lf zero)) one zero one (tag one) ≡ suc (dbl (plus (dbl five) five))
+span-it = refl
 
--- the parameter that varies is HIDDEN: antt has no hidden index, so it is written at every use of the type
-data Hid {xs : List ℕ} : Set where
-  hstop : Hid
-  hmore : (k : ℕ) → Hid {k ∷ xs} → Hid {xs}
+-- 1 = 1: 1 + span (lf 2) 1 1 0 (tag 1) = 1 + (2 + 2 + 4 + 0 + 16) = 25
+span-it′ : span (node (lf one) (lf two)) one one zero (tag one) ≡ suc (dbl (dbl six))
+span-it′ = refl
 
-hid : ∀ {xs} → Hid {xs} → ℕ
-hid {xs} hstop = len xs
-hid (hmore k h) = hid h
+c1 : Chain one
+c1 = link stop refl
 
--- a function that calls itself through a function-valued field at another parameter: it is printed by
--- clauses, as over any indexed type, not as one 'elim', whose motive binds no index
-data Bd (x : ℕ) : Set where
-  b0 : Bd x
-  bf : (ℕ → Bd (suc x)) → Bd x
-  bg : ((k : ℕ) → Bd (plus k x)) → Bd x
+c2 : Chain two
+c2 = link c1 refl
 
-bd : ∀ {x} → Bd x → ℕ
-bd {x} b0 = x
-bd (bf f) = bd (f zero)
-bd (bg f) = bd (f (suc (suc zero)))
+-- a = 0 is even, k = 1: 2 + weigh c1 1; 1 is odd: 1 + weigh stop 1 = 2; together 4
+weigh-it : weigh c2 zero ≡ four
+weigh-it = refl
 
--- a control: both parameters are the same everywhere, and stay parameters
-data Uni (xs : List ℕ) (n : ℕ) : Set where
-  ustop : Uni xs n
-  umore : Uni xs n → Uni xs n
+-- a = 1 is odd: 1 + weigh c1 1 = 3
+weigh-it′ : weigh c2 one ≡ three
+weigh-it′ = refl
 
-open Lang Bool
-open Truth Bool (λ _ → ℕ)
+-- a = 0 is even, b = true: tilt (lf 1) false 1 = 2
+tilt-it : tilt (node (lf one) (lf two)) true zero ≡ two
+tilt-it = refl
 
-e-enc : enc {[]} {[]} none none (all true (all false (var (there here) ∧ var here))) ≡ suc zero
-e-enc = refl
-e-encS : encS {[]} none (all² true (all² false (fo (all true (rel (there here) ∧ var here))))) ≡ suc (suc (suc (suc (suc zero))))
-e-encS = refl
-e-tr : Tr {[]} {[]} (all true (all false (var (there here) ∧ var here))) ε
-e-tr = λ x y → both refl refl
-e-mid : mid {[]} {suc zero} (more (more stop)) ≡ suc (suc (suc zero))
-e-mid = refl
-e-hid : hid {[]} (hmore zero (hmore zero (hmore zero hstop))) ≡ suc (suc (suc zero))
-e-hid = refl
-e-bd : bd {zero} (bf (λ _ → bg (λ _ → b0))) ≡ suc (suc (suc zero))
-e-bd = refl
+-- a = 0 is even, b = false: dbl (tilt (lf 2) true 1) = 6
+tilt-it′ : tilt (node (lf one) (lf two)) false zero ≡ six
+tilt-it′ = refl
+
+-- a = 1 is odd: 1 + tilt (lf 2) true 2 = 5
+tilt-odd : tilt (node (lf one) (lf two)) true one ≡ five
+tilt-odd = refl

@@ -3,30 +3,31 @@
 
 #![dialect(Rust)]
 
+// Answers that don't fit the first buffer.
+
+use std::os::unix::fs::symlink;
 use std::{env, fs, io};
-
-fn removed_while_listed() -> io::Result<()> {
-    fs::create_dir("gone")?;
-    let mut entries = fs::read_dir("gone")?;
-    fs::remove_dir("gone")?;
-    println!("{:?}", entries.next());
-    Ok(())
-}
-
-fn replaced_while_listed() -> io::Result<()> {
-    fs::create_dir("logs")?;
-    fs::write("logs/today", "1")?;
-    let entry = fs::read_dir("logs")?.next().unwrap()?;
-
-    fs::rename("logs", "old")?;
-    fs::create_dir("logs")?;
-    fs::write("logs/today", "22222")?;
-    println!("{entry:?} {}", entry.metadata()?.len());
-    Ok(())
-}
 
 fn main() -> io::Result<()> {
     env::set_current_dir(env::args().nth(1).unwrap())?;
-    removed_while_listed()?;
-    replaced_while_listed()
+    for size in [1, 255, 256, 257, 1023] {
+        let target = "t".repeat(size);
+        symlink(&target, "link")?;
+        println!("{size} {}", fs::read_link("link")?.to_str() == Some(target.as_str()));
+        fs::remove_file("link")?;
+    }
+
+    let (name, mut expected) = ("d".repeat(100), env::current_dir()?);
+    for _ in 0..4 {
+        fs::create_dir(&name)?;
+        env::set_current_dir(&name)?;
+        expected.push(&name);
+        println!("{}", env::current_dir()? == expected);
+    }
+
+    for index in 0..300 {
+        fs::write(format!("file_{index}"), "")?;
+    }
+    println!("{}", fs::read_dir(".")?.count());
+    Ok(())
 }

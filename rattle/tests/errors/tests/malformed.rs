@@ -1,14 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this condition is malformed
+ --> malformed.rs:4:1
+  |
+4 | #[cfg(unix, windows)]
+  | ^^^^^^^^^^^^^^^^^^^^^
 
-#[cfg(unix, windows)]
-fn two() {}
+error: this condition is malformed
+ --> malformed.rs:7:1
+  |
+7 | #[cfg(not())]
+  | ^^^^^^^^^^^^^
 
-#[cfg(not())]
-fn none() {}
+error: this condition is malformed
+  --> malformed.rs:10:1
+   |
+10 | #[cfg(some(unix))]
+   | ^^^^^^^^^^^^^^^^^^
 
-#[cfg(some(unix))]
-fn unknown() {}
+error: this condition is malformed
+  --> malformed.rs:13:1
+   |
+13 | #[cfg(target_pointer_width = 64)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-#[cfg(target_pointer_width = 64)]
-fn unquoted() {}
+found 4 errors

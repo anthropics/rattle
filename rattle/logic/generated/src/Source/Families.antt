@@ -1,134 +1,162 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Associated types that take types. A bound asks only for the partial triples of their bounds' methods.
-mod Families {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleDescriptions.Function {𝓁} use part_is
-from RattleDescriptions.Generics.Family {𝓁} use
-    Decoders, IsGiven, Many, applied, decoders_of, each_of, family_lasts, family_lives,
-    family_method, family_parts, nth_of, takes_arguments, unnamed
-pub from RattleDescriptions.Generics.Family {𝓁} use
-    Family, FamilyMembers, FamilyWitness, decoders_in, values_in
-from RattleDescriptions.Generics.Picked {𝓁} use Picked, in_mir
-from RattleGenerated.Source.GenericMethods {𝓁} use Requirement, all_of
-from RattleGenerated.Source.Traits {𝓁} use Also, Implied, Method, Witness, method_callable, relax
-from RattleGenerated.Source.Types {𝓁} use Context, Ty, everywhere, outside_calls, source_in
-from RattleLanguage.Types use Concrete, Declarations
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use Name
+-- A signature and its clauses.
+mod Functions {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleDenotation.Platform use Exchange
+from RattleDescriptions.Callable {𝓁} use Callable, Over, Regions, callable
+from RattleDescriptions.Calls use Receiver, ThisCall
+from RattleDescriptions.Io {𝓁} use AtReturn, callable_with_io
+from RattleDescriptions.Io.Sessions use Step
+from RattleDescriptions.Mode {𝓁} use Effects, at_some, in_both, panics_only_if
+from RattleDescriptions.Spec {𝓁} use OfRuns
+from RattleGenerated.Source.Types {𝓁} use Context, Region, Ty, source_in, values_of
+from RattleOwnership.Lifetime use Lifetime
 from RattleOwnership.Source {𝓁} use SourceType
 from std.List use List, [], map, ◌∷◌
-from std.Path use ◌≡◌
-pub from std.Path use refl
 
-abbrev pub each_value : (others : ℕ) → Many others Ty → Many others (Type 0)
-each_value others = each_of others λ (T : Ty). T.Value
+pub record Signature : Type (𝓁 + 1) where
+  pub receiver : Receiver
+  pub lifetime_count : ℕ
+  -- In each pair, the second outlives the first.
+  pub outlives : List (Region × Region)
+  pub parameters : List Ty
+  pub result : Ty
 
-pub record TyFamily (others : ℕ) : Type (𝓁 + 1) where
-  pub Value : Many others (Type 0) → Type 0
-  pub read : (all : Many others Ty) → Declarations → Ends → Model → Value (each_value others all)
-  pub name : Many others Ty → Context → Name
+abbrev pub Curried {ℓ} : List (Type 0) → Type ℓ → Type ℓ
+Curried [] A = A
+Curried (first ∷ rest) A = first → Curried rest A
 
-abbrev pub given_types : (others : ℕ) → TyFamily others → Many others Ty → Ty
-given_types others it all = record {
-  Value = it.Value (each_value others all);
-  read = it.read all;
-  name = it.name all;
-}
+abbrev pub map_curried {ℓ ℓ'} :
+    {A : Type ℓ} {B : Type ℓ'} (all : List (Type 0)) → (A → B) → Curried all A → Curried all B
+map_curried [] f it = f it
+map_curried (_ ∷ rest) f it = λ x. map_curried rest f (it x)
 
--- What an impl gives. The last two are `λ _ _. refl`, from which antt finds `Value`, and `λ _ it. it`.
-abbrev pub written_family :
-    (others : ℕ) (at : Many others Ty → Ty) {Value : Many others (Type 0) → Type 0}
-    → ((all : Many others (Type 0)) (decoders : Decoders others all)
-        → Value all ≡ (at (each_of others everywhere (unnamed others all decoders))).Value)
-    → ((all : Many others Ty) → (at all).Value → Value (each_value others all))
-    → TyFamily others
-written_family _ at {Value} _ reads = record {
-  Value = Value;
-  read = λ all D π m. reads all ((at all).read D π m);
-  name = λ all. (at all).name;
-}
+-- A clause about a call's arguments.
+abbrev pub Condition : (parameters : List (Type 0)) → Type (𝓁 + 1)
+Condition parameters = ThisCall → Curried parameters (Type 𝓁)
 
-abbrev pub nth_type : (others : ℕ) → Many others Ty → ℕ → Ty
-nth_type = nth_of Ty
+abbrev pub ConditionOn : Signature → Type (𝓁 + 1)
+ConditionOn s = Condition (values_of s.parameters)
 
--- One that a bound leaves open.
-abbrev pub taking_types : (others : ℕ) → Family others → TyFamily others
-taking_types others it = record {
-  Value = it.Value;
-  read = λ all D.
-      it.decode (each_value others all)
-        (decoders_of others (λ (T : Ty). T.Value) (λ T. T.read D) all);
-  name = λ all context. it.name (each_of others (source_in context) all);
-}
+-- When a call may do each operation.
+abbrev pub Limit : (parameters : List (Type 0)) → Type (𝓁 + 1)
+Limit parameters = ThisCall → Curried parameters Effects
 
--- ---- One of its bounds, at the arguments that are picked
+abbrev pub LimitOn : Signature → Type (𝓁 + 1)
+LimitOn s = Limit (values_of s.parameters)
 
-abbrev pub first_types : (others : ℕ) → Picked → Many others SourceType
-first_types zero picked = picked.types 0
-first_types (suc others) picked =
-    (picked.types 0, first_types others (record picked { types = λ n. picked.types (suc n) }))
+abbrev pub constantly : (parameters : List (Type 0)) → Type 𝓁 → Curried parameters (Type 𝓁)
+constantly [] claim = claim
+constantly (_ ∷ rest) claim = λ _. constantly rest claim
 
-abbrev pub first_in_mir : (count : ℕ) → (ℕ → Concrete) → List Concrete
-first_in_mir zero _ = []
-first_in_mir (suc count) each = each 0 ∷ first_in_mir count λ n. each (suc n)
+abbrev pub AtAll : (parameters : List (Type 0)) → Curried parameters (Type 𝓁) → Type 𝓁
+AtAll [] claim = claim
+AtAll (first ∷ rest) claim = (x : first) → AtAll rest (claim x)
 
-abbrev pub witness_for : FamilyWitness → (others witnesses : ℕ) → Picked → Witness
-witness_for it others witnesses picked _ =
-    it.at (first_in_mir (suc others) (in_mir picked).types)
-      (first_in_mir witnesses picked.witnesses)
+abbrev pub AtSome : (parameters : List (Type 0)) → Curried parameters (Type 𝓁) → Type 𝓁
+AtSome [] claim = claim
+AtSome (first ∷ rest) claim = (x : first) × AtSome rest (claim x)
 
--- Its table at those arguments.
-abbrev pub table_for : (table : Witness) → List Witness → Witness
-table_for table arguments context =
-    applied (table context) (map (λ (it : Witness). it context) arguments)
+abbrev pub whatever_is_passed : (parameters : List (Type 0)) → Effects → Curried parameters Effects
+whatever_is_passed [] effects = effects
+whatever_is_passed (_ ∷ rest) effects = λ _. whatever_is_passed rest effects
 
--- ---- What a bound asks
+abbrev pub each_limit :
+    (parameters : List (Type 0)) → (Effects → Effects) → Curried parameters Effects → Curried parameters Effects
+each_limit [] change it = change it
+each_limit (_ ∷ rest) change it = λ x. each_limit rest change (it x)
 
-abbrev pub being_a_family : (table : Witness) → Requirement
-being_a_family table context = [ takes_arguments (table context) ]
+abbrev pub both_allow : (parameters : List (Type 0))
+    → Curried parameters Effects
+    → Curried parameters Effects
+    → Curried parameters Effects
+both_allow [] a b = in_both a b
+both_allow (_ ∷ rest) a b = λ x. both_allow rest (a x) (b x)
 
-abbrev pub being_a_live_family : (others : ℕ) → Family others → Implied → List Also → Requirement
-being_a_live_family others it _ also context = [ relax context also (family_lasts others it) ]
+abbrev pub at_some_arguments : (parameters : List (Type 0)) → Curried parameters Effects → Effects
+at_some_arguments [] effects = effects
+at_some_arguments (first ∷ rest) effects = at_some first λ x. at_some_arguments rest (effects x)
 
-abbrev pub living_with_arguments : (others : ℕ) → Family others → Requirement
-living_with_arguments others it _ = [ family_lives others it ]
+-- What the clause `panics_only_if` stands for.
+abbrev pub panicking_if :
+    (parameters : List (Type 0)) → Curried parameters (Type 𝓁) → Curried parameters Effects
+panicking_if [] condition = panics_only_if condition
+panicking_if (_ ∷ rest) condition = λ x. panicking_if rest (condition x)
 
-pub record PickedParts : Type (𝓁 + 1) where
-  pub given : List Requirement
-  pub witness : Witness
-  pub parts : List (ℕ × Witness)
+pub record Triple (parameters : List (Type 0)) (Result : Type 0) : Type (𝓁 + 1) where
+  pub Ghosts : Type 𝓁
+  pub requires : Ghosts → Condition parameters
+  pub ensures : Ghosts → ThisCall → Curried parameters (Result → Type 𝓁)
 
-abbrev pub having_parts : (Picked → PickedParts) → Requirement
-having_parts at context =
-    [ family_parts context.declarations (λ picked. all_of (at picked).given context)
-        λ picked.
-          map
-            (λ (part : ℕ × Witness). part_is ((at picked).witness context) part.0 (part.1 context))
-            (at picked).parts ]
+pub record Function : Type (𝓁 + 1) where
+  pub signature : Signature
+  pub triple : Triple (values_of signature.parameters) signature.result.Value
+  pub total_if : triple.Ghosts → ConditionOn signature
+  pub allows : triple.Ghosts → LimitOn signature
 
-pub record MethodOfFamily : Type (𝓁 + 1) where
-  pub given : List Requirement
-  pub witness : Witness
-  pub method : Method
+-- Each is given the events before the call. They take the place of a function's triple.
+pub record IoClauses (s : Signature) : Type (𝓁 + 1) where
+  pub requires : (old : List Exchange) → ConditionOn s
+  pub always : (old : List Exchange) → Step → ConditionOn s
+  pub ensures : (old new : List Exchange)
+      → AtReturn
+      → Curried (values_of s.parameters) (s.result.Value → Type 𝓁)
 
-mod _ (trait index : ℕ) (at : Picked → MethodOfFamily) where
-  pub record MayBeGiven : Type (𝓁 + 1) where
-    pub is_given :
-        IsGiven trait index λ D picked.
-          let context = outside_calls D in
+-- `spec { λ run. .. }`
+abbrev pub SpecOn : Signature → Type (𝓁 + 3)
+SpecOn s =
+    (context : Context) → OfRuns (map (source_in context) s.parameters) (source_in context s.result)
+
+-- This is the identity, at any list that is written out.
+abbrev pub over_sources : (context : Context) (types : List Ty) (A : Type (𝓁 + 1))
+    → Curried (values_of types) A
+    → Over (map (source_in context) types) A
+over_sources _ [] _ clause = clause
+over_sources context (_ ∷ rest) A clause = λ x. over_sources context rest A (clause x)
+
+mod _ (outside : Context) (f : Function) where
+  abbrev pub inside : Regions → Context
+  inside regions = record outside { regions = regions; first_bound = f.signature.lifetime_count }
+
+  abbrev pub outlives_at : Regions → List (Lifetime × Lifetime)
+  outlives_at κ =
+      map (λ (both : Region × Region). (both.0 (inside κ), both.1 (inside κ))) f.signature.outlives
+
+  abbrev pub parameters_at : Regions → List SourceType
+  parameters_at κ = map (source_in (inside κ)) f.signature.parameters
+
+  abbrev pub result_at : Regions → SourceType
+  result_at κ = source_in (inside κ) f.signature.result
+
+  -- `binds` is how many lifetimes a higher-ranked bound adds.
+  abbrev pub callable_of : (binds : ℕ) → Callable
+  callable_of binds =
+      callable f.signature.receiver (f.signature.lifetime_count + binds) outlives_at parameters_at
+        result_at f.triple.Ghosts
+        λ κ ghosts.
+          let over = over_sources (inside κ) f.signature.parameters in
           record {
-            given = all_of (at picked).given context;
-            witness = (at picked).witness context;
-            callable = method_callable context 0 (at picked).method;
+            requires = λ call. over (Type 𝓁) (f.triple.requires ghosts call);
+            ensures =
+                λ call. over (f.signature.result.Value → Type 𝓁) (f.triple.ensures ghosts call);
+            total_if = λ call. over (Type 𝓁) (f.total_if ghosts call);
+            allows = λ call. over Effects (f.allows ghosts call);
           }
 
-abbrev pub having_method : {trait index : ℕ} {at : Picked → MethodOfFamily}
-    → MayBeGiven trait index at
-    → Implied
-    → List Also
-    → Requirement
-having_method law _ also context =
-    [ relax context also (family_method context.declarations law.is_given) ]
+  abbrev pub io_callable_of :
+      (f.triple.Ghosts → IoClauses f.signature) → (Allowed : Step → Type 𝓁) → Callable
+  io_callable_of io Allowed =
+      callable_with_io Allowed f.signature.receiver f.signature.lifetime_count outlives_at
+        parameters_at result_at f.triple.Ghosts
+        λ κ ghosts old.
+          let over = over_sources (inside κ) f.signature.parameters in
+          record {
+            requires = λ call. over (Type 𝓁) ((io ghosts).requires old call);
+            always = λ call now. over (Type 𝓁) ((io ghosts).always old now call);
+            ensures = λ call new.
+                over (f.signature.result.Value → Type 𝓁) ((io ghosts).ensures old new call);
+            total_if = λ call. over (Type 𝓁) (f.total_if ghosts call);
+            allows = λ call. over Effects (f.allows ghosts call);
+          }

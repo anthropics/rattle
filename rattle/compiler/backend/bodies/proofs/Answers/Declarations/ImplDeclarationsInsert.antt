@@ -2,22 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplDeclarationsInsert {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Directory {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-from Rattle.codegen.specs.Internal.Index use Every, IsDeclaredBy
-from Rattle.codegen.specs.Lemmas.Joining use every_split
+use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.mir_library.crate.needs {𝓁} as goal
-from std.Path use subst
+from std.List use ◌∷◌
+from std.Path use ◌≡◌
 
-pub declarations-impl-Declarations-insert-invariant_of-self :
-    goal.declarations-impl-Declarations-insert-invariant_of-self-goal
-declarations-impl-Declarations-insert-invariant_of-self known = record {
-  invariant =
-      let (has_items, in_order) = known.invariant_of-self.invariant in
-      (λ program declares.
-          let (earlier, last) =
-            every_split known.fields_of-self.list known.args.named
-              (subst (Every (IsDeclaredBy program)) known.push.ensures.value declares) in
-          known.add_item.ensures.items program last (has_items program earlier),
-        known.add_item.ensures.in_order in_order);
-}
+pub directory-parts_of-functions-3-preserved : goal.directory-parts_of-functions-3-preserved-goal
+directory-parts_of-functions-3-preserved known =
+    let functions-3-loop = known.functions-3.invariant in
+    let functions-3-steps : known.functions-3.functions-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    loops.counted_step functions-3-loop functions-3-steps grind_qf
+
+pub directory-parts_of-declarations-3-preserved :
+    goal.directory-parts_of-declarations-3-preserved-goal
+directory-parts_of-declarations-3-preserved known =
+    let declarations-3-loop = known.declarations-3.invariant in
+    let declarations-3-steps : known.declarations-3.declarations-iterator
+        ≡ known.in-Some-next.field-0.now ∷ known.borrow-next-2.new =
+      rw known.in-Some-next.is at known.next-2.ensures.value.lower in
+    loops.counted_step declarations-3-loop declarations-3-steps grind_qf

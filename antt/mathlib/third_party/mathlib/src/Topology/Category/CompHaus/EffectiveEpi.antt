@@ -1,206 +1,107 @@
--- Copyright (c) 2023 Adam Topaz. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Adam Topaz, Dagur Asgeirsson
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Effective epimorphisms in `CompHaus`
---
--- This file proves that `EffectiveEpi`, `Epi` and `Surjective` are all equivalent in `CompHaus`.
--- As a consequence we deduce from the material in
--- `mathlib.Topology.Category.CompHausLike.EffectiveEpi` that `CompHaus` is `Preregular`
--- and `Precoherent`.
---
--- We also prove that for a finite family of morphisms in `CompHaus` with fixed
--- target, the conditions jointly surjective, jointly epimorphic and effective epimorphic are all
--- equivalent.
+-- # The forgetful functor from `TopCat ᵒᵖ` to `Frm`
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_sub as Nat-has_sub
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-from mathlib.CategoryTheory.EffectiveEpi.Basic use
-    EffectiveEpi-encodes, EffectiveEpiFamily, EffectiveEpiFamily-encodes, EffectiveEpiFamilyᵖ,
-    EffectiveEpiᵖ, epi_of_effective_epi
-from mathlib.CategoryTheory.EffectiveEpi.Coproduct use effective_epi_desc_of_effective_epi_family
-from mathlib.CategoryTheory.Extensive use
-    FinitaryExtensive-to_finitary_pre_extensive, FinitaryPreExtensive-has_finite_coproducts
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use has_colimits_of_shape_discrete
-from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct-of, sigma_obj
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-from mathlib.CategoryTheory.Sites.Coherent.Basic use Preregular
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, ap, dec, enc, in_all, in_eq, in_ex, obtain, obtain₂, refl, sym,
-    witness₂, Π_encodes, →_encodes, ∀ᵖ, ∃_encodes, ∃₂, ∃₂ᵖ, ∥∥₁_mere, ≡_encodes, ⊤ᵖ, ↥₁◌, ◌↔◌, ◌∙◌,
-    ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Finite, Sigma-coded, Surjectiveᵖ
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+use mathlib.CategoryTheory.ConcreteCategory.Forget.CategoryTheory
+use mathlib.CategoryTheory.Opposites.Quiver
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Category use categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use topological_spaces
+from mathlib.Order.Category.Frm use
+    Frm, Frm-carrier, Frm-carrier-coded, Frm-carrier-type, Frm-category, Frm-coded,
+    Frm-concrete_category, Frm-str
+use mathlib.Order.Category.Frm.Frm
+use mathlib.Order.Hom.BoundedLattice.InfTopHom
+from mathlib.Order.Hom.CompleteLattice use FrameHom-coded
+use mathlib.Order.Hom.CompleteLattice.FrameHom
+use mathlib.Order.Hom.Lattice.InfHom
+from mathlib.Prelude.Base use in_refl, refl, ⇓, ⊤ᵖ, ↥₁◌, ◌∈ᵖ◌, ◌≡◌, ⟨◌⟩
+from mathlib.Prelude.Basic use Order-Frame-to_complete_lattice, Set, ◌ᵒᵖ
 from mathlib.Prelude.Category use
-    Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Discrete-coded, Epi,
-    Epi-encodes, Epiᵖ, HasColimit-encodes, colimit-comp-cocone_point_unique_up_to_iso-hom_assoc,
-    colimit-hom_ext, colimit-is_colimit, colimit-ι-desc, discrete_category,
-    has_colimit_of_has_colimits_of_shape, ⌜◌⌝, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶◌
-from mathlib.Solve.Omega use nat_arith
-from mathlib.Topology.Category.CompHaus.Basic use CompHaus, CompHaus-has_prop_true
-from mathlib.Topology.Category.CompHaus.Limits use
-    CompHaus-has_explicit_finite_coproducts_true, CompHaus-has_explicit_pullbacks_true
+    CategoryStruct-comp, CategoryStruct-id, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵘⁿᵒᵖ₁, ◌⋙◌, ◌⟶◌, ◌⥤◌
+from mathlib.Prelude.Topology use ContinuousMap-coded
+from mathlib.Topology.Category.CompHaus.Basic use comp_haus_to_top
+use mathlib.Topology.Category.CompHaus.Basic.CompHaus
 from mathlib.Topology.Category.CompHausLike.Basic use
-    CompHausLike-category, CompHausLike-coded, CompHausLike-concrete_category-coe
-from mathlib.Topology.Category.CompHausLike.Limits use
-    CompHausLike-HasExplicitFiniteCoproduct-of,
-    CompHausLike-finitary_extensive_of_explicit_pullbacks,
-    CompHausLike-has_explicit_pullbacks_of_inclusions
-from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
-from mathlib.Topology.Constructions use Sigma-topological_space
-from std.List use [], ◌∷◌
-pub mod CompHaus where
-  pub from mathlib.Topology.Category.CompHaus.Basic.CompHaus use Epi-iff_Surjective
-mod CompHausLike where
-  pub from mathlib.Topology.Category.CompHausLike.Basic.CompHausLike use category, coded
-  pub from mathlib.Topology.Category.CompHausLike.EffectiveEpi.CompHausLike use
-      effective_epi_struct, preregular
-  pub from mathlib.Topology.Category.CompHausLike.Limits.CompHausLike use
-      finite_coproduct, finite_coproduct-is_colimit, finite_coproduct-ι-desc, has_coproduct
-  unfoldable pub from mathlib.Topology.Category.CompHausLike.Limits.CompHausLike use
-      finite_coproduct-desc, finite_coproduct-desc-cast, finite_coproduct-ι
-mod ContinuousMap where
-  unfoldable pub from mathlib.Topology.Category.CompHausLike.Basic.ContinuousMap use
-      cast_to_comp_haus_like_of
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
-mod EffectiveEpi where
-  pub from mathlib.CategoryTheory.EffectiveEpi.Basic.EffectiveEpi use mk
-  pub from mathlib.CategoryTheory.EffectiveEpi.Extensive.EffectiveEpi use
-      desc_iff_EffectiveEpiFamily
+    CompHausLike-category, CompHausLike-coded, CompHausLike-concrete_category
+use mathlib.Topology.Category.CompHausLike.Basic.CompHausLike
+from mathlib.Topology.Category.TopCat.Basic use TopCat, TopCat-carrier-coded, TopCat-str
+from mathlib.Topology.Compactness.Lindelof use lindelof_space_of_sigma_compact_space
+use mathlib.Topology.ContinuousMap.Basic.ContinuousMap
+from mathlib.Topology.Separation.Regular use
+    NormalSpace-of_regular_space_lindelof_space, T3Space-to_t0_space, T4Space-t3_space,
+    regular_space_of_weakly_locally_compact, t4_space_of_t1_space_of_normal_space
+use mathlib.Topology.Separation.Regular.NormalSpace
+use mathlib.Topology.Separation.Regular.T4Space
+from mathlib.Topology.Sets.Opens use Opens
+use mathlib.Topology.Sets.Opens.Opens
 
-mod Limits where
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use desc, ι
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
 
-mod List where
-  pub from mathlib.Data.List.Tfae.List use Tfae
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
+  pub mod Faithful where
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
 
-  pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
+mod TopCat where
+  pub mod Hom where
+    pub from mathlib.Topology.Category.TopCat.Basic.TopCat.Hom use hom
 
-  pub mod Tfae where
-    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
-    pub from mathlib.Data.List.Tfae.List.Tfae use out
+-- The forgetful functor from `TopCat ᵒᵖ` to `Frm`.
+abbrev pub top_cat_op_to_frm {ℓ} : ⌜ TopCat {ℓ} ⌝ ᵒᵖᶜ ⥤ ⌜ Frm {ℓ} ⌝
+top_cat_op_to_frm = record {
+  obj = λ X. record { carrier = ⟨ Opens (↥₁ X.unop) ⟩; str = Opens.frame };
+  map = λ _ _ f. Frm.of_hom (Opens.comap (TopCat.Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))));
+  map_id' =
+      unfold CategoryStruct-id ContinuousMap.id DFunLike.coe FrameHom.id Frm-carrier InfHom.id
+        InfTopHom.id Opens.comap Set SetLike.coe ◌∈ᵖ◌ in
+      λ _. in_refl;
+  map_comp' =
+      unfold CategoryStruct-comp DFunLike.coe FrameHom.comp Frm-carrier InfHom.comp InfTopHom.comp
+        Opens.comap Set SetLike.coe ◌∈ᵖ◌ in
+      λ _ _ _ _ _. in_refl;
+}
 
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+pub top_cat_op_to_frm-obj-coe {ℓ} :
+    (X : (TopCat {ℓ}) ᵒᵖ) → ⟨ ↥₁ (top_cat_op_to_frm.obj X) ⟩ ≡ ⟨ Opens (↥₁ X.unop) ⟩
+unfolding Frm-carrier
+top_cat_op_to_frm-obj-coe X = refl
 
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+pub top_cat_op_to_frm-map {ℓ} : {X Y : (TopCat {ℓ}) ᵒᵖ} (f : X ⟶ Y)
+    → top_cat_op_to_frm $₁ f ≡ Frm.of_hom (Opens.comap (TopCat.Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
+top_cat_op_to_frm-map f = refl
 
-pub mod CompHaus where
-  pub EffectiveEpi-Tfae {ℓ} : {B X : CompHaus {ℓ}} (π : X ⟶ B)
-      → List.Tfae (EffectiveEpiᵖ π ∷ Epiᵖ π ∷ Surjectiveᵖ ⟦ π ⟧ ∷ [])
-  unfolding List.get_last List.get_last_d Surjectiveᵖ ∀ᵖ
-  EffectiveEpi-Tfae π =
-      List.Tfae.of_cycle
-        (List.IsChain.cons_cons (in_all λ h. enc (epi_of_effective_epi π ⦃eef = dec h⦄)) (
-          List.IsChain.cons_cons (in_all λ h. (Epi-iff_Surjective π).0 (dec h))
-            (List.IsChain.singleton _)))
-        λ h. enc (EffectiveEpi.mk (Nonempty.intro (CompHausLike.effective_epi_struct π h)))
+pub mod CompHausOpToFrame where
+  instance pub faithful {ℓ} :
+      Functor.Faithful (Functor.op (comp_haus_to_top {ℓ}) ⋙ top_cat_op_to_frm)
+  faithful = Functor.Faithful.mk λ X Y.
+      let instance iX = CompHaus.t2_space_carrier_to_top_true {X = X.unop} in
+      let instance iX' = CompHaus.compact_space_carrier_to_top_true {X = X.unop} in
+      Injective.fold λ f g h. Injective.unfold Quiver.Hom-unop_inj f g (
+        ConcreteCategory.ext ⦃cFC = CompHausLike.hom_coded⦄ ⦃cCC = CompHausLike.carrier_coded⦄
+          ⦃flFC = _⦄ ⦃conCFC = CompHausLike.concrete_category λ _. ⊤ᵖ⦄
+          (Injective.unfold
+            (Opens.comap-Injective
+              ⦃t0β = T3Space-to_t0_space
+                ⦃i = T4Space.t3_space
+                  ⦃t4X = t4_space_of_t1_space_of_normal_space
+                    ⦃norX = NormalSpace.of_regular_space_lindelof_space
+                      ⦃regX = regular_space_of_weakly_locally_compact⦄
+                      ⦃linX = lindelof_space_of_sigma_compact_space⦄⦄⦄⦄⦄)
+            _ _
+            let k =
+                FrameHom.ext
+                  (CategoryTheory.congr_fun ⦃flFC = _⦄ ⦃conCFC = Frm.concrete_category⦄ h) in
+              unfold Frm-carrier Set in k))
 
-  instance pub preregular {ℓ} : Preregular ⌜ CompHaus {ℓ} ⌝
-  unfolding Nat.sub
-  preregular = CompHausLike.preregular λ X Y f h.
-      (List.Tfae.out (EffectiveEpi-Tfae f) 1 3 refl refl (λ e. omega nat_arith)
-          λ e. omega nat_arith).0
-        (enc h)
+pub from CompHausOpToFrame use faithful as CompHausOpToFrame-faithful
 
-  mod _ {ℓ} {α : Type 0} ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ {B : CompHaus {ℓ}} (X : α → CompHaus)
-      (π : (a : α) → X a ⟶ B) where
-    pub EffectiveEpiFamily-Tfae : List.Tfae [ EffectiveEpiFamilyᵖ X π, Epiᵖ (Limits.Sigma.desc π),
-        ∀ᵖ λ (b : ↥₁ B.to_top). ∃₂ᵖ λ (a : α) (x : ↥₁ (X a).to_top). ⟦ π a ⟧ x ≡ᵖ b ]
-    unfolding CategoryStruct-comp CategoryStruct-id CompHausLike.finite_coproduct-desc
-        CompHausLike.finite_coproduct-ι ContinuousMap.id DFunLike.coe List.get_last List.get_last_d
-        Nat.sub
-    EffectiveEpiFamily-Tfae =
-        List.Tfae.of_cycle
-          (List.IsChain.cons_cons (enc h12)
-            (List.IsChain.cons_cons (enc h23) (List.IsChain.singleton _)))
-          λ h. enc (h21 (h32 (dec h)))
-      where
-        o : El (EffectiveEpiᵖ (Limits.Sigma.desc π)) ↔ El (Epiᵖ (Limits.Sigma.desc π))
-        o =
-            List.Tfae.out (EffectiveEpi-Tfae (Limits.Sigma.desc π)) 1 2 refl refl
-              (λ e. omega nat_arith) λ e. omega nat_arith
-
-        h12 : EffectiveEpiFamily X π → Epi (Limits.Sigma.desc π)
-        h12 e = dec (o.0 (enc (effective_epi_desc_of_effective_epi_family X π ⦃eefXπ = e⦄)))
-
-        h21 : Epi (Limits.Sigma.desc π) → EffectiveEpiFamily X π
-        h21 e = (EffectiveEpi.desc_iff_EffectiveEpiFamily X π).0 (dec (o.1 (enc e)))
-
-        ιd :
-            (t : α) → Limits.Sigma.ι (CompHausLike.category λ _. ⊤ᵖ) X t ≫ Limits.Sigma.desc π ≡ π t
-        ιd t = colimit-ι-desc (Cofan.mk B π) (Discrete.mk t) ∙ Cofan.mk-ι-app B π (Discrete.mk t)
-
-        h32 :
-            ((b : ↥₁ B.to_top) → ∃₂ λ (a : α) (x : ↥₁ (X a).to_top). ⟦ π a ⟧ x ≡ b)
-            → Epi (Limits.Sigma.desc π)
-        h32 e = (Epi-iff_Surjective _).1 (
-            Surjective.fold λ b. obtain₂ (e b) λ t x h.
-              ∣ (⟦ Limits.Sigma.ι (CompHausLike.category λ _. ⊤ᵖ) X t ⟧ x,
-                ap (λ g. ⟦ g ⟧ x) (ιd t) ∙ h) ∣₁)
-
-        i :
-            sigma_obj (CompHausLike.category λ _. ⊤ᵖ) X
-            ≅⟨ CompHausLike.category (λ _. ⊤ᵖ) ⟩ CompHausLike.finite_coproduct X
-        i =
-            IsColimit.cocone_point_unique_up_to_iso
-              (colimit-is_colimit (Discrete.functor (CompHausLike.category λ _. ⊤ᵖ) X)
-                ⦃colF = dec (CompHausLike.has_coproduct X).out⦄)
-              (CompHausLike.finite_coproduct-is_colimit X)
-
-        ιK : (a : α)
-            → π a ≡ CompHausLike.finite_coproduct-ι X a ≫ CompHausLike.finite_coproduct-desc X π
-        ιK a = sym (CompHausLike.finite_coproduct-ι-desc X π a)
-
-        K : i.inv ≫ Limits.Sigma.desc π ≡ CompHausLike.finite_coproduct-desc X π
-        K = (Iso.inv-comp-eq i).1 (
-            colimit-hom_ext {f = Limits.Sigma.desc π} λ j.
-              colimit-ι-desc (Cofan.mk B π) j
-              ∙ Cofan.mk-ι-app B π j
-              ∙ ιK j.as'
-              ∙ ap (λ g. g ≫ CompHausLike.finite_coproduct-desc X π)
-                  (sym (
-                    Cofan.mk-ι-app (CompHausLike.finite_coproduct X)
-                      (CompHausLike.finite_coproduct-ι X) j))
-              ∙ sym (
-                  colimit-comp-cocone_point_unique_up_to_iso-hom_assoc
-                    (CompHausLike.finite_coproduct-is_colimit X) j
-                    (CompHausLike.finite_coproduct-desc X π)))
-
-        h23 :
-            Epi (Limits.Sigma.desc π)
-            → (b : ↥₁ B.to_top) → ∃₂ λ (a : α) (x : ↥₁ (X a).to_top). ⟦ π a ⟧ x ≡ b
-        h23 e b = obtain (Surjective.unfold ((Epi-iff_Surjective _).0 e) b) λ t h.
-            unfold TopCat-carrier in
-            witness₂ (⟦ i.hom ⟧ t).fst (⟦ i.hom ⟧ t).snd (
-              ((unfold CompHausLike.finite_coproduct-desc-cast
-                    ContinuousMap.cast_to_comp_haus_like_of in
-                  refl)
-                ∙ ap (λ g. ⟦ g ⟧ (⟦ i.hom ⟧ t)) (sym K)
-                ∙ ap
-                    (λ y.
-                      ⟦ Limits.Sigma.desc ⦃cβ = cα⦄ ⦃cC = CompHausLike.coded⦄
-                          ⦃copf = CompHausLike.has_coproduct ⦃cα = cα⦄ X⦄ π ⟧
-                        y)
-                    (ap (λ g. ⟦ g ⟧ t) (Iso.hom-inv-id ⦃cC = CompHausLike.coded⦄ i)))
-              ∙ h)
-
-    pub EffectiveEpiFamily-of_JointlySurjective :
-        (surj : (b : ↥₁ B.to_top) → ∃₂ λ (a : α) (x : ↥₁ (X a).to_top). ⟦ π a ⟧ x ≡ b)
-        → EffectiveEpiFamily X π
-    unfolding Nat.sub
-    EffectiveEpiFamily-of_JointlySurjective surj = dec (
-        (List.Tfae.out EffectiveEpiFamily-Tfae 3 1 refl refl (λ e. omega nat_arith)
-            λ e. omega nat_arith).0
-          (in_all λ b. obtain₂ (surj b) λ a x e. in_ex a (in_ex x (in_eq e))))
-
-pub from CompHaus use preregular as CompHaus-preregular
+-- ── rulesets
+pub ruleset simps = (top_cat_op_to_frm-obj-coe)

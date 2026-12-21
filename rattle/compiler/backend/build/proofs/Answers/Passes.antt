@@ -2,54 +2,46 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Passes {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Recur {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.backend.crate.needs {𝓁} as goal
-from Rattle.backend.specs.Lemmas.Pruning use pruned_beside
-from Rattle.backend.specs.Lemmas.Stages use and_then, stands_alone
-from Rattle.folded.specs.Lemmas.Theorem use keeps_build
-from Rattle.pruned.specs.Lemmas.Hollowed use hollowing_builds
-from Rattle.pruned.specs.Lemmas.Vacated use vacating_builds
+from Rattle.backend.specs.Lemmas.Chaining use and_last, each_of_zip
+from Rattle.backend.specs.Lemmas.Stages use all_yielded
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use maps_each, usual
+from Rattle.goal_lemmas.specs.Loops use yielded_step
+from Rattle.recurred.specs.Recurred use IsReplaced
+from RattleMirOptimizer.Operands use both_empty
+from std.List use []
+from std.Path use refl
 
-pub passes-run-loop-pass-init : goal.passes-run-loop-pass-init-goal
-passes-run-loop-pass-init known = stands_alone
-
-pub passes-run-loop-pass-preserved : goal.passes-run-loop-pass-preserved-goal
-passes-run-loop-pass-preserved known =
-    and_then known.loop-pass.invariant
-      (rw known.in_ok-units.is at known.run_pass-units.ensures.value)
-
-pub passes-prune-returns : goal.passes-prune-returns-goal
-passes-prune-returns known =
-    let prunes = rw (known.in-Ok.is, known.as_slice.ensures.value) at known.prune.ensures.prunes in
-    record { builds = λ _ _ _. pruned_beside prunes }
-
-pub passes-prune_methods-returns-else-hollow : goal.passes-prune_methods-returns-else-hollow-goal
-passes-prune_methods-returns-else-hollow known = stands_alone
-
-pub passes-prune_methods-returns : goal.passes-prune_methods-returns-goal
-passes-prune_methods-returns known =
-    let hollows =
-      rw (known.in-Some.is, known.as_slice.ensures.value) at known.hollow-hollowed.ensures.value in
-    and_then
-      (record {
-        builds = λ more config bytes. hollowing_builds more _ config _ _ _ _ bytes hollows;
-      })
-      (rw known.in_ok-kept.is at known.prune-kept.ensures.value)
-
-pub passes-empty_statics-returns-else-vacate : goal.passes-empty_statics-returns-else-vacate-goal
-passes-empty_statics-returns-else-vacate known = stands_alone
-
-pub passes-empty_statics-returns : goal.passes-empty_statics-returns-goal
-passes-empty_statics-returns known =
-    let vacates =
-      rw (known.in-Some.is, known.as_slice.ensures.value) at known.vacate-vacated.ensures.value in
-    and_then
-      (record { builds = λ more config bytes. vacating_builds more _ config _ _ _ _ bytes vacates })
-      (rw known.in_ok-kept.is at known.prune-kept.ensures.value)
-
-pub passes-fold_statics-returns : goal.passes-fold_statics-returns-goal
-passes-fold_statics-returns known = record {
-  builds = λ more config bytes.
-      keeps_build more _ config _ _ _ bytes
-        (rw known.as_slice.ensures.value at known.fold_loads_before.ensures.value);
+pub recur-crates-loop-it-init : goal.recur-crates-loop-it-init-goal
+recur-crates-loop-it-init known = record {
+  yielded = [];
+  whole = refl;
+  holds = rw known.with_capacity-all.ensures.value both_empty;
 }
+
+pub recur-crates-loop-it-preserved : goal.recur-crates-loop-it-preserved-goal
+recur-crates-loop-it-preserved known =
+    yielded_step known.loop-it.invariant (rw known.in-Some.is at known.next.ensures.value.lower) (
+      rw known.push.ensures.value
+        (and_last _ _ known.loop-it.invariant.holds known.unit.ensures.value))
+
+pub recur-crates-returns : goal.recur-crates-returns-goal
+recur-crates-returns known =
+    all_yielded known.loop-it.invariant known.into_iter.ensures.value
+      (rw known.in-None.is at known.next.ensures.value.lower).0
+
+pub recur-functions-returns : goal.recur-functions-returns-goal
+recur-functions-returns known = each_of_zip _ known.map.result (
+    maps_each IsReplaced (λ _ _ post. grind usual) known.args.functions.now known.map.result
+      known.map.ensures.value)
+
+pub recur-copies-loop-it-preserved : goal.recur-copies-loop-it-preserved-goal
+recur-copies-loop-it-preserved known =
+    yielded_step known.loop-it.invariant (rw known.in-Some.is at known.next.ensures.value.lower)
+      let before = known.loop-it.invariant.holds in grind usual
+
+pub recur-copies-returns : goal.recur-copies-returns-goal
+recur-copies-returns known =
+    all_yielded known.loop-it.invariant known.into_iter.ensures.value
+      (rw known.in-None.is at known.next.ensures.value.lower).0

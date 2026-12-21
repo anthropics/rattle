@@ -1,16 +1,32 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! No clause can make a caller owe valid text when a borrow ends, so a program that reaches this gets no
-//! verdict.
+//! Sharing between threads.
 
-use crate::string::String;
-use crate::vec::Vec;
+mod arc;
+mod barrier;
+pub(crate) mod futex;
+mod keyed_mutex;
+mod lazy_lock;
+mod mutex;
+mod once;
+mod once_lock;
+pub mod promise;
+mod rw_lock;
+mod tails;
 
-impl String {
-    /// The bytes have to be UTF-8 again before the string is next used.
-    #[inline]
-    pub unsafe fn as_mut_vec(&mut self) -> &mut Vec<u8> {
-        &mut self.bytes
-    }
-}
+pub use arc::{Arc, ArcDyn, ArcTail, Weak, WeakDyn, WeakTail};
+pub use crate::shared::{ArcWeakSlice, ArcWeakStr};
+pub use barrier::{Barrier, BarrierWaitResult};
+pub use core::sync::{KeyedOnce, Suits, atomic};
+pub use crate::shared::{ArcSlice, ArcStr};
+pub(crate) use arc::{Block, counted_pointers, field, from_boxed_dyn, pointers_to_dyns, round_up, value_offset};
+pub(crate) use arc::{ArcInner, with_one_owner};
+pub use keyed_mutex::KeyedMutex;
+pub use lazy_lock::LazyLock;
+pub use mutex::{Condvar, Leveled, Listener, Mutex, MutexGuard, MutexGuardDyn, RefMutex, Unleveled};
+pub use once::Once;
+pub use once_lock::OnceLock;
+pub use rw_lock::{
+    RefRwLock, RwLock, RwLockReadGuard, RwLockReadGuardDyn, RwLockWriteGuard, RwLockWriteGuardDyn, TryLockError,
+};

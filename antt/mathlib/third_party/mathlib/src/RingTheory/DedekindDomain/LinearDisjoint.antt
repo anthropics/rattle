@@ -1,1051 +1,634 @@
--- Copyright (c) 2025 Xavier Roblot. All rights reserved.
+-- Copyright (c) 2023 Anne Baanen. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Xavier Roblot
+-- Authors: Anne Baanen, Kenny Lau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Disjoint extensions with coprime different ideals
+-- # Criteria under which a Dedekind domain is a PID
 --
--- Let `A ⊆ B` be a finite extension of Dedekind domains and assume that A ⊆ R₁, R₂ ⊆ B are two
--- subrings such that `Frac R₁ ⊔ Frac R₂ ≡ Frac B`, `Frac R₁` and `Frac R₂` are linearly disjoint
--- over `Frac A`, and that 𝓓(R₁/A) and 𝓓(R₂/A) are coprime where `𝓓` denotes the different ideal
--- and `Frac R` denotes the fraction field of a domain `R`.
+-- This file contains some results that we can use to test whether all ideals in a Dedekind domain
+-- are principal.
 --
--- ## Main results and definitions
+-- ## Main results
 --
--- * `IsDedekindDomain.different_ideal-eq-map-different_ideal`: 𝓓(B/R₁) = 𝓓(R₂/A)
--- * `IsDedekindDomain.different_ideal-eq-different_ideal-mul-different_ideal_of_IsCoprime`:
---   𝓓(B/A) = 𝓓(R₁/A) * 𝓓(R₂/A).
--- * `Basis.of_is_coprime_different_ideal`: Construct a `R₁`-basis of `B` by lifting an
---   `A`-basis of `R₂`.
--- * `IsDedekindDomain.range-sup-range-eq-top_of_IsCoprime-different_ideal`: `B` is generated
---   (as an `A`-algebra) by `R₁` and `R₂`.
+-- * `Ideal.IsPrincipal.of_Finite_maximals_of_IsUnit`: an invertible ideal in a commutative ring
+--   with finitely many maximal ideals, is a principal ideal.
+-- * `IsPrincipalIdealRing.of_Finite_primes`: if a Dedekind domain has finitely many prime ideals,
+--   it is a principal ideal domain.
+-- * `IsPrincipalIdealRing.of_IsDedekindDomain_of_UniqueFactorizationMonoid`: a Dedekind domain
+--   that is a unique factorization domain, is also a principal ideal domain.
 
 use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.NonUnitalHom use
-    AlgHom-non_unital_alg_hom_class, NonUnitalAlgHomClass-linear_map_class
-use mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgHomClass
-from mathlib.Algebra.Algebra.Operations use Submodule-mul, Submodule-one
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra-coded, Subalgebra-set_like
-use mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra
-from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
-from mathlib.Algebra.Field.Subfield.Defs use SubfieldClass-to_subring_class
-from mathlib.Algebra.GroupWithZero.Divisibility use dvd_antisymm
-use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use ◌⁰
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-inv₀, map-ne-zero
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Order.Kleene use IdemCommSemiring-to_comm_semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Subring.Defs use SubringClass-to_subsemiring_class
-use mathlib.Algebra.Ring.Subring.Defs.Subring
-from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass-nontrivial
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+from mathlib.Algebra.Algebra.Operations use
+    Submodule-idem_semiring, Submodule-mul, Submodule-mul_left_mono, Submodule-mul_right_mono
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.GcdMonoid.Basic use
+    NormalizedGcdMonoid-to_normalization_monoid, normalize-eq, normalized_gcd_monoid_of_strong
+use mathlib.Algebra.Group.Submonoid.Operations.Submonoid
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+use mathlib.Algebra.GroupWithZero.Associated.Associated
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use map-le-non_zero_divisors_of_Injective, ◌⁰
+from mathlib.Algebra.Order.Kleene use
+    IdemCommSemiring-to_comm_semiring, IdemSemiring-to_semilattice_sup, IdemSemiring-to_semiring
+use mathlib.Algebra.Prime.Defs.Irreducible
+use mathlib.Algebra.Prime.Defs.Prime
+from mathlib.Base.Data use ℕ_coded
 from mathlib.Base.Notation use ◌≢◌
+use mathlib.Basic.ExistsUnique.ExistsUnique
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Logic.Basic.Classical
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
+use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use IntermediateField-complete_lattice
-from mathlib.FieldTheory.IntermediateField.Algebraic use
-    IntermediateField-finite_dimensional_left, IntermediateField-finite_dimensional_right,
-    IntermediateField-is_algebraic_tower_bot
-from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-algebra', IntermediateField-algebra_subtype_mem,
-    IntermediateField-coded, IntermediateField-is_scalar_tower,
-    IntermediateField-is_scalar_tower_mid', IntermediateField-set_like,
-    IntermediateField-set_like-sort, IntermediateField-subfield_class, IntermediateField-to_field
-from mathlib.Instances.Parts.Ring use finsupps, localizations, sets
-from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.LinearAlgebra.FreeModule.Basic use
-    Module-Free-ChooseBasisIndex-coded, Module-Free-ChooseBasisIndex-decidable_eq
-from mathlib.LinearAlgebra.FreeModule.Finite.Basic use Module-Free-ChooseBasisIndex-fintype
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-coded
+from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
+use mathlib.Order.Monotone.Defs.StrictMono
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AlgHom-alg_hom_class,
-    AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe, Algebra, Algebra-id, Algebra-to_module,
-    Algebra-to_smul, CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid,
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
+    AddSubmonoidClass-to_zero_mem_class, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra,
+    Algebra-id, Algebra-to_module, Algebra-to_smul, Algebra-to_smul_comm_class,
+    CommGroup-to_division_comm_monoid, CommMagma-to_mul, CommMonoid-to_monoid,
     CommMonoidWithZero-to_monoid_with_zero, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_comm_monoid_with_zero,
-    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_mul_action, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_involutive_inv, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Ideal, IsDomain,
-    IsDomain-to_is_cancel_mul_zero, IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial,
-    IsScalarTower, IsScalarTower-left, IsScalarTower-right, LinearEquiv-equiv_like,
-    LinearMap-fun_like-coe, Module-IsTorsionFree-to_faithful_smul, Module-to_distrib_mul_action,
-    Monoid-to_mul_action, Monoid-to_semigroup, MonoidWithZero-to_monoid,
-    MulAction-to_semigroup_action, MulZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_semiring, Distrib-to_mul, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_involutive_inv, Field-to_comm_ring, Ideal, Ideal-is_two_sided,
+    InvolutiveInv-to_inv, IsDomain, IsDomain-to_is_cancel_mul_zero, IsDomain-to_no_zero_divisors,
+    IsDomain-to_nontrivial, IsScalarTower, IsScalarTower-right, IsUnit, LinearMap-fun_like-coe,
+    Module-IsTorsionFree-to_faithful_smul, Monoid-to_mul_action, Monoid-to_mul_one_class,
+    Monoid-to_npow, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MonoidWithZeroHom-fun_like-coe, MonoidWithZeroHomClass-to_monoid_hom_class, MulOne-to_mul,
+    MulOne-to_one, MulOneClass-to_mul_one, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
+    MulZeroOneClass-to_mul_zero_class, NPow-to_pow, NonAssocSemiring-to_mul_zero_one_class,
     NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring, NonUnitalCommSemiring-to_comm_semigroup,
     NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalRingHomClass-to_mul_hom_class,
-    NonUnitalSemiring-to_semigroup_with_zero, Ring-to_add_comm_group, Ring-to_semiring,
-    RingEquiv-coded, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class,
-    RingHomInvPair-ids, RingHomSurjective-ids, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
-    SemigroupWithZero-to_semigroup, SemilinearMapClass, Semiring-to_add_comm_monoid,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalRingHomClass-to_mul_hom_class,
+    Ring-to_add_comm_group, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe,
+    RingHom-ring_hom_class, RingHomClass-to_monoid_with_zero_hom_class,
+    RingHomClass-to_non_unital_ring_hom_class, RingHomSurjective-ids, Semiring-to_add_comm_monoid,
     Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, Submodule, Submodule-coded, Submodule-has_bot,
-    Submodule-has_top, Submodule-order_top, Submodule-partial_order, Submodule-set_like,
-    Submodule-set_like-coe, Units-coded, algebra_map, distrib_of_semiring, dvd_of_mul_left_eq,
-    inv-inv, map-mul, mul_comm, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
-    one-ne-zero, semigroup_dvd, ◌→ₐ⟨◌⟩◌, ⟦◌⟧₂
+    Semiring-to_non_assoc_semiring, Submodule, Submodule-IsPrincipal-mere,
+    Submodule-add_submonoid_class, Submodule-coded, Submodule-decidable_eq, Submodule-has_bot,
+    Submodule-has_top, Submodule-inf_set, Submodule-order_top, Submodule-partial_order,
+    Submodule-set_like, Submodule-set_like-coe, Submonoid, Submonoid-coded, Submonoid-partial_order,
+    Units-coded, Units-comm_group, Units-has_inv, algebra_map, distrib_of_semiring, inv-inv,
+    is_dedekind_finite_monoid, map-mul, mul-le-mul', mul-smul_comm, mul_comm,
+    mul_zero_one_class_of_semiring, pow-one, pow-zero, zero-mem, ∑∈, ◌ˣ, ◌→+*◌, ◌∙ₛ◌
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, Subtype, ap, ap₂, enc, fun_ext, fun_ext⁻, in_eq, out_eq, refl,
-    subst, sym, Π_encodes, Σ_coded, ∃, 𝟘, 𝟙, ↥◌, ◌*◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, ap, by_em, dec, enc, in_and, in_eq, in_not,
+    lt_of_lt_of_eq, mere, obtain, out_eq, refl, subst, suppose_not, sym, Π_encodes, Σ_coded, ∀ᵖ, ∃,
+    ∥∥₁_map, ∥∥₁_mere, ∨_congr, ≡_encodes, ≡_mere, ⊥_mere, 𝟘, 𝟙, ◌*◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌,
+    ◌∉◌, ◌∙◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ｛◌｝
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_lattice, DecidableEq, EquivLike-to_fun_like, Finite, Finite-of_fintype,
-    Injective, Lattice-to_semilattice_sup, OrderTop-to_top, PartialOrder-to_preorder,
-    Preorder-to_le, SemilatticeSup-to_max, Set, Unique-subsingleton, classical_eq, le_antisymm,
-    le_of_eq, smul_of_mul, top-le_iff, ⊤, ⊥ₒ, ◌''◌, ◌∘◌, ◌⊆◌
-from mathlib.RingTheory.Algebraic.Integral use
-    Algebra-IsAlgebraic-is_localization_algebra_map, Algebra-IsAlgebraic-of_finite
-from mathlib.RingTheory.Coprime.Basic use IsCoprime
-use mathlib.RingTheory.Coprime.Basic.IsCoprime
-use mathlib.RingTheory.DedekindDomain as Up
+    Finset, Finset-set_like, Multiset-has_membership, Multiset-has_singleton,
+    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeSup-to_max, Set,
+    Set-has_membership, SetLike-has_membership, Unique-subsingleton, and_iff_right_of_imp,
+    classical_eq, classical_pred, is_concrete_le, ite-eq_left, ite-eq_right, le-top, le_antisymm,
+    le_refl, le_rfl, left_lt-sup, of_not-not, or_iff_not_imp_left, set_of, ⊤, ⊥ₒ, ⨅∈, if◌then◌else◌,
+    ｛◌｝ˢ, ｛◌｝ᶠ
 from mathlib.RingTheory.DedekindDomain.Basic use
     IsDedekindDomain, IsDedekindDomain-to_is_dedekind_ring, IsDedekindDomain-to_is_domain,
-    IsDedekindRing-to_is_integral_closure
-from mathlib.RingTheory.DedekindDomain.Different use
-    coe_ideal-different_ideal, different_ideal,
-    different_ideal-eq-different_ideal-mul-different_ideal, different_ideal-ne-bot
+    IsDedekindRing-to_dimension_le_one
 from mathlib.RingTheory.DedekindDomain.Ideal.Basic use
-    FractionalIdeal-semifield, Ideal-is_cancel_mul_zero
-from mathlib.RingTheory.Flat.FaithfullyFlat.Algebra use Module-FaithfullyFlat-faithful_smul
-from mathlib.RingTheory.Flat.FaithfullyFlat.Basic use
-    Module-FaithfullyFlat-of_nontrivial_of_free, Module-FaithfullyFlat-to_flat
+    Ideal-is_cancel_mul_zero, Ideal-unique_factorization_monoid
+from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use Ideal-strong_normalized_gcd_monoid
+use mathlib.RingTheory.DiscreteValuationRing.Basic.IsDiscreteValuationRing
 from mathlib.RingTheory.FractionalIdeal.Basic use
-    FractionalIdeal, FractionalIdeal-coded, FractionalIdeal-comm_semiring, FractionalIdeal-has_one
+    FractionalIdeal, FractionalIdeal-coded, FractionalIdeal-comm_semiring, FractionalIdeal-has_mul,
+    FractionalIdeal-has_one, FractionalIdeal-mul_left_mono, FractionalIdeal-mul_right_mono,
+    FractionalIdeal-partial_order, FractionalIdeal-set_like
 from mathlib.RingTheory.FractionalIdeal.Inverse use FractionalIdeal-has_inv
-from mathlib.RingTheory.FractionalIdeal.Operations use FractionalIdeal-nontrivial
+from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-encodes
 from mathlib.RingTheory.Ideal.Operations use Ideal-idem_comm_semiring, Ideal-unique_units
+from mathlib.RingTheory.Ideal.Prime use Ideal-IsPrime-encodes, Ideal-IsPrime-mere
+from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing
 from mathlib.RingTheory.IntegralClosure.Algebra.Basic use Algebra-IsIntegral-of_finite
-from mathlib.RingTheory.IntegralClosure.IntegrallyClosed use
-    IsIntegralClosure-of_is_integrally_closed, IsIntegrallyClosed
-from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Defs use IsIntegralClosure
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.Localization.Defs use IsLocalization
-from mathlib.RingTheory.Localization.FractionRing use
-    FractionRing, FractionRing-faithful_smul, FractionRing-field, FractionRing-is_scalar_tower,
-    FractionRing-lift_algebra, IsFractionRing, IsFractionRing-faithful_smul_fraction_ring
-use mathlib.RingTheory.Localization.FractionRing.FractionRing
-use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
-use mathlib.RingTheory.Localization.Module.LinearIndependent
-from mathlib.RingTheory.OreLocalization.Ring use OreLocalization-comm_ring
-from mathlib.RingTheory.Trace.Basic use trace_form-Nondegenerate
+from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegralᵖ
+from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic use IsLocalRing-maximal_ideal-is_maximal
+from mathlib.RingTheory.Localization.AtPrime.Basic use
+    IsLocalization-is_domain_of_local_at_prime, Localization-AtPrime-is_local_ring
+use mathlib.RingTheory.Localization.AtPrime.Basic.Localization
+from mathlib.RingTheory.Localization.Basic use localization_algebra
+from mathlib.RingTheory.Localization.Defs use IsLocalization, Localization-is_localization
+from mathlib.RingTheory.Localization.FractionRing use FractionRing, FractionRing-field
+use mathlib.RingTheory.Localization.Integral.IsIntegral
+from mathlib.RingTheory.OreLocalization.Ring use
+    OreLocalization-algebra, OreLocalization-comm_ring, OreLocalization-comm_semiring
+from mathlib.RingTheory.UniqueFactorizationDomain.Defs use
+    UniqueFactorizationMonoid, UniqueFactorizationMonoid-decomposition_monoid
+use mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid
 use std.Logic.Iff
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-to_linear_map
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use mem-range, range
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.AlgHom use map-adjoin
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use to_linear_map
 
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Basic.Algebra use algebra_map_submonoid
   pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
-      adjoin, adjoin-union, eq-top_iff, map-top, mem-sup_left, mem-sup_right
-  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
-  pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra use IsIntegral
-  pub from mathlib.RingTheory.Trace.Defs.Algebra use trace, trace_form, trace_form_apply
+  unfoldable pub from mathlib.Algebra.Algebra.Basic.Algebra use algebra_map_submonoid
+  unfoldable pub from mathlib.Algebra.Algebra.Defs.Algebra use linear_map
 
-  pub mod IsSeparable where
-    pub from mathlib.FieldTheory.Separable.Algebra.IsSeparable use of_equiv-equiv
+  pub mod IsIntegral where
+    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use mk
 
-pub mod Basis where
-  pub from mathlib.LinearAlgebra.Basis.Basic.Basis use coe-mk, linear_independent, mk
-  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use sum-repr
-  pub from mathlib.LinearAlgebra.Basis.Submodule.Basis use mem-span_iff_repr-mem
-  pub from mathlib.RingTheory.Localization.Module.Basis use
-      localization_localization, localization_localization-span, localization_localization_apply
-  pub from mathlib.RingTheory.Trace.Basic.Basis use
-      trace-trace_dual-mul, trace_dual, trace_dual-eq_iff, trace_dual-repr_apply,
-      trace_dual-trace_dual, trace_dual_def
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use add-sum-erase, sum_congr
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Data.Finset.Erase.Finset use erase, mem-erase
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
 
-mod FractionalIdeal where
-  pub from mathlib.RingTheory.DedekindDomain.Different.FractionalIdeal use
-      coe-dual, coe-dual-one, dual, dual-dual, dual-eq-zero_iff
-  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.FractionalIdeal use le-inv_comm
+pub mod FractionalIdeal where
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Basic.FractionalIdeal use coe-Ideal-mul-inv
   pub from mathlib.RingTheory.FractionalIdeal.Basic.FractionalIdeal use
-      coe-le-coe, coe-one, coe_ideal, coe_ideal-le-coe_ideal, coe_to_set-coe_to_submodule,
-      coe_to_submodule
-  pub from mathlib.RingTheory.FractionalIdeal.Extended.FractionalIdeal use
-      coe-extended_hom-eq-span, extended_hom, extended_hom-coe_ideal-eq-map
-  pub from mathlib.RingTheory.FractionalIdeal.Operations.FractionalIdeal use coe_ideal-eq-zero
+      coe-mul, coe-one, mem-coe, mul-mem-mul, one-le
+  pub from mathlib.RingTheory.FractionalIdeal.Operations.FractionalIdeal use
+      coe-span_singleton, mem-span_singleton_self, span_singleton, span_singleton-le_iff_mem
+  unfoldable pub from mathlib.RingTheory.FractionalIdeal.Basic.FractionalIdeal use
+      coe_ideal, coe_to_submodule
 
-mod Ideal where
+pub mod Ideal where
   pub from mathlib.RingTheory.DedekindDomain.Ideal.Basic.Ideal use dvd_iff_le
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use map·
+  pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal use
+      Prime-of_IsPrime, count-normalized_factors-eq
+  pub from mathlib.RingTheory.Ideal.Defs.Ideal use mul-mem_right
+  pub from mathlib.RingTheory.Ideal.GoingUp.Ideal use eq-bot_of_under-eq-bot
+  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use mem-bot, mem-i_inf
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use
+      comap-IsPrime, map-eq-bot_iff_of_Injective, map-le_iff_le-comap, map-map, map·
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use
+      IsMaximal, IsMaximalᵖ, exists_le-IsMaximal, span-singleton-Prime
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use
+      one-eq-top, prime_compl-le-non_zero_divisors, sup-i_inf-eq-top, zero-eq-bot
+  pub from mathlib.RingTheory.Ideal.Over.Ideal use under
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use IsPrime, IsPrimeᵖ, prime_compl
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use
+      span, span-singleton-eq-bot, span-singleton-le_iff_mem
 
-mod IntermediateField where
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField use
-      sup-to_subalgebra_of_IsAlgebraic_right
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use top-to_subalgebra
-  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use to_subalgebra_inj
-  pub from mathlib.FieldTheory.LinearDisjoint.IntermediateField use LinearDisjoint
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use val
+  pub mod IsMaximal where
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use coprime_of_ne, is_prime, lt-top
 
-  pub mod LinearDisjoint where
-    pub from mathlib.FieldTheory.LinearDisjoint.IntermediateField.LinearDisjoint use
-        LinearIndependent-right, basis_of_basis_right, basis_of_basis_right_apply, trace-algebra_map
+  pub mod IsPrime where
+    pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ideal.IsPrime use of_Prime
+    pub from mathlib.RingTheory.Ideal.Prime.Ideal.IsPrime use mem-or-mem
+    pub from mathlib.RingTheory.UniqueFactorizationDomain.Ideal.Ideal.IsPrime use
+        exists_mem-Prime_of_ne-bot
 
-mod IsScalarTower where
-  pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use coe-to_alg_hom'
-  pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
+mod IsLocalRing where
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use maximal_ideal-is_maximal
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, range
-  pub from mathlib.LinearAlgebra.LinearIndependent.Basic.LinearMap use LinearIndependent-iff
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use of_class
+pub mod IsLocalization where
+  pub from mathlib.RingTheory.Localization.Defs.IsLocalization use injective, map-eq
+  pub from mathlib.RingTheory.Localization.Submodule.IsLocalization use
+      coe_submodule-IsPrincipal, coe_submodule-StrictMono, coe_submodule-top
+  unfoldable pub from mathlib.RingTheory.Localization.Submodule.IsLocalization use coe_submodule
 
-  pub mod BilinForm where
-    pub from mathlib.LinearAlgebra.BilinearForm.DualLattice.LinearMap.BilinForm use
-        dual_submodule, dual_submodule-span_of_Basis
+  pub mod AtPrime where
+    pub from mathlib.RingTheory.DedekindDomain.Dvr.IsLocalization.AtPrime use
+        IsDiscreteValuationRing-of_dedekind_domain
 
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+pub mod IsPrincipalIdealRing where
+  pub from mathlib.RingTheory.PrincipalIdealDomainOfPrime.IsPrincipalIdealRing use of_IsPrime-ne-bot
 
 mod Module where
   pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
-  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
   pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
-  pub mod Finite where
-    pub from mathlib.RingTheory.Finiteness.Cardinality.Module.Finite use Finite-Basis
+mod Multiset where
+  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset, to_finset
+  pub from mathlib.Data.Multiset.Count.Multiset use count, count-eq-zero, count-singleton, ext'
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use singleton-le
 
-  pub mod Flat where
-    pub from mathlib.RingTheory.Flat.TorsionFree.Module.Flat use is_torsion_free
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use
-        ChooseBasisIndex, choose_basis, of_Basis
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+mod Ring where
+  pub mod DimensionLeOne where
+    pub from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas.Ring.DimensionLeOne use
+        IsPrime-le-IsPrime_iff_eq
 
 mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use ext, id
-  unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use range
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.RingHom use
-      cast_of_class_subsemiring
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use map-one
+  unfoldable pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom use IsIntegralᵖ
 
 mod Set where
-  pub from mathlib.Data.Set.Image.Set use range-comp
-  pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred
   unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
 
-pub mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use mem-one
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use ext
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
+        mem-to_finset, of_finset, subset, to_finset
+
+mod Submodule where
+  pub from mathlib.Algebra.Algebra.Operations.Submodule use
+      mem-mul-span-singleton, mem-one, mul-le, mul-mem-mul, one-eq-range
+  pub from mathlib.Algebra.Module.Submodule.Basic.Submodule use sum-mem
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add-mem_iff_left, smul-mem
   pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
-      map, map-Injective_of_Injective, map-coe
-  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top
-  pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
-      coe-restrict_scalars, restrict_scalars, restrict_scalars-mem
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use
-      map-span, span-coe-eq-restrict_scalars, span-span_of_tower
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span-eq, span-le, span_mono
-  pub from mathlib.RingTheory.DedekindDomain.Different.Submodule use
-      mem-trace_dual, restrict_scalars-trace_dual, trace_dual, trace_dual-span_of_Basis
+      comap, map, mem-comap, mem-map, mem-map_of_mem
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-comap-eq_self
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
+      IsPrincipal, mem-span-singleton_self, span-singleton-le_iff_mem
 
-mod Root where
-  pub mod Iff where
-    pub from mathlib.Basic.Logic.Basic.Iff use not
+  pub mod IsPrincipal where
+    pub from mathlib.LinearAlgebra.Span.Defs.Submodule.IsPrincipal use intro
 
-pub mod Submodule where
-  pub trace_dual-le-span-map-trace_dual {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      (A : Type ℓ₁) ⦃cA : Coded A⦄ (B : Type ℓ₂) ⦃cB : Coded B⦄ {K : Type ℓ₃} ⦃cK : Coded K⦄
-      {L : Type ℓ₄} ⦃cL : Coded L⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄ ⦃algAK : Algebra A K⦄
-      ⦃rB : CommRing B⦄ ⦃fL : Field L⦄ ⦃algBL : Algebra B L⦄ ⦃algAL : Algebra A L⦄
-      ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄ ⦃stA : IsScalarTower A K L⦄
-      ⦃frAK : IsFractionRing A K⦄ (R₁ : Type ℓ₅) ⦃cR₁ : Coded R₁⦄ (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄
-      ⦃rR₁ : CommRing R₁⦄ ⦃rR₂ : CommRing R₂⦄ ⦃domR₁ : IsDomain R₁⦄ ⦃algAR₁ : Algebra A R₁⦄
-      ⦃algAR₂ : Algebra A R₂⦄ ⦃algR₁B : Algebra R₁ B⦄ ⦃algR₂B : Algebra R₂ B⦄
-      ⦃algR₁L : Algebra R₁ L⦄ ⦃algR₂L : Algebra R₂ L⦄ ⦃stA' : IsScalarTower A R₁ L⦄
-      ⦃stR₁ : IsScalarTower R₁ B L⦄ ⦃stR₂ : IsScalarTower R₂ B L⦄ ⦃finAR₂ : Module.Finite A R₂⦄
-      ⦃freeAR₂ : Module.Free A R₂⦄ {F₁ F₂ : IntermediateField K L} ⦃algR₁L' : Algebra R₁ (↥ F₁)⦄
-      ⦃algR₂L' : Algebra R₂ (↥ F₂)⦄ ⦃tfR₁L : Module.IsTorsionFree R₁ (↥ F₁)⦄
-      ⦃stA'' : IsScalarTower A (↥ F₂) L⦄ ⦃stA''' : IsScalarTower A R₂ (↥ F₂)⦄
-      ⦃stR₁' : IsScalarTower R₁ (↥ F₁) L⦄ ⦃stR₂' : IsScalarTower R₂ (↥ F₂) L⦄
-      ⦃sepKL : Algebra.IsSeparable K (↥ F₂)⦄ ⦃sepLF₁ : Algebra.IsSeparable (↥ F₁) L⦄
-      ⦃locR₂A : IsLocalization (Algebra.algebra_map_submonoid R₂ (A ⁰)) (↥ F₂)⦄
-      (h₁ : IntermediateField.LinearDisjoint F₁ (↥ F₂)) (h₂ : F₁ ⊔ F₂ ≡ ⊤)
-      → restrict_scalars R₁ {R = B} (trace_dual R₁ (↥ F₁) 𝟙)
-        ≤ span R₁ (
-            ⟦ algebra_map (Subtype (Membership.memᵖ {α = L} F₂)) L ⟧
-            '' ⟦ trace_dual A K {L = ↥ F₂} {B = R₂} 𝟙 ⟧)
-  trace_dual-le-span-map-trace_dual A B {K} {L} ⦃fK⦄ ⦃algAK⦄ ⦃algKL⦄ R₁ R₂ {F₁} {F₂} h₁ h₂ =
-      unfold ◌≤ᵖ◌ in enc sub
-    where
-      h₂' : F₁.to_subalgebra ⊔ F₂.to_subalgebra ≡ ⊤
-      h₂' =
-          sym (IntermediateField.sup-to_subalgebra_of_IsAlgebraic_right F₁ F₂)
-          ∙ ap (λ S. S.to_subalgebra) h₂
-          ∙ IntermediateField.top-to_subalgebra
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Basic.Units use eq-inv_of_mul-eq-one_left
+  pub from mathlib.Algebra.Group.Units.Defs.Units use mul-inv
+  unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use copy, mk_of_mul_eq_one
 
-      b₂ : Basis (Module.Free.ChooseBasisIndex A R₂) K (↥ F₂)
-      b₂ = Basis.localization_localization K (A ⁰) (↥ F₂) (Module.Free.choose_basis A R₂)
-
-      B₁ : Basis (Module.Free.ChooseBasisIndex A R₂) (↥ F₁) L
-      B₁ = IntermediateField.LinearDisjoint.basis_of_basis_right h₁ (in_eq h₂') b₂
-
-      hmem : (i : Module.Free.ChooseBasisIndex A R₂) → ⟦ B₁ ⟧ᵇ i ∈ 𝟙 {α = Submodule B L}
-      hmem i = mem-one.1 (
-          ∣ (⟦ algebra_map R₂ B ⟧ (⟦ Module.Free.choose_basis A R₂ ⟧ᵇ i),
-            sym (IsScalarTower.algebra_map_apply R₂ B L (⟦ Module.Free.choose_basis A R₂ ⟧ᵇ i))
-              ∙ IsScalarTower.algebra_map_apply R₂ (↥ F₂) L (⟦ Module.Free.choose_basis A R₂ ⟧ᵇ i)
-              ∙ ap ⟦ algebra_map (↥ F₂) L ⟧ (
-                  sym (
-                    Basis.localization_localization_apply K (A ⁰) (↥ F₂)
-                      (Module.Free.choose_basis A R₂) i))
-              ∙ sym (
-                  IntermediateField.LinearDisjoint.basis_of_basis_right_apply h₁ (in_eq h₂') b₂
-                    i)) ∣₁)
-
-      h_main : (x : L)
-          → x ∈ trace_dual R₁ (↥ F₁) (𝟙 {α = Submodule B L})
-          → x ∈ span R₁ (Set.range ⟦ Basis.trace_dual B₁ ⟧ᵇ)
-      h_main x hx = (Basis.mem-span_iff_repr-mem R₁ (Basis.trace_dual B₁) x).1 λ i.
-          subst (λ y. y ∈ Set.range ⟦ algebra_map R₁ (↥ F₁) ⟧)
-            (sym (Basis.trace_dual-repr_apply B₁ x i))
-            unfold RingHom.range Subring.copy ◌∈ᵖ◌ in
-              (mem-trace_dual ⦃fK = _⦄ ⦃algAK = _⦄ ⦃algKL = _⦄).0 hx (⟦ B₁ ⟧ᵇ i) (hmem i)
-
-      h :
-          Set.range ⟦ Basis.trace_dual B₁ ⟧ᵇ
-          ≡ Set.range (⟦ IsScalarTower.to_alg_hom A (↥ F₂) L ⟧ ∘ ⟦ Basis.trace_dual b₂ ⟧ᵇ)
-      h = ap Set.range (
-          Basis.trace_dual-eq_iff.1 λ i j.
-            ap₂ (λ u v. ⟦ Algebra.trace_form (↥ F₁) L ⟧₂ u v)
-              (fun_ext⁻ (IsScalarTower.coe-to_alg_hom' A (↥ F₂) L) (⟦ Basis.trace_dual b₂ ⟧ᵇ i))
-              (IntermediateField.LinearDisjoint.basis_of_basis_right_apply h₁ (in_eq h₂') b₂ j)
-            ∙ Algebra.trace_form_apply (↥ F₁)
-                (⟦ algebra_map (↥ F₂) L ⟧ (⟦ Basis.trace_dual b₂ ⟧ᵇ i))
-                (⟦ algebra_map (↥ F₂) L ⟧ (⟦ b₂ ⟧ᵇ j))
-            ∙ ap ⟦ Algebra.trace (↥ F₁) L ⟧
-                (sym (map-mul (algebra_map (↥ F₂) L) (⟦ Basis.trace_dual b₂ ⟧ᵇ i) (⟦ b₂ ⟧ᵇ j)))
-            ∙ IntermediateField.LinearDisjoint.trace-algebra_map h₁ h₂
-                (⟦ Basis.trace_dual b₂ ⟧ᵇ i * ⟦ b₂ ⟧ᵇ j)
-            ∙ ap ⟦ algebra_map K (↥ F₁) ⟧ (Basis.trace-trace_dual-mul b₂ i j)
-            ∙ MonoidWithZeroHom.map-ite-one-zero (algebra_map K (↥ F₁)) (j ≡ᵖ i))
-
-      hb : restrict_scalars A (𝟙 {α = Submodule R₂ (↥ F₂)}) ≡ span A (Set.range ⟦ b₂ ⟧ᵇ)
-      hb =
-          (ext λ y. Iff.trans (restrict_scalars-mem A (𝟙 {α = Submodule R₂ (↥ F₂)}) y) (
-            Iff.trans mem-one (
-              Iff.symm (
-                Iff.trans LinearMap.mem-range
-                  unfold DFunLike.coe IsScalarTower.to_alg_hom LinearMap.of_class in Iff.rfl))))
-          ∙ sym
-              (Basis.localization_localization-span K (A ⁰) (↥ F₂) (Module.Free.choose_basis A R₂))
-
-      k :
-          span A (⟦ IsScalarTower.to_alg_hom A (↥ F₂) L ⟧ '' Set.range ⟦ Basis.trace_dual b₂ ⟧ᵇ)
-          ≡ map
-              (AlgHom.to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L))
-              (restrict_scalars A (trace_dual A K (𝟙 {α = Submodule R₂ (↥ F₂)})))
-      k = sym (
-          ap (map (AlgHom.to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L)))
-            (trace_dual-span_of_Basis A 𝟙 b₂ hb)
-          ∙ map-span (AlgHom.to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L))
-              (Set.range ⟦ Basis.trace_dual b₂ ⟧ᵇ)
-          ∙ ap (λ g. span A (g '' Set.range ⟦ Basis.trace_dual b₂ ⟧ᵇ))
-              (AlgHom.coe-to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L)))
-
-      m :
-          ⟦ map
-            (AlgHom.to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L))
-            (restrict_scalars A (trace_dual A K (𝟙 {α = Submodule R₂ (↥ F₂)}))) ⟧
-          ≡ ⟦ algebra_map (↥ F₂) L ⟧ '' ⟦ trace_dual A K (𝟙 {α = Submodule R₂ (↥ F₂)}) ⟧
-      m =
-          map-coe (AlgHom.to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L))
-            (restrict_scalars A (trace_dual A K (𝟙 {α = Submodule R₂ (↥ F₂)})))
-          ∙ ap (λ s. ⟦ AlgHom.to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L) ⟧ '' s)
-              (coe-restrict_scalars A (trace_dual A K (𝟙 {α = Submodule R₂ (↥ F₂)})))
-          ∙ ap (λ g. g '' ⟦ trace_dual A K (𝟙 {α = Submodule R₂ (↥ F₂)}) ⟧)
-              (AlgHom.coe-to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L)
-                ∙ IsScalarTower.coe-to_alg_hom' A (↥ F₂) L)
-
-      E :
-          span R₁ (Set.range ⟦ Basis.trace_dual B₁ ⟧ᵇ)
-          ≡ span R₁ (⟦ algebra_map (↥ F₂) L ⟧ '' ⟦ trace_dual A K (𝟙 {α = Submodule R₂ (↥ F₂)}) ⟧)
-      E =
-          ap (span R₁)
-            (h ∙ Set.range-comp ⟦ IsScalarTower.to_alg_hom A (↥ F₂) L ⟧ ⟦ Basis.trace_dual b₂ ⟧ᵇ)
+pub mod Ideal where
+  -- Let `P` be a prime ideal, x ∈ P \ P² and `x ∉ Q` for all prime ideals `Q ≢ P`.
+  -- Then `P` is generated by `x`.
+  pub eq-span-singleton_of_mem_of_not_mem-sq_of_not_mem-IsPrime-ne {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {P : Ideal R} (hP : IsPrime P)
+      ⦃ddR : IsDedekindDomain R⦄ {x : R} (x_mem : x ∈ P) (hxP2 : x ∉ P ^ₙ 2)
+      (hxQ : (Q : Ideal R) → IsPrime Q → Q ≢ P → x ∉ Q)
+      → P ≡ span ｛ x ｝ˢ
+  eq-span-singleton_of_mem_of_not_mem-sq_of_not_mem-IsPrime-ne {R} {P} hP {x} x_mem hxP2 hxQ =
+      by_em (P ≡ ⊥ₒ)
+        (λ h0.
+          h0
           ∙ sym (
-              span-span_of_tower A R₁
-                (⟦ IsScalarTower.to_alg_hom A (↥ F₂) L ⟧ '' Set.range ⟦ Basis.trace_dual b₂ ⟧ᵇ))
-          ∙ ap (λ s. span R₁ ⟦ s ⟧) k
-          ∙ ap (span R₁) m
+              (span-singleton-eq-bot {x = x}).1
+                (mem-bot.0 (subst (λ (I : Ideal R). x ∈ I) h0 x_mem))))
+        λ h0.
+          let hs : span ｛ x ｝ˢ ≢ ⊥ₒ = λ e. hxP2 (
+            subst (λ (y : R). y ∈ P ^ₙ 2) (sym ((span-singleton-eq-bot {x = x}).0 e))
+              (zero-mem (P ^ₙ 2))) in
+          Associated.iff_eq.0 (
+            (UniqueFactorizationMonoid.Associated-iff_normalized_factors-eq-normalized_factors h0
+                hs).1
+              (Multiset.ext' λ (Q : Ideal R).
+                let e1 : Multiset.count Q (UniqueFactorizationMonoid.normalized_factors P)
+                    ≡ (if Q ≡ᵖ P then 1 else 0) =
+                  ap (Multiset.count Q) (
+                    UniqueFactorizationMonoid.normalized_factors-Irreducible (Prime.irreducible
+                      (Prime-of_IsPrime h0 hP))
+                    ∙ ap (λ (y : Ideal R). ｛ y ｝) (normalize-eq P))
+                  ∙ Multiset.count-singleton Q P in
+                let e2 : Multiset.count Q
+                      (UniqueFactorizationMonoid.normalized_factors (span ｛ x ｝ˢ))
+                    ≡ (if Q ≡ᵖ P then 1 else 0) =
+                  by_em (Q ≡ P)
+                    (λ hQ.
+                      subst
+                        (λ (I : Ideal R).
+                          Multiset.count I
+                            (UniqueFactorizationMonoid.normalized_factors (span ｛ x ｝ˢ))
+                          ≡ 1)
+                        (sym hQ)
+                        (count-normalized_factors-eq ⦃hp = hP⦄
+                          ((Submodule.span-singleton-le_iff_mem x (P ^ₙ 1)).1
+                            (subst (λ (I : Ideal R). x ∈ I) (sym (pow-one P)) x_mem))
+                          λ hle. hxP2 ((Submodule.span-singleton-le_iff_mem x (P ^ₙ 2)).0 hle))
+                      ∙ sym (ite-eq_left (in_eq hQ) {e = 0}))
+                    λ hQ.
+                      by_em (IsPrime Q)
+                        (λ hQp.
+                          count-normalized_factors-eq ⦃hp = hQp⦄
+                            (subst (λ (I : Ideal R). span ｛ x ｝ˢ ≤ I)
+                              (sym (pow-zero Q ∙ one-eq-top)) le-top)
+                            λ hle. hxQ Q hQp hQ (
+                              (Submodule.span-singleton-le_iff_mem x Q).0
+                                (subst (λ (I : Ideal R). span ｛ x ｝ˢ ≤ I) (pow-one Q) hle)))
+                        (λ hQp. Multiset.count-eq-zero.1 λ hQi. hQp (IsPrime.of_Prime (
+                          Irreducible.iff_Prime.0
+                            (UniqueFactorizationMonoid.Irreducible-of_normalized_factor Q hQi))))
+                      ∙ sym (ite-eq_right (λ e. hQ (dec e)) {t = 1}) in
+                e1 ∙ sym e2))
 
-      sub : (x : L)
-          → x ∈ restrict_scalars R₁ (trace_dual R₁ (↥ F₁) (𝟙 {α = Submodule B L}))
-          → x ∈ span R₁
-              (⟦ algebra_map (↥ F₂) L ⟧ '' ⟦ trace_dual A K (𝟙 {α = Submodule R₂ (↥ F₂)}) ⟧)
-      sub x hx =
-          subst (λ S. x ∈ S) E
-            (h_main x
-              ((restrict_scalars-mem R₁ (trace_dual R₁ (↥ F₁) (𝟙 {α = Submodule B L})) x).0 hx))
-
-pub mod IsDedekindDomain where
-  mod _ {ℓ₁} (A : Type ℓ₁) ⦃cA : Coded A⦄ where
-    pub different_ideal-dvd-map-different_ideal-is_torsion_free {ℓ₆} :
-        ⦃rA : CommRing A⦄ (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄ ⦃rR₂ : CommRing R₂⦄
-        ⦃algAR₂ : Algebra A R₂⦄ ⦃ddR₂ : IsDedekindDomain R₂⦄ ⦃freeAR₂ : Module.Free A R₂⦄
-        → Module.IsTorsionFree A R₂
-    different_ideal-dvd-map-different_ideal-is_torsion_free R₂ = Module.Flat.is_torsion_free
-
-    pub different_ideal-dvd-map-different_ideal {ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        (B : Type ℓ₂) ⦃cB : Coded B⦄ {K : Type ℓ₃} ⦃cK : Coded K⦄ {L : Type ℓ₄} ⦃cL : Coded L⦄
-        ⦃rA : CommRing A⦄ ⦃fK : Field K⦄ ⦃algAK : Algebra A K⦄ ⦃rB : CommRing B⦄ ⦃fL : Field L⦄
-        ⦃algBL : Algebra B L⦄ ⦃algAL : Algebra A L⦄ ⦃algKL : Algebra K L⦄
-        ⦃fdKL : FiniteDimensional K L⦄ ⦃stA : IsScalarTower A K L⦄ ⦃frAK : IsFractionRing A K⦄
-        (R₁ : Type ℓ₅) ⦃cR₁ : Coded R₁⦄ (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄ ⦃rR₁ : CommRing R₁⦄
-        ⦃rR₂ : CommRing R₂⦄ ⦃domR₁ : IsDomain R₁⦄ ⦃algAR₁ : Algebra A R₁⦄ ⦃algAR₂ : Algebra A R₂⦄
-        ⦃algR₁B : Algebra R₁ B⦄ ⦃algR₂B : Algebra R₂ B⦄ ⦃algR₁L : Algebra R₁ L⦄
-        ⦃algR₂L : Algebra R₂ L⦄ ⦃stA' : IsScalarTower A R₁ L⦄ ⦃stR₁ : IsScalarTower R₁ B L⦄
-        ⦃stR₂ : IsScalarTower R₂ B L⦄ ⦃finAR₂ : Module.Finite A R₂⦄ ⦃domA : IsDomain A⦄
-        ⦃ddB : IsDedekindDomain B⦄ ⦃ddR₁ : IsDedekindDomain R₁⦄ ⦃ddR₂ : IsDedekindDomain R₂⦄
-        ⦃icA : IsIntegrallyClosed A⦄ ⦃icB : IsIntegralClosure B R₁ L⦄
-        ⦃tfR₁B : Module.IsTorsionFree R₁ B⦄ ⦃tfR₂B : Module.IsTorsionFree R₂ B⦄
-        ⦃intR₂B : Algebra.IsIntegral R₂ B⦄ ⦃freeAR₂ : Module.Free A R₂⦄
-        {F₁ F₂ : IntermediateField K L} ⦃algR₁L' : Algebra R₁ (↥ F₁)⦄ ⦃algR₂L' : Algebra R₂ (↥ F₂)⦄
-        ⦃tfR₁L : Module.IsTorsionFree R₁ (↥ F₁)⦄ ⦃stA'' : IsScalarTower A (↥ F₂) L⦄
-        ⦃stA''' : IsScalarTower A R₂ (↥ F₂)⦄ ⦃stR₁' : IsScalarTower R₁ (↥ F₁) L⦄
-        ⦃stR₂' : IsScalarTower R₂ (↥ F₂) L⦄ ⦃sepKL : Algebra.IsSeparable K (↥ F₂)⦄
-        ⦃sepLF₁ : Algebra.IsSeparable (↥ F₁) L⦄ ⦃frBL : IsFractionRing B L⦄
-        ⦃frR₁L : IsFractionRing R₁ (↥ F₁)⦄ ⦃frR₂L : IsFractionRing R₂ (↥ F₂)⦄
-        ⦃locR₂A : IsLocalization (Algebra.algebra_map_submonoid R₂ (A ⁰)) (↥ F₂)⦄
-        (h₁ : IntermediateField.LinearDisjoint F₁ (↥ F₂)) (h₂ : F₁ ⊔ F₂ ≡ ⊤)
-        → different_ideal R₁ B
-          ∣ Ideal.map· (algebra_map R₂ B) (
-              different_ideal A R₂
-                ⦃tfAB = different_ideal-dvd-map-different_ideal-is_torsion_free R₂⦄)
-    unfolding DFunLike.coe Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_right Nat.sub
-        RingHomClass.to_ring_hom Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    different_ideal-dvd-map-different_ideal B {K} {L} R₁ R₂ ⦃stA'⦄ {F₁} {F₂} ⦃stA'''⦄ h₁ h₂ =
-        let e₁ = AlgEquiv.symm (FractionRing.alg_equiv A K) in
-        let e₂ = AlgEquiv.symm (FractionRing.alg_equiv R₂ (↥ F₂)) in
-        let f = FractionalIdeal.extended_hom {A = R₂} {K = ↥ F₂} L B in
-        let T1 = Submodule.trace_dual R₁ (↥ F₁) 𝟙 in
-        let D2 = FractionalIdeal.dual A K 𝟙 in
-        let m = ⟦ algebra_map (Subtype (Membership.memᵖ {α = L} F₂)) L ⟧ in
-        let h =
-          subst (λ X. X ≤ FractionalIdeal.coe_to_submodule (⟦ f ⟧ D2))
-            (sym (FractionalIdeal.coe-dual-one R₁ (↥ F₁) L B))
-            (subst (λ Y. T1 ≤ Y)
-              (ap (λ s. Submodule.span B (m '' s))
-                  (ap (λ (S : Submodule R₂ (↥ F₂)). ⟦ S ⟧)
-                      (sym (FractionalIdeal.coe-dual-one A K (↥ F₂) R₂))
-                    ∙ FractionalIdeal.coe_to_set-coe_to_submodule D2)
-                ∙ sym (FractionalIdeal.coe-extended_hom-eq-span L B D2))
-              (subst
-                (λ X. X ≤ Submodule.span B (m '' ⟦ Submodule.trace_dual A K ⦃stA' = stA'''⦄ 𝟙 ⟧))
-                (ap (λ (s : Submodule R₁ L). Submodule.span B ⟦ s ⟧)
-                    (sym (Submodule.span-coe-eq-restrict_scalars T1))
-                  ∙ Submodule.span-span_of_tower R₁ B ⟦ T1 ⟧
-                  ∙ Submodule.span-eq T1)
-                (subst (λ Y. Submodule.span B ⟦ Submodule.restrict_scalars R₁ {R = B} T1 ⟧ ≤ Y)
-                  (Submodule.span-span_of_tower R₁ B _)
-                  (Submodule.span_mono {M = L}
-                    (Submodule.trace_dual-le-span-map-trace_dual A B R₁ R₂ h₁ h₂))))) in
-        let eq =
-          ap (λ z. ⟦ f ⟧ z)
-            (sym (inv-inv D2)
-              ∙ ap (λ z. z ⁻¹)
-                  (sym
-                    (coe_ideal-different_ideal A K (↥ F₂) R₂ ⦃tfAB = Module.Flat.is_torsion_free⦄)))
-          ∙ map-inv₀ {G₀ = FractionalIdeal (R₂ ⁰) (↥ F₂)} f _ in
-        Ideal.dvd_iff_le.1 (
-          (FractionalIdeal.coe_ideal-le-coe_ideal L).0 (
-            rw
-              (FractionalIdeal.extended_hom-coe_ideal-eq-map {K = ↥ F₂} L B
-                (different_ideal A R₂ ⦃tfAB = _⦄))
-              at
-              (rw (← coe_ideal-different_ideal R₁ (↥ F₁) L B) at (
-                (FractionalIdeal.le-inv_comm
-                    ((Root.Iff.not
-                        (FractionalIdeal.dual-eq-zero_iff {A = R₁} {L = L} {B = B} {I = 𝟙})).1
-                      (one-ne-zero ⦃h = NeZero.one⦄))
-                    ((map-ne-zero f).1 (
-                      (Root.Iff.not (FractionalIdeal.coe_ideal-eq-zero {K = ↥ F₂})).1 (
-                        different_ideal-ne-bot ⦃tfAB = Module.Flat.is_torsion_free⦄
-                          ⦃sepAB = Algebra.IsSeparable.of_equiv-equiv (AlgEquiv.to_ring_equiv e₁)
-                            (AlgEquiv.to_ring_equiv e₂)
-                            (RingHom.ext λ x. IsFractionRing.AlgEquiv-commutes e₁ e₂ x)⦄)))).0
-                  (rw eq at (FractionalIdeal.coe-le-coe.0 h))))))
-
-  pub map-different_ideal-dvd-different_ideal {ℓ κ μ ν} :
-      (A : Type ℓ) ⦃cA : Coded A⦄ (B : Type κ) ⦃cB : Coded B⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄
-      (R₁ : Type μ) ⦃cR₁ : Coded R₁⦄ (R₂ : Type ν) ⦃cR₂ : Coded R₂⦄ ⦃rR₁ : CommRing R₁⦄
-      ⦃rR₂ : CommRing R₂⦄ ⦃domR₁ : IsDomain R₁⦄ ⦃algAR₁ : Algebra A R₁⦄ ⦃algAR₂ : Algebra A R₂⦄
-      ⦃algR₁B : Algebra R₁ B⦄ ⦃algR₂B : Algebra R₂ B⦄ ⦃finAR₂ : Module.Finite A R₂⦄
-      ⦃domA : IsDomain A⦄ ⦃ddB : IsDedekindDomain B⦄ ⦃ddR₁ : IsDedekindDomain R₁⦄
-      ⦃ddR₂ : IsDedekindDomain R₂⦄ ⦃icA : IsIntegrallyClosed A⦄ ⦃tfR₁B : Module.IsTorsionFree R₁ B⦄
-      ⦃tfR₂B : Module.IsTorsionFree R₂ B⦄ ⦃algAB : Algebra A B⦄ ⦃finAB : Module.Finite A B⦄
-      ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃tfAR₁ : Module.IsTorsionFree A R₁⦄
-      ⦃tfAR₂ : Module.IsTorsionFree A R₂⦄ ⦃finAR₁ : Module.Finite A R₁⦄
-      ⦃finR₂B : Module.Finite R₂ B⦄ ⦃stA : IsScalarTower A R₂ B⦄ ⦃finR₁B : Module.Finite R₁ B⦄
-      ⦃sepAB : Algebra.IsSeparable (FractionRing A) (FractionRing B)⦄ ⦃stA' : IsScalarTower A R₁ B⦄
-      (h : IsCoprime
-        (Ideal.map· (algebra_map R₁ B) (different_ideal A R₁))
-        (Ideal.map· (algebra_map R₂ B) (different_ideal A R₂)))
-      → Ideal.map· (algebra_map R₂ B) (different_ideal A R₂) ∣ different_ideal R₁ B
-  map-different_ideal-dvd-different_ideal A B R₁ R₂ h =
-      IsCoprime.dvd_of_dvd-mul_right (IsCoprime.symm h) (
-        dvd_of_mul_left_eq (different_ideal R₂ B) (
-          sym (different_ideal-eq-different_ideal-mul-different_ideal A R₂ B)
-          ∙ different_ideal-eq-different_ideal-mul-different_ideal A R₁ B))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} (A : Type ℓ₁) ⦃cA : Coded A⦄ (B : Type ℓ₂) ⦃cB : Coded B⦄ {K : Type ℓ₃}
-      ⦃cK : Coded K⦄ {L : Type ℓ₄} ⦃cL : Coded L⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
-      ⦃algAK : Algebra A K⦄ ⦃rB : CommRing B⦄ ⦃fL : Field L⦄ ⦃algBL : Algebra B L⦄
-      ⦃algAL : Algebra A L⦄ ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄
-      ⦃stA : IsScalarTower A K L⦄ ⦃frAK : IsFractionRing A K⦄ (R₁ : Type ℓ₅) ⦃cR₁ : Coded R₁⦄
-      (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄ ⦃rR₁ : CommRing R₁⦄ ⦃rR₂ : CommRing R₂⦄ ⦃domR₁ : IsDomain R₁⦄
-      ⦃algAR₁ : Algebra A R₁⦄ ⦃algAR₂ : Algebra A R₂⦄ ⦃algR₁B : Algebra R₁ B⦄
-      ⦃algR₂B : Algebra R₂ B⦄ ⦃algR₁L : Algebra R₁ L⦄ ⦃algR₂L : Algebra R₂ L⦄
-      ⦃stA' : IsScalarTower A R₁ L⦄ ⦃stR₁ : IsScalarTower R₁ B L⦄ ⦃stR₂ : IsScalarTower R₂ B L⦄
-      ⦃finAR₂ : Module.Finite A R₂⦄ ⦃domA : IsDomain A⦄ ⦃ddB : IsDedekindDomain B⦄
-      ⦃ddR₁ : IsDedekindDomain R₁⦄ ⦃ddR₂ : IsDedekindDomain R₂⦄ ⦃icA : IsIntegrallyClosed A⦄
-      ⦃icB : IsIntegralClosure B R₁ L⦄ ⦃tfR₁B : Module.IsTorsionFree R₁ B⦄
-      ⦃tfR₂B : Module.IsTorsionFree R₂ B⦄ ⦃algAB : Algebra A B⦄ ⦃finAB : Module.Finite A B⦄
-      ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃tfAR₁ : Module.IsTorsionFree A R₁⦄
-      ⦃tfAR₂ : Module.IsTorsionFree A R₂⦄ ⦃finAR₁ : Module.Finite A R₁⦄
-      ⦃finR₂B : Module.Finite R₂ B⦄ ⦃stA'''' : IsScalarTower A R₂ B⦄ ⦃finR₁B : Module.Finite R₁ B⦄
-      ⦃sepAB : Algebra.IsSeparable (FractionRing A) (FractionRing B)⦄
-      ⦃stA''''' : IsScalarTower A R₁ B⦄ ⦃freeAR₂ : Module.Free A R₂⦄ {F₁ F₂ : IntermediateField K L}
-      ⦃algR₁L' : Algebra R₁ (↥ F₁)⦄ ⦃algR₂L' : Algebra R₂ (↥ F₂)⦄
-      ⦃tfR₁L : Module.IsTorsionFree R₁ (↥ F₁)⦄ ⦃stA'' : IsScalarTower A (↥ F₂) L⦄
-      ⦃stA''' : IsScalarTower A R₂ (↥ F₂)⦄ ⦃stR₁' : IsScalarTower R₁ (↥ F₁) L⦄
-      ⦃stR₂' : IsScalarTower R₂ (↥ F₂) L⦄ ⦃sepKL : Algebra.IsSeparable K (↥ F₂)⦄
-      ⦃sepLF₁ : Algebra.IsSeparable (↥ F₁) L⦄ ⦃frBL : IsFractionRing B L⦄
-      ⦃frR₁L : IsFractionRing R₁ (↥ F₁)⦄ ⦃frR₂L : IsFractionRing R₂ (↥ F₂)⦄
-      (h₁ : IntermediateField.LinearDisjoint F₁ (↥ F₂)) (h₂ : F₁ ⊔ F₂ ≡ ⊤)
-      (h₃ : IsCoprime
-        (Ideal.map· (algebra_map R₁ B) (different_ideal A R₁))
-        (Ideal.map· (algebra_map R₂ B) (different_ideal A R₂))) where
-    pub different_ideal-eq-map-different_ideal :
-        different_ideal R₁ B ≡ Ideal.map· (algebra_map R₂ B) (different_ideal A R₂)
-    different_ideal-eq-map-different_ideal =
-        dvd_antisymm (different_ideal-dvd-map-different_ideal A B R₁ R₂ h₁ h₂)
-          (map-different_ideal-dvd-different_ideal A B R₁ R₂ h₃)
-
-    -- Let `A ⊆ B` be a finite extension of Dedekind domains and assume that `A ⊆ R₁, R₂ ⊆ B` are
-    -- two subrings such that `Frac R₁ ⊔ Frac R₂ ≡ Frac B`, `Frac R₁` and `Frac R₂` are linearly
-    -- disjoint over `Frac A`, and that 𝓓(R₁/A) and 𝓓(R₂/A) are coprime where `𝓓` denotes the
-    -- different ideal and `Frac R` denotes the fraction field of a domain `R`. We have
-    -- 𝓓(B/A) = 𝓓(R₁/A) * 𝓓(R₂/A).
-    pub different_ideal-eq-different_ideal-mul-different_ideal_of_IsCoprime :
-        different_ideal A B ≡ different_ideal R₁ B * different_ideal R₂ B
-    different_ideal-eq-different_ideal-mul-different_ideal_of_IsCoprime =
-        different_ideal-eq-different_ideal-mul-different_ideal A R₂ B
-        ∙ ap (different_ideal R₂ B *◌) (
-            sym (
-              Up.LinearDisjoint.IsDedekindDomain.different_ideal-eq-map-different_ideal A B R₁ R₂ h₁
-                h₂ h₃))
-        ∙ mul_comm (different_ideal R₂ B) (different_ideal R₁ B)
-
-pub mod Submodule where
-  pub trace_dual-eq-span-map-trace_dual_of_LinearDisjoint {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      (A : Type ℓ₁) ⦃cA : Coded A⦄ (B : Type ℓ₂) ⦃cB : Coded B⦄ {K : Type ℓ₃} ⦃cK : Coded K⦄
-      {L : Type ℓ₄} ⦃cL : Coded L⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄ ⦃algAK : Algebra A K⦄
-      ⦃rB : CommRing B⦄ ⦃fL : Field L⦄ ⦃algBL : Algebra B L⦄ ⦃algAL : Algebra A L⦄
-      ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄ ⦃stA : IsScalarTower A K L⦄
-      ⦃frAK : IsFractionRing A K⦄ (R₁ : Type ℓ₅) ⦃cR₁ : Coded R₁⦄ (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄
-      ⦃rR₁ : CommRing R₁⦄ ⦃rR₂ : CommRing R₂⦄ ⦃domR₁ : IsDomain R₁⦄ ⦃algAR₁ : Algebra A R₁⦄
-      ⦃algAR₂ : Algebra A R₂⦄ ⦃algR₁B : Algebra R₁ B⦄ ⦃algR₂B : Algebra R₂ B⦄
-      ⦃algR₁L : Algebra R₁ L⦄ ⦃algR₂L : Algebra R₂ L⦄ ⦃stA' : IsScalarTower A R₁ L⦄
-      ⦃stR₁ : IsScalarTower R₁ B L⦄ ⦃stR₂ : IsScalarTower R₂ B L⦄ ⦃finAR₂ : Module.Finite A R₂⦄
-      ⦃domA : IsDomain A⦄ ⦃ddB : IsDedekindDomain B⦄ ⦃ddR₁ : IsDedekindDomain R₁⦄
-      ⦃ddR₂ : IsDedekindDomain R₂⦄ ⦃icA : IsIntegrallyClosed A⦄ ⦃icB : IsIntegralClosure B R₁ L⦄
-      ⦃tfR₁B : Module.IsTorsionFree R₁ B⦄ ⦃tfR₂B : Module.IsTorsionFree R₂ B⦄ ⦃algAB : Algebra A B⦄
-      ⦃finAB : Module.Finite A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄
-      ⦃tfAR₁ : Module.IsTorsionFree A R₁⦄ ⦃tfAR₂ : Module.IsTorsionFree A R₂⦄
-      ⦃finAR₁ : Module.Finite A R₁⦄ ⦃finR₂B : Module.Finite R₂ B⦄ ⦃stA'''' : IsScalarTower A R₂ B⦄
-      ⦃finR₁B : Module.Finite R₁ B⦄ ⦃sepAB : Algebra.IsSeparable (FractionRing A) (FractionRing B)⦄
-      ⦃stA''''' : IsScalarTower A R₁ B⦄ ⦃freeAR₂ : Module.Free A R₂⦄ {F₁ F₂ : IntermediateField K L}
-      ⦃algR₁L' : Algebra R₁ (↥ F₁)⦄ ⦃algR₂L' : Algebra R₂ (↥ F₂)⦄
-      ⦃tfR₁L : Module.IsTorsionFree R₁ (↥ F₁)⦄ ⦃stA'' : IsScalarTower A (↥ F₂) L⦄
-      ⦃stA''' : IsScalarTower A R₂ (↥ F₂)⦄ ⦃stR₁' : IsScalarTower R₁ (↥ F₁) L⦄
-      ⦃stR₂' : IsScalarTower R₂ (↥ F₂) L⦄ ⦃sepKL : Algebra.IsSeparable K (↥ F₂)⦄
-      ⦃sepLF₁ : Algebra.IsSeparable (↥ F₁) L⦄ ⦃frBL : IsFractionRing B L⦄
-      ⦃frR₁L : IsFractionRing R₁ (↥ F₁)⦄ ⦃frR₂L : IsFractionRing R₂ (↥ F₂)⦄
-      ⦃locR₂A : IsLocalization (Algebra.algebra_map_submonoid R₂ (A ⁰)) (↥ F₂)⦄
-      (h₁ : IntermediateField.LinearDisjoint F₁ (↥ F₂)) (h₂ : F₁ ⊔ F₂ ≡ ⊤)
-      (h₃ : IsCoprime
-        (Ideal.map· (algebra_map R₁ B) (different_ideal A R₁))
-        (Ideal.map· (algebra_map R₂ B) (different_ideal A R₂)))
-      → span R₁ (⟦ algebra_map (↥ F₂) L ⟧ '' ⟦ trace_dual A K {L = ↥ F₂} {B = R₂} 𝟙 ⟧)
-        ≡ restrict_scalars R₁ {R = B} (trace_dual R₁ (↥ F₁) 𝟙)
-  trace_dual-eq-span-map-trace_dual_of_LinearDisjoint A B {K} {L} R₁ R₂ {F₁} {F₂} ⦃algR₁L'⦄
-        ⦃algR₂L'⦄ ⦃tfR₁L⦄ ⦃stA''⦄ ⦃stA'''⦄ ⦃stR₁'⦄ ⦃stR₂'⦄ ⦃sepKL⦄ ⦃sepLF₁⦄ ⦃locR₂A⦄ h₁ h₂ h₃ =
-      le_antisymm
-        (span-le.1 (
-          subst
-            (λ (s : Set L).
-              (⟦ algebra_map (↥ F₂) L ⟧ '' ⟦ trace_dual A K {L = ↥ F₂} {B = R₂} 𝟙 ⟧) ⊆ s)
-            (sym (coe-restrict_scalars R₁ (trace_dual R₁ (↥ F₁) 𝟙))) (span-le.0 (le_of_eq e))))
-        (trace_dual-le-span-map-trace_dual A B R₁ R₂ ⦃algR₁L' = algR₁L'⦄ ⦃algR₂L' = algR₂L'⦄
-          ⦃tfR₁L = tfR₁L⦄ ⦃stA'' = stA''⦄ ⦃stA''' = stA'''⦄ ⦃stR₁' = stR₁'⦄ ⦃stR₂' = stR₂'⦄
-          ⦃sepKL = sepKL⦄ ⦃sepLF₁ = sepLF₁⦄ ⦃locR₂A = locR₂A⦄ h₁ h₂)
+pub mod FractionalIdeal where
+  pub IsPrincipal-of_unit_of_comap-mul-span-singleton-eq-top {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
+      ⦃algRA : Algebra R A⦄ {S : Submonoid R} ⦃locSA : IsLocalization S A⦄
+      (I : (FractionalIdeal S A) ˣ) {v : A} (hv : v ∈ (I ⁻¹).val)
+      (h : Submodule.comap (Algebra.linear_map R A) (coe_to_submodule I.val * (R ∙ₛ v)) ≡ ⊤)
+      → Submodule.IsPrincipal (coe_to_submodule I.val)
+  unfolding IsLocalization.coe_submodule SetLike.coe ◌∈ᵖ◌
+  IsPrincipal-of_unit_of_comap-mul-span-singleton-eq-top {R} {A} {S} I {v} hv h =
+      Submodule.IsPrincipal.intro (
+        ∥∥₁_map ((Submodule.mem-mul-span-singleton {P = coe_to_submodule I.val}).0 one)
+          λ (w, (hw, hvw)).
+            let J = (I ⁻¹).val * ⟦ span_singleton S {P = A} ⟧ w in
+            (w,
+              sym (
+                  ap coe_to_submodule (
+                    Units.eq-inv_of_mul-eq-one_left {u = I ⁻¹} (
+                      le_antisymm
+                        (subst (λ x. J ≤ x) (mul_comm _ _ ∙ Units.mul-inv I)
+                          (mul-le-mul' (le_refl _) (span_singleton-le_iff_mem.1 hw)))
+                        (one-le.1 (
+                          subst (λ x. x ∈ J) (mul_comm v w ∙ hvw)
+                            (mul-mem-mul hv (mem-span_singleton_self S w)))))
+                    ∙ ap (λ u. u.val) (inv-inv I)))
+                ∙ coe-span_singleton S w))
     where
-      X :
-          (⟦ FractionalIdeal.extended_hom {A = R₂} {K = ↥ F₂} L B ⟧ (FractionalIdeal.dual A K 𝟙)) ⁻¹
-          ≡ (FractionalIdeal.dual R₁ (↥ F₁) 𝟙) ⁻¹
-      X =
-          sym (map-inv₀ (FractionalIdeal.extended_hom L B) _)
-          ∙ ap
-              (λ (I : FractionalIdeal (R₂ ⁰) (↥ F₂)).
-                ⟦ FractionalIdeal.extended_hom {A = R₂} {K = ↥ F₂} L B ⟧ I)
-              (sym (coe_ideal-different_ideal A K (↥ F₂) R₂))
-          ∙ FractionalIdeal.extended_hom-coe_ideal-eq-map L B (different_ideal A R₂)
-          ∙ ap (λ (I : Ideal B). FractionalIdeal.coe_ideal I)
-              (sym (IsDedekindDomain.different_ideal-eq-map-different_ideal A B R₁ R₂ h₁ h₂ h₃))
-          ∙ coe_ideal-different_ideal R₁ (↥ F₁) L B
+      one : 𝟙 {α = A} ∈ coe_to_submodule I.val * (R ∙ₛ v)
+      one =
+          subst (λ x. 𝟙 {α = A} ∈ x)
+            (sym (IsLocalization.coe_submodule-top A)
+              ∙ sym (ap (Submodule.map (Algebra.linear_map R A)) h)
+              ∙ Submodule.map-comap-eq_self (
+                  subst (λ x. coe_to_submodule I.val * (R ∙ₛ v) ≤ x)
+                    (sym (coe-mul _ _)
+                      ∙ ap coe_to_submodule (Units.mul-inv I)
+                      ∙ coe-one
+                      ∙ Submodule.one-eq-range)
+                    (mul-le-mul' (le_refl _) (
+                      (Submodule.span-singleton-le_iff_mem v (coe_to_submodule (I ⁻¹).val)).1 hv))))
+            (Submodule.mem-one.1 (∣ (𝟙, RingHom.map-one _) ∣₁))
 
-      key :
-          ⟦ FractionalIdeal.extended_hom {A = R₂} {K = ↥ F₂} L B ⟧ (FractionalIdeal.dual A K 𝟙)
-          ≡ FractionalIdeal.dual R₁ (↥ F₁) 𝟙
-      key = sym (inv-inv _) ∙ ap (λ (I : FractionalIdeal (B ⁰) L). I ⁻¹) X ∙ inv-inv _
+  -- An invertible fractional ideal of a commutative ring with finitely many maximal ideals is
+  -- principal.
+  --
+  -- https://math.stackexchange.com/a/95857
+  pub is_principal-of_Finite_maximals_of_inv {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
+      ⦃algRA : Algebra R A⦄ {S : Submonoid R} ⦃locSA : IsLocalization S A⦄ (hS : S ≤ R ⁰)
+      (hf : Set.Finite (set_of (Ideal.IsMaximalᵖ {α = R}))) (I I' : FractionalIdeal S A)
+      (hinv : I * I' ≡ 𝟙)
+      → Submodule.IsPrincipal (coe_to_submodule I)
+  unfolding Units.mk_of_mul_eq_one
+  is_principal-of_Finite_maximals_of_inv {R} {A} {S} hS hf I I' hinv =
+      obtain
+        (Classical.axiom_of_choice {β = λ _. A × (A × R)}
+          {r = λ M t.
+            M ∈ s
+            → t.0 ∈ coe_to_submodule I
+              × t.1.0 ∈ coe_to_submodule I'
+              × t.0 * t.1.0 ∉ L M
+              × t.1.1 ∈ meet M
+              × t.1.1 ∉ M}
+          ⦃mr = λ _ _. mere λ x _ _. x⦄
+          λ M.
+            by_em (M ∈ s)
+              (λ hM. obtain (ex_a M hM) λ a ha. obtain ha.1 λ b hb.
+                obtain (IsConcreteLe.not-le_iff_exists.0 (nle M hM))
+                  λ u hu. ∣ ((a, (b, u)), λ _. (ha.0, hb.0, hb.1, hu.0, hu.1)) ∣₁)
+              λ n. ∣ ((𝟘, (𝟘, 𝟘)), λ k. elim (n k) [ ]) ∣₁)
+        λ f hQ.
+          let v : A = ∑∈ s λ M. (f M).1.1 • (f M).1.0 in
+          let hv : v ∈ coe_to_submodule I' =
+            Submodule.sum-mem _ λ M hM. Submodule.smul-mem _ _ (hQ M hM).1 in
+          IsPrincipal-of_unit_of_comap-mul-span-singleton-eq-top
+            (Units.mk_of_mul_eq_one I I' (in_eq hinv)) (mem-coe.0 hv)
+            (of_not-not λ h. obtain (Ideal.exists_le-IsMaximal _ h) λ M hJ.
+              let hM : M ∈ s = (Set.Finite.mem-to_finset hf).1 unfold Set ◌∈ᵖ◌ in enc hJ.0 in
+              let Q = hQ M hM in
+              obtain (this3 _ Q.0 _ hv) λ d hd.
+                let p =
+                  rw (← hd) at (Submodule.mul-mem-mul Q.0 (Submodule.mem-span-singleton_self v)) in
+                let hmem = mv M hd (
+                  img M d (
+                    leap_r hJ.1 d
+                      (Submodule.mem-comap.1 unfold Algebra.linear_map DFunLike.coe in p))) in
+                let rest : ∑∈ (E M) (λ M'. (f M').1.1 • ((f M).0 * (f M').1.0)) ∈ L M =
+                  Submodule.sum-mem _ λ M' hM'. obtain (this3 _ Q.0 _ (hQ M' (er hM').1).1) λ c hc.
+                    mv M (pe _ c _ hc) (
+                      img M _ (
+                        Ideal.mul-mem_right c M (
+                          Ideal.mem-i_inf.0 (Ideal.mem-i_inf.0 (hQ M' (er hM').1).3 M)
+                            ((Finset.mem-erase ⦃dα = _⦄).1 (Ne.symm (er hM').0, hM))))) in
+                obtain (this3 _ Q.0 _ Q.1) λ c hc. Q.2 (
+                  mv M hc (
+                    img M c (
+                      Or.resolve_left
+                        (Ideal.IsPrime.mem-or-mem (Ideal.IsMaximal.is_prime (mx M hM)) (
+                          key M _ (
+                            mv M (sym (pe (f M).1.1 c _ hc)) (
+                              (Submodule.add-mem_iff_left _ rest).0 (
+                                mv M
+                                  (Finset.mul-sum _ _ _
+                                    ∙ Finset.sum_congr refl (λ x _. mul-smul_comm {α = R} _ _ _)
+                                    ∙ sym (
+                                        Finset.add-sum-erase ⦃dι = classical_eq⦄ s
+                                          (λ M'. (f M').1.1 • ((f M).0 * (f M').1.0)) hM))
+                                  hmem)))))
+                        Q.4))))
+    where
+      s : Finset (Ideal R)
+      s = Set.Finite.to_finset hf
 
-      e :
-          span B (⟦ algebra_map (↥ F₂) L ⟧ '' ⟦ trace_dual A K {L = ↥ F₂} {B = R₂} 𝟙 ⟧)
-          ≡ trace_dual R₁ (↥ F₁) 𝟙
-      e =
-          ap (λ (N : Submodule R₂ (↥ F₂)). span B (⟦ algebra_map (↥ F₂) L ⟧ '' ⟦ N ⟧))
-            (sym (FractionalIdeal.coe-dual-one A K (↥ F₂) R₂))
-          ∙ ap (λ (s : Set (↥ F₂)). span B (⟦ algebra_map (↥ F₂) L ⟧ '' s))
-              (FractionalIdeal.coe_to_set-coe_to_submodule _)
-          ∙ sym (FractionalIdeal.coe-extended_hom-eq-span L B _)
-          ∙ ap (λ (I : FractionalIdeal (B ⁰) L). FractionalIdeal.coe_to_submodule I) key
-          ∙ FractionalIdeal.coe-dual-one R₁ (↥ F₁) L B
+      E : Ideal R → Finset (Ideal R)
+      E M = Finset.erase ⦃dα = classical_eq⦄ s M
 
-pub mod Basis where
-  of_is_coprime_different_ideal_aux-SemilinearMapClass-alg_hom {ℓ₁ ℓ₃ ℓ₄ ℓ₆} :
-      (A : Type ℓ₁) ⦃cA : Coded A⦄ {K : Type ℓ₃} ⦃cK : Coded K⦄ {L : Type ℓ₄} ⦃cL : Coded L⦄
-      ⦃rA : CommRing A⦄ ⦃fK : Field K⦄ ⦃algAK : Algebra A K⦄ ⦃fL : Field L⦄ ⦃algAL : Algebra A L⦄
-      ⦃algKL : Algebra K L⦄ ⦃stA : IsScalarTower A K L⦄ (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄
-      ⦃rR₂ : CommRing R₂⦄ ⦃algAR₂ : Algebra A R₂⦄ (F₂ : IntermediateField K L)
-      → SemilinearMapClass (R₂ →ₐ⟨ A ⟩ ↥ F₂) (RingHom.id A) R₂ (↥ F₂)
-  of_is_coprime_different_ideal_aux-SemilinearMapClass-alg_hom A R₂ F₂ =
-      NonUnitalAlgHomClass.linear_map_class
+      meet : Ideal R → Ideal R
+      meet M = ⨅∈ (E M) λ (N : Ideal R). N
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} (A : Type ℓ₁) ⦃cA : Coded A⦄ (B : Type ℓ₂) ⦃cB : Coded B⦄ {K : Type ℓ₃}
-      ⦃cK : Coded K⦄ {L : Type ℓ₄} ⦃cL : Coded L⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
-      ⦃algAK : Algebra A K⦄ ⦃rB : CommRing B⦄ ⦃fL : Field L⦄ ⦃algBL : Algebra B L⦄
-      ⦃algAL : Algebra A L⦄ ⦃algKL : Algebra K L⦄ where
-    of_is_coprime_different_ideal_aux {ℓ₅ ℓ₆ ℓ₇} :
-        ⦃fdKL : FiniteDimensional K L⦄ ⦃stA : IsScalarTower A K L⦄ ⦃frAK : IsFractionRing A K⦄
-        (R₁ : Type ℓ₅) ⦃cR₁ : Coded R₁⦄ (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄ ⦃rR₁ : CommRing R₁⦄
-        ⦃rR₂ : CommRing R₂⦄ ⦃domR₁ : IsDomain R₁⦄ ⦃algAR₁ : Algebra A R₁⦄ ⦃algAR₂ : Algebra A R₂⦄
-        ⦃algR₁B : Algebra R₁ B⦄ ⦃algR₂B : Algebra R₂ B⦄ ⦃algR₁L : Algebra R₁ L⦄
-        ⦃algR₂L : Algebra R₂ L⦄ ⦃stA' : IsScalarTower A R₁ L⦄ ⦃stR₁ : IsScalarTower R₁ B L⦄
-        ⦃stR₂ : IsScalarTower R₂ B L⦄ ⦃finAR₂ : Module.Finite A R₂⦄ ⦃domA : IsDomain A⦄
-        ⦃ddB : IsDedekindDomain B⦄ ⦃ddR₁ : IsDedekindDomain R₁⦄ ⦃ddR₂ : IsDedekindDomain R₂⦄
-        ⦃icA : IsIntegrallyClosed A⦄ ⦃icB : IsIntegralClosure B R₁ L⦄
-        ⦃tfR₁B : Module.IsTorsionFree R₁ B⦄ ⦃tfR₂B : Module.IsTorsionFree R₂ B⦄
-        ⦃algAB : Algebra A B⦄ ⦃finAB : Module.Finite A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄
-        ⦃tfAR₁ : Module.IsTorsionFree A R₁⦄ ⦃tfAR₂ : Module.IsTorsionFree A R₂⦄
-        ⦃finAR₁ : Module.Finite A R₁⦄ ⦃finR₂B : Module.Finite R₂ B⦄ ⦃stA'''' : IsScalarTower A R₂ B⦄
-        ⦃finR₁B : Module.Finite R₁ B⦄
-        ⦃sepAB : Algebra.IsSeparable (FractionRing A) (FractionRing B)⦄
-        ⦃stA''''' : IsScalarTower A R₁ B⦄ ⦃freeAR₂ : Module.Free A R₂⦄
-        {F₁ F₂ : IntermediateField K L} ⦃algR₁L' : Algebra R₁ (↥ F₁)⦄ ⦃algR₂L' : Algebra R₂ (↥ F₂)⦄
-        ⦃tfR₁L : Module.IsTorsionFree R₁ (↥ F₁)⦄ ⦃stA'' : IsScalarTower A (↥ F₂) L⦄
-        ⦃stA''' : IsScalarTower A R₂ (↥ F₂)⦄ ⦃stR₁' : IsScalarTower R₁ (↥ F₁) L⦄
-        ⦃stR₂' : IsScalarTower R₂ (↥ F₂) L⦄ ⦃sepKL : Algebra.IsSeparable K (↥ F₂)⦄
-        ⦃sepLF₁ : Algebra.IsSeparable (↥ F₁) L⦄ ⦃frBL : IsFractionRing B L⦄
-        ⦃frR₁L : IsFractionRing R₁ (↥ F₁)⦄ ⦃frR₂L : IsFractionRing R₂ (↥ F₂)⦄
-        (h₁ : IntermediateField.LinearDisjoint F₁ (↥ F₂))
-        (h₂ : F₁.to_subalgebra ⊔ F₂.to_subalgebra ≐ ⊤)
-        (h₃ : IsCoprime
-          (Ideal.map· (algebra_map R₁ B) (different_ideal A R₁))
-          (Ideal.map· (algebra_map R₂ B) (different_ideal A R₂)))
-        {ι : Type ℓ₇} ⦃cι : Coded ι⦄ (b : Basis ι K (↥ F₂))
-        (hb : Submodule.span A (Set.range ⟦ b ⟧ᵇ)
-          ≡ LinearMap.range (
-              LinearMap.of_class
-                (IsScalarTower.to_alg_hom A R₂ (↥ F₂))
-                ⦃smF = of_is_coprime_different_ideal_aux-SemilinearMapClass-alg_hom A R₂ F₂⦄))
-        → Submodule.span R₁
-            (Set.range ⟦ IntermediateField.LinearDisjoint.basis_of_basis_right {A = F₁} h₁ h₂ b ⟧ᵇ)
-          ≡ Submodule.restrict_scalars R₁ {R = B} 𝟙
-    of_is_coprime_different_ideal_aux R₁ R₂ {F₁} {F₂} h₁ h₂ h₃ {ι} b hb =
-        let instance fι = Module.Finite.Finite-Basis b in
-        let instance dι = classical_eq {α = ι} in
-        sym (
-          s1
-          ∙ Submodule.restrict_scalars-trace_dual
-          ∙ ap (LinearMap.BilinForm.dual_submodule (Algebra.trace_form (↥ F₁) L))
-              (s3 ∙ ap (λ v. Submodule.span R₁ (Set.range v)) (sym s4))
-          ∙ s5)
-      where
-        h₂' : F₁ ⊔ F₂ ≡ ⊤
-        h₂' = IntermediateField.to_subalgebra_inj.0 (
-            IntermediateField.sup-to_subalgebra_of_IsAlgebraic_right F₁ F₂
-            ∙ out_eq h₂
-            ∙ sym IntermediateField.top-to_subalgebra)
+      L : Ideal R → Submodule R A
+      L M = IsLocalization.coe_submodule A M
 
-        cb :
-            ⟦ LinearMap.of_class {M = R₂} {M₃ = ↥ F₂} {σ = RingHom.id A}
-              (IsScalarTower.to_alg_hom A R₂ (↥ F₂)) ⟧
-            ≡ ⟦ algebra_map R₂ (↥ F₂) ⟧
-        cb =
-            let e : ⟦ LinearMap.of_class {M = R₂} {M₃ = ↥ F₂} {σ = RingHom.id A}
-                  (IsScalarTower.to_alg_hom A R₂ (↥ F₂)) ⟧
-                ≡ ⟦ IsScalarTower.to_alg_hom A R₂ (↥ F₂) ⟧ =
-              unfold DFunLike.coe LinearMap.of_class in refl in
-            e ∙ IsScalarTower.coe-to_alg_hom' A R₂ (↥ F₂)
+      mv : (M : Ideal R) {x y : A} → x ≡ y → x ∈ L M → y ∈ L M
+      mv M e h = subst (λ z. z ∈ L M) e h
 
-        hb' :
-            Submodule.restrict_scalars A (𝟙 {α = Submodule R₂ (↥ F₂)})
-            ≡ Submodule.span A (Set.range ⟦ b ⟧ᵇ)
-        hb' = sym (
-            hb
-            ∙ Submodule.ext λ x. Iff.trans LinearMap.mem-range (
-                Iff.trans
-                  (subst
-                    (λ f. (∃ λ (y : R₂). f y ≡ x) ↔ (∃ λ (y : R₂). ⟦ algebra_map R₂ (↥ F₂) ⟧ y ≡ x))
-                    (sym cb) Iff.rfl)
-                  (Iff.symm (Iff.trans (Submodule.restrict_scalars-mem A 𝟙 x) Submodule.mem-one))))
+      er : {M M' : Ideal R} → M' ∈ E M → M' ≢ M × M' ∈ s
+      er h = (Finset.mem-erase ⦃dα = _⦄).0 h
 
-        ne : FractionalIdeal.dual R₁ (↥ F₁) (𝟙 {α = FractionalIdeal (B ⁰) L}) ≢ 𝟘
-        ne e = one-ne-zero ⦃h = NeZero.one⦄ (FractionalIdeal.dual-eq-zero_iff.0 e)
+      pe : (r c : R) (x : A) → ⟦ algebra_map R A ⟧ c ≡ x → ⟦ algebra_map R A ⟧ (r * c) ≡ r • x
+      pe r c x hc =
+          map-mul {F = R →+* A} (algebra_map R A) r c
+          ∙ ap (⟦ algebra_map R A ⟧ r *◌) hc
+          ∙ sym (Algebra.smul_def r x)
 
-        s1 :
-            Submodule.restrict_scalars R₁ (𝟙 {α = Submodule B L})
-            ≡ Submodule.restrict_scalars R₁ {R = B}
-                (Submodule.trace_dual R₁ (↥ F₁) (Submodule.trace_dual R₁ (↥ F₁) 𝟙))
-        s1 = ap (Submodule.restrict_scalars R₁ {R = B}) (
-            sym FractionalIdeal.coe-one
-            ∙ ap FractionalIdeal.coe_to_submodule
-                (sym (FractionalIdeal.dual-dual R₁ (↥ F₁) (𝟙 {α = FractionalIdeal (B ⁰) L})))
-            ∙ FractionalIdeal.coe-dual R₁ (↥ F₁) ne
-            ∙ ap (Submodule.trace_dual R₁ (↥ F₁)) (FractionalIdeal.coe-dual-one R₁ (↥ F₁) L B))
+      hi : coe_to_submodule I * coe_to_submodule I' ≡ 𝟙
+      hi = sym (coe-mul I I') ∙ ap coe_to_submodule hinv ∙ coe-one
 
-        t : (s : Set (↥ F₂))
-            → ⟦ algebra_map (↥ F₂) L ⟧ '' ⟦ Submodule.span A s ⟧
-              ≡ ⟦ Submodule.span A (⟦ algebra_map (↥ F₂) L ⟧ '' s) ⟧
-        t s =
-            let c : ⟦ AlgHom.to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L) ⟧
-                ≡ ⟦ algebra_map (↥ F₂) L ⟧ =
-              AlgHom.coe-to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L)
-              ∙ IsScalarTower.coe-to_alg_hom' A (↥ F₂) L in
-            ap (λ φ. φ '' ⟦ Submodule.span A s ⟧) (sym c)
-            ∙ sym (
-                Submodule.map-coe (AlgHom.to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L))
-                  (Submodule.span A s))
-            ∙ ap (λ p. ⟦ p ⟧)
-                (Submodule.map-span (AlgHom.to_linear_map (IsScalarTower.to_alg_hom A (↥ F₂) L)) s)
-            ∙ ap (λ φ. ⟦ Submodule.span A (φ '' s) ⟧) c
+      leap_r : {P Q : Ideal R} → P ≤ Q → (x : R) → x ∈ P → x ∈ Q
+      leap_r hle x hx = of_not-not λ k. IsConcreteLe.not-le_iff_exists.1 (∣ (x, (hx, k)) ∣₁) hle
 
-        s3 : ⦃fι : Finite ι⦄ ⦃dι : DecidableEq ι⦄
-            → Submodule.restrict_scalars R₁ (Submodule.trace_dual R₁ (↥ F₁) (𝟙 {α = Submodule B L}))
-              ≡ Submodule.span R₁ (Set.range (⟦ algebra_map (↥ F₂) L ⟧ ∘ ⟦ trace_dual b ⟧ᵇ))
-        s3 =
-            sym (Submodule.trace_dual-eq-span-map-trace_dual_of_LinearDisjoint A B R₁ R₂ h₁ h₂' h₃)
-            ∙ ap (λ s. Submodule.span R₁ (⟦ algebra_map (↥ F₂) L ⟧ '' s))
-                (sym (
-                  Submodule.coe-restrict_scalars A
-                    (Submodule.trace_dual A K (𝟙 {α = Submodule R₂ (↥ F₂)}))))
-            ∙ ap (λ p. Submodule.span R₁ (⟦ algebra_map (↥ F₂) L ⟧ '' ⟦ p ⟧))
-                (Submodule.trace_dual-span_of_Basis A (𝟙 {α = Submodule R₂ (↥ F₂)}) b hb')
-            ∙ ap (Submodule.span R₁) (t (Set.range ⟦ trace_dual b ⟧ᵇ))
-            ∙ Submodule.span-span_of_tower A R₁
-                (⟦ algebra_map (↥ F₂) L ⟧ '' Set.range ⟦ trace_dual b ⟧ᵇ)
-            ∙ ap (Submodule.span R₁)
-                (sym (Set.range-comp ⟦ algebra_map (↥ F₂) L ⟧ ⟦ trace_dual b ⟧ᵇ))
+      mx : (M : Ideal R) → M ∈ s → Ideal.IsMaximal M
+      mx M hM =
+          let e : El (Ideal.IsMaximalᵖ M) = unfold Set ◌∈ᵖ◌ in (Set.Finite.mem-to_finset hf).0 hM in
+          dec e
 
-        s4 : ⦃fι : Finite ι⦄ ⦃dι : DecidableEq ι⦄
-            → ⟦ trace_dual
-                (IntermediateField.LinearDisjoint.basis_of_basis_right {A = F₁} h₁ h₂ b) ⟧ᵇ
-              ≡ ⟦ algebra_map (↥ F₂) L ⟧ ∘ ⟦ trace_dual b ⟧ᵇ
-        s4 = trace_dual-eq_iff.1 λ i j.
-            ap (⟦ Algebra.trace_form (↥ F₁) L ⟧₂ (⟦ algebra_map (↥ F₂) L ⟧ (⟦ trace_dual b ⟧ᵇ i)))
-              (IntermediateField.LinearDisjoint.basis_of_basis_right_apply h₁ h₂ b j)
-            ∙ Algebra.trace_form_apply (↥ F₁) (⟦ algebra_map (↥ F₂) L ⟧ (⟦ trace_dual b ⟧ᵇ i))
-                (⟦ algebra_map (↥ F₂) L ⟧ (⟦ b ⟧ᵇ j))
-            ∙ ap ⟦ Algebra.trace (↥ F₁) L ⟧
-                (sym (map-mul (algebra_map (↥ F₂) L) (⟦ trace_dual b ⟧ᵇ i) (⟦ b ⟧ᵇ j)))
-            ∙ IntermediateField.LinearDisjoint.trace-algebra_map h₁ h₂'
-                (⟦ trace_dual b ⟧ᵇ i * ⟦ b ⟧ᵇ j)
-            ∙ ap ⟦ algebra_map K (↥ F₁) ⟧ (trace-trace_dual-mul b i j)
-            ∙ MonoidWithZeroHom.map-ite-one-zero (algebra_map K (↥ F₁)) (j ≡ᵖ i)
+      img : (M : Ideal R) (x : R) → x ∈ M → ⟦ algebra_map R A ⟧ x ∈ L M
+      img M x h =
+          unfold Algebra.linear_map DFunLike.coe IsLocalization.coe_submodule in
+          Submodule.mem-map_of_mem h
 
-        s5 : ⦃fι : Finite ι⦄ ⦃dι : DecidableEq ι⦄
-            → LinearMap.BilinForm.dual_submodule (Algebra.trace_form (↥ F₁) L) (
-                Submodule.span R₁ (
-                  Set.range
-                    ⟦ trace_dual
-                      (IntermediateField.LinearDisjoint.basis_of_basis_right {A = F₁} h₁ h₂ b) ⟧ᵇ))
-              ≡ Submodule.span R₁ (
-                  Set.range
-                    ⟦ IntermediateField.LinearDisjoint.basis_of_basis_right {A = F₁} h₁ h₂ b ⟧ᵇ)
-        s5 =
-            LinearMap.BilinForm.dual_submodule-span_of_Basis (Algebra.trace_form (↥ F₁) L)
-              (trace_form-Nondegenerate (↥ F₁) L)
-              (trace_dual (IntermediateField.LinearDisjoint.basis_of_basis_right {A = F₁} h₁ h₂ b))
-            ∙ ap (λ c. Submodule.span R₁ (Set.range ⟦ c ⟧ᵇ))
-                (sym (trace_dual_def (trace_dual
-                      (IntermediateField.LinearDisjoint.basis_of_basis_right {A = F₁} h₁ h₂ b)))
-                  ∙ trace_dual-trace_dual
-                      (IntermediateField.LinearDisjoint.basis_of_basis_right {A = F₁} h₁ h₂ b))
+      key : (M : Ideal R) (x : R) → ⟦ algebra_map R A ⟧ x ∈ L M → x ∈ M
+      key M x h =
+          let h' : ⟦ algebra_map R A ⟧ x ∈ Submodule.map (Algebra.linear_map R A) M =
+            unfold IsLocalization.coe_submodule in h in
+          obtain (Submodule.mem-map.0 h') λ y hy.
+            let e : ⟦ algebra_map R A ⟧ y ≡ ⟦ algebra_map R A ⟧ x =
+              unfold Algebra.linear_map DFunLike.coe in hy.1 in
+            subst (λ z. z ∈ M) (Injective.unfold (IsLocalization.injective A hS) y x e) hy.0
 
-    pub of_is_coprime_different_ideal-linear_independent {ℓ₅ ℓ₆ ℓ₇} :
-        ⦃stA : IsScalarTower A K L⦄ ⦃frAK : IsFractionRing A K⦄ (R₁ : Type ℓ₅) ⦃cR₁ : Coded R₁⦄
-        (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄ ⦃rR₁ : CommRing R₁⦄ ⦃rR₂ : CommRing R₂⦄
-        ⦃algAR₂ : Algebra A R₂⦄ ⦃algR₁B : Algebra R₁ B⦄ ⦃algR₂B : Algebra R₂ B⦄
-        ⦃algR₁L : Algebra R₁ L⦄ ⦃algR₂L : Algebra R₂ L⦄ ⦃stR₁ : IsScalarTower R₁ B L⦄
-        ⦃stR₂ : IsScalarTower R₂ B L⦄ ⦃finAR₂ : Module.Finite A R₂⦄ ⦃domA : IsDomain A⦄
-        ⦃ddR₂ : IsDedekindDomain R₂⦄ {F₁ F₂ : IntermediateField K L} ⦃algR₁L' : Algebra R₁ (↥ F₁)⦄
-        ⦃algR₂L' : Algebra R₂ (↥ F₂)⦄ ⦃stA' : IsScalarTower A R₂ (↥ F₂)⦄
-        ⦃stR₁' : IsScalarTower R₁ (↥ F₁) L⦄ ⦃stR₂' : IsScalarTower R₂ (↥ F₂) L⦄
-        ⦃frBL : IsFractionRing B L⦄ ⦃frR₁L : IsFractionRing R₁ (↥ F₁)⦄
-        ⦃frR₂L : IsFractionRing R₂ (↥ F₂)⦄ (h₁ : IntermediateField.LinearDisjoint F₁ (↥ F₂))
-        {ι : Type ℓ₇} ⦃cι : Coded ι⦄ (b : Basis ι A R₂) (this : Module.Free A R₂)
-        → LinearIndependent R₁ λ (i : ι). ⟦ algebra_map R₂ B ⟧ (⟦ b ⟧ᵇ i)
-    of_is_coprime_different_ideal-linear_independent R₁ R₂ {F₁} {F₂} h₁ {ι} b this =
-        (LinearMap.LinearIndependent-iff (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L))
-            hf).0
-          ((LinearIndependent.iff_IsFractionRing R₁ (↥ F₁)).1 (
-            subst (λ g. LinearIndependent (↥ F₁) g) e
-              (IntermediateField.LinearDisjoint.LinearIndependent-right h₁ P₂)))
-      where
-        hf : LinearMap.ker (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L)) ≡ ⊥ₒ
-        hf = LinearMap.ker-eq-bot.1 (
-            Injective.fold λ x y h.
-              Injective.unfold (FaithfulSMul.algebra_map-Injective B L) x y
-                unfold AlgHom.to_linear_map DFunLike.coe IsScalarTower.to_alg_hom in h)
+      this3 : (x : A)
+          → x ∈ coe_to_submodule I
+          → (y : A) → y ∈ coe_to_submodule I'
+          → ∃ λ (c : R). ⟦ algebra_map R A ⟧ c ≡ x * y
+      this3 x hx y hy =
+          Submodule.mem-one.0 (subst (λ z. x * y ∈ z) hi (Submodule.mul-mem-mul hx hy))
 
-        hg : LinearMap.ker (AlgHom.to_linear_map (IsScalarTower.to_alg_hom A R₂ (↥ F₂))) ≡ ⊥ₒ
-        hg = LinearMap.ker-eq-bot.1 (
-            Injective.fold λ x y h.
-              Injective.unfold (FaithfulSMul.algebra_map-Injective R₂ (↥ F₂)) x y
-                unfold AlgHom.to_linear_map DFunLike.coe IsScalarTower.to_alg_hom in h)
+      nle : (M : Ideal R) → M ∈ s → ¬ (meet M ≤ M)
+      nle M hM = left_lt-sup.0 (
+          lt_of_lt_of_eq (Ideal.IsMaximal.lt-top (mx M hM)) (
+            sym (
+              Ideal.sup-i_inf-eq-top λ M' hM'.
+                Ideal.IsMaximal.coprime_of_ne (mx M hM) (mx M' (er hM').1) (Ne.symm (er hM').0))))
 
-        P₂ :
-            LinearIndependent K
-              (⟦ AlgHom.to_linear_map (IsScalarTower.to_alg_hom A R₂ (↥ F₂)) ⟧ ∘ ⟦ b ⟧ᵇ)
-        P₂ = (LinearIndependent.iff_IsFractionRing A K).0 (
-            (LinearMap.LinearIndependent-iff
-                (AlgHom.to_linear_map (IsScalarTower.to_alg_hom A R₂ (↥ F₂))) hg).1
-              (linear_independent b))
+      ex_a : (M : Ideal R)
+          → M ∈ s
+          → ∃ λ (a : A). a ∈ coe_to_submodule I × ∃ λ (b : A). b ∈ coe_to_submodule I' × a * b ∉ L M
+      ex_a M hM = suppose_not λ h.
+          obtain
+            (IsConcreteLe.exists_of_lt {B = A} (
+              lt_of_lt_of_eq
+                (StrictMono.unfold (IsLocalization.coe_submodule-StrictMono {S = A} hS) _ _
+                  (Ideal.IsMaximal.lt-top (mx M hM)))
+                (IsLocalization.coe_submodule-top A ∙ sym hi)))
+            λ x hx. IsConcreteLe.not-le_iff_exists.1 (∣ (x, hx) ∣₁) (
+              Submodule.mul-le.1 λ m hm n hn. of_not-not λ k. h (∣ (m, (hm, ∣ (n, (hn, k)) ∣₁)) ∣₁))
 
-        e :
-            ⟦ IntermediateField.val F₂ ⟧
-              ∘ (⟦ AlgHom.to_linear_map (IsScalarTower.to_alg_hom A R₂ (↥ F₂)) ⟧ ∘ ⟦ b ⟧ᵇ)
-            ≡ ⟦ AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L) ⟧ ∘ λ (i : ι).
-                ⟦ algebra_map R₂ B ⟧ (⟦ b ⟧ᵇ i)
-        e = fun_ext λ i.
-            let h : ⟦ algebra_map (↥ F₂) L ⟧ (⟦ algebra_map R₂ (↥ F₂) ⟧ (⟦ b ⟧ᵇ i))
-                ≡ ⟦ algebra_map B L ⟧ (⟦ algebra_map R₂ B ⟧ (⟦ b ⟧ᵇ i)) =
-              sym (IsScalarTower.algebra_map_apply R₂ (↥ F₂) L (⟦ b ⟧ᵇ i))
-              ∙ IsScalarTower.algebra_map_apply R₂ B L (⟦ b ⟧ᵇ i) in
-            unfold AlgHom.to_linear_map DFunLike.coe IntermediateField.val IsScalarTower.to_alg_hom
-              RingHom.cast_of_class_subsemiring Subalgebra.val Subsemiring.subtype in
-            h
+pub mod Ideal where
+  pub mod IsPrincipal where
+    -- An invertible ideal in a commutative ring with finitely many maximal ideals is principal.
+    --
+    -- https://math.stackexchange.com/a/95857
+    pub of_Finite_maximals_of_IsUnit {ℓ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+        (hf : Set.Finite (set_of (IsMaximalᵖ {α = R}))) {I : Ideal R}
+        (hI : IsUnit (FractionalIdeal.coe_ideal {P = FractionRing R} {S = R ⁰} I))
+        → Submodule.IsPrincipal I
+    unfolding FractionalIdeal.coe_ideal FractionalIdeal.coe_to_submodule IsUnit.unit Units.copy
+    of_Finite_maximals_of_IsUnit hf {I} hI = (IsLocalization.coe_submodule-IsPrincipal _ le_rfl).0 (
+        FractionalIdeal.is_principal-of_Finite_maximals_of_inv le_rfl hf
+          (FractionalIdeal.coe_ideal I) (IsUnit.unit hI ⁻¹).val (Units.mul-inv (IsUnit.unit hI)))
 
-    mod _ {ℓ₅ ℓ₆ ℓ₇} ⦃fdKL : FiniteDimensional K L⦄ ⦃stA : IsScalarTower A K L⦄
-        ⦃frAK : IsFractionRing A K⦄ (R₁ : Type ℓ₅) ⦃cR₁ : Coded R₁⦄ (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄
-        ⦃rR₁ : CommRing R₁⦄ ⦃rR₂ : CommRing R₂⦄ ⦃domR₁ : IsDomain R₁⦄ ⦃algAR₁ : Algebra A R₁⦄
-        ⦃algAR₂ : Algebra A R₂⦄ ⦃algR₁B : Algebra R₁ B⦄ ⦃algR₂B : Algebra R₂ B⦄
-        ⦃algR₁L : Algebra R₁ L⦄ ⦃algR₂L : Algebra R₂ L⦄ ⦃stA' : IsScalarTower A R₁ L⦄
-        ⦃stR₁ : IsScalarTower R₁ B L⦄ ⦃stR₂ : IsScalarTower R₂ B L⦄ ⦃finAR₂ : Module.Finite A R₂⦄
-        ⦃domA : IsDomain A⦄ ⦃ddB : IsDedekindDomain B⦄ ⦃ddR₁ : IsDedekindDomain R₁⦄
-        ⦃ddR₂ : IsDedekindDomain R₂⦄ ⦃icA : IsIntegrallyClosed A⦄ ⦃icB : IsIntegralClosure B R₁ L⦄
-        ⦃tfR₁B : Module.IsTorsionFree R₁ B⦄ ⦃tfR₂B : Module.IsTorsionFree R₂ B⦄
-        ⦃algAB : Algebra A B⦄ ⦃finAB : Module.Finite A B⦄ ⦃tfAB : Module.IsTorsionFree A B⦄
-        ⦃tfAR₁ : Module.IsTorsionFree A R₁⦄ ⦃tfAR₂ : Module.IsTorsionFree A R₂⦄
-        ⦃finAR₁ : Module.Finite A R₁⦄ ⦃finR₂B : Module.Finite R₂ B⦄ ⦃stA'''' : IsScalarTower A R₂ B⦄
-        ⦃finR₁B : Module.Finite R₁ B⦄
-        ⦃sepAB : Algebra.IsSeparable (FractionRing A) (FractionRing B)⦄
-        ⦃stA''''' : IsScalarTower A R₁ B⦄ {F₁ F₂ : IntermediateField K L}
-        ⦃algR₁L' : Algebra R₁ (↥ F₁)⦄ ⦃algR₂L' : Algebra R₂ (↥ F₂)⦄
-        ⦃tfR₁L : Module.IsTorsionFree R₁ (↥ F₁)⦄ ⦃stA'' : IsScalarTower A (↥ F₂) L⦄
-        ⦃stA''' : IsScalarTower A R₂ (↥ F₂)⦄ ⦃stR₁' : IsScalarTower R₁ (↥ F₁) L⦄
-        ⦃stR₂' : IsScalarTower R₂ (↥ F₂) L⦄ ⦃sepKL : Algebra.IsSeparable K (↥ F₂)⦄
-        ⦃sepLF₁ : Algebra.IsSeparable (↥ F₁) L⦄ ⦃frBL : IsFractionRing B L⦄
-        ⦃frR₁L : IsFractionRing R₁ (↥ F₁)⦄ ⦃frR₂L : IsFractionRing R₂ (↥ F₂)⦄
-        (h₁ : IntermediateField.LinearDisjoint F₁ (↥ F₂))
-        (h₂ : F₁.to_subalgebra ⊔ F₂.to_subalgebra ≐ ⊤)
-        (h₃ : IsCoprime
-          (Ideal.map· (algebra_map R₁ B) (different_ideal A R₁))
-          (Ideal.map· (algebra_map R₂ B) (different_ideal A R₂)))
-        {ι : Type ℓ₇} ⦃cι : Coded ι⦄ (b : Basis ι A R₂) where
-      pub of_is_coprime_different_ideal-top-le-span : (this : Module.Free A R₂)
-          → ⊤ ≤ Submodule.span R₁ (Set.range λ (i : ι). ⟦ algebra_map R₂ B ⟧ (⟦ b ⟧ᵇ i))
-      unfolding AlgHom.to_linear_map DFunLike.coe IsScalarTower.to_alg_hom
-      of_is_coprime_different_ideal-top-le-span this =
-          top-le_iff.1 (Injective.unfold (Submodule.map-Injective_of_Injective hf) _ _ eq)
-        where
-          co : (x : B)
-              → ⟦ AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L) ⟧ x ≡ ⟦ algebra_map B L ⟧ x
-          co x = refl
+pub mod IsPrincipalIdealRing where
+  -- A Dedekind domain is a PID if its set of maximal ideals is finite.
+  pub of_Finite_maximals {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ddR : IsDedekindDomain R⦄
+      (h : Set.Finite (set_of (Ideal.IsMaximalᵖ {α = R})))
+      → IsPrincipalIdealRing R
+  of_Finite_maximals h = of_IsPrime-ne-bot λ P _ hP0.
+      Ideal.IsPrincipal.of_Finite_maximals_of_IsUnit h
+        (IsUnit.of_mul-eq-one _ (FractionalIdeal.coe-Ideal-mul-inv P hP0))
 
-          hf : Injective ⟦ AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L) ⟧
-          hf = Injective.fold λ a₁ a₂ e.
-              Injective.unfold (FaithfulSMul.algebra_map-Injective B L) a₁ a₂
-                (sym (co a₁) ∙ e ∙ co a₂)
+  -- A Dedekind domain is a PID if its set of primes is finite.
+  pub of_Finite_primes {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ddR : IsDedekindDomain R⦄
+      (h : Set.Finite (set_of (Ideal.IsPrimeᵖ {α = R})))
+      → IsPrincipalIdealRing R
+  unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+  of_Finite_primes {R} h = of_Finite_maximals (Set.Finite.subset h (enc sub))
+    where
+      sub : (x : Ideal R)
+          → x ∈ set_of {α = Ideal R} Ideal.IsMaximalᵖ
+          → x ∈ set_of {α = Ideal R} Ideal.IsPrimeᵖ
+      sub x hx =
+          Set.mem-of_pred.1 (enc (Ideal.IsMaximal.is_prime {I = x} (dec (Set.mem-of_pred.0 hx))))
 
-          b₂ : Basis ι K (↥ F₂)
-          b₂ = localization_localization K (A ⁰) (↥ F₂) b
-
-          pt : (i : ι)
-              → ⟦ algebra_map B L ⟧ (⟦ algebra_map R₂ B ⟧ (⟦ b ⟧ᵇ i))
-                ≡ ⟦ IntermediateField.LinearDisjoint.basis_of_basis_right {A = F₁} h₁ h₂ b₂ ⟧ᵇ i
-          pt i =
-              sym (IsScalarTower.algebra_map_apply R₂ B L (⟦ b ⟧ᵇ i))
-              ∙ IsScalarTower.algebra_map_apply R₂ (↥ F₂) L (⟦ b ⟧ᵇ i)
-              ∙ ap ⟦ algebra_map (↥ F₂) L ⟧
-                  (sym (localization_localization_apply K (A ⁰) (↥ F₂) b i))
-              ∙ sym (IntermediateField.LinearDisjoint.basis_of_basis_right_apply h₁ h₂ b₂ i)
-
-          mem : (x : L)
-              → x ∈ Submodule.restrict_scalars R₁ {R = B} {M = L} 𝟙
-                ↔ x ∈ LinearMap.range (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L))
-          mem x =
-              Iff.trans (Submodule.restrict_scalars-mem R₁ 𝟙 x)
-                (Iff.trans Submodule.mem-one (Iff.symm LinearMap.mem-range))
-
-          eq :
-              Submodule.map
-                (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L))
-                (Submodule.span R₁ (Set.range λ (i : ι). ⟦ algebra_map R₂ B ⟧ (⟦ b ⟧ᵇ i)))
-              ≡ Submodule.map (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L)) ⊤
-          eq =
-              Submodule.map-span (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L))
-                (Set.range λ (i : ι). ⟦ algebra_map R₂ B ⟧ (⟦ b ⟧ᵇ i))
-              ∙ ap (Submodule.span R₁) (
-                  sym (
-                    Set.range-comp ⟦ AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L) ⟧
-                      λ (i : ι). ⟦ algebra_map R₂ B ⟧ (⟦ b ⟧ᵇ i))
-                  ∙ ap Set.range (fun_ext λ i. co _ ∙ pt i))
-              ∙ of_is_coprime_different_ideal_aux R₁ R₂ ⦃freeAR₂ = this⦄ h₁ h₂ h₃ b₂
-                  (localization_localization-span K (A ⁰) (↥ F₂) b)
-              ∙ Submodule.ext mem
-              ∙ sym (Submodule.map-top (AlgHom.to_linear_map (IsScalarTower.to_alg_hom R₁ B L)))
-
-      -- Let `A ⊆ B` be a finite extension of Dedekind domains and assume that A ⊆ R₁, R₂ ⊆ B are
-      -- two subrings such that `Frac R₁ ⊔ Frac R₂ ≡ Frac B`, `Frac R₁` and `Frac R₂` are linearly
-      -- disjoint over `Frac A`, and that 𝓓(R₁/A) and 𝓓(R₂/A) are coprime where `𝓓` denotes the
-      -- different ideal and `Frac R` denotes the fraction field of a domain `R`.
-      -- Construct a `R₁`-basis of `B` by lifting an `A`-basis of `R₂`.
-      unfoldable pub of_is_coprime_different_ideal : Basis ι R₁ B
-      of_is_coprime_different_ideal =
-          let f = Module.Free.of_Basis b in
-          mk (of_is_coprime_different_ideal-linear_independent R₁ R₂ {F₁ = F₁} h₁ b f) (
-            Up.LinearDisjoint.Basis.of_is_coprime_different_ideal-top-le-span A B R₁ R₂ {F₁ = F₁} h₁
-              h₂ h₃ b f)
-
-      pub of_is_coprime_different_ideal_apply : (i : ι)
-          → ⟦ Up.LinearDisjoint.Basis.of_is_coprime_different_ideal A B R₁ R₂ {F₁ = F₁} h₁ h₂ h₃
-                b ⟧ᵇ
-              i
-            ≡ ⟦ algebra_map R₂ B ⟧ (⟦ b ⟧ᵇ i)
-      unfolding of_is_coprime_different_ideal
-      of_is_coprime_different_ideal_apply i = fun_ext⁻ (coe-mk _ _) i
+pub mod IsLocalization where
+  -- If `p` is a prime in the Dedekind domain `R`, `S` an extension of `R` and `Sₚ` the localization
+  -- of `S` at `p`, then all primes in `Sₚ` are factors of the image of `p` in `Sₚ`.
+  pub OverPrime-mem-normalized_factors_of_IsPrime {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ddR : IsDedekindDomain R⦄ (S : Type κ)
+      ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄
+      ⦃finRS : Module.Finite R S⦄ (p : Ideal R) (hp0 : p ≢ ⊥ₒ) {Sₚ : Type μ} ⦃cSₚ : Coded Sₚ⦄
+      ⦃rSₚ : CommRing Sₚ⦄ ⦃algSSₚ : Algebra S Sₚ⦄ ⦃algRSₚ : Algebra R Sₚ⦄
+      ⦃stR : IsScalarTower R S Sₚ⦄ ⦃ddSₚ : IsDedekindDomain Sₚ⦄ ⦃domS : IsDomain S⦄
+      ⦃primep : Ideal.IsPrime p⦄
+      ⦃locSp : IsLocalization (Algebra.algebra_map_submonoid S (Ideal.prime_compl p)) Sₚ⦄
+      {P : Ideal Sₚ} (hP : Ideal.IsPrime P) (hP0 : P ≢ ⊥ₒ)
+      → P ∈ UniqueFactorizationMonoid.normalized_factors (Ideal.map· (algebra_map R Sₚ) p)
+  unfolding Algebra.algebra_map_submonoid IsIntegralᵖ RingHom.IsIntegralᵖ
+  OverPrime-mem-normalized_factors_of_IsPrime {R} S p hp0 {Sₚ} ⦃stR⦄ {P} hP hP0 =
+      let L = Localization.AtPrime p in
+      let instance a : Algebra L Sₚ = localization_algebra (Ideal.prime_compl p) S in
+      let t = IsScalarTower.algebra_map_apply R S Sₚ in
+      let n = Ideal.prime_compl-le-non_zero_divisors p in
+      obtain
+        (ExistsUnique.unfold
+          ((IsDiscreteValuationRing.iff_pid_with_one_nonzero-IsPrime _).0
+            (AtPrime.IsDiscreteValuationRing-of_dedekind_domain R hp0 L)).1)
+        λ q h. Multiset.singleton-le.0 (
+          rw (← normalize-eq P,
+              ← UniqueFactorizationMonoid.normalized_factors-Irreducible
+                (Prime.irreducible (Ideal.Prime-of_IsPrime hP0 hP)))
+            ((UniqueFactorizationMonoid.dvd_iff_normalized_factors-le-normalized_factors
+                (λ e. hP0 (e ∙ Ideal.zero-eq-bot))
+                λ e. hp0 (
+                  (Ideal.map-eq-bot_iff_of_Injective (
+                      Injective.fold λ x y e.
+                        Injective.unfold (FaithfulSMul.algebra_map-Injective R S) x y (
+                          Injective.unfold
+                            (injective Sₚ (
+                              map-le-non_zero_divisors_of_Injective (algebra_map R S)
+                                (FaithfulSMul.algebra_map-Injective R S) n))
+                            _ _ (sym (t x) ∙ e ∙ t y)))).0
+                    (e ∙ Ideal.zero-eq-bot))).0
+              (Ideal.dvd_iff_le.1 (
+                rw
+                  (IsScalarTower.algebra_map-eq R L Sₚ
+                      ⦃stR = IsScalarTower.of_algebra_map-eq
+                        λ x. t x ∙ sym (map-eq (Submonoid.le-comap-map (Ideal.prime_compl p)) x)⦄,
+                    ← Ideal.map-map, Localization.AtPrime.map-eq-maximal_ideal)
+                  (Ideal.map-le_iff_le-comap.1 (
+                    subst (λ z. IsLocalRing.maximal_ideal L ≤ z)
+                      (h.1 _ (
+                          in_and
+                            (in_not λ e. hp0 (
+                              (Ideal.map-eq-bot_iff_of_Injective (injective _ n)).0
+                                (Localization.AtPrime.map-eq-maximal_ideal ∙ out_eq e)))
+                            (enc (Ideal.IsMaximal.is_prime
+                                (IsLocalRing.maximal_ideal-is_maximal L))))
+                        ∙ sym (
+                            h.1 (Ideal.under L P) (
+                              in_and
+                                (in_not λ e. hP0 (
+                                  Ideal.eq-bot_of_under-eq-bot
+                                    ⦃intRS = Algebra.IsIntegral.mk (dec IsIntegral.localization)⦄
+                                    (out_eq e)))
+                                (enc (Ideal.comap-IsPrime {R = L} (algebra_map L Sₚ) P ⦃H = hP⦄)))))
+                      (le_refl _)))))))
 
 pub mod IsDedekindDomain where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} (A : Type ℓ₁) ⦃cA : Coded A⦄ (B : Type ℓ₂) ⦃cB : Coded B⦄ {K : Type ℓ₃}
-      ⦃cK : Coded K⦄ {L : Type ℓ₄} ⦃cL : Coded L⦄ ⦃rA : CommRing A⦄ ⦃fK : Field K⦄
-      ⦃algAK : Algebra A K⦄ ⦃rB : CommRing B⦄ ⦃fL : Field L⦄ ⦃algBL : Algebra B L⦄
-      ⦃algAL : Algebra A L⦄ ⦃algKL : Algebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄
-      ⦃stA : IsScalarTower A K L⦄ ⦃frAK : IsFractionRing A K⦄ (R₁ : Type ℓ₅) ⦃cR₁ : Coded R₁⦄
-      (R₂ : Type ℓ₆) ⦃cR₂ : Coded R₂⦄ ⦃rR₁ : CommRing R₁⦄ ⦃rR₂ : CommRing R₂⦄ ⦃domR₁ : IsDomain R₁⦄
-      ⦃algAR₁ : Algebra A R₁⦄ ⦃algAR₂ : Algebra A R₂⦄ ⦃algR₁B : Algebra R₁ B⦄
-      ⦃algR₂B : Algebra R₂ B⦄ ⦃algR₁L : Algebra R₁ L⦄ ⦃algR₂L : Algebra R₂ L⦄
-      ⦃stA' : IsScalarTower A R₁ L⦄ ⦃stR₁ : IsScalarTower R₁ B L⦄ ⦃stR₂ : IsScalarTower R₂ B L⦄
-      ⦃finAR₂ : Module.Finite A R₂⦄ ⦃domA : IsDomain A⦄ ⦃ddB : IsDedekindDomain B⦄
-      ⦃ddR₁ : IsDedekindDomain R₁⦄ ⦃ddR₂ : IsDedekindDomain R₂⦄ ⦃icA : IsIntegrallyClosed A⦄
-      ⦃icB : IsIntegralClosure B R₁ L⦄ ⦃tfR₁B : Module.IsTorsionFree R₁ B⦄
-      ⦃tfR₂B : Module.IsTorsionFree R₂ B⦄ ⦃algAB : Algebra A B⦄ ⦃finAB : Module.Finite A B⦄
-      ⦃tfAB : Module.IsTorsionFree A B⦄ ⦃tfAR₁ : Module.IsTorsionFree A R₁⦄
-      ⦃tfAR₂ : Module.IsTorsionFree A R₂⦄ ⦃finAR₁ : Module.Finite A R₁⦄
-      ⦃finR₂B : Module.Finite R₂ B⦄ ⦃stA'''' : IsScalarTower A R₂ B⦄ ⦃finR₁B : Module.Finite R₁ B⦄
-      ⦃sepAB : Algebra.IsSeparable (FractionRing A) (FractionRing B)⦄
-      ⦃stA''''' : IsScalarTower A R₁ B⦄ where
-    -- Let `A ⊆ B` be a finite extension of Dedekind domains and assume that A ⊆ R₁, R₂ ⊆ B are two
-    -- subrings such that `Frac R₁ ⊔ Frac R₂ ≡ Frac B`, `Frac R₁` and `Frac R₂` are linearly
-    -- disjoint over `Frac A`, and that 𝓓(R₁/A) and 𝓓(R₂/A) are coprime where `𝓓` denotes the
-    -- different ideal and `Frac R` denotes the fraction field of a domain `R`.
-    -- Then `B` is generated (as an `A`-algebra) by `R₁` and `R₂`.
-    pub range-sup-range-eq-top_of_IsCoprime-different_ideal :
-        {F₁ F₂ : IntermediateField K L} ⦃algR₁L' : Algebra R₁ (↥ F₁)⦄ ⦃algR₂L' : Algebra R₂ (↥ F₂)⦄
-        ⦃tfR₁L : Module.IsTorsionFree R₁ (↥ F₁)⦄ ⦃stA'' : IsScalarTower A (↥ F₂) L⦄
-        ⦃stA''' : IsScalarTower A R₂ (↥ F₂)⦄ ⦃stR₁' : IsScalarTower R₁ (↥ F₁) L⦄
-        ⦃stR₂' : IsScalarTower R₂ (↥ F₂) L⦄ ⦃sepKL : Algebra.IsSeparable K (↥ F₂)⦄
-        ⦃sepLF₁ : Algebra.IsSeparable (↥ F₁) L⦄ ⦃frBL : IsFractionRing B L⦄
-        ⦃frR₁L : IsFractionRing R₁ (↥ F₁)⦄ ⦃frR₂L : IsFractionRing R₂ (↥ F₂)⦄
-        (h₁ : IntermediateField.LinearDisjoint F₁ (↥ F₂))
-        (h₂ : F₁.to_subalgebra ⊔ F₂.to_subalgebra ≡ ⊤)
-        (h₃ : IsCoprime
-          (Ideal.map· (algebra_map R₁ B) (different_ideal A R₁))
-          (Ideal.map· (algebra_map R₂ B) (different_ideal A R₂)))
-        ⦃freeAR₂ : Module.Free A R₂⦄
-        → AlgHom.range (IsScalarTower.to_alg_hom A R₁ B)
-            ⊔ AlgHom.range (IsScalarTower.to_alg_hom A R₂ B)
-          ≡ ⊤
-    range-sup-range-eq-top_of_IsCoprime-different_ideal {F₁} h₁ h₂ h₃ = Algebra.eq-top_iff.1 λ x.
-        let B₁ =
-          Basis.of_is_coprime_different_ideal A B R₁ R₂ {F₁ = F₁} h₁ (in_eq h₂) h₃
-            (Module.Free.choose_basis A R₂) in
-        subst
-          (λ y.
-            y ∈ AlgHom.range (IsScalarTower.to_alg_hom A R₁ B)
-              ⊔ AlgHom.range (IsScalarTower.to_alg_hom A R₂ B))
-          (Basis.sum-repr B₁ x)
-          (Subalgebra.sum-mem _ λ i _.
-            subst
-              (λ y.
-                y ∈ AlgHom.range (IsScalarTower.to_alg_hom A R₁ B)
-                  ⊔ AlgHom.range (IsScalarTower.to_alg_hom A R₂ B))
-              (sym (Algebra.smul_def {R = R₁} _ _))
-              (Subalgebra.mul-mem _
-                (Algebra.mem-sup_left (
-                  (AlgHom.mem-range _).1 (
-                    ∣ (⟦ ⟦ B₁.repr ⟧ x ⟧ i, fun_ext⁻ (IsScalarTower.coe-to_alg_hom' A R₁ B) _) ∣₁)))
-                (Algebra.mem-sup_right (
-                  (AlgHom.mem-range _).1 (
-                    ∣ (⟦ Module.Free.choose_basis A R₂ ⟧ᵇ i,
-                      fun_ext⁻ (IsScalarTower.coe-to_alg_hom' A R₂ B) _
-                        ∙ sym (
-                            Basis.of_is_coprime_different_ideal_apply A B R₁ R₂ {F₁ = F₁} h₁
-                              (in_eq h₂) h₃ (Module.Free.choose_basis A R₂) i)) ∣₁)))))
+  -- Let `p` be a prime in the Dedekind domain `R` and `S` be an integral extension of `R`,
+  -- then the localization `Sₚ` of `S` at `p` is a PID.
+  pub IsPrincipalIdealRing-localization-over-IsPrime {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ddR : IsDedekindDomain R⦄ (S : Type κ)
+      ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃tfRS : Module.IsTorsionFree R S⦄
+      ⦃finRS : Module.Finite R S⦄ (p : Ideal R) (hp0 : p ≢ ⊥ₒ) {Sₚ : Type μ} ⦃cSₚ : Coded Sₚ⦄
+      ⦃rSₚ : CommRing Sₚ⦄ ⦃algSSₚ : Algebra S Sₚ⦄ ⦃algRSₚ : Algebra R Sₚ⦄
+      ⦃stR : IsScalarTower R S Sₚ⦄ ⦃ddSₚ : IsDedekindDomain Sₚ⦄ ⦃domS : IsDomain S⦄
+      ⦃primep : Ideal.IsPrime p⦄
+      ⦃locSp : IsLocalization (Algebra.algebra_map_submonoid S (Ideal.prime_compl p)) Sₚ⦄
+      → IsPrincipalIdealRing Sₚ
+  IsPrincipalIdealRing-localization-over-IsPrime {R} S p hp0 {Sₚ} =
+      let instance irSₚ = classical_pred {p = Ideal.IsPrimeᵖ {α = Sₚ}} in
+      IsPrincipalIdealRing.of_Finite_primes (
+        Set.Finite.of_finset
+          (Finset.filter (Ideal.IsPrimeᵖ {α = Sₚ}) (
+            ◌∪◌ ｛ ⊥ₒ ｝ᶠ (
+              Multiset.to_finset (UniqueFactorizationMonoid.normalized_factors
+                (Ideal.map· (algebra_map R Sₚ) p)))))
+          λ P. Iff.trans Finset.mem-filter (
+            simp (Finset.mem-union {α = Ideal Sₚ} {s = _}, Finset.mem-singleton, Set.mem-of_pred,
+                Multiset.mem-to_finset, ∨_congr)
+              (and_iff_right_of_imp λ hP.
+                (or_iff_not_imp_left {a = P ≡ ⊥ₒ}
+                    {b = P ∈ UniqueFactorizationMonoid.normalized_factors
+                        (Ideal.map· (algebra_map R Sₚ) p)}).1
+                  (IsLocalization.OverPrime-mem-normalized_factors_of_IsPrime S p hp0 (dec hP)))))
 
-    pub adjoin-union-eq-top_of_IsCoprime-differential_ideal :
-        ⦃freeAR₂ : Module.Free A R₂⦄ {F₁ F₂ : IntermediateField K L} ⦃algR₁L' : Algebra R₁ (↥ F₁)⦄
-        ⦃algR₂L' : Algebra R₂ (↥ F₂)⦄ ⦃tfR₁L : Module.IsTorsionFree R₁ (↥ F₁)⦄
-        ⦃stA'' : IsScalarTower A (↥ F₂) L⦄ ⦃stA''' : IsScalarTower A R₂ (↥ F₂)⦄
-        ⦃stR₁' : IsScalarTower R₁ (↥ F₁) L⦄ ⦃stR₂' : IsScalarTower R₂ (↥ F₂) L⦄
-        ⦃sepKL : Algebra.IsSeparable K (↥ F₂)⦄ ⦃sepLF₁ : Algebra.IsSeparable (↥ F₁) L⦄
-        ⦃frBL : IsFractionRing B L⦄ ⦃frR₁L : IsFractionRing R₁ (↥ F₁)⦄
-        ⦃frR₂L : IsFractionRing R₂ (↥ F₂)⦄ (h₁ : IntermediateField.LinearDisjoint F₁ (↥ F₂))
-        (h₂ : F₁.to_subalgebra ⊔ F₂.to_subalgebra ≡ ⊤)
-        (h₃ : IsCoprime
-          (Ideal.map· (algebra_map R₁ B) (different_ideal A R₁))
-          (Ideal.map· (algebra_map R₂ B) (different_ideal A R₂)))
-        {s : Set R₁} {t : Set R₂} (hs : Algebra.adjoin A s ≡ ⊤) (ht : Algebra.adjoin A t ≡ ⊤)
-        → Algebra.adjoin A (⟦ algebra_map R₁ B ⟧ '' s ∪ ⟦ algebra_map R₂ B ⟧ '' t) ≡ ⊤
-    adjoin-union-eq-top_of_IsCoprime-differential_ideal {F₁} h₁ h₂ h₃ hs ht =
-        rw (Algebra.adjoin-union, ← IsScalarTower.coe-to_alg_hom' A R₁ B,
-            ← IsScalarTower.coe-to_alg_hom' A R₂ B, ← AlgHom.map-adjoin, hs, ← AlgHom.map-adjoin,
-            ht, Algebra.map-top, Algebra.map-top)
-          (Up.LinearDisjoint.IsDedekindDomain.range-sup-range-eq-top_of_IsCoprime-different_ideal A
-            B R₁ R₂ {F₁ = F₁} h₁ h₂ h₃)
-
--- ── rulesets
-pub ruleset simps = (Basis.of_is_coprime_different_ideal_apply)
+pub mod IsPrincipalIdealRing where
+  pub of_IsDedekindDomain_of_UniqueFactorizationMonoid {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃ddR : IsDedekindDomain R⦄
+      ⦃ufmR : UniqueFactorizationMonoid R⦄
+      → IsPrincipalIdealRing R
+  of_IsDedekindDomain_of_UniqueFactorizationMonoid R = of_IsPrime-ne-bot λ P hp hp0.
+      obtain (Ideal.IsPrime.exists_mem-Prime_of_ne-bot hp hp0) λ x hx.
+        let hs = (Ideal.span-singleton-Prime (Prime.ne-zero hx.1)).1 hx.1 in
+        let nb : Ideal.span ｛ x ｝ˢ ≢ ⊥ₒ =
+          λ e. Prime.ne-zero hx.1 (Ideal.span-singleton-eq-bot.0 e) in
+        Submodule.IsPrincipal.intro (
+          ∣ (x,
+            sym (
+              (Ring.DimensionLeOne.IsPrime-le-IsPrime_iff_eq ⦃hP = hs⦄ ⦃hQ = hp⦄ nb).0
+                ((Ideal.span-singleton-le_iff_mem P).1 hx.0))) ∣₁)

@@ -1,7 +1,9 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ, ◌+◌
+load("//bazel:rules.bzl", "rattle_library")
 
-abbrev pub twice : ℕ → ℕ
-twice n = n + n
+rattle_library(
+    name = "limited_blocks",
+    deps = ["//library/std"],
+)

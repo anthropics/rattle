@@ -1,254 +1,226 @@
--- Copyright (c) 2021 Jakob Scholbach. All rights reserved.
+-- Copyright (c) 2025 Junqi Liu. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jakob Scholbach
+-- Authors: Junqi Liu, Jinzhao Pan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Separable degree
+-- # shifted Legendre Polynomials
 --
--- This file contains basics about the separable degree of a polynomial.
+-- In this file, we define the shifted Legendre polynomials `Polynomial.shifted_legendre n` for
+-- `n : ℕ` as a polynomial in `ℤ [X]`. We prove some basic properties of the Legendre polynomials.
 --
--- ## Main results
+-- * `Polynomial.factorial-mul-shifted_legendre-eq`: The analog of Rodrigues' formula for the
+--   shifted Legendre polynomials;
+-- * `Polynomial.shifted_legendre-eval_symm`: The values of the shifted Legendre polynomial at `x`
+--   and `𝟙 - x` differ by a factor `(- 𝟙) ^ n`.
 --
--- - `Polynomial.IsSeparableContraction`: is the condition that, for `g` a separable polynomial, we
---   have that `g (x ^ (q ^ m)) ≡ f x` for some `m : ℕ`.
--- - `Polynomial.HasSeparableContraction`: the condition of having a separable contraction
--- - `Polynomial.HasSeparableContraction.degree`: the separable degree, defined as the degree of
---   some separable contraction
--- - `Irreducible.has_separable_contraction`: any irreducible polynomial can be contracted
---   to a separable polynomial
--- - `Polynomial.HasSeparableContraction.dvd-degree'`: the degree of a separable contraction divides
---   the degree, in function of the exponential characteristic of the field
--- - `Polynomial.HasSeparableContraction.dvd-degree` and
---   `Polynomial.HasSeparableContraction.eq-degree` specialize the statement that the separable
---   degree divides the degree
--- - `Polynomial.IsSeparableContraction.degree-eq`: the separable degree is well-defined,
---   implemented as the statement that the degree of any separable contraction equals
---   `Polynomial.HasSeparableContraction.degree`
+-- ## Reference
+--
+-- * <https://en.wikipedia.org/wiki/Legendre_polynomials>
 --
 -- ## Tags
 --
--- separable degree, degree, polynomial
+-- shifted Legendre polynomials, derivative
 
-from mathlib.Algebra.Algebra.Defs use Algebra-id
-from mathlib.Algebra.Algebra.Hom use AlgHom-fun_like-coe
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_mul as Nat-has_mul
-from mathlib.Algebra.CharP.Defs use CharP, ExpChar, ExpCharᴰ, ExpCharᵖ
-use mathlib.Algebra.Divisibility.Basic.Dvd
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field, Field-to_division_ring, Field-to_semifield,
-    Semifield-to_comm_semiring
-from mathlib.Algebra.Field.IsField use is_domain_of_semifield
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-from mathlib.Algebra.Group.Monoid use Monoid-to_npow, NPow-to_pow, mul-one, one-pow, pow-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-has_one, Nat-monoid, Nat-mul_one_class, Nat-semigroup
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero, zero-mul
-from mathlib.Algebra.GroupWithZero.Nat use Nat-monoid_with_zero, Nat-mul_zero_class
-from mathlib.Algebra.Order.Group.Nat use Nat-canonically_ordered_add
-from mathlib.Algebra.Order.GroupWithZero.Basic use pow-pos
-from mathlib.Algebra.Order.GroupWithZero.Canonical use
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
-    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono
-from mathlib.Algebra.Order.IsBotOne use NeZero-of_gt'
-use mathlib.Algebra.Order.IsBotOne.NeZero
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use CanonicallyOrderedAdd-to_exists_add_of_le
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use exists_add_of_le
-from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
-from mathlib.Algebra.Order.ZeroLeOne use Nat-zero_le_one_class
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
 from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-from mathlib.Algebra.Polynomial.Basic use Polynomial-coded, Polynomial-semiring, ◌[X]
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_semiring, Ring-to_add_group_with_one, Semiring-to_monoid
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Data.NeZero use NeZero
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
+from mathlib.Algebra.Polynomial.Coeff use Polynomial-char_zero
+use mathlib.Core.Data.Zero.Zero
+from mathlib.Data.Int.Cast.Lemmas use eq-int_cast, zsmul-eq-mul
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Data.Nat.Choose.Sum use add-pow
+from mathlib.Data.Nat.Factorial.Basic use ◌!
+from mathlib.Instances.Parts.Ring use
+    algebra_homs, basics, finsets, integers, lattices, naturals, ordered_rings, polynomials, rings,
+    with_ends
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+from mathlib.Prelude.Algebra use
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, Algebra-id, CommMagma-to_mul,
+    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring, Int-comm_ring, Int-monoid,
+    InvolutiveNeg-to_neg, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, Nat-comm_semiring,
+    Nat-has_nat_cast, NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocSemiring-to_mul_zero_one_class,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Ring, Ring-to_add_comm_group,
+    Ring-to_int_algebra, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_sub, add_comm,
+    map-mul, map-one, map-pow, mul-eq-zero, mul-one, mul-zero, mul_assoc, mul_comm, neg-eq-zero,
+    one-ne-zero, pow-add, pow-eq-zero_iff', sub-eq-add-neg, sub-sub_cancel, zero-mul, ℕ↑, ∑∈, 𝐗, #◌,
+    -#◌, ↑ℤ◌, ◌[X], 𝐂◌
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, El-reads, IntCast-coded,
-    Inv-coded, Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded,
-    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes,
-    Unit-mere, VAdd-coded, Zero-coded, by_em, code_of, dec, enc, in_ex, in_exists, obtain, obtain₂,
-    or_elim, out_ex, props, refl, sym, ×_encodes, ×_mere, ×_reads, Π_coded, Π_encodes, Π_mere,
-    Σ_coded, Ω, Ω_coded, ℕ, ℚ_coded, ℤ_coded, →_encodes, ∃, ∃_encodes, ∃_reads, ∥∥₁_mere, ∨_encodes,
-    ≡_encodes, ≡_mere, ≡_reads, ⊥_encodes, ⊥_mere, ◌*◌, ◌^◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Nat-linear_order, Nat-partial_order, Nat-preorder, le_of_not-ge
-mod ExpChar where
-  pub from mathlib.Algebra.CharP.Defs.ExpChar use primeᴰ, zeroᴰ
-pub mod Irreducible where
-  pub from mathlib.FieldTheory.Separable.Irreducible use separable
-
+    Coded, ap, ap₂, by_em, or_elim, refl, sym, ℕ, ℤ, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌∙◌, ◌≡◌, ◌≤◌,
+    ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Finsupp-fun_like-coe, SemilatticeInf-to_partial_order, WithBot, ite-eq_left, ite-eq_right,
+    le_antisymm, ne_of_gt
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Data.Finset.Range.Finset use mem-range, range
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul, cast-pow
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg, cast-one
 mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatDiv use mul-div-mul_right
+  pub from mathlib.Algebra.Arithmetic.NatDvd use mul-div_assoc
+  pub from mathlib.Algebra.Ring.CharZero.Nat use mul_inj'
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-one
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
+  pub from mathlib.Data.Nat.Choose.Basic.Nat use
+      add-choose, choose, choose-eq-zero_of_lt, choose-pos, choose_self,
+      factorial-mul-factorial-dvd-factorial-add
+  pub from mathlib.Data.Nat.Factorial.Basic.Nat use
+      desc_factorial, desc_factorial-eq-div, factorial-ne-zero, factorial-pos
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+      aeval, aeval-X, aeval-comp, aeval-neg, aeval-sub, aeval·
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C, C-mul, coeff
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-C-mul-X-pow, finset_sum-coeff
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+      degree, degree-le_iff_coeff-zero, le-degree_of_ne-zero, nat_degree,
+      nat_degree-eq_of_degree-eq-some
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use
+      derivative·, iterate-derivative-C-mul, iterate-derivative-X-pow-eq-smul,
+      iterate-derivative-comp-one-sub-X, iterate-derivative-sum
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+      X-comp, comp, mul-comp, nat_cast-mul-comp, one-comp, pow-comp, sub-comp
 
 pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-  pub from mathlib.Algebra.Polynomial.Degree.Units.Polynomial use nat_degree-eq-zero_of_IsUnit
-  pub from mathlib.Algebra.Polynomial.Expand.Polynomial use
-      expand, expand-mul, expand-one, expand_inj, nat_degree-expand
-  pub from mathlib.FieldTheory.Separable.Polynomial use
-      IsUnit-or-eq-zero_of_Separable-expand, Separable, exists_Separable_of_Irreducible
+  -- `shifted_legendre n` is an integer polynomial for each `n : ℕ`, defined by: Pₙ(x) =
+  -- ∑_{k ∈ {0, …, n}} (-1)ᵏ * choose n k * choose (n + k) n * xᵏ. These polynomials appear in
+  -- combinatorics and the theory of orthogonal polynomials.
+  unfoldable pub shifted_legendre : (n : ℕ) → ℤ [X]
+  shifted_legendre n =
+      ∑∈ (Finset.range (n + 1))
+        λ k. 𝐂 ((-# 1) ^ k * ↑ℤ (Nat.choose n k) * ↑ℤ (Nat.choose (n + k) n)) * 𝐗 ^ k
 
-mod Prf where
-  pub from mathlib.Base.Prop.Prf use rec
-
-pub mod Polynomial where
-  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃sF : CommSemiring F⦄ (q : ℕ) (f : F [X]) where
-    unfoldable pub IsSeparableContractionᵖ : (g : F [X]) → Ω
-    IsSeparableContractionᵖ g = code_of (Separable g × ∃ λ (m : ℕ). ⟦ expand F (q ^ m) ⟧ g ≡ f)
-
-    -- A separable contraction of a polynomial `f` is a separable polynomial `g` such that
-    -- `g (x ^ (q ^ m)) ≡ f x` for some `m : ℕ`.
-    abbrev pub IsSeparableContraction : (g : F [X]) → Type 0
-    IsSeparableContraction g = El (IsSeparableContractionᵖ g)
-
-    unfoldable pub HasSeparableContractionᵖ : Ω
-    HasSeparableContractionᵖ = code_of (∃ λ (g : F [X]). IsSeparableContraction g)
-
-    -- The condition of having a separable contraction.
-    abbrev pub HasSeparableContraction : Type 0
-    HasSeparableContraction = El HasSeparableContractionᵖ
-
-  pub mod HasSeparableContraction where
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃sF : CommSemiring F⦄ {q : ℕ} {f : F [X]} where
-      pub fold : (h : ∃ λ (g : F [X]). IsSeparableContraction q f g) → HasSeparableContraction q f
-      unfolding HasSeparableContractionᵖ
-      fold h = in_exists h
-
-      pub «unfold» :
-          (h : HasSeparableContraction q f) → ∃ λ (g : F [X]). IsSeparableContraction q f g
-      unfolding HasSeparableContractionᵖ
-      «unfold» h = out_ex h
-
-      -- A choice of a separable contraction.
-      unfoldable pub contraction : (hf : HasSeparableContraction q f) → F [X]
-      unfolding HasSeparableContractionᵖ
-      contraction hf = Classical.choose hf
-
-      -- The separable degree of a polynomial is the degree of a given separable contraction.
-      unfoldable pub degree : (hf : HasSeparableContraction q f) → ℕ
-      degree hf = nat_degree (contraction hf)
-
-      -- The `contraction` is indeed a separable contraction.
-      pub is_separable_contraction :
-          (hf : HasSeparableContraction q f) → IsSeparableContraction q f (contraction hf)
-      unfolding contraction
-      is_separable_contraction hf = Classical.choose_spec hf
-
-  pub mod IsSeparableContraction where
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃sF : CommSemiring F⦄ {q : ℕ} {f g : F [X]} where
-      pub «unfold» :
-          (h : IsSeparableContraction q f g) → Separable g × ∃ λ (m : ℕ). ⟦ expand F (q ^ m) ⟧ g ≡ f
-      unfolding IsSeparableContractionᵖ
-      «unfold» h = dec h
-
-      -- The separable degree divides the degree, in function of the exponential characteristic of
-      -- F.
-      pub dvd-degree' :
-          (hf : IsSeparableContraction q f g) → ∃ λ (m : ℕ). nat_degree g * q ^ m ≡ nat_degree f
-      dvd-degree' hf = obtain («unfold» hf).1 λ m e. ∣ (m, rw (← e, nat_degree-expand) refl) ∣₁
-
-  pub mod HasSeparableContraction where
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃sF : CommSemiring F⦄ where
-      mod _ {q : ℕ} {f : F [X]} (hf : HasSeparableContraction q f) where
-        pub dvd-degree' : ∃ λ (m : ℕ). degree hf * q ^ m ≡ nat_degree f
-        unfolding degree
-        dvd-degree' = IsSeparableContraction.dvd-degree' (is_separable_contraction hf)
-
-        -- The separable degree divides the degree.
-        pub dvd-degree : degree hf ∣ nat_degree f
-        dvd-degree = obtain dvd-degree' λ a. Dvd.intro (q ^ a)
-
-      -- In exponential characteristic one, the separable degree equals the degree.
-      pub eq-degree : {f : F [X]} (hf : HasSeparableContraction 1 f) → degree hf ≡ nat_degree f
-      eq-degree hf = obtain (dvd-degree' hf) λ a ha. rw (← ha, one-pow a, mul-one)
-
-  pub mod IsSeparableContraction where
-    pub fold {ℓ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃sF : CommSemiring F⦄ {q : ℕ} {f g : F [X]}
-        (h : Separable g × ∃ λ (m : ℕ). ⟦ expand F (q ^ m) ⟧ g ≡ f)
-        → IsSeparableContraction q f g
-    unfolding IsSeparableContractionᵖ
-    fold h = enc h
-
-pub mod Irreducible where
-  -- Every irreducible polynomial can be contracted to a separable polynomial.
-  pub has_separable_contraction {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (q : ℕ) ⦃hF : ExpChar F q⦄ {f : F [X]}
-      (irred : Irreducible f)
-      → Polynomial.HasSeparableContraction q f
-  unfolding ExpCharᵖ Nat.pow Polynomial.HasSeparableContractionᵖ
-  has_separable_contraction {F} q ⦃hF⦄ {f} irred = Prf.rec (hlevel props) k hF.out
+  -- The shifted Legendre polynomial multiplied by a factorial equals the higher-order derivative of
+  -- the combinatorial function `X ^ n * (𝟙 - X) ^ n`. This is the analog of Rodrigues' formula for
+  -- the shifted Legendre polynomials.
+  pub factorial-mul-shifted_legendre-eq :
+      (n : ℕ) → ℕ↑ (n !) * shifted_legendre n ≡ (derivative· ^⟨ n ⟩) (𝐗 ^ n * (𝟙 - 𝐗) ^ n)
+  unfolding Nat.iterate shifted_legendre
+  factorial-mul-shifted_legendre-eq n =
+      rw (A, iterate-derivative-sum n) (Finset.mul-sum _ _ _ ∙ Finset.sum_congr refl λ k _. T k)
     where
-      k : {a : ℕ} → ExpCharᴰ F a → El (Polynomial.HasSeparableContractionᵖ a f)
-      k (ExpChar.zeroᴰ i) = in_ex f (
-          Polynomial.IsSeparableContraction.fold
-            (separable ⦃czF = i⦄ irred, ∣ (0, rw (Polynomial.expand-one f)) ∣₁))
-      k (ExpChar.primeᴰ a hp hc) =
-          obtain₂
-            (Polynomial.exists_Separable_of_Irreducible a ⦃HF = hc⦄ irred (Nat.Prime.ne-zero hp))
-            λ n g (hgs, hge). in_ex g (Polynomial.IsSeparableContraction.fold (hgs, ∣ (n, hge) ∣₁))
+      R1 : {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (x c : R) (m j : ℕ)
+          → x ^ j * ((- x) ^ m * 𝟙 ^ (j - m) * c) ≡ (- 𝟙) ^ m * c * x ^ (j + m)
+      R1 x c m j = rw (pow-add x j m) (by_ring (reify terms) tt)
 
-pub mod Polynomial where
-  -- If two expansions (along the positive characteristic) of two separable polynomials `g` and `g'`
-  -- agree, then they have the same degree.
-  pub contraction-degree-eq-or_insep {ℓ} :
-      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (q : ℕ) ⦃hq : NeZero q⦄ ⦃chFq : CharP F q⦄
-      (g g' : F [X]) (m m' : ℕ) (h_expand : ⟦ expand F (q ^ m) ⟧ g ≡ ⟦ expand F (q ^ m') ⟧ g')
-      (hg : Separable g) (hg' : Separable g')
-      → nat_degree g ≡ nat_degree g'
-  unfolding Nat.pow
-  contraction-degree-eq-or_insep {F} q g g' m m' h_expand hg hg' =
-      by_em (m ≤ m') (k g g' m m' h_expand hg)
-        λ hm. sym (k g' g m' m (sym h_expand) hg' (le_of_not-ge hm))
-    where
-      k : (a b : F [X]) (i j : ℕ)
-          → ⟦ expand F (q ^ i) ⟧ a ≡ ⟦ expand F (q ^ j) ⟧ b
-          → Separable a
-          → i ≤ j
-          → nat_degree a ≡ nat_degree b
-      k a b i j e ha hij = obtain (exists_add_of_le hij) λ s h.
-          let e' : a ≡ ⟦ expand F (q ^ s) ⟧ b =
-            (expand_inj (pow-pos (NeZero.pos q) i)).0
-              (rw (h, pow-add q i s, expand-mul (q ^ i) (q ^ s) b) at e) in
-          rw e' (
-            or_elim (IsUnit-or-eq-zero_of_Separable-expand q s (NeZero.pos q) (rw e' at ha))
-              (λ u'.
-                rw (nat_degree-expand (q ^ s) b, nat_degree-eq-zero_of_IsUnit u', zero-mul (q ^ s)))
-              λ z. rw (z, nat_degree-expand (◌^◌ {β = ℕ} q 0) b, mul-one (nat_degree b)))
+      R2 : {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (x f a b : R) (k : ℕ)
+          → f * ((- 𝟙) ^ k * a * b * x ^ k) ≡ (- 𝟙) ^ k * a * (f * b * x ^ k)
+      R2 x f a b k = by_ring (reify terms) tt
 
-  pub mod IsSeparableContraction where
-    -- The separable degree equals the degree of any separable contraction, i.e., it is unique.
-    pub degree-eq {ℓ} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (q : ℕ) {f : F [X]}
-        (hf : HasSeparableContraction q f) ⦃hF : ExpChar F q⦄ (g : F [X])
-        (hg : IsSeparableContraction q f g)
-        → nat_degree g ≡ HasSeparableContraction.degree hf
-    unfolding ExpCharᵖ HasSeparableContraction.contraction HasSeparableContraction.degree
-    degree-eq {F} q {f} hf ⦃hF⦄ g hg = Prf.rec (hlevel props) (go q hf hg) hF.out
-      where
-        go : (q : ℕ) (hf : HasSeparableContraction q f) (hg : IsSeparableContraction q f g)
-            → ExpCharᴰ F q
-            → nat_degree g ≡ HasSeparableContraction.degree hf
-        go _ hf hg (ExpChar.zeroᴰ z) = obtain («unfold» hg).1 λ m hm.
-            rw (HasSeparableContraction.eq-degree hf, ← simp (one-pow {M = ℕ} m, expand-one) at hm)
-              refl
-        go _ hf hg (ExpChar.primeᴰ q p c) = obtain («unfold» hg).1 λ m hm.
-            let s =
-              «unfold» (Classical.choose_spec (in_exists (HasSeparableContraction.unfold hf))) in
-            obtain s.1 λ m' hm'.
-              let instance fq = Fact.mk p in
-              let instance cq = c in
-              contraction-degree-eq-or_insep q g _ m m' (hm ∙ sym hm') («unfold» hg).0 s.0
+      C1 : (m c : ℕ) → 𝐂 ((- # 1) ^ m * ℕ↑ {R = ℤ} c) ≡ (- 𝟙) ^ m * ℕ↑ {R = ℤ [X]} c
+      C1 m c =
+          eq-int_cast C _
+          ∙ Int.cast-mul _ _
+          ∙ ap₂ ◌*◌ (Int.cast-pow _ m ∙ ap (λ z. z ^ m) (Int.cast-neg _ ∙ ap -◌ Int.cast-one))
+              (Int.cast-nat_cast c)
+
+      C2 : (m a b : ℕ) → 𝐂 ((- # 1) ^ m * ℕ↑ {R = ℤ} a * ℕ↑ b) ≡ (- 𝟙) ^ m * ℕ↑ {R = ℤ [X]} a * ℕ↑ b
+      C2 m a b = C-mul ∙ ap₂ ◌*◌ (C1 m a) (eq-int_cast C _ ∙ Int.cast-nat_cast b)
+
+      A :
+          𝐗 ^ n * (𝟙 - 𝐗 {R = ℤ}) ^ n
+          ≡ ∑∈ (Finset.range (n + 1)) λ m. 𝐂 ((- # 1) ^ m * ℕ↑ (Nat.choose n m)) * 𝐗 ^ (n + m)
+      A =
+          rw (sub-eq-add-neg (𝟙 {α = ℤ [X]}) (𝐗 {R = ℤ}), add_comm (𝟙 {α = ℤ [X]}) (- 𝐗 {R = ℤ}),
+              add-pow (- 𝐗 {R = ℤ}) 𝟙 n)
+            (Finset.mul-sum _ _ _
+              ∙ Finset.sum_congr refl
+                  λ m _. rw (C1 m (Nat.choose n m)) (R1 𝐗 (ℕ↑ (Nat.choose n m)) m n))
+
+      T : (k : ℕ)
+          → ℕ↑ (n !)
+              * (𝐂◌ {R = ℤ} ((- # 1) ^ k * ℕ↑ (Nat.choose n k) * ℕ↑ (Nat.choose (n + k) n)) * 𝐗 ^ k)
+            ≡ (derivative· ^⟨ n ⟩) (𝐂◌ {R = ℤ} ((- # 1) ^ k * ℕ↑ (Nat.choose n k)) * 𝐗 ^ (n + k))
+      T k =
+          let e : n + k - n ≡ k = omega nat_arith in
+          let le : n ≤ n + k = omega nat_arith in
+          let D : Nat.desc_factorial (n + k) n ≡ n ! * Nat.choose (n + k) n =
+            rw (Nat.desc_factorial-eq-div le, e, add_comm n k, Nat.add-choose k n,
+              ← Nat.mul-div_assoc (n !) (Nat.factorial-mul-factorial-dvd-factorial-add k n),
+              mul_comm (n !), Nat.mul-div-mul_right _ _ (Nat.factorial-pos n)) in
+          ap (λ z. ℕ↑ (n !) * (z * 𝐗 ^ k)) (C2 k _ _)
+          ∙ R2 𝐗 (ℕ↑ (n !)) _ _ k
+          ∙ sym (
+              iterate-derivative-C-mul _ (𝐗 ^ (n + k)) n
+              ∙ ap₂ ◌*◌ (C1 k _) (
+                  iterate-derivative-X-pow-eq-smul (n + k) n
+                  ∙ zsmul-eq-mul (𝐗 {R = ℤ} ^ (n + k - n)) _
+                  ∙ ap₂ ◌*◌ (Int.cast-nat_cast _ ∙ ap (ℕ↑ {R = ℤ [X]}) D ∙ Nat.cast-mul (n !) _)
+                      (ap (λ j. 𝐗 {R = ℤ} ^ j) e)))
+
+  -- The coefficient of the shifted Legendre polynomial at `k` is
+  -- `(- 𝟙) ^ k * Nat.choose n k * Nat.choose (n + k) n`.
+  pub coeff-shifted_legendre : (n k : ℕ)
+      → ⟦ coeff (shifted_legendre n) ⟧ k
+        ≡ (-# 1) ^ k * ↑ℤ (Nat.choose n k) * ↑ℤ (Nat.choose (n + k) n)
+  unfolding shifted_legendre
+  coeff-shifted_legendre n k = rw finset_sum-coeff (
+      simp coeff-C-mul-X-pow (
+        rw (Finset.sum-ite-eq _ k) (
+          by_em (k < n + 1) (λ h. ite-eq_left (Finset.mem-range.1 h) {e = Zero.to_of_nat0.of_nat})
+            λ nh.
+              let q : n < k = omega nat_arith in
+              rw (ite-eq_right λ m. nh (Finset.mem-range.0 m))
+                (simp (Nat.choose-eq-zero_of_lt q, mul-zero _, zero-mul _)))))
+
+  -- The degree of `shifted_legendre n` is `n`.
+  pub degree-shifted_legendre : (n : ℕ) → degree (shifted_legendre n) ≡ ℕ↑ n
+  degree-shifted_legendre n =
+      le_antisymm
+        ((degree-le_iff_coeff-zero _ _).1 λ k h. simp (coeff-shifted_legendre,
+          Nat.choose-eq-zero_of_lt (simp (Nat.cast-lt {α = WithBot ℕ} {m = _}) at h),
+          mul-zero {M₀ = ℤ} _, zero-mul {M₀ = ℤ} _))
+        (le-degree_of_ne-zero {n = n} (
+          rw (coeff-shifted_legendre, Nat.choose_self, Nat.cast-one {R = ℤ}, mul-one {M = ℤ} _)
+            λ e.
+              or_elim (mul-eq-zero.0 e) (λ a. one-ne-zero (neg-eq-zero.0 (pow-eq-zero_iff'.0 a).0))
+                λ b. ne_of_gt (Nat.choose-pos (omega nat_arith)) (Int.nat_cast-eq-zero.0 b)))
+
+  pub nat_degree-shifted_legendre : (n : ℕ) → nat_degree (shifted_legendre n) ≡ n
+  nat_degree-shifted_legendre n = nat_degree-eq_of_degree-eq-some (degree-shifted_legendre n)
+
+  pub neg-one-pow-mul-shifted_legendre-comp-one-sub-X-eq :
+      (n : ℕ) → (- 𝟙) ^ n * comp (shifted_legendre n) (𝟙 - 𝐗) ≡ shifted_legendre n
+  neg-one-pow-mul-shifted_legendre-comp-one-sub-X-eq n =
+      Nat.mul_inj'
+        (sym (mul_assoc _ _ _)
+          ∙ ap (◌* comp (shifted_legendre n) (𝟙 - 𝐗)) (mul_comm _ _)
+          ∙ mul_assoc _ _ _
+          ∙ ap ((- 𝟙) ^ n *◌) (
+              sym nat_cast-mul-comp
+              ∙ ap (λ p. comp p (𝟙 - 𝐗)) (factorial-mul-shifted_legendre-eq n))
+          ∙ sym (iterate-derivative-comp-one-sub-X _ n)
+          ∙ ap (derivative· ^⟨ n ⟩) (
+              mul-comp _ _ _
+              ∙ ap₂ ◌*◌ (pow-comp _ _ n ∙ ap (◌^ n) X-comp) (
+                  pow-comp _ _ n
+                  ∙ ap (◌^ n) (sub-comp ∙ ap₂ ◌-◌ one-comp X-comp ∙ sub-sub_cancel _ _))
+              ∙ mul_comm _ _)
+          ∙ sym (factorial-mul-shifted_legendre-eq n))
+        (Nat.factorial-ne-zero n)
+
+  -- The values of the Legendre polynomial at `x` and `𝟙 - x` differ by a factor `(- 𝟙) ^ n`.
+  pub shifted_legendre-eval_symm {ℓ} : (n : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (x : R)
+      → aeval· x (shifted_legendre n) ≡ (- 𝟙) ^ n * aeval· (𝟙 - x) (shifted_legendre n)
+  shifted_legendre-eval_symm n x =
+      let f = aeval x in
+      sym (ap (aeval· x) (neg-one-pow-mul-shifted_legendre-comp-one-sub-X-eq n))
+      ∙ map-mul f _ _
+      ∙ ap₂ ◌*◌ (map-pow f _ n ∙ ap (◌^ n) (aeval-neg x ∙ ap -◌ (map-one f))) (
+          aeval-comp x
+          ∙ ap (λ y. aeval· y (shifted_legendre n)) (aeval-sub x ∙ ap₂ ◌-◌ (map-one f) (aeval-X x)))
+
+-- ── rulesets
+pub ruleset simps = (Polynomial.degree-shifted_legendre, Polynomial.nat_degree-shifted_legendre)

@@ -1,7 +1,7 @@
--- expect: reject [DuplicateDefinition] a
+-- expect: reject [BoundaryMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/interface.md: a taken name is refused like anything else.
+-- docs/kernel/interface.md, `add_assumed_definition`: convertible with itself and with nothing else, another axiom of the same type included.
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -9,4 +9,7 @@ data ℕ : Type 0 where
 
 axiom a : ℕ
 
-axiom a : ℕ
+axiom b : ℕ
+
+claim : Path ℕ a b
+claim = ⟨_⟩ a

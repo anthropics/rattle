@@ -2,32 +2,37 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Passes {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Statics
-pub mod Stages
-pub mod Revealing
-pub mod Markers
-pub mod Lowering
-pub mod Locations
-pub mod Frames
-pub mod Failures
-pub mod Borrows
-from Prim.Native.Nat use ◌-◌, ◌<◌
+mod Borrows {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.body.specs.Ranges use IsInRange
 use Rattle.driver.crate.given {𝓁} as goal
+from Rattle.driver.specs.Internal.Admitted use AreSourcesOf
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.typeck.specs.Closed use CanSolve
-from Rattle.types.specs.Closure.Closed use Knows
-from native.List use length
+from Rattle.known.specs.Handles use function_in
+from RattleLemmas.Quantifiers use All
+from native.List use take
 
-abbrev pub passes-body_solver : goal.passes-body_solver-given {0}
-passes-body_solver = record {
-  loop-opening = λ now.
-      loops.Counted now.opening-iterator-initial now.opening-iterator
-        λ opening-index. CanSolve now.args.items.now now.solver.inner now.inference.old.inner;
+abbrev pub passes-borrows-check_promised_lifetimes :
+    goal.passes-borrows-check_promised_lifetimes-given {0}
+passes-borrows-check_promised_lifetimes = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. Unit;
+  loop-promised = λ now.
+      loops.Counted now.promised-iterator-initial now.promised-iterator λ promised-index. Unit;
 }
 
-abbrev pub passes-check_body : goal.passes-check_body-given {0}
-passes-check_body = record {
-  checks =
-      λ now. 0 < length now.openings → Knows now.items.now now.scratch.old.inference.inner.table;
+abbrev pub passes-borrows-functions_of : goal.passes-borrows-functions_of-given {0}
+passes-borrows-functions_of = record {
+  loop-id = λ now.
+      loops.Counted now.id-iterator-initial now.id-iterator
+        λ id-index. All (λ it. IsInRange it.1.now) now.bodies;
+}
+
+abbrev pub passes-borrows-sources_of : goal.passes-borrows-sources_of-given {0}
+passes-borrows-sources_of = record {
+  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index.
+      AreSourcesOf (take id-index now.args.elaborated.now.bodies) now.sources
+      × All (λ it. IsInRange (function_in it.1)) now.sources;
 }

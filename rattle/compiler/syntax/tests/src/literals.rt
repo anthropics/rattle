@@ -1,101 +1,74 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::show::first_expr;
-use syntax::{ExprKind, Literal, LiteralError, escapes};
+//! Long lists, and that no list goes round without reading.
 
-fn show(value: Result<Literal<'_>, LiteralError>) -> String {
-    match value {
-        Ok(Literal::Bool(value)) => value.to_string(),
-        Ok(Literal::Byte(value)) => value.to_string(),
-        Ok(Literal::Integer { value, suffix }) => format!("{value} {suffix}"),
-        Ok(Literal::Float { digits, suffix }) => format!("float {digits} {suffix}"),
-        Ok(Literal::Char(text) | Literal::String(text) | Literal::ByteString(text)) =>
-            text.to_string(),
-        Ok(Literal::CString(text)) => format!("c {text}"),
-        Ok(Literal::RawCString(text)) => format!("raw c {text}"),
-        Ok(Literal::RawString(text) | Literal::RawByteString(text)) => format!("raw {text}"),
-        Err(error) => format!("{error:?}"),
-    }
-}
+use syntax::Error;
 
-fn check(source: &str, expected: &str) {
-    let text = format!("{{ {source} }}");
-    let body = syntax::parse_body(&text).expect("it parses");
-    let ExprKind::Literal(token) = first_expr(&body).kind() else {
-        panic!("it isn't a literal")
-    };
-    assert_eq!(show(token.value()), expected);
+const LENGTH: usize = 17_000_000;
+
+fn long(before: &str, element: &str, after: &str) -> String {
+    format!("{before}{}{after}", element.repeat(LENGTH))
 }
 
 #[test]
-fn values() {
-    check("false", "false");
-    check("0x__fF_u8", "255 u8");
-    check("0b101i8", "5 i8");
-    check("0x_", "NoDigits");
-    check("0b1f32", "FloatNotDecimal");
-    check(
-        "0x1_0000_0000_0000_0000_0000_0000_0000_0000",
-        "IntegerTooLarge",
-    );
-    check("1_0.5e-3f32", "float 1_0.5e-3 f32");
-    check("1e_3", "float 1e_3 ");
-    check("1e_", "1 e_");
-    check("b'\\''", "39");
-    check("b'\\x7f'", "127");
-    check("b'é'", "InvalidByte");
-    check("'≤'", "≤");
-    check("\"a\\\"\\\\\"", "a\\\"\\\\");
+fn lists_in_bodies_are_long() {
+    assert!(syntax::parse_body(&long("{f(", "1,", ")}")).is_ok());
+    assert!(syntax::parse_body(&long("{type", " a", ";}")).is_ok());
 }
 
 #[test]
-fn raw_strings() {
-    check("r\"\\\"", "raw \\");
-    check("br##\"\"#}\"##", "raw \"#}");
-    check("r#\"\"#", "raw ");
-}
-
-#[test]
-fn c_strings() {
-    check("c\"a\\\"\"", "c a\\\"");
-    check("cr#\"\"}\"#", "raw c \"}");
-    assert!(syntax::parse_body("{ c'a' }").is_err());
-}
-
-#[test]
-fn a_float_can_end_in_its_point() {
-    check("1_0.", "float 1_0. ");
+fn lists_in_files_are_long() {
     for text in [
-        "{ 1..2 }",
-        "{ 1.max(2) }",
-        "{ 1u8. max(2) }",
-        "{ a.0.\n b() }",
+        long("type A = for<", "'a,", "> fn();"),
+        long("", "a!{}", ""),
     ] {
-        assert!(syntax::parse_body(text).is_ok(), "{text}");
+        assert!(syntax::parse_file(&text).errors().is_empty());
     }
 }
 
-#[test]
-fn a_token_ends_with_its_suffix() {
-    for (text, first) in [
-        ("4a1e-4466", "4a1e"),
-        ("1u8.5", "1u8"),
-        ("1e5.0", "1e5"),
-        ("1e1e+1", "1e1e"),
-        ("0x1e-3", "0x1e"),
-        ("1.2.3", "1.2"),
-        ("1_.5_E+3f32.0", "1_.5_E+3f32"),
-        ("b'a>", "b"),
-    ] {
-        let (_, len) = syntax::first_token(text.as_bytes());
-        assert_eq!(len, first.len(), "{text}");
-    }
-}
+const TOKENS: &str = "a 'a 1 \"a\" yield $ _ Self as async await break const continue crate do dyn else \
+    ensures enum extern false final fn for ghost if impl in let loop match mod move mut pub ref \
+    requires return self static struct super trait type unsafe use where while always level logic \
+    macro_rules pin prove raw safe <<= >>= ..= << >> <= >= == && || :: -> => .. /* += + - * & | < > \
+    = ! ( ) [ ] { } , : ; . ? # @";
 
+/// The start of each kind of list.
+const IN_BODY: &str = "{ {f( {[ {S{ {| {||->a {a {a:: {a::< {match(a){ {let( {let[ {let&S{ {let&a {let&a:( \
+    {let&a:for< {let&a:dyn {fn";
+
+const IN_FILE: [&str; 13] = [
+    "",
+    "mod a {",
+    "#[a]",
+    "use {",
+    "fn a<",
+    "fn a(",
+    "fn a() where",
+    "fn a()",
+    "struct A {",
+    "struct A(",
+    "enum A {",
+    "=>",
+    "=> ;",
+];
+
+/// Otherwise this test wouldn't end in time.
 #[test]
-fn underscores_can_follow_a_code_points_digits() {
-    assert_eq!(escapes::character(br"\u{1_F6_00__}"), Some('\u{1f600}'));
-    assert_eq!(escapes::character(br"\u{_1}"), None);
-    assert_eq!(escapes::character(br"\u{000_0001}"), None);
+fn each_round_reads_or_fails() {
+    for first in TOKENS.split_whitespace() {
+        for second in TOKENS.split_whitespace() {
+            for start in IN_BODY.split_whitespace() {
+                let text = format!("{start} {first} {second} }}");
+                assert!(!matches!(
+                    syntax::parse_body(&text),
+                    Err((_, Error::TooLong))
+                ));
+            }
+            for start in IN_FILE {
+                let text = format!("{start} {first} {second} }}");
+                assert!(syntax::parse_file(&text).errors().len() <= text.len());
+            }
+        }
+    }
 }

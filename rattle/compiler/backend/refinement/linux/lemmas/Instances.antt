@@ -1,242 +1,219 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- With no instances, the backend's theorem is the trusted one.
+-- What `main`'s limit says beyond a snapshot: why a process ends, and which calls a filter may ban.
 
 from Prim.Native.Nat use ℕ
-use Rattle.linux.specs.Executable as Trusted
-from Rattle.linux.specs.Executable use IsCallFor, are_clear, linux_with
-from Rattle.linux.specs.Internal.Executable use IsExecutableOf, IsHost, MayShow
-from Rattle.linux.specs.Internal.Settings use launched
-use Rattle.linux.specs.Settings
-from Rattle.linux.specs.Subset use KeepsToSubset
-use RattleBehavior.Behavior as Given
-from RattleBehavior.Behavior use Behavior, HangingCalls, Snapshot
-from RattleBehavior.Proofs.Locals use HasNoMoreLocals
-from RattleDenotation.Operations use Builtin, system_call
-from RattleInstances.Behavior use Allows, IsSafe, MayReach, Source
-from RattleInstances.Declaring use plain_source
-use RattleInstances.Proofs.FromMir
-from RattleInstances.Proofs.ToMir use allows, may_reach, was_safe
-from RattleLanguage.Value use Value
-from RattleLinux.SystemCalls use kinds_named
-from RattleLinux.Translation use Kind
-from RattleThreads.Proofs.Endless.Extend use goes_on
+from Rattle.linux.specs.Claim use source_of
+from Rattle.linux.specs.Executable use IsAlwaysNeeded, IsCallFor, NeedsCall
+from Rattle.linux.specs.Lemmas.Claim use is_safe, when_launched
+from Rattle.linux.specs.Lemmas.Traces use either_way, logs_request, names_request
+from Rattle.linux.specs.Settings use config_at, inputs_of, launched
+from RattleBehavior.Behavior use
+    Behavior, Explanation, HangingCalls, IsSafe, MayReach, Shows, Source, StartsIn, Status,
+    as_loaded, is_deadlocked, next_operation
+from RattleBehavior.Budget use RuntimeConfig
+from RattleBehavior.Proofs.Behavior use last_step, steps_to
+from RattleBehavior.Proofs.Statics use same_steps
+from RattleDenotation.Operations use Builtin, abort, system_call
+from RattleDenotation.Platform use Event, SystemRequest, requested
+from RattleDenotation.Program use Program
+from RattleGuarantees.Guarantee use Claim
+from RattleGuarantees.Limit use DoesOnly, IsRequestable, KeepsWithin, RequestsOnly
+from RattleGuarantees.Verified use IsCorrectForAllInputs
+from RattleLanguage.Options use any, bind, without
+from RattleLanguage.Syntax use FunctionId, heap_overflow
+from RattleLinuxInputs.Inputs use Inputs, linux_loader
+from RattleMachine.Machine use
+    State, StepBy, Steps, aborted, awaken, calls_platform, exhausts, faulted, halted, halts,
+    is_asleep, misuses_platform, moves, running, schedules, trace_of, wakes_up
+from RattleMachine.Proofs.Progress use progress
+from RattleMachine.Thread use Thread, at_node, chooses
+from RattleMachine.World use Sleeper, World
+from RattleTrees.Node use op
 from X86User.Abi.Elf use File
-from X86User.Abi.Sysno use
-    Sysno, number as x86_user-specs-Abi-Sysno-number, numbers as x86_user-specs-Abi-Sysno-numbers
-from X86User.Linux.Execve.Loaded use Launch
-from X86User.Linux.Host use Host
-from X86User.Linux.Mm.Allocator use Allocator
+from X86User.Abi.Sysno use Sysno
+from X86User.Linux.Execve.Loaded use Launch, loadable
 from X86User.Machine.Interface use U64
-from X86User.Machine.UserConfig use UserConfig
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_map, ∥∥₁_prop
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use Bool, false, true
+from std.HLevel use ⊥_prop
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ∥∥₁_elim, ∥∥₁_map, ◌⊎◌
+from std.Option use Option, some, some-injective
+from std.Path use refl, subst, subst⁻¹, ◌≡◌
 
--- What an optimizer proves of the program that it gives the backend.
-pub record StandsFor (new : Source) (old : Given.Source) : Type 0 where
-  pub is_safe : IsSafe new
-  pub same_processor : new.config.uses_avx512 ≡ old.config.uses_avx512
-  pub needs_no_more : (operation : Builtin) (call : Sysno) (args : List U64)
-      → IsCallFor operation call args
-      → MayReach new operation
-      → Given.MayReach old operation
-  pub allows_no_more : (may_hang : HangingCalls) (behavior : Behavior)
-      → Allows new may_hang behavior
-      → Given.Allows old may_hang behavior
+-- ## A source that keeps a limit
 
-none_are_dirty : (kinds : List Kind) → are_clear kinds [] ≡ true
-none_are_dirty (Kind.narrow ∷ _) = refl
-none_are_dirty _ = refl
+pub record IsLimited (source : Source) (Allowed : Builtin → Type 0) : Type 0 where
+  pub never_faults : IsSafe source
+  pub does_only : DoesOnly (as_loaded source.config source.program) source.main Allowed
 
-is_clock_call : (operands : List Value)
-    → IsCallFor (system_call "clock_gettime" operands) Sysno.clock_gettime []
-unfolding RattleCallTable.Abi.Sysno.number RattleCallTable.Abi.Sysno.numbers
-    x86_user-specs-Abi-Sysno-number x86_user-specs-Abi-Sysno-numbers
-is_clock_call _ = (refl, none_are_dirty (kinds_named "clock_gettime"))
-
-shows_first :
-    (source : Given.Source) {may_hang : HangingCalls} (behavior : Behavior) (seen : Snapshot)
-    → behavior 0 ≡ seen
-    → Given.Allows source may_hang behavior
-    → Trusted.MayShow source seen
-shows_first source _ _ same allowed = ∥∥₁_map allowed λ it. (it.run, it.clock 0, it.starts,
-    subst (Given.Explains source it.run (it.clock 0)) same (it.explains 0))
-
-mod _ {new : Source} {old : Given.Source} where
-  shows_no_more :
-      StandsFor new old → (seen : Snapshot) → MayShow new seen → Trusted.MayShow old seen
-  shows_no_more stands seen shown = ∥∥₁_elim shown ∥∥₁_prop λ (run, time, starts, explains).
-      let (behavior, why, same) =
-        goes_on {source = new} stands.is_safe (λ _ _. true) run time seen starts explains in
-      shows_first old behavior seen same (stands.allows_no_more _ behavior ∣ why ∣₁)
-
-  is_its_host : {host : Host} {launch : Launch}
-      → StandsFor new old
-      → Trusted.IsHost old host launch
-      → IsHost new host launch
-  is_its_host stands it = record {
-    evidence = it.evidence;
-    is_modeled = it.is_modeled;
-    has_features = it.has_features;
-    enables_avx = it.enables_avx;
-    has_avx512 = λ uses. it.has_avx512 (sym stands.same_processor ∙ uses);
-    lets_sigpipe_in = it.lets_sigpipe_in;
-    is_loose = it.is_loose;
-    is_unfiltered = λ call args. elim [
-      | inl always ↦ it.is_unfiltered call args (inl always)
-      | inr (operation, reached, is_for) ↦
-          it.is_unfiltered call args
-            (inr (operation, stands.needs_no_more operation call args is_for reached, is_for))
-    ];
-    lists_clock = λ vdso operands has_vdso reached. it.lists_clock vdso operands has_vdso (
-        stands.needs_no_more (system_call "clock_gettime" operands) Sysno.clock_gettime []
-          (is_clock_call operands) reached);
-  }
-
-mod _ (new : Source) (old : Given.Source) where
-  pub is_executable_of_old : (file : File)
-      → ((launch : Launch) (size : ℕ)
-          → Given.IsSafe (Settings.launched launch size old)
-          → StandsFor (launched launch size new) (Settings.launched launch size old))
-      → HasNoMoreLocals new.program.declarations old.program.declarations
-      → IsExecutableOf new file
-      → Trusted.IsExecutableOf old file
-  is_executable_of_old _ stands fewer it = record {
-    loads = it.loads;
-    no_writable_code = it.no_writable_code;
-    locals_size = it.locals_size;
-    locals_need_it = fewer _ it.locals_need_it;
-    runs = λ host launch may_hang start safe is_host starts allocator.
-        let for_it = stands launch it.locals_size safe in
-        let runs =
-          it.runs host launch may_hang start for_it.is_safe (is_its_host for_it is_host) starts
-            allocator in
-        record {
-          is_defined = runs.is_defined;
-          keeps_to_subset = λ now reached.
-              subst (λ it. KeepsToSubset it host.config now.machine) for_it.same_processor
-                (runs.keeps_to_subset now reached);
-          has_rights = runs.has_rights;
-          waits_for_return = runs.waits_for_return;
-          follows_table = runs.follows_table;
-          is_explained = λ now reached. shows_no_more for_it _ (runs.is_explained now reached);
-          is_allowed = λ run fair unkilled.
-              for_it.allows_no_more may_hang _ (runs.is_allowed run fair unkilled);
-        };
-  }
-
-pub with_no_instances : (source : Given.Source) (file : File)
-    → IsExecutableOf (plain_source source) file
-    → Trusted.IsExecutableOf source file
-with_no_instances source file =
-    is_executable_of_old (plain_source source) source file
-      (λ launch size safe.
-        let own = Settings.launched launch size source in
-        record {
-          is_safe = was_safe own safe;
-          same_processor = refl;
-          needs_no_more = λ _ _ _ _. may_reach own;
-          allows_no_more = λ _ _. allows own;
-        })
-      λ _ it. it
-
--- ## A pass from MIR to MIR
-
-with_no_instances_shows : (source : Given.Source) (seen : Snapshot)
-    → Trusted.MayShow source seen
-    → MayShow (plain_source source) seen
-with_no_instances_shows source seen shown = ∥∥₁_map shown λ (run, time, starts, explains).
-    (FromMir.run {program = source.program} run, time, starts,
-      FromMir.explains source run time seen explains)
-
-is_trusted_host : (source : Given.Source) {host : Host} {launch : Launch}
-    → IsHost (plain_source source) host launch
-    → Trusted.IsHost source host launch
-is_trusted_host source it = record {
-  evidence = it.evidence;
-  is_modeled = it.is_modeled;
-  has_features = it.has_features;
-  enables_avx = it.enables_avx;
-  has_avx512 = it.has_avx512;
-  lets_sigpipe_in = it.lets_sigpipe_in;
-  is_loose = it.is_loose;
-  is_unfiltered = λ call args. elim [
-    | inl always ↦ it.is_unfiltered call args (inl always)
-    | inr (operation, reached, is_for) ↦
-        it.is_unfiltered call args (inr (operation, FromMir.may_reach source reached, is_for))
-  ];
-  lists_clock = λ vdso operands has_vdso reached.
-      it.lists_clock vdso operands has_vdso (FromMir.may_reach source reached);
-}
-
--- The converse of `with_no_instances`.
-pub declares_no_instances : (source : Given.Source) (file : File)
-    → Trusted.IsExecutableOf source file
-    → IsExecutableOf (plain_source source) file
-declares_no_instances source _ it = record {
-  loads = it.loads;
-  no_writable_code = it.no_writable_code;
-  locals_size = it.locals_size;
-  locals_need_it = it.locals_need_it;
-  runs = λ host launch may_hang start safe is_host starts allocator.
-      let own = Settings.launched launch it.locals_size source in
-      let runs =
-        it.runs host launch may_hang start (FromMir.was_safe own safe) (is_trusted_host own is_host)
-          starts allocator in
-      record {
-        is_defined = runs.is_defined;
-        keeps_to_subset = runs.keeps_to_subset;
-        has_rights = runs.has_rights;
-        waits_for_return = runs.waits_for_return;
-        follows_table = runs.follows_table;
-        is_explained = λ now reached. with_no_instances_shows own _ (runs.is_explained now reached);
-        is_allowed = λ run fair unkilled. FromMir.allows own (runs.is_allowed run fair unkilled);
-      };
-}
-
-abbrev pub GoesOnFrom : Given.Source → HangingCalls → Snapshot → Type 0
-GoesOnFrom source may_hang seen =
-    ∥ ((behavior : Behavior) × Given.Explanation source may_hang behavior × (behavior 0 ≡ seen)) ∥₁
-
-pub on_a_fair_run : (source : Given.Source)
-    → Given.IsSafe source
-    → (may_hang : HangingCalls) (seen : Snapshot) → Trusted.MayShow source seen
-    → GoesOnFrom source may_hang seen
-on_a_fair_run source safe may_hang seen shown =
-    ∥∥₁_elim (with_no_instances_shows source seen shown) ∥∥₁_prop λ (run, time, starts, explains).
-      let (behavior, why, same) =
-        goes_on {source = plain_source source} (was_safe source safe) may_hang run time seen starts
-          explains in
-      ∥∥₁_map (allows source ∣ why ∣₁) λ it. (behavior, it, same)
-
-pub runs_as_old :
-    {new old : Given.Source} {host : UserConfig} {may_hang : HangingCalls} {start : Trusted.Process}
-    → new.config.uses_avx512 ≡ old.config.uses_avx512
-    → Given.IsSafe new
-    → ((hangs : HangingCalls) (behavior : Behavior)
-        → Given.Allows new hangs behavior
-        → Given.Allows old hangs behavior)
-    → ((allocator : Allocator) → Trusted.RunsAs new host may_hang start (linux_with allocator))
-    → (allocator : Allocator) → Trusted.RunsAs old host may_hang start (linux_with allocator)
-runs_as_old {new} {old} {host} {may_hang} same_processor safe allows_no_more each allocator =
-    let runs = each allocator in
+-- A verdict gives one for each launch, and each test that passes all that its limit allows.
+pub is_limited {κ μ} : {program : Program} {main : FunctionId} {claim : Inputs → Claim {κ, μ}}
+    → IsCorrectForAllInputs linux_loader program main claim
+    → (file : File) (launch : Launch) → loadable file launch ≡ true
+    → (locals_size : ℕ) (config : RuntimeConfig) {Allowed : Builtin → Type 0}
+    → (claim (inputs_of launch)).limit ≡ some Allowed
+    → (may : Builtin → Bool) → ((operation : Builtin) → Allowed operation → may operation ≡ true)
+    → IsLimited (launched launch locals_size (source_of config program main)) λ it. may it ≡ true
+is_limited {program} {main} is_correct file launch loads locals_size config has_limit may passes =
+    let given = config_at launch locals_size config in
+    let source = source_of given program main in
+    let correct = when_launched is_correct file launch loads locals_size config in
+    let within = λ (first : State) (starts : StartsIn source first).
+      subst (KeepsWithin (as_loaded given program) source.main) has_limit
+        (correct first starts).keeps_limit may passes in
     record {
-      is_defined = runs.is_defined;
-      keeps_to_subset = λ now reached.
-          subst (λ it. KeepsToSubset it host now.machine) same_processor
-            (runs.keeps_to_subset now reached);
-      has_rights = runs.has_rights;
-      waits_for_return = runs.waits_for_return;
-      follows_table = runs.follows_table;
-      is_explained = λ now reached.
-          ∥∥₁_elim
-            (on_a_fair_run new safe may_hang (Trusted.snapshot now) (runs.is_explained now reached))
-            ∥∥₁_prop
-            λ (behavior, why, same).
-              shows_first old behavior _ same (allows_no_more may_hang behavior ∣ why ∣₁);
-      is_allowed =
-          λ run fair unkilled. allows_no_more may_hang _ (runs.is_allowed run fair unkilled);
+      never_faults = is_safe given program main correct;
+      does_only = record {
+        requests = λ trace it. (within it.0 it.2).requests trace it;
+        panics = λ trace it. (within it.0 it.1).panics trace it;
+        runs_out_of_heap = λ trace it. (within it.0 it.1).runs_out_of_heap trace it;
+      };
     }
+
+abbrev IsNoFault : State → Type 0
+IsNoFault (halted faulted _) = ⊥
+IsNoFault _ = Unit
+
+shows_no_fault : {state : State} {status : Status} {shown : List Event}
+    → Shows state status shown
+    → IsNoFault state
+shows_no_fault (is_deadlocked {state = halted _ _} never) = absurd never
+shows_no_fault _ = tt
+
+none_left : {A : Type 0} (test : A → Bool) (items : List A) → any test (without test items) ≡ false
+none_left _ [] = refl
+none_left test (_ ∷ rest) = grind_qf (none_left test rest)
+
+mod _ {source : Source} {Allowed : Builtin → Type 0} (limited : IsLimited source Allowed) where
+  abbrev Asks : List Event → Type 0
+  Asks = RequestsOnly source.program.system_calls Allowed
+
+  abbrev IsReached : State → Type 0
+  IsReached last = (first : State) × StartsIn source first × Steps source.program first last
+
+  loaded_steps : {first last : State}
+      → Steps source.program first last
+      → Steps (as_loaded source.config source.program) first last
+  loaded_steps steps =
+      same_steps source.program (as_loaded source.config source.program).statics steps
+
+  asks_only : (last : State) → IsReached last → ∥ Asks (trace_of last) ∥₁
+  asks_only last (first, starts, steps) =
+      limited.does_only.requests _ (first, last, starts, loaded_steps steps, refl)
+
+  -- ## The run that `has_cause` gives
+
+  mod _ {may_hang : HangingCalls} {behavior : Behavior}
+      (why : Explanation source may_hang behavior) where
+    -- Unlike a snapshot's, this trace has a call that exits.
+    pub cause_asks_only : (time : ℕ)
+        → ∥ RequestsOnly source.program.system_calls Allowed (trace_of (why.run.state time)) ∥₁
+    cause_asks_only time = asks_only (why.run.state time) (_, why.starts, steps_to why.run time)
+
+    pub cause_may_lack_heap : (time : ℕ) (trace : List Event)
+        → why.run.state time ≡ halted (aborted heap_overflow) trace
+        → ∥ Allowed (abort heap_overflow) ∥₁
+    cause_may_lack_heap time trace same = limited.does_only.runs_out_of_heap trace (why.run.state 0,
+        why.starts,
+        loaded_steps (subst (Steps source.program (why.run.state 0)) same (steps_to why.run time)))
+
+  -- ## A filter
+
+  -- The limit allows some call by that name. It can't ban any other operation.
+  abbrev pub MayDo : Builtin → Type 0
+  MayDo (system_call name _) = ∥ (
+      (it : SystemRequest) × (it.name ≡ name)
+      × IsRequestable source.program.system_calls Allowed it) ∥₁
+  MayDo _ = Unit
+
+  abbrev NextMayDo : Thread → Type 0
+  NextMayDo (at_node (op (inl operation) _) _) = MayDo operation
+  NextMayDo _ = Unit
+
+  the_last : (trace : List Event) (id : ℕ) (it : SystemRequest)
+      → Asks (trace ++ [ requested id it ])
+      → IsRequestable source.program.system_calls Allowed it
+  the_last [] _ _ asks = asks.0
+  the_last (requested _ _ ∷ rest) id it asks = the_last rest id it asks.1
+  the_last (_ ∷ rest) id it asks = the_last rest id it asks
+
+  -- A thread that is at a call can only make its request or fault.
+  by_its_step : (threads : List Thread) (world : World) (me : ℕ) {thread : Thread} {after : State}
+      → StepBy source.program threads world me thread after
+      → IsReached after
+      → NextMayDo thread
+  by_its_step _ world me (calls_platform name operands _ _ junk it _ same) reached =
+      let target = source.program.declarations.target in
+      let row = source.program.system_calls name in
+      let logs = logs_request target me row name operands junk world same in
+      let asked = world.trace ++ [ requested me it.request ] in
+      let if_logged =
+        λ (last : State) (has_it : asked ≡ trace_of last) (is_reached : IsReached last).
+          subst⁻¹ (λ trace. ∥ Asks trace ∥₁) has_it (asks_only last is_reached) in
+      ∥∥₁_map
+        (either_way (λ last. IsReached last → ∥ Asks asked ∥₁) it.row.exits _ _
+          (if_logged (halted _ _) logs) (if_logged (running _ _) logs) reached)
+        λ asks. (it.request, names_request target me row name operands junk world same,
+          the_last world.trace me it.request asks)
+  by_its_step _ world _ (misuses_platform _ _ _ _ _ _) reached =
+      absurd (
+        ∥∥₁_elim (limited.never_faults faulted world.trace reached) ⊥_prop
+          λ it. shows_no_fault it.2)
+  by_its_step _ _ _ (halts (at_node (op (inl (system_call _ _)) _) _) _ never) _ =
+      absurd (cc only never)
+  by_its_step _ _ _ (exhausts (at_node (op (inl (system_call _ _)) _) _) never) _ =
+      absurd (cc only never)
+  by_its_step _ _ _ (moves (chooses _ _ _ _)) _ = tt
+  by_its_step _ _ _ _ _ = tt
+
+  when_awake : (threads : List Thread) (world : World) (me : ℕ) (thread : Thread)
+      → IsReached (running threads world)
+      → get_elem? threads me ≡ some thread
+      → is_asleep world me ≡ false
+      → NextMayDo thread
+  when_awake threads world me (at_node (op (inl (system_call name operands)) next) callers)
+        (first, starts, steps) found awake =
+      let thread = at_node (op (inl (system_call name operands)) next) callers in
+      let (_, step) = progress source.program threads world me thread grind_qf in
+      by_its_step threads world me step
+        (first, starts, last_step steps (schedules threads world me thread found awake step))
+  when_awake _ _ _ _ _ _ _ = tt
+
+  at_any_time : (threads : List Thread) (world : World) (me : ℕ) (thread : Thread)
+      → IsReached (running threads world)
+      → get_elem? threads me ≡ some thread
+      → (sleeps : Bool) → is_asleep world me ≡ sleeps
+      → NextMayDo thread
+  at_any_time threads world me thread reached found false awake =
+      when_awake threads world me thread reached found awake
+  at_any_time threads world me thread (first, starts, steps) found true asleep =
+      when_awake threads (awaken me world) me thread
+        (first, starts, last_step steps (wakes_up threads world me asleep)) found
+        (none_left (λ (it : Sleeper). eqb it.thread me) world.sleepers)
+
+  of_its_thread : (operation : Builtin) (found : Option Thread)
+      → bind found next_operation ≡ some operation
+      → ((thread : Thread) → found ≡ some thread → NextMayDo thread)
+      → MayDo operation
+  of_its_thread operation (some (at_node (op (inl it) next) callers)) same each =
+      subst MayDo (some-injective it operation same)
+        (each (at_node (op (inl it) next) callers) refl)
+  of_its_thread _ _ never _ = absurd (cc only never)
+
+  pub reaches_only : (operation : Builtin) → MayReach source operation → MayDo operation
+  reaches_only operation it =
+      of_its_thread operation (get_elem? it.threads it.id) it.is_next λ thread found.
+        at_any_time it.threads it.world it.id thread (it.first, it.starts, it.steps) found _ refl
+
+  -- So a filter may ban any call that the limit doesn't name and the runtime doesn't make.
+  pub needs_only : (call : Sysno) (args : List U64)
+      → NeedsCall source call args
+      → IsAlwaysNeeded call args
+        ⊎ ((operation : Builtin) × MayDo operation × IsCallFor operation call args)
+  needs_only _ _ (inl always) = inl always
+  needs_only _ _ (inr (operation, reached, is_for)) =
+      inr (operation, reaches_only operation reached, is_for)

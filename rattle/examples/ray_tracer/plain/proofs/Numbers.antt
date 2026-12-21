@@ -1,85 +1,73 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rounding checker does nearly all of the work here. `search` also finds what a `let` has
--- proved.
+-- From paths to a picture.
 
 from RattleGenerated.Prelude use ThisTarget
-mod Numbers ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Lemmas.Numbers.Elementary.OfResults use of64
-from Rattle.core.specs.Lemmas.Numbers.Elementary.PiDigits use two_parts
-from Rattle.lemmas.specs.Estimate use check
-from Rattle.lemmas.specs.Integers use die, fixed_size
-from Rattle.lemmas.specs.Near use Near, Near-int
-from Rattle.lemmas.specs.Pixels use as_byte, develops, one_over, tone_of
+mod Picture ⦃this_target : ThisTarget⦄ where
+use Prim.Native.Nat as Nat
+from Rattle.lemmas.specs.Lists use downward, length-downward
+from Rattle.lemmas.specs.Picks use done, ◌>>=◌
+from Rattle.lemmas.specs.Pixels use each_grows, each_starts
 from Rattle.lemmas.specs.Prelude use
-    In, atom, binary64, follows, linear, multiple, of_≡, square, suc, whole, whole-suc, whole_mono,
-    whole_nonneg, ℝ, ℝ_field, 𝟙, ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌≤±◌, ◌✕◌
-from Rattle.lemmas.specs.Reals use bit, root_between, up_to
-from Rattle.lemmas.specs.Scalars use quotient
-from Rattle.lemmas.specs.Sines use Near-cos, Near-sin
-from Rattle.optics.specs.Light use on_sphere
+    atom, follows, linear, refl, suc, whole, ℝ_field, 𝟙, ◌*◌, ◌/◌, ◌≡◌, ◌⊕◌, ◌⊛◌
+from Rattle.optics.specs.Picture use picture, pixel, sample
 use Rattle.plain.crate.needs
-from Rattle.plain.crate.proofs.Steps use check_all, square_root, steps
-from Rattle.plain.specs.Refines use δ, ε
-from reals.Analysis.Pi use π
+from Rattle.plain.crate.proofs.Dice use later, rolled
+from Rattle.plain.crate.proofs.Shining use Shines-black, Shines-sum
+from Rattle.plain.crate.proofs.Steps use check_all, steps
+from Rattle.plain.specs.Lines use line
+from Rattle.plain.specs.Refines use AllNear, ε
 
-mod _ where
-  unfolding follows
+pub picture-impl-Tracer-sample-returns {𝓁} : needs.picture-impl-Tracer-sample-returns-goal {𝓁}
+unfolding follows sample
+picture-impl-Tracer-sample-returns known =
+    let dice = known.args.dice.now in
+    let path = rw (later dice 4 known.index.ensures.value) at known.radiance.ensures.value in
+    rw (rolled dice 0 known.element-dice.is, rolled dice 1 known.element-dice-2.is,
+        rolled dice 2 known.element-dice-3.is, rolled dice 3 known.element-dice-4.is)
+      do
+        (ray, tracks) ←
+            known.aim-ray.ensures.sighted _ _ (check_all (search steps) (linear tt (reify atom)))
+              (check_all (search steps) (linear tt (reify atom)))
+        path _ ray (check_all (search steps) (linear tt (reify atom))) tracks
 
-  pub numbers-fixed-returns {𝓁} : needs.numbers-fixed-returns-goal {𝓁}
-  numbers-fixed-returns known =
-      let n =
-        Near-int binary64 known.args.n (whole 32768)
-          (linear (fixed_size known.args.n known.ranges.n) (reify atom)) in
-      check (search steps) (linear tt (reify atom))
+pub picture-impl-Tracer-pixel-loop-throw-init {𝓁} :
+    needs.picture-impl-Tracer-pixel-loop-throw-init-goal {𝓁}
+unfolding downward
+picture-impl-Tracer-pixel-loop-throw-init known = (omega, done Shines-black)
 
-  pub numbers-fraction-returns {𝓁} : needs.numbers-fraction-returns-goal {𝓁}
-  numbers-fraction-returns known =
-      check (search steps) (linear (up_to 255 known.args.byte omega) (reify atom))
+pub picture-impl-Tracer-pixel-loop-throw-preserved {𝓁} :
+    needs.picture-impl-Tracer-pixel-loop-throw-preserved-goal {𝓁}
+unfolding downward
+picture-impl-Tracer-pixel-loop-throw-preserved known =
+    let next : (known.loop-throw.throw Nat.+ 1) Nat.% 65536 ≡ suc known.loop-throw.throw = omega in
+    let (light, sampled, last) = known.sample.ensures.value in
+    let (total, summed, so_far) = known.loop-throw.invariant.1 in
+    let same_dice = simp (known.shifted.ensures.value, known.deref.ensures.value) at sampled in
+    rw next (omega, (light ⊕ total, (light, same_dice, (total, summed, refl)),
+      Shines-sum _ _ last so_far known.add-total.ensures.value omega))
 
-  pub numbers-die-returns {𝓁} : needs.numbers-die-returns-goal {𝓁}
-  numbers-die-returns known =
-      check (search steps) (linear (up_to 65535 known.args.face omega) (reify atom))
+pub picture-impl-Tracer-pixel-returns {𝓁} : needs.picture-impl-Tracer-pixel-returns-goal {𝓁}
+unfolding follows pixel
+picture-impl-Tracer-pixel-returns known =
+    let all : known.loop-throw.throw ≡ 289 = omega in
+    let (total, summed, (near, signs)) = rw all at known.loop-throw.invariant.1 in
+    let mean : AllNear (whole 32) (whole 64 * ε) known.div-mean.result (total ⊛ (𝟙 / 289)) =
+      check_all (search steps) (linear tt (reify atom)) in
+    let red = known.develop.ensures.value _ (mean.0, linear signs (reify atom)) in
+    let green = known.develop-2.ensures.value _ (mean.1, linear signs (reify atom)) in
+    let blue = known.develop-3.ensures.value _ (mean.2, linear signs (reify atom)) in
+    (total, summed, rw (length-downward line 289) (_, red, (_, green, (_, blue, refl))))
 
-  pub vector-impl-Vec3-mirrored-returns {𝓁} : needs.vector-impl-Vec3-mirrored-returns-goal {𝓁}
-  vector-impl-Vec3-mirrored-returns known v n toward normal =
-      check_all (search steps depth 9) (linear tt (reify atom))
+pub render-loop-at-init {𝓁} : needs.render-loop-at-init-goal {𝓁}
+render-loop-at-init known = (omega, each_starts refl known.new-pixels.ensures.value)
 
-  -- A root is steep near 0, but no die comes near enough to a pole for that to matter.
-  pub numbers-on_sphere-returns {𝓁} : needs.numbers-on_sphere-returns-goal {𝓁}
-  unfolding on_sphere
-  numbers-on_sphere-returns known =
-      let face = up_to 65535 known.args.a omega in
-      let z = 𝟙 - whole 2 * die known.args.a in
-      let height : Near 𝟙 (whole 3 * δ) known.sub-z.result z =
-        check (search steps) (linear face (reify atom)) in
-      let room : In (bit 16) 𝟙 (𝟙 - z * z) = linear (face.0 ✕ face.1 & square z) (reify atom) in
-      let radius = root_between (bit 8) 𝟙 (𝟙 - z * z) (linear room (reify atom)) in
-      let angle : Near (whole 7) (whole 7 * δ) known.mul-3.result (whole 2 * π * die known.args.b) =
-        check (search steps) (linear two_parts (reify atom)) in
-      let cosine = Near-cos binary64 _ angle (of64 _ _ known.sin_cos-sin.ensures.cosine) in
-      let sine = Near-sin binary64 _ angle (of64 _ _ known.sin_cos-sin.ensures.sine) in
-      check_all (search (steps, square_root (𝟙 - z * z) 𝟙 (ε / 32)) depth 7)
-        (linear (room & radius) (reify atom))
+pub render-loop-at-preserved {𝓁} : needs.render-loop-at-preserved-goal {𝓁}
+render-loop-at-preserved known = (omega,
+    each_grows known.loop-at.invariant.1 (∣ known.pixel.ensures.value ∣₁) omega
+      known.push.ensures.value)
 
-  pub numbers-across-returns {𝓁} : needs.numbers-across-returns-goal {𝓁}
-  numbers-across-returns known =
-      let x = known.args.pixel in
-      let width = known.args.pixels in
-      let place = whole x + die known.args.face in
-      let before = rw whole-suc at (whole_mono ℝ (suc x) width known.requires) in
-      let sizes = whole_nonneg ℝ x & before & up_to 65535 width omega in
-      let inside : place ≤± whole width = linear (sizes & known.die.ensures.value.1) (reify atom) in
-      let (sign, inverse) = one_over width omega in
-      check (search (steps, quotient place (whole width) 𝟙 (δ + δ / 2)))
-        (linear (sizes & inside ✕ sign & of_≡ inverse & multiple place (of_≡ inverse)) (reify atom))
-
-  pub numbers-develop-returns {𝓁} : needs.numbers-develop-returns-goal {𝓁}
-  numbers-develop-returns known light (near, sign) =
-      let (tone, is, range) = tone_of light sign in
-      let level : Near (whole 256) (bit 8) known.add-2.result (whole 255 * tone + 𝟙 / 2) =
-        check (search (steps, quotient light (light + 𝟙 / 32) 𝟙 (bit 17)) depth 8)
-          (linear (sign & range & of_≡ is) (reify atom)) in
-      let byte = as_byte known.add-2.result level.0 (linear (level.1 & range) (reify atom)) in
-      rw known.cast.ensures.value (develops is (linear (byte & level.1) (reify atom)))
+pub render-returns {𝓁} : needs.render-returns-goal {𝓁}
+unfolding follows picture
+render-returns known = (ε, linear tt (reify atom), grind_qf)

@@ -1,14 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
+-- What each operation on one float means.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, no_more
-from std.List use List, [], ◌∷◌
+from Rattle.machine.types use FloatUn
+from RattleIeee.Arithmetic use
+    sqrt, ties_away, ties_even, to_whole, toward_negative, toward_positive, toward_zero
+from RattleIeee.Float use Float, Format
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
-  ("", no_more),
-]
+abbrev pub unary : FloatUn → Format → Float → Float
+unary FloatUn.Sqrt = sqrt
+unary FloatUn.Trunc = to_whole toward_zero
+unary FloatUn.Floor = to_whole toward_negative
+unary FloatUn.Ceil = to_whole toward_positive
+unary FloatUn.Round = to_whole ties_away
+unary FloatUn.RoundEven = to_whole ties_even

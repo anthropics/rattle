@@ -1,83 +1,123 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Why a witness has the evidence that its type says.
+-- The items that one check can see, in words that contracts can pass on unopened.
 
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.known.specs.Needs use most, needed
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.types.specs.Arity use is_bound
 from Rattle.types.specs.Checks.Kinds use
-    BindsWithin, IsBoundWithout, IsWitness, Suits, World, asked_at, binding_in, impl_shows,
-    is_binding, named_in, parameter_shows, part_shows, shows, trait_in
+    IsKindedItem, IsScope, World, lifetime_count, parameter_count
+from Rattle.types.specs.Checks.Locals use IsSeenWorld
+from Rattle.types.specs.Checks.Tested use Follows, NamesSeen, is_seen
+from Rattle.types.specs.Closure.Closed use IsClosed
+from Rattle.types.specs.Closure.Mentions use id_in, sort_in, sort_of
+from Rattle.types.specs.Layout.Lookup use Items
 from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Table use node_at
+from Rattle.types.specs.Table use Has, node_at
 from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.types use head-Head as Head, item-Generics as Generics, table-Ty as Ty
+from Rattle.types.specs.Views use world_of
+from Rattle.types.types use
+    closed-Sort as Sort, head-Head as Head, item-Generics as Generics,
+    item-parameters-Parameter as Parameter, table-Ty as Ty
 from RattleGenerated.Prelude use ⊤
-from RattleLanguage.Options use is_some
-from RattleLemmas.Options use IsSomeAnd
-from RattleLemmas.Quantifiers use All, StartsWith
-from RattleLemmas.Tests use MatchBool
-from native.List use get_elem?, length
-from std.Bool use cond, false
+from RattleLemmas.Options use IsSome, and_then, map_or
+from RattleLemmas.Proofs.Rules use props
+from native.List use length
+from std.Bool use Bool, cond, true
 from std.List use List
-from std.Option use Option, some as Some
+from std.Option use Option, map, none as None, some as Some
 from std.Path use ◌≡◌
 
-mod _ (table : Table) (generics : Generics) where
-  abbrev pub witnesses_for : Head → ℕ
-  witnesses_for (Head.Parameter index) =
-      cond (is_some (parameter_shows table generics index)) (index + 1) 0
-  witnesses_for _ = 0
+-- All that can be looked up, and the part of it that has been tested.
+pub record Reach : Type 0 where
+  pub full : World
+  pub has : (id : ℕ) → Bool
 
-  -- How many parameters it takes to reach each witness that the type names.
-  unfoldable pub witnesses_in : Ty → ℕ
-  witnesses_in ty = needed (λ node. witnesses_for node.head) table (suc ty.index) ty
+unfoldable pub is_reached : Items → (marks : List Bool) (local : List Header) (id : ℕ) → Bool
+is_reached = is_seen
 
-  abbrev pub witnesses_in_all : List Ty → ℕ
-  witnesses_in_all = most witnesses_in
+abbrev pub reach_of : Items → (marks : List Bool) (local : List Header) → Reach
+reach_of items marks local = record {
+  full = world_of items local;
+  has = is_reached items marks local;
+}
 
-mod _ (world : World) (table : Table) (generics : Generics) where
-  abbrev pub EndsWithin : (fuel : ℕ) → Ty → Type 0
-  EndsWithin zero _ = ⊥
-  EndsWithin (suc fuel) ty =
-      MatchBool (is_binding (node_at table ty).head)
-        ((length (node_at table ty).children ≡ 1)
-          × All (λ value. EndsWithin fuel value) (node_at table ty).children)
-        (IsWitness world table generics ty)
+mod _ (world : World) where
+  unfoldable pub parameters_of : (id : ℕ) → ℕ
+  parameters_of id = map_or parameter_count (world id) 0
 
-  -- It is a witness, inside any number of bindings.
-  unfoldable pub EndsInWitness : Ty → Type 0
-  EndsInWitness ty = (fuel : ℕ) × EndsWithin fuel ty
+  unfoldable pub lifetimes_of : (id : ℕ) → ℕ
+  lifetimes_of id = map_or lifetime_count (world id) 0
 
-  -- It gives a value to a part of the trait.
-  unfoldable pub IsBindingOf : (missing trait : ℕ) → Ty → Type 0
-  IsBindingOf missing trait ty = (fuel : ℕ) × BindsWithin world table generics fuel missing trait ty
+mod _ (world : Reach) where
+  unfoldable pub IsUsable : Header → Type 0
+  IsUsable item = IsKindedItem world.full item × Follows world.has world.full item
 
-  abbrev pub WitnessWithin : (fuel trait : ℕ) → Ty → Type 0
-  WitnessWithin zero _ _ = ⊥
-  WitnessWithin (suc fuel) trait ty = IsSomeAnd (binding_in (node_at table ty).head) λ index.
-      IsSomeAnd (part_shows world trait index) λ inner.
-        All
-          (λ value.
-            MatchBool (is_binding (node_at table value).head) (WitnessWithin fuel inner value)
-              (shows world table generics value ≡ Some inner))
-          (node_at table ty).children
+  unfoldable pub IsReadable : Table → Generics → Type 0
+  IsReadable table generics = IsScope world.full table generics × NamesSeen world.has table
 
-  -- The part, which may be a supertrait's, is a witness.
-  unfoldable pub BindsWitness : (trait : ℕ) → Ty → Type 0
-  BindsWitness trait ty = (fuel : ℕ) × WitnessWithin fuel trait ty
+  unfoldable pub sort_seen : (id : ℕ) → Option Sort
+  sort_seen id =
+      cond (world.has id) (map (λ (item : Header). sort_of item.kind) (world.full id)) None
 
-  pub record SuitFrom (item : Header) (first : ℕ) (terms : List Ty) : Type 0 where
-    pub count : first + length terms ≤ length item.generics.parameters
-    pub each : (index : ℕ) (term : Ty)
-        → get_elem? terms index ≡ Some term
-        → Suits world table generics item (first + index) term
+  -- What a look-up tells of an id.
+  abbrev pub Describes : (id : ℕ) → Header → Type 0
+  Describes id item =
+      (world.full id ≡ Some item)
+      × IsUsable item
+      × (parameters_of world.full id ≡ parameter_count item)
+      × (lifetimes_of world.full id ≡ lifetime_count item)
 
-  unfoldable pub IsBound : (missing : ℕ) → Ty → Type 0
-  IsBound = IsBoundWithout world table generics
+  abbrev pub IsItem : ℕ → Type 0
+  IsItem id = IsSome (sort_seen id)
 
--- All of them, but for a witness that comes last.
-unfoldable pub early_parameters : Header → ℕ
-early_parameters item =
-    let count = length item.generics.parameters in
-    cond (is_some (asked_at item (count - 1))) (count - 1) count
+  abbrev pub IsData : ℕ → Type 0
+  IsData id = sort_seen id ≡ Some Sort.Data
+
+  abbrev pub IsTrait : ℕ → Type 0
+  IsTrait id = sort_seen id ≡ Some Sort.Trait
+
+  abbrev pub IsImpl : ℕ → Type 0
+  IsImpl id = sort_seen id ≡ Some Sort.Impl
+
+  abbrev pub IsFunction : ℕ → Type 0
+  IsFunction id = sort_seen id ≡ Some Sort.Function
+
+  abbrev pub KnowsHead : Head → Type 0
+  KnowsHead head = and_then sort_seen (id_in head) ≡ sort_in head
+
+unfoldable pub IsSound : Items → (marks : List Bool) (local : List Header) → Type 0
+IsSound items marks local = IsClosed items × IsSeenWorld items marks local
+
+-- A ghost field has to be a proposition.
+mod _ (world : World) where
+  abbrev pub least_lifetimes : Head → ℕ
+  least_lifetimes (Head.Named id) = lifetimes_of world id
+  least_lifetimes (Head.Reference _) = 1
+  least_lifetimes Head.Dyn = 1
+  least_lifetimes _ = 0
+
+  abbrev pub least_arguments : Head → ℕ
+  least_arguments (Head.Named id) = parameters_of world id
+  least_arguments (Head.Impl id) = parameters_of world id
+  least_arguments _ = 0
+
+  abbrev pub bound_lifetimes : Head → ℕ
+  bound_lifetimes (Head.Bound _ _ id) = lifetimes_of world id
+  bound_lifetimes _ = 0
+
+  abbrev pub bound_parameters : Head → ℕ
+  bound_parameters (Head.Bound _ _ id) = parameters_of world id
+  bound_parameters _ = 0
+
+  -- It gives all that its trait declares, but for the trait's own witness.
+  abbrev pub IsWholeBound : Table → Ty → Type 0
+  IsWholeBound table ty =
+      Has table ty
+      × (is_bound (node_at table ty).head ≡ true)
+      × (length (node_at table ty).lifetimes ≡ bound_lifetimes (node_at table ty).head)
+      × (bound_parameters (node_at table ty).head ≤ length (node_at table ty).children + 1)
+
+  abbrev pub IsAskedIn : Table → Parameter → Type 0
+  IsAskedIn table (Parameter.Witness bound) = IsWholeBound table bound
+  IsAskedIn _ _ = ⊤

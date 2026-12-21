@@ -1,22 +1,47 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-use Rattle.proved.crate.needs as needs
-from std.Path use refl
+//! Proofs are generated for slicing, struct update, array patterns and a join of `&mut` with `&`.
 
-pub relabel {𝓁} : needs.relabel-needs {𝓁}
-relabel = record { returns = λ _. refl }
-
-pub middle {𝓁} : needs.middle-needs {𝓁}
-middle = record {
-  index-requires = λ it. (it.requires.ordered, it.requires.within);
-  returns = λ it. it.index.ensures.value;
+#[derive(Drop)]
+struct Labeled {
+    label: Box<u8>,
+    value: u8,
 }
 
-pub rest {𝓁} : needs.rest-needs {𝓁}
-rest = record { index-requires = λ it. it.requires }
+fn relabel(old: Labeled, label: Box<u8>) -> Labeled
+    ensures { result.value ≡ old.value }
+{
+    Labeled { label, ..old }
+}
 
-pub main {𝓁} : needs.main-needs {𝓁}
-main = record { returns = λ it. it.relabel.ensures.value }
+fn middle(all: &[u8], start: usize, end: usize) -> &[u8]
+    requires ordered { start ≤ end }
+    requires within { end ≤ length all.now }
+    ensures { result.now ≡ drop start (take end all.now) }
+{
+    &all[start..end]
+}
+
+fn rest(all: &mut [u8]) -> &mut [u8]
+    requires { 1 ≤ length all.old }
+{
+    &mut all[1..]
+}
+
+fn ends(all: [u8; 3]) -> u8 {
+    let [first, .., last] = all;
+    first & last
+}
+
+fn either(is_first: bool, first: &mut u8, second: &u8) -> u8 {
+    let chosen = if is_first { first } else { second };
+    *chosen
+}
+
+fn main() -> u8
+    ensures { result ≡ 255 }
+{
+    let old = Labeled { label: Box::new(1), value: u8::MAX };
+    relabel(old, Box::new(2)).value
+}

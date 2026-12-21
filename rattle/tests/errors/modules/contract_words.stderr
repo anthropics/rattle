@@ -1,19 +1,45 @@
-error: `requires` is a keyword in a `.rt` file, so it can't be a name
- --> contract_words.rt:9:9
-  |
-9 |     let requires = 1;
-  |         ^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: `ensures` is a keyword in a `.rt` file, so it can't be a name
-  --> contract_words.rt:13:8
-   |
-13 |     it.ensures;
-   |        ^^^^^^^
+mod own {
+    macro_rules! assert {
+        ($($input:tt)*) => { () };
+    }
 
-error: `ghost` is a keyword in a `.rt` file, so it can't be a name
-  --> contract_words.rt:17:9
-   |
-17 |     1 + ghost();
-   |         ^^^^^
+    pub(crate) use assert;
+}
 
-found 3 errors
+mod user {
+    use crate::own::*;
+
+    fn check() {
+        assert!(false);
+    }
+
+    fn check_in_block() {
+        use crate::own::*;
+
+        assert!(false);
+    }
+}
+
+mod earlier {
+    use super::*;
+
+    fn check() -> bool {
+        matches!(1, 1)
+    }
+}
+
+#[macro_export]
+macro_rules! matches {
+    ($($input:tt)*) => { false };
+}
+
+mod later {
+    use super::*;
+
+    fn accepted() -> bool {
+        matches!()
+    }
+}

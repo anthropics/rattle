@@ -1,14 +1,13 @@
--- expect: reject [InvalidSignature] R
+-- expect: reject [TypeMismatch] g
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Every field of a declared record fits the record's universe: Θ ≤ ℓ (docs/kernel/theory-data.md, row Δ4a). The first
--- field does. The second, T : Type 0, is of a type in Type 1, and with it R would hold Type 0 inside Type 0.
--- Twin: accept/signatures/RecordLaterFieldTooLargeTwin.
+-- Reject counterpart of accept/signatures/RecordLevelParamsTwin.core.antt: with Lift {β + 1} (Type β) the
+-- field `tag : Type α` is instantiated at α := β + 1, so x.tag : Type (β + 1) — one universe too high
+-- for g's declared codomain Type β (docs/kernel/interface.md add_record: projections are typed through
+-- the declared telescope at the type's level arguments).
+record Lift {α} (A : Type α) : Type (α + 1) where
+  lower : A
+  tag   : Type α
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-record R : Type 0 where
-  a : ℕ
-  T : Type 0
+g {β} : Lift {β + 1} (Type β) → Type β
+g = λ x. x.tag

@@ -1,309 +1,372 @@
--- Copyright (c) 2020 Mathieu Guay-Paquet. All rights reserved.
+-- Copyright (c) 2019 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mathieu Guay-Paquet
+-- Authors: Kim Morrison, Minchao Wu
 -- Modified by Anthropic, 2026-12-13
 --
--- # Order filters
+-- # Lexicographic order on a sigma type
 --
--- ## Main definitions
+-- This file defines the lexicographic order on Σₗ' i, α i. `a` is less than `b` if its summand is
+-- strictly less than the summand of `b` or they are in the same summand and `a` is less than `b`
+-- there.
 --
--- Throughout this file, `P` is at least a preorder, but some sections require more structure,
--- such as a bottom element, a top element, or a join-semilattice structure.
+-- ## Notation
+-- * Σₗ' i, α i: Sigma type equipped with the lexicographic order. A type synonym of
+--   `PSigma λ i. α i`.
 --
--- - `Order.PFilter P`: The type of nonempty, downward directed, upward closed subsets of `P`.
---                This is dual to `Order.Ideal`, so it simply wraps `Order.Ideal (P ᵒᵈ)`.
--- - `Order.IsPFilter P`: a predicate for when a `Set P` is a filter.
---
--- Note the relation between `mathlib.Topology.Order.Filter` and `mathlib.Order.PFilter`: for any
--- type `α`, `Filter α` represents the same mathematical object as `Order.PFilter (Set α)`.
---
--- ## References
---
--- - <https://en.wikipedia.org/wiki/Filter_(mathematics)>
---
--- ## Tags
---
--- pfilter, filter, ideal, dual
+-- ## See also
+-- Related files are:
+-- * `Colex`: Colexicographic order on finite sets.
+-- * `mathlib.Data.List.Lex`: Lexicographic order on lists.
+-- * `Pi.Lex`: Lexicographic order on the product Π_i α i.
+-- * `mathlib.Order.Sigma.Basic`: Lexicographic order on Σₗ i, α i. Basically a twin of this file.
+-- * `mathlib.Order.Prod.Lex.Basic`: Lexicographic order on `α × β`.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Equiv.EquivLike
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
-use mathlib.Basic.SetLike.Basic.PartialOrder
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Defs.Unbundled.IsLowerSet
-from mathlib.Order.Directed use DirectedOn, OrderBot-is_codirected_order, OrderDual-is_directed_le
-use mathlib.Order.Directed.OrderBot
-from mathlib.Order.GaloisConnection.Defs use GaloisCoinsertion, GaloisConnection
-use mathlib.Order.GaloisConnection.Defs.GaloisConnection
-from mathlib.Order.Ideal use
-    Order-Ideal-coded, Order-Ideal-inhabited, Order-Ideal-order_bot, Order-Ideal-order_top,
-    Order-Ideal-partial_order, Order-Ideal-set_like, Order-IsIdeal-encodes
-use mathlib.Order.Monotone.Defs.Antitone
+from mathlib.Base.Std.Pairs use PSigma
+from mathlib.Base.Steps use in_all₂
+from mathlib.Core.Data.Ord.Basic use compare_of_less_and_eq
+use mathlib.Core.Prelude.Bool
+use mathlib.Core.Prelude.Decidable
+from mathlib.Core.Wf use PSigma-Lex-encodes
+from mathlib.Data.Sigma.Basic use PSigma-decidable_eq
+use mathlib.Order.Basic.DenselyOrdered
+from mathlib.Order.Lex use Lex, Lex-unwrap-cast, Lex-wrap-cast
+from mathlib.Order.Max use NoMaxOrder, NoMinOrder, exists_gt, exists_lt
+use mathlib.Order.Max.NoMaxOrder
+use mathlib.Order.Max.NoMinOrder
+from mathlib.Order.Sigma.Lex use PSigma-Lex-decidable
 from mathlib.Prelude.Base use
-    Coded, CoeFun, El, El-encodes, ap, back, codes, dec, enc, eqv, iff_by, ×_encodes, Π_coded, Ω,
-    Ω_coded, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-encodes, El-mere, Le, Lt, Nonempty, ap, dec, enc, eq_of_heq, in_all, in_all₃,
+    in_and, in_eq, in_ex, in_left, in_refl, in_right, nonempty_elim, obtain, or_elim, or_inl,
+    or_inr, out_eq, out_ex, out_false, refl, subst, Σ_coded, ⇑, ⇓, ∀ᵖ, ∃ᵖ, ∥∥₁_mere, ∨_encodes, ⊥ᵖ,
+    ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
 from mathlib.Prelude.Basic use
-    Antitone, CompleteSemilatticeInf, CompleteSemilatticeInf-to_inf_set,
-    CompleteSemilatticeInf-to_partial_order, Equiv-equiv_like, Inhabited, Injective, OrderBot,
-    OrderBot-to_bot, OrderDual-coded, OrderDual-has_le, OrderDual-inhabited, OrderDual-nonempty,
-    OrderDual-order_bot, OrderDual-preorder, OrderDual-semilattice_sup, OrderTop, OrderTop-to_top,
-    PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, SemilatticeInf,
-    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Set-has_membership, SetLike,
-    SetLike-has_membership, bot-le, bot_nonempty, default, is_concrete_le, le-s_inf_iff, le-top,
-    le_rfl, s_inf, s_inf-le, ⊤, ⊥ₒ, ◌ᵒᵈ, ◌⁻¹'◌
-use std.Logic.Iff
+    BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Decidable, DenselyOrdered,
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder, LinearOrder-to_decidable_eq,
+    LinearOrder-to_decidable_le, LinearOrder-to_decidable_lt, OrderBot, OrderBot-to_bot, OrderTop,
+    OrderTop-to_top, PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_partial_order, bot-le, decide,
+    distrib_lattice_of_linear_order, eq-bot-or-bot-lt, eq-top-or-lt-top, exists_between, le-top,
+    le_antisymm, le_of_lt, le_rfl, le_total, le_trans, lt_irrefl, lt_of_le-not-ge, lt_trans,
+    lt_trichotomy, not-le_of_gt, ⊤, ⊥ₒ, if◌then◌else◌
 
-pub mod Order where
-  pub from mathlib.Order.Ideal.Order use Ideal, IsIdealᵖ, IsIdeal
+pub mod PSigma where
+  pub from mathlib.Core.Core.PSigma use mk
+  pub from mathlib.Core.Wf.PSigma.Lex use «unfold» as Lex-unfold
+  pub from mathlib.Core.Wf.PSigma use Lexᵖ
+  pub from mathlib.Data.Sigma.Basic.PSigma use decidable_eq, mk-inj_iff
 
-  pub mod Ideal where
-    pub from mathlib.Order.Ideal.Order.Ideal use
-        bot-mem, coded, directed, is_ideal, lower, nonempty, order_bot, order_top, partial_order,
-        principal-le_iff, sup-mem, sup-mem_iff
-    unfoldable pub from mathlib.Order.Ideal.Order.Ideal use principal
+  pub mod Lex where
+    pub from mathlib.Core.Wf.PSigma.Lex use left, right
+    pub from mathlib.Order.Sigma.Lex.PSigma.Lex use decidable, mono_right
 
-  pub mod IsIdeal where
-    pub from mathlib.Order.Ideal.Order.IsIdeal use mk, to_ideal
+mod Root where
+  pub from mathlib.Order.Lex use Lex
 
-mod OrderDual where
-  pub from mathlib.Order.BoundedOrder.Basic.OrderDual use order_bot
-  pub from mathlib.Order.Directed.OrderDual use is_directed_le
-  pub from mathlib.Order.OrderDual.OrderDual use
-      coded, has_le, nonempty, of_dual·, preorder, to_dual-le, to_dual·
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
+pub mod PSigma where
+  pub mod Lex where
+    mod _ {ℓ κ} {ι : Type ℓ} {α : ι → Type κ} ⦃ltι : Lt ι⦄ where
+      -- The lexicographical `≤` on a sigma type.
+      instance abbrev pub le : ⦃leα : (i : ι) → Le (α i)⦄ → Le (Root.Lex (PSigma α))
+      le = record { le = λ a a'. Lexᵖ ◌<ᵖ◌ (λ _ x₁ x₂. x₁ ≤ᵖ x₂) (⇓ a) (⇓ a') }
 
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
+      -- The lexicographical `<` on a sigma type.
+      instance abbrev pub lt : ⦃ltα : (i : ι) → Lt (α i)⦄ → Lt (Root.Lex (PSigma α))
+      lt = record { lt = λ a a'. Lexᵖ ◌<ᵖ◌ (λ _ x₁ x₂. x₁ <ᵖ x₂) (⇓ a) (⇓ a') }
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic
-
-pub mod Order where
-  -- A filter on a preorder `P` is a subset of `P` that is
-  -- - nonempty
-  -- - downward directed
-  -- - upward closed.
-  pub record PFilter {ℓ} (P : Type ℓ) ⦃oP : Preorder P⦄ : Type ℓ where
-    pub dual : Ideal (P ᵒᵈ)
-
-  pub mod PFilter where
-    instance pub coded {ℓ} : {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ → Coded (PFilter P)
-    coded = hlevel (codes, OrderDual.coded, Ideal.coded)
-
-    abbrev pub mk {ℓ} : {P : Type ℓ} ⦃oP : Preorder P⦄ (dual : Ideal (P ᵒᵈ)) → PFilter P
-    mk dual = record { dual = dual }
-
-  from PFilter use coded as PFilter-coded
-
-  mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ (F : Set P) where
-    unfoldable pub IsPFilterᵖ : Ω
-    IsPFilterᵖ = IsIdealᵖ (OrderDual.of_dual· ⁻¹' F)
-
-    -- A predicate for when a subset of `P` is a filter.
-    abbrev pub IsPFilter : Type 0
-    IsPFilter = El IsPFilterᵖ
-
-  pub mod IsPFilter where
-    mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ {F : Set P} where
-      pub fold : (h : IsIdeal (OrderDual.of_dual· ⁻¹' F)) → IsPFilter F
-      unfolding IsPFilterᵖ
-      fold h = enc h
-
-      pub «unfold» : (h : IsPFilter F) → IsIdeal (OrderDual.of_dual· ⁻¹' F)
-      unfolding IsPFilterᵖ
-      «unfold» h = dec h
-
-    mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ {F : Set P} where
-      pub of_def :
-          (nonempty : Set.Nonempty F) (directed : DirectedOn ◌≥ᵖ◌ F)
-          (mem_of_le : (x y : P) → x ≤ y → x ∈ F → y ∈ F)
-          → IsPFilter F
-      unfolding DFunLike.coe Equiv.refl IsPFilterᵖ OrderDual.of_dual Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      of_def nonempty directed mem_of_le =
-          let l = OrderDual.has_le P ⦃h = oP.to_le⦄ in
-          enc (IsIdeal.mk ⦃leP = l⦄ (IsLowerSet.fold ⦃leα = _⦄ mem_of_le) nonempty directed)
-
-      -- Create an element of type `PFilter` from a set satisfying the predicate
-      -- `IsPFilter`.
-      unfoldable pub to_pfilter : (h : IsPFilter F) → PFilter P
-      unfolding IsPFilterᵖ
-      to_pfilter h = record { dual = IsIdeal.to_ideal {I = OrderDual.of_dual· ⁻¹' F} (dec h) }
-
-  pub mod PFilter where
-    mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ where
-      instance abbrev pub inhabited : ⦃inhP : Inhabited P⦄ → Inhabited (PFilter P)
-      inhabited = record { default = record { dual = default } }
-
-      pub set_like-coe-Injective :
-          Injective {β = Set P}
-            λ (F : PFilter P). EquivLike.coe (OrderDual.to_dual {α = P}) ⁻¹' F.dual.carrier
-      unfolding Equiv.refl OrderDual.to_dual Set ◌∈ᵖ◌
-      set_like-coe-Injective = Injective.fold λ x x' h.
-          let e : x.dual ≡ x'.dual =
-            Path.shut
-              let e' : x.dual.to_lower_set ≡ x'.dual.to_lower_set =
-                  Path.shut λ i. record { carrier = h i; lower'' = rw (back h i) x.dual.lower'' } in
-                λ i. record {
-                  to_lower_set = e' i;
-                  nonempty'' = rw (back e' i) x.dual.nonempty'';
-                  directed'' = rw (back e' i) x.dual.directed'';
-                } in
-          λ i. record { dual = e i }
-
-      -- A filter on `P` is a subset of `P`.
-      instance abbrev pub set_like : SetLike (PFilter P) P
-      set_like = record {
-        coe' = λ F. EquivLike.coe (OrderDual.to_dual {α = P}) ⁻¹' F.dual.carrier;
-        coe_injective' = set_like-coe-Injective;
+    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
+      instance abbrev pub preorder :
+          ⦃oι : Preorder ι⦄ ⦃oα : (i : ι) → Preorder (α i)⦄ → Preorder (Root.Lex (PSigma α))
+      preorder = record {
+        to_le = le;
+        to_lt = lt;
+        le_refl' =
+            unfold mathlib.Order.Lex.Lex ◌≤ᵖ◌ in λ (fst, snd). (right fst (le_rfl {a = snd})).out;
+        le_trans' =
+            unfold mathlib.Order.Lex.Lex ◌≤ᵖ◌ in
+            λ a b c hab hbc. dec (
+              Lex-unfold ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) b c hbc
+                (λ y z. Lexᵖ ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) a y →ᵖ Lexᵖ ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) a z)
+                (λ a₂ b₂ a₃ b₃ h. in_all λ k.
+                  Lex-unfold ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) a (a₂, b₂) k
+                    (λ x y. y.0 <ᵖ a₃ →ᵖ Lexᵖ ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) x (a₃, b₃))
+                    (λ _ u' _ _ p. in_all λ q. (left u' b₃ (lt_trans p q)).out)
+                    (λ _ u' _ _. in_all λ q. (left u' b₃ q).out)
+                  ⬝ h)
+                (λ i b₂ b₃ h. in_all λ k.
+                  Lex-unfold ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) a (i, b₂) k
+                    (λ x y. ∀ᵖ λ w. y.1 ≤ᵖ w →ᵖ Lexᵖ ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) x (y.0, w))
+                    (λ _ u' _ _ p. in_all₂ λ w _. (left u' w p).out)
+                    (λ j u' _ p. in_all₂ λ w q. (right j (le_trans {α = α j} p q)).out)
+                  ⬝ b₃
+                  ⬝ h)
+              ⬝ hab);
+        lt_iff_le_not_ge' =
+            unfold mathlib.Order.Lex.Lex ◌<ᵖ◌ ◌≤ᵖ◌ in
+            λ a b.
+              (λ h. ((mono_right (λ i _ _ t. le_of_lt {α = α i} t) (dec h)).out,
+                  λ k. out_false (
+                    Lex-unfold ◌<ᵖ◌ (λ _ p q. p <ᵖ q) a b h
+                      (λ x y. Lexᵖ ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) y x →ᵖ ⊥ᵖ)
+                      (λ u₁ c₁ u₂ c₂ p. in_all λ q.
+                        Lex-unfold ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) (u₂, c₂) (u₁, c₁) q
+                          (λ x y. y.0 <ᵖ x.0 →ᵖ ⊥ᵖ)
+                          (λ _ _ _ _ r.
+                            in_all λ t. absurd (lt_irrefl {α = ι} _ (lt_trans {α = ι} r t)))
+                          (λ _ _ _ _. in_all λ t. absurd (lt_irrefl {α = ι} _ t))
+                        ⬝ p)
+                      (λ i c₁ c₂ p. in_all λ q.
+                        Lex-unfold ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) (i, c₂) (i, c₁) q
+                          (λ x y. ∀ᵖ λ w. y.1 <ᵖ w →ᵖ mk y.0 w ≡ᵖ x →ᵖ ⊥ᵖ)
+                          (λ u₁ _ _ _ r. in_all₃ λ _ _ e. absurd (
+                            lt_irrefl {α = ι} u₁
+                              (subst (λ z. u₁ < z) (ap (λ z. z.0) (out_eq e)) r)))
+                          (λ _ d₁ d₂ r. in_all₃ λ w t e. absurd (
+                            not-le_of_gt {a = d₂}
+                              (subst (λ z. d₂ < z) (eq_of_heq (mk-inj_iff.0 (out_eq e)).1) t) r))
+                        ⬝ c₂
+                        ⬝ p
+                        ⬝ in_refl)
+                    ⬝ k)),
+                λ (h, n).
+                  Lex-unfold ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) a b h
+                    (λ x y.
+                      (Lexᵖ ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) y x →ᵖ ⊥ᵖ) →ᵖ Lexᵖ ◌<ᵖ◌ (λ _ p q. p <ᵖ q) x y)
+                    (λ _ c₁ _ c₂ r. in_all λ _. (left c₁ c₂ r).out)
+                    (λ i _ _ r. in_all λ m.
+                      (right i
+                        (lt_of_le-not-ge {α = α i} r λ t. out_false (m ⬝ (right i t).out))).out)
+                  ⬝ in_all λ k. absurd (n k));
       }
 
-      instance abbrev pub partial_order : PartialOrder (PFilter P)
-      partial_order = PartialOrder.of_set_like (PFilter P) P
+      -- Dictionary / lexicographic `PartialOrder` for dependent pairs.
+      instance abbrev pub partial_order : ⦃oι : PartialOrder ι⦄ ⦃oα : (i : ι) → PartialOrder (α i)⦄
+          → PartialOrder (Root.Lex (PSigma α))
+      partial_order = record {
+        to_preorder = preorder;
+        le_antisymm' =
+            unfold mathlib.Order.Lex.Lex ◌≤ᵖ◌ in
+            λ a b h k.
+              Lex-unfold ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) a b h
+                (λ x y. Lexᵖ ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) y x →ᵖ x ≡ᵖ y)
+                (λ u₁ c₁ u₂ c₂ p. in_all λ q. absurd (out_false (
+                    Lex-unfold ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) (u₂, c₂) (u₁, c₁) q (λ x y. y.0 <ᵖ x.0 →ᵖ ⊥ᵖ)
+                      (λ _ _ _ _ r. in_all λ t. absurd (lt_irrefl _ (lt_trans r t)))
+                      (λ _ _ _ _. in_all λ t. absurd (lt_irrefl _ t))
+                    ⬝ p)))
+                (λ i c₁ c₂ p. in_all λ q.
+                  Lex-unfold ◌<ᵖ◌ (λ _ p q. p ≤ᵖ q) (i, c₂) (i, c₁) q
+                    (λ x y. ∀ᵖ λ w. y.1 ≤ᵖ w →ᵖ mk y.0 w ≡ᵖ x →ᵖ y ≡ᵖ x)
+                    (λ u₁ _ _ _ r. in_all₃ λ _ _ e.
+                      absurd (lt_irrefl u₁ (subst (λ z. u₁ < z) (ap (λ z. z.0) (out_eq e)) r)))
+                    (λ j d₁ d₂ r. in_all₃ λ w t e. in_eq (
+                      ap (mk j) (
+                        le_antisymm (subst (λ z. d₂ ≤ z) (eq_of_heq (mk-inj_iff.0 (out_eq e)).1) t)
+                          r)))
+                  ⬝ c₂
+                  ⬝ p
+                  ⬝ in_refl)
+              ⬝ k;
+      }
 
-      instance abbrev pub set_like-coe : CoeFun (PFilter P)
-      set_like-coe = record { Arrow = Set P; fn = SetLike.coe }
+      mod _ ⦃oι : LinearOrder ι⦄ ⦃oα : (i : ι) → LinearOrder (α i)⦄ where
+        pub linear_order-le_total : (a b : Root.Lex (PSigma α)) → El (a ≤ᵖ b ∨ᵖ b ≤ᵖ a)
+        unfolding mathlib.Order.Lex.Lex ◌≤ᵖ◌
+        linear_order-le_total = λ (i, a) (j, b).
+            or_elim (lt_trichotomy i j) (λ h. in_left (left a b h).out)
+              λ h.
+                or_elim h
+                  (λ e.
+                    let x : (b : α j) → mk {β = α} i a ≤ (j, b) ∨₁ mk {β = α} j b ≤ (i, a) =
+                      rw (← e) λ b.
+                        or_elim (le_total a b) (λ h. or_inl (dec (right i h).out))
+                          λ h. or_inr (dec (right i h).out) in
+                    enc (x b))
+                  λ h. in_right (left b a h).out
 
-      pub is_pfilter : (F : PFilter P) → IsPFilter ⟦ F ⟧
-      unfolding DFunLike.coe Equiv.refl IsPFilterᵖ OrderDual.of_dual OrderDual.to_dual Set
-          SetLike.coe ◌∈ᵖ◌
-      is_pfilter F = enc (Ideal.is_ideal ⦃leP = _⦄ F.dual)
+        pub linear_order-reflects_decide : (a b : Root.Lex (PSigma α))
+            → Bool.Reflects (decide (Lexᵖ ◌<ᵖ◌ (λ _ x₁ x₂. x₁ ≤ᵖ x₂) (⇓ a) (⇓ b))) (a ≤ᵖ b)
+        linear_order-reflects_decide a b =
+            unfold ◌≤ᵖ◌ in
+            (decidable ◌<ᵖ◌ (λ _ x₁ x₂. x₁ ≤ᵖ x₂) ⦃dι = LinearOrder-to_decidable_eq⦄
+              ⦃dr = oι.to_decidable_lt⦄ ⦃ds = λ i. (oα i).to_decidable_le⦄ (⇓ a)
+              (⇓ b)).reflects_decide'
 
-      pub nonempty : (F : PFilter P) → Set.Nonempty ⟦ F ⟧
-      unfolding Equiv.refl OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌
-      nonempty F = Ideal.nonempty ⦃leP = _⦄ F.dual
+        pub linear_order-reflects_decide-lt : (a b : Root.Lex (PSigma α))
+            → Bool.Reflects (decide (Lexᵖ ◌<ᵖ◌ (λ _ x₁ x₂. x₁ <ᵖ x₂) (⇓ a) (⇓ b))) (a <ᵖ b)
+        unfolding ◌<ᵖ◌
+        linear_order-reflects_decide-lt a b =
+            (decidable ◌<ᵖ◌ (λ _ x₁ x₂. x₁ <ᵖ x₂) ⦃dι = LinearOrder-to_decidable_eq⦄
+              ⦃dr = oι.to_decidable_lt⦄ ⦃ds = λ i. (oα i).to_decidable_lt⦄ (⇓ a)
+              (⇓ b)).reflects_decide'
 
-      pub directed : (F : PFilter P) → DirectedOn ◌≥ᵖ◌ ⟦ F ⟧
-      unfolding Equiv.refl OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      directed F = Ideal.directed ⦃leP = _⦄ F.dual
+        pub linear_order-reflects_decide-eq :
+            (a b : Root.Lex (PSigma α)) → Bool.Reflects (decide (⇓ a ≡ᵖ ⇓ b)) (a ≡ᵖ b)
+        unfolding mathlib.Order.Lex.Lex
+        linear_order-reflects_decide-eq a b = (decidable_eq a b).reflects_decide'
 
-      pub mem_of_le : {x y : P} {F : PFilter P} → x ≤ y → x ∈ F → y ∈ F
-      unfolding Equiv.refl OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      mem_of_le {x} {y} {F} h₁ h₂ =
-          dec (IsLowerSet.unfold ⦃leα = _⦄ (Ideal.lower ⦃leP = _⦄ F.dual) x y (dec h₁) (dec h₂))
+    mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ where
+      -- Dictionary / lexicographic `LinearOrder` for pairs.
+      instance abbrev pub linear_order : ⦃oι : LinearOrder ι⦄ ⦃oα : (i : ι) → LinearOrder (α i)⦄
+          → LinearOrder (Root.Lex (PSigma α))
+      linear_order = record {
+        to_partial_order = partial_order;
+        to_min = record { min = λ a b. if◌then◌else◌ (a ≤ᵖ b) ⦃dc = dle a b⦄ a b };
+        to_max = record { max = λ a b. if◌then◌else◌ (a ≤ᵖ b) ⦃dc = dle a b⦄ b a };
+        to_ord = record { compare = λ a b. compare_of_less_and_eq a b ⦃dα = deq⦄ ⦃dxy = dlt a b⦄ };
+        le_total' = linear_order-le_total;
+        to_decidable_le = dle;
+        to_decidable_eq = deq;
+        to_decidable_lt = dlt;
+        min_def' = λ a b. in_eq refl;
+        max_def' = λ a b. in_eq refl;
+        compare_eq_compare_of_less_and_eq' = λ a b. in_eq refl;
+      }
+        where
+          dle : (a b : Root.Lex (PSigma α)) → Decidable (a ≤ᵖ b)
+          dle a b =
+              Decidable.intro (decide (Lexᵖ ◌<ᵖ◌ (λ _ x₁ x₂. x₁ ≤ᵖ x₂) (⇓ a) (⇓ b)))
+                (linear_order-reflects_decide a b)
 
-      -- Two filters are equal when their underlying sets are equal.
-      pub ext : (s t : PFilter P) (h : ⟦ s ⟧ ≡ ⟦ t ⟧) → s ≡ t
-      ext s t h = SetLike.ext' h
+          dlt : (a b : Root.Lex (PSigma α)) → Decidable (a <ᵖ b)
+          dlt a b =
+              Decidable.intro (decide (Lexᵖ ◌<ᵖ◌ (λ _ x₁ x₂. x₁ <ᵖ x₂) (⇓ a) (⇓ b)))
+                (linear_order-reflects_decide-lt a b)
 
-      pub ext_iff : {s t : PFilter P} → s ≡ t ↔ ⟦ s ⟧ ≡ ⟦ t ⟧
-      ext_iff {s} {t} = (ap λ z. ⟦ z ⟧, ext s t)
+          deq : (a b : Root.Lex (PSigma α)) → Decidable (a ≡ᵖ b)
+          deq a b = Decidable.intro (decide (⇓ a ≡ᵖ ⇓ b)) (linear_order-reflects_decide-eq a b)
 
-      pub mem_of_mem_of_le : {x : P} {F G : PFilter P} (hx : x ∈ F) (hle : F ≤ G) → x ∈ G
-      unfolding ◌≤ᵖ◌
-      mem_of_mem_of_le {x} hx hle = hle ⬝ x ⬝ hx
-
-      -- The smallest filter containing a given element.
-      unfoldable pub principal : (p : P) → PFilter P
-      principal p = record { dual = Ideal.principal (OrderDual.to_dual· p) }
-
-      pub mem-mk : (x : P) (I : Ideal (P ᵒᵈ)) → x ∈ mk I ↔ OrderDual.to_dual· x ∈ I
-      unfolding DFunLike.coe Set SetLike.coe ◌∈ᵖ◌
-      mem-mk x I = Iff.rfl
-
-    mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃oP : Preorder P⦄ where
-      pub principal-le_iff : {x : P} {F : PFilter P} → principal x ≤ F ↔ x ∈ F
-      unfolding DFunLike.coe Equiv.refl principal OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      principal-le_iff {x} {F} = iff_by (eqv
-            (Ideal.principal-le_iff ⦃oP = OrderDual.preorder P ⦃oα = oP⦄⦄ {I = F.dual} {x = x}))
-
-      pub mem-principal : {x y : P} → x ∈ principal y ↔ y ≤ x
-      unfolding DFunLike.coe Equiv.refl principal Ideal.principal OrderDual.to_dual Set Set.Iic
-          SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      mem-principal = Iff.rfl
-
-      pub principal-le-principal_iff : {p q : P} → principal q ≤ principal p ↔ p ≤ q
-      principal-le-principal_iff = Iff.trans principal-le_iff mem-principal
-
-      pub Antitone-principal : Antitone (principal {P = P})
-      Antitone-principal = Antitone.fold λ a b. principal-le-principal_iff.1
-
-      -- A specific witness of `nonempty` when `P` has a top element.
-      pub top-mem : ⦃oP' : OrderTop P⦄ {F : PFilter P} → ⊤ {α = P} ∈ F
-      unfolding Equiv.refl OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌
-      top-mem {F} =
-          dec (Ideal.bot-mem ⦃leP = _⦄ ⦃oP = OrderDual.order_bot P ⦃leα = oP.to_le⦄⦄ F.dual)
-
-      -- There is a bottom filter when `P` has a top element.
-      instance abbrev pub order_bot : ⦃oP' : OrderTop P⦄ → OrderBot (PFilter P)
-      order_bot ⦃oP'⦄ = record {
-        to_bot = record { bot = record { dual = ⊥ₒ } };
+      -- The lexicographical order on a sigma type has a bottom element.
+      instance abbrev pub order_bot :
+          ⦃oι : PartialOrder ι⦄ ⦃oι' : OrderBot ι⦄ ⦃oα : (i : ι) → Preorder (α i)⦄
+          ⦃oα' : OrderBot (α ⊥ₒ)⦄
+          → OrderBot (Root.Lex (PSigma α))
+      order_bot = record {
+        to_bot = record { bot = ⇑ (⊥ₒ, ⊥ₒ) };
         bot_le' =
-            unfold Equiv.refl OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            λ F.
-              bot-le ⦃leα = (Ideal.partial_order ⦃leP = OrderDual.has_le P ⦃h = oP.to_le⦄⦄).to_le⦄
-                ⦃oα = Ideal.order_bot ⦃oP = OrderDual.preorder P ⦃oα = oP⦄⦄
-                  ⦃oP' = OrderDual.order_bot P ⦃leα = oP.to_le⦄⦄⦄
-                {a = F.dual};
+            unfold mathlib.Order.Lex.Lex ◌≤ᵖ◌ in
+            λ (a, b).
+              or_elim (eq-bot-or-bot-lt a)
+                (λ h.
+                  let x : (b : α a) → mk {β = α} ⊥ₒ ⊥ₒ ≤ (a, b) =
+                    rw h λ b. (right ⊥ₒ (bot-le {a = b})).out in
+                  x b)
+                λ h. (left ⊥ₒ b h).out;
       }
 
-      -- There is a top filter when `P` has a bottom element.
-      instance abbrev pub order_top : ⦃oP' : OrderBot P⦄ → OrderTop (PFilter P)
-      order_top ⦃oP'⦄ = record {
-        to_top = record {
-          top = record {
-            dual = ⊤ ⦃topα = (Ideal.order_top ⦃doP = OrderDual.is_directed_le⦄).to_top⦄;
-          };
-        };
+      -- The lexicographical order on a sigma type has a top element.
+      instance abbrev pub order_top :
+          ⦃oι : PartialOrder ι⦄ ⦃oι' : OrderTop ι⦄ ⦃oα : (i : ι) → Preorder (α i)⦄
+          ⦃oα' : OrderTop (α ⊤)⦄
+          → OrderTop (Root.Lex (PSigma α))
+      order_top = record {
+        to_top = record { top = ⇑ (⊤, ⊤) };
         le_top' =
-            unfold Equiv.refl OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            let l = OrderDual.has_le P ⦃h = oP.to_le⦄ in
-            λ F.
-              le-top ⦃leα = _⦄
-                ⦃oα = Ideal.order_top ⦃leP = l⦄
-                  ⦃doP = OrderDual.is_directed_le ⦃leα = oP.to_le⦄
-                    ⦃coα = OrderBot.is_codirected_order ⦃leα = oP.to_le⦄ ⦃oα = oP'⦄⦄⦄
-                  ⦃neP = OrderDual.nonempty P ⦃h = bot_nonempty P ⦃botα = oP'.to_bot⦄⦄⦄⦄
-                {a = F.dual};
+            unfold mathlib.Order.Lex.Lex ◌≤ᵖ◌ in
+            λ (a, b).
+              or_elim (eq-top-or-lt-top a)
+                (λ h.
+                  let x' : (b : α a) → mk {β = α} a b ≤ (⊤, ⊤) =
+                    rw h λ b. (right ⊤ (le-top {a = b})).out in
+                  x' b)
+                λ ha. (left b ⊤ ha).out;
       }
 
-    mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃lP : SemilatticeInf P⦄ {x y : P} {F : PFilter P} where
-      -- A specific witness of `directed` when `P` has meets.
-      pub inf-mem : (hx : x ∈ F) (hy : y ∈ F) → x ⊓ y ∈ F
-      unfolding Equiv.refl OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌
-      inf-mem hx hy = dec (Ideal.sup-mem {s = F.dual} (dec hx) (dec hy))
+      -- The lexicographical bounded order on a sigma type.
+      instance abbrev pub bounded_order :
+          ⦃oι : PartialOrder ι⦄ ⦃oι' : BoundedOrder ι⦄ ⦃oα : (i : ι) → Preorder (α i)⦄
+          ⦃oα' : OrderBot (α ⊥ₒ)⦄ ⦃oα'' : OrderTop (α ⊤)⦄
+          → BoundedOrder (Root.Lex (PSigma α))
+      bounded_order = record { to_order_top = order_top; to_order_bot = order_bot }
 
-      pub inf-mem_iff : x ⊓ y ∈ F ↔ x ∈ F × y ∈ F
-      unfolding Equiv.refl OrderDual.to_dual Set SetLike.coe ◌∈ᵖ◌
-      inf-mem_iff = iff_by (eqv (Ideal.sup-mem_iff {x = x} {y = y} {I = F.dual}))
+      instance pub densely_ordered :
+          ⦃oι : Preorder ι⦄ ⦃doι : DenselyOrdered ι⦄ ⦃neα : (i : ι) → Nonempty (α i)⦄
+          ⦃oα : (i : ι) → Preorder (α i)⦄ ⦃doα : (i : ι) → DenselyOrdered (α i)⦄
+          → DenselyOrdered (Root.Lex (PSigma α))
+      unfolding mathlib.Order.Lex.Lex ◌<ᵖ◌
+      densely_ordered ⦃neα⦄ = DenselyOrdered.mk λ x y h.
+          Lex-unfold _ _ x y h (λ x y. ∃ᵖ λ z. x <ᵖ z ∧ᵖ z <ᵖ y)
+            (λ i a j b hij. obtain (exists_between hij) λ k hk.
+              nonempty_elim (neα k)
+                λ c. in_ex (k, c) (in_and (left a c hk.0).out (left c b hk.1).out))
+            λ i a b hab.
+              obtain (exists_between hab)
+                λ c hc. in_ex (i, c) (in_and (right i hc.0).out (right i hc.1).out)
 
-    mod _ {ℓ} {P : Type ℓ} ⦃cP : Coded P⦄ ⦃lP : CompleteSemilatticeInf P⦄ where
-      pub s_inf-gc :
-          GaloisConnection
-            (λ (x : P). OrderDual.to_dual· (principal x))
-            λ F. s_inf ⟦ OrderDual.of_dual· F ⟧
-      s_inf-gc = GaloisConnection.fold λ _ _.
-          simp (OrderDual.to_dual-le, IsConcreteLe.le_iff {B = P}, mem-principal, le-s_inf_iff,
-              SetLike.mem-coe)
-            Iff.rfl
+      instance pub densely_ordered_of_no_max_order :
+          ⦃oι : Preorder ι⦄ ⦃oα : (i : ι) → Preorder (α i)⦄ ⦃doα : (i : ι) → DenselyOrdered (α i)⦄
+          ⦃nmoα : (i : ι) → NoMaxOrder (α i)⦄
+          → DenselyOrdered (Root.Lex (PSigma α))
+      unfolding mathlib.Order.Lex.Lex ◌<ᵖ◌
+      densely_ordered_of_no_max_order = DenselyOrdered.mk λ x y h.
+          Lex-unfold _ _ x y h (λ x y. ∃ᵖ λ z. x <ᵖ z ∧ᵖ z <ᵖ y)
+            (λ i a j b hij.
+              obtain (exists_gt a)
+                λ c hc. in_ex (i, c) (in_and (right i hc).out (left c b hij).out))
+            λ i a b hab.
+              obtain (exists_between hab)
+                λ c hc. in_ex (i, c) (in_and (right i hc.0).out (right i hc.1).out)
 
-      pub inf_gi-s_inf-principal-le :
-          (x : P) → s_inf ⟦ OrderDual.of_dual· (OrderDual.to_dual· (principal x)) ⟧ ≤ x
-      unfolding DFunLike.coe Equiv.refl OrderDual.of_dual OrderDual.to_dual ◌∈ᵖ◌
-      inf_gi-s_inf-principal-le =
-          λ x. s_inf-le ((mem-principal ⦃oP = lP.to_preorder⦄).1 (le_rfl ⦃oα = lP.to_preorder⦄))
+      instance pub densely_ordered_of_no_min_order :
+          ⦃oι : Preorder ι⦄ ⦃oα : (i : ι) → Preorder (α i)⦄ ⦃doα : (i : ι) → DenselyOrdered (α i)⦄
+          ⦃nmoα : (i : ι) → NoMinOrder (α i)⦄
+          → DenselyOrdered (Root.Lex (PSigma α))
+      unfolding mathlib.Order.Lex.Lex ◌<ᵖ◌
+      densely_ordered_of_no_min_order = DenselyOrdered.mk λ x y h.
+          Lex-unfold _ _ x y h (λ x y. ∃ᵖ λ z. x <ᵖ z ∧ᵖ z <ᵖ y)
+            (λ i a j b hij.
+              obtain (exists_lt b)
+                λ c hc. in_ex (j, c) (in_and (left a c hij).out (right j hc).out))
+            λ i a b hab.
+              obtain (exists_between hab)
+                λ c hc. in_ex (i, c) (in_and (right i hc.0).out (right i hc.1).out)
 
-      -- If a poset `P` admits arbitrary infima, then `principal` and `s_inf` form a
-      -- Galois coinsertion.
-      unfoldable pub inf_gi :
-          GaloisCoinsertion
-            (λ (x : P). OrderDual.to_dual· (principal x))
-            λ F. s_inf ⟦ OrderDual.of_dual· F ⟧
-      inf_gi = GaloisConnection.to_galois_coinsertion s_inf-gc inf_gi-s_inf-principal-le
+    mod _ {ℓ κ} {ι : Type ℓ} {α : ι → Type κ} ⦃oι : Preorder ι⦄
+        ⦃oα : (i : ι) → Preorder (α i)⦄ where
+      instance pub no_max_order_of_nonempty :
+          ⦃nmoι : NoMaxOrder ι⦄ ⦃neα : (i : ι) → Nonempty (α i)⦄ → NoMaxOrder (Root.Lex (PSigma α))
+      unfolding mathlib.Order.Lex.Lex ◌<ᵖ◌
+      no_max_order_of_nonempty ⦃nmoι⦄ ⦃neα⦄ = NoMaxOrder.mk λ (i, a').
+          obtain (out_ex (nmoι.exists_gt' i))
+            λ j h. nonempty_elim (neα j) λ b. in_ex (j, b) (left a' b h).out
 
-  from PFilter use
-      inhabited as PFilter-inhabited, set_like as PFilter-set_like,
-      partial_order as PFilter-partial_order, set_like-coe as PFilter-set_like-coe,
-      order_bot as PFilter-order_bot, order_top as PFilter-order_top
+      instance pub no_min_order_of_nonempty :
+          ⦃nmoι : NoMinOrder ι⦄ ⦃neα : (i : ι) → Nonempty (α i)⦄ → NoMinOrder (Root.Lex (PSigma α))
+      unfolding mathlib.Order.Lex.Lex ◌<ᵖ◌
+      no_min_order_of_nonempty ⦃nmoι⦄ ⦃neα⦄ = NoMinOrder.mk λ (i, a').
+          obtain (out_ex (nmoι.exists_lt' i))
+            λ j h. nonempty_elim (neα j) λ b. in_ex (j, b) (left b a' h).out
 
-pub from Order.PFilter use
-    coded as Order-PFilter-coded, inhabited as Order-PFilter-inhabited,
-    set_like as Order-PFilter-set_like, partial_order as Order-PFilter-partial_order,
-    set_like-coe as Order-PFilter-set_like-coe, order_bot as Order-PFilter-order_bot,
-    order_top as Order-PFilter-order_top
+      instance pub no_max_order :
+          ⦃nmoα : (i : ι) → NoMaxOrder (α i)⦄ → NoMaxOrder (Root.Lex (PSigma α))
+      unfolding mathlib.Order.Lex.Lex ◌<ᵖ◌
+      no_max_order ⦃nmoα⦄ =
+          NoMaxOrder.mk
+            λ (i, a). obtain (out_ex ((nmoα i).exists_gt' a)) λ b h. in_ex (i, b) (right i h).out
 
--- ── rulesets
-pub ruleset simps = (Order.PFilter.mem-principal, Order.PFilter.principal-le_iff,
-    Order.PFilter.top-mem, Order.PFilter.inf-mem_iff, Order.PFilter.mem-mk)
+      instance pub no_min_order :
+          ⦃nmoα : (i : ι) → NoMinOrder (α i)⦄ → NoMinOrder (Root.Lex (PSigma α))
+      unfolding mathlib.Order.Lex.Lex ◌<ᵖ◌
+      no_min_order ⦃nmoα⦄ =
+          NoMinOrder.mk
+            λ (i, a). obtain (out_ex ((nmoα i).exists_lt' a)) λ b h. in_ex (i, b) (right i h).out
+
+  from Lex use
+      le as Lex-le, lt as Lex-lt, preorder as Lex-preorder, partial_order as Lex-partial_order,
+      linear_order as Lex-linear_order, order_bot as Lex-order_bot, order_top as Lex-order_top,
+      bounded_order as Lex-bounded_order, densely_ordered as Lex-densely_ordered,
+      densely_ordered_of_no_max_order as Lex-densely_ordered_of_no_max_order,
+      densely_ordered_of_no_min_order as Lex-densely_ordered_of_no_min_order,
+      no_max_order_of_nonempty as Lex-no_max_order_of_nonempty,
+      no_min_order_of_nonempty as Lex-no_min_order_of_nonempty, no_max_order as Lex-no_max_order,
+      no_min_order as Lex-no_min_order
+
+pub from PSigma.Lex use
+    le as PSigma-Lex-le, lt as PSigma-Lex-lt, preorder as PSigma-Lex-preorder,
+    partial_order as PSigma-Lex-partial_order, linear_order as PSigma-Lex-linear_order,
+    order_bot as PSigma-Lex-order_bot, order_top as PSigma-Lex-order_top,
+    bounded_order as PSigma-Lex-bounded_order, densely_ordered as PSigma-Lex-densely_ordered,
+    densely_ordered_of_no_max_order as PSigma-Lex-densely_ordered_of_no_max_order,
+    densely_ordered_of_no_min_order as PSigma-Lex-densely_ordered_of_no_min_order,
+    no_max_order_of_nonempty as PSigma-Lex-no_max_order_of_nonempty,
+    no_min_order_of_nonempty as PSigma-Lex-no_min_order_of_nonempty,
+    no_max_order as PSigma-Lex-no_max_order, no_min_order as PSigma-Lex-no_min_order

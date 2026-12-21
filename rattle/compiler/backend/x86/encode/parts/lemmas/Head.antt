@@ -1,251 +1,178 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The head is read back.
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌
-from Rattle.parts.specs.Lay use
-    has_rex, is_short_vex, lay_head, lay_prefix, lay_start, lay_vex, numbers, opcode_of, optionally,
-    prefix_bits, rm_numbers
-from Rattle.parts.specs.Spells use Real, RealRm
-from Rattle.parts.types use Operands, Prefix
-from Rattle.x64.types use Mem-Type as Mem, Rm
-from RattleLemmas.Widths use of_bool
-from RattleX86Decoding.Decoding use user_dialect
-from RattleX86Decoding.Heads use byte, head_of_vex, is_short_opcode
-from RattleX86Decoding.Proofs.Heads use
-    head_parser, parse_escaped_opcode, parse_long_vex, parse_rex as rex, parse_short_opcode,
-    parse_short_vex
-pub from RattleX86Words.Proofs.Numbers use of_bool-le-one as byte_small
-from X86.Config.Config use CpuModel
-from X86.Decode.Head use Head, empty, parse
-from X86.Proofs.Encode.Feed use Parser-feed
-from X86.Syntax.Operand use Encoding, Rep
-from native.Bool use eqb, leb, ltb
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, map, ◌∷◌
-from std.Option use some
-from std.Path use refl, ◌∙◌, ◌≡◌
+-- What is known of each instruction's registers and constant.
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.machine.types use Reg, Size, Width
+from Rattle.parts.specs.Lay use fits8
+from Rattle.parts.specs.Lemmas.Constants use
+    constant, high, i16, i32, i8, nothing, short16, short32, tail, u16, u32, u64, u8, z32, z8
+from Rattle.parts.specs.Lemmas.View use Bounds, Distance, Known, Knows, place
+from Rattle.parts.specs.Spells use Encodable
+from Rattle.parts.specs.Table use
+    Fit, FitImm, FitOp, FitRel, alu_digit, alu_imm, cond_code, constant_by, jump, op_parts,
+    parts_of, with_imm
+from Rattle.parts.types use Operands, Parts, Trailer
+from Rattle.x64.specs.Operand use distance, si, ss
+from Rattle.x64.types use
+    Coding, Imm, Inst, Narrow, Op-Type as Op, Rel, Rm, SyncOp, vector-LaneOp as LaneOp,
+    vector-Long as Long, vector-Whole as Whole
+from RattleIntegers.Integer use ℤ
+from RattleLemmas.Widths use FitsSigned, of_ℤ, w32, w64
+from RattleX86Decoding.Fields use Immediate, IsEncodedBy
+use X86.Base.Size as Z
+from native.Bool use leb, ltb
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.Path use refl, ◌≡◌
 
-abbrev pub prefixed : Prefix → Head
-prefixed Prefix.Bare = empty
-prefixed Prefix.P66 = record empty { prefix66 = true }
-prefixed Prefix.PF2 = record empty { rep = Rep.repne }
-prefixed Prefix.PF3 = record empty { rep = Rep.rep }
-prefixed Prefix.Lock = record empty { lock = true }
-prefixed Prefix.ShortLock = record empty { lock = true; prefix66 = true }
+abbrev pub unsigned : Trailer → Immediate
+unsigned Trailer.None = constant false 0 0 0
+unsigned (Trailer.One n) = constant false 8 8 n
+unsigned (Trailer.Two n) = constant false 16 16 n
+unsigned (Trailer.Four n) = constant false 32 32 n
+unsigned (Trailer.Eight n) = constant false 64 64 n
 
-abbrev pub map_of : ℕ → ℕ
-map_of o = cond (ltb 0x0fff o) (cond (eqb (o / 256) 0x38) 2 3) (cond (ltb 255 o) 1 0)
+abbrev pub signed : ℕ → ℕ → Trailer → Immediate
+signed out val t = constant true (unsigned t).encoded_bits out val
 
-abbrev pub is_map : ℕ → Bool
-is_map m = eqb m 0x38 || eqb m 0x3a
+abbrev pub value : Imm → ℕ
+value (Imm.I8 n) = n
+value (Imm.I16 n) = n
+value (Imm.I32 n) = n
+value (Imm.I64 z) = of_ℤ w64 z
 
-abbrev pub is_opcode : ℕ → Bool
-is_opcode o =
-    cond (ltb 0x0fff o) (is_map (o / 256))
-      (cond (ltb 255 o) (not (is_map (o % 256))) (is_short_opcode (o % 256)))
+abbrev pub immediate : Imm → Trailer → Immediate
+immediate i t = signed (Z.bits (si i)) (value i) t
 
-abbrev pub legacy_head : Prefix → Bool → Bool → ℕ × ℕ × ℕ → ℕ → Head
-legacy_head p bytes wide n o = record (prefixed p) {
-  rex = has_rex bytes wide n;
-  w = wide;
-  r = n.0 / 8 * 8;
-  x = n.1 / 8 * 8;
-  b = n.2 / 8 * 8;
-  map = map_of o;
-  opcode = byte (o % 256);
+abbrev pub far : ℤ → Trailer → Immediate
+far z t = signed 64 (of_ℤ w64 z) t
+
+abbrev pub moved : ℕ → Operands → Trailer → Immediate
+moved v (Operands.ModRm r q) t = signed 64 v t
+moved v ops t = unsigned t
+
+abbrev pub constant_of : Inst → Parts → Immediate
+constant_of (Inst.Op Coding.Plain (Op.Const d v)) p = moved v p.operands p.tail
+constant_of (Inst.Op Coding.Plain (Op.StoreImm m i)) p = immediate i p.tail
+constant_of (Inst.Op Coding.Plain (Op.AluImm k q i)) p = immediate i p.tail
+constant_of (Inst.Op Coding.Plain (Op.TestImm q i)) p = immediate i p.tail
+constant_of (Inst.Op Coding.Plain (Op.ImulImm s d q z)) p =
+    signed (Z.bits (ss s)) (of_ℤ w64 z) p.tail
+constant_of (Inst.Jmp r) p = far (distance r) p.tail
+constant_of (Inst.Jcc k r) p = far (distance r) p.tail
+constant_of (Inst.Call z) p = far z p.tail
+constant_of (Inst.LeaRip d z) p = far z p.tail
+constant_of i p = unsigned p.tail
+
+abbrev pub byte_reg : Inst → Bool
+byte_reg (Inst.Op c (Op.Store Width.W8 m r)) = true
+byte_reg (Inst.Op c (Op.Alu k Width.W8 d q)) = true
+byte_reg (Inst.Op c (Op.AluTo k Width.W8 q r)) = true
+byte_reg (Inst.Op c (Op.Test Width.W8 q r)) = true
+byte_reg (Inst.Sync SyncOp.Load w m r) = false
+byte_reg (Inst.Sync k Width.W8 m r) = true
+byte_reg _ = false
+
+abbrev pub byte_rm : Inst → Bool
+byte_rm (Inst.Op c (Op.Movzx Narrow.N8 d q)) = true
+byte_rm (Inst.Op c (Op.Movsx Narrow.N8 s d q)) = true
+byte_rm (Inst.Op c (Op.AluImm k q (Imm.I8 n))) = true
+byte_rm (Inst.Op c (Op.TestImm q (Imm.I8 n))) = true
+byte_rm (Inst.Op c (Op.Unary k Width.W8 q)) = true
+byte_rm (Inst.Op c (Op.Set k q)) = true
+byte_rm i = byte_reg i
+
+abbrev pub known : Inst → Parts → Known
+known i p = record {
+  regMax = 16;
+  rmMax = 16;
+  vvMax = 16;
+  lowReg = byte_reg i;
+  lowRm = byte_rm i;
+  constant = constant_of i p;
 }
 
-abbrev pub vex_head : Prefix → Bool → ℕ × ℕ × ℕ → ℕ → Bool → ℕ → Head
-vex_head p wide n s long o =
-    head_of_vex (o / 256 % 32) wide (n.0 / 8 * 8) (n.1 / 8 * 8) (n.2 / 8 * 8) s (prefix_bits p)
-      (of_bool long) (byte (o % 256))
+-- The clauses only split the cases.
+bounds : (i : Inst)
+    → Fit i
+    → Encodable i
+    → let p = parts_of i in
+      Bounds (known i p) p.force_rex p.operands × Distance (place p.operands) (constant_of i p)
+bounds (Inst.Op Coding.Plain (Op.Vector (Whole.Lanes LaneOp.Add w) d x p)) fit ok = grind_qf
+bounds (Inst.Op Coding.Vex (Op.Vector (Whole.Lanes LaneOp.Add w) d x p)) fit ok = grind_qf
+bounds (Inst.Op Coding.Vex (Op.Long (Long.Vector (Whole.Lanes LaneOp.Add w) d x p))) fit ok =
+    grind_qf
+bounds i fit ok = grind_qf
 
-abbrev pub head_of : Prefix → Bool → Bool → Operands → ℕ → Head
-head_of p bytes wide (Operands.Vex r s l q) o = vex_head p wide (rm_numbers r q) s l o
-head_of p bytes wide Operands.VexAlone o = vex_head p wide (0, 0, 0) 0 false o
-head_of p bytes wide ops o = legacy_head p bytes wide (numbers ops) (opcode_of o ops)
+plain : (t : Trailer) → IsEncodedBy (unsigned t) (tail t)
+plain Trailer.None = nothing
+plain (Trailer.One n) = u8 n
+plain (Trailer.Two n) = u16 n
+plain (Trailer.Four n) = u32 n
+plain (Trailer.Eight n) = u64 n
 
-abbrev pub vex_map : ℕ → Bool
-vex_map o = leb 1 (o / 256 % 32) && ltb (o / 256 % 32) 4
+either : (P : Parts → Type 0) (b : Bool) (x y : Parts)
+    → (b ≡ true → P x)
+    → (b ≡ false → P y)
+    → P (cond b x y)
+either P true x y f g = f refl
+either P false x y f g = g refl
 
-abbrev pub opcode_fits : Operands → ℕ → Bool
-opcode_fits (Operands.Vex r s l q) o = vex_map o
-opcode_fits Operands.VexAlone o = vex_map o
-opcode_fits ops o = is_opcode (opcode_of o ops)
+abbrev Holds : Imm → Parts → Type 0
+Holds i p = IsEncodedBy (immediate i p.tail) (tail p.tail)
 
-pub prefix_small : (p : Prefix) → prefix_bits p < 4
-prefix_small Prefix.Bare = omega
-prefix_small p = omega
+whole : (o d : ℕ) (q : Rm) (i : Imm) → FitImm i → Holds i (with_imm o d q i)
+whole o d q (Imm.I8 n) h = i8 n
+whole o d q (Imm.I16 n) h = i16 n
+whole o d q (Imm.I32 n) h = i32 n
+whole o d q (Imm.I64 z) h = z32 64 z omega h
 
-abbrev pub Small : ℕ × ℕ × ℕ → Type 0
-Small n = (n.0 < 16) × (n.1 < 16) × (n.2 < 16)
+shortest : (d : ℕ) (q : Rm) (i : Imm) → FitImm i → Holds i (alu_imm d q i)
+shortest d q (Imm.I8 n) h = i8 n
+shortest d q (Imm.I16 n) h =
+    either (Holds (Imm.I16 n)) (ltb n 0x80 || leb 0xff80 n) _ _ (short16 n h) λ _. i16 n
+shortest d q (Imm.I32 n) h =
+    either (Holds (Imm.I32 n)) (ltb n 0x80 || leb 0xffff_ff80 n) _ _ (short32 n h) λ _. i32 n
+shortest d q (Imm.I64 z) h =
+    either (Holds (Imm.I64 z)) (fits8 z) _ _ (λ e. z8 64 z omega grind_qf) λ _. z32 64 z omega h
 
-rm_small : (r : ℕ) (q : Rm) → r < 16 → RealRm q → Small (rm_numbers r q)
-rm_small r (Rm.Mem (Mem.Base b d)) h k = omega
-rm_small r q h k = omega
+product : (s : Size) (d : Reg) (q : Rm) (z : ℤ)
+    → FitsSigned w32 z
+    → let t = (op_parts (Op.ImulImm s d q z)).tail in
+      IsEncodedBy (signed (Z.bits (ss s)) (of_ℤ w64 z) t) (tail t)
+product s d q z h =
+    either (λ p. IsEncodedBy (signed (Z.bits (ss s)) (of_ℤ w64 z) p.tail) (tail p.tail)) (fits8 z) _
+      _ (λ e. z8 _ z grind_qf grind_qf) λ _. z32 _ z grind_qf h
 
-pub below : (ops : Operands) → Real ops → Small (numbers ops)
-below (Operands.ModRm r q) h = rm_small r q h.0 h.1
-below (Operands.Vex r s g q) h = rm_small r q h.0 h.2
-below ops h = omega
+loaded : (d : Reg) (v : ℕ) (a b : Bool)
+    → leb 0xffff_ffff_8000_0000 v ≡ b
+    → FitOp (Op.Const d v)
+    → let p = constant_by a b d v in IsEncodedBy (moved v p.operands p.tail) (tail p.tail)
+loaded d v true b e h = u32 v
+loaded d v false true e h = high v h e
+loaded d v false false e h = u64 v
 
-bit_cases : (P : ℕ → Type 0) → ((b : Bool) → P (of_bool b)) → (n : ℕ) → n < 2 → P n
-bit_cases P f zero h = f false
-bit_cases P f (suc zero) h = f true
-bit_cases P f (suc (suc n)) h = absurd omega
+jumped : (a b : ℕ) (r : Rel)
+    → FitRel r
+    → IsEncodedBy (far (distance r) (jump a b r).tail) (tail (jump a b r).tail)
+jumped a b (Rel.Short z) h = z8 64 z omega h
+jumped a b (Rel.Near z) h = z32 64 z omega h
 
-mod _ (c : CpuModel) (apx : Bool) where
-  opcode_by : (long esc : Bool) (n : ℕ) (h : Head) (m b : ℕ) (rest : List ℕ)
-      → b < 256
-      → (long ≡ true → esc ≡ true)
-      → cond long (is_map m) (cond esc (not (is_map b)) (is_short_opcode b)) ≡ true
-      → Parser-feed
-          (parse (user_dialect c apx) (suc n) (record h { map = 0 }))
-          (map byte (optionally esc 0x0f (optionally long m (b ∷ rest))))
-        ≡ some
-            (record h { map = cond long (cond (eqb m 0x38) 2 3) (cond esc 1 0); opcode = byte b },
-              map byte rest)
-  unfolding head_parser
-  opcode_by false false n h m b rest lt both e =
-      parse_short_opcode c apx n (record h { map = 0 }) _ b lt e
-  opcode_by false true n h m b rest lt both e =
-      parse_escaped_opcode c apx n (record h { map = 0 }) _ b lt grind_qf
-  opcode_by true false n h m b rest lt both e = grind_qf (both refl)
-  opcode_by true true n h m b rest lt both e = grind_qf
+spelt : (i : Inst) → Fit i → IsEncodedBy (constant_of i (parts_of i)) (tail (parts_of i).tail)
+spelt (Inst.Op Coding.Plain (Op.Const d v)) h = loaded d v (leb v 0xffff_ffff) _ refl h
+spelt (Inst.Op Coding.Plain (Op.StoreImm m i)) h = whole 0xc6 0 (Rm.Mem m) i h
+spelt (Inst.Op Coding.Plain (Op.AluImm k q i)) h = shortest (alu_digit k) q i h
+spelt (Inst.Op Coding.Plain (Op.TestImm q i)) h = whole 0xf6 0 q i h
+spelt (Inst.Op Coding.Plain (Op.ImulImm s d q z)) h = product s d q z h
+spelt (Inst.Jmp r) h = jumped 0xeb 0xe9 r h
+spelt (Inst.Jcc k r) h = jumped (0x70 + cond_code k) (0x0f80 + cond_code k) r h
+spelt (Inst.Call z) h = z32 64 z omega h
+spelt (Inst.LeaRip d z) h = z32 64 z omega h
+spelt i h = plain (parts_of i).tail
 
-  abbrev Rexed : (n : ℕ) (h : Head) (bytes w : Bool) (rest : List ℕ) (r x b : ℕ) → Type 0
-  Rexed n h bytes w rest r x b =
-      let bits = of_bool w * 8 + (r * 4 + x * 2 + b) in
-      let on = bytes || ltb 0 bits in
-      (k : ℕ) × (Parser-feed
-          (parse (user_dialect c apx) (suc (suc n))
-            (record h { rex = false; w = false; r = 0; x = 0; b = 0 }))
-          (map byte (optionally on (0x40 + bits) rest))
-        ≡ Parser-feed
-            (parse (user_dialect c apx) (suc k)
-              (record h { rex = on; w = w; r = r * 8; x = x * 8; b = b * 8 }))
-            (map byte rest))
-
-  rex_by : (n : ℕ) (h : Head) (bytes w : Bool) (rest : List ℕ) (r x b : Bool)
-      → Rexed n h bytes w rest (of_bool r) (of_bool x) (of_bool b)
-  rex_by n h false false rest false false false = (suc n, refl)
-  rex_by n h false true rest true true true = (n, rex c apx (suc n) _ _ true true true true)
-  rex_by n h false true rest true false true = (n, rex c apx (suc n) _ _ true true false true)
-  rex_by n h false true rest false true true = (n, rex c apx (suc n) _ _ true false true true)
-  rex_by n h false true rest false false true = (n, rex c apx (suc n) _ _ true false false true)
-  rex_by n h false false rest true true true = (n, rex c apx (suc n) _ _ false true true true)
-  rex_by n h false false rest true false true = (n, rex c apx (suc n) _ _ false true false true)
-  rex_by n h false false rest false true true = (n, rex c apx (suc n) _ _ false false true true)
-  rex_by n h bytes w rest r x b = (n, rex c apx (suc n) _ _ w r x b)
-
-  after_prefix : (n : ℕ) (h : Head) (bytes w : Bool) (s : ℕ × ℕ × ℕ) (o : ℕ) (rest : List ℕ)
-      → Small s
-      → is_opcode o ≡ true
-      → Parser-feed
-          (parse
-            (user_dialect c apx)
-            (suc (suc n))
-            (record h { rex = false; w = false; r = 0; x = 0; b = 0; map = 0 }))
-          (map byte (lay_head Prefix.Bare bytes w s o rest))
-        ≡ some
-            (record h {
-              rex = has_rex bytes w s;
-              w = w;
-              r = s.0 / 8 * 8;
-              x = s.1 / 8 * 8;
-              b = s.2 / 8 * 8;
-              map = map_of o;
-              opcode = byte (o % 256);
-            },
-              map byte rest)
-  unfolding lay_head
-  after_prefix n h bytes w s o rest small ok =
-      let g = record h { map = 0 } in
-      let more =
-        optionally (ltb 255 o) 0x0f (optionally (ltb 0x0fff o) (o / 256) (o % 256 ∷ rest)) in
-      let R = Rexed n g bytes w more in
-      let one : R (s.0 / 8) (s.1 / 8) (s.2 / 8) =
-        bit_cases (λ r. R r (s.1 / 8) (s.2 / 8))
-          (λ r.
-            bit_cases (λ x. R (of_bool r) x (s.2 / 8))
-              (λ x.
-                bit_cases (R (of_bool r) (of_bool x)) (rex_by n g bytes w more r x) (s.2 / 8) omega)
-              (s.1 / 8) omega)
-          (s.0 / 8) omega in
-      one.1
-      ∙ opcode_by (ltb 0x0fff o) (ltb 255 o) one.0
-          (record h {
-            rex = has_rex bytes w s;
-            w = w;
-            r = s.0 / 8 * 8;
-            x = s.1 / 8 * 8;
-            b = s.2 / 8 * 8;
-          })
-          (o / 256) (o % 256) rest omega (λ e. grind_qf) ok
-
-  abbrev left : Prefix → ℕ
-  left Prefix.Bare = 13
-  left Prefix.ShortLock = 11
-  left p = 12
-
-  skip : (p : Prefix) (rest : List ℕ)
-      → Parser-feed (parse (user_dialect c apx) 15 empty) (map byte (lay_prefix p rest))
-        ≡ Parser-feed
-            (parse
-              (user_dialect c apx)
-              (suc (suc (left p)))
-              (record (prefixed p) { rex = false; w = false; r = 0; x = 0; b = 0; map = 0 }))
-            (map byte rest)
-  unfolding head_parser
-  skip Prefix.Bare rest = refl
-  skip p rest = refl
-
-  legacy_ok : (p : Prefix) (bytes w : Bool) (s : ℕ × ℕ × ℕ) (o : ℕ) (rest : List ℕ)
-      → Small s
-      → is_opcode o ≡ true
-      → Parser-feed (parse (user_dialect c apx) 15 empty) (map byte (lay_head p bytes w s o rest))
-        ≡ some (legacy_head p bytes w s o, map byte rest)
-  unfolding lay_head
-  legacy_ok p bytes w s o rest small ok =
-      skip p (lay_head Prefix.Bare bytes w s o rest)
-      ∙ after_prefix (left p) (prefixed p) bytes w s o rest small ok
-
-  vex_by :
-      (p : Prefix) (w : Bool) (s : ℕ × ℕ × ℕ) (v : ℕ) (l : Bool) (o : ℕ) (rest : List ℕ)
-      (short : Bool)
-      → is_short_vex w s o ≡ short
-      → Small s
-      → v < 16
-      → vex_map o ≡ true
-      → Parser-feed (parse (user_dialect c apx) 15 empty) (map byte (lay_vex p w s v l o rest))
-        ≡ some (vex_head p w s v l o, map byte rest)
-  unfolding lay_vex
-  vex_by p w s v l o rest false e small hv ok = rw e (
-      parse_long_vex c apx 14 _ _ (s.0 / 8) (s.1 / 8) (s.2 / 8) (o / 256 % 32) w v (of_bool l)
-        (prefix_bits p) omega omega omega grind_qf grind_qf hv (omega (byte_small l))
-        (prefix_small p))
-  vex_by p w s v l o rest true e small hv ok =
-      let m : o / 256 % 32 ≡ 1 = grind_qf in
-      let narrow : w ≡ false = grind_qf in
-      let low : (7 - (s.0 / 8 * 4 + s.1 / 8 * 2 + s.2 / 8)) % 4 ≡ 3 = grind_qf in
-      let r : (7 - (s.0 / 8 * 4 + s.1 / 8 * 2 + s.2 / 8)) / 4 ≡ 1 - s.0 / 8 = omega in
-      let x : s.1 / 8 * 8 ≡ 0 = omega in
-      let b : s.2 / 8 * 8 ≡ 0 = omega in
-      rw (e, m, narrow, r, x, b)
-        (parse_short_vex c apx 14 _ _ (s.0 / 8) v (of_bool l) (prefix_bits p) omega hv
-          (omega (byte_small l)) (prefix_small p))
-
-  pub head_ok : (p : Prefix) (bytes w : Bool) (ops : Operands) (o : ℕ) (rest : List ℕ)
-      → Real ops
-      → opcode_fits ops o ≡ true
-      → Parser-feed
-          (parse (user_dialect c apx) 15 empty)
-          (map byte (lay_start p bytes w ops o rest))
-        ≡ some (head_of p bytes w ops o, map byte rest)
-  head_ok p bytes w (Operands.Vex r s l q) o rest real ok =
-      vex_by p w (rm_numbers r q) s l o rest _ refl (rm_small r q real.0 real.2) real.1 ok
-  head_ok p bytes w Operands.VexAlone o rest real ok =
-      vex_by p w (0, 0, 0) 0 false o rest _ refl omega omega ok
-  head_ok p bytes w ops o rest real ok =
-      legacy_ok p bytes w (numbers ops) (opcode_of o ops) rest (below ops real) ok
+pub knows : (i : Inst) → Fit i → Encodable i → Knows (known i (parts_of i)) (parts_of i)
+knows i fit ok = record {
+  bounds = (bounds i fit ok).0;
+  spelt = spelt i fit;
+  distance = (bounds i fit ok).1;
+}

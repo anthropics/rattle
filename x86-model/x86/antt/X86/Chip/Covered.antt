@@ -1,145 +1,200 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- The processors that the model covers, judged by their features and by what CPUID reports.
--- SDM 1 21.3, ISE CPUID, APM 3 Appendix E.
+-- The exact estimates of `1 / x` (root 1) and `1 / √x` (root 2) on the measured chips, fitted
+-- to their outputs. The operand is scaled by a power of `2 ^ root` to lie from 1 up to `2 ^ root`.
+-- Its position is the top 16 bits of its fraction, plus `2 ^ 16` if it is 2 or more. Lower bits
+-- do not matter.
+use X86.Arith.Ieee.{
+  FloatFormat, FloatFormat-width, FloatValue, double, half, one, round, single, unpack,
+}
 use X86.Base.Bits
-use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
-use X86.Config.Config.{
-  CpuModel, CpuModel-has, CpuModel-lastLeaf, CpuModel-reports, CpuModel-vendorLeaf, Vendor,
-  Vendor-signature, Vendor-signatureEnd,
+use X86.Base.Bits.{Bits}
+use X86.Chip.AmdFunctions
+use X86.Chip.Chip
+use X86.Chip.Chip.{Chip}
+use X86.Chip.IntelFunctions
+use X86.Chip.Results.{Chip-undefinedResult}
+use X86.Chip.X87Functions
+use X86.Chip.X87Functions.{X87Functions}
+use X86.Config.ChipResult.{ChipResult}
+use X86.Config.ChipResult.ChipResult.{
+  atan, cos, exp2m1, log2, log2p1, pairedCos, pairedSin, rcp, rcp14, rsqrt, rsqrt14, sin, tan,
 }
-use X86.Config.Config.Vendor.{amd, intel}
-use X86.Config.Feature.{
-  CpuidReg, CpuidResult, Feature, aes, amd3dNow, amxAvx512, amxBf16, amxComplex, amxFp16, amxFp8,
-  amxInt8, amxMovrs, amxTile, apic, apx, apxNciNddNf, avx, avx10, avx2, avx512Bmm, avx512bf16,
-  avx512bitalg, avx512bw, avx512cd, avx512dq, avx512er, avx512f, avx512fp16, avx512ifma, avx512pf,
-  avx512vbmi, avx512vbmi2, avx512vl, avx512vnni, avx512vp2intersect, avx512vpopcntdq, avx512x4fmaps,
-  avx512x4vnniw, avxIfma, avxNeConvert, avxVnni, avxVnniInt16, avxVnniInt8, cetIbt, clflush,
-  clflushopt, clzero, cmov, cmpxchg16b, cmpxchg8b, debugExtensions, enqcmd, f16c, fma, fma4, fpu,
-  fxsave, gfni, globalPages, hle, hypervisor, invlpgb, keyLocker, lahf, longMode, lwp, lzcnt,
-  mcommit, misalignedSse, mmx, monitorx, movbe, msr, pae, pat, pclmulqdq, popcnt, pse, ptwrite,
-  raoInt, rdpru, rtm, rtmAlwaysAborts, sgx, sha512, skinit, sm3, sm4, snp, sse, sse2, sse3, sse41,
-  sse42, sse4a, ssse3, svm, svmLock, syscall, tbm, tsc, tsxLdtrk, uintr, upperAddressIgnore,
-  userMsr, vaes, vmx, vpclmulqdq, waitpkg, x87PointersZeroed, xop, xsave, xsavec, xsaveopt, xsaves,
-}
-use X86.Config.Feature.CpuidReg.{eax, ebx, ecx, edx}
 use X86.Init.{
-  Bool, List, Nat, [], addNat, eqBits, eqNat, subNat, !◌, ◌&&◌, ◌+++◌, ◌++◌, ◌-◌, ◌==◌, ◌|||◌, ◌||◌,
-  ◌∷◌,
+  List, Nat, Option, [], addNat, divNat, eqNat, modNat, mulNat, some, subNat, if◌then◌else◌, ◌%◌,
+  ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌==◌, ◌^◌, ◌∷◌,
 }
+use X86.State.Mxcsr
 use X86.Std.List
+use X86.Std.Nat
+use X86.Std.Option
 
-unfoldable pub CpuModel-namesVendor : (c : CpuModel) → Bool
-CpuModel-namesVendor c =
-    (CpuModel-vendorLeaf c).ebx == Vendor-signature c.vendor
-    && (CpuModel-vendorLeaf c).ecx +++ (CpuModel-vendorLeaf c).edx == Vendor-signatureEnd c.vendor
+-- AMD's corrections for 4096 positions, as 16 rows of 16 columns of 16. A set bit adds one for
+-- that row or column, and `base` is subtracted.
+pub record EstimateBlock : Type 0 where
+  pub base : Nat
+  pub rows : Nat
+  pub columns : Nat
 
--- Among Intel's cores, only those since Haswell and the small ones since Gracemont have all of
--- these.
-unfoldable pub Feature-recent : List Feature
-Feature-recent = [ lzcnt, sse3, ssse3, sse41, sse42, popcnt, cmpxchg16b, lahf, movbe ]
+-- The true result for the least operand at position `p`, cut to `bits` binary places.
+unfoldable pub ideal : (root bits p : Nat) → Nat
+ideal root bits p =
+    let power = 2 ^ (bits * root + 16) / ((2 ^ 16 + p % 2 ^ 16) * 2 ^ (p / 2 ^ 16)) in
+    if root == 1 then power else Nat.sqrt power
 
--- Only AMD's cores since Zen also have these two.
-unfoldable pub Vendor-recent : Vendor → List Feature
-Vendor-recent intel = Feature-recent
-Vendor-recent amd = clflushopt ∷ x87PointersZeroed ∷ Feature-recent
+-- The middle of the run of `size` positions that holds `p`.
+unfoldable pub middle : (size p : Nat) → Nat
+middle size p = p / size * size + size / 2
 
--- The processor reports this feature, unless it reports a hypervisor, which may hide it.
-unfoldable pub Vendor-mark : Vendor → Feature
-Vendor-mark intel = lzcnt
-Vendor-mark amd = clflushopt
+-- RCP and RSQRT on Intel, to 13 places: the middle of one of 2048 runs, rounded to nearest.
+unfoldable pub intelCoarse : (root p : Nat) → Nat
+intelCoarse root p = (ideal root 14 (middle (32 * root) p) + 1) / 2
 
-unfoldable pub Feature-retired : List Feature
-Feature-retired = [ xop, lwp, tbm, amd3dNow, avx512pf, avx512er, avx512x4vnniw, avx512x4fmaps ]
-
--- Features that only the other vendor has.
-unfoldable pub Vendor-foreign : Vendor → List Feature
-Vendor-foreign intel = [ sse4a, misalignedSse, fma4, monitorx, clzero, rdpru, mcommit, avx512Bmm,
-    svm, svmLock, skinit, invlpgb, snp, upperAddressIgnore ]
-Vendor-foreign amd = [ hle, rtm, rtmAlwaysAborts, tsxLdtrk, sgx, ptwrite, waitpkg, keyLocker,
-    enqcmd, uintr, amxTile, raoInt, userMsr, vmx, cetIbt ]
-
--- Reported by every processor. The model uses several without testing for them.
-unfoldable pub Feature-basic : List Feature
-Feature-basic = [ fpu, debugExtensions, pse, tsc, msr, pae, cmpxchg8b, apic, globalPages, cmov, pat,
-    clflush, mmx, fxsave, sse, sse2, syscall, longMode ]
-
-unfoldable pub Feature-avx512Base : List Feature
-Feature-avx512Base = [ avx512f, avx512cd, avx512dq, avx512bw, avx512vl ]
-
-unfoldable pub Feature-avx512Later : List Feature
-Feature-avx512Later = [ avx512ifma, avx512vbmi, avx512vbmi2, avx512vnni, avx512bitalg,
-    avx512vpopcntdq, avx512bf16, avx512fp16 ]
-
-unfoldable pub Feature-amxProducts : List Feature
-Feature-amxProducts = [ amxBf16, amxInt8, amxFp16, amxComplex, amxFp8, amxAvx512, amxMovrs ]
-
--- Any feature on the left comes with all those on the right. SDM 1 16.2, APX 3.1.4.3.
-unfoldable pub Feature-implied : List (List Feature × List Feature)
-Feature-implied = [
-  ([ xsaveopt, xsavec, xsaves, avx ], [ xsave ]),
-  ([ apx ], [ xsave, apxNciNddNf ]),
-  ([ avx2, fma, f16c, sm3 ], [ avx ]),
-  (Feature-amxProducts, [ amxTile ]),
-  ([ vaes ], [ avx2, aes ]),
-  ([ vpclmulqdq ], [ avx, pclmulqdq ]),
-  ([ avxVnni, avxIfma, avxVnniInt8, avxVnniInt16, avxNeConvert, sha512, sm4 ], [ avx2 ]),
-  (Feature-avx512Base ++ Feature-avx512Later ++ [ avx512vp2intersect ],
-      [ avx2, fma, f16c ] ++ Feature-avx512Base),
-  ([ avx10 ], Feature-avx512Later ++ [ vaes, vpclmulqdq, gfni ]),
+unfoldable pub rcpBlocks : List EstimateBlock
+rcpBlocks = [
+  record { base = 7929; rows = 0x7BB4; columns = 0x0404 },
+  record { base = 7476; rows = 0x0000; columns = 0x0000 },
+  record { base = 7073; rows = 0xF490; columns = 0x0010 },
+  record { base = 6711; rows = 0x8132; columns = 0x4924 },
+  record { base = 6384; rows = 0x82BC; columns = 0x2010 },
+  record { base = 6088; rows = 0x0A02; columns = 0xCFF7 },
+  record { base = 5817; rows = 0x2044; columns = 0x0000 },
+  record { base = 5570; rows = 0x54F2; columns = 0x0040 },
+  record { base = 5344; rows = 0xFFF3; columns = 0x7CF9 },
+  record { base = 5134; rows = 0x2530; columns = 0x319C },
+  record { base = 4940; rows = 0x0080; columns = 0x4448 },
+  record { base = 4761; rows = 0x69FF; columns = 0x4924 },
+  record { base = 4594; rows = 0x0000; columns = 0xF7F6 },
+  record { base = 4439; rows = 0xFDFF; columns = 0x4A56 },
+  record { base = 4293; rows = 0x48C0; columns = 0x54AA },
+  record { base = 4157; rows = 0x0325; columns = 0x557E },
 ]
 
--- The `low` bits of a register, and all from `next` up.
-unfoldable pub Feature-span :
-    (leaf subleaf : Nat) (reg : CpuidReg) (low : List Nat) (next : Nat) → List Feature
-Feature-span leaf subleaf reg low next =
-    List.map (λ bit. record { leaf = leaf; subleaf = subleaf; reg = reg; bit = bit })
-      (low ++ List.range' next (32 - next))
+unfoldable pub rsqrtBlocks : List EstimateBlock
+rsqrtBlocks = [
+  record { base = 8060; rows = 0x8CD8; columns = 0xFF03 },
+  record { base = 7826; rows = 0x0000; columns = 0xF0F0 },
+  record { base = 7612; rows = 0xADFB; columns = 0x0108 },
+  record { base = 7415; rows = 0xA400; columns = 0xFFFB },
+  record { base = 7232; rows = 0xCFE4; columns = 0xD936 },
+  record { base = 7062; rows = 0x032A; columns = 0x6D25 },
+  record { base = 6903; rows = 0x0000; columns = 0x5BD6 },
+  record { base = 6755; rows = 0x6007; columns = 0x142A },
+  record { base = 6616; rows = 0xDBFB; columns = 0x5540 },
+  record { base = 6485; rows = 0x6040; columns = 0xAAAA },
+  record { base = 6361; rows = 0x0000; columns = 0x5502 },
+  record { base = 6245; rows = 0x7E08; columns = 0xEAF5 },
+  record { base = 6135; rows = 0x5B38; columns = 0xBF7A },
+  record { base = 6030; rows = 0xDB55; columns = 0x694A },
+  record { base = 5930; rows = 0x0078; columns = 0x0212 },
+  record { base = 5835; rows = 0x0420; columns = 0xA4B4 },
+  record { base = 5699; rows = 0xADE7; columns = 0x4924 },
+  record { base = 5534; rows = 0x0000; columns = 0xB7FF },
+  record { base = 5383; rows = 0x7FED; columns = 0xAB56 },
+  record { base = 5243; rows = 0x1B56; columns = 0x5552 },
+  record { base = 5113; rows = 0x800E; columns = 0x0000 },
+  record { base = 4993; rows = 0x0002; columns = 0x42A8 },
+  record { base = 4882; rows = 0xB77F; columns = 0xF7EF },
+  record { base = 4777; rows = 0xCDAA; columns = 0xBDEF },
+  record { base = 4678; rows = 0x8000; columns = 0xD6D6 },
+  record { base = 4585; rows = 0x0008; columns = 0x2480 },
+  record { base = 4498; rows = 0x4002; columns = 0x2492 },
+  record { base = 4416; rows = 0x0FC0; columns = 0xBB6D },
+  record { base = 4338; rows = 0xD99E; columns = 0x9B26 },
+  record { base = 4264; rows = 0xD55A; columns = 0x9B36 },
+  record { base = 4193; rows = 0xCCDA; columns = 0x0000 },
+  record { base = 4126; rows = 0x0078; columns = 0x0000 },
+]
 
--- The reserved bits of the registers that announce instructions, less some that AMD sets.
-unfoldable pub Feature-unknown : List Feature
-Feature-unknown = List.flatten [ Feature-span 1 0 ecx [ 16 ] 32,
-    Feature-span 1 0 edx [ 10, 20, 30 ] 32, Feature-span 7 0 ebx [ 22 ] 32,
-    Feature-span 7 0 ecx [ 15, 26 ] 32, Feature-span 7 0 edx [ 0, 6, 7, 12, 17, 21 ] 32,
-    Feature-span 7 1 eax [ 9, 13, 14, 15, 16, 24, 25, 28, 29 ] 32, Feature-span 7 1 ebx [ 2 ] 4,
-    Feature-span 7 1 ecx [ 2, 3, 4 ] 6,
-    Feature-span 7 1 edx [ 0, 1, 2, 3, 6, 7, 9, 11, 12, 13, 16, 20 ] 25, Feature-span 7 2 eax [] 0,
-    Feature-span 7 2 ebx [] 0, Feature-span 7 2 ecx [] 0, Feature-span 0x19 0 ebx [ 1, 3 ] 5,
-    Feature-span 0xD 1 eax [] 5, Feature-span 0x1E 1 eax [ 5, 6 ] 9, Feature-span 0x24 1 eax [] 0,
-    Feature-span 0x24 1 ecx [ 0, 1 ] 3, Feature-span 0x24 1 edx [] 0, Feature-span 0x29 0 ebx [] 1,
-    Feature-span 0x80000001 0 ecx [ 14, 18, 19, 20, 25 ] 32,
-    Feature-span 0x80000008 0 ebx [ 22 ] 32,
-    Feature-span 0x80000001 0 edx [ 10, 18, 19, 21, 28 ] 32,
-    Feature-span 0x80000021 0 eax [ 25, 26 ] 32, Feature-span 0x80000021 0 edx [] 0,
-    Feature-span 0x80000025 0 edx [] 0 ]
+-- RCP and RSQRT on AMD, to 13 places: the true value in the middle of the row, plus that at
+-- the start of the column in the middle row, corrected by the block.
+unfoldable pub amdCoarse : (root p : Nat) → Nat
+amdCoarse root p =
+    let b =
+      List.getD (if root == 1 then rcpBlocks else rsqrtBlocks) (p / 4096)
+        (record { base = 0; rows = 0; columns = 0 }) in
+    let row = p / 256 % 16 in
+    let column = p / 16 % 16 in
+    ideal root 13 (middle 256 p)
+    + b.rows / 2 ^ row % 2
+    + ideal root 13 (middle 4096 p + 16 * column)
+    + b.columns / 2 ^ column % 2
+    - b.base
 
--- No later leaf, or subleaf of leaf 7 or 24H, is reported: it could announce instructions.
-unfoldable pub CpuModel-leavesKnown : (c : CpuModel) → Bool
-CpuModel-leavesKnown c =
-    CpuModel-lastLeaf c 0 ≤ᵇ 0x29
-    && Bits.toNat (c.cpuid 7 0).eax ≤ᵇ 2
-    && Bits.toNat (c.cpuid 0x24 0).eax ≤ᵇ 1
-    && CpuModel-lastLeaf c 0x80000000 ≤ᵇ 0x80000028
+-- Where each line of `fine` starts, to 19 places.
+unfoldable pub rcpStarts : List Nat
+rcpStarts = [ 524274, 516204, 508388, 500800, 493430, 486286, 479334, 472588, 466020, 459640,
+    453424, 447380, 441496, 435766, 430178, 424728, 419422, 414242, 409196, 404262, 399450, 394750,
+    390164, 385674, 381292, 377008, 372826, 368724, 364718, 360794, 356956, 353198, 349524, 345918,
+    342392, 338928, 335540, 332218, 328960, 325766, 322640, 319562, 316546, 313590, 310690, 307834,
+    305036, 302288, 299590, 296938, 294332, 291780, 289260, 286786, 284360, 281966, 279620, 277310,
+    275034, 272806, 270610, 268446, 266314, 264214 ]
 
--- The lists of caches and of topology levels have ended by entry FFH, the highest level number.
--- It has type zero, and in leaves 0BH and 1FH also EAX and EBX of zero.
-unfoldable pub CpuModel-listsEnd : (c : CpuModel) → Bool
-CpuModel-listsEnd c =
-    let ends : (CpuidResult → Nat) → Nat → Bool = λ part leaf. part (c.cpuid leaf 0xFF) == 0 in
-    List.all [ 4, 0x8000001D ] (ends λ x. Bits.field x.eax 0 5)
-    && List.all [ 0xB, 0x1F, 0x80000026 ] (ends λ x. Bits.field x.ecx 8 8)
-    && List.all [ 0xB, 0x1F ] (ends λ x. Bits.toNat (x.eax ||| x.ebx))
+unfoldable pub rsqrtStarts : List Nat
+rsqrtStarts = [ 524265, 516257, 508613, 501298, 494286, 487559, 481101, 474897, 468922, 463169,
+    457623, 452276, 447106, 442106, 437279, 432603, 428071, 423683, 419423, 415288, 411277, 407379,
+    403592, 399907, 396319, 392827, 389430, 386110, 382879, 379734, 376655, 373658, 370709, 365049,
+    359644, 354468, 349516, 344759, 340193, 335801, 331581, 327515, 323589, 319805, 316149, 312618,
+    309201, 305899, 302695, 299587, 296575, 293657, 290819, 288062, 285380, 282776, 280242, 277773,
+    275367, 273022, 270741, 268509, 266336, 264214 ]
 
--- The model covers the processor: it meets all of the above.
-unfoldable pub CpuModel-covered : (c : CpuModel) → Bool
-CpuModel-covered c =
-    CpuModel-namesVendor c
-    && List.all (Vendor-recent c.vendor) (CpuModel-has c)
-    && (CpuModel-reports c (Vendor-mark c.vendor) || CpuModel-reports c hypervisor)
-    && ! List.any (Feature-unknown ++ Feature-retired ++ Vendor-foreign c.vendor) (CpuModel-has c)
-    && List.all Feature-basic (CpuModel-reports c)
-    && CpuModel-listsEnd c
-    && CpuModel-leavesKnown c
-    && List.all Feature-implied
-        λ x. ! List.any x.0 (CpuModel-has c) || List.all x.1 (CpuModel-has c)
+-- VRCP14 and VRSQRT14, to 17 places: 64 lines of 1024 steps of `root` positions. A step falls
+-- by the true slope in the middle of the line, to the nearest odd multiple of `2 ^ -26`.
+unfoldable pub fine : (root p : Nat) → Nat
+fine root p =
+    let start = List.getD (if root == 1 then rcpStarts else rsqrtStarts) (p / root / 1024) 0 in
+    let slope = ideal root 20 (middle (1024 * root) p) ^ (root + 1) * 2 ^ (p / 2 ^ 16) in
+    let fall = slope / 2 ^ (20 * root + 11) * 2 + 1 in
+    (128 * start - fall * (p / root % 1024)) / 512
+
+-- VRCPPH and VRSQRTPH round `fine` with ties going up, so an eighteenth place is set.
+unfoldable pub fineAboveTies : (root p : Nat) → Nat
+fineAboveTies root p = 2 * fine root p + 1
+
+-- Apply a curve with results to `bits` places to a finite operand that is not zero. The
+-- inputs are the operand and whether a denormal result becomes zero.
+unfoldable pub apply :
+    (t : FloatFormat) (root bits : Nat) (curve : (root p : Nat) → Nat) (inputs : List Nat) → Nat
+apply t root bits curve inputs =
+    let c = record Mxcsr.initial { flushToZero = List.getD inputs 1 0 == 1 } in
+    elim (unpack t c (Bits.ofNat (FloatFormat-width t) (List.getD inputs 0 0))) [
+      | FloatValue.finite s u ↦
+          let exponent = Nat.log2 u + (root - 1) * Nat.log2 (one t) in
+          let p = exponent % root * 2 ^ 16 + u * 2 ^ 16 / 2 ^ Nat.log2 u % 2 ^ 16 in
+          Bits.toNat (round t c s (curve root p * one t ^ 2) (2 ^ (bits + exponent / root))).value
+      | _ ↦ 0
+    ]
+
+unfoldable pub coarseOn : (chip : Chip) (root : Nat) → List Nat → Nat
+coarseOn chip root = apply single root 13 (if Chip.isIntel chip then intelCoarse else amdCoarse)
+
+unfoldable pub fineAt : (width root : Nat) → List Nat → Nat
+fineAt width root =
+    if width == 16
+    then apply half root 18 fineAboveTies
+    else apply (if width == 32 then single else double) root 17 fine
+
+unfoldable pub Chip-functions : (chip : Chip) → X87Functions
+Chip-functions chip = if Chip.isIntel chip then IntelFunctions.all else AmdFunctions.all
+
+-- The chip's answer, where it is known exactly. A chip without the instruction is never asked.
+unfoldable pub Chip-knownResult :
+    (chip : Chip) (f : ChipResult) (width : Nat) (inputs : List Nat) → Option (Bits width)
+Chip-knownResult chip f width inputs = elim f as (λ _. Option (Bits width)) [
+  | rcp ↦ some (Bits.ofNat width (coarseOn chip 1 inputs))
+  | rsqrt ↦ some (Bits.ofNat width (coarseOn chip 2 inputs))
+  | rcp14 ↦ some (Bits.ofNat width (fineAt width 1 inputs))
+  | rsqrt14 ↦ some (Bits.ofNat width (fineAt width 2 inputs))
+  | sin ↦ some (Bits.ofNat width (X87Functions.answer (Chip-functions chip) f inputs))
+  | cos ↦ some (Bits.ofNat width (X87Functions.answer (Chip-functions chip) f inputs))
+  | tan ↦ some (Bits.ofNat width (X87Functions.answer (Chip-functions chip) f inputs))
+  | atan ↦ some (Bits.ofNat width (X87Functions.answer (Chip-functions chip) f inputs))
+  | exp2m1 ↦ some (Bits.ofNat width (X87Functions.answer (Chip-functions chip) f inputs))
+  | log2 ↦ some (Bits.ofNat width (X87Functions.answer (Chip-functions chip) f inputs))
+  | log2p1 ↦ some (Bits.ofNat width (X87Functions.answer (Chip-functions chip) f inputs))
+  | pairedSin ↦ some (Bits.ofNat width (X87Functions.answer (Chip-functions chip) f inputs))
+  | pairedCos ↦ some (Bits.ofNat width (X87Functions.answer (Chip-functions chip) f inputs))
+  | _ ↦
+      Option.map (Bits.ofNat width) (Chip-undefinedResult chip width (λ i. List.getD inputs i 0) f)
+]

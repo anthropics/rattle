@@ -1,143 +1,183 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a reference to a slot gives.
-mod Borrowing {𝓁} where
-from Prim.Native.Nat use ℕ
+-- Filling slots with copies of a slice's elements.
+from RattleGenerated.Prelude use ThisTarget
+mod Copying {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌
+use Rattle.core.contracts {𝓁} as contracts
+use Rattle.core.crate.goals {𝓁} as goals
+from Rattle.core.crate.proofs.Sequences.Slice.Copying {𝓁} use as_bytes, from_bytes, read_all
+from Rattle.core.crate.proofs.Unsafe.Slot.Arrays {𝓁} use array_alike
+from Rattle.core.crate.proofs.Unsafe.Slot.Borrowing {𝓁} use closing
+from Rattle.core.crate.proofs.Unsafe.Slot.Views {𝓁} use as_slots, ends_as, open_elements
+use Rattle.core.crate.src
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use rewriting_latest, scalar_owned
+from Rattle.core.specs.Lemmas.Unsafe.Memory {𝓁} use rooms
 from Rattle.core.specs.Lemmas.Unsafe.Memory.Slots {𝓁} use
-    AllFull, AreSlots, MayBeSlots, Slot, for_subtype, full_in, full_out, slot_meaning, slot_type
-from Rattle.core.specs.Unsafe.Memory use size_of
+    Slot, are_slots, decoded_full, full, rooms_out
+from Rattle.core.specs.Lemmas.Unsafe.Rooms {𝓁} use rooms_array
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use
+    decoded_length, slice_facts, slice_parts, slices_used
+from Rattle.core.specs.Lemmas.Written use asked_possible, fact_of, to_clause
+from Rattle.core.specs.Unsafe.Slot.Owning use decode
 use Rattle.core.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌
-from RattleAssertions.Quantifiers use given, truth
-from RattleAssertions.Shares use Share, whole
-from RattleDescriptions.Derived {𝓁} use arguments_of
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut
-from RattleOwnership.Formula {𝓁} use fshared
-from RattleOwnership.Formula.Forms {𝓁} use flent_place
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use own, place, shared
-from RattleOwnership.Model use Model, left_of, number, pair
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, arg_0, args, concrete_of, item, nothing, sub_args, sub_fixed, sub_nothing
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleAssertions.Shares use whole
+from RattleContracts.Copy {𝓁} use done_reading
+from RattleContracts.Steps use implementing
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleLanguage.Syntax use BulkOp, Ty
+from RattleLanguage.Types use instance_of, to_args
+from RattleLanguage.Value use Value, ptr
+from RattleOwnership.Model use left_of, listed, nil, right_of, unlisted
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Place {𝓁} use raw_bytes
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
 from RattleOwnership.References use mut_name, mut_now
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use IsPlace, pointer_of
+    Setting, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Slice {𝓁} use Array
+from RattleOwnership.Tokens use halved
+from RattleOwnership.Values use
+    Represents, a_usize, first_value, other_values, pointer_of, slice_length, slice_start, type_size
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use
-    lent_typed, lent_without_niche, points_place, points_without_niche
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, assoc', first, itself, mono, same, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Locations use offset_by
-from RattleTypes.Builtin.Mutable {𝓁} use mut_close, mut_drop, mut_open, mut_shape, opened_mut
-from RattleTypes.Builtin.Shared {𝓁} use borrow_peek, lent_place, place_lent
-from RattleTypes.Name {𝓁} use same_concrete
-from RattleTypes.Rules.Borrows {𝓁} use borrow_close, borrow_iff, borrow_open
-from RattleTypes.Rules.Ownership {𝓁} use
-    Converts, Shares, look, share, shared_included, shared_subtype, shared_twice
-from RattleTypes.Slice.Elements {𝓁} use shared_places
-from RattleTypes.Tracking {𝓁} use ended_with, tracks_ends
-from std.List use List, [], map, ◌∷◌
-from std.Path use subst
+from RattleSep.Places.Arrays {𝓁} use array_size, element_layout
+from RattleSep.Places.Laws {𝓁} use room_raw
+from RattleSep.Places.Padding {𝓁} use pick_share
+from RattleSep.Places.Typing use declared_variants
+from RattleSep.Statements.Copies {𝓁} use converting, past_copies
+from RattleSep.Statements.Pointers {𝓁} use copying_bytes, runs_are_apart
+from RattleSep.Statements.Scalars use as_raw, usize_result
+from RattleSep.Statements.Steps {𝓁} use assigning, computing, returning, rewriting, sizing, typing
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, along, comm, first, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
+from RattleTriples.Memory {𝓁} use bytes_at
+from RattleTypes.Alive {𝓁} use alive_join, alive_split
+from RattleTypes.Builtin.Owned {𝓁} use place_in
+from RattleTypes.Lifetime use meet_left, meet_right
+from RattleTypes.Slice.Arrays {𝓁} use array_fits, array_places
+from RattleTypes.Slice.References {𝓁} use ref_slice_out, shared_slice
+from RattleTyping.Givens {𝓁} use use_among
+from native.List use length, length-map
+from std.List use [], map, ◌∷◌
+from std.Option use none
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  slot_begins : {T : Name} (ϝ β : Lifetime) (m r : Model) (p : Pointer)
-      → MayBeSlots T
-      → (q : Share) → Converts ϝ β (flent_place (Slot T) q (pair m r) p) (fshared T β m p)
-  slot_begins {T} ϝ β m r p slots q W σ lasts _ = by do
-    let c = concrete_of (Slot T)
-    let P = flent_place (Slot T) q (pair m r) p
-    begin [ "both" ]
-    update [ "both" ] [ "opened", "place" ] (borrow_open W σ P lasts)
-    is_place ←
-        learn [ "place" ]
-          (for_each (λ v. first _ ⨾ lent_typed c q p v ⨾ for_each λ z. give z.1)
-            ⨾ same (truth (IsPlace c p)))
-    update [ "opened", "place" ] [ "both" ] (borrow_close W β σ P)
-    let it = slots is_place.has_layout
-    update [ "both" ] [ "borrow", "alive" ] (
-        borrow_iff W σ P (flent_place T whole m p) lasts
-          (for_each
-              (λ v. choosing _ v (mono (lent_without_niche c q p v λ _. it.laid.has_no_niche) itself))
-            ⨾ full_out it m r p
-            ⨾ place_lent m p T)
-          (lent_place m p T
-            ⨾ full_in it m r p
-            ⨾ for_each λ v.
-              choosing _ v (mono (points_without_niche c q p v λ _. it.laid.has_no_niche) itself)))
-    update [ "borrow" ] [ "shared" ] (share W β T whole m p)
-    finish [ "shared", "alive" ] itself
-
-  mod _ {T : Name} (defined : Defines types.slot-Slot-head.id slot_meaning)
-      (slots : MayBeSlots T) where
-    slot_shares : (ϝ κ : Lifetime) (m r : Model) (p : Pointer) (b : Name) (β : Lifetime)
-        → Subtype b (arguments_of (Slot T))
-        → Shares (item (concrete_of (Slot T)) types.slot-Slot-head.id b) (slot_meaning b) ϝ κ β
-            (pair m r) p (shared T κ m p)
-    slot_shares ϝ κ m r p _ β (sub_args sub_fixed (sub_args {a = U} below sub_nothing)) =
-        let At = λ (c : Concrete).
-          item (slot_type c) types.slot-Slot-head.id
-            (args (arg_0 (arguments_of (Slot (item c 0 nothing)))) (args U nothing)) in
-        record {
-          begins = λ q.
-              subst (λ c. Converts ϝ β (flent_place (At c) q (pair m r) p) (fshared U β m p))
-                (same_concrete below) (slot_begins ϝ β m r p (for_subtype below slots) q);
-          begins_pinned = tt;
-          twice = shared_twice U β m p;
-          shortens = shared_included U κ β m p ⨾ shared_subtype κ m p below;
-        }
-
-    pub look_slot : {κ : Lifetime} (τ : Token) (m r : Model) (p : Pointer)
-        → τ.lifetime ⊑ κ
-        → shared (Slot T) κ (pair m r) p ∗ alive τ ⇛ shared T κ m p ∗ alive τ
-    look_slot {κ} τ m r p lasts =
-        look (concrete_of (Slot T)) τ (pair m r) p _ defined (arguments_of (Slot T)) lasts
-          (slot_shares τ.lifetime κ m r p)
-
-  pub look_slots : {T : Name} {κ : Lifetime} (it : AreSlots T) (τ : Token) (p : Pointer)
-      (ms : List Model)
-      → τ.lifetime ⊑ κ
-      → AllFull ms
-      → shared_places (Slot T) κ p ms ∗ alive τ
-        ⇛ shared_places T κ p (map left_of ms) ∗ alive τ
-  look_slots _ _ _ [] _ _ = entailed itself
-  look_slots {T} {κ} it τ p (pair m r ∷ rest) lasts h = by do
-    begin [ "all", "alive" ]
-    have [ "all" ] [ "first", "rest" ]
-        (mono itself (along (λ n. shared_places (Slot T) κ (offset_by p n) rest) it.laid.size))
-    update [ "first", "alive" ] [ "first", "alive" ] (look_slot it.defined (λ _. it) τ m r p lasts)
-    update [ "rest", "alive" ] [ "rest", "alive" ]
-        (look_slots it τ (offset_by p (size_of T)) rest lasts h)
-    finish [ "first", "rest", "alive" ] (assoc' _ _ _)
-  look_slots _ _ _ (number _ ∷ _) _ h = absurd h
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ where
-  pub opening : {κ : Lifetime} (τ : Token) (U : Name) (m : Model) (v : Value)
-      → τ.lifetime ⊑ κ
-      → own (Mut κ U) m v ∗ alive τ
-        ⇛ given (IsPlace (concrete_of U) (pointer_of v))
-            (opened_mut κ U (mut_name m) v τ ∗ place U (mut_now m) (pointer_of v))
-  opening {κ} τ U m v lasts = by do
-    begin [ "self", "alive" ]
-    is_mut ← learn [ "self" ] (mut_shape κ U m v)
-    have [ "self" ] [ "self" ] (along (λ y. own (Mut κ U) y v) is_mut)
-    update [ "self", "alive" ] [ "opened", "place" ]
-        (mut_open emp τ U (mut_name m) (mut_now m) v lasts)
-    is_place ←
-        learn [ "place" ] (for_each λ u. first _ ⨾ points_place (concrete_of U) whole (pointer_of v) u)
-    finish [ "opened", "place" ] (give is_place)
-
-  -- It also gives up the reference.
-  pub closing : (κ : Lifetime) (τ : Token) (U : Name) (γ : ℕ) (y : Model) (v : Value)
-      → opened_mut κ U γ v τ ∗ place U y (pointer_of v) ⇛ ended_with γ y ∗ alive τ
-  closing κ τ U γ y v =
-      mut_close emp κ τ U γ y v ▸ entailed (mono (mut_drop κ U γ y v ⨾ tracks_ends γ y) itself)
+  pub slice-slots-copy_from-by_hand : goals.slice-slots-copy_from
+  unfolding raw_bytes
+  slice-slots-copy_from-by_hand G B x uses met _ =
+      let used = goals.slice-slots-copy_from-uses in
+      let K = known_by G B.callees used uses in
+      let defined = use_among G B.callees used uses contracts.slot-Slot-ownership refl in
+      let slots = are_slots x.T.name defined (K.has_types types.slot-Slot-head.id _ refl) refl in
+      implementing src.slice-slots-copy_from [ concrete_of x.T.name ]
+        (goal_contract contracts.slice-slots-copy_from-contract none B x) K refl refl
+        λ (a, _) τ _ lasts _. do
+          let instance builtins = G.runtime.builtins
+          let instance slices = slices_used G B.callees used uses refl
+          let T = x.T.name
+          let κ = a.ghost.0 0
+          let β = a.ghost.0 1
+          let unique = types.slice-MutSlice-head.id
+          let readable = types.slice-RefSlice-head.id
+          let of_slots = to_args [ concrete_of (Slot T) ]
+          let of_values = to_args [ concrete_of T ]
+          let target = first_value a.values
+          let source = first_value (other_values a.values)
+          let old = left_of a.models
+          let new = left_of (right_of a.models)
+          let p = pointer_of (slice_start target)
+          let r = pointer_of (slice_start source)
+          let count = slice_length target
+          let c = concrete_of (Array T count)
+          typed ← typing 0 refl
+          rewriting 0 refl
+              (slice_parts (declared_variants (K.has_types unique _ refl) of_slots refl) typed).0
+          typed ← typing 1 refl
+          rewriting 1 refl
+              (slice_parts (declared_variants (K.has_types readable _ refl) of_values refl) typed).0
+          z ← learn [ "pre" ] (second _ ⨾ asked_possible _)
+          let asked = z.1.0
+          have [ "pre" ] [ "target", "source", "_" ] (first _)
+          have [ "alive" ] [ "half", "alive" ] (alive_split τ)
+          update [ "target", "half" ] [ "target" ] (
+              open_elements (instance_of unique of_slots) (halved τ) (Slot T) old target
+                (⊑_trans lasts (meet_left κ _)))
+          is ← obtain "target" itself
+          let it = slots (element_layout is.1.has_layout)
+          other ← learn [ "source" ] (slice_facts (instance_of readable of_values) β T new source)
+          let len = decoded_length (x.T.decode z.0) new other.0
+          let is_long : slice_length source ≡ count =
+              sym (asked.1 ∙ len) ∙ decoded_length (decode x.T.decode z.0) (mut_now old) is.0
+          laid ← sizing refl
+          let is_array = array_alike (Slot T) T it.laid.size it.laid.align laid is.1
+          have [ "target" ] [ "opened", "target" ] (
+              mono itself (
+                array_places (Slot T) count (mut_now old) p
+                ⨾ rooms_out it p (unlisted (mut_now old))
+                ⨾ along (rooms T p) is.0.1
+                ⨾ rooms_array T is_array))
+          before ← obtain "target" (room_raw c p)
+          _ ← obtain "target" itself
+          have [ "source" ] [ "source" ] (
+              ref_slice_out (instance_of readable of_values) β T new source
+              ⨾ along (λ n. shared_slice T β r n new) is_long)
+          update [ "source", "alive" ] [ "source" ] (
+              read_all T count (halved τ) new r (G.laws.copy T (fact_of met.0.satisfied))
+                (omega only (asked.0, len, is_long)) is_array.has_layout
+                (⊑_trans (⊑_trans lasts (meet_right κ _)) (meet_left β _)))
+          v ← obtain "source" itself
+          have [ "source" ] [ "source", "value" ] itself
+          q ← obtain "source" (pick_share _ _)
+          have [ "source" ] [ "source", "back" ] itself
+          after ← obtain "source" (as_bytes c q r v)
+          read ← obtain "source" itself
+          apart ←
+              learn [ "target", "source" ]
+                (runs_are_apart BulkOp.copy_nonoverlapping q p r (type_size c) before after tt)
+          assigning refl
+          assigning refl
+          assigning refl
+          converting refl as_raw refl
+          converting refl as_raw refl
+          _ ← sizing refl
+          computing refl
+              (usize_result (count * type_size (concrete_of T)) (omega only (array_fits T is_array)))
+          rewriting_latest refl (ap a_usize (sym (array_size S.valid_target is_array.has_layout).0))
+          past_copies refl
+          copying_bytes q before after (bytes_at whole p (type_size c) before)
+              (bytes_at q r (type_size c) after) [ "source", "target" ] "both" refl apart itself
+              (comm _ _)
+          have [ "both" ] [ "target", "source" ] (mono itself (from_bytes q read))
+          update [ "back", "source" ] [ "half" ] (done_reading _ (halved τ))
+          let copied : Represents c p v after = record {
+            place = is_array;
+            typed = read.typed;
+            decodes = read.decodes;
+            are_bytes = read.are_bytes;
+          }
+          let filled = map full (unlisted new)
+          have [ "target", "value" ] [ "target" ] (
+              mono (from_bytes whole copied) itself
+              ⨾ place_in new p v (Array T count)
+              ⨾ as_slots it new is.1)
+          update [ "opened", "target" ] [ "ended", "alive" ]
+              (closing κ (halved τ) (Array (Slot T) count) (mut_name old) (listed filled) (ptr p))
+          have [ "half", "alive" ] [ "alive" ] (alive_join τ)
+          let is_as_long : length filled ≡ length (unlisted (mut_now old)) =
+              length-map (unlisted new) full ∙ other.0.1 ∙ is_long ∙ sym is.0.1
+          past_copies refl
+          returning refl
+          leaving [ "ended" ] refl (
+              choosing _ nil (
+                add_emp
+                ⨾ mono (scalar_owned G Ty.unit Value.unit) (
+                    to_clause λ π e.
+                      ends_as (decode x.T.decode) π old filled is_as_long e
+                      ∙ decoded_full x.T.decode π (unlisted new))))

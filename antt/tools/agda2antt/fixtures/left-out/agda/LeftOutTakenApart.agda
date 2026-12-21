@@ -1,31 +1,24 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-{-# OPTIONS --with-K --erasure #-}
--- A record argument that a clause matches inside is taken apart: the converter gives a private helper
--- the record's fields as arguments of its own (src/uncurry.rs). Not if the argument has a mark, which
--- the fields would not have: 'go' keeps its argument, with the hole.
-module LeftOutTakenApart where
+-- A module that imports types which come out with holes. It names their constructors, so its import
+-- line does; the types are declared all the same, so antt refuses only what depends on them, and
+-- 'untouched' is admitted.
+module LeftOutUse where
 open import Base
+open import LeftOut
 
-record Pair (A B : Set) : Set where
-  constructor _,_
-  field
-    fst : A
-    snd : B
+z : W
+z = w0 zero
 
-data One : Set where
-  one : One
+q : Sq
+q = sq zero refl
 
-f : ℕ → ℕ
-f n = go (zero , one)
-  where
-  go : (@0 p : Pair ℕ One) → ℕ
-  go (a , one) = n
+r : E2
+r = e2 lzero
 
--- whole: no mark, and taken apart
-f′ : ℕ → ℕ
-f′ n = go (zero , one)
-  where
-  go : (p : Pair ℕ One) → ℕ
-  go (a , one) = n
+t : D lzero
+t = d (c ℕ)
+
+untouched : ℕ
+untouched = suc zero

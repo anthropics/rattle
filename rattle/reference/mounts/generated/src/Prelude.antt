@@ -1,6 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-pub data Result (T E : Type 0) : Type 0 where
-  Ok : T → Result T E
-  Err : E → Result T E
+{
+  "name": "MountedLemmas",
+  "mounts": {
+    "RattleLemmas": ".",
+    "RattleTriples": "../triples",
+    "RattleIeee": "../../../logic/semantics/ieee",
+    "RattleIntegers": "../../../logic/semantics/integers",
+    "RattleLanguage": "../../../logic/semantics/language",
+    "native": "../../../antt/lib/native",
+    "std": "../../../antt/lib",
+    "text": "../../../antt/lib/native-text"
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ]
+}

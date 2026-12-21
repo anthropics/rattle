@@ -1,13 +1,8 @@
-{
- "functions": [
-  "dp"
- ],
- "verdict": "admitted",
- "rules": [
-  "11.8, 1: a part z t̄ of an infinitary field",
-  "11.6",
-  "11.5"
- ],
- "derivation": "ind t (the one call descends at column 1, depth one, at the split variable); reach empty; Δ₂ = b is bound again by position; the call dp (g b) (suc b) ↦ h b' (suc b').",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, T, lf, nd
+
+abbrev pub dp : T → ℕ → ℕ
+dp lf b = b
+dp (nd g) b = suc (dp (g b) (suc b))

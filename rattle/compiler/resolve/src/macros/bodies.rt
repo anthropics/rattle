@@ -1,306 +1,239 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Macros that a body defines, and calls that write items into one.
-//!
-//! Every item has to be known before any body is checked. So if a body's calls may write one, they are
-//! expanded early, with those in its item's header.
+//! Finding the macro that a path names.
 
-use super::imports::{BlockImport, add_block_crate, add_block_imports};
-use crate::Error;
-use crate::collect::blocks::{covers, parse_hoisted};
-use crate::error::{Outcome, at};
+use super::Found;
+use super::bodies::{Local, local_at};
+use super::imports::{BlockImport, through_blocks};
+use super::whereabouts::{Whereabouts, module_path};
+use crate::collect::blocks::Blocks;
+use crate::names::{Namespace, Position, Target, dollar_crate};
+use crate::{Definitions, Error};
 use base::{ItemId, Name, Span};
-use expansion::{Macro, Writers};
-use syntax::{Body, Call, InnerItem, Input, Item, ItemKind, Path, Scratch, TokenKind};
+use expansion::{Conditions, Expander, Macro, Origins, Question, Scope};
+use syntax::{Input, Origin, ParsedFile};
 
-/// A `macro_rules!` in one of the blocks of the item that is being expanded.
+/// Finds macros from one module.
 #[derive(Drop)]
-pub(super) struct Local {
-    name: Name,
-    /// It is in scope from here to the end of its block.
-    start: u32,
-    end: u32,
-    rules: Macro,
+pub(super) struct Finder<'d> {
+    definitions: &'d Definitions,
+    home: ItemId,
+    /// If it is for a body, that body's blocks with items.
+    pub(super) blocks: Blocks,
+    /// The innermost of those around the call, or else `home`.
+    module: ItemId,
+    place: Option<Position>,
+    /// The item's own macros, and where the call is among them.
+    locals: &'d [Local],
+    position: u32,
+    /// The item's own, if its blocks have no modules yet.
+    imports: &'d [BlockImport],
+    /// If it is for a body, what the paths of that body's items start with.
+    pub(super) body: Option<String>,
+    pub(super) whereabouts: Option<Whereabouts<'d>>,
+    pub(super) found: Vec<Found>,
+    pub(super) reads: Vec<ItemId>,
+    /// If not, they count as a header's.
+    pub(super) are_reads_kept: bool,
+    /// Why the first path that led to none did.
+    failure: Option<Error>,
 }
 
-/// Offsets count as those of the item's calls do, by which the item starts at `origin`.
-#[derive(Drop)]
-pub(super) struct Locals {
-    root: ItemId,
-    origin: u32,
-    pub(super) all: Vec<Local>,
-    pub(super) imports: Vec<BlockImport>,
-}
-
-impl Locals {
-    pub(super) fn new(root: ItemId, origin: u32) -> Self {
-        Locals {
-            root,
-            origin,
-            all: Vec::new(),
-            imports: Vec::new(),
+impl<'d> Finder<'d> {
+    pub(super) fn new(
+        definitions: &'d Definitions,
+        module: ItemId,
+        place: Option<Position>,
+        locals: &'d [Local],
+        imports: &'d [BlockImport],
+    ) -> Self {
+        Finder {
+            definitions,
+            home: module,
+            blocks: Blocks::none(),
+            module,
+            place,
+            locals,
+            position: 0,
+            imports,
+            whereabouts: None,
+            body: None,
+            found: Vec::new(),
+            reads: Vec::new(),
+            are_reads_kept: false,
+            failure: None,
         }
     }
 
-    pub(super) fn add_body(&mut self, body: &Body<'_>, start: u32) -> Outcome<()> {
-        self.add_all(body.items(), &body.block().all_with_items(), start)
-    }
-
-    pub(super) fn add_constants(&mut self, item: Item<'_>) -> Outcome<()> {
-        let items = item.inner_items();
-        if items.is_empty() {
-            return Ok(());
-        }
-        self.add_all(items, &item.blocks_with_items(), 0)
-    }
-
-    fn add_all(&mut self, items: Vec<InnerItem<'_>>, blocks: &[Span], offset: u32) -> Outcome<()> {
-        for item in items {
-            let start = item.span().start();
-            let block = block_around(blocks, start);
-            let shifted = Span::new(offset.saturating_add(block.start()), block.len());
-            self.add(item.written(), offset.saturating_add(start), shifted)?;
-        }
-        Ok(())
-    }
-
-    fn add(&mut self, written: Input<'_>, start: u32, block: Span) -> Outcome<()> {
-        let text = written.as_str();
-        if !text.contains("macro_rules") && !may_be_use(written) && !has_token(written, "extern") {
-            return Ok(());
-        }
-
-        let (file, _) = parse_hoisted(written, start, 0)?;
-        if file.file().items().len() > 1 {
-            return Err((
-                Span::new(start, 0),
-                Error::Syntax(syntax::Error::UnendedItem),
-            ));
-        }
-        let Some(item) = file.file().items().get(0) else {
-            return Ok(());
+    /// Such a macro may be used only as one of `locals`, which know the variables that it sees.
+    fn is_in_own_body(&self, id: ItemId) -> bool {
+        let Some(prefix) = &self.body else {
+            return false;
         };
-        if let ItemKind::Use(import) = item.kind() {
-            add_block_imports(import, block, &mut self.imports);
-        } else if let ItemKind::ExternCrate { name, alias } = item.kind() {
-            add_block_crate(name, alias.unwrap_or(name), block, &mut self.imports);
-        } else if let ItemKind::MacroRules { name, rules } = item.kind() {
-            let compiled = Macro::local(
-                self.root,
-                rules.input(),
-                start.saturating_sub(self.origin),
-            );
-            self.all.push(Local {
-                name: Name::new(name.as_str()),
-                start,
-                end: block.start().saturating_add(block.len()),
-                rules: at(Span::new(start, 0), compiled.map_err(Error::Macro))?,
-            });
-        }
-        Ok(())
+        matches!(self.definitions.paths.get(id), Some(path) if path.starts_with(prefix.as_str()))
     }
-}
 
-fn may_be_use(item: Input<'_>) -> bool {
-    match item.kind_after(0) {
-        TokenKind::Pound | TokenKind::Pub => has_token(item, "use"),
-        first => first == TokenKind::Use,
+    pub(super) fn into_found(self) -> Vec<Found> {
+        let Finder { found, .. } = self;
+        found
     }
-}
 
-/// The innermost of the blocks around a position.
-fn block_around(blocks: &[Span], position: u32) -> Span {
-    let mut nearest = Span::new(0, u32::MAX);
-    for &block in blocks {
-        if covers(block, position) && block.len() < nearest.len() {
-            nearest = block;
+    pub(super) fn explain(&self, error: expansion::Error) -> Error {
+        let reason = self.failure.unwrap_or(Error::UnknownName);
+        if error == expansion::Error::UnknownMacro && reason != Error::UnknownName {
+            reason
+        } else {
+            Error::Macro(error)
         }
     }
-    nearest
-}
 
-pub(super) fn local_at<'m>(locals: &'m [Local], name: &str, position: u32) -> Option<&'m Macro> {
-    let mut last: Option<&Local> = None;
-    for local in locals {
-        if local.name.as_str() == name
-            && local.start < position
-            && position < local.end
-            && !matches!(last, Some(other) if local.start < other.start)
+    pub(super) fn follow(&mut self, path: &[(Name, Origin)]) -> Result<ItemId, Error> {
+        let (names, mut reached) = (self.definitions.names(), self.module);
+        for index in 0..path.len() {
+            let (name, origin) = (path[index].0.as_str(), path[index].1);
+            let namespace = if index + 1 == path.len() {
+                Namespace::Macros
+            } else {
+                Namespace::Types
+            };
+
+            self.note_reads(reached, name, path.len() == 1);
+            let target = if index == 0 {
+                self.first(name, origin, namespace)
+            } else {
+                names.next(self.module, reached, name, namespace)
+            };
+            reached = target?.id();
+        }
+        self.note_read(reached);
+        Ok(reached)
+    }
+
+    /// A glob can't hide an outer name, a crate or the prelude from a call.
+    fn first(&self, name: &str, origin: Origin, namespace: Namespace) -> Result<Target, Error> {
+        let (names, is_alone) = (self.definitions.names(), namespace == Namespace::Macros);
+        if let Some(root) = dollar_crate(origin, namespace) {
+            return Ok(root);
+        }
+
+        let mut found = names.first(self.module, name, namespace);
+        if is_alone {
+            found = names.with_rules(self.module, self.place, name, found);
+        }
+        let target = found?;
+        if names.glob_hides(self.module, name, namespace)
+            && !(is_alone && names.sees_rules(self.module, self.place, name, target.id()))
         {
-            last = Some(local);
+            return Err(Error::AmbiguousName);
+        }
+        Ok(target)
+    }
+
+    /// What `std`'s macro with this name adds next to an item, or `alloc`'s if the crate has no `std`.
+    pub(super) fn beside(
+        &mut self,
+        name: &str,
+        arguments: Input<'_>,
+        span: Span,
+    ) -> Result<(ParsedFile, Origins), (Span, expansion::Error)> {
+        let definitions = self.definitions;
+        for library in ["std", "alloc"] {
+            if definitions.krate() == library || definitions.names().dependency(library).is_some() {
+                let limits = definitions.items().limits();
+                return Expander::beside(self, library, name, arguments, span, limits);
+            }
+        }
+        Err((span, expansion::Error::UnknownMacro))
+    }
+
+    /// It tries the item's own imports first.
+    fn guess(&mut self, path: &[(Name, Origin)]) -> Result<ItemId, Error> {
+        for outer in &through_blocks(self.imports, self.position, path) {
+            if let Ok(id) = self.follow(outer) {
+                return Ok(id);
+            }
+        }
+        self.follow(path)
+    }
+
+    /// A name alone is looked for in the outer modules too, and any name around a block.
+    fn note_reads(&mut self, mut module: ItemId, name: &str, is_alone: bool) {
+        self.note_read(module.child(name));
+        while (is_alone || self.definitions.names().is_block(module))
+            && let Some(parent) = self.definitions.names().parent(module)
+        {
+            module = parent;
+            self.note_read(module.child(name));
         }
     }
-    Some(&last?.rules)
-}
 
-/// The bodies of an item or of its members that have to be expanded early, and where each starts.
-pub(crate) fn early_bodies<'s>(writers: &Writers, item: Item<'s>) -> Vec<(Body<'s>, u32)> {
-    let mut bodies = Vec::new();
-    let members = match item.kind() {
-        ItemKind::Impl(it) => it.members(),
-        ItemKind::Trait(it) => it.members(),
-        _ => {
-            bodies.extend(early_body(writers, item));
-            return bodies;
-        }
-    };
-    for index in 0..members.len() {
-        bodies.extend(early_body(writers, members.element(index)));
-    }
-    bodies
-}
-
-fn early_body<'s>(writers: &Writers, item: Item<'s>) -> Option<(Body<'s>, u32)> {
-    let ItemKind::Function(function) = item.kind() else {
-        return None;
-    };
-    let written = function.body()?;
-    if !may_call(written.as_str()) {
-        return None;
-    }
-
-    // A header's constant may run a `const fn`, so its lines have to be known by then.
-    let asks_early = item.is_const() && writers.may_ask(written.input());
-    if !asks_early && !writers.may_be_in(written.input()) {
-        return None;
-    }
-
-    let body = syntax::parse_body_text(written, &mut Scratch::new()).ok()?;
-    if (asks_early && body.has_calls()) || may_write_items(writers, &body) {
-        Some((body, written.span().start()))
-    } else {
-        None
-    }
-}
-
-/// Whether a bracket or a comment follows a `!`. This is much faster than parsing.
-fn may_call(text: &str) -> bool {
-    let mut rest = text;
-    while let Some((_, after)) = rest.split_once('!') {
-        if matches!(after.trim_start().bytes().next(), Some(b'(' | b'[' | b'{' | b'/')) {
-            return true;
-        }
-        rest = after;
-    }
-    false
-}
-
-fn may_write_items(writers: &Writers, body: &Body<'_>) -> bool {
-    let calls = body.calls();
-    for call in &calls {
-        if writers.may_write(call.written) && !may_be_from_inner_module(body, call.path) {
-            return true;
+    fn note_read(&mut self, key: ItemId) {
+        self.reads.push(key);
+        if !self.are_reads_kept {
+            self.definitions.header_reads.note(key);
         }
     }
-    !calls.is_empty() && (defines_writer(writers, body) || renames_writer(writers, body))
 }
 
-/// Such a macro can be found only when the body is checked.
-fn may_be_from_inner_module(body: &Body<'_>, path: Path<'_>) -> bool {
-    let Some(name) = path.as_ident() else {
-        return false;
-    };
+impl<'d> Scope<'d> for Finder<'d> {
+    fn conditions(&self) -> Conditions<'d> {
+        let definitions = self.definitions;
+        definitions
+            .settings
+            .conditions_in(definitions.names(), self.home)
+    }
 
-    for item in body.items() {
-        if may_be_use(item.written()) && has_token(item.written(), name.as_str()) {
-            return has_module(body);
+    fn answer(&self, question: &Question) -> Result<String, expansion::Error> {
+        if matches!(question, Question::Module) {
+            return Ok(module_path(self.definitions, self.home));
+        }
+        match &self.whereabouts {
+            Some(it) => it.answer(question),
+            None => Err(expansion::Error::NeedsSource),
         }
     }
-    false
-}
 
-fn renames_writer(writers: &Writers, body: &Body<'_>) -> bool {
-    for item in body.items() {
-        if may_be_use(item.written()) && writers.is_renamed_in(item.written()) {
-            return !has_module(body);
+    fn macros_from(&self, name: &str, is_marked: bool) -> Vec<String> {
+        let module = self.home.child(name);
+        self.definitions.uncertain_macros.leaving(module, is_marked)
+    }
+
+    fn move_to(&mut self, call: Span) {
+        self.position = call.start();
+        self.module = match self.blocks.at(call.start()) {
+            Some(path) => path.id(),
+            None => self.home,
+        };
+    }
+
+    fn find(&mut self, path: Vec<(Name, Origin)>) -> Option<&'d Macro> {
+        if path.len() == 1
+            && let Some(local) = local_at(self.locals, path[0].0.as_str(), self.position)
+        {
+            return Some(local);
         }
-    }
-    false
-}
 
-fn has_module(body: &Body<'_>) -> bool {
-    for item in body.items() {
-        if has_token(item.written(), "mod") {
-            return true;
+        match self.guess(&path) {
+            Ok(id) if self.is_in_own_body(id) => None,
+            Ok(id) => {
+                self.found.push(Found {
+                    path,
+                    id,
+                    call: self.position,
+                });
+                let definitions = self.definitions;
+                let rules = definitions.macros.get(&id)?.rules();
+                if rules.is_none() {
+                    let error = Error::Macro(expansion::Error::MalformedRules);
+                    self.failure = self.failure.or(Some(error));
+                }
+                rules
+            }
+            Err(error) => {
+                self.failure = self.failure.or(Some(error));
+                None
+            }
         }
-    }
-    false
-}
-
-fn has_token(item: Input<'_>, name: &str) -> bool {
-    let Some(tokens) = item.tokens() else {
-        return false;
-    };
-    tokens.iter().any(|it| it.1.spelling() == name)
-}
-
-fn defines_writer(writers: &Writers, body: &Body<'_>) -> bool {
-    for item in body.items() {
-        if is_writer(writers, item.written()) {
-            return true;
-        }
-    }
-    false
-}
-
-fn is_writer(writers: &Writers, written: Input<'_>) -> bool {
-    if written.as_str().contains("macro_rules")
-        && let Ok((file, _)) = &parse_hoisted(written, 0, 0)
-        && let Some(item) = file.file().items().get(0)
-        && let ItemKind::MacroRules { rules, .. } = item.kind()
-    {
-        return writers.may_write(rules.input());
-    }
-    false
-}
-
-/// The calls of an item and of these bodies in it, in order, each with the item's text around it.
-pub(super) fn all_calls<'a>(
-    item: Item<'a>,
-    bodies: &'a [(Body<'_>, u32)],
-) -> Option<Vec<Call<'a>>> {
-    if bodies.is_empty() {
-        return Some(item.calls());
-    }
-
-    let (origin, mut placed) = (item.span().start(), Vec::new());
-    place_calls(item.calls(), 0, 0, &mut placed);
-    for (body, start) in bodies {
-        place_calls(
-            body.calls(),
-            start.saturating_sub(origin) as usize,
-            *start,
-            &mut placed,
-        );
-    }
-    placed.sort_by_key(|it| it.0);
-
-    let (input, mut calls, mut end) = (item.written(), Vec::new(), 0);
-    for (start, mut call) in placed {
-        call.before = input.between(end, start)?;
-        end = start.saturating_add(call.written.as_str().len());
-        call.after = input.between(end, input.as_str().len())?;
-        if input.between(start, end)?.as_str() != call.written.as_str() {
-            return None;
-        }
-        calls.push(call);
-    }
-    Some(calls)
-}
-
-/// Adds each call with its offset in the item. Their text starts at `position` there, and their spans
-/// count from `start` in the file.
-fn place_calls<'a>(
-    calls: Vec<Call<'a>>,
-    mut position: usize,
-    start: u32,
-    out: &mut Vec<(usize, Call<'a>)>,
-) {
-    for mut call in calls {
-        call.span = Span::new(call.span.start().saturating_add(start), call.span.len());
-        position = position.saturating_add(call.before.as_str().len());
-        out.push((position, call));
-        position = position.saturating_add(call.written.as_str().len());
     }
 }

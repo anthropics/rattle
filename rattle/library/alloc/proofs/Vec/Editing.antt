@@ -1,83 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the tactic leaves of the methods that move elements about.
+-- Making a vector, or a block of slots, that has no room.
 from RattleGenerated.Prelude use ThisTarget
-mod Editing {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_end, at_front
-use Rattle.alloc.crate.needs {𝓁} as needs
-from Rattle.alloc.specs.Vec use Makes, swap_remove
-from native.List use
-    get_or, get_or-append_right, length, lengths, set, set_of_length-le, take-set, take_left
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+mod Empty {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.alloc.contracts {𝓁} as contracts
+use Rattle.alloc.crate.goals {𝓁} as goals
+from Rattle.alloc.crate.proofs.Slot.Laws {𝓁} use Slots, slots_in
+from Rattle.alloc.crate.proofs.Vec.Calls {𝓁} use to_dangling_address
+from Rattle.alloc.crate.proofs.Vec.Laws {𝓁} use opening
+from Rattle.alloc.crate.proofs.Vec.Lent {𝓁} use global
+from Rattle.alloc.crate.proofs.Vec.Moving {𝓁} use Global, global_in, global_type
+use Rattle.alloc.crate.src
+from Rattle.alloc.specs.Lemmas.EmptyVec {𝓁} use no_room_at
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use rewriting_latest
+from Rattle.core.specs.Lemmas.Steps.Calling {𝓁} use calling_at
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered
+from Rattle.core.specs.Lemmas.Written use with_clause
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Steps {𝓁, 𝓁} use implementing, leaving
+from RattleDescriptions.DataType {𝓁} use fields_use
+from RattleLanguage.Value use Pointer, no_provenance, ptr
+from RattleOwnership.Model use listed
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use a_usize, slice_value
+from RattleSep.Statements.Copies {𝓁} use converting, past_copies
+from RattleSep.Statements.Scalars use as_non_null
+from RattleSep.Statements.Steps {𝓁} use assigning, returning
+from RattleSep.Statements.Symbolic use directly
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, itself, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
+from RattleTyping.Givens {𝓁} use use_among
+from std.List use [], ◌∷◌
+from std.Option use none
+from std.Path use refl
 
-mod _ {A : Type 0} where
-  set_last : (list : List A) (x y : A) → set (list ++ [ x ]) (length list) y ≡ list ++ [ y ]
-  set_last [] _ _ = refl
-  set_last (z ∷ rest) x y = ap (λ it. z ∷ it) (set_last rest x y)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub vec-impl-Vec-T-new-by_hand : goals.vec-impl-Vec-T-new
+  vec-impl-Vec-T-new-by_hand G B x uses _ _ =
+      let T = x.T.name in
+      let used = goals.vec-impl-Vec-T-new-uses in
+      let vecs = opening G B used uses global T Global _ refl refl refl in
+      let is_plain = use_among G B.callees used uses (fields_use global_type) refl in
+      implementing src.vec-impl-Vec-T-new [ concrete_of T ]
+        (goal_contract contracts.vec-impl-Vec-T-new-contract none B x) (known_by G B.callees used uses)
+        refl refl
+        λ _ τ t _ suits. do
+          let instance calm = entered B t suits
+          _ ←
+              calling_at directly (to_dangling_address G B τ t suits used uses x.T refl) []
+                "address" refl itself
+          (address, is_address, dangles) ← obtain "address" itself
+          rewriting_latest refl is_address
+          let p : Pointer = record { address = address; provenance = no_provenance }
+          past_copies refl
+          assigning refl
+          converting refl (as_non_null dangles.1) refl
+          let no_room = no_room_at T p 0 refl dangles
+          assigning refl
+          assigning refl
+          assigning refl
+          returning refl
+          leaving [] refl (
+              choosing _ (listed []) (
+                give no_room
+                ⨾ on_left _
+                ⨾ add_emp
+                ⨾ add_emp
+                ⨾ give (omega, (no_room.1).0)
+                ⨾ global_in G is_plain vecs p 0 0 [] refl
+                ⨾ with_clause λ _. refl))
 
-  swap_with_last : (list : List A) (last : A) (index : ℕ) (x : A)
-      → set list index last ≡ swap_remove (list ++ [ last ]) index x
-  swap_with_last list last index x =
-      let len : length (list ++ [ last ]) - 1 ≡ length list = grind only lengths in
-      let found : get_or (list ++ [ last ]) (length list) x ≡ last =
-          grind only (get_or-append_right list [ last ] x (length list)) in
-      grind only (len, found, take-set (length list) (list ++ [ last ]) index last,
-        take_left list [ last ])
-
-pub vec-editing-impl-Vec-T-A-push_mut-returns :
-    needs.vec-editing-impl-Vec-T-A-push_mut-returns-goal
-vec-editing-impl-Vec-T-A-push_mut-returns _ known =
-    grind (lengths, at_end known.args.self.old known.args.value)
-
-pub vec-editing-impl-Vec-T-A-push_mut-returns-clause-writes_back :
-    needs.vec-editing-impl-Vec-T-A-push_mut-returns-clause-writes_back-goal
-vec-editing-impl-Vec-T-A-push_mut-returns-clause-writes_back _ known =
-    grind (lengths, set_last known.args.self.old known.args.value known.unwrap.result.new)
-
-pub vec-editing-impl-Vec-T-A-swap_remove-returns-then-index-len :
-    needs.vec-editing-impl-Vec-T-A-swap_remove-returns-then-index-len-goal
-vec-editing-impl-Vec-T-A-swap_remove-returns-then-index-len _ known =
-    grind (lengths, at_end known.args.self.new known.remove_last-last.result)
-
-pub vec-editing-impl-Vec-T-A-swap_remove-returns-then-index-len-clause-rest :
-    needs.vec-editing-impl-Vec-T-A-swap_remove-returns-then-index-len-clause-rest-goal
-vec-editing-impl-Vec-T-A-swap_remove-returns-then-index-len-clause-rest _ known =
-    let last = known.remove_last-last.result in
-    grind (lengths, swap_with_last known.args.self.new last known.args.index last,
-      set_of_length-le known.args.self.new known.args.index last)
-
-pub vec-editing-impl-Vec-T-A-swap_remove-returns :
-    needs.vec-editing-impl-Vec-T-A-swap_remove-returns-goal
-vec-editing-impl-Vec-T-A-swap_remove-returns _ known =
-    grind (lengths,
-      at_front known.borrow-remove_last.new [ known.remove_last-last.result ] known.args.index)
-
-pub vec-editing-impl-Vec-T-A-swap_remove-returns-clause-rest :
-    needs.vec-editing-impl-Vec-T-A-swap_remove-returns-clause-rest-goal
-vec-editing-impl-Vec-T-A-swap_remove-returns-clause-rest _ known =
-    grind (swap_with_last known.borrow-remove_last.new known.remove_last-last.result
-      known.args.index known.replace.result)
-
-pub vec-editing-impl-Vec-T-A-resize_with-loop-missing-init :
-    needs.vec-editing-impl-Vec-T-A-resize_with-loop-missing-init-goal
-vec-editing-impl-Vec-T-A-resize_with-loop-missing-init _ known =
-    (grind lengths, [], grind append-nil, λ _ makes. makes)
-
-pub vec-editing-impl-Vec-T-A-resize_with-loop-missing-preserved :
-    needs.vec-editing-impl-Vec-T-A-resize_with-loop-missing-preserved-goal
-vec-editing-impl-Vec-T-A-resize_with-loop-missing-preserved g known =
-    let (_, made, _, then) = known.loop-missing.invariant in
-    let x = known.make.result in
-    (grind lengths, made ++ [ x ], grind append_assoc, λ more makes.
-      subst (Makes g.F-FnMut.post known.args.make) (sym (append_assoc made [ x ] more))
-        (then (x ∷ more) (known.borrow-make.new, known.make.ensures.value, makes)))
-
-pub vec-editing-impl-Vec-T-A-resize_with-returns-clause-elements :
-    needs.vec-editing-impl-Vec-T-A-resize_with-returns-clause-elements-goal
-vec-editing-impl-Vec-T-A-resize_with-returns-clause-elements g known =
-    let (_, made, is_made, then) = known.loop-missing.invariant in
-    (made, subst (Makes g.F-FnMut.post known.args.make) (append-nil made) (then [] tt),
-      known.end-self ∙ is_made)
+  pub vec-block-impl-Slots-T-2-new-by_hand : goals.vec-block-impl-Slots-T-2-new
+  vec-block-impl-Slots-T-2-new-by_hand G B x uses _ _ =
+      let T = x.T.name in
+      let used = goals.vec-block-impl-Slots-T-2-new-uses in
+      let blocks = use_among G B.callees used uses contracts.vec-block-Slots-ownership refl in
+      implementing src.vec-block-impl-Slots-T-2-new [ concrete_of T ]
+        (goal_contract contracts.vec-block-impl-Slots-T-2-new-contract none B x)
+        (known_by G B.callees used uses) refl refl
+        λ _ τ t _ suits. do
+          let instance calm = entered B t suits
+          _ ←
+              calling_at directly (to_dangling_address G B τ t suits used uses x.T refl) []
+                "address" refl itself
+          (address, is_address, dangles) ← obtain "address" itself
+          rewriting_latest refl is_address
+          let p : Pointer = record { address = address; provenance = no_provenance }
+          past_copies refl
+          assigning refl
+          converting refl (as_non_null dangles.1) refl
+          let no_room = no_room_at T p 0 refl dangles
+          assigning refl
+          returning refl
+          leaving [] refl (
+              choosing _ (listed []) (
+                give no_room
+                ⨾ on_left _
+                ⨾ add_emp
+                ⨾ give (λ has_room. absurd (omega only has_room), (refl, refl), (no_room.1).0)
+                ⨾ slots_in blocks T (listed []) (slice_value (concrete_of (Slots T)) (ptr p) (a_usize 0))
+                ⨾ with_clause λ _. refl))

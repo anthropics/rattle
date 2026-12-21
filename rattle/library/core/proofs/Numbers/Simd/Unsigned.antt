@@ -1,346 +1,79 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The goals of `simd/exact.rt`, for unsigned lanes.
+-- The proofs of `simd/views.rt`.
 from RattleGenerated.Prelude use ThisTarget
-mod Unsigned {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.core.crate.needs {𝓁} as needs
-from Rattle.core.crate.proofs.Numbers.Simd.Overflow use
-    Below, all_fit, exactly, is_result, overflows, unsigned_difference, unsigned_product,
-    unsigned_sum
-from Rattle.core.specs.Lemmas.Numbers.Lanes use in_both
-from RattleLanguage.Syntax use u16, u32, u64, u8
-from std.Logic use inr
-from std.Path use ◌∙◌
+mod Views {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.core.contracts {𝓁} as contracts
+use Rattle.core.crate.goals {𝓁} as goals
+use Rattle.core.crate.src
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use slices_used
+from Rattle.core.specs.Lemmas.Written use with_clause
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Steps use implementing
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleDescriptions.Use {𝓁} use Use, ownership
+from RattleLanguage.Types use a_const
+from RattleOwnership.Model use left_of
+from RattleOwnership.Name {𝓁} use concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use first_value
+from RattleSep.Statements.Copies {𝓁} use past_copies
+from RattleSep.Statements.Steps {𝓁} use returning
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use first, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
+from RattleTypes.Builtin.Simd {𝓁} use simd_type
+from RattleTypes.Lifetime use meet_left
+from RattleTyping.Givens {𝓁} use use_among
+from RattleTyping.Rules.Vectors.Arrays {𝓁} use mut_as_array, ref_as_array
+from std.List use [], ◌∷◌
+from std.Option use none
+from std.Path use refl
 
--- ---- `u8`
+abbrev pub owns_vectors : Use
+owns_vectors = ownership contracts.simd-Simd-head.id λ D. simd_type ⦃D = D⦄
 
-pub simd-exact-impl-Simd-u8-N-strict_add-abort-allowed :
-    needs.simd-exact-impl-Simd-u8-N-strict_add-abort-allowed-goal
-simd-exact-impl-Simd-u8-N-strict_add-abort-allowed _ it _ = inr (
-    overflows
-      (in_both (Below u8) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u8) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub simd-views-impl-Simd-T-N-as_array-by_hand : goals.simd-views-impl-Simd-T-N-as_array
+  simd-views-impl-Simd-T-N-as_array-by_hand G B x uses _ _ =
+      let used = goals.simd-views-impl-Simd-T-N-as_array-uses in
+      implementing src.simd-views-impl-Simd-T-N-as_array [ concrete_of x.T.name, a_const x.N ]
+        (goal_contract contracts.simd-views-impl-Simd-T-N-as_array-contract none B x)
+        (known_by G B.callees used uses) refl refl
+        λ g τ _ lasts _. do
+          let instance builtins = G.runtime.builtins
+          let slices = slices_used G B.callees used uses refl
+          let defines = use_among G B.callees used uses owns_vectors refl
+          let live = ⊑_trans lasts (meet_left (g.0.ghost.0 0) B.witnesses.during)
+          let m = left_of g.0.models
+          have [ "pre" ] [ "vector" ] (first _ ⨾ first _)
+          update [ "vector", "alive" ] [ "array", "alive" ]
+              (ref_as_array τ live slices defines x.N x.T.name m (first_value g.0.values))
+          past_copies refl
+          returning refl
+          leaving [ "array" ] refl (choosing _ m (with_clause λ _. refl))
 
-pub simd-exact-impl-Simd-u8-N-strict_add-returns :
-    needs.simd-exact-impl-Simd-u8-N-strict_add-returns-goal
-simd-exact-impl-Simd-u8-N-strict_add-returns _ it =
-    is_result
-      (in_both (Below u8) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u8) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u8-N-strict_add-returns-clause-fits :
-    needs.simd-exact-impl-Simd-u8-N-strict_add-returns-clause-fits-goal
-simd-exact-impl-Simd-u8-N-strict_add-returns-clause-fits _ it =
-    all_fit
-      (in_both (Below u8) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u8) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u8-N-strict_sub-abort-allowed :
-    needs.simd-exact-impl-Simd-u8-N-strict_sub-abort-allowed-goal
-simd-exact-impl-Simd-u8-N-strict_sub-abort-allowed _ it _ = inr (
-    overflows
-      (in_both (Below u8) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u8) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is)
-
-pub simd-exact-impl-Simd-u8-N-strict_sub-returns :
-    needs.simd-exact-impl-Simd-u8-N-strict_sub-returns-goal
-simd-exact-impl-Simd-u8-N-strict_sub-returns _ it =
-    is_result
-      (in_both (Below u8) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u8) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u8-N-strict_sub-returns-clause-fits :
-    needs.simd-exact-impl-Simd-u8-N-strict_sub-returns-clause-fits-goal
-simd-exact-impl-Simd-u8-N-strict_sub-returns-clause-fits _ it =
-    all_fit
-      (in_both (Below u8) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u8) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u8-N-unchecked_add-returns :
-    needs.simd-exact-impl-Simd-u8-N-unchecked_add-returns-goal
-simd-exact-impl-Simd-u8-N-unchecked_add-returns _ it =
-    it.add.ensures.value
-    ∙ exactly
-        (in_both (Below u8) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_sum u8).is_exact it.requires
-
-pub simd-exact-impl-Simd-u8-N-unchecked_sub-returns :
-    needs.simd-exact-impl-Simd-u8-N-unchecked_sub-returns-goal
-simd-exact-impl-Simd-u8-N-unchecked_sub-returns _ it =
-    it.sub.ensures.value
-    ∙ exactly
-        (in_both (Below u8) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_difference u8).is_exact it.requires
-
-pub simd-exact-impl-Simd-u8-N-unchecked_mul-returns :
-    needs.simd-exact-impl-Simd-u8-N-unchecked_mul-returns-goal
-simd-exact-impl-Simd-u8-N-unchecked_mul-returns _ it =
-    it.mul.ensures.value
-    ∙ exactly
-        (in_both (Below u8) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_product u8) it.requires
-
--- ---- `u16`
-
-pub simd-exact-impl-Simd-u16-N-strict_add-abort-allowed :
-    needs.simd-exact-impl-Simd-u16-N-strict_add-abort-allowed-goal
-simd-exact-impl-Simd-u16-N-strict_add-abort-allowed _ it _ = inr (
-    overflows
-      (in_both (Below u16) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u16) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is)
-
-pub simd-exact-impl-Simd-u16-N-strict_add-returns :
-    needs.simd-exact-impl-Simd-u16-N-strict_add-returns-goal
-simd-exact-impl-Simd-u16-N-strict_add-returns _ it =
-    is_result
-      (in_both (Below u16) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u16) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u16-N-strict_add-returns-clause-fits :
-    needs.simd-exact-impl-Simd-u16-N-strict_add-returns-clause-fits-goal
-simd-exact-impl-Simd-u16-N-strict_add-returns-clause-fits _ it =
-    all_fit
-      (in_both (Below u16) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u16) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u16-N-strict_sub-abort-allowed :
-    needs.simd-exact-impl-Simd-u16-N-strict_sub-abort-allowed-goal
-simd-exact-impl-Simd-u16-N-strict_sub-abort-allowed _ it _ = inr (
-    overflows
-      (in_both (Below u16) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u16) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is)
-
-pub simd-exact-impl-Simd-u16-N-strict_sub-returns :
-    needs.simd-exact-impl-Simd-u16-N-strict_sub-returns-goal
-simd-exact-impl-Simd-u16-N-strict_sub-returns _ it =
-    is_result
-      (in_both (Below u16) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u16) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u16-N-strict_sub-returns-clause-fits :
-    needs.simd-exact-impl-Simd-u16-N-strict_sub-returns-clause-fits-goal
-simd-exact-impl-Simd-u16-N-strict_sub-returns-clause-fits _ it =
-    all_fit
-      (in_both (Below u16) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u16) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u16-N-unchecked_add-returns :
-    needs.simd-exact-impl-Simd-u16-N-unchecked_add-returns-goal
-simd-exact-impl-Simd-u16-N-unchecked_add-returns _ it =
-    it.add.ensures.value
-    ∙ exactly
-        (in_both (Below u16) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_sum u16).is_exact it.requires
-
-pub simd-exact-impl-Simd-u16-N-unchecked_sub-returns :
-    needs.simd-exact-impl-Simd-u16-N-unchecked_sub-returns-goal
-simd-exact-impl-Simd-u16-N-unchecked_sub-returns _ it =
-    it.sub.ensures.value
-    ∙ exactly
-        (in_both (Below u16) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_difference u16).is_exact it.requires
-
-pub simd-exact-impl-Simd-u16-N-unchecked_mul-returns :
-    needs.simd-exact-impl-Simd-u16-N-unchecked_mul-returns-goal
-simd-exact-impl-Simd-u16-N-unchecked_mul-returns _ it =
-    it.mul.ensures.value
-    ∙ exactly
-        (in_both (Below u16) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_product u16) it.requires
-
--- ---- `u32`
-
-pub simd-exact-impl-Simd-u32-N-strict_add-abort-allowed :
-    needs.simd-exact-impl-Simd-u32-N-strict_add-abort-allowed-goal
-simd-exact-impl-Simd-u32-N-strict_add-abort-allowed _ it _ = inr (
-    overflows
-      (in_both (Below u32) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u32) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is)
-
-pub simd-exact-impl-Simd-u32-N-strict_add-returns :
-    needs.simd-exact-impl-Simd-u32-N-strict_add-returns-goal
-simd-exact-impl-Simd-u32-N-strict_add-returns _ it =
-    is_result
-      (in_both (Below u32) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u32) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u32-N-strict_add-returns-clause-fits :
-    needs.simd-exact-impl-Simd-u32-N-strict_add-returns-clause-fits-goal
-simd-exact-impl-Simd-u32-N-strict_add-returns-clause-fits _ it =
-    all_fit
-      (in_both (Below u32) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u32) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u32-N-strict_sub-abort-allowed :
-    needs.simd-exact-impl-Simd-u32-N-strict_sub-abort-allowed-goal
-simd-exact-impl-Simd-u32-N-strict_sub-abort-allowed _ it _ = inr (
-    overflows
-      (in_both (Below u32) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u32) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is)
-
-pub simd-exact-impl-Simd-u32-N-strict_sub-returns :
-    needs.simd-exact-impl-Simd-u32-N-strict_sub-returns-goal
-simd-exact-impl-Simd-u32-N-strict_sub-returns _ it =
-    is_result
-      (in_both (Below u32) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u32) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u32-N-strict_sub-returns-clause-fits :
-    needs.simd-exact-impl-Simd-u32-N-strict_sub-returns-clause-fits-goal
-simd-exact-impl-Simd-u32-N-strict_sub-returns-clause-fits _ it =
-    all_fit
-      (in_both (Below u32) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u32) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u32-N-unchecked_add-returns :
-    needs.simd-exact-impl-Simd-u32-N-unchecked_add-returns-goal
-simd-exact-impl-Simd-u32-N-unchecked_add-returns _ it =
-    it.add.ensures.value
-    ∙ exactly
-        (in_both (Below u32) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_sum u32).is_exact it.requires
-
-pub simd-exact-impl-Simd-u32-N-unchecked_sub-returns :
-    needs.simd-exact-impl-Simd-u32-N-unchecked_sub-returns-goal
-simd-exact-impl-Simd-u32-N-unchecked_sub-returns _ it =
-    it.sub.ensures.value
-    ∙ exactly
-        (in_both (Below u32) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_difference u32).is_exact it.requires
-
-pub simd-exact-impl-Simd-u32-N-unchecked_mul-returns :
-    needs.simd-exact-impl-Simd-u32-N-unchecked_mul-returns-goal
-simd-exact-impl-Simd-u32-N-unchecked_mul-returns _ it =
-    it.mul.ensures.value
-    ∙ exactly
-        (in_both (Below u32) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_product u32) it.requires
-
--- ---- `u64`
-
-pub simd-exact-impl-Simd-u64-N-strict_add-abort-allowed :
-    needs.simd-exact-impl-Simd-u64-N-strict_add-abort-allowed-goal
-simd-exact-impl-Simd-u64-N-strict_add-abort-allowed _ it _ = inr (
-    overflows
-      (in_both (Below u64) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u64) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is)
-
-pub simd-exact-impl-Simd-u64-N-strict_add-returns :
-    needs.simd-exact-impl-Simd-u64-N-strict_add-returns-goal
-simd-exact-impl-Simd-u64-N-strict_add-returns _ it =
-    is_result
-      (in_both (Below u64) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u64) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u64-N-strict_add-returns-clause-fits :
-    needs.simd-exact-impl-Simd-u64-N-strict_add-returns-clause-fits-goal
-simd-exact-impl-Simd-u64-N-strict_add-returns-clause-fits _ it =
-    all_fit
-      (in_both (Below u64) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_sum u64) it.add-sum!.ensures.value it.saturating_add.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u64-N-strict_sub-abort-allowed :
-    needs.simd-exact-impl-Simd-u64-N-strict_sub-abort-allowed-goal
-simd-exact-impl-Simd-u64-N-strict_sub-abort-allowed _ it _ = inr (
-    overflows
-      (in_both (Below u64) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u64) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is)
-
-pub simd-exact-impl-Simd-u64-N-strict_sub-returns :
-    needs.simd-exact-impl-Simd-u64-N-strict_sub-returns-goal
-simd-exact-impl-Simd-u64-N-strict_sub-returns _ it =
-    is_result
-      (in_both (Below u64) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u64) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u64-N-strict_sub-returns-clause-fits :
-    needs.simd-exact-impl-Simd-u64-N-strict_sub-returns-clause-fits-goal
-simd-exact-impl-Simd-u64-N-strict_sub-returns-clause-fits _ it =
-    all_fit
-      (in_both (Below u64) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-        (it.ranges.other!-length, it.ranges.other!-lanes))
-      (unsigned_difference u64) it.sub-difference!.ensures.value it.saturating_sub.ensures.value
-      it.simd_ne.ensures.value it.any.ensures.value it.if-any.is
-
-pub simd-exact-impl-Simd-u64-N-unchecked_add-returns :
-    needs.simd-exact-impl-Simd-u64-N-unchecked_add-returns-goal
-simd-exact-impl-Simd-u64-N-unchecked_add-returns _ it =
-    it.add.ensures.value
-    ∙ exactly
-        (in_both (Below u64) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_sum u64).is_exact it.requires
-
-pub simd-exact-impl-Simd-u64-N-unchecked_sub-returns :
-    needs.simd-exact-impl-Simd-u64-N-unchecked_sub-returns-goal
-simd-exact-impl-Simd-u64-N-unchecked_sub-returns _ it =
-    it.sub.ensures.value
-    ∙ exactly
-        (in_both (Below u64) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_difference u64).is_exact it.requires
-
-pub simd-exact-impl-Simd-u64-N-unchecked_mul-returns :
-    needs.simd-exact-impl-Simd-u64-N-unchecked_mul-returns-goal
-simd-exact-impl-Simd-u64-N-unchecked_mul-returns _ it =
-    it.mul.ensures.value
-    ∙ exactly
-        (in_both (Below u64) _ _ _ (it.ranges.self!-length, it.ranges.self!-lanes)
-          (it.ranges.other!-length, it.ranges.other!-lanes))
-        (unsigned_product u64) it.requires
+  pub simd-views-impl-Simd-T-N-as_mut_array-by_hand : goals.simd-views-impl-Simd-T-N-as_mut_array
+  simd-views-impl-Simd-T-N-as_mut_array-by_hand G B x uses _ _ =
+      let used = goals.simd-views-impl-Simd-T-N-as_mut_array-uses in
+      implementing src.simd-views-impl-Simd-T-N-as_mut_array [ concrete_of x.T.name, a_const x.N ]
+        (goal_contract contracts.simd-views-impl-Simd-T-N-as_mut_array-contract none B x)
+        (known_by G B.callees used uses) refl refl
+        λ g τ _ lasts _. do
+          let instance builtins = G.runtime.builtins
+          let slices = slices_used G B.callees used uses refl
+          let defines = use_among G B.callees used uses owns_vectors refl
+          let live = ⊑_trans lasts (meet_left (g.0.ghost.0 0) B.witnesses.during)
+          let m = left_of g.0.models
+          have [ "pre" ] [ "vector" ] (first _ ⨾ first _)
+          update [ "vector", "alive" ] [ "array", "alive" ]
+              (mut_as_array τ live slices defines x.N x.T.name m (first_value g.0.values))
+          past_copies refl
+          returning refl
+          leaving [ "array" ] refl
+              (choosing _ m (with_clause λ _. record { value = refl; writes_back = refl }))

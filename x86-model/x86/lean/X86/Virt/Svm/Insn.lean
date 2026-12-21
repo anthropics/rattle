@@ -2,177 +2,224 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.System.Privileged
-public import X86.Insn.System.VirtualMachine
-public import X86.Virt.Svm.Avic
-public import X86.Virt.Svm.Check
-public import X86.Virt.Svm.Exit
+public import X86.Virt.Intercept
+public import X86.Virt.Svm.Insn
 
-/-! The SVM instructions. APM 2 15.5 and 15.17. -/
+/-! The instructions that an SVM host can intercept, each with the faults that come first.
+APM 2 15.8 to 15.11. -/
 
 @[expose] public section
 namespace X86
-open Insn Sem Virt
+open Insn Sem Virt Vmcb
 
-/-- A startup signal that came while INIT was held back may be lost. -/
-def setGif : Sem Unit := do
-  when (!(← regs).virt.gif) (maybe (writeApic fun a =>
-    if a.initPending then { a with sipiVector := none } else a))
-  setVirt fun v => { v with gif := true }
+def Insn.SvmOp.checks (op : SvmOp) : Sem Unit := faultsOf Req.isCheck op.exec
 
-namespace Vmcb
+def Insn.SvmOp.exitCode : SvmOp → Nat
+  | .vmrun _ => SvmExit.vmrun
+  | .vmmcall => SvmExit.vmmcall
+  | .vmload _ => SvmExit.vmload
+  | .vmsave _ => SvmExit.vmsave
+  | .stgi => SvmExit.stgi
+  | .clgi => SvmExit.clgi
+  | .skinit => SvmExit.skinit
 
-def address (size : Size16Up) : Sem PAddr := do
-  let a ← implicitAddress size
-  gpIf (!(← cpu).aligned 12 a)
-  pure a.toNat
+def Req.onlyReads : Req → Bool
+  | .translate _ _ | .load _ | .fence _ | .virt (.isRam _) => true
+  | q => q.isCheck
 
-/-- The parts of a page, as offset and size, that VMRUN may use: all but the fields of VMSAVE. -/
-def vmrunParts : List (Nat × Nat) :=
-  [(0, Save.fs), (Save.gdtr, 16), (Save.idtr, 16), (Save.tr + 16, Save.star - (Save.tr + 16)),
-   (Save.cr2, pageBytes - Save.cr2)]
+namespace SvmGuest
+variable (g : SvmGuest)
 
-/-- One part is leased. Some run picks the part that software goes on to change. -/
-def leaseBlock (a : PAddr) : Sem Unit := do
-  let x ← anyOf (0, hostArea) ((Save.es, Save.fs - Save.es) :: vmrunParts.drop 1)
-  lease (a + x.1) x.2
+def exitWith (code : Nat) (info1 info2 : Option (Bits 64)) : Sem Unit := do
+  vmExit (.svm ⟨code, info1, info2, some (← regs).rip, []⟩)
 
-/-- The area stays the processor's until its address is written again, as it may skip saving
-what has not changed. -/
-def saveHost (area : PAddr) : Sem Unit := do
-  checkLeases
-  when (← regs).virt.leases.isEmpty do
-    if ← shows .wholeSaveArea then occupy area pageBytes
-    else Sem.forM (fun x => occupy (area + x.1) x.2) vmrunParts
+/-- `assist` is reported only with decode assists, which a hypervisor may hide in part. -/
+def exitAfter (first : Sem Unit) (code : Nat) (assist : Option (Bits 64)) : Sem Unit :=
+  when (g.vmcb.intercepts code) do
+    first
+    let c ← cpu
+    let hidden ← anyBoolIf (assist.isSome && c.has .hypervisor && !c.has .decodeAssists)
+    exitWith code (if c.has .decodeAssists || hidden then assist else none) none
 
-/-- An exit writes these even if the guest has not changed them. -/
-def alwaysWritten : List Nat :=
-  [attrib Save.cs, Save.cpl, Save.rflags, Save.rip, Save.rsp, Save.ssp, Save.isstAddr,
-   Save.debugCtl, Save.specCtrl] ++ branchFields
+def exitFirst (code : Nat) : Sem Unit := g.exitAfter (pure ()) code none
 
-def adjustments (raw : Vmcb) (loaded : List Slot) : List (Nat × Bits 64) :=
-  (loaded.filter fun x => raw.fill [x] != raw && !alwaysWritten.contains x.offset).map
-    fun x => (x.offset, x.value)
+def allFaults (i : Instr) : Sem Unit := faultsOf Req.onlyReads i.dispatch
 
-/-- Compares with the last exit of a guest with this ASID, if it ran. -/
-def checkFlushed (v : Vmcb) (cached : List (PAddr × Vmcb)) : Sem Unit := do
-  let last := cached.find? fun x => x.2.guestAsid == v.guestAsid
-  let ran := last.filter fun x => (x.2.word exitCode).toNat != SvmExit.invalid
-  let needs := fun d => do misusedIf (← showsIf d (← ask (.virt (.caches v.guestAsid))))
-  let wp := fun (x : Vmcb) => (Cr0.ofBits (x.word Save.cr0)).wp
-  when (!ran.any fun x => v.samePaging x.2) (needs .controlsNeedFlush)
-  when (ran.any fun x => wp v != wp x.2) (needs .writeProtectNeedsFlush)
+def addressBits (size : Size16Up) (seg : Seg) : Bits 6 :=
+  Bits.ofNat 6 (8 * seg.number + size.bytes / 2)
 
-/-- With xAVIC, the page of any sibling that ran here since a flush may still be reached.
-APM 2 15.29.4.3 names only the last one. -/
-def checkSiblings (v : Vmcb) : Sem Unit := do
-  let own : AvicPages := ⟨v.frame physicalTable, v.frame nestedCr3, (v.word backingPage).toNat⟩
-  let others := (← regs).virt.entered.filter fun x =>
-    x != own && v.tlbCommand != 1 && (v.tlbCommand != 3 || !x.sameGuest own)
-  let stale := others.any fun x => x.sameGuest own && x.backing != own.backing
-  misusedIf (← showsIf .apicPageIgnoresAsid (v.xAvic && stale))
-  setVirt fun s => { s with entered := own :: others }
+/-- The segment and address size. IN and OUT use neither, but report a size prefix. -/
+def portAddressing : PortInstr → Sem (Bits 6)
+  | .ins _ size _ => pure (addressBits size .es)
+  | .outs _ seg size _ => pure (addressBits size seg)
+  | _ => do
+    let size ← anyOf .b32 [if (← regs).in64BitMode then .b64 else .b16]
+    pure ((← usual ((addressBits size .es).zext 64) everyBit).zext 6)
 
-/-- What VMRUN delivers itself runs in the host's interrupt shadow, the guest's or none. -/
-def leakInterruptShadow : Sem Unit := do
-  let host := if (← startRegs).interruptShadow == .none then InterruptShadow.none else .sti
-  let shadow ← if ← shows .hostShadowEnds then do
-    anyOf .none [(← regs).interruptShadow] else pure host
-  modifyRegs fun r => { r with interruptShadow := shadow }
+/-- The task's map of ports may be read before the host's. -/
+def execPort (i : PortInstr) : Sem Unit := do
+  let u ← portUse i
+  let early ← anyBool
+  let closed := anyMapBit (g.page iopmBase) u.numbers
+  when (← par (when early u.port.authorize) closed).2 do
+    when (!early) u.port.authorize
+    let how := Bits.ofFlags 4 [(0, u.input), (2, u.string), (3, u.repeated)]
+    let low := Bits.zext 16 ((← portAddressing i) ++ Bits.ofNat 3 u.port.bytes ++ how)
+    exitWith SvmExit.ioio (some (Bits.zext 64 (u.port.number ++ low))) (some (← regs).rip)
+  i.runAfter early
 
-/-- The guest's shadow acts as after STI or MOV SS. -/
-def startGuest : Sem Unit := do
-  trimStack
-  when ((← regs).interruptShadow == .sti) do
-    whenShown .guestInterruptShadowHoldsTraps
-      (modifyRegs fun r => { r with interruptShadow := .movSs })
+/-- SEV_STATUS is exempt. APM 2 15.34.10. -/
+def interceptMsr (write : Nat) : Sem Unit := do
+  let index ← readGpr .b32 .rcx
+  let exempt := index.toNat == AmdMsr.sevStatus && (← cpu).has .sev
+  when (g.vmcb.intercepts SvmExit.msr && !exempt) do
+    requireCpl0
+    let place := msrPlace [0, 0xC0000000, 0xC0010000] index
+    when (place.isNone || (← anyMapBit (g.page msrpmBase) (place.toList.map (2 * · + write))))
+      (exitWith SvmExit.msr (some (Bits.ofNat 64 write)) none)
 
-/-- What the change of mode may lose. -/
-def changeMode (guest : Regs) : Sem Unit := do
-  when (guest.efer.lma && !(← regs).in64BitMode) (usuallyKeepUpperHalves .legacyUpperHalvesLost)
-  leaveLongModeUnless guest.efer.lma
+/-- What an exit for MOV CR reports. -/
+def moveInfo (operand : Gpr) : Option (Bits 64) :=
+  some ((Bits.ofNat 64 operand.number).setBit 63 true)
 
-def loadGuest (guest : Regs) : Sem Unit := do
-  changeMode guest
-  Sem.forM (fun x => setGpr x (guest.gpr.get x)) [.rax, .rsp]
-  modifyRegs fun r => { guest with gpr := r.gpr, vec := r.vec }
+def interceptCrWrite (cr : ControlReg) (src : Gpr) : Sem Unit := do
+  let i := Instr.privileged (.movToCr cr src)
+  let first := if cr.number == 4 then allFaults i else checksOf i
+  g.exitAfter first (SvmExit.crWrite cr.number) (moveInfo src)
+  let changed := (← readNative src) ^^^ (← regs).cr0.toBits
+  when (cr.number == 0 && !Bits.subsetOf changed (bitsAt [1, 3]))
+    (g.exitAfter first SvmExit.cr0Selective (moveInfo src))
 
-/-- Usually CR2 and DR6 are loaded just before the event is checked, and the mode stays. AVIC may
-have written PPR by then. -/
-def failVmrun (g : SvmGuest) (host guest : Regs) : Sem Unit := do
-  Sem.forM renew ((← regs).virt.leases.filter (·.occupied))
-  let late ← g.vmcb.refusedForEvent host guest
-  let odd ← shows .refusedVmrunLoadsFree
-  when odd (changeMode guest)
-  when (late != odd) (modifyRegs fun r => { r with cr2 := guest.cr2, debug := guest.debug })
-  when (late && g.vmcb.flag avicEnable) (maybe (g.refreshPpr g.vmcb.vTpr))
-  g.exit (.plain SvmExit.invalid) (.start .active)
+/-- An old name for DR6 or DR7 usually counts under its own number. -/
+def interceptDr (i : Privileged) (code : Nat → Nat) (dr : Bits 3) (operand : Gpr) : Sem Unit := do
+  let n := if ← showsIf .debugAliasResolved (DebugReg.isAlias dr) then dr + 2#3 else dr
+  g.exitAfter (checksOf (.privileged i)) (code n.toNat) (some (Bits.ofNat 64 operand.number))
 
-/-- A save area at address 0 may be refused. Exits for system management are not modelled. The
-guest's stores follow the host's non-temporal stores (APM 2 15.25.8). In 64-bit mode a pending event
-may come before the #GP for the guest's bad RIP (15.5.1, Table 8-9). -/
-def execVmrun (a : PAddr) : Sem Unit := do
-  stuckIf (← regs).virt.saveAreaUnknown
-  let saveArea ← orStuck (← PlatformMsr.setting AmdMsr.vmHsavePa)
-  mayGpIf (saveArea == 0#64)
-  saveHost saveArea.toNat
-  misusedIf (saveArea.toNat == a)
-  leaseBlock a
-  let raw : Vmcb ← loadPhysical 16384 a
-  let v ← inForce raw
-  let c ← cpu
-  let host ← regs
-  stuckUnless (!host.virt.pastUnknown || v.flushes == some [.allAsids])
-  let spare ← showsIf .spareCleanBitsCount v.spareClean
-  misusedIf (c.has .vmcbClean && !v.matchesCache spare (host.virt.vmcbCache.lookup a))
-  let early ← anyBoolIf (c.has .hypervisor && [SvmExit.intr, SvmExit.nmi].any v.intercepts)
-  let g : SvmGuest :=
-    { address := a, saveArea := saveArea.toNat, vmcb := v, host := fill 0#16384 (← v.exchanged)
-      owesEvent := v.injected.valid, exitsEarly := early, pauses := v.pauseCount, adjusted := []
-      seen := none, offered := none, level := 0#8, busy := 0#4 }
-  setGif
-  g.setGuest
-  let guest ← trimDr6 (v.guestRegs c (← regs))
-  when (← v.refuses host guest) (failVmrun g host guest)
-  stuckIf host.trapPending
-  stuckUnless (v.runnable c guest && !(← showsIf .oddVmcb (v.contradicts guest)))
-  when (v.intercepts SvmExit.smi && !c.has .hypervisor) do
-    stuckUnless (← MsrSwitch.smmLocked.applies)
-  loadGuest guest
-  v.restoreSpeculation
-  when v.swapsBranches do
-    trimDebugCtl
-    v.restoreBranches
-  trimCr0
-  let loaded ← v.exchanged
-  let bad := (← attempt (checkTarget guest.rip)).isLeft
-  let owes := g.owesEvent || (bad && !(← anyBoolIf (bad && guest.in64BitMode)))
-  if owes then leakInterruptShadow else startGuest
-  { g with owesEvent := owes, adjusted := raw.adjustments loaded }.setGuest
-  Sem.forM flush ((v.knownFlushes c).getD [])
-  forgetPast
-  v.checkFlushed host.virt.vmcbCache
-  v.checkSiblings
-  misusedIf (v.logs && [a, saveArea.toNat].contains (v.word pmlBase).toNat)
-  when v.logs (openLog (v.word pmlBase) v.logIndex)
-  fence (.buffered .sfence)
-  enterSpace (v.space host)
-  when (v.flag avicEnable) (g.answerDoorbell true)
-  resume .active
+def requireInvlpgb : Sem Unit := do
+  udIf ((← cpu).has .tlbiControl && !g.vmcb.allowsInvlpgb)
 
-end Vmcb
+/-- No virtual event would end a halt, whatever the interrupt shadow. One that is held back counts
+as pending under `heldEventNotIdle`, and may under a clear GIF or a trap that is due. -/
+def idle : Sem Bool := do
+  let r := { (← regs) with interruptShadow := .none }
+  let requests ← if g.vmcb.flag avicEnable then g.apic.vectors VirtualApic.irr else pure 0#256
+  let pending := g.requested || g.nmiPending || requests != 0#256
+  let counts ← if pending && !acceptsEvents r then anyBool
+    else showsIf .heldEventNotIdle pending
+  pure (!(counts || g.nmiDue r || g.interruptDue r))
 
-/-- `place` gives the real address of the block. -/
-def Insn.SvmOp.runAt (place : PAddr → AccessKind → Sem PAddr) (op : SvmOp) : Sem Unit := do
-  op.require
-  match op with
-  | .vmrun size => do Vmcb.execVmrun (← Vmcb.address size)
-  | .vmload size => do Vmcb.execVmload (← place (← Vmcb.address size) .read)
-  | .vmsave size => do Vmcb.execVmsave (← place (← Vmcb.address size) .write)
-  | .stgi => setGif
-  | .clgi => setVirt fun v => { v with gif := false }
-  | .vmmcall | .skinit => stuck .system
+def interceptPrivileged (i : Privileged) : Sem Unit :=
+  let simple := fun code => g.exitAfter i.require code none
+  let unnamed := fun code => g.exitAfter requireCpl0 code (some 0#64)
+  match i with
+  | .movFromCr dst cr => g.exitAfter requireCpl0 (SvmExit.crRead cr.number) (moveInfo dst)
+  | .movToCr cr src => g.interceptCrWrite cr src
+  | .clts => unnamed (SvmExit.crWrite 0)
+  | .lmsw _ => Sem.forM unnamed [SvmExit.crWrite 0, SvmExit.cr0Selective]
+  | .movFromDr dst dr => g.interceptDr i SvmExit.drRead dr dst
+  | .movToDr dr src => g.interceptDr i SvmExit.drWrite dr src
+  | .lidt _ _ => simple SvmExit.idtrWrite
+  | .lgdt _ _ => simple SvmExit.gdtrWrite
+  | .lldt _ => simple SvmExit.ldtrWrite
+  | .ltr _ => simple SvmExit.trWrite
+  | .invd => simple SvmExit.invd
+  | .hlt => do
+    simple SvmExit.hlt
+    when (g.vmcb.intercepts SvmExit.idleHlt) do when (← g.idle) (simple SvmExit.idleHlt)
+  | .invlpg a => do g.exitAfter requireCpl0 SvmExit.invlpg (some (← linearStart a))
+  | .invlpga _ => simple SvmExit.invlpga
+  | .rdmsr => g.interceptMsr 0
+  | .wrmsr => g.interceptMsr 1
+  | .wbinvd | .wbnoinvd | .repneWbinvd => simple SvmExit.wbinvd
+  | .invlpgb _ => do
+    whenShown .interceptOrder do
+      g.exitAfter requireCpl0 SvmExit.invlpgb none
+      when (← regs).inRealMode (g.exitFirst SvmExit.invlpgbIllegal)
+    g.requireInvlpgb
+    simple SvmExit.invlpgb
+  | .tlbsync => do
+    g.requireInvlpgb
+    g.exitAfter (checksOf (.privileged i)) SvmExit.tlbsync none
+  | .invpcid kind a => when (g.vmcb.intercepts SvmExit.invpcid) do
+    i.require
+    whenShown .invpcidReportFree do
+      exitWith SvmExit.invpcid (some (← anyBits 64)) (some (← anyBits 64))
+    exitWith SvmExit.invpcid (some (← linearStart a)) (some (← readNative kind))
+  | .wrmsrns | .rdmsrlist | .wrmsrlist | .rdmsrImm _ _ | .wrmsrnsImm _ _ => stuck .system
+  | .sysret _ | .sysexit _ | .erets | .eretu | .swapgs | .clac | .stac | .lkgs _ | .hreset =>
+    pure ()
 
-def Insn.SvmOp.exec (op : SvmOp) : Sem Unit := op.runAt fun a _ => pure a
+/-- The exit usually shows RF clear, as the instruction left it. -/
+def saveFlags : Sem Unit := unlessShown .int1ExitKeepsRf do
+  let flags := (← regs).systemFlags
+  persist fun r => { r with systemFlags := flags }
 
+def interceptSystem (i : SystemInstr) : Sem Unit :=
+  match i with
+  | .smsw _ => g.exitAfter checkUmip (SvmExit.crRead 0) (some 0#64)
+  | .sidt _ _ => g.exitAfter checkUmip SvmExit.idtrRead none
+  | .sgdt _ _ => g.exitAfter checkUmip SvmExit.gdtrRead none
+  | .sldt _ => g.exitAfter selectorVisible SvmExit.ldtrRead none
+  | .str _ => g.exitAfter selectorVisible SvmExit.trRead none
+  | .rdtsc => g.exitAfter (checksOf (.system i)) SvmExit.rdtsc none
+  | .cpuid => g.exitFirst SvmExit.cpuid
+  | .rdtscp => g.exitAfter (checksOf (.system i)) SvmExit.rdtscp none
+  | .rdpmc => g.exitAfter (allFaults (.system i)) SvmExit.rdpmc none
+  | .rdpru => g.exitAfter (allFaults (.system i)) SvmExit.rdpru none
+  | .rsm => g.exitFirst SvmExit.rsm
+  | .rdpkru | .wrpkru | .rdpid _ | .random _ _ _ => pure ()
+  | .urdmsr _ _ | .uwrmsr _ _ | .ptwrite _ _ => stuck .system
+
+def interceptFar : FarInstr → Sem Unit
+  | .int vector => g.exitAfter (pure ()) SvmExit.swint (some (vector.zext 64))
+  | .int3 => g.exitFirst (SvmExit.exception VectorOf.breakpoint)
+  | .int1 => g.exitAfter saveFlags SvmExit.icebp none
+  | .into => do when (← regs).flags.of (g.exitFirst (SvmExit.exception VectorOf.overflow))
+  | .iret _ => g.exitFirst SvmExit.iret
+  | .jmpFar _ _ | .callFar _ _ | .retFar _ _ | .bound _ _ _ | .syscall | .sysenter => pure ()
+
+def monitorFaults (allowed : Sem Unit) (i : WaitInstr) : Sem Unit := do
+  allowed
+  gpIf ((← readGpr .b32 .rcx) != 0#32)
+  whenShown .interceptOrder (allFaults (.wait i))
+
+/-- Without the feature, an address that the platform reserves may fault first.
+APM 3 E.4.9, AMD erratum 1286. -/
+def blockFaults (op : SvmOp) : Sem Unit := do
+  op.checks
+  let names := [SvmExit.vmrun, SvmExit.vmload, SvmExit.vmsave].contains op.exitCode
+  mayGpIf (names && !(← cpu).has .vmcbAddressCheck)
+
+/-- MWAIT need not count as armed, since a store may have ended the watch. -/
+def interceptMwait (i : WaitInstr) : Sem Unit := do
+  let checked := fun code => g.exitAfter (allFaults (.wait i)) code none
+  when (!(← regs).monitored.isEmpty) (maybe (checked SvmExit.mwaitArmed))
+  when (g.vmcb.intercepts SvmExit.mwaitArmed) (setMonitored [])
+  checked SvmExit.mwait
+
+def interceptWait (i : WaitInstr) : Sem Unit :=
+  match i with
+  | .monitor _ _ => g.exitAfter (monitorFaults requireMonitor i) SvmExit.monitor none
+  | .monitorx _ _ => g.exitAfter (monitorFaults (pure ()) i) SvmExit.monitor none
+  | .mwait | .mwaitx => g.interceptMwait i
+  | .umonitor _ _ _ | .tpause _ | .umwait _ => stuck .system
+
+/-- Exit if the host intercepts the instruction. -/
+def intercept : Instr → Sem Unit
+  | .privileged i => g.interceptPrivileged i
+  | .system i => g.interceptSystem i
+  | .far i => g.interceptFar i
+  | .wait i => g.interceptWait i
+  | .flag (.pushf _) => g.exitFirst SvmExit.pushf
+  | .flag (.popf _) => g.exitFirst SvmExit.popf
+  | .state .xsetbv => g.exitAfter requireXsave SvmExit.xsetbv none
+  | .svm .vmmcall => do
+    g.exitFirst SvmExit.vmmcall
+    ud
+  | .svm op => g.exitAfter (blockFaults op) op.exitCode none
+  | .confidential (.snp _) | .confidential (.pvalidate _ _) => pure ()
+  | .confidential _ | .move (.enqcmd _ _ _) | .tsx _ | .vmx _ => stuck .system
+  | _ => pure ()
+
+end SvmGuest
 end X86

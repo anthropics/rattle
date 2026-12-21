@@ -5,1680 +5,1473 @@
 --
 -- # Adjoining Elements to Fields
 --
--- This file contains many results about adjoining elements to fields.
+-- In this file we introduce the notion of adjoining elements to fields.
+-- This isn't quite the same as adjoining elements to rings.
+-- For example, K[x] might not include `x ⁻¹`.
+--
+-- ## Notation
+--
+-- - `IntermediateField.adjoin F ｛ α ｝ˢ`: adjoin a single element `α` to `F`.
 
 from mathlib.Algebra.Algebra.Defs use
     Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
+use mathlib.Algebra.Algebra.Defs.AlgebraLaws
 from mathlib.Algebra.Algebra.Equiv use ◌≃ₐ⟨◌⟩◌
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.Hom use ◌→ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra, Subalgebra-subring_class
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈
-from mathlib.Algebra.Divisibility.Basic use dvd_iff_exists_eq-mul_left
+from mathlib.Algebra.Algebra.Hom use AlgHomClass-to_ring_hom_class, ◌→ₐ⟨◌⟩◌
+from mathlib.Algebra.Algebra.Subalgebra.Basic use
+    Subalgebra, Subalgebra-algebra, Subalgebra-coded, Subalgebra-partial_order, Subalgebra-set_like,
+    Subalgebra-set_like-sort, Subalgebra-to_comm_semiring, Subalgebra-to_semiring
+from mathlib.Algebra.Algebra.Subalgebra.Lattice use
+    Algebra-complete_lattice_subalgebra, Subalgebra-unique
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.Arithmetic.Int use ℤ↑
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring
-use mathlib.Algebra.Field.Defs.Field
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_ring, Field,
+    Field-to_comm_ring, Semifield-to_comm_semiring
+use mathlib.Algebra.Field.Defs.DivisionRing
+use mathlib.Algebra.Field.Defs.DivisionSemiring
+from mathlib.Algebra.Field.Subfield.Basic use
+    Subfield-complete_lattice, Subfield-has_min, Subfield-has_top, Subfield-inf_set,
+    Subfield-to_algebra
 from mathlib.Algebra.Field.Subfield.Defs use
-    Subfield-partial_order, Subfield-ring_subtype_mem, Subfield-set_like-coe
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower, SMulCommClass
-from mathlib.Algebra.Group.Basic use eq-sub_iff_add-eq
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
+    Subfield, Subfield-coded, Subfield-partial_order, Subfield-set_like, Subfield-set_like-coe,
+    Subfield-set_like-sort, Subfield-subfield_class, Subfield-to_field,
+    SubfieldClass-to_inv_mem_class, SubfieldClass-to_subring_class
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_sub_neg_monoid
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_monoid
-from mathlib.Algebra.Group.Hom.Defs use map-pow
-from mathlib.Algebra.Group.Irreducible.Defs use
-    Irreducible, Irreducible-encodes, Irreducible-mere, Irreducibleᵖ
-from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_zero, Monoid, one-mul
-from mathlib.Algebra.Group.Nat.Defs use Nat-comm_semigroup
-from mathlib.Algebra.Group.Semigroup use mul_comm
-use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroupClass
+    InvOneClass-to_inv, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_zero
+from mathlib.Algebra.Group.Subgroup.Defs use inv-mem
 from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoidClass-to_add_comm_monoid, SubmonoidClass-to_monoid
+    AddSubmonoidClass-to_add_mem_class, AddSubmonoidClass-to_zero_mem_class, one-mem, zero-mem
 from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem, mul-mem
-from mathlib.Algebra.Group.Units.Defs use IsUnit
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
-from mathlib.Algebra.GroupWithZero.Defs use
-    SemigroupWithZero-to_semigroup, mul-div_cancel_right₀, mul-zero
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHom-fun_like-coe
-from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_one_class
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-ne-zero
-from mathlib.Algebra.Module.Submodule.Defs use Submodule-add_comm_group
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-use mathlib.Algebra.MvPolynomial.Eval.MvPolynomial
-from mathlib.Algebra.Polynomial.Basic use
-    Polynomial-coded, Polynomial-comm_ring, Polynomial-has_mul, Polynomial-has_sub,
-    Polynomial-has_zero, Polynomial-semiring, ◌[X], 𝐂◌
-from mathlib.Algebra.Ring.Action.Basic use
-    MulSemiringAction, MulSemiringAction-to_distrib_mul_action
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomSurjective
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use eq_on_inv₀, map-inv₀
+from mathlib.Algebra.Module.Defs use neg-one-smul
+from mathlib.Algebra.Order.Nonneg.Lattice use Nonneg-semilattice_inf, Nonneg-semilattice_sup
+use mathlib.Algebra.Polynomial.AlgebraMap.Polynomial
+from mathlib.Algebra.Polynomial.Basic use ◌[X]
 from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
-    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_add,
-    Distrib-to_mul, NonAssocCommRing-to_non_assoc_ring,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalCommSemiring-to_non_unital_semiring, NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalSemiring-to_semigroup_with_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    distrib_of_semiring, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring
-use mathlib.Algebra.Ring.Defs.CommRing
+    CommRing-to_comm_semiring, CommSemiring-to_non_unital_comm_semiring,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, Ring-to_add_comm_group,
+    Ring-to_non_assoc_ring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
+    distrib_of_semiring
 use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
-from mathlib.Algebra.Ring.Subring.Defs use Subring-nontrivial_subtype_mem, Subring-to_ring
-use mathlib.Algebra.Ring.Subring.Defs.SubringClass
-from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass-no_zero_divisors
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
-use mathlib.Algebra.Ring.Subsemiring.Defs.SubsemiringClass
-from mathlib.Base.Notation use ◌≢◌
+from mathlib.Algebra.Ring.Subring.Defs use
+    Subring-set_like, SubringClass-to_neg_mem_class, SubringClass-to_subsemiring_class, int_cast-mem
+use mathlib.Algebra.Ring.Subring.Defs.Subring
+from mathlib.Algebra.Ring.Subsemiring.Defs use
+    AddSubmonoidWithOneClass-to_one_mem_class, Subsemiring-set_like-coe,
+    SubsemiringClass-add_submonoid_with_one_class, SubsemiringClass-to_add_submonoid_class
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.Finite.Defs.Finite
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Sigma
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Fin.SuccPred use fin_congr, fin_congr_apply, fin_congr_symm
-from mathlib.Data.Finset.Basic use Finset-is_directed_subset
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-use mathlib.FieldTheory.Fixed.FixedBy
-from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use ◌⦅◌⦆
-from mathlib.FieldTheory.IntermediateField.Algebraic use
-    IntermediateField-finite_dimensional_left, IntermediateField-finite_dimensional_right
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
+use mathlib.Data.Set.Image.EquivLike
+use mathlib.Data.Set.Image.Subtype
+use mathlib.FieldTheory.IntermediateField.Adjoin as Up
 from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-is_scalar_tower, IntermediateField-module',
-    IntermediateField-module_subtype_mem
-from mathlib.FieldTheory.Minpoly.Basic use
-    minpoly, minpoly-aeval, minpoly-algebra_map-eq, minpoly-irreducible, minpoly-monic,
-    minpoly-ne-zero, minpoly-ne-zero_iff
-from mathlib.FieldTheory.Minpoly.Field use
-    minpoly-Irreducible-eq-minpoly, minpoly-dvd, minpoly-eq_iff_aeval-minpoly-eq-zero
-from mathlib.FieldTheory.Separable use IsSeparable, IsSeparableᵖ
-from mathlib.Instances.Parts.CommutativeAlgebra use
-    add_groups, algebra_homs, algebras, basics, cardinals, class_codes, commutative_algebra,
-    complete_lattices, domains, equivs, finiteness, finsets, finsupps, groups_with_zero,
-    monoid_algebras, naturals, sets, subalgebras, submodules
-from mathlib.LinearAlgebra.Basis.Defs use Basis
-use mathlib.LinearAlgebra.Basis.Defs.Basis
-from mathlib.LinearAlgebra.Dimension.Basic use rank-top
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank, finrank-top
-from mathlib.LinearAlgebra.Dimension.Free use rank-mul-rank
-from mathlib.LinearAlgebra.FiniteDimensional.Basic use LinearMap-finite_dimensional_range
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional, FiniteDimensionalᵖ
-from mathlib.LinearAlgebra.FreeModule.Finite.Matrix use Finite-alg_hom
-from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
-from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
-from mathlib.LinearAlgebra.TensorProduct.Defs use TensorProduct-coded
-use mathlib.Logic.Function.Defs.Bijective
-from mathlib.Order.Atoms use IsSimpleOrder, eq-bot-or-eq-top
-use mathlib.Order.Atoms.IsSimpleOrder
-use mathlib.Order.BoundedOrder.Basic.Subsingleton
-use mathlib.Order.BoundedOrder.Monotone.StrictMono
-from mathlib.Order.Bounds.Basic use i_sup_of_empty
-from mathlib.Order.CompactlyGenerated.Basic use IsCompactElement, IsCompactlyGenerated
-use mathlib.Order.CompactlyGenerated.Basic.IsCompactElement
-use mathlib.Order.CompactlyGenerated.Basic.IsCompactlyGenerated
-use mathlib.Order.CompleteLattice.Defs.IsLub
-from mathlib.Order.CompleteLattice.Finset use i_sup-eq-i_sup-Finset
-from mathlib.Order.Directed use Directed, Directedᵖ
-use mathlib.Order.Directed.DirectedOn
-use mathlib.Order.GaloisConnection.Basic.GaloisConnection
-use mathlib.Order.Hom.Basic.OrderEmbedding
+    IntermediateField, IntermediateField-algebra', IntermediateField-algebra_subtype_mem,
+    IntermediateField-coded, IntermediateField-is_scalar_tower_mid',
+    IntermediateField-partial_order, IntermediateField-set_like, IntermediateField-set_like-coe,
+    IntermediateField-set_like-sort, IntermediateField-subfield_class, IntermediateField-to_field
+from mathlib.Instances.Parts.Ring use
+    algebra_homs, algebras, basics, complete_lattices, domains, fields, finsets, sets
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.GaloisConnection.Basic.GaloisInsertion
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisInsertion
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, El, Fin, Nonempty, Subtype, ap, ap₂, by_em, dec, enc, fun_ext, fun_ext⁻, in_and, in_eq,
-    in_ex, in_refl, in_true, insert, le_of_le_of_eq, max, obtain, or_elim, or_inl, or_inr, out_eq,
-    out_ex, refl, subst, subst⁻¹, suc, suppose_not, sym, zero, ℕ, ↔_refl, ∀ᵖ, ∃, ∃₂, ∥∥₁_congr,
-    ∥∥₁_map, ∨_imp, 𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∨₁◌,
-    ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Mere, Nonempty, ap, ap₂, code_of, dec, enc, eq_commᵖ, fun_ext, fun_ext⁻, iff_by,
+    in_and, in_eq, in_ex, in_left, in_refl, in_right, in_true, insert, law, obtain, or_elim,
+    out_and, out_eq, out_ex, out_or, path_j, propext, refl, subst, sym, via, Ω, ℕ, ℤ, ∀ᵖ, ∃,
+    ∃_reads, ∃ᵖ, ∅, ∥∥₁_map, ≡_reads, ⊤ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∉◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧, ｛◌｝
 from mathlib.Prelude.Basic use
     BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    ChainCompletePartialOrder-to_partial_order, CompleteLattice-to_lattice,
-    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set,
-    ConditionallyCompleteLattice-to_sup_set, ConditionallyCompletePartialOrderSup-to_partial_order,
-    Fact, Finite, Finset, Finset-inhabited_finset, Fintype, Injective, Injectiveᵖ,
-    Mathlib-by_contra, Multiset-has_membership, OrderBot-to_bot, OrderTop-to_top, Set,
-    Set-is_concrete_le, Sigma, Subsingleton, WithBot-coded, WithBot-preorder, and_congr_right_iff,
-    and_iff_right_of_imp, bi_sup_mono, classical_eq, eq-top_iff, exists_exists_eq-and, i_sup,
-    i_sup-emptyset, i_sup-insert, i_sup-le, i_sup-subtype'', i_sup-univ, i_sup_congr,
-    i_sup_congr_Prop, le-i_sup, le-i_sup_of_le, le-sup_left, le-sup_right, le_antisymm, le_of_eq,
-    le_refl, le_rfl, le_trans, mem_of_le_of_mem, ne_of_gt, not-lt, or_iff_left, s_sup-eq-i_sup',
-    s_sup-image, sup-le-sup, sup-le_iff, top-le_iff, ⊤, ⊥ₒ, ⨆∈, ⋃◌, ◌''◌, ◌⊆◌, ⨆◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.RingTheory.AdjoinRoot use
-    AdjoinRoot, AdjoinRoot-algebra, AdjoinRoot-coded, AdjoinRoot-comm_ring, AdjoinRoot-field
-use mathlib.RingTheory.AdjoinRoot.AdjoinRoot
-from mathlib.RingTheory.Algebraic.Basic use is_algebraic-algebra_map
-from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic, IsAlgebraicᵖ
-from mathlib.RingTheory.Algebraic.Integral use
-    Algebra-IsAlgebraic-is_integral, Algebra-IsAlgebraic-of_finite
-from mathlib.RingTheory.Finiteness.Subalgebra use Subalgebra-finite_bot
-use mathlib.RingTheory.IntegralClosure.Algebra.Basic.IsIntegral
-from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs use IsIntegral
-from mathlib.RingTheory.PowerBasis use PowerBasis
-from mathlib.RingTheory.TensorProduct.Finite use Module-Finite-tensor_product
-from mathlib.SetTheory.Cardinal.Defs use ℵ₀, ♯ᶜ◌
-use mathlib.SetTheory.Cardinal.Subfield.Subfield
+    ChainCompletePartialOrder-to_partial_order, CompleteLattice, CompleteLattice-to_inf_set,
+    CompleteLattice-to_lattice, CompleteLattice-to_sup_set, CompleteSemilatticeSup-to_sup_set,
+    DecidableEq, Finite, Finset, Inhabited, Injectiveᵖ, Monotoneᵖ, OrderBot-to_bot, OrderTop-to_top,
+    SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set, Set-has_singleton, Surjective,
+    Unique, Unique-subsingleton, bot-le, default, eq-bot_iff, eq-top_iff, exists_exists_and-eq-andᵖ,
+    exists_exists_eq-andᵖ, ge_of_eq, i_inf, i_sup, i_sup-subtype'', inf-le_left, inf-le_right,
+    inf_of_le_left, le-inf, le-sup_of_le_left, le-top, le_antisymm, le_refl, le_rfl, le_trans,
+    s_inf, s_sup, s_sup-image, subset_antisymm, sup_of_le_right, ⊤, ⊥ₒ, ⋂∈, ⨆∈, ⋂◌, ⋃₀◌, ⋃◌, ◌''◌,
+    ◌∘◌, ◌⊆◌, ⨅◌, ⨆◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
 from mathlib.Solve.Omega use nat_arith
-from std.Equiv use ◌≃◌
 use std.Logic.Iff
+pub mod AlgEquiv where
+  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use apply_symm_apply, commutes, surjective
+  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use
+      of_alg_hom, of_bijective, symm, to_alg_hom, trans
 pub mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-to_ring_hom, comp, comp_apply
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use mem-range
-  pub from mathlib.Algebra.Algebra.Tower.AlgHom use comp-algebra_map_of_tower
-  pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range, mem-field_range
-  pub from mathlib.FieldTheory.Separable.AlgHom use card_of_PowerBasis
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use to_linear_map
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use range
-
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use alg_hom_class, commutes, ext
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use cod_restrict, range
+  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range
 mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use to_module
-  pub from mathlib.Algebra.MvPolynomial.Eval.Algebra use adjoin-range-eq-range-aeval
-  pub from mathlib.RingTheory.Adjoin.Polynomial.Basic.Algebra use adjoin-singleton-eq-range-aeval
-  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
-  pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra use IsIntegral
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
+      adjoin, adjoin-eq-Ring-closure, map-bot, mem-s_inf
   unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use gi
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
+      bot_equiv, bot_equiv_of_injective, gi, to_top
 
-  pub mod IsAlgebraic where
-    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use mk
-    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use is_integral, of_finite
-
-  pub mod IsIntegral where
-    pub from mathlib.RingTheory.IntegralClosure.Algebra.Defs.Algebra.IsIntegral use is_integral
-
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        lift_equiv_right, product_map, product_map-range
-
-mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Arithmetic.Cardinal use add-le-max
-  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use mk-range-le-lift, mk-union-le
-  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift, lift-aleph0, lift-eq-id
-  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-le, lift-max
-  pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use to_nat_apply_of_aleph0-le
-
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec⁰
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use refl_apply, symm
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective, refl, trans
-
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup-eq-i_sup
-
-pub mod IntermediateField where
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField use
-      adjoin-IntermediateField-to_subalgebra_of_IsAlgebraic, eq-adjoin_of_eq-Algebra-adjoin,
-      sup-to_subalgebra_of_IsAlgebraic, sup-to_subalgebra_of_left
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      Fg, adjoin-eq-bot_iff, adjoin-le_iff, adjoin-to_subfield, adjoin-union, adjoin_simple_le_iff,
-      bi_sup-adjoin_simple, bot_equiv, gc, mem-adjoin_iff_div, mem-adjoin_simple_self, mem-top,
-      restrict_scalars-top, subset-adjoin, top_equiv, top_equiv_apply
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.Fg use
-      «unfold» as Fg-unfold
-  pub from mathlib.FieldTheory.IntermediateField.Algebraic.IntermediateField use
-      IsAlgebraic-iff, IsIntegral-iff, eq_of_le_of_finrank-le, eq_of_le_of_finrank-le',
-      finrank-eq-finrank-Subalgebra, minpoly-eq, rank-eq-rank-Subalgebra
-  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra', algebra_map-mem, algebra_subtype_mem, coe-restrict_scalars, coe-val, div-mem,
-      equiv_of_eq, equiv_of_eq_apply, ext, inclusion, inv-mem, is_scalar_tower,
-      is_scalar_tower_mid', module', module_subtype_mem, range-val, restrict_scalars-Injective,
-      sub-mem, to_field, to_subalgebra-StrictMono, to_subalgebra-le-to_subalgebra,
-      to_subalgebra_inj, val
-  pub from mathlib.FieldTheory.SplittingField.IsSplittingField.IntermediateField use
-      IsSplittingField-iff
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      adjoin, gi
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra_subtype_mem-cast, copy, restrict_scalars
-
-  pub mod AdjoinSimple where
-    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.AdjoinSimple use
-        algebra_map-gen, coe-gen
-    unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.AdjoinSimple use
-        gen
+pub mod Field where
+  pub from mathlib.Algebra.Field.Defs.Field use to_division_ring, to_semifield
+  pub from mathlib.Algebra.Field.Subfield.Basic.Field use Fg
+  pub from mathlib.RingTheory.LocalRing.Basic.Field use is_local_ring
 
   pub mod Fg where
-    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.Fg use fold
+    pub from mathlib.Algebra.Field.Subfield.Basic.Field.Fg use iff
 
-mod IsAlgebraic where
-  pub from mathlib.RingTheory.Algebraic.Defs.IsAlgebraic use fold
-  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use is_integral, of_Finite
+mod Finset where
+  pub from mathlib.Data.Finset.Empty.Finset use coe-empty
+  pub from mathlib.Data.Finset.Insert.Finset use coe-insert, induction_on'
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use coe-union
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
 
-mod LinearEquiv where
-  pub from mathlib.LinearAlgebra.Dimension.Basic.LinearEquiv use rank-eq
-  pub from mathlib.LinearAlgebra.FiniteDimensional.Defs.LinearEquiv use finite_dimensional
+mod GaloisConnection where
+  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-sup
+  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use
+      Monotone-l, fold, le-u-l, «unfold»
 
-mod LinearMap where
-  pub from mathlib.LinearAlgebra.Dimension.Basic.LinearMap use rank-le_of_Injective
-  pub from mathlib.LinearAlgebra.FiniteDimensional.Basic.LinearMap use finite_dimensional_range
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+mod InjOn where
+  pub from mathlib.Data.Set.Function.InjOn use of_Injective
+  pub from mathlib.Data.Set.Lattice.Image.InjOn use image-i_inter-eq
 
-mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.Basic.Module use rank
-  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
-  pub from mathlib.LinearAlgebra.Dimension.Finrank.Module use rank-eq-one_iff_finrank-eq-one
-  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-mul-finrank, rank-lt-aleph0_iff
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.Basis.VectorSpace.Module.Free use of_division_ring
-
-mod Monotone where
-  pub from mathlib.Order.Directed.Monotone use Directed-le
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
-
-mod MulEquiv where
-  pub from mathlib.Algebra.Field.Equiv.MulEquiv use IsField-congr
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use trans
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use mul-eq-zero
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card, card-eq-Fintype-card
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use one-false
-
-pub mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use aeval·, eval-map-algebra_map
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C_inj, coeffs, mem-coeffs_iff
-  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use IsUnit-C
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      leading_coeff, leading_coeff-ne-zero, nat_degree-C
-  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use nat_degree-le_of_dvd
-  pub from mathlib.Algebra.Polynomial.Degree.Lemmas.Polynomial use nat_degree-C-mul, nat_degree-comp
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use nat_degree-eq-zero
-  pub from mathlib.Algebra.Polynomial.Degree.Units.Polynomial use IsUnit-iff
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-map, map-map
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
-      C-comp, comp, comp-C, eval, eval₂, map, map-prod, mul-comp
-  pub from mathlib.Algebra.Polynomial.FieldDivision.Polynomial use
-      degree-map, nat_degree-map, not-Irreducible-C, root_set-prod
-  pub from mathlib.Algebra.Polynomial.Lifts.Polynomial use
-      lifts-and-nat_degree-eq-and-Monic, lifts_iff_coeffs-subset-range
-  pub from mathlib.Algebra.Polynomial.Roots.Polynomial use
-      aroots, mem-aroots, mem-root_set_of_ne, root_set
-  pub from mathlib.Algebra.Polynomial.Splits.Polynomial use Splits
-  pub from mathlib.FieldTheory.SplittingField.IsSplittingField.Polynomial use IsSplittingField
-  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use aeval-algebra_map_apply
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval_equiv, eval₂_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use eval₂_ring_hom'
-
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use ne-zero
-    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use map
-
-  pub mod Splits where
-    pub from mathlib.Algebra.Polynomial.Splits.Polynomial.Splits use exists_eval-eq-zero, map, prod
-
-pub mod PowerBasis where
-  pub from mathlib.RingTheory.PowerBasis.PowerBasis use
-      AlgHom-fintype, IsIntegral-gen, basis-eq-pow, equiv_of_minpoly, equiv_of_minpoly-aeval,
-      equiv_of_minpoly-gen, equiv_of_minpoly_symm, finite, finrank, lift-gen, map, map-dim, map-gen
-  unfoldable pub from mathlib.RingTheory.PowerBasis.PowerBasis use lift_equiv, lift_equiv'
+pub mod IntermediateField where
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
+      Set-range-subset, algebra', algebra_map-mem, algebra_subtype_mem, coe-restrict_scalars,
+      copy-eq, ext, extend_scalars-restrict_scalars, field_range-val, gc-map-comap,
+      is_scalar_tower_mid', map-le_iff_le-comap, mem-restrict_scalars, nat_cast-mem, partial_order,
+      restrict_scalars-Injective, restrict_scalars-to_subfield, set_like, subfield_class, to_field,
+      to_subalgebra-Injective, to_subfield, to_subfield-Injective, to_subfield_inj
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
+      algebra'-cast, algebra_subtype_mem-cast, comap, copy, extend_scalars,
+      extend_scalars-order_iso, lift, map, restrict_scalars, val
 
 mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use map-one
+  pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use cod_restrict
   pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+  unfoldable pub from mathlib.Algebra.Field.Subfield.Basic.RingHom use field_range
   unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
   unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.RingHom use
       cast_of_class_subsemiring
 
 mod Set where
   pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use subset-univ
-  pub from mathlib.Data.Set.Defs.Set use has_insert
-  pub from mathlib.Data.Set.Image.Set use image-subset_iff
-  pub from mathlib.Data.Set.Insert.Set use
-      mem-insert, mem-insert_iff, mem-insert_of_mem, mem-singleton, mem-singleton_iff,
-      singleton-subset_iff, singleton-union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-subset
-  pub from mathlib.Data.Set.Operations.Set use mem-range
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, singleton, univ
+  pub from mathlib.Data.Set.Basic.Set use
+      empty-subset, mem-union_left, mem_of_subset_of_mem, subset-union_left, subset-union_right,
+      union-eq_right, union-subset, union-subset_iff, union_comm
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, ext_iff
+  pub from mathlib.Data.Set.Finite.Basic.Set use exists_Finite_iff_Finsetᵖ
+  pub from mathlib.Data.Set.Finite.Lattice.Set use finite-i_union
+  pub from mathlib.Data.Set.Image.Set use
+      Monotone-image, image-image, image-inter, image-preimage-eq, image-preimage-eq-inter-range,
+      image-singleton, image-univ, image_congr, preimage-image-eq, range-Nonempty, range-comp,
+      range-eq-univ, range-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use insert-eq, mem-singleton, singleton-subset_iff
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use bi_union_of_singleton, s_inter-image
+  pub from mathlib.Data.Set.Lattice.Image.Set use i_inter-i_inter-eq'
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter_exists
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-imageᵖ, mem-range_self, mem-rangeᵖ
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter, mem-s_unionᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use
+      Subsetᵖ, Unwrapᵖ, image, insert, inter, singleton, union, univ
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_union
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use
-        coe-to_finset, induction_on, to_finset, univ
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union, s_inter, s_union
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use equiv_of_eq, to_submodule
-  pub from mathlib.Algebra.Algebra.Subalgebra.Directed.Subalgebra use coe-i_sup_of_Directed
-  pub from mathlib.Algebra.Algebra.Subalgebra.IsSimpleOrder.Subalgebra use
-      IsSimpleOrder-of_finrank-Prime
-  pub from mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition.Subalgebra use
-      bot-eq-top_iff_finrank-eq-one, bot-eq-top_iff_rank-eq-one, finrank-eq-one_iff, rank-eq-one_iff
-  pub from mathlib.RingTheory.Adjoin.Dimension.Subalgebra use
-      finrank-sup-le_of_Free, rank-sup-le_of_Free
-  pub from mathlib.RingTheory.Adjoin.Field.Subalgebra use adjoin-rank-le
-  pub from mathlib.RingTheory.Finiteness.Subalgebra.Subalgebra use finite_bot
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use copy
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
+      algebra, inclusion, of_defaults, to_comm_semiring, to_semiring
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
+      comap, copy, equiv_of_eq, map, val
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subalgebra use top_equiv
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion, inclusion-Injective
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+pub mod Subfield where
+  pub from mathlib.Algebra.Field.Subfield.Basic.Subfield use
+      closure-eq, closure-le, closure-s_union, closure-union, closure_induction, coe-s_inf,
+      mem-closure_iffᵖ, mem-s_inf, subset-closure, to_algebra
+  pub from mathlib.Algebra.Field.Subfield.Defs.Subfield use set_like, to_field
+  pub from mathlib.FieldTheory.IntermediateField.Basic.Subfield use
+      extend_scalars-to_subfield, mem-extend_scalars
+  unfoldable pub from mathlib.Algebra.Field.Subfield.Basic.Subfield use closure
+  unfoldable pub from mathlib.Algebra.Field.Subfield.Defs.Subfield use copy
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.Subfield use
+      extend_scalars, extend_scalars-order_iso, to_intermediate_field
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use mk, property
-  pub from mathlib.Data.Set.Image.Subtype use coe-preimage_self, range-coe
+mod Subsemiring where
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use comap, map
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use copy, of_class, subtype
 
 mod Root where
-  pub from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-
-  pub mod Irreducible where
-    pub from mathlib.Algebra.Polynomial.FieldDivision.Irreducible use degree-pos
-    pub from mathlib.Algebra.Prime.Defs.Irreducible use ne-zero
-    pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use
-        intro, not-IsUnit, IsUnit-or-IsUnit
+  pub from mathlib.Algebra.Algebra.Defs use algebra_map
 
 pub mod IntermediateField where
-  pub restrict_scalars-le_iff {ℓ κ μ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {E : Type μ} ⦃cE : Coded E⦄
-      ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃fE : Field E⦄ ⦃algKL : Algebra K L⦄ ⦃algKE : Algebra K E⦄
-      ⦃algLE : Algebra L E⦄ ⦃stK : IsScalarTower K L E⦄ {E₁ E₂ : IntermediateField L E}
-      → restrict_scalars K E₁ ≤ restrict_scalars K E₂ ↔ E₁ ≤ E₂
-  unfolding restrict_scalars SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  restrict_scalars-le_iff K = Iff.rfl
-
-  pub mod Fg where
-    pub of_restrict_scalars {ℓ κ μ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {E : Type μ} ⦃cE : Coded E⦄
-        ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃fE : Field E⦄ ⦃algKL : Algebra K L⦄ ⦃algKE : Algebra K E⦄
-        ⦃algLE : Algebra L E⦄ ⦃stK : IsScalarTower K L E⦄ {E' : IntermediateField L E}
-        (H : Fg (restrict_scalars K E'))
-        → Fg E'
-    unfolding restrict_scalars SetLike.coe
-    of_restrict_scalars {K} {L} H = obtain (Fg-unfold H) λ s hs. fold (
-        ∣ (s,
-          le_antisymm (adjoin-le_iff.1 (le_of_le_of_eq (subset-adjoin K ⟦ s ⟧) (ap SetLike.coe hs)))
-            ((restrict_scalars-le_iff K).0
-              (rw (← hs) (adjoin-le_iff.1 (subset-adjoin L ⟦ s ⟧))))) ∣₁)
-
   mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ where
-    pub mem-adjoin-range_iff {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ (i : ι → E) (x : E)
-        → x ∈ adjoin F (Set.range i)
-          ↔ ∃₂ λ (r s : MvPolynomial ι F). x ≡ MvPolynomial.aeval· i r / MvPolynomial.aeval· i s
-    mem-adjoin-range_iff i x = simp mem-adjoin_iff_div (
-        rw (Algebra.adjoin-range-eq-range-aeval F i)
-          (simp (AlgHom.mem-range, ∥∥₁_congr) (simp (exists_exists_eq-and, ∥∥₁_congr) Iff.rfl)))
+      ⦃algFE : Algebra F E⦄ (S : Set E) where
+    pub adjoin-algebra_map-mem-closure : (r : F)
+        → ⟦ algebra_map F E ⟧ r ∈ (Subfield.closure (Set.range ⟦ algebra_map F E ⟧ ∪ S)).carrier
+    unfolding Set Set.union SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    adjoin-algebra_map-mem-closure x =
+        Set.Subset.unfold Subfield.subset-closure _ (in_left (Set.mem-range_self x))
 
-    pub mem-adjoin_iff : {S : Set E} (x : E)
-        → x ∈ adjoin F S
-          ↔ ∃₂ λ (r s : MvPolynomial (↥ S) F).
-            x ≡ MvPolynomial.aeval· (λ a. a.0) r / MvPolynomial.aeval· (λ a. a.0) s
-    mem-adjoin_iff {S} x =
-        rw Subtype.range-coe at (mem-adjoin-range_iff (λ (a : Subtype λ y. y ∈ᵖ S). a.0) x)
+    -- `adjoin F S` extends a field `F` by adjoining a set `S ⊆ E`.
+    unfoldable pub adjoin : IntermediateField F E
+    adjoin = record {
+      to_subalgebra =
+          Subalgebra.of_defaults
+            (Subfield.closure (Set.range ⟦ algebra_map F E ⟧ ∪ S)).to_subsemigroup
+            (Subfield.closure (Set.range ⟦ algebra_map F E ⟧ ∪ S)).add_mem''
+            adjoin-algebra_map-mem-closure;
+      inv_mem'' = (Subfield.closure (Set.range ⟦ algebra_map F E ⟧ ∪ S)).inv_mem'';
+    }
 
-    pub mem-adjoin_simple_iff : {α : E} (x : E)
-        → x ∈ F ⦅ α ⦆ ↔ ∃₂ λ (r s : F [X]). x ≡ Polynomial.aeval· α r / Polynomial.aeval· α s
-    mem-adjoin_simple_iff x =
-        simp (mem-adjoin_iff_div, Algebra.adjoin-singleton-eq-range-aeval _, AlgHom.mem-range,
-            exists_exists_eq-and, ∥∥₁_congr)
-          Iff.rfl
-
-    pub forall_mem-adjoin-smul-eq_self_iff {μ} :
-        {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃actME : MulSemiringAction M E⦄
-        ⦃scM : SMulCommClass M F E⦄ {S : Set E} (m : M)
-        → ((x : E) → x ∈ adjoin F S → m • x ≡ x) ↔ ((x : E) → x ∈ S → m • x ≡ x)
-    forall_mem-adjoin-smul-eq_self_iff {S} m =
-        simp (IsConcreteLe.le_iff {B = E}, FixedBy.intermediate_field-mem_iff, SetLike.mem-coe) at
-          (adjoin-le_iff {S = S} {T = FixedBy.intermediate_field F E m})
-
-  instance pub finite_dimensional_sup {ℓ κ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ (E1 E2 : IntermediateField K L) ⦃fdKL : FiniteDimensional K (↥ E1)⦄
-      ⦃fdKL' : FiniteDimensional K (↥ E2)⦄
-      → FiniteDimensional K (↥ (E1 ⊔ E2))
-  finite_dimensional_sup {K} {L} E1 E2 = unfold SetLike.coe ◌∈ᵖ◌ in h2
-    where
-      e :
-          AlgHom.range (Algebra.TensorProduct.product_map (val E1) (val E2))
-          ≡ (E1 ⊔ E2).to_subalgebra
-      e =
-          Algebra.TensorProduct.product_map-range (val E1) (val E2)
-          ∙ ap₂ (λ (a b : Subalgebra K L). a ⊔ b) (range-val E1) (range-val E2)
-          ∙ sym (sup-to_subalgebra_of_left E1 E2)
-
-      h : FiniteDimensional K (
-          ↥ (
-            LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.ids⦄
-              (AlgHom.to_linear_map (Algebra.TensorProduct.product_map (val E1) (val E2)))))
-      h = LinearMap.finite_dimensional_range (AlgHom.to_linear_map
-            (Algebra.TensorProduct.product_map (val E1) (val E2)))
-
-      h3 :
-          FiniteDimensional K
-            (↥ (AlgHom.range (Algebra.TensorProduct.product_map (val E1) (val E2))))
-      h3 =
-          unfold AlgHom.range AlgHom.to_linear_map DFunLike.coe LinearMap.range RingHom.range_s
-            Submodule.copy Subsemiring.copy ◌∈ᵖ◌ in
-          h
-
-      h2 : FiniteDimensional K (↥ (E1 ⊔ E2).to_subalgebra)
-      h2 = subst (λ (S : Subalgebra K L). FiniteDimensional K (↥ S)) e h3
-
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ where
-    -- If `E1` and `E2` are intermediate fields, and at least one of them is algebraic, then the
-    -- rank of the compositum of `E1` and `E2` is less than or equal to the product of that of `E1`
-    -- and `E2`. Note that this result is also true without algebraic assumption, but the proof
-    -- becomes very complicated.
-    pub rank-sup-le_of_IsAlgebraic :
-        (E1 E2 : IntermediateField K L)
-        (halg : Algebra.IsAlgebraic K (↥ E1) ∨₁ Algebra.IsAlgebraic K (↥ E2))
-        → Module.rank K (↥ (E1 ⊔ E2)) ≤ Module.rank K (↥ E1) * Module.rank K (↥ E2)
-    rank-sup-le_of_IsAlgebraic E1 E2 halg =
-        let h =
-          subst
-            (λ (x : Subalgebra K L).
-              Module.rank K (↥ x)
-              ≤ Module.rank K (↥ E1.to_subalgebra) * Module.rank K (↥ E2.to_subalgebra))
-            (sym (sup-to_subalgebra_of_IsAlgebraic E1 E2 halg))
-            (Subalgebra.rank-sup-le_of_Free E1.to_subalgebra E2.to_subalgebra) in
-        unfold SetLike.coe ◌∈ᵖ◌ in h
-
-    -- If `E1` and `E2` are intermediate fields, then the `finrank` of
-    -- the compositum of `E1` and `E2` is less than or equal to the product of that of `E1` and
-    -- `E2`.
-    pub finrank-sup-le : (E1 E2 : IntermediateField K L)
-        → finrank K (↥ (E1 ⊔ E2)) ≤ finrank K (↥ E1) * finrank K (↥ E2)
-    unfolding finrank
-    finrank-sup-le E1 E2 = by_em (FiniteDimensional K (↥ E1)) fd nfd
-      where
-        fd :
-            FiniteDimensional K (↥ E1)
-            → finrank K (↥ (E1 ⊔ E2)) ≤ finrank K (↥ E1) * finrank K (↥ E2)
-        fd h =
-            let b =
-              subst
-                (λ z.
-                  finrank K (↥ z) ≤ finrank K (↥ E1.to_subalgebra) * finrank K (↥ E2.to_subalgebra))
-                (sym (sup-to_subalgebra_of_left E1 E2 ⦃fdKL = h⦄))
-                (Subalgebra.finrank-sup-le_of_Free E1.to_subalgebra E2.to_subalgebra) in
-            unfold SetLike.coe ◌∈ᵖ◌ in b
-
-        hr : ¬ FiniteDimensional K (↥ E1) → ℵ₀ ≤ Module.rank K (↥ E1)
-        hr h = not-lt.0 λ lt. h (Module.rank-lt-aleph0_iff.0 lt)
-
-        hle :
-            ⟦ Subalgebra.to_submodule {R = K} {A = L} ⟧ E1.to_subalgebra
-            ≤ ⟦ Subalgebra.to_submodule {R = K} {A = L} ⟧ (E1 ⊔ E2).to_subalgebra
-        hle =
-            (OrderEmbedding.le_iff_le Subalgebra.to_submodule).1
-              (to_subalgebra-le-to_subalgebra.1 le-sup_left)
-
-        hmon : Module.rank K (↥ E1) ≤ Module.rank K (↥ (E1 ⊔ E2))
-        hmon =
-            unfold DFunLike.coe SetLike.coe ◌∈ᵖ◌ in
-            LinearMap.rank-le_of_Injective ⦃mM = _⦄ ⦃modRM = _⦄ ⦃mM₁ = _⦄ ⦃modRM₁ = _⦄
-              (Submodule.inclusion hle) (Submodule.inclusion-Injective hle)
-
-        nfd :
-            ¬ FiniteDimensional K (↥ E1)
-            → finrank K (↥ (E1 ⊔ E2)) ≤ finrank K (↥ E1) * finrank K (↥ E2)
-        nfd h =
-            let k : 0 ≤ finrank K (↥ E1) * finrank K (↥ E2) = omega nat_arith in
-            subst (λ z. z ≤ finrank K (↥ E1) * finrank K (↥ E2))
-              (sym (Cardinal.to_nat_apply_of_aleph0-le (le_trans (hr h) hmon))) k
-
-    pub coe-i_sup_of_Directed {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃neι : Nonempty ι⦄ {t : ι → IntermediateField K L}
-        (dir : Directed ◌≤ᵖ◌ t)
-        → ⟦ ⨆ t ⟧ ≡ ⋃ λ (i : ι). ⟦ t i ⟧
-    unfolding Directedᵖ Set.Subsetᵖ Set.i_union SetLike.coe Subalgebra.copy ◌∈ᵖ◌ ◌≤ᵖ◌
-    coe-i_sup_of_Directed {ι} {t} dir =
-        let M : IntermediateField K L = record {
-          to_subalgebra =
-              Subalgebra.copy (⨆ λ (x : ι). (t x).to_subalgebra)
-                (⋃ λ (i : ι). ⟦ (t i).to_subalgebra ⟧)
-                (in_eq (sym (Subalgebra.coe-i_sup_of_Directed dir)));
-          inv_mem'' = λ x hx.
-              obtain (Set.mem-i_union.0 hx)
-                λ i hi. Set.mem-i_union.1 (∣ (i, dec (inv-mem (t i) (dec hi))) ∣₁);
-        } in
-        let this =
-          le_antisymm {a = ⨆ t} {b = M} (i_sup-le {a = M} λ i. dec (le-i_sup (λ i. ⟦ t i ⟧) i))
-            (dec (Set.i_union-subset λ x. dec (le-i_sup t x))) in
-        rw this
-
-    pub to_subalgebra-i_sup_of_Directed {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {t : ι → IntermediateField K L} (dir : Directed ◌≤ᵖ◌ t)
-        → (⨆ t).to_subalgebra ≡ ⨆ λ (i : ι). (t i).to_subalgebra
-    unfolding Directedᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    to_subalgebra-i_sup_of_Directed {ι} {t} dir =
-        or_elim (IsEmpty.or-Nonempty ι)
-          (λ h.
-            rw (i_sup_of_empty ⦃empι = h⦄ t, i_sup_of_empty ⦃empι = h⦄ λ i. (t i).to_subalgebra))
-          λ h. SetLike.ext' (
-            coe-i_sup_of_Directed ⦃neι = h⦄ dir
-            ∙ sym (Subalgebra.coe-i_sup_of_Directed ⦃neι = h⦄ dir))
-
-    pub coe-i_sup-eq-i_union-Finset-coe-bi_sup {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ (S : ι → IntermediateField K L)
-        → ⟦ ⨆ S ⟧ ≡ ⋃ λ (s : Finset ι). ⟦ ⨆∈ s S ⟧
-    unfolding ◌≤ᵖ◌
-    coe-i_sup-eq-i_union-Finset-coe-bi_sup S = rw (i_sup-eq-i_sup-Finset S) (
-        coe-i_sup_of_Directed (Monotone.Directed-le
-          (Monotone.fold λ a b hab. bi_sup_mono {α = IntermediateField K L} λ i hi. hab ⬝ i ⬝ hi)))
-
-    instance pub finite_dimensional_i_sup_of_finite {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃h : Finite ι⦄ {t : ι → IntermediateField K L}
-        ⦃fdKL : (i : ι) → FiniteDimensional K (↥ (t i))⦄
-        → FiniteDimensional K (↥ ⨆ t)
-    finite_dimensional_i_sup_of_finite {t} ⦃fdKL⦄ =
-        subst (λ z. FiniteDimensional K (↥ z)) (i_sup-univ {f = t})
-          (dec (
-            Set.Finite.induction_on
-              {motive = λ x _. El (FiniteDimensionalᵖ K (↥ (⨆∈ x t)) ⦃modKV = module' (⨆∈ x t)⦄)}
-              Set.univ Set.Finite.univ
-              (subst (λ z. El (FiniteDimensionalᵖ K (↥ z) ⦃modKV = module' z⦄))
-                (sym (i_sup-emptyset {f = t}))
-                (enc (
-                  LinearEquiv.finite_dimensional ⦃modKV₂ = _⦄ (
-                    AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄
-                      (AlgEquiv.symm ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄ (bot_equiv K L))))))
-              λ a s _ _ a'.
-                subst (λ z. El (FiniteDimensionalᵖ K (↥ z) ⦃modKV = module' z⦄))
-                  (sym (i_sup-insert {f = t}))
-                  (enc (finite_dimensional_sup (t a) (⨆∈ s t) ⦃fdKL = fdKL a⦄ ⦃fdKL' = dec a'⦄))))
-
-    -- See `IntermediateField.FiniteDimensional-i_sup_of_Finset'` for a stronger version.
-    instance pub finite_dimensional_i_sup_of_finset {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {t : ι → IntermediateField K L} {s : Finset ι}
-        ⦃fdKL : (i : ι) → FiniteDimensional K (↥ (t i))⦄
-        → FiniteDimensional K (↥ (⨆∈ s t))
-    unfolding ◌∈ᵖ◌
-    finite_dimensional_i_sup_of_finset {t} {s} =
-        subst (λ T. FiniteDimensional K (↥ T)) (i_sup-subtype'' ⟦ s ⟧ t)
-          finite_dimensional_i_sup_of_finite
-
-    pub FiniteDimensional-i_sup_of_Finset' {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {t : ι → IntermediateField K L} {s : Finset ι}
-        (h : (i : ι) → i ∈ s → FiniteDimensional K (↥ (t i)))
-        → FiniteDimensional K (↥ (⨆∈ s t))
-    unfolding ◌∈ᵖ◌
-    FiniteDimensional-i_sup_of_Finset' {t} {s} h =
-        subst (λ x. FiniteDimensional K (↥ x)) (i_sup-subtype'' ⟦ s ⟧ t)
-          (finite_dimensional_i_sup_of_finite ⦃fdKL = λ i. h i.0 i.1⦄)
-
-    -- A compositum of splitting fields is a splitting field
-    pub IsSplittingField-i_sup {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {t : ι → IntermediateField K L} {p : ι → K [X]} {s : Finset ι}
-        (h0 : ∏∈ s p ≢ 𝟘) (h : (i : ι) → i ∈ s → Polynomial.IsSplittingField K (↥ (t i)) (p i))
-        → Polynomial.IsSplittingField K (↥ (⨆∈ s t)) (∏∈ s p)
-    unfolding DFunLike.coe RingHomClass.to_ring_hom Set.i_union
-    IsSplittingField-i_sup {ι} {t} {p} {s} h0 h =
-        IsSplittingField-iff.1 (rw (Polynomial.map-prod _ p s) (Polynomial.Splits.prod splits),
-          rw (Polynomial.root_set-prod _ _ h0,
-              GaloisConnection.l-i_sup₂ {κ = λ a. El (a ∈ᵖ s)} (gc ⦃algFE = algKL⦄)
-                {f = λ i _. Polynomial.root_set (p i) L})
-            (i_sup_congr λ i. i_sup_congr λ hi. (IsSplittingField-iff.0 (h i (dec hi))).1))
-      where
-        splits :
-            (i : ι) → i ∈ s → Polynomial.Splits (Polynomial.map (algebra_map K (↥ (⨆∈ s t))) (p i))
-        splits i hi =
-            let j = inclusion (le-i_sup_of_le i (le-i_sup (λ _. t i) hi)) in
-            subst Polynomial.Splits
-              (Polynomial.map-map _ j.to_ring_hom (p i)
-                ∙ ap (λ f. Polynomial.map f (p i))
-                    (AlgHom.comp-algebra_map_of_tower K ⦃stR = is_scalar_tower (t i)⦄
-                      ⦃stR' = is_scalar_tower (⨆∈ s t)⦄ j))
-              (Polynomial.Splits.map (h i hi).splits'' j.to_ring_hom)
-
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (E : Type κ) ⦃cE : Coded E⦄
-      ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄ ⦃stF : IsScalarTower F E K⦄
-      (L : IntermediateField F K) where
-    -- If K / E / F is a field extension tower, `L` is an intermediate field of K / F, such that
-    -- either E / F or L / F is algebraic, then [E(L) : E] ≤ [L : F]. A corollary of
-    -- `Subalgebra.adjoin-rank-le` since in this case E(L) = E[L].
-    pub adjoin-rank-le_of_IsAlgebraic :
-        (halg : Algebra.IsAlgebraic F E ∨₁ Algebra.IsAlgebraic F (↥ L))
-        → Module.rank E (↥ (adjoin E ⟦ L ⟧)) ≤ Module.rank F (↥ L)
-    unfolding SetLike.coe ◌∈ᵖ◌
-    adjoin-rank-le_of_IsAlgebraic halg =
-        let e = LinearEquiv.rank-eq ⦃mM = _⦄ ⦃modRM = _⦄ ⦃mM₁ = _⦄ ⦃modRM₁ = _⦄ (
-          AlgEquiv.to_linear_equiv ⦃sA₁ = _⦄ ⦃sA₂ = _⦄ ⦃algRA₁ = _⦄ ⦃algRA₂ = _⦄ (
-            Subalgebra.equiv_of_eq _ _
-              (in_eq (adjoin-IntermediateField-to_subalgebra_of_IsAlgebraic E L halg)))) in
-        let h =
-          Subalgebra.adjoin-rank-le E L.to_subalgebra
-            ⦃freeFK = Module.Free.of_division_ring _ _
-              ⦃gV = AddSubgroupClass.to_add_comm_group L.to_subalgebra
-                ⦃asSG = SubringClass.add_subgroup_class _ _⦄⦄
-              ⦃modKV = _⦄⦄ in
-        le_trans (le_of_eq e) h
-
-    pub adjoin-rank-le_of_IsAlgebraic_left :
-        ⦃halg : Algebra.IsAlgebraic F E⦄ → Module.rank E (↥ (adjoin E ⟦ L ⟧)) ≤ Module.rank F (↥ L)
-    adjoin-rank-le_of_IsAlgebraic_left ⦃halg⦄ = adjoin-rank-le_of_IsAlgebraic (or_inl halg)
-
-    pub adjoin-rank-le_of_IsAlgebraic_right : ⦃halg : Algebra.IsAlgebraic F (↥ L)⦄
-        → Module.rank E (↥ (adjoin E ⟦ L ⟧)) ≤ Module.rank F (↥ L)
-    adjoin-rank-le_of_IsAlgebraic_right ⦃halg⦄ = adjoin-rank-le_of_IsAlgebraic (or_inr halg)
+    pub adjoin-to_subfield :
+        to_subfield adjoin ≡ Subfield.closure (Set.range ⟦ algebra_map F E ⟧ ∪ S)
+    unfolding adjoin Subfield.closure Subring.mk'
+    adjoin-to_subfield = refl
 
   mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
       ⦃algFE : Algebra F E⦄ where
-    -- Adjoining a single element is compact in the lattice of intermediate fields.
-    pub adjoin_simple_IsCompactElement : (x : E) → IsCompactElement (F ⦅ x ⦆)
-    unfolding ◌∈ᵖ◌
-    adjoin_simple_IsCompactElement x =
-        (IsCompactElement.iff_le_of_directed_s_sup-le _).1 λ s hne hs hx.
-          let h0 = rw (s_sup-eq-i_sup' s) at (adjoin_simple_le_iff.0 hx) in
-          let h1 : x ∈ ⋃ λ (i : ↥ s). ⟦ i.0 ⟧ =
-            rw
-              (← coe-i_sup_of_Directed ⦃neι = Set.Nonempty.to_subtype hne⦄
-                (DirectedOn.Directed-val hs))
-              h0 in
-          obtain (Set.mem-i_union.0 h1) λ i hi. ∣ (i.0, (i.1, adjoin_simple_le_iff.1 hi)) ∣₁
+    pub mem-adjoin_iff_div : {S : Set E} {x : E}
+        → x ∈ adjoin F S
+          ↔ ∃ λ (r : E). r ∈ Algebra.adjoin F S × ∃ λ (s : E). s ∈ Algebra.adjoin F S × x ≡ r / s
+    unfolding adjoin SetLike.coe ◌∈ᵖ◌
+    mem-adjoin_iff_div {S} = iff_by (
+        rw Subfield.mem-closure_iffᵖ
+          (propext (simp (← Algebra.adjoin-eq-Ring-closure S) (iff_by (simp eq_commᵖ)))))
 
-    -- Adjoining a finite subset is compact in the lattice of intermediate fields.
-    pub adjoin-Finset-IsCompactElement : (S : Finset E) → IsCompactElement (adjoin F ⟦ S ⟧)
-    adjoin-Finset-IsCompactElement S =
-        rw (← bi_sup-adjoin_simple ⟦ S ⟧,
-            ap i_sup (fun_ext λ x. i_sup_congr_Prop Finset.mem-coe λ _. refl),
-            ← Finset.sup-eq-i_sup S)
-          (IsCompactElement.finset_sup S λ x _. adjoin_simple_IsCompactElement x)
+    pub adjoin-le_iff : {S : Set E} {T : IntermediateField F E} → adjoin F S ≤ T ↔ S ⊆ ⟦ T ⟧
+    unfolding adjoin Set Set.Subsetᵖ SetLike.coe Subfield.closure ◌∈ᵖ◌ ◌≤ᵖ◌
+    adjoin-le_iff {T} =
+        (le_trans {α = Set E} (le_trans {α = Set E} Set.subset-union_right Subfield.subset-closure),
+          λ H.
+            (Subfield.closure-le {t = to_subfield T}).1 (Set.union-subset (Set-range-subset T) H))
 
-    -- Adjoining a finite subset is compact in the lattice of intermediate fields.
-    pub adjoin-Finite-IsCompactElement :
-        {S : Set E} (h : Set.Finite S) → IsCompactElement (adjoin F S)
-    adjoin-Finite-IsCompactElement h =
-        subst (λ T. IsCompactElement (adjoin F T)) (Set.Finite.coe-to_finset h)
-          (adjoin-Finset-IsCompactElement (Set.Finite.to_finset h))
+    pub gc : GaloisConnection (adjoin F) λ (x : IntermediateField F E). ⟦ x ⟧
+    gc = GaloisConnection.fold λ a b. adjoin-le_iff
 
-    -- The lattice of intermediate fields is compactly generated.
-    instance pub is_compactly_generated : IsCompactlyGenerated (IntermediateField F E)
-    unfolding Set Set.Subsetᵖ Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-    is_compactly_generated = IsCompactlyGenerated.mk λ s. in_ex ((λ x. adjoin F ｛ x ｝ˢ) '' ⟦ s ⟧) (
-        in_and
-          (in_all₂ λ t a.
-            obtain {P = λ x. x ∈ ⟦ s ⟧ × adjoin F ｛ x ｝ˢ ≡ t} (dec a)
-              λ (x : E) (_, right). rw (← right) (adjoin_simple_IsCompactElement x))
-          (IsLub.iff_s_sup-eq.1 (
-            s_sup-image
-            ∙ bi_sup-adjoin_simple _
-            ∙ le_antisymm (adjoin-le_iff.1 (le_rfl {a = ⟦ s ⟧})) (subset-adjoin F ⟦ s ⟧))))
-
-    pub exists_Finset_of_mem-i_sup {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {f : ι → IntermediateField F E} {x : E} (hx : x ∈ ⨆ f)
-        → ∃ λ (s : Finset ι). x ∈ ⨆∈ s f
-    exists_Finset_of_mem-i_sup {f} {x} hx =
-        ∥∥₁_map
-          (IsCompactElement.exists_Finset_of_le-i_sup (adjoin_simple_IsCompactElement x) f
-            (adjoin_simple_le_iff.1 hx))
-          λ (s, h). (s, adjoin_simple_le_iff.0 h)
-
-    pub exists_Finset_of_mem-supr' {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {f : ι → IntermediateField F E} {x : E} (hx : x ∈ ⨆ f)
-        → ∃ λ (s : Finset (Sigma λ (i : ι). ↥ (f i))).
-          x ∈ ⨆∈ s λ (i : Sigma λ (i : ι). ↥ (f i)). F ⦅ i.snd.0 ⦆
-    unfolding ∀ᵖ ◌≤ᵖ◌
-    exists_Finset_of_mem-supr' hx = exists_Finset_of_mem-i_sup (
-        mem_of_le_of_mem
-          (i_sup-le {α = IntermediateField F E} λ i. in_all₂ λ y h.
-            mem_of_le_of_mem
-              (le-i_sup_of_le {α = IntermediateField F E} (record { fst = i; snd = Subtype.mk y h })
-                (Std.le_refl {α = IntermediateField F E} _))
-              (mem-adjoin_simple_self F y))
-          hx)
-
-    pub exists_Finset_of_mem-supr'' {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {f : ι → IntermediateField F E}
-        (h : (i : ι) → Algebra.IsAlgebraic F (↥ (f i))) {x : E} (hx : x ∈ ⨆ f)
-        → ∃ λ (s : Finset (Sigma λ (i : ι). ↥ (f i))).
-          x ∈ ⨆∈ s
-            λ (i : Sigma λ (i : ι). ↥ (f i)). adjoin F (Polynomial.root_set (minpoly F i.snd) E)
-    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_Finset_of_mem-supr'' h hx = exists_Finset_of_mem-i_sup (
-        mem_of_le_of_mem {A = IntermediateField F E} {B = E}
-          (i_sup-le {α = IntermediateField F E} λ i. dec (
-            in_all₂ λ x₁ hx1.
-              mem_of_le_of_mem {A = IntermediateField F E} {B = E}
-                (le-i_sup_of_le {a = adjoin F (Polynomial.root_set (minpoly F x₁) E)}
-                  (Sigma.mk i (x₁, hx1))
-                  (rw (minpoly-eq (x₁, hx1)) (le_refl {α = IntermediateField F E} _)))
-                (dec (
-                  Set.Subset.unfold (subset-adjoin F _) x₁ (
-                    (Polynomial.mem-root_set_of_ne (minpoly-ne-zero (IsIntegral-iff.0 (
-                          Algebra.IsIntegral.is_integral
-                            ⦃i = Algebra.IsAlgebraic.is_integral ⦃algKA' = h i⦄⦄ (x₁, hx1))))).1
-                      (minpoly-aeval F x₁))))))
-          hx)
-
-    pub exists_Finset_of_mem-adjoin : {S : Set E} {x : E} (hx : x ∈ adjoin F S)
-        → ∃ λ (T : Finset E). ⟦ T ⟧ ⊆ S × x ∈ adjoin F ⟦ T ⟧
-    unfolding Set Set.image Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_Finset_of_mem-adjoin {S} hx =
-        let instance iE = classical_eq {α = E} in
-        obtain
-          (exists_Finset_of_mem-i_sup (
-            rw (← i_sup-subtype'' S λ y. adjoin F ｛ y ｝ˢ) at (rw (← bi_sup-adjoin_simple S) at hx)))
-          λ s hx'. ∣ (Finset.image (λ a. a.0) s,
-            (simp (Finset.coe-image, Set.image-subset_iff, Subtype.coe-preimage_self)
-              (Set.subset-univ ⟦ s ⟧),
-            mem_of_le_of_mem {A = IntermediateField F E} {B = E}
-              (rw Finset.coe-image (
-                i_sup-le {α = IntermediateField F E} λ i. i_sup-le {α = IntermediateField F E} λ h.
-                  adjoin-le_iff.1 (dec (
-                    Set.Subset.fold λ _ a. rw (out_eq a) (
-                      Set.Subset.unfold (subset-adjoin F ((λ a. a.0) '' ⟦ s ⟧)) i.0
-                        (dec (in_ex i (in_and h in_refl))))))))
-              hx')) ∣₁
-
-    -- Adjoining `x + algebra_map F E y`, where `y` lies in the base field, yields the same simple
-    -- extension as adjoining `x`.
-    pub adjoin_simple_add-algebra_map : (x : E) (y : F) → F ⦅ x + ⟦ algebra_map F E ⟧ y ⦆ ≡ F ⦅ x ⦆
-    adjoin_simple_add-algebra_map x y =
-        le_antisymm
-          (adjoin_simple_le_iff.1 (add-mem (mem-adjoin_simple_self F x) (algebra_map-mem _ y)))
-          (adjoin_simple_le_iff.1 (
-            subst (λ z. z ∈ adjoin F ｛ x + ⟦ algebra_map F E ⟧ y ｝ˢ)
-              (sym (eq-sub_iff_add-eq.1 refl))
-              (sub-mem _ (mem-adjoin_simple_self F _) (algebra_map-mem _ y))))
-
-    -- Adjoining `x * algebra_map F E y`, where `y` is a nonzero element of the base field, yields
-    -- the same simple extension as adjoining `x`.
-    pub adjoin_simple_mul-algebra_map :
-        (x : E) (y : F) (hy : y ≢ 𝟘) → F ⦅ x * ⟦ algebra_map F E ⟧ y ⦆ ≡ F ⦅ x ⦆
-    adjoin_simple_mul-algebra_map x y hy =
-        le_antisymm
-          (adjoin_simple_le_iff.1 (mul-mem (mem-adjoin_simple_self F x) (algebra_map-mem _ y)))
-          (adjoin_simple_le_iff.1 (
-            subst (λ z. z ∈ adjoin F ｛ x * ⟦ algebra_map F E ⟧ y ｝ˢ)
-              (mul-div_cancel_right₀ x ((map-ne-zero (algebra_map F E)).1 hy))
-              (div-mem _ (mem-adjoin_simple_self F _) (algebra_map-mem _ y))))
-
-    pub rank-eq-one_iff : {K : IntermediateField F E} → Module.rank F (↥ K) ≡ 𝟙 ↔ K ≡ ⊥ₒ
-    rank-eq-one_iff =
-        Iff.trans (rw (← rank-eq-rank-Subalgebra) Subalgebra.rank-eq-one_iff) to_subalgebra_inj
-
-    pub finrank-eq-one_iff : {K : IntermediateField F E} → finrank F (↥ K) ≡ 1 ↔ K ≡ ⊥ₒ
-    finrank-eq-one_iff =
-        Iff.trans (rw (← finrank-eq-finrank-Subalgebra) Subalgebra.finrank-eq-one_iff)
-          to_subalgebra_inj
-
-    pub rank-bot : Module.rank F (↥ (⊥ₒ {α = IntermediateField F E})) ≡ 𝟙
-    rank-bot = rank-eq-one_iff.1 refl
-
-    pub finrank-bot : finrank F (↥ (⊥ₒ {α = IntermediateField F E})) ≡ 1
-    finrank-bot = finrank-eq-one_iff.1 refl
-
-    pub rank-bot' : Module.rank (↥ (⊥ₒ {α = IntermediateField F E})) E ≡ Module.rank F E
-    rank-bot' =
-        let b = ⊥ₒ {α = IntermediateField F E} in
-        sym (one-mul _) ∙ ap (λ c. c * Module.rank (↥ b) E) (sym rank-bot) ∙ rank-mul-rank F (↥ b) E
-
-    pub finrank-bot' : finrank (↥ (⊥ₒ {α = IntermediateField F E})) E ≡ finrank F E
-    unfolding finrank
-    finrank-bot' = rw rank-bot'
-
-    pub rank-top : Module.rank (↥ (⊤ {α = IntermediateField F E})) E ≡ 𝟙
-    unfolding AlgHom.range Algebra.of_id DFunLike.coe copy gi RingHom.range_s Set Set.range Set.univ
-        SetLike.coe Subalgebra.copy Subsemiring.copy Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌
-        ◌≤ᵖ◌
-    rank-top =
-        let t = ⊤ in
-        let l = (to_field t).to_comm_ring in
-        let a = algebra_subtype_mem ⦃algKL = algFE⦄ t in
-        let s = CommRing.to_comm_semiring ⦃s = l⦄ in
-        (Subalgebra.bot-eq-top_iff_rank-eq-one ⦃rF = l⦄
-            ⦃srcF = comm_ring_strong_rank_condition (↥ t) ⦃rR = l⦄
-              ⦃ntR = SubsemiringClass.nontrivial t⦄⦄
-            ⦃algFE = a⦄
-            ⦃freeFE = Module.Free.of_division_ring (↥ t) E
-              ⦃rK = Field.to_division_ring ⦃i = to_field t⦄⦄
-              ⦃modKV = Algebra.to_module ⦃sR = s⦄ ⦃algRA = a⦄⦄⦄).0
-          (top-le_iff.0 (dec (in_all₂ λ x _. in_ex (x, in_true) in_refl)))
-
-    pub finrank-top : finrank (↥ (⊤ {α = IntermediateField F E})) E ≡ 1
-    finrank-top = (Module.rank-eq-one_iff_finrank-eq-one ⦃sR = _⦄ ⦃modRM = _⦄).0 rank-top
-
-    pub rank-top' : Module.rank F (↥ (⊤ {α = IntermediateField F E})) ≡ Module.rank F E
-    unfolding copy gi Subalgebra.copy ◌∈ᵖ◌
-    rank-top' = mathlib.LinearAlgebra.Dimension.Basic.rank-top F E
-
-    pub finrank-top' : finrank F (↥ (⊤ {α = IntermediateField F E})) ≡ finrank F E
-    unfolding copy gi Subalgebra.copy ◌∈ᵖ◌
-    finrank-top' = mathlib.LinearAlgebra.Dimension.Finrank.finrank-top F E
-
-    pub finrank-eq-one_iff_eq-top : {K : IntermediateField F E} → finrank (↥ K) E ≡ 1 ↔ K ≡ ⊤
-    unfolding AlgHom.range Algebra.gi Algebra.of_id DFunLike.coe copy gi RingHom.range_s Set
-        Set.range SetLike.coe Subalgebra.copy Subsemiring.copy Subsemiring.of_class
-        Subsemiring.subtype ◌∈ᵖ◌ ◌≤ᵖ◌
-    finrank-eq-one_iff_eq-top {K} =
-        (λ h.
-            let l = (to_field K).to_comm_ring in
-            let a = algebra_subtype_mem K in
-            let s = CommRing.to_comm_semiring ⦃s = l⦄ in
-            top-le_iff.0 (dec (
-              in_all₂ λ x _.
-                obtain
-                  (out_ex (
-                    top-le_iff.1 (
-                      (Subalgebra.bot-eq-top_iff_finrank-eq-one ⦃rF = l⦄
-                          ⦃srcF = comm_ring_strong_rank_condition (↥ K) ⦃rR = l⦄
-                            ⦃ntR = SubsemiringClass.nontrivial K⦄⦄
-                          ⦃algFE = a⦄
-                          ⦃freeFE = Module.Free.of_division_ring (↥ K) E
-                            ⦃rK = Field.to_division_ring ⦃i = to_field K⦄⦄
-                            ⦃modKV = Algebra.to_module ⦃sR = s⦄ ⦃algRA = a⦄⦄⦄).1
-                        h)
-                    ⬝ x
-                    ⬝ mem-top ⦃fF = to_field K⦄ ⦃algFE = a⦄))
-                  λ x' e. subst (λ (z : E). El (z ∈ᵖ K)) (dec e) x'.1)),
-          λ e.
-            subst⁻¹
-              (λ x.
-                finrank (↥ x) E ⦃sR = (SubsemiringClass.to_comm_semiring x).to_semiring⦄
-                  ⦃modRM = module_subtype_mem x⦄
-                ≡ 1)
-              e finrank-top)
-
-    pub bot-eq-top_iff_finrank-eq-one : ⊥ₒ {α = IntermediateField F E} ≡ ⊤ ↔ finrank F E ≡ 1
-    bot-eq-top_iff_finrank-eq-one =
-        Iff.symm
-          (rw finrank-bot' at (finrank-eq-one_iff_eq-top {K = ⊥ₒ {α = IntermediateField F E}}))
-
-    pub rank-adjoin-eq-one_iff :
-        {S : Set E} → Module.rank F (↥ (adjoin F S)) ≡ 𝟙 ↔ S ⊆ ⟦ ⊥ₒ {α = IntermediateField F E} ⟧
-    rank-adjoin-eq-one_iff = Iff.trans rank-eq-one_iff adjoin-eq-bot_iff
-
-    pub rank-adjoin_simple_eq-one_iff :
-        {α : E} → Module.rank F (↥ (F ⦅ α ⦆)) ≡ 𝟙 ↔ α ∈ ⊥ₒ {α = IntermediateField F E}
-    rank-adjoin_simple_eq-one_iff =
-        Iff.trans (Iff.trans rank-adjoin-eq-one_iff Set.singleton-subset_iff) SetLike.mem-coe
-
-    pub finrank-adjoin-eq-one_iff :
-        {S : Set E} → finrank F (↥ (adjoin F S)) ≡ 1 ↔ S ⊆ ⟦ ⊥ₒ {α = IntermediateField F E} ⟧
-    finrank-adjoin-eq-one_iff = Iff.trans finrank-eq-one_iff adjoin-eq-bot_iff
-
-    pub finrank-adjoin_simple_eq-one_iff :
-        {α : E} → finrank F (↥ (F ⦅ α ⦆)) ≡ 1 ↔ α ∈ ⊥ₒ {α = IntermediateField F E}
-    unfolding ◌∈ᵖ◌
-    finrank-adjoin_simple_eq-one_iff = Iff.trans finrank-adjoin-eq-one_iff Set.singleton-subset_iff
-
-    -- If F⟮x⟯ has dimension 1 over `F` for every `x : E` then F = E.
-    pub bot-eq-top_of_rank-adjoin-eq-one :
-        (h : (x : E) → Module.rank F (↥ (F ⦅ x ⦆)) ≡ 𝟙) → ⊥ₒ {α = IntermediateField F E} ≡ ⊤
-    bot-eq-top_of_rank-adjoin-eq-one h =
-        ext λ y. (λ _. mem-top, λ _. rank-adjoin_simple_eq-one_iff.0 (h y))
-
-    pub bot-eq-top_of_finrank-adjoin-eq-one :
-        (h : (x : E) → finrank F (↥ (F ⦅ x ⦆)) ≡ 1) → ⊥ₒ {α = IntermediateField F E} ≡ ⊤
-    bot-eq-top_of_finrank-adjoin-eq-one h =
-        ext λ y. (λ _. mem-top, λ _. finrank-adjoin_simple_eq-one_iff.0 (h y))
-
-    pub Subsingleton-of_rank-adjoin-eq-one :
-        (h : (x : E) → Module.rank F (↥ (F ⦅ x ⦆)) ≡ 𝟙) → Subsingleton (IntermediateField F E)
-    Subsingleton-of_rank-adjoin-eq-one h =
-        Subsingleton.of_bot-eq-top (bot-eq-top_of_rank-adjoin-eq-one h)
-
-    pub Subsingleton-of_finrank-adjoin-eq-one :
-        (h : (x : E) → finrank F (↥ (F ⦅ x ⦆)) ≡ 1) → Subsingleton (IntermediateField F E)
-    Subsingleton-of_finrank-adjoin-eq-one h =
-        Subsingleton.of_bot-eq-top (bot-eq-top_of_finrank-adjoin-eq-one h)
-
-    -- If F⟮x⟯ has dimension ≤1 over `F` for every `x ∈ E` then `F ≡ E`.
-    pub bot-eq-top_of_finrank-adjoin-le-one :
-        ⦃fdFE : FiniteDimensional F E⦄ (h : (x : E) → finrank F (↥ (F ⦅ x ⦆)) ≤ 1)
-        → ⊥ₒ {α = IntermediateField F E} ≡ ⊤
-    bot-eq-top_of_finrank-adjoin-le-one h =
-        bot-eq-top_of_finrank-adjoin-eq-one
-          λ x. omega only (nat_arith, Module.finrank-pos {R = F} {M = ↥ (adjoin F ｛ x ｝ˢ)}, h x)
-
-    pub Subsingleton-of_finrank-adjoin-le-one :
-        ⦃fdFE : FiniteDimensional F E⦄ (h : (x : E) → finrank F (↥ (F ⦅ x ⦆)) ≤ 1)
-        → Subsingleton (IntermediateField F E)
-    Subsingleton-of_finrank-adjoin-le-one h =
-        Subsingleton.of_bot-eq-top (bot-eq-top_of_finrank-adjoin-le-one h)
-
-  mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-    pub IsSimpleOrder-of_finrank-Prime {κ} :
-        (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
-        (hp : Nat.Prime (finrank F E))
-        → IsSimpleOrder (IntermediateField F E)
-    unfolding Algebra.gi copy gi Subalgebra.copy
-    IsSimpleOrder-of_finrank-Prime E hp =
-        IsSimpleOrder.intro
-          ⦃to_nontrivial = Nontrivial.intro (
-            ∣ (⊥ₒ,
-              ∣ (⊤,
-                λ h.
-                  Nat.Prime.one-false
-                    (subst Nat.Prime (bot-eq-top_iff_finrank-eq-one.0 h) hp)) ∣₁) ∣₁)⦄
-          λ K.
-            or_elim
-              (eq-bot-or-eq-top ⦃i = Subalgebra.IsSimpleOrder-of_finrank-Prime F E hp⦄
-                K.to_subalgebra)
-              (λ h. or_inl ((StrictMono.apply_eq-bot_iff to_subalgebra-StrictMono).0 h))
-              λ h. or_inr ((StrictMono.apply_eq-top_iff to_subalgebra-StrictMono).0 h)
-
-    mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-      pub minpoly-gen : (α : E) → minpoly F (AdjoinSimple.gen F α) ≡ minpoly F α
-      minpoly-gen α =
-          sym (
-            minpoly-algebra_map-eq (RingHom.injective (algebra_map (↥ (adjoin F ｛ α ｝ˢ)) E))
-              (AdjoinSimple.gen F α))
-          ∙ ap (minpoly F) (AdjoinSimple.algebra_map-gen F α)
-
-      pub aeval-gen-minpoly : (α : E) → Polynomial.aeval· (AdjoinSimple.gen F α) (minpoly F α) ≡ 𝟘
-      unfolding DFunLike.coe SetLike.coe Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌
-      aeval-gen-minpoly α =
-          let A = adjoin F ｛ α ｝ˢ in
-          Subtype.ext (
-            sym (
-              Polynomial.aeval-algebra_map_apply E ⦃sA = SubsemiringClass.to_comm_semiring A⦄
-                ⦃algRA = algebra' A⦄ ⦃algAB = algebra_subtype_mem A⦄ ⦃stR = is_scalar_tower_mid' A⦄
-                (AdjoinSimple.gen F α) (minpoly F α))
-            ∙ ap (λ z. ⟦ Polynomial.aeval {R = F} z ⟧ (minpoly F α))
-                (AdjoinSimple.algebra_map-gen F α)
-            ∙ minpoly-aeval F α)
-
-      pub AdjoinRoot-Equiv-adjoin-aeval-gen-minpoly : {α : E}
-          → Polynomial.eval₂
-              (RingHomClass.to_ring_hom (Algebra.of_id F (↥ (F ⦅ α ⦆))))
-              (AdjoinSimple.gen F α)
-              (minpoly F α)
-            ≐ 𝟘
-      unfolding DFunLike.coe Polynomial.aeval Polynomial.aeval_equiv Polynomial.eval₂_alg_hom
-          Polynomial.eval₂_ring_hom'
-      AdjoinRoot-Equiv-adjoin-aeval-gen-minpoly {α} = in_eq (aeval-gen-minpoly α)
-
-      -- algebra isomorphism between `AdjoinRoot` and F⟮α⟯
-      unfoldable pub AdjoinRoot-Equiv-adjoin :
-          {α : E} (h : IsIntegral F α) → AdjoinRoot (minpoly F α) ≃ₐ⟨ F ⟩ ↥ (F ⦅ α ⦆)
-      AdjoinRoot-Equiv-adjoin {α} h =
-          AlgEquiv.of_bijective
-            (AdjoinRoot.lift_alg_hom (minpoly F α) (Algebra.of_id F (↥ adjoin F ｛ α ｝ˢ))
-              (AdjoinSimple.gen F α) AdjoinRoot-Equiv-adjoin-aeval-gen-minpoly)
-            let instance fa = Fact.mk (enc (minpoly-irreducible h)) in
-              let g =
-                AdjoinRoot.lift_alg_hom (minpoly F α) (Algebra.of_id F (↥ adjoin F ｛ α ｝ˢ))
-                  (AdjoinSimple.gen F α) AdjoinRoot-Equiv-adjoin-aeval-gen-minpoly in
-              let v = val (adjoin F ｛ α ｝ˢ) in
-              let K = AlgHom.field_range (AlgHom.comp v g) in
-              let e : ⟦ g ⟧ (AdjoinRoot.root (minpoly F α)) ≡ AdjoinSimple.gen F α =
-                AdjoinRoot.lift_alg_hom-root _ _ _ AdjoinRoot-Equiv-adjoin-aeval-gen-minpoly in
-              let hle : adjoin F ｛ α ｝ˢ ≤ K = adjoin_simple_le_iff.1 (AlgHom.mem-field_range.1 (
-                  ∣ (AdjoinRoot.root (minpoly F α),
-                    AlgHom.comp_apply v g _
-                      ∙ ap (λ z. ⟦ v ⟧ z) e
-                      ∙ fun_ext⁻ (coe-val _) _
-                      ∙ AdjoinSimple.coe-gen F α) ∣₁)) in
-              Bijective.fold
-                (subst (λ f. Injective f) (AlgHom.coe-to_ring_hom g)
-                    (RingHom.injective (RingHomClass.to_ring_hom g)),
-                  Surjective.fold λ x.
-                    ∥∥₁_map
-                      ((AlgHom.mem-field_range {f = AlgHom.comp v g}).0
-                        (IsConcreteLe.le_iff.0 hle x.0 x.1))
-                      λ (y, hy). (y,
-                        Subtype.ext (sym (AlgHom.comp_apply v g y ∙ fun_ext⁻ (coe-val _) _) ∙ hy)))
-
-      pub AdjoinRoot-Equiv-adjoin_apply_root : {α : E} (h : IsIntegral F α)
-          → ⟦ AdjoinRoot-Equiv-adjoin h ⟧ (AdjoinRoot.root (minpoly F α)) ≡ AdjoinSimple.gen F α
-      unfolding AdjoinRoot.lift_alg_hom AlgEquiv.of_bijective DFunLike.coe Equiv.of_bijective
-          AdjoinRoot-Equiv-adjoin Polynomial.aeval Polynomial.aeval_equiv Polynomial.eval₂_alg_hom
-          Polynomial.eval₂_ring_hom' RingEquiv.of_bijective RingHomClass.to_ring_hom
-      AdjoinRoot-Equiv-adjoin_apply_root {α} h = AdjoinRoot.lift-root (in_eq (aeval-gen-minpoly α))
-
-      pub AdjoinRoot-Equiv-adjoin_symm_apply_gen : {α : E} (h : IsIntegral F α)
-          → ⟦ AlgEquiv.symm (AdjoinRoot-Equiv-adjoin h) ⟧ (AdjoinSimple.gen F α)
-            ≡ AdjoinRoot.root (minpoly F α)
-      AdjoinRoot-Equiv-adjoin_symm_apply_gen h =
-          (AlgEquiv.symm_apply_eq (AdjoinRoot-Equiv-adjoin h)).1
-            (sym (AdjoinRoot-Equiv-adjoin_apply_root h))
-
-  pub adjoin-root-eq-top {ℓ} :
-      {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (p : K [X]) ⦃hp : Fact (Irreducibleᵖ p)⦄
-      → K ⦅ AdjoinRoot.root p ⦆ ≡ ⊤
-  unfolding Algebra.gi copy gi Subalgebra.copy
-  adjoin-root-eq-top {K} p =
-      sym (eq-adjoin_of_eq-Algebra-adjoin K _ ⊤ (sym AdjoinRoot.AdjoinRoot-eq-top))
-
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ {x : L} (hx : IsIntegral K x) where
-    -- The elements 1, x, ..., x ^ (d - 1) form a basis for K⟮x⟯,
-    -- where `d` is the degree of the minimal polynomial of `x`.
-    unfoldable pub power_basis_aux :
-        Basis (Fin (Polynomial.nat_degree (minpoly K x))) K (↥ (K ⦅ x ⦆))
-    unfolding AdjoinRoot.power_basis
-    power_basis_aux =
-        Basis.reindex
-          (Basis.map (AdjoinRoot.power_basis (minpoly-ne-zero hx)).basis
-            (AlgEquiv.to_linear_equiv (AdjoinRoot-Equiv-adjoin K hx)))
-          (fin_congr in_refl)
-
-    -- The power basis 1, x, ..., x ^ (d - 1) for K⟮x⟯,
-    -- where `d` is the degree of the minimal polynomial of `x`.
-    unfoldable pub adjoin-power_basis : PowerBasis K (↥ (K ⦅ x ⦆))
-    unfolding AdjoinRoot.power_basis power_basis_aux
-    adjoin-power_basis = record {
-      gen = AdjoinSimple.gen K x;
-      dim = Polynomial.nat_degree (minpoly K x);
-      basis = power_basis_aux;
-      basis_eq_pow' = λ i.
-          let pb = AdjoinRoot.power_basis (minpoly-ne-zero hx) in
-          let e = AdjoinRoot-Equiv-adjoin K hx in
-          let p : (⟦ Equiv.symm (fin_congr (in_refl {a = pb.dim})) ⟧ i).val ≡ i.val =
-            ap (λ j. j.val)
-              (ap (λ f. ⟦ f ⟧ i) (fin_congr_symm (in_eq (refl {a = pb.dim})))
-                ∙ fin_congr_apply (in_eq (sym (refl {a = pb.dim}))) i) in
-          in_eq (
-            Basis.reindex_apply _ _ i
-            ∙ Basis.map_apply _ _ _
-            ∙ AlgEquiv.to_linear_equiv_apply _ _
-            ∙ ap (λ z. ⟦ e ⟧ z) (PowerBasis.basis-eq-pow pb _)
-            ∙ rw (AdjoinRoot.power_basis-gen (minpoly-ne-zero hx),
-                  map-pow {G = AdjoinRoot (minpoly K x)} {H = ↥ (adjoin K (｛ x ｝ˢ))},
-                  AdjoinRoot-Equiv-adjoin_apply_root K hx, p)
-                refl);
+    -- Galois insertion between `adjoin` and the map sending an intermediate field
+    -- to its underlying set.
+    unfoldable pub gi : GaloisInsertion (adjoin F) λ (x : IntermediateField F E). ⟦ x ⟧
+    gi = record {
+      choice = λ s hs. copy (adjoin F s) s (in_eq (le_antisymm (GaloisConnection.le-u-l gc s) hs));
+      gc' = gc;
+      le_l_u' =
+          unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
+          λ S. (GaloisConnection.unfold gc ⟦ S ⟧ (adjoin F ⟦ S ⟧)).0 (le_rfl {a = adjoin F ⟦ S ⟧});
+      choice_eq' =
+          λ x x'. in_eq (copy-eq _ x (in_eq (le_antisymm (GaloisConnection.le-u-l gc x) x')));
     }
 
-    pub adjoin-power_basis-gen : adjoin-power_basis.gen ≡ AdjoinSimple.gen K x
-    unfolding adjoin-power_basis AdjoinSimple.gen
-    adjoin-power_basis-gen = refl
+    pub complete_lattice-inv-mem' :
+        (x : E) → x ∈ (⊥ₒ {α = Subalgebra F E}).carrier → x ⁻¹ ∈ (⊥ₒ {α = Subalgebra F E}).carrier
+    unfolding AlgHom.range RingHom.range_s Set Set.range Subsemiring.copy ◌∈ᵖ◌
+    complete_lattice-inv-mem' _ a = obtain (out_ex a) λ r h.
+        subst (λ (x : E). x ⁻¹ ∈ (⊥ₒ {α = Subalgebra F E}).carrier) (out_eq h)
+          (in_ex (r ⁻¹) (in_eq (map-inv₀ (Algebra.of_id F E).to_ring_hom r)))
 
-    pub adjoin-power_basis-dim : adjoin-power_basis.dim ≡ Polynomial.nat_degree (minpoly K x)
-    unfolding adjoin-power_basis Polynomial.nat_degree
-    adjoin-power_basis-dim = refl
+    instance abbrev pub complete_lattice : CompleteLattice (IntermediateField F E)
+    complete_lattice =
+        let instance ialgFE = GaloisInsertion.lift_complete_lattice gi in
+        record (GaloisInsertion.lift_complete_lattice gi) {
+          to_lattice = record ((GaloisInsertion.lift_complete_lattice gi).to_lattice) {
+            to_semilattice_sup =
+                record ((GaloisInsertion.lift_complete_lattice gi).to_semilattice_sup) {
+                  to_partial_order = partial_order;
+                };
+          };
+          is_lub_s_sup' = (GaloisInsertion.lift_complete_lattice gi).is_lub_s_sup';
+          is_glb_s_inf' = (GaloisInsertion.lift_complete_lattice gi).is_glb_s_inf';
+          to_bounded_order = record {
+            to_order_top = BoundedOrder-to_order_top;
+            to_order_bot = record {
+              to_bot = record {
+                bot = record { to_subalgebra = ⊥ₒ; inv_mem'' = complete_lattice-inv-mem' };
+              };
+              bot_le' = unfold SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ x. bot-le {a = x.to_subalgebra};
+            };
+          };
+        }
 
-    pub adjoin-finite_dimensional : FiniteDimensional K (↥ (K ⦅ x ⦆))
-    adjoin-finite_dimensional = PowerBasis.finite adjoin-power_basis
+    pub algebra_subtype_mem_min_left-smul-mem-inf :
+        (K₁ K₂ : IntermediateField F E) (a : ↥ (K₁ ⊓ K₂))
+        → a.0 ∈ K₁.to_subalgebra ⊓ K₂.to_subalgebra
+    unfolding Algebra.gi gi copy Subalgebra.copy ◌∈ᵖ◌
+    algebra_subtype_mem_min_left-smul-mem-inf K₁ K₂ a = a.1
 
-    pub IsAlgebraic-adjoin_simple : Algebra.IsAlgebraic K (↥ (K ⦅ x ⦆))
-    IsAlgebraic-adjoin_simple =
-        Algebra.IsAlgebraic.of_finite K (↥ (adjoin K ｛ x ｝ˢ)) ⦃finRA = adjoin-finite_dimensional⦄
-
-    -- If `x` is an algebraic element of field `K`, then its minimal polynomial has degree
-    -- [K(x) : K].
-    pub adjoin-finrank : finrank K (↥ (K ⦅ x ⦆)) ≡ Polynomial.nat_degree (minpoly K x)
-    unfolding adjoin-power_basis
-    adjoin-finrank = PowerBasis.finrank adjoin-power_basis
-
-  mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-    -- If K / E / F is a field extension tower, S ⊂ K is such that F(S) = K, then E(S) = K.
-    pub adjoin-eq-top_of_adjoin-eq-top {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄
-        ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algEK : Algebra E K⦄ ⦃stF : IsScalarTower F E K⦄
-        {S : Set K} (hprim : adjoin F S ≡ ⊤)
-        → adjoin E S ≡ ⊤
-    unfolding Injectiveᵖ
-    adjoin-eq-top_of_adjoin-eq-top {E} {S} hprim = out_eq (
-        restrict_scalars-Injective F
-        ⬝ adjoin E S
-        ⬝ ⊤
-        ⬝ in_eq (
-            rw restrict_scalars-top (
-              top-le_iff.0 (
-                rw (← hprim) (
-                  adjoin-le_iff.1
-                    (rw (coe-restrict_scalars F) (adjoin-le_iff.0 (le_refl (adjoin E S)))))))))
-
-    -- If E / F is a finite extension such that E = F(α), then for any intermediate field `K`, the
-    -- `F` adjoin the coefficients of `minpoly (↥ K) α` is equal to `K` itself.
-    pub adjoin-minpoly-coeff_of_exists_primitive_element {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
-        ⦃fdFE : FiniteDimensional F E⦄ {α : E} (hprim : F ⦅ α ⦆ ≡ ⊤) (K : IntermediateField F E)
-        → adjoin F ⟦ Polynomial.coeffs (Polynomial.map (algebra_map (↥ K) E) (minpoly (↥ K) α)) ⟧
-          ≡ K
-    adjoin-minpoly-coeff_of_exists_primitive_element {E} {α} hprim K =
-        let g = Polynomial.map (algebra_map (↥ K) E) (minpoly (↥ K) α) in
-        let K' = adjoin F ⟦ Polynomial.coeffs g ⟧ in
-        eq_of_le_of_finrank-le'
-          (adjoin-le_iff.1
-            unfold ◌≤ᵖ◌ in
-              Set.Subset.fold λ x hx.
-                obtain (Polynomial.mem-coeffs_iff.0 (Finset.mem-coe.0 hx))
-                  λ n h. rw (h.1, Polynomial.coeff-map) (mem _))
-          (rw (finrank_eq, finrank_eq)
-            (obtain
-              (Polynomial.lifts-and-nat_degree-eq-and-Monic
-                ((Polynomial.lifts_iff_coeffs-subset-range g).1 (rng K' (subset-adjoin F _)))
-                (Polynomial.Monic.map (algebra_map (↥ K) E)
-                  (minpoly-monic (IsIntegral.of_Finite (↥ K) α))))
-              λ q hq.
-                subst (λ n. Polynomial.nat_degree (minpoly (↥ K') α) ≤ n)
-                  (hq.1.0 ∙ Polynomial.nat_degree-map (algebra_map (↥ K) E))
-                  (Polynomial.nat_degree-le_of_dvd
-                    (minpoly-dvd (↥ K') α (
-                      sym (Polynomial.eval-map-algebra_map q α)
-                      ∙ ap (Polynomial.eval α) hq.0
-                      ∙ Polynomial.eval-map-algebra_map (minpoly (↥ K) α) α
-                      ∙ minpoly-aeval (↥ K) α))
-                    (Polynomial.Monic.ne-zero hq.1.1))))
-      where
-        mem : (c : ↥ K) → ⟦ algebra_map (↥ K) E ⟧ c ∈ SetLike.coe {B = E} K
-        mem c =
-            unfold DFunLike.coe RingHom.cast_of_class_subsemiring Subsemiring.subtype ◌∈ᵖ◌ in c.1
-
-        rng : (L : IntermediateField F E) {s : Set E}
-            → s ⊆ SetLike.coe {B = E} L
-            → s ⊆ Set.range ⟦ algebra_map (↥ L) E ⟧
-        rng L h =
-            unfold ◌≤ᵖ◌ in
-            Set.Subset.fold λ x hx. Set.mem-range.1 (
-              ∣ ((x, unfold SetLike.coe ◌∈ᵖ◌ in Set.Subset.unfold h x hx),
-                unfold DFunLike.coe algebra_subtype_mem-cast RingHom.cast_of_class_subsemiring
-                    Subsemiring.subtype in
-                  refl) ∣₁)
-
-        finrank_eq :
-            (L : IntermediateField F E) → finrank (↥ L) E ≡ Polynomial.nat_degree (minpoly (↥ L) α)
-        finrank_eq L =
-            sym finrank-top'
-            ∙ subst (λ M. finrank (↥ L) (↥ M) ≡ Polynomial.nat_degree (minpoly (↥ L) α))
-                (adjoin-eq-top_of_adjoin-eq-top {E = ↥ L} hprim)
-                (adjoin-finrank (IsIntegral.of_Finite (↥ L) α))
-
-  instance pub finite_subtype_mem_bot {ℓ κ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄
-      → Module.Finite F (↥ (⊥ₒ {α = IntermediateField F E}))
+  pub algebra_subtype_mem_min_left-smul-mem-to_subalgebra {ℓ κ} :
+      {F : Type ℓ} ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
+      (K₁ : IntermediateField F E) (b : ↥ K₁)
+      → b.0 ∈ K₁.to_subalgebra
   unfolding SetLike.coe ◌∈ᵖ◌
-  finite_subtype_mem_bot F = Subalgebra.finite_bot
+  algebra_subtype_mem_min_left-smul-mem-to_subalgebra K₁ b = b.1
 
-  -- If E / F is an infinite algebraic extension, then there exists an intermediate field
-  -- L / F with arbitrarily large finite extension degree.
-  pub exists_lt-finrank_of_infinite_dimensional {ℓ κ} :
+  abbrev pub algebra_subtype_mem_min_left-smul {ℓ κ} :
       {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
-      ⦃algFE : Algebra F E⦄ ⦃algFE' : Algebra.IsAlgebraic F E⦄ (hnfd : ¬ FiniteDimensional F E)
-      (n : ℕ)
-      → ∃ λ (L : IntermediateField F E). FiniteDimensional F (↥ L) × n < finrank F (↥ L)
-  exists_lt-finrank_of_infinite_dimensional {F} {E} hnfd zero =
-      ∣ (⊥ₒ, (finite_subtype_mem_bot F, Module.finrank-pos)) ∣₁
-  exists_lt-finrank_of_infinite_dimensional {F} {E} hnfd (suc m) =
-      obtain (exists_lt-finrank_of_infinite_dimensional hnfd m) λ L p. obtain (ex L p.0) λ x hx.
-        let instance fi = p.0 in
-        let instance fa = adjoin-finite_dimensional (Algebra.IsIntegral.is_integral {R = F} x) in
-        let f' = finite_dimensional_sup L (adjoin F ｛ x ｝ˢ) in
-        ∣ (_, (f',
-          Mathlib-by_contra λ h. hx (
-            back L x (
-              eq_of_le_of_finrank-le ⦃hfin = f'⦄ le-sup_left
-                (le_trans (not-lt.0 h) (sle p.1)))))) ∣₁
-    where
-      ex : (L : IntermediateField F E) → FiniteDimensional F (↥ L) → ∃ λ (x : E). ¬ (x ∈ L)
-      ex L fin = suppose_not λ nx.
-          hnfd
-            let e : L ≡ ⊤ =
-                eq-top_iff.1 unfold ◌≤ᵖ◌ in in_all₂ λ y _. suppose_not λ h. nx (∣ (y, h) ∣₁) in
-              LinearEquiv.finite_dimensional (AlgEquiv.to_linear_equiv top_equiv)
-                ⦃fdKV = subst (λ K. FiniteDimensional F (↥ K)) e fin⦄
+      ⦃algFE : Algebra F E⦄ (K₁ K₂ : IntermediateField F E)
+      → ↥ (K₁ ⊓ K₂)
+      → ↥ K₁
+      → ↥ K₁
+  algebra_subtype_mem_min_left-smul K₁ K₂ a b =
+      ((⟦ (Subalgebra.inclusion {T = K₁.to_subalgebra}
+              (inf-le_left {b = K₂.to_subalgebra})).to_ring_hom ⟧
+            (a.0, algebra_subtype_mem_min_left-smul-mem-inf K₁ K₂ a)
+          * (b.0, algebra_subtype_mem_min_left-smul-mem-to_subalgebra K₁ b)).0,
+        unfold Algebra.gi gi copy SetLike.coe Subalgebra.copy ◌∈ᵖ◌ in
+          (◌*◌
+            ⦃i = (distrib_of_semiring
+              ⦃sα = (Subalgebra.to_comm_semiring K₁.to_subalgebra).to_semiring⦄).to_mul⦄
+            (⟦ (Subalgebra.inclusion
+                (inf-le_left {a = K₁.to_subalgebra} {b = K₂.to_subalgebra})).to_ring_hom ⟧
+              (a.0, a.1))
+            (b.0, b.1)).1)
 
-      sle : {a b : ℕ} → a < b → suc a ≤ b
-      sle h = omega nat_arith
+  unfoldable abbrev pub algebra_subtype_mem_min_left-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃fα₁ : Field α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      ⦃fα₂ : Field α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ {a b : IntermediateField α₁ α₂}
+      (x : ↥ (a.to_subalgebra ⊓ b.to_subalgebra) →+* ↥ a.to_subalgebra)
+      → ↥ (a ⊓ b) →+* ↥ a
+  unfolding Algebra.gi gi copy SetLike.coe Subalgebra.copy ◌∈ᵖ◌
+  algebra_subtype_mem_min_left-cast x = x
 
-      back : (L : IntermediateField F E) (x : E) → L ≡ L ⊔ adjoin F ｛ x ｝ˢ → x ∈ L
-      back L x e =
-          let h0 : adjoin F ｛ x ｝ˢ ≤ L ⊔ adjoin F ｛ x ｝ˢ = le-sup_right in
-          let h : El (∀ᵖ λ y. y ∈ᵖ adjoin F ｛ x ｝ˢ →ᵖ y ∈ᵖ L ⊔ adjoin F ｛ x ｝ˢ) =
-            unfold ◌≤ᵖ◌ in h0 in
-          subst (λ K. El (x ∈ᵖ K)) (sym e) (h ⬝ x ⬝ mem-adjoin_simple_self F x)
+  instance abbrev pub algebra_subtype_mem_min_left {ℓ κ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ (K₁ K₂ : IntermediateField F E)
+      → Algebra (↥ (K₁ ⊓ K₂)) (↥ K₁)
+  algebra_subtype_mem_min_left ⦃algFE⦄ K₁ K₂ = record {
+    to_smul = record { smul = algebra_subtype_mem_min_left-smul K₁ K₂ };
+    algebra_map =
+        algebra_subtype_mem_min_left-cast {b = K₂}
+          (Subalgebra.inclusion ⦃algRA = algFE⦄ {S = K₁.to_subalgebra ⊓ K₂.to_subalgebra}
+            {T = K₁.to_subalgebra} (inf-le_left {b = K₂.to_subalgebra})).to_ring_hom;
+    laws =
+        unfold Algebra.gi gi copy SetLike.coe Subalgebra.copy ◌∈ᵖ◌ in
+        AlgebraLaws.of (λ r. (to_field K₁).mul_comm' _) λ _ _. in_refl;
+  }
+
+  pub algebra_subtype_mem_min-smul-mem-to_subalgebra {ℓ κ} :
+      {F : Type ℓ} ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄
+      (K₂ : IntermediateField F E) (b : ↥ K₂)
+      → b.0 ∈ K₂.to_subalgebra
+  unfolding SetLike.coe ◌∈ᵖ◌
+  algebra_subtype_mem_min-smul-mem-to_subalgebra K₂ b = b.1
+
+  abbrev pub algebra_subtype_mem_min-smul {ℓ κ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ (K₁ K₂ : IntermediateField F E)
+      → ↥ (K₁ ⊓ K₂)
+      → ↥ K₂
+      → ↥ K₂
+  algebra_subtype_mem_min-smul K₁ K₂ a b =
+      ((⟦ (Subalgebra.inclusion {T = K₂.to_subalgebra}
+              (inf-le_right {a = K₁.to_subalgebra})).to_ring_hom ⟧
+            (a.0, algebra_subtype_mem_min_left-smul-mem-inf K₁ K₂ a)
+          * (b.0, algebra_subtype_mem_min-smul-mem-to_subalgebra K₂ b)).0,
+        unfold Algebra.gi gi copy SetLike.coe Subalgebra.copy ◌∈ᵖ◌ in
+          (◌*◌
+            ⦃i = (distrib_of_semiring
+              ⦃sα = (Subalgebra.to_comm_semiring K₂.to_subalgebra).to_semiring⦄).to_mul⦄
+            (⟦ (Subalgebra.inclusion
+                (inf-le_right {a = K₁.to_subalgebra} {b = K₂.to_subalgebra})).to_ring_hom ⟧
+              (a.0, a.1))
+            (b.0, b.1)).1)
+
+  unfoldable abbrev pub algebra_subtype_mem_min-cast {ℓ κ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃fα₁ : Field α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      ⦃fα₂ : Field α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ {a b : IntermediateField α₁ α₂}
+      (x : ↥ (a.to_subalgebra ⊓ b.to_subalgebra) →+* ↥ b.to_subalgebra)
+      → ↥ (a ⊓ b) →+* ↥ b
+  unfolding Algebra.gi gi copy SetLike.coe Subalgebra.copy ◌∈ᵖ◌
+  algebra_subtype_mem_min-cast x = x
+
+  instance abbrev pub algebra_subtype_mem_min {ℓ κ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ (K₁ K₂ : IntermediateField F E)
+      → Algebra (↥ (K₁ ⊓ K₂)) (↥ K₂)
+  algebra_subtype_mem_min ⦃algFE⦄ K₁ K₂ = record {
+    to_smul = record { smul = algebra_subtype_mem_min-smul K₁ K₂ };
+    algebra_map =
+        algebra_subtype_mem_min-cast {a = K₁}
+          (Subalgebra.inclusion ⦃algRA = algFE⦄ {S = K₁.to_subalgebra ⊓ K₂.to_subalgebra}
+            {T = K₂.to_subalgebra} (inf-le_right {a = K₁.to_subalgebra})).to_ring_hom;
+    laws =
+        unfold Algebra.gi gi copy SetLike.coe Subalgebra.copy ◌∈ᵖ◌ in
+        AlgebraLaws.of (λ r. (to_field K₂).mul_comm' _) λ _ _. in_refl;
+  }
+
+  mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+    mod _ {κ} {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+      pub sup_def : (S T : IntermediateField F E) → S ⊔ T ≡ adjoin F (⟦ S ⟧ ∪ ⟦ T ⟧)
+      sup_def S T = refl
+
+      pub s_sup_def : (S : Set (IntermediateField F E)) → s_sup S ≡ adjoin F (⋃₀ (⟦◌⟧ '' S))
+      unfolding Set.s_union
+      s_sup_def S = refl
+
+      instance abbrev pub inhabited : Inhabited (IntermediateField F E)
+      inhabited = record { default = ⊤ }
+
+    instance abbrev pub unique : Unique (IntermediateField F F)
+    unique = record {
+      to_inhabited = inhabited;
+      uniq' =
+          unfold law in
+          λ x. in_eq (
+            Injective.unfold to_subalgebra-Injective x default (
+              Subsingleton.elim x.to_subalgebra
+                (default {α = IntermediateField F F}).to_subalgebra));
+    }
+
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    pub coe-bot : ⟦ ⊥ₒ {α = IntermediateField F E} ⟧ ≡ Set.range ⟦ algebra_map F E ⟧
+    unfolding AlgHom.range Algebra.of_id RingHom.range_s Set.range SetLike.coe Subsemiring.copy
+    coe-bot = refl
+
+    pub mem-bot : {x : E} → x ∈ ⊥ₒ {α = IntermediateField F E} ↔ x ∈ Set.range ⟦ algebra_map F E ⟧
+    unfolding AlgHom.range Algebra.of_id RingHom.range_s Set.range SetLike.coe Subsemiring.copy ∃ᵖ
+        ◌∈ᵖ◌
+    mem-bot = Iff.rfl
+
+    pub bot-to_subalgebra : (⊥ₒ {α = IntermediateField F E}).to_subalgebra ≡ ⊥ₒ
+    bot-to_subalgebra = refl
+
+    pub bot-to_subfield : to_subfield {K = F} ⊥ₒ ≡ RingHom.field_range (algebra_map F E)
+    unfolding AlgHom.range Algebra.of_id RingHom.field_range RingHom.range_s Subfield.copy
+        Subsemiring.copy
+    bot-to_subfield = refl
+
+    pub coe-top : ⟦ ⊤ {α = IntermediateField F E} ⟧ ≡ Set.univ
+    unfolding gi copy Set.univ SetLike.coe Subalgebra.copy
+    coe-top = refl
+
+    pub mem-top : {x : E} → x ∈ ⊤ {α = IntermediateField F E}
+    unfolding gi copy Set.Unwrapᵖ Set.univ SetLike.coe Subalgebra.copy ⊤ᵖ ◌∈ᵖ◌
+    mem-top = in_true
+
+    pub top-to_subalgebra : (⊤ {α = IntermediateField F E}).to_subalgebra ≡ ⊤
+    unfolding Algebra.gi gi copy Subalgebra.copy
+    top-to_subalgebra = refl
+
+    pub top-to_subfield : to_subfield {K = F} {L = E} ⊤ ≡ ⊤
+    unfolding gi copy Subalgebra.copy
+    top-to_subfield = refl
+
+    pub coe-inf : (S T : IntermediateField F E) → ⟦ S ⊓ T ⟧ ≡ ⟦ S ⟧ ∩ ⟦ T ⟧
+    unfolding gi copy Set.inter SetLike.coe Subalgebra.copy
+    coe-inf S T = refl
+
+    pub mem-inf : {S T : IntermediateField F E} {x : E} → x ∈ S ⊓ T ↔ x ∈ S × x ∈ T
+    unfolding gi copy Set.Unwrapᵖ Set.inter SetLike.coe Subalgebra.copy ◌∈ᵖ◌
+    mem-inf = (λ h. ((out_and h).0, (out_and h).1), λ h. in_and h.0 h.1)
+
+    pub inf-to_subalgebra :
+        (S T : IntermediateField F E) → (S ⊓ T).to_subalgebra ≡ S.to_subalgebra ⊓ T.to_subalgebra
+    unfolding Algebra.gi gi copy Subalgebra.copy
+    inf-to_subalgebra S T = refl
+
+    pub inf-to_subfield :
+        (S T : IntermediateField F E) → to_subfield (S ⊓ T) ≡ to_subfield S ⊓ to_subfield T
+    unfolding gi copy SetLike.coe Subalgebra.copy
+    inf-to_subfield S T = refl
+
+    pub sup-to_subfield :
+        (S T : IntermediateField F E) → to_subfield (S ⊔ T) ≡ to_subfield S ⊔ to_subfield T
+    unfolding Set Set.range SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    sup-to_subfield S T =
+        rw (sup_def S T, adjoin-to_subfield F)
+          (ap Subfield.closure (
+              Set.union-eq_right.1 (dec (
+                Set.Subset.fold λ _ a.
+                  obtain (out_ex a)
+                    λ x h. rw (← out_eq h) (Set.mem-union_left _ (algebra_map-mem S x)))))
+            ∙ Subfield.closure-union _ _
+            ∙ ap₂ ◌⊔◌ (Subfield.closure-eq (to_subfield S)) (Subfield.closure-eq (to_subfield T)))
+
+    pub coe-s_inf :
+        (S : Set (IntermediateField F E)) → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = IntermediateField F E})
+    unfolding gi copy Set.s_inter SetLike.coe Subalgebra.copy
+    coe-s_inf S = Set.s_inter-image SetLike.coe S
+
+    pub mem-s_inf : {S : Set (IntermediateField F E)} {x : E}
+        → x ∈ s_inf S ↔ ((p : IntermediateField F E) → p ∈ S → x ∈ p)
+    unfolding ◌∈ᵖ◌
+    mem-s_inf {S} {x} =
+        let h = Set.ext_iff.0 (coe-s_inf S) x in
+        (λ m p. Set.mem-i_inter.0 (Set.mem-i_inter.0 (h.0 m) p),
+          λ f. h.1 (Set.mem-i_inter.1 λ p. Set.mem-i_inter.1 (f p)))
+
+    pub s_inf-to_subalgebra : (S : Set (IntermediateField F E))
+        → (s_inf S).to_subalgebra ≡ s_inf ((λ a. a.to_subalgebra) '' S)
+    unfolding SetLike.coe ◌∈ᵖ◌
+    s_inf-to_subalgebra S = SetLike.ext λ x.
+        (λ m.
+            Algebra.mem-s_inf.1 λ p hp.
+              obtain ((Set.mem-image _ S p).0 hp) λ q hq. rw (← hq.1) (mem-s_inf.0 m q hq.0),
+          λ m. mem-s_inf.1 λ q hq.
+            Algebra.mem-s_inf.0 m q.to_subalgebra ((Set.mem-image _ S _).1 (∣ (q, (hq, refl)) ∣₁)))
+
+    pub s_inf-to_subfield :
+        (S : Set (IntermediateField F E)) → to_subfield (s_inf S) ≡ s_inf (to_subfield '' S)
+    unfolding SetLike.coe ◌∈ᵖ◌
+    s_inf-to_subfield S = SetLike.ext λ x.
+        (λ m.
+            Subfield.mem-s_inf.1 λ p hp.
+              obtain ((Set.mem-image _ S p).0 hp) λ q hq. rw (← hq.1) (mem-s_inf.0 m q hq.0),
+          λ m. mem-s_inf.1 λ q hq.
+            Subfield.mem-s_inf.0 m (to_subfield q) ((Set.mem-image _ S _).1 (∣ (q, (hq, refl)) ∣₁)))
+
+    pub s_sup-to_subfield : (S : Set (IntermediateField F E)) (hS : Set.Nonempty S)
+        → to_subfield (s_sup S) ≡ s_sup (to_subfield '' S)
+    unfolding Set Set.range SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    s_sup-to_subfield S hS =
+        rw (s_sup_def, adjoin-to_subfield)
+          (ap Subfield.closure (
+              Set.union-eq_right.1 (dec (
+                Set.Subset.fold λ _ a. obtain (out_ex a) λ x h. rw (← out_eq h) (
+                  obtain (Set.Nonempty.unfold hS) λ y hy. dec (
+                    simp (Set.mem-s_unionᵖ, Set.mem-imageᵖ, exists_exists_and-eq-andᵖ)
+                      (in_ex y (in_and hy (algebra_map-mem y x))))))))
+            ∙ Subfield.closure-s_union _
+            ∙ sym s_sup-image
+            ∙ ap s_sup (Set.image-image _ _ _ ∙ Set.image_congr λ a _. Subfield.closure-eq _))
+
+    pub coe-i_inf {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (S : ι → IntermediateField F E) → ⟦ ⨅ S ⟧ ≡ ⋂ λ (i : ι). ⟦ S i ⟧
+    unfolding Set Set.i_inter Set.range i_inf ∀ᵖ ◌∈ᵖ◌
+    coe-i_inf S = rw (coe-s_inf (Set.range S)) (simp Set.i_inter_exists Set.i_inter-i_inter-eq')
+
+    pub i_inf-to_subalgebra {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ (S : ι → IntermediateField F E)
+        → (⨅ S).to_subalgebra ≡ ⨅ λ (i : ι). (S i).to_subalgebra
+    unfolding i_inf
+    i_inf-to_subalgebra S = rw (s_inf-to_subalgebra (Set.range S)) (
+        ap s_inf
+          (Set.ext λ x. iff_by (simp (Set.mem-imageᵖ, Set.mem-rangeᵖ, exists_exists_eq-andᵖ))))
+
+    pub i_inf-to_subfield {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ (S : ι → IntermediateField F E)
+        → to_subfield (⨅ S) ≡ ⨅ λ (i : ι). to_subfield (S i)
+    unfolding SetLike.coe i_inf
+    i_inf-to_subfield {ι} S = Injective.unfold Subfield.set_like.coe_injective' _ _ (
+        rw (s_inf-to_subfield (Set.range S), Subfield.coe-s_inf,
+            Subfield.coe-s_inf (Set.range λ (i : ι). to_subfield (S i)))
+          (simp (Set.mem-imageᵖ, Set.mem-rangeᵖ, exists_exists_eq-andᵖ) refl))
+
+    pub i_sup-to_subfield {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃neι : Nonempty ι⦄ (S : ι → IntermediateField F E)
+        → to_subfield (⨆ S) ≡ ⨆ λ (i : ι). to_subfield (S i)
+    unfolding i_sup
+    i_sup-to_subfield S =
+        rw (s_sup-to_subfield (Set.range S) (Set.range-Nonempty S), ← Set.range-comp to_subfield S)
+
+  -- The bottom `IntermediateField` is isomorphic to the field.
+  unfoldable pub bot_equiv {ℓ κ} :
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄
+      → ↥ (⊥ₒ {α = IntermediateField F E}) ≃ₐ⟨ F ⟩ F
+  unfolding SetLike.coe ◌∈ᵖ◌
+  bot_equiv F E =
+      let s = (⊥ₒ {α = IntermediateField F E}).to_subalgebra in
+      let t = ⊥ₒ in
+      AlgEquiv.trans ⦃sA₁ = Subalgebra.to_semiring s⦄ ⦃sA₂ = Subalgebra.to_semiring t⦄
+        ⦃algRA₁ = Subalgebra.algebra s⦄ ⦃algRA₂ = Subalgebra.algebra t⦄
+        (Subalgebra.equiv_of_eq s t (in_eq bot-to_subalgebra))
+        (Algebra.bot_equiv F E ⦃ntR = (Field.is_local_ring E).to_nontrivial⦄)
+
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    pub bot_equiv_def :
+        (x : F) → ⟦ bot_equiv F E ⟧ (⟦ algebra_map F (↥ (⊥ₒ {α = IntermediateField F E})) ⟧ x) ≡ x
+    unfolding DFunLike.coe
+    bot_equiv_def x = AlgEquiv.commutes (bot_equiv F E) x
+
+    pub bot_equiv_symm : (x : F)
+        → ⟦ AlgEquiv.symm (bot_equiv F E) ⟧ x
+          ≡ ⟦ algebra_map F (↥ (⊥ₒ {α = IntermediateField F E})) ⟧ x
+    unfolding AlgEquiv.of_bijective AlgEquiv.symm AlgEquiv.trans Algebra.bot_equiv
+        Algebra.bot_equiv_of_injective Algebra.of_id DFunLike.coe Equiv.trans bot_equiv
+        MulEquiv.symm MulEquiv.trans RingEquiv.of_bijective RingEquiv.symm RingEquiv.trans
+        RingHomClass.to_ring_hom Subalgebra.equiv_of_eq
+    bot_equiv_symm x = refl
+
+    instance abbrev pub algebra_over_bot : Algebra (↥ (⊥ₒ {α = IntermediateField F E})) F
+    algebra_over_bot = RingHom.to_algebra (AlgEquiv.to_alg_hom (bot_equiv F E)).to_ring_hom
+
+    pub coe-algebra_map-over-bot :
+        ⟦ algebra_map (↥ (⊥ₒ {α = IntermediateField F E})) F ⟧ ≡ ⟦ bot_equiv F E ⟧
+    unfolding AlgEquiv.to_alg_hom DFunLike.coe
+    coe-algebra_map-over-bot = refl
+
+    instance pub is_scalar_tower_over_bot : IsScalarTower (↥ (⊥ₒ {α = IntermediateField F E})) F E
+    is_scalar_tower_over_bot = IsScalarTower.of_algebra_map-eq λ x.
+        obtain (Surjective.unfold (AlgEquiv.surjective (AlgEquiv.symm (bot_equiv F E))) x) λ y h.
+          subst
+            (λ z.
+              ⟦ algebra_map (↥ ⊥ₒ {α = IntermediateField F E}) E ⟧ z
+              ≡ ⟦ algebra_map F E ⟧ (⟦ algebra_map (↥ ⊥ₒ {α = IntermediateField F E}) F ⟧ z))
+            h
+            (ap ⟦ algebra_map (↥ ⊥ₒ {α = IntermediateField F E}) E ⟧ (bot_equiv_symm y)
+              ∙ sym (IsScalarTower.algebra_map_apply F (↥ ⊥ₒ {α = IntermediateField F E}) E y)
+              ∙ ap ⟦ algebra_map F E ⟧
+                  (sym (fun_ext⁻ coe-algebra_map-over-bot _ ∙ AlgEquiv.apply_symm_apply _ y)))
+
+  -- The top `IntermediateField` is isomorphic to the field.
+  --
+  -- This is the intermediate field version of `Subalgebra.top_equiv`.
+  unfoldable pub top_equiv {ℓ κ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄
+      → ↥ (⊤ {α = IntermediateField F E}) ≃ₐ⟨ F ⟩ E
+  unfolding Algebra.gi gi copy SetLike.coe Subalgebra.copy ◌∈ᵖ◌
+  top_equiv = Subalgebra.top_equiv
+
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    pub top_equiv_apply : (a : ↥ (⊤ {α = Subalgebra F E}))
+        → ⟦ top_equiv {F = F} {E = E} ⟧
+            (a.0, unfold Algebra.gi gi copy SetLike.coe Subalgebra.copy ◌∈ᵖ◌ in a.1)
+          ≡ a.0
+    unfolding AlgEquiv.of_alg_hom DFunLike.coe top_equiv Subalgebra.top_equiv Subalgebra.val
+    top_equiv_apply a = refl
+
+    pub top_equiv_symm_apply_coe : (a : E) → (⟦ AlgEquiv.symm (top_equiv {F = F} {E = E}) ⟧ a).0 ≡ a
+    unfolding AlgEquiv.of_alg_hom AlgEquiv.symm AlgHom.cod_restrict AlgHom.id Algebra.to_top
+        DFunLike.coe top_equiv MulEquiv.symm RingEquiv.symm RingHomClass.to_ring_hom
+        Subalgebra.top_equiv
+    top_equiv_symm_apply_coe a = refl
+
+    pub restrict_scalars-bot-eq_self :
+        (K : IntermediateField F E) → restrict_scalars F {L' = ↥ K} ⊥ₒ ≡ K
+    unfolding AlgHom.range Algebra.of_id DFunLike.coe restrict_scalars RingHom.range_s
+        Subsemiring.copy Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌
+    restrict_scalars-bot-eq_self K = Injective.unfold set_like.coe_injective' _ K Subtype.range-coe
+
+    pub restrict_scalars-top {μ} :
+        {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algKE : Algebra K E⦄ ⦃algKF : Algebra K F⦄
+        ⦃stK : IsScalarTower K F E⦄
+        → restrict_scalars K {L = E} {L' = F} ⊤ ≡ ⊤
+    unfolding gi copy restrict_scalars Subalgebra.copy
+    restrict_scalars-top = refl
+
+    pub restrict_scalars-eq-top_iff {μ} :
+        {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algKE : Algebra K E⦄ ⦃algKF : Algebra K F⦄
+        ⦃stK : IsScalarTower K F E⦄ {L : IntermediateField F E}
+        → restrict_scalars K L ≡ ⊤ ↔ L ≡ ⊤
+    restrict_scalars-eq-top_iff {K} =
+        (λ h. SetLike.ext_iff.1 λ x.
+            (λ _. mem-top, λ _. (mem-restrict_scalars K).0 ((SetLike.ext_iff.0 h x).1 mem-top)),
+          λ h. SetLike.ext_iff.1 λ x.
+            (λ _. mem-top, λ _. (mem-restrict_scalars K).1 ((SetLike.ext_iff.0 h x).1 mem-top)))
+
+    pub restrict_scalars-sup {μ} :
+        (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algKE : Algebra K E⦄ ⦃algKF : Algebra K F⦄
+        ⦃stK : IsScalarTower K F E⦄ (L L' : IntermediateField F E)
+        → restrict_scalars K L ⊔ restrict_scalars K L' ≡ restrict_scalars K (L ⊔ L')
+    unfolding Injectiveᵖ
+    restrict_scalars-sup K L L' = out_eq (
+        to_subfield-Injective
+        ⬝ _
+        ⬝ _
+        ⬝ in_eq (
+            sup-to_subfield _ _
+            ∙ ap₂ ◌⊔◌ (restrict_scalars-to_subfield K) (restrict_scalars-to_subfield K)
+            ∙ sym (restrict_scalars-to_subfield K ∙ sup-to_subfield L L')))
+
+    pub restrict_scalars-inf {μ} :
+        (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algKE : Algebra K E⦄ ⦃algKF : Algebra K F⦄
+        ⦃stK : IsScalarTower K F E⦄ (L L' : IntermediateField F E)
+        → restrict_scalars K L ⊓ restrict_scalars K L' ≡ restrict_scalars K (L ⊓ L')
+    unfolding gi copy restrict_scalars Subalgebra.copy
+    restrict_scalars-inf K L L' = refl
+
+    mod _ {μ} {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ where
+      pub map-bot : (f : E →ₐ⟨ F ⟩ K) → map f ⊥ₒ ≡ ⊥ₒ
+      unfolding Injectiveᵖ map
+      map-bot f = out_eq (to_subalgebra-Injective ⬝ _ ⬝ _ ⬝ in_eq (Algebra.map-bot f))
+
+      pub map-sup :
+          (s t : IntermediateField F E) (f : E →ₐ⟨ F ⟩ K) → map f (s ⊔ t) ≡ map f s ⊔ map f t
+      map-sup s t f = GaloisConnection.l-sup (gc-map-comap f)
+
+      pub map-i_sup {ν} :
+          {ι : Type ν} ⦃cι : Coded ι⦄ (f : E →ₐ⟨ F ⟩ K) (s : ι → IntermediateField F E)
+          → map f (⨆ s) ≡ ⨆ λ (i : ι). map f (s i)
+      map-i_sup f s = GaloisConnection.l-i_sup (gc-map-comap f)
+
+      pub map-inf :
+          (s t : IntermediateField F E) (f : E →ₐ⟨ F ⟩ K) → map f (s ⊓ t) ≡ map f s ⊓ map f t
+      unfolding DFunLike.coe gi copy map RingHomClass.to_ring_hom Subalgebra.copy Subalgebra.map
+          Subsemiring.map
+      map-inf s t f =
+          Injective.unfold set_like.coe_injective' _ _
+            (Set.image-inter (RingHom.injective f.to_ring_hom))
+
+      pub map-i_inf {ν} :
+          {ι : Type ν} ⦃cι : Coded ι⦄ ⦃neι : Nonempty ι⦄ (f : E →ₐ⟨ F ⟩ K)
+          (s : ι → IntermediateField F E)
+          → map f (⨅ s) ≡ ⨅ λ (i : ι). map f (s i)
+      unfolding DFunLike.coe map RingHomClass.to_ring_hom SetLike.coe Subalgebra.map Subsemiring.map
+      map-i_inf f s = Injective.unfold set_like.coe_injective' _ _ (
+          via
+            (InjOn.image-i_inter-eq
+              (InjOn.of_Injective (RingHom.injective f.to_ring_hom) {s = ⋃ (SetLike.coe ∘ s)}))
+            (simp coe-i_inf))
 
 pub from IntermediateField use
-    finite_dimensional_sup as IntermediateField-finite_dimensional_sup,
-    finite_dimensional_i_sup_of_finite as IntermediateField-finite_dimensional_i_sup_of_finite,
-    finite_dimensional_i_sup_of_finset as IntermediateField-finite_dimensional_i_sup_of_finset,
-    is_compactly_generated as IntermediateField-is_compactly_generated,
-    finite_subtype_mem_bot as IntermediateField-finite_subtype_mem_bot
+    complete_lattice as IntermediateField-complete_lattice,
+    algebra_subtype_mem_min_left as IntermediateField-algebra_subtype_mem_min_left,
+    algebra_subtype_mem_min as IntermediateField-algebra_subtype_mem_min,
+    inhabited as IntermediateField-inhabited, unique as IntermediateField-unique,
+    algebra_over_bot as IntermediateField-algebra_over_bot,
+    is_scalar_tower_over_bot as IntermediateField-is_scalar_tower_over_bot
 
--- If `x : L` is an integral element in a field extension `L` over `K`, then the degree of the
--- minimal polynomial of `x` over `K` divides [L : K].
-pub minpoly-degree-dvd {ℓ κ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-    ⦃algKL : Algebra K L⦄ {x : L} (hx : IsIntegral K x)
-    → Polynomial.nat_degree (minpoly K x) ∣ finrank K L
-minpoly-degree-dvd {K} {L} {x} hx =
-    let A = IntermediateField.adjoin K ｛ x ｝ˢ in
-    let m = IntermediateField.module_subtype_mem {X = L} A in
-    dvd_iff_exists_eq-mul_left.1 (
-      rw (← IntermediateField.adjoin-finrank hx) (
-        ∣ (finrank (↥ A) L ⦃sR = _⦄ ⦃modRM = m⦄,
-          sym (
-            mul_comm {G = ℕ} _ _
-            ∙ Module.finrank-mul-finrank K (↥ A) L ⦃sK = _⦄ ⦃modKA = m⦄
-                ⦃srcK = comm_ring_strong_rank_condition (↥ A)
-                  ⦃ntR = SubsemiringClass.nontrivial A⦄⦄)) ∣₁))
+-- `F ⦅ x ⦆` is the field that `x` generates over `F`.
+infixl 1024 ◌⦅◌⦆
+abbrev pub ◌⦅◌⦆ {ℓ κ} :
+    (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+    ⦃algFE : Algebra F E⦄ (x : E)
+    → IntermediateField F E
+◌⦅◌⦆ F x = IntermediateField.adjoin F ｛ x ｝ˢ
 
-pub mod Polynomial where
-  pub mod Irreducible where
-    pub nat_degree-dvd-finrank {ℓ κ} :
-        {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-        ⦃algKL : Algebra K L⦄ {f : K [X]} (hi : Root.Irreducible f)
-        (hs : Splits (map (algebra_map K L) f))
-        → nat_degree f ∣ finrank K L
-    nat_degree-dvd-finrank {K} {L} {f} hi hs =
-        obtain
-          (Splits.exists_eval-eq-zero hs
-            (rw (← degree-map f (algebra_map K L)) at (ne_of_gt (Root.Irreducible.degree-pos hi))))
-          λ x hx.
-            let key = minpoly-Irreducible-eq-minpoly hi (rw eval-map-algebra_map at hx) in
-            rw (key, nat_degree-C-mul (leading_coeff-ne-zero.1 (Root.Irreducible.ne-zero hi)))
-              (minpoly-degree-dvd (
-                minpoly-ne-zero_iff.0 λ h.
-                  Root.Irreducible.ne-zero hi
-                    (key ∙ ap (λ m. 𝐂 (leading_coeff f) * m) h ∙ mul-zero _)))
+pub mod AlgHom where
+  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
+      ⦃algFK : Algebra F K⦄ where
+    pub field_range-eq-map : (f : E →ₐ⟨ F ⟩ K) → field_range f ≡ IntermediateField.map f ⊤
+    unfolding field_range range DFunLike.coe IntermediateField.gi IntermediateField.copy
+        IntermediateField.map RingHom.range_s RingHomClass.to_ring_hom SetLike.coe Subalgebra.copy
+        Subalgebra.map Subsemiring.copy
+    field_range-eq-map f = SetLike.ext' {B = K} (sym Set.image-univ)
+
+    pub map-field_range {ν} :
+        {L : Type ν} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ (f : E →ₐ⟨ F ⟩ K)
+        (g : K →ₐ⟨ F ⟩ L)
+        → IntermediateField.map g (field_range f) ≡ field_range (comp g f)
+    unfolding comp field_range range DFunLike.coe IntermediateField.map RingHom.range_s
+        RingHomClass.to_ring_hom Subalgebra.map Subsemiring.copy Subsemiring.map
+    map-field_range f g = SetLike.ext' (sym (Set.range-comp ⟦ g ⟧ ⟦ f ⟧))
+
+    pub field_range-eq-top : {f : E →ₐ⟨ F ⟩ K} → field_range f ≡ ⊤ ↔ Surjective ⟦ f ⟧
+    unfolding field_range range DFunLike.coe IntermediateField.gi IntermediateField.copy
+        RingHom.range_s Subalgebra.copy Subsemiring.copy
+    field_range-eq-top = Iff.trans SetLike.ext'_iff Set.range-eq-univ
+
+pub mod AlgEquiv where
+  pub field_range-eq-top {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+      (f : E ≃ₐ⟨ F ⟩ K)
+      → AlgHom.field_range (to_alg_hom f) ≡ ⊤
+  unfolding to_alg_hom DFunLike.coe
+  field_range-eq-top f = AlgHom.field_range-eq-top.1 (surjective f)
+
+pub mod IntermediateField where
+  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    pub adjoin-eq-range-algebra_map-adjoin :
+        (S : Set E) → ⟦ adjoin F S ⟧ ≡ Set.range ⟦ algebra_map (↥ (adjoin F S)) E ⟧
+    unfolding DFunLike.coe adjoin RingHom.cast_of_class_subsemiring Subsemiring.subtype ◌∈ᵖ◌
+    adjoin-eq-range-algebra_map-adjoin S = sym Subtype.range-coe
+
+    pub adjoin-algebra_map-mem : (S : Set E) (x : F) → ⟦ algebra_map F E ⟧ x ∈ adjoin F S
+    adjoin-algebra_map-mem S x = algebra_map-mem _ _
+
+    pub adjoin-range-algebra_map-subset :
+        (S : Set E) → Set.range ⟦ algebra_map F E ⟧ ⊆ ⟦ adjoin F S ⟧
+    adjoin-range-algebra_map-subset S = Set-range-subset _
+
+    pub subset-adjoin : (S : Set E) → S ⊆ ⟦ adjoin F S ⟧
+    unfolding adjoin SetLike.coe
+    subset-adjoin S = le_trans Set.subset-union_right Subfield.subset-closure
+
+    pub mem-adjoin_of_mem : {S : Set E} {s : E} (hs : s ∈ S) → s ∈ adjoin F S
+    unfolding adjoin Set Set.Subsetᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    mem-adjoin_of_mem {S} {s} hs = subset-adjoin S ⬝ s ⬝ hs
+
+    pub not_mem_of_not_mem-adjoin : {S : Set E} {s : E} (hs : s ∉ adjoin F S) → s ∉ S
+    not_mem_of_not_mem-adjoin hs h = hs (mem-adjoin_of_mem h)
+
+    pub adjoin-mono : (S T : Set E) (h : S ⊆ T) → adjoin F S ≤ adjoin F T
+    unfolding Monotoneᵖ
+    adjoin-mono S T h = GaloisConnection.Monotone-l gc ⬝ S ⬝ T ⬝ h
+
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ (S : Set E) where
+    pub adjoin-contains-Field_as_Subfield : (F : Subfield E) → ⟦ F ⟧ ⊆ ⟦ adjoin (↥ F) S ⟧
+    unfolding DFunLike.coe Set.Subsetᵖ SetLike.coe Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌
+        ◌≤ᵖ◌
+    adjoin-contains-Field_as_Subfield F =
+        dec (in_all₂ λ x hx. adjoin-algebra_map-mem (↥ F) ⦃fF = _⦄ ⦃algFE = _⦄ S (x, hx))
+
+    pub subset-adjoin_of_subset_left :
+        {F : Subfield E} {T : Set E} (HT : T ⊆ ⟦ F ⟧) → T ⊆ ⟦ adjoin (↥ F) S ⟧
+    unfolding DFunLike.coe Set.Subsetᵖ SetLike.coe Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌
+        ◌≤ᵖ◌
+    subset-adjoin_of_subset_left {F} HT = dec (
+        in_all₂ λ x hx.
+          algebra_map-mem ⦃fK = _⦄ ⦃algKL = _⦄ (adjoin (↥ F) ⦃fF = _⦄ ⦃algFE = _⦄ S)
+            (x, HT ⬝ x ⬝ hx))
+
+  mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ where
+    pub subset-adjoin_of_subset_right {κ} :
+        ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (S : Set E)
+        {T : Set E} (H : T ⊆ S)
+        → T ⊆ ⟦ adjoin F S ⟧
+    subset-adjoin_of_subset_right S H = le_trans H (subset-adjoin F S)
+
+    mod _ {κ} (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+      pub adjoin-empty : adjoin F {E = E} ∅ ≡ ⊥ₒ
+      adjoin-empty = eq-bot_iff.1 (adjoin-le_iff.1 (Set.empty-subset _))
+
+      pub adjoin-univ : adjoin F {E = E} Set.univ ≡ ⊤
+      unfolding gi copy Set.Subsetᵖ Subalgebra.copy ⊤ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      adjoin-univ = eq-top_iff.1 (subset-adjoin F Set.univ)
+
+    mod _ {κ} ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+      pub adjoin-union : {S T : Set E} → adjoin F (S ∪ T) ≡ adjoin F S ⊔ adjoin F T
+      adjoin-union = GaloisConnection.l-sup gc
+
+      -- If `K` is a field with `F ⊆ K` and `S ⊆ K` then `adjoin F S ≤ K`.
+      pub adjoin-le-Subfield :
+          (S : Set E) {K : Subfield E} (HF : Set.range ⟦ algebra_map F E ⟧ ⊆ ⟦ K ⟧) (HS : S ⊆ ⟦ K ⟧)
+          → to_subfield (adjoin F S) ≤ K
+      unfolding adjoin
+      adjoin-le-Subfield S HF HS = Subfield.closure-le.1 (Set.union-subset_iff.1 (HF, HS))
+
+      pub adjoin-subset-adjoin_iff {μ} :
+          {F' : Type μ} ⦃cF' : Coded F'⦄ ⦃fF' : Field F'⦄ ⦃algF'E : Algebra F' E⦄ {S S' : Set E}
+          → ⟦ adjoin F S ⟧ ⊆ ⟦ adjoin F' S' ⟧
+            ↔ Set.range ⟦ algebra_map F E ⟧ ⊆ ⟦ adjoin F' S' ⟧ × S ⊆ ⟦ adjoin F' S' ⟧
+      unfolding adjoin Set Set.Subsetᵖ Set.i_inter SetLike.coe Subfield.closure Subring.mk' i_inf ∀ᵖ
+          ◌∈ᵖ◌ ◌≤ᵖ◌
+      adjoin-subset-adjoin_iff {F'} {S} {S'} =
+          (λ h. (le_trans {α = Set E} (adjoin-range-algebra_map-subset F S) h,
+              le_trans {α = Set E} (subset-adjoin F S) h),
+            λ hp.
+              (Subfield.closure-le {t = to_subfield (adjoin F' S')}).1 (Set.union-subset hp.0 hp.1))
+
+  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    -- Adjoining S and then T is the same as adjoining `S ∪ T`.
+    pub adjoin-adjoin_left :
+        (S T : Set E) → restrict_scalars F (adjoin (↥ (adjoin F S)) T) ≡ adjoin F (S ∪ T)
+    unfolding DFunLike.coe adjoin restrict_scalars Set Set.Subsetᵖ Set.range Set.union SetLike.coe
+        Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌ ◌≤ᵖ◌
+    adjoin-adjoin_left S T =
+        let A = adjoin F S in
+        let U = S ∪ T in
+        let B = adjoin F U in
+        let k = to_field A in
+        let l = algebra_subtype_mem A in
+        let g =
+          ⟦ algebra_map (↥ A) E ⦃sR = (Field.to_semifield ⦃fK = k⦄).to_comm_semiring⦄ ⦃i = l⦄ ⟧ in
+        let f = ⟦ algebra_map F E ⟧ in
+        let c = Subfield.subset-closure in
+        (SetLike.ext'_iff {B = E}).1 (
+          subset_antisymm
+            ((adjoin-subset-adjoin_iff (↥ A) ⦃fF = k⦄ ⦃algFE = l⦄).1
+              (dec (
+                  in_all₂ λ a m. obtain (out_ex m) λ w h.
+                    subst (λ (a : E). El (a ∈ᵖ ⟦ B ⟧)) (out_eq h)
+                      (adjoin-mono F S U Set.subset-union_left ⬝ g w ⬝ w.1)),
+                subset-adjoin_of_subset_right F U Set.subset-union_right))
+            ((adjoin-subset-adjoin_iff F ⦃fF' = k⦄ ⦃algF'E = l⦄).1
+              (Set.range-subset_iff.1
+                  λ x. dec (c ⬝ f x ⬝ in_left (in_ex (f x, adjoin-algebra_map-mem F S x) in_refl)),
+                Set.union-subset
+                  (dec (
+                    in_all₂ λ x h.
+                      c
+                      ⬝ x
+                      ⬝ in_left (in_ex (x, Subfield.subset-closure ⬝ x ⬝ in_right h) in_refl)))
+                  (dec (in_all₂ λ x h. c ⬝ x ⬝ in_right h)))))
+
+    -- Adjoining is idempotent: adjoining an adjoin is the same as a single adjoin.
+    pub adjoin-adjoin_right {μ} :
+        (S : Set E) {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algKF : Algebra K F⦄
+        ⦃algKE : Algebra K E⦄ ⦃stK : IsScalarTower K F E⦄
+        → adjoin F ⟦ adjoin K S ⟧ ≡ adjoin F S
+    adjoin-adjoin_right S {K} =
+        le_antisymm
+          (adjoin-le_iff.1 (
+            rw (← coe-restrict_scalars K {E = adjoin F S}) (
+              SetLike.coe-subset-coe.1 (adjoin-le_iff.1
+                (rw (coe-restrict_scalars K) (subset-adjoin F S))))))
+          (adjoin-mono F S ⟦ adjoin K S ⟧ (subset-adjoin K S))
+
+    pub adjoin-insert-adjoin :
+        (S : Set E) (x : E) → adjoin F (insert x ⟦ adjoin F S ⟧) ≡ adjoin F (insert x S)
+    unfolding Set Set.insert Set.singleton Set.union ◌∈ᵖ◌
+    adjoin-insert-adjoin S x =
+        simp (adjoin-union F {S = ｛ x ｝ˢ}) (rw (Up.Defs.IntermediateField.adjoin-adjoin_right _ _))
+
+    -- F[S][T] = F[T][S]
+    pub adjoin-adjoin_comm : (S T : Set E)
+        → restrict_scalars F (adjoin (↥ (adjoin F S)) T)
+          ≡ restrict_scalars F (adjoin (↥ (adjoin F T)) S)
+    adjoin-adjoin_comm S T =
+        adjoin-adjoin_left S T ∙ ap (adjoin F) (Set.union_comm S T) ∙ sym (adjoin-adjoin_left T S)
+
+    pub adjoin-map {μ} :
+        (S : Set E) {E' : Type μ} ⦃cE' : Coded E'⦄ ⦃fE' : Field E'⦄ ⦃algFE' : Algebra F E'⦄
+        (f : E →ₐ⟨ F ⟩ E')
+        → map f (adjoin F S) ≡ adjoin F (⟦ f ⟧ '' S)
+    unfolding DFunLike.coe comap map Monotoneᵖ RingHomClass.to_ring_hom Set Set.Subsetᵖ Set.image
+        SetLike.coe Subalgebra.comap Subalgebra.map Subsemiring.comap Subsemiring.map ◌∈ᵖ◌ ◌≤ᵖ◌
+    adjoin-map S {E'} f =
+        le_antisymm
+          ((map-le_iff_le-comap {f = f} {s = adjoin F S} {t = adjoin F (⟦ f ⟧ '' S)}).1 (
+            (adjoin-le_iff {T = comap f (adjoin F (⟦ f ⟧ '' S))}).1 (
+              dec (
+                Set.Subset.fold λ x hx.
+                  Set.Subset.unfold (subset-adjoin F (⟦ f ⟧ '' S)) (⟦ f ⟧ x)
+                    (in_ex x (in_and hx in_refl))))))
+          ((adjoin-le_iff {T = map f (adjoin F S)}).1
+            (Monotone.unfold {β = Set E'} (Set.Monotone-image {f = ⟦ f ⟧}) _ _ (subset-adjoin F S)))
+
+  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ (K : IntermediateField F E) where
+    pub lift-adjoin : (S : Set (↥ K)) → lift (adjoin F S) ≡ adjoin F ((λ a. a.0) '' S)
+    unfolding DFunLike.coe lift val Subalgebra.val
+    lift-adjoin S = adjoin-map F ⦃fE = _⦄ ⦃algFE = _⦄ S (val K)
+
+    pub lift-adjoin_simple : (α : ↥ K) → lift (F ⦅ α ⦆) ≡ F ⦅ α.0 ⦆
+    lift-adjoin_simple α = rw (lift-adjoin ｛ α ｝, Set.image-singleton)
+
+    pub lift-bot : lift {F = K} ⊥ₒ ≡ ⊥ₒ
+    unfolding lift
+    lift-bot = map-bot ⦃algFE = _⦄ _
+
+    pub lift-top : lift {F = K} ⊤ ≡ K
+    unfolding lift
+    lift-top = sym (AlgHom.field_range-eq-map (val K)) ∙ field_range-val K
+
+    pub lift-sup : (L L' : IntermediateField F (↥ K)) → lift (L ⊔ L') ≡ lift L ⊔ lift L'
+    unfolding lift
+    lift-sup L L' = map-sup L L' (val K)
+
+    pub lift-inf : (L L' : IntermediateField F (↥ K)) → lift (L ⊓ L') ≡ lift L ⊓ lift L'
+    unfolding lift
+    lift-inf L L' = map-inf L L' (val K)
+
+    pub adjoin_self : adjoin F ⟦ K ⟧ ≡ K
+    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    adjoin_self = le_antisymm (adjoin-le_iff.1 (Set.Subset.fold λ x hx. hx)) (subset-adjoin F ⟦ K ⟧)
+
+    pub restrict_scalars-adjoin :
+        (S : Set E) → restrict_scalars F (adjoin (↥ K) S) ≡ adjoin F (⟦ K ⟧ ∪ S)
+    restrict_scalars-adjoin S =
+        rw (← adjoin_self, adjoin-adjoin_left _, Up.Defs.IntermediateField.adjoin_self _)
+
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    pub extend_scalars-adjoin : {K : IntermediateField F E} {S : Set E} (h : K ≤ adjoin F S)
+        → extend_scalars h ≡ adjoin (↥ K) S
+    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    extend_scalars-adjoin {K} {S} h = Injective.unfold (restrict_scalars-Injective F) _ _ (
+        extend_scalars-restrict_scalars h
+        ∙ le_antisymm (adjoin-mono F S _ Set.subset-union_right)
+            (adjoin-le_iff.1 (Set.union-subset (dec h) (subset-adjoin F S)))
+        ∙ sym (restrict_scalars-adjoin F K S))
+
+    -- If E / L / F and E / L' / F are two field extension towers, `L ≃ₐ⟨ F ⟩ L'` is an isomorphism
+    -- compatible with E / L and E / L', then for any subset `S` of `E`, L(S) and L'(S) are
+    -- equal as intermediate fields of E / F.
+    pub restrict_scalars-adjoin_of_AlgEquiv {μ ν} :
+        {L : Type μ} ⦃cL : Coded L⦄ {L' : Type ν} ⦃cL' : Coded L'⦄ ⦃fL : Field L⦄ ⦃fL' : Field L'⦄
+        ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄ ⦃algFL' : Algebra F L'⦄ ⦃algL'E : Algebra L' E⦄
+        ⦃stF : IsScalarTower F L E⦄ ⦃stF' : IsScalarTower F L' E⦄ (i : L ≃ₐ⟨ F ⟩ L')
+        (hi : ⟦ algebra_map L E ⟧ ≡ ⟦ algebra_map L' E ⟧ ∘ ⟦ i ⟧) (S : Set E)
+        → restrict_scalars F (adjoin L S) ≡ restrict_scalars F (adjoin L' S)
+    unfolding adjoin SetLike.coe ◌∈ᵖ◌
+    restrict_scalars-adjoin_of_AlgEquiv {L} {L'} i hi S =
+        let e : to_subfield (adjoin L S) ≡ to_subfield (adjoin L' S) =
+          ap (λ f. Subfield.closure (Set.range f ∪ S)) hi
+          ∙ ap (λ t. Subfield.closure (t ∪ S)) (EquivLike.range-comp _ i) in
+        ext λ x.
+          let g : x ∈ to_subfield (restrict_scalars F (adjoin L S))
+              ↔ x ∈ to_subfield (restrict_scalars F (adjoin L' S)) =
+            rw (restrict_scalars-to_subfield F {E = adjoin L S},
+                restrict_scalars-to_subfield F {E = adjoin L' S}, e)
+              Iff.rfl in
+          g
+
+  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    pub restrict_scalars-adjoin-eq-sup : (K : IntermediateField F E) (S : Set E)
+        → restrict_scalars F (adjoin (↥ K) S) ≡ K ⊔ adjoin F S
+    restrict_scalars-adjoin-eq-sup K S =
+        rw (restrict_scalars-adjoin F K S, adjoin-union F, adjoin_self F K)
+
+    pub adjoin-i_union {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ (f : ι → Set E) → adjoin F (⋃ f) ≡ ⨆ λ (i : ι). adjoin F (f i)
+    unfolding Set.i_union i_sup
+    adjoin-i_union f = GaloisConnection.l-i_sup gc
+
+    pub i_sup-eq-adjoin {μ} : {ι : Type μ} ⦃cι : Coded ι⦄ (f : ι → IntermediateField F E)
+        → ⨆ f ≡ adjoin F (⋃ λ (i : ι). ⟦ f i ⟧)
+    i_sup-eq-adjoin f =
+        sym (rw (adjoin-i_union λ i. ⟦ f i ⟧) (ap i_sup (fun_ext λ i. adjoin_self F (f i))))
+
+    pub adjoin_induction {μ} :
+        {s : Set E} {motive : (x : E) → x ∈ adjoin F s → Type μ}
+        ⦃m_motive : (x : E) (a : x ∈ adjoin F s) → Mere (motive x a)⦄
+        (mem : (x : E) (hx : x ∈ s) → motive x (mem-adjoin_of_mem F hx))
+        (algebra_map : (x : F)
+          → motive (⟦ Root.algebra_map F E ⟧ x) (algebra_map-mem (adjoin F s) x))
+        (add : (x y : E) (hx : x ∈ adjoin F s) (hy : y ∈ adjoin F s)
+          → motive x hx
+          → motive y hy
+          → motive (x + y) (add-mem hx hy))
+        (inv : (x : E) (hx : x ∈ adjoin F s) → motive x hx → motive (x ⁻¹) (inv-mem hx))
+        (mul : (x y : E) (hx : x ∈ adjoin F s) (hy : y ∈ adjoin F s)
+          → motive x hx
+          → motive y hy
+          → motive (x * y) (mul-mem ⦃i = subfield_class.to_mul_mem_class⦄ hx hy))
+        {x : E} (h : x ∈ adjoin F s)
+        → motive x h
+    unfolding adjoin Set Set.range Set.union SetLike.coe ◌∈ᵖ◌
+    adjoin_induction {s} {motive} mem alg add inv mul h =
+        Subfield.closure_induction
+          (λ y hy.
+            or_elim (out_or hy) (λ r. obtain (out_ex r) λ z e. tr (out_eq e) (alg z)) (mem y))
+          (tr (RingHom.map-one (algebra_map F E)) (alg 𝟙)) add
+          (λ a ha m.
+            tr (sym (Algebra.smul_def (- 𝟙) a) ∙ neg-one-smul F a)
+              (mul _ a (algebra_map-mem (adjoin F s) (- 𝟙)) ha (alg (- 𝟙)) m))
+          inv mul h
+      where
+        tr : {a b : E} (e : a ≡ b) {ha : El (a ∈ᵖ adjoin F s)} {hb : El (b ∈ᵖ adjoin F s)}
+            → (motive a ha)
+            → motive b hb
+        tr e {hb} m = subst (λ z. (hz : El (z ∈ᵖ adjoin F s)) → motive z hz) e (λ _. m) hb
+
+    pub adjoin-AlgHom_ext {μ} :
+        {K : Type μ} ⦃cK : Coded K⦄ ⦃sK : Semiring K⦄ ⦃algFK : Algebra F K⦄ {s : Set E}
+        {φ₁ φ₂ : ↥ (adjoin F s) →ₐ⟨ F ⟩ K}
+        (h : (x : E) (hx : x ∈ s)
+          → ⟦ φ₁ ⟧ (x, mem-adjoin_of_mem F hx) ≡ ⟦ φ₂ ⟧ (x, mem-adjoin_of_mem F hx))
+        → φ₁ ≡ φ₂
+    unfolding DFunLike.coe algebra'-cast
+    adjoin-AlgHom_ext {s} {φ₁} {φ₂} h = AlgHom.ext ⦃sA = _⦄ ⦃algRA = _⦄ λ z.
+        adjoin_induction h
+          (λ x.
+            AlgHom.commutes ⦃sA = _⦄ ⦃algRA = _⦄ φ₁ x
+            ∙ sym (AlgHom.commutes ⦃sA = _⦄ ⦃algRA = _⦄ φ₂ x))
+          (λ x y hx hy a b.
+            out_eq (φ₁.map_add'' (x, hx) (y, hy))
+            ∙ ap₂ ◌+◌ a b
+            ∙ sym (out_eq (φ₂.map_add'' (x, hx) (y, hy))))
+          (λ x hx.
+            eq_on_inv₀
+              ⦃gG₀ = DivisionSemiring.to_group_with_zero
+                ⦃i = DivisionRing.to_division_semiring
+                  ⦃rK = Field.to_division_ring ⦃i = to_field (adjoin F s)⦄⦄⦄⦄
+              ⦃monF' = RingHomClass.to_monoid_with_zero_hom_class ⦃sα = _⦄
+                ⦃i = AlgHomClass-to_ring_hom_class {R = F}
+                  ⦃sA = Subalgebra.to_semiring (adjoin F s).to_subalgebra⦄ ⦃algRA = _⦄
+                  ⦃i = AlgHom.alg_hom_class ⦃sA = Subalgebra.to_semiring (adjoin F s).to_subalgebra⦄
+                    ⦃algRA = _⦄⦄⦄⦄
+              φ₁ φ₂)
+          (λ x y hx hy a b.
+            out_eq (φ₁.map_mul'' (x, hx) (y, hy))
+            ∙ ap₂ ◌*◌ a b
+            ∙ sym (out_eq (φ₂.map_mul'' (x, hx) (y, hy))))
+          z.1
+
+    pub AlgHom-ext_of_eq-adjoin {μ} :
+        {K : Type μ} ⦃cK : Coded K⦄ ⦃sK : Semiring K⦄ ⦃algFK : Algebra F K⦄
+        {S : IntermediateField F E} {s : Set E} (hS : S ≡ adjoin F s) {φ₁ φ₂ : ↥ S →ₐ⟨ F ⟩ K}
+        (h : (x : E) (hx : x ∈ s)
+          → ⟦ φ₁ ⟧
+              (x, unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in ge_of_eq hS ⬝ x ⬝ Set.Subset.unfold (subset-adjoin F s) x hx)
+            ≡ ⟦ φ₂ ⟧ (x,
+                unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in ge_of_eq hS ⬝ x ⬝ Set.Subset.unfold (subset-adjoin F s) x hx))
+        → φ₁ ≡ φ₂
+    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
+    AlgHom-ext_of_eq-adjoin {K} {s} hS {φ₁} {φ₂} h =
+        path_j
+          (λ S h.
+            (φ₁ φ₂ : ↥ S →ₐ⟨ F ⟩ K)
+            → ((x : E) (hx : x ∈ s)
+                → ⟦ φ₁ ⟧ (x, ge_of_eq (sym h) ⬝ x ⬝ Set.Subset.unfold (subset-adjoin F s) x hx)
+                  ≡ ⟦ φ₂ ⟧ (x, ge_of_eq (sym h) ⬝ x ⬝ Set.Subset.unfold (subset-adjoin F s) x hx))
+            → φ₁ ≡ φ₂)
+          (λ _ _. adjoin-AlgHom_ext) (sym hS) φ₁ φ₂ h
+
+    pub mem-adjoin_simple_self : (α : E) → α ∈ F ⦅ α ⦆
+    unfolding adjoin Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    mem-adjoin_simple_self α =
+        Set.mem_of_subset_of_mem (subset-adjoin F ｛ α ｝ˢ) (Set.mem-singleton α)
+
+  pub mod AdjoinSimple where
+    mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (α : E) where
+      -- generator of F⟮α⟯
+      unfoldable pub gen : ↥ (F ⦅ α ⦆)
+      gen = (α, mem-adjoin_simple_self F α)
+
+      pub coe-gen : gen.0 ≡ α
+      unfolding gen
+      coe-gen = refl
+
+      pub algebra_map-gen : ⟦ algebra_map (↥ (F ⦅ α ⦆)) E ⟧ gen ≡ α
+      unfolding DFunLike.coe gen algebra_subtype_mem-cast RingHom.cast_of_class_subsemiring
+          Subsemiring.subtype
+      algebra_map-gen = refl
+
+      pub coe-aeval-gen_apply : (f : F [X]) → (Polynomial.aeval· gen f).0 ≡ Polynomial.aeval· α f
+      unfolding gen SetLike.coe ◌∈ᵖ◌
+      coe-aeval-gen_apply f =
+          Polynomial.coe-aeval-mk_apply α {S = (adjoin F ｛ α ｝ˢ).to_subalgebra}
+            (dec (mem-adjoin_simple_self F α))
+
+  mod _ {ℓ κ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ (α β : E) where
+    pub adjoin_simple_adjoin_simple :
+        restrict_scalars F ((↥ (adjoin F ｛ α ｝ˢ)) ⦅ β ⦆) ≡ adjoin F ｛ α ， β ｝ˢ
+    unfolding Set.Unwrapᵖ Set.insert Set.singleton Set.union ◌∈ᵖ◌
+    adjoin_simple_adjoin_simple = adjoin-adjoin_left F ｛ α ｝ˢ ｛ β ｝ˢ
+
+    pub adjoin_simple_comm :
+        restrict_scalars F ((↥ (adjoin F ｛ α ｝ˢ)) ⦅ β ⦆)
+        ≡ restrict_scalars F ((↥ (adjoin F ｛ β ｝ˢ)) ⦅ α ⦆)
+    adjoin_simple_comm = adjoin-adjoin_comm _ _ _
+
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    pub adjoin_simple_le_iff : {α : E} {K : IntermediateField F E} → F ⦅ α ⦆ ≤ K ↔ α ∈ K
+    adjoin_simple_le_iff = simp (adjoin-le_iff, SetLike.mem-coe, Set.singleton-subset_iff) Iff.rfl
+
+    pub bi_sup-adjoin_simple : (S : Set E) → ⨆∈ S (λ (x : E). F ⦅ x ⦆) ≡ adjoin F S
+    unfolding Set.i_union
+    bi_sup-adjoin_simple S =
+        rw (← i_sup-subtype'' _, ← GaloisConnection.l-i_sup (gc ⦃algFE = algFE⦄),
+            i_sup-subtype'' S ｛◌｝)
+          (ap (adjoin F) (Set.bi_union_of_singleton S))
+
+  mod _ {ℓ κ μ} {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ {C : Type μ} ⦃cC : Coded C⦄
+      ⦃fA : Field A⦄ ⦃fB : Field B⦄ ⦃fC : Field C⦄ ⦃algAB : Algebra A B⦄ ⦃algBC : Algebra B C⦄
+      ⦃algAC : Algebra A C⦄ ⦃stA : IsScalarTower A B C⦄ where
+    -- Ring homomorphism between `adjoin A ｛ b ｝ˢ` and
+    -- `adjoin A ｛ ⟦ algebra_map B C ⟧ b ｝ˢ`.
+    unfoldable pub RingHom-adjoin_algebra_map :
+        (b : B) → ↥ (A ⦅ b ⦆) →+* ↥ (A ⦅ ⟦ algebra_map B C ⟧ b ⦆)
+    unfolding AlgHom.comp AlgHom.restrict_scalars Algebra.of_id DFunLike.coe map val
+        RingHomClass.to_ring_hom Set Set.image Subalgebra.map Subalgebra.val Subsemiring.map
+    RingHom-adjoin_algebra_map b =
+        RingHom.cod_restrict ⦃sR = _⦄
+          (RingHomClass.to_ring_hom ⦃sα = _⦄ (
+            AlgHom.comp ⦃sA = _⦄ ⦃algRA = _⦄ (AlgHom.restrict_scalars A (Algebra.of_id B C))
+              (val (adjoin A ｛ b ｝ˢ))))
+          (adjoin A ｛ ⟦ algebra_map B C ⟧ b ｝ˢ)
+          λ x.
+            rw (← Set.image-singleton {f = ⟦ AlgHom.restrict_scalars A (Algebra.of_id B C) ⟧},
+                ← adjoin-map _ _)
+              (dec (in_ex x.0 (in_and x.1 in_refl)))
+
+    instance abbrev pub algebra_adjoin_singleton :
+        (b : B) → Algebra (↥ (A ⦅ b ⦆)) (↥ (A ⦅ ⟦ algebra_map B C ⟧ b ⦆))
+    algebra_adjoin_singleton b = RingHom.to_algebra (RingHom-adjoin_algebra_map b)
+
+    instance pub is_scalar_tower_adjoin_singleton :
+        (b : B) → IsScalarTower (↥ (A ⦅ b ⦆)) (↥ (A ⦅ ⟦ algebra_map B C ⟧ b ⦆)) C
+    unfolding AlgHom.comp AlgHom.restrict_scalars Algebra.of_id DFunLike.coe
+        RingHom-adjoin_algebra_map val RingHomClass.to_ring_hom Subalgebra.val Subsemiring.of_class
+        Subsemiring.subtype
+    is_scalar_tower_adjoin_singleton b =
+        IsScalarTower.of_algebra_map-eq' ⦃sR = _⦄ ⦃sS = _⦄ ⦃algRS = algebra_adjoin_singleton b⦄
+          ⦃algSA = algebra_subtype_mem (adjoin A ｛ ⟦ algebra_map B C ⦃i = algBC⦄ ⟧ b ｝ˢ)⦄
+          ⦃algRA = algebra_subtype_mem (adjoin A ｛ b ｝ˢ)⦄ refl
+
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    pub adjoin-eq-bot_iff : {S : Set E} → adjoin F S ≡ ⊥ₒ ↔ S ⊆ ⟦ ⊥ₒ {α = IntermediateField F E} ⟧
+    adjoin-eq-bot_iff = Iff.trans eq-bot_iff adjoin-le_iff
+
+    pub adjoin_simple_eq-bot_iff : {α : E} → F ⦅ α ⦆ ≡ ⊥ₒ ↔ α ∈ ⊥ₒ {α = IntermediateField F E}
+    adjoin_simple_eq-bot_iff =
+        Iff.trans adjoin-eq-bot_iff (Iff.trans Set.singleton-subset_iff SetLike.mem-coe)
+
+    pub adjoin-zero : adjoin F {E = E} ｛ 𝟘 ｝ˢ ≡ ⊥ₒ
+    adjoin-zero = adjoin_simple_eq-bot_iff.1 (zero-mem ⊥ₒ)
+
+    pub adjoin-one : adjoin F {E = E} ｛ 𝟙 ｝ˢ ≡ ⊥ₒ
+    adjoin-one = adjoin_simple_eq-bot_iff.1 (one-mem ⊥ₒ)
+
+    pub adjoin-int_cast : (n : ℤ) → F ⦅ ℤ↑ {R = E} n ⦆ ≡ ⊥ₒ
+    adjoin-int_cast n = adjoin_simple_eq-bot_iff.1 (int_cast-mem ⊥ₒ n)
+
+    pub adjoin-nat_cast : (n : ℕ) → F ⦅ ℕ↑ {R = E} n ⦆ ≡ ⊥ₒ
+    adjoin-nat_cast n = grind (nat_arith, adjoin_simple_eq-bot_iff, nat_cast-mem)
+
+    unfoldable pub Fgᵖ : (S : IntermediateField F E) → Ω
+    Fgᵖ S = code_of (∃ λ (t : Finset E). adjoin F ⟦ t ⟧ ≡ S)
+
+    -- An intermediate field `S` is finitely generated if there exists `t : Finset E` such that
+    -- `adjoin F t ≡ S`.
+    --
+    -- We use the class `Algebra.EssFiniteType F E` instead of `Fg ⊤` to say that
+    -- `E` is finitely generated as an `F` extension.
+    -- See `IntermediateField.Fg.top_iff`.
+    abbrev pub Fg : (S : IntermediateField F E) → Type 0
+    Fg S = El (Fgᵖ S)
+
+  pub mod Fg where
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+      pub fold : {S : IntermediateField F E} (h : ∃ λ (t : Finset E). adjoin F ⟦ t ⟧ ≡ S) → Fg S
+      unfolding Fgᵖ
+      fold h = enc h
+
+      pub adjoin-Finset : (t : Finset E) → Fg (adjoin F ⟦ t ⟧)
+      adjoin-Finset t = fold (∣ (t, refl) ∣₁)
+
+      pub def : {S : IntermediateField F E} → Fg S ↔ ∃ λ (t : Set E). Set.Finite t × adjoin F t ≡ S
+      unfolding Fgᵖ
+      def = iff_by (simp Set.exists_Finite_iff_Finsetᵖ)
+
+      pub adjoin_of_Finite : {t : Set E} (h : Set.Finite t) → Fg (adjoin F t)
+      adjoin_of_Finite {t} h = def.1 (∣ (t, (h, refl)) ∣₁)
+
+      pub bot : Fg {F = F} {E = E} ⊥ₒ
+      bot = fold (∣ (∅, rw (Finset.coe-empty, adjoin-empty F E)) ∣₁)
+
+      pub «unfold» : {S : IntermediateField F E} (h : Fg S) → ∃ λ (t : Finset E). adjoin F ⟦ t ⟧ ≡ S
+      unfolding Fgᵖ
+      «unfold» h = dec h
+
+      pub sup : {S T : IntermediateField F E} (hS : Fg S) (hT : Fg T) → Fg (S ⊔ T)
+      sup hS hT =
+          let d : DecidableEq E = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
+          obtain («unfold» hS) λ s hs. obtain («unfold» hT) λ t ht.
+            rw (← hs, ← ht, ← adjoin-union F, ← Finset.coe-union ⦃dα = d⦄ s t) (adjoin-Finset _)
+
+      pub i_sup {μ} :
+          {ι : Type μ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {S : ι → IntermediateField F E}
+          (h : (i : ι) → Fg (S i))
+          → Fg (⨆ S)
+      unfolding Fgᵖ
+      i_sup {ι} {S} h =
+          let hs : (i : ι) → adjoin F ⟦ Classical.choose (h i) ⟧ ≡ S i = λ i.
+            out_eq
+              (Classical.choose_spec {α = Finset E} {p = λ t. adjoin F ⟦ t ⟧ ≡ᵖ S i} (dec (h i))) in
+          rw (← fun_ext hs, ← adjoin-i_union F λ i. ⟦ Classical.choose (h i) ⟧)
+            (adjoin_of_Finite
+              (Set.finite-i_union λ i. Finset.Finite-to_set (Classical.choose (h i))))
+
+  mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄
+      ⦃algFE : Algebra F E⦄ where
+    pub induction_on_adjoin-Finset {μ} :
+        (S : Finset E) {motive : IntermediateField F E → Type μ}
+        ⦃m_motive : (a : IntermediateField F E) → Mere (motive a)⦄ (bot : motive ⊥ₒ)
+        (adjoin_simple : (K : IntermediateField F E) (x : E)
+          → x ∈ S
+          → motive K
+          → motive (restrict_scalars F ((↥ K) ⦅ x ⦆)))
+        → motive (adjoin F ⟦ S ⟧)
+    induction_on_adjoin-Finset S {motive} bot adjoin_simple =
+        Finset.induction_on' {motive = λ s. motive (adjoin F ⟦ s ⟧)}
+          ⦃dα = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ S
+          (rw (Finset.coe-empty, adjoin-empty F E) bot)
+          λ a s ha _ _ h.
+            rw (Finset.coe-insert ⦃dα = _⦄ a s, Set.insert-eq, Set.union_comm,
+                ← adjoin-adjoin_left F)
+              (adjoin_simple (adjoin F ⟦ s ⟧) a ha h)
+
+    pub induction_on_adjoin-Fg {μ} :
+        {motive : IntermediateField F E → Type μ}
+        ⦃m_motive : (a : IntermediateField F E) → Mere (motive a)⦄ (bot : motive ⊥ₒ)
+        (adjoin_simple : (K : IntermediateField F E) (x : E)
+          → motive K
+          → motive (restrict_scalars F ((↥ K) ⦅ x ⦆)))
+        (K : IntermediateField F E) (hK : Fg K)
+        → motive K
+    unfolding Fgᵖ
+    induction_on_adjoin-Fg {motive} bot adjoin_simple K hK = obtain (out_ex hK) λ t ht.
+        subst motive (out_eq ht) (induction_on_adjoin-Finset t bot λ K x _. adjoin_simple K x)
+
+pub from IntermediateField use
+    algebra_adjoin_singleton as IntermediateField-algebra_adjoin_singleton,
+    is_scalar_tower_adjoin_singleton as IntermediateField-is_scalar_tower_adjoin_singleton
+
+pub mod Field where
+  pub mod Fg where
+    -- A field is finitely generated if and only if it is finitely generated over its prime
+    -- subfield.
+    pub iff_Fg-top-bot {ℓ} : {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄
+        → Fg F ↔ IntermediateField.Fg {F = ↥ (⊥ₒ {α = Subfield F})} {E = F} ⊤
+    unfolding DFunLike.coe IntermediateField.adjoin IntermediateField.gi IntermediateField.copy
+        SetLike.coe Subalgebra.copy Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌
+    iff_Fg-top-bot {F} ⦃fF⦄ =
+        (λ h.
+            IntermediateField.Fg.fold ⦃fF = _⦄ ⦃algFE = _⦄
+              (∥∥₁_map ((iff F).0 h) λ (t, e). (t, (k t).0 e)),
+          λ h.
+            (iff F).1 (
+              ∥∥₁_map (IntermediateField.Fg.unfold ⦃fF = _⦄ ⦃algFE = _⦄ h)
+                λ (t, e). (t, (k t).1 e)))
+      where
+        c : (t : Finset F)
+            → IntermediateField.to_subfield ⦃fK = Subfield.to_field ⊥ₒ⦄
+                ⦃algKL = Subfield.to_algebra ⊥ₒ⦄
+                (IntermediateField.adjoin
+                  (↥ (⊥ₒ {α = Subfield F}))
+                  ⦃fF = Subfield.to_field ⊥ₒ⦄
+                  ⦃algFE = Subfield.to_algebra ⊥ₒ⦄
+                  ⟦ t ⟧)
+              ≡ Subfield.closure ⟦ t ⟧
+        c t =
+            ap (λ s. Subfield.closure (s ∪ ⟦ t ⟧)) (Subtype.range-coe-Subtype {α = F})
+            ∙ (unfold Set in Subfield.closure-union ⟦ ⊥ₒ {α = Subfield F} ⟧ ⟦ t ⟧)
+            ∙ ap (◌⊔ Subfield.closure ⟦ t ⟧) (Subfield.closure-eq ⊥ₒ)
+            ∙ sup_of_le_right bot-le
+
+        k : (t : Finset F)
+            → (Subfield.closure ⟦ t ⟧ ≡ ⊤) ↔ (
+                IntermediateField.adjoin
+                  (↥ (⊥ₒ {α = Subfield F}))
+                  ⦃fF = Subfield.to_field ⊥ₒ⦄
+                  ⦃algFE = Subfield.to_algebra ⊥ₒ⦄
+                  ⟦ t ⟧
+                ≡ ⊤)
+        k t = (λ e. (IntermediateField.to_subfield_inj ⦃fK = _⦄ ⦃algKL = _⦄).0 (c t ∙ e),
+            λ e. sym (c t) ∙ ap (IntermediateField.to_subfield ⦃fK = _⦄ ⦃algKL = _⦄) e)
+
+pub mod IntermediateField where
+  mod _ {ℓ κ μ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ {L' : Type μ}
+      ⦃cL' : Coded L'⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄ ⦃fL' : Field L'⦄ ⦃algKL : Algebra K L⦄
+      ⦃algKL' : Algebra K L'⦄ where
+    pub map-comap-eq : (f : L →ₐ⟨ K ⟩ L') (S : IntermediateField K L')
+        → map f (comap f S) ≡ S ⊓ AlgHom.field_range f
+    unfolding AlgHom.field_range AlgHom.range DFunLike.coe gi comap copy map RingHom.range_s
+        RingHomClass.to_ring_hom Set.range SetLike.coe Subalgebra.comap Subalgebra.copy
+        Subalgebra.map Subsemiring.comap Subsemiring.copy Subsemiring.map
+    map-comap-eq f S =
+        Injective.unfold (SetLike.coe-Injective {B = L'}) _ _ Set.image-preimage-eq-inter-range
+
+    pub map-comap-eq_self :
+        {f : L →ₐ⟨ K ⟩ L'} {S : IntermediateField K L'} (h : S ≤ AlgHom.field_range f)
+        → map f (comap f S) ≡ S
+    map-comap-eq_self {f} {S} h = rw (map-comap-eq f S, inf_of_le_left h)
+
+    pub map-comap-eq_self_of_Surjective :
+        {f : L →ₐ⟨ K ⟩ L'} (hf : Surjective ⟦ f ⟧) (S : IntermediateField K L')
+        → map f (comap f S) ≡ S
+    unfolding DFunLike.coe comap map RingHomClass.to_ring_hom SetLike.coe Subalgebra.comap
+        Subalgebra.map Subsemiring.comap Subsemiring.map
+    map-comap-eq_self_of_Surjective hf S =
+        Injective.unfold SetLike.coe-Injective _ _ (Set.image-preimage-eq _ hf)
+
+    pub comap-map : (f : L →ₐ⟨ K ⟩ L') (S : IntermediateField K L) → comap f (map f S) ≡ S
+    unfolding comap map SetLike.coe Subalgebra.comap Subalgebra.map Subsemiring.comap
+        Subsemiring.map
+    comap-map f S =
+        Injective.unfold (SetLike.coe-Injective {B = L}) _ _
+          (Set.preimage-image-eq _ (RingHom.injective (RingHomClass.to_ring_hom f)))
+
+pub mod Subfield where
+  mod _ {ℓ} {L : Type ℓ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ where
+    pub extend_scalars_self : (F : Subfield L) → extend_scalars (le_refl F) ≡ ⊥ₒ
+    unfolding DFunLike.coe Set Set.range SetLike.coe Subsemiring.of_class Subsemiring.subtype ◌∈ᵖ◌
+    extend_scalars_self F = IntermediateField.ext ⦃fK = to_field F⦄ ⦃algKL = _⦄ λ x.
+        Iff.trans (mem-extend_scalars (le_refl F)) (
+          Iff.symm (
+            Iff.trans (IntermediateField.mem-bot ⦃fF = to_field F⦄ ⦃algFE = to_algebra F⦄)
+              (λ h. obtain (out_ex h) λ y e. subst (λ z. El (z ∈ᵖ F)) (out_eq e) y.1,
+                λ h. in_ex (x, h) in_refl)))
+
+    pub extend_scalars-top : (F : Subfield L) → extend_scalars (le-top {a = F}) ≡ ⊤
+    unfolding Injectiveᵖ IntermediateField.gi IntermediateField.copy Subalgebra.copy
+    extend_scalars-top F = out_eq (
+        IntermediateField.to_subfield-Injective ⬝ _ ⬝ _ ⬝ in_eq (extend_scalars-to_subfield le-top))
+
+    pub extend_scalars-sup : {F E E' : Subfield L} (h : F ≤ E) (h' : F ≤ E')
+        → extend_scalars h ⊔ extend_scalars h' ≡ extend_scalars (le-sup_of_le_left {b = E'} h)
+    unfolding DFunLike.coe extend_scalars-order_iso
+    extend_scalars-sup {F} {E} {E'} h h' =
+        sym (OrderIso.map-sup (extend_scalars-order_iso F) (E, h) (E', h'))
+
+    pub extend_scalars-inf : {F E E' : Subfield L} (h : F ≤ E) (h' : F ≤ E')
+        → extend_scalars h ⊓ extend_scalars h' ≡ extend_scalars (le-inf h h')
+    unfolding DFunLike.coe extend_scalars-order_iso
+    extend_scalars-inf {F} {E} {E'} h h' =
+        sym (OrderIso.map-inf (extend_scalars-order_iso F) (E, h) (E', h'))
 
 pub mod IntermediateField where
   mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
       ⦃algKL : Algebra K L⦄ where
-    instance pub is_algebraic_subtype_mem_bot :
-        Algebra.IsAlgebraic K (↥ (⊥ₒ {α = IntermediateField K L}))
-    unfolding AlgHom.range Algebra.of_id DFunLike.coe RingHom.range_s Set Set.range SetLike.coe
-        Subsemiring.copy ◌∈ᵖ◌
-    is_algebraic_subtype_mem_bot =
-        let B = ⊥ₒ {α = IntermediateField K L} in
-        let r = (Field.to_division_ring ⦃i = to_field B⦄).to_ring in
-        let a = algebra' B in
-        Algebra.IsAlgebraic.mk ⦃rA = _⦄ ⦃algRA = _⦄ λ h. obtain (out_ex h.1) λ c e.
-          Eq.rec⁰ {motive = λ z e. IsAlgebraicᵖ K ⦃rA = r⦄ ⦃algRA = a⦄ (z, in_ex c e)}
-            (is_algebraic-algebra_map ⦃rA = r⦄ ⦃algRA = a⦄ c) (dec e)
+    pub extend_scalars_self : (F : IntermediateField K L) → extend_scalars (le_refl F) ≡ ⊥ₒ
+    unfolding extend_scalars restrict_scalars Subfield.extend_scalars Subfield.to_intermediate_field
+    extend_scalars_self F =
+        Injective.unfold
+          (restrict_scalars-Injective K ⦃fL' = to_field F⦄ ⦃algKL' = algebra' F⦄
+            ⦃algL'L = algebra_subtype_mem F⦄ ⦃stK = is_scalar_tower_mid' F⦄)
+          _ _ (sym (restrict_scalars-bot-eq_self F))
 
-    instance pub is_algebraic_subtype_mem_top :
-        Algebra.IsAlgebraic (↥ (⊤ {α = IntermediateField K L})) L
-    unfolding DFunLike.coe RingHom.cast_of_class_subsemiring Subsemiring.subtype ◌∈ᵖ◌
-    is_algebraic_subtype_mem_top = record {
-      is_algebraic' = λ x.
-          is_algebraic-algebra_map ⦃rR = _⦄ ⦃algRA = _⦄
-            ⦃ntR = SubsemiringClass.nontrivial {S = IntermediateField K L} ⊤⦄ (x, mem-top);
-    }
+    pub extend_scalars-top : (F : IntermediateField K L) → extend_scalars (le-top {a = F}) ≡ ⊤
+    unfolding gi copy extend_scalars Subalgebra.copy Subfield.extend_scalars
+        Subfield.to_intermediate_field
+    extend_scalars-top F = refl
 
-    -- A compositum of algebraic extensions is algebraic
-    pub IsAlgebraic-i_sup {μ} :
-        {ι : Type μ} ⦃cι : Coded ι⦄ {t : ι → IntermediateField K L}
-        (h : (i : ι) → Algebra.IsAlgebraic K (↥ (t i)))
-        → Algebra.IsAlgebraic K (↥ ⨆ t)
-    IsAlgebraic-i_sup h = Algebra.IsAlgebraic.mk λ x.
-        obtain (exists_Finset_of_mem-supr' x.1) λ s hx. IsAlgebraic-iff.1 (IsAlgebraic-iff.0 (
-            IsAlgebraic.of_Finite K (x.0, hx)
-              ⦃finRA = finite_dimensional_i_sup_of_finset
-                ⦃fdKL = λ i.
-                  let instance hi = h i.fst in
-                  adjoin-finite_dimensional (IsIntegral-iff.0
-                    (Algebra.IsIntegral.is_integral i.snd))⦄⦄))
+    pub extend_scalars-sup : {F E E' : IntermediateField K L} (h : F ≤ E) (h' : F ≤ E')
+        → extend_scalars h ⊔ extend_scalars h' ≡ extend_scalars (le-sup_of_le_left {b = E'} h)
+    unfolding DFunLike.coe extend_scalars-order_iso
+    extend_scalars-sup {F} {E} {E'} h h' =
+        sym (OrderIso.map-sup (extend_scalars-order_iso F) (E, h) (E', h'))
 
-    pub IsAlgebraic-adjoin :
-        {S : Set L} (hS : (x : L) → x ∈ S → IsIntegral K x) → Algebra.IsAlgebraic K (↥ (adjoin K S))
-    IsAlgebraic-adjoin {S} hS =
-        subst (λ T. Algebra.IsAlgebraic K (↥ T))
-          (i_sup-subtype'' S (λ x. adjoin K ｛ x ｝ˢ) ∙ bi_sup-adjoin_simple S)
-          (IsAlgebraic-i_sup λ i. IsAlgebraic-adjoin_simple (hS i.0 (Subtype.property i)))
-
-    -- If L / K is a field extension, `S` is a finite subset of `L`, such that every element of `S`
-    -- is integral (= algebraic) over `K`, then K(S) / K is a finite extension.
-    -- A direct corollary of `finite_dimensional_i_sup_of_finite`.
-    pub FiniteDimensional-adjoin :
-        {S : Set L} ⦃finS : Finite (↥ S)⦄ (hS : (x : L) → x ∈ S → IsIntegral K x)
-        → FiniteDimensional K (↥ (adjoin K S))
-    FiniteDimensional-adjoin {S} hS =
-        subst (λ z. FiniteDimensional K (↥ z))
-          (i_sup-subtype'' S (λ (x : L). adjoin K ｛ x ｝ˢ) ∙ bi_sup-adjoin_simple S)
-          (finite_dimensional_i_sup_of_finite
-            ⦃fdKL = λ x. adjoin-finite_dimensional (hS x.0 (dec x.1))⦄)
-
-    instance pub finite_dimensional_subtype_mem_adjoin :
-        ⦃intKL : Algebra.IsIntegral K L⦄ {S : Set L} ⦃finS : Finite (↥ S)⦄
-        → FiniteDimensional K (↥ (adjoin K S))
-    finite_dimensional_subtype_mem_adjoin =
-        FiniteDimensional-adjoin λ x _. Algebra.IsIntegral.is_integral x
-
-pub from IntermediateField use
-    is_algebraic_subtype_mem_bot as IntermediateField-is_algebraic_subtype_mem_bot,
-    is_algebraic_subtype_mem_top as IntermediateField-is_algebraic_subtype_mem_top,
-    finite_dimensional_subtype_mem_adjoin as IntermediateField-finite_dimensional_subtype_mem_adjoin
-
-pub mod PowerBasis where
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ {x : L} (h : IsIntegral K x) (hgen : K ⦅ x ⦆ ≐ ⊤) where
-    -- If `x` generates `L` over `K` (i.e., K⟮x⟯ = ⊤) and is integral over `K`, then `x`
-    -- defines a `PowerBasis` for `L` over `K`. See `PowerBasis.of_adjoin_eq_top` for a version with
-    -- `Algebra.adjoin`.
-    unfoldable pub of_adjoin_simple_eq_top : PowerBasis K L
-    of_adjoin_simple_eq_top =
-        map (IntermediateField.adjoin-power_basis h)
-          (AlgEquiv.trans (IntermediateField.equiv_of_eq hgen) IntermediateField.top_equiv)
-
-    pub of_adjoin_simple_eq_top-gen : of_adjoin_simple_eq_top.gen ≡ x
-    unfolding AlgEquiv.trans Algebra.gi DFunLike.coe Equiv.trans IntermediateField.AdjoinSimple.gen
-        IntermediateField.copy IntermediateField.gi MulEquiv.trans of_adjoin_simple_eq_top
-        RingEquiv.trans SetLike.coe Subalgebra.copy ◌∈ᵖ◌
-    of_adjoin_simple_eq_top-gen =
-        map-gen ⦃rS = _⦄ ⦃algRS = _⦄ _ _
-        ∙ ap
-            (λ y.
-              ⟦ IntermediateField.top_equiv {F = K} {E = L} ⟧
-                (⟦ IntermediateField.equiv_of_eq hgen ⟧ y))
-            (IntermediateField.adjoin-power_basis-gen h)
-        ∙ ap ⟦ IntermediateField.top_equiv {F = K} {E = L} ⟧
-            (IntermediateField.equiv_of_eq_apply hgen (IntermediateField.AdjoinSimple.gen K x))
-        ∙ IntermediateField.top_equiv_apply
-            (x, rw (out_eq hgen) at (IntermediateField.AdjoinSimple.gen K x).1)
-
-    pub of_adjoin_simple_eq_top-dim :
-        of_adjoin_simple_eq_top.dim ≡ Polynomial.nat_degree (minpoly K x)
-    unfolding of_adjoin_simple_eq_top
-    of_adjoin_simple_eq_top-dim = map-dim _ _ ∙ IntermediateField.adjoin-power_basis-dim h
-
-pub mod IntermediateField where
-  mod _ {ℓ κ μ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algFK : Algebra F K⦄ {α : E} (h : IsIntegral F α) where
-    -- Algebra homomorphisms from F⟮α⟯ to K over F are in bijection with the set of roots of
-    -- `minpoly F α` in `K`.
-    unfoldable pub alg_hom_adjoin_integral_equiv :
-        (↥ (F ⦅ α ⦆) →ₐ⟨ F ⟩ K) ≃ Subtype λ (x : K). x ∈ᵖ Polynomial.aroots (minpoly F α) K
-    alg_hom_adjoin_integral_equiv = Equiv.trans (PowerBasis.lift_equiv' (adjoin-power_basis h)) (
-        Equiv.subtype_equiv (Equiv.refl K)
-          λ _. rw (adjoin-power_basis-gen h, minpoly-gen F α, Equiv.refl_apply) ↔_refl)
-
-    pub alg_hom_adjoin_integral_equiv_symm_apply_gen :
-        (x : Subtype λ (x : K). x ∈ᵖ Polynomial.aroots (minpoly F α) K)
-        → ⟦ ⟦ Equiv.symm alg_hom_adjoin_integral_equiv ⟧ x ⟧ (AdjoinSimple.gen F α) ≡ x.0
-    unfolding DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.trans adjoin-power_basis
-        alg_hom_adjoin_integral_equiv PowerBasis.lift_equiv PowerBasis.lift_equiv'
-    alg_hom_adjoin_integral_equiv_symm_apply_gen x =
-        PowerBasis.lift-gen _ _ (in_eq (rw (minpoly-gen F α) (Polynomial.mem-aroots.0 x.1).1))
-
-    -- Fintype of algebra homomorphisms from F⟮α⟯ to K over F
-    abbrev pub fintype_of_alg_hom_adjoin_integral : Fintype (↥ (F ⦅ α ⦆) →ₐ⟨ F ⟩ K)
-    fintype_of_alg_hom_adjoin_integral = PowerBasis.AlgHom-fintype (adjoin-power_basis h)
-
-    pub card-AlgHom-adjoin-integral :
-        (h_sep : IsSeparable F α)
-        (h_splits : Polynomial.Splits (Polynomial.map (algebra_map F K) (minpoly F α)))
-        → Nat.card (↥ (F ⦅ α ⦆) →ₐ⟨ F ⟩ K) ≡ Polynomial.nat_degree (minpoly F α)
-    unfolding adjoin-power_basis IsSeparableᵖ
-    card-AlgHom-adjoin-integral s t =
-        Nat.card-eq-Fintype-card ⦃ftα = PowerBasis.AlgHom-fintype (adjoin-power_basis h)⦄
-        ∙ AlgHom.card_of_PowerBasis (adjoin-power_basis h) (rw (minpoly-gen _) s)
-            (rw (minpoly-gen _) t)
-        ∙ adjoin-power_basis-dim h
-
-pub mod Polynomial where
-  pub mod Irreducible where
-    mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ {f g : K [X]} where
-      pub comp_iff :
-          Root.Irreducible (Polynomial.comp f g)
-          ↔ Root.Irreducible f × Root.Irreducible (map (AdjoinRoot.of f) g - 𝐂 (AdjoinRoot.root f))
-      comp_iff = Iff.trans (Iff.symm (and_iff_right_of_imp h)) (
-          and_congr_right_iff.1 λ hf.
-            let this = Fact.mk (enc hf) in
-            simp (← AdjoinRoot.IsField-iff_Irreducible,
-                ← AdjoinRoot.IsField-iff_Irreducible ⦃fK = AdjoinRoot.field⦄,
-                MulEquiv.IsField-congr (AlgEquiv.to_mul_equiv (AdjoinRoot.comp_alg_equiv f g)))
-              Iff.rfl)
-        where
-          z : Root.Irreducible (Polynomial.comp f g) → nat_degree g ≢ 0
-          z hfg e =
-              obtain (nat_degree-eq-zero.0 e)
-                λ r h. not-Irreducible-C (eval r f) (rw (← h, comp-C) at hfg)
-
-          u' :
-              Root.Irreducible (Polynomial.comp f g)
-              → (a : K [X]) → IsUnit (Polynomial.comp a g)
-              → IsUnit a
-          u' hfg a ha = obtain (IsUnit-iff.0 ha) λ _ (hr, ha').
-              obtain
-                (nat_degree-eq-zero.0 (
-                  (or_iff_left (z hfg)).0 (
-                    Nat.mul-eq-zero.0
-                      (rw (nat_degree-C, nat_degree-comp) at (ap nat_degree (sym ha'))))))
-                λ _ h. rw (← h, ← C_inj.0 (rw (← h, C-comp) at ha')) (IsUnit-C.1 hr)
-
-          h : Root.Irreducible (Polynomial.comp f g) → Root.Irreducible f
-          h hfg =
-              Root.Irreducible.intro
-                (simp IsUnit-iff λ a. obtain a λ _ (hr, right).
-                  Root.Irreducible.not-IsUnit (rw (← right) at hfg) (rw C-comp (IsUnit-C.1 hr)))
-                λ a b hf.
-                  ∨_imp (u' hfg a) (u' hfg b)
-                    (Root.Irreducible.IsUnit-or-IsUnit hfg (rw (hf, mul-comp a b g)))
-
-      -- Let `f`, `g` be monic polynomials over `K`. If `f` is irreducible, and g(x) - α is
-      -- irreducible in K⟮α⟯ with α a root of `f`, then f(g(x)) is irreducible.
-      pub comp :
-          (hf : Root.Irreducible f)
-          (hg : Root.Irreducible (map (AdjoinRoot.of f) g - 𝐂 (AdjoinRoot.root f)))
-          → Root.Irreducible (Polynomial.comp f g)
-      comp hf hg = comp_iff.1 (hf, hg)
-
-mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-    ⦃algKL : Algebra K L⦄ {x y : L} (hx : IsAlgebraic K x) where
-  -- If `y : L` is a root of `minpoly K x`, then `minpoly K y ≡ minpoly K x`.
-  pub minpoly-eq_of_root :
-      (h_ev : Polynomial.aeval· y (minpoly K x) ≡ 𝟘) → minpoly K y ≡ minpoly K x
-  minpoly-eq_of_root h_ev =
-      sym ((minpoly-eq_iff_aeval-minpoly-eq-zero (IsAlgebraic.is_integral hx)).1 h_ev)
-
-  -- The canonical `minpoly-alg_equiv` between K⟮x⟯ and K⟮y⟯, sending `x` to `y`, where `x` and `y`
-  -- have the same minimal polynomial over `K`.
-  unfoldable pub minpoly-alg_equiv :
-      (h_mp : minpoly K x ≐ minpoly K y) → ↥ (K ⦅ x ⦆) ≃ₐ⟨ K ⟩ ↥ (K ⦅ y ⦆)
-  minpoly-alg_equiv h_mp =
-      AlgEquiv.trans
-        (AlgEquiv.symm (IntermediateField.AdjoinRoot-Equiv-adjoin K (IsAlgebraic.is_integral hx)))
-        (AlgEquiv.trans (AdjoinRoot.alg_equiv_of_eq K (minpoly K x) (minpoly K y) h_mp) (
-          IntermediateField.AdjoinRoot-Equiv-adjoin K (
-            IsAlgebraic.is_integral (IsAlgebraic.fold (
-              ∣ (minpoly K x, (minpoly-ne-zero (IsAlgebraic.is_integral hx),
-                rw (out_eq h_mp) (minpoly-aeval K y))) ∣₁)))))
-
-  -- `minpoly-alg_equiv` sends the generator of K⟮x⟯ to the generator of K⟮y⟯.
-  pub minpoly-alg_equiv_apply : (h_mp : minpoly K x ≐ minpoly K y)
-      → ⟦ minpoly-alg_equiv h_mp ⟧ (IntermediateField.AdjoinSimple.gen K x)
-        ≡ IntermediateField.AdjoinSimple.gen K y
-  unfolding minpoly-alg_equiv
-  minpoly-alg_equiv_apply h_mp =
-      AlgEquiv.trans_apply (AlgEquiv.symm e1) (AlgEquiv.trans e2 e3)
-        (IntermediateField.AdjoinSimple.gen K x)
-      ∙ ap (λ u. ⟦ AlgEquiv.trans e2 e3 ⟧ u)
-          (ap (λ u. ⟦ AlgEquiv.symm e1 ⟧ u)
-              (sym (IntermediateField.AdjoinRoot-Equiv-adjoin_apply_root K ix))
-            ∙ AlgEquiv.symm_apply_apply e1 (AdjoinRoot.root m))
-      ∙ AlgEquiv.trans_apply e2 e3 (AdjoinRoot.root m)
-      ∙ ap (λ u. ⟦ e3 ⟧ u) (AdjoinRoot.alg_equiv_of_eq-root {R = K} m (minpoly K y) h_mp)
-      ∙ IntermediateField.AdjoinRoot-Equiv-adjoin_apply_root K iy
-    where
-      m : K [X]
-      m = minpoly K x
-
-      ix : IsIntegral K x
-      ix = IsAlgebraic.is_integral hx
-
-      iy : IsIntegral K y
-      iy = IsAlgebraic.is_integral (IsAlgebraic.fold (
-            ∣ (m, (minpoly-ne-zero ix,
-              subst (λ p. Polynomial.aeval· y p ≡ 𝟘) (sym (out_eq h_mp)) (minpoly-aeval K y))) ∣₁))
-
-      e1 : AdjoinRoot m ≃ₐ⟨ K ⟩ ↥ IntermediateField.adjoin K ｛ x ｝ˢ
-      e1 = IntermediateField.AdjoinRoot-Equiv-adjoin K ix
-
-      e2 : AdjoinRoot m ≃ₐ⟨ K ⟩ AdjoinRoot (minpoly K y)
-      e2 = AdjoinRoot.alg_equiv_of_eq K m (minpoly K y) h_mp
-
-      e3 : AdjoinRoot (minpoly K y) ≃ₐ⟨ K ⟩ ↥ IntermediateField.adjoin K ｛ y ｝ˢ
-      e3 = IntermediateField.AdjoinRoot-Equiv-adjoin K iy
-
-pub mod PowerBasis where
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ (pb : PowerBasis K L) where
-    -- `equiv_adjoin_simple pb` is the equivalence between K⟮pb.gen⟯ and `L` itself.
-    unfoldable pub equiv_adjoin_simple : ↥ (K ⦅ pb.gen ⦆) ≃ₐ⟨ K ⟩ L
-    equiv_adjoin_simple =
-        equiv_of_minpoly (IntermediateField.adjoin-power_basis (IsIntegral-gen pb)) pb (
-          rw IntermediateField.adjoin-power_basis-gen
-            (in_eq (IntermediateField.minpoly-gen K pb.gen)))
-
-    pub equiv_adjoin_simple-aeval : (f : K [X])
-        → ⟦ equiv_adjoin_simple ⟧
-            (Polynomial.aeval· (IntermediateField.AdjoinSimple.gen K pb.gen) f)
-          ≡ Polynomial.aeval· pb.gen f
-    unfolding equiv_adjoin_simple
-    equiv_adjoin_simple-aeval f =
-        rw (← IntermediateField.adjoin-power_basis-gen (IsIntegral-gen pb)) (
-          equiv_of_minpoly-aeval _ pb
-            (in_eq (
-              rw (IntermediateField.adjoin-power_basis-gen (IsIntegral-gen pb),
-                IntermediateField.minpoly-gen _)))
-            f)
-
-    pub equiv_adjoin_simple-gen :
-        ⟦ equiv_adjoin_simple ⟧ (IntermediateField.AdjoinSimple.gen K pb.gen) ≡ pb.gen
-    unfolding equiv_adjoin_simple
-    equiv_adjoin_simple-gen =
-        rw (← IntermediateField.adjoin-power_basis-gen (IsIntegral-gen pb))
-          (equiv_of_minpoly-gen _ pb _)
-
-    pub equiv_adjoin_simple_symm_aeval : (f : K [X])
-        → ⟦ AlgEquiv.symm equiv_adjoin_simple ⟧ (Polynomial.aeval· pb.gen f)
-          ≡ Polynomial.aeval· (IntermediateField.AdjoinSimple.gen K pb.gen) f
-    equiv_adjoin_simple_symm_aeval f =
-        sym (ap (λ y. ⟦ AlgEquiv.symm equiv_adjoin_simple ⟧ y) (equiv_adjoin_simple-aeval f))
-        ∙ AlgEquiv.symm_apply_apply _ _
-
-    pub equiv_adjoin_simple_symm_gen :
-        ⟦ AlgEquiv.symm equiv_adjoin_simple ⟧ pb.gen ≡ IntermediateField.AdjoinSimple.gen K pb.gen
-    unfolding equiv_adjoin_simple
-    equiv_adjoin_simple_symm_gen =
-        let P = IntermediateField.adjoin-power_basis (IsIntegral-gen pb) in
-        let h : minpoly K P.gen ≡ minpoly K pb.gen =
-          ap (minpoly K) (IntermediateField.adjoin-power_basis-gen (IsIntegral-gen pb))
-          ∙ IntermediateField.minpoly-gen K pb.gen in
-        ap (λ e. ⟦ e ⟧ pb.gen) (equiv_of_minpoly_symm P pb (enc h))
-        ∙ equiv_of_minpoly-gen pb P (in_eq (sym h))
-        ∙ IntermediateField.adjoin-power_basis-gen (IsIntegral-gen pb)
-
-pub mod IntermediateField where
-  mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-    pub lift-cardinal_mk-adjoin-le {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (s : Set E)
-        → Cardinal.lift {κ, ℓ} (♯ᶜ ↥ (adjoin F s))
-          ≤ max (max (Cardinal.lift {ℓ, κ} (♯ᶜ F)) (Cardinal.lift {κ, ℓ} (♯ᶜ ↥ s))) ℵ₀
-    unfolding SetLike.coe ◌∈ᵖ◌
-    lift-cardinal_mk-adjoin-le {E} s =
-        let c =
-          subst (λ z. ♯ᶜ ↥ z ≤ max (♯ᶜ ↥ (Set.range ⟦ algebra_map F E ⟧ ∪ s)) ℵ₀)
-            (sym (adjoin-to_subfield F s))
-            (Subfield.cardinal_mk-closure-le-max (Set.range ⟦ algebra_map F E ⟧ ∪ s)) in
-        le_trans (Cardinal.lift-le.1 c) (
-          subst
-            (λ z. z ≤ max (max (Cardinal.lift {ℓ, κ} (♯ᶜ F)) (Cardinal.lift {κ, ℓ} (♯ᶜ ↥ s))) ℵ₀)
-            (sym (Cardinal.lift-max {κ, ℓ} ∙ ap₂ max refl (Cardinal.lift-aleph0 {ℓ, κ})))
-            (sup-le_iff.1
-              (le_trans
-                  (Cardinal.lift-le.1
-                    (le_trans (Cardinal.mk-union-le _ _) (Cardinal.add-le-max _ _)))
-                  (subst
-                    (λ z.
-                      z ≤ max (max (Cardinal.lift {ℓ, κ} (♯ᶜ F)) (Cardinal.lift {κ, ℓ} (♯ᶜ ↥ s)))
-                        ℵ₀)
-                    (sym (
-                      Cardinal.lift-max {κ, ℓ}
-                      ∙ ap₂ max (Cardinal.lift-max {κ, ℓ}) (Cardinal.lift-aleph0 {ℓ, κ})))
-                    (sup-le-sup (sup-le-sup (Cardinal.mk-range-le-lift {ℓ, κ}) (le_refl _))
-                      (le_refl _))),
-                le-sup_right)))
-
-    pub cardinal_mk-adjoin-le :
-        {E : Type ℓ} ⦃cE : Coded E⦄ ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (s : Set E)
-        → ♯ᶜ ↥ (adjoin F s) ≤ max (max (♯ᶜ F) (♯ᶜ ↥ s)) ℵ₀
-    cardinal_mk-adjoin-le s = rw (Cardinal.lift-eq-id {ℓ}) at (lift-cardinal_mk-adjoin-le s)
-
-  mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ {x y : L} (hx : IsIntegral K x) (hy : IsIntegral K y) where
-    pub IsAlgebraic-adjoin-pair : Algebra.IsAlgebraic K (↥ (adjoin K ｛ x ， y ｝ˢ))
-    IsAlgebraic-adjoin-pair = IsAlgebraic-adjoin λ z hz.
-        or_elim (Set.mem-insert_iff.0 hz) (λ e. subst (IsIntegral K) (sym e) hx)
-          λ h. subst (IsIntegral K) (sym (Set.mem-singleton_iff.0 h)) hy
-
-    pub FiniteDimensional-adjoin-pair : FiniteDimensional K (↥ (adjoin K ｛ x ， y ｝ˢ))
-    FiniteDimensional-adjoin-pair =
-        subst (λ z. FiniteDimensional K (↥ z))
-          (sym (ap (adjoin K) (sym (Set.singleton-union {a = x})) ∙ adjoin-union K))
-          (finite_dimensional_sup (adjoin K ｛ x ｝ˢ) (adjoin K ｛ y ｝ˢ)
-            ⦃fdKL = adjoin-finite_dimensional hx⦄ ⦃fdKL' = adjoin-finite_dimensional hy⦄)
-
-  mod _ {ℓ κ} (K : Type ℓ) ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄ ⦃fL : Field L⦄
-      ⦃algKL : Algebra K L⦄ (x y : L) where
-    pub mem-adjoin-pair_left : x ∈ adjoin K ｛ x ， y ｝ˢ
-    unfolding adjoin Set.Subsetᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-adjoin-pair_left =
-        subset-adjoin K (insert ⦃i = Set.has_insert⦄ x ｛ y ｝ˢ) ⬝ x ⬝ (Set.mem-insert x ｛ y ｝ˢ)
-
-    pub mem-adjoin-pair_right : y ∈ adjoin K ｛ x ， y ｝ˢ
-    unfolding adjoin Set.Subsetᵖ Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-adjoin-pair_right =
-        subset-adjoin K (insert ⦃i = Set.has_insert⦄ x ｛ y ｝ˢ)
-        ⬝ y
-        ⬝ Set.mem-insert_of_mem x (Set.mem-singleton y)
-
-  pub mod AdjoinPair where
-    mod _ {ℓ κ} (K : Type ℓ) ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄
-        ⦃fL : Field L⦄ ⦃algKL : Algebra K L⦄ (x y : L) where
-      -- The first generator of an intermediate field of the form K⟮x, y⟯.
-      unfoldable pub gen₁ : ↥ (adjoin K ｛ x ， y ｝ˢ)
-      gen₁ = (x, mem-adjoin-pair_left K x y)
-
-      -- The second generator of an intermediate field of the form K⟮x, y⟯.
-      unfoldable pub gen₂ : ↥ (adjoin K ｛ x ， y ｝ˢ)
-      gen₂ = (y, mem-adjoin-pair_right K x y)
-
-      pub algebra_map-gen₁ : ⟦ algebra_map (↥ (adjoin K ｛ x ， y ｝ˢ)) L ⟧ gen₁ ≡ x
-      unfolding DFunLike.coe gen₁ algebra_subtype_mem-cast RingHom.cast_of_class_subsemiring
-          Subsemiring.subtype
-      algebra_map-gen₁ = refl
-
-      pub algebra_map-gen₂ : ⟦ algebra_map (↥ (adjoin K ｛ x ， y ｝ˢ)) L ⟧ gen₂ ≡ y
-      unfolding DFunLike.coe gen₂ algebra_subtype_mem-cast RingHom.cast_of_class_subsemiring
-          Subsemiring.subtype
-      algebra_map-gen₂ = refl
-
-pub mod AlgHom where
-  instance pub finite {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algRK : Algebra R K⦄ (S : Type μ) ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ ⦃algRS : Algebra R S⦄
-      ⦃finRS : Module.Finite R S⦄
-      → Finite (S →ₐ⟨ R ⟩ K)
-  finite R K S = Finite.of_equiv _ (Equiv.symm (Algebra.TensorProduct.lift_equiv_right R K S K))
-
-pub from AlgHom use finite as AlgHom-finite
+    pub extend_scalars-inf : {F E E' : IntermediateField K L} (h : F ≤ E) (h' : F ≤ E')
+        → extend_scalars h ⊓ extend_scalars h' ≡ extend_scalars (le-inf h h')
+    unfolding DFunLike.coe extend_scalars-order_iso
+    extend_scalars-inf {F} {E} {E'} h h' =
+        sym (OrderIso.map-inf (extend_scalars-order_iso F) (E, h) (E', h'))
 
 -- ── rulesets
-pub ruleset simps = (IntermediateField.rank-eq-one_iff, IntermediateField.rank-bot,
-    IntermediateField.rank-bot', IntermediateField.finrank-bot', IntermediateField.rank-top,
-    IntermediateField.finrank-top, IntermediateField.finrank-eq-one_iff,
-    IntermediateField.adjoin-power_basis-gen, IntermediateField.adjoin-power_basis-dim,
-    PowerBasis.of_adjoin_simple_eq_top-dim, IntermediateField.finrank-top',
-    PowerBasis.equiv_adjoin_simple-gen, IntermediateField.finrank-bot,
-    PowerBasis.of_adjoin_simple_eq_top-gen, PowerBasis.equiv_adjoin_simple_symm_aeval,
-    IntermediateField.AdjoinRoot-Equiv-adjoin_symm_apply_gen, PowerBasis.equiv_adjoin_simple-aeval,
-    PowerBasis.equiv_adjoin_simple_symm_gen, IntermediateField.rank-top')
+pub ruleset simps = (IntermediateField.subset-adjoin, IntermediateField.adjoin-le_iff,
+    IntermediateField.coe-s_inf, IntermediateField.s_inf-to_subalgebra, IntermediateField.mem-s_inf,
+    IntermediateField.adjoin-eq-bot_iff, IntermediateField.adjoin-int_cast,
+    IntermediateField.adjoin_self, IntermediateField.mem-inf, IntermediateField.map-bot,
+    IntermediateField.adjoin-one, IntermediateField.lift-bot,
+    IntermediateField.restrict_scalars-top, IntermediateField.adjoin-to_subfield,
+    IntermediateField.s_sup-to_subfield, IntermediateField.coe-i_inf,
+    IntermediateField.s_inf-to_subfield, IntermediateField.i_sup-to_subfield,
+    IntermediateField.adjoin-nat_cast, IntermediateField.adjoin-empty,
+    IntermediateField.adjoin-zero, IntermediateField.mem-top, IntermediateField.sup-to_subfield,
+    IntermediateField.adjoin-adjoin_right, IntermediateField.bot_equiv_symm,
+    IntermediateField.i_inf-to_subfield, IntermediateField.coe-inf,
+    IntermediateField.AdjoinSimple.coe-aeval-gen_apply,
+    IntermediateField.restrict_scalars-bot-eq_self, IntermediateField.i_inf-to_subalgebra,
+    IntermediateField.restrict_scalars-eq-top_iff, IntermediateField.inf-to_subfield,
+    IntermediateField.adjoin-insert-adjoin, Subfield.extend_scalars-top,
+    IntermediateField.lift-adjoin, IntermediateField.lift-top, IntermediateField.coe-top,
+    AlgEquiv.field_range-eq-top, Subfield.extend_scalars_self, IntermediateField.adjoin-univ,
+    IntermediateField.top_equiv_apply, IntermediateField.inf-to_subalgebra,
+    IntermediateField.top-to_subalgebra, IntermediateField.extend_scalars_self,
+    IntermediateField.top-to_subfield, IntermediateField.top_equiv_symm_apply_coe,
+    IntermediateField.extend_scalars-top)
+
+pub ruleset gcongr = (IntermediateField.adjoin-mono)
+
+pub ruleset grw_rules = (IntermediateField.adjoin-mono)

@@ -1,80 +1,90 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The grammar of single words: names, literals, lifetimes, antt text, hints and access.
-from Rattle.base.specs.Text use Text
-from Rattle.syntax.specs.AnttText use antt_len
-from Rattle.syntax.specs.Ast use Access
-from Rattle.syntax.specs.Hints use hints_len
-from Rattle.syntax.specs.Input use Input, front, joined
+-- A hint is an attribute that says nothing of what a program means, such as `#[allow(unused)]`.
+-- Where no other attribute may stand, the grammar reads hints and leaves them out of the tree.
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌
+from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES
+from Rattle.syntax.specs.Input use Input, size
 from Rattle.syntax.specs.Lookahead use
-    Test, at, at_byte, at_word, next, non, second, second_is, ◌and◌, ◌or◌
-from Rattle.syntax.specs.Notation use
-    Rule, any_token, braced, fail, flag, is, maybe_token, pieces, token, when, ◌<·◌, ◌>>=◌, ◌~◌,
-    ◌·◌, ◌⇒◌, ◌∣◌
-from Rattle.syntax.types use Identifier, Lifetime, Number, OpenPath, OpenType, Quoted
+    Test, after_optional, after_token, at, at_word, holds, next, non, second, second_is, ◌and◌, ◌or◌
+from Rattle.syntax.types use
+    Bang, End, Identifier, OpenExpression, OpenPath, Quoted, SlashStar, Unknown
+from RattleLemmas.Tests use if◌then◌else◌
 from RattleLemmas.Text use codes
-from std.Bool use Bool, false, true
-from std.Option use Option
+from std.Bool use Bool, false, ◌&&◌
+from std.Option use Option, none as None, some as Some
 
-abbrev pub at_name : Test
-at_name = at Identifier or next "self" or next "Self" or next "crate" or next "super"
+-- As in `#[rattlefmt::skip]`.
+abbrev pub at_tool : Test
+at_tool =
+    (at_word (codes "clippy") or at_word (codes "diagnostic") or at_word (codes "rattlefmt"))
+    and second "::"
 
-abbrev pub at_plain_path : Test
-at_plain_path = at_name or next "::" or at OpenPath
+abbrev pub at_lint : Test
+at_lint =
+    at_word (codes "allow")
+    or at_word (codes "deny")
+    or at_word (codes "expect")
+    or at_word (codes "forbid")
+    or at_word (codes "warn")
 
-abbrev pub at_path : Test
-at_path = at_plain_path or at_byte b'<'
+abbrev pub at_hint_name : (is_closure : Bool) → Test
+at_hint_name is_closure =
+    at_tool
+    or non (second "::")
+      and (at_lint
+          or at_word (codes "doc")
+          or holds is_closure and (at_word (codes "cold") or at_word (codes "inline")))
 
-abbrev pub at_literal : Test
-at_literal = at Number or at Quoted or next "true" or next "false"
+-- It and the next token may be one that we don't know, like `cr".."`.
+abbrev pub at_prefix : Test
+at_prefix = second_is Quoted and non (next "=" or next "(" or next "," or at OpenExpression)
 
-abbrev pub at_pin : Test
-at_pin =
-    at_word (codes "pin")
-    and (second "mut"
-        or second "const"
-        or second_is Identifier
-        or second "self"
-        or second_is OpenPath
-        or second_is OpenType)
+-- A path can end in one of these real attributes.
+abbrev pub at_real_name : Test
+at_real_name =
+    at_word (codes "derive") or at_word (codes "global_allocator") or at_word (codes "test")
 
-abbrev pub identifier : Rule Text
-identifier = token (at Identifier)
+abbrev pub at_mark : Test
+at_mark =
+    at_word (codes "never_panics")
+    or at_word (codes "partial")
+    or at_word (codes "total")
+    or at_word (codes "unconfined")
 
-abbrev pub value_name : Rule Text
-value_name = when (next "_") any_token ∣ identifier
+abbrev pub at_delimiter : Test
+at_delimiter = at End or at Unknown or at SlashStar or next "[" or next "{" or next "}" or next "#"
 
-abbrev pub name : Rule Text
-name = token at_name
+-- A hint holds none of these, so it can't hide code or a contract.
+abbrev pub at_stray : Test
+at_stray = at_delimiter or at_prefix or at_real_name or at_mark
 
-abbrev pub lifetime : Rule (Option Text)
-lifetime = maybe_token (at Lifetime)
+unfoldable pub after_bracket : (limit : ℕ) → Input → Option Input
+after_bracket zero input = None
+after_bracket (suc limit) input =
+    let later = after_bracket limit (after_token input) in
+    if at_stray input then None else if next "]" input then Some (after_token input) else later
 
-abbrev pub abi : Rule Text
-abi = token (at Quoted)
+unfoldable pub after_hint : (is_closure : Bool) → Input → Option Input
+after_hint is_closure input =
+    let bracket = after_optional Bang (after_token input) in
+    let name = after_optional OpenPath (after_token bracket) in
+    let rest = after_bracket MAX_FILE_BYTES name in
+    if next "#" input && next "[" bracket && at_hint_name is_closure name then rest else None
 
--- It lies within one piece, so it is source text.
-abbrev pub antt : Rule Text
-antt = is joined · braced λ input. antt_len (front input)
+unfoldable pub after_hints : (limit : ℕ) (is_closure : Bool) → Input → Input
+after_hints zero is_closure input = input
+after_hints (suc limit) is_closure input = elim (after_hint is_closure input) [
+  | Some rest ↦ after_hints limit is_closure rest
+  | None ↦ input
+]
 
-abbrev pub hints : (is_closure : Bool) → Rule Input
-hints is_closure = pieces (hints_len is_closure)
+unfoldable pub hints_len : (is_closure : Bool) → Input → ℕ
+hints_len is_closure input = size input - size (after_hints MAX_FILE_BYTES is_closure input)
 
-abbrev pub hinted : {A : Type 0} → Rule A → Rule A
-hinted rule = when (next "#") (hints false >>= λ _. rule) ∣ rule
+abbrev pub at_call : Test
+at_call = at Identifier and (second "!" or second "::") and non (at_word (codes "macro_rules"))
 
-abbrev pub const_or_mut : Rule Bool
-const_or_mut = "const" ⇒ is false ∣ is true ~ "mut"
-
-abbrev pub pinned : (is_pinned : Bool) → Rule (Bool → Access)
-pinned is_pinned = is λ is_mutable. record { is_pinned = is_pinned; is_mutable = is_mutable }
-
-abbrev pub access : Rule Access
-access =
-    when at_pin (pinned true <· any_token · ("const" ⇒ is false ∣ flag "mut"))
-    ∣ pinned false · flag "mut"
-
--- After a `&`, `pin` needs `const` or `mut`.
-abbrev pub borrow_access : Rule Access
-borrow_access = when (at_pin and non (second "const" or second "mut")) fail ∣ access
+unfoldable pub at_hinted_call : Test
+at_hinted_call input = at_call (after_hints MAX_FILE_BYTES false input)

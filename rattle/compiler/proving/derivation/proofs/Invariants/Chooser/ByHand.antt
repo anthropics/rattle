@@ -2,37 +2,34 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ByHand {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Control {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 from Rattle.derivation.contracts {𝓁} use chooser-Chooser-invariant-as-written as IsChooser
 use Rattle.derivation.crate.given {𝓁} as goal
 from Rattle.derivation.specs.Handles.Chooser use Grows
 use Rattle.goal_lemmas.specs.Loops as loops
+from native.List use length
 
-abbrev pub chooser-by_hand-cause_at : goal.chooser-by_hand-cause_at-given {0}
-chooser-by_hand-cause_at = record {
-  loop-statement = λ now.
-      loops.Counted now.statement-iterator-initial now.statement-iterator λ statement-index. Unit;
+abbrev pub chooser-control-impl-Chooser-leave_function :
+    goal.chooser-control-impl-Chooser-leave_function-given {0}
+chooser-control-impl-Chooser-leave_function = record {
+  loop-local = λ now. Grows now.args.self.old now.self.old;
+  loop-variables = λ now. Grows now.args.self.old now.self.old;
 }
 
-abbrev pub chooser-by_hand-find_obstacle : goal.chooser-by_hand-find_obstacle-given {0}
-chooser-by_hand-find_obstacle = record {
+abbrev pub chooser-control-impl-Chooser-leave_scopes :
+    goal.chooser-control-impl-Chooser-leave_scopes-given {0}
+chooser-control-impl-Chooser-leave_scopes = record {
   loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+      (Grows now.args.self.old now.self.old × IsChooser now.self.old)
+      × (now.index-iterator.end ≤ length now.in_scope);
 }
 
-abbrev pub chooser-by_hand-has_ordinary_start : goal.chooser-by_hand-has_ordinary_start-given {0}
-chooser-by_hand-has_ordinary_start = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub chooser-by_hand-leave_to_author : goal.chooser-by_hand-leave_to_author-given {0}
-chooser-by_hand-leave_to_author = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. Grows now.chooser-initial.old now.chooser.old × IsChooser now.chooser.old;
+abbrev pub chooser-control-impl-Chooser-suspend :
+    goal.chooser-control-impl-Chooser-suspend-given {0}
+chooser-control-impl-Chooser-suspend = record {
+  loop-variables = λ now. Grows now.self-initial.old now.self.old;
+  loop-variable = λ now.
+      loops.Counted now.variable-iterator-initial now.variable-iterator
+        λ variable-index. Grows now.self-initial.old now.self.old;
 }

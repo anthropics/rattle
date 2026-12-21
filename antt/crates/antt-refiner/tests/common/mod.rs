@@ -1,423 +1,242 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A host in small: it lowers terms to trees, keeps rows, and puts parts to the kernel.
+//! Groups through the core, with the kernel behind the door.
 
-use antt_judge::Kernel as Judge;
-use antt_refiner::{Worker, group};
-use antt_tree::call::Tactics;
-use antt_tree::finding::{KernelKind, Limit, Said};
-use antt_tree::ids::{Ref, Sort, Table};
-use antt_tree::looks::{Around, Late, Looks, Mark, Prim};
-use antt_tree::made::{Answer, Ask, Made, Mode, Part};
-use antt_tree::rows::{self, Derived, Kernel, Row};
-use antt_tree::syntax::{self as s, BinderKind, List, Tm, TmId};
-use antt_tree::{Item, Name, Place, Tree};
-use antt_values::Session;
-use std::cell::{Cell, OnceCell, RefCell};
+mod common;
 
-#[derive(Clone)]
-pub enum T {
-    /// a variable, else the declaration itself, else an earlier one
-    N(&'static str),
-    Type,
-    Blank,
-    Hole,
-    /// `{x}` is implicit, and the empty name binds nothing
-    Pi(Vec<(&'static str, T)>, Box<T>),
-    /// the variables, apart by spaces
-    Lam(&'static str, Box<T>),
-    App(&'static str, Vec<T>),
-    /// the term at [`HERE`]
-    Here(Box<T>),
-}
+use antt_tree::call::{Answer, Around, Tactic, Tactics, Task};
+use antt_tree::finding::{BlankOrigin, KernelKind, Kind, Meta};
+use antt_tree::made::{Made, Signature};
+use antt_tree::rows::{How, Kernel};
+use antt_tree::syntax::CallId;
+use antt_tree::{Item, Place, Tree};
+use common::T::{self, Blank, Hole, N, Type};
+use common::{HERE, World, app, here, lam, pi};
 
-pub const HERE: Place = Place { start: 7, end: 9 };
+struct NoTactics;
 
-pub fn pi<const N: usize>(binders: [(&'static str, T); N], end: T) -> T {
-    T::Pi(binders.into(), end.into())
-}
-
-pub fn lam(vars: &'static str, body: T) -> T {
-    T::Lam(vars, body.into())
-}
-
-pub fn app<const N: usize>(head: &'static str, args: [T; N]) -> T {
-    T::App(head, args.into())
-}
-
-pub fn here(t: T) -> T {
-    T::Here(t.into())
-}
-
-struct Lower<'a> {
-    rows: &'a [Row],
-    own: &'static str,
-    tree: Tree,
-    names: Vec<&'static str>,
-    scope: Vec<(&'static str, s::Var)>,
-}
-
-impl Lower<'_> {
-    fn name(&mut self, text: &'static str) -> Name {
-        if let Some(k) = self.names.iter().position(|it| *it == text) {
-            return Name::new(k);
-        }
-        self.names.push(text);
-        self.tree.add_name(text)
-    }
-
-    fn label(&mut self, text: &'static str) -> s::Label {
-        let (name, at) = (self.name(text), Place::default());
-        s::Label { name, at }
-    }
-
-    fn bind(&mut self, text: &'static str) -> s::Var {
-        let name = self.name(text);
-        let x = self.tree.add_var(s::VarInfo {
-            name,
-            at: Place::default(),
-            slot: self.scope.len() as u32,
-            origin: s::Origin::Written,
-            instance: false,
-        });
-        self.scope.push((text, x));
-        x
-    }
-
-    fn item(&self, name: &str) -> Option<(Item, &Row)> {
-        let k = self.rows.iter().position(|it| it.name == name)?;
-        Some((Item(k as u32), &self.rows[k]))
-    }
-
-    fn term(&mut self, t: &T) -> TmId {
-        let depth = self.scope.len();
-        let tm = match t {
-            T::Here(t) => {
-                let t = self.term(t);
-                self.tree.set_tm(t, self.tree[t], HERE, self.tree.marks(t));
-                return t;
-            }
-            T::N(x) => match self.scope.iter().rev().find(|it| it.0 == *x) {
-                Some(it) => Tm::Var(it.1),
-                None if *x == self.own => Tm::Sibling(s::DeclId::new(0)),
-                None => match self.item(x).expect("a name in scope") {
-                    (c, row) if matches!(row.kernel, Kernel::Con(_)) => {
-                        Tm::Con(self.tree.add_list([c]))
-                    }
-                    (g, _) => Tm::Global(g, Default::default()),
-                },
-            },
-            T::Type => Tm::Type(self.tree.add_level(s::Level::Num(0))),
-            T::Blank => Tm::Blank,
-            T::Hole => Tm::Hole {
-                name: None,
-                contents: None,
-            },
-            T::Pi(binders, end) => {
-                let each = |(x, ty): &(&'static str, T)| {
-                    let (ty, bare) = (self.term(ty), x.trim_matches(['{', '}']));
-                    let var = (!x.is_empty()).then(|| self.bind(bare));
-                    s::Binder {
-                        kind: [BinderKind::Implicit, BinderKind::Explicit][usize::from(bare == *x)],
-                        vars: self.tree.add_list(var),
-                        ty,
-                    }
-                };
-                let binders = Vec::from_iter(binders.iter().map(each));
-                Tm::Pi(self.tree.add_list(binders), self.term(end))
-            }
-            T::Lam(vars, body) => {
-                let vars = Vec::from_iter(vars.split(' ').map(|x| self.bind(x)));
-                let binders = self.tree.add_list(vars.into_iter().map(s::LamBinder::Var));
-                Tm::Lam(binders, self.term(body))
-            }
-            T::App(head, args) => {
-                let head = self.term(&T::N(head));
-                let args = Vec::from_iter(args.iter().map(|it| s::Arg {
-                    kind: s::ArgKind::Explicit(self.term(it)),
-                    upto: Place::default(),
-                }));
-                Tm::App(head, self.tree.add_list(args))
-            }
-        };
-        self.scope.truncate(depth);
-        self.tree.add_tm(tm, Place::default(), Default::default())
-    }
-
-    /// A constructor over patterns, or a variable.
-    fn pattern(&mut self, t: &T) -> s::ArgPat {
-        let (head, args) = match t {
-            T::N(x) => (*x, &[][..]),
-            T::App(c, args) => (*c, &args[..]),
-            _ => panic!("a pattern"),
-        };
-        let pat = match self.item(head).map(|it| it.0) {
-            None => s::Pat::Var(self.bind(head)),
-            Some(c) => {
-                let args = Vec::from_iter(args.iter().map(|it| self.pattern(it)));
-                let head = s::PatHead::Con(self.tree.add_list([c]));
-                s::Pat::Con(head, self.tree.add_list(args))
-            }
-        };
-        s::ArgPat::Explicit(self.tree.add_pat(pat, Place::default()))
-    }
-
-    fn declares(mut self, kind: s::DeclKind, opaque: bool) -> Tree {
-        let name = self.label(self.own);
-        self.tree.add_decl(s::Decl {
-            name,
-            origin: s::Origin::Written,
-            kind,
-            private: false,
-            sealing: s::Sealing {
-                opaque,
-                ..Default::default()
-            },
-            levels: List::EMPTY,
-            bounds: List::EMPTY,
-            slots: 0,
-        });
-        self.tree
-    }
-}
-
-/// Ids lie below this, so that each is one byte of the wire.
-const IDS: usize = 128;
-
-pub struct World {
-    pub session: Session,
-    pub mode: Mode,
-    /// the next function is abstract
-    pub opaque: bool,
-    judge: Judge,
-    around: Around,
-    rows: Vec<Row>,
-    /// by the row of the sort
-    cons: Vec<(Item, Vec<Item>)>,
-    next: Cell<u32>,
-    names: [OnceCell<String>; IDS],
-    parts: [OnceCell<Vec<u8>>; IDS],
-    /// the names of the parts that the kernel has admitted and that stand
-    admitted: RefCell<Vec<String>>,
-}
-
-impl World {
-    pub fn new() -> World {
-        let here = 0u8;
-        World {
-            session: Session::new(),
-            mode: Mode {
-                ask: Ask::Whole,
-                allow_holes: false,
-                hovers: false,
-                asked: Default::default(),
-                advice: true,
-                probe: None,
-                steps: 1 << 24,
-                bytes: 1 << 28,
-                floor: (&raw const here).addr() - (1 << 20),
-            },
-            opaque: false,
-            judge: Judge::open(),
-            around: Around::default(),
-            rows: Vec::new(),
-            cons: Vec::new(),
-            next: Cell::new(1),
-            names: [const { OnceCell::new() }; IDS],
-            parts: [const { OnceCell::new() }; IDS],
-            admitted: RefCell::default(),
-        }
-    }
-
-    fn lower(&self, own: &'static str) -> Lower<'_> {
-        Lower {
-            rows: &self.rows,
-            own,
-            tree: Tree::default(),
-            names: Vec::new(),
-            scope: Vec::new(),
-        }
-    }
-
-    /// `name : ty`, and a clause for each list of patterns; with none, `name = body`.
-    pub fn function(&self, name: &'static str, ty: &T, clauses: &[(&[T], T)]) -> Tree {
-        let mut l = self.lower(name);
-        let ty = l.term(ty);
-        let each = |(pats, body): &(&[T], T)| {
-            l.scope.clear();
-            let all = Vec::from_iter(pats.iter().map(|it| l.pattern(it)));
-            s::Clause {
-                at: Place::default(),
-                pats: (!all.is_empty()).then(|| l.tree.add_list(all)),
-                wheres: List::EMPTY,
-                body: l.term(body),
-            }
-        };
-        let clauses = Vec::from_iter(clauses.iter().map(each));
-        let clauses = l.tree.add_list(clauses);
-        l.declares(s::DeclKind::Function { ty, clauses }, self.opaque)
-    }
-
-    /// A data type in the lowest universe, with no parameter.
-    pub fn data(&self, name: &'static str, cons: &[(&'static str, T)]) -> Tree {
-        let mut l = self.lower(name);
-        let ty = l.term(&T::Type);
-        let cons = Vec::from_iter(cons.iter().map(|(c, ty)| s::Con {
-            name: l.label(c),
-            ty: l.term(ty),
-        }));
-        let (params, cons) = (List::EMPTY, l.tree.add_list(cons));
-        l.declares(s::DeclKind::Data { params, ty, cons }, false)
-    }
-
-    /// What the core makes of the group, and the names of the items that stand for it in the kernel.
-    pub fn run(&self, tree: &Tree, tactics: &dyn Tactics) -> (Made, Vec<String>) {
-        let from = self.admitted.borrow().len();
-        let worker = &mut Worker::new(&self.session);
-        let made = group(worker, tree, self, tactics, &self.mode);
-        assert_eq!(made.broke, [""; 0]);
-        let items = self.admitted.borrow()[from..].to_vec();
-        (
-            made,
-            items.into_iter().filter(|it| !it.is_empty()).collect(),
-        )
-    }
-
-    /// The rows of a group that was admitted, under these names.
-    pub fn keep(&mut self, names: &[&str], made: Made) {
-        assert_eq!((&made.stop, made.rows.len()), (&None, names.len()));
-        let sort = Item(self.rows.len() as u32);
-        for (name, it) in names.iter().zip(made.rows) {
-            let kind = match it.kernel {
-                Kernel::Sort(_) => rows::Kind::Sort,
-                Kernel::Con(_) => rows::Kind::Con { sort },
-                _ => rows::Kind::Def,
-            };
-            let row = self.add_row(name, kind, it.kernel);
-            (row.telescope, row.determined) = (it.telescope, it.determined);
-        }
-        let cons = (sort.0 + 1..self.rows.len() as u32).map(Item);
-        self.cons.push((sort, cons.collect()));
-    }
-
-    pub fn add_row(&mut self, name: &str, kind: rows::Kind, kernel: Kernel) -> &mut Row {
-        self.rows.push(Row {
-            name: name.into(),
-            kind,
-            kernel,
-            level_names: Vec::new(),
-            level_bounds: Vec::new(),
-            telescope: Vec::new(),
-            determined: Vec::new(),
-            blocks: Vec::new(),
-            set: Vec::new(),
-            unfoldable: false,
-            private: false,
-            axiom: false,
-            pattern: false,
-            instance: false,
-            lends: Vec::new(),
-        });
-        self.rows.last_mut().expect("a row")
-    }
-}
-
-impl Looks for World {
-    /// (It has no `Prim` with which to state clauses.)
-    fn for_a_test(&self, asked: antt_tree::looks::ForATest) -> Option<u64> {
-        use antt_tree::looks::ForATest::{KeepsOtherwise, NoClausesKept};
-        matches!(asked, NoClausesKept | KeepsOtherwise).then_some(1)
-    }
-
-    fn around(&self) -> &Around {
-        &self.around
-    }
-    fn row(&self, g: Item) -> &Row {
-        &self.rows[g.0 as usize]
-    }
-    fn row_of(&self, it: Kernel) -> Option<Item> {
-        let plain = |it| match it {
-            Kernel::Sealed(d) => Kernel::Def(d),
-            it => it,
-        };
-        let found = self.rows.iter().position(|g| plain(g.kernel) == plain(it));
-        found.map(|k| Item(k as u32))
-    }
-    fn constructors(&self, sort: Item) -> &[Item] {
-        &self.cons.iter().find(|it| it.0 == sort).expect("a sort").1
-    }
-    fn constructor_named(&self, sort: Item, name: &str) -> Option<Item> {
-        let mut all = self.constructors(sort).iter().copied();
-        all.find(|&c| self.row(c).name == name)
-    }
-    fn field(&self, _: u32, _: u32) -> Option<Item> {
+impl Tactics for NoTactics {
+    fn tactic(&self, _: Item) -> Option<&Tactic> {
         None
     }
-    fn derived(&self, _: Sort) -> Option<&Derived> {
-        None
+    fn run(&self, _: &Tree, _: CallId, _: &Task, _: &mut dyn Around) -> Answer {
+        unreachable!("no call is written")
     }
-    fn at_home(&self, _: Item) -> bool {
-        true
+}
+
+fn check(w: &World, name: &'static str, ty: &T, clauses: &[(&[T], T)]) -> (Made, Vec<String>) {
+    w.run(&w.function(name, ty, clauses), &NoTactics)
+}
+
+fn define(w: &mut World, name: &'static str, ty: &T, clauses: &[(&[T], T)]) {
+    let (made, items) = check(w, name, ty, clauses);
+    assert!(made.unsolved.is_empty() && items.iter().any(|it| it == name));
+    w.keep(&[name], made);
+}
+
+/// The kind and place of the refusal. Nothing stands in the kernel for what is refused.
+fn refused((made, items): (Made, Vec<String>)) -> (Kind, Place) {
+    assert_eq!(items, [""; 0]);
+    let no = made.stop.expect("a refusal");
+    (no.kind(), no.at)
+}
+
+/// (A : Type) → A → A
+fn endo() -> T {
+    pi([("A", Type), ("", N("A"))], N("A"))
+}
+
+fn with_id() -> World {
+    let mut w = World::new();
+    let ty = pi([("{A}", Type), ("", N("A"))], N("A"));
+    define(&mut w, "id", &ty, &[(&[], lam("x", N("x")))]);
+    w
+}
+
+fn nat(n: usize) -> T {
+    (0..n).fold(N("zero"), |t, _| app("suc", [t]))
+}
+
+fn on_nat() -> T {
+    pi([("", N("Nat"))], N("Nat"))
+}
+
+fn family() -> T {
+    pi([("", N("Nat"))], Type)
+}
+
+fn with_double(opaque: bool) -> World {
+    let mut w = World::new();
+    let nat_type = w.data("Nat", &[("zero", N("Nat")), ("suc", on_nat())]);
+    let (made, items) = w.run(&nat_type, &NoTactics);
+    assert_eq!(items, ["Nat"]);
+    w.keep(&["Nat", "zero", "suc"], made);
+    let step = app("suc", [app("suc", [app("double", [N("n")])])]);
+    let clauses: [(&[T], T); 2] = [(&[nat(0)], nat(0)), (&[app("suc", [N("n")])], step)];
+    w.opaque = opaque;
+    define(&mut w, "double", &on_nat(), &clauses);
+    w.opaque = false;
+    w
+}
+
+/// (P : Nat → Type) → P a → P b, by the identity
+fn transports(w: &World, a: T, b: T) -> (Made, Vec<String>) {
+    let ty = pi([("P", family()), ("", app("P", [a]))], app("P", [b]));
+    check(w, "same", &ty, &[(&[], lam("P p", here(N("p"))))])
+}
+
+#[test]
+fn the_identity_is_admitted_and_its_row_says_how_the_implicit_place_is_found() {
+    let ty = pi([("{A}", Type), ("", N("A"))], N("A"));
+    let (made, items) = check(&World::new(), "id", &ty, &[(&[], lam("x", N("x")))]);
+    assert_eq!((made.stop, made.signature), (None, Signature::Admitted));
+    assert_eq!(items, ["id"]);
+    let row = &made.rows[0];
+    assert!(matches!(row.kernel, Kernel::Def(_)));
+    assert_eq!(row.telescope[0].as_ref().map(|it| &*it.name), Some("A"));
+    assert_eq!(row.determined[0], Some(How::ByArguments(1)));
+}
+
+#[test]
+fn an_implicit_argument_is_solved_where_it_is_forced() {
+    let body = lam("B y", app("id", [app("id", [N("y")])]));
+    let (made, items) = check(&with_id(), "twice", &endo(), &[(&[], body)]);
+    assert_eq!((made.stop, made.unsolved), (None, vec![]));
+    assert_eq!(items, ["twice"]);
+}
+
+/// `sign` takes all but zero to one; `pick P n` takes a `P (sign n)` and a `P n`, in the order given.
+fn with_pick(sign_first: bool) -> World {
+    let mut w = with_double(false);
+    let clauses: [(&[T], T); 2] = [(&[nat(0)], nat(0)), (&[app("suc", [N("n")])], nat(1))];
+    define(&mut w, "sign", &on_nat(), &clauses);
+    let mut wanted = [app("sign", [N("n")]), N("n")].map(|it| app("P", [it]));
+    wanted.rotate_left(usize::from(!sign_first));
+    let [a, b] = wanted;
+    let ty = pi(
+        [("P", family()), ("n", N("Nat")), ("", a), ("", b)],
+        N("Nat"),
+    );
+    define(&mut w, "pick", &ty, &[(&[], lam("P n a b", N("n")))]);
+    w
+}
+
+/// (P : Nat → Type) → P a → P b → Nat, by pick P _
+fn picks(w: &World, [a, b]: [usize; 2], last: T) -> (Made, Vec<String>) {
+    let [a, b] = [a, b].map(|n| ("", app("P", [nat(n)])));
+    let body = lam("P a b", app("pick", [N("P"), Blank, here(N("a")), last]));
+    check(
+        w,
+        "f",
+        &pi([("P", family()), a, b], N("Nat")),
+        &[(&[], body)],
+    )
+}
+
+#[test]
+fn a_comparison_waits_for_the_text_that_forces_its_blank() {
+    for (sign_first, given) in [(true, [1, 3]), (false, [3, 1])] {
+        let (made, items) = picks(&with_pick(sign_first), given, N("b"));
+        assert_eq!((made.stop, made.unsolved), (None, vec![]));
+        assert_eq!(items, ["f"]);
     }
-    fn instances_are_read(&self, _: Option<u32>) {}
-    fn stands_by_its_signature(&self, _: u32) -> bool {
-        false
-    }
-    fn name_of(&self, it: Ref) -> &str {
-        self.names[it.1 as usize].get().expect("a name")
-    }
-    fn name_taken(&self, whole: &str) -> bool {
-        self.admitted.borrow().iter().any(|it| it == whole)
-    }
-    fn built_in(&self, _: &str) -> Option<u32> {
-        None
-    }
-    fn prim(&self) -> Option<Prim> {
-        None
-    }
-    fn literals(&self, _: &str) -> Option<Sort> {
-        None
-    }
-    fn item(&self, it: Ref) -> &[u8] {
-        self.parts[it.1 as usize].get().expect("an item")
-    }
-    fn late(&self, _: u32) -> Late<'_> {
-        Late::NotYet
-    }
-    fn bindings(&self, _: usize) -> Vec<(Ref, Vec<u8>)> {
-        Vec::new()
-    }
-    fn has_read(&self, _: &[(u8, u32)]) -> bool {
-        true
-    }
-    fn felt(&self, _: Limit) {}
-    fn new_item(&self, _: Table, whole: &str) -> (u32, u128) {
-        let id = self.next.replace(self.next.get() + 1);
-        self.names[id as usize].get_or_init(|| whole.into());
-        (id, id.into())
-    }
-    fn put(&self, part: &Part) -> Answer {
-        let (limits, mut answer) = ([0x80, 0x80, 0x40, 0x80, 0x80, 0x40], Vec::new());
-        let frame = [&limits, &part.bytes[..]].concat();
-        assert!(self.judge.connect().exchange(&frame, 0, &mut answer));
-        match answer[0] {
-            0 => {
-                if let [1..=3, id, ..] = part.bytes[..] {
-                    self.parts[usize::from(id)].get_or_init(|| part.bytes.clone());
-                }
-                self.admitted.borrow_mut().push(part.name.clone());
-                Answer::Yes
-            }
-            1 => Answer::Differ,
-            2 => Answer::No(KernelKind::TypeMismatch, Said(0), None),
-            _ => Answer::Limit(Limit::Steps, Said(0)),
-        }
-    }
-    fn mark(&self) -> Mark {
-        Mark(self.admitted.borrow().len() as u32)
-    }
-    fn back_to(&self, mark: Mark) {
-        self.admitted.borrow_mut().truncate(mark.0 as usize);
-    }
+    let said = picks(&with_pick(true), [1, 0], N("b"));
+    assert_eq!(refused(said).0, Kind::TypeMismatch);
+    let (made, items) = picks(&with_pick(true), [1, 3], Blank);
+    assert_eq!((made.stop, items), (None, vec![]));
+    assert!(!made.unsolved.is_empty());
+}
+
+#[test]
+fn a_mismatch_is_refused_with_its_kind_and_place() {
+    let ty = pi([("A", Type), ("B", Type), ("", N("A"))], N("B"));
+    let said = check(
+        &World::new(),
+        "cast",
+        &ty,
+        &[(&[], lam("A B x", here(N("x"))))],
+    );
+    assert_eq!(refused(said), (Kind::TypeMismatch, HERE));
+    let applied = lam("A x", here(app("x", [N("x")])));
+    let said = check(&World::new(), "f", &endo(), &[(&[], applied)]);
+    assert_eq!(refused(said).0, Kind::ExpectedFunctionType);
+}
+
+#[test]
+fn a_blank_that_nothing_forces_stays_open() {
+    let (made, items) = check(
+        &World::new(),
+        "f",
+        &endo(),
+        &[(&[], lam("A x", here(Blank)))],
+    );
+    assert_eq!((&made.stop, items), (&None, vec![]));
+    let [Meta::Blank(open)] = Vec::from_iter(made.unsolved.iter().map(|it| it.open))[..] else {
+        panic!("one blank: {:?}", made.unsolved)
+    };
+    let told = &made.told.blanks[open.0 as usize];
+    assert_eq!((told.at, &told.origin), (HERE, &BlankOrigin::Written));
+    assert_eq!(made.rows[0].kernel, Kernel::Unadmitted);
+}
+
+#[test]
+fn a_hole_is_told_and_no_body_reaches_the_kernel() {
+    let (made, items) = check(
+        &World::new(),
+        "f",
+        &endo(),
+        &[(&[], lam("A x", here(Hole)))],
+    );
+    assert_eq!((made.stop, items), (None, vec![]));
+    assert_eq!(Vec::from_iter(made.holes.iter().map(|it| it.place)), [HERE]);
+}
+
+#[test]
+fn clauses_compute_as_written() {
+    let w = with_double(false);
+    let (made, items) = transports(&w, app("double", [nat(2)]), nat(4));
+    assert_eq!((made.stop, items), (None, vec!["same".into()]));
+    let w = with_double(false);
+    let said = transports(&w, app("double", [nat(2)]), nat(5));
+    assert_eq!(refused(said), (Kind::TypeMismatch, HERE));
+}
+
+#[test]
+fn an_abstract_definition_does_not_compute_outside() {
+    let said = transports(&with_double(true), app("double", [nat(2)]), nat(4));
+    assert_eq!(refused(said), (Kind::TypeMismatch, HERE));
+}
+
+#[test]
+fn a_match_covers_its_cases_and_recursion_descends() {
+    let w = with_double(false);
+    let said = check(&w, "f", &on_nat(), &[(&[nat(0)], nat(0))]);
+    assert_eq!(refused(said).0, Kind::MissingCases);
+    let said = check(&w, "f", &on_nat(), &[(&[N("n")], app("f", [N("n")]))]);
+    assert_eq!(refused(said).0, Kind::NotStructural);
+}
+
+#[test]
+fn a_data_type_may_not_stand_left_of_an_arrow_in_its_own_fields() {
+    let w = World::new();
+    let field = pi([("", N("D"))], N("D"));
+    let tree = w.data("D", &[("c", pi([("", field)], N("D")))]);
+    let said = w.run(&tree, &NoTactics);
+    assert_eq!(refused(said).0, Kind::NotStrictlyPositive);
+}
+
+#[test]
+fn a_limit_of_steps_or_of_the_stack_is_no_refusal_of_the_text() {
+    let at_a_limit = Kind::KernelRejected(KernelKind::ResourceLimit);
+    let body = |deep| lam("B y", (0..deep).fold(N("y"), |t, _| app("id", [t])));
+    let mut w = with_id();
+    w.mode.steps = 5;
+    let said = check(&w, "f", &endo(), &[(&[], body(1))]);
+    assert_eq!(refused(said).0, at_a_limit);
+    // (the host's own walks over the text get the room that the core is denied)
+    let deep = move || refused(check(&with_id(), "f", &endo(), &[(&[], body(20_000))])).0;
+    let thread = std::thread::Builder::new().stack_size(1 << 28).spawn(deep);
+    let said = thread.expect("a thread").join().expect("no panic");
+    assert_eq!(said, at_a_limit);
 }

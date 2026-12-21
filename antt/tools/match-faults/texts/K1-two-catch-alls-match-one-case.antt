@@ -1,18 +1,16 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- At `f cb cb` the third clause and the fourth match: the third comes first.
+-- The same in the cases of an `elim` expression, under a constructor.
 -- FAULTS: k1
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : C3 → C3 → ℕ
-f ca ca = zero
-f ca _ = n1
-f _ cb = n2
-f cb _ = n3
-f cc ca = n4
-f cc cc = n4
+data Q : Type 0 where
+  q : C3 → C3 → Q
 
-ok : Id ℕ (f cb cb) n2
+abbrev f : Q → ℕ
+f x = elim x [ q ca ca ↦ zero | q ca _ ↦ n1 | q _ cb ↦ n2 | q cb _ ↦ n3 | q cc ca ↦ n4 | q cc cc ↦ n4 ]
+
+ok : Id ℕ (f (q cb cb)) n2
 ok = refl

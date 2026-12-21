@@ -1,136 +1,141 @@
--- Copyright (c) 2024 Etienne Marion. All rights reserved.
+-- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Etienne Marion
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Functions depending only on some variables
+-- This file defines the type `Function.Fiber f` of fibers of a function `f : Y → Z`, and provides
+-- some API to work with and construct terms of this type.
 --
--- When dealing with a function `f : (i : _) → α i` depending on many variables, some operations
--- may get rid of the dependency on some variables (see `Function.update_finset` or
--- `lmarginal` for example). However considering this new function
--- as having a different domain with fewer points is not comfortable, as it requires the use
--- of subtypes and can lead to tedious writing.
---
--- On the other hand one wants to be able for example to describe some function as constant with
--- respect to some variables, and be able to deduce this when applying transformations mentioned
--- above. This is why we introduce the predicate `DependsOn f s`, which states that if `x` and `y`
--- coincide over the set `s`, then `f x ≡ f y`. This is equivalent to `f` factoring through the
--- restriction of functions to `s`.
---
--- ## Main definition
---
--- * `DependsOn f s`: If `x` and `y` coincide over the set `s`, then `f x` equals `f y`.
---
--- ## Main statement
---
--- * `DependsOn.iff_FactorsThrough`: A function `f` depends on `s` if and only if it factors through
---   the restriction of functions to `s`.
---
--- ## Implementation notes
---
--- When we write `DependsOn f s`, i.e. `f` only depends on `s`, it should be interpreted as
--- "`f` _potentially_ depends only on variables in `s`". However it might be the case
--- that `f` does not depend at all on variables in `s`, for example if `f` is constant.
--- As a consequence, `DependsOn f Set.univ` is always true, see `DependsOn.univ`.
---
--- The predicate `DependsOn f s` can also be interpreted as saying that `f` is independent of all
--- the variables which are not in `s`. Although this phrasing might seem more natural, we choose to
--- go with `DependsOn` because writing mathematically "independent of variables in `s`" would boil
--- down to `(x y : _) → ((i : _) → i ∉ s → x i ≡ y i) → f x ≡ f y`, which is the same as
--- `DependsOn f (s ᶜ)`.
---
--- ## Tags
---
--- depends on
+-- Note: this API is designed to be useful when defining the counit of the adjunction between the
+-- functor which takes a set to the condensed set corresponding to locally constant maps to that
+-- set, and the forgetful functor from the category of condensed sets to the category of sets.
 
-from mathlib.Base.Steps use in_all₂
-from mathlib.Core.Prelude use ◌∘◌, ◌⊆◌, ⟮◌，◌⟯
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use
-    Set, Set-has_empty_collection, Set-has_le, Set-has_membership, Set-has_subset_sign
-use mathlib.Logic.Function.Basic.Function
+from mathlib.Base.Notation use Wrap
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Data.Subtype.Basic.Subtype
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, Nonempty, ap, code_of, dec, enc, fun_ext, fun_ext⁻, in_all,
-    in_eq, in_true, logicᵖ, of_true, out_eq, Π_coded, Π_encodes, Π_reads, Σ_coded, Ω, →_encodes, ∀ᵖ,
-    ∃, ∅, ≡_encodes, ≡_reads, ⊤ᵖ, ↥◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
-use std.Logic.Iff
+    Coded, El-coded, El-encodes, Unwrap, dec, enc, in_refl, out_eq, subst, sym, Π_coded, Σ_coded,
+    Ω_coded, ∃_encodes, ≡_encodes, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌
+from mathlib.Prelude.Basic use
+    Set, Set-Elem-sort, Set-coded, Set-has_membership, Subtype-coded, exists_apply_eq_apply,
+    exists_exists_eq-andᵖ, exists_propᵖ, ◌⁻¹'◌, ◌∘◌, ｛◌｝ˢ
 
-pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false, not_mem-emptyᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, univ
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use Nonempty
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-rangeᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  pub mod Elem where
+    pub from mathlib.Data.Set.CoeSort.Set.Elem use coded
 
-mod _ {ℓ κ μ} {ι : Type ℓ} {α : ι → Type κ} {β : Type μ} (f : ((i : ι) → α i) → β) (s : Set ι) where
-  unfoldable pub DependsOnᵖ : Ω
-  DependsOnᵖ = code_of ((x y : (i : ι) → α i) → El (∀ᵖ λ (i : ι). i ∈ᵖ s →ᵖ x i ≡ᵖ y i) → f x ≡ f y)
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-  -- A function `f` depends on `s` if, whenever `x` and `y` coincide over `s`, `f x ≡ f y`.
-  --
-  -- It should be interpreted as "`f` _potentially_ depends only on variables in `s`".
-  -- However it might be the case that `f` does not depend at all on variables in `s`,
-  -- for example if `f` is constant. As a consequence, `DependsOn f Set.univ` is always true,
-  -- see `DependsOn.univ`.
-  abbrev pub DependsOn : Type 0
-  DependsOn = El DependsOnᵖ
+pub mod Function where
+  -- The indexing set of the partition.
+  unfoldable pub Fiber {ℓ κ} : {Y : Type ℓ} {Z : Type κ} (f : Y → Z) → Type ℓ
+  Fiber f = ↥ (Set.range λ (x : ↥ (Set.range f)). f ⁻¹' ｛ x.0 ｝ˢ)
 
-pub mod DependsOn {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-  pub iff_FactorsThrough {κ μ} :
-      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      {f : ((i : ι) → α i) → β} {s : Set ι}
-      → DependsOn f s ↔ Function.FactorsThrough f (Set.dom_restrict s)
-  unfolding DependsOnᵖ Set.dom_restrict
-  iff_FactorsThrough =
-      (λ h.
-          Function.FactorsThrough.fold
-            λ a b e. out_eq (h ⬝ a ⬝ b ⬝ in_all₂ λ i hi. in_eq (fun_ext⁻ e ⟮ i ， hi ⟯)),
-        λ h. in_all₂ λ x y.
-          in_all
-            λ k. in_eq (Function.FactorsThrough.unfold h x y (fun_ext λ i. out_eq (k ⬝ i.0 ⬝ i.1))))
+  pub mod Fiber where
+    instance unfoldable abbrev pub coded {ℓ κ} :
+        {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type κ} {f : Y → Z} → Coded (Fiber f)
+    unfolding Fiber
+    coded = Set.Elem.coded
 
-  mod _ {κ μ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {β : Type μ} ⦃cβ : Coded β⦄ where
-    pub iff_exists_comp : ⦃neβ : Nonempty β⦄ {f : ((i : ι) → α i) → β} {s : Set ι}
-        → DependsOn f s ↔ ∃ λ (g : ((i : ↥ s) → α i.0) → β). f ≡ g ∘ Set.dom_restrict s
-    iff_exists_comp {f} = Iff.trans iff_FactorsThrough (Function.FactorsThrough.iff f)
+    -- Any `a : Fiber f` is of the form `f ⁻¹' ｛ x ｝` for some `x` in the image of `f`. We define
+    -- `image f a` as an arbitrary such `x`.
+    unfoldable pub image {ℓ κ} : {Y : Type ℓ} {Z : Type κ} ⦃cZ : Coded Z⦄ (f : Y → Z) → Fiber f → Z
+    unfolding Fiber Set Set.range ◌∈ᵖ◌
+    image f a = (Exists.choose a.1).0
 
-    pub fold :
-        {f : ((i : ι) → α i) → β} {s : Set ι}
-        (h : (x y : (i : ι) → α i) → ((i : ι) → i ∈ s → x i ≡ y i) → f x ≡ f y)
-        → DependsOn f s
-    unfolding DependsOnᵖ
-    fold h = enc h
+    unfoldable abbrev pub unwrap {ℓ κ} : {Y : Type ℓ} {Z : Type κ} {f : Y → Z} (x : Fiber f)
+        → ↥ (Set.range λ (x : ↥ (Set.range f)). f ⁻¹' ｛ x.0 ｝ˢ)
+    unfolding Fiber
+    unwrap x = x
 
-  mod _ {κ μ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {β : Type μ} ⦃cβ : Coded β⦄ where
-    pub univ : (f : ((i : ι) → α i) → β) → DependsOn f Set.univ
-    unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-    univ f = fold λ x y h. ap f (fun_ext λ i. h i in_true)
+    mod _ {ℓ κ} {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ (f : Y → Z) where
+      pub eq-Fiber-image : (a : Fiber f) → (unwrap a).0 ≡ f ⁻¹' ｛ image f a ｝ˢ
+      unfolding Fiber image Set.range ◌∈ᵖ◌
+      eq-Fiber-image a = sym (out_eq
+            (Exists.choose_spec {α = ↥ (Set.range f)} {p = λ y. f ⁻¹' ｛ y.0 ｝ˢ ≡ᵖ a.0} (dec a.1)))
 
-    -- A constant function does not depend on any variable.
-    pub const : (b : β) → DependsOn {α = α} (λ _. b) ∅
-    unfolding DependsOnᵖ
-    const b = of_true (simp (Set.not_mem-emptyᵖ, logicᵖ))
+      -- Given `y : Y`, `mk f y` is the fiber of `f` that `y` belongs to, as an element
+      -- of `Fiber f`.
+      unfoldable pub mk : (y : Y) → Fiber f
+      unfolding Fiber
+      mk y = (f ⁻¹' ｛ f y ｝ˢ,
+          simp (Set.mem-rangeᵖ, Subtype.existsᵖ, exists_propᵖ, exists_exists_eq-andᵖ)
+            (enc (exists_apply_eq_apply (λ a. f ⁻¹' ｛ f a ｝ˢ) y)))
 
-    pub «unfold» : {f : ((i : ι) → α i) → β} {s : Set ι} (h : DependsOn f s) (x y : (i : ι) → α i)
-        → ((i : ι) → i ∈ s → x i ≡ y i)
-        → f x ≡ f y
-    unfolding DependsOnᵖ
-    «unfold» h = dec h
+      -- `y : Y` as a term of the type `mk f y`
+      unfoldable pub mk_self : (y : Y) → ↥ (unwrap (mk y)).0
+      unfolding mk Set Set.singleton ◌∈ᵖ◌
+      mk_self y = (y, in_refl)
 
-  mod _ {κ μ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      {f : ((i : ι) → α i) → β} where
-    pub mono : {s t : Set ι} (hst : s ⊆ t) (hf : DependsOn f s) → DependsOn f t
-    unfolding ◌≤ᵖ◌
-    mono hst hf = fold λ x y h. «unfold» hf x y λ i hi. h i (Set.Subset.unfold hst i hi)
+      pub map-eq-image : (a : Fiber f) (x : ↥ (unwrap a).0) → f x.0 ≡ image f a
+      map-eq-image a x =
+          Set.mem-singleton_iff.0 (Set.mem-preimage.0 (subst (λ s. x.0 ∈ s) (eq-Fiber-image a) x.1))
 
-    -- A function which depends on the empty set is constant.
-    pub empty : (hf : DependsOn f ∅) (x y : (i : ι) → α i) → f x ≡ f y
-    empty hf x y = «unfold» hf x y λ i hi. absurd ((Set.mem-empty_iff_false i).0 hi)
+      pub mk-image : (y : Y) → image f (mk y) ≡ f y
+      unfolding mk_self
+      mk-image y = sym (map-eq-image (mk y) (mk_self y))
 
-pub mod Set where
-  pub DependsOn-dom_restrict {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ (s : Set ι)
-      → DependsOn (dom_restrict {π = α} s) s
-  unfolding dom_restrict
-  DependsOn-dom_restrict s = DependsOn.fold λ x y h. fun_ext λ i. h i.0 i.1
+      pub mem_iff_eq-image : (y : Y) (a : Fiber f) → y ∈ (unwrap a).0 ↔ f y ≡ image f a
+      mem_iff_eq-image y a = (λ h. map-eq-image a (y, h),
+          λ h.
+            subst (λ s. y ∈ s) (sym (eq-Fiber-image a))
+              (Set.mem-preimage.1 (Set.mem-singleton_iff.1 h)))
+
+      -- An arbitrary element of `a : Fiber f`.
+      unfoldable pub preimage : Fiber f → Y
+      unfolding Fiber Set Set.range ◌∈ᵖ◌
+      preimage a = Exists.choose (Exists.choose a.1).1
+
+      pub map-preimage-eq-image : (a : Fiber f) → f (preimage a) ≡ image f a
+      unfolding Fiber image preimage Set.range ◌∈ᵖ◌
+      map-preimage-eq-image a =
+          out_eq
+            (Exists.choose_spec {p = λ y. f y ≡ᵖ (Exists.choose a.1).0} (dec (Exists.choose a.1).1))
+
+      pub Fiber-Nonempty : (a : Fiber f) → Set.Nonempty (unwrap a).0
+      Fiber-Nonempty a =
+          Set.Nonempty.fold (∣ (preimage a, (mem_iff_eq-image _ a).1 (map-preimage-eq-image a)) ∣₁)
+
+    pub map-preimage-eq-image-map {ℓ κ μ} :
+        {Y : Type ℓ} ⦃cY : Coded Y⦄ {Z : Type κ} ⦃cZ : Coded Z⦄ {W : Type μ} ⦃cW : Coded W⦄
+        (f : Y → Z) (g : Z → W) (a : Fiber (g ∘ f))
+        → g (f (preimage (g ∘ f) a)) ≡ image (g ∘ f) a
+    map-preimage-eq-image-map f g a = map-preimage-eq-image (g ∘ f) a
+
+    pub image-eq-image-mk {ℓ κ μ} :
+        {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type κ} ⦃cY : Coded Y⦄ {Z : Type μ} ⦃cZ : Coded Z⦄
+        (f : Y → Z) (g : X → Y) (a : Fiber (f ∘ g))
+        → image (f ∘ g) a ≡ image f (mk f (g (preimage (f ∘ g) a)))
+    image-eq-image-mk f g a =
+        sym (map-preimage-eq-image-map g f a) ∙ sym (mk-image f (g (preimage (f ∘ g) a)))
+
+    instance abbrev pub unwrap-cast {ℓ κ} : {Y : Type ℓ} {Z : Type κ} {f : Y → Z} → Unwrap (Fiber f)
+    unwrap-cast {f} = record {
+      Inner = ↥ (Set.range λ (x : ↥ (Set.range f)). f ⁻¹' ｛ x.0 ｝ˢ);
+      fn = unwrap;
+    }
+
+    mod _ {ℓ κ} {Y : Type ℓ} {Z : Type κ} {f : Y → Z} where
+      unfoldable abbrev pub wrap :
+          (y : ↥ (Set.range λ (x : ↥ (Set.range f)). f ⁻¹' ｛ x.0 ｝ˢ)) → Fiber f
+      unfolding Fiber
+      wrap y = y
+
+      instance abbrev pub wrap-cast : Wrap (Fiber f)
+      wrap-cast = record {
+        Inner = ↥ (Set.range λ (x : ↥ (Set.range f)). f ⁻¹' ｛ x.0 ｝ˢ);
+        fn = wrap;
+      }
+
+  from Fiber use coded as Fiber-coded, unwrap-cast as Fiber-unwrap-cast
+
+pub from Function.Fiber use wrap-cast as Function-Fiber-wrap-cast
+unfoldable pub from Function.Fiber use coded as Function-Fiber-coded
+pub from Function.Fiber use unwrap-cast as Function-Fiber-unwrap-cast

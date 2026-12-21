@@ -1,615 +1,693 @@
--- Copyright (c) 2021 Heather Macbeth. All rights reserved.
+-- Copyright (c) 2025 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Heather Macbeth
+-- Authors: Rémy Degenne
 -- Modified by Anthropic, 2026-12-13
 --
--- # Approximation in Lᵖ by continuous functions
+-- # Convergence in distribution
 --
--- This file proves that bounded continuous functions are dense in `Lp E p μ`, for `p < ∞`, if the
--- domain `α` of the functions is a normal topological space and the measure `μ` is weakly regular.
--- It also proves the same results for approximation by continuous functions with compact support
--- when the space is locally compact and `μ` is regular.
+-- We introduce a definition of convergence in distribution of random variables: this is the weak
+-- convergence of the laws of the random variables. In this library this is a `Tendsto` in the
+-- `ProbabilityMeasure` type.
 --
--- The result is presented in several versions. First concrete versions giving an approximation
--- up to `ε` in these various contexts, and then abstract versions stating that the topological
--- closure of the relevant subgroups of `Lp` are the whole space.
+-- We also state results relating convergence in probability (`TendstoInMeasure`)
+-- and convergence in distribution.
 --
--- * `MemLp.exists_HasCompactSupport-e_lp_norm-sub-le` states that, in a locally compact
---   space, an `ℒp` function can be approximated by continuous functions with compact support,
---   in the sense that `e_lp_norm (f - g) p μ` is small.
--- * `MemLp.exists_HasCompactSupport-integral-rpow-sub-le`: same result, but expressed in terms of ∫
---   ‖f - g‖^p.
+-- ## Main definitions
 --
--- Versions with `Integrable` instead of `MemLp` are specialized to the case `p ≡ 𝟙`. Versions with
--- bounded continuous functions instead of `HasCompactSupport` drop the locally compact assumption
--- and give only approximation by a bounded continuous function.
+-- * `TendstoInDistribution mE X l Z μ μ'`: the sequence of random variables `X n` converges in
+--   distribution to the random variable `Z` along the filter `l` with respect to the probability
+--   measures `μ` and `μ'`.
 --
--- * `Lp.bounded_continuous_function-Dense`: The subgroup `Lp.bounded_continuous_function` of
---   `Lp E p μ`, the additive subgroup of `Lp E p μ` consisting of equivalence classes containing a
---   continuous representative, is dense in `Lp E p μ`.
--- * `BoundedContinuousFunction.to_lp-DenseRange`: For finite-measure `μ`, the continuous linear
---   map `BoundedContinuousFunction.to_lp p μ 𝕜` from `α →ᵇ E` to `Lp E p μ` has dense range.
--- * `ContinuousMap.to_lp-DenseRange`: For compact `α` and finite-measure `μ`, the continuous linear
---   map `ContinuousMap.to_lp p μ 𝕜` from `α →ᶜ E` to `Lp E p μ` has dense range.
+-- ## Main statements
 --
--- Note that for `p ≡ ∞` this result is not true:  the characteristic function of the set [0, ∞) in
--- `ℝ` cannot be continuously approximated in L∞.
---
--- The proof is in three steps. First, since simple functions are dense in `Lp`, it suffices to
--- prove the result for a scalar multiple of a characteristic function of a measurable set `s`.
--- Secondly, since the measure `μ` is weakly regular, the set `s` can be approximated above by an
--- open set and below by a closed set. Finally, since the domain `α` is normal, we use Urysohn's
--- lemma to find a continuous function interpolating between these two sets.
---
--- ## Related results
---
--- Are you looking for a result on "directional" approximation (above or below with respect to an
--- order) of functions whose codomain is `ℝ≥0∞` or `ℝ`, by semicontinuous functions?
--- See the Vitali-Carathéodory theorem,
--- in the file `mathlib.MeasureTheory.Integral.Bochner.VitaliCaratheodory`.
+-- * `TendstoInDistribution.Continuous-comp`: **Continuous mapping theorem**.
+--   If `X n` tends to `Z` in distribution and `g` is continuous, then `g ∘ X n` tends to `g ∘ Z`
+--   in distribution.
+-- * `TendstoInDistribution.of_TendstoInMeasure-sub`: the main technical tool for the next results.
+--   Let `X`, `Y` be two sequences of measurable functions such that `X n` converges in distribution
+--   to `Z`, and `Y n - X n` converges in probability to `𝟘`. Then `Y n` converges in distribution
+--   to `Z`.
+-- * `TendstoInMeasure.tendsto_in_distribution`: convergence in probability implies convergence in
+--   distribution.
+-- * `TendstoInDistribution.prod_mk_of_TendstoInMeasure-const`: **Slutsky's theorem**. If `X n`
+--   converges in distribution to `Z`, and `Y n` converges in probability to a constant `c`, then
+--   the pair `(X n, Y n)` converges in distribution to `(Z, c)`.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-use mathlib.Algebra.Group.Subgroup.Ker.AddMonoidHom
-use mathlib.Algebra.Module.Submodule.Defs.Submodule
-use mathlib.Algebra.Module.Submodule.Range.LinearMap
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Analysis.Normed.MulAction use norm-smul
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
-from mathlib.Analysis.SpecialFunctions.Pow.NnReal use EnnReal-has_pow
-from mathlib.Basic.EnnReal.Holder use EnnReal-HolderTriple-has_infty
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Measure use
-    basics, complete_lattices, continuous_maps, extended_reals, fields, measures, modules,
-    normed_spaces, ordered_modules, ordered_rings, real_numbers, sets, subgroups
-use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed
-from mathlib.MeasureTheory.Function.AeEqFun use AeEqFun-add_group, AeEqFun-coded
+from mathlib.Algebra.Order.Group.Abs use abs-sub-le
+from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
+from mathlib.Analysis.Normed.Module.FiniteDimension use FiniteDimensional-proper_real
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Basic.Nonempty.Nonempty
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Core.Subtype
+from mathlib.Instances.Parts.Analysis use
+    basics, extended_real_line, fields, inner_product_spaces, lattices, naturals, normed_products,
+    order_topologies, ordered_modules, ordered_rings, real_numbers, star_rings
+from mathlib.Logic.Encodable.Basic use Encodable-countable, IsEmpty-to_encodable
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+from mathlib.MeasureTheory.Function.ConvergenceInMeasure use TendstoInMeasure
 from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
-from mathlib.MeasureTheory.Function.LpSeminorm.Basic use e_lp_norm-neg, e_lp_norm_mono
-from mathlib.MeasureTheory.Function.LpSeminorm.Defs use
-    MemLp, MemLpᵖ, e_lp_norm, e_lp_norm-one-eq-lintegral-enorm
-from mathlib.MeasureTheory.Function.LpSeminorm.Indicator use e_lp_norm-indicator-const-le
-from mathlib.MeasureTheory.Function.LpSeminorm.TriangleInequality use exists_Lp-half
-from mathlib.MeasureTheory.Function.LpSpace.Basic use Lp-has_module, Lp-normed_add_comm_group
-from mathlib.MeasureTheory.Function.LpSpace.Indicator use exists_e_lp_norm-indicator-le
-use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral_nonneg, ∫∂
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use ∫⁻∂
-from mathlib.MeasureTheory.Measure.Regular use
-    Measure-Regular-inner_regular_compact_lt_top, Measure-Regular-weakly_regular,
-    Measure-WeaklyRegular-to_outer_regular
-use mathlib.MeasureTheory.Measure.Regular.Measure
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
-use mathlib.Order.BooleanAlgebra.Basic.Disjoint
+from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+    integral-map, integral-sub, norm-integral-le-integral-norm, ∫∂, ∫∈∂
+from mathlib.MeasureTheory.Integral.Bochner.Set use
+    integral-add-compl₀, set_integral-const, set_integral_mono_on₀
+use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-const, ∫⁻∂
+from mathlib.MeasureTheory.Integral.Lebesgue.Map use lintegral-map'
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use Prod-measurable_space
+use mathlib.MeasureTheory.MeasurableSpace.Constructions.Prod
+use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSingletonClass
+from mathlib.MeasureTheory.MeasurableSpace.Instances use Subsingleton-measurable_singleton_class
+from mathlib.MeasureTheory.Measure.HasOuterApproxClosed use HasOuterApproxClosed
+from mathlib.MeasureTheory.Measure.Module use Measure-subsingleton
+from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet
+from mathlib.MeasureTheory.Measure.ProbabilityMeasure use
+    ProbabilityMeasure, ProbabilityMeasure-coded, ProbabilityMeasure-t2_space,
+    ProbabilityMeasure-topological_space, ProbabilityMeasure-wrap-cast
+use mathlib.MeasureTheory.Measure.ProbabilityMeasure.ProbabilityMeasure
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use measure-ne-top
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use
+    IsProbabilityMeasure, IsProbabilityMeasure-encodes, IsProbabilityMeasureᵖ,
+    IsZeroOrProbabilityMeasure-to_is_finite_measure, is_probability_measure_map,
+    is_zero_or_probability_measure_of_probability, measure-univ, measure_real-le-one
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.CountablyGenerated.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddSemigroup-to_add,
-    AddSubgroup-to_add_group, AddZero-to_add, AddZero-to_zero, Module, MulZeroClass-to_mul,
-    NegZeroClass-to_zero, Pi-has_add, Pi-has_sub, Pi-subtraction_monoid, SMulZeroClass-to_smul,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, abs_of_nonneg, add-le-add, inv-neg'', inv-pos,
-    mul-le_of_le-one_left, neg-sub, one-div, one-mul, one-smul, sub-add-sub_cancel, sub-zero,
-    sub_self, zero-lt-one, zero-smul, ∣◌∣
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add, AddZero-to_add,
+    DivisionRing-to_ring, MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero, Nat-comm_semiring,
+    Nat-star_ring, NegZeroClass-to_zero, Pi-has_add, Pi-has_sub, Pi-has_zero, Semigroup-to_mul,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-le-add, exists_pos-mul-lt, mul-one,
+    mul_nonneg, smul-eq-mul, sub-zero, sub_self, ∣◌∣
 from mathlib.Prelude.Analysis use
-    ESeminormedAddMonoid-to_add_monoid, EnnReal-comm_semiring, NnReal-coded, NnReal-partial_order,
-    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedAddCommGroup-to_norm, NormedRing,
-    NormedRing-to_ring, NormedRing-to_seminormed_ring, NormedSpace, Real-div_inv_monoid, Real-field,
-    Real-normed_add_comm_group, Real-normed_field, SeminormedAddCommGroup-to_lipschitz_add,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddGroup-to_norm,
-    SeminormedRing-to_pseudo_metric_space, enorm-one, norm, norm-add-le, norm-zero, norm_nonneg, ℝ,
-    ℝ≥0∞, ∞, ‖◌‖, ‖◌‖ₑ
+    DenselyNormedField-to_normed_field, EnnReal-comm_semiring, InnerProductSpace-to_normed_space,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NormedAlgebra-to_normed_space, NormedField-to_metric_space, RcLike, Real-add_comm_group,
+    Real-div_inv_monoid, Real-field, Real-has_nat_cast, Real-normed_add_comm_group,
+    SeminormedAddCommGroup, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddGroup-to_pseudo_metric_space,
+    SeminormedRing-to_pseudo_metric_space, dist-eq-norm, enorm-ne-top, norm,
+    norm-le-norm-add-const_of_dist-le, norm-zero, norm_nonneg, ℝ, ℝ≥0, ‖◌‖, ↑ℝ≥0∞◌, ↑ℝ◌
 from mathlib.Prelude.Base use
-    Coded, ap, by_em, fun_ext, in_all, in_ex, in_refl, obtain, or_elim, subst, sym, via, ∃,
-    ∥∥₁_congr, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∩◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, El, Enc, Mere, ap, by_prf, dec, enc, fun_ext, le_of_le_of_eq, max, mere, obtain, or_elim,
+    out_not, refl, subst, sym, Ω, ⇑, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, Fact, LinearOrder-to_partial_order, OrderTop-to_top,
-    Set, le_of_lt, le_trans, lt-top_iff_ne-top, lt_of_le_of_lt, ne_of_gt, ne_of_lt, not-le, not-lt,
-    ⊤, ◌⊆◌
+    IsEmpty, IsEmpty-subsingleton, LinearOrder-to_partial_order, Set, le_of_lt, le_refl, le_trans,
+    lt_of_le_of_lt, max-eq_right, nonempty_of_inhabited, not-le, set_of, ◌∘◌
 from mathlib.Prelude.Measure use
-    BorelSpace, MeasurableSet, MeasurableSpace, Measure, SecondCountableTopologyEither
+    AeMeasurable, BorelSpace, BorelSpace-opens_measurable, ContinuousSub-measurable_sub₂,
+    DiscreteMeasurableSpace-to_borel_space, MeasurableSpace, Measure, Measure-coded,
+    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, NnReal-borel_space,
+    NnReal-measurable_space, OpensMeasurableSpace, Prod-borel_space, Real-borel_space,
+    Real-measurable_space, ae_of_all, second_countable_topology_either_of_right, ∀ᵐ, Measure⟬◌⟭,
+    ◌=ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    CompactSpace, Continuous, ContinuousLinearMap-fun_like-coe, Dense, DenseRange, DenseRangeᵖ,
-    Denseᵖ, EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space, IsClosed,
-    IsOpen, PseudoEMetricSpace-to_uniform_space, R1Space, TopologicalSpace,
-    WeakEMetricSpace-to_weak_pseudo_emetric_space, WeaklyLocallyCompactSpace, closed_ici_topology,
-    interior, interior-subset
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-from mathlib.Topology.Algebra.Support use HasCompactSupport
-use mathlib.Topology.Algebra.Support.HasCompactSupport
-from mathlib.Topology.Bornology.BoundedOperation use bounded_add_of_lipschitz_add
-use mathlib.Topology.Closure.Dense
-from mathlib.Topology.ClusterPt use mem-closure_iff_nhds-basis
-from mathlib.Topology.Compactness.LocallyCompact use exists_IsCompact-superset
-from mathlib.Topology.ContinuousMap.Algebra use ContinuousMap-has_module
+    Continuous, EMetricSpace-to_pseudo_emetric_space, EMetricSpace-to_weak_emetric_space, Filter,
+    NeBot, PseudoEMetricSpace, PseudoEMetricSpace-to_uniform_space, SecondCountableTopology,
+    Tendsto, Tendstoᵖ, TopologicalSpace,
+    TopologicalSpace-SecondCountableTopology-to_separable_space,
+    TopologicalSpace-second_countable_topology, TopologicalSpace-second_countable_topology_prod,
+    WeakEMetricSpace-to_weak_pseudo_emetric_space, continuous-add, dist, edist, edist-ne-top,
+    map-Continuous, second_countable_of_proper, 𝓝◌
+from mathlib.Probability.IdentDistrib use IdentDistrib
+use mathlib.Probability.IdentDistrib.IdentDistrib
+from mathlib.SolverAdapter.Linarith use linarith, ◌✕◌
+from mathlib.SolverAdapter.Order use over_field
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.Topology.ContinuousMap.Bounded.Basic use
-    BoundedContinuousFunction-coded, BoundedContinuousFunction-fun_like-coe,
-    BoundedContinuousFunction-has_module, ◌→ᵇ◌
-use mathlib.Topology.EMetricSpace.Defs.Metric
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul
-from mathlib.Topology.Separation.Regular use NormalSpace
-from mathlib.Topology.UrysohnsLemma use exists_continuous_zero-one_of_IsClosed
-from std.Logic use ◌≢◌
-mod AddSubgroup where
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use copy, subtype
-  unfoldable pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use add_subgroup_of, comap
-  unfoldable pub from mathlib.Topology.Algebra.Group.Subgroup.AddSubgroup use topological_closure
-pub mod BoundedContinuousFunction where
-  pub from mathlib.MeasureTheory.Function.LpSpace.ContinuousFunctions.BoundedContinuousFunction use
-      range-to_lp, to_lp
-  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use
-      to_continuous_map_add_monoid_hom
-  unfoldable pub from mathlib.Topology.ContinuousMap.Bounded.Normed.BoundedContinuousFunction use
-      of_normed_add_comm_group
-mod Continuous where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous use
+    BoundedContinuousFunction-bounded_continuous_map_class, BoundedContinuousFunction-coded,
+    BoundedContinuousFunction-fun_like, BoundedContinuousFunction-fun_like-coe,
+    BoundedContinuousFunction-has_zero, BoundedContinuousFunction-metric_space,
+    BoundedContinuousMapClass-to_continuous_map_class, ◌→ᵇ◌
+from mathlib.Topology.EMetricSpace.Lipschitz use LipschitzWith
+use mathlib.Topology.Instances.EnnReal.Lemmas.EnnReal
+from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+mod AeMeasurable where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.AeMeasurable use coe-NnReal-EnnReal
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeMeasurable use
       aestrongly_measurable
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use add
-  pub from mathlib.Topology.Algebra.MulAction.Continuous use fun-smul
-  pub from mathlib.Topology.Continuous.Continuous use const
-pub mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous
-  unfoldable pub from mathlib.MeasureTheory.Function.AeEqFun.ContinuousMap use
-      to_ae_eq_fun, to_ae_eq_fun_add_hom
-  unfoldable pub from mathlib.MeasureTheory.Function.LpSpace.ContinuousFunctions.ContinuousMap use
-      to_lp
-  unfoldable pub from mathlib.Topology.ContinuousMap.Compact.ContinuousMap use
-      add_equiv_bounded_of_compact, linear_isometry_bounded_of_compact
-mod EnnReal where
-  pub from mathlib.Analysis.SpecialFunctions.Pow.NnReal.EnnReal use rpow-eq-top_iff
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      coe-ne-top, coe-ne-zero, coe-pos, of_real-one, one-ne-top, to_real, to_real-of_real,
-      to_real_nonneg
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use of_real-eq-zero, of_real-le-of_real_iff
-  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
-mod IsOpen where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
-  pub from mathlib.Topology.Basic.IsOpen use IsClosed-compl
-  pub from mathlib.Topology.Closure.IsOpen use interior
-  pub from mathlib.Topology.Defs.Basic.IsOpen use inter, univ
-pub mod Lp where
-  pub from mathlib.MeasureTheory.Function.LpSpace.Basic.Lp use
-      edist-to_lp-to_lp, mem_lp, to_lp-coe_fn
-  unfoldable pub from mathlib.MeasureTheory.Function.LpSpace.ContinuousFunctions.Lp use
-      bounded_continuous_function
-mod MeasurableSet where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use diff, inter
-  pub from mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet use null_measurable_set
-  pub from mathlib.MeasureTheory.Measure.Regular.MeasurableSet use
-      exists_IsClosed-sdiff-lt, exists_IsCompact-IsClosed-sdiff-lt, exists_IsOpen-sdiff-lt
-pub mod MemLp where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MemLp use one_iff_Integrable
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use top-const
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.CompareExp.MemLp use smul
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.MemLp use aestrongly_measurable
-  pub from mathlib.MeasureTheory.Function.LpSeminorm.TriangleInequality.MemLp use add, sub
-  pub from mathlib.MeasureTheory.Function.SimpleFuncDenseLp.MemLp use induction_dense
-  pub from mathlib.MeasureTheory.Integral.Bochner.Basic.MemLp use e_lp_norm-eq-integral-rpow-norm
-  unfoldable pub from mathlib.MeasureTheory.Function.LpSpace.Basic.MemLp use to_lp
+  pub from mathlib.MeasureTheory.Group.Arithmetic.AeMeasurable use fun-sub
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use
+      map-map_of_AeMeasurable, prod_mk
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use congr, const
+mod BoundedContinuousFunction where
+  pub from mathlib.MeasureTheory.Integral.BoundedContinuousFunction.BoundedContinuousFunction use
+      apply_le-edist-zero
+  pub from mathlib.Topology.ContinuousMap.Bounded.Basic.BoundedContinuousFunction use continuous
+mod Continuous where
+  pub from mathlib.Analysis.Normed.Group.Continuity.Continuous use norm
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Continuous use
+      aemeasurable, measurable
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous use
+      aestrongly_measurable, comp-AeStronglyMeasurable
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
+  pub from mathlib.Topology.Continuous.Continuous use const, id', tendsto
+mod Integrable where
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use sub, norm
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use integrable_on, of_bound
+mod LipschitzWith where
+  pub from mathlib.Analysis.Normed.Group.Uniform.LipschitzWith use norm-sub-le_of_le
+  pub from mathlib.Topology.EMetricSpace.Lipschitz.LipschitzWith use continuous
+mod Measurable where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Basic.Measurable use of_Subsingleton_codomain
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use
+      aemeasurable, comp-AeMeasurable, comp-AeMeasurable'
+mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map_congr
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+mod NullMeasurableSet where
+  pub from mathlib.MeasureTheory.Measure.NullMeasurable.NullMeasurableSet use compl
+mod Pi where
+  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use sub_apply, zero_apply
 mod Real where
   pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      rpow-le-rpow_iff, rpow-one, rpow-pos_of_pos, rpow_nonneg
-
 mod Set where
-  pub from mathlib.Algebra.Group.Indicator.Set use indicator-sdiff
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator, indicator_of_mem, indicator_of_not_mem
-  pub from mathlib.Data.Set.Basic.Set use
-      inter-subset_left, inter-subset_right, subset-inter, subset-univ
-  pub from mathlib.Data.Set.Image.Set use range-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl, sdiff-subset-sdiff
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Icc
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Operations.Set use has_compl
+mod Tendsto where
+  pub from mathlib.MeasureTheory.Integral.Lebesgue.DominatedConvergence.Tendsto use
+      lintegral-Filter_of_dominated_convergence'
+  pub from mathlib.MeasureTheory.Measure.Portmanteau.Tendsto use
+      iff_forall_lipschitz_integral-Tendsto
+  pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.Tendsto use of_subseq_Tendsto
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add, mul-const
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Tendsto use iff_dist-Tendsto-zero
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Order.OrderClosed.Tendsto use Eventually-lt-const
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
+pub mod TendstoInMeasure where
+  pub from mathlib.MeasureTheory.Function.ConvergenceInMeasure.TendstoInMeasure use
+      aemeasurable, comp, exists_seq_Tendsto-ae', iff_measure_real-norm, iff_norm
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+-- Convergence in distribution of random variables.
+-- This is the weak convergence of the laws of the random variables: `Tendsto` in the
+-- `ProbabilityMeasure` type.
+pub record TendstoInDistribution {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} {E : Type ℓ₂} ⦃cE : Coded E⦄
+    {Ω' : Type ℓ₃} ⦃cΩ' : Coded Ω'⦄ {Ω₀ : ι → Type ℓ₄} ⦃cΩ₀ : (a : ι) → Coded (Ω₀ a)⦄
+    {m : (i : ι) → MeasurableSpace (Ω₀ i)} {m' : MeasurableSpace Ω'} (mE : MeasurableSpace E)
+    ⦃tE : TopologicalSpace E⦄ ⦃omE : OpensMeasurableSpace E ⦃h = mE⦄⦄ (X : (i : ι) → Ω₀ i → E)
+    (l : Filter ι) (Z : Ω' → E) (μ : (i : ι) → Measure⟬ m i ⟭)
+    ⦃pmμ : (i : ι) → IsProbabilityMeasure (μ i)⦄ (μ' : Measure⟬ m' ⟭)
+    ⦃pmμ' : IsProbabilityMeasure μ'⦄ : Type ℓ₁ where
+  pub forall_aemeasurable' : (i : ι) → AeMeasurable ⦃msβ = mE⦄ (X i) (μ i)
+  pub aemeasurable_limit' : AeMeasurable ⦃msβ = mE⦄ Z μ'
+  pub tendsto' :
+      let instance imE = mE in
+      let instance im' = m' in
+      Tendsto
+        (λ n.
+          let instance in' = m n in
+          ⇑ (Measure.map (X n) (μ n), enc (is_probability_measure_map ⦃pmμ = pmμ n⦄ {f = X n})))
+        l
+        (𝓝 (
+          ⇑ {F = ProbabilityMeasure E}
+            (Measure.map Z μ', enc (is_probability_measure_map {μ = μ'} {f = Z}))))
 
--- A variant of Urysohn's lemma, ℒ^p version, for an outer regular measure `μ`: consider two sets
--- `s ⊆ u` which are respectively closed and open with `μ s < ∞`, and a vector `c`. Then one may
--- find a continuous function `f` equal to `c` on `s` and to `𝟘` outside of `u`, bounded by `‖ c ‖`
--- everywhere, and such that the ℒ^p norm of `f - Set.indicator s (λ y. c)` is arbitrarily small.
--- Additionally, this function `f` belongs to ℒ^p.
-pub exists_Continuous-e_lp_norm-sub-le_of_IsClosed {ℓ κ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃norα : NormalSpace α⦄
-    ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ {E : Type κ} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {μ : Measure α} {p : ℝ≥0∞}
-    ⦃orμ : Measure.OuterRegular μ⦄ (hp : p ≢ ∞) {s u : Set α} (s_closed : IsClosed s)
-    (u_open : IsOpen u) (hsu : s ⊆ u) (hs : ⟦ μ ⟧ s ≢ ∞) (c : E) {ε : ℝ≥0∞} (hε : ε ≢ 𝟘)
-    → ∃ λ (f : α → E).
-      Continuous f
-      × (e_lp_norm (λ x. f x - Set.indicator s (λ _. c) x) p μ ≤ ε
-          × (((x : α) → ‖ f x ‖ ≤ ‖ c ‖) × (Function.support f ⊆ u × MemLp f p μ)))
-unfolding MemLpᵖ
-exists_Continuous-e_lp_norm-sub-le_of_IsClosed {α} {E} {μ} {p} hp {s} {u} s_closed u_open hsu hs c
-      hε =
-    obtain (exists_e_lp_norm-indicator-le hp c hε) λ η hη.
-      obtain
-        (MeasurableSet.exists_IsOpen-sdiff-lt (IsClosed.measurable_set s_closed) hs
-          (EnnReal.coe-ne-zero.1 (ne_of_gt hη.0)))
-        λ V hV.
-          obtain
-            (exists_continuous_zero-one_of_IsClosed
-              (IsOpen.IsClosed-compl (IsOpen.inter u_open hV.1.0)) s_closed
-              (Disjoint.compl_left_iff.1 (Set.subset-inter hsu hV.0)))
-            λ g hg.
-              let hvm : MeasurableSet (u ∩ V) =
-                MeasurableSet.inter (IsOpen.measurable_set u_open) (IsOpen.measurable_set hV.1.0) in
-              let hμv : ⟦ μ ⟧ (u ∩ V) < ⊤ =
-                lt_of_le_of_lt (measure_mono Set.inter-subset_right) hV.1.1.0 in
-              let g0 : (x : α) → x ∉ u ∩ V → ⟦ g ⟧ x ≡ 𝟘 =
-                λ x hx. EqOn.unfold hg.0 x (Set.mem-compl hx) in
-              let g1 : (x : α) → x ∈ s → ⟦ g ⟧ x ≡ 𝟙 = EqOn.unfold hg.1.0 in
-              let rg : (x : α) → (𝟘 ≤ ⟦ g ⟧ x) × (⟦ g ⟧ x ≤ 𝟙) = λ x. Set.mem-Icc.0 (hg.1.1 x) in
-              let gn : (x : α) → ‖ ⟦ g ⟧ x ‖ ≡ ⟦ g ⟧ x =
-                λ x. Real.norm-eq-abs (⟦ g ⟧ x) ∙ abs_of_nonneg (rg x).0 in
-              let bd0 : (x : α) → ‖ ⟦ g ⟧ x • c ‖ ≤ ‖ c ‖ = λ x.
-                subst (λ z. z ≤ ‖ c ‖) (sym (norm-smul (⟦ g ⟧ x) c ∙ ap (◌* ‖ c ‖) (gn x)))
-                  (mul-le_of_le-one_left (norm_nonneg c) (rg x).1) in
-              let bd : (x : α)
-                  → ‖ ⟦ g ⟧ x • c - Set.indicator s (λ _. c) x ‖
-                    ≤ ‖ Set.indicator ((u ∩ V) ∖ s) (λ _. c) x ‖ =
-                λ x.
-                  by_em (x ∈ s)
-                    (λ h.
-                      subst (λ z. z ≤ ‖ Set.indicator ((u ∩ V) ∖ s) (λ _. c) x ‖)
-                        (sym (
-                          ap (λ z. ‖ z • c - Set.indicator s (λ _. c) x ‖) (g1 x h)
-                          ∙ ap (λ z. ‖ 𝟙 {α = ℝ} • c - z ‖) (Set.indicator_of_mem h λ _. c)
-                          ∙ ap (λ z. ‖ z - c ‖) (one-smul ℝ c)
-                          ∙ ap norm (sub_self c)
-                          ∙ norm-zero {E = E}))
-                        (norm_nonneg {E = E} _))
-                    λ n.
-                      by_em (x ∈ u ∩ V)
-                        (λ h.
-                          subst (λ z. z ≤ ‖ Set.indicator ((u ∩ V) ∖ s) (λ _. c) x ‖)
-                            (sym (
-                              ap (λ z. ‖ ⟦ g ⟧ x • c - z ‖) (Set.indicator_of_not_mem n λ _. c)
-                              ∙ ap norm (sub-zero (⟦ g ⟧ x • c))))
-                            (subst (λ z. ‖ ⟦ g ⟧ x • c ‖ ≤ z)
-                              (sym (
-                                ap norm (Set.indicator_of_mem ((Set.mem-sdiff x).1 (h, n)) λ _. c)))
-                              (bd0 x)))
-                        λ h.
-                          subst (λ z. z ≤ ‖ Set.indicator ((u ∩ V) ∖ s) (λ _. c) x ‖)
-                            (sym (
-                              ap (λ z. ‖ z • c - Set.indicator s (λ _. c) x ‖) (g0 x h)
-                              ∙ ap (λ z. ‖ 𝟘 {α = ℝ} • c - z ‖) (Set.indicator_of_not_mem n λ _. c)
-                              ∙ ap (λ z. ‖ z - 𝟘 ‖) (zero-smul ℝ c)
-                              ∙ ap norm (sub-zero {G = E} 𝟘)
-                              ∙ norm-zero {E = E}))
-                            (norm_nonneg {E = E} _) in
-              let sup : Function.support (λ x. ⟦ g ⟧ x • c) ⊆ u ∩ V =
-                Function.support-subset_iff'.1 λ x h. ap (◌• c) (g0 x h) ∙ zero-smul ℝ c in
-              let bd1 : (x : α) → ‖ ⟦ g ⟧ x ‖ ≤ ‖ Set.indicator (u ∩ V) (λ _. 𝟙 {α = ℝ}) x ‖ = λ x.
-                by_em (x ∈ u ∩ V)
-                  (λ h.
-                    subst (λ z. z ≤ ‖ Set.indicator (u ∩ V) (λ _. 𝟙 {α = ℝ}) x ‖) (sym (gn x))
-                      (subst (λ z. ⟦ g ⟧ x ≤ z)
-                        (sym (
-                          ap norm (Set.indicator_of_mem h λ _. 𝟙 {α = ℝ})
-                          ∙ Real.norm-eq-abs 𝟙
-                          ∙ abs_of_nonneg (le_trans (rg x).0 (rg x).1)))
-                        (rg x).1))
-                  λ h.
-                    subst (λ z. ‖ z ‖ ≤ ‖ Set.indicator (u ∩ V) (λ _. 𝟙 {α = ℝ}) x ‖) (sym (g0 x h))
-                      (subst (λ z. z ≤ ‖ Set.indicator (u ∩ V) (λ _. 𝟙 {α = ℝ}) x ‖)
-                        (sym (norm-zero {E = ℝ})) (norm_nonneg {E = ℝ} _)) in
-              let fin : ‖ 𝟙 {α = ℝ} ‖ₑ * ⟦ μ ⟧ (u ∩ V) ^ (𝟙 / EnnReal.to_real p) < ⊤ =
-                subst (λ z. z < ⊤)
-                  (sym (
-                    ap (◌* (⟦ μ ⟧ (u ∩ V) ^ (𝟙 / EnnReal.to_real p))) (enorm-one {G = ℝ})
-                    ∙ one-mul (⟦ μ ⟧ (u ∩ V) ^ (𝟙 / EnnReal.to_real p))))
-                  (lt-top_iff_ne-top.1 λ e.
-                    or_elim (EnnReal.rpow-eq-top_iff.0 e)
-                      (λ a.
-                        not-lt.1 EnnReal.to_real_nonneg
-                          (inv-neg''.0 (subst (λ z. z < 𝟘) (one-div (EnnReal.to_real p)) a.1)))
-                      λ b. ne_of_lt hμv b.0) in
-              let hg' : MemLp ⟦ g ⟧ p μ =
-                lt_of_le_of_lt
-                  (e_lp_norm_mono (Continuous.aestrongly_measurable (ContinuousMap.continuous g))
-                    bd1)
-                  (lt_of_le_of_lt
-                    (e_lp_norm-indicator-const-le (𝟙 {α = ℝ}) p
-                      (MeasurableSet.null_measurable_set hvm))
-                    fin) in
-              let mem : MemLp (λ x. ⟦ g ⟧ x • c) p μ = MemLp.smul hg' (MemLp.top-const c) in
-              ∣ (λ x. ⟦ g ⟧ x • c,
-                (Continuous.fun-smul (ContinuousMap.continuous g) Continuous.const,
-                (le_trans
-                  (e_lp_norm_mono
-                    (AeStronglyMeasurable.sub (MemLp.aestrongly_measurable mem) (
-                      AeStronglyMeasurable.indicator AeStronglyMeasurable.const
-                        (IsClosed.measurable_set s_closed)))
-                    bd)
-                  (hη.1 _
-                    (le_trans
-                      (measure_mono (Set.sdiff-subset-sdiff Set.inter-subset_right Set.Subset.rfl))
-                      (le_of_lt hV.1.1.1))
-                    (MeasurableSet.null_measurable_set
-                      (MeasurableSet.diff hvm (IsClosed.measurable_set s_closed)))),
-                (bd0, (le_trans sup Set.inter-subset_left, mem))))) ∣₁
+abbrev pub TendstoInDistributionᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+    {ι : Type ℓ₁} {E : Type ℓ₂} ⦃cE : Coded E⦄ {Ω' : Type ℓ₃} ⦃cΩ' : Coded Ω'⦄ {Ω₀ : ι → Type ℓ₄}
+    ⦃cΩ₀ : (a : ι) → Coded (Ω₀ a)⦄ {m : (i : ι) → MeasurableSpace (Ω₀ i)} {m' : MeasurableSpace Ω'}
+    (mE : MeasurableSpace E) ⦃tE : TopologicalSpace E⦄ ⦃omE : OpensMeasurableSpace E ⦃h = mE⦄⦄
+    (X : (i : ι) → Ω₀ i → E) (l : Filter ι) (Z : Ω' → E) (μ : (i : ι) → Measure⟬ m i ⟭)
+    ⦃pmμ : (i : ι) → IsProbabilityMeasure (μ i)⦄ (μ' : Measure⟬ m' ⟭)
+    ⦃pmμ' : IsProbabilityMeasure μ'⦄
+    → Ω
+TendstoInDistributionᵖ mE X l Z μ μ' = ⟪ TendstoInDistribution mE X l Z μ μ' ⟫
 
-pub mod MemLp where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃norα : NormalSpace α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃r1α : R1Space α⦄
-      ⦃wlcα : WeaklyLocallyCompactSpace α⦄ {μ : Measure α} where
-    -- In a locally compact space, any function in `ℒp` can be approximated by compactly supported
-    -- continuous functions when `p < ∞`, version in terms of `e_lp_norm`.
-    pub exists_HasCompactSupport-e_lp_norm-sub-le :
-        {p : ℝ≥0∞} ⦃regμ : Measure.Regular μ⦄ (hp : p ≢ ∞) {f : α → E} (hf : MemLp f p μ) {ε : ℝ≥0∞}
-        (hε : ε ≢ 𝟘)
-        → ∃ λ (g : α → E).
-          HasCompactSupport g × (e_lp_norm (f - g) p μ ≤ ε × (Continuous g × MemLp g p μ))
-    exists_HasCompactSupport-e_lp_norm-sub-le {p} hp hf hε =
-        obtain
-          (induction_dense hp (λ g. Continuous g × (MemLp g p μ × HasCompactSupport g))
-            (λ c t ht htμ e he. obtain (exists_Lp-half E μ p he) λ δ hδ.
-              obtain (exists_e_lp_norm-indicator-le hp c (ne_of_gt hδ.0)) λ η hη.
-                obtain
-                  (MeasurableSet.exists_IsCompact-IsClosed-sdiff-lt ht (ne_of_lt htμ)
-                    (ne_of_gt (EnnReal.coe-pos.1 hη.0)))
-                  λ s hs. obtain (exists_IsCompact-superset hs.1.0) λ k hk.
-                    obtain
-                      (exists_Continuous-e_lp_norm-sub-le_of_IsClosed hp hs.1.1.0 IsOpen.interior
-                        hk.1 (ne_of_lt (lt_of_le_of_lt (measure_mono hs.0) htμ)) c (ne_of_gt hδ.0))
-                      λ u hu.
-                        let I1 : e_lp_norm (Set.indicator s (λ _. c) - Set.indicator t λ _. c) p μ
-                            ≤ δ =
-                          rw (← e_lp_norm-neg (Set.indicator s (λ _. c) - Set.indicator t λ _. c),
-                              neg-sub {α = α → E}, ← Set.indicator-sdiff hs.0)
-                            (hη.1 _ (le_of_lt hs.1.1.1) (
-                              MeasurableSet.null_measurable_set
-                                (MeasurableSet.diff ht (IsClosed.measurable_set hs.1.1.0)))) in
-                        let q = fun_ext λ x.
-                          sub-add-sub_cancel (u x) (Set.indicator s (λ _. c) x)
-                            (Set.indicator t (λ _. c) x) in
-                        let J = hδ.1 _ _ hu.1.0 I1 in
-                        ∣ (u, (le_of_lt (subst (λ z. e_lp_norm z p μ < e) q J), (hu.0, (hu.1.1.1.1,
-                          HasCompactSupport.intro hk.0 λ x hx. Function.not_mem-support.0 λ m. hx (
-                            Set.Subset.unfold (unfold ◌≤ᵖ◌ in interior-subset) x (
-                              Set.Subset.unfold {s₁ = Function.support u} {s₂ = interior k}
-                                (unfold ◌≤ᵖ◌ in hu.1.1.1.0) x m)))))) ∣₁)
-            (λ u v a b.
-              (Continuous.add a.0 b.0, (add a.1.0 b.1.0, HasCompactSupport.add a.1.1 b.1.1)))
-            hf hε)
-          λ g hg. ∣ (g, (hg.1.1.1, (hg.0, (hg.1.0, hg.1.1.0)))) ∣₁
+pub mod TendstoInDistribution where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} {E : Type ℓ₂} ⦃cE : Coded E⦄ {Ω' : Type ℓ₃} ⦃cΩ' : Coded Ω'⦄
+      {Ω₀ : ι → Type ℓ₄} ⦃cΩ₀ : (a : ι) → Coded (Ω₀ a)⦄ {m : (i : ι) → MeasurableSpace (Ω₀ i)}
+      {m' : MeasurableSpace Ω'} {mE : MeasurableSpace E} ⦃tE : TopologicalSpace E⦄
+      ⦃omE : OpensMeasurableSpace E ⦃h = mE⦄⦄ {X : (i : ι) → Ω₀ i → E} {l : Filter ι} {Z : Ω' → E}
+      {μ : (i : ι) → Measure⟬ m i ⟭} ⦃pmμ : (i : ι) → IsProbabilityMeasure (μ i)⦄
+      {μ' : Measure⟬ m' ⟭} ⦃pmμ' : IsProbabilityMeasure μ'⦄ where
+    instance abbrev pub encodes : Enc (TendstoInDistribution mE X l Z μ μ')
+    encodes = by_prf λ x _ _. x
 
-    -- In a locally compact space, any function in `ℒp` can be approximated by compactly supported
-    -- continuous functions when 0 < p < ∞, version in terms of `∫`.
-    pub exists_HasCompactSupport-integral-rpow-sub-le :
-        ⦃regμ : Measure.Regular μ⦄ {p : ℝ} (hp : 𝟘 < p) {f : α → E}
-        (hf : MemLp f (EnnReal.of_real p) μ) {ε : ℝ} (hε : 𝟘 < ε)
-        → ∃ λ (g : α → E).
-          HasCompactSupport g
-          × (∫∂ μ (λ x. ‖ f x - g x ‖ ^ p) ≤ ε × (Continuous g × MemLp g (EnnReal.of_real p) μ))
-    unfolding EnnReal.of_real ◌≤ᵖ◌
-    exists_HasCompactSupport-integral-rpow-sub-le {p} hp {f} hf {ε} hε =
-        let I = Real.rpow-pos_of_pos hε (𝟙 / p) in
-        let A : EnnReal.of_real (ε ^ (𝟙 / p)) ≢ 𝟘 =
-          simp (EnnReal.of_real-eq-zero, not-le {α = ℝ} {a = _}) I in
-        let B : EnnReal.of_real p ≢ 𝟘 = simp (EnnReal.of_real-eq-zero, not-le {α = ℝ} {a = _}) hp in
-        obtain (exists_HasCompactSupport-e_lp_norm-sub-le EnnReal.coe-ne-top hf A)
-          λ g (g_support, (hg, (g_cont, g_mem))).
-            let hg' : e_lp_norm (f - g) (EnnReal.of_real p) μ ≤ EnnReal.of_real (ε ^ (𝟙 / p)) =
-              hg in
-            ∣ (g, (g_support,
-              ((Real.rpow-le-rpow_iff
-                  (integral_nonneg {E = ℝ}
-                    (in_all λ x. Real.rpow_nonneg (norm_nonneg ((f - g) x)) p))
-                  (le_of_lt hε) (inv-pos.1 hp)).0
-                (rw (EnnReal.to_real-of_real (le_of_lt hp), one-div p) at
-                  ((EnnReal.of_real-le-of_real_iff (le_of_lt I)).0 (
-                    rw (e_lp_norm-eq-integral-rpow-norm B EnnReal.coe-ne-top (sub hf g_mem)) at
-                      hg'))),
-              (g_cont, g_mem)))) ∣₁
+    instance pub mere : Mere (TendstoInDistribution mE X l Z μ μ')
+    mere = Root.mere λ x _ _. x
 
-pub mod Integrable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃norα : NormalSpace α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃r1α : R1Space α⦄
-      ⦃wlcα : WeaklyLocallyCompactSpace α⦄ {μ : Measure α} ⦃regμ : Measure.Regular μ⦄ {f : α → E}
-      (hf : Integrable f μ) where
-    -- In a locally compact space, any integrable function can be approximated by compactly
-    -- supported continuous functions, version in terms of `∫⁻`.
-    pub exists_HasCompactSupport-lintegral-sub-le : {ε : ℝ≥0∞} (hε : ε ≢ 𝟘)
-        → ∃ λ (g : α → E).
-          HasCompactSupport g × (∫⁻∂ μ (λ x. ‖ f x - g x ‖ₑ) ≤ ε × (Continuous g × Integrable g μ))
-    exists_HasCompactSupport-lintegral-sub-le hε =
-        obtain
-          (MemLp.exists_HasCompactSupport-e_lp_norm-sub-le EnnReal.one-ne-top
-            (MemLp.one_iff_Integrable.1 hf) hε)
-          λ g h. ∣ (g, (h.0,
-            (rw
-              (e_lp_norm-one-eq-lintegral-enorm (MemLp.aestrongly_measurable
-                  (MemLp.sub (MemLp.one_iff_Integrable.1 hf) h.1.1.1)))
-              at h.1.0,
-            (h.1.1.0, MemLp.one_iff_Integrable.0 h.1.1.1)))) ∣₁
+    pub mk :
+        (forall_aemeasurable : (i : ι) → AeMeasurable ⦃msβ = mE⦄ (X i) (μ i))
+        (aemeasurable_limit : AeMeasurable ⦃msβ = mE⦄ Z μ')
+        (tendsto : let instance im' = m' in
+          let instance imE = mE in
+          Tendsto
+            (λ n.
+              let instance j = m n in
+              ⇑ (Measure.map (X n) (μ n), enc (is_probability_measure_map ⦃pmμ = pmμ n⦄ {f = X n})))
+            l
+            (𝓝 (
+              ⇑ {F = ProbabilityMeasure E}
+                (Measure.map Z μ', enc (is_probability_measure_map {μ = μ'} {f = Z})))))
+        → TendstoInDistribution mE X l Z μ μ'
+    mk forall_aemeasurable aemeasurable_limit tendsto = record {
+      forall_aemeasurable' = forall_aemeasurable;
+      aemeasurable_limit' = aemeasurable_limit;
+      tendsto' = tendsto;
+    }
 
-    -- In a locally compact space, any integrable function can be approximated by compactly
-    -- supported continuous functions, version in terms of `∫`.
-    pub exists_HasCompactSupport-integral-sub-le : {ε : ℝ} (hε : 𝟘 < ε)
-        → ∃ λ (g : α → E).
-          HasCompactSupport g × (∫∂ μ (λ x. ‖ f x - g x ‖) ≤ ε × (Continuous g × Integrable g μ))
-    exists_HasCompactSupport-integral-sub-le hε =
-        simp (← MemLp.one_iff_Integrable, ← EnnReal.of_real-one, ∥∥₁_congr)
-          (via
-            (MemLp.exists_HasCompactSupport-integral-rpow-sub-le
-              (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-              (simp (← MemLp.one_iff_Integrable, ← EnnReal.of_real-one) at hf) hε)
-            (simp (EnnReal.of_real-one, Real.rpow-one)))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {Ω' : Type ℓ₃}
+      ⦃cΩ' : Coded Ω'⦄ {Ω₀ : ι → Type ℓ₄} ⦃cΩ₀ : (a : ι) → Coded (Ω₀ a)⦄
+      ⦃m : (i : ι) → MeasurableSpace (Ω₀ i)⦄ ⦃m' : MeasurableSpace Ω'⦄ ⦃mE : MeasurableSpace E⦄
+      ⦃tE : TopologicalSpace E⦄ where
+    mod _ ⦃omE : OpensMeasurableSpace E⦄ {X : (i : ι) → Ω₀ i → E} {l : Filter ι} {Z : Ω' → E}
+        {μ : (i : ι) → Measure (Ω₀ i)} ⦃pmμ : (i : ι) → IsProbabilityMeasure (μ i)⦄
+        {μ' : Measure Ω'} ⦃pmμ' : IsProbabilityMeasure μ'⦄
+        (h : TendstoInDistribution mE X l Z μ μ') where
+      pub forall_AeMeasurable : (i : ι) → AeMeasurable (X i) (μ i)
+      forall_AeMeasurable = h.forall_aemeasurable'
 
-pub mod MemLp where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃norα : NormalSpace α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {μ : Measure α} where
-    -- Any function in `ℒp` can be approximated by bounded continuous functions when `p < ∞`,
-    -- version in terms of `e_lp_norm`.
-    pub exists_bounded_continuous-e_lp_norm-sub-le :
-        {p : ℝ≥0∞} ⦃wrμ : Measure.WeaklyRegular μ⦄ (hp : p ≢ ∞) {f : α → E} (hf : MemLp f p μ)
-        {ε : ℝ≥0∞} (hε : ε ≢ 𝟘)
-        → ∃ λ (g : α →ᵇ E). e_lp_norm (f - ⟦ g ⟧) p μ ≤ ε × MemLp ⟦ g ⟧ p μ
-    unfolding BoundedContinuousFunction.of_normed_add_comm_group DFunLike.coe
-    exists_bounded_continuous-e_lp_norm-sub-le {p} hp hf hε =
-        obtain
-          (induction_dense hp (λ g. Continuous g × (MemLp g p μ × ∃ λ C. (x : α) → ‖ g x ‖ ≤ C))
-            (λ c t ht htμ e he. obtain (exists_Lp-half E μ p he) λ δ hδ.
-              obtain (exists_e_lp_norm-indicator-le hp c (ne_of_gt hδ.0)) λ η hη.
-                obtain
-                  (MeasurableSet.exists_IsClosed-sdiff-lt {μ = μ} ht (ne_of_lt htμ)
-                    (ne_of_gt (EnnReal.coe-pos.1 hη.0)))
-                  λ s hs.
-                    obtain
-                      (exists_Continuous-e_lp_norm-sub-le_of_IsClosed hp hs.1.0 IsOpen.univ
-                        (Set.subset-univ s)
-                        (ne_of_lt (lt_of_le_of_lt (measure_mono {μ = μ} hs.0) htμ)) c
-                        (ne_of_gt hδ.0))
-                      λ u hu.
-                        let I1 : e_lp_norm (Set.indicator s (λ _. c) - Set.indicator t λ _. c) p μ
-                            ≤ δ =
-                          rw (← e_lp_norm-neg (Set.indicator s (λ _. c) - Set.indicator t λ _. c),
-                              neg-sub {α = α → E}, ← Set.indicator-sdiff hs.0)
-                            (hη.1 _ (le_of_lt hs.1.1) (
-                              MeasurableSet.null_measurable_set
-                                (MeasurableSet.diff ht (IsClosed.measurable_set hs.1.0)))) in
-                        let q = fun_ext λ x.
-                          sub-add-sub_cancel (u x) (Set.indicator s (λ _. c) x)
-                            (Set.indicator t (λ _. c) x) in
-                        let J = hδ.1 _ _ hu.1.0 I1 in
-                        ∣ (u, (le_of_lt (subst (λ z. e_lp_norm z p μ < e) q J), (hu.0, (hu.1.1.1.1,
-                          ∣ (‖ c ‖, hu.1.1.0) ∣₁)))) ∣₁)
-            (λ u v a b. (Continuous.add a.0 b.0, (add a.1.0 b.1.0,
-              obtain a.1.1 λ C hC. obtain b.1.1 λ D hD.
-                ∣ (C + D, λ x. le_trans (norm-add-le (u x) (v x)) (add-le-add (hC x) (hD x))) ∣₁)))
-            hf hε)
-          λ g hg. obtain hg.1.1.1 λ C hC.
-            ∣ (BoundedContinuousFunction.of_normed_add_comm_group g hg.1.0 C hC, (hg.0,
-              hg.1.1.0)) ∣₁
+      pub AeMeasurable-limit : AeMeasurable Z μ'
+      AeMeasurable-limit = dec h.aemeasurable_limit'
 
-    -- Any function in `ℒp` can be approximated by bounded continuous functions when 0 < p < ∞,
-    -- version in terms of `∫`.
-    pub exists_bounded_continuous-integral-rpow-sub-le :
-        ⦃wrμ : Measure.WeaklyRegular μ⦄ {p : ℝ} (hp : 𝟘 < p) {f : α → E}
-        (hf : MemLp f (EnnReal.of_real p) μ) {ε : ℝ} (hε : 𝟘 < ε)
-        → ∃ λ (g : α →ᵇ E).
-          ∫∂ μ (λ x. ‖ f x - ⟦ g ⟧ x ‖ ^ p) ≤ ε × MemLp ⟦ g ⟧ (EnnReal.of_real p) μ
-    unfolding EnnReal.of_real ◌≤ᵖ◌
-    exists_bounded_continuous-integral-rpow-sub-le {p} hp {f} hf {ε} hε =
-        let I = Real.rpow-pos_of_pos hε (𝟙 / p) in
-        let A : EnnReal.of_real (ε ^ (𝟙 / p)) ≢ 𝟘 =
-          simp (EnnReal.of_real-eq-zero, not-le {α = ℝ} {a = _}) I in
-        let B : EnnReal.of_real p ≢ 𝟘 = simp (EnnReal.of_real-eq-zero, not-le {α = ℝ} {a = _}) hp in
-        obtain (exists_bounded_continuous-e_lp_norm-sub-le EnnReal.coe-ne-top hf A) λ g (hg, g_mem).
-          let hg' : e_lp_norm (f - ⟦ g ⟧) (EnnReal.of_real p) μ ≤ EnnReal.of_real (ε ^ (𝟙 / p)) =
-            hg in
-          ∣ (g,
-            ((Real.rpow-le-rpow_iff
-                (integral_nonneg {E = ℝ}
-                  (in_all λ x. Real.rpow_nonneg (norm_nonneg ((f - ⟦ g ⟧) x)) p))
-                (le_of_lt hε) (inv-pos.1 hp)).0
-              (rw (EnnReal.to_real-of_real (le_of_lt hp), one-div p) at
-                ((EnnReal.of_real-le-of_real_iff (le_of_lt I)).0 (
-                  rw (e_lp_norm-eq-integral-rpow-norm B EnnReal.coe-ne-top (sub hf g_mem)) at
-                    hg'))),
-            g_mem)) ∣₁
+      pub tendsto :
+          Tendsto
+            (λ n.
+              ⇑ (Measure.map (X n) (μ n), enc (is_probability_measure_map ⦃pmμ = pmμ n⦄ {f = X n})))
+            l
+            (𝓝 (
+              ⇑ {F = ProbabilityMeasure E}
+                (Measure.map Z μ', enc (is_probability_measure_map {μ = μ'} {f = Z}))))
+      tendsto = dec h.tendsto'
 
-pub mod Integrable where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃norα : NormalSpace α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {μ : Measure α}
-      ⦃wrμ : Measure.WeaklyRegular μ⦄ {f : α → E} (hf : Integrable f μ) where
-    -- Any integrable function can be approximated by bounded continuous functions,
-    -- version in terms of `∫⁻`.
-    pub exists_bounded_continuous-lintegral-sub-le : {ε : ℝ≥0∞} (hε : ε ≢ 𝟘)
-        → ∃ λ (g : α →ᵇ E). ∫⁻∂ μ (λ x. ‖ f x - ⟦ g ⟧ x ‖ₑ) ≤ ε × Integrable ⟦ g ⟧ μ
-    exists_bounded_continuous-lintegral-sub-le hε =
-        obtain
-          (MemLp.exists_bounded_continuous-e_lp_norm-sub-le EnnReal.one-ne-top
-            (MemLp.one_iff_Integrable.1 hf) hε)
-          λ g h. ∣ (g,
-            (rw
-              (e_lp_norm-one-eq-lintegral-enorm (MemLp.aestrongly_measurable
-                  (MemLp.sub (MemLp.one_iff_Integrable.1 hf) h.1)))
-              at h.0,
-            MemLp.one_iff_Integrable.0 h.1)) ∣₁
+    pub iff_forall_integral-RcLike-Tendsto {ℓ₅} :
+        {μ : (i : ι) → Measure (Ω₀ i)} ⦃pmμ : (i : ι) → IsProbabilityMeasure (μ i)⦄
+        {μ' : Measure Ω'} ⦃pmμ' : IsProbabilityMeasure μ'⦄ {X : (i : ι) → Ω₀ i → E} {Z : Ω' → E}
+        {l : Filter ι} (𝕜 : Type ℓ₅) ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃omE : OpensMeasurableSpace E⦄
+        (hX : (i : ι) → AeMeasurable (X i) (μ i)) (hZ : AeMeasurable Z μ')
+        → TendstoInDistribution mE X l Z μ μ' ↔ (
+            (f : E →ᵇ 𝕜)
+            → Tendsto (λ i. ∫∂ (μ i) λ ω. ⟦ f ⟧ (X i ω)) l (𝓝 (∫∂ μ' λ ω. ⟦ f ⟧ (Z ω))))
+    unfolding ProbabilityMeasure.to_measure
+    iff_forall_integral-RcLike-Tendsto {μ} {μ'} {X} {Z} 𝕜 hX hZ =
+        let h_map : (i : ι) (f : E →ᵇ 𝕜)
+            → ∫∂ (Measure.map (X i) (μ i)) ⟦ f ⟧ ≡ ∫∂ (μ i) λ ω. ⟦ f ⟧ (X i ω) =
+          λ i f. integral-map (hX i) (Continuous.aestrongly_measurable (map-Continuous f)) in
+        let h_map' : (f : E →ᵇ 𝕜) → ∫∂ (Measure.map Z μ') ⟦ f ⟧ ≡ ∫∂ μ' λ ω. ⟦ f ⟧ (Z ω) =
+          λ f. integral-map hZ (Continuous.aestrongly_measurable (map-Continuous f)) in
+        (λ h f.
+            let hf =
+              (ProbabilityMeasure.Tendsto-iff_forall_integral-RcLike-Tendsto 𝕜).0 h.tendsto' f in
+            simp (h_map, h_map') at hf,
+          λ h. mk hX hZ (
+            (ProbabilityMeasure.Tendsto-iff_forall_integral-RcLike-Tendsto 𝕜).1
+              λ f. simp (h_map, h_map') (h f)))
 
-    -- Any integrable function can be approximated by bounded continuous functions,
-    -- version in terms of `∫`.
-    pub exists_bounded_continuous-integral-sub-le : {ε : ℝ} (hε : 𝟘 < ε)
-        → ∃ λ (g : α →ᵇ E). ∫∂ μ (λ x. ‖ f x - ⟦ g ⟧ x ‖) ≤ ε × Integrable ⟦ g ⟧ μ
-    exists_bounded_continuous-integral-sub-le hε =
-        simp (← MemLp.one_iff_Integrable, ← EnnReal.of_real-one, ∥∥₁_congr)
-          (via
-            (MemLp.exists_bounded_continuous-integral-rpow-sub-le
-              (zero-lt-one ⦃h = NeZero.char_zero_one⦄)
-              (simp (← MemLp.one_iff_Integrable, ← EnnReal.of_real-one) at hf) hε)
-            (simp Real.rpow-one))
+  pub const {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ {Ω' : Type μ} ⦃cΩ' : Coded Ω'⦄
+      ⦃m' : MeasurableSpace Ω'⦄ ⦃mE : MeasurableSpace E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃omE : OpensMeasurableSpace E⦄ {μ' : Measure Ω'} ⦃pmμ' : IsProbabilityMeasure μ'⦄ {Z : Ω' → E}
+      {l : Filter ι} (hZ : AeMeasurable Z μ')
+      → TendstoInDistribution mE (λ _. Z) l Z (λ _. μ') μ'
+  const hZ = mk (λ _. hZ) hZ Tendsto.const-nhds
 
-pub mod Lp where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃norα : NormalSpace α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ (E : Type κ) ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ (μ : Measure α) ⦃nE : NormedSpace ℝ E⦄
-      ⦃scteαE : SecondCountableTopologyEither α E⦄ {p : ℝ≥0∞} ⦃hp' : Fact (𝟙 ≤ᵖ p)⦄ (hp : p ≢ ∞)
-      ⦃wrμ : Measure.WeaklyRegular μ⦄ where
-    -- A function in `Lp` can be approximated in `Lp` by continuous functions.
-    pub bounded_continuous_function-Dense : Dense ⟦ bounded_continuous_function E p μ ⟧
-    unfolding AddMonoidHom.range AddSubgroup.add_subgroup_of AddSubgroup.comap AddSubgroup.copy
-        AddSubgroup.subtype BoundedContinuousFunction.to_continuous_map_add_monoid_hom
-        ContinuousMap.to_ae_eq_fun ContinuousMap.to_ae_eq_fun_add_hom DFunLike.coe Denseᵖ
-        bounded_continuous_function MemLp.to_lp Set.range
-    bounded_continuous_function-Dense = in_all λ f.
-        (mem-closure_iff_nhds-basis Metric.nhds-basis-closed_eball).1 λ _ hε.
-          obtain (MemLp.exists_bounded_continuous-e_lp_norm-sub-le hp (mem_lp f) (ne_of_gt hε))
-            λ g (hg, g_mem). ∣ (MemLp.to_lp ⟦ g ⟧ g_mem,
-              (unfold Set SetLike.coe ◌∈ᵖ◌ in in_ex g in_refl,
-              Metric.mem-closed_eball'.1
-                (rw (← to_lp-coe_fn f (mem_lp f), edist-to_lp-to_lp) hg))) ∣₁
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {Ω' : Type ℓ₃}
+      ⦃cΩ' : Coded Ω'⦄ {Ω₀ : ι → Type ℓ₄} ⦃cΩ₀ : (a : ι) → Coded (Ω₀ a)⦄
+      ⦃m : (i : ι) → MeasurableSpace (Ω₀ i)⦄ ⦃m' : MeasurableSpace Ω'⦄ ⦃mE : MeasurableSpace E⦄
+      ⦃tE : TopologicalSpace E⦄ ⦃omE : OpensMeasurableSpace E⦄ {μ : (i : ι) → Measure (Ω₀ i)}
+      ⦃pmμ : (i : ι) → IsProbabilityMeasure (μ i)⦄ {μ' : Measure Ω'}
+      ⦃pmμ' : IsProbabilityMeasure μ'⦄ {X : (i : ι) → Ω₀ i → E} where
+    pub of_IdentDistrib :
+        {Z : Ω' → E} {l : Filter ι} (i : ι) (hX : (j : ι) → IdentDistrib (X i) (X j) (μ i) (μ j))
+        (hZ : IdentDistrib (X i) Z (μ i) μ')
+        → TendstoInDistribution mE X l Z μ μ'
+    unfolding ProbabilityMeasure
+    of_IdentDistrib {l} i hX hZ =
+        mk (λ j. IdentDistrib.AeMeasurable-snd (hX j)) (IdentDistrib.AeMeasurable-snd hZ)
+          (ct λ j. sym (IdentDistrib.map-eq (hX j)) ∙ IdentDistrib.map-eq hZ)
+      where
+        pm : (x y : ProbabilityMeasure E) → x.0 ≡ y.0 → x ≡ y
+        pm x y e =
+            subst (λ b. (hb : El (IsProbabilityMeasureᵖ b)) → Path (ProbabilityMeasure E) x (b, hb))
+              e (λ _. refl) y.1
 
-    -- A function in `Lp` can be approximated in `Lp` by continuous functions.
-    pub bounded_continuous_function-topological_closure :
-        AddSubgroup.topological_closure (bounded_continuous_function E p μ) ≡ ⊤
-    unfolding AddSubgroup.topological_closure SetLike.coe
-    bounded_continuous_function-topological_closure =
-        SetLike.ext' (Dense.closure-eq bounded_continuous_function-Dense)
+        ct : {A : ι → ProbabilityMeasure E} {q : ProbabilityMeasure E}
+            → ((j : ι) → (A j).0 ≡ q.0)
+            → Tendsto A l (𝓝 q)
+        ct {A} {q} e =
+            subst (λ H. Tendsto H l (𝓝 q)) (fun_ext λ j. sym (pm (A j) q (e j))) Tendsto.const-nhds
 
-pub mod BoundedContinuousFunction where
-  pub to_lp-DenseRange {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃norα : NormalSpace α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ (E : Type ℓ₂) ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ (μ : Measure α) ⦃scteαE : SecondCountableTopologyEither α E⦄
-      {p : ℝ≥0∞} ⦃i : Fact (𝟙 ≤ᵖ p)⦄ (𝕜 : Type ℓ₃) ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ ⦃nE : NormedSpace ℝ E⦄
-      ⦃wrμ : Measure.WeaklyRegular μ⦄ ⦃fmμ : IsFiniteMeasure μ⦄ (hp : p ≢ ∞)
-      → DenseRange ⟦ to_lp {E = E} p μ 𝕜 ⟧
-  unfolding DFunLike.coe DenseRangeᵖ LinearMap.range Submodule.copy
-  to_lp-DenseRange E μ {p} 𝕜 hp =
-      rw (← range-to_lp p μ {𝕜 = 𝕜}) at (Lp.bounded_continuous_function-Dense E μ hp)
+    pub congr :
+        {Y : (i : ι) → Ω₀ i → E} {Z : Ω' → E} {l : Filter ι} {T : Ω' → E}
+        (hXY : (i : ι) → X i =ᵐ⟨ μ i ⟩ Y i) (hZT : Z =ᵐ⟨ μ' ⟩ T)
+        (h : TendstoInDistribution mE X l Z μ μ')
+        → TendstoInDistribution mE Y l T μ μ'
+    unfolding ProbabilityMeasure
+    congr {l} hXY hZT h =
+        mk (λ i. AeMeasurable.congr (h.forall_aemeasurable' i) (hXY i))
+          (AeMeasurable.congr h.aemeasurable_limit' hZT)
+          (ct h.tendsto' (λ j. Measure.map_congr (hXY j)) (Measure.map_congr hZT))
+      where
+        pm : (x y : ProbabilityMeasure E) → x.0 ≡ y.0 → x ≡ y
+        pm x y e =
+            subst (λ b. (hb : El (IsProbabilityMeasureᵖ b)) → Path (ProbabilityMeasure E) x (b, hb))
+              e (λ _. refl) y.1
 
-pub mod ContinuousMap where
-  -- Continuous functions are dense in `Lp`, 1 ≤ p < ∞. This theorem assumes that
-  -- the domain is a compact space because otherwise `ContinuousMap.to_lp` is undefined. Use
-  -- `BoundedContinuousFunction.to_lp-DenseRange` if the domain is not a compact space.
-  pub to_lp-DenseRange {ℓ₁ ℓ₂ ℓ₃} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃norα : NormalSpace α⦄
-      ⦃msα : MeasurableSpace α⦄ ⦃borelα : BorelSpace α⦄ (E : Type ℓ₂) ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ (μ : Measure α) ⦃scteαE : SecondCountableTopologyEither α E⦄
-      {p : ℝ≥0∞} ⦃i : Fact (𝟙 ≤ᵖ p)⦄ (𝕜 : Type ℓ₃) ⦃c𝕜 : Coded 𝕜⦄ ⦃r𝕜 : NormedRing 𝕜⦄
-      ⦃mod𝕜E : Module 𝕜 E⦄ ⦃bsm𝕜E : IsBoundedSMul 𝕜 E⦄ ⦃nE : NormedSpace ℝ E⦄
-      ⦃cptα : CompactSpace α⦄ ⦃wrμ : Measure.WeaklyRegular μ⦄ ⦃fmμ : IsFiniteMeasure μ⦄ (hp : p ≢ ∞)
-      → DenseRange ⟦ to_lp {E = E} p μ 𝕜 ⟧
-  unfolding AddEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
-      add_equiv_bounded_of_compact linear_isometry_bounded_of_compact to_lp DFunLike.coe DenseRangeᵖ
-      LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.to_continuous_linear_equiv
-      LinearIsometryEquiv.to_linear_isometry Set Set.range ◌∈ᵖ◌
-  to_lp-DenseRange E μ 𝕜 hp =
-      Dense.mono (Set.range-subset_iff.1 λ f. in_ex f.to_continuous_map in_refl)
-        (BoundedContinuousFunction.to_lp-DenseRange E μ 𝕜 hp)
+        ct : {A B : ι → ProbabilityMeasure E} {p q : ProbabilityMeasure E}
+            → Tendsto A l (𝓝 p)
+            → ((j : ι) → (A j).0 ≡ (B j).0)
+            → p.0 ≡ q.0
+            → Tendsto B l (𝓝 q)
+        ct {A} {B} {p} {q} t e e' =
+            subst (λ H. Tendsto H l (𝓝 q)) (fun_ext λ j. pm (A j) (B j) (e j))
+              (subst (λ r. Tendsto A l (𝓝 r)) (pm p q e') t)
+
+  pub of_IsEmpty-opens_measurable_space {ℓ₂} :
+      (E : Type ℓ₂) ⦃cE : Coded E⦄ ⦃mE : MeasurableSpace E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃empE : IsEmpty E⦄
+      → OpensMeasurableSpace E
+  of_IsEmpty-opens_measurable_space E =
+      let instance iempE = MeasurableSingletonClass.to_discrete_measurable_space {α = E} in
+      BorelSpace.opens_measurable
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {Ω' : Type ℓ₃}
+      ⦃cΩ' : Coded Ω'⦄ where
+    pub of_IsEmpty {ℓ₄} :
+        {Ω₀ : ι → Type ℓ₄} ⦃cΩ₀ : (a : ι) → Coded (Ω₀ a)⦄ ⦃m : (i : ι) → MeasurableSpace (Ω₀ i)⦄
+        ⦃m' : MeasurableSpace Ω'⦄ ⦃mE : MeasurableSpace E⦄ ⦃tE : TopologicalSpace E⦄
+        ⦃empE : IsEmpty E⦄ {μ : (i : ι) → Measure (Ω₀ i)}
+        ⦃pmμ : (i : ι) → IsProbabilityMeasure (μ i)⦄ {μ' : Measure Ω'}
+        ⦃pmμ' : IsProbabilityMeasure μ'⦄ {X : (i : ι) → Ω₀ i → E} {Z : Ω' → E} {l : Filter ι}
+        → TendstoInDistribution mE ⦃omE = of_IsEmpty-opens_measurable_space E⦄ X l Z μ μ'
+    unfolding ProbabilityMeasure
+    of_IsEmpty {X} {Z} {l} =
+        let instance ihE = MeasurableSingletonClass.to_discrete_measurable_space {α = E} in
+        record {
+          forall_aemeasurable' =
+              λ i. Measurable.aemeasurable (Measurable.of_Subsingleton_codomain (X i));
+          aemeasurable_limit' = Measurable.aemeasurable (Measurable.of_Subsingleton_codomain Z);
+          tendsto' = t _ _;
+        }
+      where
+        t : ⦃o : OpensMeasurableSpace E⦄ (f : ι → ProbabilityMeasure E) (y : ProbabilityMeasure E)
+            → Tendsto f l (𝓝 y)
+        t f y =
+            subst (λ g. Tendsto g l (𝓝 y))
+              (fun_ext λ n. Subtype.ext (Subsingleton.elim y.0 (f n).0)) Tendsto.const-nhds
+
+    pub unique {ℓ₄ ℓ₅} :
+        {Ω'' : Type ℓ₄} ⦃cΩ'' : Coded Ω''⦄ {Ω₀ : ι → Type ℓ₅} ⦃cΩ₀ : (a : ι) → Coded (Ω₀ a)⦄
+        ⦃m : (i : ι) → MeasurableSpace (Ω₀ i)⦄ ⦃m' : MeasurableSpace Ω'⦄ ⦃m'' : MeasurableSpace Ω''⦄
+        ⦃mE : MeasurableSpace E⦄ ⦃tE : TopologicalSpace E⦄ ⦃oacE : HasOuterApproxClosed E⦄
+        ⦃borelE : BorelSpace E⦄ {μ : (i : ι) → Measure (Ω₀ i)}
+        ⦃pmμ : (i : ι) → IsProbabilityMeasure (μ i)⦄ {μ' : Measure Ω'}
+        ⦃pmμ' : IsProbabilityMeasure μ'⦄ {μ'' : Measure Ω''} ⦃pmμ'' : IsProbabilityMeasure μ''⦄
+        {l : Filter ι} (X : (i : ι) → Ω₀ i → E) {Z : Ω' → E} {W : Ω'' → E} ⦃nel : NeBot l⦄
+        (h1 : TendstoInDistribution mE X l Z μ μ') (h2 : TendstoInDistribution mE X l W μ μ'')
+        → Measure.map Z μ' ≡ Measure.map W μ''
+    unfolding ProbabilityMeasure
+    unique X h1 h2 = ap (λ p. p.0) (Tendsto.nhds_unique (tendsto h1) (tendsto h2))
+
+    -- **Continuous mapping theorem**: if `X n` tends to `Z` in distribution and `g` is continuous,
+    -- then `g ∘ X n` tends to `g ∘ Z` in distribution.
+    pub Continuous-comp {ℓ₄ ℓ₅} :
+        {Ω₀ : ι → Type ℓ₄} ⦃cΩ₀ : (a : ι) → Coded (Ω₀ a)⦄ ⦃m : (i : ι) → MeasurableSpace (Ω₀ i)⦄
+        ⦃m' : MeasurableSpace Ω'⦄ ⦃mE : MeasurableSpace E⦄ ⦃tE : TopologicalSpace E⦄ {F : Type ℓ₅}
+        ⦃cF : Coded F⦄ ⦃omE : OpensMeasurableSpace E⦄ ⦃tF : TopologicalSpace F⦄
+        ⦃msF : MeasurableSpace F⦄ ⦃borelF : BorelSpace F⦄ {μ : (i : ι) → Measure (Ω₀ i)}
+        ⦃pmμ : (i : ι) → IsProbabilityMeasure (μ i)⦄ {μ' : Measure Ω'}
+        ⦃pmμ' : IsProbabilityMeasure μ'⦄ {X : (i : ι) → Ω₀ i → E} {Z : Ω' → E} {l : Filter ι}
+        {g : E → F} (hg : Continuous g) (h : TendstoInDistribution mE X l Z μ μ')
+        → TendstoInDistribution msF (λ n. g ∘ X n) l (g ∘ Z) μ μ'
+    unfolding ProbabilityMeasure.map
+    Continuous-comp {Ω₀} {F} {l} hg h =
+        mk (λ n. Measurable.comp-AeMeasurable (Continuous.measurable hg) (h.forall_aemeasurable' n))
+          (Measurable.comp-AeMeasurable (Continuous.measurable hg) h.aemeasurable_limit')
+          (ct (ProbabilityMeasure.Tendsto-map_of_Tendsto_of_Continuous _ _ h.tendsto' hg)
+            (λ j.
+              unfold ProbabilityMeasure.to_measure in
+              AeMeasurable.map-map_of_AeMeasurable (Continuous.aemeasurable hg)
+                (h.forall_aemeasurable' j))
+            unfold ProbabilityMeasure.to_measure in
+              AeMeasurable.map-map_of_AeMeasurable (Continuous.aemeasurable hg)
+                h.aemeasurable_limit')
+      where
+        pm : (x y : ProbabilityMeasure F) → x.0 ≡ y.0 → x ≡ y
+        pm x y e = subst (λ b. (hb : El (IsProbabilityMeasureᵖ b)) → x ≡ (b, hb)) e (λ _. refl) y.1
+
+        ct : {A B : ι → ProbabilityMeasure F} {p q : ProbabilityMeasure F}
+            → Tendsto A l (𝓝 p)
+            → ((j : ι) → (A j).0 ≡ (B j).0)
+            → p.0 ≡ q.0
+            → Tendsto B l (𝓝 q)
+        ct {A} {B} {p} {q} t e e' =
+            subst (λ H. Tendsto H l (𝓝 q)) (fun_ext λ j. pm (A j) (B j) (e j))
+              (subst (λ r. Tendsto A l (𝓝 r)) (pm p q e') t)
+
+  -- Almost sure convergence implies convergence in distribution.
+  pub of_ae-Tendsto {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ {Ω' : Type μ} ⦃cΩ' : Coded Ω'⦄
+      ⦃m' : MeasurableSpace Ω'⦄ ⦃mE : MeasurableSpace E⦄ ⦃tE : TopologicalSpace E⦄
+      ⦃omE : OpensMeasurableSpace E⦄ {μ' : Measure Ω'} ⦃pmμ' : IsProbabilityMeasure μ'⦄ {Z : Ω' → E}
+      {l : Filter ι} ⦃cgl : Filter.IsCountablyGenerated l⦄ {X : ι → Ω' → E}
+      (hX₁ : (i : ι) → AeMeasurable (X i) μ') (hZ : AeMeasurable Z μ')
+      (hX₂ : ∀ᵐ μ' λ (ω : Ω'). Tendstoᵖ (λ i. X i ω) l (𝓝 (Z ω)))
+      → TendstoInDistribution mE X l Z (λ _. μ') μ'
+  unfolding ProbabilityMeasure ProbabilityMeasure.to_measure
+  of_ae-Tendsto {μ'} {Z} {l} {X} hX₁ hZ hX₂ = record {
+    forall_aemeasurable' = hX₁;
+    aemeasurable_limit' = hZ;
+    tendsto' = ProbabilityMeasure.Tendsto-iff_forall_lintegral-Tendsto.1 λ f.
+        let e1 : (λ i. ∫⁻∂ μ' λ a. ↑ℝ≥0∞ (⟦ f ⟧ (X i a)))
+            ≡ (λ i. ∫⁻∂ (Measure.map (X i) μ') λ ω. ↑ℝ≥0∞ (⟦ f ⟧ ω)) =
+          fun_ext λ i. sym (
+            lintegral-map'
+              (AeMeasurable.coe-NnReal-EnnReal (Continuous.aemeasurable
+                  (BoundedContinuousFunction.continuous f)))
+              (hX₁ i)) in
+        let e2 : (∫⁻∂ μ' λ a. ↑ℝ≥0∞ (⟦ f ⟧ (Z a))) ≡ (∫⁻∂ (Measure.map Z μ') λ ω. ↑ℝ≥0∞ (⟦ f ⟧ ω)) =
+          sym (
+            lintegral-map'
+              (AeMeasurable.coe-NnReal-EnnReal (Continuous.aemeasurable
+                  (BoundedContinuousFunction.continuous f)))
+              hZ) in
+        subst (λ F. Tendsto F l (𝓝 (∫⁻∂ (Measure.map Z μ') λ ω. ↑ℝ≥0∞ (⟦ f ⟧ ω)))) e1
+          (subst (λ c. Tendsto (λ i. ∫⁻∂ μ' λ a. ↑ℝ≥0∞ (⟦ f ⟧ (X i a))) l (𝓝 c)) e2
+            (Tendsto.lintegral-Filter_of_dominated_convergence' (λ _. edist 𝟘 f)
+              (Eventually.of_forall λ n. AeMeasurable.coe-NnReal-EnnReal (
+                Measurable.comp-AeMeasurable'
+                  (Continuous.measurable (BoundedContinuousFunction.continuous f)) (hX₁ n)))
+              (Eventually.of_forall λ n.
+                Eventually.of_forall λ a. BoundedContinuousFunction.apply_le-edist-zero f (X n a))
+              (λ h. edist-ne-top 𝟘 f (
+                sym (
+                  lintegral-const (edist 𝟘 f)
+                  ∙ ap (λ x. edist 𝟘 f * x) measure-univ
+                  ∙ mul-one (edist 𝟘 f))
+                ∙ h))
+              (Eventually.mono hX₂ λ ω hω.
+                Tendsto.comp (Continuous.tendsto EnnReal.Continuous-coe _) (
+                  Tendsto.comp (Continuous.tendsto (BoundedContinuousFunction.continuous f) (Z ω))
+                    hω))));
+  }
+
+pub from TendstoInDistribution use
+    encodes as TendstoInDistribution-encodes, mere as TendstoInDistribution-mere
+
+pub mod TendstoInMeasure where
+  -- Convergence in probability (`TendstoInMeasure`) implies convergence in distribution
+  -- (`TendstoInDistribution`).
+  pub tendsto_in_distribution {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ {Ω' : Type μ} ⦃cΩ' : Coded Ω'⦄
+      ⦃m' : MeasurableSpace Ω'⦄ ⦃mE : MeasurableSpace E⦄ ⦃metE : PseudoEMetricSpace E⦄
+      ⦃borelE : BorelSpace E⦄ {μ' : Measure Ω'} ⦃pmμ' : IsProbabilityMeasure μ'⦄ {Z : Ω' → E}
+      {l : Filter ι} ⦃cgl : Filter.IsCountablyGenerated l⦄ ⦃nel : NeBot l⦄ {X : ι → Ω' → E}
+      (h : TendstoInMeasure μ' X l Z) (hX : (i : ι) → AeMeasurable (X i) μ')
+      → TendstoInDistribution mE X l Z (λ _. μ') μ'
+  tendsto_in_distribution {μ'} {Z} h hX = TendstoInDistribution.mk hX hZ (
+      Tendsto.of_subseq_Tendsto λ ns hns. obtain (exists_seq_Tendsto-ae' (comp h hns)) λ ms hms.
+        ∣ (ms,
+          TendstoInDistribution.tendsto
+            (TendstoInDistribution.of_ae-Tendsto (λ i. hX (ns (ms i))) hZ hms.1)) ∣₁)
+    where
+      hZ : AeMeasurable Z μ'
+      hZ = aemeasurable hX h
+
+pub mod TendstoInDistribution where
+  of_TendstoInMeasure-sub_aux :
+      {a b t r m M k : ℝ} → a + b ≡ t → a ≤ m * M → b ≤ r * k → r ≤ 𝟙 → 𝟘 ≤ k → t ≤ k + m * M
+  of_TendstoInMeasure-sub_aux hab ha hb hr hk =
+      linarith (over_field ℝ ⨾ hab ⨾ ha ⨾ hb ⨾ hr ✕ hk) (reify terms) found tt
+
+  -- Let `X, Y` be two sequences of measurable functions such that `X n` converges in distribution
+  -- to `Z`, and `Y n - X n` converges in probability to `𝟘`.
+  -- Then `Y n` converges in distribution to `Z`.
+  pub of_TendstoInMeasure-sub {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ {Ω' : Type μ} ⦃cΩ' : Coded Ω'⦄
+      {Ω'' : Type ν} ⦃cΩ'' : Coded Ω''⦄ ⦃m' : MeasurableSpace Ω'⦄ ⦃m'' : MeasurableSpace Ω''⦄
+      ⦃mE : MeasurableSpace E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃sctE : SecondCountableTopology E⦄
+      ⦃borelE : BorelSpace E⦄ {μ' : Measure Ω'} ⦃pmμ' : IsProbabilityMeasure μ'⦄ {μ'' : Measure Ω''}
+      ⦃pmμ'' : IsProbabilityMeasure μ''⦄ {l : Filter ι} {X : ι → Ω'' → E}
+      ⦃cgl : Filter.IsCountablyGenerated l⦄ (Y : ι → Ω'' → E) (Z : Ω' → E)
+      (hXZ : TendstoInDistribution mE X l Z (λ _. μ'') μ') (hXY : TendstoInMeasure μ'' (Y - X) l 𝟘)
+      (hY : (i : ι) → AeMeasurable (Y i) μ'')
+      → TendstoInDistribution mE Y l Z (λ _. μ'') μ'
+  unfolding dist edist norm
+  of_TendstoInMeasure-sub {ι} {E} {Ω''} {μ'} ⦃pmμ'⦄ {μ''} ⦃pmμ''⦄ {l} {X} Y Z hXZ hXY hY =
+      or_elim (IsEmpty.or-Nonempty E) (λ hE. of_IsEmpty ⦃empE = hE⦄)
+        λ hE. mk hY (AeMeasurable-limit hXZ) (
+          Tendsto.iff_forall_lipschitz_integral-Tendsto.1 λ F hB hL. obtain hB λ M hM.
+            obtain hL λ L hFL.
+              unfold ProbabilityMeasure ProbabilityMeasure.to_measure in
+              main (Nonempty.some hE) F M L hM hFL)
+    where
+      bound_on : {s : Set Ω''} {g : Ω'' → ℝ} (c : ℝ)
+          → Integrable g μ''
+          → NullMeasurableSet s μ''
+          → ((x : Ω'') → ◌∈◌ ⦃i = mathlib.Data.Set.Defs.Set.has_membership⦄ x s → g x ≤ c)
+          → ∫∈∂ s μ'' g ≤ Measure.real μ'' s * c
+      bound_on c hg hs h =
+          le_of_le_of_eq
+            (set_integral_mono_on₀ (Integrable.integrable_on hg)
+              (IntegrableOn.const (measure-ne-top μ'' _) (enorm-ne-top {E = ℝ})) hs h)
+            (set_integral-const c ∙ smul-eq-mul _ c)
+
+      main : (x₀ : E) (F : E → ℝ) (M : ℝ) (L : ℝ≥0)
+          → ((x y : E) → dist (F x) (F y) ≤ M)
+          → LipschitzWith L F
+          → Tendsto (λ n. ∫∂ (Measure.map (Y n) μ'') F) l (𝓝 (∫∂ (Measure.map Z μ') F))
+      main x₀ F M L hM hFL = (Metric.Tendsto-nhds {α = ℝ} {β = ι}).1 λ ε hε.
+          obtain (exists_pos-mul-lt hε (↑ℝ L)) λ η hη.
+            let hX = forall_AeMeasurable hXZ in
+            let hF = LipschitzWith.continuous hFL in
+            let intg : (f : Ω'' → E) → AeMeasurable f μ'' → Integrable (λ x. F (f x)) μ'' = λ f hf.
+              Integrable.of_bound
+                (Continuous.comp-AeStronglyMeasurable hF (AeMeasurable.aestrongly_measurable hf))
+                (‖ F x₀ ‖ + M)
+                (ae_of_all μ'' λ a. norm-le-norm-add-const_of_dist-le {E = ℝ} (hM (f a) x₀)) in
+            -- where `Y n` and `X n` are far apart
+            let far : ι → Set Ω'' = λ n. set_of λ ω. η ≤ᵖ ‖ Y n ω - X n ω ‖ in
+            let bound : (n : ι)
+                → dist (∫∂ (Measure.map (Y n) μ'') F) (∫∂ (Measure.map Z μ') F)
+                  ≤ ↑ℝ L * η
+                    + Measure.real μ'' (far n) * M
+                    + dist (∫∂ (Measure.map (X n) μ'') F) (∫∂ (Measure.map Z μ') F) =
+              λ n.
+                let hg : Integrable (λ a. ‖ F (Y n a) - F (X n a) ‖) μ'' =
+                  Integrable.norm (Integrable.sub (intg (Y n) (hY n)) (intg (X n) (hX n))) in
+                let hs : NullMeasurableSet (far n) μ'' =
+                  mathlib.MeasureTheory.Constructions.BorelSpace.Order.NullMeasurableSet.le
+                    AeMeasurable.const
+                    (Measurable.comp-AeMeasurable'
+                      (Continuous.measurable (Continuous.norm Continuous.id'))
+                      (AeMeasurable.fun-sub (hY n) (hX n))) in
+                let split : ∫∂ μ'' (λ a. ‖ F (Y n a) - F (X n a) ‖)
+                    ≤ ↑ℝ L * η + Measure.real μ'' (far n) * M =
+                  of_TendstoInMeasure-sub_aux (integral-add-compl₀ hs hg)
+                    (bound_on M hg hs λ a _.
+                      subst (λ v. v ≤ M) (dist-eq-norm (F (Y n a)) (F (X n a)))
+                        (hM (Y n a) (X n a)))
+                    (bound_on (↑ℝ L * η) hg (NullMeasurableSet.compl hs) λ a ha.
+                      LipschitzWith.norm-sub-le_of_le hFL
+                        unfold Set ◌∈ᵖ◌ in le_of_lt (not-le.0 (out_not ha)))
+                    (measure_real-le-one {μ = μ''})
+                    (mul_nonneg (NnReal.coe_nonneg L) (le_of_lt hη.0)) in
+                let close : ∣ ∫∂ (Measure.map (Y n) μ'') F - ∫∂ (Measure.map (X n) μ'') F ∣
+                    ≤ ↑ℝ L * η + Measure.real μ'' (far n) * M =
+                  rw (integral-map (hY n) (Continuous.aestrongly_measurable hF),
+                      integral-map (hX n) (Continuous.aestrongly_measurable hF),
+                      ← integral-sub (intg (Y n) (hY n)) (intg (X n) (hX n)), ← Real.norm-eq-abs)
+                    (le_trans (norm-integral-le-integral-norm {G = ℝ} _) split) in
+                le_trans (abs-sub-le _ (∫∂ (Measure.map (X n) μ'') F) _)
+                  (add-le-add close (le_refl _)) in
+            let hXF : Tendsto (λ n. ∫∂ (Measure.map (X n) μ'') F) l (𝓝 (∫∂ (Measure.map Z μ') F)) =
+              unfold ProbabilityMeasure ProbabilityMeasure.to_measure in
+              Tendsto.iff_forall_lipschitz_integral-Tendsto.0
+                (tendsto ⦃pmμ = λ _. pmμ''⦄ ⦃pmμ' = _⦄ hXZ) F (∣ (M, hM) ∣₁) (∣ (L, hFL) ∣₁) in
+            let hfar : Tendsto (λ n. Measure.real μ'' (far n)) l (𝓝 𝟘) =
+              simp (Pi.sub_apply, Pi.zero_apply, sub-zero) at
+                (TendstoInMeasure.iff_measure_real-norm.0 hXY η hη.0) in
+            let hlt : ↑ℝ L * η + 𝟘 * M + 𝟘 < ε =
+              linarith (over_field ℝ ⨾ hη.1) (reify terms) found tt in
+            Eventually.mono
+              (Tendsto.Eventually-lt-const hlt (
+                Tendsto.add (Tendsto.add Tendsto.const-nhds (Tendsto.mul-const M hfar))
+                  (Tendsto.iff_dist-Tendsto-zero.0 hXF)))
+              λ n hn. lt_of_le_of_lt (bound n) hn
+
+pub mod TendstoInMeasure where
+  -- Convergence in probability (`TendstoInMeasure`) implies convergence in distribution
+  -- (`TendstoInDistribution`).
+  pub TendstoInDistribution-of_AeMeasurable {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ {Ω' : Type μ} ⦃cΩ' : Coded Ω'⦄
+      ⦃m' : MeasurableSpace Ω'⦄ ⦃mE : MeasurableSpace E⦄ ⦃gE : SeminormedAddCommGroup E⦄
+      ⦃sctE : SecondCountableTopology E⦄ ⦃borelE : BorelSpace E⦄ {μ' : Measure Ω'}
+      ⦃pmμ' : IsProbabilityMeasure μ'⦄ {Z : Ω' → E} {l : Filter ι}
+      ⦃cgl : Filter.IsCountablyGenerated l⦄ {X : ι → Ω' → E} (h : TendstoInMeasure μ' X l Z)
+      (hX : (i : ι) → AeMeasurable (X i) μ') (hZ : AeMeasurable Z μ')
+      → TendstoInDistribution mE X l Z (λ _. μ') μ'
+  TendstoInDistribution-of_AeMeasurable {E} {Z} {X} h hX hZ =
+      TendstoInDistribution.of_TendstoInMeasure-sub X Z (TendstoInDistribution.const hZ)
+        (iff_norm.1 (simp (sub-zero {G = E}) (iff_norm.0 h))) hX
+
+pub mod TendstoInDistribution where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {Ω' : Type ℓ₃}
+      ⦃cΩ' : Coded Ω'⦄ {Ω'' : Type ℓ₄} ⦃cΩ'' : Coded Ω''⦄ ⦃m' : MeasurableSpace Ω'⦄
+      ⦃m'' : MeasurableSpace Ω''⦄ ⦃mE : MeasurableSpace E⦄ ⦃gE : SeminormedAddCommGroup E⦄
+      ⦃sctE : SecondCountableTopology E⦄ ⦃borelE : BorelSpace E⦄ {E' : Type ℓ₅}
+      ⦃cE' : Coded E'⦄ where
+    -- **Slutsky's theorem**: if `X n` converges in distribution to `Z`, and `Y n` converges in
+    -- probability to a constant `c`, then the pair `(X n, Y n)` converges in distribution to
+    -- `(Z, c)`.
+    pub prod_mk_of_TendstoInMeasure-const :
+        ⦃mE' : MeasurableSpace E'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄
+        ⦃sctE' : SecondCountableTopology E'⦄ ⦃borelE' : BorelSpace E'⦄ {μ' : Measure Ω'}
+        ⦃pmμ' : IsProbabilityMeasure μ'⦄ {μ'' : Measure Ω''} ⦃pmμ'' : IsProbabilityMeasure μ''⦄
+        {l : Filter ι} ⦃cgl : Filter.IsCountablyGenerated l⦄ (X : ι → Ω'' → E) (Y : ι → Ω'' → E')
+        (Z : Ω' → E) {c : E'} (hXZ : TendstoInDistribution mE X l Z (λ _. μ'') μ')
+        (hY : TendstoInMeasure μ'' Y l λ _. c) (hY_meas : (i : ι) → AeMeasurable (Y i) μ'')
+        → TendstoInDistribution Prod.measurable_space
+            (λ n ω. (X n ω, Y n ω))
+            l
+            (λ ω. (Z ω, c))
+            (λ _. μ'')
+            μ'
+    unfolding norm
+    prod_mk_of_TendstoInMeasure-const X Y Z {c} hXZ hY hY_meas =
+        of_TendstoInMeasure-sub (λ n ω. (X n ω, Y n ω)) (λ ω. (Z ω, c))
+          (Continuous-comp (Continuous.prod_mk Continuous.id' Continuous.const) hXZ)
+          (TendstoInMeasure.iff_norm.1
+            (simp (sub-zero {G = E'}, sub_self {G = E}, nrm) (TendstoInMeasure.iff_norm.0 hY)))
+          λ i. AeMeasurable.prod_mk (hXZ.forall_aemeasurable' i) (hY_meas i)
+      where
+        nrm : (i : ι) (x : Ω'') → max ‖ 𝟘 {α = E} ‖ ‖ Y i x - c ‖ ≡ ‖ Y i x - c ‖
+        nrm i x = rw (norm-zero {E = E}) (max-eq_right (norm_nonneg (Y i x - c)))
+
+    -- **Slutsky's theorem** for a continuous function: if `X n` converges in distribution to `Z`,
+    -- `Y n` converges in probability to a constant `c`, and `g` is a continuous function, then
+    -- `g (X n, Y n)` converges in distribution to `g (Z, c)`.
+    pub Continuous-comp-prod_mk_of_TendstoInMeasure-const {ℓ₆} :
+        {F : Type ℓ₆} ⦃cF : Coded F⦄ ⦃mE' : MeasurableSpace E'⦄ ⦃gE' : SeminormedAddCommGroup E'⦄
+        ⦃sctE' : SecondCountableTopology E'⦄ ⦃borelE' : BorelSpace E'⦄ ⦃tF : TopologicalSpace F⦄
+        ⦃msF : MeasurableSpace F⦄ ⦃borelF : BorelSpace F⦄ {μ' : Measure Ω'}
+        ⦃pmμ' : IsProbabilityMeasure μ'⦄ {μ'' : Measure Ω''} ⦃pmμ'' : IsProbabilityMeasure μ''⦄
+        {Z : Ω' → E} {l : Filter ι} {g : E × E' → F} (hg : Continuous g)
+        ⦃cgl : Filter.IsCountablyGenerated l⦄ {X : ι → Ω'' → E} {Y : ι → Ω'' → E'} {c : E'}
+        (hXZ : TendstoInDistribution mE X l Z (λ _. μ'') μ')
+        (hY_tendsto : TendstoInMeasure μ'' Y l λ _. c) (hY : (i : ι) → AeMeasurable (Y i) μ'')
+        → TendstoInDistribution msF (λ n ω. g (X n ω, Y n ω)) l (λ ω. g (Z ω, c)) (λ _. μ'') μ'
+    Continuous-comp-prod_mk_of_TendstoInMeasure-const {Z} hg {X} {Y} hXZ hY_tendsto hY =
+        Continuous-comp hg (prod_mk_of_TendstoInMeasure-const X Y Z hXZ hY_tendsto hY)
+
+  pub add_of_TendstoInMeasure-const {ℓ κ μ ν} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ {Ω' : Type μ} ⦃cΩ' : Coded Ω'⦄
+      {Ω'' : Type ν} ⦃cΩ'' : Coded Ω''⦄ ⦃m' : MeasurableSpace Ω'⦄ ⦃m'' : MeasurableSpace Ω''⦄
+      ⦃mE : MeasurableSpace E⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃sctE : SecondCountableTopology E⦄
+      ⦃borelE : BorelSpace E⦄ {μ' : Measure Ω'} ⦃pmμ' : IsProbabilityMeasure μ'⦄ {μ'' : Measure Ω''}
+      ⦃pmμ'' : IsProbabilityMeasure μ''⦄ {Z : Ω' → E} {l : Filter ι} {X Y : ι → Ω'' → E}
+      ⦃cgl : Filter.IsCountablyGenerated l⦄ {c : E}
+      (hXZ : TendstoInDistribution mE X l Z (λ _. μ'') μ')
+      (hY_tendsto : TendstoInMeasure μ'' Y l λ _. c) (hY : (i : ι) → AeMeasurable (Y i) μ'')
+      → TendstoInDistribution mE (λ n. X n + Y n) l (λ ω. Z ω + c) (λ _. μ'') μ'
+  add_of_TendstoInMeasure-const hXZ hY_tendsto hY =
+      Continuous-comp-prod_mk_of_TendstoInMeasure-const continuous-add hXZ hY_tendsto hY
+
+-- ── rulesets
+pub ruleset simps = (TendstoInDistribution.of_IsEmpty)

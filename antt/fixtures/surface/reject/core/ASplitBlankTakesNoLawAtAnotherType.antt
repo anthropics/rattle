@@ -1,8 +1,8 @@
 -- expect: reject [Unsolved] bad
--- message: the `.law` component of the implicit argument {s} of `same`
+-- message: the `.law` component of `_`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- s5 §5.2 D4: the data of `{s}` is that of `s`, which has another type. Twin: `good`, at the type of `s`.
+-- s5 §5.2 D4: the term whose field has solved the data names the law that is open. Twin: `good`, where it names another.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -12,15 +12,12 @@ data ⊥ : Type 0 where
 data Eq (a : ℕ) : ℕ → Type 0 where
   rfl : Eq a a
 
-record S (n : ℕ) : Type 0 where
+record S : Type 0 where
   a : ℕ
-  law : Eq a (suc n) → ⊥
+  law : Eq zero (suc zero) → ⊥
 
-same : (n : ℕ) {s : S n} → Eq s.a s.a
-same n = rfl
+good : (g : (Eq zero (suc zero) → ⊥) → S) (h : Eq zero (suc zero) → ⊥) → S
+good g h = let s : S = _ in let e : Eq s.a (g h).a = rfl in s
 
-good : (s : S zero) → Eq s.a s.a
-good s = same zero
-
-bad : (s : S zero) → Eq s.a s.a
-bad s = same (suc zero)
+bad : (g : (Eq zero (suc zero) → ⊥) → S) → S
+bad g = let s : S = _ in let e : Eq s.a (g s.law).a = rfl in s

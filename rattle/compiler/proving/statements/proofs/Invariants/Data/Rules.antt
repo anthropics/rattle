@@ -2,28 +2,32 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Rules {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Impls
-pub mod Futures
-from Prim.Native.Nat use ◌-◌
+mod Futures {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.statements.crate.given {𝓁} as goal
 
-abbrev pub data-rules-asked_within : goal.data-rules-asked_within-given {0}
-data-rules-asked_within = record {
-  loop-slot = λ now. loops.Counted now.slot-iterator-initial now.slot-iterator λ slot-index. Unit;
-  loop-index = λ now. Unit;
+abbrev pub data-rules-futures-along : goal.data-rules-futures-along-given {0}
+data-rules-futures-along = record {
+  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
 }
 
-abbrev pub data-rules-by_fields : goal.data-rules-by_fields-given {0}
-data-rules-by_fields = record {
-  loop-fields = λ now. Unit;
-  loop-field = λ now. Unit;
+abbrev pub data-rules-futures-asked_by : goal.data-rules-futures-asked_by-given {0}
+data-rules-futures-asked_by = record {
+  loop-ty = λ now. loops.Counted now.ty-iterator-initial now.ty-iterator λ ty-index. Unit;
   loop-pending = λ now. Unit;
 }
 
-abbrev pub data-rules-needs_in_name : goal.data-rules-needs_in_name-given {0}
-data-rules-needs_in_name = record {
-  loop-index =
-      λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index. Unit;
+abbrev pub data-rules-futures-future_needs : goal.data-rules-futures-future_needs-given {0}
+data-rules-futures-future_needs = record {
+  loop-position = λ now.
+      loops.Counted now.position-iterator-initial now.position-iterator λ position-index. Unit;
+}
+
+abbrev pub data-rules-futures-position_of : goal.data-rules-futures-position_of-given {0}
+data-rules-futures-position_of = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. Unit;
 }

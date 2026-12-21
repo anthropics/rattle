@@ -1,30 +1,19 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The normal form of a cofibration with ∧ under ∀.
+-- The second face must be `dbl m` where `i = 0`, which waits for the blank `m`. The third meets the second alone, where `i = 1` and `j = 0`, and there `m` must be `zero`: that decides `m`, and
+-- the second face's comparison holds. So nothing waits after the last face, and the type is accepted: it is refused for a comparison that waits only then
+-- (docs/elaborator/s5 §5.3, "A type's faces do not wait").
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq {A : Type 0} (x : A) : A → Type 0 where
-  rf : Eq x x
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-t1 : (i j : 𝕀) (u : [ i = 0 ∧ j = 1 ] → ℕ) → [ ∀ k. (i = 0 ∧ j = 1) ∨ (k = 0 ∧ i = 1) ] → ℕ
-t1 i j u = u
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-t2 : (i j : 𝕀) (u : [ ∀ k. (i = 0 ∨ k = 1) ∧ (j = 1 ∨ k = 0) ] → ℕ) → [ i = 0 ∧ j = 1 ] → ℕ
-t2 i j u = u
-
-t3 :
-    (i j : 𝕀) (φ : 𝔽) (u : [ φ ∧ j = i ] → ℕ)
-    → [ ∀ k. (k = k ∧ φ) ∧ (∀ l. i = j ∨ (l = k ∧ φ)) ] → ℕ
-t3 i j φ u = u
-
-t4 : (i : 𝕀) → [ ∀ k. k = 0 ∧ i = 0 ] → ℕ
-t4 i = [ ]
-
-sq : (a : ℕ) → (i j : 𝕀) → ℕ [ ∀ k. (i = 0 ∧ j = 1) ∨ (k = 1 ∧ j = 0) ↦ a ]
-sq a = λ i j. a
-
-pin : (a : ℕ) (s : (i j : 𝕀) → ℕ [ ∀ k. (i = 0 ∧ j = 1) ∨ (k = 1 ∧ j = 0) ↦ a ]) → Eq (s 0 1) a
-pin a s = rf
+abbrev f : ℕ
+f = let m : ℕ = _ in let h : ((i j : 𝕀) → ℕ [ i = 0 ↦ dbl m | j = 0 ↦ zero | i = 1 ∧ j = 0 ↦ m ]) → ℕ = λ x. zero in zero

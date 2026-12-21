@@ -1,11 +1,15 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+mod Allows {𝓁} where
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations
+from RattleGenerated.Prelude.Allowed {𝓁} use calls_named
+from std.List use List, [], ◌∷◌
 
-program_test(
-    name = "library",
-    interpret = False,
-    status = 42,
-    deps = ["//library/std"],
-)
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+  ("counting", allocations),
+  ("reading", calls_named [ "openat", "fstat", "read", "close" ]),
+  ("warning", calls_named [ "write" ]),
+]

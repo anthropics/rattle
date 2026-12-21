@@ -1,776 +1,723 @@
--- Copyright (c) 2026 Michael Stoll. All rights reserved.
+-- Copyright (c) 2025 David Kurniadi Angdinata. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Michael Stoll
+-- Authors: David Kurniadi Angdinata
 -- Modified by Anthropic, 2026-12-13
 --
--- # The addition-and-subtraction map on x-coordinates
+-- # Weierstrass equations and the nonsingular condition in affine coordinates
 --
--- We set up the endomorphism of ℙ² that on affine points with affine sum is equal to
+-- Let `W` be a Weierstrass curve over a commutative ring `R` with coefficients `aᵢ`. An *affine
+-- point* on `W` is a tuple `(x, y)` of elements in `R` satisfying the *Weierstrass equation* W(X,
+-- Y) = 0 in *affine coordinates*, where W(X, Y) := Y² + a₁XY + a₃Y - (X³ + a₂X² + a₄X + a₆). It is
+-- *nonsingular* if its partial derivatives W_X(x, y) and W_Y(x, y) do not vanish simultaneously.
 --
--- (x(P) * x(Q) : x(P) + x(Q) : 1) ↦ (x(P+Q) * x(P-Q) : x(P+Q) + x(P-Q) : 1);
+-- This file defines polynomials associated to Weierstrass equations and the nonsingular condition
+-- in affine coordinates. The group law on the actual type of nonsingular points in affine
+-- coordinates will be defined in `mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point`, based on
+-- the formulae for group operations in `mathlib.AlgebraicGeometry.EllipticCurve.Affine.Formula`.
 --
--- see `WeierstrassCurve.add_sub_map` (this is on coordinate vectors).
+-- ## Main definitions
+--
+-- * `WeierstrassCurve.Affine.Equation`: the Weierstrass equation in affine coordinates.
+-- * `WeierstrassCurve.Affine.Nonsingular`: the nonsingular condition in affine coordinates.
+--
+-- ## Main statements
+--
+-- * `WeierstrassCurve.Affine.Equation.iff_Nonsingular`: an elliptic curve in affine coordinates is
+--   nonsingular at every point.
+--
+-- ## Implementation notes
+--
+-- All definitions and lemmas for Weierstrass curves in affine coordinates have names beginning with
+-- `WeierstrassCurve.Affine` to distinguish them from those in other coordinates.
+-- `WeierstrassCurve.Affine` is simply an abbreviation for `WeierstrassCurve`, and a curve can be
+-- converted using `WeierstrassCurve.to_affine`.
+--
+-- ## References
+--
+-- [J Silverman, *The Arithmetic of Elliptic Curves*][silverman2009]
+--
+-- ## Tags
+--
+-- elliptic curve, affine, Weierstrass equation, nonsingular
 
-from mathlib.Algebra.Field.Basic use Field-to_grind_field
-use mathlib.Algebra.Group.Units.Defs.Units
+use mathlib.Algebra.Algebra.Hom.AlgHom
+use mathlib.Algebra.CubicDiscriminant.Cubic
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, Irreducible-mere
 use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra-coded, AddMonoidAlgebra-has_mul, AddMonoidAlgebra-non_assoc_semiring,
-    AddMonoidAlgebra-non_unital_non_assoc_ring, AddMonoidAlgebra-ring, AddMonoidAlgebra-semiring
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-from mathlib.Algebra.Ring.GrindInstances use CommRing-to_grind_comm_ring
-from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point use
-    WeierstrassCurve-Affine-Point-add_comm_group, WeierstrassCurve-Affine-Point-add_zero_class,
-    WeierstrassCurve-Affine-Point-coded, WeierstrassCurve-Affine-Point-has_add,
-    WeierstrassCurve-Affine-Point-has_neg, WeierstrassCurve-Affine-Point-has_zero
+use mathlib.Algebra.GroupWithZero.Units.Basic.Units
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange use WeierstrassCurve-has_smul
 from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass use
     WeierstrassCurve, WeierstrassCurve-coded
 from mathlib.Base.Notation use ◌≢◌
-use mathlib.Core.Data.Function.Function
-from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
-from mathlib.Data.Fin.VecNotation use
-    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
-from mathlib.Data.Fintype.Prod use Prod-fintype
+use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Instances.Parts.Ring use
-    basics, class_codes, domains, fins, finsupps, groups_with_zero, ring_homs, rings
+    algebra_homs, basics, naturals, polynomials, readings, rings, with_ends
+use mathlib.Order.TypeTags.WithBot
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_group, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommRing, CommRing-coded,
-    CommRing-to_comm_semiring, CommRing-to_ring, DivisionRing-to_div_inv_monoid,
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
-    Finsupp-add_monoid, Finsupp-add_zero_class, Function-has_smul, GroupWithZero-to_div_inv_monoid,
-    GroupWithZero-to_nontrivial, Int-has_nat_cast, Int-has_neg, InvOneClass-to_inv,
-    InvOneClass-to_one, InvolutiveNeg-to_neg, IsDomain-to_no_zero_divisors, IsReduced,
-    Monoid-to_mul_action, Monoid-to_mul_one_class, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, Nat-add_monoid, Nat-add_monoid_with_one, Nat-char_zero,
-    Nat-has_lt, Nat-mul_zero_class, Nat-ne_zero_succ, NegZeroClass-to_neg,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib, Pi-has_zero,
-    Pi-mul_action, Ring-to_add_comm_group, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubtractionMonoid-to_sub_neg_monoid, Units-has_inv,
-    add-neg_cancel, add-zero, add_comm, is_cancel_mul_zero, map-add, map-mul, map-pow, map-sub,
-    mul-div_cancel₀, mul-one, mul-zero, mul_assoc, mul_comm, one-mul, one-ne-zero, one-smul,
-    pow-eq-zero_iff, pow-ne-zero, sub-ne-zero_of_ne, sub-neg-eq-add, sub-zero, sub_self, zero-add,
-    zero-mul, zero-sub, #◌, -#◌, ∑◌, ◌→+*◌
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddMonoidHomClass-to_add_hom_class, AddMonoidWithOne-to_add_monoid, Algebra, Algebra-to_smul,
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, IsDomain, IsDomain-to_no_zero_divisors,
+    IsDomain-to_nontrivial, IsScalarTower, Monoid-to_mul_one_class, MulOne-to_one, Nat-has_nat_cast,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring-to_add_comm_group,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_sub, Units-has_one, algebra_map, map-add,
+    map-eq-zero_iff, map-mul, map-ne-zero_iff, map-neg, map-of_nat, map-one, map-pow, map-zero,
+    mul-zero, neg-eq-zero, neg-ne-zero, one-mul, one-ne-zero, one-ne-zero', one-pow, sub-eq-zero,
+    sub-ne-zero, zero-add, zero-pow, zero-sub, 𝐗, #◌, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, 𝐂◌
 from mathlib.Prelude.Base use
-    #', Coded, Fin, ap, ap₂, by_em, fun_ext, fun_ext⁻, or_elim, or_inl, or_inr, refl, suc, sym,
-    zero, ℕ, ∃, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌∙◌, ◌∨₁◌, ◌≡◌, ⟦◌⟧
+    Coded, El, ap, ap₂, code_of, dec, enc, in_eq, obtain₂, or_elim, out_eq, refl, subst,
+    suppose_not, sym, true, Ω, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∙◌, ◌∨₁◌,
+    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Nat-at_least_two_hadd, Nat-decidable_eq, Nontrivial, Not-decidable, eq-or-ne,
-    smul_of_mul
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.FieldSimp use in_field'
+    Injective, Nontrivial, Preorder-to_lt, WithBot, WithBot-decidable_lt, decide, iff_self_and,
+    le_of_eq, le_trans, not-lt_of_ge, not-not, not-or, not_imp, of_decide-eq-true, or_comm
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Reading use terms
 from mathlib.SolverAdapter.Ring use by_ring
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use elim0, succ
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-three
-  pub from mathlib.Core.Prelude.Fin use law, mk
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-mod Matrix where
-  pub from mathlib.Algebra.Group.Fin.Tuple.Matrix use cons-eq-zero_iff, smul-cons, smul-empty
-  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
+use mathlib.Tactic.Contrapose.Contrapose
+use std.Logic.Iff
+use std.Logic.Or
 
-mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use C·, X
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use eval, eval-C, eval-X, eval-mul
-  pub from mathlib.RingTheory.MvPolynomial.Homogeneous.MvPolynomial use IsHomogeneous
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne-zero
 
-  pub mod IsHomogeneous where
-    pub from mathlib.RingTheory.MvPolynomial.Homogeneous.MvPolynomial.IsHomogeneous use
-        C-mul-X, C-mul-X-pow, X, X-pow, add, mul, sub
+  pub mod WithBot where
+    pub from mathlib.Data.Nat.WithBot.Nat.WithBot use add-eq-three_iff
+
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use C
+  pub from mathlib.Algebra.Polynomial.Bivariate.Polynomial use eval_eval, map-map_ring_hom-eval_eval
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use Monic, degree, nat_degree
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
+      degree-add-eq_left_of_degree-lt, degree-add-eq_right_of_degree-lt, degree-mul
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+      eval-C, eval-X, eval-add, eval-mul, eval-pow, eval-sub, map, map-C, map-X, map-add, map-mul,
+      map-pow, map-sub
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map_ring_hom
+
+  pub mod Monic where
+    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use
+        not-Irreducible_iff_exists_add-mul-eq-coeff
 
 pub mod WeierstrassCurve where
-  pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Basic.WeierstrassCurve use Affine
   pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
-      IsElliptic, b_relation, coe-Δ', Δ'
+      IsElliptic, coded, coe-Δ', map-base_change, Δ'
   unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use
-      b₂, b₄, b₆, b₈, Δ
+      base_change, b₂, b₄, b₆, b₈, map, Δ
+
+  pub mod VariableChange where
+    pub from mathlib.AlgebraicGeometry.EllipticCurve.VariableChange.WeierstrassCurve.VariableChange use
+        a₃, a₄, a₆, mk, Δ
+
+-- ## Affine coordinates
+
+pub mod WeierstrassCurve where
+  -- An abbreviation for a Weierstrass curve in affine coordinates.
+  abbrev pub Affine {ℓ} : (R : Type ℓ) → Type ℓ
+  Affine R = WeierstrassCurve R
 
   pub mod Affine where
-    pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Basic.WeierstrassCurve.Affine use
-        Nonsingular
-    pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Formula.WeierstrassCurve.Affine use
-        den_duplication_eq-zero_iff, den_duplication_ne-zero-or-num_duplication_ne-zero, neg_y
-    pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point.WeierstrassCurve.Affine use Point
+    abbrev pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ → Coded (Affine R)
+    coded = WeierstrassCurve.coded
+
+  -- The conversion from a Weierstrass curve to affine coordinates.
+  abbrev pub to_affine {ℓ} : {R : Type ℓ} (W : WeierstrassCurve R) → Affine R
+  to_affine W = W
+
+  pub mod Affine where
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      -- ## Weierstrass equations in affine coordinates
+
+      -- The polynomial W(X, Y) := Y² + a₁XY + a₃Y - (X³ + a₂X² + a₄X + a₆) associated to a
+      -- Weierstrass curve `W` over a ring `R` in affine coordinates.
+      --
+      -- For ease of polynomial manipulation, this is represented as a term of type `R [X] [X]`,
+      -- where the inner variable represents `X` and the outer variable represents `Y`.
+      unfoldable pub polynomial : (W : Affine R) → R [X] [X]
+      polynomial W =
+          𝐗 ^ₙ 2 + 𝐂 (𝐂 W.a₁ * 𝐗 + 𝐂 W.a₃) * 𝐗 - 𝐂 (𝐗 ^ₙ 3 + 𝐂 W.a₂ * 𝐗 ^ₙ 2 + 𝐂 W.a₄ * 𝐗 + 𝐂 W.a₆)
+
+      pub polynomial-eq : {W : Affine R}
+          → polynomial W
+            ≡ Cubic.to_poly (record {
+              a = 𝟘;
+              b = 𝟙;
+              c = Cubic.to_poly (record { a = 𝟘; b = 𝟘; c = W.a₁; d = W.a₃ });
+              d = Cubic.to_poly (record { a = - 𝟙; b = - W.a₂; c = - W.a₄; d = - W.a₆ });
+            })
+      unfolding Cubic.to_poly polynomial
+      polynomial-eq {W} = hp Polynomial.C Polynomial.C 𝐗 𝐗 W.a₁ W.a₂ W.a₃ W.a₄ W.a₆
+        where
+          hp :
+              {A B D : Type ℓ} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃cD : Coded D⦄ ⦃rA : CommRing A⦄
+              ⦃rB : CommRing B⦄ ⦃rD : CommRing D⦄ (g : B →+* D) (h : A →+* B) (Y : B) (X : D)
+              (a1 a2 a3 a4 a6 : A)
+              → X ^ₙ 2
+                  + ⟦ g ⟧ (⟦ h ⟧ a1 * Y + ⟦ h ⟧ a3) * X
+                  - ⟦ g ⟧ (Y ^ₙ 3 + ⟦ h ⟧ a2 * Y ^ₙ 2 + ⟦ h ⟧ a4 * Y + ⟦ h ⟧ a6)
+                ≡ ⟦ g ⟧ 𝟘 * X ^ₙ 3
+                  + ⟦ g ⟧ 𝟙 * X ^ₙ 2
+                  + ⟦ g ⟧ (⟦ h ⟧ 𝟘 * Y ^ₙ 3 + ⟦ h ⟧ 𝟘 * Y ^ₙ 2 + ⟦ h ⟧ a1 * Y + ⟦ h ⟧ a3) * X
+                  + ⟦ g ⟧ (
+                      ⟦ h ⟧ (- 𝟙) * Y ^ₙ 3
+                      + ⟦ h ⟧ (- a2) * Y ^ₙ 2
+                      + ⟦ h ⟧ (- a4) * Y
+                      + ⟦ h ⟧ (- a6))
+          hp {A} {B} g h Y X a1 a2 a3 a4 a6 =
+              let g0 : ⟦ g ⟧ 𝟘 ≡ 𝟘 = map-zero g in
+              let g1 : ⟦ g ⟧ 𝟙 ≡ 𝟙 =
+                map-one ⦃ohF = mathlib.Algebra.Group.Hom.Defs.MonoidHomClass-to_one_hom_class⦄ g in
+              let h0 : ⟦ h ⟧ 𝟘 ≡ 𝟘 = map-zero h in
+              let h1 : ⟦ h ⟧ 𝟙 ≡ 𝟙 =
+                map-one ⦃ohF = mathlib.Algebra.Group.Hom.Defs.MonoidHomClass-to_one_hom_class⦄ h in
+              let hn : (a : A) → ⟦ h ⟧ (- a) ≡ - ⟦ h ⟧ a = map-neg h in
+              let gn : (b : B) → ⟦ g ⟧ (- b) ≡ - ⟦ g ⟧ b = map-neg g in
+              simp (hn, h1, h0, gn, map-add g, map-mul g, map-pow g, g0, g1)
+                (by_ring (reify terms) tt)
+
+      pub polynomial-ne-zero : ⦃ntR : Nontrivial R⦄ {W : Affine R} → polynomial W ≢ 𝟘
+      polynomial-ne-zero {W} =
+          rw (polynomial-eq {W = W}) (Cubic.ne-zero_of_b-ne-zero (one-ne-zero ⦃h = NeZero.one⦄))
+
+      pub degree-polynomial :
+          ⦃ntR : Nontrivial R⦄ {W : Affine R} → Polynomial.degree (polynomial W) ≡ # 2
+      degree-polynomial =
+          rw polynomial-eq (Cubic.degree_of_b-ne-zero' (one-ne-zero ⦃h = NeZero.one⦄))
+
+      pub nat_degree-polynomial :
+          ⦃ntR : Nontrivial R⦄ {W : Affine R} → Polynomial.nat_degree (polynomial W) ≡ 2
+      nat_degree-polynomial =
+          rw polynomial-eq (Cubic.nat_degree_of_b-ne-zero' (one-ne-zero ⦃h = NeZero.one⦄))
+
+      pub Monic-polynomial : {W : Affine R} → Polynomial.Monic (polynomial W)
+      Monic-polynomial = subst Polynomial.Monic (sym polynomial-eq) Cubic.Monic-of_b-eq-one'
+
+      pub Irreducible-polynomial : ⦃domR : IsDomain R⦄ {W : Affine R} → Irreducible (polynomial W)
+      unfolding WithBot.some
+      Irreducible-polynomial {W} = suppose_not λ h.
+          obtain₂
+            ((Polynomial.Monic.not-Irreducible_iff_exists_add-mul-eq-coeff Monic-polynomial
+                nat_degree-polynomial).0
+              h)
+            λ f g (h0, h1).
+              let A = Polynomial.degree-add-eq_right_of_degree-lt {p = f} {q = g} in
+              let B = Polynomial.degree-add-eq_left_of_degree-lt {p = f} {q = g} in
+              not-lt_of_ge {a = Polynomial.degree (f + g)}
+                (le_trans (le_of_eq (sym (rw (simp (polynomial-eq, Cubic.coeff-eq-c) at h1))))
+                  (Cubic.degree_of_b-eq-zero' {c = W.a₁} {d = W.a₃}))
+                (or_elim
+                  (Nat.WithBot.add-eq-three_iff.0 (sym (
+                      rw
+                        (Cubic.degree_of_a-ne-zero' (neg-ne-zero.1
+                              (one-ne-zero' R ⦃h = NeZero.one⦄)),
+                          Polynomial.degree-mul)
+                        at (ap Polynomial.degree (simp (polynomial-eq, Cubic.coeff-eq-d) at h0)))))
+                  (λ h. rw (A (rw (h.0, h.1) (t refl)), h.1) (t refl))
+                  λ h.
+                    or_elim h (λ h. rw (A (rw (h.0, h.1) (t refl)), h.1) (t refl))
+                      λ h.
+                        or_elim h (λ h. rw (B (rw (h.1, h.0) (t refl)), h.0) (t refl))
+                          λ h. rw (B (rw (h.1, h.0) (t refl)), h.0) (t refl))
+        where
+          t : {a b : WithBot ℕ} → decide (a <ᵖ b) ≡ true → a < b
+          t e = dec (of_decide-eq-true e)
+
+      pub eval_eval-polynomial : {W : Affine R} (x y : R)
+          → Polynomial.eval_eval x y (polynomial W)
+            ≡ y ^ₙ 2 + W.a₁ * x * y + W.a₃ * y - (x ^ₙ 3 + W.a₂ * x ^ₙ 2 + W.a₄ * x + W.a₆)
+      unfolding polynomial
+      eval_eval-polynomial {W} x y =
+          let c = 𝐂 y in
+          let P = 𝐂 W.a₁ * 𝐗 + 𝐂 W.a₃ in
+          let Q = 𝐗 ^ₙ 3 + 𝐂 W.a₂ * 𝐗 ^ₙ 2 + 𝐂 W.a₄ * 𝐗 + 𝐂 W.a₆ in
+          simp (Polynomial.eval-sub (𝐗 ^ₙ 2 + 𝐂 P * 𝐗) (𝐂 Q) c, Polynomial.eval-add {x = c},
+              Polynomial.eval-pow {x = c} 2, Polynomial.eval-X, Polynomial.eval-mul {x = c},
+              Polynomial.eval-C, Polynomial.eval-C, Polynomial.eval-sub (c ^ₙ 2 + P * c) Q x,
+              Polynomial.eval-add {x = x}, Polynomial.eval-pow 2, Polynomial.eval-C,
+              Polynomial.eval-mul {x = x}, Polynomial.eval-add {x = x}, Polynomial.eval-mul {x = x},
+              Polynomial.eval-C, Polynomial.eval-X, Polynomial.eval-C, Polynomial.eval-add {x = x},
+              Polynomial.eval-add {x = x}, Polynomial.eval-add {x = x},
+              Polynomial.eval-pow {x = x} 3, Polynomial.eval-mul {x = x},
+              Polynomial.eval-pow {x = x} 2, Polynomial.eval-C, Polynomial.eval-mul {x = x},
+              Polynomial.eval-C, Polynomial.eval-C)
+            (by_ring (reify terms) tt)
+
+      pub eval_eval-polynomial-zero :
+          {W : Affine R} → Polynomial.eval_eval 𝟘 𝟘 (polynomial W) ≡ - W.a₆
+      eval_eval-polynomial-zero = rw (eval_eval-polynomial 𝟘 𝟘) (
+          simp (zero-pow (Nat.succ-ne-zero 1), zero-pow (Nat.succ-ne-zero 2), mul-zero {M₀ = R},
+              zero-add {M = R}, zero-sub {G = R})
+            refl)
+
+      unfoldable pub Equationᵖ : (W : Affine R) (x y : R) → Ω
+      Equationᵖ W x y = Polynomial.eval_eval x y (polynomial W) ≡ᵖ 𝟘
+
+      -- The proposition that an affine point `(x, y)` lies in a Weierstrass curve `W`.
+      --
+      -- In other words, it satisfies the Weierstrass equation W(X, Y) = 0.
+      abbrev pub Equation : (W : Affine R) (x y : R) → Type 0
+      Equation W x y = El (Equationᵖ W x y)
 
     pub mod Equation where
-      pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Basic.WeierstrassCurve.Affine.Equation use
-          iff
+      mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : Affine R} where
+        pub fold : {x y : R} (h : Polynomial.eval_eval x y (polynomial W) ≡ 𝟘) → Equation W x y
+        unfolding Equationᵖ
+        fold h = in_eq h
+
+        pub «unfold» : {x y : R} (h : Equation W x y) → Polynomial.eval_eval x y (polynomial W) ≡ 𝟘
+        unfolding Equationᵖ
+        «unfold» h = dec h
+
+        pub iff' : (x y : R)
+            → Equation W x y
+              ↔ y ^ₙ 2 + W.a₁ * x * y + W.a₃ * y - (x ^ₙ 3 + W.a₂ * x ^ₙ 2 + W.a₄ * x + W.a₆) ≡ 𝟘
+        unfolding Equationᵖ
+        iff' x y = (λ h. rw (← eval_eval-polynomial x y) (out_eq h),
+            λ e. in_eq (rw (eval_eval-polynomial x y) e))
+
+        pub iff : (x y : R)
+            → Equation W x y
+              ↔ y ^ₙ 2 + W.a₁ * x * y + W.a₃ * y ≡ x ^ₙ 3 + W.a₂ * x ^ₙ 2 + W.a₄ * x + W.a₆
+        iff x y = Iff.trans (iff' x y) sub-eq-zero
+
+      pub zero {ℓ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : Affine R} → Equation W 𝟘 𝟘 ↔ W.a₆ ≡ 𝟘
+      unfolding Equationᵖ ◌≡ᵖ◌
+      zero {R} {W} =
+          (λ h. neg-eq-zero.0 (rw (eval_eval-polynomial-zero {R = R} {W = W}) at (out_eq h)),
+            λ e. in_eq (rw (eval_eval-polynomial-zero {R = R} {W = W}) (neg-eq-zero.1 e)))
+
+      pub iff_VariableChange {ℓ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : Affine R} (x y : R)
+          → Equation W x y ↔ Equation (to_affine (VariableChange.mk 𝟙 x 𝟘 y • W)) 𝟘 𝟘
+      iff_VariableChange {W} x y =
+          Iff.trans (iff' x y) (rw e (Iff.trans neg-eq-zero (Iff.symm zero)))
+        where
+          e :
+              y ^ₙ 2 + W.a₁ * x * y + W.a₃ * y - (x ^ₙ 3 + W.a₂ * x ^ₙ 2 + W.a₄ * x + W.a₆)
+              ≡ - (VariableChange.mk 𝟙 x 𝟘 y • W).a₆
+          e = rw (VariableChange.a₆ W _) (by_ring (reify terms) tt)
+
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+      -- ## The nonsingular condition in affine coordinates
+
+      -- The partial derivative W_X(X, Y) with respect to `X` of the polynomial W(X, Y) associated
+      -- to a Weierstrass curve `W` in affine coordinates.
+      unfoldable pub polynomial_x : (W : Affine R) → R [X] [X]
+      polynomial_x W = 𝐂 𝐂 W.a₁ * 𝐗 - 𝐂 (𝐂 (# 3) * 𝐗 ^ₙ 2 + 𝐂 (# 2 * W.a₂) * 𝐗 + 𝐂 W.a₄)
+
+      pub eval_eval-polynomial_x : {W : Affine R} (x y : R)
+          → Polynomial.eval_eval x y (polynomial_x W)
+            ≡ W.a₁ * y - (# 3 * x ^ₙ 2 + # 2 * W.a₂ * x + W.a₄)
+      unfolding polynomial_x
+      eval_eval-polynomial_x {W} x y =
+          let c = 𝐂 y in
+          let quad_part = 𝐂 (# 3) * 𝐗 ^ₙ 2 + 𝐂 (# 2 * W.a₂) * 𝐗 in
+          let rhs_poly = quad_part + 𝐂 W.a₄ in
+          simp (Polynomial.eval-sub (𝐂 (𝐂 W.a₁) * 𝐗) (𝐂 rhs_poly) c, Polynomial.eval-mul {x = c},
+            Polynomial.eval-C, Polynomial.eval-X, Polynomial.eval-C,
+            Polynomial.eval-sub (𝐂 W.a₁ * c) rhs_poly x, Polynomial.eval-mul, Polynomial.eval-C,
+            Polynomial.eval-C, Polynomial.eval-add, Polynomial.eval-add,
+            Polynomial.eval-mul {x = x}, Polynomial.eval-C, Polynomial.eval-pow {x = x} 2,
+            Polynomial.eval-X, Polynomial.eval-mul, Polynomial.eval-C, Polynomial.eval-C)
+
+      pub eval_eval-polynomial_x-zero :
+          {W : Affine R} → Polynomial.eval_eval 𝟘 𝟘 (polynomial_x W) ≡ - W.a₄
+      eval_eval-polynomial_x-zero {W} =
+          eval_eval-polynomial_x 𝟘 𝟘 ∙ by_ring (reify terms) tt ∙ zero-sub W.a₄
+
+      -- The partial derivative W_Y(X, Y) with respect to `Y` of the polynomial W(X, Y) associated
+      -- to a Weierstrass curve `W` in affine coordinates.
+      unfoldable pub polynomial_y : (W : Affine R) → R [X] [X]
+      polynomial_y W = 𝐂 𝐂 (# 2) * 𝐗 + 𝐂 (𝐂 W.a₁ * 𝐗 + 𝐂 W.a₃)
+
+      pub eval_eval-polynomial_y : {W : Affine R} (x y : R)
+          → Polynomial.eval_eval x y (polynomial_y W) ≡ # 2 * y + W.a₁ * x + W.a₃
+      unfolding polynomial_y
+      eval_eval-polynomial_y {W} x y =
+          let c = 𝐂 y in
+          let P = 𝐂 W.a₁ * 𝐗 + 𝐂 W.a₃ in
+          simp (Polynomial.eval-add, Polynomial.eval-mul {x = c}, Polynomial.eval-C,
+              Polynomial.eval-X, Polynomial.eval-C, Polynomial.eval-add {p = 𝐂 (# 2) * c} {q = P},
+              Polynomial.eval-mul {q = c}, Polynomial.eval-C, Polynomial.eval-C,
+              Polynomial.eval-add, Polynomial.eval-mul {p = 𝐂 W.a₁}, Polynomial.eval-C,
+              Polynomial.eval-X, Polynomial.eval-C)
+            (by_ring (reify terms) tt)
+
+      pub eval_eval-polynomial_y-zero :
+          {W : Affine R} → Polynomial.eval_eval 𝟘 𝟘 (polynomial_y W) ≡ W.a₃
+      eval_eval-polynomial_y-zero {W} = rw (eval_eval-polynomial_y 𝟘 𝟘, mul-zero {M₀ = R} (# 2),
+          mul-zero W.a₁, zero-add {M = R}, zero-add {M = R})
+
+      unfoldable pub Nonsingularᵖ : (W : Affine R) (x y : R) → Ω
+      Nonsingularᵖ W x y = code_of (
+          Equation W x y
+          × (¬ Polynomial.eval_eval x y (polynomial_x W) ≐ 𝟘
+              ∨₁ ¬ Polynomial.eval_eval x y (polynomial_y W) ≐ 𝟘))
+
+      -- The proposition that an affine point `(x, y)` on a Weierstrass curve `W` is nonsingular.
+      --
+      -- In other words, either W_X(x, y) ≠ 0 or W_Y(x, y) ≠ 0.
+      --
+      -- Note that this definition is only mathematically accurate for fields.
+      abbrev pub Nonsingular : (W : Affine R) (x y : R) → Type 0
+      Nonsingular W x y = El (Nonsingularᵖ W x y)
 
     pub mod Nonsingular where
-      pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Basic.WeierstrassCurve.Affine.Nonsingular use
-          «unfold»
+      mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : Affine R} where
+        pub fold :
+            {x y : R}
+            (h : Equation W x y
+              × (Polynomial.eval_eval x y (polynomial_x W) ≢ 𝟘
+                  ∨₁ Polynomial.eval_eval x y (polynomial_y W) ≢ 𝟘))
+            → Nonsingular W x y
+        unfolding Nonsingularᵖ
+        fold h = enc h
 
-    pub mod Point where
-      pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point.WeierstrassCurve.Affine.Point use
-          X-eq_iff, add_self_of_Y-eq, x_rep-add_of_X-ne, x_rep-add_self_of_Y-ne, x_rep-neg,
-          x_rep-sub_of_X-ne
-      unfoldable pub from mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point.WeierstrassCurve.Affine.Point use
-          x_rep
+        pub «unfold» : {x y : R} (h : Nonsingular W x y)
+            → Equation W x y
+              × (Polynomial.eval_eval x y (polynomial_x W) ≢ 𝟘
+                  ∨₁ Polynomial.eval_eval x y (polynomial_y W) ≢ 𝟘)
+        unfolding Nonsingularᵖ
+        «unfold» h = dec h
 
-pub mod WeierstrassCurve where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    -- ### The addition-and-subtraction map on x-coordinates
+        pub iff' : (x y : R)
+            → Nonsingular W x y
+              ↔ Equation W x y
+                × (W.a₁ * y - (# 3 * x ^ₙ 2 + # 2 * W.a₂ * x + W.a₄) ≢ 𝟘
+                    ∨₁ # 2 * y + W.a₁ * x + W.a₃ ≢ 𝟘)
+        iff' x y =
+            (λ h.
+                let (e, o) = «unfold» h in
+                (e,
+                  rw (eval_eval-polynomial_x {R = R} {W = W} x y,
+                      eval_eval-polynomial_y {R = R} {W = W} x y)
+                    at o),
+              λ (e, o). fold (e,
+                rw (eval_eval-polynomial_x {R = R} {W = W} x y,
+                    eval_eval-polynomial_y {R = R} {W = W} x y)
+                  o))
 
-    -- The polynomial map on coordinate vectors giving
-    -- (x(P) * x(Q) : x(P) + x(Q) : 1) ↦ (x(P+Q) * x(P-Q) : x(P+Q) + x(P-Q) : 1)
-    -- for points `P`, `Q` on the Weierstrass curve `W`.
-    unfoldable pub add_sub_map : (W : WeierstrassCurve R) → Fin 3 → MvPolynomial (Fin 3) R
-    add_sub_map W a =
-        !⟨ MvPolynomial.X (#' 0) ^ₙ 2
-            - MvPolynomial.C· (b₄ W) * MvPolynomial.X (#' 0) * MvPolynomial.X (#' 2)
-            - MvPolynomial.C· (b₆ W) * MvPolynomial.X (#' 1) * MvPolynomial.X (#' 2)
-            - MvPolynomial.C· (b₈ W) * MvPolynomial.X (#' 2) ^ₙ 2 ， MvPolynomial.C· (# 2)
-                  * MvPolynomial.X (#' 1)
-                  * MvPolynomial.X (#' 0)
-                + MvPolynomial.C· (b₂ W) * MvPolynomial.X (#' 0) * MvPolynomial.X (#' 2)
-                + MvPolynomial.C· (b₄ W) * MvPolynomial.X (#' 1) * MvPolynomial.X (#' 2)
-                + MvPolynomial.C· (b₆ W) * MvPolynomial.X (#' 2) ^ₙ 2 ， MvPolynomial.X (#' 1) ^ₙ 2
-                    - MvPolynomial.C· (# 4) * MvPolynomial.X (#' 0) * MvPolynomial.X (#' 2) ⟩
-          a
+        pub iff : (x y : R)
+            → Nonsingular W x y
+              ↔ Equation W x y
+                × (W.a₁ * y ≢ # 3 * x ^ₙ 2 + # 2 * W.a₂ * x + W.a₄ ∨₁ y ≢ - y - W.a₁ * x - W.a₃)
+        iff x y = Iff.trans (iff' x y) (
+            Iff.and Iff.rfl
+              (Iff.or sub-ne-zero (rw (← e) at (sub-ne-zero {a = y} {b = - y - W.a₁ * x - W.a₃}))))
+          where
+            e : # 2 * y + W.a₁ * x + W.a₃ ≡ y - (- y - W.a₁ * x - W.a₃)
+            e = by_ring (reify terms) tt
 
-    -- The coefficient polynomials in linear combinations of the polynomials in
-    -- `add_sub_map` that result in the fourth powers of the variables, multiplied by
-    -- `WeierstrassCurve.Δ W`.
-    unfoldable pub add_sub_map_coeff :
-        (W : WeierstrassCurve R) → Fin 3 × Fin 3 → MvPolynomial (Fin 3) R
-    add_sub_map_coeff W =
-        let b₂ = WeierstrassCurve.b₂ W in
-        let b₄ = WeierstrassCurve.b₄ W in
-        let b₆ = WeierstrassCurve.b₆ W in
-        let b₈ = WeierstrassCurve.b₈ W in
-        let s = X (#' 0) in
-        let t = X (#' 1) in
-        let u = X (#' 2) in
-        let d = - b₂ ^ₙ 2 * b₈ + # 9 * b₂ * b₄ * b₆ - # 8 * b₄ ^ₙ 3 - # 27 * b₆ ^ₙ 2 in
-        Function.uncurry
-          !⟨ !⟨ C d * s ^ₙ 2
-            + C (# 2 * b₂ * b₄ * b₈ - # 2 * b₄ ^ₙ 2 * b₆ - # 10 * b₆ * b₈) * s * t
-            + C (- b₂ * b₆ * b₈ + b₄ * b₆ ^ₙ 2) * s * u
-            + C (# 3 * b₄ ^ₙ 2 * b₈ - # 3 * b₄ * b₆ ^ₙ 2) * t ^ₙ 2
-            + C (# 3 * b₄ * b₆ * b₈ - # 3 * b₆ ^ₙ 3) * t * u ， C
-                    (- b₂ * b₄ * b₈ + b₄ ^ₙ 2 * b₆ + # 5 * b₆ * b₈)
-                  * s ^ₙ 2
-                + C (# 2 * b₂ * b₆ * b₈ - # 2 * b₄ * b₆ ^ₙ 2 - # 10 * b₈ ^ₙ 2) * s * t
-                + C (- b₂ * b₈ ^ₙ 2 + b₄ * b₆ * b₈) * s * u
-                + C (# 3 * b₄ * b₆ * b₈ - # 3 * b₆ ^ₙ 3) * t ^ₙ 2
-                + C (# 3 * b₄ * b₈ ^ₙ 2 - # 3 * b₆ ^ₙ 2 * b₈) * t * u ， C
-                        (b₂ * b₆ * b₈ - # 8 * b₄ ^ₙ 2 * b₈ + # 7 * b₄ * b₆ ^ₙ 2)
-                      * s ^ₙ 2
-                    + C (-# 6 * b₄ * b₆ * b₈ + # 6 * b₆ ^ₙ 3) * s * t
-                    + C (-# 8 * b₄ * b₈ ^ₙ 2 + # 8 * b₆ ^ₙ 2 * b₈) * s * u ⟩ ， !⟨ C (# 96 * b₆)
-                          * s
-                          * t
-                        + C (# 12 * b₂ * b₆ - # 64 * b₈) * t ^ₙ 2
-                        + C (# 16 * b₄ * b₆) * t * u ， C (-# 48 * b₆) * s ^ₙ 2
-                            + C (# 32 * b₈) * s * t
-                            + C (-# 4 * b₂ * b₈ + # 16 * b₄ * b₆) * t ^ₙ 2
-                            + C (# 16 * b₄ * b₈) * t * u ， C (-# 12 * b₂ * b₆) * s ^ₙ 2
-                                + C (# 8 * b₂ * b₈ - # 32 * b₄ * b₆) * s * t
-                                + C (-# 12 * b₆ ^ₙ 2) * s * u
-                                + C d * t ^ₙ 2
-                                + C (# 4 * b₂ * b₄ * b₈ - # 4 * b₂ * b₆ ^ₙ 2) * t * u ⟩ ， !⟨ C
-                                        (-# 12)
-                                      * t ^ₙ 2
-                                    + C (-# 4 * b₂) * t * u
-                                    + C (b₂ ^ₙ 2 - # 32 * b₄) * u ^ₙ 2 ， C (# 6) * s * t
-                                        + C (- b₂) * s * u
-                                        + C (-# 5 * b₄) * t * u
-                                        + C (b₂ * b₄ - # 27 * b₆) * u ^ₙ 2 ， C (-# 8 * b₄) * s * u
-                                            + C (-# 12 * b₆) * t * u
-                                            + C (b₄ ^ₙ 2 - # 28 * b₈) * u ^ₙ 2 ⟩ ⟩
-      where
-        C : R → MvPolynomial (Fin 3) R
-        C = MvPolynomial.C·
+      pub zero {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : Affine R}
+          → Nonsingular W 𝟘 𝟘 ↔ W.a₆ ≡ 𝟘 × (W.a₃ ≢ 𝟘 ∨₁ W.a₄ ≢ 𝟘)
+      zero {R} {W} =
+          (λ h.
+              let (e, o) = Nonsingular.unfold h in
+              (Equation.zero.0 e,
+                Or.symm (
+                  Or.imp neg-ne-zero.0 (λ z. z)
+                    (rw (eval_eval-polynomial_x-zero {R = R} {W = W},
+                        eval_eval-polynomial_y-zero {R = R} {W = W})
+                      at o))),
+            λ (e, o). Nonsingular.fold (Equation.zero.1 e,
+              rw (eval_eval-polynomial_x-zero {R = R} {W = W},
+                  eval_eval-polynomial_y-zero {R = R} {W = W})
+                (Or.symm (Or.imp (λ z. z) neg-ne-zero.1 o))))
 
-        X : Fin 3 → MvPolynomial (Fin 3) R
-        X = MvPolynomial.X
+      pub iff_VariableChange {ℓ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {W : Affine R} (x y : R)
+          → Nonsingular W x y ↔ Nonsingular (to_affine (VariableChange.mk 𝟙 x 𝟘 y • W)) 𝟘 𝟘
+      iff_VariableChange {W} x y = Iff.trans (iff' x y) (
+          Iff.trans (Iff.and (Iff.trans (Equation.iff_VariableChange x y) Equation.zero) o)
+            (Iff.symm zero))
+        where
+          ea : # 2 * y + W.a₁ * x + W.a₃ ≡ (VariableChange.mk 𝟙 x 𝟘 y • W).a₃
+          ea = rw (VariableChange.a₃ W (VariableChange.mk 𝟙 x 𝟘 y)) (by_ring (reify terms) tt)
 
-    cxx : {i : Fin 3} {a : R}
-        → MvPolynomial.IsHomogeneous (MvPolynomial.C· a * MvPolynomial.X i ^ₙ 2) 2
-    cxx = MvPolynomial.IsHomogeneous.C-mul-X-pow _ _ _
+          eb :
+              - (W.a₁ * y - (# 3 * x ^ₙ 2 + # 2 * W.a₂ * x + W.a₄))
+              ≡ (VariableChange.mk 𝟙 x 𝟘 y • W).a₄
+          eb = rw (VariableChange.a₄ W (VariableChange.mk 𝟙 x 𝟘 y)) (by_ring (reify terms) tt)
 
-    cxy : {i j : Fin 3} {a : R}
-        → MvPolynomial.IsHomogeneous (MvPolynomial.C· a * MvPolynomial.X i * MvPolynomial.X j) 2
-    cxy {i} {j} {a} =
-        MvPolynomial.IsHomogeneous.mul (MvPolynomial.IsHomogeneous.C-mul-X a i)
-          (MvPolynomial.IsHomogeneous.X R j)
+          o :
+              (W.a₁ * y - (# 3 * x ^ₙ 2 + # 2 * W.a₂ * x + W.a₄) ≢ 𝟘
+                ∨₁ # 2 * y + W.a₁ * x + W.a₃ ≢ 𝟘)
+              ↔ ((VariableChange.mk 𝟙 x 𝟘 y • W).a₃ ≢ 𝟘 ∨₁ (VariableChange.mk 𝟙 x 𝟘 y • W).a₄ ≢ 𝟘)
+          o = rw (← ea, ← eb) (Iff.trans (Iff.or (Iff.symm neg-ne-zero) Iff.rfl) or_comm)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : WeierstrassCurve R) where
-    pub IsHomogeneous-add_sub_map : (i : Fin 3) → MvPolynomial.IsHomogeneous (add_sub_map W i) 2
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_sub_map
-    IsHomogeneous-add_sub_map i = g i.val (Fin.law i)
-      where
-        bad : (k : ℕ) → suc (suc (suc k)) < 3 → ⊥
-        bad k p = omega nat_arith
-
-        g : (k : ℕ) (p : k < 3) → MvPolynomial.IsHomogeneous (add_sub_map W (Fin.mk k p)) 2
-        g zero p =
-            MvPolynomial.IsHomogeneous.sub
-              (MvPolynomial.IsHomogeneous.sub
-                (MvPolynomial.IsHomogeneous.sub (MvPolynomial.IsHomogeneous.X-pow _ 2) cxy) cxy)
-              cxx
-        g (suc zero) p =
-            MvPolynomial.IsHomogeneous.add
-              (MvPolynomial.IsHomogeneous.add (MvPolynomial.IsHomogeneous.add cxy cxy) cxy) cxx
-        g (suc (suc zero)) p =
-            MvPolynomial.IsHomogeneous.sub (MvPolynomial.IsHomogeneous.X-pow _ 2) cxy
-        g (suc (suc (suc k))) p = absurd (bad k p)
-
-    pub IsHomogeneous-add_sub_map_coeff :
-        (ij : Fin 3 × Fin 3) → MvPolynomial.IsHomogeneous (add_sub_map_coeff W ij) 2
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Function.uncurry Matrix.vec_cons
-        add_sub_map_coeff
-    IsHomogeneous-add_sub_map_coeff ij = g ij.0.val ij.1.val (Fin.law ij.0) (Fin.law ij.1)
-      where
-        a : {φ ψ : MvPolynomial (Fin 3) R}
-            → MvPolynomial.IsHomogeneous φ 2
-            → MvPolynomial.IsHomogeneous ψ 2
-            → MvPolynomial.IsHomogeneous (φ + ψ) 2
-        a = MvPolynomial.IsHomogeneous.add
-
-        x : {i : Fin 3} {c : R}
-            → MvPolynomial.IsHomogeneous (MvPolynomial.C· c * MvPolynomial.X i ^ₙ 2) 2
-        x = cxx
-
-        y : {i j : Fin 3} {c : R}
-            → MvPolynomial.IsHomogeneous (MvPolynomial.C· c * MvPolynomial.X i * MvPolynomial.X j) 2
-        y = cxy
-
-        g : (k l : ℕ) (p : k < 3) (q : l < 3)
-            → MvPolynomial.IsHomogeneous (add_sub_map_coeff W (Fin.mk k p, Fin.mk l q)) 2
-        g zero zero p q = a (a (a (a x y) y) x) y
-        g zero (suc zero) p q = a (a (a (a x y) y) x) y
-        g zero (suc (suc zero)) p q = a (a x y) y
-        g (suc zero) zero p q = a (a y x) y
-        g (suc zero) (suc zero) p q = a (a (a x y) x) y
-        g (suc zero) (suc (suc zero)) p q = a (a (a (a x y) y) x) y
-        g (suc (suc zero)) zero p q = a (a x y) x
-        g (suc (suc zero)) (suc zero) p q = a (a (a y y) y) x
-        g (suc (suc zero)) (suc (suc zero)) p q = a (a y y) x
-        g (suc (suc (suc k))) l p q = absurd (omega nat_arith)
-        g k (suc (suc (suc l))) p q = absurd (omega nat_arith)
-
-    pub add_sub_map_coeff_condition : ⦃ellW : IsElliptic W⦄ (x : Fin 3 → R) (i : Fin 3)
-        → ∑ (λ (j : Fin 3).
-          ⟦ MvPolynomial.eval x ⟧ (MvPolynomial.C· ((Δ' W) ⁻¹).val * add_sub_map_coeff W (i, j))
-          * ⟦ MvPolynomial.eval x ⟧ (add_sub_map W j))
-          ≡ x i ^ₙ 4
-    unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Function.uncurry Matrix.vec_cons
-        add_sub_map add_sub_map_coeff Δ
-    add_sub_map_coeff_condition x i =
-        rw
-          (Finset.sum_congr
-              {g = λ (j : Fin 3).
-                ((Δ' W) ⁻¹).val
-                * (⟦ MvPolynomial.eval x ⟧ (add_sub_map_coeff W (i, j))
-                    * ⟦ MvPolynomial.eval x ⟧ (add_sub_map W j))}
-              refl λ j _. rw (MvPolynomial.eval-mul, MvPolynomial.eval-C, mul_assoc),
-            ← Finset.mul-sum)
-          ((Units.inv-mul-eq_iff_eq-mul (Δ' W)).1 (rw (Fin.sum-univ-three, coe-Δ' W) core))
-      where
-        cs : (v : ℕ) (h : v < 3)
-            → (Fin.mk v h ≡ #' 0) ∨₁ ((Fin.mk v h ≡ #' 1) ∨₁ (Fin.mk v h ≡ #' 2))
-        cs zero h = or_inl refl
-        cs (suc zero) h = or_inr (or_inl refl)
-        cs (suc (suc zero)) h = or_inr (or_inr refl)
-        cs (suc (suc (suc n))) h = absurd (omega nat_arith)
-
-        fin3 : (k : Fin 3) → (k ≡ #' 0) ∨₁ ((k ≡ #' 1) ∨₁ (k ≡ #' 2))
-        fin3 k = cs k.val (Fin.is_lt k)
-
-        ev2 : (p : MvPolynomial (Fin 3) R)
-            → ⟦ MvPolynomial.eval x ⟧ (p ^ₙ 2) ≡ ⟦ MvPolynomial.eval x ⟧ p ^ₙ 2
-        ev2 p = map-pow (MvPolynomial.eval x) p 2
-
-        core :
-            ⟦ MvPolynomial.eval x ⟧ (add_sub_map_coeff W (i, #' 0))
-                * ⟦ MvPolynomial.eval x ⟧ (add_sub_map W (#' 0))
-              + ⟦ MvPolynomial.eval x ⟧ (add_sub_map_coeff W (i, #' 1))
-                * ⟦ MvPolynomial.eval x ⟧ (add_sub_map W (#' 1))
-              + ⟦ MvPolynomial.eval x ⟧ (add_sub_map_coeff W (i, #' 2))
-                * ⟦ MvPolynomial.eval x ⟧ (add_sub_map W (#' 2))
-            ≡ Δ W * x i ^ₙ 4
-        core =
-            let h = b_relation W in
-            or_elim (fin3 i)
-              (λ e. rw e (
-                simp (map-add (MvPolynomial.eval x), map-sub (MvPolynomial.eval x),
-                    map-mul (MvPolynomial.eval x), ev2, MvPolynomial.eval-C, MvPolynomial.eval-X)
-                  (ring_using (in_ring R ⨾ h) (reify terms) found tt)))
-              λ r.
-                or_elim r
-                  (λ e. rw e (
-                    simp (map-add (MvPolynomial.eval x), map-sub (MvPolynomial.eval x),
-                        map-mul (MvPolynomial.eval x), ev2, MvPolynomial.eval-C,
-                        MvPolynomial.eval-X)
-                      (ring_using (in_ring R ⨾ h) (reify terms) found tt)))
-                  λ e. rw e (
-                    simp (map-add (MvPolynomial.eval x), map-sub (MvPolynomial.eval x),
-                        map-mul (MvPolynomial.eval x), ev2, MvPolynomial.eval-C,
-                        MvPolynomial.eval-X)
-                      (ring_using (in_ring R ⨾ h) (reify terms) found tt))
-
-    pub add_sub_map-ne-zero :
-        ⦃redR : IsReduced R⦄ ⦃ellW : IsElliptic W⦄ {x : Fin 3 → R} (hx : x ≢ 𝟘)
-        → (λ x'. ⟦ MvPolynomial.eval x ⟧ (add_sub_map W x')) ≢ 𝟘 {α = Fin 3 → R}
-    add_sub_map-ne-zero {x} hx h = hx (
-        fun_ext λ i. (pow-eq-zero_iff (omega nat_arith)).0 (
-          sym (add_sub_map_coeff_condition x i)
-          ∙ simp (h', mul-zero {M₀ = R}, Finset.sum-const-zero) refl))
-      where
-        h' : (j : Fin 3) → ⟦ MvPolynomial.eval x ⟧ (add_sub_map W j) ≡ 𝟘
-        h' j = fun_ext⁻ h j
-
-  pub mod Affine where
-    pub mod Point where
+    pub mod Equation where
       mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-        mod _ {W' : Affine R} where
-          -- ### The symmetric square of the x-coordinate map
-          --
-          -- We define `WeierstrassCurve.Affine.Point.sym2x`, which sends a pair `P`, `Q` of
-          -- nonsingular points in affine coordinates on a Weierstrass curve to a triple
-          -- projectively equal to (x(P) x(Q), x(P) + x(Q), 1), and provide some API.
+        zero_iff_Nonsingular-zero_of_Δ-ne-zero :
+            {W : Affine R} (hΔ : Δ W ≢ 𝟘) → Equation W 𝟘 𝟘 ↔ Nonsingular W 𝟘 𝟘
+        unfolding b₂ b₄ b₆ b₈ Δ
+        zero_iff_Nonsingular-zero_of_Δ-ne-zero hΔ =
+            simp (zero, Nonsingular.zero, iff_self_and)
+              (Contrapose.contrapose₂
+                (simp (not_imp, not-or, not-not)
+                  λ h. simp (h.0, h.1.0, h.1.1) (by_ring (reify terms) tt))
+                hΔ)
 
-          -- This map sends a pair `P`, `Q` of nonsingular points in affine coordinates on `W` to a
-          -- triple projectively equivalent to (x(P) * x(Q), x(P) + x(Q), 1).
-          --
-          -- In more geometric terms, this is the map Sym² W → Sym² ℙ¹ ≃ ℙ² induced by x : W → ℙ¹.
-          unfoldable pub sym2x : (P Q : Point W') → Fin 3 → R
-          sym2x P Q a =
-              !⟨ x_rep P (#' 0) * x_rep Q (#' 0) ， x_rep P (#' 0) * x_rep Q (#' 1)
-                  + x_rep P (#' 1) * x_rep Q (#' 0) ， x_rep P (#' 1) * x_rep Q (#' 1) ⟩
-                a
+        pub iff_Nonsingular_of_Δ-ne-zero :
+            {W : Affine R} {x y : R} (hΔ : Δ W ≢ 𝟘) → Equation W x y ↔ Nonsingular W x y
+        iff_Nonsingular_of_Δ-ne-zero {W} {x} {y} hΔ = Iff.trans (iff_VariableChange x y) (
+            Iff.trans
+              (zero_iff_Nonsingular-zero_of_Δ-ne-zero λ e.
+                let e2 : 𝟙 ^ₙ 12 * Δ W ≡ 𝟘 = rw VariableChange.Δ at e in
+                hΔ (rw (one-pow {M = R} 12, one-mul {M = R}) at e2))
+              (Iff.symm (Nonsingular.iff_VariableChange x y)))
 
-          pub sym2x-eq : {P Q : Point W'}
-              → sym2x P Q
-                ≡ !⟨ x_rep P (#' 0) * x_rep Q (#' 0) ， x_rep P (#' 0) * x_rep Q (#' 1)
-                    + x_rep P (#' 1) * x_rep Q (#' 0) ， x_rep P (#' 1) * x_rep Q (#' 1) ⟩
-          unfolding sym2x
-          sym2x-eq = refl
+        pub iff_Nonsingular : ⦃ntR : Nontrivial R⦄ {W : Affine R} ⦃ellW : IsElliptic W⦄ {x y : R}
+            → Equation W x y ↔ Nonsingular W x y
+        iff_Nonsingular {W} =
+            iff_Nonsingular_of_Δ-ne-zero (subst (λ z. z ≢ 𝟘) (coe-Δ' W) (Units.ne-zero (Δ' W)))
 
-          pub sym2x-zero-zero : sym2x 𝟘 𝟘 ≡ !⟨ 𝟙 ， 𝟘 ， 𝟘 ⟩
-          unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons sym2x x_rep
-          sym2x-zero-zero =
-              fun_ext λ i.
-                simp (mul-one {M = R}, mul-zero {M₀ = R}, add-zero {M = R}, one-mul {M = R}) refl
+    mod _ {ℓ} {R : Type ℓ} ⦃rR : CommRing R⦄ (W : Affine R) where
+      -- ### Maps and base changes
 
-          pub sym2x-zero-some :
-              {x y : R} (h : Nonsingular W' x y) → sym2x 𝟘 (Point.some x y h) ≡ !⟨ x ， 𝟙 ， 𝟘 ⟩
-          unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons sym2x x_rep
-          sym2x-zero-some h =
-              fun_ext λ i.
-                simp (mul-one {M = R}, zero-mul {M₀ = R}, add-zero {M = R}, one-mul {M = R}) refl
+      -- The Weierstrass curve in affine coordinates mapped over a ring homomorphism `f : R →+* S`.
+      abbrev pub map {κ} : {S : Type κ} ⦃rS : CommRing S⦄ (f : R →+* S) → Affine S
+      map f = WeierstrassCurve.map W f
 
-          pub sym2x-some-zero :
-              {x y : R} (h : Nonsingular W' x y) → sym2x (Point.some x y h) 𝟘 ≡ !⟨ x ， 𝟙 ， 𝟘 ⟩
-          unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons sym2x x_rep
-          sym2x-some-zero h =
-              fun_ext λ i.
-                simp (mul-one {M = R}, mul-zero {M₀ = R}, one-mul {M = R}, zero-add {M = R}) refl
+      -- The Weierstrass curve in affine coordinates base changed to an algebra `S` over `R`.
+      abbrev pub base_change {κ} : (S : Type κ) ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ → Affine S
+      base_change S = WeierstrassCurve.base_change W S
 
-          pub sym2x-some-some : {x y x' y' : R} (h : Nonsingular W' x y) (h' : Nonsingular W' x' y')
-              → sym2x (Point.some x y h) (Point.some x' y' h') ≡ !⟨ x * x' ， x + x' ， 𝟙 ⟩
-          unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons sym2x x_rep
-          sym2x-some-some h h' = simp (mul-one {M = R}, one-mul {M = R}) refl
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : Affine R) where
+      mod _ {κ} (S : Type κ) ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ where
+        pub base_change-a₆ : (base_change W S).a₆ ≡ ⟦ algebra_map R S ⟧ W.a₆
+        unfolding DFunLike.coe WeierstrassCurve.base_change WeierstrassCurve.map
+        base_change-a₆ = refl
 
-        pub sym2x-ne-zero : ⦃ntR : Nontrivial R⦄ {W' : Affine R} (P Q : Point W') → sym2x P Q ≢ 𝟘
-        sym2x-ne-zero Point.zero Point.zero e =
-            one-ne-zero ⦃h = NeZero.one⦄ (Matrix.cons-eq-zero_iff.0 (sym sym2x-zero-zero ∙ e)).0
-        sym2x-ne-zero Point.zero (Point.some x y h) e =
-            one-ne-zero ⦃h = NeZero.one⦄
-              (Matrix.cons-eq-zero_iff.0
-                (Matrix.cons-eq-zero_iff.0 (sym (sym2x-zero-some h) ∙ e)).1).0
-        sym2x-ne-zero (Point.some x y h) Point.zero e =
-            one-ne-zero ⦃h = NeZero.one⦄
-              (Matrix.cons-eq-zero_iff.0
-                (Matrix.cons-eq-zero_iff.0 (sym (sym2x-some-zero h) ∙ e)).1).0
-        sym2x-ne-zero (Point.some x y h) (Point.some x' y' h') e =
-            one-ne-zero ⦃h = NeZero.one⦄
-              (Matrix.cons-eq-zero_iff.0
-                (Matrix.cons-eq-zero_iff.0
-                  (Matrix.cons-eq-zero_iff.0 (sym (sym2x-some-some h h') ∙ e)).1).1).0
+        pub base_change-a₁ : (base_change W S).a₁ ≡ ⟦ algebra_map R S ⟧ W.a₁
+        unfolding DFunLike.coe WeierstrassCurve.base_change WeierstrassCurve.map
+        base_change-a₁ = refl
 
-        pub sym2x_comm : {W' : Affine R} (P Q : Point W') → sym2x P Q ≡ sym2x Q P
-        sym2x_comm Point.zero Point.zero = refl
-        sym2x_comm Point.zero (Point.some x y h) = sym2x-zero-some h ∙ sym (sym2x-some-zero h)
-        sym2x_comm (Point.some x y h) Point.zero = sym2x-some-zero h ∙ sym (sym2x-zero-some h)
-        sym2x_comm (Point.some x y h) (Point.some x' y' h') =
-            sym2x-some-some h h' ∙ rw (mul_comm x x', add_comm x x') (sym (sym2x-some-some h' h))
+        pub base_change-a₃ : (base_change W S).a₃ ≡ ⟦ algebra_map R S ⟧ W.a₃
+        unfolding DFunLike.coe WeierstrassCurve.base_change WeierstrassCurve.map
+        base_change-a₃ = refl
 
-        mod _ {W' : Affine R} (P : Point W') where
-          pub sym2x-neg_left : (Q : Point W') → sym2x (- P) Q ≡ sym2x P Q
-          unfolding sym2x
-          sym2x-neg_left Q = simp x_rep-neg
+        pub base_change-a₄ : (base_change W S).a₄ ≡ ⟦ algebra_map R S ⟧ W.a₄
+        unfolding DFunLike.coe WeierstrassCurve.base_change WeierstrassCurve.map
+        base_change-a₄ = refl
 
-          pub sym2x-neg_right : (Q : Point W') → sym2x P (- Q) ≡ sym2x P Q
-          unfolding sym2x
-          sym2x-neg_right Q = simp x_rep-neg
+        pub base_change-a₂ : (base_change W S).a₂ ≡ ⟦ algebra_map R S ⟧ W.a₂
+        unfolding DFunLike.coe WeierstrassCurve.base_change WeierstrassCurve.map
+        base_change-a₂ = refl
 
-          pub sym2x_self_eq-add_sub_map :
-              sym2x P P ≡ λ x. ⟦ MvPolynomial.eval (sym2x P 𝟘) ⟧ (add_sub_map W' x)
-          unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_sub_map
-          sym2x_self_eq-add_sub_map = go P
-            where
-              fin3_ext : (f g : Fin 3 → R)
-                  → f (#' 0) ≡ g (#' 0)
-                  → f (#' 1) ≡ g (#' 1)
-                  → f (#' 2) ≡ g (#' 2)
-                  → f ≡ g
-              fin3_ext f g a b c = fun_ext λ i.
-                  Fin.cases {motive = λ i. f i ≡ g i} a
-                    (λ j.
-                      Fin.cases {motive = λ j. f (Fin.succ j) ≡ g (Fin.succ j)} b
-                        (λ k.
-                          Fin.cases
-                            {motive = λ k. f (Fin.succ (Fin.succ k)) ≡ g (Fin.succ (Fin.succ k))} c
-                            (λ l. Fin.elim0 l) k)
-                        j)
-                    i
+      pub map-polynomial {κ} : {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ (f : R →+* S)
+          → polynomial (map W f) ≡ Polynomial.map (Polynomial.map_ring_hom f) (polynomial W)
+      map-polynomial f =
+          let G = Polynomial.map_ring_hom f in
+          let h : (p : R [X]) → ⟦ G ⟧ p ≡ Polynomial.map f p =
+            λ p. unfold DFunLike.coe Polynomial.map_ring_hom in refl in
+          let a1 : (p q : R [X] [X])
+              → Polynomial.map G (p + q) ≡ Polynomial.map G p + Polynomial.map G q =
+            λ p q. Polynomial.map-add G in
+          let s1 : (p q : R [X] [X])
+              → Polynomial.map G (p - q) ≡ Polynomial.map G p - Polynomial.map G q =
+            λ p q. Polynomial.map-sub G in
+          let m1 : (p q : R [X] [X])
+              → Polynomial.map G (p * q) ≡ Polynomial.map G p * Polynomial.map G q =
+            λ p q. Polynomial.map-mul G in
+          let w1 : (p : R [X] [X]) (n : ℕ) → Polynomial.map G (p ^ₙ n) ≡ Polynomial.map G p ^ₙ n =
+            λ p. Polynomial.map-pow G in
+          let c1 : (q : R [X]) → Polynomial.map G (𝐂 q) ≡ 𝐂 (Polynomial.map f q) =
+            λ q. rw (Polynomial.map-C {a = q} G, h q) in
+          let a2 : (p q : R [X])
+              → Polynomial.map f (p + q) ≡ Polynomial.map f p + Polynomial.map f q =
+            λ p q. Polynomial.map-add f in
+          let m2 : (p q : R [X])
+              → Polynomial.map f (p * q) ≡ Polynomial.map f p * Polynomial.map f q =
+            λ p q. Polynomial.map-mul f in
+          let w2 : (p : R [X]) (n : ℕ) → Polynomial.map f (p ^ₙ n) ≡ Polynomial.map f p ^ₙ n =
+            λ p. Polynomial.map-pow f in
+          let c2 : (r : R) → Polynomial.map f (𝐂 r) ≡ 𝐂 (⟦ f ⟧ r) = λ r. Polynomial.map-C f in
+          let uS : polynomial (map W f)
+              ≡ 𝐗 ^ₙ 2
+                + 𝐂 (𝐂 (⟦ f ⟧ W.a₁) * 𝐗 + 𝐂 (⟦ f ⟧ W.a₃)) * 𝐗
+                - 𝐂 (𝐗 ^ₙ 3 + 𝐂 (⟦ f ⟧ W.a₂) * 𝐗 ^ₙ 2 + 𝐂 (⟦ f ⟧ W.a₄) * 𝐗 + 𝐂 (⟦ f ⟧ W.a₆)) =
+            unfold polynomial WeierstrassCurve.map in refl in
+          let uR : polynomial W
+              ≡ 𝐗 ^ₙ 2
+                + 𝐂 (𝐂 W.a₁ * 𝐗 + 𝐂 W.a₃) * 𝐗
+                - 𝐂 (𝐗 ^ₙ 3 + 𝐂 W.a₂ * 𝐗 ^ₙ 2 + 𝐂 W.a₄ * 𝐗 + 𝐂 W.a₆) =
+            unfold polynomial in refl in
+          rw (uS, uR)
+            (simp (s1, a1, m1, w1, c1, a2, m2, w2, c2, Polynomial.map-X G, Polynomial.map-X f) refl)
 
-              eval_sq : (f : MvPolynomial (Fin 3) R →+* R) (i : Fin 3)
-                  → ⟦ f ⟧ (MvPolynomial.X i ^ₙ 2) ≡ ⟦ f ⟧ (MvPolynomial.X i) ^ₙ 2
-              eval_sq f i = map-pow f (MvPolynomial.X i) 2
+    pub mod Equation where
+      pub map {ℓ κ} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄
+          ⦃rS : CommRing S⦄ {W : Affine R} (f : R →+* S) {x y : R} (h : Equation W x y)
+          → Equation (WeierstrassCurve.Affine.map W f) (⟦ f ⟧ x) (⟦ f ⟧ y)
+      unfolding Equationᵖ
+      map {R} {S} {W} f {x} {y} h = in_eq (
+          rw (map-polynomial W f, Polynomial.map-map_ring_hom-eval_eval f (polynomial W) x y,
+            out_eq h, map-zero {M = R} {N = S} {F = R →+* S} f))
 
-              -- evaluate add_sub_map at a vector, componentwise
-              eval_at : {f g : Fin 3 → R} {p q r u v w : R}
-                  → g ≡ !⟨ u ， v ， w ⟩
-                  → f ≡ !⟨ p ， q ， r ⟩
-                  → u ≡ p ^ₙ 2 - b₄ W' * p * r - b₆ W' * q * r - b₈ W' * r ^ₙ 2
-                  → v ≡ # 2 * q * p + b₂ W' * p * r + b₄ W' * q * r + b₆ W' * r ^ₙ 2
-                  → w ≡ q ^ₙ 2 - # 4 * p * r
-                  → g ≡ λ i. ⟦ MvPolynomial.eval f ⟧ (add_sub_map W' i)
-              eval_at {p} {q} {r} hg hf a b c =
-                  let e = MvPolynomial.eval !⟨ p ， q ， r ⟩ in
-                  hg
-                  ∙ rw hf (
-                      fin3_ext _ _
-                        (a
-                          ∙ sym (
-                              simp (map-sub e, map-mul e, eval_sq e, MvPolynomial.eval-C,
-                                  MvPolynomial.eval-X)
-                                refl))
-                        (b
-                          ∙ sym (
-                              simp (map-add e, map-mul e, eval_sq e, MvPolynomial.eval-C,
-                                  MvPolynomial.eval-X)
-                                refl))
-                        (c
-                          ∙ sym (
-                              simp (map-sub e, map-mul e, eval_sq e, MvPolynomial.eval-C,
-                                  MvPolynomial.eval-X)
-                                refl)))
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : Affine R) {S : Type κ}
+        ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ where
+      pub map-Equation : {f : R →+* S} (hf : Injective ⟦ f ⟧) (x y : R)
+          → Equation (map W f) (⟦ f ⟧ x) (⟦ f ⟧ y) ↔ Equation W x y
+      unfolding Equationᵖ
+      map-Equation {f} hf x y =
+          (λ h. in_eq (
+              (map-eq-zero_iff f hf).0 (
+                rw (map-polynomial W f, Polynomial.map-map_ring_hom-eval_eval f (polynomial W) x y)
+                  at (out_eq h))),
+            Equation.map f)
 
-              go : (Q : Point W')
-                  → sym2x Q Q ≡ λ x. ⟦ MvPolynomial.eval (sym2x Q 𝟘) ⟧ (add_sub_map W' x)
-              go Point.zero =
-                  eval_at sym2x-zero-zero sym2x-zero-zero (by_ring (reify terms) tt)
-                    (by_ring (reify terms) tt) (by_ring (reify terms) tt)
-              go (Point.some x y h) =
-                  eval_at (sym2x-some-some h h) (sym2x-some-zero h) (by_ring (reify terms) tt)
-                    (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+      pub map-polynomial_x : (f : R →+* S)
+          → polynomial_x (map W f) ≡ Polynomial.map (Polynomial.map_ring_hom f) (polynomial_x W)
+      map-polynomial_x f =
+          let G = Polynomial.map_ring_hom f in
+          let h : (p : R [X]) → ⟦ G ⟧ p ≡ Polynomial.map f p =
+            λ p. unfold DFunLike.coe Polynomial.map_ring_hom in refl in
+          let s1 : (p q : R [X] [X])
+              → Polynomial.map G (p - q) ≡ Polynomial.map G p - Polynomial.map G q =
+            λ p q. Polynomial.map-sub G in
+          let m1 : (p q : R [X] [X])
+              → Polynomial.map G (p * q) ≡ Polynomial.map G p * Polynomial.map G q =
+            λ p q. Polynomial.map-mul G in
+          let c1 : (q : R [X]) → Polynomial.map G (𝐂 q) ≡ 𝐂 (Polynomial.map f q) =
+            λ q. rw (Polynomial.map-C {a = q} G, h q) in
+          let a2 : (p q : R [X])
+              → Polynomial.map f (p + q) ≡ Polynomial.map f p + Polynomial.map f q =
+            λ p q. Polynomial.map-add f in
+          let m2 : (p q : R [X])
+              → Polynomial.map f (p * q) ≡ Polynomial.map f p * Polynomial.map f q =
+            λ p q. Polynomial.map-mul f in
+          let w2 : (p : R [X]) (n : ℕ) → Polynomial.map f (p ^ₙ n) ≡ Polynomial.map f p ^ₙ n =
+            λ p. Polynomial.map-pow f in
+          let c2 : (r : R) → Polynomial.map f (𝐂 r) ≡ 𝐂 (⟦ f ⟧ r) = λ r. Polynomial.map-C f in
+          let uS : polynomial_x (map W f)
+              ≡ 𝐂 (𝐂 (⟦ f ⟧ W.a₁)) * 𝐗
+                - 𝐂 (𝐂 (# 3) * 𝐗 ^ₙ 2 + 𝐂 (# 2 * ⟦ f ⟧ W.a₂) * 𝐗 + 𝐂 (⟦ f ⟧ W.a₄)) =
+            unfold polynomial_x WeierstrassCurve.map in refl in
+          let uR : polynomial_x W
+              ≡ 𝐂 (𝐂 W.a₁) * 𝐗 - 𝐂 (𝐂 (# 3) * 𝐗 ^ₙ 2 + 𝐂 (# 2 * W.a₂) * 𝐗 + 𝐂 W.a₄) =
+            unfold polynomial_x in refl in
+          rw (uS, uR)
+            (simp (s1, m1, c1, a2, m2, w2, c2, map-mul f (# 2) W.a₂, map-of_nat f 3, map-of_nat f 2,
+                Polynomial.map-X G, Polynomial.map-X f)
+              refl)
 
-      mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-        pub add_sub_map-sym2x-some-some :
-            {W : Affine F} {xP yP xQ yQ : F} (hP : Nonsingular W xP yP) (hQ : Nonsingular W xQ yQ)
-            → (λ x.
-                ⟦ MvPolynomial.eval (sym2x (Point.some xP yP hP) (Point.some xQ yQ hQ)) ⟧
-                  (add_sub_map W x))
-              ≡ !⟨ (xP * xQ) ^ₙ 2 - b₄ W * (xP * xQ) - b₆ W * (xP + xQ) - b₈ W ， # 2
-                    * (xP + xQ)
-                    * (xP * xQ)
-                  + b₂ W * (xP * xQ)
-                  + b₄ W * (xP + xQ)
-                  + b₆ W ， (xP - xQ) ^ₙ 2 ⟩
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons add_sub_map
-        add_sub_map-sym2x-some-some {W} {xP} {xQ} hP hQ =
-            rw (sym2x-some-some hP hQ) (fun_ext λ i. g i.val (Fin.law i))
-          where
-            bad : (k : ℕ) → suc (suc (suc k)) < 3 → ⊥
-            bad k p = omega nat_arith
+      pub map-polynomial_y : (f : R →+* S)
+          → polynomial_y (map W f) ≡ Polynomial.map (Polynomial.map_ring_hom f) (polynomial_y W)
+      unfolding DFunLike.coe Polynomial.map_ring_hom polynomial_y WeierstrassCurve.map
+      map-polynomial_y f = sym (
+          Polynomial.map-add (Polynomial.map_ring_hom f)
+          ∙ ap₂ ◌+◌
+              (Polynomial.map-mul (Polynomial.map_ring_hom f)
+                ∙ ap₂ ◌*◌
+                    (Polynomial.map-C (Polynomial.map_ring_hom f)
+                      ∙ ap (λ x. 𝐂 x) (Polynomial.map-C f ∙ ap (λ x. 𝐂 x) (map-of_nat {R = R} f 2)))
+                    (Polynomial.map-X (Polynomial.map_ring_hom f)))
+              (Polynomial.map-C (Polynomial.map_ring_hom f)
+                ∙ ap (λ x. 𝐂 x)
+                    (Polynomial.map-add f
+                      ∙ ap₂ ◌+◌
+                          (Polynomial.map-mul f ∙ ap₂ ◌*◌ (Polynomial.map-C f) (Polynomial.map-X f))
+                          (Polynomial.map-C f))))
 
-            mS : (f : MvPolynomial (Fin 3) F →+* F) (a b : MvPolynomial (Fin 3) F)
-                → ⟦ f ⟧ (a - b) ≡ ⟦ f ⟧ a - ⟦ f ⟧ b
-            mS = map-sub
+      pub map-Nonsingular : {f : R →+* S} (hf : Injective ⟦ f ⟧) (x y : R)
+          → Nonsingular (map W f) (⟦ f ⟧ x) (⟦ f ⟧ y) ↔ Nonsingular W x y
+      map-Nonsingular {f} hf x y =
+          (λ h.
+              let (e, o) = Nonsingular.unfold h in
+              Nonsingular.fold ((map-Equation hf x y).0 e,
+                Or.imp (λ n. (map-ne-zero_iff f hf).0 (rw gx at n))
+                  (λ n. (map-ne-zero_iff f hf).0 (rw gy at n)) o),
+            λ h.
+              let (e, o) = Nonsingular.unfold h in
+              Nonsingular.fold ((map-Equation hf x y).1 e,
+                Or.imp (λ m. rw gx ((map-ne-zero_iff f hf).1 m))
+                  (λ m. rw gy ((map-ne-zero_iff f hf).1 m)) o))
+        where
+          gx :
+              Polynomial.eval_eval (⟦ f ⟧ x) (⟦ f ⟧ y) (polynomial_x (map W f))
+              ≡ ⟦ f ⟧ (Polynomial.eval_eval x y (polynomial_x W))
+          gx = rw (map-polynomial_x f, Polynomial.map-map_ring_hom-eval_eval f (polynomial_x W) x y)
 
-            mA : (f : MvPolynomial (Fin 3) F →+* F) (a b : MvPolynomial (Fin 3) F)
-                → ⟦ f ⟧ (a + b) ≡ ⟦ f ⟧ a + ⟦ f ⟧ b
-            mA = map-add
+          gy :
+              Polynomial.eval_eval (⟦ f ⟧ x) (⟦ f ⟧ y) (polynomial_y (map W f))
+              ≡ ⟦ f ⟧ (Polynomial.eval_eval x y (polynomial_y W))
+          gy = rw (map-polynomial_y f, Polynomial.map-map_ring_hom-eval_eval f (polynomial_y W) x y)
 
-            mM : (f : MvPolynomial (Fin 3) F →+* F) (a b : MvPolynomial (Fin 3) F)
-                → ⟦ f ⟧ (a * b) ≡ ⟦ f ⟧ a * ⟦ f ⟧ b
-            mM = map-mul
+      mod _ {μ ν} {A : Type μ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ {B : Type ν} ⦃cB : Coded B⦄
+          ⦃rB : CommRing B⦄ ⦃algRS : Algebra R S⦄ ⦃algRA : Algebra R A⦄ ⦃algSA : Algebra S A⦄
+          ⦃stR : IsScalarTower R S A⦄ ⦃algRB : Algebra R B⦄ ⦃algSB : Algebra S B⦄
+          ⦃stR' : IsScalarTower R S B⦄ (f : A →ₐ⟨ S ⟩ B) where
+        pub map-base_change : map (base_change W A) (RingHomClass.to_ring_hom f) ≡ base_change W B
+        map-base_change = WeierstrassCurve.map-base_change _ _
 
-            sq : (v : Fin 3 → F) (i : Fin 3)
-                → ⟦ MvPolynomial.eval v ⟧ (MvPolynomial.X i ^ₙ 2) ≡ v i ^ₙ 2
-            sq v i =
-                map-pow (MvPolynomial.eval v) (MvPolynomial.X i) 2
-                ∙ ap (λ u. u ^ₙ 2) (MvPolynomial.eval-X i)
+        pub base_change-polynomial :
+            polynomial (base_change W B)
+            ≡ Polynomial.map
+                (Polynomial.map_ring_hom (RingHomClass.to_ring_hom f))
+                (polynomial (base_change W A))
+        base_change-polynomial =
+            ap polynomial (sym map-base_change)
+            ∙ map-polynomial (base_change W A) (RingHomClass.to_ring_hom f)
 
-            t3 : (v : Fin 3 → F) (a : F) (i j : Fin 3)
-                → ⟦ MvPolynomial.eval v ⟧ (MvPolynomial.C· a * MvPolynomial.X i * MvPolynomial.X j)
-                  ≡ a * v i * v j
-            t3 v a i j =
-                mM _ _ _
-                ∙ ap₂ ◌*◌ (mM _ _ _ ∙ ap₂ ◌*◌ (MvPolynomial.eval-C a) (MvPolynomial.eval-X i))
-                    (MvPolynomial.eval-X j)
+    pub mod Equation where
+      pub base_change {ℓ κ μ ν} :
+          {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄
+          ⦃rS : CommRing S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ {B : Type ν}
+          ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algRS : Algebra R S⦄ ⦃algRA : Algebra R A⦄
+          ⦃algSA : Algebra S A⦄ ⦃stR : IsScalarTower R S A⦄ ⦃algRB : Algebra R B⦄
+          ⦃algSB : Algebra S B⦄ ⦃stR' : IsScalarTower R S B⦄ {W : Affine R} (f : A →ₐ⟨ S ⟩ B)
+          {x y : A} (h : Equation (WeierstrassCurve.Affine.base_change W A) x y)
+          → Equation (WeierstrassCurve.Affine.base_change W B) (⟦ f ⟧ x) (⟦ f ⟧ y)
+      base_change {A} {B} {W} f h =
+          rw (AlgHom.to_ring_hom-eq-coe f, map-base_change W f, RingHom.coe-coe {α = A} {β = B} f)
+            at (map f.to_ring_hom h)
 
-            cs : (v : Fin 3 → F) (a : F) (i : Fin 3)
-                → ⟦ MvPolynomial.eval v ⟧ (MvPolynomial.C· a * MvPolynomial.X i ^ₙ 2) ≡ a * v i ^ₙ 2
-            cs v a i = mM _ _ _ ∙ ap₂ ◌*◌ (MvPolynomial.eval-C a) (sq v i)
+    mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (W : Affine R) {S : Type κ}
+        ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ {B : Type ν}
+        ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algRS : Algebra R S⦄ ⦃algRA : Algebra R A⦄
+        ⦃algSA : Algebra S A⦄ ⦃stR : IsScalarTower R S A⦄ ⦃algRB : Algebra R B⦄
+        ⦃algSB : Algebra S B⦄ ⦃stR' : IsScalarTower R S B⦄ where
+      pub base_change-Equation : {f : A →ₐ⟨ S ⟩ B} (hf : Injective ⟦ f ⟧) (x y : A)
+          → Equation (base_change W B) (⟦ f ⟧ x) (⟦ f ⟧ y) ↔ Equation (base_change W A) x y
+      unfolding DFunLike.coe
+      base_change-Equation {f} hf x y =
+          rw (AlgHom.to_ring_hom-eq-coe f, map-base_change W f, RingHom.coe-coe f) at
+            (map-Equation (base_change W A) {f = f.to_ring_hom} hf x y)
 
-            r0 :
-                (xP * xQ) ^ₙ 2 - b₄ W * (xP * xQ) * 𝟙 - b₆ W * (xP + xQ) * 𝟙 - b₈ W * 𝟙 ^ₙ 2
-                ≡ (xP * xQ) ^ₙ 2 - b₄ W * (xP * xQ) - b₆ W * (xP + xQ) - b₈ W
-            r0 = by_ring (reify terms) tt
+      pub base_change-polynomial_x : (f : A →ₐ⟨ S ⟩ B)
+          → polynomial_x (base_change W B)
+            ≡ Polynomial.map
+                (Polynomial.map_ring_hom (RingHomClass.to_ring_hom f))
+                (polynomial_x (base_change W A))
+      base_change-polynomial_x f =
+          ap polynomial_x (sym (map-base_change W f))
+          ∙ map-polynomial_x (base_change W A) (RingHomClass.to_ring_hom f)
 
-            r1 :
-                # 2 * (xP + xQ) * (xP * xQ)
-                  + b₂ W * (xP * xQ) * 𝟙
-                  + b₄ W * (xP + xQ) * 𝟙
-                  + b₆ W * 𝟙 ^ₙ 2
-                ≡ # 2 * (xP + xQ) * (xP * xQ) + b₂ W * (xP * xQ) + b₄ W * (xP + xQ) + b₆ W
-            r1 = by_ring (reify terms) tt
+      pub base_change-polynomial_y : (f : A →ₐ⟨ S ⟩ B)
+          → polynomial_y (base_change W B)
+            ≡ Polynomial.map
+                (Polynomial.map_ring_hom (RingHomClass.to_ring_hom f))
+                (polynomial_y (base_change W A))
+      base_change-polynomial_y f =
+          ap polynomial_y (sym (map-base_change W f))
+          ∙ map-polynomial_y (base_change W A) (RingHomClass.to_ring_hom f)
 
-            r2 : (xP + xQ) ^ₙ 2 - # 4 * (xP * xQ) * 𝟙 ≡ (xP - xQ) ^ₙ 2
-            r2 = by_ring (reify terms) tt
-
-            g : (k : ℕ) (p : k < 3)
-                → ⟦ MvPolynomial.eval (xP * xQ ::ᵥ (xP + xQ) ::ᵥ 𝟙 ::ᵥ []ᵥ) ⟧
-                    (add_sub_map W (Fin.mk k p))
-                  ≡ (((xP * xQ) ^ₙ 2 - b₄ W * (xP * xQ) - b₆ W * (xP + xQ) - b₈ W)
-                        ::ᵥ (# 2 * (xP + xQ) * (xP * xQ)
-                            + b₂ W * (xP * xQ)
-                            + b₄ W * (xP + xQ)
-                            + b₆ W)
-                        ::ᵥ (xP - xQ) ^ₙ 2
-                        ::ᵥ []ᵥ)
-                      (Fin.mk k p)
-            g zero p =
-                mS _ _ _
-                ∙ ap₂ ◌-◌
-                    (mS _ _ _ ∙ ap₂ ◌-◌ (mS _ _ _ ∙ ap₂ ◌-◌ (sq _ _) (t3 _ _ _ _)) (t3 _ _ _ _))
-                    (cs _ _ _)
-                ∙ r0
-            g (suc zero) p =
-                mA _ _ _
-                ∙ ap₂ ◌+◌
-                    (mA _ _ _ ∙ ap₂ ◌+◌ (mA _ _ _ ∙ ap₂ ◌+◌ (t3 _ _ _ _) (t3 _ _ _ _)) (t3 _ _ _ _))
-                    (cs _ _ _)
-                ∙ r1
-            g (suc (suc zero)) p = mS _ _ _ ∙ ap₂ ◌-◌ (sq _ _) (t3 _ _ _ _) ∙ r2
-            g (suc (suc (suc k))) p = absurd (bad k p)
-
-        pub add_sub_map-sym2x-some_self : {W : Affine F} {x y : F} (h : Nonsingular W x y)
-            → (λ x'.
-                ⟦ MvPolynomial.eval (sym2x (Point.some x y h) (Point.some x y h)) ⟧
-                  (add_sub_map W x'))
-              ≡ !⟨ x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W ， # 4 * x ^ₙ 3
-                  + b₂ W * x ^ₙ 2
-                  + # 2 * b₄ W * x
-                  + b₆ W ， 𝟘 ⟩
-        add_sub_map-sym2x-some_self {W} {x} h =
-            rw (add_sub_map-sym2x-some-some h h) (rw (e1, e2, e3) refl)
-          where
-            e1 :
-                (x * x) ^ₙ 2 - b₄ W * (x * x) - b₆ W * (x + x) - b₈ W
-                ≡ x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W
-            e1 = by_ring (reify terms) tt
-
-            e2 :
-                # 2 * (x + x) * (x * x) + b₂ W * (x * x) + b₄ W * (x + x) + b₆ W
-                ≡ # 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W
-            e2 = by_ring (reify terms) tt
-
-            e3 : (x - x) ^ₙ 2 ≡ 𝟘
-            e3 = by_ring (reify terms) tt
-
-        sym2x-add_self_zero : ⦃dF : DecidableEq F⦄ {W : Affine F} (P : Point W)
-            → ∃ λ (t : F).
-              t ≢ 𝟘 × t • sym2x (P + P) 𝟘 ≡ λ x. ⟦ MvPolynomial.eval (sym2x P P) ⟧ (add_sub_map W x)
-        sym2x-add_self_zero {W} Point.zero = ∣ (𝟙, (one-ne-zero ⦃h = NeZero.one⦄,
-            ap (λ (Q : Point W). ◌•◌ {M = F} 𝟙 (sym2x Q 𝟘)) (zero-add 𝟘)
-              ∙ one-smul F _
-              ∙ sym2x_self_eq-add_sub_map 𝟘)) ∣₁
-        sym2x-add_self_zero {W} (Point.some x y h) =
-            by_em (y ≡ neg_y W x y)
-              (λ H.
-                let H' : # 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W ≡ 𝟘 =
-                  (den_duplication_eq-zero_iff (Nonsingular.unfold h).0).1 H in
-                let hn : x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W ≢ 𝟘 =
-                  or_elim (den_duplication_ne-zero-or-num_duplication_ne-zero h)
-                    (λ n. absurd (n H')) λ b. b in
-                ∣ (x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W, (hn,
-                  ap (λ (Q : Point W). (x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W) • sym2x Q 𝟘)
-                      (add_self_of_Y-eq H)
-                    ∙ ap (λ (v : Fin 3 → F). (x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W) • v)
-                        sym2x-zero-zero
-                    ∙ sv _ 𝟙 𝟘 𝟘
-                    ∙ vq (mul-one _) (mul-zero _ ∙ sym H') (mul-zero _)
-                    ∙ sym (add_sub_map-sym2x-some_self h))) ∣₁)
-              λ H.
-                let H' : # 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W ≢ 𝟘 =
-                  λ e. H ((den_duplication_eq-zero_iff (Nonsingular.unfold h).0).0 e) in
-                ∣ (# 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W, (H',
-                  ap (λ (v : Fin 3 → F). (# 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W) • v)
-                      (hs H)
-                    ∙ sv _ _ 𝟙 𝟘
-                    ∙ vq (mul-div_cancel₀ _ H') (mul-one _) (mul-zero _)
-                    ∙ sym (add_sub_map-sym2x-some_self h))) ∣₁
-          where
-            vq : {a b c a' b' c' : F}
-                → a ≡ a'
-                → b ≡ b'
-                → c ≡ c'
-                → (a ::ᵥ b ::ᵥ c ::ᵥ []ᵥ) ≡ (a' ::ᵥ b' ::ᵥ c' ::ᵥ []ᵥ)
-            vq p q r =
-                ap₂ (λ (u : F) (v : Fin 2 → F). u ::ᵥ v) p
-                  (ap₂ (λ (u : F) (v : Fin 1 → F). u ::ᵥ v) q (ap (λ (u : F). u ::ᵥ []ᵥ) r))
-
-            sv : (t a b c : F) → t • (a ::ᵥ b ::ᵥ c ::ᵥ []ᵥ) ≡ (t * a ::ᵥ t * b ::ᵥ t * c ::ᵥ []ᵥ)
-            sv t a b c = simp (Matrix.smul-cons, Matrix.smul-empty) refl
-
-            hv :
-                ((x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W)
-                    / (# 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W)
-                    * 𝟙)
-                  ::ᵥ ((x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W)
-                        / (# 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W)
-                        * 𝟘
-                      + 𝟙 * 𝟙)
-                  ::ᵥ (𝟙 * 𝟘)
-                  ::ᵥ []ᵥ
-                ≡ (x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W)
-                    / (# 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W)
-                  ::ᵥ 𝟙
-                  ::ᵥ 𝟘
-                  ::ᵥ []ᵥ
-            hv =
-                vq (mul-one _) (ap (λ (u : F). u + 𝟙 * 𝟙) (mul-zero _) ∙ zero-add _ ∙ mul-one _)
-                  (mul-zero _)
-
-            hs :
-                y ≢ neg_y W x y
-                → sym2x (Point.some x y h + Point.some x y h) 𝟘
-                  ≡ (x ^ₙ 4 - b₄ W * x ^ₙ 2 - # 2 * b₆ W * x - b₈ W)
-                      / (# 4 * x ^ₙ 3 + b₂ W * x ^ₙ 2 + # 2 * b₄ W * x + b₆ W)
-                    ::ᵥ 𝟙
-                    ::ᵥ 𝟘
-                    ::ᵥ []ᵥ
-            hs H =
-                unfold Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons sym2x
-                  x_rep in
-                fun_ext λ a. rw (x_rep-add_self_of_Y-ne h H) (ap (λ v. v a) hv)
-
-        smul_vec3_of_mul : {t a b c a' b' c' : F}
-            → t * a ≡ a'
-            → t * b ≡ b'
-            → t * c ≡ c'
-            → t • !⟨ a ， b ， c ⟩ ≡ !⟨ a' ， b' ， c' ⟩
-        smul_vec3_of_mul ha hb hc =
-            rw (← ha, ← hb, ← hc) (simp (Matrix.smul-cons, Matrix.smul-empty) refl)
-
-        sym2x-add-sub-eq-add_sub_map-sym2x-step :
-            {W : Affine F} {A B : Point W} {w : Fin 3 → F} {t a b r₀ r₁ : F}
-            → x_rep A ≡ !⟨ a / t ， 𝟙 ⟩
-            → x_rep B ≡ !⟨ b / t ， 𝟙 ⟩
-            → w ≡ !⟨ r₀ ， r₁ ， t ⟩
-            → t ≢ 𝟘
-            → a * b ≡ t * r₀
-            → a + b ≡ r₁
-            → t • sym2x A B ≡ w
-        unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons
-        sym2x-add-sub-eq-add_sub_map-sym2x-step {t} {a} {b} {r₀} {r₁} hA hB hw ht h₀ h₁ =
-            rw (sym2x-eq, hA, hB, hw) (smul_vec3_of_mul c₀ c₁ (ap (t *◌) (mul-one 𝟙) ∙ mul-one t))
-          where
-            c₀ : t * (a / t * (b / t)) ≡ r₀
-            c₀ = field_simp (in_field' F ⨾ ht ⨾ h₀) (reify terms) found tt
-
-            c₁ : t * (a / t * 𝟙 + 𝟙 * (b / t)) ≡ r₁
-            c₁ = field_simp (in_field' F ⨾ ht ⨾ h₁) (reify terms) found tt
-
-        -- `sym2x (P + Q) (P - Q)` is equal, up to scaling by a nonzero
-        -- constant, to `add_sub_map W` applied to
-        -- `sym2x P Q`.
-        pub sym2x-add-sub-eq-add_sub_map-sym2x : ⦃dF : DecidableEq F⦄ {W : Affine F} (P Q : Point W)
-            → ∃ λ (t : F).
-              t ≢ 𝟘
-              × t • sym2x (P + Q) (P - Q) ≡ λ x. ⟦ MvPolynomial.eval (sym2x P Q) ⟧ (add_sub_map W x)
-        unfolding b₂ b₄ b₆ b₈
-        sym2x-add-sub-eq-add_sub_map-sym2x {W} P Q =
-            or_elim (eq-or-ne P Q) (λ e. rw (← e, sub_self P) (sym2x-add_self_zero P))
-              λ n.
-                or_elim (eq-or-ne Q (- P))
-                  (λ e.
-                    rw (e, add-neg_cancel P, sub-neg-eq-add P P, sym2x-neg_right P P,
-                        sym2x_comm 𝟘 (P + P))
-                      (sym2x-add_self_zero P))
-                  (main P Q n)
-          where
-            main : (A B : Point W)
-                → A ≢ B
-                → B ≢ - A
-                → ∃ λ (t : F).
-                  t ≢ 𝟘
-                  × t • sym2x (A + B) (A - B) ≡ λ x.
-                      ⟦ MvPolynomial.eval (sym2x A B) ⟧ (add_sub_map W x)
-            main A Point.zero _ _ = ∣ (𝟙, (one-ne-zero ⦃h = NeZero.one⦄,
-                one-smul F _
-                  ∙ ap₂ sym2x (add-zero A) (sub-zero A)
-                  ∙ sym2x_self_eq-add_sub_map A)) ∣₁
-            main Point.zero (Point.some xQ yQ hQ) _ _ =
-                let B = Point.some xQ yQ hQ in
-                ∣ (𝟙, (one-ne-zero ⦃h = NeZero.one⦄,
-                  one-smul F _
-                    ∙ ap₂ sym2x (zero-add B) (zero-sub B)
-                    ∙ sym2x-neg_right B B
-                    ∙ sym2x_self_eq-add_sub_map B
-                    ∙ ap (λ (c : Fin 3 → F) x. ⟦ MvPolynomial.eval c ⟧ (add_sub_map W x))
-                        (sym2x_comm B 𝟘))) ∣₁
-            main (Point.some xP yP hP) (Point.some xQ yQ hQ) n n' =
-                let hx : xP ≢ xQ = λ e. or_elim (X-eq_iff.0 (sym e)) (λ h. n (sym h)) n' in
-                let ht = pow-ne-zero 2 (sub-ne-zero_of_ne hx) in
-                let eP = (Equation.iff xP yP).0 (Nonsingular.unfold hP).0 in
-                let eQ = (Equation.iff xQ yQ).0 (Nonsingular.unfold hQ).0 in
-                ∣ (
-                  (xP - xQ) ^ₙ 2,
-                  (
-                    ht,
-                    sym2x-add-sub-eq-add_sub_map-sym2x-step (x_rep-add_of_X-ne hP hQ hx)
-                        (x_rep-sub_of_X-ne hP hQ hx) (add_sub_map-sym2x-some-some hP hQ) ht
-                        -- Lean's grobner step: A * B - t * r₀ is G(lhs) - G(rhs) of the two curve
-                        -- equations
-                        (ring_using
-                          (in_ring F
-                            ⨾ ap₂
-                                (λ (u v : F).
-                                  (u - v) ^ₙ 2
-                                  - # 2 * (W.a₂ + xP + xQ) * (xP - xQ) ^ₙ 2 * (u + v)
-                                  + W.a₁
-                                    * (xP - xQ)
-                                    * ((W.a₁ * xQ + W.a₃) * u - (W.a₁ * xP + W.a₃) * v))
-                                eP eQ)
-                          (reify terms) found tt)
-                        (ring_using (in_ring F ⨾ eP ⨾ eQ) (reify terms) found tt),
-                  ),
-                ) ∣₁
+      pub base_change-Nonsingular : {f : A →ₐ⟨ S ⟩ B} (hf : Injective ⟦ f ⟧) (x y : A)
+          → Nonsingular (base_change W B) (⟦ f ⟧ x) (⟦ f ⟧ y) ↔ Nonsingular (base_change W A) x y
+      unfolding DFunLike.coe
+      base_change-Nonsingular {f} hf x y =
+          rw (AlgHom.to_ring_hom-eq-coe f, map-base_change W f, RingHom.coe-coe f) at
+            (map-Nonsingular (base_change W A) {f = f.to_ring_hom} hf x y)
 
 -- ── rulesets
-pub ruleset simps = (WeierstrassCurve.Affine.Point.sym2x-zero-zero,
-    WeierstrassCurve.Affine.Point.sym2x-some-some, WeierstrassCurve.Affine.Point.sym2x-neg_left,
-    WeierstrassCurve.Affine.Point.sym2x-zero-some, WeierstrassCurve.Affine.Point.sym2x-some-zero,
-    WeierstrassCurve.Affine.Point.sym2x-neg_right)
+pub ruleset simps = (WeierstrassCurve.Affine.base_change-a₆, WeierstrassCurve.Affine.base_change-a₁,
+    WeierstrassCurve.Affine.degree-polynomial, WeierstrassCurve.Affine.nat_degree-polynomial,
+    WeierstrassCurve.Affine.eval_eval-polynomial-zero, WeierstrassCurve.Affine.Equation.zero,
+    WeierstrassCurve.Affine.eval_eval-polynomial_x-zero,
+    WeierstrassCurve.Affine.eval_eval-polynomial_y-zero, WeierstrassCurve.Affine.Nonsingular.zero,
+    WeierstrassCurve.Affine.base_change-a₃, WeierstrassCurve.Affine.base_change-a₄,
+    WeierstrassCurve.Affine.base_change-a₂)

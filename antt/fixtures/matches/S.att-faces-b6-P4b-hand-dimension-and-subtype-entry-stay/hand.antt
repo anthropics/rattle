@@ -1,13 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use ℕ, zero, suc, Bool, true, false, S¹, base, loop
-
-abbrev pub p4b·hand : Bool → (k : 𝕀) → S¹ [ k = 0 ↦ base ] → ℕ
-p4b·hand b k s = elim b as (λ _. ℕ) [ true ↦ zero | false ↦ suc zero ]
-
--- the clauses, stated of the hand-written term
-cl-1 : (k : 𝕀) (s : S¹ [ k = 0 ↦ base ]) → Id ℕ (p4b·hand true k s) zero
-cl-1 k s = refl
-cl-2 : (k : 𝕀) (s : S¹ [ k = 0 ↦ base ]) → Id ℕ (p4b·hand false k s) (suc zero)
-cl-2 k s = refl
+{
+ "functions": [
+  "p4b"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "4.5",
+  "5.1 no index",
+  "3.4 stays clause 1",
+  "3.4 stays clause 2",
+  "9.3 an entry that stays is skipped",
+  "14.1 (c)",
+  "15.1",
+  "15.2",
+  "15.3 rider"
+ ],
+ "derivation": "Root b , (k ; ) , s : S¹ [ k = 0 ↦ base ] ⊢ ℕ. Plain split of b (Bool, no index, no equations, no recursion node); Δ₂ = (k ; ) , s, both stay (s at a pretype; k a cube with no face before an entry at a pretype), s's type lives before b; motive λ _. ℕ, methods take no λ, nothing applied after the eliminator. Leaves zero and suc zero.",
+ "term_by": "a hand"
+}

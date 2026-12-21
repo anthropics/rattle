@@ -1,360 +1,734 @@
--- Copyright (c) 2024 Andrew Yang. All rights reserved.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Locally fully faithful functors into sites
+-- # Locally injective morphisms of (pre)sheaves
 --
--- ## Main results
---
--- - `Functor.IsLocallyFull`:
---   A functor `G : 𝒞 ⥤ 𝒟` is locally full w.r.t. a topology on `D` if for every
---   `f : G.obj U ⟶ G.obj V`, the set of `G $₁ fᵢ : G.obj Wᵢ ⟶ G.obj U` such that `G $₁ fᵢ ≫ f` is
---   in the image of `G` is a coverage of the topology on `D`.
--- - `Functor.IsLocallyFaithful`:
---   A functor `G : 𝒞 ⥤ 𝒟` is locally faithful w.r.t. a topology on `D` if for every `f₁ f₂ : U ⟶ V`
---   whose images in `D` are equal, the set of `G $₁ gᵢ : G.obj Wᵢ ⟶ G.obj U` such that
---   `gᵢ ≫ f₁ ≡ gᵢ ≫ f₂` is a coverage of the topology on `D`.
---
--- ## References
---
--- * [caramello2020]: Olivia Caramello, *Denseness conditions, morphisms and equivalences of
---   toposes*
+-- Let `C` be a category equipped with a Grothendieck topology `J`,
+-- and let `D` be a concrete category. In this file, we introduce the class
+-- `Presheaf.IsLocallyInjective J φ` for a morphism `φ : F₁ ⟶ F₂` in the category
+-- `𝒞 ᵒᵖᶜ ⥤ 𝒟`. This means that `φ` is locally injective. More precisely,
+-- if `x` and `y` are two elements of some `F₁.obj U` such
+-- the images of `x` and `y` in `F₂.obj U` coincide, then
+-- the equality `x ≡ y` must hold locally, i.e. after restriction
+-- by the maps of a covering sieve.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Opposite.Opposite
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
+use mathlib.Basic.UnivLe.UnivLe
+from mathlib.CategoryTheory.Adjunction.Basic use
+    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
+from mathlib.CategoryTheory.Adjunction.Limits use
+    Functor-preserves_colimits_of_shape, Functor-preserves_limits_of_shape
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
+use mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory
+from mathlib.CategoryTheory.ConcreteCategory.Forget use faithful_forget, hom_is_iso, forget⟨◌⟩
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.ConcreteCategory.Basic use
+    Types-full_forget_type_fun, Types-is_equivalence_forget_type_fun
+from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
+    reflects_monomorphisms_of_reflects_limits_of_shape
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    ReflectsFiniteLimits-reflects, reflects_finite_limits_of_reflects_limits
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+    fin_category_wide_pullback, fintype_walking_pair
+from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
+    HasMultiequalizer, HasMultiequalizer-encodes, WalkingMulticospan-coded,
+    WalkingMulticospan-small_category
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimits_of_shape
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.Sites.ConcreteSheafification.Meq
 from mathlib.CategoryTheory.Sites.Grothendieck use
-    GrothendieckTopology, GrothendieckTopology-dfun_like-coe
-use mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology
-from mathlib.CategoryTheory.Sites.Sheaf use IsSheaf-iff_IsSheaf_of_type, Sheaf
-from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve, Sieve-complete_lattice
-from mathlib.CategoryTheory.Yoneda use yoneda, yoneda_map
-from mathlib.Instances.Parts.Category use basics, categories, lattices, type_categories
+    GrothendieckTopology, GrothendieckTopology-Cover-coded, GrothendieckTopology-Cover-preorder,
+    GrothendieckTopology-dfun_like-coe
+from mathlib.CategoryTheory.Sites.LeftExact use
+    has_sheafify_type, plus_plus_iso_sheafify, to_sheafify-plus_plus_iso_sheafify-hom
+from mathlib.CategoryTheory.Sites.PreservesSheafification use
+    sheaf_compose_iso-hom_fac, sheafify_compose_iso
+from mathlib.CategoryTheory.Sites.Sheaf use
+    IsSheaf-iff_IsSheaf_of_type, Sheaf, Sheafᶜ, sheaf_to_presheaf
+from mathlib.CategoryTheory.Sites.Sheafification use
+    HasWeakSheafify, has_weak_sheafify_of_has_sheafify, to_sheafify
+from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve, Sieve-coded, Sieve-complete_lattice
+use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
+from mathlib.CategoryTheory.Sites.Whiskering use sheaf_compose
+from mathlib.CategoryTheory.Subfunctor.Basic use Subfunctor
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Category use
+    basics, categories, lattices, morphism_classes, type_categories
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, U, by_prf, dec, enc, in_all₃, in_all₅, in_eq, in_ex, in_refl, obtain,
-    obtain₃, out_eq, out_ex, recode, refl, subst, subst⁻¹, Ω, ∃, ∃ᵖ, ◌∈◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧,
-    ⟪◌⟫
+    Coded, El, Enc, Mere, U, ap, by_prf, dec, enc, eqv, iff_by, in_all₃, in_eq, in_refl, obtain,
+    of_eq-true, out_eq, out_ex, recode, refl, subst, sym, Ω, ⇓, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀,
+    ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
     BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, CompleteLattice-to_lattice,
-    Injectiveᵖ, OrderTop-to_top, Set-has_membership, ⊤, ◌ᵒᵖ₀
+    FunLike, Injective, Opposite, Opposite-small, OrderTop-to_top, Set-has_membership, ⊤, ◌ᵒᵖ, ◌ᵒᵖ₀,
+    ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, types_congr_hom, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, HasLimit-encodes, IsIso,
+    Mono, ObjectProperty-faithful_ι, ObjectProperty-full_ι, ToType, fully_faithful_reflects_limits,
+    op-comp, types, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
+mod Bijective where
+  pub from mathlib.CategoryTheory.Types.Basic.Bijective use iff_IsIso-of_hom
+  pub from mathlib.Logic.Function.Basic.Bijective use injective
 mod CategoryTheory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply, id_apply
   pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.CategoryTheory use top_apply
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
-      Faithful, Full, map-Injective, map-preimage, preimage
-mod Presheaf where
-  unfoldable pub from mathlib.CategoryTheory.Sites.LocallyInjective.Presheaf use equalizer_sieve
-  unfoldable pub from mathlib.CategoryTheory.Sites.LocallySurjective.Presheaf use image_sieve
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use Mono-of_Mono-map
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right
+
+mod GrothendieckTopology where
+  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use
+      superset_covering, top-mem, transitive
+  pub from mathlib.CategoryTheory.Sites.Plus.GrothendieckTopology use plus_map-to_plus, to_plus
+  pub from mathlib.CategoryTheory.Sites.PreservesSheafification.GrothendieckTopology use
+      PreservesSheafification
+  pub from mathlib.CategoryTheory.Sites.Whiskering.GrothendieckTopology use HasSheafCompose
+  unfoldable pub from mathlib.CategoryTheory.Sites.ConcreteSheafification.GrothendieckTopology use
+      to_sheafify
+  unfoldable pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use Cover
+
+  pub mod Cover where
+    pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology.Cover use coded, index
+
+  pub mod Plus where
+    pub from mathlib.CategoryTheory.Sites.ConcreteSheafification.GrothendieckTopology.Plus use
+        eq-mk_iff_exists, to_plus-eq-mk
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.NatTrans use naturality_apply
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use Mono-of_Mono-app, comp-app
+
+pub mod Presheaf where
+  pub from mathlib.CategoryTheory.Sites.Sheaf.Presheaf use IsSheafᵖ
 
 mod Presieve where
-  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Presieve use
-      functor_pushforward
+  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSeparated
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use bind
+
+  pub mod IsSeparated where
+    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSeparated use «unfold»
 
   pub mod IsSeparatedFor where
     pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSeparatedFor use ext
 
   pub mod IsSheaf where
-    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use «unfold»
+    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use is_separated
 
-  pub mod IsSheafFor where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use is_separated_for
+mod Prf where
+  pub from mathlib.Base.Prop.Prf use out
 
-pub mod Sieve where
-  pub from mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve use ext
-  pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Sieve use functor_pushforward-top
-  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Sieve use
-      functor_pushforward
+pub mod Sheaf where
+  unfoldable pub from mathlib.CategoryTheory.Sites.Subsheaf.Sheaf use image_ι
 
-mod TypeCat where
+mod Subfunctor where
+  pub from mathlib.CategoryTheory.Sites.Subsheaf.Subfunctor use sheafify
+  pub from mathlib.CategoryTheory.Subfunctor.Image.Subfunctor use range
+  unfoldable pub from mathlib.CategoryTheory.Subfunctor.Basic.Subfunctor use ι
+
+pub mod TypeCat where
+  pub from mathlib.CategoryTheory.Types.Basic.TypeCat use Fun
+
   pub mod Fun where
     pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded
+        coded, concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded,
+        concrete_category-hom_fun_like, fun_like
+
+mod Types where
+  pub from mathlib.CategoryTheory.Limits.Types.Colimits.Types use has_colimits_of_shape
+  pub from mathlib.CategoryTheory.Limits.Types.Limits.Types use has_limit
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
-pub mod Functor where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-      (G : 𝒞 ⥤ 𝒟) {U V : C} (f : G.obj U ⟶⟨ 𝒟 ⟩ G.obj V) where
-    pub image_sieve-downward_closed : (Y Z : C) (f' : Y ⟶⟨ 𝒞 ⟩ U)
-        → ∃ (λ (l : Y ⟶⟨ 𝒞 ⟩ V). G $₁ l ≡ G $₁ f' ≫ f)
-        → (g : Z ⟶⟨ 𝒞 ⟩ Y) → El (∃ᵖ λ (l : Z ⟶⟨ 𝒞 ⟩ V). G $₁ l ≡ᵖ G $₁ (g ≫ f') ≫ f)
-    image_sieve-downward_closed Y₁ Y₂ i₁ x = obtain x λ l hl i₂. in_ex (i₂ ≫ l) (
-        in_eq (
-          rw (out_eq (G.map_comp' Y₂ Y₁ V i₂ l), hl, out_eq (G.map_comp' Y₂ Y₁ U i₂ i₁),
-            out_eq (𝒟.assoc' (G.obj Y₂) (G.obj Y₁) (G.obj U) (G.obj V) (G $₁ i₂) (G $₁ i₁) f))))
-
-    -- For a functor `G : 𝒞 ⥤ 𝒟`, and a morphism `f : G.obj U ⟶ G.obj V`,
-    -- `image_sieve G f` is the sieve of `U`
-    -- consisting of those arrows whose composition with `f` has a lift in `G`.
-    --
-    -- This is the image sieve of `f` under `yoneda_map G V` and hence the name.
-    -- See `Functor.image_sieve-eq-image_sieve`.
-    unfoldable pub image_sieve : Sieve 𝒞 U
-    image_sieve = record {
-      arrows = λ x i. ∃ᵖ λ (l : x ⟶⟨ 𝒞 ⟩ V). G $₁ l ≡ᵖ G $₁ i ≫ f;
-      downward_closed' = λ Y Z. recode (image_sieve-downward_closed Y Z);
+pub mod Presheaf where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅}
+      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄ where
+    -- If `F : 𝒞 ᵒᵖᶜ ⥤ 𝒟` is a presheaf with values in a concrete category, if `x` and `y` are
+    -- elements in `F.obj X`, this is the sieve of `X.unop` consisting of morphisms `f` such that
+    -- `(F $₁ f ᵒᵖ₁) x ≡ (F $₁ f ᵒᵖ₁) y`.
+    unfoldable pub equalizer_sieve :
+        {flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)}
+        ⦃conDFD : ConcreteCategory 𝒟 FD CD ⦃flFC = flFD⦄⦄ {F : 𝒞 ᵒᵖᶜ ⥤ 𝒟} {X : C ᵒᵖ}
+        (x y : ToType 𝒟 FD CD ⦃flFC = flFD⦄ (F.obj X))
+        → Sieve 𝒞 X.unop
+    equalizer_sieve {flFD} ⦃conDFD⦄ {F} {X} x y = record {
+      arrows = λ x' f.
+          ⟦ hom⟨ conDFD ⟩ (F $₁ f ᵒᵖ₁) ⟧⟨ flFD (F.obj (record { unop = X.unop }))
+              (F.obj (record { unop = x' })) ⟩
+            x
+          ≡ᵖ ⟦ hom⟨ conDFD ⟩ (F $₁ f ᵒᵖ₁) ⟧⟨ flFD (F.obj (record { unop = X.unop }))
+                (F.obj (record { unop = x' })) ⟩
+              y;
+      downward_closed' = λ _ _ f hf g. simp (op-comp {f = g}) (
+          in_eq
+            (simp (Functor.map-comp ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄ ⦃𝒟 = 𝒟⦄ _, CategoryTheory.comp_apply, out_eq hf)));
     }
 
-  pub image_sieve-map {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟) {U V : C} (f : U ⟶⟨ 𝒞 ⟩ V)
-      → image_sieve G (G $₁ f) ≡ ⊤
-  unfolding image_sieve
-  image_sieve-map G f =
-      Sieve.ext
-        λ W g. (λ _. CategoryTheory.top_apply g, λ _. in_ex (g ≫ f) (in_eq (map-comp G g f)))
+    mod _ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+        {F : 𝒞 ᵒᵖᶜ ⥤ 𝒟} {X : C ᵒᵖ} where
+      pub equalizer_sieve_apply : (x₁ y : ToType 𝒟 FD CD (F.obj X)) (x₂ : C) (f : x₂ ⟶⟨ 𝒞 ⟩ X.unop)
+          → (equalizer_sieve ⦃conDFD = conDFD⦄ {F = F} x₁ y).arrows x₂ f
+            ≡ ⟦ hom⟨ conDFD ⟩ (F $₁ f ᵒᵖ₁) ⟧⟨ flFD (F.obj (X.unop ᵒᵖ₀)) (F.obj (x₂ ᵒᵖ₀)) ⟩ x₁
+              ≡ᵖ ⟦ hom⟨ conDFD ⟩ (F $₁ f ᵒᵖ₁) ⟧⟨ flFD (F.obj (X.unop ᵒᵖ₀)) (F.obj (x₂ ᵒᵖ₀)) ⟩ y
+      unfolding equalizer_sieve ◌≡ᵖ◌
+      equalizer_sieve_apply x₁ y x₂ f = refl
 
-pub mod Sieve where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {U V : C} (f₁ f₂ : U ⟶⟨ 𝒞 ⟩ V) where
-    pub equalizer-downward_closed : (Y Z : C) (f : Y ⟶⟨ 𝒞 ⟩ U)
-        → f ≫ f₁ ≡ f ≫ f₂
-        → (g : Z ⟶⟨ 𝒞 ⟩ Y) → (g ≫ f) ≫ f₁ ≐ (g ≫ f) ≫ f₂
-    equalizer-downward_closed Y Z f x g =
-        in_eq (rw (out_eq (𝒞.assoc' Z Y U V g f f₁), x, out_eq (𝒞.assoc' Z Y U V g f f₂)))
+      pub equalizer_sieve_self_eq-top :
+          (x : ToType 𝒟 FD CD (F.obj X)) → equalizer_sieve ⦃conDFD = conDFD⦄ {F = F} x x ≡ ⊤
+      equalizer_sieve_self_eq-top x =
+          Sieve.ext λ Y f.
+            (λ _. CategoryTheory.top_apply f, λ _. rw (equalizer_sieve_apply x x Y f) in_refl)
 
-    -- For two arrows `f₁ f₂ : U ⟶ V`, the arrows `i` such that `i ≫ f₁ ≡ i ≫ f₂` forms a sieve.
-    unfoldable pub equalizer : Sieve 𝒞 U
-    equalizer = record {
-      arrows = λ _ i. i ≫ f₁ ≡ᵖ i ≫ f₂;
-      downward_closed' = λ Y Z. recode (equalizer-downward_closed Y Z);
-    }
+      pub equalizer_sieve-eq-top_iff : (x y : ToType 𝒟 FD CD (F.obj X))
+          → equalizer_sieve ⦃conDFD = conDFD⦄ {F = F} x y ≡ ⊤ ↔ x ≡ y
+      unfolding CategoryStruct-id
+      equalizer_sieve-eq-top_iff x y =
+          (λ h. dec (
+              simp (equalizer_sieve_apply x y X.unop (𝟙⟨ 𝒞 ⟩ X.unop), Functor.map-id F X,
+                  CategoryTheory.id_apply ⦃conCFC = conDFD⦄ x,
+                  CategoryTheory.id_apply ⦃conCFC = conDFD⦄ y)
+                at
+                let a : El (
+                      (equalizer_sieve ⦃conDFD = conDFD⦄ {F = F} x y).arrows X.unop
+                        (𝟙⟨ 𝒞 ⟩ X.unop)) =
+                    of_eq-true (simp h) in
+                  a),
+            λ a. rw a (equalizer_sieve_self_eq-top y))
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {U V : C} where
-    pub equalizer_apply : (f₁ f₂ : U ⟶⟨ 𝒞 ⟩ V) (x : C) (i : x ⟶⟨ 𝒞 ⟩ U)
-        → (equalizer f₁ f₂).arrows x i ≡ i ≫ f₁ ≡ᵖ i ≫ f₂
-    unfolding equalizer ◌≡ᵖ◌
-    equalizer_apply f₁ f₂ x i = refl
+  -- A morphism `φ : F₁ ⟶ F₂` of presheaves `𝒞 ᵒᵖᶜ ⥤ 𝒟` (with `D` a concrete category)
+  -- is locally injective for a Grothendieck topology `J` on `C` if
+  -- whenever two sections of `F₁` are sent to the same section of `F₂`, then these two
+  -- sections coincide locally.
+  pub record IsLocallyInjective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄
+      (FD : D → D → Type ℓ₅) ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₆)
+      ⦃cCD : (a : D) → Coded (CD a)⦄ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄
+      ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄ (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟}
+      (φ : F₁ ⟹ F₂) : Type (ℓ₁ ⊔ ℓ₆) where
+    pub equalizer_sieve_mem' : (X : C ᵒᵖ) (x y : ToType 𝒟 FD CD (F₁.obj X))
+        → ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ x
+          ≡ ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ y
+        → equalizer_sieve ⦃𝒞 = 𝒞⦄ ⦃conDFD = conDFD⦄ {F = F₁} {X = X} x y ∈ ⟦ J ⟧ X.unop
 
-    pub equalizer_self : (f : U ⟶⟨ 𝒞 ⟩ V) → equalizer f f ≡ ⊤
-    equalizer_self f =
-        ext λ Y g. (λ _. CategoryTheory.top_apply g, λ _. rw (equalizer_apply f f Y g) in_refl)
+pub mod TypeCat where
+  -- `Presheaf.IsLocallyInjective` for presheaves of types.
+  abbrev pub IsLocallyInjective {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (J : GrothendieckTopology 𝒞)
+      {F G : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (φ : F ⟹ G)
+      → Type (ℓ ⊔ μ)
+  IsLocallyInjective J φ =
+      Presheaf.IsLocallyInjective (λ a a'. TypeCat.Fun a.carrier a'.carrier)
+        ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄ (λ X. X.carrier)
+        ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄
+        ⦃flFD = TypeCat.Fun.concrete_category-hom_fun_like⦄ J φ
 
-    pub equalizer-eq-equalizer_sieve : (f₁ f₂ : U ⟶⟨ 𝒞 ⟩ V)
-        → equalizer f₁ f₂
-          ≡ Presheaf.equalizer_sieve ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄
-              ⦃conDFD = TypeCat.Fun.concrete_category⦄ {F = (yoneda 𝒞).obj V} f₁ f₂
-    unfolding CategoryStruct-comp DFunLike.coe Presheaf.equalizer_sieve equalizer
-    equalizer-eq-equalizer_sieve f₁ f₂ = refl
-
-pub mod Functor where
-  pub image_sieve-eq-image_sieve {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category D⦄ (G : 𝒞 ⥤ 𝒟) {U V : C} (f : G.obj U ⟶⟨ 𝒟 ⟩ G.obj V)
-      → image_sieve G f
-        ≡ Presheaf.image_sieve ⦃cFA = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCA = TypeCat.Fun.concrete_category-carrier_coded⦄
-            ⦃conAFA = TypeCat.Fun.concrete_category⦄
-            (yoneda_map G V)
-            f
-  unfolding CategoryStruct-comp DFunLike.coe image_sieve Presheaf.image_sieve yoneda_map
-  image_sieve-eq-image_sieve G f = refl
-
-  -- A functor `G : 𝒞 ⥤ 𝒟` is locally full w.r.t. a topology on `D` if for every
-  -- `f : G.obj U ⟶ G.obj V`, the set of `G $₁ fᵢ : G.obj Wᵢ ⟶ G.obj U` such that `G $₁ fᵢ ≫ f` is
-  -- in the image of `G` is a coverage of the topology on `D`.
-  pub record IsLocallyFull {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟)
-      : Type (ℓ ⊔ ν) where
-    pub functor_pushforward_image_sieve_mem' : (U V : C) (f : G.obj U ⟶⟨ 𝒟 ⟩ G.obj V)
-        → Sieve.functor_pushforward G (image_sieve G {U = U} {V = V} f) ∈ ⟦ K ⟧ (G.obj U)
-
-  abbrev pub IsLocallyFullᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-      (G : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟)
+pub mod Presheaf where
+  abbrev pub IsLocallyInjectiveᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (FD : D → D → Type ℓ₅) ⦃cFD : (a a' : D) → Coded (FD a a')⦄
+      (CD : D → Type ℓ₆) ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂)
       → Ω
-  IsLocallyFullᵖ G K = ⟪ IsLocallyFull G K ⟫
+  IsLocallyInjectiveᵖ FD CD J φ = ⟪ IsLocallyInjective FD CD J φ ⟫
 
-  pub mod IsLocallyFull where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {G : 𝒞 ⥤ 𝒟} {K : GrothendieckTopology 𝒟} where
-      instance abbrev pub encodes : Enc (IsLocallyFull G K)
-      encodes = by_prf λ x _ _. x
+  pub mod IsLocallyInjective where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
+      pub dec {ℓ₅ ℓ₆} :
+          (FD : D → D → Type ℓ₅) ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₆)
+          ⦃cCD : (a : D) → Coded (CD a)⦄ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄
+          ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄ (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟}
+          (φ : F₁ ⟹ F₂)
+          → El (IsLocallyInjectiveᵖ FD CD J φ)
+          → IsLocallyInjective FD CD J φ
+      dec FD CD J φ = Prf.out λ x _ _. x
 
-      instance pub mere : Mere (IsLocallyFull G K)
-      mere = Root.mere λ x _ _. x
+      mod _ {ℓ₅ ℓ₆} {FD : D → D → Type ℓ₅} ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₆}
+          ⦃cCD : (a : D) → Coded (CD a)⦄ where
+        instance abbrev pub encodes :
+            ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+            {J : GrothendieckTopology 𝒞} {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} {φ : F₁ ⟹ F₂}
+            → Enc (IsLocallyInjective FD CD J φ)
+        encodes = by_prf λ x _ _. x
 
-      pub mk :
-          (functor_pushforward_image_sieve_mem : (U V : C) (f : G.obj U ⟶⟨ 𝒟 ⟩ G.obj V)
-            → Sieve.functor_pushforward G (image_sieve G f) ∈ ⟦ K ⟧ (G.obj U))
-          → IsLocallyFull G K
-      mk functor_pushforward_image_sieve_mem = record {
-        functor_pushforward_image_sieve_mem' = functor_pushforward_image_sieve_mem;
+        instance pub mere :
+            ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+            {J : GrothendieckTopology 𝒞} {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} {φ : F₁ ⟹ F₂}
+            → Mere (IsLocallyInjective FD CD J φ)
+        mere = Root.mere λ x _ _. x
+
+        pub mk :
+            ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+            {J : GrothendieckTopology 𝒞} {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} {φ : F₁ ⟹ F₂}
+            (equalizer_sieve_mem : (X : C ᵒᵖ) (x y : ToType 𝒟 FD CD (F₁.obj X))
+              → ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ x
+                ≡ ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ y
+              → equalizer_sieve ⦃conDFD = conDFD⦄ {F = F₁} x y ∈ ⟦ J ⟧ X.unop)
+            → IsLocallyInjective FD CD J φ
+        mk equalizer_sieve_mem = record { equalizer_sieve_mem' = equalizer_sieve_mem }
+
+        pub equalizer_sieve-mem :
+            ⦃f : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+            {J : GrothendieckTopology 𝒞} {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} {φ : F₁ ⟹ F₂}
+            ⦃i : IsLocallyInjective FD CD J φ⦄ {X : C ᵒᵖ} (x y : ToType 𝒟 FD CD (F₁.obj X))
+            (h : ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ f (F₁.obj X) (F₂.obj X) ⟩ x
+              ≡ ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ f (F₁.obj X) (F₂.obj X) ⟩ y)
+            → equalizer_sieve ⦃conDFD = conDFD⦄ {F = F₁} x y ∈ ⟦ J ⟧ X.unop
+        equalizer_sieve-mem ⦃i⦄ {X} x y h = enc i.equalizer_sieve_mem' ⬝ X ⬝ x ⬝ y ⬝ in_eq h
+
+  from IsLocallyInjective use encodes as IsLocallyInjective-encodes, mere as IsLocallyInjective-mere
+
+  pub equalizer_sieve-mem {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅} ⦃cFD : (a a' : D) → Coded (FD a a')⦄
+      {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂)
+      ⦃liJφ : IsLocallyInjective FD CD J φ⦄ {X : C ᵒᵖ} (x y : ToType 𝒟 FD CD (F₁.obj X))
+      (h : ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ x
+        ≡ ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ y)
+      → equalizer_sieve ⦃conDFD = conDFD⦄ {F = F₁} x y ∈ ⟦ J ⟧ X.unop
+  equalizer_sieve-mem J φ x y h = search IsLocallyInjective.equalizer_sieve-mem
+
+  pub mod IsLocallyInjective where
+    pub of_Injective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+        ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅} ⦃cFD : (a a' : D) → Coded (FD a a')⦄
+        {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+        ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+        (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂)
+        (hφ : (X : C ᵒᵖ) → Injective ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩)
+        → IsLocallyInjective FD CD J φ
+    of_Injective J φ hφ = mk λ X x y e.
+        subst (λ z. z ∈ ⟦ J ⟧ X.unop)
+          (sym (equalizer_sieve_self_eq-top x)
+            ∙ ap (equalizer_sieve x) (Injective.unfold (hφ X) x y e))
+          (GrothendieckTopology.top-mem J X.unop)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅}
+      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄ where
+    instance pub is_locally_injective :
+        (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂) ⦃isoφ : IsIso φ⦄
+        → IsLocallyInjective FD CD J φ
+    is_locally_injective J φ = IsLocallyInjective.of_Injective J φ λ X. Bijective.injective (
+        (Bijective.iff_IsIso-of_hom _).1
+          (hom_is_iso {FC = FD} {CC = CD} ((⇓ φ).app X) ⦃isof = NatIso.is_iso_app_of_is_iso φ X⦄))
+
+    pub is_locally_injective_forget :
+        (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂)
+        ⦃liJφ : IsLocallyInjective FD CD J φ⦄
+        → TypeCat.IsLocallyInjective J (Functor.whisker_right φ forget⟨ conDFD ⟩)
+    unfolding equalizer_sieve
+    is_locally_injective_forget J φ ⦃liJφ⦄ =
+        IsLocallyInjective.mk ⦃cFD = _⦄ ⦃cCD = _⦄ ⦃flFD = _⦄
+          λ X x y h. unfold DFunLike.coe in equalizer_sieve-mem J φ ⦃liJφ = liJφ⦄ x y h
+
+  pub mod IsLocallyInjective where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅}
+        ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+        ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+        (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂) where
+      pub forget_iff :
+          TypeCat.IsLocallyInjective J (Functor.whisker_right φ forget⟨ conDFD ⟩)
+          ↔ IsLocallyInjective FD CD J φ
+      unfolding equalizer_sieve
+      forget_iff =
+          (λ a. mk λ X x y h.
+              unfold DFunLike.coe in
+              Presheaf.equalizer_sieve-mem ⦃cFD = _⦄ ⦃cCD = _⦄ ⦃flFD = _⦄ J
+                (Functor.whisker_right φ forget⟨ conDFD ⟩) ⦃liJφ = a⦄ x y h,
+            λ a. is_locally_injective_forget J φ ⦃liJφ = a⦄)
+
+      pub iff_equalizer_sieve-mem_imp : IsLocallyInjective FD CD J φ ↔ (
+          (X : C ᵒᵖ) (x y : ToType 𝒟 FD CD (F₁.obj X))
+          → equalizer_sieve ⦃conDFD = conDFD⦄ {F = F₂}
+              (⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ x)
+              (⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ y)
+            ∈ ⟦ J ⟧ X.unop
+          → equalizer_sieve ⦃conDFD = conDFD⦄ {F = F₁} x y ∈ ⟦ J ⟧ X.unop)
+      unfolding CategoryStruct-comp
+      iff_equalizer_sieve-mem_imp =
+          (λ i X x y h.
+              GrothendieckTopology.superset_covering J
+                (unfold Presieve.bind Sieve.bind ◌≤ᵖ◌ in
+                  in_all₃ λ Y f hb. obtain (out_ex hb) λ Z h₁. obtain (out_ex h₁) λ a h₂.
+                    obtain (out_ex h₂) λ g h₃. obtain (out_ex h₃) λ hg h₄. rw (← out_eq (h₄ ⬝₁)) (
+                      rw equalizer_sieve_apply
+                        let e : F₁ $₁ (a ≫ g) ᵒᵖ₁ ≡ F₁ $₁ g ᵒᵖ₁ ≫ F₁ $₁ a ᵒᵖ₁ =
+                            Functor.map-comp F₁ (g ᵒᵖ₁) (a ᵒᵖ₁) in
+                          in_eq (
+                            rw (e, CategoryTheory.comp_apply, CategoryTheory.comp_apply)
+                              (out_eq (rw equalizer_sieve_apply at (h₄ ⬝₀))))))
+                (GrothendieckTopology.transitive J h (Sieve.bind _ (T X x y)) λ Y f hf.
+                  GrothendieckTopology.superset_covering J (Sieve.le-pullback-bind _ (T X x y) f hf)
+                    (Presheaf.equalizer_sieve-mem J φ ⦃liJφ = i⦄ _ _ (
+                      rw (NatTrans.naturality_apply, NatTrans.naturality_apply)
+                        (out_eq (rw equalizer_sieve_apply at hf))))),
+            λ hφ. mk λ X x y h.
+              hφ X x y
+                (rw (h, equalizer_sieve_self_eq-top) (GrothendieckTopology.top-mem J X.unop)))
+        where
+          T : (X : C ᵒᵖ) (x y : ToType 𝒟 FD CD (F₁.obj X)) (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X.unop)
+              → El (
+                  (equalizer_sieve {flFD = flFD} {F = F₂}
+                      (⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ x)
+                      (⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ y)).arrows
+                    Y f)
+              → Sieve 𝒞 Y
+          T X x y Y f _ =
+              equalizer_sieve {flFD = flFD} {F = F₁} (⟦ hom⟨ conDFD ⟩ (F₁ $₁ f ᵒᵖ₁) ⟧⟨ flFD _ _ ⟩ x)
+                (⟦ hom⟨ conDFD ⟩ (F₁ $₁ f ᵒᵖ₁) ⟧⟨ flFD _ _ ⟩ y)
+
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅}
+      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄ where
+    pub equalizer_sieve-mem_of_equalizer_sieve-app-mem :
+        (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂) {X : C ᵒᵖ}
+        (x y : ToType 𝒟 FD CD (F₁.obj X))
+        (h : equalizer_sieve ⦃conDFD = conDFD⦄ {F = F₂}
+            (⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ x)
+            (⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩ y)
+          ∈ ⟦ J ⟧ X.unop)
+        ⦃liJφ : IsLocallyInjective FD CD J φ⦄
+        → equalizer_sieve ⦃conDFD = conDFD⦄ {F = F₁} x y ∈ ⟦ J ⟧ X.unop
+    equalizer_sieve-mem_of_equalizer_sieve-app-mem J φ x y h =
+        grind IsLocallyInjective.iff_equalizer_sieve-mem_imp
+
+    instance pub is_locally_injective_comp :
+        (J : GrothendieckTopology 𝒞) {F₁ F₂ F₃ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂) (ψ : F₂ ⟹ F₃)
+        ⦃liJφ : IsLocallyInjective FD CD J φ⦄ ⦃liJψ : IsLocallyInjective FD CD J ψ⦄
+        → IsLocallyInjective FD CD J (φ ≫ ψ)
+    is_locally_injective_comp J φ ψ = IsLocallyInjective.mk λ X x y h.
+        equalizer_sieve-mem_of_equalizer_sieve-app-mem J φ x y (
+          equalizer_sieve-mem J ψ _ _ (
+            rw (NatTrans.comp-app, CategoryTheory.comp_apply ((⇓ φ).app X) ((⇓ ψ).app X) x,
+                CategoryTheory.comp_apply)
+              at h))
+
+  pub mod IsLocallyInjective where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅}
+        ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+        ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+        (J : GrothendieckTopology 𝒞) {F₁ F₂ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} where
+      pub of_IsLocallyInjective :
+          {F₃ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂) (ψ : F₂ ⟹ F₃) ⦃liJφ : IsLocallyInjective FD CD J (φ ≫ ψ)⦄
+          → IsLocallyInjective FD CD J φ
+      of_IsLocallyInjective φ ψ = mk λ X x y h.
+          Presheaf.equalizer_sieve-mem J (φ ≫ ψ) x y
+            (rw (NatTrans.comp-app, CategoryTheory.comp_apply, h, CategoryTheory.comp_apply))
+
+      pub of_IsLocallyInjective_fac :
+          {F₃ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} {φ : F₁ ⟹ F₂} {ψ : F₂ ⟹ F₃} {φψ : F₁ ⟹ F₃} (fac : φ ≫ ψ ≡ φψ)
+          ⦃liJφψ : IsLocallyInjective FD CD J φψ⦄
+          → IsLocallyInjective FD CD J φ
+      of_IsLocallyInjective_fac {φ} {ψ} fac ⦃liJφψ⦄ =
+          let i = rw (← fac) at liJφψ in of_IsLocallyInjective φ ψ ⦃liJφ = i⦄
+
+      pub iff_of_fac :
+          {F₃ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} {φ : F₁ ⟹ F₂} {ψ : F₂ ⟹ F₃} {φψ : F₁ ⟹ F₃} (fac : φ ≫ ψ ≡ φψ)
+          ⦃liJψ : IsLocallyInjective FD CD J ψ⦄
+          → IsLocallyInjective FD CD J φψ ↔ IsLocallyInjective FD CD J φ
+      iff_of_fac {φ} {ψ} fac = (λ a. of_IsLocallyInjective_fac fac ⦃liJφψ = a⦄,
+          λ a. rw (← fac) (is_locally_injective_comp J φ ψ ⦃liJφ = a⦄))
+
+      pub comp_iff :
+          {F₃ : 𝒞 ᵒᵖᶜ ⥤ 𝒟} (φ : F₁ ⟹ F₂) (ψ : F₂ ⟹ F₃) ⦃liJψ : IsLocallyInjective FD CD J ψ⦄
+          → IsLocallyInjective FD CD J (φ ≫ ψ) ↔ IsLocallyInjective FD CD J φ
+      comp_iff φ ψ = iff_of_fac refl
+
+      pub iff_Injective_of_IsSeparated :
+          (φ : F₁ ⟹ F₂) (hsep : Presieve.IsSeparated J (F₁ ⋙ forget⟨ conDFD ⟩))
+          → IsLocallyInjective FD CD J φ
+            ↔ ((X : C ᵒᵖ) → Injective ⟦ hom⟨ conDFD ⟩ ((⇓ φ).app X) ⟧⟨ flFD (F₁.obj X) (F₂.obj X) ⟩)
+      unfolding equalizer_sieve
+      iff_Injective_of_IsSeparated φ hsep =
+          (λ a X. Injective.fold λ x y h.
+              Presieve.IsSeparatedFor.ext
+                (Presieve.IsSeparated.unfold hsep X.unop _
+                  (Presheaf.equalizer_sieve-mem J φ ⦃liJφ = a⦄ x y h))
+                λ x _ hf. mathlib.Prelude.Base.dec unfold DFunLike.coe in hf,
+            of_Injective J φ)
+
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    instance pub is_locally_injective_fun_ι_opposite {μ} :
+        (J : GrothendieckTopology 𝒞) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝) (G : Subfunctor F)
+        → TypeCat.IsLocallyInjective J (Subfunctor.ι G)
+    unfolding Subfunctor.ι
+    is_locally_injective_fun_ι_opposite J F G =
+        IsLocallyInjective.of_Injective ⦃cFD = _⦄ ⦃cCD = _⦄ ⦃flFD = _⦄ J (Subfunctor.ι G) λ X.
+          let instance cX = (F.obj X).coded in
+          Injective.fold λ (_, _) (_, _) h. Subtype.ext unfold DFunLike.coe in h
+
+    pub is_locally_injective_to_plus-has_multiequalizer :
+        (J : GrothendieckTopology 𝒞) (P : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ}) (X : C)
+        (S : GrothendieckTopology.Cover J X)
+        → HasMultiequalizer (GrothendieckTopology.Cover.index S P)
+    is_locally_injective_to_plus-has_multiequalizer J P _ S = recode (Types.has_limit (
+        MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P)))
+
+    instance pub is_locally_injective_to_plus : (J : GrothendieckTopology 𝒞) (P : 𝒞 ᵒᵖᶜ ⥤ types)
+        → TypeCat.IsLocallyInjective J (
+            GrothendieckTopology.to_plus J ⦃h = is_locally_injective_to_plus-has_multiequalizer J⦄
+              P)
+    unfolding Meq.mk Meq.refine equalizer_sieve
+    is_locally_injective_to_plus J P =
+        let fl = λ (X Y : U). TypeCat.Fun.fun_like ⦃cX = X.coded⦄ ⦃cY = Y.coded⦄ in
+        let co = TypeCat.Fun.concrete_category in
+        IsLocallyInjective.mk ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄ ⦃cCD = λ a. a.coded⦄
+          ⦃flFD = fl⦄
+          λ X x y h.
+            obtain
+              ((GrothendieckTopology.Plus.eq-mk_iff_exists
+                  ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄ ⦃cCD = λ a. a.coded⦄ ⦃flFD = fl⦄
+                  ⦃conDFD = co⦄ ⦃h = _⦄ {P = P} _ _).0
+                (sym (
+                    GrothendieckTopology.Plus.to_plus-eq-mk
+                      ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄ ⦃cCD = λ a. a.coded⦄
+                      ⦃flFD = fl⦄ ⦃h = _⦄ {P = P} x)
+                  ∙ h
+                  ∙ GrothendieckTopology.Plus.to_plus-eq-mk
+                      ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄ ⦃cCD = λ a. a.coded⦄
+                      ⦃flFD = fl⦄ ⦃h = _⦄ {P = P} y))
+              λ W r. obtain r λ h1 r. obtain r λ h2 hh.
+                unfold GrothendieckTopology.Cover ◌≤ᵖ◌ in
+                GrothendieckTopology.superset_covering J
+                  (in_all₃ λ Y f hf. in_eq (ap (λ m. m.0 (record { Y = Y; f = f; hf' = hf })) hh))
+                  W.1
+
+    instance pub is_locally_injective_to_sheafify : (J : GrothendieckTopology 𝒞) (P : 𝒞 ᵒᵖᶜ ⥤ types)
+        → TypeCat.IsLocallyInjective J (
+            GrothendieckTopology.to_sheafify J
+              ⦃h = is_locally_injective_to_plus-has_multiequalizer J⦄ P)
+    unfolding GrothendieckTopology.to_sheafify
+    is_locally_injective_to_sheafify J P =
+        let instance c : (a : U {ℓ ⊔ κ}) → Coded a.carrier = λ a. a.coded in
+        let f = TypeCat.Fun.concrete_category-hom_fun_like in
+        let d = λ (a a' : U {ℓ ⊔ κ}). TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = a'.coded⦄ in
+        subst
+          (λ ψ.
+            IsLocallyInjective (λ a a'. TypeCat.Fun a.carrier a'.carrier) ⦃cFD = d⦄ (λ X. X.carrier)
+              ⦃cCD = c⦄ ⦃flFD = f⦄ J (GrothendieckTopology.to_plus J ⦃h = _⦄ P ⦃cosJD = _⦄ ≫ ψ))
+          (sym (
+            GrothendieckTopology.plus_map-to_plus J ⦃h = _⦄ P
+              ⦃cosJD = λ X.
+                Types.has_colimits_of_shape {J = Opposite (GrothendieckTopology.Cover J X)} ⦃cJ = _⦄
+                  ⦃𝒥 = _⦄
+                  ⦃smallJ = Opposite.small ⦃cX = GrothendieckTopology.Cover.coded⦄
+                    ⦃smallX = UnivLe-small ⦃i = UnivLe.self⦄ _
+                      ⦃cα = GrothendieckTopology.Cover.coded⦄⦄⦄⦄))
+          (is_locally_injective_comp ⦃cFD = d⦄ ⦃cCD = c⦄ ⦃flFD = f⦄ J _ _
+            ⦃liJφ = is_locally_injective_to_plus J P⦄ ⦃liJψ = is_locally_injective_to_plus J _⦄)
+
+  instance pub is_locally_injective_to_sheafify' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅} ⦃cFD : (a a' : D) → Coded (FD a a')⦄
+      (J : GrothendieckTopology 𝒞) {CD : D → Type (ℓ₁ ⊔ ℓ₂)} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      (P : 𝒞 ᵒᵖᶜ ⥤ 𝒟) ⦃wsJD : HasWeakSheafify J 𝒟⦄
+      ⦃scJD : GrothendieckTopology.HasSheafCompose J forget⟨ conDFD ⟩⦄
+      ⦃psJD : GrothendieckTopology.PreservesSheafification J forget⟨ conDFD ⟩⦄
+      → IsLocallyInjective FD CD J (to_sheafify J P)
+  is_locally_injective_to_sheafify' ⦃𝒞⦄ J ⦃conDFD⦄ P ⦃psJD⦄ =
+      let V = U {ℓ₁ ⊔ ℓ₂} in
+      let T = TypeCat.Fun.concrete_category {ℓ₁ ⊔ ℓ₂} in
+      let H = TypeCat.Fun.concrete_category-hom_coded {ℓ₁ ⊔ ℓ₂} in
+      let K = TypeCat.Fun.concrete_category-carrier_coded {ℓ₁ ⊔ ℓ₂} in
+      let instance i = faithful_forget V ⦃cFC = H⦄ ⦃cCC = K⦄ ⦃flFC = _⦄ ⦃conCFC = T⦄ in
+      let hm = is_locally_injective_to_plus-has_multiequalizer J in
+      let Q = P ⋙ forget⟨ conDFD ⟩ in
+      let e = sheafify_compose_iso J forget⟨ conDFD ⟩ P in
+      let s = plus_plus_iso_sheafify J V ⦃cFD = H⦄ ⦃cCD = K⦄ ⦃conDFD = T⦄ ⦃h = hm⦄ Q in
+      -- to_sheafify J Q is the plus-plus map followed by the iso s,
+      -- and its whiskering by forget is to_sheafify J Q followed by the iso e
+      (IsLocallyInjective.forget_iff ⦃𝒞 = 𝒞⦄ ⦃conDFD = conDFD⦄ J (to_sheafify J P)).0 (
+        (IsLocallyInjective.iff_of_fac ⦃cFD = _⦄ ⦃cCD = _⦄ ⦃flFD = _⦄ J
+            (sheaf_compose_iso-hom_fac J forget⟨ conDFD ⟩ ⦃psJF = psJD⦄ P)
+            ⦃liJψ = is_locally_injective ⦃cFD = _⦄ ⦃cCD = _⦄ ⦃flFD = _⦄ J e.hom
+              ⦃isoφ = Iso.is_iso_hom e⦄⦄).1
+          ((IsLocallyInjective.iff_of_fac ⦃cFD = _⦄ ⦃cCD = _⦄ ⦃flFD = _⦄ J
+              (to_sheafify-plus_plus_iso_sheafify-hom J V ⦃cFD = H⦄ ⦃cCD = K⦄ ⦃flFD = _⦄
+                ⦃conDFD = T⦄ ⦃h = hm⦄ Q)
+              ⦃liJψ = is_locally_injective ⦃cFD = _⦄ ⦃cCD = _⦄ ⦃flFD = _⦄ J s.hom
+                ⦃isoφ = Iso.is_iso_hom s⦄⦄).1
+            (is_locally_injective_to_sheafify J Q)))
+
+pub from Presheaf.IsLocallyInjective use
+    encodes as Presheaf-IsLocallyInjective-encodes, mere as Presheaf-IsLocallyInjective-mere
+pub from Presheaf use
+    is_locally_injective as Presheaf-is_locally_injective,
+    is_locally_injective_comp as Presheaf-is_locally_injective_comp,
+    is_locally_injective_fun_ι_opposite as Presheaf-is_locally_injective_fun_ι_opposite,
+    is_locally_injective_to_plus as Presheaf-is_locally_injective_to_plus,
+    is_locally_injective_to_sheafify as Presheaf-is_locally_injective_to_sheafify,
+    is_locally_injective_to_sheafify' as Presheaf-is_locally_injective_to_sheafify'
+
+pub mod Sheaf where
+  abbrev pub IsLocallyInjectiveᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ (FD : D → D → Type ℓ₅) ⦃cFD : (a a' : D) → Coded (FD a a')⦄
+      (CD : D → Type ℓ₆) ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      {J : GrothendieckTopology 𝒞} {F₁ F₂ : Sheaf J 𝒟} (φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂)
+      → Ω
+  IsLocallyInjectiveᵖ FD CD {J} φ = Presheaf.IsLocallyInjectiveᵖ FD CD J (⇓ φ).hom
+
+  -- If `φ : F₁ ⟶ F₂` is a morphism of sheaves, this is the condition
+  -- `Presheaf.IsLocallyInjective J` on the underlying morphism of presheaves. Under suitable
+  -- assumptions, it is equivalent to the injectivity of all components of the underlying morphism
+  -- of presheaves, see
+  -- `Sheaf.IsLocallyInjective.iff_Injective`.
+  pub record IsLocallyInjective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄
+      (FD : D → D → Type ℓ₅) ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₆)
+      ⦃cCD : (a : D) → Coded (CD a)⦄ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄
+      ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄ {J : GrothendieckTopology 𝒞} {F₁ F₂ : Sheaf J 𝒟}
+      (φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂) : Type 0 where
+    pub out : El (IsLocallyInjectiveᵖ FD CD φ)
+
+  pub mod IsLocallyInjective where
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅}
+        ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+        ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+        {J : GrothendieckTopology 𝒞} {F₁ F₂ : Sheaf J 𝒟} {φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂} where
+      pub fold : (h : Presheaf.IsLocallyInjective FD CD J (⇓ φ).hom) → IsLocallyInjective FD CD φ
+      fold h = record { out = enc h }
+
+      pub «unfold» :
+          (h : IsLocallyInjective FD CD φ) → Presheaf.IsLocallyInjective FD CD J (⇓ φ).hom
+      «unfold» h = dec h.out
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅}
+        ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+        ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+        {J : GrothendieckTopology 𝒞} {F₁ F₂ : Sheaf J 𝒟} where
+      instance abbrev pub encodes : {φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂} → Enc (IsLocallyInjective FD CD φ)
+      encodes {φ} = record {
+        code = IsLocallyInjectiveᵖ FD CD φ;
+        enc = λ h. h.out;
+        dec = λ h. record { out = h };
       }
 
-    pub functor_pushforward-image_sieve-mem {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {G : 𝒞 ⥤ 𝒟} {K : GrothendieckTopology 𝒟} ⦃i : IsLocallyFull G K⦄
-        {U V : C} (f : G.obj U ⟶⟨ 𝒟 ⟩ G.obj V)
-        → Sieve.functor_pushforward G (image_sieve G f) ∈ ⟦ K ⟧ (G.obj U)
-    functor_pushforward-image_sieve-mem ⦃i⦄ {U} {V} f = i.functor_pushforward_image_sieve_mem' U V f
-
-  from IsLocallyFull use encodes as IsLocallyFull-encodes, mere as IsLocallyFull-mere
-
-  -- A functor `G : 𝒞 ⥤ 𝒟` is locally faithful w.r.t. a topology on `D` if for every `f₁ f₂ : U ⟶ V`
-  -- whose images in `D` are equal, the set of `G $₁ gᵢ : G.obj Wᵢ ⟶ G.obj U` such that
-  -- `gᵢ ≫ f₁ ≡ gᵢ ≫ f₂` is a coverage of the topology on `D`.
-  pub record IsLocallyFaithful {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟)
-      : Type (ℓ ⊔ κ ⊔ ν) where
-    pub functor_pushforward_equalizer_mem' : (U V : C) (f₁ f₂ : U ⟶⟨ 𝒞 ⟩ V)
-        → G $₁ f₁ ≡ G $₁ f₂
-        → Sieve.functor_pushforward G (Sieve.equalizer f₁ f₂) ∈ ⟦ K ⟧ (G.obj U)
-
-  abbrev pub IsLocallyFaithfulᵖ {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄
-      (G : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟)
-      → Ω
-  IsLocallyFaithfulᵖ G K = ⟪ IsLocallyFaithful G K ⟫
-
-  pub mod IsLocallyFaithful where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {G : 𝒞 ⥤ 𝒟} {K : GrothendieckTopology 𝒟} where
-      instance abbrev pub encodes : Enc (IsLocallyFaithful G K)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsLocallyFaithful G K)
+      instance pub mere : {φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂} → Mere (IsLocallyInjective FD CD φ)
       mere = Root.mere λ x _ _. x
 
-      pub mk :
-          (functor_pushforward_equalizer_mem : (U V : C) (f₁ f₂ : U ⟶⟨ 𝒞 ⟩ V)
-            → G $₁ f₁ ≡ G $₁ f₂
-            → Sieve.functor_pushforward G (Sieve.equalizer f₁ f₂) ∈ ⟦ K ⟧ (G.obj U))
-          → IsLocallyFaithful G K
-      mk functor_pushforward_equalizer_mem = record {
-        functor_pushforward_equalizer_mem' = functor_pushforward_equalizer_mem;
-      }
+      pub sheaf_to_presheaf-map_iff : (φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂)
+          → Presheaf.IsLocallyInjective FD CD J (sheaf_to_presheaf J 𝒟 $₁ φ)
+            ↔ IsLocallyInjective FD CD φ
+      sheaf_to_presheaf-map_iff φ = (λ h. record { out = enc h }, λ h. dec h.out)
 
-    pub functor_pushforward-equalizer-mem {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {G : 𝒞 ⥤ 𝒟} {K : GrothendieckTopology 𝒟} ⦃i : IsLocallyFaithful G K⦄
-        {U V : C} (f₁ f₂ : U ⟶⟨ 𝒞 ⟩ V)
-        → G $₁ f₁ ≡ G $₁ f₂
-        → Sieve.functor_pushforward G (Sieve.equalizer f₁ f₂) ∈ ⟦ K ⟧ (G.obj U)
-    functor_pushforward-equalizer-mem ⦃i⦄ {U} {V} f₁ f₂ h =
-        enc i.functor_pushforward_equalizer_mem' ⬝ U ⬝ V ⬝ f₁ ⬝ f₂ ⬝ in_eq h
+  from IsLocallyInjective use encodes as IsLocallyInjective-encodes, mere as IsLocallyInjective-mere
 
-  from IsLocallyFaithful use encodes as IsLocallyFaithful-encodes, mere as IsLocallyFaithful-mere
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅}
+      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      {J : GrothendieckTopology 𝒞} {F₁ F₂ : Sheaf J 𝒟} where
+    instance pub is_locally_injective_of_iso :
+        (φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂) ⦃isoφ : IsIso φ⦄ → IsLocallyInjective FD CD φ
+    is_locally_injective_of_iso φ = recode (
+        Presheaf.is_locally_injective ⦃conDFD = conDFD⦄ J (sheaf_to_presheaf J 𝒟 $₁ φ)
+          ⦃isoφ = Functor.map_is_iso (sheaf_to_presheaf J 𝒟) φ⦄)
 
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (G : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟) where
-    pub functor_pushforward-image_sieve-mem :
-        ⦃lfGK : IsLocallyFull G K⦄ {U V : C} (f : G.obj U ⟶⟨ 𝒟 ⟩ G.obj V)
-        → Sieve.functor_pushforward G (image_sieve G f) ∈ ⟦ K ⟧ (G.obj U)
-    functor_pushforward-image_sieve-mem f = search IsLocallyFull.functor_pushforward-image_sieve-mem
+    pub Mono-of_Injective :
+        (φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂)
+        (hφ : (X : C ᵒᵖ)
+          → Injective ⟦ hom⟨ conDFD ⟩ ((⇓ (⇓ φ).hom).app X) ⟧⟨ flFD (F₁.obj.obj X) (F₂.obj.obj X) ⟩)
+        → Mono φ
+    Mono-of_Injective φ hφ = Functor.Mono-of_Mono-map (sheaf_to_presheaf J 𝒟) (
+        NatTrans.Mono-of_Mono-app (⇓ φ).hom
+          ⦃monoα = λ X.
+            ConcreteCategory.Mono-of_Injective {FC = FD} {CC = CD} ((⇓ (⇓ φ).hom).app X) (hφ X)⦄)
 
-    pub functor_pushforward-equalizer-mem :
-        ⦃lfGK : IsLocallyFaithful G K⦄ {U V : C} (f₁ f₂ : U ⟶⟨ 𝒞 ⟩ V) (e : G $₁ f₁ ≡ G $₁ f₂)
-        → Sieve.functor_pushforward G (Sieve.equalizer f₁ f₂) ∈ ⟦ K ⟧ (G.obj U)
-    functor_pushforward-equalizer-mem f₁ f₂ e =
-        IsLocallyFaithful.functor_pushforward-equalizer-mem {G = G} f₁ f₂ e
+  pub is_locally_injective_forget {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅} ⦃cFD : (a a' : D) → Coded (FD a a')⦄
+      {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      {J : GrothendieckTopology 𝒞} {F₁ F₂ : Sheaf J 𝒟} (φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂)
+      ⦃scJD : GrothendieckTopology.HasSheafCompose J forget⟨ conDFD ⟩⦄
+      ⦃liφ : IsLocallyInjective FD CD φ⦄
+      → IsLocallyInjective
+          (λ a a'. TypeCat.Fun a.carrier a'.carrier)
+          ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
+          (λ X. X.carrier)
+          ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄
+          ⦃flFD = TypeCat.Fun.concrete_category-hom_fun_like⦄
+          (sheaf_compose J forget⟨ conDFD ⟩ $₁ φ)
+  is_locally_injective_forget ⦃flFD⦄ {J} φ ⦃liφ⦄ =
+      recode (Presheaf.is_locally_injective_forget ⦃flFD = flFD⦄ J (⇓ φ).hom ⦃liJφ = dec liφ.out⦄)
 
-  pub mod IsLocallyFull where
-    pub ext {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub mod IsLocallyInjective where
+    pub iff_Injective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
         {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {K : GrothendieckTopology 𝒟} (G : 𝒞 ⥤ 𝒟)
-        ⦃lfGK : IsLocallyFull G K⦄ (ℱ : Sheaf K ⌜ U {ℓ₅} ⌝) {X Y : C} (i : G.obj X ⟶⟨ 𝒟 ⟩ G.obj Y)
-        {s t : (ℱ.obj.obj ((G.obj X) ᵒᵖ₀)).carrier}
-        (h : (Z : C) (j : Z ⟶⟨ 𝒞 ⟩ X) (f : Z ⟶⟨ 𝒞 ⟩ Y)
-          → G $₁ f ≡ G $₁ j ≫ i
-          → ⟦ ℱ.obj $₁ (G $₁ j) ᵒᵖ₁ ⟧ s ≡ ⟦ ℱ.obj $₁ (G $₁ j) ᵒᵖ₁ ⟧ t)
-        → s ≡ t
-    unfolding image_sieve Presieve.functor_pushforward Sieve.functor_pushforward
-    ext {C} ⦃cC⦄ ⦃𝒞⦄ ⦃cD⦄ ⦃𝒟⦄ {K} G ℱ {X} {Y} i {s} {t} h =
-        let instance cX = (ℱ.obj.obj (G.obj X ᵒᵖ₀)).coded in
-        Presieve.IsSeparatedFor.ext
-          (Presieve.IsSheafFor.is_separated_for (
-            Presieve.IsSheaf.unfold ((IsSheaf-iff_IsSheaf_of_type K ℱ.obj).0 ℱ.property') _ _
-              (Functor.functor_pushforward-image_sieve-mem G K i)))
-          λ Z.
-            let instance cZ = (ℱ.obj.obj (Z ᵒᵖ₀)).coded in
-            λ f x.
-              obtain₃ {P = λ W iWX iZW. El ((image_sieve G i).arrows W iWX) × f ≡ iZW ≫ G $₁ iWX}
-                (dec x)
-                λ (W : C) iWX iZW (left, right). obtain (out_ex left) λ iWY e'.
-                  let restr = ℱ.obj $₁ (G $₁ iWX) ᵒᵖ₁ in
-                  let p : ℱ.obj $₁ (iZW ≫ G $₁ iWX) ᵒᵖ₁ ≡ (restr ≫ ℱ.obj $₁ iZW ᵒᵖ₁) =
-                    unfold CategoryStruct-comp in map-comp ℱ.obj (◌ᵒᵖ₁ (◌$₁◌ G iWX)) (◌ᵒᵖ₁ iZW) in
-                  let c =
-                    CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                      ⦃conCFC = TypeCat.Fun.concrete_category⦄ restr (ℱ.obj $₁ iZW ᵒᵖ₁) in
-                  subst⁻¹ (λ f. ⟦ ℱ.obj $₁ f ᵒᵖ₁ ⟧ s ≡ ⟦ ℱ.obj $₁ f ᵒᵖ₁ ⟧ t) right
-                    (simp
-                      (types_congr_hom p s, c s, h W iWX iWY (dec e'), types_congr_hom p t, c t))
+        ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅} ⦃cFD : (a a' : D) → Coded (FD a a')⦄
+        {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+        ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+        {J : GrothendieckTopology 𝒞} {F₁ F₂ : Sheaf J 𝒟} (φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂)
+        ⦃scJD : GrothendieckTopology.HasSheafCompose J forget⟨ conDFD ⟩⦄
+        → IsLocallyInjective FD CD φ ↔ (
+            (X : C ᵒᵖ)
+            → Injective
+                ⟦ hom⟨ conDFD ⟩ ((⇓ (⇓ φ).hom).app X) ⟧⟨ flFD (F₁.obj.obj X) (F₂.obj.obj X) ⟩)
+    iff_Injective ⦃conDFD⦄ {J} {F₁} φ = iff_by (eqv (
+          Presheaf.IsLocallyInjective.iff_Injective_of_IsSeparated ⦃conDFD = conDFD⦄ J (⇓ φ).hom (
+            Presieve.IsSheaf.is_separated (
+              simp (← IsSheaf-iff_IsSheaf_of_type)
+                ((sheaf_compose J forget⟨ conDFD ⟩).obj F₁).property'))))
 
-  pub mod IsLocallyFaithful where
-    pub ext {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {K : GrothendieckTopology 𝒟} (G : 𝒞 ⥤ 𝒟)
-        ⦃lfGK : IsLocallyFaithful G K⦄ (ℱ : Sheaf K ⌜ U {ℓ₅} ⌝) {X Y : C} (i₁ i₂ : X ⟶⟨ 𝒞 ⟩ Y)
-        (e : G $₁ i₁ ≡ G $₁ i₂) {s t : (ℱ.obj.obj ((G.obj X) ᵒᵖ₀)).carrier}
-        (h : (Z : C) (j : Z ⟶⟨ 𝒞 ⟩ X)
-          → j ≫ i₁ ≡ j ≫ i₂
-          → ⟦ ℱ.obj $₁ (G $₁ j) ᵒᵖ₁ ⟧ s ≡ ⟦ ℱ.obj $₁ (G $₁ j) ᵒᵖ₁ ⟧ t)
-        → s ≡ t
-    unfolding Presieve.functor_pushforward Sieve.equalizer Sieve.functor_pushforward
-    ext {C} ⦃cC⦄ ⦃𝒞⦄ ⦃cD⦄ ⦃𝒟⦄ {K} G ℱ {X} {Y} i₁ i₂ e {s} {t} h =
-        let instance cX = (ℱ.obj.obj (G.obj X ᵒᵖ₀)).coded in
-        Presieve.IsSeparatedFor.ext
-          (Presieve.IsSheafFor.is_separated_for (
-            Presieve.IsSheaf.unfold ((IsSheaf-iff_IsSheaf_of_type K ℱ.obj).0 ℱ.property') _ _
-              (Functor.functor_pushforward-equalizer-mem G K i₁ i₂ e)))
-          λ Z.
-            let instance cZ = (ℱ.obj.obj (Z ᵒᵖ₀)).coded in
-            λ f x.
-              obtain₃
-                {P = λ W iWX iZW. El ((Sieve.equalizer i₁ i₂).arrows W iWX) × f ≡ iZW ≫ G $₁ iWX}
-                (dec x)
-                λ (W : C) iWX iZW (hiWX, right).
-                  let restr = ℱ.obj $₁ (G $₁ iWX) ᵒᵖ₁ in
-                  let p : ℱ.obj $₁ (iZW ≫ G $₁ iWX) ᵒᵖ₁ ≡ (restr ≫ ℱ.obj $₁ iZW ᵒᵖ₁) =
-                    unfold CategoryStruct-comp in map-comp ℱ.obj (◌ᵒᵖ₁ (◌$₁◌ G iWX)) (◌ᵒᵖ₁ iZW) in
-                  let c =
-                    CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                      ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                      ⦃conCFC = TypeCat.Fun.concrete_category⦄ restr (ℱ.obj $₁ iZW ᵒᵖ₁) in
-                  subst⁻¹ (λ f. ⟦ ℱ.obj $₁ f ᵒᵖ₁ ⟧ s ≡ ⟦ ℱ.obj $₁ f ᵒᵖ₁ ⟧ t) right
-                    (simp (types_congr_hom p s, c s, h W iWX (dec hiWX), types_congr_hom p t, c t))
+  pub Mono-of_IsLocallyInjective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {FD : D → D → Type ℓ₅} ⦃cFD : (a a' : D) → Coded (FD a a')⦄
+      {CD : D → Type ℓ₆} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      {J : GrothendieckTopology 𝒞} {F₁ F₂ : Sheaf J 𝒟} (φ : F₁ ⟶⟨ Sheafᶜ J 𝒟 ⟩ F₂)
+      ⦃scJD : GrothendieckTopology.HasSheafCompose J forget⟨ conDFD ⟩⦄
+      ⦃liφ : IsLocallyInjective FD CD φ⦄
+      → Mono φ
+  Mono-of_IsLocallyInjective {FD} {CD} φ ⦃liφ⦄ =
+      Mono-of_Injective {FD = FD} {CD = CD} φ ((IsLocallyInjective.iff_Injective φ).0 liφ)
 
-  pub mod IsLocallyFull where
-    instance pub of_full {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {K : GrothendieckTopology 𝒟} (G : 𝒞 ⥤ 𝒟) ⦃fullG : Full G⦄
-        → IsLocallyFull G K
-    of_full {K} G = mk (dec (
-          in_all₃ λ U V f.
-            rw (← map-preimage G f, image_sieve-map G (preimage G f),
-                Sieve.functor_pushforward-top G U)
-              (GrothendieckTopology.top-mem K (G.obj U))))
+  instance pub is_locally_injective_fun_image_ι {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {F G : Sheaf J ⌜ U {μ} ⌝} (f : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ G)
+      → IsLocallyInjective
+          (λ a a'. TypeCat.Fun a.carrier a'.carrier)
+          ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
+          (λ X. X.carrier)
+          ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄
+          ⦃flFD = TypeCat.Fun.concrete_category-hom_fun_like⦄
+          (image_ι f)
+  unfolding image_ι
+  is_locally_injective_fun_image_ι {J} {G} f = recode (
+      Presheaf.is_locally_injective_fun_ι_opposite J G.obj
+        (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom)))
 
-  from IsLocallyFull use of_full as IsLocallyFull-of_full
-
-  pub mod IsLocallyFaithful where
-    instance pub of_faithful {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {K : GrothendieckTopology 𝒟} (G : 𝒞 ⥤ 𝒟) ⦃faiG : Faithful G⦄
-        → IsLocallyFaithful G K
-    unfolding Injectiveᵖ
-    of_faithful {K} G = mk (dec (
-          in_all₅ λ U V f₁ f₂ e.
-            subst (λ g. Sieve.functor_pushforward G (Sieve.equalizer f₁ g) ∈ ⟦ K ⟧ (G.obj U))
-              (out_eq (map-Injective G ⬝ f₁ ⬝ f₂ ⬝ e))
-              (rw (Sieve.equalizer_self, Sieve.functor_pushforward-top)
-                (GrothendieckTopology.top-mem K _))))
-
-  from IsLocallyFaithful use of_faithful as IsLocallyFaithful-of_faithful
-
-pub from Functor.IsLocallyFull use
-    encodes as Functor-IsLocallyFull-encodes, of_full as Functor-IsLocallyFull-of_full,
-    mere as Functor-IsLocallyFull-mere
-pub from Functor.IsLocallyFaithful use
-    encodes as Functor-IsLocallyFaithful-encodes,
-    of_faithful as Functor-IsLocallyFaithful-of_faithful, mere as Functor-IsLocallyFaithful-mere
+pub from Sheaf.IsLocallyInjective use
+    encodes as Sheaf-IsLocallyInjective-encodes, mere as Sheaf-IsLocallyInjective-mere
+pub from Sheaf use
+    is_locally_injective_of_iso as Sheaf-is_locally_injective_of_iso,
+    is_locally_injective_fun_image_ι as Sheaf-is_locally_injective_fun_image_ι
 
 -- ── rulesets
-pub ruleset simps = (Functor.image_sieve-map, Sieve.equalizer_apply, Sieve.equalizer_self)
+pub ruleset simps = (Presheaf.equalizer_sieve_apply, Presheaf.equalizer_sieve_self_eq-top,
+    Presheaf.equalizer_sieve-eq-top_iff)
+
+pub ruleset unmarked = (Presheaf.is_locally_injective_forget, Sheaf.is_locally_injective_forget)

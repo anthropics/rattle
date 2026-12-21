@@ -1,73 +1,34 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Types with many different parts that nest shallowly.
+//! The tables of a function that is never called take no room.
 
-use core::marker::PhantomData;
-
-pub trait Count {
-    fn count() -> u8;
-}
-
-impl Count for u8 {
-    fn count() -> u8 {
-        1
-    }
-}
+use codes::{Code, shifted, through};
 
 #[derive(Drop)]
-pub struct Left<T>(T);
+struct Next<T>(T);
 
-#[derive(Drop)]
-pub struct Right<T>(T);
-
-#[derive(Drop)]
-pub struct Pair<A, B>(A, B);
-
-impl<T: Count> Count for Left<T> {
-    fn count() -> u8 {
-        T::count()
+impl<T: Code> Code for Next<T> {
+    fn code() -> u8 {
+        T::code() ^ 1
     }
 }
 
-impl<T: Count> Count for Right<T> {
-    fn count() -> u8 {
-        T::count().wrapping_add(1)
-    }
-}
+type Four<T> = Next<Next<Next<Next<T>>>>;
+type Sixteen<T> = Four<Four<Four<Four<T>>>>;
 
-impl<A: Count, B: Count> Count for Pair<A, B> {
-    fn count() -> u8 {
-        A::count().wrapping_add(B::count())
-    }
-}
-
-/// Each level doubles the leaves, no two of which are alike.
-pub type One<T> = Pair<Left<T>, Right<T>>;
-pub type Two<T> = Pair<One<Left<T>>, One<Right<T>>>;
-pub type Three<T> = Pair<Two<Left<T>>, Two<Right<T>>>;
-pub type Four<T> = Pair<Three<Left<T>>, Three<Right<T>>>;
-pub type Five<T> = Pair<Four<Left<T>>, Four<Right<T>>>;
-pub type Six<T> = Pair<Five<Left<T>>, Five<Right<T>>>;
-pub type Seven<T> = Pair<Six<Left<T>>, Six<Right<T>>>;
-pub type Eight<T> = Pair<Seven<Left<T>>, Seven<Right<T>>>;
-pub type Nine<T> = Pair<Eight<Left<T>>, Eight<Right<T>>>;
-pub type Ten<T> = Pair<Nine<Left<T>>, Nine<Right<T>>>;
-
-pub trait Counted {
-    fn total(&self) -> u8;
-}
-
-#[derive(Drop)]
-pub struct Mark<T>(pub PhantomData<T>);
-
-impl<T: Count> Counted for Mark<T> {
-    fn total(&self) -> u8 {
-        T::count().wrapping_add(9)
-    }
+fn seven(_: u8) -> u8 {
+    7
 }
 
 #[inline(never)]
-pub fn through(counted: &dyn Counted) -> u8 {
-    counted.total()
+fn uncalled() -> u8 {
+    through(shifted::<Sixteen<u8>>, 0)
+        ^ through(shifted::<Sixteen<u16>>, 1)
+        ^ through(shifted::<Sixteen<u32>>, 2)
+}
+
+fn main() -> u8 {
+    let status = through(seven, 0);
+    if status == 7 { status } else { uncalled() }
 }

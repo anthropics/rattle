@@ -3,1679 +3,1132 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Shifting cochains
+-- # Cochains from or to single complexes
 --
--- Let `C` be a preadditive category. Given two cochain complexes (indexed by `ℤ`),
--- the type of cochains `CochainComplex.HomComplex.Cochain K L n` of degree `n` was introduced
--- in `mathlib.Algebra.Homology.HomotopyCategory.HomComplex`. In this file, we
--- study how these cochains behave with respect to the shift on the complexes `K`
--- and `L`.
---
--- When `n`, `a`, `n'` are integers such that `h : n' + a ≡ n`, we obtain
--- `CochainComplex.HomComplex.Cochain.right_shift_add_equiv K L n a n' h`, an additive equivalence
--- between the cochains of degree n from K to L and the cochains of degree n' from K to the shift of
--- L by a. This definition does not involve signs, but the analogous definition of
--- `CochainComplex.HomComplex.Cochain.left_shift_add_equiv K L n a n' h'`, an additive equivalence
--- between the cochains of degree n from K to L and the cochains of degree n' from the shift of K by
--- a to L, when `h' : n + a ≡ n'` does involve signs, as we follow the conventions appearing in the
--- introduction of [Brian Conrad's book *Grothendieck duality and base change*][conrad2000].
---
--- ## References
--- * [Brian Conrad, Grothendieck duality and base change][conrad2000]
+-- We introduce constructors `CochainComplex.HomComplex.Cochain.from_single_mk` and
+-- `CochainComplex.HomComplex.Cocycle.from_single_mk` for cochains and cocycles from a single
+-- complex. We also introduce similar definitions for cochains and cocycles to a single complex.
 
 from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add
 from mathlib.Algebra.Arithmetic.NatCast use #◌
-from mathlib.Algebra.Group.Action.Defs use
-    MulAction-to_semigroup_action, SemigroupAction-to_smul, one-smul, smul-smul, smul_comm
-from mathlib.Algebra.Group.Action.Units use Units-smul_comm_class_right
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid, zsmul-add
+from mathlib.Algebra.Group.Action.Defs use one-smul, smul-smul
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
-    AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_add_cancel_monoid,
+    AddGroup-to_sub_neg_monoid, sub-add_cancel, sub_self
 from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_zsmul,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid, ZSMul-to_smul
-from mathlib.Algebra.Group.Equiv.Defs use
-    AddEquiv-add_equiv_class, AddEquiv-coded, AddEquiv-equiv_like, AddEquiv-equiv_like-coe,
-    AddEquivClass-add_monoid_hom_class, AddEquivClass-to_add_hom_class, ◌≃+◌
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, map-add, map-neg, map-zero, ◌→+◌
-use mathlib.Algebra.Group.Hom.Defs.AddHomClass
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-add_semigroup, Int-monoid
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, ZSMul-to_smul, neg-zero
+from mathlib.Algebra.Group.Equiv.Defs use ◌≃+◌
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelMonoid-to_is_left_cancel_add,
-    AddMonoid-to_add_zero_class, AddRightCancelMonoid-to_add_right_cancel_semigroup, AddZero-to_add,
-    AddZero-to_zero, AddZeroClass-to_add_zero, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_mul, MulOneClass-to_mul_one, add-zero, mul-one, one-mul, zero-add
+    AddCancelMonoid-to_add_right_cancel_monoid, AddCommMonoid-to_add_comm_semigroup,
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class,
+    AddRightCancelMonoid-to_add_right_cancel_semigroup, AddZero-to_zero, AddZeroClass-to_add_zero,
+    add-zero, zero-add
 from mathlib.Algebra.Group.Semigroup use
     AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddRightCancelSemigroup-to_add_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, Semigroup-to_mul,
-    add_assoc, add_comm, add_left_inj, add_left_injᵖ, mul_assoc
-from mathlib.Algebra.Group.Units.Defs use Units, Units-monoid, ◌ˣ
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    AddGroup-int_smul_comm_class, AddGroup-int_smul_comm_class', DistribMulAction-to_distrib_smul,
-    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul, smul-add, smul-zero
-from mathlib.Algebra.GroupWithZero.Action.Units use Units-distrib_smul_units, Units-smul_zero_class
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class, mul-zero
-from mathlib.Algebra.Homology.Additive use HomologicalComplex-has_add_hom
+    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddSemigroup-to_add, add_assoc, add_comm, add_left_inj
+from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroup-coded, AddSubgroup-set_like
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup
+from mathlib.Algebra.Group.Units.Defs use Units-monoid, ◌ˣ
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-zero
+from mathlib.Algebra.GroupWithZero.Action.Units use Units-smul_zero_class
 use mathlib.Algebra.Homology.ComplexShape.ComplexShape
-from mathlib.Algebra.Homology.HomologicalComplex use
-    CochainComplex, CochainComplexᶜ, HomologicalComplex-category, HomologicalComplex-coded,
-    HomologicalComplexᶜ
-use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
+from mathlib.Algebra.Homology.HomologicalComplex use CochainComplex, CochainComplexᶜ
 from mathlib.Algebra.Homology.HomotopyCategory.HomComplex use
     CochainComplex-HomComplex-Cochain-add_comm_group, CochainComplex-HomComplex-Cochain-coded,
-    CochainComplex-HomComplex-Cochain-has_module, CochainComplex-HomComplex-Cochain-has_smul,
-    CochainComplex-HomComplex-Cocycle-add_comm_group, CochainComplex-HomComplex-Cocycle-has_smul
-from mathlib.Algebra.Homology.HomotopyCategory.Shift use CochainComplex-has_shift
-from mathlib.Algebra.Homology.Linear use HomologicalComplex-has_smul_hom
-from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
-from mathlib.Algebra.Module.Equiv.Defs use
-    LinearEquiv-coded, LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌
+    CochainComplex-HomComplex-Cochain-has_module, CochainComplex-HomComplex-Cocycle-add_comm_group,
+    CochainComplex-HomComplex-Cocycle-has_smul
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
 use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-fun_like-coe, SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.NatInt use
-    AddCommGroup-to_int_module, mul_action_int_of_subtraction_monoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use is_right_cancel_add_of_add_right_reflect_le
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono-to_add_left_reflect_lt, add_right_reflect_le_of_add_left_reflect_le
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
+from mathlib.Algebra.Module.LinearMap.Defs use map-zsmul-unit
 from mathlib.Algebra.Ring.Defs use
-    Distrib-left_distrib_class, Ring, Ring-to_add_group_with_one, Ring-to_semiring,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, mul-add, mul_zero_class_of_semiring,
-    mul_zero_one_class_of_semiring
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
+    Ring, Ring-to_add_group_with_one, Ring-to_semiring, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring, Int-distrib
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
+from mathlib.Base.Encode use the
+from mathlib.Base.Std.Equivs use equiv_left, equiv_right
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl, eq_to_iso
+from mathlib.CategoryTheory.EpiMono use IsSplitMono-of_iso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Linear.Basic use
-    Linear, Linear-hom_module, Linear-preadditive_int_linear
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongMono-mono
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
+use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero
+from mathlib.CategoryTheory.Linear.Basic use Linear
 use mathlib.CategoryTheory.Linear.Basic.Linear
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-from mathlib.CategoryTheory.Shift.Basic use shift_functor, ◌⇧⟨◌⟩◌
 use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Prelude.Subtype
 from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Int.Order.Basic use Int-linear_order
 from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Ring use
-    basics, cancel_orders, class_codes, direct_sums, integers, units
-from mathlib.LinearAlgebra.DFinsupp use LinearEquiv-semilinear_map_class
+from mathlib.Instances.Parts.Limits use
+    additive_categories, basics, categories, integers, linear_maps, modules, monoid_homs,
+    number_modules, orders, set_like, units
 use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, El, El-prop, any_proof, ap, ap₂, by_em, dec, in_all, in_eq, in_refl, law, obtain, out_eq,
-    path_j, refl, subst, sym, Ω, ℤ, ℤ_coded, ⇓, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌•◌, ◌∙◌,
-    ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use EquivLike-to_fun_like, PartialOrder-to_preorder, Preorder-to_le
+    Coded, El, any_proof, ap, ap₂, by_em, dec, enc, in_all, in_eq, in_refl, law, obtain, out_eq,
+    out_not, refl, subst, sym, witness₂, ℤ, ⇓, ∃, ∃₂, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use dite
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Preadditive, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, 𝟙ᶜ, ◌$₁◌,
-    ◌ˢᵗ, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    Category, HasZeroMorphisms-zero, Preadditive, cancel_Mono, comp-zero, zero-comp, ◌$₁◌, ◌≫◌,
+    ◌⟶⟨◌⟩◌
 from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Order use linarith, over_int
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Logic use prop, tauto
+from mathlib.SolverAdapter.Order use over_int
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.SolverAdapter.Syntax use 𝐄, 𝐋
-from std.List use [], ◌∷◌
-mod AddEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use apply_symm_apply, injective, surjective
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm, trans
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.AddEquiv use to_linear_equiv
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 
 pub mod CochainComplex where
   pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex use
       Cocycle as HomComplex-Cocycle
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.CochainComplex use
-      has_shift, shift, shift_functor-obj-d'
+  pub from mathlib.Algebra.Homology.HomotopyCategory.SingleFunctors.CochainComplex use
+      single_functor
   unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex use
       Cochain as HomComplex-Cochain
-  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cochain use
-      v as HomComplex-Cochain-v
-  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.Shift.CochainComplex use
-      shift_functor_obj_x_iso
 
   pub mod HomComplex where
     pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex use
-        δ, δ-shape, δ-v
+        cocycle, δ, δ-Units-smul, δ-shape
+    pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplexCohomology.CochainComplex.HomComplex use
+        coboundaries, mem-coboundaries_iff
 
     pub mod Cochain where
       pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cochain use
-          Units-smul-v, add-v, comp, comp-v, comp-zero-Cochain-v, ext, of_hom, of_hom-comp,
-          of_hom-v, smul-v
+          add_comm_group, comp-zero-Cochain-v, congr_v, ext, of_hom, of_hom-v, single, single-v,
+          single-v-eq-zero, single-zero, zero-Cochain-comp-v, zero-v, δ-single
       unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cochain use
-          mk
+          comp, v
 
     pub mod Cocycle where
       pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cocycle use
-          ext, hom_of, of_hom, of_hom-coe, of_hom-smul, postcomp, postcomp-coe, precomp,
-          precomp-coe, δ-eq-zero
+          coe-Units-smul, coe-smul, coe-zero, ext, precomp-coe, δ-eq-zero
       unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.HomComplex.CochainComplex.HomComplex.Cocycle use
-          equiv_hom, mk
+          mk, postcomp, precomp
+
+mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use shape
+  pub from mathlib.Algebra.Homology.Single.HomologicalComplex use
+      IsZero-single-obj-X, single, single-map-f_self, single_obj_x_self
+
+  pub mod Hom where
+    pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex.Hom use comm, comm_assoc
 
 mod Int where
-  pub from mathlib.Algebra.Ring.NegOnePow.Int use
-      neg_one_pow, neg_one_pow-add, neg_one_pow-mul_self, neg_one_pow-zero
+  pub from mathlib.Algebra.Ring.NegOnePow.Int use neg_one_pow
   pub from mathlib.Data.Int.Order.Units.Int use Units-mul_self
 
 pub mod CochainComplex where
   pub mod HomComplex where
     pub mod Cochain where
       mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {K L : CochainComplex 𝒞 ℤ} {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ) where
-        -- The map `CochainComplex.HomComplex.Cochain K L n → HomComplex-Cochain K (L ⇧⟨
-        -- CochainComplex.shift 𝒞 ⟩ a) n'` when `n' + a ≡ n`.
-        unfoldable pub right_shift :
-            (hn' : n' + a ≐ n) → HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n'
-        right_shift hn' = mk λ p q hpq.
-            HomComplex-Cochain-v γ p (p + n) in_refl
-            ≫ (shift_functor_obj_x_iso L a q (p + n)
-                (in_eq (linarith (over_int ⨾ out_eq hn' ⨾ out_eq hpq) (reify terms) found tt))).inv
+          ⦃zoC : HasZeroObject 𝒞⦄ where
+        -- Constructor for cochains from a single complex.
+        unfoldable pub from_single_mk :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ}
+            → p + n ≐ q
+            → HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n
+        from_single_mk {X} {p} f {n} h =
+            single ((HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).hom ≫ f) n
 
-        pub right_shift-v :
-            (hn' : n' + a ≐ n) (p q : ℤ) (hpq : p + n' ≐ q) (p' : ℤ) (hp' : p + n ≐ p')
-            → HomComplex-Cochain-v (right_shift hn') p q hpq
-              ≡ HomComplex-Cochain-v γ p p' hp'
-                ≫ (shift_functor_obj_x_iso L a q p'
-                    unfold law in
-                      rw (← out_eq hp', ← out_eq hpq, ← out_eq hn', add_assoc p n' a) in_refl).inv
-        unfolding right_shift HomComplex-Cochain mk HomComplex-Cochain-v
-        right_shift-v hn' p q hpq p' hp' =
-            subst
-              (λ x.
-                (h : p + n ≡ x)
-                → HomComplex-Cochain-v {F = K} {G = L ⇧⟨ has_shift C ⟩ a} (right_shift hn') p q hpq
-                  ≡ HomComplex-Cochain-v {F = K} {G = L} γ p x (in_eq h)
-                    ≫ (shift_functor_obj_x_iso L a q x
-                        (rw (← h, ← (out_eq hpq), ← (out_eq hn'), add_assoc p n' a) in_refl)).inv)
-              (out_eq hp') (λ _. refl) (out_eq hp')
+        pub from_single_mk-zero : (X : C) (K : CochainComplex 𝒞 ℤ) (p q n : ℤ) (h : p + n ≐ q)
+            → from_single_mk {X = X} {K = K} 𝟘 h ≡ 𝟘
+        unfolding from_single_mk
+        from_single_mk-zero X K p q n h = simp (comp-zero, single-zero _ K)
 
-        -- The map `CochainComplex.HomComplex.Cochain K L n → HomComplex-Cochain (K ⇧⟨
-        -- CochainComplex.shift 𝒞 ⟩ a) L n'` when `n + a ≡ n'`.
-        unfoldable pub left_shift :
-            (hn' : n + a ≐ n') → HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n'
-        left_shift hn' = mk λ p q hpq.
-            Int.neg_one_pow (a * n' + a * (a - # 1) / # 2)
-            • (shift_functor_obj_x_iso K a p (p + a) in_refl).hom
-              ≫ HomComplex-Cochain-v γ (p + a) q
-                  (in_eq (linarith (over_int ⨾ out_eq hn' ⨾ out_eq hpq) (reify terms) found tt))
+        pub from_single_mk-v :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+            → v (from_single_mk {K = K} f h) p q h
+              ≡ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).hom ≫ f
+        unfolding from_single_mk
+        from_single_mk-v f h = simp (single-v _ _ h)
 
-      pub left_shift-v-eq-add :
-          {n : ℤ} (a n' : ℤ) (hn' : n + a ≐ n') (p q : ℤ) (hpq : p + n' ≐ q) (p' : ℤ)
-          (hp' : p' + n ≐ q)
-          → p' ≐ p + a
-      left_shift-v-eq-add {n} a n' hn' p q hpq p' hp' =
-          rw (← add_left_injᵖ n, out_eq hp', add_assoc p a n, add_comm a n, out_eq hn', out_eq hpq)
-            in_refl
+        pub from_single_mk-v-eq-zero :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+            (p' q' : ℤ) (hpq' : p' + n ≐ q') (hp' : p' ≢ p)
+            → v (from_single_mk {K = K} f h) p' q' hpq' ≡ 𝟘
+        unfolding from_single_mk
+        from_single_mk-v-eq-zero {X} {K} {p} f {n} h p' q' hpq' hp' =
+            single-v-eq-zero {K = (single_functor 𝒞 p).obj X} {L = K} _ n p' q' hpq' hp'
 
-      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {K L : CochainComplex 𝒞 ℤ} where
-        pub left_shift-v :
-            {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ) (hn' : n + a ≐ n') (p q : ℤ)
-            (hpq : p + n' ≐ q) (p' : ℤ) (hp' : p' + n ≐ q)
-            → HomComplex-Cochain-v (left_shift γ a n' hn') p q hpq
-              ≡ Int.neg_one_pow (a * n' + a * (a - 𝟙) / # 2)
-                • (shift_functor_obj_x_iso K a p p'
-                    (left_shift-v-eq-add a n' hn' p q hpq p' hp')).hom
-                  ≫ HomComplex-Cochain-v γ p' q hp'
-        unfolding left_shift HomComplex-Cochain mk HomComplex-Cochain-v
-        left_shift-v {n} γ a n' hn' p q hpq p' hp' = go p' e (out_eq hp') _
+        pub δ-from_single_mk :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+            (n' q' : ℤ) (h' : p + n' ≐ q')
+            → δ n n' (from_single_mk {K = K} f h) ≡ from_single_mk (f ≫ K.d q q') h'
+        unfolding from_single_mk
+        δ-from_single_mk {X} {K} {p} {q} f {n} h n' q' h' =
+            dite (q + # 1 ≡ᵖ q') (λ hq. pos (out_eq hq)) λ nq. neg λ e. out_not nq (in_eq e)
           where
-            e : p' ≡ p + a
-            e =
-                (add_left_inj n).0
-                  (rw (out_eq hp', add_assoc p a n, add_comm a n, out_eq hn', out_eq hpq))
+            a1 : q + # 1 ≡ q' → n + # 1 ≡ n'
+            a1 hq =
+                let e1 : p + n ≡ q = out_eq h in
+                let e2 : p + n' ≡ q' = out_eq h' in omega (nat_arith, int_arith)
 
-            go : (x : ℤ) (ex : x ≡ p + a) (h : x + n ≡ q) (j : El (x ≡ᵖ p + a))
-                → HomComplex-Cochain-v {F = K ⇧⟨ has_shift C ⟩ a} {G = L}
-                    (left_shift {K = K} {L = L} γ a n' hn')
-                    p q hpq
-                  ≡ Int.neg_one_pow (a * n' + a * (a - # 1) / # 2)
-                    • (shift_functor_obj_x_iso K a p x j).hom
-                      ≫ HomComplex-Cochain-v {F = K} {G = L} γ x q (in_eq h)
-            go x ex = rw ex λ _ _. refl
+            a2 : p - # 1 + # 1 ≡ p
+            a2 = omega (nat_arith, int_arith)
 
-        -- The map `CochainComplex.HomComplex.Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n' →
-        -- HomComplex-Cochain K L n` when `n' + a ≡ n`.
-        unfoldable pub right_unshift :
-            {n' a : ℤ} (γ : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-            (hn : n' + a ≐ n)
-            → HomComplex-Cochain K L n
-        right_unshift {n'} {a} γ n hn = mk λ p q hpq.
-            HomComplex-Cochain-v γ p (p + n') in_refl
-            ≫ (shift_functor_obj_x_iso L a (p + n') q
-                (rw (← out_eq hpq, add_assoc p n' a, out_eq hn) in_refl)).hom
+            a3 : ¬ (q + # 1 ≡ q') → n + # 1 ≢ n'
+            a3 nq e =
+                nq
+                  let e1 : p + n ≡ q = out_eq h in
+                    let e2 : p + n' ≡ q' = out_eq h' in omega (nat_arith, int_arith)
 
-        pub right_unshift-v :
-            {n' a : ℤ} (γ : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-            (hn : n' + a ≐ n) (p q : ℤ) (hpq : p + n ≐ q) (p' : ℤ) (hp' : p + n' ≐ p')
-            → HomComplex-Cochain-v (right_unshift γ n hn) p q hpq
-              ≡ HomComplex-Cochain-v γ p p' hp'
-                ≫ (shift_functor_obj_x_iso L a p' q
-                    unfold law in
-                      rw (← out_eq hpq, ← out_eq hn, ← add_assoc p n' a, out_eq hp') in_refl).hom
-        unfolding right_unshift HomComplex-Cochain mk HomComplex-Cochain-v
-        right_unshift-v {n'} {a} γ n hn p q hpq p' hp' =
-            subst
-              (λ x.
-                (h : p + n' ≡ x)
-                → HomComplex-Cochain-v {F = K} {G = L} (right_unshift γ n hn) p q hpq
-                  ≡ HomComplex-Cochain-v {F = K} {G = L ⇧⟨ has_shift C ⟩ a} γ p x (in_eq h)
-                    ≫ (shift_functor_obj_x_iso L a x q
-                        (rw (← (out_eq hpq), ← (out_eq hn), ← add_assoc p n' a, h) in_refl)).hom)
-              (out_eq hp') (λ _. refl) (out_eq hp')
+            dz : ¬ (q + # 1 ≡ q') → K.d q q' ≡ 𝟘
+            dz nq =
+                HomologicalComplex.shape K q q'
+                  λ r. nq (out_eq (subst El (ComplexShape.up-Rel ℤ q q') r))
 
-        -- The map `CochainComplex.HomComplex.Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n' →
-        -- HomComplex-Cochain K L n` when `n + a ≡ n'`.
-        unfoldable pub left_unshift :
-            {n' a : ℤ} (γ : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ)
-            (hn : n + a ≐ n')
-            → HomComplex-Cochain K L n
-        left_unshift {n'} {a} γ n hn = mk λ p q hpq.
-            Int.neg_one_pow (a * n' + a * (a - # 1) / # 2)
-            • (shift_functor_obj_x_iso K a (p - a) p (in_eq (by_ring (reify terms) tt))).inv
-              ≫ HomComplex-Cochain-v γ (p - a) q
-                  (in_eq (linarith (over_int ⨾ out_eq hn ⨾ out_eq hpq) (reify terms) found tt))
+            d0 : ((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X).d (p - # 1) p ≡ 𝟘
+            d0 = refl
 
-      pub left_unshift-v-eq-add :
-          {n' a : ℤ} (n : ℤ) (hn : n + a ≐ n') (p q : ℤ) (hpq : p + n ≐ q) (p' : ℤ)
-          (hp' : p' + n' ≐ q)
-          → p ≐ p' + a
-      left_unshift-v-eq-add n hn p q hpq p' hp' =
-          in_eq (linarith (over_int ⨾ out_eq hn ⨾ out_eq hpq ⨾ out_eq hp') (reify terms) found tt)
+            cz :
+                ¬ (q + # 1 ≡ q')
+                → (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).hom
+                    ≫ f
+                    ≫ K.d q q'
+                  ≡ 𝟘
+            cz nq =
+                ap (λ z. (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).hom ≫ z)
+                  (ap (λ z. f ≫ z) (dz nq) ∙ comp-zero)
+                ∙ comp-zero
 
-      pub left_unshift-v {ℓ κ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {K L : CochainComplex 𝒞 ℤ} {n' a : ℤ}
-          (γ : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ) (hn : n + a ≐ n')
-          (p q : ℤ) (hpq : p + n ≐ q) (p' : ℤ) (hp' : p' + n' ≡ q)
-          → HomComplex-Cochain-v (left_unshift {K = K} γ n hn) p q hpq
-            ≡ Int.neg_one_pow (a * n' + a * (a - 𝟙) / # 2)
-              • (shift_functor_obj_x_iso K a p' p
-                  (left_unshift-v-eq-add n hn p q hpq p' (in_eq hp'))).inv
-                ≫ HomComplex-Cochain-v γ p' q (in_eq hp')
-      unfolding left_unshift HomComplex-Cochain mk HomComplex-Cochain-v
-      left_unshift-v {C} {K} {L} {n'} {a} γ n hn p q hpq p' hp' =
-          let e : p - a ≡ p' =
-            linarith (over_int ⨾ (out_eq hn) ⨾ (out_eq hpq) ⨾ hp') (reify terms) found tt in
-          subst
-            (λ x.
-              (h : x + n' ≡ q)
-              → HomComplex-Cochain-v {F = K} {G = L} (left_unshift {L = L} γ n hn) p q hpq
-                ≡ Int.neg_one_pow (a * n' + a * (a - # 1) / # 2)
-                  • (shift_functor_obj_x_iso K a x p (
+            sz : (F : ((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X).X p ⟶⟨ 𝒞 ⟩ K.X q)
+                → single {K = (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X} {L = K}
+                    {q = q}
+                    (((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X).d (p - # 1) p ≫ F)
+                    n'
+                  ≡ 𝟘
+            sz F =
+                ap
+                  (λ z.
+                    single {K = (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X} {L = K}
+                      {q = q} (z ≫ F) n')
+                  d0
+                ∙ ap
+                    (λ z.
+                      single {K = (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X} {L = K}
+                        {q = q} z n')
+                    zero-comp
+                ∙ single-zero ((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X) K
+                    (p - # 1) q n'
+
+            addz :
+                (a b : HomComplex-Cochain
+                  ((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X)
+                  K n')
+                (ε : ℤ ˣ)
+                → b ≡ 𝟘
+                → a + ε • b ≡ a
+            addz a b ε e = ap (λ z. a + ε • z) e ∙ ap (λ z. a + z) (smul-zero ε) ∙ add-zero a
+
+            pos :
+                q + # 1 ≡ q'
+                → δ n n' (from_single_mk {K = K} f h) ≡ from_single_mk {K = K} (f ≫ K.d q q') h'
+            pos hq =
+                δ-single ((HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).hom ≫ f)
+                  n n' (a1 hq) (p - # 1) q' a2 hq
+                ∙ addz _ _ (Int.neg_one_pow n')
+                    (sz ((HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).hom ≫ f))
+                ∙ ap
+                    (λ g.
+                      single {K = (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X} {L = K}
+                        {q = q'} g n')
+                    (Category.assoc
+                      (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).hom f
+                      (K.d q q'))
+
+            neg :
+                ¬ (q + # 1 ≡ q')
+                → δ n n' (from_single_mk {K = K} f h) ≡ from_single_mk {K = K} (f ≫ K.d q q') h'
+            neg nq =
+                δ-shape n n' (a3 nq) (from_single_mk {K = K} f h)
+                ∙ sym (
+                    single-zero ((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X) K p q'
+                      n')
+                ∙ ap
+                    (λ g.
+                      single {K = (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X} {L = K}
+                        {q = q'} g n')
+                    (sym (cz nq))
+
+        pub from_single_equiv-map-add' :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q n : ℤ} (h : p + n ≐ q)
+            (x y : HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n)
+            → (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).inv ≫ v (x + y) p q h
+              ≐ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).inv ≫ v x p q h
+                + (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).inv ≫ v y p q h
+        unfolding HomComplex-Cochain v
+        from_single_equiv-map-add' {X} {K} {p} {q} h x y = in_eq (simp (
+              Preadditive.comp-add X
+                (((HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) p).obj X).X p) (K.X q)
+                (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).inv
+                (v {F = (single_functor 𝒞 p).obj X} {G = K} x p q h)
+                (v {F = (single_functor 𝒞 p).obj X} {G = K} y p q h)))
+
+      mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+        -- Cochains of degree `n` from `(single_functor C p).obj X` to `K` identify
+        -- to `X ⟶ K.X q` when `p + n ≡ q`.
+        unfoldable pub from_single_equiv {κ} :
+            (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ {X : C}
+            {K : CochainComplex 𝒞 ℤ} {p q n : ℤ} (h : p + n ≐ q)
+            → let instance i𝒞 = 𝒞 in
+              HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n ≃+ (X ⟶⟨ 𝒞 ⟩ K.X q)
+        from_single_equiv 𝒞 {X} {K} {p} {q} {n} h =
+            let instance i𝒞 = 𝒞 in
+            record {
+              to_equiv =
+                  Equiv.mk
+                    (λ α.
+                      (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).inv
+                      ≫ v α p q h)
+                    (λ f. from_single_mk f h)
+                    (in_all λ α.
+                      let M : HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n =
+                        from_single_mk
+                          ((HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).inv
+                            ≫ v α p q h)
+                          h in
+                      let go : (y : ℤ) (e : p + n ≡ y) → v M p y (in_eq e) ≡ v α p y (in_eq e) =
+                        λ y e.
+                          let hh : p + n ≡ q = dec h in
+                          subst (λ y. (e : p + n ≡ y) → v M p y (in_eq e) ≡ v α p y (in_eq e))
+                            (sym hh ∙ e)
+                            (λ _.
+                              from_single_mk-v {K = K}
+                                ((HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p
+                                    X).inv
+                                  ≫ v α p q h)
+                                (in_eq hh)
+                              ∙ Iso.hom-inv-id_assoc
+                                  (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X)
+                                  (v α p q h))
+                            e in
                       in_eq (
-                        linarith (over_int ⨾ (out_eq hn) ⨾ (out_eq hpq) ⨾ h) (reify terms) found
-                          tt))).inv
-                    ≫ HomComplex-Cochain-v {F = ◌⇧⟨◌⟩◌ K (has_shift C) a} {G = L} γ x q (in_eq h))
-            e (λ h. refl) hp'
+                        ext _ α λ p' q' hpq'.
+                          by_em (p' ≡ p)
+                            (λ hp.
+                              subst
+                                (λ x.
+                                  (y : ℤ) (e : x + n ≡ y) → v M x y (in_eq e) ≡ v α x y (in_eq e))
+                                (sym hp) go q' hpq')
+                            λ hp.
+                              IsZero.eq_of_src
+                                (HomologicalComplex.IsZero-single-obj-X (ComplexShape.up ℤ) p X p'
+                                  hp)
+                                _ _))
+                    (in_all λ f. in_eq (
+                      ap (◌≫◌ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X).inv)
+                        (from_single_mk-v {K = K} f h)
+                      ∙ Iso.inv-hom-id_assoc
+                          (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X) f));
+              map_add'' = from_single_equiv-map-add' h;
+            }
 
-      pub shift-shifted-add-eq : {n : ℤ} (a p q : ℤ) (hpq : p + n ≐ q) → p + a + n ≐ q + a
-      shift-shifted-add-eq a p q hpq =
-          in_eq (linarith (over_int ⨾ out_eq hpq) (reify terms) found tt)
+        mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ where
+          mod _ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} where
+            pub from_single_equiv-from_single_mk : (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+                → ⟦ from_single_equiv 𝒞 {X = X} {K = K} h ⟧ (from_single_mk f h) ≡ f
+            unfolding from_single_equiv DFunLike.coe
+            from_single_equiv-from_single_mk f h = simp (from_single_mk-v _ h, Iso.inv-hom-id_assoc)
 
-      -- The map `CochainComplex.HomComplex.Cochain K L n → HomComplex-Cochain (K ⇧⟨
-      -- CochainComplex.shift 𝒞 ⟩ a) (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n`.
-      unfoldable pub shift {ℓ κ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {K L : CochainComplex 𝒞 ℤ} {n : ℤ} (γ : HomComplex-Cochain K L n) (a : ℤ)
-          → HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n
-      shift {K} {L} γ a = mk λ p q hpq.
-          (shift_functor_obj_x_iso K a p (p + a) in_refl).hom
-          ≫ HomComplex-Cochain-v γ (p + a) (q + a) (shift-shifted-add-eq a p q hpq)
-          ≫ (shift_functor_obj_x_iso L a q (q + a) in_refl).inv
+            pub from_single_mk-from_single_equiv :
+                {n : ℤ} (h : p + n ≐ q) (f : HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n)
+                → from_single_mk (⟦ from_single_equiv 𝒞 {X = X} {K = K} h ⟧ f) h ≡ f
+            unfolding from_single_equiv DFunLike.coe
+            from_single_mk-from_single_equiv h f =
+                dec (equiv_left (from_single_equiv 𝒞 _).to_equiv ⬝ f)
 
-      pub shift-v-shift-degree-eq :
-          {n : ℤ} (a p q : ℤ) (hpq : p + n ≐ q) (p' q' : ℤ) (hp' : p' ≐ p + a) (hq' : q' ≐ q + a)
-          → p' + n ≐ q'
-      shift-v-shift-degree-eq {n} a p q hpq p' q' hp' hq' =
-          rw (out_eq hp', out_eq hq', ← out_eq hpq, add_assoc p a n, add_comm a n, add_assoc p n a)
-            in_refl
+            pub from_single_mk-add : (f g : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+                → from_single_mk {K = K} (f + g) h ≡ from_single_mk f h + from_single_mk g h
+            unfolding AddEquiv.symm from_single_equiv DFunLike.coe
+            from_single_mk-add f g h = AddEquiv.map-add (AddEquiv.symm (from_single_equiv 𝒞 h)) f g
 
-      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-        mod _ {K L : CochainComplex 𝒞 ℤ} where
-          pub shift-v :
-              {n : ℤ} (γ : HomComplex-Cochain K L n) (a p q : ℤ) (hpq : p + n ≐ q) (p' q' : ℤ)
-              (hp' : p' ≐ p + a) (hq' : q' ≐ q + a)
-              → HomComplex-Cochain-v (shift γ a) p q hpq
-                ≡ (shift_functor_obj_x_iso K a p p' hp').hom
-                  ≫ HomComplex-Cochain-v γ p' q' (shift-v-shift-degree-eq a p q hpq p' q' hp' hq')
-                  ≫ (shift_functor_obj_x_iso L a q q' hq').inv
-          unfolding shift HomComplex-Cochain mk HomComplex-Cochain-v
-          shift-v {n} γ a p q hpq p' q' hp' hq' = dec (
-              subst (λ x. (hx : x ≡ p + a) → El (M x hx q' (out_eq hq'))) (sym (out_eq hp'))
-                (λ hx.
-                  subst (λ y. (hy : y ≡ q + a) → El (M (p + a) hx y hy)) (sym (out_eq hq'))
-                    (λ hy. in_refl) (out_eq hq'))
-                (out_eq hp'))
-            where
-              M : (x : ℤ) → x ≡ p + a → (y : ℤ) → y ≡ q + a → Ω
-              M x hx y hy =
-                  HomComplex-Cochain-v {F = K ⇧⟨ has_shift C ⟩ a} {G = L ⇧⟨ has_shift C ⟩ a}
-                    (shift {K = K} {L = L} γ a) p q hpq
-                  ≡ᵖ (shift_functor_obj_x_iso K a p x (in_eq hx)).hom
-                    ≫ HomComplex-Cochain-v {F = K} {G = L} γ x y (
-                        in_eq (
-                          rw
-                            (hx, hy, ← (out_eq hpq), add_assoc p a n, add_comm a n, add_assoc p n a)
-                            refl))
-                    ≫ (shift_functor_obj_x_iso L a q y (in_eq hy)).inv
+            pub from_single_mk-sub : (f g : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+                → from_single_mk {K = K} (f - g) h ≡ from_single_mk f h - from_single_mk g h
+            unfolding AddEquiv.symm from_single_equiv DFunLike.coe
+            from_single_mk-sub f g h = AddEquiv.map-sub (AddEquiv.symm (from_single_equiv 𝒞 h)) f g
 
-          pub shift-v' : {n : ℤ} (γ : HomComplex-Cochain K L n) (a p q : ℤ) (hpq : p + n ≐ q)
-              → HomComplex-Cochain-v (shift γ a) p q hpq
-                ≡ HomComplex-Cochain-v γ (p + a) (q + a) (shift-shifted-add-eq a p q hpq)
-          unfolding shift_functor_obj_x_iso HomologicalComplex.x_iso_of_eq eq_to_iso
-          shift-v' γ a p q hpq =
-              shift-v γ a p q hpq (p + a) (q + a) in_refl in_refl
-              ∙ ap₂ ◌≫◌ (eq_to_hom_refl _ in_refl) (ap₂ ◌≫◌ refl (eq_to_hom_refl _ in_refl))
-              ∙ Category.id-comp _
-              ∙ Category.comp-id _
+            pub from_single_mk-neg : (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+                → from_single_mk {K = K} (- f) h ≡ - from_single_mk f h
+            unfolding AddEquiv.symm from_single_equiv DFunLike.coe
+            from_single_mk-neg f h = AddEquiv.map-neg (AddEquiv.symm (from_single_equiv 𝒞 h)) f
 
-          pub right_unshift-right_shift :
-              {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ) (hn' : n' + a ≐ n)
-              → right_unshift (right_shift γ a n' hn') n hn' ≡ γ
-          right_unshift-right_shift {n} γ a n' hn' = ext _ _ λ p q hpq.
-              let h : q ≡ p + n' + a = omega (nat_arith, int_arith) in
-              let I = shift_functor_obj_x_iso L a (p + n') q (in_eq h) in
-              right_unshift-v {L = L} (right_shift γ a n' hn') n hn' p q (in_eq hpq) (p + n')
-                in_refl
-              ∙ ap (λ f. f ≫ I.hom) (right_shift-v γ a n' hn' p (p + n') in_refl q (in_eq hpq))
-              ∙ Category.assoc _ _ _
-              ∙ ap (λ g. HomComplex-Cochain-v γ p q (in_eq hpq) ≫ g) (Iso.inv-hom-id I)
-              ∙ Category.comp-id _
+          mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄ {X : C}
+              {K : CochainComplex 𝒞 ℤ} where
+            pub from_single_equiv-smul :
+                (r : R) {p q n : ℤ} (h : p + n ≐ q)
+                (f : HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n)
+                → ⟦ from_single_equiv 𝒞 {X = X} {K = K} h ⟧ (r • f)
+                  ≡ r • ⟦ from_single_equiv 𝒞 {X = X} {K = K} h ⟧ f
+            unfolding from_single_equiv HomComplex-Cochain v DFunLike.coe
+            from_single_equiv-smul r h f = simp Linear.comp-smul
 
-          pub right_shift-right_unshift :
-              {a n' : ℤ} (γ : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-              (hn' : n' + a ≐ n)
-              → right_shift (right_unshift {L = L} γ n hn') a n' hn' ≡ γ
-          right_shift-right_unshift {a} {n'} γ n hn' =
-              ext {F = K} {G = L ⇧⟨ has_shift C ⟩ a} _ _ λ p q hpq.
-                rw
-                  (right_shift-v {K = K} {L = L} (right_unshift {K = K} {L = L} γ n hn') a n' hn' p
-                      q (in_eq hpq) (p + n) in_refl,
-                    right_unshift-v {K = K} {L = L} γ n hn' p (p + n) in_refl q (in_eq hpq))
-                  (Category.assoc _ _ _
-                    ∙ ap (◌≫◌ (HomComplex-Cochain-v γ p q (in_eq hpq)))
-                        (Iso.hom-inv-id (shift_functor_obj_x_iso L a q (p + n) _))
-                    ∙ Category.comp-id _)
+            pub from_single_mk-smul : (r : R) {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+                → from_single_mk {K = K} (r • f) h ≡ r • from_single_mk f h
+            from_single_mk-smul r f h =
+                Injective.unfold (AddEquiv.injective (from_single_equiv _ h)) _ _ (
+                  rw (from_single_equiv-from_single_mk, from_single_equiv-smul,
+                    from_single_equiv-from_single_mk))
 
-          pub left_unshift-left_shift :
-              {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ) (hn' : n + a ≐ n')
-              → left_unshift (left_shift γ a n' hn') n hn' ≡ γ
-          left_unshift-left_shift {n} γ a n' hn' = ext _ _ λ p q hpq.
-              let h1 : (q - n') + n' ≡ q = omega (nat_arith, int_arith) in
-              let h2 : p ≡ (q - n') + a =
-                linarith (over_int ⨾ (out_eq hn') ⨾ hpq) (reify terms) found tt in
-              left_unshift-v {K = K} (left_shift γ a n' hn') n hn' p q (in_eq hpq) (q - n') h1
-              ∙ w2 (Int.neg_one_pow (a * n' + a * (a - # 1) / # 2))
-                  (shift_functor_obj_x_iso K a (q - n') p (in_eq h2)) _ _
-                  (left_shift-v γ a n' hn' (q - n') q (in_eq h1) p (in_eq hpq))
-            where
-              w : (u : ℤ ˣ) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → u • u • f ≡ f
-              w u f = smul-smul u u f ∙ ap (λ v. v • f) (Int.Units-mul_self u) ∙ one-smul (ℤ ˣ) f
+            pub from_single_linear_equiv-map-smul' :
+                {p q n : ℤ} (h : p + n ≐ q) (m : R)
+                (x : HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n)
+                → (from_single_equiv 𝒞 h).to_equiv.0 (m • x)
+                  ≐ ⟦ RingHom.id R ⟧ m • (from_single_equiv 𝒞 h).to_equiv.0 x
+            unfolding DFunLike.coe
+            from_single_linear_equiv-map-smul' {p} h m x =
+                in_eq (from_single_equiv-smul m {p = p} h x)
 
-              w2 : (u : ℤ ˣ) {A B D : C} (e : A ≅⟨ 𝒞 ⟩ B) (f : A ⟶⟨ 𝒞 ⟩ D) (g : B ⟶⟨ 𝒞 ⟩ D)
-                  → f ≡ u • e.hom ≫ g
-                  → u • e.inv ≫ f ≡ g
-              w2 u e f g h =
-                  ap (λ x. u • e.inv ≫ x) h
-                  ∙ ap (λ x. u • x)
-                      (Preadditive.comp-zsmul e.inv (e.hom ≫ g) u.val
-                        ∙ ap (λ x. u • x) (Iso.inv-hom-id_assoc e g))
-                  ∙ w u g
-
-          pub left_shift-left_unshift :
-              {a n' : ℤ} (γ : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ)
-              (hn' : n + a ≐ n')
-              → left_shift (left_unshift {K = K} γ n hn') a n' hn' ≡ γ
-          left_shift-left_unshift {a} {n'} γ n hn' = ext _ _ λ p q hpq.
-              left_shift-v {K = K} (left_unshift γ n hn') a n' hn' p q (in_eq hpq) (q - n)
-                (omega (nat_arith, int_arith))
-              ∙ w (Int.neg_one_pow (a * n' + a * (a - # 1) / # 2))
-                  (shift_functor_obj_x_iso K a p (q - n) (in_eq (omega (nat_arith, int_arith)))) _
-                  (left_unshift-v {K = K} γ n hn' (q - n) q (omega (nat_arith, int_arith)) p hpq)
-            where
-              w : (c : ℤ ˣ) {X Y Z : C} (e : X ≅⟨ 𝒞 ⟩ Y) {h : Y ⟶⟨ 𝒞 ⟩ Z} (g : X ⟶⟨ 𝒞 ⟩ Z)
-                  → h ≡ c • (e.inv ≫ g)
-                  → c • (e.hom ≫ h) ≡ g
-              w c e g k =
-                  rw (k, Linear.comp-Units-smul e.hom c (e.inv ≫ g), Iso.hom-inv-id_assoc e g,
-                      smul-smul c c g)
-                    (ap (λ x. x • g) (Int.Units-mul_self c) ∙ one-smul (ℤ ˣ) g)
-
-          pub right_shift-add :
-              {n : ℤ} (γ₁ γ₂ : HomComplex-Cochain K L n) (a n' : ℤ) (hn' : n' + a ≐ n)
-              → right_shift (γ₁ + γ₂) a n' hn' ≡ right_shift γ₁ a n' hn' + right_shift γ₂ a n' hn'
-          right_shift-add {n} γ₁ γ₂ a n' hn' = ext _ _ λ p _ hpq. simp (add-v _ _ _ _ (in_eq hpq),
-              right_shift-v _ _ _ hn' p _ (in_eq hpq) (p + n) in_refl, add-v _ _ p (p + n) in_refl,
-              Preadditive.add-comp)
-
-          pub left_shift-add :
-              {n : ℤ} (γ₁ γ₂ : HomComplex-Cochain K L n) (a n' : ℤ) (hn' : n + a ≐ n')
-              → left_shift (γ₁ + γ₂) a n' hn' ≡ left_shift γ₁ a n' hn' + left_shift γ₂ a n' hn'
-          left_shift-add {n} γ₁ γ₂ a n' hn' = ext _ _ λ p q hpq.
-              let hp : p + a + n ≡ q = rw (add_assoc p a n, add_comm a n, out_eq hn') hpq in
-              simp (left_shift-v (γ₁ + γ₂) a n' hn' p q (in_eq hpq) (p + a) (in_eq hp), add-v,
-                  left_shift-v γ₁ a n' hn' p q (in_eq hpq) (p + a) (in_eq hp),
-                  left_shift-v γ₂ a n' hn' p q (in_eq hpq) (p + a) (in_eq hp),
-                  Preadditive.comp-add {C = C})
-                (zsmul-add _ _ _)
-
-          pub shift-add : {n : ℤ} (γ₁ γ₂ : HomComplex-Cochain K L n) (a : ℤ)
-              → shift (γ₁ + γ₂) a ≡ shift γ₁ a + shift γ₂ a
-          shift-add γ₁ γ₂ a =
-              ext {F = K ⇧⟨ has_shift C ⟩ a} {G = L ⇧⟨ has_shift C ⟩ a} _ _ λ p q hpq.
-                rw (shift-v' (◌+◌ ⦃i = _⦄ γ₁ γ₂) a p q (in_eq hpq), add-v, add-v,
-                  shift-v' γ₁ a p q (in_eq hpq), shift-v' γ₂ a p q (in_eq hpq))
-
-        mod _ (K L : CochainComplex 𝒞 ℤ) (n a : ℤ) where
-          -- The additive equivalence `CochainComplex.HomComplex.Cochain K L n ≃+
-          -- HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n'` when `n' + a ≡ n`.
-          unfoldable pub right_shift_add_equiv : (n' : ℤ) (hn' : n' + a ≐ n)
-              → HomComplex-Cochain K L n
-                ≃+ HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n'
-          right_shift_add_equiv n' hn' = record {
-            to_equiv =
-                Equiv.mk (λ γ. right_shift γ a n' hn') (λ γ. right_unshift γ n hn')
-                  (in_all λ γ. in_eq (simp (
-                      any_proof (λ x. right_unshift {L = L} (right_shift γ a n' x) n x)
-                        (right_unshift-right_shift _ _ _ hn'))))
-                  (in_all
-                    λ γ. in_eq (right_shift-right_unshift γ n (in_eq (out_eq ⦃c = ℤ_coded⦄ hn'))));
-            map_add'' = λ γ γ'. in_eq (right_shift-add γ γ' a n' (dec hn'));
-          }
-
-          pub right_shift_add_equiv_apply :
-              (n' : ℤ) (hn' : n' + a ≐ n) (γ : HomComplex-Cochain K L n)
-              → ⟦ right_shift_add_equiv n' hn' ⟧ γ ≡ right_shift γ a n' hn'
-          unfolding right_shift_add_equiv DFunLike.coe
-          right_shift_add_equiv_apply n' hn' γ = refl
-
-          pub right_shift_add_equiv_symm_apply :
-              (n' : ℤ) (hn' : n' + a ≐ n)
-              (γ : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n')
-              → ⟦ AddEquiv.symm (right_shift_add_equiv n' hn') ⟧ γ ≡ right_unshift γ n hn'
-          unfolding AddEquiv.symm right_shift_add_equiv DFunLike.coe
-          right_shift_add_equiv_symm_apply n' hn' γ = refl
-
-          pub left_shift_add_equiv-left_inv :
-              (n' : ℤ) (hn' : n + a ≐ n') (γ : HomComplex-Cochain K L n)
-              → left_unshift (left_shift γ a n' hn') n hn' ≐ γ
-          left_shift_add_equiv-left_inv n' hn' γ = in_eq (simp (
-                any_proof (λ x. left_unshift {K = K} (left_shift γ a n' x) n x)
-                  (left_unshift-left_shift _ _ _ (in_eq (dec hn')))))
-
-          -- The additive equivalence `CochainComplex.HomComplex.Cochain K L n ≃+
-          -- HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n'` when `n + a ≡ n'`.
-          unfoldable pub left_shift_add_equiv : (n' : ℤ) (hn' : n + a ≐ n')
-              → HomComplex-Cochain K L n
-                ≃+ HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n'
-          left_shift_add_equiv n' hn' = record {
-            to_equiv =
-                Equiv.mk (λ γ. left_shift γ a n' hn') (λ γ. left_unshift γ n hn')
-                  (in_all (left_shift_add_equiv-left_inv n' hn'))
-                  (in_all
-                    λ γ. in_eq (left_shift-left_unshift γ n (in_eq (out_eq ⦃c = ℤ_coded⦄ hn'))));
-            map_add'' = λ γ γ'. in_eq (left_shift-add γ γ' a n' (dec hn'));
-          }
-
-          pub left_shift_add_equiv_apply :
-              (n' : ℤ) (hn' : n + a ≐ n') (γ : HomComplex-Cochain K L n)
-              → ⟦ left_shift_add_equiv n' hn' ⟧ γ ≡ left_shift γ a n' hn'
-          unfolding left_shift_add_equiv DFunLike.coe
-          left_shift_add_equiv_apply n' hn' γ = refl
-
-          pub left_shift_add_equiv_symm_apply :
-              (n' : ℤ) (hn' : n + a ≐ n')
-              (γ : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n')
-              → ⟦ AddEquiv.symm (left_shift_add_equiv n' hn') ⟧ γ ≡ left_unshift γ n hn'
-          unfolding AddEquiv.symm left_shift_add_equiv DFunLike.coe
-          left_shift_add_equiv_symm_apply n' hn' γ = refl
-
-          -- The additive map `CochainComplex.HomComplex.Cochain K L n →+
-          -- HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) (L ⇧⟨
-          -- CochainComplex.shift 𝒞 ⟩ a) n`.
-          unfoldable pub shift_add_hom :
-              HomComplex-Cochain K L n
-              →+ HomComplex-Cochain
-                  (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a)
-                  (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a)
-                  n
-          shift_add_hom = AddMonoidHom.mk' (λ γ. shift γ a) λ _ _. in_eq (simp shift-add)
-
-          pub shift_add_hom_apply : (γ : HomComplex-Cochain K L n) → ⟦ shift_add_hom ⟧ γ ≡ shift γ a
-          unfolding AddMonoidHom.mk' shift_add_hom DFunLike.coe
-          shift_add_hom_apply γ = refl
-
-          pub right_shift-zero :
-              (n' : ℤ) (hn' : n' + a ≐ n) → right_shift {K = K} {L = L} 𝟘 a n' hn' ≡ 𝟘
-          unfolding right_shift_add_equiv DFunLike.coe
-          right_shift-zero n' hn' =
-              map-zero {M = HomComplex-Cochain K L n} (right_shift_add_equiv n' hn')
-
-          pub right_unshift-zero :
-              (n' : ℤ) (hn' : n' + a ≐ n) → right_unshift {K = K} {L = L} 𝟘 n hn' ≡ 𝟘
-          unfolding AddEquiv.symm right_shift_add_equiv DFunLike.coe
-          right_unshift-zero n' hn' =
-              map-zero {M = HomComplex-Cochain K (L ⇧⟨ has_shift C ⟩ a) n'}
-                (AddEquiv.symm (right_shift_add_equiv n' hn'))
-
-          pub left_shift-zero :
-              (n' : ℤ) (hn' : n + a ≐ n') → left_shift {K = K} {L = L} 𝟘 a n' hn' ≡ 𝟘
-          unfolding left_shift_add_equiv DFunLike.coe
-          left_shift-zero n' hn' =
-              map-zero {M = HomComplex-Cochain K L n} (left_shift_add_equiv n' hn')
-
-          pub left_unshift-zero :
-              (n' : ℤ) (hn' : n + a ≐ n') → left_unshift {K = K} {L = L} 𝟘 n hn' ≡ 𝟘
-          unfolding AddEquiv.symm left_shift_add_equiv DFunLike.coe
-          left_unshift-zero n' hn' =
-              map-zero {M = HomComplex-Cochain (K ⇧⟨ has_shift C ⟩ a) L n'}
-                (AddEquiv.symm (left_shift_add_equiv n' hn'))
-
-          pub shift-zero : shift {K = K} {L = L} {n = n} 𝟘 a ≡ 𝟘
-          unfolding AddMonoidHom.mk' shift_add_hom DFunLike.coe
-          shift-zero = map-zero {M = HomComplex-Cochain K L n} shift_add_hom
-
-        mod _ {K L : CochainComplex 𝒞 ℤ} where
-          pub right_shift-neg : {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ) (hn' : n' + a ≐ n)
-              → right_shift (- γ) a n' hn' ≡ - right_shift γ a n' hn'
-          unfolding right_shift_add_equiv DFunLike.coe
-          right_shift-neg {n} γ a n' hn' = map-neg (right_shift_add_equiv K L n a n' hn') γ
-
-          pub right_unshift-neg :
-              {n' a : ℤ} (γ : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-              (hn : n' + a ≐ n)
-              → right_unshift {L = L} (- γ) n hn ≡ - right_unshift γ n hn
-          unfolding AddEquiv.symm right_shift_add_equiv DFunLike.coe
-          right_unshift-neg {n'} {a} γ n hn =
-              map-neg (AddEquiv.symm (right_shift_add_equiv K L n a n' hn)) γ
-
-          pub left_shift-neg : {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ) (hn' : n + a ≐ n')
-              → left_shift (- γ) a n' hn' ≡ - left_shift γ a n' hn'
-          unfolding left_shift_add_equiv DFunLike.coe
-          left_shift-neg {n} γ a n' hn' = map-neg (left_shift_add_equiv K L n a n' hn') γ
-
-          pub left_unshift-neg :
-              {n' a : ℤ} (γ : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ)
-              (hn : n + a ≐ n')
-              → left_unshift {K = K} (- γ) n hn ≡ - left_unshift γ n hn
-          unfolding AddEquiv.symm left_shift_add_equiv DFunLike.coe
-          left_unshift-neg {n'} {a} γ n hn =
-              map-neg (AddEquiv.symm (left_shift_add_equiv K L n a n' hn)) γ
-
-          pub shift-neg :
-              {n : ℤ} (γ : HomComplex-Cochain K L n) (a : ℤ) → shift (- γ) a ≡ - shift γ a
-          unfolding AddMonoidHom.mk' shift_add_hom DFunLike.coe
-          shift-neg {n} γ a = map-neg (shift_add_hom K L n a) γ
-
-          pub right_unshift-add :
-              {n' a : ℤ} (γ₁ γ₂ : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-              (hn : n' + a ≐ n)
-              → right_unshift {L = L} (γ₁ + γ₂) n hn ≡ right_unshift γ₁ n hn + right_unshift γ₂ n hn
-          unfolding AddEquiv.symm right_shift_add_equiv DFunLike.coe
-          right_unshift-add {n'} {a} γ₁ γ₂ n hn =
-              map-add (AddEquiv.symm (right_shift_add_equiv K L n a n' hn)) γ₁ γ₂
-
-          pub left_unshift-add :
-              {n' a : ℤ} (γ₁ γ₂ : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ)
-              (hn : n + a ≐ n')
-              → left_unshift {K = K} (γ₁ + γ₂) n hn ≡ left_unshift γ₁ n hn + left_unshift γ₂ n hn
-          unfolding AddEquiv.symm left_shift_add_equiv DFunLike.coe
-          left_unshift-add {n'} {a} γ₁ γ₂ n hn =
-              map-add (AddEquiv.symm (left_shift_add_equiv K L n a n' hn)) γ₁ γ₂
-
-        mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄
-            {K L : CochainComplex 𝒞 ℤ} {n : ℤ} (γ : HomComplex-Cochain K L n) (a : ℤ) where
-          pub right_shift-smul : (n' : ℤ) (hn' : n' + a ≐ n) (x : R)
-              → right_shift (x • γ) a n' hn' ≡ x • right_shift γ a n' hn'
-          right_shift-smul n' hn' x = ext _ _ λ p q hpq.
-              rw (right_shift-v (x • γ) a n' hn' p q (in_eq hpq) (p + n) in_refl, smul-v, smul-v,
-                right_shift-v γ a n' hn' p q (in_eq hpq) (p + n) in_refl, Linear.smul-comp)
-
-          pub left_shift-smul : (n' : ℤ) (hn' : n + a ≐ n') (x : R)
-              → left_shift (x • γ) a n' hn' ≡ x • left_shift γ a n' hn'
-          left_shift-smul n' hn' x = ext _ _ λ p q hpq.
-              let h : p + a + n ≡ q =
-                add_assoc p a n ∙ ap (p +◌) (add_comm a n ∙ out_eq hn') ∙ hpq in
-              left_shift-v (x • γ) a n' hn' p q (in_eq hpq) (p + a) (in_eq h)
-              ∙ ap (Int.neg_one_pow (a * n' + a * (a - # 1) / # 2) •◌)
-                  (ap (◌≫◌ _) (smul-v x γ (p + a) q (in_eq h)) ∙ Linear.comp-smul _ _ _ _ x _)
-              ∙ smul_comm (Int.neg_one_pow (a * n' + a * (a - # 1) / # 2)) x _
-              ∙ sym (ap (x •◌) (left_shift-v γ a n' hn' p q (in_eq hpq) (p + a) (in_eq h)))
-              ∙ sym (smul-v x (left_shift γ a n' hn') p q (in_eq hpq))
-
-          pub shift-smul : (x : R) → shift (x • γ) a ≡ x • shift γ a
-          shift-smul x = ext {F = K ⇧⟨ has_shift C ⟩ a} {G = L ⇧⟨ has_shift C ⟩ a} _ _ λ p q hpq.
-              rw (shift-v' (◌•◌ ⦃i = _⦄ x γ) a p q (in_eq hpq), smul-v, smul-v,
-                shift-v' γ a p q (in_eq hpq))
-
-      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-        mod _ {μ} (R : Type μ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄
-            (K L : CochainComplex 𝒞 ℤ) (n a : ℤ) where
-          -- The linear equivalence `CochainComplex.HomComplex.Cochain K L n ≃ₗ⟨ R ⟩
-          -- HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n'` when `n' + a ≡ n`
-          -- and the category is `R`-linear.
-          unfoldable pub right_shift_linear_equiv : (n' : ℤ) (hn' : n' + a ≐ n)
-              → HomComplex-Cochain K L n
-                ≃ₗ⟨ R ⟩ HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n'
-          right_shift_linear_equiv n' hn' =
-              AddEquiv.to_linear_equiv (right_shift_add_equiv K L n a n' hn') λ _ _. in_eq (
-                grind only (right_shift_add_equiv_apply _ _ _ _ _ (in_eq (dec ⦃d = ≡_encodes⦄ hn')),
-                  right_shift-smul _ _ _ (in_eq (dec ⦃d = ≡_encodes⦄ hn')), El-prop))
-
-          pub right_shift_linear_equiv_symm_apply :
-              (n' : ℤ) (hn' : n' + a ≐ n)
-              (b : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n')
-              → ⟦ LinearEquiv.symm (right_shift_linear_equiv n' hn') ⟧ b ≡ right_unshift b n hn'
-          unfolding AddEquiv.to_linear_equiv right_shift_add_equiv right_shift_linear_equiv
-              DFunLike.coe
-          right_shift_linear_equiv_symm_apply n' hn' b = refl
-
-          pub right_shift_linear_equiv_apply :
-              (n' : ℤ) (hn' : n' + a ≐ n) (b : HomComplex-Cochain K L n)
-              → ⟦ right_shift_linear_equiv n' hn' ⟧ b ≡ right_shift b a n' hn'
-          unfolding AddEquiv.to_linear_equiv right_shift_add_equiv right_shift_linear_equiv
-              DFunLike.coe
-          right_shift_linear_equiv_apply n' hn' b = refl
-
-          -- The linear equivalence `CochainComplex.HomComplex.Cochain K L n ≃ₗ⟨ R ⟩
-          -- HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n'` when `n + a ≡ n'`
-          -- and the category is `R`-linear.
-          unfoldable pub left_shift_linear_equiv : (n' : ℤ) (hn : n + a ≐ n')
-              → HomComplex-Cochain K L n
-                ≃ₗ⟨ R ⟩ HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n'
-          left_shift_linear_equiv n' hn =
-              AddEquiv.to_linear_equiv (left_shift_add_equiv K L n a n' hn) λ _ _. in_eq (
-                grind only (left_shift_add_equiv_apply _ _ _ _ _ (in_eq (dec ⦃d = ≡_encodes⦄ hn)),
-                  left_shift-smul _ _ _ (in_eq (dec ⦃d = ≡_encodes⦄ hn)), El-prop))
-
-          pub left_shift_linear_equiv_apply :
-              (n' : ℤ) (hn : n + a ≐ n') (b : HomComplex-Cochain K L n)
-              → ⟦ left_shift_linear_equiv n' hn ⟧ b ≡ left_shift b a n' hn
-          unfolding AddEquiv.to_linear_equiv left_shift_add_equiv left_shift_linear_equiv
-              DFunLike.coe
-          left_shift_linear_equiv_apply n' hn b = refl
-
-          pub left_shift_linear_equiv_symm_apply :
-              (n' : ℤ) (hn : n + a ≐ n')
-              (b : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n')
-              → ⟦ LinearEquiv.symm (left_shift_linear_equiv n' hn) ⟧ b ≡ left_unshift b n hn
-          unfolding AddEquiv.to_linear_equiv left_shift_add_equiv left_shift_linear_equiv
-              DFunLike.coe
-          left_shift_linear_equiv_symm_apply n' hn b = refl
-
-          -- The linear map `CochainComplex.HomComplex.Cochain K L n →ₗ⟨ R ⟩
-          -- HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) (L ⇧⟨
-          -- CochainComplex.shift 𝒞 ⟩ a) n` when the category is `R`-linear.
-          unfoldable pub shift_linear_map :
-              HomComplex-Cochain K L n
-              →ₗ⟨ R ⟩
-                HomComplex-Cochain
-                  (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a)
-                  (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a)
-                  n
-          shift_linear_map = record {
-            to_add_hom = AddHomClass.to_add_hom (shift_add_hom K L n a);
-            map_smul'' =
-                in_all₂ λ _ _. in_eq (simp (shift_add_hom_apply, shift-smul, RingHom.id_apply));
-          }
-
-          pub shift_linear_map_apply :
-              (b : HomComplex-Cochain K L n) → ⟦ shift_linear_map ⟧ b ≡ shift b a
-          unfolding AddMonoidHom.mk' shift_add_hom shift_linear_map DFunLike.coe
-          shift_linear_map_apply b = refl
-
-        mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄
-            {K L : CochainComplex 𝒞 ℤ} where
-          pub right_shift-Units-smul :
-              {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ) (hn' : n' + a ≐ n) (x : R ˣ)
-              → right_shift (x • γ) a n' hn' ≡ x • right_shift γ a n' hn'
-          right_shift-Units-smul γ a n' hn' x = right_shift-smul γ a n' hn' (Units.val x)
-
-          pub left_shift-Units-smul :
-              {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ) (hn' : n + a ≐ n') (x : R ˣ)
-              → left_shift (x • γ) a n' hn' ≡ x • left_shift γ a n' hn'
-          left_shift-Units-smul γ a n' hn' x = left_shift-smul γ a n' hn' (Units.val x)
-
-          pub shift-Units-smul : {n : ℤ} (γ : HomComplex-Cochain K L n) (a : ℤ) (x : R ˣ)
-              → shift (x • γ) a ≡ x • shift γ a
-          shift-Units-smul {n} γ a x = ext _ _ λ p q hpq.
-              let h : p + a + n ≡ q + a = omega (nat_arith, int_arith) in
-              shift-v' (x • γ) a p q (in_eq hpq)
-              ∙ Units-smul-v x γ (p + a) (q + a) (in_eq h)
-              ∙ ap (λ t. x • t) (sym (shift-v' γ a p q (in_eq hpq)))
-              ∙ sym (Units-smul-v x (shift γ a) p q (in_eq hpq))
-
-          pub right_unshift-smul :
-              {n' a : ℤ} (γ : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-              (hn : n' + a ≐ n) (x : R)
-              → right_unshift {L = L} (x • γ) n hn ≡ x • right_unshift γ n hn
-          unfolding AddEquiv.to_linear_equiv right_shift_add_equiv right_shift_linear_equiv
-              DFunLike.coe
-          right_unshift-smul γ n hn x =
-              map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
-                (LinearEquiv.symm (right_shift_linear_equiv R K L n _ _ hn)) x γ
-
-          pub right_unshift-Units-smul :
-              {n' a : ℤ} (γ : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-              (hn : n' + a ≐ n) (x : R ˣ)
-              → right_unshift {L = L} (x • γ) n hn ≡ x • right_unshift γ n hn
-          right_unshift-Units-smul γ n hn x = right_unshift-smul γ n hn x.val
-
-          pub left_unshift-smul :
-              {n' a : ℤ} (γ : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ)
-              (hn : n + a ≐ n') (x : R)
-              → left_unshift {K = K} (x • γ) n hn ≡ x • left_unshift γ n hn
-          unfolding AddEquiv.to_linear_equiv left_shift_add_equiv left_shift_linear_equiv
-              DFunLike.coe
-          left_unshift-smul γ n hn x =
-              map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
-                (LinearEquiv.symm (left_shift_linear_equiv R K L n _ _ hn)) x γ
-
-          pub left_unshift-Units-smul :
-              {n' a : ℤ} (γ : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ)
-              (hn : n + a ≐ n') (x : R ˣ)
-              → left_unshift {K = K} (x • γ) n hn ≡ x • left_unshift γ n hn
-          left_unshift-Units-smul γ n hn x = left_unshift-smul γ n hn x.val
-
-      pub right_unshift-comp-add-eq :
-          {n m a nm : ℤ} (hnm : n + m ≐ nm) (nm' : ℤ) (hnm' : nm + a ≐ nm') (m' : ℤ)
-          (hm' : m + a ≐ m')
-          → n + m' ≐ nm'
-      right_unshift-comp-add-eq {n} {m} {a} {nm} hnm nm' hnm' m' hm' = in_eq (
-          linarith (over_int ⨾ dec hnm ⨾ dec hnm' ⨾ dec hm') ([ n, m, nm, a, nm', m' ], [],
-              𝐋.equal
-                (𝐋.equal (𝐋.equal 𝐋.none (𝐄.add (𝐄.var 0) (𝐄.var 1)) (𝐄.var 2))
-                  (𝐄.add (𝐄.var 2) (𝐄.var 3)) (𝐄.var 4))
-                (𝐄.add (𝐄.var 1) (𝐄.var 3)) (𝐄.var 5),
-              𝐋.equal 𝐋.none (𝐄.add (𝐄.var 0) (𝐄.var 5)) (𝐄.var 4), refl, refl)
-            found tt)
-
-      pub right_unshift-comp {ℓ κ} :
-          {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {K L M : CochainComplex 𝒞 ℤ} {n : ℤ} (γ : HomComplex-Cochain K L n) {m a : ℤ}
-          (γ' : HomComplex-Cochain L (M ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) m) {nm : ℤ}
-          (hnm : n + m ≐ nm) (nm' : ℤ) (hnm' : nm + a ≐ nm') (m' : ℤ) (hm' : m + a ≐ m')
-          → right_unshift {L = M} (comp γ γ' hnm) nm' hnm'
-            ≡ comp γ (right_unshift γ' m' hm') (right_unshift-comp-add-eq hnm nm' hnm' m' hm')
-      right_unshift-comp {L} {M} {n} γ {m} {a} γ' {nm} hnm nm' hnm' m' hm' = ext _ _ λ p q hpq.
-          let e1 : p + nm ≡ p + n + m = rw (← out_eq hnm) (sym (add_assoc p n m)) in
-          let e3 : p + n + m' ≡ q =
-            rw (← hpq, ← out_eq hnm', ← out_eq hnm, ← out_eq hm', add_assoc p n (m + a),
-                add_assoc n m a)
-              refl in
-          rw (right_unshift-v {L = M} (comp γ γ' hnm) nm' hnm' p q _ (p + n + m) (in_eq e1),
-              any_proof (HomComplex-Cochain-v (comp γ γ' hnm) p (p + n + m))
-                (comp-v γ γ' hnm p (p + n) (p + n + m) in_refl in_refl),
-              any_proof
-                (HomComplex-Cochain-v
-                  (comp γ (right_unshift {L = M} γ' m' hm')
-                    (right_unshift-comp-add-eq hnm nm' hnm' m' hm'))
-                  p q)
-                (comp-v γ (right_unshift {L = M} γ' m' hm') _ p (p + n) q in_refl (in_eq e3)),
-              right_unshift-v {L = M} γ' m' hm' (p + n) q (in_eq e3) (p + n + m) in_refl,
-              Category.assoc)
-            refl
-
-      pub left_shift-comp-comp-degree-eq :
-          {n : ℤ} (a n' : ℤ) (hn' : n + a ≐ n') {m t t' : ℤ} (h : n + m ≐ t) (ht' : t + a ≐ t')
-          → n' + m ≐ t'
-      left_shift-comp-comp-degree-eq {n} a n' hn' {m} h ht' =
-          rw
-            (← out_eq ht', ← out_eq h, ← out_eq hn', add_assoc n a m, add_comm a m, add_assoc n m a)
-            in_refl
+        -- Cochains of degree `n` from `(single_functor C p).obj X` to `K` identify
+        -- to `X ⟶ K.X q` when `p + n ≡ q`.
+        unfoldable pub from_single_linear_equiv {κ μ} :
+            (𝒞 : Category {ℓ, κ} C) {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃paC : Preadditive 𝒞⦄
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} ⦃linRC : Linear R 𝒞⦄
+            {p q n : ℤ} (h : p + n ≐ q)
+            → let instance i𝒞 = 𝒞 in
+              HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n ≃ₗ⟨ R ⟩ (X ⟶⟨ 𝒞 ⟩ K.X q)
+        from_single_linear_equiv 𝒞 {X} {K} ⦃linRC⦄ {p} {q} {n} h =
+            let instance i𝒞 = 𝒞 in
+            record {
+              to_linear_map = record {
+                to_add_hom = record { to_fun = e.to_equiv.0; map_add'' = e.map_add'' };
+                map_smul'' =
+                    enc (from_single_linear_equiv-map-smul' ⦃linRC = linRC⦄ {X = X} {K = K} h);
+              };
+              inv_fun = Equiv.inv_fun e.to_equiv;
+              left_inv' = equiv_left e.to_equiv;
+              right_inv' = equiv_right e.to_equiv;
+            }
+          where
+            e :
+                let instance i𝒞 = 𝒞 in
+                HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n ≃+ (X ⟶⟨ 𝒞 ⟩ K.X q)
+            e = from_single_equiv 𝒞 h
 
       mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {K L : CochainComplex 𝒞 ℤ} where
-        pub left_shift-comp :
-            {M : CochainComplex 𝒞 ℤ} {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ)
-            (hn' : n + a ≐ n') {m t t' : ℤ} (γ' : HomComplex-Cochain L M m) (h : n + m ≐ t)
-            (ht' : t + a ≐ t')
-            → left_shift (comp γ γ' h) a t' ht'
-              ≡ Int.neg_one_pow (a * m)
-                • comp (left_shift γ a n' hn') γ' (left_shift-comp-comp-degree-eq a n' hn' h ht')
-        left_shift-comp {n} γ a n' hn' {m} {t} {t'} γ' h ht' = ext _ _ λ p q hpq.
-            let hm : n' + m ≡ t' = out_eq (left_shift-comp-comp-degree-eq a n' hn' h ht') in
-            let e1 : p + a + t ≡ q = rw (add_assoc p a t, add_comm a t, out_eq ht') hpq in
-            let e2 : p + a + n ≡ p + n' = rw (add_assoc p a n, add_comm a n, out_eq hn') refl in
-            let e3 : p + n' + m ≡ q = rw (add_assoc p n' m, hm) hpq in
-            let s : a * t' + a * (a - # 1) / # 2 ≡ a * m + (a * n' + a * (a - # 1) / # 2) =
-              rw (← hm, mul-add a n' m, add_comm (a * n') (a * m),
-                  add_assoc (a * m) (a * n') (a * (a - # 1) / # 2))
-                refl in
-            let sc : Int.neg_one_pow (a * m) * Int.neg_one_pow (a * n' + a * (a - # 1) / # 2)
-                ≡ Int.neg_one_pow (a * t' + a * (a - # 1) / # 2) =
-              sym (Int.neg_one_pow-add (a * m) (a * n' + a * (a - # 1) / # 2))
-              ∙ ap Int.neg_one_pow (sym s) in
-            let X = (shift_functor_obj_x_iso K a p (p + a) in_refl).hom in
-            let A = HomComplex-Cochain-v γ (p + a) (p + n') (in_eq e2) in
-            let B = HomComplex-Cochain-v γ' (p + n') q (in_eq e3) in
-            left_shift-v (comp γ γ' h) a t' ht' p q (in_eq hpq) (p + a) (in_eq e1)
-            ∙ ap (λ y. Int.neg_one_pow (a * t' + a * (a - # 1) / # 2) • X ≫ y)
-                (comp-v γ γ' h (p + a) (p + n') q (in_eq e2) (in_eq e3))
-            ∙ sym (
-                Units-smul-v (Int.neg_one_pow (a * m))
-                  (comp (left_shift γ a n' hn') γ' (left_shift-comp-comp-degree-eq a n' hn' h ht'))
-                  p q (in_eq hpq)
-                ∙ ap (λ y. Int.neg_one_pow (a * m) • y)
-                    (comp-v (left_shift γ a n' hn') γ'
-                        (left_shift-comp-comp-degree-eq a n' hn' h ht') p (p + n') q in_refl
-                        (in_eq e3)
-                      ∙ ap (λ y. y ≫ B)
-                          (left_shift-v γ a n' hn' p (p + n') in_refl (p + a) (in_eq e2))
-                      ∙ Linear.Units-smul-comp (Int.neg_one_pow (a * n' + a * (a - # 1) / # 2))
-                          (X ≫ A) B)
-                ∙ smul-smul (Int.neg_one_pow (a * m))
-                    (Int.neg_one_pow (a * n' + a * (a - # 1) / # 2)) ((X ≫ A) ≫ B)
-                ∙ ap₂ (λ r f. r • f) sc (Category.assoc X A B))
+          ⦃zoC : HasZeroObject 𝒞⦄ where
+        pub from_single_linear_equiv_apply {μ} :
+            {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄ {X : C}
+            {K : CochainComplex 𝒞 ℤ} {p q n : ℤ} (h : p + n ≐ q)
+            (a : HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n)
+            → ⟦ from_single_linear_equiv 𝒞 {R = R} {X = X} {K = K} h ⟧ a
+              ≡ (from_single_equiv 𝒞 {K = K} h).to_equiv.0 a
+        unfolding from_single_linear_equiv DFunLike.coe
+        from_single_linear_equiv_apply h a = refl
 
-        pub left_shift-comp-zero-Cochain :
-            {M : CochainComplex 𝒞 ℤ} {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' : ℤ)
-            (hn' : n + a ≐ n') (γ' : HomComplex-Cochain L M 𝟘)
-            → left_shift (comp γ γ' (in_eq (add-zero n))) a n' hn'
-              ≡ comp (left_shift γ a n' hn') γ' (in_eq (add-zero n'))
-        left_shift-comp-zero-Cochain {M} {n} γ a n' hn' γ' =
-            rw (left_shift-comp _ _ _ hn' _ (in_eq (add-zero n)) hn', mul-zero a,
-                Int.neg_one_pow-zero,
-                one-smul (ℤ ˣ) {α = HomComplex-Cochain (K ⇧⟨ has_shift C ⦃𝒞 = 𝒞⦄ ⟩ a) M n'} _)
-              refl
+        pub from_single_linear_equiv_symm_apply {μ} :
+            {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄ {X : C}
+            {K : CochainComplex 𝒞 ℤ} {p q n : ℤ} (h : p + n ≐ q) (a : X ⟶⟨ 𝒞 ⟩ K.X q)
+            → ⟦ LinearEquiv.symm (from_single_linear_equiv 𝒞 {R = R} {X = X} {K = K} h) ⟧ a
+              ≡ Equiv.inv_fun (from_single_equiv 𝒞 {K = K} h).to_equiv a
+        unfolding from_single_linear_equiv DFunLike.coe
+        from_single_linear_equiv_symm_apply h a = refl
 
-        pub δ-right_shift :
-            {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' m' : ℤ) (hn' : n' + a ≐ n) (m : ℤ)
-            (hm' : m' + a ≐ m)
-            → δ n' m' (right_shift γ a n' hn') ≡ Int.neg_one_pow a • right_shift (δ n m γ) a m' hm'
-        unfolding shift_functor_obj_x_iso
-        δ-right_shift {n} γ a n' m' hn' m hm' =
-            let e = Int.neg_one_pow in
-            let ea = e a in
-            let g = right_shift γ a n' hn' in
-            by_em (n + # 1 ≡ m)
-              (λ hnm. ext _ _ λ p q hpq.
-                let h4 : p + # 1 + n ≡ p + m = omega (nat_arith, int_arith) in
-                let h5 : q + a ≡ p + m = omega (nat_arith, int_arith) in
-                let h6 : p + n' + a ≡ p + n = omega (nat_arith, int_arith) in
-                let A = HomComplex-Cochain-v γ p (p + n) (in_eq refl) in
-                let B = HomComplex-Cochain-v γ (p + # 1) (p + m) (in_eq h4) in
-                let I1 = (shift_functor_obj_x_iso L a (p + n') (p + n) (in_eq (sym h6))).inv in
-                let I2 = (shift_functor_obj_x_iso L a q (p + m) (in_eq (sym h5))).inv in
-                let dK = K.d p (p + # 1) in
-                let X = A ≫ L.d (p + n) (p + m) in
-                let Y = e m • (dK ≫ B) in
-                let D = (L ⇧⟨ has_shift C ⟩ a).d (p + n') q in
-                let P1 : (A ≫ I1) ≫ D ≡ ea • (X ≫ I2) =
-                  Category.assoc A I1 _
-                  ∙ ap (A ≫◌) (
-                      ap (I1 ≫◌) (shift_functor-obj-d' L a (p + n') q)
-                      ∙ Linear.comp-Units-smul I1 ea (L.d (p + n' + a) (q + a))
-                      ∙ ap (ea •◌) (HomologicalComplex.x_iso_of_eq-inv-comp-d L (in_eq h6) (q + a)))
-                  ∙ Linear.comp-Units-smul A ea (L.d (p + n) (q + a))
-                  ∙ ap (ea •◌) (
-                      sym (
-                        Category.assoc A (L.d (p + n) (p + m)) I2
-                        ∙ ap (A ≫◌)
-                            (HomologicalComplex.d-comp-x_iso_of_eq-inv L (in_eq h5) (p + n)))) in
-                let dm = δ n m γ in
-                δ-v n' m' (omega (nat_arith, int_arith)) g p q (in_eq hpq) (p + n') (p + # 1)
-                  (omega (nat_arith, int_arith)) refl
-                ∙ ap₂ ◌+◌
-                    (ap (λ x. x ≫ D) (right_shift-v γ a n' hn' p (p + n') in_refl (p + n) in_refl))
-                    (ap (λ x. e m' • (dK ≫ x))
-                      (right_shift-v γ a n' hn' (p + # 1) q (omega (nat_arith, int_arith)) (p + m)
-                        (in_eq h4)))
-                ∙ ap₂ ◌+◌ P1 (
-                    ap (e m' •◌) (sym (Category.assoc dK B I2))
-                    ∙ ap (λ u. u • ((dK ≫ B) ≫ I2))
-                        (sym (
-                          ap (λ x. ea * e x) (sym (out_eq hm') ∙ add_comm m' a)
-                          ∙ ap (ea *◌) (Int.neg_one_pow-add a m')
-                          ∙ sym (mul_assoc ea ea (e m'))
-                          ∙ ap (◌* e m') (Int.Units-mul_self ea)
-                          ∙ one-mul (e m')))
-                    ∙ sym (smul-smul ea (e m) ((dK ≫ B) ≫ I2))
-                    ∙ ap (ea •◌) (sym (Linear.Units-smul-comp (e m) (dK ≫ B) I2)))
-                ∙ sym
-                    (ap (ea •◌) (Preadditive.add-comp _ _ _ X Y I2) ∙ smul-add ea (X ≫ I2) (Y ≫ I2))
-                ∙ sym (
-                    Units-smul-v {R = ℤ} ea (right_shift dm a m' hm') p q (in_eq hpq)
-                    ∙ ap (ea •◌) (
-                        right_shift-v dm a m' hm' p q (in_eq hpq) (p + m) in_refl
-                        ∙ ap (λ x. x ≫ I2)
-                            (δ-v n m hnm γ p (p + m) in_refl (p + n) (p + # 1)
-                              (omega (nat_arith, int_arith)) refl))))
-              λ hnm.
-                δ-shape n' m' (λ h. hnm (omega (nat_arith, int_arith))) g
-                ∙ sym (
-                    ap (ea •◌) (
-                      ap (λ z. right_shift z a m' hm') (δ-shape n m hnm γ)
-                      ∙ right_shift-zero K L m a m' hm')
-                    ∙ smul-zero ea)
+        pub from_single_mk_surjective :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p n : ℤ}
+            (α : HomComplex-Cochain ((single_functor 𝒞 p).obj X) K n) (q : ℤ) (h : p + n ≐ q)
+            → ∃ λ (f : X ⟶⟨ 𝒞 ⟩ K.X q). from_single_mk f h ≡ α
+        unfolding AddEquiv.symm from_single_equiv DFunLike.coe
+        from_single_mk_surjective α q h =
+            Surjective.unfold (AddEquiv.surjective (AddEquiv.symm (from_single_equiv 𝒞 h))) α
 
-        pub δ-right_unshift :
-            {a n' : ℤ} (γ : HomComplex-Cochain K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-            (hn : n' + a ≐ n) (m m' : ℤ) (hm' : m' + a ≐ m)
-            → δ n m (right_unshift {L = L} γ n hn)
-              ≡ Int.neg_one_pow a • right_unshift (δ n' m' γ) m hm'
-        δ-right_unshift {a} {n'} γ n hn m m' hm' =
-            obtain (Surjective.unfold (AddEquiv.surjective (right_shift_add_equiv K L n a n' hn)) γ)
-              λ γ' h.
-                let s = δ n m γ' in
-                rw (← h, right_shift_add_equiv_apply K L n a n' hn γ',
-                    right_unshift-right_shift γ' a n' hn, δ-right_shift γ' a n' m' hn m hm')
-                  (sym (
-                    ap (Int.neg_one_pow a •◌) (
-                      right_unshift-Units-smul (right_shift s a m' hm') m hm' (Int.neg_one_pow a)
-                      ∙ ap (Int.neg_one_pow a •◌) (right_unshift-right_shift s a m' hm'))
-                    ∙ smul-smul (Int.neg_one_pow a) (Int.neg_one_pow a) s
-                    ∙ ap (◌• s) (Int.Units-mul_self (Int.neg_one_pow a))
-                    ∙ one-smul (ℤ ˣ) s))
+        pub from_single_mk-precomp :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {X' : C} (g : X' ⟶⟨ 𝒞 ⟩ X) {p q : ℤ}
+            (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+            → from_single_mk {K = K} (g ≫ f) h
+              ≡ comp (of_hom (single_functor 𝒞 p $₁ g)) (from_single_mk f h) (in_eq (zero-add n))
+        unfolding from_single_equiv DFunLike.coe
+        from_single_mk-precomp g f h =
+            Injective.unfold (AddEquiv.injective (from_single_equiv 𝒞 h)) _ _ (
+              simp (from_single_mk-v _ h, Iso.inv-hom-id_assoc, zero-Cochain-comp-v _ _ _ _ h,
+                of_hom-v, HomologicalComplex.single-map-f_self _, Category.assoc))
 
-        neg_one_pow-add-add_self : (b a : ℤ) → Int.neg_one_pow (b + (a + a)) ≡ Int.neg_one_pow b
-        neg_one_pow-add-add_self b a =
-            Int.neg_one_pow-add b (a + a)
-            ∙ ap (Int.neg_one_pow b *◌) (Int.neg_one_pow-add a a ∙ Int.Units-mul_self _)
-            ∙ mul-one _
+        pub from_single_mk-postcomp :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q)
+            {L : CochainComplex 𝒞 ℤ} (g : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L)
+            → from_single_mk (f ≫ (⇓ g).f q) h
+              ≡ comp (from_single_mk f h) (of_hom g) (in_eq (add-zero n))
+        unfolding from_single_equiv DFunLike.coe
+        from_single_mk-postcomp f h g =
+            Injective.unfold (AddEquiv.injective (from_single_equiv 𝒞 h)) _ _ (
+              simp (from_single_mk-v _ h, Iso.inv-hom-id_assoc, comp-zero-Cochain-v _ _ _ _ h,
+                of_hom-v, Category.assoc))
 
-        pub δ-left_shift :
-            {n : ℤ} (γ : HomComplex-Cochain K L n) (a n' m' : ℤ) (hn' : n + a ≐ n') (m : ℤ)
-            (hm' : m + a ≐ m')
-            → δ n' m' (left_shift γ a n' hn') ≡ Int.neg_one_pow a • left_shift (δ n m γ) a m' hm'
-        δ-left_shift {n} γ a n' m' hn' m hm' = by_em (n + # 1 ≡ m) case1 case2
-          where
-            key :
-                {X Y Z W : C} {i1 : X ⟶⟨ 𝒞 ⟩ X} {i2 : Z ⟶⟨ 𝒞 ⟩ Z} {f : X ⟶⟨ 𝒞 ⟩ Y} {d : Y ⟶⟨ 𝒞 ⟩ W}
-                {dK Dsh : X ⟶⟨ 𝒞 ⟩ Z} {g : Z ⟶⟨ 𝒞 ⟩ W} {E F u v w : ℤ ˣ} {A : X ⟶⟨ 𝒞 ⟩ Y}
-                {B : Z ⟶⟨ 𝒞 ⟩ W} {Cv Dv : X ⟶⟨ 𝒞 ⟩ W} (e1 : i1 ≡ 𝟙⟨ 𝒞 ⟩ X) (e2 : i2 ≡ 𝟙⟨ 𝒞 ⟩ Z)
-                (eD : Dsh ≡ u • dK) (h1 : E ≡ u * F) (h2 : v * (u * E) ≡ u * (F * w))
-                (eA : A ≡ E • (i1 ≫ f)) (eB : B ≡ E • (i2 ≫ g)) (eC : Cv ≡ F • (i1 ≫ Dv))
-                (eDv : Dv ≡ f ≫ d + w • (dK ≫ g))
-                → A ≫ d + v • (Dsh ≫ B) ≡ u • Cv
-            key {X} {Z = Z} {f = f} {d = d} {dK = dK} {g = g} {E = E} {F = F} {u = u} {v = v}
-                  {w = w} e1 e2 eD h1 h2 eA eB eC eDv =
-                rw (eA, eB, eC, eDv, e1, e2, eD)
-                  let t1 : (E • (𝟙⟨ 𝒞 ⟩ X ≫ f)) ≫ d ≡ (u * F) • (f ≫ d) =
-                      Linear.Units-smul-comp E _ d
-                      ∙ ap (λ x. E • (x ≫ d)) (Category.id-comp f)
-                      ∙ ap (◌• (f ≫ d)) h1 in
-                    let t2 : v • ((u • dK) ≫ (E • (𝟙⟨ 𝒞 ⟩ Z ≫ g))) ≡ (u * (F * w)) • (dK ≫ g) =
-                      ap (v •◌) (
-                        Linear.Units-smul-comp u dK _
-                        ∙ ap (u •◌) (
-                            Linear.comp-Units-smul dK E _
-                            ∙ ap (λ x. E • (dK ≫ x)) (Category.id-comp g))
-                        ∙ smul-smul u E (dK ≫ g))
-                      ∙ smul-smul v (u * E) (dK ≫ g)
-                      ∙ ap (◌• (dK ≫ g)) h2 in
-                    let t3 : u • (F • (𝟙⟨ 𝒞 ⟩ X ≫ (f ≫ d + w • (dK ≫ g))))
-                        ≡ (u * F) • (f ≫ d) + (u * (F * w)) • (dK ≫ g) =
-                      ap (λ z. u • (F • z)) (Category.id-comp _)
-                      ∙ smul-smul u F _
-                      ∙ smul-add (u * F) (f ≫ d) _
-                      ∙ ap ((u * F) • (f ≫ d) +◌)
-                          (smul-smul (u * F) w (dK ≫ g) ∙ ap (◌• (dK ≫ g)) (mul_assoc u F w)) in
-                    ap₂ ◌+◌ t1 t2 ∙ sym t3
+        -- Constructor for cochains to a single complex.
+        unfoldable pub to_single_mk :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ}
+            → p + n ≐ q
+            → HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n
+        to_single_mk {X} {q} f {n} h =
+            single (f ≫ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).inv) n
 
-            hiso : (x : ℤ) (h : x + a ≐ x + a)
-                → (shift_functor_obj_x_iso K a x (x + a) h).hom ≡ 𝟙⟨ 𝒞 ⟩ (K.X (x + a))
-            hiso x h =
-                unfold shift_functor_obj_x_iso in
-                ap (λ i. i.hom) (HomologicalComplex.x_iso_of_eq_rfl K (x + a))
-                ∙ Iso.refl_hom (K.X (x + a))
+        pub to_single_mk-zero : (X : C) (K : CochainComplex 𝒞 ℤ) (p q n : ℤ) (h : p + n ≐ q)
+            → to_single_mk {X = X} {K = K} 𝟘 h ≡ 𝟘
+        unfolding to_single_mk
+        to_single_mk-zero X K p q n h = simp (zero-comp, single-zero K _)
 
-            case1 :
-                n + # 1 ≡ m
-                → δ n' m' (left_shift γ a n' hn')
-                  ≡ Int.neg_one_pow a • left_shift (δ n m γ) a m' hm'
-            case1 hnm =
-                let hn = out_eq hn' in
-                let hm = out_eq hm' in
-                let hnm' : n' + # 1 ≡ m' = omega (nat_arith, int_arith) in
-                ext _ _ λ p q hpq.
-                  let h1 : p + a + m ≐ q = in_eq (omega (nat_arith, int_arith)) in
-                  let h2 : p + n' ≡ q - # 1 = omega (nat_arith, int_arith) in
-                  let h3 : p + a + # 1 ≡ p + # 1 + a = omega (nat_arith, int_arith) in
-                  let h4 : p + a + n ≐ p + n' = in_eq (omega (nat_arith, int_arith)) in
-                  let h5 : p + # 1 + n' ≐ q = in_eq (omega (nat_arith, int_arith)) in
-                  let h6 : p + # 1 + a + n ≐ q = in_eq (omega (nat_arith, int_arith)) in
-                  let e1 : (z : ℤ) → a + (a * m' + z) ≡ a * n' + z + (a + a) =
-                    λ z. rw (← hm, ← hnm, ← hn) (by_ring (reify terms) tt) in
-                  let e2 : (z : ℤ) → m' + (a + (a * n' + z)) ≡ a + (a * m' + z + m) =
-                    λ z. rw (← hm, ← hnm, ← hn) (by_ring (reify terms) tt) in
-                  let u1 : Int.neg_one_pow (a * n' + a * (a - # 1) / # 2)
-                      ≡ Int.neg_one_pow a * Int.neg_one_pow (a * m' + a * (a - # 1) / # 2) =
-                    sym (
-                      sym (Int.neg_one_pow-add a _)
-                      ∙ ap Int.neg_one_pow (e1 _)
-                      ∙ neg_one_pow-add-add_self _ a) in
-                  let u2 : Int.neg_one_pow m'
-                        * (Int.neg_one_pow a * Int.neg_one_pow (a * n' + a * (a - # 1) / # 2))
-                      ≡ Int.neg_one_pow a
-                        * (Int.neg_one_pow (a * m' + a * (a - # 1) / # 2) * Int.neg_one_pow m) =
-                    ap (Int.neg_one_pow m' *◌) (sym (Int.neg_one_pow-add a _))
-                    ∙ sym (Int.neg_one_pow-add m' _)
-                    ∙ ap Int.neg_one_pow (e2 _)
-                    ∙ Int.neg_one_pow-add a _
-                    ∙ ap (Int.neg_one_pow a *◌) (Int.neg_one_pow-add _ m) in
-                  δ-v n' m' hnm' (left_shift γ a n' hn') p q (in_eq hpq) (p + n') (p + # 1) h2 refl
-                  ∙ key (hiso p _) (hiso (p + # 1) _) (shift_functor-obj-d' K a p (p + # 1)) u1 u2
-                      (left_shift-v γ a n' hn' p (p + n') in_refl (p + a) h4)
-                      (left_shift-v γ a n' hn' (p + # 1) q h5 (p + # 1 + a) h6)
-                      (left_shift-v (δ n m γ) a m' hm' p q (in_eq hpq) (p + a) h1)
-                      (δ-v n m hnm γ (p + a) q h1 (p + n') (p + # 1 + a) h2 h3)
-                  ∙ sym (
-                      Units-smul-v (Int.neg_one_pow a) (left_shift (δ n m γ) a m' hm') p q
-                        (in_eq hpq))
+        pub to_single_mk-v :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q)
+            → v (to_single_mk {K = K} f h) p q h
+              ≡ f ≫ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).inv
+        unfolding to_single_mk
+        to_single_mk-v f h = simp (single-v _ _ h)
 
-            case2 :
-                n + # 1 ≢ m
-                → δ n' m' (left_shift γ a n' hn')
-                  ≡ Int.neg_one_pow a • left_shift (δ n m γ) a m' hm'
-            case2 hnm =
-                let hn = out_eq hn' in
-                let hm = out_eq hm' in
-                rw (δ-shape n' m' λ e. hnm (omega (nat_arith, int_arith)), δ-shape n m hnm,
-                    left_shift-zero)
-                  (sym (smul-zero (Int.neg_one_pow a)))
+        pub to_single_mk-v-eq-zero :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q)
+            (p' q' : ℤ) (hpq' : p' + n ≐ q') (hp' : p' ≢ p)
+            → v (to_single_mk {K = K} f h) p' q' hpq' ≡ 𝟘
+        unfolding to_single_mk
+        to_single_mk-v-eq-zero {X} {K} {q} f {n} h p' q' hpq' hp' =
+            single-v-eq-zero {K = K} {L = (single_functor 𝒞 q).obj X} _ n p' q' hpq' hp'
 
-        pub δ-left_unshift :
-            {a n' : ℤ} (γ : HomComplex-Cochain (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ)
-            (hn : n + a ≐ n') (m m' : ℤ) (hm' : m + a ≐ m')
-            → δ n m (left_unshift {K = K} γ n hn)
-              ≡ Int.neg_one_pow a • left_unshift (δ n' m' γ) m hm'
-        δ-left_unshift {a} {n'} γ n hn m m' hm' =
-            obtain (Surjective.unfold (AddEquiv.surjective (left_shift_add_equiv K L n a n' hn)) γ)
-              λ γ' h.
-                let s = δ n m γ' in
-                rw (← h, left_shift_add_equiv_apply K L n a n' hn γ',
-                    left_unshift-left_shift γ' a n' hn, δ-left_shift γ' a n' m' hn m hm')
-                  (sym (
-                    ap (Int.neg_one_pow a •◌) (
-                      left_unshift-Units-smul (left_shift s a m' hm') m hm' (Int.neg_one_pow a)
-                      ∙ ap (Int.neg_one_pow a •◌) (left_unshift-left_shift s a m' hm'))
-                    ∙ smul-smul (Int.neg_one_pow a) (Int.neg_one_pow a) s
-                    ∙ ap (◌• s) (Int.Units-mul_self (Int.neg_one_pow a))
-                    ∙ one-smul (ℤ ˣ) s))
+        pub δ-to_single_mk :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q)
+            (n' p' : ℤ) (h' : p' + n' ≐ q)
+            → δ n n' (to_single_mk {K = K} f h)
+              ≡ Int.neg_one_pow n' • to_single_mk (K.d p' p ≫ f) h'
+        unfolding to_single_mk
+        δ-to_single_mk {X} {K} {p} {q} f {n} h n' p' h' =
+            by_em (p' + # 1 ≡ p)
+              (λ hp.
+                rw
+                  (δ-single {K = K} {L = (single_functor 𝒞 q).obj X} {q = q}
+                    (f ≫ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).inv) n n'
+                    (omega only (int_arith, h, h', hp)) p' (q + # 1) hp refl)
+                  (simp (comp-zero {ℓ, κ} {C = C} {X = _}, single-zero,
+                    zero-add {M = HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n'} _,
+                    Category.assoc)))
+              λ hp. rw (δ-shape {ℓ, κ} _ _ (omega only (int_arith, h, h', enc hp)),
+                HomologicalComplex.shape K p' p (dec (tauto (enc hp) (reify prop) tt)),
+                zero-comp {ℓ, κ} {C = C} {X = _}, to_single_mk-zero _ _ _ _ _ h',
+                smul-zero {A = HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n'}
+                  (Int.neg_one_pow n'))
 
-        mod _ {n : ℤ} (γ : HomComplex-Cochain K L n) (a : ℤ) where
-          pub δ-shift : (m : ℤ) → δ n m (shift γ a) ≡ Int.neg_one_pow a • shift (δ n m γ) a
-          δ-shift m =
-              by_em (n + # 1 ≡ m)
-                (λ hnm. ext _ _ λ p q hpq.
-                  let e : p + a + m ≡ q + a = omega (nat_arith, int_arith) in
-                  let e' : q - # 1 + a ≡ q + a - # 1 = omega (nat_arith, int_arith) in
-                  let e'' : p + a + # 1 ≡ p + # 1 + a = omega (nat_arith, int_arith) in
-                  let h3 : p + n ≡ q - # 1 = omega (nat_arith, int_arith) in
-                  let h4 : p + # 1 + n ≡ q = omega (nat_arith, int_arith) in
-                  let u = Units-smul-v (Int.neg_one_pow a) (shift (δ n m γ) a) p q (in_eq hpq) in
-                  let d1 = δ-v n m hnm (shift γ a) p q (in_eq hpq) (q - # 1) (p + # 1) refl refl in
-                  let d2 =
-                    δ-v n m hnm γ (p + a) (q + a) (in_eq e) (q - # 1 + a) (p + # 1 + a) e' e'' in
-                  d1
-                  ∙ ap₂ ◌+◌
-                      (ap (λ x. x ≫ (L ⇧⟨ has_shift C ⟩ a).d (q - # 1) q)
-                        (shift-v' γ a p (q - # 1) (in_eq h3)))
-                      (ap (λ x. Int.neg_one_pow m • ((K ⇧⟨ has_shift C ⟩ a).d p (p + # 1) ≫ x))
-                        (shift-v' γ a (p + # 1) q (in_eq h4)))
-                  ∙ ap₂ ◌+◌ (Linear.comp-Units-smul _ (Int.neg_one_pow a) _) (
-                      ap (λ x. Int.neg_one_pow m • x)
-                        (Linear.Units-smul-comp (Int.neg_one_pow a) _ _)
-                      ∙ smul_comm (Int.neg_one_pow m) (Int.neg_one_pow a) _)
-                  ∙ sym (smul-add (Int.neg_one_pow a) _ _)
-                  ∙ sym (
-                      u
-                      ∙ ap (λ x. Int.neg_one_pow a • x)
-                          (shift-v' (δ n m γ) a p q (in_eq hpq) ∙ d2)))
-                λ hnm.
-                  rw (δ-shape n m hnm (shift γ a), δ-shape n m hnm γ, shift-zero K L m a)
-                    (sym (smul-zero (Int.neg_one_pow a)))
+        pub to_single_equiv-map-add' :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p q n : ℤ} (h : p + n ≐ q)
+            (x y : HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n)
+            → v (x + y) p q h ≫ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).hom
+              ≐ v x p q h ≫ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).hom
+                + v y p q h ≫ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).hom
+        unfolding HomComplex-Cochain v
+        to_single_equiv-map-add' h _ _ = in_eq (simp Preadditive.add-comp)
 
-          pub left_shift-right_shift : (n' : ℤ) (hn' : n' + a ≐ n)
-              → left_shift (right_shift γ a n' hn') a n hn'
-                ≡ Int.neg_one_pow (a * n + a * (a - 𝟙) / # 2) • shift γ a
-          unfolding shift_functor_obj_x_iso HomologicalComplex.x_iso_of_eq eq_to_iso
-          left_shift-right_shift n' hn' = ext _ _ λ p q hpq.
-              let h1 : p + a + n' ≡ q = rw (add_assoc p a n', add_comm a n', out_eq hn') hpq in
-              let h2 : p + a + n ≡ q + a =
-                rw (add_assoc p a n, add_comm a n, ← add_assoc p n a, hpq) refl in
-              let ε = Int.neg_one_pow (a * n + a * (a - # 1) / # 2) in
-              let e1 =
-                left_shift-v (right_shift γ a n' hn') a n hn' p q (in_eq hpq) (p + a) (in_eq h1) in
-              let e2 = right_shift-v γ a n' hn' (p + a) q (in_eq h1) (q + a) (in_eq h2) in
-              let e3 = shift-v' γ a p q (in_eq hpq) in
-              let e4 = Units-smul-v ε (shift γ a) p q (in_eq hpq) in
-              let e12 = rw e2 at e1 in
-              let e13 = simp (eqr, Category.id-comp, Category.comp-id) at e12 in
-              e13 ∙ sym (e4 ∙ ap (λ x. ε • x) e3)
-            where
-              eqr : {X : C} (h : X ≐ X) → eq_to_hom (𝒞 ˢᵗ) h ≡ 𝟙ᶜ X
-              eqr {X} h = eq_to_hom_refl X (dec h)
+      mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+        -- Cochains of degree `n` from `(single_functor C q).obj X` to `K` identify
+        -- to `K.X p ⟶ X` when `p + n ≡ q`.
+        unfoldable pub to_single_equiv {κ} :
+            (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ {X : C}
+            {K : CochainComplex 𝒞 ℤ} {p q n : ℤ} (h : p + n ≐ q)
+            → let instance i𝒞 = 𝒞 in
+              HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n ≃+ (K.X p ⟶⟨ 𝒞 ⟩ X)
+        to_single_equiv 𝒞 {X} {K} {p} {q} {n} h =
+            let instance i𝒞 = 𝒞 in
+            record {
+              to_equiv =
+                  Equiv.mk
+                    (λ α.
+                      v α p q h
+                      ≫ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).hom)
+                    (λ f. to_single_mk f h)
+                    (in_all λ α. in_eq (
+                      ext _ α λ p' q' hpq'.
+                        by_em (q' ≡ q)
+                          (λ hq.
+                            let r : (y : ℤ)
+                                → y ≡ q
+                                → (x : ℤ) → x ≡ p
+                                → (hx : x + n ≡ y)
+                                → v {F = K}
+                                    (to_single_mk
+                                      (v α p q h
+                                        ≫ (HomologicalComplex.single_obj_x_self 𝒞
+                                            (ComplexShape.up ℤ) q X).hom)
+                                      h)
+                                    x y (in_eq hx)
+                                  ≡ v α x y (in_eq hx) =
+                              λ y ey x ex.
+                                rw (ey, ex)
+                                  λ hx.
+                                    to_single_mk-v {K = K}
+                                      (v α p q h
+                                        ≫ (HomologicalComplex.single_obj_x_self 𝒞
+                                            (ComplexShape.up ℤ) q X).hom)
+                                      h
+                                    ∙ Category.assoc _ _ _
+                                    ∙ ap (λ z. v α p q h ≫ z)
+                                        (Iso.hom-inv-id (
+                                          HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ)
+                                            q X))
+                                    ∙ Category.comp-id _ in
+                            r q' hq p' ((add_left_inj n).0 (hpq' ∙ hq ∙ sym (out_eq h))) hpq')
+                          λ hq.
+                            IsZero.eq_of_tgt
+                              (HomologicalComplex.IsZero-single-obj-X (ComplexShape.up ℤ) q X q' hq)
+                              _ _))
+                    (in_all λ f. in_eq (
+                      (λ i.
+                        to_single_mk-v {K = K} f h i
+                        ≫ (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).hom)
+                      ∙ Category.assoc f
+                          (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).inv
+                          (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).hom
+                      ∙ ((let e =
+                              Iso.inv-hom-id
+                                (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X) in
+                            simp e)
+                          ∙ Category.comp-id f)));
+              map_add'' = to_single_equiv-map-add' h;
+            }
 
-          pub right_shift-left_shift : (n' : ℤ) (hn' : n + a ≐ n')
-              → right_shift (left_shift γ a n' hn') a n hn'
-                ≡ Int.neg_one_pow (a * n' + a * (a - 𝟙) / # 2) • shift γ a
-          unfolding shift_functor_obj_x_iso HomologicalComplex.x_iso_of_eq eq_to_iso
-          right_shift-left_shift n' hn' = ext _ _ λ p q hpq.
-              let h1 : p + n' ≡ q + a = rw (← (out_eq hn'), ← add_assoc p n a, hpq) refl in
-              let h2 : p + a + n ≡ q + a =
-                rw (add_assoc p a n, add_comm a n, ← add_assoc p n a, hpq) refl in
-              let ε = Int.neg_one_pow (a * n' + a * (a - # 1) / # 2) in
-              let v = HomComplex-Cochain-v γ (p + a) (q + a) (in_eq h2) in
-              let A = left_shift γ a n' hn' in
-              right_shift-v A a n hn' p q (in_eq hpq) _ (in_eq h1)
-              ∙ ap₂ ◌≫◌
-                  (left_shift-v γ a n' hn' p _ (in_eq h1) _ (in_eq h2)
-                    ∙ ap (λ x. ε • (x ≫ v)) (eq_to_hom_refl _ in_refl))
-                  (eq_to_hom_refl _ in_refl)
-              ∙ Category.comp-id _
-              ∙ ap (ε •◌) (Category.id-comp v)
-              ∙ sym (
-                  Units-smul-v ε (shift γ a) p q (in_eq hpq)
-                  ∙ ap (ε •◌) (shift-v' γ a p q (in_eq hpq)))
+        mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ where
+          mod _ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} where
+            pub to_single_equiv-to_single_mk : (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q)
+                → ⟦ to_single_equiv 𝒞 {X = X} {K = K} h ⟧ (to_single_mk f h) ≡ f
+            unfolding to_single_equiv DFunLike.coe
+            to_single_equiv-to_single_mk f h =
+                simp (to_single_mk-v _ h, Category.assoc, Iso.inv-hom-id, Category.comp-id)
 
-          -- The left and right shift of cochains commute only up to a sign.
-          pub left_shift-right_shift-eq-neg_one_pow-right_shift-left_shift :
-              (n' n'' : ℤ) (hn' : n' + a ≐ n) (hn'' : n + a ≐ n'')
-              → left_shift (right_shift γ a n' hn') a n hn'
-                ≡ Int.neg_one_pow a • right_shift (left_shift γ a n'' hn'') a n hn''
-          left_shift-right_shift-eq-neg_one_pow-right_shift-left_shift n' n'' hn' hn'' =
-              rw (left_shift-right_shift n' hn', right_shift-left_shift n'' hn'')
-                (ap (λ v. v • shift γ a) E
-                  ∙ sym (
-                      smul-smul (Int.neg_one_pow a)
-                        (Int.neg_one_pow (a * n'' + a * (a - # 1) / # 2)) (shift γ a)))
-            where
-              G : a * n'' + a * (a - # 1) / # 2 ≡ a * a + (a * n + a * (a - # 1) / # 2)
-              G = rw (← (out_eq hn''), mul-add a n a, add_comm (a * n) (a * a),
-                  add_assoc (a * a) (a * n) (a * (a - # 1) / # 2))
+            pub to_single_mk-to_single_equiv :
+                {n : ℤ} (h : p + n ≐ q) (f : HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n)
+                → to_single_mk (⟦ to_single_equiv 𝒞 {X = X} {K = K} h ⟧ f) h ≡ f
+            unfolding to_single_equiv DFunLike.coe
+            to_single_mk-to_single_equiv h f = dec (equiv_left (to_single_equiv _ h).to_equiv ⬝ f)
 
-              F :
-                  Int.neg_one_pow (a * n'' + a * (a - # 1) / # 2)
-                  ≡ Int.neg_one_pow a * Int.neg_one_pow (a * n + a * (a - # 1) / # 2)
-              F =
-                  ap Int.neg_one_pow G
-                  ∙ Int.neg_one_pow-add (a * a) (a * n + a * (a - # 1) / # 2)
-                  ∙ ap (λ w. w * Int.neg_one_pow (a * n + a * (a - # 1) / # 2))
-                      (Int.neg_one_pow-mul_self a)
+            pub to_single_mk-add : (f g : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q)
+                → to_single_mk {K = K} (f + g) h ≡ to_single_mk f h + to_single_mk g h
+            unfolding AddEquiv.symm to_single_equiv DFunLike.coe
+            to_single_mk-add f g h = AddEquiv.map-add (AddEquiv.symm (to_single_equiv _ h)) f g
 
-              E :
-                  Int.neg_one_pow (a * n + a * (a - # 1) / # 2)
-                  ≡ Int.neg_one_pow a * Int.neg_one_pow (a * n'' + a * (a - # 1) / # 2)
-              E =
-                  sym (one-mul (Int.neg_one_pow (a * n + a * (a - # 1) / # 2)))
-                  ∙ ap (λ w. w * Int.neg_one_pow (a * n + a * (a - # 1) / # 2))
-                      (sym (Int.Units-mul_self (Int.neg_one_pow a)))
-                  ∙ mul_assoc (Int.neg_one_pow a) (Int.neg_one_pow a)
-                      (Int.neg_one_pow (a * n + a * (a - # 1) / # 2))
-                  ∙ ap (λ w. Int.neg_one_pow a * w) (sym F)
+            pub to_single_mk-sub : (f g : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q)
+                → to_single_mk {K = K} (f - g) h ≡ to_single_mk f h - to_single_mk g h
+            unfolding AddEquiv.symm to_single_equiv DFunLike.coe
+            to_single_mk-sub f g h = AddEquiv.map-sub (AddEquiv.symm (to_single_equiv 𝒞 h)) f g
+
+            pub to_single_mk-neg : (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q)
+                → to_single_mk {K = K} (- f) h ≡ - to_single_mk f h
+            unfolding AddEquiv.symm to_single_equiv DFunLike.coe
+            to_single_mk-neg f h = AddEquiv.map-neg (AddEquiv.symm (to_single_equiv 𝒞 h)) f
+
+          mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄ {X : C}
+              {K : CochainComplex 𝒞 ℤ} (r : R) {p q : ℤ} where
+            pub to_single_equiv-smul :
+                {n : ℤ} (h : p + n ≐ q) (f : HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n)
+                → ⟦ to_single_equiv 𝒞 {X = X} {K = K} h ⟧ (r • f)
+                  ≡ r • ⟦ to_single_equiv 𝒞 {X = X} {K = K} h ⟧ f
+            unfolding to_single_equiv HomComplex-Cochain v DFunLike.coe
+            to_single_equiv-smul h f = Linear.smul-comp _ _ _ r _ _
+
+            pub to_single_mk-smul : (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q)
+                → to_single_mk {K = K} (r • f) h ≡ r • to_single_mk f h
+            to_single_mk-smul f h =
+                Injective.unfold (AddEquiv.injective (to_single_equiv 𝒞 h)) _ _ (
+                  rw (to_single_equiv-to_single_mk _ h,
+                    mathlib.Algebra.Homology.HomotopyCategory.HomComplexSingle.CochainComplex.HomComplex.Cochain.to_single_equiv-smul
+                      _ h,
+                    to_single_equiv-to_single_mk _ h))
+
+        -- Cochains of degree `n` from `(single_functor C q).obj X` to `K` identify
+        -- to `K.X p ⟶ X` when `p + n ≡ q`.
+        unfoldable pub to_single_linear_equiv {κ μ} :
+            (𝒞 : Category {ℓ, κ} C) {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃paC : Preadditive 𝒞⦄
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} ⦃linRC : Linear R 𝒞⦄
+            {p q n : ℤ} (h : p + n ≐ q)
+            → let instance i𝒞 = 𝒞 in
+              HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n ≃ₗ⟨ R ⟩ (K.X p ⟶⟨ 𝒞 ⟩ X)
+        to_single_linear_equiv 𝒞 {R} {X} {K} {p} {q} {n} h =
+            let instance i𝒞 = 𝒞 in
+            let x = to_single_equiv 𝒞 h in
+            record {
+              to_linear_map = record {
+                to_add_hom = record { to_fun = x.to_equiv.0; map_add'' = x.map_add'' };
+                map_smul'' =
+                    unfold DFunLike.coe in
+                    enc
+                      {P = (m : R) (x : HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n)
+                        → (to_single_equiv 𝒞 h).to_equiv.0 (m • x)
+                          ≐ ⟦ RingHom.id R ⟧ m • (to_single_equiv 𝒞 h).to_equiv.0 x}
+                      λ m x. in_eq (to_single_equiv-smul m h x);
+              };
+              inv_fun = Equiv.inv_fun x.to_equiv;
+              left_inv' = equiv_left x.to_equiv;
+              right_inv' = equiv_right x.to_equiv;
+            }
+
+        mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ where
+          mod _ {μ} {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄ {X : C}
+              {K : CochainComplex 𝒞 ℤ} {p q n : ℤ} (h : p + n ≐ q) where
+            pub to_single_linear_equiv_apply :
+                (a : HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n)
+                → ⟦ to_single_linear_equiv 𝒞 {R = R} {X = X} {K = K} h ⟧ a
+                  ≡ (to_single_equiv 𝒞 {K = K} h).to_equiv.0 a
+            unfolding to_single_linear_equiv DFunLike.coe
+            to_single_linear_equiv_apply a = refl
+
+            pub to_single_linear_equiv_symm_apply : (a : K.X p ⟶⟨ 𝒞 ⟩ X)
+                → ⟦ LinearEquiv.symm (to_single_linear_equiv 𝒞 {R = R} {X = X} {K = K} h) ⟧ a
+                  ≡ Equiv.inv_fun (to_single_equiv 𝒞 {K = K} h).to_equiv a
+            unfolding to_single_linear_equiv DFunLike.coe
+            to_single_linear_equiv_symm_apply a = refl
+
+          mod _ {X : C} {K : CochainComplex 𝒞 ℤ} where
+            pub to_single_mk_surjective :
+                {q n : ℤ} (α : HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n) (p : ℤ)
+                (h : p + n ≐ q)
+                → ∃ λ (f : K.X p ⟶⟨ 𝒞 ⟩ X). to_single_mk f h ≡ α
+            unfolding AddEquiv.symm to_single_equiv DFunLike.coe
+            to_single_mk_surjective α p h =
+                Surjective.unfold (AddEquiv.surjective (AddEquiv.symm (to_single_equiv _ h))) α
+
+            pub to_single_mk-postcomp :
+                {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q) {X' : C} (g : X ⟶⟨ 𝒞 ⟩ X')
+                → to_single_mk {K = K} (f ≫ g) h
+                  ≡ comp (to_single_mk f h) (of_hom (single_functor 𝒞 q $₁ g)) (in_eq (add-zero n))
+            unfolding to_single_equiv DFunLike.coe
+            to_single_mk-postcomp {p} f {n} h {X'} g =
+                Injective.unfold
+                  (AddEquiv.injective (to_single_equiv 𝒞 {X = X'} {K = K} {p = p} {n = n} h)) _ _
+                  (simp (to_single_mk-v {ℓ, κ} _ h, Category.assoc, Iso.inv-hom-id,
+                    Category.comp-id, comp-zero-Cochain-v {ℓ, κ} _ _ _ _ h, of_hom-v,
+                    HomologicalComplex.single-map-f_self {ℓ, κ, 0} {V = C} {ι = ℤ} _,
+                    Iso.inv-hom-id_assoc))
+
+            pub to_single_mk-precomp :
+                {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q) {L : CochainComplex 𝒞 ℤ}
+                (g : L ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ K)
+                → to_single_mk ((⇓ g).f p ≫ f) h
+                  ≡ comp (of_hom g) (to_single_mk f h) (in_eq (zero-add n))
+            unfolding to_single_equiv DFunLike.coe
+            to_single_mk-precomp f h g =
+                Injective.unfold (AddEquiv.injective (to_single_equiv 𝒞 h)) _ _ (
+                  simp (to_single_mk-v _ h, Category.assoc, Iso.inv-hom-id, Category.comp-id,
+                    zero-Cochain-comp-v _ _ _ _ h, of_hom-v))
 
     pub mod Cocycle where
       mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-          {K L : CochainComplex 𝒞 ℤ} where
-        -- The map `CochainComplex.HomComplex.Cocycle K L n → HomComplex-Cocycle K (L ⇧⟨
-        -- CochainComplex.shift 𝒞 ⟩ a) n'` when `n' + a ≡ n`.
-        unfoldable pub right_shift :
-            {n : ℤ} (γ : HomComplex-Cocycle K L n) (a n' : ℤ) (hn' : n' + a ≐ n)
-            → HomComplex-Cocycle K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n'
-        right_shift {n} γ a n' hn' =
-            mk (Cochain.right_shift γ.0 a n' hn') (n' + # 1) in_refl
-              let h : n' + # 1 + a ≡ n + # 1 =
-                  add_assoc n' (# 1) a
-                  ∙ ap (n' +◌) (add_comm (# 1) a)
-                  ∙ sym (add_assoc n' a (# 1))
-                  ∙ ap (◌+ # 1) (out_eq hn') in
-                in_eq (
-                  Cochain.δ-right_shift γ.0 a n' (n' + # 1) hn' (n + # 1) (in_eq h)
-                  ∙ rw (δ-eq-zero γ (n + # 1),
-                      Cochain.right_shift-zero K L (n + # 1) a (n' + # 1) (in_eq h),
-                      smul-zero {A = HomComplex-Cochain K (L ⇧⟨ has_shift C ⟩ a) (n' + # 1)}
-                        (Int.neg_one_pow a)))
-
-        pub right_shift-coe : {n : ℤ} (γ : HomComplex-Cocycle K L n) (a n' : ℤ) (hn' : n' + a ≐ n)
-            → (right_shift γ a n' hn').0 ≡ Cochain.right_shift γ.0 a n' hn'
-        unfolding right_shift Cochain.mk mk
-        right_shift-coe γ a n' hn' = refl
-
-        -- The map `CochainComplex.HomComplex.Cocycle K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n' →
-        -- HomComplex-Cocycle K L n` when `n' + a ≡ n`.
-        unfoldable pub right_unshift :
-            {n' a : ℤ} (γ : HomComplex-Cocycle K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-            (hn : n' + a ≐ n)
-            → HomComplex-Cocycle K L n
-        right_unshift {a} γ n hn =
-            mk (Cochain.right_unshift γ.0 n hn) (n + # 1) in_refl
-              let e : n + # 1 - a + a ≡ n + # 1 = by_ring (reify terms) tt in
-                let h : δ {G = L} n (n + # 1) (Cochain.right_unshift γ.0 n hn) ≡ _ =
-                  Cochain.δ-right_unshift γ.0 n hn (n + # 1) (n + # 1 - a) (in_eq e) in
-                rw (h, δ-eq-zero,
-                    Cochain.right_unshift-zero K L (n + # 1) a (n + # 1 - a) (in_eq e),
-                    smul-zero {A = HomComplex-Cochain K L (n + # 1)} (Int.neg_one_pow a))
-                  in_refl
-
-        pub right_unshift-coe :
-            {n' a : ℤ} (γ : HomComplex-Cocycle K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n') (n : ℤ)
-            (hn : n' + a ≐ n)
-            → (right_unshift γ n hn).0 ≡ Cochain.right_unshift γ.0 n hn
-        unfolding right_unshift Cochain.mk mk
-        right_unshift-coe γ n hn = refl
-
-        -- The map `CochainComplex.HomComplex.Cocycle K L n → HomComplex-Cocycle (K ⇧⟨
-        -- CochainComplex.shift 𝒞 ⟩ a) L n'` when `n + a ≡ n'`.
-        unfoldable pub left_shift :
-            {n : ℤ} (γ : HomComplex-Cocycle K L n) (a n' : ℤ) (hn' : n + a ≐ n')
-            → HomComplex-Cocycle (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n'
-        left_shift {n} γ a n' hn' =
-            mk (Cochain.left_shift γ.0 a n' hn') (n' + # 1) in_refl
-              let h : n + # 1 + a ≡ n' + # 1 =
-                  add_assoc n (# 1) a
-                  ∙ ap (n +◌) (add_comm (# 1) a)
-                  ∙ sym (add_assoc n a (# 1))
-                  ∙ ap (◌+ # 1) (out_eq hn') in
-                in_eq (
-                  Cochain.δ-left_shift γ.0 a n' (n' + # 1) hn' (n + # 1) (in_eq h)
-                  ∙ ap (λ x. Int.neg_one_pow a • Cochain.left_shift x a (n' + # 1) (in_eq h))
-                      (δ-eq-zero γ (n + # 1))
-                  ∙ ap (Int.neg_one_pow a •◌)
-                      (Cochain.left_shift-zero K L (n + # 1) a (n' + # 1) (in_eq h))
-                  ∙ smul-zero (Int.neg_one_pow a))
-
-        pub left_shift-coe : {n : ℤ} (γ : HomComplex-Cocycle K L n) (a n' : ℤ) (hn' : n + a ≐ n')
-            → (left_shift γ a n' hn').0 ≡ Cochain.left_shift γ.0 a n' hn'
-        unfolding left_shift Cochain.mk mk
-        left_shift-coe γ a n' hn' = refl
-
-        -- The map `CochainComplex.HomComplex.Cocycle (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n' →
-        -- HomComplex-Cocycle K L n` when `n + a ≡ n'`.
-        unfoldable pub left_unshift :
-            {n' a : ℤ} (γ : HomComplex-Cocycle (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ)
-            (hn : n + a ≐ n')
-            → HomComplex-Cocycle K L n
-        left_unshift {a} γ n hn = mk (Cochain.left_unshift γ.0 n hn) (n + # 1) in_refl (
+          ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q)
+          {n : ℤ} (h : p + n ≐ q) (q' : ℤ) (hq' : q + 𝟙 ≐ q') (hf : f ≫ K.d q q' ≐ 𝟘) where
+        -- Constructor for cocycles from a single complex.
+        unfoldable pub from_single_mk : HomComplex-Cocycle ((single_functor 𝒞 p).obj X) K n
+        from_single_mk = mk (Cochain.from_single_mk f h) (n + # 1) in_refl (
             in_eq (
-              simp
-                (any_proof (λ q. δ n (n + # 1) (Cochain.left_unshift {K = K} γ.0 n q))
-                    (Cochain.δ-left_unshift γ.0 n hn (n + # 1) (n + # 1 + a) in_refl),
-                  δ-eq-zero γ, Cochain.left_unshift-zero)
-                (smul-zero {M = Units ℤ} (Int.neg_one_pow a))))
+              rw
+                (any_proof (λ r. δ n (n + # 1) (Cochain.from_single_mk {K = K} f r))
+                    (Cochain.δ-from_single_mk f h (n + # 1) q'
+                      (in_eq (rw (← add_assoc p n, out_eq h, out_eq hq')))),
+                  out_eq hf, Cochain.from_single_mk-zero)))
 
-        pub left_unshift-coe :
-            {n' a : ℤ} (γ : HomComplex-Cocycle (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n') (n : ℤ)
-            (hn : n + a ≐ n')
-            → (left_unshift γ n hn).0 ≡ Cochain.left_unshift γ.0 n hn
-        unfolding left_unshift Cochain.mk mk
-        left_unshift-coe γ n hn = refl
+        pub from_single_mk-coe : from_single_mk.0 ≡ Cochain.from_single_mk f h
+        unfolding from_single_mk mk
+        from_single_mk-coe = refl
 
-        -- The map `CochainComplex.HomComplex.Cocycle K L n → HomComplex-Cocycle (K ⇧⟨
-        -- CochainComplex.shift 𝒞 ⟩ a) (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n`.
-        unfoldable pub shift : {n : ℤ} (γ : HomComplex-Cocycle K L n) (a : ℤ)
-            → HomComplex-Cocycle
-                (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a)
-                (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a)
-                n
-        shift {n} γ a = mk (Cochain.shift γ.0 a) (n + # 1) in_refl (
-            in_eq
-              let e = Cochain.δ-shift γ.0 a (n + # 1) in
-                let e' = δ-eq-zero γ (n + # 1) in
-                let e'' = Cochain.shift-zero K L (n + # 1) a in
-                let e₃ : Int.neg_one_pow a
-                      • 𝟘
-                          {α = HomComplex-Cochain (K ⇧⟨ has_shift C ⟩ a) (L ⇧⟨ has_shift C ⟩ a)
-                            (n + # 1)}
-                    ≡ _ =
-                  smul-zero (Int.neg_one_pow a) in
-                simp (e, e', e'', e₃))
+      mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+        pub from_single_mk-precomp :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {X' : C} (g : X' ⟶⟨ 𝒞 ⟩ X)
+            {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q) (q' : ℤ) (hq' : q + 𝟙 ≐ q')
+            (hf : f ≫ K.d q q' ≐ 𝟘)
+            → from_single_mk {K = K}
+                (g ≫ f)
+                h q' hq'
+                (unfold law in in_eq (rw (Category.assoc, out_eq hf, comp-zero)))
+              ≡ precomp (from_single_mk f h q' hq' hf) (single_functor 𝒞 p $₁ g)
+        from_single_mk-precomp g {p} f {n} h q' hq' hf = ext (
+            from_single_mk-coe (g ≫ f) h q' hq' (in_eq (rw (Category.assoc, out_eq hf, comp-zero)))
+            ∙ Cochain.from_single_mk-precomp g f h
+            ∙ sym (
+                precomp-coe _ _
+                ∙ ap
+                    (λ z.
+                      Cochain.comp (Cochain.of_hom (single_functor 𝒞 p $₁ g)) z
+                        (in_eq (zero-add n)))
+                    (from_single_mk-coe f h q' hq' hf)))
 
-        pub shift-coe :
-            {n : ℤ} (γ : HomComplex-Cocycle K L n) (a : ℤ) → (shift γ a).0 ≡ Cochain.shift γ.0 a
-        unfolding shift Cochain.mk mk
-        shift-coe γ a = refl
+        pub from_single_mk-postcomp-comp-d-eq-zero :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) (q' : ℤ)
+            (hf : f ≫ K.d q q' ≐ 𝟘) {L : CochainComplex 𝒞 ℤ} (g : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L)
+            → (f ≫ (⇓ g).f q) ≫ L.d q q' ≐ 𝟘
+        from_single_mk-postcomp-comp-d-eq-zero f q' hf g = in_eq (
+            rw (Category.assoc, HomologicalComplex.Hom.comm,
+              rw Category.assoc at (Reassoc.eq-whisker' (out_eq hf) ((⇓ g).f q')), zero-comp))
 
-        pub right_shift_add_equiv-left_inv :
-            (n a n' : ℤ) (hn' : n' + a ≐ n) (γ : HomComplex-Cocycle K L n)
-            → right_unshift (right_shift γ a n' hn') n hn' ≐ γ
-        unfolding right_shift right_unshift mk
-        right_shift_add_equiv-left_inv n a n' hn' γ =
-            in_eq (ext (Cochain.right_unshift-right_shift γ.0 a n' hn'))
+        pub from_single_mk-postcomp :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q)
+            {n : ℤ} (h : p + n ≐ q) (q' : ℤ) (hq' : q + 𝟙 ≐ q') (hf : f ≫ K.d q q' ≐ 𝟘)
+            {L : CochainComplex 𝒞 ℤ} (g : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L)
+            → from_single_mk
+                (f ≫ (⇓ g).f q)
+                h q' hq'
+                (from_single_mk-postcomp-comp-d-eq-zero f q' hf g)
+              ≡ postcomp (from_single_mk f h q' hq' hf) g
+        unfolding from_single_mk mk postcomp
+        from_single_mk-postcomp f h q' hq' hf g = ext (Cochain.from_single_mk-postcomp f h g)
 
-        pub right_shift_add_equiv-right_inv :
-            (n a n' : ℤ) (hn' : n' + a ≐ n)
-            (γ : HomComplex-Cocycle K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n')
-            → right_shift (right_unshift γ n hn') a n' hn' ≐ γ
-        unfolding right_shift right_unshift mk
-        right_shift_add_equiv-right_inv n a n' hn' γ =
-            in_eq (ext (Cochain.right_shift-right_unshift {L = L} γ.0 n hn'))
+        pub from_single_mk_surjective :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p n : ℤ}
+            (α : HomComplex-Cocycle ((single_functor 𝒞 p).obj X) K n) (q : ℤ) (h : p + n ≐ q)
+            (q' : ℤ) (hq' : q + 𝟙 ≐ q')
+            → ∃₂ λ (f : X ⟶⟨ 𝒞 ⟩ K.X q) (hf : f ≫ K.d q q' ≐ 𝟘). from_single_mk f h q' hq' hf ≡ α
+        unfolding from_single_mk mk
+        from_single_mk_surjective {X} {K} {p} {n} α q h q' hq' =
+            obtain (Cochain.from_single_mk_surjective α.0 q h) λ f hf.
+              let e : f ≫ K.d q q' ≡ 𝟘 =
+                (Preadditive.IsIso-comp_left_eq-zero _ _
+                    ⦃isof = Iso.is_iso_hom
+                      (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) p X)⦄).0
+                  (sym (Cochain.from_single_mk-v {K = K} (f ≫ K.d q q') (in_eq e₁))
+                    ∙ Cochain.congr_v
+                        (sym (Cochain.δ-from_single_mk f h (n + # 1) q' (in_eq e₁))
+                          ∙ ap (δ n (n + # 1)) hf
+                          ∙ δ-eq-zero α (n + # 1))
+                        p q' (in_eq e₁)
+                    ∙ Cochain.zero-v {F = (single_functor 𝒞 p).obj X} {G = K} p q' (in_eq e₁)) in
+              witness₂ f (in_eq e) (ext hf)
+          where
+            e₁ : p + (n + # 1) ≡ q'
+            e₁ = sym (add_assoc p n (# 1)) ∙ ap (◌+ # 1) (out_eq h) ∙ out_eq hq'
 
-      mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-        -- The additive equivalence `CochainComplex.HomComplex.Cocycle K L n ≃+
-        -- HomComplex-Cocycle K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n'` when `n' + a ≡ n`.
-        unfoldable pub right_shift_add_equiv {κ} :
-            (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ} (n a n' : ℤ)
-            (hn' : n' + a ≐ n)
-            → let instance i𝒞 = 𝒞 in
-              HomComplex-Cocycle K L n ≃+ HomComplex-Cocycle K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n'
-        right_shift_add_equiv 𝒞 {K} {L} n a n' hn' =
-            let instance i𝒞 = 𝒞 in
-            let e : n' + a ≡ n = out_eq hn' in
-            record {
-              to_equiv =
-                  Equiv.mk {α = HomComplex-Cocycle K L n} ⦃cα = Subtype.coded⦄
-                    {β = HomComplex-Cocycle K (L ⇧⟨ has_shift C ⟩ a) n'} ⦃cβ = Subtype.coded⦄
-                    (λ γ. right_shift γ a n' hn') (λ γ. right_unshift γ n hn')
-                    (in_all (right_shift_add_equiv-left_inv n a n' hn'))
-                    (in_all (right_shift_add_equiv-right_inv {L = L} n a n' hn'));
-              map_add'' =
-                  unfold right_shift mk in
-                  λ γ γ'. in_eq (ext (Cochain.right_shift-add γ.0 γ'.0 a n' hn'));
-            }
+        pub from_single_mk-add :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ}
+            (f g : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q) (q' : ℤ) (hq' : q + 𝟙 ≐ q')
+            (hf : f ≫ K.d q q' ≐ 𝟘) (hg : g ≫ K.d q q' ≐ 𝟘)
+            → from_single_mk {K = K} (f + g) h q' hq' (
+                unfold law in in_eq (simp (Preadditive.add-comp, out_eq hf, out_eq hg, add-zero _)))
+              ≡ from_single_mk f h q' hq' hf + from_single_mk g h q' hq' hg
+        from_single_mk-add {K} {p} f g h q' hq' hf hg = ext (
+            from_single_mk-coe {K = K} {p = p} (f + g) h q' hq' _
+            ∙ Cochain.from_single_mk-add f g h
+            ∙ sym (
+                ap₂ ◌+◌ (from_single_mk-coe {K = K} {p = p} f h q' hq' hf)
+                  (from_single_mk-coe {K = K} {p = p} g h q' hq' hg)))
 
-        mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ}
-            (n a n' : ℤ) (hn' : n' + a ≐ n) where
-          pub right_shift_add_equiv_symm_apply :
-              (γ : HomComplex-Cocycle K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) n')
-              → ⟦ AddEquiv.symm (right_shift_add_equiv 𝒞 {K = K} {L = L} n a n' hn') ⟧ γ
-                ≡ right_unshift γ n hn'
-          unfolding AddEquiv.symm right_shift_add_equiv DFunLike.coe
-          right_shift_add_equiv_symm_apply γ = refl
+        pub from_single_mk-sub :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ}
+            (f g : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ} (h : p + n ≐ q) (q' : ℤ) (hq' : q + # 1 ≐ q')
+            (hf : f ≫ K.d q q' ≐ 𝟘) (hg : g ≫ K.d q q' ≐ 𝟘)
+            → from_single_mk {K = K}
+                (f - g)
+                h q' hq'
+                (unfold law in in_eq (simp (Preadditive.sub-comp, out_eq hf, out_eq hg, sub_self)))
+              ≡ from_single_mk f h q' hq' hf - from_single_mk g h q' hq' hg
+        from_single_mk-sub {K} f g {n} h q' hq' hf hg = ext (
+            from_single_mk-coe (f - g) h q' hq'
+              (in_eq (simp (Preadditive.sub-comp, out_eq hf, out_eq hg, sub_self)))
+            ∙ Cochain.from_single_mk-sub f g h
+            ∙ sym (
+                AddSubgroup.coe-sub (cocycle _ _ n) (from_single_mk f h q' hq' hf)
+                  (from_single_mk g h q' hq' hg)
+                ∙ ap₂ ◌-◌ (from_single_mk-coe f h q' hq' hf) (from_single_mk-coe g h q' hq' hg)))
 
-          pub right_shift_add_equiv_apply : (γ : HomComplex-Cocycle K L n)
-              → ⟦ right_shift_add_equiv 𝒞 {K = K} {L = L} n a n' hn' ⟧ γ ≡ right_shift γ a n' hn'
-          unfolding right_shift_add_equiv DFunLike.coe
-          right_shift_add_equiv_apply γ = refl
+        pub from_single_mk-neg-neg-comp-d-eq-zero :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) (q' : ℤ)
+            (hf : f ≫ K.d q q' ≐ 𝟘)
+            → (- f) ≫ K.d q q' ≐ 𝟘
+        from_single_mk-neg-neg-comp-d-eq-zero {X} {K} f q' hf =
+            in_eq (simp (Preadditive.neg-comp, out_eq hf, the (neg-zero {G = X ⟶⟨ 𝒞 ⟩ K.X q'})))
 
-        -- The additive equivalence `(K ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ) ⟩ L ⇧⟨
-        -- CochainComplex.shift 𝒞 ⟩ n) ≃+ HomComplex-Cocycle K L n`.
-        unfoldable pub equiv_hom_shift {κ} :
-            (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ} {n : ℤ}
-            → let instance i𝒞 = 𝒞 in
-              (K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L ⇧⟨ CochainComplex.shift 𝒞 ⟩ n)
-              ≃+ HomComplex-Cocycle K L n
-        equiv_hom_shift 𝒞 {K} {L} {n} =
-            let instance i𝒞 = 𝒞 in
-            AddEquiv.trans (equiv_hom K (L ⇧⟨ CochainComplex.shift 𝒞 ⟩ n))
-              (AddEquiv.symm (right_shift_add_equiv 𝒞 n n 𝟘 (in_eq (zero-add n))))
+        pub from_single_mk-neg :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q)
+            {n : ℤ} (h : p + n ≐ q) (q' : ℤ) (hq' : q + 𝟙 ≐ q') (hf : f ≫ K.d q q' ≐ 𝟘)
+            → from_single_mk {K = K}
+                (- f)
+                h q' hq'
+                (from_single_mk-neg-neg-comp-d-eq-zero {K = K} f q' hf)
+              ≡ - from_single_mk f h q' hq' hf
+        unfolding Cochain.from_single_mk from_single_mk mk
+        from_single_mk-neg f h q' hq' hf = ext (Cochain.from_single_mk-neg f h)
 
-        mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-          pub equiv_hom_shift_apply :
-              {K L : CochainComplex 𝒞 ℤ} {n : ℤ}
-              (a : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L ⇧⟨ CochainComplex.shift 𝒞 ⟩ n)
-              → ⟦ equiv_hom_shift 𝒞 {K = K} {L = L} {n = n} ⟧ a
-                ≡ right_unshift (of_hom a) n (in_eq (zero-add n))
-          unfolding AddEquiv.symm AddEquiv.trans equiv_hom_shift right_shift_add_equiv equiv_hom
-              DFunLike.coe Equiv.trans
-          equiv_hom_shift_apply a = refl
+        pub from_single_mk-smul {μ} :
+            ⦃zoC : HasZeroObject 𝒞⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄
+            {X : C} {K : CochainComplex 𝒞 ℤ} (r : R) {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q) {n : ℤ}
+            (h : p + n ≐ q) (q' : ℤ) (hq' : q + 𝟙 ≐ q') (hf : f ≫ K.d q q' ≐ 𝟘)
+            → from_single_mk {K = K}
+                (r • f)
+                h q' hq'
+                (unfold law in in_eq (simp (Linear.smul-comp, out_eq hf, smul-zero _)))
+              ≡ r • from_single_mk f h q' hq' hf
+        unfolding from_single_mk mk
+        from_single_mk-smul r f h q' hq' hf =
+            ext (rw (coe-smul _ r) (Cochain.from_single_mk-smul r f h))
 
-          pub equiv_hom_shift_symm_apply :
-              {K L : CochainComplex 𝒞 ℤ} {n : ℤ} (a : HomComplex-Cocycle K L n)
-              → ⟦ AddEquiv.symm (equiv_hom_shift 𝒞 {K = K} {L = L} {n = n}) ⟧ a
-                ≡ hom_of (right_shift a n 𝟘 (in_eq (zero-add n)))
-          unfolding AddEquiv.symm AddEquiv.trans equiv_hom_shift right_shift right_shift_add_equiv
-              equiv_hom DFunLike.coe Equiv.trans
-          equiv_hom_shift_symm_apply a = refl
+        pub from_single_mk-zero :
+            ⦃zoC : HasZeroObject 𝒞⦄ (X : C) (K : CochainComplex 𝒞 ℤ) {p q n : ℤ} (h : p + n ≐ q)
+            (q' : ℤ) (hq' : q + 𝟙 ≐ q')
+            → from_single_mk {X = X} {K = K} {p = p} 𝟘 {n = n} h q' hq'
+                (unfold law in in_eq (rw zero-comp))
+              ≡ 𝟘
+        from_single_mk-zero X K {p} {q} {n} h q' hq' = ext (
+            from_single_mk-coe 𝟘 h q' hq' (in_eq zero-comp)
+            ∙ Cochain.from_single_mk-zero X K p q n h
+            ∙ sym (coe-zero ((single_functor 𝒞 p).obj X) K n))
 
-          pub equiv_hom_shift-comp :
-              {K L : CochainComplex 𝒞 ℤ} {n : ℤ} {K' : CochainComplex 𝒞 ℤ}
-              (g : K' ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ K)
-              (f : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L ⇧⟨ CochainComplex.shift 𝒞 ⟩ n)
-              → ⟦ equiv_hom_shift 𝒞 {K = K'} {L = L} {n = n} ⟧ (g ≫ f)
-                ≡ precomp (⟦ equiv_hom_shift 𝒞 {K = K} {L = L} {n = n} ⟧ f) g
-          equiv_hom_shift-comp {n} g f =
-              equiv_hom_shift_apply (g ≫ f)
-              ∙ ext (
-                  right_unshift-coe _ n (in_eq (zero-add n))
-                  ∙ ap (λ z. Cochain.right_unshift z n (in_eq (zero-add n)))
-                      (of_hom-coe _ ∙ Cochain.of_hom-comp g f)
-                  ∙ Cochain.right_unshift-comp _ _ (in_eq (zero-add _)) n (in_eq (zero-add n)) n
-                      (in_eq (zero-add n))
-                  ∙ ap (λ z. Cochain.comp (Cochain.of_hom g) z (in_eq (zero-add n)))
-                      (sym (
-                        right_unshift-coe _ n (in_eq (zero-add n))
-                        ∙ ap (λ z. Cochain.right_unshift z n (in_eq (zero-add n))) (of_hom-coe f)))
-                  ∙ sym (precomp-coe _ g))
-              ∙ ap (λ z. precomp z g) (sym (equiv_hom_shift_apply f))
+        pub from_single_mk-mem-coboundaries_iff :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : X ⟶⟨ 𝒞 ⟩ K.X q)
+            {n : ℤ} (h : p + n ≐ q) (q' : ℤ) (hq' : q + 𝟙 ≐ q') (hf : f ≫ K.d q q' ≐ 𝟘) (q'' : ℤ)
+            (hq'' : q'' + 𝟙 ≡ q)
+            → from_single_mk {K = K} f h q' hq' hf ∈ coboundaries ((single_functor 𝒞 p).obj X) K n
+              ↔ ∃ λ (g : X ⟶⟨ 𝒞 ⟩ K.X q''). g ≫ K.d q'' q ≡ f
+        unfolding AddEquiv.symm Cochain.from_single_equiv from_single_mk mk DFunLike.coe
+        from_single_mk-mem-coboundaries_iff {K} {p} {q} f {n} h q' hq' hf q'' hq'' =
+            let e : p + (n - # 1) ≡ q'' =
+              linarith (over_int ⨾ (out_eq h) ⨾ hq'') (reify terms) found tt in
+            Iff.trans (mem-coboundaries_iff _ (n - # 1) (by_ring (reify terms) tt))
+              (λ a. obtain a λ α hα.
+                  obtain (Cochain.from_single_mk_surjective α q'' (in_eq e)) λ g hg. ∣ (g,
+                    Injective.unfold
+                      (AddEquiv.injective (AddEquiv.symm (Cochain.from_single_equiv 𝒞 h)))
+                      (g ≫ K.d q'' q) f
+                      (rw (← hg, Cochain.δ-from_single_mk _ (in_eq e) _ _ h) at hα)) ∣₁,
+                λ a. obtain a λ g h'. rw (← h') (
+                  ∣ (Cochain.from_single_mk g (in_eq e),
+                    Cochain.δ-from_single_mk g (in_eq e) n q h) ∣₁))
 
-          pub equiv_hom_shift_symm_precomp :
-              {K L : CochainComplex 𝒞 ℤ} {n : ℤ} (z : HomComplex-Cocycle K L n)
-              {K' : CochainComplex 𝒞 ℤ} (g : K' ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ K)
-              → ⟦ AddEquiv.symm (equiv_hom_shift 𝒞 {K = K'} {L = L} {n = n}) ⟧ (precomp z g)
-                ≡ g ≫ ⟦ AddEquiv.symm (equiv_hom_shift 𝒞 {K = K} {L = L} {n = n}) ⟧ z
-          equiv_hom_shift_symm_precomp z g =
-              Injective.unfold (AddEquiv.injective (equiv_hom_shift 𝒞)) _ _ (
-                AddEquiv.apply_symm_apply _ _
-                ∙ sym (
-                    equiv_hom_shift-comp g _
-                    ∙ ap (λ w. precomp w g) (AddEquiv.apply_symm_apply _ z)))
+        -- Constructor for cocycles to a single complex.
+        unfoldable pub to_single_mk :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X)
+            {n : ℤ} (h : p + n ≐ q) (p' : ℤ) (hp' : p' + 𝟙 ≐ p) (hf : K.d p' p ≫ f ≐ 𝟘)
+            → HomComplex-Cocycle K ((single_functor 𝒞 q).obj X) n
+        to_single_mk {X} {K} {q} f {n} h p' hp' hf =
+            mk (Cochain.to_single_mk f h) (n + # 1) in_refl (
+              in_eq
+                let h' : p' + (n + # 1) ≡ q = omega (int_arith, out_eq h, out_eq hp') in
+                  let e : δ n (n + # 1) (Cochain.to_single_mk {K = K} f h) ≡ _ =
+                    Cochain.δ-to_single_mk f h (n + # 1) p' (in_eq h') in
+                  rw (e, out_eq hf, Cochain.to_single_mk-zero _ _ _ _ _ (in_eq h'),
+                      smul-zero {A = HomComplex-Cochain K ((single_functor 𝒞 q).obj X) (n + # 1)}
+                        (Int.neg_one_pow (n + # 1)))
+                    refl)
 
-          pub equiv_hom_shift-comp-shift :
-              {K L : CochainComplex 𝒞 ℤ} {n : ℤ}
-              (f : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L ⇧⟨ CochainComplex.shift 𝒞 ⟩ n)
-              {L' : CochainComplex 𝒞 ℤ} (g : L ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L')
-              → ⟦ equiv_hom_shift 𝒞 {K = K} {L = L'} {n = n} ⟧
-                  (f ≫ shift_functor (CochainComplexᶜ 𝒞 ℤ) n $₁ g)
-                ≡ postcomp (⟦ equiv_hom_shift 𝒞 {K = K} {L = L} {n = n} ⟧ f) g
-          unfolding shift_functor_obj_x_iso HomologicalComplex.x_iso_of_eq eq_to_iso
-          equiv_hom_shift-comp-shift {K} {L} {n} f {L'} g = ext (
-              w λ p.
-                r {M = L'} _ p
-                ∙ HomologicalComplex.comp-f f
-                    (shift_functor (HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)) n $₁ g) p
-                ∙ sym (
-                    e {M = K} (postcomp-coe _ g)
-                    ∙ Cochain.comp-zero-Cochain-v {F = K} {K = L'} _ _ p _ in_refl
-                    ∙ ap₂ ◌≫◌ (r f p) (Cochain.of_hom-v g _)))
-            where
-              w : {a b : HomComplex-Cochain K L' n}
-                  → ((p : ℤ)
-                      → HomComplex-Cochain-v a p (p + n) in_refl
-                        ≡ HomComplex-Cochain-v b p (p + n) in_refl)
-                  → a ≡ b
-              w {a} {b} h = Cochain.ext a b λ p q.
-                  path_j
-                    (λ q t.
-                      HomComplex-Cochain-v a p q (in_eq t) ≡ HomComplex-Cochain-v b p q (in_eq t))
-                    (h p)
+        pub to_single_mk-coe :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X)
+            {n : ℤ} (h : p + n ≐ q) (p' : ℤ) (hp' : p' + 𝟙 ≐ p) (hf : K.d p' p ≫ f ≐ 𝟘)
+            → (to_single_mk {K = K} f h p' hp' hf).0 ≡ Cochain.to_single_mk f h
+        unfolding to_single_mk mk
+        to_single_mk-coe f h p' hp' hf = refl
 
-              e :
-                  {M N : CochainComplex 𝒞 ℤ} {m p q : ℤ} {h : p + m ≐ q}
-                  {a b : HomComplex-Cochain M N m}
-                  → a ≡ b
-                  → HomComplex-Cochain-v a p q h ≡ HomComplex-Cochain-v b p q h
-              e x = rw x refl
+        pub to_single_mk-postcomp :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X)
+            {n : ℤ} (h : p + n ≐ q) (p' : ℤ) (hp' : p' + 𝟙 ≐ p) (hf : K.d p' p ≫ f ≐ 𝟘) {X' : C}
+            (g : X ⟶⟨ 𝒞 ⟩ X')
+            → to_single_mk {K = K} (f ≫ g) h p' hp' (
+                unfold law in
+                in_eq (rw (rw Category.assoc at (Reassoc.eq-whisker' (out_eq hf) g), zero-comp)))
+              ≡ postcomp (to_single_mk f h p' hp' hf) (single_functor 𝒞 q $₁ g)
+        unfolding to_single_mk Cochain.comp mk postcomp
+        to_single_mk-postcomp f h p' hp' hf g = ext (Cochain.to_single_mk-postcomp f h g)
 
-              r :
-                  {M : CochainComplex 𝒞 ℤ}
-                  (φ : K ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ) ⟩ M ⇧⟨ has_shift C ⟩ n)
-                  (p : ℤ)
-                  → HomComplex-Cochain-v
-                      (⟦ equiv_hom_shift 𝒞 {K = K} {L = M} {n = n} ⟧ φ).0
-                      p
-                      (p + n)
-                      in_refl
-                    ≡ (⇓ φ).f p
-              r {M} φ p =
-                  e (
-                    ap (λ z. z.0) (equiv_hom_shift_apply φ)
-                    ∙ right_unshift-coe {L = M} _ n (in_eq (zero-add n)))
-                  ∙ Cochain.right_unshift-v {K = K} {L = M} _ n (in_eq (zero-add n)) p _ in_refl p
-                      (in_eq (add-zero p))
-                  ∙ ap₂ ◌≫◌ (e (of_hom-coe φ) ∙ Cochain.of_hom-v φ p) (eq_to_hom_refl _ in_refl)
-                  ∙ Category.comp-id _
+        pub to_single_mk-precomp-d-comp-eq-zero :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X) (p' : ℤ)
+            (hf : K.d p' p ≫ f ≐ 𝟘) {L : CochainComplex 𝒞 ℤ} (g : L ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ K)
+            → L.d p' p ≫ (⇓ g).f p ≫ f ≐ 𝟘
+        to_single_mk-precomp-d-comp-eq-zero f p' hf g =
+            in_eq (rw (← HomologicalComplex.Hom.comm_assoc, out_eq hf, comp-zero))
 
-          pub equiv_hom_shift_symm_postcomp :
-              {K L : CochainComplex 𝒞 ℤ} {n : ℤ} (z : HomComplex-Cocycle K L n)
-              {L' : CochainComplex 𝒞 ℤ} (g : L ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L')
-              → ⟦ AddEquiv.symm (equiv_hom_shift 𝒞 {K = K} {L = L'} {n = n}) ⟧ (postcomp z g)
-                ≡ ⟦ AddEquiv.symm (equiv_hom_shift 𝒞 {K = K} {L = L} {n = n}) ⟧ z
-                  ≫ shift_functor (CochainComplexᶜ 𝒞 ℤ) n $₁ g
-          equiv_hom_shift_symm_postcomp z g =
-              Injective.unfold (AddEquiv.injective (equiv_hom_shift 𝒞)) _ _ (
-                AddEquiv.apply_symm_apply _ _
-                ∙ sym (
-                    equiv_hom_shift-comp-shift _ g
-                    ∙ ap (λ w. postcomp w g) (AddEquiv.apply_symm_apply _ z)))
+        pub to_single_mk-precomp :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X)
+            {n : ℤ} (h : p + n ≐ q) (p' : ℤ) (hp' : p' + (# 1) ≐ p) (hf : K.d p' p ≫ f ≐ 𝟘)
+            {L : CochainComplex 𝒞 ℤ} (g : L ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ K)
+            → to_single_mk ((⇓ g).f p ≫ f) h p' hp' (to_single_mk-precomp-d-comp-eq-zero f p' hf g)
+              ≡ precomp (to_single_mk f h p' hp' hf) g
+        unfolding to_single_mk mk precomp
+        to_single_mk-precomp f h p' hp' hf g = ext (Cochain.to_single_mk-precomp f h g)
 
-          pub equiv_hom_shift-smul {μ} :
-              {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄
-              {K L : CochainComplex 𝒞 ℤ} {n : ℤ} (r : R)
-              (z : K ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L ⇧⟨ CochainComplex.shift 𝒞 ⟩ n)
-              → ⟦ equiv_hom_shift 𝒞 {K = K} {L = L} {n = n} ⟧ (r • z)
-                ≡ r • ⟦ equiv_hom_shift 𝒞 {K = K} {L = L} {n = n} ⟧ z
-          equiv_hom_shift-smul {n} r z = ext (
-              simp (equiv_hom_shift_apply, of_hom-smul, right_unshift-coe _ _ (in_eq (zero-add n)),
-                of_hom-coe, Cochain.right_unshift-smul _ _ (in_eq (zero-add n))))
+        pub to_single_mk_surjective :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {q n : ℤ}
+            (α : HomComplex-Cocycle K ((single_functor 𝒞 q).obj X) n) (p : ℤ) (h : p + n ≐ q)
+            (p' : ℤ) (hp' : p' + 𝟙 ≐ p)
+            → ∃₂ λ (f : K.X p ⟶⟨ 𝒞 ⟩ X) (hf : K.d p' p ≫ f ≐ 𝟘). to_single_mk f h p' hp' hf ≡ α
+        unfolding to_single_mk mk
+        to_single_mk_surjective {X} {K} {q} {n} α p h p' hp' =
+            obtain (Cochain.to_single_mk_surjective α.0 p h)
+              λ f hf. witness₂ f (in_eq (hd f hf)) (ext hf)
+          where
+            h3 : p' + (n + # 1) ≡ q
+            h3 = rw (add_comm n (# 1), ← add_assoc p', out_eq hp', out_eq h)
 
-          pub equiv_hom_shift_symm_smul {μ} :
-              {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄
-              {K L : CochainComplex 𝒞 ℤ} {n : ℤ} (r : R) (z : HomComplex-Cocycle K L n)
-              → ⟦ AddEquiv.symm (equiv_hom_shift 𝒞 {K = K} {L = L} {n = n}) ⟧ (r • z)
-                ≡ r • ⟦ AddEquiv.symm (equiv_hom_shift 𝒞 {K = K} {L = L} {n = n}) ⟧ z
-          equiv_hom_shift_symm_smul r z =
-              Injective.unfold (AddEquiv.injective (equiv_hom_shift 𝒞)) _ _ (
-                AddEquiv.apply_symm_apply _ _
-                ∙ sym
-                    (equiv_hom_shift-smul r _ ∙ ap (λ w'. r • w') (AddEquiv.apply_symm_apply _ z)))
+            hα : (f : K.X p ⟶⟨ 𝒞 ⟩ X)
+                → Cochain.to_single_mk f h ≡ α.0
+                → Cochain.to_single_mk {K = K} (K.d p' p ≫ f) (in_eq h3) ≡ 𝟘
+            hα f hf =
+                let k = Int.neg_one_pow (n + # 1) in
+                let T = Cochain.to_single_mk {K = K} (K.d p' p ≫ f) (in_eq h3) in
+                let e2 : k • (k • T) ≡ 𝟘 =
+                  ap (k •◌) (
+                    sym (Cochain.δ-to_single_mk f h (n + # 1) p' (in_eq h3))
+                    ∙ ap (δ n (n + # 1)) hf)
+                  ∙ sym (δ-Units-smul n (n + # 1) k α.0)
+                  ∙ sym (ap (δ n (n + # 1)) (coe-Units-smul α k))
+                  ∙ δ-eq-zero (k • α) (n + # 1) in
+                sym (one-smul (ℤ ˣ) T)
+                ∙ ap (◌• T) (sym (Int.Units-mul_self k))
+                ∙ sym (smul-smul k k T)
+                ∙ e2
 
-          pub left_shift_add_equiv-left_inv :
-              {K L : CochainComplex 𝒞 ℤ} (n a n' : ℤ) (hn' : n + a ≐ n')
-              (γ : HomComplex-Cocycle K L n)
-              → left_unshift (left_shift γ a n' hn') n hn' ≐ γ
-          unfolding left_shift left_unshift mk
-          left_shift_add_equiv-left_inv n a n' hn' γ =
-              in_eq (ext (Cochain.left_unshift-left_shift γ.0 a n' hn'))
+            hd : (f : K.X p ⟶⟨ 𝒞 ⟩ X) → Cochain.to_single_mk {K = K} f h ≡ α.0 → K.d p' p ≫ f ≡ 𝟘
+            hd f hf =
+                let e = Cochain.congr_v (hα f hf) p' q (in_eq h3) in
+                let instance ii =
+                  Iso.is_iso_inv (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X) in
+                (cancel_Mono (HomologicalComplex.single_obj_x_self 𝒞 (ComplexShape.up ℤ) q X).inv).0
+                  (sym (Cochain.to_single_mk-v {K = K} (K.d p' p ≫ f) (in_eq h3))
+                    ∙ e
+                    ∙ Cochain.zero-v {F = K} {G = (single_functor 𝒞 q).obj X} p' q (in_eq h3)
+                    ∙ sym zero-comp)
 
-          pub left_shift_add_equiv-right_inv :
-              {K L : CochainComplex 𝒞 ℤ} (n a n' : ℤ) (hn' : n + a ≐ n')
-              (γ : HomComplex-Cocycle (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n')
-              → left_shift (left_unshift {K = K} γ n hn') a n' hn' ≐ γ
-          unfolding left_shift left_unshift mk
-          left_shift_add_equiv-right_inv {K} n a n' hn' γ =
-              in_eq (ext (Cochain.left_shift-left_unshift {K = K} γ.0 n hn'))
+        pub to_single_mk-add :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ}
+            (f g : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q) (p' : ℤ) (hp' : p' + 𝟙 ≐ p)
+            (hf : K.d p' p ≫ f ≐ 𝟘) (hg : K.d p' p ≫ g ≐ 𝟘)
+            → to_single_mk {K = K} (f + g) h p' hp' (
+                unfold law in in_eq (simp (Preadditive.comp-add, out_eq hf, out_eq hg, add-zero _)))
+              ≡ to_single_mk f h p' hp' hf + to_single_mk g h p' hp' hg
+        unfolding to_single_mk mk
+        to_single_mk-add f g h p' hp' hf hg = ext (Cochain.to_single_mk-add f g h)
 
-        -- The additive equivalence `CochainComplex.HomComplex.Cocycle K L n ≃+
-        -- HomComplex-Cocycle (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n'` when `n + a ≡ n'`.
-        unfoldable pub left_shift_add_equiv {κ} :
-            (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ} (n a n' : ℤ)
-            (hn' : n + a ≐ n')
-            → let instance i𝒞 = 𝒞 in
-              HomComplex-Cocycle K L n ≃+ HomComplex-Cocycle (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n'
-        left_shift_add_equiv 𝒞 {K} {L} n a n' hn' =
-            let instance i𝒞 = 𝒞 in
-            let e : n + a ≡ n' = out_eq hn' in
-            record {
-              to_equiv =
-                  Equiv.mk {α = HomComplex-Cocycle K L n} ⦃cα = Subtype.coded⦄
-                    {β = HomComplex-Cocycle (K ⇧⟨ has_shift C ⟩ a) L n'} ⦃cβ = Subtype.coded⦄
-                    (λ γ. left_shift γ a n' hn') (λ γ. left_unshift γ n hn')
-                    (in_all (left_shift_add_equiv-left_inv n a n' hn'))
-                    (in_all (left_shift_add_equiv-right_inv {K = K} n a n' hn'));
-              map_add'' =
-                  unfold left_shift mk in
-                  λ γ γ'. in_eq (ext (Cochain.left_shift-add γ.0 γ'.0 a n' hn'));
-            }
+        pub to_single_mk-sub :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ}
+            (f g : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ} (h : p + n ≐ q) (p' : ℤ) (hp' : p' + # 1 ≐ p)
+            (hf : K.d p' p ≫ f ≐ 𝟘) (hg : K.d p' p ≫ g ≐ 𝟘)
+            → to_single_mk {K = K}
+                (f - g)
+                h p' hp'
+                (unfold law in in_eq (simp (Preadditive.comp-sub, out_eq hf, out_eq hg, sub_self)))
+              ≡ to_single_mk f h p' hp' hf - to_single_mk g h p' hp' hg
+        to_single_mk-sub {K} f g {n} h p' hp' hf hg = ext (
+            to_single_mk-coe (f - g) h p' hp'
+              (in_eq (simp (Preadditive.comp-sub, out_eq hf, out_eq hg, sub_self)))
+            ∙ Cochain.to_single_mk-sub f g h
+            ∙ sym (
+                AddSubgroup.coe-sub (cocycle _ _ n) (to_single_mk f h p' hp' hf)
+                  (to_single_mk g h p' hp' hg)
+                ∙ ap₂ ◌-◌ (to_single_mk-coe f h p' hp' hf) (to_single_mk-coe g h p' hp' hg)))
 
-        mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ}
-            (n a n' : ℤ) (hn' : n + a ≐ n') where
-          pub left_shift_add_equiv_symm_apply :
-              (γ : HomComplex-Cocycle (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ a) L n')
-              → ⟦ AddEquiv.symm (left_shift_add_equiv 𝒞 {K = K} {L = L} n a n' hn') ⟧ γ
-                ≡ left_unshift γ n hn'
-          unfolding AddEquiv.symm left_shift_add_equiv DFunLike.coe
-          left_shift_add_equiv_symm_apply γ = refl
+        pub to_single_mk-neg-d-comp-eq-zero :
+            {X : C} {K : CochainComplex 𝒞 ℤ} {p : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X) (p' : ℤ)
+            (hf : K.d p' p ≫ f ≐ 𝟘)
+            → K.d p' p ≫ (- f) ≐ 𝟘
+        to_single_mk-neg-d-comp-eq-zero {X} {K} f p' hf =
+            in_eq (simp (Preadditive.comp-neg, out_eq hf, the (neg-zero {G = K.X p' ⟶⟨ 𝒞 ⟩ X})))
 
-          pub left_shift_add_equiv_apply : (γ : HomComplex-Cocycle K L n)
-              → ⟦ left_shift_add_equiv 𝒞 {K = K} {L = L} n a n' hn' ⟧ γ ≡ left_shift γ a n' hn'
-          unfolding left_shift_add_equiv DFunLike.coe
-          left_shift_add_equiv_apply γ = refl
+        pub to_single_mk-neg :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X)
+            {n : ℤ} (h : p + n ≐ q) (p' : ℤ) (hp' : p' + 𝟙 ≐ p) (hf : K.d p' p ≫ f ≐ 𝟘)
+            → to_single_mk {K = K} (- f) h p' hp' (to_single_mk-neg-d-comp-eq-zero {K = K} f p' hf)
+              ≡ - to_single_mk f h p' hp' hf
+        to_single_mk-neg {K} {p} f {n} h p' hp' hf = ext (
+            to_single_mk-coe {K = K} (- f) h p' hp'
+              (to_single_mk-neg-d-comp-eq-zero {K = K} {p = p} f p' hf)
+            ∙ Cochain.to_single_mk-neg f h
+            ∙ sym (
+                AddSubgroup.coe-neg (cocycle _ _ n) (to_single_mk f h p' hp' hf)
+                ∙ ap -◌ (to_single_mk-coe {K = K} f h p' hp' hf)))
 
-        -- The additive equivalence `(K ⇧⟨ CochainComplex.shift 𝒞 ⟩ n ⟶⟨ HomologicalComplexᶜ 𝒞
-        -- (ComplexShape.up ℤ) ⟩ L) ≃+ HomComplex-Cocycle K L m` when `m + n ≡ 𝟘`.
-        unfoldable pub equiv_hom_shift' {κ} :
-            (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ} (n m : ℤ)
-            (h : m + n ≐ 𝟘)
-            → let instance i𝒞 = 𝒞 in
-              (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ n ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L)
-              ≃+ HomComplex-Cocycle K L m
-        equiv_hom_shift' 𝒞 {K} {L} n m h =
-            let instance i𝒞 = 𝒞 in
-            AddEquiv.trans (equiv_hom (K ⇧⟨ CochainComplex.shift 𝒞 ⟩ n) L)
-              (AddEquiv.symm (left_shift_add_equiv 𝒞 m n (# 0) h))
+        pub to_single_mk-smul {μ} :
+            ⦃zoC : HasZeroObject 𝒞⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃linRC : Linear R 𝒞⦄
+            {X : C} {K : CochainComplex 𝒞 ℤ} (r : R) {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X) {n : ℤ}
+            (h : p + n ≐ q) (p' : ℤ) (hp' : p' + 𝟙 ≐ p) (hf : K.d p' p ≫ f ≐ 𝟘)
+            → to_single_mk {K = K}
+                (r • f)
+                h p' hp'
+                (unfold law in in_eq (simp (Linear.comp-smul, out_eq hf, smul-zero _)))
+              ≡ r • to_single_mk f h p' hp' hf
+        to_single_mk-smul r f h p' hp' hf = ext (simp (to_single_mk-coe, Cochain.to_single_mk-smul))
 
-        mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {K L : CochainComplex 𝒞 ℤ} (n m : ℤ)
-            (h : m + n ≐ 𝟘) where
-          pub equiv_hom_shift'_apply :
-              (a : K ⇧⟨ CochainComplex.shift 𝒞 ⟩ n ⟶⟨ CochainComplexᶜ 𝒞 ℤ ⟩ L)
-              → ⟦ equiv_hom_shift' 𝒞 {K = K} {L = L} n m h ⟧ a ≡ left_unshift (of_hom a) m h
-          unfolding AddEquiv.symm AddEquiv.trans equiv_hom_shift' left_shift_add_equiv equiv_hom
-              DFunLike.coe Equiv.trans
-          equiv_hom_shift'_apply a = refl
+        pub to_single_mk-zero :
+            ⦃zoC : HasZeroObject 𝒞⦄ (X : C) (K : CochainComplex 𝒞 ℤ) {p q n : ℤ} (h : p + n ≐ q)
+            (p' : ℤ) (hp' : p' + 𝟙 ≐ p)
+            → to_single_mk {X = X} {K = K} 𝟘 {n = n} h p' hp' (unfold law in in_eq (rw comp-zero))
+              ≡ 𝟘
+        to_single_mk-zero X K {p} {q} {n} h p' hp' = ext (
+            to_single_mk-coe 𝟘 h p' hp' (in_eq comp-zero)
+            ∙ Cochain.to_single_mk-zero X K p q n h
+            ∙ sym (coe-zero K ((single_functor 𝒞 q).obj X) n))
 
-          pub equiv_hom_shift'_symm_apply : (a : HomComplex-Cocycle K L m)
-              → ⟦ AddEquiv.symm (equiv_hom_shift' 𝒞 {K = K} {L = L} n m h) ⟧ a
-                ≡ hom_of (left_shift a n 𝟘 h)
-          unfolding AddEquiv.symm AddEquiv.trans equiv_hom_shift' left_shift left_shift_add_equiv
-              equiv_hom DFunLike.coe Equiv.trans
-          equiv_hom_shift'_symm_apply a = refl
+        pub to_single_mk-mem-coboundaries_iff :
+            ⦃zoC : HasZeroObject 𝒞⦄ {X : C} {K : CochainComplex 𝒞 ℤ} {p q : ℤ} (f : K.X p ⟶⟨ 𝒞 ⟩ X)
+            {n : ℤ} (h : p + n ≐ q) (p' : ℤ) (hp' : p' + 𝟙 ≐ p) (hf : K.d p' p ≫ f ≐ 𝟘) (p'' : ℤ)
+            (hp'' : p + 𝟙 ≡ p'')
+            → to_single_mk {K = K} f h p' hp' hf ∈ coboundaries K ((single_functor 𝒞 q).obj X) n
+              ↔ ∃ λ (g : K.X p'' ⟶⟨ 𝒞 ⟩ X). K.d p p'' ≫ g ≡ f
+        to_single_mk-mem-coboundaries_iff {X} {K} {p} {q} f {n} h p' hp' hf p'' hp'' =
+            let u = Int.neg_one_pow n in
+            let c = to_single_mk-coe f h p' hp' hf in
+            Iff.trans (mem-coboundaries_iff _ (n - # 1) (sub-add_cancel n (# 1)))
+              (λ e. obtain e λ α hα.
+                  obtain (Cochain.to_single_mk_surjective α p'' (in_eq hq)) λ g hg. ∣ (u • g,
+                    inj (
+                      ap (λ x. Cochain.to_single_mk {K = K} x h)
+                        (Linear.comp-Units-smul (K.d p p'') u g)
+                      ∙ sym (smul_mk u (K.d p p'' ≫ g))
+                      ∙ sym (Cochain.δ-to_single_mk g (in_eq hq) n p h)
+                      ∙ ap (δ (n - # 1) n) hg
+                      ∙ hα
+                      ∙ c)) ∣₁,
+                λ e. obtain e λ g hg. ∣ (u • Cochain.to_single_mk {K = K} g (in_eq hq),
+                  δ-Units-smul (n - # 1) n u _
+                    ∙ ap (u •◌) (Cochain.δ-to_single_mk g (in_eq hq) n p h)
+                    ∙ smul-smul u u _
+                    ∙ ap (◌• Cochain.to_single_mk {K = K} (K.d p p'' ≫ g) h) (Int.Units-mul_self u)
+                    ∙ one-smul (ℤ ˣ) _
+                    ∙ ap (λ x. Cochain.to_single_mk {K = K} x h) hg
+                    ∙ sym c) ∣₁)
+          where
+            hq : p'' + (n - # 1) ≡ q
+            hq = rw (← (out_eq h), ← hp'') (by_ring (reify terms) tt)
+
+            inj : {a b : K.X p ⟶⟨ 𝒞 ⟩ X}
+                → Cochain.to_single_mk {K = K} a h ≡ Cochain.to_single_mk {K = K} b h
+                → a ≡ b
+            inj {a} {b} e =
+                let i = AddEquiv.injective (AddEquiv.symm
+                    (Cochain.to_single_equiv 𝒞 {X = X} {K = K} h)) in
+                unfold AddEquiv.symm Cochain.to_single_equiv DFunLike.coe in
+                Injective.unfold i a b e
+
+            smul_mk : (u : ℤ ˣ) (a : K.X p ⟶⟨ 𝒞 ⟩ X)
+                → u • Cochain.to_single_mk {K = K} a h ≡ Cochain.to_single_mk {K = K} (u • a) h
+            smul_mk u a =
+                let e =
+                  map-zsmul-unit {M = K.X p ⟶⟨ 𝒞 ⟩ X}
+                    {N = HomComplex-Cochain K ((single_functor 𝒞 q).obj X) n}
+                    (AddEquiv.symm (Cochain.to_single_equiv 𝒞 {X = X} {K = K} h)) u a in
+                unfold AddEquiv.symm Cochain.to_single_equiv DFunLike.coe in sym e
 
 -- ── rulesets
-pub ruleset simps = (CochainComplex.HomComplex.Cochain.left_unshift-left_shift,
-    CochainComplex.HomComplex.Cochain.left_shift-left_unshift,
-    CochainComplex.HomComplex.Cochain.left_shift-add,
-    CochainComplex.HomComplex.Cochain.left_shift-zero,
-    CochainComplex.HomComplex.Cochain.left_shift_add_equiv_apply,
-    CochainComplex.HomComplex.Cochain.left_shift-smul,
-    CochainComplex.HomComplex.Cochain.left_unshift-smul,
-    CochainComplex.HomComplex.Cochain.left_unshift-Units-smul,
-    CochainComplex.HomComplex.Cochain.left_unshift-zero,
-    CochainComplex.HomComplex.Cocycle.left_unshift-coe,
-    CochainComplex.HomComplex.Cocycle.left_shift-coe,
-    CochainComplex.HomComplex.Cocycle.left_shift_add_equiv_symm_apply,
-    CochainComplex.HomComplex.Cochain.right_unshift-right_shift,
-    CochainComplex.HomComplex.Cochain.right_shift-right_unshift,
-    CochainComplex.HomComplex.Cochain.right_shift-add,
-    CochainComplex.HomComplex.Cochain.right_shift_add_equiv_apply,
-    CochainComplex.HomComplex.Cochain.right_shift-smul, CochainComplex.HomComplex.Cochain.shift-add,
-    CochainComplex.HomComplex.Cochain.shift-zero, CochainComplex.HomComplex.Cochain.δ-shift,
-    CochainComplex.HomComplex.Cocycle.shift-coe, CochainComplex.HomComplex.Cochain.left_unshift-add,
-    CochainComplex.HomComplex.Cochain.right_shift-zero,
-    CochainComplex.HomComplex.Cochain.right_unshift-smul,
-    CochainComplex.HomComplex.Cochain.right_unshift-Units-smul,
-    CochainComplex.HomComplex.Cochain.right_unshift-zero,
-    CochainComplex.HomComplex.Cocycle.right_unshift-coe,
-    CochainComplex.HomComplex.Cocycle.right_shift-coe,
-    CochainComplex.HomComplex.Cocycle.right_shift_add_equiv_symm_apply,
-    CochainComplex.HomComplex.Cochain.right_shift-neg,
-    CochainComplex.HomComplex.Cochain.left_shift-neg,
-    CochainComplex.HomComplex.Cochain.shift_add_hom_apply,
-    CochainComplex.HomComplex.Cochain.shift-smul,
-    CochainComplex.HomComplex.Cochain.shift_linear_map_apply,
-    CochainComplex.HomComplex.Cochain.right_unshift-neg,
-    CochainComplex.HomComplex.Cochain.shift-Units-smul,
-    CochainComplex.HomComplex.Cochain.left_shift-comp-zero-Cochain,
-    CochainComplex.HomComplex.Cochain.left_shift_linear_equiv_apply,
-    CochainComplex.HomComplex.Cochain.left_unshift-neg, CochainComplex.HomComplex.Cochain.shift-neg,
-    CochainComplex.HomComplex.Cochain.right_shift_linear_equiv_symm_apply,
-    CochainComplex.HomComplex.Cochain.right_shift-Units-smul,
-    CochainComplex.HomComplex.Cocycle.right_shift_add_equiv_apply,
-    CochainComplex.HomComplex.Cochain.left_shift-Units-smul,
-    CochainComplex.HomComplex.Cochain.left_shift_linear_equiv_symm_apply,
-    CochainComplex.HomComplex.Cochain.right_shift_linear_equiv_apply,
-    CochainComplex.HomComplex.Cochain.right_shift_add_equiv_symm_apply,
-    CochainComplex.HomComplex.Cocycle.equiv_hom_shift-smul,
-    CochainComplex.HomComplex.Cocycle.equiv_hom_shift_symm_smul,
-    CochainComplex.HomComplex.Cochain.right_unshift-add,
-    CochainComplex.HomComplex.Cochain.left_shift_add_equiv_symm_apply,
-    CochainComplex.HomComplex.Cocycle.left_shift_add_equiv_apply)
+pub ruleset simps = (CochainComplex.HomComplex.Cochain.from_single_mk-v,
+    CochainComplex.HomComplex.Cochain.from_single_mk-add,
+    CochainComplex.HomComplex.Cochain.to_single_mk-v,
+    CochainComplex.HomComplex.Cochain.to_single_equiv-smul,
+    CochainComplex.HomComplex.Cochain.to_single_linear_equiv_apply,
+    CochainComplex.HomComplex.Cochain.to_single_mk-zero,
+    CochainComplex.HomComplex.Cochain.from_single_mk-zero,
+    CochainComplex.HomComplex.Cochain.to_single_mk-add,
+    CochainComplex.HomComplex.Cocycle.to_single_mk-coe,
+    CochainComplex.HomComplex.Cochain.to_single_mk-neg,
+    CochainComplex.HomComplex.Cocycle.from_single_mk-coe,
+    CochainComplex.HomComplex.Cocycle.to_single_mk-zero,
+    CochainComplex.HomComplex.Cocycle.from_single_mk-zero,
+    CochainComplex.HomComplex.Cochain.from_single_equiv-smul,
+    CochainComplex.HomComplex.Cochain.from_single_linear_equiv_apply,
+    CochainComplex.HomComplex.Cochain.to_single_mk-sub,
+    CochainComplex.HomComplex.Cochain.from_single_mk-neg,
+    CochainComplex.HomComplex.Cochain.from_single_mk-sub,
+    CochainComplex.HomComplex.Cochain.to_single_mk-to_single_equiv,
+    CochainComplex.HomComplex.Cochain.to_single_equiv-to_single_mk,
+    CochainComplex.HomComplex.Cochain.from_single_equiv-from_single_mk,
+    CochainComplex.HomComplex.Cochain.to_single_linear_equiv_symm_apply,
+    CochainComplex.HomComplex.Cochain.from_single_mk-from_single_equiv,
+    CochainComplex.HomComplex.Cochain.from_single_linear_equiv_symm_apply)

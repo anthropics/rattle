@@ -1,54 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a type here holds one impl, but a bound or a `dyn` leads to another; try starting the callee's bounds with the type's own, or replacing the type's bound with a parameter for each associated type
+  --> held_impls.rt:39:15
+   |
+39 |     sower.sow(packet);
+   |               ^^^^^^
 
-//! A type holds the impl of its parameter's bound, so another route to that impl is refused.
+error: a type here holds one impl, but a bound or a `dyn` leads to another; try starting the callee's bounds with the type's own, or replacing the type's bound with a parameter for each associated type
+  --> held_impls.rt:44:5
+   |
+44 |     waterer.water(plot);
+   |     ^^^^^^^^^^^^^^^^^^^
 
-trait Plant {
-    type Seed;
-}
+error: a type here holds one impl, but a bound or a `dyn` leads to another; try starting the callee's bounds with the type's own, or replacing the type's bound with a parameter for each associated type
+  --> held_impls.rt:49:5
+   |
+49 |     parent.label(packet);
+   |     ^^^^^^^^^^^^^^^^^^^^
 
-struct Packet<P: Plant> {
-    seed: P::Seed,
-}
+error: expected `Packet<Q>`, found `Packet<P>`
+  --> held_impls.rt:53:5
+   |
+53 |     packet
+   |     ^^^^^^
 
-trait Bed<P: Plant> {
-    type Soil;
-}
-
-struct Plot<P: Plant, B: Bed<P>> {
-    packet: Packet<P>,
-    soil: B::Soil,
-}
-
-trait Sower<P: Plant> {
-    fn sow(&self, packet: &Packet<P>);
-}
-
-trait Waterer<P: Plant, B: Bed<P>> {
-    fn water(&self, plot: &Plot<P, B>);
-}
-
-trait Cutting {
-    type Parent: Plant + Cutting<Parent = Self::Parent>;
-
-    fn label(&self, packet: &Packet<Self::Parent>);
-}
-
-// The impl that the `dyn` hides chose its own `P: Plant`.
-fn sow_by_object<P: Plant>(sower: &dyn Sower<P>, packet: &Packet<P>) {
-    sower.sow(packet);
-}
-
-// The call goes through an argument whose trait repeats both bounds.
-fn water_by_argument<P: Plant, B: Bed<P>>(waterer: &impl Waterer<P, B>, plot: &Plot<P, B>) {
-    waterer.water(plot);
-}
-
-// The call goes through an associated type that is its own parent.
-fn label_by_parent<C: Cutting>(parent: &C::Parent, packet: &Packet<C::Parent>) {
-    parent.label(packet);
-}
-
-fn repack<P: Plant, Q: Plant>(packet: Packet<P>) -> Packet<Q> {
-    packet
-}
+found 4 errors

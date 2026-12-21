@@ -1,18 +1,17 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/extension-types.md §12, "The type of a stuck term", the row `n.f`: the type of `f` in the telescope of `ty(n)`, each
--- earlier field `g` standing for `n.g`.
+-- The type of e @ 0 1 is the family at 0 and 1 (docs/kernel/extension-types.md, section 12).
 
-second : (A : Type 0) (r : (x : A) × Path A x x) → Path A (r.1 @ 0) r.0
-second = λ A r. ⟨_⟩ r.0
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-third : (A : Type 0) (r : {x : A; y : A; p : Path A x y}) → Path A (r.p @ 1) r.y
-third = λ A r. ⟨_⟩ r.y
+data Empty : Type 0 where
 
-nested : (A : Type 0) (r : {q : {x : A; y : A}; p : Path A q.x q.y}) → Path A (r.p @ 0) r.q.x
-nested = λ A r. ⟨_⟩ r.q.x
+data Bool : Type 0 where
+  tt : Bool
+  ff : Bool
 
--- the record is itself a field's value at a stuck application
-under-an-application : (A : Type 0) (f : A → (x : A) × Path A x x) (a : A) → Path A ((f a).1 @ 1) (f a).0
-under-an-application = λ A f a. ⟨_⟩ (f a).0
+row : (a b : ℕ) (p : Path ℕ a b) (e : Ext (i j. Path ℕ (p @ i) (p @ j)) []) → Path ℕ ((e @ 0 1) @ 0) a
+row = λ a b p e. ⟨_⟩ a

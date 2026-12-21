@@ -1,45 +1,89 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= 01 02 02 01 02 01 01 05 02 08 99 01 02 returns 0
+//= returns 0
 
-mod support;
-use support::*;
+use core::cell::UnsafeCell;
+use core::mem::MaybeUninit;
 
-fn a() {
-    f3(L(1), L(2).get(), if y() { return } else { 0 });
+#[derive(Clone, Copy)]
+struct Small(u8);
+
+impl Small {
+    const fn get(&self) -> u8 {
+        self.0
+    }
 }
-fn b() {
-    f3(L(1), L(2).get(), if y() { return } else { 0 })
+
+const COUNTED: [u8; 3] = {
+    let mut all = [0u8; 3];
+    let mut index = 0;
+    while index < 3 {
+        all[index] = Small(index as u8 + 1).get();
+        index += 1;
+    }
+    all
+};
+
+#[derive(Drop)]
+struct Owned(u64);
+
+const OWNED: Owned = Owned(7);
+const PAIR: (u64, u64) = (3, 4);
+const ROW: [u64; 2] = [5, 6];
+const BUILT: &[u8; 2] = &{
+    let first = 8;
+    [first, 9]
+};
+
+fn owned() -> &'static Owned {
+    &OWNED
 }
-fn c() {
-    let k = |_a: L, _b: u32, _c: u32| {};
-    k(L(1), L(2).get(), if y() { return } else { 0 })
+
+fn fields() -> &'static [u64] {
+    &[PAIR.0, PAIR.1]
 }
-fn d() {
-    let l = L(5);
-    let k = |_a: L, _c: u32| eat(l);
-    k(L(1), if y() { return } else { 0 });
+
+fn elements() -> &'static [u64] {
+    &[ROW[1], ROW[0]]
 }
-fn t() {
-    a();
-    b();
-    c();
-    d();
-    let mut x = 1u32;
-    say(x + {
-        x = 5;
-        1
-    });
-    x += {
-        x = 7;
-        1
-    };
-    say(x);
-    let s = S { n: 3, b: L(2), a: L(1) };
-    end();
+
+const ROOM: MaybeUninit<UnsafeCell<u64>> = MaybeUninit::uninit();
+
+/// Each call has a cell of its own, so this returns its argument.
+fn through_a_cell(depth: u64) -> u64 {
+    let room = &ROOM;
+    let cell = room.as_ptr() as *mut u64;
+    unsafe { *cell = depth };
+    if depth > 0 {
+        through_a_cell(depth - 1);
+    }
+    unsafe { *cell }
 }
+
+fn overwrite(value: u64) -> u64 {
+    let all = [value; 32];
+    all[3]
+}
+
 fn main() -> u8 {
-    t();
-    0
+    let (one, two, three) = (owned(), fields(), elements());
+    overwrite(99);
+
+    let holds = [
+        COUNTED[2] == 3,
+        one.0 == 7,
+        two[0] == 3,
+        three[0] == 6,
+        BUILT[0] == 8,
+        through_a_cell(1) == 1,
+    ];
+    let (mut wrong, mut bit) = (0, 1);
+    for it in holds {
+        if !it {
+            wrong |= bit;
+        }
+        bit *= 2;
+    }
+    wrong
 }

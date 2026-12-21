@@ -1,149 +1,232 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same proof of `put`, where the option's tag is in a box's pointer.
---
---     *through(Box::new(1), Box::new(2))
-mod Boxed {𝓁} where
+-- The interface of a library that the typing rules alone prove. Each function keeps whatever
+-- guarantees its callees keep.
+mod Library {𝓁} where
+from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleContracts.Crate {𝓁} use Crate, Proved, Sees, crate, declares, known_from, no_exports
-from RattleContracts.Forms.RunsMain {0, 𝓁} use RunsMain
-from RattleContracts.Main {𝓁} use Executable, IsAdequate, program_for
-from RattleContracts.Safe {𝓁} use by_typing
-from RattleContracts.Safe.Borrows {𝓁} use scalar_is
-from RattleContracts.Safe.Control {𝓁} use applying, concluding, giving_back
-from RattleContracts.Safe.TypingContext {𝓁} use a_scalar, no_rows, row, showing, ◌plus◌
-from RattleContracts.Theorem {𝓁} use AllLinkable, apart, no_more, ◌&◌
-from RattleContractsTests.Memory.Heap.Closing {𝓁} use OverHeap, passes_with_heap, with_heap
-from RattleContractsTests.Memory.Heap.Interface {𝓁} use
-    Box, box_exports, box_new_declared, into_inner_declared, plainly_boxes, plainly_covers,
-    plain_heap
-from RattleContractsTests.Queue.Mir.Ids use box_into_inner_id, box_new_id, box_type, drop_for_u8_id
-from RattleContractsTests.Support.Harness {𝓁} use typed_main, status_is, executable, runs_to_the_end
-from RattleContractsTests.Support.Status use IsStatus
-from RattleContractsTests.Support.Targets use little64
-from RattleContractsTests.Types.SafeCode.App {𝓁} use
-    app_crate, app_exports, app_proved, byte_value, returns_byte, through_declared
-from RattleContractsTests.Types.SafeCode.Library {𝓁} use Byte, callee, option_of
-from RattleContractsTests.Types.SafeCode.LibraryProof {𝓁} use
-    library_cost, library_crate, library_proved, public_library
-from RattleLanguage.Syntax use
-    Function, Ty, call, constant, copy, function, generic, impl_term, known, named_term, return,
-    skip, type_term, u8, ◌⨾◌
-from RattleLanguage.Types use no_args, witness_of
-from RattleLanguage.Value use Callee
-from RattleMachineTests.Build use generic_fn, over
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Formula {𝓁} use Row
-from RattleOwnership.Model use number
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleContracts.Bounds {𝓁} use has_method
+from RattleContracts.Crate {𝓁} use Exports, Sees, no_exports
+from RattleContracts.Opaque {𝓁} use Exceeds, Supports
+from RattleContracts.Witness {𝓁} use drops, fended, fn_mut_contract
+from RattleLanguage.Syntax use Ty, default_repr, generic, named_term, u8
+from RattleLanguage.Types use Concrete, Declarations, instance_of, next_arg, no_args
+from RattleLanguage.Value use Callee, Value
+from RattleMachineTests.Build use over
+from RattleOwnership.Builtin {𝓁} use Mut, Ref, Scalar, represented_by
+from RattleOwnership.Formula {𝓁} use Bound, Row, fown, ftracks, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fsome
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Model use Model, nil, number, pair, right_of
+from RattleOwnership.Name {𝓁} use Name, Subtype, concrete_of, item, sub_args, sub_nothing
+from RattleOwnership.Needs use Dropping, Needs
+from RattleOwnership.References use mut, reference, variant
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Statements.Symbolic use directly
+from RattleOwnership.Values use HasVariants, or_else, unit_type
+from RattleSep.Places.Typing use declared_variants
+from RattleSpecs.Bounds {𝓁} use provided
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
-from RattleSpecs.Proofs.SepScript {𝓁} use ◌>>=◌, ◌>>◌
-from RattleSpecs.Witness {𝓁} use any_caller
-from RattleTriples.Fold use partial_fold
-from RattleTriples.Measure use Cost
-from std.Bool use true
-from std.List use [], ◌∷◌
-from std.Option use some
-from std.Path use refl, ◌≡◌
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
+from RattleTriples.Measure use Cost, no_calls
+from RattleTypes.Builtin {𝓁} use Data
+from RattleTypes.Builtin.Mutable {𝓁} use only_part
+from RattleTypes.Builtin.Owned {𝓁} use Represented, sub_data
+from RattleTypes.Formula {𝓁} use ffollows
+from RattleTypes.Name {𝓁} use same_concrete
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌≡◌
 
-abbrev boxed_main : Function
-boxed_main =
-    generic_fn
-      (over 0 [ type_term (Ty.int u8), named_term box_type [ 0 ], impl_term drop_for_u8_id [] ]) []
-      (Ty.int u8) [ generic 1, generic 1, Ty.int u8 ]
-      λ old new result.
-        call old (function box_new_id [ known 0, known 2 ]) [ constant (Ty.int u8) 1 ]
-        ⨾ call new (function box_new_id [ known 0, known 2 ]) [ constant (Ty.int u8) 2 ]
-        ⨾ call new (function 313 [ known 1 ]) [ copy old, copy new ]
-        ⨾ call result (function box_into_inner_id [ known 0, known 2 ]) [ copy new ]
-        ⨾ return (copy result)
-        ⨾ skip
+abbrev pub Byte : Name
+Byte = Scalar (Ty.int u8)
 
-pub data BoxedDeclares : Callee → Row → Type (𝓁 + 1) where
-  boxed_main_declared :
-      BoxedDeclares (callee 315 []) (row_of (returns_byte (any_caller partial_fold) 2))
+abbrev pub callee : (id : ℕ) → List Concrete → Callee
+callee id generic_args = record { id = id; generic_args = generic_args }
 
-abbrev pub boxed_crate : Crate
-boxed_crate =
-    crate (record no_exports { specs = one_triple_each BoxedDeclares }) [ (315, boxed_main) ]
+-- ---- enum Option<T> { None, Some(T) }
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {box_cost : Cost}
-    (boxes : Sees (box_exports plain_heap box_cost)) {cost : Cost}
-    (app : Sees (app_exports cost)) where
-  pub boxed_proved : Proved boxed_crate
-  boxed_proved _ _ boxed_main_declared =
-      by_typing boxed_main [] (returns_byte (any_caller partial_fold) 2) (known_from boxes) refl
-        refl []
-        λ _ τ t _ suits. do
-          let instance calm : t.owes ≡ [] = suits.0
-          let glue = witness_of drop_for_u8_id no_args
-          let new =
-              declares boxes (box_new_declared Byte glue (any_caller partial_fold) plainly_boxes)
-          _ ←
-              applying directly new (number 1, _) refl ⊑_static suits _
-                (a_scalar (byte_value 1) refl) [ "old" ]
-          _ ←
-              applying directly new (number 2, _) refl ⊑_static suits _
-                (a_scalar (byte_value 2) refl) [ "new" ]
-          _ ←
-              applying directly (declares app (through_declared (Box Byte)))
-                (number 1, number 2, _, _) refl ⊑_static (tt, tt) _ (row "old" plus row "new")
-                [ "new" ]
-          _ ←
-              applying directly
-                (declares boxes
-                  (into_inner_declared Byte glue (any_caller partial_fold) plainly_covers))
-                (number 2, _) refl ⊑_static suits _ (row "new") [ "result" ]
-          is_two ← scalar_is (row "result")
-          giving_back refl
-          concluding refl (showing is_two no_rows)
+abbrev pub option_of : Concrete → Concrete
+option_of c = instance_of 300 (next_arg c no_args)
 
-abbrev pub boxing : Executable
-boxing =
-    executable little64 [ library_crate, app_crate library_cost, boxed_crate ] 315
-      (concrete_of Byte) partial_fold (IsStatus 2)
+abbrev pub Maybe : Name → Name
+Maybe T = Data (option_of (concrete_of T)) [ [], [ T ] ]
 
-proof : ⦃R : Resources⦄ ⦃S : Setting⦄
-    → OverHeap boxing
-    → AllLinkable boxing.crates × RunsMain (with_heap boxing)
-proof heap =
-    ((apart (heap.sees.0 & no_more)
-          λ R S runtime exports. library_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ exports,
-        (apart (public_library heap.sees.0 & heap.sees.1.0 & no_more)
-          λ R S runtime exports exports_2.
-            app_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ exports exports_2,
-        (apart (heap.boxes & heap.sees.1.0 & no_more) λ R S runtime boxes exports.
-          boxed_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ boxes exports,
-        tt))),
-      typed_main (declares heap.sees.1.1.0 boxed_main_declared) (λ _. tt) (λ _. refl)
-        (λ _. ((refl, tt), itself)) λ _ _. status_is 2)
+abbrev pub maybe : Option Model → Model
+maybe none = variant 0 []
+maybe (some x) = variant 1 [ x ]
 
-pub boxed_correct : IsAdequate (with_heap boxing)
-boxed_correct = passes_with_heap boxing (record {
-  impls = [];
-  has_impls = (refl, refl);
-  chip = little64;
-  checks = refl;
-  loads = λ _. refl;
-  proof = λ ⦃R⦄ ⦃S⦄ over _. proof over;
-})
+-- ---- struct Two<T>(Option<T>, Option<T>), a container whose model is the list of its items
 
-pub one_word :
-    RattleLanguage.Options.bind
-      (RattleLanguage.Layout.layout_of
-        (program_for (with_heap boxing)).declarations
-        (option_of (concrete_of (Box Byte))))
-      (λ layout. some layout.size)
-    ≡ some 8
-one_word = refl
+abbrev pub two_of : Concrete → Concrete
+two_of c = instance_of 301 (next_arg c no_args)
 
-it_runs : runs_to_the_end (with_heap boxing) ≡ true
-it_runs = refl
+abbrev pub Two : Name → Name
+Two T = item (two_of (concrete_of T)) 301 T
+
+abbrev pub TwoFields : Name → Name
+TwoFields T = Data (two_of (concrete_of T)) [ [ Maybe T, Maybe T ] ]
+
+abbrev pub pushed : Option Model → Model → Model
+pushed none rest = rest
+pushed (some x) rest = pair x rest
+
+abbrev pub HasItems : (items fields : Model) → Type 0
+HasItems items fields =
+    (a b : Option Model) × (pushed a (pushed b nil) ≡ items)
+    × (variant 0 [ maybe a, maybe b ] ≡ fields)
+
+abbrev pub next_item : Model → Option Model
+next_item (pair x _) = some x
+next_item (number _) = none
+
+abbrev pub folded : (Model → Model → Model) → (items state : Model) → Model
+folded step (pair x rest) state = folded step rest (step state x)
+folded step (number _) state = state
+
+-- ---- Functions
+
+abbrev pub put_result : Option Model → Model → Option Model × Model
+put_result none x = (none, x)
+put_result (some old) x = (some x, old)
+
+-- What `drain`'s caller says of its closure.
+pub record Consumer : Type (𝓁 + 1) where
+  pub type : Name
+  pub glue : Concrete
+  pub witness : Concrete
+  pub step : (state item : Model) → Model
+  pub needs : Needs
+  pub drop : Dropping
+
+mod _ ⦃D : Declarations⦄ where
+  -- fn replace<T>(place: &'κ mut T, new: T) -> T
+  abbrev pub replace_contract : Name → Lifetime → Needs → Contract
+  replace_contract T κ needs =
+      contract [ reference, concrete_of T ] (concrete_of T)
+        ((γ : ℕ) × (old new : Model) × Value × Value) (λ g. [ g.3, g.4 ]) (λ _. needs) (λ _. κ)
+        (λ g. fown (Mut κ T) (mut g.0 g.1) g.3 ⋆ fown T g.2 g.4)
+        λ g result. fown T g.1 result ⋆ ftracks g.0 g.2
+
+  -- fn put<T>(o: &'κ mut Option<T>, x: T) -> T
+  abbrev pub put_contract : Name → Lifetime → Needs → Option Model → Contract
+  put_contract T κ needs o =
+      contract [ reference, concrete_of T ] (concrete_of T) (ℕ × Model × Value × Value)
+        (λ g. [ g.2, g.3 ]) (λ _. needs) (λ _. κ)
+        (λ g. fown (Mut κ (Maybe T)) (mut g.0 (maybe o)) g.2 ⋆ fown T g.1 g.3)
+        λ g result. fown T (put_result o g.1).1 result ⋆ ftracks g.0 (maybe (put_result o g.1).0)
+
+  -- fn or_zero(o: &'κ mut Option<u8>) -> &'κ mut u8
+  abbrev pub or_zero_contract : Lifetime → Needs → Option Model → Contract
+  or_zero_contract κ needs o =
+      contract [ reference ] reference (ℕ × Value) (λ g. [ g.1 ]) (λ _. needs) (λ _. κ)
+        (λ g. fown (Mut κ (Maybe Byte)) (mut g.0 (maybe o)) g.1)
+        λ g result. fsome ℕ λ ε.
+          fown (Mut κ Byte) (mut ε (or_else nil o)) result
+          ⋆ ffollows g.0 [ ε ] λ xs. maybe (some (only_part xs))
+
+  -- fn get_or_zero(o: &'κ Option<u8>) -> u8
+  abbrev pub get_contract : Lifetime → Needs → Option Model → Contract
+  get_contract κ needs o =
+      contract [ reference ] (concrete_of Byte) Value (λ v. [ v ]) (λ _. needs) (λ _. κ)
+        (fown (Ref κ (Maybe Byte)) (maybe o)) λ _. fown Byte (or_else nil o)
+
+  -- fn pop(&'κ mut self) -> Option<T>
+  abbrev pub pop_contract : Name → Lifetime → Needs → Contract
+  pop_contract T κ needs =
+      contract [ reference ] (concrete_of (Maybe T)) (ℕ × Model × Value) (λ g. [ g.2 ]) (λ _. needs)
+        (λ _. κ) (λ g. fown (Mut κ (Two T)) (mut g.0 g.1) g.2)
+        λ g result. fown (Maybe T) (maybe (next_item g.1)) result ⋆ ftracks g.0 (right_of g.1)
+
+  -- FnMut(T), at a closure's model and an item's
+  abbrev pub consumer : Name → Lifetime → Needs → Contract
+  consumer T κ needs =
+      contract [ concrete_of T ] unit_type (Model × Model × Value) (λ g. [ g.2 ]) (λ _. needs)
+        (λ _. κ) (λ g. fown T g.1 g.2) λ _ _. ftrue
+
+  abbrev pub consume_contract : Name → Lifetime → Consumer → Contract
+  consume_contract T κ F =
+      fn_mut_contract F.type (consumer T κ F.needs) (λ g. g.0) λ g _ state. F.step g.0 g.1 ≡ state
+
+  abbrev pub drain_bounds : Name → Lifetime → Consumer → List Bound
+  drain_bounds T κ F =
+      [ drops F.glue F.type κ F.drop, has_method F.witness 5 0 (consume_contract T κ F) ]
+
+  -- fn drain<T, F: FnMut(T) + Drop>(v: &'κ mut Two<T>, mut f: F)
+  abbrev pub drain_contract : Name → Lifetime → Consumer → Needs → Contract
+  drain_contract T κ F needs =
+      contract [ reference, concrete_of F.type ] unit_type
+        ((γ : ℕ) × (items state : Model) × Value × Value) (λ g. [ g.3, g.4 ]) (λ _. needs) (λ _. κ)
+        (λ g. fown (Mut κ (Two T)) (mut g.0 g.1) g.3 ⋆ fown F.type g.2 g.4)
+        λ g _. (fsome ℕ λ n. ftracks g.0 (number n)) ⋆ fended (F.drop.ends (folded F.step g.1 g.2))
+
+  -- A client is proved for any cost. The floor is what it costs to make no callback.
+  pub data LibraryDeclares (cost : Cost) : Callee → Row → Type (𝓁 + 1) where
+    replace_declared : (T : Name) (κ : Lifetime) {needs : Needs}
+        → Exceeds (cost no_calls) needs
+        → LibraryDeclares cost (callee 300 [ concrete_of T ]) (row_of (replace_contract T κ needs))
+    put_declared : (T : Name) (κ : Lifetime) (o : Option Model) {needs : Needs}
+        → Exceeds (cost no_calls) needs
+        → LibraryDeclares cost (callee 301 [ concrete_of T ]) (row_of (put_contract T κ needs o))
+    or_zero_declared : (κ : Lifetime) (o : Option Model) {needs : Needs}
+        → Exceeds (cost no_calls) needs
+        → LibraryDeclares cost (callee 302 []) (row_of (or_zero_contract κ needs o))
+    get_declared : (κ : Lifetime) (o : Option Model) {needs : Needs}
+        → Exceeds (cost no_calls) needs
+        → LibraryDeclares cost (callee 303 []) (row_of (get_contract κ needs o))
+    pop_declared : (T : Name) (κ : Lifetime) {needs : Needs}
+        → Exceeds (cost no_calls) needs
+        → LibraryDeclares cost (callee 304 [ concrete_of T ]) (row_of (pop_contract T κ needs))
+    drain_declared : (T : Name) (κ : Lifetime) (F : Consumer) {needs : Needs}
+        → Exceeds (cost no_calls) needs
+        → Supports cost needs F.needs
+        → ((state : Model) → Supports cost needs (F.drop.needs state))
+        → LibraryDeclares cost
+            (callee 305 [ concrete_of T, concrete_of F.type, F.glue, F.witness ])
+            (provided (drain_bounds T κ F) (row_of (drain_contract T κ F needs)))
+
+abbrev pub library_exports : Cost → Exports
+library_exports cost = record no_exports {
+  types = [
+    (300,
+        record {
+          generics = over 1 [];
+          variants = [ [], [ generic 0 ] ];
+          repr = default_repr;
+          hides_niche = false;
+        }),
+    (301,
+        record {
+          generics = over 1 [ named_term 300 [ 0 ] ];
+          variants = [ [ generic 1, generic 1 ] ];
+          repr = default_repr;
+          hides_niche = false;
+        }),
+  ];
+  definitions = [ (301, λ T. represented_by (TwoFields T) HasItems) ];
+  specs = one_triple_each (LibraryDeclares cost);
+}
+
+pub sub_maybe : {T U : Name} → Subtype T U → Subtype (Maybe T) (Maybe U)
+sub_maybe s =
+    sub_data (ap option_of (same_concrete s))
+      (sub_args sub_nothing (sub_args (sub_args s sub_nothing) sub_nothing))
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {cost : Cost} (library : Sees (library_exports cost)) where
+  pub option_variants : (c : Concrete) → HasVariants (option_of c) false [ [], [ c ] ]
+  option_variants c = declared_variants (library.has_types 300 _ refl) (next_arg c no_args) refl
+
+  pub two_variants : (c : Concrete) → HasVariants (two_of c) false [ [ option_of c, option_of c ] ]
+  two_variants c = declared_variants (library.has_types 301 _ refl) (next_arg c no_args) refl
+
+  pub two_represented : (T : Name) → Represented 301 TwoFields (λ _. HasItems) T
+  two_represented T = record {
+    defines = library.defines refl;
+    varies = λ _ _ _ s.
+        sub_data (ap two_of (same_concrete s))
+          (sub_args (sub_args (sub_maybe s) (sub_args (sub_maybe s) sub_nothing)) sub_nothing);
+    still_stands = λ _ _ _ _ _ _ h. h;
+  }

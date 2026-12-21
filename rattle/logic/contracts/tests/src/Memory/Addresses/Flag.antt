@@ -1,289 +1,214 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two threads match on one `&Option<AtomicBool>` while they store to it.
-mod Flag {𝓁} where
-from Prim.Native.Nat use ◌<◌
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use Share, whole
-from RattleContracts.AtomicSteps {𝓁} use AtomicType, a_store, on_word, trading
-from RattleContracts.Bounds {𝓁} use meets_permitted
-from RattleContracts.Crate {𝓁} use
-    Crate, Implements, Proved, Sees, crate, declares, known_from, no_exports
-from RattleContracts.Proofs.WordOps {𝓁} use found_some
-from RattleContracts.Steps {0, 𝓁} use by_spec, implementing, implementing_spec
-from RattleContractsTests.Io.Detached {𝓁} use detached_spec, spawn_detached
-from RattleContractsTests.Memory.Addresses.Code use
-    flag_definition, flag_main, maybe_flag_definition, raise
-from RattleContractsTests.Memory.Addresses.Tagged {𝓁} use never_aborting, plainly, returning_only
-from RattleContractsTests.Support.Io {𝓁} use exit_rule, exits_freely, file_permissions
-from RattleContractsTests.Support.Platform {𝓁} use AsOnLinux, linux_exits
-from RattleLanguage.Bytes use read_number
+-- One program walks an array by `offset`, `distance` and `further`. Another fills a byte and copies it.
+mod Moved {𝓁} where
+from Prim.Native.Nat use ℕ, ◌*◌
+from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use whole
+from RattleContracts.Crate {𝓁} use Crate, Proved, crate, declares, no_exports
+from RattleContracts.Main {𝓁} use
+    Executable, ExecutableProof, InExecutable, IsAdequate, main_call, program_for
+from RattleContracts.Steps {0, 𝓁} use implementing, leaving
+from RattleContracts.Theorem {𝓁} use apart, no_more
+from RattleContractsTests.Memory.Addresses.MovedCode use copying, walking
+from RattleContractsTests.Support.Harness {𝓁} use HasARun, passes, plain_main, plain_proof, portable
+from RattleContractsTests.Support.Targets use ValidTarget, as_target, little64
+from RattleContractsTests.Support.Twins use EndsWith
+from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use callee
+from RattleContractsTests.Types.Traits.Library {𝓁} use simple
+from RattleDenotation.Coroutine use inside
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use Bytes, read_number
 from RattleLanguage.Layout use Layout
-from RattleLanguage.Layout.Scalars use bool_layout
-from RattleLanguage.Options use only_if
-from RattleLanguage.Types use Concrete, Declarations, instance_of, no_args
-from RattleLanguage.Value use Callee, Pointer, Value, aggregate, ptr, to_values
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Formula {𝓁} use Definition, Formula, Row, fshared, ftrue, permitted
+from RattleLanguage.Layout.Scalars use int_layout
+from RattleLanguage.Options use all
+from RattleLanguage.Syntax use Function, u8
+from RattleLanguage.Target use Endianness, big_endian, little_endian
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Callee, Pointer, Value, byte, from_bits, int, no_provenance, to_block
+from RattleMachine.Machine use faulted
+from RattleOwnership.Formula {𝓁} use Row, ftrue
 from RattleOwnership.Formula.Binders use ftruth
-from RattleOwnership.Formula.Forms {𝓁} use ffalse, flent_place
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use mean, place, shared
-from RattleOwnership.Model use Model, nil
-from RattleOwnership.Name {𝓁} use Name, item, nothing
-from RattleOwnership.Place {𝓁} use points
-from RattleOwnership.Proofs.Lifetime use ⊑_static
-from RattleOwnership.References use variant
+from RattleOwnership.Meaning {𝓁} use place
+from RattleOwnership.Place {𝓁} use points, raw_bytes, room
+from RattleOwnership.References use HasBlock
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token, entire
-from RattleOwnership.Values use
-    HasLayout, HasVariants, bool_type, field_pointer, raw_pointer_type, unit_type
-from RattleOwnership.Word {𝓁} use Cargo, fhistory, fword
+from RattleOwnership.Values use IsPlace, int_type, type_size
 from RattleSep.Obtaining use learn
 from RattleSep.Places.Fields {𝓁} use points_field
-from RattleSep.Places.Laws {𝓁} use hidden_niche, lent_without_niche, points_without_niche, tag_place
-from RattleSep.Places.Typing use bool_typed, declared_variants, layout_is
-from RattleSep.Script {𝓁} use refute
-from RattleSep.Statements.Accesses {𝓁} use matching, reserving, storing
-from RattleSep.Statements.Effects {𝓁} use
-    addressing, by_intrinsic, known_variant, performing, pointing_to, starts_thread
-from RattleSep.Statements.Features use HasSystemCalls, HasThreads
-from RattleSep.Statements.Rules {𝓁} use argument
-from RattleSep.Statements.Steps {𝓁} use
-    assigning, calling, finishing, receiving, returning, rewriting, switching, typing
-from RattleSep.Statements.Symbolic use directly
+from RattleSep.Places.Laws {𝓁} use points_place, points_room
+from RattleSep.Places.Offsets {𝓁} use element_pointer
+from RattleSep.Places.Typing use
+    array_variants, int_typed, layout_is, raw_pointer_typed, the_variant
+from RattleSep.Statements.Accesses {𝓁} use loading, loading_part, releasing, reserving, storing
+from RattleSep.Statements.Known use nothing_known
+from RattleSep.Statements.Offsets use
+    distance_forward, further_is, in_its_block, isize_is_word, moved_forward
+from RattleSep.Statements.Operands {𝓁} use bind_as
+from RattleSep.Statements.Pointers {𝓁} use
+    copies, copying_place, filling_bytes, making_copies, measuring, offsetting
+from RattleSep.Statements.Scalars use signed_fits
+from RattleSep.Statements.Steps {𝓁} use returning
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
 from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, applied, assuming, drop_emp, first, itself, mono, same, second, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, applied, first, itself, mono, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give, picking
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    begin, by, entailed, exact, finish, from, have, started, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
-from RattleSpecs.Termination use returns
-from RattleTriples.Measure use no_calls
-from RattleTriples.Memory {𝓁} use Granted
-from RattleTriples.Permissions use Permissions
-from RattleTypes.Builtin {𝓁} use Data
-from RattleTypes.Builtin.Owned {𝓁} use data_in
-from RattleTypes.Builtin.Shared {𝓁} use lend_shared, look_data, read_close, variant_open
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use borrow_open, lend_one
-from RattleTypes.Rules.Ownership {𝓁} use Converts, look, pack, shared_twice, unpack
-from RattleTypes.Rules.Words {𝓁} use
-    IsAtomic, share_word, word_ended, word_exactly, word_included, word_made, word_twice
-from native.Bool use eqb, ltb
-from std.Bool use false, true
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give, picking
+from RattleSpecs.Proofs.SepScript {𝓁} use have, ◌>>=◌, ◌>>◌
+from RattleTriples.Fold use partial_fold
+from RattleTriples.Memory {𝓁} use bytes_at
+from RattleTypes.Builtin.Pointers {𝓁} use points_has_block
+from RattleTypes.Slice.Buffers {𝓁} use byte_size
+from std.Bool use Bool, false, true
 from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use ap, refl, subst, sym, ◌≡◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev flag_concrete : Concrete
-flag_concrete = instance_of 0 no_args
+abbrev U8 : Concrete
+U8 = int_type u8
 
-abbrev option_concrete : Concrete
-option_concrete = instance_of 1 no_args
+abbrev seven : Value
+seven = int u8 (pos 7)
 
-abbrev pub AtomicBool : Name
-AtomicBool = item flag_concrete 100 nothing
+abbrev main_contract : Contract
+main_contract = simple [] U8 (Unit {0}) (λ _. []) [] (λ _. ftrue) λ _ v. ftruth (seven ≡ v)
 
-abbrev pub MaybeFlag : Name
-MaybeFlag = Data option_concrete [ [], [ AtomicBool ] ]
+pub data AppDeclares : Callee → Row → Type (𝓁 + 1) where
+  main_declared : AppDeclares (callee 0 []) (row_of main_contract)
 
-abbrev no_cargo : Cargo
-no_cargo = record { passed = λ _. ftrue; kept = λ _. ftrue }
+abbrev app : Function → Crate
+app main = crate (record no_exports { specs = one_triple_each AppDeclares }) [ (0, main) ]
 
-abbrev flag_value : Value → Value
-flag_value x = aggregate flag_concrete 0 (to_values [ x ])
+abbrev either_main : (walks : Bool) → Function
+either_main true = walking 3 false
+either_main false = copying 1 false
 
-abbrev pub exiting : Permissions
-exiting = file_permissions true λ _. false
+its_block : (p : Pointer) → HasBlock p → (id : ℕ) × (p.provenance ≡ to_block id)
+its_block p =
+    elim p.provenance
+      as (λ it. HasBlock (record p { provenance = it }) → (id : ℕ) × (it ≡ to_block id)) [
+        | to_block id ↦ λ _. (id, refl)
+        | _ ↦ λ has. let e = has.1 in absurd (cc only e)
+      ]
 
-abbrev is_some_flag : Pointer → Formula
-is_some_flag = fshared MaybeFlag [] (variant 1 [ nil ])
+abbrev sevens : Bytes
+sevens _ = byte 7 no_provenance
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev fflag : Lifetime → Pointer → Formula
-  fflag κ p = fword κ bool_type (field_pointer flag_concrete 0 0 p) no_cargo
+seven_is_read : (order : Endianness) → read_number order 1 sevens ≡ some 7
+seven_is_read little_endian = refl
+seven_is_read big_endian = refl
 
-  abbrev pub atomic_bool : Name → Definition
-  atomic_bool _ = record {
-    owned = λ _ v. ftruth ((x : Value) × (v ≡ flag_value x));
-    lent = λ κ _. fflag κ;
-    pinned = none;
-  }
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  one_byte : (p : Pointer) → room U8 p ⊢ exists λ (z : Bytes × IsPlace U8 p). bytes_at whole p 1 z.0
+  unfolding room raw_bytes
+  one_byte p = for_each λ place.
+      for_each
+        λ old. for_each λ _. choosing _ (old, place) (along (λ n. bytes_at whole p n old) byte_size)
 
-abbrev pub flag_contract : Contract
-flag_contract = record (returning_only unit_type Value.unit) {
-  fold = λ _. never_aborting;
-  post = λ _ _. ffalse;
-}
+  holds_seven : (p : Pointer) → IsPlace U8 p → bytes_at whole p 1 sevens ⊢ points U8 whole p seven
+  unfolding points
+  holds_seven p place =
+      let target = S.declarations.target in
+      along (λ n. bytes_at whole p n sevens) (sym byte_size)
+      ⨾ choosing _ sevens (
+          give (record {
+            place = place;
+            typed = int_typed u8 (pos 7) refl;
+            decodes =
+                ap (λ (it : Layout). it.decode sevens) (layout_is U8 (int_layout target u8) refl)
+                ∙ bind_as (λ bits. some (int u8 (from_bits u8 bits)))
+                    (seven_is_read target.endianness);
+            are_bytes = λ _. refl;
+          }))
 
-pub data FlagDeclares : Callee → Row → Type (𝓁 + 1) where
-  flag_declared : FlagDeclares (plainly 0) (permitted exiting (row_of flag_contract))
-  raise_declared : FlagDeclares (plainly 1) (detached_spec (returns no_calls) is_some_flag)
+  app_proved : (walks : Bool) → Proved (app (either_main walks))
+  app_proved true _ _ main_declared =
+      implementing (walking 3 false) [] main_contract nothing_known refl refl λ _ τ t _ _. do
+        a ← reserving "a" "block" refl
+        _ ← reserving "other" "other block" refl
+        making_copies refl
+        storing "a" refl itself
+        all ← learn [ "a" ] (points_place _ _ _ _)
+        let is_last = element_pointer S.valid_target all.has_layout 3 omega a
+        have [ "a" ] [ "last", "rest" ] (
+            points_field whole a (the_variant (array_variants U8 4) 0 refl) (copies U8 4 seven) 3
+              refl)
+        last ←
+            learn [ "last" ] (along (λ p. points U8 whole p seven) is_last ⨾ points_place _ _ _ _)
+        let size : type_size U8 ≡ 1 = byte_size
+        found ← learn [ "last" ] (
+            along (λ p. points U8 whole p seven) is_last
+            ⨾ points_has_block U8 _ _ _ (omega only size))
+        let block = its_block a found
+        let inside = last.in_space
+        offsetting refl (moved_forward a 3 (omega only (inside, size)))
+            (raw_pointer_typed _ (omega only (inside, size)))
+        measuring refl (in_its_block a 3 block.0 block.1).0
+            (distance_forward a 3 (signed_fits S.declarations.target (pos 3) omega))
+        loading_part whole seven emp "last" refl
+            (further_is isize_is_word
+              (moved_forward a (3 * type_size U8) (omega only inside) ∙ sym is_last))
+            alone (first _)
+        have [ "rest", "last" ] [ "a" ] (mono (picking _ seven) itself ⨾ applied _)
+        releasing "other" "other block" refl itself
+        releasing "a" "block" refl (mono (points_room _ _ _) itself)
+        returning refl
+        leaving [] refl (give refl)
+  app_proved false _ _ main_declared =
+      implementing (copying 1 false) [] main_contract nothing_known refl refl λ _ τ t _ _. do
+        x ← reserving "x" "x block" refl
+        _ ← reserving "y" "y block" refl
+        old ← obtain "x" (one_byte x)
+        filling_bytes old.0 "x" refl itself
+        copying_place U8 whole seven "y" "x" refl byte_size tt (mono itself (holds_seven x old.1))
+        loading _ _ "y" refl itself
+        releasing "y" "y block" refl (mono (points_room _ _ _) itself)
+        releasing "x" "x block" refl (mono (points_room _ _ _) itself)
+        returning refl
+        leaving [] refl (give refl)
 
-abbrev pub flag_crate : Crate
-flag_crate =
-    crate
-      (record no_exports {
-        types = [ (0, flag_definition true), (1, maybe_flag_definition) ];
-        definitions = [ (100, atomic_bool) ];
-        specs = one_triple_each FlagDeclares;
-      })
-      [ (0, flag_main), (1, raise) ]
+abbrev linked : Function → ValidTarget → Executable
+linked main target = portable target [ app main ] 0 U8 partial_fold λ v. seven ≡ v
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (can_exit : AsOnLinux "exit_group")
-    (self : Sees flag_crate.exports) where
-  is_struct : HasVariants flag_concrete true [ [ bool_type ] ]
-  is_struct = declared_variants (self.has_types 0 _ refl) _ refl
+proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (walks : Bool) (target : ValidTarget)
+    → InExecutable (linked (either_main walks) target)
+    → ExecutableProof (linked (either_main walks) target)
+proof walks target inside =
+    plain_proof inside refl (apart no_more λ R S _. app_proved ⦃R = R⦄ ⦃S = S⦄ walks, tt)
+      (plain_main (declares inside.sees.0 main_declared) (λ _. tt) (λ _. refl)
+        (λ _. ((refl, tt), itself)) λ _ _. itself)
 
-  is_option : HasVariants option_concrete false [ [], [ flag_concrete ] ]
-  is_option = declared_variants (self.has_types 1 _ refl) _ refl
+pub gives_seven :
+    (walks : Bool) (target : ValidTarget) → IsAdequate (linked (either_main walks) target)
+gives_seven true target =
+    passes (linked (either_main true) target) (record { checks = refl; proof = proof true target })
+gives_seven false target =
+    passes (linked (either_main false) target)
+      (record { checks = refl; proof = proof false target })
 
-  bool_word : AtomicType bool_type (bool_layout S.declarations.target)
-  bool_word = record {
-    is = sym (layout_is bool_type (bool_layout S.declarations.target) refl);
-    is_number = λ v b.
-        found_some (λ n. only_if (ltb n 2) (Value.bool (eqb n 1)))
-          (read_number S.declarations.target.endianness 1 b);
-  }
+both_run :
+    HasARun (λ chip. linked (either_main true) (as_target chip))
+    × HasARun λ chip. linked (either_main false) (as_target chip)
+both_run = (refl, refl)
 
-  a_bool_is_atomic : IsAtomic bool_type
-  a_bool_is_atomic =
-      let one : 0 < 1 = omega in
-      record {
-        sized = subst (λ (l : Layout). 0 < l.size) bool_word.is one;
-        aligned = subst (λ (l : Layout). l.align ≡ l.size) bool_word.is refl;
-      }
+-- ---- Twins
 
-  -- This needs the whole of the flag's byte, which it has only because the niche is hidden.
-  flag_shares : (ϝ β : Lifetime) (b : Name) (r : Share) (m : Model) (p : Pointer)
-      → Converts ϝ β (flent_place (item flag_concrete 100 b) r m p) (fflag β p)
-  flag_shares ϝ β b r m p G σ lasts _ = by do
-    begin [ "both" ]
-    let defines = self.defines {id = 100} {d = atomic_bool} refl
-    let no_niche = λ (laid_out : HasLayout flag_concrete). hidden_niche laid_out is_struct
-    let field = field_pointer flag_concrete 0 0 p
-    update [ "both" ] [ "opened", "place" ] (borrow_open _ _ _ lasts)
-    v ← obtain "place" itself
-    z ←
-        learn [ "place" ]
-          (second _ ⨾ unpack _ _ _ defines b λ _ _. same (truth ((x : Value) × (v ≡ flag_value x))))
-    have [ "place" ] [ "field", "rest" ] (
-        first _
-        ⨾ lent_without_niche _ _ _ _ no_niche
-        ⨾ along (points flag_concrete whole p) z.1
-        ⨾ points_field _ _ (known_variant (known_from self) flag_concrete 0 refl) (z.0, tt) 0 refl)
-    start ← obtain "field" (alone ⨾ mono itself alone ⨾ word_made _ _ no_cargo a_bool_is_atomic)
-    have [ "field" ] [ "seen", "history" ] itself
-    update [ "opened", "history", "rest" ] [ "borrow", "_", "alive" ] (
-        lend_one _ _ _ (flent_place (item flag_concrete 100 b) r m p)
-          (fhistory bool_type field no_cargo start) (⊑_refl {α = β})
-          (by do
-            from [ "field", "rest" ]
-            x ← obtain "field" (word_ended bool_type field no_cargo start)
-            have [ "rest", "field" ] [ "place" ]
-                (mono (picking _ x) (first _) ⨾ applied _ ⨾ points_without_niche _ r _ _ no_niche)
-            exact [ "place" ] (
-                choosing _ (flag_value x)
-                  (alone ⨾ mono itself (give (x, refl) ⨾ pack _ _ defines flag_concrete b)))))
-    update [ "borrow", "seen", "alive" ] [ "both" ]
-        (share_word _ _ bool_type field no_cargo start lasts)
-    finish [ "both" ] itself
+abbrev Faults : Function → Type 0
+Faults main =
+    let e = linked main (as_target little64) in EndsWith (program_for e) (main_call e) [] faulted []
 
-  look_flag :
-      (τ : Token) (p : Pointer) → shared AtomicBool [] nil p ∗ alive τ ⇛ mean (fflag [] p) ∗ alive τ
-  look_flag τ p =
-      look _ _ _ _ _ (self.defines {id = 100} {d = atomic_bool} refl) nothing ⊑_static λ b β _.
-        record {
-          begins = λ r. flag_shares τ.lifetime β b r nil p;
-          begins_pinned = tt;
-          twice = word_twice β bool_type _ no_cargo;
-          shortens = word_included [] β bool_type _ no_cargo;
-        }
+past_the_end : Faults (walking 4 false)
+past_the_end = refl
 
-  abbrev forever : Token
-  forever = record { lifetime = []; portions = λ _. entire }
+between_two_blocks : Faults (walking 3 true)
+between_two_blocks = refl
 
-  always_alive : emp ⊢ alive forever
-  unfolding alive
-  always_alive = itself
+filling_too_much : Faults (copying 2 false)
+filling_too_much = refl
 
-  raise_meets : Implements raise [] (detached_spec (returns no_calls) is_some_flag)
-  raise_meets =
-      implementing_spec raise [] (detached_spec (returns no_calls) is_some_flag) (known_from self)
-        refl refl
-        λ record { lower = z } arguments. do
-          let flag = field_pointer option_concrete 1 0 z.1
-          e ← obtain "pre" itself
-          rewriting 0 refl (ap (λ values. argument values 0) e)
-          have [] [ "alive" ] always_alive
-          update [ "pre", "alive" ] [ "view", "alive" ] (look_data _ _ _ _ is_option ⊑_static)
-          have [ "view" ] [ "tag", "flag", "_" ] itself
-          update [ "tag", "alive" ] [ "tag" ] (variant_open _ _ _ _ _ ⊑_static)
-          r ← obtain "tag" itself
-          have [ "tag" ] [ "opened", "tag" ] itself
-          is_place ← learn [ "tag" ] (tag_place _ _ _ _)
-          matching _ _ "tag" 1 refl (alone ⨾ mono itself (assuming _ _ _ drop_emp))
-          update [ "opened", "tag" ] [ "alive" ] (read_close _ _ _ _)
-          switching refl
-          addressing refl is_place
-          update [ "flag", "alive" ] [ "both" ] (look_flag forever flag)
-          update [ "both" ] [ "word" ]
-              (word_exactly _ _ bool_type (field_pointer flag_concrete 0 0 flag) no_cargo ⊑_static)
-          w ← obtain "word" itself
-          have [ "word" ] [ "word", "alive", "_" ] itself
-          _ ←
-              on_word no_cargo w.1 (λ _. alive w.1 ∗ emp) "word" [] "_" refl
-                (a_store bool_word refl (bool_typed true)) refl w.2 itself
-                λ v wrote _ is_true.
-                  trading _ _ _ no_cargo false v wrote _ is_true λ _. entailed (mono alone itself)
-          returning refl
-          finishing [] itself
-
-  main_meets : ⦃has_threads : HasThreads⦄ ⦃has_calls : HasSystemCalls⦄
-      → Granted exiting
-      → Implements flag_main [] (row_of flag_contract)
-  main_meets granted =
-      implementing flag_main [] flag_contract (known_from self) refl refl λ _ τ t _ _. do
-        let flag = flag_value (Value.bool false)
-        let value = aggregate option_concrete 1 (to_values [ flag ])
-        p ← reserving "option" "_" refl
-        typed ← typing 0 refl
-        assigning refl
-        assigning refl
-        storing "option" refl itself
-        have [] [ "flag" ] (
-            give (Value.bool false, refl)
-            ⨾ pack nil flag (self.defines {id = 100} {d = atomic_bool} refl) flag_concrete nothing)
-        have [ "option", "flag" ] [ "option" ] (
-            choosing _ value
-              (mono itself (alone ⨾ data_in MaybeFlag (variant 1 [ nil ]) value refl))
-            ⨾ same (place MaybeFlag (variant 1 [ nil ]) p))
-        update [ "option" ] [ "mine", "_" ] (lend_shared _ _ _ [] MaybeFlag)
-        have [ "mine" ] [ "mine", "theirs" ] (shared_twice _ _ _ _)
-        entry ← pointing_to refl refl tt directly
-        started ← performing [ "theirs" ] "_" refl (starts_thread entry.1) (
-            spawn_detached (returns no_calls) is_some_flag p (declares self raise_declared) tt
-              typed)
-        receiving refl refl (bool_typed started)
-        _ ← calling _ [ "mine" ] "_" refl directly (
-            by_spec [ (raw_pointer_type, ptr p) ] (declares self raise_declared)
-              (record { lower = (t.id, p) }) ⦃calm = tt⦄ refl _ (give refl))
-        _ ← performing [] "gone" refl (by_intrinsic refl) (
-            strengthen (exits_freely 0 granted refl)
-              (exit_rule (linux_exits can_exit λ _. granted.calls _ refl) 0))
-        refute [ "gone" ] itself
-
-  pub flag_proved : ⦃has_threads : HasThreads⦄ ⦃has_calls : HasSystemCalls⦄ → Proved flag_crate
-  flag_proved _ _ flag_declared =
-      meets_permitted flag_main [] exiting (row_of flag_contract) main_meets
-  flag_proved _ _ raise_declared = raise_meets
+copying_onto_itself : Faults (copying 1 true)
+copying_onto_itself = refl

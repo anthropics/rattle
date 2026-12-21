@@ -1,17 +1,24 @@
 -- expect: accept
--- theory: HE.2
+-- theory: HU1
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, "The Kan equations", Ext, third line, at generic ends and a cofibration
--- variable:
--- hcom^{r⇝s}_{Ext(A; φ ↦ u)} ⟨ψ ↦ z.t⟩ e
---   = elam(ī ↦ in_s(hcom^{r⇝s}_{A ī} ⟨φ ↦ _.u ∣ ψ ↦ z. t @ ī⟩ (e @ ī))).
--- Cap and tube are one partial element t (H1).
+-- docs/kernel/theory-universe.md, row HU1, with ψ the disjunction k = 0 ∨ k = 1 and two different bodies on the two
+-- faces, which never meet. The right side is written out from the row.
 
-row : (A : 𝕀 → Type 0) (u : A 0) (r s : 𝕀) (ψ : 𝔽)
-  (t : (z : 𝕀) → [z = r ∨ ψ] → Ext (i. A i) [i = 0 ↦ u]) →
-  Path (Ext (i. A i) [i = 0 ↦ u])
-    (hcom r s (Ext (i. A i) [i = 0 ↦ u]) [ψ ↦ z. t z *] (t r *))
-    (⟨i⟩ hcom r s (A i) [i = 0 ↦ _. u | ψ ↦ z. t z * @ i]
-      (t r * @ i))
-row = λ A u (r s : 𝕀) (ψ : 𝔽) t. ⟨_⟩ hcom r s (Ext (i. A i) [i = 0 ↦ u]) [ψ ↦ z. t z *] (t r *)
+F {α} : (i j : 𝕀) (φ : 𝔽) (b : (z : 𝕀) → [z = i ∨ φ] → Type α) → Type α
+F = λ (i j : 𝕀) (φ : 𝔽) b. hcom i j (Type α) [φ ↦ z. b z *] (b i *)
+
+row {α} : (i j r r' k : 𝕀) (φ : 𝔽) (b : (z : 𝕀) → [z = i ∨ φ] → Type α) (t0 t1 : 𝕀 → F {α} i j φ b)
+  (c : Sub (F {α} i j φ b) [k = 0 ∨ k = 1 ↦ [k = 0 ↦ t0 r | k = 1 ↦ t1 r]])
+  → Sub (F {α} i j φ b) [⊤ ↦ hcom r r' (F {α} i j φ b) [k = 0 ↦ y. t0 y | k = 1 ↦ y. t1 y]
+      (out_s c)]
+row = λ (i j r r' k : 𝕀) (φ : 𝔽) b t0 t1 c.
+  let c0 : F {α} i j φ b = out_s c in
+  let P : (w : 𝕀) → [φ] → b j * = λ (w : 𝕀). λ [φ]. hcom r w (b j *) [k = 0 ↦ y. t0 y | k = 1 ↦ y. t1 y] c0 in
+  in_s (box i j (b i *) [φ ↦ (z. b z *) (P r' *)]
+        (hcom r r' (b i *)
+           [ k = 0 ↦ y. cap i j (b i *) [φ ↦ z. b z *] (t0 y)
+           | k = 1 ↦ y. cap i j (b i *) [φ ↦ z. b z *] (t1 y)
+           | φ     ↦ w. coe j i (z. b z *) (P w *)
+           | i = j ↦ w. hcom r w (b i *) [k = 0 ↦ y. t0 y | k = 1 ↦ y. t1 y] c0 ]
+           (cap i j (b i *) [φ ↦ z. b z *] c0)))

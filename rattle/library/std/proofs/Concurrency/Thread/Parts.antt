@@ -1,135 +1,109 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Taking apart the structs and the enum that a thread and its handle pass around.
-from RattleGenerated.Prelude use ThisTarget
-mod Parts {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ
-use Rattle.core.contracts {𝓁} as core_contracts
-use Rattle.core.mir as core_mir
-use Rattle.std.contracts {𝓁} as contracts
-use Rattle.std.mir
-use Rattle.std.types {𝓁} as types
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use ◌or◌
-from RattleAssertions.Quantifiers use exists, given, truth
-from RattleDescriptions.DataType {𝓁} use DataType, fields_in, owning_fields
-from RattleDescriptions.Derived {𝓁} use arguments_of
-from RattleLanguage.Value use Value, aggregate, to_values
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, ffields, field_names, name_at, spread
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Meaning {𝓁} use mean, own
-from RattleOwnership.Model use Model, left_of, right_of
-from RattleOwnership.Name {𝓁} use Name, args, concrete_of, nothing
-from RattleOwnership.References use variant_number
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Values use first_value, other_values, values_in
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, first, forget, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
-from RattleStatements.Proofs.DataType {𝓁} use OwnsJust, owns_its_fields
-from RattleTypes.Builtin {𝓁} use Data
-from RattleTypes.Builtin.Owned {𝓁} use data_unpack
-from native.Bool use ltb
-from std.Bool use true
-from std.List use [], ◌∷◌
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+-- What a new thread is given reads the same there, since its closure and its result are `Send`.
 
-abbrev pub option_type : DataType
-option_type = core_contracts.option-Option-type core_mir.option-Option
+mod Passing {𝓁} where
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Lemmas.Written use fact_of
+from Rattle.std.specs.Concurrency.Latch use end_token
+from Rattle.std.specs.Lemmas.Threadless {𝓁} use in_allocation, in_count, in_latch
+use Rattle.std.specs.Concurrency.Scoped as scoped
+from Rattle.std.specs.Concurrency.Spawning use Job, closure_of, fdetached_job, fjob
+from Rattle.std.specs.Concurrency.Thread use Child, Handle, fdone
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Forms.Facts use by_fact
+from RattleContracts.Proofs.Marking {𝓁} use alike_by, known_by_rules
+from RattleDescriptions.Callable {𝓁} use Stated
+from RattleDescriptions.Calls use Asked, Floor
+from RattleDescriptions.Function {𝓁} use is_marked, lasts_the_call, relaxed
+from RattleDescriptions.Mode {𝓁} use throughout
+from RattleDescriptions.Use {𝓁} use Basics
+from RattleLanguage.Value use Pointer, Value
+from RattleMachine.History use Message
+from RattleOwnership.Formula {𝓁} use falive, ◌⋆◌
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Marking {𝓁} use IsSend, send, sendable
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, life_in
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations
+from RattleOwnership.Shift {𝓁} use Alike, IsAsFree
+from RattleStatements.Goal {𝓁} use IsMet
+from RattleTypes.Lifetime use ⊑_append
+from RattleTypes.Rules.Threadless {𝓁} use by_shape
+from std.Bool use Bool, false, true
+from std.List use [], ◌++◌
+from std.Option use Option
+from std.Path use sym, ◌∙◌, ◌≡◌
 
-abbrev pub task_type : DataType
-task_type = contracts.thread-Task-type mir.thread-Task
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  abbrev pub IsSendable : Name → Type 0
+  IsSendable = IsSend (known_by_rules [] tt)
 
-abbrev pub held_type : DataType
-held_type = contracts.thread-orphans-Held-type mir.thread-orphans-Held
+  -- A type's token, at a floor that its lifetime outlasts.
+  pub lives_within : {G : Basics} {is_total : Bool} {own floor : Floor} {β κ : Lifetime}
+      → floor.during ⊑ β
+      → IsMet G is_total own (relaxed (throughout β) (lasts_the_call κ))
+      → IsMet G is_total floor (lasts_the_call κ)
+  lives_within within met = record { satisfied = by_fact (⊑_trans within (fact_of met.satisfied)) }
 
-abbrev pub left_type : DataType
-left_type = contracts.thread-orphans-Left-type mir.thread-orphans-Left
+  -- The life of a struct's name ends this way.
+  pub as_last_argument : {κ : Lifetime} (T : Name) → κ ⊑ life_in T → κ ⊑ (life_in T ++ [])
+  as_last_argument T lives = ⊑_append {α = life_in T} {β = []} lives ⊑_static
 
-abbrev pub next_type : DataType
-next_type = contracts.thread-orphans-Next-type mir.thread-orphans-Next
+  pub sendable_by : {G : Basics} {is_total : Bool} {floor : Floor} {T : Name}
+      → IsMet G is_total floor (is_marked send T)
+      → IsSendable T
+  sendable_by {G} {T} met = record {
+    is = sym (λ i. (G.laws.marks i T).is_send) ∙ (fact_of met.satisfied);
+  }
 
-abbrev pub claims_type : DataType
-claims_type = contracts.thread-orphans-Claims-type mir.thread-orphans-Claims
+  pub as_sendable : {T : Name} → IsSendable T → IsAsFree (S.mark sendable) (S.mark T)
+  as_sendable sends = record {
+    send = λ _. sends.is;
+    sync = λ is_sync.
+        let listed = S.marked.as_listed (record { is_send = true; is_sync = false }) in
+        let clash : false ≡ true = sym (λ i. (listed i).is_sync) ∙ is_sync in
+        absurd (cc only clash);
+  }
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ where
-  pub two_fields : {Both : Name} {P : Model → Ends → Type 𝓁} (T U : Name)
-      → OwnsJust Both (Data (concrete_of Both) [ [ T, U ] ]) P
-      → (m : Model) (v : Value)
-      → let one = first_value (values_in v) in
-        let other = first_value (other_values (values_in v)) in
-        own Both m v
-        ⊢ given (v ≡ aggregate (concrete_of Both) 0 (to_values [ one, other ])) (
-            own T (left_of (right_of m)) one ∗ own U (left_of (right_of (right_of m))) other)
-  two_fields {Both} T U owns m v =
-      let fields = name_at (args (field_names [ T, U ]) nothing) in
-      owns.opens m v
-      ⨾ first _
-      ⨾ data_unpack _ _ m v
-      ⨾ for_each λ is.
-        let in_range : ltb (variant_number m) 1 ≡ true = is.in_range in
-        let only : variant_number m ≡ 0 = grind in
-        along (λ k. mean (ffields (fields k) (right_of m) (values_in v))) only
-        ⨾ mono itself (first _)
-        ⨾ give (
-            sym is.value_is
-            ∙ ap (λ k. aggregate (concrete_of Both) k (spread (fields k) (values_in v))) only)
+  pub job_passes : (J : Name) (work : Stated) (asked : Asked) (job : Job {𝓁} asked.during)
+      → IsSendable (closure_of work)
+      → IsSendable work.result
+      → Alike S.mark (fjob J work asked job)
+  job_passes J work asked job sends returns =
+      let h : Handle = record { level = job.level; outcome = job.outcome } in
+      let σ = end_token job.child.signal job.closure.token in
+      let latched = λ (set : Option Message).
+        in_latch {K = known_by_rules [] tt} job.child.signal.latch
+          (fdone work.result h job.child.result ⋆ falive σ) set (hlevel by_shape) in
+      alike_by [] tt (fjob J work asked job) (hlevel (by_shape, in_allocation, latched))
 
-  mod _ (defines : Defines left_type.head.id (owning_fields left_type S.declarations)) (T : Name)
-      (m : Model) (v : Value) where
-    abbrev Left : Name
-    Left = types.thread-orphans-Left-name T
+  pub detached_job_passes : (work : Stated) (asked : Asked) (job : Pointer × Model × Value)
+      → IsSendable (closure_of work)
+      → Alike S.mark (fdetached_job work asked job)
+  detached_job_passes work asked job sends =
+      alike_by [] tt (fdetached_job work asked job) (hlevel (by_shape, in_allocation))
 
-    abbrev pub either_case : Assertion
-    either_case =
-        let c = concrete_of Left in
-        truth (v ≡ aggregate c 0 (to_values []))
-        or exists λ (z : Model × (inner : Value) × (v ≡ aggregate c 1 (to_values [ inner ]))).
-          own (types.thread-Joiner-name T) z.0 z.1
+  pub scoped_job_passes :
+      (J O : Name) (work : Stated) (asked : Asked) (it : scoped.Spawned {𝓁} asked.during)
+      → IsSendable (closure_of work)
+      → IsSendable O
+      → Alike S.mark (scoped.fjob J O work asked it)
+  scoped_job_passes J O work asked it sends shares =
+      let counts = in_count {K = known_by_rules [] tt} it.job.pool in
+      alike_by [] tt (scoped.fjob J O work asked it) (hlevel (by_shape, in_allocation, counts))
 
-    by_variant : (k : ℕ)
-        → let fields = name_at (fields_in left_type S.declarations (arguments_of Left)) k in
-          ltb k 2 ≡ true
-          → v ≡ aggregate (concrete_of Left) k (spread fields (values_in v))
-          → mean (ffields fields (right_of m) (values_in v)) ⊢ either_case
-    by_variant zero _ value = forget ⨾ give value ⨾ on_left _
-    by_variant (suc zero) _ value = first _ ⨾ choosing _ (_, _, value) itself ⨾ on_right _
-    by_variant (suc (suc _)) few _ = absurd (grind only few)
-
-    pub left_cases : own Left m v ⊢ either_case
-    left_cases =
-        (owns_its_fields left_type defines (arguments_of Left)).opens m v
-        ⨾ first _
-        ⨾ data_unpack _ _ _ _
-        ⨾ for_each λ is. by_variant (variant_number m) is.in_range (sym is.value_is)
-
-  mod _ (defines : Defines next_type.head.id (owning_fields next_type S.declarations)) (T : Name)
-      (m : Model) (v : Value) where
-    abbrev Next : Name
-    Next = types.thread-orphans-Next-name T
-
-    abbrev pub either_step : Assertion
-    either_step =
-        let c = concrete_of Next in
-        truth (v ≡ aggregate c 0 (to_values []))
-        or exists λ (z : Model × (inner : Value) × (v ≡ aggregate c 1 (to_values [ inner ]))).
-          own (types.thread-orphans-Owed-name T) z.0 z.1
-
-    by_step : (k : ℕ)
-        → let fields = name_at (fields_in next_type S.declarations (arguments_of Next)) k in
-          ltb k 2 ≡ true
-          → v ≡ aggregate (concrete_of Next) k (spread fields (values_in v))
-          → mean (ffields fields (right_of m) (values_in v)) ⊢ either_step
-    by_step zero _ value = forget ⨾ give value ⨾ on_left _
-    by_step (suc zero) _ value = first _ ⨾ choosing _ (_, _, value) itself ⨾ on_right _
-    by_step (suc (suc _)) few _ = absurd (grind only few)
-
-    pub next_cases : own Next m v ⊢ either_step
-    next_cases =
-        (owns_its_fields next_type defines (arguments_of Next)).opens m v
-        ⨾ first _
-        ⨾ data_unpack _ _ _ _
-        ⨾ for_each λ is. by_step (variant_number m) is.in_range (sym is.value_is)
+  pub sending_passes :
+      (work : Stated) (asked : Asked) (it : scoped.Spawned {𝓁} asked.during)
+      (z : (outcome : ℕ) × Child (scoped.unleveled outcome) it.child)
+      → IsSendable work.result
+      → Alike S.mark (scoped.fsending work asked it z)
+  sending_passes work asked it z returns =
+      let σ = end_token (z.1).signal (scoped.no_token it.job.pool) in
+      let latched = λ (set : Option Message).
+        in_latch {K = known_by_rules [] tt} (z.1).signal.latch
+          (fdone work.result (scoped.unleveled z.0) (z.1).result ⋆ falive σ) set
+          (hlevel by_shape) in
+      alike_by [] tt (scoped.fsending work asked it z) (hlevel (by_shape, in_allocation, latched))

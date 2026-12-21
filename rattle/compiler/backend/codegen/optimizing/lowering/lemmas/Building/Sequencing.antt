@@ -1,202 +1,195 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Putting pieces of code one after another.
+-- Which types have a layout, and which are small enough for a local.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.mid.specs.Graph use Code
-from Rattle.o3_graph.types use Graph
-from Rattle.o3_tracking.specs.Admitting use Admits
-from Rattle.o3_tracking.specs.Known use Run
-from Rattle.o3_tracking.specs.Statements use DoesStatement
-from Rattle.o3_tracking.specs.Within use AreUsed
-from Rattle.tables.specs.Lemmas.Lists use in_first, in_second
-from Rattle.to_mid.specs.Internal.Asking use AsksMore
-from Rattle.to_mid.specs.Internal.Code use Fragment, Writes
-from Rattle.to_mid.specs.Internal.Statements use Achieves, Emits, Fits, IsQuiet, IsReady, scope_of
-from Rattle.to_mid.specs.Lemmas.Building.Asking use same_slots
-from Rattle.to_mid.specs.Lemmas.Building.Bridging use
-    Extends, emitted_achieves, fits_earlier, still_ready
-from Rattle.to_mid.specs.Lemmas.Building.Writing use start_of_start, whole_start
-from Rattle.to_mid.types use builder-Builder as Builder, function-Lowering as Lowering
-use RattleLanguage.Syntax as Mir
-from std.List use List, [], ◌++◌
-from std.Path use refl, ◌∙◌
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.layout.specs.Internal.Functions use answers_of
+from Rattle.layout.specs.Internal.Lookups use resolved, scalar_extent
+from Rattle.layout.specs.Lemmas.Ids use scalar_found, shape_is_current
+from Rattle.layout.specs.Lemmas.Inside use offset_is_inside, tag_is_inside
+from Rattle.layout.specs.Lemmas.Lists use split_found
+from Rattle.layout.specs.Types.Layouts use Layouts
+from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
+from Rattle.layout.specs.Types.Shape use Shape
+from Rattle.mir.specs.Meaning use operand_of, ty_of
+from Rattle.mir.types use
+    rvalue-Operand as Operand, ty-Format as Format, ty-IntTy as IntTy, ty-Ty as Ty
+from Rattle.to_mid.specs.Internal.Existing use
+    IsSet, Knows, lacks, largest_value, named_by, oversize, unfit
+from Rattle.to_mid.specs.Internal.Operands use HasShape
+from Rattle.to_mid.specs.Internal.Places use offset_of
+from Rattle.to_mid.specs.Internal.Shaped use AreSmall, HasLayout, HaveLayouts, HaveRoom, IsSized
+from Rattle.to_mid.specs.Internal.Shared.Chains use IsOpenTerm, closed_type, is_open_in
+from Rattle.to_mid.specs.Internal.Slots use operand_type, types_of
+from Rattle.to_mid.specs.Lemmas.Building.Existing use greatest-append, within_at
+from Rattle.to_mid.types use function-Lowering as Lowering
+from Rattle.x64_backend.specs.Compiled use HaveShapes
+from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of
+from RattleLanguage.Layout.Rules use Extent
+use RattleLanguage.Options
+from RattleLanguage.Options use is_some
+from native.List use get_or, get_or-map, length
+from std.Bool use cond, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none as None, some, some as Some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub both_used : (it : Run) (first second : List Mir.Statement)
-    → AreUsed it (first ++ second)
-    → AreUsed it first × AreUsed it second
-both_used _ first second used = (λ own listed. used own (in_first own first second listed),
-    λ own listed. used own (in_second own first second listed))
+scalar_is_short : (ty : Ty) → (scalar_extent ty).size ≤ 16
+unfolding scalar_extent
+scalar_is_short (Ty.Int IntTy.U8) = omega only
+scalar_is_short (Ty.Int _) = omega only
+scalar_is_short (Ty.Float Format.Binary32) = omega only
+scalar_is_short (Ty.Float _) = omega only
+scalar_is_short (Ty.MaybeNan Format.Binary32) = omega only
+scalar_is_short (Ty.MaybeNan _) = omega only
+scalar_is_short _ = omega only
 
-abbrev pub Claim : Type 2
-Claim = Run → Graph → (from to : Code) → Type 1
+mod _ (layouts : Layouts) where
+  pub has_layout : (ty : Ty) → is_some ((answers_of layouts).shape ty) ≡ true → HasLayout layouts ty
+  unfolding lacks
+  has_layout _ found = rw found
 
-abbrev pub Plainly : Fragment → Claim
-Plainly Written _ graph from to = Written graph from to × Unit {1}
+  pub has_shape : (ty : Ty) → HasLayout layouts ty → is_some ((answers_of layouts).shape ty) ≡ true
+  unfolding lacks
+  has_shape _ has = grind_qf only has
 
-abbrev pub Then : Claim → Claim → Claim
-Then First Second it graph from to =
-    (middle : Code) × First it graph from middle × Second it graph middle to
+  pub closed_has_layout : (ty : Ty) → IsOpenTerm layouts ty None → HasLayout layouts ty
+  closed_has_layout (Ty.Term term) closed = has_layout _ (grind_qf only (closed term refl))
+  closed_has_layout ty _ =
+      has_layout _ (rw (scalar_found layouts ty λ _ never. cc only never).found)
 
-infixl 30 ◌▸◌
-pub ◌▸◌ : {a b c : Lowering} {First Second : Claim}
-    → Achieves a b First
-    → Achieves b c Second
-    → Achieves a c (Then First Second)
-first ▸ second = record {
-  advances = record {
-    registers = omega only (first.advances.registers, second.advances.registers);
-    pieces =
-        start_of_start _ first.advances.pieces.0 first.advances.pieces.1 second.advances.pieces;
-    depth = omega only (first.advances.depth, second.advances.depth);
-  };
-  keeps = record {
-    same_targets = second.keeps.same_targets ∙ first.keeps.same_targets;
-    same_owned = second.keeps.same_owned ∙ first.keeps.same_owned;
-    same_course = second.keeps.same_course ∙ first.keeps.same_course;
-    same_fixed = second.keeps.same_fixed ∙ first.keeps.same_fixed;
-    is_ready = second.keeps.is_ready;
-  };
-  back = λ graph to before.
-      let (middle, halfway, later) = second.back graph to before in
-      let (from, earlier, sooner) = first.back graph middle halfway in
-      (from, earlier,
-        λ it fits.
-          let (fits_then, is_second) = later it fits in
-          let (fits_first, is_first) = sooner it fits_then in
-          (fits_first, (middle, is_first, is_second)));
-}
+  pub stays_closed : (ty : Ty) → IsOpenTerm layouts ty None → ty ≡ closed_type layouts ty
+  stays_closed (Ty.Term term) closed = rw (has_shape _ (closed_has_layout _ closed))
+  stays_closed _ _ = refl
 
-pub emitting : {old new : Lowering} {Written : Fragment}
-    → IsReady old
-    → Emits old new Written
-    → Achieves old new (Plainly Written)
-emitting {old} {new} {Written} ready emits =
-    emitted_achieves old new Written (Plainly Written) ready emits
-      λ _ _ _ _ _ written. (written, tt)
+  pub given_layout : (ty : Ty)
+      → Options.is_some ((shapes_of layouts).shape (ty_of ty)) ≡ true
+      → HasLayout layouts ty
+  given_layout (Ty.Term term) given =
+      closed_has_layout _ λ _ _ missing. cc only (rw missing at given)
+  given_layout ty _ = closed_has_layout ty λ _ never. absurd (cc only never)
 
-pub writing : {old : Lowering} {out : Builder} {Written : Fragment}
-    → IsReady old
-    → Writes old.out out Written
-    → Achieves old (record old { out = out }) (Plainly Written)
-writing ready writes = emitting ready (refl, writes)
+  given_each : (types : List Ty)
+      → HaveShapes (shapes_of layouts) (map ty_of types)
+      → HaveLayouts layouts types
+  given_each [] _ = refl
+  given_each (first ∷ rest) (given, others) =
+      omega only (given_layout first given, given_each rest others)
 
-pub conclude : {old new : Lowering} {Written : Claim} (Wanted : Claim)
-    → Achieves old new Written
-    → ((it : Run) (graph : Graph) (from to : Code)
-        → Fits it graph old
-        → Written it graph from to
-        → Wanted it graph from to)
-    → Achieves old new Wanted
-conclude _ achieves implies = record {
-  advances = achieves.advances;
-  keeps = achieves.keeps;
-  back = λ graph to before.
-      let (from, earlier, rest) = achieves.back graph to before in
-      (from, earlier,
-        λ it fits.
-          let (first, written) = rest it fits in (first, implies it graph from to first written));
-}
+  pub given_layouts : (parameters variables : List Ty)
+      → HaveShapes (shapes_of layouts) (map ty_of parameters)
+      → HaveShapes (shapes_of layouts) (map ty_of variables)
+      → HaveLayouts layouts (parameters ++ variables)
+  given_layouts parameters variables first second = omega only (given_each parameters first,
+      given_each variables second, greatest-append (lacks layouts) parameters variables)
 
-pub conclude_later : {old new : Lowering} {Written : Claim} (Wanted : Claim)
-    → Achieves old new Written
-    → ((it : Run) (graph : Graph) (from to : Code)
-        → Fits it graph old
-        → Fits it graph new
-        → Written it graph from to
-        → Wanted it graph from to)
-    → Achieves old new Wanted
-conclude_later _ achieves implies = record {
-  advances = achieves.advances;
-  keeps = achieves.keeps;
-  back = λ graph to before.
-      let (from, earlier, rest) = achieves.back graph to before in
-      (from, earlier,
-        λ it fits.
-          let (first, written) = rest it fits in
-          (first, implies it graph from to first fits written));
-}
+  pub have_room : (types : List Ty)
+      → HaveLayouts layouts types
+      → AreSmall layouts types
+      → HaveRoom layouts types
+  have_room [] _ _ = refl
+  have_room (first ∷ rest) sized small =
+      omega only (sized, small, have_room rest (omega only sized) (omega only small))
 
-abbrev pub at_depth : Lowering → ℕ → Lowering
-at_depth pass depth = record pass { out.depth = depth }
+  closed_is_small :
+      (ty : Ty) → oversize layouts (ty_of (closed_type layouts ty)) ≤ oversize layouts (ty_of ty)
+  unfolding oversize
+  closed_is_small ty =
+      elim (is_open_in layouts ty)
+        as (λ b. oversize layouts (ty_of (cond b Ty.Unit ty)) ≤ oversize layouts (ty_of ty)) [
+          | true ↦ omega only
+          | false ↦ omega only
+        ]
 
--- The statement's temporaries are free again.
-pub set_back : {old new : Lowering} {Written : Claim}
-    → new.out.depth ≤ new.out.graph.area
-    → Achieves old new Written
-    → Achieves old (at_depth new old.out.depth) Written
-set_back {old} {new} within achieves =
-    let ready = achieves.keeps.is_ready in
-    let same : Extends new.out (at_depth new old.out.depth).out = record {
-      registers = omega only;
-      pieces = whole_start new.out.pieces;
-    } in
-    record {
-      advances = record {
-        registers = achieves.advances.registers;
-        pieces = achieves.advances.pieces;
-        depth = omega only;
-      };
-      keeps = record {
-        same_targets = achieves.keeps.same_targets;
-        same_owned = achieves.keeps.same_owned;
-        same_course = achieves.keeps.same_course;
-        same_fixed = achieves.keeps.same_fixed;
-        is_ready = still_ready new (at_depth new old.out.depth) ready refl same;
-      };
-      back = λ graph to before.
-          let (from, earlier, rest) = achieves.back graph to (record {
-            instructions = before.instructions;
-            operands = before.operands;
-            cases = before.cases;
-            others = record {
-              results = before.others.results;
-              callees = before.others.callees;
-              is_accepted = before.others.is_accepted;
-              locations = before.others.locations;
-              symbols = before.others.symbols;
-              area = before.others.area;
-              depth = omega only (within, before.others.area);
-            };
-            ended = before.ended;
-            current = before.current;
-          }) in
-          (from, earlier,
-            λ it fits.
-              rest it
-                (fits_earlier new (at_depth new old.out.depth) ready refl same it graph fits));
-    }
+  pub closed_are_small : (types : List Ty)
+      → AreSmall layouts types
+      → AreSmall layouts (map (closed_type layouts) types)
+  closed_are_small [] _ = refl
+  closed_are_small (first ∷ rest) small =
+      omega only (small, closed_is_small first, closed_are_small rest (omega only small))
 
-abbrev pub Lowered : Lowering → Mir.Statement → Claim
-Lowered old statement it _ from to =
-    Admits it statement
-    → IsQuiet old statement
-    → DoesStatement it (scope_of old) [] statement from to
+  pub open_is_small :
+      (ty : Ty) → (answers_of layouts).shape ty ≡ None → oversize layouts (ty_of ty) ≡ 0
+  unfolding oversize
+  open_is_small (Ty.Term _) missing = rw missing
+  open_is_small _ _ = refl
 
-mod _ {old new : Lowering} (statement : Mir.Statement) where
-  pub leaf_achieving : {Written : Claim}
-      → Achieves old new Written
-      → ((it : Run) (graph : Graph) (from to : Code)
-          → Fits it graph old
-          → Admits it statement
-          → IsQuiet old statement
-          → Written it graph from to
-          → DoesStatement it (scope_of old) [] statement from to)
-      → Achieves old new (Lowered old statement)
-  leaf_achieving achieves does =
-      conclude _ achieves λ it graph from to fits written admits quiet.
-        does it graph from to fits admits quiet written
+  mod _ (shape : ShapeId) where
+    abbrev size : ℕ
+    size = ((answers_of layouts).layout shape).size
 
-  pub leaf : {Written : Fragment}
-      → IsReady old
-      → Emits old new Written
-      → ((it : Run) (graph : Graph) (from to : Code)
-          → Fits it graph old
-          → IsQuiet old statement
-          → Written graph from to
-          → DoesStatement it (scope_of old) [] statement from to)
-      → AsksMore old new × Achieves old new (Lowered old statement)
-  leaf ready emits does = (same_slots old new emits.0,
-      leaf_achieving (emitting ready emits)
-        λ it graph from to fits _ quiet (written, _). does it graph from to fits quiet written)
+    pub is_small : (ty : Ty)
+        → (answers_of layouts).shape ty ≡ Some shape
+        → size ≤ largest_value
+        → oversize layouts (ty_of ty) ≡ 0
+    unfolding oversize
+    is_small (Ty.Term _) found small = rw found (omega only small)
+    is_small _ _ _ = refl
+
+    pub has_small_size : (ty : Ty)
+        → (answers_of layouts).shape ty ≡ Some shape
+        → oversize layouts (ty_of ty) ≡ 0
+        → size ≤ largest_value
+    unfolding oversize
+    has_small_size (Ty.Term _) found small = omega only (rw found at small)
+    has_small_size ty found _ =
+        let own = scalar_found layouts ty λ _ never. cc only never in
+        let same : shape ≡ own.id = cc only (sym found ∙ own.found) in
+        omega only
+          (ap (λ (it : Extent). it.size) (rw (← same) at own.layout), scalar_is_short (resolved ty))
+
+shape_for : (pass : Lowering) (source : Operand) (ty : Ty)
+    → ty_of ty ≡ operand_type (types_of pass) (operand_of source)
+    → HasLayout pass.layouts.now ty
+    → (shape : ShapeId) × HasShape pass source shape
+shape_for pass _ ty is_type has = elim (split_found ((answers_of pass.layouts.now).shape ty)) [
+  | inl missing ↦ absurd (cc only (rw missing at (has_shape _ ty has)))
+  | inr (shape, found) ↦ (shape, (ty, is_type, found))
+]
+
+pub operand_has_shape : (pass : Lowering) (source : Operand)
+    → IsSet pass × Knows pass (named_by source) × IsSized pass source
+    → (shape : ShapeId) × HasShape pass source shape
+operand_has_shape pass (Operand.Copy local) given =
+    let types = pass.types in
+    let inside : local < length types = omega only given in
+    shape_for pass (Operand.Copy local) (get_or types local Ty.Bool)
+      (sym (get_or-map types Ty.Bool local ty_of))
+      (omega only (given, within_at (unfit pass.layouts.now) types local Ty.Bool inside))
+operand_has_shape pass (Operand.Constant ty bits) given =
+    shape_for pass (Operand.Constant ty bits) ty refl (omega only given)
+operand_has_shape pass (Operand.WideConstant ty bits) given =
+    shape_for pass (Operand.WideConstant ty bits) ty refl (omega only given)
+
+local_is_short : (pass : Lowering) (local : ℕ) (shape : ShapeId)
+    → IsSet pass × Knows pass (suc local)
+    → HasShape pass (Operand.Copy local) shape
+    → ((answers_of pass.layouts.now).layout shape).size ≤ largest_value
+local_is_short pass local shape given (ty, is_type, found) =
+    let layouts = pass.layouts.now in
+    let inside : local < length pass.types = omega only given in
+    let same : ty_of ty ≡ ty_of (get_or pass.types local Ty.Bool) =
+      is_type ∙ get_or-map pass.types Ty.Bool local ty_of in
+    has_small_size layouts shape ty found
+      (rw same (omega only (given, within_at (unfit layouts) pass.types local Ty.Bool inside)))
+
+mod _ (pass : Lowering) (local : ℕ) (shape : ShapeId) (given : IsSet pass × Knows pass (suc local))
+    (has_shape : HasShape pass (Operand.Copy local) shape) where
+  pub tag_is_near : (own : Shape)
+      → Some own ≡ (answers_of pass.layouts.now).get shape
+      → own.tag.offset + own.tag.size ≤ largest_value
+  tag_is_near own is_own = omega only (local_is_short pass local shape given has_shape,
+      tag_is_inside pass.layouts.now shape own (shape_is_current _ _ _ has_shape.2) is_own)
+
+  pub field_is_near : (variant index offset : ℕ)
+      → offset_of pass.layouts.now shape variant index ≡ some offset
+      → offset ≤ largest_value
+  field_is_near variant index offset found =
+      elim (split_found ((answers_of pass.layouts.now).get shape)) [
+        | inl missing ↦ absurd (cc only (rw missing at found))
+        | inr (own, is_own) ↦ omega only (local_is_short pass local shape given has_shape,
+            offset_is_inside pass.layouts.now shape own (shape_is_current _ _ _ has_shape.2)
+              (sym is_own) variant index offset (rw is_own at found))
+      ]

@@ -1,612 +1,335 @@
--- Copyright (c) 2023 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2023 Anne Baanen, Sam van Gool, Leo Mayer, Brendan Murphy. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Anne Baanen, Sam van Gool, Leo Mayer, Brendan Murphy
 -- Modified by Anthropic, 2026-12-13
 --
--- # Category of Alexandrov-discrete topological spaces
+-- # Adjunction between Locales and Topological Spaces
 --
--- This defines `AlexDisc`, the category of Alexandrov-discrete topological spaces with continuous
--- maps, and proves it's equivalent to the category of preorders.
+-- This file defines the point functor from the category of locales to topological spaces
+-- and proves that it is right adjoint to the forgetful functor from topological spaces to locales.
+--
+-- ## Main declarations
+--
+-- * `Locale.pt`: the *points* functor from the category of locales to the category of topological
+--   spaces.
+--
+-- * `Locale.adjunction_top_to_locale_pt`: the adjunction between the functors `top_to_locale` and
+--   `pt`.
+--
+-- ## Motivation
+--
+-- This adjunction provides a framework in which several Stone-type dualities fit.
+--
+-- ## Implementation notes
+--
+-- * In naming the various functions below, we follow common terminology and reserve the word
+--   *point* for an inhabitant of a type `X` which is a topological space, while we use the word
+--   *element* for an inhabitant of a type `L` which is a locale.
+--
+-- ## References
+--
+-- * [J. Picado and A. Pultr, Frames and Locales: topology without points][picado2011frames]
+--
+-- ## Tags
+--
+-- topological space, frame, locale, Stone duality, adjunction, points
 
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩
-from mathlib.CategoryTheory.InducedCategory use InducedCategory-Hom-coded, induced_functor'
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Category use categories
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
+use mathlib.Core.Classical.Classical
 from mathlib.Instances.Parts.TopCat use opens
-from mathlib.Instances.Parts.Topology use continuous_maps, sets
-from mathlib.Order.Category.Preord use
-    Preord, Preord-carrier, Preord-carrier-coded, Preord-carrier-type, Preord-category,
-    Preord-coded, Preord-str
-use mathlib.Order.Category.Preord.Preord
-use mathlib.Order.RelIso.Basic.RelIso
+from mathlib.Instances.Parts.Topology use basics, complete_lattices, sets
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top, Prop-boolean_algebra
+from mathlib.Order.Category.Frm use
+    Frm-carrier, Frm-carrier-coded, Frm-carrier-type, Frm-category, Frm-coded,
+    Frm-concrete_category-coe, Frm-str
+use mathlib.Order.Category.Frm.Frm
+from mathlib.Order.Hom.Bounded use map-top
+from mathlib.Order.Hom.BoundedLattice use
+    InfTopHomClass-to_inf_hom_class, InfTopHomClass-to_top_hom_class
+use mathlib.Order.Hom.BoundedLattice.InfTopHom
+from mathlib.Order.Hom.CompleteLattice use
+    FrameHom, FrameHom-coded, FrameHom-frame_hom_class, FrameHom-fun_like, FrameHom-fun_like-coe,
+    FrameHomClass-to_inf_top_hom_class, FrameHomClass-tos_sup_hom_class, map-i_sup, map-s_sup
+from mathlib.Order.Hom.Lattice use map-inf
+use mathlib.Order.Hom.Lattice.InfHom
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, codes, fun_ext, in_all, in_eq, in_ex, in_refl, law, refl, Π_encodes,
-    Σ_coded, ⇑, ⇓, ↥₁◌, ◌≐◌, ◌≡◌, ⟨◌⟩
+    Coded, El, iff_by, in_all₃, in_eq, in_ex, in_exists, in_refl, law, obtain, out_eq, out_ex,
+    recode, refl, Π_encodes, Ω, Ω_coded, →_encodes, ⇓, ∃, ∃ᵖ, ∥∥₁_map, ↥₁◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌⊓◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    EquivLike-to_fun_like, Preorder-to_le, Set, Set-Unwrap-cast, Set-wrap-cast, Surjectiveᵖ, ◌≃o◌
+    BoundedOrder-to_order_top, CompleteLattice, CompleteLattice-to_lattice,
+    CompleteSemilatticeSup-to_sup_set, Opposite-coded, Order-Frame-to_complete_lattice,
+    OrderTop-to_top, Prop-complete_lattice, SemilatticeInf-to_min, Set, and-false, and-true,
+    eq_iff_iffᵖ, exists_exists_and-eq-andᵖ, false-or, i_sup-Prop-eq, iff_false, iff_true, set_of, ⊤,
+    ⋃₀◌, ◌ᵒᵖ₀, ⨆◌
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
-    types, 𝟙ˡ, 𝟭, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶◌
-from mathlib.Prelude.Topology use TopologicalSpace, to_continuous_map, ◌→ᶜ◌
-from mathlib.Topology.AlexandrovDiscrete use AlexandrovDiscrete
+    Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, CategoryStruct-to_quiver,
+    Functor-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟭, ⌜◌⌝, ◌ᵘⁿᵒᵖ₁, ◌⋙◌, ◌⟶◌, ◌⥤◌
+from mathlib.Topology.Category.Locale use Locale, Locale-large_category, top_to_locale
 from mathlib.Topology.Category.TopCat.Basic use
     TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-str
 use mathlib.Topology.Category.TopCat.Basic.TopCat
-from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
-from mathlib.Topology.Order.UpperLowerSetTopology use
-    Topology-IsUpperSet-to_alexandrov_discrete, WithUpperSet, WithUpperSet-coded,
-    WithUpperSet-is_upper_set, WithUpperSet-preorder, WithUpperSet-topological_space
-use mathlib.Topology.Order.UpperLowerSetTopology.WithUpperSet
-from mathlib.Topology.Specialization use
-    Specialization, Specialization-coded, Specialization-preorder,
-    homeo_with_upper_set_topologyorder_iso, order_iso_specialization_with_upper_set_topology,
-    top_to_preord
-use mathlib.Topology.Specialization.Specialization
+use mathlib.Topology.Continuous.Continuous
+from mathlib.Topology.Defs.Basic use Continuous, IsOpen, IsOpenᵖ, TopologicalSpace
+from mathlib.Topology.Sets.Opens use Opens
+use mathlib.Topology.Sets.Opens.Opens
 mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coded, ext
+  unfoldable pub from mathlib.Topology.Category.TopCat.Basic.ContinuousMap use cast_to_top_cat_of
   unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
-mod Equiv where
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Equiv use to_homeomorph
-
+mod FrameHom where
+  pub from mathlib.Order.Hom.CompleteLattice.FrameHom use coded
+  unfoldable pub from mathlib.Order.Category.Frm.FrameHom use cast_of
+  unfoldable pub from mathlib.Order.Hom.CompleteLattice.FrameHom use comp, id
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use mk
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use category
+pub mod Locale where
+  pub from mathlib.Topology.Category.Locale.Locale use large_category
+mod Prop where
+  pub from mathlib.Basic.Logic.Basic.Prop use existsᵖ
+  pub from mathlib.Order.CompleteLattice.Basic.Prop use complete_lattice
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use of_pred-true
+  pub from mathlib.Data.Set.Defs.Set use coded, ext
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use s_union-eq-bi_union, s_union-image
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      bi_union-and', i_union-i_union-eq_right, i_union_exists, of_pred_exists
+  pub from mathlib.Data.Set.Operations.Set use mem-imageᵖ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image, inter, univ, wrap
+  unfoldable pub from mathlib.Order.SetNotation.Set use s_union
 
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+-- ### Definition of the points functor `pt`
 
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
+pub mod Locale where
+  -- The type of points of a complete lattice `L`, where a *point* of a complete lattice is,
+  -- by definition, a frame homomorphism from `L` to `Ω`.
+  abbrev pub Pt {ℓ} : (L : Type ℓ) ⦃lL : CompleteLattice L⦄ → Type ℓ
+  Pt L = FrameHom L Ω
 
-pub mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use apply_symm_apply, symm, symm_apply_apply
+  pub mod Pt where
+    abbrev pub coded {ℓ} : {L : Type ℓ} ⦃cL : Coded L⦄ ⦃lL : CompleteLattice L⦄ → Coded (Pt L)
+    coded = FrameHom.coded
 
-mod InducedCategory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory use
-      concrete_category, concrete_category'
-  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use Hom, hom_mk, hom_mk', Hom'
-
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.InducedCategory.InducedCategory.Hom use mk
-
-mod OrderHom where
-  pub from mathlib.Order.Hom.Basic.OrderHom use ext
-  unfoldable pub from mathlib.Order.Category.Preord.OrderHom use cast_of_preord
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderHom use comp, id, of_class
-
-pub mod OrderIso where
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
-
--- The category of Alexandrov-discrete spaces.
-pub record AlexDisc {ℓ} : Type (ℓ + 1) where
-  pub to_top_cat : TopCat {ℓ}
-  pub open to_top_cat use *
-  pub is_alexandrov_discrete : AlexandrovDiscrete (↥₁ to_top_cat)
-
-pub mod AlexDisc where
-  instance pub coded {ℓ} : Coded (AlexDisc {ℓ})
-  coded = hlevel (codes, TopCat.coded)
-
-  instance abbrev pub category {ℓ} : Category {ℓ + 1, ℓ} AlexDisc
-  category = record {
-    to_category_struct = record {
-      to_quiver = record {
-        Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ TopCat {ℓ} ⌝ {F = λ a. a.to_top_cat} a a' ⟩;
+  mod _ {ℓ} (L : Type ℓ) ⦃cL : Coded L⦄ ⦃lL : CompleteLattice L⦄ where
+    -- The frame homomorphism from a complete lattice `L` to the complete lattice of sets of
+    -- points of `L`.
+    unfoldable pub open_of_element_hom : FrameHom L (Set (Pt L))
+    open_of_element_hom = record {
+      to_inf_top_hom = record {
+        to_inf_hom = record {
+          to_fun = λ u. set_of λ x. ⟦ x ⟧ u;
+          map_inf'' = unfold Set Set.inter ◌∈ᵖ◌ in λ _ _. in_eq (simp (map-inf _));
+        };
+        map_top'' = unfold Set.univ in in_eq (simp map-top);
       };
-      id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ X.to_top_cat));
-      comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-    };
-    id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        λ _ _ f. in_eq (
-          ap (λ h. record { out = h }) (simp (Category.id-comp ⦃i = TopCat.category {ℓ}⦄ {X = _})));
-    comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        λ _ _ f. in_eq (
-          ap (λ h. record { out = h }) (simp (Category.comp-id ⦃i = TopCat.category {ℓ}⦄ {X = _})));
-    assoc' =
-        unfold CategoryStruct-comp in
-        λ _ _ _ _ f g h.
-          in_eq (
-            ap (λ h. record { out = h }) (simp (Category.assoc ⦃i = TopCat.category {ℓ}⦄ {W = _})));
-  }
-
-  instance abbrev pub concrete_category {ℓ} :
-      ConcreteCategory
-        ⌜ AlexDisc {ℓ} ⌝
-        (λ x₁ x₂. ↥₁ x₁.to_top_cat →ᶜ ↥₁ x₂.to_top_cat)
-        λ X. ↥₁ X.to_top_cat
-  concrete_category =
-      InducedCategory.concrete_category' ⦃conDFD = TopCat.concrete_category⦄ λ s. s.to_top_cat
-
-  abbrev pub hom_coded {ℓ} : (x x' : AlexDisc {ℓ}) → Coded (↥₁ x.to_top_cat →ᶜ ↥₁ x'.to_top_cat)
-  hom_coded _ _ = ContinuousMap.coded
-
-  instance abbrev pub has_forget_to_top {ℓ} :
-      HasForget₂
-        ⌜ AlexDisc {ℓ} ⌝
-        (λ x₁ x₂. ↥₁ x₁.to_top_cat →ᶜ ↥₁ x₂.to_top_cat)
-        (λ X. ↥₁ X.to_top_cat)
-        ⌜ TopCat ⌝
-        (λ X Y. ↥₁ X →ᶜ ↥₁ Y)
-        ↥₁◌
-  has_forget_to_top = record {
-    forget₂ = induced_functor' ⌜ TopCat ⌝ λ s. s.to_top_cat;
-    forget_comp' = unfold law in in_refl;
-  }
-
-  instance pub forget_to_top_full {ℓ} : Functor.Full forget₂⟨ has_forget_to_top {ℓ} ⟩
-  unfolding Surjectiveᵖ
-  forget_to_top_full = Functor.Full.mk λ X Y. in_all λ f. in_ex (InducedCategory.hom_mk' f) in_refl
-
-  instance pub forget_to_top_faithful {ℓ} : Functor.Faithful forget₂⟨ has_forget_to_top {ℓ} ⟩
-  forget_to_top_faithful = Functor.Faithful.mk λ X Y. Injective.fold λ _ _ h.
-      ConcreteCategory.ext ⦃cFC = hom_coded⦄ ⦃flFC = _⦄ ⦃conCFC = concrete_category {ℓ}⦄
-        (ap ((TopCat.concrete_category {ℓ}).hom _ _) h)
-
-  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃adX : AlexandrovDiscrete X⦄ where
-    pub of-is_alexandrov_discrete : AlexandrovDiscrete (↥₁ (TopCat.of ⟨ X ⟩))
-    unfolding Set TopCat-carrier
-    of-is_alexandrov_discrete = adX
-
-    -- Construct a bundled `AlexDisc` from the underlying topological space.
-    abbrev pub of : AlexDisc {ℓ}
-    of = record {
-      to_top_cat = record { carrier = ⟨ X ⟩; str = tX };
-      is_alexandrov_discrete = of-is_alexandrov_discrete;
+      map_s_sup'' =
+          unfold Set Set.s_union ◌∈ᵖ◌ in
+          λ S.
+            in_eq (
+              Set.ext
+                λ x. iff_by (simp (map-s_sup x S, Set.mem-imageᵖ, exists_exists_and-eq-andᵖ)));
     }
 
-  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃tα : TopologicalSpace α⦄ ⦃adα : AlexandrovDiscrete α⦄ where
-    pub coe_of : ⟨ ↥₁ (of α).to_top_cat ⟩ ≡ ⟨ α ⟩
-    unfolding TopCat-carrier
-    coe_of = refl
+    pub open_of_element_hom-to_fun : (u : L) → ⟦ open_of_element_hom ⟧ u ≡ set_of λ x. ⟦ x ⟧ u
+    unfolding DFunLike.coe open_of_element_hom
+    open_of_element_hom-to_fun u = refl
 
-    pub forget_to_top_of : (forget₂⟨ has_forget_to_top ⟩).obj (of α) ≡ TopCat.of ⟨ α ⟩
-    forget_to_top_of = refl
+  pub mod Pt where
+    mod _ {ℓ} (L : Type ℓ) ⦃cL : Coded L⦄ ⦃lL : CompleteLattice L⦄ where
+      pub topological_space-IsOpen-univ :
+          El (∃ᵖ λ (u : L). set_of (λ (x : Pt L). ⟦ x ⟧ u) ≡ᵖ Set.univ)
+      topological_space-IsOpen-univ = in_ex ⊤ (in_eq (simp (map-top, Set.of_pred-true)))
 
-  pub coe-forget_to_top {ℓ} :
-      (X : AlexDisc {ℓ}) → ⟨ ↥₁ ((forget₂⟨ has_forget_to_top ⟩).obj X) ⟩ ≡ ⟨ ↥₁ X.to_top_cat ⟩
-  coe-forget_to_top X = refl
+      pub topological_space-IsOpen-inter : (s t : Set (Pt L))
+          → ∃ (λ (u : L). set_of (λ x. ⟦ x ⟧ u) ≡ s)
+          → ∃ (λ (u : L). set_of (λ x. ⟦ x ⟧ u) ≡ t)
+          → El (∃ᵖ λ (u : L). set_of (λ x. ⟦ x ⟧ u) ≡ᵖ s ∩ t)
+      unfolding Set Set.inter ◌∈ᵖ◌
+      topological_space-IsOpen-inter _ _ a =
+          obtain a
+            λ u h. rw (← h) λ a. obtain a λ v h. rw (← h) (in_ex (u ⊓ v) (simp (map-inf _) in_refl))
 
-  pub mod Iso where
-    mod _ {ℓ} {α β : AlexDisc {ℓ}} (e : ↥₁ α.to_top_cat ≃ₜ ↥₁ β.to_top_cat) where
-      -- Constructs an isomorphism between Alexandrov-discrete spaces from a homeomorphism between
-      -- them.
-      unfoldable pub mk : α ≅ β
-      mk = record {
-        hom =
-            ConcreteCategory-of_hom ⌜ AlexDisc ⌝ (λ X. ↥₁ X.to_top_cat) ⦃i = concrete_category⦄
-              (to_continuous_map e);
-        inv =
-            ConcreteCategory-of_hom ⌜ AlexDisc ⌝ (λ X. ↥₁ X.to_top_cat) ⦃i = concrete_category⦄
-              (to_continuous_map (Homeomorph.symm e));
-        hom_inv_id' =
-            unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe in
-            in_eq (
-              ConcreteCategory.ext ⦃conCFC = concrete_category⦄
-                (ContinuousMap.ext (Homeomorph.symm_apply_apply e)));
-        inv_hom_id' =
-            unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe in
-            in_eq (
-              ConcreteCategory.ext ⦃conCFC = concrete_category⦄
-                (ContinuousMap.ext (Homeomorph.apply_symm_apply e)));
-      }
+      pub topological_space-IsOpen-s_union : (S : Set (Set (Pt L)))
+          → ((t : Set (Pt L)) → t ∈ S → ∃ λ (u : L). set_of (λ x. ⟦ x ⟧ u) ≡ t)
+          → El (∃ᵖ λ (u : L). set_of (λ x. ⟦ x ⟧ u) ≡ᵖ ⋃₀ S)
+      topological_space-IsOpen-s_union S hS = in_ex (⨆ λ t. ⨆ λ (ht : El (t ∈ᵖ S)). f t ht) (
+          in_eq
+            (simp (map-i_sup, i_sup-Prop-eq, Set.of_pred_exists, hf, Set.s_union-eq-bi_union) refl))
+        where
+          g : (t : Set (Pt L)) (ht : t ∈ S) → ∃ λ (w : L). El (set_of (λ x. ⟦ x ⟧ w) ≡ᵖ t)
+          g t ht = ∥∥₁_map (hS t ht) λ (w, e). (w, in_eq e)
 
-      pub mk-inv :
-          mk.inv ≡ ConcreteCategory-of_hom
-            ⌜ AlexDisc ⌝
-            (λ X. ↥₁ X.to_top_cat)
-            ⦃i = concrete_category⦄
-            (to_continuous_map (Homeomorph.symm e))
-      unfolding mk
-      mk-inv = refl
+          f : (t : Set (Pt L)) → t ∈ S → L
+          f t ht = Classical.choose (in_exists (g t ht))
 
-      pub mk-hom :
-          mk.hom ≡ ConcreteCategory-of_hom
-            ⌜ AlexDisc ⌝
-            (λ X. ↥₁ X.to_top_cat)
-            ⦃i = concrete_category⦄
-            (to_continuous_map e)
-      unfolding mk
-      mk-hom = refl
+          hf : (t : Set (Pt L)) (ht : El (t ∈ᵖ S)) → set_of (λ x. ⟦ x ⟧ (f t ht)) ≡ t
+          hf t ht = out_eq (Classical.choose_spec (in_exists (g t ht)))
 
-pub from AlexDisc use
-    coded as AlexDisc-coded, category as AlexDisc-category,
-    concrete_category as AlexDisc-concrete_category,
-    has_forget_to_top as AlexDisc-has_forget_to_top,
-    forget_to_top_full as AlexDisc-forget_to_top_full,
-    forget_to_top_faithful as AlexDisc-forget_to_top_faithful
+    -- The topology on the set of points of the complete lattice `L`.
+    instance abbrev pub topological_space {ℓ} :
+        (L : Type ℓ) ⦃cL : Coded L⦄ ⦃lL : CompleteLattice L⦄ → TopologicalSpace (Pt L)
+    topological_space L = record {
+      IsOpen = λ s. ∃ᵖ λ (u : L). set_of (λ x. ⟦ x ⟧ u) ≡ᵖ s;
+      is_open_univ' = topological_space-IsOpen-univ L;
+      is_open_inter' = unfold law in recode (topological_space-IsOpen-inter L);
+      is_open_s_union' =
+          unfold law in
+          recode ⦃b = Π_encodes ⦃a = λ _. →_encodes⦄⦄ (topological_space-IsOpen-s_union L);
+    }
 
-unfoldable abbrev pub alex_disc_equiv_preord-cast_cont_map_self {ℓ} :
-    {a : Preord {ℓ}} (x : WithUpperSet (↥₁ a) →ᶜ WithUpperSet (↥₁ a))
-    → ↥₁ (AlexDisc.of (WithUpperSet (↥₁ a))).to_top_cat
-      →ᶜ ↥₁ (AlexDisc.of (WithUpperSet (↥₁ a))).to_top_cat
-unfolding Set TopCat-carrier
-alex_disc_equiv_preord-cast_cont_map_self x = x
+    -- Characterization of when a subset of the space of points is open.
+    pub IsOpen-iff {ℓ} : (L : Type ℓ) ⦃cL : Coded L⦄ ⦃lL : CompleteLattice L⦄ (U : Set (Pt L))
+        → IsOpen U ↔ ∃ λ (u : L). set_of (λ x. ⟦ x ⟧ u) ≡ U
+    unfolding IsOpenᵖ
+    IsOpen-iff L U = iff_by refl
 
-pub alex_disc_equiv_preord-map-id {ℓ} : (X : Preord {ℓ})
-    → ConcreteCategory-of_hom
-        ⌜ AlexDisc {ℓ} ⌝
-        (λ X. ↥₁ X.to_top_cat)
-        ⦃i = AlexDisc.concrete_category {ℓ}⦄
-        (alex_disc_equiv_preord-cast_cont_map_self (WithUpperSet.map (Preord.Hom.hom (⇓ (𝟙ˡ X)))))
-      ≐ 𝟙ˡ (AlexDisc.of (WithUpperSet (↥₁ X)))
-unfolding CategoryStruct-id ContinuousMap.id DFunLike.coe Equiv.refl OrderHom.id Set TopCat-carrier
-    WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set
-alex_disc_equiv_preord-map-id _ = in_refl
+  from Pt use topological_space as Pt-topological_space
 
-unfoldable abbrev pub alex_disc_equiv_preord-cast_cont_map {ℓ} :
-    {a b : Preord {ℓ}} (x : WithUpperSet (↥₁ a) →ᶜ WithUpperSet (↥₁ b))
-    → ↥₁ (AlexDisc.of (WithUpperSet (↥₁ a))).to_top_cat
-      →ᶜ ↥₁ (AlexDisc.of (WithUpperSet (↥₁ b))).to_top_cat
-unfolding Set TopCat-carrier
-alex_disc_equiv_preord-cast_cont_map x = x
+  pub pt-Continuous-to_fun {ℓ} : {X Y : Locale {ℓ}} (f : X ⟶ Y)
+      → Continuous λ (p : Pt (↥₁ X.unop)). FrameHom.comp p (Frm.Hom.hom (⇓ ((⇓ f) ᵘⁿᵒᵖ₁)))
+  unfolding DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp IsOpenᵖ Set ◌∈ᵖ◌
+  pt-Continuous-to_fun f =
+      Continuous.def.1
+        λ _ a. obtain (out_ex a) λ u h. rw (← out_eq h) (in_ex (⟦ ⇓ f ᵘⁿᵒᵖ₁ ⟧ u) in_refl)
 
-pub alex_disc_equiv_preord-map-comp {ℓ} : (X Y Z : Preord {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z)
-    → ConcreteCategory-of_hom
-        ⌜ AlexDisc ⌝
-        (λ X. ↥₁ X.to_top_cat)
-        ⦃i = AlexDisc.concrete_category⦄
-        {X = AlexDisc.of (WithUpperSet (↥₁ X))}
-        {Y = AlexDisc.of (WithUpperSet (↥₁ Z))}
-        (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom (⇓ (f ≫ g)))))
-      ≐ ConcreteCategory-of_hom
-          ⌜ AlexDisc ⌝
-          (λ X. ↥₁ X.to_top_cat)
-          ⦃i = AlexDisc.concrete_category⦄
-          {X = AlexDisc.of (WithUpperSet (↥₁ X))}
-          {Y = AlexDisc.of (WithUpperSet (↥₁ Y))}
-          (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom (⇓ f))))
-        ≫ ConcreteCategory-of_hom
-            ⌜ AlexDisc ⌝
-            (λ X. ↥₁ X.to_top_cat)
-            ⦃i = AlexDisc.concrete_category⦄
-            (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom (⇓ g))))
-unfolding CategoryStruct-comp DFunLike.coe Equiv.refl OrderHom.comp Set TopCat-carrier
-    WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set
-alex_disc_equiv_preord-map-comp _ _ _ _ _ = in_refl
-
-unfoldable abbrev pub alex_disc_equiv_preord-cast {ℓ} :
-    {a : Preord {ℓ}} (x : Specialization (WithUpperSet (↥₁ a)) ≃o ↥₁ a)
-    → ↥₁ (
-        (Functor.mk ⦃𝒞 = Preord.category⦄ ⦃𝒟 = AlexDisc.category⦄
-              (λ (X : Preord {ℓ}). AlexDisc.of (WithUpperSet (↥₁ X)))
-              (λ _ _ f.
-                ConcreteCategory-of_hom
-                  ⌜ AlexDisc ⌝
-                  (λ X. ↥₁ X.to_top_cat)
-                  ⦃i = AlexDisc.concrete_category⦄
-                  (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom (⇓ f)))))
-              (unfold CategoryStruct-id ContinuousMap.id DFunLike.coe Equiv.refl OrderHom.id Set
-                  TopCat-carrier WithUpperSet.map WithUpperSet.of_upper_set
-                  WithUpperSet.to_upper_set in
-                λ _. in_refl)
-              (unfold CategoryStruct-comp DFunLike.coe Equiv.refl OrderHom.comp Set TopCat-carrier
-                  WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set in
-                λ _ _ _ _ _. in_refl)
-            ⋙ forget₂⟨ AlexDisc.has_forget_to_top ⟩
-            ⋙ top_to_preord).obj
-          a)
-      ≃o ↥₁ ((𝟭 ⌜ Preord ⌝).obj a)
-unfolding Preord-carrier Set TopCat-carrier
-alex_disc_equiv_preord-cast x = x
-
-pub mod Homeomorph where
-  unfoldable abbrev pub cast_map {ℓ} :
-      {a : AlexDisc {ℓ}} (x : ↥₁ a.to_top_cat ≃ₜ WithUpperSet (Specialization (↥₁ a.to_top_cat)))
-      → ↥₁ ((𝟭 ⌜ AlexDisc ⌝).obj a).to_top_cat
-        ≃ₜ ↥₁ (((forget₂⟨ AlexDisc.has_forget_to_top ⟩ ⋙ top_to_preord)
-              ⋙ Functor.mk ⦃𝒞 = Preord.category⦄ ⦃𝒟 = AlexDisc.category⦄
-                  (λ (X : Preord {ℓ}). AlexDisc.of (WithUpperSet (↥₁ X)))
-                  (λ _ _ f.
-                    ConcreteCategory-of_hom
-                      ⌜ AlexDisc ⌝
-                      (λ X. ↥₁ X.to_top_cat)
-                      ⦃i = AlexDisc.concrete_category⦄
-                      (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom
-                          (⇓ f)))))
-                  (unfold CategoryStruct-id ContinuousMap.id DFunLike.coe Equiv.refl OrderHom.id Set
-                      TopCat-carrier WithUpperSet.map WithUpperSet.of_upper_set
-                      WithUpperSet.to_upper_set in
-                    λ _. in_refl)
-                  unfold CategoryStruct-comp DFunLike.coe Equiv.refl OrderHom.comp Set
-                      TopCat-carrier WithUpperSet.map WithUpperSet.of_upper_set
-                      WithUpperSet.to_upper_set in
-                    λ _ _ _ _ _. in_refl).obj
-            a).to_top_cat
-  unfolding Preord-carrier Set TopCat-carrier
-  cast_map x = x
-
-pub mod OrderIso where
-  unfoldable abbrev pub cast_map {ℓ} :
-      {a : Preord {ℓ}} (x : Specialization (WithUpperSet (↥₁ a)) ≃o ↥₁ a)
-      → ↥₁ (
-          (Functor.mk ⦃𝒞 = Preord.category⦄ ⦃𝒟 = AlexDisc.category⦄
-                (λ (X : Preord {ℓ}). AlexDisc.of (WithUpperSet (↥₁ X)))
-                (λ _ _ f.
-                  ConcreteCategory-of_hom
-                    ⌜ AlexDisc ⌝
-                    (λ X. ↥₁ X.to_top_cat)
-                    ⦃i = AlexDisc.concrete_category⦄
-                    (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom
-                        (⇓ f)))))
-                (unfold CategoryStruct-id ContinuousMap.id DFunLike.coe Equiv.refl OrderHom.id Set
-                    TopCat-carrier WithUpperSet.map WithUpperSet.of_upper_set
-                    WithUpperSet.to_upper_set in
-                  λ _. in_refl)
-                (unfold CategoryStruct-comp DFunLike.coe Equiv.refl OrderHom.comp Set TopCat-carrier
-                    WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set in
-                  λ _ _ _ _ _. in_refl)
-              ⋙ forget₂⟨ AlexDisc.has_forget_to_top ⟩
-              ⋙ top_to_preord).obj
-            a)
-        ≃o ↥₁ ((𝟭 ⌜ Preord ⌝).obj a)
-  unfolding Preord-carrier Set TopCat-carrier
-  cast_map x = x
-
-pub alex_disc_equiv_preord-naturality {ℓ} : (X Y : AlexDisc {ℓ}) (f : X ⟶ Y)
-    → 𝟭 ⌜ AlexDisc ⌝ $₁ f
-        ≫ (AlexDisc.Iso.mk {α = (𝟭 ⌜ AlexDisc ⌝).obj Y}
-            {β = ((forget₂⟨ AlexDisc.has_forget_to_top ⟩ ⋙ top_to_preord)
-                ⋙ Functor.mk ⦃𝒞 = Preord.category⦄ ⦃𝒟 = AlexDisc.category⦄
-                    (λ (X : Preord {ℓ}). AlexDisc.of (WithUpperSet (↥₁ X)))
-                    (λ _ _ f.
-                      ConcreteCategory-of_hom
-                        ⌜ AlexDisc ⌝
-                        (λ X. ↥₁ X.to_top_cat)
-                        ⦃i = AlexDisc.concrete_category⦄
-                        (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom
-                            (⇓ f)))))
-                    (unfold Set TopCat-carrier in alex_disc_equiv_preord-map-id)
-                    unfold Set TopCat-carrier in alex_disc_equiv_preord-map-comp).obj
-              Y}
-            (Homeomorph.cast_map {a = Y} (
-              homeo_with_upper_set_topologyorder_iso
-                (↥₁ Y.to_top_cat)
-                ⦃adα = Y.is_alexandrov_discrete⦄))).hom
-      ≐ (AlexDisc.Iso.mk {α = (𝟭 ⌜ AlexDisc ⌝).obj X}
-          {β = ((forget₂⟨ AlexDisc.has_forget_to_top ⟩ ⋙ top_to_preord)
-              ⋙ Functor.mk ⦃𝒞 = Preord.category⦄ ⦃𝒟 = AlexDisc.category⦄
-                  (λ (X : Preord {ℓ}). AlexDisc.of (WithUpperSet (↥₁ X)))
-                  (λ _ _ f.
-                    ConcreteCategory-of_hom
-                      ⌜ AlexDisc ⌝
-                      (λ X. ↥₁ X.to_top_cat)
-                      ⦃i = AlexDisc.concrete_category⦄
-                      (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom
-                          (⇓ f)))))
-                  (unfold Set TopCat-carrier in alex_disc_equiv_preord-map-id)
-                  unfold Set TopCat-carrier in alex_disc_equiv_preord-map-comp).obj
-            X}
-          (Homeomorph.cast_map {a = X} (
-            homeo_with_upper_set_topologyorder_iso
-              (↥₁ X.to_top_cat)
-              ⦃adα = X.is_alexandrov_discrete⦄))).hom
-        ≫ ((forget₂⟨ AlexDisc.has_forget_to_top ⟩ ⋙ top_to_preord)
-            ⋙ Functor.mk ⦃𝒞 = Preord.category⦄ ⦃𝒟 = AlexDisc.category⦄
-                (λ (X : Preord {ℓ}). AlexDisc.of (WithUpperSet (↥₁ X)))
-                (λ _ _ f.
-                  ConcreteCategory-of_hom
-                    ⌜ AlexDisc ⌝
-                    (λ X. ↥₁ X.to_top_cat)
-                    ⦃i = AlexDisc.concrete_category⦄
-                    (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom
-                        (⇓ f)))))
-                (unfold Set TopCat-carrier in alex_disc_equiv_preord-map-id)
-                unfold Set TopCat-carrier in alex_disc_equiv_preord-map-comp)
-          $₁ f
-unfolding Preord-carrier Set TopCat-carrier
-alex_disc_equiv_preord-naturality =
-    unfold AlexDisc.Iso.mk CategoryStruct-comp DFunLike.coe Equiv.refl Equiv.to_homeomorph
-      Equiv.trans OrderHom.cast_of_preord Specialization.map Specialization.of_equiv
-      Specialization.to_equiv WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set
-      alex_disc_equiv_preord-cast_cont_map alex_disc_equiv_preord-cast_cont_map_self
-      homeo_with_upper_set_topologyorder_iso in
-    λ X Y f. in_refl
-
-pub alex_disc_equiv_preord-unit_naturality {ℓ} : (X Y : Preord {ℓ}) (f : X ⟶ Y)
-    → (Functor.mk ⦃𝒞 = Preord.category⦄ ⦃𝒟 = AlexDisc.category⦄
-              (λ (X : Preord {ℓ}). AlexDisc.of (WithUpperSet (↥₁ X)))
-              (λ _ _ f.
-                ConcreteCategory-of_hom
-                  ⌜ AlexDisc ⌝
-                  (λ X. ↥₁ X.to_top_cat)
-                  ⦃i = AlexDisc.concrete_category⦄
-                  (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom (⇓ f)))))
-              (unfold Set TopCat-carrier in alex_disc_equiv_preord-map-id)
-              (unfold Set TopCat-carrier in alex_disc_equiv_preord-map-comp)
-            ⋙ forget₂⟨ AlexDisc.has_forget_to_top ⟩
-            ⋙ top_to_preord)
-          $₁ f
-        ≫ (Preord.Iso.mk (OrderIso.cast_map (OrderIso.symm (
-            order_iso_specialization_with_upper_set_topology (↥₁ Y))))).hom
-      ≐ (Preord.Iso.mk (OrderIso.cast_map (OrderIso.symm (
-          order_iso_specialization_with_upper_set_topology (↥₁ X))))).hom
-        ≫ 𝟭 ⌜ Preord ⌝ $₁ f
-unfolding Preord.Iso.mk
-alex_disc_equiv_preord-unit_naturality X Y f = in_eq (Preord.hom_ext (
-      OrderHom.ext _ _ (
-        fun_ext λ x.
-          unfold CategoryStruct-comp DFunLike.coe Equiv.refl Equiv.trans OrderHom.cast_of_preord
-            OrderHom.comp OrderHom.of_class OrderIso.cast_map OrderIso.symm RelIso.symm Set
-            Specialization Specialization.map Specialization.of_equiv Specialization.to_equiv
-            TopCat-carrier WithUpperSet WithUpperSet.map WithUpperSet.of_upper_set
-            WithUpperSet.to_upper_set alex_disc_equiv_preord-cast
-            alex_disc_equiv_preord-cast_cont_map order_iso_specialization_with_upper_set_topology in
-          refl)))
-
--- Sends a topological space to its specialization order.
-abbrev pub alex_disc_equiv_preord {ℓ} : ⌜ AlexDisc {ℓ} ⌝ ≌ ⌜ Preord {ℓ} ⌝
-alex_disc_equiv_preord = record {
-  functor = forget₂⟨ AlexDisc.has_forget_to_top {ℓ} ⟩ ⋙ top_to_preord;
-  inverse = record {
-    obj = λ X. AlexDisc.of (WithUpperSet (↥₁ X));
-    map = λ _ _ f.
-        ConcreteCategory-of_hom ⌜ AlexDisc {ℓ} ⌝ (λ X. ↥₁ X.to_top_cat)
-          ⦃i = AlexDisc.concrete_category {ℓ}⦄
-          (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom (⇓ f))));
+  -- The covariant functor `pt` from the category of locales to the category of topological spaces,
+  -- which sends a locale `L` to the topological space `Pt L` of homomorphisms from `L` to `Ω`
+  -- and a locale homomorphism `f` to a continuous function between the spaces of points.
+  unfoldable pub pt {ℓ} : ⌜ Locale {ℓ} ⌝ ⥤ ⌜ TopCat {ℓ} ⌝
+  pt = record {
+    obj = λ L. record { carrier = ⟨ Pt (↥₁ L.unop) ⟩; str = Pt.topological_space (↥₁ L.unop) };
+    map = λ _ _ f. TopCat.of_hom (record {
+      to_fun = λ p. FrameHom.comp p (Frm.Hom.hom (⇓ ((⇓ f) ᵘⁿᵒᵖ₁)));
+      continuous_to_fun' = pt-Continuous-to_fun f;
+    });
     map_id' =
-        unfold CategoryStruct-id ContinuousMap.id DFunLike.coe Equiv.refl OrderHom.id Set
-          TopCat-carrier WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set in
+        unfold CategoryStruct-id ContinuousMap.id DFunLike.coe FrameHom.comp FrameHom.id InfHom.comp
+          InfHom.id InfTopHom.comp InfTopHom.id Set TopCat-carrier in
         λ _. in_refl;
     map_comp' =
-        unfold CategoryStruct-comp DFunLike.coe Equiv.refl OrderHom.comp Set TopCat-carrier
-          WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set in
+        unfold CategoryStruct-comp DFunLike.coe FrameHom.comp InfHom.comp InfTopHom.comp Set
+          TopCat-carrier in
         λ _ _ _ _ _. in_refl;
-  };
-  unit_iso =
-      NatIso.of_components
-        (λ X. AlexDisc.Iso.mk (
-          Homeomorph.cast_map {a = X} (
-            homeo_with_upper_set_topologyorder_iso (↥₁ X.to_top_cat)
-              ⦃adα = X.is_alexandrov_discrete⦄)))
-        (alex_disc_equiv_preord-naturality {ℓ});
-  counit_iso =
-      NatIso.of_components
-        (λ X. Preord.Iso.mk (OrderIso.cast_map (OrderIso.symm (
-          order_iso_specialization_with_upper_set_topology (↥₁ X)))))
-        (alex_disc_equiv_preord-unit_naturality {ℓ});
-  functor_unit_iso_comp' =
-      unfold AlexDisc.Iso.mk CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe
-        Equiv.refl Equiv.to_homeomorph Equiv.trans OrderHom.comp OrderHom.id OrderHom.of_class
-        OrderIso.symm Preord-carrier Preord.Iso.mk RelIso.symm Set Specialization.map
-        Specialization.of_equiv Specialization.to_equiv TopCat-carrier WithUpperSet.map
-        WithUpperSet.of_upper_set WithUpperSet.to_upper_set homeo_with_upper_set_topologyorder_iso
-        order_iso_specialization_with_upper_set_topology in
-      λ _. in_refl;
-}
-
-pub mod TopologicalSpace where
-  abbrev pub via_with_upper_set {ℓ} :
-      {a : Preord {ℓ}}
-      (x : TopologicalSpace (↥₁ ((alex_disc_equiv_preord {ℓ}).inverse.obj a).to_top_cat))
-      → TopologicalSpace (WithUpperSet (↥₁ a))
-  via_with_upper_set x = record {
-    IsOpen = λ a. x.IsOpen (⇑ λ a''. ⇓ a (⇓ a''));
-    is_open_univ' = unfold Set Set.univ in x.is_open_univ';
-    is_open_inter' = unfold Set TopCat-carrier in x.is_open_inter';
-    is_open_s_union' = unfold Set TopCat-carrier in x.is_open_s_union';
   }
 
-pub alex_disc_equiv_preord-inverse-obj-str {ℓ} : (X : Preord {ℓ})
-    → TopologicalSpace.via_with_upper_set
-        (TopCat-str (alex_disc_equiv_preord.inverse.obj X).to_top_cat)
-      ≡ WithUpperSet.topological_space
-unfolding Set TopCat-carrier
-alex_disc_equiv_preord-inverse-obj-str X = refl
+  mod _ {ℓ} (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ (x : X) where
+    -- The unit of the adjunction between locales and topological spaces, which associates with
+    -- a point `x` of the space `X` a point of the locale of opens of `X`.
+    unfoldable pub locale_point_of_space_point : Pt (Opens X)
+    unfolding Set Set.inter Set.univ SetLike.coe ◌∈ᵖ◌
+    locale_point_of_space_point = record {
+      to_inf_top_hom = record {
+        to_inf_hom = record { to_fun = x ∈ᵖ◌; map_inf'' = λ _ _. in_refl };
+        map_top'' = in_refl;
+      };
+      map_s_sup'' = λ _. in_eq (
+          simp (Opens.mem-s_supᵖ, Set.mem-imageᵖ, eq_iff_iffᵖ, Prop.existsᵖ, iff_false, and-false,
+            iff_true, and-true, false-or));
+    }
 
-pub alex_disc_equiv_preord-counit_iso-naturality {ℓ} : (X Y : Preord {ℓ}) (f : X ⟶ Y)
-    → (Functor.mk ⦃𝒞 = Preord.category⦄ ⦃𝒟 = AlexDisc.category⦄
-              (λ (X : Preord {ℓ}). AlexDisc.of (WithUpperSet (↥₁ X)))
-              (λ _ _ f.
-                ConcreteCategory-of_hom
-                  ⌜ AlexDisc ⌝
-                  (λ X. ↥₁ X.to_top_cat)
-                  ⦃i = AlexDisc.concrete_category⦄
-                  (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom (⇓ f)))))
-              (unfold CategoryStruct-id ContinuousMap.id DFunLike.coe Equiv.refl OrderHom.id Set
-                  TopCat-carrier WithUpperSet.map WithUpperSet.of_upper_set
-                  WithUpperSet.to_upper_set in
-                λ _. in_refl)
-              (unfold CategoryStruct-comp DFunLike.coe Equiv.refl OrderHom.comp Set TopCat-carrier
-                  WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set in
-                λ _ _ _ _ _. in_refl)
-            ⋙ forget₂⟨ AlexDisc.has_forget_to_top ⟩
-            ⋙ top_to_preord)
-          $₁ f
-        ≫ (Preord.Iso.mk (OrderIso.cast_map (OrderIso.symm (
-            order_iso_specialization_with_upper_set_topology (↥₁ Y))))).hom
-      ≐ (Preord.Iso.mk (OrderIso.cast_map (OrderIso.symm (
-          order_iso_specialization_with_upper_set_topology (↥₁ X))))).hom
-        ≫ 𝟭 ⌜ Preord ⌝ $₁ f
-unfolding Preord-carrier Set TopCat-carrier
-alex_disc_equiv_preord-counit_iso-naturality =
-    unfold CategoryStruct-comp DFunLike.coe Equiv.refl Equiv.trans OrderHom.cast_of_preord
-      OrderHom.comp OrderHom.of_class OrderIso.symm Preord.Iso.mk Preord.Iso.mk-cast RelIso.symm
-      Specialization.map Specialization.of_equiv Specialization.to_equiv WithUpperSet.map
-      WithUpperSet.of_upper_set WithUpperSet.to_upper_set alex_disc_equiv_preord-cast
-      alex_disc_equiv_preord-cast_cont_map order_iso_specialization_with_upper_set_topology in
-    λ X Y f. in_refl
+    pub locale_point_of_space_point-to_fun :
+        (y : Opens X) → ⟦ locale_point_of_space_point ⟧ y ≡ x ∈ᵖ y
+    unfolding DFunLike.coe locale_point_of_space_point
+    locale_point_of_space_point-to_fun y = refl
 
-pub alex_disc_equiv_preord-counit_iso {ℓ} :
-    (alex_disc_equiv_preord {ℓ}).counit_iso
-    ≡ NatIso.of_components
-        (λ X. Preord.Iso.mk (OrderIso.cast_map (OrderIso.symm (
-          order_iso_specialization_with_upper_set_topology (↥₁ X)))))
-        alex_disc_equiv_preord-counit_iso-naturality
-alex_disc_equiv_preord-counit_iso = refl
+  -- The counit is a frame homomorphism.
+  unfoldable pub counit_app_cont {ℓ} :
+      (L : Locale {ℓ}) → FrameHom (↥₁ L.unop) (Opens (Pt (↥₁ L.unop)))
+  counit_app_cont L = record {
+    to_inf_top_hom = record {
+      to_inf_hom = record {
+        to_fun = λ u. record {
+          carrier = ⟦ open_of_element_hom (↥₁ L.unop) ⟧ u;
+          is_open'' = unfold DFunLike.coe IsOpenᵖ open_of_element_hom in in_ex u in_refl;
+        };
+        map_inf'' = λ a b. in_eq (Opens.ext (
+              rw (Opens.coe-mk, Opens.coe-inf, Opens.coe-mk, Opens.coe-mk)
+                (map-inf (open_of_element_hom (↥₁ L.unop)) a b)));
+      };
+      map_top'' = in_eq (Opens.ext
+            (rw (Opens.coe-mk, Opens.coe-top) (map-top (open_of_element_hom (↥₁ L.unop)))));
+    };
+    map_s_sup'' =
+        unfold DFunLike.coe IsOpenᵖ open_of_element_hom Set Set.Unwrapᵖ Set.image Set.s_union
+          SetLike.coe ◌∈ᵖ◌ in
+        λ S. in_eq (Opens.ext (
+            rw (Opens.coe-s_sup, map-s_sup (open_of_element_hom (↥₁ L.unop)), Set.s_union-image)
+              (simp (Set.i_union_exists, Set.bi_union-and', Set.i_union-i_union-eq_right) refl)));
+  }
 
-pub alex_disc_equiv_preord-unit_iso-naturality {ℓ} : (X Y : AlexDisc {ℓ}) (f : X ⟶ Y)
-    → let round_trip =
-        (forget₂⟨ AlexDisc.has_forget_to_top {ℓ} ⟩ ⋙ top_to_preord {ℓ})
-        ⋙ Functor.mk ⦃𝒞 = Preord.category {ℓ}⦄ ⦃𝒟 = AlexDisc.category {ℓ}⦄
-            (λ (X : Preord {ℓ}). AlexDisc.of (WithUpperSet (↥₁ X)))
-            (λ _ _ f.
-              ConcreteCategory-of_hom
-                ⌜ AlexDisc {ℓ} ⌝
-                (λ X. ↥₁ X.to_top_cat)
-                ⦃i = AlexDisc.concrete_category {ℓ}⦄
-                (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom (⇓ f)))))
-            (unfold CategoryStruct-id ContinuousMap.id DFunLike.coe Equiv.refl OrderHom.id Set
-                TopCat-carrier WithUpperSet.map WithUpperSet.of_upper_set
-                WithUpperSet.to_upper_set in
-              λ _. in_refl)
-            unfold CategoryStruct-comp DFunLike.coe Equiv.refl OrderHom.comp Set TopCat-carrier
-                WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set in
-              λ _ _ _ _ _. in_refl in
-      𝟭 ⌜ AlexDisc {ℓ} ⌝ $₁ f
-        ≫ (AlexDisc.Iso.mk {α = (𝟭 ⌜ AlexDisc {ℓ} ⌝).obj Y} {β = round_trip.obj Y} (
-            Homeomorph.cast_map {a = Y} (
-              homeo_with_upper_set_topologyorder_iso
-                (↥₁ Y.to_top_cat)
-                ⦃adα = Y.is_alexandrov_discrete⦄))).hom
-      ≐ (AlexDisc.Iso.mk {α = (𝟭 ⌜ AlexDisc {ℓ} ⌝).obj X} {β = round_trip.obj X} (
-          Homeomorph.cast_map {a = X} (
-            homeo_with_upper_set_topologyorder_iso
-              (↥₁ X.to_top_cat)
-              ⦃adα = X.is_alexandrov_discrete⦄))).hom
-        ≫ round_trip $₁ f
-unfolding Preord-carrier Set TopCat-carrier
-alex_disc_equiv_preord-unit_iso-naturality =
-    unfold AlexDisc.Iso.mk CategoryStruct-comp DFunLike.coe Equiv.refl Equiv.to_homeomorph
-      Equiv.trans OrderHom.cast_of_preord Specialization.map Specialization.of_equiv
-      Specialization.to_equiv WithUpperSet.map WithUpperSet.of_upper_set WithUpperSet.to_upper_set
-      alex_disc_equiv_preord-cast_cont_map alex_disc_equiv_preord-cast_cont_map_self
-      homeo_with_upper_set_topologyorder_iso in
-    λ X Y f. in_refl
+  unfoldable abbrev pub adjunction_top_to_locale_pt-cast_pt {ℓ} :
+      {a : TopCat {ℓ}} (x : Pt (Opens (↥₁ a))) → Pt (↥₁ ((top_to_locale).obj a).unop)
+  unfolding Frm-carrier Set
+  adjunction_top_to_locale_pt-cast_pt x = x
 
-pub alex_disc_equiv_preord-unit_iso {ℓ} :
-    (alex_disc_equiv_preord {ℓ}).unit_iso
-    ≡ NatIso.of_components
-        (λ X. AlexDisc.Iso.mk (Homeomorph.cast_map
-            (homeo_with_upper_set_topologyorder_iso (↥₁ X.to_top_cat) ⦃adα = _⦄)))
-        alex_disc_equiv_preord-unit_iso-naturality
-alex_disc_equiv_preord-unit_iso = refl
+  unfoldable abbrev pub adjunction_top_to_locale_pt-cast_unit_app {ℓ} :
+      {a : TopCat {ℓ}} (x : TopCat.of ⟨ ↥₁ a ⟩ ⟶ TopCat.of ⟨ Pt (↥₁ (top_to_locale.obj a).unop) ⟩)
+      → (𝟭 ⌜ TopCat ⌝).obj a ⟶ (top_to_locale ⋙ pt).obj a
+  unfolding pt Set TopCat-carrier
+  adjunction_top_to_locale_pt-cast_unit_app x = x
 
-pub alex_disc_equiv_preord-inverse-map {ℓ} : {X Y : Preord {ℓ}} (f : X ⟶ Y)
-    → alex_disc_equiv_preord.inverse $₁ f
-      ≡ ConcreteCategory-of_hom
-          ⌜ AlexDisc ⌝
-          (λ X. ↥₁ X.to_top_cat)
-          ⦃i = AlexDisc.concrete_category⦄
-          (alex_disc_equiv_preord-cast_cont_map (WithUpperSet.map (Preord.Hom.hom (⇓ f))))
-alex_disc_equiv_preord-inverse-map f = refl
+  unfoldable abbrev pub adjunction_top_to_locale_pt-cast {ℓ} :
+      {a : Locale {ℓ}} (x : FrameHom (↥₁ a.unop) (Opens (Pt (↥₁ a.unop))))
+      → FrameHom (↥₁ ((𝟭 ⌜ Locale {ℓ} ⌝).obj a).unop) (Opens (↥₁ ((pt).obj a)))
+  unfolding pt Set TopCat-carrier
+  adjunction_top_to_locale_pt-cast x = x
 
-pub alex_disc_equiv_preord-inverse-obj-carrier {ℓ} : (X : Preord {ℓ})
-    → ⟨ ↥₁ (alex_disc_equiv_preord.inverse.obj X).to_top_cat ⟩ ≡ ⟨ WithUpperSet (↥₁ X) ⟩
-unfolding TopCat-carrier
-alex_disc_equiv_preord-inverse-obj-carrier X = refl
+  unfoldable abbrev pub adjunction_top_to_locale_pt-cast_counit_app {ℓ} :
+      {a : Locale {ℓ}}
+      (x : Frm.of ⟨ ↥₁ ((𝟭 ⌜ Locale ⌝).obj a).unop ⟩ ⟶ Frm.of ⟨ Opens (↥₁ (pt.obj a)) ⟩)
+      → ((𝟭 ⌜ Locale ⌝).obj a).unop ⟶ ((pt ⋙ top_to_locale).obj a).unop
+  unfolding Frm-carrier Set
+  adjunction_top_to_locale_pt-cast_counit_app x = x
 
-pub alex_disc_equiv_preord-functor {ℓ} :
-    (alex_disc_equiv_preord {ℓ}).functor ≡ forget₂⟨ AlexDisc.has_forget_to_top ⟩ ⋙ top_to_preord
-alex_disc_equiv_preord-functor = refl
+  pub adjunction_top_to_locale_pt-Continuous {ℓ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄
+      → Continuous (locale_point_of_space_point X)
+  adjunction_top_to_locale_pt-Continuous X = Continuous.def.1 λ s h.
+      obtain ((Pt.IsOpen-iff _ s).0 h) λ u e.
+        rw (← e)
+          unfold DFunLike.coe IsOpenᵖ locale_point_of_space_point open_of_element_hom Set
+              SetLike.coe ◌∈ᵖ◌ in
+            u.is_open''
+
+  -- The forgetful functor `top_to_locale` is left adjoint to the functor `pt`.
+  unfoldable pub adjunction_top_to_locale_pt {ℓ} : top_to_locale {ℓ} ⊣ pt
+  unfolding CategoryStruct-comp CategoryStruct-id ContinuousMap.cast_to_top_cat_of ContinuousMap.id
+      DFunLike.coe FrameHom.cast_of FrameHom.comp FrameHom.id Frm-carrier Frm.carrier-unwrap
+      Frm.carrier-wrap InfHom.comp InfHom.id InfTopHom.comp InfTopHom.id IsOpenᵖ
+      adjunction_top_to_locale_pt-cast adjunction_top_to_locale_pt-cast_counit_app
+      adjunction_top_to_locale_pt-cast_pt adjunction_top_to_locale_pt-cast_unit_app counit_app_cont
+      locale_point_of_space_point open_of_element_hom pt Opens.comap Set Set.Unwrapᵖ Set.wrap
+      SetLike.coe TopCat-carrier TopCat.carrier-wrap ◌∈ᵖ◌
+  adjunction_top_to_locale_pt = record {
+    unit = record {
+      out = record {
+        app = λ X.
+            let c = TopCat.carrier-coded {s = X} in
+            let t = TopCat-str X in
+            TopCat.of_hom ⦃cX = c⦄ ⦃cY = _⦄ ⦃tX = t⦄ ⦃tY = _⦄ (record {
+              to_fun = locale_point_of_space_point (↥₁ X) ⦃cX = c⦄ ⦃tX = t⦄;
+              continuous_to_fun' = adjunction_top_to_locale_pt-Continuous (↥₁ X) ⦃cX = c⦄ ⦃tX = t⦄;
+            });
+        naturality' = in_all₃ λ _ _ _. in_refl;
+      };
+    };
+    counit = record {
+      out = record {
+        app = λ L. record {
+          out = record {
+            out = Frm.of_hom ⦃cX = _⦄ ⦃cY = _⦄ ⦃frameX = _⦄ ⦃frameY = _⦄ (counit_app_cont L) ᵒᵖ₀;
+          };
+        };
+        naturality' = in_all₃ λ _ _ _. in_refl;
+      };
+    };
+    left_triangle_components' = λ _. in_refl;
+    right_triangle_components' = λ _. in_refl;
+  }
+
+pub from Locale.Pt use topological_space as Locale-Pt-topological_space
 
 -- ── rulesets
-pub ruleset simps = (AlexDisc.Iso.mk-inv, alex_disc_equiv_preord-inverse-obj-str,
-    AlexDisc.Iso.mk-hom, alex_disc_equiv_preord-inverse-obj-carrier)
+pub ruleset simps = (Locale.open_of_element_hom-to_fun, Locale.locale_point_of_space_point-to_fun)

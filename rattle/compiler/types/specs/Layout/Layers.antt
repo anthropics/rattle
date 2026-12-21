@@ -1,74 +1,64 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An id that has no slot in the first layer has its position in the second.
+-- How `Items` is laid out. All that matters to a caller is that a lookup is a function.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
-from Rattle.base.specs.FixedIndex use position_in
-from Rattle.base.specs.Slots use as_option, empty, position_of
-from Rattle.base.specs.Types.ItemIndexFixedFixedIndex use FixedIndex
-from Rattle.base.specs.Types.ItemIndexSlot use Slot
-use Rattle.encoding.specs.Keys as keys
+from Prim.Native.Nat use ℕ, ◌-◌
+from Rattle.parallel.specs.Shards use shard
+from Rattle.std_lemmas.specs.Owners use arc_value
+from Rattle.types.specs.Layout.Layers use LayeredIndex, positions
+from Rattle.types.specs.Types.ItemHeader use Header
+from Rattle.types.specs.Types.Libraries.Library use Library
 from RattleLemmas.Options use and_then
-from RattleLemmas.Tests use if◌then◌else◌, ◌==◌
-from native.List use get_or, length
+from RattleLemmas.Tests use if◌then◌else◌
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use Bool
 from std.List use List
 from std.Option use Option, map, none as None, some as Some
-from std.Path use ◌≡◌
 
-pub record Below : Type 0 where
-  pub first_ids : List ℕ
-  pub first_starts : List ℕ
-  pub second_ids : List ℕ
-  pub second_starts : List ℕ
-  pub rest : FixedIndex
+pub record Items : Type 0 where
+  pub libraries : List Library
+  pub shared : List (ℕ × ℕ)
+  pub added : List Header
+  pub last_shard : LayeredIndex
+  pub other_shards : List LayeredIndex
+  pub by_lang : List (Option ℕ)
+  -- They were closed, and haven't changed since.
+  pub is_checked : Bool
 
-unfoldable pub position_below : Below → (id : ℕ) → Option ℕ
-position_below it id = elim (keys.position_of it.first_ids it.first_starts id) [
-  | Some at ↦ Some at
-  | None ↦ elim (keys.position_of it.second_ids it.second_starts id) [
-    | Some at ↦ Some (length it.first_ids + at)
-    | None ↦ map (λ at. length it.first_ids + length it.second_ids + at) (position_in it.rest id)
-  ]
+abbrev pub items_of :
+    List Library
+    → List (ℕ × ℕ)
+    → List Header
+    → LayeredIndex
+    → List LayeredIndex
+    → List (Option ℕ)
+    → Bool
+    → Items
+items_of libraries shared added last others by_lang is_checked = record {
+  libraries = libraries;
+  shared = shared;
+  added = added;
+  last_shard = last;
+  other_shards = others;
+  by_lang = by_lang;
+  is_checked = is_checked;
+}
+
+abbrev pub at_position : Items → ℕ → Option Header
+at_position items position = elim (get_elem? items.shared position) [
+  | Some place ↦
+      and_then (λ (library : Library). get_elem? library.items place.1)
+        (map arc_value (get_elem? items.libraries place.0))
+  | None ↦ get_elem? items.added (position - length items.shared)
 ]
 
-abbrev pub FindsBoth : Below → Type 0
-FindsBoth it =
-    keys.FindsAll it.first_ids it.first_starts
-    × keys.FindsAll it.second_ids it.second_starts
-    × keys.Lacks it.first_ids it.first_starts it.second_ids
+abbrev pub position_of : Items → (id : ℕ) → Option ℕ
+position_of items id = positions (shard items.last_shard items.other_shards id) id
 
-abbrev pub IsInFiles : Below → (id : ℕ) → Type 0
-IsInFiles it id =
-    ¬ ((keys.position_of it.first_ids it.first_starts id ≡ None)
-      × (keys.position_of it.second_ids it.second_starts id ≡ None))
+abbrev pub with_id : (id : ℕ) → Header → Option Header
+with_id id item = if eqb item.path.id id then Some item else None
 
-abbrev pub Layers : Type 0
-Layers = List Slot × Option Below
-
-abbrev pub LayeredIndex : Type 0
-LayeredIndex = Layers
-
-abbrev pub fixed_of : Option Below → Option Below
-fixed_of below = elim below [ Some it ↦ Some it | None ↦ None ]
-
--- A caller has no need to unfold this.
-unfoldable pub positions : (index : Layers) (id : ℕ) → Option ℕ
-positions index id =
-    if position_of index.0 id == empty.position
-    then and_then (λ below. position_below below id) index.1
-    else as_option (position_of index.0 id)
-
-abbrev pub IsUpdated : (old new : Layers) (id : ℕ) (position : Option ℕ) → Type 0
-IsUpdated old new id position =
-    (other : ℕ) → positions new other ≡ (if other == id then position else positions old other)
-
-abbrev pub AreFrom : Layers → (start : ℕ) (ids : List ℕ) → Type 0
-AreFrom index start ids =
-    (at : ℕ) → at < length ids → positions index (get_or ids at 0) ≡ Some (start + at)
-
-abbrev pub FindsFiles : Layers → Type 0
-FindsFiles index =
-    (below : Below) × (index.1 ≡ Some below)
-    × AreFrom index 0 below.first_ids
-    × AreFrom index (length below.first_ids) below.second_ids
+unfoldable pub item_at : Items → (id : ℕ) → Option Header
+item_at items id = and_then (with_id id) (and_then (at_position items) (position_of items id))

@@ -1,14 +1,18 @@
--- expect: reject [MissingCases] f
+-- expect: reject [Scope] T
+-- message: It takes 0 here
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `two+` covers the numbers from two on, so one is missing.
+-- A pattern that cannot be written out refuses its declaration in the words that a function gets.
+-- twin: accept/clauses/APatternAbbrevOutsideAFunction.antt; its `T`, with no parameters; broken: `one` is given an argument
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-pattern abbrev two+ : ℕ → ℕ
-two+ n = suc (suc n)
+pattern abbrev one : ℕ
+one = suc zero
 
-f : ℕ → ℕ
-f zero = zero
-f (two+ n) = n
+K : ℕ → Type 0
+K n = ℕ
+
+data T : Type 0 where
+  c : (n : ℕ) → K (elim n as (λ _. ℕ) [ zero ↦ zero | one x ↦ zero | suc (suc m) ↦ m ]) → T

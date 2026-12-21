@@ -1,246 +1,263 @@
--- Copyright (c) 2023 Rémy Degenne. All rights reserved.
+-- Copyright (c) 2025 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Rémy Degenne, Peter Pfaffelhuber
 -- Modified by Anthropic, 2026-12-13
 --
--- # Projective measure families and projective limits
+-- # Additive content built from a projective family of measures
 --
--- A family of measures indexed by finite sets of `ι` is projective if, for finite sets `J ⊆ I`,
+-- Let `P` be a projective family of measures on a family of measurable spaces indexed by `ι`. That
+-- is, for each finite set `I` of indices, `P I` is a measure on `(j : I) → α j`, and for `J ⊆ I`,
 -- the projection from `(i : I) → α i` to `(i : J) → α i` maps `P I` to `P J`.
--- A measure `μ` is the projective limit of such a family of measures if for all `I : Finset ι`,
--- the projection from `(i : _) → α i` to `(i : I) → α i` maps `μ` to `P I`.
+--
+-- We build an additive content `projective_family_content` on the measurable cylinders, by setting
+-- `projective_family_content s ≡ P I S` for `s ≡ cylinder I S`, where `I` is a finite
+-- set of indices and `S` is a measurable set in `(i : I) → α i`.
+--
+-- This content will be used to define the projective limit of the family of measures `P`. For a
+-- countable index set and a projective family given by a sequence of kernels, the projective limit
+-- is given by the Ionescu-Tulcea theorem. For an arbitrary index set but under topological
+-- conditions on the spaces, this is the result of the Kolmogorov extension theorem.
 --
 -- ## Main definitions
 --
--- * `IsProjectiveMeasureFamily`: `P : (J : Finset ι) → Measure ((j : J) → α j)` is
---   projective if the projection from `(i : I) → α i` to `(i : J) → α i` maps `P I` to `P J`
---   for all `J ⊆ I`.
--- * `IsProjectiveLimit`: `μ` is the projective limit of the measure family `P` if for
---   all `I : Finset ι`, the map of `μ` by the projection to `I` is `P I`.
---
--- ## Main statements
---
--- * `IsProjectiveLimit.unique`: the projective limit of a family of finite measures
---   is unique.
+-- * `projective_family_content`: additive content on the measurable cylinders, defined from a
+--   projective family of measures.
 
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Basic.EnnReal.Basic use EnnReal-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Basic.EnnReal.Basic use
+    EnnReal-add_comm_monoid, EnnReal-add_comm_monoid_with_one, EnnReal-canonically_ordered_add,
+    EnnReal-coded, EnnReal-has_add, EnnReal-has_le, EnnReal-has_sub, EnnReal-has_top,
+    EnnReal-has_zero, EnnReal-partial_order, ℝ≥0∞, ∞
+use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.IsEmpty.Basic.IsEmpty
 use mathlib.Core.Classical.Classical
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
 from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Lattice.Indexed.Set
 from mathlib.MeasureTheory.Constructions.Cylinders use
-    cylinder, cylinder-univ, eq_of_cylinder-eq_of_subset, generate_from-measurable_cylinders,
-    inter-cylinder, measurable_cylinders, mem-measurable_cylinders
+    compl-mem-measurable_cylinders, cylinder, cylinder-empty, cylinder-eq-cylinder-union,
+    empty-mem-measurable_cylinders, measurable_cylinders, measurable_cylinders-eq-cylinder,
+    measurable_cylinders-finset, measurable_cylinders-measurable_set, measurable_cylinders-set,
+    mem-measurable_cylinders, union-cylinder, union-mem-measurable_cylinders
+use mathlib.MeasureTheory.Constructions.Cylinders.Disjoint
+from mathlib.MeasureTheory.Constructions.Projective use IsProjectiveMeasureFamily
+use mathlib.MeasureTheory.Constructions.Projective.IsProjectiveMeasureFamily
 from mathlib.MeasureTheory.MeasurableSpace.Constructions use MeasurableSpace-pi
-use mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable
+use mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSpace
+use mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable
 use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
-from mathlib.MeasureTheory.Measure.Module use Measure-has_zero
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, ext_of_generate_finite, measure-lt-top
-use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure, measure-univ
-use mathlib.MeasureTheory.Measure.Typeclasses.Probability.IsProbabilityMeasure
+from mathlib.MeasureTheory.Measure.AddContent use
+    AddContent, AddContent-fun_like-coe, le-AddContent-sdiff
+use mathlib.MeasureTheory.Measure.AddContent.AddContent
+from mathlib.MeasureTheory.Measure.Basic use measure-union
+use mathlib.MeasureTheory.Measure.Module.Measure
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure, measure-ne-top
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty
+from mathlib.MeasureTheory.SetAlgebra use IsSetAlgebra
+from mathlib.MeasureTheory.SetSemiring use IsSetRing, IsSetSemiring
+from mathlib.Prelude.Algebra use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_add_monoid, Nat-has_add, Nat-has_le, add-zero, ∑∈
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, U-coded, ap, code_of, dec, enc, insert, obtain, obtain₂,
-    or_elim, or_inl, refl, sym, Π_coded, Π_encodes, Π_proof_encodes, Π_reads, Σ_coded, Ω, →_encodes,
-    ∅, ≡_encodes, ≡_mere, ≡_reads, 𝟘, ↥◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+    Coded, El-coded, El-encodes, SameCode-refl, ap, ap₂, fun_ext, in_eq, obtain₂, or_elim, recode,
+    refl, sym, Π_coded, Π_encodes, Σ_coded, ℕ, ∅, ≡_encodes, ≡_mere, 𝟘, ↥◌, ◌+◌, ◌-◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∖◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Finset, Finset-coded, Finset-has_empty_collection, Finset-has_insert,
-    Finset-partial_order, Finset-set_like, Finset-set_like-sort, IsEmpty, PartialOrder-to_preorder,
-    Preorder-to_le, Set, Set-has_inter, SetLike-has_membership, classical_eq, ◌⁻¹'◌, ◌⊆◌
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, Disjoint, Finset, Finset-has_empty_collection, Finset-set_like,
+    Finset-set_like-sort, HeytingAlgebra-to_order_bot, Order-Frame-to_heyting_algebra, Set,
+    Set-coded, Set-complete_atomic_boolean_algebra, Set-has_empty_collection, Set-has_le,
+    Set-has_membership, Set-has_sdiff, Set-has_union, SetLike-has_membership, classical_eq,
+    dite-eq_left, dite-ne-top, diteᶜ, ⋃◌, ◌⁻¹'◌, ◌⊆◌
 from mathlib.Prelude.Measure use
-    MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like-coe
+    MeasurableSet, MeasurableSpace, Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
+    Measure-outer_measure_class, Measure⟬◌⟭
+from std.Logic use ◌≢◌
 mod Finset where
-  pub from mathlib.Data.Finset.Insert.Finset use mem-insert, subset-insert
   pub from mathlib.Data.Finset.Lattice.Basic.Finset use subset-union_left, subset-union_right
+  pub from mathlib.Data.Finset.Range.Finset use mem-range-succ_iff, range
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Finset use Measurable-restrict₂
   unfoldable pub from mathlib.Data.Finset.Pi.Finset use restrict, restrict₂
-mod IsPiSystem where
-  pub from mathlib.MeasureTheory.Constructions.Cylinders.IsPiSystem use measurable_cylinders
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map-zero, map_apply
-  pub from mathlib.MeasureTheory.Measure.Module.Measure use eq-zero_of_IsEmpty
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter_self
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Image.Set use preimage-univ
+pub mod IsSetAlgebra where
+  pub from mathlib.MeasureTheory.SetAlgebra.IsSetAlgebra use is_set_ring, mk
+pub mod IsSetRing where
+  pub from mathlib.MeasureTheory.SetSemiring.IsSetRing use is_set_semiring
+  unfoldable pub from mathlib.MeasureTheory.Measure.AddContent.IsSetRing use add_content_of_union
+mod Root where
+  pub from mathlib.MeasureTheory.Constructions.Cylinders use measurable_cylinders
 
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-    ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ (P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)) where
-  unfoldable pub IsProjectiveMeasureFamilyᵖ : Ω
-  IsProjectiveMeasureFamilyᵖ =
-      code_of
-        ((I J : Finset ι) (hJI : J ⊆ I) → P J ≡ Measure.map (Finset.restrict₂ {π = α} hJI) (P I))
+pub mod IsSetAlgebra where
+  pub measurable_cylinders {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃mα : (i : ι) → MeasurableSpace (α i)⦄
+      → IsSetAlgebra (Root.measurable_cylinders α)
+  measurable_cylinders {α} =
+      mk (empty-mem-measurable_cylinders α) (λ _. compl-mem-measurable_cylinders)
+        λ _ _. union-mem-measurable_cylinders
 
-  -- A family of measures indexed by finite sets of `ι` is projective if, for finite sets `J ⊆ I`,
-  -- the projection from `(i : I) → α i` to `(i : J) → α i` maps `P I` to `P J`.
-  abbrev pub IsProjectiveMeasureFamily : Type 0
-  IsProjectiveMeasureFamily = El IsProjectiveMeasureFamilyᵖ
+pub mod IsSetRing where
+  pub measurable_cylinders {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃mα : (i : ι) → MeasurableSpace (α i)⦄
+      → IsSetRing (Root.measurable_cylinders α)
+  measurable_cylinders = IsSetAlgebra.is_set_ring IsSetAlgebra.measurable_cylinders
 
-pub mod IsProjectiveMeasureFamily {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-  mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ where
-    pub fold :
-        {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)}
-        (h : (I J : Finset ι) (hJI : J ⊆ I)
-          → P J ≡ Measure.map (Finset.restrict₂ {π = α} hJI) (P I))
-        → IsProjectiveMeasureFamily {α = α} P
-    unfolding IsProjectiveMeasureFamilyᵖ
-    fold h = enc ⦃d = Π_encodes ⦃a = λ _. Π_encodes ⦃a = λ _. Π_proof_encodes⦄⦄⦄ h
+pub mod IsSetSemiring where
+  pub measurable_cylinders {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
+      ⦃mα : (i : ι) → MeasurableSpace (α i)⦄
+      → IsSetSemiring (Root.measurable_cylinders α)
+  measurable_cylinders = IsSetRing.is_set_semiring IsSetRing.measurable_cylinders
 
-    pub «unfold» :
-        {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} (h : IsProjectiveMeasureFamily {α = α} P)
-        (I J : Finset ι) (hJI : J ⊆ I)
-        → P J ≡ Measure.map (Finset.restrict₂ {π = α} hJI) (P I)
-    unfolding IsProjectiveMeasureFamilyᵖ
-    «unfold» h = dec ⦃d = Π_encodes ⦃a = λ _. Π_encodes ⦃a = λ _. Π_proof_encodes⦄⦄⦄ h
+mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+  -- For `P` a family of measures, with `P J` a measure on `(j : J) → α j`, we define a function
+  -- `projective_family_fun P s` by setting it to `P I S` if `s ≡ cylinder I S` for a
+  -- measurable `S` and to 0 if `s` is not a measurable cylinder.
+  unfoldable pub projective_family_fun {κ} :
+      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ {mα : (i : ι) → MeasurableSpace (α i)}
+      (P : (J : Finset ι) → Measure⟬ MeasurableSpace.pi {δ = ↥ J} ⦃m = λ a. mα a.0⦄ ⟭)
+      (s : Set ((i : ι) → α i))
+      → ℝ≥0∞
+  projective_family_fun {α} {mα} P s =
+      let instance imα = mα in
+      diteᶜ (s ∈ᵖ measurable_cylinders α)
+        (λ hs. ⟦ P (measurable_cylinders-finset hs) ⟧ (measurable_cylinders-set hs)) λ _. 𝟘
 
-    pub eq-zero_of_IsEmpty :
-        ⦃h : IsEmpty ((i : ι) → α i)⦄ {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)}
-        (hP : IsProjectiveMeasureFamily P) (I : Finset ι)
-        → P I ≡ 𝟘
-    eq-zero_of_IsEmpty ⦃h⦄ {P} hP I =
-        let instance iι = classical_eq {α = ι} in
-        obtain ((IsEmpty.pi).0 h) λ i hi.
-          let t : IsEmpty ((j : ↥ (insert i I)) → α j.0) =
-            IsEmpty.pi.1 (∣ ((i, (Finset.mem-insert).1 (or_inl refl)), hi) ∣₁) in
-          rw («unfold» hP (insert i I) I (Finset.subset-insert i I),
-            Measure.eq-zero_of_IsEmpty ⦃empα = t⦄ (P (insert i I)), Measure.map-zero)
+  pub projective_family_fun_congr {κ} :
+      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃mα : (i : ι) → MeasurableSpace (α i)⦄
+      {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {s : Set ((i : ι) → α i)} {I : Finset ι}
+      {S : Set ((i : ↥ I) → α i.0)} (hP : IsProjectiveMeasureFamily P)
+      (hs : s ∈ measurable_cylinders α) (hs_eq : s ≡ cylinder I S) (hS : MeasurableSet S)
+      → projective_family_fun P s ≡ ⟦ P I ⟧ S
+  unfolding projective_family_fun
+  projective_family_fun_congr hP hs hs_eq hS = rw (dite-eq_left hs) (
+      IsProjectiveMeasureFamily.congr_cylinder hP (measurable_cylinders-measurable_set hs) hS
+        (sym (measurable_cylinders-eq-cylinder hs) ∙ hs_eq))
 
-    -- Auxiliary lemma for `IsProjectiveMeasureFamily.measure-univ-eq`.
-    pub measure-univ-eq_of_subset :
-        {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {I J : Finset ι}
-        (hP : IsProjectiveMeasureFamily P) (hJI : J ⊆ I)
-        → ⟦ P I ⟧ Set.univ ≡ ⟦ P J ⟧ Set.univ
-    unfolding Finset.restrict₂
-    measure-univ-eq_of_subset {I} {J} hP hJI = rw («unfold» hP I J hJI,
-        Measure.map_apply {f = Finset.restrict₂ {π = α} hJI}
-          (Measurable.of_eval λ a. Measurable.pi_apply _) MeasurableSet.univ,
-        Set.preimage-univ)
-
-  mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃msα : (i : ι) → MeasurableSpace (α i)⦄
+  mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃mα : (i : ι) → MeasurableSpace (α i)⦄
       {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} where
-    pub measure-univ-eq :
-        (hP : IsProjectiveMeasureFamily P) (I J : Finset ι) → ⟦ P I ⟧ Set.univ ≡ ⟦ P J ⟧ Set.univ
-    measure-univ-eq hP I J =
-        sym (measure-univ-eq_of_subset hP (Finset.subset-union_left ⦃dα = d⦄))
-        ∙ measure-univ-eq_of_subset hP (Finset.subset-union_right ⦃dα = d⦄ {s₁ = I})
-      where
-        d : DecidableEq ι
-        d a b = Classical.prop_decidable _
+    pub projective_family_fun-empty :
+        (hP : IsProjectiveMeasureFamily P) → projective_family_fun P ∅ ≡ 𝟘
+    projective_family_fun-empty hP =
+        rw
+          (projective_family_fun_congr hP (empty-mem-measurable_cylinders α)
+              (sym (cylinder-empty ∅)) MeasurableSet.empty,
+            measure-empty)
 
-    pub congr_cylinder_of_subset :
-        {I J : Finset ι} (hP : IsProjectiveMeasureFamily P) {S : Set ((i : ↥ I) → α i.0)}
-        {T : Set ((i : ↥ J) → α i.0)} (hT : MeasurableSet T) (h_eq : cylinder I S ≡ cylinder J T)
-        (hJI : J ⊆ I)
-        → ⟦ P I ⟧ S ≡ ⟦ P J ⟧ T
-    unfolding DFunLike.coe Finset.restrict₂ ◌≤ᵖ◌
-    congr_cylinder_of_subset {I} {J} hP hT h_eq hJI =
-        or_elim (IsEmpty.or-Nonempty ((i : ι) → α i))
-          (λ h. let e = eq-zero_of_IsEmpty ⦃h = h⦄ hP in rw (e I, e J))
-          λ h. rw («unfold» hP I J hJI,
-            Measure.map_apply {μ = P I}
-              (Measurable.of_eval λ x. Measurable.pi_apply (x.0, hJI ⬝ x.0 ⬝ x.1)) hT,
-            eq_of_cylinder-eq_of_subset ⦃h_nonempty = h⦄ h_eq hJI)
+    pub projective_family_fun-union :
+        {s t : Set ((i : ι) → α i)} (hP : IsProjectiveMeasureFamily P)
+        (hs : s ∈ measurable_cylinders α) (ht : t ∈ measurable_cylinders α) (hst : Disjoint s t)
+        → projective_family_fun P (s ∪ t) ≡ projective_family_fun P s + projective_family_fun P t
+    unfolding Set ◌∈ᵖ◌
+    projective_family_fun-union {s} {t} hP hs ht hst =
+        obtain₂ ((mem-measurable_cylinders s).0 hs) λ I S hS.
+          obtain₂ ((mem-measurable_cylinders t).0 ht) λ J T hT.
+            let instance d = classical_eq {α = ι} in
+            let hS' =
+              Measurable.unfold (Finset.Measurable-restrict₂ Finset.subset-union_left) S hS.0 in
+            let hT' =
+              Measurable.unfold (Finset.Measurable-restrict₂ Finset.subset-union_right) T hT.0 in
+            let e2 : cylinder J T
+                ≡ cylinder (I ∪ J) (Finset.restrict₂ Finset.subset-union_right ⁻¹' T) =
+              unfold Finset.restrict Finset.restrict₂ cylinder in refl in
+            rw (projective_family_fun_congr hP hs (hS.1 ∙ cylinder-eq-cylinder-union I S J) hS',
+                projective_family_fun_congr hP ht (hT.1 ∙ e2) hT',
+                projective_family_fun_congr hP (union-mem-measurable_cylinders hs ht)
+                  (ap₂ ◌∪◌ hS.1 hT.1 ∙ union-cylinder I J S T) (MeasurableSet.union hS' hT'))
+              (or_elim (IsEmpty.or-Nonempty ((i : ι) → α i))
+                (λ h.
+                  let instance h' = h in
+                  rw (IsProjectiveMeasureFamily.eq-zero_of_IsEmpty hP (I ∪ J), Measure.coe-zero)
+                    (sym (add-zero _)))
+                λ h.
+                  let instance h' = h in
+                  measure-union (Disjoint.cylinder_iff.0 (rw (hS.1, hT.1) at hst)) hT')
 
-  pub congr_cylinder {κ} :
-      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃msα : (i : ι) → MeasurableSpace (α i)⦄
-      {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {I J : Finset ι}
-      (hP : IsProjectiveMeasureFamily P) {S : Set ((i : ↥ I) → α i.0)} {T : Set ((i : ↥ J) → α i.0)}
-      (hS : MeasurableSet S) (hT : MeasurableSet T) (h_eq : cylinder I S ≡ cylinder J T)
-      → ⟦ P I ⟧ S ≡ ⟦ P J ⟧ T
-  congr_cylinder {α} {I} {J} hP {S} {T} hS hT h_eq =
-      let instance d = classical_eq {α = ι} in
-      let h1 : cylinder I S
-          ≡ cylinder (I ∪ J) (
-              Finset.restrict₂ Finset.subset-union_left ⁻¹' S
-              ∩ Finset.restrict₂ Finset.subset-union_right ⁻¹' T) =
-        rw (← inter-cylinder, h_eq, Set.inter_self) in
-      let h2 : cylinder J T
-          ≡ cylinder (I ∪ J) (
-              Finset.restrict₂ Finset.subset-union_left ⁻¹' S
-              ∩ Finset.restrict₂ (Finset.subset-union_right {s₁ = I}) ⁻¹' T) =
-        rw (← inter-cylinder, ← h_eq, Set.inter_self) in
-      sym (congr_cylinder_of_subset hP hS (sym h1) Finset.subset-union_left)
-      ∙ congr_cylinder_of_subset hP hT (sym h2) (Finset.subset-union_right {s₁ = I})
+    -- For `P` a projective family of measures, we define an additive content on the measurable
+    -- cylinders, by setting `projective_family_content s ≡ P I S` for
+    -- `s ≡ cylinder I S`, where `I` is a finite set of indices and `S` is a
+    -- measurable set in `(i : I) → α i`.
+    unfoldable pub projective_family_content :
+        (hP : IsProjectiveMeasureFamily P) → AddContent ℝ≥0∞ (measurable_cylinders α)
+    projective_family_content hP =
+        IsSetRing.add_content_of_union (projective_family_fun {mα = mα} P)
+          IsSetRing.measurable_cylinders (in_eq (projective_family_fun-empty hP))
+          λ s t. recode (projective_family_fun-union {s = s} {t = t} hP)
 
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-    ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ (μ : Measure ((i : ι) → α i))
-    (P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)) where
-  unfoldable pub IsProjectiveLimitᵖ : Ω
-  IsProjectiveLimitᵖ = code_of ((I : Finset ι) → Measure.map (Finset.restrict I) μ ≡ P I)
+  pub projective_family_content-eq {κ} :
+      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃mα : (i : ι) → MeasurableSpace (α i)⦄
+      {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {s : Set ((i : ι) → α i)}
+      (hP : IsProjectiveMeasureFamily P)
+      → ⟦ projective_family_content hP ⟧ s ≡ projective_family_fun P s
+  unfolding DFunLike.coe IsSetRing.add_content_of_union projective_family_content
+  projective_family_content-eq hP = refl
 
-  -- A measure `μ` is the projective limit of a family of measures indexed by finite sets of `ι` if
-  -- for all `I : Finset ι`, the projection from `(i : _) → α i` to `(i : I) → α i` maps `μ` to
-  -- `P I`.
-  abbrev pub IsProjectiveLimit : Type 0
-  IsProjectiveLimit = El IsProjectiveLimitᵖ
+  pub projective_family_content_congr {κ} :
+      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃mα : (i : ι) → MeasurableSpace (α i)⦄
+      {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {I : Finset ι}
+      {S : Set ((i : ↥ I) → α i.0)} (hP : IsProjectiveMeasureFamily P) (s : Set ((i : ι) → α i))
+      (hs_eq : s ≡ cylinder I S) (hS : MeasurableSet S)
+      → ⟦ projective_family_content hP ⟧ s ≡ ⟦ P I ⟧ S
+  projective_family_content_congr {I} {S} hP s hs_eq hS =
+      projective_family_content-eq hP
+      ∙ projective_family_fun_congr hP
+          ((mem-measurable_cylinders s).1 (∣ (I, ∣ (S, (hS, hs_eq)) ∣₁) ∣₁)) hs_eq hS
 
-pub mod IsProjectiveLimit {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-  mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄
-      ⦃msα : (i : ι) → MeasurableSpace (α i)⦄ where
-    pub fold :
-        {μ : Measure ((i : ι) → α i)} {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)}
-        (h : (I : Finset ι) → Measure.map (Finset.restrict I) μ ≡ P I)
-        → IsProjectiveLimit μ P
-    unfolding IsProjectiveLimitᵖ
-    fold h = enc h
+  mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃mα : (i : ι) → MeasurableSpace (α i)⦄
+      {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} where
+    pub projective_family_content-cylinder :
+        {I : Finset ι} {S : Set ((i : ↥ I) → α i.0)} (hP : IsProjectiveMeasureFamily P)
+        (hS : MeasurableSet S)
+        → ⟦ projective_family_content hP ⟧ (cylinder I S) ≡ ⟦ P I ⟧ S
+    projective_family_content-cylinder hP hS = projective_family_content_congr hP _ refl hS
 
-    pub «unfold» :
-        {μ : Measure ((i : ι) → α i)} {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)}
-        (h : IsProjectiveLimit μ P) (I : Finset ι)
-        → Measure.map (Finset.restrict I) μ ≡ P I
-    unfolding IsProjectiveLimitᵖ
-    «unfold» h = dec h
+    pub projective_family_content_mono :
+        {s t : Set ((i : ι) → α i)} (hP : IsProjectiveMeasureFamily P)
+        (hs : s ∈ measurable_cylinders α) (ht : t ∈ measurable_cylinders α) (hst : s ⊆ t)
+        → ⟦ projective_family_content hP ⟧ s ≤ ⟦ projective_family_content hP ⟧ t
+    projective_family_content_mono hP hs ht hst =
+        AddContent.mono IsSetSemiring.measurable_cylinders hs ht hst
 
-    pub measure-cylinder :
-        {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {μ : Measure ((i : ι) → α i)}
-        (h : IsProjectiveLimit μ P) (I : Finset ι) {s : Set ((i : ↥ I) → α i.0)}
-        (hs : MeasurableSet s)
-        → ⟦ μ ⟧ (cylinder I s) ≡ ⟦ P I ⟧ s
-    unfolding Finset.restrict cylinder
-    measure-cylinder h I {s} hs =
-        sym (Measure.map_apply (Measurable.of_eval λ a. Measurable.pi_apply a.0) hs)
-        ∙ ap (λ m. ⟦ m ⟧ s) («unfold» h I)
+    pub projective_family_content-i_union-le :
+        (hP : IsProjectiveMeasureFamily P) {s : ℕ → Set ((i : ι) → α i)}
+        (hs : (n : ℕ) → s n ∈ measurable_cylinders α) (n : ℕ)
+        → ⟦ projective_family_content hP ⟧ (⋃ λ (i : ℕ). ⋃ λ (_ : i ≤ n). s i)
+          ≤ ∑∈ (Finset.range (n + 1)) λ i. ⟦ projective_family_content hP ⟧ (s i)
+    projective_family_content-i_union-le hP {s} hs n =
+        rw
+          (ap ⋃◌ (
+            fun_ext λ i.
+              Set.i_union_congr_Prop {f₂ = λ _. s i}
+                (Finset.mem-range-succ_iff.1, Finset.mem-range-succ_iff.0) λ _. refl))
+          (AddContent.bi_union-le IsSetRing.measurable_cylinders λ i _. hs i)
 
-  pub measure-univ-eq {κ} :
-      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃msα : (i : ι) → MeasurableSpace (α i)⦄
-      {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {μ : Measure ((i : ι) → α i)}
-      (hμ : IsProjectiveLimit μ P) (I : Finset ι)
-      → ⟦ μ ⟧ Set.univ ≡ ⟦ P I ⟧ Set.univ
-  measure-univ-eq {μ} hμ I =
-      ap (λ s. ⟦ μ ⟧ s) (sym (cylinder-univ I)) ∙ measure-cylinder hμ I MeasurableSet.univ
+    pub projective_family_content-ne-top :
+        {s : Set ((i : ι) → α i)} ⦃fmP : (J : Finset ι) → IsFiniteMeasure (P J)⦄
+        (hP : IsProjectiveMeasureFamily P)
+        → ⟦ projective_family_content hP ⟧ s ≢ ∞
+    unfolding projective_family_fun
+    projective_family_content-ne-top hP = rw (projective_family_content-eq hP) (
+        dite-ne-top ⦃dp = Classical.prop_decidable _⦄ (λ _. measure-ne-top _ _)
+          λ _. EnnReal.zero-ne-top)
 
-  mod _ {κ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃msα : (i : ι) → MeasurableSpace (α i)⦄
-      {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {μ : Measure ((i : ι) → α i)} where
-    pub is_finite_measure :
-        ⦃fmP : (i : Finset ι) → IsFiniteMeasure (P i)⦄ (hμ : IsProjectiveLimit μ P)
-        → IsFiniteMeasure μ
-    is_finite_measure hμ =
-        IsFiniteMeasure.mk (rw (measure-univ-eq hμ ∅) (measure-lt-top (P ∅) Set.univ))
+    pub projective_family_content-sdiff :
+        {s t : Set ((i : ι) → α i)} (hP : IsProjectiveMeasureFamily P)
+        (hs : s ∈ measurable_cylinders α) (ht : t ∈ measurable_cylinders α)
+        → ⟦ projective_family_content hP ⟧ s - ⟦ projective_family_content hP ⟧ t
+          ≤ ⟦ projective_family_content hP ⟧ (s ∖ t)
+    projective_family_content-sdiff hP hs ht =
+        le-AddContent-sdiff (projective_family_content hP) IsSetRing.measurable_cylinders hs ht
 
-    pub is_probability_measure :
-        ⦃pmP : (i : Finset ι) → IsProbabilityMeasure (P i)⦄ (hμ : IsProjectiveLimit μ P)
-        → IsProbabilityMeasure μ
-    is_probability_measure hμ = IsProbabilityMeasure.intro (measure-univ-eq hμ ∅ ∙ measure-univ)
-
-    pub measure-univ_unique :
-        {ν : Measure ((i : ι) → α i)} (hμ : IsProjectiveLimit μ P) (hν : IsProjectiveLimit ν P)
-        → ⟦ μ ⟧ Set.univ ≡ ⟦ ν ⟧ Set.univ
-    measure-univ_unique hμ hν = measure-univ-eq hμ ∅ ∙ sym (measure-univ-eq hν ∅)
-
-  -- The projective limit of a family of finite measures is unique.
-  pub unique {κ} :
-      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃msα : (i : ι) → MeasurableSpace (α i)⦄
-      {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {μ ν : Measure ((i : ι) → α i)}
-      ⦃fmP : (i : Finset ι) → IsFiniteMeasure (P i)⦄ (hμ : IsProjectiveLimit μ P)
-      (hν : IsProjectiveLimit ν P)
-      → μ ≡ ν
-  unique {α} hμ hν =
-      ext_of_generate_finite (measurable_cylinders α) (sym generate_from-measurable_cylinders)
-        IsPiSystem.measurable_cylinders ⦃fmμ = is_finite_measure hμ⦄
-        (λ t ht.
-          obtain₂ ((mem-measurable_cylinders t).0 ht)
-            λ I S hS. rw hS.1 (measure-cylinder hμ I hS.0 ∙ sym (measure-cylinder hν I hS.0)))
-        (measure-univ_unique hμ hν)
+  pub projective_family_content-sdiff_of_subset {κ} :
+      {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃mα : (i : ι) → MeasurableSpace (α i)⦄
+      {P : (J : Finset ι) → Measure ((j : ↥ J) → α j.0)} {s t : Set ((i : ι) → α i)}
+      ⦃fmP : (J : Finset ι) → IsFiniteMeasure (P J)⦄ (hP : IsProjectiveMeasureFamily P)
+      (hs : s ∈ measurable_cylinders α) (ht : t ∈ measurable_cylinders α) (hts : t ⊆ s)
+      → ⟦ projective_family_content hP ⟧ (s ∖ t)
+        ≡ ⟦ projective_family_content hP ⟧ s - ⟦ projective_family_content hP ⟧ t
+  projective_family_content-sdiff_of_subset hP hs ht hts =
+      AddContent.sdiff_of_ne-top (projective_family_content hP) IsSetRing.measurable_cylinders
+        (λ _ _. projective_family_content-ne-top hP) hs ht hts

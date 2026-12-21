@@ -1,1576 +1,883 @@
--- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- Copyright (c) 2022 Floris van Doorn. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel, Floris van Doorn
+-- Authors: Floris van Doorn
 -- Modified by Anthropic, 2026-12-13
 --
--- # Higher differentiability of composition
+-- # Differentiability of a convolution of functions
 --
--- We prove that the composition of C^n functions is C^n.
--- We also expand the API around C^n functions.
+-- Criteria for a convolution of functions to be differentiable.
 --
--- ## Main results
+-- ## Main Results
 --
--- * `ContDiff.comp` states that the composition of two C^n functions is C^n.
---
--- Similar results are given for C^n functions on domains.
---
--- ## Notation
---
--- In the comments of this file, we write ℕ∞ω for `WithTop ℕ∞`, ∞ for the top element of ℕ∞ seen in
--- ℕ∞ω, and ω for the top element of ℕ∞ω.
---
--- ## Tags
---
--- derivative, differentiability, higher derivative, C^n, multilinear, Taylor series, formal series
+-- * `HasCompactSupport.HasFDerivAt-convolution_right` and
+--   `HasCompactSupport.HasFDerivAt-convolution_left`: we can compute the total derivative
+--   of the convolution as a convolution with the total derivative of the right (left) function.
+-- * `HasCompactSupport.ContDiff-convolution_right` and
+--   `HasCompactSupport.ContDiff-convolution_left`: the convolution is 𝒞ⁿ if one of the functions
+--   is 𝒞ⁿ with compact support and the other function in locally integrable.
 
-use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Algebra.Algebra.Basic.IsScalarTower
 use mathlib.Algebra.CharZero.Defs.NeZero
+from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use Set-add_action_set
+from mathlib.Algebra.Group.Pointwise.Set.Basic use Set-add, Set-add_semigroup, Set-neg
+use mathlib.Algebra.Group.Prod.AddEquiv
+from mathlib.Algebra.Group.ULift use ULift-add_comm_group, ULift-add_comm_monoid
 from mathlib.Algebra.Module.Prod use Prod-has_module
+from mathlib.Algebra.Module.ULift use ULift-module'
+use mathlib.Algebra.Module.ULift.ULift
+use mathlib.Algebra.Notation.Pi.Defs.Pi
 from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
-    WithTop-add_comm_semigroup, WithTop-add_right_mono
-from mathlib.Analysis.Analytic.Basic use AnalyticOn
-use mathlib.Analysis.Analytic.Composition.AnalyticOnNhd
+    WithTop-add_monoid_with_one, WithTop-char_zero, WithTop-nat_cast, WithTop-one, WithTop-zero
+use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop
 use mathlib.Analysis.Calculus.ContDiff as Up
-from mathlib.Analysis.Calculus.ContDiff.Defs use
-    ContDiff, ContDiffAt, ContDiffAtᵖ, ContDiffOn, ContDiffWithinAt, ContDiffWithinAtᵖ
-from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries use
-    HasFTaylorSeriesUpToOn, HasFTaylorSeriesUpToOn-encodes, HasFTaylorSeriesUpToOnᵖ, ftaylor_series,
-    ftaylor_series_within, ftaylor_series_within-univ, iterated_fderiv, iterated_fderiv_within,
-    iterated_fderiv_within-inter-IsOpen, iterated_fderiv_within-succ_apply_left,
-    iterated_fderiv_within-univ, iterated_fderiv_within-zero_apply
-use mathlib.Analysis.Calculus.ContDiff.FaaDiBruno.FormalMultilinearSeries
-from mathlib.Analysis.Calculus.FDeriv.CompClm use
-    fderiv_within-clm_apply, fderiv_within-continuous_multilinear_apply_const_apply
-from mathlib.Analysis.Calculus.FDeriv.Congr use fderiv_within_congr'
-from mathlib.Analysis.Calculus.FDeriv.Const use fderiv_within-const_apply
-use mathlib.Analysis.Calculus.FDeriv.Const.DifferentiableWithinAt
-from mathlib.Analysis.Calculus.FDeriv.Defs use
-    Differentiable, HasFDerivWithinAt, fderiv, fderiv_within, fderiv_within-univ
-from mathlib.Analysis.Calculus.FormalMultilinearSeries use FormalMultilinearSeries
-from mathlib.Analysis.Calculus.TangentCone.Defs use
-    UniqueDiffOn, UniqueDiffWithinAt-encodes, UniqueDiffWithinAtᵖ
-from mathlib.Analysis.Normed.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-normed_space', ContinuousMultilinearMap-seminormed_add_comm_group
-from mathlib.Analysis.Normed.Module.Multilinear.Curry use
-    continuous_multilinear_curry_fin0, continuous_multilinear_curry_left_equiv
-from mathlib.Analysis.Normed.Operator.BoundedLinearMaps use is_bounded_bilinear_map-smul_right
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
+from mathlib.Analysis.Calculus.ContDiff.Comp use cont_diff-snd
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff, ContDiffOn
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
+from mathlib.Analysis.Calculus.FDeriv.Add use has_fderiv_at-sub-const
+use mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable
+use mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt
+from mathlib.Analysis.Calculus.FDeriv.Const use fderiv-const
+from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivAt, fderiv
+from mathlib.Analysis.Convolution use
+    ConvolutionExistsAtᵖ, ConvolutionExistsᵖ, convolution-flip, convolution-precomp_r_apply,
+    convolution-zero, convolution_integrand_bound_right_of_le_of_subset, convolution_wrt
+use mathlib.Analysis.Convolution.AeStronglyMeasurable
+use mathlib.Analysis.Convolution.ConvolutionExists
+use mathlib.Analysis.InnerProductSpace.Basic.RcLike
+from mathlib.Analysis.Normed.Group.Constructions use
+    Prod-normed_add_comm_group, Prod-seminormed_add_comm_group, ULift-normed_add_comm_group,
+    ULift-seminormed_add_comm_group
+from mathlib.Analysis.Normed.Group.Pointwise use add-ball
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_normed_space
+from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
+use mathlib.Analysis.RcLike.Lemmas.FiniteDimensional
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real.Cut use Real-coded
+from mathlib.Base.Std.Lifts use ULift
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Function
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.ENat.Defs use ℕ∞
-from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
-use mathlib.Data.ENat.Monoid.ENat
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Analysis use
-    algebras, basics, continuous_linear_maps, extended_naturals, fields, filters, fins,
-    linear_ordered_monoids, normed_products, normed_spaces, ordered_monoids, orders, sets, with_ends
-use mathlib.Order.WithBot.WithTop
+from mathlib.Data.ENat.Basic use ENat-has_one, ENat-preorder
+use mathlib.Data.ENat.Basic.ENat
+from mathlib.Data.ENat.Defs use ENat-coded, ENat-has_nat_cast, ℕ∞
+from mathlib.Data.ENat.Monoid use ENat-add_monoid_with_one, ENat-char_zero
+use mathlib.Data.Nat.Cast.Defs.Nat
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Operations.MapsTo
+use mathlib.LinearAlgebra.Prod.LinearEquiv
+use mathlib.Logic.Equiv.Prod.Equiv
+from mathlib.MeasureTheory.Constructions.BorelSpace.Complex use
+    RcLike-borel_space, RcLike-measurable_space
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable, Integrableᵖ
+from mathlib.MeasureTheory.Function.LocallyIntegrable use LocallyIntegrable
+use mathlib.MeasureTheory.Function.LocallyIntegrable.LocallyIntegrable
+from mathlib.MeasureTheory.Group.Measure use IsAddLeftInvariant-is_add_right_invariant
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOnᵖ
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use ULift-measurable_space
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SFinite
+use mathlib.Order.Filter.Basic.Eventually
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
-    Algebra-id, CommMonoid-to_monoid, CommRing-to_comm_monoid, DivisionSemiring-to_semiring,
-    Field-to_comm_ring, IsOrderedRing-to_is_ordered_add_monoid, Nat-has_add, Nat-has_lt,
-    Nat-ne_zero_succ, NegZeroClass-to_zero, Prod-add_comm_group, Semifield-to_comm_semiring,
-    Semiring-to_add_comm_monoid, add-le-add, add-zero, add_assoc, add_comm, one-add-one-eq-two,
-    one-ne-zero, zero-add, ℕ↑, #◌
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_action,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one, AddSemigroup-to_add, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    CommSemiring-to_semiring, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, IsScalarTower-to_smul_comm_class', Module-to_distrib_mul_action,
+    Monoid-to_semigroup, MulAction-to_semigroup_action, MulZeroClass-to_zero, NegZeroClass-to_neg,
+    NegZeroClass-to_zero, Pi-has_zero, Prod-add_comm_group, Prod-add_comm_monoid, Real-floor_ring,
+    Real-sup_set, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    RingHomCompTriple-ids, RingHomInvPair-ids, SMulCommClass, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, SemigroupAction-to_smul, Semiring-to_add_comm_monoid,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, SubNegZeroMonoid-to_sub_neg_monoid,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_involutive_neg,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add_assoc, distrib_of_semiring,
+    mul_zero_class_of_semiring, one-ne-zero, smul_comm_class_self, sub-zero, zero-lt-one, zero-vadd,
+    ℕ↑
 from mathlib.Prelude.Analysis use
+    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
+    ESeminormedAddMonoid-to_continuous_enorm, InnerProductSpace-to_normed_space,
     NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
-    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedField-nhds_ne_ne_bot,
-    NormedField-to_field, NormedSpace, Prod-is_normable_space,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAlgebra-to_algebra, NormedCommRing-to_non_unital_normed_comm_ring,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, NormedSpace,
+    NormedSpace-to_module, PolynormableSpace-continuous_smul, Prod-is_normable_space,
+    Prod-normed_space, RcLike, RcLike-inner_product_space, RcLike-to_complete_space,
+    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-has_le, Real-has_lt,
+    Real-has_min, Real-has_mul, Real-has_one, Real-linear_order, Real-partial_order, Real-preorder,
+    Real-rc_like, Real-ring, Real-zero_le_one_class, RingHomIsometric-ids,
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_eseminormed_add_monoid,
+    SeminormedAddGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    ULift-normed_space, dist-eq-norm, is_normable_space, mem-ball_iff_norm,
+    mem-closed_ball-zero_iff, norm, polynormable_space_of_is_normable_space, ℝ, ‖◌‖
 from mathlib.Prelude.Base use
-    Coded, El, Fin, ap, ap₂, by_em, dec, enc, in_all, in_and, in_eq, in_ex, insert, none, obtain,
-    out_and, out_ex, refl, some, subst, suc, sym, zero, ℕ, ∀ᵖ, ∃, ∃ᵖ, 𝟘, 𝟙, ◌+◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El-encodes, El-mere, U-coded, ap, ap₂, by_em, decode, fun_ext, fun_ext⁻, in_all, in_eq,
+    min, obtain, obtain₂, or_elim, or_inl, refl, subst, suc, sym, witness₂, zero, Π_encodes,
+    Σ_coded, ℕ, ℚ_coded, ↔-true, ∃₂, ∥∥₁_mere, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌∉◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
     ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLinearOrder-to_completely_distrib_lattice,
-    CompletelyDistribLattice-to_complete_lattice, Finite-of_fintype, MapsTo, MapsToᵖ, Set, WithTop,
-    WithTop-partial_order, le-top, le_imp_le_of_le_of_le, le_of_lt, le_refl, le_rfl, le_trans,
-    lt_of_lt_of_le, ⊤, ↑⊤◌, ◌''◌, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌
+    CompleteBooleanAlgebra-to_complete_lattice, Function-has_uncurry_base,
+    Function-has_uncurry_induction, LinearOrder-to_min, LinearOrder-to_partial_order,
+    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set, Set-coded,
+    Set-complete_atomic_boolean_algebra, Set-has_compl, Set-has_empty_collection, Set-has_le,
+    Set-has_membership, ULift-coded, WithTop, WithTop-coded, WithTop-preorder, and_self_iff,
+    le_of_lt, le_rfl, lt-min, lt_of_lt_of_le, max-lt_iff, min-le_left, min-le_right, subset_rfl,
+    ↑⊤◌, ↿◌, ◌×ˢ◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ⨆◌, ｛◌｝ˢ
+from mathlib.Prelude.Measure use
+    BorelSpace, BorelSpace-opens_measurable, ContinuousAdd-measurable_add,
+    ContinuousAdd-measurable_mul₂, ContinuousNeg-measurable_neg, MeasurableSpace, Measure,
+    Measure-coded, Measure-fun_like, Measure-outer_measure_class, ULift-borel_space, ae_of_all,
+    second_countable_topology_either_of_left
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAt, ContinuousOn, ContinuousWithinAt, ContinuousWithinAtᵖ, EventuallyEqᵖ,
-    Eventuallyᵖ, Filter-coded, IsOpen, StrongDual, nhds_within_mono, ∀ᶠ, ◌=ᶠ⟨◌⟩◌, ◌→L⟨◌⟩◌, ◌∘L◌,
-    𝓝⟨◌⟩
-from mathlib.Solve.Omega use nat_arith
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
+    ContinuousLinearMap-add_comm_group, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like-coe,
+    ContinuousLinearMap-has_module, ContinuousLinearMap-zero, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ, Filter, Filter-has_membership,
+    IsCompact, IsOpen, IsTopologicalAddGroup-to_continuous_add,
+    IsTopologicalAddGroup-to_continuous_neg, MetricSpace-to_emetric_space, Prod-topological_space,
+    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
+    PseudoMetricSpace-to_bornology, PseudoMetricSpace-to_dist,
+    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
+    PseudoMetrizableSpace-regular_space, TopologicalSpace-t2_space_of_metrizable_space,
+    ULift-topological_space, UniformSpace-to_topological_space, ball, closure_minimal, dist,
+    dist_self, nhds-prod-eq, second_countable_of_proper,
+    separately_continuous_add_of_continuous_add, ◌=ᶠ⟨◌⟩◌, ◌×ᶠ◌, ◌→L⟨◌⟩◌, ◌∘L◌, 𝓝◌
+from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv-equiv_like-coe
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+    ContinuousLinearMap-continuous_const_smul, ContinuousLinearMap-is_topological_add_group,
+    ContinuousLinearMap-topological_space
 from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-use mathlib.Topology.ContinuousOn.ContinuousAt
-use mathlib.Topology.ContinuousOn.ContinuousWithinAt
-use mathlib.Topology.Neighborhoods.IsOpen
-from mathlib.Topology.NhdsWithin use
-    mem-nhds_within-insert, mem_of_mem-nhds_within, nhds_within-basis-IsOpen, nhds_within-le_iff,
-    nhds_within-prod, self_mem-nhds_within
-from std.Logic use ◌≢◌
-mod AnalyticOn where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticOn use congr, mono
-  pub from mathlib.Analysis.Calculus.ContDiff.FaaDiBruno.AnalyticOn use taylor_comp
-pub mod ContDiff where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff use prod_mk
+from mathlib.Topology.Algebra.Support use
+    HasCompactSupport, exists_IsCompact_iff_HasCompactSupport, tsupport
+use mathlib.Topology.Defs.Basic.IsClosed
+from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+from mathlib.Topology.Instances.RealVectorSpace use Real-is_scalar_tower
+from mathlib.Topology.Separation.GDelta use T6Space-to_t5_space
+from mathlib.Topology.Separation.Regular use T5Space-to_t1_space, r1_space_of_regular_space
+
+mod Bornology where
+  pub mod IsBounded where
+    pub from mathlib.Topology.MetricSpace.Bounded.Bornology.IsBounded use subset-closed_ball-lt
+
+mod ContDiff where
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff use comp, comp-ContDiffOn
   pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use
-      cont_diff_at, cont_diff_on, cont_diff_within_at, continuous, differentiable, iff_ContDiffAt
-pub mod ContDiffAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffAt use id, prod_mk
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt use cont_diff_within_at, continuous_at
+      Continuous-fderiv, cont_diff_on, continuous, differentiable
+
 pub mod ContDiffOn where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffOn use const, prod_mk
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffOn use id, prod_mk
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffOn use comp
   pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn use
-      DifferentiableOn-iterated_fderiv_within, cont_diff_at, cont_diff_within_at, continuous_on,
-      fderiv_within, fold, mono, «unfold», univ
-pub mod ContDiffWithinAt where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffWithinAt use
-      ContinuousLinearMap-comp, id, prod_mk
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt use
-      Eventually-HasFTaylorSeriesUpToOn, congr_of_EventuallyEq-insert, cont_diff_at,
-      continuous_within_at, infty, mono, mono_of_mem-nhds_within, of_le,
-      succ_iff_HasFDerivWithinAt', univ
+      ContinuousOn-fderiv_of_IsOpen, congr, continuous_on, differentiable_on, infty, one_of_succ,
+      succ_iff_fderiv_of_IsOpen, univ
+
+mod Continuous where
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous use
+      aestrongly_measurable
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk_right
+  pub from mathlib.Topology.Defs.Basic.Continuous use IsOpen-preimage
+
+mod ContinuousLinearEquiv where
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContinuousLinearEquiv use cont_diff
+  pub from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap.ContinuousLinearEquiv use
+      integral-comp_comm
+  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      apply_symm_apply, continuous, map-eq-zero_iff
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      symm, to_continuous_linear_map, to_homeomorph, ulift
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Prod.ContinuousLinearEquiv use
+      prod_congr
+  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearEquiv use
+      arrow_congr, arrow_congr_sl
+
 mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use flip_apply
+  pub from mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap use has_fderiv_at
+  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use op_norm-zero
+  pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
+      comp_l_apply, precomp_r_apply
   pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp, comp-zero, smul_right
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use inr
+      comp-id, id
   unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
-      comp_l, comp_sl, comp_slₗ, flip
+      comp_l, comp_sl, comp_slₗ, flip, precomp_l, precomp_r
   unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      coe_lmₛₗ
+      coe_lmₛₗ, comp
   unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
       to_linear_map₁₂
-pub mod ContinuousOn where
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+
+mod ContinuousOn where
+  pub from mathlib.Analysis.Convolution.ContinuousOn use convolution_right_with_param
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use comp-Continuous
+
 mod DifferentiableOn where
-  pub from mathlib.Analysis.Calculus.FDeriv.CompClm.DifferentiableOn use
-      continuous_multilinear_apply_const
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use «unfold»
-mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use and, mono, of_mem
-  pub from mathlib.Topology.NhdsWithin.Eventually use mem-nhds_within, self_of_nhds_within
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableOn use differentiable_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
 
 mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use
-      inter-mem, mem_of_superset, mp_mem, univ-mem, univ-mem'
+  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
+  pub from mathlib.Order.Filter.Prod.Filter use prod-mem-prod
 
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Eventually-iff
-    pub from mathlib.Order.Filter.SmallSets.Filter.HasBasis use small_sets
+mod Function where
+  pub from mathlib.Algebra.Notation.Support.Function use support-subset_iff'
+  unfoldable pub from mathlib.Core.Prelude.Function use const
 
-mod HasFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use has_fderiv_within_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt use prod_mk_right
+pub mod HasCompactSupport where
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.HasCompactSupport use fderiv
+  pub from mathlib.Analysis.Convolution.HasCompactSupport use
+      ConvolutionExists-right, convolution_integrand_bound_right
+  pub from mathlib.Topology.Algebra.Module.FiniteDimension.HasCompactSupport use
+      eq-zero-or-FiniteDimensional
+  pub from mathlib.Topology.Algebra.Support.HasCompactSupport use intro, is_compact
 
-mod HasFDerivWithinAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt use fderiv_within
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivWithinAt use comp
+pub mod HasFDerivAt where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasFDerivAt use has_deriv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt use sub-const
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use differentiable_at, fderiv, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.HasFDerivAt use const, zero_of_eventually_const
+  pub from mathlib.Analysis.Calculus.ParametricIntegral.HasFDerivAt use
+      integral_of_dominated_of_fderiv-le
 
-mod HasFTaylorSeriesUpToOn where
-  pub from mathlib.Analysis.Calculus.ContDiff.FTaylorSeries.HasFTaylorSeriesUpToOn use
-      eq-iterated_fderiv_within_of_UniqueDiffOn, mono, zero-eq'
-  pub from mathlib.Analysis.Calculus.ContDiff.FaaDiBruno.HasFTaylorSeriesUpToOn use comp
+mod Integrable where
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
+      const-mul, mul-const, norm, «unfold»
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use indicator_iff
 
-mod IsBoundedBilinearMap where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.IsBoundedBilinearMap use cont_diff
-  pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.IsBoundedBilinearMap use apply, comp
+mod IsClosedEmbedding where
+  pub from mathlib.MeasureTheory.Integral.Bochner.Basic.IsClosedEmbedding use integral-map
+  pub from mathlib.Topology.Compactness.Compact.IsClosedEmbedding use IsCompact-preimage
 
-mod IsBoundedLinearMap where
-  pub from mathlib.Analysis.Calculus.ContDiff.Basic.IsBoundedLinearMap use cont_diff
-  pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.IsBoundedLinearMap use fst, snd
+mod IsCompact where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsCompact use measurable_set
+  pub from mathlib.Topology.Algebra.Group.Basic.IsCompact use IsOpen_separated_add_right
+  pub from mathlib.Topology.Algebra.Group.ContinuousInv.IsCompact use neg
+  pub from mathlib.Topology.Algebra.Monoid.IsCompact use add
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use prod, singleton
+  pub from mathlib.Topology.MetricSpace.ProperSpace.IsCompact use closed_ball
+  pub from mathlib.Topology.MetricSpace.Thickening.IsCompact use exists_thickening-subset-IsOpen
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
 
-mod LinearIsometryEquiv where
-  pub from mathlib.Analysis.Analytic.Linear.LinearIsometryEquiv use analytic_on_nhd
-  pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv use apply_symm_apply
-  unfoldable pub from mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv use
-      of_bounds, symm, to_continuous_linear_equiv, to_linear_isometry
+mod IsOpen where
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
+  pub from mathlib.Topology.Constructions.SumProd.IsOpen use prod
+  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
 
 mod LinearMap where
   unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
       mk_continuous₂_of_exists
   unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
 
-mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use iff_image-subset, univ
-  pub from mathlib.Data.Set.Operations.MapsTo use fold, image, «unfold»
+mod Measure where
+  pub from mathlib.MeasureTheory.Group.Defs.Measure use IsAddLeftInvariant
+  pub from mathlib.MeasureTheory.Group.Measure.Measure use IsNegInvariant
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
 
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-succ
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-lt
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Bounded.Metric use
+      exists_IsOpen-IsBounded-image_of_IsCompact_of_ContinuousOn
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
+      IsOpen-iff, ball-mem-nhds, ball-subset-ball, ball-subset-closed_ball, mem-ball, mem-nhds_iff
+  pub from mathlib.Topology.MetricSpace.Thickening.Metric use
+      mem-thickening_iff, thickening-singleton
+
+mod Prod where
+  pub from mathlib.Core.Ext.Prod use ext
+  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Prod use dist-eq
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      inter-subset_left, inter-subset_right, inter_comm, mem-powerset_iff, mem_of_mem-inter_left,
-      mem_of_mem-inter_right, subset-inter_iff
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use
+      add-subset-add, add-subset-add_left, neg-subset-neg
+  pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  pub from mathlib.Data.Set.Basic.Set use mem_of_subset_of_mem, subset-univ
   pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Image.Set use
-      image-insert-eq, image-subset_iff, preimage-univ, subset-preimage-image
-  pub from mathlib.Data.Set.Insert.Set use
-      insert-eq_self, insert-subset-insert, mem-insert, subset-insert
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-univ
-  pub from mathlib.Data.Set.Prod.Set use
-      image-prod_mk-subset-prod_right, prod-subset-preimage-fst, prod-subset-preimage-snd,
-      univ-prod-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, inter
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton, singleton-subset_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem, mem-preimage, mem-prod, mem-univ
+  pub from mathlib.Data.Set.Prod.Set use prod-subset-prod_iff
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use mem-compl, not_mem_of_mem-compl
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
   unfoldable pub from mathlib.Data.Set.Operations.Set use prod
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Tendsto where
-  pub from mathlib.Order.Filter.SmallSets.Tendsto use image-small_sets
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use eventually
-  pub from mathlib.Topology.NhdsWithin.Tendsto use nhds_within_iff
-
-mod UniqueDiffOn where
-  pub from mathlib.Analysis.Calculus.TangentCone.Basic.UniqueDiffOn use inter, univ
-  pub from mathlib.Analysis.Calculus.TangentCone.Defs.UniqueDiffOn use «unfold»
+    pub from mathlib.Data.Set.Basic.Set.Subset use trans
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
 mod Root where
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv_within, fderiv
-
-  pub mod ContDiff where
-    pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use zero
-
--- ### Composition of C^n functions
---
--- We show that the composition of C^n functions is C^n. One way to do this would be to
--- use the following simple inductive proof. Assume it is done for `n`.
--- Then, to check it for n+1, one needs to check that the derivative of `g ∘ f` is C^n, i.e.,
--- that Dg(f x) ⬝ Df(x) is C^n. The term `Dg (f x)` is the composition of two C^n functions, so
--- it is C^n by the inductive assumption. The term Df(x) is also C^n. Then, the matrix
--- multiplication is the application of a bilinear map (which is C^∞, and therefore C^n) to
--- x ↦ (Dg(f x), Df x). As the composition of two C^n maps, it is again C^n, and we are done.
---
--- There are two difficulties in this proof.
---
--- The first one is that it is an induction over all Banach spaces. This is only possible if they
--- belong to a fixed universe. One could formalize this by first proving the statement in this case,
--- and then extending the result to general universes by embedding all the spaces we consider in a
--- common universe through `ULift`.
---
--- The second one is that it does not work cleanly for analytic maps: for this case, we need to
--- exhibit a whole sequence of derivatives which are all analytic, not just finitely many of them,
--- so an induction is never enough at a finite step.
---
--- Both these difficulties can be overcome with some cost. However, we choose a different path: we
--- write down an explicit formula for the `n`-th derivative of `g ∘ f` in terms of derivatives of
--- `g` and `f` (this is the formula of Faa-Di Bruno) and use this formula to get a suitable Taylor
--- expansion for `g ∘ f`. Writing down the formula of Faa-Di Bruno is not easy as the formula is
--- quite intricate, but it is also useful for other purposes and once available it makes the proof
--- here essentially trivial.
-
-pub mod ContDiffWithinAt where
-  -- The composition of C^n functions at points in domains is C^n.
-  pub comp {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞} {s : Set E} {t : Set F}
-      {g : F → G} {f : E → F} (x : E) (hg : ContDiffWithinAt 𝕜 n g t (f x))
-      (hf : ContDiffWithinAt 𝕜 n f s x) (st : MapsTo f s t)
-      → ContDiffWithinAt 𝕜 n (g ∘ f) s x
-  unfolding ContDiffWithinAtᵖ ◌≤ᵖ◌
-  comp {𝕜} {E} {F} {G} {n} {s} {t} {g} {f} x hg hf st = go n hg hf
-    where
-      mu : (u : Set E) (v : Set F) (y : E) → y ∈ insert x s ∩ (u ∩ f ⁻¹' v) → y ∈ u
-      mu u v y hy = unfold Set Set.inter ◌∈ᵖ◌ in hy ⬝₁ ⬝₀
-
-      mv : (u : Set E) (v : Set F) (y : E) → y ∈ insert x s ∩ (u ∩ f ⁻¹' v) → f y ∈ v
-      mv u v y hy = unfold Set Set.inter ◌∈ᵖ◌ in hy ⬝₁ ⬝₁
-
-      wu : (u : Set E) (v : Set F) → insert x s ∩ (u ∩ f ⁻¹' v) ⊆ u
-      wu u v = dec (Set.Subset.fold (mu u v))
-
-      wv : (u : Set E) (v : Set F) → MapsTo f (insert x s ∩ (u ∩ f ⁻¹' v)) v
-      wv u v = MapsTo.fold λ y hy. mv u v y hy
-
-      st' : s ⊆ f ⁻¹' t
-      st' = dec (Set.Subset.fold λ y hy. unfold Set ◌∈ᵖ◌ in MapsTo.unfold st y hy)
-
-      sub : f '' insert x s ⊆ insert (f x) t
-      sub =
-          subst (λ z. z ⊆ insert (f x) t) (sym Set.image-insert-eq)
-            (Set.insert-subset-insert (Set.image-subset_iff.1 st'))
-
-      cont : ContinuousWithinAt f (insert x s) x
-      cont = (ContinuousWithinAt.insert_self).1 (continuous_within_at hf)
-
-      le_app : (v : Set F) → v ∈ 𝓝⟨ insert (f x) t ⟩ (f x) → v ∈ 𝓝⟨ f '' insert x s ⟩ (f x)
-      le_app v hv = nhds_within_mono (f x) sub ⬝ v ⬝ hv
-
-      memw : (u : Set E) (v : Set F)
-          → u ∈ 𝓝⟨ insert x s ⟩ x
-          → v ∈ 𝓝⟨ insert (f x) t ⟩ (f x)
-          → insert x s ∩ (u ∩ f ⁻¹' v) ∈ 𝓝⟨ insert x s ⟩ x
-      memw u v hu hv =
-          Filter.inter-mem self_mem-nhds_within
-            (Filter.inter-mem hu (ContinuousWithinAt.preimage-mem-nhds_within' cont (le_app v hv)))
-
-      comp_e :
-          (n' : WithTop ℕ∞) (u : Set E) (v : Set F) (p : E → FormalMultilinearSeries 𝕜 E F)
-          (q : F → FormalMultilinearSeries 𝕜 F G)
-          → El (HasFTaylorSeriesUpToOnᵖ n' g q v)
-          → HasFTaylorSeriesUpToOn n' f p u
-          → El (
-              HasFTaylorSeriesUpToOnᵖ n'
-                (g ∘ f)
-                (λ y. FormalMultilinearSeries.taylor_comp (q (f y)) (p y))
-                (insert x s ∩ (u ∩ f ⁻¹' v)))
-      comp_e n' u v p q hq hp' =
-          let hq' : HasFTaylorSeriesUpToOn n' g q v = dec hq in
-          enc (HasFTaylorSeriesUpToOn.comp hq' (HasFTaylorSeriesUpToOn.mono hp' (wu u v)) (wv u v))
-
-      hfa : (n' : WithTop ℕ∞) (u : Set E) (v : Set F) (p : E → FormalMultilinearSeries 𝕜 E F)
-          → HasFTaylorSeriesUpToOn n' f p u
-          → ((i : ℕ) → AnalyticOn 𝕜 (λ y. p y i) u)
-          → AnalyticOn 𝕜 f (insert x s ∩ (u ∩ f ⁻¹' v))
-      hfa n' u v p hp' hpa =
-          AnalyticOn.congr
-            (AnalyticOnNhd.comp-AnalyticOn
-              (LinearIsometryEquiv.analytic_on_nhd (continuous_multilinear_curry_fin0 𝕜 E F)
-                Set.univ)
-              (AnalyticOn.congr (AnalyticOn.mono (hpa 0) (wu u v))
-                (EqOn.fold λ y hy. sym (HasFTaylorSeriesUpToOn.zero-eq' hp' (mu u v y hy))))
-              (MapsTo.univ _ _))
-            (EqOn.fold λ y hy. sym (
-              LinearIsometryEquiv.apply_symm_apply (continuous_multilinear_curry_fin0 𝕜 E F) (f y)))
-
-      go : (m : WithTop ℕ∞)
-          → ContDiffWithinAt 𝕜 m g t (f x)
-          → ContDiffWithinAt 𝕜 m f s x
-          → ContDiffWithinAt 𝕜 m (g ∘ f) s x
-      go none hg' hf' = obtain (out_ex hf') λ u hu. obtain (out_ex (hu ⬝₁)) λ p hp.
-          obtain (out_ex hg') λ v hv. obtain (out_ex (hv ⬝₁)) λ q hq.
-            let hp' : HasFTaylorSeriesUpToOn ⊤ f p u = dec (hp ⬝₀) in
-            in_ex (insert x s ∩ (u ∩ f ⁻¹' v)) (
-              in_and (memw u v (hu ⬝₀) (hv ⬝₀)) (
-                in_ex (λ y. FormalMultilinearSeries.taylor_comp (q (f y)) (p y))
-                  (in_and (comp_e _ u v p q (hq ⬝₀) hp') (
-                    in_all (
-                      AnalyticOn.taylor_comp (λ j. hq ⬝₁ ⬝ j)
-                        (λ j. AnalyticOn.mono (hp ⬝₁ ⬝ j) (wu u v)) (hfa _ u v p hp' λ j. hp ⬝₁ ⬝ j)
-                        (wv u v))))))
-      go (some m) hg' hf' = in_all λ k. in_all λ hk. obtain (out_ex (hf' ⬝ k ⬝ hk)) λ u hu.
-          obtain (out_ex (hg' ⬝ k ⬝ hk)) λ v hv. obtain (out_ex (hu ⬝₁)) λ p hp.
-            obtain (out_ex (hv ⬝₁)) λ q hq. in_ex (insert x s ∩ (u ∩ f ⁻¹' v)) (
-              in_and (memw u v (hu ⬝₀) (hv ⬝₀)) (
-                in_ex (λ y. FormalMultilinearSeries.taylor_comp (q (f y)) (p y))
-                  (comp_e _ u v p q hq (dec hp))))
-
-pub mod ContDiffOn where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-    -- The composition of C^n functions on domains is C^n.
-    pub comp :
-        {n : WithTop ℕ∞} {s : Set E} {t : Set F} {g : F → G} {f : E → F} (hg : ContDiffOn 𝕜 n g t)
-        (hf : ContDiffOn 𝕜 n f s) (st : MapsTo f s t)
-        → ContDiffOn 𝕜 n (g ∘ f) s
-    comp {f} hg hf st = fold λ x hx.
-        ContDiffWithinAt.comp x (ContDiffOn.unfold hg (f x) (MapsTo.unfold st x hx))
-          (ContDiffOn.unfold hf x hx) st
-
-    -- The composition of C^n functions on domains is C^n.
-    pub comp-inter :
-        {n : WithTop ℕ∞} {s : Set E} {t : Set F} {g : F → G} {f : E → F} (hg : ContDiffOn 𝕜 n g t)
-        (hf : ContDiffOn 𝕜 n f s)
-        → ContDiffOn 𝕜 n (g ∘ f) (s ∩ f ⁻¹' t)
-    unfolding MapsToᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    comp-inter hg hf =
-        comp hg (mono hf Set.inter-subset_left)
-          (MapsTo.fold {f = λ x. x} (Set.Subset.unfold Set.inter-subset_right))
-
-pub mod ContDiff where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞}
-      {s : Set E} {g : F → G} {f : E → F} (hg : ContDiff 𝕜 n g) (hf : ContDiffOn 𝕜 n f s) where
-    -- The composition of a C^n function on a domain with a C^n function is C^n.
-    pub comp-ContDiffOn : ContDiffOn 𝕜 n (g ∘ f) s
-    comp-ContDiffOn = ContDiffOn.comp (ContDiffOn.univ.1 hg) hf (MapsTo.univ f s)
-
-    pub fun-comp-ContDiffOn : ContDiffOn 𝕜 n (λ x. g (f x)) s
-    fun-comp-ContDiffOn = ContDiffOn.comp (ContDiffOn.univ.1 hg) hf (MapsTo.univ f s)
-
-pub mod ContDiffOn where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄
-      {n : WithTop ℕ∞} where
-    pub comp-ContDiff :
-        {s : Set F} {g : F → G} {f : E → F} (hg : ContDiffOn 𝕜 n g s) (hf : ContDiff 𝕜 n f)
-        (hs : (x : E) → f x ∈ s)
-        → ContDiff 𝕜 n (g ∘ f)
-    comp-ContDiff hg hf hs = univ.0 (comp hg (univ.1 hf) (MapsTo.fold λ y _. hs y))
-
-    pub image-comp-ContDiff :
-        {s : Set E} {g : F → G} {f : E → F} (hg : ContDiffOn 𝕜 n g (f '' s)) (hf : ContDiff 𝕜 n f)
-        → ContDiffOn 𝕜 n (g ∘ f) s
-    image-comp-ContDiff hg hf = grind (nat_arith, comp, ContDiff.cont_diff_on, MapsTo.image)
-
-pub mod ContDiff where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞}
-      {g : F → G} {f : E → F} (hg : ContDiff 𝕜 n g) (hf : ContDiff 𝕜 n f) where
-    -- The composition of C^n functions is C^n.
-    pub comp : ContDiff 𝕜 n (g ∘ f)
-    comp =
-        ContDiffOn.univ.0
-          (ContDiffOn.comp (ContDiffOn.univ.1 hg) (ContDiffOn.univ.1 hf) (MapsTo.univ f Set.univ))
-
-    pub fun-comp : ContDiff 𝕜 n λ (x : E). g (f x)
-    fun-comp = grind (nat_arith, Up.Comp.ContDiff.comp)
-
-pub mod ContDiffWithinAt where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-    mod _ {n : WithTop ℕ∞} {s : Set E} {t : Set F} {g : F → G} {f : E → F} where
-      -- The composition of C^n functions at points in domains is C^n.
-      pub comp_of_eq :
-          {y : F} (x : E) (hg : ContDiffWithinAt 𝕜 n g t y) (hf : ContDiffWithinAt 𝕜 n f s x)
-          (st : MapsTo f s t) (hy : f x ≡ y)
-          → ContDiffWithinAt 𝕜 n (g ∘ f) s x
-      comp_of_eq x hg hf st hy = comp x (rw (← hy) at hg) hf st
-
-      -- The composition of C^n functions at points in domains is C^n,
-      -- with a weaker condition on `s` and `t`.
-      pub comp_of_mem-nhds_within-image :
-          (x : E) (hg : ContDiffWithinAt 𝕜 n g t (f x)) (hf : ContDiffWithinAt 𝕜 n f s x)
-          (hs : t ∈ 𝓝⟨ f '' s ⟩ (f x))
-          → ContDiffWithinAt 𝕜 n (g ∘ f) s x
-      unfolding MapsToᵖ Set Set.Subsetᵖ Set.Unwrapᵖ Set.image ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      comp_of_mem-nhds_within-image x hg hf hs =
-          comp x (mono_of_mem-nhds_within hg hs) hf (Set.subset-preimage-image f s)
-
-      -- The composition of C^n functions at points in domains is C^n,
-      -- with a weaker condition on `s` and `t`.
-      pub comp_of_mem-nhds_within-image_of_eq :
-          {y : F} (x : E) (hg : ContDiffWithinAt 𝕜 n g t y) (hf : ContDiffWithinAt 𝕜 n f s x)
-          (hs : t ∈ 𝓝⟨ f '' s ⟩ (f x)) (hy : f x ≡ y)
-          → ContDiffWithinAt 𝕜 n (g ∘ f) s x
-      comp_of_mem-nhds_within-image_of_eq x hg hf hs hy =
-          comp_of_mem-nhds_within-image x (rw (← hy) at hg) hf hs
-
-      -- The composition of C^n functions at points in domains is C^n.
-      pub comp-inter :
-          (x : E) (hg : ContDiffWithinAt 𝕜 n g t (f x)) (hf : ContDiffWithinAt 𝕜 n f s x)
-          → ContDiffWithinAt 𝕜 n (g ∘ f) (s ∩ f ⁻¹' t) x
-      unfolding MapsToᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      comp-inter x hg hf = comp x hg (mono hf Set.inter-subset_left) Set.inter-subset_right
-
-      -- The composition of C^n functions at points in domains is C^n.
-      pub comp-inter_of_eq :
-          {y : F} (x : E) (hg : ContDiffWithinAt 𝕜 n g t y) (hf : ContDiffWithinAt 𝕜 n f s x)
-          (hy : f x ≡ y)
-          → ContDiffWithinAt 𝕜 n (g ∘ f) (s ∩ f ⁻¹' t) x
-      comp-inter_of_eq x hg hf hy = comp-inter x (rw (← hy) at hg) hf
-
-      -- The composition of C^n functions at points in domains is C^n,
-      -- with a weaker condition on `s` and `t`.
-      pub comp_of_preimage-mem-nhds_within :
-          (x : E) (hg : ContDiffWithinAt 𝕜 n g t (f x)) (hf : ContDiffWithinAt 𝕜 n f s x)
-          (hs : f ⁻¹' t ∈ 𝓝⟨ s ⟩ x)
-          → ContDiffWithinAt 𝕜 n (g ∘ f) s x
-      comp_of_preimage-mem-nhds_within x hg hf hs =
-          mono_of_mem-nhds_within (comp-inter x hg hf) (Filter.inter-mem self_mem-nhds_within hs)
-
-    -- The composition of C^n functions at points in domains is C^n,
-    -- with a weaker condition on `s` and `t`.
-    pub comp_of_preimage-mem-nhds_within_of_eq :
-        {n : WithTop ℕ∞} {s : Set E} {t : Set F} {g : F → G} {f : E → F} {y : F} (x : E)
-        (hg : ContDiffWithinAt 𝕜 n g t y) (hf : ContDiffWithinAt 𝕜 n f s x)
-        (hs : f ⁻¹' t ∈ 𝓝⟨ s ⟩ x) (hy : f x ≡ y)
-        → ContDiffWithinAt 𝕜 n (g ∘ f) s x
-    comp_of_preimage-mem-nhds_within_of_eq x hg hf hs hy =
-        comp_of_preimage-mem-nhds_within x (rw (← hy) at hg) hf hs
-
-pub mod ContDiffAt where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-    pub comp-ContDiffWithinAt :
-        {s : Set E} {f : E → F} {g : F → G} {n : WithTop ℕ∞} (x : E) (hg : ContDiffAt 𝕜 n g (f x))
-        (hf : ContDiffWithinAt 𝕜 n f s x)
-        → ContDiffWithinAt 𝕜 n (g ∘ f) s x
-    unfolding ContDiffAtᵖ ContDiffWithinAtᵖ
-    comp-ContDiffWithinAt {s} {f} x hg hf = ContDiffWithinAt.comp x hg hf (MapsTo.univ f s)
-
-    pub comp-ContDiffWithinAt_of_eq :
-        {s : Set E} {f : E → F} {g : F → G} {n : WithTop ℕ∞} {y : F} (x : E)
-        (hg : ContDiffAt 𝕜 n g y) (hf : ContDiffWithinAt 𝕜 n f s x) (hy : f x ≡ y)
-        → ContDiffWithinAt 𝕜 n (g ∘ f) s x
-    comp-ContDiffWithinAt_of_eq x hg hf hy = comp-ContDiffWithinAt x (rw (← hy) at hg) hf
-
-    -- The composition of C^n functions at points is C^n.
-    pub comp :
-        {f : E → F} {g : F → G} {n : WithTop ℕ∞} (x : E) (hg : ContDiffAt 𝕜 n g (f x))
-        (hf : ContDiffAt 𝕜 n f x)
-        → ContDiffAt 𝕜 n (g ∘ f) x
-    unfolding ContDiffAtᵖ
-    comp x hg hf = grind (ContDiffWithinAt.comp, MapsTo.univ)
-
-    pub fun-comp :
-        {f : E → F} {g : F → G} {n : WithTop ℕ∞} (x : E) (hg : ContDiffAt 𝕜 n g (f x))
-        (hf : ContDiffAt 𝕜 n f x)
-        → ContDiffAt 𝕜 n (λ x. g (f x)) x
-    fun-comp x hg hf = grind (nat_arith, comp)
-
-pub mod ContDiff where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-    pub comp-ContDiffWithinAt :
-        {t : Set E} {x : E} {n : WithTop ℕ∞} {g : F → G} {f : E → F} (h : ContDiff 𝕜 n g)
-        (hf : ContDiffWithinAt 𝕜 n f t x)
-        → ContDiffWithinAt 𝕜 n (g ∘ f) t x
-    comp-ContDiffWithinAt {t} {x} {f} h hf =
-        ContDiffWithinAt.comp x (ContDiffAt.cont_diff_within_at (cont_diff_at h)) hf
-          (MapsTo.univ f t)
-
-    pub comp-ContDiffAt :
-        {n : WithTop ℕ∞} {g : F → G} {f : E → F} (x : E) (hg : ContDiff 𝕜 n g)
-        (hf : ContDiffAt 𝕜 n f x)
-        → ContDiffAt 𝕜 n (g ∘ f) x
-    unfolding ContDiffAtᵖ
-    comp-ContDiffAt x hg hf = comp-ContDiffWithinAt hg hf
-
-mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-    ⦃cF : Coded F⦄ where
-  mod _ {ν} {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-    pub iterated_fderiv_within-comp_of_Eventually-mem :
-        {s : Set E} {f : E → F} {g : F → G} {x : E} {n : WithTop ℕ∞} {t : Set F}
-        (hg : ContDiffWithinAt 𝕜 n g t (f x)) (hf : ContDiffWithinAt 𝕜 n f s x)
-        (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s) (hxs : x ∈ s)
-        (hst : ∀ᶠ (𝓝⟨ s ⟩ x) λ y. f y ∈ᵖ t) {i : ℕ} (hi : ℕ↑ i ≤ n)
-        → iterated_fderiv_within 𝕜 i (g ∘ f) s x
-          ≡ FormalMultilinearSeries.taylor_comp
-              (ftaylor_series_within 𝕜 g t (f x))
-              (ftaylor_series_within 𝕜 f s x)
-              i
-    unfolding ContinuousWithinAtᵖ Set Set.inter ◌∈ᵖ◌
-    iterated_fderiv_within-comp_of_Eventually-mem {s} {f} {g} {x} {t} hg hf ht hs hxs hst {i} hi =
-        obtain
-          (let a : ∃ λ u.
-                x ∈ u
-                × (IsOpen u
-                    × (HasFTaylorSeriesUpToOn (ℕ↑ i) f (ftaylor_series_within 𝕜 f s) (s ∩ u)
-                        × HasFTaylorSeriesUpToOn (ℕ↑ i) g (ftaylor_series_within 𝕜 g t)
-                            (f '' (s ∩ u)))) =
-              obtain
-                ((Filter.HasBasis.Eventually-iff (Filter.HasBasis.small_sets
-                      (nhds_within-basis-IsOpen x s))).0
-                  (Eventually.and (ContDiffWithinAt.Eventually-HasFTaylorSeriesUpToOn hf hs hxs hi)
-                    (Tendsto.eventually
-                      (Tendsto.image-small_sets
-                        (Tendsto.nhds_within_iff.1 (ContDiffWithinAt.continuous_within_at hf, hst)))
-                      (ContDiffWithinAt.Eventually-HasFTaylorSeriesUpToOn hg ht
-                        (Eventually.self_of_nhds_within hst hxs) hi))))
-                λ u (l, hu). ∣ (u, ((out_and l).0, ((out_and l).1,
-                  dec (
-                    hu (s ∩ u) (
-                      simp (Set.inter_comm u s, Set.mem-powerset_iff)
-                        (Std.le_refl (s ∩ u))))))) ∣₁ in
-            a)
-          λ u (hxu, (huo, (hfu, hgu))). sym (
-            HasFTaylorSeriesUpToOn.eq-iterated_fderiv_within_of_UniqueDiffOn
-              (HasFTaylorSeriesUpToOn.comp hgu hfu (MapsTo.image f (s ∩ u))) le_rfl
-              (UniqueDiffOn.inter hs huo) (in_and hxs hxu)
-            ∙ iterated_fderiv_within-inter-IsOpen huo hxu)
-
-    pub iterated_fderiv_within-comp :
-        {s : Set E} {f : E → F} {g : F → G} {x : E} {n : WithTop ℕ∞} {t : Set F}
-        (hg : ContDiffWithinAt 𝕜 n g t (f x)) (hf : ContDiffWithinAt 𝕜 n f s x)
-        (ht : UniqueDiffOn 𝕜 t) (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s) (hst : MapsTo f s t) {i : ℕ}
-        (hi : ℕ↑ i ≤ n)
-        → iterated_fderiv_within 𝕜 i (g ∘ f) s x
-          ≡ FormalMultilinearSeries.taylor_comp
-              (ftaylor_series_within 𝕜 g t (f x))
-              (ftaylor_series_within 𝕜 f s x)
-              i
-    iterated_fderiv_within-comp hg hf ht hs hx hst hi =
-        iterated_fderiv_within-comp_of_Eventually-mem hg hf ht hs hx
-          (Eventually.mono Eventually.mem-nhds_within (MapsTo.unfold hst)) hi
-
-    pub iterated_fderiv-comp :
-        {f : E → F} {g : F → G} {x : E} {n : WithTop ℕ∞} (hg : ContDiffAt 𝕜 n g (f x))
-        (hf : ContDiffAt 𝕜 n f x) {i : ℕ} (hi : ℕ↑ i ≤ n)
-        → iterated_fderiv 𝕜 i (g ∘ f) x
-          ≡ FormalMultilinearSeries.taylor_comp (ftaylor_series 𝕜 g (f x)) (ftaylor_series 𝕜 f x) i
-    iterated_fderiv-comp {f} {x} hg hf hi =
-        rw (← iterated_fderiv_within-univ, ← ftaylor_series_within-univ,
-            ← ftaylor_series_within-univ)
-          (iterated_fderiv_within-comp (ContDiffAt.cont_diff_within_at hg)
-            (ContDiffAt.cont_diff_within_at hf) UniqueDiffOn.univ UniqueDiffOn.univ (Set.mem-univ x)
-            (MapsTo.univ f Set.univ) hi)
-
-  -- ### Smoothness of projections
-
-  -- The first projection in a product is C^∞.
-  pub cont_diff-fst :
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : WithTop ℕ∞}
-      → ContDiff 𝕜 n λ (a : E × F). a.0
-  cont_diff-fst = IsBoundedLinearMap.cont_diff IsBoundedLinearMap.fst
-
-pub mod ContDiff where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄
-      {n : WithTop ℕ∞} where
-    -- Postcomposing `f` with `Prod.fst` is C^n
-    pub fst : {f : E → F × G} (hf : ContDiff 𝕜 n f) → ContDiff 𝕜 n λ (x : E). (f x).0
-    fst hf = comp cont_diff-fst hf
-
-    -- Precomposing `f` with `Prod.fst` is C^n
-    pub fst' : {f : E → G} (hf : ContDiff 𝕜 n f) → ContDiff 𝕜 n λ (x : E × F). f x.0
-    fst' hf = comp hf cont_diff-fst
-
--- The first projection on a domain in a product is C^∞.
-pub cont_diff_on-fst {ℓ κ μ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : WithTop ℕ∞} {s : Set (E × F)}
-    → ContDiffOn 𝕜 n (λ a. a.0) s
-cont_diff_on-fst = ContDiff.cont_diff_on cont_diff-fst
-
-pub mod ContDiffOn where
-  pub fst {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞} {f : E → F × G}
-      {s : Set E} (hf : ContDiffOn 𝕜 n f s)
-      → ContDiffOn 𝕜 n (λ x. (f x).0) s
-  fst hf = ContDiff.comp-ContDiffOn cont_diff-fst hf
-
--- The first projection at a point in a product is C^∞.
-pub cont_diff_at-fst {ℓ κ μ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : WithTop ℕ∞} {p : E × F}
-    → ContDiffAt 𝕜 n (λ a. a.0) p
-cont_diff_at-fst = ContDiff.cont_diff_at cont_diff-fst
-
-pub mod ContDiffAt where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄
-      {n : WithTop ℕ∞} where
-    -- Postcomposing `f` with `Prod.fst` is C^n at `(x, y)`
-    pub fst : {f : E → F × G} {x : E} (hf : ContDiffAt 𝕜 n f x) → ContDiffAt 𝕜 n (λ x. (f x).0) x
-    fst {x} hf = comp x cont_diff_at-fst hf
-
-    -- Precomposing `f` with `Prod.fst` is C^n at `(x, y)`
-    pub fst' : {f : E → G} {x : E} {y : F} (hf : ContDiffAt 𝕜 n f x)
-        → ContDiffAt 𝕜 n (λ (x : E × F). f x.0) (x, y)
-    fst' {x} {y} hf = comp (x, y) hf cont_diff_at-fst
-
-    -- Precomposing `f` with `Prod.fst` is C^n at `x : E × F`
-    pub fst'' : {f : E → G} {x : E × F} (hf : ContDiffAt 𝕜 n f x.0) → ContDiffAt 𝕜 n (λ x. f x.0) x
-    fst'' {x} hf = comp x hf cont_diff_at-fst
-
--- The first projection within a domain at a point in a product is C^∞.
-pub cont_diff_within_at-fst {ℓ κ μ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : WithTop ℕ∞} {s : Set (E × F)}
-    {p : E × F}
-    → ContDiffWithinAt 𝕜 n (λ a. a.0) s p
-cont_diff_within_at-fst = ContDiff.cont_diff_within_at cont_diff-fst
-
-pub mod ContDiffWithinAt where
-  -- Postcomposing `f` with `Prod.fst` is C^n at `x`
-  pub fst {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {s : Set E} {n : WithTop ℕ∞}
-      {f : E → F × G} {x : E} (hf : ContDiffWithinAt 𝕜 n f s x)
-      → ContDiffWithinAt 𝕜 n (λ x. (f x).0) s x
-  fst {s} {f} {x} hf = comp x cont_diff_within_at-fst hf (MapsTo.image f s)
-
--- The second projection in a product is C^∞.
-pub cont_diff-snd {ℓ κ μ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : WithTop ℕ∞}
-    → ContDiff 𝕜 n λ (a : E × F). a.1
-cont_diff-snd = IsBoundedLinearMap.cont_diff IsBoundedLinearMap.snd
-
-pub mod ContDiff where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄
-      {n : WithTop ℕ∞} where
-    -- Postcomposing `f` with `Prod.snd` is C^n
-    pub snd : {f : E → F × G} (hf : ContDiff 𝕜 n f) → ContDiff 𝕜 n λ (x : E). (f x).1
-    snd hf = comp cont_diff-snd hf
-
-    -- Precomposing `f` with `Prod.snd` is C^n
-    pub snd' : {f : F → G} (hf : ContDiff 𝕜 n f) → ContDiff 𝕜 n λ (x : E × F). f x.1
-    snd' hf = comp hf cont_diff-snd
-
--- The second projection on a domain in a product is C^∞.
-pub cont_diff_on-snd {ℓ κ μ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : WithTop ℕ∞} {s : Set (E × F)}
-    → ContDiffOn 𝕜 n (λ a. a.1) s
-cont_diff_on-snd = ContDiff.cont_diff_on cont_diff-snd
-
-pub mod ContDiffOn where
-  pub snd {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞} {f : E → F × G}
-      {s : Set E} (hf : ContDiffOn 𝕜 n f s)
-      → ContDiffOn 𝕜 n (λ x. (f x).1) s
-  snd hf = ContDiff.comp-ContDiffOn cont_diff-snd hf
-
-mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : WithTop ℕ∞} where
-  -- The second projection within a domain at a point in a product is C^∞.
-  pub cont_diff_within_at-snd : {s : Set (E × F)} {p : E × F} → ContDiffWithinAt 𝕜 n (λ a. a.1) s p
-  cont_diff_within_at-snd = ContDiff.cont_diff_within_at cont_diff-snd
-
-  -- The second projection at a point in a product is C^∞.
-  pub cont_diff_at-snd : {p : E × F} → ContDiffAt 𝕜 n (λ a. a.1) p
-  cont_diff_at-snd = ContDiff.cont_diff_at cont_diff-snd
-
-pub mod ContDiffWithinAt where
-  -- Postcomposing `f` with `Prod.snd` is C^n at `x`
-  pub snd {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {s : Set E} {n : WithTop ℕ∞}
-      {f : E → F × G} {x : E} (hf : ContDiffWithinAt 𝕜 n f s x)
-      → ContDiffWithinAt 𝕜 n (λ x. (f x).1) s x
-  snd {s} {f} {x} hf = comp x cont_diff_within_at-snd hf (MapsTo.image f s)
-
-pub mod ContDiffAt where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄
-      {n : WithTop ℕ∞} where
-    -- Postcomposing `f` with `Prod.snd` is C^n at `x`
-    pub snd : {f : E → F × G} {x : E} (hf : ContDiffAt 𝕜 n f x) → ContDiffAt 𝕜 n (λ x. (f x).1) x
-    snd {x} hf = comp x cont_diff_at-snd hf
-
-    -- Precomposing `f` with `Prod.snd` is C^n at `(x, y)`
-    pub snd' : {f : F → G} {x : E} {y : F} (hf : ContDiffAt 𝕜 n f y)
-        → ContDiffAt 𝕜 n (λ (x : E × F). f x.1) (x, y)
-    snd' {x} {y} hf = comp (x, y) hf cont_diff_at-snd
-
-    -- Precomposing `f` with `Prod.snd` is C^n at `x : E × F`
-    pub snd'' : {f : F → G} {x : E × F} (hf : ContDiffAt 𝕜 n f x.1) → ContDiffAt 𝕜 n (λ x. f x.1) x
-    snd'' {x} hf = comp x hf cont_diff_at-snd
-
-pub mod ContDiffWithinAt where
-  pub prod_iff {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {s : Set E} {x : E} {n : WithTop ℕ∞}
-      (f : E → F × G)
-      → ContDiffWithinAt 𝕜 n f s x
-        ↔ ContDiffWithinAt 𝕜 n ((λ a. a.0) ∘ f) s x × ContDiffWithinAt 𝕜 n ((λ a. a.1) ∘ f) s x
-  prod_iff f = (λ h. (fst h, snd h), λ h. prod_mk h.0 h.1)
-
-pub mod ContDiffAt where
-  pub prod_iff {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : E} {n : WithTop ℕ∞} (f : E → F × G)
-      → ContDiffAt 𝕜 n f x ↔ ContDiffAt 𝕜 n ((λ a. a.0) ∘ f) x × ContDiffAt 𝕜 n ((λ a. a.1) ∘ f) x
-  prod_iff f = (λ h. (fst h, snd h), λ h. prod_mk h.0 h.1)
-
-pub mod ContDiffOn where
-  pub prod_iff {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {s : Set E} {n : WithTop ℕ∞}
-      (f : E → F × G)
-      → ContDiffOn 𝕜 n f s ↔ ContDiffOn 𝕜 n ((λ a. a.0) ∘ f) s × ContDiffOn 𝕜 n ((λ a. a.1) ∘ f) s
-  prod_iff f = (λ h. (fst h, snd h), λ h. prod_mk h.0 h.1)
-
-pub mod ContDiff where
-  pub prod_iff {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞} (f : E → F × G)
-      → ContDiff 𝕜 n f ↔ ContDiff 𝕜 n ((λ a. a.0) ∘ f) × ContDiff 𝕜 n ((λ a. a.1) ∘ f)
-  prod_iff f = (λ h. (fst h, snd h), λ h. prod_mk h.0 h.1)
-
-  pub comp₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {E₁ : Type ℓ₄} ⦃cE₁ : Coded E₁⦄
-      {E₂ : Type ℓ₅} ⦃cE₂ : Coded E₂⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄ ⦃gE₂ : NormedAddCommGroup E₂⦄
-      ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄ {n : WithTop ℕ∞} {g : E₁ × E₂ → G}
-      {f₁ : F → E₁} {f₂ : F → E₂} (hg : ContDiff 𝕜 n g) (hf₁ : ContDiff 𝕜 n f₁)
-      (hf₂ : ContDiff 𝕜 n f₂)
-      → ContDiff 𝕜 n λ (x : F). g (f₁ x, f₂ x)
-  comp₂ hg hf₁ hf₂ = comp hg (prod_mk hf₁ hf₂)
-
-pub mod ContDiffAt where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {G : Type ℓ₃}
-      ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {E₁ : Type ℓ₄}
-      ⦃cE₁ : Coded E₁⦄ {E₂ : Type ℓ₅} ⦃cE₂ : Coded E₂⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄
-      ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄
-      {n : WithTop ℕ∞} {g : E₁ × E₂ → G} {f₁ : F → E₁} {f₂ : F → E₂} where
-    pub comp₂ :
-        {x : F} (hg : ContDiffAt 𝕜 n g (f₁ x, f₂ x)) (hf₁ : ContDiffAt 𝕜 n f₁ x)
-        (hf₂ : ContDiffAt 𝕜 n f₂ x)
-        → ContDiffAt 𝕜 n (λ x. g (f₁ x, f₂ x)) x
-    comp₂ {x} hg hf₁ hf₂ = comp x hg (prod_mk hf₁ hf₂)
-
-    pub comp₂-ContDiffWithinAt :
-        {s : Set F} {x : F} (hg : ContDiffAt 𝕜 n g (f₁ x, f₂ x)) (hf₁ : ContDiffWithinAt 𝕜 n f₁ s x)
-        (hf₂ : ContDiffWithinAt 𝕜 n f₂ s x)
-        → ContDiffWithinAt 𝕜 n (λ x. g (f₁ x, f₂ x)) s x
-    comp₂-ContDiffWithinAt {x} hg hf₁ hf₂ =
-        comp-ContDiffWithinAt x hg (ContDiffWithinAt.prod_mk hf₁ hf₂)
-
-pub mod ContDiff where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {F : Type ℓ₂} ⦃cF : Coded F⦄ {G : Type ℓ₃}
-      ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {E₁ : Type ℓ₄}
-      ⦃cE₁ : Coded E₁⦄ where
-    mod _ {ℓ₅} {E₂ : Type ℓ₅} ⦃cE₂ : Coded E₂⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄
-        ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄
-        {n : WithTop ℕ∞} {g : E₁ × E₂ → G} {f₁ : F → E₁} {f₂ : F → E₂} where
-      pub comp₂-ContDiffAt :
-          {x : F} (hg : ContDiff 𝕜 n g) (hf₁ : ContDiffAt 𝕜 n f₁ x) (hf₂ : ContDiffAt 𝕜 n f₂ x)
-          → ContDiffAt 𝕜 n (λ x. g (f₁ x, f₂ x)) x
-      comp₂-ContDiffAt hg hf₁ hf₂ = ContDiffAt.comp₂ (cont_diff_at hg) hf₁ hf₂
-
-      pub comp₂-ContDiffWithinAt :
-          {s : Set F} {x : F} (hg : ContDiff 𝕜 n g) (hf₁ : ContDiffWithinAt 𝕜 n f₁ s x)
-          (hf₂ : ContDiffWithinAt 𝕜 n f₂ s x)
-          → ContDiffWithinAt 𝕜 n (λ x. g (f₁ x, f₂ x)) s x
-      comp₂-ContDiffWithinAt {x} hg hf₁ hf₂ =
-          ContDiffAt.comp-ContDiffWithinAt x (cont_diff_at hg) (ContDiffWithinAt.prod_mk hf₁ hf₂)
-
-      pub comp₂-ContDiffOn :
-          {s : Set F} (hg : ContDiff 𝕜 n g) (hf₁ : ContDiffOn 𝕜 n f₁ s) (hf₂ : ContDiffOn 𝕜 n f₂ s)
-          → ContDiffOn 𝕜 n (λ x. g (f₁ x, f₂ x)) s
-      comp₂-ContDiffOn hg hf₁ hf₂ = comp-ContDiffOn hg (ContDiffOn.prod_mk hf₁ hf₂)
-
-    mod _ {ℓ₅ ℓ₆} {E₂ : Type ℓ₅} ⦃cE₂ : Coded E₂⦄ {E₃ : Type ℓ₆} ⦃cE₃ : Coded E₃⦄
-        ⦃gE₁ : NormedAddCommGroup E₁⦄ ⦃gE₂ : NormedAddCommGroup E₂⦄ ⦃gE₃ : NormedAddCommGroup E₃⦄
-        ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃n𝕜E₂ : NormedSpace 𝕜 E₂⦄ ⦃n𝕜E₃ : NormedSpace 𝕜 E₃⦄
-        {n : WithTop ℕ∞} {g : E₁ × (E₂ × E₃) → G} {f₁ : F → E₁} {f₂ : F → E₂} {f₃ : F → E₃} where
-      pub comp₃ :
-          (hg : ContDiff 𝕜 n g) (hf₁ : ContDiff 𝕜 n f₁) (hf₂ : ContDiff 𝕜 n f₂)
-          (hf₃ : ContDiff 𝕜 n f₃)
-          → ContDiff 𝕜 n λ (x : F). g (f₁ x, (f₂ x, f₃ x))
-      comp₃ hg hf₁ hf₂ hf₃ = comp₂ hg hf₁ (prod_mk hf₂ hf₃)
-
-      pub comp₃-ContDiffOn :
-          {s : Set F} (hg : ContDiff 𝕜 n g) (hf₁ : ContDiffOn 𝕜 n f₁ s) (hf₂ : ContDiffOn 𝕜 n f₂ s)
-          (hf₃ : ContDiffOn 𝕜 n f₃ s)
-          → ContDiffOn 𝕜 n (λ x. g (f₁ x, (f₂ x, f₃ x))) s
-      comp₃-ContDiffOn hg hf₁ hf₂ hf₃ = comp₂-ContDiffOn hg hf₁ (ContDiffOn.prod_mk hf₂ hf₃)
-
-  pub clm-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {X : Type ℓ₅} ⦃cX : Coded X⦄
-      ⦃gX : NormedAddCommGroup X⦄ ⦃n𝕜X : NormedSpace 𝕜 X⦄ {n : WithTop ℕ∞} {g : X → F →L⟨ 𝕜 ⟩ G}
-      {f : X → E →L⟨ 𝕜 ⟩ F} (hg : ContDiff 𝕜 n g) (hf : ContDiff 𝕜 n f)
-      → ContDiff 𝕜 n λ (x : X). g x ∘L f x
-  clm-comp hg hf = comp₂ (IsBoundedBilinearMap.cont_diff IsBoundedBilinearMap.comp) hg hf
-
-pub mod ContDiffOn where
-  pub clm-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {X : Type ℓ₅} ⦃cX : Coded X⦄
-      ⦃gX : NormedAddCommGroup X⦄ ⦃n𝕜X : NormedSpace 𝕜 X⦄ {n : WithTop ℕ∞} {g : X → F →L⟨ 𝕜 ⟩ G}
-      {f : X → E →L⟨ 𝕜 ⟩ F} {s : Set X} (hg : ContDiffOn 𝕜 n g s) (hf : ContDiffOn 𝕜 n f s)
-      → ContDiffOn 𝕜 n (λ x. g x ∘L f x) s
-  clm-comp hg hf =
-      ContDiff.comp₂-ContDiffOn (IsBoundedBilinearMap.cont_diff IsBoundedBilinearMap.comp) hg hf
-
-pub mod ContDiffAt where
-  pub clm-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {X : Type ℓ₅} ⦃cX : Coded X⦄
-      ⦃gX : NormedAddCommGroup X⦄ ⦃n𝕜X : NormedSpace 𝕜 X⦄ {n : WithTop ℕ∞} {g : X → F →L⟨ 𝕜 ⟩ G}
-      {f : X → E →L⟨ 𝕜 ⟩ F} {x : X} (hg : ContDiffAt 𝕜 n g x) (hf : ContDiffAt 𝕜 n f x)
-      → ContDiffAt 𝕜 n (λ x. g x ∘L f x) x
-  clm-comp hg hf =
-      ContDiff.comp₂-ContDiffAt (IsBoundedBilinearMap.cont_diff IsBoundedBilinearMap.comp) hg hf
-
-pub mod ContDiffWithinAt where
-  pub clm-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {X : Type ℓ₅} ⦃cX : Coded X⦄
-      ⦃gX : NormedAddCommGroup X⦄ ⦃n𝕜X : NormedSpace 𝕜 X⦄ {n : WithTop ℕ∞} {g : X → F →L⟨ 𝕜 ⟩ G}
-      {f : X → E →L⟨ 𝕜 ⟩ F} {s : Set X} {x : X} (hg : ContDiffWithinAt 𝕜 n g s x)
-      (hf : ContDiffWithinAt 𝕜 n f s x)
-      → ContDiffWithinAt 𝕜 n (λ x. g x ∘L f x) s x
-  clm-comp hg hf =
-      ContDiff.comp₂-ContDiffWithinAt (IsBoundedBilinearMap.cont_diff IsBoundedBilinearMap.comp) hg
-        hf
-
-pub mod ContDiff where
-  pub clm_apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞} {f : E → F →L⟨ 𝕜 ⟩ G}
-      {g : E → F} (hf : ContDiff 𝕜 n f) (hg : ContDiff 𝕜 n g)
-      → ContDiff 𝕜 n λ (x : E). ⟦ f x ⟧ (g x)
-  clm_apply hf hg = comp₂ (IsBoundedBilinearMap.cont_diff IsBoundedBilinearMap.apply) hf hg
-
-pub mod ContDiffOn where
-  pub clm_apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {s : Set E} {n : WithTop ℕ∞}
-      {f : E → F →L⟨ 𝕜 ⟩ G} {g : E → F} (hf : ContDiffOn 𝕜 n f s) (hg : ContDiffOn 𝕜 n g s)
-      → ContDiffOn 𝕜 n (λ x. ⟦ f x ⟧ (g x)) s
-  clm_apply hf hg =
-      ContDiff.comp₂-ContDiffOn (IsBoundedBilinearMap.cont_diff IsBoundedBilinearMap.apply) hf hg
-
-pub mod ContDiffAt where
-  pub clm_apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : E} {n : WithTop ℕ∞}
-      {f : E → F →L⟨ 𝕜 ⟩ G} {g : E → F} (hf : ContDiffAt 𝕜 n f x) (hg : ContDiffAt 𝕜 n g x)
-      → ContDiffAt 𝕜 n (λ x. ⟦ f x ⟧ (g x)) x
-  clm_apply hf hg =
-      ContDiff.comp₂-ContDiffAt (IsBoundedBilinearMap.cont_diff IsBoundedBilinearMap.apply) hf hg
-
-pub mod ContDiffWithinAt where
-  pub clm_apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {s : Set E} {x : E} {n : WithTop ℕ∞}
-      {f : E → F →L⟨ 𝕜 ⟩ G} {g : E → F} (hf : ContDiffWithinAt 𝕜 n f s x)
-      (hg : ContDiffWithinAt 𝕜 n g s x)
-      → ContDiffWithinAt 𝕜 n (λ x. ⟦ f x ⟧ (g x)) s x
-  clm_apply hf hg =
-      ContDiff.comp₂-ContDiffWithinAt (IsBoundedBilinearMap.cont_diff IsBoundedBilinearMap.apply) hf
-        hg
-
-pub mod ContDiff where
-  pub smul_right {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞} {f : E → StrongDual 𝕜 F}
-      {g : E → G} (hf : ContDiff 𝕜 n f) (hg : ContDiff 𝕜 n g)
-      → ContDiff 𝕜 n λ (x : E). ContinuousLinearMap.smul_right (f x) (g x)
-  smul_right hf hg = comp₂ (IsBoundedBilinearMap.cont_diff is_bounded_bilinear_map-smul_right) hf hg
-
-pub mod ContDiffOn where
-  pub smul_right {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {s : Set E} {n : WithTop ℕ∞}
-      {f : E → StrongDual 𝕜 F} {g : E → G} (hf : ContDiffOn 𝕜 n f s) (hg : ContDiffOn 𝕜 n g s)
-      → ContDiffOn 𝕜 n (λ x. ContinuousLinearMap.smul_right (f x) (g x)) s
-  smul_right hf hg =
-      ContDiff.comp₂-ContDiffOn (IsBoundedBilinearMap.cont_diff is_bounded_bilinear_map-smul_right)
-        hf hg
-
-pub mod ContDiffAt where
-  pub smul_right {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x : E} {n : WithTop ℕ∞}
-      {f : E → StrongDual 𝕜 F} {g : E → G} (hf : ContDiffAt 𝕜 n f x) (hg : ContDiffAt 𝕜 n g x)
-      → ContDiffAt 𝕜 n (λ x. ContinuousLinearMap.smul_right (f x) (g x)) x
-  smul_right hf hg =
-      ContDiff.comp₂-ContDiffAt (IsBoundedBilinearMap.cont_diff is_bounded_bilinear_map-smul_right)
-        hf hg
-
-pub mod ContDiffWithinAt where
-  pub smul_right {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {s : Set E} {x : E} {n : WithTop ℕ∞}
-      {f : E → StrongDual 𝕜 F} {g : E → G} (hf : ContDiffWithinAt 𝕜 n f s x)
-      (hg : ContDiffWithinAt 𝕜 n g s x)
-      → ContDiffWithinAt 𝕜 n (λ x. ContinuousLinearMap.smul_right (f x) (g x)) s x
-  smul_right hf hg =
-      ContDiff.comp₂-ContDiffWithinAt
-        (IsBoundedBilinearMap.cont_diff is_bounded_bilinear_map-smul_right) hf hg
-
--- Application of a `ContinuousLinearMap` to a constant commutes with `iterated_fderiv_within`.
-pub iterated_fderiv_within-clm_apply_const_apply {ℓ κ μ ν} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν}
-    ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-    ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞} {s : Set E}
-    (hs : UniqueDiffOn 𝕜 s) {c : E → F →L⟨ 𝕜 ⟩ G} (hc : ContDiffOn 𝕜 n c s) {i : ℕ} (hi : ℕ↑ i ≤ n)
-    {x : E} (hx : x ∈ s) {u : F} {m : Fin i → E}
-    → ⟦ iterated_fderiv_within 𝕜 i (λ y. ⟦ c y ⟧ u) s x ⟧ m
-      ≡ ⟦ ⟦ iterated_fderiv_within 𝕜 i c s x ⟧ m ⟧ u
-iterated_fderiv_within-clm_apply_const_apply {𝕜} {F} {G} {n} hs hc {i = zero} hi hx {u} {m} =
-    iterated_fderiv_within-zero_apply m
-    ∙ ap (λ (L : F →L⟨ 𝕜 ⟩ G). ⟦ L ⟧ u) (sym (iterated_fderiv_within-zero_apply m))
-iterated_fderiv_within-clm_apply_const_apply {𝕜} {E} {F} {G} ⦃gE⦄ ⦃n𝕜E⦄ ⦃gF⦄ {n} {s} hs {c} hc
-      {i = suc i} hi {x} hx {u} {m} =
-    let hxs = UniqueDiffOn.unfold hs x hx in
-    let hd = ContDiffOn.DifferentiableOn-iterated_fderiv_within hc hi' hs in
-    let ev = λ (L : F →L⟨ 𝕜 ⟩ G). ⟦ L ⟧ u in
-    let key = λ (a : E) (t : Fin i → E).
-      sym (
-        fderiv_within-continuous_multilinear_apply_const_apply ⦃gM = λ _. gE⦄ ⦃n𝕜M = λ _. n𝕜E⦄ hxs
-          (DifferentiableOn.unfold ⦃gF = _⦄ ⦃mod𝕜F = _⦄ ⦃tF = _⦄
-            (ContDiffOn.DifferentiableOn-iterated_fderiv_within
-              (ContDiffOn.clm_apply hc ContDiffOn.const) hi' hs)
-            x hx)
-          t a)
-      ∙ ap (λ (L : E →L⟨ 𝕜 ⟩ G). ⟦ L ⟧ a)
-          (fderiv_within_congr'
-              (EqOn.fold
-                λ y hy. iterated_fderiv_within-clm_apply_const_apply hs hc (le_of_lt hi') hy)
-              hx
-            ∙ fderiv_within-clm_apply hxs
-                (DifferentiableOn.unfold ⦃gF = _⦄ ⦃mod𝕜F = _⦄ ⦃tF = _⦄
-                  (DifferentiableOn.continuous_multilinear_apply_const ⦃gM = λ _. gE⦄
-                    ⦃n𝕜M = λ _. n𝕜E⦄ hd t)
-                  x hx)
-                (DifferentiableWithinAt.const u)
-            ∙ ap₂ (λ (L K : E →L⟨ 𝕜 ⟩ G). L + K)
-                (ap
-                    (λ (L : E →L⟨ 𝕜 ⟩ F).
-                      ContinuousLinearMap.comp (⟦ iterated_fderiv_within 𝕜 i c s x ⟧ t) L)
-                    (fderiv_within-const_apply u)
-                  ∙ ContinuousLinearMap.comp-zero _)
-                refl
-            ∙ zero-add _)
-      ∙ ContinuousLinearMap.flip_apply _ a u
-      ∙ ap ev (
-          fderiv_within-continuous_multilinear_apply_const_apply ⦃gM = λ _. gE⦄ ⦃n𝕜M = λ _. n𝕜E⦄ hxs
-            (DifferentiableOn.unfold ⦃gF = _⦄ ⦃mod𝕜F = _⦄ ⦃tF = _⦄ hd x hx) t a) in
-    iterated_fderiv_within-succ_apply_left m
-    ∙ key _ _
-    ∙ ap ev (sym (iterated_fderiv_within-succ_apply_left m))
-  where
-    hi' : ℕ↑ i < n
-    hi' = lt_of_lt_of_le (Nat.cast-lt.1 (omega nat_arith)) hi
-
--- Application of a `ContinuousLinearMap` to a constant commutes with `iterated_fderiv`.
-pub iterated_fderiv-clm_apply_const_apply {ℓ κ μ ν} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν}
-    ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-    ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {n : WithTop ℕ∞} {c : E → F →L⟨ 𝕜 ⟩ G}
-    (hc : ContDiff 𝕜 n c) {i : ℕ} (hi : ℕ↑ i ≤ n) {x : E} {u : F} {m : Fin i → E}
-    → ⟦ iterated_fderiv 𝕜 i (λ y. ⟦ c y ⟧ u) x ⟧ m ≡ ⟦ ⟦ iterated_fderiv 𝕜 i c x ⟧ m ⟧ u
-iterated_fderiv-clm_apply_const_apply hc hi {x} =
-    rw (← iterated_fderiv_within-univ, ← iterated_fderiv_within-univ)
-      (iterated_fderiv_within-clm_apply_const_apply UniqueDiffOn.univ (ContDiff.cont_diff_on hc) hi
-        (Set.mem-univ x))
-
-pub mod ContDiffWithinAt where
-  mod _ {ℓ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ where
-    mod _ {κ μ ν} {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν}
-        ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {s : Set E} where
-      -- ### Bundled derivatives are smooth
-
-      -- One direction of `ContDiffWithinAt.succ_iff_HasFDerivWithinAt`, but where all derivatives
-      -- are taken within the same set. Version for partial derivatives / functions with parameters.
-      -- If `f x` is a C^{n+1} family of functions and `g x` is a C^n family of points, then the
-      -- derivative of `f x` at `g x` depends in a C^n way on `x`. We give a general version of this
-      -- fact relative to sets which may not have unique derivatives, in the following form. If
-      -- f : E × F → G is C^{n+1} at `(x₀, g x₀)` in `(s ∪ ｛ x₀ ｝) ×ˢ t` and `g : E → F` is C^n at
-      -- `x₀` within some set `s : Set E`, then there is a function `f' : E → F →L⟨ 𝕜 ⟩ G` that is
-      -- C^n at `x₀` within `s` such that for all `x` sufficiently close to `x₀` within
-      -- `s ∪ ｛ x₀ ｝` the function `λ y. f x y` has derivative `f' x` at `g x` within `t`. For
-      -- convenience, we return an explicit set of `x`'s where this holds that is a subset of
-      -- `s ∪ ｛ x₀ ｝`. We need one additional condition, namely that `t` is a neighborhood of
-      -- `g x₀` within `g '' s`.
-      pub HasFDerivWithinAt-nhds :
-          {n : WithTop ℕ∞} {f : E → F → G} {g : E → F} {t : Set F} (hn : n ≢ ↑⊤ ⊤) {x₀ : E}
-          (hf : ContDiffWithinAt 𝕜 (n + 𝟙) (Function.uncurry f) (insert x₀ s ×ˢ t) (x₀, g x₀))
-          (hg : ContDiffWithinAt 𝕜 n g s x₀) (hgt : t ∈ 𝓝⟨ g '' s ⟩ (g x₀))
-          → ∃ λ (v : Set E).
-            v ∈ 𝓝⟨ insert x₀ s ⟩ x₀
-            × (v ⊆ insert x₀ s
-                × ∃ λ (f' : E → F →L⟨ 𝕜 ⟩ G).
-                  ((x : E) → x ∈ v → HasFDerivWithinAt (f x) (f' x) t (g x))
-                  × ContDiffWithinAt 𝕜 n f' s x₀)
-      unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp_l ContinuousLinearMap.comp_sl
-          ContinuousLinearMap.comp_slₗ ContinuousLinearMap.flip ContinuousLinearMap.to_linear_map₁₂
-          DFunLike.coe Function.uncurry LinearMap.flip LinearMap.mk_continuous₂_of_exists
-          LinearMap.mk₂'ₛₗ
-      HasFDerivWithinAt-nhds {g} {t} hn {x₀} hf hg hgt =
-          let sub1 : s ⊆ insert x₀ s ∩ g ⁻¹' (g '' s) =
-            Set.subset-inter_iff.1 (Set.subset-insert x₀ s, Set.subset-preimage-image g s) in
-          let sub0 : s ⊆ (λ x. (x, g x)) ⁻¹' (insert x₀ s ×ˢ (g '' s)) =
-            unfold Set Set.inter Set.prod ◌∈ᵖ◌ in sub1 in
-          let hst : insert x₀ s ×ˢ t ∈ 𝓝⟨◌⟩ ((λ x. (x, g x)) '' s) (x₀, g x₀) =
-            nhds_within-le_iff.0 (
-              le_trans (nhds_within_mono (x₀, g x₀) (Set.image-subset_iff.1 sub0))
-                (nhds_within-le_iff.1 (nhds_within-prod self_mem-nhds_within hgt))) in
-          obtain ((succ_iff_HasFDerivWithinAt' hn).0 hf) λ v h. obtain h.1.1.1 λ f' h'.
-            ∣ ((λ z. (z, g z)) ⁻¹' v ∩ insert x₀ s,
-              (Filter.inter-mem
-                (mem-nhds_within-insert.1
-                  (Set.mem-preimage.1 (mem_of_mem-nhds_within (Set.mem-insert _ _) h.0),
-                    ContinuousWithinAt.preimage-mem-nhds_within'
-                      (ContinuousWithinAt.prod_mk ContinuousWithinAt.id (continuous_within_at hg))
-                      (nhds_within-le_iff.0 (
-                        le_trans
-                          (le_trans (nhds_within-le_iff.1 hst)
-                            (nhds_within_mono _ (Set.subset-insert _ _)))
-                          (nhds_within-le_iff.1 h.0)))))
-                self_mem-nhds_within,
-              (Set.inter-subset_right,
-              ∣ (λ z. ContinuousLinearMap.comp (f' (z, g z)) (ContinuousLinearMap.inr 𝕜 E F),
-                (λ z hz.
-                  HasFDerivWithinAt.comp (g z)
-                    (h'.0 (z, g z) (Set.mem-preimage.0 (Set.mem_of_mem-inter_left hz)))
-                    (HasFDerivAt.has_fderiv_within_at (HasFDerivAt.prod_mk_right z (g z)))
-                    (MapsTo.iff_image-subset.1 (Set.image-prod_mk-subset-prod_right
-                        (Set.mem_of_mem-inter_right hz))),
-                comp_of_mem-nhds_within-image x₀
-                  (ContinuousLinearMap-comp
-                    (⟦ ContinuousLinearMap.flip (ContinuousLinearMap.comp_l 𝕜 F (E × F) G) ⟧
-                      (ContinuousLinearMap.inr 𝕜 E F))
-                    h'.1)
-                  (prod_mk id hg) hst)) ∣₁))) ∣₁
-
-      -- The most general lemma stating that `λ x. fderiv_within 𝕜 (f x) t (g x)` is C^n at a point
-      -- within a set. To show that x ↦ D_yf(x,y)g(x) (taken within `t`) is C^m at `x₀` within `s`,
-      -- we require that
-      -- * `f` is C^n at `(x₀, g x₀)` within `(s ∪ ｛ x₀ ｝) ×ˢ t` for `m + 𝟙 ≤ n`.
-      -- * `g` is C^m at `x₀` within `s`;
-      -- * Derivatives are unique at `g x` within `t` for `x` sufficiently close to `x₀` within
-      --   `s ∪ ｛ x₀ ｝`;
-      -- * `t` is a neighborhood of `g x₀` within `g '' s`;
-      pub fderiv_within'' :
-          {x₀ : E} {m n : WithTop ℕ∞} {f : E → F → G} {g : E → F} {t : Set F}
-          (hf : ContDiffWithinAt 𝕜 n (Function.uncurry f) (insert x₀ s ×ˢ t) (x₀, g x₀))
-          (hg : ContDiffWithinAt 𝕜 m g s x₀)
-          (ht : ∀ᶠ (𝓝⟨ insert x₀ s ⟩ x₀) λ x. UniqueDiffWithinAtᵖ 𝕜 t (g x)) (hmn : m + 𝟙 ≤ n)
-          (hgt : t ∈ 𝓝⟨ g '' s ⟩ (g x₀))
-          → ContDiffWithinAt 𝕜 m (λ x. Root.fderiv_within 𝕜 (f x) t (g x)) s x₀
-      fderiv_within'' {x₀} {m} {f} {g} {t} hf hg ht hmn hgt =
-          by_em (m ≡ ↑⊤ ⊤)
-            (λ e. rw e (
-              infty.1 λ k.
-                keyg (ℕ↑ k) (ENat.nat_cast-ne-coe-top k)
-                  (of_le hf (le_imp_le_of_le_of_le (add-le-add (lek k e) le_rfl) le_rfl hmn))
-                  (of_le hg (lek k e))))
-            λ ne. keyg m ne (of_le hf hmn) hg
-        where
-          lek : (k : ℕ) → m ≡ ↑⊤ ⊤ → ℕ↑ k ≤ m
-          lek k e = rw e (WithTop.coe-le-coe.1 le-top)
-
-          evh : (v : Set E) (f' : E → F →L⟨ 𝕜 ⟩ G)
-              → v ∈ 𝓝⟨ insert x₀ s ⟩ x₀
-              → ((x : E) → x ∈ v → HasFDerivWithinAt (f x) (f' x) t (g x))
-              → (λ x. Root.fderiv_within 𝕜 (f x) t (g x)) =ᶠ⟨ 𝓝⟨ insert x₀ s ⟩ x₀ ⟩ f'
-          evh v f' hv hd =
-              unfold EventuallyEqᵖ Eventuallyᵖ in
-              Filter.mp_mem hv (
-                Filter.mp_mem (ht) (
-                  Filter.univ-mem' λ y.
-                    unfold Set ◌∈ᵖ◌ in
-                    in_all
-                      λ u. in_all λ hy. in_eq (HasFDerivWithinAt.fderiv_within (hd y hy) (dec u))))
-
-          keyg : (k : WithTop ℕ∞)
-              → k ≢ ↑⊤ ⊤
-              → ContDiffWithinAt 𝕜 (k + 𝟙) (Function.uncurry f) (insert x₀ s ×ˢ t) (x₀, g x₀)
-              → ContDiffWithinAt 𝕜 k g s x₀
-              → ContDiffWithinAt 𝕜 k (λ x. Root.fderiv_within 𝕜 (f x) t (g x)) s x₀
-          keyg k hn hf' hg' =
-              obtain (HasFDerivWithinAt-nhds hn hf' hg' hgt)
-                λ v h. obtain h.1.1 λ f' h'. congr_of_EventuallyEq-insert h'.1 (evh v f' h.0 h'.0)
-
-      -- A special case of `fderiv_within''` where we require that `s ⊆ g ⁻¹' t`.
-      pub fderiv_within' :
-          {x₀ : E} {m n : WithTop ℕ∞} {f : E → F → G} {g : E → F} {t : Set F}
-          (hf : ContDiffWithinAt 𝕜 n (Function.uncurry f) (insert x₀ s ×ˢ t) (x₀, g x₀))
-          (hg : ContDiffWithinAt 𝕜 m g s x₀)
-          (ht : ∀ᶠ (𝓝⟨ insert x₀ s ⟩ x₀) λ x. UniqueDiffWithinAtᵖ 𝕜 t (g x)) (hmn : m + 𝟙 ≤ n)
-          (hst : s ⊆ g ⁻¹' t)
-          → ContDiffWithinAt 𝕜 m (λ x. Root.fderiv_within 𝕜 (f x) t (g x)) s x₀
-      fderiv_within' hf hg ht hmn hst =
-          fderiv_within'' hf hg ht hmn
-            (Filter.mem_of_superset self_mem-nhds_within (Set.image-subset_iff.1 hst))
-
-      -- A special case of `fderiv_within'` where we require that `x₀ ∈ s` and there
-      -- are unique derivatives everywhere within `t`.
-      pub fderiv_within :
-          {x₀ : E} {m n : WithTop ℕ∞} {f : E → F → G} {g : E → F} {t : Set F}
-          (hf : ContDiffWithinAt 𝕜 n (Function.uncurry f) (s ×ˢ t) (x₀, g x₀))
-          (hg : ContDiffWithinAt 𝕜 m g s x₀) (ht : UniqueDiffOn 𝕜 t) (hmn : m + 𝟙 ≤ n)
-          (hx₀ : x₀ ∈ s) (hst : s ⊆ g ⁻¹' t)
-          → ContDiffWithinAt 𝕜 m (λ x. Root.fderiv_within 𝕜 (f x) t (g x)) s x₀
-      unfolding ◌≤ᵖ◌
-      fderiv_within {g} hf hg ht hmn hx₀ hst =
-          fderiv_within' (rw (← Set.insert-eq_self.1 hx₀) at hf) hg
-            (rw (Set.insert-eq_self.1 hx₀) (
-              Eventually.of_mem self_mem-nhds_within λ x hx.
-                enc (UniqueDiffOn.unfold ht (g x) unfold Set ◌∈ᵖ◌ in Set.Subset.unfold hst x hx)))
-            hmn hst
-
-      -- `λ x. fderiv_within 𝕜 (f x) t (g x) (k x)` is smooth at a point within a set.
-      pub fderiv_within_apply :
-          {x₀ : E} {m n : WithTop ℕ∞} {f : E → F → G} {g k : E → F} {t : Set F}
-          (hf : ContDiffWithinAt 𝕜 n (Function.uncurry f) (s ×ˢ t) (x₀, g x₀))
-          (hg : ContDiffWithinAt 𝕜 m g s x₀) (hk : ContDiffWithinAt 𝕜 m k s x₀)
-          (ht : UniqueDiffOn 𝕜 t) (hmn : m + 𝟙 ≤ n) (hx₀ : x₀ ∈ s) (hst : s ⊆ g ⁻¹' t)
-          → ContDiffWithinAt 𝕜 m (λ x. ⟦ Root.fderiv_within 𝕜 (f x) t (g x) ⟧ (k x)) s x₀
-      fderiv_within_apply {x₀} hf hg hk ht hmn hx₀ hst =
-          ContDiffAt.comp-ContDiffWithinAt x₀
-            (ContDiff.cont_diff_at (ContDiff.clm_apply cont_diff-fst cont_diff-snd))
-            (prod_mk (fderiv_within hf hg ht hmn hx₀ hst) hk)
-
-    -- `fderiv_within 𝕜 f s` is smooth at `x₀` within `s`.
-    pub fderiv_within_right {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ {s : Set E} {f : E → F} {x₀ : E} {m n : WithTop ℕ∞}
-        (hf : ContDiffWithinAt 𝕜 n f s x₀) (hs : UniqueDiffOn 𝕜 s) (hmn : m + 𝟙 ≤ n) (hx₀s : x₀ ∈ s)
-        → ContDiffWithinAt 𝕜 m (Root.fderiv_within 𝕜 f s) s x₀
-    unfolding Function.uncurry MapsToᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    fderiv_within_right {s} {x₀} hf hs hmn hx₀s =
-        fderiv_within (comp (x₀, x₀) hf cont_diff_within_at-snd (Set.prod-subset-preimage-snd s s))
-          id hs hmn hx₀s (le_refl s)
-
-    -- `λ x. fderiv_within 𝕜 f s x (k x)` is smooth at `x₀` within `s`.
-    pub fderiv_within_right_apply {κ μ} :
-        {F : Type κ} ⦃cF : Coded F⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
-        ⦃n𝕜G : NormedSpace 𝕜 G⦄ {m n : WithTop ℕ∞} {f : F → G} {k : F → F} {s : Set F} {x₀ : F}
-        (hf : ContDiffWithinAt 𝕜 n f s x₀) (hk : ContDiffWithinAt 𝕜 m k s x₀)
-        (hs : UniqueDiffOn 𝕜 s) (hmn : m + 𝟙 ≤ n) (hx₀s : x₀ ∈ s)
-        → ContDiffWithinAt 𝕜 m (λ x. ⟦ Root.fderiv_within 𝕜 f s x ⟧ (k x)) s x₀
-    unfolding Function.uncurry MapsToᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    fderiv_within_right_apply {s} {x₀} hf hk hs hmn hx₀s =
-        fderiv_within_apply
-          (comp (x₀, x₀) hf cont_diff_within_at-snd (Set.prod-subset-preimage-snd s s)) id hk hs hmn
-          hx₀s (le_refl s)
-
-    pub iterated_fderiv_within_right {κ μ} :
-        {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ {s : Set E} {f : E → F} {x₀ : E} {m n : WithTop ℕ∞} {i : ℕ}
-        (hf : ContDiffWithinAt 𝕜 n f s x₀) (hs : UniqueDiffOn 𝕜 s) (hmn : m + ℕ↑ i ≤ n)
-        (hx₀s : x₀ ∈ s)
-        → ContDiffWithinAt 𝕜 m (iterated_fderiv_within 𝕜 i f s) s x₀
-    unfolding ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe
-        LinearIsometry.to_continuous_linear_map LinearIsometryEquiv.of_bounds
-        LinearIsometryEquiv.symm LinearIsometryEquiv.to_continuous_linear_equiv
-        LinearIsometryEquiv.to_linear_isometry continuous_multilinear_curry_fin0
-        continuous_multilinear_curry_left_equiv iterated_fderiv_within
-    iterated_fderiv_within_right {E} {F} {s} {f} {x₀} {n} {i} hf hs hmn hx₀s = go i hmn
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs use fderiv
+
+  pub mod ContDiffOn where
+    pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn use zero
+
+pub mod HasFDerivAt where
+  pub convolution_right_with_param-smul_comm_class {ℓ₁ ℓ₅} :
+      (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ (F : Type ℓ₅) ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃nF : NormedSpace ℝ F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+      → SMulCommClass 𝕜 ℝ F
+  convolution_right_with_param-smul_comm_class 𝕜 F =
+      let instance irc𝕜 = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
+      IsScalarTower.to_smul_comm_class'
+
+pub mod HasCompactSupport where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {E : Type ℓ₃}
+      ⦃cE : Coded E⦄ {E' : Type ℓ₄} ⦃cE' : Coded E'⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ ⦃nF : NormedSpace ℝ F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃msG : MeasurableSpace G⦄ {f : G → E} {g : G → E'} {μ : Measure G}
+      (L : E →L⟨ 𝕜 ⟩ E' →L⟨ 𝕜 ⟩ F) ⦃gG : NormedAddCommGroup G⦄ ⦃borelG : BorelSpace G⦄
+      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃sfμ : SFinite μ⦄ ⦃aliμ : Measure.IsAddLeftInvariant μ⦄ where
+    -- Compute the total derivative of f ⋆ g if `g` is C^1 with compact support and `f` is locally
+    -- integrable. To write down the total derivative as a convolution, we use
+    -- `ContinuousLinearMap.precomp_r`.
+    pub HasFDerivAt-convolution_right :
+        (hcg : HasCompactSupport g) (hf : LocallyIntegrable f μ) (hg : ContDiff 𝕜 𝟙 g) (x₀ : G)
+        → let instance i = HasFDerivAt.convolution_right_with_param-smul_comm_class 𝕜 F in
+          HasFDerivAt
+            (convolution_wrt f g L μ)
+            (convolution_wrt f (Root.fderiv 𝕜 g) (ContinuousLinearMap.precomp_r G L) μ x₀)
+            x₀
+    unfolding ContinuousLinearMap.comp ContinuousLinearMap.comp_l ContinuousLinearMap.comp_sl
+        ContinuousLinearMap.comp_slₗ ContinuousLinearMap.precomp_r ConvolutionExistsAtᵖ
+        ConvolutionExistsᵖ DFunLike.coe Function.const IntegrableOnᵖ
+        LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ convolution_wrt Set.Subsetᵖ ◌≤ᵖ◌
+    HasFDerivAt-convolution_right hcg hf hg x₀ =
+        let instance irc𝕜 = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
+        or_elim (eq-zero-or-FiniteDimensional 𝕜 hcg (ContDiff.continuous hg))
+          (λ e.
+            subst
+              (λ h.
+                HasFDerivAt (convolution_wrt f h L μ)
+                  (convolution_wrt f (mathlib.Analysis.Calculus.FDeriv.Defs.fderiv 𝕜 h)
+                    (ContinuousLinearMap.precomp_r G L) μ x₀)
+                  x₀)
+              (sym e) zc)
+          λ fin.
+            let instance pG = FiniteDimensional.proper_RcLike 𝕜 G ⦃fdKE = fin⦄ in
+            let hK =
+              IsCompact.add (IsCompact.neg (is_compact (fderiv 𝕜 hcg)))
+                (IsCompact.closed_ball x₀ 𝟙) in
+            HasFDerivAt.integral_of_dominated_of_fderiv-le {F = λ x t. ⟦ ⟦ L ⟧ (f t) ⟧ (g (x - t))}
+              {F' = λ x t.
+                ⟦ ⟦ ContinuousLinearMap.precomp_r G L ⟧ (f t) ⟧ (Root.fderiv 𝕜 g (x - t))}
+              (Metric.ball-mem-nhds x₀ (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
+              (Eventually.of_forall (
+                AeStronglyMeasurable.convolution_integrand_snd L
+                  (LocallyIntegrable.aestrongly_measurable hf)
+                  (Continuous.aestrongly_measurable (ContDiff.continuous hg))))
+              (ConvolutionExists-right L hcg hf (ContDiff.continuous hg) ⬝ x₀)
+              (AeStronglyMeasurable.convolution_integrand_snd (ContinuousLinearMap.precomp_r G L)
+                (LocallyIntegrable.aestrongly_measurable hf)
+                (Continuous.aestrongly_measurable (ContDiff.Continuous-fderiv hg n1)) x₀)
+              (Eventually.of_forall λ t. in_all λ x. in_all λ hx.
+                convolution_integrand_bound_right {f = f} (ContinuousLinearMap.precomp_r G L)
+                  (fderiv 𝕜 hcg) (ContDiff.Continuous-fderiv hg n1) {t = t}
+                  (Set.Subset.unfold (Metric.ball-subset-closed_ball {x = x₀} {ε = 𝟙}) x hx))
+              ((Integrable.indicator_iff (IsCompact.measurable_set hK)).1 (
+                Integrable.mul-const
+                  (Integrable.const-mul
+                    (Integrable.norm (LocallyIntegrable.IntegrableOn-IsCompact hf hK))
+                    ‖ ContinuousLinearMap.precomp_r G L ‖)
+                  (⨆ λ (i : G). ‖ Root.fderiv 𝕜 g i ‖)))
+              (Eventually.of_forall λ t. in_all λ x. in_all λ _.
+                HasFDerivAt.comp x (ContinuousLinearMap.has_fderiv_at (⟦ L ⟧ (f t))) (
+                  rw (ContinuousLinearMap.comp-id (Root.fderiv 𝕜 g (x - t))) at (
+                    HasFDerivAt.comp x
+                      (DifferentiableAt.has_fderiv_at (Differentiable.differentiable_at
+                          (ContDiff.differentiable hg n1)))
+                      (has_fderiv_at-sub-const {𝕜 = 𝕜} {x = x} t))))
       where
-        go : (j : ℕ) {k : WithTop ℕ∞}
-            → k + ℕ↑ j ≤ n
-            → ContDiffWithinAt 𝕜 k (iterated_fderiv_within 𝕜 j f s) s x₀
-        go zero {k} h =
-            ContinuousLinearMap-comp
-              (ContinuousLinearEquiv.to_continuous_linear_map (
-                LinearIsometryEquiv.to_continuous_linear_equiv (LinearIsometryEquiv.symm
-                  (continuous_multilinear_curry_fin0 𝕜 E F))))
-              (of_le hf (
-                subst (λ x. x ≤ n)
-                  (ap (λ x. k + x)
-                      (CharP.cast-eq-zero (WithTop ℕ∞) 0 ⦃chRp = CharP.of_char_zero (WithTop ℕ∞)⦄)
-                    ∙ add-zero k)
-                  h))
-        go (suc j) {k} h =
-            ContinuousLinearMap-comp
-              (ContinuousLinearEquiv.to_continuous_linear_map (
-                LinearIsometryEquiv.to_continuous_linear_equiv (LinearIsometryEquiv.symm
-                  (continuous_multilinear_curry_left_equiv 𝕜 (λ _. E) F))))
-              (fderiv_within_right
-                (go j (
-                  subst (λ x. x ≤ n)
-                    (ap (λ x. k + x) (Nat.cast-succ j ∙ add_comm (ℕ↑ j) 𝟙)
-                      ∙ sym (add_assoc k 𝟙 (ℕ↑ j)))
-                    h))
-                hs le_rfl hx₀s)
+        n1 : 𝟙 {α = WithTop ℕ∞} ≢ 𝟘
+        n1 = one-ne-zero ⦃h = NeZero.char_zero_one⦄
 
-pub mod ContDiffAt where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    mod _ {μ ν} {F : Type μ} ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
-        ⦃n𝕜G : NormedSpace 𝕜 G⦄ {x₀ : E} {m : WithTop ℕ∞} where
-      -- `λ x. fderiv 𝕜 (f x) (g x)` is smooth at `x₀`.
-      pub fderiv :
-          {n : WithTop ℕ∞} {f : E → F → G} {g : E → F}
-          (hf : ContDiffAt 𝕜 n (Function.uncurry f) (x₀, g x₀)) (hg : ContDiffAt 𝕜 m g x₀)
-          (hmn : m + 𝟙 ≤ n)
-          → ContDiffAt 𝕜 m (λ x. Root.fderiv 𝕜 (f x) (g x)) x₀
-      fderiv hf hg hmn = simp (← fderiv_within-univ) (
-          ContDiffWithinAt.cont_diff_at
-            (ContDiffWithinAt.fderiv_within (cont_diff_within_at hf) (cont_diff_within_at hg)
-              UniqueDiffOn.univ hmn (Set.mem-univ x₀) (rw Set.preimage-univ (le_refl _)))
-            Filter.univ-mem)
+        zc :
+            let instance irc𝕜 = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
+            HasFDerivAt
+              (convolution_wrt f 𝟘 L μ)
+              (convolution_wrt f
+                (Root.fderiv 𝕜 (𝟘 {α = G → E'}))
+                (ContinuousLinearMap.precomp_r G L)
+                μ x₀)
+              x₀
+        zc =
+            let instance irc𝕜 = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
+            subst
+              (λ h.
+                HasFDerivAt h
+                  (convolution_wrt f (Root.fderiv 𝕜 (𝟘 {α = G → E'}))
+                    (ContinuousLinearMap.precomp_r G L) μ x₀)
+                  x₀)
+              (sym
+                (convolution-zero {𝕜 = 𝕜} {f = f} {L = L} {μ = μ} ∙ fun_ext λ y. Pi.zero_apply y))
+              (subst (λ v. HasFDerivAt (λ (_ : G). 𝟘 {α = F}) v x₀)
+                (sym (
+                  ap (λ h. convolution_wrt f h (ContinuousLinearMap.precomp_r G L) μ x₀)
+                    (ap (Root.fderiv 𝕜) (fun_ext λ y. Pi.zero_apply y)
+                      ∙ fderiv-const {𝕜 = 𝕜} {E = G} (𝟘 {α = E'}))
+                  ∙ fun_ext⁻
+                      (convolution-zero {𝕜 = 𝕜} {f = f} {L = ContinuousLinearMap.precomp_r G L}
+                        {μ = μ})
+                      x₀
+                  ∙ Pi.zero_apply x₀))
+                (HasFDerivAt.const 𝟘 x₀))
 
-      pub fderiv-succ :
-          {f : E → F → G} {g : E → F} (hf : ContDiffAt 𝕜 (m + 𝟙) (Function.uncurry f) (x₀, g x₀))
-          (hg : ContDiffAt 𝕜 m g x₀)
-          → ContDiffAt 𝕜 m (λ x. Root.fderiv 𝕜 (f x) (g x)) x₀
-      fderiv-succ hf hg = fderiv hf hg (le_refl _)
+    pub HasFDerivAt-convolution_left :
+        ⦃niμ : Measure.IsNegInvariant μ⦄ (hcf : HasCompactSupport f) (hf : ContDiff 𝕜 𝟙 f)
+        (hg : LocallyIntegrable g μ) (x₀ : G)
+        → let instance i = HasFDerivAt.convolution_right_with_param-smul_comm_class 𝕜 F in
+          HasFDerivAt
+            (convolution_wrt f g L μ)
+            (convolution_wrt (Root.fderiv 𝕜 f) g (ContinuousLinearMap.precomp_l G L) μ x₀)
+            x₀
+    unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.flip ContinuousLinearMap.precomp_l
+        ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe LinearMap.flip
+        LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ
+    HasFDerivAt-convolution_left hcf hf hg x₀ =
+        subst (λ T. T)
+          (ap₂ (λ a b. HasFDerivAt a b x₀) (convolution-flip L)
+            (ap (λ h. h x₀) (convolution-flip (ContinuousLinearMap.precomp_l G L) ⦃nF = _⦄)))
+          (Up.Convolution.HasCompactSupport.HasFDerivAt-convolution_right
+            (ContinuousLinearMap.flip L) hcf hg hf x₀)
 
-    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x₀ : E} where
-      -- `fderiv 𝕜 f` is smooth at `x₀`.
-      pub fderiv_right : {m n : WithTop ℕ∞} (hf : ContDiffAt 𝕜 n f x₀) (hmn : m + 𝟙 ≤ n)
-          → ContDiffAt 𝕜 m (Root.fderiv 𝕜 f) x₀
-      unfolding Function.uncurry
-      fderiv_right hf hmn = fderiv (comp (x₀, x₀) hf cont_diff_at-snd) id hmn
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ {E' : Type ℓ₃}
+      ⦃cE' : Coded E'⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃rc𝕜 : RcLike 𝕜⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ ⦃nF : NormedSpace ℝ F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f₀ : 𝕜 → E} {g₀ : 𝕜 → E'} (L : E →L⟨ 𝕜 ⟩ E' →L⟨ 𝕜 ⟩ F)
+      {μ : Measure 𝕜} ⦃aliμ : Measure.IsAddLeftInvariant μ⦄ ⦃sfμ : SFinite μ⦄ where
+    -- The one-variable case
 
-      pub fderiv_right_succ :
-          {n : WithTop ℕ∞} (hf : ContDiffAt 𝕜 (n + 𝟙) f x₀) → ContDiffAt 𝕜 n (Root.fderiv 𝕜 f) x₀
-      unfolding Function.uncurry
-      fderiv_right_succ {n} hf = fderiv (comp (x₀, x₀) hf cont_diff_at-snd) id (le_refl (n + 𝟙))
+    pub HasDerivAt-convolution_right :
+        (hf : LocallyIntegrable f₀ μ) (hcg : HasCompactSupport g₀) (hg : ContDiff 𝕜 𝟙 g₀) (x₀ : 𝕜)
+        → HasDerivAt (convolution_wrt f₀ g₀ L μ) (convolution_wrt f₀ (deriv g₀) L μ x₀) x₀
+    unfolding deriv
+    HasDerivAt-convolution_right hf hcg hg x₀ =
+        subst (λ v. HasDerivAt (convolution_wrt f₀ g₀ L μ) v x₀)
+          (convolution-precomp_r_apply L hf (fderiv 𝕜 hcg)
+            (ContDiff.Continuous-fderiv hg (one-ne-zero ⦃h = NeZero.char_zero_one⦄)) x₀ 𝟙)
+          (HasFDerivAt.has_deriv_at (HasFDerivAt-convolution_right L hcg hf hg x₀))
 
-      pub iterated_fderiv_right :
-          {m n : WithTop ℕ∞} {i : ℕ} (hf : ContDiffAt 𝕜 n f x₀) (hmn : m + ℕ↑ i ≤ n)
-          → ContDiffAt 𝕜 m (iterated_fderiv 𝕜 i f) x₀
-      iterated_fderiv_right {i} hf hmn =
-          rw (← iterated_fderiv_within-univ {𝕜 = 𝕜} {E = E} {F = F} {f = f} {n = i}) (
-            ContDiffWithinAt.univ.0 (
-              ContDiffWithinAt.iterated_fderiv_within_right (ContDiffWithinAt.univ.1 hf)
-                UniqueDiffOn.univ hmn (Set.mem-univ x₀)))
+    pub HasDerivAt-convolution_left :
+        ⦃niμ : Measure.IsNegInvariant μ⦄ (hcf : HasCompactSupport f₀) (hf : ContDiff 𝕜 𝟙 f₀)
+        (hg : LocallyIntegrable g₀ μ) (x₀ : 𝕜)
+        → HasDerivAt (convolution_wrt f₀ g₀ L μ) (convolution_wrt (deriv f₀) g₀ L μ x₀) x₀
+    HasDerivAt-convolution_left hcf hf hg x₀ =
+        subst (λ u. HasDerivAt u (convolution_wrt (deriv f₀) g₀ L μ x₀) x₀) (convolution-flip L)
+          (subst (λ v. HasDerivAt (convolution_wrt g₀ f₀ (ContinuousLinearMap.flip L) μ) (v x₀) x₀)
+            (convolution-flip L)
+            (Up.Convolution.HasCompactSupport.HasDerivAt-convolution_right
+              (ContinuousLinearMap.flip L) hg hcf hf x₀))
 
-pub mod ContDiff where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-      ⦃cF : Coded F⦄ where
-    mod _ {ν} {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-      -- `λ x. fderiv 𝕜 (f x) (g x)` is smooth.
-      pub fderiv :
-          {m n : WithTop ℕ∞} {f : E → F → G} {g : E → F} (hf : ContDiff 𝕜 m (Function.uncurry f))
-          (hg : ContDiff 𝕜 n g) (hnm : n + 𝟙 ≤ m)
-          → ContDiff 𝕜 n λ (x : E). Root.fderiv 𝕜 (f x) (g x)
-      fderiv hf hg hnm =
-          iff_ContDiffAt.1 λ _. ContDiffAt.fderiv (cont_diff_at hf) (cont_diff_at hg) hnm
+pub mod HasFDerivAt where
+  -- The derivative of the convolution f * g is given by f * Dg, when `f` is locally integrable and
+  -- `g` is C^1 and compactly supported. Version where `g` depends on an additional parameter in an
+  -- open subset `s` of a parameter space `P` (and the compact support `k` is independent of the
+  -- parameter in `s`).
+  pub convolution_right_with_param {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {E' : Type ℓ₄} ⦃cE' : Coded E'⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ {P : Type ℓ₆} ⦃cP : Coded P⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ ⦃nF : NormedSpace ℝ F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃msG : MeasurableSpace G⦄ ⦃gG : NormedAddCommGroup G⦄
+      ⦃borelG : BorelSpace G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gP : NormedAddCommGroup P⦄
+      ⦃n𝕜P : NormedSpace 𝕜 P⦄ {f : G → E} {μ : Measure G} (L : E →L⟨ 𝕜 ⟩ E' →L⟨ 𝕜 ⟩ F)
+      {g : P → G → E'} {s : Set P} {k : Set G} (hs : IsOpen s) (hk : IsCompact k)
+      (hgs : (p : P) (x : G) → p ∈ s → x ∉ k → g p x ≡ 𝟘) (hf : LocallyIntegrable f μ)
+      (hg : ContDiffOn 𝕜 {F = E'} 𝟙 (↿ g) (s ×ˢ Set.univ {α = G})) (q₀ : P × G) (hq₀ : q₀.0 ∈ s)
+      → let instance i = convolution_right_with_param-smul_comm_class 𝕜 F in
+        HasFDerivAt
+          (λ q. convolution_wrt f (g q.0) L μ q.1)
+          (convolution_wrt f
+            (λ x. Root.fderiv 𝕜 (↿ g) (q₀.0, x))
+            (ContinuousLinearMap.precomp_r (P × G) L)
+            μ q₀.1)
+          q₀
+  unfolding ConvolutionExistsAtᵖ IntegrableOnᵖ Integrableᵖ convolution_wrt tsupport norm
+  convolution_right_with_param {𝕜} {G} {E} {E'} {F} {P} {f} {μ} L {g} {s} {k} hs hk hgs hf hg q₀
+        hq₀ =
+      let K = IsCompact.add (IsCompact.neg hk) (IsCompact.singleton {x = q₀.1}) in
+      let R = ContinuousLinearMap.precomp_r (P × G) L in
+      obtain₂ EC λ ε C hh. obtain (LocallyIntegrable.IntegrableOn-nhds-IsCompact hf K) λ U hU.
+        obtain (IsCompact.IsOpen_separated_add_right K hU.0 hU.1.0) λ V hV.
+          obtain (Metric.mem-nhds_iff.0 hV.0) λ δ₀ h₀.
+            let δ = min δ₀ ε in
+            let d1 = min-le_right δ₀ ε in
+            integral_of_dominated_of_fderiv-le {F = λ x t. ⟦ ⟦ L ⟧ (f t) ⟧ (g x.0 (x.1 - t))}
+              {bound = Set.indicator U λ t. ‖ R ‖ * ‖ f t ‖ * C}
+              {F' = λ x a.
+                ⟦ ⟦ R ⟧ (f a) ⟧ (Root.fderiv 𝕜 {E = P × G} {F = E'} (↿ g) (x.0, x.1 - a))}
+              (Metric.ball-mem-nhds q₀ (lt-min h₀.0 hh.0))
+              (Eventually.of_mem (A' q₀ hq₀)
+                λ x hx. (Integrable.unfold (I1' x (Set.mem-prod.0 hx).0)).0)
+              (I1' q₀ hq₀)
+              (Integrable.unfold (
+                ConvolutionExists.unfold
+                  (HasCompactSupport.ConvolutionExists-right R
+                    (HasCompactSupport.intro hk λ x. g'_zero q₀.0 x hq₀) hf
+                    (ContinuousOn.comp-Continuous
+                      (ContDiffOn.ContinuousOn-fderiv_of_IsOpen hg (IsOpen.prod hs IsOpen.univ)
+                        le_rfl)
+                      (Continuous.prod_mk_right q₀.0) λ x. Set.mem-prod.1 (hq₀, Set.mem-univ x)))
+                  q₀.1)).0
+              (ae_of_all μ λ a. in_all λ x. in_all λ hx.
+                let h = max-lt_iff.0 (rw Prod.dist-eq at (Metric.mem-ball.0 hx)) in
+                let m = Metric.mem-ball.1 (lt_of_lt_of_le h.0 d1) in
+                let e : (- k + ｛ q₀.1 ｝ˢ) + ball 𝟘 δ ≡ - k + ball q₀.1 δ =
+                  add_assoc (- k) ｛ q₀.1 ｝ˢ (ball 𝟘 δ)
+                  ∙ ap (λ z. - k + z)
+                      (add-ball δ ｛ q₀.1 ｝ˢ 𝟘
+                        ∙ rw (Metric.thickening-singleton δ q₀.1) (zero-vadd G (ball q₀.1 δ))) in
+                convolution_integrand_bound_right_of_le_of_subset R
+                  (λ y. hh.2 x.0 y (mem-ball_iff_norm.0 m)) {s = ball q₀.1 δ} {u = U}
+                  (Metric.mem-ball.1 h.1)
+                  (Set.Subset.trans {b = - k + ball q₀.1 δ}
+                    (Set.add-subset-add
+                      (Set.neg-subset-neg.1 (
+                        closure_minimal
+                          (Function.support-subset_iff'.1
+                            λ z. g'_zero x.0 z (Set.mem_of_subset_of_mem hh.1 m))
+                          (IsCompact.is_closed hk)))
+                      subset_rfl)
+                    (subst (λ z. z ⊆ U) e
+                      (Set.Subset.trans
+                        (Set.add-subset-add_left
+                          (Set.Subset.trans (Metric.ball-subset-ball (min-le_left δ₀ ε)) h₀.1))
+                        hV.1))))
+              ((Integrable.indicator_iff (IsOpen.measurable_set hU.0)).1
+                (Integrable.mul-const (Integrable.const-mul (Integrable.norm hU.1.1) _) C))
+              (ae_of_all μ λ a. in_all λ x. in_all λ hx.
+                let h = max-lt_iff.0 (rw Prod.dist-eq at (Metric.mem-ball.0 hx)) in
+                let D = Root.fderiv 𝕜 {E = P × G} {F = E'} (↿ g) (x.0, x.1 - a) in
+                let Z = DifferentiableAt.has_fderiv_at (
+                  DifferentiableOn.differentiable_at
+                    (ContDiffOn.differentiable_on hg (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+                    (A' (x.0, x.1 - a)
+                      (Set.mem_of_subset_of_mem hh.1
+                        (Metric.mem-ball.1 (lt_of_lt_of_le h.0 d1))))) in
+                let Z' : HasFDerivAt (λ (y : P × G). (y.0, y.1 - a))
+                    (ContinuousLinearMap.id 𝕜 (P × G)) x =
+                  subst (λ φ. HasFDerivAt φ (ContinuousLinearMap.id 𝕜 (P × G)) x)
+                    (fun_ext λ y. Prod.ext (sub-zero y.0) refl) (sub-const (𝟘, a) (id x)) in
+                let e : ⟦ ⟦ R ⟧ (f a) ⟧ D ≡ ⟦ L ⟧ (f a) ∘L (D ∘L ContinuousLinearMap.id 𝕜 (P × G)) =
+                  ap (λ z. ⟦ z ⟧ D) (ContinuousLinearMap.precomp_r_apply (P × G) L (f a))
+                  ∙ ContinuousLinearMap.comp_l_apply 𝕜 (P × G) E' F (⟦ L ⟧ (f a)) D
+                  ∙ ap (λ z. ⟦ L ⟧ (f a) ∘L z) (sym (ContinuousLinearMap.comp-id D)) in
+                subst (λ z. HasFDerivAt (λ (y : P × G). ⟦ ⟦ L ⟧ (f a) ⟧ (g y.0 (y.1 - a))) z x)
+                  (sym e) (comp x (ContinuousLinearMap.has_fderiv_at (⟦ L ⟧ (f a))) (comp x Z Z')))
+    where
+      A' : (q : P × G) → q.0 ∈ s → ◌×ˢ◌ {β = G} s Set.univ ∈ 𝓝 q
+      A' q hq = IsOpen.mem-nhds (IsOpen.prod hs IsOpen.univ) (Set.mem-prod.1 (hq, Set.mem-univ q.1))
 
-      pub fderiv-succ :
-          {n : WithTop ℕ∞} {f : E → F → G} {g : E → F}
-          (hf : ContDiff 𝕜 (n + 𝟙) (Function.uncurry f)) (hg : ContDiff 𝕜 n g)
-          → ContDiff 𝕜 n λ (x : E). Root.fderiv 𝕜 (f x) (g x)
-      fderiv-succ hf hg =
-          iff_ContDiffAt.1 λ x. ContDiffAt.fderiv (cont_diff_at hf) (cont_diff_at hg) (le_refl _)
+      g'_zero :
+          (p : P) (x : G) → p ∈ s → x ∉ k → Root.fderiv 𝕜 {E = P × G} {F = E'} (↿ g) (p, x) ≡ 𝟘
+      g'_zero p x hp hx = fderiv (
+          zero_of_eventually_const 𝟘
+            unfold EventuallyEqᵖ in
+              rw nhds-prod-eq (
+                Eventually.of_mem
+                  (Filter.prod-mem-prod (IsOpen.mem-nhds hs hp) (
+                    IsOpen.mem-nhds {x = x} (IsClosed.IsOpen-compl ⦃i = IsCompact.is_closed hk⦄)
+                      (Set.mem-compl hx)))
+                  λ y hy. in_eq (
+                    hgs y.0 y.1 (Set.mem-prod.0 hy).0
+                      (Set.not_mem_of_mem-compl (Set.mem-prod.0 hy).1))))
 
-    mod _ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {m : WithTop ℕ∞} where
-      -- `fderiv 𝕜 f` is smooth.
-      pub fderiv_right :
-          {n : WithTop ℕ∞} (hf : ContDiff 𝕜 n f) (hmn : m + 𝟙 ≤ n) → ContDiff 𝕜 m (Root.fderiv 𝕜 f)
-      fderiv_right hf hmn = iff_ContDiffAt.1 λ x. ContDiffAt.fderiv_right (cont_diff_at hf) hmn
+      EC : ∃₂ λ (ε : ℝ) (C : ℝ).
+          𝟘 < ε
+          × ball q₀.0 ε ⊆ s
+          × ((p : P) (x : G)
+              → ‖ p - q₀.0 ‖ < ε
+              → ‖ Root.fderiv 𝕜 {E = P × G} {F = E'} (↿ g) (p, x) ‖ ≤ C)
+      EC =
+          let K = IsCompact.prod (IsCompact.singleton {x = q₀.0}) hk in
+          obtain
+            (Metric.exists_IsOpen-IsBounded-image_of_IsCompact_of_ContinuousOn K
+              (IsOpen.prod hs IsOpen.univ)
+              (Set.prod-subset-prod_iff.1
+                (or_inl (Set.singleton-subset_iff.1 hq₀, Set.subset-univ k)))
+              (ContDiffOn.ContinuousOn-fderiv_of_IsOpen hg (IsOpen.prod hs IsOpen.univ) le_rfl))
+            λ t ht. obtain (IsCompact.exists_thickening-subset-IsOpen K ht.1.0 ht.0) λ e he.
+              obtain (Metric.IsOpen-iff.0 hs q₀.0 hq₀) λ δ hd.
+                obtain (Bornology.IsBounded.subset-closed_ball-lt ht.1.1 𝟘 𝟘) λ C hC.
+                  witness₂ (min e δ) C (lt-min he.0 hd.0,
+                    Set.Subset.trans (Metric.ball-subset-ball (min-le_right e δ)) hd.1,
+                    λ p x hp.
+                      by_em (x ∈ k)
+                        (λ hx.
+                          let dl : dist {α = P × G} (p, x) (q₀.0, x) < e =
+                            rw (Prod.dist-eq, dist_self x, dist-eq-norm p q₀.0)
+                              (max-lt_iff.1 (lt_of_lt_of_le hp (min-le_left e δ), he.0)) in
+                          mem-closed_ball-zero_iff.0 (
+                            Set.mem_of_subset_of_mem hC.1 (
+                              Set.mem-image_of_mem _ (
+                                Set.mem_of_subset_of_mem he.1 (
+                                  Metric.mem-thickening_iff.1 (
+                                    ∣ ((q₀.0, x), (Set.mem-prod.1 (Set.mem-singleton q₀.0, hx),
+                                      dl)) ∣₁))))))
+                        λ hx.
+                          rw
+                            (g'_zero p x
+                                (Set.mem_of_subset_of_mem hd.1
+                                  (mem-ball_iff_norm.1 (lt_of_lt_of_le hp (min-le_right e δ))))
+                                hx,
+                              ContinuousLinearMap.op_norm-zero)
+                            (le_of_lt hC.0))
 
-      pub iterated_fderiv_right :
-          {n : WithTop ℕ∞} {i : ℕ} (hf : ContDiff 𝕜 n f) (hmn : m + ℕ↑ i ≤ n)
-          → ContDiff 𝕜 m (iterated_fderiv 𝕜 i f)
-      iterated_fderiv_right hf hmn =
-          iff_ContDiffAt.1 λ x. ContDiffAt.iterated_fderiv_right (cont_diff_at hf) hmn
-
-      pub iterated_fderiv_right' :
-          {i : ℕ} (hf : ContDiff 𝕜 (m + ℕ↑ i) f) → ContDiff 𝕜 m (iterated_fderiv 𝕜 i f)
-      iterated_fderiv_right' hf =
-          iff_ContDiffAt.1 λ x. ContDiffAt.iterated_fderiv_right (cont_diff_at hf) (le_refl _)
-
-pub mod Continuous {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ}
-    ⦃cF : Coded F⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-    ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-  -- `λ x. fderiv 𝕜 (f x) (g x)` is continuous.
-  pub fderiv :
-      {n : WithTop ℕ∞} {f : E → F → G} {g : E → F} (hf : ContDiff 𝕜 n (Function.uncurry f))
-      (hg : Continuous g) (hn : 𝟙 ≤ n)
-      → Continuous λ (x : E). Root.fderiv 𝕜 (f x) (g x)
-  fderiv hf hg hn =
-      ContDiff.continuous (ContDiff.fderiv hf (Root.ContDiff.zero.1 hg) (rw (zero-add 𝟙) hn))
-
-  pub fderiv-one :
-      {f : E → F → G} {g : E → F} (hf : ContDiff 𝕜 𝟙 (Function.uncurry f)) (hg : Continuous g)
-      → Continuous λ (x : E). Root.fderiv 𝕜 (f x) (g x)
-  fderiv-one hf hg =
-      ContDiff.continuous
-        (ContDiff.fderiv hf (Root.ContDiff.zero.1 hg) (rw (zero-add 𝟙) (le_refl 𝟙)))
-
-pub mod Differentiable where
-  pub fderiv-two {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f : E → F → G} {g : E → F}
-      (hf : ContDiff 𝕜 (# 2) (Function.uncurry f)) (hg : ContDiff 𝕜 𝟙 g)
-      → Differentiable 𝕜 λ (x : E). fderiv 𝕜 (f x) (g x)
-  fderiv-two hf hg =
-      ContDiff.differentiable
-        (ContDiff.iff_ContDiffAt.1 λ x.
-          ContDiffAt.fderiv (ContDiff.cont_diff_at hf) (ContDiff.cont_diff_at hg)
-            (rw one-add-one-eq-two (le_refl _)))
-        (one-ne-zero ⦃h = NeZero.char_zero_one⦄)
-
-pub mod ContDiff where
-  -- `λ x. fderiv 𝕜 (f x) (g x) (k x)` is smooth.
-  pub fderiv_apply {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      {G : Type ν} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {m n : WithTop ℕ∞} {f : E → F → G}
-      {g k : E → F} (hf : ContDiff 𝕜 m (Function.uncurry f)) (hg : ContDiff 𝕜 n g)
-      (hk : ContDiff 𝕜 n k) (hnm : n + 𝟙 ≤ m)
-      → ContDiff 𝕜 n λ (x : E). ⟦ Root.fderiv 𝕜 (f x) (g x) ⟧ (k x)
-  fderiv_apply hf hg hk hnm = clm_apply (fderiv hf hg hnm) hk
+      I1' : (x : P × G) → x.0 ∈ s → Integrable (λ t. ⟦ ⟦ L ⟧ (f t) ⟧ (g x.0 (x.1 - t))) μ
+      I1' x hx =
+          ConvolutionExists.unfold
+            (HasCompactSupport.ConvolutionExists-right L
+              (HasCompactSupport.intro hk λ z. hgs x.0 z hx) hf
+              (ContinuousOn.comp-Continuous (ContDiffOn.continuous_on hg)
+                (Continuous.prod_mk_right x.0) λ z. Set.mem-prod.1 (hx, Set.mem-univ z)))
+            x.1
 
 pub mod ContDiffOn where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
-    -- The bundled derivative of a C^{n+1} function is C^n.
-    pub fderiv_within_apply :
-        {m n : WithTop ℕ∞} {s : Set E} {f : E → F} (hf : ContDiffOn 𝕜 n f s) (hs : UniqueDiffOn 𝕜 s)
-        (hmn : m + 𝟙 ≤ n)
-        → ContDiffOn 𝕜 m (λ (p : E × E). ⟦ Root.fderiv_within 𝕜 f s p.0 ⟧ p.1) (s ×ˢ Set.univ)
-    unfolding MapsToᵖ Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    fderiv_within_apply {s} hf hs hmn =
-        clm_apply
-          (comp (fderiv_within hf hs hmn) cont_diff_on-fst
-            (Set.prod-subset-preimage-fst s Set.univ))
-          cont_diff_on-snd
+  -- The convolution f * g is C^n when `f` is locally integrable and `g` is C^n and compactly
+  -- supported. Version where `g` depends on an additional parameter in an open subset `s` of a
+  -- parameter space `P` (and the compact support `k` is independent of the parameter in `s`). In
+  -- this version, all the types belong to the same universe (to get an induction working in the
+  -- proof). Use instead `ContDiffOn.convolution_right_with_param`, which removes this restriction.
+  pub convolution_right_with_param_aux {ℓ₁ ℓ₂ ℓ₃} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ℓ₃} ⦃cG : Coded G⦄ {E' : Type ℓ₃}
+      ⦃cE' : Coded E'⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ {P : Type ℓ₃} ⦃cP : Coded P⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+      ⦃nF : NormedSpace ℝ F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃msG : MeasurableSpace G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃borelG : BorelSpace G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄
+      ⦃gP : NormedAddCommGroup P⦄ ⦃n𝕜P : NormedSpace 𝕜 P⦄ {μ : Measure G} {f : G → E} {n : ℕ∞}
+      (L : E →L⟨ 𝕜 ⟩ E' →L⟨ 𝕜 ⟩ F) {g : P → G → E'} {s : Set P} {k : Set G} (hs : IsOpen s)
+      (hk : IsCompact k) (hgs : (p : P) (x : G) → p ∈ s → x ∉ k → g p x ≡ 𝟘)
+      (hf : LocallyIntegrable f μ) (hg : ContDiffOn 𝕜 {F = E'} (↑⊤ n) (↿ g) (s ×ˢ Set.univ {α = G}))
+      → ContDiffOn 𝕜 (↑⊤ n) (λ (q : P × G). convolution_wrt f (g q.0) L μ q.1) (s ×ˢ Set.univ)
+  convolution_right_with_param_aux {𝕜} {E} {G} {E'} {F} {P} {μ} {f} {n} L {g} {s} {k} hs hk hgs hf
+        hg =
+      ENat.Nat-induction
+        {motive = λ m.
+          ContDiffOn 𝕜 {F = E'} (↑⊤ m) (↿ g) (s ×ˢ Set.univ {α = G})
+          → ContDiffOn 𝕜 (↑⊤ m) (λ (q : P × G). convolution_wrt f (g q.0) L μ q.1)
+              (s ×ˢ Set.univ {α = G})}
+        n
+        (λ h.
+          subst
+            (λ v.
+              ContDiffOn 𝕜 v (λ (q : P × G). convolution_wrt f (g q.0) L μ q.1)
+                (s ×ˢ Set.univ {α = G}))
+            (sym (WithTop.coe-zero {α = ℕ∞}))
+            (Root.ContDiffOn.zero.1 (
+              ContinuousOn.convolution_right_with_param L hk hgs hf (
+                Root.ContDiffOn.zero.0 (
+                  subst (λ v. ContDiffOn 𝕜 {F = E'} v (↿ g) (s ×ˢ Set.univ {α = G}))
+                    (WithTop.coe-zero {α = ℕ∞}) h)))))
+        (λ m _ h.
+          subst
+            (λ v.
+              ContDiffOn 𝕜 v (λ (q : P × G). convolution_wrt f (g q.0) L μ q.1)
+                (s ×ˢ Set.univ {α = G}))
+            (sym (WithTop.coe-nat_cast {α = ℕ∞} (suc m)))
+            (fin (suc m) L hgs (
+              subst (λ v. ContDiffOn 𝕜 {F = E'} v (↿ g) (s ×ˢ Set.univ {α = G}))
+                (WithTop.coe-nat_cast {α = ℕ∞} (suc m)) h)))
+        (λ _ h. infty.1 λ m. fin m L hgs (infty.0 h m)) hg
+    where
+      fin :
+          (m : ℕ) {E₁ F₁ : Type ℓ₃} ⦃cE₁ : Coded E₁⦄ ⦃cF₁ : Coded F₁⦄ ⦃gE₁ : NormedAddCommGroup E₁⦄
+          ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜E₁ : NormedSpace 𝕜 E₁⦄ ⦃nF₁ : NormedSpace ℝ F₁⦄
+          ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ (L₁ : E →L⟨ 𝕜 ⟩ E₁ →L⟨ 𝕜 ⟩ F₁) {g₁ : P → G → E₁}
+          (hgs₁ : (p : P) (x : G) → p ∈ s → x ∉ k → g₁ p x ≡ 𝟘)
+          (hg₁ : ContDiffOn 𝕜 {F = E₁} (ℕ↑ m) (↿ g₁) (s ×ˢ Set.univ {α = G}))
+          → ContDiffOn 𝕜
+              (ℕ↑ m)
+              (λ (q : P × G). convolution_wrt f (g₁ q.0) L₁ μ q.1)
+              (s ×ˢ Set.univ {α = G})
+      fin zero {E₁} L₁ {g₁} hgs₁ hg₁ =
+          subst
+            (λ v.
+              ContDiffOn 𝕜 v (λ (q : P × G). convolution_wrt f (g₁ q.0) L₁ μ q.1)
+                (s ×ˢ Set.univ {α = G}))
+            (sym Nat.cast-zero)
+            (Root.ContDiffOn.zero.1 (
+              ContinuousOn.convolution_right_with_param L₁ hk hgs₁ hf (
+                Root.ContDiffOn.zero.0 (
+                  subst (λ v. ContDiffOn 𝕜 {F = E₁} v (↿ g₁) (s ×ˢ Set.univ {α = G})) Nat.cast-zero
+                    hg₁))))
+      fin (suc m) {E₁} L₁ {g₁} hgs₁ hg₁ =
+          let instance irc𝕜 = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
+          let u = ↿◌ {α = P → G → E₁} {β = P × G} {γ = E₁} g₁ in
+          let e : ℕ↑ {R = WithTop ℕ∞} (suc m) ≡ ℕ↑ m + 𝟙 =
+            Nat.cast-add m 1 ∙ ap (ℕ↑ m +◌) (Nat.cast-one {R = WithTop ℕ∞}) in
+          let hg' = subst (λ v. ContDiffOn 𝕜 {F = E₁} v (↿ g₁) (s ×ˢ Set.univ {α = G})) e hg₁ in
+          let A = HasFDerivAt.convolution_right_with_param L₁ hs hk hgs₁ hf (one_of_succ hg') in
+          subst
+            (λ v.
+              ContDiffOn 𝕜 v (λ (q : P × G). convolution_wrt f (g₁ q.0) L₁ μ q.1)
+                (s ×ˢ Set.univ {α = G}))
+            (sym e)
+            ((succ_iff_fderiv_of_IsOpen (IsOpen.prod hs IsOpen.univ)).1
+              (DifferentiableOn.fold λ q hq. DifferentiableAt.differentiable_within_at (
+                  HasFDerivAt.differentiable_at (A q (Set.mem-prod.0 hq).0)),
+                (λ c. absurd (WithTop.nat_cast-ne-top m c),
+                congr {n = ℕ↑ m}
+                  (fin m (ContinuousLinearMap.precomp_r (P × G) L₁) {g₁ = λ p x. fderiv 𝕜 u (p, x)}
+                    (λ p x hp hx. HasFDerivAt.fderiv (
+                      HasFDerivAt.zero_of_eventually_const 𝟘 (
+                        subst (λ (φ : Filter (P × G)). u =ᶠ⟨ φ ⟩ λ _. 𝟘) (sym nhds-prod-eq)
+                          unfold EventuallyEqᵖ Eventuallyᵖ in
+                            Filter.mp_mem {f = 𝓝 p ×ᶠ 𝓝 x}
+                              (Filter.prod-mem-prod (IsOpen.mem-nhds hs hp) (
+                                IsOpen.mem-nhds (IsClosed.IsOpen-compl ⦃i = IsCompact.is_closed hk⦄)
+                                  (Set.mem-compl hx)))
+                              (Filter.univ-mem'
+                                λ y. unfold Set ◌∈ᵖ◌ in in_all λ h. in_eq (mem y h)))))
+                    (congr {n = ℕ↑ m}
+                      ((succ_iff_fderiv_of_IsOpen (IsOpen.prod hs IsOpen.univ)).0 hg').1.1
+                      λ _ _. refl))
+                  λ q hq. HasFDerivAt.fderiv (A q (Set.mem-prod.0 hq).0))))
+        where
+          mem : (y : P × G) → y ∈ s ×ˢ k ᶜ → g₁ y.0 y.1 ≡ 𝟘
+          mem y h = let h2 = Set.mem-prod.0 h in hgs₁ y.0 y.1 h2.0 (Set.not_mem_of_mem-compl h2.1)
 
-    -- If a function is at least C^1, its bundled derivative (mapping `(x, v)` to Df(x) v) is
-    -- continuous.
-    pub ContinuousOn-fderiv_within_apply :
-        {s : Set E} {f : E → F} {n : WithTop ℕ∞} (hf : ContDiffOn 𝕜 n f s) (hs : UniqueDiffOn 𝕜 s)
-        (hn : 𝟙 ≤ n)
-        → ContinuousOn (λ (p : E × E). ⟦ Root.fderiv_within 𝕜 f s p.0 ⟧ p.1) (s ×ˢ Set.univ)
-    ContinuousOn-fderiv_within_apply hf hs hn =
-        continuous_on (fderiv_within_apply {m = 𝟘} hf hs (rw (zero-add 𝟙) hn))
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {E : Type ℓ₃}
+      ⦃cE : Coded E⦄ {E' : Type ℓ₄} ⦃cE' : Coded E'⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ {P : Type ℓ₆}
+      ⦃cP : Coded P⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
+      ⦃nF : NormedSpace ℝ F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃msG : MeasurableSpace G⦄
+      ⦃gG : NormedAddCommGroup G⦄ ⦃borelG : BorelSpace G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄
+      ⦃gP : NormedAddCommGroup P⦄ ⦃n𝕜P : NormedSpace 𝕜 P⦄ {μ : Measure G} where
+    -- The convolution f * g is C^n when `f` is locally integrable and `g` is C^n and compactly
+    -- supported. Version where `g` depends on an additional parameter in an open subset `s` of a
+    -- parameter space `P` (and the compact support `k` is independent of the parameter in `s`).
+    pub convolution_right_with_param :
+        {f : G → E} {n : ℕ∞} (L : E →L⟨ 𝕜 ⟩ E' →L⟨ 𝕜 ⟩ F) {g : P → G → E'} {s : Set P} {k : Set G}
+        (hs : IsOpen s) (hk : IsCompact k) (hgs : (p : P) (x : G) → p ∈ s → x ∉ k → g p x ≡ 𝟘)
+        (hf : LocallyIntegrable f μ)
+        (hg : ContDiffOn 𝕜 {F = E'} (↑⊤ n) (↿ g) (s ×ˢ Set.univ {α = G}))
+        → ContDiffOn 𝕜 (↑⊤ n) (λ (q : P × G). convolution_wrt f (g q.0) L μ q.1) (s ×ˢ Set.univ)
+    unfolding AddEquiv.prod_congr ContinuousLinearEquiv.arrow_congr
+        ContinuousLinearEquiv.arrow_congr_sl ContinuousLinearEquiv.prod_congr
+        ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_continuous_linear_map
+        ContinuousLinearEquiv.to_homeomorph ContinuousLinearEquiv.ulift ContinuousLinearMap.comp
+        DFunLike.coe Equiv.prod_congr LinearEquiv.prod_congr convolution_wrt ULift.module_equiv
+    convolution_right_with_param {f} {n} L {g} {s} hs hk hgs hf hg =
+        let iG = ContinuousLinearEquiv.ulift {ℓ₁, ℓ₂, ℓ₂ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆} {M₁ = G} in
+        let iE = ContinuousLinearEquiv.ulift {ℓ₁, ℓ₄, ℓ₂ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆} {M₁ = E'} in
+        let iF = ContinuousLinearEquiv.ulift {ℓ₁, ℓ₅, ℓ₂ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆} {M₁ = F} in
+        let iP = ContinuousLinearEquiv.ulift {ℓ₁, ℓ₆, ℓ₂ ⊔ ℓ₄ ⊔ ℓ₅ ⊔ ℓ₆} {M₁ = P} in
+        let cG = ⟦ iG ⟧ in
+        let cP = ⟦ iP ⟧ in
+        let sE = ContinuousLinearEquiv.symm iE in
+        let hom = ContinuousLinearEquiv.to_homeomorph (ContinuousLinearEquiv.symm iG) in
+        let eg = λ (p : ULift P) (x : ULift G). ⟦ sE ⟧ (g (cP p) (cG x)) in
+        let eL =
+          ContinuousLinearMap.comp
+            (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+                (ContinuousLinearEquiv.arrow_congr iE iF)))
+            L in
+        let R = λ (q : ULift P × ULift G).
+          convolution_wrt (f ∘ cG) (eg q.0) eL (Measure.map ⟦ hom ⟧ μ) q.1 in
+        let pc = ContinuousLinearEquiv.prod_congr iP iG in
+        let spc = ContinuousLinearEquiv.symm pc in
+        let h : ContDiffOn 𝕜 (↑⊤ n) R ((cP ⁻¹' s) ×ˢ Set.univ) =
+          convolution_right_with_param_aux eL
+            (Continuous.IsOpen-preimage (ContinuousLinearEquiv.continuous iP) s hs)
+            (IsClosedEmbedding.IsCompact-preimage
+              (Homeomorph.is_closed_embedding (ContinuousLinearEquiv.to_homeomorph iG)) hk)
+            (λ p x hp hx.
+              (ContinuousLinearEquiv.map-eq-zero_iff sE).1
+                (hgs (cP p) (cG x) (Set.mem-preimage.0 hp) λ h. hx (Set.mem-preimage.1 h)))
+            ((LocallyIntegrable.map-Homeomorph hom).1 hf)
+            (ContDiff.comp-ContDiffOn (ContinuousLinearEquiv.cont_diff sE) (
+              comp hg (ContDiff.cont_diff_on (ContinuousLinearEquiv.cont_diff pc)) (
+                MapsTo.fold λ q hq.
+                  Set.mem-prod.1 (Set.mem-preimage.0 (Set.mem-prod.0 hq).0, Set.mem-univ _)))) in
+        let e : ⟦ iF ⟧ ∘ R ∘ ⟦ spc ⟧ ≡ (λ q. convolution_wrt f (g q.0) L μ q.1) = fun_ext λ q.
+          ap ⟦ iF ⟧ (
+            IsClosedEmbedding.integral-map (Homeomorph.is_closed_embedding hom) _
+            ∙ ContinuousLinearEquiv.integral-comp_comm (ContinuousLinearEquiv.symm iF)
+                λ t. ⟦ ⟦ L ⟧ (f t) ⟧ (g q.0 (q.1 - t)))
+          ∙ ContinuousLinearEquiv.apply_symm_apply iF _ in
+        subst (λ φ. ContDiffOn 𝕜 (↑⊤ n) φ (s ×ˢ Set.univ)) e
+          (ContDiff.comp-ContDiffOn (ContinuousLinearEquiv.cont_diff iF) (
+            comp h (ContDiff.cont_diff_on (ContinuousLinearEquiv.cont_diff spc)) (
+              MapsTo.fold
+                λ q hq. Set.mem-prod.1 (Set.mem-preimage.1 (Set.mem-prod.0 hq).0, Set.mem-univ _))))
 
-pub mod ContDiff where
-  -- The bundled derivative of a C^{n+1} function is C^n.
-  pub ContDiff-fderiv_apply {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {m n : WithTop ℕ∞} {f : E → F}
-      (hf : ContDiff 𝕜 n f) (hmn : m + 𝟙 ≤ n)
-      → ContDiff 𝕜 m λ (p : E × E). ⟦ Root.fderiv 𝕜 f p.0 ⟧ p.1
-  ContDiff-fderiv_apply {𝕜} {E} {m} {f} hf hmn = ContDiffOn.univ.0 (
-      subst (ContDiffOn 𝕜 m λ (p : E × E). ⟦ Root.fderiv 𝕜 f p.0 ⟧ p.1) Set.univ-prod-univ (
-        subst (λ g. ContDiffOn 𝕜 m (λ (p : E × E). ⟦ g p.0 ⟧ p.1) (Set.univ ×ˢ Set.univ))
-          (fderiv_within-univ {𝕜 = 𝕜} {f = f})
-          (ContDiffOn.fderiv_within_apply (ContDiffOn.univ.1 hf) UniqueDiffOn.univ hmn)))
+    -- The convolution f * g is C^n when `f` is locally integrable and `g` is C^n and compactly
+    -- supported. Version where `g` depends on an additional parameter in an open subset `s` of a
+    -- parameter space `P` (and the compact support `k` is independent of the parameter in `s`),
+    -- given in terms of composition with an additional C^n function.
+    pub convolution_right_with_param_comp :
+        {n : ℕ∞} (L : E →L⟨ 𝕜 ⟩ E' →L⟨ 𝕜 ⟩ F) {s : Set P} {v : P → G} (hv : ContDiffOn 𝕜 (↑⊤ n) v s)
+        {f : G → E} {g : P → G → E'} {k : Set G} (hs : IsOpen s) (hk : IsCompact k)
+        (hgs : (p : P) (x : G) → p ∈ s → x ∉ k → g p x ≡ 𝟘) (hf : LocallyIntegrable f μ)
+        (hg : ContDiffOn 𝕜 {F = E'} (↑⊤ n) (↿ g) (s ×ˢ Set.univ {α = G}))
+        → ContDiffOn 𝕜 (↑⊤ n) (λ x. convolution_wrt f (g x) L μ (v x)) s
+    unfolding Set Set.prod ◌∈ᵖ◌
+    convolution_right_with_param_comp L hv hs hk hgs hf hg =
+        comp (convolution_right_with_param L hs hk hgs hf hg) (prod_mk id hv)
+          (MapsTo.fold λ _ hx. simp (↔-true hx, Set.mem-univ, and_self_iff, decode) tt)
 
-pub mod ContDiffWithinAt where
-  pub ContinuousWithinAt-fderiv_within {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {s : Set E} {f : E → F} {x : E}
-      {n : WithTop ℕ∞} (hf : ContDiffWithinAt 𝕜 n f s x) (hs : UniqueDiffOn 𝕜 s) (hn : n ≢ 𝟘)
-      (hx : x ∈ s)
-      → ContinuousWithinAt (Root.fderiv_within 𝕜 f s) s x
-  ContinuousWithinAt-fderiv_within hf hs hn hx = continuous_within_at (
-      fderiv_within_right {m = 𝟘} hf hs (rw (zero-add 𝟙) (ENat.one-le_iff_ne-zero-WithTop.1 hn)) hx)
+    -- The convolution g * f is C^n when `f` is locally integrable and `g` is C^n and compactly
+    -- supported. Version where `g` depends on an additional parameter in an open subset `s` of a
+    -- parameter space `P` (and the compact support `k` is independent of the parameter in `s`).
+    pub convolution_left_with_param :
+        ⦃aliμ : Measure.IsAddLeftInvariant μ⦄ ⦃niμ : Measure.IsNegInvariant μ⦄
+        (L : E' →L⟨ 𝕜 ⟩ E →L⟨ 𝕜 ⟩ F) {f : G → E} {n : ℕ∞} {g : P → G → E'} {s : Set P} {k : Set G}
+        (hs : IsOpen s) (hk : IsCompact k) (hgs : (p : P) (x : G) → p ∈ s → x ∉ k → g p x ≡ 𝟘)
+        (hf : LocallyIntegrable f μ)
+        (hg : ContDiffOn 𝕜 {F = E'} (↑⊤ n) (↿ g) (s ×ˢ Set.univ {α = G}))
+        → ContDiffOn 𝕜 (↑⊤ n) (λ (q : P × G). convolution_wrt (g q.0) f L μ q.1) (s ×ˢ Set.univ)
+    convolution_left_with_param L {n} {s} hs hk hgs hf hg =
+        subst (λ u. ContDiffOn 𝕜 (↑⊤ n) u (s ×ˢ Set.univ))
+          (fun_ext λ q. fun_ext⁻ (convolution-flip L) q.1)
+          (convolution_right_with_param (ContinuousLinearMap.flip L) hs hk hgs hf hg)
 
-pub mod ContDiffAt where
-  pub ContinuousAt-fderiv {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E} {n : WithTop ℕ∞}
-      (hf : ContDiffAt 𝕜 n f x) (hn : n ≢ 𝟘)
-      → ContinuousAt (Root.fderiv 𝕜 f) x
-  ContinuousAt-fderiv hf hn =
-      continuous_at (fderiv_right {m = 𝟘} hf (rw zero-add (ENat.one-le_iff_ne-zero-WithTop.1 hn)))
+    -- The convolution g * f is C^n when `f` is locally integrable and `g` is C^n and compactly
+    -- supported. Version where `g` depends on an additional parameter in an open subset `s` of a
+    -- parameter space `P` (and the compact support `k` is independent of the parameter in `s`),
+    -- given in terms of composition with additional C^n functions.
+    pub convolution_left_with_param_comp :
+        ⦃aliμ : Measure.IsAddLeftInvariant μ⦄ ⦃niμ : Measure.IsNegInvariant μ⦄
+        (L : E' →L⟨ 𝕜 ⟩ E →L⟨ 𝕜 ⟩ F) {s : Set P} {n : ℕ∞} {v : P → G} (hv : ContDiffOn 𝕜 (↑⊤ n) v s)
+        {f : G → E} {g : P → G → E'} {k : Set G} (hs : IsOpen s) (hk : IsCompact k)
+        (hgs : (p : P) (x : G) → p ∈ s → x ∉ k → g p x ≡ 𝟘) (hf : LocallyIntegrable f μ)
+        (hg : ContDiffOn 𝕜 {F = E'} (↑⊤ n) (↿ g) (s ×ˢ Set.univ {α = G}))
+        → ContDiffOn 𝕜 (↑⊤ n) (λ x. convolution_wrt (g x) f L μ (v x)) s
+    unfolding Set Set.prod ◌∈ᵖ◌
+    convolution_left_with_param_comp L hv hs hk hgs hf hg =
+        comp (convolution_left_with_param L hs hk hgs hf hg) (prod_mk id hv)
+          (MapsTo.fold λ _ hx. simp (↔-true hx, Set.mem-univ, and_self_iff, decode) tt)
 
-pub mod ContDiffWithinAt where
-  pub ContinuousWithinAt-iterated_fderiv_within {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {s : Set E} {f : E → F} {x : E}
-      {n : WithTop ℕ∞} {k : ℕ} (hf : ContDiffWithinAt 𝕜 n f s x) (hs : UniqueDiffOn 𝕜 s)
-      (hk : ℕ↑ k ≤ n) (hx : x ∈ s)
-      → ContinuousWithinAt (iterated_fderiv_within 𝕜 k f s) s x
-  ContinuousWithinAt-iterated_fderiv_within hf hs hk hx =
-      continuous_within_at (iterated_fderiv_within_right {m = 𝟘} hf hs (rw zero-add hk) hx)
+pub mod HasCompactSupport where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {G : Type ℓ₂} ⦃cG : Coded G⦄ {E : Type ℓ₃}
+      ⦃cE : Coded E⦄ {E' : Type ℓ₄} ⦃cE' : Coded E'⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ ⦃nF : NormedSpace ℝ F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃msG : MeasurableSpace G⦄ ⦃gG : NormedAddCommGroup G⦄
+      ⦃borelG : BorelSpace G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {f : G → E} {g : G → E'} {μ : Measure G}
+      (L : E →L⟨ 𝕜 ⟩ E' →L⟨ 𝕜 ⟩ F) where
+    pub ContDiff-convolution_right :
+        {n : ℕ∞} (hcg : HasCompactSupport g) (hf : LocallyIntegrable f μ) (hg : ContDiff 𝕜 (↑⊤ n) g)
+        → ContDiff 𝕜 (↑⊤ n) (convolution_wrt f g L μ)
+    ContDiff-convolution_right hcg hf hg =
+        obtain (exists_IsCompact_iff_HasCompactSupport.1 hcg) λ k hk. ContDiffOn.univ.0 (
+          ContDiffOn.convolution_right_with_param_comp L ContDiffOn.id IsOpen.univ hk.0
+            (λ p x _. hk.1 x) hf (ContDiff.cont_diff_on (ContDiff.comp hg cont_diff-snd)))
 
-pub mod ContinuousOn where
-  pub ContinuousOn-iterated_fderiv_within {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {s : Set E} {f : E → F} {n : WithTop ℕ∞}
-      {k : ℕ} (hf : ContDiffOn 𝕜 n f s) (hs : UniqueDiffOn 𝕜 s) (hk : ℕ↑ k ≤ n)
-      → ContinuousOn (iterated_fderiv_within 𝕜 k f s) s
-  ContinuousOn-iterated_fderiv_within hf hs hk = fold λ y hy.
-      ContDiffWithinAt.ContinuousWithinAt-iterated_fderiv_within
-        (ContDiffOn.cont_diff_within_at hf hy) hs hk hy
-
-pub mod ContDiffAt where
-  pub ContinuousAt-iterated_fderiv {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {f : E → F} {x : E} {n : WithTop ℕ∞}
-      {k : ℕ} (hf : ContDiffAt 𝕜 n f x) (hk : ℕ↑ k ≤ n)
-      → ContinuousAt (iterated_fderiv 𝕜 k f) x
-  ContinuousAt-iterated_fderiv hf hk =
-      continuous_at (iterated_fderiv_right {m = 𝟘} hf (rw zero-add hk))
-
-pub mod ContinuousOn where
-  pub ContinuousOn-iterated_fderiv {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {s : Set E} {f : E → F} {n : WithTop ℕ∞}
-      {k : ℕ} (hf : ContDiffOn 𝕜 n f s) (hs : IsOpen s) (hk : ℕ↑ k ≤ n)
-      → ContinuousOn (iterated_fderiv 𝕜 k f) s
-  ContinuousOn-iterated_fderiv hf hs hk = fold λ y hy. ContinuousAt.continuous_within_at (
-      ContDiffAt.ContinuousAt-iterated_fderiv (ContDiffOn.cont_diff_at hf (IsOpen.mem-nhds hs hy))
-        hk)
-
--- ── rulesets
-pub ruleset fun_prop = (cont_diff-fst, cont_diff_at-fst, ContDiffAt.fst, cont_diff-snd,
-    cont_diff_at-snd, ContDiffAt.snd, ContDiff.fst, ContDiff.snd, cont_diff_within_at-snd,
-    ContDiffOn.clm_apply, cont_diff_on-fst, cont_diff_on-snd, ContDiffOn.fst, ContDiffOn.snd,
-    ContDiffWithinAt.clm-comp, ContDiffWithinAt.clm_apply, cont_diff_within_at-fst,
-    ContDiffWithinAt.fst, ContDiff.clm_apply, ContDiffAt.fderiv-succ, ContDiff.clm-comp,
-    ContDiffOn.clm-comp, ContDiff.iterated_fderiv_right', Continuous.fderiv-one,
-    ContDiffAt.fun-comp, ContDiffAt.smul_right, ContDiffWithinAt.snd, Differentiable.fderiv-two,
-    ContDiff.fun-comp-ContDiffOn, ContDiff.smul_right, ContDiffAt.clm_apply, ContDiff.fderiv-succ,
-    ContDiffOn.smul_right, ContDiffWithinAt.smul_right, ContDiff.fun-comp, ContDiffAt.clm-comp)
+    pub ContDiff-convolution_left :
+        ⦃aliμ : Measure.IsAddLeftInvariant μ⦄ ⦃niμ : Measure.IsNegInvariant μ⦄ {n : ℕ∞}
+        (hcf : HasCompactSupport f) (hf : ContDiff 𝕜 (↑⊤ n) f) (hg : LocallyIntegrable g μ)
+        → ContDiff 𝕜 (↑⊤ n) (convolution_wrt f g L μ)
+    ContDiff-convolution_left hcf hf hg = rw (← convolution-flip L) (
+        Up.Convolution.HasCompactSupport.ContDiff-convolution_right (ContinuousLinearMap.flip L) hcf
+          hg hf)

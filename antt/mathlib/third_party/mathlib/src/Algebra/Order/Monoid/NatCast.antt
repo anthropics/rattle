@@ -1,113 +1,92 @@
 -- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl, Yuyang Zhao
+-- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Order of numerals in an `AddMonoidWithOne`.
+-- # Ordered monoid structures on the order dual.
 
-from mathlib.Algebra.Arithmetic.NatCast use #⟨◌⟩
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass, AddZeroClass-to_add_zero, add-zero, zero-add
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add,
+    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
+    Monoid-to_mul_one_class, MulOne-to_mul, MulOneClass-to_mul_one
+use mathlib.Algebra.Group.Monoid.AddCommMonoid
+from mathlib.Algebra.Group.Semigroup use CommSemigroup-to_comm_magma, add_comm, mul_comm
+use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
+from mathlib.Algebra.Order.Group.Synonym use OrderDual-add_comm_monoid, OrderDual-comm_monoid
+from mathlib.Algebra.Order.Monoid.Defs use
+    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_right_mono, IsOrderedCancelAddMonoid,
+    IsOrderedCancelAddMonoid-to_add_left_reflect_le,
+    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, IsOrderedCancelMonoid,
+    IsOrderedCancelMonoid-to_is_ordered_monoid, IsOrderedCancelMonoid-to_mul_left_reflect_le,
+    IsOrderedMonoid, IsOrderedMonoid-to_mul_right_mono
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelMonoid
 from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-le-add_left, add-le-add_right, add_nonneg, lt-add_of_lt_of_nonneg, lt-add_of_pos_left,
-    lt-add_of_pos_right
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono, AddLeftStrictMono, AddRightMono, AddRightStrictMono
-from mathlib.Algebra.Order.ZeroLeOne use ZeroLeOneClass, zero-le-one, zero-lt-one
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
-from mathlib.Data.Nat.Cast.Defs use
-    AddMonoidWithOne, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
-    AddMonoidWithOne-to_one, one-add-one-eq-two, three-add-one-eq-four, two-add-one-eq-three
-from mathlib.Instances.Parts.Order use orders
-from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder, lt_of_lt_of_le, ne_of_gt
-from mathlib.Prelude.Base use Coded, Le, One, 𝟘, 𝟙, ◌+◌, ◌<◌, ◌≤◌
+    add-le-add_left, le_of_add-le-add_left, le_of_mul-le-mul_left', mul-le-mul_left
+from mathlib.Algebra.Order.Monoid.Unbundled.OrderDual use
+    OrderDual-add_left_reflect_le, OrderDual-add_right_mono, OrderDual-mul_left_reflect_le,
+    OrderDual-mul_right_mono
+from mathlib.Order.Defs.PartialOrder use Preorder, Preorder-to_le
+from mathlib.Order.OrderDual use OrderDual-coded, OrderDual-preorder, ◌ᵒᵈ
+from mathlib.Prelude.Base use
+    Coded, El-coded, El-encodes, dec, in_all₄, subst, Π_encodes, ◌*◌, ◌+◌, ◌≤◌
+mod IsOrderedMonoid where
+  pub from mathlib.Algebra.Order.Monoid.Defs.IsOrderedMonoid use add_le_add_left, mk
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oneα : One α⦄ ⦃azα : AddZeroClass α⦄ ⦃oα : PartialOrder α⦄
-    ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ where
-  pub lt-add-one : ⦃alsmα : AddLeftStrictMono α⦄ (a : α) → a < a + 𝟙
-  lt-add-one a = search (lt-add_of_pos_right, zero-lt-one)
+pub mod OrderDual where
+  instance pub is_ordered_monoid {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄ ⦃omα : IsOrderedMonoid α⦄
+      → IsOrderedMonoid (α ᵒᵈ)
+  is_ordered_monoid {α} = IsOrderedMonoid.mk l r
+    where
+      l : (a b : α ᵒᵈ) → a ≤ b → (c : α ᵒᵈ) → a * c ≤ b * c
+      l a b h c = mul-le-mul_left h c
 
-  pub lt-one-add : ⦃arsmα : AddRightStrictMono α⦄ (a : α) → a < 𝟙 + a
-  lt-one-add a = search (lt-add_of_pos_left, zero-lt-one)
+      r : (a b : α ᵒᵈ) → a ≤ b → (c : α ᵒᵈ) → c * a ≤ c * b
+      r a b h c =
+          subst (λ x. x ≤ c * b) (mul_comm a c) (subst (λ y. a * c ≤ y) (mul_comm b c) (l a b h c))
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoidWithOne α⦄ where
-  mod _ ⦃oα : Preorder α⦄ ⦃zloα : ZeroLeOneClass α⦄ ⦃almα : AddLeftMono α⦄ where
-    pub zero-le-two : 𝟘 ≤ #⟨ α ⟩ 2
-    zero-le-two = rw (← one-add-one-eq-two) (add_nonneg zero-le-one zero-le-one)
+  instance pub is_ordered_add_monoid {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄
+      ⦃oamα : IsOrderedAddMonoid α⦄
+      → IsOrderedAddMonoid (α ᵒᵈ)
+  is_ordered_add_monoid {α} = record {
+    add_le_add_left' = λ _ _. add-le-add_left;
+    add_le_add_right' = IsOrderedMonoid.add_le_add_left (α ᵒᵈ) λ _ _. add-le-add_left;
+  }
 
-    pub zero-le-three : 𝟘 ≤ #⟨ α ⟩ 3
-    zero-le-three = rw (← two-add-one-eq-three) (add_nonneg zero-le-two zero-le-one)
+  instance pub is_ordered_add_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : Preorder α⦄
+      ⦃ocamα : IsOrderedCancelAddMonoid α⦄
+      → IsOrderedCancelAddMonoid (α ᵒᵈ)
+  is_ordered_add_cancel_monoid {α} = IsOrderedCancelAddMonoid.mk l r
+    where
+      l : (a b c : α ᵒᵈ) → a + b ≤ a + c → b ≤ c
+      l a b c h = le_of_add-le-add_left h
 
-    pub zero-le-four : 𝟘 ≤ #⟨ α ⟩ 4
-    zero-le-four = rw (← three-add-one-eq-four) (add_nonneg zero-le-three zero-le-one)
+      r : (a b c : α ᵒᵈ) → b + a ≤ c + a → b ≤ c
+      r a b c h = l a b c (
+          subst (λ x. x ≤ a + c)
+            (add_comm
+              ⦃acmG = AddCommSemigroup.to_add_comm_magma ⦃i = AddCommMonoid.to_add_comm_semigroup⦄⦄
+              b a)
+            (subst (λ y. b + a ≤ y)
+              (add_comm
+                ⦃acmG = AddCommSemigroup.to_add_comm_magma
+                  ⦃i = AddCommMonoid.to_add_comm_semigroup⦄⦄
+                c a)
+              h))
 
-  mod _ ⦃leα : Le α⦄ ⦃zloα : ZeroLeOneClass α⦄ where
-    pub one-le-two : ⦃almα : AddLeftMono α⦄ → 𝟙 ≤ #⟨ α ⟩ 2
-    one-le-two =
-        rw (← one-add-one-eq-two) (rw (add-zero 𝟙) at (add-le-add_right {α = α} zero-le-one 𝟙))
+  instance pub is_ordered_cancel_monoid {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : Preorder α⦄
+      ⦃ocmα : IsOrderedCancelMonoid α⦄
+      → IsOrderedCancelMonoid (α ᵒᵈ)
+  is_ordered_cancel_monoid =
+      IsOrderedCancelMonoid.mk (dec (in_all₄ λ a b c. le_of_mul-le-mul_left'))
+        (dec (in_all₄ λ a b c h. le_of_mul-le-mul_left' (rw (mul_comm b a, mul_comm c a) at h)))
 
-    pub one-le-two' : ⦃armα : AddRightMono α⦄ → 𝟙 ≤ #⟨ α ⟩ 2
-    one-le-two' = rw (zero-add 𝟙, one-add-one-eq-two) at (add-le-add_left {α = α} zero-le-one 𝟙)
-
-  mod _ ⦃oα : PartialOrder α⦄ ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄
-      ⦃almα : AddLeftMono α⦄ where
-    -- See `zero-lt-two'` for a version with the type explicit.
-    pub zero-lt-two : 𝟘 < #⟨ α ⟩ 2
-    zero-lt-two = lt_of_lt_of_le zero-lt-one one-le-two
-
-    -- See `zero-lt-three'` for a version with the type explicit.
-    pub zero-lt-three : 𝟘 < #⟨ α ⟩ 3
-    zero-lt-three = rw (← two-add-one-eq-three) (lt-add_of_lt_of_nonneg zero-lt-two zero-le-one)
-
-    -- See `zero-lt-four'` for a version with the type explicit.
-    pub zero-lt-four : 𝟘 < #⟨ α ⟩ 4
-    zero-lt-four = rw (← three-add-one-eq-four) (lt-add_of_lt_of_nonneg zero-lt-three zero-le-one)
-
-mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddMonoidWithOne α⦄ ⦃oα : PartialOrder α⦄
-    ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ ⦃almα : AddLeftMono α⦄ where
-  -- See `zero-lt-two` for a version with the type implicit.
-  pub zero-lt-two' : 𝟘 < #⟨ α ⟩ 2
-  zero-lt-two' = zero-lt-two
-
-  -- See `zero-lt-three` for a version with the type implicit.
-  pub zero-lt-three' : 𝟘 < #⟨ α ⟩ 3
-  zero-lt-three' = zero-lt-three
-
-  -- See `zero-lt-four` for a version with the type implicit.
-  pub zero-lt-four' : 𝟘 < #⟨ α ⟩ 4
-  zero-lt-four' = zero-lt-four
-
-pub mod ZeroLeOneClass {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddMonoidWithOne α⦄
-    ⦃oα : PartialOrder α⦄ ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄
-    ⦃almα : AddLeftMono α⦄ where
-  pub ne_zero-two : NeZero (#⟨ α ⟩ 2)
-  ne_zero-two = NeZero.mk (ne_of_gt zero-lt-two)
-
-  pub ne_zero-three : NeZero (#⟨ α ⟩ 3)
-  ne_zero-three = NeZero.mk (ne_of_gt zero-lt-three)
-
-  pub ne_zero-four : NeZero (#⟨ α ⟩ 4)
-  ne_zero-four = NeZero.mk (ne_of_gt zero-lt-four)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoidWithOne α⦄ ⦃oα : PartialOrder α⦄
-    ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ where
-  pub one-lt-two : ⦃alsmα : AddLeftStrictMono α⦄ → 𝟙 < #⟨ α ⟩ 2
-  one-lt-two = rw (← one-add-one-eq-two) (lt-add-one 𝟙)
-
-  pub two-pos : ⦃almα : AddLeftMono α⦄ → 𝟘 < #⟨ α ⟩ 2
-  two-pos = zero-lt-two
-
-  pub three-pos : ⦃almα : AddLeftMono α⦄ → 𝟘 < #⟨ α ⟩ 3
-  three-pos = zero-lt-three
-
-  pub four-pos : ⦃almα : AddLeftMono α⦄ → 𝟘 < #⟨ α ⟩ 4
-  four-pos = zero-lt-four
-
--- ── rulesets
-pub ruleset simps = (zero-lt-two, zero-lt-three, zero-lt-four)
-
-pub ruleset unmarked =
-    (ZeroLeOneClass.ne_zero-four, ZeroLeOneClass.ne_zero-three, ZeroLeOneClass.ne_zero-two)
+pub from OrderDual use
+    is_ordered_monoid as OrderDual-is_ordered_monoid,
+    is_ordered_add_monoid as OrderDual-is_ordered_add_monoid,
+    is_ordered_add_cancel_monoid as OrderDual-is_ordered_add_cancel_monoid,
+    is_ordered_cancel_monoid as OrderDual-is_ordered_cancel_monoid

@@ -1,106 +1,200 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Pushes and pops: how they are written, and plans that are refused.
+-- Where the frame stands: plans that fit, and plans that are refused.
 
-from Prim.Native.Nat use suc, ℕ
-from Rattle.machine.types use Size
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Rattle.machine.types use Size, Width
 from Rattle.o3_bytes.specs.Lines use Line
 from Rattle.o3_emission.specs.Rewritten use
-    Rewritten, above, instruction, loading, moving_rsp, operating, raises_rsp, register, storing
-from Rattle.o3_emission.specs.Stances use bare, framed, stacking
-from Rattle.o3_interface.specs.Names use Names
+    Fits, KeepsBase, Rewritten, SparesReserved, abort_below_limit, above, register, spelling,
+    unchecked_size
+from Rattle.o3_emission.specs.Stances use IsRebased, IsShifted, Known, bare, framed, red_zone
+from Rattle.o3_interface.specs.Names use Names, to_symbol
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
 from Rattle.wide_run.specs.Places use Places
 from Rattle.wide_x64_low.specs.Low use Graph
+from Rattle.x64.specs.Exec use meaning
 from Rattle.x64.types use AluOp, Coding, Imm, Inst, Op-Type as Op, Rm
 from Rattle.x64_asm.types use Item
-from RattleIntegers.Integer use negsuc, pos
-from native.List use get_elem?
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.List use get_elem?, take
 from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
+from std.List use List
 from std.Logic use inl, inr
 from std.Option use some
 from std.Path use refl, ◌≡◌
 
-mod _ (shift in_frame : Op → Op) where
-  pub first_pop_leaves_frame :
-      operating shift in_frame framed (stacking true 24) Coding.Plain (loading (register 12) 16)
-      ≡ [ moving_rsp (pos 16), instruction (Inst.Pop (register 12)) ]
-  first_pop_leaves_frame = refl
+abbrev pub always_framed : (is_checked : Bool) → ℕ → Known
+always_framed is_checked _ = record { stance = framed; is_checked = is_checked; is_based = false }
 
-  pub last_push_takes_frame :
-      operating shift in_frame (stacking false 24) framed Coding.Plain (storing (register 12) 16)
-      ≡ [ instruction (Inst.Push (register 12)), moving_rsp (negsuc 15) ]
-  last_push_takes_frame = refl
+pub fits_when_checked :
+    (names : Names) (items : List Item) (size i : ℕ) (is_late : Bool) (it : Item)
+    → SparesReserved it
+    → Fits names items size is_late (λ own. own) 0 (always_framed true) i it
+fits_when_checked _ _ _ _ _ (Item.Here _) _ = (refl, λ checked. checked, λ never. inl never)
+fits_when_checked _ _ _ _ _ (Item.Jmp _) _ = λ _ _. (refl, λ checked. checked, λ never. inl never)
+fits_when_checked _ _ _ _ _ (Item.Jcc _ _) _ =
+    (λ _ _. (refl, λ checked. checked, λ never. inl never), (refl, λ checked. checked,
+      λ never. inl never))
+fits_when_checked _ _ _ _ _ (Item.AddrOf _ _) _ =
+    (λ _ _. (refl, λ checked. checked, λ never. inl never), (refl, λ checked. checked,
+      λ never. inl never))
+fits_when_checked _ _ _ _ _ (Item.Entry _ _) _ = λ _ _. ((refl, λ checked. checked,
+      λ never. inl never),
+    λ _ _. (refl, λ checked. checked, λ never. inl never))
+fits_when_checked _ _ _ _ _ (Item.Call _) _ = (λ _. (refl, λ checked. checked, λ never. inl never),
+    λ _. (refl, inl refl, refl, λ never. inl never))
+fits_when_checked _ _ _ _ _ (Item.CallVia _) _ =
+    (λ _. (refl, λ checked. checked, λ never. inl never),
+      λ _. (refl, inl refl, refl, λ never. inl never))
+fits_when_checked _ _ _ _ _ (Item.Tail _) _ = tt
+fits_when_checked _ _ _ _ _ (Item.Address _ _) _ = (refl, λ checked. checked, λ never. inl never)
+fits_when_checked _ _ _ _ _ (Item.Inst (Inst.Op _ _)) _ =
+    inl (refl, λ checked. checked, λ never. inl never)
+fits_when_checked _ _ _ _ _ (Item.Inst Inst.Ret) _ = tt
+fits_when_checked _ _ _ _ _ (Item.Inst (Inst.JmpTo _)) _ = tt
+fits_when_checked _ _ _ _ _ (Item.Inst Inst.Ud2) _ = tt
+fits_when_checked _ _ _ _ _ (Item.Inst (Inst.Push _)) never = never
+fits_when_checked _ _ _ _ _ (Item.Inst (Inst.Pop _)) never = never
+fits_when_checked _ _ _ _ _ (Item.Inst _) _ = (refl, λ checked. checked, λ never. inl never)
 
-  pub full_frame_needs_no_move :
-      operating shift in_frame bare framed Coding.Plain (storing (register 3) 0)
-      ≡ [ instruction (Inst.Push (register 3)) ]
-  full_frame_needs_no_move = refl
+pub keeps_no_base : (names : Names) (items : List Item) (size i : ℕ) (is_checked : Bool) (it : Item)
+    → KeepsBase names items size is_checked (λ own. own) 0 (always_framed is_checked) i it
+keeps_no_base _ _ _ _ _ (Item.Inst (Inst.Op _ _)) = λ never. absurd (cc only never)
+keeps_no_base _ _ _ _ _ (Item.AddrOf _ _) = λ never. absurd (cc only never)
+keeps_no_base _ _ _ _ _ (Item.Inst _) = λ never. absurd (cc only never)
+keeps_no_base _ _ _ _ _ _ = λ never. absurd (cc only never)
 
-  pub closing_is_no_push :
-      operating shift in_frame bare framed Coding.Plain
-        (Op.AluImm AluOp.Add (Rm.Reg (register 4)) (Imm.I64 (pos 24)))
-      ≡ []
-  closing_is_no_push = refl
+-- A cell 300 bytes above the stack pointer is 44 above a base at 256.
+pub store_is_rebased :
+    IsRebased 256
+      (Op.Store Width.W64 (above 4 (pos 300)) (register 3))
+      (Op.Store Width.W64 (above 5 (pos 44)) (register 3))
+unfolding meaning
+store_is_rebased = record {
+  computes = refl;
+  reads = (inl refl, tt);
+  writes = (inr (refl, (refl, refl, omega)), tt);
+  keeps_rsp = (tt, tt);
+}
+
+-- A cell 8 bytes above the body's stack pointer is 16 below the entry's.
+pub store_is_shifted :
+    IsShifted 24
+      (Op.Store Width.W64 (above 4 (pos 8)) (register 3))
+      (Op.Store Width.W64 (above 4 (negsuc 15)) (register 3))
+unfolding meaning
+store_is_shifted = record {
+  computes = refl;
+  reads = (inl (λ same. omega, refl), tt);
+  writes = (inr (refl, (refl, refl, omega, omega)), tt);
+  is_near = tt;
+}
+
+pub far_cell_is_refused :
+    (new : Op) → ¬ IsShifted 256 (Op.Store Width.W64 (above 4 (pos 8)) (register 3)) new
+unfolding meaning
+far_cell_is_refused _ it = grind_qf only it.writes
 
 mod _ {names : Names} {places : ℕ → Places} {function : Graph} {items : List Item} {size : ℕ}
     {lines : List Line} (it : Rewritten names places function items size lines) (i : ℕ) where
-  abbrev Operates : (at : ℕ) → Op → Type 0
-  Operates at own = get_elem? items at ≡ some (Item.Inst (Inst.Op Coding.Plain own))
+  mod _ (callee : ℕ) (calls : get_elem? items i ≡ some (Item.Call (record { id = callee }))) where
+    pub routine_needs_check :
+        (names.callee callee).action ≡ to_symbol (Symbol.Runtime Runtime.Copy)
+        → (it.known i).is_checked ≡ true
+    routine_needs_check is_copy = elim ((it.fits i _ calls).1 (rw is_copy refl)).1 [
+      | inl checked ↦ checked
+      | inr never ↦ absurd (cc only (rw is_copy at never))
+    ]
 
-  pub layout_has_no_pop : ¬ (get_elem? items i ≡ some (Item.Inst (Inst.Pop (register 15))))
-  layout_has_no_pop found = it.fits i _ found
+    pub call_needs_frame : (id : ℕ)
+        → (names.callee callee).action ≡ to_symbol (Symbol.Function id)
+        → ¬ ((it.known i).stance ≡ bare)
+    call_needs_frame _ is_function is_bare =
+        cc only (is_bare, ((it.fits i _ calls).1 (rw is_function refl)).0)
 
-  pub call_is_refused : (is_popping : Bool) (height callee : ℕ)
-      → (it.known i).stance ≡ stacking is_popping height
-      → ¬ (get_elem? items i ≡ some (Item.Call (record { id = callee })))
-  call_is_refused _ _ _ is_here found =
-      let (_, _, _, other) = it.stacks i _ _ is_here in cc only (found, other)
+    pub function_is_checked_late : (id : ℕ)
+        → (names.callee callee).action ≡ to_symbol (Symbol.Function id)
+        → (it.known i).is_checked ≡ false
+        → take 2 (spelling it i (Item.Call (record { id = callee }))) ≡ abort_below_limit 4
+    function_is_checked_late _ is_function unchecked = rw (is_function, unchecked) refl
 
-  pub late_check_needs_first_item :
-      Operates 0 (Op.AluImm AluOp.Sub (Rm.Reg (register 4)) (Imm.I64 (pos 24)))
-      → (it.known 0).stance ≡ framed
-      → (it.known 1).stance ≡ bare
-      → it.is_late ≡ false
-  late_check_needs_first_item found is_framed is_bare = elim (rw is_framed at (it.fits 0 _ found)) [
-    | inl flowing ↦ absurd (cc only (rw (is_framed, is_bare) at flowing.0))
-    | inr (inl (_, _, early, _)) ↦ early
-    | inr (inr (_, pops)) ↦ absurd (cc only pops.is_load)
+  pub large_frame_is_checked_first : unchecked_size < size → ¬ (it.is_late ≡ true)
+  large_frame_is_checked_first is_large late = omega only (is_large, (it.may_wait late).1.4)
+
+  pub starts_unchecked : it.is_checked ≡ false → ¬ ((it.known 1).is_checked ≡ true)
+  starts_unchecked unchecked checked = elim (it.is_tested 1 checked) [
+    | inl never ↦ cc only (unchecked, never)
+    | inr (never, _) ↦ omega only never
   ]
 
-  mod _ (is_popping : (it.known i).stance ≡ stacking true 16) where
-    pub push_after_pop_is_refused : ¬ Operates i (storing (register 3) 8)
-    push_after_pop_is_refused found = cc only (rw is_popping at (it.fits i _ found)).is_load
+  mod _ (unchecked : (it.known i).is_checked ≡ false) where
+    pub label_checks_nothing : (label : ℕ)
+        → get_elem? items i ≡ some (Item.Here (record { id = label }))
+        → ¬ ((it.known (suc i)).is_checked ≡ true)
+    label_checks_nothing _ found checked = cc only (unchecked, (it.fits i _ found).1 checked)
 
-    pub other_word_is_refused : ¬ Operates i (loading (register 3) 24)
-    other_word_is_refused found = grind_qf only (rw is_popping at (it.fits i _ found)).is_load
+    pub operation_checks_nothing : (own : Op)
+        → 0 < i
+        → get_elem? items i ≡ some (Item.Inst (Inst.Op Coding.Plain own))
+        → (it.known i).stance ≡ framed
+        → ¬ ((it.known (suc i)).is_checked ≡ true)
+    operation_checks_nothing _ later found is_framed checked =
+        elim (rw is_framed at (it.fits i _ found)) [
+          | inl flowing ↦ cc only (unchecked, flowing.1 checked)
+          | inr (inl (is_first, _, _, _)) ↦ omega only (later, is_first)
+          | inr (inr (_, pops)) ↦ cc only (unchecked, pops.stays_checked checked)
+        ]
 
-    pub plain_load_is_refused :
-        ¬ Operates i (Op.Mov Size.S64 (register 3) (Rm.Mem (above 7 (pos 16))))
-    plain_load_is_refused found = grind_qf only (rw is_popping at (it.fits i _ found)).is_load
+  mod _ (is_large : red_zone + 8 < size) where
+    pub large_frame_stays : (label : ℕ)
+        → get_elem? items i ≡ some (Item.Here (record { id = label }))
+        → (it.known i).stance ≡ framed
+        → ¬ ((it.known (suc i)).stance ≡ bare)
+    large_frame_stays _ found is_framed is_bare =
+        omega only (is_large, rw (is_framed, is_bare) at (it.fits i _ found).0)
 
-    mod _ (found : Operates i (loading (register 3) 16)) where
-      pub frame_is_not_taken_again : ¬ ((it.known (suc i)).stance ≡ framed)
-      frame_is_not_taken_again is_framed = elim (rw is_popping at (it.fits i _ found)).rises [
-        | inl goes_on ↦ cc only (is_framed, goes_on)
-        | inr (is_bare, _, _) ↦ cc only (is_framed, is_bare)
+    pub pointer_needs_frame : (distance : ℕ)
+        → get_elem? items i
+          ≡ some (Item.Inst
+              (Inst.Op Coding.Plain (Op.Lea Size.S64 (register 0) (above 4 (pos distance)))))
+        → ¬ ((it.known i).stance ≡ bare)
+    pointer_needs_frame _ found is_bare = elim ((rw is_bare at (it.fits i _ found)).1 refl) [
+      | inr pushes ↦ cc only pushes.is_store
+      | inl (shifted, _) ↦ elim shifted.is_near [
+        | inl other ↦ other refl
+        | inr small ↦ omega only (is_large, small)
       ]
+    ]
 
-      mod _ (is_last : (it.known (suc i)).stance ≡ bare) (other : Op)
-          (keeps : raises_rsp other ≡ false) where
-        pub closing_follows : ¬ Operates (suc i) other
-        closing_follows next = elim (rw is_popping at (it.fits i _ found)).rises [
-          | inl goes_on ↦ cc only (is_last, goes_on)
-          | inr (_, _, inl (_, _, closing, raises)) ↦ cc only (next, closing, raises, keeps)
-          | inr (_, _, inr (clears, _)) ↦ cc only (next, clears)
-        ]
+  mod _ (is_based : (it.known (suc i)).is_based ≡ true) where
+    pub closing_ends_base : (amount : ℤ)
+        → ¬ (
+            get_elem? items i
+            ≡ some (Item.Inst (
+                Inst.Op Coding.Plain (Op.AluImm AluOp.Add (Rm.Reg (register 4)) (Imm.I64 amount)))))
+    unfolding meaning
+    closing_ends_base _ found = elim (it.keeps_base i _ found is_based) [
+      | inl never ↦ cc only never
+      | inr spares ↦ spares.1.0 refl
+    ]
 
-        pub closing_follows_clearing :
-            get_elem? items (suc i) ≡ some (Item.Inst Inst.Vzeroupper)
-            → ¬ Operates (suc (suc i)) other
-        closing_follows_clearing clears next = elim (rw is_popping at (it.fits i _ found)).rises [
-          | inl goes_on ↦ cc only (is_last, goes_on)
-          | inr (_, _, inl (_, _, closing, _)) ↦ cc only (clears, closing)
-          | inr (_, _, inr (_, (_, _, closing, raises))) ↦ cc only (next, closing, raises, keeps)
-        ]
+    pub restoring_ends_base : (from : Rm)
+        → ¬ (
+            get_elem? items i
+            ≡ some (Item.Inst (Inst.Op Coding.Plain (Op.Mov Size.S64 (register 5) from))))
+    unfolding meaning
+    restoring_ends_base _ found = elim (it.keeps_base i _ found is_based) [
+      | inl never ↦ cc only never
+      | inr spares ↦ spares.0.0 refl
+    ]
+
+  pub dispatch_keeps_base : (table : ℕ) (from : Rm)
+      → get_elem? items i ≡ some (Item.AddrOf (register 0) (record { id = table }))
+      → (it.known i).is_based ≡ true
+      → ¬ (
+          get_elem? items (suc i)
+          ≡ some (Item.Inst (Inst.Op Coding.Plain (Op.Movsxd (register 5) from))))
+  unfolding meaning
+  dispatch_keeps_base _ _ found is_based row = ((it.keeps_base i _ found is_based).1 _ row).0.0 refl

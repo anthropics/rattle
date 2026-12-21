@@ -1,155 +1,164 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the walk must still do for the statements that it is inside.
+-- Code between two statements that only writes scratch bytes.
 
-from Prim.Native.Nat use max, ℕ, ◌+◌, ◌≤◌
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.mir.specs.Bodies use Body, body_of
-from Rattle.mir.specs.Size use body_size
-from Rattle.mir.specs.Types.Walks.Walk use Walk
-from Rattle.to_mid.specs.Internal.Control.Following use Follows
-from Rattle.to_mid.specs.Internal.Control.Scopes use
-    Awaits, Goes, Leads, Next, Outcome, entered_by, lacked_in, left_in, left_with, named_in,
-    waited_by
-from Rattle.to_mid.specs.Internal.Control.Walking use WalksBody, WalksFront
-from Rattle.to_mid.specs.Internal.Existing use Grows, Knows, waiting_in
-from Rattle.to_mid.specs.Internal.Labels use besides
-from Rattle.to_mid.specs.Lemmas.Building.Sequencing use at_depth
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use Code
+from Rattle.mid.specs.Meaning use Regs, effect
+from Rattle.mid.types use Addr, Inst, Operand as Word, Reg-Type as Reg
+from Rattle.o3_rules.specs.Lemmas.Following use by_computing
+from Rattle.o3_rules.specs.Lemmas.Reading.Control use Running
+from Rattle.o3_rules.specs.Lemmas.Scopes use well_formed
+from Rattle.o3_rules.specs.Lemmas.Writing use shows_after_scratch
+from Rattle.o3_tracking.specs.Known use Scope, Shows
+from Rattle.o3_tracking.specs.Shared.Loans use Loans
+from Rattle.o3_tracking.specs.Statements use ComputesOn, Passes, ground_at
+from Rattle.to_mid.specs.Internal.Builtins.Acting use Acts, Deed
+from Rattle.to_mid.specs.Internal.Code use Instructions, Nothing, Writes
+from Rattle.to_mid.specs.Internal.Control.Following use Forgets
+from Rattle.to_mid.specs.Internal.Control.Scopes use Outcome
+from Rattle.to_mid.specs.Internal.Gathering use StoresWord
+from Rattle.to_mid.specs.Internal.Moves use IsScratch, Moves, Nowhere, Reserves, Scribbles, nothing
+from Rattle.to_mid.specs.Internal.Temporaries use World, address_at, count
+from Rattle.to_mid.specs.Lemmas.Building.Acting use hosted_changes, hosted_scratch
+from Rattle.to_mid.specs.Lemmas.Building.Asking use asks_none
+from Rattle.to_mid.specs.Lemmas.Building.Bridging use travels_computes
+from Rattle.to_mid.specs.Lemmas.Building.Hosting use acts_achieve
 from Rattle.to_mid.specs.Lemmas.Building.Structures use with_out
-from Rattle.to_mid.specs.Lemmas.Control.Entering use goes_so
-from Rattle.to_mid.specs.Lemmas.Control.Structures use no_statements, then_rest
+from Rattle.to_mid.specs.Lemmas.Building.Writing use no_code, weaken, whole_start, ◌▷◌
+from Rattle.to_mid.specs.Lemmas.Control.Covering use still_covers
+from Rattle.to_mid.specs.Lemmas.Control.Following use Runs
+from Rattle.to_mid.specs.Lemmas.Control.Walking use
+    achieving, arrive, frees_temporaries, resumes_onward, ◌⊳◌
+from Rattle.to_mid.specs.Lemmas.Moving.Rules use
+    InScratch, moves_in_scratch, moves_less, moves_nothing, moves_once, moves_then
+from Rattle.to_mid.specs.Lemmas.Moving.Storing use names_no_register
+from Rattle.to_mid.specs.Lemmas.Moving.Values use same_address
 from Rattle.to_mid.types use
-    builder-Builder as Builder, function-Lowering as Lowering, shared-Shared as Shared,
-    statement-Begun as Begun, statement-scope-Scope as Scope
+    builder-Builder as Builder, function-Lowering as Lowering, shared-Shared as Shared
+from Rattle.wide_run.specs.Run use Bytes
+from RattleDenotation.Denotation use Flow
 use RattleLanguage.Syntax as Mir
-from native.List use drop, length
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none as None, some as Some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from RattleLemmas.Proofs.Memory use update_other
+from std.List use List, [], ◌∷◌
+from std.Logic use inl
+from std.Path use refl, subst⁻¹, ◌∙◌, ◌≡◌
 
-abbrev pub Around : Type 0
-Around = List (Begun × Body)
+-- ## The builder
 
--- ## The code
+pub scribbles_less : {old new : Builder} {Gives : World → Regs → Regs → Bytes → Type 0}
+    → Moves old new nothing Nowhere (λ _ _. Unit) Gives
+    → Scribbles old new
+scribbles_less moves =
+    moves_less nothing Nowhere _ _ moves
+      λ _ _ _ _. (tt, λ _ same. same, λ _ never. never, λ _ _ _ _. tt)
 
-abbrev pub Runs : Mir.Body → Outcome → Outcome
-Runs body Then pass shared =
-    (ended : Lowering) (after : Shared) → WalksBody pass ended shared after body → Then ended after
+pub scribbles_nothing : (out : Builder) → Scribbles out out
+scribbles_nothing out = scribbles_less (moves_nothing nothing Nowhere _ (no_code out))
 
-abbrev pub Continues : (depth : ℕ) → Mir.Body → Outcome → Outcome
-Continues depth rest Then pass shared =
-    pass.out.depth ≤ pass.out.graph.area → Runs rest Then (at_depth pass depth) shared
+pub scribbles_then : {a b c : Builder} → Scribbles a b → Scribbles b c → Scribbles a c
+scribbles_then first second =
+    moves_then _ first second
+      λ _ _ _ _ _ _ _ _. record { needs = tt; may = λ _ never. never; gives = λ _ _ _ _. tt }
 
-abbrev pub Ends : Outcome → Around → Outcome
-Ends Wanted [] = Wanted
-Ends Wanted (first ∷ outer) = λ pass shared.
-    Leads first.0.scope pass shared (Continues first.0.depth (body_of first.1) (Ends Wanted outer))
+havocs : {old made new : Builder} (any : Reg)
+    → (any.id ≡ count old) × (count made ≡ count old + 1)
+    → Writes old made Nothing
+    → Writes made new (Instructions [ Inst.Havoc any ])
+    → Moves old new nothing Nowhere (λ _ _. Unit) λ _ _ _ _. Unit
+unfolding effect
+havocs any fresh makes writes =
+    let later = writes.grows in
+    moves_once (Inst.Havoc any) _ _ _ _
+      (weaken (makes ▷ writes) λ _ _ _ (_, same, written). same ∙ written) (λ _. refl)
+      λ world regs are_bytes _ word _.
+        (record {
+          registers = λ register outside _.
+              update_other regs any.id word register (grind_qf only (outside, fresh, later));
+          memory = λ _. inl refl;
+          are_bytes = are_bytes;
+        },
+          tt)
 
-pub runs_on :
-    (Wanted : Outcome) (pass : Lowering) (shared : Shared) (out : Builder) (from to : Walk Begun)
-    (depth : ℕ) (next : Next)
-    → Follows pass.out out from to depth next
-    → Goes (Continues depth (body_of from.rest) (Ends Wanted from.open)) pass shared next
-    → Runs (body_of to.rest) (Ends Wanted to.open) (with_out pass out) shared
-runs_on _ _ _ _ _ _ _ (Some _) (same, rest, around) goes = rw (same, rest, around) goes
-runs_on _ _ _ _ _ _ _ None (frees, within, same) goes = rw (frees, same) (goes within)
+pub scribbles_word : {old reserved made set new : Builder} (room : Addr) (any : Reg)
+    → Reserves old reserved 8 room
+    → (any.id ≡ count reserved) × (count made ≡ count reserved + 1)
+    → Writes reserved made Nothing
+    → Writes made set (Instructions [ Inst.Havoc any ])
+    → StoresWord set new Width.W64 room (Word.Reg any)
+    → Scribbles old new
+scribbles_word {old} {reserved} {new} room any ((in_area, plain), reserves) fresh makes writes
+      (depth, stores) =
+    let level = depth ∙ writes.keeps.1 ∙ makes.keeps.1 in
+    let first =
+      moves_then (λ world regs _ _. IsScratch old reserved world (address_at world regs room) 8)
+        (moves_less nothing (InScratch old new) (λ _ _. Unit) _ reserves
+          λ _ _ _ _. (tt, λ _ same. same, λ _ never. absurd never, λ _ _ _ given. given))
+        (havocs any fresh makes writes)
+        λ _ _ _ _ _ _ _ (_, taken, _). record {
+          needs = tt;
+          may = λ _ never. absurd never;
+          gives = λ _ _ _ _. taken omega;
+        } in
+    moves_in_scratch (
+      moves_then _ first stores λ world regs later_regs _ _ _ _ scratch.
+        let place : address_at world later_regs room ≡ address_at world regs room =
+          same_address world.area regs later_regs room λ register uses.
+            absurd (cc only (uses, names_no_register room register in_area plain)) in
+        record {
+          needs = rw place scratch.can_write;
+          may = λ _ may. grind_qf only (rw place at may, scratch.is_above, scratch.is_below, level);
+          gives = λ _ _ _ _. tt;
+        })
 
-pub front_then :
-    (Then : Outcome) (old new : Lowering) (before after : Shared) (first : Mir.Statement)
-    (rest later : Mir.Body) (next : Next)
-    → Runs (Mir.◌⨾◌ first rest) Then old before
-    → Goes (λ last final. WalksFront old last before final first rest later) new after next
-    → Goes (Continues old.out.depth later Then) new after next
-front_then Then old new before after first rest later next runs goes =
-    goes_so (λ last final. WalksFront old last before final first rest later)
-      (Continues old.out.depth later Then) new after next goes
-      λ last final front within ended end walks.
-        runs ended end
-          (then_rest old last ended before final end first rest later front within walks)
+-- ## The walk
 
-pub has_run : (Then : Outcome) (pass : Lowering) (shared : Shared)
-    → Runs Mir.skip Then pass shared
-    → Then pass shared
-has_run _ pass shared runs = runs pass shared (no_statements pass shared)
+abbrev Idles : Builder → Deed
+Idles old it _ from to =
+    (scope : Scope) (targets : List ℕ) (left : Flow → Loans) (run : Running) (end : Code)
+    → scope.depth ≤ old.depth
+    → Passes it scope targets left run to end
+    → Passes it scope targets left run from end
 
--- ## Hints
+acts_idly : {old new : Builder} → Scribbles old new → Acts old new (Idles old)
+acts_idly {new} moves = record {
+  advances = moves.advances;
+  back = λ graph to before.
+      let (from, earlier, travels) = moves.back graph to before in
+      (from, earlier,
+        λ it hosts scope _ _ _ _ fits passes. record {
+          runs = λ points rest known now settled continues. well_formed settled λ _ valid.
+              let shows = Shows it known now in
+              by_computing {it = it}
+                (subst⁻¹ (λ whole. ComputesOn whole (ground_at it now) from to shows shows)
+                  hosts.has_graph
+                  (travels_computes graph (ground_at it now) from to _ shows shows _
+                    (travels (ground_at it now) new.pieces (whole_start _)
+                      (hosted_scratch hosts scope fits settled valid))
+                    (λ _ _ holds. (holds.0.are_bytes, tt))
+                    λ _ _ _ _ holds (spares, _).
+                      shows_after_scratch it scope valid settled holds
+                        (hosted_changes hosts scope fits spares _ λ _ never. never)))
+                (passes.runs points rest known now settled continues);
+        });
+}
 
-abbrev pub left_around : Around → ℕ
-left_around [] = 0
-left_around (first ∷ outer) =
-    left_in first.0.scope + body_size (body_of first.1) + left_around outer
-
-abbrev pub left_for : Walk Begun → ℕ
-left_for walk = body_size (body_of walk.rest) + left_around walk.open
-
-pub leaves_more : (old new : Builder) (from to : Walk Begun) (depth : ℕ) (next : Next)
-    → Follows old new from to depth next
-    → left_for to ≡ left_with next + left_for from
-leaves_more _ _ _ _ _ (Some _) (_, rest, around) = rw (rest, around) (omega only)
-leaves_more _ _ _ _ _ None (_, _, same) = rw same (omega only)
-
--- ## The scopes of a kind
-
-abbrev pub counted_around : (Scope → ℕ) → Around → ℕ
-counted_around _ [] = 0
-counted_around count (first ∷ outer) = count first.0.scope + counted_around count outer
-
-pub enters_more :
-    (count : Scope → ℕ) (old new : Builder) (from to : Walk Begun) (depth : ℕ) (next : Next)
-    → Follows old new from to depth next
-    → counted_around count to.open ≡ entered_by count next + counted_around count from.open
-enters_more _ _ _ _ _ _ (Some _) (_, _, around) = rw around refl
-enters_more _ _ _ _ _ _ None (_, _, same) = rw same (omega only)
-
--- ## What exists
-
-abbrev pub waited_around : Around → (others : List ℕ) → List ℕ
-waited_around [] others = others
-waited_around (first ∷ outer) others = waited_by first.0.scope ++ waited_around outer others
-
-abbrev pub greatest_around : (Begun → ℕ) → Around → ℕ
-greatest_around _ [] = 0
-greatest_around size (first ∷ outer) = max (size first.0) (greatest_around size outer)
-
-abbrev pub named_around : Around → ℕ
-named_around = greatest_around λ it. named_in it.scope
-
-abbrev pub lacked_around : Layouts → Around → ℕ
-lacked_around layouts = greatest_around λ it. lacked_in layouts it.scope
-
-abbrev pub depth_around : Around → ℕ
-depth_around = greatest_around λ it. it.depth
-
-abbrev pub AllFit : Lowering → Around → Type 0
-AllFit pass around =
-    Knows pass (named_around around)
-    × (lacked_around pass.layouts.now around ≡ 0)
-    × (depth_around around ≤ pass.out.graph.area)
-
-abbrev pub AllWait : Lowering → Around → (others : List ℕ) → Type 0
-AllWait pass around others = (waiting_in pass ≡ waited_around around others) × AllFit pass around
-
-pub all_wait :
-    (pass : Lowering) (out : Builder) (from to : Walk Begun) (depth : ℕ) (next : Next)
-    (others : List ℕ)
-    → Follows pass.out out from to depth next
-    → Grows pass.out out
-    → Awaits pass (waited_around from.open others) next
-    → AllFit pass from.open × (depth ≤ pass.out.graph.area)
-    → AllWait (with_out pass out) to.open others
-all_wait _ _ _ _ _ (Some _) _ (same, _, around) _ (waits, fits) fit =
-    rw (same, around) (waits, omega only (fits, fit))
-all_wait pass _ _ _ _ None _ (_, _, same) grows waits fit =
-    rw same (ap (besides pass.resume_points) grows.1 ∙ waits, omega only (grows.0, fit))
-
-pub still_wait : (pass : Lowering) (out : Builder) (around : Around) (others : List ℕ)
-    → Grows pass.out out
-    → AllWait pass around others
-    → AllWait (with_out pass out) around others
-still_wait pass _ _ _ grows (waits, fit) =
-    (ap (besides pass.resume_points) grows.1 ∙ waits, omega only (grows.0, fit))
-
-pub after_front : (front back : List ℕ) → drop (length front) (front ++ back) ≡ back
-after_front [] _ = refl
-after_front (_ ∷ rest) back = after_front rest back
+pub runs_after_forgetting :
+    (rest : Mir.Body) (Then : Outcome) (pass : Lowering) (shared : Shared) (out : Builder)
+    → Forgets pass.out out
+    → Runs rest Then pass shared
+    → Runs rest Then (with_out pass out) shared
+runs_after_forgetting rest _ pass shared _ (top, moves, within, is_out) runs =
+    rw is_out λ ended after walks. runs ended after λ walking covers.
+      let idle = achieving walking asks_none (
+        acts_achieve pass (with_out pass top) (Idles pass.out) walking.is_ready refl
+          (acts_idly moves) λ _ _ _ _ _ _ _ idles. idles) in
+      let begun = frees_temporaries within idle in
+      let (level, others) = walks begun.is_walking (still_covers begun refl rest covers) in
+      (level,
+        arrive _ (begun ⊳ others) refl λ _ _ _ _ _ _ (_, idles, is_rest) used.
+          let (passes, resumes) = is_rest used in
+          (idles _ _ _ _ _ omega passes,
+            λ number. resumes_onward refl refl refl (λ _ _ is_part. is_part) (resumes number)))

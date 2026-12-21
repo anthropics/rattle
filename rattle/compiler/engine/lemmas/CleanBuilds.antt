@@ -1,165 +1,128 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What follows from the definition of a clean build. Nothing here mentions the store.
-from Rattle.engine.specs.Build use Build, CleanBuild, MatchesCleanBuild, run, start
-from Rattle.engine.specs.Lemmas.Tables use Has-cons, cons-≈-cons, swap-⊆, ≈_trans
-from Rattle.engine.specs.Table use Has, HasKey, IsMap, Table, here, there, ◌≈◌, ◌⊆◌
-from std.List use ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use sym, ◌∙◌, ◌≡◌
+-- How a schedule's counts, and a log's end, change with their lists.
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.engine.specs.Internal.Log use end_of, log_end
+from Rattle.engine.specs.Internal.Schedule use
+    Waiters, count, count_in, count_started, count_waits, one_if_some, one_if_started
+from RattleLemmas.Tests use if◌then◌else◌, ◌==◌
+from native.List use get_elem?, get_or, length, set
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, map, none as None, some as Some
+from std.Path use refl, ◌≡◌
 
-mod _ {K V : Type 0} where
-  IsMap-cons : (table : Table K V) (key : K) (value : V)
-      → IsMap table
-      → ¬ HasKey table key
-      → IsMap ((key, value) ∷ table)
-  IsMap-cons table key value is_map fresh k x y has_x has_y = elim (Has-cons has_x) [
-    | inl a ↦ elim (Has-cons has_y) [ inl b ↦ sym a.1 ∙ b.1 | inr b ↦ absurd (fresh (y, rw a.0 b)) ]
-    | inr a ↦ elim (Has-cons has_y) [
-      | inl b ↦ absurd (fresh (x, rw b.0 a))
-      | inr b ↦ is_map k x y a b
-    ]
-  ]
+pub count-nil : (slot : ℕ) → count slot [] ≡ 0
+unfolding count
+count-nil slot = refl
 
-mod _ {K V : Type 0} {can_set : K → V → Type 0} {computes : Table K V → K → V → Type 0}
-    {inputs : Table K V} where
-  pub CleanBuild-is_map :
-      {results : Table K V} → CleanBuild can_set computes inputs results → IsMap results
-  CleanBuild-is_map (start is_map _) = is_map
-  CleanBuild-is_map (run before fresh _ _) = IsMap-cons _ _ _ (CleanBuild-is_map before) fresh
+pub count-cons : (slot first : ℕ) (rest : List ℕ)
+    → count slot (first ∷ rest) ≡ (if slot == first then 1 else 0) + count slot rest
+unfolding count
+count-cons slot first rest = refl
 
-  pub CleanBuild-inputs :
-      {results : Table K V} → CleanBuild can_set computes inputs results → inputs ⊆ results
-  CleanBuild-inputs (start _ _) = λ _ _ has. has
-  CleanBuild-inputs (run before _ _ _) = λ k v has. there (CleanBuild-inputs before k v has)
+pub count-append : (slot : ℕ) (front back : List ℕ)
+    → count slot (front ++ back) ≡ count slot front + count slot back
+unfolding count
+count-append slot [] back = omega
+count-append slot (_ ∷ rest) back = omega (count-append slot rest back)
 
-  pub CleanBuild-allowed : {results : Table K V}
-      → CleanBuild can_set computes inputs results
-      → (key : K) (value : V) → Has inputs key value
-      → can_set key value
-  CleanBuild-allowed (start _ allowed) = allowed
-  CleanBuild-allowed (run before _ _ _) = CleanBuild-allowed before
+pub count-push : (slot : ℕ) (slots : List ℕ) (last : ℕ)
+    → count slot (slots ++ last ∷ []) ≡ count slot slots + (if slot == last then 1 else 0)
+unfolding count
+count-push slot slots last = omega (count-append slot slots [ last ])
 
-  CleanBuild-induction {ℓ} : {results : Table K V} (P : K → V → Type ℓ)
-      → ((key : K) (value : V) → Has inputs key value → P key value)
-      → ((reads : Table K V) (key : K) (value : V)
-          → ¬ HasKey inputs key
-          → computes reads key value
-          → ((k : K) (v : V) → Has reads k v → Has results k v × P k v)
-          → P key value)
-      → CleanBuild can_set computes inputs results
-      → (key : K) (value : V) → Has results key value
-      → P key value
-  CleanBuild-induction P input query (start _ _) = input
-  CleanBuild-induction P input query (run {reads} {key} {value} before fresh within computed) =
-      let earlier =
-        CleanBuild-induction P input
-          (λ r k v no_input c all.
-            query r k v no_input c λ k v has. (there (all k v has).0, (all k v has).1))
-          before in
-      let last =
-        query reads key value (λ has. fresh (has.0, CleanBuild-inputs before _ _ has.1)) computed
-          λ k v has. (there (within k v has), earlier k v (within k v has)) in
-      λ k v has. elim (Has-cons has) [
-        | inl same ↦ rw (← same.0, ← same.1) last
-        | inr later ↦ earlier k v later
-      ]
+pub counts-nil :
+    (slot : ℕ) → (one_if_started [] slot ≡ 0) × (count_waits slot [] ≡ 0) × (count_started [] ≡ 0)
+unfolding one_if_started count_waits count_started
+counts-nil slot = (refl, refl, refl)
 
-  -- A build that never used a key is as good with that key among its inputs.
-  CleanBuild-add_input : {results : Table K V} (new_key : K) (new_value : V) (more : Table K V)
-      → can_set new_key new_value
-      → more ≈ ((new_key, new_value) ∷ inputs)
-      → CleanBuild can_set computes inputs results
-      → ¬ HasKey results new_key
-      → (all : Table K V) × CleanBuild can_set computes more all
-        × (all ≈ ((new_key, new_value) ∷ results))
-  CleanBuild-add_input new_key new_value more new_allowed same (start is_map allowed) unused =
-      let more_is_map : IsMap more = λ k x y a b.
-        IsMap-cons inputs new_key new_value is_map unused k x y (same.0 k x a) (same.0 k y b) in
-      (more,
-        start more_is_map λ k v has. elim (Has-cons (same.0 k v has)) [
-          | inl e ↦ rw (← e.0, ← e.1) new_allowed
-          | inr old ↦ allowed k v old
-        ],
-        same)
-  CleanBuild-add_input new_key new_value more new_allowed same
-        (run {results} {key} {value} before fresh within computed) unused =
-      let (all, build, all_same) =
-        CleanBuild-add_input new_key new_value more new_allowed same before
-          λ has. unused (has.0, there has.1) in
-      let still_fresh : ¬ HasKey all key = λ has. elim (Has-cons (all_same.0 _ _ has.1)) [
-        | inl e ↦ unused (value, rw e.0 here)
-        | inr old ↦ fresh (has.0, old)
-      ] in
-      ((key, value) ∷ all,
-        run build still_fresh (λ k v has. all_same.1 k v (there (within k v has))) computed,
-        ≈_trans _ _ _ (cons-≈-cons key value _ _ all_same)
-          (swap-⊆ key new_key value new_value results, swap-⊆ new_key key new_value value results))
+pub counts-bounds : (waiters : List Waiters) (slot : ℕ)
+    → (one_if_started waiters slot ≤ 1)
+      × (one_if_started waiters slot ≤ count_started waiters)
+      × (count_started waiters ≤ length waiters)
+      × ((slot < length waiters) ⊎ (one_if_started waiters slot ≡ 0))
+unfolding one_if_started count_started
+counts-bounds [] slot = grind_qf
+counts-bounds (None ∷ rest) zero = grind_qf (counts-bounds rest 0)
+counts-bounds (Some _ ∷ rest) zero = grind_qf (counts-bounds rest 0)
+counts-bounds (None ∷ rest) (suc slot) = grind_qf (counts-bounds rest slot)
+counts-bounds (Some _ ∷ rest) (suc slot) = grind_qf (counts-bounds rest slot)
 
-mod _ {K V : Type 0} (can_set : K → V → Type 0) (computes : Table K V → K → V → Type 0)
-    (build : Build K V) (clean : MatchesCleanBuild can_set computes build) where
-  pub results_are_map : IsMap build.results
-  results_are_map key x y a b =
-      CleanBuild-is_map clean.1 key x y (clean.2.1 key x a) (clean.2.1 key y b)
+pub counts-push : (waiters : List Waiters) (slot : ℕ)
+    → (one_if_started (waiters ++ None ∷ []) slot ≡ one_if_started waiters slot)
+      × (count_waits slot (waiters ++ None ∷ []) ≡ count_waits slot waiters)
+      × (count_started (waiters ++ None ∷ []) ≡ count_started waiters)
+unfolding one_if_started count_waits count_started
+counts-push waiters slot = (started waiters slot, (totals waiters).0, (totals waiters).1)
+  where
+    started : (waiters : List Waiters) (slot : ℕ)
+        → one_if_started (waiters ++ None ∷ []) slot ≡ one_if_started waiters slot
+    started [] zero = refl
+    started [] (suc _) = refl
+    started (_ ∷ _) zero = refl
+    started (_ ∷ rest) (suc slot) = started rest slot
 
-  pub inputs_are_results : build.inputs ⊆ build.results
-  inputs_are_results key value has = clean.2.0 key value (CleanBuild-inputs clean.1 key value has)
+    totals : (waiters : List Waiters)
+        → (count_waits slot (waiters ++ None ∷ []) ≡ count_waits slot waiters)
+          × (count_started (waiters ++ None ∷ []) ≡ count_started waiters)
+    totals [] = (refl, refl)
+    totals (_ ∷ rest) = grind_qf (totals rest)
 
-  -- What holds of the inputs, and passes from a query's reads to its value, holds of every result.
-  pub results_induction {ℓ} : (P : K → V → Type ℓ)
-      → ((key : K) (value : V) → Has build.inputs key value → can_set key value → P key value)
-      → ((reads : Table K V) (key : K) (value : V)
-          → ¬ HasKey build.inputs key
-          → computes reads key value
-          → reads ⊆ build.results
-          → ((k : K) (v : V) → Has reads k v → P k v)
-          → P key value)
-      → (key : K) (value : V) → Has build.results key value
-      → P key value
-  results_induction P input query key value has =
-      CleanBuild-induction P
-        (λ k v is_input. input k v is_input (CleanBuild-allowed clean.1 k v is_input))
-        (λ reads k v no_input computed all.
-          query reads k v no_input computed (λ k v has. clean.2.0 k v (all k v has).0)
-            λ k v has. (all k v has).1)
-        clean.1 key value (clean.2.1 key value has)
+started-set : (waiters : List Waiters) (index : ℕ) (old new : Waiters) (slot : ℕ)
+    → get_elem? waiters index ≡ Some old
+    → (one_if_started waiters index ≡ one_if_some old)
+      × (one_if_started (set waiters index new) slot
+          ≡ (if slot == index then one_if_some new else one_if_started waiters slot))
+unfolding one_if_started
+started-set [] index old new slot read = absurd cc
+started-set (_ ∷ _) zero old new zero read = grind_qf
+started-set (_ ∷ _) zero old new (suc slot) read = grind_qf
+started-set (_ ∷ rest) (suc index) old new zero read =
+    grind_qf (started-set rest index old new 0 read)
+started-set (_ ∷ rest) (suc index) old new (suc slot) read =
+    grind_qf (started-set rest index old new slot read)
 
-  -- Every result is an input, or meets its query's contract for reads that are themselves results.
-  pub results_are_computed : (key : K) (value : V)
-      → Has build.results key value
-      → Has build.inputs key value × can_set key value
-        ⊎ ((reads : Table K V) × (reads ⊆ build.results) × computes reads key value)
-  results_are_computed =
-      results_induction
-        (λ key value.
-          Has build.inputs key value × can_set key value
-          ⊎ ((reads : Table K V) × (reads ⊆ build.results) × computes reads key value))
-        (λ _ _ is_input allowed. inl (is_input, allowed))
-        λ reads _ _ _ computed within _. inr (reads, within, computed)
+totals-set : (waiters : List Waiters) (index : ℕ) (old new : Waiters) (slot : ℕ)
+    → get_elem? waiters index ≡ Some old
+    → (count_waits slot (set waiters index new) + count_in slot old
+        ≡ count_waits slot waiters + count_in slot new)
+      × (count_started (set waiters index new) + one_if_some old
+          ≡ count_started waiters + one_if_some new)
+unfolding count_waits count_started
+totals-set [] index old new slot read = absurd cc
+totals-set (_ ∷ _) zero old new slot read = grind_qf
+totals-set (_ ∷ rest) (suc index) old new slot read =
+    grind_qf (totals-set rest index old new slot read)
 
-  pub MatchesCleanBuild-run : (new : Build K V) (reads : Table K V) (key : K) (value : V)
-      → ¬ HasKey build.results key
-      → reads ⊆ build.results
-      → computes reads key value
-      → new.inputs ≡ build.inputs
-      → ((key, value) ∷ build.results) ≈ new.results
-      → MatchesCleanBuild can_set computes new
-  MatchesCleanBuild-run new reads key value fresh within computed inputs results =
-      ((key, value) ∷ clean.0,
-        rw inputs (
-          run clean.1 (λ has. fresh (has.0, clean.2.0 _ _ has.1))
-            (λ k v has. clean.2.1 k v (within k v has)) computed),
-        ≈_trans _ _ _ (cons-≈-cons key value _ _ clean.2) results)
+-- What replacing one list of waiters does to each count.
+pub counts-set : (waiters : List Waiters) (index : ℕ) (old new : Waiters) (slot : ℕ)
+    → get_elem? waiters index ≡ Some old
+    → ((one_if_started waiters index ≡ one_if_some old)
+        × (one_if_started (set waiters index new) slot
+            ≡ (if slot == index then one_if_some new else one_if_started waiters slot)))
+      × (count_waits slot (set waiters index new) + count_in slot old
+          ≡ count_waits slot waiters + count_in slot new)
+      × (count_started (set waiters index new) + one_if_some old
+          ≡ count_started waiters + one_if_some new)
+counts-set waiters index old new slot read =
+    let (waits, total) = totals-set waiters index old new slot read in
+    (started-set waiters index old new slot read, waits, total)
 
-  pub MatchesCleanBuild-add_input : (new : Build K V) (key : K) (value : V)
-      → ¬ HasKey build.results key
-      → can_set key value
-      → ((key, value) ∷ build.inputs) ≈ new.inputs
-      → ((key, value) ∷ build.results) ≈ new.results
-      → MatchesCleanBuild can_set computes new
-  MatchesCleanBuild-add_input new key value fresh allowed inputs results =
-      let (all, added, same) =
-        CleanBuild-add_input key value new.inputs allowed (inputs.1, inputs.0) clean.1
-          λ has. fresh (has.0, clean.2.0 _ _ has.1) in
-      (all, added, ≈_trans _ _ _ same (≈_trans _ _ _ (cons-≈-cons key value _ _ clean.2) results))
+pub below_end :
+    (slots : List ℕ) (index : ℕ) → index < length slots → get_or slots index 0 < end_of slots
+unfolding end_of
+below_end [] index inside = absurd omega
+below_end (_ ∷ _) zero inside = omega
+below_end (_ ∷ rest) (suc index) inside = omega (below_end rest index omega)
+
+pub log_end-push : (log : Option (List ℕ)) (slot : ℕ)
+    → log_end (map (λ slots. slots ++ slot ∷ []) log) ≤ max (slot + 1) (log_end log)
+unfolding end_of
+log_end-push None slot = omega
+log_end-push (Some slots) slot = in_list slots
+  where
+    in_list : (slots : List ℕ) → end_of (slots ++ slot ∷ []) ≤ max (slot + 1) (end_of slots)
+    in_list [] = omega
+    in_list (_ ∷ rest) = omega (in_list rest)

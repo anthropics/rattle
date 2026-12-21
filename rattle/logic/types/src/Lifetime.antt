@@ -1,54 +1,40 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas about `ownership/src/Lifetime.antt`.
-from Prim.Native.Nat use ℕ
-from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
-from std.List use [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ap, refl, subst, ◌≡◌
+-- What proofs need about `ownership/src/Marking.antt`.
 
-pub ⊑_refl : {α : Lifetime} → α ⊑ α
-⊑_refl = record { atoms = λ a h. h }
+mod Marking {𝓁} where
+from RattleOwnership.Formula {𝓁} use Formula
+from RattleOwnership.Marking {𝓁} use
+    Asks, Follows, Has, IsThreadless, Known, Marker, Rules, Threadless, Turn, part_at
+from RattleOwnership.Name {𝓁} use Name, a_mark, datum
+from RattleOwnership.Needs use Mark
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Option use none, some
 
-pub ⊑_child : {a : ℕ} {α β : Lifetime} → α ⊑ β → (a ∷ α) ⊑ (a ∷ β)
-⊑_child p = record { atoms = λ b. elim [ inl e ↦ inl e | inr h ↦ inr (p.atoms b h) ] }
+-- ---- Rules
 
-pub meet_left : (α β : Lifetime) → meet α β ⊑ α
-unfolding meet
-meet_left [] β = ⊑_static
-meet_left (a ∷ α) β = ⊑_child (meet_left α β)
+abbrev pub shareable : Name
+shareable = datum (a_mark (record { is_send = false; is_sync = true }))
 
-pub meet_right : (α β : Lifetime) → meet α β ⊑ β
-unfolding meet
-meet_right [] β = ⊑_refl
-meet_right (a ∷ α) β = ⊑_trans ⊑_parent (meet_right α β)
+abbrev pub FollowsEach : (Name → Mark) → Rules → Type (𝓁 + 1)
+FollowsEach _ [] = Unit {𝓁 + 1}
+FollowsEach mark (first ∷ rest) = Follows mark first.0 first.1 × FollowsEach mark rest
 
-pub ⊑_meet : {κ α β : Lifetime} → κ ⊑ α → κ ⊑ β → κ ⊑ meet α β
-unfolding meet
-⊑_meet {α = []} p q = q
-⊑_meet {α = a ∷ rest} p q = record {
-  atoms = λ b. elim [
-    | inl e ↦ p.atoms b (inl e)
-    | inr h ↦ (⊑_meet {α = rest} (⊑_trans p ⊑_parent) q).atoms b h
-  ];
-}
+-- ---- What a rule owes
 
--- The same as `meet`, for where it has to compute.
-pub append_is_meet : (α β : Lifetime) → meet α β ≡ α ++ β
-unfolding meet
-append_is_meet [] β = refl
-append_is_meet (a ∷ α) β = ap (λ rest. a ∷ rest) (append_is_meet α β)
+mod _ {relied_on : Rules} (K : Known relied_on) where
+  abbrev pub HasEach : Name → List (Marker × List Turn) → Type 0
+  HasEach _ [] = Unit {0}
+  HasEach a (first ∷ rest) = (Has K) first.0 (part_at first.1 a) × HasEach a rest
 
-pub append_left : (α β : Lifetime) → (α ++ β) ⊑ α
-append_left α β = subst (λ κ. κ ⊑ α) (append_is_meet α β) (meet_left α β)
+  abbrev pub Meets : Name → Asks → Type 0
+  Meets _ none = ⊥
+  Meets a (some each) = HasEach a each
 
-pub append_right : (α β : Lifetime) → (α ++ β) ⊑ β
-append_right α β = subst (λ κ. κ ⊑ β) (append_is_meet α β) (meet_right α β)
+  pub threadless : (P : Formula) → (IsThreadless K) P → (Threadless K) P
+  threadless _ it = record { is = it }
 
-pub ⊑_append : {κ α β : Lifetime} → κ ⊑ α → κ ⊑ β → κ ⊑ (α ++ β)
-⊑_append {κ} {α} {β} p q = subst (λ γ. κ ⊑ γ) (append_is_meet α β) (⊑_meet p q)
-
-pub append_mono : {α β : Lifetime} (Δ : Lifetime) → α ⊑ β → (Δ ++ α) ⊑ (Δ ++ β)
-append_mono {α} Δ p = ⊑_append (append_left Δ α) (⊑_trans (append_right Δ α) p)
+  pub is_threadless : (P : Formula) → (Threadless K) P → (IsThreadless K) P
+  is_threadless _ it = it.is

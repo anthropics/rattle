@@ -1,308 +1,467 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How two worlds that differ only in private blocks stand after a step.
+-- The laws of refinement with private blocks. A pass's proof needs only these.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleDenotation.Operations use Request, on_memory, plain
-from RattleDenotation.Program use Program
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, find_static, free_thread_local, load, store
-from RattleLanguage.Options use bind
-from RattleLanguage.Proofs.Options use All, bind_found, index_in_bounds, only_if_found
-from RattleLanguage.Target use Target
-from RattleLanguage.Value use BlockId, Byte, Pointer, no_provenance
-from RattleMachine.History use History
-from RattleMachine.Statics use Placement, initial_memory
-from RattleMachine.World use World, perform_plain
-from RattleMemory.Memory use
-    Block, BlockKind, Memory, MemoryChoice, find_block, holds_static, is_stack, load_bytes,
-    pointer_into, store_bytes
-from RattleMemory.Proofs.Memory use IfDone
-from RattleMemory.Result use Result, done, impossible, required, undefined, ◌>>=◌
-from RattleMemory.ThreadLocals use cleanup
-from RattleMirOptimizer.Proofs.BlockIds.Renumbering use Reply, memory_reply, no_reply
-from RattleMirOptimizer.Proofs.BlockIds.Statics use IsFixed, Placed, statics_are_fixed
-from RattleMirOptimizer.Proofs.Hiding.Fixed use fixed_operation
-from RattleMirOptimizer.Proofs.Hiding.Memories use
-    After, KeepsPrivate, SameButPrivate, any_load, in_target, same_find, same_operation
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Operations use Builtin, BuiltinAnswer, Call, Op, on_memory
+from RattleLanguage.Bytes use Bytes, range
+from RattleLanguage.MemoryOp use allocate_stack, free_stack, load, store
+from RattleLanguage.Value use BlockId, Byte, Pointer
+from RattleMemory.Memory use pointer_into
+from RattleMirOptimizer.Proofs.BlockIds.Renumbering use reply
 from RattleMirOptimizer.Proofs.Hiding.Relation use
-    IsWithin, Known, KnowsBytes, KnowsMemoryOp, KnowsPointer, KnowsReply, ends_storage
-from RattleMirOptimizer.Proofs.Hiding.Tidy use Tidy
-from RattleMirOptimizer.Proofs.Lists use found_below
-from RattleMirOptimizer.Proofs.Programs.Histories use
-    Mirrors, both_done, mirrors_bind, source_undefined, target_impossible
-from RattleMirOptimizer.Proofs.Refinement.Relation use is_optional
-from native.Bool use eqb, ltb
-from native.List use get_elem?, length
-from std.Bool use Bool, false, false≢true, true, ◌&&◌
-from std.List use [], ◌∷◌
-from std.Logic use inl
-from std.Option use Option, none, none-ne-some, some, some-injective
+    Agrees, Carries, Grows, Held, Hides, Keeps, Known, KnowsBytes, KnowsOperation, KnowsReply,
+    Private, Recalls, Relation, Secrets, Stored, both_abort, both_act, both_call, both_choose,
+    both_free, both_hide, both_load, both_return, both_store, both_write, fresh, holding, knowing,
+    read_private, repeats_for_call, source_acts, source_calls, source_chooses, source_faults,
+    source_frees, source_loads, source_reloads, source_stores, source_stores_nothing, source_takes,
+    source_writes, stored_after
+from RattleMirOptimizer.Proofs.Refinement use then, will_abort_then
+from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Root, Setting, is_optional
+from RattleTrees.Node use Arity, Choice, choose, fault, fin, op, ret, ◌⊕◌
+from RattleTrees.Proofs.Tree use again, bind_assoc, iterate_unfold, root-bind, root-node
+from RattleTrees.Tree use iterate, node, pure, root, ◌>>=◌
+from native.Bool use eqb-eq-false_iff, eqb-eq-true_iff
+from std.Bool use cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub with_memory : World → Memory → World
-with_memory world memory = record world { memory = memory }
+abbrev pub Either : {A B C D : Type 0} → Relation A B → Relation C D → Relation (A ⊎ C) (B ⊎ D)
+Either Again _ now (inl a) (inl b) = Again now a b
+Either _ Done now (inr c) (inr d) = Done now c d
+Either _ _ _ _ _ = ⊥
 
--- The second world has this memory, and both began with `known` and `before`.
-pub record Later (known : Known) (before : Memory) (target source : World) : Type 0 where
-  pub same_rest : source ≡ with_memory target source.memory
-  pub more : Known
-  pub within : IsWithin known more
-  pub only_new : (id : BlockId) → id < length before → more.has id ≡ known.has id
-  pub same : SameButPrivate more target.memory source.memory
-  pub keeps : KeepsPrivate known before source.memory
-  pub tidy : Tidy more target.history
+-- The first's blocks, and then the second's.
+abbrev pub beside : Private → Private → Private
+beside first second id = elim (first id) [ some contents ↦ some contents | none ↦ second id ]
 
-abbrev pub EndsBlock : Request → Type 0
-EndsBlock (plain o) = ends_storage o ≡ true
-EndsBlock _ = ⊥
+-- Code can't name them, and they aren't its own.
+abbrev pub AreApart : Private → Secrets → Type 0
+AreApart others now =
+    (id : BlockId) (contents : Held)
+    → others id ≡ some contents
+    → (now.known.has id ≡ false) × (now.own id ≡ none)
 
-mod _ {known : Known} {target source : Memory} (same : SameButPrivate known target source) where
-  -- A test of a block that doesn't look at what it holds.
-  pub same_test : {A : Type 0} (id : BlockId) (f : Block → Option A)
-      → ((b : Block) (contents : ℕ → Byte) → f (record b { contents = contents }) ≡ f b)
-      → bind (get_elem? target id) f ≡ bind (get_elem? source id) f
-  same_test id f blind = by_blocks _ _ refl refl
+pub in_first : (first second : Private) (id : BlockId) (contents : Held)
+    → first id ≡ some contents
+    → beside first second id ≡ some contents
+in_first first second id _ p = λ i. elim (p i) [ some it ↦ some it | none ↦ second id ]
+
+pub in_second :
+    (first second : Private) (id : BlockId) → first id ≡ none → beside first second id ≡ second id
+in_second first second id p = λ i. elim (p i) [ some it ↦ some it | none ↦ second id ]
+
+pub in_neither : (first second : Private) (id : BlockId)
+    → beside first second id ≡ none
+    → (first id ≡ none) × (second id ≡ none)
+in_neither first second id p = by_cases (first id) refl
+  where
+    by_cases : (found : Option Held) → first id ≡ found → (first id ≡ none) × (second id ≡ none)
+    by_cases none q = (q, sym (in_second first second id q) ∙ p)
+    by_cases (some it) q = absurd (none-ne-some it (sym p ∙ in_first first second id it q))
+
+pub holding-same :
+    (id : BlockId) (contents : Held) (own : Private) → holding id contents own id ≡ some contents
+holding-same id contents own = λ i. cond ((eqb-eq-true_iff id id).1 refl i) (some contents) (own id)
+
+pub holding-other : (id other : BlockId) (contents : Held) (own : Private)
+    → ¬ (other ≡ id)
+    → holding id contents own other ≡ own other
+holding-other id other contents own differs =
+    λ i. cond ((eqb-eq-false_iff other id).1 differs i) (some contents) (own other)
+
+mod _ {setting : Setting} {A B : Type 0} {Q : Relation A B} {R : Relation (Code A) (Code B)} where
+  pub keeps_at : {now : Secrets} {n n' : Root A} {m m' : Root B}
+      → n' ≡ n
+      → m' ≡ m
+      → Keeps setting Q R now n m
+      → Keeps setting Q R now n' m'
+  keeps_at {now} {n} {m'} p q h =
+      subst (λ it. Keeps setting Q R now it m') (sym p) (subst (Keeps setting Q R now n) (sym q) h)
+
+mod _ {setting : Setting} {A B : Type 0} {Q : Relation A B} {R : Relation (Code A) (Code B)} where
+  pub keeps_weaken :
+      {now : Secrets} {Q' : Relation A B} {R' : Relation (Code A) (Code B)} {n : Root A}
+      {m : Root B}
+      → ((it : Secrets) (a : A) (b : B) → Q it a b → Q' it a b)
+      → ((it : Secrets) (t : Code A) (s : Code B) → R it t s → R' it t s)
+      → Keeps setting Q R now n m
+      → Keeps setting Q' R' now n m
+  keeps_weaken _ _ (source_faults w n) = source_faults w n
+  keeps_weaken f _ (both_return w a b q) = both_return w a b (f w a b q)
+  keeps_weaken _ g (both_act w o t s k h) =
+      both_act w o t s k λ more x p q e y. g _ _ _ (h more x p q e y)
+  keeps_weaken _ g (both_choose w i j t s pick h) = both_choose w i j t s pick λ x. g _ _ _ (h x)
+  keeps_weaken _ g (both_call w i j t s r k h) =
+      both_call w i j t s r k λ more x p q. g _ _ _ (h more x p q)
+  keeps_weaken _ g (repeats_for_call w i t old s h) =
+      repeats_for_call w i t old s λ x. g _ _ _ (h x)
+  keeps_weaken _ _ (both_abort w i t kind s h) = both_abort w i t kind s h
+  keeps_weaken f g (source_chooses w n i s c h) = source_chooses w n i s c (keeps_weaken f g h)
+  keeps_weaken f g (source_acts w n o s p k h) =
+      source_acts w n o s p k λ more x a b e y. keeps_weaken f g (h more x a b e y)
+  keeps_weaken f g (source_calls w n i s h) = source_calls w n i s (keeps_weaken f g h)
+  keeps_weaken f g (source_takes w n i body s p h) =
+      source_takes w n i body s p (keeps_weaken f g h)
+  keeps_weaken f g (source_frees w n p size s h) = source_frees w n p size s (keeps_weaken f g h)
+  keeps_weaken f g (source_reloads w n p size align c s r h) =
+      source_reloads w n p size align c s r λ y. keeps_weaken f g (h y)
+  keeps_weaken f g (source_stores_nothing w n p align bytes s h) =
+      source_stores_nothing w n p align bytes s (keeps_weaken f g h)
+  keeps_weaken _ g (both_hide w size align t s h) =
+      both_hide w size align t s λ id address p q y. g _ _ _ (h id address p q y)
+  keeps_weaken _ g (both_free w p size t s h) = both_free w p size t s (g _ _ _ h)
+  keeps_weaken f g (source_loads w n id c address size align s p h) =
+      source_loads w n id c address size align s p λ y. keeps_weaken f g (h y)
+  keeps_weaken f g (source_stores w n id c address size align bytes s p h) =
+      source_stores w n id c address size align bytes s p (keeps_weaken f g h)
+  keeps_weaken _ g (both_load w id c address size align t s p q h) =
+      both_load w id c address size align t s p q λ y. g _ _ _ (h y)
+  keeps_weaken _ g (both_store w id c address size align bytes t s p k h) =
+      both_store w id c address size align bytes t s p k (g _ _ _ h)
+
+  pub keeps_then :
+      {now : Secrets} {C D : Type 0} {Q' : Relation C D} {R' : Relation (Code C) (Code D)}
+      {n : Root A} {m : Root B} (f : A → Code C) (g : B → Code D)
+      → ((it : Secrets) (a : A) (b : B)
+          → Q it a b
+          → Keeps setting Q' R' it (root (f a)) (root (g b)))
+      → ((it : Secrets) (t : Code A) (s : Code B) → R it t s → R' it (t >>= f) (s >>= g))
+      → Keeps setting Q R now n m
+      → Keeps setting Q' R' now (then n f) (then m g)
+  keeps_then _ _ _ _ (source_faults w _) = source_faults w _
+  keeps_then _ _ ends _ (both_return w a b q) = ends w a b q
+  keeps_then _ _ _ next (both_act w o _ _ k h) =
+      both_act w o _ _ k λ more x p q e y. next _ _ _ (h more x p q e y)
+  keeps_then _ _ _ next (both_choose w i j _ _ pick h) =
+      both_choose w i j _ _ pick λ x. next _ _ _ (h x)
+  keeps_then _ _ _ next (both_call w i j _ _ r k h) =
+      both_call w i j _ _ r k λ more x p q. next _ _ _ (h more x p q)
+  keeps_then {R'} f g _ next (repeats_for_call w i t old s h) =
+      repeats_for_call w i _ old _
+        λ x. subst (R' w (t x >>= f)) (bind_assoc (setting.enters old) s g) (next _ _ _ (h x))
+  keeps_then f _ _ _ (both_abort w i t kind _ h) =
+      both_abort w i _ kind _ λ c. will_abort_then (t c) f (h c)
+  keeps_then f g ends next (source_chooses w _ i s c h) =
+      source_chooses w _ i _ c (keeps_at refl (root-bind (s c) g) (keeps_then f g ends next h))
+  keeps_then f g ends next (source_acts w _ o s p k h) = source_acts w _ o _ p k λ more x a b e y.
+      keeps_at refl (root-bind (s x) g) (keeps_then f g ends next (h more x a b e y))
+  keeps_then f g ends next (source_calls w _ i s h) = source_calls w _ i _ (
+      keeps_at refl (ap root (sym (bind_assoc (setting.enters i) s g)) ∙ root-bind _ g)
+        (keeps_then f g ends next h))
+  keeps_then f g ends next (source_takes w _ i body s p h) = source_takes w _ i body _ p (
+      keeps_at refl (ap root (sym (bind_assoc body s g)) ∙ root-bind _ g)
+        (keeps_then f g ends next h))
+  keeps_then f g ends next (source_frees w _ p size s h) =
+      source_frees w _ p size _ (keeps_at refl (root-bind (s tt) g) (keeps_then f g ends next h))
+  keeps_then f g ends next (source_reloads w _ p size align c s r h) =
+      source_reloads w _ p size align c _ r λ y.
+        keeps_at refl (root-bind (s (read_private c p.address size)) g)
+          (keeps_then f g ends next (h y))
+  keeps_then f g ends next (source_stores_nothing w _ p align bytes s h) =
+      source_stores_nothing w _ p align bytes _
+        (keeps_at refl (root-bind (s tt) g) (keeps_then f g ends next h))
+  keeps_then _ _ _ next (both_hide w size align _ _ h) =
+      both_hide w size align _ _ λ id address p q y. next _ _ _ (h id address p q y)
+  keeps_then _ _ _ next (both_free w p size _ _ h) = both_free w p size _ _ (next _ _ _ h)
+  keeps_then f g ends next (source_loads w _ id c address size align s p h) =
+      source_loads w _ id c address size align _ p λ y.
+        keeps_at refl (root-bind (s (read_private c.source address size)) g)
+          (keeps_then f g ends next (h y))
+  keeps_then f g ends next (source_stores w _ id c address size align bytes s p h) =
+      source_stores w _ id c address size align bytes _ p
+        (keeps_at refl (root-bind (s tt) g) (keeps_then f g ends next h))
+  keeps_then _ _ _ next (both_load w id c address size align _ _ p q h) =
+      both_load w id c address size align _ _ p q λ y. next _ _ _ (h y)
+  keeps_then _ _ _ next (both_store w id c address size align bytes _ _ p k h) =
+      both_store w id c address size align bytes _ _ p k (next _ _ _ h)
+
+abbrev Answered : (now : Secrets) (o : (Op ⊕ Call).Operation) → Option Stored → Type 0
+Answered now o stored =
+    (more : Known) × (answer : (Op ⊕ Call).Answer o) × Grows now more
+    × KnowsReply more (reply o answer)
+    × Carries stored more
+
+mod _ {setting : Setting} {A B : Type 0} {Q : Relation A B} {now : Secrets} where
+  -- One step, to any of a family of refinements.
+  pub by_one_step :
+      {I : Type 0} {w : I → Secrets} {t : I → Code A} {s : I → Code B} {target : Code A}
+      {source : Code B} {n : Root A} {m : Root B}
+      → ((i : I) → Hides setting Q (w i) (t i) (s i))
+      → root target ≡ n
+      → root source ≡ m
+      → ((R : Relation (Code A) (Code B))
+          → ((i : I) → R (w i) (t i) (s i))
+          → ((i : I) → Keeps setting Q R (w i) (root (t i)) (root (s i)))
+          → Keeps setting Q R now n m)
+      → Hides setting Q now target source
+  by_one_step {I} {target} {source} h p q first = record {
+    Related = R;
+    start = inl (refl, refl, refl);
+    keeps = keeps;
+  }
     where
-      by_blocks : (a b : Option Block)
-          → get_elem? target id ≡ a
-          → get_elem? source id ≡ b
-          → bind a f ≡ bind b f
-      by_blocks none none _ _ = refl
-      by_blocks (some a) (some b) p q = ap f (same.each id a b p q).0 ∙ blind b a.contents
-      by_blocks none (some b) p q =
-          let (new, r) = in_target same id b q in absurd (none-ne-some new (sym p ∙ r))
-      by_blocks (some a) none p q =
-          let (old, r) =
-            found_below source id (omega only (index_in_bounds target id a p, same.same_count)) in
-          absurd (none-ne-some old (sym q ∙ r))
+      R : Relation (Code A) (Code B)
+      R it t s = ((it ≡ now) × (t ≡ target) × (s ≡ source)) ⊎ ((i : I) × (h i).Related it t s)
 
-  abbrev pub unchanged : (w : World) (h : History)
-      → Tidy known h
-      → Later known source
-          (record w { memory = target; history = h })
-          (record w { memory = source; history = h })
-  unchanged _ _ tidy = record {
-    same_rest = refl;
-    more = known;
-    within = λ _ p. p;
-    only_new = λ _ _. refl;
-    same = same;
-    keeps = λ _ _ _ p. p;
-    tidy = tidy;
+      later : (i : I) (it : Secrets) (t : Code A) (s : Code B)
+          → (h i).Related it t s
+          → Keeps setting Q R it (root t) (root s)
+      later i it t s r = keeps_weaken (λ _ _ _ x. x) (λ _ _ _ x. inr (i, x)) ((h i).keeps it t s r)
+
+      keeps : (it : Secrets) (t : Code A) (s : Code B)
+          → R it t s
+          → Keeps setting Q R it (root t) (root s)
+      keeps _ t s (inl (e, a, b)) =
+          subst (λ it. Keeps setting Q R it (root t) (root s)) (sym e)
+            (keeps_at (ap root a ∙ p) (ap root b ∙ q)
+              (first R (λ i. inr (i, (h i).start)) λ i. later i _ _ _ (h i).start))
+      keeps it t s (inr (i, r)) = later i it t s r
+
+  pub hides_at : {t t' : Code A} {s s' : Code B}
+      → t' ≡ t
+      → s' ≡ s
+      → Hides setting Q now t s
+      → Hides setting Q now t' s'
+  hides_at {t} {s'} p q h =
+      subst (λ it. Hides setting Q now it s') (sym p) (subst (Hides setting Q now t) (sym q) h)
+
+  pub hides_weaken : {Q' : Relation A B} {t : Code A} {s : Code B}
+      → ((it : Secrets) (a : A) (b : B) → Q it a b → Q' it a b)
+      → Hides setting Q now t s
+      → Hides setting Q' now t s
+  hides_weaken results h = record {
+    Related = h.Related;
+    start = h.start;
+    keeps = λ it t s r. keeps_weaken results (λ _ _ _ x. x) (h.keeps it t s r);
   }
 
-  pub both_store : (chip : Target) (pointer : Pointer) (size align : ℕ) (bytes : Bytes)
-      → KnowsPointer known pointer × KnowsBytes known bytes
-      → Mirrors
-          (λ (a b : Memory). After chip same {A = Unit {0}} (λ _. no_reply) (tt, a) (tt, b))
-          (store_bytes target pointer size align bytes)
-          (store_bytes source pointer size align bytes)
-  both_store chip pointer size align bytes knows =
-      unwrapped _ _ (same_operation chip same (store pointer size align bytes) tt (inl knows))
+  pub hides_fault : {t : Code A} → Hides setting Q now t (node fault)
+  hides_fault = record {
+    Related = λ _ _ s. root s ≡ fault;
+    start = root-node _;
+    keeps = λ it _ _ p. keeps_at refl p (source_faults it _);
+  }
+
+  pub hides_pure : (a : A) (b : B) → Q now a b → Hides setting Q now (pure a) (pure b)
+  hides_pure a b q = record {
+    Related = λ it t s. (root t ≡ ret a) × (root s ≡ ret b) × Q it a b;
+    start = (root-node _, root-node _, q);
+    keeps = λ it _ _ p. keeps_at p.0 p.1 (both_return it a b p.2);
+  }
+
+  pub hides_bind :
+      {C D : Type 0} {Q' : Relation C D} {t : Code A} {s : Code B} {f : A → Code C} {g : B → Code D}
+      → Hides setting Q now t s
+      → ((it : Secrets) (a : A) (b : B) → Q it a b → Hides setting Q' it (f a) (g b))
+      → Hides setting Q' now (t >>= f) (s >>= g)
+  hides_bind {C} {D} {Q'} {t} {s} {f} {g} first second = record {
+    Related = R;
+    start = inl (t, s, first.start, refl, refl);
+    keeps = keeps;
+  }
     where
-      unwrapped : {P : Unit {0} × Memory → Unit {0} × Memory → Type 0} (r r' : Result Memory)
-          → Mirrors P (r >>= λ it. done (tt, it)) (r' >>= λ it. done (tt, it))
-          → Mirrors (λ (a b : Memory). P (tt, a) (tt, b)) r r'
-      unwrapped _ undefined _ = source_undefined _
-      unwrapped impossible _ _ = target_impossible _
-      unwrapped (done a) (done b) (both_done _ _ it) = both_done a b it
-      unwrapped undefined (done _) never = elim never [ ]
-      unwrapped (done _) impossible never = elim never [ ]
-      unwrapped undefined impossible never = elim never [ ]
+      R : Relation (Code C) (Code D)
+      R it u v =
+          ((t : Code A) × (s : Code B) × first.Related it t s × (u ≡ (t >>= f)) × (v ≡ (s >>= g)))
+          ⊎ ((w : Secrets) × (a : A) × (b : B) × (q : Q w a b) × (second w a b q).Related it u v)
 
-abbrev pub later_still :
-    {known : Known} {m : Memory} {w v w' v' : World} (first : Later known m w v)
-    → Later first.more v.memory w' v'
-    → Later known m w' v'
-later_still {known} {m} {v} first second = record {
-  same_rest = second.same_rest;
-  more = second.more;
-  within = λ id p. second.within id (first.within id p);
-  only_new = λ id early. second.only_new id (remains id early _ refl) ∙ first.only_new id early;
-  same = second.same;
-  keeps = λ id contents p q.
-      second.keeps id contents (first.only_new id (index_in_bounds m id q.0 q.1) ∙ p)
-        (first.keeps id contents p q);
-  tidy = second.tidy;
-}
-  where
-    remains : (id : BlockId) → id < length m → (b : Bool) → known.has id ≡ b → id < length v.memory
-    remains id _ true p = first.same.exist id (first.within id p)
-    remains id early false p =
-        let (block, q) = found_below m id early in
-        let (kept, r, _) = first.keeps id block.contents p (block, q, refl) in
-        index_in_bounds v.memory id kept r
+      later : (w : Secrets) (a : A) (b : B) (q : Q w a b) (it : Secrets) (u : Code C) (v : Code D)
+          → (second w a b q).Related it u v
+          → Keeps setting Q' R it (root u) (root v)
+      later w a b q it u v r =
+          keeps_weaken (λ _ _ _ x. x) (λ _ _ _ x. inr (w, a, b, q, x))
+            ((second w a b q).keeps it u v r)
 
-abbrev pub Answer : {A : Type 0} → (A → Reply) → Known → Memory → A × World → A × World → Type 0
-Answer as_reply known m a b =
-    (a.0 ≡ b.0) × (it : Later known m a.1 b.1) × KnowsReply it.more (as_reply a.0)
+      keeps : (it : Secrets) (u : Code C) (v : Code D)
+          → R it u v
+          → Keeps setting Q' R it (root u) (root v)
+      keeps it _ _ (inl (t, s, r, p, q)) =
+          keeps_at (ap root p ∙ root-bind t f) (ap root q ∙ root-bind s g) (
+            keeps_then f g (λ w a b q. later w a b q w _ _ (second w a b q).start)
+              (λ _ t s r. inl (t, s, r, refl, refl)) (first.keeps it t s r))
+      keeps it u v (inr (w, a, b, q, r)) = later w a b q it u v r
 
-pub weaker : {A B : Type 0} {P Q : A → B → Type 0} {r : Result A} {r' : Result B}
-    → ((a : A) (b : B) → P a b → Q a b)
-    → Mirrors P r r'
-    → Mirrors Q r r'
-weaker _ (source_undefined _) = source_undefined _
-weaker _ (target_impossible _) = target_impossible _
-weaker f (both_done a b p) = both_done a b (f a b p)
-
--- What also holds of the first alone.
-pub with_own :
-    {A B : Type 0} {P : A → B → Type 0} {Q : A → A → Type 0} {r : Result A} {r' : Result B}
-    → Mirrors P r r'
-    → Mirrors Q r r
-    → Mirrors (λ a b. P a b × Q a a) r r'
-with_own (source_undefined _) _ = source_undefined _
-with_own (target_impossible _) _ = target_impossible _
-with_own (both_done a b p) (both_done _ _ q) = both_done a b (p, q)
-
-pub after_answer :
-    {A C D : Type 0} {Q : C → D → Type 0} (as_reply : A → Reply) {known : Known} {m : Memory}
-    {r r' : Result (A × World)}
-    → Mirrors (Answer as_reply known m) r r'
-    → (f : A × World → Result C) (g : A × World → Result D)
-    → ((a : A) (w : World) (m' : Memory) (it : Later known m w (with_memory w m'))
-        → KnowsReply it.more (as_reply a)
-        → Mirrors Q (f (a, w)) (g (a, with_memory w m')))
-    → Mirrors Q (r >>= f) (r' >>= g)
-after_answer {Q} _ first f g next = mirrors_bind first f g λ a b (same, it, replied).
-    subst (λ x. Mirrors Q (f a) (g x)) (λ i. (same i, sym it.same_rest i))
-      (next a.0 a.1 b.1.memory
-        (record {
-          same_rest = refl;
-          more = it.more;
-          within = it.within;
-          only_new = it.only_new;
-          same = it.same;
-          keeps = it.keeps;
-          tidy = it.tidy;
-        })
-        replied)
-
-mod _ {known : Known} {target source : Memory} (same : SameButPrivate known target source) where
-  pub same_cleanup : (me id : ℕ) (o : MemoryOp)
-      → bind (get_elem? target id) (cleanup me id) ≡ some o
-      → (bind (get_elem? source id) (cleanup me id) ≡ some o) × KnowsMemoryOp known o
-  same_cleanup me id o p =
-      let also = sym (same_test same id (cleanup me id) λ _ _. refl) ∙ p in
-      let (block, found, cleans) = bind_found (get_elem? source id) (cleanup me id) also in
-      let (new, has_new) = in_target same id block found in
-      (also, by_kind block block.kind ((same.each id new block has_new found).2) cleans)
+  pub hides_iterate :
+      {C D : Type 0} {Q' : Relation C D} (f : A → Code (A ⊎ C)) (g : B → Code (B ⊎ D))
+      → ((it : Secrets) (a : A) (b : B) → Q it a b → Hides setting (Either Q Q') it (f a) (g b))
+      → (a : A) (b : B) → Q now a b
+      → Hides setting Q' now (iterate f a) (iterate g b)
+  hides_iterate {C} {D} {Q'} f g body a b q = record {
+    Related = R;
+    start = start now a b q;
+    keeps = keeps;
+  }
     where
-      by_kind : (b : Block) (kind : BlockKind)
-          → (known.has id ≡ false → (is_stack kind ≡ true) × (b.exposed ≡ false))
-          → cleanup me id (record b { kind = kind }) ≡ some o
-          → KnowsMemoryOp known o
-      by_kind b (BlockKind.thread_local _ owner) private q =
-          let has : known.has id ≡ true = grind_qf only private in
-          subst (KnowsMemoryOp known)
-            (only_if_found (eqb owner me && b.live)
-              (free_thread_local (pointer_into id b.addresses.start) b.addresses.size) q).1
-            has
-      by_kind _ _ _ never = absurd (none-ne-some o never)
+      R : Relation (Code C) (Code D)
+      R it u v =
+          (w : Secrets) × (a : A) × (b : B) × (q : Q w a b) × (t : Code (A ⊎ C)) × (s : Code
+            (B ⊎ D))
+          × (body w a b q).Related it t s
+          × (u ≡ (t >>= again f))
+          × (v ≡ (s >>= again g))
 
-  pub optional_is_known :
-      (chip : Target) (me : ℕ) (w : World) (o : MemoryOp) (choice : MemoryChoice o)
-      (result : MemoryAnswer o × World)
-      → w.memory ≡ source
-      → is_optional (on_memory o) ≡ true
-      → KnowsMemoryOp known o
-      → perform_plain chip me o choice w ≡ done result
-      → KnowsReply known (memory_reply o result.0)
-  optional_is_known chip me w (load pointer size align) _ result is _ named performed =
-      any_load chip same pointer size align result.0 named
-        (ap (λ it. load_bytes it pointer size align) (sym is) ∙ by_load _ _ performed)
-    where
-      by_load : (r : Result Bytes) (h : Result History)
-          → (do
-            it ← ◌>>=◌ {B = Bytes × Memory} r λ bytes. done (bytes, w.memory)
-            history ← h
-            done (it.0, record w { memory = it.1; history = history }))
-            ≡ done result
-          → r ≡ done result.0
-      by_load (done bytes) (done _) p =
-          λ i. elim (p i) as (λ _. Result Bytes) [ done it ↦ done it.0 | _ ↦ done bytes ]
-      by_load (done _) undefined never = cc
-      by_load (done _) impossible never = cc
-      by_load undefined _ never = cc
-      by_load impossible _ never = cc
-  optional_is_known _ _ w (find_static id) _ result is _ _ performed =
-      by_found _
-        (λ it p.
-          (same_find same (holds_static id) (λ _ _. refl) not_on_stack).1 it
-            (ap (find_block (holds_static id) 0) (sym is) ∙ p))
-        performed
-    where
-      not_on_stack :
-          (b : Block) → is_stack b.kind ≡ true → b.exposed ≡ false → holds_static id b ≡ false
-      not_on_stack b p _ = by_kind b.kind p
-        where
-          by_kind : (kind : BlockKind)
-              → is_stack kind ≡ true
-              → holds_static id (record b { kind = kind }) ≡ false
-          by_kind BlockKind.stack _ = refl
-          by_kind _ never = absurd (false≢true never)
+      start : (w : Secrets) (a : A) (b : B) → Q w a b → R w (iterate f a) (iterate g b)
+      start w a b q =
+          (w, a, b, q, f a, g b, (body w a b q).start, iterate_unfold f a, iterate_unfold g b)
 
-      by_found : (found : Option (BlockId × Block))
-          → ((it : BlockId × Block) → found ≡ some it → known.has it.0 ≡ true)
-          → (do
-            it ←
-                ◌>>=◌ {B = Pointer × Memory}
-                  (required found)
-                  λ one. done (pointer_into one.0 one.1.addresses.start, w.memory)
-            done (it.0, record w { memory = it.1 }))
-            ≡ done result
-          → KnowsPointer known result.0
-      by_found (some it) has p =
-          let own = pointer_into it.0 it.1.addresses.start in
-          subst (KnowsPointer known) (λ i. elim (p i) as (λ _. Pointer) [ done x ↦ x.0 | _ ↦ own ])
-            (has it refl)
-      by_found none _ never = cc
-  optional_is_known _ _ _ _ _ _ _ never _ _ = absurd (false≢true never)
+      at_end : (w : Secrets) (x : A ⊎ C) (y : B ⊎ D)
+          → Either Q Q' w x y
+          → Keeps setting Q' R w (root (again f x)) (root (again g y))
+      at_end w (inl a) (inl b) q =
+          keeps_at (root-node _) (root-node _)
+            (both_choose w (fin 0) (fin 0) _ _ (λ c. c) λ _. start w a b q)
+      at_end w (inr c) (inr d) q = keeps_at (root-node _) (root-node _) (both_return w c d q)
+      at_end _ (inl _) (inr _) q = absurd q
+      at_end _ (inr _) (inl _) q = absurd q
 
-pub at_first :
-    (program : Program) (placement : Placement program.declarations.target) (memory : Memory)
-    → initial_memory program placement ≡ done memory
-    → (known : Known) × SameButPrivate known memory memory
-at_first program placement memory p =
-    let placed : Placed program placement (length program.statics) memory =
-      subst (λ it. IfDone it (Placed program placement (length program.statics))) p
-        (statics_are_fixed program placement) in
-    (known,
-      record {
-        same_count = refl;
-        exist = λ id q. omega only (known.is_below id q, placed.0);
-        each = λ id new old q r.
-            let equal = some-injective new old (sym q ∙ r) in
-            let has : known.has id ≡ true =
-              grind_qf only (index_in_bounds memory id old r, placed.0) in
-            (λ i. record (equal i) { contents = new.contents }, λ _. equal,
-              λ never. absurd (false≢true (sym never ∙ has)),
-              λ _. is_known old (element memory id old placed.1 r));
-      })
-  where
-    known : Known
-    known = record {
-      has = λ id. ltb id (length program.statics);
-      bound = length program.statics;
-      is_below = λ _ q. grind_qf only q;
-      stored = none;
-    }
+      keeps : (it : Secrets) (u : Code C) (v : Code D)
+          → R it u v
+          → Keeps setting Q' R it (root u) (root v)
+      keeps it _ _ (w, a, b, q, t, s, r, p, p') =
+          keeps_at (ap root p ∙ root-bind t (again f)) (ap root p' ∙ root-bind s (again g)) (
+            keeps_then (again f) (again g) at_end (λ _ t s r. (w, a, b, q, t, s, r, refl, refl))
+              ((body w a b q).keeps it t s r))
 
-    element : (blocks : Memory) (id : ℕ) (it : Block)
-        → All (IsFixed program placement) blocks
-        → get_elem? blocks id ≡ some it
-        → IsFixed program placement it
-    element [] _ it _ never = absurd (none-ne-some it never)
-    element (first ∷ _) zero it each q =
-        subst (IsFixed program placement) (some-injective first it q) each.0
-    element (_ ∷ rest) (suc id) it each q = element rest id it each.1 q
+  pub drop_choice : (arity : Arity) {t : Code A} (s : Choice arity → Code B) (choice : Choice arity)
+      → Hides setting Q now t (s choice)
+      → Hides setting Q now t (node (choose arity s))
+  drop_choice arity s choice h =
+      by_one_step (λ (_ : Unit {0}). h) refl (root-node _)
+        λ _ _ m. source_chooses now _ arity s choice (m tt)
 
-    is_known : (it : Block) → IsFixed program placement it → KnowsBytes known it.contents
-    is_known it fixed =
-        let nowhere : Pointer = record { address = 0; provenance = no_provenance } in
-        (fixed_operation known (inl (on_memory (store nowhere 0 0 it.contents))) λ f apart fixes.
-          (ap (λ bytes. inl (on_memory (store nowhere 0 0 bytes)))
-              (fixed f apart λ n early. fixes n (grind_qf only early)),
-            tt)).1
+  pub hiding : (size align : ℕ) (t : Pointer → Code A) (s : Pointer → Code B)
+      → ((id : BlockId) (address : ℕ)
+          → now.known.has id ≡ false
+          → now.own id ≡ none
+          → setting.Expects (allocate_stack size align) (pointer_into id address)
+          → Hides setting Q
+              (record now { own = holding id fresh now.own })
+              (t (pointer_into id address))
+              (s (pointer_into id address)))
+      → Hides setting Q now
+          (node (op (inl (on_memory (allocate_stack size align))) t))
+          (node (op (inl (on_memory (allocate_stack size align))) s))
+  hiding size align t s h =
+      by_one_step
+        {I = (id : BlockId) × (address : ℕ) × (now.known.has id ≡ false)
+          × (now.own id ≡ none)
+          × setting.Expects (allocate_stack size align) (pointer_into id address)}
+        {w = λ it. record now { own = holding it.0 fresh now.own }}
+        {t = λ it. t (pointer_into it.0 it.1)} {s = λ it. s (pointer_into it.0 it.1)}
+        (λ it. h it.0 it.1 it.2 it.3 it.4) (root-node _) (root-node _)
+        λ _ r _. both_hide now size align t s λ id address p q y. r (id, address, p, q, y)
+
+  pub freeing : (pointer : Pointer) (size : ℕ) (t : Unit {0} → Code A) (s : Unit {0} → Code B)
+      → Hides setting Q now (t tt) (s tt)
+      → Hides setting Q now
+          (node (op (inl (on_memory (free_stack pointer size))) t))
+          (node (op (inl (on_memory (free_stack pointer size))) s))
+  freeing pointer size t s h =
+      by_one_step (λ (_ : Unit {0}). h) (root-node _) (root-node _)
+        λ _ r _. both_free now pointer size t s (r tt)
+
+  pub loading :
+      (id : BlockId) (contents : Held) (address size align : ℕ) {t : Code A} (s : Bytes → Code B)
+      → now.own id ≡ some contents
+      → Hides setting Q now t (s (read_private contents.source address size))
+      → Hides setting Q now t
+          (node (op (inl (on_memory (load (pointer_into id address) size align))) s))
+  loading id contents address size align s p h =
+      by_one_step (λ (_ : Unit {0}). h) refl (root-node _)
+        λ _ _ m. source_loads now _ id contents address size align s p λ _. m tt
+
+  pub storing :
+      (id : BlockId) (contents : Held) (address size align : ℕ) (bytes : Bytes) {t : Code A}
+      (s : Unit {0} → Code B)
+      → now.own id ≡ some contents
+      → Hides setting Q
+          (record now {
+            own = holding id (source_writes (range address size) bytes contents) now.own;
+          })
+          t
+          (s tt)
+      → Hides setting Q now t
+          (node (op (inl (on_memory (store (pointer_into id address) size align bytes))) s))
+  storing id contents address size align bytes s p h =
+      by_one_step (λ (_ : Unit {0}). h) refl (root-node _)
+        λ _ _ m. source_stores now _ id contents address size align bytes s p (m tt)
+
+  pub both_loading :
+      (id : BlockId) (held : Held) (address size align : ℕ) (t : Bytes → Code A)
+      (s : Bytes → Code B)
+      → now.own id ≡ some held
+      → Agrees (range address size) held.source held.target
+      → Hides setting Q now
+          (t (read_private held.source address size))
+          (s (read_private held.source address size))
+      → Hides setting Q now
+          (node (op (inl (on_memory (load (pointer_into id address) size align))) t))
+          (node (op (inl (on_memory (load (pointer_into id address) size align))) s))
+  both_loading id held address size align t s p q h =
+      by_one_step (λ (_ : Unit {0}). h) (root-node _) (root-node _)
+        λ _ r _. both_load now id held address size align t s p q λ _. r tt
+
+  pub both_storing :
+      (id : BlockId) (held : Held) (address size align : ℕ) (bytes : Bytes) (t : Unit {0} → Code A)
+      (s : Unit {0} → Code B)
+      → now.own id ≡ some held
+      → KnowsBytes now.known bytes
+      → Hides setting Q
+          (record now { own = holding id (both_write (range address size) bytes held) now.own })
+          (t tt)
+          (s tt)
+      → Hides setting Q now
+          (node (op (inl (on_memory (store (pointer_into id address) size align bytes))) t))
+          (node (op (inl (on_memory (store (pointer_into id address) size align bytes))) s))
+  both_storing id held address size align bytes t s p k h =
+      by_one_step (λ (_ : Unit {0}). h) (root-node _) (root-node _)
+        λ _ r _. both_store now id held address size align bytes t s p k (r tt)
+
+  pub acting :
+      (o : (Op ⊕ Call).Operation) (t : (Op ⊕ Call).Answer o → Code A)
+      (s : (Op ⊕ Call).Answer o → Code B)
+      → KnowsOperation now.known o
+      → ((more : Known) (answer : (Op ⊕ Call).Answer o)
+          → Grows now more
+          → KnowsReply more (reply o answer)
+          → Carries (stored_after o now) more
+          → Hides setting Q (knowing now more) (t answer) (s answer))
+      → Hides setting Q now (node (op o t)) (node (op o s))
+  acting o t s knows h =
+      by_one_step {I = Answered now o (stored_after o now)} {w = λ it. knowing now it.0}
+        {t = λ it. t it.1} {s = λ it. s it.1} (λ it. h it.0 it.1 it.2 it.3 it.4) (root-node _)
+        (root-node _) λ _ r _. both_act now o t s knows λ more x p q e _. r (more, x, p, q, e)
+
+  pub acting_alone : (o : Builtin) {t : Code A} (s : BuiltinAnswer o → Code B)
+      → is_optional o ≡ true
+      → KnowsOperation now.known (inl o)
+      → ((more : Known) (answer : BuiltinAnswer o)
+          → Grows now more
+          → KnowsReply more (reply (inl o) answer)
+          → Carries now.known.stored more
+          → Hides setting Q (knowing now more) t (s answer))
+      → Hides setting Q now t (node (op (inl o) s))
+  acting_alone o {t} s optional knows h =
+      by_one_step {I = Answered now (inl o) now.known.stored} {w = λ it. knowing now it.0}
+        {t = λ _. t} {s = λ it. s it.1} (λ it. h it.0 it.1 it.2 it.3 it.4) refl (root-node _)
+        λ _ _ m. source_acts now _ o s optional knows λ more x p q e _. m (more, x, p, q, e)
+
+  pub recalling_load :
+      (pointer : Pointer) (size align : ℕ) (contents : ℕ → Byte) {t : Code A} (s : Bytes → Code B)
+      → Recalls now.known.stored pointer size contents
+      → Hides setting Q now t (s (read_private contents pointer.address size))
+      → Hides setting Q now t (node (op (inl (on_memory (load pointer size align))) s))
+  recalling_load pointer size align contents s p h =
+      by_one_step (λ (_ : Unit {0}). h) refl (root-node _)
+        λ _ _ m. source_reloads now _ pointer size align contents s p λ _. m tt
+
+  pub storing_nothing :
+      (pointer : Pointer) (align : ℕ) (bytes : Bytes) {t : Code A} (s : Unit {0} → Code B)
+      → Hides setting Q now t (s tt)
+      → Hides setting Q now t (node (op (inl (on_memory (store pointer 0 align bytes))) s))
+  storing_nothing pointer align bytes s h =
+      by_one_step (λ (_ : Unit {0}). h) refl (root-node _)
+        λ _ _ m. source_stores_nothing now _ pointer align bytes s (m tt)

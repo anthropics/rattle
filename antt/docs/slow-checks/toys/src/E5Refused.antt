@@ -1,35 +1,27 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/5-order.md: `plain` of E5OneProdLast as the declaration `same`, made larger.
-pub data N : Type 0 where
-  z : N
-  s : N → N
+-- Toy of docs/slow-checks/5-order.md: `univ` meets `prod`, each from a module of its own. `long_line` is slow; `short_line` and `by_lemma` are the cures.
+from toys.E5Base use N
+from toys.E5Prod use prod, loop, pow2, ◌+◌
+from toys.E5Box use Box, univ
 
-pub record Box : Type 0 where
-  pub elems : N
+inst : N → Box
+inst x = record { elems = prod x }
 
-abbrev univ : Box → N
-univ b = b.elems
+long_line : (x : N) → Id N (univ (inst x)) (prod x)
+unfolding univ inst prod loop pow2 ◌+◌
+long_line x = refl
 
-abbrev inst : N → Box
-inst n = record { elems = n }
+short_line : (x : N) → Id N (univ (inst x)) (prod x)
+unfolding univ inst
+short_line x = refl
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : N → N → N
-z + n = n
-s m + n = s (m + n)
+-- "univ b is b.elems", over a variable b, as the identity function at a variable motive P
+univ_opens : (b : Box) (P : N → Type 0) → P b.elems → P (univ b)
+unfolding univ
+univ_opens b P p = p
 
-abbrev pow2 : N → N
-pow2 z = s z
-pow2 (s n) = pow2 n + pow2 n
-
-abbrev loop : N → N → N
-loop z x = x
-loop (s n) x = loop n (s x)
-
-abbrev prod : N → N
-prod x = loop (pow2 20) x
-
-same : (x : N) → Id N (univ (inst (prod x))) (prod x)
-same x = refl
+by_lemma : (x : N) → Id N (univ (inst x)) (prod x)
+unfolding univ inst prod loop pow2 ◌+◌
+by_lemma x = univ_opens (inst x) (λ n. Id N n (prod x)) refl

@@ -1,289 +1,203 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tokens, which are what a macro takes and writes.
+//! The packed tree: one array of 32-byte nodes, in which a node's children lie side by side.
 
-ghost { from Rattle.syntax.specs.Internal.Entries use is_spelling, is_taken, seen_as };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.base.specs.Text use Text };
+ghost { from Rattle.syntax.specs.Input use Input };
+ghost { from Rattle.syntax.specs.Internal.Cursor use is_piece };
+ghost { from Rattle.syntax.specs.Internal.Entries use part_of };
+ghost { from Rattle.syntax.specs.Internal.Meaning use last_tree, leaf_of, parent };
+ghost {
+  from Rattle.syntax.specs.Internal.Nodes use
+    AreLinked, AreOrdered, Parts, are_pieces, has_pieces, stack_of, trees_of
+};
+ghost {
+  from Rattle.syntax.specs.Internal.Spans use AllEndBy, AreNested, IsTidy, Pushes, Truncates
+};
 
-use crate::scan;
+use crate::form::Form;
+use crate::parser::tasks::Task;
+use crate::pending::Pending;
 use crate::token::TokenKind;
-use base::{ItemId, Name};
+use base::Span;
+use std::marker::Model;
 
-/// Where a name is from, which decides what it can refer to.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Origin {
-    Source,
-    /// Each use of a macro gives the names in its rules a new mark.
-    Mark(u32),
-    /// The same for a macro that says `local_inner_macros`. Called as a macro, the name is in this root.
-    Rooted(u32, ItemId),
-    /// The same for a macro that is defined in a body. The name may also mean a variable or a label
-    /// that is declared before that offset, and has the mark `outer`.
-    Local {
-        mark: u32,
-        outer: u32,
-        defined_at: u32,
-    },
-    /// This is a `$crate`, and means this crate's root.
-    Crate(ItemId),
+#[derive(Clone, Copy)]
+pub(crate) struct Node {
+    pub(crate) form: Form,
+    /// It is `End` unless the form is `Token`.
+    pub(crate) token: TokenKind,
+    /// Whether it is a token or an absent part. An empty list is no leaf.
+    pub(crate) is_leaf: bool,
+    pub(crate) start: u32,
+    pub(crate) len: u32,
+    pub(crate) first_child: usize,
+    pub(crate) child_count: usize,
 }
 
-impl Origin {
-    /// It is 0 if there is none.
-    #[inline]
-    pub fn mark(self) -> u32 {
-        match self {
-            Origin::Mark(mark) | Origin::Rooted(mark, _) | Origin::Local { mark, .. } => mark,
-            Origin::Source | Origin::Crate(_) => 0,
+/// The parser's buffers, which can serve one body after another.
+#[derive(Drop)]
+pub struct Scratch {
+    stack: Vec<Node>,
+    nodes: Vec<Node>,
+    pub(crate) tasks: Pending<Task>,
+}
+
+impl Scratch {
+    pub fn new() -> Self {
+        Scratch {
+            stack: Vec::new(),
+            nodes: Vec::new(),
+            tasks: Pending::new(),
         }
+    }
+
+    pub(crate) fn give_back(&mut self, nodes: Vec<Node>) {
+        self.nodes = nodes;
     }
 }
 
-/// What a macro's variable can match.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Fragment {
-    Block,
-    Expr,
-    Ident,
-    Item,
-    Lifetime,
-    Literal,
-    Meta,
-    Pat,
-    PatParam,
-    Path,
-    Stmt,
-    Tt,
-    Ty,
-    Vis,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    /// A `$` or a `~` is `Unknown`.
-    Plain(TokenKind),
-    /// The brackets that keep a fragment together.
-    Open(Fragment),
-    Close,
-}
-
-/// What the grammar takes a fragment for.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Bracket {
-    /// It reads the fragment's tokens as if they had no brackets.
-    Unseen,
-    BlockLike,
-    Expression,
-    Path,
-    Pattern,
-    Type,
-}
-
-/// A number by which the expander finds where a token was written. It is 0 until that gives it one.
-pub type Trace = u32;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Facts {
-    pub(crate) kind: Kind,
-    /// It only matters for a fragment's bracket.
-    pub(crate) bracket: Bracket,
-    pub(crate) origin: Origin,
-    pub(crate) is_joint: bool,
-    pub(crate) trace: Trace,
-}
-
-impl Facts {
-    /// The token's kind in the grammar.
-    #[inline]
-    pub(crate) fn seen(self) -> Option<TokenKind>
-        ensures { result ≡ seen_as self.kind self.bracket }
-    {
-        match (self.kind, self.bracket) {
-            (Kind::Plain(kind), _) => Some(kind),
-            (_, Bracket::Unseen) => None,
-            (Kind::Close, _) => Some(TokenKind::CloseFragment),
-            (Kind::Open(_), Bracket::BlockLike) => Some(TokenKind::OpenBlockLike),
-            (Kind::Open(_), Bracket::Expression) => Some(TokenKind::OpenExpression),
-            (Kind::Open(_), Bracket::Path) => Some(TokenKind::OpenPath),
-            (Kind::Open(_), Bracket::Pattern) => Some(TokenKind::OpenPattern),
-            (Kind::Open(_), Bracket::Type) => Some(TokenKind::OpenType),
-        }
-    }
-}
-
-#[derive(Drop, PartialEq)]
-pub struct Token {
-    pub(crate) facts: Facts,
-    spelling: Name,
-    ghost is_sound: { is_spelling (seen_as facts.kind facts.bracket) spelling ≡ true },
-}
-
-impl Clone for Token {
-    ghost is_clone = { λ token clone. clone.spelling ≡ token.spelling };
-
-    fn clone(&self) -> Self {
-        Token {
-            facts: self.facts,
-            spelling: self.spelling.clone(),
-        }
-    }
-}
-
-/// Whether a macro can take this token, which starts with this byte.
-pub(crate) fn is_taken(kind: TokenKind, first: u8) -> bool
-    ensures { result ≡ true → is_taken kind first ≡ true }
+/// Takes a buffer, with room for `capacity` nodes.
+fn emptied(buffer: &mut Vec<Node>, capacity: usize) -> Vec<Node>
+    ensures { result ≡ [] }
 {
-    (kind != TokenKind::End && kind != TokenKind::Unknown && kind != TokenKind::SlashStar)
-        || first == b'$'
-        || first == b'~'
+    let mut taken = std::mem::replace(buffer, Vec::new());
+    taken.clear();
+    taken.reserve(capacity);
+    taken
 }
 
-impl Token {
-    ghost { from Rattle.syntax.specs.Internal.Cursor use IsEdge };
+/// Builds a tree from the leaves up. A node waits on the stack until it gets a parent.
+#[derive(Drop)]
+pub(crate) struct Builder {
+    stack: Vec<Node>,
+    nodes: Vec<Node>,
+    ghost invariant: {
+        AreLinked nodes stack × AreOrdered nodes
+    },
+}
 
-    /// The token that a text starts with, if it starts with one that a macro can take.
-    pub fn first(text: &str) -> Option<Token>
-        ensures {
-            IfSome result
-              λ token. (0 < length token.spelling) × IsEdge text.now (length token.spelling)
+impl Model for Builder {
+    ghost Value = { Parts };
+
+    ghost Builder = {
+        λ stack nodes. record { stack = stack; nodes = nodes }
+    };
+}
+
+impl Builder {
+    pub(crate) fn new(capacity: usize, scratch: &mut Scratch) -> Self
+        ensures stack { result.stack ≡ [] }
+        ensures order { IsTidy result × ((at : _) → AllEndBy result.stack at) }
+        ensures spans { (text : Text) → has_pieces text result ≡ true }
+    {
+        Builder {
+            stack: emptied(&mut scratch.stack, 48),
+            nodes: emptied(&mut scratch.nodes, capacity),
+        }
+    }
+
+    pub(crate) fn stack_len(&self) -> usize
+        ensures { result ≡ length self.now.stack }
+    {
+        self.stack.len()
+    }
+
+    #[inline(always)]
+    pub(crate) fn push_leaf(&mut self, form: Form, token: TokenKind, span: Span)
+        ensures len { length self.new.stack ≡ length self.old.stack + 1 }
+        ensures order { Pushes (length self.old.stack) span self.old self.new }
+        ensures spans {
+            (text : Text)
+            → has_pieces text self.old ≡ true
+            → is_piece text span.start span.len ≡ true
+            → has_pieces text self.new ≡ true
+        }
+        ensures trees {
+            (input : Input)
+            → stack_of input self.new
+              ≡ stack_of input self.old
+                ++ [ leaf_of form token (part_of input span.start span.len) ]
         }
     {
-        let (kind, len) = scan::token(text.as_bytes());
-        let (spelling, rest) = (text.get(..len)?, text.get(len..)?);
-        if !is_taken(kind, scan::byte_at(text.as_bytes(), 0)) {
-            return None;
+        let (start, len) = (span.start(), span.len());
+        self.stack.push(Node {
+            form,
+            token,
+            is_leaf: true,
+            start,
+            len,
+            first_child: 0,
+            child_count: 0,
+        });
+    }
+
+    /// Gives a parent to the stack's nodes from `first` on.
+    pub(crate) fn push_parent(&mut self, form: Form, first: usize, span: Span)
+        requires { first ≤ length self.old.stack }
+        ensures len { length self.new.stack ≡ first + 1 }
+        ensures order { Pushes first span self.old self.new }
+        ensures spans {
+            (text : Text)
+            → has_pieces text self.old ≡ true
+            → is_piece text span.start span.len ≡ true
+            → has_pieces text self.new ≡ true
         }
-
-        let is_joint = scan::trivia_len(rest.as_bytes()) == 0;
-        Some(Token::new(Kind::Plain(kind), Bracket::Unseen, spelling, is_joint))
-    }
-
-    /// Where the next token of a text starts, and what [`Token::first`] gives there.
-    pub fn after(text: &str, position: usize) -> (usize, Option<Token>) {
-        let position = position.min(text.len());
-        let start = position + scan::trivia_len(&text.as_bytes()[position..]);
-        match text.get(start..) {
-            Some(rest) => (start, Token::first(rest)),
-            None => (start, None),
+        ensures trees {
+            (input : Input)
+            → stack_of input self.new
+              ≡ take first (stack_of input self.old)
+                ++ [ parent form (drop first (stack_of input self.old)) ]
         }
-    }
-
-    /// The `{` of a `$b:block`.
-    pub fn open_block() -> Token {
-        Token::new(
-            Kind::Plain(TokenKind::OpenBlock),
-            Bracket::Unseen,
-            "{",
-            true,
-        )
-    }
-
-    #[inline]
-    pub fn open(fragment: Fragment, bracket: Bracket) -> Token {
-        Token::new(Kind::Open(fragment), bracket, " ", true)
-    }
-
-    #[inline]
-    pub fn close(bracket: Bracket) -> Token {
-        Token::new(Kind::Close, bracket, " ", true)
-    }
-
-    #[inline]
-    fn new(kind: Kind, bracket: Bracket, spelling: &str, is_joint: bool) -> Token
-        requires { is_spelling (seen_as kind bracket) spelling.now ≡ true }
-        ensures { result.spelling ≡ spelling.now }
     {
-        Token::of(
-            Facts {
-                kind,
-                bracket,
-                origin: Origin::Source,
-                is_joint,
-                trace: 0,
-            },
-            spelling,
-        )
+        let first_child = self.nodes.len();
+        self.nodes.extend_from_slice(&self.stack[first..]);
+
+        self.stack.truncate(first);
+        self.stack.push(Node {
+            form,
+            token: TokenKind::End,
+            is_leaf: false,
+            start: span.start(),
+            len: span.len(),
+            first_child,
+            child_count: self.nodes.len() - first_child,
+        });
     }
 
-    #[inline]
-    pub(crate) fn of(facts: Facts, spelling: &str) -> Token
-        requires { is_spelling (seen_as facts.kind facts.bracket) spelling.now ≡ true }
-        ensures { result.spelling ≡ spelling.now }
+    pub(crate) fn truncate(&mut self, len: usize)
+        ensures len { length self.new.stack ≡ min len (length self.old.stack) }
+        ensures order { Truncates len self.old self.new }
+        ensures spans {
+            (text : Text) → has_pieces text self.old ≡ true → has_pieces text self.new ≡ true
+        }
+        ensures trees {
+            (input : Input) → stack_of input self.new ≡ take len (stack_of input self.old)
+        }
     {
-        Token {
-            facts,
-            spelling: Name::new(spelling),
+        self.stack.truncate(len);
+    }
+
+    /// The finished nodes, of which the last is the top of the stack.
+    pub(crate) fn finish(self, scratch: &mut Scratch) -> Vec<Node>
+        requires { 0 < length self.stack }
+        ensures ordered { AreOrdered result × (0 < length result) }
+        ensures order { IsTidy self → AreNested result }
+        ensures spans {
+            (text : Text) → has_pieces text self ≡ true → are_pieces text result ≡ true
         }
-    }
-
-    #[inline]
-    pub fn with(self, origin: Origin, is_joint: bool) -> Token {
-        let Token { facts, spelling } = self;
-        Token {
-            facts: Facts {
-                origin,
-                is_joint,
-                ..facts
-            },
-            spelling,
+        ensures trees {
+            (input : Input)
+            → last_tree (trees_of input result) ≡ last_tree (stack_of input self)
         }
-    }
-
-    /// Makes a name of an `ensures`, a `gen`, a `ghost` or a `requires`. Any other token stays as it is.
-    pub fn into_name(self) -> Token {
-        let Token { facts, spelling } = self;
-        match facts.kind {
-            Kind::Plain(kind) if kind.is_name_in_rs(spelling.as_str()) => Token {
-                facts: Facts {
-                    kind: Kind::Plain(TokenKind::Identifier),
-                    ..facts
-                },
-                spelling,
-            },
-            _ => Token { facts, spelling },
-        }
-    }
-
-    #[inline]
-    pub fn with_trace(self, trace: Trace) -> Token {
-        let Token { facts, spelling } = self;
-        Token {
-            facts: Facts { trace, ..facts },
-            spelling,
-        }
-    }
-
-    #[inline]
-    pub fn trace(&self) -> Trace {
-        self.facts.trace
-    }
-
-    #[inline]
-    pub fn kind(&self) -> Kind {
-        self.facts.kind
-    }
-
-    #[inline]
-    pub fn bracket(&self) -> Bracket {
-        self.facts.bracket
-    }
-
-    #[inline]
-    pub fn spelling(&self) -> &str
-        ensures { result.now ≡ self.now.spelling }
     {
-        self.spelling.as_str()
-    }
-
-    #[inline]
-    pub fn origin(&self) -> Origin {
-        self.facts.origin
-    }
-
-    /// Whether it was written with no space after it.
-    #[inline]
-    pub fn is_joint(&self) -> bool {
-        self.facts.is_joint
+        let Builder {
+            mut stack,
+            mut nodes,
+        } = self;
+        nodes.push(stack.pop().unwrap());
+        scratch.stack = stack;
+        nodes
     }
 }

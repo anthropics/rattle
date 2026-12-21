@@ -1,239 +1,291 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the pass checks of a body before it rewrites it.
+-- What the pass writes for a plan.
 
-from Prim.Native.Nat use ℕ, ◌<◌
-from RattleLanguage.Options use any
-from RattleLanguage.Proofs.Options use All
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from RattleDenotation.Context use Context, concrete
+from RattleDenotation.Coroutine use append
+from RattleLanguage.Layout use layout_of
+from RattleLanguage.Options use find, is_some, only_if
 from RattleLanguage.Syntax use
-    Arms, Body, Local, Operand, Place, Statement, Ty, abort, arm, assign, block, bulk, call,
-    constant, copy, exit, label, load, loop, otherwise, return, skip, store, switch, unreachable,
-    variant_at, vector, with_storage, ◌⨾◌
-from RattleMirOptimizer.Promote.Parts use arm_for
-from RattleMirOptimizer.Promote.Reads use
-    callee_operands, operands_of, place_operands, vector_operands
+    Arms, Body, Local, Operand, Rvalue, Statement, Ty, arm, assign, block, copy, extract, isize,
+    loop, non_null, operand, otherwise, raw_pointer, skip, switch, usize, variant_of, with_storage,
+    ◌⨾◌
+from RattleLanguage.Types use Concrete, scalar
+from RattleMirOptimizer.Promote.Parts use
+    Constructs, ForFields, Gathers, HasType, Initializes, IsBelow, NewLocals, Part, Scatters,
+    arm_for, field_types, new_cond, new_switch, no_part, split, stays, whole
 from RattlePlans.Plan use
-    CanRead, IsReachable, NamesRoots, PartId, Plan, StartsAtRoot, Tests, Under, Use, begins, clears,
-    loads, reads_variant, staying_at, stores, use_in, with_test
-from native.Bool use eqb
-from std.Bool use Bool, false, true
+    IsFresh, IsReady, NeedsBytes, PartId, Plan, Use, begins, clears, field, loads, pieces,
+    reads_variant, stores, use_in
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub Fewer : (fewer more : Tests) → Type 0
-Fewer fewer more = (id variant : ℕ) → fewer id variant ≡ true → more id variant ≡ true
+-- ## The tree of a part
 
--- The local that it assigns too, but nothing of the statements inside it.
-abbrev pub mentioned : Statement → List Operand
-mentioned (assign target rvalue) = copy target ∷ operands_of rvalue
-mentioned (store place source) = source ∷ place_operands place
-mentioned (vector target operation) = copy target ∷ vector_operands operation
-mentioned (bulk target _ sources) = copy target ∷ sources
-mentioned (call target callee arguments) = copy target ∷ (callee_operands callee ++ arguments)
-mentioned (with_storage pointer _ _) = [ copy pointer ]
-mentioned (Statement.cond test _ _) = [ test ]
-mentioned (switch test _) = [ test ]
-mentioned (return source) = [ source ]
-mentioned _ = []
+abbrev pub tag_of : Plan → PartId → Option Local
+tag_of plan id = only_if (ltb 1 (plan.variants id)) (plan.locals + id)
 
-abbrev pub is_jump : Statement → Bool
-is_jump (exit _) = true
-is_jump (return _) = true
-is_jump (abort _) = true
-is_jump unreachable = true
-is_jump _ = false
+abbrev pub or_no_part : (PartId → Part) → Option PartId → Part
+or_no_part tree (some id) = tree id
+or_no_part _ none = no_part
 
-abbrev pub is_simple : Statement → Bool
-is_simple (assign _ _) = true
-is_simple (store _ _) = true
-is_simple (vector _ _) = true
-is_simple (bulk _ _ _) = true
-is_simple (call _ _ _) = true
-is_simple (label _) = true
-is_simple _ = false
+abbrev pub leaf : Plan → PartId → Part
+leaf plan id = cond (plan.stays id) stays (whole (plan.locals + id))
 
-mod _ (P : Statement → Type 0) where
+unfoldable pub tree : Plan → (depth : ℕ) → PartId → Part
+tree _ zero _ = no_part
+tree plan (suc depth) id = cond (eqb (pieces plan id) 0) (leaf plan id) (
+    split (tag_of plan id)
+      λ variant index. or_no_part (λ it. tree plan depth it) (field plan variant index id))
+
+unfoldable pub whole_type : Plan → Context → PartId → Concrete
+whole_type plan context id = elim (concrete context (plan.type id)) [
+  | some ty ↦ ty
+  | none ↦ scalar Ty.unit
+]
+
+abbrev pub below : Plan → (depth : ℕ) → PartId → (variant index : ℕ) → Part
+below plan depth id variant index = or_no_part (tree plan depth) (field plan variant index id)
+
+-- ## Fresh storage
+
+-- A load of the whole part from fresh storage gives the blank constant, or it faults.
+abbrev pub CanStart : Plan → Context → PartId → Type 0
+CanStart plan context id =
+    plan.variants id ≡ 0
+    → IsFresh plan id
+    → plan.is_blank id ≡ false
+    → plan.stays id ≡ false
+    → NeedsBytes context (plan.type id)
+
+pub record WholeStarts (frame : NewLocals) (ty : Ty) (local : Local) (code : Body) : Type 0 where
+  pub out : (own : Concrete)
+      → concrete frame.context ty ≡ some own
+      → is_some (layout_of frame.context.declarations own) ≡ true
+      → Initializes frame (whole local) own code
+
+abbrev pub has_digits : Ty → Bool
+has_digits Ty.bool = true
+has_digits usize = true
+has_digits isize = true
+has_digits raw_pointer = true
+has_digits non_null = true
+has_digits (Ty.int _) = true
+has_digits (Ty.float _) = true
+has_digits (Ty.maybe_nan _) = true
+has_digits _ = false
+
+-- ## A part, a field at a time
+
+abbrev pub FieldCode : Type 1
+FieldCode = (index : ℕ) → Concrete → (floor : Local) → Operand → Body → Type 0
+
+abbrev pub FieldsFrom :
+    FieldCode → (index : ℕ) → List Concrete → (floor : Local) → List Operand → Body → Type 0
+FieldsFrom _ _ [] _ [] code = code ≡ skip
+FieldsFrom Own index (first ∷ rest) floor (result ∷ others) code =
+    (own later : Body) × (higher : Local) × Own index first floor result own
+    × (floor ≤ higher)
+    × IsBelow result higher
+    × FieldsFrom Own (suc index) rest higher others later
+    × (code ≡ append own later)
+FieldsFrom _ _ _ _ _ _ = ⊥
+
+abbrev pub EachFrom : (ℕ → Concrete → Body → Type 0) → (index : ℕ) → List Concrete → Body → Type 0
+EachFrom _ _ [] code = code ≡ skip
+EachFrom Own index (first ∷ rest) code =
+    (own later : Body) × Own index first own
+    × EachFrom Own (suc index) rest later
+    × (code ≡ append own later)
+
+pub record Site (plan : Plan) (frame : NewLocals) (id : PartId) (depth : ℕ) : Type 0 where
+  pub ready : IsReady plan frame
+  pub exists : id < plan.size
+  pub deep : plan.size ≤ id + depth
+
+mod _ (plan : Plan) (frame : NewLocals) (id : PartId) where
+  abbrev pub types_in : (variant : ℕ) → List Concrete
+  types_in = field_types frame.context.declarations (whole_type plan frame.context id)
+
+  abbrev pub GathersField : (depth variant : ℕ) → FieldCode
+  GathersField depth variant index inner floor result own =
+      (x : Local) × (result ≡ copy x)
+      × (floor ≤ x)
+      × HasType frame x inner
+      × Gathers frame (below plan depth id variant index) inner floor x own
+
+  abbrev pub ScattersField :
+      (depth floor : ℕ) → Operand → (variant index : ℕ) → Concrete → Body → Type 0
+  ScattersField depth floor source variant index inner own =
+      (x : Local) × (later : Body) × (floor ≤ x)
+      × HasType frame x inner
+      × (own ≡ (assign x (extract source variant index) ⨾ later))
+      × Scatters frame (below plan depth id variant index) inner (suc x) (copy x) later
+
+  abbrev pub StartsField : (depth index : ℕ) → Concrete → Body → Type 0
+  StartsField depth index = Initializes frame (below plan depth id 0 index)
+
+  -- In each of these the code uses no scratch local below `floor`.
+  pub record Gathered (floor target : Local) (code : Body) : Type 0 where
+    pub out : (depth lower : ℕ)
+        → Site plan frame id depth
+        → lower ≤ floor
+        → plan.holds id ≡ false
+        → Gathers frame (tree plan depth id) (whole_type plan frame.context id) lower target code
+
+  pub record GatheredFields (variant floor count top : ℕ) (results : List Operand) (code : Body)
+      : Type 0 where
+    pub out : (depth lower : ℕ)
+        → Site plan frame id (suc depth)
+        → lower ≤ floor
+        → variant < plan.variants id
+        → plan.holds id ≡ false
+        → (next : ℕ) × (next ≤ top)
+          × ((others : List Operand) (later : Body)
+              → FieldsFrom
+                  (GathersField depth variant)
+                  count
+                  (drop count (types_in variant))
+                  next others later
+              → FieldsFrom
+                  (GathersField depth variant)
+                  0
+                  (types_in variant)
+                  lower
+                  (results ++ others)
+                  (append code later))
+
+  pub record GatheredVariant (floor target variant : ℕ) (code : Body) : Type 0 where
+    pub out : (depth lower : ℕ)
+        → Site plan frame id (suc depth)
+        → lower ≤ floor
+        → variant < plan.variants id
+        → plan.holds id ≡ false
+        → Constructs frame
+            (ForFields frame (GathersField depth variant) (types_in variant) lower)
+            (whole_type plan frame.context id)
+            variant target code
+
+  pub record Scattered (floor : Local) (source : Operand) (code : Body) : Type 0 where
+    pub out : (depth lower : ℕ)
+        → Site plan frame id depth
+        → lower ≤ floor
+        → Scatters frame (tree plan depth id) (whole_type plan frame.context id) lower source code
+
+  abbrev pub Begins : (ℕ → Concrete → Body → Type 0) → (variant count : ℕ) → Body → Type 0
+  Begins Own variant count code =
+      (later : Body)
+      → EachFrom Own count (drop count (types_in variant)) later
+      → EachFrom Own 0 (types_in variant) (append code later)
+
+  pub record ScatteredFields (floor : Local) (source : Operand) (variant count : ℕ) (code : Body)
+      : Type 0 where
+    pub out : (depth lower : ℕ)
+        → Site plan frame id (suc depth)
+        → lower ≤ floor
+        → variant < plan.variants id
+        → Begins (ScattersField depth lower source variant) variant count code
+
+  pub record Started (code : Body) : Type 0 where
+    pub out : (depth : ℕ)
+        → Site plan frame id depth
+        → Initializes frame (tree plan depth id) (whole_type plan frame.context id) code
+
+  pub record StartedFields (count : ℕ) (code : Body) : Type 0 where
+    pub out : (depth : ℕ)
+        → Site plan frame id (suc depth)
+        → 0 < plan.variants id
+        → Begins (StartsField depth) 0 count code
+
+-- ## A part of one that a single local holds
+
+pub data Opens (plan : Plan) (frame : NewLocals) (floor : Local)
+    : PartId → (target : Local) → Body → Type 0 where
+  opens_whole : (id : PartId) (target : Local)
+      → (plan.is_viewed id ≡ true) ⊎ (id ≤ plan.parent id)
+      → Opens plan frame floor id target (assign target (operand (copy (plan.locals + id))) ⨾ skip)
+  opens_field : {first : Body} (id : PartId) (value target : Local)
+      → plan.is_viewed id ≡ false
+      → plan.parent id < id
+      → floor ≤ value
+      → get_elem? frame.types value ≡ some (plan.type (plan.parent id))
+      → Opens plan frame floor (plan.parent id) value first
+      → Opens plan frame floor id target (
+          append first
+            (assign target (extract (copy value) (plan.variant id) (plan.index id)) ⨾ skip))
+
+abbrev pub OpensVariant :
+    Plan → NewLocals → (floor : Local) → PartId → (target : Local) → Body → Type 0
+OpensVariant plan frame floor id target code =
+    (value : Local) × (first : Body) × (floor ≤ value)
+    × (get_elem? frame.types value ≡ some (plan.type id))
+    × Opens plan frame floor id value first
+    × (code ≡ append first (assign target (variant_of (copy value)) ⨾ skip))
+
+-- ## Statements
+
+abbrev pub variant_code : Plan → PartId → Rvalue
+variant_code plan id =
+    let own = copy (plan.locals + id) in
+    cond (eqb (pieces plan id) 0) (variant_of own) (operand own)
+
+mod _ (plan : Plan) (frame : NewLocals) where
+  abbrev pub UseCode : Use → Body → Type 0
+  UseCode (loads target id) = λ code.
+      (plan.is_seen id ≡ false → Gathered plan frame id frame.scratch target code)
+      × (plan.is_seen id ≡ true → Opens plan frame frame.scratch id target code)
+  UseCode (reads_variant target id) = λ code.
+      (plan.is_seen id ≡ false → code ≡ (assign target (variant_code plan id) ⨾ skip))
+      × (plan.is_seen id ≡ true → OpensVariant plan frame frame.scratch id target code)
+  UseCode (stores id source) = Scattered plan frame id frame.scratch source
+  UseCode (clears id) = λ code. IsFresh plan id → Started plan frame id code
+  UseCode (begins id) = Started plan frame id
+
+  -- A store stays for an array that stays.
+  abbrev pub AccessCode : Statement → Use → Body → Type 0
+  AccessCode own (stores id source) code =
+      (first : Body) × UseCode (stores id source) first
+      × (code ≡ cond (plan.holds id) (own ⨾ first) first)
+  AccessCode _ it code = UseCode it code
+
+  abbrev pub LeafCode : Statement → Option Use → Body → Type 0
+  LeafCode own none code = code ≡ (own ⨾ skip)
+  LeafCode own (some it) code = AccessCode own it code
+
+  abbrev pub StorageCode : Local → Ty → Option PartId → (body code : Body) → Type 0
+  StorageCode pointer ty none body code = code ≡ (with_storage pointer ty body ⨾ skip)
+  StorageCode pointer ty (some id) body code =
+      (first : Body) × Started plan frame id first
+      × (code ≡ (with_storage pointer ty (append first body) ⨾ skip))
+
   abbrev mutual
-    pub Throughout : Body → Type 0
-    Throughout skip = Unit
-    Throughout (first ⨾ rest) = P first × Inside first × Throughout rest
+    pub Replaced : (old new : Body) → Type 0
+    Replaced skip new = new ≡ skip
+    Replaced (first ⨾ rest) new =
+        (code later : Body) × Replaces first code × Replaced rest later × (new ≡ append code later)
 
-    pub Inside : Statement → Type 0
-    Inside (block body) = Throughout body
-    Inside (loop body) = Throughout body
-    Inside (with_storage _ _ body) = Throughout body
-    Inside (Statement.cond _ on_true on_false) = Throughout on_true × Throughout on_false
-    Inside (switch _ arms) = InAllArms arms
-    Inside _ = Unit
+    pub Replaces : Statement → Body → Type 0
+    Replaces (block old) code = (new : Body) × Replaced old new × (code ≡ (block new ⨾ skip))
+    Replaces (loop old) code = (new : Body) × Replaced old new × (code ≡ (loop new ⨾ skip))
+    Replaces (with_storage pointer ty old) code =
+        (new : Body) × Replaced old new × StorageCode pointer ty (plan.root pointer) new code
+    Replaces (Statement.cond test a b) code =
+        (c d : Body) × Replaced a c × Replaced b d × (code ≡ new_cond test c d)
+    Replaces (switch test old) code =
+        (new : Arms) × ((bits : ℕ) → ArmReplaced old bits (arm_for new bits))
+        × (code ≡ new_switch test new)
+    Replaces own code = LeafCode own (use_in plan own) code
 
-    pub InAllArms : Arms → Type 0
-    InAllArms (arm _ body rest) = Throughout body × InAllArms rest
-    InAllArms (otherwise body) = Throughout body
-
-mod _ (plan : Plan) where
-  abbrev pub IsKept : Operand → Type 0
-  IsKept (copy local) = (local < plan.locals) × (plan.root local ≡ none)
-  IsKept (constant _ _) = Unit
-
-  abbrev pub AllKept : List Operand → Type 0
-  AllKept = All IsKept
-
-  abbrev pub UseSpares : (tested : PartId) → Option Use → Type 0
-  UseSpares tested (some (stores id _)) = Under plan id tested → ⊥
-  UseSpares tested (some (clears id)) = Under plan id tested → ⊥
-  UseSpares tested (some (begins id)) = Under plan id tested → ⊥
-  UseSpares _ _ = Unit
-
-  abbrev pub Spares : (tested : PartId) → Statement → Type 0
-  Spares tested statement = UseSpares tested (use_in plan statement)
-
-  -- Nothing in the statement overwrites a part that has been tested.
-  abbrev pub Outlast : Tests → Statement → Type 0
-  Outlast tests statement =
-      (id variant : ℕ)
-      → tests id variant ≡ true
-      → Spares id statement × Inside (Spares id) statement
-
-  -- The place is within an array that stays.
-  abbrev pub IsWithin : List Local → Tests → Place → Type 0
-  IsWithin scope tests place =
-      (id : PartId) × (staying_at plan place ≡ some id)
-      × (plan.stays id ≡ true)
-      × StartsAtRoot plan place
-      × IsReachable plan scope tests id
-
-  abbrev pub OrWithin : List Local → Tests → Statement → Operand → Place → Type 0
-  OrWithin scope tests statement other place =
-      AllKept (mentioned statement) ⊎ (IsKept other × IsWithin scope tests place)
-
-  -- The statement can stay as it is.
-  abbrev pub IsLeftSafe : List Local → Tests → Statement → Type 0
-  IsLeftSafe scope tests (assign target (load place)) =
-      OrWithin scope tests (assign target (load place)) (copy target) place
-  IsLeftSafe scope tests (assign target (variant_at place)) =
-      OrWithin scope tests (assign target (variant_at place)) (copy target) place
-  IsLeftSafe scope tests (store place source) =
-      OrWithin scope tests (store place source) source place
-  IsLeftSafe _ _ statement = AllKept (mentioned statement)
-
-  abbrev pub UseIsSafe : List Local → Tests → Statement → Option Use → Type 0
-  UseIsSafe scope tests statement none = IsLeftSafe scope tests statement
-  UseIsSafe scope tests _ (some (loads target id)) =
-      IsKept (copy target)
-      × CanRead plan scope tests id
-      × (plan.is_seen id ≡ true → plan.needs_bytes id ≡ true)
-      × (plan.holds id ≡ false)
-  UseIsSafe scope tests _ (some (reads_variant target id)) =
-      IsKept (copy target) × CanRead plan scope tests id × (plan.has_variants id ≡ true)
-  UseIsSafe scope tests _ (some (stores id source)) =
-      IsKept source × IsReachable plan scope tests id
-  UseIsSafe scope tests _ (some (clears id)) =
-      IsReachable plan scope tests id × (plan.holds id ≡ false)
-  UseIsSafe scope _ _ (some (begins id)) = any (eqb (plan.index id)) scope ≡ false
-
-  -- This says nothing of the statements inside it.
-  abbrev pub IsSafe : List Local → Tests → Statement → Type 0
-  IsSafe scope tests statement =
-      NamesRoots plan statement × UseIsSafe scope tests statement (use_in plan statement)
-
-  abbrev pub tag_read : Option Use → Option (Local × PartId)
-  tag_read (some (reads_variant target id)) = some (target, id)
-  tag_read _ = none
-
-  -- The switch is on the variant that has just been read, so these bits mean that it is this one.
-  abbrev pub IsJustified :
-      Option (Local × PartId) → Operand → (bits : ℕ) → Option (PartId × ℕ) → Type 0
-  IsJustified _ _ _ none = Unit
-  IsJustified previous source bits (some test) =
-      (local : Local) × (previous ≡ some (local, test.0))
-      × (source ≡ copy local)
-      × (0 < plan.variants test.0)
-      × (bits < plan.variants test.0 → bits ≡ test.1)
-
-  abbrev pub scope_in : Local → Option PartId → List Local → List Local
-  scope_in pointer (some _) scope = pointer ∷ scope
-  scope_in _ none scope = scope
-
-mutual
-  -- The flag says whether control may reach the body's end.
-  pub data Checks (plan : Plan)
-      : List Local → Tests → (previous : Option (Local × PartId)) → Body → Bool → Type 0 where
-    checked_end : {scope : List Local} {tests : Tests} {previous : Option (Local × PartId)}
-        → Checks plan scope tests previous skip true
-    checked_jump :
-        {scope : List Local} {tests : Tests} {previous : Option (Local × PartId)} (last : Statement)
-        (rest : Body)
-        → is_jump last ≡ true
-        → IsSafe plan scope tests last
-        → Checks plan scope tests previous (last ⨾ rest) false
-    checked_next :
-        {scope : List Local} {tests later : Tests} {previous : Option (Local × PartId)}
-        {first : Statement} {rest : Body} {more : Option (PartId × ℕ)} {goes_on : Bool}
-        → IsSafe plan scope tests first
-        → ChecksInside plan scope tests previous first more
-        → Fewer later (with_test more tests)
-        → Outlast plan later first
-        → Checks plan scope later (tag_read plan (use_in plan first)) rest goes_on
-        → Checks plan scope tests previous (first ⨾ rest) goes_on
-
-  -- It ends with a test that has passed if control goes on.
-  pub data ChecksInside (plan : Plan)
-      : List Local
-        → Tests
-        → Option (Local × PartId)
-        → Statement
-        → Option (PartId × ℕ)
-        → Type 0 where
-    checked_leaf :
-        {scope : List Local} {tests : Tests} {previous : Option (Local × PartId)} (leaf : Statement)
-        → is_simple leaf ≡ true
-        → ChecksInside plan scope tests previous leaf none
-    checked_storage :
-        {scope : List Local} {tests fewer : Tests} {previous : Option (Local × PartId)}
-        {body : Body} {goes_on : Bool} (pointer : Local) (ty : Ty)
-        → Fewer fewer tests
-        → Outlast plan fewer (with_storage pointer ty skip)
-        → Checks plan (scope_in plan pointer (plan.root pointer) scope) fewer none body goes_on
-        → ChecksInside plan scope tests previous (with_storage pointer ty body) none
-    checked_block :
-        {scope : List Local} {tests : Tests} {previous : Option (Local × PartId)} {body : Body}
-        {goes_on : Bool}
-        → Checks plan scope tests none body goes_on
-        → ChecksInside plan scope tests previous (block body) none
-    checked_loop :
-        {scope : List Local} {tests fewer : Tests} {previous : Option (Local × PartId)}
-        {body : Body} {goes_on : Bool}
-        → Fewer fewer tests
-        → Outlast plan fewer (loop body)
-        → Checks plan scope fewer none body goes_on
-        → ChecksInside plan scope tests previous (loop body) none
-    checked_cond :
-        {scope : List Local} {tests : Tests} {previous : Option (Local × PartId)} {a b : Body}
-        {x y : Bool} (test : Operand)
-        → Checks plan scope tests none a x
-        → Checks plan scope tests none b y
-        → ChecksInside plan scope tests previous (Statement.cond test a b) none
-    -- The variant that has just been read is known, so one arm runs.
-    checked_again :
-        {scope : List Local} {tests : Tests} {goes_on : Bool} (local : Local) (id : PartId)
-        (arms : Arms) (found : ℕ)
-        → 1 < plan.variants id
-        → tests id found ≡ true
-        → Checks plan scope tests none (arm_for arms found) goes_on
-        → ChecksInside plan scope tests (some (local, id)) (switch (copy local) arms) none
-    checked_switch :
-        {scope : List Local} {tests : Tests} {previous : Option (Local × PartId)} (source : Operand)
-        (arms : Arms) (passed : ℕ → Option (PartId × ℕ)) (goes_on : ℕ → Bool)
-        (more : Option (PartId × ℕ))
-        → ((bits : ℕ)
-            → Checks plan scope
-                (with_test (passed bits) tests)
-                none
-                (arm_for arms bits)
-                (goes_on bits))
-        → ((bits : ℕ) → IsJustified plan previous source bits (passed bits))
-        → ((bits : ℕ) → goes_on bits ≡ true → IsJustified plan previous source bits more)
-        → ChecksInside plan scope tests previous (switch source arms) more
+    pub ArmReplaced : Arms → (bits : ℕ) → Body → Type 0
+    ArmReplaced (arm keys body rest) bits new = elim (is_some (find (eqb bits) keys)) [
+      | true ↦ Replaced body new
+      | false ↦ ArmReplaced rest bits new
+    ]
+    ArmReplaced (otherwise body) _ new = Replaced body new

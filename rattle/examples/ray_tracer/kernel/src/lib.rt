@@ -1,42 +1,123 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Many rays take turns going down a tree, one step each. While one waits for memory the others
-//! work, and they queue by the kind of their next step, so hardly a branch is mispredicted.
+//! A float, of which a contract sees all but the bits of a NaN.
 
-#![total]
+use core::marker::Model;
+use core::ops::{Add, Mul, Sub};
 
-mod number;
-mod reference;
-mod shapes;
-mod words;
+ghost { from Rattle.kernel.specs.Tests use bits, float, fma };
+ghost { from Rattle.lanes.specs.Lanes use greater, lesser, lt, minus, plus, times };
+ghost { from RattleIeee.Arithmetic use sqrt };
+ghost { from RattleIeee.Float use Float, binary32, canonicalize, neg };
 
-pub use reference::Tree;
-pub use width::LANES;
+#[derive(Clone, Copy)]
+pub struct Number(f32);
 
-/// Other code takes a node or a row eight lanes at a time.
-pub const PARTS: usize = LANES / 8;
+impl Model for Number {
+    ghost Value = { Float };
+    ghost Number = { λ x. canonicalize x };
+}
 
-/// The bits of a ray's 12 floats, and then the words below.
-/// That is an odd number of cache lines, so walkers spread over the cache's sets.
-pub type Walker = [u32; WORDS];
-pub const WORDS: usize = 16 + 20 * LANES;
+impl Number {
+    #[inline(always)]
+    pub fn new(x: f32) -> Number
+        ensures { result ≡ canonicalize x }
+    {
+        Number(x)
+    }
 
-/// How far the ray goes.
-pub const END: usize = 12;
-/// Where it looks next.
-pub const LINK: usize = 13;
-/// Its top frame. Frame 0 is always empty.
-pub const DEPTH: usize = 14;
-/// What it ends on: a block's link, which is odd, or twice a ball's place in the rows.
-pub const CAUSE: usize = 15;
-/// When it enters the link's box, and that box's place in the nodes.
-pub const TIME: usize = 16;
-pub const PLACE: usize = 17;
-/// Each of 17 frames has a link to a node, and for each lane the time of its box, or `DEAD`.
-pub const NODES: usize = 18;
-pub const KEYS: usize = 32 + LANES;
-pub const DEAD: u32 = u32::MAX;
+    #[inline(always)]
+    pub fn from_bits(word: u32) -> Number
+        ensures { result ≡ float word }
+    {
+        Number(f32::from_bits(word))
+    }
 
-/// The numbers of some walkers. The last byte counts them.
-pub type Queue = [u8; 256];
+    /// What is below anything isn't a NaN.
+    #[inline(always)]
+    pub fn to_bits(self) -> u32
+        ensures { (x : Float) → lt self x ≡ true → result ≡ bits self }
+    {
+        self.0.to_bits()
+    }
+
+    #[inline(always)]
+    pub fn below(self, other: Number) -> bool
+        ensures { result ≡ lt self other }
+    {
+        self.0 < other.0
+    }
+
+    #[inline(always)]
+    pub fn min(self, other: Number) -> Number
+        ensures { result ≡ lesser self other }
+    {
+        if self.below(other) { self } else { other }
+    }
+
+    #[inline(always)]
+    pub fn max(self, other: Number) -> Number
+        ensures { result ≡ greater self other }
+    {
+        if other.below(self) { self } else { other }
+    }
+
+    #[inline(always)]
+    pub fn sqrt(self) -> Number
+        ensures { result ≡ sqrt binary32 self }
+    {
+        Number(self.0.sqrt())
+    }
+
+    #[inline(always)]
+    pub fn mul_add(self, factor: Number, term: Number) -> Number
+        ensures { result ≡ fma self factor term }
+    {
+        Number(self.0.mul_add(factor.0, term.0))
+    }
+
+    #[inline(always)]
+    pub fn mul_sub(self, factor: Number, term: Number) -> Number
+        ensures { result ≡ fma self factor (neg term) }
+    {
+        Number(self.0.mul_add(factor.0, -term.0))
+    }
+
+    #[inline(always)]
+    pub fn less_square(self, x: Number) -> Number
+        ensures { result ≡ fma (neg x) x self }
+    {
+        Number((-x.0).mul_add(x.0, self.0))
+    }
+}
+
+impl Add for Number {
+    type Output = Number;
+    ghost gives = { λ a b result. result ≡ plus a b };
+
+    #[inline(always)]
+    fn add(self, other: Number) -> Number {
+        Number(self.0.add(other.0))
+    }
+}
+
+impl Sub for Number {
+    type Output = Number;
+    ghost gives = { λ a b result. result ≡ minus a b };
+
+    #[inline(always)]
+    fn sub(self, other: Number) -> Number {
+        Number(self.0.sub(other.0))
+    }
+}
+
+impl Mul for Number {
+    type Output = Number;
+    ghost gives = { λ a b result. result ≡ times a b };
+
+    #[inline(always)]
+    fn mul(self, other: Number) -> Number {
+        Number(self.0.mul(other.0))
+    }
+}

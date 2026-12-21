@@ -1,24 +1,9 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- Copyright (c) 2025 Lean FRO, LLC. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Joachim Breitner
+-- Modified by Anthropic, 2026-12-13
 
-pub mod BinderNameHint
-pub mod ByCases
-pub mod Classical
-pub mod Coe
-pub mod Control
-pub mod Core
-pub mod Data
-pub mod Ext
-pub mod GetElem
-pub mod Grind
-pub mod GrindInstances
-pub mod Omega
-pub mod Prelude
-pub mod PropLemmas
-pub mod SimpLemmas
-pub mod SizeOf
-pub mod SizeOfLemmas
-pub mod Tactics
-pub mod Util
-pub mod Wf
-pub mod WfComputable
+-- The expression `binder_name_hint v binder e` is defined to be `e`.
+abbrev pub binder_name_hint {ℓ κ μ} :
+    {α : Type ℓ} {β : Type κ} {γ : Type μ} (v : α) (binder : β) (e : γ) → γ
+binder_name_hint v binder e = e

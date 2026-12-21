@@ -2,23 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Reading {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Relating {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.levels.crate.given {𝓁} as goal
 
-abbrev pub reading-impl-Body-a-read : goal.reading-impl-Body-a-read-given {0}
-reading-impl-Body-a-read = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-index-2 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-2-at. Unit;
-  loop-index-3 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-3-at. Unit;
-  loop-index-4 = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-4-at. Unit;
+abbrev pub relating-impl-Relating-s-a-follow_rule :
+    goal.relating-impl-Relating-s-a-follow_rule-given {0}
+relating-impl-Relating-s-a-follow_rule = record {
+  loop-inner =
+      λ now. loops.Counted now.inner-iterator-initial now.inner-iterator λ inner-index. Unit;
+  loop-parts = λ now. Unit;
 }
+
+abbrev pub relating-impl-Relating-s-a-fresh : goal.relating-impl-Relating-s-a-fresh-given {0}
+relating-impl-Relating-s-a-fresh = record { loop-walk = λ now. Unit }
+
+abbrev pub relating-impl-Relating-s-a-join : goal.relating-impl-Relating-s-a-join-given {0}
+relating-impl-Relating-s-a-join = record {
+  loop-value = λ now. Unit;
+  loop-lifetime = λ now.
+      loops.Counted now.lifetime-iterator-initial now.lifetime-iterator λ lifetime-index. Unit;
+}
+
+abbrev pub relating-impl-Relating-s-a-note_use : goal.relating-impl-Relating-s-a-note_use-given {0}
+relating-impl-Relating-s-a-note_use = record { loop-level = λ now. Unit }

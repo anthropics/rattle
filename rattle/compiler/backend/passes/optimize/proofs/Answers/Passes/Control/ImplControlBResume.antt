@@ -2,50 +2,39 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplControlBResume {𝓁} ⦃this_target : ThisTarget⦄ where
+mod ImplControlBRun {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from Rattle.mir.specs.Bodies use body_of
 use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.specs.Control.Tasks use
-    AfterArm, Did, GoesOn, Now, aim_of, pieces, task_of
-from Rattle.mir_optimizer.specs.Lemmas.Control.Emits use and_then
-from Rattle.stack.specs.Lemmas.Ending use ends_so
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl
+from Rattle.mir_optimizer.specs.Control.Points use IsRouted, count_of
+from Rattle.mir_optimizer.specs.Lemmas.Control.Charts use hence_here
+from Rattle.mir_optimizer.specs.Lemmas.Control.Emits use by_knowing, same_point
+from Rattle.mir_optimizer.specs.Lemmas.Control.Tasks use so
+from Rattle.mir_optimizer.specs.Lemmas.Control.Ways use tests_copy
+from std.Path use ap, subst
 
-pub passes-control-impl-Control-b-resume-returns :
-    goal.passes-control-impl-Control-b-resume-returns-goal
-passes-control-impl-Control-b-resume-returns known = elim known.match-frame.branch [
-  | inl way ↦ elim way.if-goes_on.branch [
-    | inl way_2 ↦
-        let old : Now = (known.args.self.old, known.args.out.old) in
-        let aim = aim_of (task_of way.in-Then.field-0) in
-        bridge.but (way.frame-is 0) (
-          simp (way.frame-is, way.value-is, way_2.value-is, way_2.next-is_full-is)
-            (rw way.in-Then.is (
-                ends_so pieces (Did old aim) (GoesOn old aim known.args.goes_on) _ _
-                  way_2.go_on.ensures.value
-                  λ _ _ it. record {
-                    emits = λ _ _ before. and_then before it.emits;
-                    scoped = it.scoped;
-                  }),
-              refl))
-    | inr way_2 ↦ grind usual
-  ]
-  | inr (inl way) ↦ grind usual
-  | inr (inr (inl way)) ↦ grind usual
-  | inr (inr (inr (inl way))) ↦ grind usual
-  | inr (inr (inr (inr way))) ↦
-      let whole =
-        AfterArm (known.args.self.old, known.args.out.old) way.deref_mut-split.result.old
-          way.in-Arm.field-1 known.args.goes_on in
-      rw way.value-is (
-        rw (way.in-Arm.is, ← way.deref_mut-split.ensures.value)
-          (ends_so pieces _ whole _ _
-            (rw (way.deref_mut-split.ensures.unnamed-2, way.end-value) at
-              way.next_arm.ensures.value)
-            λ _ _ it. (way.borrow-close-in-Arm-2.new, way.borrow-close-in-Arm.new,
-              way.close-in-Arm.ensures.arm, way.close-in-Arm.ensures.outer, it)))
-]
+pub passes-control-impl-Control-b-run-test-requires-clause-ways :
+    goal.passes-control-impl-Control-b-run-test-requires-clause-ways-goal
+passes-control-impl-Control-b-run-test-requires-clause-ways known =
+    let code = known.code-at.result in
+    let body = body_of code.at.body in
+    let (knows, inside, routed) = known.code-at.ensures.code in
+    let (join, tested) =
+      subst (λ it. IsRouted (count_of known.args.self.old.points) it body) known.in-Test.is
+        routed in
+    hence_here known.requires.ways λ _ can.
+      tests_copy can code (known.code-at.ensures.copies can.code can.stored) _ known.in-Test.is
+
+pub passes-control-impl-Control-b-run-returns-in-Test :
+    goal.passes-control-impl-Control-b-run-returns-in-Test-goal
+passes-control-impl-Control-b-run-returns-in-Test known =
+    let can = known.requires.ways.holds in
+    let same = known.code-at.ensures.copies can.code can.stored in
+    so _ _ _ _ _ _ known.test.ensures.value λ _ _ it. record {
+      emits =
+          rw (← can.inside, ← same.0)
+            (by_knowing known.code-at.ensures.code.0 it.emits
+              λ _ is. same_point known.code-at.result.around.storages (ap (λ point. point 0) is.0));
+      scoped = λ count before _.
+          it.scoped count before (known.code-at.ensures.scoped count before.points);
+    }

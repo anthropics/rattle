@@ -3,1247 +3,989 @@
 -- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cartan matrices for root systems
+-- # Chains of roots
 --
--- This file contains definitions and basic results about Cartan matrices of root pairings /
--- systems.
+-- Given roots `α` and `β`, the `α`-chain through `β` is the set of roots of the form `α + z • β`
+-- for an integer `z`. This is known as a "root chain" and also a "root string". For linearly
+-- independent roots in finite crystallographic root pairings, these chains are always unbroken,
+-- i.e., of the form: β - q • α, ..., β - α, β, β + α, ..., β + p • α for natural numbers `p`, `q`,
+-- and the length, `p + q` is at most 3.
 --
--- ## Main definitions:
--- * `RootPairing.Base.cartan_matrix`: the Cartan matrix of a crystallographic root pairing, with
---   respect to a base `b`.
--- * `RootPairing.Base.cartan_matrix-Nondegenerate`: the Cartan matrix is non-degenerate.
--- * `RootPairing.Base.induction_on_cartan_matrix`: an induction principle expressing the
---   connectedness of the Dynkin diagram of an irreducible root pairing.
--- * `RootPairing.Base.equiv_of_cartan_matrix_eq`: a root system is determined by its Cartan matrix.
+-- ## Main definitions / results:
+-- * `RootPairing.chain_top_coeff`: the natural number `p` in the chain
+--   β - q • α, ..., β - α, β, β + α, ..., β + p • α
+-- * `RootPairing.chain_bot_coeff`: the natural number `q` in the chain β - q • α, ..., β - α, β, β
+--   + α, ..., β + p • α
+-- * `RootPairing.root-add-zsmul-mem-range_iff`: every chain is an interval (aka unbroken).
+-- * `RootPairing.chain_bot_coeff-add-chain_top_coeff-le-three`: every chain has length at most
+--   three.
 
-from mathlib.Algebra.Algebra.Basic use
-    Algebra-to_smul_comm_class, Ring-to_int_algebra, faithful_smul_int_of_char_zero
+from mathlib.Algebra.Algebra.Basic use faithful_smul_int_of_char_zero
 use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_smul, algebra_map
-from mathlib.Algebra.Arithmetic.Int use
-    has_le as Int-has_le, has_lt as Int-has_lt, has_mul as Int-has_mul,
-    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, has_sub as Int-has_sub, ℤ#, ℤ↑, ↑ℤ◌,
-    ◌•ℤ◌
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatCast use #◌, #⟨◌⟩, -#◌
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈, ∑◌
+from mathlib.Algebra.Algebra.Defs use Algebra-id, algebra_map
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, inhabited as Int-inhabited, ℤ#, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
 from mathlib.Algebra.CharZero.Defs use CharZero
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.CharZero.Infinite use CharZero-infinite
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring
-from mathlib.Algebra.Field.IsField use is_domain_of_semifield
-from mathlib.Algebra.Group.Action.Defs use
-    MulAction-to_semigroup_action, SemigroupAction-to_smul, one-smul, smul-eq-mul,
-    smul_comm_class_self
-from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
-from mathlib.Algebra.Group.Action.Pi use Function-smul_comm_class, Pi-mul_action
-from mathlib.Algebra.Group.Basic use
-    SubtractionMonoid-to_sub_neg_zero_monoid, neg-eq-zero, neg-eq_iff_eq-neg, neg-sub, sub-eq-zero
+from mathlib.Algebra.Group.Action.Defs use one-smul
+from mathlib.Algebra.Group.Basic use neg-sub, neg-sub', sub-neg-eq-add, sub-zero
 from mathlib.Algebra.Group.Defs use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
-    AddGroup-to_subtraction_monoid, neg-add_cancel
+    AddGroup-to_subtraction_monoid, add-sub_cancel_right, neg-add_cancel
 from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_involutive_neg, ZSMul-to_smul, zero-sub
-from mathlib.Algebra.Group.Hom.Defs use map-mul, map-neg, map-sub, map-zero
+    InvolutiveNeg-to_neg, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_sub_neg_monoid, ZSMul-to_smul,
+    nat_cast-zsmul, sub-eq-add-neg
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHomClass-to_add_hom_class, map-add, map-mul, map-nsmul, map-sub
 from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_semigroup
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group, Pi-add_comm_monoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
-from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_zero_mem_class, zero-mem
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, NSMul-to_smul, add-zero,
+    zero-nsmul
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddSemigroup-to_add, add_assoc, add_comm, add_right_inj
 from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, MulActionWithZero-to_smul_with_zero, SMulZeroClass-to_smul,
-    zero-smul
-from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHomClass-to_zero_hom_class
-from mathlib.Algebra.Module.Defs use
-    Module, Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Semiring-to_module,
-    neg-smul
-from mathlib.Algebra.Module.Equiv.Defs use
-    LinearEquiv-coded, LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-CompatibleSMul-int_module, LinearMap-add_comm_group, LinearMap-add_comm_monoid,
-    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
-    LinearMap-has_module, LinearMap-has_neg, LinearMap-semilinear_map_class,
-    SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌, ⟦◌⟧₂
-from mathlib.Algebra.Module.LinearMap.End use Module-End-has_one, Module-End-ring
-from mathlib.Algebra.Module.NatInt use AddCommGroup-int_is_scalar_tower, AddCommGroup-to_int_module
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module, Pi-has_module
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-add_comm_group, Submodule-add_comm_monoid, Submodule-add_submonoid_class,
-    Submodule-coded, Submodule-has_module, Submodule-partial_order, Submodule-set_like,
-    Submodule-set_like-coe, Submodule-set_like-sort
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_bot
-from mathlib.Algebra.NeZero use one-ne-zero, two-ne-zero
-from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
-from mathlib.Algebra.Order.Group.Abs use abs-eq-neg_self
-from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
-from mathlib.Algebra.Order.Group.Unbundled.Abs use abs, ∣◌∣
-from mathlib.Algebra.Order.Module.Defs use Int-pos_smul_strict_mono
-from mathlib.Algebra.Order.Monoid.NatCast use two-pos
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use Int-add_left_mono
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-from mathlib.Algebra.Order.Ring.Star use StarOrderedRing-to_is_ordered_ring
-from mathlib.Algebra.Order.Star.Int use Int-star_ordered_ring
-from mathlib.Algebra.Order.ZeroLeOne use Int-zero_le_one_class
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
+    AddGroup-int_smul_comm_class, SMulZeroClass-to_smul, smul-neg, zero-smul
+from mathlib.Algebra.Module.Defs use Module, add-smul, neg-smul
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-CompatibleSMul-int_module
+use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
+from mathlib.Algebra.Module.Torsion.Free use Int-is_torsion_free, smul_left_Injective
+use mathlib.Algebra.Module.Torsion.Free.HasUniqueDiv
+from mathlib.Algebra.Order.Archimedean.Basic use Int-archimedean, is_codirected_order
+from mathlib.Algebra.Order.Group.Unbundled.Basic use neg-le-neg_iff
+from mathlib.Algebra.Order.IsBotOne use zero-le
+from mathlib.Algebra.Ring.CharZero use HasUniqueDiv-of_is_cancel_mul_zero_char_zero
 use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
-    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring, Distrib-to_mul, IsDomain,
-    IsDomain-to_nontrivial, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, distrib_of_semiring, mul_zero_class_of_semiring
-from mathlib.Algebra.Ring.Hom.Defs use
-    NonUnitalRingHomClass-to_mul_hom_class, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe,
-    RingHom-ring_hom_class, RingHomClass-to_add_monoid_hom_class,
-    RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring, Int-is_domain
-from mathlib.Algebra.Star.Basic use
-    Int-star_ring, Int-trivial_star, StarAddMonoid-to_star_module_int, StarRing-to_star_add_monoid
-from mathlib.Base.Codes use ℕ_coded
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, IsDomain,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, Semiring-to_add_comm_monoid
+from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
+from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
+from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
 from mathlib.Base.Notation use ◌≢◌
-from mathlib.Basic.Finite.Prod use Finite-has_prod
-from mathlib.Basic.Finite.Sum use Finite-has_sum
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Subtype
 use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero
 use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Core.Prelude.Fin
-from mathlib.Data.ENat.Basic use ENat-has_one
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-use mathlib.Data.Fintype.EquivFin.Fintype
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
-    AddGroupWithOne-to_int_cast
+from mathlib.Data.Fin.VecNotation use
+    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
+use mathlib.Data.Fintype.EquivFin.Finite
 from mathlib.Data.Int.Cast.Lemmas use eq-int_cast, zsmul-eq-mul
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order, Int-preorder
-from mathlib.Data.Matrix.Diagonal use Matrix-has_nat_cast
-from mathlib.Data.Matrix.Mul use dot_product, ◌*ₘ◌, ◌ᵥ*◌
-from mathlib.Data.Nat.Cast.Defs use
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
-    of_nat_at_least_two
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
 use mathlib.Data.Prod.Basic.Prod
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.GroupTheory.Finiteness use AddGroup-fg_int, AddMonoid-is_add_fg_forall
-from mathlib.LinearAlgebra.Basis.Defs use ⟦◌⟧ᵇ
-use mathlib.LinearAlgebra.Basis.Defs.Basis
-from mathlib.LinearAlgebra.DFinsupp use LinearEquiv-add_monoid_hom_class
+use mathlib.Data.Set.Disjoint.Disjoint
+from mathlib.Instances.Parts.Ring use
+    algebra_homs, algebras, basics, complete_lattices, equivs, integers, linear_ordered_monoids,
+    naturals, number_algebras, ordered_rings, rings, sets
 from mathlib.LinearAlgebra.Dual.Defs use Module-IsReflexive-to_is_torsion_free
-from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-self
-use mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent
-from mathlib.LinearAlgebra.Matrix.Defs use
-    Matrix, Matrix-add_comm_monoid, Matrix-add_group, Matrix-coded, Matrix-has_module, Matrix-smul,
-    Matrix-unwrap-cast
-use mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap
-use mathlib.LinearAlgebra.RootSystem as Up
-from mathlib.LinearAlgebra.RootSystem.Defs use
-    RootPairing, RootPairing-is_perf_pair_to_linear_map, RootPairing-is_root_system_flip
-from mathlib.LinearAlgebra.RootSystem.Finite.Nondegenerate use RootPairing-is_anisotropic
-from mathlib.LinearAlgebra.RootSystem.IsValuedIn use RootPairing-is_valued_in_flip
-from mathlib.LinearAlgebra.StdBasis use Module-Free-function
-use mathlib.Logic.Equiv.Set.BijOn
-use mathlib.Logic.Pairwise.Pairwise
+from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent, LinearIndependentᵖ
+from mathlib.LinearAlgebra.RootSystem.Defs use RootPairing, RootPairing-is_perf_pair_to_linear_map
+use mathlib.Order.Bounds.Basic.BddAbove
+from mathlib.Order.ConditionallyCompletePartialOrder.Basic use cs_sup-Icc, cs_sup-Iic
+from mathlib.Order.Int.ConditionallyCompleteOrder use Int-conditionally_complete_linear_order
+from mathlib.Order.Lattice.Nat use Nat-conditionally_complete_linear_order_bot
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Fin, Mere, SameCode-refl, Subtype, Sum, U-coded, ap,
-    ap₂, by_em, dec, enc, fun_ext, fun_ext⁻, in_eq, in_ex, in_refl, in_true, insert, lt_of_eq_of_lt,
-    lt_of_lt_of_eq, obtain, or_elim, or_inl, or_inr, out_eq, out_ex, out_false, prf, propext,
-    recode, refl, subst, suc, suppose_not, sym, unbox, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω, ℕ, ℤ,
-    ℤ_coded, →_encodes, ⇓, ∃, ∃ᵖ, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ↥◌, ◌*◌,
-    ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El, ap, by_em, enc, fun_ext, in_exists, in_true, logic, obtain, of_true, or_elim, or_inl,
+    or_inr, out_eq, out_ex, out_false, out_or, propext, recode, refl, subst, suppose_not, sym, via,
+    ℕ, ℤ, ∃, ∃ᵖ, ⊥ᵖ, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥ᵖ◌, ◌≥◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, DistribLattice-to_lattice, Embedding-fun_like-coe, Equiv-equiv_like,
-    Equiv-equiv_like-coe, EquivLike-to_fun_like, Fin-coded, Finite, Finite-of_fintype,
-    Finset-Subtype-fintype, Finset-coded, Finset-set_like, Finset-set_like-coe,
-    Finset-set_like-sort, Finsupp-coded, Fintype, Injective, Lattice-to_semilattice_inf, Le-le-refl,
-    Nat-at_least_two_hadd, Pairwise, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-has_insert, Set-has_le,
-    Set-has_membership, SetLike-has_membership, Subtype-decidable_eq, Subtype-finite, Sum-coded,
-    classical_eq, distrib_lattice_of_linear_order, eq-or-ne, ite-eq_left, ite-eq_left_of_eq-true,
-    ite-eq_right, ite-eq_right_of_eq-false, lt_self_iff_false, set_of, smul_of_mul, ⊥ₒ,
-    if◌then◌else◌, ◌''◌, ◌on◌, ◌⊆◌, （◌，◌）, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ,
-    ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.RingTheory.Finiteness.Defs use AddMonoid-Fg-to_module_finite_int
+    BddAbove, BddBelow, ConditionallyCompletePartialOrderInf-to_inf_set, Embedding-fun_like, Finite,
+    Finite-encodes, OrderIso-fun_like-coe, Set, cs_inf-le, dite-eq_left_of_eq-true,
+    dite-eq_right_of_eq-false, diteᶜ, eq-true_of_decide, le-cs_sup, le_antisymm, le_refl,
+    nonempty_of_inhabited, not-le, s_inf, s_sup, set_of, ◌''◌
 from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Contrapose.Contrapose
-from std.Equiv use ◌≃◌
+from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Module use by_module
+from mathlib.SolverAdapter.Order use over_int
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Vectors use vectors
 use std.Logic.Iff
-mod Embedding where
-  pub from mathlib.Data.Fintype.Inv.Embedding use left_inv_of_inv_of_mem_range
-  pub from mathlib.Logic.Embedding.Basic.Embedding use apply_eq_iff_eq
-  unfoldable pub from mathlib.Logic.Equiv.Fintype.Embedding use to_equiv_range
-mod Equiv where
-  pub from mathlib.Data.Set.Function.Equiv use bij_on
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      apply_symm_apply, of_bijective_apply, symm, symm_apply_apply
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-Subtype, sum_congr
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-ne-zero_iff
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-mod Finsupp where
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use equiv_map_domain-single
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single
-  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination-single
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-of_nat
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-eq-zero, cast_inj
-  unfoldable pub from mathlib.Algebra.Arithmetic.Int use sub
+  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use
+      neg-nat_cast-le-nat_cast, neg-of_nat-le-of_nat
+  pub from mathlib.Algebra.Arithmetic.IntOrder use eq-Nat-or-neg, of_nat-le
+  pub from mathlib.Algebra.Module.NatInt.Int use cast-smul-eq-zsmul
+  pub from mathlib.Base.Int.Int use to_nat
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-of_nat, cast-sub
   unfoldable pub from mathlib.Base.Int.Int use computes
-mod LinearIndepOn where
-  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndepOn use linear_independent, mono
-  pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndepOn use pair_iff
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      ext, map-smul_of_tower, smul_apply, sub_apply
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-neg
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip_apply
-  pub from mathlib.LinearAlgebra.Determinant.LinearMap use det-eq-zero_iff_ker-ne-bot, det-to_lin'
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use proj
-
-  pub mod BilinForm where
-    pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use IsSymm
-    pub from mathlib.LinearAlgebra.Matrix.BilinearForm.LinearMap.BilinForm use
-        to_matrix, to_matrix_apply
-    pub from mathlib.LinearAlgebra.Matrix.PosDef.LinearMap.BilinForm use
-        PosDef-to_quadratic_map_iff_Matrix
-
-    pub mod IsSymm where
-      pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm.IsSymm use iff
-
-    pub mod Nondegenerate where
-      pub from mathlib.LinearAlgebra.Matrix.BilinearForm.LinearMap.BilinForm.Nondegenerate use
-          to_matrix_iff
-
-  pub mod BilinMap where
-    pub from mathlib.LinearAlgebra.QuadraticForm.Basic.LinearMap.BilinMap use to_quadratic_map
-
-mod Matrix where
-  pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal-transpose
-  pub from mathlib.Data.Matrix.Mul.Matrix use mul-diagonal, of_nat-mul_vec, transpose-mul
-  pub from mathlib.LinearAlgebra.Matrix.Block.Matrix use IsIndecomposable
-  pub from mathlib.LinearAlgebra.Matrix.Cartan.Basic.Matrix use IsFiniteCartan
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, of·, smul_apply
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use
-      LinearIndependent-rows_of_det-ne-zero, det, det-diagonal
-  pub from mathlib.LinearAlgebra.Matrix.Nondegenerate.Matrix use Nondegenerate
-  pub from mathlib.LinearAlgebra.Matrix.PosDef.Matrix use PosDef
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use
-      to_lin', to_lin'_apply, vec_mul-Injective_iff
-  pub from mathlib.LinearAlgebra.Matrix.ZMatrix.Matrix use
-      lt-two-mul_of_mul-diagonal-PosDef_of_for_le_of_has_eigen
-  unfoldable pub from mathlib.Data.Matrix.Block.Matrix use from_blocks
-  unfoldable pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal
-  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use vec_mul
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use
-      map, of, reindex, row, submatrix, transpose
-
-  pub mod IsFiniteCartan where
-    pub from mathlib.LinearAlgebra.Matrix.Cartan.Basic.Matrix.IsFiniteCartan use intro
-
-  pub mod IsIndecomposable where
-    pub from mathlib.LinearAlgebra.Matrix.Block.Matrix.IsIndecomposable use fold
-
-  pub mod Nondegenerate where
-    pub from mathlib.LinearAlgebra.Matrix.ToLinearEquiv.Matrix.Nondegenerate use
-        iff_det-ne-zero, mul_iff_right, smul_iff
-
-  pub mod PosDef where
-    pub from mathlib.LinearAlgebra.Matrix.PosDef.Matrix.PosDef use smul, transpose_iff
+mod LinearIndependent where
+  pub from mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent use restrict_scalars'
+  pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent use
+      pair-add-smul_right_iff, pair-add_right_iff, pair-neg_left_iff, pair-neg_right_iff, pair_iff
 
 mod Module where
-  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
-  pub from mathlib.LinearAlgebra.Dual.Defs.Module use Dual
-
-  pub mod Dual where
-    pub from mathlib.Algebra.Module.Submodule.Union.Module.Dual use
-        exists_forall_mem-ne-zero_of_forall_exists
-
-  pub mod End where
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use one_apply
-    pub from mathlib.Algebra.Module.Submodule.Invariant.Module.End use mem-invt_submodule
-    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use HasEigenvalue, eigenspace_def
-
-    pub mod HasEigenvalue where
-      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvalue use iff
-
   pub mod IsReflexive where
-    pub from mathlib.LinearAlgebra.Dual.Defs.Module.IsReflexive use to_is_torsion_free
     pub from mathlib.LinearAlgebra.PerfectPairing.Basic.Module.IsReflexive use of_IsPerfPair
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_of_ne-zero
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use abs-of_nat
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
+  pub from mathlib.Algebra.Arithmetic.Nat use lt-one_iff
+  pub from mathlib.Algebra.Arithmetic.NatCast use cast
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-Injective
+  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, one-le-of_nat
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use of_nat_nonneg
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
 
   pub mod Subtype where
     unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod RingHom where
-  pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix_apply
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.RingHom use map-det
+mod OrderIso where
+  pub from mathlib.Algebra.Order.Group.OrderIso.OrderIso use add_right, add_right_apply
+  pub from mathlib.Order.ConditionallyCompleteLattice.Indexed.OrderIso use map-cs_sup'
 
 pub mod RootPairing where
-  pub from mathlib.LinearAlgebra.RootSystem.Base.RootPairing use Base
-  pub from mathlib.LinearAlgebra.RootSystem.Chain.RootPairing use
-      chain_top_coeff, chain_top_coeff-eq-zero_iff
   pub from mathlib.LinearAlgebra.RootSystem.Defs.RootPairing use
-      IsRootSystem, coroot', ne-zero, pairing-eq-zero_iff, pairing_same, reflection,
-      reflection_apply, reflection_apply_self, root-coroot-eq-pairing, root-reflection_perm
-  pub from mathlib.LinearAlgebra.RootSystem.Finite.CanonicalBilinear.RootPairing use
-      algebra_map-root_form_in, pos_root_form, pos_root_form-eq, root_form, root_form_in,
-      root_form_in-IsSymm
+      coroot', index_neg, index_neg-neg, ne-zero, neg-mem-range-root_iff, pairing_same,
+      reflection_apply_root, reflection_apply_self, root-coroot'-eq-pairing, root-reflection_perm
   pub from mathlib.LinearAlgebra.RootSystem.Finite.Lemmas.RootPairing use
-      pairing_in-pairing_in-mem-Set_of_IsCrystallographic
-  pub from mathlib.LinearAlgebra.RootSystem.Finite.Nondegenerate.RootPairing use
-      IsAnisotropic, pos_root_form-root_form_in-PosDef, root_form-Nondegenerate,
-      to_invariant_form-form
-  pub from mathlib.LinearAlgebra.RootSystem.Hom.RootPairing use Equiv
-  pub from mathlib.LinearAlgebra.RootSystem.Irreducible.RootPairing use IsIrreducible
+      pairing_in-pairing_in-mem-Set_of_is_crystal_of_is_red, root-add-root-mem_of_pairing_in-neg,
+      root-sub-root-mem_of_pairing_in-pos
   pub from mathlib.LinearAlgebra.RootSystem.IsValuedIn.RootPairing use
-      IsCrystallographic, IsValuedIn, algebra_map-pairing_in, pairing_in-eq-zero_iff,
-      pairing_in_same, root_span, root_span_mem
+      IsCrystallographic, algebra_map-pairing_in, pairing_in, pairing_in-reflection_perm_self_right
   pub from mathlib.LinearAlgebra.RootSystem.Reduced.RootPairing use
-      IsReduced, pairing_in-neg-one-neg-four_iff
-  pub from mathlib.LinearAlgebra.RootSystem.RootPositive.RootPairing use InvariantForm
-  unfoldable pub from mathlib.LinearAlgebra.RootSystem.Defs.RootPairing use flip, pairing
-  unfoldable pub from mathlib.LinearAlgebra.RootSystem.Finite.Nondegenerate.RootPairing use
-      to_invariant_form
-  unfoldable pub from mathlib.LinearAlgebra.RootSystem.IsValuedIn.RootPairing use pairing_in
-
-  pub mod Base where
-    pub from mathlib.LinearAlgebra.RootSystem.Base.RootPairing.Base use
-        LinearIndepOn-root, LinearIndependent-pair_of_ne, chain_top_coeff-eq_of_ne,
-        coe-to_weight_basis_int_apply, exists_mem-support-pos-pairing_in-ne-zero,
-        exists_root-eq-sum_int, forall_mem-support-invt_submodule_iff, induction_reflect, map,
-        pairing_in-le-zero_of_ne, support_map_equiv, support_map_equiv_symm_apply_coe,
-        to_weight_basis, to_weight_basis-repr-root, to_weight_basis_apply, to_weight_basis_int
-    unfoldable pub from mathlib.LinearAlgebra.RootSystem.Base.RootPairing.Base use flip
-
-  pub mod Equiv where
-    pub from mathlib.LinearAlgebra.RootSystem.Hom.RootPairing.Equiv use mk'
-
-  pub mod Hom where
-    pub from mathlib.LinearAlgebra.RootSystem.Hom.RootPairing.Hom use pairing
-
-  pub mod InvariantForm where
-    pub from mathlib.LinearAlgebra.RootSystem.RootPositive.RootPairing.InvariantForm use
-        apply_root-root-zero_iff, two-mul_apply_root-root
-
-  pub mod IsIrreducible where
-    pub from mathlib.LinearAlgebra.RootSystem.Irreducible.RootPairing.IsIrreducible use
-        eq-top_of_invt_submodule-reflection
-
-  pub mod RootPositiveForm where
-    pub from mathlib.LinearAlgebra.RootSystem.RootPositive.RootPairing.RootPositiveForm use
-        pos_form, zero-lt-pos_form_apply_root
+      IsReduced, LinearIndependent-of_add-mem-range-root', LinearIndependent-of_sub-mem-range-root'
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Subset
-  pub from mathlib.Data.Set.Insert.Set use
-      insert-subset_iff, mem-insert_iff, mem-singleton_iff, singleton-subset_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-of_pred-eq, mem-range
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-add_right
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Image.Set use image_congr
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iffᵖ, mem-singleton_iffᵖ
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq, mem-range, mem-range_self
+  pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Iic, mem-Icc, mem-Iic, mem-Ioo
+  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use bdd_above, bdd_below
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add_comm_group, smul-mem, sub-mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top, ne-bot_iff
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, mem-comap
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span-le, subset-span
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use decidable_eq
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Core.Prelude.Subtype use property
-  pub from mathlib.Data.Subtype.Subtype use val-Injective
-  unfoldable pub from mathlib.Data.Subtype.Subtype use map
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
-
-mod Root where
-  pub mod Equiv where
-    pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, trans, symm
-    pub from mathlib.Data.Set.Function.Equiv use bij_on
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+    pub from mathlib.Order.Interval.Set.OrdConnectedLinear.Set.Nonempty use eq-Icc_iff_int
 
 pub mod RootPairing where
-  pub mod Base where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃}
-        ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ (S : Type ℓ₅) ⦃cS : Coded S⦄
-        ⦃rS : CommRing S⦄ ⦃algSR : Algebra S R⦄ where
-      -- The Cartan matrix of a root pairing, taking values in `S`, with respect to a base `b`.
-      --
-      -- See also `RootPairing.Base.cartan_matrix`.
-      unfoldable pub cartan_matrix_in :
-          {P : RootPairing ι R M N} ⦃viPS : IsValuedIn P S⦄ (b : Base P)
-          → Matrix (↥ b.support) (↥ b.support) S
-      cartan_matrix_in {P} b = Matrix.of· λ i j. pairing_in P S i.0 j.0
-
-      pub cartan_matrix_in_def :
-          {P : RootPairing ι R M N} ⦃viPS : IsValuedIn P S⦄ (b : Base P) (i j : ↥ b.support)
-          → ⇓ (cartan_matrix_in b) i j ≡ pairing_in P S i.0 j.0
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Matrix.of cartan_matrix_in
-      cartan_matrix_in_def b i j = refl
-
-      pub algebra_map-cartan_matrix_in_apply :
-          {P : RootPairing ι R M N} ⦃viPS : IsValuedIn P S⦄ (b : Base P) (i j : ↥ b.support)
-          → ⟦ algebra_map S R ⟧ (⇓ (cartan_matrix_in b) i j) ≡ pairing P i.0 j.0
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Matrix.of cartan_matrix_in
-      algebra_map-cartan_matrix_in_apply {P} b i j = algebra_map-pairing_in P S i.0 j.0
-
-      pub cartan_matrix_in_apply_same :
-          {P : RootPairing ι R M N} ⦃viPS : IsValuedIn P S⦄ (b : Base P) ⦃fsmSR : FaithfulSMul S R⦄
-          (i : ↥ b.support)
-          → ⇓ (cartan_matrix_in b) i i ≡ # 2
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Matrix.of cartan_matrix_in
-      cartan_matrix_in_apply_same {P} b i = pairing_in_same P S i.0
-
-      pub cartan_matrix_in-mul-diagonal-eq :
-          {P : RootPairing ι R M N} ⦃rsP : IsRootSystem P⦄ ⦃viPS : IsValuedIn P S⦄
-          (B : InvariantForm P) (b : Base P) ⦃dι : DecidableEq ι⦄
-          → Matrix.map (cartan_matrix_in b) ⟦ algebra_map S R ⟧
-              *ₘ Matrix.diagonal (λ i. ⟦ B.form ⟧₂ (⟦ P.root ⟧ i.0) (⟦ P.root ⟧ i.0))
-            ≡ #⟨ R ⟩ 2 • ⟦ LinearMap.BilinForm.to_matrix (to_weight_basis b) ⟧ B.form
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Matrix.map Matrix.of
-      cartan_matrix_in-mul-diagonal-eq {P} B b = Matrix.ext λ i j.
-          Matrix.mul-diagonal (λ (k : ↥ b.support). ⟦ B.form ⟧₂ (⟦ P.root ⟧ k.0) (⟦ P.root ⟧ k.0))
-            (λ x x'. algSR.algebra_map.to_fun (cartan_matrix_in b i x')) i j
-          ∙ ap (λ x. x * ⟦ B.form ⟧₂ (⟦ P.root ⟧ j.0) (⟦ P.root ⟧ j.0))
-              (algebra_map-cartan_matrix_in_apply b i j)
-          ∙ sym (InvariantForm.two-mul_apply_root-root B i.0 j.0)
-          ∙ ap (λ x. # 2 * x)
-              (sym (
-                LinearMap.BilinForm.to_matrix_apply (to_weight_basis b) B.form i j
-                ∙ rw (to_weight_basis_apply b i, to_weight_basis_apply b j) refl))
-
-      pub cartan_matrix_in-Nondegenerate :
-          ⦃domR : IsDomain R⦄ ⦃h : NeZero (#⟨ R ⟩ 2)⦄ ⦃fsmSR : FaithfulSMul S R⦄ ⦃domS : IsDomain S⦄
-          ⦃ftι : Fintype ι⦄ {P : RootPairing ι R M N} ⦃rsP : IsRootSystem P⦄ ⦃viPS : IsValuedIn P S⦄
-          ⦃aniP : IsAnisotropic P⦄ (b : Base P)
-          → Matrix.Nondegenerate (cartan_matrix_in b)
-      unfolding to_invariant_form
-      cartan_matrix_in-Nondegenerate {P} b =
-          let instance iι = classical_eq {α = ι} in
-          let B = to_invariant_form P in
-          let aux : Matrix.Nondegenerate
-              (Matrix.diagonal λ (i : ↥ b.support). ⟦ B.form ⟧₂ (⟦ P.root ⟧ i.0) (⟦ P.root ⟧ i.0)) =
-            Matrix.Nondegenerate.iff_det-ne-zero.1 (
-              rw Matrix.det-diagonal (
-                Finset.prod-ne-zero_iff.1 λ a _ e. two-ne-zero ⦃onα = of_nat_at_least_two⦄ (
-                  sym (pairing_same P a.0)
-                  ∙ (InvariantForm.apply_root-root-zero_iff B a.0 a.0).0 e))) in
-          Matrix.Nondegenerate.iff_det-ne-zero.1 λ e.
-            Matrix.Nondegenerate.iff_det-ne-zero.0
-              ((Matrix.Nondegenerate.mul_iff_right aux).0 (
-                subst Matrix.Nondegenerate (sym (cartan_matrix_in-mul-diagonal-eq B b)) (
-                  (Matrix.Nondegenerate.smul_iff (two-ne-zero ⦃onα = of_nat_at_least_two⦄)).1 (
-                    (LinearMap.BilinForm.Nondegenerate.to_matrix_iff _).1
-                      (root_form-Nondegenerate P)))))
-              (rw (← RingHom.map_matrix_apply, ← RingHom.map-det)
-                ((FaithfulSMul.algebra_map-eq-zero_iff S R).1 e))
-
-    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
-      mod _ {P : RootPairing ι R M N} (b : Base P) where
-        -- The Cartan matrix of a crystallographic root pairing, with respect to a base `b`.
-        abbrev pub cartan_matrix :
-            ⦃cryP : IsCrystallographic P⦄ → Matrix (↥ b.support) (↥ b.support) ℤ
-        cartan_matrix = cartan_matrix_in ℤ b
-
-        pub cartan_matrix_apply_same :
-            ⦃czR : CharZero R⦄ ⦃cryP : IsCrystallographic P⦄ (i : ↥ b.support)
-            → ⇓ cartan_matrix i i ≡ # 2
-        cartan_matrix_apply_same i = cartan_matrix_in_apply_same _ _ _
-
-        pub cartan_matrix_apply_eq-zero_iff_pairing :
-            ⦃czR : CharZero R⦄ ⦃cryP : IsCrystallographic P⦄ {i j : ↥ b.support}
-            → ⇓ cartan_matrix i j ≡ 𝟘 ↔ pairing P i.0 j.0 ≡ 𝟘
-        cartan_matrix_apply_eq-zero_iff_pairing {i} {j} =
-            let z : ⟦ algebra_map ℤ R ⟧ (#◌ 0) ≡ 𝟘 =
-              ap ⟦ algebra_map ℤ R ⟧ Nat.cast-zero ∙ map-zero (algebra_map ℤ R) in
-            rw (cartan_matrix_in_def ℤ b i j) (
-              Iff.trans (Iff.symm (Injective.eq_iff (FaithfulSMul.algebra_map-Injective ℤ R)))
-                (rw (algebra_map-pairing_in P ℤ, z) Iff.rfl))
-
-        pub cartan_matrix_apply_eq-zero_iff_symm :
-            ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃cryP : IsCrystallographic P⦄ {i j : ↥ b.support}
-            → ⇓ cartan_matrix i j ≡ 𝟘 ↔ ⇓ cartan_matrix j i ≡ 𝟘
-        cartan_matrix_apply_eq-zero_iff_symm = Iff.trans cartan_matrix_apply_eq-zero_iff_pairing (
-            Iff.trans
-              (pairing-eq-zero_iff ⦃h = CharZero.NeZero-two⦄
-                ⦃tfRM = Module.IsReflexive.to_is_torsion_free R M
-                  ⦃refRM = Module.IsReflexive.of_IsPerfPair P.to_linear_map
-                    ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄⦄⦄)
-              (Iff.symm cartan_matrix_apply_eq-zero_iff_pairing))
-
-        pub cartan_matrix-le-zero_of_ne :
-            ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ ⦃cryP : IsCrystallographic P⦄
-            (i j : ↥ b.support) (h : i ≢ j)
-            → ⇓ cartan_matrix i j ≤ 𝟘
-        unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Matrix.of cartan_matrix_in
-        cartan_matrix-le-zero_of_ne i j h =
-            pairing_in-le-zero_of_ne b (λ e. h (Subtype.ext_iff.1 e)) (Subtype.property i)
-              (Subtype.property j)
-
-        pub cartan_matrix-mem_of_ne :
-            ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ ⦃cryP : IsCrystallographic P⦄
-            {i j : ↥ b.support} (hij : i ≢ j)
-            → ⇓ cartan_matrix i j ∈ ｛ -# 3 ， -# 2 ， -# 1 ， ℤ# 0 ｝ˢ
-        cartan_matrix-mem_of_ne {i} {j} hij =
-            subst (λ z. z ∈ ｛ -# 3 ， -# 2 ， -# 1 ， ℤ# 0 ｝ˢ) (sym e)
-              (go _ _ h₂ ne4 (pairing_in-pairing_in-mem-Set_of_IsCrystallographic P i.0 j.0))
-          where
-            e : ⇓ cartan_matrix i j ≡ pairing_in P ℤ i.0 j.0
-            e = cartan_matrix_in_def ℤ b i j
-
-            h₂ : pairing_in P ℤ i.0 j.0 ≤ # 0
-            h₂ = subst (λ z. z ≤ # 0) e (cartan_matrix-le-zero_of_ne i j hij)
-
-            mem3 : (x : ℤ) → x ≡ -# 3 → x ∈ ｛ -# 3 ， -# 2 ， -# 1 ， ℤ# 0 ｝ˢ
-            mem3 x p = Set.mem-insert_iff.1 (or_inl p)
-
-            mem2 : (x : ℤ) → x ≡ -# 2 → x ∈ ｛ -# 3 ， -# 2 ， -# 1 ， ℤ# 0 ｝ˢ
-            mem2 x p = Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl p)))
-
-            mem1 : (x : ℤ) → x ≡ -# 1 → x ∈ ｛ -# 3 ， -# 2 ， -# 1 ， ℤ# 0 ｝ˢ
-            mem1 x p = Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inr (
-                Set.mem-insert_iff.1 (or_inl p)))))
-
-            mem0 : (x : ℤ) → x ≡ ℤ# 0 → x ∈ ｛ -# 3 ， -# 2 ， -# 1 ， ℤ# 0 ｝ˢ
-            mem0 x p = Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inr (
-                Set.mem-insert_iff.1 (or_inr (Set.mem-singleton_iff.1 p))))))
-
-            pos : (x : ℤ) (n : ℕ) → x ≤ # 0 → x ≡ ↑ℤ (suc n) → ⊥
-            pos x n hx p = omega (nat_arith, int_arith)
-
-            go : (x y : ℤ)
-                → x ≤ # 0
-                → (x ≡ -# 4 → y ≡ -# 1 → ⊥)
-                → （ x ， y ）
-                  ∈ insert （ ℤ# 0 ， ℤ# 0 ） (
-                      insert （ ℤ# 1 ， ℤ# 1 ） (
-                        insert （ - ℤ# 1 ， - ℤ# 1 ） (
-                          insert （ ℤ# 1 ， ℤ# 2 ） (
-                            insert （ ℤ# 2 ， ℤ# 1 ） (
-                              insert （ - ℤ# 1 ， - ℤ# 2 ） (
-                                insert （ - ℤ# 2 ， - ℤ# 1 ） (
-                                  insert （ ℤ# 1 ， ℤ# 3 ） (
-                                    insert （ ℤ# 3 ， ℤ# 1 ） (
-                                      insert （ - ℤ# 1 ， - ℤ# 3 ） (
-                                        insert
-                                          （ - ℤ# 3 ， - ℤ# 1 ）
-                                          ｛ （ ℤ# 4 ， ℤ# 1 ） ， (# 1, # 4) ， (-# 4, -# 1) ， (-# 1,
-                                            -# 4) ， (# 2, # 2) ， (-# 2, -# 2) ｝ˢ))))))))))
-                → x ∈ ｛ -# 3 ， -# 2 ， -# 1 ， ℤ# 0 ｝ˢ
-            go x y hx n4 h =
-                let h' =
-                  simp (Set.mem-insert_iff, Set.mem-singleton_iff, Prod.mk_inj, Iff.or) at h in
-                or_elim h' (λ (p, q). mem0 x p)
-                  λ h.
-                    or_elim h (λ (p, q). absurd (pos x 0 hx p))
-                      λ h.
-                        or_elim h (λ (p, q). mem1 x p)
-                          λ h.
-                            or_elim h (λ (p, q). absurd (pos x 0 hx p))
-                              λ h.
-                                or_elim h (λ (p, q). absurd (pos x 1 hx p))
-                                  λ h.
-                                    or_elim h (λ (p, q). mem1 x p)
-                                      λ h.
-                                        or_elim h (λ (p, q). mem2 x p)
-                                          λ h.
-                                            or_elim h (λ (p, q). absurd (pos x 0 hx p))
-                                              λ h.
-                                                or_elim h (λ (p, q). absurd (pos x 2 hx p))
-                                                  λ h.
-                                                    or_elim h (λ (p, q). mem1 x p)
-                                                      λ h.
-                                                        or_elim h (λ (p, q). mem3 x p)
-                                                          λ h.
-                                                            or_elim h
-                                                            (λ (p, q). absurd (pos x 3 hx p))
-                                                            λ h.
-                                                            or_elim h
-                                                            (λ (p, q). absurd (pos x 0 hx p))
-                                                            λ h.
-                                                            or_elim h (λ (p, q). absurd (n4 p q))
-                                                            λ h.
-                                                            or_elim h (λ (p, q). mem1 x p)
-                                                            λ h.
-                                                            or_elim h
-                                                            (λ (p, q). absurd (pos x 1 hx p))
-                                                            λ (p, q). mem2 x p
-
-            nij : i.0 ≢ j.0
-            nij q = hij (Injective.unfold Subtype.val-Injective i j q)
-
-            sub : ｛ i.0 ， j.0 ｝ˢ ⊆ ⟦ b.support ⟧
-            sub =
-                Set.insert-subset_iff.1
-                  (Finset.mem-coe.1 i.1, Set.singleton-subset_iff.1 (Finset.mem-coe.1 j.1))
-
-            ne4 : pairing_in P ℤ i.0 j.0 ≡ -# 4 → pairing_in P ℤ j.0 i.0 ≡ -# 1 → ⊥
-            ne4 contra q =
-                let instance r1 =
-                  Module.IsReflexive.of_IsPerfPair P.to_linear_map
-                    ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄ in
-                let instance r2 =
-                  Module.IsReflexive.of_IsPerfPair (RootPairing.flip P).to_linear_map
-                    ⦃ppp = RootPairing-is_perf_pair_to_linear_map (RootPairing.flip P)⦄ in
-                let q' : pairing_in P ℤ j.0 i.0 ≡ - 𝟙 = omega (nat_arith, int_arith) in
-                let r = (pairing_in-neg-one-neg-four_iff P ℤ j.0 i.0).0 (q', contra) in
-                one-ne-zero ⦃h = NeZero.char_zero_one⦄
-                  ((LinearIndepOn.pair_iff ⟦ P.root ⟧ nij).0
-                    (LinearIndepOn.mono (LinearIndepOn-root b) sub) 𝟙 (# 2)
-                    (ap (λ x. x + #⟨ R ⟩ 2 • ⟦ P.root ⟧ j.0)
-                        (one-smul R (⟦ P.root ⟧ i.0) ∙ r ∙ neg-smul (#⟨ R ⟩ 2) (⟦ P.root ⟧ j.0))
-                      ∙ neg-add_cancel (#⟨ R ⟩ 2 • ⟦ P.root ⟧ j.0))).0
-
-        pub cartan_matrix-eq-neg-chain_top_coeff :
-            ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ ⦃cryP : IsCrystallographic P⦄
-            {i j : ↥ b.support} (hij : i ≢ j)
-            → ⇓ cartan_matrix i j ≡ - ↑ℤ (chain_top_coeff P j.0 i.0)
-        cartan_matrix-eq-neg-chain_top_coeff {i} {j} hij =
-            rw (cartan_matrix_in_def ℤ b i j)
-              (neg-eq_iff_eq-neg.0 (sym (chain_top_coeff-eq_of_ne {b = b} (Ne.symm hij))))
-
-        pub cartan_matrix_apply_eq-zero_iff :
-            ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ ⦃cryP : IsCrystallographic P⦄
-            {i j : ↥ b.support} (hij : i ≢ j)
-            → ⇓ cartan_matrix i j ≡ 𝟘 ↔ ⟦ P.root ⟧ i.0 + ⟦ P.root ⟧ j.0 ∉ Set.range ⟦ P.root ⟧
-        cartan_matrix_apply_eq-zero_iff hij = rw (cartan_matrix-eq-neg-chain_top_coeff hij) (
-            Iff.trans neg-eq-zero (
-              Iff.trans Int.nat_cast-eq-zero (
-                Iff.trans chain_top_coeff-eq-zero_iff
-                  (λ a.
-                      or_elim a (λ h. absurd (h (LinearIndependent-pair_of_ne b (Ne.symm hij))))
-                        λ h. h,
-                    or_inr))))
-
-        pub abs-cartan_matrix_apply :
-            ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ ⦃dι : DecidableEq ι⦄
-            ⦃cryP : IsCrystallographic P⦄ {i j : ↥ b.support}
-            → ∣ ⇓ cartan_matrix i j ∣ ≡ (if i ≡ᵖ j then # 4 else 𝟘) - ⇓ cartan_matrix i j
-        unfolding Int.computes Int.sub Matrix abs
-        abs-cartan_matrix_apply {i} {j} =
-            or_elim (eq-or-ne i j)
-              (λ e. rw (e, cartan_matrix_in_apply_same ℤ, Nat.abs-of_nat {R = ℤ} 2,
-                ite-eq_left (in_refl {a = j}) {α = ℤ}))
-              λ h.
-                rw (abs-eq-neg_self.1 (cartan_matrix-le-zero_of_ne i j h),
-                    ite-eq_right {c = ≡_encodes.code} {h = Subtype.decidable_eq i j}
-                      (λ q. h (dec q)) {α = ℤ} {t = # 4} {e = 𝟘})
-                  (sym (zero-sub (cartan_matrix_in ℤ b i j)))
-
-        pub cartan_matrix-map-abs :
-            ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ ⦃dι : DecidableEq ι⦄
-            ⦃cryP : IsCrystallographic P⦄
-            → Matrix.map cartan_matrix abs ≡ # 4 - cartan_matrix
-        unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Matrix.diagonal Matrix.map
-            Matrix.of
-        cartan_matrix-map-abs = Matrix.ext λ i j. rw abs-cartan_matrix_apply
-
-      pub cartan_matrix-Nondegenerate :
-          ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ {P : RootPairing ι R M N}
-          ⦃rsP : IsRootSystem P⦄ ⦃cryP : IsCrystallographic P⦄ (b : Base P)
-          → Matrix.Nondegenerate (cartan_matrix b)
-      cartan_matrix-Nondegenerate b =
-          let instance ifinι = Fintype.of_finite ι in
-          cartan_matrix_in-Nondegenerate ℤ ⦃h = CharZero.NeZero-two⦄ b
-
-      pub cartan_matrix-mul-diagonal-eq :
-          {P : RootPairing ι R M N} (b : Base P) ⦃czR : CharZero R⦄ ⦃ftι : Fintype ι⦄
-          ⦃dι : DecidableEq ι⦄ ⦃cryP : IsCrystallographic P⦄ ⦃rsP : IsRootSystem P⦄
-          → cartan_matrix b
-              *ₘ Matrix.diagonal
-                  (λ i. ⟦ root_form_in P ℤ ⟧₂ (root_span_mem P ℤ i.0) (root_span_mem P ℤ i.0))
-            ≡ # 2
-              •ℤ ⟦ LinearMap.BilinForm.to_matrix (to_weight_basis_int b) ⟧
-                  (RootPositiveForm.pos_form (pos_root_form P ℤ))
-      cartan_matrix-mul-diagonal-eq {P} b = Matrix.ext λ i j.
-          Injective.unfold (FaithfulSMul.algebra_map-Injective ℤ R) _ _ (
-            ap ⟦ algebra_map ℤ R ⟧ (
-              Matrix.mul-diagonal
-                (λ (k : ↥ b.support).
-                  ⟦ root_form_in P ℤ ⟧₂ (root_span_mem P ℤ k.0) (root_span_mem P ℤ k.0))
-                (cartan_matrix b) i j)
-            ∙ map-mul (algebra_map ℤ R) _ _
-            ∙ ap₂ ◌*◌ (algebra_map-cartan_matrix_in_apply ℤ b i j)
-                (algebra_map-root_form_in P ℤ _ _)
-            ∙ sym (
-                rw (to_invariant_form-form P) at
-                  (InvariantForm.two-mul_apply_root-root (to_invariant_form P) i.0 j.0))
-            ∙ sym (
-                ap ⟦ algebra_map ℤ R ⟧ (
-                  Matrix.smul_apply {β = ℤ} (# 2)
-                    (⟦ LinearMap.BilinForm.to_matrix (to_weight_basis_int b) ⟧
-                      (RootPositiveForm.pos_form (pos_root_form P ℤ)))
-                    i j
-                  ∙ smul-eq-mul (# 2) _)
-                ∙ map-mul (algebra_map ℤ R) (# 2) _
-                ∙ ap₂ ◌*◌ (eq-int_cast (algebra_map ℤ R) (# 2) ∙ Int.cast-of_nat 2) (
-                    ap ⟦ algebra_map ℤ R ⟧ (
-                      LinearMap.BilinForm.to_matrix_apply (to_weight_basis_int b) _ i j
-                      ∙ ap
-                          (λ F.
-                            ⟦ F ⟧₂ (⟦ to_weight_basis_int b ⟧ᵇ i) (⟦ to_weight_basis_int b ⟧ᵇ j))
-                          (pos_root_form-eq P ℤ))
-                    ∙ algebra_map-root_form_in P ℤ _ _
-                    ∙ ap₂ (λ x y. ⟦ root_form P ⟧₂ x y) (coe-to_weight_basis_int_apply b i)
-                        (coe-to_weight_basis_int_apply b j))))
-
-    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {P : RootPairing ι R M N}
-        (b : Base P) ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ ⦃dι : DecidableEq ι⦄
-        ⦃cryP : IsCrystallographic P⦄ ⦃rsP : IsRootSystem P⦄ where
-      pub exists_cartan_matrix-mul_diagaonal_PosDef : ∃ λ (d : ↥ b.support → ℤ).
-          ((i : ↥ b.support) → 𝟘 < d i) × Matrix.PosDef (cartan_matrix b *ₘ Matrix.diagonal d)
-      exists_cartan_matrix-mul_diagaonal_PosDef = go ⦃fι = Fintype.of_finite ι⦄
-        where
-          go : ⦃fι : Fintype ι⦄
-              → ∃ λ (d : ↥ b.support → ℤ).
-                ((i : ↥ b.support) → # 0 < d i)
-                × Matrix.PosDef (cartan_matrix b *ₘ Matrix.diagonal d)
-          go =
-              let e = pos_root_form-eq P ℤ in
-              ∣ (λ i. ⟦ root_form_in P ℤ ⟧₂ (root_span_mem P ℤ i.0) (root_span_mem P ℤ i.0),
-                (λ i. lt_of_eq_of_lt (Nat.cast-zero {R = ℤ}) (
-                  lt_of_lt_of_eq
-                    (RootPositiveForm.zero-lt-pos_form_apply_root (pos_root_form P ℤ) i.0
-                      (root_span_mem P ℤ i.0).1)
-                    (ap (λ B. ⟦ B ⟧₂ (root_span_mem P ℤ i.0) (root_span_mem P ℤ i.0)) e)),
-                subst (λ Mx. Matrix.PosDef Mx) (sym (cartan_matrix-mul-diagonal-eq b))
-                  (Matrix.PosDef.smul {α = ℤ}
-                    ((LinearMap.BilinForm.PosDef-to_quadratic_map_iff_Matrix
-                        ⦃gM = Submodule.add_comm_group (root_span P ℤ)⦄ ⦃modRM = _⦄
-                        (to_weight_basis_int b) _
-                        (subst (λ B. LinearMap.BilinForm.IsSymm B) (sym e)
-                          ((LinearMap.BilinForm.IsSymm.iff ⦃mM = _⦄ ⦃modRM = _⦄).1
-                            (root_form_in-IsSymm P ℤ)))).0
-                      (subst (λ B. QuadraticMap.PosDef (LinearMap.BilinMap.to_quadratic_map B))
-                        (sym e) (pos_root_form-root_form_in-PosDef P ℤ)))
-                    two-pos))) ∣₁
-
-      pub exists_cartan_matrix_diagaonal_mul-PosDef : ∃ λ (d : ↥ b.support → ℤ).
-          ((i : ↥ b.support) → 𝟘 < d i) × Matrix.PosDef (Matrix.diagonal d *ₘ cartan_matrix b)
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ
-          Matrix.of cartan_matrix_in flip pairing pairing_in
-      exists_cartan_matrix_diagaonal_mul-PosDef =
-          obtain
-            (Up.CartanMatrix.RootPairing.Base.exists_cartan_matrix-mul_diagaonal_PosDef (flip b))
-            λ d hdd. ∣ (d, (hdd.0,
-              Matrix.PosDef.transpose_iff.0 (
-                rw (Matrix.transpose-mul (Matrix.diagonal d), Matrix.diagonal-transpose d)
-                  unfold Matrix.transpose RootPairing.flip in hdd.1))) ∣₁
-
-      pub det-four-sub-cartan_matrix-ne-zero : Matrix.det (# 4 - cartan_matrix b) ≢ 𝟘
-      unfolding Int.computes Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_right Nat.sub
-      det-four-sub-cartan_matrix-ne-zero e = obtain exists_cartan_matrix_diagaonal_mul-PosDef λ d h.
-          let A : Matrix (↥ b.support) (↥ b.support) ℤ = cartan_matrix b in
-          let four : ℤ = # 4 in
-          let fA : Module.End ℤ (↥ b.support → ℤ) =
-            ⟦ Matrix.to_lin' {R = ℤ} {m = ↥ b.support} {n = ↥ b.support} ⟧ A in
-          let f4 : Module.End ℤ (↥ b.support → ℤ) =
-            ⟦ Matrix.to_lin' {R = ℤ} {m = ↥ b.support} {n = ↥ b.support} ⟧ (# 4) in
-          let fB : Module.End ℤ (↥ b.support → ℤ) =
-            ⟦ Matrix.to_lin' {R = ℤ} {m = ↥ b.support} {n = ↥ b.support} ⟧ (# 4 - A) in
-          let k : LinearMap.ker fB ≢ ⊥ₒ =
-            LinearMap.det-eq-zero_iff_ker-ne-bot.0 (LinearMap.det-to_lin' (# 4 - A) ∙ e) in
-          let h4 : f4 ≡ four • 𝟙 = LinearMap.ext λ v.
-            Matrix.to_lin'_apply (# 4) v
-            ∙ Matrix.of_nat-mul_vec 4 v
-            ∙ rw (Module.End.one_apply {R = ℤ} v) refl
-            ∙ sym (LinearMap.smul_apply four 𝟙 v) in
-          let s : fB ≡ f4 - fA =
-            map-sub (Matrix.to_lin' {R = ℤ} {m = ↥ b.support} {n = ↥ b.support}) (# 4) A in
-          let aux : fB ≡ - (fA - four • 𝟙) = s ∙ ap (◌- fA) h4 ∙ sym (neg-sub fA (four • 𝟙)) in
-          let hev : Module.End.HasEigenvalue fA four =
-            (Module.End.HasEigenvalue.iff {μ = four}).1 λ z. k (
-              ap LinearMap.ker aux
-              ∙ LinearMap.ker-neg (fA - four • 𝟙)
-              ∙ sym Module.End.eigenspace_def
-              ∙ z) in
-          (lt_self_iff_false four).0 (
-            Matrix.lt-two-mul_of_mul-diagonal-PosDef_of_for_le_of_has_eigen A d h.1 h.0 (# 2) four
-              aux2 hev)
-        where
-          same : (j : ↥ b.support) → ⇓ (cartan_matrix b) j j ≤ (if j ≡ᵖ j then # 2 else 𝟘)
-          same j =
-              subst (λ y. ⇓ (cartan_matrix b) j j ≤ y)
-                (sym (ite-eq_left_of_eq-true (# 2) 𝟘 (propext (λ _. in_true, λ _. in_refl))))
-                (subst (λ y. y ≤ # 2) (sym (cartan_matrix_in_apply_same ℤ b j)) (Std.le_refl (# 2)))
-
-          aux2 : (i j : ↥ b.support) → ⇓ (cartan_matrix b) i j ≤ (if i ≡ᵖ j then # 2 else 𝟘)
-          aux2 i j =
-              or_elim (eq-or-ne i j)
-                (λ q.
-                  subst (λ x. ⇓ (cartan_matrix b) x j ≤ (if x ≡ᵖ j then # 2 else 𝟘)) (sym q)
-                    (same j))
-                λ n.
-                  subst (λ y. ⇓ (cartan_matrix b) i j ≤ y)
-                    (sym (
-                      ite-eq_right_of_eq-false (# 2) 𝟘
-                        (propext (λ x. absurd (n (out_eq x)), λ f. absurd (out_false f)))))
-                    (cartan_matrix-le-zero_of_ne b i j n)
-
-    -- A characterization of the connectedness of the Dynkin diagram for irreducible root pairings.
-    pub induction_on_cartan_matrix {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
-        {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {P : RootPairing ι R M N} (b : Base P)
-        ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ ⦃cryP : IsCrystallographic P⦄
-        ⦃redP : IsReduced P⦄ ⦃irrP : IsIrreducible P⦄ (p : ↥ b.support → Type ℓ₅)
-        ⦃mp : (a : ↥ b.support) → Mere (p a)⦄ {i j : ↥ b.support} (hi : p i)
-        (hp : (i j : ↥ b.support) → p i → ⇓ (cartan_matrix b) j i ≢ 𝟘 → p j)
-        → p j
-    induction_on_cartan_matrix {ι} {R} {M} {P} b p {i} {j} hi hp = bk j (
-        rw
-          (IsIrreducible.eq-top_of_invt_submodule-reflection q
-            ((forall_mem-support-invt_submodule_iff {b = b} q).0 λ k hkb.
-              (Module.End.mem-invt_submodule _).1 (Submodule.span-le.1 unfold ◌≤ᵖ◌ in sb k hkb))
-            ((Submodule.ne-bot_iff q).1
-              (∣ (⟦ P.root ⟧ i.0, (mq i hi, ne-zero P i.0 ⦃h = CharZero.NeZero-two⦄)) ∣₁)))
-          Submodule.mem-top)
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃finι : Finite ι⦄ ⦃rR : CommRing R⦄
+      ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+    -- Note that it is often more convenient to use `RootPairing.root-add-zsmul-mem-range_iff` than
+    -- to invoke this lemma directly.
+    pub set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent :
+        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
+        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+        → ∃ λ (q : ℤ).
+          q ≤ 𝟘
+          × ∃ λ (p : ℤ).
+            p ≥ 𝟘
+            × set_of (λ z. ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧) ≡ Set.Icc q p
+    set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent {P} {i} {j} h = ∣ (s_inf S,
+        (cs_inf-le hBB hS₀,
+        ∣ (s_sup S, (le-cs_sup hBA hS₀,
+          (Set.Nonempty.eq-Icc_iff_int h_ne hBB hBA).1 λ r hr s hs hrs. key r hr s hs λ z a b m.
+            Disjoint.not_mem_of_mem_left hrs (Set.mem-Ioo.1 (a, b)) ((mem_s z).1 m))) ∣₁)) ∣₁
       where
-        u : ↥ b.support → ↥ ⟦ b.support ⟧
-        u k = (k.0, SetLike.mem-coe.1 k.1)
+        S : Set ℤ
+        S = set_of λ z. ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧
 
-        v : ↥ ⟦ b.support ⟧ → ↥ b.support
-        v x = (x.0, SetLike.mem-coe.0 x.1)
+        mem_s : (z : ℤ) → z ∈ S ↔ ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧
+        mem_s z = unfold Set ◌∈ᵖ◌ in Iff.rfl
 
-        S : Set (↥ ⟦ b.support ⟧)
-        S = set_of λ x. ⟪ p (v x) ⟫
+        mem_r : (z : ℤ) → z ∈ S → ∃ λ (y : ι). El (⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i)
+        mem_r z m = out_ex unfold Set Set.range ◌∈ᵖ◌ in m
 
-        f : ↥ ⟦ b.support ⟧ → M
-        f x = ⟦ P.root ⟧ x.0
+        ch : ↥ S → ι
+        ch z = Exists.choose (in_exists (mem_r z.0 z.1))
 
-        q : Submodule R M
-        q = Submodule.span R (f '' S)
+        spec : (z : ↥ S) → ⟦ P.root ⟧ (ch z) ≡ ⟦ P.root ⟧ j + z.0 • ⟦ P.root ⟧ i
+        spec z = out_eq (Exists.choose_spec (in_exists (mem_r z.0 z.1)))
 
-        ms : (l : ↥ ⟦ b.support ⟧) → l ∈ S → p (v l)
-        ms l hl = unbox (rw Set.mem-of_pred-eq at hl)
+        hS₀ : Nat.cast {R = ℤ} 0 ∈ S
+        hS₀ = (mem_s _).1 (Set.mem-range.1 (∣ (j, by_module ℤ (reify vectors) tt) ∣₁))
 
-        mq : (l : ↥ b.support) → p l → ⟦ P.root ⟧ l.0 ∈ q
-        mq l hl =
-            let h : ⟦ P.root ⟧ l.0 ∈ f '' S =
-              (Set.mem-image f S _).1 (∣ (u l, (rw Set.mem-of_pred-eq (prf hl), refl)) ∣₁) in
-            unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in Set.Subset.unfold Submodule.subset-span (⟦ P.root ⟧ l.0) h
+        h_fin : Set.Finite S
+        h_fin =
+            let instance irf =
+              Module.IsReflexive.of_IsPerfPair P.to_linear_map
+                ⦃ppp = RootPairing-is_perf_pair_to_linear_map P⦄ in
+            let instance hud = HasUniqueDiv.of_IsTorsionFree R M in
+            unfold Set.Finiteᵖ in
+            enc (
+              Finite.of_Injective ch (
+                Injective.fold λ a b e. Subtype.ext (
+                  Injective.unfold (smul_left_Injective ℤ (ne-zero P i ⦃h = CharZero.NeZero-two⦄))
+                    a.0 b.0
+                    ((add_right_inj (⟦ P.root ⟧ j)).0 (sym (spec a) ∙ ap ⟦ P.root ⟧ e ∙ spec b)))))
 
-        bk : (k : ↥ b.support) → ⟦ P.root ⟧ k.0 ∈ q → p k
-        bk k = Contrapose.contrapose₁ λ nk.
-            LinearIndependent.not_mem-span-image
-              (LinearIndepOn.linear_independent (LinearIndepOn-root b)) λ m. nk (ms (u k) m)
+        h_ne : Set.Nonempty S
+        h_ne = Set.Nonempty.fold (∣ (Nat.cast {R = ℤ} 0, hS₀) ∣₁)
 
-        st : (k : ι)
-            → k ∈ b.support
-            → (l : ↥ b.support) → p l
-            → ⟦ coroot' P k ⟧ (⟦ P.root ⟧ l.0) • ⟦ P.root ⟧ k ∈ q
-        st k hkb l hl = by_em (⟦ P.root ⟧ k ∈ q) (Submodule.smul-mem q _) λ n.
-            let e : ⟦ coroot' P k ⟧ (⟦ P.root ⟧ l.0) ≡ 𝟘 = suppose_not λ ne. n (
-              mq (k, hkb)
-                (hp l (k, hkb) hl
-                  λ c. ne (
-                    LinearMap.flip_apply P.to_linear_map (⟦ P.root ⟧ l.0) (⟦ P.coroot ⟧ k)
-                    ∙ root-coroot-eq-pairing P l.0 k
-                    ∙ (cartan_matrix_apply_eq-zero_iff_pairing b).0
-                        ((cartan_matrix_apply_eq-zero_iff_symm b).0 c)))) in
-            rw (e, zero-smul R (⟦ P.root ⟧ k)) (zero-mem q)
+        hBB : BddBelow S
+        hBB = Set.Finite.bdd_below h_fin
 
-        sb : (k : ι)
-            → k ∈ b.support
-            → Set.Subset (f '' S) ⟦ Submodule.comap (reflection P k).to_linear_map q ⟧
-        sb k hkb = Set.Subset.fold λ x hx. obtain ((Set.mem-image f S x).0 hx) λ l h. rw (← h.1) (
-            SetLike.mem-coe.1 (Submodule.mem-comap.1 (
-              rw (LinearEquiv.coe-coe, reflection_apply)
-                (Submodule.sub-mem q (mq (v l) (ms l h.0)) (st k hkb (v l) (ms l h.0))))))
+        hBA : BddAbove S
+        hBA = Set.Finite.bdd_above h_fin
 
-    mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-      pub Injective-pairing_in {κ μ ν} :
-          {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄
-          ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄
-          ⦃modRN : Module R N⦄ ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄
-          {P : RootPairing ι R M N} ⦃rsP : IsRootSystem P⦄ ⦃cryP : IsCrystallographic P⦄
-          (b : Base P)
-          → Injective {β = ↥ b.support → ℤ} λ (i : ι) k. pairing_in P ℤ i k.0
-      unfolding Matrix.row
-      Injective-pairing_in {R} {P} b = Injective.fold λ i j hij.
-          obtain (exists_root-eq-sum_int b i) λ f hf. obtain (exists_root-eq-sum_int b j) λ g hg.
-            (Embedding.apply_eq_iff_eq P.root i j).0 (
-              hf.1.1
-              ∙ Finset.sum_congr refl (λ k hk.
-                ap (λ c. c • ⟦ P.root ⟧ k)
-                  (fun_ext⁻
-                    (Injective.unfold
-                      (Matrix.vec_mul-Injective_iff.1 (
-                        Matrix.LinearIndependent-rows_of_det-ne-zero ⦃dm = classical_eq⦄ (
-                          (Matrix.Nondegenerate.iff_det-ne-zero ⦃dn = classical_eq⦄).0
-                            (cartan_matrix-Nondegenerate b))))
-                      _ _ (sym (key i f hf.1.1) ∙ hij ∙ key j g hg.1.1))
-                    (k, hk)))
-              ∙ sym hg.1.1)
+        -- linear independence: no j + c • i vanishes
+        nz : (c : ℤ) → ⟦ P.root ⟧ j + c • ⟦ P.root ⟧ i ≢ 𝟘
+        nz c e =
+            let m : c • ⟦ P.root ⟧ i + Nat.cast {R = ℤ} 1 • ⟦ P.root ⟧ j
+                ≡ ⟦ P.root ⟧ j + c • ⟦ P.root ⟧ i =
+              by_module ℤ (reify vectors) tt in
+            let one : Nat.cast {R = ℤ} 1 ≡ 𝟘 =
+              (LinearIndependent.pair_iff.0 (LinearIndependent.restrict_scalars' ℤ h) c _
+                (m ∙ e)).1 in
+            omega (nat_arith, int_arith)
+
+        h₂ : (r : ℤ) (k : ι)
+            → ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + r • ⟦ P.root ⟧ i
+            → pairing_in P ℤ k i ≡ pairing_in P ℤ j i + r * # 2
+        h₂ r k hk = Injective.unfold (FaithfulSMul.algebra_map-Injective ℤ R) _ _ (
+            rw (algebra_map-pairing_in P ℤ k i, map-add (algebra_map ℤ R),
+              map-mul (algebra_map ℤ R), algebra_map-pairing_in P ℤ j i,
+              ← root-coroot'-eq-pairing P i k, hk, map-add (coroot' P i),
+              LinearMap.map-smul_of_tower (coroot' P i), root-coroot'-eq-pairing P i j,
+              root-coroot'-eq-pairing P i i, pairing_same P i, zsmul-eq-mul (# 2) r,
+              eq-int_cast (algebra_map ℤ R) r, eq-int_cast (algebra_map ℤ R) (# 2),
+              Int.cast-of_nat 2))
+
+        key : (x : ℤ)
+            → x ∈ S
+            → (y : ℤ) → y ∈ S
+            → ((z : ℤ) → x < z → z < y → ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∉ Set.range ⟦ P.root ⟧)
+            → y ≤ x + # 1
+        key r hr s hs gap = suppose_not λ n. obtain (Set.mem-range.0 ((mem_s r).0 hr)) λ k hk.
+            obtain (Set.mem-range.0 ((mem_s s).0 hs)) λ l hl.
+              let contra = not-le.0 n in
+              let eqk : ⟦ P.root ⟧ k + ⟦ P.root ⟧ i ≡ ⟦ P.root ⟧ j + (r + # 1) • ⟦ P.root ⟧ i =
+                rw hk (by_module ℤ (reify vectors) tt) in
+              let eql : ⟦ P.root ⟧ l - ⟦ P.root ⟧ i ≡ ⟦ P.root ⟧ j + (s - # 1) • ⟦ P.root ⟧ i =
+                rw hl (by_module ℤ (reify vectors) tt) in
+              let h₁ : # 0 ≤ pairing_in P ℤ k i = suppose_not λ n₁.
+                gap (r + # 1) (omega (nat_arith, int_arith)) contra (
+                  rw eqk at (
+                    root-add-root-mem_of_pairing_in-neg P (not-le.0 n₁)
+                      λ e. nz (r + # 1) (sym eqk ∙ rw e (neg-add_cancel (⟦ P.root ⟧ i))))) in
+              let h₃ : pairing_in P ℤ l i ≤ # 0 = suppose_not λ n₃.
+                gap (s - # 1) (omega (nat_arith, int_arith)) (omega (nat_arith, int_arith)) (
+                  rw eql at (
+                    root-sub-root-mem_of_pairing_in-pos P (not-le.0 n₃)
+                      λ x. nz (s - # 1) (sym eql ∙ rw x (by_abel (reify vectors) tt)))) in
+              let a = rw (h₂ r k hk) at h₁ in
+              let b = rw (h₂ s l hl) at h₃ in omega (nat_arith, int_arith)
+
+    pub chain_top_coeff-exists_set_of-eq-Icc :
+        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ (i j : ι)
+        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+        → El (
+            ∃ᵖ λ (p : ℤ).
+              p ≥ᵖ # 0
+              ∧ᵖ set_of (λ z. ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
+                ≡ᵖ Set.Icc
+                    (Exists.choose (enc
+                        (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent {P = P} h)))
+                    p)
+    chain_top_coeff-exists_set_of-eq-Icc ⦃cryP⦄ i j h =
+        Exists.choose_spec
+          (enc (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent ⦃cryP = cryP⦄ h)) ⬝₁
+
+    -- If `α ≡ ⟦ P.root ⟧ i` and `β ≡ ⟦ P.root ⟧ j` are linearly independent, this is the value
+    -- p ≥ 0 where β - q • α, ..., β - α, β, β + α, ..., β + p • α is the `α`-chain through `β`.
+    --
+    -- In the absence of linear independence, it takes a junk value.
+    unfoldable pub chain_top_coeff :
+        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι) → ℕ
+    chain_top_coeff P ⦃cryP⦄ i j =
+        diteᶜ (LinearIndependentᵖ R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          (λ h. Int.to_nat (Exists.choose (
+              Exists.choose_spec
+                (enc (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent ⦃cryP = cryP⦄ h)) ⬝₁)))
+          λ _. 0
+
+    -- If `α ≡ ⟦ P.root ⟧ i` and `β ≡ ⟦ P.root ⟧ j` are linearly independent, this is the value
+    -- q ≥ 0 where β - q • α, ..., β - α, β, β + α, ..., β + p • α is the `α`-chain through `β`.
+    --
+    -- In the absence of linear independence, it takes a junk value.
+    unfoldable pub chain_bot_coeff :
+        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι) → ℕ
+    chain_bot_coeff P i j =
+        diteᶜ (LinearIndependentᵖ R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          (λ h. Int.to_nat (
+            - Exists.choose
+              (enc (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent {P = P} h))))
+          λ _. 0
+
+    mod _ {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ where
+      pub chain_top_coeff_of_not-LinearIndependent :
+          {i j : ι} (h : ¬ LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → chain_top_coeff P i j ≡ 0
+      unfolding chain_top_coeff
+      chain_top_coeff_of_not-LinearIndependent {i} {j} h =
+          let e : LinearIndependentᵖ R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ) ≡ ⊥ᵖ =
+            propext (λ x. absurd (h x), λ b. absurd (out_false b)) in
+          dite-eq_right_of_eq-false {dc = Classical.prop_decidable _}
+            {t = λ k.
+              Int.to_nat (Exists.choose (chain_top_coeff-exists_set_of-eq-Icc ⦃cryP = cryP⦄ i j k))}
+            {e = λ _. 0} e
+
+      pub chain_bot_coeff_of_not-LinearIndependent :
+          {i j : ι} (h : ¬ LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → chain_bot_coeff P i j ≡ 0
+      unfolding chain_bot_coeff
+      chain_bot_coeff_of_not-LinearIndependent h =
+          dite-eq_right_of_eq-false {dc = Classical.prop_decidable _}
+            (propext (λ x. absurd (h x), λ b. absurd (out_false b)))
+
+      pub root-add-nsmul-mem-range_iff_le-chain_top_coeff :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {n : ℕ}
+          → ⟦ P.root ⟧ j + n • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧ ↔ n ≤ chain_top_coeff P i j
+      unfolding chain_top_coeff Set ◌∈ᵖ◌
+      root-add-nsmul-mem-range_iff_le-chain_top_coeff {i} {j} h {n} =
+          let r = ⟦ P.root ⟧ in
+          let L = enc (set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent {P = P} h) in
+          let X = chain_top_coeff-exists_set_of-eq-Icc {P = P} i j h in
+          let q : ℤ = Exists.choose L in
+          let p : ℤ = Exists.choose X in
+          let sp = Exists.choose_spec X in
+          let hq : q ≤ # 0 = Exists.choose_spec L ⬝₀ in
+          let hp : # 0 ≤ p = sp ⬝₀ in
+          let hS = out_eq (sp ⬝₁) in
+          let z = nat_cast-zsmul (r i) n in
+          let T = λ (x : M). r j + x ∈ Set.range r in
+          let U = λ (S : Set ℤ). ◌∈◌ {α = ℤ} (ℕ↑ n) S in
+          let c : chain_top_coeff P i j ≡ Int.to_nat p =
+            dite-eq_left_of_eq-true {dc = Classical.prop_decidable _}
+              (propext (λ _. in_true, λ _. h)) in
+          let m : r j + n • r i ∈ Set.range r ↔ U (Set.Icc q p) =
+            (λ hm. subst U hS (subst T (sym z) hm), λ hk. subst T z (subst U (sym hS) hk)) in
+          let A : (q ≤ ℕ↑ n) × (ℕ↑ n ≤ p) ↔ n ≤ Int.to_nat p =
+            (λ (a, b). omega (nat_arith, int_arith),
+              λ k. (omega (nat_arith, int_arith), omega (nat_arith, int_arith))) in
+          rw c (Iff.trans m (Iff.trans Set.mem-Icc A))
+
+      pub root-sub-nsmul-mem-range_iff_le-chain_bot_coeff :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {n : ℕ}
+          → ⟦ P.root ⟧ j - n • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧ ↔ n ≤ chain_bot_coeff P i j
+      unfolding chain_bot_coeff Set ◌∈ᵖ◌
+      root-sub-nsmul-mem-range_iff_le-chain_bot_coeff {i} {j} h {n} =
+          let L = set_of_pred-root-add-zsmul-eq-Icc_of_LinearIndependent ⦃cryP = cryP⦄ h in
+          let q : ℤ = Exists.choose (enc L) in
+          let qs = Exists.choose_spec (enc L) in
+          let hq : q ≤ # 0 = qs ⬝₀ in
+          let X = qs ⬝₁ in
+          let p : ℤ = Exists.choose X in
+          let sp = Exists.choose_spec X in
+          let hp : # 0 ≤ p = sp ⬝₀ in
+          let hS = out_eq (sp ⬝₁) in
+          let c : chain_bot_coeff P i j ≡ Int.to_nat (- q) =
+            dite-eq_left_of_eq-true
+              {dc = record {
+                decide =
+                    (Classical.prop_decidable
+                      (LinearIndependentᵖ R (!⟨◌，◌⟩ (⟦◌⟧ P.root i) (⟦◌⟧ P.root j)))).decide;
+                reflects_decide' = mathlib.Core.Classical.classical.reflects_decide';
+              }}
+              (propext (λ _. in_true, λ _. h)) in
+          let e : ⟦ P.root ⟧ j + (- ↑ℤ n) • ⟦ P.root ⟧ i ≡ ⟦ P.root ⟧ j - n • ⟦ P.root ⟧ i =
+            ap (⟦ P.root ⟧ j +◌)
+              (neg-smul (↑ℤ n) (⟦ P.root ⟧ i) ∙ ap -◌ (nat_cast-zsmul (⟦ P.root ⟧ i) n))
+            ∙ sym (sub-eq-add-neg _ _) in
+          let m : ⟦ P.root ⟧ j - n • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧
+              ↔ ◌∈◌ {α = ℤ} (- ↑ℤ n) (Set.Icc q p) =
+            (λ hm.
+                subst (◌∈◌ {α = ℤ} (- ↑ℤ n)) hS (subst (λ x. x ∈ Set.range ⟦ P.root ⟧) (sym e) hm),
+              λ hk.
+                subst (λ x. x ∈ Set.range ⟦ P.root ⟧) e
+                  (subst (◌∈◌ {α = ℤ} (- ↑ℤ n)) (sym hS) hk)) in
+          let A : ((q ≤ - ↑ℤ n) × (- ↑ℤ n ≤ p)) ↔ (n ≤ Int.to_nat (- q)) =
+            (λ (a, b). omega (nat_arith, int_arith, hq, hp),
+              λ k. (omega (nat_arith, int_arith, hq, hp), omega (nat_arith, int_arith, hq, hp))) in
+          subst (λ x. ⟦ P.root ⟧ j - n • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧ ↔ n ≤ x) (sym c)
+            (Iff.trans m (Iff.trans Set.mem-Icc A))
+
+      pub Iic-chain_top_coeff-eq :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → Set.Iic (chain_top_coeff P i j)
+            ≡ set_of λ k. ⟦ P.root ⟧ j + k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧
+      unfolding Set Set.range ◌∈ᵖ◌
+      Iic-chain_top_coeff-eq h =
+          Set.ext λ k.
+            Iff.trans Set.mem-Iic (Iff.symm (root-add-nsmul-mem-range_iff_le-chain_top_coeff h))
+
+      pub Iic-chain_bot_coeff-eq :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → Set.Iic (chain_bot_coeff P i j)
+            ≡ set_of λ k. ⟦ P.root ⟧ j - k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧
+      unfolding Set Set.range ◌∈ᵖ◌
+      Iic-chain_bot_coeff-eq h =
+          Set.ext λ k.
+            Iff.trans Set.mem-Iic (Iff.symm (root-sub-nsmul-mem-range_iff_le-chain_bot_coeff h))
+
+      pub one-le-chain_top_coeff_of_root-add-mem :
+          {i j : ι} ⦃redP : IsReduced P⦄ (h : ⟦ P.root ⟧ i + ⟦ P.root ⟧ j ∈ Set.range ⟦ P.root ⟧)
+          → 1 ≤ chain_top_coeff P i j
+      one-le-chain_top_coeff_of_root-add-mem h =
+          (root-add-nsmul-mem-range_iff_le-chain_top_coeff
+              (LinearIndependent-of_add-mem-range-root' P h)).0
+            (rw (one-smul ℕ, add_comm) h)
+
+      pub one-le-chain_bot_coeff_of_root-add-mem :
+          {i j : ι} ⦃redP : IsReduced P⦄ (h : ⟦ P.root ⟧ i - ⟦ P.root ⟧ j ∈ Set.range ⟦ P.root ⟧)
+          → 1 ≤ chain_bot_coeff P i j
+      one-le-chain_bot_coeff_of_root-add-mem h =
+          (root-sub-nsmul-mem-range_iff_le-chain_bot_coeff
+              (LinearIndependent-of_sub-mem-range-root' P h)).0
+            (rw (one-smul ℕ, ← neg-sub) ((neg-mem-range-root_iff P).1 h))
+
+      pub root-add-zsmul-mem-range_iff :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {z : ℤ}
+          → ⟦ P.root ⟧ j + z • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧
+            ↔ z ∈ Set.Icc (- ↑ℤ (chain_bot_coeff P i j)) (↑ℤ (chain_top_coeff P i j))
+      root-add-zsmul-mem-range_iff {i} h {z} = obtain (Int.eq-Nat-or-neg z) λ n hn.
+          or_elim hn
+            (λ e.
+              rw (e, nat_cast-zsmul (⟦ P.root ⟧ i) n)
+                let A = root-add-nsmul-mem-range_iff_le-chain_top_coeff h in
+                  (λ m. Set.mem-Icc.1 (Int.neg-nat_cast-le-nat_cast _ _, Nat.cast-le.1 (A.0 m)),
+                    λ m. A.1 (Nat.cast-le.0 (Set.mem-Icc.0 m).1)))
+            λ e.
+              rw (e, neg-smul {R = ℤ} (ℕ↑ n) (⟦ P.root ⟧ i), nat_cast-zsmul (⟦ P.root ⟧ i) n,
+                  ← sub-eq-add-neg)
+                let B = root-sub-nsmul-mem-range_iff_le-chain_bot_coeff h in
+                  (λ m.
+                      Set.mem-Icc.1 (neg-le-neg_iff.1 (Nat.cast-le.1 (B.0 m)),
+                        Int.neg-nat_cast-le-nat_cast _ _),
+                    λ m. B.1 (Nat.cast-le.0 (neg-le-neg_iff.0 (Set.mem-Icc.0 m).0)))
+
+      pub root-sub-zsmul-mem-range_iff :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {z : ℤ}
+          → ⟦ P.root ⟧ j - z • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧
+            ↔ z ∈ Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
+      root-sub-zsmul-mem-range_iff {i} {j} h {z} =
+          rw (sub-eq-add-neg (⟦ P.root ⟧ j) (z • ⟦ P.root ⟧ i), ← neg-smul z (⟦ P.root ⟧ i))
+            (Iff.trans (root-add-zsmul-mem-range_iff h) (
+              simp Set.mem-Icc (λ (a, b). (omega only (int_arith, b), omega only (int_arith, a)),
+                λ (a, b). (omega only (int_arith, b), omega only (int_arith, a)))))
+
+      pub set_of_pred-root-add-zsmul-mem-eq-Icc :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → set_of (λ k. ⟦ P.root ⟧ j + k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
+            ≡ Set.Icc (- ↑ℤ (chain_bot_coeff P i j)) (↑ℤ (chain_top_coeff P i j))
+      unfolding Set Set.range ◌∈ᵖ◌
+      set_of_pred-root-add-zsmul-mem-eq-Icc h = Set.ext λ k. root-add-zsmul-mem-range_iff h
+
+      pub set_of_pred-root-sub-zsmul-mem-eq-Icc :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → set_of (λ k. ⟦ P.root ⟧ j - k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
+            ≡ Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
+      set_of_pred-root-sub-zsmul-mem-eq-Icc h = Set.ext λ k.
+          let e = root-sub-zsmul-mem-range_iff h in
+          (λ m. e.0 (rw Set.mem-of_pred-eq at m), λ m. rw Set.mem-of_pred-eq (e.1 m))
+
+      pub chain_top_coeff-eq-s_sup :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → chain_top_coeff P i j
+            ≡ s_sup (set_of λ k. ⟦ P.root ⟧ j + k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
+      chain_top_coeff-eq-s_sup h = sym cs_sup-Iic ∙ ap s_sup (Iic-chain_top_coeff-eq h)
+
+      pub chain_bot_coeff-eq-s_sup :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → chain_bot_coeff P i j
+            ≡ s_sup (set_of λ k. ⟦ P.root ⟧ j - k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
+      chain_bot_coeff-eq-s_sup h = sym cs_sup-Iic ∙ ap s_sup (Iic-chain_bot_coeff-eq h)
+
+      pub coe-chain_top_coeff-eq-s_sup :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → ↑ℤ (chain_top_coeff P i j)
+            ≡ s_sup (set_of λ k. ⟦ P.root ⟧ j + k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
+      coe-chain_top_coeff-eq-s_sup h =
+          sym (cs_sup-Icc (Int.neg-nat_cast-le-nat_cast _ _))
+          ∙ ap s_sup (sym (set_of_pred-root-add-zsmul-mem-eq-Icc h))
+
+      pub coe-chain_bot_coeff-eq-s_sup :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          → ↑ℤ (chain_bot_coeff P i j)
+            ≡ s_sup (set_of λ k. ⟦ P.root ⟧ j - k • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
+      coe-chain_bot_coeff-eq-s_sup h =
+          sym (cs_sup-Icc (Int.neg-nat_cast-le-nat_cast _ _))
+          ∙ ap s_sup (sym (set_of_pred-root-sub-zsmul-mem-eq-Icc h))
+
+      chain_coeff-reflection_perm_left_aux : {i j : ι}
+          → let instance iP = index_neg P in
+            Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
+            ≡ Set.Icc (- ↑ℤ (chain_bot_coeff P (- i) j)) (↑ℤ (chain_top_coeff P (- i) j))
+      chain_coeff-reflection_perm_left_aux {i} {j} =
+          let instance iP = index_neg P in
+          let e : ⟦ P.root ⟧ (- i) ≡ - ⟦ P.root ⟧ i =
+            rw (index_neg-neg P i, root-reflection_perm, reflection_apply_self) refl in
+          by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
+            (λ hl.
+              let h' : LinearIndependent R (⟦ P.root ⟧ (- i) ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ) =
+                rw e (LinearIndependent.pair-neg_left_iff.1 hl) in
+              Set.ext λ z. Iff.trans (Iff.symm (root-sub-zsmul-mem-range_iff hl {z = z})) (
+                rw
+                  (e, smul-neg z (⟦ P.root ⟧ i), ← sub-eq-add-neg (⟦ P.root ⟧ j) (z • ⟦ P.root ⟧ i))
+                  at (root-add-zsmul-mem-range_iff h' {z = z})))
+            λ nl.
+              let nl' : ¬ LinearIndependent R (⟦ P.root ⟧ (- i) ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ) =
+                rw e λ l. nl (LinearIndependent.pair-neg_left_iff.0 l) in
+              rw (chain_top_coeff_of_not-LinearIndependent nl,
+                chain_top_coeff_of_not-LinearIndependent nl',
+                chain_bot_coeff_of_not-LinearIndependent nl,
+                chain_bot_coeff_of_not-LinearIndependent nl')
+
+      chain_coeff-reflection_perm_right_aux : {i j : ι}
+          → let instance iP = index_neg P in
+            Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
+            ≡ Set.Icc (- ↑ℤ (chain_bot_coeff P i (- j))) (↑ℤ (chain_top_coeff P i (- j)))
+      chain_coeff-reflection_perm_right_aux {i} {j} =
+          let instance iP = index_neg P in
+          let e : ⟦ P.root ⟧ (- j) ≡ - ⟦ P.root ⟧ j =
+            rw (index_neg-neg P j, root-reflection_perm, reflection_apply_self) refl in
+          by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
+            (λ hl.
+              let h' : LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ (- j) ::ᵥ []ᵥ) =
+                rw e (LinearIndependent.pair-neg_right_iff.1 hl) in
+              Set.ext λ z. Iff.trans (Iff.symm (root-sub-zsmul-mem-range_iff hl {z = z})) (
+                Iff.trans (Iff.symm (neg-mem-range-root_iff P)) (
+                  rw (e, ← sub-neg-eq-add (- ⟦ P.root ⟧ j) (z • ⟦ P.root ⟧ i),
+                      ← neg-sub' (⟦ P.root ⟧ j) (z • ⟦ P.root ⟧ i))
+                    at (root-add-zsmul-mem-range_iff h' {z = z}))))
+            λ nl.
+              let nl' : ¬ LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ (- j) ::ᵥ []ᵥ) =
+                rw e λ l. nl (LinearIndependent.pair-neg_right_iff.0 l) in
+              rw (chain_top_coeff_of_not-LinearIndependent nl,
+                chain_top_coeff_of_not-LinearIndependent nl',
+                chain_bot_coeff_of_not-LinearIndependent nl,
+                chain_bot_coeff_of_not-LinearIndependent nl')
+
+      pub chain_top_coeff-reflection_perm_left :
+          {i j : ι} → chain_top_coeff P (⟦ P.reflection_perm i ⟧ i) j ≡ chain_bot_coeff P i j
+      chain_top_coeff-reflection_perm_left {i} {j} =
+          let instance iP = index_neg P in
+          let this : (z : ℤ)
+              → z ∈ Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
+                ↔ z ∈ Set.Icc (- ↑ℤ (chain_bot_coeff P (- i) j)) (↑ℤ (chain_top_coeff P (- i) j)) =
+            λ _. rw chain_coeff-reflection_perm_left_aux Iff.rfl in
+          le_antisymm
+            (simp (Set.mem-Icc, Int.neg-nat_cast-le-nat_cast, Nat.cast-le, Std.le_refl, logic) at
+              (this (↑ℤ (chain_top_coeff P (- i) j))))
+            (simp (Set.mem-Icc, Int.neg-nat_cast-le-nat_cast, Std.le_refl, Nat.cast-le, logic) at
+              (this (↑ℤ (chain_bot_coeff P i j))))
+
+      pub chain_bot_coeff-reflection_perm_left :
+          {i j : ι} → chain_bot_coeff P (⟦ P.reflection_perm i ⟧ i) j ≡ chain_top_coeff P i j
+      chain_bot_coeff-reflection_perm_left {i} {j} =
+          le_antisymm
+            (Nat.cast-le.0 (
+              neg-le-neg_iff.0
+                (Set.mem-Icc.0
+                  (g _ (Set.mem-Icc.1 (Std.le_refl _, Int.neg-nat_cast-le-nat_cast _ _)))).0))
+            (Nat.cast-le.0 (
+              neg-le-neg_iff.0
+                (Set.mem-Icc.0
+                  (f _ (Set.mem-Icc.1 (Std.le_refl _, Int.neg-nat_cast-le-nat_cast _ _)))).0))
         where
-          pc : (a c : ι) → pairing P a c ≡ ⟦ coroot' P c ⟧ (⟦ P.root ⟧ a)
-          pc a c = unfold DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ pairing in refl
+          f : (z : ℤ)
+              → z ∈ Set.Icc (- ℕ↑ {R = ℤ} (chain_top_coeff P i j)) (ℕ↑ (chain_bot_coeff P i j))
+              → z ∈ Set.Icc
+                  (- ℕ↑ {R = ℤ} (chain_bot_coeff P (⟦ P.reflection_perm i ⟧ i) j))
+                  (ℕ↑ (chain_top_coeff P (⟦ P.reflection_perm i ⟧ i) j))
+          f z = subst (λ S. z ∈ S) chain_coeff-reflection_perm_left_aux
 
-          key : (x : ι) (h : ι → ℤ)
-              → ⟦ P.root ⟧ x ≡ ∑∈ b.support (λ l. h l • ⟦ P.root ⟧ l)
-              → (λ (k : ↥ b.support). pairing_in P ℤ x k.0) ≡ (λ k. h k.0) ᵥ* cartan_matrix b
-          key x h e = fun_ext λ k.
-              let π = pairing_in P ℤ in
-              let α = algebra_map-pairing_in P ℤ in
-              let φ = algebra_map ℤ R in
-              let c = coroot' P k.0 in
-              let q : ∑∈ b.support (λ l. h l * π l k.0)
-                  ≡ ∑ (λ (a : ↥ b.support). h a.0 * π a.0 k.0) =
-                Finset.sum-Subtype b.support (λ _. Iff.rfl) _ in
-              Injective.unfold (FaithfulSMul.algebra_map-Injective ℤ R) _ _ (
-                α x k.0
-                ∙ pc x k.0
-                ∙ ap ⟦ c ⟧ e
-                ∙ map-sum c _ b.support
-                ∙ Finset.sum_congr refl (λ l _.
-                  LinearMap.map-smul_of_tower c (h l) _
-                  ∙ ap (h l •◌) (sym (pc l k.0))
-                  ∙ zsmul-eq-mul _ (h l)
-                  ∙ sym (map-mul φ (h l) (π l k.0) ∙ ap₂ ◌*◌ (eq-int_cast φ (h l)) (α l k.0)))
-                ∙ sym (map-sum φ (λ l. h l * π l k.0) b.support))
-              ∙ q
-              ∙ unfold mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Matrix.of Matrix.vec_mul
-                  cartan_matrix_in dot_product in
-                refl
+          g : (z : ℤ)
+              → z ∈ Set.Icc
+                  (- ℕ↑ {R = ℤ} (chain_bot_coeff P (⟦ P.reflection_perm i ⟧ i) j))
+                  (ℕ↑ (chain_top_coeff P (⟦ P.reflection_perm i ⟧ i) j))
+              → z ∈ Set.Icc (- ℕ↑ {R = ℤ} (chain_top_coeff P i j)) (ℕ↑ (chain_bot_coeff P i j))
+          g z = subst (λ S. z ∈ S) (sym chain_coeff-reflection_perm_left_aux)
 
-      pub exists_mem-span-pairing_in-ne-zero-and-Pairwise-ne {κ μ ν} :
-          {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃gM : AddCommGroup M⦄
-          ⦃gN : AddCommGroup N⦄ ⦃finι : Finite ι⦄ {K : Type ν} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-          ⦃czK : CharZero K⦄ ⦃modKM : Module K M⦄ ⦃modKN : Module K N⦄ {P : RootPairing ι K M N}
-          ⦃rsP : IsRootSystem P⦄ ⦃cryP : IsCrystallographic P⦄ (b : Base P)
-          → ∃ λ (d : ι → K).
-            d ∈ Submodule.span K {M = ι → K}
-                (Set.range λ (i : ↥ b.support) j. ℤ↑ (pairing_in P ℤ j i.0))
-            × (((i : ι) → d i ≢ 𝟘) × Pairwise (◌≢ᵖ◌ on d))
-      unfolding DFunLike.coe LinearMap.proj Set Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-      exists_mem-span-pairing_in-ne-zero-and-Pairwise-ne {M} {K} {P} b =
-          obtain (Module.Dual.exists_forall_mem-ne-zero_of_forall_exists _ f h) λ d a. ∣ (d, (a.0,
-            (λ i. a.1 (Sum.inl i),
-            Pairwise.fold λ i j c.
-              enc {P = d i ≢ d j}
-                λ e. a.1 (Sum.inr ((i, j), enc c)) (s d i j ∙ sub-eq-zero.1 e)))) ∣₁
+      pub chain_top_coeff-reflection_perm_right :
+          {i j : ι} → chain_top_coeff P i (⟦ P.reflection_perm j ⟧ j) ≡ chain_bot_coeff P i j
+      chain_top_coeff-reflection_perm_right {i} {j} =
+          let instance iP = index_neg P in
+          let this : (z : ℤ)
+              → z ∈ Set.Icc (- ↑ℤ (chain_top_coeff P i j)) (↑ℤ (chain_bot_coeff P i j))
+                ↔ z ∈ Set.Icc (- ↑ℤ (chain_bot_coeff P i (- j))) (↑ℤ (chain_top_coeff P i (- j))) =
+            λ _. rw chain_coeff-reflection_perm_right_aux Iff.rfl in
+          le_antisymm
+            (simp (Set.mem-Icc, Int.neg-nat_cast-le-nat_cast, Nat.cast-le, Std.le_refl, logic) at
+              (this (↑ℤ (chain_top_coeff P i (- j)))))
+            (simp (Set.mem-Icc, Int.neg-nat_cast-le-nat_cast, Std.le_refl, Nat.cast-le, logic) at
+              (this (↑ℤ (chain_bot_coeff P i j))))
+
+      pub chain_bot_coeff-reflection_perm_right :
+          {i j : ι} → chain_bot_coeff P i (⟦ P.reflection_perm j ⟧ j) ≡ chain_top_coeff P i j
+      chain_bot_coeff-reflection_perm_right {i} {j} =
+          le_antisymm
+            (Nat.cast-le.0 (
+              neg-le-neg_iff.0
+                (Set.mem-Icc.0
+                  (g _ (Set.mem-Icc.1 (Std.le_refl _, Int.neg-nat_cast-le-nat_cast _ _)))).0))
+            (Nat.cast-le.0 (
+              neg-le-neg_iff.0
+                (Set.mem-Icc.0
+                  (f _ (Set.mem-Icc.1 (Std.le_refl _, Int.neg-nat_cast-le-nat_cast _ _)))).0))
         where
-          f : Sum ι (Subtype λ (q : ι × ι). q.0 ≢ᵖ q.1) → Module.Dual K (ι → K)
-          f (Sum.inl i) = LinearMap.proj {R = K} i
-          f (Sum.inr q) = LinearMap.proj {R = K} {φ = λ _. K} q.0.0 - LinearMap.proj q.0.1
+          f : (z : ℤ)
+              → z ∈ Set.Icc (- ℕ↑ {R = ℤ} (chain_top_coeff P i j)) (ℕ↑ (chain_bot_coeff P i j))
+              → z ∈ Set.Icc
+                  (- ℕ↑ {R = ℤ} (chain_bot_coeff P i (⟦ P.reflection_perm j ⟧ j)))
+                  (ℕ↑ (chain_top_coeff P i (⟦ P.reflection_perm j ⟧ j)))
+          f z = subst (λ S. z ∈ S) chain_coeff-reflection_perm_right_aux
 
-          s : (y : ι → K) (i j : ι)
-              → ⟦ LinearMap.proj {R = K} {φ = λ _. K} i - LinearMap.proj j ⟧ y ≡ y i - y j
-          s y i j = rw LinearMap.sub_apply
+          g : (z : ℤ)
+              → z ∈ Set.Icc
+                  (- ℕ↑ {R = ℤ} (chain_bot_coeff P i (⟦ P.reflection_perm j ⟧ j)))
+                  (ℕ↑ (chain_top_coeff P i (⟦ P.reflection_perm j ⟧ j)))
+              → z ∈ Set.Icc (- ℕ↑ {R = ℤ} (chain_top_coeff P i j)) (ℕ↑ (chain_bot_coeff P i j))
+          g z = subst (λ S. z ∈ S) (sym chain_coeff-reflection_perm_right_aux)
 
-          h : (q : Sum ι (Subtype λ (q : ι × ι). q.0 ≢ᵖ q.1))
-              → ∃ λ (x : ι → K).
-                x ∈ Submodule.span K {M = ι → K}
-                    (Set.range λ (i : ↥ b.support) j. ℤ↑ (pairing_in P ℤ j i.0))
-                × ⟦ f q ⟧ x ≢ 𝟘
-          h (Sum.inl i) = obtain (exists_mem-support-pos-pairing_in-ne-zero {b = b} i) λ j c.
-              ∣ (λ m. ℤ↑ (pairing_in P ℤ m j),
-                (Set.Subset.unfold (Submodule.subset-span {M = ι → K}) _ (in_ex (j, c.0) in_refl),
-                λ e. c.1 (
-                  (pairing_in-eq-zero_iff P ⦃h = CharZero.NeZero-two⦄).0
-                    (Int.cast-eq-zero.0 e)))) ∣₁
-          h (Sum.inr q) = suppose_not λ n. dec {P = q.0.0 ≢ q.0.1} q.1 (
-              Injective.unfold (Injective-pairing_in b) q.0.0 q.0.1 (
-                fun_ext λ k. suppose_not λ m. n (
-                  ∣ (λ y. ℤ↑ (pairing_in P ℤ y k.0),
-                    (Set.Subset.unfold (Submodule.subset-span {M = ι → K}) _ (in_ex k in_refl),
-                    λ z. m (Int.cast_inj.0 (sub-eq-zero.0
-                        (sym (s (λ y. ℤ↑ (pairing_in P ℤ y k.0)) q.0.0 q.0.1) ∙ z))))) ∣₁)))
+      pub chain_bot_coeff-eq-zero_iff : {i j : ι}
+          → chain_bot_coeff P i j ≡ 0
+            ↔ ¬ LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩
+              ∨₁ ⟦ P.root ⟧ j - ⟦ P.root ⟧ i ∉ Set.range ⟦ P.root ⟧
+      chain_bot_coeff-eq-zero_iff {i} {j} =
+          by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
+            (λ h.
+              let e = root-sub-nsmul-mem-range_iff_le-chain_bot_coeff h in
+              (λ hc. or_inr λ hm.
+                  let k : 1 ≤ chain_bot_coeff P i j = e.0 (rw (one-smul ℕ (⟦ P.root ⟧ i)) hm) in
+                  not-le.1 (Nat.lt-one_iff.1 hc) k,
+                λ ho.
+                  or_elim ho (λ nl. absurd (nl h))
+                    λ nm.
+                      by_em (chain_bot_coeff P i j ≡ 0) (λ z. z)
+                        λ nz.
+                          let k : 1 ≤ chain_bot_coeff P i j =
+                            suppose_not λ nk. nz (Nat.lt-one_iff.0 (not-le.0 nk)) in
+                          absurd (nm (rw (one-smul ℕ (⟦ P.root ⟧ i)) at (e.1 k)))))
+            λ n. (λ _. or_inl n, λ _. chain_bot_coeff_of_not-LinearIndependent n)
 
-    pub apply_mem-range-root_of_cartan_matrix_eq {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
-        {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄
-        ⦃finι : Finite ι⦄ {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄
-        {N₂ : Type ℓ₇} ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄
-        ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄ {P : RootPairing ι R M N}
-        ⦃rsP : IsRootSystem P⦄ ⦃cryP : IsCrystallographic P⦄ ⦃redP : IsReduced P⦄ (b : Base P)
-        {P₂ : RootPairing ι₂ R M₂ N₂} ⦃cryP₂ : IsCrystallographic P₂⦄ (b₂ : Base P₂)
-        (e : ↥ b.support ≃ ↥ b₂.support) (f : M ≃ₗ⟨ R ⟩ M₂)
-        (hf : (i : ↥ b.support) → ⟦ f ⟧ (⟦ P.root ⟧ i.0) ≡ ⟦ P₂.root ⟧ (⟦ e ⟧ i).0) (m : M)
-        (hm : m ∈ Set.range ⟦ P.root ⟧)
-        (he : (i j : ↥ b.support)
-          → ⇓ (cartan_matrix b₂) (⟦ e ⟧ i) (⟦ e ⟧ j) ≡ ⇓ (cartan_matrix b) i j)
-        → ⟦ f ⟧ m ∈ Set.range ⟦ P₂.root ⟧
-    apply_mem-range-root_of_cartan_matrix_eq {R} {M} {M₂} {P} b {P₂} b₂ e f hf m hm he =
-        obtain (Set.mem-range.0 hm) λ i hi. rw (← hi) (
-          induction_reflect {b = b} i
-            (λ j hj. obtain (Set.mem-range.0 hj) λ k hk. Set.mem-range.1 (
-              ∣ (⟦ P₂.reflection_perm k ⟧ k,
-                rw (root-reflection_perm P₂ k k, reflection_apply_self P₂ k,
-                    root-reflection_perm P j j, reflection_apply_self P j,
-                    map-neg {F = M ≃ₗ⟨ R ⟩ M₂} f, hk)
-                  refl) ∣₁))
-            (λ j hj. Set.mem-range.1 (∣ ((⟦ e ⟧ (j, hj)).0, sym (hf (j, hj))) ∣₁))
-            λ j k hj hk. obtain (Set.mem-range.0 hj) λ l hl. Set.mem-range.1 (
-              ∣ (⟦ P₂.reflection_perm (⟦ e ⟧ (k, hk)).0 ⟧ l,
-                rw (root-reflection_perm P₂ (⟦ e ⟧ (k, hk)).0 l, root-reflection_perm P k j,
-                    rc (k, hk) (⟦ P.root ⟧ j), hl)
-                  refl) ∣₁))
+      pub chain_top_coeff-eq-zero_iff : {i j : ι}
+          → chain_top_coeff P i j ≡ 0
+            ↔ ¬ LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩
+              ∨₁ ⟦ P.root ⟧ j + ⟦ P.root ⟧ i ∉ Set.range ⟦ P.root ⟧
+      chain_top_coeff-eq-zero_iff {i} {j} = rw (← chain_bot_coeff-reflection_perm_left) (
+          simp (root-reflection_perm, reflection_apply_self, sub-neg-eq-add,
+              LinearIndependent.pair-neg_left_iff, Iff.or)
+            at (chain_bot_coeff-eq-zero_iff {i = ⟦ P.reflection_perm i ⟧ i} {j = j}))
+
+      pub chain_bot_coeff_of_add :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {k : ι}
+          (hk : ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + ⟦ P.root ⟧ i)
+          → chain_bot_coeff P i k ≡ chain_bot_coeff P i j + 1
+      chain_bot_coeff_of_add {i} {j} h {k} hk =
+          let h' : LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ k ::ᵥ []ᵥ) =
+            rw (hk, add_comm (⟦ P.root ⟧ j)) (LinearIndependent.pair-add_right_iff.1 h) in
+          let T : (z : ℤ)
+              → ⟦ P.root ⟧ k - z • ⟦ P.root ⟧ i ≡ ⟦ P.root ⟧ j - (z + - 𝟙) • ⟦ P.root ⟧ i =
+            λ z. rw hk (by_module ℤ (reify vectors) tt) in
+          let S : set_of (λ (z : ℤ). ⟦ P.root ⟧ k - z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧)
+              ≡ ⟦ OrderIso.add_right (𝟙 {α = ℤ}) ⟧
+                '' set_of (λ (z : ℤ). ⟦ P.root ⟧ j - z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧) =
+            rw (Set.image_congr {g = ◌+ 𝟙} λ a _. OrderIso.add_right_apply 𝟙 a,
+                Set.image-add_right {b = 𝟙 {α = ℤ}})
+              (ap set_of (fun_ext λ z. rw (T z) unfold Set ◌∈ᵖ◌ in refl)) in
+          let m : ⟦ P.root ⟧ j - (𝟘 {α = ℤ}) • ⟦ P.root ⟧ i ∈ Set.range ⟦ P.root ⟧ =
+            rw (zero-smul ℤ (⟦ P.root ⟧ i), sub-zero (⟦ P.root ⟧ j))
+              (Set.mem-range.1 (∣ (j, refl) ∣₁)) in
+          let ne : Set.Nonempty
+              (set_of λ (z : ℤ). ⟦ P.root ⟧ j - z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧) =
+            Set.Nonempty.fold (∣ (𝟘, unfold Set ◌∈ᵖ◌ in m) ∣₁) in
+          let bdd : BddAbove
+              (set_of λ (z : ℤ). ⟦ P.root ⟧ j - z • ⟦ P.root ⟧ i ∈ᵖ Set.range ⟦ P.root ⟧) =
+            rw (set_of_pred-root-sub-zsmul-mem-eq-Icc h) BddAbove.icc in
+          Injective.unfold (Nat.cast-Injective {R = ℤ}) _ _ (
+            coe-chain_bot_coeff-eq-s_sup h'
+            ∙ ap s_sup S
+            ∙ sym (OrderIso.map-cs_sup' (OrderIso.add_right (𝟙 {α = ℤ})) ne bdd)
+            ∙ OrderIso.add_right_apply (𝟙 {α = ℤ}) _
+            ∙ ap (◌+ 𝟙) (sym (coe-chain_bot_coeff-eq-s_sup h))
+            ∙ sym (
+                Nat.cast-add {R = ℤ} (chain_bot_coeff P i j) 1
+                ∙ ap (ℕ↑ {R = ℤ} (chain_bot_coeff P i j) +◌) Nat.cast-one))
+
+      pub chain_top_coeff_of_sub :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {k : ι}
+          (hk : ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j - ⟦ P.root ⟧ i)
+          → chain_top_coeff P i k ≡ chain_top_coeff P i j + 1
+      chain_top_coeff_of_sub {i} {j} h {k} hk =
+          let instance iP = index_neg P in
+          let hk' : ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + ⟦ P.root ⟧ (- i) =
+            via hk (simp (root-reflection_perm, reflection_apply_self, sub-eq-add-neg {G = M})) in
+          simp chain_bot_coeff-reflection_perm_left at (
+            chain_bot_coeff_of_add
+              (simp
+                (root-reflection_perm, reflection_apply_self, LinearIndependent.pair-neg_left_iff)
+                h)
+              hk')
+
+      pub chain_top_coeff_of_add :
+          {i j : ι} (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩) {k : ι}
+          (hk : ⟦ P.root ⟧ k ≡ ⟦ P.root ⟧ j + ⟦ P.root ⟧ i)
+          → chain_top_coeff P i j ≡ chain_top_coeff P i k + 1
+      chain_top_coeff_of_add {i} {j} h hk =
+          chain_top_coeff_of_sub
+            (rw (hk, add_comm (⟦ P.root ⟧ j)) (LinearIndependent.pair-add_right_iff.1 h))
+            (rw hk (sym (add-sub_cancel_right (⟦ P.root ⟧ j) (⟦ P.root ⟧ i))))
+
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃finι : Finite ι⦄ ⦃rR : CommRing R⦄
+      ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+      ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
+    pub chain_top_idx-exists_root-eq-add :
+        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι)
+        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+        → El (∃ᵖ λ (y : ι). ⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j + chain_top_coeff P i j • ⟦ P.root ⟧ i)
+    unfolding Set Set.range ◌∈ᵖ◌
+    chain_top_idx-exists_root-eq-add P i j h =
+        (root-add-nsmul-mem-range_iff_le-chain_top_coeff h).1 (le_refl _)
+
+    -- If `α ≡ ⟦ P.root ⟧ i` and `β ≡ ⟦ P.root ⟧ j` are linearly independent, this is the index of
+    -- the root `β + p • α` where β - q • α, ..., β - α, β, β + α, ..., β + p • α is the `α`-chain
+    -- through `β`.
+    --
+    -- In the absence of linear independence, it takes a junk value.
+    unfoldable pub chain_top_idx :
+        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι) → ι
+    chain_top_idx P i j =
+        diteᶜ (LinearIndependentᵖ R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          (λ h. Exists.choose (chain_top_idx-exists_root-eq-add P i j h)) λ _. j
+
+    pub chain_bot_idx-exists_root-eq-sub :
+        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι)
+        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+        → El (∃ᵖ λ (y : ι). ⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j - chain_bot_coeff P i j • ⟦ P.root ⟧ i)
+    unfolding Set Set.range ◌∈ᵖ◌
+    chain_bot_idx-exists_root-eq-sub P i j h =
+        (root-sub-nsmul-mem-range_iff_le-chain_bot_coeff h).1 (le_refl _)
+
+    -- If `α ≡ ⟦ P.root ⟧ i` and `β ≡ ⟦ P.root ⟧ j` are linearly independent, this is the index of
+    -- the root `β - q • α` where β - q • α, ..., β - α, β, β + α, ..., β + p • α is the `α`-chain
+    -- through `β`.
+    --
+    -- In the absence of linear independence, it takes a junk value.
+    unfoldable pub chain_bot_idx :
+        (P : RootPairing ι R M N) ⦃cryP : IsCrystallographic P⦄ (i j : ι) → ι
+    chain_bot_idx P i j =
+        diteᶜ (LinearIndependentᵖ R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          (λ h. Exists.choose (chain_bot_idx-exists_root-eq-sub P i j h)) λ _. j
+
+    pub root-chain_top_idx : {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
+        → ⟦ P.root ⟧ (chain_top_idx P i j) ≡ ⟦ P.root ⟧ j + chain_top_coeff P i j • ⟦ P.root ⟧ i
+    unfolding chain_top_coeff chain_top_idx
+    root-chain_top_idx {P} {i} {j} =
+        by_em (LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          (λ h. rw (dite-eq_left_of_eq-true {α = ι} (propext (λ _. in_true, λ _. h))) (
+            out_eq (
+              Exists.choose_spec
+                {p = λ y. ⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j + chain_top_coeff P i j • ⟦ P.root ⟧ i}
+                (recode (Set.mem-range.0
+                    ((root-add-nsmul-mem-range_iff_le-chain_top_coeff {P = P} h).1 (le_refl _)))))))
+          λ n.
+            rw (dite-eq_right_of_eq-false (propext (λ x. absurd (n x), λ x. absurd (out_false x))),
+              dite-eq_right_of_eq-false {α = ℕ}
+                (propext (λ x. absurd (n x), λ x. absurd (out_false x))),
+              zero-nsmul, add-zero)
+
+    pub root-chain_bot_idx : {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
+        → ⟦ P.root ⟧ (chain_bot_idx P i j) ≡ ⟦ P.root ⟧ j - chain_bot_coeff P i j • ⟦ P.root ⟧ i
+    unfolding chain_bot_idx
+    root-chain_bot_idx {P} {i} {j} =
+        by_em (LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+          (λ h. rw (dite-eq_left_of_eq-true {α = ι} (propext (λ _. in_true, λ _. h))) (
+            out_eq (
+              Exists.choose_spec
+                {p = λ y. ⟦ P.root ⟧ y ≡ᵖ ⟦ P.root ⟧ j - chain_bot_coeff P i j • ⟦ P.root ⟧ i}
+                (recode (Set.mem-range.0
+                    ((root-sub-nsmul-mem-range_iff_le-chain_bot_coeff {P = P} h).1 (le_refl _)))))))
+          λ n.
+            rw
+              (dite-eq_right_of_eq-false {α = ι} {dc = _}
+                  (propext (λ x. absurd (n x), λ f. absurd (out_false f))),
+                chain_bot_coeff_of_not-LinearIndependent n, zero-nsmul {M = M}, sub-zero {G = M})
+
+    pub chain_bot_coeff-sub-chain_top_coeff :
+        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
+        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+        → ↑ℤ (chain_bot_coeff P i j) - ↑ℤ (chain_top_coeff P i j) ≡ pairing_in P ℤ j i
+    unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
+    chain_bot_coeff-sub-chain_top_coeff {P} {i} {j} h = le_antisymm (key i j h) (
+        linarith
+          (over_int
+            ⨾ rw (chain_bot_coeff-reflection_perm_left, chain_top_coeff-reflection_perm_left,
+                  pairing_in-reflection_perm_self_right P ℤ j i)
+                at
+                (key (⟦ P.reflection_perm i ⟧ i) j (
+                  rw (root-reflection_perm P i i, reflection_apply_self P i)
+                    (LinearIndependent.pair-neg_left_iff.1 h))))
+          (reify terms) found tt)
       where
-        pr : (j k : ↥ b.support)
-            → ⟦ coroot' P₂ (⟦ e ⟧ k).0 ⟧ (⟦ P₂.root ⟧ (⟦ e ⟧ j).0)
-              ≡ ⟦ coroot' P k.0 ⟧ (⟦ P.root ⟧ j.0)
-        pr j k =
-            let h : pairing P₂ (⟦ e ⟧ j).0 (⟦ e ⟧ k).0 ≡ pairing P j.0 k.0 =
-              rw (← algebra_map-pairing_in P₂ ℤ, ← algebra_map-pairing_in P ℤ,
-                  ← cartan_matrix_in_def ℤ b₂, ← cartan_matrix_in_def ℤ b)
-                (ap ⟦ algebra_map ℤ R ⟧ (he j k)) in
-            unfold DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ pairing in h
+        key : (a b : ι)
+            → LinearIndependent R !⟨ ⟦ P.root ⟧ a ， ⟦ P.root ⟧ b ⟩
+            → ℕ↑ (chain_bot_coeff P a b) - ℕ↑ (chain_top_coeff P a b) ≤ pairing_in P ℤ b a
+        key a b hab =
+            let h₁ : ⟦ P.root ⟧ (⟦ P.reflection_perm a ⟧ (chain_bot_idx P a b))
+                ≡ ⟦ P.root ⟧ b + (ℕ↑ (chain_bot_coeff P a b) - pairing_in P ℤ b a) • ⟦ P.root ⟧ a =
+              rw (root-reflection_perm P a _, root-chain_bot_idx,
+                  map-sub {F = M ≃ₗ⟨ R ⟩ M} ⦃flF = _⦄, map-nsmul {F = M ≃ₗ⟨ R ⟩ M} ⦃flF = _⦄,
+                  reflection_apply_root P a b, reflection_apply_self P a,
+                  ← algebra_map-pairing_in P ℤ b a, eq-int_cast {F = ℤ →+* R},
+                  ← Nat.cast-smul-eq-nsmul R (chain_bot_coeff P a b) (- ⟦ P.root ⟧ a),
+                  ← Int.cast-smul-eq-zsmul R (ℕ↑ (chain_bot_coeff P a b) - pairing_in P ℤ b a)
+                    (⟦ P.root ⟧ a),
+                  Int.cast-sub {R = R} (ℕ↑ (chain_bot_coeff P a b)) (pairing_in P ℤ b a),
+                  Int.cast-nat_cast {R = R} (chain_bot_coeff P a b))
+                (by_module R (reify vectors) tt) in
+            linarith
+              (over_int
+                ⨾ (Set.mem-Icc.0 (
+                    (root-add-zsmul-mem-range_iff {P = P} hab).0 (
+                      rw h₁ at (
+                        Set.mem-range_self {f = ⟦ P.root ⟧}
+                          (⟦ P.reflection_perm a ⟧ (chain_bot_idx P a b)))))).1)
+              (reify terms) found tt
 
-        rj : (k j : ↥ b.support)
-            → ⟦ f ⟧ (⟦ reflection P k.0 ⟧ (⟦ P.root ⟧ j.0))
-              ≡ ⟦ reflection P₂ (⟦ e ⟧ k).0 ⟧ (⟦ f ⟧ (⟦ P.root ⟧ j.0))
-        rj k j =
-            rw (reflection_apply P k.0, reflection_apply P₂ (⟦ e ⟧ k).0, map-sub f,
-                LinearEquiv.map-smul f, hf j, hf k, pr j k)
+    pub chain_top_coeff-sub-chain_bot_coeff :
+        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
+        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+        → ↑ℤ (chain_top_coeff P i j) - ↑ℤ (chain_bot_coeff P i j) ≡ - pairing_in P ℤ j i
+    chain_top_coeff-sub-chain_bot_coeff h =
+        rw (← chain_bot_coeff-sub-chain_top_coeff h, neg-sub {α = ℤ} _)
+
+    pub chain_coeff-chain_top_idx_aux :
+        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
+        → chain_bot_coeff P i (chain_top_idx P i j) ≡ chain_bot_coeff P i j + chain_top_coeff P i j
+          × chain_top_coeff P i (chain_top_idx P i j) ≡ 0
+    chain_coeff-chain_top_idx_aux {P} {i} {j} =
+        by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
+          (λ h.
+            let key : (z : ℤ) → _ = λ z. Iff.trans (Iff.symm Set.mem-Icc) (
+              Iff.trans
+                (rw (shift z) at
+                  (Iff.symm (root-add-zsmul-mem-range_iff {P = P} (aux.0 h) {z = z})))
+                (Iff.trans (root-add-zsmul-mem-range_iff {P = P} h) Set.mem-Icc)) in
+            let a1 = ((key _).0 (Int.neg-nat_cast-le-nat_cast _ _, le_refl _)).1 in
+            let a2 = ((key _).0 (le_refl _, Int.neg-nat_cast-le-nat_cast _ _)).0 in
+            let a3 =
+              ((key (- ↑ℤ (chain_top_coeff P i j) + - ↑ℤ (chain_bot_coeff P i j))).1
+                (omega (nat_arith, int_arith), omega (nat_arith, int_arith))).0 in
+            (omega (nat_arith, int_arith), omega (nat_arith, int_arith)))
+          λ n.
+            let m = (Iff.not aux).0 n in
+            (rw (chain_bot_coeff_of_not-LinearIndependent m,
+                  chain_bot_coeff_of_not-LinearIndependent n,
+                  chain_top_coeff_of_not-LinearIndependent n)
+                refl,
+              chain_top_coeff_of_not-LinearIndependent m)
+      where
+        shift : (z : ℤ)
+            → ⟦ P.root ⟧ (chain_top_idx P i j) + z • ⟦ P.root ⟧ i
+              ≡ ⟦ P.root ⟧ j + (↑ℤ (chain_top_coeff P i j) + z) • ⟦ P.root ⟧ i
+        shift z =
+            rw (root-chain_top_idx, add-smul (↑ℤ (chain_top_coeff P i j)) z (⟦ P.root ⟧ i),
+                nat_cast-zsmul (⟦ P.root ⟧ i) (chain_top_coeff P i j), add_assoc {G = M})
               refl
 
-        lin : (k : ↥ b.support)
-            → (LinearEquiv.trans ⦃rhctσ₁₂ = RingHomCompTriple.ids⦄ ⦃rhctσ₃₂ = RingHomCompTriple.ids⦄
-                (reflection P k.0)
-                f).to_linear_map
-              ≡ (LinearEquiv.trans ⦃rhctσ₁₂ = RingHomCompTriple.ids⦄
-                  ⦃rhctσ₃₂ = RingHomCompTriple.ids⦄ f
-                  (reflection P₂ (⟦ e ⟧ k).0)).to_linear_map
-        lin k =
-            Basis.ext (to_weight_basis b)
-              λ j. rw (to_weight_basis_apply b j) unfold DFunLike.coe LinearEquiv.trans in rj k j
+        aux :
+            LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ)
+            ↔ LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ (chain_top_idx P i j) ::ᵥ []ᵥ)
+        aux =
+            simp (root-chain_top_idx, add_comm (⟦ P.root ⟧ j), ← nat_cast-zsmul {G = M})
+              (Iff.symm (LinearIndependent.pair-add-smul_right_iff (↑ℤ (chain_top_coeff P i j))))
 
-        rc : (k : ↥ b.support) (x : M)
-            → ⟦ f ⟧ (⟦ reflection P k.0 ⟧ x) ≡ ⟦ reflection P₂ (⟦ e ⟧ k).0 ⟧ (⟦ f ⟧ x)
-        rc k x = let h = ap (λ g. ⟦ g ⟧ x) (lin k) in unfold DFunLike.coe LinearEquiv.trans in h
+    pub chain_bot_coeff-chain_top_idx :
+        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
+        → chain_bot_coeff P i (chain_top_idx P i j) ≡ chain_bot_coeff P i j + chain_top_coeff P i j
+    chain_bot_coeff-chain_top_idx = chain_coeff-chain_top_idx_aux.0
 
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃}
-        ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ where
-      pub equiv_of_cartan_matrix_eq-map-mem-range-root_iff {ℓ₅ ℓ₆ ℓ₇} :
-          ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄
-          {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄ {N₂ : Type ℓ₇} ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄
-          ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄
-          {P : RootPairing ι R M N} ⦃rsP : IsRootSystem P⦄ ⦃cryP : IsCrystallographic P⦄
-          ⦃redP : IsReduced P⦄ (b : Base P) {P₂ : RootPairing ι₂ R M₂ N₂}
-          ⦃cryP₂ : IsCrystallographic P₂⦄ (b₂ : Base P₂) (e : ↥ b.support ≃ ↥ b₂.support)
-          ⦃finι₂ : Finite ι₂⦄ ⦃rsP₂ : IsRootSystem P₂⦄ ⦃redP₂ : IsReduced P₂⦄
-          (he : (i j : ↥ b.support)
-            → ⇓ (cartan_matrix b₂) (⟦ e ⟧ i) (⟦ e ⟧ j) ≐ ⇓ (cartan_matrix b) i j)
-          (m : M)
-          → ⟦ Basis.equiv (to_weight_basis b) (to_weight_basis b₂) e ⟧ m ∈ Set.range ⟦ P₂.root ⟧
-            ↔ m ∈ Set.range ⟦ P.root ⟧
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.trans DFunLike.coe LinearEquiv.trans
-      equiv_of_cartan_matrix_eq-map-mem-range-root_iff {M₂} {P} b {P₂} b₂ e he = λ m.
-          let B = to_weight_basis b in
-          let B₂ = to_weight_basis b₂ in
-          let φ = Basis.equiv B B₂ e in
-          let es = mathlib.Logic.Equiv.Defs.Equiv.symm e in
-          let q : Basis.equiv B B₂ e
-              ≡ B.repr ≪≫ₗ LinearEquiv.symm ⦃mM₂ = _⦄ (Basis.reindex B₂ es).repr =
-            unfold Basis.equiv in refl in
-          (λ h. Set.mem-range.1 (
-              simp (LinearEquiv.symm_apply_apply {R = R} {S = R} {M = M} {M₂ = M₂}, Set.mem-range)
-                at
-                (apply_mem-range-root_of_cartan_matrix_eq b₂ b es (LinearEquiv.symm φ)
-                  (λ i.
-                    simp (q, Basis.repr-reindex B₂ (⟦ P₂.root ⟧ i.0) es,
-                        to_weight_basis-repr-root b₂ i, Finsupp.equiv_map_domain-single es i 𝟙,
-                        Basis.repr_symm_apply B (Finsupp.single (⟦ es ⟧ i) 𝟙))
-                      (simp (Finsupp.linear_combination-single R 𝟙 (⟦ es ⟧ i),
-                          to_weight_basis_apply b (⟦ es ⟧ i), one-smul R (⟦ P.root ⟧ (⟦ es ⟧ i).0))
-                        refl))
-                  (DFunLike.coe φ m) h
-                  λ i j. simp (← out_eq (he (⟦ es ⟧ i) (⟦ es ⟧ j)),
-                    Root.Equiv.apply_symm_apply {α = ↥ b.support} {β = ↥ b₂.support}))),
-            λ h.
-              apply_mem-range-root_of_cartan_matrix_eq b b₂ e φ
-                (λ i. simp (q, to_weight_basis-repr-root b i,
-                  Basis.repr_symm_apply (Basis.reindex B₂ es) (Finsupp.single i 𝟙),
-                  Basis.coe-reindex B₂ es, Finsupp.linear_combination-single R 𝟙 i,
-                  to_weight_basis_apply b₂ (⟦ e ⟧ i), one-smul R (⟦ P₂.root ⟧ (⟦ e ⟧ i).0)))
-                m h (recode he))
+    pub chain_top_coeff-chain_top_idx :
+        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
+        → chain_top_coeff P i (chain_top_idx P i j) ≡ 0
+    chain_top_coeff-chain_top_idx = chain_coeff-chain_top_idx_aux.1
 
-      pub equiv_of_cartan_matrix_eq-equiv-root {ℓ₅ ℓ₆ ℓ₇} :
-          ⦃finι : Finite ι⦄ {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄
-          {N₂ : Type ℓ₇} ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄
-          ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄ {P : RootPairing ι R M N}
-          ⦃rsP : IsRootSystem P⦄ (b : Base P) {P₂ : RootPairing ι₂ R M₂ N₂} (b₂ : Base P₂)
-          (e : ↥ b.support ≃ ↥ b₂.support) ⦃finι₂ : Finite ι₂⦄ ⦃rsP₂ : IsRootSystem P₂⦄
-          (hf : (m : M)
-            → ⟦ Basis.equiv (to_weight_basis b) (to_weight_basis b₂) e ⟧ m ∈ Set.range ⟦ P₂.root ⟧
-              ↔ m ∈ Set.range ⟦ P.root ⟧)
-          (this₁ : DecidableEq M) (this₂ : DecidableEq M₂) (i : ι)
-          → ⟦ Basis.equiv (to_weight_basis b) (to_weight_basis b₂) e ⟧ (⟦ P.root ⟧ i)
-            ≐ ⟦ P₂.root ⟧ (
-                ⟦ Root.Equiv.trans
-                    (Embedding.to_equiv_range ⦃ftα = Fintype.of_finite ι⦄ ⦃dβ = this₁⦄ P.root)
-                    (Root.Equiv.trans
-                      (BijOn.equiv
-                        ⟦ (LinearEquiv.to_add_equiv
-                          (Basis.equiv (to_weight_basis b) (to_weight_basis b₂) e)).to_equiv ⟧
-                        unfold DFunLike.coe in
-                          Root.Equiv.bij_on
-                            (LinearEquiv.to_add_equiv
-                              (Basis.equiv (to_weight_basis b) (to_weight_basis b₂) e)).to_equiv
-                            hf)
-                      (Root.Equiv.symm (
-                        Embedding.to_equiv_range ⦃ftα = Fintype.of_finite ι₂⦄ ⦃dβ = this₂⦄
-                          P₂.root))) ⟧
-                  i)
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.trans BijOn.equiv DFunLike.coe
-          Embedding.to_equiv_range MapsTo.restrict Subtype.map
-      equiv_of_cartan_matrix_eq-equiv-root {ι₂} {M₂} b b₂ e hf this₁ this₂ = λ _. in_eq (
-          simp (mathlib.Logic.Equiv.Defs.Equiv.of_bijective_apply,
-            Embedding.left_inv_of_inv_of_mem_range {α = ι₂} {β = M₂}))
+    pub chain_bot_coeff-add-chain_top_coeff-eq-pairing_in-chain_top_idx :
+        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι}
+        (h : LinearIndependent R !⟨ ⟦ P.root ⟧ i ， ⟦ P.root ⟧ j ⟩)
+        → ↑ℤ (chain_bot_coeff P i j) + ↑ℤ (chain_top_coeff P i j)
+          ≡ pairing_in P ℤ (chain_top_idx P i j) i
+    chain_bot_coeff-add-chain_top_coeff-eq-pairing_in-chain_top_idx {P} {i} {j} h =
+        sym (Nat.cast-add (chain_bot_coeff P i j) (chain_top_coeff P i j))
+        ∙ ap ℕ↑ (sym chain_bot_coeff-chain_top_idx)
+        ∙ sym (sub-zero (ℕ↑ (chain_bot_coeff P i (chain_top_idx P i j))))
+        ∙ ap (λ z. ℕ↑ (chain_bot_coeff P i (chain_top_idx P i j)) - z)
+            (sym Nat.cast-zero ∙ ap ℕ↑ (sym chain_top_coeff-chain_top_idx))
+        ∙ chain_bot_coeff-sub-chain_top_coeff (
+            rw (root-chain_top_idx {P = P} {i = i} {j = j}, add_comm (⟦ P.root ⟧ j),
+                ← nat_cast-zsmul)
+              ((LinearIndependent.pair-add-smul_right_iff (ℕ↑ {R = ℤ} (chain_top_coeff P i j))).1
+                h))
 
-    -- A root system is determined by its Cartan matrix.
-    unfoldable pub equiv_of_cartan_matrix_eq {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
-        {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄
-        ⦃finι : Finite ι⦄ {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄
-        {N₂ : Type ℓ₇} ⦃cN₂ : Coded N₂⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄
-        ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄ {P : RootPairing ι R M N}
-        ⦃rsP : IsRootSystem P⦄ ⦃cryP : IsCrystallographic P⦄ ⦃redP : IsReduced P⦄ (b : Base P)
-        {P₂ : RootPairing ι₂ R M₂ N₂} ⦃cryP₂ : IsCrystallographic P₂⦄ (b₂ : Base P₂)
-        (e : ↥ b.support ≃ ↥ b₂.support) ⦃finι₂ : Finite ι₂⦄ ⦃rsP₂ : IsRootSystem P₂⦄
-        ⦃redP₂ : IsReduced P₂⦄
-        (he : (i j : ↥ b.support)
-          → ⇓ (cartan_matrix b₂) (⟦ e ⟧ i) (⟦ e ⟧ j) ≐ ⇓ (cartan_matrix b) i j)
-        → Equiv P P₂
-    unfolding DFunLike.coe
-    equiv_of_cartan_matrix_eq {ι} {M} {ι₂} {M₂} {P} b {P₂} b₂ e he =
-        let f = Basis.equiv (to_weight_basis b) (to_weight_basis b₂) e in
-        let hf = equiv_of_cartan_matrix_eq-map-mem-range-root_iff b b₂ e he in
-        let d = Classical.type_decidable_eq M in
-        let d₂ = Classical.type_decidable_eq M₂ in
-        Equiv.mk' P P₂ f
-          (Root.Equiv.trans (Embedding.to_equiv_range ⦃ftα = Fintype.of_finite ι⦄ ⦃dβ = d⦄ P.root) (
-            Root.Equiv.trans
-              (BijOn.equiv ⟦ (LinearEquiv.to_add_equiv f).to_equiv ⟧
-                (Root.Equiv.bij_on (LinearEquiv.to_add_equiv f).to_equiv hf))
-              (Root.Equiv.symm
-                (Embedding.to_equiv_range ⦃ftα = Fintype.of_finite ι₂⦄ ⦃dβ = d₂⦄ P₂.root))))
-          (equiv_of_cartan_matrix_eq-equiv-root b b₂ e hf d d₂)
+    pub chain_bot_coeff-add-chain_top_coeff-le-three :
+        {P : RootPairing ι R M N} ⦃cryP : IsCrystallographic P⦄ {i j : ι} ⦃redP : IsReduced P⦄
+        → chain_bot_coeff P i j + chain_top_coeff P i j ≤ 3
+    chain_bot_coeff-add-chain_top_coeff-le-three {P} {i} {j} =
+        by_em (LinearIndependent R (⟦ P.root ⟧ i ::ᵥ ⟦ P.root ⟧ j ::ᵥ []ᵥ))
+          (λ h. simp (← Int.of_nat-le) (
+            rw (Nat.cast-add _, chain_bot_coeff-add-chain_top_coeff-eq-pairing_in-chain_top_idx h)
+              (or_elim
+                (out_or (
+                  simp (Set.mem-insert_iffᵖ, Prod.mk_injᵖ, Set.mem-singleton_iffᵖ) at
+                    (enc (
+                      pairing_in-pairing_in-mem-Set_of_is_crystal_of_is_red P i
+                        (chain_top_idx P i j)))))
+                (λ h. f (h ⬝₁) (Nat.of_nat_nonneg 3))
+                λ h.
+                  or_elim (out_or h) (λ h. f (h ⬝₁) Nat.one-le-of_nat)
+                    λ h.
+                      or_elim (out_or h) (λ h. f (h ⬝₁) (Int.neg-of_nat-le-of_nat 1 3))
+                        λ h.
+                          or_elim (out_or h) (λ h. f (h ⬝₁) q)
+                            λ h.
+                              or_elim (out_or h) (λ h. f (h ⬝₁) Nat.one-le-of_nat)
+                                λ h.
+                                  or_elim (out_or h) (λ h. f (h ⬝₁) (Int.neg-of_nat-le-of_nat 2 3))
+                                    λ h.
+                                      or_elim (out_or h)
+                                        (λ h. f (h ⬝₁) (Int.neg-of_nat-le-of_nat 1 3))
+                                        λ h.
+                                          or_elim (out_or h) (λ h. f (h ⬝₁) (Std.le_refl (# 3)))
+                                            λ h.
+                                              or_elim (out_or h) (λ h. f (h ⬝₁) Nat.one-le-of_nat)
+                                                λ h.
+                                                  or_elim (out_or h)
+                                                    (λ h. f (h ⬝₁) (Int.neg-of_nat-le-of_nat 3 3))
+                                                    λ h.
+                                                      or_elim (out_or h)
+                                                        (λ h.
+                                                          f (h ⬝₁) (Int.neg-of_nat-le-of_nat 1 3))
+                                                        λ h.
+                                                          or_elim (out_or h) (λ h. f (h ⬝₁) q)
+                                                            λ h.
+                                                            f (h ⬝₁)
+                                                            (Int.neg-of_nat-le-of_nat 2 3))))
+          λ h.
+            simp (chain_bot_coeff_of_not-LinearIndependent _,
+                chain_top_coeff_of_not-LinearIndependent _)
+              zero-le
+      where
+        f : {x v t : ℤ} → El (x ≡ᵖ v) → v ≤ t → x ≤ t
+        f e p = rw (out_eq e) p
 
-    pub map-equiv-cartan_matrix {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-        {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {M : Type ℓ₃} ⦃cM : Coded M⦄
-        {N : Type ℓ₄} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {P : RootPairing ι R M N} (b : Base P)
-        ⦃czR : CharZero R⦄ {ι₂ : Type ℓ₅} ⦃cι₂ : Coded ι₂⦄ {M₂ : Type ℓ₆} ⦃cM₂ : Coded M₂⦄
-        {N₂ : Type ℓ₇} ⦃cN₂ : Coded N₂⦄ ⦃dι₂ : DecidableEq ι₂⦄ ⦃gM₂ : AddCommGroup M₂⦄
-        ⦃modRM₂ : Module R M₂⦄ ⦃gN₂ : AddCommGroup N₂⦄ ⦃modRN₂ : Module R N₂⦄
-        ⦃cryP : IsCrystallographic P⦄ {P₂ : RootPairing ι₂ R M₂ N₂} ⦃cryP₂ : IsCrystallographic P₂⦄
-        (e : Equiv P P₂)
-        → cartan_matrix (map b e)
-          ≡ ⟦ Matrix.reindex {α = ℤ} (support_map_equiv b e) (support_map_equiv b e) ⟧
-              (cartan_matrix b)
-    unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Matrix.of Matrix.reindex
-        Matrix.submatrix cartan_matrix_in
-    map-equiv-cartan_matrix {R} {P} b {P₂} e = Matrix.ext λ (j, p) (k, q).
-        let f = e.to_hom.index_equiv in
-        let s = support_map_equiv b e in
-        let a = ⟦ Root.Equiv.symm f ⟧ j in
-        let c = ⟦ Root.Equiv.symm f ⟧ k in
-        Injective.unfold (FaithfulSMul.algebra_map-Injective ℤ R) _ _ (
-          rw (algebra_map-pairing_in P₂ ℤ j k,
-              algebra_map-pairing_in P ℤ (⟦ Root.Equiv.symm s ⟧ (j, p)).0
-                (⟦ Root.Equiv.symm s ⟧ (k, q)).0,
-              support_map_equiv_symm_apply_coe b e (j, p),
-              support_map_equiv_symm_apply_coe b e (k, q))
-            (rw (Root.Equiv.apply_symm_apply f j, Root.Equiv.apply_symm_apply) at
-              (Hom.pairing e.to_hom {i = a} {j = c})))
-
-    mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄ {P : RootPairing ι R M N}
-        (b : Base P) ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃finι : Finite ι⦄ where
-      pub cartan_matrix-IsIndecomposable :
-          ⦃cryP : IsCrystallographic P⦄ ⦃redP : IsReduced P⦄ ⦃irrP : IsIrreducible P⦄
-          → Matrix.IsIndecomposable (cartan_matrix b)
-      unfolding mathlib.Logic.Equiv.Defs.Equiv.refl DFunLike.coe Matrix.from_blocks Matrix.of
-          Matrix.reindex Matrix.submatrix Sum.elim
-      cartan_matrix-IsIndecomposable = Matrix.IsIndecomposable.fold λ i j A B D e he.
-          by_em (i ≡ 0) or_inl λ hi. by_em (j ≡ 0) or_inr λ hj. absurd (
-            obtain
-              (out_ex (
-                induction_on_cartan_matrix b (λ k. El (Q i j e k)) {j = ⟦ e ⟧ (Sum.inr (pt j hj))}
-                  (in_ex (pt i hi)
-                    (in_eq (sym (mathlib.Logic.Equiv.Defs.Equiv.symm_apply_apply e _))))
-                  λ u v hu huv. st i j A B D e he u v hu huv _ refl))
-              λ a' ha'.
-                subst IsL (out_eq ha' ∙ mathlib.Logic.Equiv.Defs.Equiv.symm_apply_apply e _) tt)
-        where
-          pt : (n : ℕ) → n ≢ 0 → Fin n
-          pt n h = Fin.mk 0 (Nat.pos_of_ne-zero h)
-
-          Q : (i j : ℕ) → Fin i ⊎ Fin j ≃ ↥ b.support → ↥ b.support → Ω
-          Q i j e k = ∃ᵖ λ a'. Sum.inl a' ≡ᵖ ⟦ mathlib.Logic.Equiv.Defs.Equiv.symm e ⟧ k
-
-          IsL : {i j : ℕ} → Fin i ⊎ Fin j → Type 0
-          IsL (Sum.inl _) = Unit
-          IsL (Sum.inr _) = ⊥
-
-          st :
-              (i j : ℕ) (A : Matrix (Fin i) (Fin i) ℤ) (B : Matrix (Fin i) (Fin j) ℤ)
-              (D : Matrix (Fin j) (Fin j) ℤ) (e : Fin i ⊎ Fin j ≃ ↥ b.support)
-              → cartan_matrix b ≡ ⟦ Matrix.reindex {α = ℤ} e e ⟧ (Matrix.from_blocks A B 𝟘 D)
-              → (u v : ↥ b.support) → El (Q i j e u)
-              → ⇓ (cartan_matrix b) v u ≢ # 0
-              → (s : Fin i ⊎ Fin j) → ⟦ Root.Equiv.symm e ⟧ v ≡ s
-              → El (Q i j e v)
-          st i j A B D e he u v hu huv (Sum.inl a') q = in_ex a' (in_eq (sym q))
-          st i j A B D e he u v hu huv (Sum.inr d') q =
-              absurd (obtain (out_ex hu) λ a' ha'. huv (rw (he, q, ← out_eq ha') refl))
-
-      pub cartan_matrix-IsFiniteCartan :
-          ⦃dι : DecidableEq ι⦄ ⦃cryP : IsCrystallographic P⦄ ⦃rsP : IsRootSystem P⦄
-          → Matrix.IsFiniteCartan (cartan_matrix b)
-      cartan_matrix-IsFiniteCartan =
-          Matrix.IsFiniteCartan.intro (cartan_matrix_apply_same b) (cartan_matrix-le-zero_of_ne b)
-            (λ i j. cartan_matrix_apply_eq-zero_iff_symm b)
-            (exists_cartan_matrix_diagaonal_mul-PosDef b)
+        q : ℤ# 2 ≤ # 3
+        q = of_true (eq-true_of_decide {p = ℤ# 2 ≤ᵖ # 3} unfold Int.computes in refl)
 
 -- ── rulesets
-pub ruleset simps = (RootPairing.Base.cartan_matrix_in_apply_same,
-    RootPairing.Base.algebra_map-cartan_matrix_in_apply, RootPairing.Base.cartan_matrix-map-abs)
+pub ruleset simps = (RootPairing.chain_top_coeff-reflection_perm_left,
+    RootPairing.chain_bot_coeff-reflection_perm_left, RootPairing.root-chain_bot_idx,
+    RootPairing.root-chain_top_idx, RootPairing.chain_top_coeff-chain_top_idx,
+    RootPairing.chain_top_coeff-reflection_perm_right, RootPairing.chain_bot_coeff-chain_top_idx,
+    RootPairing.chain_bot_coeff-reflection_perm_right)

@@ -1,17 +1,15 @@
 -- expect: reject [BoundaryMismatch] claim
--- theory: N4
--- twin: accept/theory/B1AFieldAppliedToExternalTerms.core.antt; broken: the dimension is a variable, so the face's equation does not hold
+-- theory: N5, 20
+-- twin: accept/theory/N5FcoeWhereTheEndsMeet.core.antt; broken: the ends are two variables and the line of indices is constant
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row N4 holds wherever the face's equation is TRUE. At a generic
--- dimension the constructor is not the face's term.
+-- docs/kernel/theory-data.md, section 20 "What is NOT an equation": fcoe along a constant line of
+-- indices is not its argument (docs/kernel/kan-data.md says why it cannot be).
 
-data S : Type 0 where
-  b : S
+data Fam (A : Type 0) (B : A → Type 0) : (x : A) → (y : B x) → Type 0 where
+  mk : (a : A) (b : B a) → Fam A B a b
+  lp : (a : A) (b : B a) (i : 𝕀) → Fam A B a b [i = 0 ↦ mk a b | i = 1 ↦ mk a b]
 
-data Q : Type 0 where
-  hub : (f : S → Q) → Q
-  sp : (s : S) → (f : S → Q) → (i : 𝕀) → Q [i = 0 ↦ hub f | i = 1 ↦ f s]
-
-claim : (s : S) (f : S → Q) (i : 𝕀) → Path Q (sp s f i) (f s)
-claim = λ s f (i : 𝕀). ⟨_⟩ f s
+claim : (A : Type 0) (B : A → Type 0) (r s : 𝕀) (e : A) (g : B e) (t : Fam A B e g) → Path
+  (Fam A B e g) (fcoe r s (_. Fam A B e g) t) t
+claim = λ A B (r s : 𝕀) e g t. ⟨_⟩ t

@@ -1,847 +1,464 @@
--- Copyright (c) 2015 Microsoft Corporation. All rights reserved.
+-- Copyright (c) 2014 Parikshit Khanna. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Leonardo de Moura, Jeremy Avigad, Mario Carneiro
+-- Authors: Parikshit Khanna, Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # List Permutations
+-- # List scan
 --
--- This file introduces the `List.Perm` relation, which is true if two lists are permutations of one
--- another.
---
--- ## Notation
---
--- The notation `l₁ ~ l₂` is used for permutation equivalence.
+-- Prove basic results about `List.scanl`, `List.scanr`, `List.scanl_m` and `List.scanr_m`.
 
+from mathlib.Algebra.Arithmetic.Nat use
+    associative_hadd as Nat-associative_hadd, lawful_identity_hadd as Nat-lawful_identity_hadd
 from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Base.Steps use in_all₂
-use mathlib.Batteries.Data.List as Up
-from mathlib.Batteries.Data.List.Basic use List-has_inter, List-has_union, ◌<+~ᵖ◌, ◌<+~◌
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt,
+    has_of_nat as Nat-has_of_nat, has_sub as Nat-has_sub
+from mathlib.Algebra.Arithmetic.NatZero use has_zero_of_of_nat
+from mathlib.Batteries.Util.ProofWanted use ProofWanted
 from mathlib.Core.Core use
-    LawfulBEq, LawfulBEq-to_refl_beq, ReflBEq, beq-false_of_ne, beq_iff_eq, ite-eq_left,
+    Std-LawfulIdentity-to_lawful_left_identity, dite-eq_left, dite-eq_right, ite-eq_left,
     ite-eq_right
-from mathlib.Core.Data.Function use Injective, LeftInverse, RightInverse, Surjective
-use mathlib.Core.Data.Function.Function
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.LeftInverse
-use mathlib.Core.Data.Function.RightInverse
-from mathlib.Core.Data.List.Basic use
-    List-Mem-encodes, List-Perm-mere, List-Sublist-encodes, List-decidable_b_all, ◌<+ᵖ◌, ◌<+◌, ◌~ᵖ◌,
-    ◌~◌
-from mathlib.Core.GetElem use get_elem, ◌⟬◌⟭'◌, ◌⟬◌⟭?
-from mathlib.Core.Prelude use BEq, Bool-decidable_eq, DecidableRel, Nat-dec_le, cond, ◌==◌
+use mathlib.Core.Core.Std
+use mathlib.Core.Data.Bool.Bool
+use mathlib.Core.Data.Zero.Zero
+from mathlib.Core.GetElem use GetElem?-to_get_elem, get_elem?-neg, get_elem?-pos, ◌⟬◌⟭'◌, ◌⟬◌⟭?
+from mathlib.Core.Prelude use
+    Nat-dec_le, Nat-dec_lt, Nat-decidable_eq, decide, of_decide-eq-true, if◌then◌else◌
 use mathlib.Core.Prelude.Option
-from mathlib.Core.PropLemmas use decidable_of_iff, decide-eq-decideᵖ
-from mathlib.Core.SimpLemmas use decide-eq-true-eq, ite_congr
+from mathlib.Core.SimpLemmas use decide-eq-false_iff_not, decide-eq-true-eq
 from mathlib.Instances.Parts.Base use basics, lists
 from mathlib.Prelude.Base use
-    Bool, Coded, El, Fin, List, ap, ap₂, by_em, dec, enc, eq-false, eqv, false, false-∨, iff_by,
-    in_all, in_all₄, in_eq, in_refl, logic, obtain, of_false, or_elim, or_inr, out_eq, out_false,
-    refl, subst, suc, sym, true, via, zero, ℕ, ↔-false, ↔_encodes, ∀ᵖ, ∃, ∥∥₁_map, ◌++◌, ◌<ᵖ◌, ◌<◌,
-    ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊆ₗᵖ◌, ◌⊆ₗ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
+    Add, Coded, El, List, Mul, One, Zero, ap, ap₂, by_em, dec, fun_ext, in_eq, in_refl, none,
+    obtain, of_true, or_inl, or_inr, out_eq, out_false, refl, some, subst, suc, sym, zero, ℕ, 𝟘, 𝟙,
+    -◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Solve.Omega use nat_arith
 from std.List use [], ◌∷◌
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
-  pub from mathlib.Core.GetElem.Fin use has_get_elem_fin_val
-  pub from mathlib.Core.Prelude.Fin use mk
 
 mod Grind where
-  pub mod Fin where
-    pub from mathlib.Core.Grind.Homo.Fin.Grind.Fin use eq_iff_val-eq
+  pub mod Order where
+    pub from mathlib.Core.Grind.Order.Grind.Order use eq_mp
 
 pub mod List where
-  pub from mathlib.Batteries.Data.List.Basic.List use Forall₂, Subperm, count_before, idx_of_nth
-  pub from mathlib.Batteries.Data.List.Lemmas.List use
-      cons-union, count_before-idx_of_nth_of_lt-count, count_before-lt-count-get_elem, diff-cons,
-      diff-erase, get_elem-idx_of_nth-beq, get_elem-idx_of_nth-eq, idx_of_nth-count_before-get_elem,
-      idx_of_nth-lt-length_iff, idx_of_nth-lt-length_of_lt-count, insert_p_loop, nil-union
-  pub from mathlib.Core.Data.List.Basic.List use
-      Nodup, count_p, decidable_mem, elem, filter, insert, pairwise_consᵖ
-  pub from mathlib.Core.Data.List.Count.List use
-      count-cons_of_ne, count-cons_self, count-erase_self, count-pos_iff
-  pub from mathlib.Core.Data.List.Erase.List use
-      erase-cons-head, erase-cons-tail, erase-sublist, erase_comm, erase_of_not-mem, mem-erase_of_ne
+  pub from mathlib.Core.Data.List.Basic.List use find_idx, length-append, map-cons, map-nil
+  pub from mathlib.Core.Data.List.Find.List use
+      find_idx-eq, find_idx-lt-length_of_exists, lt-find_idx_iff
   pub from mathlib.Core.Data.List.Lemmas.List use
-      elem-eq-mem, filter_congr, forall_mem-neᵖ, length-eq-zero_iff, mem-cons, mem-cons_self,
-      ne-nil_of_mem
-  pub from mathlib.Core.Data.List.Pairwise.List use nodup-cons
-  pub from mathlib.Core.Data.List.Perm.List.Perm use refl as Perm-refl
-  pub from mathlib.Core.Data.List.Perm.List use
-      exists_perm-sublist, perm-append_comm, perm-cons, perm-cons-erase, perm-insert-swap,
-      perm-singleton, perm_iff_count
-  pub from mathlib.Core.Data.List.Sublist.List.Sublist use refl as Sublist-refl
-  pub from mathlib.Core.Data.List.Sublist.List use
-      nil-sublist, singleton-sublist, sublist-cons_iff, sublist-cons_self
-  pub from mathlib.Core.GetElem.List use has_get_elem
-  pub from mathlib.Core.Omega.IntList.List use mem-cons_of_mem-IntList, mem-cons_self-IntList
-  pub from mathlib.Core.Prelude.List use flatten, length
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use
-      Subpermᵖ, diff, insert_p, insert_p-loop, inter, is_subperm, swap, swap_at, union
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use
-      Nodupᵖ, Permᵖ, Sublistᵖ, Subsetᵖ, count, erase, foldr, reverse_aux
-  unfoldable pub from mathlib.Core.Prelude.List use set
-
-  pub mod Forall₂ where
-    pub from mathlib.Batteries.Data.List.Basic.List.Forall₂ use «unfold»
-
-  pub mod Mem where
-    pub from mathlib.Core.Data.List.Basic.List.Mem use head, tail
-
-  pub mod Perm where
-    pub from mathlib.Core.Data.List.Basic.List.Perm use cons, nil, rec, swap, trans
-    pub from mathlib.Core.Data.List.Perm.List.Perm use
-        append, cons-inv, count_p-eq, eq-nil, erase, filter, insert, length-eq, mem_iff, rfl,
-        subset, symm
-
-  pub mod Sublist where
-    pub from mathlib.Core.Data.List.Basic.List.Sublist use cons_cons, rec
-    pub from mathlib.Core.Data.List.Count.List.Sublist use count_p-le
-    pub from mathlib.Core.Data.List.Erase.List.Sublist use erase
-    pub from mathlib.Core.Data.List.Sublist.List.Sublist use
-        eq_of_length-le, filter, length-le, subset, trans
-
-  pub mod Subperm where
-    pub from mathlib.Batteries.Data.List.Basic.List.Subperm use fold, «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Core.Data.List.Basic.List.Subset use «unfold»
-    pub from mathlib.Core.Data.List.Sublist.List.Subset use trans
+      get_elem-append, get_elem-cons, length-flatten, length-map, map-append, map-map, mem-cons,
+      mem-map, ne-nil_iff_length-posᵖ, prod-eq-foldl, sum-eq-foldl
+  pub from mathlib.Core.Data.List.Scan.Basic.List use scanl
+  pub from mathlib.Core.Data.List.Scan.Lemmas.List use
+      get_elem-scanl, length-scanl, scanl-cons, scanl-nil, take-scanl
+  pub from mathlib.Core.Data.List.TakeDrop.List use map-take
+  pub from mathlib.Core.Prelude.List use flatten, length, map, nil-at
+  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use partial_prods, partial_sums
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod, sum, tail, take
 
 mod Nat where
   pub from mathlib.Algebra.Arithmetic.Nat use
-      le-zero, lt_of_succ-lt-succ, succ-le-succ_iffᵖ, succ-le_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt_of_lt_of_le, not-lt-zero
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+      add-sub_cancel_left, add-sub_of_le, add_assoc, le-add_right, le_of_not-lt, not-lt,
+      sub-lt_left_of_lt-add, succ-lt-succ_iff, succ-ne-zero, zero-add
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add_left_cancel_iff
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
+      has_add, le_refl, lt-succ_self, lt_trans, not-lt-zero, zero-le, zero-lt-succᵖ
+  pub from mathlib.Core.Prelude.Nat use dec_lt
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
 pub mod List where
-  pub nil-subperm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} → [] <+~ l
-  nil-subperm = Subperm.fold (∣ ([], (Perm.nil, nil-sublist _)) ∣₁)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ ⦃zeroα : Zero α⦄ where
+    -- ### Partial sums/partial products
 
-  pub mod Perm where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub subperm_left : {l l₁ l₂ : List α} (p : l₁ ~ l₂) → l <+~ l₁ ↔ l <+~ l₂
-      subperm_left {l} p = (go p, go (symm p))
+    pub length-partial_sums : {l : List α} → length (partial_sums l) ≡ length l + 1
+    unfolding partial_sums
+    length-partial_sums = simp (length-scanl, Nat.add_left_cancel_iff)
+
+    pub partial_sums-ne-nil : {l : List α} → partial_sums l ≢ []
+    partial_sums-ne-nil =
+        of_true (simp (length-partial_sums, ne-nil_iff_length-posᵖ, Nat.zero-lt-succᵖ))
+
+    pub partial_sums-nil : partial_sums {α = α} [] ≡ 𝟘 ∷ []
+    unfolding partial_sums
+    partial_sums-nil = simp scanl-nil
+
+    mod _ ⦃assα : Std.Associative λ (x₁ x₂ : α). x₁ + x₂⦄
+        ⦃liα : Std.LawfulIdentity (λ (x₁ x₂ : α). x₁ + x₂) 𝟘⦄ where
+      pub partial_sums-cons :
+          {a : α} {l : List α} → partial_sums (a ∷ l) ≡ 𝟘 ∷ map (a +◌) (partial_sums l)
+      unfolding partial_sums
+      partial_sums-cons {a} {l} =
+          scanl-cons
+          ∙ ap (λ t. 𝟘 ∷ t)
+              (ap (λ x. scanl ◌+◌ x l) (Std.LawfulLeftIdentity.left_id {op = ◌+◌} a) ∙ go a l)
         where
-          go : {a b : List α} → a ~ b → Subperm l a → Subperm l b
-          go q s = obtain (Subperm.unfold s) λ u' hu.
-              obtain (exists_perm-sublist hu.1 q)
-                λ v hv. Subperm.fold (∣ (v, (trans hv.0 hu.0, hv.1)) ∣₁)
+          go : (b : α) (k : List α) → scanl ◌+◌ b k ≡ map (b +◌) (scanl ◌+◌ 𝟘 k)
+          go b [] =
+              scanl-nil
+              ∙ sym (
+                  ap (map (b +◌)) scanl-nil
+                  ∙ map-cons {f = b +◌} {l = nil-at}
+                  ∙ ap₂ ◌∷◌
+                      (Std.LawfulRightIdentity.right_id {op = ◌+◌}
+                        ⦃i = Std.LawfulIdentity-to_lawful_right_identity⦄ b)
+                      (map-nil {f = b +◌}))
+          go b (c ∷ k) =
+              scanl-cons
+              ∙ ap₂ ◌∷◌
+                  (sym (
+                    Std.LawfulRightIdentity.right_id {op = ◌+◌}
+                      ⦃i = Std.LawfulIdentity-to_lawful_right_identity⦄ b))
+                  (go (b + c) k
+                    ∙ ap (λ g. map g (scanl ◌+◌ 𝟘 k))
+                        (fun_ext (Std.Associative.assoc {op = ◌+◌} b c))
+                    ∙ sym map-map
+                    ∙ ap (map (b +◌)) (
+                        sym (
+                          ap (λ x. scanl ◌+◌ x k) (Std.LawfulLeftIdentity.left_id {op = ◌+◌} c)
+                          ∙ go c k)))
+              ∙ sym (ap (map (b +◌)) scanl-cons ∙ map-cons)
 
-      pub subperm_right : {l₁ l₂ l : List α} (p : l₁ ~ l₂) → l₁ <+~ l ↔ l₂ <+~ l
-      subperm_right p =
-          (λ s. obtain (Subperm.unfold s) λ u' hu. Subperm.fold (∣ (u', (trans hu.0 p, hu.1)) ∣₁),
-            λ s.
-              obtain (Subperm.unfold s)
-                λ u' hu. Subperm.fold (∣ (u', (trans hu.0 (symm p), hu.1)) ∣₁))
+      pub get_elem-partial_sums : {i : ℕ} {l : List α} (h : i < length (partial_sums l))
+          → partial_sums l ⟬ i ⟭' h ≡ sum (take i l)
+      unfolding partial_sums
+      get_elem-partial_sums h = simp (get_elem-scanl, sum-eq-foldl)
 
-  pub mod Sublist where
-    pub subperm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List α} (s : l₁ <+ l₂) → l₁ <+~ l₂
-    subperm {l₁} s = Subperm.fold (∣ (l₁, (Perm.rfl, s)) ∣₁)
+      pub get_elem?-partial_sums : {i : ℕ} {l : List α}
+          → partial_sums l ⟬ i ⟭? ≡ (if i ≤ᵖ length l then some (sum (take i l)) else none)
+      get_elem?-partial_sums {i} {l} =
+          by_em (El (i ≤ᵖ length l))
+            (λ h.
+              rw (ite-eq_left h)
+                let hl : i < length (partial_sums l) = rw length-partial_sums (omega nat_arith) in
+                  get_elem?-pos {dom = λ as' j. j <ᵖ length as'} (partial_sums l) i hl
+                  ∙ ap some (get_elem-partial_sums hl))
+            λ n. rw (ite-eq_right n) (
+              get_elem?-neg {dom = λ as' j. j <ᵖ length as'} (partial_sums l) i λ hl.
+                n
+                  let r : i < length (partial_sums l) = hl in
+                    let r2 : i < length l + 1 = rw length-partial_sums at r in omega nat_arith)
 
-  pub mod Perm where
-    pub subperm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List α} (p : l₁ ~ l₂) → l₁ <+~ l₂
-    subperm {l₂} p = Subperm.fold (∣ (l₂, (symm p, Sublist-refl _)) ∣₁)
+    pub take-partial_sums :
+        {i : ℕ} {l : List α} → take (i + 1) (partial_sums l) ≡ partial_sums (take i l)
+    unfolding partial_sums
+    take-partial_sums = simp take-scanl
 
-  pub mod Subperm where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub refl : (l : List α) → l <+~ l
-      refl l = search (Perm.subperm, Perm.rfl)
-
-      pub trans : {l₁ l₂ l₃ : List α} (s₁₂ : l₁ <+~ l₂) (s₂₃ : l₂ <+~ l₃) → l₁ <+~ l₃
-      trans s₁₂ s₂₃ = obtain (List.Subperm.unfold s₂₃) λ m hm.
-          obtain (List.Subperm.unfold ((Perm.subperm_left hm.0).1 s₁₂))
-            λ k hk. fold (∣ (k, (hk.0, Sublist.trans hk.1 hm.1)) ∣₁)
-
-      pub cons_self : {l : List α} {a : α} → l <+~ a ∷ l
-      cons_self {l} {a} = fold (∣ (l, (Perm-refl l, sublist-cons_self a l)) ∣₁)
-
-      pub cons_right : {l l' : List α} (x : α) (h : l <+~ l') → l <+~ x ∷ l'
-      cons_right x h = search (Sublist.subperm, trans, sublist-cons_self)
-
-      pub length-le : {l₁ l₂ : List α} → l₁ <+~ l₂ → length l₁ ≤ length l₂
-      length-le h =
-          obtain (List.Subperm.unfold h)
-            λ u' hu. rw (Perm.length-eq hu.0) at (Sublist.length-le hu.1)
-
-      pub perm_of_length-le : {l₁ l₂ : List α} → l₁ <+~ l₂ → length l₂ ≤ length l₁ → l₁ ~ l₂
-      perm_of_length-le {l₁} h₁ h₂ = obtain (List.Subperm.unfold h₁) λ u' hu.
-          subst (λ z. l₁ ~ z) (Sublist.eq_of_length-le hu.1 (rw (← Perm.length-eq hu.0) at h₂))
-            (Perm.symm hu.0)
-
-      pub antisymm : {l₁ l₂ : List α} (h₁ : l₁ <+~ l₂) (h₂ : l₂ <+~ l₁) → l₁ ~ l₂
-      antisymm h₁ h₂ = search (perm_of_length-le, length-le)
-
-      pub subset : {l₁ l₂ : List α} → l₁ <+~ l₂ → l₁ ⊆ₗ l₂
-      subset h =
-          obtain (List.Subperm.unfold h)
-            λ u' hu. Subset.trans (Perm.subset (Perm.symm hu.0)) (Sublist.subset hu.1)
-
-      pub filter :
-          (p : α → Bool) {l l' : List α} (h : l <+~ l') → List.filter p l <+~ List.filter p l'
-      filter p h = fold (
-          ∥∥₁_map (List.Subperm.unfold h)
-            λ (x, q). (List.filter p x, (Perm.filter p q.0, Sublist.filter p q.1)))
-
-      pub count_p-le : (p : α → Bool) {l₁ l₂ : List α} → l₁ <+~ l₂ → count_p p l₁ ≤ count_p p l₂
-      count_p-le p h =
-          obtain (List.Subperm.unfold h)
-            λ u' hu. rw (Perm.count_p-eq p hu.0) at (Sublist.count_p-le {p = p} hu.1)
-
-      pub count-le :
-          ⦃beα : BEq α⦄ {l₁ l₂ : List α} (s : l₁ <+~ l₂) (a : α) → count a l₁ ≤ count a l₂
-      unfolding count
-      count-le s a = search count_p-le
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub subperm-nil : {l : List α} → l <+~ [] ↔ l ≡ []
-    subperm-nil = (λ h. length-eq-zero_iff.0 (Nat.le-zero.0 (Subperm.length-le h)),
-        λ e. rw e (Subperm.refl []))
-
-    pub singleton-subperm_iff : {l : List α} {a : α} → a ∷ [] <+~ l ↔ a ∈ l
-    singleton-subperm_iff {a} =
-        (λ h.
-            obtain (Subperm.unfold h) λ s q. singleton-sublist.0 (rw (perm-singleton.0 q.0) at q.1),
-          λ h. Subperm.fold (∣ ([ a ], (Perm.rfl, singleton-sublist.1 h)) ∣₁))
-
-    pub subperm_cons : (a : α) {l₁ l₂ : List α} → a ∷ l₁ <+~ a ∷ l₂ ↔ l₁ <+~ l₂
-    unfolding Permᵖ Sublistᵖ Subpermᵖ
-    subperm_cons a = simp mathlib.Base.Std.Thms.flat (std.List.Subperm-cons a)
-
-    -- Weaker version of `List.Subperm.cons_left`
-    pub cons-subperm_of_not-mem_of_mem :
-        {a : α} {l₁ l₂ : List α} (h₁ : a ∉ l₁) (h₂ : a ∈ l₂) (s : l₁ <+~ l₂) → a ∷ l₁ <+~ l₂
-    unfolding ◌⊆ₗᵖ◌
-    cons-subperm_of_not-mem_of_mem {a} {l₂} h₁ h₂ s = obtain (Subperm.unfold s) λ l (p, s').
-        (Perm.subperm_right (Perm.cons a p)).0
-          (k l₂ (λ i. h₁ (Subset.unfold (Perm.subset p) a i)) h₂ s')
-      where
-        k : (L : List α) {l : List α} → a ∉ l → a ∈ L → l <+ L → a ∷ l <+~ L
-        k [] n m s = absurd (ne-nil_of_mem m refl)
-        k (b ∷ t) n m s =
-            or_elim (sublist-cons_iff.0 s)
-              (λ s.
-                or_elim (mem-cons.0 m) (λ e. rw e (Sublist.subperm (Sublist.cons_cons b s)))
-                  λ m. Subperm.trans (k t n m s) (Sublist.subperm (sublist-cons_self b t)))
-              λ x. obtain x λ r (e, s).
-                or_elim (mem-cons.0 m) (λ e'. absurd (n (rw (e, e') mem-cons_self)))
-                  λ m. rw e (
-                    (Perm.subperm_right (Perm.swap b a r)).1
-                      ((subperm_cons b).1 (k t (λ i. n (rw e (mem-cons.1 (or_inr i)))) m s)))
-
-    pub subperm-append_left : {l₁ l₂ : List α} (l : List α) → l ++ l₁ <+~ l ++ l₂ ↔ l₁ <+~ l₂
-    unfolding Permᵖ Sublistᵖ Subpermᵖ
-    subperm-append_left l = simp mathlib.Base.Std.Thms.flat (std.List.Subperm-append_left l)
-
-    pub subperm-append_right : {l₁ l₂ : List α} (l : List α) → l₁ ++ l <+~ l₂ ++ l ↔ l₁ <+~ l₂
-    unfolding Permᵖ Sublistᵖ Subpermᵖ
-    subperm-append_right l = simp mathlib.Base.Std.Thms.flat (std.List.Subperm-append_right l)
-
-  pub mod Subperm where
-    pub exists_of_length-lt {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List α} (s : l₁ <+~ l₂) (h : length l₁ < length l₂)
-        → ∃ λ (a : α). a ∷ l₁ <+~ l₂
-    exists_of_length-lt {α} {l₂} s h = obtain (List.Subperm.unfold s) λ l (p, s').
-        ∥∥₁_map (k l₂ s' (rw (Perm.length-eq p) h))
-          λ (x, hx). (x, (Perm.subperm_right (Perm.cons x p)).0 hx)
-      where
-        k : (L : List α) {l : List α} → l <+ L → length l < length L → ∃ λ (a : α). a ∷ l <+~ L
-        k [] s h = absurd (Nat.not-lt-zero _ h)
-        k (b ∷ t) s h =
-            or_elim (sublist-cons_iff.0 s) (λ s. ∣ (b, Sublist.subperm (Sublist.cons_cons b s)) ∣₁)
-              λ x. obtain x λ r (e, s). rw e (
-                ∥∥₁_map (k t s (Nat.lt_of_succ-lt-succ (rw e at h)))
-                  λ (x, hx). (x, (Perm.subperm_right (Perm.swap x b r)).0 ((subperm_cons b).1 hx)))
-
-  pub subperm_of_subset {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List α} (d : Nodup l₁) (H : l₁ ⊆ₗ l₂) → l₁ <+~ l₂
-  unfolding ◌⊆ₗᵖ◌
-  subperm_of_subset {α} {l₂} d H = g _ d (Subset.unfold H)
+  pub partial_sums-append {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃addα : Add α⦄ ⦃zeroα : Zero α⦄
+      ⦃assα : Std.Associative λ (x₁ x₂ : α). x₁ + x₂⦄
+      ⦃liα : Std.LawfulIdentity (λ (x₁ x₂ : α). x₁ + x₂) 𝟘⦄ {l₁ l₂ : List α}
+      → partial_sums (l₁ ++ l₂) ≡ partial_sums l₁ ++ map (sum l₁ +◌) (tail (partial_sums l₂))
+  unfolding foldr partial_sums sum tail
+  partial_sums-append {α} {l₁ = []} {l₂} =
+      hd l₂
+      ∙ ap (λ t. 𝟘 ∷ t) (sym (mid (tail (partial_sums l₂))))
+      ∙ sym (ap (λ t. t ++ map (𝟘 +◌) (tail (partial_sums l₂))) scanl-nil)
     where
-      g : (l : List α) → Nodup l → ((x : α) → x ∈ l → x ∈ l₂) → l <+~ l₂
-      g [] _ _ = Subperm.fold (∣ ([], (Perm.nil, nil-sublist _)) ∣₁)
-      g (a ∷ l) d H =
-          let p = nodup-cons.0 d in
-          cons-subperm_of_not-mem_of_mem p.0 (H a mem-cons_self-IntList)
-            (g l p.1 λ x m. H x (mem-cons_of_mem-IntList a m))
+      hd : (k : List α) → partial_sums k ≡ 𝟘 ∷ tail (partial_sums k)
+      hd [] = scanl-nil ∙ sym (ap (λ t. 𝟘 ∷ tail t) scanl-nil)
+      hd (c ∷ k) = scanl-cons ∙ sym (ap (λ t. 𝟘 ∷ tail t) scanl-cons)
 
-  pub mod Nodup where
-    pub perm_iff_eq_of_sublist {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ l : List α} (d : Nodup l) (s₁ : l₁ <+ l) (s₂ : l₂ <+ l)
-        → l₁ ~ l₂ ↔ l₁ ≡ l₂
-    unfolding Nodupᵖ ◌∈ᵖ◌ ◌⊆ₗᵖ◌
-    perm_iff_eq_of_sublist {α} {l₁} {l₂} {l} d s₁ s₂ =
-        (λ h. dec (
-            Sublist.rec
-              {motive = λ l₂ l _. El (∀ᵖ λ l₁. Nodupᵖ l →ᵖ l₁ <+ᵖ l →ᵖ l₁ ~ᵖ l₂ →ᵖ l₁ ≡ᵖ l₂)}
-              (in_all₄ λ _ _ _ h. in_eq (Perm.eq-nil (dec h)))
-              (λ p q a s I. in_all₄ λ x d t h.
-                Sublist.rec {motive = λ b c _. El (x ≡ᵖ b →ᵖ a ∷ q ≡ᵖ c →ᵖ x ≡ᵖ p)}
-                  (in_all₂ λ _ e. cc (out_eq e))
-                  (λ _ r _ z _. in_all₂ λ e f.
-                    let k : q ≡ r = cc (out_eq f) in
-                    I ⬝ x ⬝ ((simp pairwise_consᵖ at d) ⬝₁) ⬝ (rw (← out_eq e, ← k) at z).out ⬝ h)
-                  (λ y _ b _ _. in_all₂ λ e f.
-                    let k : a ≡ b = cc (out_eq f) in
-                    absurd (no a q y p d (Perm.symm (dec (rw (out_eq e, ← k) at h))) s))
-                  (dec t)
-                ⬝ in_refl
-                ⬝ in_refl)
-              (λ p q a _ I. in_all₄ λ x d t h.
-                Sublist.rec {motive = λ b c _. El (x ≡ᵖ b →ᵖ a ∷ q ≡ᵖ c →ᵖ x ≡ᵖ a ∷ p)}
-                  (in_all₂ λ _ e. cc (out_eq e))
-                  (λ _ r _ z _. in_all₂ λ e f.
-                    let k : q ≡ r = cc (out_eq f) in
-                    absurd (no a q p x d (dec h) (rw (← out_eq e, ← k) at z)))
-                  (λ y r b z _. in_all₂ λ e f.
-                    let k : a ≡ b = cc (out_eq f) in
-                    let m : q ≡ r = cc (out_eq f) in
-                    rw (out_eq e, ← k,
-                        out_eq (
-                          I
-                          ⬝ y
-                          ⬝ ((simp pairwise_consᵖ at d) ⬝₁)
-                          ⬝ (rw (← m) at z).out
-                          ⬝ (Perm.cons-inv (record { out = rw (out_eq e, ← k) at h })).out))
-                      in_refl)
-                  (dec t)
-                ⬝ in_refl
-                ⬝ in_refl)
-              s₂
-            ⬝ l₁
-            ⬝ d
-            ⬝ s₁.out
-            ⬝ h.out),
-          λ h. rw h (Perm-refl _))
-      where
-        no : (a : α) (q y t : List α) → El (Nodupᵖ (a ∷ q)) → t ~ a ∷ y → t <+ q → ⊥
-        no a q y t d h s = out_false (
-            (simp (pairwise_consᵖ, forall_mem-neᵖ) at d) ⬝₀
-            ⬝ Subset.unfold (Subperm.subset (Subperm.fold (∣ (t, (h, s)) ∣₁))) a
-                (dec (Mem.head y).out))
+      mid : (x : List α) → map (𝟘 +◌) x ≡ x
+      mid [] = map-nil {f = 𝟘 +◌}
+      mid (y ∷ x) = map-cons ∙ ap₂ ◌∷◌ (Std.LawfulLeftIdentity.left_id {op = ◌+◌} y) (mid x)
+  partial_sums-append {l₁ = a ∷ l} {l₂} =
+      partial_sums-cons
+      ∙ ap (λ t. 𝟘 ∷ map (a +◌) t) partial_sums-append
+      ∙ ap (λ t. 𝟘 ∷ t)
+          (map-append
+            ∙ ap (λ t. map (a +◌) (partial_sums l) ++ t)
+                (map-map
+                  ∙ ap (λ g. map g (tail (partial_sums l₂)))
+                      (fun_ext λ x. sym (Std.Associative.assoc {op = ◌+◌} a (sum l) x))))
+      ∙ sym (ap (λ t. t ++ map (sum (a ∷ l) +◌) (tail (partial_sums l₂))) partial_sums-cons)
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ where
-    pub subperm-cons-erase : ⦃lbeα : LawfulBEq α⦄ (a : α) (l : List α) → l <+~ a ∷ erase l a
-    subperm-cons-erase a l =
-        by_em (a ∈ l) (λ h. Perm.subperm (perm-cons-erase h))
-          λ h. rw (erase_of_not-mem h) (Sublist.subperm (sublist-cons_self a l))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ ⦃oneα : One α⦄ where
+    pub length-partial_prods : {l : List α} → length (partial_prods l) ≡ length l + 1
+    unfolding partial_prods
+    length-partial_prods = simp (length-scanl, Nat.add_left_cancel_iff)
 
-    pub erase-subperm : (a : α) (l : List α) → erase l a <+~ l
-    erase-subperm a l = search (Sublist.subperm, erase-sublist)
+    pub partial_prods-nil : partial_prods {α = α} [] ≡ 𝟙 ∷ []
+    unfolding partial_prods
+    partial_prods-nil = simp scanl-nil
 
-  pub mod Subperm where
-    pub erase {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ : List α} (a : α)
-        (h : l₁ <+~ l₂)
-        → List.erase l₁ a <+~ List.erase l₂ a
-    erase a h = fold (
-        ∥∥₁_map (List.Subperm.unfold h)
-          λ (x, q). (List.erase x a, (Perm.erase a q.0, Sublist.erase a q.1)))
-
-  pub mod Perm where
-    pub diff_right {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ : List α} (t : List α)
-        (h : l₁ ~ l₂)
-        → List.diff l₁ t ~ List.diff l₂ t
-    unfolding List.diff List.erase
-    diff_right {α} [] h = h
-    diff_right {α} {l₁} {l₂} (x ∷ t) h =
-        by_em (El (x ∈ᵖ l₁))
-          (λ a.
-            rw (ite-eq_left (e l₁ a), ite-eq_left (e l₂ ((mem_iff h).0 a)))
-              (diff_right t (erase x h)))
-          λ a.
-            rw (ite-eq_right (ne l₁ a), ite-eq_right (ne l₂ λ c. a ((mem_iff h).1 c)))
-              (diff_right t h)
-      where
-        e : (k : List α) → El (x ∈ᵖ k) → El (elem x k ≡ᵖ true)
-        e k c = rw (elem-eq-mem x k, decide-eq-true-eq) c
-
-        ne : (k : List α) → ¬ El (x ∈ᵖ k) → ¬ El (elem x k ≡ᵖ true)
-        ne k c d = c (rw (elem-eq-mem x k, decide-eq-true-eq) at d)
-
-  pub mod Subperm where
-    pub diff_right {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ : List α}
-        (h : l₁ <+~ l₂) (t : List α)
-        → diff l₁ t <+~ diff l₂ t
-    unfolding Subsetᵖ diff List.erase ◌⊆ₗᵖ◌
-    diff_right {α} h [] = h
-    diff_right {α} {l₁} {l₂} h (x ∷ t) =
-        by_em (El (x ∈ᵖ l₁))
-          (λ a.
-            rw (ite-eq_left (e l₁ a), ite-eq_left (e l₂ (subset h ⬝ x ⬝ a)))
-              (diff_right (erase x h) t))
-          λ a. rw (ite-eq_right (ne l₁ a)) (
-            by_em (El (x ∈ᵖ l₂))
-              (λ b.
-                rw (ite-eq_left (e l₂ b)) (rw (erase_of_not-mem a) at (diff_right (erase x h) t)))
-              λ b. rw (ite-eq_right (ne l₂ b)) (diff_right h t))
-      where
-        e : (k : List α) → El (x ∈ᵖ k) → El (elem x k ≡ᵖ true)
-        e k c = rw (elem-eq-mem x k, decide-eq-true-eq) c
-
-        ne : (k : List α) → ¬ El (x ∈ᵖ k) → ¬ El (elem x k ≡ᵖ true)
-        ne k c d = c (rw (elem-eq-mem x k, decide-eq-true-eq) at d)
-
-  pub mod Perm where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ where
-      pub diff_left : {t₁ t₂ : List α} (l : List α) (h : t₁ ~ t₂) → List.diff l t₁ ≡ List.diff l t₂
-      unfolding List.diff
-      diff_left {t₁} {t₂} l h = dec (
-          rec {motive = λ t₁ t₂ _. El (∀ᵖ λ l. List.diff l t₁ ≡ᵖ List.diff l t₂)}
-            (in_all λ _. in_refl)
-            (λ x _ _ _ ih.
-              in_all λ l.
-                in_eq (ite_congr refl (λ _. out_eq (ih ⬝ List.erase l x)) λ _. out_eq (ih ⬝ l)))
-            sw (λ _ r _ _ _ p q. in_all λ l. in_eq (out_eq (p ⬝ l) ∙ out_eq (q ⬝ l))) h
-          ⬝ l)
+    mod _ ⦃assα : Std.Associative λ (x₁ x₂ : α). x₁ * x₂⦄
+        ⦃liα : Std.LawfulIdentity (λ (x₁ x₂ : α). x₁ * x₂) 𝟙⦄ where
+      pub partial_prods-cons :
+          {a : α} {l : List α} → partial_prods (a ∷ l) ≡ 𝟙 ∷ map (a *◌) (partial_prods l)
+      unfolding partial_prods
+      partial_prods-cons {a} {l} =
+          scanl-cons
+          ∙ ap (λ t. 𝟙 ∷ t)
+              (ap (λ x. scanl ◌*◌ x l) (Std.LawfulLeftIdentity.left_id {op = ◌*◌} a) ∙ go a l)
         where
-          e : (a : α) (k : List α) → El (a ∈ᵖ k) → El (elem a k ≡ᵖ true)
-          e a k c = rw (elem-eq-mem a k, decide-eq-true-eq) c
+          go : (b : α) (k : List α) → scanl ◌*◌ b k ≡ map (b *◌) (scanl ◌*◌ 𝟙 k)
+          go b [] =
+              scanl-nil
+              ∙ sym (
+                  ap (map (b *◌)) scanl-nil
+                  ∙ map-cons {f = b *◌} {l = nil-at}
+                  ∙ ap₂ ◌∷◌
+                      (Std.LawfulRightIdentity.right_id {op = ◌*◌}
+                        ⦃i = Std.LawfulIdentity-to_lawful_right_identity⦄ b)
+                      (map-nil {f = b *◌}))
+          go b (c ∷ k) =
+              scanl-cons
+              ∙ ap₂ ◌∷◌
+                  (sym (
+                    Std.LawfulRightIdentity.right_id {op = ◌*◌}
+                      ⦃i = Std.LawfulIdentity-to_lawful_right_identity⦄ b))
+                  (go (b * c) k
+                    ∙ ap (λ g. map g (scanl ◌*◌ 𝟙 k))
+                        (fun_ext (Std.Associative.assoc {op = ◌*◌} b c))
+                    ∙ sym map-map
+                    ∙ ap (map (b *◌)) (
+                        sym (
+                          ap (λ x. scanl ◌*◌ x k) (Std.LawfulLeftIdentity.left_id {op = ◌*◌} c)
+                          ∙ go c k)))
+              ∙ sym (ap (map (b *◌)) scanl-cons ∙ map-cons)
 
-          ne : (a : α) (k : List α) → ¬ El (a ∈ᵖ k) → ¬ El (elem a k ≡ᵖ true)
-          ne a k c d = c (rw (elem-eq-mem a k, decide-eq-true-eq) at d)
+      pub get_elem-partial_prods : {i : ℕ} {l : List α} (h : i < length (partial_prods l))
+          → partial_prods l ⟬ i ⟭' h ≡ prod (take i l)
+      unfolding partial_prods
+      get_elem-partial_prods h = simp (get_elem-scanl, prod-eq-foldl)
 
-          m : (a b : α) (k : List α) → a ≢ b → El (a ∈ᵖ k) → El (a ∈ᵖ List.erase k b)
-          m a b k n c = (mem-erase_of_ne n).1 c
+      pub get_elem?-partial_prods : {i : ℕ} {l : List α}
+          → partial_prods l ⟬ i ⟭? ≡ (if i ≤ᵖ length l then some (prod (take i l)) else none)
+      get_elem?-partial_prods {i} {l} =
+          by_em (El (i ≤ᵖ length l))
+            (λ h.
+              rw (ite-eq_left h)
+                let hl : i < length (partial_prods l) = rw length-partial_prods (omega nat_arith) in
+                  get_elem?-pos {dom = λ as' j. j <ᵖ length as'} (partial_prods l) i hl
+                  ∙ ap some (get_elem-partial_prods hl))
+            λ n. rw (ite-eq_right n) (
+              get_elem?-neg {dom = λ as' j. j <ᵖ length as'} (partial_prods l) i λ hl.
+                n
+                  let r : i < length (partial_prods l) = hl in
+                    let r2 : i < length l + 1 = rw length-partial_prods at r in omega nat_arith)
 
-          m' : (a b : α) (k : List α) → a ≢ b → El (a ∈ᵖ List.erase k b) → El (a ∈ᵖ k)
-          m' a b k n c = (mem-erase_of_ne n).0 c
+    pub take-partial_prods :
+        {i : ℕ} {l : List α} → take (i + 1) (partial_prods l) ≡ partial_prods (take i l)
+    unfolding partial_prods
+    take-partial_prods = simp take-scanl
 
-          sw : (x y : α) (k : List α)
-              → El (∀ᵖ λ l. List.diff l (y ∷ x ∷ k) ≡ᵖ List.diff l (x ∷ y ∷ k))
-          sw x y k = in_all λ l.
-              by_em (x ≡ y)
-                (λ q. in_eq (subst (λ z. List.diff l (z ∷ x ∷ k) ≡ List.diff l (x ∷ z ∷ k)) q refl))
-                λ n.
-                  by_em (El (y ∈ᵖ l))
-                    (λ a.
-                      by_em (El (x ∈ᵖ l))
-                        (λ b. in_eq (
-                          rw (ite-eq_left (e y l a), ite-eq_left (e x _ (m x y l n b)),
-                              ite-eq_left (e x l b), ite-eq_left (e y _ (m y x l (Ne.symm n) a)),
-                              erase_comm x y)
-                            refl))
-                        λ b. in_eq (
-                          rw (ite-eq_left (e y l a), ite-eq_right (ne x _ λ c. b (m' x y l n c)),
-                              ite-eq_right (ne x l b), ite-eq_left (e y l a))
-                            refl))
-                    λ a.
-                      by_em (El (x ∈ᵖ l))
-                        (λ b. in_eq (
-                          rw (ite-eq_right (ne y l a), ite-eq_left (e x l b), ite-eq_left (e x l b),
-                              ite-eq_right (ne y _ λ c. a (m' y x l (Ne.symm n) c)))
-                            refl))
-                        λ b. in_eq (
-                          rw (ite-eq_right (ne y l a), ite-eq_right (ne x l b),
-                              ite-eq_right (ne x l b), ite-eq_right (ne y l a))
-                            refl)
-
-      pub diff :
-          {l₁ l₂ t₁ t₂ : List α} (hl : l₁ ~ l₂) (ht : t₁ ~ t₂) → List.diff l₁ t₁ ~ List.diff l₂ t₂
-      diff {l₂} {t₁} hl ht = rw (← diff_left l₂ ht) (diff_right t₁ hl)
-
-  -- The list version of `add-tsub_cancel_of_le` for multisets.
-  pub subperm-append-diff_self_of_count-le {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ : List α}
-      (h : (x : α) → x ∈ l₁ → count x l₁ ≤ count x l₂)
-      → l₁ ++ diff l₂ l₁ ~ l₂
-  unfolding diff ◌∈ᵖ◌
-  subperm-append-diff_self_of_count-le {α} {l₁ = []} {l₂} _ = Perm-refl l₂
-  subperm-append-diff_self_of_count-le {α} {l₁ = hd ∷ tl} {l₂} h =
-      Perm.trans
-        (rw diff-cons (
-          (perm-cons hd).1 (
-            subperm-append-diff_self_of_count-le {l₁ = tl} {l₂ = erase l₂ hd} λ x hx.
-              by_em (hd ≡ x)
-                (λ q. rw q (
-                  via (rw (c x, q) at (t x hx))
-                    (simp (count-erase_self, count-cons_self, Nat.succ-le-succ_iffᵖ))))
-                λ q. rw (c x, count-cons_of_ne q {l = tl}, count-cons_of_ne q) at (t x hx))))
-        (Perm.symm p)
+  pub partial_prods-append {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mulα : Mul α⦄ ⦃oneα : One α⦄
+      ⦃assα : Std.Associative λ (x₁ x₂ : α). x₁ * x₂⦄
+      ⦃liα : Std.LawfulIdentity (λ (x₁ x₂ : α). x₁ * x₂) 𝟙⦄ {l₁ l₂ : List α}
+      → partial_prods (l₁ ++ l₂) ≡ partial_prods l₁ ++ map (prod l₁ *◌) (tail (partial_prods l₂))
+  unfolding foldr partial_prods prod tail
+  partial_prods-append {α} {l₁ = []} {l₂} =
+      hd l₂
+      ∙ ap (λ t. 𝟙 ∷ t) (sym (mid (tail (partial_prods l₂))))
+      ∙ sym (ap (λ t. t ++ map (𝟙 *◌) (tail (partial_prods l₂))) scanl-nil)
     where
-      p : l₂ ~ hd ∷ erase l₂ hd
-      p = perm-cons-erase (
-          simp (← count-pos_iff) (
-            Nat.lt_of_lt_of_le (count-pos_iff.1 (dec (Mem.head {a = hd} tl).out))
-              (h hd (dec (Mem.head {a = hd} tl).out))))
+      hd : (k : List α) → partial_prods k ≡ 𝟙 ∷ tail (partial_prods k)
+      hd [] = scanl-nil ∙ sym (ap (λ t. 𝟙 ∷ tail t) scanl-nil)
+      hd (c ∷ k) = scanl-cons ∙ sym (ap (λ t. 𝟙 ∷ tail t) scanl-cons)
 
-      c : (x : α) → count x l₂ ≡ count x (hd ∷ erase l₂ hd)
-      c = (perm_iff_count {l₁ = l₂} {l₂ = hd ∷ erase l₂ hd}).0 p
+      mid : (x : List α) → map (𝟙 *◌) x ≡ x
+      mid [] = map-nil {f = 𝟙 *◌}
+      mid (y ∷ x) = map-cons ∙ ap₂ ◌∷◌ (Std.LawfulLeftIdentity.left_id {op = ◌*◌} y) (mid x)
+  partial_prods-append {l₁ = a ∷ l} {l₂} =
+      partial_prods-cons
+      ∙ ap (λ t. 𝟙 ∷ map (a *◌) t) partial_prods-append
+      ∙ ap (λ t. 𝟙 ∷ t)
+          (map-append
+            ∙ ap (λ t. map (a *◌) (partial_prods l) ++ t)
+                (map-map
+                  ∙ ap (λ g. map g (tail (partial_prods l₂)))
+                      (fun_ext λ x. sym (Std.Associative.assoc {op = ◌*◌} a (prod l) x))))
+      ∙ sym (ap (λ t. t ++ map (prod (a ∷ l) *◌) (tail (partial_prods l₂))) partial_prods-cons)
 
-      t : (x : α) → x ∈ tl → count x (hd ∷ tl) ≤ count x l₂
-      t x hx = h x (dec (Mem.tail {a = x} hd {as' = tl} (dec hx)).out)
+  -- ### flatten
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ where
-    pub erase-cons-subperm-cons-erase : (a b : α) (l : List α) → erase (a ∷ l) b <+~ a ∷ erase l b
-    erase-cons-subperm-cons-erase a b l =
-        by_em (a ≡ b) (λ h. rw (h, erase-cons-head) (subperm-cons-erase b l))
-          λ h.
-            let this : a == b ≢ true =
-              of_false (
-                simp (beq-false_of_ne h, eq-false {p = ◌≡ᵖ◌ false true} λ h. cc only (out_eq h))) in
-            rw (erase-cons-tail this) (Subperm.refl (a ∷ erase l b))
+  pub length-flatten-mem-partial_sums-map-length {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (L : List (List α))
+      → length (flatten L) ∈ partial_sums (map length L)
+  length-flatten-mem-partial_sums-map-length [] =
+      rw (map-nil, partial_sums-nil) (mem-cons.1 (or_inl refl))
+  length-flatten-mem-partial_sums-map-length (l ∷ L) =
+      rw (length-append, map-cons, partial_sums-cons)
+        (mem-cons.1 (or_inr (mem-map.1
+            (∣ (_, (length-flatten-mem-partial_sums-map-length L, refl)) ∣₁))))
 
-    pub subperm-cons-diff : {a : α} {l₁ l₂ : List α} → diff (a ∷ l₁) l₂ <+~ a ∷ diff l₁ l₂
-    unfolding diff
-    subperm-cons-diff {a} {l₁} {l₂} = go l₂
-      where
-        go : (l₂ : List α) → diff (a ∷ l₁) l₂ <+~ a ∷ diff l₁ l₂
-        go [] = Subperm.fold (∣ (a ∷ l₁, (Perm-refl _, Sublist-refl _)) ∣₁)
-        go (b ∷ l₂) =
-            rw (diff-cons, diff-cons, ← diff-erase, ← diff-erase)
-              (Subperm.trans (Subperm.erase b (go l₂)) (erase-cons-subperm-cons-erase a b _))
-
-    pub subset-cons-diff : {a : α} {l₁ l₂ : List α} → diff (a ∷ l₁) l₂ ⊆ₗ a ∷ diff l₁ l₂
-    subset-cons-diff = search (subperm-cons-diff, Subperm.subset)
-
-    -- The list version of `Multiset.le_iff_count`.
-    pub subperm_ext_iff :
-        {l₁ l₂ : List α} → l₁ <+~ l₂ ↔ ((x : α) → x ∈ l₁ → count x l₁ ≤ count x l₂)
-    subperm_ext_iff {l₁} {l₂} = (λ s x _. Subperm.count-le s x,
-        λ h. Subperm.trans ((subperm-append_right l₁).1 nil-subperm) (
-          Perm.subperm
-            (Perm.trans (perm-append_comm {l₂ = l₁}) (subperm-append-diff_self_of_count-le h))))
-
-    pub is_subperm_iff : {l₁ l₂ : List α} → is_subperm l₁ l₂ ≡ true ↔ l₁ <+~ l₂
-    unfolding is_subperm
-    is_subperm_iff =
-        Iff.trans (iff_by decide-eq-true-eq)
-          (Iff.trans (λ h. dec h, λ h. enc h) (Iff.symm subperm_ext_iff))
-
-    instance abbrev pub decidable_subperm : DecidableRel λ (x₁ x₂ : List α). x₁ <+~ᵖ x₂
-    decidable_subperm x x' =
-        decidable_of_iff (is_subperm x x' ≡ᵖ true)
-          (iff_by (eqv (is_subperm_iff {l₁ = x} {l₂ = x'})))
-
-  pub mod Subperm where
-    pub cons_left {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ : List α}
-        (h : l₁ <+~ l₂) (x : α) (hx : count x l₁ < count x l₂)
-        → x ∷ l₁ <+~ l₂
-    cons_left h x hx = subperm_ext_iff.1 λ y m.
-        by_em (y ≡ x) (λ e. rw (e, count-cons_self) (Nat.succ-le_of_lt hx))
-          λ n.
-            rw (count-cons_of_ne (Ne.symm n))
-              (subperm_ext_iff.0 h y (simp (mem-cons, ↔-false n, false-∨, logic) at m))
-
-  pub mod Perm where
-    pub union_right {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ : List α}
-        (t₁ : List α) (h : l₁ ~ l₂)
-        → l₁ ∪ t₁ ~ l₂ ∪ t₁
-    unfolding foldr List.union
-    union_right t₁ h =
-        rec {motive = λ l₁ l₂ _. l₁ ∪ t₁ ~ l₂ ∪ t₁} (Perm-refl ([] ∪ t₁)) (λ a _ _ _. insert a)
-          (λ x y l. perm-insert-swap y x (foldr List.insert t₁ l)) (λ _ _ _ _ _. trans) h
-
-    pub union_left {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {t₁ t₂ : List α} (l : List α)
-        (h : t₁ ~ t₂)
-        → l ∪ t₁ ~ l ∪ t₂
-    union_left {t₁} {t₂} [] h = rw (nil-union t₁, nil-union t₂) h
-    union_left {t₁} {t₂} (a ∷ l) h =
-        rw (cons-union a l t₁, cons-union a l t₂) (insert a (union_left l h))
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ where
-      pub union : ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ t₁ t₂ : List α} (p₁ : l₁ ~ l₂) (p₂ : t₁ ~ t₂)
-          → l₁ ∪ t₁ ~ l₂ ∪ t₂
-      union {l₂} {t₁} p₁ p₂ = trans (union_right t₁ p₁) (union_left l₂ p₂)
-
-      pub inter_right : {l₁ l₂ : List α} (t₁ : List α) → l₁ ~ l₂ → l₁ ∩ t₁ ~ l₂ ∩ t₁
-      unfolding List.inter
-      inter_right t₁ h = search filter
-
-      pub inter_left :
-          ⦃lbeα : LawfulBEq α⦄ {t₁ t₂ : List α} (l : List α) (p : t₁ ~ t₂) → l ∩ t₁ ≡ l ∩ t₂
-      unfolding List.inter
-      inter_left {t₁} {t₂} l p = filter_congr λ a _.
-          via ⦃b = ↔_encodes⦄ (mem_iff {a = a} p)
-            (simp (decide-eq-decideᵖ {dp = decidable_mem a t₁} {dq = decidable_mem a t₂}))
-
-      pub inter : ⦃lbeα : LawfulBEq α⦄ {l₁ l₂ t₁ t₂ : List α} (p₁ : l₁ ~ l₂) (p₂ : t₁ ~ t₂)
-          → l₁ ∩ t₁ ~ l₂ ∩ t₂
-      inter {l₂} {t₁} p₁ p₂ = rw (← inter_left l₂ p₂) (inter_right t₁ p₁)
-
-    pub flatten_congr {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List (List α)}
-        → Forall₂ ◌~ᵖ◌ l₁ l₂
-        → flatten l₁ ~ flatten l₂
-    flatten_congr {l₁} {l₂} h = dec (
-        Forall₂.unfold _ l₁ l₂ h.out (λ a b. flatten a ~ᵖ flatten b) rfl.out
-          λ a b x y r ih. let p : a ~ b = dec r in let q = dec ih in (append p q).out)
-
-  pub perm-insert_p {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (a : α) (l : List α) → insert_p p a l ~ a ∷ l
-  unfolding insert_p insert_p-loop reverse_aux
-  perm-insert_p p a [] = Perm-refl [ a ]
-  perm-insert_p p a (head ∷ tail) = g (p head) (perm-insert_p p a tail)
+  pub get_elem-flatten_aux₁ {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (L : List (List α)) (i : ℕ) (h : i < length (flatten L))
+      → find_idx (λ (x : ℕ). decide (i <ᵖ x)) (partial_sums (map length L)) - 1 < length L
+  get_elem-flatten_aux₁ [] i h = absurd (Nat.not-lt-zero i h)
+  get_elem-flatten_aux₁ (l ∷ L) i h = fin _ (length L) (
+      rw (length-partial_sums, length-map length) at
+        (find_idx-lt-length_of_exists {p = λ x. decide (i <ᵖ x)} (
+          ∣ (length (flatten (l ∷ L)), (length-flatten-mem-partial_sums-map-length (l ∷ L),
+            dec (rw (← decide-eq-true-eq {p = i <ᵖ length (flatten (l ∷ L))}) at h))) ∣₁)))
     where
-      g : (b : Bool)
-          → insert_p p a tail ~ a ∷ tail
-          → cond b (a ∷ head ∷ tail) (insert_p-loop p a tail [ head ]) ~ a ∷ head ∷ tail
-      g true _ = Perm-refl (a ∷ head ∷ tail)
-      g false ih = rw (insert_p_loop a) (Perm.trans (Perm.cons head ih) (Perm.swap a head tail))
+      fin : (n m : ℕ) → n < m + 1 + 1 → n - 1 < m + 1
+      fin n m k = omega nat_arith
 
-  pub mod Perm where
-    pub insert_p {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {l₁ l₂ : List α} (p : α → Bool) (a : α) (h : l₁ ~ l₂)
-        → List.insert_p p a l₁ ~ List.insert_p p a l₂
-    insert_p {l₁} {l₂} p a h =
-        trans (perm-insert_p p a l₁) (trans (cons a h) (symm (perm-insert_p p a l₂)))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (xs : List α) (i : ℕ) (v : α) where
-    pub get_d-set-perm-cons : Option.get_d (xs ⟬ i ⟭?) v ∷ set xs i v ~ v ∷ xs
-    unfolding set
-    get_d-set-perm-cons = go xs i v
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (L : List (List α)) (i : ℕ)
+      (h : i < length (flatten L)) where
+    pub get_elem-flatten_aux₂ :
+        i
+          - length (flatten
+              (take (find_idx (λ (x : ℕ). decide (x >ᵖ i)) (partial_sums (map length L)) - 1) L))
+        < length (
+            L
+            ⟬ find_idx (λ (x : ℕ). decide (x >ᵖ i)) (partial_sums (map length L)) - 1 ⟭'
+              get_elem-flatten_aux₁ L i h)
+    unfolding foldr sum take Nat.sub
+    get_elem-flatten_aux₂ =
+        let instance j = Zero.of_of_nat0 {α = ℕ} in
+        let P = partial_sums (map length L) in
+        let F = find_idx (λ (x : ℕ). decide (x >ᵖ i)) P in
+        let hn = find_idx-lt-length_of_exists {p = λ (x : ℕ). decide (x >ᵖ i)} (
+          ∣ (length (flatten L), (length-flatten-mem-partial_sums-map-length L,
+            out_eq (rw (← decide-eq-true-eq {p = i <ᵖ length (flatten L)}) at h))) ∣₁) in
+        let e = (find_idx-eq {p = λ (x : ℕ). decide (x >ᵖ i)} hn).0 refl in
+        core F (rw (get_elem-partial_sums hn) at (of_decide-eq-true {p = P ⟬ F ⟭' hn >ᵖ i} e.0))
+          (λ k hk. rw (get_elem-partial_sums (Nat.lt_trans hk hn)) at (
+            (decide-eq-false_iff_not {p = P ⟬ k ⟭' Nat.lt_trans hk hn >ᵖ i} {dp = Nat.dec_lt i _}).0
+              (e.1 k hk)))
+          (get_elem-flatten_aux₁ L i h)
       where
-        go : (xs : List α) (i : ℕ) (v : α) → Option.get_d (xs ⟬ i ⟭?) v ∷ set xs i v ~ v ∷ xs
-        go [] i v = Perm-refl _
-        go (a ∷ xs) zero v = Perm.swap v a xs
-        go (a ∷ xs) (suc i) v =
-            Perm.trans (Perm.swap a _ _) (Perm.trans (Perm.cons a (go xs i v)) (Perm.swap v a xs))
+        fin2 : (x S c : ℕ) → x < S + c → ¬ (x < S) → x - S < c
+        fin2 x S c p q = omega (nat_arith, p, q)
 
-    pub cons-uncurry-swap_at-perm-cons : Function.uncurry ◌∷◌ (swap_at xs i v) ~ v ∷ xs
-    unfolding Function.uncurry swap_at
-    cons-uncurry-swap_at-perm-cons = search Up.Perm.List.get_d-set-perm-cons
+        sts : (xs : List (List α)) (m : ℕ) (hm : m < length xs)
+            → sum ⦃zeroα = Zero.of_of_nat0⦄ (take (suc m) (map length xs))
+              ≡ sum ⦃zeroα = Zero.of_of_nat0⦄ (take m (map length xs)) + length (xs ⟬ m ⟭' hm)
+        sts [] m hm = absurd (Nat.not-lt-zero m hm)
+        sts (a ∷ t) zero hm =
+            rw (get_elem-cons hm, dite-eq_left {c = ◌≡ᵖ◌ {A = ℕ} 0 0} in_refl) (omega nat_arith)
+        sts (a ∷ t) (suc m) hm =
+            let hm' = Nat.succ-lt-succ_iff.0 hm in
+            rw (get_elem-cons hm,
+                dite-eq_right {c = ◌≡ᵖ◌ {A = ℕ} (suc m) 0}
+                  λ e. let q : suc m ≡ 0 = out_eq e in omega (nat_arith, q))
+              (ap (length a +◌) (sts t m hm')
+                ∙ sym (
+                    Nat.add_assoc (length a) (sum ⦃zeroα = Zero.of_of_nat0⦄ (take m (map length t)))
+                      (length (t ⟬ m ⟭' hm'))))
 
-  pub swap-perm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (xs : List α) (i j : ℕ) → swap xs i j ~ xs
-  unfolding swap
-  swap-perm [] _ _ = Perm-refl _
-  swap-perm (a ∷ l) zero zero = Perm-refl _
-  swap-perm (a ∷ l) zero (suc j) = get_d-set-perm-cons l j a
-  swap-perm (a ∷ l) (suc i) zero = get_d-set-perm-cons l i a
-  swap-perm (a ∷ l) (suc i) (suc j) = Perm.cons a (swap-perm l i j)
+        core : (n : ℕ)
+            → i < sum ⦃zeroα = Zero.of_of_nat0⦄ (take n (map length L))
+            → ((k : ℕ) → k < n → ¬ (i < sum ⦃zeroα = Zero.of_of_nat0⦄ (take k (map length L))))
+            → (hj : n - 1 < length L)
+            → i - length (flatten (take (n - 1) L)) < length (L ⟬ n - 1 ⟭' hj)
+        core zero ha hb hj = absurd (Nat.not-lt-zero i ha)
+        core (suc m) ha hb hj =
+            rw (length-flatten, map-take)
+              (fin2 i _ _ (rw (sts L m hj) at ha) (hb m (omega nat_arith)))
 
-  pub mem-swap {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {xs : List α} (i j : ℕ) {a : α} → a ∈ swap xs i j ↔ a ∈ xs
-  mem-swap i j = search (swap-perm, Perm.mem_iff)
+    -- Indexing into a flattened list: the `i`-th element of `List.flatten L` equals the `k`-th
+    -- element of the `j`-th list of `L`, where `j` is the sublist index and `k` is the offset
+    -- within that sublist.
+    --
+    -- The indices are computed as:
+    -- - `j` is one less than where the cumulative sum first exceeds `i`
+    -- - `k` is `i` minus the total length of the first `j` sublists
+    --
+    -- This theorem states that these indices are in range and the equality holds.
+    pub get_elem-flatten :
+        flatten L ⟬ i ⟭' h
+        ≡ L
+          ⟬ find_idx (λ (x : ℕ). decide (x >ᵖ i)) (partial_sums (map length L)) - 1 ⟭'
+            get_elem-flatten_aux₁ L i h
+          ⟬ i
+            - length (flatten (
+                take
+                  (find_idx (λ (x : ℕ). decide (x >ᵖ i)) (partial_sums (map length L)) - 1)
+                  L)) ⟭'
+            get_elem-flatten_aux₂
+    unfolding take Nat.sub
+    get_elem-flatten =
+        ix _ _ i _ h refl (sym (Nat.add-sub_of_le (le L i _ refl)))
+        ∙ G L _ _ (get_elem-flatten_aux₁ L i h) get_elem-flatten_aux₂ _
+      where
+        ix : (l m : List α) (a b : ℕ) (ha : a < length l) (e : l ≡ m) (f : a ≡ b)
+            → l ⟬ a ⟭' ha ≡ m ⟬ b ⟭' subst (λ c. c < length m) f (subst (λ x. a < length x) e ha)
+        ix l m a b ha e f =
+            subst (λ m. (hb : b < length m) → l ⟬ a ⟭' ha ≡ m ⟬ b ⟭' hb) e
+              (subst (λ c. (hc : c < length l) → l ⟬ a ⟭' ha ≡ l ⟬ c ⟭' hc) f λ _. refl) _
 
-  -- ### `List.Subperm.idx_inj`
+        le :
+            (M : List (List α)) (n f : ℕ)
+            (hf : f ≡ find_idx (λ (x : ℕ). decide (x >ᵖ n)) (partial_sums (map length M)))
+            → length (flatten (take (f - 1) M)) ≤ n
+        le M n zero hf = Nat.zero-le n
+        le M n (suc f) hf =
+            obtain ((lt-find_idx_iff _ _ f).0 (subst (λ c. f < c) hf (Nat.lt-succ_self f)))
+              λ hq hall. rw (length-flatten ∙ ap sum map-take ∙ sym (get_elem-partial_sums hq)) (
+                Nat.le_of_not-lt λ hlt. out_false (
+                  Grind.Order.eq_mp Bool.false-eq-true (
+                    in_eq (
+                      sym (hall f (Nat.le_refl f))
+                      ∙ out_eq (Grind.Order.eq_mp (sym decide-eq-true-eq) hlt)))))
 
-  pub mod Subperm where
-    pub idx_inj-val-lt {ℓ} : {α : Type ℓ} {xs : List α} (i : Fin (length xs)) → i.val < length xs
-    idx_inj-val-lt i = omega only (nat_arith, Fin.is_lt i)
+        app1 : (l M' : List α) (k : ℕ) (hk : k < length l) (hi : k < length (l ++ M'))
+            → (l ++ M') ⟬ k ⟭' hi ≡ l ⟬ k ⟭' hk
+        app1 l M' k hk hi = rw (get_elem-append {l₁ = l} hi, dite-eq_left hk) refl
 
-    -- `idx_inj` is an injective map from `Fin (length xs)` to `Fin (length ys)`
-    -- which exists when we have `xs <+~ ys`: conceptually it represents an embedding of one list
-    -- into the other.
-    unfoldable pub idx_inj {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃rbeα : ReflBEq α⦄ {xs ys : List α}
-        (h : xs <+~ ys) (i : Fin (length xs))
-        → Fin (length ys)
-    idx_inj {xs} {ys} h i =
-        Fin.mk
-          (idx_of_nth (xs ⟬ i.val ⟭' idx_inj-val-lt i) ys (
-            count_before
-              (get_elem {valid = λ xs i. i.val <ᵖ length xs}
-                ⦃inst = Fin.has_get_elem_fin_val {dom = λ as' i. i <ᵖ length as'}⦄ xs i
-                (idx_inj-val-lt i))
-              xs i.val))
-          (idx_of_nth-lt-length_of_lt-count (
-            Nat.lt_of_lt_of_le count_before-lt-count-get_elem
-              (count-le h (xs ⟬ i.val ⟭' idx_inj-val-lt i))))
+        app2 : (l M' : List α) (n : ℕ) (hn : n < length M') (hi : length l + n < length (l ++ M'))
+            → (l ++ M') ⟬ length l + n ⟭' hi ≡ M' ⟬ n ⟭' hn
+        app2 l M' n hn hi =
+            rw (get_elem-append {l₁ = l} hi,
+                dite-eq_right (Nat.not-lt.1 (Nat.le-add_right (length l) n)))
+              (ix M' M' _ n
+                (subst (λ c. c < length M') (sym (Nat.add-sub_cancel_left (length l) n)) hn) refl
+                (Nat.add-sub_cancel_left (length l) n))
 
-  pub coe-idx_inj {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃rbeα : ReflBEq α⦄ {xs ys : List α} {h : xs <+~ ys}
-      {i : Fin (length xs)}
-      → let instance j = Fin.has_get_elem_fin_val {n = length xs} ⦃inst = has_get_elem {α = α}⦄ in
-        (Subperm.idx_inj h i).val
-        ≡ idx_of_nth
-            (get_elem {valid = λ xs i. i.val <ᵖ length xs} xs i (Subperm.idx_inj-val-lt i))
-            ys
-            (count_before
-              (get_elem {valid = λ xs i. i.val <ᵖ length xs} xs i (Subperm.idx_inj-val-lt i))
-              xs i.val)
-  unfolding Subperm.idx_inj
-  coe-idx_inj = refl
+        G :
+            (M : List (List α)) (j k : ℕ) (hj : j < length M) (hk : k < length (M ⟬ j ⟭' hj))
+            (hi : length (flatten (take j M)) + k < length (flatten M))
+            → flatten M ⟬ length (flatten (take j M)) + k ⟭' hi ≡ M ⟬ j ⟭' hj ⟬ k ⟭' hk
+        G [] j k hj hk hi = absurd (Nat.not-lt-zero j hj)
+        G (l ∷ M) zero k hj hk hi =
+            let c0 : (l ∷ M) ⟬ 0 ⟭' hj ≡ l = rw (get_elem-cons hj, dite-eq_left in_refl) refl in
+            ix _ _ _ k hi refl (Nat.zero-add k)
+            ∙ app1 l (flatten M) k (subst (λ c. k < length c) c0 hk) _
+            ∙ ix _ _ k k _ (sym c0) refl
+        G (l ∷ M) (suc j) k hj hk hi =
+            let e1 : length (flatten (take (suc j) (l ∷ M))) + k
+                ≡ length l + (length (flatten (take j M)) + k) =
+              ap (◌+ k) (length-append {as' = l} {bs = flatten (take j M)}) ∙ Nat.add_assoc _ _ k in
+            let hj' : j < length M = Nat.succ-lt-succ_iff.0 hj in
+            let cs : (l ∷ M) ⟬ suc j ⟭' hj ≡ M ⟬ j ⟭' hj' =
+              rw (get_elem-cons hj, dite-eq_right λ q. Nat.succ-ne-zero j (out_eq q)) refl in
+            let hi' =
+              rw
+                (Nat.add-sub_cancel_left (length l)
+                  (◌+◌ ⦃i = Nat.has_add⦄ (length (flatten (take j M))) k))
+                at
+                (Nat.sub-lt_left_of_lt-add (Nat.le-add_right (length l) _)
+                  (rw (e1, length-append) at hi)) in
+            ix _ _ _ _ hi refl e1
+            ∙ app2 l (flatten M) _ hi' _
+            ∙ G M j k hj' (subst (λ c. k < length c) cs hk) hi'
+            ∙ ix _ _ k k _ (sym cs) refl
 
-  pub mod Subperm where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ {xs ys : List α} where
-      pub get_elem-idx_inj-eq-get_elem-idx_inj_lt :
-          (h : xs <+~ ys) {i : Fin (length xs)} → (idx_inj h i).val < length ys
-      get_elem-idx_inj-eq-get_elem-idx_inj_lt h {i} =
-          omega only (nat_arith, Fin.is_lt (idx_inj h i))
-
-      pub get_elem-idx_inj-eq-get_elem : (h : xs <+~ ys) {i : Fin (length xs)}
-          → ys ⟬ (idx_inj h i).val ⟭' get_elem-idx_inj-eq-get_elem-idx_inj_lt h
-            ≡ xs ⟬ i.val ⟭' idx_inj-val-lt i
-      unfolding idx_inj
-      get_elem-idx_inj-eq-get_elem h = get_elem-idx_of_nth-eq
-
-      pub idx_inj-Injective : (h : xs <+~ ys) → Injective (idx_inj h)
-      idx_inj-Injective h = Injective.fold λ i j e. (Grind.Fin.eq_iff_val-eq i j).1 (
-          sym (K i)
-          ∙ ap
-              (λ k.
-                idx_of_nth (ys ⟬ k.val ⟭' Fin.is_lt k) xs
-                  (count_before (ys ⟬ k.val ⟭' Fin.is_lt k) ys k.val))
-              e
-          ∙ K j)
-        where
-          H : (zs ws : List α) (x : α) (n k : ℕ)
-              → k ≡ idx_of_nth x ws n
-              → (hk : k < length ws)
-              → idx_of_nth (ws ⟬ k ⟭' hk) zs (count_before (ws ⟬ k ⟭' hk) ws k) ≡ idx_of_nth x zs n
-          H zs ws x n k e =
-              subst
-                (λ k.
-                  (hk : k < length ws)
-                  → idx_of_nth (ws ⟬ k ⟭' hk) zs (count_before (ws ⟬ k ⟭' hk) ws k)
-                    ≡ idx_of_nth x zs n)
-                (sym e)
-                λ hk.
-                  ap (λ y. idx_of_nth y zs (count_before y ws (idx_of_nth x ws n)))
-                    (beq_iff_eq.0 (get_elem-idx_of_nth-beq {h = hk}))
-                  ∙ ap (idx_of_nth x zs)
-                      (count_before-idx_of_nth_of_lt-count (idx_of_nth-lt-length_iff.0 hk))
-
-          K : (i : Fin (length xs))
-              → idx_of_nth (ys ⟬ (idx_inj h i).val ⟭' Fin.is_lt (idx_inj h i)) xs (
-                  count_before
-                    (ys ⟬ (idx_inj h i).val ⟭' Fin.is_lt (idx_inj h i))
-                    ys
-                    (idx_inj h i).val)
-                ≡ i.val
-          K i =
-              H xs ys _ _ (idx_inj h i).val coe-idx_inj (Fin.is_lt (idx_inj h i))
-              ∙ idx_of_nth-count_before-get_elem
-
-      pub idx_inj_inj : {h : xs <+~ ys} (i j : Fin (length xs)) → idx_inj h i ≡ idx_inj h j ↔ i ≡ j
-      idx_inj_inj {h} i j = Injective.eq_iff (idx_inj-Injective h)
-
-  pub mod Perm where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃rbeα : ReflBEq α⦄ {xs ys : List α}
-        (h : xs ~ ys) where
-      -- ### `List.Perm.idx_bij`
-
-      -- `idx_bij` is a bijective map from `Fin (length xs)` to `Fin (length ys)`
-      -- which exists when we have `xs ~ ys`: conceptually it represents a permuting of one list
-      -- into the other.
-      unfoldable pub idx_bij : Fin (length xs) → Fin (length ys)
-      idx_bij a = Subperm.idx_inj (subperm h) a
-
-      pub subperm-idx_bij : Subperm.idx_inj (subperm h) ≡ idx_bij
-      unfolding idx_bij
-      subperm-idx_bij = refl
-
-      pub coe-idx_bij : {i : Fin (length xs)}
-          → let instance j =
-              Fin.has_get_elem_fin_val {n = length xs} ⦃inst = has_get_elem {α = α}⦄ in
-            (idx_bij i).val
-            ≡ idx_of_nth
-                (get_elem {valid = λ xs i. i.val <ᵖ length xs} xs i (Subperm.idx_inj-val-lt i))
-                ys
-                (count_before
-                  (get_elem {valid = λ xs i. i.val <ᵖ length xs} xs i (Subperm.idx_inj-val-lt i))
-                  xs i.val)
-      unfolding idx_bij Subperm.idx_inj
-      coe-idx_bij = refl
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ where
-      mod _ {xs ys : List α} (hxy : xs ~ ys) where
-        pub get_elem-idx_bij-eq-get_elem-idx_bij_lt :
-            (i : Fin (length xs)) → (idx_bij hxy i).val < length ys
-        get_elem-idx_bij-eq-get_elem-idx_bij_lt i =
-            omega only (nat_arith, Fin.is_lt (idx_bij hxy i))
-
-        pub get_elem-idx_bij-eq-get_elem : (i : Fin (length xs))
-            → ys ⟬ (idx_bij hxy i).val ⟭' get_elem-idx_bij-eq-get_elem-idx_bij_lt i
-              ≡ xs ⟬ i.val ⟭' Subperm.idx_inj-val-lt i
-        unfolding idx_bij
-        get_elem-idx_bij-eq-get_elem i = Subperm.get_elem-idx_inj-eq-get_elem (subperm hxy)
-
-        pub get_elem-idx_bij_symm_eq-get_elem-idx_bij_symm_lt :
-            (i : Fin (length ys)) → (idx_bij (symm hxy) i).val < length xs
-        get_elem-idx_bij_symm_eq-get_elem-idx_bij_symm_lt i =
-            omega only (nat_arith, Fin.is_lt (idx_bij (symm hxy) i))
-
-      pub get_elem-idx_bij_symm_eq-get_elem : {xs ys : List α} (hxy : xs ~ ys) (i : Fin (length ys))
-          → xs
-              ⟬ (idx_bij (symm hxy) i).val ⟭'
-                get_elem-idx_bij_symm_eq-get_elem-idx_bij_symm_lt hxy i
-            ≡ ys ⟬ i.val ⟭' Subperm.idx_inj-val-lt i
-      get_elem-idx_bij_symm_eq-get_elem hxy i = get_elem-idx_bij-eq-get_elem (symm hxy) i
-
-      mod _ {xs ys : List α} (h : xs ~ ys) where
-        pub idx_bij-LeftInverse-idx_bij_symm : LeftInverse (idx_bij h) (idx_bij (symm h))
-        idx_bij-LeftInverse-idx_bij_symm = in_all λ x. in_eq (G x)
-          where
-            H : (zs ws : List α) (y : α) (n k : ℕ)
-                → n < count y ws
-                → k ≡ idx_of_nth y ws n
-                → (hk : k < length ws)
-                → idx_of_nth (ws ⟬ k ⟭' hk) zs (count_before (ws ⟬ k ⟭' hk) ws k)
-                  ≡ idx_of_nth y zs n
-            H zs ws y n k hn e =
-                subst
-                  (λ k.
-                    (hk : k < length ws)
-                    → idx_of_nth (ws ⟬ k ⟭' hk) zs (count_before (ws ⟬ k ⟭' hk) ws k)
-                      ≡ idx_of_nth y zs n)
-                  (sym e)
-                  λ hk.
-                    ap (λ z. idx_of_nth z zs (count_before z ws (idx_of_nth y ws n)))
-                      (beq_iff_eq.0 (get_elem-idx_of_nth-beq {h = hk}))
-                    ∙ ap (idx_of_nth y zs) (count_before-idx_of_nth_of_lt-count hn)
-
-            L : (x : Fin (length ys))
-                → count_before (ys ⟬ x.val ⟭' Fin.is_lt x) ys x.val
-                  < count (ys ⟬ x.val ⟭' Fin.is_lt x) xs
-            L x = rw (perm_iff_count.0 h (ys ⟬ x.val ⟭' Fin.is_lt x)) count_before-lt-count-get_elem
-
-            G : (x : Fin (length ys)) → idx_bij h (idx_bij (symm h) x) ≡ x
-            G x = (Grind.Fin.eq_iff_val-eq _ _).1 (
-                coe-idx_bij h
-                ∙ H ys xs _ _ _ (L x) (coe-idx_bij (symm h)) (Fin.is_lt (idx_bij (symm h) x))
-                ∙ idx_of_nth-count_before-get_elem)
-
-        pub idx_bij-RightInverse-idx_bij_symm : RightInverse (idx_bij h) (idx_bij (symm h))
-        idx_bij-RightInverse-idx_bij_symm = dec (
-            in_all λ x.
-              in_eq
-                let (p, q) = H ys _ _ _ (coe-idx_bij h) (Fin.is_lt (idx_bij h x)) in
-                  (Grind.Fin.eq_iff_val-eq (idx_bij (symm h) (idx_bij h x)) x).1 (
-                    coe-idx_bij (symm h)
-                    ∙ ap₂ (λ b. idx_of_nth b xs) p
-                        (ap (λ b. count_before b ys (idx_bij h x).val) p ∙ q)
-                    ∙ idx_of_nth-count_before-get_elem))
-          where
-            H : (ws : List α) (a : α) (n k : ℕ)
-                → k ≡ idx_of_nth a ws n
-                → (hk : k < length ws) → (ws ⟬ k ⟭' hk ≡ a) × (count_before a ws k ≡ n)
-            H ws a n k e =
-                subst (λ k. (hk : k < length ws) → (ws ⟬ k ⟭' hk ≡ a) × (count_before a ws k ≡ n))
-                  (sym e)
-                  λ hk. (beq_iff_eq.0 (get_elem-idx_of_nth-beq {h = hk}),
-                    count_before-idx_of_nth_of_lt-count (idx_of_nth-lt-length_iff.0 hk))
-
-        pub idx_bij_symm_RightInverse-idx_bij : RightInverse (idx_bij (symm h)) (idx_bij h)
-        idx_bij_symm_RightInverse-idx_bij = idx_bij-LeftInverse-idx_bij_symm
-
-        pub idx_bij_symm_LeftInverse-idx_bij : LeftInverse (idx_bij (symm h)) (idx_bij h)
-        idx_bij_symm_LeftInverse-idx_bij = idx_bij-RightInverse-idx_bij_symm
-
-        pub idx_bij-idx_bij_symm : {i : Fin (length ys)} → idx_bij h (idx_bij (symm h) i) ≡ i
-        idx_bij-idx_bij_symm {i} = dec (idx_bij-LeftInverse-idx_bij_symm ⬝ i)
-
-        pub idx_bij_symm_idx_bij : {i : Fin (length xs)} → idx_bij (symm h) (idx_bij h i) ≡ i
-        idx_bij_symm_idx_bij {i} = dec (idx_bij-RightInverse-idx_bij_symm ⬝ i)
-
-        pub idx_bij-Injective : Injective (idx_bij h)
-        idx_bij-Injective =
-            LeftInverse.injective {g = idx_bij (symm h)} idx_bij-RightInverse-idx_bij_symm
-
-        pub idx_bij-Surjective : Surjective (idx_bij h)
-        idx_bij-Surjective = RightInverse.surjective idx_bij_symm_RightInverse-idx_bij
-
-pub from List use decidable_subperm as List-decidable_subperm
+  -- Taking the first `i` elements of a flattened list
+  -- can be expressed as the flattening of the first `j` complete sublists, plus the first
+  -- `k` elements of the `j`-th sublist.
+  --
+  -- The indices are computed as:
+  -- - `j` is one less than where the cumulative sum first exceeds `i`
+  -- - `k` is `i` minus the total length of the first `j` sublists
+  unfoldable pub take_flatten {ℓ} : {α : Type ℓ} (L : List (List α)) (i : ℕ)
+      → ProofWanted (
+          take i (flatten L)
+          ≐ flatten
+              (take (find_idx (λ (x : ℕ). decide (x >ᵖ i)) (partial_sums (map length L)) - 1) L)
+            ++ take
+                (i
+                  - length (flatten (
+                      take
+                        (find_idx (λ (x : ℕ). decide (x >ᵖ i)) (partial_sums (map length L)) - 1)
+                        L)))
+                (Option.get_d
+                  (L ⟬ find_idx (λ (x : ℕ). decide (x >ᵖ i)) (partial_sums (map length L)) - 1 ⟭?)
+                  []))
+  take_flatten L i = record {}
 
 -- ── rulesets
-pub ruleset simps = (List.nil-subperm, List.coe-idx_inj, List.Perm.coe-idx_bij, List.swap-perm,
-    List.singleton-subperm_iff, List.subperm-nil, List.Subperm.idx_inj_inj, List.mem-swap,
-    List.Perm.subperm-idx_bij)
+pub ruleset simps = (List.take-partial_prods, List.get_elem-partial_sums, List.length-partial_sums,
+    List.partial_sums-nil, List.partial_sums-ne-nil, List.take-partial_sums,
+    List.length-partial_prods, List.partial_prods-nil, List.get_elem?-partial_sums,
+    List.get_elem-partial_prods, List.get_elem?-partial_prods)

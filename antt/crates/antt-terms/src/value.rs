@@ -1,98 +1,138 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The state of a task that walks terms.
+//! The term arena keeps a node's many parts in a RUN: arguments (`Terms::args`), named fields
+//! (`Terms::fields`) and level arguments (`Terms::level_args`). The law of a run: what was put in
+//! comes out, as long as it was and in its order. It is held here on both sides of 2⁸ and 2¹⁶, just
+//! past 2¹⁷ and at 2²⁰, in each of the three places where a run can be written.
 
-use crate::store::{Limits, Resource, ResourceLimitExceeded, Tables};
-pub use crate::token::Lvl;
-pub(crate) use crate::token::{SessionId, SessionToken};
-use crate::trace::{TaskState, Trace};
+use antt_terms::level::Level;
+use antt_terms::syntax::{Ix, Terms, Tm};
 
-pub struct Store<'v> {
-    limits: Limits,
-    ceiling: u64,
-    steps: u64,
-    held: u64,
-    pub(crate) task: TaskState,
-    pub(crate) met: crate::scope::Met,
-    brand: std::marker::PhantomData<fn(&'v ()) -> &'v ()>,
+const LENGTHS: [usize; 10] = [
+    0,
+    1,
+    255,
+    256,
+    257,
+    65_535,
+    65_536,
+    65_537,
+    131_074,
+    1 << 20,
+];
+
+/// The first place of a run of `n`, the last, and every 997th between.
+fn places(n: usize) -> impl Iterator<Item = usize> {
+    (0..n).step_by(997).chain(n.checked_sub(1))
 }
 
-impl Store<'_> {
-    /// `Err` if `f` ran past a limit. Its `steps` are the task's, whoever raised it.
-    pub(crate) fn run<R>(
-        limits: Limits,
-        f: impl for<'w> FnOnce(&mut Store<'w>) -> R,
-    ) -> Result<R, ResourceLimitExceeded> {
-        limits.stack.check_thread();
-        let mut st = Store {
-            limits,
-            ceiling: limits.max_steps,
-            steps: 0,
-            held: 0,
-            task: TaskState::default(),
-            met: Default::default(),
-            brand: std::marker::PhantomData,
-        };
-        let ran = crate::store::catch_resource_limit(|| f(&mut st));
-        let steps = st.steps;
-        ran.map_err(|limit| ResourceLimitExceeded { steps, ..limit })
-    }
+/// The law, for runs that `ts` writes now. Entries repeat every 1,009 places (levels: every 61).
+/// Neither number divides a power of two, so an entry differs from the one 2⁸, 2¹⁶ or 2¹⁷ places
+/// before it, and a length or an index cut to fewer bits gives a wrong answer. `scratch`: whether the
+/// runs are to be scratch ones. `a_task` opens a second reader, where another arena can read them.
+fn law(ts: &Terms, place: &str, scratch: bool, a_task: Option<&dyn Fn() -> Terms>) {
+    let nodes: Vec<_> = (0..1_009).map(|i| ts.add(Tm::Var(Ix(i)))).collect();
+    let names: Vec<_> = (0..1_009).map(|i| ts.name(&format!("f{i}"))).collect();
+    let levels: Vec<_> = (0..61).map(|k| ts.level(Level::constant(k))).collect();
+    for n in LENGTHS {
+        let what = format!("{place}, {n} entries");
+        // (whether it is scratch, its length, whether it is empty)
+        let due = (scratch, n, n == 0);
 
-    /// What the task has read so far.
-    pub fn reads(&self) -> &Trace {
-        self.task.trace()
-    }
+        let args: Vec<_> = (0..n).map(|i| nodes[i % nodes.len()]).collect();
+        let run = ts.args(&args);
+        let made = (run.is_scratch(), run.len(), run.is_empty());
+        assert_eq!(
+            made, due,
+            "{what}: (is_scratch, len, is_empty) of the run that args made"
+        );
+        let system = (n % 2 == 0).then(|| ts.add(Tm::Sys(run)));
 
-    pub(crate) fn task_mut(&mut self) -> &mut TaskState {
-        &mut self.task
-    }
+        let fields: Vec<_> = (0..n)
+            .map(|i| (names[i % names.len()], nodes[(i + 1) % nodes.len()]))
+            .collect();
+        let field_run = ts.fields(&fields);
+        let made = (
+            field_run.is_scratch(),
+            field_run.len(),
+            field_run.is_empty(),
+        );
+        assert_eq!(
+            made, due,
+            "{what}: (is_scratch, len, is_empty) of the run that fields made"
+        );
 
-    pub(crate) fn held(&self) -> u64 {
-        self.held
-    }
+        let level_args: Vec<_> = (0..n).map(|i| levels[i % levels.len()]).collect();
+        let level_run = ts.level_args(&level_args);
+        let made = (
+            level_run.is_scratch(),
+            level_run.len(),
+            level_run.is_empty(),
+        );
+        assert_eq!(
+            made, due,
+            "{what}: (is_scratch, len, is_empty) of the run that level_args made"
+        );
 
-    /// (With no word from the panic hook: whoever opened the task catches it.)
-    #[cold]
-    fn raise(&self, resource: Resource, limit: u64) -> ! {
-        let (bytes, steps) = (self.held, self.steps);
-        std::panic::resume_unwind(Box::new(ResourceLimitExceeded {
-            resource,
-            bytes,
-            limit,
-            steps,
-        }))
+        // (`settle` publishes every run, but of the nodes only those below the arena's open segment,
+        // and the system's node lies in it: a task does not see it)
+        let task = a_task.map(|open| open());
+        let readers = [
+            Some((ts, "its writer", system)),
+            task.as_ref().map(|t| (t, "a task", None)),
+        ];
+        for (ts, who, system) in readers.into_iter().flatten() {
+            let what = format!("{what}, read by {who}");
+            // (not assert_eq!, which would print both sides: up to two million handles)
+            assert!(
+                ts.arg_vec(run) == args,
+                "{what}: arg_vec is not what was put in"
+            );
+            for i in places(n) {
+                assert_eq!(ts.arg(run, i), args[i], "{what}: arg {i}");
+                assert_eq!(ts.field(field_run, i), fields[i], "{what}: field {i}");
+                let level = ts.level_arg_id(level_run, i);
+                assert_eq!(level, level_args[i], "{what}: level_arg_id {i}");
+            }
+            if let Some(system) = system {
+                // (a system's run is a cofibration and a term for each clause; nothing here is typed)
+                let clauses: Vec<_> = args.chunks(2).map(|c| (c[0], c[1])).collect();
+                assert!(
+                    ts.children(system) == args,
+                    "{what}: children is not what was put in"
+                );
+                assert!(
+                    ts.sys_parts(system) == clauses,
+                    "{what}: sys_parts is not what was put in"
+                );
+            }
+        }
     }
 }
 
-impl<'v> Tables<'v> for Store<'v> {
-    #[inline(always)]
-    fn probe_stack(&self) {
-        if self.limits.stack.exhausted() {
-            self.raise(Resource::Stack, self.limits.stack.bytes() as u64);
-        }
-    }
+/// The driver writes final runs. A task opened after they are published reads them through its
+/// snapshot of the shared tables, as every parallel check does.
+#[test]
+fn in_the_final_tables() {
+    let ts = Terms::new();
+    let a_task_opened_now = || {
+        ts.settle();
+        Terms::over(ts.shared())
+    };
+    law(&ts, "the final tables", false, Some(&a_task_opened_now));
+}
 
-    #[inline(always)]
-    fn step_by(&mut self, n: u64) {
-        if n > self.ceiling.saturating_sub(self.steps) {
-            self.raise(Resource::Steps, self.ceiling);
-        }
-        self.steps += n;
-    }
+#[test]
+fn in_the_drivers_scratch_region() {
+    let ts = Terms::new();
+    let region = ts.scratch();
+    law(&ts, "the driver's scratch region", true, None);
+    drop(region);
+}
 
-    fn steps(&self) -> u64 {
-        self.steps
-    }
-
-    fn set_step_ceiling(&mut self, to: u64) {
-        self.ceiling = to.min(self.limits.max_steps);
-    }
-
-    fn holds_outside(&mut self, bytes: u64) {
-        self.held = self.held.saturating_add(bytes);
-        if self.held > self.limits.max_bytes {
-            self.raise(Resource::StoreBytes, self.limits.max_bytes);
-        }
-    }
+#[test]
+fn in_a_tasks_arena() {
+    let driver = Terms::new();
+    law(&Terms::over(driver.shared()), "a task's arena", true, None);
 }

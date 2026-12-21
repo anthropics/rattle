@@ -1,16 +1,43 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Cubical.Core.Everything use PathP, ◌≡◌, rev
+from cubical.Cubical.Core.Everything use PathP, ◌≡◌
 from cubical.Agda.Builtin.Cubical.Equiv use ◌≃◌, IsEquiv
+from cubical.Cubical.Foundations.Prelude use ◌∙◌, cong, fun_ext, refl, sym, transport, transport_refl
+from cubical.Cubical.Foundations.Equiv use equiv_eq
+from cubical.Cubical.Foundations.Equiv.Base use id_equiv
+from cubical.Cubical.Foundations.Function use idfun
 
--- the partial element Agda writes as a pattern λ is the one-face system [ i = 0 ↦ x ]; the
--- equation is V's η (vin i x (vproj i x) ≡ x), which conversion decides by the type
-abbrev pub ua_glue_unglue {ℓ} :
+-- Agda: Glue along ∂ i (not V's shape). Here from uaη: ua (id_equiv A) ≡ ua (path_to_equiv refl)
+-- (pathToEquivRefl, restated as -p2eRefl because it is declared after this) ≡ refl.
+abbrev ua_id_equiv-p2e_refl {ℓ} :
     (A' : Type ℓ)
-    → (B : Type ℓ) → (e : ◌≃◌ {ℓ, ℓ} A' B) → (i : 𝕀) → (x : ua {ℓ} {A = A'} {B = B} e i)
-    → ◌≡◌ {ℓ}
-        {A = V i A' B
-          (e.0, λ b. ((e.1.equiv_proof b).0, λ fib k. rev (λ k'. (e.1.equiv_proof b).1 fib k') k))}
-        (ua_glue {ℓ} A' {B = B} e i ([ i = 0 ↦ x ]) (ua_unglue {ℓ} A' {B = B} e i x))
-        x
-ua_glue_unglue A' B e i x = λ x'. x
+    → ◌≡◌ {ℓ} {A = (x : A' → A') × IsEquiv {ℓ, ℓ} {A = A'} {B = A'} x}
+        (path_to_equiv {ℓ} {A = A'} {B = A'} (refl {ℓ + 1} {A = Type ℓ} {x = A'}))
+        (id_equiv {ℓ} A')
+ua_id_equiv-p2e_refl A' =
+    equiv_eq {ℓ, ℓ} {A = A'} {B = A'}
+      {e = path_to_equiv {ℓ} {A = A'} {B = A'} (refl {ℓ + 1} {A = Type ℓ} {x = A'})}
+      {f = id_equiv {ℓ} A'}
+      (fun_ext {ℓ, ℓ} {A = A'} {B = λ x i. A'}
+        {f = transport {ℓ} {A = A'} {B = A'} (refl {ℓ + 1} {A = Type ℓ} {x = A'})}
+        {g = idfun {ℓ} A'} (λ x. transport_refl {ℓ} {A = A'} x))
+
+abbrev pub ua_id_equiv {ℓ} :
+    {A : Type ℓ}
+    → ◌≡◌ {ℓ + 1} {A = ◌≡◌ {ℓ + 1} {A = Type ℓ} A A}
+        (ua {ℓ} {A = A} {B = A} (id_equiv {ℓ} A))
+        (refl {ℓ + 1} {A = Type ℓ} {x = A})
+ua_id_equiv {A = A'} =
+    ◌∙◌ {ℓ + 1} {A = ◌≡◌ {ℓ + 1} {A = Type ℓ} A' A'}
+      {x = ua {ℓ} {A = A'} {B = A'} (id_equiv {ℓ} A')}
+      {y = ua {ℓ} {A = A'} {B = A'}
+        (path_to_equiv {ℓ} {A = A'} {B = A'} (refl {ℓ + 1} {A = Type ℓ} {x = A'}))}
+      {z = (refl {ℓ + 1} {A = Type ℓ} {x = A'})}
+      (cong {ℓ, ℓ + 1} {A = ◌≃◌ {ℓ, ℓ} A' A'} {B = λ e. ◌≡◌ {ℓ + 1} {A = Type ℓ} A' A'}
+        {x = id_equiv {ℓ} A'}
+        {y = path_to_equiv {ℓ} {A = A'} {B = A'} (refl {ℓ + 1} {A = Type ℓ} {x = A'})}
+        (λ e. ua {ℓ} {A = A'} {B = A'} e)
+        (sym {ℓ} {A = ◌≃◌ {ℓ, ℓ} A' A'}
+          {x = path_to_equiv {ℓ} {A = A'} {B = A'} (refl {ℓ + 1} {A = Type ℓ} {x = A'})}
+          {y = id_equiv {ℓ} A'} (ua_id_equiv-p2e_refl {ℓ} A')))
+      (uaη {ℓ} {A = A'} {B = A'} (refl {ℓ + 1} {A = Type ℓ} {x = A'}))

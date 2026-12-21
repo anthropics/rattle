@@ -1,7 +1,14 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= invalid: a type contains itself
+//= undecided: a bound needs itself
 
-struct L(Option<L>);
-fn main() -> u8 { 0 }
+trait A {}
+struct W<T>(T);
+unsafe impl<T: A> Send for W<T> {}
+impl<T> A for T where W<T>: Send {}
+fn g<T: Send>() {}
+fn main() -> u8 {
+    g::<W<u8>>();
+    0
+}

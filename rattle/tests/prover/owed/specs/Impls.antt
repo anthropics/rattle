@@ -1,24 +1,59 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-use Rattle.core.specs.Traits.Cmp as cmp
-from Rattle.owed.crate.declarations use Score-Members
-from Rattle.owed.types use Job
-from std.Bool use Bool
-from std.Option use Option, some
+//! Impls with no ghost lines. `specs/Impls.antt` gives their functions, and `proofs/Impls.antt` their laws.
 
-abbrev pub impl-Ord-for-Job-cmp : Job → Job → cmp.Ordering
-impl-Ord-for-Job-cmp x y = cmp.nat_cmp x.cost y.cost
+use core::cmp::Ordering;
 
-abbrev pub impl-PartialEq-for-Job-eq : Job → Job → Bool
-impl-PartialEq-for-Job-eq x y = cmp.is_eq (impl-Ord-for-Job-cmp x y)
+#[derive(Clone, Copy)]
+struct Job {
+    cost: u32,
+    name: u8,
+}
 
-abbrev pub impl-PartialOrd-for-Job-partial_cmp : Job → Job → Option cmp.Ordering
-impl-PartialOrd-for-Job-partial_cmp x y = some (impl-Ord-for-Job-cmp x y)
+impl PartialEq for Job {
+    fn eq(&self, other: &Self) -> bool {
+        self.cost.eq(&other.cost)
+    }
+}
 
-abbrev pub impl-Score-for-Job-value : Job → ℕ
-impl-Score-for-Job-value _ = 7
+impl Eq for Job {}
 
-abbrev pub impl-Score-for-T-u8-value {𝓁} : (T : Type 0) → Score-Members {𝓁} T → T × ℕ → ℕ
-impl-Score-for-T-u8-value _ T-Score it = T-Score.value it.0
+impl PartialOrd for Job {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Job {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.cost.cmp(&other.cost)
+    }
+}
+
+trait Score {
+    ghost value: { Self → ℕ };
+    ghost is_small: { (x : Self) → value x ≤ 9 };
+
+    fn score(&self) -> u8
+        ensures { result ≡ value self.now };
+}
+
+impl Score for Job {
+    fn score(&self) -> u8 {
+        7
+    }
+}
+
+impl<T: Score> Score for (T, u8) {
+    fn score(&self) -> u8 {
+        self.0.score()
+    }
+}
+
+fn main() -> u8
+    ensures { result ≡ 7 }
+{
+    let (one, other) = (Job { cost: 1, name: 2 }, Job { cost: 2, name: 1 });
+    (one.max(other), 0u8).score()
+}

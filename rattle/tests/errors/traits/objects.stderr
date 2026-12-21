@@ -1,13 +1,12 @@
-error: expected `{associated type}`, found `{associated type}`
-  --> objects.rt:22:16
-   |
-22 |     second.put(first.take());
-   |                ^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: expected `&{one call's hidden type}`, found `&dyn Key`
-  --> objects.rt:26:16
-   |
-26 |     first.same(second)
-   |                ^^^^^^
+trait Pair {
+    type First;
+    type Second;
+}
 
-found 2 errors
+impl Pair for u8 {
+    type First = Option<Self::Second>;
+    type Second = Option<<Self as Pair>::First>;
+}

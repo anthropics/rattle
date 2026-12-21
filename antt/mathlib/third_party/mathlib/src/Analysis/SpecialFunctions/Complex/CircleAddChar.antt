@@ -1,347 +1,404 @@
--- Copyright (c) 2024 David Loeffler. All rights reserved.
+-- Copyright (c) 2025 Fabrizio Barroero. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: David Loeffler
+-- Authors: Yury Kudryashov, Fabrizio Barroero, Christopher Hoskin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Additive characters valued in the unit circle
+-- # `circle_map`
 --
--- This file defines additive characters, valued in the unit circle, from either
--- * the ring `ZMod N` for any non-zero natural `N`,
--- * the additive circle ℝ / T ℤ, for any real `T`.
+-- This file defines the circle map θ ↦ c + R e^(θi), a parametrization of a circle.
 --
--- These results are separate from `mathlib.Analysis.SpecialFunctions.Complex.Circle`.
+-- ## Main definitions
+--
+-- * `circle_map c R`: the exponential map θ ↦ c + R e^(θi).
 
-use mathlib.Algebra.CharP.Defs.CharP
+from mathlib.Algebra.Algebra.Rat use
+    DivisionSemiring-to_nn_rat_algebra, RingHomClass-to_linear_map_class_nn_rat
 use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Group.AddChar use AddChar, AddChar-fun_like-coe
-use mathlib.Algebra.Group.Defs.CommGroup
-use mathlib.Algebra.Group.Monoid.CommMonoid
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Subgroup.Defs.Subgroup
-from mathlib.Algebra.Group.Units.Defs use Units-computes
-from mathlib.Algebra.Group.Units.Equiv use to_units
-use mathlib.Algebra.Ring.Periodic.Periodic
-from mathlib.Analysis.Complex.Circle use Circle, Circle-coded, Circle-comm_group, Circle-unwrap-cast
-from mathlib.Analysis.Complex.Polynomial.Basic use Complex-is_alg_closed
-from mathlib.Analysis.Normed.Field.UnitBall use unit_sphere_to_units
-use mathlib.Analysis.Normed.Field.UnitBall.Submonoid
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Algebra.Ring.Periodic use Periodic
+from mathlib.Analysis.Complex.Basic use Complex-normed_field
+from mathlib.Analysis.Complex.Norm use Complex-has_norm
+use mathlib.Analysis.SpecialFunctions.Complex as Up
 from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Base.Encode use the
 use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Data.Int.Cast.Basic.Int
-from mathlib.Data.ZMod.Defs use ZMod
-from mathlib.FieldTheory.IsSepClosed use IsSepClosed-of_is_alg_closed
-from mathlib.GroupTheory.QuotientGroup.Defs use QuotientAddGroup-Quotient-add_comm_group
+use mathlib.Core.Prelude.Function
+use mathlib.Data.Nat.Cast.Order.Ring.Nat
+from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
+from mathlib.Data.Rat.Init use NnRat-coded, ℚ≥0
+from mathlib.GroupTheory.GroupAction.Hom use DistribMulActionSemiHomClass-to_add_monoid_hom_class
 from mathlib.Instances.Parts.Analysis use
-    basics, complex_numbers, fields, metric_spaces, monoid_homs, real_line, subgroups, units, zmods
-use mathlib.Logic.Equiv.Defs.Equiv
+    add_groups, basics, groups_with_zero, integers, lattices, linear_maps, ordered_rings,
+    real_numbers
+from mathlib.Order.Interval.Set.UnorderedInterval use Ι
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommMagma-to_add, AddMonoidWithOne-to_add_monoid,
-    AddSemigroup-to_add, AddZero-to_zero, CommGroup-to_group, CommMonoid-to_monoid,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, DivInvMonoid-to_monoid,
-    DivisionSemiring-to_semiring, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
-    Group-to_div_inv_monoid, HasQuotient-Quotient-coded, Int-has_nat_cast, Monoid-to_mul_one_class,
-    MonoidHomClass-to_mul_hom_class, MulOne-to_mul, MulOne-to_one, NSMul-to_smul,
-    Nat-add_monoid_with_one, SubNegMonoid-to_add_monoid, Subgroup-to_group, Submonoid-set_like,
-    Units-group, div-mul-eq-mul-div, map-mul, map-one, map-pow, mul-div_assoc, mul_right_comm,
-    nsmul-eq-mul, one-ne-zero, zero-mul, ℕ↑, ℤ↑, #◌, ◌ˣ, ◌→*◌, ◌≃*◌
+    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one, Algebra-to_module,
+    CommRing-to_comm_monoid, CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring,
+    Distrib-right_distrib_class, Distrib-to_mul, DivisionSemiring-to_group_with_zero,
+    DivisionSemiring-to_semiring, Field-to_semifield, IsCancelMulZero-to_is_right_cancel_mul_zero,
+    IsDomain-to_is_cancel_mul_zero, Module-to_distrib_mul_action,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    Nat-ne_zero_succ, NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_comm_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalCommSemiring-to_non_unital_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalSemiring-to_semigroup_with_zero, Ring-to_add_group_with_one, Ring-to_semiring,
+    Semifield-to_comm_group_with_zero, Semifield-to_division_semiring, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubtractionMonoid-to_sub_neg_monoid, abs,
+    abs-eq-zero, abs-lt, abs-pos, abs-sub_comm, abs_of_nonneg, add-eq_left, add-mul,
+    add-sub_cancel_left, add-zero, add_right_Injective, add_right_inj, conj, distrib_of_semiring,
+    div-pos, is_domain_of_semifield, le-abs_self, map-mul, map-sub, max-sub-min-eq-abs',
+    mul-eq-mul_left_iff, mul-eq-mul_right_iff, mul-eq-zero, mul-inv_rev, mul-lt_iff_lt-one_left,
+    mul-neg, mul-one, mul-pos, mul-pow, mul-zpow, mul_assoc, mul_comm, mul_left_Injective₀,
+    mul_right_Injective₀, mul_zero_one_class_of_semiring, neg-mul, sub-eq-add-neg, sub-mul,
+    sub-ne-zero, sub-zero, sub_left_Injective, zero-add, zero-mul, ℕ↑, ℤ↑, #◌, ∣◌∣, ◌→+*◌
 from mathlib.Prelude.Analysis use
+    Complex-add_comm_group, Complex-add_comm_monoid, Complex-add_group_with_one, Complex-char_zero,
+    Complex-coded, Complex-comm_ring, Complex-comm_semiring, Complex-div_inv_monoid, Complex-field,
+    Complex-has_add, Complex-has_int_cast, Complex-has_inv, Complex-has_mul, Complex-has_nat_cast,
+    Complex-non_unital_comm_ring, Complex-star_ring, NnReal-coded, NnReal-semiring,
     NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_norm_one_class,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, Real-add_comm_group,
-    Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_pseudo_metric_space,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedRing-to_ring,
-    mem-sphere-zero_iff_norm, ℂ, ℝ, ↑ℂ◌
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass-to_no_zero_divisors,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm_mul_class, NormedField-to_normed_comm_ring,
+    NormedField-to_normed_division_ring, Real-add_comm_group, Real-div_inv_monoid, Real-field,
+    Real-has_nat_cast, SeminormedAddCommGroup-to_seminormed_add_group, SeminormedAddGroup-to_nnnorm,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, dist-eq-norm, mem-sphere_iff_norm, nnnorm-mul, norm,
+    norm-zero, ℂ, ℝ, ‖◌‖, ‖◌‖₊, ↑ℂ◌
 from mathlib.Prelude.Base use
-    ap, dec, in_all, in_eq, obtain, recode, refl, sym, via, ℕ, ℤ, ↔_mpr, ⇓, 𝟙, ↥◌, ◌*◌, ◌/◌, ◌^◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Bijective, Injective, Set, Set-has_membership, Surjective, ◌∘◌
-from mathlib.Prelude.Topology use ContinuousMap-fun_like-coe
-from mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed use IsSepClosed-has_enough_roots_of_unity
-use mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed.IsSepClosed
-from mathlib.RingTheory.RootsOfUnity.Basic use
-    mem-roots_of_unity', mem-roots_of_unityᵖ, restrict_roots_of_unity, roots_of_unity,
-    roots_of_unity_units_mul_equiv
-from mathlib.RingTheory.RootsOfUnity.EnoughRootsOfUnity use HasEnoughRootsOfUnity
-from mathlib.SolverAdapter.Field use by_field
+    ap, ap₂, eqv, logic, obtain, or_elim, or_inl, out_and, refl, sym, ℕ, ℤ, ↔-false, ∃, ∨-false, 𝟘,
+    -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌>◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣◌, ◌≡ᵖ◌, ◌≡≤⟨◌⟩◌, ◌≡◌,
+    ◌≤ᵖ◌, ◌≤∎⟨◌⟩, ◌≤◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    InjOn, Nat-at_least_two_hadd, SemilatticeInf-to_partial_order, Set, Set-has_membership,
+    funextˢ⁰, mt, ne_of_mem_of_not-mem, not-lt, ◌⁻¹'◌
+from mathlib.SolverAdapter.Field use by_field'
+from mathlib.SolverAdapter.Linarith use by_numbers
+from mathlib.SolverAdapter.Order use linarith, over_field
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.Topology.Instances.AddCircle.Defs use AddCircle
-mod AddChar where
-  pub from mathlib.Algebra.Group.AddChar.AddChar use
-      comp_add_monoid_hom_apply, map-add-eq-mul, map-nsmul-eq-pow, map-zero-eq-one
-  pub from mathlib.NumberTheory.LegendreSymbol.AddCharacter.AddChar use
-      IsPrimitive, ZMod-char_primitive_of_eq-one-only_at_zero
-  unfoldable pub from mathlib.Algebra.Group.AddChar.AddChar use
-      comp_add_monoid_hom, to_add_monoid_hom_equiv, to_monoid_hom_equiv
-pub mod AddCircle where
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Circle.AddCircle use
-      Injective-to_circle, to_circle-add, to_circle-zero
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Complex.Circle.AddCircle use to_circle
-pub mod Bijective where
-  pub from mathlib.Logic.Function.Defs.Bijective use fold
-pub mod Circle where
-  pub from mathlib.Analysis.Complex.Circle.Circle use coded, coe-exp, exp, ext
-  unfoldable pub from mathlib.Analysis.Complex.Circle.Circle use coe_hom, to_units, unwrap, wrap
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.Topology.MetricSpace.Pseudo.Defs use
+    PseudoMetricSpace-to_dist, abs-dist-sub-le, ball, closed_ball, dist, dist_triangle, sphere
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+from std.Logic use ◌≢◌
+use std.Logic.Iff
 mod Complex where
-  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  pub from mathlib.Analysis.Complex.Exponential.Complex use
+      exp-Int-mul, exp-Nat-mul, exp-add, exp-conj, exp-ne-zero, exp-neg, exp-sub
+  pub from mathlib.Analysis.Complex.Norm.Complex use dist-eq, nnnorm_real, norm-mul, norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
+      exp-of_real-mul-I-im, exp-of_real-mul-I-re, nnnorm-exp-of_real-mul-I, norm-exp-of_real-mul-I
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use exp-eq-exp_iff_exists_int
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use
+      exp-Periodic, exp-neg-pi-div-two-mul-I, exp-pi-div-two-mul-I
   pub from mathlib.Basic.Complex.Basic.Complex use
-      I, of_real-div, of_real-int_cast, of_real-mul, of_real-nat_cast
-  pub from mathlib.RingTheory.RootsOfUnity.Complex.Complex use
-      mem-roots_of_unity, norm-eq-one_of_mem-roots_of_unity
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, map-mul', map-one, monoid_hom_class
-  pub from mathlib.Algebra.Group.Units.Hom.MonoidHom use coe-to_hom_units
-  unfoldable pub from mathlib.Algebra.Group.AddChar.MonoidHom use comp_add_char
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use mk'
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.MonoidHom use to_hom_units
-mod MulEquiv where
-  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use injective, symm
-  pub from mathlib.RingTheory.RootsOfUnity.EnoughRootsOfUnity.MulEquiv use has_enough_roots_of_unity
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use to_monoid_hom
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-pub mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold
-  pub from mathlib.Logic.Function.Basic.Surjective use of_comp_left
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Defs.Units use ext, ext_iff
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use lift_right, map
-pub mod ZMod where
-  pub from mathlib.Data.ZMod.Basic.ZMod use nat_cast-ZMod-val, val
-  pub from mathlib.Topology.Instances.AddCircle.Real.ZMod use
-      to_add_circle, to_add_circle-Injective, to_add_circle-int_cast
+      I-ne-zero, conj-I, conj-of_real, mul-im, mul-re, of_real-Injective, of_real-add, of_real-div,
+      of_real-eq-zero, of_real-int_cast, of_real-inv, of_real-mul, of_real-nat_cast,
+      of_real-ne-zero, of_real-neg, of_real-of_nat, of_real-pow, of_real-sub, of_real-zpow,
+      of_real_inj
+  unfoldable pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use I
+pub mod InjOn where
+  pub from mathlib.Data.Set.Operations.InjOn use fold
+mod Int where
+  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use abs-lt-one_iff
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs, cast-lt
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-of_nat, cast-one, cast-zero
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+pub mod Periodic where
+  pub from mathlib.Algebra.Ring.Periodic.Periodic use fold, «unfold»
+mod Real where
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use cos, sin
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use abs-pi, pi-pos
 
-pub mod AddCircle where
-  -- The canonical map from the additive to the multiplicative circle, as an `AddChar`.
-  unfoldable pub to_circle_add_char : {T : ℝ} → AddChar (AddCircle T) Circle
-  to_circle_add_char {T} = record {
-    to_fun = to_circle;
-    map_zero_eq_one'' = in_eq to_circle-zero;
-    map_add_eq_mul'' = recode (to_circle-add {T = T});
-  }
+pub mod Set where
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ico, Ioc
+  unfoldable pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_ioc
 
-pub mod ZMod where
-  mod _ {N : ℕ} ⦃nzN : NeZero N⦄ where
-    -- ### Additive characters valued in the complex circle
+  pub mod Countable where
+    pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Set.Countable use preimage-cexp
+    pub from mathlib.Data.Set.Countable.Set.Countable use preimage
 
-    -- The additive character from `ZMod N` to the unit circle in `ℂ`, sending j mod N to
-    -- `exp (# 2 * π * I * j / N)`.
-    unfoldable pub to_circle : AddChar (ZMod N) Circle
-    to_circle = AddChar.comp_add_monoid_hom (AddCircle.to_circle_add_char {T = 𝟙}) to_add_circle
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
 
-    pub to_circle-int_cast :
-        (j : ℤ) → (⇓ (⟦ to_circle ⟧ (ℤ↑ j))).0 ≡ Complex.exp (# 2 * ↑ℂ π * Complex.I * ℤ↑ j / ℕ↑ N)
-    unfolding AddCircle.to_circle_add_char AddCircle.to_circle DFunLike.coe to_circle
-    to_circle-int_cast j =
-        rw
-          (AddChar.comp_add_monoid_hom_apply (AddCircle.to_circle_add_char {T = 𝟙 {α = ℝ}})
-              (to_add_circle {N = N}) (ℤ↑ {R = ZMod N} j),
-            to_add_circle-int_cast, Periodic.lift-coe, Circle.coe-exp, g (# 2) π (ℤ↑ j) (ℕ↑ N),
-            Complex.of_real-div (# 2 * π * ℤ↑ j) (ℕ↑ N), Complex.of_real-mul (# 2 * π) (ℤ↑ j),
-            Complex.of_real-mul (# 2) π, Complex.of_real-nat_cast N, Complex.of_real-nat_cast 2,
-            Complex.of_real-int_cast j)
-          (ap Complex.exp (h (# 2) (↑ℂ π) (ℤ↑ j) (ℕ↑ N) Complex.I))
-      where
-        g : (t p v m : ℝ) → t * p / 𝟙 * (v / m) ≡ t * p * v / m
-        g t p v m = by_field (reify terms) tt
+-- The exponential map θ ↦ c + R e^(θi). The range of this map is the circle in `ℂ` with center `c`
+-- and radius `∣ R ∣`.
+unfoldable pub circle_map : (c : ℂ) (R : ℝ) → ℝ → ℂ
+circle_map c R x = c + ↑ℂ R * Complex.exp (↑ℂ x * Complex.I)
 
-        h : (t p v m i : ℂ) → t * p * v / m * i ≡ t * p * i * v / m
-        h t p v m i =
-            div-mul-eq-mul-div (t * p * v) m i
-            ∙ ap (λ x. x / m) (mul_right_comm ⦃sgG = CommMonoid.to_comm_semigroup⦄ (t * p) v i)
+pub circle_map-sub-center : (c : ℂ) (R θ : ℝ) → circle_map c R θ - c ≡ circle_map 𝟘 R θ
+unfolding circle_map
+circle_map-sub-center c R θ = rw (add-sub_cancel_left c (↑ℂ R * Complex.exp (↑ℂ θ * Complex.I)),
+    zero-add (↑ℂ R * Complex.exp (↑ℂ θ * Complex.I)))
 
-    pub to_circle-nat_cast :
-        (j : ℕ) → (⇓ (⟦ to_circle ⟧ (ℕ↑ j))).0 ≡ Complex.exp (# 2 * ↑ℂ π * Complex.I * ℕ↑ j / ℕ↑ N)
-    to_circle-nat_cast j =
-        simp (Int.cast-nat_cast {R = ZMod N}, Int.cast-nat_cast {R = ℂ}) at
-          (to_circle-int_cast (ℕ↑ j))
+pub circle_map-zero : (R θ : ℝ) → circle_map 𝟘 R θ ≡ ↑ℂ R * Complex.exp (↑ℂ θ * Complex.I)
+unfolding circle_map
+circle_map-zero R θ = zero-add _
 
-    -- Explicit formula for `to_circle j`. Note that this is "evil" because it uses `ZMod.val`.
-    -- Where possible, it is recommended to lift `j` to `ℤ` and use `to_circle-int_cast` instead.
-    pub to_circle_apply : (j : ZMod N)
-        → (⇓ (⟦ to_circle ⟧ j)).0 ≡ Complex.exp (# 2 * ↑ℂ π * Complex.I * ℕ↑ (val j) / ℕ↑ N)
-    to_circle_apply j = rw (nat_cast-ZMod-val j) at (to_circle-nat_cast (val j))
+pub norm-circle_map-zero : (R θ : ℝ) → ‖ circle_map 𝟘 R θ ‖ ≡ ∣ R ∣
+unfolding Complex.I Complex.exp abs circle_map norm
+norm-circle_map-zero R θ =
+    ap (λ z. ‖ z ‖) (zero-add {M = ℂ} _)
+    ∙ Complex.norm-mul (↑ℂ R) _
+    ∙ ap₂ (λ a b. a * b) (Complex.norm_real R) (Complex.norm-exp-of_real-mul-I θ)
+    ∙ mul-one {M = ℝ} _
 
-    pub to_circle-eq-circle_exp :
-        (j : ZMod N) → ⟦ to_circle ⟧ j ≡ ⟦ Circle.exp ⟧ (# 2 * π * (ℕ↑ (val j) / ℕ↑ N))
-    to_circle-eq-circle_exp j = Circle.ext (
-        rw (to_circle_apply j, Circle.coe-exp, Complex.of_real-mul (# 2 * π) (ℕ↑ (val j) / ℕ↑ N),
-            Complex.of_real-mul (# 2) π, Complex.of_real-div (ℕ↑ (val j)) (ℕ↑ N))
-          (ap Complex.exp (by_field (reify terms) tt)))
+pub nnnorm-circle_map-zero : (R θ : ℝ) → ‖ circle_map 𝟘 R θ ‖₊ ≡ ‖ R ‖₊
+unfolding circle_map
+nnnorm-circle_map-zero R θ =
+    rw (zero-add {M = ℂ}, nnnorm-mul {α = ℂ})
+      (ap₂ ◌*◌ (Complex.nnnorm_real R) (Complex.nnnorm-exp-of_real-mul-I θ) ∙ mul-one _)
 
-    pub Injective-to_circle : Injective ⟦ to_circle ⟧
-    unfolding AddChar.comp_add_monoid_hom AddChar.to_add_monoid_hom_equiv
-        AddCircle.to_circle_add_char to_circle
-    Injective-to_circle =
-        Injective.comp (AddCircle.Injective-to_circle (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
-          (to_add_circle-Injective N)
+pub circle_map-not_mem-ball : (c : ℂ) (R θ : ℝ) → circle_map c R θ ∉ ball c R
+circle_map-not_mem-ball c R θ h =
+    not-lt.1 (le-abs_self R)
+      (rw (Complex.dist-eq, circle_map-sub-center, norm-circle_map-zero) at (Metric.mem-ball.0 h))
 
-    -- The additive character from `ZMod N` to `ℂ`, sending j mod N to `exp (# 2 * π * I * j / N)`.
-    unfoldable pub std_add_char : AddChar (ZMod N) ℂ
-    std_add_char = MonoidHom.comp_add_char Circle.coe_hom to_circle
+pub circle_map-ne-mem-ball :
+    {c : ℂ} {R : ℝ} {w : ℂ} (hw : w ∈ ball c R) (θ : ℝ) → circle_map c R θ ≢ w
+circle_map-ne-mem-ball hw θ = search (circle_map-not_mem-ball, ne_of_mem_of_not-mem, Ne.symm)
 
-    pub std_add_char-coe :
-        (j : ℤ) → ⟦ std_add_char ⟧ (ℤ↑ j) ≡ Complex.exp (# 2 * ↑ℂ π * Complex.I * ℤ↑ j / ℕ↑ N)
-    unfolding AddChar.to_monoid_hom_equiv
-    std_add_char-coe j =
-        unfold Circle Circle.coe_hom DFunLike.coe MonoidHom.comp_add_char std_add_char in
-        to_circle-int_cast j
+pub circle_map-mem-sphere' : (c : ℂ) (R θ : ℝ) → circle_map c R θ ∈ sphere c (∣ R ∣)
+circle_map-mem-sphere' c R θ =
+    simp (norm-circle_map-zero, circle_map-sub-center, mem-sphere_iff_norm)
 
-    pub std_add_char_apply : (j : ZMod N) → ⟦ std_add_char ⟧ j ≡ (⇓ (⟦ to_circle ⟧ j)).0
-    unfolding AddChar.comp_add_monoid_hom AddChar.to_add_monoid_hom_equiv
-        AddChar.to_monoid_hom_equiv AddCircle.to_circle_add_char Circle.coe_hom DFunLike.coe
-        MonoidHom.comp_add_char std_add_char to_circle
-    std_add_char_apply j = refl
+pub circle_map-mem-sphere : (c : ℂ) {R : ℝ} (hR : 𝟘 ≤ R) (θ : ℝ) → circle_map c R θ ∈ sphere c R
+circle_map-mem-sphere c {R} hR θ = rw (abs_of_nonneg hR) at (circle_map-mem-sphere' c R θ)
 
-    pub Injective-std_add_char : Injective ⟦ std_add_char ⟧
-    unfolding AddChar.to_monoid_hom_equiv Circle.coe_hom MonoidHom.comp_add_char std_add_char
-    Injective-std_add_char = Injective.comp Subtype.coe-Injective Injective-to_circle
+pub circle_map-mem-closed_ball :
+    (c : ℂ) {R : ℝ} (hR : 𝟘 ≤ R) (θ : ℝ) → circle_map c R θ ∈ closed_ball c R
+unfolding Set.Subsetᵖ ◌≤ᵖ◌
+circle_map-mem-closed_ball c hR θ =
+    Set.Subset.unfold Metric.sphere-subset-closed_ball _ (circle_map-mem-sphere c hR θ)
 
-  -- The standard additive character `ZMod N → ℂ` is primitive.
-  pub IsPrimitive-std_add_char :
-      (N : ℕ) ⦃nzN : NeZero N⦄ → AddChar.IsPrimitive (std_add_char {N = N})
-  IsPrimitive-std_add_char N =
-      AddChar.ZMod-char_primitive_of_eq-one-only_at_zero N _
-        λ t ht. (Injective.eq_iff Injective-std_add_char).0 (ht ∙ sym (AddChar.map-zero-eq-one _))
+pub norm-circle_map-sub-le : (c : ℂ) (R θ : ℝ) (x : ℂ) → ‖ circle_map c R θ - x ‖ ≤ ∣ R ∣ + dist c x
+norm-circle_map-sub-le c R θ x =
+    rw (← dist-eq-norm (circle_map c R θ) x, ← Metric.mem-sphere.0 (circle_map-mem-sphere' c R θ))
+      (dist_triangle (circle_map c R θ) c x)
 
-  -- `to_circle` as an `AddChar` into `roots_of_unity n Circle`.
-  unfoldable pub roots_of_unity_add_char :
-      (n : ℕ) ⦃nzn : NeZero n⦄ → AddChar (ZMod n) (↥ (roots_of_unity n Circle))
-  roots_of_unity_add_char n = record {
-    to_fun = λ x. (⟦ to_units {G = Circle} ⟧ (⟦ to_circle {N = n} ⟧ x),
-        unfold DFunLike.coe Set SetLike.coe roots_of_unity to_units ◌∈ᵖ◌ ◌≡ᵖ◌ in
-          let ψ = to_circle {N = n} in
-          in_eq (Units.ext (
-            sym (AddChar.map-nsmul-eq-pow ψ n x)
-            ∙ ap (λ y. ⟦ ψ ⟧ y)
-                (nsmul-eq-mul n x ∙ ap (◌* x) (CharP.cast-eq-zero (ZMod n) n) ∙ zero-mul x)
-            ∙ AddChar.map-zero-eq-one ψ)));
-    map_zero_eq_one'' = in_eq (Subtype.ext (
-          ap ⟦ to_units {G = Circle} ⟧ (AddChar.map-zero-eq-one (to_circle {N = n}))
-          ∙ map-one {F = Circle ≃* Circle ˣ} to_units
-          ∙ sym (Subgroup.coe-one (roots_of_unity n Circle))));
-    map_add_eq_mul'' = λ x x'. in_eq (Subtype.ext (
-          ap (λ z. ⟦ to_units {G = Circle} ⟧ z) (AddChar.map-add-eq-mul to_circle x x')
-          ∙ map-mul {F = Circle ≃* Circle ˣ} to_units _ _));
-  }
+-- If `w` does not lie on the circle `sphere c ∣ R ∣`, there is a radius `d > 𝟘` such that all
+-- points of `ball w d` keep distance at least `d` from every point `circle_map c R θ` of the
+-- circle.
+pub exists_ball_forall_le-norm-circle_map-sub : {R : ℝ} {c w : ℂ} (hw : w ∉ sphere c (∣ R ∣))
+    → ∃ λ (d : ℝ). d > 𝟘 × ((x : ℂ) → x ∈ ball w d → (θ : ℝ) → d ≤ ‖ circle_map c R θ - x ‖)
+exists_ball_forall_le-norm-circle_map-sub {R} {c} {w} hw =
+    let hd₀ : 𝟘 < ∣ dist w c - (∣ R ∣) ∣ =
+      abs-pos.1 (sub-ne-zero.1 λ h. hw (Metric.mem-sphere.1 h)) in
+    ∣ (∣ dist w c - (∣ R ∣) ∣ / # 2, (div-pos hd₀ (by_numbers (over_field ℝ) (reify terms) tt),
+      λ x hx θ.
+        let h₁ : dist (circle_map c R θ) c ≡ ∣ R ∣ =
+          Metric.mem-sphere.0 (circle_map-mem-sphere' c R θ) in
+        let h₂ : ∣ dist w c - (∣ R ∣) ∣ ≤ dist (circle_map c R θ) w =
+          _
+          ≡≤⟨ rw (h₁, abs-sub_comm (dist w c) (∣ R ∣)) ⟩
+            ∣ dist (circle_map c R θ) c - dist w c ∣ ≤∎⟨ abs-dist-sub-le (circle_map c R θ) w c ⟩ in
+        let h₃ : dist (circle_map c R θ) w ≤ dist (circle_map c R θ) x + dist x w =
+          dist_triangle (circle_map c R θ) x w in
+        rw (← dist-eq-norm {E = ℂ} _) (
+          linarith (over_field ℝ ⨾ (simp Metric.mem-ball at hx) ⨾ h₂ ⨾ h₃) (reify terms) found
+            tt))) ∣₁
 
-  pub roots_of_unity_add_char-val : (n : ℕ) ⦃nzn : NeZero n⦄ (x : ZMod n)
-      → (⟦ roots_of_unity_add_char n ⟧ x).0.val ≡ ⟦ to_circle {N = n} ⟧ x
-  unfolding DFunLike.coe roots_of_unity_add_char to_units
-  roots_of_unity_add_char-val n x = refl
+pub circle_map-eq-center_iff : {c : ℂ} {R θ : ℝ} → circle_map c R θ ≡ c ↔ R ≡ 𝟘
+unfolding circle_map
+circle_map-eq-center_iff =
+    (λ h.
+        or_elim (mul-eq-zero.0 (add-eq_left.0 h)) Complex.of_real-eq-zero.0
+          λ b. absurd (Complex.exp-ne-zero _ b),
+      λ h. add-eq_left.1 (mul-eq-zero.1 (or_inl (Complex.of_real-eq-zero.1 h))))
 
-mod _ (n : ℕ) ⦃nzn : NeZero n⦄ where
-  -- Interpret `n`-th roots of unity in `ℂ` as elements of the circle
-  unfoldable pub roots_of_unityto_circle : ↥ (roots_of_unity n ℂ) →* Circle
-  unfolding Circle Circle.unwrap Circle.wrap SetLike.coe Submonoid.unit_sphere ◌∈ᵖ◌ Units-computes
-  roots_of_unityto_circle = record {
-    to_one_hom = record {
-      to_fun = λ z.
-          (z.0.val, ↔_mpr mem-sphere-zero_iff_norm (Complex.norm-eq-one_of_mem-roots_of_unity z.1));
-      map_one'' = in_eq refl;
-    };
-    map_mul'' = λ x y. in_eq refl;
-  }
+pub circle_map-eq-center_iffᵖ : {c : ℂ} {R θ : ℝ} → circle_map c R θ ≡ᵖ c ≡ R ≡ᵖ 𝟘
+circle_map-eq-center_iffᵖ {c} {R} {θ} = eqv (circle_map-eq-center_iff {c = c} {R = R} {θ = θ})
 
-  pub roots_of_unity_circle_equiv-to_circle-mem : (z : ↥ (roots_of_unity n ℂ))
-      → ⟦ MonoidHom.to_hom_units roots_of_unityto_circle ⟧ z ∈ roots_of_unity n Circle
-  roots_of_unity_circle_equiv-to_circle-mem z = (mem-roots_of_unity' n _).1 (
-      rw (MonoidHom.coe-to_hom_units roots_of_unityto_circle z,
-          ← map-pow ⦃mhF = MonoidHom.monoid_hom_class {N = Circle}⦄ _,
-          ← MonoidHom.map-one roots_of_unityto_circle)
-        (ap ⟦ roots_of_unityto_circle ⟧ {x = z ^ n} {y = 𝟙}
-          let (v, p) = z in
-            (Subgroup.mk-eq-one _).1 (simp (via {P = v ^ n ≡ 𝟙} p (simp mem-roots_of_unityᵖ)))))
+pub circle_map-zero-radius : (c : ℂ) → circle_map c 𝟘 ≡ Function.const ℝ c
+unfolding Function.const circle_map
+circle_map-zero-radius c = grind (circle_map-eq-center_iff, funextˢ⁰)
 
-  -- Equivalence of the nth roots of unity of the Circle with nth roots of unity of the complex
-  -- numbers
-  unfoldable pub roots_of_unity_circle_equiv : ↥ (roots_of_unity n Circle) ≃* ↥ (roots_of_unity n ℂ)
-  unfolding Circle.to_units MonoidHom.mk' MonoidHom.to_hom_units MulEquiv.to_monoid_hom
-      Units.lift_right Units.map restrict_roots_of_unity roots_of_unity_units_mul_equiv
-      roots_of_unityto_circle unit_sphere_to_units
-  roots_of_unity_circle_equiv =
-      let f =
-        MonoidHom.comp ⦃moM = _⦄ ⦃moN = _⦄ ⦃moP = _⦄
-          (MulEquiv.to_monoid_hom
-            ⦃moM = Monoid.to_mul_one_class
-              ⦃i = DivInvMonoid-to_monoid
-                ⦃i = Group-to_div_inv_monoid ⦃i = Subgroup.to_group (roots_of_unity n (ℂ ˣ))⦄⦄⦄⦄
-            ⦃moN = Monoid.to_mul_one_class
-              ⦃i = DivInvMonoid-to_monoid
-                ⦃i = Group-to_div_inv_monoid ⦃i = Subgroup.to_group (roots_of_unity n ℂ)⦄⦄⦄⦄
-            (roots_of_unity_units_mul_equiv ℂ n))
-          (restrict_roots_of_unity Circle.to_units n) in
-      record {
-        to_equiv =
-            Equiv.mk f.to_fun
-              (λ z.
-                (⟦ MonoidHom.to_hom_units ⦃gG = Subgroup.to_group (roots_of_unity n ℂ)⦄
-                      ⦃mM = CommMonoid-to_monoid ⦃i = CommGroup.to_comm_monoid⦄⦄
-                      roots_of_unityto_circle ⟧
-                    z,
-                  roots_of_unity_circle_equiv-to_circle-mem z))
-              (in_all
-                λ y. in_eq (Subtype.ext (Units.ext ⦃cα = Circle.coded⦄ ⦃mα = _⦄ (Circle.ext refl))))
-              (in_all λ y. in_eq (Subtype.ext (Units.ext refl)));
-        map_mul'' = λ a b. in_eq (MonoidHom.map-mul' ⦃moM = _⦄ ⦃moN = _⦄ f a b);
-      }
+pub circle_map-ne-center : {c : ℂ} {R : ℝ} (hR : R ≢ 𝟘) {θ : ℝ} → circle_map c R θ ≢ c
+circle_map-ne-center hR = grind (circle_map-eq-center_iff, mt)
 
-pub mod Circle where
-  instance pub has_enough_roots_of_unity : (n : ℕ) ⦃nzn : NeZero n⦄ → HasEnoughRootsOfUnity Circle n
-  has_enough_roots_of_unity n =
-      MulEquiv.has_enough_roots_of_unity
-        ⦃hm = IsSepClosed.has_enough_roots_of_unity ℂ n ⦃nzn = NeZero.char_zero⦄⦄
-        (MulEquiv.symm (roots_of_unity_circle_equiv n))
+pub circle_map-zero-mul :
+    (R₁ R₂ θ₁ θ₂ : ℝ) → circle_map 𝟘 R₁ θ₁ * circle_map 𝟘 R₂ θ₂ ≡ circle_map 𝟘 (R₁ * R₂) (θ₁ + θ₂)
+circle_map-zero-mul R₁ R₂ θ₁ θ₂ =
+    rw (circle_map-zero R₁ θ₁, circle_map-zero R₂ θ₂, circle_map-zero (R₁ * R₂) (θ₁ + θ₂),
+        Complex.of_real-mul R₁ R₂, Complex.of_real-add θ₁ θ₂, add-mul (↑ℂ θ₁) (↑ℂ θ₂) Complex.I,
+        Complex.exp-add (↑ℂ θ₁ * Complex.I) (↑ℂ θ₂ * Complex.I))
+      (by_ring (reify terms) tt)
 
-pub from Circle use has_enough_roots_of_unity as Circle-has_enough_roots_of_unity
+pub circle_map-zero-div :
+    (R₁ R₂ θ₁ θ₂ : ℝ) → circle_map 𝟘 R₁ θ₁ / circle_map 𝟘 R₂ θ₂ ≡ circle_map 𝟘 (R₁ / R₂) (θ₁ - θ₂)
+circle_map-zero-div R₁ R₂ θ₁ θ₂ =
+    rw (circle_map-zero R₁ θ₁, circle_map-zero R₂ θ₂, circle_map-zero (R₁ / R₂) (θ₁ - θ₂),
+        Complex.of_real-div R₁ R₂, Complex.of_real-sub θ₁ θ₂, sub-mul (↑ℂ θ₁) (↑ℂ θ₂) Complex.I,
+        Complex.exp-sub (↑ℂ θ₁ * Complex.I) (↑ℂ θ₂ * Complex.I))
+      (by_field' (reify terms) tt)
 
-pub roots_of_unity_circle_equiv_apply : (n : ℕ) ⦃nzn : NeZero n⦄ (w : ↥ (roots_of_unity n Circle))
-    → (⟦ roots_of_unity_circle_equiv n ⟧ w).0.val ≡ (⇓ w.0.val).0
-unfolding Circle.to_units DFunLike.coe MonoidHom.mk' MulEquiv.to_monoid_hom Units.lift_right
-    Units.map restrict_roots_of_unity roots_of_unity_circle_equiv roots_of_unity_units_mul_equiv
-    unit_sphere_to_units
-roots_of_unity_circle_equiv_apply n w = refl
+pub circle_map-zero-inv : (R θ : ℝ) → (circle_map 𝟘 R θ) ⁻¹ ≡ circle_map 𝟘 (R ⁻¹) (- θ)
+circle_map-zero-inv R θ =
+    rw (circle_map-zero R θ, circle_map-zero (R ⁻¹) (- θ), Complex.of_real-inv R,
+        Complex.of_real-neg θ, neg-mul (↑ℂ θ) Complex.I, Complex.exp-neg (↑ℂ θ * Complex.I),
+        mul-inv_rev (↑ℂ R) (Complex.exp (↑ℂ θ * Complex.I)),
+        mul_comm (Complex.exp (↑ℂ θ * Complex.I) ⁻¹))
+      refl
 
-pub roots_of_unity_circle_equiv-comp-roots_of_unity_add_char-val :
-    (n : ℕ) ⦃nzn : NeZero n⦄ (j : ZMod n)
-    → (⟦ roots_of_unity_circle_equiv n ⟧ (⟦ ZMod.roots_of_unity_add_char n ⟧ j)).0.val
-      ≡ Complex.exp (# 2 * ↑ℂ π * Complex.I * ℕ↑ (ZMod.val j) / ℕ↑ n)
-unfolding Circle.to_units DFunLike.coe MonoidHom.mk' MulEquiv.to_monoid_hom Units.lift_right
-    Units.map restrict_roots_of_unity roots_of_unity_circle_equiv roots_of_unity_units_mul_equiv
-    unit_sphere_to_units
-roots_of_unity_circle_equiv-comp-roots_of_unity_add_char-val n j =
-    ap (λ z. (Circle.unwrap z).0) (ZMod.roots_of_unity_add_char-val n j) ∙ ZMod.to_circle_apply j
+pub circle_map-zero-pow : (n : ℕ) (R θ : ℝ) → circle_map 𝟘 R θ ^ n ≡ circle_map 𝟘 (R ^ n) (ℕ↑ n * θ)
+circle_map-zero-pow n R θ =
+    rw (circle_map-zero R θ, circle_map-zero (R ^ n) (ℕ↑ n * θ),
+        mul-pow (↑ℂ R) (Complex.exp (↑ℂ θ * Complex.I)) n, Complex.of_real-pow R n,
+        Complex.of_real-mul (ℕ↑ n) θ, Complex.of_real-nat_cast n, mul_assoc (ℕ↑ n) (↑ℂ θ) Complex.I,
+        Complex.exp-Nat-mul (↑ℂ θ * Complex.I) n)
+      refl
 
-pub mod Surjective where
-  pub roots_of_unity_circle_equiv-comp-roots_of_unity_add_char : (n : ℕ) ⦃nzn : NeZero n⦄
-      → Surjective (⟦ roots_of_unity_circle_equiv n ⟧ ∘ ⟦ ZMod.roots_of_unity_add_char n ⟧)
-  unfolding Circle.to_units MonoidHom.mk' MulEquiv.to_monoid_hom Units.lift_right Units.map
-      restrict_roots_of_unity roots_of_unity_circle_equiv roots_of_unity_units_mul_equiv
-      unit_sphere_to_units
-  roots_of_unity_circle_equiv-comp-roots_of_unity_add_char n ⦃nzn⦄ = fold λ (w, hw).
-      obtain ((Complex.mem-roots_of_unity n ⦃nzn = nzn⦄ w).0 (dec hw)) λ j (_, hj2). ∣ (ℕ↑ j,
-        simp (Subtype.ext_iff, Units.ext_iff, ZMod.roots_of_unity_add_char-val _ ⦃nzn = nzn⦄,
-          ZMod.to_circle-nat_cast ⦃nzN = nzn⦄, mul-div_assoc {G = ℂ} _, ← hj2)) ∣₁
+pub circle_map-zero-zpow :
+    (n : ℤ) (R θ : ℝ) → circle_map 𝟘 R θ ^ n ≡ circle_map 𝟘 (R ^ n) (ℤ↑ n * θ)
+circle_map-zero-zpow n R θ = rw (circle_map-zero R θ, circle_map-zero (R ^ n) (ℤ↑ n * θ),
+    mul-zpow {α = ℂ}, Complex.of_real-zpow R n, Complex.of_real-mul (ℤ↑ n) θ,
+    Complex.of_real-int_cast n, mul_assoc {G = ℂ}, Complex.exp-Int-mul)
 
-pub mod Bijective where
-  pub roots_of_unity_add_char :
-      (n : ℕ) ⦃nzn : NeZero n⦄ → Bijective ⟦ ZMod.roots_of_unity_add_char n ⟧
-  roots_of_unity_add_char n =
-      fold
-        (Injective.fold λ a b e. Injective.unfold ZMod.Injective-to_circle a b (
-            sym (ZMod.roots_of_unity_add_char-val n a)
-            ∙ ap (λ z. z.0.val) e
-            ∙ ZMod.roots_of_unity_add_char-val n b),
-          Surjective.of_comp_left
-            (Surjective.roots_of_unity_circle_equiv-comp-roots_of_unity_add_char n)
-            (MulEquiv.injective (roots_of_unity_circle_equiv n)))
+pub conj-circle_map-zero : (r θ : ℝ) → ⟦ conj ℂ ⟧ (circle_map 𝟘 r θ) ≡ circle_map 𝟘 r (- θ)
+conj-circle_map-zero r θ = rw (circle_map-zero r θ, circle_map-zero r (- θ), map-mul,
+    Complex.conj-of_real r, ← Complex.exp-conj, map-mul, Complex.conj-of_real θ, Complex.conj-I,
+    Complex.of_real-neg θ, mul-neg, neg-mul)
+
+pub conj-circle_map :
+    (c : ℂ) (r θ : ℝ) → ⟦ conj ℂ ⟧ (circle_map c r θ) ≡ circle_map (⟦ conj ℂ ⟧ c) r (- θ)
+conj-circle_map c r θ = Injective.unfold (sub_left_Injective {b = ⟦ conj ℂ ⟧ c}) _ _ (
+    simp
+      (← map-sub {G = ℂ} {H = ℂ} {F = ℂ →+* ℂ}
+          ⦃amhF = DistribMulActionSemiHomClass-to_add_monoid_hom_class {φ = ⟦ RingHom.id ℚ≥0 ⟧}⦄ _,
+        circle_map-sub-center, conj-circle_map-zero))
+
+pub circle_map-zero-re : (r θ : ℝ) → (circle_map 𝟘 r θ).re ≡ r * Real.cos θ
+circle_map-zero-re r θ = rw (circle_map-zero, Complex.mul-re, Complex.exp-of_real-mul-I-re,
+    Complex.exp-of_real-mul-I-im, zero-mul, sub-zero)
+
+pub circle_map-zero-im : (r θ : ℝ) → (circle_map 𝟘 r θ).im ≡ r * Real.sin θ
+circle_map-zero-im r θ = rw (circle_map-zero, Complex.mul-im, Complex.exp-of_real-mul-I-re,
+    Complex.exp-of_real-mul-I-im, zero-mul, add-zero)
+
+pub circle_map-pi-div-two : (c : ℂ) (R : ℝ) → circle_map c R (π / # 2) ≡ c + ↑ℂ R * Complex.I
+unfolding circle_map
+circle_map-pi-div-two c R =
+    rw (Complex.of_real-div π (# 2), Complex.of_real-of_nat 2, Complex.exp-pi-div-two-mul-I)
+
+pub circle_map-neg-pi-div-two : (c : ℂ) (R : ℝ) → circle_map c R (- π / # 2) ≡ c - ↑ℂ R * Complex.I
+unfolding circle_map
+circle_map-neg-pi-div-two c R = rw (Complex.of_real-div (- π) (# 2), Complex.of_real-neg π,
+    Complex.of_real-of_nat 2, Complex.exp-neg-pi-div-two-mul-I, mul-neg, sub-eq-add-neg)
+
+pub mod Periodic where
+  -- `circle_map` is 2π-periodic.
+  pub circle_map : (c : ℂ) (R : ℝ) → Periodic (Up.CircleMap.circle_map c R) (# 2 * π)
+  unfolding Up.CircleMap.circle_map
+  circle_map c R = Periodic.fold λ θ. rw (Complex.of_real-add θ (# 2 * π),
+      Complex.of_real-mul (# 2) π, Complex.of_real-of_nat 2, add-mul,
+      Periodic.unfold Complex.exp-Periodic)
+
+pub mod Set where
+  pub mod Countable where
+    pub preimage-circle_map : {s : Set ℂ} (hs : Countable s) (c : ℂ) {R : ℝ} (hR : R ≢ 𝟘)
+        → Countable (circle_map c R ⁻¹' s)
+    unfolding Set circle_map ◌∈ᵖ◌
+    preimage-circle_map hs c hR =
+        preimage
+          (preimage
+            (preimage-cexp (
+              preimage (preimage hs (add_right_Injective c))
+                (mul_right_Injective₀ (Complex.of_real-ne-zero.1 hR))))
+            (mul_left_Injective₀ Complex.I-ne-zero))
+          Complex.of_real-Injective
+
+pub circle_map-eq-circle_map_iff : {a b R : ℝ} (c : ℂ) (h_R : R ≢ 𝟘)
+    → circle_map c R a ≡ circle_map c R b
+      ↔ ∃ λ (n : ℤ). ↑ℂ a * Complex.I ≡ ↑ℂ b * Complex.I + ℤ↑ n * (# 2 * ↑ℂ π * Complex.I)
+unfolding circle_map norm
+circle_map-eq-circle_map_iff {a} {b} {R} c h_R =
+    Iff.trans (add_right_inj c) (Iff.trans s Complex.exp-eq-exp_iff_exists_int)
+  where
+    s :
+        ↑ℂ R * Complex.exp (↑ℂ a * Complex.I) ≡ ↑ℂ R * Complex.exp (↑ℂ b * Complex.I)
+        ↔ Complex.exp (↑ℂ a * Complex.I) ≡ Complex.exp (↑ℂ b * Complex.I)
+    s =
+        (λ e.
+            or_elim (mul-eq-mul_left_iff.0 e) (λ h. h)
+              λ h. absurd (
+                h_R
+                  let n : ‖ R ‖ ≡ 𝟘 = rw (← Complex.norm_real R, h, norm-zero {E = ℂ}) in
+                    abs-eq-zero.0 n),
+          ap (↑ℂ R *◌))
+
+pub eq_of_circle_map-eq :
+    {a b R : ℝ} {c : ℂ} (h_R : R ≢ 𝟘) (h_dist : ∣ a - b ∣ < # 2 * π)
+    (h : circle_map c R a ≡ circle_map c R b)
+    → a ≡ b
+eq_of_circle_map-eq {a} {b} {R} h_R h_dist h =
+    obtain ((circle_map-eq-circle_map_iff _ h_R).0 h) λ n hn.
+      let e =
+        simp (← Int.cast-of_nat {R = ℂ} 2, ← Int.cast-mul {α = ℂ} _, ← Complex.of_real-mul,
+            ← Complex.of_real-add, Complex.of_real_inj)
+          at
+          (simp
+            (by_ring {s = ℤ↑ n * (# 2 * ↑ℂ π * Complex.I)} {t = ℤ↑ n * # 2 * ↑ℂ π * Complex.I}
+                (reify terms) tt,
+              ← add-mul {R = ℂ} _, mul-eq-mul_right_iff {M₀ = ℂ} {a = _}, ↔-false Complex.I-ne-zero,
+              ∨-false, logic)
+            at hn) in
+      let k : abs (ℤ↑ n * (# 2 * π)) ≡ ℤ↑ {R = ℝ} (abs n) * (# 2 * π) =
+        abs-mul (ℤ↑ n) (# 2 * π)
+        ∙ ap₂ ◌*◌ (sym Int.cast-abs)
+            (abs-mul (# 2) π ∙ ap₂ ◌*◌ (Nat.abs-of_nat {R = ℝ} 2) Real.abs-pi) in
+      rw (e,
+        Int.abs-lt-one_iff.0 (
+          simp
+            (← the (Int.cast-one {R = ℝ}), Int.cast-lt {R = ℝ} ⦃h = NeZero.char_zero_one⦄ {m = _})
+            at
+            (simp
+              (mul-lt_iff_lt-one_left
+                (mul-pos {a = # 2} (by_numbers (over_field ℝ) (reify terms) tt) Real.pi-pos))
+              at
+              (simp (e, Int.cast-mul {α = ℝ} n (# 2), Int.cast-of_nat {R = ℝ} 2,
+                  mul_assoc (ℤ↑ n) (# 2) π, add-sub_cancel_left b (ℤ↑ n * (# 2 * π)), k)
+                at h_dist))),
+        zero-mul (#◌ {R = ℤ} 2), Int.cast-zero {R = ℝ}, zero-mul π, add-zero b)
+
+pub mod InjOn where
+  -- `circle_map` is injective on `Ι a b` if the distance between `a` and `b` is at most 2π.
+  pub circle_map_of_abs-sub-le :
+      {a b R : ℝ} {c : ℂ} (h_R : R ≢ 𝟘) → ∣ a - b ∣ ≤ # 2 * π → InjOn (circle_map c R) (Ι a b)
+  unfolding Set Set.Ioc Set.u_ioc ◌∈ᵖ◌
+  circle_map_of_abs-sub-le {a} {b} h_R h = fold λ _ p _ q.
+      let (l, r) = out_and p in
+      let (l', r') = out_and q in
+      let m : a ⊔ b - a ⊓ b ≡ ∣ a - b ∣ = max-sub-min-eq-abs' a b in
+      eq_of_circle_map-eq h_R (
+        abs-lt.1 (linarith (over_field ℝ ⨾ m ⨾ h ⨾ l ⨾ r') (reify terms) found tt,
+          linarith (over_field ℝ ⨾ m ⨾ h ⨾ r ⨾ l') (reify terms) found tt))
+
+  -- `circle_map` is injective on `Set.Ico a b` if the distance between `a` and `b` is at most 2π.
+  pub circle_map_of_abs-sub-le' :
+      {a b R : ℝ} {c : ℂ} (h_R : R ≢ 𝟘) → b - a ≤ # 2 * π → InjOn (circle_map c R) (Set.Ico a b)
+  unfolding Set Set.Ico ◌∈ᵖ◌
+  circle_map_of_abs-sub-le' h_R h = fold λ _ a.
+      let (left, right) = out_and a in
+      λ _ a.
+        let (left', right') = out_and a in
+        eq_of_circle_map-eq h_R (
+          abs-lt.1 (linarith (over_field ℝ ⨾ h ⨾ left ⨾ right') (reify terms) found tt,
+            linarith (over_field ℝ ⨾ h ⨾ right ⨾ left') (reify terms) found tt))
 
 -- ── rulesets
-pub ruleset simps = (ZMod.roots_of_unity_add_char-val, roots_of_unity_circle_equiv_apply)
+pub ruleset simps = (circle_map-sub-center, circle_map-eq-center_iff, circle_map-eq-center_iffᵖ,
+    norm-circle_map-zero, nnnorm-circle_map-zero, circle_map-zero-radius)

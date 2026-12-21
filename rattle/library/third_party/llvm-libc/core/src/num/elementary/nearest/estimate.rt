@@ -6,144 +6,279 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// SPDX-License-Identifier: MIT
-// origin: core-math/src/binary64/hypot/hypot.c
-// Copyright (c) 2022 Alexei Sibidanov.
-// Ported to Rust in 2025, TG
-// Approximate CORE-MATH commit: 8ea8ea35c518
+// Correctly-rounded tangent function for binary64 value.
 //
-// Double-precision x^y function.
+// Copyright (c) 2022-2025 Paul Zimmermann and Tom Hubrecht
 //
-// Copyright (c) 2018, Arm Limited.
-// SPDX-License-Identifier: MIT
+// This file is part of the CORE-MATH project
+// (https://core-math.gitlabpages.inria.fr/).
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
 // Modified by Anthropic, 2026-12-14
 
-//! A float that is nearly always the nearest, with what it lacks.
+//! Sine, cosine and tangent. A small angle needs only a polynomial. Any other starts from the nearest mark in a
+//! table. The sums are adapted from an earlier Rattle's library, as `NOTICE` says.
 
-use crate::num::elementary::double::{Double, to_bits};
-use crate::num::elementary::exact::{Real, product, sum};
-use crate::num::elementary::exp::{FIFTH, FOURTH, SECOND, STEP_BACK_LOW, Steps, THIRD, steps_in};
-use crate::num::elementary::log::{evaluate_wide, reduce};
-use crate::num::elementary::roots::root_and_rest;
-use crate::num::elementary::tables::exp::power;
+use super::common::{WHOLE, rounded};
+use super::double::{Double, bits_of_number};
+use super::exact::Real;
+use super::quarter_turns::reduce;
+use super::tables::sine::mark;
+use crate::intrinsics::{abs, choose_bits, wrapping_add, wrapping_mul};
+use crate::num::MaybeNan;
 
-/// The margins for a sum that is right to a part in 2^63.6, and in 2^66.
-pub(super) const LOOSE: Real = 1.00128173828125;
-pub(super) const TIGHT: Real = 1.0002479553222656;
+/// Below this size, 2^-28, sine and tangent round to their argument, and cosine to 1.
+pub(super) const TINY: f64 = 3.725290298461914e-9;
 
-/// Whether all that is near the sum rounds to `high`.
-#[inline]
-pub(super) fn is_clear(sum: Double, margin: Real) -> bool
-    ensures { result ≡ specs.estimate_model.is_clear (sum.high, sum.low) margin }
-{
-    sum.low.mul_add(margin, sum.high) == sum.high
+/// Below this size, the terms after a series' first are too small for their rounding to matter.
+pub(super) const SMALL: f64 = 0.25;
+
+impl f64 {
+    pub fn sin(self) -> f64
+        ensures near { specs.elementary.Near64 (specs.elementary.sin self) result }
+        ensures same { specs.f64.forget_nan_bits result ≡ specs.trig_model.sin self }
+    {
+        let size = self.abs();
+        if size >= SMALL {
+            choose_bits(rounded(signed_sine(split(size), self)))
+        } else if size < TINY {
+            self
+        } else {
+            choose_bits(small_sin(MaybeNan::new(self)))
+        }
+    }
+
+    pub fn cos(self) -> f64
+        ensures near { specs.elementary.Near64 (specs.elementary.cos self) result }
+        ensures same { specs.f64.forget_nan_bits result ≡ specs.trig_model.cos self }
+    {
+        let size = self.abs();
+        if size >= SMALL {
+            choose_bits(rounded(cosine(split(size))))
+        } else if size < TINY {
+            1.0
+        } else {
+            choose_bits(small_cos(MaybeNan::new(self)))
+        }
+    }
+
+    pub fn sin_cos(self) -> (f64, f64)
+        ensures sine { specs.elementary.Near64 (specs.elementary.sin self) result.0 }
+        ensures cosine { specs.elementary.Near64 (specs.elementary.cos self) result.1 }
+        ensures same_sine { specs.f64.forget_nan_bits result.0 ≡ specs.trig_model.sin self }
+        ensures same_cosine { specs.f64.forget_nan_bits result.1 ≡ specs.trig_model.cos self }
+    {
+        let size = self.abs();
+        if size >= SMALL {
+            let angle = split(size);
+            (
+                choose_bits(rounded(signed_sine(angle, self))),
+                choose_bits(rounded(cosine(angle))),
+            )
+        } else if size < TINY {
+            (self, 1.0)
+        } else {
+            let x = MaybeNan::new(self);
+            (choose_bits(small_sin(x)), choose_bits(small_cos(x)))
+        }
+    }
+
+    pub fn tan(self) -> f64
+        ensures near { specs.elementary.Near64 (specs.elementary.tan self) result }
+        ensures same { specs.f64.forget_nan_bits result ≡ specs.trig_model.tan self }
+    {
+        let size = self.abs();
+        if size >= SMALL {
+            let angle = split(size);
+            choose_bits(quotient(signed_sine(angle, self), cosine(angle)))
+        } else if size < TINY {
+            self
+        } else {
+            choose_bits(small_tan(MaybeNan::new(self)))
+        }
+    }
 }
 
-/// `high` is found as in `f64::exp`, so a caller that goes on with it needn't wait for `low`.
 #[inline]
-pub(super) fn exp(x: Real) -> Double
-    ensures { specs.exp_model.HasSteps x → (result.high, result.low) ≡ specs.estimate_model.exp x }
+fn small_sin(x: Real) -> Real
+    ensures { result ≡ specs.trig_model.small_sin x }
 {
-    let Steps { count, bits, rough } = steps_in(x);
-    let (start, offset) = power(bits);
-    let r = count.mul_add(STEP_BACK_LOW, rough);
-    let square = r * r;
-    let curve = (rough * rough).mul_add(rough.mul_add(FIFTH, FOURTH), rough.mul_add(THIRD, SECOND));
-    let high = start.mul_add(square.mul_add(curve, r + offset), start);
-
-    let small = square.mul_add(
-        curve,
-        offset.mul_add(r, count.mul_add(STEP_BACK_LOW, offset)),
+    let square = x * x;
+    let fourth = square * square;
+    let lower = square.mul_add(0.008333333333331772, -0.16666666666666666);
+    let upper = fourth.mul_add(
+        -2.5019276577712733e-8,
+        square.mul_add(2.7557293671674703e-6, -0.00019841269831944177),
     );
-    Double::new(
-        high,
-        start.mul_add(small, start.mul_add(rough, start - high)),
-    )
+    (square * x).mul_add(fourth.mul_add(upper, lower), x)
 }
 
-#[inline(always)]
-pub(super) fn exp_m1(x: Real) -> Double
-    ensures { specs.exp_model.HasSteps x → (result.high, result.low) ≡ specs.estimate_model.exp_m1 x }
-{
-    let Steps {
-        count,
-        bits,
-        rough: r,
-    } = steps_in(x);
-    let (start, offset) = power(bits);
-
-    // e^r - 1, whose first two terms are exact.
-    let (half, half_error) = product(r * 0.5, r);
-    let (gain, gain_error) = sum(r, half);
-    let lower = r.mul_add(0.08333333333333333, 0.3333333333333333);
-    let upper = r.mul_add(0.005555555555555556, 0.03333333333333333);
-    let later = half.mul_add(half.mul_add(0.0015873015873015873, upper), lower);
-    let tail = (half * r).mul_add(later, half_error + gain_error);
-
-    // The row and the rest both lack a little of the exponent.
-    let lack = count.mul_add(STEP_BACK_LOW, offset);
-    let small = lack.mul_add(gain + tail, lack) + tail;
-
-    let whole = Double::sum(start, -1.0);
-    let (part, part_error) = product(start, gain);
-    whole.add(Double::new(part, start.mul_add(small, part_error)))
-}
-
-#[inline(always)]
-pub(super) fn tanh(x: Real) -> Double
-    ensures { specs.estimate_model.HasStepsTwice x → (result.high, result.low) ≡ specs.estimate_model.tanh x }
-{
-    let gain = exp_m1(x + x);
-    let more = Double::sum(gain.high, 2.0);
-    let it = quotient(gain, Double::new(more.high, more.low + gain.low));
-    Double::normalized(it.high, it.low)
-}
-
-#[inline(always)]
-pub(super) fn ln_1p(x: Real) -> Double
-    ensures { (result.high, result.low) ≡ specs.estimate_model.ln_1p x }
-{
-    ln(Double::sum(1.0, x))
-}
-
-/// For an `x` so small that `1 + x` would lose too much of it.
 #[inline]
-pub(super) fn small_ln_1p(x: Real) -> Double
-    ensures { (result.high, result.low) ≡ specs.estimate_model.small_ln_1p x }
+fn small_cos(x: Real) -> Real
+    ensures { result ≡ specs.trig_model.small_cos x }
 {
-    Double::normalized(x, -(x * 0.5 * x))
+    let square = x * x;
+    let fourth = square * square;
+    let lower = square.mul_add(0.041666666666654695, -0.49999999999999994);
+    let upper = fourth.mul_add(
+        -2.7518477437507335e-7,
+        square.mul_add(2.48015603127515e-5, -0.0013888888880327474),
+    );
+    square.mul_add(fourth.mul_add(upper, lower), 1.0)
 }
 
-#[inline(always)]
-pub(super) fn atanh(x: Real) -> Double
-    ensures { (result.high, result.low) ≡ specs.estimate_model.atanh x }
-{
-    let twice = ln(quotient(Double::normalized(1.0, x), Double::normalized(1.0, -x)));
-    Double::new(twice.high * 0.5, twice.low * 0.5)
-}
-
-#[inline(always)]
-pub(super) fn hypot(long: Real, short: Real) -> Double
-    ensures { (result.high, result.low) ≡ specs.estimate_model.hypot long short }
-{
-    let ((root, rest), half): (_, Real) = (root_and_rest(long, short), 0.5);
-    Double::normalized(root, rest * (half / root))
-}
-
-#[inline(always)]
-fn ln(x: Double) -> Double
-    ensures { (result.high, result.low) ≡ specs.estimate_model.ln (x.high, x.low) }
-{
-    let log = evaluate_wide(reduce(to_bits(x.high), 1023.0));
-    Double::normalized(log.high, log.low + x.low / x.high)
-}
-
-/// Its parts may overlap.
 #[inline]
-pub(super) fn quotient(top: Double, bottom: Double) -> Double
-    ensures { (result.high, result.low) ≡ specs.estimate_model.quotient (top.high, top.low) (bottom.high, bottom.low) }
+fn small_tan(x: Real) -> Real
+    ensures { result ≡ specs.trig_model.small_tan x }
 {
-    let high = top.high / bottom.high;
-    let rest = (-high).mul_add(bottom.high, top.high) + (-high).mul_add(bottom.low, top.low);
-    Double::new(high, rest / bottom.high)
+    let square = x * x;
+    let fourth = square * square;
+    let lower = square.mul_add(0.13333333333336747, 0.33333333333333326);
+    let lower = fourth.mul_add(
+        square.mul_add(0.02186948899546359, 0.053968253962622344),
+        lower,
+    );
+    let upper = square.mul_add(0.0035926893550446686, 0.008863214559087866);
+    let upper = fourth.mul_add(
+        square.mul_add(0.0006624066631718744, 0.0014471096778425638),
+        upper,
+    );
+    (square * x).mul_add((fourth * fourth).mul_add(upper, lower), x)
+}
+
+/// An angle as a number of steps of pi / 64, of which only the low 7 bits count, and a rest of about half a step
+/// at most. The rest's parts may overlap.
+#[derive(Clone, Copy)]
+pub(super) struct Split {
+    pub(super) steps: u64,
+    pub(super) rest: Double,
+}
+
+/// Where the mark's sine or cosine is 0, the result is as small as the rest. Below this size, 2^-15, two floats
+/// then hold too little of pi.
+pub(super) const CLOSE: Real = 3.0517578125e-5;
+
+#[inline(always)]
+fn split(size: f64) -> Split
+    ensures { (result.steps, (result.rest.high, result.rest.low)) ≡ specs.trig_model.split size }
+{
+    if size < 1e8 {
+        let angle = nearest_mark(MaybeNan::new(size));
+        if abs(angle.rest.high) >= CLOSE || angle.steps % 32 != 0 {
+            return angle;
+        }
+    }
+    let (turns, rest) = reduce(size);
+    split_further(wrapping_mul(turns, 32), rest)
+}
+
+/// `x` is below 10^8 in size. The rest's high part is exact.
+#[inline]
+pub(super) fn nearest_mark(x: Real) -> Split
+    ensures { specs.f64.NotNan x → (result.steps, (result.rest.high, result.rest.low)) ≡ specs.trig_model.nearest_mark x }
+{
+    let shifted = x.mul_add(20.371832715762604, WHOLE);
+    let back = WHOLE - shifted;
+    Split {
+        steps: bits_of_number(shifted),
+        rest: Double::new(
+            back.mul_add(0.04908738521234052, x),
+            back * 1.9135106236677394e-18,
+        ),
+    }
+}
+
+/// `rest` is about an eighth of a turn at most.
+#[inline]
+pub(super) fn split_further(steps: u64, rest: Double) -> Split
+    ensures {
+        (result.steps, (result.rest.high, result.rest.low)) ≡ specs.trig_model.split_further steps (rest.high, rest.low)
+    }
+{
+    if abs(rest.high) >= CLOSE {
+        let more = nearest_mark(rest.high);
+        Split {
+            steps: wrapping_add(steps, more.steps),
+            rest: Double::new(more.rest.high, more.rest.low + rest.low),
+        }
+    } else {
+        Split { steps, rest }
+    }
+}
+
+/// The sine, in two parts that may overlap. If s and c are the sine and cosine of the mark, and r is the rest, it is
+/// s + c * r + s * (cos r - 1) + c * (sin r - r).
+#[inline]
+fn sine(angle: Split) -> Double
+    ensures { (result.high, result.low) ≡ specs.trig_model.sine (angle.steps, (angle.rest.high, angle.rest.low)) }
+{
+    let ((s, c), rest) = (mark(angle.steps), angle.rest);
+
+    // The last terms don't wait for the rest's low part.
+    let r = rest.high + rest.low;
+    let (rough, square) = (rest.high * rest.high, r * r);
+    let even = square.mul_add(
+        rough.mul_add(-0.001388859117542567, 0.04166666665588282),
+        -0.4999999999999989,
+    );
+    let odd = square.mul_add(
+        rough.mul_add(-0.0001984094056255432, 0.008333333332149286),
+        -0.16666666666666655,
+    );
+    let (even, odd) = (square * even, (square * r).mul_add(odd, rest.low));
+
+    // s is 0 or more than twice c * r, so `s - high` is exact.
+    let high = c.high.mul_add(rest.high, s.high);
+    let lost = c.high.mul_add(rest.high, s.high - high);
+    let lows = c.low.mul_add(rest.high, s.low);
+    Double::new(high, c.high.mul_add(odd, lost) + s.high.mul_add(even, lows))
+}
+
+/// The sine of an angle of this size with the sign of `x`. Half a turn more negates it.
+#[inline]
+fn signed_sine(size: Split, x: f64) -> Double
+    ensures {
+        (result.high, result.low) ≡ specs.trig_model.signed_sine (size.steps, (size.rest.high, size.rest.low)) x
+    }
+{
+    sine(Split {
+        steps: wrapping_add(size.steps, (x.to_bits() >> 63) * 64),
+        rest: size.rest,
+    })
+}
+
+#[inline]
+fn cosine(angle: Split) -> Double
+    ensures { (result.high, result.low) ≡ specs.trig_model.cosine (angle.steps, (angle.rest.high, angle.rest.low)) }
+{
+    sine(Split {
+        steps: wrapping_add(angle.steps, 32),
+        rest: angle.rest,
+    })
+}
+
+/// It divides the high parts, which come sooner, and mends the result by what that leaves over.
+#[inline]
+fn quotient(above: Double, below: Double) -> Real
+    ensures { result ≡ specs.trig_model.quotient (above.high, above.low) (below.high, below.low) }
+{
+    let rough = above.high / below.high;
+    let left = rough.mul_add(-below.high, above.high) + rough.mul_add(-below.low, above.low);
+    left.mul_add(MaybeNan::new(1.0) / (below.high + below.low), rough)
 }

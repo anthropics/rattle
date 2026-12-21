@@ -1,416 +1,360 @@
--- How a program with no statics of its own starts, for any inputs.
+-- If A's `or` is a loop, as `fetch_or` is on x86-64, the program in `Contended.antt` may run
+-- forever. In this fair run, B adds between every two of A's tries.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from RattleBehavior.Proofs.Arrays use array_layout, byte_value, has_array_layout, pointer_count
-from RattleDenotation.Context use Context, concrete, type_layout
-from RattleDenotation.Operations use Invocation
-from RattleDenotation.Program use Program
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes, Range, digits, end_of, overwrite, range
-from RattleLanguage.Layout use Layout, layout_of, scalar_layout
-from RattleLanguage.Layout.Scalars use int_layout, pointer_layout
-from RattleLanguage.Layout.Shapes use elements, encode_fields
-from RattleLanguage.Options use all, bind, is_some, only_if
-from RattleLanguage.Proofs.Bytes use same_type_iff
-from RattleLanguage.Syntax use Constant, Static, StaticId, Ty, scalar_constant, static_constant, u8
-from RattleLanguage.Target use max_type_size, x86_64
-from RattleLanguage.Types use array_of, scalar
-from RattleLanguage.Value use
-    Pointer, Value, Values, fits, next_value, no_provenance, no_values, ptr, to_bits, to_values,
-    uninit
-from RattleLinuxInputs.Inputs use
-    Inputs, are_possible, constants_of, input_bounds_id, input_bytes, input_bytes_id,
-    input_pointers_id, input_statics, is_string, pointers_to, read_only_array, terminated
-from RattleMachine.History use empty_history
-from RattleMachine.Machine use Starts, State, running, start
-from RattleMachine.Statics use
-    Placement, add_static, add_statics, initial_memory, position_of, value_of_constant,
-    values_of_constants
-from RattleMachine.Thread use new_thread
+from Prim.Native.Nat use bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌≤◌
+from RattleBehavior.Behavior use
+    Allows, HangingCalls, MayAsk, Shows, Snapshot, Source, at_most, is_running, refusals_in,
+    running, takes_at_most
+from RattleBehavior.Budget use Resource, usage
+from RattleBehaviorTests.Atomics use
+    Has, all_are_awake, calm, first_message, has, has_at_first, having_accessed, having_written,
+    messages_after, new_message, on_messages, once_found, performs_on_cell
+from RattleBehaviorTests.Cells use
+    Places, first_cell, first_world, four_bytes, id_of, pointer_of, second_cell
+from RattleBehaviorTests.Contended use
+    Position, Prelude, adding, after_prelude, calling, changing, contended, entering, fetching,
+    finding_flag, finding_x, loading, on, opened, opens, polling, retrying, spawning, starting,
+    storing, thread_at, trying
+from RattleBehaviorTests.Exploring use invocation_of
+from RattleBehaviorTests.OneCall use main
+from RattleDenotation.Operations use AtomicOp, atomic, atomic_load, for_frame, plain, update_if
+from RattleDenotation.Platform use calls_in
+from RattleLanguage.Bytes use digits
+from RattleLanguage.MemoryOp use find_static
+from RattleLanguage.Options use all, only_if
+from RattleLanguage.Syntax use FunctionId, acquire_release
+from RattleLanguage.Value use no_provenance
+from RattleMachine.Fairness use
+    HasTurn, MayHang, Run, access_count, in_calls, is_runnable, missed_writes, mover
+from RattleMachine.History use Message, learn
+from RattleMachine.Machine use
+    State, Step, StepBy, is_asleep, moves, performs, running, schedules, spawns, trace_of
+from RattleMachine.Thread use Thread, calls, chooses, new_thread, reserves
 from RattleMachine.World use World
-from RattleMemory.Memory use
-    Block, BlockKind, Memory, allocate, holds_static, is_clear_of, new_block, pointer_into, static
-from RattleMemory.Result use Result, assume, done, impossible, require, required, ◌>>=◌
-from RattleMemory.ThreadLocals use cleanup
-from native.Bool use eqb, leb, ltb
-from native.List use drop, get_elem?, length, length-append, length-map
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use refl, subst, subst⁻¹, ◌∙◌, ◌≡◌
+from RattleMemory.Memory use ThreadId
+from RattleMemory.Result use done, ◌>>=◌
+from RattleTrees.Node use fin
+from RattleTrees.Tree use pure
+from native.Bool use eqb, leb
+from native.List use get_elem?, set
+from std.Bool use cond, false, false≢true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, subst, subst⁻¹, ◌∙◌, ◌≡◌
 
-abbrev pub world_from : Memory → World
-world_from memory = record { memory = memory; history = empty_history; sleepers = []; trace = [] }
+abbrev with_loop : Source
+with_loop = contended loading
 
--- Nothing has happened, and `main` has no thread-local to clean up.
-abbrev pub IsFresh : World → Type 0
-IsFresh world =
-    (world_from world.memory ≡ world)
-    × ((id : ℕ) → none ≡ bind (get_elem? world.memory id) (cleanup 0 id))
-
-abbrev pub IsFirst : Invocation → State → Type 0
-IsFirst main state = (world : World) × (running [ new_thread main ] world ≡ state) × IsFresh world
-
-abbrev pub apart : Placement x86_64
-apart = record {
-  of_static = λ id. 64 * id;
-  of_nans = λ _. 0;
-  of_function = λ _ _. (0, omega);
-  of_table = λ _ _. (0, omega);
+abbrev places : Places
+places = record {
+  address = λ cell. 8 + 4 * id_of cell;
+  is_aligned = elim [ first_cell ↦ refl | _ ↦ refl ];
 }
 
-data IsSound {A : Type 0} (Holds : A → Type 0) : Result A → Type 0 where
-  never_happens : IsSound Holds impossible
-  gives : {it : A} → Holds it → IsSound Holds (done it)
+abbrev placed : FunctionId → Position → Thread
+placed = thread_at places loading
 
-and_then :
-    {A B : Type 0} {First : A → Type 0} {Second : B → Type 0} {first : Result A}
-    (rest : A → Result B)
-    → IsSound First first
-    → ((it : A) → First it → IsSound Second (rest it))
-    → IsSound Second (first >>= rest)
-and_then _ never_happens _ = never_happens
-and_then _ (gives holds) next = next _ holds
+-- What a load gives after a store of `n`.
+abbrev low_word : ℕ → ℕ
+low_word n =
+    n % 256
+    + 256
+      * (n / 256 % 256 + 256 * (n / 256 / 256 % 256 + 256 * (n / 256 / 256 / 256 % 256 + 256 * 0)))
 
-assuming_all : (Holds : Memory → Type 0) (a b c : Bool) (it : Pointer × Memory)
-    → (a ≡ true → b ≡ true → Holds it.1)
-    → IsSound Holds (
-        (assume a >>= λ _. assume b >>= λ _. assume c >>= λ _. done it)
-        >>= λ (own : Pointer × Memory). done own.1)
-assuming_all _ true true true _ holds = gives (holds refl refl)
-assuming_all _ _ _ _ _ _ = never_happens
-
-abbrev is_byte : ℕ → Bool
-is_byte n = ltb n 256
-
-with_string : (rest after string : List ℕ)
-    → is_string string ≡ true
-    → all is_byte (rest ++ after) ≡ true
-    → all is_byte ((string ++ 0 ∷ rest) ++ after) ≡ true
-with_string _ _ [] _ later = later
-with_string rest after (first ∷ string) each later =
-    let is_one : is_byte first ≡ true = grind_qf only each in
-    λ i. is_one i && with_string rest after string (grind_qf only each) later i
-
-with_strings : (others : List (List ℕ)) (after : List ℕ) (strings : List (List ℕ))
-    → all is_string (strings ++ others) ≡ true
-    → (all is_string others ≡ true → all is_byte after ≡ true)
-    → all is_byte (terminated strings ++ after) ≡ true
-with_strings _ _ [] each later = later each
-with_strings others after (first ∷ rest) each later =
-    with_string (terminated rest) after first (grind_qf only each)
-      (with_strings others after rest (grind_qf only each) later)
-
-are_bytes : (inputs : Inputs)
-    → all is_string (inputs.arguments ++ inputs.environment) ≡ true
-    → all is_byte (input_bytes inputs) ≡ true
-are_bytes inputs are_strings =
-    with_strings inputs.environment (terminated inputs.environment) inputs.arguments are_strings
-      λ each.
-        rw (append-nil (terminated inputs.environment)) at (
-          with_strings [] [] inputs.environment (rw (append-nil inputs.environment) each) λ _. refl)
-
-abbrev block_for : BlockKind → Range → Bytes → Block
-block_for kind addresses bytes =
-    record (new_block kind addresses (overwrite addresses bytes λ _. uninit)) { writable = false }
-
-places : (kind : BlockKind) (addresses : Range) (align : ℕ) (memory : Memory) (found : Option Bytes)
-    → is_some found ≡ true
-    → IsSound
-        (λ (it : Memory).
-          (bytes : Bytes) × (memory ++ [ block_for kind addresses bytes ] ≡ it)
-          × ((0 < addresses.start) × (end_of addresses < 2 ^ 64)))
-        (required found >>= λ bytes.
-          allocate x86_64 (block_for kind addresses bytes) align memory
-          >>= λ (it : Pointer × Memory). done it.1)
-places _ _ _ _ none never = cc only never
-places kind addresses align memory (some bytes) _ =
-    assuming_all _ (ltb 0 addresses.start && eqb (addresses.start % align) 0)
-      (ltb (end_of addresses) (2 ^ 64)) (all (is_clear_of addresses) memory)
-      (pointer_into (length memory) addresses.start, memory ++ [ block_for kind addresses bytes ])
-      λ is_above is_below. (bytes, refl, grind_qf only (is_above, is_below))
-
-fewer_strings : (strings : List (List ℕ)) → length strings ≤ length (terminated strings)
-fewer_strings [] = omega only
-fewer_strings (first ∷ rest) =
-    omega only (fewer_strings rest, length-append first (0 ∷ terminated rest))
-
-abbrev pub no_inputs : Inputs
-no_inputs = record { arguments = []; environment = [] }
-
-abbrev pub as_usual : Program → Inputs → Program
-as_usual it inputs = record it {
-  statics = input_statics inputs;
-  declarations.target = x86_64;
-  declarations.limits.max_type_depth = 128;
-}
-
-mod _ (any_program : Program) (inputs : Inputs) (placement : Placement x86_64)
-    (is_possible : are_possible inputs ≡ true) where
-  abbrev program : Program
-  program = as_usual any_program inputs
-
-  abbrev context : Context
-  context = record { declarations = program.declarations; environment = [] }
-
-  abbrev count : ℕ
-  count = length (input_bytes inputs)
-
-  abbrev middle : ℕ
-  middle = length (terminated inputs.arguments)
-
-  abbrev text : List Constant
-  text = map (scalar_constant (Ty.int u8)) (input_bytes inputs)
-
-  abbrev argv : List Constant
-  argv = pointers_to 0 inputs.arguments
-
-  abbrev envp : List Constant
-  envp = pointers_to middle inputs.environment
-
-  abbrev bounds : List Constant
-  bounds =
-      map (static_constant input_bytes_id) [ 0, middle, count ]
-      ++ map (static_constant input_pointers_id) [ 0, 8 * length argv, 8 * length (argv ++ envp) ]
-
-  sizes :
-      (length text ≡ count)
-      × (count < 2 ^ 31)
-      × (count ≡ middle + length (terminated inputs.environment))
-      × (length argv ≤ length (argv ++ envp))
-      × (length (argv ++ envp) ≤ count + 2)
-  sizes =
-      let is_small : count < 2 ^ 31 = grind_qf only is_possible in
-      omega only (is_small, length-map (input_bytes inputs) (scalar_constant (Ty.int u8)),
-        length-append (terminated inputs.arguments) (terminated inputs.environment),
-        length-append argv envp, pointer_count 0 inputs.arguments,
-        pointer_count middle inputs.environment, fewer_strings inputs.arguments,
-        fewer_strings inputs.environment)
-
-  abbrev IsLow : StaticId → (size : ℕ) → Type 0
-  IsLow id size = (0 < placement.of_static id) × (placement.of_static id + size < 2 ^ 64)
-
-  abbrev Filling : Type 0
-  Filling = Static → Context → Layout → Option Bytes
-
-  abbrev initial_bytes : Filling
-  initial_bytes item own layout =
-      bind (value_of_constant program placement item.id own item.initial)
-        (layout.encode (placement.of_nans item.id))
-
-  mod _ (id : StaticId) (element : Ty) (one : Layout) where
-    abbrev Fills : Filling → List Constant → Type 0
-    Fills contents constants =
-        is_some (
-          contents (read_only_array id element constants) context
-            (array_layout x86_64 element one (length constants)))
-        ≡ true
-
-    adds : (contents : Filling) (constants : List Constant) (memory : Memory)
-        → concrete context element ≡ some (scalar element)
-        → scalar_layout x86_64 element ≡ some one
-        → all (λ old. not (holds_static id old)) memory ≡ true
-        → length constants * one.size < 2 ^ 40
-        → Fills contents constants
-        → let size = length constants * one.size in
-          IsSound
-            (λ (it : Memory).
-              (bytes : Bytes) × (memory
-                  ++ [ block_for (static id) (range (placement.of_static id) size) bytes ]
-                ≡ it)
-              × IsLow id size)
-            (add_static program placement contents (read_only_array id element constants) memory)
-    adds contents constants memory is_scalar has_one is_new is_short fills =
-        let item = read_only_array id element constants in
-        let whole = array_layout x86_64 element one (length constants) in
-        let filling = λ (layout : Layout). required (contents item context layout) >>= λ bytes.
-        allocate x86_64 (block_for (static id) (range (placement.of_static id) layout.size) bytes)
-          layout.align memory
-        >>= λ (it : Pointer × Memory). Result.done it.1 in
-        let is_small : leb (length constants * one.size) (max_type_size x86_64) ≡ true =
-          grind_qf only is_short in
-        let has_layout : type_layout context item.type ≡ some whole =
-          (λ i.
-            bind (bind (is_scalar i) λ own. some (array_of own (length constants)))
-              (layout_of program.declarations))
-          ∙ has_array_layout program.declarations element one (length constants) has_one
-          ∙ λ i. only_if (is_small i) whole in
-        let same : add_static program placement contents item memory ≡ filling whole =
-          λ i. require (is_new i) >>= λ _. required (has_layout i) >>= filling in
-        subst⁻¹ (IsSound _) same (
-          places (static id) (range (placement.of_static id) whole.size) one.align memory
-            (contents item context whole) fills)
-
-    abbrev Encodes : Constant → Type 0
-    Encodes constant =
-        (value : Value) × (bytes : Bytes) × (value_of_constant program placement id context constant
-          ≡ some value)
-        × ((nans : ℕ) → one.encode nans value ≡ some bytes)
-
-    abbrev AllEncode : List Constant → Type 0
-    AllEncode [] = Unit
-    AllEncode (first ∷ rest) = Encodes first × AllEncode rest
-
-    both_encode :
-        (left right : List Constant) → AllEncode left → AllEncode right → AllEncode (left ++ right)
-    both_encode [] _ _ later = later
-    both_encode (_ ∷ rest) right each later = (each.0, both_encode rest right each.1 later)
-
-    has_fields : (nans offset : ℕ) (constants : List Constant)
-        → AllEncode constants
-        → (values : Values) × (bytes : Bytes) × (values_of_constants program placement id context
-              (constants_of constants)
-            ≡ some values)
-          × (encode_fields nans (elements one offset (length constants)) values ≡ some bytes)
-    has_fields _ _ [] _ = (no_values, λ _. uninit, refl, refl)
-    has_fields nans offset (_ ∷ rest) ((value, first, has_value, has_first), others) =
-        let (values, later, has_values, has_later) =
-          has_fields nans (offset + one.size) rest others in
-        (next_value value values, overwrite (range offset one.size) first later,
-          λ i. bind (has_value i) λ a. bind (has_values i) λ b. some (next_value a b),
-          λ i.
-            bind (has_first (nans / 256 ^ offset) i)
-              λ a. bind (has_later i) λ b. some (overwrite (range offset one.size) a b))
-
-    fills : (constants : List Constant)
-        → concrete context element ≡ some (scalar element)
-        → AllEncode constants
-        → Fills initial_bytes constants
-    fills constants is_scalar each =
-        let type = array_of (scalar element) (length constants) in
-        let nans = placement.of_nans id in
-        let (_, _, has_values, has_bytes) = has_fields nans 0 constants each in
-        (λ i. is_some (
-          bind
-            (bind (bind (is_scalar i) λ it. some (array_of it (length constants)))
-              λ own. bind (has_values i) λ fields. some (Value.aggregate own 0 fields))
-            ((array_layout x86_64 element one (length constants)).encode nans)))
-        ∙ λ i.
-            is_some {A = Bytes}
-              (cond ((same_type_iff type type).1 refl i) (bind (has_bytes i) some) none)
-
-  bytes_encode : (numbers : List ℕ)
-      → all is_byte numbers ≡ true
-      → AllEncode input_bytes_id
-          (Ty.int u8)
-          (int_layout x86_64 u8)
-          (map (scalar_constant (Ty.int u8)) numbers)
-  bytes_encode [] _ = tt
-  bytes_encode (n ∷ rest) each =
-      let is_one : ltb n 256 ≡ true = grind_qf only each in
-      let in_range : fits u8 (pos n) ≡ true = grind_qf only each in
-      let bytes = digits (to_bits u8 (pos n)) no_provenance in
-      ((Value.int u8 (pos n), bytes,
-          byte_value program placement input_bytes_id context n ∙ λ i.
-            only_if (is_one i) (Value.int u8 (pos n)),
-          λ _ i. only_if (in_range i) bytes),
-        bytes_encode rest (grind_qf only each))
-
-  points : (id : StaticId) (element : Ty) (least : ℕ) (into : StaticId) (block offset : ℕ)
-      → position_of into program.statics ≡ some block
-      → (least ≤ 1) × IsLow into offset
-      → Encodes id element (pointer_layout x86_64 least) (static_constant into offset)
-  points _ _ least into block offset found is_low =
-      let it = pointer_into block (placement.of_static into + offset) in
-      let passes : leb least it.address && ltb it.address (256 ^ 8) ≡ true = grind_qf only is_low in
-      (ptr it, digits it.address it.provenance,
-        λ i. bind (found i) λ own. some (ptr (pointer_into own it.address)),
-        λ _ i. only_if (passes i) (digits it.address it.provenance))
-
-  pointers_encode : (offset : ℕ) (strings : List (List ℕ))
-      → IsLow input_bytes_id (offset + length (terminated strings))
-      → AllEncode input_pointers_id Ty.raw_pointer
-          (pointer_layout x86_64 0)
-          (pointers_to offset strings)
-  pointers_encode _ [] _ = ((ptr (record { address = 0; provenance = no_provenance }),
-        digits 0 no_provenance, refl, λ _. refl),
-      tt)
-  pointers_encode offset (first ∷ rest) is_low =
-      (points input_pointers_id Ty.raw_pointer 0 input_bytes_id 0 offset refl (omega only is_low),
-        pointers_encode (offset + length first + 1) rest
-          (omega only (is_low, length-append first (0 ∷ terminated rest))))
-
-  abbrev AreLow : Type 0
-  AreLow =
-      IsLow input_bytes_id (length text * 1) × IsLow input_pointers_id (length (argv ++ envp) * 8)
-
-  bounds_encode : AreLow → AllEncode input_bounds_id Ty.non_null (pointer_layout x86_64 1) bounds
-  bounds_encode low =
-      let to = points input_bounds_id Ty.non_null 1 in
-      (to input_bytes_id 0 0 refl (omega only (low, sizes)),
-        (to input_bytes_id 0 middle refl (omega only (low, sizes)),
-        (to input_bytes_id 0 count refl (omega only (low, sizes)),
-        (to input_pointers_id 1 0 refl (omega only (low, sizes)),
-        (to input_pointers_id 1 (8 * length argv) refl (omega only (low, sizes)),
-        (to input_pointers_id 1 (8 * length (argv ++ envp)) refl (omega only (low, sizes)), tt))))))
-
-  abbrev Fresh : Memory → Type 0
-  Fresh memory = IsFresh (world_from memory)
-
-  one_pass : (contents : Filling)
-      → Fills input_bytes_id (Ty.int u8) (int_layout x86_64 u8) contents text
-      → (IsLow input_bytes_id (length text * 1)
-          → Fills input_pointers_id Ty.raw_pointer
-              (pointer_layout x86_64 0)
-              contents
-              (argv ++ envp))
-      → (AreLow → Fills input_bounds_id Ty.non_null (pointer_layout x86_64 1) contents bounds)
-      → IsSound Fresh (add_statics program placement contents program.statics [])
-  one_pass contents has_text has_pointers has_bounds =
-      let after =
-        λ (added : ℕ). add_statics program placement contents (drop added program.statics) in
-      let block = λ (id size : ℕ). block_for (static id) (range (placement.of_static id) size) in
-      and_then (after 1)
-        (adds input_bytes_id (Ty.int u8) (int_layout x86_64 u8) contents text [] refl refl refl
-          (omega only sizes) has_text)
-        λ _ (a, is_first, low).
-          let first = block input_bytes_id (length text * 1) a in
-          subst (λ it. IsSound Fresh (after 1 it)) is_first
-            (and_then (after 2)
-              (adds input_pointers_id Ty.raw_pointer (pointer_layout x86_64 0) contents
-                (argv ++ envp) [ first ] refl refl refl (omega only sizes) (has_pointers low))
-              λ _ (b, is_second, also_low).
-                let second = block input_pointers_id (length (argv ++ envp) * 8) b in
-                subst (λ it. IsSound Fresh (after 2 it)) is_second
-                  (and_then done
-                    (adds input_bounds_id Ty.non_null (pointer_layout x86_64 1) contents bounds
-                      [ first, second ] refl refl refl (omega only) (has_bounds (low, also_low)))
-                    λ _ (_, is_last, _). gives (
-                      subst Fresh is_last (refl,
-                        elim [
-                          | zero ↦ refl
-                          | suc zero ↦ refl
-                          | suc (suc zero) ↦ refl
-                          | suc (suc (suc _)) ↦ refl
-                        ]))))
-
-  loads : IsSound Fresh (initial_memory program placement)
-  loads =
-      and_then (λ _. add_statics program placement initial_bytes program.statics [])
-        (one_pass (λ _ _ _. some λ _. uninit) refl (λ _. refl) λ _. refl)
-        λ _ _.
-          one_pass initial_bytes
-            (fills input_bytes_id (Ty.int u8) (int_layout x86_64 u8) text refl
-              (bytes_encode (input_bytes inputs) (are_bytes inputs (grind_qf only is_possible))))
-            (λ low.
-              fills input_pointers_id Ty.raw_pointer (pointer_layout x86_64 0) (argv ++ envp) refl (
-                both_encode input_pointers_id Ty.raw_pointer (pointer_layout x86_64 0) argv envp
-                  (pointers_encode 0 inputs.arguments (omega only (low, sizes)))
-                  (pointers_encode middle inputs.environment (omega only (low, sizes)))))
-            λ low.
-              fills input_bounds_id Ty.non_null (pointer_layout x86_64 1) bounds refl
-                (bounds_encode low)
-
-pub starts_fresh : (program : Program) (inputs : Inputs)
-    → are_possible inputs ≡ true
-    → (main : Invocation) (first : State) → Starts (as_usual program inputs) main first
-    → IsFirst main first
-starts_fresh program inputs is_possible main first (placement, starts) =
-    by_memory (loads program inputs placement is_possible) starts
+has_changed : (expected : ℕ) → eqb (low_word (expected + 2)) expected ≡ false
+has_changed expected = by_low_byte _
   where
-    by_memory : {found : Result Memory}
-        → IsSound (λ memory. IsFresh (world_from memory)) found
-        → start main found ≡ some first
-        → IsFirst main first
-    by_memory never_happens never = absurd (none-ne-some first never)
-    by_memory (gives {it} is_fresh) same = (world_from it, some-injective _ first same, is_fresh)
+    by_low_byte : (rest : ℕ) → eqb ((expected + 2) % 256 + 256 * rest) expected ≡ false
+    by_low_byte rest = grind_qf
+
+-- The latest store to `x` was of `n`, and there has been none to `done`.
+data Holding (n : ℕ) (world : World) : Type 0 where
+  holding : (newest : Message) (older : List Message)
+      → Has places
+          (record newest { bytes = four_bytes (digits n no_provenance) } ∷ older)
+          [ first_message ]
+          [] world
+      → Holding n world
+
+is_calm : {n : ℕ} {world : World}
+    → Holding n world
+    → ((id : ThreadId) → is_asleep world id ≡ false) × ([] ≡ world.trace)
+is_calm (holding _ _ it) = all_are_awake places it
+
+-- ## The schedule
+
+data Phase : Type 0 where
+  b_starts a_starts : Prelude → Phase
+  b_spawns a_loads b_polls b_adds a_tries a_retries : Phase
+
+abbrev next_phase : Phase → Phase
+next_phase (b_starts calling) = b_starts entering
+next_phase (b_starts entering) = b_starts finding_x
+next_phase (b_starts finding_x) = b_starts finding_flag
+next_phase (b_starts finding_flag) = b_spawns
+next_phase b_spawns = a_starts calling
+next_phase (a_starts calling) = a_starts entering
+next_phase (a_starts entering) = a_starts finding_x
+next_phase (a_starts finding_x) = a_starts finding_flag
+next_phase (a_starts finding_flag) = a_loads
+next_phase a_loads = b_polls
+next_phase b_polls = b_adds
+next_phase b_adds = a_tries
+next_phase a_tries = a_retries
+next_phase a_retries = b_polls
+
+abbrev whose_turn : Phase → ThreadId
+whose_turn (a_starts _) = 1
+whose_turn a_loads = 1
+whose_turn a_tries = 1
+whose_turn a_retries = 1
+whose_turn _ = 0
+
+abbrev phase_at : (time : ℕ) → Phase
+phase_at zero = b_starts calling
+phase_at (suc time) = next_phase (phase_at time)
+
+abbrev threads_in : Phase → (n : ℕ) → List Thread
+threads_in (b_starts stage) _ = [ placed 0 (starting stage) ]
+threads_in b_spawns _ = [ placed 0 (on spawning) ]
+threads_in (a_starts stage) _ = [ placed 0 (on polling), placed 1 (starting stage) ]
+threads_in a_loads _ = [ placed 0 (on polling), placed 1 (on loading) ]
+threads_in b_polls n = [ placed 0 (on polling), placed 1 (on (trying (low_word n))) ]
+threads_in b_adds n = [ placed 0 (on adding), placed 1 (on (trying (low_word n))) ]
+threads_in a_tries n = [ placed 0 (on polling), placed 1 (on (trying n)) ]
+threads_in a_retries n = [ placed 0 (on polling), placed 1 (on (retrying (low_word n))) ]
+
+abbrev last_stored : Phase → (n : ℕ) → ℕ
+last_stored a_tries n = n + 2
+last_stored _ n = n
+
+data IsIn (phase : Phase) : State → Type 0 where
+  is_in : (n : ℕ) {world : World}
+      → Holding (last_stored phase n) world
+      → IsIn phase (running (threads_in phase n) world)
+
+-- ## Its steps
+
+-- A step of that thread which passes over no write.
+record Turn (me : ThreadId) (then : Phase) (now : State) : Type 0 where
+  after : State
+  step : Step with_loop.program now after
+  lands : IsIn then after
+  has_moved : (thread : Thread) × (mover step ≡ some (me, thread))
+  misses_nothing : missed_writes step ≡ []
+
+mod _ {threads : List Thread} {world : World} {me : ThreadId} (position : Position)
+    (facts : (get_elem? threads me ≡ some (placed me position))
+      × (is_asleep world me ≡ false)) where
+  abbrev scheduled : {after : State}
+      → StepBy with_loop.program threads world me (opened places loading me position) after
+      → Step with_loop.program (running threads world) after
+  scheduled =
+      schedules threads world me (opened places loading me position)
+        (facts.0 ∙ ap some (opens places loading me position)) facts.1
+
+  takes :
+      {then : Phase} {after : State}
+      (move : StepBy with_loop.program threads world me (opened places loading me position) after)
+      → missed_writes (scheduled move) ≡ []
+      → IsIn then after
+      → Turn me then (running threads world)
+  takes {after} move misses_nothing lands = record {
+    after = after;
+    step = scheduled move;
+    lands = lands;
+    has_moved = (_, refl);
+    misses_nothing = misses_nothing;
+  }
+
+starts_up :
+    {threads : List Thread} {world : World} {then : Phase} {n : ℕ} (me : ThreadId) (stage : Prelude)
+    → get_elem? threads me ≡ some (placed me (starting stage))
+    → Holding n world
+    → IsIn then (running (set threads me (placed me (after_prelude loading me stage))) world)
+    → Turn me then (running threads world)
+starts_up me calling found it =
+    takes (starting calling) (found, (is_calm it).0 me) (moves (calls (invocation_of me) pure []))
+      refl
+starts_up me entering found it =
+    takes (starting entering) (found, (is_calm it).0 me) (moves (reserves for_frame _ [ pure ]))
+      refl
+starts_up _ finding_x found (holding _ _ (has scene _ _)) =
+    takes (starting finding_x) (found, refl)
+      (performs (plain (find_static 0)) _ [ pure ] tt (pointer_of places first_cell)
+        (calm places scene []) refl)
+      refl
+starts_up _ finding_flag found (holding _ _ (has scene _ _)) =
+    takes (starting finding_flag) (found, refl)
+      (performs (plain (find_static 1)) _ [ pure ] tt (pointer_of places second_cell)
+        (calm places scene []) refl)
+      refl
+
+next_turn :
+    (phase : Phase) {now : State} → IsIn phase now → Turn (whose_turn phase) (next_phase phase) now
+next_turn (b_starts calling) (is_in n it) = starts_up 0 calling refl it (is_in n it)
+next_turn (b_starts entering) (is_in n it) = starts_up 0 entering refl it (is_in n it)
+next_turn (b_starts finding_x) (is_in n it) = starts_up 0 finding_x refl it (is_in n it)
+next_turn (b_starts finding_flag) (is_in n it) = starts_up 0 finding_flag refl it (is_in n it)
+next_turn (a_starts calling) (is_in n it) = starts_up 1 calling refl it (is_in n it)
+next_turn (a_starts entering) (is_in n it) = starts_up 1 entering refl it (is_in n it)
+next_turn (a_starts finding_x) (is_in n it) = starts_up 1 finding_x refl it (is_in n it)
+next_turn (a_starts finding_flag) (is_in n it) = starts_up 1 finding_flag refl it (is_in n it)
+next_turn b_spawns (is_in n (holding newest older (has scene same_x same_flag))) =
+    let later = record scene {
+      history = learn 1 (scene.history.views 0) scene.history;
+      never_races = scene.never_races;
+    } in
+    takes (on spawning) (refl, refl) (spawns (invocation_of 1) _ [ pure ]) refl
+      (is_in n (holding newest older (has later same_x same_flag)))
+next_turn a_loads (is_in n (holding newest older (has scene same_x same_flag))) =
+    let found = record newest { bytes = four_bytes (digits n no_provenance) } in
+    let later = having_accessed places 1 atomic_load first_cell 0 scene found false in
+    takes (on loading) (refl, refl)
+      (performs (atomic acquire_release atomic_load (pointer_of places first_cell) 4) _ [ pure ] 0
+        found.bytes (calm places later [])
+        (performs_on_cell places 1 atomic_load first_cell 0 scene [] (found ∷ older) same_x))
+      refl (is_in n (holding newest older (has later same_x same_flag)))
+next_turn b_polls (is_in n (holding newest older (has scene same_x same_flag))) =
+    let later = having_accessed places 0 atomic_load second_cell 0 scene first_message false in
+    takes (on polling) (refl, refl)
+      (performs (atomic acquire_release atomic_load (pointer_of places second_cell) 4) _ [ pure ] 0
+        first_message.bytes (calm places later [])
+        (performs_on_cell places 0 atomic_load second_cell 0 scene [] [ first_message ] same_flag))
+      refl (is_in n (holding newest older (has later same_x same_flag)))
+next_turn b_adds (is_in n (holding newest older (has scene same_x same_flag))) =
+    let o = fetching λ old. old + 2 in
+    let found = record newest { bytes = four_bytes (digits n no_provenance) } in
+    let bytes = digits (low_word n + 2) no_provenance in
+    let new = new_message places 0 o first_cell 0 scene found bytes in
+    let later = having_written places 0 o first_cell 0 scene found bytes (new ∷ found ∷ older) in
+    let messages = messages_after places 0 o first_cell 0 scene found bytes new (found ∷ older) in
+    takes (on adding) (refl, refl)
+      (performs (atomic acquire_release o (pointer_of places first_cell) 4) _ [ pure ] 0 found.bytes
+        (calm places later [])
+        (performs_on_cell places 0 o first_cell 0 scene [] (found ∷ older) same_x))
+      refl
+      (is_in (low_word n) (
+        holding new (found ∷ older)
+          (has later (messages first_cell) (messages second_cell ∙ same_flag))))
+next_turn a_tries (is_in n (holding newest older (has scene same_x same_flag))) =
+    let wanted = digits (bit_or (low_word (n + 2)) 1) no_provenance in
+    let o : AtomicOp = update_if n (changing λ old. bit_or old 1) in
+    let found = record newest { bytes = four_bytes (digits (n + 2) no_provenance) } in
+    let later = having_accessed places 1 o first_cell 0 scene found false in
+    let fails : on_messages places 1 o first_cell 0 scene [] (found ∷ older)
+        ≡ done (found.bytes, calm places later []) =
+      λ i.
+        once_found places 1 o first_cell 0 scene [] (found ∷ older) found
+          (only_if (has_changed n i) wanted)
+        >>= λ result. done (result.0, result.1) in
+    takes (on (trying n)) (refl, refl)
+      (performs (atomic acquire_release o (pointer_of places first_cell) 4) _ [ pure ] 0 found.bytes
+        (calm places later [])
+        (performs_on_cell places 1 o first_cell 0 scene [] (found ∷ older) same_x ∙ fails))
+      refl
+      (subst⁻¹
+        (λ wins. IsIn a_retries (
+          running [ placed 0 (on polling),
+              placed 1 (on (cond wins storing (retrying (low_word (n + 2))))) ]
+            (calm places later [])))
+        (has_changed n) (is_in (n + 2) (holding newest older (has later same_x same_flag))))
+next_turn a_retries (is_in n it) =
+    takes (on (retrying (low_word n))) (refl, (is_calm it).0 1)
+      (moves (chooses (fin 0) _ [ pure ] (0, omega))) refl (is_in n it)
+
+-- ## The run
+
+abbrev state_at : (time : ℕ) → (state : State) × IsIn (phase_at time) state
+state_at zero = (running [ new_thread main ] (first_world places (digits 0 no_provenance)),
+    is_in 0 (holding first_message [] (has_at_first places)))
+state_at (suc time) =
+    let turn = next_turn (phase_at time) (state_at time).1 in (turn.after, turn.lands)
+
+abbrev turn_at :
+    (time : ℕ) → Turn (whose_turn (phase_at time)) (phase_at (suc time)) (state_at time).0
+turn_at time = next_turn (phase_at time) (state_at time).1
+
+abbrev the_run : Run with_loop.program
+the_run = record { state = λ time. (state_at time).0; step = λ time. (turn_at time).step }
+
+polls_again : (now : ℕ) → (later : ℕ) × now ≤ later × (phase_at later ≡ b_polls)
+polls_again zero = (10, omega, refl)
+polls_again (suc now) =
+    let (later, order, polls) = polls_again now in
+    (suc (suc (suc (suc later))), omega only order,
+      ap (λ phase. next_phase (next_phase (next_phase (next_phase phase)))) polls)
+
+only_two : (may_hang : MayHang) (id : ℕ) {state : State}
+    → IsIn b_polls state
+    → false ≡ is_runnable may_hang state (suc (suc id))
+only_two _ _ (is_in _ _) = refl
+
+gets_turns : (may_hang : MayHang) (id : ThreadId) (now : ℕ)
+    → (later : ℕ) × now ≤ later × HasTurn may_hang the_run id later
+gets_turns may_hang id now =
+    let (later, order, polls) = polls_again now in
+    let moves_at : (time : ℕ) (me : ThreadId)
+        → whose_turn (phase_at time) ≡ me
+        → HasTurn may_hang the_run me time =
+      λ time _ same _.
+        subst (λ me. (thread : Thread) × (mover (turn_at time).step ≡ some (me, thread))) same
+          (turn_at time).has_moved in
+    elim id as (λ me. (time : ℕ) × now ≤ time × HasTurn may_hang the_run me time) [
+      | zero ↦ (later, order, moves_at later 0 (ap whose_turn polls))
+      | suc zero ↦ (suc (suc later), omega only order,
+          moves_at (suc (suc later)) 1
+            (ap (λ phase. whose_turn (next_phase (next_phase phase))) polls))
+      | suc (suc other) ↦ (later, order,
+          λ runnable. absurd (false≢true (
+              only_two may_hang other
+                (subst (λ phase. IsIn phase (state_at later).0) polls (state_at later).1)
+              ∙ runnable)))
+    ]
+
+abbrev still_running : Snapshot
+still_running = record {
+  status = running;
+  trace = [];
+  ledger = record { asked = λ _. 0; refused_maps = λ _. 0; refused_threads = 0 };
+}
+
+looks_busy : {phase : Phase} {state : State} (earlier : Resource → ℕ)
+    → IsIn phase state
+    → Shows state running []
+      × MayAsk with_loop.config state earlier (λ _. 0)
+      × ([] ≡ trace_of state)
+looks_busy {phase} _ (is_in n {world} it) =
+    (subst⁻¹ (λ trace. Shows (running (threads_in phase n) world) running (calls_in trace))
+        (is_calm it).1 is_running,
+      λ _. omega, (is_calm it).1)
+
+starving_is_allowed : (hangs : HangingCalls) → Allows (contended loading) hangs λ _. still_running
+starving_is_allowed hangs = ∣ record {
+  run = the_run;
+  starts =
+      (record {
+        of_static = λ id. 8 + 4 * id;
+        of_nans = λ _. 0;
+        of_function = λ _ _. (0, omega);
+        of_table = λ _ _. (0, omega);
+      },
+        refl);
+  is_fair = record {
+    to_threads = gets_turns (in_calls hangs);
+    to_writes = λ now. (0,
+        λ time _.
+          ap (all λ (it : Message). leb (access_count (state_at now).0) it.access)
+            (turn_at time).misses_nothing);
+  };
+  clock = λ time. time;
+  never_goes_back = λ time. omega;
+  never_stops = λ target. (target, omega);
+  explains = λ time.
+      let (shows, may_ask, is_silent) =
+        looks_busy (usage with_loop.config the_run time) (state_at time).1 in
+      (shows, may_ask, λ has_size. omega only (ap (refusals_in has_size λ _. false) is_silent),
+        λ most.
+          omega only
+            (ap (refusals_in (at_most most) (takes_at_most with_loop.config most)) is_silent));
+} ∣₁

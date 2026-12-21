@@ -1,7 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A sketch of the same with a hole inside the tuple.
+-- A sketch of the same: a hole inside the tuple. Guards against a refusal.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -9,17 +9,28 @@ data ℕ : Type 0 where
 data Eq (A : Type 0) (a : A) : A → Type 0 where
   rfl : Eq A a a
 
-abbrev sel : ℕ → ℕ → ℕ
-sel zero a = suc a
-sel (suc m) a = zero
+dd : ℕ → ℕ
+dd n = n
 
-data W (n : ℕ) : Type 0 where
-  wc : W n
+abbrev idn : ℕ → ℕ
+idn n = n
 
-abbrev R : (n : ℕ) → W n → Type 0
-R n wc = ℕ × ℕ
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev f : (n : ℕ) → (w : W n) → R n w → ℕ → R n w
-f zero w d k = d
-f (suc a) w d zero = d
-f (suc a) w d (suc k) = let m : ℕ = _ in let r : ℕ = (f (sel m a) ? (suc zero, zero) k).0 in let e : Eq ℕ m zero = rfl in d
+abbrev idw : {A : Type 0} → ℕ → A → A
+idw zero x = x
+idw (suc n) x = x
+
+abbrev T : ℕ → Type 0
+T zero = ℕ × ℕ
+T (suc n) = ℕ × ℕ
+
+data M (c : ℕ) : Type 0 where
+  mm : T c → ℕ → M c
+
+abbrev f : (c : ℕ) → M c → ℕ → ℕ
+f zero p w = w
+f (suc c) (mm x zero) w = w
+f (suc c) (mm x (suc k)) w = let z0 : ℕ = unfold dd in zero in let m : ℕ = _ in f m (mm (? , zero) k) (let e : Eq ℕ m (suc c) = rfl in w)

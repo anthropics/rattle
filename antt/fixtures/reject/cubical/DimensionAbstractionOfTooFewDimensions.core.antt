@@ -1,8 +1,10 @@
--- expect: reject [ExpectedPath] bad
+-- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- "the type it is checked against says how many make one cube" (docs/kernel/extension-types.md §2): here one layer for two.
--- ExpectedPath: "`⟨i⟩ t` against, something that is not an extension type, or one of another arity" (docs/kernel/interface.md).
+-- 𝕀, 𝔽 and [φ] are binder sorts, not types (docs/kernel/core.md): what they classify has a grammar of its own,
+-- "and none can be `let`-bound (`let` and `the` take a type or pretype `K`)".
+-- Here: a dimension variable, bound by a `let` at 𝕀.
+-- Twin: accept/cubical/ProofVariableLetBoundTwin.core.antt.
 
-bad : (A : Type 0) (a : A) → Ext (i j. A) []
-bad = λ A a. ⟨i⟩ a
+bad : 𝕀 → Type 1
+bad = λ (i : 𝕀). let k : 𝕀 = i in Type 0

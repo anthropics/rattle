@@ -2,83 +2,109 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod WithStart {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌
-from Rattle.assembler.specs.Assembler use Contains, Meets
-from Rattle.object.specs.Code use Code
-from Rattle.object.specs.Object use Definition
+mod Thread {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Spawn
+from Prim.Native.Nat use ◌-◌
+from Rattle.assembler.specs.Assembler use Appends, When
+from Rattle.assembler.specs.Lemmas.Appends use appends_nothing, with_label, ◌▸◌
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.runtime.crate.needs {𝓁} as goal
-from Rattle.runtime.specs.Lemmas.Lists use any_back, any_front
-from Rattle.runtime.specs.Object use
-    HasAllowedCalls, IsCall, IsReport, breakpoint, ignore_action, routine_for, wanted_by
-from RattleLemmas.Proofs.Rules use elements
-from RattleLinux.Proofs use call_table
-from RattleLinux.SystemCalls use allowed
-from native.List use get_or
-from std.Bool use Bool
-from std.List use List, ◌++◌
-from std.Path use refl
+from Rattle.runtime.specs.Launch use StartCode
+from Rattle.runtime.specs.Routines use FillsTables
+from Rattle.runtime.specs.Vdso use RecordsClock
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
 
-contains_itself : (code : Code) → Meets code (Contains code)
-contains_itself _ _ base loaded = record {
-  offset = λ _. 0;
-  has_label = λ _. omega only loaded.is_inside;
-  to = base;
-  meets = loaded;
-}
+pub thread-end_child-returns-clause-appends : goal.thread-end_child-returns-clause-appends-goal
+thread-end_child-returns-clause-appends known =
+    with_label _ known.label-to_not_left.result known.new_label-not_left.ensures.appends (
+      with_label _ known.label-to_gone.result known.new_label-gone.ensures.appends (
+        (known.find_size.ensures.appends)
+        ▸ known.find_stack_end.ensures.appends
+        ▸ known.emit.ensures.appends
+        ▸ known.jump.ensures.appends
+        ▸ known.offer.ensures.appends
+        ▸ known.offer-2.ensures.appends
+        ▸ (rw (← known.label-to_not_left.ensures.value) at known.bind.ensures.appends)
+        ▸ known.emit-2.ensures.appends
+        ▸ known.unmap.ensures.appends
+        ▸ (rw (← known.label-to_gone.ensures.value) at known.bind-2.ensures.appends)
+        ▸ known.emit-3.ensures.appends
+        ▸ known.call.ensures.appends))
 
-after_others : (wanted : ℕ → Bool) (first calls : List Definition)
-    → HasAllowedCalls wanted calls
-    → HasAllowedCalls wanted (first ++ calls)
-after_others _ first calls each k default inside is_wanted =
-    any_back (IsCall (routine_for (get_or allowed k default))) first calls
-      (each k default inside is_wanted)
+pub thread-fill_in_pointers-returns-clause-appends :
+    goal.thread-fill_in_pointers-returns-clause-appends-goal
+thread-fill_in_pointers-returns-clause-appends known =
+    with_label _ known.label_here-next.result appends_nothing (
+      with_label _ known.label-to_done.result known.new_label-done.ensures.appends (
+        known.load_marker.ensures.appends
+        ▸ known.load_marker-2.ensures.appends
+        ▸ known.load_marker-3.ensures.appends
+        ▸ known.label_here-next.ensures.appends
+        ▸ known.emit.ensures.appends
+        ▸ known.jump.ensures.appends
+        ▸ known.fill_in_pointer.ensures.appends
+        ▸ known.emit-2.ensures.appends
+        ▸ known.jump-2.ensures.appends
+        ▸ (rw (← known.label-to_done.ensures.value) at known.bind.ensures.appends)))
 
-pub with_start-system_calls-requires : goal.with_start-system_calls-requires-goal
-unfolding call_table
-with_start-system_calls-requires known = refl
+pub thread-find_region-returns-clause-appends : goal.thread-find_region-returns-clause-appends-goal
+thread-find_region-returns-clause-appends known =
+    with_label _ known.label-to_fresh.result known.new_label-fresh.ensures.appends (
+      with_label _ known.label-to_taken.result known.new_label-taken.ensures.appends (
+        with_label _ known.label-to_found.result known.new_label-found.ensures.appends (
+          known.emit.ensures.appends
+          ▸ known.jump.ensures.appends
+          ▸ known.take.ensures.appends
+          ▸ known.jump-2.ensures.appends
+          ▸ known.take-2.ensures.appends
+          ▸ known.jump-3.ensures.appends
+          ▸ (rw (← known.label-to_taken.ensures.value) at known.bind.ensures.appends)
+          ▸ known.clear_locals.ensures.appends
+          ▸ known.emit-2.ensures.appends
+          ▸ known.jump-4.ensures.appends
+          ▸ (rw (← known.label-to_fresh.ensures.value) at known.bind-2.ensures.appends)
+          ▸ known.map_stack.ensures.appends
+          ▸ (rw (← known.label-to_found.ensures.value) at known.bind-3.ensures.appends))))
 
-pub with_start-returns : goal.with_start-returns-goal
-with_start-returns known = λ _ meets counts.
-    let first = known.vec!from_array-definitions.ensures.value 1 in
-    let report = known.report_if_wanted.result in
-    rw (known.new.ensures.value, known.append-2.ensures.elements, known.append.ensures.elements,
-        known.vec!from_array-definitions.ensures.value)
-      (record {
-        tables = known.args.tables;
-        has_page = known.requires.1;
-        ids = known.args.fills.now.ids;
-        holes = known.args.fills.now.holes;
-        start = (0, known.vec!routine.result, omega, refl, known.vec!routine.ensures.value _ meets);
-        overflow = (1, known.vec!routine-2.result, omega, refl,
-            known.vec!routine-2.ensures.value _
-              (rw known.vec!breakpoint.ensures.value (contains_itself breakpoint)));
-        map = (2, known.vec!routine-3.result, omega, refl,
-            known.vec!routine-3.ensures.value _ known.vec!map.ensures.value);
-        unmap = (3, known.vec!routine-4.result, omega, refl,
-            known.vec!routine-4.ensures.value _ known.vec!unmap.ensures.value);
-        spawn = (4, known.vec!routine-5.result, omega, refl,
-            known.vec!routine-5.ensures.value _ known.vec!spawn.ensures.value);
-        wait = (5, known.vec!routine-6.result, omega, refl,
-            known.vec!routine-6.ensures.value _ known.vec!wait.ensures.value);
-        wake = (6, known.vec!routine-7.result, omega, refl,
-            known.vec!routine-7.ensures.value _ known.vec!wake.ensures.value);
-        action = (7, known.vec!routine-8.result, omega, refl,
-            known.vec!routine-8.ensures.value _
-              (rw known.vec!ignore_action.ensures.value (contains_itself ignore_action)));
-        panic = (8, known.vec!routine-9.result, omega, refl,
-            known.vec!routine-9.ensures.value _ known.vec!ud2.ensures.value);
-        remap = (9, known.vec!routine-10.result, omega, refl,
-            known.vec!routine-10.ensures.value _ known.vec!remap.ensures.value);
-        report = λ is_wanted.
-            any_front IsReport (first ++ report) known.system_calls.result
-              (any_back IsReport first report (known.report_if_wanted.ensures.value is_wanted));
-        calls =
-            after_others (wanted_by known.args.calls.now) (first ++ report)
-              known.system_calls.result known.system_calls.ensures.value;
-        settings = (10, known.vec!settings.result, omega, refl, known.vec!settings.ensures.value);
-        input_bounds = (11, known.vec!bounds.result, omega, refl, known.vec!bounds.ensures.value);
-        reserve_fits = known.requires.0;
-        counts_reserve = counts;
-      },
-        refl, refl)
+pub thread-run_main-returns-clause-appends : goal.thread-run_main-returns-clause-appends-goal
+thread-run_main-returns-clause-appends known =
+    known.fill_in_pointers.ensures.appends
+    ▸ known.emit.ensures.appends
+    ▸ (rw known.at.ensures.value at known.emit-2.ensures.appends)
+    ▸ known.emit-3.ensures.appends
+    ▸ known.emit-4.ensures.appends
+    ▸ known.make_tables.ensures.appends
+    ▸ known.ignore_broken_pipes.ensures.appends
+    ▸ known.refer.ensures.appends
+    ▸ known.emit-5.ensures.appends
+    ▸ known.call.ensures.appends
+
+pub thread-run_program-returns-clause-appends : goal.thread-run_program-returns-clause-appends-goal
+thread-run_program-returns-clause-appends known =
+    let looks_up : Appends known.borrow-ask_for_memory.new known.if-has_clock.asm
+        (When known.args.has_clock RecordsClock) =
+      elim known.if-has_clock.branch [
+        | inl w ↦ rw (w.asm-is, w.if-has_clock.is) w.record_clock.ensures.appends
+        | inr w ↦ rw (w.asm-is, w.if-has_clock.is) appends_nothing
+      ] in
+    with_label _ known.label-to_failed.result known.new_label-failed.ensures.appends (
+      known.ask_for_memory.ensures.appends
+      ▸ looks_up
+      ▸ known.pick_most.ensures.appends
+      ▸ known.ask_for_limit.ensures.appends
+      ▸ known.pick_sizes.ensures.appends
+      ▸ (known.claim_stack.ensures.appends)
+      ▸ known.record_settings.ensures.appends
+      ▸ (known.run_main.ensures.appends)
+      ▸ (rw (← known.label-to_failed.ensures.value) at known.bind.ensures.appends)
+      ▸ known.refer.ensures.appends)
+
+pub thread-start-returns : goal.thread-start-returns-goal
+thread-start-returns known =
+    known.finish_short.ensures.meets
+      (StartCode known.args.has_clock known.args.main known.args.stack known.args.tables
+        known.args.reserve (FillsTables known.args.fills.now.ids known.args.fills.now.holes))
+      (rw (← known.new-asm.ensures.value) (
+        known.emit.ensures.appends ▸ known.find_top.ensures.appends
+        ▸ known.record_bounds.ensures.appends ▸ known.run_program.ensures.appends))

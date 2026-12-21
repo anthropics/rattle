@@ -1,115 +1,222 @@
 // Modified by Anthropic, 2026-12-14
 
-//! An `RwLock` of a `dyn`.
+//! The macros that format. Those that print can be called only from an unconfined function.
 
-use core::object::tail::{FromSizedCell, LendCell, RefTail, Tail};
-use core::object::{DynDrop, FromSized, Table};
-use core::ops::DerefUnsized;
-use crate::fmt::{self, Absent, Debug, DynDebug, Formatter};
-use crate::lang::rust::sync::{LockResult, TryLockError, TryLockResult};
-use crate::object::cells::show_pointers;
-use crate::sync::{self, RwLockReadGuardDyn, RwLockWriteGuardDyn};
-use super::RwLock;
-
-impl<T, D: DynDrop> FromSizedCell<RwLock<T>> for RwLock<D> {
-    type Value = T;
-    type Bounds = D;
-    type Outer = ();
-
-    #[inline]
-    fn tail() -> Tail<RwLock<T>, T, D, Self, ()> {
-        unsafe { Tail::new() }
-    }
+#[macro_export]
+macro_rules! format_args {
+    ($($input:tt)*) => { &$crate::pieces_value!($($input)*) };
 }
 
-/// `&'a RwLock<dyn Trait>`
-pub struct RefRwLock<'a, D>(sync::RefRwLock<'a, D>);
-
-impl<D> Copy for RefRwLock<'_, D> {}
-
-impl<D> Clone for RefRwLock<'_, D> {
-    fn clone(&self) -> Self {
-        *self
-    }
+/// The compiler writes the body of a rule that says `builtin #`.
+///
+/// These two show their values at once. The macros below use them, since they call no `dyn`.
+#[macro_export]
+macro_rules! eager_args {
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # format_args $crate::fmt::eager };
 }
 
-impl<'a, 'b: 'a, D> DerefUnsized<'a> for RefRwLock<'b, D> {
-    type Ref = Self;
-
-    #[inline]
-    fn deref(&'a self) -> Self {
-        *self
-    }
+/// The same, with a line break at the end.
+#[macro_export]
+macro_rules! eager_args_nl {
+    () => { $crate::eager_args!("\n") };
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # format_args_nl $crate::fmt::eager };
 }
 
-unsafe impl<'a, #[may_dangle] D> LendCell<'a, D> for RwLock<D> {
-    type Ref = RefRwLock<'a, D>;
-
-    #[inline]
-    fn lend(cell: RefTail<'a, D, Self>) -> RefRwLock<'a, D> {
-        RefRwLock(sync::RwLock::<D>::lend(wrapped(cell)))
-    }
+/// These two only borrow their values, and call no `dyn` either.
+#[macro_export]
+macro_rules! pieces {
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # format_args $crate::fmt::pieces };
 }
 
-#[inline]
-fn wrapped<#[may_dangle] D>(cell: RefTail<'_, D, RwLock<D>>) -> RefTail<'_, D, sync::RwLock<D>> {
-    unsafe { cell.only_field() }
+#[macro_export]
+macro_rules! pieces_nl {
+    () => { $crate::pieces!("\n") };
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # format_args_nl $crate::fmt::pieces };
 }
 
-impl<'a, T, D: DynDrop> FromSized<&'a RwLock<T>> for RefRwLock<'a, D> {
-    type Value = T;
-    type Bounds = D;
-
-    ghost coerces = { λ _ _ _. ⊤ };
-
-    #[inline]
-    fn from_sized(source: &'a RwLock<T>, table: Table<T, D>) -> RefRwLock<'a, D> {
-        RwLock::<D>::lend(RefTail::new(source, table, <RwLock<D> as FromSizedCell<RwLock<T>>>::tail()))
-    }
+/// The same as `pieces`, but a constant if it has no hole.
+#[macro_export]
+macro_rules! pieces_value {
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # format_value $crate::fmt::pieces };
 }
 
-impl<'a, D> RefRwLock<'a, D> {
-    #[partial]
-    #[inline]
-    pub fn read(self) -> LockResult<RwLockReadGuardDyn<'a, D>> {
-        Ok(self.0.read())
-    }
-
-    #[partial]
-    pub fn try_read(self) -> TryLockResult<RwLockReadGuardDyn<'a, D>> {
-        self.0.try_read().map_err(|_| TryLockError::WouldBlock)
-    }
-
-    #[partial]
-    #[inline]
-    pub fn write(self) -> LockResult<RwLockWriteGuardDyn<'a, D>> {
-        Ok(self.0.write())
-    }
-
-    #[partial]
-    pub fn try_write(self) -> TryLockResult<RwLockWriteGuardDyn<'a, D>> {
-        self.0.try_write().map_err(|_| TryLockError::WouldBlock)
-    }
-
-    pub fn is_poisoned(self) -> bool {
-        false
-    }
-
-    pub fn clear_poison(self) {}
+#[macro_export]
+macro_rules! Debug {
+    derive() ($item:item) => { builtin # derive_debug $crate::fmt };
 }
 
-// ---- Formatting
+#[macro_export]
+macro_rules! format {
+    ($($input:tt)*) => {{
+        let text = $crate::fmt::eager::format($crate::eager_args!($($input)*));
+        text
+    }};
+}
 
-impl<D: DynDebug> Debug for RefRwLock<'_, D> {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let mut fields = f.debug_struct("RwLock");
-        match self.0.try_read() {
-            Ok(value) => fields.field("data", &value),
-            Err(_) => fields.field("data", &Absent("<locked>")),
+#[macro_export]
+macro_rules! write {
+    ($out:expr, $($input:tt)*) => { $out.write_fmt(&$crate::pieces!($($input)*)) };
+}
+
+#[macro_export]
+macro_rules! writeln {
+    ($out:expr $(, $($input:tt)*)?) => { $out.write_fmt(&$crate::pieces_nl!($($($input)*)?)) };
+}
+
+// ---- Printing
+
+#[macro_export]
+macro_rules! to_output {
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # print $crate::fmt::printing::output };
+}
+
+#[macro_export]
+macro_rules! to_output_nl {
+    () => { $crate::to_output!("\n") };
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # print_nl $crate::fmt::printing::output };
+}
+
+#[macro_export]
+macro_rules! to_error {
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # print $crate::fmt::printing::error };
+}
+
+#[macro_export]
+macro_rules! to_error_nl {
+    () => { $crate::to_error!("\n") };
+    ($template:expr $(, $argument:expr)* $(,)?) => { builtin # print_nl $crate::fmt::printing::error };
+}
+
+#[macro_export]
+macro_rules! print {
+    ($($input:tt)*) => {{ $crate::to_output!($($input)*); }};
+}
+
+#[macro_export]
+macro_rules! println {
+    ($($input:tt)*) => {{ $crate::to_output_nl!($($input)*); }};
+}
+
+#[macro_export]
+macro_rules! eprint {
+    ($($input:tt)*) => {{ $crate::to_error!($($input)*); }};
+}
+
+#[macro_export]
+macro_rules! eprintln {
+    ($($input:tt)*) => {{ $crate::to_error_nl!($($input)*); }};
+}
+
+/// Prints each expression with its value, and gives the values back.
+#[macro_export]
+macro_rules! dbg {
+    () => { $crate::eprintln!() };
+    ($value:expr $(,)?) => {
+        match $value {
+            value => {
+                $crate::eprintln!("{} = {:#?}", $crate::asserted_text!($value), &value);
+                value
+            }
+        }
+    };
+    ($($value:expr),+ $(,)?) => { ($($crate::dbg!($value),)+) };
+}
+
+// ---- Panics that print their message. `core` has silent ones.
+
+#[macro_export]
+macro_rules! panic {
+    () => { $crate::rt::panic_with("explicit panic") };
+    ($($input:tt)+) => { $crate::rt::panic($crate::eager_args!($($input)+)) };
+}
+
+#[macro_export]
+macro_rules! unreachable {
+    () => { $crate::rt::panic_with("internal error: entered unreachable code") };
+    ($($input:tt)+) => {
+        $crate::rt::panic_with_note("internal error: entered unreachable code", $crate::eager_args!($($input)+))
+    };
+}
+
+#[macro_export]
+macro_rules! todo {
+    () => { $crate::rt::panic_with("not yet implemented") };
+    ($($input:tt)+) => { $crate::rt::panic_with_note("not yet implemented", $crate::eager_args!($($input)+)) };
+}
+
+#[macro_export]
+macro_rules! unimplemented {
+    () => { $crate::rt::panic_with("not implemented") };
+    ($($input:tt)+) => { $crate::rt::panic_with_note("not implemented", $crate::eager_args!($($input)+)) };
+}
+
+#[macro_export]
+macro_rules! assert {
+    ($condition:expr $(,)?) => {
+        if $condition {} else { $crate::rt::assertion_failed($crate::asserted_text!($condition)) }
+    };
+    ($condition:expr, $($input:tt)+) => {
+        if $condition {} else { $crate::rt::panic($crate::eager_args!($($input)+)) }
+    };
+}
+
+#[macro_export]
+macro_rules! assert_eq {
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_comparison!(== "==", $left, $right)
+    };
+    ($left:expr, $right:expr, $($input:tt)+) => {
+        $crate::assert_comparison!(== "==", $left, $right, $crate::eager_args!($($input)+))
+    };
+}
+
+#[macro_export]
+macro_rules! assert_ne {
+    ($left:expr, $right:expr $(,)?) => {
+        $crate::assert_comparison!(!= "!=", $left, $right)
+    };
+    ($left:expr, $right:expr, $($input:tt)+) => {
+        $crate::assert_comparison!(!= "!=", $left, $right, $crate::eager_args!($($input)+))
+    };
+}
+
+/// These three are skipped in a `.rs` file of a crate that is built without debug assertions.
+#[macro_export]
+macro_rules! debug_assert {
+    ($($input:tt)*) => { $crate::if_debug_assertions!({ $crate::assert!($($input)*) }) };
+}
+
+#[macro_export]
+macro_rules! debug_assert_eq {
+    ($($input:tt)*) => { $crate::if_debug_assertions!({ $crate::assert_eq!($($input)*) }) };
+}
+
+#[macro_export]
+macro_rules! debug_assert_ne {
+    ($($input:tt)*) => { $crate::if_debug_assertions!({ $crate::assert_ne!($($input)*) }) };
+}
+
+/// The `match` is a statement, so that its temporaries end here in every edition.
+#[macro_export]
+macro_rules! assert_comparison {
+    ($operator:tt $text:tt, $left:expr, $right:expr, $note:expr) => {{
+        match (&$left, &$right) {
+            (left, right) => if *left $operator *right {} else {
+                $crate::rt::comparison_failed($text, &left, &right, $note)
+            },
         };
-        fields.field("poisoned", &false).finish_non_exhaustive()
-    }
+    }};
+    ($operator:tt $text:tt, $left:expr, $right:expr) => {{
+        match (&$left, &$right) {
+            (left, right) => if *left $operator *right {} else {
+                $crate::rt::plain_comparison_failed($text, &left, &right)
+            },
+        };
+    }};
 }
 
-show_pointers!(RwLock);
+/// An assertion's text, with one space wherever its tokens are apart.
+#[macro_export]
+macro_rules! asserted_text {
+    ($token:tt) => { builtin # stringify };
+}

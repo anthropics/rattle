@@ -1,1251 +1,855 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Text and comparisons under faces; the forms that no text writes (s4 §4.1, §4.8).
+//! A call's telescope, and the match of its texts against types in hand: what the match forces is taken before a blank is made.
+//!
+//! The match refuses nothing. Where it cannot tell, it stops, blanks are made, and the unifier decides.
 
-use crate::rules::of_a_term;
-use crate::unify::through_face;
-use crate::wait::{Ends, Late, On, Role, Site, Speaks, Until};
-use crate::{Called, Cx, El, Goal, Out, Res, text, told};
-use antt_tree::finding::parts::{ForTheKernel, Former};
-use antt_tree::finding::{
-    BlankOrigin, BoundaryMismatch, CannotInfer, KernelRejected, Meets, Shown, Thing, TypeMismatch,
-    Unsupported, Why,
-};
-use antt_tree::made::{Dead, NoteKind};
-use antt_tree::syntax::{Face, List, Tm as Text, TmId};
-use antt_tree::{Finding, Place};
-use antt_values::hash::Map;
+use crate::levels::UNMADE;
+use crate::unify::Pair;
+use crate::wait::Role;
+use crate::{Cx, El, Out};
+use antt_tree::Place;
+use antt_tree::finding::{BlankOrigin, Thing};
+use antt_tree::syntax::TmId;
+use antt_values::level::{FIRST_BLANK, MAX_WRITTEN, MOST_PARAMETERS};
+use antt_values::term::LEVEL;
+use antt_values::view::Sort;
 use antt_values::{
-    Binder, BlankId, FIRST_BLANK, Kind, Machine, Name, Node, Ren, Subst, Tag, Tm, Val, View,
+    BitSet, BlankId, ConId, DefId, Lenv, Level, Levels, Name, Node, Open, Scope, Tag, Tm, Val, View,
 };
-use std::rc::Rc;
 
-#[derive(Default)]
-pub struct State {
-    assumed: Vec<Assumed>,
-    carried: Vec<(u32, Carried)>,
-    /// texts under faces; with the face and the place of the note, if the visit passed the text over
-    visited: Vec<(TmId, Option<(Shown, Place, Dead)>)>,
-}
+/// After so many failed matches in one call, failures are remembered.
+const MISSES: i32 = 64;
+/// The table is emptied at this size.
+const KEPT_MISSES: usize = 1 << 17;
+/// How often the type in hand is unfolded to reach the head that the text has.
+const LAYERS: u32 = 16;
 
-impl State {
-    pub fn mark(&self) -> usize {
-        self.visited.len()
-    }
-
-    pub fn back_to(&mut self, mark: usize) {
-        self.visited.truncate(mark);
-    }
-}
-
-/// A clause that is assumed: number `branch` of `of`.
+/// What stands at a place of the telescope.
 #[derive(Clone, Copy)]
-pub struct Assumed {
-    pub outer: u32,
-    pub clause: Subst,
-    pub branch: u32,
-    pub of: u32,
-    /// the number under which the first branch was assumed
-    first: u32,
+pub enum At {
+    /// an implicit argument that is left out
+    Omitted(Name),
+    /// a part of the type that a constructor states
+    Stated,
+    Instance(Name),
+    /// an instance argument for which the match has found what the types say
+    Said(Name),
+    /// a written `_`
+    Blank(TmId),
+    Text(TmId),
+    /// a term in hand and its type
+    Have(Out, Val),
+    /// a text that was inferred: its type has still to meet the domain
+    Owed(TmId, Out, Val),
+    /// at the end of the spine: with the implicit place for whose sake it is put in
+    Proof(Option<crate::skeleton::Implicit>),
+    /// the match has found its value
+    Found,
+    Done(Tm),
 }
 
-/// A step of what a hole reports of its boundary.
 #[derive(Clone, Copy)]
-pub enum Carried {
-    /// on this face it is this partial element
-    Face(Val, Val),
-    /// `Face` in a function's clause, with the function at the clause's arguments
-    OfACase(Val, Val, Val),
-    /// what is carried so far, at an argument
-    At(Val),
-    /// what is carried so far, out of its subtype
-    Out,
-    /// what is carried so far, at the dimensions of this tuple, and the faces of this extension type there
-    Cube(Val, Val),
-    Under(Subst),
+pub struct Slot {
+    pub dom: Tm,
+    pub is: At,
+    /// the application up to the argument that is written here or next
+    pub at: Place,
+    /// the argument is given by its binder's name
+    pub by_name: bool,
+    /// it was found applied, or where unfolding would meet it so, and is written so
+    pub applied: bool,
+    /// of one that was found: the name that is left out, or the `_`
+    pub was: Option<Result<Name, TmId>>,
+    /// of an instance: a place that its type names, which was not known when it was last asked for
+    pub lacks: Option<u32>,
 }
 
-/// A term under a face: both as terms, the face, and the partial element.
+/// The level arguments of a constant.
 #[derive(Clone, Copy)]
-pub struct Piece {
-    pub row: [Tm; 2],
-    pub face: Val,
-    pub partial: Val,
-    /// how many in a row, up to this one, have its term
-    alike: usize,
+pub struct LevelArgs {
+    /// in place of one that is not known stands a level that nothing reads
+    pub all: Levels,
+    /// how many of the last ones the text leaves out
+    pub left_out: u32,
+    /// some parameter has a bound
+    pub bounded: bool,
+    /// they are those of a definition that is derived for the call's head
+    pub derived: bool,
 }
 
-/// What two values are that must agree on a face.
+/// A telescope, as far as the text shows its binders. Its values lie in the run's list from `base` on.
+pub struct Call {
+    pub base: usize,
+    /// where its slots begin in the run's list
+    pub first: usize,
+    pub len: usize,
+    pub cod: Tm,
+    /// holds len − 1 − p if the value at place p is not known
+    pub unknown: BitSet,
+    /// holds len − 1 − p if a later type names place p
+    pub named: BitSet,
+    /// the places at which an instance may be owed
+    pub instances: BitSet,
+    /// the places at which what stands may name a binder that a section or a short constructor takes after it
+    pub sees: BitSet,
+    pub levels: LevelArgs,
+    /// the level arguments that are not known yet
+    pub open: BitSet,
+    /// where the run's list has them, if some are not known
+    pub found: std::ops::Range<usize>,
+    /// what the texts are read under; `stale`: a level has been found since
+    pub scope: Scope,
+    pub stale: bool,
+    /// the level arguments that the text leaves out, and whether a blank has been made for one
+    pub left_out: (BitSet, bool),
+    /// how many places and levels have become known
+    pub known: u32,
+    /// rises when a level, or a place that a type names, gets a value
+    pub tells: u32,
+    /// what a walk to the goal needs, as in `named`; and the places whose domains have been read for that
+    pub walked: Option<(BitSet, BitSet)>,
+    /// the places for which a question has needed an unknown, each after those that its type names; and the levels
+    pub stand_ins: (Vec<(usize, BlankId)>, BitSet),
+    /// failed matches, counted up to `MISSES`; negative while remembering is off
+    pub misses: i32,
+    pub head: Thing,
+    pub head_at: Place,
+    /// how many blanks and level blanks there were before it
+    pub born: [u32; 2],
+    pub con: Option<ConId>,
+    /// it is short of fields, and so a function
+    pub short: bool,
+    /// the kernel finds the result's type from the term, as far as it is compared with a goal
+    pub states: bool,
+    /// how many places the parameters of the blocks around take
+    pub blocks: u32,
+}
+
+impl Call {
+    /// The index of place p under all places, and the place of an index.
+    #[inline]
+    pub fn index(&self, p: usize) -> usize {
+        self.len - 1 - p
+    }
+
+    #[inline]
+    pub fn is_known(&self, p: usize) -> bool {
+        !self.unknown.has(self.index(p))
+    }
+
+    #[inline]
+    pub fn is_named(&self, p: usize) -> bool {
+        self.named.has(self.index(p))
+    }
+}
+
+/// Where a text stands: under so many places, and so many binders of its own, which it does not name. The match opens no binder.
 #[derive(Clone, Copy)]
-pub enum Meeting {
-    /// with the level from which on no text writes the binders
-    Boundary(Meets, u32),
-    Subtype,
-    /// with the earlier part's face
-    Parts(Former, Val),
-    /// with the dimension at which the tube starts
-    Cap(Former, Val),
-    Alternatives(Val),
-    Vin,
-    CapOfAPair,
-    SidesOfAPair(Val),
-    Equivalence,
-    /// with the first reading, and the first that is another
-    Types([Tm; 2]),
-}
+struct Under(usize, u32);
 
-/// A type, as it reads in a branch.
-pub type TypeAt<'a> = &'a dyn Fn(&mut El<'_, '_>, Subst) -> Val;
-/// What a rule goes on to read, at the goal that is left.
-pub type Read<'a> = &'a mut dyn FnMut(&mut El<'_, '_>, Cx, Goal) -> Res<Out>;
+impl<'h> El<'_, 'h> {
+    pub fn slot(&self, c: &Call, p: usize) -> Slot {
+        self.calls.slots[c.first + p]
+    }
 
-impl Meeting {
-    fn refusal(
-        self,
-        el: &mut El,
-        (cx, at): (Cx, Place),
-        [face, of, got, want]: [Val; 4],
-        reason: Why,
-        waited: bool,
-    ) -> Finding {
-        use BoundaryMismatch::*;
-        let branch = |m: &mut Machine, phi| {
-            let all = Vec::from_iter(m.clauses(phi).map(|s| m.clause(s)));
-            let here = all.iter().find(|&&it| m.entails(face, it));
-            *here.filter(|_| all.len() > 1).unwrap_or(&phi)
+    pub fn slot_is(&mut self, c: &Call, p: usize, is: At) {
+        self.calls.slots[c.first + p].is = is;
+    }
+
+    pub fn value_at(&self, c: &Call, p: usize) -> Val {
+        self.calls.values[c.base + p]
+    }
+
+    pub fn know(&mut self, c: &mut Call, p: usize, v: Val) {
+        if v != Val::NONE {
+            self.calls.values[c.base + p] = v;
+        }
+        c.unknown.remove(c.index(p));
+        c.known += 1;
+        c.tells += u32::from(c.is_named(p));
+    }
+
+    /// The level parameters that a text names.
+    fn levels_in(&mut self, t: Tm) -> BitSet {
+        let terms = self.m.terms;
+        if terms.flags(t) & LEVEL == 0 {
+            return BitSet::NONE;
+        }
+        if let Some(known) = self.calls.levels_in.get(&t) {
+            return known.clone();
+        }
+        self.m.meter.probe();
+        let all = |ls: &[Level]| {
+            let named = ls.iter().flat_map(|&l| terms.level_pairs(l));
+            let parameters = named.filter(|it| it.0 < MOST_PARAMETERS);
+            BitSet::from_iter(parameters.map(|it| it.0 as usize))
         };
-        let earlier = match self {
-            Meeting::Parts(_, phi) => branch(el.m, phi),
-            _ => Val::TOP,
+        let found = match terms.node(t) {
+            Node::Type(l) => all(&[l]),
+            Node::Def(_, ls)
+            | Node::Data(_, _, ls)
+            | Node::Elim(_, _, ls, ..)
+            | Node::PathCon(_, ls)
+            | Node::Record(_, ls) => all(terms.levels(ls)),
+            Node::Moved(inner, at) => {
+                (at.iter()).fold(self.levels_in(inner), |m, &a| m.or(&self.levels_in(a)))
+            }
+            _ => (terms.kids(t)).fold(BitSet::NONE, |m, k| m.or(&self.levels_in(k.0))),
         };
-        let [face, ty] = [face, of].map(|v| el.show(cx, v));
-        let [got, want] = [got, want].map(|v| el.show_at(cx, v, of));
-        match self {
-            Meeting::Boundary(what, from) => DiffersFromTheBoundaryOfItsExtensionType {
-                unwritten: cx.depth().saturating_sub(from),
-                face,
-                what,
-                ty,
-                got,
-                want,
-                reason,
-                waited,
-            },
-            Meeting::Subtype => DiffersFromTheFacesOfItsSubtype {
-                face,
-                ty,
-                got,
-                want,
-                reason,
-                waited,
-            },
-            Meeting::Parts(former, _) => PartsDisagree {
-                former,
-                face,
-                earlier: el.show(cx, earlier),
-                ty: of.some().map(|_| ty),
-                got,
-                want,
-                reason,
-                waited,
-            },
-            Meeting::Cap(former, start) => {
-                let start = el.show(cx, start);
-                TubeDoesNotStartAtTheCap {
-                    former,
-                    face,
-                    start,
-                    ty,
-                    got,
-                    want,
-                    reason,
-                    waited,
-                }
-            }
-            Meeting::Alternatives(earlier) => {
-                let earlier = el.show(cx, earlier);
-                TextDiffersBetweenAlternatives {
-                    face,
-                    earlier,
-                    ty,
-                    got,
-                    want,
-                    reason,
-                    waited,
-                }
-            }
-            Meeting::Vin => SecondComponentOfAVin {
-                face,
-                ty,
-                want,
-                got,
-                reason,
-            },
-            Meeting::CapOfAPair => CapOfAPairAtACompositeType {
-                face,
-                ty,
-                want,
-                got,
-                reason,
-            },
-            Meeting::SidesOfAPair(earlier) => {
-                let earlier = el.show(cx, earlier);
-                SidesOfAPairAtACompositeTypeDisagree {
-                    face,
-                    earlier,
-                    ty,
-                    got,
-                    want,
-                    reason,
-                }
-            }
-            Meeting::Equivalence => {
-                let (given, of_the_type) = (got, want);
-                let it = TypeMismatch::EquivalenceOfAVprojIsAnother {
-                    ty,
-                    given,
-                    of_the_type,
-                    reason,
-                };
-                return it.at(at);
-            }
-            Meeting::Types(readings) => {
-                let [one, other] = readings.map(|t| el.show_tm(cx, t));
-                return Unsupported::TypeDiffersUnderTheFaces { one, other }.at(at);
-            }
-        }
-        .at(at)
-    }
-}
-
-impl El<'_, '_> {
-    /// The clauses of φ that can hold here.
-    #[expect(clippy::disallowed_methods, reason = "the set was made by held_of")]
-    pub fn branches(&mut self, phi: Val) -> Vec<Subst> {
-        match phi {
-            Val::TOP => vec![Subst::ID],
-            Val::BOT => Vec::new(),
-            _ => {
-                let mut all = Vec::from_iter(self.m.clauses(phi));
-                // (one that lies within another, and so says more, is no branch of its own)
-                let says = |m: &Machine, s| m.entries(s).count() + m.greatest(m.held_by(s)).count();
-                let mut less = Vec::from_iter(all.iter().map(|&s| (says(self.m, s), s)));
-                less.sort_by_key(|it| it.0);
-                all.retain(|&s| {
-                    let own = says(self.m, s);
-                    let mut others = less.iter().take_while(|it| it.0 < own);
-                    !others.any(|it| self.m.lies_within(s, it.1))
-                });
-                #[cfg(antt_second_reading)]
-                antt_matches::flip::turn(antt_matches::flip::Flip::Faces, &mut all);
-                all
-            }
-        }
+        self.m.meter.walk(found.words() as u64 - 1);
+        self.calls.levels_in.insert(t, found.clone());
+        found
     }
 
-    /// The context in branch number `branch` of `of`.
-    /// `first`: what `next_assumed` gave before the first branch.
-    pub fn assume(&mut self, cx: Cx, clause: Subst, [branch, of, first]: [usize; 3]) -> Cx {
-        if clause == Subst::ID {
-            return cx;
-        }
-        let outer = self.ambient(cx).assumed;
-        self.faces.assumed.push(Assumed {
-            outer,
-            clause,
-            branch: branch as u32,
-            of: of as u32,
-            first: first as u32,
-        });
-        let (cx, at) = (self.face(cx, clause), self.faces.assumed.len() as u32);
-        self.with_ambient(cx, |it| it.assumed = at)
-    }
-
-    /// The text beneath is read `of` times, under faces that are yet to be assumed.
-    pub fn one_reading(&mut self, cx: Cx, which: [usize; 3]) -> Cx {
-        let (outer, clause) = (self.ambient(cx).assumed, Subst::ID);
-        let [branch, of, first] = which.map(|it| it as u32);
-        self.faces.assumed.push(Assumed {
-            outer,
-            clause,
-            branch,
-            of,
-            first,
-        });
-        let at = self.faces.assumed.len() as u32;
-        self.with_ambient(cx, |it| it.assumed = at)
-    }
-
-    pub fn next_assumed(&self) -> usize {
-        self.faces.assumed.len() + 1
-    }
-
-    /// What is assumed here, the innermost first.
-    pub fn assumed(&self, cx: Cx) -> impl Iterator<Item = Assumed> {
-        let row = |at: u32| Some(self.faces.assumed[at.checked_sub(1)? as usize]);
-        std::iter::successors(row(self.ambient(cx).assumed), move |it| row(it.outer))
-    }
-
-    /// Of the outermost face around that splits: the number under which its first branch was assumed.
-    pub fn first_branch(&self, cx: Cx) -> Option<u32> {
-        Some(self.assumed(cx).filter(|it| it.of > 1).last()?.first)
-    }
-
-    /// A partial element in a branch of its face.
-    pub fn on(&mut self, partial: Val, s: Subst) -> Val {
-        let it = self.m.subst(partial, s);
-        self.m.app(it, Val::STAR)
-    }
-
-    /// A line in a branch, at a dimension that is read there too.
-    pub fn on_at(&mut self, line: Val, r: Val, s: Subst) -> Val {
-        let (line, r) = (self.m.subst(line, s), self.m.subst(r, s));
-        self.m.app(line, r)
-    }
-
-    /// Compares two values in each branch of φ. `sides` gives their type (`NONE` for two types), the value found and the value wanted.
-    pub fn agree(
-        &mut self,
-        (cx, at): (Cx, Place),
-        phi: Val,
-        what: Meeting,
-        repeated: bool,
-        sides: &mut dyn FnMut(&mut Self, Subst) -> [Val; 3],
-    ) -> Res {
-        // The kernel makes this comparison, so the sides are not built.
-        let left = repeated && self.may_leave() && self.is_all_put(cx);
-        if left && !self.wording && self.nothing_open() && !cfg!(antt_audit_comparisons) {
-            return Ok(());
-        }
-        for s in self.branches(phi) {
-            let [ty, got, want] = sides(self, s);
-            if got == want {
-                continue;
-            }
-            let all = [self.m.clause(s), ty, got, want];
-            let say = move |el: &mut El, why| what.refusal(el, (cx, at), all, why, true);
-            let late = match what {
-                Meeting::Vin | Meeting::CapOfAPair | Meeting::SidesOfAPair(_) => Late::Boundary,
-                Meeting::Equivalence => Late::Types,
-                _ => Late::Says(Rc::new(say)),
-            };
-            let face = all[0];
-            let found = self.same(
-                Site { cx, at, late, face },
-                ty.some(),
-                [got, want],
-                repeated,
-                |el, why| what.refusal(el, (cx, at), all, why, false),
-            );
-            found?;
-        }
-        Ok(())
-    }
-
-    /// The new piece agrees with each earlier one, where ψ and their faces hold.
-    pub fn meets_earlier(
-        &mut self,
-        (cx, at, psi): (Cx, Place, Val),
-        pieces: &mut Vec<Piece>,
-        [face, tm]: [Out; 2],
-        (what, repeated): (&dyn Fn(Val) -> Meeting, bool),
-        ty: TypeAt,
-    ) -> Res {
-        let (here, new) = (
-            self.m.cof_and(psi, face.val),
-            self.m.delay_in(cx.k.env, tm.tm),
-        );
-        let alike = pieces
-            .last()
-            .filter(|it| it.row[1] == tm.tm)
-            .map_or(0, |it| it.alike);
-        let hole = |el: &Self, t| match el.m.node(t) {
-            Node::Blank(b) if el.role(b) == Role::Hole => el.origin(b).text,
-            _ => None,
-        };
-        let mut held_up = false;
-        for it in pieces[..pieces.len() - alike]
-            .iter()
-            .filter(|it| it.row[1] != tm.tm)
-        {
-            // (of two readings of one hole nothing comes but that they wait, which is told once)
-            let holes = hole(self, tm.tm).is_some_and(|e| hole(self, it.row[1]) == Some(e));
-            if holes && held_up {
-                continue;
-            }
-            let both = self.m.cof_and(here, it.face);
-            held_up |= holes && self.m.clauses(both).next().is_some();
-            self.agree((cx, at), both, what(it.face), repeated, &mut |el, s| {
-                [ty(el, s), el.on(new, s), el.on(it.partial, s)]
-            })?;
-        }
-        pieces.push(Piece {
-            row: [face.tm, tm.tm],
-            face: face.val,
-            partial: new,
-            alike: alike + 1,
-        });
-        Ok(())
-    }
-
-    /// Runs `read` in each branch of φ and tells it how many there are. With none, the text `e` is passed over.
-    fn in_branches(
-        &mut self,
-        cx: Cx,
-        phi: Val,
-        (e, how): (TmId, Dead),
-        mut read: impl FnMut(&mut Self, Cx, Subst, usize) -> Res<Tm>,
-    ) -> Res<(Vec<Subst>, Vec<Tm>)> {
-        let all = self.branches(phi);
-        if all.is_empty() {
-            self.passed_over(cx, phi, e, how);
-        }
-        let mut terms = Vec::with_capacity(all.len());
-        let (before, first) = ((self.faces.mark(), self.holes_met()), self.next_assumed());
-        for (k, &s) in all.iter().enumerate() {
-            let (inner, mark) = (self.assume(cx, s, [k, all.len(), first]), self.faces.mark());
-            let term = match all.len() {
-                1 => read(self, inner, s, 1),
-                of => self.until_it_ends(|el| read(el, inner, s, of)),
-            };
-            if term.is_err() {
-                self.may_be_reached_later(before);
-            }
-            terms.push(term?);
-            // a further hypothesis may have passed over the same text
-            if !matches!(self.faces.visited.get(mark), Some(&(it, Some(_))) if it == e) {
-                self.faces.visited.push((e, None));
-            }
-        }
-        Ok((all, terms))
-    }
-
-    /// What is not read of the branches may come to what has been passed over.
-    #[cold]
-    fn may_be_reached_later(&mut self, (visits, holes): (usize, usize)) {
-        let since = self.faces.visited.iter_mut().skip(visits);
-        since.for_each(|it| it.1 = None);
-        self.only_goals_since(holes);
-    }
-
-    /// If φ cannot hold, binders in `whole` are passed over with the text `e`.
-    pub fn binders_passed_over(
-        &mut self,
-        cx: Cx,
-        phi: Val,
-        [e, whole]: [TmId; 2],
-        how: Dead,
-        parts: impl Iterator<Item = TmId>,
-    ) {
-        if self.branches(phi).is_empty() {
-            parts.for_each(|it| self.pass_over(it, crate::text::Rule::DeadFace));
-            self.visits(e, Some((cx, phi, self.tree.at(e), how)));
-            self.holes_out_of_reach(cx, phi, whole);
-        }
-    }
-
-    pub fn passed_over(&mut self, cx: Cx, phi: Val, e: TmId, how: Dead) {
-        if !matches!(self.tree[e], Text::Sys(faces) if faces.is_empty()) {
-            self.visits(e, Some((cx, phi, self.tree.at(e), how)));
-        }
-        self.holes_out_of_reach(cx, phi, e);
-    }
-
-    /// The text is read, or passed over for this face, to be noted at this place.
-    pub fn visits(&mut self, e: TmId, dead: Option<(Cx, Val, Place, Dead)>) {
-        let dead = dead.map(|(cx, phi, at, how)| (self.show(cx, phi), at, how));
-        self.faces.visited.push((e, dead));
-    }
-
-    /// The text has been passed over for its face, and never read.
-    pub fn never_holds(&self, e: TmId) -> bool {
-        let dead = |it: &(TmId, Option<_>)| it.0 == e && it.1.is_some();
-        self.is_only_passed_over(e) && self.faces.visited.iter().any(dead)
-    }
-
-    /// Notes the texts that every visit has passed over.
-    pub fn note_dead_text(&mut self) {
-        self.one_word_of_each_hole();
-        let mut all = std::mem::take(&mut self.faces.visited);
-        if all.iter().all(|it| it.1.is_none()) {
-            return;
-        }
-        all.sort_by_key(|it| (self.tree.at(it.0), it.0, it.1.is_some()));
-        all.dedup_by_key(|it| it.0);
-        for (e, (face, at, how)) in all.into_iter().filter_map(|it| Some((it.0, it.1?))) {
-            self.note(at, NoteKind::NeverHolds(face, e, how), Vec::new());
-        }
-    }
-
-    /// One term for both, if they differ only in what one of them has passed over.
-    fn merged(&mut self, a: Tm, b: Tm, known: &mut Map<(Tm, Tm), Option<Tm>>) -> Option<Tm> {
-        let all = self.m.terms;
-        match [a, b].map(|t| matches!(all.node(t), Node::Sys([]))) {
-            [true, _] => return Some(b),
-            [_, dead] if dead || a == b => return Some(a),
-            _ => {}
-        }
-        if let Some(&it) = known.get(&(a, b)) {
-            return it;
-        }
-        self.m.deeper();
-        let (kids, its) = (all.children(a), all.children(b));
-        let alike = all.tag(a) == all.tag(b) && kids.len() == its.len() && !kids.is_empty();
-        let it = (alike && self.m.out().remake(a, its) == b).then(|| {
-            let each = kids
-                .iter()
-                .zip(its)
-                .map(|(&x, &y)| self.merged(x, y, known));
-            let kids = each.collect::<Option<Vec<_>>>()?;
-            Some(self.m.out().remake(a, &kids))
-        });
-        known.insert((a, b), it.flatten());
-        it.flatten()
-    }
-
-    fn split(&mut self, clauses: &[Tm], terms: &[Tm]) -> Tm {
-        let faces = Vec::from_iter(clauses.iter().zip(terms).map(|(&c, &t)| [c, t]));
-        self.mk(Node::Sys(&faces))
-    }
-
-    /// Compares the parts of a split where their clauses meet. Returns the clauses as terms.
-    fn parts_agree(
-        &mut self,
-        (cx, at): (Cx, Place),
-        (all, terms): (&[Subst], &[Tm]),
-        what: &dyn Fn(Val) -> Meeting,
-        ty: TypeAt,
-    ) -> Res<Vec<Tm>> {
-        let mut pieces = Vec::new();
-        for (&s, &t) in all.iter().zip(terms) {
-            let val = self.m.clause(s);
-            let row = [
-                Out {
-                    tm: self.quote(cx, val),
-                    val,
-                },
-                Out::term(t),
-            ];
-            self.meets_earlier((cx, at, Val::TOP), &mut pieces, row, (what, true), ty)?;
-        }
-        Ok(pieces.iter().map(|it| it.row[0]).collect())
-    }
-
-    /// Reads the text `e` in each branch of φ, at the type that `ty` gives there, and joins the terms (s4 §4.1).
-    /// Of `goal`, all but the type counts.
-    pub fn under(
-        &mut self,
-        cx: Cx,
-        phi: Val,
-        e: TmId,
-        how: Dead,
-        ty: TypeAt,
-        goal: Goal,
-        read: Read,
-    ) -> Res<Tm> {
-        let at = self.tree.at(e);
-        let what = match how {
-            Dead::Term | Dead::InAV => |earlier| Meeting::Parts(Former::System, earlier),
-            _ => Meeting::Alternatives,
-        };
-        let (all, terms) = self.in_branches(cx, phi, (e, how), |el, cx, s, of| {
-            let faces = el.carry(goal.faces, Carried::Under(s));
-            let here = Goal {
-                ty: ty(el, s),
-                want: false,
-                faces,
-                ..goal
-            };
-            Ok(match goal.want || of > 1 {
-                true => {
-                    el.guarded_part(cx, here.ty, at, |el| read(el, cx, here))?
-                        .tm
-                }
-                false => read(el, cx, here)?.tm,
-            })
-        })?;
-        if let &[only] = &terms[..] {
-            return Ok(only);
-        }
-        let clauses = self.parts_agree((cx, at), (&all, &terms), &what, ty)?;
-        Ok(self.split(&clauses, &terms))
-    }
-
-    /// [`El::under`], where the text is checked as it stands.
-    pub fn check_under(
-        &mut self,
-        cx: Cx,
-        phi: Val,
-        e: TmId,
-        how: Dead,
-        ty: TypeAt,
-        goal: Goal,
-    ) -> Res<Tm> {
-        self.under(cx, phi, e, how, ty, goal, &mut |el, cx, goal| {
-            el.check(cx, e, goal)
-        })
-    }
-
-    /// A type under φ (s4 §4.1); a disagreement of the branches is told at `at`.
-    /// `alone`: no system stands around that answers for the comparisons that wait.
-    pub fn type_under(
-        &mut self,
-        cx: Cx,
-        phi: Val,
-        (e, at): (TmId, Place),
-        alone: bool,
-        read: &mut dyn FnMut(&mut Self, Cx) -> Res<Tm>,
-    ) -> Res<Tm> {
-        let (mut branches, mark) = (Vec::new(), self.mark());
-        let mut agree = |el: &mut Self| {
-            let (all, terms) = el.in_branches(cx, phi, (e, Dead::Term), |el, cx, _, of| {
-                branches.push(cx.k);
-                let outer = (el.now.in_a_branch, el.now.branch);
-                if of > 1 {
-                    el.now.in_a_branch = true;
-                    el.now.branch = Some((at, mark.blanks, el.what_stands_around()));
-                }
-                let found = read(el, cx);
-                (el.now.in_a_branch, el.now.branch) = outer;
-                found
-            })?;
-            let types = |_: &mut El, _| Val::NONE;
-            let clauses = match terms.len() {
-                1 => Vec::new(),
-                0 => Vec::new(),
-                _ => {
-                    let other = terms.iter().find(|&&t| t != terms[0]).unwrap_or(&terms[0]);
-                    let what = |_| Meeting::Types([terms[0], *other]);
-                    el.parts_agree((cx, at), (&all, &terms), &what, &types)?
-                }
-            };
-            Ok((clauses, terms))
-        };
-        let (clauses, terms) = if alone {
-            self.faces_of_a_type(agree)
+    /// The unknown levels that a text of the call names.
+    #[inline(always)]
+    pub fn open_levels(&mut self, c: &Call, t: Tm) -> BitSet {
+        if c.open.is_empty() || self.m.terms.flags(t) & LEVEL == 0 {
+            BitSet::NONE
+        } else if c.found.len() == 1 {
+            c.open.clone()
         } else {
-            agree(self)
-        }?;
-        if let &[only] = &terms[..] {
-            return Ok(only);
+            c.open.and(&self.levels_in(t))
         }
-        if alone && !self.nothing_open() {
-            self.horizon(mark, Ends::TheText)?;
-        }
-        let each = |(&k, t)| {
-            let t = self.computed_ahead(cx, t);
-            self.m.zonk(k, t)
-        };
-        let terms = Vec::from_iter(branches.iter().zip(terms).map(each));
-        // the readings are closed, but for what is older than a check that can wait
-        let mut open = Vec::new();
-        terms.iter().for_each(|&t| self.all_open(t, &mut open));
-        let refuses = |it: &On| match *it {
-            On::Blank(b) => b.0 >= mark.blanks || !self.now.can_wait_for(b.0),
-            On::Level(p) => p - FIRST_BLANK >= mark.levels || self.now.began.is_none(),
-        };
-        if let Some(it) = open.into_iter().find(refuses).filter(|_| alone) {
-            let (what, open, through) = (ForTheKernel::TypeInABranch, told::meta(it), None);
-            let it = CannotInfer::TermForTheKernelMentionsSomethingOpen {
-                what,
-                open,
-                through,
-            };
-            return Err(it.at(at));
-        }
-        let (mut known, none) = (Map::default(), self.mk(Node::Sys(&[])));
-        let merged = terms
-            .iter()
-            .try_fold(none, |a, &b| self.merged(a, b, &mut known));
-        let closed = !terms.iter().any(|&t| self.m.terms.hole(t));
-        // one reading serves, if it is in each branch a type, and the one that was read there
-        let serves = |&one: &Tm| {
-            let same = |(&k, &own): (&antt_values::Cx, &Tm)| {
-                own == one
-                    || self.m.sort_in(k, one).is_ok() && {
-                        let [a, b] = [one, own].map(|t| self.m.eval_in(k.env, t));
-                        self.m.conv_ty(k.depth as usize, a, b)
-                    }
-            };
-            branches.iter().zip(&terms).all(same)
-        };
-        let one = merged.ok_or_else(|| terms.iter().copied().filter(|_| closed).find(serves));
-        // (a recursive call as it is written belongs to its branch)
-        let functions = Vec::from_iter(self.functions_around(cx).iter().map(|it| it.1));
-        let served = |one| self.one_side(one, branches[0].depth, &functions, false);
-        let one = one.map_or_else(|one| one.map(served), Some);
-        Ok(one.unwrap_or_else(|| self.split_inside(clauses, &terms, &mut known)))
     }
 
-    /// The split goes inside the function types that all the terms begin with.
-    fn split_inside(
-        &mut self,
-        clauses: Vec<Tm>,
-        terms: &[Tm],
-        known: &mut Map<(Tm, Tm), Option<Tm>>,
-    ) -> Tm {
-        self.m.meter.probe();
-        let none = self.mk(Node::Sys(&[]));
-        if let Some(one) = terms
-            .iter()
-            .try_fold(none, |a, &b| self.merged(a, b, known))
-        {
-            return one;
+    /// The unknown places that a text under the first `k` places names, as indices there.
+    #[inline(always)]
+    pub fn unknown_in(&mut self, c: &Call, k: usize, t: Tm) -> BitSet {
+        self.m.variables_among_from(t, 0, &c.unknown, c.len - k)
+    }
+
+    /// Whether the text names an unknown place.
+    #[inline(always)]
+    pub fn lacks_a_place(&mut self, c: &Call, k: usize, t: Tm) -> bool {
+        self.m.names_among_from(t, 0, &c.unknown, c.len - k)
+    }
+
+    /// Adds the places that a text under the first `k` of `len` places names, as indices under all.
+    #[inline(always)]
+    pub fn note_places(&mut self, [k, len]: [usize; 2], t: Tm, to: &mut BitSet) {
+        to.add_up(&self.m.variables_below(t, k), len - k);
+    }
+
+    /// Whether a text under the first `k` places names something unknown.
+    #[inline]
+    pub fn lacks(&mut self, c: &Call, k: usize, t: Tm) -> bool {
+        self.lacks_under(c, Under(k, 0), t)
+    }
+
+    #[inline(always)]
+    fn lacks_under(&mut self, c: &Call, Under(k, d): Under, t: Tm) -> bool {
+        self.m.names_among_from(t, d, &c.unknown, c.len - k)
+            || !c.open.is_empty()
+                && self.m.terms.flags(t) & LEVEL != 0
+                && (c.found.len() == 1 || self.names_an_open_level(c, t))
+    }
+
+    fn names_an_open_level(&mut self, c: &Call, t: Tm) -> bool {
+        match self.calls.levels_in.get(&t) {
+            Some(known) => c.open.meets(known),
+            None => c.open.meets(&self.levels_in(t)),
         }
-        // (a branch in which the text was passed over has no say)
-        let read = clauses.into_iter().zip(terms).filter(|it| *it.1 != none);
-        let (mut clauses, terms): (Vec<_>, Vec<_>) = read.unzip();
-        let parts = |&t| match self.m.terms.node(t) {
-            Node::Pi(a, b) => Some((a, b)),
+    }
+
+    /// The level arguments.
+    pub fn instance(&mut self, c: &mut Call) -> Lenv {
+        if std::mem::take(&mut c.stale) {
+            let levels = self.m.levels(&self.calls.levels[c.found.clone()]);
+            c.scope.lv = Lenv::new(levels, c.scope.lv.held());
+        }
+        c.scope.lv
+    }
+
+    fn read_under(&mut self, c: &mut Call, Under(k, d): Under, t: Tm) -> Val {
+        self.instance(c);
+        // (the call's values are the last of the list, and what stands for its own binders is not read)
+        let end = c.base + k + d as usize;
+        if self.calls.values.len() < end {
+            self.calls.values.resize(end, Val::STAR);
+        }
+        self.m
+            .eval_with(c.scope, &self.calls.values[c.base..end], t)
+    }
+
+    /// The value of a text under the first `k` places, which names nothing unknown.
+    pub fn read(&mut self, c: &mut Call, k: usize, t: Tm) -> Val {
+        self.read_under(c, Under(k, 0), t)
+    }
+
+    /// The type `t`, under the first `k` places, against the type `v`. `true`: they are equal.
+    pub fn fit(&mut self, cx: Cx, c: &mut Call, k: usize, t: Tm, v: Val) -> bool {
+        self.fits(cx, c, Under(k, 0), t, v, false)
+    }
+
+    /// A declared type that lacks levels alone, against a type that is not computed: equal types lie in one universe, which may tell them
+    /// all.
+    fn by_universes(&mut self, cx: Cx, c: &mut Call, u: Under, t: Tm, v: Val) -> bool {
+        let (l, ls) = match self.m.terms.node(self.m.terms.head_of(t)) {
+            _ if self.m.names_among_from(t, u.1, &c.unknown, c.len - u.0) => return false,
+            Node::Data(d, _, ls) => (self.m.data(d).universe, ls),
+            Node::Record(r, ls) => (self.m.record(r).universe, ls),
+            _ => return false,
+        };
+        // (for words, a type that is soon computed speaks for itself)
+        if self.wording && (self.m.within(4096, |m| m.force(v))).is_some_and(|it| !it.neutral()) {
+            return false;
+        }
+        let l = self.m.level_in(Lenv::new(ls, Default::default()), l);
+        match self.m.sort_of(cx.depth(), v) {
+            Sort::Kan(theirs) => self.level_fits(c, l, theirs) && !self.lacks_under(c, u, t),
+            _ => false,
+        }
+    }
+
+    /// `typed`: the two are known to have one type. Else they are types.
+    fn fits(&mut self, cx: Cx, c: &mut Call, u: Under, t: Tm, v: Val, typed: bool) -> bool {
+        self.m.meter.probe();
+        if !self.lacks_under(c, u, t) {
+            let own = self.read_under(c, u, t);
+            return own == v || self.m.open(own) == self.m.open(v);
+        }
+        if c.misses < MISSES {
+            let held = self.fits_anew(cx, c, u, t, v, typed);
+            c.misses += i32::from(!held);
+            if c.misses == MISSES {
+                self.calls.missed.clear();
+            }
+            return held;
+        }
+        self.fits_as_before(cx, c, u, t, v, typed)
+    }
+
+    #[cold]
+    fn fits_as_before(
+        &mut self,
+        cx: Cx,
+        c: &mut Call,
+        u: Under,
+        t: Tm,
+        v: Val,
+        typed: bool,
+    ) -> bool {
+        // (a failure holds until a place, level or blank changes)
+        let [places, levels] = [&c.unknown, &c.open].map(|it| it.len() as u32);
+        let now = [c.known, self.m.moves(), places, levels];
+        let key = ([c.base, u.0], u.1, t, v, typed);
+        if self.calls.missed.get(&key) == Some(&now) {
+            self.m.deeper();
+            self.calls.met_again += 1;
+            return false;
+        }
+        let held = self.fits_anew(cx, c, u, t, v, typed);
+        if !held {
+            let (all, most) = (&mut self.calls.missed, &mut self.calls.most_missed);
+            if all.len() == KEPT_MISSES {
+                all.clear();
+                // (few hits: remember nothing for a while)
+                if std::mem::take(&mut self.calls.met_again) < KEPT_MISSES / 16 {
+                    c.misses = -32 * KEPT_MISSES as i32;
+                }
+            }
+            all.insert(key, now);
+            if all.len() > *most {
+                *most = all.len();
+                self.m.holds_beside(3 * size_of_val(&(key, now)));
+            }
+        }
+        held
+    }
+
+    fn fits_anew(&mut self, cx: Cx, c: &mut Call, u: Under, t: Tm, v: Val, typed: bool) -> bool {
+        self.m.deeper();
+        let (terms, v) = (self.m.terms, self.m.open(v));
+        let (head, ref args) = terms.applied(t);
+        match terms.node(head) {
+            Node::Var(x) if args.is_empty() => {
+                self.assign(cx, c, u.0 - 1 - (x - u.1) as usize, v, typed)
+            }
+            Node::Def(d, ls) => self.fits_call(cx, c, u, d, ls, args, v, typed),
+            Node::Data(..) | Node::Record(..) if v.waits() && self.by_universes(cx, c, u, t, v) => {
+                false
+            }
+            Node::Data(d, sort, ls) => {
+                let v = self.m.former(v);
+                match self.m.view(v) {
+                    View::Data(e, s, lv, parts) if (e, s, parts.len()) == (d, sort, args.len()) => {
+                        let tele = self.m.type_of_reference(head);
+                        self.levels_fit(c, ls, lv.levels(), None)
+                            && self.places_fit(cx, c, u, tele, args, v, None)
+                    }
+                    _ => false,
+                }
+            }
+            Node::Record(r, ls) => {
+                let v = self.m.former(v);
+                match self.m.view(v) {
+                    View::Record(e, lv, parts) if (e, parts.len()) == (r, args.len()) => {
+                        let tele = self.m.type_of_reference(head);
+                        self.levels_fit(c, ls, lv.levels(), None)
+                            && self.places_fit(cx, c, u, tele, args, v, None)
+                    }
+                    _ => false,
+                }
+            }
+            _ if !args.is_empty() => self.fits_spine(cx, c, u, head, args, v, typed),
+            Node::Type(l) => {
+                let v = self.m.former(v);
+                matches!(self.m.view(v), View::Type(theirs) if self.level_fits(c, l, theirs))
+            }
+            Node::Pi(a, b) => {
+                let v = self.m.former(v);
+                let faceless = |t| !matches!(terms.node(t), Node::PrfSort(_) | Node::CofSort);
+                match self.m.view(v) {
+                    View::Pi(x, y) if faceless(a) && faceless(x) => {
+                        self.telescope_fits(cx, c, u, &[a, b], v, &[x, y])
+                    }
+                    _ => false,
+                }
+            }
+            Node::RecTy(labels, fields) => {
+                let v = self.m.former(v);
+                match self.m.view(v) {
+                    View::RecTy(own, theirs) if own == labels => {
+                        self.telescope_fits(cx, c, u, fields, v, theirs)
+                    }
+                    _ => false,
+                }
+            }
+            Node::Ext(n, family, faces) => {
+                let v = self.m.former(v);
+                matches!(self.m.view(v), View::Ext(m, _, theirs) if (m, theirs.len()) == (n, faces.len()))
+                    && self.cube_fits(cx, c, u, (family, faces), v)
+            }
+            Node::Con(con, fields) => {
+                let v = self.m.force(v);
+                match self.m.as_con(v) {
+                    // a field's type may name those before it
+                    Some((other, parts)) if other == con => (fields.iter().zip(parts.iter()))
+                        .all(|(&t, v)| self.fits(cx, c, u, t, v, true)),
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// The text `t` against the text `other` of a closure, both under `n` more binders, if neither names one.
+    fn fits_under(
+        &mut self,
+        cx: Cx,
+        c: &mut Call,
+        (u, n): (Under, u32),
+        [t, other]: [Tm; 2],
+        closure: Val,
+        typed: bool,
+    ) -> bool {
+        if self.m.names_inner(t, n as usize) || self.m.names_inner(other, n as usize) {
+            return false;
+        }
+        let (scope, end) = (self.m.scope_of(closure), self.calls.values.len());
+        self.calls.values.resize(end + n as usize, Val::ZERO);
+        let v = self.m.eval_with(scope, &self.calls.values[end..], other);
+        self.calls.values.truncate(end);
+        self.fits(cx, c, Under(u.0, u.1 + n), t, v, typed)
+    }
+
+    /// Types, each under those before it, against the like parts of a closure.
+    fn telescope_fits(
+        &mut self,
+        cx: Cx,
+        c: &mut Call,
+        u: Under,
+        own: &[Tm],
+        closure: Val,
+        theirs: &[Tm],
+    ) -> bool {
+        (own.iter().zip(theirs).zip(0..)).fold(true, |held, ((&t, &other), k)| {
+            held & self.fits_under(cx, c, (u, k), [t, other], closure, false)
+        })
+    }
+
+    /// The families, and then the ends.
+    fn cube_fits(
+        &mut self,
+        cx: Cx,
+        c: &mut Call,
+        u: Under,
+        own: (Tm, &[[Tm; 2]]),
+        cube: Val,
+    ) -> bool {
+        let View::Ext(n, family, faces) = self.m.view(cube) else {
+            unreachable!()
+        };
+        self.fits_under(cx, c, (u, n), [own.0, family], cube, false)
+            && (own.1.iter().zip(faces)).fold(true, |held, (&[phi, t], &[psi, other])| {
+                held & (phi == psi && self.fits_under(cx, c, (u, n), [t, other], cube, true))
+            })
+    }
+
+    fn found(&mut self, cx: Cx, c: &mut Call, p: usize, v: Val) -> bool {
+        let v = self.with_helpers_written_out(cx, v);
+        let v = self.m.kept_for(cx.k, v, Val::NONE, None);
+        let is = match self.slot(c, p).is {
+            At::Instance(name) => At::Said(name),
+            _ => {
+                self.types_give(v);
+                At::Found
+            }
+        };
+        self.calls.slots[c.first + p].was = match self.slot(c, p).is {
+            At::Omitted(name) => Some(Ok(name)),
+            At::Blank(e) => Some(Err(e)),
             _ => None,
         };
-        let sort = |&a| {
-            let node = self.m.terms.node(a);
-            matches!(node, Node::Interval | Node::CofSort | Node::PrfSort(_))
+        self.slot_is(c, p, is);
+        self.know(c, p, v);
+        true
+    }
+
+    /// The value at place `p` is forced to be `v`.
+    fn assign(&mut self, cx: Cx, c: &mut Call, p: usize, v: Val, typed: bool) -> bool {
+        let (slot, v) = (self.slot(c, p), self.m.to_call(v));
+        let hole = |el: &mut Self| el.m.blocker(v).is_some_and(|b| el.role(b) == Role::Hole);
+        if !may_be_found(slot.is) || hole(self) {
+            return false;
+        }
+        if !typed || self.lacks(c, p, slot.dom) {
+            let fits = match self.m.node(slot.dom) {
+                Node::Type(l) => self.lies_in(c, l, cx.depth(), v),
+                _ if typed && v.neutral() => {
+                    let ty = self.m.type_of(v);
+                    self.fit(cx, c, p, slot.dom, ty);
+                    true
+                }
+                _ => false,
+            };
+            if !fits || self.lacks(c, p, slot.dom) {
+                return false;
+            }
+        }
+        let v = self.as_a_solution(v);
+        self.tell_as_the_place(cx, c, p, v);
+        self.found(cx, c, p, v)
+    }
+
+    /// For words: a blank of the call's arguments that is found for an omitted place is told as that place, and one that a constructor has
+    /// stated as a part of it. A written `_` is told as solved.
+    fn tell_as_the_place(&mut self, cx: Cx, c: &mut Call, p: usize, v: Val) {
+        use BlankOrigin::{Refined, StatedByCon};
+        let (slot, born, v) = (self.slot(c, p), c.born[0], self.m.open(v));
+        let by = self.told.matched.map(|it| it.0).or(self.told.met);
+        if let (At::Blank(e), Some(by), true) = (slot.is, by, self.wording) {
+            let (dom, at) = (self.read(c, p, slot.dom), self.tree.at(e));
+            let it = self.blank(cx, dom, at, BlankOrigin::Written, Role::Free).0;
+            self.m.solve(it, v, None);
+            self.told.solved_at.insert(it.0, by);
+        }
+        let At::Omitted(name) = slot.is else {
+            return;
         };
-        match terms
-            .iter()
-            .map(parts)
-            .collect::<Option<(Vec<_>, Vec<_>)>>()
+        let young = |el: &Self, x: Val| match el.m.view(x) {
+            View::Blank(b, _) if b.0 >= born && el.role(b) == Role::Free && el.is_open(b) => {
+                Some(b)
+            }
+            _ => None,
+        };
+        let what = self.of_an_omitted(c, name);
+        if let (Some((by, call)), None) = (self.told.matched, c.con)
+            && self.wording
+            && !self.lacks(c, p, slot.dom)
+            && self.m.open_in(v) == Open::Nothing
         {
-            Some((doms, cods)) if doms.iter().all(|&a| a == doms[0]) || !doms.iter().any(sort) => {
-                let dom = self.split_inside(clauses.clone(), &doms, known);
-                clauses.iter_mut().for_each(|c| *c = self.m.shift(*c, 1));
-                let cod = self.split_inside(clauses, &cods, known);
-                let name = self.m.terms.binder(terms[0]);
-                self.m.out().pi(name, dom, cod)
+            let (at, is) = (slot.at, [self.read(c, p, slot.dom), v]);
+            (self.told.found).push(crate::told::FoundByAMatch {
+                cx,
+                call,
+                at,
+                what,
+                is,
+                by,
+            });
+        }
+        if let Some(b) = young(self, v) {
+            return self.tell_as(b, slot.at, what);
+        }
+        let (View::Data(..), mut whole) = (self.m.view(v), None) else {
+            return;
+        };
+        for x in self.m.parts(v).from(2).iter() {
+            let x = self.m.open(x);
+            let Some(b) = young(self, x) else { continue };
+            match self.origin(b).what {
+                Refined { from, .. } if from.0 >= born => {
+                    self.tell_as(BlankId(from.0), slot.at, what)
+                }
+                StatedByCon { part, .. } => {
+                    let from = *whole.get_or_insert_with(|| {
+                        let dom = self.read(c, p, slot.dom);
+                        let it = self.blank(cx, dom, slot.at, what, Role::Free).0;
+                        self.m.solve(it, v, None);
+                        crate::told::blank(it)
+                    });
+                    self.tell_as(b, self.origin(b).at, Refined { from, part });
+                }
+                _ => {}
             }
-            _ => self.split(&clauses, &terms),
         }
     }
 
-    /// Refuses if a comparison of `f` still waits: nothing stands for the faces of a type (s4 §4.3).
-    pub fn faces_of_a_type<T>(&mut self, f: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
-        match self.all_held(f)? {
-            (found, None) => Ok(found),
-            (_, Some((at, on))) => {
-                let waits_for = match on {
-                    Some(On::Blank(b)) => Some(told::blank(b)),
-                    _ => None,
-                };
-                Err(CannotInfer::AgreementOfFacesWaits { waits_for }.at(at))
-            }
-        }
+    /// The type lies in the universe that is written `l`.
+    fn lies_in(&mut self, c: &mut Call, l: Level, depth: u32, ty: Val) -> bool {
+        matches!(self.m.sort_of(depth, ty), Sort::Kan(theirs) if self.level_fits(c, l, theirs))
     }
 
-    /// Reads each face under ψ and its own formula, which `formula` reads, and compares it with those before (s4 §4.8).
-    pub fn faces(
+    fn level_fits(&mut self, c: &mut Call, l: Level, theirs: Level) -> bool {
+        let (terms, theirs) = (self.m.terms, self.m.solved_level(theirs));
+        let open = |x: (u32, u64)| c.open.has(x.0 as usize);
+        if !terms.level_pairs(l).any(open) {
+            let lv = self.instance(c);
+            let own = self.m.level_in(lv, l);
+            return self.m.solved_level(own) == theirs;
+        }
+        let mut unknown = terms.level_pairs(l).filter(|&x| open(x));
+        let (Some((p, _)), None) = (unknown.next(), unknown.next()) else {
+            return false;
+        };
+        let plain = !c.levels.bounded && terms.atom(l) == Some((p, 0)) && !terms.has_blank(theirs);
+        let found = if plain {
+            Some(theirs)
+        } else {
+            self.level_by_the_rules(c, l, p, theirs)
+        };
+        let Some(found) = found.filter(|&l| terms.level_constant(l) <= MAX_WRITTEN) else {
+            return false;
+        };
+        // (a constructor states a level of its blocks that is open by a blank of its own)
+        if terms.has_blank(found) && p < self.of_its_blocks(c.head).0 {
+            return false;
+        }
+        if let Some((theirs, 0)) = terms.atom(found)
+            && theirs >= FIRST_BLANK + c.born[1]
+            && c.con.is_none()
+            && !self.is_stated_at_a_blocks_level(theirs - FIRST_BLANK)
+        {
+            let what = self.of_a_level_left_out(c.head, p as usize);
+            self.tell_level_as(theirs, c.head_at, what);
+            c.left_out.1 = true;
+        }
+        self.left_out_as(found);
+        self.calls.levels[c.found.start + p as usize] = found;
+        c.open.remove(p as usize);
+        (c.stale, c.known, c.tells) = (true, c.known + 1, c.tells + 1);
+        true
+    }
+
+    fn level_by_the_rules(&mut self, c: &Call, l: Level, p: u32, theirs: Level) -> Option<Level> {
+        let mut all = self.calls.levels[c.found.clone()].to_vec();
+        let bound = match c.head {
+            _ if c.levels.bounded
+                && (c.open.iter().next() < Some(p as usize) || self.m.terms.has_blank(theirs)) =>
+            {
+                return None;
+            }
+            Thing::Item(g) if c.levels.bounded => self.bound_at(g, &all[..p as usize]),
+            _ => None,
+        };
+        let new = self.m.level_param(UNMADE);
+        let new = bound.map_or(new, |l| self.m.level_max(l, new));
+        let mut at = |el: &mut Self, it| {
+            all[p as usize] = it;
+            let all = el.m.levels(&all);
+            let own = el.m.inst_level(l, all);
+            el.m.solved_level(own)
+        };
+        let own = at(self, new);
+        let found = self.forced_level(own, bound, theirs)?;
+        (at(self, found) == theirs).then_some(found)
+    }
+
+    /// `forced`: the places at which equal levels are implied. None: at all of them.
+    fn levels_fit(
         &mut self,
-        cx: Cx,
-        faces: List<Face>,
-        former: Former,
-        psi: Val,
-        ty: TypeAt,
-        mut goal: Goal,
-        formula: &mut dyn FnMut(&mut Self, Face) -> Res<Out>,
-    ) -> Res<(Vec<[Tm; 2]>, Vec<Val>)> {
-        goal.want = faces.len() > 1;
-        let (mut pieces, mut rows) = (Vec::new(), Vec::new());
-        for &face in &self.tree[faces] {
-            let (phi, at) = (formula(self, face)?, self.tree.at(face.body));
-            let here = self.m.cof_and(psi, phi.val);
-            let u = Out::term(self.check_under(cx, here, face.body, Dead::Term, ty, goal)?);
-            let what = |earlier| Meeting::Parts(former, earlier);
-            self.meets_earlier((cx, at, psi), &mut pieces, [phi, u], (&what, true), ty)?;
-            rows.push(([phi.tm, u.tm], phi.val));
-            if !matches!(former, Former::ExtensionType) {
-                goal.faces = self.carry_last(goal.faces, psi, &pieces);
-            }
-        }
-        Ok(rows.into_iter().collect())
-    }
-
-    /// A system as a term: last, a face must hold.
-    pub fn check_system(&mut self, cx: Cx, e: TmId, faces: List<Face>, goal: Goal) -> Res<Out> {
-        let ty = |el: &mut El, s| el.m.subst(goal.ty, s);
-        let (rows, phis) = self.faces(
-            cx,
-            faces,
-            Former::System,
-            Val::TOP,
-            &ty,
-            goal,
-            &mut |el, face| el.cof(cx, face.cof, face.at),
-        )?;
-        self.covered(cx, e, &phis)?;
-        Ok(Out::term(self.mk(Node::Sys(&rows))))
-    }
-
-    pub fn covered(&mut self, cx: Cx, e: TmId, phis: &[Val]) -> Res {
-        if phis.contains(&Val::TOP) {
-            return Ok(());
-        }
-        let together = self.m.cof_any(phis.iter().copied());
-        let together = self.show(cx, together);
-        Err(KernelRejected::FacesDoNotCoverTheContext { together }.at(self.tree.at(e)))
-    }
-
-    /// A system at `[ψ] → A`; `cx` has the proof.
-    fn partial_element(
-        &mut self,
-        cx: Cx,
-        (e, faces): (TmId, List<Face>),
-        psi: Val,
-        ty: TypeAt,
-        goal: Goal,
-    ) -> Res<Tm> {
-        let all = self.branches(psi);
-        if all.is_empty() {
-            self.passed_over(cx, psi, e, Dead::AtAPartialType);
-            return Ok(self.mk(Node::Sys(&[])));
-        }
-        self.faces.visited.push((e, None));
-        let former = Former::System;
-        let (rows, phis) = self.faces(cx, faces, former, psi, ty, goal, &mut |el, face| {
-            el.cof(cx, face.cof, face.at)
-        })?;
-        let bare = |&s: &Subst| phis.iter().all(|&phi| self.m.subst(phi, s) != Val::TOP);
-        let bare = Vec::from_iter(all.iter().copied().filter(bare));
-        if bare.is_empty() {
-            return Ok(self.mk(Node::Sys(&rows)));
-        }
-        let bare = if all.len() > 1 { &bare[..] } else { &[] };
-        Err(self.not_covered(cx, e, psi, bare, faces.len()))
-    }
-
-    /// `bare`: of several branches of ψ, those on which no face holds.
-    fn not_covered(&mut self, cx: Cx, e: TmId, psi: Val, bare: &[Subst], faces: usize) -> Finding {
-        use KernelRejected::*;
-        let needed = self.show(cx, psi);
-        match (psi, faces, bare.len()) {
-            (Val::TOP, 0, _) => EmptySystemWhereOneMustBeDefined { needed },
-            (Val::TOP, ..) => FacesDoNotCoverWhereOneMustBeDefined { needed },
-            (_, 0, _) => EmptySystemAtAPartialType { needed },
-            (.., 0) => FacesDoNotCoverAPartialType { needed },
-            _ => {
-                let each = |&s| {
-                    let clause = self.m.clause(s);
-                    self.show(cx, clause)
-                };
-                let bare = bare.iter().map(each).collect();
-                FacesDoNotCoverBranchesOfAPartialType { needed, bare }
-            }
-        }
-        .at(self.tree.at(e))
-    }
-
-    /// φ, if the type as it stands is `[φ] → B`.
-    #[inline]
-    pub fn partial(&mut self, ty: Val) -> Option<Val> {
-        if ty.tag() != Tag::Pi {
-            return None;
-        }
-        let Node::Pi(dom, _) = self.m.terms.node(self.m.text_in(ty)) else {
-            unreachable!()
-        };
-        matches!(self.m.terms.node(dom), Node::PrfSort(_)).then(|| {
-            let dom = self.m.pi_dom(ty);
-            self.m.part(dom, 0)
-        })
-    }
-
-    /// The type behind the last proof that a term of this type is given, through subtypes.
-    pub fn past_its_proofs(&mut self, ty: Val) -> Val {
-        let (mut told, mut next) = (ty, self.m.open(ty));
-        loop {
-            if self.partial(next) == Some(Val::TOP) {
-                told = self.m.pi_cod(next, Val::STAR);
-                next = self.m.open(told);
-            } else if self.is_subtype(next) {
-                next = self.m.part(next, 0);
-                next = self.m.open(next);
-            } else {
-                return told;
-            }
-        }
-    }
-
-    #[inline]
-    pub fn is_subtype(&self, ty: Val) -> bool {
-        ty.tag() == Tag::Obj && self.m.kind(ty) == Kind::Sub
-    }
-
-    /// Enters a goal that is a subtype or a partial type. None: it is neither, or the text is a hole at a subtype.
-    #[inline]
-    pub fn enter_goal(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Option<Out>> {
-        let ty = self.m.open(goal.ty);
-        if !matches!(ty.tag(), Tag::Pi | Tag::Obj) {
-            return Ok(None);
-        }
-        // (an implicit place that comes next is bound in front of a system)
-        let after = self.place(goal.ahead).1;
-        let phi = self.partial(ty).filter(|_| self.place(after).0.is_none());
-        match (self.tree[e], phi) {
-            (Text::Hole { .. }, _) if self.is_subtype(ty) => Ok(None),
-            (Text::Sys(faces), Some(phi)) if !faces.is_empty() => {
-                self.enter_partial(cx, ty, goal, |el, cx, cod, goal| {
-                    el.partial_element(cx, (e, faces), phi, cod, goal)
-                })
-            }
-            // (the empty system stands under all the hypotheses)
-            (Text::Sys(_), Some(phi)) if self.can_hold(ty) => {
-                Err(self.not_covered(cx, e, phi, &[], 0))
-            }
-            _ => self.enter_by(cx, e, goal, &mut |el, cx, goal| el.check(cx, e, goal)),
-        }
-    }
-
-    /// Enters such a goal and lets `read` go on at what is left; `e` is the text that refusals and notes name.
-    pub fn enter_by(&mut self, cx: Cx, e: TmId, goal: Goal, read: Read) -> Res<Option<Out>> {
-        let (ty, at) = (self.m.open(goal.ty), self.tree.at(e));
-        if self.is_subtype(ty) {
-            let [base, phi, u] = [0, 1, 2].map(|k| self.m.part(ty, k));
-            let faces = self.carry(goal.faces, Carried::Out);
-            let inner = Goal {
-                ty: base,
-                want: false,
-                faces: self.carry(faces, Carried::Face(phi, u)),
-                ..goal
-            };
-            let out = self.guarded(cx, base, at, |el| read(el, cx, inner))?;
-            self.agree((cx, at), phi, Meeting::Subtype, true, &mut |el, s| {
-                [el.m.subst(base, s), el.m.subst(out.val, s), el.on(u, s)]
-            })?;
-            return Ok(Some(Out::term(self.mk(Node::InS(out.tm)))));
-        }
-        let Some(phi) = self.partial(ty) else {
-            return Ok(None);
-        };
-        self.enter_partial(cx, ty, goal, |el, cx, cod, goal| {
-            let how = match el.tree[e] {
-                Text::Section(..) => Dead::Section,
-                _ => Dead::AtAPartialType,
-            };
-            el.under(cx, phi, e, how, cod, goal, read)
-        })
-    }
-
-    /// `body` is built under the proof's binder, with nothing assumed yet.
-    fn enter_partial(
-        &mut self,
-        cx: Cx,
-        ty: Val,
-        goal: Goal,
-        body: impl FnOnce(&mut Self, Cx, TypeAt, Goal) -> Res<Tm>,
-    ) -> Res<Option<Out>> {
-        let View::Pi(text, _) = self.m.view(ty) else {
-            unreachable!()
-        };
-        let (at, text) = (self.m.scope_of(ty), self.m.terms.children(text)[0]);
-        let (written, dom) = (
-            self.m.read_text(&Ren::own(cx.k), at, text, cx.depth()),
-            self.m.pi_dom(ty),
-        );
-        let written = written.unwrap_or_else(|_| self.quote(cx, self.m.part(dom, 0)));
-        let (inner, _) = self.bind(cx, Called::Hint(Name(0)), dom);
-        let cod = move |el: &mut El, s| {
-            let ty = el.m.subst(ty, s);
-            let ty = el.m.open(ty);
-            el.m.pi_cod(ty, Val::STAR)
-        };
-        let goal = Goal {
-            faces: self.carry(goal.faces, Carried::At(Val::STAR)),
-            ahead: self.place(goal.ahead).1,
-            want: false,
-            ..goal
-        };
-        let body = body(self, inner, &cod, goal)?;
-        let tm = self.m.out().lam(Name(0), Binder::Proof(written), body);
-        Ok(Some(Out::term(tm)))
-    }
-
-    /// The hypotheses with which the type begins can hold together.
-    fn can_hold(&mut self, ty: Val) -> bool {
-        self.m.deeper();
-        let Some(psi) = self.partial(ty) else {
+        c: &mut Call,
+        own: Levels,
+        theirs: Levels,
+        forced: Option<&BitSet>,
+    ) -> bool {
+        let terms = self.m.terms;
+        if own == Levels::NONE {
             return true;
-        };
-        self.branches(psi).into_iter().any(|s| {
-            let ty = self.m.subst(ty, s);
-            let ty = self.m.open(ty);
-            let rest = self.m.pi_cod(ty, Val::STAR);
-            let rest = self.m.open(rest);
-            self.can_hold(rest)
-        })
-    }
-
-    /// The term at the proofs of its faces and out of its subtypes, and its type then.
-    #[inline]
-    pub fn unwrapped(&mut self, cx: Cx, at: Place, out: Out, ty: Val) -> Res<(Out, Val)> {
-        let opened = self.m.open(ty);
-        match opened.tag() {
-            Tag::Pi | Tag::Obj => self.unwrapping(cx, at, out, opened),
-            _ => Ok((out, opened)),
         }
+        let (own, theirs) = (terms.levels(own), terms.levels(theirs));
+        let mut held = true;
+        for (k, (&l, &m)) in own.iter().zip(theirs).enumerate() {
+            let open = |x: (u32, u64)| c.open.has(x.0 as usize);
+            let may = forced.is_none_or(|it| it.has(k)) || !terms.level_pairs(l).any(open);
+            held &= may && self.level_fits(c, l, m);
+        }
+        held
     }
 
-    fn unwrapping(&mut self, cx: Cx, at: Place, mut out: Out, mut ty: Val) -> Res<(Out, Val)> {
-        loop {
-            let known = out.val.some();
-            if self.is_subtype(ty) {
-                out.tm = self.mk(Node::OutS(out.tm));
-                out.val = known.map_or(Val::NONE, |_| self.later(cx, out.tm));
-                ty = self.m.part(ty, 0);
-            } else if let Some(phi) = self.partial(ty) {
-                (out, ty) = self.at_its_proof(cx, at, out, ty, phi)?;
-            } else {
-                return Ok((out, ty));
+    /// The arguments of one head. No place is run while one that its type names has not held. `tele`: the head's type as it is written.
+    /// `some`: the forced places, and those that the head holds applied. None: all are forced, none applied.
+    fn places_fit(
+        &mut self,
+        cx: Cx,
+        c: &mut Call,
+        u: Under,
+        tele: Option<Tm>,
+        args: &[Tm],
+        other: Val,
+        some: Option<[&BitSet; 2]>,
+    ) -> bool {
+        let theirs = self.m.parts(other);
+        let theirs = theirs.from(theirs.len() - args.len());
+        let (mut waits, mut later, mut rests) = (BitSet::NONE, BitSet::NONE, Vec::new());
+        for (k, (&t, v)) in args.iter().zip(theirs.iter()).enumerate() {
+            let (lacks, forced) = (
+                self.lacks_under(c, u, t),
+                some.is_none_or(|it| it[0].has(k)),
+            );
+            if lacks && !forced {
+                waits.add(k);
+                later.add(k);
+                continue;
             }
-            ty = self.m.open(ty);
-        }
-    }
-
-    /// Applies a term of the type `[φ] → B` to the proof of φ (s4 §4.5).
-    pub fn at_its_proof(
-        &mut self,
-        cx: Cx,
-        at: Place,
-        out: Out,
-        ty: Val,
-        phi: Val,
-    ) -> Res<(Out, Val)> {
-        if phi != Val::TOP {
-            let defined_on = self.show(cx, phi);
-            return Err(TypeMismatch::PartialElementOffItsFace { defined_on }.at(at));
-        }
-        let star = self.mk(Node::Star);
-        let tm = self.mk(Node::App(out.tm, &[star]));
-        let val = (out.val.some()).map_or(Val::NONE, |_| self.later(cx, tm));
-        Ok((Out { tm, val }, self.m.pi_cod(ty, Val::STAR)))
-    }
-
-    /// The term with the proofs and `out`s that it needs to meet `wanted`, and its type then.
-    pub fn coerced_for(
-        &mut self,
-        cx: Cx,
-        at: Place,
-        out: Out,
-        ty: Val,
-        wanted: Val,
-    ) -> Res<(Out, Val)> {
-        let (found, wanted) = (self.m.open(ty), self.m.open(wanted));
-        let wrapped = |el: &mut Self, ty| el.is_subtype(ty) || el.partial(ty).is_some();
-        if !wrapped(self, found) || wrapped(self, wanted) || self.is_a_holes(wanted) {
-            return Ok((out, ty));
-        }
-        self.unwrapping(cx, at, out, found)
-    }
-
-    /// A term in hand meets the goal as a written variable would: subtypes and partial types are entered, then `meet` is asked.
-    pub fn meet_as_written(
-        &mut self,
-        cx: Cx,
-        e: TmId,
-        (out, ty): (Out, Val),
-        goal: Goal,
-        meet: &mut dyn FnMut(&mut El<'_, '_>, Cx, (Out, Val), Goal) -> Res<Out>,
-    ) -> Res<Out> {
-        self.m.meter.probe();
-        let outer = self.ambient(cx).assumed;
-        let entered = self.enter_by(cx, e, goal, &mut |el, inner, goal| {
-            let new = el
-                .assumed(inner)
-                .next()
-                .filter(|_| el.ambient(inner).assumed != outer);
-            let s = new.map_or(Subst::ID, |it| it.clause);
-            let tm = el.weaken(out.tm, cx, inner);
-            let (val, ty) = (el.m.subst(out.val, s), el.m.subst(ty, s));
-            el.meet_as_written(inner, e, (Out { tm, val }, ty), goal, meet)
-        })?;
-        match entered {
-            Some(out) => Ok(out),
-            None => meet(self, cx, (out, ty), goal),
-        }
-    }
-
-    /// An element of the goal, an extension type in head form (s4 §4.4). `read` builds the body under dimensions of
-    /// these names; the body is then compared with the type's faces.
-    pub fn of_cube(
-        &mut self,
-        cx: Cx,
-        goal: Goal,
-        names: &[Called],
-        (what, at, from): (Meets, Place, u32),
-        read: Read,
-    ) -> Res<Out> {
-        let (mut inner, mark, ty) = (cx, self.m.sp, goal.ty);
-        let each = |&name| {
-            let i;
-            (inner, i) = self.bind(inner, name, Val::INTERVAL);
-            i
-        };
-        let dims = Vec::from_iter(names.iter().map(each));
-        let dims = self.m.mk_tuple(dims);
-        let family = self.m.family(ty, self.m.parts(dims));
-        let goal = Goal {
-            faces: self.carry(goal.faces, Carried::Cube(ty, dims)),
-            ..Goal::part(family)
-        };
-        let body = self.guarded(inner, family, at, |el| read(el, inner, goal))?;
-        let boundary = self.m.boundary(ty, self.m.parts(dims)).to_vec();
-        self.m.sp = mark;
-        for &[phi, u] in boundary.as_chunks().0 {
-            self.agree(
-                (inner, at),
-                phi,
-                Meeting::Boundary(what, from),
-                true,
-                &mut |el, s| {
-                    let got = el.m.subst(body.val, s);
-                    let got = through_face(el, got).unwrap_or(got);
-                    [el.m.subst(family, s), got, el.on(u, s)]
-                },
-            )?;
-        }
-        let own = self.m.terms.dimensions(self.m.text_in(ty));
-        let lam = |t, (k, &name)| {
-            let name = match name {
-                Called::Hint(Name(0)) => own.get(k).copied().unwrap_or(Name(0)),
-                _ => self.binder_name(name),
+            let rests = |tele| {
+                (self.m).places_named(tele, args.len() * usize::from(rests.is_empty()), &mut rests);
+                rests[k].meets(&waits)
             };
-            self.m.out().named(Node::ExtLam(t), &[name])
-        };
-        let tm = names.iter().enumerate().rev().fold(body.tm, lam);
-        Ok(Out::term(tm))
-    }
-
-    /// A check that takes apart the head form of its type: it waits while that is open, and at the last `go` refuses.
-    pub fn at_its_head(
-        &mut self,
-        cx: Cx,
-        e: TmId,
-        ty: Val,
-        go: impl FnOnce(&mut El<'_, '_>) -> Res<Out> + 'static,
-    ) -> Res<Out> {
-        self.wait(
-            cx,
-            ty,
-            self.tree.at(e),
-            Until::Head(ty),
-            Speaks::Refuses,
-            |el, _| go(el),
-        )
-    }
-
-    /// A blank for the type of a term that waits for `on`.
-    pub fn type_that_waits(&mut self, cx: Cx, at: Place, on: Option<BlankId>) -> Val {
-        let binder = Thing::None;
-        let what = BlankOrigin::TypeOfBinder { binder };
-        let (b, ty, _) = self.type_blank(cx, at, what, Role::Free);
-        self.told.types_that_wait.extend(on.map(|on| (b, on)));
-        ty.val
-    }
-
-    /// A step of synthesis that cannot be made before `on`; until then a new blank stands for its type (s4 §4.5).
-    pub fn synth_waits(
-        &mut self,
-        cx: Cx,
-        at: Place,
-        on: Until,
-        go: impl FnOnce(&mut El<'_, '_>) -> Res<(Out, Val)> + 'static,
-    ) -> Res<(Out, Val)> {
-        let open = match self.open_in(&on) {
-            None => return go(self),
-            Some(On::Blank(b)) => Some(b),
-            Some(On::Level(_)) => None,
-        };
-        let ty = self.type_that_waits(cx, at, open);
-        let out = self.wait(cx, ty, at, on, Speaks::Refuses, move |el, _| {
-            let (out, found) = go(el)?;
-            el.same_types(cx, at, [found, ty], false, of_a_term)
-                .map(|()| out)
-        })?;
-        Ok((out, ty))
-    }
-
-    /// Boundaries go inward, since a hole or an `unfold … in` may ask for them.
-    #[inline]
-    pub fn carries(&self) -> bool {
-        self.group_holds(text::HOLE | text::UNFOLD)
-    }
-
-    /// One more step of a boundary, where a hole may ask for it.
-    #[inline]
-    pub fn carry(&mut self, faces: u32, step: Carried) -> u32 {
-        let adds = !matches!(step, Carried::At(_) | Carried::Out | Carried::Under(_));
-        if !self.carries() || faces == 0 && !adds {
-            return faces;
-        }
-        self.faces.carried.push((faces, step));
-        self.faces.carried.len() as u32
-    }
-
-    /// Carries the last of the pieces, which stand under ψ.
-    pub fn carry_last(&mut self, faces: u32, psi: Val, pieces: &[Piece]) -> u32 {
-        let it = pieces[pieces.len() - 1];
-        let face = self.m.cof_and(psi, it.face);
-        self.carry(faces, Carried::Face(face, it.partial))
-    }
-
-    /// The carried faces that can hold, clause by clause, each with its value and the call that it is, or `NONE`.
-    pub fn carried(&mut self, faces: u32) -> Vec<[Val; 3]> {
-        let row = |at: u32| Some(self.faces.carried[at.checked_sub(1)? as usize]);
-        let steps = Vec::from_iter(std::iter::successors(row(faces), |it| row(it.0)));
-        // each clause with its value there; so many of the first wait for the branch in which a proof holds
-        let (mut all, mut partial) = (Vec::<(Subst, [Val; 2])>::new(), 0);
-        for (_, step) in steps.into_iter().rev() {
-            let (mut more, mut call) = (Vec::new(), Val::NONE);
-            match step {
-                Carried::Face(phi, u) => more.extend([phi, u]),
-                Carried::OfACase(phi, u, its) => (more, call) = (vec![phi, u], its),
-                Carried::At(Val::STAR) => partial = all.len(),
-                Carried::Under(s) => {
-                    for (k, (was, both)) in std::mem::take(&mut all).into_iter().enumerate() {
-                        let phi = self.m.clause(was);
-                        let (phi, both) = (self.m.subst(phi, s), both.map(|v| self.m.subst(v, s)));
-                        for s in self.branches(phi) {
-                            let there = |v| match k < partial && v != Val::NONE {
-                                true => self.on(v, s),
-                                false => self.m.subst(v, s),
-                            };
-                            all.push((s, both.map(there)));
-                        }
+            if lacks && !waits.is_empty() && tele.is_none_or(rests) {
+                waits.add(k);
+                continue;
+            }
+            let held = match self.m.node(t) {
+                Node::Var(x) if lacks && !self.m.open(v).neutral() => {
+                    let p = u.0 - 1 - (x - u.1) as usize;
+                    let dom = self.slot(c, p).dom;
+                    if self.lacks(c, p, dom) {
+                        let ty = self.m.function(other).0;
+                        let ty = self.m.along(ty, theirs.to(k), true);
+                        self.fit(cx, c, p, dom, ty);
                     }
-                    partial = 0;
+                    self.fits(cx, c, u, t, v, true)
                 }
-                _ => {
-                    for (s, both) in &mut all {
-                        for v in both.iter_mut().filter(|v| **v != Val::NONE) {
-                            *v = match step {
-                                Carried::At(x) => {
-                                    let x = self.m.subst(x, *s);
-                                    self.m.app(*v, x)
-                                }
-                                Carried::Cube(_, dims) => {
-                                    self.m.ext_app(*v, self.m.parts(dims), Val::NONE)
-                                }
-                                _ => self.m.out_s(*v),
-                            }
-                        }
+                _ => self.fits(cx, c, u, t, v, true),
+            };
+            if !held {
+                let first = waits.is_empty();
+                waits.add(k);
+                // (a refusal shows nothing that was read off behind the place that differs)
+                if self.wording && forced && !self.lacks_under(c, u, t) {
+                    let (own, ty) = (self.read_under(c, u, t), self.m.function(other).0);
+                    let ty = self.m.along(ty, theirs.to(k), true);
+                    let pair = Pair::at(cx, ty.some(), own, v);
+                    if first && self.differ_for_words(pair) {
+                        return false;
                     }
                 }
-            }
-            if let Carried::Cube(ty, dims) = step {
-                let mark = self.m.sp;
-                more = self.m.boundary(ty, self.m.parts(dims)).to_vec();
-                self.m.sp = mark;
-            }
-            for &[phi, u] in more.as_chunks().0 {
-                let now = self.branches(phi);
-                all.extend(
-                    now.into_iter()
-                        .map(|s| (s, [self.on(u, s), self.m.subst(call, s)])),
-                );
+            } else if lacks
+                && some.is_some_and(|it| it[1].has(k))
+                && let Some(x) = self.m.terms.var(t)
+            {
+                self.calls.slots[c.first + u.0 - 1 - (x - u.1) as usize].applied = true;
             }
         }
-        (all.into_iter())
-            .map(|(s, [v, call])| [self.m.clause(s), v, call])
-            .collect()
+        for k in later.iter() {
+            if !self.lacks_under(c, u, args[k]) && self.fits(cx, c, u, args[k], theirs.get(k), true)
+            {
+                waits.remove(k);
+            }
+        }
+        waits.is_empty()
     }
+
+    /// Whether conversion looks into the value `v`, which is stuck or a call.
+    fn is_read(&mut self, cx: Cx, v: Val) -> bool {
+        let ty = self.m.type_of(v);
+        self.m.is_read(cx.depth(), ty) == antt_values::conv::Reads::Yes
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "bindings are in the key of the session"
+    )]
+    fn fits_call(
+        &mut self,
+        cx: Cx,
+        c: &mut Call,
+        u: Under,
+        d: DefId,
+        ls: Levels,
+        args: &[Tm],
+        mut v: Val,
+        typed: bool,
+    ) -> bool {
+        for _ in 0..LAYERS {
+            if v.tag() != Tag::Call || self.m.precedence(DefId(self.m.aux(v)), d).is_le() {
+                break;
+            }
+            let next = self.m.step(v);
+            v = self.m.open(next);
+        }
+        let (View::Call(e, lv, parts) | View::Rigid(e, lv, parts)) = self.m.view(v) else {
+            return false;
+        };
+        if (e, parts.len()) != (d, args.len()) || self.m.is_op(d) {
+            return false;
+        }
+        let tele = self.m.type_text(d);
+        let forced = (!v.stuck() || self.m.lacks_its_body(d)).then(|| {
+            let forced = self.m.forced_of(d, lv.held(), args.len());
+            let levels = self.m.lone_parameters(forced.levels);
+            [forced.places, forced.applied, levels]
+        });
+        let places = forced.as_ref().map(|it| [&it[0], &it[1]]);
+        let levels = forced.as_ref().map(|it| &it[2]);
+        if typed && !self.m.shows_read(tele) && !self.is_read(cx, v) {
+            return false;
+        }
+        // (at levels that are known and differ the arguments have other types)
+        let held = self.levels_fit(c, ls, lv.levels(), levels);
+        let head = self.m.reference(Node::Def(d, ls));
+        (held || !self.open_levels(c, head).is_empty())
+            && self.places_fit(cx, c, u, Some(tele), args, v, places) & held
+    }
+
+    /// A variable, or a field of one, at arguments.
+    fn fits_spine(
+        &mut self,
+        cx: Cx,
+        c: &mut Call,
+        u: Under,
+        head: Tm,
+        args: &[Tm],
+        v: Val,
+        typed: bool,
+    ) -> bool {
+        if self.lacks_under(c, u, head) {
+            return false;
+        }
+        let f = self.read_under(c, u, head);
+        let f = self.m.open(f);
+        if !f.stuck() || self.m.blocker(f).is_some() {
+            return false;
+        }
+        let v = self.m.force(v);
+        let View::App(g, parts) = self.m.view(v) else {
+            return false;
+        };
+        parts.len() == args.len()
+            && self.m.open(g) == f
+            && (!typed || self.is_read(cx, v))
+            && self.places_fit(cx, c, u, None, args, v, None)
+    }
+}
+
+fn may_be_found(is: At) -> bool {
+    matches!(
+        is,
+        At::Omitted(_) | At::Stated | At::Blank(_) | At::Instance(_)
+    )
 }

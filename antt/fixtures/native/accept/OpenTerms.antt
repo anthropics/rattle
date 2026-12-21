@@ -1,59 +1,51 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- ℕᴺ is an ordinary inductive type: induction is by clauses as at any data
--- type, and a numeral meets a constructor pattern or an index as the constructor term it abbreviates. On anything but
--- numerals an operation is stuck, and its clauses are lemmas of the module (docs/kernel/sealed.md, "A sealed native operation").
-from Prim.Native.Nat.Ordering use eq as eqᴺ
-from Prim.Native.Nat.Ordering use gt as gtᴺ
-from Prim.Native.Nat.Ordering use lt as ltᴺ
-use Prim.Native.Nat.add
-use Prim.Native.Nat.compare
-from Prim.Native.Nat use ℕ as ℕᴺ, zero as zeroᴺ, suc as sucᴺ, ◌+◌ as ◌+ᴺ◌, ◌*◌ as ◌*ᴺ◌, ◌-◌ as ◌∸ᴺ◌, ◌/◌ as ◌/ᴺ◌, ◌%◌ as ◌%ᴺ◌, compare as compareᴺ, Ordering as Ordᴺ, divmod as divmodᴺ
+-- The `nat` extension's power and order, under the module's own names.
+-- A power of numerals is
+-- the native answer. On an open exponent or base it is stuck, and its two clauses are lemmas. The fixities are in Mathlib's order:
+-- `^` binds tighter than `*`, `*` than `+` and `-`, and those tighter than `≤` and `<`.
+use Prim.Native.Nat.pow
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌*◌, ◌-◌, ◌^◌, ◌≤◌, ◌<◌, zero-le, suc-le-suc
 
--- the body's clauses, as the module's lemmas; a numeral is the constructor term that it abbreviates
-abbrev two-plus : (x : ℕᴺ) → (i : 𝕀) → ℕᴺ [ i = 0 ↦ 2 +ᴺ x | i = 1 ↦ sucᴺ (1 +ᴺ x) ]
-two-plus x = add.suc 1 x
+abbrev small : Id ℕ (2 ^ 10) 1024
+small = refl
 
-abbrev suc-plus : (x y : ℕᴺ) → (i : 𝕀) → ℕᴺ [ i = 0 ↦ sucᴺ x +ᴺ y | i = 1 ↦ sucᴺ (x +ᴺ y) ]
-suc-plus x y = add.suc x y
+abbrev past-the-word : Id ℕ (2 ^ 64) 18446744073709551616
+past-the-word = refl
 
-abbrev compare-open : (x : ℕᴺ) → (i : 𝕀) → Ordᴺ [ i = 0 ↦ compareᴺ 0 (sucᴺ x) | i = 1 ↦ ltᴺ ]
-compare-open x = compare.zero-suc x
+abbrev large : Id ℕ (3 ^ 100) 515377520732011331036461129765621272702107522001
+large = refl
 
-abbrev cong-suc : {m n : ℕᴺ} → Id ℕᴺ m n → Id ℕᴺ (sucᴺ m) (sucᴺ n)
-cong-suc refl = refl
+-- a power of two is a shift, and is charged as one: a million bits are within the default step limit
+abbrev a-shift : Id ℕ (2 ^ 1000000 - 2 ^ 1000000) 0
+a-shift = refl
 
--- by induction, each step one of those lemmas
-abbrev plus-zero : (n : ℕᴺ) → (i : 𝕀) → ℕᴺ [ i = 0 ↦ n +ᴺ 0 | i = 1 ↦ n ]
-plus-zero zeroᴺ = add.zero 0
-plus-zero (sucᴺ n) = λ i. hcom 0 1 (add.suc n 0 i) [ i = 0 ↦ _. sucᴺ n +ᴺ 0 | i = 1 ↦ j. sucᴺ (plus-zero n j) ]
+abbrev zero-to-zero : Id ℕ (0 ^ 0) 1
+zero-to-zero = refl
 
--- numerals as indices: `2` meets `sucᴺ n`
-data Vec (A : Type 0) : ℕᴺ → Type 0 where
-  nil : Vec A 0
-  cons : {n : ℕᴺ} → A → Vec A n → Vec A (sucᴺ n)
+abbrev zero-to-any : Id ℕ (0 ^ 123456789012345678901234567890) 0
+zero-to-any = refl
 
-abbrev pair : Vec ℕᴺ 2
-pair = cons 10 (cons 20 nil)
+abbrev one-to-any : Id ℕ (1 ^ 123456789012345678901234567890) 1
+one-to-any = refl
 
-abbrev head : {A : Type 0} → {n : ℕᴺ} → Vec A (sucᴺ n) → A
-head (cons a _) = a
+abbrev grouped : Id ℕ (2 * 3 ^ 2 + 2 ^ 2 ^ 3 - 1) 273
+grouped = refl
 
-abbrev head-is : Id ℕᴺ (head pair) 10
-head-is = refl
+-- the body's two clauses, at a variable
+abbrev to-zero : (n : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ n ^ 0 | i = 1 ↦ 1 ]
+to-zero n = pow.zero n
 
--- an implicit solved against a numeral: `sucᴺ ?n` with `2`
-abbrev tail : {A : Type 0} → {n : ℕᴺ} → Vec A (sucᴺ n) → Vec A n
-tail (cons _ v) = v
+abbrev to-suc : (n m : ℕ) → (i : 𝕀) → ℕ [ i = 0 ↦ n ^ suc m | i = 1 ↦ n ^ m * n ]
+to-suc n m = pow.suc n m
 
-abbrev second : Id ℕᴺ (head (tail pair)) 20
-second = refl
+-- the order's constructors meet numerals as they meet constructor terms
+abbrev two-le-three : 2 ≤ 3
+two-le-three = suc-le-suc (suc-le-suc zero-le)
 
--- paths: a constructor over a path's point is a numeral at each end
-abbrev ap-suc : (p : (i : 𝕀) → ℕᴺ [ i = 0 ↦ 3 | i = 1 ↦ 3 ]) → (i : 𝕀) → ℕᴺ [ i = 0 ↦ 4 | i = 1 ↦ 4 ]
-ap-suc p i = sucᴺ (p i)
+abbrev two-lt-three : 2 < 2 + 1
+two-lt-three = suc-le-suc (suc-le-suc (suc-le-suc zero-le))
 
--- composition on a numeral with no tube is the numeral
-abbrev filled : Id ℕᴺ (hcom 0 1 1000000000000 [ ]) 1000000000000
-filled = refl
+abbrev below : {n m : ℕ} → suc n ≤ suc m → n ≤ m
+below (suc-le-suc h) = h

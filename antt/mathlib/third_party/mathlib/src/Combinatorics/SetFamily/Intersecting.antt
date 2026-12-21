@@ -3,408 +3,190 @@
 -- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Intersecting families
+-- # Kleitman's bound on the size of intersecting families
 --
--- This file defines intersecting families and proves their basic properties.
+-- An intersecting family on `n` elements has size at most 2ⁿ⁻¹, so we could naïvely think that two
+-- intersecting families could cover all 2ⁿ sets. But actually that's not case because for example
+-- none of them can contain the empty set. Intersecting families are in some sense correlated.
+-- Kleitman's bound stipulates that `k` intersecting families cover at most 2ⁿ - 2ⁿ⁻ᵏ sets.
 --
 -- ## Main declarations
 --
--- * `Set.Intersecting`: Predicate for a set of elements in a generalized Boolean algebra to be an
---   intersecting family.
--- * `Set.Intersecting.card-le`: An intersecting family can only take up to half the elements,
---   because `a` and `a ᶜ` cannot simultaneously be in it.
--- * `Set.Intersecting.is_max_iff_card-eq`: Any maximal intersecting family takes up half the
---   elements.
--- * `Set.IsIntersectingOf`: Predicate stating that a family `𝒜` of finsets is `L`-intersecting,
---   i.e., meaning the intersection size of every pair of distinct members of `𝒜` belongs to
---   `L ⊆ ℕ`.
+-- * `Finset.card-bi_union-le_of_Intersecting`: Kleitman's theorem.
 --
 -- ## References
 --
 -- * [D. J. Kleitman, *Families of non-disjoint subsets*][kleitman1966]
 
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_div as Nat-has_div, has_le as Nat-has_le, has_mul as Nat-has_mul
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subsingleton
+from mathlib.Algebra.Order.Monoid.NatCast use one-le-two, zero-lt-two'
+from mathlib.Algebra.Order.Sub.Basic use tsub-eq-zero_of_le, tsub-le_self
+from mathlib.Base.Codes use ℕ_coded
+use mathlib.Combinatorics.SetFamily.Intersecting.Set
+use mathlib.Core.Classical.Classical
+from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
 from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter, Finset-lattice
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Embedding.Basic.Embedding
-from mathlib.Order.BooleanAlgebra.Defs use
-    BooleanAlgebra, BooleanAlgebra-to_bounded_order, BooleanAlgebra-to_compl, BooleanAlgebra-to_top
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter, Finset-has_union, Finset-lattice
+from mathlib.Data.Fintype.Powerset use Finset-fintype
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Prelude.Algebra use
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CommMagma-to_mul, CommSemiring-to_non_unital_comm_semiring,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_pos_mul_mono,
+    IsStrictOrderedRing-to_is_ordered_ring, LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono,
+    Monoid-to_npow, MonoidWithZero-to_monoid, NPow-to_pow, Nat-add_comm_monoid,
+    Nat-add_monoid_with_one, Nat-canonically_ordered_add, Nat-comm_semiring, Nat-has_add,
+    Nat-has_le, Nat-has_lt, Nat-has_mul, Nat-has_sub, Nat-is_ordered_add_monoid,
+    Nat-is_strict_ordered_ring, Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid,
+    Nat-monoid_with_zero, Nat-ne_zero_succ, Nat-ordered_sub, Nat-semigroup, Nat-semiring,
+    Nat-zero_le_one_class, NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, PosMulStrictMono-to_pos_mul_reflect_le,
+    Semigroup-to_mul, le_of_mul-le-mul_left, mul_assoc, mul_comm, pow-pos, pow_right_mono₀
 from mathlib.Prelude.Base use
-    Coded, El, by_em, code_of, dec, enc, in_all₅, in_true, insert, le_of_le_of_eq, obtain, or_elim,
-    out_false, refl, subst, suppose_not, sym, Π_reads, Ω, ℕ, ∃, ∅, ∥∥₁_map, ∨_congr, ⊥_reads, ¬ᵖ◌,
-    ◌*◌, ◌/◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, Nonempty, ap, by_em, dec, enc, in_exists,
+    le_of_le_of_eq, obtain, or_elim, refl, subst, ×_encodes, Π_encodes, Π_mere, ℕ, ∃, ∅, ∥∥₁_map,
+    ≡_encodes, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, BiheytingAlgebra-to_heyting_algebra,
-    BooleanAlgebra-to_biheyting_algebra, CoheytingAlgebra-to_generalized_coheyting_algebra,
-    CoheytingAlgebra-to_order_top, DecidableEq, Disjoint, Disjointᵖ, Finset, Finset-coded,
-    Finset-has_insert, Finset-order_bot, Finset-partial_order, Finset-set_like, Finset-set_like-coe,
-    Fintype, GeneralizedCoheytingAlgebra-to_lattice, HeytingAlgebra-to_order_bot, IsUpperSet,
-    Nontrivial, OrderBot, OrderBot-to_bot, SemilatticeInf, SemilatticeInf-to_partial_order, Set,
-    Set-boolean_algebra, Set-has_empty_collection, Set-has_insert, Set-has_le, Set-has_membership,
-    SetLike-has_membership, Subsingleton, classical_eq, compl-Injective, compl-bot, compl-compl,
-    eq-bot_mono, le_rfl, le_trans, mt, ne_of_mem_of_not-mem, not-ne_iff, not-or,
-    ssubset_iff_subset-ne, top-ne-bot, ⊤, ⊥ₒ, ◌ᶜ, ◌⊆◌, ♯◌, ｛◌｝ˢ, ｛◌｝ᶠ
-from mathlib.Tactic.ToDual use le_of_le_of_eq''
-mod Disjoint where
-  pub from mathlib.Order.Disjoint.Disjoint use bot_left, mono_left, self, symm
-  pub from mathlib.Order.Heyting.Basic.Disjoint use compl_left, compl_right, le-compl_left
-mod Finset where
-  pub from mathlib.Data.Finset.Basic.Finset use disj_union-eq-union
+    BiheytingAlgebra-to_coheyting_algebra, BooleanAlgebra-to_biheyting_algebra,
+    CoheytingAlgebra-to_generalized_coheyting_algebra, DecidableEq, Finset, Finset-coded,
+    Finset-decidable_eq, Finset-has_empty_collection, Finset-nontrivial, Finset-order_bot,
+    Finset-partial_order, Finset-set_like, Finset-set_like-coe, Fintype,
+    GeneralizedCoheytingAlgebra-to_lattice, GeneralizedCoheytingAlgebra-to_sdiff, IsLowerSet,
+    IsUpperSet, Lattice-to_semilattice_inf, LinearOrder-to_partial_order, Nat-linear_order,
+    Nat-partial_order, Nat-preorder, OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le,
+    SemilatticeInf-to_partial_order, SetLike-has_membership, classical_eq, le_total, le_trans, ⊥ₒ,
+    ◌ᶜ, ◌⊆ᵖ◌, ◌⊆◌, ♯◌, ｛◌｝ᶠ
+from mathlib.Solve.Omega use nat_arith
+pub mod Finset where
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use coe-compl, mem-compl, sdiff-eq-inter-compl
   pub from mathlib.Data.Finset.Card.Finset use
-      card-disj_union, card-map, eq_of_subset_of_card-le, strong_downward_induction_on
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-coe, Disjoint-left, disj_union
-  pub from mathlib.Data.Finset.Empty.Finset use coe-eq-empty, empty-subset
-  pub from mathlib.Data.Finset.Image.Finset use coe-map, map, mem-map
+      card-cons, card-empty, card-le-card, card-singleton, card-union-le
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe, mem_of_subset, subset_iff
   pub from mathlib.Data.Finset.Insert.Finset use
-      coe-insert, coe-singleton, mem-insert_self, ne-insert_of_not_mem, singleton-ne-empty,
-      subset-insert
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use coe-union
-  pub from mathlib.Data.Fintype.Card.Finset use card-le-univ
-  pub from mathlib.Data.Fintype.Defs.Finset use coe-eq-univ, univ
+      cons, cons-eq-insert, cons_induction, mem-cons_self, not_mem-singleton, subset-cons
+  pub from mathlib.Data.Finset.SDiff.Finset use union-sdiff_self_eq-union
+  pub from mathlib.Data.Finset.Union.Finset use
+      bi_union, bi_union-empty, bi_union-insert, bi_union-subset, bi_union_mono, coe-bi_union
+  pub from mathlib.Data.Fintype.Card.Finset use card-compl
+mod Fintype where
+  pub from mathlib.Data.Fintype.Card.Fintype use card
+  pub from mathlib.Data.Fintype.Powerset.Fintype use card-Finset
 mod IsUpperSet where
-  pub from mathlib.Order.Defs.Unbundled.IsUpperSet use fold, «unfold»
-  pub from mathlib.Order.UpperLower.Basic.IsUpperSet use top-not_mem
+  pub from mathlib.Combinatorics.SetFamily.HarrisKleitman.IsUpperSet use card-inter-le-Finset
+  pub from mathlib.Order.UpperLower.Basic.IsUpperSet use compl, i_union₂
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use le_of_mul-le-mul_left, mul_comm, two-mul, two-pos
-  pub from mathlib.Algebra.Arithmetic.NatDiv use le-div_iff_mul-le
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use zero-le
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, sub
 
-pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_of_forall, mem-union
-  pub from mathlib.Data.Set.Disjoint.Set use not-Disjoint_iff
-  pub from mathlib.Data.Set.Image.Set use image-eq-preimage_of_inverse
-  pub from mathlib.Data.Set.Insert.Set use
-      eq-singleton_iff_unique_mem, mem-insert, mem-insert_iff, mem-insert_of_mem, mem-singleton_iff,
-      singleton-Nonempty, subset-insert
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
-  pub from mathlib.Logic.Pairwise.Set use Pairwise
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, univ
-  unfoldable pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ
+pub mod Finset where
+  -- **Kleitman's theorem**. An intersecting family on `n` elements contains at most 2ⁿ⁻¹ sets, and
+  -- each further intersecting family takes at most half of the sets that are in no previous family.
+  pub card-bi_union-le_of_Intersecting {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ ⦃dα : DecidableEq α⦄
+      ⦃neα : Nonempty α⦄ (s : Finset ι) (f : ι → Finset (Finset α))
+      (hf : (i : ι) → i ∈ s → Set.Intersecting ⟦ f i ⟧)
+      → ♯ (bi_union s f) ≤ 2 ^ Fintype.card α - 2 ^ (Fintype.card α - ♯ s)
+  unfolding Nat.pow Nat.sub
+  card-bi_union-le_of_Intersecting {ι} {α} s f hf =
+      or_elim (le_total (Fintype.card α) (♯ s)) case1 λ hs.
+        cons_induction
+          {motive = λ t.
+            (g : ι → Finset (Finset α))
+            → ((j : ι) → j ∈ t → Set.Intersecting ⟦ g j ⟧)
+            → ♯ t ≤ Fintype.card α
+            → ♯ bi_union t g ≤ 2 ^ Fintype.card α - 2 ^ (Fintype.card α - ♯ t)}
+          (λ g _ _.
+            rw (bi_union-empty, card-empty {α = ι}, card-empty {α = Finset α}) (Nat.zero-le _))
+          (λ i t hi ih g hg hs. obtain (ex_f (cons i t hi) g hg) λ F hF.
+            let hi' = mem-cons_self i t {h = hi} in
+            let a2 = (hF i hi').1.0 in
+            let sub : (j : ι) → j ∈ t → j ∈ cons i t hi =
+              λ j hj. mem_of_subset (subset-cons hi) hj in
+            let up : (j : ι) → j ∈ cons i t hi → IsUpperSet ⟦ F j ⟧ = λ j hj.
+              Set.Intersecting.is_upper_set' (hF j hj).1.1 (
+                (Set.Intersecting.is_max_iff_card-eq (hF j hj).1.1).1
+                  (rw Fintype.card-Finset (hF j hj).1.0)) in
+            let up_b : IsUpperSet ⟦ bi_union t F ⟧ =
+              rw coe-bi_union (IsUpperSet.i_union₂ λ j hj. up j (sub j (mem-coe.0 hj))) in
+            let low_c : IsLowerSet ⟦ (F i) ᶜ ⟧ =
+              rw (coe-compl (F i)) (IsUpperSet.compl (up i hi')) in
+            let hc : ♯ (F i) ᶜ ≡ ♯ F i =
+              rw (card-compl (F i), Fintype.card-Finset {α = α}) (half _ _ a2) in
+            let pw : ◌≡◌ {A = ℕ} (2 ^ (Fintype.card α - ♯ t))
+                (2 ^ (Fintype.card α - (♯ t + 1)) * 2) =
+              ap (λ e. 2 ^ e) (sub1 (♯ t) (Fintype.card α) (rw (card-cons hi) at hs)) in
+            let h4 : 2 ^ (Fintype.card α - (♯ t + 1)) * 2 ≤ 2 ^ Fintype.card α = rw (← pw) (
+              Monotone.unfold (pow_right_mono₀ (one-le-two {α = ℕ})) (Fintype.card α - ♯ t)
+                (Fintype.card α) (tsub-le_self {b = ♯ t})) in
+            rw (card-cons hi) (
+              le_trans (card-le-card (bi_union_mono λ j hj. (hF j hj).0)) (
+                le_trans (e2 i t hi F) (
+                  fin _ _ _ _ _
+                    (mulstep _ _ _ (rw (← a2, hc) at (IsUpperSet.card-inter-le-Finset up_b low_c))
+                      (pos_h _ _ a2 (pow-pos (zero-lt-two' ℕ) (Fintype.card α))))
+                    (rw pw at (
+                      ih F (λ j hj. (hF j (sub j hj)).1.1)
+                        (le_trans (card-le-card (subset-cons hi)) hs)))
+                    a2 h4))))
+          s f hf hs
+    where
+      case1 :
+          Fintype.card α ≤ ♯ s → ♯ bi_union s f ≤ 2 ^ Fintype.card α - 2 ^ (Fintype.card α - ♯ s)
+      case1 hs =
+          let sb : bi_union s f ⊆ ｛ ⊥ₒ ｝ᶠ ᶜ = bi_union-subset.1 λ i hi. subset_iff.1 λ a ha.
+            mem-compl.1 (not_mem-singleton.1 (Set.Intersecting.ne-bot (hf i hi) (mem-coe.1 ha))) in
+          le_of_le_of_eq (card-le-card sb)
+            (rw (card-compl, Fintype.card-Finset, card-singleton, tsub-eq-zero_of_le hs) refl)
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty, ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+      fin : (a x b N K : ℕ) → 2 * x ≤ b → b ≤ N - K * 2 → 2 * a ≡ N → K * 2 ≤ N → a + x ≤ N - K
+      fin a x b N K h1 h2 h3 h4 = omega nat_arith
 
-  pub mod Pairwise where
-    pub from mathlib.Data.Set.Pairwise.Basic.Set.Pairwise use mono
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use eq, fold, of_forall, «unfold»
+      mulstep : (a x b : ℕ) → 2 * a * x ≤ b * a → 0 < a → 2 * x ≤ b
+      mulstep a x b h p = le_of_mul-le-mul_left (rw (mul_comm 2 a, mul_assoc, mul_comm b a) at h) p
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+      half : (a N : ℕ) → 2 * a ≡ N → N - a ≡ a
+      half a N h = omega nat_arith
 
-  pub mod Subsingleton where
-    pub from mathlib.Data.Set.Pairwise.Basic.Set.Subsingleton use pairwise
-    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use eq-singleton_of_mem, of_Subsingleton
+      pos_h : (a N : ℕ) → 2 * a ≡ N → 0 < N → 0 < a
+      pos_h a N h p = omega nat_arith
 
-mod Root where
-  pub from mathlib.Prelude.Base use insert
-  pub from mathlib.Prelude.Basic use Subsingleton
+      sub1 : (m n : ℕ) → m + 1 ≤ n → n - m ≡ n - (m + 1) + 1
+      sub1 m n h = omega nat_arith
 
-  pub mod Subsingleton where
-    pub from mathlib.Core.Core.Subsingleton use «elim»
+      e2 : (i : ι) (t : Finset ι) (hi : i ∉ t) (F : ι → Finset (Finset α))
+          → ♯ bi_union (cons i t hi) F ≤ ♯ F i + ♯ (bi_union t F ∩ (F i) ᶜ)
+      e2 i t hi F =
+          let instance dι = classical_eq {α = ι} in
+          rw (cons-eq-insert i t hi, bi_union-insert,
+              ← union-sdiff_self_eq-union {s = F i} {t = bi_union t F})
+            (subst (λ x. ♯ (F i ∪ (bi_union t F ∖ F i)) ≤ ♯ F i + ♯ x)
+              (sdiff-eq-inter-compl (bi_union t F) (F i)) (card-union-le _ _))
 
-pub mod Set where
-  mod _ {ℓ} {α : Type ℓ} ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ (s : Set α) where
-    unfoldable pub Intersectingᵖ : Ω
-    Intersectingᵖ = code_of ((a : α) → a ∈ s → (b : α) → b ∈ s → ¬ Disjoint a b)
+      ex_p : (u : Finset ι) (g : ι → Finset (Finset α))
+          → ((j : ι) → j ∈ u → Set.Intersecting ⟦ g j ⟧)
+          → (j : ι)
+          → ∃ λ (v : Finset (Finset α)).
+            j ∈ u → g j ⊆ v × (2 * ♯ v ≡ 2 ^ Fintype.card α × Set.Intersecting ⟦ v ⟧)
+      ex_p u g hg j =
+          by_em (j ∈ u)
+            (λ hj.
+              ∥∥₁_map (Set.Intersecting.exists_card-eq (hg j hj))
+                λ (v, hv). (v, λ _. rw (← Fintype.card-Finset {α = α}) hv))
+            λ nj. ∣ (∅, λ hj. absurd (nj hj)) ∣₁
 
-    -- A set family is intersecting if every pair of elements is non-disjoint.
-    abbrev pub Intersecting : Type 0
-    Intersecting = El Intersectingᵖ
+      ex_c : (u : Finset ι) (g : ι → Finset (Finset α))
+          → ((j : ι) → j ∈ u → Set.Intersecting ⟦ g j ⟧)
+          → (j : ι)
+          → ∃ λ (v : Finset (Finset α)). El (
+              (j ∈ᵖ u)
+              →ᵖ ((g j ⊆ᵖ v) ∧ᵖ ((2 * ♯ v ≡ᵖ 2 ^ Fintype.card α) ∧ᵖ Set.Intersectingᵖ ⟦ v ⟧)))
+      ex_c u g hg j = ∥∥₁_map (ex_p u g hg j) λ (v, hv). (v, enc hv)
 
-  pub mod Intersecting where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ where
-      pub fold :
-          {s : Set α} (h : (a : α) → a ∈ s → (b : α) → b ∈ s → ¬ Disjoint a b) → Intersecting s
-      unfolding Intersectingᵖ
-      fold h = enc h
-
-      pub «unfold» :
-          {s : Set α} (h : Intersecting s) (a : α) → a ∈ s → (b : α) → b ∈ s → ¬ Disjoint a b
-      unfolding Intersectingᵖ
-      «unfold» h = dec h
-
-      pub mono : {s t : Set α} (h : t ⊆ s) (hs : Intersecting s) → Intersecting t
-      unfolding Subsetᵖ ◌≤ᵖ◌
-      mono h hs = fold λ a ha b hb. «unfold» hs a (Subset.unfold h a ha) b (Subset.unfold h b hb)
-
-      pub bot-not_mem : {s : Set α} (hs : Intersecting s) → ⊥ₒ {α = α} ∉ s
-      bot-not_mem hs h = «unfold» hs ⊥ₒ h ⊥ₒ h Disjoint.bot_left
-
-      pub ne-bot : {s : Set α} {a : α} (hs : Intersecting s) (ha : a ∈ s) → a ≢ ⊥ₒ
-      ne-bot hs ha = ne_of_mem_of_not-mem ha (bot-not_mem hs)
-
-      pub empty : Intersecting {α = α} ∅
-      unfolding Set ◌∈ᵖ◌
-      empty = fold λ a ha. absurd (out_false ha)
-
-      pub singleton : {a : α} → Intersecting ｛ a ｝ˢ ↔ a ≢ ⊥ₒ
-      singleton {a} =
-          (λ h e.
-              «unfold» h a (mem-singleton_iff.1 refl) a (mem-singleton_iff.1 refl)
-                (Disjoint.self.1 e),
-            λ n. fold λ b hb c hc d. n (Disjoint.self.0 (
-                subst (λ x. Disjoint x a) (mem-singleton_iff.0 hb)
-                  (subst (Disjoint b) (mem-singleton_iff.0 hc) d))))
-
-      pub insert :
-          {s : Set α} {a : α} (hs : Intersecting s) (ha : a ≢ ⊥ₒ)
-          (h : (b : α) → b ∈ s → ¬ Disjoint a b)
-          → Intersecting (Root.insert a s)
-      insert {a} hs ha h = fold λ b hb c hc.
-          or_elim (mem-insert_iff.0 hb)
-            (λ eb.
-              or_elim (mem-insert_iff.0 hc)
-                (λ ec d.
-                  ha (Disjoint.self.0 (subst (λ x. Disjoint x a) eb (subst (Disjoint b) ec d))))
-                λ hc' d. h c hc' (subst (λ x. Disjoint x c) eb d))
-            λ hb'.
-              or_elim (mem-insert_iff.0 hc)
-                (λ ec d. h b hb' (Disjoint.symm (subst (Disjoint b) ec d))) («unfold» hs b hb' c)
-
-  pub intersecting_insert {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {s : Set α} {a : α}
-      → Intersecting (insert a s) ↔ Intersecting s × (a ≢ ⊥ₒ × ((b : α) → b ∈ s → ¬ Disjoint a b))
-  intersecting_insert {s} {a} =
-      (λ h. (Intersecting.mono (subset-insert a s) h, (Intersecting.ne-bot h (mem-insert a s),
-          λ b hb. Intersecting.unfold h a (mem-insert a s) b (mem-insert_of_mem a hb))),
-        λ h. Intersecting.insert h.0 h.1.0 h.1.1)
-
-  pub mod Intersecting where
-    pub iff_Pairwise-not-Disjoint {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {s : Set α}
-        → Intersecting s ↔ Pairwise s (λ a b. ¬ᵖ Disjointᵖ a b) × s ≢ ｛ ⊥ₒ ｝ˢ
-    iff_Pairwise-not-Disjoint {s} =
-        (λ h. (Pairwise.fold λ a ha b hb _. enc («unfold» h a ha b hb),
-            λ e. singleton.0 (subst Intersecting e h) refl),
-          λ h. fold λ a ha b hb hab.
-            let e : a ≡ b = Pairwise.eq h.0 ha hb λ n. dec {P = ¬ Disjoint a b} n hab in
-            let ea : a ≡ ⊥ₒ = Disjoint.self.0 (subst (Disjoint a) (sym e) hab) in
-            let hb' : ⊥ₒ ∈ s = subst (λ x. x ∈ s) ea ha in
-            h.1 (
-              eq-singleton_iff_unique_mem.1 (hb',
-                λ c hc. not-ne_iff.0 λ H.
-                  dec {P = ¬ Disjoint ⊥ₒ c} (Pairwise.unfold h.0 ⊥ₒ hb' c hc (Ne.symm H))
-                    Disjoint.bot_left)))
-
-  pub mod Subsingleton where
-    pub intersecting {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ {s : Set α}
-        (hs : Subsingleton s)
-        → Intersecting s ↔ s ≢ ｛ ⊥ₒ ｝ˢ
-    intersecting hs = (λ h. (Intersecting.iff_Pairwise-not-Disjoint.0 h).1,
-        λ n. Intersecting.iff_Pairwise-not-Disjoint.1 (pairwise hs _, n))
-
-  pub mod Intersecting where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      mod _ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ where
-        pub iff_eq-empty_of_Subsingleton :
-            ⦃ssα : Root.Subsingleton α⦄ (s : Set α) → Intersecting s ↔ s ≡ ∅
-        iff_eq-empty_of_Subsingleton s =
-            (λ h. not-ne_iff.0 λ ne. obtain (Nonempty.unfold (Nonempty.iff_ne-empty.1 ne)) λ x hx.
-                (Subsingleton.intersecting Subsingleton.of_Subsingleton).0 h (
-                  Subsingleton.eq-singleton_of_mem Subsingleton.of_Subsingleton
-                    (subst (λ y. y ∈ s) (Root.Subsingleton.elim x ⊥ₒ) hx)),
-              λ e.
-                (Subsingleton.intersecting Subsingleton.of_Subsingleton).1
-                  λ e2. Nonempty.ne-empty (singleton-Nonempty ⊥ₒ) (sym e2 ∙ e))
-
-        -- Maximal intersecting families are upper sets.
-        pub is_upper_set :
-            {s : Set α} (hs : Intersecting s) (h : (t : Set α) → Intersecting t → s ⊆ t → s ≡ t)
-            → IsUpperSet s
-        is_upper_set {s} hs h = IsUpperSet.fold λ a b hab ha.
-            rw
-              (h (Root.insert b s)
-                (insert hs (λ e. ne-bot hs ha (eq-bot_mono hab e))
-                  λ c hc hbc. «unfold» hs a ha c hc (Disjoint.mono_left hab hbc))
-                (subset-insert b s))
-              (mem-insert b s)
-
-        -- Maximal intersecting families are upper sets. Finset version.
-        pub is_upper_set' :
-            {s : Finset α} (hs : Intersecting ⟦ s ⟧)
-            (h : (t : Finset α) → Intersecting ⟦ t ⟧ → s ⊆ t → s ≡ t)
-            → IsUpperSet ⟦ s ⟧
-        unfolding ◌∈ᵖ◌
-        is_upper_set' {s} hs h =
-            let instance iα = classical_eq {α = α} in
-            IsUpperSet.fold λ a b hab ha.
-              rw
-                (h (mathlib.Prelude.Base.insert b s)
-                  (rw (Finset.coe-insert b s) (
-                    insert hs (mt (eq-bot_mono hab) (ne-bot hs ha))
-                      λ c hc hbc. «unfold» hs a ha c hc (Disjoint.mono_left hab hbc)))
-                  (Finset.subset-insert b s))
-                (Finset.mem-insert_self b s)
-
-      pub exists_mem-Set :
-          {𝒜 : Set (Set α)} (h𝒜 : Intersecting 𝒜) {s t : Set α} (hs : s ∈ 𝒜) (ht : t ∈ 𝒜)
-          → ∃ λ (a : α). a ∈ s × a ∈ t
-      exists_mem-Set h𝒜 {s} {t} hs ht = not-Disjoint_iff.0 («unfold» h𝒜 s hs t ht)
-
-      pub exists_mem-Finset :
-          ⦃dα : DecidableEq α⦄ {𝒜 : Set (Finset α)} (h𝒜 : Intersecting 𝒜) {s t : Finset α}
-          (hs : s ∈ 𝒜) (ht : t ∈ 𝒜)
-          → ∃ λ (a : α). a ∈ s × a ∈ t
-      exists_mem-Finset h𝒜 {s} {t} hs ht =
-          ∥∥₁_map (not-Disjoint_iff.0 λ d. «unfold» h𝒜 s hs t ht (Finset.Disjoint-coe.0 d))
-            λ (x, (a, b)). (x, (Finset.mem-coe.0 a, Finset.mem-coe.0 b))
-
-      mod _ ⦃algα : BooleanAlgebra α⦄ where
-        pub compl-not_mem : {s : Set α} (hs : Intersecting s) {a : α} (ha : a ∈ s) → a ᶜ ∉ s
-        compl-not_mem hs {a} ha h = «unfold» hs a ha (a ᶜ) h Disjoint.compl_right
-
-        pub not_mem : {s : Set α} (hs : Intersecting s) {a : α} (ha : a ᶜ ∈ s) → a ∉ s
-        not_mem hs {a} ha h = «unfold» hs (a ᶜ) ha a h Disjoint.compl_left
-
-        pub Disjoint-map-compl : {s : Finset α} (hs : Intersecting ⟦ s ⟧)
-            → Disjoint s (Finset.map (Embedding.mk ◌ᶜ compl-Injective) s)
-        unfolding DFunLike.coe
-        Disjoint-map-compl {s} hs = Finset.Disjoint-left.1 λ x hx hxc.
-            obtain (Finset.mem-map.0 hxc) λ y p.
-              compl-not_mem hs (Finset.mem-coe.1 p.0)
-                (Finset.mem-coe.1 (subst (λ z. z ∈ s) (sym p.1) hx))
-
-        pub card-le :
-            ⦃ftα : Fintype α⦄ {s : Finset α} (hs : Intersecting ⟦ s ⟧) → 2 * ♯ s ≤ Fintype.card α
-        card-le {s} hs =
-            le_of_le_of_eq'' (Finset.card-le-univ (Finset.disj_union s _ (Disjoint-map-compl hs)))
-              (rw (Finset.card-disj_union, Finset.card-map, Nat.two-mul))
-
-        pub is_max_iff_card-eq :
-            ⦃ntα : Nontrivial α⦄ ⦃ftα : Fintype α⦄ {s : Finset α} (hs : Intersecting ⟦ s ⟧)
-            → ((t : Finset α) → Intersecting ⟦ t ⟧ → s ⊆ t → s ≡ t) ↔ 2 * ♯ s ≡ Fintype.card α
-        unfolding ◌∈ᵖ◌
-        is_max_iff_card-eq {s} hs =
-            let instance i = classical_eq {α = α} in
-            (λ h.
-                let u = is_upper_set' hs h in
-                let t : Finset.disj_union s
-                      (Finset.map (record { to_fun = ◌ᶜ; inj'' = compl-Injective }) s)
-                      (Disjoint-map-compl hs)
-                    ≡ Finset.univ =
-                  Finset.coe-eq-univ.0 (
-                    rw (Finset.disj_union-eq-union, Finset.coe-union _, Finset.coe-map,
-                        Embedding.coe_fn-mk,
-                        image-eq-preimage_of_inverse (enc (compl-compl {α = α}))
-                          (enc (compl-compl {α = α})))
-                      (eq-univ_of_forall λ a. (mem-union _ _ _).1 (
-                        simp (mem-preimage, ∨_congr)
-                          (suppose_not λ h'.
-                            let n = simp not-or at h' in
-                            Finset.ne-insert_of_not_mem s s n.0 (
-                              h (mathlib.Prelude.Base.insert a s)
-                                (rw (Finset.coe-insert a s) (
-                                  insert hs
-                                    (λ e.
-                                      let ha : ⊥ₒ {α = α} ∉ ⟦ s ⟧ × ⊥ₒ {α = α} ᶜ ∉ ⟦ s ⟧ =
-                                        rw e at n in
-                                      let r : s ⊆ ｛ ⊤ ｝ᶠ → s ≡ ｛ ⊤ ｝ᶠ =
-                                        h ｛ ⊤ ｝ᶠ
-                                          (rw Finset.coe-singleton (singleton.1 top-ne-bot)) in
-                                      Finset.singleton-ne-empty (⊤) (
-                                        sym (
-                                          (rw
-                                              (Finset.coe-eq-empty.0 (
-                                                (IsUpperSet.top-not_mem u).0
-                                                  (rw compl-bot at ha).1))
-                                              at r)
-                                            (Finset.empty-subset ｛ ⊤ ｝ᶠ))))
-                                    λ b hb hab. n.1 (
-                                      IsUpperSet.unfold u b (a ᶜ) (Disjoint.le-compl_left hab) hb)))
-                                (Finset.subset-insert a s)))))) in
-                let g : 2 * ♯ s ≡ ♯ Finset.univ {α = α} =
-                  rw (← t, Nat.two-mul, Finset.card-disj_union, Finset.card-map) in
-                unfold Fintype.card in g,
-              λ h _ ht hst.
-                Finset.eq_of_subset_of_card-le hst
-                  (Nat.le_of_mul-le-mul_left (le_of_le_of_eq (card-le ht) (sym h)) Nat.two-pos))
-
-        pub exists_card-eq :
-            ⦃ntα : Nontrivial α⦄ ⦃ftα : Fintype α⦄ {s : Finset α} (hs : Intersecting ⟦ s ⟧)
-            → ∃ λ (t : Finset α). s ⊆ t × (2 * ♯ t ≡ Fintype.card α × Intersecting ⟦ t ⟧)
-        exists_card-eq {s} hs =
-            Finset.strong_downward_induction_on
-              {p = λ s.
-                Intersecting ⟦ s ⟧
-                → ∃ λ (t : Finset α). s ⊆ t × (2 * ♯ t ≡ Fintype.card α × Intersecting ⟦ t ⟧)}
-              s
-              (λ t₁ ih _ h₁.
-                by_em (∃ λ (t : Finset α). Intersecting ⟦ t ⟧ × (t₁ ⊆ t × t₁ ≢ t))
-                  (λ e. obtain e λ t h.
-                    ∥∥₁_map (ih t (b t h.0) (ssubset_iff_subset-ne.1 (h.1.0, h.1.1)) h.0)
-                      λ (u', (hu, r)). (u', (le_trans h.1.0 hu, r)))
-                  λ n. ∣ (t₁, (le_rfl,
-                    ((is_max_iff_card-eq h₁).0 λ t ht hst.
-                      by_em (t₁ ≡ t) (λ e. e) λ ne. absurd (n (∣ (t, (ht, (hst, ne))) ∣₁)),
-                    h₁))) ∣₁)
-              (b s hs) hs
-          where
-            b : (t : Finset α) → Intersecting ⟦ t ⟧ → El (♯ t ≤ᵖ Fintype.card α / 2)
-            b t ht = (Nat.le-div_iff_mul-le Nat.two-pos).1 (rw Nat.mul_comm at (card-le ht))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (L : Set ℕ) (𝒜 : Set (Finset α)) where
-    -- ### `L`-intersecting families
-    --
-    -- This section defines `L`-intersecting families and establishes their basic properties.
-
-    unfoldable pub IsIntersectingOfᵖ : Ω
-    IsIntersectingOfᵖ = Pairwiseᵖ 𝒜 λ s t. ♯ (s ∩ t) ∈ᵖ L
-
-    -- A family `𝒜` of finite subsets of `α` is `L`-intersecting if the intersection size of every
-    -- pair of distinct members of `𝒜` belongs to `L ⊆ ℕ`.
-    --
-    -- That is, for all `s ∈ 𝒜` and `t ∈ 𝒜` with `s ≢ t`, we have `♯ (s ∩ t) ∈ L`.
-    abbrev pub IsIntersectingOf : Type 0
-    IsIntersectingOf = El IsIntersectingOfᵖ
-
-  pub mod IsIntersectingOf where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {L : Set ℕ}
-        {𝒜 : Set (Finset α)} where
-      pub fold : (h : Pairwise 𝒜 λ s t. ♯ (s ∩ t) ∈ᵖ L) → IsIntersectingOf L 𝒜
-      unfolding IsIntersectingOfᵖ
-      fold h = h
-
-      pub «unfold» : (h : IsIntersectingOf L 𝒜) → Pairwise 𝒜 λ s t. ♯ (s ∩ t) ∈ᵖ L
-      unfolding IsIntersectingOfᵖ
-      «unfold» h = h
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-      -- An `L`-intersecting family is also `L'`-intersecting whenever `L ⊆ L'`.
-      pub mono : {L L' : Set ℕ} {𝒜 : Set (Finset α)} (h : L ⊆ L') (hL : IsIntersectingOf L 𝒜)
-          → IsIntersectingOf L' 𝒜
-      unfolding IsIntersectingOfᵖ Pairwiseᵖ Subsetᵖ ◌≤ᵖ◌
-      mono h hL = in_all₅ λ x hx y hy n. Subset.unfold h _ (hL ⬝ x ⬝ hx ⬝ y ⬝ hy ⬝ n)
-
-      -- An `L`-intersecting family remains `L`-intersecting under restriction to any subfamily.
-      pub anti : {L : Set ℕ} {𝒜 ℬ : Set (Finset α)} (h : ℬ ⊆ 𝒜) (h𝒜 : IsIntersectingOf L 𝒜)
-          → IsIntersectingOf L ℬ
-      unfolding IsIntersectingOfᵖ
-      anti h h𝒜 = Pairwise.mono h h𝒜
-
-      -- The empty family of finite sets is `L`-intersecting, vacuously, because it contains no
-      -- pairs of sets.
-      pub empty : {L : Set ℕ} → IsIntersectingOf {α = α} L ∅
-      unfolding Set IsIntersectingOfᵖ ◌∈ᵖ◌
-      empty = Pairwise.fold λ _ a _. absurd (out_false a)
-
-      -- Every family of finite sets is `univ`-intersecting.
-      pub univ : {𝒜 : Set (Finset α)} → IsIntersectingOf Set.univ 𝒜
-      unfolding IsIntersectingOfᵖ Unwrapᵖ Set.univ ◌∈ᵖ◌
-      univ {𝒜} = Pairwise.of_forall 𝒜 _ λ a b. in_true
-
--- ── rulesets
-pub ruleset simps =
-    (Set.IsIntersectingOf.univ, Set.Intersecting.singleton, Set.IsIntersectingOf.empty)
-
-pub ruleset gcongr = (Set.Intersecting.mono, Set.IsIntersectingOf.mono, Set.IsIntersectingOf.anti)
+      ex_f : (u : Finset ι) (g : ι → Finset (Finset α))
+          → ((j : ι) → j ∈ u → Set.Intersecting ⟦ g j ⟧)
+          → ∃ λ (F : ι → Finset (Finset α)). (j : ι)
+              → j ∈ u
+              → g j ⊆ F j × (2 * ♯ F j ≡ 2 ^ Fintype.card α × Set.Intersecting ⟦ F j ⟧)
+      ex_f u g hg = ∣ (λ j. Classical.choose (in_exists (ex_c u g hg j)),
+          λ j. dec (Classical.choose_spec (in_exists (ex_c u g hg j)))) ∣₁

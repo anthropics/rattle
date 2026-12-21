@@ -1,64 +1,63 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Calls and drops under a lock. Each has to end only if that lock has a level.
+//! Dropping a guard releases its lock. A function that requires nothing is proved for every level.
+
+mod branches;
+mod calls;
+mod loops;
+mod plain;
+mod unleveled;
 
 use std::sync::{Leveled, Mutex};
 
-pub fn set_all(all: &Mutex<Vec<u8>, Leveled>, new: Vec<u8>) {
-    *all.lock() = new;
-}
-
-pub fn set_boxed(boxed: &Mutex<Box<u8>, Leveled>, new: Box<u8>) {
-    *boxed.lock() = new;
-}
-
-pub fn forget_all(all: &Mutex<Option<Vec<Box<u8>>>>) {
-    *all.lock() = None;
-}
-
-pub fn copy_all(all: &Mutex<Vec<u8>, Leveled>) -> Vec<u8> {
-    all.lock().push(1);
-    all.lock().clone()
-}
-
-/// Nothing says that a `T`'s drop ends.
-pub fn set_any<T: Drop>(mutex: &Mutex<T, Leveled>, new: T)
-    requires { mutex.now ≡ None }
-{
-    *mutex.lock() = new;
-}
-
-fn touch(mutex: &Mutex<bool, Leveled>)
+pub fn touch(mutex: &Mutex<u8, Leveled>)
     total_if { specs.MayLock mutex.now this-call.lock_limit }
 {
     let _guard = mutex.lock();
 }
 
-/// The callee's lock limit is the outer lock's level, whatever this function's own is.
-pub fn touch_lower(outer: &Mutex<bool, Leveled>, inner: &Mutex<bool, Leveled>)
+pub fn temporary(mutex: &Mutex<u8, Leveled>) {
+    *mutex.lock() = 1;
+}
+
+pub fn exchange<T>(mutex: &Mutex<T, Leveled>, value: T) -> T {
+    std::mem::replace(&mut *mutex.lock(), value)
+}
+
+pub fn leave_early(mutex: &Mutex<u8, Leveled>, value: Option<u8>) -> Option<u8> {
+    let mut guard = mutex.lock();
+    if *guard == 0 {
+        return None;
+    }
+    *guard = value?;
+    Some(*guard)
+}
+
+pub fn each_turn(mutex: &Mutex<u8, Leveled>) {
+    while *mutex.lock() < 9 {
+        let mut guard = mutex.lock();
+        match *guard {
+            0 => break,
+            1 => continue,
+            _ => *guard = 0,
+        }
+    }
+}
+
+pub fn hand_over_hand(outer: &Mutex<u8, Leveled>, inner: &Mutex<u8, Leveled>)
     requires { (outer.now ≡ Some 5) × (inner.now ≡ Some 3) }
 {
-    let _guard = outer.lock();
-    touch(inner);
+    let mut guard = outer.lock();
+    *guard = 1;
+    guard = inner.lock();
+    *guard = 2;
 }
 
-pub fn touch_any(outer: &Mutex<bool, Leveled>, inner: &Mutex<bool, Leveled>)
-    requires { outer.now ≡ None }
+pub fn oldest_first(outer: &Mutex<u8, Leveled>, inner: &Mutex<u8, Leveled>)
+    requires { (outer.now ≡ Some 5) × (inner.now ≡ Some 3) }
 {
-    let _guard = outer.lock();
-    touch(inner);
+    let first = outer.lock();
     let _second = inner.lock();
-}
-
-pub trait Job {
-    fn run(&self) -> &u8;
-}
-
-pub fn hide<J: Job + 'static>(mutex: &Mutex<bool, Leveled>, job: &J)
-    requires { mutex.now ≡ None }
-{
-    let _guard = mutex.lock();
-    let hidden: &dyn Job = job;
-    hidden.run();
+    first.unlock();
 }

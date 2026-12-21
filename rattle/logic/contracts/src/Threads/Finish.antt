@@ -1,206 +1,222 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The end of a thread, at which its thread locals' lifetime ends and the machine frees them.
-mod Finish {𝓁} where
-from Prim.Native.Nat use suc, ℕ, ◌<◌
+-- How a thread lends its share to a child, and how a child retires and gives it back.
+mod Joining {𝓁} where
+from Prim.Native.Nat use ℕ, ◌<◌
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, truth
-from RattleAssertions.Shares use Share, whole
-from RattleContracts.Thread {𝓁} use retired
-from RattleContracts.Threads.Keys {𝓁} use atom_of_agree
-from RattleContracts.Threads.Locals {𝓁} use each_local
-from RattleContracts.Threads.Start {𝓁} use ambient_out
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value
-from RattleMachine.World use World
-from RattleOwnership.Alive {𝓁} use dead
-from RattleOwnership.Formula.Forms {𝓁} use flent_place
+from RattleAssertions.Quantifiers use exists, given
+from RattleAssertions.Shares use Share, half
+from RattleContracts.Forms.Debts {𝓁} use
+    SameAccount, SameShares, Shares, and_then, as_they_are, backward, beside, paired, rejoined,
+    swapped
+from RattleContracts.Thread {𝓁} use retired, with_share
+from RattleDenotation.Operations use Call, Invocation, Op, spawn
 from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Name {𝓁} use concrete_of
-from RattleOwnership.Needs use Home
-from RattleOwnership.Place {𝓁} use lent_points, raw_bytes
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Values use type_size
-from RattleSep.Obtaining use learn
-from RattleSep.Operations.Ledger.Joining {𝓁} use joined_at_first, join_all
-from RattleSep.Operations.ThreadLocals {𝓁} use
-    Stops, all_local_bytes, child_stops, finishes_by_freeing, finishes_sometime, main_stops
-from RattleSep.Outside use calls_of
-from RattleSep.Places.Laws {𝓁} use lent_whole, points_room, room_raw
-from RattleSep.Script {𝓁} use in_left
-from RattleSpecs.Accounts use Thread, main_thread, new_thread
-from RattleSpecs.Ambient {𝓁} use HasGlobals, or_no_item
+from RattleSep.Derived {𝓁} use anything
+from RattleSep.Memory {𝓁} use no_permissions
+from RattleSep.Operations.Ledger {𝓁} use reorder
+from RattleSep.Operations.Ledger.Joining {𝓁} use is_uncounted, farewell_at, not_retired, retire
+from RattleSep.Operations.Requests {𝓁} use StartsChild, by_deposit, child_starts
+from RattleSep.State.Roll {𝓁} use running_halve, running_is_free, running_rejoin
+from RattleSpecs.Accounts use Account, MayDetach, Thread, account_of, with_account
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, along, assoc, comm, first, forget, itself, mono, same, second, under, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
+    along, assoc, assoc', first, itself, mono, rotate, same, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
-from RattleSpecs.Proofs.SepRule {𝓁} use shift_then, shifts
-from RattleSpecs.Proofs.SepScript {𝓁} use
-    basic, begin, by, entailed, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
 from RattleSpecs.Steps {0, 𝓁} use on_thread
-from RattleSpecs.Thread {𝓁} use flocals_last, fstanding
-from RattleSpecs.Threads {𝓁} use fwound_up
-from RattleTriples.Fold use Fold
-from RattleTriples.Memory {𝓁} use ThreadLocal, all_joined, bytes_at, obligations
-from RattleTriples.Milestones {𝓁} use may_end
-from RattleTriples.Obligations use Obligation
-from RattleTriples.Outside use with_result
-from RattleTriples.Rule {𝓁} use Claim, everything, finishes, finishes_in
-from RattleTypes.Alive {𝓁} use atom_ends, dead_by_atom
-from RattleTypes.Rules.Borrows {𝓁} use ghost, take_back
+from RattleSpecs.Thread {𝓁} use fown_share, fspare, fstanding
+from RattleTrees.Tree use trigger, ◌⊕◌
+from RattleTriples.Memory {𝓁} use
+    Granted, SharesAreFree, deposit, obligations, running, thread_start
+from RattleTriples.Permissions use Permissions
+from RattleTriples.Rule {𝓁} use Claim, shift
+from RattleTriples.Triple {𝓁} use Triple
+from RattleTypes.Rules.Borrows {𝓁} use ghost
 from RattleTypes.Rules.Loans {𝓁} use on_ledger
-from native.List use length
-from std.Bool use true
-from std.List use List, [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from std.Bool use cond, false, true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use refl, sym, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ where
-  as_bytes : (c : Concrete) (p : Pointer) (v : Value)
-      → lent_points c whole p v ⊢ exists (bytes_at whole p (type_size c))
-  unfolding raw_bytes
-  as_bytes c p v =
-      lent_whole _ _ _
-      ⨾ points_room _ _ _
-      ⨾ room_raw _ _
-      ⨾ for_each λ b. for_each λ _. choosing _ b itself
+abbrev pub may_detach : Permissions
+may_detach = record no_permissions { detaches = true }
 
-  all_back :
-      (home ν : ℕ) (made : List ThreadLocal) → each_local ν made ∗ dead [ ν ] ⇛ all_local_bytes made
-  all_back home ν [] = entailed forget
-  all_back home ν (l ∷ rest) = by do
-    begin [ "locals", "dead" ]
-    have [ "locals" ] [ "local", "rest" ] itself
-    z ← obtain "local" itself
-    let T = (or_no_item (G.globals.locals l.id)).type
-    have [ "local" ] [ "_", "lender" ] itself
-    update [ "lender", "dead" ] [ "place", "dead" ] (
-        take_back emp 0 [ ν ]
-          (flent_place T whole (or_no_item (G.globals.locals l.id)).model l.pointer))
-    update [ "rest", "dead" ] [ "rest" ] (all_back home ν rest)
-    v ← obtain "place" itself
-    finish [ "place", "rest" ] (
-        mono
-          (first _
-            ⨾ as_bytes (concrete_of T) l.pointer v
-            ⨾ along (λ n. exists (bytes_at whole l.pointer n)) z.0)
-          itself)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub lend_share : (t : Thread) (q : Share)
+      → on_thread (with_share t q) ⊢ on_thread (with_share t (half q)) ∗ running (half q)
+  unfolding fstanding
+  lend_share t q =
+      assoc _ _ _
+      ⨾ by do
+        from [ "ambient", "last", "owes" ]
+        have [ "last" ] [ "last", "own", "spare" ] itself
+        have [ "own" ] [ "kept", "lent" ] (running_halve q)
+        have [ "ambient", "last", "kept", "spare" ] [ "ambient" ] itself
+        exact [ "ambient", "owes", "lent" ] (assoc' _ _ _)
 
-  -- G is what its share, its debts and F become.
-  any_thread_ends : (t : Thread) (fold : Fold) (result : Value) (F G : Assertion)
-      → t.share ≡ whole
-      → mean (fstanding t.id t.running t.spare) ∗ obligations t.id t.owes ∗ F ⇛ G
-      → Stops (record { thread = t.id; fold = fold }) result G
-      → on_thread t ∗ F ⊢ finishes (record { thread = t.id; fold = fold }) result
-  unfolding flocals_last
-  any_thread_ends t fold result F G unshared settles stops = by do
-    from [ "thread", "f" ]
-    let c : Claim = record { thread = t.id; fold = fold }
+  pub regain_share : (t : Thread) (q : Share)
+      → on_thread (with_share t (half q)) ∗ running (half q) ⊢ on_thread (with_share t q)
+  unfolding fstanding
+  regain_share t q = by do
+    from [ "thread", "lent" ]
     have [ "thread" ] [ "ambient", "last", "owes" ] (assoc _ _ _)
-    have [ "last" ] [ "last", "standing" ]
-        (mono (along (λ q. mean (flocals_last t.home q t.alive)) unshared) itself)
-    have [ "ambient" ] [ "_", "_", "locals" ] (ambient_out _ _)
-    z ← obtain "locals" itself
-    exact [ "f", "standing", "owes", "last", "locals" ] (
-        shifts _ (finishes_in (suc (length z.1)) c result) (λ _ _. in_left _ (
-          in_left _ (
-            by do
-              begin [ "f", "standing", "owes", "last", "name", "made", "locals" ]
-              update [ "standing", "owes", "f" ] [ "g" ] settles
-              ν ← obtain "last" itself
-              e ← learn [ "last", "name" ] (mono (first _) itself ⨾ atom_of_agree t.home 1 ν z.0)
-              update [ "last" ] [ "dead" ] (
-                  basic (
-                    second _
-                    ⨾ first _
-                    ⨾ atom_ends ν
-                    ⨾ under (dead_by_atom ν [] ⨾ along (λ a. dead [ a ]) e)))
-              update [ "locals", "dead" ] [ "bytes" ] (all_back t.home z.0 z.1)
-              finish [ "made", "bytes", "g" ] (finishes_by_freeing c result z.1 _ stops))))
-        ⨾ shift_then _ itself
-        ⨾ finishes_sometime c result (suc (length z.1)))
+    have [ "last" ] [ "last", "kept", "spare" ] itself
+    have [ "kept", "lent" ] [ "share" ] (running_rejoin q)
+    have [ "ambient", "last", "share", "spare" ] [ "ambient" ] itself
+    exact [ "ambient", "owes" ] itself
 
-  -- A thread that hasn't retired loses its share, and its deposit stays.
-  pub thread_ends : (id : ℕ) (home : Home) (q : Share) (fold : Fold) (result : Value)
-      → 0 < id
-      → on_thread (new_thread id home q) ⊢ finishes (record { thread = id; fold = fold }) result
-  thread_ends id home q fold result is_child =
-      alone
-      ⨾ any_thread_ends (new_thread id home q) fold result emp (may_end id) refl
-          (entailed (second _ ⨾ first _ ⨾ on_left _))
-          (child_stops (record { thread = id; fold = fold }) result _ is_child itself)
-
-  pub wound_up_ends : (id : ℕ) (home : Home) (fold : Fold) (result : Value)
-      → 0 < id
-      → mean (fwound_up id home) ∗ may_end id
-        ⊢ finishes (record { thread = id; fold = fold }) result
-  wound_up_ends id home fold result is_child = by do
-    from [ "thread", "owes" ]
-    let c : Claim = record { thread = id; fold = fold }
-    have [ "thread" ] [ "ambient", "dead" ] itself
-    have [ "ambient" ] [ "_", "_", "locals" ] (ambient_out _ _)
-    z ← obtain "locals" itself
-    exact [ "owes", "dead", "locals" ] (
-        shifts _ (finishes_in (suc (length z.1)) c result) (λ _ _. in_left _ (
-          in_left _ (
-            by do
-              begin [ "owes", "dead", "name", "made", "locals" ]
-              ν ← obtain "dead" itself
-              e ← learn [ "dead", "name" ] (mono (first _) itself ⨾ atom_of_agree home 1 ν z.0)
-              have [ "dead" ] [ "dead" ] (second _ ⨾ along (λ a. dead [ a ]) e)
-              update [ "locals", "dead" ] [ "bytes" ] (all_back home z.0 z.1)
-              finish [ "made", "bytes", "owes" ]
-                  (finishes_by_freeing c result z.1 _ (child_stops c result _ is_child itself)))))
-        ⨾ shift_then _ itself
-        ⨾ finishes_sometime c result (suc (length z.1)))
-
-  pub retired_thread_ends :
-      (id : ℕ) (home : Home) (q : Share) (o : Obligation) (fold : Fold) (result : Value)
-      → 0 < id
-      → on_thread (retired (new_thread id home q) o)
-        ⊢ finishes (record { thread = id; fold = fold }) result
+  -- Any share can be put by until its twin comes back.
+  pub put_by : (t : Thread) (q : Share)
+      → on_thread t ∗ running q ⊢ on_thread (record t { spare = q ∷ t.spare })
   unfolding fstanding
-  retired_thread_ends id home q o fold result is_child =
-      alone
-      ⨾ any_thread_ends (retired (new_thread id home q) o) fold result emp (may_end id) refl
-          (entailed (mono (first _) (first _) ⨾ comm _ _ ⨾ choosing _ o itself ⨾ on_right _))
-          (child_stops (record { thread = id; fold = fold }) result _ is_child itself)
+  put_by t q = by do
+    from [ "thread", "back" ]
+    have [ "thread" ] [ "ambient", "last", "owes" ] (assoc _ _ _)
+    have [ "last" ] [ "last", "own", "spare" ] itself
+    have [ "ambient", "last", "own", "back", "spare" ] [ "ambient" ] itself
+    exact [ "ambient", "owes" ] itself
 
-  -- `main` hands in the whole share.
-  pub main_ends : (home : Home) (fold : Fold) (result : Value) (F : Assertion)
-      → ((w : World) (n : ℕ)
-          → everything w n ∗ F ⊢ truth (S.machine.Final (with_result result) (calls_of w.trace)))
-      → on_thread (main_thread home) ∗ F ⊢ finishes (record { thread = 0; fold = fold }) result
+  pub take_spare : (t : Thread) (q : Share)
+      → on_thread (record t { spare = q ∷ t.spare }) ⊢ on_thread t ∗ running q
   unfolding fstanding
-  main_ends home fold result F final =
-      any_thread_ends (main_thread home) fold result F (F ∗ all_joined ∗ may_end 0) refl
-        (by do
-          begin [ "share", "owes", "f" ]
-          have [ "share" ] [ "share" ] (first _)
-          update [ "share" ] [ "joined" ] (ghost _ (on_ledger join_all))
-          finish [ "f", "joined", "owes" ] (mono itself (mono itself (on_left _))))
-        (main_stops (record { thread = 0; fold = fold }) result F refl final)
+  take_spare t q =
+      assoc _ _ _
+      ⨾ by do
+        from [ "ambient", "last", "owes" ]
+        have [ "last" ] [ "last", "own", "back", "spare" ] itself
+        have [ "ambient", "last", "own", "spare" ] [ "ambient" ] itself
+        exact [ "ambient", "owes", "back" ] (assoc' _ _ _)
 
-  -- The ledger has had every share from the start.
-  pub retired_main_ends :
-      (home : Home) (o : Obligation) (fold : Fold) (result : Value) (F : Assertion)
-      → S.machine.retires_main ≡ true
-      → ((w : World) (n : ℕ)
-          → everything w n ∗ F ⊢ truth (S.machine.Final (with_result result) (calls_of w.trace)))
-      → on_thread (retired (main_thread home) o) ∗ F
-        ⊢ finishes (record { thread = 0; fold = fold }) result
+  abbrev standing : (id : ℕ) → Shares → Assertion
+  standing id it = mean (fown_share id it.0) ∗ mean (fspare it.1)
+
+  regrouping : (id : ℕ) (a b : Shares)
+      → SameShares a b
+      → (standing id a ⊢ standing id b) × (standing id b ⊢ standing id a)
+  regrouping _ _ _ as_they_are = (itself, itself)
+  regrouping _ _ _ (rejoined q _) =
+      (assoc' _ _ _ ⨾ mono (running_rejoin q) itself, mono (running_halve q) itself ⨾ assoc _ _ _)
+  regrouping _ _ _ (paired _ q _) = (mono itself (assoc' _ _ _ ⨾ mono (running_rejoin q) itself),
+      mono itself (mono (running_halve q) itself ⨾ assoc _ _ _))
+  regrouping _ _ _ (swapped _ _ _ _) = (mono itself (rotate _ _ _), mono itself (rotate _ _ _))
+  regrouping id _ _ (beside _ a b h) =
+      let (forth, back) = regrouping id a b h in
+      (rotate _ _ _ ⨾ mono itself forth ⨾ rotate _ _ _,
+        rotate _ _ _ ⨾ mono itself back ⨾ rotate _ _ _)
+  regrouping id _ _ (backward a b h) = let (forth, back) = regrouping id a b h in (back, forth)
+  regrouping id _ _ (and_then a b c one two) =
+      let (forth, back) = regrouping id a b one in
+      let (further, return) = regrouping id b c two in (forth ⨾ further, return ⨾ back)
+
+  pub restate : (t : Thread) (a b : Account)
+      → SameAccount a b
+      → on_thread (with_account t a) ⇛ on_thread (with_account t b)
   unfolding fstanding
-  retired_main_ends home o fold result F retires final =
-      any_thread_ends (retired (main_thread home) o) fold result F (F ∗ all_joined ∗ may_end 0) refl
-        (by do
-          begin [ "retired", "owes", "f" ]
-          have [ "retired" ] [ "retired" ] (first _)
-          update [] [ "joined" ] (ghost _ (on_ledger (joined_at_first retires)))
-          have [ "owes", "retired" ] [ "ends" ]
-              (choosing _ o itself ⨾ on_right _ ⨾ same (may_end 0))
-          finish [ "f", "joined", "ends" ] itself)
-        (main_stops (record { thread = 0; fold = fold }) result F refl final)
+  restate t a b same = by do
+    begin [ "thread" ]
+    have [ "thread" ] [ "ambient", "last", "owes" ] (assoc _ _ _)
+    have [ "last" ] [ "last" ] (mono itself (regrouping t.id _ _ same.shares).0)
+    update [ "owes" ] [ "owes" ]
+        (ghost _ (on_ledger (reorder t.id a.owes b.owes same.debts.forth same.debts.back)))
+    finish [ "ambient", "last", "owes" ] (assoc' _ _ _)
+
+  pub shows_share :
+      (t : Thread) (q : Share) → t.running ≡ some q → on_thread t ⊢ on_thread (with_share t q)
+  shows_share t q = along λ part. on_thread (record t { running = part })
+
+  pub hides_share :
+      (t : Thread) (q : Share) → t.running ≡ some q → on_thread (with_share t q) ⊢ on_thread t
+  hides_share t q is = along (λ part. on_thread (record t { running = part })) (sym is)
+
+  -- A thread that owes nothing hasn't retired, so it has a share.
+  pub has_share : (t : Thread)
+      → t.owes ≡ []
+      → on_thread t ⇛ exists λ q. given (t.running ≡ some q) (on_thread (with_share t q))
+  unfolding fstanding
+  has_share t clear = by_part t.running refl
+    where
+      by_part : (part : Option Share)
+          → t.running ≡ part
+          → on_thread t ⇛ exists λ q. given (t.running ≡ some q) (on_thread (with_share t q))
+      by_part (some q) is =
+          by
+            do begin [ "thread" ]; finish [ "thread" ] (choosing _ q (shows_share t q is ⨾ give is))
+      by_part none is = by do
+        begin [ "thread" ]
+        have [ "thread" ] [ "_", "last", "owes" ] (assoc _ _ _)
+        have [ "last" ] [ "_", "retired" ]
+            (mono itself (first _ ⨾ along (λ x. mean (fown_share t.id x)) is))
+        have [ "owes" ] [ "owes" ] (along (obligations t.id) clear)
+        update [ "retired", "owes" ] [ "never" ] (ghost _ (on_ledger (not_retired t.id)))
+        finish [ "never" ] anything
+
+  -- It gives up its own share too, and from now on waits only below this level.
+  pub retiring : (t : Thread) (q p : Share) (level : ℕ)
+      → on_thread (with_share t q) ∗ deposit t.id p
+        ⇛ (exists λ i. on_thread (retired t (farewell_at level i))) ∗ running p ∗ running q
+  unfolding fstanding
+  retiring t q p level = by do
+    begin [ "thread", "deposit" ]
+    have [ "thread" ] [ "ambient", "last", "owes" ] (assoc _ _ _)
+    have [ "last" ] [ "last", "own", "spare" ] itself
+    update [ "owes", "deposit" ] [ "all" ] (ghost _ (on_ledger (retire t.id t.owes level p)))
+    i ← obtain "all" itself
+    have [ "all" ] [ "owes", "retired", "back" ] itself
+    have [ "ambient", "last", "retired", "spare" ] [ "ambient" ] itself
+    finish [ "ambient", "owes", "back", "own" ] (assoc' _ _ _ ⨾ mono (choosing _ i itself) itself)
+
+  by_its_share : (t : Thread)
+      → SharesAreFree
+      → (q : Share) → t.running ≡ some q
+      → on_thread t ⇛ given (S.machine.joins_all ≡ false) (on_thread t)
+  unfolding fstanding
+  by_its_share t free q has_it = by do
+    begin [ "thread" ]
+    have [ "thread" ] [ "thread" ] (shows_share t q has_it)
+    have [ "thread" ] [ "own", "owes" ] itself
+    have [ "own" ] [ "ambient", "last", "share", "spare" ] itself
+    update [ "share" ] [ "share" ] (ghost _ (on_ledger (is_uncounted q free)))
+    detaches ← obtain "share" itself
+    have [ "ambient", "last", "share", "spare" ] [ "own" ] itself
+    finish [ "own", "owes" ]
+        (same (on_thread (with_share t q)) ⨾ hides_share t q has_it ⨾ give detaches)
+
+  -- Where shares are free, a thread that has one shows that the program may detach.
+  pub may_detach_now : (t : Thread)
+      → SharesAreFree
+      → MayDetach (account_of t)
+      → on_thread t ⇛ given (S.machine.joins_all ≡ false) (on_thread t)
+  may_detach_now t free = elim [
+    | inl clear ↦ by do
+      begin [ "thread" ]
+      update [ "thread" ] [ "thread" ] (has_share t clear)
+      q ← obtain "thread" itself
+      has_it ← obtain "thread" itself
+      have [ "thread" ] [ "thread" ] (hides_share t q has_it)
+      update [ "thread" ] [ "thread" ] (by_its_share t free q has_it)
+      finish [ "thread" ] itself
+    | inr z ↦ by_its_share t free z.0 z.1
+  ]
+
+  -- Code that may detach gets any share for nothing.
+  pub detaching : {p : Permissions} → Granted p → p.detaches ≡ true → (q : Share) → emp ⊢ running q
+  detaching granted may q = running_is_free q (granted.detaches may)
+
+  pub depositing : (c : Claim) (invocation : Invocation) (p : Share) (P Q : Assertion)
+      → ((child : ℕ)
+          → 0 < child
+          → P ∗ thread_start child ∗ deposit child p ⊢ shift (child_starts c invocation child ∗ Q))
+      → StartsChild c invocation (P ∗ running p) Q
+  depositing = by_deposit λ _ _ e. ghost emp (on_ledger e)
+
+  abbrev pub Spawns : (parent : Claim) → Invocation → (stack_size : ℕ) → Assertion → Type (𝓁 + 2)
+  Spawns parent i stack_size P =
+      Triple parent P (trigger {E = Op ⊕ Call} (inl (spawn i stack_size)))
+        λ started. cond started emp P

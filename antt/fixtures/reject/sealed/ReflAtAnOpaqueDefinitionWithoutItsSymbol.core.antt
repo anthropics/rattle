@@ -1,8 +1,8 @@
 -- expect: reject [BoundaryMismatch] claim
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md: with no symbol assumed f is neutral, so f zero is not suc (suc zero).
--- twin: accept/sealed/AnOpaqueDefinitionAndALemmaThatUnfoldsIt.core.antt; its `δh`; broken: the hypothesis Υ υf
+-- docs/kernel/sealed.md, "The symbol": Υ υk ≤ Υ υf, and not the other way. Under Υ υf, k stays sealed.
+-- twin: accept/sealed/ASymbolEntailsItsBound.core.antt; its `kUnfolds`; broken: the hypothesis is the bound, not the symbol
 
 data ℕ : Type 0 where
   zero : ℕ
@@ -15,5 +15,12 @@ symbol υf
 
 sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
 
-claim : Path ℕ (f zero) (suc (suc zero))
-claim = ⟨_⟩ suc (suc zero)
+symbol υk ≤ Υ υf
+
+δk : [Υ υf] → ℕ
+δk = λ [Υ υf]. f zero
+
+sealed k : Sub ℕ [Υ υk ↦ δk *]
+
+claim : [Υ υf] → Path ℕ k (suc (suc zero))
+claim = λ [Υ υf]. ⟨_⟩ suc (suc zero)

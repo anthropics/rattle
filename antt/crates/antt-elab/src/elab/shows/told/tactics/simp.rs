@@ -1,266 +1,496 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The sentences of `simp`, `grw` and `reify`, and those that they share with `rw`.
+//! The note that shows the proof which `search` has found, and whether its reader can write it.
 
-use super::sentences::filled;
-use super::{Fields, Maker, field};
-use crate::elab::shows::ElabError;
-use crate::elab::shows::error::ElabErrorKind as EK;
-use crate::elab::shows::forms::simp;
-use crate::matter::{Datum, Part, Wording};
-use crate::report::NoteKind::{
-    Tactic as Plain, TacticIdleEntry as IdleEntry, TacticReadByOthers as ReadByOthers,
-};
+use crate::elab::shows::kcx::*;
+use crate::elab::shows::termmap::{Bounded, map_vars, visiting_at_most};
+use crate::elab::shows::{Cx, Elab, KernelRef, WrittenHere};
+use crate::hash::Map;
+use antt_terms::globals::ItemRef;
+use antt_terms::syntax::{ConRef, DataId, DefId, Ix, Name, RecordId, Terms, Tm as K, TmId};
+use std::sync::Arc;
 
-type By<'b, 'x, 't, 'a, 'g, 'v> = &'b mut Maker<'x, 't, 'a, 'g, 'v>;
-
-pub(super) const LOOKED_UP: &str = "a lemma's argument in `⦃ ⦄` is also looked up where the call stands: if no instance fits there, or two do, list the one that is meant";
-const LOOKED_UP_OR_WRITTEN: &str = "a lemma's argument in `⦃ ⦄` is looked up where the call stands: if no instance fits there, or two do, or the goal has another, write it in the list, in its place among the arguments: `lemma ⦃x = …⦄`";
-pub(super) const ATOMS: &str = "reify-took-as-atoms";
-const NOT_USED: [&str; 2] = [
-    ". Clauses not used: `",
-    ". A clause is used if its head is an operation that does not compute (an `abbrev` such as `&&` does: use a shut copy) and it shows each field in one way: as it is, or in one call that names nothing else of the clause. No field is seen under `coe`, `hcom`, a path constructor, a face, or a type of lines other than a path in one type",
-];
-
-/// A member at what its `use` line passes, with `_` for its own levels. `None`: that is long, or the text cannot write it where the call stands.
-fn with_its_arguments(by: By<'_, '_, '_, '_, '_, '_>, it: &Fields) -> Option<String> {
-    use antt_terms::level::{Level, LevelParam};
-    use antt_terms::syntax::Tm as K;
-    let ((cx, mut head), &Part::Number(_, own)) =
-        (by.placed(field(it, "term")?)?, field(it, "own")?)
-    else {
-        return None;
-    };
-    let (ts, mut given) = (by.t.el.terms(), Vec::new());
-    while let K::App(f, u) = ts.get(head) {
-        given.push(u);
-        head = f;
-    }
-    let K::Def(def, levels) = ts.get(head) else {
-        return None;
-    };
-    let blanks = Vec::from_iter((0..own as u32).map(|j| LevelParam((3 << 30) + j)));
-    let passed = (0..levels.len() - own as usize).map(|j| ts.level_arg(levels, j));
-    let levels = Vec::from_iter(
-        passed
-            .chain(blanks.iter().map(|p| Level::param(*p, 0)))
-            .map(|l| ts.level(l)),
-    );
-    let term = given
-        .into_iter()
-        .rev()
-        .fold(ts.add(K::Def(def, ts.level_args(&levels))), |f, u| {
-            ts.add(K::App(f, u))
-        });
-    let shown = by
-        .at(&cx, |on, st| on.show_an_entry_if_named(st, term))?
-        .print()
-        .into_text();
-    (shown.len() <= 1_000 && !shown.contains(['‹', '@'])).then_some(())?;
-    // (the print binds the implicit arguments that come next; an entry stays a function of them)
-    let mut call = &*shown;
-    if let Some((bound, body)) = shown.strip_prefix("λ ").and_then(|it| it.split_once(". ")) {
-        call = bound.rsplit(' ').try_fold(body, |call, x| {
-            Some(
-                call.strip_suffix(['}', '⦄'])?
-                    .strip_suffix(x)?
-                    .strip_suffix(" = ")?
-                    .rsplit_once(' ')?
-                    .0,
-            )
-        })?;
-    }
-    let shown = blanks.iter().fold(call.to_string(), |text, p| {
-        text.replace(&format!("α{}", p.0), "_")
-    });
-    let shown = shown
-        .strip_suffix(&[" {", &vec!["_"; own as usize].join(", "), "}"].concat())
-        .unwrap_or(&shown);
-    Some(format!(
-        "{}{shown}",
-        if filled(by, "{whole}", it).starts_with("← ") {
-            "← "
-        } else {
-            ""
-        }
-    ))
+/// Where the call stands, with the levels of the variables that its author can write.
+pub(super) struct On<'o, 'a> {
+    pub el: &'o Elab<'a>,
+    pub cx: &'o Cx,
+    pub reach: Vec<u32>,
 }
 
-pub(super) fn account(by: By<'_, '_, '_, '_, '_, '_>, fields: &Fields) -> String {
-    let one = |it: &Part| match it {
-        Part::Row(it) => with_its_arguments(by, it).unwrap_or_else(|| filled(by, "{whole}", it)),
-        _ => by.said(it),
-    };
-    let used = Vec::from_iter(list(fields, "used").iter().map(one));
-    let said = filled(
-        by,
-        "`simp`: {rounds} round(s); # of the {of} entries of its list were used (each member of a set counts as an entry): ",
-        fields,
-    );
-    format!(
-        "{}`({})`",
-        said.replace('#', &used.len().to_string()),
-        used.join(", ")
-    )
+enum Declared {
+    Def(DefId),
+    Con(ConRef),
 }
 
-pub(super) fn doing(
-    by: By<'_, '_, '_, '_, '_, '_>,
-    code: &str,
-    fields: &Fields,
-) -> Option<[String; 2]> {
-    if code == "reify-reading-off-values" {
-        return Some(["which values are given for the atoms (`reify`)".into(), "`reify` reads them off number by number, and needs a look-up that comes to an end: make the list of values a field of the goal, or let the look-up go by the list first".into()]);
+impl<'a> On<'_, 'a> {
+    fn def_read(&self, d: DefId) -> Option<crate::elab::shows::seen::DefIface<'a>> {
+        self.el.def_read(d)
     }
-    let crate::ast::Tm::Tactic { args, .. } = by.t.el.ast.get(by.call) else {
-        return None;
-    };
-    let written =
-        by.t.el
-            .as_a_call_writes(&by.cx, *args.first().filter(|_| code == "simp-rounds")?);
-    let what = filled(
-        by,
-        "where the equations of `{tactic}`'s list `#` apply in {whole}",
-        fields,
-    )
-    .replace('#', &crate::message::antt_syntax::clipped(&written, 120));
-    let over = if field(fields, "in_a_condition") == Some(&Part::Flag(true)) {
-        " over a side condition of one of its equations"
-    } else {
-        ""
-    };
-    let so_far = match list(fields, "last") {
-        [] => "It was in its first round. Ways round it".into(),
-        _ => format!(
-            "It had made {{rounds}} round(s){over}, the last by {{last}}. An equation that can be applied to its own result, and two that undo one another, go on for ever, and only a limit ends them: take such an equation out of the list and apply it by hand. Other ways round it"
+
+    fn data_read(&self, d: DataId) -> Option<&'a antt_terms::data::DataDecl> {
+        self.el.data_read(d)
+    }
+
+    fn record_read(&self, r: RecordId) -> Option<&'a antt_terms::record::RecordDecl> {
+        self.el.record_read(r)
+    }
+
+    fn field_hidden(&self, r: RecordId, field: u32) -> bool {
+        self.el.field_is_hidden(r, field as usize)
+    }
+
+    fn can_write(&self, name: &str) -> Option<()> {
+        self.el.can_write(self.cx, name).map(|_| ())
+    }
+
+    fn a_path_leads_to(&self, item: TmId) -> bool {
+        self.el.seen.a_path_leads_to(self.el.terms().get(item))
+    }
+
+    fn argument_names(&self, of: Declared) -> Option<Vec<Option<()>>> {
+        let want = match of {
+            Declared::Def(d) => [KernelRef::Def(d), KernelRef::Sealed(d)],
+            Declared::Con(c) => [KernelRef::Con(c); 2],
+        };
+        Some(
+            self.el
+                .seen
+                .row_of_kernel(&want)?
+                .telescope
+                .iter()
+                .map(|it| it.as_ref().map(|_| ()))
+                .collect(),
+        )
+    }
+
+    fn written_names(&self, st: &mut Reader<'_, '_>) -> Vec<Option<Arc<str>>> {
+        self.cx
+            .by_live_names(st, self.el, &[], self.cx.k.lvl().0, |scope, _| {
+                let written = |l| {
+                    Some(scope.facts(l))
+                        .filter(|it| scope.writable(l) && it.shadows.is_empty())
+                        .map(|it| it.hint)
+                };
+                (0..self.cx.k.lvl().0 as usize).map(written).collect()
+            })
+    }
+
+    fn show_tm_with_texts(
+        &self,
+        st: &mut Reader<'_, '_>,
+        t: (TmId, &WrittenHere),
+        of: Option<&Val>,
+        texts: antt_text::copy::Texts,
+    ) -> Option<crate::message::Part> {
+        self.el.show_tm_with_texts(self.cx, st, t, of, texts)
+    }
+}
+
+/// `over`: the proof `found` over a variable for each of the `listed` terms, which is shown by its text where it cannot be written as it reads back.
+pub(super) fn note(
+    on: &On<'_, '_>,
+    st: &mut Reader<'_, '_>,
+    (found, of): (TmId, &Val),
+    (over, listed): (TmId, &[(TmId, Arc<str>)]),
+    (signature, at_the_end): (bool, &str),
+) -> String {
+    let (place, would) = match signature {
+        true => (
+            "a signature (or in a `data` or `record` declaration, which is all signature)",
+            "make this another type",
+        ),
+        false => (
+            "the body of an `abbrev`, with which others compute wherever it unfolds",
+            "give the `abbrev` another value",
         ),
     };
-    let about = format!(
-        "`{{tactic}}` tries every equation of its list at every position of {{whole}} once that has computed, and does so again after each round that has rewritten something. It opens every definition that unfolds here but a call whose own eliminator is stuck, so a round's cost is the size of what is unfolded, not of what is written. {so_far}: do the `{{tactic}}` in a function that takes the term that grows large as a parameter (a `where`-function will do); or keep the definition that grows large from unfolding here (take it off the `unfolding` line, or take `abbrev` off it); or take out of the list what the proof does not need"
-    );
-    Some([what, filled(by, &about, fields)])
+    let here = on.el.what_the_text_writes(on.cx, st, found);
+    let (ts, reads) = (on.el.terms(), st.reads().reads.len());
+    // (the kernel types a proof that may hold a field, which reads all its records)
+    let mut a_field = false;
+    ts.for_each_reachable(&[found], |_, node| {
+        a_field |= matches!(node, K::Proj(..) | K::Rec(_) | K::Meta(_))
+    });
+    let typed =
+        a_field && st.within(50_000, |st| on.cx.k.check(st, found, *of).is_ok()) == Some(true);
+    st.reads();
+    let as_written = visiting_at_most(on.el.seen.stack(), crate::elab::shows::SHOWN_STEPS, |s| {
+        let (mut writable, mut texts) = (Writable::at(on, (&mut *st, reads), &[]), Vec::new());
+        let n = listed.len() as u32;
+        let shown = map_vars(ts, s, over, 0, &mut |_, under, x| {
+            let free = x.0.checked_sub(under)?;
+            let Some((term, text)) = (free < n).then(|| &listed[(n - 1 - free) as usize]) else {
+                return Some(ts.add(K::Var(Ix(x.0 - n))));
+            };
+            let term = crate::elab::termmap::shifted(ts, *term, 0, under);
+            Some(if writable.holds(ts, st, term, under) {
+                term
+            } else {
+                texts.push((ts.add(K::I0), text.clone()));
+                texts[texts.len() - 1].0
+            })
+        });
+        (with_heads_applied(ts, s, shown), texts.into())
+    });
+    let (as_written, texts) = as_written.unwrap_or((found, [].into()));
+    let (as_written, texts) = with_blanks(on, ts, (&mut *st, reads), as_written, texts);
+    let shown = on.show_tm_with_texts(st, (as_written, &here), Some(of), texts.clone());
+    let (whole, as_written, texts) = match shown {
+        Some(shown) => (shown, as_written, texts),
+        None => {
+            let shown = on.show_tm_with_texts(st, (found, &here), None, [].into());
+            (shown.expect("no text is listed"), found, [].into())
+        }
+    };
+    let untold =
+        matches!(&whole, crate::message::Part::Term(it) if it.has_a_field_of_no_known_record());
+    let whole = whole.print().into_text();
+    let shown = clip(whole.clone());
+    let shows_a_blank = texts.iter().any(|(_, text)| &**text == BLANK)
+        && (shown.split(|c: char| c.is_whitespace() || "(){}⦃⦄".contains(c)))
+            .any(|word| word == BLANK);
+    let all_shown =
+        crate::report::is_quoted_whole(&whole) && !whole.ends_with(antt_text::print::CUT_MARKER);
+    let mut holds = |reads| {
+        Writable::at(on, (&mut *st, reads), &texts).holds_as_shown(ts, st, (as_written, &here))
+    };
+    let offered = holds(reads)
+        && !whole.contains('‹')
+        && (!untold || !all_shown || typed && holds(usize::MAX));
+    let choose = match (offered, all_shown) {
+        (true, true) if shows_a_blank => {
+            "write that term in place of the call of `search` (`_` is an argument that cannot be written here, and that antt finds by itself)"
+        }
+        (true, true) => "write that term in place of the call of `search`",
+        (_, false) => {
+            "write a term in place of the call of `search` (the one that is shown is cut short)"
+        }
+        (false, true) => {
+            "write a term in place of the call of `search` (antt does not know that the one shown can be written here: it may name what cannot be named at this place, be in the kernel's own syntax, or hold an entry of the list under a binder that `search` made, where a tactic in the entry may find something else)"
+        }
+    };
+    format!(
+        "`search` stands in {place}, so the proof that it found is part of what others read: `{shown}`. There is no `Prop`, and another proof would {would}. To choose the proof yourself, {choose}. `search` tries a listed term, then `refl`, then, of hypotheses that fit alike, the one that is bound last in the text, which need not be the last that a goal lists. Where all that finds nothing, it tries the fields of a hypothesis that is a record{at_the_end}"
+    )
 }
 
-fn list<'f>(fields: &'f Fields, name: &str) -> &'f [Part] {
-    if let Some(Part::List(all)) = field(fields, name) {
+fn clip(s: String) -> String {
+    const MAX: usize = 4_000;
+    if s.len() <= MAX {
+        return s;
+    }
+    let mut end = MAX;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    // (a print that was stopped does not hold the whole term)
+    let (over, all) = match s.strip_suffix(antt_text::print::CUT_MARKER) {
+        Some(begun) => ("over ", begun.len()),
+        None => ("", s.len()),
+    };
+    let more = all.saturating_sub(end);
+    format!("{}… [{over}{more} more characters]", &s[..end])
+}
+
+struct Writable<'o, 'a> {
+    on: &'o On<'o, 'a>,
+    names: Vec<Option<std::sync::Arc<str>>>,
+    known: Map<(TmId, u32), bool>,
+    mentioned: Vec<bool>,
+    texts: &'o [(TmId, std::sync::Arc<str>)],
+    reads: usize,
+}
+
+impl<'o, 'a> Writable<'o, 'a> {
+    fn at(
+        on: &'o On<'o, 'a>,
+        (st, reads): (&mut Reader<'_, '_>, usize),
+        texts: &'o [(TmId, std::sync::Arc<str>)],
+    ) -> Self {
+        let reach = &on.reach;
+        let names: Vec<_> = (on.written_names(st).into_iter().zip(0..))
+            .map(|(name, level)| name.filter(|_| reach.contains(&level)))
+            .collect();
+        Writable {
+            on,
+            mentioned: vec![false; names.len()],
+            names,
+            texts,
+            reads,
+            known: Map::default(),
+        }
+    }
+
+    fn holds(&mut self, ts: &Terms, st: &Reader<'_, '_>, t: TmId, under: u32) -> bool {
+        st.probe_stack();
+        if let Some(&known) = self.known.get(&(t, under)) {
+            return known;
+        }
+        if let Some((_, text)) = self.texts.iter().find(|(at, _)| *at == t) {
+            return under == 0 || &**text == BLANK;
+        }
+        let whole_name: Option<Option<&str>> = match ts.get(t) {
+            K::Def(d, _) => Some(self.on.def_read(d).map(|d| &**d.name)),
+            K::Con(c, _) | K::PathCon(c, _) => {
+                let decl = self.on.data_read(c.data);
+                Some(
+                    decl.and_then(|d| d.cons.get(c.con as usize))
+                        .map(|c| &*c.name),
+                )
+            }
+            K::DataTy(s, _) => {
+                let decl = self.on.data_read(s.data);
+                Some(
+                    decl.and_then(|d| d.sorts.get(s.sort as usize))
+                        .map(|s| &*s.name),
+                )
+            }
+            K::RecordTy(r, _) => Some(self.on.record_read(r).map(|r| &*r.name)),
+            _ => None,
+        };
+        let here = match (whole_name, ts.get(t)) {
+            (Some(name), _) => {
+                name.is_some_and(|name| self.on.can_write(name).is_some())
+                    || self.on.a_path_leads_to(t)
+            }
+            (None, K::Var(Ix(i))) if i < under => true,
+            (None, K::Var(Ix(i))) => (self.names.len().checked_sub(1 + (i - under) as usize))
+                .is_some_and(|level| {
+                    self.mentioned[level] = true;
+                    self.names[level].is_some()
+                }),
+            (None, K::Lit(_) | K::Type(_) | K::I0 | K::I1) => true,
+            (None, K::App(..) | K::Lam(..) | K::Pi(..)) => true,
+            (None, K::Proj(_, f)) => !self.may_be_private(ts, st, f),
+            (None, K::Rec(all)) => {
+                !(0..all.len()).any(|j| self.may_be_private(ts, st, ts.field(all, j).0))
+            }
+            (None, K::ILam(..) | K::ExtLam(..) | K::ExtApp(_) | K::Ext(..) | K::CofEq(..)) => true,
+            (None, K::ExtBody(_, ends)) => ts.as_path_boundary(ends).is_some(),
+            (None, K::Sys(_)) => ts.as_path_boundary(t).is_some(),
+            (None, K::RecTy(_) | K::Let(..) | K::Elim(..)) => true,
+            _ => false,
+        };
+        let all = here
+            && (ts.children_under(t).into_iter())
+                .all(|(part, more)| self.holds(ts, st, part, under + more));
+        self.known.insert((t, under), all);
         all
-    } else {
-        &[]
+    }
+
+    fn may_be_private(&self, ts: &Terms, st: &Reader<'_, '_>, label: Name) -> bool {
+        (st.reads_noted().reads.iter().take(self.reads)).any(|read| {
+            let ItemRef::Record(r) = read.item() else {
+                return false;
+            };
+            let all = self.on.record_read(r).map(|it| it.fields);
+            all.is_some_and(|all| {
+                (0..all.len())
+                    .any(|j| ts.field(all, j).0 == label && self.on.field_hidden(r, j as u32))
+            })
+        })
+    }
+
+    fn holds_as_shown(
+        mut self,
+        ts: &Terms,
+        st: &mut Reader<'_, '_>,
+        (t, here): (TmId, &WrittenHere),
+    ) -> bool {
+        let depth = self.names.len();
+        self.holds(ts, st, t, 0)
+            && (0..depth)
+                .filter(|&level| self.mentioned[level])
+                .all(|level| {
+                    let variable = ts.add(K::Var(Ix((depth - 1 - level) as u32)));
+                    let printed =
+                        (self.on).show_tm_with_texts(st, (variable, here), None, [].into());
+                    (self.names[level].as_ref().zip(printed))
+                        .is_some_and(|(written, printed)| **written == *printed.print())
+                })
     }
 }
 
-/// The last argument is the same call again.
-fn calls_again(by: By<'_, '_, '_, '_, '_, '_>, fields: &Fields) -> bool {
-    let words = |text: &str| {
-        Vec::from_iter(
-            text.split(|c: char| c.is_whitespace() || "(),".contains(c))
-                .filter(|it| !it.is_empty())
-                .map(String::from),
-        )
-    };
-    let crate::ast::Tm::Tactic { args, .. } = by.t.el.ast.get(by.call) else {
-        return false;
-    };
-    let again = format!("simp {}", by.t.el.as_a_call_writes(&by.cx, args[0]));
-    words(&filled(by, "{rest}", fields)).starts_with(&words(&again))
+const BLANK: &str = "_";
+
+fn with_blanks(
+    on: &On<'_, '_>,
+    ts: &Terms,
+    (st, reads): (&mut Reader<'_, '_>, usize),
+    t: TmId,
+    texts: antt_text::copy::Texts,
+) -> (TmId, antt_text::copy::Texts) {
+    let (mut writable, mut blanks) = (Writable::at(on, (&mut *st, reads), &texts), Vec::new());
+    let shown = writable.with_blanks(ts, st, t, (0, true), &mut blanks);
+    if blanks.is_empty() || !writable.holds(ts, st, shown, 0) {
+        return (t, texts);
+    }
+    let blanks = blanks.into_iter().map(|at| (at, BLANK.into()));
+    (shown, texts.iter().cloned().chain(blanks).collect())
 }
 
-fn for_ever(by: By<'_, '_, '_, '_, '_, '_>, fields: &Fields) -> String {
-    let how = field(fields, "how").and_then(|it| simp::ForEver::of_part(it, by));
-    how.map_or(String::new(), |how| Wording::of_a_clause_alone(&how))
-}
-
-/// Whether the code is one of these.
-pub(super) fn note(by: By<'_, '_, '_, '_, '_, '_>, code: &str, fields: &Fields) -> bool {
-    const LEFT: &str = "`simp` left functions that are applied further (`f` in `f x`) as they are because rewriting them";
-    let (kind, text) = match code {
-        "simp-function-parts-took-too-many-steps" => {
-            (Plain, format!("{LEFT} took too many steps, as it does if an equation applies to its own result. Where such a step is wanted, use `rw`"))
+impl Writable<'_, '_> {
+    fn with_blanks(
+        &mut self,
+        ts: &Terms,
+        st: &Reader<'_, '_>,
+        t: TmId,
+        (under, checked): (u32, bool),
+        blanks: &mut Vec<TmId>,
+    ) -> TmId {
+        st.probe_stack();
+        if self.holds(ts, st, t, under) {
+            return t;
         }
-        "simp-function-parts-seemed-not-to-end" => (Plain, format!("{LEFT} seemed not to end. {}", for_ever(by, fields))),
-        "simp-started-again-for-eta" => (Plain, filled(by, "`simp` kept rewriting when it read stuck terms as pairs or records, so it started again, and after its first rewrite applied {entries} only where one is written out. To avoid the restart, or to apply an equation elsewhere, give it its arguments, as in `simp (l a b)`", fields)),
-        "simp-a-side-condition-would-never-end" => {
-            let whose = match field(fields, "entry") {
-                Some(Part::Absent) | None => "an equation".into(),
-                Some(it) => format!("`{}`", by.said(it)),
-            };
-            (Plain, format!("`simp` did not apply {whose} at one place: proving its side condition with `simp` would never end. {}", for_ever(by, fields)))
+        if let K::Lam(x, body) = ts.get(t) {
+            let body = self.with_blanks(ts, st, body, (under + 1, checked), blanks);
+            return ts.add(K::Lam(x, body));
         }
-        "simp-made-no-use-of" => (IdleEntry, filled(by, "`simp` made no use of {entries}: what is named there is no equation that `simp` can apply, and has filled no argument of an equation. It can be left out of the list", fields)),
-        "simp-never-applied" => {
-            let mut text = filled(by, "`simp` made {rounds} round(s) on {whole} and never applied {entries}", fields);
-            for it in list(fields, "at_a_numeral") {
-                let e = by.said(it);
-                text += &format!(". `simp` did not apply `{e}` at a part where a numeral stands in the place of a constructor in `{e}`: it does not read a numeral as a constructor applied to a smaller numeral (`5` as `suc 4`), since rewriting again and again would take every numeral apart. `rw ({e})` does read it so; or list an equation about that numeral");
-            }
-            (IdleEntry, text)
-        }
-        "simp-used-no-entry" => {
-            let holds = if field(fields, "a_path") == Some(&Part::Flag(true)) { "`refl` proves this goal as it stands" } else { "this goal has just one element" };
-            (IdleEntry, format!("`simp` rewrote nothing and used no entry of its list: {holds}"))
-        }
-        "simp-left-a-place-alone" => (Plain, filled(by, "`simp` left alone at least one place where it could have applied {entries}: the kernel refuses the goal rewritten there (as it does where the type of something beside the place depends on the place)", fields)),
-        "simp-a-search-was-cut-short" => {
-            let one = |it: &Part| {
-                let Part::Row(it) = it else { return None };
-                let of = field(it, "entry").filter(|it| **it != Part::Absent).map_or(String::new(), |it| format!(" of `{}`", by.said(it)));
-                Some(match simp::BoundMet::of_part(field(it, "bound")?, by)? {
-                    simp::BoundMet::Depth { most } => format!("the search for a side condition{of} stopped {most} lemmas deep, with lemmas still to try"),
-                    simp::BoundMet::Count { most } => format!("the search for a side condition{of} stopped after {most} lemmas had fitted"),
-                })
-            };
-            (Plain, format!("`simp`: {}", Vec::from_iter(list(fields, "cut").iter().filter_map(one)).join("; ")))
-        }
-        "simp-an-argument-was-wanted" => (Plain, filled(by, "`{entry}` fits a part of the goal, and nothing supplied its argument of type `{ty}`: write it, or list a term of that type", fields)),
-        "simp-a-second-call" if calls_again(by, fields) => return true,
-        "simp-a-second-call" => (Plain, "`simp` left something that a second call rewrites: in the cases of a stuck `elim`, in what a call computes to, or a function that is applied further (`f` in `f x`). Call it again: `simp L (simp L t)`".into()),
-        "refl-proves-the-goal" => (Plain, "`refl` proves this goal as it stands".into()),
-        "reify-others-read-the-term" => (ReadByOthers, "`reify` stands in text that others read or unfold, so the expressions that it found are part of what others read. To choose them yourself, write them in place of the call".into()),
-        ATOMS => {
-            let taken = list(fields, "taken");
-            let mut said = String::from(if taken.is_empty() { "`reify` put no atom into a list" } else { "`reify` took as atoms" });
-            for (k, atoms) in taken.iter().enumerate() {
-                let Part::List(atoms) = atoms else { continue };
-                said += if k == 0 { " " } else { "; then " };
-                for (n, atom) in atoms.iter().enumerate().take(16) {
-                    said += &format!("{}{n}: `{}`", if n == 0 { "" } else { ", " }, crate::message::antt_syntax::clipped(&by.said(atom), 80));
+        let (head, mut arguments) = match ts.get(t) {
+            K::Con(_, fields) => (t, ts.arg_vec(fields)),
+            _ => spine_of(ts, t),
+        };
+        let declared = self.declared(ts, head, arguments.len());
+        for k in (0..arguments.len()).rev() {
+            let told = !self.holds(ts, st, arguments[k], under)
+                && (declared.as_ref()).is_some_and(|(types, explicit)| {
+                    let (mut j, index) = (k + 1, |j: usize| (j - k - 1) as u32);
+                    while j < arguments.len() && !antt_text::print::occurs(ts, types[j], index(j)) {
+                        j += 1;
+                    }
+                    let tells = match arguments.get(j) {
+                        Some(&later) if explicit[j] => self.tells_of_its_type(ts, st, later, under),
+                        Some(_) => None,
+                        None => checked.then_some(Tells::All),
+                    };
+                    tells.is_some_and(|tells| stands_bare(ts, types[j], tells, index(j)))
+                });
+            arguments[k] = match told {
+                true => {
+                    blanks.push(ts.add(K::I0));
+                    blanks[blanks.len() - 1]
                 }
-                said += match atoms.len() {
-                    0 => "nothing",
-                    17.. => ", and more",
-                    _ => "",
-                };
+                false => self.with_blanks(ts, st, arguments[k], (under, false), blanks),
+            };
+        }
+        match ts.get(head) {
+            K::Con(c, _) => ts.add(K::Con(c, ts.args(&arguments))),
+            _ => (arguments.into_iter()).fold(head, |f, x| ts.add(K::App(f, x))),
+        }
+    }
+
+    fn declared(&self, ts: &Terms, head: TmId, arguments: usize) -> Option<(Vec<TmId>, Vec<bool>)> {
+        let (of, mut rest, parameters) = match ts.get(head) {
+            K::Def(d, _) => (Declared::Def(d), self.on.def_read(d)?.ty, 0),
+            K::Con(c, _) => {
+                let data = self.on.data_read(c.data)?;
+                let ty = data.cons.get(c.con as usize)?.ctor_ty;
+                (Declared::Con(c), ty, data.nparams())
             }
-            for (n, it) in list(fields, "not_used").iter().enumerate() {
-                said += &format!("{}{}`", if n == 0 { NOT_USED[0] } else { ", `" }, by.said(it));
-            }
-            if !list(fields, "not_used").is_empty() {
-                said += NOT_USED[1];
-            }
-            (Plain, said)
+            _ => return None,
+        };
+        if let K::SubTy(a, _, _) = ts.get(rest) {
+            rest = a;
+        }
+        let mut types = Vec::with_capacity(parameters + arguments + 1);
+        while types.len() < parameters + arguments {
+            let K::Pi(_, a, b) = ts.get(rest) else {
+                return None;
+            };
+            types.push(a);
+            rest = b;
+        }
+        types.push(rest);
+        let names = self.on.argument_names(of)?;
+        let explicit = (0..arguments).map(|k| matches!(names.get(k), Some(None)));
+        Some((types.split_off(parameters), explicit.collect()))
+    }
+
+    fn tells_of_its_type(
+        &mut self,
+        ts: &Terms,
+        st: &Reader<'_, '_>,
+        t: TmId,
+        under: u32,
+    ) -> Option<Tells> {
+        let mut head = t;
+        while let K::App(f, _) | K::Proj(f, _) = ts.get(head) {
+            head = f;
+        }
+        let tells = match ts.get(head) {
+            K::Var(_) | K::Def(..) => Tells::All,
+            K::Con(c, _) if head == t => Tells::After(self.on.data_read(c.data)?.nparams()),
+            _ => return None,
+        };
+        self.holds(ts, st, t, under).then_some(tells)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Tells {
+    All,
+    After(usize),
+}
+
+fn spine_of(ts: &Terms, t: TmId) -> (TmId, Vec<TmId>) {
+    let (mut head, mut arguments) = (t, Vec::new());
+    while let K::App(f, x) = ts.get(head) {
+        arguments.push(x);
+        head = f;
+    }
+    arguments.reverse();
+    (head, arguments)
+}
+
+fn stands_bare(ts: &Terms, ty: TmId, tells: Tells, index: u32) -> bool {
+    let mut parts = match (tells, spine_of(ts, ty)) {
+        (Tells::All, _) => vec![ty],
+        (Tells::After(parameters), (head, arguments)) if matches!(ts.get(head), K::DataTy(..)) => {
+            arguments.into_iter().skip(parameters).collect()
         }
         _ => return false,
     };
-    by.note(kind, text);
-    true
+    while let Some(part) = parts.pop() {
+        let (head, arguments) = spine_of(ts, part);
+        match ts.get(head) {
+            K::Var(Ix(i)) if i == index && head == part => return true,
+            K::DataTy(..) | K::RecordTy(..) => parts.extend(arguments),
+            K::Con(_, fields) => parts.extend(ts.arg_vec(fields)),
+            _ => {}
+        }
+    }
+    false
 }
 
-/// `Err`: the code is none of these.
-pub(super) fn added(
-    by: By<'_, '_, '_, '_, '_, '_>,
-    refusal: ElabError,
-    code: &str,
-    fields: &Fields,
-) -> Result<ElabError, ElabError> {
-    Ok(match code {
-        "a-where-function-is-no-pair" => {
-            refusal.advise(filled(by, "give `{name}` an argument, which may be `_`: the bare name of a `where` function does not count as a pair `A ↔ B`", fields))
+fn with_heads_applied(ts: &Terms, s: &mut Bounded, t: TmId) -> TmId {
+    use crate::elab::shows::termmap::{Steps, map_nodes, subst0};
+    s.probe();
+    map_nodes(ts, s, t, 0, false, &mut |s, _, node| {
+        let (mut head, mut arguments) = (node, Vec::new());
+        while let K::App(f, x) = ts.get(head) {
+            arguments.push(x);
+            head = f;
         }
-        "looked-up" | "looked-up-or-written" => refusal.advise_perhaps(LOOKED_UP_OR_WRITTEN.to_string()),
-        "at-the-recursive-call" if !matches!(refusal.kind, EK::NoProofFound | EK::TacticRefused | EK::TypeMismatch) => refusal,
-        "at-the-recursive-call" => refusal.advise_perhaps(filled(by, "if a lemma is meant at the recursive call that a clause leaves, give it that call's arguments: `{tactic}` took it at the call as the goal writes it", fields)),
-        ATOMS => refusal.advise_perhaps(filled(by, "`reify` read `{computed}` as one atom; if an operation computes there, first rewrite it to a copy that does not unfold, as in `simp L (reify …)`", fields)),
-        _ => return Err(refusal),
+        let applies = match ts.get(head) {
+            K::The(..) => true,
+            K::Lam(..) => !arguments.is_empty(),
+            _ => false,
+        };
+        if !applies {
+            return None;
+        }
+        loop {
+            head = match ts.get(head) {
+                K::The(_, u) => u,
+                K::Lam(_, body) if !arguments.is_empty() => {
+                    let x = arguments.pop().expect("there is one");
+                    subst0(ts, s, body, x)
+                }
+                _ => break,
+            };
+        }
+        let applied = (arguments.into_iter().rev()).fold(head, |f, x| ts.add(K::App(f, x)));
+        Some(with_heads_applied(ts, s, applied))
     })
 }

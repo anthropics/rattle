@@ -1,13 +1,35 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/interface.md, `add_assumed_definition`: an axiom has prenex level parameters as a definition has. In `row` the instance at
--- level 1 stands in the type and the instance at level 0 in the body.
+-- Under one symbol and then another, both sealed constants in a deep term open.
 
-axiom pick {α} : (A : Type α) → A → A
+axiom A : Type 0
 
-row : (A : Type 0) → A → (pick {1}) (Type 0) A → A
-row = λ A a _. (pick {0}) A a
+axiom a : A
 
-same : (A : Type 0) → (a : A) → Path A ((pick {0}) A a) ((pick {0}) A a)
-same = λ A a. ⟨_⟩ (pick {0}) A a
+axiom b : A
+
+axiom s : A → A
+
+axiom f : (i j : 𝕀) → A
+
+axiom g : A → A → A
+
+axiom P : A → Type 0
+
+ida : A → A
+ida = λ x. x
+
+symbol υa
+
+symbol υb
+
+sealed c : Sub A [Υ υa ↦ a]
+
+sealed cb : Sub A [Υ υb ↦ b]
+
+U : Type 0
+U = {}
+
+t : (i j : 𝕀) → P (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (g c (g cb (f i j))))))))))))))))))))))))))))))))))))))))))) → U
+t = λ (i j : 𝕀) x. let y : P (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (ida (g c (g cb (f i j)))))))))))))))))))))))))))))))))))))))))))) = x in let z : [Υ υa] → [Υ υb] → P (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (s (g a (g b (f i j))))))))))))))))))))))))))))))))))))))))))) = λ [Υ υa]. λ [Υ υb]. x in record {}

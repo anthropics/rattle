@@ -1,278 +1,253 @@
-==============================================================================
-The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
-==============================================================================
+//===-- Generic implementation of memory function building blocks ---------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// Modified by Anthropic, 2026-12-14
 
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+//! Copies, fills and comparisons of memory. They replace musl's, which go by bytes or start slowly.
+//! antt's kernel calls them, so they are trusted.
+//!
+//! Short lengths take two overlapping accesses, one from each end. An empty `asm!` in a loop keeps the
+//! optimizer from turning it into a call of the function that it is in. Offsets stay within the length, so
+//! their arithmetic wraps and has no check.
 
-    TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+// Their pointers are to bytes, where that lint expects `c_void`.
+#![allow(suspicious_runtime_symbol_definitions)]
 
-    1. Definitions.
+use std::arch::asm;
+use std::arch::x86_64::__m128i;
+use std::arch::x86_64::_mm_cmpeq_epi8;
+use std::arch::x86_64::_mm_movemask_epi8;
+use std::arch::x86_64::_mm_set1_epi8;
 
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+/// From this length on, the processor's own string instructions are the faster way.
+const LONG: usize = 2048;
 
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
+type Pair = (__m128i, __m128i);
+type Block = (Pair, Pair);
 
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
+#[inline(always)]
+unsafe fn load<T>(from: *const u8, offset: usize) -> T {
+    unsafe { from.add(offset).cast::<T>().read_unaligned() }
+}
 
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
+#[inline(always)]
+unsafe fn store<T>(to: *mut u8, offset: usize, value: T) {
+    unsafe { to.add(offset).cast::<T>().write_unaligned(value) }
+}
 
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
+/// For a length from one to two times `T`'s. It reads everything first, so the ranges may overlap.
+#[inline(always)]
+unsafe fn copy_ends<T>(to: *mut u8, from: *const u8, len: usize) {
+    unsafe {
+        let last = len.wrapping_sub(size_of::<T>());
+        let (head, tail) = (load::<T>(from, 0), load::<T>(from, last));
+        store(to, 0, head);
+        store(to, last, tail);
+    }
+}
 
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
+/// For a length up to two blocks. The ranges may overlap.
+#[inline(always)]
+unsafe fn copy_short(to: *mut u8, from: *const u8, len: usize) {
+    unsafe {
+        match len {
+            0 => {}
+            1 => copy_ends::<u8>(to, from, len),
+            2..4 => copy_ends::<u16>(to, from, len),
+            4..8 => copy_ends::<u32>(to, from, len),
+            8..=16 => copy_ends::<u64>(to, from, len),
+            17..=32 => copy_ends::<__m128i>(to, from, len),
+            33..=64 => copy_ends::<Pair>(to, from, len),
+            _ => copy_ends::<Block>(to, from, len),
+        }
+    }
+}
 
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
+/// For more than a block, where the target doesn't start inside the source.
+#[inline(always)]
+unsafe fn copy_up(to: *mut u8, from: *const u8, len: usize) {
+    unsafe {
+        let last = len.wrapping_sub(size_of::<Block>());
+        let tail = load::<Block>(from, last);
+        let mut offset = 0usize;
+        while offset < last {
+            store(to, offset, load::<Block>(from, offset));
+            offset = offset.wrapping_add(size_of::<Block>());
+            asm!("", options(nostack, preserves_flags));
+        }
+        store(to, last, tail);
+    }
+}
 
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
+/// For more than a block, where the source doesn't start inside the target.
+#[inline(always)]
+unsafe fn copy_down(to: *mut u8, from: *const u8, len: usize) {
+    unsafe {
+        let head = load::<Block>(from, 0);
+        let mut end = len;
+        while end > size_of::<Block>() {
+            end = end.wrapping_sub(size_of::<Block>());
+            store(to, end, load::<Block>(from, end));
+            asm!("", options(nostack, preserves_flags));
+        }
+        store(to, 0, head);
+    }
+}
 
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
+#[inline(always)]
+unsafe fn copy_long(to: *mut u8, from: *const u8, len: usize) {
+    unsafe {
+        asm!(
+            "rep movsb",
+            inout("rcx") len => _,
+            inout("rdi") to => _,
+            inout("rsi") from => _,
+            options(nostack, preserves_flags),
+        );
+    }
+}
 
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub unsafe extern "C" fn memcpy(to: *mut u8, from: *const u8, len: usize) -> *mut u8 {
+    unsafe {
+        if len <= 2 * size_of::<Block>() {
+            copy_short(to, from, len);
+        } else if len < LONG {
+            copy_up(to, from, len);
+        } else {
+            copy_long(to, from, len);
+        }
+    }
+    to
+}
 
-    2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub unsafe extern "C" fn memmove(to: *mut u8, from: *const u8, len: usize) -> *mut u8 {
+    unsafe {
+        if len <= 2 * size_of::<Block>() {
+            copy_short(to, from, len);
+        } else if to.addr().wrapping_sub(from.addr()) < len {
+            copy_down(to, from, len);
+        } else if len < LONG || from.addr().wrapping_sub(to.addr()) < len {
+            copy_up(to, from, len);
+        } else {
+            copy_long(to, from, len);
+        }
+    }
+    to
+}
 
-    3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
+#[inline(always)]
+unsafe fn fill_ends<T: Copy>(to: *mut u8, value: T, len: usize) {
+    unsafe {
+        store(to, 0, value);
+        store(to, len.wrapping_sub(size_of::<T>()), value);
+    }
+}
 
-    4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub unsafe extern "C" fn memset(to: *mut u8, value: i32, len: usize) -> *mut u8 {
+    let word = u64::from(value as u8).wrapping_mul(0x0101_0101_0101_0101);
+    unsafe {
+        let lanes = _mm_set1_epi8(value as i8);
+        match len {
+            0 => {}
+            1 => fill_ends(to, word as u8, len),
+            2..4 => fill_ends(to, word as u16, len),
+            4..8 => fill_ends(to, word as u32, len),
+            8..=16 => fill_ends(to, word, len),
+            17..=32 => fill_ends(to, lanes, len),
+            33..=64 => fill_ends(to, (lanes, lanes), len),
+            65..LONG => {
+                let last = len.wrapping_sub(size_of::<Block>());
+                let block = ((lanes, lanes), (lanes, lanes));
+                let mut offset = 0usize;
+                while offset < last {
+                    store(to, offset, block);
+                    offset = offset.wrapping_add(size_of::<Block>());
+                    asm!("", options(nostack, preserves_flags));
+                }
+                store(to, last, block);
+            }
+            _ => asm!(
+                "rep stosb",
+                inout("rcx") len => _,
+                inout("rdi") to => _,
+                in("al") value as u8,
+                options(nostack, preserves_flags),
+            ),
+        }
+    }
+    to
+}
 
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
+/// A bit for each of the 16 bytes at this offset that differ.
+#[inline(always)]
+unsafe fn differing(left: *const u8, right: *const u8, offset: usize) -> u32 {
+    unsafe {
+        let equal = _mm_cmpeq_epi8(load(left, offset), load(right, offset));
+        !(_mm_movemask_epi8(equal) as u32) & 0xffff
+    }
+}
 
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
+/// For a length up to 16: the first and the last bytes, as numbers whose order is that of the bytes.
+#[inline(always)]
+unsafe fn ends(from: *const u8, len: usize) -> (u64, u64) {
+    unsafe {
+        match len {
+            0 => (0, 0),
+            1 => (load::<u8>(from, 0).into(), 0),
+            2..4 => (
+                u16::from_be(load(from, 0)).into(),
+                u16::from_be(load(from, len.wrapping_sub(2))).into(),
+            ),
+            4..8 => (
+                u32::from_be(load(from, 0)).into(),
+                u32::from_be(load(from, len.wrapping_sub(4))).into(),
+            ),
+            _ => (
+                u64::from_be(load(from, 0)),
+                u64::from_be(load(from, len.wrapping_sub(8))),
+            ),
+        }
+    }
+}
 
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub unsafe extern "C" fn memcmp(left: *const u8, right: *const u8, len: usize) -> i32 {
+    unsafe {
+        if len <= 16 {
+            let ((a, b), (c, d)) = (ends(left, len), ends(right, len));
+            let (first, second) = if a != c { (a, c) } else { (b, d) };
+            return i32::from(first > second).wrapping_sub(i32::from(first < second));
+        }
 
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
+        let last = len.wrapping_sub(16);
+        let mut offset = 0usize;
+        loop {
+            let found = differing(left, right, offset);
+            if found != 0 {
+                let at = offset.wrapping_add(found.trailing_zeros() as usize);
+                let (a, b) = (load::<u8>(left, at), load::<u8>(right, at));
+                return i32::from(a).wrapping_sub(i32::from(b));
+            }
+            if offset == last {
+                return 0;
+            }
+            offset = last.min(offset.wrapping_add(16));
+        }
+    }
+}
 
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
+#[cfg_attr(not(test), unsafe(no_mangle))]
+pub unsafe extern "C" fn bcmp(left: *const u8, right: *const u8, len: usize) -> i32 {
+    unsafe { memcmp(left, right, len) }
+}
 
-    5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
-
-    6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
-
-    7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
-
-    8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
-
-    9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
-
-    END OF TERMS AND CONDITIONS
-
-    APPENDIX: How to apply the Apache License to your work.
-
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
-
-    Copyright [yyyy] [name of copyright owner]
-
-    Licensed under the Apache License, Version 2.0 (the "License");
-    you may not use this file except in compliance with the License.
-    You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-    Unless required by applicable law or agreed to in writing, software
-    distributed under the License is distributed on an "AS IS" BASIS,
-    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-    See the License for the specific language governing permissions and
-    limitations under the License.
-
-
----- LLVM Exceptions to the Apache 2.0 License ----
-
-As an exception, if, as a result of your compiling your source code, portions
-of this Software are embedded into an Object form of such source code, you
-may redistribute such embedded portions in such Object form without complying
-with the conditions of Sections 4(a), 4(b) and 4(d) of the License.
-
-In addition, if you combine or link compiled forms of this Software with
-software that is licensed under the GPLv2 ("Combined Software") and if a
-court of competent jurisdiction determines that the patent provision (Section
-3), the indemnity provision (Section 9) or other Section of the License
-conflicts with the conditions of the GPLv2, you may retroactively and
-prospectively choose to deem waived or otherwise exclude such Section(s) of
-the License, but only in their entirety and only with respect to the Combined
-Software.
-
-==============================================================================
-Software from third parties included in the LLVM Project:
-==============================================================================
-The LLVM Project contains third party software which is under different license
-terms. All such code will be identified clearly using at least one of two
-mechanisms:
-1) It will be in a separate directory tree with its own `LICENSE.txt` or
-   `LICENSE` file at the top containing the specific license and restrictions
-   which apply to that software, or
-2) It will contain specific license and restriction terms at the top of every
-   file.
-
-==============================================================================
-Legacy LLVM License (https://llvm.org/docs/DeveloperPolicy.html#legacy):
-==============================================================================
-University of Illinois/NCSA
-Open Source License
-
-Copyright (c) 2007-2019 University of Illinois at Urbana-Champaign.
-All rights reserved.
-
-Developed by:
-
-    LLVM Team
-
-    University of Illinois at Urbana-Champaign
-
-    http://llvm.org
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal with
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is furnished to do
-so, subject to the following conditions:
-
-    * Redistributions of source code must retain the above copyright notice,
-      this list of conditions and the following disclaimers.
-
-    * Redistributions in binary form must reproduce the above copyright notice,
-      this list of conditions and the following disclaimers in the
-      documentation and/or other materials provided with the distribution.
-
-    * Neither the names of the LLVM Team, University of Illinois at
-      Urbana-Champaign, nor the names of its contributors may be used to
-      endorse or promote products derived from this Software without specific
-      prior written permission.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
-CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
-SOFTWARE.
+#[cfg(test)]
+#[path = "memory/tests.rs"]
+mod tests;

@@ -1,28 +1,34 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsFundamentalDomain`.
+-- What the library has under `IsGalois`.
 
-pub from mathlib.MeasureTheory.Group.FundamentalDomain use IsFundamentalDomain
-pub from mathlib.MeasureTheory.Group.FundamentalDomain.IsFundamentalDomain use
-    AeStronglyMeasurable-on_iff, HasFiniteIntegral-on_iff, IntegrableOn-iff,
-    MeasurePreserving-quotient-mk, NullMeasurableSet-smul, Pairwise-AeDisjoint_of_ac,
-    QuotientMeasureEqMeasurePreimage-of_zero, QuotientMeasureEqMeasurePreimage-quotient_measure,
-    ae_covers, aedisjoint, covolume-eq-volume, encodes, ess_sup-measure-restrict,
-    exists_ne-one-smul-eq, fundamental_interior, has_fundamental_domain, i_union-smul-ae-eq,
-    image_of_equiv, integral-eq-tsum, integral-eq-tsum', integral-eq-tsum'', integral-eq-tsum_of_ac,
-    lintegral-eq-tsum, lintegral-eq-tsum', lintegral-eq-tsum'', lintegral-eq-tsum_of_ac,
-    measure-Set-eq, measure-eq, measure-eq-card-smul_of_smul-ae-eq_self, measure-eq-tsum,
-    measure-eq-tsum', measure-eq-tsum_of_ac, measure-fundamental_frontier,
-    measure-fundamental_interior, measure-le_of_Pairwise_disjoint, measure-ne-zero,
-    measure-zero_of_invariant, mere, mk, mk', mk'', mk_of_measure-univ-le, mono,
-    null_measurable_set, preimage_of_equiv, projection_respects_measure,
-    projection_respects_measure_apply, quotient_measure-eq, quotient_measure_eq_measure_preimage,
-    restrict-restrict, set_integral-eq, set_integral-eq-tsum, set_integral-eq-tsum',
-    set_lintegral-eq, set_lintegral-eq-tsum, set_lintegral-eq-tsum', smul, smul_of_comm,
-    sum-restrict, sum-restrict_of_ac
-pub from mathlib.MeasureTheory.Measure.Haar.Quotient.IsFundamentalDomain use
-    AbsolutelyContinuous-map, AddQuotientMeasureEqMeasurePreimage-add_haar_measure,
-    AddQuotientMeasureEqMeasurePreimage-vadd_add_haar_measure,
-    QuotientMeasureEqMeasurePreimage-haar_measure,
-    QuotientMeasureEqMeasurePreimage-smul_haar_measure
+pub from mathlib.FieldTheory.Galois.Basic use IsGalois
+pub from mathlib.FieldTheory.Galois.Basic.IsGalois use
+    FiniteDimensional-of_Finite, card-aut-eq-finrank, card-fixing_subgroup-eq-finrank, encodes,
+    fixed_field-eq_iff_fixing_subgroup-eq, fixed_field-fixing_subgroup, fixed_field-top,
+    fixing_subgroup_normal_of_is_galois, iff, iff_IsGalois-bot, iff_IsGalois-top, integral,
+    is_Separable_splitting_Field, map-fixing_subgroup, mem-bot_iff_fixed,
+    mem-range-algebra_map_iff_fixed, mere, mk, normal_aut_equiv_quotient_apply, normal_closure,
+    normal_closure_of_is_separable, of_AlgEquiv, of_Separable_splitting_Field,
+    of_card-aut-eq-finrank, of_dual-IntermediateField-Equiv-Subgroup_apply, of_equiv-equiv,
+    of_fixed_field, of_fixed_field-eq-bot, of_fixed_field_normal_subgroup, self, separable, splits,
+    sup_right, tfae, tower_top_intermediate_field, tower_top_of_IsGalois
+unfoldable pub from mathlib.FieldTheory.Galois.Basic.IsGalois use
+    galois_coinsertion_intermediate_field_subgroup, galois_insertion_intermediate_field_subgroup,
+    normal_aut_equiv_quotient
+pub from mathlib.FieldTheory.Galois.NormalBasis.IsGalois use normal_basis_apply
+unfoldable pub from mathlib.FieldTheory.Galois.NormalBasis.IsGalois use normal_basis
+pub from mathlib.FieldTheory.KummerExtension.IsGalois use of_IsSplittingField-X-pow-sub-C
+pub mod IntermediateField where
+  pub from mathlib.FieldTheory.Galois.Basic.IsGalois.IntermediateField use
+      AdjoinSimple-card-aut-eq-finrank, Equiv-Subgroup_apply, Equiv-Subgroup_symm_apply,
+      Equiv-Subgroup_symm_apply_to_dual
+  unfoldable pub from mathlib.FieldTheory.Galois.Basic.IsGalois.IntermediateField use Equiv-Subgroup
+
+-- ── rulesets
+pub ruleset simps =
+    (mathlib.FieldTheory.Galois.Basic.IsGalois.IntermediateField.Equiv-Subgroup_apply,
+      mathlib.FieldTheory.Galois.Basic.IsGalois.IntermediateField.Equiv-Subgroup_symm_apply,
+      mathlib.FieldTheory.Galois.Basic.IsGalois.fixed_field-top,
+      mathlib.FieldTheory.Galois.Basic.IsGalois.map-fixing_subgroup)

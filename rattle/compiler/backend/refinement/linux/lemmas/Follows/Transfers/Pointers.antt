@@ -1,248 +1,221 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Linux finds no bad pointer among a call's arguments.
+-- Storing the last two bytes of each of `poll`'s entries is like storing the whole entry.
 
-from Prim.Native.Nat use suc, ℕ, ◌*◌, ◌+◌, ◌/◌
-from Rattle.linux.specs.Lemmas.Follows.Calls use entering
-from Rattle.linux.specs.Lemmas.Follows.Scene use Scene, Sees, Setup
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Choice use is_sized
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use
-    AreWithin, buffer_for, guards_sent, has_room, is_known, is_missing_there, is_polled, is_whole,
-    kind_for, listed, paired_at, paired_from, split_within
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Perform use is_usable, is_usable_or_empty
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Phases use Caller, filled_is_written, task_in
-from Rattle.linux.specs.Lemmas.Follows.Transfers.Words use or_false
-from Rattle.linux.specs.Lemmas.Operands use
-    Operand, a_path, filling, is_absent, is_lendable, narrow, operand_at, operands_from, resolved,
-    rooms_of, sending, sent_by, span, updating, wide, word_of
-use RattleCallTable.Linux.External.Signature as Listed
-from RattleLanguage.Bytes use range
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Ask use part_of
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Gather use AreWithin, answers_from, poll_target
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Reply use ArePlain, StandFor, each_fits
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Scatter use
+    AreInside, AreLow, all_scattered, scattered
+from Rattle.linux.specs.Lemmas.Follows.Transfers.Words use
+    length_of_bytes_in, length_of_numbers, numbers_are_bytes, offset_address, same_length
+from Rattle.linux.specs.Lemmas.Operands use Room
+from Rattle.linux.specs.Observe use numbers, with_answers
+from RattleLanguage.Bytes use Range, in_range, range
 from RattleLanguage.Options use all
-from RattleLemmas.Proofs.Tests use both_false
-from RattleLinux.Translation use any_bytes, size_of, size_of_room
 from RattleLists.Cases use both_true, both_true as and_right, by_test
-from RattleThreads.Machine use entered
-from X86.Base.Bits use toNat
-from X86.Init use eqBits
-from X86.State.Translation use AccessKind
+from RattleThreads.Buffers use Holds
+from RattleThreads.Kernel use bytes_in, filled_with, in_ranges
+from X86.Base.Bits use Byte, ofNat, toNat
+use X86.Std.BitVec
 use X86.Std.List
-from X86User.Linux.External.Marshal use
-    Extent-bytes, Param-buffer, Param-isNull, State-argMustFault, argNat
-from X86User.Linux.External.Signature use Extent, Param, Param-truncate, eqRaise
-from X86User.Linux.Mm.Pages use MmState-bufferMustFault
-from X86User.Linux.State use State
+from X86User.Linux.External.Marshal use OutBuffer, OutBuffer-fits, totalSize
 from X86User.Machine.AddressSpace use Buffer
 from X86User.Machine.Interface use U64
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inr
-from std.Path use ap, ap₂, refl, ◌∙◌, ◌≡◌
+from native.Bool use eqb, ltb
+from native.List use get_or, length
+from std.Bool use cond, false≢true, true
+from std.List use List, [], drop, map, take, ◌++◌, ◌∷◌
+from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub buffer_of : Operand U64 → Buffer
-buffer_of (narrow word) = buffer_for AccessKind.read (Param-truncate word Param.int) 0
-buffer_of (wide word) = buffer_for AccessKind.read word 0
-buffer_of (a_path start _) = buffer_for AccessKind.read start 8
-buffer_of (sending start extent _ count) = buffer_for AccessKind.read start (size_of extent count)
-buffer_of (filling start extent _ count) = buffer_for AccessKind.write start (size_of extent count)
-buffer_of (updating start extent form count) =
-    buffer_for (cond (is_polled form) AccessKind.read AccessKind.write) start (size_of extent count)
+abbrev pub answering : (entries : List ℕ) (outputs : List (List ℕ)) → List (List ℕ)
+answering entries outputs = map (with_answers entries) (take 1 outputs) ++ drop 1 outputs
 
-abbrev pub must_fault : State → Operand U64 → Bool
-must_fault kernel (updating start extent form count) =
-    MmState-bufferMustFault kernel.mm (buffer_of (updating start extent form count))
-    || MmState-bufferMustFault kernel.mm (buffer_for AccessKind.read start (size_of extent count))
-must_fault kernel operand = MmState-bufferMustFault kernel.mm (buffer_of operand)
+answer_is_at : (start : U64) (index base : ℕ)
+    → toNat start + 8 * index ≡ base
+    → base + 6 < 2 ^ 64
+    → toNat (BitVec.add start (ofNat 64 (8 * index + 6))) ≡ base + 6
+answer_is_at start index _ is_at is_low =
+    omega only (is_at, offset_address start (8 * index + 6) (omega only (is_at, is_low)))
 
-abbrev is_a_set : Param → Bool
-is_a_set param = elim (listed param) [ Listed.Param.fdSet _ ↦ true | _ ↦ false ]
+mod _ (address : ℕ) where
+  -- The byte at the address, once these are stored.
+  abbrev put : (bytes : List ℕ) (start old : ℕ) → ℕ
+  put [] _ old = old
+  put (first ∷ rest) start old = cond (eqb address start) first (put rest (suc start) old)
 
-updates_in_place : (size room : ℕ)
-    → AccessKind.write ≡ cond
-        (is_polled (cond (eqb size 4) (size_of_room room) any_bytes))
-        AccessKind.read AccessKind.write
-updates_in_place _ _ = grind_qf
+  as_put : (bytes : List ℕ) (start old : ℕ)
+      → cond (in_range (range start (length bytes)) address) (get_or bytes (address - start) 0) old
+        ≡ put bytes start old
+  as_put [] _ _ = grind_qf
+  as_put (_ ∷ rest) start old =
+      by_test (ltb start address)
+        (λ later.
+          let offset : address - start ≡ suc (address - suc start) = grind_qf only later in
+          rw offset (grind_qf only (later, as_put rest (suc start) old)))
+        λ earlier.
+          let offset : address - start ≡ 0 = grind_qf only earlier in
+          rw offset (grind_qf only (earlier, as_put rest (suc start) old))
 
-and_false : {right : Bool} (left : Bool) → right ≡ false → left && right ≡ false
-and_false _ same = grind_qf only same
+  put_before : (bytes : List ℕ) (start old : ℕ) → address < start → put bytes start old ≡ old
+  put_before [] _ _ _ = refl
+  put_before (_ ∷ rest) start old below =
+      grind_qf only (below, put_before rest (suc start) old omega)
 
-own_buffer : (kernel : State) (operand : Operand U64)
-    → must_fault kernel operand ≡ false
-    → MmState-bufferMustFault kernel.mm (buffer_of operand) ≡ false
-own_buffer _ (updating _ _ _ _) is_usable = grind_qf only is_usable
-own_buffer _ _ is_usable = is_usable
+  put_again : (memory : ℕ → ℕ) (start size old : ℕ)
+      → (start ≤ address → address < start + size → memory address ≡ old)
+      → put (bytes_in memory start size) start old ≡ old
+  put_again _ _ zero _ _ = refl
+  put_again memory start (suc size) old same =
+      grind_qf only (same, put_again memory (suc start) size old λ above below. same omega omega)
 
-mod _ (word : ℕ → U64) (given : List U64) (bytes : ℕ → ℕ) (sized_room : ℕ) where
-  abbrev operand_for : (i : ℕ) → Param → Operand U64
-  operand_for i param = operand_at toNat word bytes (argNat given) i (kind_for sized_room param)
+  is_answered :
+      (start : U64) (index count base : ℕ) (entries : List ℕ) (bytes : List Byte) (old : ℕ → ℕ)
+      → toNat start + 8 * index ≡ base
+      → base + 8 * count < 2 ^ 64
+      → length entries ≡ 8 * count
+      → List.length bytes ≤ 2 * count
+      → (base ≤ address → put entries base (old address) ≡ old address)
+      → scattered (answers_from start index count) bytes old address
+        ≡ put (with_answers entries (numbers bytes)) base (old address)
+  is_answered _ _ zero _ _ [] _ _ _ _ _ _ = refl
+  is_answered _ _ zero _ _ (_ ∷ _) _ _ _ _ never _ = absurd (omega only never)
+  is_answered start index (suc count) base (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ rest) [] old is_at
+        is_low is_long few same =
+      let next = suc (suc (suc (suc (suc (suc (suc (suc base))))))) in
+      let new = scattered (answers_from start index 1) [] old in
+      let first : new address ≡ put (numbers []) (base + 6) (old address) =
+        as_put (numbers []) _ (old address)
+        ∙ ap (λ own. put (numbers []) own (old address))
+            (answer_is_at start index base is_at (omega only is_low)) in
+      is_answered start (suc index) count next rest [] new (omega only is_at) (omega only is_low)
+        (omega only is_long) (omega only few) (λ above. grind_qf only (above, same, first))
+      ∙ grind_qf only (first, same, put_before (with_answers rest (numbers [])) next (new address))
+  is_answered start index (suc count) base (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ rest) [ low ] old is_at
+        is_low is_long few same =
+      let next = suc (suc (suc (suc (suc (suc (suc (suc base))))))) in
+      let new = scattered (answers_from start index 1) [ low ] old in
+      let first : new address ≡ put (numbers [ low ]) (base + 6) (old address) =
+        as_put (numbers [ low ]) _ (old address)
+        ∙ ap (λ own. put (numbers [ low ]) own (old address))
+            (answer_is_at start index base is_at (omega only is_low)) in
+      is_answered start (suc index) count next rest [] new (omega only is_at) (omega only is_low)
+        (omega only is_long) (omega only few) (λ above. grind_qf only (above, same, first))
+      ∙ grind_qf only (first, same, put_before (with_answers rest (numbers [])) next (new address))
+  is_answered start index (suc count) base (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ rest)
+        (low ∷ high ∷ later) old is_at is_low is_long few same =
+      let next = suc (suc (suc (suc (suc (suc (suc (suc base))))))) in
+      let new = scattered (answers_from start index 1) [ low, high ] old in
+      let first : new address ≡ put (numbers [ low, high ]) (base + 6) (old address) =
+        as_put (numbers [ low, high ]) _ (old address)
+        ∙ ap (λ own. put (numbers [ low, high ]) own (old address))
+            (answer_is_at start index base is_at (omega only is_low)) in
+      is_answered start (suc index) count next rest later new (omega only is_at) (omega only is_low)
+        (omega only is_long) (omega only few) (λ above. grind_qf only (above, same, first))
+      ∙ grind_qf only
+          (first, same, put_before (with_answers rest (numbers later)) next (new address))
+  is_answered _ _ (suc _) _ _ _ _ _ _ never _ _ = absurd (omega only never)
 
-  has_buffer : (i : ℕ) (param : Param)
-      → is_known param && (has_room given param && not (is_sized param || is_a_set param)) ≡ true
-      → Param-buffer given (paired_at word i param).1 param ≡ buffer_of (operand_for i param)
-  unfolding Param-truncate Param-buffer Extent-bytes
-  has_buffer _ (Param.inArray (Extent.items _ _)) _ = refl
-  has_buffer i (Param.checked _ it) known = has_buffer i it known
-  has_buffer i (Param.optional it) known =
-      rw (is_whole (word i) it ((both_true _ _ known).0)) at (has_buffer i it (grind_qf only known))
-  has_buffer i (Param.perhaps it) known =
-      rw (is_whole (word i) it ((both_true _ _ known).0)) at (has_buffer i it (grind_qf only known))
-  has_buffer i (Param.inout (Extent.fixed size)) _ =
-      ap (λ kind. buffer_for kind (word i) size) (updates_in_place size sized_room)
-  has_buffer i (Param.inout (Extent.items index size)) known =
-      let same : argNat given index * size ≡ 128 = grind_qf only known in
-      ap (buffer_for AccessKind.write (word i)) same
-  has_buffer i (Param.pollfds index) _ =
-      let size : 8 * argNat given index ≡ argNat given index * 8 = omega in
-      ap (buffer_for AccessKind.read (word i)) size
-  has_buffer _ _ known = grind_qf only known
+answers_fit : (count : ℕ) (entries answers : List ℕ)
+    → length entries ≡ 8 * count
+    → length answers ≤ 2 * count
+    → (all (λ n. ltb n 256) entries ≡ true) × (all (λ n. ltb n 256) answers ≡ true)
+    → length (with_answers entries answers) ≤ 8 * count
+      × (all (λ n. ltb n 256) (with_answers entries answers) ≡ true)
+answers_fit _ _ [] _ _ _ = (omega, refl)
+answers_fit zero _ (_ ∷ _) _ never _ = absurd (omega only never)
+answers_fit (suc _) (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) [ _ ] _ _ small =
+    (omega, grind_qf only small)
+answers_fit (suc count) (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ rest) (_ ∷ _ ∷ later) is_long few small =
+    let next =
+      answers_fit count rest later (omega only is_long) (omega only few) (grind_qf only small) in
+    (omega only next.0, grind_qf only (small, next.1))
+answers_fit (suc _) _ _ never _ _ = absurd (omega only never)
 
-  has_no_size : (start : U64) (param : Param)
-      → is_sized param ≡ true
-      → (Param-buffer given start param).size ≡ 0
-  unfolding Param-buffer
-  has_no_size start (Param.checked _ it) sized = has_no_size start it sized
-  has_no_size start (Param.optional it) sized = has_no_size start it sized
-  has_no_size start (Param.perhaps it) sized = has_no_size start it sized
-  has_no_size _ (Param.inArray (Extent.items _ _)) never = absurd (false≢true never)
-  has_no_size _ (Param.inout (Extent.fixed _)) never = absurd (false≢true never)
-  has_no_size _ (Param.inout (Extent.items _ _)) never = absurd (false≢true never)
-  has_no_size _ _ sized = grind_qf only sized
+size_of_answers :
+    (start : U64) (index count : ℕ) → totalSize (answers_from start index count) ≡ 2 * count
+unfolding totalSize
+size_of_answers _ _ zero = refl
+size_of_answers start index (suc count) = omega only (size_of_answers start (suc index) count)
 
-  reads_set : (kernel : State) (i : ℕ) (param : Param)
-      → is_a_set param ≡ true
-      → is_known param ≡ true
-      → has_room given param ≡ true
-      → must_fault kernel (operand_for i param) ≡ false
-      → MmState-bufferMustFault kernel.mm (Param-buffer given (paired_at word i param).1 param)
-        ≡ false
-  unfolding Param-truncate Param-buffer
-  reads_set kernel i (Param.fdSet index) _ _ room is_usable =
-      let same : (argNat given index + 63) / 64 * 8 ≡ 128 = grind_qf only room in
-      let faults = λ (kind : AccessKind) (size : ℕ).
-        MmState-bufferMustFault kernel.mm (buffer_for kind (word i) size) in
-      ap (faults AccessKind.read) same
-      ∙ (both_false (faults AccessKind.write 128) (faults AccessKind.read 128) is_usable).1
-  reads_set kernel i (Param.checked _ it) is_set known room is_usable =
-      reads_set kernel i it is_set known room is_usable
-  reads_set kernel i (Param.optional it) is_set known room is_usable =
-      rw (is_whole (word i) it known) at
-        (reads_set kernel i it is_set ((both_true _ _ known).0) room is_usable)
-  reads_set kernel i (Param.perhaps it) is_set known room is_usable =
-      rw (is_whole (word i) it known) at
-        (reads_set kernel i it is_set ((both_true _ _ known).0) room is_usable)
-  reads_set _ _ (Param.inArray (Extent.items _ _)) never _ _ _ = absurd (false≢true never)
-  reads_set _ _ (Param.inout (Extent.fixed _)) never _ _ _ = absurd (false≢true never)
-  reads_set _ _ _ never _ _ _ = absurd (false≢true never)
+mod _ (start : U64) (count : ℕ) where
+  are_few : (result : U64) (bytes : List Byte)
+      → OutBuffer-fits (poll_target start count) result bytes ≡ true
+      → List.length bytes ≤ 2 * count
+  unfolding OutBuffer-fits
+  are_few _ _ fits = grind_qf only (fits, size_of_answers start 0 count)
 
-  checks_one : (kernel : State) (i : ℕ) (param : Param) (is_missing : Bool)
-      → is_absent toNat (operand_for i param) ≡ is_missing
-      → is_known param ≡ true
-      → has_room given param ≡ true
-      → let it = cond is_missing (wide (word_of (operand_for i param))) (operand_for i param) in
-        is_lendable toNat it ≡ true
-        → must_fault kernel it ≡ false
-        → State-argMustFault kernel given (paired_at word i param) ≡ false
-  unfolding State-argMustFault MmState-bufferMustFault
-  checks_one _ i param true absent known _ _ _ =
-      rw (is_missing_there word bytes (argNat given) sized_room i param known absent).0
-  checks_one kernel i param false _ known room _ is_usable =
-      let it = paired_at word i param in
-      and_false (not (Param-isNull it.0 it.1)) (
-        by_test (is_sized param) (λ sized. rw (has_no_size it.1 param sized))
-          λ fixed.
-            by_test (is_a_set param)
-              (λ is_set. reads_set kernel i param is_set known room is_usable)
-              λ is_other.
-                ap (MmState-bufferMustFault kernel.mm)
-                  (has_buffer i param (grind_qf only (known, room, fixed, is_other)))
-                ∙ own_buffer kernel (operand_for i param) is_usable)
+  mod _ (filled : List Range) (is_low : AreLow filled)
+      (within : AreWithin [ range (toNat start) (count * 8) ] filled) where
+    is_filled : (address : ℕ)
+        → toNat start ≤ address × address < toNat start + 8 * count
+        → in_ranges filled address ≡ true
+    is_filled address here = within address (grind_qf only here)
 
-  pub checks_each : (kernel : State) (i : ℕ) (params : List Param)
-      → all is_known params ≡ true
-      → all (has_room given) params ≡ true
-      → let operands =
-          map
-            (resolved toNat)
-            (operands_from toNat word bytes (argNat given) i (map (kind_for sized_room) params)) in
-        all (is_lendable toNat) operands ≡ true
-        → List.any operands (must_fault kernel) ≡ false
-        → List.any (paired_from word i params) (State-argMustFault kernel given) ≡ false
-  checks_each _ _ [] _ _ _ _ = refl
-  checks_each kernel i (param ∷ rest) known rooms have_bytes none_faults =
-      let first = resolved toNat (operand_for i param) in
-      let later =
-        map (resolved toNat) (
-          operands_from toNat word bytes (argNat given) (suc i) (map (kind_for sized_room) rest)) in
-      let others = all (is_lendable toNat) later in
-      let faults =
-        both_false (must_fault kernel first) (List.any later (must_fault kernel)) none_faults in
-      ap₂ ◌||◌
-        (checks_one kernel i param (is_absent toNat (operand_for i param)) refl
-          ((both_true (is_known param) (all is_known rest) known).0)
-          ((both_true (has_room given param) (all (has_room given) rest) rooms).0)
-          ((both_true (is_lendable toNat first) others have_bytes).0) faults.0)
-        (checks_each kernel (suc i) rest ((and_right (is_known param) (all is_known rest) known).1)
-          ((and_right (has_room given param) (all (has_room given) rest) rooms).1)
-          ((and_right (is_lendable toNat first) others have_bytes).1) faults.1)
+    answers_are_inside : (index left : ℕ) (others : List Buffer)
+        → index + left ≡ count
+        → AreInside filled others
+        → AreInside filled (answers_from start index left ++ others)
+    answers_are_inside _ zero _ _ inside = inside
+    answers_are_inside index (suc left) others is_all inside =
+        let base = toNat start + (8 * index + 6) in
+        let low = is_low base (is_filled base (omega, omega only is_all)) in
+        let place = offset_address start (8 * index + 6) (omega only low) in
+        (record {
+          writes = refl;
+          starts_low = omega only (place, low);
+          within = λ address here. is_filled address (grind_qf only (here, place, is_all));
+        },
+          answers_are_inside (suc index) left others (omega only is_all) inside)
 
-mod _ (setup : Setup) (caller : Caller) {now : Scene setup}
-    (sees : Sees caller.slot
-      (entering setup caller.id (task_in setup caller entered)).local
-      now) where
-  pub no_bad_pointer : (operands : List (Operand U64))
-      → all (is_lendable toNat) operands ≡ true
-      → AreWithin (sent_by toNat operands) caller.wants.sent
-      → AreWithin (map (span toNat) (rooms_of toNat operands)) caller.wants.filled
-      → List.any operands (must_fault now.kernel) ≡ false
-  unfolding MmState-bufferMustFault
-  no_bad_pointer [] _ _ _ = refl
-  no_bad_pointer (a_path start size ∷ rest) have_bytes sent filled =
-      let parts =
-        split_within (range (toNat start) size) (sent_by toNat rest) caller.wants.sent sent in
-      let guards =
-        guards_sent setup caller start 1
-          λ address inside. parts.0 address (grind_qf only (inside, have_bytes)) in
-      grind_qf only
-        ((is_usable sees refl (record { start = start; size = 1; kind = AccessKind.read }) guards
-            omega).0,
-          no_bad_pointer rest (grind_qf only have_bytes) parts.1 filled)
-  no_bad_pointer (sending start extent _ count ∷ rest) have_bytes sent filled =
-      let size = size_of extent count in
-      let parts =
-        split_within (range (toNat start) size) (sent_by toNat rest) caller.wants.sent sent in
-      let usable =
-        is_usable_or_empty sees refl (buffer_for AccessKind.read start size)
-          (guards_sent setup caller start size parts.0) (grind_qf only have_bytes) in
-      ap₂ ◌||◌ usable.0 (no_bad_pointer rest (grind_qf only have_bytes) parts.1 filled)
-  no_bad_pointer (filling start extent _ count ∷ rest) have_bytes sent filled =
-      let size = size_of extent count in
-      let parts =
-        split_within (range (toNat start) size) (map (span toNat) (rooms_of toNat rest))
-          caller.wants.filled filled in
-      let usable =
-        is_usable_or_empty sees refl (buffer_for AccessKind.write start size) (refl,
-            λ address inside.
-              inr (refl,
-                filled_is_written caller.wants address (parts.0 address (or_false _ inside))))
-          (grind_qf only have_bytes) in
-      ap₂ ◌||◌ usable.0 (no_bad_pointer rest (grind_qf only have_bytes) sent parts.1)
-  no_bad_pointer (updating start extent _ count ∷ rest) have_bytes sent filled =
-      let size = size_of extent count in
-      let reads =
-        split_within (range (toNat start) size) (sent_by toNat rest) caller.wants.sent sent in
-      let writes =
-        split_within (range (toNat start) size) (map (span toNat) (rooms_of toNat rest))
-          caller.wants.filled filled in
-      let may_read =
-        is_usable_or_empty sees refl (buffer_for AccessKind.read start size)
-          (guards_sent setup caller start size reads.0) (grind_qf only have_bytes) in
-      let may_write =
-        is_usable_or_empty sees refl (buffer_for AccessKind.write start size) (refl,
-            λ address inside.
-              inr (refl,
-                filled_is_written caller.wants address (writes.0 address (or_false _ inside))))
-          (grind_qf only have_bytes) in
-      grind_qf only
-        (may_read.0, may_write.0, no_bad_pointer rest (grind_qf only have_bytes) reads.1 writes.1)
-  no_bad_pointer (_ ∷ rest) have_bytes sent filled = no_bad_pointer rest have_bytes sent filled
+    pub with_entries :
+        {rooms : List (Room U64)} {targets : List OutBuffer} (memory : ℕ → ℕ) (sent : List Byte)
+        → 0 < count
+        → numbers sent ≡ bytes_in memory (toNat start) (count * 8)
+        → ArePlain filled rooms targets
+        → StandFor filled
+            (λ old. Holds old (part_of filled memory))
+            (answering (bytes_in memory (toNat start) (count * 8)))
+            (record { start = start; size = count * 8; least = λ _. 0 } ∷ rooms)
+            (poll_target start count ∷ targets)
+    with_entries {targets} memory sent has_one is_sent later =
+        let base = toNat start in
+        let entries = bytes_in memory base (count * 8) in
+        let is_long : length entries ≡ 8 * count =
+          omega only (length_of_bytes_in memory base (count * 8)) in
+        let last = base + 8 * count - 1 in
+        let low = is_low last (is_filled last (omega only has_one, omega only has_one)) in
+        record {
+          are_inside = answers_are_inside 0 count _ omega later.are_inside;
+          fills = λ result. elim [
+            | [] ↦ λ never. absurd (false≢true never)
+            | bytes ∷ written ↦ λ do_fit.
+                let here = OutBuffer-fits (poll_target start count) result bytes in
+                let others = each_fits result targets written in
+                let few = are_few result bytes ((both_true here others do_fit).0) in
+                let next = later.fills result written ((and_right here others do_fit).1) in
+                let shown = with_answers entries (numbers bytes) in
+                let fit =
+                  answers_fit count entries (numbers bytes) is_long
+                    (omega only (few, same_length bytes, length_of_numbers bytes))
+                    (rw is_sent at (numbers_are_bytes sent), numbers_are_bytes bytes) in
+                record {
+                  fits = grind_qf only (fit, next.fits);
+                  is_enough = λ succeeds. grind_qf only (next.is_enough succeeds);
+                  is_stored = λ old holds.
+                      let whole = filled_with [ range base (count * 8) ] [ shown ] old in
+                      let same : scattered (answers_from start 0 count) bytes old ≡ whole =
+                        fun_ext λ address.
+                          is_answered address start 0 count base entries bytes old omega
+                            (omega only low) is_long few
+                            (λ _.
+                              put_again address memory base (count * 8) (old address) λ above below.
+                                let inside = is_filled address (above, omega only below) in
+                                sym (holds address (memory address) (rw inside)))
+                          ∙ sym (as_put address shown base (old address)) in
+                      ap (all_scattered (List.zip targets written)) same ∙ next.is_stored whole tt;
+                }
+          ];
+        }

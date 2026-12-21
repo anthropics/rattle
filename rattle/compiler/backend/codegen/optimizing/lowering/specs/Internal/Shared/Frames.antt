@@ -1,111 +1,130 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the body does with the buffers and storage that the wrapper sets aside.
+-- What the code does that builds a value where the next statement stores it.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌^◌
-from Rattle.layout.specs.Types.Layouts use Layouts
-from Rattle.mid.specs.Meaning use operand
-from Rattle.mid.types use Inst, Operand as Word
-from Rattle.mir.types use ty-Ty as Ty
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_tracking.specs.Builtins.Finding use FindsWord
-from Rattle.o3_tracking.specs.Builtins.Tables use AsksForLayout, IsLaidOutFor
-from Rattle.o3_tracking.specs.Known use AreLaidOut, Known, Run
-use Rattle.o3_tracking.specs.Shared.Frames as spec
-from Rattle.o3_tracking.specs.Shared.Wrapper use Chain, chain_start, lowered
-from Rattle.o3_tracking.specs.Within use IsEarly
-from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
-from Rattle.to_mid.specs.Internal.Builtins.Finding use Finds, Yields
-from Rattle.to_mid.specs.Internal.Code use Instructions
-from Rattle.to_mid.specs.Internal.Shared.Buffers use IsOpenAt
-from Rattle.to_mid.specs.Internal.Shared.Chains use IsCovered, IsOpenTerm
-pub from Rattle.to_mid.specs.Internal.Shared.Tables.Terms use HasTypes
-from Rattle.to_mid.specs.Internal.Shared.Wrapping use chains_of
-from Rattle.to_mid.specs.Internal.Statements use Emits, register_of
-from Rattle.to_mid.specs.Internal.Temporaries use IsStart
+from Prim.Native.Nat use ℕ
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.types use Addr
+from Rattle.mir.specs.Meaning use operand_of, place_of
+from Rattle.mir.specs.Types.Rvalues.RvaluePlace use Place
+from Rattle.mir.types use rvalue-Operand as Operand
+from Rattle.o3_tracking.specs.Admitting use place_is_closed
+from Rattle.o3_tracking.specs.Assigning use IsAssembly, IsInField, IsInTag
+from Rattle.o3_tracking.specs.Known use Run, size_of
+from Rattle.o3_tracking.specs.Shared.Overwriting use HasWritten, IsKept, Overwrites, Store
+from Rattle.recipes.specs.Types.Slots use Slots
+from Rattle.to_mid.specs.Internal.Builtins.Acting use Deed, taken_by
+from Rattle.to_mid.specs.Internal.Control.Walking use WalksLeaves
+from Rattle.to_mid.specs.Internal.Shared.Closing use Closes
+from Rattle.to_mid.specs.Internal.Shared.Copies use Delivering
+from Rattle.to_mid.specs.Internal.Shared.Open use is_fixed
+pub from Rattle.to_mid.specs.Internal.Shared.Routing use IsOther
+from Rattle.to_mid.specs.Internal.Shared.Steps use Steps
+from Rattle.to_mid.specs.Internal.Shared.Tables.Parts use AddressesField
+from Rattle.to_mid.specs.Internal.Shared.Tables.Places use IsAt, cache_in
+from Rattle.to_mid.specs.Internal.Statements use loans_in
 from Rattle.to_mid.types use
-    builder-Builder as Builder, function-Lowering as Lowering, shared-Shared as Shared,
-    shared-buffers-Buffers as Buffers, shared-frame-Frame as Frame
-from RattleIntegers.Integer use negsuc, ℤ
+    builder-Builder as Builder, function-Lowering as Lowering, loans-Source as Source,
+    shared-Shared as Shared, shared-place-Located as Located
 use RattleLanguage.Syntax as Mir
-from RattleMachine.Thread use Computation
-from RattleTables.Table use IsIn
-from native.List use get_elem?, take
-from std.List use List, [], ◌∷◌
-from std.Option use Option, some, some as Some
+from RattleLanguage.Types use Concrete
+from native.List use get_elem?
+from std.Bool use false, true
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Option use Option as prelude-Option, none as None, some, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub HasFrame : Run → Frame → Type 0
-HasFrame it frame = spec.HasFrame it frame.pointer.id frame.buffers.owners (chains_of frame.chains)
+mod _ (whole : Located) (variant : ℕ) (sources : List Mir.Operand) where
+  -- MIR has stored, and the code writes more of the value.
+  abbrev pub CatchesUp :
+      Builder → (Adds : (it : Run) → Store it → (target : ℕ) → Concrete → (at : ℕ) → Type 0) → Deed
+  CatchesUp old Adds it _ from to =
+      (stored : Store it) (target : ℕ) (ty : Concrete) (Kept : Regs → Type 0) (WasDone : ℕ → Type 0)
+      → ((regs : Regs)
+          → Kept regs
+          → IsAt (cache_in it stored.before.tables) regs whole stored.start ty)
+      → IsKept stored (taken_by old) Kept
+      → stored.size ≡ size_of it target
+      → IsAssembly it stored.known target stored.whole ty variant sources
+      → Overwrites stored Kept (taken_by old) from to (HasWritten stored Kept WasDone)
+          λ at. WasDone at ⊎ Adds it stored target ty at
 
-pub record Extends (old new : Buffers) : Type 0 where
-  pub keeps : new.open_terms ≡ old.open_terms
-  pub grows : IsStart old.owners new.owners
+  abbrev pub InFields : (Chosen : (index : ℕ) → Type 0) (it : Run)
+      → Store it
+      → (target : ℕ) → Concrete
+      → (at : ℕ) → Type 0
+  InFields Chosen it stored target ty =
+      IsInField it stored.known target stored.whole ty variant sources Chosen
 
-abbrev pub ListsOpenTerms : Layouts → List Ty → List (Option ℕ) → Type 0
-ListsOpenTerms layouts all table =
-    (local term : ℕ)
-    → IsOpenAt table local term
-    → (get_elem? all local ≡ some (Ty.Term term)) × IsOpenTerm layouts (Ty.Term term) (Some term)
+  abbrev pub InTag : (it : Run) → Store it → (target : ℕ) → Concrete → (at : ℕ) → Type 0
+  InTag it stored target ty = IsInTag it stored.known target stored.whole ty variant
 
-abbrev pub AreBuffers : Layouts → List Ty → (owners buffers : List ℕ) → Type 0
-AreBuffers _ _ [] [] = Unit
-AreBuffers layouts all (owner ∷ owners) (term ∷ terms) =
-    (get_elem? all owner ≡ some (Ty.Term term))
-    × IsOpenTerm layouts (Ty.Term term) (Some term)
-    × AreBuffers layouts all owners terms
-AreBuffers _ _ _ _ = ⊥
+  pub record WritesClosed (old new : Lowering) (shared : Shared) (Chosen : (index : ℕ) → Type 0)
+      : Type 1 where
+    pub steps : Steps old new shared shared (CatchesUp old.out (InFields Chosen))
+    pub same_loans : loans_in new ≡ loans_in old
 
-mod _ (old new : Builder) where
-  abbrev pub ReadsList : Frame → (offset : ℤ) (result : Word) → Type 1
-  ReadsList frame offset result = Yields old new result λ it _ from to.
-      (depth word : ℕ) (known : Known) (now : MirState) (tree : Computation)
-      → offset ≡ negsuc depth
-      → spec.IsListed it frame.pointer.id (suc depth) word
-      → FindsWord it (taken_by old) from to known now tree (λ _ _. Unit) result λ n _. n ≡ word
+abbrev pub WritesOneClosed :
+    (old new : Lowering) → Shared → Located → (variant index : ℕ) → Mir.Operand → Type 1
+WritesOneClosed old new shared whole variant index source =
+    (sources : List Mir.Operand)
+    → get_elem? sources index ≡ some source
+    → WritesClosed whole variant sources old new shared λ chosen. chosen ≡ index
 
-  abbrev pub Lowers : (end table result : Word) → Type 1
-  Lowers end table result = Yields old new result λ it _ from to.
-      (term above address : ℕ) (known : Known) (now : MirState) (tree : Computation)
-      → IsEarly (taken_by old) end × IsEarly (taken_by old) table
-      → 0 < lowered it.context above term
-      → FindsWord it (taken_by old) from to known now tree
-          (λ regs _.
-            ((operand regs end ≡ above) × above < 2 ^ 64)
-            × ((operand regs table ≡ address) × address < 2 ^ 64)
-            × IsLaidOutFor it known (Mir.known term) address now.tables.view)
-          result λ n _. AreLaidOut it [ term ] × (n ≡ lowered it.context above term)
+abbrev pub IsFieldAt : List Mir.Operand → prelude-Option (ℕ × Operand) → Type 0
+IsFieldAt sources (Some (index, source)) = get_elem? sources index ≡ some (operand_of source)
+IsFieldAt _ None = Unit
 
-abbrev pub AsksForAll : Run → Computation → Known → Chain → Type 0
-AsksForAll it tree known chain =
-    (term : ℕ) → IsIn term chain → AsksForLayout it tree known (Mir.known term)
+abbrev pub WritesOthers : (old new : Lowering)
+    → Shared
+    → Located
+    → (variant : ℕ) → List Mir.Operand
+    → prelude-Option (ℕ × Operand)
+    → Type 1
+WritesOthers old new shared whole variant sources open_field =
+    WritesClosed whole variant sources old new shared (IsOther open_field)
 
-mod _ (old new : Lowering) (shared : Shared) where
-  abbrev pub LowersAll : (top : Word) → Chain → (result : Word) → Type 1
-  LowersAll top chain result = Finds old new result λ it _ from to.
-      (end : ℕ) (known : Known) (now : MirState) (tree : Computation)
-      → HasTypes it shared
-      → IsEarly (taken_by old.out) top
-      → 0 < chain_start it.context end chain
-      → AsksForAll it tree known chain
-      → FindsWord it (taken_by old.out) from to known now tree
-          (λ regs _. (operand regs top ≡ end) × end < 2 ^ 64) result
-          λ n _. AreLaidOut it (take 1 chain) × (n ≡ chain_start it.context end chain)
+-- The code finds the field's place, and delivers it there.
+pub record DeliversField (old new : Lowering) (before after : Shared) (whole : Located)
+    (variant index : ℕ) (source : Operand) : Type 1 where
+  pub found : Builder
+  pub slots : Slots
+  pub place : Addr
+  pub finds : AddressesField old.out found old.slots slots whole variant index place
+  pub delivers :
+      Delivering
+        (record old { out = found; slots = slots })
+        new before after place Source.Memory source
 
-  abbrev pub FindsStorage : Chain → (result : Word) → Type 1
-  FindsStorage chain result = Finds old new result λ it _ from to.
-      IsCovered (chains_of shared.frame.chains) chain
-      → (stack : spec.HasStack it shared.frame.pointer.id (chains_of shared.frame.chains))
-        (known : Known) (now : MirState) (tree : Computation)
-      → HasTypes it shared
-      → AsksForAll it tree known chain
-      → FindsWord it (taken_by old.out) from to known now tree (λ _ _. Unit) result
-          λ n _. AreLaidOut it (take 1 chain) × (n ≡ chain_start it.context stack.end chain)
+abbrev pub WritesOpen : (old new : Lowering) (before after : Shared)
+    → Located
+    → (variant : ℕ) → prelude-Option (ℕ × Operand)
+    → Type 1
+WritesOpen old new before after whole variant (Some (index, source)) =
+    DeliversField old new before after whole variant index source
+WritesOpen old new before after _ _ None = (new ≡ old) × (after ≡ before) × Unit {1}
 
-pub record PointsToStorage (old new : Lowering) (shared : Shared) (pointer : ℕ) (chain : Chain)
-    : Type 1 where
-  pub middle : Lowering
-  pub start : Word
-  pub finds : FindsStorage old middle shared chain start
-  pub sets : Emits middle new (Instructions [ Inst.Move (register_of pointer) start ])
+abbrev pub MayFuse : Lowering → Shared → (local : ℕ) → Mir.Place → Type 1
+MayFuse pass shared local place =
+    (is_fixed shared local ≡ false)
+    × Closes pass shared true λ is_open. place_is_closed is_open place
+
+abbrev pub FindsStore :
+    Lowering → Shared → (local : ℕ) (rest later : Mir.Body) → prelude-Option Place → Type 1
+FindsStore pass shared local rest later (Some place) =
+    (rest ≡ Mir.◌⨾◌ (Mir.store (place_of place) (Mir.copy local)) later)
+    × MayFuse pass shared local (place_of place)
+FindsStore _ _ _ rest later None = (later ≡ rest) × Unit {1}
+
+abbrev pub BuildsAndStores : (old new : Lowering) (before after : Shared) (local variant : ℕ)
+    → List Mir.Operand
+    → Mir.Place
+    → Type 1
+BuildsAndStores old new before after local variant sources place =
+    (stated : Mir.Ty) (later : Mir.Body)
+    → before.is_generic ≡ true
+    → MayFuse old before local place
+    → WalksLeaves old new before after (Mir.assign local (Mir.construct stated variant sources))
+        (Mir.◌⨾◌ (Mir.store place (Mir.copy local)) later) later

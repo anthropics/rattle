@@ -1,52 +1,81 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The parts of `env` that ask the file system.
+//! A drop that consumes its value, for types that also have to give that value back.
 
-use crate::ffi::RefOsStr;
-use crate::fs::system::{PATH_BYTES, USUAL_PATH_BYTES, start_of, to_string, to_unit};
-use crate::fs::{AsPath, read_link};
-use crate::io::{self, Error};
-use crate::os::fd::checked;
-use crate::os::linux;
-use crate::path::PathBuf;
+use core::mem::ManuallyDrop;
+use core::ops::{Deref, DerefMut};
+use crate::intrinsics;
 
-const NOT_FOUND: i32 = 2;
-const TOO_LONG: isize = 34;
+pub(crate) trait Finish<level l> logic l {
+    ghost finish_gives: { Self → Type l } = { λ _. Unit {l} };
 
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn current_dir() -> io::Result<PathBuf> {
-    let mut usual = [0; USUAL_PATH_BYTES as usize];
-    let answer = linux::getcwd(&mut usual);
-    if answer != -TOO_LONG {
-        return absolute(&usual, answer);
+    fn finish(self)
+        ensures { finish_gives self };
+}
+
+/// Dropping it calls `finish` on its value.
+pub(crate) struct Guard<T>(ManuallyDrop<T>);
+
+impl<T> Guard<T> {
+    pub(crate) fn new(value: T) -> Guard<T>
+        ensures { result.field-0.value ≡ value }
+    {
+        Guard(ManuallyDrop::new(value))
     }
-    let mut longest = [0; PATH_BYTES as usize];
-    let answer = linux::getcwd(&mut longest);
-    absolute(&longest, answer)
+
+    pub(crate) fn into_inner(self) -> T
+        ensures { result ≡ self.field-0.value }
+    {
+        ManuallyDrop::into_inner(self.into_field())
+    }
+
+    fn into_field(self) -> ManuallyDrop<T>
+        ensures { result ≡ self.field-0 }
+    {
+        let field = unsafe { intrinsics::load(&raw const self.0) };
+        intrinsics::forget(self);
+        field
+    }
 }
 
-fn absolute(buffer: &[u8], answer: isize) -> io::Result<PathBuf> {
-    let bytes = start_of(buffer, checked(answer)?.saturating_sub(1));
-
-    // Linux gives a relative path for a directory that is outside the root.
-    let path = PathBuf::from(RefOsStr::from_bytes(bytes));
-    if path.as_path().is_absolute() { Ok(path) } else { Err(Error::from_raw_os_error(NOT_FOUND)) }
+fn finish<T: Finish>(guard: Guard<T>)
+    ensures { T-Finish.finish_gives guard.field-0.value }
+    total_if { T-Finish.finish-total_if this-call guard.field-0.value }
+    panics_only_if { T-Finish.finish-allows this-call guard.field-0.value panic }
+{
+    guard.into_inner().finish();
 }
 
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn set_current_dir<P: AsPath + Drop>(path: P) -> io::Result<()> {
-    let path = to_string(path)?;
-    to_unit(linux::chdir(path.as_slice()))
+impl<T: Finish + Drop> Drop for Guard<T> {
+    ghost dropped = { λ it. T-Finish.finish_gives it.field-0.value };
+
+    fn drop(&mut self)
+        total_if { T-Finish.finish-total_if this-call self.field-0.value }
+        panics_only_if { T-Finish.finish-allows this-call self.field-0.value panic }
+    {
+        finish(unsafe { intrinsics::load(&raw const *self) });
+    }
 }
 
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn current_exe() -> io::Result<PathBuf> {
-    read_link("/proc/self/exe")
+impl<T> Deref for Guard<T> {
+    type Target = T;
+
+    ghost deref_gives = { λ it target. target ≡ it.field-0.value };
+
+    #[inline]
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T> DerefMut for Guard<T> {
+    ghost deref_mut_gives = { λ it target. target ≡ it.field-0.value };
+
+    ghost writes_back = { λ _ value after. after.field-0.value ≡ value };
+
+    #[inline]
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
 }

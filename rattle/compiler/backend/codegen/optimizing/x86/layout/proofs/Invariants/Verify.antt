@@ -2,27 +2,20 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Verify {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod MarkLabels
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+mod MarkLabels {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.x64_asm.types use Item
 use Rattle.x64_layout.crate.given {𝓁} as goal
-from Rattle.x64_layout.specs.Fits use ItemOk
-from native.List use get_elem?
-from std.Option use some
-from std.Path use ◌≡◌
+from Rattle.x64_layout.specs.Lemmas.Verifying use Clear, Seen
 
--- The loop invariants of `verify::is_well_formed`.
+-- The loop invariants of `verify::mark_labels`.
 
-abbrev pub verify-is_well_formed : goal.verify-is_well_formed-given {0}
-verify-is_well_formed = record {
+abbrev pub verify-mark_labels : goal.verify-mark_labels-given {0}
+verify-mark_labels = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          (k-at ≤ now.code.now.nitems)
-          × ((i : ℕ) (x : Item)
-              → i < k-at
-              → get_elem? now.code.now.items i ≡ some x
-              → ItemOk now.defined.old now.long x);
+        λ k-at. (k-at ≤ now.code.now.nlabels) × Clear now.defined.old k-at;
+  loop-k-2 = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-2-at. (k-2-at ≤ now.code.now.nitems) × Seen now.code.now now.defined.old k-2-at;
 }

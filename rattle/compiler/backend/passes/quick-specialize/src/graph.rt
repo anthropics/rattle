@@ -1,316 +1,226 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The instances that have been met, and which of them each one calls.
+//! Gives the reader of a trait's constant its code at a known impl, which returns the value.
 
+ghost { from Rattle.specializer.specs.Internal.Core use core_of };
+ghost { from Rattle.specializer.specs.Internal.Ready use ServesOpen };
+ghost { from Rattle.specializer.specs.Internal.Results use IsPlainRecord };
 ghost {
-  from Rattle.specializer.specs.Internal.Ids use
-    AreBelow, EndBelow, JoinBelow, LeadToOwn, VisitBelow
+  from Rattle.specializer.specs.Internal.Terms.Fixing use
+    AddsCode, CanFix, CanSettle, Fetches, Fixes, IsHeldFor, IsToDecode, Makes, OnlyReads, Settles,
+    WritesReturn
 };
-ghost { from native.List use get_elem? as slice_get, set };
+ghost { from RattleLemmas.Options use IfSome };
 
-mod constants;
-mod exploring;
-pub(crate) mod reads;
-
-use crate::code::Code;
-use crate::finish::Visit;
-use crate::library::Hint;
-use crate::policy::Policy;
-use crate::policy::survey::Survey;
-use crate::table::{EMPTY, NONE, Span, Table};
-use crate::terms::TermId;
-use base::{ItemId, Name};
-pub(crate) use exploring::{
-    add_record, explore, find_calls, instance_of, is_leaf, is_too_deep, item_of, name_of,
-    origin_of, read_template, record_of, template_for, template_of,
-};
-use mir::{PackedDeclaration, PackedFunction};
-use mir_library::Reader;
-
-pub type RecordId = u32;
-
-/// How many records there is room for at first.
-const ROOM: usize = 256;
-
-/// What all of a function's instances have in common.
-#[derive(Clone, Copy)]
-pub struct Template {
-    pub is_read: bool,
-    /// An index into `codes`, or `NONE`.
-    pub code: u32,
-    /// Its calls, in `sites`.
-    pub sites: Span,
-    pub price: u32,
-    pub parameter_count: u32,
-    pub hint: Hint,
-    pub is_small: bool,
-    pub has_loop: bool,
-    /// Whether any of its leaves may be an `Other`.
-    pub has_others: bool,
-    /// A call with no operands may decide which others are made.
-    pub has_guard: bool,
-    pub takes_nothing: bool,
-    /// Whether each crate makes its own copies of it. Otherwise it has fuel of its own.
-    pub is_copied: bool,
-    /// It is plain, and a crate below has compiled it.
-    pub is_below: bool,
-    /// It only reads a trait's constant. Its code then has the terms, and no body.
-    pub reader: Option<Reader>,
-}
-
-pub const UNREAD: Template = Template {
-    is_read: false,
-    code: NONE,
-    sites: EMPTY,
-    price: 0,
-    parameter_count: 0,
-    hint: Hint::Unmarked,
-    is_small: false,
-    has_loop: false,
-    has_others: true,
-    has_guard: false,
-    takes_nothing: false,
-    is_copied: false,
-    is_below: false,
-    reader: None,
-};
-
-/// What the code so far relies on.
-#[derive(Clone, Copy)]
-pub enum Read<'a> {
-    Function(&'a PackedFunction),
-    /// Its first value.
-    Static(&'a PackedDeclaration),
-}
-
-/// The library's function that a record comes from.
-#[derive(Clone, Copy)]
-pub struct Origin<'a> {
-    pub id: ItemId,
-    pub name: &'a Name,
-}
+use super::{Graph, Read, RecordId, template_of};
+use crate::Specializer;
+use crate::code::{CONSTANT, Code, NO_CODE, Op, Store, instruction};
+use crate::lender::Lender;
+use crate::table::Span;
+use crate::terms::constants::{self, Held, Wanted};
+use crate::terms::{TermId, Terms, own};
+use mir::{Body, Declaration, Function, Ty};
+use mir_library::{Reader, as_reader};
+use static_loads::scalar_in;
 
 #[derive(Clone, Copy)]
-pub struct Edge {
-    pub callee: RecordId,
-    /// What the call runs: the callee, a private copy of it, or its shared code.
-    pub target: RecordId,
-    /// How many loops are around the call.
-    pub loops: u32,
-}
-
-#[derive(Clone, Copy)]
-pub struct Record {
-    pub term: TermId,
-    /// The function at its arguments, or the witness, that the term stands for.
-    pub instance: TermId,
-    pub is_copied: bool,
-    pub is_explored: bool,
-    /// Its function has been decoded, and each of its terms has a value, in `evaluated`.
+pub(crate) struct Settled {
     pub is_usable: bool,
-    pub values: Span,
-    /// A small function's finished code.
-    pub code: u32,
-    pub is_queued: bool,
-    /// It reads a constant, and its code returns the value.
     pub is_fixed: bool,
+    pub code: u32,
 }
 
-pub const BLANK: Record = Record {
-    term: NONE,
-    instance: NONE,
-    is_copied: false,
-    is_explored: false,
-    is_usable: false,
-    values: EMPTY,
-    code: NONE,
-    is_queued: false,
-    is_fixed: false,
-};
-
-/// What has been chosen for a record. None of it can make code wrong.
 #[derive(Clone, Copy)]
-pub struct Plan {
-    /// It is 0 unless this crate can make a copy.
-    pub price: u32,
-    pub is_small: bool,
-    pub has_guard: bool,
-    pub is_tried: bool,
-    pub takes_nothing: bool,
-    /// A bit for each of its first edges, if walking it drops those calls.
-    pub dropped: u64,
-    /// Each guard that it reaches has been tried.
-    pub is_combed: bool,
-    pub edges: Span,
-    /// Its size with its frame, or `NONE` if it is never inlined.
-    pub cost: u32,
-    /// The same with all its callees inlined, or `NONE` if a call that returns would be left.
-    pub whole_cost: u32,
-    /// While its cycle of calls isn't finished, the least position in `open` that it reaches.
-    pub reaches: u32,
-    /// The first member that was taken out of its cycle of small functions, or `NONE`.
-    pub cycle: RecordId,
-    /// How many members have been taken out of cycles that it was in.
-    pub breaks: u32,
-    /// Whether it is such a member.
-    pub is_breaker: bool,
+pub(crate) struct Value {
+    pub ty: Ty,
+    pub bits: u64,
 }
 
-impl Plan {
-    #[total]
-    pub fn awaits_trial(self) -> bool {
-        self.has_guard & !self.is_tried
-    }
-
-    /// `edge` is the position of one of its edges.
-    #[total]
-    pub fn drops(self, edge: u32) -> bool {
-        let place = edge.wrapping_sub(self.edges.start);
-        place < 64 && self.dropped >> place & 1 != 0
-    }
-}
-
-pub const UNPLANNED: Plan = Plan {
-    price: 0,
-    is_small: false,
-    has_guard: false,
-    is_tried: false,
-    takes_nothing: false,
-    dropped: 0,
-    is_combed: false,
-    edges: EMPTY,
-    cost: NONE,
-    whole_cost: NONE,
-    reaches: NONE,
-    cycle: NONE,
-    breaks: 0,
-    is_breaker: false,
-};
-
-#[derive(Drop)]
-pub struct Plans {
-    /// One for each record.
-    pub all: Table<Plan>,
-}
-
-impl Plans {
-    #[inline(always)]
-    #[total]
-    pub fn get(&self, id: RecordId) -> Plan
-        requires { id < length self.now.all }
-        ensures { slice_get self.now.all id ≡ Some result }
-    {
-        self.all.item(id)
-    }
-
-    #[inline(always)]
-    #[total]
-    pub fn set(&mut self, id: RecordId, plan: Plan)
-        requires { id < length self.old.all }
-        ensures count { length self.new.all ≡ length self.old.all }
-        ensures items { self.new.all ≡ set self.old.all id plan }
-    {
-        self.all.put(id, plan);
-    }
-}
-
-#[derive(Drop)]
-pub struct Graph<'a> {
-    pub crate_id: ItemId,
-    pub policy: Policy,
-    pub read: Vec<(ItemId, Read<'a>)>,
-    pub templates: Table<Template>,
-    pub codes: Table<Code>,
-    /// For each code, the name of its function.
-    pub names: Table<&'a Name>,
-    pub records: Table<Record>,
-    pub evaluated: Table<TermId>,
-    pub plans: Plans,
-    pub edges: Table<Edge>,
-    /// For each record, the latest edge to it that exploring has added, or `NONE`.
-    pub links: Table<u32>,
-    /// For each record, what a call of it runs in the function that is walked.
-    pub targets: Table<RecordId>,
-    /// While targets are chosen, the same for each instance that is bought, and `NONE` for others.
-    pub bought: Table<RecordId>,
-    /// The small functions whose callees are being finished.
-    pub visits: Table<Visit>,
-    /// The small functions whose cycles of calls aren't finished.
-    pub open: Table<RecordId>,
-    /// The instances that have been named, and not yet handed out.
-    pub queue: Table<RecordId>,
-    /// The functions that have yet to shop for exposed callees.
-    pub buyers: Table<RecordId>,
-    /// For each record, the function that it belongs to, if it is a private copy.
-    pub owners: Table<Option<Origin<'a>>>,
-    pub survey: Survey,
-    ghost planned: { length plans.all ≡ length records },
-    ghost has_targets: { length targets ≡ length records },
-    ghost targeted: { AreBelow targets (length records) },
-    ghost joined: { JoinBelow edges (length records) },
-    ghost visited: { VisitBelow visits (length records) },
-    ghost queued: { AreBelow queue (length records) },
-    ghost opened: { AreBelow «open» (length records) },
-    ghost buying: { AreBelow buyers (length records) },
-    ghost has_bought: { length bought ≡ length records },
-    ghost spanned: { EndBelow plans.all (length edges) },
-    ghost has_names: { length names ≡ length codes },
-    ghost has_owners: { length owners ≡ length records },
-    ghost has_links: { length links ≡ length records },
-    ghost linked: { LeadToOwn links edges },
-    ghost surveyed: { length survey.marks ≤ length records },
-}
-
-impl<'a> Graph<'a> {
-    ghost { from Rattle.specializer.specs.Internal.Results use IsNewGraph };
-
-    #[never_panics]
-    pub fn new(crate_id: ItemId, policy: Policy) -> Self
-        ensures { IsNewGraph result }
-    {
-        Graph {
-            crate_id,
-            policy,
-            read: Vec::new(),
-            templates: Table::with_capacity(2 * ROOM),
-            codes: Table::with_capacity(ROOM),
-            names: Table::with_capacity(ROOM),
-            records: Table::with_capacity(ROOM),
-            evaluated: Table::new(),
-            plans: Plans { all: Table::new() },
-            edges: Table::new(),
-            links: Table::new(),
-            targets: Table::new(),
-            bought: Table::new(),
-            visits: Table::new(),
-            open: Table::new(),
-            queue: Table::new(),
-            buyers: Table::new(),
-            owners: Table::with_capacity(ROOM),
-            survey: Survey::new(),
+/// A reader is decoded without its body.
+#[never_panics]
+pub(super) fn to_decode<'a>(
+    written: Function<'a>,
+    plain: Function<'a>,
+) -> (Function<'a>, Option<Reader>)
+    ensures { IsToDecode written plain result.0 result.1 }
+{
+    match as_reader(&written) {
+        Some(reader) if written.generics.parameter_count != 0 => {
+            let body = Body::empty();
+            (Function { body, ..written }, Some(reader))
         }
+        _ => (plain, None),
     }
+}
 
-    #[inline(always)]
-    #[total]
-    pub fn plan(&self, id: RecordId) -> Plan
-        requires { id < length self.now.records }
-        ensures { result.edges.start + result.edges.len ≤ length self.now.edges }
+/// A reader whose constant isn't a scalar of up to 64 bits stays shared.
+#[never_panics]
+pub(super) fn settle<'s, level l>(
+    s: &mut Specializer<'s>,
+    lender: &Lender<'_, 's, '_>,
+    id: RecordId,
+    has_values: bool,
+    values: Span,
+) -> Settled
+where
+    l >= 1,
+    logic l
+    requires serves { (id < length s.old.graph.records) × ServesOpen lender.now (core_of s.old) }
+    requires can { CanSettle lender.now (core_of s.old) id has_values values }
+    ensures goes {
+        Makes lender.now
+          (core_of s.old)
+          (core_of s.new)
+          (λ program. has_values ≡ true → CanFix (core_of s.old) program id values)
+          (Settles (core_of s.old) (core_of s.new) id has_values result)
+    }
+    ensures same {
+        (s.new.graph.records ≡ s.old.graph.records)
+        × (s.new.graph.edges ≡ s.old.graph.edges)
+        × (s.new.ledger ≡ s.old.ledger)
+    }
+    ensures plain { IsPlainRecord (core_of s.old) id → result.is_usable ≡ has_values }
+{
+    let unchanged = Settled {
+        is_usable: has_values,
+        is_fixed: false,
+        code: s.graph.records.item(id).code,
+    };
+    if !has_values {
+        return unchanged;
+    }
+    let Some(reader) = template_of(&s.b.terms, &s.graph, id).reader else {
+        return unchanged;
+    };
+    match fix(s, lender, id, reader, values) {
+        Some(code) => Settled {
+            is_usable: true,
+            is_fixed: true,
+            code,
+        },
+        None => Settled {
+            is_usable: false,
+            ..unchanged
+        },
+    }
+}
+
+#[never_panics]
+fn fix<'s, level l>(
+    s: &mut Specializer<'s>,
+    lender: &Lender<'_, 's, '_>,
+    id: RecordId,
+    reader: Reader,
+    _values: Span,
+) -> Option<u32>
+where
+    l >= 1,
+    logic l
+    requires serves { (id < length s.old.graph.records) × ServesOpen lender.now (core_of s.old) }
+    requires can { CanSettle lender.now (core_of s.old) id true _values }
+    ensures goes {
+        Makes lender.now
+          (core_of s.old)
+          (core_of s.new)
+          (λ program.
+            CanFix (core_of s.old) program id _values × OnlyReads (core_of s.old) id reader)
+          (Fixes (core_of s.old) (core_of s.new) id result)
+    }
+    ensures same {
+        (s.new.graph.records ≡ s.old.graph.records)
+        × (s.new.graph.edges ≡ s.old.graph.edges)
+        × (s.new.ledger ≡ s.old.ledger)
+    }
+{
+    let named = template_of(&s.b.terms, &s.graph, id).code;
+    let instance = s.graph.records.item(id).instance;
+    let held = held_for(&s.b.terms, instance, reader)?;
+    let value = fetch(&mut s.graph, lender, held)?;
+    let ty = own::own_type(&s.b.terms, value.ty);
+    if !constants::is_scalar_at(&s.b.terms, instance, reader.ty, ty)
+        || !constants::is_scalar_at(&s.b.terms, instance, reader.result, ty)
     {
-        self.plans.get(id)
+        return None;
     }
+    let code = write_return(&mut s.b.store, ty, value.bits)?;
+    Some(add_code(&mut s.graph, code, named))
+}
 
-    /// A plan's edges are found by their positions.
-    #[inline(always)]
-    #[total]
-    pub fn edge(&self, index: u32) -> Edge
-        requires { index < length self.now.edges }
-        ensures found { slice_get self.now.edges index ≡ Some result }
-        ensures ends {
-            (result.callee < length self.now.records) × (result.target < length self.now.records)
+#[never_panics]
+fn held_for(terms: &Terms<'_>, instance: TermId, reader: Reader) -> Option<Held>
+    requires { instance < length terms.now.nodes }
+    ensures { IfSome result (IsHeldFor terms.now instance reader) }
+{
+    let wanted = Wanted {
+        witness: constants::argument(terms, instance, reader.witness)?,
+        trait_id: reader.trait_id,
+        index: reader.index,
+    };
+    constants::find(terms, wanted)
+}
+
+#[never_panics]
+fn fetch<'s>(g: &mut Graph<'s>, lender: &Lender<'_, 's, '_>, held: Held) -> Option<Value>
+    ensures fetches { Fetches g.old g.new held result }
+    ensures same {
+        (g.new.records ≡ g.old.records)
+        × (g.new.edges ≡ g.old.edges)
+        × (g.new.templates ≡ g.old.templates)
+        × (g.new.codes ≡ g.old.codes)
+    }
+{
+    let id = match held {
+        Held::Number(bits) => {
+            let ty = Ty::Usize;
+            return Some(Value { ty, bits });
         }
-    {
-        self.edges.item(index)
+        Held::Static(id) => id,
+    };
+    let item = lender.declaration(id)?.declaration;
+    let Declaration::Static(declared) = item.get() else {
+        return None;
+    };
+    let scalar = scalar_in(&declared)?;
+    if declared.id.to_bits() != id.to_bits() || scalar.bits > u64::MAX as u128 {
+        return None;
     }
+    g.read.push((id, Read::Static(item)));
+    Some(Value {
+        ty: scalar.ty,
+        bits: scalar.bits as u64,
+    })
+}
+
+/// `None` if there is no room for the constant.
+#[never_panics]
+fn write_return(store: &mut Store<'_>, ty: TermId, bits: u64) -> Option<Code>
+    requires { 0 < ty }
+    ensures { WritesReturn store.old store.new ty bits result }
+{
+    if store.constants.len() >= CONSTANT {
+        return None;
+    }
+    let value = store.constant(ty, bits);
+    let start = store
+        .instructions
+        .push(instruction(Op::Return, 0, value, 0, 0));
+    Some(Code {
+        instructions: Span { start, len: 1 },
+        result: ty,
+        size: 1,
+        ..NO_CODE
+    })
+}
+
+/// It has the name of the code at `named`.
+#[never_panics]
+fn add_code(g: &mut Graph<'_>, code: Code, named: u32) -> u32
+    requires { named < length g.old.codes }
+    ensures adds { AddsCode g.old g.new code result }
+    ensures same { (g.new.records ≡ g.old.records) × (g.new.edges ≡ g.old.edges) }
+{
+    let name = g.names.item(named);
+    g.names.push(name);
+    g.codes.push(code)
 }

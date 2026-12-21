@@ -1,55 +1,53 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-module NamesACall where
+module OneType where
 open import Pre
 
--- helpers that only name a call, with arguments in another order, used twice, under a λ, and in each other
-b1 : T → ℕ → ℕ → L
-b1 (lf v) a b = cons v (cons a (cons b nil))
-b1 (node l r) a b = app (ih b a) (app (ih a n1) (mapL (λ a → ih2 a b) (cons n4 (cons n5 nil))))
+f1 : T → ℕ → ℕ → L
+f1 (lf v) a b = cons v (cons a (cons b nil))
+f1 (node l r) a b = go b a n1 n2
   where
-  ih : ℕ → ℕ → L
-  ih x y = b1 l y x
-  ih2 : ℕ → ℕ → L
-  ih2 y x = b1 r (plus x a) y
+  go : ℕ → ℕ → ℕ → ℕ → L
+  go x y zero w = app (f1 l y x) (f1 r w a)
+  go x y (suc z) w = app (f1 r x (plus y z)) (app (f1 l w b) (f1 l z w))
 
-b1-a : b1 tB n2 n3 ≡ (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc zero) (cons (suc (suc zero)) (cons (suc zero) (cons (suc zero) (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) nil))))))))))))))))))))))))))))))
-b1-a = refl
+f1-a : f1 tA n3 n5 ≡ (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons zero (cons (suc (suc zero)) nil)))))))))
+f1-a = refl
+f1-b : f1 tC n3 n5 ≡ (cons (suc (suc (suc zero))) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc zero)) (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons zero (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc zero)) (cons zero (cons (suc (suc (suc (suc zero)))) (cons zero (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc zero)) (cons (suc zero) (cons zero (cons (suc (suc zero)) nil)))))))))))))))))))))))))))))))))))))))
+f1-b = refl
 
--- a name for a call whose argument is a name for a call
-b2 : T → ℕ → ℕ
-b2 (lf v) a = plus v (plus a a)
-b2 (node l r) a = outer n1
+-- the second argument is matched on by the parent
+f2 : T → ℕ → ℕ → L
+f2 (lf v) zero b = cons v (cons b nil)
+f2 (lf v) (suc a) b = cons a (cons v (cons b nil))
+f2 (node l r) a b = go b a n1
   where
-  inner : ℕ → ℕ
-  inner x = b2 r (plus x a)
-  outer : ℕ → ℕ
-  outer y = b2 l (inner (suc y))
+  go : ℕ → ℕ → ℕ → L
+  go x y zero = app (f2 l a x) (f2 r a y)
+  go x y (suc z) = app (f2 r a z) (app (f2 l a x) (f2 l a y))
 
-b2-a : b2 tB n2 ≡ (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))))))))))))))))))))))))))))))))))))))))))))))
-b2-a = refl
+f2-a : f2 tC n3 n5 ≡ (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons zero (cons (suc (suc zero)) (cons (suc (suc zero)) (cons zero (cons (suc (suc zero)) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons zero (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc zero))) nil)))))))))))))))))))))))))))))))))))))))
+f2-a = refl
 
--- a name partially applied
-b3 : T → ℕ → ℕ → L
-b3 (lf v) a b = cons v (cons a (cons b nil))
-b3 (node l r) a b = app (mapL (ih a) (cons n4 (cons n5 nil))) (mapL ih′ (cons b nil))
+-- the helper's telescope order differs from its argument order (dependent)
+f3 : T → ℕ → ℕ → L
+f3 (lf v) a b = cons v (cons a (cons b nil))
+f3 (node l r) a b = go (tag b nil) (tag a nil) 
   where
-  ih : ℕ → ℕ → L
-  ih x y = b3 l y x
-  ih′ : ℕ → L
-  ih′ = b3 r a
+  go : {i j : ℕ} → Tag i → Tag j → L
+  go {i} {j} (tag _ xs) (tag _ ys) = app (f3 l j i) (f3 r i b)
 
-b3-a : b3 tB n2 n3 ≡ (cons (suc zero) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc (suc zero)))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) nil)))))))))))))))))))))
-b3-a = refl
+f3-a : f3 tC n3 n5 ≡ (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc zero)))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc (suc (suc zero))))) nil)))))))))))))))
+f3-a = refl
 
--- hidden arguments of a name for a call
-b4 : T → {a : ℕ} → {b : ℕ} → L
-b4 (lf v) {a} {b} = cons v (cons a (cons b nil))
-b4 (node l r) {a} {b} = app (ih {b} {a}) (ih {n1} {b})
+-- own variables passed in several orders to one and the same field
+f4 : T → ℕ → ℕ → ℕ → L
+f4 (lf v) a b c = cons v (cons a (cons b (cons c nil)))
+f4 (node l r) a b c = go c a b
   where
-  ih : {x y : ℕ} → L
-  ih {x} {y} = b4 l {y} {x}
+  go : ℕ → ℕ → ℕ → L
+  go x y z = app (f4 l x y z) (app (f4 l z x y) (app (f4 l y z x) (f4 r z y x)))
 
-b4-a : b4 tB {n2} {n3} ≡ (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc zero) (cons (suc zero) (cons (suc zero) nil))))))))))))
-b4-a = refl
+f4-a : f4 tB n1 n3 n5 ≡ (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc zero)) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc zero)) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc zero) (cons (suc zero) (cons (suc zero) (cons (suc (suc (suc zero))) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc zero)) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) (cons (suc (suc (suc zero))) (cons (suc (suc (suc zero))) (cons (suc zero) (cons (suc (suc (suc (suc (suc zero))))) nil))))))))))))))))))))))))))))))))))))))))))))))))))))
+f4-a = refl

@@ -1,12 +1,23 @@
--- expect: reject [BoundaryMismatch] overlapBad
+-- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Extension faces fire on a glued head (docs/kernel/extension-types.md §5, Ev::fired_ext_frame):
--- twin of accept/cubical/GluedExtFaces.core.antt's overlap — under i = 0 ∧ j = 1 the glued
--- `dfun … @ j` made under i = 0 fires to g, so f a on the other component disagrees.
-Path1 : (A : Type 0) (f g : A → A) → Type 0
-Path1 = λ A f g. Path (A → A) f g
-dfun : (A : Type 0) (f g : A → A) → Path1 A f g → Path1 A f g
-dfun = λ A f g p. ⟨k⟩ p @ k
-overlapBad : (A : Type 0) (f g : A → A) (p : Path1 A f g) (a : A) (i j : 𝕀) → [ i = 0 ∨ j = 1 ] → A
-overlapBad = λ A f g p a (i j : 𝕀). λ [ i = 0 ∨ j = 1 ]. [ i = 0 ↦ (dfun A f g p @ j) a | j = 1 ↦ f a ]
+-- A value is shared between the branches that read it, so what is remembered in it must hold
+-- under the branch it was MADE in ("Glued evaluation and type-directed
+-- conversion"; docs/soundness-ledger.md, values and branches). not (q @ i) is made where i is
+-- generic, in r's type, and is stuck there. Forming the Sub type compares it with false under i =
+-- 0, which unfolds it there: q @ 0 is true, so under i = 0 it is false. The last argument then
+-- asks, with nothing assumed, whether r : Q (not (q @ i)) has type Q false, and for generic i it
+-- has not. An unfolding computed under the reader's i = 0 and kept in the shared value would
+-- answer false here too.
+-- Twin: accept/cubical/GluedValueUnfoldedUnderAFaceThenReadOutsideItTwin.core.antt.
+
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+not : Bool → Bool
+not = λ b. elim Bool {0} (λ c. Bool) false true b
+
+bad : (x : Bool) (q : Path Bool true x) (Q : Bool → Type 0) (i : 𝕀) (r : Q (not (q @ i))) → Q false
+bad = λ x q Q (i : 𝕀) r.
+  (the (((z : Sub (Q false) [i = 0 ↦ r]) → Q false) → Q false → Q false) (λ f y. y)) (λ z. out_s z) r

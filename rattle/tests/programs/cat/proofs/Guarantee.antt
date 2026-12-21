@@ -1,41 +1,18 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.cat.contracts use main-guarantee
-use Rattle.cat.specs as specs
-from Rattle.std.specs.System.Io use Exchange, is_transfer
-from Rattle.std.specs.Lemmas.Claims use AlwaysOfCalls, EndsOfCalls
-from RattleGenerated.Logic.Special use Both
-from RattleIntegers.Integer use pos
-from std.Bool use false, false≢true, true
-from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use refl, ◌≡◌
+from Prim.Native.Nat use ◌≤◌
+from Rattle.cat.crate.given use copy-given, write_all-given
+from Rattle.cat.specs use Behind
+from native.List use length
+from std.List use []
+from std.Path use ◌≡◌
 
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = AlwaysOfCalls specs.Copying;
-  ensures = EndsOfCalls specs.Copying λ status calls. Both {𝓁, _, _} (Unit {0}) (specs.Exits status calls);
-  may_panic = false;
-  total = none;
-  detaches = true;
-  limit = none;
-}
-its_claim = refl
+abbrev pub write_all {𝓁} : write_all-given {𝓁, _}
+write_all = record { loop-bytes = λ now. Behind now.io.now now.bytes.now × (length now.bytes.now ≤ 4096) }
 
-abbrev empty_read : Exchange
-empty_read = record {
-  request = record { name = "read"; arguments = [ 0, 0 ]; sent = [] };
-  received = [ [] ];
-  result = pos 0;
-}
-
-is_no_transfer : is_transfer "read" 0 empty_read ≡ false
-is_no_transfer = refl
-
--- A raw call can make one, and it gives 0 before the input has ended.
-cannot_stop_there : ¬ specs.IsDone [ empty_read ]
-cannot_stop_there (_, is_behind) = false≢true (is_behind.0).0
+abbrev pub copy {𝓁} : copy-given {𝓁, _}
+copy = record { loop-count = λ now. Behind now.io.now [] × (length now.buffer ≡ 4096) }

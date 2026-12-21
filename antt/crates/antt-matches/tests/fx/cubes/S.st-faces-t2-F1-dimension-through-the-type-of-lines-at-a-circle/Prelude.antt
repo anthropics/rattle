@@ -1,11 +1,9 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-pub data T² : Type 0 where
-  pt : T²
-  p : (i : 𝕀) → T² [ i = 0 ↦ pt | i = 1 ↦ pt ]
-  q : (i : 𝕀) → T² [ i = 0 ↦ pt | i = 1 ↦ pt ]
-  surf : (i j : 𝕀) → T² [ i = 0 ↦ q j | i = 1 ↦ q j | j = 0 ↦ p i | j = 1 ↦ p i ]
+from Prelude use S¹, base, loop, T², pt, p, q, surf
+from src use f1
+from hand use f1·hand
+
+agree : (x : S¹) (k : 𝕀) → Id T² (f1 x k) (f1·hand x k)
+agree x k = refl

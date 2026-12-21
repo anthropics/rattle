@@ -1,381 +1,171 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A loop gets a copy for its last turn: where a turn takes the lesser of what is left and a
-//! number, as `chunks` does, so that the walk knows what each takes, or where what follows reads a
-//! value that lanes would hold.
+//! Goes over the loops of a function, and gives each the version that suits it.
 
-ghost { from Rattle.mid.specs.Grown use RowsStay, Sized };
-ghost { from Rattle.mid.specs.TheConstants use BLOCKS, INSTS };
+ghost { from Rattle.mid.specs.Grown use Sized };
 ghost { from Rattle.simplify.specs.Bounds.Copying use Grew };
 ghost { from Rattle.simplify.specs.Kept use Good };
 ghost { from Rattle.simplify.specs.Renaming use EndsIn };
 ghost {
-  from Rattle.simplify.specs.TheConstants use motion-versions-search-blocks-MAX_BLOCKS as MAX_BLOCKS
+  from Rattle.simplify.specs.TheConstants use
+    motion-versions-plan-AT_ONCE as AT_ONCE, motion-versions-plan-FACTS as FACTS
 };
-ghost { from Rattle.simplify.specs.Checks.Versions use Listed, Near };
+ghost { from Rattle.simplify.specs.Bounds.Unrolling use Turns };
+ghost { from Rattle.simplify.specs.Checks.Versions use Chosen as Chosen_, Listed };
+ghost { from Rattle.simplify.specs.View use Analyzed };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::branches::copies::redirect;
-use crate::motion::versions::plan::{Place, Plan};
-use crate::motion::versions::search::blocks::{Blocks, MAX_BLOCKS};
-use crate::motion::versions::search::count::writer;
-use crate::motion::versions::write::{claim, copy_block, difference, name_set, new_block};
-use ids::{ENTRY, Label, Run};
-use machine::Width;
-use mid::{BLOCKS, BinOp, Cond, Func, INSTS, Inst, Operand, Term, Test};
-use mid_func::build;
-use mid_func::operand::{imm, reg, same};
-use support::{run, word};
+use crate::analyses::Analyses;
+use crate::branches::copies::{has_room, may_grow};
+use crate::motion::versions::last::Choice;
+use crate::motion::versions::plan::{AT_ONCE, Claim, FACTS, Place, Plan};
+use crate::motion::versions::search::Version;
+use crate::motion::versions::search::blocks::Blocks;
+use crate::motion::versions::write::{ALL, write_one};
+use crate::motion::versions::{last, sums};
+use crate::unroll::peel::Loop;
+use ids::{Label, Run};
+use mid::Func;
 
-/// What a turn takes, and of what.
-#[derive(Clone, Copy)]
-struct Share {
-    test: Test,
-    left: Operand,
-    taken: Operand,
+/// What the versions are for.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Wanted {
+    Bases,
+    Words,
+    Lanes,
 }
 
-fn share_at(inst: &Inst) -> Option<Share> {
-    let Inst::Select { test, dst, yes, no } = *inst else {
-        return None;
-    };
-    let Test::Int { lhs, rhs, .. } = test else {
-        return None;
-    };
-    let is_number = matches!(rhs, Operand::Imm { .. });
-    let picks = same(yes, lhs) && same(no, rhs) || same(yes, rhs) && same(no, lhs);
-    if !is_number || !picks {
-        return None;
-    }
-    Some(Share {
-        test,
-        left: lhs,
-        taken: reg(dst),
-    })
-}
-
-fn is_rest(inst: &Inst, share: Share) -> bool {
-    match *inst {
-        Inst::Bin {
-            op: BinOp::Sub,
-            lhs,
-            rhs,
-            ..
-        } => same(lhs, share.left) && same(rhs, share.taken),
-        _ => false,
-    }
-}
-
-fn takes_away(f: &Func, rows: Run, share: Share) -> bool
-    requires { rows.first + rows.len ≤ INSTS }
+/// The test of a loop whose last turn gets a copy.
+fn last_turn(turns: &Loop, blocks: &mut Blocks, wanted: Wanted) -> Option<Choice>
+    requires { Turns turns.now }
+    ensures { IfSome result λ t. Listed turns.now.f.now blocks.new × (0 < blocks.new.len) }
 {
-    for row in rows.first..rows.first + rows.len {
-        if is_rest(&f.insts[row as usize], share) {
+    if !blocks.list(turns) || blocks.len == 0 {
+        return None;
+    }
+    match wanted {
+        Wanted::Bases => None,
+        Wanted::Words => last::find(turns.f, blocks),
+        Wanted::Lanes => match last::find_kept(turns.f, blocks) {
+            None => last::find_ring(turns.f, blocks),
+            found => found,
+        },
+    }
+}
+
+fn is_chosen(v: &mut Version, turns: &Loop, wanted: Wanted) -> bool
+    requires { Turns turns.now }
+    ensures { T result → Chosen_ turns.now.f.now v.new }
+{
+    match wanted {
+        Wanted::Bases if v.find_bases(turns) => true,
+        Wanted::Bases => v.find_past_calls(turns),
+        Wanted::Words => v.find(turns),
+        Wanted::Lanes => false,
+    }
+}
+
+/// Whether some loop is to have a second version.
+#[inline(never)]
+pub fn finds<'a>(f: &'a Func, analyses: &'a Analyses, wanted: Wanted) -> bool
+    requires { Good f.now × Analyzed analyses.now f.now }
+{
+    if !may_grow(f) {
+        return false;
+    }
+    let mut v = Version::new();
+    for i in 0..analyses.graph.norder {
+        let head = analyses.graph.order[i];
+        if !analyses.loops.is_head[head.id as usize] {
+            continue;
+        }
+        let turns = Loop { f, analyses, head };
+        if is_chosen(&mut v, &turns, wanted) {
+            return true;
+        }
+        if last_turn(&turns, &mut v.blocks, wanted).is_some() {
+            return true;
+        }
+        if sums::find(&turns, &mut v.blocks, wanted).is_some() {
             return true;
         }
     }
     false
 }
 
-fn with_left(test: Test, left: Operand) -> Test {
-    match test {
-        Test::Int { cond, w, rhs, .. } => Test::Int {
-            cond,
-            w,
-            lhs: left,
-            rhs,
-        },
-        Test::Float { .. } => test,
+/// Returns how many facts the loop's version took.
+fn write_loop(
+    turns: &Loop,
+    out: &mut Func,
+    plan: &mut Plan,
+    v: &mut Version,
+    wanted: Wanted,
+    first: usize,
+) -> usize
+    requires {
+        Turns turns.now
+        × Sized out.old
+        × EndsIn out.old
+        × (turns.now.f.now.nblocks ≤ out.old.nblocks)
+        × (first + AT_ONCE ≤ FACTS)
     }
-}
-
-/// What tells the turns apart before the head: the test, of its left side less `less`. The copy
-/// takes the way of `is_last`.
-#[derive(Clone, Copy)]
-pub struct Choice {
-    test: Test,
-    less: u64,
-    is_last: bool,
-}
-
-/// For a turn that takes the lesser.
-pub fn find(f: &Func, blocks: &Blocks) -> Option<Choice>
-    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
+    ensures { Grew out.old out.new × (result ≤ AT_ONCE) }
 {
-    let rows = blocks.rows(f, 0);
-    for row in rows.first..rows.first + rows.len {
-        let Some(share) = share_at(&f.insts[row as usize]) else {
-            continue;
-        };
-        if !takes_away(f, rows, share) {
-            continue;
-        }
-        if let Some(Inst::Move { src, .. }) = writer(f, blocks, share.left) {
-            return Some(Choice {
-                test: with_left(share.test, src),
-                less: 0,
-                is_last: true,
-            });
-        }
+    if is_chosen(v, turns, wanted) {
+        write_one(turns.f, out, plan, v, first);
+        return ALL;
     }
-    None
-}
-
-/// The step that the select takes round a ring, as `(i + 1) % n` does.
-fn ring_at(f: &Func, blocks: &Blocks, inst: &Inst) -> Option<Choice>
-    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
-{
-    let Inst::Select { test, no, .. } = *inst else {
-        return None;
-    };
-    let Test::Int {
-        cond: Cond::Uge,
-        w: Width::W64,
-        lhs,
-        rhs,
-    } = test
-    else {
-        return None;
-    };
-    if !same(lhs, no) || writer(f, blocks, rhs).is_some() {
-        return None;
+    if let Some(choice) = last_turn(turns, &mut v.blocks, wanted) {
+        last::write(turns.f, out, plan, &v.blocks, choice);
+        return 0;
     }
-    let Some(
-        Inst::Bin {
-            op: BinOp::Add,
-            lhs: held,
-            rhs: Operand::Imm { bits },
-            ..
-        },
-    ) = writer(f, blocks, lhs)
-    else {
-        return None;
-    };
-    let Some(Inst::Move { src, .. }) = writer(f, blocks, held) else {
-        return None;
-    };
-    if !counts(f, blocks, src, held) || !ends_at(f, blocks, rhs) {
-        return None;
-    }
-    Some(Choice {
-        test: with_left(test, src),
-        less: word::neg(bits),
-        is_last: true,
-    })
-}
-
-/// Whether a turn hands on what it took, and a number more.
-fn counts(f: &Func, blocks: &Blocks, handed: Operand, taken: Operand) -> bool
-    requires { Good f.now × Listed f.now blocks.now }
-{
-    let Some(Inst::Move { src, .. }) = writer(f, blocks, handed) else {
-        return false;
-    };
-    match writer(f, blocks, src) {
-        Some(
-            Inst::Bin {
-                op: BinOp::Add,
-                lhs,
-                rhs: Operand::Imm { .. },
-                ..
-            },
-        ) => same(lhs, taken),
-        _ => false,
+    match sums::find(turns, &mut v.blocks, wanted) {
+        Some(count) => sums::write(turns.f, out, plan, &v.blocks, count, first),
+        None => 0,
     }
 }
 
-/// Whether a block of the loop ends by a test against the limit.
-fn ends_at(f: &Func, blocks: &Blocks, limit: Operand) -> bool
-    requires { Good f.now × Listed f.now blocks.now }
-{
-    for k in 0..blocks.len {
-        let term = f.blocks[blocks.list[k].id as usize % BLOCKS].term;
-        if let Term::Branch {
-            test: Test::Int { rhs, .. },
-            ..
-        } = term
-        {
-            if same(rhs, limit) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// For a counter whose step goes round a ring in the last turns alone.
-pub fn find_ring(f: &Func, blocks: &Blocks) -> Option<Choice>
-    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
-{
-    for k in 0..blocks.len {
-        let rows = blocks.rows(f, k);
-        for row in rows.first..rows.first + rows.len {
-            if let Some(choice) = ring_at(f, blocks, &f.insts[row as usize]) {
-                return Some(choice);
-            }
-        }
-    }
-    None
-}
-
-fn stores(f: &Func, rows: Run, x: Operand) -> bool
-    requires { rows.first + rows.len ≤ INSTS }
-{
-    for row in rows.first..rows.first + rows.len {
-        if let Inst::Store { src, .. } = f.insts[row as usize] {
-            if same(src, x) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn moves(f: &Func, rows: Run, x: Operand) -> bool
-    requires { rows.first + rows.len ≤ INSTS }
-{
-    for row in rows.first..rows.first + rows.len {
-        if let Inst::Move { src, .. } = f.insts[row as usize] {
-            if same(src, x) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// Whether each turn makes the value for memory alone, as a lane is made. What a turn hands on, as a
-/// sum or a hash, is no such value.
-fn is_data(f: &Func, blocks: &Blocks, x: Operand) -> bool
-    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
-{
-    let rows = blocks.rows(f, 0);
-    writer(f, blocks, x).is_some() && stores(f, rows, x) && !moves(f, rows, x)
-}
-
-fn stores_data(f: &Func, blocks: &Blocks, rows: Run) -> bool
+/// Adds the versions to `out`, a copy of `f`.
+#[inline(never)]
+pub fn write<'a>(
+    f: &'a Func,
+    out: &mut Func,
+    analyses: &'a Analyses,
+    plan: &mut Plan,
+    wanted: Wanted,
+)
     requires {
         Good f.now
-        × Listed f.now blocks.now
-        × (0 < blocks.now.len)
-        × (rows.first + rows.len ≤ INSTS)
-    }
-{
-    for row in rows.first..rows.first + rows.len {
-        if let Inst::Store { src, .. } = f.insts[row as usize] {
-            if is_data(f, blocks, src) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// For a loop of one block, after which a value of the last turn is stored.
-pub fn find_kept(f: &Func, blocks: &Blocks) -> Option<Choice>
-    requires { Good f.now × Listed f.now blocks.now × (0 < blocks.now.len) }
-{
-    let head = blocks.list[0];
-    let term = &f.blocks[head.id as usize].term;
-    let Term::Branch { test, yes, no } = *term else {
-        return None;
-    };
-    let Test::Int { lhs, .. } = test else {
-        return None;
-    };
-    let rows = f.blocks[no.id as usize % BLOCKS].insts;
-    if blocks.len != 1 || yes.id != head.id || !run::within(rows, INSTS) {
-        return None;
-    }
-    if !stores_data(f, blocks, rows) {
-        return None;
-    }
-    let Some(
-        Inst::Bin {
-            op: BinOp::Add,
-            lhs: held,
-            rhs: Operand::Imm { bits },
-            ..
-        },
-    ) = writer(f, blocks, lhs)
-    else {
-        return None;
-    };
-    let Some(Inst::Move { src, .. }) = writer(f, blocks, held) else {
-        return None;
-    };
-    Some(Choice {
-        test: with_left(test, src),
-        less: word::neg(bits),
-        is_last: false,
-    })
-}
-
-fn lead_in(out: &mut Func, count: usize, head: Label, to: Label)
-    requires { Sized out.old × EndsIn out.old × (count ≤ out.old.nblocks) × (to.id < BLOCKS) }
-    ensures { Grew out.old out.new }
-{
-    for b in 0..count {
-        redirect(out, Label { id: b as u32 }, head, to);
-    }
-}
-
-pub fn lead_on(out: &mut Func, blocks: &Blocks, block: Label, names: &[Label; MAX_BLOCKS])
-    requires { Sized out.old × EndsIn out.old × Near names.now × (blocks.now.len ≤ MAX_BLOCKS) }
-    ensures { Grew out.old out.new }
-{
-    if block.id as usize >= out.nblocks {
-        return;
-    }
-    for to in 0..blocks.len {
-        redirect(out, block, blocks.list[to], names[to]);
-    }
-}
-
-fn lessened(out: &mut Func, choice: Choice) -> Test
-    requires { Sized out.old }
-    ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
-{
-    match choice.test {
-        Test::Int { lhs, .. } if choice.less != 0 => {
-            with_left(choice.test, reg(difference(out, lhs, imm(choice.less))))
-        }
-        _ => choice.test,
-    }
-}
-
-/// Puts the test before the head. Both ways make a turn, and come back to it.
-pub fn write(f: &Func, out: &mut Func, plan: &mut Plan, blocks: &Blocks, choice: Choice)
-    requires {
-        Good f.now
-        × Listed f.now blocks.now
-        × (0 < blocks.now.len)
+        × Analyzed analyses.now f.now
         × Sized out.old
         × EndsIn out.old
         × (f.now.nblocks ≤ out.old.nblocks)
     }
-    ensures { Grew out.old out.new }
+    ensures { Sized out.new }
 {
-    let head = blocks.list[0];
-    let mut names = [ENTRY; MAX_BLOCKS];
-    name_set(out, u32::MAX >> (MAX_BLOCKS - blocks.len), &mut names);
-    let entry = new_block(out);
-    lead_in(out, f.nblocks, head, entry);
-    claim(plan, entry, Place::Before { block: head }, run::EMPTY, 0);
-    build::start(out, entry);
-    let test = lessened(out, choice);
-    let (yes, no) = if choice.is_last {
-        (names[0], head)
-    } else {
-        (head, names[0])
-    };
-    build::end(out, entry, Term::Branch { test, yes, no });
-    let mut ways = names;
-    ways[0] = entry;
-    for k in 0..blocks.len {
-        let block = blocks.list[k];
-        claim(plan, names[k], Place::Start { block }, run::EMPTY, 0);
-        copy_block(f, out, blocks, k, names[k]);
-        lead_on(out, blocks, names[k], &ways);
+    for b in 0..f.nblocks {
+        plan.claims[b] = Claim {
+            place: Place::Start {
+                block: Label { id: b as u32 },
+            },
+            set: Run { first: 0, len: 0 },
+            mask: 0,
+            measures: None,
+        };
+    }
+    let mut v = Version::new();
+    let mut first = 0;
+    for i in 0..analyses.graph.norder {
+        let head = analyses.graph.order[i];
+        if first + AT_ONCE > FACTS || !has_room(out) {
+            return;
+        }
+        if !analyses.loops.is_head[head.id as usize] {
+            continue;
+        }
+        let turns = Loop { f, analyses, head };
+        first += write_loop(&turns, out, plan, &mut v, wanted, first);
     }
 }

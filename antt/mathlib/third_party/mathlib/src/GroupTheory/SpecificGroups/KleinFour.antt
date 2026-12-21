@@ -1,495 +1,458 @@
--- Copyright (c) 2023 Newell Jensen. All rights reserved.
+-- Copyright (c) 2021 Julian Kuelshammer. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Newell Jensen
+-- Authors: Julian Kuelshammer
 -- Modified by Anthropic, 2026-12-13
 --
--- # Klein Four Group
+-- # Quaternion Groups
 --
--- The Klein (Vierergruppe) four-group is a non-cyclic abelian group with four elements, in which
--- each element is self-inverse and in which composing any two of the three non-identity elements
--- produces the third one.
+-- We define the (generalized) quaternion groups `QuaternionGroup n` of order 4n, also known as
+-- dicyclic groups, with elements `a i` and `xa i` for `i : ZMod n`. The (generalized) quaternion
+-- groups can be defined by the presentation ⟨a, x | a²ⁿ = 1, x² = aⁿ, x⁻¹ax = a⁻¹⟩. We write `a i`
+-- for aⁱ and `xa i` for x * aⁱ. For n = 2 the quaternion group `QuaternionGroup 2` is isomorphic to
+-- the unit integral quaternions `(Quaternion ℤ) ˣ`.
 --
--- ## Main definitions
+-- ## Main definition
 --
--- * `IsKleinFour` : A mixin class which states that the group has order four and exponent two.
--- * `IsKleinFour.mul_equiv'` : An equivalence between a Klein four-group and a group of exponent
---   two which preserves the identity is in fact an isomorphism.
--- * `IsKleinFour.mul_equiv`: Any two Klein four-groups are isomorphic via any identity-preserving
---   equivalence.
+-- `QuaternionGroup n`: The (generalized) quaternion group of order 4n.
+--
+-- ## Implementation notes
+--
+-- This file is heavily based on `DihedralGroup` by Shing Tak Lam.
+--
+-- In mathematics, the name "quaternion group" is reserved for the cases `n ≥ 2`. Since it would be
+-- inconvenient to carry around this condition we define `QuaternionGroup` also for `n ≡ 0` and
+-- `n ≡ 1`. `QuaternionGroup 0` is isomorphic to the infinite dihedral group, while
+-- `QuaternionGroup 1` is isomorphic to a cyclic group of order `4`.
 --
 -- ## References
 --
--- * https://en.wikipedia.org/wiki/Klein_four-group
--- * https://en.wikipedia.org/wiki/Alternating_group
---
--- ## Tags
--- non-cyclic abelian group
+-- * https://en.wikipedia.org/wiki/Dicyclic_group
+-- * https://en.wikipedia.org/wiki/Quaternion_group
 
-use mathlib.Algebra.CharZero.Defs.OfNat
-use mathlib.Algebra.Group.Semigroup.IsAddCommutative
-use mathlib.Algebra.Group.Semigroup.IsMulCommutative
-from mathlib.Algebra.Group.TypeTags.Basic use Additive, Multiplicative
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Fintype.Prod use Prod-fintype
-use mathlib.Data.Set.Insert.Set
+use mathlib.Algebra.CharP.Defs.CharP
+from mathlib.Algebra.GcdMonoid.Basic use
+    StrongNormalizedGcdMonoid-to_gcd_monoid, dvd-lcm_left, dvd-lcm_right, gcd, lcm, lcm-dvd,
+    lcm-mul_left, lcm-zero_left, normalize-eq
+from mathlib.Algebra.GcdMonoid.Nat use Nat-strong_normalized_gcd_monoid
+use mathlib.Algebra.Group.Defs.Group
+from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
+use mathlib.Algebra.Order.IsBotOne.NeZero
+from mathlib.Base.Codes.Inductive use ind_tag, leaf, leaf_inj, tags_apart, untag
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+from mathlib.Core.Data.NeZero use NeZero, ne_zero_nat_hmul
+from mathlib.Core.Data.Zero use npow_rec
+use mathlib.Core.Prelude.Or
+from mathlib.Data.ZMod.Basic use ZMod-char_zero
 from mathlib.Data.ZMod.Defs use ZMod
-from mathlib.GroupTheory.Exponent use
-    add-not_mem_of_exponent-two, add_comm_of_exponent-two, inv-eq_self_of_exponent-two,
-    mul-not_mem_of_exponent-two, mul_comm_of_exponent-two, neg-eq_self_of_exponent-two
-use mathlib.GroupTheory.Exponent.AddMonoid
 use mathlib.GroupTheory.Exponent.Monoid
-use mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.IsAddCyclic
-use mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.IsCyclic
-from mathlib.Instances.Parts.Ring use basics, fields, finsets, naturals, type_tags, zmods
+from mathlib.GroupTheory.OrderOfElement use
+    order_of, order_of-dvd_iff_pow-eq-one, order_of-dvd_of_pow-eq-one, order_of-eq-Prime-pow,
+    order_of-eq-zero_iff', order_of-pos, order_of-pow, pow-order_of-eq-one
+use mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.IsCyclic
+from mathlib.GroupTheory.SpecificGroups.Dihedral use
+    DihedralGroup, DihedralGroup-coded, DihedralGroup-group
+use mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup
+from mathlib.Instances.Parts.Ring use
+    basics, fields, finiteness, linear_ordered_monoids, orders, zmods
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCancelMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_is_cancel_add, AddGroup,
-    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddZero-to_add, AddZero-to_zero,
-    CancelMonoid-to_is_cancel_mul, CancelMonoid-to_left_cancel_monoid,
-    CancelMonoid-to_right_cancel_monoid, CommRing-to_ring, DivInvMonoid-to_monoid, Group,
-    Group-to_cancel_monoid, Group-to_division_monoid, InvOneClass-to_inv, InvOneClass-to_one,
-    IsAddCommutative, IsAddCyclic, IsCyclic, IsMulCommutative,
-    LeftCancelMonoid-to_left_cancel_semigroup, LeftCancelSemigroup-to_is_left_cancel_mul,
-    Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, Prod-add_group, RightCancelMonoid-to_right_cancel_semigroup,
-    RightCancelSemigroup-to_is_right_cancel_mul, SubNegMonoid-to_add_monoid, ZSMul-to_smul,
-    add-eq-zero_iff_eq-neg, add-eq_left, add-eq_right, add-zero, mul-eq-one_iff_eq-inv, mul-eq_left,
-    mul-eq_right, mul-one, one-mul, pow-two, two-nsmul, zero-add, ◌≃*◌, ◌≃+◌
+    AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddZero-to_zero,
+    CancelMonoid-to_left_cancel_monoid, CharZero, CommMonoidWithZero-to_monoid_with_zero,
+    CommRing-to_comm_semiring, CommRing-to_ring, DivInvMonoid-to_monoid, Group,
+    Group-to_cancel_monoid, Group-to_division_monoid, InvOneClass-to_one, IsCyclic,
+    Monoid-to_mul_one_class, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one,
+    MulZeroOneClass-to_mul_zero_class, Nat-add_monoid_with_one, Nat-comm_monoid_with_zero,
+    Nat-comm_semiring, Nat-has_add, Nat-has_div, Nat-has_mul,
+    Nat-linear_ordered_comm_monoid_with_zero, Nat-ne_zero_succ, NegZeroClass-to_neg,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, SubNegMonoid-to_sub, Units-coded, add-sub_assoc, add-sub_cancel_right,
+    add-zero, eq-zero-or-NeZero, neg-add_cancel, pow-succ, sq, sub-sub_cancel, sub-zero, sub_self,
+    two-mul, zero-add, ℕ↑, ◌≃*◌
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, Nonempty, ap, by_em, by_prf, dec, in_eq, or_elim, out_eq, refl, sym, Ω, ℕ#,
-    ∨_congr, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌∈◌, ◌∉◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟪◌⟫
+    Coded, Prf, V⁰, ap, dec, enc, in_all, in_eq, in_ex, no_confusion_of_nat, or_elim, out_false,
+    refl, suc, sym, zero, ℕ, ℕ#, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌^◌, ◌∙◌, ◌∣ᵖ◌, ◌≐◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌⊎◌
 from mathlib.Prelude.Basic use
-    DecidableEq, Equiv-equiv_like-coe, Finite, Fintype, classical_eq, not-or, ｛◌，◌，◌，◌，◌，◌｝ᶠ,
-    ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
+    Decidable, DecidableEq, Fintype, Inhabited, Nat-has_mod, Nat-partial_order, Nat-preorder,
+    Nontrivial, lt-or-eq_of_le, mt, ne_of_gt, ne_of_lt
 from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
 from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
-mod Equiv where
-  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
-  pub from mathlib.Logic.Equiv.Basic.Equiv use set_value, set_value-eq
-  pub from mathlib.Logic.Equiv.Defs.Equiv use injective
-mod Finset where
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use map-univ-equiv
-  pub from mathlib.Data.Finset.Card.Finset use card-insert_of_not_mem, card-singleton
-  pub from mathlib.Data.Finset.Image.Finset use map, map-insert, map-singleton
-  pub from mathlib.Data.Finset.Insert.Finset use
-      eq_of_mem-insert_of_not_mem, mem-insert, mem-singleton
-  pub from mathlib.Data.Fintype.Card.Finset use eq-univ_of_card
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+mod DecidableEq where
+  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
 mod Fintype where
   pub from mathlib.Data.Fintype.Card.Fintype use card
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_of_card_eq, of_finite
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use card-eq
   pub from mathlib.Data.Fintype.OfMap.Fintype use of_equiv
-  pub from mathlib.Data.Fintype.Prod.Fintype use card-prod
+  pub from mathlib.Data.Fintype.Sum.Fintype use card-sum
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLcm use lcm_self
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use
-      Finite-of_card-ne-zero, card, card-eq-Fintype-card
+  pub from mathlib.Algebra.Arithmetic.NatDiv use div_self, mod-eq_of_lt, zero-div
+  pub from mathlib.Algebra.Arithmetic.NatDvd use div-mul_cancel, dvd_antisymm, dvd_trans, le_of_dvd
+  pub from mathlib.Algebra.Arithmetic.NatGcd use gcd, gcd-dvd_left
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-eq-zero
+  pub from mathlib.Core.Data.Nat.Mod.Nat use mod-mul_left_div_self
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card-eq-Fintype-card
+  unfoldable pub from mathlib.Base.Nat.Nat use pow
+
+  pub mod Prime where
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use two
+
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod Std where
-  pub mod Commutative where
-    pub from mathlib.Core.Core.Std.Commutative use mk
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
 
 mod ZMod where
-  pub from mathlib.Data.ZMod.Defs.ZMod use card
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.ZMod use exponent
+  pub from mathlib.Data.ZMod.Basic.ZMod use
+      char_zero, nat_cast-ZMod-val, val, val-eq-zero, val-nat_cast, val-zero
+  pub from mathlib.Data.ZMod.Defs.ZMod use card, decidable_eq
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub mod Id where
+    pub from mathlib.Base.Codes.Inductive.Id use cong
 
--- ### Klein four-groups as a mixin class
+-- The (generalized) quaternion group `QuaternionGroup n` of order 4n. It can be defined by the
+-- presentation ⟨a, x | a²ⁿ = 1, x² = aⁿ, x⁻¹ax = a⁻¹⟩. We write `a i` for aⁱ and `xa i` for x * aⁱ.
+pub data QuaternionGroup (n : ℕ) : Type 0 where
+  a : ZMod (2 * n) → QuaternionGroup n
+  xa : ZMod (2 * n) → QuaternionGroup n
 
--- An (additive) Klein four-group is an (additive) group of cardinality four and exponent two.
-pub record IsAddKleinFour {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ : Type 0 where
-  pub card_four' : Nat.card G ≐ 4
-  pub exponent_two' : AddMonoid.exponent G ≐ 2
+pub mod QuaternionGroup where
+  abbrev pub code : {n : ℕ} → QuaternionGroup n → V⁰ {0}
+  code (QuaternionGroup.a a') = ind_tag 0 (leaf a')
+  code (QuaternionGroup.xa a') = ind_tag 1 (leaf a')
 
-abbrev pub IsAddKleinFourᵖ {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Ω
-IsAddKleinFourᵖ G = ⟪ IsAddKleinFour G ⟫
+  abbrev pub code_inj :
+      {n : ℕ} (x y : QuaternionGroup n) → Prf (code x ≡ code y) → Id {0} (QuaternionGroup n) x y
+  code_inj (QuaternionGroup.a _) (QuaternionGroup.a _) p =
+      Root.Id.cong QuaternionGroup.a (leaf_inj (untag p))
+  code_inj (QuaternionGroup.xa _) (QuaternionGroup.xa _) p =
+      Root.Id.cong QuaternionGroup.xa (leaf_inj (untag p))
+  code_inj _ _ p = tags_apart p tt
 
-pub mod IsAddKleinFour where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
-    instance abbrev pub encodes : Enc (IsAddKleinFour G)
-    encodes = by_prf λ x _ _. x
+  instance abbrev pub coded : {n : ℕ} → Coded (QuaternionGroup n)
+  coded = record { code = code; inj = code_inj }
 
-    instance pub mere : Mere (IsAddKleinFour G)
-    mere = Root.mere λ x _ _. x
+  abbrev pub a-at : {n : ℕ} → ZMod (2 * n) → QuaternionGroup n
+  a-at a' = QuaternionGroup.a a'
 
-    pub mk :
-        (card_four : Nat.card G ≐ 4) (exponent_two : AddMonoid.exponent G ≐ 2) → IsAddKleinFour G
-    mk card_four exponent_two = record { card_four' = card_four; exponent_two' = exponent_two }
+  abbrev pub xa-at : {n : ℕ} → ZMod (2 * n) → QuaternionGroup n
+  xa-at a' = QuaternionGroup.xa a'
 
-    pub card-four : ⦃i : IsAddKleinFour G⦄ → Nat.card G ≡ 4
-    card-four ⦃i⦄ = dec i.card_four'
+  unfoldable pub decidable_eq-dec_eq : {n : ℕ} (x y : QuaternionGroup n) → Decidable (x ≡ᵖ y)
+  decidable_eq-dec_eq {n} x y =
+      DecidableEq.of_discrete (hlevel (DecidableEq.discrete (ZMod.decidable_eq (2 * n)))) x y
 
-    pub exponent-two : ⦃i : IsAddKleinFour G⦄ → AddMonoid.exponent G ≡ 2
-    exponent-two ⦃i⦄ = dec i.exponent_two'
+  instance abbrev pub decidable_eq : {n : ℕ} → DecidableEq (QuaternionGroup n)
+  decidable_eq = decidable_eq-dec_eq
 
-  pub intro {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (card_four : Nat.card G ≡ 4)
-      (exponent_two : AddMonoid.exponent G ≡ 2)
-      → IsAddKleinFour G
-  intro card_four exponent_two = record {
-    card_four' = in_eq card_four;
-    exponent_two' = in_eq exponent_two;
+  -- Multiplication of the quaternion group.
+  unfoldable pub mul : {n : ℕ} → QuaternionGroup n → QuaternionGroup n → QuaternionGroup n
+  mul {n} a' b = elim a' [
+    | QuaternionGroup.a i ↦ elim b [
+      | QuaternionGroup.a j ↦ QuaternionGroup.a (i + j)
+      | QuaternionGroup.xa j ↦ QuaternionGroup.xa (j - i)
+    ]
+    | QuaternionGroup.xa i ↦ elim b [
+      | QuaternionGroup.a j ↦ QuaternionGroup.xa (i + j)
+      | QuaternionGroup.xa j ↦ QuaternionGroup.a (ℕ↑ n + j - i)
+    ]
+  ]
+
+  -- The identity `𝟙` is given by `QuaternionGroup.a 𝟘`.
+  unfoldable pub one : {n : ℕ} → QuaternionGroup n
+  one = QuaternionGroup.a 𝟘
+
+  instance abbrev pub inhabited : {n : ℕ} → Inhabited (QuaternionGroup n)
+  inhabited = record { default = one }
+
+  -- The inverse of an element of the quaternion group.
+  unfoldable pub inv : {n : ℕ} → QuaternionGroup n → QuaternionGroup n
+  inv {n} a' = elim a' [
+    | QuaternionGroup.a i ↦ QuaternionGroup.a (- i)
+    | QuaternionGroup.xa i ↦ QuaternionGroup.xa (ℕ↑ n + i)
+  ]
+
+  pub group-mul_assoc : {n : ℕ} (a' b c : QuaternionGroup n) → mul (mul a' b) c ≐ mul a' (mul b c)
+  unfolding mul
+  group-mul_assoc {n} (QuaternionGroup.a i) (QuaternionGroup.a j) (QuaternionGroup.a k) =
+      in_eq (ap QuaternionGroup.a (by_ring (reify terms) tt))
+  group-mul_assoc {n} (QuaternionGroup.a i) (QuaternionGroup.a j) (QuaternionGroup.xa k) =
+      in_eq (ap QuaternionGroup.xa (by_ring (reify terms) tt))
+  group-mul_assoc {n} (QuaternionGroup.a i) (QuaternionGroup.xa j) (QuaternionGroup.a k) =
+      in_eq (ap QuaternionGroup.xa (by_ring (reify terms) tt))
+  group-mul_assoc {n} (QuaternionGroup.a i) (QuaternionGroup.xa j) (QuaternionGroup.xa k) =
+      in_eq (ap QuaternionGroup.a (by_ring (reify terms) tt))
+  group-mul_assoc {n} (QuaternionGroup.xa i) (QuaternionGroup.a j) (QuaternionGroup.a k) =
+      in_eq (ap QuaternionGroup.xa (by_ring (reify terms) tt))
+  group-mul_assoc {n} (QuaternionGroup.xa i) (QuaternionGroup.a j) (QuaternionGroup.xa k) =
+      in_eq (ap QuaternionGroup.a (by_ring (reify terms) tt))
+  group-mul_assoc {n} (QuaternionGroup.xa i) (QuaternionGroup.xa j) (QuaternionGroup.a k) =
+      in_eq (ap QuaternionGroup.a (by_ring (reify terms) tt))
+  group-mul_assoc {n} (QuaternionGroup.xa i) (QuaternionGroup.xa j) (QuaternionGroup.xa k) = in_eq (
+      ap QuaternionGroup.xa
+        (e ∙ ap (λ t. i + (ℕ↑ n + k - j) - t) h ∙ sub-zero (i + (ℕ↑ n + k - j))))
+    where
+      h : ℕ↑ {R = ZMod (2 * n)} n + ℕ↑ n ≡ 𝟘
+      h =
+          sym (Nat.cast-add n n)
+          ∙ ap ℕ↑ (omega nat_arith)
+          ∙ CharP.cast-eq-zero (ZMod (2 * n)) (2 * n)
+
+      e : k - (ℕ↑ n + j - i) ≡ i + (ℕ↑ n + k - j) - (ℕ↑ n + ℕ↑ n)
+      e = by_ring (reify terms) tt
+
+  pub group-one-mul : {n : ℕ} (a' : QuaternionGroup n) → mul one a' ≐ a'
+  unfolding mul one
+  group-one-mul a' = in_eq (elim a' as (λ x. mul one x ≡ x) [
+    | QuaternionGroup.a i ↦ ap a-at (zero-add i)
+    | QuaternionGroup.xa i ↦ ap xa-at (sub-zero i)
+  ])
+
+  pub group-mul-one : {n : ℕ} (a' : QuaternionGroup n) → mul a' one ≐ a'
+  unfolding mul one
+  group-mul-one a' = in_eq (elim a' as (λ x. mul x one ≡ x) [
+    | QuaternionGroup.a i ↦ ap a-at (add-zero i)
+    | QuaternionGroup.xa i ↦ ap xa-at (add-zero i)
+  ])
+
+  pub group-inv-mul_cancel : {n : ℕ} (a' : QuaternionGroup n) → mul (inv a') a' ≐ one
+  unfolding inv mul one
+  group-inv-mul_cancel {n} a' = in_eq (elim a' as (λ x. mul (inv x) x ≡ one) [
+    | QuaternionGroup.a i ↦ ap a-at (neg-add_cancel i)
+    | QuaternionGroup.xa i ↦ ap a-at (sub_self (ℕ↑ n + i))
+  ])
+
+  -- The group structure on `QuaternionGroup n`.
+  instance abbrev pub group : {n : ℕ} → Group (QuaternionGroup n)
+  group =
+      Group.of_defaults ⦃oneG = record { one = one }⦄ ⦃mulG = record { mul = mul }⦄ group-mul_assoc
+        group-one-mul group-mul-one ⦃invG = record { inv = inv }⦄ group-inv-mul_cancel
+
+  pub a-mul-a :
+      {n : ℕ} (i j : ZMod (2 * n)) → a-at i * QuaternionGroup.a j ≡ QuaternionGroup.a (i + j)
+  unfolding mul
+  a-mul-a i j = refl
+
+  pub a-mul-xa :
+      {n : ℕ} (i j : ZMod (2 * n)) → a-at i * QuaternionGroup.xa j ≡ QuaternionGroup.xa (j - i)
+  unfolding mul
+  a-mul-xa i j = refl
+
+  pub xa-mul-a :
+      {n : ℕ} (i j : ZMod (2 * n)) → xa-at i * QuaternionGroup.a j ≡ QuaternionGroup.xa (i + j)
+  unfolding mul
+  xa-mul-a i j = refl
+
+  pub xa-mul-xa : {n : ℕ} (i j : ZMod (2 * n))
+      → xa-at i * QuaternionGroup.xa j ≡ QuaternionGroup.a (ℕ↑ n + j - i)
+  unfolding mul
+  xa-mul-xa i j = refl
+
+  pub a-zero : {n : ℕ} → a-at {n = n} 𝟘 ≡ 𝟙
+  unfolding one
+  a-zero = refl
+
+  pub one_def : {n : ℕ} → 𝟙 {α = QuaternionGroup n} ≡ QuaternionGroup.a 𝟘
+  unfolding one
+  one_def = refl
+
+  unfoldable pub fintype_helper : {n : ℕ} → ZMod (2 * n) ⊎ ZMod (2 * n) ≃ QuaternionGroup n
+  fintype_helper {n} = Equiv.mk f g (in_all l) (in_all r)
+    where
+      f : ZMod (2 * n) ⊎ ZMod (2 * n) → QuaternionGroup n
+      f i = elim i [ Sum.inl j ↦ QuaternionGroup.a j | Sum.inr j ↦ QuaternionGroup.xa j ]
+
+      g : QuaternionGroup n → ZMod (2 * n) ⊎ ZMod (2 * n)
+      g i = elim i [ QuaternionGroup.a j ↦ Sum.inl j | QuaternionGroup.xa j ↦ Sum.inr j ]
+
+      l : (x : ZMod (2 * n) ⊎ ZMod (2 * n)) → g (f x) ≐ x
+      l (Sum.inl j) = in_eq refl
+      l (Sum.inr j) = in_eq refl
+
+      r : (x : QuaternionGroup n) → f (g x) ≐ x
+      r (QuaternionGroup.a j) = in_eq refl
+      r (QuaternionGroup.xa j) = in_eq refl
+
+  -- The special case that more or less by definition `QuaternionGroup 0` is isomorphic to the
+  -- infinite dihedral group.
+  unfoldable pub quaternion_group_zero_equiv_dihedral_group_zero :
+      QuaternionGroup 0 ≃* DihedralGroup 0
+  unfolding DihedralGroup.mul mul
+  quaternion_group_zero_equiv_dihedral_group_zero = record {
+    to_equiv = Equiv.mk f g (dec (in_all λ x. in_eq (l x))) (dec (in_all λ x. in_eq (r x)));
+    map_mul'' = m;
   }
-
-pub from IsAddKleinFour use encodes as IsAddKleinFour-encodes, mere as IsAddKleinFour-mere
-
--- A Klein four-group is a group of cardinality four and exponent two.
-pub record IsKleinFour {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ : Type 0 where
-  pub card_four' : Nat.card G ≐ 4
-  pub exponent_two' : Monoid.exponent G ≐ 2
-
-abbrev pub IsKleinFourᵖ {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Ω
-IsKleinFourᵖ G = ⟪ IsKleinFour G ⟫
-
-pub mod IsKleinFour where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-    instance abbrev pub encodes : Enc (IsKleinFour G)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsKleinFour G)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : (card_four : Nat.card G ≐ 4) (exponent_two : Monoid.exponent G ≐ 2) → IsKleinFour G
-    mk card_four exponent_two = record { card_four' = card_four; exponent_two' = exponent_two }
-
-    pub card-four : ⦃i : IsKleinFour G⦄ → Nat.card G ≡ 4
-    card-four ⦃i⦄ = dec i.card_four'
-
-    pub exponent-two : ⦃i : IsKleinFour G⦄ → Monoid.exponent G ≡ 2
-    exponent-two ⦃i⦄ = dec i.exponent_two'
-
-    pub intro : (card_four : Nat.card G ≡ 4) (exponent_two : Monoid.exponent G ≡ 2) → IsKleinFour G
-    intro card_four exponent_two = record {
-      card_four' = in_eq card_four;
-      exponent_two' = in_eq exponent_two;
-    }
-
-pub from IsKleinFour use encodes as IsKleinFour-encodes, mere as IsKleinFour-mere
-
-pub mod Prod where
-  instance pub is_add_klein_four : IsAddKleinFour (ZMod 2 × ZMod 2)
-  is_add_klein_four =
-      IsAddKleinFour.mk (in_eq (rw (Nat.card-eq-Fintype-card, Fintype.card-prod, ZMod.card 2) refl))
-        (in_eq (rw (AddMonoid.exponent-prod, ZMod.exponent 2, Nat.lcm_self) refl))
-
-pub from Prod use is_add_klein_four as Prod-is_add_klein_four
-
-pub mod Additive where
-  instance pub is_add_klein_four {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃kfG : IsKleinFour G⦄ → IsAddKleinFour (Additive G)
-  unfolding AddMonoid.exponent Additive DFunLike.coe Monoid.exponent
-  is_add_klein_four =
-      IsAddKleinFour.mk (in_eq IsKleinFour.card-four) (in_eq IsKleinFour.exponent-two)
-
-pub from Additive use is_add_klein_four as Additive-is_add_klein_four
-
-pub mod Multiplicative where
-  instance pub is_klein_four {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃akfG : IsAddKleinFour G⦄
-      → IsKleinFour (Multiplicative G)
-  unfolding AddMonoid.exponent DFunLike.coe Monoid.exponent Multiplicative
-  is_klein_four =
-      IsKleinFour.mk (in_eq IsAddKleinFour.card-four) (in_eq IsAddKleinFour.exponent-two)
-
-pub from Multiplicative use is_klein_four as Multiplicative-is_klein_four
-
-pub mod IsKleinFour where
-  pub is_mul_commutative {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃kfG : IsKleinFour G⦄ → IsMulCommutative G
-  is_mul_commutative =
-      IsMulCommutative.mk
-        (Std.Commutative.mk λ a b. in_eq (mul_comm_of_exponent-two exponent-two a b))
-
-pub mod IsAddKleinFour where
-  pub is_add_commutative {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃akfG : IsAddKleinFour G⦄ → IsAddCommutative G
-  is_add_commutative =
-      IsAddCommutative.mk
-        (Std.Commutative.mk λ a b. in_eq (add_comm_of_exponent-two exponent-two a b))
-
-pub mod IsKleinFour where
-  -- This instance is in no set of instances: bring it in by name.
-  instance pub finite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃kfG : IsKleinFour G⦄ → Finite G
-  finite = Nat.Finite-of_card-ne-zero λ e. absurd (OfNat.of_nat-ne-zero 4 (sym card-four ∙ e))
-
-pub from IsKleinFour use finite as IsKleinFour-finite
-
-pub mod IsAddKleinFour where
-  -- This instance is in no set of instances: bring it in by name.
-  instance pub finite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃akfG : IsAddKleinFour G⦄ → Finite G
-  finite = Nat.Finite-of_card-ne-zero λ e. absurd (OfNat.of_nat-ne-zero 4 (sym card-four ∙ e))
-
-pub from IsAddKleinFour use finite as IsAddKleinFour-finite
-
-pub mod IsKleinFour where
-  pub card-four' {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃ftG : Fintype G⦄ ⦃kfG : IsKleinFour G⦄
-      → Fintype.card G ≡ 4
-  card-four' = sym Nat.card-eq-Fintype-card ∙ card-four
-
-pub mod IsAddKleinFour where
-  pub card-four' {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃ftG : Fintype G⦄ ⦃akfG : IsAddKleinFour G⦄
-      → Fintype.card G ≡ 4
-  card-four' = sym Nat.card-eq-Fintype-card ∙ card-four
-
-pub mod IsKleinFour where
-  pub not-IsCyclic {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃kfG : IsKleinFour G⦄ → ¬ IsCyclic G
-  not-IsCyclic {G} h =
-      let e : Monoid.exponent G ≡ Nat.card G = IsCyclic.exponent-eq-card ⦃cycα = h⦄ in
-      omega nat_arith
-
-pub mod IsAddKleinFour where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃akfG : IsAddKleinFour G⦄ where
-    pub not-IsAddCyclic : ¬ IsAddCyclic G
-    not-IsAddCyclic h =
-        let e : AddMonoid.exponent G ≡ Nat.card G = IsAddCyclic.exponent-eq-card ⦃acα = h⦄ in
-        omega nat_arith
-
-    pub neg-eq_self : (x : G) → - x ≡ x
-    neg-eq_self x = neg-eq_self_of_exponent-two exponent-two x
-
-pub mod IsKleinFour where
-  pub inv-eq_self {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃kfG : IsKleinFour G⦄ (x : G) → x ⁻¹ ≡ x
-  inv-eq_self x = inv-eq_self_of_exponent-two exponent-two x
-
-pub mod IsAddKleinFour where
-  pub add_self {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃akfG : IsAddKleinFour G⦄ (x : G) → x + x ≡ 𝟘
-  add_self x = add-eq-zero_iff_eq-neg.1 (sym (neg-eq_self x))
-
-pub mod IsKleinFour where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃kfG : IsKleinFour G⦄ where
-    pub mul_self : (x : G) → x * x ≡ 𝟙
-    mul_self x = mul-eq-one_iff_eq-inv.1 (sym (inv-eq_self x))
-
-    pub eq-Finset-univ :
-        ⦃ftG : Fintype G⦄ ⦃dG : DecidableEq G⦄ {x y : G} (hx : x ≢ 𝟙) (hy : y ≢ 𝟙) (hxy : x ≢ y)
-        → ｛ x * y ， x ， y ， 𝟙 ｝ᶠ ≡ Finset.univ
-    eq-Finset-univ {x} {y} hx hy hxy = Finset.eq-univ_of_card _ (
-        rw (Finset.card-insert_of_not_mem n3, Finset.card-insert_of_not_mem n2,
-          Finset.card-insert_of_not_mem n1, Finset.card-singleton 𝟙, card-four'))
-      where
-        n1 : y ∉ ｛◌｝ᶠ {α = G} 𝟙
-        n1 = λ m. hy (Finset.mem-singleton.0 m)
-
-        n2 : x ∉ ｛ y ， 𝟙 ｝ᶠ
-        n2 = λ m. or_elim (Finset.mem-insert.0 m) hxy λ m'. hx (Finset.mem-singleton.0 m')
-
-        n3 : x * y ∉ ｛ x ， y ， 𝟙 ｝ᶠ
-        n3 = λ m.
-            or_elim (Finset.mem-insert.0 m) (λ e. hy (mul-eq_left.0 e))
-              λ m'.
-                or_elim (Finset.mem-insert.0 m') (λ e. hx (mul-eq_right.0 e))
-                  λ m''. hxy (mul-eq-one_iff_eq-inv.0 (Finset.mem-singleton.0 m'') ∙ inv-eq_self y)
-
-pub mod IsAddKleinFour where
-  pub eq-Finset-univ {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃akfG : IsAddKleinFour G⦄ ⦃ftG : Fintype G⦄
-      ⦃dG : DecidableEq G⦄ {x y : G} (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hxy : x ≢ y)
-      → ｛ x + y ， x ， y ， 𝟘 ｝ᶠ ≡ Finset.univ
-  eq-Finset-univ {G} {x} {y} hx hy hxy = Finset.eq-univ_of_card _ (
-      rw (Finset.card-insert_of_not_mem n3, Finset.card-insert_of_not_mem n2,
-        Finset.card-insert_of_not_mem n1, Finset.card-singleton 𝟘, card-four'))
     where
-      n1 : y ∉ ｛◌｝ᶠ {α = G} 𝟘
-      n1 = λ m. hy (Finset.mem-singleton.0 m)
+      f : QuaternionGroup 0 → DihedralGroup 0
+      f x = elim x [
+        | QuaternionGroup.a j ↦ DihedralGroup.r j
+        | QuaternionGroup.xa j ↦ DihedralGroup.sr j
+      ]
 
-      n2 : x ∉ ｛ y ， 𝟘 ｝ᶠ
-      n2 = λ m. or_elim (Finset.mem-insert.0 m) hxy λ m'. hx (Finset.mem-singleton.0 m')
+      g : DihedralGroup 0 → QuaternionGroup 0
+      g x = elim x [
+        | DihedralGroup.r j ↦ QuaternionGroup.a j
+        | DihedralGroup.sr j ↦ QuaternionGroup.xa j
+      ]
 
-      n3 : x + y ∉ ｛ x ， y ， 𝟘 ｝ᶠ
-      n3 = λ m.
-          or_elim (Finset.mem-insert.0 m) (λ e. hy (add-eq_left.0 e))
-            λ m'.
-              or_elim (Finset.mem-insert.0 m') (λ e. hx (add-eq_right.0 e))
-                λ m''. hxy (add-eq-zero_iff_eq-neg.0 (Finset.mem-singleton.0 m'') ∙ neg-eq_self y)
+      l : (x : QuaternionGroup 0) → g (f x) ≡ x
+      l (QuaternionGroup.a _) = refl
+      l (QuaternionGroup.xa _) = refl
 
-pub mod IsKleinFour where
-  pub eq-mul_of_ne_all {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃kfG : IsKleinFour G⦄ {x y z : G} (hx : x ≢ 𝟙)
-      (hy : y ≢ 𝟙) (hxy : x ≢ y) (hz : z ≢ 𝟙) (hzx : z ≢ x) (hzy : z ≢ y)
-      → z ≡ x * y
-  eq-mul_of_ne_all {G} {x} {y} {z} hx hy hxy hz hzx hzy =
-      go ⦃fG = Fintype.of_finite G⦄ ⦃dG = classical_eq⦄
+      r : (x : DihedralGroup 0) → f (g x) ≡ x
+      r (DihedralGroup.r _) = refl
+      r (DihedralGroup.sr _) = refl
+
+      m : (x y : QuaternionGroup 0) → f (x * y) ≐ f x * f y
+      m (QuaternionGroup.a _) (QuaternionGroup.a _) = in_eq refl
+      m (QuaternionGroup.a _) (QuaternionGroup.xa _) = in_eq refl
+      m (QuaternionGroup.xa _) (QuaternionGroup.a _) = in_eq refl
+      m (QuaternionGroup.xa _) (QuaternionGroup.xa _) = in_eq (simp (zero-add {M = ZMod 0} _))
+
+  -- If `0 < n`, then `QuaternionGroup n` is a finite group.
+  instance abbrev pub fintype : {n : ℕ} ⦃nzn : NeZero n⦄ → Fintype (QuaternionGroup n)
+  fintype {n} =
+      let instance inzn = ne_zero_nat_hmul {n = 2} {m = n} in
+      Fintype.of_equiv (ZMod (2 * n) ⊎ ZMod (2 * n)) fintype_helper
+
+  instance pub nontrivial : {n : ℕ} → Nontrivial (QuaternionGroup n)
+  nontrivial {n} = Nontrivial.intro (
+      ∣ (QuaternionGroup.a 𝟘,
+        ∣ (QuaternionGroup.xa 𝟘, λ e. out_false (no_confusion_of_nat idx e)) ∣₁) ∣₁)
     where
-      go : ⦃fG : Fintype G⦄ ⦃dG : DecidableEq G⦄ → z ≡ x * y
-      go =
-          let m0 : z ∈ ｛ x * y ， x ， y ， 𝟙 ｝ᶠ = rw (eq-Finset-univ hx hy hxy) (Finset.mem-univ z) in
-          Finset.eq_of_mem-insert_of_not_mem m0 λ m.
-            or_elim (Finset.mem-insert.0 m) hzx
-              λ m'. or_elim (Finset.mem-insert.0 m') hzy λ m''. hz (Finset.mem-singleton.0 m'')
+      idx : QuaternionGroup n → ℕ
+      idx (QuaternionGroup.a _) = 0
+      idx (QuaternionGroup.xa _) = 1
 
-pub mod IsAddKleinFour where
-  pub eq-add_of_ne_all {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃akfG : IsAddKleinFour G⦄ {x y z : G}
-      (hx : x ≢ 𝟘) (hy : y ≢ 𝟘) (hxy : x ≢ y) (hz : z ≢ 𝟘) (hzx : z ≢ x) (hzy : z ≢ y)
-      → z ≡ x + y
-  eq-add_of_ne_all {G} {x} {y} {z} hx hy hxy hz hzx hzy =
-      go ⦃fG = Fintype.of_finite G⦄ ⦃dG = classical_eq⦄
+  -- If `0 < n`, then `QuaternionGroup n` has 4n elements.
+  pub card : {n : ℕ} ⦃nzn : NeZero n⦄ → Fintype.card (QuaternionGroup n) ≡ 4 * n
+  card {n} =
+      let instance i = ne_zero_nat_hmul {n = 2} {m = n} in
+      rw (← (Fintype.card-eq).1 (Nonempty.intro fintype_helper), Fintype.card-sum, ZMod.card,
+          two-mul n)
+        (omega nat_arith)
+
+  pub a-one-pow : {n : ℕ} (k : ℕ) → a-at {n = n} 𝟙 ^ k ≡ QuaternionGroup.a (ℕ↑ k)
+  unfolding one npow_rec
+  a-one-pow zero = rw Nat.cast-zero
+  a-one-pow (suc k) = rw (pow-succ _ k, a-one-pow k, a-mul-a, ← Nat.cast-one, ← Nat.cast-add)
+
+  pub a-one-pow-n : {n : ℕ} → a-at {n = n} 𝟙 ^ (2 * n) ≡ 𝟙
+  a-one-pow-n {n} = rw (a-one-pow (2 * n), CharP.cast-eq-zero (ZMod (2 * n)) (2 * n), a-zero)
+
+  pub xa-sq : {n : ℕ} (i : ZMod (2 * n)) → xa-at i ^ₙ 2 ≡ QuaternionGroup.a (ℕ↑ n)
+  unfolding mul
+  xa-sq i = rw (sq _, add-sub_cancel_right)
+
+  pub xa-pow-four : {n : ℕ} (i : ZMod (2 * n)) → xa-at i ^ₙ 4 ≡ 𝟙
+  xa-pow-four {n} i =
+      let e : n + n ≡ 2 * n = omega nat_arith in
+      rw (pow-succ {M = QuaternionGroup n} _ 3, pow-succ {M = QuaternionGroup n} _ 2, xa-sq i,
+        a-mul-xa, xa-mul-xa, add-sub_assoc {G = ZMod (2 * n)}, sub-sub_cancel {G = ZMod (2 * n)},
+        ← Nat.cast-add {R = ZMod (2 * n)}, e, CharP.cast-eq-zero (ZMod (2 * n)) (2 * n), a-zero)
+
+  -- If `0 < n`, then `xa i` has order 4.
+  pub order_of-xa : {n : ℕ} ⦃nzn : NeZero n⦄ (i : ZMod (2 * n)) → order_of (xa-at i) ≡ 4
+  unfolding Nat.pow
+  order_of-xa {n} i =
+      order_of-eq-Prime-pow {n = 1} ⦃hp = Fact.mk (enc Nat.Prime.two)⦄
+        (λ h.
+          let e : QuaternionGroup.a (ℕ↑ n) ≡ QuaternionGroup.a 𝟘 = sym (xa-sq i) ∙ h ∙ sym a-zero in
+          let v0 : ZMod.val (ℕ↑ n) ≡ ZMod.val 𝟘 = ap (λ q. ZMod.val (get q)) e in
+          let v : n % (2 * n) ≡ 0 = rw (ZMod.val-nat_cast (2 * n) n, ZMod.val-zero) at v0 in
+          let w0 : n % (2 * n) / n ≡ 0 / n = ap (λ m. m / n) v in
+          let w : 1 ≡ 0 =
+            rw (Nat.mod-mul_left_div_self n n 2, Nat.div_self (NeZero.pos n), Nat.zero-div) at w0 in
+          out_false (no_confusion_of_nat (λ m. m) w))
+        (xa-pow-four i)
     where
-      go : ⦃fG : Fintype G⦄ ⦃dG : DecidableEq G⦄ → z ≡ x + y
-      go =
-          let m0 : z ∈ ｛ x + y ， x ， y ， 𝟘 ｝ᶠ = rw (eq-Finset-univ hx hy hxy) (Finset.mem-univ z) in
-          Finset.eq_of_mem-insert_of_not_mem m0 λ m.
-            or_elim (Finset.mem-insert.0 m) hzx
-              λ m'. or_elim (Finset.mem-insert.0 m') hzy λ m''. hz (Finset.mem-singleton.0 m'')
+      get : QuaternionGroup n → ZMod (2 * n)
+      get (QuaternionGroup.a x) = x
+      get (QuaternionGroup.xa x) = x
 
-pub mod IsKleinFour where
-  -- An equivalence between an `IsKleinFour` group `G₁` and a group `G₂` of exponent two which sends
-  -- the identity `𝟙` of `G₁` to the identity `𝟙` of `G₂` is in fact an isomorphism.
-  unfoldable pub mul_equiv' {ℓ κ} :
-      {G₁ : Type ℓ} ⦃cG₁ : Coded G₁⦄ {G₂ : Type κ} ⦃cG₂ : Coded G₂⦄ ⦃gG₁ : Group G₁⦄
-      ⦃gG₂ : Group G₂⦄ ⦃kfG₁ : IsKleinFour G₁⦄ (e : G₁ ≃ G₂) (he : ⟦ e ⟧ 𝟙 ≐ 𝟙)
-      (h : Monoid.exponent G₂ ≐ 2)
-      → G₁ ≃* G₂
-  mul_equiv' {G₁} {G₂} e he h = record {
-    to_equiv = e;
-    map_mul'' =
-        unfold DFunLike.coe in
-        λ x y.
-          let instance i = Fintype.of_finite G₁ in
-          let instance j = Fintype.of_equiv G₁ e in
-          let instance k = classical_eq {α = G₁} in
-          let instance l = classical_eq {α = G₂} in
-          by_em (x ≡ 𝟙) (λ p. in_eq (simp (p, one-mul {M = G₁} _, out_eq he, one-mul {M = G₂} _)))
-            λ p.
-              by_em (y ≡ 𝟙)
-                (λ q. in_eq (simp (q, mul-one {M = G₁} _, out_eq he, mul-one {M = G₂} _)))
-                λ q.
-                  by_em (x ≡ y)
-                    (λ r. in_eq (
-                      simp (r, mul_self y, out_eq he, ← pow-two (⟦ e ⟧ y),
-                        let a : ⟦ e ⟧ y ^ₙ 2 ≡ 𝟙 =
-                            rw (← out_eq h) (Monoid.pow-exponent-eq-one (⟦ e ⟧ y)) in
-                          a)))
-                    λ r.
-                      let n = Equiv.injective e in
-                      let m =
-                        simp (Finset.map-insert {α = G₁} {β = G₂} _, Finset.map-singleton,
-                            out_eq he, Finset.map-univ-equiv)
-                          at (ap (Finset.map (Equiv.to_embedding e)) (eq-Finset-univ p q r)) in
-                      in_eq (sym (
-                        Finset.eq_of_mem-insert_of_not_mem {s = ｛ ⟦ e ⟧ x ， ⟦ e ⟧ y ， 𝟙 ｝ᶠ}
-                          (rw m (Finset.mem-univ (⟦ e ⟧ x * ⟦ e ⟧ y)))
-                          (simp (Finset.mem-insert {α = G₂} {s = _}, mul-eq_left, mul-eq_right,
-                              Finset.mem-singleton, not-or, ∨_congr)
-                            (simp (Set.mem-insert_iff, mul-eq_left, mul-eq_right,
-                                Set.mem-singleton_iff, not-or, ∨_congr)
-                              at
-                              (mul-not_mem_of_exponent-two (dec h)
-                                (rw (out_eq he) at ((Injective.ne_iff n).1 p))
-                                (rw (out_eq he) at ((Injective.ne_iff n).1 q))
-                                ((Injective.ne_iff n).1 r))))));
-  }
+  -- In the special case `n ≡ 1`, `QuaternionGroup 1` is a cyclic group (of order `4`).
+  pub QuaternionGroup-one-IsCyclic : IsCyclic (QuaternionGroup 1)
+  QuaternionGroup-one-IsCyclic =
+      IsCyclic.of_order_of-eq-card (QuaternionGroup.xa 𝟘)
+        (rw (Nat.card-eq-Fintype-card, card) (order_of-xa 𝟘))
 
-pub mod IsAddKleinFour where
-  -- An equivalence between an `IsAddKleinFour` group `G₁` and a group `G₂` of exponent two which
-  -- sends the zero `𝟘` of `G₁` to the zero `𝟘` of `G₂` is in fact an isomorphism.
-  unfoldable pub add_equiv' {ℓ κ} :
-      {G₁ : Type ℓ} ⦃cG₁ : Coded G₁⦄ {G₂ : Type κ} ⦃cG₂ : Coded G₂⦄ ⦃gG₁ : AddGroup G₁⦄
-      ⦃gG₂ : AddGroup G₂⦄ ⦃akfG₁ : IsAddKleinFour G₁⦄ (e : G₁ ≃ G₂) (he : ⟦ e ⟧ 𝟘 ≐ 𝟘)
-      (h : AddMonoid.exponent G₂ ≐ 2)
-      → G₁ ≃+ G₂
-  add_equiv' {G₁} {G₂} e he h = record {
-    to_equiv = e;
-    map_add'' =
-        unfold DFunLike.coe in
-        let instance a = Fintype.of_finite G₁ in
-        let instance b = Fintype.of_equiv G₁ e in
-        let instance c = classical_eq {α = G₁} in
-        let instance d = classical_eq {α = G₂} in
-        let z = out_eq he in
-        let q = Equiv.injective e in
-        λ x y.
-          by_em (x ≡ 𝟘) (λ hx. in_eq (simp (hx, zero-add {M = G₁} _, z, zero-add {M = G₂} _)))
-            λ hx.
-              by_em (y ≡ 𝟘) (λ hy. in_eq (simp (hy, add-zero {M = G₁} _, z, add-zero {M = G₂} _)))
-                λ hy.
-                  by_em (x ≡ y)
-                    (λ p. in_eq (
-                      simp (p, add_self y, z, ← two-nsmul (⟦ e ⟧ y),
-                        let a : ℕ# 2 • ⟦ e ⟧ y ≡ 𝟘 =
-                            rw (← out_eq h) (AddMonoid.exponent-nsmul-eq-zero (⟦ e ⟧ y)) in
-                          a)))
-                    λ p. in_eq (sym (
-                        Finset.eq_of_mem-insert_of_not_mem {s = ｛ ⟦ e ⟧ x ， ⟦ e ⟧ y ， 𝟘 ｝ᶠ}
-                          (rw
-                            (simp (Finset.map-insert {α = G₁} {β = G₂} _, Finset.map-singleton, z,
-                                Finset.map-univ-equiv)
-                              at (ap (Finset.map (Equiv.to_embedding e)) (eq-Finset-univ hx hy p)))
-                            (Finset.mem-univ (⟦ e ⟧ x + ⟦ e ⟧ y)))
-                          (simp (Finset.mem-insert {α = G₂} {s = _}, add-eq_left, add-eq_right,
-                              Finset.mem-singleton, not-or, ∨_congr)
-                            (simp (Set.mem-insert_iff, add-eq_left, add-eq_right,
-                                Set.mem-singleton_iff, not-or, ∨_congr)
-                              at
-                              (add-not_mem_of_exponent-two (dec h)
-                                (rw z at (simp (← Injective.ne_iff q) at hx))
-                                (rw z at (simp (← Injective.ne_iff q) at hy))
-                                (simp (← Injective.ne_iff q) at p))))));
-  }
-
-pub mod IsKleinFour where
-  -- Any two `IsKleinFour` groups are isomorphic via any equivalence which sends the identity of one
-  -- group to the identity of the other.
-  abbrev pub mul_equiv {ℓ κ} :
-      {G₁ : Type ℓ} ⦃cG₁ : Coded G₁⦄ {G₂ : Type κ} ⦃cG₂ : Coded G₂⦄ ⦃gG₁ : Group G₁⦄
-      ⦃gG₂ : Group G₂⦄ ⦃kfG₁ : IsKleinFour G₁⦄ ⦃kfG₂ : IsKleinFour G₂⦄ (e : G₁ ≃ G₂)
-      (he : ⟦ e ⟧ 𝟙 ≐ 𝟙)
-      → G₁ ≃* G₂
-  mul_equiv e he = mul_equiv' e he (in_eq exponent-two)
-
-pub mod IsAddKleinFour where
-  -- Any two `IsAddKleinFour` groups are isomorphic via any
-  -- equivalence which sends the identity of one group to the identity of the other.
-  abbrev pub add_equiv {ℓ κ} :
-      {G₁ : Type ℓ} ⦃cG₁ : Coded G₁⦄ {G₂ : Type κ} ⦃cG₂ : Coded G₂⦄ ⦃gG₁ : AddGroup G₁⦄
-      ⦃gG₂ : AddGroup G₂⦄ ⦃akfG₁ : IsAddKleinFour G₁⦄ ⦃akfG₂ : IsAddKleinFour G₂⦄ (e : G₁ ≃ G₂)
-      (he : ⟦ e ⟧ 𝟘 ≐ 𝟘)
-      → G₁ ≃+ G₂
-  add_equiv e he = add_equiv' e he (in_eq exponent-two)
-
-pub mod IsKleinFour where
-  -- Any two `IsKleinFour` groups are isomorphic.
-  pub Nonempty-MulEquiv {ℓ κ} :
-      {G₁ : Type ℓ} ⦃cG₁ : Coded G₁⦄ {G₂ : Type κ} ⦃cG₂ : Coded G₂⦄ ⦃gG₁ : Group G₁⦄
-      ⦃gG₂ : Group G₂⦄ ⦃kfG₁ : IsKleinFour G₁⦄ ⦃kfG₂ : IsKleinFour G₂⦄
-      → Nonempty (G₁ ≃* G₂)
-  Nonempty-MulEquiv {G₁} {G₂} =
-      go ⦃f1 = Fintype.of_finite G₁⦄ ⦃f2 = Fintype.of_finite G₂⦄ ⦃d = classical_eq⦄
+  -- If `0 < n`, then `a 𝟙` has order `2 * n`.
+  pub order_of-a-one : {n : ℕ} → order_of (a-at {n = n} 𝟙) ≡ 2 * n
+  unfolding one
+  order_of-a-one {n} =
+      or_elim (eq-zero-or-NeZero n)
+        (λ h. rw h (
+          order_of-eq-zero_iff'.1 λ m hm.
+            rw a-one-pow
+              let inj : a-at (ℕ↑ m) ≡ a-at 𝟘 → ℕ↑ m ≡ 𝟘 = ap pr in
+                mt inj
+                  let this : CharZero (ZMod (2 * 0)) = ZMod.char_zero in
+                    simp Nat.cast-eq-zero (ne_of_gt hm)))
+        λ hn.
+          let instance i = fintype ⦃nzn = hn⦄ in
+          let s = a-at 𝟙 in
+          Or.resolve_left
+            (lt-or-eq_of_le (
+              Nat.le_of_dvd (NeZero.pos (2 * n) ⦃nza = ne_zero_nat_hmul ⦃hm = hn⦄⦄)
+                (order_of-dvd_of_pow-eq-one {x = s} a-one-pow-n)))
+            λ h.
+              let e : ℕ↑ (order_of s) ≡ 𝟘 {α = ZMod (2 * n)} =
+                cc only (rw a-one-pow at (pow-order_of-eq-one s)) in
+              ne_of_lt (order_of-pos s) (
+                sym
+                  (rw (ZMod.val-nat_cast, Nat.mod-eq_of_lt h) at (simp (← ZMod.val-eq-zero) at e)))
     where
-      go : ⦃f1 : Fintype G₁⦄ ⦃f2 : Fintype G₂⦄ ⦃d : DecidableEq G₁⦄ → Nonempty (G₁ ≃* G₂)
-      go = Nonempty.intro (
-          mul_equiv
-            (Equiv.set_value (Fintype.equiv_of_card_eq (in_eq (card-four' ∙ sym card-four'))) 𝟙 𝟙)
-            (in_eq (Equiv.set_value-eq _ 𝟙 𝟙)))
+      pr : QuaternionGroup 0 → ZMod (2 * 0)
+      pr (QuaternionGroup.a j) = j
+      pr (QuaternionGroup.xa j) = j
 
-pub mod IsAddKleinFour where
-  -- Any two `IsAddKleinFour` groups are isomorphic.
-  pub Nonempty-AddEquiv {ℓ κ} :
-      {G₁ : Type ℓ} ⦃cG₁ : Coded G₁⦄ {G₂ : Type κ} ⦃cG₂ : Coded G₂⦄ ⦃gG₁ : AddGroup G₁⦄
-      ⦃gG₂ : AddGroup G₂⦄ ⦃akfG₁ : IsAddKleinFour G₁⦄ ⦃akfG₂ : IsAddKleinFour G₂⦄
-      → Nonempty (G₁ ≃+ G₂)
-  Nonempty-AddEquiv {G₁} {G₂} =
-      go ⦃f1 = Fintype.of_finite G₁⦄ ⦃f2 = Fintype.of_finite G₂⦄ ⦃d = classical_eq⦄
-    where
-      go : ⦃f1 : Fintype G₁⦄ ⦃f2 : Fintype G₂⦄ ⦃d : DecidableEq G₁⦄ → Nonempty (G₁ ≃+ G₂)
-      go = Nonempty.intro (
-          add_equiv
-            (Equiv.set_value (Fintype.equiv_of_card_eq (in_eq (card-four' ∙ sym card-four'))) 𝟘 𝟘)
-            (in_eq (Equiv.set_value-eq _ 𝟘 𝟘)))
+  -- If `0 < n`, then `a i` has order `(2 * n) / gcd (2 * n) i`.
+  pub order_of-a : {n : ℕ} ⦃nzn : NeZero n⦄ (i : ZMod (2 * n))
+      → order_of (a-at i) ≡ 2 * n / Nat.gcd (2 * n) (ZMod.val i)
+  order_of-a {n} i =
+      let e : a-at i ≡ a-at 𝟙 ^ ZMod.val i = sym (
+        a-one-pow (ZMod.val i)
+        ∙ ap QuaternionGroup.a (ZMod.nat_cast-ZMod-val ⦃nzn = ne_zero_nat_hmul {n = 2}⦄ i)) in
+      rw (e, order_of-pow, order_of-a-one) refl
+
+  pub exponent : {n : ℕ} → Monoid.exponent (QuaternionGroup n) ≡ 2 * lcm n 2
+  unfolding ◌∣ᵖ◌
+  exponent {n} =
+      rw (← normalize-eq (ℕ# 2), ← lcm-mul_left {α = ℕ} _, normalize-eq (ℕ# 2))
+        (or_elim (eq-zero-or-NeZero n)
+          (λ h. rw h (
+            simp (lcm-zero_left {α = ℕ} _)
+              (Monoid.exponent-eq-zero_of_order-zero (order_of-a-one {n = 0}))))
+          λ hn.
+            Nat.dvd_antisymm
+              (Monoid.exponent-dvd_of_forall_pow-eq-one (elim [
+                | QuaternionGroup.a m ↦ (order_of-dvd_iff_pow-eq-one {G = QuaternionGroup n}).0 (
+                    rw (order_of-a ⦃nzn = hn⦄) (
+                      Nat.dvd_trans {b = 2 * n}
+                        (in_ex (gcd (2 * n) (ZMod.val m)) (
+                          in_eq (sym (Nat.div-mul_cancel (Nat.gcd-dvd_left (2 * n) (ZMod.val m))))))
+                        (dvd-lcm_left (2 * n) 4)))
+                | QuaternionGroup.xa _ ↦
+                    (order_of-dvd_iff_pow-eq-one {G = QuaternionGroup n}).0
+                      (rw (order_of-xa ⦃nzn = hn⦄) (dvd-lcm_right (2 * n) 4))
+              ]))
+              (lcm-dvd (rw order_of-a-one at (Monoid.order-dvd-exponent (a-at {n = n} 𝟙)))
+                (rw (order_of-xa ⦃nzn = hn⦄ 𝟘) at (Monoid.order-dvd-exponent (xa-at {n = n} 𝟘)))))
+
+pub from QuaternionGroup use
+    coded as QuaternionGroup-coded, decidable_eq as QuaternionGroup-decidable_eq,
+    inhabited as QuaternionGroup-inhabited, group as QuaternionGroup-group,
+    fintype as QuaternionGroup-fintype, nontrivial as QuaternionGroup-nontrivial
 
 -- ── rulesets
-pub ruleset simps = (IsKleinFour.card-four, IsKleinFour.exponent-two, IsKleinFour.card-four',
-    IsAddKleinFour.exponent-two, IsAddKleinFour.card-four, IsAddKleinFour.card-four')
+pub ruleset simps = (QuaternionGroup.a-mul-a, QuaternionGroup.a-mul-xa, QuaternionGroup.xa-sq,
+    QuaternionGroup.a-zero, QuaternionGroup.xa-pow-four, QuaternionGroup.order_of-xa,
+    QuaternionGroup.xa-mul-a, QuaternionGroup.a-one-pow, QuaternionGroup.order_of-a-one,
+    QuaternionGroup.xa-mul-xa)

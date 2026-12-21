@@ -1,34 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `StrictAntiOn`.
+-- What the library has under `StrictConcaveOn`.
 
-pub from mathlib.Algebra.Order.Group.Unbundled.Basic.StrictAntiOn use inv, neg
-pub from mathlib.Algebra.Order.GroupWithZero.Basic.StrictAntiOn use inv-pos
-pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.StrictAntiOn use
-    add, add-const, add_antitone, const-add, const-mul', mul', mul-const', mul_antitone'
-pub from mathlib.Algebra.Order.SuccPred.Basic.StrictAntiOn use of_add-one-lt, of_lt-sub-one
-pub from mathlib.Analysis.Calculus.Deriv.MeanValue.StrictAntiOn use
-    of_HasDerivWithinAt-neg, of_deriv-neg
-pub from mathlib.Analysis.Convex.Deriv.StrictAntiOn use StrictConcaveOn-of_deriv
-pub from mathlib.Data.Set.Monotone.StrictAntiOn use
-    congr, insert_iff, insert_iff_of_forall_ge, insert_iff_of_forall_le, mono, strict_anti
-pub from mathlib.LinearAlgebra.AffineSpace.Slope.StrictAntiOn use slope-neg
-pub from mathlib.Order.Interval.Set.Image.StrictAntiOn use
-    MapsTo-Ico, MapsTo-Iio, MapsTo-Ioc, MapsTo-Ioi, MapsTo-Ioo, image-Ico-subset, image-Iio-subset,
-    image-Ioc-subset, image-Ioi-subset, image-Ioo-subset
-pub from mathlib.Order.Interval.Set.Monotone.StrictAntiOn use Ici_of_lt-pred, Iic_of_succ-lt
-pub from mathlib.Order.Monotone.Basic.StrictAntiOn use
-    cmp-map-eq, comp-of_dual_iff, compares, dual, dual_iff, dual_left, dual_right, eq_iff_eq,
-    inj_on, le_iff_ge, lt_iff_gt, to_dual-comp_iff
-pub from mathlib.Order.Monotone.Defs use StrictAntiOn
-pub from mathlib.Order.Monotone.Defs.StrictAntiOn use
-    antitone_on, comp, comp-StrictMonoOn, decidable, fold, «unfold», univ
-pub from mathlib.Order.Monotone.Monovary.StrictAntiOn use trans_AntivaryOn, trans_MonovaryOn
-pub from mathlib.Order.Monotone.Union.StrictAntiOn use Iic-union-Ici, union
-pub from mathlib.Order.SuccPred.Archimedean.StrictAntiOn use of_lt-pred, of_succ-lt
-
--- ── rulesets
-pub ruleset simps = (mathlib.Order.Monotone.Basic.StrictAntiOn.comp-of_dual_iff,
-    mathlib.Order.Monotone.Basic.StrictAntiOn.to_dual-comp_iff,
-    mathlib.Order.Monotone.Defs.StrictAntiOn.univ)
+pub from mathlib.Analysis.Convex.Deriv.StrictConcaveOn use
+    StrictAntiOn-deriv, StrictAntiOn-deriv_within, deriv-lt-slope, deriv_within-lt-slope,
+    left_deriv-lt-slope, lt-slope_of_HasDerivAt, lt-slope_of_HasDerivWithinAt,
+    lt-slope_of_HasDerivWithinAt-Iio, of_deriv2-neg, of_deriv2-neg', slope-lt-deriv,
+    slope-lt-deriv_within, slope-lt-right_deriv, slope-lt_of_HasDerivAt,
+    slope-lt_of_HasDerivWithinAt, slope-lt_of_HasDerivWithinAt-Ioi, univ_of_deriv2-neg
+pub from mathlib.Analysis.Convex.Function use StrictConcaveOn
+pub from mathlib.Analysis.Convex.Function.StrictConcaveOn use
+    Convex-gt, add, add-ConcaveOn, add-const, comp, comp-ConcaveOn, comp-ConvexOn,
+    comp-StrictConvexOn, concave_on, congr, dual, eq_of_IsMaxOn, fold, iff_div, inf,
+    lt_on_open_segment, lt_on_open_segment', neg, sub, sub-ConvexOn, subset, translate_left,
+    translate_right, «unfold»
+pub from mathlib.Analysis.Convex.Integral.StrictConcaveOn use ae-eq-const-or-lt-map-average
+pub from mathlib.Analysis.Convex.Jensen.StrictConcaveOn use
+    eq_of_map-sum-eq, lt-map-sum, lt-map-sum_iff_of_nonneg, lt-map-sum_iff_of_nonneg',
+    lt-map-sum_iff_of_pos, lt-map-sum_iff_of_pos', map-sum-eq_iff, map-sum-eq_iff',
+    map-sum-eq_iff_of_nonneg, map-sum-eq_iff_of_pos
+pub from mathlib.Analysis.Convex.Slope.StrictConcaveOn use
+    iff_slope-StrictAnti_adjacent, of_slope-StrictAnti_adjacent, secant_StrictMono,
+    slope_anti_adjacent
+pub from mathlib.Analysis.Convex.SpecificFunctions.Basic.StrictConcaveOn use log-Iio, log-Ioi
+pub from mathlib.Analysis.Convex.SpecificFunctions.Deriv.StrictConcaveOn use
+    cos-Icc, sin-Icc, sqrt-mul-log-Ioi

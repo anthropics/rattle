@@ -1,206 +1,144 @@
 // Modified by Anthropic, 2026-12-14
 
-//! Division and multiples. No division overflows, so its forms agree.
+//! Adding and subtracting a signed number.
 
 use super::each_unsigned;
+use crate::intrinsics::{truncating_cast, wrapping_add, wrapping_sub};
 
-macro_rules! dividing {
+macro_rules! mixed {
     ($($T:ident, $Signed:ident, $at:path, $least:literal, $width:expr, $half:expr;)*) => {$(
         impl $T {
             #[inline]
-            pub const fn checked_div(self, other: $T) -> Option<$T>
-                ensures { specs.int.SomeIf result (0 < other) (self / other) }
+            pub const fn cast_signed(self) -> $Signed
+                ensures { $at usize_bits λ bits. result ≡ specs.int.signed bits self }
             {
-                if other == 0 { None } else { Some(self.over(other)) }
+                truncating_cast(self)
             }
 
             #[inline]
-            pub const fn checked_rem(self, other: $T) -> Option<$T>
-                ensures { specs.int.SomeIf result (0 < other) (self % other) }
+            pub const fn wrapping_add_signed(self, other: $Signed) -> $T
+                ensures { $at usize_bits λ bits. result ≡ (self + specs.int.unsigned bits other) % 2 ^ bits }
             {
-                if other == 0 { None } else { Some(self.left_over(other)) }
+                wrapping_add(self, truncating_cast(other))
             }
 
             #[inline]
-            pub const fn checked_div_euclid(self, other: $T) -> Option<$T>
-                ensures { specs.int.SomeIf result (0 < other) (self / other) }
-            {
-                self.checked_div(other)
-            }
-
-            #[inline]
-            pub const fn checked_rem_euclid(self, other: $T) -> Option<$T>
-                ensures { specs.int.SomeIf result (0 < other) (self % other) }
-            {
-                self.checked_rem(other)
-            }
-
-            // ---- These panic if the divisor is 0.
-
-            #[inline]
-            pub const fn div_euclid(self, other: $T) -> $T
-                ensures value { result ≡ self / other }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                if other == 0 {
-                    crate::panicking::abort("attempt to divide by zero");
+            pub const fn overflowing_add_signed(self, other: $Signed) -> ($T, bool)
+                ensures value { $at usize_bits λ bits. result.0 ≡ (self + specs.int.unsigned bits other) % 2 ^ bits }
+                ensures overflow {
+                    $at usize_bits λ bits. specs.int.FalseIf result.1 (specs.unsigned.Fits (2 ^ bits) (pos self +ℤ other))
                 }
-                self.over(other)
+            {
+                let wrapped = wrapping_add(self, truncating_cast(other));
+                (wrapped, (wrapped < self) != (other < 0))
             }
 
             #[inline]
-            pub const fn rem_euclid(self, other: $T) -> $T
-                ensures value { result ≡ self % other }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                if other == 0 {
-                    crate::panicking::abort("attempt to calculate the remainder with a divisor of zero");
-                }
-                self.left_over(other)
-            }
-
-            #[inline]
-            pub const fn div_ceil(self, other: $T) -> $T
-                ensures value { result ≡ specs.unsigned.div_ceil self other }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                let quotient = self.div_euclid(other);
-                if quotient * other == self { quotient } else { quotient + 1 }
-            }
-
-            #[inline]
-            pub const fn wrapping_div(self, other: $T) -> $T
-                ensures value { result ≡ self / other }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                self.div_euclid(other)
-            }
-
-            #[inline]
-            pub const fn wrapping_rem(self, other: $T) -> $T
-                ensures value { result ≡ self % other }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                self.rem_euclid(other)
-            }
-
-            #[inline]
-            pub const fn saturating_div(self, other: $T) -> $T
-                ensures value { result ≡ self / other }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                self.div_euclid(other)
-            }
-
-            #[inline]
-            pub const fn strict_div(self, other: $T) -> $T
-                ensures value { result ≡ self / other }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                self.div_euclid(other)
-            }
-
-            #[inline]
-            pub const fn strict_rem(self, other: $T) -> $T
-                ensures value { result ≡ self % other }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                self.rem_euclid(other)
-            }
-
-            #[inline]
-            pub const fn overflowing_div(self, other: $T) -> ($T, bool)
-                ensures value { result.0 ≡ self / other }
-                ensures overflow { result.1 ≡ false }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                (self.div_euclid(other), false)
-            }
-
-            #[inline]
-            pub const fn overflowing_rem(self, other: $T) -> ($T, bool)
-                ensures value { result.0 ≡ self % other }
-                ensures overflow { result.1 ≡ false }
-                ensures nonzero { 0 < other }
-                panics_only_if { other ≡ 0 }
-            {
-                (self.rem_euclid(other), false)
-            }
-
-            // ---- Multiples
-
-            /// In a clause, `x % 0` is `x`.
-            #[inline]
-            pub const fn is_multiple_of(self, other: $T) -> bool
-                ensures { result ≡ eqb (self % other) 0 }
-            {
-                if other == 0 { self == 0 } else { self.left_over(other) == 0 }
-            }
-
-            pub const fn checked_next_multiple_of(self, other: $T) -> Option<$T>
+            pub const fn checked_add_signed(self, other: $Signed) -> Option<$T>
                 ensures {
                     $at usize_bits λ bits. specs.int.SomeIf result
-                      ((0 < other) × (specs.unsigned.next_multiple_of self other < 2 ^ bits))
-                      (specs.unsigned.next_multiple_of self other)
+                      (specs.unsigned.Fits (2 ^ bits) (pos self +ℤ other))
+                      (specs.int.magnitude (pos self +ℤ other))
                 }
             {
-                if other == 0 {
-                    return None;
-                }
-                let remainder = self.left_over(other);
-                if remainder == 0 { Some(self) } else { self.checked_add(other - remainder) }
+                let wrapped = wrapping_add(self, truncating_cast(other));
+                if (wrapped < self) != (other < 0) { None } else { Some(wrapped) }
             }
 
             #[inline]
-            pub const fn next_multiple_of(self, other: $T) -> $T
-                ensures value { result ≡ specs.unsigned.next_multiple_of self other }
-                ensures nonzero { 0 < other }
-                panics_only_if { $at usize_bits λ bits. (other ≡ 0) ⊎ (2 ^ bits ≤ specs.unsigned.next_multiple_of self other) }
+            pub const fn strict_add_signed(self, other: $Signed) -> $T
+                ensures { result ≡ specs.int.magnitude (pos self +ℤ other) }
+                panics_only_if { $at usize_bits λ bits. ¬ specs.unsigned.Fits (2 ^ bits) (pos self +ℤ other) }
             {
-                let Some(multiple) = self.checked_next_multiple_of(other) else {
-                    if other == 0 {
-                        crate::panicking::abort("attempt to calculate the remainder with a divisor of zero");
-                    }
-                    crate::panicking::abort("attempt to add with overflow")
+                let Some(value) = self.checked_add_signed(other) else {
+                    crate::panicking::abort("a strict operation overflowed")
                 };
-                multiple
+                value
+            }
+
+            #[inline]
+            pub const fn saturating_add_signed(self, other: $Signed) -> $T
+                ensures { $at usize_bits λ bits. result ≡ specs.unsigned.saturated (2 ^ bits) (pos self +ℤ other) }
+            {
+                let wrapped = wrapping_add(self, truncating_cast(other));
+                if (wrapped < self) == (other < 0) {
+                    wrapped
+                } else if other < 0 {
+                    0
+                } else {
+                    !0
+                }
+            }
+
+            #[inline]
+            pub const fn wrapping_sub_signed(self, other: $Signed) -> $T
+                ensures { $at usize_bits λ bits. result ≡ (self + 2 ^ bits - specs.int.unsigned bits other) % 2 ^ bits }
+            {
+                wrapping_sub(self, truncating_cast(other))
+            }
+
+            #[inline]
+            pub const fn overflowing_sub_signed(self, other: $Signed) -> ($T, bool)
+                ensures value {
+                    $at usize_bits λ bits. result.0 ≡ (self + 2 ^ bits - specs.int.unsigned bits other) % 2 ^ bits
+                }
+                ensures overflow {
+                    $at usize_bits λ bits. specs.int.FalseIf result.1 (specs.unsigned.Fits (2 ^ bits) (pos self -ℤ other))
+                }
+            {
+                let wrapped = wrapping_sub(self, truncating_cast(other));
+                (wrapped, (wrapped < self) != (other > 0))
+            }
+
+            #[inline]
+            pub const fn checked_sub_signed(self, other: $Signed) -> Option<$T>
+                ensures {
+                    $at usize_bits λ bits. specs.int.SomeIf result
+                      (specs.unsigned.Fits (2 ^ bits) (pos self -ℤ other))
+                      (specs.int.magnitude (pos self -ℤ other))
+                }
+            {
+                let wrapped = wrapping_sub(self, truncating_cast(other));
+                if (wrapped < self) != (other > 0) { None } else { Some(wrapped) }
+            }
+
+            #[inline]
+            pub const fn checked_signed_diff(self, other: $T) -> Option<$Signed>
+                ensures {
+                    $at usize_bits λ bits. specs.int.SomeIf result (specs.int.Fits bits (pos self -ℤ pos other))
+                      (pos self -ℤ pos other)
+                }
+            {
+                let wrapped: $Signed = truncating_cast(wrapping_sub(self, other));
+                if (self >= other) == (wrapped < 0) { None } else { Some(wrapped) }
+            }
+
+            #[inline]
+            pub const fn strict_sub_signed(self, other: $Signed) -> $T
+                ensures { result ≡ specs.int.magnitude (pos self -ℤ other) }
+                panics_only_if { $at usize_bits λ bits. ¬ specs.unsigned.Fits (2 ^ bits) (pos self -ℤ other) }
+            {
+                let Some(value) = self.checked_sub_signed(other) else {
+                    crate::panicking::abort("a strict operation overflowed")
+                };
+                value
+            }
+
+            #[inline]
+            pub const fn saturating_sub_signed(self, other: $Signed) -> $T
+                ensures { $at usize_bits λ bits. result ≡ specs.unsigned.saturated (2 ^ bits) (pos self -ℤ other) }
+            {
+                let wrapped = wrapping_sub(self, truncating_cast(other));
+                if (wrapped < self) == (other > 0) {
+                    wrapped
+                } else if other > 0 {
+                    0
+                } else {
+                    !0
+                }
             }
         }
     )*};
 }
 
-each_unsigned!(dividing);
-
-/// O3 declines a function that divides 128 bits, so those two aren't inlined into their callers.
-macro_rules! operators {
-    ($($(#[$mark:ident])? $T:ident)*) => {$(
-        impl $T {
-            $(#[$mark])?
-            const fn over(self, other: $T) -> $T
-                requires { 0 < other }
-                ensures { result ≡ self / other }
-            {
-                self / other
-            }
-
-            $(#[$mark])?
-            const fn left_over(self, other: $T) -> $T
-                requires { 0 < other }
-                ensures { result ≡ self % other }
-            {
-                self % other
-            }
-        }
-    )*};
-}
-
-operators!(#[inline] u8 #[inline] u16 #[inline] u32 #[inline] u64 u128 #[inline] usize);
+each_unsigned!(mixed);

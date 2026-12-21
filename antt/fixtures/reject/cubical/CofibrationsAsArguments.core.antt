@@ -1,8 +1,8 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Equality of cofibrations is bi-entailment (docs/kernel/cubical.md "The interval and the cofibration
--- language"). Here they are arguments of sort 𝔽, and neither of i = 0 and i = 1 entails the other.
+-- What 𝔽 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
+-- types"). Here the first part of a conjunction is `the 𝔽 ⊤`. It would evaluate to one, so nothing but that grammar refuses it.
 
-bad : (P : (φ : 𝔽) → Type 0) (i : 𝕀) → P (i = 0) → P (i = 1)
-bad = λ P (i : 𝕀) p. p
+t : (A : Type 0) (a : A) (i : 𝕀) → [the 𝔽 ⊤ ∧ i = 0] → A
+t = λ A a (i : 𝕀). λ [the 𝔽 ⊤ ∧ i = 0]. a

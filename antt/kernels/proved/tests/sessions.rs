@@ -1,161 +1,276 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-use antt_proved::{Census, Kernel};
+//! Many doors race on one session.
+use antt_proved::{Door, Kernel};
+use std::sync::Barrier;
 
-/// The first byte of the answer to a frame of one part, or 255 if that is no frame.
-fn ask(kernel: &Kernel, part: &[u8]) -> u8 {
-    let (limits, mut answer) = ([0xff, 0xff, 0x7f, 0xff, 0xff, 0xff, 0x7f], Vec::new());
-    let frame = [&limits, part].concat();
-    let deep = std::thread::Builder::new().stack_size(1 << 26);
-    let exchange = || kernel.connect().exchange(&frame, 0, &mut answer);
-    let framed = std::thread::scope(|s| deep.spawn_scoped(s, exchange).expect("a thread").join());
-    let framed = framed.expect("it never unwinds");
-    assert_eq!(framed, !answer.is_empty());
-    answer.first().map_or(255, |it| *it)
+// The axioms are a type A, two functions from A to A (1 and 2), and a point of A.
+const A: u64 = 0;
+const POINT: u64 = 3;
+/// Of bodies: never shelved, shelved as a gift, always shelved.
+const SIZES: [u64; 3] = if cfg!(miri) { [16; 3] } else { [4, 40, 8200] };
+const THREADS: u64 = if cfg!(miri) { 2 } else { 12 };
+const ROUNDS: u64 = if cfg!(miri) { 1 } else { 30 };
+const STACK: usize = 1 << 28;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Said {
+    Yes,
+    Differ,
+    No,
+    Late,
+    Shut,
+}
+use Said::*;
+
+/// What each thread answers, when all begin at once.
+fn race<X: Send>(work: impl Fn(u64) -> X + Sync) -> Vec<X> {
+    let threads = THREADS;
+    let (start, work) = (&Barrier::new(threads as usize), &work);
+    std::thread::scope(|s| {
+        let spawn = |k| {
+            std::thread::Builder::new()
+                .stack_size(STACK)
+                .spawn_scoped(s, move || (start.wait(), work(k)).1)
+                .unwrap()
+        };
+        Vec::from_iter((0..threads).map(spawn))
+            .into_iter()
+            .map(|it| it.join().unwrap())
+            .collect()
+    })
 }
 
-#[test]
-#[cfg_attr(miri, ignore = "too many for Miri")]
-fn many_sessions_at_once() {
-    let all = Vec::from_iter((0..3000).map(|_| Kernel::open()));
-    for kernel in &all {
-        assert_eq!(ask(kernel, b"\0\0\x0aPrim.Fiber"), 0);
+/// The nodes of a part. The first three are A and the functions.
+struct Text(Vec<[u64; 3]>);
+
+impl Text {
+    fn new() -> Text {
+        Text(Vec::from_iter((0..3).map(|id| [1, id, 0])))
+    }
+
+    /// The functions that the seeds pick, applied to a definition.
+    fn term(&mut self, base: u64, seeds: &[u64], size: u64) -> u64 {
+        self.0.push([1, base, 0]);
+        for bit in seeds
+            .iter()
+            .flat_map(|seed| (0..size).map(move |k| seed >> (k % 20) & 1))
+        {
+            self.0.push([7, self.0.len() as u64 - 1 - bit, 1]);
+        }
+        self.0.len() as u64 - 1
+    }
+
+    fn part(&self, head: &[u64], tail: &[u64]) -> Vec<u64> {
+        [head, &[self.0.len() as u64], self.0.as_flattened(), tail].concat()
     }
 }
 
-/// `data E` with no constructor, as data 0
-const EMPTY: &[u8] = &[2, 0, 0, 0, 0, 0, 0, 1, 0, 0];
-/// `4 : E = 3`
-const PROOF: &[u8] = &[1, 4, 2, 11, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 1];
-
-#[test]
-fn the_census_counts_what_came_on_trust() {
-    let kernel = Kernel::open();
-    // 3 : E = E
-    let false_one = |tag| [tag, 3, 1, 11, 0, 0, 0, 0, 0, 0, 0, 0];
-    let said = [EMPTY, &false_one(1), &false_one(17), PROOF].map(|it| ask(&kernel, it));
-    assert_eq!(said, [0, 2, 0, 0]);
-    assert_eq!(kernel.census(&[(0, 4)]).on_trust, 1);
+fn define(id: u64, base: u64, seed: u64, size: u64) -> Vec<u64> {
+    let mut t = Text::new();
+    let body = t.term(base, &[seed], size);
+    t.part(&[1, id], &[0, id, 0, A, body])
 }
 
-#[test]
-fn the_census_finds_a_body_that_never_came() {
-    let kernel = Kernel::open();
-    // 3 : E, its body to come; then the judgment 3 : E, which gives it none
-    let late = [1, 3, 1, 11, 0, 0, 0, 0, 0, 4, 0];
-    let judged = [5, 2, 11, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 1];
-    let said = [EMPTY, &late, &judged, PROOF].map(|it| ask(&kernel, it));
-    assert_eq!(said, [0; 4]);
-    let (absent, without_a_body) = (1, vec![3]);
-    let found = Census {
-        on_trust: 0,
-        absent,
-        without_a_body,
-    };
-    assert_eq!(kernel.census(&[(0, 4), (0, 5)]), found);
-    assert_eq!(kernel.census(&[(1, 0)]), Census::default());
+fn late(id: u64) -> Vec<u64> {
+    Text::new().part(&[1, id], &[0, id, 4, A])
 }
 
-/// More nodes than a definition needs to go on the shelf.
-const LARGE: u64 = if cfg!(miri) { 16 } else { 8200 };
+fn gift(id: u64, base: u64, seed: u64, size: u64) -> Vec<u64> {
+    let mut t = Text::new();
+    let body = t.term(base, &[seed], size);
+    t.part(&[4, id], &[body])
+}
 
-fn bytes(numbers: &[u64]) -> Vec<u8> {
-    let mut out = Vec::new();
-    for &(mut n) in numbers {
+fn equal(id: u64, base: u64, seeds: &[u64], size: u64) -> Vec<u64> {
+    let mut t = Text::new();
+    let (a, b) = (t.term(id, &[], 0), t.term(base, seeds, size));
+    t.part(&[5], &[0, 0, 2, a, b, A])
+}
+
+fn tell(door: &mut Door, part: &[u64]) -> Said {
+    let (mut frame, mut answer) = (Vec::new(), Vec::new());
+    for &(mut n) in [1 << 30, 1 << 30].iter().chain(part) {
         while n >= 128 {
-            out.push(n as u8 | 128);
+            frame.push(n as u8 | 128);
             n >>= 7;
         }
-        out.push(n as u8);
+        frame.push(n as u8);
     }
-    out
+    match (door.exchange(&frame, 0, &mut answer), &answer[..]) {
+        (true, [0, ..]) => Yes,
+        (true, [1, ..]) => Differ,
+        (true, [2, ..]) => No,
+        (true, [3, 4, ..]) => Late,
+        (false, []) => Shut,
+        _ => panic!("{}", answer.escape_ascii()),
+    }
 }
 
-/// The nodes Type 1, Type 0, Type 0 → Type 0, and so on: the last, of number `arrows + 1`, has so many arrows.
-fn chain(arrows: u64) -> Vec<u64> {
-    let mut nodes = vec![4, 0, 1, 0, 4, 1, 0, 0, 5, 0, 1, 120, 1, 1];
-    (2..=arrows).for_each(|k| nodes.extend([5, 0, k, 1]));
-    nodes
-}
-
-/// `id : Type 1`, such a chain
-fn large(id: u64, arrows: u64) -> Vec<u8> {
-    let end = [0, id, 0, 0, arrows + 1];
-    bytes(&[&[1, id, arrows + 2], &chain(arrows)[..], &end].concat())
-}
-
-/// Whether `id` is such a chain, where the symbol holds.
-fn is_chain(id: u64, arrows: u64, symbol: u64) -> Vec<u8> {
-    let sides = [49, symbol, 25, 1, 1, id, 0, 5, 0, 2, 1, 5, 0, 3, 5];
-    let end = [0, 0, 1, arrows + 5, arrows + 6];
-    bytes(&[&[5, arrows + 7], &chain(arrows)[..], &sides, &end].concat())
-}
-
-/// The symbols 3, and 4 which entails 3.
-const SYMBOLS: [&[u8]; 2] = [&[1, 3, 1, 23, 0, 0, 3, 0], &[1, 4, 1, 49, 3, 0, 0, 3, 0]];
-
-#[test]
-fn a_large_body_comes_back_for_a_task_that_does_not_name_it() {
+/// Each round gets a way to send a part, an id from which on all are free, and a size.
+fn rounds(round: impl Fn(&(dyn Fn(Vec<u64>) -> Said + Sync), u64, u64)) {
     let kernel = Kernel::open();
-    // 6 : Type 1, sealed by 3 over 5
-    let seal = [1, 6, 4, 4, 0, 1, 0, 49, 3, 1, 5, 0, 35, 3, 2, 1, 0, 6, 2, 3];
-    let body = large(5, LARGE);
-    let said = [SYMBOLS[0], SYMBOLS[1], &body, &seal].map(|it| ask(&kernel, it));
-    assert_eq!(said, [0; 4]);
-    assert_eq!(kernel.census(&[(0, 6)]), Census::default());
-    // (it has a body, so it takes no other and cannot be made an axiom)
-    let said = [&[4, 5, 1, 4, 0, 0, 0, 0][..], &[8, 5], &body].map(|it| ask(&kernel, it));
-    assert_eq!(said, [255; 3]);
-    let said = [LARGE + 1, LARGE].map(|arrows| ask(&kernel, &is_chain(6, arrows, 4)));
-    assert_eq!(said, [1, 0]);
-}
-
-/// `3 : Type 1 = Type 0`, with `count` more nodes that nothing refers to
-fn beside(count: u64, more: &[u64]) -> Vec<u8> {
-    let (types, end) = ([4, 0, 1, 0, 4, 1, 0, 0], [1, 0, 0, 0, 0, 1]);
-    bytes(&[&[1, 3, 2 + count], &types[..], more, &end].concat())
-}
-
-#[test]
-#[cfg_attr(miri, ignore = "too long for Miri")]
-fn long_lists_that_many_nodes_copy_meet_a_limit() {
-    for (n, said) in [(600, 0), (6000, 3)] {
-        // a level of 16n entries, used by n nodes
-        let level = [&[4, 2, 0, 16 * n][..], &[0, 0].repeat(16 * n as usize)].concat();
-        let used = [level, [4, 2].repeat(n as usize - 1)].concat();
-        assert_eq!(ask(&Kernel::open(), &beside(n, &used)), said);
-        // a system of n rows, which n extension types have for their boundary
-        let rows = [
-            &[0, 0, 17, 20, 2, 1, 38, 2 * n][..],
-            &[1, 4].repeat(n as usize),
-        ]
-        .concat();
-        let used = Vec::from_iter((1..=n).flat_map(|k| [32, k + 4, k]));
-        assert_eq!(
-            ask(&Kernel::open(), &beside(4 + n, &[rows, used].concat())),
-            said
-        );
+    let ask = |part: Vec<u64>| tell(&mut kernel.connect(), &part);
+    let function = |id| vec![1, id, 2, 1, A, 0, 5, 0, 0, 1, 1, 0, 0, 1, 1];
+    for axiom in [
+        vec![1, A, 1, 4, 0, 0, 0, 0, 0, 1, 0],
+        function(1),
+        function(2),
+        Text::new().part(&[1, POINT], &[0, 0, 1, A]),
+    ] {
+        assert_eq!(ask(axiom), Yes);
     }
+    (1..=ROUNDS).for_each(|k| round(&ask, k << 8, SIZES[k as usize % 3]));
+}
+
+/// The one thread that got this answer.
+fn only(all: &[Said], said: Said) -> u64 {
+    assert_eq!(all.iter().filter(|&&it| it == said).count(), 1, "{all:?}");
+    all.iter().position(|&it| it == said).unwrap() as u64
 }
 
 #[test]
-fn threads_shelve_bodies_and_take_them_back() {
-    let kernel = &Kernel::open();
-    assert_eq!(ask(kernel, SYMBOLS[0]), 0);
-    std::thread::scope(|s| {
-        for k in 0..3 {
-            s.spawn(move || assert_eq!(ask(kernel, &large(5 + k, LARGE + k)), 0));
-        }
+fn threads_find_equal_terms_equal() {
+    rounds(|ask, id, size| {
+        race(|k| {
+            // (those on trust fill the pool while the others are drafted)
+            let mut part = define(id + k, POINT, id, size);
+            part[0] += k % 2 * 16;
+            assert_eq!(ask(part), Yes);
+            assert_eq!(
+                [id, id + 1].map(|seed| ask(equal(id + k, POINT, &[seed], size))),
+                [Yes, Differ]
+            );
+            // (lists of A)
+            assert_eq!(
+                ask(Text::new().part(
+                    &[2, id + k],
+                    &[
+                        0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 2, 0, 0, A, 1, 0, 0, 0, 0, 0, 0, 0, 0
+                    ]
+                )),
+                Yes
+            );
+        });
+        race(|k| assert_eq!(ask(equal(id + k, id + k / 2, &[], 0)), Yes));
     });
-    std::thread::scope(|s| {
-        for k in 0..3 {
-            s.spawn(move || {
-                let next = (k + 1) % 3;
-                assert_eq!(ask(kernel, &large(8 + k, LARGE + next)), 0);
-                assert_eq!(ask(kernel, &is_chain(5 + next, LARGE + next, 3)), 0);
-                assert_eq!(ask(kernel, &is_chain(8 + k, LARGE + k, 3)), 1);
+}
+
+#[test]
+fn threads_give_one_id_one_body() {
+    rounds(|ask, id, size| {
+        assert_eq!(ask(late(id + 1)), Yes);
+        for (id, part) in [(id, define as fn(_, _, _, _) -> _), (id + 1, gift)] {
+            let first = only(&race(|k| ask(part(id, POINT, id + k, size + 4))), Yes);
+            race(|k| {
+                assert_eq!(
+                    ask(equal(id, POINT, &[id + k], size + 4)),
+                    if k == first { Yes } else { Differ }
+                )
             });
         }
+    });
+}
+
+#[test]
+fn threads_cannot_close_a_circle_of_gifts() {
+    rounds(|ask, id, size| {
+        // (a gift goes on the shelf far below this, and a judgment here spells out the bodies of all threads)
+        let size = size.min(600);
+        let n = race(|k| assert_eq!(ask(late(id + k)), Yes)).len() as u64;
+        let last = only(
+            &race(|k| ask(gift(id + k, id + (k + n - 1) % n, id + k, size))),
+            No,
+        );
+        race(|k| {
+            let seeds = Vec::from_iter((0..=k).map(|j| id + (last + j) % n));
+            if k == 0 {
+                assert_eq!(ask(gift(id + last, A, 0, size)), No);
+                assert_eq!(ask(gift(id + last, POINT, id + last, size)), Yes);
+            }
+            let settled = |part: Vec<u64>| {
+                (0..100_000)
+                    .map(|_| ask(part.clone()))
+                    .find(|&it| it != Late)
+            };
+            assert_eq!(
+                settled(equal(seeds[k as usize], POINT, &seeds, size)),
+                Some(Yes)
+            );
+            assert_eq!(
+                settled(equal(seeds[k as usize], POINT, &seeds[1..], size)),
+                Some(Differ)
+            );
+        });
+    });
+}
+
+#[test]
+fn threads_read_trees_that_outlast_a_shut_door() {
+    rounds(|ask, id, size| {
+        race(|k| {
+            let (kept, shelved) = (id + 2 * k, id + 2 * k + 1);
+            assert_eq!(
+                ask([&[17], &define(kept, POINT, kept, size)[1..], &[99]].concat()),
+                Shut
+            );
+            assert_eq!(ask(define(shelved, kept, k, size)), Yes);
+            assert_eq!(ask(vec![99]), Shut);
+        });
+        race(|k| {
+            assert_eq!(
+                ask(equal(id + 2 * k + 1, POINT, &[id + 2 * k, k], size)),
+                Yes
+            )
+        });
+    });
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "slow")]
+fn a_symbol_entails_the_closure_of_its_wide_bound() {
+    let all = |ids: &[u64]| {
+        Vec::from_iter(
+            [23].into_iter()
+                .chain(ids.iter().flat_map(|&q| [49, q, 21, 2, 1])),
+        )
+    };
+    rounds(|ask, id, _| {
+        if id > 2 << 8 {
+            return;
+        }
+        race(|k| {
+            let (first, mut seed) = ((id + k) << 8, id + k);
+            let mut pick = |count, of: u64| {
+                Vec::from_iter((0..count).map(|_| {
+                    seed = seed * 48271 % 0x7FFF_FFFF;
+                    first + seed % of
+                }))
+            };
+            let mut below = Vec::<Vec<u64>>::new();
+            for p in 0..256 {
+                let bound = pick(if p % 8 == 7 { 12 } else { 0 }, p);
+                let n = 2 * bound.len() as u64;
+                assert_eq!(
+                    ask([&[1, first + p, n + 1], &all(&bound)[..], &[0, 0, 3, n]].concat()),
+                    Yes
+                );
+                let its = bound
+                    .iter()
+                    .flat_map(|q| below[(q - first) as usize].clone());
+                below.push(its.chain([first + p]).collect());
+                // [φ] → A against [φ ∧ q] → A
+                let (phi, q) = (pick(10, p + 1), pick(1, p + 1)[0]);
+                let types = [
+                    49, q, 21, 2, 1, 25, 3, 25, 2, 1, A, 0, 5, 0, 0, 3, 1, 5, 0, 3, 2,
+                ];
+                let holds = phi
+                    .iter()
+                    .any(|it| below[(it - first) as usize].contains(&q));
+                let said = ask([&[5, 28], &all(&phi)[..], &types, &[0, 0, 1, 26, 27]].concat());
+                assert_eq!(said, if holds { Yes } else { Differ });
+            }
+        });
     });
 }

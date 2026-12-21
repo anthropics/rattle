@@ -1,280 +1,330 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code that is pushed for the end of a block leaves it as the end does.
-from Prim.Native.Nat use ℕ, ◌<◌
+-- Code only grows: what a push adds, and what stays of the rows before it.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.ids.specs.TheConstants use FNS
 from Rattle.ids.types use FnId, Label
-from Rattle.machine.types use Reg, Size
-from Rattle.wide_low.specs.Graph use either, jcc, jmp, ret, table, trap
-from Rattle.wide_low.specs.Quiet use AllQuiet, Lands
-from Rattle.wide_low.types use Inst
-from Rattle.wide_run.specs.Places use Places
-from Rattle.wide_x64_low.specs.Low use Code, Graph, LowEnd, LowInst
-from Rattle.x64.specs.Exec use imm_val
-from Rattle.x64.types use
-    AluOp, Coding, Cond, Imm, Inst as Machine, Mem-Type as Mem, Op-Type as Op, Rm
+from Rattle.machine.types use Reg
+from Rattle.x64.types use AluOp
+from Rattle.x64_asm.specs.Fine use Below
+from Rattle.x64_asm.specs.TheConstants use ITEMS
 from Rattle.x64_asm.types use Code as Items, Item
-from Rattle.x64_layout_theory.specs.Agrees use Layout, Opposite
-from Rattle.x64_layout_theory.specs.Laid use At, Bumps, Item_at, Passes, rsp_reg
-from Rattle.x64_layout_theory.specs.Lemmas.Building.Growing use
-    Finished-on, Unmakes-plain, moved_grew, pushed_at
-from Rattle.x64_layout_theory.specs.Lemmas.Building.Homes use home_at
-from Rattle.x64_layout_theory.specs.Lemmas.Building.Lines use Clears-of
+from Rattle.x64_layout_theory.specs.Laid use Item_at
+from Rattle.x64_layout_theory.specs.Lemmas.Building.Lists use take_at
 from Rattle.x64_layout_theory.specs.Running use
-    Cleared, Did, Dispatches, Finally, Finished, Grew, Hands, Here, Leaves, Pushes, RspMoved, Runs,
-    TableAt, Unmakes, items_of
-from RattleIntegers.Integer use pos, ℤ
-from native.List use get_elem?, set
+    Cleared, Dispatches, Finished, Grew, Hands, Labeled, NotHere, Plain, Pushes, Room, RspMoved,
+    Unmakes, items_of
+from RattleLemmas.Proofs.Lists.Parts use take-take_of_le
+from RattleLemmas.Proofs.Tests use le_of_Passes-not-ltb, lt_of_Passes-ltb
+from RattleLemmas.Tests use Passes
+from native.Bool use ltb
+from native.List use get_elem?, length, length-set, set, take, take-set_of_le
 from std.Bool use Bool, false, true
-from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, some
-from std.Path use refl, subst, sym, ◌≡◌
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ (π : ℕ → Places) (L : Graph) (F : Layout) (n : ℕ) where
-  pub Leaves-falls :
-      (c : Items) (tables : List Item → Type 0) (b : ℕ) → Leaves π L F n c c tables (some b) (jmp b)
-  Leaves-falls c tables b g h t f = At.falls f
+pub Grew-here : (c : Items) → Grew c c
+Grew-here c = record { rows = omega; kept = refl; labels = omega; frame = refl; room = λ e. e }
 
-  pub Leaves-jump : (c c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (l : Label)
-      → l.id < n
-      → Pushes c c' (Item.Jmp l)
-      → Leaves π L F n c c' tables next (jmp l.id)
-  Leaves-jump c c' tables next l small p g h t f =
-      let (count, at) = pushed_at p h in
-      let (j, here) = h.stand.named c.nitems l.id (Item.Jmp l) at refl in
-      At.jumps at here (At.falls (home_at n h.stand l j small here))
+pub Grew-then : {c d e : Items} → Grew c d → Grew d e → Grew c e
+Grew-then {c} {d} {e} p q = record {
+  rows = omega (p.rows, q.rows);
+  kept =
+      sym (take-take_of_le c.nitems d.nitems e.items p.rows)
+      ∙ ap (take c.nitems) q.kept
+      ∙ take-take_of_le c.nitems d.nitems d.items p.rows
+      ∙ p.kept;
+  labels = omega (p.labels, q.labels);
+  frame = q.frame ∙ p.frame;
+  room = λ u. p.room (q.room u);
+}
 
-  pub Leaves-flip :
-      (c c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (k k' : Cond) (a b : ℕ)
-      → Opposite k k'
-      → Leaves π L F n c c' tables next (jcc k' b a)
-      → Leaves π L F n c c' tables next (jcc k a b)
-  Leaves-flip c c' tables next k k' a b o rest g h t f = At.flip o (rest g h t f)
+-- moving rsp only adds to the code
+pub moved_grew : {c c' : Items} {op : AluOp} {n : ℕ} → RspMoved c c' op n → Grew c c'
+moved_grew {c} (inl w) = rw w.1 (Grew-here c)
+moved_grew (inr w) = w.2.grew
 
-  pub Leaves-trap : (c c' : Items) (tables : List Item → Type 0) (next : Option ℕ)
-      → Leaves π L F n c c' tables next trap
-  Leaves-trap c c' tables next g h t f = At.traps
+pub Finished-on : {c d g : Items} → Grew c d → Finished d g → Finished c g
+Finished-on p h = record {
+  grew = Grew-then p h.grew;
+  room = h.room;
+  stand = h.stand;
+  encodes = h.encodes;
+  real = h.real;
+}
 
-  -- a table's jump
-  pub Leaves-table :
-      (c c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (t : Label) (i b a : Reg)
-      (ls : List ℕ)
-      → Dispatches c c' t i b a
-      → ¬ (b.n ≡ i.n)
-      → ¬ (b.n ≡ a.n)
-      → ¬ (b.n ≡ 4)
-      → ¬ (a.n ≡ 4)
-      → ((items : List Item)
-          → tables items
-          → (j : ℕ) → Item_at items j (Item.Here t)
-          → TableAt π L F n items t ls)
-      → Leaves π L F n c c' tables next (table i.n b.n a.n ls)
-  Leaves-table c c' tables next t i b a ls (d₁, d₂, d₃, p₁, p₂, p₃, p₄) bi ba b4 a4 stood g h ts f =
-      let h₃ = Finished-on p₄.grew h in
-      let h₂ = Finished-on p₃.grew h₃ in
-      let h₁ = Finished-on p₂.grew h₂ in
-      let (n₁, at₁) = pushed_at p₁ h₁ in
-      let (n₂, at₂) = pushed_at p₂ h₂ in
-      let (n₃, at₃) = pushed_at p₃ h₃ in
-      let (n₄, at₄) = pushed_at p₄ h in
-      let real = h.encodes d₁.nitems _ at₂ in
-      let (j, there) = h.stand.named c.nitems t.id (Item.AddrOf b t) at₁ refl in
-      let s = stood (items_of g) ts j there in
-      At.dispatches s.row s.to s.at
-        record {
-          index_real = omega real.1.1;
-          base_real = (omega real.1.0, b4);
-          target_real = (omega real.0, a4);
-          base_index = bi;
-          base_target = ba;
-          address = at₁;
-          row = rw n₁ at at₂;
-          added = rw (n₂, n₁) at at₃;
-          jump = rw (n₃, n₂, n₁) at at₄;
-        }
-        s.here s.rows s.stands s.leads
+-- the label that an item places, or 0
+abbrev pub label_of : Item → Label
+label_of (Item.Here l) = l
+label_of (Item.Inst i) = record { id = 0 }
+label_of (Item.Jmp x) = record { id = 0 }
+label_of (Item.Jcc k x) = record { id = 0 }
+label_of (Item.Call g) = record { id = 0 }
+label_of (Item.CallVia g) = record { id = 0 }
+label_of (Item.Tail g) = record { id = 0 }
+label_of (Item.AddrOf r x) = record { id = 0 }
+label_of (Item.Address r x) = record { id = 0 }
+label_of (Item.Entry t x) = record { id = 0 }
 
-  -- a block: its lines, then its end
-  pub runs_of :
-      (c d c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (xs : List LowInst)
-      (e : LowEnd)
-      → Grew d c'
-      → Did π L F n c d xs
-      → Leaves π L F n d c' tables next e
-      → Runs π L F n c c' tables next (xs, e)
-  runs_of c d c' tables next xs e grew did rest g h t w =
-      rw (append-nil xs) at (did g (Finished-on grew h) [] e (rest g h t w))
+Label-same : (t l : Label) → Item.Here t ≡ Item.Here l → t ≡ l
+Label-same t l e = ap label_of e
 
-  -- a block written in place of a jump to it
-  pub runs_copy :
-      (c c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (b : ℕ) (code : Code)
-      → get_elem? L.blocks b ≡ some code
-      → Runs π L F n c c' tables next code
-      → Leaves π L F n c c' tables next (jmp b)
-  runs_copy c c' tables next b code found run g h t f = At.into found (run g h t f)
+-- what stays of a row when code is added
+pub row_back :
+    {c d : Items} (i : ℕ) → Grew c d → i < c.nitems → get_elem? d.items i ≡ get_elem? c.items i
+row_back {c} {d} i g small =
+    sym (take_at c.nitems d.items i small)
+    ∙ ap (λ l. get_elem? l i) g.kept
+    ∙ take_at c.nitems c.items i small
 
-  -- blocks with no code, passed over
-  quiet_at : (items : List Item) {i x : ℕ} (ls : List LowInst)
-      → AllQuiet ls
-      → Here π L F n items i [] (jmp x)
-      → Here π L F n items i ls (jmp x)
-  quiet_at items [] q here = here
-  quiet_at items (Inst.Nop ∷ ls) q here = At.nop (quiet_at items ls q.1 here)
-  quiet_at items (Inst.Havoc d ∷ ls) q here = At.havoc d (quiet_at items ls q.1 here)
-  quiet_at items (Inst.Address d at ∷ ls) q here = absurd q.0
-  quiet_at items (Inst.Move d s ∷ ls) q here = rw q.0 (At.stays s (quiet_at items ls q.1 here))
-  quiet_at items (Inst.Op o ∷ ls) q here = absurd q.0
-  quiet_at items (Inst.Call f ∷ ls) q here = absurd q.0
+-- what an item names stays below a count that grows
+pub Below-up : {n m : ℕ} (x : Item) → n ≤ m → Below n x → Below m x
+Below-up (Item.Inst i) h b = tt
+Below-up (Item.Here l) h b = omega
+Below-up (Item.Jmp l) h b = omega
+Below-up (Item.Jcc k l) h b = omega
+Below-up (Item.Call g) h b = b
+Below-up (Item.CallVia g) h b = b
+Below-up (Item.Tail g) h b = b
+Below-up (Item.AddrOf r l) h b = omega
+Below-up (Item.Address r l) h b = omega
+Below-up (Item.Entry t l) h b = (omega b.0, omega b.1)
 
-  pub landed : (items : List Item) {i to l : ℕ}
-      → Here π L F n items i [] (jmp l)
-      → Lands L to l
-      → Here π L F n items i [] (jmp to)
-  landed items here Lands.lands = here
-  landed items here (Lands.through ls x found q way) =
-      At.into found (quiet_at items ls q (landed items here way))
+pub Plain-here : (n : ℕ) (c : Items) → Plain n c c
+Plain-here n c = record {
+  grew = Grew-here c;
+  clean = λ full i l a b e. absurd omega;
+  below = λ full i x a b e. absurd omega;
+}
 
-  pub Leaves-quiet : (c c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (to l : ℕ)
-      → Lands L to l
-      → Leaves π L F n c c' tables next (jmp l)
-      → Leaves π L F n c c' tables next (jmp to)
-  Leaves-quiet c c' tables next to l way rest g h t f = landed (items_of g) (rest g h t f) way
+-- fewer labels are ruled out
+pub Plain-down : {m n : ℕ} {c c' : Items} → m ≤ n → Plain n c c' → Plain m c c'
+Plain-down h p = record {
+  grew = p.grew;
+  clean = λ full i l a b e. omega (p.clean full i l a b e);
+  below = p.below;
+}
 
-  -- a branch of the block's own ends, past the blocks that its targets jump through
-  pub Leaves-both_at :
-      (c c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (k : Cond) (a b l : ℕ)
-      → Lands L a l
-      → Lands L b l
-      → Leaves π L F n c c' tables next (jmp l)
-      → Leaves π L F n c c' tables next (jcc k a b)
-  Leaves-both_at c c' tables next k a b l wa wb rest g h t f =
-      At.both (landed (items_of g) (rest g h t f) wa) (landed (items_of g) (rest g h t f) wb)
+pub Plain-then : {n : ℕ} {c d e : Items} → Plain n c d → Plain n d e → Plain n c e
+Plain-then {n} {c} {d} {e} p q = record {
+  grew = Grew-then p.grew q.grew;
+  clean = λ full i l a b at. by i l a b at full (ltb i d.nitems) refl;
+  below = λ full i x a b at. by₂ i x a b at full (ltb i d.nitems) refl;
+}
+  where
+    by : (i : ℕ) (l : Label)
+        → c.nitems ≤ i
+        → i < e.nitems
+        → get_elem? e.items i ≡ some (Item.Here l)
+        → e.full ≡ false
+        → (t : Bool) → ltb i d.nitems ≡ t
+        → n ≤ l.id
+    by i l a b at full true t =
+        let small : i < d.nitems = lt_of_Passes-ltb i d.nitems (rw t tt) in
+        p.clean (q.grew.room full) i l a small (sym (row_back i q.grew small) ∙ at)
+    by i l a b at full false t =
+        q.clean full i l (omega (le_of_Passes-not-ltb i d.nitems (rw t tt))) b at
 
-  pub Leaves-Branch_at :
-      (c d d' : Items) (tables : List Item → Type 0) (next : Option ℕ) (k : Cond) (l : Label)
-      (a b b' : ℕ)
-      → l.id < n
-      → Lands L a l.id
-      → Lands L b b'
-      → Pushes c d (Item.Jcc k l)
-      → Grew d d'
-      → Leaves π L F n d d' tables next (jmp b')
-      → Leaves π L F n c d' tables next (jcc k a b)
-  Leaves-Branch_at c d d' tables next k l a b b' small wa wb p grew rest g h t f =
-      let (count, at) = pushed_at p (Finished-on grew h) in
-      let (j, here) = h.stand.named c.nitems l.id (Item.Jcc k l) at refl in
-      At.branch at here (landed (items_of g) (At.falls (home_at n h.stand l j small here)) wa)
-        (rw count at (landed (items_of g) (rest g h t f) wb))
+    by₂ : (i : ℕ) (x : Item)
+        → c.nitems ≤ i
+        → i < e.nitems
+        → get_elem? e.items i ≡ some x
+        → e.full ≡ false
+        → (t : Bool) → ltb i d.nitems ≡ t
+        → Below e.nlabels x
+    by₂ i x a b at full true t =
+        let small : i < d.nitems = lt_of_Passes-ltb i d.nitems (rw t tt) in
+        Below-up x q.grew.labels
+          (p.below (q.grew.room full) i x a small (sym (row_back i q.grew small) ∙ at))
+    by₂ i x a b at full false t =
+        q.below full i x (omega (le_of_Passes-not-ltb i d.nitems (rw t tt))) b at
 
-  pub Leaves-either_at :
-      (c d d' : Items) (tables : List Item → Type 0) (next : Option ℕ) (k k' : Cond) (l : Label)
-      (a b : ℕ)
-      → l.id < n
-      → Lands L a l.id
-      → Pushes c d (Item.Jcc k l)
-      → Grew d d'
-      → Leaves π L F n d d' tables next (jcc k' a b)
-      → Leaves π L F n c d' tables next (either k k' a b)
-  Leaves-either_at c d d' tables next k k' l a b small wa p grew rest g h t f =
-      let (count, at) = pushed_at p (Finished-on grew h) in
-      let (j, here) = h.stand.named c.nitems l.id (Item.Jcc k l) at refl in
-      At.branch₂ at here (landed (items_of g) (At.falls (home_at n h.stand l j small here)) wa)
-        (rw count at (rest g h t f))
+-- the row that a push added
+pub pushed_row : {c c' : Items} {x y : Item} (i : ℕ)
+    → Pushes c c' x
+    → c'.full ≡ false
+    → c.nitems ≤ i
+    → i < c'.nitems
+    → get_elem? c'.items i ≡ some y
+    → y ≡ x
+pushed_row {c} {c'} {x} {y} i p full a b at =
+    let (count, placed) = p.placed full in
+    let one : i ≡ c.nitems = omega in some-injective y x (sym (rw one at at) ∙ placed)
 
-  -- a return
-  pub Leaves-ret : (c b c' : Items) (tables : List Item → Type 0) (next : Option ℕ)
-      → F.lowered ≡ false
-      → Cleared c b
-      → F.top ≡ 0
-      → Pushes b c' (Item.Inst Machine.Ret)
-      → Leaves π L F n c c' tables next ret
-  Leaves-ret c b c' tables next plain clear top p g h t f =
-      let (count, at) = pushed_at p h in
-      At.leaves plain (Clears-of clear (Finished-on p.grew h))
-        (subst (λ k. Bumps (items_of g) AluOp.Add b.nitems k b.nitems) (sym top) Bumps.stays) at
+pub Plain-push : {n : ℕ} {c c' : Items} {x : Item}
+    → Pushes c c' x
+    → NotHere x
+    → (c.full ≡ false → Below c.nlabels x)
+    → Plain n c c'
+Plain-push {n} {c} {c'} {x} p h named = record {
+  grew = p.grew;
+  clean = λ full i l a b at. absurd (subst NotHere (sym (pushed_row i p full a b at)) h);
+  below = λ full i y a b at.
+      rw (pushed_row i p full a b at) (Below-up x p.grew.labels (named (p.grew.room full)));
+}
 
-  pub Leaves-ret_moved : (c b d c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (z : ℤ)
-      → F.lowered ≡ false
-      → Cleared c b
-      → imm_val (Imm.I64 z) ≡ F.top
-      → Pushes b d
-          (Item.Inst (Machine.Op Coding.Plain (Op.AluImm AluOp.Add (Rm.Reg rsp_reg) (Imm.I64 z))))
-      → Pushes d c' (Item.Inst Machine.Ret)
-      → Leaves π L F n c c' tables next ret
-  Leaves-ret_moved c b d c' tables next z plain clear value p q g h t f =
-      let h₀ = Finished-on q.grew h in
-      let (count, at) = pushed_at p h₀ in
-      let (count', Ret-at) = pushed_at q h in
-      At.leaves plain (Clears-of clear (Finished-on p.grew h₀)) (Bumps.moved z at value)
-        (rw count at Ret-at)
+-- a label that is no block's
+pub Plain-Label : {n : ℕ} {c c' : Items} {t : Label}
+    → Pushes c c' (Item.Here t)
+    → (c.full ≡ false → (n ≤ t.id) × (t.id < c.nlabels))
+    → Plain n c c'
+Plain-Label {n} {c} {c'} {t} p h = record {
+  grew = p.grew;
+  clean = λ full i l a b at.
+      rw (← Label-same t l (sym (pushed_row i p full a b at))) (h (p.grew.room full)).0;
+  below = λ full i y a b at.
+      rw (pushed_row i p full a b at) (omega (p.grew.labels, (h (p.grew.room full)).1));
+}
 
-  pub Leaves-ret_lowered : (c b d c' : Items) (tables : List Item → Type 0) (next : Option ℕ)
-      → F.lowered ≡ true
-      → Cleared c b
-      → Pushes b d (
-          Item.Inst (
-            Machine.Op Coding.Plain
-              (Op.Mov Size.S64 rsp_reg (Rm.Mem (Mem.Base rsp_reg (pos F.top))))))
-      → Pushes d c' (Item.Inst Machine.Ret)
-      → Leaves π L F n c c' tables next ret
-  Leaves-ret_lowered c b d c' tables next lowered clear p q g h t f =
-      let h₀ = Finished-on q.grew h in
-      let (count, at) = pushed_at p h₀ in
-      let (count', Ret-at) = pushed_at q h in
-      At.leaves_lowered lowered (Clears-of clear (Finished-on p.grew h₀)) at (rw count at Ret-at)
+-- code that was written only adds to the code
+pub Dispatches-plain : {n : ℕ} {c c' : Items} {l : Label} {i b t : Reg}
+    → (c.full ≡ false → l.id < c.nlabels)
+    → Dispatches c c' l i b t
+    → Plain n c c'
+Dispatches-plain h (d₁, d₂, d₃, p₁, p₂, p₃, p₄) = Plain-then (Plain-push p₁ tt h) (
+    Plain-then (Plain-push p₂ tt λ _. tt)
+      (Plain-then (Plain-push p₃ tt λ _. tt) (Plain-push p₄ tt λ _. tt)))
 
-  -- a call that the return follows
-  moved_bumps : {d e x : Items}
-      → RspMoved d e AluOp.Add F.top
-      → Finished e x
-      → Bumps (items_of x) AluOp.Add d.nitems F.top e.nitems
-  moved_bumps {d} {e} {x} moved h = elim moved [
-    | inl (top, same) ↦
-        rw same
-          (subst (λ k. Bumps (items_of x) AluOp.Add d.nitems k d.nitems) (sym top) Bumps.stays)
-    | inr (z, value, p) ↦ let (count, at) = pushed_at p h in rw count (Bumps.moved z at value)
-  ]
+pub cleared_plain : {n : ℕ} {c c' : Items} → Cleared c c' → Plain n c c'
+cleared_plain {n} {c} (inl w) = rw w (Plain-here n c)
+cleared_plain (inr p) = Plain-push p tt λ _. tt
 
-  -- the code of Frame::leave_for does the call and the return
-  tail_lines : (c c' : Items) (f : FnId)
-      → Passes F (π f.id)
-      → Hands c c' F.top f
-      → Finally c' λ items. Here π L F n items c.nitems [ Inst.Call f ] ret
-  tail_lines c c' f s (b, d, clear, moved, p) x h =
-      let (last, at) = pushed_at p h in
-      let h₁ = Finished-on p.grew h in
-      At.tail s (Clears-of clear (Finished-on (moved_grew moved) h₁)) (moved_bumps moved h₁) at
+pub Hands-plain : {n m : ℕ} {c c' : Items} {f : FnId} → f.id < FNS → Hands c c' m f → Plain n c c'
+Hands-plain {n} small (b, d, clear, moved, p) = Plain-then (cleared_plain clear) (
+    Plain-then (elim moved [ inl w ↦ rw w.1 (Plain-here n b) | inr w ↦ Plain-push w.2 tt λ _. tt ])
+      (Plain-push p tt λ _. small))
 
-  pub runs_tail :
-      (c d c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (xs : List LowInst)
-      (f : FnId)
-      → Grew d c'
-      → Did π L F n c d xs
-      → Passes F (π f.id)
-      → Hands d c' F.top f
-      → Runs π L F n c c' tables next (xs ++ Inst.Call f ∷ [], ret)
-  runs_tail c d c' tables next xs f grew did s hands x h t w =
-      did x (Finished-on grew h) [ Inst.Call f ] ret (tail_lines d c' f s hands x h)
+pub Unmakes-plain :
+    {n : ℕ} {c c' : Items} (lowered : Bool) (m : ℕ) → Unmakes c c' lowered m → Plain n c c'
+Unmakes-plain {n} {c} false m (b, d, clear, moved, p) =
+    Plain-then (cleared_plain clear) (elim moved [
+      | inl w ↦ rw w.1 at (Plain-push {n = n} p tt λ _. tt)
+      | inr w ↦ Plain-then (Plain-push w.2 tt λ _. tt) (Plain-push p tt λ _. tt)
+    ])
+Unmakes-plain true m (b, d, clear, back, p) =
+    Plain-then (cleared_plain clear)
+      (Plain-then (Plain-push back tt λ _. tt) (Plain-push p tt λ _. tt))
 
-  -- the code of Frame::leave
-  pub Leaves-unmade :
-      (c c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (lowered : Bool)
-      → F.lowered ≡ lowered
-      → Unmakes c c' lowered F.top
-      → Leaves π L F n c c' tables next ret
-  Leaves-unmade c c' tables next false plain (b, d, clear, moved, p) = elim moved [
-    | inl (top, same) ↦ Leaves-ret c b c' tables next plain clear top (rw same at p)
-    | inr (z, value, q) ↦ Leaves-ret_moved c b d c' tables next z plain clear value q p
-  ]
-  Leaves-unmade c c' tables next true lowered (b, d, clear, back, p) =
-      Leaves-ret_lowered c b d c' tables next lowered clear back p
+-- a row below the count stays in what the code grows into
+pub row_stays : {c g : Items} (i : ℕ) (x : Item)
+    → Grew c g
+    → i < c.nitems
+    → get_elem? c.items i ≡ some x
+    → Item_at (items_of g) i x
+row_stays {c} {g} i x h small at =
+    take_at g.nitems g.items i (omega h.rows)
+    ∙ sym (take_at c.nitems g.items i small)
+    ∙ ap (λ l. get_elem? l i) h.kept
+    ∙ take_at c.nitems c.items i small
+    ∙ at
 
-  pub Leaves-unmade_by :
-      (c c' : Items) (tables : List Item → Type 0) (next : Option ℕ) (lowered : Bool) (top : ℕ)
-      → F.lowered ≡ lowered
-      → F.top ≡ top
-      → Unmakes c c' lowered top
-      → Leaves π L F n c c' tables next ret
-  Leaves-unmade_by c c' tables next lowered top l e u =
-      Leaves-unmade c c' tables next lowered l (rw e u)
+set_here :
+    {A : Type 0} (xs : List A) (i : ℕ) (v : A) → i < length xs → get_elem? (set xs i v) i ≡ some v
+set_here [] i v l = absurd omega
+set_here (x ∷ xs) zero v l = refl
+set_here (x ∷ xs) (suc i) v l = set_here xs i v omega
+
+-- the two ways of a push
+pub Pushes-full : (c : Items) (x : Item)
+    → Pushes c
+        (record {
+          items = c.items;
+          nitems = c.nitems;
+          nlabels = c.nlabels;
+          frame = c.frame;
+          full = true;
+        })
+        x
+Pushes-full c x = record {
+  grew = record {
+    rows = omega;
+    kept = refl;
+    labels = omega;
+    frame = refl;
+    room = λ e. absurd (subst Passes e tt);
+  };
+  placed = λ e. absurd (subst Passes e tt);
+}
+
+pub Pushes-row : (c : Items) (x : Item)
+    → Room c
+    → c.nitems < ITEMS
+    → Pushes c
+        (record {
+          items = set c.items c.nitems x;
+          nitems = c.nitems + 1;
+          nlabels = c.nlabels;
+          frame = c.frame;
+          full = c.full;
+        })
+        x
+Pushes-row c x room small = record {
+  grew = record {
+    rows = omega;
+    kept = take-set_of_le c.nitems c.items c.nitems x omega;
+    labels = omega;
+    frame = refl;
+    room = λ e. e;
+  };
+  placed = λ e. (omega, set_here c.items c.nitems x (omega room.1));
+}
+
+pub Room-row : (c : Items) (x : Item)
+    → Room c
+    → c.nitems < ITEMS
+    → Room (record {
+      items = set c.items c.nitems x;
+      nitems = c.nitems + 1;
+      nlabels = c.nlabels;
+      frame = c.frame;
+      full = c.full;
+    })
+Room-row c x room small = (omega, length-set c.items c.nitems x ∙ room.1, room.2)
+
+pub labels_full : (c : Items)
+    → Labeled c
+        (record {
+          items = c.items;
+          nitems = c.nitems;
+          nlabels = c.nlabels;
+          frame = c.frame;
+          full = true;
+        })
+        record { id = 0 }
+labels_full c = record {
+  grew = record {
+    rows = omega;
+    kept = refl;
+    labels = omega;
+    frame = refl;
+    room = λ e. absurd (subst Passes e tt);
+  };
+  rows = refl;
+  named = λ e. absurd (subst Passes e tt);
+}
+
+pub labels_next : (c : Items)
+    → Labeled c
+        (record {
+          items = c.items;
+          nitems = c.nitems;
+          nlabels = c.nlabels + 1;
+          frame = c.frame;
+          full = c.full;
+        })
+        record { id = c.nlabels + 1 - 1 }
+labels_next c = record {
+  grew = record { rows = omega; kept = refl; labels = omega; frame = refl; room = λ e. e };
+  rows = refl;
+  named = λ e. (omega, omega);
+}
+
+pub pushed_at : {c c' g : Items} {x : Item}
+    → Pushes c c' x
+    → Finished c' g
+    → (c'.nitems ≡ suc c.nitems) × Item_at (items_of g) c.nitems x
+pushed_at {c} {c'} {g} {x} p h =
+    let (count, at) = p.placed (h.grew.room h.room) in (count, row_stays c.nitems x h.grew omega at)

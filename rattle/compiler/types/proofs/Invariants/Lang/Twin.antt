@@ -2,19 +2,21 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Twin {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Level {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.types.crate.given {𝓁} as goal
+from Rattle.types.specs.Internal.Levels use never_fall_from
+from std.Path use ◌≡◌
 
-abbrev pub lang-twin-has_bound : goal.lang-twin-has_bound-given {0}
-lang-twin-has_bound = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index. Unit;
+abbrev pub level-impl-Level-at : goal.level-impl-Level-at-given {0}
+level-impl-Level-at = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index λ index-at. Unit;
 }
 
-abbrev pub lang-twin-impl-Items-trait_of_twin : goal.lang-twin-impl-Items-trait_of_twin-given {0}
-lang-twin-impl-Items-trait_of_twin = record {
-  loop-bound =
-      λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index. Unit;
+abbrev pub level-never_fall : goal.level-never_fall-given {0}
+level-never_fall = record {
+  loop-numbers = λ now. never_fall_from now.least now.numbers.now ≡ never_fall_from 0 now.all.now;
 }

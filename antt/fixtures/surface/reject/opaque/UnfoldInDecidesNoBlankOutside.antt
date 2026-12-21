@@ -1,9 +1,8 @@
--- expect: reject [CannotInfer] t
--- message: decides no blank outside it); ?0 (the implicit argument {b} of `left`) is not determined
+-- expect: reject [TypeMismatch] stuck
+-- message: `one.@unfold-1` is the constant that an `unfold … in` stands for
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.15, "Blanks". The form waits for `b`, and nothing outside it says what `b` is.
--- twin: accept/opaque/UnfoldInWaits.antt; its `chain`; broken: no later argument decides the blank
+-- docs/elaborator/s4 §4.15: to unfold `one` is not to unfold what the form inside it names.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -20,8 +19,12 @@ infixl 6 ◌+◌
 zero + n = n
 suc m + n = suc (m + n)
 
-left : {a b : ℕ} → a ≡ b → (a ≡ b → ℕ) → ℕ
-left e k = k e
+data D : ℕ → Type 0 where
+  mk : (n : ℕ) → D n
 
-t : ℕ → ℕ
-t x = left {a = zero + x} (unfold ◌+◌ in refl) λ _. zero
+one : ℕ
+one = unfold ◌+◌ in (zero + suc zero)
+
+stuck : one ≡ suc zero
+unfolding one
+stuck = refl

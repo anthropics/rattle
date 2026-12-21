@@ -2,127 +2,186 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Theory.Theorems
-public import X86.Proofs.GuestPaging
+public import X86.Exec.Paging
 
-/-! `ProfileMonotone`, rule by rule. -/
+/-! The rules of paging and interrupts: monotone in the profile, and equal to their interpreter. -/
 
 @[expose] public section
 namespace X86
-variable {n : Nat} {p q : Profile}
 
-theorem and_mono {a b c d : Bool} (l : a = true → b = true) (r : c = true → d = true)
-    (h : (a && c) = true) : (b && d) = true :=
-  Bool.and_eq_true_iff.2 ((Bool.and_eq_true_iff.1 h).imp l r)
+theorem provided_some {α : Type} {b : Bool} {a c : α} :
+    guardThen b a = some c ↔ b = true ∧ a = c := by
+  cases b <;> simp [guardThen]
 
-theorem or_mono {a b c d : Bool} (l : a = true → b = true) (r : c = true → d = true)
-    (h : (a || c) = true) : (b || d) = true :=
-  Bool.or_eq_true_iff.2 ((Bool.or_eq_true_iff.1 h).imp l r)
+theorem WalkResult.table?_some {f : WalkResult} {x : PhysFrame} : f.table? =
+    some x ↔ f = .table x := by
+  cases f <;> simp [WalkResult.table?]
 
-theorem BufferEntry.passes_mono (le : p.Le q) {a b : BufferEntry} : a.passes p b =
-    true → a.passes q b = true := by
-  refine and_mono ?_ id
-  unfold unordered
-  split <;> first | exact le _ _ | exact id
+theorem WalkResult.page?_some {f : WalkResult} {x : Page} : f.page? = some x ↔ f = .page x := by
+  cases f <;> simp [WalkResult.page?]
 
-theorem BufferEntry.all_passes_mono (le : p.Le q) {e : BufferEntry} {older : List BufferEntry}
-    (h : older.all (e.passes p) = true) : older.all (e.passes q) = true :=
-  List.all_eq_true.2 fun o m => passes_mono le (List.all_eq_true.1 h o m)
+variable {p q : Profile} {cpu : CpuModel} {isRam : PAddr → Bool} {r : Paging} {la : Bits 64}
+  {acc : Access} {t t' : Tlb} {m : MemEvent} {e : Option MemEvent} {a : Translation}
 
-theorem Memory.canUpdate_mono {π : Type} [DecidableEq π] (le : p.Le q) {m : Memory π} {i loc who} :
-    m.canRmw p i loc who = true → m.canRmw q i loc who = true :=
-  match who with
-  | .lock => id
-  | .implicit => or_mono id (and_mono (le _ _) id)
-
-theorem Memory.Serve.mono {π : Type} [DecidableEq π] (le : p.Le q) {m m' : Memory π} {i e}
-    (h : m.Serve p i e m') :
-    m.Serve q i e m' := by
-  cases h
-  case load r c => exact .load _ (and_mono id (or_mono (le _ _) id) r) c
-  case rmw r c => exact .rmw _ _ (canUpdate_mono le r) c
-  case walkUpdate r c =>
-    exact .walkUpdate _ (or_mono id (and_mono (le _ _) (or_mono id (and_mono (le _ _) id))) r) c
-  case fetchKeeping a => exact .fetchKeeping _ (le _ _ a)
-  case fetchPatched a c => exact .fetchPatched _ (le _ _ a) c
-  case fetchRewritten a c => exact .fetchRewritten _ (le _ _ a) c
-  case fetchUnsettled a c => exact .fetchUnsettled _ (le _ _ a) c
-  case walkReadPastBuffer a c => exact .walkReadPastBuffer _ (le _ _ a) c
-  all_goals constructor <;> assumption
-
-theorem Memory.Internal.mono {π : Type} [DecidableEq π] (le : p.Le q) {m m' : Memory π} {i}
-    (h : m.Internal p i m') :
-    m.Internal q i m' := by
+theorem Tlb.Fill.mono (le : p.Le q) (h : Tlb.Fill p cpu r t m t') : Tlb.Fill q cpu r t m t' := by
   cases h with
-  | propagate _ _ _ a b => exact .propagate _ _ _ a (BufferEntry.all_passes_mono le b)
-  | repeatStore _ _ _ a b c d =>
-    exact .repeatStore _ _ _ a (BufferEntry.all_passes_mono le b) (le _ _ c) d
+  | extend => apply Tlb.Fill.extend <;> assumption
+  | setAccessed => apply Tlb.Fill.setAccessed <;> assumption
+  | failEarly _ _ _ _ h a b c =>
+    exact .failEarly _ _ _ _
+      (Bool.or_eq_true_iff.2 ((Bool.or_eq_true_iff.1 h).imp_left (le _ _))) a b c
 
-theorem Processor.Answer.mono (le : p.Le q) {cpu ram r a e} {c c' : Processor}
-    (h : Answer p cpu ram c r a e c') : Answer q cpu ram c r a e c' := by
+theorem Tlb.Translate.mono (le : p.Le q) (h : Tlb.Translate p cpu isRam r la acc t e a t') :
+    Tlb.Translate q cpu isRam r la acc t e a t' := by
   cases h with
-  | choice d => exact .choice (le _ _ d)
-  | translate a => exact .translate (a.mono le)
-  | translatePhysical a => exact .translatePhysical (a.mono le)
+  | unpaged h => exact .unpaged h
+  | tableOutsideRam _ _ _ h1 h2 h3 => exact .tableOutsideRam _ _ _ h1 h2 h3
+  | hit _ _ h1 h2 h3 h4 h5 => exact .hit _ _ h1 h2 h3 h4 h5
+  | setDirty _ _ _ _ _ h1 h2 h3 h4 h5 h6 h7 => exact .setDirty _ _ _ _ _ h1 h2 h3 h4 h5 h6 h7
+  | fault _ _ _ _ h1 h2 h3 => exact .fault _ _ _ _ h1 h2 h3
+  | stalePermissions _ _ h0 h1 h2 h3 h4 => exact .stalePermissions _ _ (le _ _ h0) h1 h2 h3 h4
+  | staleFailure _ _ h1 h2 h3 h4 => exact .staleFailure _ _ h1 h2 h3 h4
+
+theorem Tlb.SetDirty.mono (le : p.Le q) :
+    Tlb.SetDirty p cpu r la acc t m t' → Tlb.SetDirty q cpu r la acc t m t'
+  | .dirty _ _ _ _ _ _ h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 =>
+    .dirty _ _ _ _ _ _ (le _ _ h0) h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+
+theorem Tlb.fill_iff : Tlb.Fill p cpu r t m t' ↔ ∃ x c, Tlb.fill p cpu r t x c = some (m, t') := by
+  constructor
+  · intro h
+    cases h with
+    | extend w tb la x h1 h2 h3 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨x, .extend k la, by simp [Tlb.fill, provided_some, WalkResult.table?, *]⟩
+    | setAccessed w tb la x h1 h2 h3 h4 h5 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨x, .setAccessed k la, by simp [Tlb.fill, provided_some, WalkResult.table?, *]⟩
+    | failEarly w tb la x h0 h1 h2 h3 =>
+      obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+      exact ⟨x, .extend k la, by simp only [Tlb.fill, bind, hk, Option.bind_some, h0, h2, h3]; rfl⟩
+  · rintro ⟨x, c, h⟩
+    cases c <;> simp only [Tlb.fill, bind, Option.bind_eq_some_iff, provided_some, Prod.mk.injEq,
+      WalkResult.table?_some, Bool.and_eq_true, Bool.not_eq_true'] at h
+    · obtain ⟨w, hw, tb, h1, h2, rfl, rfl⟩ := h
+      cases hf : (w.next cpu r _ x).failed
+      · exact .extend _ _ _ _ (List.mem_of_getElem? hw) h1 hf
+      · exact .failEarly _ _ _ _ (by simpa [hf] using h2) (List.mem_of_getElem? hw) h1 hf
+    · obtain ⟨w, hw, tb, h1, ⟨⟨h2, h3⟩, h4⟩, rfl, rfl⟩ := h
+      exact .setAccessed _ _ _ _ (List.mem_of_getElem? hw) h1 h2 h3 h4
+
+theorem Tlb.translate_sound {x : PageEntry} {c : TranslateOracle}
+    (h : Tlb.translate p cpu isRam r la acc t x c = some (e, a, t')) :
+    Tlb.Translate p cpu isRam r la acc t e a t' := by
+  cases c <;> simp only [Tlb.translate, bind, pure, Option.bind_eq_some_iff, provided_some,
+    Prod.mk.injEq, Option.some.injEq, WalkResult.table?_some, WalkResult.page?_some,
+    Bool.and_eq_true,
+    Bool.not_eq_true'] at h
+  · obtain ⟨h, rfl, rfl, rfl⟩ := h; exact .unpaged h
+  · obtain ⟨w, hw, y, h, rfl, rfl, rfl⟩ := h
+    have hw := List.mem_of_getElem? hw
+    unfold Tlb.consult at h
+    split at h <;> simp only [provided_some, Bool.and_eq_true, Bool.not_eq_true', reduceCtorEq] at h
+    · obtain ⟨h, rfl⟩ := h
+      cases hf : w.failed
+      · simp only [hf, Bool.false_eq_true, if_false, Bool.and_eq_true] at h
+        exact .stalePermissions _ _ h.1 hw hf h.2 ‹_›
+      · exact .staleFailure _ _ hw hf (by simpa [hf] using h) ‹_›
+    · obtain ⟨⟨⟨h0, h1⟩, h2⟩, rfl⟩ := h; exact .hit _ _ hw ‹_› h0 h1 h2
+    · obtain ⟨h, rfl⟩ := h; exact .tableOutsideRam _ _ _ hw ‹_› h
+  · obtain ⟨w, hw, tb, h1, pg, h2, ⟨⟨h3, h4⟩, h5⟩, rfl, rfl, rfl⟩ := h
+    exact .setDirty _ _ _ _ _ (List.mem_of_getElem? hw) h1 h3 h4 rfl h2 h5
+  · obtain ⟨w, hw, tb, h1, cause, h2, rfl, rfl, rfl⟩ := h
+    exact .fault _ _ _ _ (List.mem_of_getElem? hw) h1 h2
+  · obtain ⟨w, hw, tb, h1, h2, rfl, rfl, rfl⟩ := h
+    exact .tableOutsideRam _ _ _ (List.mem_of_getElem? hw) h1 h2
+  all_goals cases h
+
+theorem Tlb.translate_complete (h : Tlb.Translate p cpu isRam r la acc t e a t') :
+    ∃ x c, Tlb.translate p cpu isRam r la acc t x c = some (e, a, t') := by
+  cases h with
+  | unpaged h => exact ⟨0, .noWalk, by simp [Tlb.translate, provided_some, h]⟩
+  | tableOutsideRam w tb other h1 h2 h3 =>
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+    refine ⟨0, .outsideRam k other, ?_⟩
+    simp only [Tlb.translate, WalkResult.table?, bind, hk, Option.bind_some, h2, h3]
+    rfl
+  | hit w pg h1 h2 h0 h3 h4 =>
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+    have hf : w.faultCause r acc = none := by
+      simp only [Walk.permits, Bool.and_eq_true, Option.isNone_iff_eq_none] at h3; exact h3.2
+    refine ⟨0, .cached k, ?_⟩
+    simp only [Tlb.translate, Tlb.consult, bind, hk, Option.bind_some, hf, h0, h2, h3, h4]
+    rfl
+  | setDirty w _ tb pg x h1 h2 h3 h4 h5 h6 h7 =>
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+    subst h5
+    exact ⟨x, .setDirty k, by
+      simp [Tlb.translate, provided_some, WalkResult.table?, WalkResult.page?, *]⟩
+  | fault w tb x cause h1 h2 h3 =>
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+    exact ⟨x, .fault k, by simp [Tlb.translate, WalkResult.table?, *]⟩
+  | stalePermissions w cause h0 h1 h2 h3 h4 =>
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+    exact ⟨0, .cached k, by simp [Tlb.translate, Tlb.consult, guardThen, *]⟩
+  | staleFailure w cause h1 h2 h3 h4 =>
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem h1
+    refine ⟨0, .cached k, ?_⟩
+    simp only [Tlb.translate, Tlb.consult, bind, hk, Option.bind_some, h2, h3, h4]
+    rfl
+
+theorem Tlb.mark_iff : Tlb.SetDirty p cpu r la acc t m t' ↔
+    ∃ x j k, Tlb.setDirty p cpu r la acc t x j k = some (m, t') := by
+  simp only [Tlb.setDirty, bind, Option.bind_eq_some_iff, provided_some, Prod.mk.injEq,
+    WalkResult.table?_some, WalkResult.page?_some, Bool.and_eq_true, Bool.not_eq_true']
+  constructor
+  · rintro ⟨o, w, tb, pg, now, x, h0, h1, h2, h3, h4, hp, h5, h6, h7, h8, h9, h10⟩
+    obtain ⟨j, hj⟩ := List.getElem?_of_mem h1
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem h6
+    exact ⟨x, j, k, o, hj, pg, h2, w, hk, tb, h7, now, h9,
+      ⟨⟨⟨⟨⟨⟨h0, h3⟩, h4⟩, hp⟩, h5⟩, h8⟩, h10⟩, rfl, rfl⟩
+  · rintro ⟨x, j, k, o, ho, pg, h2, w, hw, tb, h7, now, h9,
+      ⟨⟨⟨⟨⟨⟨h0, h3⟩, h4⟩, hp⟩, h5⟩, h8⟩, h10⟩, rfl, rfl⟩
+    exact .dirty _ _ _ _ _ _ h0 (List.mem_of_getElem? ho) h2 h3 h4 hp h5 (List.mem_of_getElem? hw)
+      h7 h8 h9 h10
+
+theorem accept_iff {p : Profile} {r : Regs} {a a' : Apic} {ev : Accepted} :
+    Accept p r a ev a' ↔ ∃ x, accept p r a x = some (ev, a') := by
+  constructor
+  · intro h
+    cases h with
+    | external => exact ⟨.vector, by simp [accept, provided_some, *]⟩
+    | earlier _ v => exact ⟨.earlier v, by simp_all [accept, provided_some]⟩
+    | spurious => exact ⟨.vector, by simp [accept, provided_some, *]⟩
+    | extInt => exact ⟨.extInt, by simp [accept, provided_some, *]⟩
+    | nmi => exact ⟨.nmi, by simp [accept, provided_some, *]⟩
+    | user => exact ⟨.user, by simp [accept, provided_some, *]⟩
+    | init => exact ⟨.init, by simp [accept, provided_some, *]⟩
+    | ignoredInit => exact ⟨.ignoredInit, by simp [accept, provided_some, *]⟩
+    | sipi => exact ⟨.sipi, by simp [accept, provided_some, *]⟩
+    | diverted x => exact ⟨.diverted x, by simp [accept, provided_some, *]⟩
+  · rintro ⟨x, h⟩
+    cases x <;> simp only [accept, bind, Option.bind_eq_some_iff, provided_some, Bool.and_eq_true,
+      Bool.not_eq_true', Prod.mk.injEq] at h
+    · obtain ⟨⟨h0, h1⟩, rfl, rfl⟩ := h; exact .init h0 h1
+    · obtain ⟨⟨⟨h0, h1⟩, h2⟩, rfl, rfl⟩ := h; exact .ignoredInit h0.1 h0.2 h1 h2
+    · obtain ⟨v, h1, ⟨h0, h2⟩, rfl, rfl⟩ := h; exact .sipi v h0 h1 h2
+    · obtain ⟨⟨h1, h2⟩, rfl, rfl⟩ := h; exact .nmi h1 h2
+    · obtain ⟨v, hv, h1, rfl, rfl⟩ := h; exact .extInt v h1 hv
+    · split at h <;>
+        simp only [Option.bind_eq_some_iff, provided_some, Bool.and_eq_true, Prod.mk.injEq] at h
+      · obtain ⟨⟨h1, h2⟩, rfl, rfl⟩ := h; exact .spurious h1 ‹_› h2
+      · obtain ⟨v, hv, h1, rfl, rfl⟩ := h; exact .external v h1 hv (by simp_all)
+    · obtain ⟨⟨h1, h2⟩, rfl, rfl⟩ := h; exact .user h1 h2
+    · obtain ⟨v, hv, ⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, rfl, rfl⟩ := h
+      exact .earlier v _ h0 h1 hv h2 h3 h4
+    · obtain ⟨h1, rfl, rfl⟩ := h; exact .diverted _ h1
+
+theorem Accept.mono {p q : Profile} {r a e b}
+    (le : p.allows .earlierVectorFirst → q.allows .earlierVectorFirst) (h : Accept p r a e b) :
+    Accept q r a e b := by
+  cases h with
+  | earlier top v x a b c d e => exact .earlier top v (le x) a b c d e
   | _ => constructor <;> assumption
-
-theorem Processor.Step.mono (le : p.Le q) {isa cpu ram e} {c c' : Processor}
-    (h : Step isa p cpu ram c e c') : Step isa q cpu ram c e c' := by
-  cases h with
-  | start a => exact .start a
-  | answer a b => exact .answer a (b.mono le)
-  | commit a => exact .commit a
-  | stop a => exact .stop a
-  | resume a => exact .resume a
-  | wake a => exact .wake a
-  | raise a => exact .raise a
-  | interrupt a b => exact .interrupt a (b.mono (le _ _))
-  | receive => exact .receive
-  | lose a b => exact .lose (le _ _ a) b
-  | walk a => exact .walk (a.mono le)
-  | setDirty a b h => exact .setDirty a (b.mono le) h
-  | evict a => exact .evict a
-  | readAhead a b c => exact .readAhead (le _ _ a) b (c.mono le)
-  | answerEarly a b c => exact .answerEarly a b c
-  | prefetch a b =>
-    refine .prefetch (le _ _ a) ?_
-    simp only [Mmu.mayHoldCode, Bool.or_eq_true, Bool.and_eq_true] at b ⊢
-    exact b.imp_left (.imp_left (le _ _))
-  | lease a => exact .lease a
-
-theorem Machine.ShootdownOrdered.mono {cfg : Config n} (le : cfg.profile.Le q) {s x i}
-    (h : ShootdownOrdered cfg (x86Memory cfg.profile) s x i) :
-    ShootdownOrdered { cfg with profile := q } (x86Memory q) s x i := by
-  cases h with
-  | drained a => exact .drained (Memory.Serve.mono le a)
-  | skipped a => exact .skipped (le _ _ a)
-
-theorem Machine.ShootdownPrefetch.mono {cfg : Config n} (le : cfg.profile.Le q) {m i t}
-    (h : ShootdownPrefetch cfg (x86Memory cfg.profile) m i t) :
-    ShootdownPrefetch { cfg with profile := q } (x86Memory q) m i t := by
-  cases h with
-  | dropped a => exact .dropped (Memory.Serve.mono le a)
-  | kept a => exact .kept (le _ _ a)
-
-theorem profileMonotone : Theorems.ProfileMonotone := by
-  intro n isa cfg q le s l t h
-  cases h with
-  | processor c d =>
-    refine .processor (c.mono le) ?_
-    cases d with
-    | alone a => exact .alone a
-    | memory x a => exact .memory x (Memory.Serve.mono le a)
-    | platform a => refine .platform ?_; cases a <;> constructor
-    | receive _ _ y x =>
-      simp only [Platform.mayArrive, Bool.or_assoc, Bool.or_eq_true] at x
-      exact .receive _ _ y (by simpa [Platform.mayArrive, or_assoc] using x.imp_left (le _ _))
-  | memory a => exact .memory (Memory.Internal.mono le a)
-  | device a => exact .device (Memory.Serve.mono le a)
-  | deviceInterrupt => exact .deviceInterrupt
-  | tick => exact .tick
-  | timer => exact .timer
-  | shootdown x y a b c d e => exact .shootdown x y a b (c.mono le) (d.mono le) (e.mono le)
-  | skipShootdown x y a b c d => exact .skipShootdown x y a (le _ _ b) c (d.mono le)
-  | splitShootdown x y a b c d => exact .splitShootdown x y a (le _ _ b) c (d.mono le)
 
 end X86

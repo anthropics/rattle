@@ -1,61 +1,38 @@
--- expect: reject [TypeMismatch] behind_a_wrong_part
--- message: the universe levels `1` and `2` cannot be made equal
--- also: [TypeMismatch] in_a_calls_task
+-- expect: reject [BoundaryMismatch] h3
+-- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `open1` leaves a level open while its first argument is read. No type is taken for a blank of another universe.
+-- message: on the face `i = 0` the case
+-- message: gives `0`, where `suc (hcom 0 1 (
+-- message: here `?1` is the hole at
+-- code: match-face-not-met h3
+-- The twin of accept/holes/ACompositionOnAHoleWaitsForTheHoleInALaterRunToo, with `suc (hcom 0 1 ? [ ])` for `h1`'s case and for `h2`'s path case,
+-- and `zero` for `h3`'s. `h2`'s case and `h1`'s differ only in their holes, so that comparison waits for the fillings, and the only clash is `h3`'s:
+-- `zero` against `suc …`. It is outside the composition, no filling mends it, and it is told (matches §14.5, §16.6 (b)).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data W {ℓ} (A : Type ℓ) : Type ℓ where
-  w : W A
+mutual
+  data S1 (A : Type 0) : Type 0 where
+    s1 : A → S1 A
 
-data Big : Type 2 where
-  big : Type 1 → Big
+  data S2 (A : Type 0) : Type 0 where
+    s2 : S1 A → S2 A
+    s2p : (k : A) (i : 𝕀) → S2 A [ i = 0 ↦ s2 (s1 k) | i = 1 ↦ s2 (s1 k) ]
 
-abbrev open1 {ℓ} : {X : Type ℓ} → ℕ → X → ℕ
-open1 n x = n
+  data S3 (A : Type 0) : Type 0 where
+    s3 : S2 A → S3 A
+    s3p : (k : A) (i j : 𝕀) → S3 A [ i = 0 ↦ s3 (s2p k j) | i = 1 ↦ s3 (s2p k j) | j = 0 ↦ s3 (s2 (s1 k)) | j = 1 ↦ s3 (s2 (s1 k)) ]
 
-abbrev us1 : {B : Type 1} → W {1} B → ℕ
-us1 x = zero
+abbrev mutual
+  h1 : (m : ℕ) → (A : Type 0) → S1 A → ℕ → ℕ
+  h1 m A (s1 k) y = suc (hcom 0 1 ? [ ])
 
--- The second part solves `F`, and `ℓ` with it, so the first and the third are refused.
-abbrev TT : Type 2
-TT = W {1} (Type 0) → Big
+  h3 : (m : ℕ) → (A : Type 0) → S3 A → ℕ → ℕ
+  h3 m A (s3 x) y = h2 m A x y
+  h3 m A (s3p k i j) y = zero
 
-abbrev parts {ℓ} : {F : ℕ → Type ℓ} {Y : Type ℓ}
-  → (((F zero → ℕ) → (W {ℓ} Y → Big) → ℕ) × ((n : ℕ) → (F n → ℕ) → TT → ℕ) × (W {ℓ} (F zero) → ℕ)) → ℕ
-parts t = zero
-
-abbrev behind_a_wrong_part : ℕ
-behind_a_wrong_part = parts (λ x. x, λ n x. x, λ x. open1 (us1 x) zero)
-
--- Beside a hole, and before the task in which `rw` reads its text.
-data I (n : ℕ) : Type 0 where
-  i : I n
-
-data L {ℓ} : Type ℓ where
-  l : L
-
-data Z (n : ℕ) : Type 2 where
-  z : Type 1 → Z n
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (j : 𝕀) → A [ j = 0 ↦ a | j = 1 ↦ b ]
-
-abbrev pick {ℓ} : {A : Type ℓ} → A → A
-pick a = a
-
-abbrev cst2 : {n : ℕ} → I n → ℕ → I n
-cst2 a b = a
-
-abbrev around {ℓ} : {F : ℕ → Type ℓ} (k a : ℕ)
-  → (L {ℓ} → L {1})
-  → ((n : ℕ) → (F n → ℕ) → (let T : Type 2 = elim n as (λ m. pick (Type 2)) [ zero ↦ Z k | suc m ↦ Big ] in T) → ℕ)
-  → (W {ℓ} (F (suc zero)) → I a) → ℕ
-around k a f b e = zero
-
-abbrev in_a_calls_task : (a b : ℕ) → a ≡ b → ℕ
-in_a_calls_task a b p = around ? a (λ x. x) (λ n x. x) (λ x. rw p (cst2 i (open1 (us1 x) zero)))
+  h2 : (m : ℕ) → (A : Type 0) → S2 A → ℕ → ℕ
+  h2 m A (s2 x) y = h1 m A x y
+  h2 m A (s2p k i) y = suc (hcom 0 1 ? [ ])

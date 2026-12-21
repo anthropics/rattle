@@ -1,85 +1,72 @@
--- Copyright (c) 2025 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson, Jonas van der Schaaf
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Internal projectivity
+-- # Characterization of projective objects in terms of lifting properties
 --
--- This file defines internal projectivity of objects `P` in a category `C` as a class
--- `InternallyProjective P`. This means that the functor taking internal homs out of `P`
--- preserves epimorphisms. It also proves that a retract of an internally projective object
--- is internally projective (see `InternallyProjective.of_retract`).
---
--- This property is important in the setting of light condensed abelian groups, when establishing
--- the solid theory (see the lecture series on analytic stacks:
--- https://www.youtube.com/playlist?list=PLx5f8IelFRgGmu6gmL-Kf_Rl_6Mm7juZO).
+-- An object `P` is projective iff the morphism from the zero object to `P` has the left lifting
+-- property with respect to epimorphisms, `Projective.iff_llp-epimorphisms-zero`.
 
-from mathlib.CategoryTheory.Functor.EpiMono use Functor-PreservesEpimorphisms-encodes
-use mathlib.CategoryTheory.Functor.EpiMono.Functor
-from mathlib.CategoryTheory.Monoidal.Category use MonoidalCategory
-from mathlib.CategoryTheory.Monoidal.Closed.Basic use MonoidalClosed, MonoidalClosed-closed, ihom
-use mathlib.CategoryTheory.Monoidal.Closed.Basic.MonoidalClosed
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.CategoryTheory.Retract use Retract
-use mathlib.CategoryTheory.Retract.Retract
-from mathlib.Instances.Parts.Base use basics, class_codes
-from mathlib.Prelude.Base use Coded, dec, enc, Ω
+from mathlib.CategoryTheory.CommSq use CommSq
+use mathlib.CategoryTheory.CommSq.CommSq
+from mathlib.CategoryTheory.LiftingProperties.Basic use
+    HasLiftingProperty, HasLiftingProperty-encodes, sq_has_lift_of_has_lifting_property
+use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject, IsZero, 𝟘ᶜ
+from mathlib.CategoryTheory.Preadditive.Projective.Basic use Projective
+from mathlib.Prelude.Base use Coded, El, dec, enc, in_all₄, in_eq, in_ex, ∃_encodes, 𝟘, ◌↔◌, ◌⬝◌
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, Functor-category, ◌ˢᵗ
+    Category, Category-to_category_struct, Epi, Epi-encodes, HasZeroMorphisms,
+    HasZeroMorphisms-zero, zero-comp, ◌⟶⟨◌⟩◌
+mod IsZero where
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero use eq_of_src, zero
+mod MorphismProperty where
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use epimorphisms
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
+      llp
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+pub mod Projective where
+  pub from mathlib.CategoryTheory.Preadditive.Projective.Basic.Projective use
+      factor_thru, factor_thru-comp, mk
 
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use Is, Isᵖ, prop_of_is
-  pub from mathlib.CategoryTheory.ObjectProperty.Retract.ObjectProperty use
-      IsStableUnderRetracts, prop_of_Retract
+pub mod Projective where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    pub HasLiftingProperty-of_IsZero :
+        {Z P X Y : C} (i : Z ⟶⟨ 𝒞 ⟩ P) (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃epip : Epi p⦄ ⦃proP : Projective 𝒞 P⦄
+        (hZ : IsZero 𝒞 Z)
+        → HasLiftingProperty i p
+    HasLiftingProperty-of_IsZero i p hZ = HasLiftingProperty.mk λ f g sq. CommSq.HasLift.mk (
+        Nonempty.intro (record {
+          l = factor_thru g p;
+          fac_left' = in_eq (IsZero.eq_of_src hZ _ _);
+          fac_right' = in_eq (factor_thru-comp g p);
+        }))
 
-  pub mod Is where
-    pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty.Is use mk
+    instance pub has_lifting_property :
+        {X Y P : C} (p : X ⟶⟨ 𝒞 ⟩ Y) ⦃zoC : HasZeroObject 𝒞⦄ ⦃epip : Epi p⦄ ⦃proP : Projective 𝒞 P⦄
+        (i : 𝟘ᶜ 𝒞 ⟶⟨ 𝒞 ⟩ P)
+        → HasLiftingProperty i p
+    has_lifting_property p i = HasLiftingProperty-of_IsZero i p (IsZero.zero C)
 
-  pub mod IsStableUnderRetracts where
-    pub from mathlib.CategoryTheory.ObjectProperty.Retract.ObjectProperty.IsStableUnderRetracts use
-        mk
+    pub iff_llp-epimorphisms_of_IsZero :
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ {P Z : C} (i : Z ⟶⟨ 𝒞 ⟩ P) (hZ : IsZero 𝒞 Z)
+        → Projective 𝒞 P ↔ El (MorphismProperty.llp (MorphismProperty.epimorphisms 𝒞) Z P i)
+    unfolding MorphismProperty.llp
+    iff_llp-epimorphisms_of_IsZero {Z} i hZ =
+        rw (IsZero.eq_of_src hZ i 𝟘)
+          (λ a.
+              in_all₄
+                λ _ _ p x. enc (HasLiftingProperty-of_IsZero 𝟘 p ⦃epip = dec x⦄ ⦃proP = a⦄ hZ),
+            λ h. mk λ X Y f p hp.
+              let this = h ⬝ X ⬝ Y ⬝ p ⬝ enc hp in
+              let sq : CommSq {W = Z} 𝟘 𝟘 p f = CommSq.mk (in_eq (rw (zero-comp, zero-comp))) in
+              let instance ithis = sq_has_lift_of_has_lifting_property 𝟘 p sq ⦃hip = dec this⦄ in
+              in_ex (CommSq.lift sq) (in_eq (CommSq.fac_right sq)))
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-    ⦃mcC : MonoidalClosed 𝒞⦄ where
-  -- An object `P : C` is *internally projective* if the functor `ihom 𝒞 P` taking internal homs out
-  -- of `P` preserves epimorphisms.
-  unfoldable pub is_internally_projective : ObjectProperty (𝒞 ˢᵗ)
-  is_internally_projective = let instance i𝒞 = 𝒞 in λ P. Functor.PreservesEpimorphismsᵖ (ihom 𝒞 P)
+    pub iff_llp-epimorphisms-zero : ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zoC : HasZeroObject 𝒞⦄ (P : C)
+        → Projective 𝒞 P ↔ El (MorphismProperty.llp (MorphismProperty.epimorphisms 𝒞) (𝟘ᶜ 𝒞) P 𝟘)
+    iff_llp-epimorphisms-zero P = iff_llp-epimorphisms_of_IsZero 𝟘 (IsZero.zero C)
 
-  abbrev pub InternallyProjectiveᵖ : (P : C) → Ω
-  InternallyProjectiveᵖ P = ObjectProperty.Isᵖ (𝒞 ˢᵗ) is_internally_projective P
-
-  -- An object `P : C` is *internally projective* if the functor taking internal homs out of `P`
-  -- preserves epimorphisms.
-  abbrev pub InternallyProjective : (P : C) → Type 0
-  InternallyProjective P = ObjectProperty.Is (𝒞 ˢᵗ) is_internally_projective P
-
-pub mod InternallyProjective where
-  instance pub preserves_epi {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃mcC : MonoidalClosed 𝒞⦄ (P : C) ⦃ipP : InternallyProjective 𝒞 P⦄
-      → Functor.PreservesEpimorphisms (ihom 𝒞 P)
-  unfolding is_internally_projective
-  preserves_epi ⦃𝒞⦄ P =
-      dec (ObjectProperty.prop_of_is ⦃catC = 𝒞.to_category_struct⦄ (is_internally_projective 𝒞) P)
-
-pub from InternallyProjective use preserves_epi as InternallyProjective-preserves_epi
-
-instance pub is_stable_under_retracts_is_internally_projective {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-    ⦃mcC : MonoidalClosed 𝒞⦄
-    → ObjectProperty.IsStableUnderRetracts 𝒞 (is_internally_projective 𝒞)
-unfolding is_internally_projective
-is_stable_under_retracts_is_internally_projective ⦃𝒞⦄ =
-    ObjectProperty.IsStableUnderRetracts.mk λ _ _ r h. enc (
-      Functor.PreservesEpimorphisms.of_retract
-        (Retract.map (Retract.op r) (MonoidalClosed.internal_hom 𝒞)) ⦃peF = dec h⦄)
-
-pub mod InternallyProjective where
-  pub of_retract {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃mcC : MonoidalClosed 𝒞⦄ {X Y : C} (r : Retract 𝒞 Y X) ⦃ipX : InternallyProjective 𝒞 X⦄
-      → InternallyProjective 𝒞 Y
-  of_retract ⦃𝒞⦄ {X} r = ObjectProperty.Is.mk (
-      ObjectProperty.prop_of_Retract (is_internally_projective 𝒞) r
-        (ObjectProperty.prop_of_is ⦃catC = 𝒞.to_category_struct⦄ (is_internally_projective 𝒞) X))
+pub from Projective use has_lifting_property as Projective-has_lifting_property

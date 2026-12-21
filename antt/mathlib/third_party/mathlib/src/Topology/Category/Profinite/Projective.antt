@@ -1,181 +1,294 @@
--- Copyright (c) 2021 Johan Commelin. All rights reserved.
+-- Copyright (c) 2024 Dagur Asgeirsson. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin
+-- Authors: Dagur Asgeirsson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Profinite sets have enough projectives
+-- # The category of sequential topological spaces
 --
--- In this file we show that `Profinite` has enough projectives.
---
--- ## Main results
---
--- Let `X` be a profinite set.
---
--- * `Profinite.projective_ultrafilter`: the space `Ultrafilter X` is a projective object
--- * `Profinite.projective_presentation`: the natural map `Ultrafilter X → X`
---   is a projective presentation
+-- We define the category `Sequential` of sequential topological spaces. We follow the usual
+-- template for defining categories of topological spaces, by giving it the induced category
+-- structure from `TopCat`.
 
+from mathlib.Base.Std.Lifts use ULift
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Preadditive.Projective.Basic use
-    EnoughProjectives, Projective, ProjectivePresentation
-use mathlib.CategoryTheory.Preadditive.Projective.Basic.EnoughProjectives
-use mathlib.CategoryTheory.Preadditive.Projective.Basic.Projective
-use mathlib.Core.Data.Function.HasRightInverse
-use mathlib.Logic.Function.Basic.RightInverse
-use mathlib.Logic.Function.Basic.Surjective
-from mathlib.Order.Filter.Ultrafilter.Defs use Ultrafilter, Ultrafilter-coded, Ultrafilter-has_pure
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+use mathlib.CategoryTheory.Functor.FullyFaithful.Functor
+from mathlib.CategoryTheory.InducedCategory use
+    InducedCategory, InducedCategory-Hom-coded, InducedCategory-coded, InducedCategory-faithful',
+    InducedCategory-full', fully_faithful_induced_functor', induced_functor'
+from mathlib.Instances.Parts.Category use categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use basics, continuous_maps, metric_spaces
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, ap, congr_fun, fun_ext, fun_ext⁻, in_all, in_eq, in_ex, law, obtain, ∥∥₁_mere, ↥₁◌, ◌∙◌,
-    ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use RightInverse, Set, Surjectiveᵖ, id, pure, pure⟨◌⟩, ◌∘◌
+    Coded, CoeFun, Fin, codes, enc, in_all, in_eq, in_refl, refl, ⇓, ↥₁◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Inhabited, Set
 from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, ConcreteCategory-of_hom, ⌜◌⌝, ◌≫⟨◌⟩◌, ◌⟶◌
-from mathlib.Topology.Category.CompHausLike.Basic use
-    CompHausLike-category, CompHausLike-coded, CompHausLike-concrete_category,
-    CompHausLike-concrete_category-coe
-use mathlib.Topology.Category.CompHausLike.Basic.CompHausLike
-from mathlib.Topology.Category.Profinite.Basic use
-    Profinite, Profinite-has_prop_totally_disconnected
+    Category, CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≅◌, ◌⟶◌,
+    ◌⟶⟨◌⟩◌, ◌⥤◌
+from mathlib.Prelude.Topology use
+    Fin-discrete_topology, Fin-topological_space, MetrizableSpace-to_pseudo_metrizable_space,
+    TopologicalSpace, TopologicalSpace-DiscreteTopology-metrizable_space, ULift-discrete_topology,
+    ULift-topological_space, ◌→ᶜ◌
 from mathlib.Topology.Category.TopCat.Basic use
-    TopCat-carrier, TopCat-carrier-coded, TopCat-carrier-type, TopCat-str
+    TopCat, TopCat-carrier, TopCat-carrier-coded, TopCat-str
 use mathlib.Topology.Category.TopCat.Basic.TopCat
-from mathlib.Topology.Compactification.StoneCech use
-    Ultrafilter-t2_space, Ultrafilter-topological_space, Ultrafilter-totally_disconnected_space,
-    ultrafilter_compact
-from mathlib.Topology.Connected.TotallyDisconnected use TotallyDisconnectedSpaceᵖ
-from mathlib.Topology.ContinuousMap.Defs use ContinuousMap-coded, ContinuousMap-fun_like-coe, ◌→ᶜ◌
-use mathlib.Topology.Order.Defs.TopologicalSpace
-mod ConcreteCategory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory use coe_ext
-  pub from mathlib.CategoryTheory.ConcreteCategory.EpiMono.ConcreteCategory use Epi-of_Surjective
-mod Continuous where
-  pub from mathlib.Topology.Compactification.StoneCech.Continuous use Ultrafilter-extend
-  pub from mathlib.Topology.Continuous.Continuous use comp
+from mathlib.Topology.Defs.Sequences use SequentialSpace
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-coded, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+use mathlib.Topology.Metrizable.Basic.PseudoMetrizableSpace
+use mathlib.Topology.Metrizable.Basic.TopologicalSpace
+use mathlib.Topology.Sequences.FirstCountableTopology
+use mathlib.Topology.Sequences.FrechetUrysohnSpace
+from std.Equiv use ◌≃◌
 mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use continuous, fun_like
-  unfoldable pub from mathlib.Topology.Category.CompHausLike.Basic.ContinuousMap use
-      cast_to_comp_haus_like_of
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use mk
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coded, continuous, ext
   unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use id
-mod DenseRange where
-  pub from mathlib.Topology.Compactification.StoneCech.DenseRange use pure
-  pub from mathlib.Topology.DenseEmbedding.DenseRange use equalizer
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-pub mod Profinite where
-  pub from mathlib.Topology.Category.Profinite.Basic.Profinite use
-      Epi-iff_Surjective, of, totally_disconnected_space_carrier_to_top
-mod Ultrafilter where
-  pub from mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter use has_pure
-  pub from mathlib.Topology.Compactification.StoneCech.Ultrafilter use extend, extend_extends
+mod Fin where
+  pub from mathlib.Core.Prelude.Fin use coded
+  pub from mathlib.Topology.Order.Defs.Fin use discrete_topology, topological_space
+mod InducedCategory where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory use
+      concrete_category, concrete_category'
+  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use
+      category, faithful, full, hom_mk, category', full', faithful', hom_mk'
+mod Iso where
+  pub from mathlib.CategoryTheory.Elementwise.Iso use hom-inv-id_apply, inv-hom-id_apply
+  pub from mathlib.CategoryTheory.Iso.Iso use coded
+mod ULift where
+  pub from mathlib.Core.Prelude.ULift use coded
+  pub from mathlib.Topology.Constructions.ULift use discrete_topology, topological_space
 
-pub mod Profinite where
-  instance pub projective_ultrafilter {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ → Projective ⌜ Profinite ⌝ (of (Ultrafilter X))
-  unfolding CategoryStruct-comp DFunLike.coe TopologicalSpace.GenerateOpenᵖ law
-  projective_ultrafilter X ⦃cX⦄ = Projective.intro λ Y Z f g hg.
-      obtain (HasRightInverse.unfold (Surjective.has_right_inverse ((Epi-iff_Surjective g).0 hg)))
-        λ h e. ∣ (φ Y Z f h, fac Y Z f g h e) ∣₁
-    where
-      c : (W : Profinite {ℓ}) → Coded (↥₁ W.to_top)
-      c W = TopCat.carrier-coded
+-- The type of sequential topological spaces.
+pub record Sequential {ℓ} : Type (ℓ + 1) where
+  -- The underlying topological space of an object of `Sequential`.
+  pub to_top : TopCat {ℓ}
+  -- The underlying topological space is sequential.
+  pub is_sequential : SequentialSpace (↥₁ to_top)
 
-      φ : (Y Z : Profinite {ℓ})
-          → (of (Ultrafilter X) ⟶ Z)
-          → (TopCat-carrier Z.to_top → TopCat-carrier Y.to_top)
-          → of (Ultrafilter X) ⟶ Y
-      φ Y Z f h =
-          ConcreteCategory-of_hom ⌜ Profinite {ℓ} ⌝ (λ W. ↥₁ W.to_top)
-            ⦃i = CompHausLike.concrete_category _⦄
-            unfold Set TopCat-carrier in
-              record {
-                to_fun =
-                    Ultrafilter.extend ⦃cα = cX⦄ ⦃cγ = c Y⦄ ⦃tγ = _⦄
-                      (h ∘ ⟦ f ⟧ ∘ pure⟨◌⟩ ⦃cα = cX⦄ Ultrafilter.has_pure);
-                continuous_to_fun' =
-                    Continuous.Ultrafilter-extend ⦃cα = cX⦄ ⦃cγ = c Y⦄ ⦃tγ = _⦄
-                      ⦃t2γ = Y.is_hausdorff⦄ ⦃cptγ = Y.is_compact⦄ _;
-              }
+pub mod Sequential where
+  instance pub coded {ℓ} : Coded (Sequential {ℓ})
+  coded = hlevel (codes, TopCat.coded)
 
-      k :
-          (Y Z : Profinite {ℓ}) (u : ↥₁ Y.to_top →ᶜ ↥₁ Z.to_top) (v : Ultrafilter X →ᶜ ↥₁ Z.to_top)
-          (w : ↥₁ Z.to_top → ↥₁ Y.to_top)
-          → ⟦ u ⟧ ∘ w ≡ id
-          → ⟦ u ⟧
-              ∘ Ultrafilter.extend ⦃cα = cX⦄ ⦃cγ = c Y⦄
-                  (w ∘ ⟦ v ⟧ ∘ pure⟨◌⟩ ⦃cα = cX⦄ Ultrafilter.has_pure)
-            ≡ ⟦ v ⟧
-      k Y Z u v w r =
-          DenseRange.equalizer ⦃cα = cX⦄ ⦃cγ = c Z⦄ ⦃t2γ = Z.is_hausdorff⦄ DenseRange.pure
-            (Continuous.comp (ContinuousMap.continuous ⦃cX = c Y⦄ ⦃cY = c Z⦄ u) (
-              Continuous.Ultrafilter-extend ⦃cα = cX⦄ ⦃cγ = c Y⦄ ⦃tγ = _⦄ ⦃t2γ = Y.is_hausdorff⦄
-                ⦃cptγ = Y.is_compact⦄ _))
-            (ContinuousMap.continuous ⦃cY = c Z⦄ v)
-            (fun_ext λ x.
-              ap ⟦ u ⟧ (
-                fun_ext⁻ (Ultrafilter.extend_extends ⦃cα = cX⦄ ⦃cγ = c Y⦄ ⦃t2γ = Y.is_hausdorff⦄ _)
-                  x)
-              ∙ fun_ext⁻ r _)
+  instance abbrev pub inhabited {ℓ} : Inhabited (Sequential {ℓ})
+  inhabited = record {
+    default = record {
+      to_top = record { carrier = ⟨ ULift (Fin 37) ⟩; str = ULift.topological_space };
+      is_sequential =
+          unfold Set TopCat-carrier in
+          let carrier_ty = ⟨◌⟩ (ULift {ℓ, 0} (Fin 37)) ⦃c = ULift.coded {ℓ, 0} ⦃cα = Fin.coded⦄⦄ in
+          FrechetUrysohnSpace.to_sequential_space
+            ⦃cX = TopCat.carrier-coded
+              {s = record {
+                carrier = carrier_ty;
+                str = ULift.topological_space {0, ℓ} ⦃cX = Fin.coded⦄ ⦃t = Fin.topological_space⦄;
+              }}⦄
+            ⦃tX = _⦄
+            ⦃fuX = FirstCountableTopology.frechet_urysohn_space
+              ⦃cX = TopCat.carrier-coded
+                {s = record {
+                  carrier = carrier_ty;
+                  str = ULift.topological_space {0, ℓ} ⦃cX = Fin.coded⦄ ⦃t = Fin.topological_space⦄;
+                }}⦄
+              ⦃tX = _⦄
+              ⦃fctX = PseudoMetrizableSpace.first_countable_topology
+                ⦃cX = TopCat.carrier-coded
+                  {s = record {
+                    carrier = carrier_ty;
+                    str =
+                        ULift.topological_space {0, ℓ} ⦃cX = Fin.coded⦄ ⦃t = Fin.topological_space⦄;
+                  }}⦄
+                ⦃tX = _⦄
+                ⦃h = MetrizableSpace-to_pseudo_metrizable_space ⦃t = _⦄
+                  ⦃i = TopologicalSpace.DiscreteTopology-metrizable_space
+                    ⦃cX = TopCat.carrier-coded
+                      {s = record {
+                        carrier = carrier_ty;
+                        str =
+                            ULift.topological_space {0, ℓ} ⦃cX = Fin.coded⦄
+                              ⦃t = Fin.topological_space⦄;
+                      }}⦄
+                    ⦃tX = _⦄
+                    ⦃dtX = ULift.discrete_topology {0, ℓ} ⦃cX = Fin.coded⦄ ⦃tX = _⦄
+                      ⦃dtX = Fin.discrete_topology⦄⦄⦄⦄⦄⦄;
+    };
+  }
 
-      fac :
-          (Y Z : Profinite {ℓ}) (f : of (Ultrafilter X) ⟶ Z) (g : Y ⟶ Z)
-          (h : TopCat-carrier Z.to_top → TopCat-carrier Y.to_top)
-          → RightInverse h ⟦ g ⟧
-          → φ Y Z f h ≫⟨ ⌜ Profinite {ℓ} ⌝ ⟩ g ≡ f
-      fac Y Z f g h e =
-          let r : ⟦ g ⟧ ∘ h ≡ id = RightInverse.comp-eq-id {f = h} {g = ⟦ g ⟧} e in
-          ConcreteCategory.coe_ext ⦃flFC = λ a b. ContinuousMap.fun_like⦄
-            ⦃conCFC = CompHausLike.concrete_category _⦄
-            unfold ContinuousMap.cast_to_comp_haus_like_of Set TopCat-carrier in
-              k Y Z ((CompHausLike.concrete_category _).hom Y Z g)
-                ((CompHausLike.concrete_category _).hom _ Z f) h r
+  instance abbrev pub category {ℓ} : Category {ℓ + 1, ℓ} Sequential
+  category = InducedCategory.category' ⦃𝒟 = TopCat.category⦄ {F = λ (a : Sequential). a.to_top}
 
-  unfoldable abbrev pub projective_presentation-cast {ℓ} :
-      {a : Profinite {ℓ}}
-      (x : let instance ia = a.is_compact in
-        let instance ia' = a.is_hausdorff in
-        let instance i = totally_disconnected_space_carrier_to_top {X = a} in
-        CompHausLike.of (λ X. TotallyDisconnectedSpaceᵖ (↥₁ X)) (Ultrafilter (↥₁ a.to_top))
-        ⟶ CompHausLike.of (λ X. TotallyDisconnectedSpaceᵖ (↥₁ X)) (↥₁ a.to_top))
-      → of (Ultrafilter (↥₁ a.to_top)) ⟶ a
+  instance abbrev pub concrete_category {ℓ} :
+      ConcreteCategory ⌜ Sequential {ℓ} ⌝ (λ x₁ x₂. ↥₁ x₁.to_top →ᶜ ↥₁ x₂.to_top) λ X. ↥₁ X.to_top
+  concrete_category =
+      InducedCategory.concrete_category' ⦃conDFD = TopCat.concrete_category⦄ λ s. s.to_top
+
+  -- Constructor for objects of the category `Sequential`.
+  abbrev pub of {ℓ} :
+      (X : Type ℓ) ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃seqX : SequentialSpace X⦄
+      → Sequential {ℓ}
+  of X ⦃tX⦄ ⦃seqX⦄ = record {
+    to_top = record { carrier = ⟨ X ⟩; str = tX };
+    is_sequential = unfold Set TopCat-carrier in seqX;
+  }
+
+  -- The fully faithful embedding of `Sequential` in `TopCat`.
+  abbrev pub sequential_to_top {ℓ} : ⌜ Sequential {ℓ} ⌝ ⥤ ⌜ TopCat {ℓ} ⌝
+  sequential_to_top = induced_functor' ⌜ TopCat ⌝ λ a. a.to_top
+
+  pub sequential_to_top-map {ℓ} :
+      {X Y : InducedCategory (TopCat {ℓ}) λ (a : Sequential {ℓ}). a.to_top}
+      (f : X ⟶⟨ InducedCategory.category ⟩ Y)
+      → sequential_to_top $₁ InducedCategory.hom_mk' {X = X.out} {Y = Y.out} f.out.hom ≡ (⇓ f).hom
+  sequential_to_top-map f = refl
+
+  -- `sequential_to_top-map` for `category'`.
+  pub sequential_to_top-map' {ℓ} : {X Y : Sequential {ℓ}} (f : X ⟶⟨ InducedCategory.category' ⟩ Y)
+      → sequential_to_top $₁ f ≡ (⇓ f).hom
+  sequential_to_top-map' f = refl
+
+  pub sequential_to_top-obj {ℓ} : (s : Sequential {ℓ}) → sequential_to_top.obj s ≡ s.to_top
+  sequential_to_top-obj s = refl
+
+  -- The functor to `TopCat` is indeed fully faithful.
+  unfoldable pub fully_faithful_sequential_to_top {ℓ} :
+      Functor.FullyFaithful (sequential_to_top {ℓ})
+  fully_faithful_sequential_to_top = fully_faithful_induced_functor' ⌜ TopCat ⌝ λ a. a.to_top
+
+  instance pub full_top_cat_sequential_to_top {ℓ} : Functor.Full (sequential_to_top {ℓ})
+  full_top_cat_sequential_to_top = InducedCategory.full' _
+
+  instance pub faithful_top_cat_sequential_to_top {ℓ} : Functor.Faithful (sequential_to_top {ℓ})
+  faithful_top_cat_sequential_to_top = InducedCategory.faithful' _
+
+  abbrev pub hom_coded {ℓ} : (x x' : Sequential {ℓ}) → Coded (↥₁ x.to_top →ᶜ ↥₁ x'.to_top)
+  hom_coded _ _ = ContinuousMap.coded
+
+  abbrev pub carrier_coded {ℓ} : (x : Sequential {ℓ}) → Coded (↥₁ x.to_top)
+  carrier_coded _ = TopCat.carrier-coded
+
+pub from Sequential use
+    coded as Sequential-coded, inhabited as Sequential-inhabited, category as Sequential-category,
+    concrete_category as Sequential-concrete_category,
+    full_top_cat_sequential_to_top as Sequential-full_top_cat_sequential_to_top,
+    faithful_top_cat_sequential_to_top as Sequential-faithful_top_cat_sequential_to_top
+
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_sequential_top {ℓ} :
+      {a b : Sequential {ℓ}} (x : TopCat.of ⟨ ↥₁ a.to_top ⟩ ⟶ TopCat.of ⟨ ↥₁ b.to_top ⟩)
+      → a.to_top ⟶ b.to_top
   unfolding Set TopCat-carrier
-  projective_presentation-cast x = x
+  Hom-cast_sequential_top x = x
 
-  -- For any profinite `X`, the natural map `Ultrafilter X → X` is a projective presentation.
-  unfoldable pub projective_presentation {ℓ} :
-      (X : Profinite {ℓ}) → ProjectivePresentation ⌜ Profinite ⌝ X
-  projective_presentation X =
-      let instance iX = X.is_compact in
-      let instance iX' = X.is_hausdorff in
-      let instance iX'' = totally_disconnected_space_carrier_to_top {X = X} in
-      record {
-        p = of (Ultrafilter (↥₁ X.to_top));
-        projective = projective_ultrafilter (↥₁ X.to_top);
-        f = projective_presentation-cast (
-            CompHausLike.of_hom (λ X. TotallyDisconnectedSpaceᵖ (↥₁ X))
-              (record {
-                to_fun = Ultrafilter.extend id;
-                continuous_to_fun' = Continuous.Ultrafilter-extend id;
-              }));
-        epi =
-            unfold CategoryStruct-id ContinuousMap.id DFunLike.coe Set Surjectiveᵖ TopCat-carrier in
-            let instance iX = X.is_hausdorff in
-            ConcreteCategory.Epi-of_Surjective ⦃cC = CompHausLike.coded⦄
-              ⦃cFC = CompHausLike.hom_coded⦄ ⦃cCC = CompHausLike.carrier_coded⦄ ⦃flFC = _⦄
-              ⦃conCFC = CompHausLike.concrete_category
-                λ X. TotallyDisconnectedSpaceᵖ (↥₁ X) ⦃tα = TopCat-str X⦄⦄
-              _
-              (in_all λ x.
-                in_ex (pure ⦃i = Ultrafilter.has_pure⦄ ⦃cα = TopCat.carrier-coded {s = X.to_top}⦄ x)
-                  (in_eq (
-                    congr_fun
-                      (Ultrafilter.extend_extends ⦃cα = TopCat.carrier-coded {s = X.to_top}⦄
-                        ⦃cγ = _⦄ ⦃tγ = _⦄ id)
-                      x)));
-      }
+  unfoldable abbrev pub Hom-cast_sequential_to_top {ℓ} :
+      {a b : Sequential {ℓ}} (x : TopCat.of ⟨ ↥₁ b.to_top ⟩ ⟶ TopCat.of ⟨ ↥₁ a.to_top ⟩)
+      → b.to_top ⟶ a.to_top
+  unfolding Set TopCat-carrier
+  Hom-cast_sequential_to_top x = x
 
-  instance pub enough_projectives {ℓ} : EnoughProjectives ⌜ Profinite {ℓ} ⌝
-  enough_projectives = EnoughProjectives.mk λ X. Nonempty.intro (projective_presentation X)
+pub mod Sequential where
+  mod _ {ℓ} {X Y : Sequential {ℓ}} (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top) where
+    -- Construct an isomorphism from a homeomorphism.
+    unfoldable pub iso_of_homeo : X ≅ Y
+    iso_of_homeo = record {
+      hom = InducedCategory.hom_mk' {F = λ s. s.to_top} (
+          Quiver.Hom-cast_sequential_top {a = X} {b = Y} (
+            TopCat.of_hom
+              (record { to_fun = ⟦ f ⟧; continuous_to_fun' = Homeomorph.continuous f })));
+      inv = InducedCategory.hom_mk' {F = λ s. s.to_top} (
+          Quiver.Hom-cast_sequential_to_top {a = X} {b = Y} (
+            TopCat.of_hom (record {
+              to_fun = ⟦ Homeomorph.symm f ⟧;
+              continuous_to_fun' = Homeomorph.continuous (Homeomorph.symm f);
+            })));
+      hom_inv_id' =
+          unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe Set
+            TopCat-carrier in
+          in_eq (
+            ConcreteCategory.ext ⦃cC = coded⦄ ⦃cFC = hom_coded⦄ ⦃cCC = carrier_coded⦄
+              ⦃conCFC = concrete_category⦄
+              (ContinuousMap.ext ⦃cX = carrier_coded X⦄ ⦃cY = carrier_coded X⦄ ⦃tX = _⦄ ⦃tY = _⦄ (
+                Homeomorph.symm_apply_apply ⦃cX = carrier_coded X⦄ ⦃cY = carrier_coded Y⦄ ⦃tX = _⦄
+                  ⦃tY = _⦄ f)));
+      inv_hom_id' =
+          unfold CategoryStruct-comp CategoryStruct-id ContinuousMap.id DFunLike.coe Set
+            TopCat-carrier in
+          in_eq (
+            ConcreteCategory.ext ⦃cC = coded⦄ ⦃cFC = hom_coded⦄ ⦃cCC = carrier_coded⦄
+              ⦃conCFC = concrete_category⦄
+              (ContinuousMap.ext ⦃cX = carrier_coded Y⦄ ⦃cY = carrier_coded Y⦄ ⦃tX = _⦄ ⦃tY = _⦄ (
+                Homeomorph.apply_symm_apply ⦃cX = carrier_coded X⦄ ⦃cY = carrier_coded Y⦄ ⦃tX = _⦄
+                  ⦃tY = _⦄ f)));
+    }
 
-pub from Profinite use
-    projective_ultrafilter as Profinite-projective_ultrafilter,
-    enough_projectives as Profinite-enough_projectives
+    pub iso_of_homeo-hom :
+        iso_of_homeo.hom ≡ InducedCategory.hom_mk' (
+          Quiver.Hom-cast_sequential_top {a = X} {b = Y}
+            (TopCat.of_hom (ContinuousMap.mk ⟦ f ⟧ (Homeomorph.continuous f))))
+    unfolding iso_of_homeo
+    iso_of_homeo-hom = refl
+
+    pub iso_of_homeo-inv :
+        iso_of_homeo.inv ≡ InducedCategory.hom_mk' (
+          Quiver.Hom-cast_sequential_to_top {a = X} {b = Y} (
+            TopCat.of_hom
+              (ContinuousMap.mk ⟦ Homeomorph.symm f ⟧ (Homeomorph.continuous (Homeomorph.symm f)))))
+    unfolding iso_of_homeo
+    iso_of_homeo-inv = refl
+
+  instance abbrev pub concrete_category-coe {ℓ} : {X Y : Sequential {ℓ}} → CoeFun (X ⟶ Y)
+  concrete_category-coe {X} {Y} = record {
+    Arrow = ↥₁ X.to_top → ↥₁ Y.to_top;
+    fn = λ x. ⟦ hom⟨ concrete_category ⟩ x ⟧;
+  }
+
+  mod _ {ℓ} {X Y : Sequential {ℓ}} where
+    -- Construct a homeomorphism from an isomorphism.
+    unfoldable pub homeo_of_iso : (f : X ≅ Y) → ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top
+    homeo_of_iso f = record {
+      to_equiv =
+          Equiv.mk ⟦ f.hom ⟧ ⟦ f.inv ⟧ (enc (Iso.hom-inv-id_apply f ⦃conCF = concrete_category⦄))
+            (enc (Iso.inv-hom-id_apply f ⦃conCF = concrete_category⦄));
+      continuous_to_fun' = ContinuousMap.continuous (TopCat.Hom.hom (⇓ (⇓ f.hom).hom));
+      continuous_inv_fun' = ContinuousMap.continuous (TopCat.Hom.hom (⇓ (⇓ f.inv).hom));
+    }
+
+    pub homeo_of_iso_apply : (f : X ≅ Y) (a : ↥₁ X.to_top) → ⟦ homeo_of_iso f ⟧ a ≡ ⟦ f.hom ⟧ a
+    unfolding DFunLike.coe homeo_of_iso
+    homeo_of_iso_apply f a = refl
+
+    pub homeo_of_iso_symm_apply :
+        (f : X ≅ Y) (a : ↥₁ Y.to_top) → ⟦ Homeomorph.symm (homeo_of_iso f) ⟧ a ≡ ⟦ f.inv ⟧ a
+    unfolding DFunLike.coe Homeomorph.symm homeo_of_iso
+    homeo_of_iso_symm_apply f a = refl
+
+    -- The equivalence between isomorphisms in `Sequential` and homeomorphisms
+    -- of topological spaces.
+    unfoldable pub iso_equiv_homeo : X ≅ Y ≃ (↥₁ X.to_top ≃ₜ ↥₁ Y.to_top)
+    unfolding DFunLike.coe Homeomorph.symm homeo_of_iso iso_of_homeo Set TopCat-carrier
+        TopCat.carrier-coded
+    iso_equiv_homeo =
+        Equiv.mk ⦃cα = Iso.coded⦄
+          ⦃cβ = Homeomorph.coded ⦃cX = TopCat.carrier-coded {s = X.to_top}⦄
+            ⦃cY = TopCat.carrier-coded {s = Y.to_top}⦄ ⦃tX = X.to_top.str⦄ ⦃tY = Y.to_top.str⦄⦄
+          homeo_of_iso iso_of_homeo (in_all λ _. in_refl)
+          (in_all λ x. in_eq (
+            Homeomorph.ext ⦃cX = TopCat.carrier-coded {s = X.to_top}⦄
+              ⦃cY = TopCat.carrier-coded {s = Y.to_top}⦄ ⦃tX = X.to_top.str⦄ ⦃tY = Y.to_top.str⦄
+              λ _. refl))
+
+    pub iso_equiv_homeo_symm_apply :
+        (f : ↥₁ X.to_top ≃ₜ ↥₁ Y.to_top) → ⟦ Equiv.symm iso_equiv_homeo ⟧ f ≡ iso_of_homeo f
+    unfolding DFunLike.coe iso_equiv_homeo
+    iso_equiv_homeo_symm_apply f = refl
+
+    pub iso_equiv_homeo_apply : (f : X ≅ Y) → ⟦ iso_equiv_homeo ⟧ f ≡ homeo_of_iso f
+    unfolding DFunLike.coe iso_equiv_homeo
+    iso_equiv_homeo_apply f = refl
+
+pub from Sequential use concrete_category-coe as Sequential-concrete_category-coe
+
+-- ── rulesets
+pub ruleset simps = (Sequential.homeo_of_iso_apply, Sequential.iso_of_homeo-hom,
+    Sequential.iso_of_homeo-inv, Sequential.homeo_of_iso_symm_apply,
+    Sequential.iso_equiv_homeo_symm_apply, Sequential.iso_equiv_homeo_apply)

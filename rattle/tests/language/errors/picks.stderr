@@ -1,13 +1,25 @@
-error: `Source` doesn't implement `Into<i32>`, since `i32` doesn't implement `From<Source>`
-  --> picks.rt:18:21
-   |
-18 |     number = Source.into();
-   |                     ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: not supported yet: a bound or its supertrait is about concrete types, and an impl also meets it
-  --> picks.rt:27:1
-   |
-27 | fn assumed() where u8: Tag {}
-   | ^
+// The receiver's type has two readings, and only one of them has inherent methods.
 
-found 2 errors
+trait Measured {
+    fn measure(&self) -> usize;
+}
+
+impl<T> Measured for T {
+    fn measure(&self) -> usize {
+        core::mem::size_of::<T>()
+    }
+}
+
+trait Pair {
+    type Source: Iterator<Item = Self::Element>;
+    type Element;
+
+    fn peek(&self) -> &<Self::Source as Iterator>::Item;
+}
+
+fn of_two_readings<P: Pair<Source = core::ops::Range<u8>>>(pair: &P) -> usize {
+    pair.peek().measure()
+}

@@ -1,57 +1,233 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LightProfinite`.
+-- What the library has under `Limits`.
 
-pub from mathlib.Condensed.Light.Functors.LightProfinite use to_condensed
-pub from mathlib.Condensed.Light.Instances.LightProfinite use
-    has_sheafify, has_sheafify_type, w_equals_locally_bijective_coherent_topology
-pub from mathlib.Topology.Category.LightProfinite.AsLimit.LightProfinite use
-    Surjective-transition_map, Surjective-transition_map_le, as_limit_cone, component, diagram,
-    fintype_diagram, light_to_profinite-map-proj-eq, proj, proj-Surjective,
-    proj-comp-transition_map, proj-comp-transition_map', proj-comp-transition_map_le,
-    proj-comp-transition_map_le', transition_map, transition_map_le
-unfoldable pub from mathlib.Topology.Category.LightProfinite.AsLimit.LightProfinite use
-    as_limit, as_limit_aux, as_limit_cone_aux, iso_map_cone, lim
-pub from mathlib.Topology.Category.LightProfinite.Basic use LightProfinite
-pub from mathlib.Topology.Category.LightProfinite.Basic.LightProfinite use
-    Epi-iff_Surjective, IsIso-of_Bijective, coded, countable_clopens_carrier,
-    countable_discrete_quotient, creates_countable_limits, essentially_small,
-    forget_reflects_isomorphisms, has_countable_limits, has_prop_and_totally, inhabited,
-    is_closed_map, limit_cone, of, preserves_epimorphisms_light_to_profinite,
-    preserves_limits_of_shape_opposite_nat, second_countable_topology_carrier_to, to_light_diagram,
-    to_top_cat, totally_disconnected_space_carrier_to, totally_disconnected_space_limit_cone
-unfoldable pub from mathlib.Topology.Category.LightProfinite.Basic.LightProfinite use
-    equiv_diagram, iso_of_bijective, limit_cone_is_limit
-pub from mathlib.Topology.Category.LightProfinite.Cartesian.LightProfinite use
-    cartesian_monoidal_category
-pub from mathlib.Topology.Category.LightProfinite.EffectiveEpi.LightProfinite use
-    EffectiveEpi-iff_Surjective, preregular
-pub from mathlib.Topology.Category.LightProfinite.Extend.LightProfinite use
-    diagram', epi_app_opposite_nat_π_as_limit_cone, fintype_diagram'
-unfoldable pub from mathlib.Topology.Category.LightProfinite.Extend.LightProfinite use
-    as_limit', as_limit_cone', lim'
-pub from mathlib.Topology.Category.LightProfinite.Injective.LightProfinite use injective
-pub from mathlib.Topology.Category.LightProfinite.Limits.LightProfinite use
-    epi_comp_haus, epi_comp_haus_fst, has_explicit_finite_coproducts_and_totally,
-    has_explicit_pullbacks_and_totally, is_terminal_punit
-pub from mathlib.Topology.Category.LightProfinite.Sequence.LightProfinite use
-    Continuous-iff_convergent, IsClosedEmbedding-nat_union_infty_embedding, countable_carrier_to,
-    metrizable_space_one_point_nat, nat_union_infty
-unfoldable pub from mathlib.Topology.Category.LightProfinite.Sequence.LightProfinite use
-    nat_union_infty_embedding
-pub mod Extend where
-  pub from mathlib.Topology.Category.LightProfinite.Extend.LightProfinite.Extend use
-      cocone, cocone-pt, cocone-ι-app, functor, functor-Initial, functor-map, functor-obj,
-      functor_op, functor_op-Final, functor_op-map, functor_op-obj
-  unfoldable pub from mathlib.Topology.Category.LightProfinite.Extend.LightProfinite.Extend use
-      cone, is_colimit_cocone, is_limit_cone
+pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.Limits use diag, prod
+pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use
+    map_pair
+pub from mathlib.CategoryTheory.Limits.Shapes.Images.Limits use im, image, is_iso_eq_to_hom
+pub from mathlib.CategoryTheory.Limits.Shapes.Kernels.Limits use coker, ker
+pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits use span
+pub mod CompleteLattice where
+  pub from mathlib.CategoryTheory.Limits.Lattice.Limits.CompleteLattice use
+      colimit-eq-i_sup, colimit_cocone, colimit_cocone-cocone-pt, colimit_cocone-cocone-ι-app,
+      colimit_cocone-is_colimit-desc, coprod-eq-sup, finite_colimit-eq_finset_univ-sup,
+      finite_colimit_cocone, finite_colimit_cocone-cocone-pt, finite_colimit_cocone-cocone-ι-app,
+      finite_colimit_cocone-is_colimit-desc, finite_coproduct-eq_finset_sup,
+      finite_limit-eq_finset_univ-inf, finite_limit_cone, finite_limit_cone-cone-pt,
+      finite_limit_cone-cone-π-app, finite_limit_cone-is_limit-lift, finite_product-eq_finset_inf,
+      has_binary_coproducts, has_binary_products, has_colimits_of_complete_lattice,
+      has_finite_colimits_of_semilattice_sup_order_bot,
+      has_finite_limits_of_semilattice_inf_order_top, has_limits_of_complete_lattice,
+      limit-eq-i_inf, limit_cone, limit_cone-cone-pt, limit_cone-cone-π-app,
+      limit_cone-is_limit-lift, prod-eq-inf, pullback-eq-inf, pushout-eq-sup
+  pub from mathlib.CategoryTheory.Limits.Preserves.Lattice.Limits.CompleteLattice use
+      preserves_colimit_finite_to_functor, preserves_colimit_to_functor,
+      preserves_colimits_of_shape_finite_to_functor, preserves_colimits_of_shape_to_functor,
+      preserves_colimits_of_size_to_functor, preserves_colimits_to_functor,
+      preserves_finite_colimits_to_functor, preserves_finite_limits_to_functor,
+      preserves_limit_finite_to_functor, preserves_limit_to_functor,
+      preserves_limits_of_shape_finite_to_functor, preserves_limits_of_shape_to_functor,
+      preserves_limits_of_size_to_functor, preserves_limits_to_functor
+pub mod FintypeCat where
+  pub from mathlib.CategoryTheory.Limits.FintypeCat.Limits.FintypeCat use
+      Finite-of_IsColimit, creates_colimits_of_shape_forget, creates_limits_of_shape_forget,
+      finite_colimit_of_finite_diagram, finite_colimit_type, finite_limit_of_finite_diagram,
+      finite_obj_comp_fintype_cat_incl, has_colimits_of_shape, has_finite_colimits,
+      has_finite_limits, has_limits_of_shape, inclusion_creates_finite_colimits,
+      inclusion_creates_finite_limits, inclusion_preserves_finite_colimits,
+      inclusion_preserves_finite_limits, jointly_surjective, nonempty_pi_of_nonempty,
+      preserves_finite_colimits_forget, preserves_finite_limits_forget, product_equiv_apply,
+      product_equiv_symm_comp-π_apply
+  unfoldable pub from mathlib.CategoryTheory.Limits.FintypeCat.Limits.FintypeCat use product_equiv
+pub mod Pi where
+  pub from mathlib.CategoryTheory.Limits.FilteredColimitCommutesProduct.Limits.Pi use
+      equivalence_of_equiv_comp_pointwise_product-hom-app,
+      equivalence_of_equiv_comp_pointwise_product-inv-app
+  pub from mathlib.CategoryTheory.Limits.Shapes.Biproducts.Limits.Pi use map_epi
+  pub from mathlib.CategoryTheory.Limits.Shapes.PiProd.Limits.Pi use
+      binary_fan_of_prop, map-eq-prod-map
+  pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use
+      cone, cone-pt, cone-π, const_comp_pi_iso_const-hom-app, const_comp_pi_iso_const-inv-app,
+      functor, functor-map, functor-obj, functor_π-app, hom_ext, hom_ext_iff, iso_limit-hom-π,
+      iso_limit-hom-π_assoc, iso_limit-inv-π, iso_limit-inv-π_assoc, lift, lift-comp-π,
+      lift-comp-π_apply, lift-comp-π_assoc, lift-π, map'-comp-map, map'-comp-map', map'-comp-π,
+      map'-comp-π_assoc, map'-eq, map'-id, map'-id-id, map-comp-map, map-comp-map', map-id, map-π,
+      map-π_apply, map-π_assoc, map_is_iso, map_iso-hom-π, map_iso-hom-π_assoc, map_iso-inv-π,
+      map_iso-inv-π_assoc, map_mono, reindex-hom-π, reindex-hom-π_assoc, reindex-inv-π,
+      reindex-inv-π_assoc, whisker_equiv-hom, whisker_equiv-inv, π, π-comp-eq_to_hom,
+      π-comp-eq_to_hom_assoc
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Pi use
+      ι-π, ι-π-eq-id, ι-π-eq-id_assoc, ι-π_assoc, ι-π_of_ne, ι-π_of_ne_assoc
+  unfoldable pub from mathlib.CategoryTheory.Limits.FilteredColimitCommutesProduct.Limits.Pi use
+      equivalence_of_equiv_comp_pointwise_product
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.PiProd.Limits.Pi use
+      binary_fan_of_prop_is_limit
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use
+      const_comp_pi_iso_const, functor_π, iso_limit, map, map', map_iso, reindex, whisker_equiv
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Pi use ι
+pub mod Sigma where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Biproducts.Limits.Sigma use map_mono
+  pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
+      cocone, cocone-pt, cocone-ι, const_comp_sigma_iso_const-hom-app,
+      const_comp_sigma_iso_const-inv-app, desc, desc-ι, eq_to_hom-comp-ι, eq_to_hom-comp-ι_assoc,
+      functor, functor-map, functor-obj, functor_ι-app, hom_ext, hom_ext_iff, map'-comp-map,
+      map'-comp-map', map'-eq, map'-id, map'-id-id, map-comp-map, map-comp-map', map-id, map_epi,
+      map_is_iso, whisker_equiv-hom, whisker_equiv-inv, ι, ι-comp-desc, ι-comp-desc_apply,
+      ι-comp-desc_assoc, ι-comp-map', ι-comp-map'_assoc, ι-iso_colimit-hom, ι-iso_colimit-hom_assoc,
+      ι-iso_colimit-inv, ι-iso_colimit-inv_assoc, ι-map, ι-map_apply, ι-map_assoc, ι-map_iso-hom,
+      ι-map_iso-hom_assoc, ι-map_iso-inv, ι-map_iso-inv_assoc, ι-reindex-hom, ι-reindex-hom_assoc,
+      ι-reindex-inv, ι-reindex-inv_assoc
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Sigma use
+      ι-π, ι-π-eq-id, ι-π-eq-id_assoc, ι-π_assoc, ι-π_of_ne, ι-π_of_ne_assoc
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
+      const_comp_sigma_iso_const, functor_ι, iso_colimit, map, map', map_iso, reindex, whisker_equiv
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Sigma use π
 
 -- ── rulesets
-pub ruleset unmarked = (mathlib.Condensed.Light.Instances.LightProfinite.has_sheafify,
-    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.countable_clopens_carrier,
-    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.countable_discrete_quotient,
-    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.creates_countable_limits,
-    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.totally_disconnected_space_limit_cone,
-    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.second_countable_topology_carrier_to,
-    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.totally_disconnected_space_carrier_to)
+pub ruleset simps =
+    (mathlib.CategoryTheory.Limits.FilteredColimitCommutesProduct.Limits.Pi.equivalence_of_equiv_comp_pointwise_product-hom-app,
+      mathlib.CategoryTheory.Limits.FilteredColimitCommutesProduct.Limits.Pi.equivalence_of_equiv_comp_pointwise_product-inv-app,
+      mathlib.CategoryTheory.Limits.FintypeCat.Limits.FintypeCat.product_equiv_apply,
+      mathlib.CategoryTheory.Limits.FintypeCat.Limits.FintypeCat.product_equiv_symm_comp-π_apply,
+      mathlib.CategoryTheory.Limits.Lattice.Limits.CompleteLattice.coprod-eq-sup,
+      mathlib.CategoryTheory.Limits.Lattice.Limits.CompleteLattice.prod-eq-inf,
+      mathlib.CategoryTheory.Limits.Lattice.Limits.CompleteLattice.pullback-eq-inf,
+      mathlib.CategoryTheory.Limits.Lattice.Limits.CompleteLattice.pushout-eq-sup,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-associator-hom,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-associator-inv,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-braiding-hom,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-braiding-inv,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-comp-lift,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-left_unitor-hom,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-left_unitor-inv,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-lift-fst-comp-snd-comp,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-lift-fst-snd,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-lift-map,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-lift-map_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map-fst,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map-fst_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map-id-id,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map-map,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map-map_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map-snd,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map-snd_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map_iso-hom,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-map_iso-inv,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-right_unitor-hom,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts.prod-right_unitor-inv,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.ProdComparison.prod_comparison-fst,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.ProdComparison.prod_comparison-snd,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.ProdComparison.prod_comparison_nat_iso-inv,
+      mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.ProdComparison.prod_comparison_nat_trans-app,
+      mathlib.CategoryTheory.Limits.Shapes.End.coend-map-comp,
+      mathlib.CategoryTheory.Limits.Shapes.End.coend-map-comp_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.End.coend-map-id,
+      mathlib.CategoryTheory.Limits.Shapes.End.coend-ι-desc,
+      mathlib.CategoryTheory.Limits.Shapes.End.coend-ι-desc_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.End.coend-ι-map,
+      mathlib.CategoryTheory.Limits.Shapes.End.coend-ι-map_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-as_ι,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-comp_iso-hom-comp-image-ι,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-comp_iso-hom-comp-image-ι_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-comp_iso-inv-comp-image-ι,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-comp_iso-inv-comp-image-ι_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-fac,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-fac_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-fac_lift,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-fac_lift_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-factor_thru_image-pre_comp,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-factor_thru_image-pre_comp_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-is_image-lift,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-iso_strong_epi_mono-hom-comp-ι,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-iso_strong_epi_mono-inv-comp-Mono,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-lift-mk-comp,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-lift-mk-comp_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-lift-mk-factor_thru_image,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-lift-mk-factor_thru_image_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-lift_fac,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-lift_fac_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-map-comp,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-map-id,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-pre_comp-ι,
+      mathlib.CategoryTheory.Limits.Shapes.Images.image-pre_comp-ι_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Kernels.coker-condition,
+      mathlib.CategoryTheory.Limits.Shapes.Kernels.coker-condition_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Kernels.coker-π-app,
+      mathlib.CategoryTheory.Limits.Shapes.Kernels.ker-condition,
+      mathlib.CategoryTheory.Limits.Shapes.Kernels.ker-condition_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Kernels.ker-map,
+      mathlib.CategoryTheory.Limits.Shapes.Kernels.ker-ι-app,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.const_comp_pi_iso_const-hom-app,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.const_comp_pi_iso_const-inv-app,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.functor_π-app,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.iso_limit-hom-π,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.iso_limit-hom-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.iso_limit-inv-π,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.iso_limit-inv-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.lift-π,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map'-comp-π,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map'-comp-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map'-id,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map-id,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map-π,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map_iso-hom-π,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map_iso-hom-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map_iso-inv-π,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.map_iso-inv-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.reindex-hom-π,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.reindex-hom-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.reindex-inv-π,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.reindex-inv-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.whisker_equiv-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi.whisker_equiv-inv,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.const_comp_sigma_iso_const-hom-app,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.const_comp_sigma_iso_const-inv-app,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.desc-ι,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.eq_to_hom-comp-ι,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.eq_to_hom-comp-ι_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.functor_ι-app,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.map'-id,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.map-id,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.whisker_equiv-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.whisker_equiv-inv,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-comp-map',
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-comp-map'_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-iso_colimit-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-iso_colimit-hom_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-iso_colimit-inv,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-iso_colimit-inv_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-map,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-map_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-map_iso-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-map_iso-hom_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-map_iso-inv,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-map_iso-inv_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-reindex-hom,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-reindex-hom_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-reindex-inv,
+      mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma.ι-reindex-inv_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Pi.ι-π-eq-id,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Pi.ι-π-eq-id_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Sigma.ι-π-eq-id,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Limits.Sigma.ι-π-eq-id_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.image-ι-zero,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.image-ι-zero',
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.prod-inl-fst,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.prod-inl-fst_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.prod-inl-snd,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.prod-inl-snd_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.prod-inr-fst,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.prod-inr-fst_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.prod-inr-snd,
+      mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.prod-inr-snd_assoc)
+
+pub ruleset unmarked =
+    (mathlib.CategoryTheory.Limits.FintypeCat.Limits.FintypeCat.finite_colimit_of_finite_diagram,
+      mathlib.CategoryTheory.Limits.FintypeCat.Limits.FintypeCat.finite_limit_of_finite_diagram,
+      mathlib.CategoryTheory.Limits.FintypeCat.Limits.FintypeCat.finite_obj_comp_fintype_cat_incl,
+      mathlib.CategoryTheory.Limits.FintypeCat.Limits.FintypeCat.nonempty_pi_of_nonempty,
+      mathlib.CategoryTheory.Limits.HasLimits.colim_map_epi')

@@ -1,18 +1,10 @@
--- expect: reject [IllSorted] claim
+-- expect: reject [Parse]
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/sealed.md, "The symbol": as a term it is refused like any cofibration.
+-- crates/antt-text/src/lib.rs: after Υ stands ONE name. A name that holds a dot is written in quotes.
+-- twin: accept/sealed/ASymbolWithADottedName.core.antt; its `row`; broken: the quotes
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+symbol "x.where.unfolds"
 
-symbol υf
-
-δf : ℕ → ℕ
-δf = λ n. suc (suc n)
-
-sealed f : Sub (ℕ → ℕ) [Υ υf ↦ δf]
-
-claim : ℕ
-claim = Υ υf
+claim : [Υ x.where.unfolds] → Type 1
+claim = λ [Υ x.where.unfolds]. Type 0

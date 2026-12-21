@@ -1,544 +1,631 @@
--- Copyright (c) 2026 Seewoo Lee. All rights reserved.
+-- Copyright (c) 2022 Chris Birkbeck. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Seewoo Lee
+-- Authors: Chris Birkbeck
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ramanujan's formulas for derivatives of Eisenstein series
+-- # Slash actions
 --
--- We prove Ramanujan's formulas for derivatives of the normalized Eisenstein series `E₂`, `E₄`,
--- `E₆`, in terms of the Serre derivative ∂ₖ = D - (k / 12) E₂ and the normalized derivative
--- D = (2πi)⁻¹ d/dz:
+-- This file defines a class of slash actions, which are families of right actions of a group on an
+-- additive monoid, parametrized by some index type. This is modeled on the slash action of
+-- `Gl (Fin 2) ℝ` on the space of modular forms.
 --
--- - `Derivative.serre_derivative-E₂` : ∂₁ E₂ = -E₄ / 12
--- - `Derivative.serre_derivative-E₄` : ∂₄ E₄ = -E₆ / 3
--- - `Derivative.serre_derivative-E₆` : ∂₆ E₆ = -E₄² / 2
--- - `Derivative.normalized_deriv_of_complex-E₂` : D E₂ = (E₂² - E₄) / 12
--- - `Derivative.normalized_deriv_of_complex-E₄` : `D E₄ ≡ (E₂ * E₄ - E₆) / # 3`
--- - `Derivative.normalized_deriv_of_complex-E₆` : D E₆ = (E₂ E₆ - E₄²) / 2
+-- ## Notation
 --
--- ## Proof Strategy
+-- This file defines
 --
--- Proof uses dimension formula of modular forms of level 1, and the (Serre derivative) identities
--- are obtained by showing that the limit of both sides at i∞ agree.
+-- * `f ∣ₛ⟨ k ⟩ A`: the `k`th slash action by `A` on `f`
 
+use mathlib.Algebra.Arithmetic.NatCast as Nat
 use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.CharZero.Defs.OfNat
-from mathlib.Algebra.Field.Basic use Field-to_grind_field
-use mathlib.Algebra.Group.Even.Even
-use mathlib.Algebra.Group.Monoid.Monoid
-use mathlib.Algebra.Group.Subgroup.Defs.Subgroup
-use mathlib.Algebra.Group.Subgroup.Ker.MonoidHom
-use mathlib.Algebra.GroupWithZero.Units.Basic.GroupWithZero
+use mathlib.Algebra.Group.Units.Defs.Units
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-zpow₀
 use mathlib.Algebra.Notation.Pi.Defs.Pi
-use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Analysis.CStarAlgebra.Classes use
-    CStarAlgebra-to_normed_algebra, CStarAlgebra-to_normed_ring, CommCStarAlgebra-to_cstar_algebra,
-    CommCStarAlgebra-to_non_unital_comm_cstar_algebra, CommCStarAlgebra-to_normed_comm_ring,
-    Complex-comm_cstar_algebra, NonUnitalCStarAlgebra-to_normed_space,
-    NonUnitalCommCStarAlgebra-to_non_unital_cstar_algebra
-from mathlib.Analysis.Complex.Basic use
-    Complex-densely_normed_field, Complex-normed_field, Complex-rc_like, Complex-t2_space
-from mathlib.Analysis.Complex.Norm use Complex-normed_add_comm_group
+from mathlib.Algebra.Order.Ring.Abs use abs-mul, abs-one
+from mathlib.Analysis.CStarAlgebra.Classes use Complex-normed_space_real
 from mathlib.Analysis.Complex.UpperHalfPlane.Basic use UpperHalfPlane-coded, ℍ
-from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty use
-    UpperHalfPlane-ne_bot_at_im_infty
-from mathlib.Analysis.Complex.UpperHalfPlane.Manifold use UpperHalfPlane-charted_space_complex
-from mathlib.Analysis.Complex.UpperHalfPlane.Topology use UpperHalfPlane-topological_space
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-use mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded, ◌≢◌
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.Complex.Basic.Complex
+from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction use
+    UpperHalfPlane-gl_action, UpperHalfPlane-sl_action
+use mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.ModularGroup
+use mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane
+use mathlib.Analysis.Normed.Ring.Basic.SeminormedCommRing
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Grind.Ring.Basic use Grind-CommRing-to_ring
-from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.Prelude.Function
+use mathlib.Data.Int.Cast.Lemmas.Int
 use mathlib.Data.Matrix.Basic.RingHom
-from mathlib.Data.Matrix.Mul use Matrix-semiring
-use mathlib.Data.Set.Operations.Set
-from mathlib.Geometry.Manifold.ChartedSpace use charted_space_self
-from mathlib.Geometry.Manifold.IsManifold.Basic use 𝓘
-from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiable
-use mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions.MDifferentiable
-from mathlib.LinearAlgebra.FiniteDimensional.Basic use finrank-eq-one_iff_of_nonzero'
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-coded, Matrix-unwrap-cast
+from mathlib.Instances.Parts.Analysis use
+    basics, complex_numbers, fins, integers, matrices, monoids, real_field, set_like, units
+use mathlib.LinearAlgebra.Matrix.Defs.Matrix
 from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs use Gl
+use mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Gl
 from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup use
-    Matrix-SpecialLinearGroup-coded, Matrix-SpecialLinearGroup-unwrap-cast, Sl, Sl-group, Sl-monoid
+    Matrix-SpecialLinearGroup-coded, Matrix-SpecialLinearGroup-unwrap-cast, Sl, Sl-monoid
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.NumberTheory.LSeries.HurwitzZetaValues use riemann_zeta-two
-from mathlib.NumberTheory.LSeries.RiemannZeta use riemann_zeta
-from mathlib.NumberTheory.ModularForms.ArithmeticSubgroups use
-    Subgroup-has_det_one_range_special, Subgroup-has_det_plus_minus_one_fin,
-    Subgroup-is_arithmetic_range_special_linear_group_fin, 𝒮ℒ
-from mathlib.NumberTheory.ModularForms.Basic use
-    ModularForm, ModularForm-add_comm_group, ModularForm-coded, ModularForm-fun_like-coe,
-    ModularForm-has_module, ModularForm-has_zero
-from mathlib.NumberTheory.ModularForms.EisensteinSeries.E2.MDifferentiable use E2-MDifferentiable
-from mathlib.NumberTheory.ModularForms.SlashActions use
-    ModularForm-sl_action, ModularForm-slash_action_int_general_linear_group_fin, ◌∣ₛ⟨◌⟩◌
-use mathlib.NumberTheory.ModularForms.SlashActions.SlashAction
-from mathlib.NumberTheory.ModularForms.SlashInvariantForms use SlashInvariantForm-fun_like-coe
 from mathlib.Prelude.Algebra use
-    AddCancelMonoid-to_add_right_cancel_monoid, AddCommGroup-to_add_comm_monoid,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_add_cancel_monoid,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddRightCancelMonoid-to_add_right_cancel_semigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, Algebra-id,
-    CommGroupWithZero-to_division_comm_monoid, CommGroupWithZero-to_group_with_zero,
-    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring,
-    Distrib-to_mul, DivInvMonoid-to_div, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
-    DivInvOneMonoid-to_div_inv_monoid, DivInvOneMonoid-to_inv_one_class,
-    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_ring, Field, Field-to_division_ring, Field-to_semifield, Fin-has_of_nat,
-    Function-has_smul, Group-to_div_inv_monoid, GroupWithZero-to_div_inv_monoid,
-    GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial, Int-comm_ring, Int-decidable_eq,
-    Int-has_add, Int-has_nat_cast, Int-has_neg, Int-has_sub, InvOneClass-to_inv, InvOneClass-to_one,
-    IsCancelMulZero-to_is_left_cancel_mul_zero, IsScalarTower-right, Monoid-to_mul_one_class,
-    Monoid-to_npow, MonoidHom-fun_like-coe, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOneClass-to_mul_one,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-has_add, Nat-ne_zero_succ,
-    NegZeroClass-to_neg, NonAssocCommRing-to_non_assoc_ring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-Function-has_module, Pi-add_comm_group, Pi-add_group, Pi-add_monoid, Pi-has_add, Pi-has_mul,
-    Pi-has_sub, Pi-is_right_cancel_add, Pi-monoid, Ring-to_add_comm_group, Ring-to_int_algebra,
-    Ring-to_semiring, Semifield-to_comm_group_with_zero, Semiring-to_module, Semiring-to_monoid,
-    SubNegZeroMonoid-to_neg_zero_class, Subgroup-coded, Subgroup-partial_order, Subgroup-set_like,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    Units-coded, Units-group, Units-monoid, Units-mul_one_class, ZPow-to_pow, distrib_of_semiring,
-    div-eq-mul-inv, inv-mul_cancel_left₀, is_cancel_mul_zero, mul-ne-zero, mul-one, mul_assoc,
-    mul_zero_one_class_of_semiring, one-mul, one-ne-zero, one-pow, smul-eq-mul, two-ne-zero,
-    zero-sub, zpow-neg, zpow-of_nat, zpow-one, ℤ#, ℤ↑, #◌, ◌^ℤ◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
+    AddGroupWithOne-to_add_monoid_with_one, AddMonoid, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one, AddSemigroup-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    Algebra-to_smul, CommGroupWithZero-to_division_comm_monoid, CommMagma-to_mul,
+    CommMonoid-to_monoid, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_non_assoc_comm_ring, CommRing-to_ring, CommSemiring-to_semiring,
+    Distrib-right_distrib_class, Distrib-to_mul, DistribMulAction-to_mul_action,
+    DivInvMonoid-to_div, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionSemiring-to_group_with_zero, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, Function-has_smul, Group, Group-to_div_inv_monoid,
+    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_division_monoid,
+    GroupWithZero-to_monoid_with_zero, Int-add_comm_group, Int-comm_ring, Int-has_add,
+    InvOneClass-to_inv, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsScalarTower, Module-to_distrib_mul_action, Monoid, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
+    MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHomClass-to_monoid_hom_class,
+    MonoidWithZeroHomClass-to_zero_hom_class, MulAction-to_semigroup_action, MulOne-to_mul,
+    MulOne-to_one, MulZeroClass-to_mul, MulZeroOneClass-to_mul_one_class,
+    MulZeroOneClass-to_mul_zero_class, Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_mul_zero_one_class, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, Pi-add_monoid, Pi-comm_monoid, Pi-has_div,
+    Pi-has_one, Pi-mul_action, Ring-to_add_comm_group, Ring-to_add_group_with_one,
+    Ring-to_int_algebra, Ring-to_semiring, RingHomClass-to_monoid_with_zero_hom_class,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, Units,
+    Units-monoid, ZPow-to_pow, abs, abs-ne-zero, add-mul, distrib_of_semiring,
+    eq-neg_of_add-eq-zero_left, inv-mul-eq_iff_eq-mul₀, map-add, map-mul, map-one, map-zero,
+    mul-inv_cancel, mul-one, mul-smul, mul-zpow, mul_assoc, mul_comm, neg-add, neg-add_cancel,
+    neg-sub, neg-zero, nsmul-eq-mul', one-mul, one-smul, one-zpow, pow-zero, smul-mul_assoc,
+    zero-lt-one, zero-mul, zero-sub, zpow-add', zpow-add₀, zpow-ne-zero, zpow-neg, zpow-of_nat,
+    zpow-one, zpow-one-add₀, zpow-sub₀, zpow-zero, ℤ#, ℤ↑, ∏∈, ∑∈, #◌, ↑ℤ◌, ∣◌∣, ◌ˣ, ◌→*◌
 from mathlib.Prelude.Analysis use
-    Complex-add_comm_group, Complex-add_comm_monoid, Complex-add_group_with_one, Complex-char_zero,
-    Complex-coded, Complex-comm_ring, Complex-comm_semiring, Complex-div_inv_monoid, Complex-field,
-    Complex-has_add, Complex-has_int_cast, Complex-has_inv, Complex-has_mul, Complex-has_nat_cast,
-    Complex-has_neg, Complex-has_one, Complex-has_sub, Complex-has_zero,
-    Complex-non_unital_comm_ring, Complex-ring, Complex-semiring,
-    DenselyNormedField-to_nontrivially_normed_field, InnerProductSpace-to_normed_space,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
     NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-to_normed_space,
-    NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing-to_norm_one_class,
-    NormedDivisionRing-to_normed_ring, NormedField-to_normed_comm_ring,
-    NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring, NormedRing-to_ring,
-    NormedRing-to_seminormed_ring, RcLike-inner_product_space, Real-comm_ring, Real-has_one,
-    Real-norm, Real-normed_field, Real-ring, Real-semiring,
-    SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, ℂ, ℝ, ↑ℂ◌, ◌•ℂ◌
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedSpace-to_module, RcLike-to_normed_algebra, Real-div_inv_monoid, Real-field,
+    Real-normed_field, SeminormedCommRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space,
+    ℂ, ℝ, ↑ℂ◌
 from mathlib.Prelude.Base use
-    #', Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, Fin, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
-    One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, ap, ap₂, fun_ext, fun_ext⁻, in_all, in_eq, obtain, out_eq, out_ex, refl,
-    subst, sym, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ,
-    ℤ_coded, →_encodes, ↔_mpr, ⇓, ∃_encodes, ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes,
-    ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+    #', Coded, El, Fin, SMul, ap, ap₂, codes, fun_ext, fun_ext⁻, in_eq, in_true, insert, law,
+    or_inl, out_eq, propext, recode, refl, subst, sym, ℤ, ⇓, ∅, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<ᵖ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∉◌, ◌∙◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Fin-coded, Fin-decidable_eq, Fin-fintype, Nat-decidable_eq, Not-decidable,
-    PartialOrder-to_preorder, Set, Set-has_membership, SetLike-has_membership, le_refl, smul_of_mul,
-    ◌∘◌
+    DecidableEq, EquivLike-to_fun_like, Finset, Finset-has_empty_collection, Finset-has_insert,
+    Finset-set_like, classical_eq, ite-eq_left_of_eq-true, smul_of_mul, ♯◌
 from mathlib.Prelude.Topology use
-    EventuallyEq, EventuallyEqᵖ, Eventuallyᵖ, IsTopologicalAddGroup-to_continuous_sub,
-    PseudoMetricSpace-to_uniform_space, Tendsto, UniformSpace-to_topological_space,
-    separately_continuous_mul_of_continuous_mul, 𝓝◌
-from mathlib.SetTheory.Cardinal.Defs use Cardinal-has_one
+    PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space
 from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Clearing use field_simp
 from mathlib.SolverAdapter.Field use by_field
-from mathlib.SolverAdapter.FieldSimp use in_field, in_field'
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Reading use terms
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.LinearCombination.Lemmas.LinearCombination
-use mathlib.Tactic.NormNum.Result.NormNum
-use mathlib.Topology.Neighborhoods.IsOpen
-from mathlib.Topology.OpenPartialHomeomorph.Defs use ⟦◌⟧ʰ
-pub mod Derivative where
-  pub from mathlib.NumberTheory.ModularForms.Derivative.Derivative use
-      IsBoundedAtImInfty-serre_derivative, IsZeroAtImInfty-normalized_deriv_of_complex,
-      serre_derivative-MDifferentiable, serre_derivative-slash_equivariant, serre_derivative-smul,
-      serre_derivative-sub
-  unfoldable pub from mathlib.NumberTheory.ModularForms.Derivative.Derivative use
-      normalized_deriv_of_complex, serre_derivative, serre_derivative_mf
-mod EisensteinSeries where
-  pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.E2.Defs.EisensteinSeries use E2
-  pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.E2.Summable.EisensteinSeries use
-      IsBoundedAtImInfty-E2, Tendsto-E2-at_im_infty
-  pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.E2.Transform.EisensteinSeries use
-      E2-SlashAction
-  pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.QExpansion.EisensteinSeries use
-      Tendsto-E-at_im_infty
-  unfoldable pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.E2.Defs.EisensteinSeries use
-      D2
-mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
-  unfoldable pub from mathlib.Order.Filter.ZeroAndBoundedAtFilter.Filter use
-      BoundedAtFilterᵖ, ZeroAtFilterᵖ
-mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use congr_of_EventuallyEq, deriv
-  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
-mod Int where
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg, cast-one
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast_ring_hom
-  unfoldable pub from mathlib.Base.Int.Int use computes
-mod Matrix where
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Matrix use SpecialLinearGroup
-mod ModularForm where
-  pub from mathlib.NumberTheory.ModularForms.Basic.ModularForm use coe-pow, holo', pow
-  pub from mathlib.NumberTheory.ModularForms.EisensteinSeries.Basic.ModularForm use E₄, E₆
-  pub from mathlib.NumberTheory.ModularForms.LevelOne.DimensionFormula.ModularForm use
-      dimension_level_one, level_one-weight-four-rank-one, level_one-weight-six-rank-one
-  pub from mathlib.NumberTheory.ModularForms.SlashActions.ModularForm use
-      Sl-smul-slash, mul-slash-Sl2
-mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.Basic.Module use rank
-  pub from mathlib.LinearAlgebra.Dimension.Finrank.Module use rank-eq-one_iff_finrank-eq-one
-
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-of_nat
-
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
-
-mod OnePoint where
-  pub mod IsBoundedAt where
-    pub from mathlib.NumberTheory.ModularForms.BoundedAtCusp.OnePoint.IsBoundedAt use
-        iff_forall_Sl2Z
-
-mod Rat where
-  unfoldable pub from mathlib.Base.Rat.Rat use computes
-
+from mathlib.Topology.Algebra.Algebra.Equiv use
+    ContinuousAlgEquiv-add_hom_class, ContinuousAlgEquiv-coded, ContinuousAlgEquiv-equiv_like,
+    ContinuousAlgEquiv-equiv_like-coe, ContinuousAlgEquiv-ring_hom_class, ◌≃A⟨◌⟩◌
+use mathlib.Topology.Algebra.Algebra.Equiv.ContinuousAlgEquiv
+mod Complex where
+  pub from mathlib.LinearAlgebra.Complex.Module.Complex use Real-smul'
+  pub from mathlib.Analysis.Complex.Basic.Complex use conj_cae
+  pub from mathlib.Basic.Complex.Basic.Complex use mk, of_real-inv, of_real-mul, of_real-ne-zero
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      prod-insert, sum-const, sum-insert, sum-insert'
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-empty, sum-empty
+  pub from mathlib.Data.Finset.Card.Finset use card-empty, card-insert_of_not_mem
+  pub from mathlib.Data.Finset.Insert.Finset use induction_on
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 mod Sl where
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use to_gl
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use map_gl, to_gl
   unfoldable pub from mathlib.LinearAlgebra.Matrix.SpecialLinearGroup.Sl use map
+  pub from mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Sl use coe_to_gl-det
 
-mod Tendsto where
-  pub from mathlib.Analysis.Asymptotics.Lemmas.Tendsto use IsBigO-one
-  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
-  pub from mathlib.Topology.Algebra.Monoid.Tendsto use pow
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-mul, mul
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
+-- A general version of the slash action of the space of modular forms. This is the same data as a
+-- family of `DistribMulAction (G ᵒᵖ) α` indexed by `k`.
+pub record SlashAction {ℓ κ μ} (β : Type ℓ) (G : Type κ) (α : Type μ) ⦃mG : Monoid G⦄
+    ⦃mα : AddMonoid α⦄ : Type (ℓ ⊔ κ ⊔ μ) where
+  pub map : β → G → α → α
+  pub zero_slash' : (k : β) (g : G) → map k g 𝟘 ≐ 𝟘
+  pub slash_one' : (k : β) (a : α) → map k 𝟙 a ≐ a
+  pub slash_mul' : (k : β) (g h : G) (a : α) → map k (g * h) a ≐ map k h (map k g a)
+  pub add_slash' : (k : β) (g : G) (a b : α) → map k g (a + b) ≐ map k g a + map k g b
 
-mod UpperHalfPlane where
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use
-      IsOpen-upper_half_plane_set, im-pos
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane use
-      at_im_infty
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Manifold.UpperHalfPlane use
-      HasDerivAt-denom-zpow, MDifferentiable-denom
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane use
-      denom, denom-ne-zero
-  pub from mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane use
-      of_complex, of_complex_apply_of_im-pos
-  unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use im
-  unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane use
-      IsBoundedAtImInftyᵖ, IsZeroAtImInftyᵖ
+pub mod SlashAction where
+  instance pub coded {ℓ κ μ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {G : Type κ} ⦃cG : Coded G⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃mG : Monoid G⦄ ⦃mα : AddMonoid α⦄
+      → Coded (SlashAction β G α)
+  coded = hlevel codes
 
-pub mod Derivative where
-  -- The dimension argument: let `F` be a weight-`k'` modular form whose underlying function is
-  -- the Serre derivative ∂_κ f of a holomorphic `f` with limit `l` at i∞. If the space of
-  -- weight-`k'` forms has rank one with a generator `g` tending to `𝟙` at i∞, then
-  -- ∂_κ f = -(κ / 12) l • g.
-  serre_derivative-eq-smul :
-      {k' : ℤ} {k l L : ℂ} {g F : ModularForm 𝒮ℒ k'} {f : ℍ → ℂ} (hF : ⟦ F ⟧ ≡ serre_derivative k f)
-      (hrank : Module.rank ℂ (ModularForm 𝒮ℒ k') ≡ 𝟙) (hf : MDifferentiable (𝓘 ℂ ℂ) (𝓘 ℂ ℂ) f)
-      (hl : Tendsto f UpperHalfPlane.at_im_infty (𝓝 l))
-      (hg1 : Tendsto ⟦ g ⟧ UpperHalfPlane.at_im_infty (𝓝 𝟙)) (hL : L ≡ - (k * (# 12) ⁻¹ * l))
-      → serre_derivative k f ≡ L • ⟦ g ⟧
-  unfolding DFunLike.coe serre_derivative Filter.BoundedAtFilterᵖ Filter.ZeroAtFilterᵖ
-      UpperHalfPlane.IsBoundedAtImInftyᵖ UpperHalfPlane.IsZeroAtImInftyᵖ
-  serre_derivative-eq-smul {k} {L} {g} {F} {f} hF hrank hf hl hg1 hL =
-      obtain
-        ((finrank-eq-one_iff_of_nonzero' g λ h.
-            one-ne-zero ⦃h = NeZero.char_zero_one⦄
-              (Tendsto.nhds_unique (rw h at hg1) Tendsto.const-nhds)).0
-          (Module.rank-eq-one_iff_finrank-eq-one.0 hrank) F)
-        λ c hc.
-          let e : serre_derivative k f ≡ c • ⟦ g ⟧ = rw (← hF) λ i. ⟦ sym hc i ⟧ in
-          let m : Tendsto (c • ⟦ g ⟧) UpperHalfPlane.at_im_infty (𝓝 L) =
-            rw (← e, hL)
-              (rw (mul-one {M = ℂ}, zero-sub {G = ℂ}) at
-                (Tendsto.sub
-                  (IsZeroAtImInfty-normalized_deriv_of_complex hf (Tendsto.IsBigO-one ℝ hl))
-                  (Tendsto.mul
-                    (Tendsto.const-mul (k * (# 12) ⁻¹) EisensteinSeries.Tendsto-E2-at_im_infty)
-                    hl))) in
-          rw (e, ← Tendsto.nhds_unique (Tendsto.const-mul c hg1) m, mul-one c)
+pub from SlashAction use coded as SlashAction-coded
 
-  -- **Ramanujan's formula for `E₄`**: ∂₄ E₄ = -E₆ / 3.
-  pub serre_derivative-E₄ :
-      serre_derivative (# 4) ⟦ ModularForm.E₄ ⟧ ≡ - (# 3) ⁻¹ •ℂ ⟦ ModularForm.E₆ ⟧
-  unfolding DFunLike.coe serre_derivative_mf Rat.computes
-  serre_derivative-E₄ =
-      serre_derivative-eq-smul {g = ModularForm.E₆}
-        {F = serre_derivative_mf (# 4) ModularForm.E₄ (le_refl _)} refl
-        ModularForm.level_one-weight-six-rank-one ModularForm.E₄.holo''
-        (EisensteinSeries.Tendsto-E-at_im_infty (omega nat_arith) (Nat.Even.iff.1 refl))
-        (EisensteinSeries.Tendsto-E-at_im_infty (omega nat_arith) (Nat.Even.iff.1 refl))
-        (by_field (reify terms) tt)
+abbrev pub SlashAction-map {ℓ κ μ} :
+    {β : Type ℓ} {G : Type κ} {α : Type μ} ⦃mG : Monoid G⦄ ⦃mα : AddMonoid α⦄
+    ⦃i : SlashAction β G α⦄
+    → β
+    → G
+    → α
+    → α
+SlashAction-map ⦃i⦄ a b c = i.map a b c
 
-  -- **Ramanujan's formula for `E₆`**: ∂₆ E₆ = -E₄² / 2.
-  pub serre_derivative-E₆ :
-      serre_derivative (# 6) ⟦ ModularForm.E₆ ⟧ ≡ - (# 2) ⁻¹ •ℂ ⟦ ModularForm.E₄ ⟧ ^ₙ 2
-  unfolding DFunLike.coe serre_derivative_mf Rat.computes
-  serre_derivative-E₆ =
-      let t : Tendsto ⟦ ModularForm.E₄ ⟧ UpperHalfPlane.at_im_infty (𝓝 𝟙) =
-        EisensteinSeries.Tendsto-E-at_im_infty _ (Even.fold (∣ (2, refl) ∣₁)) in
-      rw (ModularForm.coe-pow ModularForm.E₄ 2) at (
-        serre_derivative-eq-smul {L = - (# 2) ⁻¹} {g = ModularForm.pow ModularForm.E₄ 2}
-          {F = serre_derivative_mf (# 6) ModularForm.E₆ (le_refl _)} refl
-          (ModularForm.dimension_level_one 8 (Even.fold (∣ (4, refl) ∣₁)))
-          (ModularForm.holo' ModularForm.E₆)
-          (EisensteinSeries.Tendsto-E-at_im_infty _ (Even.fold (∣ (3, refl) ∣₁)))
-          (rw (ModularForm.coe-pow ModularForm.E₄ 2) (rw (one-pow {M = ℂ} 2) at (Tendsto.pow t 2)))
-          (by_field (reify terms) tt))
+infixl 100 ◌∣ₛ⟨◌⟩◌
+abbrev pub ◌∣ₛ⟨◌⟩◌ {ℓ κ μ} :
+    {β : Type ℓ} {G : Type κ} {α : Type μ} ⦃mG : Monoid G⦄ ⦃mα : AddMonoid α⦄
+    ⦃actβ : SlashAction β G α⦄ (f : α) (k : β)
+    → G
+    → α
+◌∣ₛ⟨◌⟩◌ f k a = SlashAction-map k a f
 
-  -- The normalized derivative of the modular defect `D2 γ` is -(γ₁₀)² / (denom γ)².
-  pub normalized_deriv_of_complex-D2 : (γ : Sl (Fin 2) ℤ)
-      → normalized_deriv_of_complex (EisensteinSeries.D2 γ) ≡ λ z.
-          - ℤ↑ (⇓ (⇓ γ).0 (#' 1) (#' 0)) ^ₙ 2
-          / UpperHalfPlane.denom
-              (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ))
-              z.coe'
-            ^ₙ 2
-  unfolding normalized_deriv_of_complex EisensteinSeries.D2 EventuallyEqᵖ Eventuallyᵖ Matrix
-      Matrix.SpecialLinearGroup
-  normalized_deriv_of_complex-D2 γ = fun_ext λ z.
-      let g : Gl (Fin 2) ℝ =
-        ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ) in
-      let m = ⇓ (⇓ γ).0 (#' 1) (#' 0) in
-      let n : ℂ = ℤ↑ m in
-      let D = UpperHalfPlane.denom g z.coe' in
-      let q = # 2 * ↑ℂ π * Complex.I in
-      let he : Path ℤ ((- (# 1)) - # 1) (- (ℤ# 2)) = omega (nat_arith, int_arith) in
-      let hm : ↑ℂ (⇓ g.val (#' 1) (#' 0)) ≡ n =
-        unfold DFunLike.coe Equiv.refl Matrix.map Matrix.of RingHom.map_matrix Sl.map Sl.to_gl in
-        Complex.of_real-int_cast m in
-      let e2 : ℤ↑ {R = ℂ} (- (# 1)) ≡ - 𝟙 = Int.cast-neg (# 1) ∙ ap (λ x. - x) Int.cast-one in
-      ap (q ⁻¹ *◌) (
-        HasDerivAt.deriv (
-          HasDerivAt.congr_of_EventuallyEq
-            (HasDerivAt.const-mul (q * n) (UpperHalfPlane.HasDerivAt-denom-zpow g (- (# 1)) z))
-            (hcomp z)))
-      ∙ ap (λ t. q ⁻¹ * (q * n * t))
-          (ap₂ ◌*◌ (ap₂ ◌*◌ e2 hm)
-            (ap (λ k. D ^ℤ k) he ∙ zpow-neg D (ℤ# 2) ∙ ap (λ x. x ⁻¹) (zpow-of_nat D 2)))
-      ∙ alg q n ((D ^ₙ 2) ⁻¹) (
-          mul-ne-zero ⦃nzdM₀ = GroupWithZero.no_zero_divisors⦄
-            (mul-ne-zero ⦃nzdM₀ = GroupWithZero.no_zero_divisors⦄
-              (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄)
-              λ h. Real.pi-ne-zero (Complex.of_real-eq-zero.0 h))
-            Complex.I-ne-zero)
-      ∙ sym (div-eq-mul-inv _ _)
-    where
-      alg : (q n E : ℂ) → q ≢ 𝟘 → q ⁻¹ * (q * n * ((- 𝟙) * n * E)) ≡ - n ^ₙ 2 * E
-      alg q n E hq =
-          ap (q ⁻¹ *◌) (mul_assoc ⦃sgG = Monoid.to_semigroup⦄ q n ((- 𝟙) * n * E))
-          ∙ inv-mul_cancel_left₀ hq (n * ((- 𝟙) * n * E))
-          ∙ by_ring (reify terms) tt
+pub mod SlashAction where
+  mod _ {ℓ κ μ} {β : Type ℓ} ⦃cβ : Coded β⦄ {G : Type κ} ⦃cG : Coded G⦄ {α : Type μ}
+      ⦃cα : Coded α⦄ where
+    mod _ ⦃mG : Monoid G⦄ ⦃mα : AddMonoid α⦄ ⦃i : SlashAction β G α⦄ where
+      pub zero-slash : (k : β) (g : G) → 𝟘 {α = α} ∣ₛ⟨ k ⟩ g ≡ 𝟘
+      zero-slash = recode i.zero_slash'
 
-      hcomp : (z : ℍ)
-          → EventuallyEq (𝓝 z.coe') (EisensteinSeries.D2 γ ∘ ⟦ UpperHalfPlane.of_complex ⟧ʰ) λ w.
-            # 2
-            * ↑ℂ π
-            * Complex.I
-            * ℤ↑ (⇓ (⇓ γ).0 (#' 1) (#' 0))
-            * UpperHalfPlane.denom
-                (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ))
-                w
-              ^ℤ (- (# 1))
-      hcomp z =
-          Filter.mp_mem
-            (IsOpen.mem-nhds UpperHalfPlane.IsOpen-upper_half_plane_set
-              unfold Set UpperHalfPlane.im ◌∈ᵖ◌ in UpperHalfPlane.im-pos z)
-            (Filter.univ-mem' λ w.
-              unfold Set ◌∈ᵖ◌ in
-              in_all λ hw.
-                in_eq
-                  let a : ℂ =
-                      UpperHalfPlane.denom
-                        (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧
-                          (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ))
-                        w in
-                    ap (EisensteinSeries.D2 γ) (UpperHalfPlane.of_complex_apply_of_im-pos hw)
-                    ∙ rw (zpow-neg a (# 1), zpow-one a) (div-eq-mul-inv _ a))
+      pub slash-one : (k : β) (a : α) → a ∣ₛ⟨ k ⟩ 𝟙 {α = G} ≡ a
+      slash-one = recode i.slash_one'
 
-  -- Although `E₂` is only quasi-modular, its weight-1 Serre derivative ∂₁ E₂ = D E₂ - E₂² / 12 is
-  -- invariant under the weight-4 slash action of `Sl (Fin 2) ℤ`.
-  pub serre_derivative_one-E2-slash : (γ : Sl (Fin 2) ℤ)
-      → serre_derivative 𝟙 EisensteinSeries.E2 ∣ₛ⟨ ℤ# 4 ⟩ γ ≡ serre_derivative 𝟙 EisensteinSeries.E2
-  serre_derivative_one-E2-slash γ =
-      ap (λ f. f ∣ₛ⟨ ℤ# 4 ⟩ γ) h₁₂
-      ∙ SlashAction.add-slash (ℤ# 4) γ (serre_derivative (# 2) EisensteinSeries.E2)
-          ((𝟙 {α = ℂ} * (# 12) ⁻¹) • (EisensteinSeries.E2 * EisensteinSeries.E2))
-      ∙ ap₂ ◌+◌ heq (
-          ModularForm.Sl-smul-slash (ℤ# 4) γ (EisensteinSeries.E2 * EisensteinSeries.E2)
-            (𝟙 {α = ℂ} * (# 12) ⁻¹)
-          ∙ ap
-              (λ k.
-                (𝟙 {α = ℂ} * (# 12) ⁻¹) • ((EisensteinSeries.E2 * EisensteinSeries.E2) ∣ₛ⟨ k ⟩ γ))
-              e4'
-          ∙ ap (λ f. (𝟙 {α = ℂ} * (# 12) ⁻¹) • f)
-              (ModularForm.mul-slash-Sl2 (ℤ# 2) (ℤ# 2) γ EisensteinSeries.E2 EisensteinSeries.E2))
-      ∙ ap (λ f. serre_derivative (# 2) f + (𝟙 {α = ℂ} * (# 12) ⁻¹) • (f * f))
-          (EisensteinSeries.E2-SlashAction γ)
-      ∙ rw (serre_derivative-sub (# 2) E2-MDifferentiable (MDifferentiable.const-smul _ hD2),
-            serre_derivative-smul (# 2) _ hD2)
-          (fun_ext λ z. simp (smul-eq-mul {α = ℂ}, sdef, hDD2z) (by_ring (reify terms) tt))
-    where
-      hg : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ (a b e p i c d : K)
-          → a ≢ 𝟘
-          → b ≢ 𝟘
-          → e ≡ b * a
-          → p ≢ 𝟘
-          → d ≢ 𝟘
-          → i ^ₙ 2 ≡ - 𝟙
-          → - c ^ₙ 2 / d ^ₙ 2
-            ≡ (e ⁻¹ * (𝟙 / (a * (p ^ₙ 2 / b)))) * ((a * p * i * c / d) * (a * p * i * c / d))
-      hg {K} a b e p i c d ha hb he hp hd hi =
-          rw he (field_simp (in_field' K ⨾ ha ⨾ hb ⨾ hp ⨾ hd ⨾ hi) (reify terms) found tt)
+      pub slash-mul : (k : β) (g h : G) (a : α) → a ∣ₛ⟨ k ⟩ (g * h) ≡ a ∣ₛ⟨ k ⟩ g ∣ₛ⟨ k ⟩ h
+      slash-mul = recode i.slash_mul'
 
-      e12 : Path ℂ (# 12) (# 6 * # 2)
-      e12 = by_ring (reify terms) tt
+      pub add-slash : (k : β) (g : G) (a b : α) → (a + b) ∣ₛ⟨ k ⟩ g ≡ a ∣ₛ⟨ k ⟩ g + b ∣ₛ⟨ k ⟩ g
+      add-slash = recode i.add_slash'
 
-      sdef : (k : ℂ) (F : ℍ → ℂ) (z : ℍ)
-          → serre_derivative k F z
-            ≡ normalized_deriv_of_complex F z - k * (# 12) ⁻¹ * EisensteinSeries.E2 z * F z
-      sdef k F z = unfold serre_derivative in refl
+    pub neg-slash :
+        ⦃mG : Monoid G⦄ ⦃gα : AddGroup α⦄ ⦃actβ : SlashAction β G α⦄ (k : β) (g : G) (a : α)
+        → (- a) ∣ₛ⟨ k ⟩ g ≡ - a ∣ₛ⟨ k ⟩ g
+    neg-slash k g a =
+        eq-neg_of_add-eq-zero_left (rw (← add-slash k g, neg-add_cancel a, zero-slash k g))
 
-      d2z : (z : ℍ)
-          → EisensteinSeries.D2 γ z
-            ≡ # 2
-              * ↑ℂ π
-              * Complex.I
-              * ℤ↑ (⇓ (⇓ γ).0 (#' 1) (#' 0))
-              / UpperHalfPlane.denom
-                  (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧
-                    (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ))
-                  z.coe'
-      d2z z = unfold EisensteinSeries.D2 Matrix Matrix.SpecialLinearGroup in refl
+    pub sum-slash {ν} :
+        {ι : Type ν} ⦃cι : Coded ι⦄ ⦃mG : Monoid G⦄ ⦃gα : AddCommGroup α⦄ ⦃actβ : SlashAction β G α⦄
+        (k : β) (g : G) {a : ι → α} {s : Finset ι}
+        → ∑∈ s a ∣ₛ⟨ k ⟩ g ≡ ∑∈ s λ i. a i ∣ₛ⟨ k ⟩ g
+    unfolding Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map Multiset.sum
+        Multiset.zero
+    sum-slash {ι} k g {a} {s} =
+        let instance iι = classical_eq {α = ι} in
+        out_eq (
+          Finset.induction_on {motive = λ s. El (∑∈ s a ∣ₛ⟨ k ⟩ g ≡ᵖ ∑∈ s λ i. a i ∣ₛ⟨ k ⟩ g)} s
+            (in_eq (zero-slash k g))
+            λ i t hi ih. in_eq (
+              rw (Finset.sum-insert {f = a} hi, Finset.sum-insert {f = λ i. a i ∣ₛ⟨ k ⟩ g} hi,
+                  add-slash k g, out_eq {A = α} ih)
+                refl))
 
-      hD2 : MDifferentiable (𝓘 ℂ ℂ) (𝓘 ℂ ℂ) (EisensteinSeries.D2 γ)
-      hD2 =
-          subst (MDifferentiable (𝓘 ℂ ℂ) (𝓘 ℂ ℂ))
-            (sym (
-              fun_ext λ z.
-                d2z z
-                ∙ sym (
-                    Pi.div_apply {G = λ (_ : ℍ). ℂ}
-                      (λ (_ : ℍ). # 2 * ↑ℂ π * Complex.I * ℤ↑ (⇓ (⇓ γ).0 (#' 1) (#' 0)))
-                      (λ (τ : ℍ).
-                        UpperHalfPlane.denom
-                          (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧
-                            (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ))
-                          τ.coe')
-                      z)))
-            (MDifferentiable.div MDifferentiable.const (UpperHalfPlane.MDifferentiable-denom _)
-              (UpperHalfPlane.denom-ne-zero _))
+mod _ {ℓ κ} {β : Type ℓ} {G : Type κ} where
+  pub monoid_hom_slash_action-zero-slash {μ ν} :
+      {H : Type μ} {α : Type ν} ⦃mG : Monoid G⦄ ⦃mα : AddMonoid α⦄ ⦃mH : Monoid H⦄
+      ⦃actβ : SlashAction β G α⦄ (h : H →* G) (k : β) (g : H)
+      → 𝟘 {α = α} ∣ₛ⟨ k ⟩ ⟦ h ⟧ g ≐ 𝟘
+  monoid_hom_slash_action-zero-slash ⦃actβ⦄ h k g = actβ.zero_slash' k (⟦ h ⟧ g)
 
-      h₁₂ :
-          serre_derivative 𝟙 EisensteinSeries.E2
-          ≡ serre_derivative (# 2) EisensteinSeries.E2
-            + (𝟙 {α = ℂ} * (# 12) ⁻¹) • (EisensteinSeries.E2 * EisensteinSeries.E2)
-      h₁₂ = fun_ext λ z. simp (smul-eq-mul, sdef) (by_ring (reify terms) tt)
+  mod _ {μ ν} ⦃cG : Coded G⦄ {H : Type μ} ⦃cH : Coded H⦄ {α : Type ν} ⦃cα : Coded α⦄ ⦃mG : Monoid G⦄
+      ⦃mα : AddMonoid α⦄ ⦃mH : Monoid H⦄ ⦃actβ : SlashAction β G α⦄ (h : H →* G) where
+    pub monoid_hom_slash_action-slash-one : (k : β) (a : α) → a ∣ₛ⟨ k ⟩ ⟦ h ⟧ 𝟙 ≐ a
+    monoid_hom_slash_action-slash-one k a = in_eq (simp (map-one, out_eq (actβ.slash_one' k a)))
 
-      e2 : ℤ↑ {R = ℂ} (ℤ# 2) ≡ # 2
-      e2 = Int.cast-nat_cast 2 ∙ Nat.cast-of_nat ⦃altn = NormNum.at_least_two 0⦄
+    pub monoid_hom_slash_action-slash-mul :
+        (k : β) (g gg : H) (a : α) → a ∣ₛ⟨ k ⟩ ⟦ h ⟧ (g * gg) ≐ a ∣ₛ⟨ k ⟩ ⟦ h ⟧ g ∣ₛ⟨ k ⟩ ⟦ h ⟧ gg
+    monoid_hom_slash_action-slash-mul k g gg a =
+        in_eq (simp (map-mul, out_eq (actβ.slash_mul' k (⟦ h ⟧ g) (⟦ h ⟧ gg) a)))
 
-      e4 : Path ℤ (ℤ# 4) (ℤ# 2 + # 2)
-      e4 = omega (nat_arith, int_arith)
+  pub monoid_hom_slash_action-add-slash {μ ν} :
+      {H : Type μ} {α : Type ν} ⦃mG : Monoid G⦄ ⦃mα : AddMonoid α⦄ ⦃mH : Monoid H⦄
+      ⦃actβ : SlashAction β G α⦄ (h : H →* G) (x : β) (g : H) (x' x'' : α)
+      → (x' + x'') ∣ₛ⟨ x ⟩ ⟦ h ⟧ g ≐ x' ∣ₛ⟨ x ⟩ ⟦ h ⟧ g + x'' ∣ₛ⟨ x ⟩ ⟦ h ⟧ g
+  monoid_hom_slash_action-add-slash ⦃actβ⦄ h x g = actβ.add_slash' x (⟦ h ⟧ g)
 
-      e4' : Path ℤ (ℤ# 4) (ℤ# 2 + ℤ# 2)
-      e4' = omega (nat_arith, int_arith)
-
-      heq :
-          (serre_derivative (# 2) EisensteinSeries.E2 ∣ₛ⟨ ℤ# 4 ⟩ γ)
-          ≡ serre_derivative (# 2) (EisensteinSeries.E2 ∣ₛ⟨ ℤ# 2 ⟩ γ)
-      heq = rw (e4, sym e2) (serre_derivative-slash_equivariant E2-MDifferentiable)
-
-      hDD2z : (z : ℍ)
-          → normalized_deriv_of_complex (EisensteinSeries.D2 γ) z
-            ≡ ((# 12) ⁻¹ * (𝟙 / (# 2 * riemann_zeta (# 2))))
-              * (EisensteinSeries.D2 γ z * EisensteinSeries.D2 γ z)
-      hDD2z z =
-          fun_ext⁻ (normalized_deriv_of_complex-D2 γ) z
-          ∙ hg (# 2) (# 6) (# 12) _ Complex.I _ _
-              (OfNat.of_nat-ne-zero 2 ⦃altn = NormNum.at_least_two 0⦄)
-              (OfNat.of_nat-ne-zero 6 ⦃altn = NormNum.at_least_two 4⦄) e12
-              (Complex.of_real-ne-zero.1 Real.pi-ne-zero) (UpperHalfPlane.denom-ne-zero _ z)
-              Complex.I-sq
-          ∙ sym
-              (ap₂ (λ (a b : ℂ). ((# 12) ⁻¹ * (𝟙 / (# 2 * a))) * (b * b)) riemann_zeta-two (d2z z))
-
-  -- The weight-1 Serre derivative of `E₂`, packaged as a modular form of weight `4`.
-  unfoldable pub serre_derivative_one_e2 : ModularForm 𝒮ℒ (# 4)
-  serre_derivative_one_e2 = record {
-    to_slash_invariant_form = record {
-      to_fun = serre_derivative 𝟙 EisensteinSeries.E2;
-      slash_action_eq'' =
-          unfold MonoidHom.range Set Set.range SetLike.coe Subgroup.copy ◌∈ᵖ◌ in
-          λ _ x.
-            obtain (out_ex x) λ γ hγ. rw (← out_eq hγ) (in_eq (serre_derivative_one-E2-slash γ));
-    };
-    holo'' = unfold DFunLike.coe in serre_derivative-MDifferentiable 𝟙 E2-MDifferentiable;
-    bdd_at_cusps'' = λ _ hc. ↔_mpr (OnePoint.IsBoundedAt.iff_forall_Sl2Z hc) λ _ _.
-        rw serre_derivative_one-E2-slash (
-          IsBoundedAtImInfty-serre_derivative 𝟙 E2-MDifferentiable
-            EisensteinSeries.IsBoundedAtImInfty-E2);
+  -- `SlashAction` induced by a monoid homomorphism.
+  abbrev pub monoid_hom_slash_action {μ ν} :
+      ⦃cG : Coded G⦄ {H : Type μ} ⦃cH : Coded H⦄ {α : Type ν} ⦃cα : Coded α⦄ ⦃mG : Monoid G⦄
+      ⦃mα : AddMonoid α⦄ ⦃mH : Monoid H⦄ ⦃actβ : SlashAction β G α⦄ (h : H →* G)
+      → SlashAction β H α
+  monoid_hom_slash_action h = record {
+    map = λ k g. SlashAction-map k (⟦ h ⟧ g);
+    zero_slash' = monoid_hom_slash_action-zero-slash h;
+    slash_one' = monoid_hom_slash_action-slash-one h;
+    slash_mul' = monoid_hom_slash_action-slash-mul h;
+    add_slash' = monoid_hom_slash_action-add-slash h;
   }
 
-  -- **Ramanujan's formula for `E₂`**: ∂₁ E₂ = -E₄ / 12.
-  pub serre_derivative-E₂ :
-      serre_derivative 𝟙 EisensteinSeries.E2 ≡ - (# 12) ⁻¹ •ℂ ⟦ ModularForm.E₄ ⟧
-  unfolding DFunLike.coe serre_derivative_one_e2
-  serre_derivative-E₂ =
-      serre_derivative-eq-smul {g = ModularForm.E₄} {F = serre_derivative_one_e2} refl
-        ModularForm.level_one-weight-four-rank-one E2-MDifferentiable
-        EisensteinSeries.Tendsto-E2-at_im_infty
-        (EisensteinSeries.Tendsto-E-at_im_infty _ (Even.fold (∣ (2, refl) ∣₁)))
-        (rw (one-mul, mul-one))
+pub mod SlashAction where
+  pub slash-eq-zero_iff {ℓ κ μ} :
+      {β : Type ℓ} ⦃cβ : Coded β⦄ {G : Type κ} ⦃cG : Coded G⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃gG : Group G⦄ ⦃gα : AddGroup α⦄ ⦃actβ : SlashAction β G α⦄ (k : β) (g : G) (a : α)
+      → a ∣ₛ⟨ k ⟩ g ≡ 𝟘 ↔ a ≡ 𝟘
+  slash-eq-zero_iff {β} {G} {α} k g a =
+      (λ h.
+          rw (← slash-one {G = G} k a, ← mul-inv_cancel g, slash-mul {β = β} {G = G} {α = α}, h,
+              zero-slash {β = β} {G = G} {α = α})
+            refl,
+        λ h. rw (h, zero-slash) refl)
 
-  -- ### Ramanujan's formulas in terms of `D`
+pub mod ModularForm where
+  -- The weight `k` action of `Gl (Fin 2) ℝ` on functions `f : ℍ → ℂ`.
+  unfoldable pub private_slash : (k : ℤ) (γ : Gl (Fin 2) ℝ) (f : ℍ → ℂ) (x : ℍ) → ℂ
+  private_slash k γ f x =
+      ⟦ UpperHalfPlane.σ γ ⟧ (f (γ • x))
+      * ↑ℂ (∣ (Gl.det· γ).val ∣) ^ (k - # 1)
+      * UpperHalfPlane.denom γ x.coe' ^ (- k)
 
-  -- **Ramanujan's formula for `E₂`**: D E₂ = (E₂² - E₄) / 12.
-  pub normalized_deriv_of_complex-E₂ :
-      normalized_deriv_of_complex EisensteinSeries.E2
-      ≡ (# 12) ⁻¹ •ℂ (EisensteinSeries.E2 ^ₙ 2 - ⟦ ModularForm.E₄ ⟧)
-  unfolding serre_derivative
-  normalized_deriv_of_complex-E₂ = LinearCombination.eq_of_eq serre_derivative-E₂ (
-      LinearCombination.eq_rearrange
-        (fun_ext λ _. simp (one-mul {M = ℂ} _) (by_field (reify terms) tt)))
+  pub slash-mul : (k : ℤ) (A B : Gl (Fin 2) ℝ) (f : ℍ → ℂ)
+      → private_slash k (A * B) f ≡ private_slash k B (private_slash k A f)
+  unfolding private_slash
+  slash-mul k A B f = fun_ext λ τ.
+      let d = Gl.det {n = Fin 2} {R = ℝ} in
+      let a = (⟦ d ⟧ A).val in
+      let b = (⟦ d ⟧ B).val in
+      let S = UpperHalfPlane.σ in
+      let D = UpperHalfPlane.denom in
+      let m = map-zpow₀ {F = ℂ ≃A⟨ ℝ ⟩ ℂ} {G₀ = ℂ} {G₀' = ℂ} in
+      let n = map-mul {M = ℂ} {N = ℂ} {F = ℂ ≃A⟨ ℝ ⟩ ℂ} in
+      let X = ⟦ S A ⟧ (f (A • B • τ)) in
+      let u = ↑ℂ (∣ a ∣) ^ (k - # 1) in
+      let v = ↑ℂ (∣ b ∣) ^ (k - # 1) in
+      let w = D A (B • τ).coe' ^ (- k) in
+      let z = D B τ.coe' ^ (- k) in
+      let e1 : ⟦ S (A * B) ⟧ (f ((A * B) • τ)) ≡ ⟦ S B ⟧ X =
+        ap (λ y. ⟦ S (A * B) ⟧ (f y)) (mul-smul A B τ)
+        ∙ UpperHalfPlane.σ-mul A B _
+        ∙ UpperHalfPlane.σ-mul_comm A B _ in
+      let e2 : ↑ℂ ∣ (⟦ d ⟧ (A * B)).val ∣ ^ (k - # 1) ≡ u * v =
+        ap (λ r. ↑ℂ r ^ (k - # 1))
+          (ap (λ g. ∣ g.val ∣) (map-mul {N = ℝ ˣ} d A B)
+            ∙ ap (λ r. ∣ r ∣) (Units.val-mul (⟦ d ⟧ A) (⟦ d ⟧ B))
+            ∙ abs-mul {α = ℝ} a b)
+        ∙ ap (λ c. c ^ (k - # 1)) (Complex.of_real-mul (∣ a ∣) (∣ b ∣))
+        ∙ mul-zpow {α = ℂ} _ _ _ in
+      let e3 : D (A * B) τ.coe' ^ (- k) ≡ ⟦ S B ⟧ w * z =
+        ap (λ c. c ^ (- k)) (UpperHalfPlane.denom-cocycle-σ A B τ)
+        ∙ mul-zpow {α = ℂ} _ _ _
+        ∙ ap (λ c. c * z) (sym (m (S B) _ _)) in
+      let e4 : ⟦ S B ⟧ (X * u * w) ≡ ⟦ S B ⟧ X * u * ⟦ S B ⟧ w =
+        n (S B) (X * u) w
+        ∙ ap (λ c. c * ⟦ S B ⟧ w)
+            (n (S B) X u
+              ∙ ap (λ c. ⟦ S B ⟧ X * c)
+                  (m (S B) _ _ ∙ ap (λ c. c ^ (k - # 1)) (UpperHalfPlane.σ-of_real B (∣ a ∣)))) in
+      let rr : (p u v w z : ℂ) → p * (u * v) * (w * z) ≡ p * u * w * v * z =
+        λ p u v w z. by_ring (reify terms) tt in
+      let r : ⟦ S B ⟧ X * (u * v) * (⟦ S B ⟧ w * z) ≡ ⟦ S B ⟧ X * u * ⟦ S B ⟧ w * v * z =
+        rr _ _ _ _ _ in
+      ap₂ (λ p q. p * q) (ap₂ (λ p q. p * q) e1 e2) e3 ∙ r ∙ ap (λ t. t * v * z) (sym e4)
 
-  -- **Ramanujan's formula for `E₄`**: `D E₄ ≡ (E₂ * E₄ - E₆) / # 3`.
-  pub normalized_deriv_of_complex-E₄ :
-      normalized_deriv_of_complex ⟦ ModularForm.E₄ ⟧
-      ≡ (# 3) ⁻¹ •ℂ (EisensteinSeries.E2 * ⟦ ModularForm.E₄ ⟧ - ⟦ ModularForm.E₆ ⟧)
-  unfolding serre_derivative Int.computes
-  normalized_deriv_of_complex-E₄ =
-      fun_ext λ z. field_simp (in_field ℂ ⨾ (fun_ext⁻ serre_derivative-E₄ z)) (reify terms) found tt
+  pub add-slash : (k : ℤ) (A : Gl (Fin 2) ℝ) (f g : ℍ → ℂ)
+      → private_slash k A (f + g) ≡ private_slash k A f + private_slash k A g
+  unfolding private_slash
+  add-slash k A f g =
+      fun_ext λ _. simp (map-add {M = ℂ} {N = ℂ} {F = ℂ ≃A⟨ ℝ ⟩ ℂ} _, add-mul {R = ℂ} _)
 
-  -- **Ramanujan's formula for `E₆`**: D E₆ = (E₂ E₆ - E₄²) / 2.
-  pub normalized_deriv_of_complex-E₆ :
-      normalized_deriv_of_complex ⟦ ModularForm.E₆ ⟧
-      ≡ (# 2) ⁻¹ •ℂ (EisensteinSeries.E2 * ⟦ ModularForm.E₆ ⟧ - ⟦ ModularForm.E₄ ⟧ ^ₙ 2)
-  unfolding serre_derivative
-  normalized_deriv_of_complex-E₆ =
-      fun_ext λ z. field_simp (in_field ℂ ⨾ (fun_ext⁻ serre_derivative-E₆ z)) (reify terms) found tt
+  pub slash-one : (k : ℤ) (f : ℍ → ℂ) → private_slash k 𝟙 f ≡ f
+  unfolding ContinuousAlgEquiv.refl DFunLike.coe private_slash UpperHalfPlane.σ
+  slash-one k f = fun_ext λ x.
+      let d : (Gl.det· 𝟙).val ≡ 𝟙 =
+        ap (λ (u : ℝ ˣ). u.val) (map-one {M = Gl (Fin 2) ℝ} (Gl.det {n = Fin 2} {R = ℝ})) in
+      let c : (𝟘 <ᵖ (Gl.det· 𝟙).val) ≡ ⊤ᵖ = propext (λ _. in_true,
+        λ _. subst (λ (r : ℝ). El (𝟘 <ᵖ r)) (sym d) (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) in
+      let eX : ⟦ UpperHalfPlane.σ 𝟙 ⟧ (f (𝟙 {α = Gl (Fin 2) ℝ} • x)) ≡ f x =
+        ap (λ (e : ℂ ≃A⟨ ℝ ⟩ ℂ). ⟦ e ⟧ (f (𝟙 {α = Gl (Fin 2) ℝ} • x)))
+          (ite-eq_left_of_eq-true (ContinuousAlgEquiv.refl ℝ ℂ)
+            (UpperHalfPlane.σ-cast Complex.conj_cae) c)
+        ∙ ap f (one-smul (Gl (Fin 2) ℝ) x) in
+      ap₂ (λ (U : ℂ) (r : ℝ). U * ↑ℂ r ^ (k - # 1) * UpperHalfPlane.denom 𝟙 x.coe' ^ (- k)) eX
+        (ap abs d ∙ abs-one)
+      ∙ ap₂ (λ (P Q : ℂ). f x * P * Q ^ (- k)) (one-zpow (k - # 1)) (UpperHalfPlane.denom-one x)
+      ∙ ap (λ (Q : ℂ). f x * 𝟙 * Q) (one-zpow (- k))
+      ∙ mul-one (f x * 𝟙)
+      ∙ mul-one (f x)
+
+  pub zero-slash : (k : ℤ) (A : Gl (Fin 2) ℝ) → private_slash k A 𝟘 ≡ 𝟘
+  unfolding private_slash
+  zero-slash k A =
+      fun_ext λ x. simp (map-zero {M = ℂ} {N = ℂ} (UpperHalfPlane.σ A), zero-mul {M₀ = ℂ} _)
+
+  -- The weight `k` action of `Gl (Fin 2) ℝ` on functions `f : ℍ → ℂ`.
+  instance abbrev pub slash_action_int_general_linear_group_fin :
+      SlashAction ℤ (Gl (Fin 2) ℝ) (ℍ → ℂ)
+  slash_action_int_general_linear_group_fin = record {
+    map = private_slash;
+    zero_slash' = unfold law in recode zero-slash;
+    slash_one' = unfold law in recode slash-one;
+    slash_mul' = unfold law in recode slash-mul;
+    add_slash' = unfold law in recode add-slash;
+  }
+
+  mod _ {k : ℤ} (f : ℍ → ℂ) (g : Gl (Fin 2) ℝ) where
+    pub slash_def : f ∣ₛ⟨ k ⟩ g ≡ λ τ.
+        ⟦ UpperHalfPlane.σ g ⟧ (f (g • τ))
+        * ↑ℂ (∣ (Gl.det· g).val ∣) ^ (k - 𝟙)
+        * UpperHalfPlane.denom g τ.coe' ^ (- k)
+    unfolding private_slash
+    slash_def = refl
+
+    pub slash_apply : (τ : ℍ)
+        → (f ∣ₛ⟨ k ⟩ g) τ
+          ≡ ⟦ UpperHalfPlane.σ g ⟧ (f (g • τ))
+            * ↑ℂ (∣ (Gl.det· g).val ∣) ^ (k - 𝟙)
+            * UpperHalfPlane.denom g τ.coe' ^ (- k)
+    unfolding private_slash
+    slash_apply τ = refl
+
+  pub smul-slash : (k : ℤ) (A : Gl (Fin 2) ℝ) (f : ℍ → ℂ) (c : ℂ)
+      → (c • f) ∣ₛ⟨ k ⟩ A ≡ ⟦ UpperHalfPlane.σ A ⟧ c • f ∣ₛ⟨ k ⟩ A
+  unfolding private_slash
+  smul-slash k A f c =
+      fun_ext λ _. simp (map-mul {M = ℂ} {N = ℂ} {F = ℂ ≃A⟨ ℝ ⟩ ℂ} _, mul_assoc {G = ℂ} _)
+
+  instance abbrev pub sl_action : SlashAction ℤ (Sl (Fin 2) ℤ) (ℍ → ℂ)
+  sl_action = monoid_hom_slash_action {G = Gl (Fin 2) ℝ} (Sl.map_gl ℝ)
+
+  mod _ {k : ℤ} (f : ℍ → ℂ) (γ : Sl (Fin 2) ℤ) where
+    pub Sl-slash :
+        f ∣ₛ⟨ k ⟩ γ
+        ≡ f
+          ∣ₛ⟨ k ⟩ ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ)
+    unfolding DFunLike.coe Sl.map_gl
+    Sl-slash = refl
+
+    pub Sl-slash_def : f ∣ₛ⟨ k ⟩ γ ≡ λ τ.
+        f (γ • τ)
+        * UpperHalfPlane.denom
+            (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ))
+            τ.coe'
+          ^ (- k)
+    unfolding ContinuousAlgEquiv.refl DFunLike.coe Equiv.refl private_slash Sl.map_gl
+        UpperHalfPlane.σ
+    Sl-slash_def = fun_ext λ τ.
+        let s = ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ) in
+        let e : (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ s).val ≡ 𝟙 =
+          ap (λ (u : ℝ ˣ). u.val)
+            (Sl.coe_to_gl-det (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ)) in
+        let c : (𝟘 <ᵖ (⟦ Gl.det {n = Fin 2} {R = ℝ} ⟧ s).val) ≡ ⊤ᵖ = propext (λ _. in_true,
+          λ _. subst (λ (r : ℝ). El (𝟘 <ᵖ r)) (sym e) (zero-lt-one ⦃h = NeZero.char_zero_one⦄)) in
+        let o : ↑ℂ 𝟙 ^ (k - # 1) ≡ 𝟙 = one-zpow _ in
+        ap₂ (λ (U : ℂ) (r : ℝ). U * ↑ℂ r ^ (k - # 1) * UpperHalfPlane.denom s τ.coe' ^ (- k))
+          (ap (λ (e' : ℂ ≃A⟨ ℝ ⟩ ℂ). ⟦ e' ⟧ (f (γ • τ)))
+            (ite-eq_left_of_eq-true (ContinuousAlgEquiv.refl ℝ ℂ)
+              (UpperHalfPlane.σ-cast Complex.conj_cae) c))
+          (ap abs e ∙ abs-one)
+        ∙ ap (λ (P : ℂ). f (γ • τ) * P * UpperHalfPlane.denom s τ.coe' ^ (- k)) o
+        ∙ ap (λ (P : ℂ). P * UpperHalfPlane.denom s τ.coe' ^ (- k)) (mul-one (f (γ • τ)))
+
+    pub Sl-slash_apply : (τ : ℍ)
+        → (f ∣ₛ⟨ k ⟩ γ) τ
+          ≡ f (γ • τ)
+            * UpperHalfPlane.denom
+                (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ))
+                τ.coe'
+              ^ (- k)
+    Sl-slash_apply τ = fun_ext⁻ Sl-slash_def τ
+
+  pub Sl-smul-slash {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃smulα : SMul α ℂ⦄ ⦃stα : IsScalarTower α ℂ ℂ⦄ (k : ℤ)
+      (A : Sl (Fin 2) ℤ) (f : ℍ → ℂ) (c : α)
+      → (c • f) ∣ₛ⟨ k ⟩ A ≡ c • f ∣ₛ⟨ k ⟩ A
+  Sl-smul-slash ⦃stα⦄ k A f c = fun_ext λ _.
+      simp (Sl-slash_apply, ModularGroup.sl_moeb, zpow-neg {α = ℂ} _, smul-mul_assoc ⦃stα = stα⦄ _)
+
+  pub IsInvariant-const :
+      (A : Sl (Fin 2) ℤ) (x : ℂ) → Function.const ℍ x ∣ₛ⟨ ℤ# 0 ⟩ A ≡ Function.const ℍ x
+  unfolding Function.const
+  IsInvariant-const A x =
+      let e : (d : ℂ) → d ^ (- ℤ# 0) ≡ 𝟙 =
+        λ d. ap (d ^◌) (neg-zero {G = ℤ}) ∙ zpow-of_nat d 0 ∙ pow-zero d in
+      fun_ext λ τ. Sl-slash_apply (Function.const ℍ x) A τ ∙ ap (x *◌) (e _) ∙ mul-one x
+
+  -- The constant function 1 is invariant under any element of SL(2, ℤ).
+  pub IsInvariant-one : (A : Sl (Fin 2) ℤ) → 𝟙 {α = ℍ → ℂ} ∣ₛ⟨ ℤ# 0 ⟩ A ≡ 𝟙
+  unfolding Function.const
+  IsInvariant-one A = IsInvariant-const A (Complex.mk 𝟙 𝟘)
+
+  -- Variant of `IsInvariant-one`.
+  pub IsInvariant-one' : (A : Sl (Fin 2) ℤ)
+      → 𝟙 {α = ℍ → ℂ}
+          ∣ₛ⟨ ℤ# 0 ⟩
+            ⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ A)
+        ≡ 𝟙
+  unfolding DFunLike.coe Sl.map_gl
+  IsInvariant-one' A = IsInvariant-one A
+
+  -- A function `f : ℍ → ℂ` is slash-invariant, of weight `k ∈ ℤ` and level `Γ`, if for every matrix
+  -- `γ ∈ Γ` we have f(γ • z) = (c z + d)^k f(z), where γ is the matrix with rows (a, b) and (c, d),
+  -- and it acts on `ℍ` via Möbius transformations.
+  pub SlashAction-eq'_iff : (k : ℤ) (f : ℍ → ℂ) (γ : Sl (Fin 2) ℤ) (z : ℍ)
+      → (f ∣ₛ⟨ k ⟩ γ) z ≡ f z
+        ↔ f (γ • z)
+          ≡ (ℤ↑ (⇓ (⇓ γ).0 (#' 1) (#' 0)) * z.coe' + ℤ↑ (⇓ (⇓ γ).0 (#' 1) (#' 1))) ^ k * f z
+  unfolding DFunLike.coe Equiv.refl Matrix.map Matrix.of RingHom.map_matrix Sl.map Sl.to_gl
+      UpperHalfPlane.denom
+  SlashAction-eq'_iff k f γ z =
+      rw (Sl-slash_apply, zpow-neg {α = ℂ}, mul_comm (f (γ • z)))
+        (inv-mul-eq_iff_eq-mul₀ (
+          zpow-ne-zero k (
+            UpperHalfPlane.denom-ne-zero
+              (⟦ Sl.to_gl {n = Fin 2} {R = ℝ} ⟧ (⟦ Sl.map {n = Fin 2} (Int.cast_ring_hom ℝ) ⟧ γ))
+              z)))
+
+  pub mul-slash : (k1 k2 : ℤ) (A : Gl (Fin 2) ℝ) (f g : ℍ → ℂ)
+      → (f * g) ∣ₛ⟨ k1 + k2 ⟩ A ≡ ∣ (Gl.det· A).val ∣ • (f ∣ₛ⟨ k1 ⟩ A * g ∣ₛ⟨ k2 ⟩ A)
+  unfolding private_slash
+  mul-slash k1 k2 A f g =
+      let hA : (Gl.det· A).val ≢ 𝟘 = rw (Gl.val-det_apply A) (Gl.det-ne-zero A) in
+      let hd : ↑ℂ (∣ (Gl.det· A).val ∣) ≢ 𝟘 = Complex.of_real-ne-zero.1 (abs-ne-zero.1 hA) in
+      fun_ext λ x.
+        l (f (A • x)) (g (A • x)) (UpperHalfPlane.denom A x.coe') (∣ (Gl.det· A).val ∣)
+          (UpperHalfPlane.σ A) hd (UpperHalfPlane.denom-ne-zero A x)
+    where
+      l : (a b D : ℂ) (e : ℝ) (s : ℂ ≃A⟨ ℝ ⟩ ℂ)
+          → ↑ℂ e ≢ 𝟘
+          → D ≢ 𝟘
+          → ⟦ s ⟧ (a * b) * ↑ℂ e ^ (k1 + k2 - # 1) * D ^ (- (k1 + k2))
+            ≡ e
+              • (⟦ s ⟧ a
+                  * ↑ℂ e ^ (k1 - # 1)
+                  * D ^ (- k1)
+                  * (⟦ s ⟧ b * ↑ℂ e ^ (k2 - # 1) * D ^ (- k2)))
+      l a b D e s hr hD =
+          let he : k1 + k2 - # 1 ≡ # 1 + ((k1 - # 1) + (k2 - # 1)) = by_ring (reify terms) tt in
+          rw (Complex.Real-smul', map-mul {M = ℂ} {N = ℂ} s a b, neg-add {α = ℤ} k1 k2,
+              zpow-add₀ hD _ _, he, zpow-one-add₀ hr ((k1 - (# 1)) + (k2 - (# 1))),
+              zpow-add₀ hr _ _)
+            (by_ring (reify terms) tt)
+
+  mod _ (k1 k2 : ℤ) (A : Sl (Fin 2) ℤ) (f g : ℍ → ℂ) where
+    pub mul-slash-Sl2 : (f * g) ∣ₛ⟨ k1 + k2 ⟩ A ≡ f ∣ₛ⟨ k1 ⟩ A * g ∣ₛ⟨ k2 ⟩ A
+    unfolding Complex.mul DFunLike.coe Sl.map_gl
+    mul-slash-Sl2 =
+        let instance i = SeminormedCommRing.to_non_unital_seminormed_comm_ring {α = ℂ} in
+        let e : abs (𝟙 {α = ℝ}) ≡ 𝟙 = abs-one in
+        mul-slash k1 k2 _ f g
+        ∙ ap (λ c. c • (f ∣ₛ⟨ k1 ⟩ A * g ∣ₛ⟨ k2 ⟩ A))
+            (ap (λ u. abs (Units.val u)) (Sl.coe_to_gl-det _) ∙ ap abs Units.val-one ∙ e)
+        ∙ one-smul ℝ _
+
+    pub div-slash-Sl2 : (f / g) ∣ₛ⟨ k1 - k2 ⟩ A ≡ f ∣ₛ⟨ k1 ⟩ A / g ∣ₛ⟨ k2 ⟩ A
+    div-slash-Sl2 = fun_ext λ τ. simp Sl-slash_apply (h (UpperHalfPlane.denom-ne-zero _ τ))
+      where
+        h : {d a b : ℂ} → d ≢ 𝟘 → a / b * d ^ (- (k1 - k2)) ≡ a * d ^ (- k1) / (b * d ^ (- k2))
+        h e = simp (neg-sub {α = ℤ}, zpow-sub₀ e, zpow-neg {α = ℂ}) (by_field (reify terms) tt)
+
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+    pub prod-slash-sum-weights : {k : ι → ℤ} {g : Gl (Fin 2) ℝ} {f : ι → ℍ → ℂ} {s : Finset ι}
+        → ∏∈ s f ∣ₛ⟨ ∑∈ s k ⟩ g ≡ ∣ (Gl.det· g).val ∣ ^ (↑ℤ ♯ s - 𝟙) • ∏∈ s λ i. f i ∣ₛ⟨ k i ⟩ g
+    prod-slash-sum-weights {k} {g} {f} {s} =
+        let instance dι : DecidableEq ι = classical_eq {α = ι} in
+        out_eq (
+          Finset.induction_on
+            {motive = λ t. El (
+              (∏∈ t f ∣ₛ⟨ ∑∈ t k ⟩ g)
+              ≡ᵖ ((∣ (Gl.det· g).val ∣) ^ (Nat.cast {R = ℤ} (♯ t) - # 1))
+                • (∏∈ t λ j. f j ∣ₛ⟨ k j ⟩ g))}
+            s (in_eq base) λ i t hi ih. in_eq (step i t hi (out_eq ih)))
+      where
+        dne : (∣ (Gl.det· g).val ∣) ≢ 𝟘
+        dne = abs-ne-zero.1 (rw (Gl.val-det_apply g) (Gl.det-ne-zero g))
+
+        L1 : (τ : ℍ)
+            → ⟦ UpperHalfPlane.σ g ⟧ (𝟙 {α = ℍ → ℂ} (g • τ))
+                * (↑ℂ (∣ (Gl.det· g).val ∣)) ^ (𝟘 {α = ℤ} - # 1)
+                * UpperHalfPlane.denom g τ.coe' ^ (- 𝟘 {α = ℤ})
+              ≡ (↑ℂ (∣ (Gl.det· g).val ∣)) ⁻¹
+        L1 τ =
+            ap₂
+              (λ (U : ℂ) (n : ℤ).
+                U
+                * (↑ℂ (∣ (Gl.det· g).val ∣)) ^ (𝟘 {α = ℤ} - # 1)
+                * UpperHalfPlane.denom g τ.coe' ^ n)
+              (ap (λ (z : ℂ). ⟦ UpperHalfPlane.σ g ⟧ z) (Pi.one_apply {M = λ _. ℂ} (g • τ))
+                ∙ map-one {F = ℂ ≃A⟨ ℝ ⟩ ℂ} (UpperHalfPlane.σ g))
+              (neg-zero {G = ℤ})
+            ∙ ap (λ (Q : ℂ). 𝟙 * (↑ℂ (∣ (Gl.det· g).val ∣)) ^ (𝟘 {α = ℤ} - # 1) * Q)
+                (zpow-zero (UpperHalfPlane.denom g τ.coe'))
+            ∙ mul-one (𝟙 * (↑ℂ (∣ (Gl.det· g).val ∣)) ^ (𝟘 {α = ℤ} - # 1))
+            ∙ one-mul ((↑ℂ (∣ (Gl.det· g).val ∣)) ^ (𝟘 {α = ℤ} - # 1))
+            ∙ ap (λ (n : ℤ). (↑ℂ (∣ (Gl.det· g).val ∣)) ^ n) (zero-sub {G = ℤ} (# 1))
+            ∙ zpow-neg (↑ℂ (∣ (Gl.det· g).val ∣)) (# 1)
+            ∙ ap (λ (z : ℂ). z ⁻¹) (zpow-one (↑ℂ (∣ (Gl.det· g).val ∣)))
+
+        L2 : (τ : ℍ)
+            → (((∣ (Gl.det· g).val ∣) ^ (- Nat.cast {R = ℤ} 1)) • (𝟙 {α = ℍ → ℂ})) τ
+              ≡ (↑ℂ (∣ (Gl.det· g).val ∣)) ⁻¹
+        L2 τ =
+            Pi.smul_apply ((∣ (Gl.det· g).val ∣) ^ (- Nat.cast {R = ℤ} 1)) (𝟙 {α = ℍ → ℂ}) τ
+            ∙ ap₂ (λ (r : ℝ) (z : ℂ). r • z)
+                (zpow-neg (∣ (Gl.det· g).val ∣) (# 1)
+                  ∙ ap (λ (r : ℝ). r ⁻¹) (zpow-one (∣ (Gl.det· g).val ∣)))
+                (Pi.one_apply {M = λ _. ℂ} τ)
+            ∙ Complex.Real-smul' {x = (∣ (Gl.det· g).val ∣) ⁻¹}
+            ∙ mul-one (↑ℂ ((∣ (Gl.det· g).val ∣) ⁻¹))
+            ∙ Complex.of_real-inv (∣ (Gl.det· g).val ∣)
+
+        base' :
+            ◌∣ₛ⟨◌⟩◌ {β = ℤ} (𝟙 {α = ℍ → ℂ}) 𝟘 g
+            ≡ ((∣ (Gl.det· g).val ∣) ^ (- Nat.cast {R = ℤ} 1)) • 𝟙 {α = ℍ → ℂ}
+        base' = fun_ext λ τ. slash_apply (𝟙 {α = ℍ → ℂ}) g τ ∙ L1 τ ∙ sym (L2 τ)
+
+        e0 : Nat.cast {R = ℤ} (♯ (∅ {α = Finset ι})) - # 1 ≡ - Nat.cast {R = ℤ} 1
+        e0 = rw (Finset.card-empty {α = ι}) (omega (nat_arith, int_arith))
+
+        base :
+            (∏∈ (∅ {α = Finset ι}) f ∣ₛ⟨ ∑∈ (∅ {α = Finset ι}) k ⟩ g)
+            ≡ ((∣ (Gl.det· g).val ∣) ^ (Nat.cast {R = ℤ} (♯ (∅ {α = Finset ι})) - # 1))
+              • (∏∈ (∅ {α = Finset ι}) λ j. f j ∣ₛ⟨ k j ⟩ g)
+        base =
+            ap₂ (λ (F : ℍ → ℂ) (K : ℤ). F ∣ₛ⟨ K ⟩ g) (Finset.prod-empty {f = f})
+              (Finset.sum-empty {f = k})
+            ∙ base'
+            ∙ ap₂ (λ (n : ℤ) (P : ℍ → ℂ). ((∣ (Gl.det· g).val ∣) ^ n) • P) (sym e0)
+                (sym (Finset.prod-empty {f = λ j. f j ∣ₛ⟨ k j ⟩ g}))
+
+        alg'' : (a b x y : ℂ) → a * (x * (b * y)) ≡ (a * b) * (x * y)
+        alg'' a b x y = by_ring (reify terms) tt
+
+        alg' : (a b : ℝ) (x y : ℂ) → a • (x * (b • y)) ≡ (a * b) • (x * y)
+        alg' a b x y =
+            Complex.Real-smul' {x = a}
+            ∙ ap (λ (z : ℂ). ↑ℂ a * (x * z)) (Complex.Real-smul' {x = b})
+            ∙ alg'' (↑ℂ a) (↑ℂ b) x y
+            ∙ ap (λ (w : ℂ). w * (x * y)) (sym (Complex.of_real-mul a b))
+            ∙ sym (Complex.Real-smul' {x = a * b})
+
+        alg : (a b : ℝ) (u v : ℍ → ℂ) → a • (u * (b • v)) ≡ (a * b) • (u * v)
+        alg a b u v = fun_ext λ τ. alg' a b (u τ) (v τ)
+
+        pw : (t : Finset ι)
+            → (∣ (Gl.det· g).val ∣) ^ (# 1 + (Nat.cast {R = ℤ} (♯ t) - # 1))
+              ≡ (∣ (Gl.det· g).val ∣) * ((∣ (Gl.det· g).val ∣) ^ (Nat.cast {R = ℤ} (♯ t) - # 1))
+        pw t =
+            zpow-add' (or_inl dne)
+            ∙ ap (λ (x : ℝ). x * ((∣ (Gl.det· g).val ∣) ^ (Nat.cast {R = ℤ} (♯ t) - # 1)))
+                (zpow-one (∣ (Gl.det· g).val ∣))
+
+        step :
+            ⦃dι : DecidableEq ι⦄ (i : ι) (t : Finset ι) (hi : i ∉ t)
+            (ih : (∏∈ t f ∣ₛ⟨ ∑∈ t k ⟩ g)
+              ≡ ((∣ (Gl.det· g).val ∣) ^ (Nat.cast {R = ℤ} (♯ t) - # 1))
+                • (∏∈ t λ j. f j ∣ₛ⟨ k j ⟩ g))
+            → (∏∈ (insert i t) f ∣ₛ⟨ ∑∈ (insert i t) k ⟩ g)
+              ≡ ((∣ (Gl.det· g).val ∣) ^ (Nat.cast {R = ℤ} (♯ (insert i t)) - # 1))
+                • (∏∈ (insert i t) λ j. f j ∣ₛ⟨ k j ⟩ g)
+        step i t hi ih =
+            let e : Nat.cast {R = ℤ} (♯ (insert i t)) - # 1 ≡ # 1 + (Nat.cast {R = ℤ} (♯ t) - # 1) =
+              rw (Finset.card-insert_of_not_mem hi) (omega (nat_arith, int_arith)) in
+            ap₂ (λ (F : ℍ → ℂ) (K : ℤ). F ∣ₛ⟨ K ⟩ g) (Finset.prod-insert {f = f} hi)
+              (fun_ext⁻ (Finset.sum-insert' hi) k)
+            ∙ mul-slash (k i) (∑∈ t k) g (f i) (∏∈ t f)
+            ∙ ap (λ (X : ℍ → ℂ). (∣ (Gl.det· g).val ∣) • ((f i ∣ₛ⟨ k i ⟩ g) * X)) ih
+            ∙ alg (∣ (Gl.det· g).val ∣) ((∣ (Gl.det· g).val ∣) ^ (Nat.cast {R = ℤ} (♯ t) - # 1))
+                (f i ∣ₛ⟨ k i ⟩ g) (∏∈ t λ j. f j ∣ₛ⟨ k j ⟩ g)
+            ∙ ap₂ (λ (a : ℝ) (P : ℍ → ℂ). a • P)
+                (sym (ap (λ (n : ℤ). (∣ (Gl.det· g).val ∣) ^ n) e ∙ pw t))
+                (sym (Finset.prod-insert {f = λ j. f j ∣ₛ⟨ k j ⟩ g} hi))
+
+    pub prod-slash : {k : ℤ} {g : Gl (Fin 2) ℝ} {f : ι → ℍ → ℂ} {s : Finset ι}
+        → ∏∈ s f ∣ₛ⟨ k * ↑ℤ ♯ s ⟩ g ≡ ∣ (Gl.det· g).val ∣ ^ (↑ℤ ♯ s - 𝟙) • ∏∈ s λ i. f i ∣ₛ⟨ k ⟩ g
+    prod-slash {k} {s} =
+        let this : k * ↑ℤ ♯ s ≡ ∑∈ s λ _. k = rw (Finset.sum-const, nsmul-eq-mul' k (♯ s)) in
+        rw this prod-slash-sum-weights
+
+pub from ModularForm use
+    slash_action_int_general_linear_group_fin as ModularForm-slash_action_int_general_linear_group_fin,
+    sl_action as ModularForm-sl_action
+
+-- ── rulesets
+pub ruleset simps = (SlashAction.zero-slash, SlashAction.slash-one, SlashAction.add-slash,
+    SlashAction.neg-slash, SlashAction.slash-eq-zero_iff, SlashAction.sum-slash,
+    ModularForm.Sl-smul-slash, ModularForm.IsInvariant-one')

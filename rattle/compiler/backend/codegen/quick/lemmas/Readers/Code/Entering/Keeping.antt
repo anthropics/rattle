@@ -1,341 +1,388 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The parameters stay where they came, or are copied.
+-- The parameters come in.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Internal.Calls use ForEach
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.flat.specs.Internal.Calls
+from Rattle.flat.specs.Internal.Calls use
+    ForEach, ReceivesParameters, begun, passing_of, returning_of
 from Rattle.flat.specs.Internal.Code.Entering use
-    AreKept, HasKept, IsParameter, KeepsParameters, first_owner, is_copied, kept_at
-from Rattle.flat.specs.Internal.Code.Loans use CopiesValue
-from Rattle.flat.specs.Internal.Code.Reading use missing, owner_at, value_at
-from Rattle.flat.specs.Internal.Data use
-    Extends, Goes, Holds, IsFit, IsRoom, IsThere, KeepsLists, Lowers, NoVariable, Runs, made_of,
-    making
-from Rattle.flat.specs.Internal.Fine use AreFine
+    AreExpected, Expects, HasEntries, HasKept, HasReceived, KeepsParameters, ReadsParameters,
+    SharesUntil, by_address, copies_for
+from Rattle.flat.specs.Internal.Code.Handle use reading_of
+from Rattle.flat.specs.Internal.Code.Reading use
+    Fact, HasForm, IsAbout, IsStoredAt, Reads, Source, State, both, frame_in
+from Rattle.flat.specs.Internal.Code.Values use FindsType
+from Rattle.flat.specs.Internal.Data use IsEndOf, IsFit, IsThere, made_of
 from Rattle.flat.specs.Internal.Types use IsType
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Fetching use covers_making
+from Rattle.flat.specs.Lemmas.Readers.Calls.Opening use address_of, is_in_callers
+from Rattle.flat.specs.Lemmas.Readers.Code.Entering.Keeping use still_lasting
+from Rattle.flat.specs.Lemmas.Readers.Code.Rows use row_at
+from Rattle.flat.specs.Lemmas.Readers.Code.Straight use about_after, reads_alone, reads_then
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
-    Avoids, Lasts, both_last, goes_keeping, goes_less, goes_next, holds_lasts, is_further
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use
-    pointer_is_there, still_held, still_room, still_there
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Memory use room_has, room_lasts, room_object
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use
-    lists_then, runs_as, runs_nowhere, runs_on, still_fit
-from Rattle.flat.specs.Open use Follows, IsEnd, count
+    each_lasts, goes_keeping, goes_less, goes_next, is_further, number_lasts
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use still_word
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use still_fit
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use builds_both, ends_before, opens_after
+from Rattle.flat.specs.Ready use IsFormOf
 from Rattle.flat.specs.Types.FromCodeReader use Reader
 from Rattle.flat.types use
-    builder-Builder as Builder, data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer,
-    data-Type as Written-Type, from_code-Owner as Owner
-from Rattle.flat_ir.specs.Program use lasting
-from Rattle.flat_rules.specs.Lemmas.Reading.Calls.Ends.Opening use caller_has_no_object
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use
-    IsReady, covers_itself, moves_nothing, moves_when_ready
-from Rattle.flat_rules.specs.Lemmas.Reading.Objects use has_byte_of
-from Rattle.flat_rules.specs.Lemmas.Reading.Showing use lasting_is_old
-from Rattle.flat_rules.specs.Reading.Known use Run, start_of, this
-from Rattle.flat_rules.specs.Reading.Moving use Made
-from Rattle.flat_rules.specs.Reading.Staging use IsOld
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_tracking.specs.Arriving use IsInCallers
-from Rattle.o3_tracking.specs.Known use Known
+    data-Datum as Datum, data-Lowerer as Lowerer, data-Type as Written-Type,
+    from_code-Known as Known
+from Rattle.flat_ir.specs.Program use Program, lasting
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, covers_nothing
+from Rattle.specializer.types use code-Instruction as Instruction
+from Rattle.x64_backend.specs.Tags.SignaturePassing use the_tag
 from Rattle.x64_backend.types use signature-Passing as Passing
-from Rattle.x64_refinement.specs.Convention use padded
-use RattleLanguage.Bytes as Mir
-from RattleLanguage.Bytes use range
-from RattleLists.Cases use by_test
-from RattleLists.Elements use at_below, is_below
-from native.Bool use eqb
-from native.List use get_elem?, get_or-set-ne, get_or-set_same, length, length-set, set
-from std.Bool use Bool, false, true
+from RattleDenotation.Context use concrete
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Concrete
+from RattleLists.Cases use by_test, same_found
+from RattleLists.Elements use at_below, front_or_end, is_below
+use RattleSpecializer.Code
+from RattleSpecializer.Code use blank
+use RattleSpecializer.Meaning
+from RattleSpecializer.Meaning use HasType, at
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_or-eq_default, length, length-append
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Option use some
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- ## What lasts while objects are made
+-- ## Types
 
-pub still_lasting :
-    {old new : Lowerer} → Extends old new → old.inner ≡ lasting → new.inner ≡ lasting
-still_lasting extends lasts = elim extends.inner [
-  | inl same ↦ same ∙ lasts
-  | inr (never, _) ↦ absurd (never lasts)
-]
+mod _ {source : Source} {now : State} (about : IsAbout source now) (term : ℕ) (form : Written-Type)
+    (found : (own : Concrete) × ((reading_of now.s).value term ≡ some own)
+      × (IsType form × IsFormOf source.program.declarations own form)) where
+  pub form_of_term : (ty : Mir.Ty)
+      → Meaning.IsType (frame_in source) term ty
+      → (own : Concrete) × (concrete (frame_in source).context ty ≡ some own)
+        × IsFormOf source.program.declarations own form
+  form_of_term _ (own, is_value, is_concrete, _, _) = (own, is_concrete,
+      rw (same_found (about.has_reading.values term own is_value) found.1) found.2.1)
 
-pub copied_is_memory : (copies : Bool) (form : Form)
-    → is_copied copies form ≡ true
-    → (form ≡ Form.Memory) × (copies ≡ true)
-copied_is_memory _ Form.Memory is = (refl, is)
-copied_is_memory _ _ never = absurd (cc only never)
+  pub has_form :
+      (local : Mir.Local) → HasType (frame_in source) local term → HasForm source local form
+  has_form _ (ty, listed, is_type) =
+      let (own, is_concrete, is_form) = form_of_term ty is_type in
+      (ty, listed, own, is_concrete, is_form)
 
-abbrev pub CameAt : (it : Run) → MirState → Written-Type → (address : ℕ) → Type 0
-CameAt it now ty address =
-    ty.form ≡ Form.Memory → IsInCallers (this it) now (range address (padded ty.size))
+pub only_types : (old new : State) (term : ℕ) (form : Written-Type)
+    → FindsType old new term form
+    → new.r.l.is_supported ≡ true
+    → new.r ≡ record old.r { own.types = new.r.own.types }
+only_types _ _ _ _ finds is = finds.keeps ∙ rw (is ∙ sym (finds.reads.was_supported is))
 
-mod _ {it : Run} {made : Made} {known : Known} {now : MirState} (ready : IsReady it made known now)
-    (bound : ℕ) where
-  callers_avoid : (address size : ℕ)
-      → IsInCallers (this it) now (range address (padded size))
-      → Avoids it made (making bound) address size
-  callers_avoid _ _ lies = record {
-    each = λ _ inside. ((λ _ never. never, λ _ _ never. absurd never),
-        λ object _.
-          caller_has_no_object it _ object _ ready.well_formed lies (grind_qf only inside));
-  }
+pub parameter_is_listed : (source : Source) (index : ℕ)
+    → index < source.code.parameter_count
+    → index < length (frame_in source).listing
+parameter_is_listed source index inside =
+    let listing = (frame_in source).listing in
+    by_test (ltb index (length listing)) (λ is. grind_qf only is)
+      λ past. absurd (
+        cc only (
+          rw (get_or-eq_default listing blank (grind_qf only past)) at
+            (source.is_code.is_listing.parts.0 index inside).2))
 
-  room_avoids : {b : Builder} {pointer object size : ℕ}
-      → IsEnd b it.program × (object < made.objects)
-      → IsRoom b pointer object size
-      → Avoids it made (making bound) (start_of it object) size
-  room_avoids {object = object} {size} (ends, early) room = record {
-    each = λ i inside. ((λ _ never. never, λ _ _ never. absurd never),
-        lasting_is_old it ready bound object _ (room_lasts it ends room, early)
-          (has_byte_of it (range (start_of it object) size) object _
-            (room_has it ends room (range (start_of it object) size) (omega only, omega only))
-            (grind_qf only inside)));
-  }
+pub parameters_are_listed :
+    (source : Source) → source.code.parameter_count ≤ length (frame_in source).listing
+parameters_are_listed source =
+    by_test (ltb 0 source.code.parameter_count)
+      (λ some_are. grind_qf only (some_are,
+        parameter_is_listed source (source.code.parameter_count - 1) (grind_qf only some_are)))
+      λ none_are. grind_qf only none_are
 
-  pub kept_last :
-      {until : ℕ} (r : Reader) (copies : Bool) (done : ℕ) (address : ℕ → ℕ) (image : ℕ → Mir.Bytes)
-      → IsEnd r.l.b it.program
-      → (count r.l.b ≤ made.position) × (length r.l.b.objects ≤ made.objects)
-      → ((index : ℕ)
-          → index < done
-          → (ty : Written-Type) × IsParameter r copies until index ty
-            × CameAt it now ty (address index))
-      → Lasts it made (making bound) (AreKept it now r copies done address image)
-  kept_last r copies _ address _ ends (early, few) each = record {
-    lasts = λ regs bytes next new changes kept index inside.
-        let (ty, own, came) = each index inside in
-        (holds_lasts it now r.l (value_at r index) _ _ (own.is_there, early)
-            λ form.
-              by_test (is_copied copies ty.form)
-                (λ copied.
-                  let (object, below, room) = own.if_copied copied in
-                  rw (own.has_type, copied, room_object it ends room)
-                    (room_avoids (ends, omega only (below, own.owner.1, few)) room))
-                λ stays.
-                  rw (own.has_type, stays)
-                    (callers_avoid (address index) ty.size (came (rw own.has_type at form)))).lasts
-          regs bytes next new changes (kept index inside);
-  }
+-- ## What is expected
 
--- ## One parameter
-
--- The value is kept as `result`.
-pub record Stays (old new : Lowerer) (copies : Bool) (value result : Datum) : Type 1 where
-  pub lists : KeepsLists old new
-  pub has_type : result.ty ≡ value.ty
-  pub is_there : IsThere new result
-  pub if_copied :
-      is_copied copies value.ty.form ≡ true
-      → (object : ℕ) × (object < length new.b.objects) × IsRoom new.b result.at object value.ty.size
-  pub runs : Runs old new NoVariable λ it known now. (address : ℕ) (image : Mir.Bytes)
-      → (value.ty.form ≡ Form.Memory → IsOld it (made_of old) address value.ty.size)
-      → Goes old new it known now
-          (making (length new.b.objects))
-          (Holds it now old value address image)
-          (Holds it now new result (kept_at it copies result address) image)
-
-abbrev pub IsStaying : (old new : Lowerer) (copies : Bool) (value result : Datum) → Type 1
-IsStaying old new copies value result = Lowers old new (
-    IsThere old value × IsType value.ty × (old.inner ≡ lasting) → Stays old new copies value result)
-
-pub stays_put : (l : Lowerer) (copies : Bool) (value : Datum)
-    → is_copied copies value.ty.form ≡ false
-    → IsStaying l l copies value value
-stays_put l _ _ stays = record {
-  was_supported = λ is. is;
-  claim = λ _ _ (there, _, _). record {
-    lists = record { fields = refl; arguments = refl; outgoing = refl };
-    has_type = refl;
-    is_there = there;
-    if_copied = λ never. absurd (cc only (never, stays));
-    runs = runs_nowhere l λ it _ _ _ _ _ _. moves_nothing it λ _ _ _ (_, holds). rw stays holds;
-  };
-}
-
-pub stays_as_copy : (old new : Lowerer) (copies : Bool) (value result : Datum)
-    → (copies ≡ true) × (value.ty.form ≡ Form.Memory)
-    → CopiesValue old new value result
-    → IsStaying old new copies value result
-stays_as_copy old new is_copy value result (is_copying, form) copies = record {
-  was_supported = copies.was_supported;
-  claim = λ is fit (there, is_type, lasts).
-      let copied = copies.claim is fit (there, is_type, form) in
-      let room : IsRoom new.b result.at (length old.b.objects) value.ty.size =
-        rw (← lasts) copied.is_made.is_room in
-      record {
-        lists = copied.lists;
-        has_type = copied.has_type;
-        is_there = pointer_is_there new result (rw copied.has_type form) room.has;
-        if_copied = λ _. (_, omega only copied.objects, room);
-        runs = runs_as copied.runs λ it _ _ ends does address image is_old.
-            let there : kept_at it is_copy result address ≡ start_of it (length old.b.objects) =
-              rw (copied.has_type, form, is_copying, room_object it ends.is_end room) in
-            rw there (does address image λ in_memory. is_old in_memory.0);
-      };
-}
-
--- ## One after the other
-
-pub still_parameter : {old new : Reader} {copies : Bool} {until index : ℕ} {ty : Written-Type}
-    → Extends old.l new.l × AreFine old.l.b × Follows old.l.b new.l.b
-    → (value_at new index ≡ value_at old index) × (owner_at new index ≡ owner_at old index)
-    → IsParameter old copies until index ty
-    → IsParameter new copies until index ty
-still_parameter {old} {index = index} (extends, fine, follows) (value, owner) own = record {
-  has_type = rw value own.has_type;
-  is_there = rw value (still_there extends fine (value_at old index) own.is_there);
-  objects = own.objects;
-  owner = (owner ∙ own.owner.0, omega only (own.owner.1, extends.objects));
-  if_copied = λ copied.
-      let (object, below, room) = own.if_copied copied in
-      (object, below, rw value (still_room extends fine follows room));
-}
-
-pub keeps_none : (r : Reader) (copies : Bool) (until : ℕ) → KeepsParameters r r copies until 0
-keeps_none r _ _ = record {
-  keeps = refl;
-  lowers = record {
-    was_supported = λ is. is;
-    claim = λ _ _ _ _ _. record {
-      lists = record { fields = refl; arguments = refl; outgoing = refl };
-      others = (refl, refl, λ _ _. (refl, refl));
-      each = λ _ _ _ _ never. absurd (omega only never);
-      runs = runs_nowhere r.l λ it _ _ _ _ _ _.
-          moves_nothing it λ _ _ _ (_, came). (came, λ _ never. absurd (omega only never));
-    };
-  };
-}
-
-abbrev pub keeping : Reader → Lowerer → (until index : ℕ) → Datum → Reader
-keeping r l until index value = record r {
-  l = l;
-  own.values = set r.own.values index value;
-  own.owners = set r.own.owners index (first_owner until value.ty.form (length l.b.objects));
-}
-
-mod _ (old from : Reader) (l : Lowerer) (copies : Bool) (until done : ℕ) (value result : Datum)
-    (way : Passing) (listed : get_elem? from.l.arguments done ≡ some (value, way)) where
-  abbrev new : Reader
-  new = keeping from l until done result
-
-  beside : (index : ℕ)
-      → ¬ (done ≡ index)
-      → (value_at new index ≡ value_at from index) × (owner_at new index ≡ owner_at from index)
-  beside index other = (get_or-set-ne from.own.values done index result missing other,
-      get_or-set-ne from.own.owners done index _ Owner.Gone other)
-
-  kept_more :
-      IsFit old.l.b × (old.l.inner ≡ lasting)
-      → ForEach old.l.arguments (λ _ own _. IsType own.ty × IsThere old.l own)
-      → HasKept old from copies until done
-      → (done < length old.own.values) × (done < length old.own.owners)
-      → (IsFit from.l.b
-          → IsThere from.l value × IsType value.ty × (from.l.inner ≡ lasting)
-          → Stays from.l l copies value result)
-      → HasKept old new copies until (done + 1)
-  kept_more (fit, lasts) came kept room staying =
-      let inside : (done < length from.own.values) × (done < length from.own.owners) =
-        omega only (room, kept.others.0, kept.others.1) in
-      let is_set : value_at new done ≡ result =
-        get_or-set_same from.own.values done result missing inside.0 in
-      let early = kept.runs.writes in
-      let found : get_elem? old.l.arguments done ≡ some (value, way) =
-        rw kept.lists.arguments at listed in
-      let (is_type, there) = came done value way found in
-      let fit_from = still_fit early fit in
-      let stays =
-        staying fit_from (still_there early.extends fit.1 value there, is_type,
-          still_lasting early.extends lasts) in
-      let late = stays.runs.writes in
-      let earlier = λ (index : ℕ) (below : index < done).
-        at_below old.l.arguments index (omega only (below, is_below old.l.arguments done found)) in
-      record {
-        lists = lists_then kept.lists stays.lists;
-        others = (length-set from.own.values done result ∙ kept.others.0,
-            length-set from.own.owners done _ ∙ kept.others.1,
-            λ position past.
-              let (same, owner) = beside position (omega only past) in
-              let (was, had) = kept.others.2 position (omega only past) in
-              (same ∙ was, owner ∙ had));
-        each = λ index own passing has below.
-            by_test (eqb done index)
-              (λ last.
-                let same : index ≡ done = grind_qf only last in
-                let equal : own ≡ value = cc only (rw same at has, found) in
-                rw (same, equal)
-                  (record {
-                    has_type = rw is_set stays.has_type;
-                    is_there = rw is_set stays.is_there;
-                    objects = length l.b.objects;
-                    owner =
-                        (get_or-set_same from.own.owners done _ Owner.Gone inside.1
-                            ∙ rw stays.has_type,
-                          omega only);
-                    if_copied = rw is_set stays.if_copied;
-                  }))
-              λ other.
-                still_parameter (late.extends, fit_from.1, late.builds.follows)
-                  (beside index (grind_qf only other))
-                  (kept.each index own passing has (grind_qf only (below, other)));
-        runs = runs_on kept.runs stays.runs λ it known now ends before after address image lie.
-            goes_next it (made_of from.l) (is_further it early.extends)
-              (covers_making it _ _ _ late.extends.objects, covers_itself it _ _)
-              (before address image lie)
-              (moves_when_ready it λ ready.
-                goes_less it (covers_itself it _ _)
-                  (λ regs bytes _ (have, are_kept).
-                    (still_held early.extends it now value _ _ regs bytes there
-                        (have done value way found),
-                      (have, are_kept)))
-                  (goes_keeping it
-                    (both_last it
-                      (record {
-                        lasts = λ regs bytes next later changes have index own passing has.
-                            (holds_lasts it now old.l own _ _
-                                ((came index own passing has).1, early.extends.ops)
-                                λ form.
-                                  callers_avoid ready _ (address index) own.ty.size
-                                    (lie index own passing has form)).lasts
-                              regs bytes next later changes (have index own passing has);
-                      })
-                      (kept_last ready _ from copies done address image
-                        (late.builds.back it.program ends.is_end) (omega only, omega only)
-                        λ index below.
-                          let ((own, passing), has) = earlier index below in
-                          (own.ty, kept.each index own passing has below,
-                            lie index own passing has)))
-                    (after (address done) (image done) λ form i _ object within _.
-                      caller_has_no_object it _ object _ ready.well_formed
-                        (lie done value way found form) (grind_qf only within)))
-                  λ regs bytes _ (holds, (have, are_kept)). (have,
-                    λ index below.
-                      by_test (eqb done index)
-                        (λ last.
-                          let same : index ≡ done = grind_qf only last in rw (same, is_set) holds)
-                        λ other.
-                          let was : index < done = grind_qf only (below, other) in
-                          let ((own, passing), has) = earlier index was in
-                          rw (beside index (grind_qf only other)).0 (
-                            still_held late.extends it now (value_at from index)
-                              (kept_at it copies (value_at from index) (address index))
-                              (image index) regs bytes
-                              (kept.each index own passing has was).is_there
-                              (are_kept index was))));
+pub expects_none : (now : State) → Expects now now 0
+expects_none now =
+    reads_alone now now.r (refl, refl, refl) (λ is. is)
+      λ _ _ _. record {
+        holds =
+            λ (empty, _). (refl, ap length empty, rw empty λ _ _ _ never. absurd (cc only never));
       }
 
-  pub keeps_more :
-      KeepsParameters old from copies until done
-      → IsStaying from.l l copies value result
-      → KeepsParameters old new copies until (done + 1)
-  keeps_more early stays = record {
-    keeps = ap (λ r. keeping r l until done result) early.keeps;
-    lowers = record {
-      was_supported = λ is. early.lowers.was_supported (stays.was_supported is);
-      claim = λ is fit came room lasts.
-          kept_more (fit, lasts) came
-            (early.lowers.claim (stays.was_supported is) fit came (omega only room) lasts)
-            (omega only room) (stays.claim is);
-    };
-  }
+abbrev pub expecting : State → Written-Type → State
+expecting now ty =
+    both
+      (record now.r {
+        l.arguments = now.r.l.arguments ++ [ (record { ty = ty; at = 2 ^ 32 - 1 }, passing_of ty) ];
+      })
+      now.s
+
+pub expects_more : (old from typed : State) (row : Instruction) (ty : Written-Type) (done : ℕ)
+    → Expects old from done
+    → IsStoredAt from done row
+    → FindsType from typed row.ty ty
+    → Expects old (expecting typed ty) (done + 1)
+expects_more old from typed row ty done early stored finds =
+    let new = (expecting typed ty).r in
+    let all : Reads old typed λ source. Fact (
+        (old.r.l.arguments ≡ []) × (done + 1 ≤ source.code.parameter_count)
+        → (new ≡ record old.r { l.arguments = new.l.arguments; own.types = new.own.types })
+          × (length new.l.arguments ≡ done + 1)
+          × AreExpected source new.l.arguments) =
+      reads_then early finds.reads λ source (_, about) (is, fit) did found. record {
+        holds = λ (empty, few).
+            let inside : done < source.code.parameter_count = omega only few in
+            let (keeps, counted, expected) = did.holds (empty, omega only few) in
+            let same = only_types from typed row.ty ty finds is in
+            let own = (found (rw keeps fit)).holds in
+            let is_row = row_at about done row (parameter_is_listed source done inside) stored in
+            let arguments : typed.r.l.arguments ≡ from.r.l.arguments = rw same in
+            (rw (same, keeps),
+              omega only (counted, ap length arguments, length-append typed.r.l.arguments [ _ ]),
+              λ index value way listed. elim (front_or_end typed.r.l.arguments _ index listed) [
+                | inl earlier ↦ expected index value way (rw arguments at earlier)
+                | inr (last, equal) ↦
+                    let is_value : value.ty ≡ ty =
+                      ap (λ (it : Datum × Passing). it.0.ty) (sym equal) in
+                    let is_done : index ≡ done = omega only (last, counted, ap length arguments) in
+                    rw (is_value, is_done) (own.2.0, cc only equal,
+                        has_form (about_after finds.reads about) row.ty ty own done (
+                          rw (ap (λ (it : Code.Instruction). it.ty) is_row)
+                            (source.is_code.is_listing.parts.0 done inside).1))
+              ]);
+      } in
+    record {
+      is_kept = all.is_kept;
+      follows = all.follows;
+      same = all.same;
+      was_supported = all.was_supported;
+      claim = all.claim;
+    }
+
+-- ## All of them
+
+pub address_by_tag : (way : Passing) → eqb (the_tag way) 4 ≡ by_address way
+address_by_tag Passing.Address = refl
+address_by_tag _ = refl
+
+abbrev pub listing : Reader → List (Datum × Passing) → List Known → Reader
+listing r expected types = record r { l.arguments = expected; own.types = types }
+
+abbrev pub unlisted : Reader → Reader
+unlisted r = record r { l.arguments = [] }
+
+mod _ (source : Source) (old : Reader) (expected : List (Datum × Passing)) (types : List Known)
+    (returned : Written-Type) (first : Lowerer) (uses : List ℕ) (until : ℕ) (kept : Reader)
+    (enters : Calls.Enters (listing old expected types).l first returned) where
+  abbrev received : Reader
+  received = record (listing old expected types) { l = first }
+
+  abbrev surveyed : Reader
+  surveyed = record received { own.last_uses = uses }
+
+  has_received :
+      IsFit old.l.b × (old.l.fields ≡ []) × (old.l.result_address ≡ 0) × (old.l.b.is_reached ≡ true)
+      → (length expected ≡ source.code.parameter_count) × AreExpected source expected
+      → IsType returned
+        × (own : Concrete) × (concrete (frame_in source).context source.f.result ≡ some own)
+        × IsFormOf source.program.declarations own returned
+      → (kept.own.last_uses ≡ uses) × (kept.own.rooms ≡ old.own.rooms)
+      → SharesUntil source received surveyed until
+      → HasEntries source old × (old.l.inner ≡ lasting)
+      → (IsFit first.b
+          → ForEach first.arguments (λ _ own _. IsType own.ty × IsThere first own)
+          → (length first.arguments ≤ length old.own.values)
+            × (length first.arguments ≤ length old.own.owners)
+          → first.inner ≡ lasting
+          → HasKept surveyed kept (copies_for returned until) until (length first.arguments))
+      → HasReceived source old (unlisted kept)
+  has_received (fit, no_fields, no_address, is_reached) (counted, are_expected) typed
+        (last_uses, rooms) shares (room, lasts) keeping =
+      let early = enters.runs.writes in
+      let fit_start : IsFit (begun (listing old expected types).l first returned).b =
+        (enters.begins.0.values fit.0, (enters.begins.1 fit.1).are_fine) in
+      let fit_first = still_fit early fit_start in
+      let came =
+        λ (index : ℕ) (own : Datum) (way : Passing)
+            (found : get_elem? first.arguments index ≡ some (own, way)).
+          let ((parameter, passing), was) =
+            at_below expected index (rw enters.lists.2 at (is_below first.arguments index found)) in
+          let (other, is_other, same) = enters.arguments index parameter passing was in
+          let equal : own ≡ other = cc only (found, is_other) in
+          let all : (it : Datum × Passing) × (get_elem? expected index ≡ some it)
+              × (own.ty ≡ it.0.ty) =
+            ((parameter, passing), was, ap (λ (it : Datum). it.ty) equal ∙ same) in
+          all in
+      let has =
+        keeping fit_first
+          (λ index own way found.
+            let ((parameter, passing), was, same) = came index own way found in
+            (rw same (are_expected index parameter passing was).0,
+              enters.are_there index own way found))
+          (omega only (room, counted, enters.lists.2)) (still_lasting early.extends lasts) in
+      let late = has.runs.writes in
+      let result : kept.l.result ≡ returned = late.extends.result.0 ∙ early.extends.result.0 in
+      let address = late.extends.result.1 in
+      let stack = late.extends.numbers.1 in
+      let fit_last = still_fit late fit_first in
+      let at_last = λ (whole : Program) (ends : IsEndOf (unlisted kept).l whole).
+        let it : IsEndOf kept.l whole = record {
+          is_end = ends.is_end;
+          few_words = ends.few_words;
+          few_variables = ends.few_variables;
+        } in
+        it in
+      record {
+        expected = expected;
+        are_expected = (counted, are_expected);
+        until = until;
+        each = λ index parameter way found.
+            let (own, is_own, same) = enters.arguments index parameter way found in
+            let it = has.each index own way is_own (is_below first.arguments index is_own) in
+            rw (result, ← same)
+              (record {
+                has_type = it.has_type;
+                is_there = it.is_there;
+                objects = it.objects;
+                owner = it.owner;
+                if_copied = it.if_copied;
+              });
+        others = rw (← counted, ← enters.lists.2) has.others;
+        shares = record {
+          last_uses = rw last_uses shares.last_uses;
+          if_shared = λ is.
+              let (quiet, each) = shares.if_shared is in
+              (quiet,
+                λ index parameter way found form.
+                  let (own, is_own, same) = enters.arguments index parameter way found in
+                  each index own way is_own (rw same form));
+        };
+        rooms = (rooms, still_lasting late.extends (still_lasting early.extends lasts));
+        result = rw result typed;
+        result_address = rw result (elim enters.result_address [
+          | inl (way, word, is_set) ↦
+              inl (way, rw address (still_word late.extends fit_first.1 word), rw address is_set)
+          | inr (other, same) ↦ inr (other, address ∙ same ∙ no_address)
+        ]);
+        stack = rw stack (enters.stack, enters.is_small);
+        is_clear = (has.lists.fields ∙ enters.lists.0 ∙ no_fields, refl);
+        is_fit = (fit_last, late.extends.idles enters.is_idle,
+            late.extends.numbers.0 ∙ early.extends.numbers.0);
+        is_reached = has.runs.same_reach ∙ enters.runs.same_reach ∙ is_reached;
+        builds = builds_both enters.begins.0 (builds_both early.builds late.builds);
+        was_end = λ whole ends.
+            let at_start = ends_before early whole (ends_before late whole (at_last whole ends)) in
+            record {
+              is_end = enters.begins.0.back whole at_start.is_end;
+              few_words = at_start.few_words;
+              few_variables = at_start.few_variables;
+            };
+        runs = λ it known now word arrival bytes (ends, was) due.
+            let ends_last = at_last it.program ends in
+            let ends_first = ends_before late it.program ends_last in
+            let opened =
+              (enters.begins.0.on it.program (ends_before early it.program ends_first).is_end was
+                tt).0 in
+            rw (result, address, stack, ← enters.lists.2)
+              (goes_next it (made_of first) (is_further it early.extends)
+                (covers_nothing it _ _, covers_itself it _ _)
+                (goes_less it (covers_itself it _ _)
+                  (λ _ _ _ (have, wait). (have, rw (← enters.lists.2) wait))
+                  (early.does it ends_first opened known now word arrival
+                    λ index own way found. (due index own way found).0)
+                  λ _ _ _ (number, held). (held, number))
+                (goes_less it (covers_itself it _ _) (λ _ _ _ have. have)
+                  (goes_keeping it
+                    (each_lasts it (returning_of returned ≡ Passing.Address) _ λ way.
+                      number_lasts it now first.result_address (word 11)
+                        (elim enters.result_address [
+                          | inl (_, is_word, _) ↦ is_word.is_there.0
+                          | inr (other, _) ↦ absurd (other way)
+                        ]))
+                    (late.does it ends_last (opens_after early it.program ends_first opened) known
+                      now (λ index. address_of (arrival index)) (λ index. (arrival index).image)
+                      λ index own way found form.
+                        let ((parameter, passing), was, same) = came index own way found in
+                        let (is_type, is_way, _) = are_expected index parameter passing was in
+                        let (is_expected, arrived) = due index parameter passing was in
+                        rw same (
+                          is_in_callers (rw is_way at is_expected) arrived
+                            (is_type, rw same at form))))
+                  λ _ _ _ ((_, are_kept), number). (are_kept, number)));
+      }
+
+pub reads_parameters :
+    (old listed typed : State) (returned : Written-Type) (first : Lowerer) (uses : List ℕ)
+    (until : ℕ) (kept : Reader)
+    → Expects old listed old.r.code.parameter_count
+    → FindsType listed typed listed.r.code.result returned
+    → ReceivesParameters typed.r.l first returned
+    → ((source : Source)
+        → IsAbout source (both (record typed.r { l = first }) typed.s)
+        → SharesUntil source
+            (record typed.r { l = first })
+            (record typed.r { l = first; own.last_uses = uses })
+            until)
+    → KeepsParameters
+        (record typed.r { l = first; own.last_uses = uses })
+        kept
+        (copies_for returned until)
+        until
+        (length first.arguments)
+    → ReadsParameters old (both (unlisted kept) typed.s)
+reads_parameters old listed typed returned first uses until kept expects finds receives shares
+      keeps =
+    let supported =
+      λ (is : kept.l.is_supported ≡ true). receives.was_supported (keeps.lowers.was_supported is) in
+    let all : Reads old typed λ _. Unit = reads_then expects finds.reads λ _ _ _ _ _. tt in
+    record {
+      is_kept = all.is_kept;
+      follows = λ program ready follows. rw keeps.keeps (all.follows program ready follows);
+      same = rw keeps.keeps all.same;
+      was_supported = λ is. all.was_supported (supported is);
+      claim = λ source about is fit (no_fields, empty, no_address) (receiving, is_reached) room.
+          let is_typed = supported is in
+          let count : source.code.parameter_count ≡ old.r.code.parameter_count =
+            rw (← about.has_code) in
+          let (same, counted, expected) =
+            (expects.claim source about (finds.reads.was_supported is_typed) fit).holds
+              (empty, omega only count) in
+          let later = about_after expects about in
+          let found = (finds.reads.claim source later is_typed (rw same fit)).holds in
+          let start : typed.r ≡ listing old.r listed.r.l.arguments typed.r.own.types =
+            only_types listed typed _ returned finds is_typed
+            ∙ ap (λ (r : Reader). record r { own.types = typed.r.own.types }) same in
+          let last = about_after finds.reads later in
+          let shared = shares source (record {
+            is_ready = last.is_ready;
+            follows = last.follows;
+            has_store = last.has_store;
+            has_reading = last.has_reading;
+            has_code = last.has_code;
+            is_small = last.is_small;
+          }) in
+          has_received source old.r listed.r.l.arguments typed.r.own.types returned first uses until
+            kept
+            ((subst (λ (r : Reader). ReceivesParameters r.l first returned) start receives).claim
+              (keeps.lowers.was_supported is) fit
+              (λ index own way has.
+                ((expected index own way has).0, (expected index own way has).1))
+              receiving)
+            (fit, no_fields, no_address, is_reached) (counted ∙ sym count, expected)
+            (let (own, is_own, form) =
+                form_of_term (about_after finds.reads later) listed.r.code.result returned found
+                  source.f.result
+                  (subst⁻¹ (λ term. Meaning.IsType (frame_in source) term source.f.result)
+                    (ap (λ (code : Code.Code). code.result) later.has_code)
+                    source.is_code.is_listing.parts.2) in
+              (found.2.0, own, is_own, form))
+            (rw (keeps.keeps, start) (refl, refl))
+            (subst
+              (λ (r : Reader).
+                SharesUntil source (record r { l = first })
+                  (record r { l = first; own.last_uses = uses }) until)
+              start shared)
+            room
+            ((subst
+                (λ (r : Reader).
+                  KeepsParameters (record r { l = first; own.last_uses = uses }) kept
+                    (copies_for returned until) until (length first.arguments))
+                start keeps).lowers.claim
+              is);
+    }

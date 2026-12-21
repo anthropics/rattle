@@ -2,14 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Known {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Moves {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.vector.crate.given {𝓁} as goal
+from Rattle.vector.specs.Items use Parts
 
-abbrev pub wide-known-above : goal.wide-known-above-given {0}
-wide-known-above = record {
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
+abbrev pub wide-moves-copies : goal.wide-moves-copies-given {0}
+wide-moves-copies = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at.
+          (now.done ≤ 64) × Parts now.f.now now.t.now now.p.now.ranges now.item row-at now.done;
+}
+
+abbrev pub wide-moves-guess : goal.wide-moves-guess-given {0}
+wide-moves-guess = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. Unit;
 }

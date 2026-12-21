@@ -1,126 +1,166 @@
-//===----------------------------------------------------------------------===//
-//
-// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
-// See https://llvm.org/LICENSE.txt for license information.
-// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//===----------------------------------------------------------------------===//
 // Modified by Anthropic, 2026-12-14
 
-//! Hard and symbolic links.
+//! `Read`, `Write` and `Seek` for one file.
 
-use crate::env;
-use crate::fs::extended::{self, AT_SYMLINK_NOFOLLOW};
-use crate::fs::file::AT_FDCWD;
-use crate::fs::status::STATUS_BYTES;
-use crate::fs::system::{PATH_BYTES, USUAL_PATH_BYTES, start_of, to_string, to_unit};
-use crate::fs::{AsPath, Metadata, metadata};
-use crate::ffi::{OsString, RefOsStr};
-use crate::io::{self, Error, ErrorKind};
-use crate::os::fd::checked;
-use crate::os::linux;
-use crate::path::{PathBuf, RefPath};
+use super::Stream;
+use crate::fs::File;
+use crate::fs::file::access::AnyAccess;
+use crate::fs::logged::Logged;
+use crate::guard::{Finish, Guard};
+use crate::io::{self, Read, Seek, SeekFrom, Write};
+use crate::string::String;
 use crate::vec::Vec;
 
-/// Linux's own limit for one path.
-const MAX_LINKS: u32 = 40;
-const TOO_MANY_LINKS: i32 = 40;
+pub type Accessor = Stream<AnyAccess>;
 
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn hard_link<P: AsPath + Drop, Q: AsPath + Drop>(original: P, link: Q) -> io::Result<()> {
-    let (original, link) = (to_string(original)?, to_string(link)?);
-    to_unit(linux::linkat(AT_FDCWD, original.as_slice(), AT_FDCWD, link.as_slice(), 0))
-}
-
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn symlink<P: AsPath + Drop, Q: AsPath + Drop>(original: P, link: Q) -> io::Result<()> {
-    let (original, link) = (to_string(original)?, to_string(link)?);
-    to_unit(linux::symlink(original.as_slice(), link.as_slice()))
-}
-
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn read_link<P: AsPath + Drop>(path: P) -> io::Result<PathBuf> {
-    let (path, mut usual) = (to_string(path)?, [0; USUAL_PATH_BYTES as usize]);
-    let count = checked(linux::readlink(path.as_slice(), &mut usual, USUAL_PATH_BYTES))?;
-    if count < usual.len() {
-        return Ok(PathBuf::from(RefOsStr::from_bytes(usual.split_at(count).0)));
-    }
-
-    // Linux cuts a target that doesn't fit.
-    let mut longest = [0; PATH_BYTES as usize];
-    let count = checked(linux::readlink(path.as_slice(), &mut longest, PATH_BYTES))?;
-    Ok(PathBuf::from(RefOsStr::from_bytes(start_of(&longest, count))))
-}
-
-/// Like `metadata`, but it describes a symbolic link itself.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn symlink_metadata<P: AsPath + Drop>(path: P) -> io::Result<Metadata> {
-    let path = to_string(path)?;
-    if let Some(answer) = extended::status(AT_FDCWD, path.as_slice(), AT_SYMLINK_NOFOLLOW) {
-        return extended::described(answer);
-    }
-    let mut status = [0; STATUS_BYTES];
-    to_unit(linux::lstat(path.as_slice(), &mut status))?;
-    Ok(Metadata::of(&status))
-}
-
-/// A broken symbolic link doesn't exist.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn exists<P: AsPath + Drop>(path: P) -> io::Result<bool> {
-    match metadata(path.as_ref()) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
-}
-
-/// An absolute path to the same file, with no `..` or symbolic link.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn canonicalize<P: AsPath + Drop>(path: P) -> io::Result<PathBuf> {
-    // Components don't show that `file/` or `file/..` is an error.
-    let path = path.as_ref();
-    metadata(path)?;
-
-    let mut resolved = if path.is_absolute() { PathBuf::new() } else { env::current_dir()? };
-    let (mut pending, mut links) = (Vec::new(), 0);
-    push_reversed(&mut pending, path);
-
-    while let Some(name) = pending.pop() {
-        if name.as_os_str().as_bytes() == "..".as_bytes() {
-            resolved.pop();
-            continue;
+impl Stream<AnyAccess> {
+    pub fn new(file: File) -> Stream<AnyAccess>
+        requires agree { specs.fs.Agree File-ghosts.allows AnyAccess-ghosts.allows }
+        requires allowed {
+            specs.fs.MayGoOn File-ghosts.allows file.session (specs.access.IsAnyAccess file.descriptor)
         }
-        resolved.push(name);
-        if symlink_metadata(&resolved)?.is_symlink() {
-            if links >= MAX_LINKS {
-                return Err(Error::from_raw_os_error(TOO_MANY_LINKS));
-            }
-            links += 1;
-            push_reversed(&mut pending, read_link(&resolved)?.as_path());
-            resolved.pop();
+        ensures { result ≡ Some file }
+    {
+        Stream(Guard::new(Some(AnyAccess::new(file))))
+    }
+
+    pub fn into_inner(self) -> File
+        requires { specs.fs.Agree AnyAccess-ghosts.allows File-ghosts.allows }
+        ensures { self ≡ Some result }
+        total_if { ¬ (self ≡ None) }
+        panics_only_if { self ≡ None }
+    {
+        self.into_permit().into_file()
+    }
+}
+
+impl<level l> Finish<l> for Option<AnyAccess> {
+    ghost finish_gives = { λ it. Lift {0, l} (specs.fs.ClosesHeld it) };
+
+    #[partial]
+    fn finish(self) {
+        if let Some(permit) = self {
+            let _closes = permit.into_file();
         }
     }
-    Ok(resolved)
 }
 
-#[partial]
-#[never_panics]
-fn push_reversed(pending: &mut Vec<OsString>, path: RefPath<'_>) {
-    for name in path.iter().rev() {
-        if name.as_bytes() != ".".as_bytes() {
-            pending.push(name.to_os_string());
-        }
+impl<level l> Drop<l> for Stream<AnyAccess> logic l {
+    ghost dropped = { λ it. Lift {0, l} (specs.fs.ClosesHeld it) };
+
+    #[partial]
+    fn drop(&mut self);
+}
+
+impl Read for Stream<AnyAccess> {
+    ghost read_gives = { specs.fs.ReadsHeld };
+
+    ghost read_to_end_gives = { specs.streams.ReadsToEnd (specs.fs.ReadsHeld) };
+
+    ghost read_to_string_gives = { specs.streams.AsText (specs.streams.ReadsToEnd (specs.fs.ReadsHeld)) };
+
+    ghost read_exact_gives = { specs.streams.ReadsExact (specs.fs.ReadsHeld) };
+
+    #[partial]
+    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
+        io::append_rest(self, bytes)
+    }
+
+    #[partial]
+    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
+        io::append_rest_as_text(self, text)
+    }
+
+    #[partial]
+    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
+        io::fill_by_reading(self, buffer)
+    }
+
+    #[partial]
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize>
+        panics_only_if { self.old ≡ None }
+    {
+        let mut inner = self.take().into_file();
+        let answer = if buffer.len() == 0 {
+            Ok(0)
+        } else {
+            Logged::read(&mut inner, buffer)
+        };
+        self.put(AnyAccess::new(inner));
+        answer
+    }
+}
+
+impl Write for Stream<AnyAccess> {
+    ghost write_gives = { specs.fs.WritesHeld specs.fs.WritesOnce };
+
+    ghost flush_gives = { specs.memory.Stays };
+
+    ghost write_all_gives = { specs.streams.WritesAll (specs.fs.WritesHeld specs.fs.WritesOnce) };
+
+    #[partial]
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize>
+        panics_only_if { self.old ≡ None }
+    {
+        let mut inner = self.take().into_file();
+        let answer = if bytes.len() == 0 {
+            Ok(0)
+        } else {
+            Logged::write(&mut inner, bytes)
+        };
+        self.put(AnyAccess::new(inner));
+        answer
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    #[partial]
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        io::write_whole(self, bytes)
+    }
+}
+
+impl Seek for Stream<AnyAccess> {
+    ghost seek_gives = { specs.access.SeeksHeld usize_bits };
+
+    ghost rewind_gives = { specs.seeking.Rewinds (specs.access.SeeksHeld usize_bits) };
+
+    ghost stream_position_gives = { specs.seeking.Tells (specs.access.SeeksHeld usize_bits) };
+
+    ghost seek_relative_gives = { specs.seeking.GoesBy (specs.access.SeeksHeld usize_bits) };
+
+    #[partial]
+    fn seek(&mut self, position: SeekFrom) -> io::Result<u64>
+        panics_only_if { self.old ≡ None }
+    {
+        let mut inner = self.take().into_file();
+        let answer = inner.seek_once(position);
+        self.put(AnyAccess::new(inner));
+        answer
+    }
+
+    #[partial]
+    fn rewind(&mut self) -> io::Result<()>
+        panics_only_if { self.old ≡ None }
+    {
+        self.seek(SeekFrom::Start(0))?;
+        Ok(())
+    }
+
+    #[partial]
+    fn stream_position(&mut self) -> io::Result<u64>
+        panics_only_if { self.old ≡ None }
+    {
+        self.seek(SeekFrom::Current(0))
+    }
+
+    #[partial]
+    fn seek_relative(&mut self, offset: i64) -> io::Result<()>
+        panics_only_if { self.old ≡ None }
+    {
+        self.seek(SeekFrom::Current(offset))?;
+        Ok(())
     }
 }

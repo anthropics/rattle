@@ -1,61 +1,78 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-mod invariants {𝓁} where
-pub mod Stubs
-pub mod Relink
-pub mod References
-pub mod Reach
-pub mod Parts
-pub mod Locals
-pub mod Layout
-pub mod Elf
-pub mod Contents
-pub from Rattle.link.crate.invariants.Contents {𝓁} use
-    contents-batches, contents-of_piece, contents-patch, contents-push_object, contents-push_pieces,
-    contents-size_of_piece, contents-write_pointers
-pub from Rattle.link.crate.invariants.Elf.BuildId {𝓁} use
-    elf-build_id-hash_piece, elf-build_id-hash_rope, elf-build_id-pieces_of
-pub from Rattle.link.crate.invariants.Elf {𝓁} use elf-dynamic_tables, elf-first_page
-pub from Rattle.link.crate.invariants.Elf.Format {𝓁} use
-    elf-format-put_u16s, elf-format-put_u32s, elf-format-put_u64s
-pub from Rattle.link.crate.invariants.Elf.Sections {𝓁} use elf-sections-impl-SectionTable-new
-pub from Rattle.link.crate.invariants.Elf.Symbols {𝓁} use
-    elf-symbols-entries_of, elf-symbols-is_literal, elf-symbols-join_names, elf-symbols-names_of
-pub from Rattle.link.crate.invariants.Layout {𝓁} use
-    layout-definition_count, layout-impl-Layout-a-owners
-pub from Rattle.link.crate.invariants.Layout.Measure {𝓁} use
-    layout-measure-definition_count, layout-measure-impl-Measure-a-add_all,
-    layout-measure-impl-Measure-a-add_batches
-pub from Rattle.link.crate.invariants.Layout.Table {𝓁} use
-    layout-table-impl-Shard-a-filled, layout-table-impl-Shard-a-first_conflict, layout-table-numbers
-pub from Rattle.link.crate.invariants.Locals {𝓁} use locals-in_batch, locals-in_batches
-pub from Rattle.link.crate.invariants.Parts {𝓁} use parts-impl-Parts-joined
-pub from Rattle.link.crate.invariants.Reach {𝓁} use reach-check_batch, reach-check_batches
-pub from Rattle.link.crate.invariants.References {𝓁} use
-    references-check_imports, references-impl-Declared-a-check,
-    references-impl-Declared-a-check_targets, references-keys_of
-pub from Rattle.link.crate.invariants.Relink.Changes {𝓁} use
-    relink-changes-are_same_pointers, relink-changes-are_same_relocations,
-    relink-changes-are_same_runs, relink-changes-by_first_symbol,
-    relink-changes-impl-Changes-check_imports, relink-changes-impl-Changes-compare_batches,
-    relink-changes-impl-Changes-take, relink-changes-impl-Placed-a-place_all,
-    relink-changes-impl-Placed-a-place_batch, relink-changes-impl-Placed-a-remove_rest,
-    relink-changes-impl-Placed-a-note, relink-changes-impl-Placed-a-note_all,
-    relink-changes-same_at_end, relink-changes-same_at_start, relink-changes-same_ends
-pub from Rattle.link.crate.invariants.Relink.Image {𝓁} use
-    relink-image-ends_in_label, relink-image-hash_all, relink-image-impl-Image-find_entries,
-    relink-image-impl-Image-new, relink-image-impl-Image-record_object,
-    relink-image-impl-Image-write_pointers, relink-image-markers_of
-pub from Rattle.link.crate.invariants.Relink.Imports {𝓁} use
-    relink-imports-impl-Imports-check_some, relink-imports-impl-Imports-new,
-    relink-imports-impl-Imports-replace
-pub from Rattle.link.crate.invariants.Relink {𝓁} use relink-share, relink-unshare
-pub from Rattle.link.crate.invariants.Relink.Spare {𝓁} use relink-spare-object
-pub from Rattle.link.crate.invariants.Relink.Uses {𝓁} use
-    relink-uses-candidates, relink-uses-impl-Filter-add_targets, relink-uses-impl-Filter-meets,
-    relink-uses-impl-Filter-of, relink-uses-impl-Filter-of_keys, relink-uses-users_in,
-    relink-uses-uses_any, relink-uses-write_users
-pub from Rattle.link.crate.invariants.Relink.Write {𝓁} use
-    relink-write-definitions, relink-write-pointer_entries, relink-write-relocated
-pub from Rattle.link.crate.invariants.Stubs {𝓁} use stubs-in_batch
+from RattleGenerated.Prelude use ThisTarget
+mod Contents {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.link.crate.given {𝓁} as goal
+from Rattle.link.specs.Internal.Contents use IsContentsOf
+from Rattle.link.specs.Internal.Layout use address_in
+from Rattle.link.specs.Internal.Measure use definitions_in
+from Rattle.link.specs.Link use definitions_of
+from Rattle.link.specs.Memory use pointer_entry
+from Rattle.link.specs.Placement use start_of_item
+from Rattle.object.specs.Code use relocate
+from Rattle.object.specs.Rope use joined
+from RattleLemmas.Lists use flat_map
+from native.List use drop, length, take
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub contents-batches : goal.contents-batches-given {0}
+contents-batches = record {
+  loop-object = λ now. loops.Counted now.object-iterator-initial now.object-iterator λ object-index.
+      flat_map (λ batch. batch.now) now.batches
+      ≡ definitions_of (take object-index now.objects.now);
+}
+
+abbrev pub contents-of_piece : goal.contents-of_piece-given {0}
+contents-of_piece = record {
+  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
+      IsContentsOf now.layout.now now.section (definitions_in (take item-index now.piece.now))
+        (joined now.runs ++ now.out);
+}
+
+abbrev pub contents-patch : goal.contents-patch-given {0}
+contents-patch = record {
+  loop-relocation = λ now.
+      loops.Counted now.relocation-iterator-initial now.relocation-iterator λ relocation-index.
+        relocate (address_in now.layout.now) now.address (drop relocation-index now.relocations.now)
+          now.bytes.old
+        ≡ relocate (address_in now.layout.now) now.address now.relocations.now
+            now.bytes-initial.old;
+}
+
+abbrev pub contents-push_object : goal.contents-push_object-given {0}
+contents-push_object = record {
+  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
+      flat_map (λ batch. batch.now) now.out.old
+      ≡ flat_map (λ batch. batch.now) now.out-initial.old
+        ++ flat_map (λ batch. batch) (take batch-index now.batch-iterator-initial);
+}
+
+abbrev pub contents-push_pieces : (generics : _) → goal.contents-push_pieces-given {0} generics
+contents-push_pieces generics = record {
+  loop-rest = λ now.
+      flat_map (λ batch. batch.now) now.out.old ++ now.rest.now
+      ≡ flat_map (λ batch. batch.now) now.out-initial.old ++ now.rest-initial.now;
+  loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub contents-size_of_piece : goal.contents-size_of_piece-given {0}
+contents-size_of_piece = record {
+  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index. Unit;
+}
+
+abbrev pub contents-write_pointers : goal.contents-write_pointers-given {0}
+contents-write_pointers = record {
+  loop-pointer = λ now.
+      loops.Counted now.pointer-iterator-initial now.pointer-iterator λ pointer-index.
+        let offset = address_in now.layout.now in
+        now.out.old ≡ now.out-initial.old
+          ++ flat_map
+              (λ it.
+                pointer_entry (start_of_item offset now.item.definition.now + it.offset)
+                  (offset it.target + it.addend))
+              (take pointer-index now.pointer-iterator-initial);
+}

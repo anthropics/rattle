@@ -1,85 +1,92 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Each step of the checksum is one to one, in the state and in the word.
+-- What a list of words holds.
 
-from Prim.Native.Nat use bit_or, bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.encoding.specs.Checksum use mix
-from Rattle.encoding.specs.TheConstants use
-    checksum-FOR_STATE as FOR_STATE, checksum-FOR_WORD as FOR_WORD
-from RattleLemmas.Widths use w64
-from RattleLemmas.Words use rotate_left, wrapping_mul
-from native.Bits use
-    bit_xor-lt-two-pow, bit_xor-zero, bit_xor_assoc, bit_xor_comm, bit_xor_self, mul-two-pow-bit_or
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌
+from Rattle.base.specs.Text use Bytes
+from Rattle.core.specs.Sequences.Slice.Nested use rows
+from Rattle.encoding.specs.Words use first_words, words_in, words_of
+from RattleLemmas.Digits use from_le_bytes, to_le_bytes
+from RattleLemmas.Lists use flat_map
+from RattleLemmas.Proofs.Digits use from_le_bytes-to_le_bytes
+from RattleLemmas.Widths use Fits, w64, w64 as the-w64
+from native.List use
+    drop, drop-drop, drop-take, get_elem?, get_or, length, length-append, take, take-take
+from std.List use List, [], ◌∷◌
+from std.Option use some as Some
+from std.Path use ap, refl, ◌≡◌
 
-mod _ (a b : ℕ) (a_fits : a < 2 ^ 64) (b_fits : b < 2 ^ 64) where
-  -- An odd number has an inverse, and a product with that gives the factor back.
-  times_for_word_injective : wrapping_mul w64 a FOR_WORD ≡ wrapping_mul w64 b FOR_WORD → a ≡ b
-  times_for_word_injective same =
-      let inverse : ℕ = 0xde5e_2205_8411_98c7 in
-      let back : (a * FOR_WORD) * inverse + 2 ^ 64 * (inverse * (b * FOR_WORD / 2 ^ 64))
-          ≡ (b * FOR_WORD) * inverse + 2 ^ 64 * (inverse * (a * FOR_WORD / 2 ^ 64)) =
-        omega only same in
-      omega only (back, a_fits, b_fits)
+length-first_words : (n : ℕ) (bytes : Bytes) → length (first_words n bytes) ≡ n
+length-first_words zero bytes = refl
+length-first_words (suc n) bytes = ap suc (length-first_words n (drop 8 bytes))
 
-  times_for_state_injective : wrapping_mul w64 a FOR_STATE ≡ wrapping_mul w64 b FOR_STATE → a ≡ b
-  times_for_state_injective same =
-      let inverse : ℕ = 0xd275_1df3_6649_75d5 in
-      let back : (a * FOR_STATE) * inverse + 2 ^ 64 * (inverse * (b * FOR_STATE / 2 ^ 64))
-          ≡ (b * FOR_STATE) * inverse + 2 ^ 64 * (inverse * (a * FOR_STATE / 2 ^ 64)) =
-        omega only same in
-      omega only (back, a_fits, b_fits)
+pub length-words_in : (bytes : Bytes) → length (words_in bytes) ≡ length bytes / 8
+unfolding words_in
+length-words_in bytes = length-first_words _ bytes
 
-rotated : (n : ℕ) → n < 2 ^ 64 → rotate_left w64 n 29 ≡ n % 2 ^ 35 * 2 ^ 29 + n / 2 ^ 35
-rotated n fits =
-    let raised : n * 2 ^ 29 % 2 ^ 64 ≡ n % 2 ^ 35 * 2 ^ 29 = omega in
-    ap (λ high. bit_or high (n / 2 ^ 35)) raised
-    ∙ mul-two-pow-bit_or 29 (n % 2 ^ 35) (n / 2 ^ 35) omega
+get-first_words : (n k : ℕ) (bytes : Bytes)
+    → k < n
+    → get_elem? (first_words n bytes) k ≡ Some (from_le_bytes w64 (take 8 (drop (k * 8) bytes)))
+get-first_words zero k bytes inside = absurd omega
+get-first_words (suc n) zero bytes inside = refl
+get-first_words (suc n) (suc k) bytes inside =
+    let at : suc k * 8 ≡ 8 + k * 8 = omega in
+    rw (at, ← drop-drop (k * 8) 8 bytes) (get-first_words n k (drop 8 bytes) omega)
 
-xor_twice : (a b : ℕ) → bit_xor (bit_xor a b) b ≡ a
-xor_twice a b = bit_xor_assoc a b b ∙ ap (bit_xor a) (bit_xor_self b) ∙ bit_xor-zero a
+pub get-words_in : (k : ℕ) (bytes : Bytes)
+    → k < length bytes / 8
+    → get_elem? (words_in bytes) k ≡ Some (from_le_bytes w64 (take 8 (drop (k * 8) bytes)))
+unfolding words_in
+get-words_in k bytes inside = get-first_words _ k bytes inside
 
-joined_injective : (state word state' word' : ℕ)
-    → state < 2 ^ 64
-    → state' < 2 ^ 64
-    → mix state word ≡ mix state' word'
-    → bit_xor state (wrapping_mul w64 word FOR_WORD)
-      ≡ bit_xor state' (wrapping_mul w64 word' FOR_WORD)
-unfolding mix
-joined_injective state word state' word' fits fits' same =
-    let a = bit_xor state (wrapping_mul w64 word FOR_WORD) in
-    let b = bit_xor state' (wrapping_mul w64 word' FOR_WORD) in
-    let a_fits : a < 2 ^ 64 = bit_xor-lt-two-pow 64 _ _ fits omega in
-    let b_fits : b < 2 ^ 64 = bit_xor-lt-two-pow 64 _ _ fits' omega in
-    let turned =
-      times_for_state_injective (rotate_left w64 a 29) (rotate_left w64 b 29)
-        (omega only (rotated a a_fits, a_fits)) (omega only (rotated b b_fits, b_fits)) same in
-    omega only (sym (rotated a a_fits) ∙ turned ∙ rotated b b_fits, a_fits, b_fits)
+pub length-written : (words : List ℕ) → length (flat_map (to_le_bytes w64) words) ≡ length words * 8
+length-written [] = refl
+length-written (word ∷ words) =
+    let one : length (to_le_bytes w64 word) ≡ 8 = refl in
+    omega only (one, length-written words,
+      length-append (to_le_bytes w64 word) (flat_map (to_le_bytes w64) words))
 
-pub mix_injective_in_state : (state state' word : ℕ)
-    → state < 2 ^ 64
-    → state' < 2 ^ 64
-    → mix state word ≡ mix state' word
-    → state ≡ state'
-mix_injective_in_state state state' word fits fits' same =
-    let scaled = wrapping_mul w64 word FOR_WORD in
-    sym (xor_twice state scaled)
-    ∙ ap (λ it. bit_xor it scaled) (joined_injective state word state' word fits fits' same)
-    ∙ xor_twice state' scaled
+first_words-written : (words : List ℕ)
+    → ((i : ℕ) → Fits w64 (get_or words i 0))
+    → first_words (length words) (flat_map (to_le_bytes w64) words) ≡ words
+first_words-written [] fit = refl
+first_words-written (word ∷ words) fit = rw (from_le_bytes-to_le_bytes the-w64 word (fit 0).fits,
+    first_words-written words λ i. fit (suc i))
 
-pub mix_injective_in_word : (state word word' : ℕ)
-    → state < 2 ^ 64
-    → word < 2 ^ 64
-    → word' < 2 ^ 64
-    → mix state word ≡ mix state word'
-    → word ≡ word'
-mix_injective_in_word state word word' fits word_fits word_fits' same =
-    let scaled = wrapping_mul w64 word FOR_WORD in
-    let scaled' = wrapping_mul w64 word' FOR_WORD in
-    let swapped =
-      bit_xor_comm scaled state
-      ∙ joined_injective state word state word' fits fits same
-      ∙ bit_xor_comm state scaled' in
-    times_for_word_injective word word' word_fits word_fits'
-      (sym (xor_twice scaled state) ∙ ap (λ it. bit_xor it state) swapped ∙ xor_twice scaled' state)
+pub words_in-written : (words : List ℕ)
+    → ((i : ℕ) → Fits w64 (get_or words i 0))
+    → words_in (flat_map (to_le_bytes w64) words) ≡ words
+unfolding words_in
+words_in-written words fit =
+    let count : length (flat_map (to_le_bytes w64) words) / 8 ≡ length words =
+      omega only (length-written words) in
+    rw count (first_words-written words fit)
+
+rows_have_words :
+    (n : ℕ) (bytes : Bytes) → words_of (rows 8 n (take (n * 8) bytes)) ≡ first_words n bytes
+unfolding words_of
+rows_have_words zero bytes = refl
+rows_have_words (suc n) bytes =
+    let first : min 8 (suc n * 8) ≡ 8 = omega in
+    let later : suc n * 8 - 8 ≡ n * 8 = omega in
+    rw (take-take 8 (suc n * 8) bytes, first, drop-take 8 (suc n * 8) bytes, later,
+      rows_have_words n (drop 8 bytes))
+
+pub words_of-rows : (bytes : Bytes)
+    → words_of (rows 8 (length bytes / 8) (take (length bytes / 8 * 8) bytes)) ≡ words_in bytes
+unfolding words_in
+words_of-rows bytes = rows_have_words _ bytes
+
+pub length-words_of : (all : List Bytes) → length (words_of all) ≡ length all
+unfolding words_of
+length-words_of [] = refl
+length-words_of (_ ∷ rest) = ap suc (length-words_of rest)
+
+pub get-words_of : (all : List Bytes) (k : ℕ) (row : Bytes)
+    → get_elem? all k ≡ Some row
+    → get_elem? (words_of all) k ≡ Some (from_le_bytes w64 row)
+unfolding words_of
+get-words_of [] k row found = absurd cc
+get-words_of (_ ∷ _) zero row found = cc
+get-words_of (_ ∷ rest) (suc k) row found = get-words_of rest k row found

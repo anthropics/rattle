@@ -1,276 +1,337 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What separating writes follows the rules of `Propagated`.
+-- The code that splits locals names only locals that the function has, and has no exit.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from Rattle.mir.specs.Meaning use ty_of
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.mir.specs.Meaning use operand_of
 from Rattle.mir.types use ty-Ty as MirTy
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Typing use types_pushed
-from Rattle.mir_optimizer.specs.Lemmas.Layouts use laid_at, laid_later, laid_with
-from Rattle.mir_optimizer.specs.Lemmas.Lists use listed_at, mapped_at
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Facts use implies_itself
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Operands use
-    callee_by, each_of_pairs, new_cond_lem, new_switch_lem, place_by, rvalue_by
-from Rattle.mir_optimizer.specs.Lemmas.Vectors use vector_by
-from Rattle.mir_optimizer.specs.Propagating.Separating use
-    AddsCopies, AddsLocals, AddsNoTerm, IsOld, IsPrefix, Outcome, Separated, SeparatedIn, bounding,
-    old_locals, rules_with
-from Rattle.mir_optimizer.specs.Terms use AreLaidOut, IsTypeBelow
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped
-from Rattle.mir_optimizer.specs.Traversal.Walking use
-    MapsLeaf, Rewrites, RewritesArms, RewritesStatement, maps_abort, maps_assign, maps_bulk,
-    maps_call, maps_exit, maps_label, maps_return, maps_store, maps_unreachable, maps_vector,
-    rewrite_arm, rewrite_block, rewrite_cond, rewrite_leaf, rewrite_loop, rewrite_next,
-    rewrite_nothing, rewrite_otherwise, rewrite_storage, rewrite_switch
-from RattleDenotation.Context use Context
-from RattleLanguage.Options use find, is_some
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use after_written, names_more
+from Rattle.mir_optimizer.specs.Lemmas.Lists use found_at, still_at
+from Rattle.mir_optimizer.specs.Locals.Splitting use
+    AreBelow, Fills, Fits, HaveShapes, IsBelow, IsOld, IsShaped, JobNames, Outline, ReadBelow,
+    added_by, all_numbered, code_for, flattened, numbered, outline_in, outline_of, outlines,
+    part_from, part_in, parts_in
+from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, IsScoped, NamesOnly, below
+from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
+from Rattle.mir_optimizer.specs.Traversal.Writing use after_writing
+from Rattle.mir_optimizer.specs.Types.Splitting.PassesSplitPart use Part as Pieces
+from Rattle.mir_optimizer.specs.Types.Splitting.PassesSplitPlan use Plan
+from Rattle.mir_optimizer.specs.Types.Splitting.PassesSplitPlanShape use Shape
+from Rattle.mir_optimizer.types use passes-split-part-Job as Job
+from RattleLanguage.Options use only_if
+from RattleLanguage.Proofs.Options use All, all_at, bind_found
 from RattleLanguage.Syntax use
-    Arms, Body, Local, Operand, Place, Rvalue, Statement, Ty, assign, constant, copy, deref,
-    element_of, field_of, further, operand, skip, unaligned, with_storage, ◌⨾◌
-use RattleMirOptimizer.Matching
-from RattleMirOptimizer.Operands use
-    DefinitionBy, arm_for, in_assign, in_bulk, in_call, in_vector, is_among
-from RattleMirOptimizer.Proofs.Lists use found_below
-from RattleMirOptimizer.Propagate use
-    Assigned, Composed, Covers, Ending, Fact, Propagated, Replaced, by_itself, forgetting,
-    from_pointer, in_turn, nothing_left, of_abort, of_block, of_cond, of_definition, of_exit,
-    of_label, of_loop, of_return, of_storage, of_store, of_switch, of_unreachable, stays,
-    then_element, then_field, then_further, then_unaligned, through_fresh, without_key
-from native.Bool use eqb, ltb-eq-true_iff
-from native.List use
-    get_elem?, get_elem? as slice_get, length, length-map, take, take-append_of_le, take-length
-from std.Bool use cond, false, true
-from std.List use List, [], append-nil, append_assoc, map, map-append, ◌++◌, ◌∷◌
-from std.Option use none-ne-some, some, some as Some, some-injective
-from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+    Body, Local, Operand, Rvalue, Statement, assign, constant, copy, extract, operand, skip, unit,
+    ◌⨾◌
+from RattleLanguage.Value use unit
+from RattleLemmas.Options use IfSome
+from RattleMirOptimizer.Split use
+    Part, Wholes, assign_each, copy_each, field_slot, local_in, set_tag, variant_in
+from native.Bool use ltb
+from native.List use get_elem?, get_elem? as slice_get, get_or, length, length-append
+from std.Bool use Bool, false, true
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
+from std.Option use
+    Option, Option as Maybe, none, none as None, none-ne-some, some, some as Some, some-injective
+from std.Path use ap, refl, subst, sym, ◌≡◌
 
-pub own_prefix : {types : List MirTy} → IsPrefix types types
-own_prefix {types} = record { more = []; joined = sym (append-nil types) }
+all_or : {A : Type 0} (P : A → Type 0) (list : List A) (index : ℕ) (other : A)
+    → All P list
+    → P other
+    → P (get_or list index other)
+all_or _ [] _ _ _ holds = holds
+all_or _ (_ ∷ _) zero _ each _ = each.0
+all_or P (_ ∷ rest) (suc index) other each holds = all_or P rest index other each.1 holds
 
-pub prefix_twice : {a b d : List MirTy} → IsPrefix a b → IsPrefix b d → IsPrefix a d
-prefix_twice {a} first second = record {
-  more = first.more ++ second.more;
-  joined =
-      second.joined
-      ∙ ap (λ it. it ++ second.more) first.joined
-      ∙ append_assoc a first.more second.more;
-}
+-- ## More room
 
-pub in_prefix : {old new : List MirTy}
-    → IsPrefix old new
-    → (x : Local) (ty : Ty) → get_elem? (map ty_of old) x ≡ some ty
-    → get_elem? (map ty_of new) x ≡ some ty
-in_prefix {old} prefix x ty found =
-    ap (λ it. get_elem? (map ty_of it) x) prefix.joined ∙ by_position old x found
-  where
-    by_position : (types : List MirTy) (y : Local)
-        → get_elem? (map ty_of types) y ≡ some ty
-        → get_elem? (map ty_of (types ++ prefix.more)) y ≡ some ty
-    by_position [] _ h = absurd (none-ne-some ty h)
-    by_position (_ ∷ _) zero h = h
-    by_position (_ ∷ rest) (suc y) h = by_position rest y h
+mod _ {count more : ℕ} (grows : count ≤ more) where
+  still_below : (list : List Local) → All (below count) list → All (below more) list
+  still_below [] _ = tt
+  still_below (_ ∷ rest) each = (omega only (grows, each.0), still_below rest each.1)
 
-pub just_added : (ty : MirTy) (types : List MirTy)
-    → get_elem? (map ty_of (types ++ [ ty ])) (length types) ≡ some (ty_of ty)
-just_added _ [] = refl
-just_added ty (_ ∷ rest) = just_added ty rest
+  rows_still_below :
+      (rows : List (List Local)) → All (All (below count)) rows → All (All (below more)) rows
+  rows_still_below [] _ = tt
+  rows_still_below (row ∷ rest) each = (still_below row each.0, rows_still_below rest each.1)
 
-pub either_arm : (P : Body → Body → Type 0) (keys : List ℕ) (bits : ℕ) {a a' b b' : Body}
-    → P a a'
-    → P b b'
-    → P (cond (is_some (find (eqb bits) keys)) a b) (cond (is_some (find (eqb bits) keys)) a' b')
-either_arm P keys bits {a} {a'} {b} {b'} first second =
-    elim (is_some (find (eqb bits) keys)) as (λ it. P (cond it a b) (cond it a' b')) [
-      | true ↦ first
-      | false ↦ second
-    ]
+  pub parts_still_below : (parts : List (Maybe Pieces)) → AreBelow count parts → AreBelow more parts
+  parts_still_below [] _ = tt
+  parts_still_below (None ∷ rest) each = (tt, parts_still_below rest each.1)
+  parts_still_below (Some it ∷ rest) each =
+      (record {
+        tag = λ tag found. omega only (grows, each.0.tag tag found);
+        fields = rows_still_below it.variants each.0.fields;
+      },
+        parts_still_below rest each.1)
 
-uncomposed : (c : Context) (place : Place) → Composed c [] place place
-uncomposed _ (deref a ty) = from_pointer a ty
-uncomposed c (field_of place variant index) = then_field variant index (uncomposed c place)
-uncomposed c (element_of place a) = then_element a (uncomposed c place)
-uncomposed c (further place a) = then_further a (uncomposed c place)
-uncomposed c (unaligned place) = then_unaligned (uncomposed c place)
+  pub still_fits : {plan : Plan} → Fits count plan → Fits more plan
+  still_fits {plan} it = record {
+    types = omega only (grows, it.types);
+    are_old = it.are_old;
+    parts = parts_still_below plan.parts it.parts;
+  }
 
-pub knows_nothing : {x : Local} {New : Fact → Type 0} → Assigned x New [] []
-knows_nothing = record { each = λ _ _ knows. absurd (none-ne-some _ knows.found) }
+pub old_are_below : {count : ℕ} {plan : Plan}
+    → Fits count plan
+    → (it : Statement) → NamesOnly (IsOld plan) it
+    → NamesOnly (below count) it
+old_are_below {count} {plan} fits =
+    names_more {P = IsOld plan} {Q = below count} λ _ it. omega only (fits.types, it.0)
 
-mod _ (types : List MirTy) (count : ℕ) (is_count : count ≡ length types) where
-  pub is_replaced : (a b : Operand) → IsOld count a b → Replaced (map ty_of types) [] a b
-  is_replaced a _ (same, bound) =
-      subst (Replaced (map ty_of types) [] a) same (by_itself a (by_cases a bound))
+-- ## A new part
+
+numbered_below : (first count : ℕ) (row : List MirTy)
+    → first + length row ≤ count
+    → All (below count) (numbered first row)
+numbered_below _ _ [] _ = tt
+numbered_below first count (_ ∷ rest) room =
+    (omega only room, numbered_below (suc first) count rest (omega only room))
+
+all_numbered_below : (first count : ℕ) (rows : List (List MirTy))
+    → first + length (flattened rows) ≤ count
+    → All (All (below count)) (all_numbered first rows)
+all_numbered_below _ _ [] _ = tt
+all_numbered_below first count (row ∷ rest) room =
+    let both = length-append row (flattened rest) in
+    (numbered_below first count row (omega only (room, both)),
+      all_numbered_below (first + length row) count rest (omega only (room, both)))
+
+only_this : (test : Bool) (first tag : Local) → only_if test first ≡ some tag → first ≡ tag
+only_this true first tag found = some-injective first tag found
+only_this false _ tag found = absurd (none-ne-some tag found)
+
+pub new_part_is_below : (ty : MirTy) (locals : List MirTy) (rows : List (List MirTy))
+    → IsBelow (length (locals ++ added_by rows)) (part_from ty (length locals) rows)
+new_part_is_below _ locals rows =
+    let count = length-append locals (added_by rows) in
+    record {
+      tag = λ tag found.
+          omega only (count, only_this (ltb 1 (length rows)) (length locals) tag found);
+      fields = all_numbered_below (suc (length locals)) _ rows (omega only count);
+    }
+
+-- ## Shapes
+
+numbered_length : (first : ℕ) (row : List MirTy) → length (numbered first row) ≡ length row
+numbered_length _ [] = refl
+numbered_length first (_ ∷ rest) = ap suc (numbered_length (suc first) rest)
+
+numbered_lengths :
+    (first : ℕ) (rows : List (List MirTy)) → map length (all_numbered first rows) ≡ map length rows
+numbered_lengths _ [] = refl
+numbered_lengths first (row ∷ rest) =
+    λ i. numbered_length first row i ∷ numbered_lengths (first + length row) rest i
+
+outline_found : (shapes : List Shape) (index : ℕ) (it : Shape)
+    → slice_get shapes index ≡ Some it
+    → slice_get (outlines shapes) index ≡ Some (it.ty, map length it.rows)
+outline_found [] _ _ found = absurd (cc only found)
+outline_found (first ∷ _) zero it found = let same : first ≡ it = cc only found in rw same
+outline_found (_ ∷ rest) (suc index) it found = outline_found rest index it found
+
+pub outline_at : (shapes : List Shape) (ty : MirTy) (first : ℕ) (it : Shape) (part : Pieces)
+    → slice_get shapes part.shape ≡ Some it
+    → part_in part ≡ part_from ty first it.rows
+    → it.ty ≡ part.ty
+    → slice_get (outlines shapes) part.shape ≡ Some (outline_of part)
+outline_at shapes _ first it part found made same =
+    rw (← same, ap (λ (own : Part). own.fields) made, numbered_lengths (suc first) it.rows)
+      (outline_found shapes part.shape it found)
+
+-- What holds of each shape holds of the one that is found.
+pub of_shape : (P : Shape → Type 0) (shapes : List Shape) (index : ℕ) {it : Shape}
+    → slice_get shapes index ≡ Some it
+    → All P shapes
+    → P it
+of_shape P shapes index {it} found each =
+    all_at P shapes index it each (found_at shapes index found)
+
+still_shaped : (shapes more : List Outline) (parts : List (Maybe Pieces))
+    → HaveShapes shapes parts
+    → HaveShapes (shapes ++ more) parts
+still_shaped _ _ [] _ = tt
+still_shaped shapes more (None ∷ rest) each = (tt, still_shaped shapes more rest each.1)
+still_shaped shapes more (Some it ∷ rest) each =
+    (still_at shapes more it.shape each.0, still_shaped shapes more rest each.1)
+
+pub shaped_after : (old more : List Shape) {new : List Shape} (parts : List (Maybe Pieces))
+    → new ≡ old ++ more
+    → HaveShapes (outlines old) parts
+    → HaveShapes (outlines new) parts
+shaped_after old more parts same each =
+    rw (same, map-append outline_in old more)
+      (still_shaped (outlines old) (outlines more) parts each)
+
+shape_found : (shapes : List Outline) (parts : List (Maybe Pieces)) (x : Local) (it : Pieces)
+    → HaveShapes shapes parts
+    → slice_get parts x ≡ Some (Some it)
+    → slice_get shapes it.shape ≡ Some (outline_of it)
+shape_found _ [] _ _ _ found = absurd (cc only found)
+shape_found shapes (first ∷ _) zero it each found =
+    let same : first ≡ Some it = cc only found in
+    subst (λ own. IfSome own λ p. slice_get shapes p.shape ≡ Some (outline_of p)) same each.0
+shape_found shapes (_ ∷ rest) (suc x) it each found = shape_found shapes rest x it each.1 found
+
+alike_fill : (own other : List (List Local)) → map length own ≡ map length other → Fills own other
+alike_fill [] _ _ _ inside = absurd (omega only inside)
+alike_fill (_ ∷ _) [] same _ _ = absurd (cc only same)
+alike_fill (first ∷ _) (second ∷ _) same zero _ =
+    let it : length first ≡ length second = cc only same in (omega, omega only it)
+alike_fill (_ ∷ own) (_ ∷ other) same (suc variant) inside =
+    let it = alike_fill own other (cc only same) variant (omega only inside) in
+    (omega only it.0, it.1)
+
+pub same_shape : (plan : Plan) (x y : Local) (from to : Pieces)
+    → IsShaped plan
+    → slice_get plan.parts x ≡ Some (Some from)
+    → slice_get plan.parts y ≡ Some (Some to)
+    → to.shape ≡ from.shape
+    → (to.ty ≡ from.ty) × Fills from.variants to.variants
+same_shape plan x y from to (shapes, each) has_from has_to same =
+    let first = shape_found shapes plan.parts x from each has_from in
+    let second = shape_found shapes plan.parts y to each has_to in
+    let alike : outline_of to ≡ outline_of from = cc only (first, second, same) in
+    (ap (λ (it : Outline). it.0) alike,
+      alike_fill from.variants to.variants (sym (ap (λ (it : Outline). it.1) alike)))
+
+-- ## What is written
+
+mod _ (count : ℕ) where
+  found_is_below : (parts : List (Maybe Pieces)) (x : Local) (part : Part)
+      → AreBelow count parts
+      → parts_in parts x ≡ some part
+      → IsBelow count part × (x < length parts)
+  found_is_below [] _ part _ found = absurd (none-ne-some part found)
+  found_is_below (None ∷ _) zero part _ found = absurd (none-ne-some part found)
+  found_is_below (Some _ ∷ _) zero part each found =
+      (subst (IsBelow count) (some-injective _ part found) each.0, omega)
+  found_is_below (_ ∷ rest) (suc x) part each found =
+      let it = found_is_below rest x part each.1 found in (it.0, omega only it.1)
+
+  pub part_is_below : {plan : Plan} (x : Local) (part : Part)
+      → Fits count plan
+      → parts_in plan.parts x ≡ some part
+      → IsBelow count part
+  part_is_below {plan} x part fits found = (found_is_below plan.parts x part fits.parts found).0
+
+  pub split_is_below : {plan : Plan} (x : Local) (part : Part)
+      → Fits count plan
+      → parts_in plan.parts x ≡ some part
+      → x < count
+  split_is_below {plan} x part fits found =
+      omega only (fits.types, fits.are_old, (found_is_below plan.parts x part fits.parts found).1)
+
+  pub fields_are_below : {part : Part} (variant : ℕ) (fields : List Local)
+      → IsBelow count part
+      → get_elem? part.fields variant ≡ some fields
+      → All (below count) fields
+  fields_are_below {part} variant fields it =
+      all_at (All (below count)) part.fields variant fields it.fields
+
+  pub field_is_below : {part : Part} (variant index : ℕ) (own : Local)
+      → IsBelow count part
+      → local_in part (field_slot variant index) ≡ some own
+      → own < count
+  field_is_below {part} variant index own it found =
+      let (fields, has_fields, has_own) = bind_found (get_elem? part.fields variant) _ found in
+      all_at (below count) fields index own (fields_are_below variant fields it has_fields) has_own
+
+  pub temporary_is_below : (reads : Wholes) (index : ℕ) (x temporary : Local)
+      → ReadBelow count reads
+      → slice_get reads index ≡ Some (x, temporary)
+      → temporary < count
+  temporary_is_below [] _ _ _ _ found = absurd (cc only found)
+  temporary_is_below (first ∷ _) zero _ temporary each found =
+      let same : first.1 ≡ temporary = cc only found in omega only (same, each.0)
+  temporary_is_below (_ ∷ rest) (suc index) x temporary each found =
+      temporary_is_below rest index x temporary each.1 found
+
+  pub variant_is_below :
+      {part : Part} → IsBelow count part → IsAllowed (below count) (variant_in part)
+  variant_is_below {part} it = by_tag part.tag it.tag
     where
-      by_cases : (it : Operand)
-          → ((x : Local) → it ≡ copy x → x < count)
-          → is_among (map ty_of types) it ≡ true
-      by_cases (copy x) h =
-          (ltb-eq-true_iff _ _).1 (omega only (h x refl, is_count, length-map types ty_of))
-      by_cases (constant _ _) _ = refl
+      by_tag : (tag : Option Local)
+          → ((own : Local) → tag ≡ some own → own < count)
+          → IsAllowed (below count) (variant_in (record part { tag = tag }))
+      by_tag none _ = tt
+      by_tag (some own) holds = holds own refl
 
-pub kept_leaf : (w : Outcome) {leaf : Statement} {new : Body}
-    → MapsLeaf (bounding.matching w.0) (bounding.Locals w.0) leaf new
-    → Separated w leaf new
-kept_leaf w mapped c types exits _ is_count covers = by_cases mapped
-  where
-    R : Operand → Operand → Type 0
-    R = Replaced (map ty_of types) []
+  tag_is_scoped : (part : Part) (value : Rvalue) (tag : Option Local)
+      → ((own : Local) → own < count → IsScoped count (assign own value ⨾ skip))
+      → ((own : Local) → tag ≡ some own → own < count)
+      → IsScoped count (set_tag (record part { tag = tag }) value)
+  tag_is_scoped _ _ none _ _ = tt
+  tag_is_scoped _ _ (some own) sets holds = sets own (holds own refl)
 
-    each : (a b : Operand) → IsOld w.0.count a b → R a b
-    each = is_replaced types w.0.count is_count
+  pub after_tag : {part : Part} (value : Rvalue) (old : Body) {new : Body}
+      → new ≡ after_writing (set_tag part value) old
+      → IsBelow count part
+      → ((own : Local) → own < count → IsScoped count (assign own value ⨾ skip))
+      → IsScoped count old
+      → IsScoped count new
+  after_tag {part} value old wrote it sets =
+      after_written count _ old wrote (tag_is_scoped part value part.tag sets it.tag)
 
-    Goal : Statement → Body → Type 0
-    Goal leaf new =
-        Propagated c (map ty_of types) (map ty_of w.1) exits [] (leaf ⨾ skip) new (some [])
+  pub sets_operand : (value : Operand)
+      → IsAllowed (below count) value
+      → (own : Local) → own < count
+      → IsScoped count (assign own (operand value) ⨾ skip)
+  sets_operand _ allowed _ inside = (((inside, (allowed, tt)), tt), tt, tt)
 
-    defines : {old new : Local → Statement} (x y : Local)
-        → x ≡ y
-        → DefinitionBy R old new
-        → Goal (old x) (new y ⨾ skip)
-    defines {old} {new} x _ same definition =
-        subst (λ it. Goal (old x) (new it ⨾ skip)) same (of_definition x definition knows_nothing)
+  copies_are_below :
+      (list : List Local) → All (below count) list → All (IsAllowed (below count)) (map copy list)
+  copies_are_below [] _ = tt
+  copies_are_below (_ ∷ rest) each = (each.0, copies_are_below rest each.1)
 
-    by_cases : {leaf : Statement} {new : Body}
-        → MapsLeaf (bounding.matching w.0) (bounding.Locals w.0) leaf new
-        → Goal leaf new
-    by_cases (maps_assign {x} {y} local e) = defines x y local.0 (in_assign (rvalue_by _ R each e))
-    by_cases (maps_call {x} {y} local callee operands) =
-        defines x y local.0 (in_call (callee_by _ R each callee) (each_of_pairs each operands))
-    by_cases (maps_vector {x} {y} local works same) =
-        defines x y local.0 (in_vector (vector_by each (λ _ _. rvalue_by _ R each) same works))
-    by_cases (maps_bulk {x} {y} {op} local operands) =
-        defines x y local.0 (in_bulk op (each_of_pairs each operands))
-    by_cases (maps_store {q} place value) =
-        of_store (place_by _ R each place) (uncomposed c q) (each _ _ value)
-    by_cases (maps_return value) = forgetting implies_itself (of_return (each _ _ value)) tt
-    by_cases (maps_exit {levels}) = forgetting implies_itself (of_exit levels (covers levels)) tt
-    by_cases maps_abort = forgetting implies_itself (of_abort _) tt
-    by_cases maps_unreachable = forgetting implies_itself of_unreachable tt
-    by_cases maps_label = of_label _
+  each_is_scoped : (targets : List Local) (value : ℕ → Rvalue)
+      → All (below count) targets
+      → ((index own : ℕ) → own < count → IsScoped count (assign own (value index) ⨾ skip))
+      → IsScoped count (assign_each targets value)
+  each_is_scoped [] _ _ _ = tt
+  each_is_scoped (first ∷ rest) value each sets =
+      let here = sets 0 first each.0 in
+      (here.0, here.1,
+        each_is_scoped rest (λ index. value (suc index)) each.1 λ index. sets (suc index))
 
-pub separated_leaf :
-    (w : Outcome) (locals : List MirTy) (target fresh : Local) (ty : MirTy) {e f : Rvalue}
-    → IsPrefix (locals ++ [ ty ]) w.1
-    → slice_get locals target ≡ Some ty
-    → fresh ≡ length locals
-    → target < w.0.count
-    → w.0.count ≤ fresh
-    → Matching.SameRvalue (bounding.matching w.0) e f
-    → Separated w (assign target e) (assign fresh f ⨾ assign target (operand (copy fresh)) ⨾ skip)
-separated_leaf w locals target fresh ty later has_ty is_fresh is_old is_new mapped _ types _ prefix
-      is_count _ =
-    let (own, has_own) =
-      found_below (map ty_of types) target
-        (omega only (is_old, is_count, length-map types ty_of)) in
-    let of_target =
-      in_prefix (prefix_twice {a = locals} (record { more = [ ty ]; joined = refl }) later) target
-        (ty_of ty) (mapped_at ty_of locals target has_ty) in
-    let of_fresh =
-      ap (get_elem? (map ty_of w.1)) is_fresh
-      ∙ in_prefix later (length locals) (ty_of ty) (just_added ty locals) in
-    through_fresh {middle = []} target fresh
-      (rvalue_by _ _ (is_replaced types w.0.count is_count) mapped) (stays _)
-      (omega only (is_new, is_count, length-map types ty_of))
-      (has_own ∙ sym (in_prefix prefix target own has_own) ∙ of_target ∙ sym of_fresh) knows_nothing
-      knows_nothing
+  pub copies_are_scoped : (targets : List Local) (sources : List Operand)
+      → All (below count) targets
+      → All (IsAllowed (below count)) sources
+      → IsScoped count (copy_each targets sources)
+  copies_are_scoped targets sources each allowed = each_is_scoped targets _ each λ index.
+      sets_operand _ (all_or (IsAllowed (below count)) sources index (constant unit 0) allowed tt)
 
-abbrev pub no_needs : ℕ → List Ending
-no_needs zero = []
-no_needs (suc depth) = some [] ∷ no_needs depth
+  pub code_is_scoped : (job : Job) {own other : Part} (variant : ℕ) (fields : List Local)
+      → IsBelow count own
+      → IsBelow count other
+      → JobNames count job
+      → get_elem? own.fields variant ≡ some fields
+      → IsScoped count (code_for job own other variant fields)
+  code_is_scoped (Job.BuildIn _) variant fields it _ target found =
+      (((target, copies_are_below fields (fields_are_below variant fields it found)), tt), tt, tt)
+  code_is_scoped (Job.ExtractFrom value) variant fields it _ allowed found =
+      each_is_scoped fields (extract (operand_of value) variant)
+        (fields_are_below variant fields it found)
+        λ _ _ inside. (((inside, (allowed, tt)), tt), tt, tt)
+  code_is_scoped Job.CopyOut {other} variant fields it to _ found =
+      copies_are_scoped _ _ (all_or (All (below count)) other.fields variant [] to.fields tt)
+        (copies_are_below fields (fields_are_below variant fields it found))
 
-needs_nothing : (count depth : ℕ) (wanted : Ending)
-    → get_elem? (no_needs count) depth ≡ some wanted
-    → Covers (some []) wanted
-needs_nothing zero _ wanted found = absurd (none-ne-some wanted found)
-needs_nothing (suc _) zero wanted found =
-    subst (Covers (some [])) (some-injective _ wanted found) implies_itself
-needs_nothing (suc count) (suc depth) wanted found = needs_nothing count depth wanted found
+-- ## Exits
 
-mod _ (c : Context) (types : List MirTy) (w : Outcome) (prefix : IsPrefix types w.1)
-    (is_count : w.0.count ≡ length types) (Leaf : Statement → Body → Type 0)
-    (of_leaf : (old : Statement) (new : Body) → Leaf old new → SeparatedIn c w old new) where
-  abbrev pub IsSeparated : ℕ → (old new : Body) → Type 0
-  IsSeparated depth old new =
-      Propagated c (map ty_of types) (map ty_of w.1) (no_needs depth) [] old new (some [])
+mod _ (depth : ℕ) where
+  each_is_tame :
+      (targets : List Local) (value : ℕ → Rvalue) → IsTame depth (assign_each targets value)
+  each_is_tame [] _ = tt
+  each_is_tame (_ ∷ rest) value = (tt, each_is_tame rest λ index. value (suc index))
 
-  mutual
-    pub separated_body : {depth : ℕ} {old new : Body}
-        → Rewrites (rules_with w Leaf) depth old new
-        → IsSeparated depth old new
-    separated_body rewrite_nothing = nothing_left
-    separated_body (rewrite_next first rest) =
-        in_turn (separated_statement first) (separated_body rest)
+  pub copies_are_tame :
+      (targets : List Local) (sources : List Operand) → IsTame depth (copy_each targets sources)
+  copies_are_tame targets _ = each_is_tame targets _
 
-    separated_statement : {depth : ℕ} {old : Statement} {new : Body}
-        → RewritesStatement (rules_with w Leaf) depth old new
-        → IsSeparated depth (old ⨾ skip) new
-    separated_statement (rewrite_leaf {depth = count} {s} {written} _ leaf) =
-        of_leaf s written leaf types (no_needs count) prefix is_count (needs_nothing count)
-    separated_statement (rewrite_block inner) = of_block (separated_body inner)
-    separated_statement (rewrite_loop inner) =
-        forgetting implies_itself (of_loop (separated_body inner)) tt
-    separated_statement
-          (rewrite_storage {depth = count} {x} {ty} {old = body} {new = written} kept inner) =
-        subst (IsSeparated count (with_storage x ty body ⨾ skip)) (sym (kept written))
-          (of_storage x ty knows_nothing (separated_body inner))
-    separated_statement (rewrite_cond {a} {b} {new = first} {new' = second} test on_true on_false) =
-        of_cond (is_replaced types w.0.count is_count a b test) (without_key b) (without_key b)
-          (separated_body on_true) (separated_body on_false) (new_cond_lem b first second)
-    separated_statement (rewrite_switch {a} {b} {new = arms} test each) =
-        of_switch (λ _. []) (is_replaced types w.0.count is_count a b test) (λ _. without_key b)
-          (separated_arms each) (new_switch_lem b arms)
-
-    separated_arms : {depth : ℕ} {old new : Arms}
-        → RewritesArms (rules_with w Leaf) depth old new
-        → (bits : ℕ) → IsSeparated depth (arm_for old bits) (arm_for new bits)
-    separated_arms (rewrite_arm {depth = count} {keys} first rest) bits =
-        either_arm (IsSeparated count) keys bits (separated_body first) (separated_arms rest bits)
-    separated_arms (rewrite_otherwise body) _ = separated_body body
-
-pub adds_locals : (c : Context) {old new : List MirTy}
-    → IsPrefix old new
-    → AreLaidOut c new
-    → AddsLocals c old new
-adds_locals c {old} prefix laid = (prefix,
-    laid_later c (map ty_of old) _ (rw (prefix.joined, map-append ty_of old prefix.more) at laid))
-
-pub no_copies : {types : List MirTy} → AddsCopies types types
-no_copies = record { prefix = own_prefix; laid = λ _ laid. laid }
-
-pub copies_local : (types : List MirTy) (x : Local) (ty : MirTy) {last : List MirTy}
-    → slice_get types x ≡ Some ty
-    → AddsCopies (types ++ [ ty ]) last
-    → AddsCopies types last
-copies_local types x ty found later = record {
-  prefix = prefix_twice {a = types} (record { more = [ ty ]; joined = refl }) later.prefix;
-  laid = λ c laid. later.laid c (laid_with c types ty laid (laid_at c types x ty laid found));
-}
-
-pub adds_copies : (c : Context) {old new : List MirTy}
-    → AddsCopies old new
-    → AreLaidOut c old
-    → AddsLocals c old new
-adds_copies c it laid = adds_locals c it.prefix (it.laid c laid)
-
-pub all_are_old : (it : Outcome) → it.0.count ≡ length it.1 → old_locals it ≡ it.1
-all_are_old it all = ap (λ count. take count it.1) all ∙ take-length it.1
-
-pub same_old_locals : (old new : Outcome) (ty : MirTy)
-    → new.0.count ≡ old.0.count
-    → old.0.count ≤ length old.1
-    → new.1 ≡ old.1 ++ [ ty ]
-    → old_locals new ≡ old_locals old
-same_old_locals old _ ty count few pushed =
-    ap₂ take count pushed ∙ take-append_of_le old.0.count old.1 [ ty ] few
-
-pub copies_type : (old new : Outcome) (x : Local) (ty : MirTy)
-    → x < length old.1
-    → slice_get old.1 x ≡ Some ty
-    → new.1 ≡ old.1 ++ [ ty ]
-    → old_locals new ≡ old_locals old
-    → AddsNoTerm old
-    → AddsNoTerm new
-copies_type old _ x ty inside found pushed same before count first =
-    let each = before count (subst (AreTyped count) same first) in
-    types_pushed count old.1 ty pushed
-      (subst (IsTypeBelow count) (listed_at old.1 x ty found) (each x ty inside)) each
+  pub code_is_tame : (job : Job) (own other : Part) (variant : ℕ) (fields : List Local)
+      → IsTame depth (code_for job own other variant fields)
+  code_is_tame (Job.BuildIn _) _ _ _ _ = (tt, tt)
+  code_is_tame (Job.ExtractFrom _) _ _ _ fields = each_is_tame fields _
+  code_is_tame Job.CopyOut _ _ _ _ = copies_are_tame _ _

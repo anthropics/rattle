@@ -2,62 +2,49 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Linux.Host
+public import X86User.Linux.Execve.Stack
 
-/-! Processors with the features of x86-64-v3, numbered by the topology leaf. -/
+/-! Building the stack on which a program starts. -/
 
 @[expose] public section
-namespace X86.User
+namespace X86.User.Linux.Stack
 
-def plainVendor : Evidence → Vendor
-  | .measured family => if Vendor.amd.chips.contains family then .amd else .intel
-  | .manual => .intel
+structure Args where
+  path : List Byte
+  (args env : List (List Byte))
+  random : Bits 128
+  /-- Without the three entries that point into the stack. -/
+  auxv : Auxv
 
-def plainModel : Evidence → Bits 32
-  | .measured family => family.signature
-  | .manual => 0#32
+namespace Args
+variable (q : Args) (top : Nat)
 
-def plainLeaves (e : Evidence) (id leaf subleaf : Nat) : CpuidResult :=
-  let v := plainVendor e
-  if leaf == 0 then ⟨0xD#32, v.signature, v.signatureEnd.slice 32 32, v.signatureEnd.slice 0 32⟩
-  else if leaf == 1 then ⟨plainModel e, 0#32, 0x34D83201#32, 0x789A37D#32⟩
-  else if leaf == 7 then
-    let features := if v == .amd then 0x800128#32 else 0x802168#32
-    ⟨0#32, if subleaf == 0 then features else 0#32, 0#32, 0#32⟩
-  else if leaf == 0xB then ⟨0#32, if subleaf == 0 then 1#32 else 0#32, 0#32, Bits.ofNat 32 id⟩
-  else if leaf == 0xD then
-    if subleaf == 0 then ⟨7#32, 832#32, 832#32, 0#32⟩
-    else if subleaf == 2 then ⟨256#32, 576#32, 0#32, 0#32⟩ else ⟨0#32, 0#32, 0#32, 0#32⟩
-  else if leaf == 0x80000000 then ⟨0x80000008#32, 0#32, 0#32, 0#32⟩
-  else if leaf == 0x80000001 then
-    ⟨0#32, 0#32, if v == .amd then 0xA1#32 else 0x21#32, 0x20100800#32⟩
-  else if leaf == 0x80000008 then ⟨0x3034#32, if v == .amd then 4#32 else 0#32, 0#32, 0#32⟩
-  else ⟨0#32, 0#32, 0#32, 0#32⟩
+def strings : List (List Byte) := q.args ++ q.env ++ [q.path]
 
-def plainCpu (e : Evidence) (id : Nat) : CpuModel :=
-  .asReported
-    { vendor := plainVendor e, cpuid := plainLeaves e id
-      result f n x := (e.knownResult f n x).getD 0#n
-      lacksMsr _ := true, features _ := false, vmx := .absent }
+def layout : Layout :=
+  let stringsAddr := top - 8 - (cStrings q.strings).length
+  { random := q.random, randomAddr := stringsAddr / 16 * 16 - 23, stringsAddr }
 
-def plainHost (lastCore : Nat) (e : Evidence) : Linux.Host where
-  lastCore := lastCore
-  cfg :=
-    { cpu j := plainCpu e j.val, topology := ⟨(·.val), fun _ => 0⟩, msrScope _ := none
-      ramPage page := page <ᵇ 2 ^ 40, profile := (plainCpu e 0).profile e }
-  osxsave := true
-  rdtsc := true
-  fsgsbase := false
-  busLockDetect := false
-  la57 := false
-  lass := false
-  linuxGdt := true
-  xcr0 :=
-    { x87 := true, sse := true, avx := true, bndregs := false, bndcsr := false, opmask := false
-      zmmHi256 := false, hi16Zmm := false, pkru := false, tilecfg := false, tiledata := false
-      apx := false }
-  fixedMsr _ := none
-  settings := .usual lastCore
-  vdsoFile := none
+def fullAuxv : Auxv :=
+  let l := q.layout top
+  let pathAddr := l.stringsAddr + (cStrings (q.args ++ q.env)).length
+  (AT_PLATFORM, .ofNat 64 (l.randomAddr + 16)) :: (AT_RANDOM, .ofNat 64 l.randomAddr)
+    :: (AT_EXECFN, .ofNat 64 pathAddr) :: q.auxv
 
-end X86.User
+def argBlock : List Byte := Stack.argBlock (q.layout top).stringsAddr q.args q.env (q.fullAuxv top)
+
+def rsp : Nat := ((q.layout top).randomAddr - (q.argBlock top).length) / 16 * 16
+
+/-- What to store below `top`, with addresses. -/
+def pieces : List (Nat × List Byte) :=
+  let l := q.layout top
+  [(q.rsp top, q.argBlock top), (l.randomAddr, l.randomAndPlatform),
+   (l.stringsAddr, cStrings q.strings)]
+
+def valid : Bool :=
+  q.strings.all (!·.contains 0#8)
+    && q.auxv.all (![AT_NULL, AT_PLATFORM, AT_RANDOM, AT_EXECFN].contains ·.1)
+    && 0 <ᵇ q.rsp top && top <ᵇ 2 ^ 64
+
+end Args
+end X86.User.Linux.Stack

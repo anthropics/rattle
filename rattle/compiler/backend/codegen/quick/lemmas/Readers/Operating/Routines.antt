@@ -1,309 +1,139 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The code for an intrinsic that calls a routine.
+-- The widths at which the code computes each kind of word.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Adding use Computes, Has, always
-from Rattle.flat.specs.Internal.Data use IsEndOf, IsFit, KeepsLists, NoVariable, Runs, made_of
-from Rattle.flat.specs.Internal.Fine use AreFine, Makes
-from Rattle.flat.specs.Internal.Invoking use Lifted
-from Rattle.flat.specs.Internal.Lines use AreWords, CallsRoutine, WritesRoutine
-from Rattle.flat.specs.Internal.Operating.Actions use AreOperands, Performs
-from Rattle.flat.specs.Internal.Operating.Intrinsics use IsLike
-from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, has_value
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use folds_constant
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use is_further
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use still_word
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use
-    lists_then, runs_nowhere, runs_on, same_lists
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use
-    ends_before, start_is_shorter, writes_less
-from Rattle.flat.specs.Lemmas.Readers.Operating.Acting use are_made, has_no_type, is_itself
-from Rattle.flat.specs.Open use count
-from Rattle.flat.types use
-    builder-Builder as Builder, data-Lowerer as Lowerer, data-Type as Data-Type
-from Rattle.flat_ir.specs.Words use plain
-from Rattle.flat_rules.specs.Lemmas.Acting.Inputs use AreBefore
-from Rattle.flat_rules.specs.Lemmas.Acting.Lines use AreAny, IsRoutineLine
-from Rattle.flat_rules.specs.Lemmas.Acting.Routines use
-    after_constant, as_u64, waits, waits_a_while, waits_never, wakes_all, wakes_never, wakes_some
-from Rattle.flat_rules.specs.Lemmas.Acting.Rules use acts_less
-from Rattle.flat_rules.specs.Reading.Acting use Acts, AreInputs
-from Rattle.flat_rules.specs.Reading.Known use Run
-from Rattle.mir.specs.Meaning use intrinsic_of
-from Rattle.mir.specs.Types.OperatorIntrinsic use Intrinsic
-from Rattle.mir.types use operator-Intrinsic as Intrinsic-variants
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Assigning use IsOneStep
-from Rattle.o3_tracking.specs.Known use Known
-from Rattle.o3_tracking.specs.Reading.Builtins.Assigning use TakeWords
-from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
-from Rattle.x64_backend.specs.SystemCalls use system_call_id
-from RattleDenotation.Intrinsics use intrinsic_action
-use RattleLanguage.Syntax
-from RattleLanguage.Value use Value
-from RattleLemmas.Widths use of_bool
-from RattleSpecializer.Leaves use intrinsic_parts
-from native.Bool use eqb
-from native.List use get_or, length, length-take, set, take
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Loaded use sign_extend
+from Rattle.flat.specs.Internal.Scalars use IsWordOf, span, tested, type_for, widened
+from Rattle.flat.specs.Internal.Types use is_float, is_signed as has_sign
+from Rattle.flat.types use data-Type as Data-Type
+from Rattle.flat_ir.specs.Lemmas.Numbers use by_width
+from Rattle.flat_ir.specs.Operators use is_width
+from Rattle.flat_rules.specs.Lemmas.Bytes use IsExtended
+use Rattle.x64_refinement.specs.Internal.Codegen
+from Rattle.x64_refinement.specs.Internal.Frame use Scalar, a_bool, a_float, an_int
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Operators use IsWordKind
+from Rattle.x64_refinement.specs.Lemmas.Values use IsWordSized, extend, scalar_of, scalar_of_int
+from RattleIntegers.Integer use modulo, negsuc, pos, ℤ
+from RattleLanguage.Syntax use IntTy, i128, i8, u128, u64
+from RattleLanguage.Value use Value, fits
+from std.Bool use false, true
+from std.Logic use ◌⊎◌
 from std.Option use some
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, ◌≡◌
 
-either : {Goal : Type 1} (test : Bool) → (test ≡ true → Goal) → (test ≡ false → Goal) → Goal
-either true holds _ = holds refl
-either false _ otherwise = otherwise refl
+abbrev pub IsShort : Scalar → Type 0
+IsShort (an_int ty) = IsWordSized ty
+IsShort a_bool = Unit
+IsShort (a_float _) = ⊥
 
-all_any : (words : List ℕ) → ((index : ℕ) → get_or words index 0 ≡ 0) → AreAny words
-all_any [] _ = tt
-all_any (_ ∷ rest) each = (each 0, all_any rest λ index. each (suc index))
+-- It is the word of some value of this kind.
+pub record IsIn (kind : Scalar) (n : ℕ) : Type 0 where
+  pub is_word : n < 2 ^ 64
+  pub is_widened : widened (type_for kind) n ≡ n
 
-any_after : (how_many : ℕ) (words : List ℕ)
-    → ((index : ℕ) → how_many ≤ index → get_or words index 0 ≡ 0)
-    → (others : List ℕ) × (words ≡ take how_many words ++ others) × AreAny others
-any_after zero words each = (words, refl, all_any words λ index. each index (omega only))
-any_after (suc _) [] _ = ([], refl, tt)
-any_after (suc fewer) (first ∷ rest) each =
-    let (others, same, any) =
-      any_after fewer rest λ index late. each (suc index) (omega only late) in
-    (others, ap (first ∷◌) same, any)
+abbrev pub IsHalf : ℕ → Type 0
+IsHalf n = (n < 2 ^ 31) ⊎ ((2 ^ 64 ≤ n + 2 ^ 31) × (n < 2 ^ 64))
 
-abbrev IsPlain : Intrinsic → Type 0
-IsPlain intrinsic =
-    (has_no_type (intrinsic_of intrinsic) ≡ true)
-    × ((intrinsic_parts (intrinsic_of intrinsic)).left ≡ intrinsic_of intrinsic)
-    × IsOneStep (intrinsic_of intrinsic)
+pub data Spans (kind : Scalar) (signed : std.Bool.Bool) (computed compared : ℕ) : Type 0 where
+  short :
+      (signed ≡ false) × (computed ≡ 4) × (compared ≡ 4)
+      → ((n : ℕ) → IsIn kind n → n < 2 ^ 32)
+      → Spans kind signed computed compared
+  extended :
+      (signed ≡ true) × (computed ≡ 8) × (compared ≡ 4)
+      → ((n : ℕ) → IsIn kind n → IsHalf n)
+      → Spans kind signed computed compared
+  whole : (computed ≡ 8) × (compared ≡ 8) → Spans kind signed computed compared
 
-mod _ (old new : Lowerer) (words : List ℕ) (how_many : ℕ) (intrinsic : Intrinsic)
-    (accessed : Data-Type) (result : ℕ) where
-  abbrev pub Wanted : Run → Known → MirState → List Value → Type 1
-  Wanted it known now values =
-      Acts it (made_of old) (some (count new.b)) known now
-        (intrinsic_action it.context (intrinsic_of intrinsic) values)
-        (AreInputs it now (take how_many words) values) result
+pub record Sizes (kind : Scalar) : Type 0 where
+  pub is_sized : (is_width (type_for kind).size ≡ true) × (is_float (type_for kind).form ≡ false)
+  pub sign : has_sign (type_for kind).form ≡ Codegen.has_sign kind
+  pub widens : (n : ℕ) → n < 2 ^ 64 → widened (type_for kind) n ≡ extend kind n
+  pub reads_low :
+      (n : ℕ) → widened (type_for kind) (n % 256 ^ span (type_for kind)) ≡ widened (type_for kind) n
+  pub is_within : (type_for kind).size ≤ span (type_for kind)
+  pub spans : Spans kind (Codegen.has_sign kind) (span (type_for kind)) (tested (type_for kind))
 
-  performing :
-      (middle : Lowerer) (routine : Runtime) (arguments : List ℕ)
-      {Did : Run → Known → MirState → Type 1}
-      → Runs old middle NoVariable Did × KeepsLists old middle
-      → WritesRoutine middle new (Symbol.Runtime routine) arguments result
-      → IsPlain intrinsic
-      → ((it : Run) (known : Known) (now : MirState) (values : List Value)
-          → IsEndOf middle it.program
-          → Did it known now
-          → IsRoutineLine it (count middle.b) (count new.b) routine arguments result
-          → TakeWords values × (it.call.scene.host.linking.system_call_id ≡ system_call_id)
-          → Wanted it known now values)
-      → Performs old new words how_many intrinsic accessed result
-  performing middle routine arguments (early, lists) calls (no_type, is_left, one_step) acts =
-      let itself = λ (performed : Syntax.Intrinsic) (like : IsLike performed intrinsic).
-        is_itself performed _ no_type (like ∙ is_left) in
-      let late : Runs middle new NoVariable λ it _ _.
-        CallsRoutine it (count middle.b) (count new.b) (Symbol.Runtime routine) arguments result =
-        record {
-          writes = writes_less calls.writes (λ _ never. never) λ _ _ _ calling _ _. calling;
-          same_reach = rw calls.keeps;
-        } in
-      record {
-        lists =
-            lists_then lists
-              (rw calls.keeps (record { fields = refl; arguments = refl; outgoing = refl }));
-        is_word = calls.is_word;
-        is_one_step = λ performed like. rw (itself performed like) one_step;
-        runs =
-            runs_on early late
-              λ it known now ends did calling performed values _ (like, _) (take, _) linked.
-                rw (itself performed like) (
-                  acts_less it (λ _ _ _ both. both.0)
-                    (acts it known now values (ends_before calls.writes it.program ends) did
-                      (record {
-                        number = calling.number;
-                        row = calling.row;
-                        starts = calling.starts;
-                        line = calling.plain_line;
-                      })
-                      (take, linked)));
-      }
+spans : (kind : Scalar)
+    → IsShort kind
+    → Spans kind (Codegen.has_sign kind) (span (type_for kind)) (tested (type_for kind))
+spans (a_float _) never = absurd never
+spans (an_int u128) never = absurd never
+spans (an_int i128) never = absurd never
+spans (an_int u64) _ = whole (refl, refl)
+spans (an_int IntTy.i64) _ = whole (refl, refl)
+spans (an_int i8) _ = extended (refl, refl, refl) λ _ it. grind_qf only (it.is_word, it.is_widened)
+spans (an_int IntTy.i16) _ =
+    extended (refl, refl, refl) λ _ it. grind_qf only (it.is_word, it.is_widened)
+spans (an_int IntTy.i32) _ =
+    extended (refl, refl, refl) λ _ it. grind_qf only (it.is_word, it.is_widened)
+spans _ _ = short (refl, refl, refl) λ _ it. omega only it.is_widened
 
-  -- The routine gets the operands as they are.
-  pub performs_plainly : (routine : Runtime)
-      → AreOperands old words how_many
-      → WritesRoutine old new (Symbol.Runtime routine) words result
-      → IsPlain intrinsic
-      → ((it : Run) (known : Known) (now : MirState) (values : List Value) (others : List ℕ)
-          → it.call.scene.host.linking.system_call_id ≡ system_call_id
-          → length old.b.objects ≤ length it.program.objects
-          → (length (take how_many words) ≤ 6) × AreAny others
-          → AreBefore (count old.b) (take how_many words) × TakeWords values
-          → IsRoutineLine it
-              (count old.b)
-              (count new.b)
-              routine
-              (take how_many words ++ others)
-              result
-          → Wanted it known now values)
-      → Performs old new words how_many intrinsic accessed result
-  performs_plainly routine operands calls is_plain acts =
-      let (others, same, any) = any_after how_many words operands.rest in
-      performing old routine words {Did = λ _ _ _. Lifted Unit}
-        (runs_nowhere old λ _ _ _ _. record { holds = tt }, same_lists old old.b old.words) calls
-        is_plain
-        λ it known now values ends _ line (take_words, linked).
-          let (is_made, early) = are_made words how_many ends operands in
-          acts it known now values others linked is_made
-            (omega only (length-take how_many words, operands.are_six), any) (early, take_words)
-            (subst
-              (λ arguments. IsRoutineLine it (count old.b) (count new.b) routine arguments result)
-              same line)
+pub sizes : (kind : Scalar) → IsShort kind → Sizes kind
+unfolding sign_extend
+sizes (a_float _) never = absurd never
+sizes (an_int u128) never = absurd never
+sizes (an_int i128) never = absurd never
+sizes kind is_short = record {
+  is_sized = (refl, refl);
+  sign = refl;
+  widens = λ _ is_word. grind_qf only is_word;
+  reads_low = λ _. grind_qf only;
+  is_within = omega only;
+  spans = spans kind is_short;
+}
 
-  -- It also gets a constant.
-  with_constant : (b : Builder) (routine : Runtime) (arguments : List ℕ) (constant n : ℕ)
-      → IsFit old.b × AreOperands old words how_many × n < 2 ^ 64
-      → (Has old.b 0 → Computes old.b b constant (always (plain n)))
-        × (AreFine old.b → Makes old.b b false constant)
-      → (AreWords (record old { b = b }) (constant ∷ words)
-          → WritesRoutine (record old { b = b }) new (Symbol.Runtime routine) arguments result)
-      → IsPlain intrinsic
-      → ((it : Run) (known : Known) (values : List Value)
-          → length b.objects ≤ length it.program.objects
-          → AreBefore (count b) (constant ∷ take how_many words) × TakeWords values
-          → IsRoutineLine it (count b) (count new.b) routine arguments result
-          → (later : MirState)
-          → Acts it
-              (made_of (record old { b = b }))
-              (some (count new.b))
-              known later
-              (intrinsic_action it.context (intrinsic_of intrinsic) values)
-              (AreInputs it later (constant ∷ take how_many words) (as_u64 n ∷ values))
-              result)
-      → Performs old new words how_many intrinsic accessed result
-  with_constant b routine arguments constant n (fit, operands, small) (meaning, fine) calls is_plain
-        acts =
-      let made = fine fit.1 in
-      let any = has_value old.b 0 (any_side old.b fit.1 false).is_there in
-      let early = folds_constant old b n constant (meaning any).0 made small in
-      let extends = early.writes.extends in
-      performing (record old { b = b }) routine arguments (early, same_lists old b old.words)
-        (calls λ _. elim [
-          | inl is ↦ rw is made.1
-          | inr listed ↦ still_word extends fit.1 (operands.are_words _ listed)
-        ])
-        is_plain
-        λ it known now values ends did line (take_words, _).
-          let (_, before) =
-            are_made words how_many (ends_before early.writes it.program ends) operands in
-          after_constant it (made_of (record old { b = b })) constant n _ values
-            (is_further it extends) before (did tt)
-            (acts it known values
-              (start_is_shorter b.objects it.program.objects ends.is_end.objects)
-              (λ at. elim [
-                | inl is ↦ rw is made.1.is_there.0
-                | inr listed ↦ omega only (before at listed, extends.ops)
-              ],
-                take_words)
-              line)
+pub is_short :
+    (kind : Scalar) (value : Value) → scalar_of value ≡ some kind → IsWordKind kind → IsShort kind
+is_short (a_float _) _ _ never = never
+is_short a_bool _ _ _ = tt
+is_short (an_int u128) value never _ = grind_qf only never
+is_short (an_int i128) value never _ = grind_qf only never
+is_short (an_int _) _ _ _ = tt
 
-mod _ (old : Lowerer) (b : Builder) (new : Lowerer) (accessed : Data-Type)
-    (constant result : ℕ) where
-  abbrev pub MakesNumber : (n : ℕ) → Type 0
-  MakesNumber n =
-      (Has old.b 0 → Computes old.b b constant (always (plain n)))
-      × (AreFine old.b → Makes old.b b false constant)
+int_is_in :
+    (ty : IntTy) (n : ℤ) → IsWordSized ty → fits ty n ≡ true → IsIn (an_int ty) (modulo n (2 ^ 64))
+int_is_in u128 _ never _ = absurd never
+int_is_in i128 _ never _ = absurd never
+int_is_in _ (pos _) _ has = record { is_word = omega only; is_widened = grind_qf only has }
+int_is_in _ (negsuc _) _ has = record { is_word = grind_qf only; is_widened = grind_qf only has }
 
-  abbrev pub Calls : Runtime → (arguments : List ℕ) → Type 1
-  Calls routine arguments =
-      (length arguments ≤ 6) × AreWords (record old { b = b }) arguments
-      → WritesRoutine (record old { b = b }) new (Symbol.Runtime routine) arguments result
+pub is_in : (value : Value) (kind : Scalar) (n : ℕ)
+    → scalar_of value ≡ some kind
+    → IsWordKind kind
+    → IsWordOf n value
+    → IsIn kind n
+is_in (Value.int ty own) kind _ is_kind _ (has, same, sized) =
+    rw (← (scalar_of_int ty own kind is_kind).1, same) (int_is_in ty own sized has)
+is_in (Value.bool _) kind _ is_kind _ same =
+    let own : kind ≡ a_bool = cc only is_kind in
+    rw own (record { is_word = grind_qf only same; is_widened = grind_qf only same })
+is_in (Value.ptr _) kind _ is_kind _ (is_word, _, _) =
+    let own : kind ≡ an_int u64 = cc only is_kind in
+    rw own (record { is_word = is_word; is_widened = omega only is_word })
+is_in (Value.float format _) kind _ is_kind is_word _ =
+    let own : kind ≡ a_float format = cc only is_kind in absurd (subst IsWordKind own is_word)
+is_in (Value.maybe_nan format _) kind _ is_kind is_word _ =
+    let own : kind ≡ a_float format = cc only is_kind in absurd (subst IsWordKind own is_word)
+is_in _ _ _ _ _ never = absurd never
 
-  pub wakes_everyone : (words : List ℕ)
-      → IsFit old.b × AreOperands old words 1
-      → MakesNumber (2 ^ 32 - 1)
-      → Calls Runtime.Wake (set words 1 constant)
-      → Performs old new words 1 Intrinsic-variants.Wake accessed result
-  wakes_everyone (first ∷ second ∷ others) (fit, operands) makes calls =
-      with_constant old new (first ∷ second ∷ others) 1 Intrinsic-variants.Wake accessed result b _
-        _ constant _ (fit, operands, omega only) makes
-        (λ are_words. calls (omega only operands.are_six,
-          λ at. elim [
-            | inl is ↦ are_words at (inr (inl is))
-            | inr (inl is) ↦ are_words at (inl is)
-            | inr (inr later) ↦ are_words at (inr (inr (inr later)))
-          ]))
-        (refl, refl, tt)
-        λ it known values is_made (early, take_words) line later.
-          wakes_all it _ _ result known later is_made values others
-            (all_any others λ index. operands.rest (suc (suc index)) (omega only)) take_words first
-            constant early line
-  wakes_everyone [] (_, operands) _ _ = absurd (omega only operands.are_six)
-  wakes_everyone [ _ ] (_, operands) _ _ = absurd (omega only operands.are_six)
+pub fits_span :
+    (kind : Scalar) (n : ℕ) → IsShort kind → IsIn kind n → n < 256 ^ span (type_for kind)
+fits_span kind n is_so it = elim (spans kind is_so) [
+  | short widths small ↦ rw widths.1 (small n it)
+  | extended widths _ ↦ rw widths.1 it.is_word
+  | whole widths ↦ rw widths.0 it.is_word
+]
 
-  pub waits_by_count : (words : List ℕ) (how_many : ℕ)
-      → IsFit old.b × AreOperands old words how_many
-      → MakesNumber (of_bool (eqb how_many 3))
-      → Calls Runtime.Wait (set (set words 3 (get_or words 2 0)) 2 constant)
-      → Performs old new words how_many Intrinsic-variants.Wait accessed result
-  waits_by_count (first ∷ second ∷ third ∷ fourth ∷ others) how_many (fit, operands) makes calls =
-      let words = first ∷ second ∷ third ∷ fourth ∷ others in
-      let any = λ (few : how_many ≤ 3).
-        all_any others λ index. operands.rest (suc (suc (suc (suc index)))) (omega only few) in
-      with_constant old new words how_many Intrinsic-variants.Wait accessed result b _ _ constant _
-        (fit, operands, grind_qf only) makes
-        (λ are_words. calls (omega only operands.are_six,
-          λ at. elim [
-            | inl is ↦ are_words at (inr (inl is))
-            | inr (inl is) ↦ are_words at (inr (inr (inl is)))
-            | inr (inr (inl is)) ↦ are_words at (inl is)
-            | inr (inr (inr (inl is))) ↦ are_words at (inr (inr (inr (inl is))))
-            | inr (inr (inr (inr later))) ↦ are_words at (inr (inr (inr (inr (inr later)))))
-          ]))
-        (refl, refl, tt)
-        λ it known values is_made (early, take_words) line later.
-          either (eqb how_many 3)
-            (λ is.
-              let three : how_many ≡ 3 = grind_qf only is in
-              rw three (
-                waits_a_while it _ _ result known later is_made values others
-                  (any (omega only three)) take_words first second constant third
-                  (rw three at early) line))
-            λ not_three.
-              either (eqb how_many 2)
-                (λ is.
-                  let two : how_many ≡ 2 = grind_qf only is in
-                  let none : third ≡ 0 = operands.rest 2 (omega only two) in
-                  rw two (
-                    waits it _ _ result known later is_made values others (any (omega only two))
-                      take_words first second constant (rw two at early) (rw none at line)))
-                λ not_two.
-                  acts_less it (λ _ _ _ (_, inputs). inputs)
-                    (waits_never it (take how_many words) values (
-                      grind_qf only
-                        (not_two, not_three, length-take how_many words, operands.are_six)))
-  waits_by_count [] _ (_, operands) _ _ = absurd (omega only operands.are_six)
-  waits_by_count [ _ ] _ (_, operands) _ _ = absurd (omega only operands.are_six)
-  waits_by_count [ _, _ ] _ (_, operands) _ _ = absurd (omega only operands.are_six)
-  waits_by_count [ _, _, _ ] _ (_, operands) _ _ = absurd (omega only operands.are_six)
-
-pub wakes_by_count :
-    (old new : Lowerer) (words : List ℕ) (how_many : ℕ) (accessed : Data-Type) (result : ℕ)
-    → ¬ (how_many ≡ 1) × AreOperands old words how_many
-    → WritesRoutine old new (Symbol.Runtime Runtime.Wake) words result
-    → Performs old new words how_many Intrinsic-variants.Wake accessed result
-wakes_by_count old new (first ∷ second ∷ rest) how_many accessed result (not_one, operands) calls =
-    let words = first ∷ second ∷ rest in
-    performs_plainly old new words how_many Intrinsic-variants.Wake accessed result _ operands calls
-      (refl, refl, tt)
-      λ it known now values others _ is_made (_, any) (early, take_words) line.
-        either (eqb how_many 2)
-          (λ is.
-            let two : how_many ≡ 2 = grind_qf only is in
-            rw two (
-              wakes_some it _ _ result known now is_made values others any take_words first second
-                (rw two at early) (rw two at line)))
-          λ not_two.
-            wakes_never it (take how_many words) values
-              (grind_qf only (not_one, not_two, length-take how_many words, operands.are_six))
-wakes_by_count _ _ [] _ _ _ (_, operands) _ = absurd (omega only operands.are_six)
-wakes_by_count _ _ [ _ ] _ _ _ (_, operands) _ = absurd (omega only operands.are_six)
+pub is_extension : (ty : Data-Type) (n : ℕ)
+    → is_width ty.size ≡ true
+    → IsExtended n ty.size (has_sign ty.form) (widened ty n)
+is_extension ty n is_so = record {
+  unsigned = λ is_not. rw is_not;
+  low_bytes =
+      by_width (λ size. widened (record ty { size = size }) n % 256 ^ size ≡ n % 256 ^ size)
+        (grind_qf only) (grind_qf only) (grind_qf only) (grind_qf only) ty.size is_so;
+  signed = λ is_signed _. rw is_signed;
+}

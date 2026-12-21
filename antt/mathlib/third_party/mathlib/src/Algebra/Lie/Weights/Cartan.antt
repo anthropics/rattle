@@ -1,878 +1,918 @@
--- Copyright (c) 2023 Oliver Nash. All rights reserved.
+-- Copyright (c) 2024 Oliver Nash. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Oliver Nash
 -- Modified by Anthropic, 2026-12-13
 --
--- # Weights and roots of Lie modules and Lie algebras with respect to Cartan subalgebras
+-- # Chains of roots and weights
 --
--- Given a Lie algebra `L` which is not necessarily nilpotent, it may be useful to study its
--- representations by restricting them to a nilpotent subalgebra (e.g., a Cartan subalgebra). In the
--- particular case when we view `L` as a module over itself via the adjoint action, the weight
--- spaces of `L` restricted to a nilpotent subalgebra are known as root spaces.
+-- Given roots `α` and `β` of a Lie algebra, together with elements `x` in the `α`-root space and
+-- `y` in the `β`-root space, it follows from the Leibniz identity that `⁅ x ， y ⁆` is either zero
+-- or belongs to the `α + β`-root space. Iterating this operation leads to the study of families of
+-- roots of the form `k • α + β`. Such a family is known as the `α`-chain through `β` (or sometimes,
+-- the `α`-string through `β`) and the study of the sum of the corresponding root spaces is an
+-- important technique.
 --
--- Basic definitions and properties of the above ideas are provided in this file.
+-- More generally if `α` is a root and `χ` is a weight of a representation, it is useful to study
+-- the `α`-chain through `χ`.
 --
--- ## Main definitions
+-- We provide basic definitions and results to support `α`-chain techniques in this file.
 --
---   * `LieAlgebra.root_space`
---   * `LieAlgebra.coroot_space`
---   * `LieAlgebra.root_space_weight_space_product`
---   * `LieAlgebra.root_space_product`
---   * `LieAlgebra.zero_root_subalgebra-eq_iff_is_cartan`
+-- ## Main definitions / results
+--
+-- * `LieModule.exists₂_gen_weight_space-smul-add-eq-bot`: given weights `χ₁`, `χ₂` if `χ₁ ≢ 𝟘`, we
+--   can find `p < 𝟘` and `q > 𝟘` such that the weight spaces `p • χ₁ + χ₂` and `q • χ₁ + χ₂` are
+--   both trivial.
+-- * `LieModule.gen_weight_space_chain`: given weights `χ₁`, `χ₂` together with integers `p` and
+--   `q`, this is the sum of the weight spaces `k • χ₁ + χ₂` for p < k < q.
+-- * `LieModule.trace-to_end-gen_weight_space_chain-eq-zero`: given a root `α` relative to a Cartan
+--   subalgebra `H`, there is a natural ideal `LieAlgebra.coroot_space α` in `H`. This lemma
+--   states that this ideal acts by trace-zero endomorphisms on the sum of root spaces of any
+--   `α`-chain, provided the weight spaces at the endpoints are both trivial.
+-- * `LieModule.exists_forall_mem-coroot_space-smul-add-eq-zero`: given a (potential) root
+--   `α` relative to a Cartan subalgebra `H`, if we restrict to the ideal
+--   `LieAlgebra.coroot_space α` of `H`, we may find an integral linear combination between
+--   `α` and any weight `χ` of a representation.
 
 from mathlib.Algebra.Algebra.Basic use Module-End-algebra
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Arithmetic.Int use
+    has_add as Int-has_add, has_le as Int-has_le, has_lt as Int-has_lt, has_mul as Int-has_mul,
+    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, has_sub as Int-has_sub, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.Nat use has_max as Nat-has_max
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.CharZero.Defs use CharZero
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Field-to_division_ring
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower-left, smul_comm_class_self
-from mathlib.Algebra.Group.Basic use neg-eq-zero, sub-zero
+    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring
+from mathlib.Algebra.Field.IsField use is_domain_of_semifield
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower-left, one-smul, smul_assoc, smul_comm_class_self
+from mathlib.Algebra.Group.Basic use
+    SubtractionMonoid-to_sub_neg_zero_monoid, neg-Involutive, neg-add, neg-eq-zero, neg-ne-zero
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, add-neg_cancel
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_add_cancel_monoid,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg
-from mathlib.Algebra.Group.Hom.Defs use map-add, map-neg
+    InvolutiveNeg-to_neg, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class, SubNegZeroMonoid-to_sub_neg_monoid,
+    SubtractionCommMonoid-to_subtraction_monoid, ZSMul-to_smul, nat_cast-zsmul, neg-neg, neg-zero,
+    sub-eq-add-neg
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-add, map-zero
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-monoid
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid,
-    Monoid-to_npow, NPow-to_pow, NSMul-to_smul, add-zero, pow-succ', pow-zero, succ-nsmul, zero-add,
-    zero-nsmul
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_magma, Pi-add_group
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, add_assoc, add_comm
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroupClass-to_add_comm_group
-from mathlib.Algebra.Group.Submonoid.Defs use AddSubmonoidClass-to_add_comm_monoid, zero-mem
+    AddCancelMonoid-to_add_right_cancel_monoid, AddCommMonoid-to_add_comm_semigroup,
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
+    AddMonoid-to_nsmul, AddRightCancelMonoid-to_add_right_cancel_semigroup, AddZero-to_add,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, HasUniqueDiv, Monoid-to_npow,
+    NPow-to_pow, NSMul-to_smul, add-zero, succ-nsmul', zero-add
+from mathlib.Algebra.Group.Pi.Basic use
+    Pi-add_comm_group, Pi-add_group, Pi-involutive_neg, Pi-is_right_cancel_add
+from mathlib.Algebra.Group.Pi.Torsion use Pi-insthas_unique_div_forall
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
+    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, add_assoc, add_comm,
+    add_left_inj, add_left_injᵖ
+from mathlib.Algebra.Group.Subgroup.Defs use
+    AddSubgroupClass-to_add_comm_group, AddSubgroupClass-to_add_submonoid_class
+use mathlib.Algebra.Group.Subgroup.Defs.AddSubgroupClass
+from mathlib.Algebra.Group.Submonoid.Defs use
+    AddSubmonoidClass-to_add_comm_monoid, AddSubmonoidClass-to_add_mem_class,
+    AddSubmonoidClass-to_zero_mem_class, zero-mem
 from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
 from mathlib.Algebra.GroupWithZero.Action.Defs use
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, MulActionWithZero-to_smul_with_zero, SMulZeroClass-to_smul,
-    zero-smul
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul, smul-add, smul-neg, smul-zero, zero-smul
+from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero, mul-zero
 from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieModule, LieModuleHom, LieModuleHom-add_comm_group, LieModuleHom-add_hom_class,
-    LieModuleHom-coded, LieModuleHom-fun_like, LieModuleHom-has_module, LieRing, LieRingModule,
-    LinearMap-lie_module, LinearMap-lie_ring_module, add-lie, lie-add, lie-lie, lie-smul, lie-zero,
-    lie_algebra_self_module, lie_ring_self_module, lie_skew, smul-lie, zero-lie
+    LieAlgebra, LieHom-add_hom_class, LieHom-add_monoid_hom_class, LieModule, LieRing,
+    LieRingModule, lie-add, lie-lie, lie-smul, lie-zero, ◌→ₗ⁅⁆⟨◌⟩◌
 use mathlib.Algebra.Lie.Basic.LieHom
-use mathlib.Algebra.Lie.Basic.LieModuleEquiv
 from mathlib.Algebra.Lie.CartanSubalgebra use LieSubalgebra-is_nilpotent_subtype_mem
-from mathlib.Algebra.Lie.Ideal use LieIdeal
-from mathlib.Algebra.Lie.Nilpotent use Subtype-is_nilpotent
 use mathlib.Algebra.Lie.Nilpotent.LieRing
 from mathlib.Algebra.Lie.OfAssociative use
     LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
 from mathlib.Algebra.Lie.Subalgebra use
-    LieSubalgebra, LieSubalgebra-add_subgroup_class, LieSubalgebra-coded, LieSubalgebra-has_top,
-    LieSubalgebra-lie_algebra, LieSubalgebra-lie_module, LieSubalgebra-lie_ring,
-    LieSubalgebra-lie_ring_module, LieSubalgebra-partial_order, LieSubalgebra-set_like,
-    LieSubalgebra-set_like-sort
+    LieSubalgebra, LieSubalgebra-add_subgroup_class, LieSubalgebra-coded, LieSubalgebra-lie_algebra,
+    LieSubalgebra-lie_module, LieSubalgebra-lie_ring, LieSubalgebra-lie_ring_module,
+    LieSubalgebra-set_like, LieSubalgebra-set_like-sort
 from mathlib.Algebra.Lie.Submodule use
     LieSubmodule, LieSubmodule-add_subgroup_class, LieSubmodule-coded,
-    LieSubmodule-complete_lattice, LieSubmodule-has_bot, LieSubmodule-has_max, LieSubmodule-has_min,
-    LieSubmodule-has_top, LieSubmodule-lie_module, LieSubmodule-lie_ring_module_subtype_mem,
-    LieSubmodule-partial_order, LieSubmodule-set_like, LieSubmodule-set_like-coe,
+    LieSubmodule-complete_lattice, LieSubmodule-has_bot, LieSubmodule-is_noetherian_subtype_mem,
+    LieSubmodule-is_torsion_free_subtype_mem, LieSubmodule-lie_module,
+    LieSubmodule-lie_ring_module_subtype_mem, LieSubmodule-partial_order, LieSubmodule-set_like,
     LieSubmodule-set_like-sort, LieSubmodule-smul_mem_class, LieSubmodule-sup_set
-from mathlib.Algebra.Lie.TensorProduct use TensorProduct-LieModule-lie_ring_module
-from mathlib.Algebra.Lie.Weights.Basic use
-    LieModule-Weight-coded, LieModule-Weight-fun_like-coe, LieModule-is_nilpotent_subtype_mem
+use mathlib.Algebra.Lie.Weights as Up
+from mathlib.Algebra.Lie.Weights.Basic use LieModule-Weight-coded, LieModule-Weight-fun_like-coe
 from mathlib.Algebra.Module.Defs use
-    Module, Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Semiring-to_module
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+    Module, Module-to_distrib_mul_action, Semiring-to_module, add-smul, neg-smul
 from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_comm_group, LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like,
-    LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-has_sub, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
-from mathlib.Algebra.Module.LinearMap.End use Module-End-has_one, Module-End-monoid, Module-End-ring
-use mathlib.Algebra.Module.LinearMap.End.Module
+    LinearMap-add_comm_monoid, LinearMap-add_hom_class, LinearMap-add_monoid_hom_class,
+    LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.LinearMap.End use Module-End-monoid, Module-End-ring
 from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule, Submodule-coded, Submodule-has_module, Submodule-set_like, Submodule-set_like-coe,
-    Submodule-set_like-sort, SubmoduleClass-has_module
+    Submodule-add_comm_group, Submodule-has_module, Submodule-set_like-coe,
+    SubmoduleClass-has_module
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-complete_lattice
+from mathlib.Algebra.Module.Torsion.Free use Int-is_torsion_free, smul_left_Injective
+from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
+from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
 from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_zero
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_add
+use mathlib.Algebra.Notation.Pi.Defs.Pi
+from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
+from mathlib.Algebra.Order.Group.Int use Int-is_ordered_add_monoid
+from mathlib.Algebra.Order.Group.Unbundled.Basic use neg-le-neg_iff, neg-le-neg_iffᵖ
+from mathlib.Algebra.Order.GroupWithZero.Canonical use
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class
+from mathlib.Algebra.Order.IsBotOne use zero-le, zero-lt_iff
+from mathlib.Algebra.Order.Monoid.Defs use
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedCancelAddMonoid-to_add_left_reflect_le
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use is_left_cancel_add_of_add_left_reflect_le
+from mathlib.Algebra.Order.Ring.Defs use IsStrictOrderedRing-to_is_ordered_ring
+from mathlib.Algebra.Order.ZeroLeOne use Int-zero_le_one_class
+from mathlib.Algebra.Ring.CharZero use HasUniqueDiv-of_is_cancel_mul_zero_char_zero
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_mul, Ring-to_semiring, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, distrib_of_semiring
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    HasDistribNeg-to_involutive_neg, IsDomain, IsDomain-to_is_cancel_mul_zero,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    distrib_of_semiring, mul_zero_class_of_semiring, nsmul-eq-mul
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Encode use the
+from mathlib.Algebra.Ring.Int.Defs use Int-char_zero, Int-comm_ring, Int-is_cancel_mul_zero
+from mathlib.Algebra.Ring.Pi use Pi-non_assoc_semiring
 from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Prelude.List
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Int.Interval use Int-locally_finite_order
+from mathlib.Data.Int.Order.Basic use Int-partial_order, Int-preorder
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
+from mathlib.Data.Nat.Cast.Order.Basic use nontrivial_of_char_zero
 use mathlib.Data.Set.Operations.MapsTo
 from mathlib.Instances.Parts.Ring use
-    add_groups, basics, complete_lattices, direct_sums, lie_algebras, ring_homs, subobject_classes
+    basics, cancel_orders, lie_algebras, naturals, number_modules, sets
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
 from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
-from mathlib.LinearAlgebra.TensorProduct.Defs use
-    TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_module, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-from mathlib.Order.Bounds.Basic use i_sup_of_empty', s_sup-empty
+from mathlib.LinearAlgebra.FreeModule.Pid use Module-free_of_finite_type_torsion_free'
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+use mathlib.Logic.Equiv.Basic.Involutive
+use mathlib.Order.CompleteLattice.Basic.Equiv
+from mathlib.Order.Filter.AtTopBot.Basic use Filter-at_top_ne_bot
+from mathlib.Order.Filter.AtTopBot.Defs use at_top
+from mathlib.Order.Filter.Defs use ∀ᶠ
+from mathlib.Order.Lattice.Nat use Nat-lattice
+use mathlib.Order.SupIndep.ISupIndep
 from mathlib.Prelude.Base use
-    Coded, El, El-prop, H, ap, ap₂, by_em, dec, enc, fun_ext⁻, in_all, in_and, in_eq, in_ex, in_not,
-    in_refl, is_false, obtain, obtain₂, out_and, out_eq, out_ex, refl, subst, subst⁻¹, suc, sym,
-    zero, Ω, ℕ, ∃, ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌+◌, ◌-◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, Subtype, ap, ap₂, by_em, dec, enc, fun_ext, fun_ext⁻, in_eq, in_exists, in_not, in_refl,
+    max, obtain, or_elim, out_and, out_eq, out_ex, out_not, refl, subst, suc, sym, via, witness₂, ℕ,
+    ℤ, ↔_mpr, ∃, ∃₂, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌>◌, ◌^ₙ◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteSemilatticeInf-to_partial_order,
-    False-is_empty, MapsTo, Nontrivial, Nontrivial-mere, Quotient, Set, Set-has_membership,
-    eq-top_iff, exists_pair-ne, i_sup-le, i_sup-le_iff, i_sup-pos, i_sup₂-le, inf-le_left,
-    le-i_sup₂_of_le, le-sup_left, le-sup_of_le_right, le_antisymm, le_of_eq, le_refl, le_rfl,
-    le_trans, set_of, smul_of_mul, sup-le, ⊤, ⨆∈, ◌''◌, ⨆◌
-from mathlib.RingTheory.Noetherian.Basic use is_noetherian_of_is_noetherian_ring_of_finite
-from mathlib.RingTheory.Noetherian.Defs use IsNoetherian
+    BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
+    ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_conditionally_complete_lattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderSup-to_sup_set, Finset, Finset-set_like, Finset-set_like-sort,
+    Injective, Lattice-to_semilattice_sup, Le-le-refl, MapsTo, MapsToᵖ, PartialOrder-to_preorder,
+    Preorder-to_le, SemilatticeSup-to_max, Set, bot-le, classical, classical_pred, dite-eq_left,
+    dite-eq_right, diteᶜ, eq-or-ne, i_sup, i_sup-Subtype', i_sup_congr_Prop, le-bi_sup, le-sup_left,
+    le-sup_right, le_refl, le_rfl, lt_of_le_of_ne, lt_trans, nonempty_of_inhabited, smul_of_mul, ⊥ₒ,
+    ⨆∈, ⨆◌
+from mathlib.RingTheory.Ideal.Operations use Ideal-is_torsion_free_subtype_mem_submodule
+from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing
+from mathlib.RingTheory.Noetherian.Basic use
+    Module-IsNoetherian-finite, is_noetherian_of_is_noetherian_ring_of_finite
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherian, is_noetherian_submodule'
 from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule-is_noetherian, is_simple_module
-use std.Logic.Iff
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
-mod IsConcreteLe where
-  pub from mathlib.Basic.SetLike.Basic.IsConcreteLe use le_iff
+use mathlib.RingTheory.SimpleModule.Basic.IsSimpleModule
+from mathlib.Solve.Int use int_arith
+from std.Logic use ◌≢◌
+mod Eventually where
+  pub from mathlib.Order.Filter.Basic.Eventually use and, exists
+  pub from mathlib.Order.Filter.Cofinite.Eventually use cofinite
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-add_distrib, sum-nsmul_assoc, sum_congr
+  pub from mathlib.Algebra.Module.BigOperators.Finset use sum-smul
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-pos'
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Ioo, mem-Ioo
+mod Injective where
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
+  pub from mathlib.Data.Set.Function.Injective use inj_on
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.Int use cases_on
+  pub from mathlib.Algebra.Arithmetic.IntOrder use
+      add-one-le_iff, lt-add-one_of_le, nat_cast-pos, neg-lt-zero_iff
+  unfoldable pub from mathlib.Base.Int.Int use computes
+pub mod LieAlgebra where
+  pub from mathlib.Algebra.Lie.Weights.Cartan.LieAlgebra use
+      coroot_space, lie-mem-gen_weight_space_of_mem-gen_weight_space, mem-coroot_space', root_space,
+      to_end-pow_apply_mem
+  unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad
 
-mod LieModule where
-  pub from mathlib.Algebra.Lie.Nilpotent.LieModule use iterate-to_end-mem-lower_central_series
+pub mod LieModule where
   pub from mathlib.Algebra.Lie.OfAssociative.LieModule use to_end_apply_apply
   pub from mathlib.Algebra.Lie.Weights.Basic.LieModule use
-      IsTriangularizable, Weight, comap-gen_weight_space-eq_of_Injective,
-      eq-i_sup-inf-gen_weight_space, i_sup-gen_weight_space-eq-top', is_nilpotent_subtype_mem,
-      lie-mem-max_gen_eigenspace-to_end, mem-gen_weight_space,
-      zero-gen_weight_space-eq-top_of_IsNilpotent
-  unfoldable pub from mathlib.Algebra.Lie.Abelian.LieModule use
-      max_triv_equiv, max_triv_hom, max_triv_linear_map_equiv_lie_module_hom
+      Finite-gen_weight_space-ne-bot, ISupIndep-gen_weight_space, IsTriangularizable, Weight,
+      gen_weight_space, i_sup-gen_weight_space-eq-top', trace-to_end-gen_weight_space
   unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieModule use to_end
-  unfoldable pub from mathlib.Algebra.Lie.Weights.Basic.LieModule use
-      gen_weight_space, gen_weight_space_of
-
-  pub mod IsNilpotent where
-    pub from mathlib.Algebra.Lie.Nilpotent.LieModule.IsNilpotent use nilpotent
 
   pub mod Weight where
-    pub from mathlib.Algebra.Lie.Weights.Basic.LieModule.Weight use IsNonZero, IsNonZeroᵖ, IsZero
-
-    pub mod IsZero where
-      pub from mathlib.Algebra.Lie.Weights.Basic.LieModule.Weight.IsZero use eq
-
-mod LieModuleHom where
-  pub from mathlib.Algebra.Lie.Submodule.LieModuleHom use mem-range, range
-  unfoldable pub from mathlib.Algebra.Lie.Basic.LieModuleHom use comp
-  unfoldable pub from mathlib.Algebra.Lie.Submodule.LieModuleHom use cod_restrict
+    pub from mathlib.Algebra.Lie.Weights.Basic.LieModule.Weight use
+        IsNonZero, ext, gen_weight_space-ne-bot
+    unfoldable pub from mathlib.Algebra.Lie.Weights.Basic.LieModule.Weight use IsZeroᵖ
 
 mod LieSubalgebra where
-  pub from mathlib.Algebra.Lie.CartanSubalgebra.LieSubalgebra use
-      IsCartanSubalgebra, is_nilpotent_subtype_mem, normalizer-eq_self_of_IsCartanSubalgebra
-  pub from mathlib.Algebra.Lie.Normalizer.LieSubalgebra use
-      le-normalizer, mem-normalizer_iff, normalizer
-  pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use
-      coe-incl, incl, lie_algebra, lie_module, lie_ring, lie_ring_module,
-      to_submodule-le-to_submodule, to_submodule_inj
-  pub from mathlib.Algebra.Lie.Submodule.LieSubalgebra use
-      coe-to_lie_submodule, mem-to_lie_submodule
-  unfoldable pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use incl'
-  unfoldable pub from mathlib.Algebra.Lie.Submodule.LieSubalgebra use to_lie_submodule
-
-  pub mod IsCartanSubalgebra where
-    pub from mathlib.Algebra.Lie.CartanSubalgebra.LieSubalgebra.IsCartanSubalgebra use intro
+  pub from mathlib.Algebra.Lie.CartanSubalgebra.LieSubalgebra use IsCartanSubalgebra
+  pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use coe-bracket_of_module
 
 mod LieSubmodule where
-  pub from mathlib.Algebra.Lie.Nilpotent.LieSubmodule use
-      IsNilpotent-iff_exists_self_le-ucs, ucs-le_of_normalizer-eq_self
+  pub from mathlib.Algebra.Lie.OfAssociative.LieSubmodule use
+      to_end-comp-subtype-mem, to_end-restrict-eq-to_end
   pub from mathlib.Algebra.Lie.Submodule.LieSubmodule use
-      add_subgroup_class, coe-add, coe-smul, comap, i_sup_induction', lie_module,
-      lie_ring_module_subtype_mem, mem-bot, mem-i_inf, mem-i_sup_of_mem, restr, smul_mem_class,
-      to_submodule-le-to_submodule, to_submodule_inj, zero-mem
-  unfoldable pub from mathlib.Algebra.Lie.Submodule.LieSubmodule use incl
+      ISupIndep-to_submodule, Nontrivial-iff_ne-bot, coe-bracket, coe-smul, i_sup-to_submodule,
+      i_sup_induction', lie-mem, mem-bot, mem-top
 
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use coe-comp, ext, has_module, map-smul
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂
+  pub from mathlib.Algebra.DirectSum.LinearMap.LinearMap use
+      trace-eq-sum-trace-restrict_of_eq-bi_sup
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      ext, map-add, map-smul, map-zero, sub_apply
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use restrict
+  pub from mathlib.LinearAlgebra.Trace.LinearMap use trace, trace-lie
 
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+mod Module where
+  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
+  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
+
+  pub mod End where
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use mul_apply, pow-map-zero_of_le
+
+    pub mod IsNilpotent where
+      pub from mathlib.RingTheory.Finiteness.Nilpotent.Module.End.IsNilpotent use iff_of_Finite
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use lt-succ_iff, succ-pred-eq_of_pos
+  pub from mathlib.Algebra.CharZero.Defs.Nat use cast_inj
+  pub from mathlib.Algebra.Module.NatInt.Nat use cast-smul-eq-nsmul
+  pub from mathlib.Base.Nat.Nat use pred
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-leᵖ
+  pub from mathlib.Data.Nat.Find.Nat use find, find-min, find_spec
+  pub from mathlib.Order.Filter.Cofinite.Nat use Eventually-pos, cofinite-eq-at_top
+
+mod Ring where
+  pub from mathlib.Algebra.Ring.Commute.Ring use lie_def
+  pub from mathlib.Algebra.Ring.Defs.Ring use to_non_assoc_ring
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use image-neg-eq-neg
+  pub from mathlib.Algebra.Order.Group.Pointwise.Interval.Set use neg-Ioo
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioo, mem-Ioo
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use image_iff, subset
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add-mem
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use mem-map
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use map-span
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
-      span, span_induction, span_induction-mem-span
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-
-mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use add_comm_group
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use has_module, induction_on
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      lift, lift-equiv, lift_add_hom, lift_aux, uncurry
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use tmul
-
-  pub mod LieModule where
-    pub from mathlib.Algebra.Lie.TensorProduct.TensorProduct.LieModule use lie_ring_module
-    unfoldable pub from mathlib.Algebra.Lie.TensorProduct.TensorProduct.LieModule use lift, lift_lie
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use set_like-sort
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span_induction
 
 mod Root where
-  pub from mathlib.Algebra.Lie.Ideal use LieIdeal
+  pub from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent
 
-pub mod LieAlgebra where
+pub mod LieModule where
+  pub Eventually-gen_weight_space-smul-add-eq-bot {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ (χ₁ χ₂ : L → R) ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄ (hχ₁ : χ₁ ≢ 𝟘)
+      → ∀ᶠ at_top λ (k : ℕ). gen_weight_space M (k • χ₁ + χ₂) ≡ᵖ ⊥ₒ
+  unfolding Set ◌∈ᵖ◌
+  Eventually-gen_weight_space-smul-add-eq-bot {R} {L} M χ₁ χ₂ hχ₁ =
+      let this : Injective λ (k : ℕ). k • χ₁ + χ₂ = Injective.fold λ k l hkl. Nat.cast_inj.0 (
+        Injective.unfold (smul_left_Injective ℤ hχ₁) (ℕ↑ k) (ℕ↑ l)
+          (via hkl (simp (nat_cast-zsmul {G = L → R} _, add_left_injᵖ {G = L → R} _)))) in
+      rw (← Nat.cofinite-eq-at_top) (
+        Eventually.cofinite.1 (
+          (Set.Finite.image_iff (Injective.inj_on this)).0 (
+            Set.Finite.subset (Finite-gen_weight_space-ne-bot R L M)
+              (simp (nsmul-eq-mul {α = L → R} _, Set.image-subset_iff) (Std.le_refl _)))))
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ where
+    pub exists_gen_weight_space-smul-add-eq-bot :
+        (χ₁ χ₂ : L → R) ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄ ⦃tfRM : Module.IsTorsionFree R M⦄
+        ⦃noeRM : IsNoetherian R M⦄ (hχ₁ : χ₁ ≢ 𝟘)
+        → ∃ λ (k : ℕ). k > 0 × gen_weight_space M (k • χ₁ + χ₂) ≡ ⊥ₒ
+    exists_gen_weight_space-smul-add-eq-bot χ₁ χ₂ hχ₁ =
+        ∥∥₁_map
+          (Eventually.exists (
+            Eventually.and Nat.Eventually-pos
+              (Eventually-gen_weight_space-smul-add-eq-bot M χ₁ χ₂ hχ₁)))
+          λ (k, h). (k, ((out_and h).0, out_eq (out_and h).1))
+
+    pub exists₂_gen_weight_space-smul-add-eq-bot :
+        (χ₁ χ₂ : L → R) ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄ ⦃tfRM : Module.IsTorsionFree R M⦄
+        ⦃noeRM : IsNoetherian R M⦄ (hχ₁ : χ₁ ≢ 𝟘)
+        → ∃ λ (p : ℤ).
+          p < 𝟘
+          × ∃ λ (q : ℤ).
+            q > 𝟘 × (gen_weight_space M (p • χ₁ + χ₂) ≡ ⊥ₒ × gen_weight_space M (q • χ₁ + χ₂) ≡ ⊥ₒ)
+    exists₂_gen_weight_space-smul-add-eq-bot χ₁ χ₂ hχ₁ =
+        obtain (exists_gen_weight_space-smul-add-eq-bot χ₁ χ₂ hχ₁) λ q (hq₀, hq).
+          obtain (exists_gen_weight_space-smul-add-eq-bot (- χ₁) χ₂ (neg-ne-zero.1 hχ₁))
+            λ p (hp₀, hp). ∣ (- ↑ℤ p, (simp (Int.neg-lt-zero_iff, Int.nat_cast-pos) hp₀,
+              ∣ (↑ℤ q, (Int.nat_cast-pos.1 hq₀,
+                (rw (neg-smul (↑ℤ p) χ₁, ← smul-neg (↑ℤ p) χ₁, nat_cast-zsmul (- χ₁) p) hp,
+                rw (nat_cast-zsmul χ₁ q) hq))) ∣₁)) ∣₁
+
+    -- Given two (potential) weights `χ₁` and `χ₂` together with integers `p` and `q`, it is often
+    -- useful to study the sum of weight spaces associated to the family of weights `k • χ₁ + χ₂`
+    -- for p < k < q.
+    unfoldable pub gen_weight_space_chain : (χ₁ χ₂ : L → R) (p q : ℤ) → LieSubmodule R L M
+    gen_weight_space_chain χ₁ χ₂ p q = ⨆∈ (Set.Ioo p q) λ (k : ℤ). gen_weight_space M (k • χ₁ + χ₂)
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ (χ₁ χ₂ : L → R) (p q : ℤ) where
+    pub gen_weight_space_chain_def :
+        gen_weight_space_chain M χ₁ χ₂ p q
+        ≡ ⨆∈ (Set.Ioo p q) λ (k : ℤ). gen_weight_space M (k • χ₁ + χ₂)
+    unfolding gen_weight_space_chain i_sup
+    gen_weight_space_chain_def = refl
+
+    pub gen_weight_space_chain_def' :
+        gen_weight_space_chain M χ₁ χ₂ p q
+        ≡ ⨆∈ (Finset.Ioo p q) λ (k : ℤ). gen_weight_space M (k • χ₁ + χ₂)
+    unfolding gen_weight_space_chain
+    gen_weight_space_chain_def' = ap i_sup (
+        fun_ext λ k.
+          i_sup_congr_Prop
+            (λ h. Finset.mem-Ioo.1 (Set.mem-Ioo.0 h), λ h. Set.mem-Ioo.1 (Finset.mem-Ioo.0 h))
+            λ _. refl)
+
+    pub gen_weight_space_chain-neg :
+        gen_weight_space_chain M (- χ₁) χ₂ (- q) (- p) ≡ gen_weight_space_chain M χ₁ χ₂ p q
+    unfolding DFunLike.coe Involutive.to_perm gen_weight_space_chain
+    gen_weight_space_chain-neg =
+        ap₂ ⨆∈ (sym (Set.image-neg-eq-neg ∙ Set.neg-Ioo p q))
+          (fun_ext λ k. ap (λ c. gen_weight_space M (c + χ₂)) (smul-neg k χ₁ ∙ sym (neg-smul k χ₁)))
+        ∙ Equiv.bi_sup-comp (Involutive.to_perm -◌ neg-Involutive) (Set.Ioo p q)
+
+    pub gen_weight_space-le-gen_weight_space_chain : {k : ℤ} (hk : k ∈ Set.Ioo p q)
+        → gen_weight_space M (k • χ₁ + χ₂) ≤ gen_weight_space_chain M χ₁ χ₂ p q
+    unfolding gen_weight_space_chain
+    gen_weight_space-le-gen_weight_space_chain hk =
+        le-bi_sup (λ i. gen_weight_space M (i • χ₁ + χ₂)) hk
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ where
+    pub lie-mem-gen_weight_space_chain_of_gen_weight_space-eq-bot_right :
+        {H : LieSubalgebra R L} (α χ : ↥ H → R) (p q : ℤ) ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄
+        (hq : gen_weight_space M (q • α + χ) ≡ ⊥ₒ) {x : L} (hx : x ∈ LieAlgebra.root_space H α)
+        {y : M} (hy : y ∈ gen_weight_space_chain M α χ p q)
+        → ⁅ x ， y ⁆ ∈ gen_weight_space_chain M α χ p q
+    unfolding gen_weight_space_chain ◌≤ᵖ◌
+    lie-mem-gen_weight_space_chain_of_gen_weight_space-eq-bot_right {H} α χ p q hq {x} hx {y} hy =
+        LieSubmodule.i_sup_induction'
+          (λ (k : Subtype {α = ℤ} λ k. k ∈ᵖ Set.Ioo p q). gen_weight_space M (k.0 • α + χ)) go
+          (subst (λ w. w ∈ gen_weight_space_chain M α χ p q) (sym (lie-zero x))
+            (zero-mem (gen_weight_space_chain M α χ p q)))
+          (λ a b _ _ ha hb.
+            subst (λ w. w ∈ gen_weight_space_chain M α χ p q) (sym (lie-add x a b)) (add-mem ha hb))
+          (subst (λ N. y ∈ N) i_sup-Subtype' hy)
+      where
+        go : (k : Subtype {α = ℤ} λ k. k ∈ᵖ Set.Ioo p q) (z : M)
+            → z ∈ gen_weight_space M (k.0 • α + χ)
+            → ⁅ x ， z ⁆ ∈ gen_weight_space_chain M α χ p q
+        go k z hz =
+            let e : α + (k.0 • α + χ) ≡ (k.0 + # 1) • α + χ = sym (
+              ap (◌+ χ)
+                (add-smul k.0 (# 1) α ∙ ap (k.0 • α +◌) (one-smul ℤ α) ∙ add_comm (k.0 • α) α)
+              ∙ add_assoc α (k.0 • α) χ) in
+            let h1 =
+              subst (λ c. ⁅ x ， z ⁆ ∈ gen_weight_space M c) e
+                (LieAlgebra.lie-mem-gen_weight_space_of_mem-gen_weight_space hx hz) in
+            let hle : gen_weight_space M ((k.0 + # 1) • α + χ) ≤ gen_weight_space_chain M α χ p q =
+              or_elim (eq-or-ne (k.0 + # 1) q)
+                (λ e'.
+                  subst (λ c. gen_weight_space M (c • α + χ) ≤ gen_weight_space_chain M α χ p q)
+                    (sym e')
+                    (subst (λ N. N ≤ gen_weight_space_chain M α χ p q) (sym hq)
+                      (bot-le {α = LieSubmodule R (↥ H) M})))
+                λ n.
+                  let hk = Set.mem-Ioo.0 k.1 in
+                  le-bi_sup (λ k. gen_weight_space M (k • α + χ))
+                    (Set.mem-Ioo.1 (lt_trans hk.0 (Int.lt-add-one_of_le (le_refl k.0)),
+                      lt_of_le_of_ne (Int.add-one-le_iff.1 hk.1) n)) in
+            hle ⬝ _ ⬝ h1
+
+    pub lie-mem-gen_weight_space_chain_of_gen_weight_space-eq-bot_left :
+        {H : LieSubalgebra R L} (α χ : ↥ H → R) (p q : ℤ) ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄
+        (hp : gen_weight_space M (p • α + χ) ≡ ⊥ₒ) {x : L} (hx : x ∈ LieAlgebra.root_space H (- α))
+        {y : M} (hy : y ∈ gen_weight_space_chain M α χ p q)
+        → ⁅ x ， y ⁆ ∈ gen_weight_space_chain M α χ p q
+    lie-mem-gen_weight_space_chain_of_gen_weight_space-eq-bot_left α χ p q hp hx hy =
+        let hp' : gen_weight_space M (- p • - α + χ) ≡ ⊥ₒ =
+          rw (smul-neg (- p) α, neg-smul p α, neg-neg (p • α)) hp in
+        rw (← gen_weight_space_chain-neg) (
+          lie-mem-gen_weight_space_chain_of_gen_weight_space-eq-bot_right (- α) χ (- q) (- p) hp' hx
+            (rw (← gen_weight_space_chain-neg) at hy))
+
+  pub trace-to_end-gen_weight_space_chain-eq-zero {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
+      ⦃algRL : LieAlgebra R L⦄ (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      {H : LieSubalgebra R L} (α χ : ↥ H → R) (p q : ℤ) ⦃noeRL : IsNoetherian R L⦄
+      ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄ (hp : gen_weight_space M (p • α + χ) ≡ ⊥ₒ)
+      (hq : gen_weight_space M (q • α + χ) ≡ ⊥ₒ) {x : ↥ H} (hx : x ∈ LieAlgebra.coroot_space α)
+      → ⟦ LinearMap.trace R (↥ (gen_weight_space_chain M α χ p q)) ⟧
+          (⟦ to_end R (↥ H) (↥ (gen_weight_space_chain M α χ p q)) ⟧ x)
+        ≡ 𝟘
+  trace-to_end-gen_weight_space_chain-eq-zero {R} {L} ⦃rR⦄ M {H} α χ p q hp hq hx =
+      Submodule.span_induction {p = λ u _. ⟦ T ⟧ (⟦ E ⟧ u) ≡ 𝟘}
+        (λ u hu.
+          obtain (unfold Set ◌∈ᵖ◌ in out_ex hu)
+            λ y h1. obtain (out_ex (h1 ⬝₁)) λ z h2. mc u y z (h1 ⬝₀) (h2 ⬝₀) (out_eq (h2 ⬝₁)))
+        (t (map-zero E) ∙ LinearMap.map-zero T)
+        (λ a b _ _ ha hb. t (map-add E a b) ∙ LinearMap.map-add T _ _ ∙ ap₂ ◌+◌ ha hb ∙ add-zero 𝟘)
+        (λ r a _ ha.
+          let c = fun_ext⁻ (LieHom.coe-to_linear_map E) in
+          t (sym (c (r • a)) ∙ LinearMap.map-smul E.to_linear_map r a ∙ ap (r •◌) (c a))
+          ∙ LinearMap.map-smul T r _
+          ∙ ap (r •◌) ha
+          ∙ mul-zero r)
+        ((LieAlgebra.mem-coroot_space' α).0 hx)
+    where
+      N : LieSubmodule R (↥ H) M
+      N = gen_weight_space_chain M α χ p q
+
+      T : Module.End R (↥ N) →ₗ⟨ R ⟩ R
+      T = LinearMap.trace R (↥ N)
+
+      E : ↥ H →ₗ⁅⁆⟨ R ⟩ Module.End R (↥ N)
+      E = to_end R (↥ H) (↥ N)
+
+      t : {e e' : Module.End R (↥ N)} → e ≡ e' → ⟦ T ⟧ e ≡ ⟦ T ⟧ e'
+      t h = ap (λ e. ⟦ T ⟧ e) h
+
+      pr : {a b : ↥ N} → a ≡ b → a.0 ≡ b.0
+      pr h = ap (λ v. v.0) h
+
+      mk : (w : L) → ((m : ↥ N) → ⁅ w ， m.0 ⁆ ∈ N) → Module.End R (↥ N)
+      mk w h = record {
+        to_add_hom = record {
+          to_fun = λ m. (⁅ w ， m.0 ⁆, h m);
+          map_add'' = λ a b. in_eq (Subtype.ext (lie-add w a.0 b.0));
+        };
+        map_smul'' = in_all₂ λ r m. in_eq (Subtype.ext (
+              ap (λ v. ⁅ w ， v ⁆) (LieSubmodule.coe-smul N r m)
+              ∙ lie-smul r w m.0
+              ∙ ap (◌• ⁅ w ， m.0 ⁆) (sym (RingHom.id_apply r))
+              ∙ sym (LieSubmodule.coe-smul N (⟦ RingHom.id R ⟧ r) (⁅ w ， m.0 ⁆, h m))));
+      }
+
+      mc : (u : ↥ H) (y z : L)
+          → y ∈ LieAlgebra.root_space H α
+          → z ∈ LieAlgebra.root_space H (- α)
+          → ⁅ y ， z ⁆ ≡ u.0
+          → ⟦ T ⟧ (⟦ E ⟧ u) ≡ 𝟘
+      mc u y z hy hz hyz =
+          let f = mk y λ m.
+            lie-mem-gen_weight_space_chain_of_gen_weight_space-eq-bot_right M α χ p q hq hy m.1 in
+          let g = mk z λ m.
+            lie-mem-gen_weight_space_chain_of_gen_weight_space-eq-bot_left M α χ p q hp hz m.1 in
+          t (
+            LinearMap.ext (λ m. Subtype.ext (
+              pr (to_end_apply_apply _ _ _ u m)
+              ∙ LieSubmodule.coe-bracket _ u m
+              ∙ LieSubalgebra.coe-bracket_of_module H u m.0
+              ∙ ap (λ w. ⁅ w ， m.0 ⁆) (sym hyz)
+              ∙ lie-lie y z m.0
+              ∙ sym (
+                  pr (LinearMap.sub_apply (f * g) (g * f) m)
+                  ∙ AddSubgroupClass.coe-sub {S = LieSubmodule R (↥ H) M} (⟦ f * g ⟧ m)
+                      (⟦ g * f ⟧ m)
+                  ∙ ap₂ (◌-◌ ⦃i = mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid-to_sub⦄)
+                      (pr (Module.End.mul_apply f g m)) (pr (Module.End.mul_apply g f m))
+                  ∙ unfold DFunLike.coe in refl)))
+            ∙ sym (
+                Ring.lie_def
+                  ⦃rR = mathlib.Algebra.Ring.Defs.NonAssocRing-to_non_unital_non_assoc_ring
+                    ⦃i = Ring.to_non_assoc_ring⦄⦄
+                  f g))
+          ∙ LinearMap.trace-lie f g
+
   mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
       ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ where
-    -- Given a nilpotent Lie subalgebra `H ⊆ L`, the root space of a map `χ : H → R` is the weight
-    -- space of `L` regarded as a module of `H` via the adjoint action.
-    abbrev pub root_space :
-        (H : LieSubalgebra R L) ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ (χ : ↥ H → R)
-        → LieSubmodule R (↥ H) L
-    root_space H χ = LieModule.gen_weight_space L χ
-
-    pub zero-root_space-eq-top_of_IsNilpotent : ⦃nilL : LieRing.IsNilpotent L⦄ → root_space ⊤ 𝟘 ≡ ⊤
-    zero-root_space-eq-top_of_IsNilpotent = LieModule.zero-gen_weight_space-eq-top_of_IsNilpotent _
-
-    pub root_space-comap-eq-gen_weight_space :
-        (H : LieSubalgebra R L) ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ (χ : ↥ H → R)
-        → LieSubmodule.comap (LieSubalgebra.incl' H) (root_space H χ)
-          ≡ LieModule.gen_weight_space (↥ H) χ
-    unfolding DFunLike.coe LieSubalgebra.incl'
-    root_space-comap-eq-gen_weight_space H χ =
-        LieModule.comap-gen_weight_space-eq_of_Injective ⦃rL = _⦄ ⦃algRL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄
-          ⦃modLM = _⦄ ⦃lmR = _⦄ ⦃nilL = _⦄ ⦃modRM₂ = _⦄ ⦃modLM₂ = LieSubalgebra.lie_ring_module H⦄
-          ⦃lmR' = _⦄ Subtype.coe-Injective
-
-    pub lie-mem-gen_weight_space_of_mem-gen_weight_space {μ} :
-        {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ {H : LieSubalgebra R L}
-        ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ {χ₁ χ₂ : ↥ H → R} {x : L} {m : M}
-        (hx : x ∈ root_space H χ₁) (hm : m ∈ LieModule.gen_weight_space M χ₂)
-        → ⁅ x ， m ⁆ ∈ LieModule.gen_weight_space M (χ₁ + χ₂)
-    unfolding DFunLike.coe LieModule.gen_weight_space LieModule.gen_weight_space_of LieModule.to_end
-        SetLike.coe ◌∈ᵖ◌
-    lie-mem-gen_weight_space_of_mem-gen_weight_space {M} {H} ⦃nilLH⦄ {χ₁} {χ₂} {x} hx hm =
-        let a = LieSubalgebra.lie_algebra R L H in
-        let l = LieSubalgebra.lie_ring_module H in
-        let k = LieSubalgebra.lie_module H in
-        let k' = LieSubalgebra.lie_module H in
-        (LieSubmodule.mem-i_inf ⦃rL = _⦄ ⦃modLM = _⦄ λ (y : ↥ H).
-            LieModule.gen_weight_space_of M ⦃rL = _⦄ ⦃algRL = _⦄ ⦃modLM = _⦄ ⦃lmR = k'⦄
-              ⦃nilL = nilLH⦄ ((χ₁ + χ₂) y) y).1
-          λ y. dec (
-            LieModule.lie-mem-max_gen_eigenspace-to_end {y = x}
-              (dec (
-                (LieSubmodule.mem-i_inf ⦃rL = _⦄ ⦃modLM = _⦄ λ (z : ↥ H).
-                    LieModule.gen_weight_space_of L ⦃rL = _⦄ ⦃algRL = a⦄ ⦃modLM = l⦄ ⦃lmR = k⦄
-                      ⦃nilL = nilLH⦄ (χ₁ z) z).0
-                  hx y))
-              (dec (
-                (LieSubmodule.mem-i_inf ⦃rL = _⦄ ⦃modLM = _⦄ λ (z : ↥ H).
-                    LieModule.gen_weight_space_of M ⦃rL = _⦄ ⦃algRL = _⦄ ⦃modLM = _⦄ ⦃lmR = k'⦄
-                      ⦃nilL = nilLH⦄ (χ₂ z) z).0
-                  hm y)))
-
-  pub to_end-pow_apply_mem {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
-      {H : LieSubalgebra R L} ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ {χ₁ χ₂ : ↥ H → R} {x : L} {m : M}
-      (hx : x ∈ root_space H χ₁) (hm : m ∈ LieModule.gen_weight_space M χ₂) (n : ℕ)
-      → ⟦ ⟦ LieModule.to_end R L M ⟧ x ^ n ⟧ m ∈ LieModule.gen_weight_space M (n • χ₁ + χ₂)
-  unfolding DFunLike.coe
-  to_end-pow_apply_mem {R} {L} {M} {χ₁} {χ₂} {x} hx hm zero =
-      rw (pow-zero (⟦ LieModule.to_end R L M ⟧ x), zero-nsmul χ₁, zero-add χ₂) hm
-  to_end-pow_apply_mem {R} {L} {M} {χ₁} {χ₂} {x} {m} hx hm (suc n) =
-      let e1 : suc n • χ₁ + χ₂ ≡ χ₁ + (n • χ₁ + χ₂) =
-        rw (succ-nsmul χ₁ n, add_comm (n • χ₁) χ₁, add_assoc χ₁ (n • χ₁) χ₂) refl in
-      let e2 : ⟦ ⟦ LieModule.to_end R L M ⟧ x ^ suc n ⟧ m
-          ≡ ⁅ x ， ⟦ ⟦ LieModule.to_end R L M ⟧ x ^ n ⟧ m ⁆ =
-        ap (λ f. ⟦ f ⟧ m) (pow-succ' (⟦ LieModule.to_end R L M ⟧ x) n)
-        ∙ LieModule.to_end_apply_apply R L M x (⟦ ⟦ LieModule.to_end R L M ⟧ x ^ n ⟧ m) in
-      rw (e2, e1)
-        (lie-mem-gen_weight_space_of_mem-gen_weight_space hx (to_end-pow_apply_mem hx hm n))
-
-  pub mem-bi_sup-gen_weight_space_of {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
-      {H : LieSubalgebra R L} ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ {s : Set (↥ H → R)}
-      (hs : (χ₁ : ↥ H → R) → χ₁ ∈ s → (χ₂ : ↥ H → R) → χ₂ ∈ s → χ₁ + χ₂ ∈ s) {x : L} {m : M}
-      (hx : x ∈ ⨆∈ s (root_space H))
-      (hm : m ∈ ⨆∈ s (LieModule.gen_weight_space {R = R} {L = ↥ H} M))
-      → ⁅ x ， m ⁆ ∈ ⨆∈ s (LieModule.gen_weight_space {R = R} {L = ↥ H} M)
-  mem-bi_sup-gen_weight_space_of {R} {L} {M} {H} {s} hs {x} {m} hx hm =
-      let P : (↥ H → R) → LieSubmodule R (↥ H) M =
-        λ χ. ⨆ λ (_ : El (χ ∈ᵖ s)). LieModule.gen_weight_space {R = R} {L = ↥ H} M χ in
-      let T : LieSubmodule R (↥ H) M = ⨆ P in
-      dec (
-        LieSubmodule.i_sup_induction' (λ χ. ⨆ λ (_ : El (χ ∈ᵖ s)). root_space H χ)
-          {motive = λ x _. El (⁅ x ， m ⁆ ∈ᵖ T)}
-          (λ χ₁ u' hu.
-            by_em (χ₁ ∈ s)
-              (λ h₁.
-                let hu' = subst (λ N. u' ∈ N) (i_sup-pos {α = LieSubmodule R (↥ H) L} h₁) hu in
-                LieSubmodule.i_sup_induction' P {motive = λ n _. El (⁅ u' ， n ⁆ ∈ᵖ T)}
-                  (λ χ₂ v' hv.
-                    by_em (χ₂ ∈ s)
-                      (λ h₂. LieSubmodule.mem-i_sup_of_mem {N = P} (χ₁ + χ₂) (
-                        subst (λ N. ⁅ u' ， v' ⁆ ∈ N)
-                          (sym (i_sup-pos {α = LieSubmodule R (↥ H) M} (hs χ₁ h₁ χ₂ h₂)))
-                          (lie-mem-gen_weight_space_of_mem-gen_weight_space {H = H} hu'
-                            (subst (λ N. v' ∈ N) (i_sup-pos {α = LieSubmodule R (↥ H) M} h₂) hv))))
-                      λ h₂.
-                        subst (λ y. ⁅ u' ， y ⁆ ∈ T)
-                          (sym (
-                            simp (is_false h₂, i_sup_of_empty',
-                                the (s_sup-empty {α = LieSubmodule R (↥ H) M}),
-                                LieSubmodule.mem-bot)
-                              at hv))
-                          (subst (λ y. y ∈ T) (sym (lie-zero {M = M} u')) (zero-mem T)))
-                  (subst (λ y. y ∈ T) (sym (lie-zero {M = M} u')) (zero-mem T))
-                  (λ a b _ _ p q.
-                    subst (λ y. y ∈ T) (sym (lie-add u' a b))
-                      (add-mem {s = T} {a = ⁅ u' ， a ⁆} {b = ⁅ u' ， b ⁆} (dec p) (dec q)))
-                  hm)
-              λ h₁.
-                subst (λ y. ⁅ y ， m ⁆ ∈ T)
-                  (sym (
-                    simp (is_false h₁, i_sup_of_empty',
-                        the (s_sup-empty {α = LieSubmodule R (↥ H) L}), LieSubmodule.mem-bot)
-                      at hu))
-                  (subst (λ y. y ∈ T) (sym (zero-lie {L = L} m)) (zero-mem T)))
-          (subst (λ y. y ∈ T) (sym (zero-lie {L = L} m)) (zero-mem T))
-          (λ a b _ _ p q.
-            subst (λ y. y ∈ T) (sym (add-lie a b m))
-              (add-mem {s = T} {a = ⁅ a ， m ⁆} {b = ⁅ b ， m ⁆} (dec p) (dec q)))
-          hx)
-
-  -- Auxiliary definition for `LieAlgebra.root_space_weight_space_product`.
-  unfoldable pub root_space_weight_space_product_aux {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L) ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄
-      (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ {χ₁ χ₂ χ₃ : ↥ H → R} (hχ : χ₁ + χ₂ ≐ χ₃)
-      → ↥ (root_space H χ₁)
-        →ₗ⟨ R ⟩ ↥ (LieModule.gen_weight_space M χ₂)
-        →ₗ⟨ R ⟩ ↥ (LieModule.gen_weight_space M χ₃)
-  unfolding DFunLike.coe
-  root_space_weight_space_product_aux R L H M {χ₁} {χ₂} {χ₃} hχ = record {
-    to_add_hom = record {
-      to_fun = λ x. record {
-        to_add_hom = record {
-          to_fun = λ m. (⁅ x.0 ， m.0 ⁆,
-              subst (λ χ. ⁅ x.0 ， m.0 ⁆ ∈ LieModule.gen_weight_space M χ) (out_eq hχ)
-                (lie-mem-gen_weight_space_of_mem-gen_weight_space x.1 m.1));
-          map_add'' = λ m n. in_eq (Subtype.ext (
-                rw (LieSubmodule.coe-add {R = R} {L = ↥ H} {M = M},
-                    LieSubmodule.coe-add {R = R} {L = ↥ H} {M = M}, lie-add {L = L} {M = M})
-                  refl));
-        };
-        map_smul'' = in_all λ t. in_all λ m. in_eq (Subtype.ext (
-              rw (RingHom.id_apply {α = R} t, LieSubmodule.coe-smul {R = R} {L = ↥ H} {M = M},
-                  LieSubmodule.coe-smul {R = R} {L = ↥ H} {M = M}, lie-smul {R = R} {L = L} {M = M})
-                refl));
-      };
-      map_add'' =
-          λ x y. in_eq (LinearMap.ext λ m. Subtype.ext (simp (LieSubmodule.coe-add, add-lie) refl));
-    };
-    map_smul'' = in_all λ t. in_all λ x.
-        in_eq
-          (LinearMap.ext λ m. Subtype.ext (rw (RingHom.id_apply {α = R} t) (smul-lie t x.0 m.0)));
-  }
-
-  -- Given a nilpotent Lie subalgebra `H ⊆ L` together with `χ₁ χ₂ : H → R`, there is a natural
-  -- `R`-bilinear product of root vectors and weight vectors, compatible with the actions of `H`.
-  unfoldable pub root_space_weight_space_product {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L) ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄
-      (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ (χ₁ χ₂ χ₃ : ↥ H → R) (hχ : χ₁ + χ₂ ≐ χ₃)
-      → LieModuleHom R
-          (↥ H)
-          (↥ (root_space H χ₁) ⊗⟨ R ⟩ ↥ (LieModule.gen_weight_space M χ₂))
-          (↥ (LieModule.gen_weight_space M χ₃))
-  unfolding DFunLike.coe root_space_weight_space_product_aux
-  root_space_weight_space_product R L H M χ₁ χ₂ χ₃ hχ =
-      ⟦ TensorProduct.LieModule.lift_lie R (↥ H) (↥ (root_space H χ₁))
-          (↥ (LieModule.gen_weight_space M χ₂)) (↥ (LieModule.gen_weight_space M χ₃)) ⟧
-        record {
-          to_linear_map = root_space_weight_space_product_aux R L H M {χ₂ = χ₂} hχ;
-          map_lie'' = in_all₂ λ a b. in_eq (LinearMap.ext λ m. Subtype.ext (lie-lie a.0 b.0 m.0));
-        }
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L)
-      ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ where
-    pub coe-root_space_weight_space_product-tmul {μ} :
-        (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ (χ₁ χ₂ χ₃ : ↥ H → R) (hχ : χ₁ + χ₂ ≐ χ₃)
-        (x : ↥ (root_space H χ₁)) (m : ↥ (LieModule.gen_weight_space M χ₂))
-        → (⟦ root_space_weight_space_product R L H M χ₁ χ₂ χ₃ hχ ⟧ (x ⊗ₜ⟨ R ⟩ m)).0 ≡ ⁅ x.0 ， m.0 ⁆
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
-        FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
-        root_space_weight_space_product root_space_weight_space_product_aux
-        LieModule.gen_weight_space LieModule.max_triv_equiv LieModule.max_triv_hom
-        LieModule.max_triv_linear_map_equiv_lie_module_hom LieModuleEquiv.to_linear_equiv
-        LinearEquiv.trans LinearMap.flip LinearMap.mk₂ LinearMap.to_add_monoid_hom
-        LinearMap.to_add_monoid_hom' List.foldl Quotient Quotient.lift_on' Quotient.mk
-        TensorProduct.LieModule.lift TensorProduct.LieModule.lift_lie TensorProduct.lift
-        TensorProduct.lift-equiv TensorProduct.lift_add_hom TensorProduct.lift_aux
-        TensorProduct.tmul TensorProduct.uncurry
-    coe-root_space_weight_space_product-tmul M χ₁ χ₂ χ₃ hχ x m = refl
-
-    pub MapsTo-to_end-gen_weight_space-add_of_mem-root_space {μ} :
-        (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ (α χ : ↥ H → R) {x : L}
-        (hx : x ∈ root_space H α)
-        → MapsTo
-            ⟦ ⟦ LieModule.to_end R L M ⟧ x ⟧
-            ⟦ LieModule.gen_weight_space M χ ⟧
-            ⟦ LieModule.gen_weight_space M (α + χ) ⟧
-    unfolding SetLike.coe ◌∈ᵖ◌
-    MapsTo-to_end-gen_weight_space-add_of_mem-root_space M α χ hx = MapsTo.fold λ m hm.
-        rw (← LieModule.to_end_apply_apply R L M) at
-          (lie-mem-gen_weight_space_of_mem-gen_weight_space ⦃nilLH = _⦄ hx hm)
-
-    -- Given a nilpotent Lie subalgebra `H ⊆ L` together with `χ₁ χ₂ : H → R`, there is a natural
-    -- `R`-bilinear product of root vectors, compatible with the actions of `H`.
-    unfoldable pub root_space_product : (χ₁ χ₂ χ₃ : ↥ H → R) (hχ : χ₁ + χ₂ ≐ χ₃)
-        → LieModuleHom R
-            (↥ H)
-            (↥ (root_space H χ₁) ⊗⟨ R ⟩ ↥ (root_space H χ₂))
-            (↥ (root_space H χ₃))
-    root_space_product χ₁ χ₂ χ₃ hχ = root_space_weight_space_product R L H L χ₁ χ₂ χ₃ hχ
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L)
-      ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ where
-    pub root_space_product_def : root_space_product R L H ≡ root_space_weight_space_product R L H L
-    unfolding root_space_product root_space_weight_space_product
-    root_space_product_def = refl
-
-    pub root_space_product-tmul :
-        (χ₁ χ₂ χ₃ : ↥ H → R) (hχ : χ₁ + χ₂ ≐ χ₃) (x : ↥ (root_space H χ₁)) (y : ↥ (root_space H χ₂))
-        → (⟦ root_space_product R L H χ₁ χ₂ χ₃ hχ ⟧ (x ⊗ₜ⟨ R ⟩ y)).0 ≡ ⁅ x.0 ， y.0 ⁆
-    unfolding root_space_product
-    root_space_product-tmul χ₁ χ₂ χ₃ hχ x y =
-        coe-root_space_weight_space_product-tmul R L H L χ₁ χ₂ χ₃ hχ x y
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L)
-      ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ where
-    pub zero_root_subalgebra-lie-mem' : (x y : L)
-        → x ∈ (root_space H 𝟘).carrier
-        → y ∈ (root_space H 𝟘).carrier
-        → ⁅ x ， y ⁆ ∈ (root_space H 𝟘).carrier
-    zero_root_subalgebra-lie-mem' x y hx hy =
-        let this : (⟦ root_space_product R L H 𝟘 𝟘 𝟘 (in_eq (add-zero 𝟘)) ⟧
-              ((x, unfold SetLike.coe ◌∈ᵖ◌ in hx) ⊗ₜ⟨ R ⟩ (y, unfold SetLike.coe ◌∈ᵖ◌ in hy))).0
-            ∈ root_space H 𝟘 =
-          (⟦ root_space_product R L H 𝟘 𝟘 𝟘 (in_eq (add-zero 𝟘)) ⟧
-            ((x, unfold SetLike.coe ◌∈ᵖ◌ in hx) ⊗ₜ⟨ R ⟩ (y, unfold SetLike.coe ◌∈ᵖ◌ in hy))).1 in
-        unfold SetLike.coe ◌∈ᵖ◌ in rw root_space_product-tmul at this
-
-    -- Given a nilpotent Lie subalgebra `H ⊆ L`, the root space of the zero map `𝟘 : H → R` is a Lie
-    -- subalgebra of `L`.
-    unfoldable pub zero_root_subalgebra : LieSubalgebra R L
-    zero_root_subalgebra =
-        let x : Submodule R L = (root_space H 𝟘).to_submodule in
-        record { to_submodule = x; lie_mem'' = zero_root_subalgebra-lie-mem' }
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L)
-      ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ where
-    pub coe-zero_root_subalgebra :
-        (zero_root_subalgebra R L H).to_submodule ≡ (root_space H 𝟘).to_submodule
-    unfolding zero_root_subalgebra LieModule.gen_weight_space
-    coe-zero_root_subalgebra = refl
-
-    pub mem-zero_root_subalgebra : (x : L)
-        → x ∈ zero_root_subalgebra R L H
-          ↔ ((y : ↥ H) → ∃ λ (k : ℕ). ⟦ ⟦ LieModule.to_end R (↥ H) L ⟧ y ^ k ⟧ x ≡ 𝟘)
-    mem-zero_root_subalgebra x =
-        let h = LieModule.mem-gen_weight_space {R = R} {L = ↥ H} L ⦃rL = _⦄ ⦃nilL = nilLH⦄ 𝟘 x in
-        let e = λ (y : ↥ H).
-          ap (λ z. ⟦ LieModule.to_end R (↥ H) L ⦃rL = _⦄ ⦃lmR = LieSubalgebra.lie_module H⦄ ⟧ y - z)
-            (zero-smul R {A = Module.End R L} 𝟙)
-          ∙ sub-zero {G = Module.End R L} _ in
-        unfold zero_root_subalgebra SetLike.coe ◌∈ᵖ◌ in
-        (λ m y. ∥∥₁_map (h.0 m y) λ (k, hk). (k, subst (λ f. ⟦ f ^ k ⟧ x ≡ 𝟘) (e y) hk),
-          λ m. h.1 λ y. ∥∥₁_map (m y) λ (k, hk). (k, subst (λ f. ⟦ f ^ k ⟧ x ≡ 𝟘) (sym (e y)) hk))
-
-    pub to_lie_submodule-le-root_space-zero : LieSubalgebra.to_lie_submodule H ≤ root_space H 𝟘
-    to_lie_submodule-le-root_space-zero =
-        (IsConcreteLe.le_iff {A = LieSubmodule R (↥ H) L} {B = L}).1 λ x hx.
-          (LieModule.mem-gen_weight_space L 𝟘 x).1 λ y.
-            ∥∥₁_map (LieModule.IsNilpotent.nilpotent R (↥ H) (↥ H)) λ (k, hk).
-              let g = ⟦ LieModule.to_end R (↥ H) L ⟧ y in
-              let f = ⟦ LieModule.to_end R (↥ H) (↥ H) ⟧ y in
-              let z : ↥ H = (x, (LieSubalgebra.mem-to_lie_submodule {K = H} x).0 hx) in
-              let hw =
-                simp (hk, LieSubmodule.mem-bot) at
-                  (LieModule.iterate-to_end-mem-lower_central_series R (↥ H) (↥ H) y z k) in
-              let pow = Module.End.pow_apply f k z ∙ hw in
-              let ι : ↥ H →ₗ⟨ R ⟩ L = unfold SetLike.coe ◌∈ᵖ◌ in Submodule.subtype H.to_submodule in
-              let comm = λ (e : g ∘ₗ ι ≡ ι ∘ₗ f).
-                ap (λ φ. φ.to_fun z) (Module.End.commute_pow_left_of_commute e k) in
-              (k,
-                subst⁻¹ (λ (φ : Module.End R L). ⟦ φ ^ k ⟧ x ≡ 𝟘)
-                  (ap (◌-◌ g) (zero-smul R 𝟙) ∙ sub-zero g)
-                  unfold DFunLike.coe LieModule.to_end SetLike.coe Submodule.subtype ◌∈ᵖ◌ in
-                    comm refl ∙ ap (λ (w : ↥ H). w.0) pow)
-
-  instance pub nontrivial_subtype_mem {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L) ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄
-      ⦃ntLH : Nontrivial (↥ H)⦄
-      → Nontrivial (↥ (LieModule.gen_weight_space L (𝟘 {α = ↥ H → R})))
-  unfolding LieSubalgebra.to_lie_submodule SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  nontrivial_subtype_mem R L H = obtain₂ (exists_pair-ne (↥ H)) λ a b e. Nontrivial.mk (
-      in_ex (a.0, to_lie_submodule-le-root_space-zero R L H ⦃nilLH = _⦄ ⬝ a.0 ⬝ a.1)
-        (in_ex (b.0, to_lie_submodule-le-root_space-zero R L H ⦃nilLH = _⦄ ⬝ b.0 ⬝ b.1)
-          (in_not λ q. e (Subtype.ext (ap (λ z. z.0) (out_eq q))))))
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L)
-      ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ where
-    pub le-zero_root_subalgebra : H ≤ zero_root_subalgebra R L H
-    le-zero_root_subalgebra =
-        (LieSubalgebra.to_submodule-le-to_submodule H (zero_root_subalgebra R L H)).0 (
-          rw (LieSubalgebra.coe-to_lie_submodule H, ← coe-zero_root_subalgebra R L H) at
-            ((LieSubmodule.to_submodule-le-to_submodule _ _).1
-              (to_lie_submodule-le-root_space-zero R L H)))
-
-    pub zero_root_subalgebra-normalizer-eq_self :
-        LieSubalgebra.normalizer (zero_root_subalgebra R L H) ≡ zero_root_subalgebra R L H
-    unfolding ◌≤ᵖ◌
-    zero_root_subalgebra-normalizer-eq_self =
-        le_antisymm
-          (in_all₂ λ _ hx. (mem-zero_root_subalgebra _ _ _ _).1 λ (y', hy).
-            obtain
-              ((simp mem-zero_root_subalgebra at (
-                  (simp LieSubalgebra.mem-normalizer_iff at hx) y'
-                    (le-zero_root_subalgebra ⬝ y' ⬝ hy)))
-                (y', hy))
-              λ k hk. ∣ (k + 1,
-                rw (Module.End.iterate-succ k,
-                  LinearMap.coe-comp (⟦ LieModule.to_end R (↥ H) L ⟧ (y', hy) ^ k)
-                    (⟦ LieModule.to_end R (↥ H) L ⟧ (y', hy)),
-                  LieModule.to_end_apply_apply,
-                  simp neg-eq-zero at (rw (← lie_skew {L = L}, map-neg {G = L} {H = L}) at hk))) ∣₁)
-          (LieSubalgebra.le-normalizer _)
-
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L) where
-    -- If the zero root subalgebra of a nilpotent Lie subalgebra `H` is just `H` then `H` is a
-    -- Cartan subalgebra.
+    -- Given a (potential) root `α` relative to a Cartan subalgebra `H`, if we restrict to the ideal
+    -- `I ≡ LieAlgebra.coroot_space α` of `H` (informally, I = ⁅H(α), H(-α)⁆), we may find an
+    -- integral linear combination between `α` and any weight `χ` of a representation.
     --
-    -- When `L` is Noetherian, it follows from Engel's theorem that the converse holds. See
-    -- `LieAlgebra.zero_root_subalgebra-eq_iff_is_cartan`
-    pub is_cartan_of_zero_root_subalgebra-eq :
-        ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ (h : zero_root_subalgebra R L H ≡ H)
-        → LieSubalgebra.IsCartanSubalgebra H
-    is_cartan_of_zero_root_subalgebra-eq ⦃nilLH⦄ h = LieSubalgebra.IsCartanSubalgebra.intro nilLH (
-        subst (λ K. LieSubalgebra.normalizer K ≡ K) h
-          (zero_root_subalgebra-normalizer-eq_self R L H))
+    -- This is Proposition 4.4 from [carter2005] and is a key step in the proof that the roots of a
+    -- semisimple Lie algebra form a root system. It shows that the restriction of `α` to `I`
+    -- vanishes iff the restriction of every root to `I` vanishes (which cannot happen in a
+    -- semisimple Lie algebra).
+    pub exists_forall_mem-coroot_space-smul-add-eq-zero {μ} :
+        (M : Type μ) ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ {H : LieSubalgebra R L} (α χ : ↥ H → R)
+        ⦃noeRL : IsNoetherian R L⦄ ⦃domR : IsDomain R⦄ ⦃pirR : IsPrincipalIdealRing R⦄
+        ⦃czR : CharZero R⦄ ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄
+        ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄ (hα : α ≢ 𝟘) (hχ : gen_weight_space M χ ≢ ⊥ₒ)
+        → ∃₂
+            λ (a b : ℤ). 𝟘 < b × ((x : ↥ H) → x ∈ LieAlgebra.coroot_space α → (a • α + b • χ) x ≡ 𝟘)
+    exists_forall_mem-coroot_space-smul-add-eq-zero M ⦃modLM⦄ {H} α χ hα hχ =
+        obtain (exists₂_gen_weight_space-smul-add-eq-bot M α χ hα) λ p h. obtain h.1 λ q h'.
+          witness₂ (∑∈ (Finset.Ioo p q) λ k. finrank R (↥ gen_weight_space M (k • α + χ)) • k)
+            (↑ℤ (∑∈ (Finset.Ioo p q) λ k. finrank R (↥ gen_weight_space M (k • α + χ))))
+            (Int.nat_cast-pos.1
+                let instance lc = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} in
+                  Finset.sum-pos' (λ _ _. zero-le)
+                    (∣ (# 0, (Finset.mem-Ioo.1 (h.0, h'.0),
+                      subst (λ f. 0 < finrank R (↥ gen_weight_space M f))
+                        (sym (
+                          ap (λ (n : ℤ). n • α + χ) Nat.cast-zero
+                          ∙ ap (λ f. f + χ) (zero-smul ℤ α)
+                          ∙ zero-add χ))
+                        (Module.finrank-pos
+                          ⦃h = (LieSubmodule.Nontrivial-iff_ne-bot R (↥ H) M).1 hχ⦄))) ∣₁),
+              λ x hx.
+                let C = gen_weight_space_chain M α χ p q in
+                sym (arith (Finset.Ioo p q) (λ k. finrank R (↥ gen_weight_space M (k • α + χ))) x)
+                ∙ sym (
+                    Finset.sum_congr refl
+                      λ k _. trace-to_end-gen_weight_space R (↥ H) M (k • α + χ) x)
+                ∙ sym (
+                    rst x C
+                    ∙ LinearMap.trace-eq-sum-trace-restrict_of_eq-bi_sup (Finset.Ioo p q)
+                        (LieSubmodule.ISupIndep-to_submodule.1 (
+                          ISupIndep.comp (ISupIndep-gen_weight_space R (↥ H) M) (
+                            Injective.fold λ i j e. Subtype.ext (
+                              Injective.unfold (smul_left_Injective ℤ hα) _ _
+                                ((add_left_inj χ).0 e)))))
+                        (λ i. mt x (gen_weight_space M (i • α + χ))) C.to_submodule
+                        (simp
+                          (gen_weight_space_chain_def' M α χ p q, LieSubmodule.i_sup-to_submodule)
+                          refl)
+                        (mt x C)
+                    ∙ Finset.sum_congr refl λ k _. sym (rst x (gen_weight_space M (k • α + χ))))
+                ∙ trace-to_end-gen_weight_space_chain-eq-zero M α χ p q h'.1.0 h'.1.1 hx)
+      where
+        mt : (x : ↥ H) (N : LieSubmodule R (↥ H) M)
+            → MapsTo ⟦ ⟦ to_end R (↥ H) M ⟧ x ⟧ ⟦ N.to_submodule ⟧ ⟦ N.to_submodule ⟧
+        mt x N = MapsTo.fold λ m hm.
+            unfold DFunLike.coe to_end SetLike.coe in
+            LieSubmodule.lie-mem ⦃rL = _⦄ ⦃modLM = _⦄ N {x = x} hm
 
-    pub zero_root_subalgebra-eq_of_is_cartan :
-        ⦃noeRL : IsNoetherian R L⦄ ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄
-        → zero_root_subalgebra R L H ≡ H
-    zero_root_subalgebra-eq_of_is_cartan =
-        le_antisymm
-          (obtain
-            ((LieSubmodule.IsNilpotent-iff_exists_self_le-ucs (root_space H 𝟘)).0
-              (LieModule.is_nilpotent_subtype_mem L))
-            λ k hk.
-              let t = le_trans hk (
-                LieSubmodule.ucs-le_of_normalizer-eq_self
-                  (LieSubalgebra.normalizer-eq_self_of_IsCartanSubalgebra H) k) in
-              (LieSubalgebra.to_submodule-le-to_submodule (zero_root_subalgebra R L H) H).0 (
-                rw (← coe-zero_root_subalgebra R L H, LieSubalgebra.coe-to_lie_submodule H) at
-                  ((LieSubmodule.to_submodule-le-to_submodule _ _).1 t)))
-          (le-zero_root_subalgebra R L H)
+        rst : (x : ↥ H) (N : LieSubmodule R (↥ H) M)
+            → ⟦ LinearMap.trace R (↥ N) ⟧ (⟦ to_end R (↥ H) (↥ N) ⟧ x)
+              ≡ ⟦ LinearMap.trace R (↥◌ ⦃d = Submodule.set_like-sort⦄ N.to_submodule) ⟧
+                  (LinearMap.restrict (⟦ to_end R (↥ H) M ⟧ x) unfold MapsToᵖ ◌∈ᵖ◌ in dec (mt x N))
+        rst x N =
+            let e =
+              LieSubmodule.to_end-restrict-eq-to_end N x
+                (LieSubmodule.to_end-comp-subtype-mem N x) in
+            let h =
+              ap
+                (λ (f : Module.End R (↥◌ ⦃d = Submodule.set_like-sort⦄ N.to_submodule)).
+                  ⟦ LinearMap.trace R (↥◌ ⦃d = Submodule.set_like-sort⦄ N.to_submodule) ⟧ f)
+                e in
+            unfold SetLike.coe ◌∈ᵖ◌ in sym h
 
-    pub zero_root_subalgebra-eq_iff_is_cartan :
-        ⦃noeRL : IsNoetherian R L⦄ ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄
-        → zero_root_subalgebra R L H ≡ H ↔ LieSubalgebra.IsCartanSubalgebra H
-    zero_root_subalgebra-eq_iff_is_cartan = (is_cartan_of_zero_root_subalgebra-eq,
-        λ a. grind only (zero_root_subalgebra-eq_of_is_cartan ⦃csH = a⦄, El-prop))
+        arith : (s : Finset ℤ) (d : ℤ → ℕ) (x : ↥ H)
+            → (∑∈ s λ k. d k • (k • α + χ) x) ≡ ((∑∈ s λ k. d k • k) • α + ↑ℤ (∑∈ s d) • χ) x
+        arith s d x =
+            Finset.sum_congr refl (λ k _.
+              ap (λ r. d k • r) (Pi.add_apply (k • α) χ x ∙ ap (λ r. r + χ x) (Pi.smul_apply k α x))
+              ∙ smul-add (d k) (k • α x) (χ x))
+            ∙ Finset.sum-add_distrib
+            ∙ ap₂ (λ u v. u + v)
+                (Finset.sum_congr refl (λ k _. sym (smul_assoc (d k) k (α x)))
+                  ∙ sym (Finset.sum-smul {R = ℤ}))
+                (Finset.sum-nsmul_assoc s d (χ x) ∙ sym (nat_cast-zsmul (χ x) (∑∈ s d)))
+            ∙ sym (
+                Pi.add_apply ((∑∈ s λ k. d k • k) • α) (↑ℤ (∑∈ s d) • χ) x
+                ∙ ap₂ (λ u v. u + v) (Pi.smul_apply (∑∈ s λ k. d k • k) α x)
+                    (Pi.smul_apply (↑ℤ (∑∈ s d)) χ x))
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (H : LieSubalgebra R L)
-      ⦃noeRL : IsNoetherian R L⦄ where
-    pub eq-root_space-zero_iff_is_cartan : ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄
-        → LieSubalgebra.to_lie_submodule H ≡ root_space H 𝟘 ↔ LieSubalgebra.IsCartanSubalgebra H
-    unfolding zero_root_subalgebra LieSubalgebra.to_lie_submodule
-    eq-root_space-zero_iff_is_cartan =
-        simp (← zero_root_subalgebra-eq_iff_is_cartan, ← LieSubalgebra.to_submodule_inj)
-          (Iff.trans (Iff.symm (LieSubmodule.to_submodule_inj _ _)) (λ a. simp a, λ a. simp a))
+    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄ ⦃nilL : LieRing.IsNilpotent L⦄
+        ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄ ⦃tfRM : Module.IsTorsionFree R M⦄
+        ⦃noeRM : IsNoetherian R M⦄ where
+      -- This is the largest `n : ℕ` such that `i • α + β` is a weight for all 0 ≤ i ≤ n.
+      unfoldable pub chain_top_coeff : (α : L → R) (β : Weight R L M) → ℕ
+      chain_top_coeff α β =
+          diteᶜ (α ≡ᵖ 𝟘) (λ _. 0)
+            λ hα. Nat.pred (
+              Nat.find ⦃dp = classical_pred⦄ (
+                in_exists (Eventually.exists
+                  (Eventually-gen_weight_space-smul-add-eq-bot M α ⟦ β ⟧ (dec hα)))))
 
-    pub root_space-zero-eq : ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄
-        → root_space H 𝟘 ≡ LieSubalgebra.to_lie_submodule H
-    root_space-zero-eq = (LieSubmodule.to_submodule_inj _ _).0 (
-        rw (← coe-zero_root_subalgebra R L H, zero_root_subalgebra-eq_of_is_cartan R L H,
-          LieSubalgebra.coe-to_lie_submodule H))
+      -- This is the largest `n : ℕ` such that `- i • α + β` is a weight for all 0 ≤ i ≤ n.
+      unfoldable pub chain_bot_coeff : (α : L → R) (β : Weight R L M) → ℕ
+      chain_bot_coeff α β = chain_top_coeff (- α) β
 
-  pub coroot_space-product-mem-H {ℓ κ} :
+  pub chain_top_coeff-neg {ℓ κ μ} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄ {H : LieSubalgebra R L}
-      ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄ (α : ↥ H → R)
-      (m : ↥ (root_space H α) ⊗⟨ R ⟩ ↥ (root_space H (- α)))
-      → ⟦ LieModuleHom.comp
-            (LieSubmodule.incl (root_space H 𝟘))
-            (root_space_product R L H α (- α) 𝟘 (in_eq (add-neg_cancel α))) ⟧
-          m
-        ∈ LieSubalgebra.to_lie_submodule H
-  unfolding LieModuleHom.comp LieSubmodule.incl
-  coroot_space-product-mem-H {R} {L} {H} ⦃nilLH⦄ α = rw (← root_space-zero-eq R L H) λ p.
-      unfold DFunLike.coe in
-      (⟦ root_space_product R L H ⦃nilLH = nilLH⦄ α (- α) 𝟘 (in_eq (add-neg_cancel α)) ⟧ p).1
+      ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄ (α : L → R) (β : Weight R L M)
+      → chain_top_coeff (- α) β ≡ chain_bot_coeff α β
+  unfolding chain_bot_coeff chain_top_coeff
+  chain_top_coeff-neg α β = refl
 
-  -- Given a root `α` relative to a Cartan subalgebra `H`, this is the span of all products of an
-  -- element of the `α` root space and an element of the `- α` root space. Informally it is often
-  -- denoted ⁅H(α), H(-α)⁆.
-  --
-  -- If the Killing form is non-degenerate and the coefficients are a perfect field, this space is
-  -- one-dimensional. See `LieAlgebra.IsKilling.coe-coroot_space-eq-span-singleton` and
-  -- `LieAlgebra.IsKilling.coe-coroot_space-eq-span-singleton'`.
-  --
-  -- Note that the name "coroot space" is not standard as this space does not seem to have a name in
-  -- the informal literature.
-  unfoldable pub coroot_space {ℓ κ} :
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄ where
+    pub chain_bot_coeff-neg :
+        (α : L → R) (β : Weight R L M) → chain_bot_coeff (- α) β ≡ chain_top_coeff α β
+    chain_bot_coeff-neg α β =
+        sym (chain_top_coeff-neg _ β) ∙ ap (λ a. chain_top_coeff a β) (neg-neg α)
+
+    pub chain_top_coeff-zero : (β : Weight R L M) → chain_top_coeff 𝟘 β ≡ 0
+    unfolding chain_top_coeff
+    chain_top_coeff-zero β = dite-eq_left {h = classical} in_refl
+
+    pub chain_bot_coeff-zero : (β : Weight R L M) → chain_bot_coeff 𝟘 β ≡ 0
+    unfolding chain_bot_coeff
+    chain_bot_coeff-zero β =
+        ap (λ a. chain_top_coeff a β) neg-zero ∙ Up.Chain.LieModule.chain_top_coeff-zero β
+
+    pub chain_top_coeff-add-one : (α : L → R) (β : Weight R L M) (hα : α ≢ 𝟘)
+        → chain_top_coeff α β + 1
+          ≡ Nat.find ⦃dp = classical_pred⦄ (
+              in_exists (Eventually.exists
+                (Eventually-gen_weight_space-smul-add-eq-bot M α ⟦ β ⟧ hα)))
+    unfolding chain_top_coeff
+    chain_top_coeff-add-one α β hα =
+        let ev_bot = Eventually.exists (Eventually-gen_weight_space-smul-add-eq-bot M α ⟦ β ⟧ hα) in
+        rw (dite-eq_right λ x. hα (dec x)) (
+          Nat.succ-pred-eq_of_pos (
+            zero-lt_iff.1 λ e. Weight.gen_weight_space-ne-bot M β (
+              subst (λ x. gen_weight_space M x ≡ ⊥ₒ)
+                (ap (◌+ ⟦ β ⟧) (zero-smul ℕ α) ∙ zero-add ⟦ β ⟧)
+                (subst (λ n. gen_weight_space M (◌•◌ n α + ⟦ β ⟧) ≡ ⊥ₒ) e
+                  (dec (Nat.find_spec ⦃dp = classical_pred⦄ (in_exists ev_bot)))))))
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄ (α : L → R)
+      (β : Weight R L M) where
+    pub gen_weight_space-chain_top_coeff-add-one-nsmul-add :
+        (hα : α ≢ 𝟘) → gen_weight_space M ((chain_top_coeff α β + 1) • α + ⟦ β ⟧) ≡ ⊥ₒ
+    gen_weight_space-chain_top_coeff-add-one-nsmul-add hα = rw (chain_top_coeff-add-one α β hα) (
+        out_eq (
+          Nat.find_spec ⦃dp = λ x. Classical.prop_decidable _⦄ (
+            in_exists (Eventually.exists
+              (Eventually-gen_weight_space-smul-add-eq-bot M α ⟦ β ⟧ hα)))))
+
+    pub gen_weight_space-chain_top_coeff-add-one-zsmul-add :
+        (hα : α ≢ 𝟘) → gen_weight_space M ((↑ℤ (chain_top_coeff α β) + 𝟙) • α + ⟦ β ⟧) ≡ ⊥ₒ
+    gen_weight_space-chain_top_coeff-add-one-zsmul-add hα =
+        rw (← Up.Chain.LieModule.gen_weight_space-chain_top_coeff-add-one-nsmul-add _ β hα,
+          ← Nat.cast-smul-eq-nsmul ℤ {M = L → R} _, Nat.cast-add {R = ℤ} (chain_top_coeff α β) 1)
+
+    pub gen_weight_space-chain_bot_coeff-sub-one-zsmul-sub :
+        (hα : α ≢ 𝟘) → gen_weight_space M ((- ↑ℤ (chain_bot_coeff α β) - 𝟙) • α + ⟦ β ⟧) ≡ ⊥ₒ
+    unfolding chain_bot_coeff
+    gen_weight_space-chain_bot_coeff-sub-one-zsmul-sub hα =
+        let e =
+          smul-neg {M = ℤ} _ α
+          ∙ sym (neg-smul {R = ℤ} _ α)
+          ∙ ap (λ z. z • α) (neg-add {α = ℤ} _ _ ∙ sym (sub-eq-add-neg _ _)) in
+        subst (λ c. gen_weight_space M (c + ⟦ β ⟧) ≡ ⊥ₒ) e
+          (Up.Chain.LieModule.gen_weight_space-chain_top_coeff-add-one-zsmul-add (- α) β
+            λ e. hα (neg-eq-zero.0 e))
+
+    pub gen_weight_space-nsmul-add-ne-bot_of_le :
+        {n : ℕ} (hn : n ≤ chain_top_coeff α β) → gen_weight_space M (n • α + ⟦ β ⟧) ≢ ⊥ₒ
+    gen_weight_space-nsmul-add-ne-bot_of_le {n} hn =
+        by_em (α ≡ 𝟘)
+          (λ e.
+            rw (e, smul-zero {M = ℕ} {A = L → R} n, zero-add ⟦ β ⟧)
+              (Weight.gen_weight_space-ne-bot M β))
+          λ hα e.
+            Nat.find-min ⦃dp = classical_pred⦄
+              (in_exists (Eventually.exists
+                  (Eventually-gen_weight_space-smul-add-eq-bot M α ⟦ β ⟧ hα)))
+              (rw (← chain_top_coeff-add-one α β hα) (Nat.lt-succ_iff.1 hn)) (enc e)
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄ (α : L → R)
+      (β : Weight R L M) where
+    pub gen_weight_space-zsmul-add-ne-bot :
+        {n : ℤ} (hn : - ↑ℤ (chain_bot_coeff α β) ≤ n) (hn' : n ≤ ↑ℤ (chain_top_coeff α β))
+        → gen_weight_space M (n • α + ⟦ β ⟧) ≢ ⊥ₒ
+    unfolding Int.computes chain_bot_coeff
+    gen_weight_space-zsmul-add-ne-bot {n} hn hn' =
+        let c = chain_bot_coeff α β in
+        Int.cases_on
+          {motive = λ x.
+            - ℕ↑ c ≤ x → x ≤ ℕ↑ (chain_top_coeff α β) → gen_weight_space M (x • α + ⟦ β ⟧) ≢ ⊥ₒ}
+          n
+          (λ k _ h.
+            rw (Nat.cast-smul-eq-nsmul ℤ k α)
+              (gen_weight_space-nsmul-add-ne-bot_of_le α β (simp Nat.cast-le at h)))
+          (λ k h _.
+            let m = ℕ↑ {R = ℤ} (suc k) in
+            rw (neg-smul m α, ← smul-neg m α, Nat.cast-smul-eq-nsmul ℤ _ (- α))
+              (gen_weight_space-nsmul-add-ne-bot_of_le (- α) β
+                (via h (simp (neg-le-neg_iffᵖ {b = m}, Nat.cast-leᵖ)))))
+          hn hn'
+
+    pub gen_weight_space-neg-zsmul-add-ne-bot :
+        {n : ℕ} (hn : n ≤ chain_bot_coeff α β) → gen_weight_space M (- ↑ℤ n • α + ⟦ β ⟧) ≢ ⊥ₒ
+    gen_weight_space-neg-zsmul-add-ne-bot hn =
+        Up.Chain.LieModule.gen_weight_space-zsmul-add-ne-bot α β
+          (neg-le-neg_iff.1 (Nat.cast-le.1 hn)) (omega int_arith)
+
+    -- The last weight in an `α`-chain through `β`.
+    unfoldable pub chain_top : Weight R L M
+    chain_top = record {
+      to_fun = chain_top_coeff α β • α + ⟦ β ⟧;
+      gen_weight_space_ne_bot'' = enc (gen_weight_space-nsmul-add-ne-bot_of_le α β le_rfl);
+    }
+
+    -- The first weight in an `α`-chain through `β`.
+    unfoldable pub chain_bot : Weight R L M
+    chain_bot = record {
+      to_fun = - ↑ℤ (chain_bot_coeff α β) • α + ⟦ β ⟧;
+      gen_weight_space_ne_bot'' = enc (gen_weight_space-neg-zsmul-add-ne-bot le_rfl);
+    }
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄ (α : L → R)
+      (β : Weight R L M) where
+    pub coe-chain_top' : ⟦ chain_top α β ⟧ ≡ chain_top_coeff α β • α + ⟦ β ⟧
+    unfolding DFunLike.coe chain_top
+    coe-chain_top' = refl
+
+    pub coe-chain_top : ⟦ chain_top α β ⟧ ≡ ↑ℤ (chain_top_coeff α β) • α + ⟦ β ⟧
+    unfolding DFunLike.coe chain_top
+    coe-chain_top = rw (Nat.cast-smul-eq-nsmul ℤ (chain_top_coeff α β) α)
+
+    pub coe-chain_bot : ⟦ chain_bot α β ⟧ ≡ - ↑ℤ (chain_bot_coeff α β) • α + ⟦ β ⟧
+    unfolding DFunLike.coe chain_bot
+    coe-chain_bot = refl
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄ where
+    pub chain_top-neg : (α : L → R) (β : Weight R L M) → chain_top (- α) β ≡ chain_bot α β
+    unfolding DFunLike.coe chain_bot chain_bot_coeff
+    chain_top-neg α β =
+        let e : ⟦ chain_top (- α) β ⟧ ≡ ⟦ chain_bot α β ⟧ =
+          coe-chain_top (- α) β
+          ∙ ap (◌+ ⟦ β ⟧) (
+              smul-neg (ℕ↑ {R = ℤ} (chain_top_coeff (- α) β)) α
+              ∙ sym (neg-smul (ℕ↑ {R = ℤ} (chain_top_coeff (- α) β)) α)) in
+        Weight.ext (fun_ext⁻ e)
+
+    pub chain_bot-neg : (α : L → R) (β : Weight R L M) → chain_bot (- α) β ≡ chain_top α β
+    chain_bot-neg α β = Weight.ext λ x.
+        rw (coe-chain_top α β)
+          unfold DFunLike.coe chain_bot in
+            rw (chain_bot_coeff-neg α β) (
+              ap (◌+ ⟦ β ⟧ x) (
+                smul-neg (- ℕ↑ {R = ℤ} (chain_top_coeff α β)) (α x)
+                ∙ ap -◌ (neg-smul (ℕ↑ {R = ℤ} (chain_top_coeff α β)) (α x))
+                ∙ neg-neg _))
+
+    pub chain_top-zero : (β : Weight R L M) → chain_top 𝟘 β ≡ β
+    chain_top-zero β = Weight.ext λ x.
+        rw (coe-chain_top 𝟘 β)
+          (ap (◌+ ⟦ β ⟧ x) (smul-zero (ℕ↑ {R = ℤ} (chain_top_coeff 𝟘 β))) ∙ zero-add _)
+
+    pub chain_bot-zero : (β : Weight R L M) → chain_bot 𝟘 β ≡ β
+    chain_bot-zero β = Weight.ext λ x.
+        unfold DFunLike.coe chain_bot in
+        ap (◌+ ⟦ β ⟧ x) (smul-zero (- ℕ↑ {R = ℤ} (chain_bot_coeff 𝟘 β))) ∙ zero-add _
+
+    pub gen_weight_space-add-chain_top : (α : L → R) (β : Weight R L M) (hα : α ≢ 𝟘)
+        → gen_weight_space M (α + ⟦ chain_top α β ⟧) ≡ ⊥ₒ
+    gen_weight_space-add-chain_top α β hα =
+        ap (λ z. gen_weight_space M (α + z)) (coe-chain_top' α β)
+        ∙ ap (gen_weight_space M)
+            (sym (add_assoc α _ ⟦ β ⟧) ∙ ap (◌+ ⟦ β ⟧) (sym (succ-nsmul' α _)))
+        ∙ gen_weight_space-chain_top_coeff-add-one-nsmul-add α β hα
+
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄ (α : L → R) (β : Weight R L M)
+      (hα : α ≢ 𝟘) where
+    pub gen_weight_space-neg-add-chain_bot : gen_weight_space M (- α + ⟦ chain_bot α β ⟧) ≡ ⊥ₒ
+    gen_weight_space-neg-add-chain_bot =
+        simp (← chain_top-neg α β) (gen_weight_space-add-chain_top _ β λ e. hα (neg-eq-zero.0 e))
+
+    pub chain_top-IsNonZero' : (hα' : gen_weight_space M α ≢ ⊥ₒ) → Weight.IsNonZero (chain_top α β)
+    unfolding Weight.IsZeroᵖ
+    chain_top-IsNonZero' hα' = in_not λ e. hα' (
+        ap (gen_weight_space M) (sym (add-zero α))
+        ∙ ap (λ z. gen_weight_space M (α + z)) (sym (out_eq e))
+        ∙ gen_weight_space-add-chain_top α β hα)
+
+  pub chain_top-IsNonZero {ℓ κ μ} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄ {H : LieSubalgebra R L}
-      ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄ (α : ↥ H → R)
-      → Root.LieIdeal R (↥ H)
-  unfolding LieSubalgebra.to_lie_submodule SetLike.coe ◌∈ᵖ◌
-  coroot_space {R} {L} {H} ⦃nilLH⦄ α =
-      let p = root_space_product R L H ⦃nilLH = nilLH⦄ α (- α) 𝟘 (in_eq (add-neg_cancel α)) in
-      LieModuleHom.range ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄
-        ⦃modLN = lie_ring_self_module ⦃rL = _⦄⦄
-        (LieModuleHom.cod_restrict ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ ⦃modLN = _⦄
-          (LieSubalgebra.to_lie_submodule H)
-          (LieModuleHom.comp ⦃rL = _⦄ ⦃gM = _⦄ ⦃gN = _⦄ ⦃modRM = _⦄ ⦃modRN = _⦄ ⦃modLM = _⦄
-            ⦃modLN = _⦄ ⦃modLP = _⦄
-            (LieSubmodule.incl ⦃rL = _⦄ ⦃modLM = _⦄ (root_space H ⦃nilLH = nilLH⦄ 𝟘)) p)
-          (coroot_space-product-mem-H ⦃nilLH = nilLH⦄ α))
+      ⦃algRL : LieAlgebra R L⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ ⦃lmR : LieModule R L M⦄
+      ⦃nilL : LieRing.IsNilpotent L⦄ ⦃udR : HasUniqueDiv R⦄ ⦃domR : IsDomain R⦄
+      ⦃tfRM : Module.IsTorsionFree R M⦄ ⦃noeRM : IsNoetherian R M⦄ (α β : Weight R L M)
+      (hα : Weight.IsNonZero α)
+      → Weight.IsNonZero (chain_top ⟦ α ⟧ β)
+  unfolding DFunLike.coe Weight.IsZeroᵖ
+  chain_top-IsNonZero α β hα =
+      chain_top-IsNonZero' ⟦ α ⟧ β (λ e. out_not hα (in_eq e))
+        λ e. out_not α.gen_weight_space_ne_bot'' (in_eq e)
 
-  unfoldable abbrev pub coroot_space-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃rα₁ : CommRing α₁⦄
-      ⦃rα₂ : LieRing α₂⦄ ⦃algα₁α₂ : LieAlgebra α₁ α₂⦄ {a : LieSubalgebra α₁ α₂}
-      ⦃h : LieRing.IsNilpotent (↥ a)⦄ {b : ↥ a → α₁}
-      (x : LieModuleHom α₁
-        (↥ a)
-        (↥ (root_space a b) ⊗⟨ α₁ ⟩ ↥ (root_space a (- b)))
-        (↥ (LieSubalgebra.to_lie_submodule a)))
-      → LieModuleHom α₁ (↥ a) (↥ (root_space a b) ⊗⟨ α₁ ⟩ ↥ (root_space a (- b))) (↥ a)
-  unfolding LieSubalgebra.to_lie_submodule SetLike.coe ◌∈ᵖ◌
-  coroot_space-cast x = x
+  pub mod IsNilpotent where
+    pub to_end_of_mem-root_space {ℓ κ μ} :
+        {L : Type ℓ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ (M : Type κ) ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modLM : LieRingModule L M⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
+        ⦃czK : CharZero K⦄ ⦃algKL : LieAlgebra K L⦄ (H : LieSubalgebra K L) ⦃modKM : Module K M⦄
+        ⦃lmK : LieModule K L M⦄ ⦃fdKM : FiniteDimensional K M⦄ ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄
+        ⦃triK : IsTriangularizable K (↥ H) M⦄ {x : L} {χ : ↥ H → K} (hχ : χ ≢ 𝟘)
+        (hx : x ∈ LieAlgebra.root_space H χ)
+        → Root.IsNilpotent (⟦ to_end K L M ⟧ x)
+    to_end_of_mem-root_space {L} M {K} H ⦃fdKM⦄ {x} {χ} hχ hx =
+        ↔_mpr (Module.End.IsNilpotent.iff_of_Finite ⦃finRM = fdKM⦄) λ m.
+          let hm : m ∈ ⨆ λ (χ : Weight K (↥ H) M). gen_weight_space M ⟦ χ ⟧ =
+            rw (i_sup-gen_weight_space-eq-top' _ _ _ ⦃fdKM = fdKM⦄)
+              (LieSubmodule.mem-top {R = K} {L = ↥ H} m) in
+          LieSubmodule.i_sup_induction' (λ χ. gen_weight_space M ⟦ χ ⟧)
+            (λ χ₂ _ hm₂.
+              obtain
+                (exists_gen_weight_space-smul-add-eq-bot M χ ⟦ χ₂ ⟧
+                  ⦃noeRM = is_noetherian_of_is_noetherian_ring_of_finite K M
+                    ⦃nrR = IsSimpleModule.is_noetherian K⦄ ⦃finRM = fdKM⦄⦄
+                  hχ)
+                λ n (_, hn). ∣ (n,
+                  let this = LieAlgebra.to_end-pow_apply_mem {H = H} hx hm₂ n in
+                    simp LieSubmodule.mem-bot at (rw hn at this)) ∣₁)
+            (∣ (0, map-zero (⟦ to_end K L M ⟧ x ^ₙ 0)) ∣₁)
+            (λ m₁ _ _ _ hm₁' hm₂'. obtain hm₁' λ n₁ hn₁. obtain hm₂' λ n₂ hn₂. ∣ (max n₁ n₂,
+              rw (map-add,
+                Module.End.pow-map-zero_of_le {f = ⟦ to_end K L M ⟧ x} {m = m₁}
+                  (le-sup_left {a = n₁} {b = n₂}) hn₁,
+                Module.End.pow-map-zero_of_le {f = _} (le-sup_right {a = n₁}) hn₂,
+                add-zero {M = M} 𝟘)) ∣₁)
+            hm
 
-  pub mem-coroot_space {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄ {H : LieSubalgebra R L}
-      ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄ (α : ↥ H → R)
-      {x : ↥ H}
-      → x ∈ coroot_space α
-        ↔ x.0 ∈ Submodule.span R (
-            set_of λ (x : L). ∃ᵖ λ (y : L).
-              y ∈ᵖ root_space H α ∧ᵖ ∃ᵖ λ (z : L). z ∈ᵖ root_space H (- α) ∧ᵖ ⁅ y ， z ⁆ ≡ᵖ x)
-  unfolding coroot_space
-  mem-coroot_space {R} {L} ⦃rL⦄ {H} ⦃nilLH⦄ α {x} =
-      go ⦃cT = _⦄ ⦃gT = _⦄ ⦃mT = _⦄ ⦃lT = _⦄ _
-        (TensorProduct.tmul R ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = _⦄ ⦃modRN = _⦄)
-        (λ P. TensorProduct.induction_on ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = _⦄ ⦃modRN = _⦄)
-        (λ y z.
-          unfold DFunLike.coe coroot_space-cast LieModuleHom.cod_restrict LieModuleHom.comp
-            LieSubmodule.incl LinearMap.cod_restrict Submodule.subtype in
-          root_space_product-tmul R L H ⦃nilLH = nilLH⦄ α (- α) 𝟘 _ y z)
-        _ (λ y z. unfold Set in in_ex y.0 (in_and y.1 (in_ex z.0 (in_and z.1 in_refl))))
-        (λ w hw. obtain (out_ex unfold Set in hw) λ y hy.
-          obtain (out_ex (out_and hy).1)
-            λ z hz. ∣ ((y, (out_and hy).0), ((z, (out_and hz).0), out_eq (out_and hz).1)) ∣₁)
-        x
-    where
-      go :
-          {T : Type κ} ⦃cT : Coded T⦄ ⦃gT : AddCommGroup T⦄ ⦃mT : Module R T⦄
-          ⦃lT : LieRingModule (↥ H) T ⦃rL = LieSubalgebra.lie_ring R L H⦄⦄
-          (F : LieModuleHom R
-            (↥ H)
-            T
-            (↥ H)
-            ⦃rL = LieSubalgebra.lie_ring R L H⦄
-            ⦃gN = (LieSubalgebra.lie_ring R L H).to_add_comm_group⦄
-            ⦃modRN = (LieSubalgebra.lie_algebra R L H).to_module⦄
-            ⦃modLN = lie_ring_self_module ⦃rL = LieSubalgebra.lie_ring R L H⦄⦄)
-          (tm : ↥ root_space H ⦃nilLH = nilLH⦄ α → ↥ root_space H ⦃nilLH = nilLH⦄ (- α) → T)
-          (ind : (P : T → Ω) (t : T)
-            → ((y : ↥ root_space H ⦃nilLH = nilLH⦄ α) (z : ↥ root_space H ⦃nilLH = nilLH⦄ (- α))
-                → El (P (tm y z)))
-            → ((a b : T) → El (P a) → El (P b) → El (P (a + b)))
-            → El (P t))
-          (hm : (y : ↥ root_space H ⦃nilLH = nilLH⦄ α) (z : ↥ root_space H ⦃nilLH = nilLH⦄ (- α))
-            → (⟦ F ⟧ (tm y z)).0 ≡ ⁅ y.0 ， z.0 ⁆)
-          (s : Set L)
-          (m1 : (y : ↥ root_space H ⦃nilLH = nilLH⦄ α) (z : ↥ root_space H ⦃nilLH = nilLH⦄ (- α))
-            → ⁅ y.0 ， z.0 ⁆ ∈ s)
-          (m2 : (w : L)
-            → w ∈ s
-            → ∥ (
-                (y : ↥ root_space H ⦃nilLH = nilLH⦄ α) × ((z : ↥ root_space H ⦃nilLH = nilLH⦄ (- α))
-                  × ⁅ y.0 ， z.0 ⁆ ≡ w)) ∥₁)
-          (v : ↥ H)
-          → v ∈ LieModuleHom.range ⦃rL = _⦄ ⦃gM = _⦄ ⦃modLM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄ ⦃modLN = _⦄ F
-            ↔ v.0 ∈ Submodule.span R s
-      go {T} F tm ind hm s m1 m2 v =
-          let ha : (a b : T) → (⟦ F ⟧ (a + b)).0 ≡ (⟦ F ⟧ a).0 + (⟦ F ⟧ b).0 = λ a b.
-            ap (λ w. w.0)
-              (map-add ⦃addN = (LieSubalgebra.lie_ring R L H).to_add_comm_group.to_add⦄ F a b) in
-          let hs : (r : R) (a : T) → (⟦ F ⟧ (r • a)).0 ≡ r • (⟦ F ⟧ a).0 = λ r a.
-            unfold DFunLike.coe in
-            ap (λ w. w.0)
-              (LinearMap.map-smul ⦃mM = _⦄ ⦃mM₂ = _⦄ ⦃modRM = _⦄ ⦃modRM₂ = _⦄ F.to_linear_map r
-                a) in
-          Iff.trans
-            (LieModuleHom.mem-range ⦃rL = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃modLM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄
-              ⦃modLN = _⦄ F v)
-            (λ h. obtain h λ t e. rw (← e) (
-                ind (λ t. (⟦ F ⟧ t).0 ∈ᵖ Submodule.span R s) t
-                  (λ y z. rw (hm y z) (Submodule.span_induction-mem-span _ (m1 y z)))
-                  λ a b pa pb. rw (ha a b) (Submodule.add-mem (Submodule.span R s) pa pb)),
-              λ h.
-                ∥∥₁_map
-                  (Submodule.span_induction {p = λ w _. ∥ ((t : T) × (⟦ F ⟧ t).0 ≡ w) ∥₁}
-                    (λ w hw. ∥∥₁_map (m2 w hw) λ p. (tm p.0 p.1.0, hm p.0 p.1.0 ∙ p.1.1))
-                    (∣ (tm (𝟘,
-                          LieSubmodule.zero-mem ⦃rL = _⦄ ⦃modLM = _⦄
-                            (root_space H ⦃nilLH = nilLH⦄ α))
-                        (𝟘,
-                          LieSubmodule.zero-mem ⦃rL = _⦄ ⦃modLM = _⦄
-                            (root_space H ⦃nilLH = nilLH⦄ (- α))),
-                      hm _ _ ∙ lie-zero {L = L} ⦃rL = rL⦄ 𝟘) ∣₁)
-                    (λ a b _ _ pa pb.
-                      obtain pa
-                        λ t1 e1. obtain pb λ t2 e2. ∣ (t1 + t2, ha t1 t2 ∙ ap₂ ◌+◌ e1 e2) ∣₁)
-                    (λ r a _ pa. obtain pa λ t e. ∣ (r • t, hs r t ∙ ap (r •◌) e) ∣₁) h)
-                  λ (t, e). (t, Subtype.ext e))
-
-  pub mem-coroot_space' {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-      ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄ {H : LieSubalgebra R L}
-      ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄ ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄ (α : ↥ H → R)
-      {x : ↥ H}
-      → x ∈ coroot_space α
-        ↔ x ∈ Submodule.span R (
-            set_of λ (x : ↥ H). ∃ᵖ λ (y : L).
-              y ∈ᵖ root_space H α ∧ᵖ ∃ᵖ λ (z : L). z ∈ᵖ root_space H (- α) ∧ᵖ ⁅ y ， z ⁆ ≡ᵖ x.0)
-  mem-coroot_space' {R} {L} {H} α {x} = Iff.trans (mem-coroot_space α) (
-      rw (img, ← Submodule.map-span f S)
-        (Iff.trans Submodule.mem-map
-          (λ h. obtain h λ y (hy, e). rw (Subtype.ext (sym (fun_ext⁻ fc y) ∙ e)) at hy,
-            λ h. ∣ (x, (h, fun_ext⁻ fc x)) ∣₁)))
-    where
-      S : Set (↥ H)
-      S = set_of λ x. ∃ᵖ λ (y : L).
-          y ∈ᵖ root_space H α ∧ᵖ ∃ᵖ λ (z : L). z ∈ᵖ root_space H (- α) ∧ᵖ ⁅ y ， z ⁆ ≡ᵖ x.0
-
-      f : ↥ H →ₗ⟨ R ⟩ L
-      f = (LieSubalgebra.incl H).to_linear_map
-
-      fc : ⟦ f ⟧ ≡ λ a. a.0
-      fc = LieHom.coe-to_linear_map (LieSubalgebra.incl H) ∙ LieSubalgebra.coe-incl H
-
-      img :
-          set_of (λ (u : L). ∃ᵖ λ (y : L).
-            y ∈ᵖ root_space H α ∧ᵖ ∃ᵖ λ (z : L). z ∈ᵖ root_space H (- α) ∧ᵖ ⁅ y ， z ⁆ ≡ᵖ u)
-          ≡ ⟦ f ⟧ '' S
-      img = Set.ext λ u.
-          Iff.trans
-            (λ h. obtain (unfold Set ◌∈ᵖ◌ in out_ex h) λ y a. obtain (out_ex (a ⬝₁)) λ z b.
-                ∣ ((⁅ y ， z ⁆,
-                    (LieSubalgebra.mem-to_lie_submodule _).0 (
-                      subst (λ M. ⁅ y ， z ⁆ ∈ M) (root_space-zero-eq R L H)
-                        (subst (λ t. t ∈ root_space H 𝟘)
-                          (coe-root_space_weight_space_product-tmul R L H L α (- α) 𝟘
-                            (in_eq (add-neg_cancel α)) (y, a ⬝₀) (z, b ⬝₀))
-                          (⟦ root_space_weight_space_product R L H L α (- α) 𝟘
-                              (in_eq (add-neg_cancel α)) ⟧
-                            ((y, a ⬝₀) ⊗ₜ⟨ R ⟩ (z, b ⬝₀))).1))),
-                  (unfold Set ◌∈ᵖ◌ in in_ex y (in_and (a ⬝₀) (in_ex z (in_and (b ⬝₀) in_refl))),
-                  fun_ext⁻ fc _ ∙ out_eq (b ⬝₁))) ∣₁,
-              λ h. obtain h λ w (c, d). rw (← d, fun_ext⁻ fc w) unfold Set ◌∈ᵖ◌ in c)
-            (Iff.symm (Set.mem-image ⟦ f ⟧ S u))
-
-  pub mod LieIdeal where
-    pub eq-i_sup-inf-gen_weight_space {ℓ κ} :
-        {L : Type ℓ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algKL : LieAlgebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄ (H : LieSubalgebra K L)
-        ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄ ⦃triK : LieModule.IsTriangularizable K (↥ H) L⦄
-        (I : Root.LieIdeal K L)
-        → LieSubmodule.restr I H
-          ≡ ⨆ λ (χ : LieModule.Weight K (↥ H) L).
-            LieSubmodule.restr I H ⊓ LieModule.gen_weight_space L ⟦ χ ⟧
-    eq-i_sup-inf-gen_weight_space {L} {K} H I =
-        LieModule.eq-i_sup-inf-gen_weight_space K (↥ H) L (LieSubmodule.restr I H)
-
-    pub eq-inf_cartan_sup-bi_sup-inf-root_space {ℓ κ} :
-        {L : Type ℓ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-        ⦃algKL : LieAlgebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄ (H : LieSubalgebra K L)
-        ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄ ⦃triK : LieModule.IsTriangularizable K (↥ H) L⦄
-        (I : Root.LieIdeal K L)
-        → LieSubmodule.restr I H
-          ≡ LieSubmodule.restr I H ⊓ LieSubalgebra.to_lie_submodule H
-            ⊔ ⨆ λ (α : LieModule.Weight K (↥ H) L).
-              ⨆ λ (_ : LieModule.Weight.IsNonZero α). LieSubmodule.restr I H ⊓ root_space H ⟦ α ⟧
-    eq-inf_cartan_sup-bi_sup-inf-root_space {L} {K} H I =
-        let c = LieSubalgebra.to_lie_submodule H in
-        let A = LieSubmodule.restr I H ⊓ c in
-        let B = ⨆ λ (α : LieModule.Weight K (↥ H) L). ⨆ λ (_ : El (LieModule.Weight.IsNonZeroᵖ α)).
-          LieSubmodule.restr I H ⊓ root_space H ⟦ α ⟧ in
-        le_antisymm
-          (subst (λ t. t ≤ A ⊔ B) (sym (eq-i_sup-inf-gen_weight_space H I))
-            (i_sup-le {α = LieSubmodule K (↥ H) L} λ α.
-              by_em (LieModule.Weight.IsZero α)
-                (λ hα.
-                  rw (LieModule.Weight.IsZero.eq hα,
-                      root_space-zero-eq K L H
-                        ⦃noeRL = is_noetherian_of_is_noetherian_ring_of_finite K L⦄)
-                    (le-sup_left {b = B}))
-                λ n. le-sup_of_le_right {a = A} (
-                  le-i_sup₂_of_le {α = LieSubmodule K (↥ H) L} α (in_not n)
-                    (le_rfl {α = LieSubmodule K (↥ H) L}))))
-          (sup-le {c = LieSubmodule.restr I H} (inf-le_left {b = c})
-            (i_sup₂-le {α = LieSubmodule K (↥ H) L} λ β _. inf-le_left {b = root_space H ⟦ β ⟧}))
-
-  pub cartan_sup-i_sup-root_space-eq-top {ℓ κ} :
+pub mod LieAlgebra where
+  pub IsNilpotent-ad_of_mem-root_space {ℓ κ} :
       {L : Type ℓ} ⦃cL : Coded L⦄ ⦃rL : LieRing L⦄ {K : Type κ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-      ⦃algKL : LieAlgebra K L⦄ ⦃fdKL : FiniteDimensional K L⦄ (H : LieSubalgebra K L)
-      ⦃csH : LieSubalgebra.IsCartanSubalgebra H⦄ ⦃triK : LieModule.IsTriangularizable K (↥ H) L⦄
-      → LieSubalgebra.to_lie_submodule H
-          ⊔ ⨆ (λ (α : LieModule.Weight K (↥ H) L).
-            ⨆ λ (_ : LieModule.Weight.IsNonZero α). root_space H ⟦ α ⟧)
-        ≡ ⊤
-  cartan_sup-i_sup-root_space-eq-top {L} {K} H = eq-top_iff.1 (
-      rw (← LieModule.i_sup-gen_weight_space-eq-top' K (↥ H) L) (
-        i_sup-le_iff.1 λ α.
-          by_em (LieModule.Weight.IsZero α)
-            (λ h.
-              le_trans
-                (le_of_eq (
-                  ap (LieModule.gen_weight_space L) (LieModule.Weight.IsZero.eq h)
-                  ∙ root_space-zero-eq K L H
-                      ⦃noeRL = is_noetherian_of_is_noetherian_ring_of_finite K L⦄))
-                le-sup_left)
-            λ n. le-sup_of_le_right (le-i_sup₂_of_le α (enc n) (le_refl _))))
-    where
-      B : LieSubmodule K (↥ H) L
-      B = ⨆ λ (α : LieModule.Weight K (↥ H) L).
-          ⨆ λ (_ : El (LieModule.Weight.IsNonZeroᵖ α)). root_space H ⟦ α ⟧
-
-pub from LieAlgebra use nontrivial_subtype_mem as LieAlgebra-nontrivial_subtype_mem
+      ⦃czK : CharZero K⦄ ⦃algKL : LieAlgebra K L⦄ (H : LieSubalgebra K L)
+      ⦃fdKL : FiniteDimensional K L⦄ ⦃nilLH : LieRing.IsNilpotent (↥ H)⦄
+      ⦃triK : LieModule.IsTriangularizable K (↥ H) L⦄ {x : L} {χ : ↥ H → K} (hχ : χ ≢ 𝟘)
+      (hx : x ∈ root_space H χ)
+      → IsNilpotent (⟦ ad K L ⟧ x)
+  unfolding ad LieModule.to_end
+  IsNilpotent-ad_of_mem-root_space {L} H hχ hx =
+      LieModule.IsNilpotent.to_end_of_mem-root_space L H hχ hx
 
 -- ── rulesets
-pub ruleset simps = (LieAlgebra.coe-root_space_weight_space_product-tmul,
-    LieAlgebra.coe-zero_root_subalgebra, LieAlgebra.zero_root_subalgebra-eq_of_is_cartan,
-    LieAlgebra.root_space-zero-eq, LieAlgebra.root_space-comap-eq-gen_weight_space,
-    LieAlgebra.root_space_product_def, LieAlgebra.zero_root_subalgebra-normalizer-eq_self)
+pub ruleset simps = (LieModule.coe-chain_bot, LieModule.chain_top_coeff-neg,
+    LieModule.chain_bot_coeff-neg, LieModule.coe-chain_top, LieModule.chain_bot-neg,
+    LieModule.gen_weight_space_chain-neg, LieModule.chain_bot_coeff-zero,
+    LieModule.chain_top_coeff-zero, LieModule.chain_top-zero, LieModule.chain_top-neg,
+    LieModule.chain_bot-zero)

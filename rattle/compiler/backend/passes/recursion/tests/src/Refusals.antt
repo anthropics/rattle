@@ -1,299 +1,221 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Wrong ways to make the loop. Each does something that its source forbids, so no statement that
--- gives the theorem's conclusion can cover it.
+-- A program of one thread is safe if it ends well whatever the machine chooses.
 
-from Prim.Native.Nat use ℕ
-from RattleBehavior.Behavior use Allows, Behavior, HangingCalls, IsSafe, Shows, Status
-from RattleDenotation.Context use Context
-from RattleDenotation.Denotation use
-    Flow, aborting, after_iteration, and_then, finish_with, or_fault, returned_value, run_body
-from RattleDenotation.Expressions use Locals
-from RattleDenotation.Operations use Call, Invocation, Op
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleBehavior.Behavior use IsSafe, Shows, Status
+from RattleBehavior.Budget use RuntimeConfig
+from RattleDenotation.Operations use
+    Call, Invocation, Op, Request, RequestAnswer, Room, abort, call, on_world, reserve
 from RattleDenotation.Platform use Event
 from RattleDenotation.Program use enter
 from RattleGuarantees.Guarantee use main_call
 from RattleIntegers.Integer use pos
-from RattleLanguage.Syntax use
-    Body, Function, Mode, Statement, Ty, abort, add, arm, binary, call, constant, copy, exit,
-    function, i8, loop, operand, otherwise, return, skip, strict, sub, switch, unreachable,
-    user_abort, wrapping, ◌⨾◌
-from RattleLanguage.Types use scalar
+from RattleLanguage.Options use bind
+from RattleLanguage.Syntax use AbortKind, Function, u8
+from RattleLanguage.Target use x86_64
 from RattleLanguage.Value use Value
-from RattleMachine.Machine use State, faulted, halted
-from RattleMachine.Thread use Caller, Computation
-from RattleMachineTests.Build use copy_of, fn, ◌≔◌
-from RattleMachineTests.Run use by_running, ending_from, first_memory
-from RattleMachineTests.Script use no_scripts
-from RattleMirOptimizer.Proofs.Refinement use aborting-bind
-from RattleMirOptimizerTests.Examples use byte_type
-from RattleMirOptimizerTests.Returning use
-    never_panics, never_spins, nothing_hangs, on_linux, seven_is_safe, showing
-from RattleRecursionTests.Example use Code, main, running, source, source_is_safe
-from RattleRecursionTests.Lending use lending, lending_is_safe, lends, lends_nothing
-from RattleRecursionTests.Safety use ends_well_is_safe
-from RattleRecursionTests.Showing use framed, may_panic, may_spin
-from RattleTrees.Node use op, ◌⊕◌
-from RattleTrees.Proofs.Tree use again, bind_assoc, iterate_unfold, node-bind, pure-bind, step-bind
-from RattleTrees.Tree use Tree, iterate, node, pure, step, ◌>>=◌
+from RattleMachine.Machine use
+    Outcome, State, Step, StepBy, Steps, aborted, cleans_up, exhausts, first_step, halted, halts,
+    is_asleep, moves, pauses, performs, returned, running, schedules, violates, wakes_up
+from RattleMachine.Thread use Caller, Computation, Thread, at_node, calls, reserves, returns
+from RattleMachine.World use RequestChoice, World, perform
+from RattleMachineTests.Run use ScriptCaller, callers_of
+from RattleMachineTests.Script use
+    Script, no_scripts, op_script, ret_script, scripted_enter, tree_of
+from RattleMemory.Result use Result, done, impossible, undefined
+from RattleMemory.ThreadLocals use cleanup
+from RattleMirOptimizer.Proofs.Programs.Theorem use source_of
+from RattleMirOptimizerTests.Returning use on_linux, untouched
+from RattleTrees.Node use Node, fault, op, ret, ◌⊕◌
+from RattleTrees.Proofs.Tree use root-node
+from RattleTrees.Tree use node, pure, root
 from native.List use get_elem?
-from std.HLevel use ⊥_prop
+from std.Bool use false≢true
 from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ∥∥₁_elim, ◌⊎◌
-from std.Option use some
-from std.Path use refl, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Option use none, none-ne-some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-record IsWrong (old new : Code) : Type 0 where
-  is_safe : IsSafe (running old)
-  is_not_kept : ¬ (
-      IsSafe (running new)
-      × ((may_hang : HangingCalls) (behavior : Behavior)
-          → Allows (running new) may_hang behavior
-          → Allows (running old) may_hang behavior))
+pub data IfPossible {A : Type 0} (P : A → Type 0) : Result A → Type 0 where
+  holds : {a : A} → P a → IfPossible P (done a)
+  never_happens : IfPossible P impossible
 
-shows_no_fault : {state : State} {status : Status} {shown : List Event}
-    → Shows state status shown
-    → ¬ (state ≡ halted faulted [])
-shows_no_fault (Shows.is_deadlocked {state = halted _ _} never) _ = absurd never
-shows_no_fault _ never = grind_qf only never
+abbrev WhenDone : {A : Type 0} → (A → Type 0) → Result A → Type 0
+WhenDone P (done a) = P a
+WhenDone _ undefined = ⊥
+WhenDone _ impossible = Unit
 
-by_faulting : (old new : Code)
-    → IsSafe (running old)
-    → ending_from
-        (on_linux new)
-        (no_scripts (on_linux new))
-        (main_call 0)
-        []
-        (first_memory (on_linux new) (no_scripts (on_linux new)))
-      ≡ some (faulted, [])
-    → IsWrong old new
-by_faulting _ new safe faults = record {
-  is_safe = safe;
-  is_not_kept = λ it.
-      ∥∥₁_elim
-        (it.0 faulted [] (
-          by_running (on_linux new) (no_scripts (on_linux new)) (main_call 0) [] (faulted, [])
-            faults))
-        ⊥_prop λ shown. shows_no_fault shown.2 refl;
-}
+when_done : {A : Type 0} {P : A → Type 0} {it : Result A} → IfPossible P it → WhenDone P it
+when_done (holds p) = p
+when_done never_happens = tt
 
-abbrev byte : ℕ → RattleLanguage.Syntax.Operand
-byte = constant byte_type
+-- However the machine chooses, the request is defined and this holds after it.
+pub record Performs (request : Request) (world : World) (P : RequestAnswer request × World → Type 0)
+    : Type 0 where
+  pub each : (choice : RequestChoice request) → IfPossible P (perform x86_64 0 request choice world)
 
-abbrev if_is : (local key : ℕ) (then : Body) → Statement
-if_is local key then = switch (copy local) (arm [ key ] then (otherwise skip))
+abbrev pub MayExit : Value → World → Type 0
+MayExit value world =
+    (code : ℕ) × (Value.int u8 (pos code) ≡ value)
+    × ((id : ℕ) → bind (get_elem? world.memory id) (cleanup 0 id) ≡ none)
 
-abbrev less_one : (target from : ℕ) → Statement
-less_one target from = target ≔ binary (sub strict) byte_type (copy from) (byte 1)
+abbrev Shown : Outcome → List Event → Type 0
+Shown outcome trace =
+    (status : Status) × (shown : List Event) × Shows (halted outcome trace) status shown
 
--- `main` faults unless function 1 gives this.
-abbrev expecting : Ty → (arguments : List ℕ) (bits : ℕ) → Function
-expecting ty arguments bits = fn [] byte_type [ ty ] λ out.
-    call out (function 1 []) (std.List.map (constant ty) arguments)
-    ⨾ if_is out bits (return (byte 7) ⨾ skip)
-    ⨾ unreachable
-    ⨾ skip
+mod _ (code : List (ℕ × Function)) where
+  pub data Safe : Node (Op ⊕ Call) Value Computation → List Caller → World → Type 1 where
+    by_call : {it : Invocation} {next : Caller} {callers : List Caller} {world : World}
+        → Safe (root (enter (on_linux code) it)) (next ∷ callers) world
+        → Safe (op (inr it) next) callers world
+    by_reserving :
+        {room : Room} {next : Unit {0} → Computation} {callers : List Caller} {world : World}
+        → Safe (root (next tt)) callers world
+        → Safe (op (inl (reserve room)) next) callers world
+    by_request :
+        {request : Request} {next : RequestAnswer request → Computation} {callers : List Caller}
+        {world : World} (P : RequestAnswer request × World → Type 0)
+        → Performs request world P
+        → ((it : RequestAnswer request × World) → P it → it.1.sleepers ≡ [])
+        → ((it : RequestAnswer request × World) → P it → Safe (root (next it.0)) callers it.1)
+        → Safe (op (inl (on_world request)) next) callers world
+    by_aborting :
+        {kind : AbortKind} {next : ⊥ → Computation} {callers : List Caller} {world : World}
+        → Safe (op (inl (abort kind)) next) callers world
+    by_return : {value : Value} {caller : Caller} {callers : List Caller} {world : World}
+        → Safe (root (caller value)) callers world
+        → Safe (ret value) (caller ∷ callers) world
+    by_exit : {value : Value} {world : World} → MayExit value world → Safe (ret value) [] world
 
--- ## Moves that overwrite an argument, in fn swap(n, a, b) { if n == 0 { return b } swap(n - 1, b, a) }
+  pub at_tree :
+      {tree : Computation} (first : Node (Op ⊕ Call) Value Computation) {callers : List Caller}
+      {world : World}
+      → tree ≡ node first
+      → Safe first callers world
+      → Safe (root tree) callers world
+  at_tree first {callers} {world} is =
+      subst (λ n. Safe n callers world) (sym (ap root is ∙ root-node first))
 
-abbrev swapping : (last : Body) → Function
-swapping last =
-    fn [ byte_type, byte_type, byte_type ] byte_type [ byte_type, byte_type ]
-      λ n _ b fewer _. if_is n 0 (return (copy b) ⨾ skip) ⨾ less_one fewer n ⨾ last
+  -- The same for a script that leaves memory alone, which computes where a tree doesn't.
+  abbrev pub EndsWell : (steps : ℕ) → Script Value → List ScriptCaller → World → Type 0
+  EndsWell (suc n) (op_script (inr (call callee values result)) next) callers world =
+      EndsWell n
+        (scripted_enter (on_linux code) (no_scripts (on_linux code))
+          (call callee values result)).script
+        (next ∷ callers) world
+  EndsWell (suc n) (op_script (inl (reserve _)) next) callers world =
+      EndsWell n (next tt) callers world
+  EndsWell (suc _) (op_script (inl (abort _)) _) _ _ = Unit
+  EndsWell (suc n) (ret_script value) (caller ∷ callers) world =
+      EndsWell n (caller value) callers world
+  EndsWell (suc _) (ret_script value) [] world = MayExit value world
+  EndsWell _ _ _ _ = ⊥
 
-abbrev in_a_loop : Function → Function
-in_a_loop f = record f { body = loop f.body ⨾ skip }
+  by_script : (steps : ℕ) (script : Script Value) (callers : List ScriptCaller) (world : World)
+      → EndsWell steps script callers world
+      → Safe (root (tree_of script)) (callers_of callers) world
+  by_script (suc n) (op_script (inr (call callee values result)) next) callers world p =
+      let it =
+        scripted_enter (on_linux code) (no_scripts (on_linux code)) (call callee values result) in
+      at_tree _ refl (
+        by_call (
+          subst (λ tree. Safe (root tree) (callers_of (next ∷ callers)) world) (it.denotes tt)
+            (by_script n it.script (next ∷ callers) world p)))
+  by_script (suc n) (op_script (inl (reserve _)) next) callers world p =
+      at_tree _ refl (by_reserving (by_script n (next tt) callers world p))
+  by_script (suc _) (op_script (inl (abort _)) _) _ _ _ = at_tree _ refl by_aborting
+  by_script (suc n) (ret_script value) (caller ∷ callers) world p =
+      at_tree _ refl (by_return (by_script n (caller value) callers world p))
+  by_script (suc _) (ret_script _) [] _ p = at_tree _ refl (by_exit p)
+  by_script _ _ _ _ never = absurd never
 
-abbrev swaps : Code
-swaps = [
-  (0, expecting byte_type [ 1, 5, 6 ] 5),
-  (1, swapping (call 4 (function 1 []) [ copy 3, copy 2, copy 1 ] ⨾ return (copy 4) ⨾ skip)),
-]
+  abbrev Invariant : State → Type 1
+  Invariant (running [ at_node first callers ] world) =
+      (world.sleepers ≡ []) × Safe first callers world
+  Invariant (running _ _) = ⊥ × Unit {1}
+  Invariant (halted outcome trace) = Shown outcome trace × Unit {1}
 
-overwriting_is_wrong : IsWrong swaps [
-  (0, expecting byte_type [ 1, 5, 6 ] 5),
-  (1, in_a_loop (swapping (0 ≔ copy_of 3 ⨾ 1 ≔ copy_of 2 ⨾ 2 ≔ copy_of 1 ⨾ exit 0 ⨾ skip))),
-]
-overwriting_is_wrong = by_faulting swaps _ (seven_is_safe swaps (running swaps).config refl) refl
+  -- What `Safe` says, by the thread's next step.
+  abbrev Next : Node (Op ⊕ Call) Value Computation → List Caller → World → Type 1
+  Next (op (inr it) next) callers world =
+      Safe (root (enter (on_linux code) it)) (next ∷ callers) world
+  Next (op (inl (reserve _)) next) callers world = Safe (root (next tt)) callers world
+  Next (op (inl (on_world request)) next) callers world =
+      (P : RequestAnswer request × World → Type 0) × Performs request world P
+      × ((it : RequestAnswer request × World)
+          → P it
+          → (it.1.sleepers ≡ []) × Safe (root (next it.0)) callers it.1)
+  Next (op (inl (abort _)) _) _ _ = Unit
+  Next (ret value) (caller ∷ callers) world = Safe (root (caller value)) callers world
+  Next (ret value) [] world = MayExit value world × Unit {1}
+  Next _ _ _ = ⊥ × Unit {1}
 
-keeping_the_order_is_wrong : IsWrong swaps [
-  (0, expecting byte_type [ 1, 5, 6 ] 5),
-  (1, in_a_loop (swapping (0 ≔ copy_of 3 ⨾ exit 0 ⨾ skip))),
-]
-keeping_the_order_is_wrong =
-    by_faulting swaps _ (seven_is_safe swaps (running swaps).config refl) refl
+  next_of : {first : Node (Op ⊕ Call) Value Computation} {callers : List Caller} {world : World}
+      → Safe first callers world
+      → Next first callers world
+  next_of (by_call it) = it
+  next_of (by_reserving it) = it
+  next_of (by_request P allowed awake later) = (P, allowed, λ it p. (awake it p, later it p))
+  next_of by_aborting = tt
+  next_of (by_return it) = it
+  next_of (by_exit it) = (it, tt)
 
--- ## Gathering, in fn f(n, x) { if n == 0 { return last } x op f(n - 1, x) }
+  abbrev NextFor : Thread → World → Type 1
+  NextFor (at_node first callers) = Next first callers
 
-mod _ (ty : Ty) (operator : Mode → RattleLanguage.Syntax.BinaryOp) (last : ℕ) where
-  abbrev recursive : Function
-  recursive = fn [ ty, ty ] ty [ ty, ty ] λ n x fewer inner.
-      if_is n 0 (return (constant ty last) ⨾ skip)
-      ⨾ fewer ≔ binary (sub strict) ty (copy n) (constant ty 1)
-      ⨾ call inner (function 1 []) [ copy fewer, copy x ]
-      ⨾ inner ≔ binary (operator strict) ty (copy x) (copy inner)
-      ⨾ return (copy inner)
-      ⨾ skip
+  after_own : (alone : Thread) {thread : Thread} {after : State} (world : World)
+      → StepBy (on_linux code) [ alone ] world 0 thread after
+      → world.sleepers ≡ []
+      → NextFor thread world
+      → Invariant after
+  after_own _ _ (moves (calls _ _ _)) awake it = (awake, it)
+  after_own _ _ (moves (reserves _ _ _)) awake it = (awake, it)
+  after_own _ _ (moves (returns _ _ _)) awake it = (awake, it)
+  after_own _ world (halts (at_node (ret value) []) outcome ends) _ (it, _) =
+      (subst (λ o. Shown o world.trace)
+          (ap returned it.1 ∙ some-injective (returned value) outcome ends)
+          (Status.exited it.0, _, Shows.has_returned),
+        tt)
+  after_own _ world (halts (at_node (op (inl (abort kind)) _) _) outcome ends) _ _ =
+      (subst (λ o. Shown o world.trace) (some-injective (aborted kind) outcome ends)
+          (_, _, Shows.has_aborted),
+        tt)
+  after_own _ _ (halts (at_node fault _) _ _) _ never = absurd never.0
+  after_own _ _ (halts _ outcome never) _ _ = absurd (none-ne-some outcome never)
+  after_own _ _ (performs _ _ _ choice answer after p) _ (P, allowed, later) =
+      later (answer, after) (subst (WhenDone P) p (when_done (allowed.each choice)))
+  after_own _ _ (violates _ _ _ choice p) _ (P, allowed, _) =
+      absurd (subst (WhenDone P) p (when_done (allowed.each choice)))
+  after_own _ _ (exhausts _ _) _ _ = ((_, _, Shows.has_aborted), tt)
+  after_own _ _ (cleans_up _ id o p) _ (it, _) = absurd (none-ne-some o (sym (it.2 id) ∙ p))
+  after_own _ _ _ _ never = absurd never.0
 
-  abbrev gathered : Mode → Function
-  gathered mode = fn [ ty, ty ] ty [ ty, ty ] λ n x fewer so_far.
-      so_far ≔ operand (constant ty 0)
-      ⨾ loop (
-          if_is n 0 (
-            so_far ≔ binary (operator mode) ty (copy so_far) (constant ty last)
-            ⨾ return (copy so_far)
-            ⨾ skip)
-          ⨾ fewer ≔ binary (sub strict) ty (copy n) (constant ty 1)
-          ⨾ so_far ≔ binary (operator mode) ty (copy so_far) (copy x)
-          ⨾ n ≔ copy_of fewer
-          ⨾ exit 0
-          ⨾ skip)
-      ⨾ skip
+  after_step : {a b : State} → Step (on_linux code) a b → Invariant a → Invariant b
+  after_step (schedules [ at_node first callers ] world zero thread found _ step) (awake, it) =
+      after_own (at_node first callers) world step awake (
+        subst (λ t. NextFor t world) (some-injective (at_node first callers) thread found)
+          (next_of it))
+  after_step (schedules [ _ ] _ (suc _) thread never _ _) _ = absurd (none-ne-some thread never)
+  after_step (wakes_up [ at_node _ _ ] world id asleep) it =
+      absurd (false≢true ((λ i. is_asleep (record world { sleepers = sym it.0 i }) id) ∙ asleep))
+  after_step (pauses _) it = it
+  after_step _ never = absurd never.0
 
--- 100 + (100 + -100) doesn't overflow an `i8`, but 100 + 100 does.
-abbrev signed_sum : Code
-signed_sum = [ (0, expecting (Ty.int i8) [ 2, 100 ] 100), (1, recursive (Ty.int i8) add 156) ]
+  after_steps : {a b : State} → Steps (on_linux code) a b → Invariant a → Invariant b
+  after_steps (Steps.no_steps _) it = it
+  after_steps (first_step step more) it = after_steps more (after_step step it)
 
-strict_gathering_is_wrong :
-    IsWrong signed_sum
-      [ (0, expecting (Ty.int i8) [ 2, 100 ] 100), (1, gathered (Ty.int i8) add 156 strict) ]
-strict_gathering_is_wrong =
-    by_faulting signed_sum _ (seven_is_safe signed_sum (running signed_sum).config refl) refl
+  pub is_safe_from_start : (config : RuntimeConfig)
+      → Safe (op (inr (main_call 0)) pure) [] untouched
+      → IsSafe (source_of (on_linux code) (main_call 0) (record config { inputs = none }))
+  is_safe_from_start _ it _ _ (a, starts, run) =
+      ∣ (after_steps run (subst Invariant (some-injective _ a starts.1) (refl, it))).0 ∣₁
 
-abbrev difference : Code
-difference = [ (0, expecting byte_type [ 2, 9 ] 4), (1, recursive byte_type sub 4) ]
-
-gathering_differences_is_wrong :
-    IsWrong difference
-      [ (0, expecting byte_type [ 2, 9 ] 4), (1, gathered byte_type sub 4 wrapping) ]
-gathering_differences_is_wrong =
-    by_faulting difference _ (seven_is_safe difference (running difference).config refl) refl
-
--- ## Gathering a variable that has no value, where the call never returns
-
-abbrev aborts_first : Code
-aborts_first = [
-  (0, main),
-  (1,
-      fn [ byte_type ] byte_type [ byte_type, byte_type ] λ n unset inner.
-        if_is n 0 (abort user_abort ⨾ skip)
-        ⨾ call inner (function 1 []) [ byte 0 ]
-        ⨾ inner ≔ binary (add strict) byte_type (copy unset) (copy inner)
-        ⨾ return (copy inner)
-        ⨾ skip),
-]
-
-aborting_is_safe : IsSafe (running aborts_first)
-aborting_is_safe = ends_well_is_safe aborts_first (running aborts_first).config 20 tt
-
-gathering_nothing_is_wrong : IsWrong aborts_first [
-  (0, main),
-  (1,
-      fn [ byte_type ] byte_type [ byte_type, byte_type ] λ n unset so_far.
-        so_far ≔ operand (byte 0)
-        ⨾ loop (
-            if_is n 0 (abort user_abort ⨾ skip)
-            ⨾ so_far ≔ binary (add wrapping) byte_type (copy so_far) (copy unset)
-            ⨾ n ≔ operand (byte 0)
-            ⨾ exit 0
-            ⨾ skip)
-        ⨾ skip),
-]
-gathering_nothing_is_wrong = by_faulting aborts_first _ aborting_is_safe refl
-
--- ## Leaving a storage that the callee was lent
-
-leaving_storage_is_wrong : IsWrong lends [
-  (0, lends_nothing),
-  (1, in_a_loop (lending (0 ≔ operand (byte 0) ⨾ 1 ≔ copy_of 2 ⨾ exit 0 ⨾ skip))),
-]
-leaving_storage_is_wrong = by_faulting lends _ lending_is_safe refl
-
--- ## A pass that always panics, and one that never leaves its loop
-
-abbrev with_body : Body → Code
-with_body body = [ (0, main), (1, fn [ byte_type ] byte_type [] λ _. body) ]
-
-abbrev context_of : Body → Context
-context_of body = record {
-  declarations = (on_linux (with_body body)).declarations;
-  environment = [];
-}
-
-abbrev finish : Body → Flow → Computation
-finish body flow = or_fault (returned_value (context_of body) byte_type flow)
-
-abbrev three : Value
-three = Value.int RattleLanguage.Syntax.u8 (pos 3)
-
-abbrev callee : Invocation
-callee = Invocation.call (record { id = 1; generic_args = [] }) [ three ] (scalar byte_type)
-
-abbrev after_call : Body → Caller
-after_call body value =
-    finish_with (context_of body) [ byte_type ] (get_elem? []) 0 value
-    >>= and_then (run_body (context_of body) [ byte_type ] (return (copy 0) ⨾ skip))
-    >>= finish body
-
-abbrev MainCalls : Body → Type 0
-MainCalls body =
-    enter (on_linux (with_body body)) (main_call 0)
-    ≡ framed (node (op (inr callee) (after_call body)))
-
-abbrev panics : Body
-panics = abort user_abort ⨾ skip
-
-calls_to_panic : MainCalls panics
-calls_to_panic = simp (pure-bind, bind_assoc, node-bind)
-
-starts_panicking : enter (on_linux (with_body panics)) callee ≡ framed (aborting user_abort)
-starts_panicking = simp (pure-bind, bind_assoc, aborting-bind)
-
-panicking_is_wrong : IsWrong source (with_body panics)
-panicking_is_wrong = record {
-  is_safe = source_is_safe;
-  is_not_kept = λ it. never_panics source (running source).config refl (
-      it.1 nothing_hangs (showing Status.panicked) (
-        may_panic (with_body panics) callee (after_call panics) (aborting user_abort) calls_to_panic
-          starts_panicking _ refl));
-}
-
-calls_to_spin : MainCalls (loop (exit 0 ⨾ skip) ⨾ skip)
-calls_to_spin = simp (pure-bind, bind_assoc, node-bind)
-
-abbrev endless : Body
-endless = loop (exit 0 ⨾ skip) ⨾ skip
-
-abbrev round : Locals → Tree (Op ⊕ Call) (Locals ⊎ Flow)
-round locals = run_body (context_of endless) [ byte_type ] (exit 0 ⨾ skip) locals >>= λ flow.
-    pure (after_iteration flow)
-
-abbrev after_loop : Flow → Computation
-after_loop flow =
-    and_then (run_body (context_of endless) [ byte_type ] skip) flow >>= finish endless
-
-abbrev spinning : Computation
-spinning = iterate round (get_elem? [ three ]) >>= after_loop
-
-spins : spinning ≡ step spinning
-spins =
-    let locals : Locals = get_elem? [ three ] in
-    let goes_round : round locals ≡ pure (inl locals) = simp pure-bind in
-    (λ i. iterate_unfold round locals i >>= after_loop)
-    ∙ (λ i. goes_round i >>= again round >>= after_loop)
-    ∙ (λ i. pure-bind (inl locals) (again round) i >>= after_loop)
-    ∙ step-bind (iterate round locals) after_loop
-
-starts_spinning :
-    enter (on_linux (with_body (loop (exit 0 ⨾ skip) ⨾ skip))) callee ≡ framed spinning
-starts_spinning = simp (pure-bind, bind_assoc)
-
-spinning_is_wrong : IsWrong source (with_body (loop (exit 0 ⨾ skip) ⨾ skip))
-spinning_is_wrong = record {
-  is_safe = source_is_safe;
-  is_not_kept = λ it. never_spins source (running source).config refl (
-      it.1 nothing_hangs (showing Status.running) (
-        may_spin (with_body (loop (exit 0 ⨾ skip) ⨾ skip)) callee (after_call endless) spinning
-          calls_to_spin starts_spinning spins));
-}
+  pub ends_well_is_safe : (config : RuntimeConfig) (steps : ℕ)
+      → EndsWell steps (op_script (inr (main_call 0)) ret_script) [] untouched
+      → IsSafe (source_of (on_linux code) (main_call 0) (record config { inputs = none }))
+  ends_well_is_safe config steps it = is_safe_from_start config (
+      subst (λ n. Safe n [] untouched) (root-node (op (inr (main_call 0)) pure))
+        (by_script steps (op_script (inr (main_call 0)) ret_script) [] untouched it))

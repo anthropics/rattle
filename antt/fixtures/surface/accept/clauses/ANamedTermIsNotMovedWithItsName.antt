@@ -1,52 +1,33 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A large term that a tactic gives stands inside a term that antt moves afterward: an operator's section, or a recursive call that is short of an argument.
--- It gets no name there, since the name would mean other variables. The line `h` makes the check of the clause pass it over.
+-- As ATupleAfterAnUnwrittenKeptProofIsReadWhileOnlyTheExpectedTypeDecidesABlank; the tuple that needs the proof is a NAMED implicit, `{q = …}`. Read as written, the
+-- clause looks ahead at `z`, whose type is open there (`f` is omitted). In the compiler `f` is the hypothesis's `tt`, so `z` does not ask. A cure that ran the plain
+-- application's own look ahead in the compiler lost this one.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-abbrev same : (k : 𝕀) → Type 0 [ k = 0 ↦ ℕ | k = 1 ↦ ℕ ]
-same k = ℕ
+data Vec (A : Type 0) : ℕ → Type 0 where
+  nil  : Vec A zero
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
 
-abbrev i : ℕ → ℕ
-i m = m
+data B : Type 0 where
+  tt : B
+  ff : B
 
-infixl 60 ◌⊕◌
-abbrev ◌⊕◌ : ℕ → ℕ → ℕ
-a ⊕ b = a
+abbrev E0 : B → Type 0
+E0 tt = ℕ × ℕ
+E0 ff = ℕ × ℕ
 
-abbrev app : (ℕ → ℕ) → ℕ → ℕ
-app g x = g x
+abbrev E2 : (n m : ℕ) → Id ℕ n m → Type 0
+E2 n m refl = ℕ × ℕ
 
-data Box : Type 0 where
-  box : ℕ → Box
+data R (f : B) (n m : ℕ) (e : Id ℕ n m) (q : E2 n m e) : Type 0 where
+  rr : ℕ → R f n m e q
 
-abbrev unbox : Box → ℕ
-unbox (box m) = m
-
-abbrev e : (Box → ℕ) × (ℕ → Box)
-e = (unbox, λ m. box m)
-
-abbrev section : ℕ → ℕ → ℕ → ℕ
-section zero a b = zero
-section (suc n) a b =
-  let h : (j : 𝕀) → ℕ [ ] = λ j. hcom 0 1 zero [ j = 0 ↦ _. rw same zero ] in
-  let g = ((unbox (let y : ℕ = a in simp e (
-    i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i
-    (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i
-    (i (i (i (i (i (i (i (y))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) ⊕◌) in g zero
-
-sections : Id ℕ (section (suc zero) zero (suc zero)) zero
-sections = refl
-
-abbrev short : ℕ → ℕ → ℕ → ℕ
-short zero a b = a
-short (suc n) a b = app (short n (unbox (let y : ℕ = a in simp e (
-    i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i
-    (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i (i
-    (i (i (i (i (i (i (i (y)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) b
-
-shorts : Id ℕ (short (suc zero) zero (suc zero)) zero
-shorts = refl
+abbrev g : {f : B} → (n m : ℕ) → {e : Id ℕ n m} → (z : E0 f) → {q : E2 n m e} → Vec ℕ (suc n) → R f n m e q
+g {f = tt} n m {e = refl} z (cons x nil) = rr m
+g {f = ff} n m {e = refl} z (cons x nil) = rr m
+g {f = tt} n m {e = refl} z (cons x (cons {n = b} y ys)) = let r : R tt b b refl (zero, zero) = g b _ (zero, zero) {q = (zero, zero)} (cons y ys) in rr zero
+g {f = ff} n m {e = refl} z (cons x (cons {n = b} y ys)) = rr zero

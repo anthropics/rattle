@@ -2,33 +2,49 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Prune {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Recall {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Merge
+from Prim.Native.Nat use ◌≤◌
 use Rattle.flat.crate.given {𝓁} as goal
-from Rattle.flat.specs.Pruning use HasDropped, HasDroppedListed, HasMarked
+from Rattle.flat.specs.Deciding use IsReady
+from Rattle.flat.specs.Passes.Recalling use Leads, spares_memory
+from Rattle.flat.specs.Recalling use AreAimed, AreSettled, IsRenaming
+from Rattle.flat.specs.View use program_of
 use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use take
+from native.List use length
+from std.Bool use true
+from std.Path use ◌≡◌
 
-abbrev pub improve-prune-drop_listed : goal.improve-prune-drop_listed-given {0}
-improve-prune-drop_listed = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. HasDroppedListed now.args.b.old now.b.old (take index-at now.dropped.now);
+abbrev pub improve-recall-decided : goal.improve-recall-decided-given {0}
+improve-recall-decided = record {
+  way =
+      λ now. (now.at ≤ now.position) × Leads (program_of now.b.now) (λ _. true) now.at now.position;
 }
 
-abbrev pub improve-prune-drop_marked : goal.improve-prune-drop_marked-given {0}
-improve-prune-drop_marked = record {
+abbrev pub improve-recall-impl-Recaller-rename : goal.improve-recall-impl-Recaller-rename-given {0}
+improve-recall-impl-Recaller-rename = record {
   loop-position = λ now.
       loops.Ranged now.position-initial
         (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. HasDropped now.args.b.old now.b.old now.are_dropped.now position-at;
+        λ position-at.
+          IsRenaming now.args.b.old now.b.old now.self.old.twins now.self.old.jumps position-at;
 }
 
-abbrev pub improve-prune-impl-Pruner-run : goal.improve-prune-impl-Pruner-run-given {0}
-improve-prune-impl-Pruner-run = record {
+abbrev pub improve-recall-impl-Recaller-settle : goal.improve-recall-impl-Recaller-settle-given {0}
+improve-recall-impl-Recaller-settle = record {
   loop-position = λ now.
       loops.Ranged now.position-initial
         (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at. HasMarked now.b.old now.self.old now.falls now.passed position-at;
+        λ position-at.
+          AreSettled (program_of now.args.b.old) (program_of now.b.old)
+          × IsReady now.b.old
+          × AreAimed (program_of now.b.old) now.self.now.jumps (length now.b.old.ops)
+          × (length now.b.old.ops ≡ length now.args.b.old.ops);
+}
+
+abbrev pub improve-recall-look_for_load : goal.improve-recall-look_for_load-given {0}
+improve-recall-look_for_load = record {
+  way = λ now.
+      (now.at ≤ now.args.position)
+      × Leads (program_of now.b.now) spares_memory now.at now.args.position;
 }

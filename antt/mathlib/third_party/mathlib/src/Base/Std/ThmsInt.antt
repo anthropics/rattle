@@ -2,23 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Base.Thms for statements about ℤ.
+-- Base.Thms for statements about ℚ.
 from mathlib.Base.Logic use ◌≡ᵖ◌
 from mathlib.Base.Prop use El, prf
-from mathlib.Base.Std.Thms use plain as plain_nat
-from native.Int use ℤ, ℤ_set, ◌≤◌
+from mathlib.Base.Std.ThmsInt use plain as plain_int
+from native.Rat use <_prop, ℚ, ℚ_set, ≤_prop, ◌<◌, ◌≤◌
 from std.Logic use ◌↔◌
 from std.Path use ◌≡◌
-mod Int where
-  pub from mathlib.Base.Int.Int use Leᵖ, le_elim, le_intro
 mod Prf where
   pub from mathlib.Base.Prop.Prf use out
+mod Rat where
+  unfoldable pub from mathlib.Base.Rat.Fraction.Rat use Leᵖ, Ltᵖ
 
-pub El-le : {a b : ℤ} → El (Int.Leᵖ a b) ↔ (a ≤ b)
-El-le = (Int.le_elim, Int.le_intro)
+pub El-le : {a b : ℚ} → El (Rat.Leᵖ a b) ↔ (a ≤ b)
+unfolding Rat.Leᵖ
+El-le {a} {b} = (Prf.out (≤_prop a b), prf)
 
-pub El-eq : {a b : ℤ} → El (a ≡ᵖ b) ↔ (a ≡ b)
+pub El-lt : {a b : ℚ} → El (Rat.Ltᵖ a b) ↔ (a < b)
+unfolding Rat.Ltᵖ
+El-lt {a} {b} = (Prf.out (<_prop a b), prf)
+
+pub El-eq : {a b : ℚ} → El (a ≡ᵖ b) ↔ (a ≡ b)
 unfolding ◌≡ᵖ◌
-El-eq {a} {b} = (Prf.out (ℤ_set a b), prf)
+El-eq {a} {b} = (Prf.out (ℚ_set a b), prf)
 
-pub ruleset plain = (El-le, El-eq, plain_nat)
+pub ruleset plain = (El-le, El-lt, El-eq, plain_int)

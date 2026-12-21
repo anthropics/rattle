@@ -1,82 +1,207 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The shape that four faults of the cache share: sound files of two states of one project, over which a false statement passed.
+//! What `--show` prints, whole.
 
 use super::*;
 
-const BASE: &str = r#"data "l.Base.N" : Type 0 where
-  "l.Base.z" : "l.Base.N"
-  "l.Base.s" : "l.Base.N" → "l.Base.N"
+const TEXT: &str = r#"data B : Type 0 where
+  t : B
+  f : B
 
-"l.Base.IsZ" : "l.Base.N" → Type 0
-"l.Base.IsZ" = elim "l.Base.N" {1} (λ n. Type 0) {} (λ n h. "Prim.⊥")
+data Is : B → Type 0 where
+  yes : (b : B) → Is b
 
-"l.Base.NotZ" : "l.Base.N" → Type 0
-"l.Base.NotZ" = elim "l.Base.N" {1} (λ n. Type 0) "Prim.⊥" (λ n h. {})
+record R {α} (A : Type α) : Type α where
+  it : A
 
-"l.Base.apart" : (n : "l.Base.N") → "l.Base.IsZ" n → "l.Base.NotZ" n → "Prim.⊥"
-"l.Base.apart" = elim "l.Base.N" {0} (λ n. "l.Base.IsZ" n → "l.Base.NotZ" n → "Prim.⊥") (λ p q. q) (λ n h p q. p)
+symbol υ
+
+low : B
+low = t
+
+mid : B
+mid = low
+
+sealed shut : Sub B [Υ υ ↦ mid]
+
+axiom far : B
+
+chain : Is mid
+chain = the (B → Is mid) (λ x. yes mid) far
+
+levels {α β} : (A : Type α) → R {α} A → Type β → A
+levels = λ A r C. r.it
+
+sub : Sub {} [Υ υ ↦ record {}]
+sub = in_s (record {})
+
+dead : Sub {} [⊥ ↦ f]
+dead = in_s (record {})
+
+kernels : (A : Type 0) → "Prim.Equiv" {0} A A → {}
+kernels = λ A e. record {}
+
+data S : Type 0 where
+  base : S
+  loop : (i : 𝕀) → S [i = 0 ↦ base | i = 1 ↦ base]
+
+round : Sub {} [⊥ ↦ loop 0]
+round = in_s (record {})
+
+cases : Sub {} [⊥ ↦ elim B {0}]
+cases = in_s (record {})
+
+E : Type 1
+E = (A : Type 0) → "Prim.Equiv" {0} A A → {}
+
+below : E → {}
+below = λ e. record {}
+
+"Prim2.t" : {}
+"Prim2.t" = record {}
+
+built : (A : Type 0) → "Prim.⊥" → {}
+built = λ A e. record {}
 "#;
 
-const MID: &str = r#""l.Mid.again" : "l.Base.IsZ" "l.Low.x"
-"l.Mid.again" = "l.Lemma.it"
-"#;
+const B: &str = "data B : Type 0 where\n  t : B\n  f : B\n\n";
+const IS: &str = "data Is : B → Type 0 where\n  yes : (b : B) → Is b\n\n";
+const EQUIV: &str = "-- also mentioned, and defined by the kernel: \"Prim.Equiv\"\n";
 
-const BAD: &str = r#""l.Top.bad" : "Prim.⊥"
-"l.Top.bad" = "l.Base.apart" "l.Low.x" "l.Lemma.it" record {}
-
-"l.Top.worse" : "Prim.⊥"
-"l.Top.worse" = "l.Base.apart" "l.Low.x" "l.Mid.again" record {}
-"#;
-
-/// The files of the state in which `x` is `z` and the lemma is proved, and of that in which `x` is `s z`, the lemma is an axiom and `bad` follows.
-fn two_states(dir: &Scratch) -> [String; 2] {
-    let state = |tag: &str, x: &str, lemma: &str, top: &str| {
-        let low = format!("\"l.Low.x\" : \"l.Base.N\"\n\"l.Low.x\" = {x}\n");
-        let all = [
-            ["l.Base", BASE, ""],
-            ["l.Low", &low, ""],
-            ["l.Lemma", lemma, ""],
-            ["l.Mid", MID, ""],
-            ["l.Top", top, ""],
-        ];
-        dir.checked(tag, &all)
+#[test]
+fn a_statement_comes_after_all_that_it_mentions() {
+    let dir = Scratch::new("shown");
+    let text = dir.put("t.core.antt", TEXT);
+    let rests = |n: &str, axioms: &str| {
+        format!(
+            "-- it rests on {n}; items that took an answer from native code: 0; axioms: {axioms}\npassed\n"
+        )
     };
-    let stated = "\"l.Lemma.it\" : \"l.Base.IsZ\" \"l.Low.x\"\n";
-    let (proved, assumed) = (
-        format!("{stated}\"l.Lemma.it\" = record {{}}\n"),
-        format!("axiom {stated}"),
-    );
-    [
-        state("old", "\"l.Base.z\"", &proved, ""),
-        state("new", "\"l.Base.s\" \"l.Base.z\"", &assumed, BAD),
-    ]
+    let record = "record R {α} (A : Type α) : Type α where\n  it : A\n\n";
+    let chain = "low : B\nlow = t\n\nmid : B\nmid = low\n\n";
+    let circle =
+        "data S : Type 0 where\n  base : S\n  loop : (i : 𝕀) → S [i = 0 ↦ base | i = 1 ↦ base]\n\n";
+    let bottom = "-- built in\ndata \"Prim.⊥\" : Type 0 where\n\n";
+    for (name, before, statement, (n, axioms)) in [
+        (
+            "chain",
+            format!("{B}{IS}{chain}"),
+            "chain : Is mid",
+            ("5 other items", "far"),
+        ),
+        (
+            "levels",
+            record.into(),
+            "levels {α β} : (A : Type α) → R {α} A → Type β → A",
+            ("1 other item", "none"),
+        ),
+        (
+            "sub",
+            "symbol υ ≤ ⊤\n\n".into(),
+            "sub : Sub {} [Υ υ ↦ record {}]",
+            ("1 other item", "none"),
+        ),
+        (
+            "dead",
+            B.into(),
+            "dead : Sub {} [⊥ ↦ f]",
+            ("1 other item", "none"),
+        ),
+        ("shut", B.into(), "shut : B", ("4 other items", "none")),
+        (
+            "kernels",
+            EQUIV.into(),
+            "kernels : (A : Type 0) → \"Prim.Equiv\" {0} A A → {}",
+            ("0 other items", "none"),
+        ),
+        (
+            "below",
+            format!("E : Type 1\nE = (A : Type 0) → \"Prim.Equiv\" {{0}} A A → {{}}\n\n{EQUIV}"),
+            "below : E → {}",
+            ("1 other item", "none"),
+        ),
+        (
+            "round",
+            circle.into(),
+            "round : Sub {} [⊥ ↦ loop 0]",
+            ("1 other item", "none"),
+        ),
+        (
+            "cases",
+            B.into(),
+            "cases : Sub {} [⊥ ↦ elim B {0}]",
+            ("1 other item", "none"),
+        ),
+        (
+            "built",
+            bottom.into(),
+            "built : Type 0 → \"Prim.⊥\" → {}",
+            ("1 other item", "none"),
+        ),
+    ] {
+        let (status, said) = core(&["--allow-axioms", "far", "--show", name, &text]);
+        let shown = said.split_once("native code: 0\n\n").map(|it| it.1);
+        let expected = format!("{before}{statement}\n{}", rests(n, axioms));
+        assert_eq!((status, shown), (0, Some(&*expected)), "{said}");
+    }
+}
+
+/// A proof that is left for last shows that no body was asked for early.
+#[test]
+fn a_file_is_shown_as_its_text_is() {
+    let dir = Scratch::new("as-text");
+    let shown = "low mid shut far chain levels sub dead kernels round cases E below built υ";
+    let is_named = |it| {
+        (shown
+            .split(' ')
+            .chain("B t f Is yes R S base loop".split(' ')))
+        .any(|x| x == it)
+    };
+    let words = TEXT.split_inclusive([' ', '\n', '(', ')', ']']).map(|it| {
+        match it.split_at(it.len() - 1) {
+            (word, end) if is_named(word) => format!("\"T.{word}\"{end}"),
+            _ => it.replace("Prim2.t", "T.u"),
+        }
+    });
+    let text = String::from_iter(words);
+    let file = written(&[["T", &text, ""]], Written::OverTheBuiltIn).remove(0);
+    dir.put("c/T.oantt", file);
+    dir.put("c/M.oantt", &forged::two_large_bodies("")[0]);
+    let (text, folder) = (dir.put("t.core.antt", text), dir.at("c"));
+    let names = Vec::from_iter(shown.split(' ').map(|it| format!("T.{it}")));
+    for kernel in ["proved", "new"] {
+        for name in &names {
+            let said = |input| {
+                let how = ["--kernel", kernel, "--allow-axioms", "T.far"];
+                let (status, said) = core(&[&how[..], &["--show", name, input]].concat());
+                let (lines, shown) = said.split_once(" items\n").expect("a count");
+                (status, lines.contains("left for last"), shown.to_string())
+            };
+            assert_eq!(said(&folder), (0, true, said(&text).2), "{name}");
+        }
+    }
 }
 
 #[test]
-fn files_of_two_states_do_not_prove_false() {
-    let dir = Scratch::new("mixed");
-    let [old, new] = two_states(&dir);
-    ends(&[&old], 0, &[]);
-    ends(&[&new], 1, &["does not name them: \"l.Lemma.it\""]);
-    let lay = |folder: &str, files: &[(&str, &String)]| {
-        for (m, state) in files {
-            let bytes = std::fs::read(format!("{state}/l.{m}.oantt")).expect("it is there");
-            dir.put(&format!("{folder}/l.{m}.oantt"), bytes);
-        }
-        dir.at(folder)
-    };
-    let refused = |inputs: &[&str]| {
-        let args = [&["--show", "l.Top.bad"], inputs].concat();
-        ends(&args, 1, &["l.Lemma.oantt", "of `l.Lemma.it"]);
-        assert!(!core(&args).1.contains("l.Top.bad\" :"));
-    };
-    let (base, low, top) = (("Base", &new), ("Low", &new), ("Top", &new));
-    for (folder, mid) in [("one-step", &new), ("two-steps", &old)] {
-        let files = [base, low, ("Lemma", &old), ("Mid", mid), top];
-        refused(&[&lay(folder, &files)]);
-    }
-    let above = [("Lemma", &old), ("Mid", &old), top];
-    refused(&[&lay("below", &[base, low]), &lay("above", &above)]);
+fn a_constructor_whose_name_another_shares_is_shown_with_its_sort() {
+    let dir = Scratch::new("alike");
+    let data = |x| format!("data \"m.{x}\" : Type 0 where\n  \"m.c\" : \"m.{x}\"\n\n");
+    let t = "\"m.t\" : (P : \"m.A\" → Type 0) → P \"m.A\".\"m.c\" → {}\n";
+    let text = data("A") + &data("B") + t + "\"m.t\" = λ P p. record {}\n";
+    ends(
+        &["--show", "m.t", &dir.checked("c", &[["m", &text, ""]])],
+        0,
+        &[t],
+    );
+}
+
+#[test]
+fn a_print_that_cannot_be_written_is_no_yes() {
+    let dir = Scratch::new("full");
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_antt-core"))
+        .args(["--allow-axioms", "far", &dir.put("t.core.antt", TEXT)])
+        .stdout(std::fs::File::create("/dev/full").expect("it opens"))
+        .status();
+    assert_eq!(run.expect("it runs").code(), Some(2));
 }

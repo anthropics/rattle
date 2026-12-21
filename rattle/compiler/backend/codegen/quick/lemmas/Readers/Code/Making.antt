@@ -1,146 +1,102 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An instruction gets its entry in the reader's tables.
+-- Constants, from their types and their words.
 
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from Rattle.flat.specs.Internal.Code.Lending use Plan
-from Rattle.flat.specs.Internal.Code.Reading use
-    Achieves, AreLive, Context, Deed, IsReady, IsValue, Landing, Names, Source, State, is_made,
-    missing, owner_at, place_of, value_at
-from Rattle.flat.specs.Internal.Data use IsThere
-from Rattle.flat.specs.Lemmas.Readers.Code.Living use no_new_jump
-from Rattle.flat.specs.Lemmas.Readers.Code.Straight use goes_on, ready_after
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Steering use steers_nothing
-from Rattle.flat.specs.Types.FromCodeReader use Reader
-from Rattle.flat.types use data-Datum as Datum, from_code-Owner as Owner
-from Rattle.flat_rules.specs.Reading.Known use Run
-from Rattle.o3_tracking.specs.Known use Scope
-from RattleLists.Cases use by_test
-from RattleSpecializer.Meaning use Ready, Target, also
-from native.Bool use eqb
-from native.List use get_or-set-ne, get_or-set_same, length, length-set, set
-from std.Bool use true
-from std.List use List
-from std.Path use refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Internal.Code.Handle use Handle, terms_in
+from Rattle.flat.specs.Internal.Code.Reading use IsAbout, Source, State, both
+from Rattle.flat.specs.Internal.Code.Values use IsSignOf, LaysOut, MakesNumber
+from Rattle.flat.specs.Internal.Operating use WritesLiteral
+from Rattle.flat.specs.Internal.Operating.Numbers use WritesNumber
+from Rattle.flat.specs.Internal.Operating.Vectors use two_words
+from Rattle.flat.specs.Internal.Types use IsCompound, is_scalar
+from Rattle.flat.specs.Lemmas.Following use still_follows
+from Rattle.flat.specs.Lemmas.Readers.Code.Straight use reads_lowering, with_lowerer
+from Rattle.flat.specs.Lemmas.Readers.Code.Types use is_for_x86, scalar_is
+from Rattle.flat.specs.Lemmas.Readers.Operating.Literals use
+    makes_blank, makes_long, makes_scalar, short_unless_pair
+from Rattle.flat.types use data-Datum as Datum, data-Lowerer as Lowerer
+from Rattle.layout.specs.Types.LayoutsShapeId use ShapeId
+from Rattle.specializer.specs.Handles use specializer_in
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use long
+from RattleLanguage.Options use is_some
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Concrete, scalar
+from RattleLists.Cases use by_test, same_found
+from std.Bool use Bool, false, not, true, ◌&&◌
+from std.Option use Option as prelude-Option, none as None, some, some as Some
+from std.Path use refl, ◌≡◌
 
--- Only this position's entries may differ.
-pub record ChangesAt (old new : Reader) (here : ℕ) : Type 0 where
-  pub rest :
-      (new.l ≡ old.l)
-      × (new.own.variables ≡ old.own.variables)
-      × (new.own.last_uses ≡ old.own.last_uses)
-      × (new.own.rooms ≡ old.own.rooms)
-  pub lengths :
-      (length new.own.values ≡ length old.own.values)
-      × (length new.own.owners ≡ length old.own.owners)
-  pub others : (position : ℕ)
-      → ¬ (here ≡ position)
-      → (value_at new position ≡ value_at old position)
-        × (owner_at new position ≡ owner_at old position)
+pub long_term : {source : Source} {now : State} (term : ℕ) (signed : Bool) (own : Concrete)
+    → IsAbout source now
+    → IsSignOf term (Some signed)
+    → source.reading.value term ≡ some own
+    → own ≡ scalar (Mir.int (long signed))
+long_term {source} {now} term signed own about sign found =
+    same_found (about.has_reading.values term own found)
+      (scalar_is now.s source.program term _ _ about.is_ready (sign signed refl) refl)
 
-mod _ (r : Reader) (here : ℕ) where
-  abbrev pub with_value : Datum → Reader
-  with_value value = record r { own.values = set r.own.values here value }
-
-  abbrev pub with_owner : Owner → Reader
-  with_owner owner = record r { own.owners = set r.own.owners here owner }
-
-  pub sets_value : (value : Datum) → ChangesAt r (with_value value) here
-  sets_value value = record {
-    rest = (refl, refl, refl, refl);
-    lengths = (length-set r.own.values here value, refl);
-    others = λ position other. (get_or-set-ne r.own.values here position value missing other, refl);
+mod _ (old : State) (term low high : ℕ) (result : Datum) where
+  pub makes_short_number : (l : Lowerer)
+      → ¬ (result.ty ≡ two_words) × (low < 2 ^ 64)
+      → WritesLiteral old.r.l l result.ty low result
+      → (is_scalar result.ty.form ≡ false → (result.at ≡ 0xFFFF_FFFF) × (l ≡ old.r.l))
+      → MakesNumber old (with_lowerer old l) term low high result
+  makes_short_number l (other, short) writes blank = record {
+    keeps = refl;
+    reads = reads_lowering old l writes λ _ _ _ did is_type.
+        by_test (is_scalar result.ty.form)
+          (λ is_so.
+            makes_scalar low high result old.r.l l ((is_type, is_so), short) (did (is_type, is_so)))
+          λ compound.
+            let (unset, unchanged) = blank compound in
+            rw unchanged (
+              makes_blank low high result old.r.l (compound, unset)
+                λ declarations own (form, _).
+                  short_unless_pair declarations own result.ty form other);
   }
 
-  pub sets_owner : (owner : Owner) → ChangesAt r (with_owner owner) here
-  sets_owner owner = record {
-    rest = (refl, refl, refl, refl);
-    lengths = (refl, length-set r.own.owners here owner);
-    others =
-        λ position other. (refl, get_or-set-ne r.own.owners here position owner Owner.Gone other);
+  pub makes_long_number : (l : Lowerer) (sign : prelude-Option Bool)
+      → (result.ty ≡ two_words) × IsSignOf term sign × (true ≡ is_some sign)
+      → WritesNumber old.r.l l (low + 2 ^ 64 * high) result
+      → MakesNumber old (with_lowerer old l) term low high result
+  makes_long_number _ None (_, _, never) _ = absurd (cc only never)
+  makes_long_number l (Some signed) (is_pair, sign, _) writes = record {
+    keeps = refl;
+    reads = reads_lowering old l writes λ _ about _ did is_type.
+        makes_long low high result old.r.l l signed is_pair
+          (λ own. long_term term signed own about sign) (did is_type);
   }
 
-  pub has_value :
-      (value : Datum) → here < length r.own.values → value_at (with_value value) here ≡ value
-  has_value value = get_or-set_same r.own.values here value missing
-
-  pub has_owner :
-      (owner : Owner) → here < length r.own.owners → owner_at (with_owner owner) here ≡ owner
-  has_owner owner = get_or-set_same r.own.owners here owner Owner.Gone
-
-pub changes_twice : {first second third : Reader} {here : ℕ}
-    → ChangesAt first second here
-    → ChangesAt second third here
-    → ChangesAt first third here
-changes_twice early late = record {
-  rest = (late.rest.0 ∙ early.rest.0, late.rest.1 ∙ early.rest.1, late.rest.2 ∙ early.rest.2,
-      late.rest.3 ∙ early.rest.3);
-  lengths = (late.lengths.0 ∙ early.lengths.0, late.lengths.1 ∙ early.lengths.1);
-  others = λ position other.
-      let one = early.others position other in
-      let two = late.others position other in (two.0 ∙ one.0, two.1 ∙ one.1);
-}
-
-pub live_making : {old new : Reader} {here : ℕ} (before : Ready)
-    → ChangesAt old new here
-    → AreLive old before
-    → IsThere new.l (value_at new here)
-    → AreLive new (also here before)
-live_making {here = here} _ changes live own value ready made =
-    by_test (eqb value here) (λ test. let same : value ≡ here = grind_qf only test in rw same own)
-      λ differs.
-        let same = (changes.others value (grind_qf only differs)).0 in
-        rw (same, changes.rest.0) (live value (rw differs at ready) (rw same at made))
-
-pub achieves_making :
-    {source : Source} (closing around : List Target) (before : Ready) (here fresh : ℕ)
-    (old new : State) {Wanted : Deed}
-    → IsReady source old.r here
-    → ChangesAt old.r new.r here × (new.s ≡ old.s)
-    → (is_made new.r here ≡ true → IsValue source new.r here)
-    → Names source new.s here (suc here)
-    → ((it : Run) (plan : Plan) (scope : Scope) (landings : List Landing)
-        → Context source
-            (place_of closing around before here (suc here))
-            old new it plan scope landings
-        → Wanted it plan scope landings)
-    → Achieves source (place_of closing around before here (suc here)) old new fresh Wanted
-achieves_making {source} _ _ _ here fresh old new ready (changes, same) is_value names does =
-    let idle = steers_nothing fresh old.r.l in
-    record {
-      extends = rw changes.rest.0 idle.extends;
-      sends = λ label from (is_new, _) is_jump.
-          absurd
-            (no_new_jump old.r.l.b new.r.l.b label from (rw changes.rest.0 refl) is_new is_jump);
-      retains = rw changes.rest.0 idle.retains;
-      builds = rw changes.rest.0 idle.builds;
-      is_onward = omega only;
-      variables = changes.rest.1;
-      owes = λ _ owed. rw same owed;
-      keeps = λ position early.
-          let (value, owner) = changes.others position λ never. omega only (never, early) in
-          (value, std.Logic.inl owner);
-      is_ready =
-          ready_after source old.r new.r
-            (goes_on {fresh = fresh} old.r new.r ready
-              (rw changes.rest.0 (idle.extends, idle.builds.follows))
-              (changes.rest.1, changes.rest.2, changes.rest.3))
-            here (suc here) ready changes.lengths
-            (λ position early.
-              let (value, owner) = changes.others position λ never. omega only (never, early) in
-              (value, λ _. owner))
-            (λ position past.
-              (λ made.
-                  by_test (eqb here position)
-                    (λ test.
-                      let equal : position ≡ here = grind_qf only test in
-                      rw equal (omega only, is_value (rw equal at made)))
-                    λ test.
-                      let was = rw (changes.others position (grind_qf only test)).0 at made in
-                      absurd (omega only (past, (ready.made position was).0)),
-                λ later. (changes.others position λ never. omega only (never, later)).1))
-            (omega only, rw changes.rest.3 (omega only ready.rooms.1));
-      names = names;
-      does = does;
-    }
+  pub makes_no_number : (s : Handle) (shape : prelude-Option ShapeId) (test : Bool)
+      → (result.ty ≡ two_words) × (result.at ≡ 0xFFFF_FFFF)
+      → LaysOut old.s s term shape
+      → (test ≡ false → IsCompound (terms_in s).layouts shape)
+      → MakesNumber old
+          (both (record old.r { l.is_supported = old.r.l.is_supported && not test }) s)
+          term low high result
+  makes_no_number s _ _ (is_pair, unset) lays_out compound = record {
+    keeps = refl;
+    reads = record {
+      is_kept = lays_out.is_kept;
+      follows = λ program ready.
+          still_follows old.r.own (specializer_in old.s) (specializer_in s) program ready
+            (lays_out.is_kept.each program ready).1.grows;
+      same = (refl, refl);
+      was_supported = λ is. grind_qf only is;
+      claim = λ source about is _ _.
+          let (_, is_id, each) = compound (grind_qf only is) in
+          let (other, has_other, stands) =
+            rw is_id at (lays_out.shape source.program about.is_ready) in
+          let keeps = (lays_out.is_kept.each source.program about.is_ready).1 in
+          let was : old.r.l.is_supported ≡ true = grind_qf only is in
+          rw (is, ← was)
+            (makes_blank low high result old.r.l (rw is_pair, unset)
+              λ _ own (_, found) signed.
+                let later =
+                  keeps.reading.values term own (about.has_reading.values term own found) in
+                rw (same_found later has_other)
+                  (each _ other (is_for_x86 about.is_ready) stands (Mir.int (long signed))));
+    };
+  }

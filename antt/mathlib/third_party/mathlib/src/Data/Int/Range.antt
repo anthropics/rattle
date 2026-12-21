@@ -1,94 +1,53 @@
 -- Copyright (c) 2018 Kenny Lau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Kenny Lau
+-- Authors: Kenny Lau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Intervals in ℤ
+-- # Square root of integers
 --
--- This file defines integer ranges. `range m n` is the set of integers greater than or equal to `m`
--- and strictly less than `n`.
+-- This file defines the square root function on integers. `Int.sqrt z` is the greatest integer `r`
+-- such that `r * r ≤ z`. If `z ≤ 𝟘`, then `Int.sqrt z ≡ 𝟘`.
 
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order
-from mathlib.Prelude.Algebra use
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommGroup-to_add_cancel_comm_monoid,
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid,
-    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddLeftCancelSemigroup-to_is_left_cancel_add,
-    AddLeftMono-to_add_left_reflect_lt, AddLeftMono-to_add_right_mono, AddMonoid-to_add_zero_class,
-    AddZero-to_add, AddZeroClass-to_add_zero, Int-add_comm_group, Int-add_comm_semigroup,
-    Int-add_group, Int-add_left_mono, Int-has_add, Int-has_le, Int-has_lt, Int-has_nat_cast,
-    Int-has_sub, IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt,
-    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono, Nat-has_lt,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, add-sub_cancel, add_comm,
-    add_right_reflect_le_of_add_left_reflect_le, is_right_cancel_add_of_add_right_reflect_le,
-    le-add_of_nonneg_right, lt-sub_iff_add-lt, sub_nonneg, #◌, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.Int use
+    has_le as Int-has_le, has_mul as Int-has_mul, has_nat_cast as Int-has_nat_cast, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat as Nat-has_of_nat
 from mathlib.Prelude.Base use
-    El, El-coded, El-encodes, El-mere, List, enc_iff, logic, obtain, out_iff, ×_mere, Π_encodes, Ω,
-    ℤ, ℤ_coded, ↔-true, ∀ᵖ, ∥∥₁_congr, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≤ᵖ◌, ◌≤◌
-from mathlib.Prelude.Basic use
-    Decidable, DecidablePred, List-decidable_b_all, List-has_membership, PartialOrder-to_preorder,
-    Preorder-to_le, and_imp, decidable_of_iff, decide
-use std.Logic.Iff
+    #', El-encodes, obtain, of_true, ℕ, ℤ, ℤ_coded, ∃, ≡_mere, ◌*◌, ◌↔◌, ◌≡◌, ◌≤◌
 pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use lt-to_nat
-  pub from mathlib.Algebra.Arithmetic.IntOrder use lt-add-one_iff, nat_cast_nonneg, to_nat_of_nonneg
-  pub from mathlib.Base.Int.Int use to_nat
-  unfoldable pub from mathlib.Algebra.Arithmetic.Int use Ltᵖ
-mod List where
-  pub from mathlib.Core.Data.List.Basic.List use range
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-map
-  pub from mathlib.Core.Data.List.Nat.Range.List use mem-range
-  pub from mathlib.Core.Prelude.List use map
+  pub from mathlib.Algebra.Arithmetic.IntLemmas use nat_cast-mul
+  pub from mathlib.Algebra.Arithmetic.IntOrder use
+      nat_abs-mul_self, nat_cast_nonnegᵖ, to_nat-nat_cast
+  pub from mathlib.Base.Int.Int use nat_abs, to_nat
+mod Nat where
+  pub from mathlib.Core.Data.Nat.Sqrt.Basic.Nat use sqrt
+  pub from mathlib.Data.Nat.Sqrt.Nat use sqrt-eq
 
 pub mod Int where
-  -- List enumerating [m, n). This is the ℤ variant of `List.Ico`.
-  unfoldable pub range : (m n : ℤ) → List ℤ
-  range m n = List.map (λ r. m + ↑ℤ r) (List.range (to_nat (n - m)))
+  -- `sqrt z` is the square root of an integer `z`. If `z` is positive, it returns the largest
+  -- integer `r` such that `r * r ≤ z`. If it is negative, it returns `𝟘`. For example,
+  -- `sqrt (- 𝟙) ≡ 𝟘`, `sqrt 𝟙 ≡ 𝟙`, `sqrt (# 2) ≡ 𝟙`
+  unfoldable pub sqrt : (z : ℤ) → ℤ
+  sqrt z = ↑ℤ (Nat.sqrt (to_nat z))
 
-  pub mem-range_iff : {m n r : ℤ} → r ∈ range m n ↔ m ≤ r × r < n
-  unfolding range
-  mem-range_iff {m} {r} =
-      simp (List.mem-map, List.mem-range, lt-to_nat, lt-sub_iff_add-lt {α = ℤ} {a = _},
-          add_comm {G = ℤ} _, ∥∥₁_congr)
-        (λ x. obtain x λ a ha. rw (← ha.1) (le-add_of_nonneg_right (nat_cast_nonneg a), ha.0),
-          λ h. ∣ (to_nat (r - m),
-            simp (to_nat_of_nonneg (sub_nonneg.1 h.0), add-sub_cancel {G = ℤ} _, ↔-true h.1, logic)
-              tt) ∣₁)
+  pub sqrt-eq : (n : ℤ) → sqrt (n * n) ≡ ↑ℤ (nat_abs n)
+  unfolding sqrt
+  sqrt-eq n = rw (← nat_abs-mul_self, to_nat-nat_cast, Nat.sqrt-eq)
 
-  pub decidable_lelt-mem-range_iff : (P : ℤ → Ω) (m n : ℤ)
-      → ((r : ℤ) → r ∈ range m n → El (P r)) ↔ ((r : ℤ) → m ≤ r → r < n → El (P r))
-  decidable_lelt-mem-range_iff P m n = simp (mem-range_iff, and_imp) Iff.rfl
+  pub exists_mul_self : (x : ℤ) → ∃ (λ (n : ℤ). n * n ≡ x) ↔ sqrt x * sqrt x ≡ x
+  exists_mul_self x = (λ h. obtain h λ n hn. rw (← hn, sqrt-eq, ← nat_cast-mul, nat_abs-mul_self),
+      λ h. ∣ (sqrt x, h) ∣₁)
 
-  instance abbrev pub decidable_lelt : (P : ℤ → Ω) ⦃dP : DecidablePred P⦄ (m n : ℤ)
-      → Decidable (∀ᵖ λ (r : ℤ). m ≤ᵖ r →ᵖ r <ᵖ n →ᵖ P r)
-  decidable_lelt P m n =
-      decidable_of_iff (∀ᵖ λ (r : ℤ). r ∈ᵖ range m n →ᵖ P r)
-        (out_iff (enc_iff (decidable_lelt-mem-range_iff P m n)))
+  pub sqrt_nonneg : (n : ℤ) → # 0 ≤ sqrt n
+  unfolding sqrt
+  sqrt_nonneg n = of_true (simp nat_cast_nonnegᵖ)
 
-  pub decidable_lele-mem-range_iff : (P : ℤ → Ω) (m n : ℤ)
-      → ((r : ℤ) → r ∈ range m (n + # 1) → El (P r)) ↔ ((r : ℤ) → m ≤ r → r ≤ n → El (P r))
-  decidable_lele-mem-range_iff P m n = simp (mem-range_iff, lt-add-one_iff, and_imp) Iff.rfl
+  pub sqrt-nat_cast : (n : ℕ) → sqrt (↑ℤ n) ≡ ↑ℤ (Nat.sqrt n)
+  unfolding sqrt
+  sqrt-nat_cast n = simp to_nat-nat_cast
 
-  instance abbrev pub decidable_lele : (P : ℤ → Ω) ⦃dP : DecidablePred P⦄ (m n : ℤ)
-      → Decidable (∀ᵖ λ (r : ℤ). m ≤ᵖ r →ᵖ r ≤ᵖ n →ᵖ P r)
-  decidable_lele P m n =
-      decidable_of_iff (∀ᵖ λ (r : ℤ). r ∈ᵖ range m (n + # 1) →ᵖ P r)
-        (out_iff (enc_iff (decidable_lele-mem-range_iff P m n)))
+  pub sqrt-of_nat : (n : ℕ) → sqrt (ℕ↑ n) ≡ ↑ℤ (Nat.sqrt (#' n))
+  sqrt-of_nat n = sqrt-nat_cast _
 
-  instance abbrev pub decidable_ltlt : (P : ℤ → Ω) ⦃dP : DecidablePred P⦄ (m n : ℤ)
-      → Decidable (∀ᵖ λ (r : ℤ). m <ᵖ r →ᵖ r <ᵖ n →ᵖ P r)
-  decidable_ltlt P m n = record {
-    decide = decide (∀ᵖ λ (r : ℤ). m + # 1 ≤ᵖ r →ᵖ r <ᵖ n →ᵖ P r);
-    reflects_decide' = unfold Ltᵖ ◌<ᵖ◌ in (decidable_lelt P (m + # 1) n).reflects_decide';
-  }
-
-  instance abbrev pub decidable_ltle : (P : ℤ → Ω) ⦃dP : DecidablePred P⦄ (m n : ℤ)
-      → Decidable (∀ᵖ λ (r : ℤ). m <ᵖ r →ᵖ r ≤ᵖ n →ᵖ P r)
-  decidable_ltle P m n = record {
-    decide = decide (∀ᵖ λ (r : ℤ). m + # 1 ≤ᵖ r →ᵖ r ≤ᵖ n →ᵖ P r);
-    reflects_decide' = unfold Ltᵖ ◌<ᵖ◌ in (decidable_lele P (m + # 1) n).reflects_decide';
-  }
-
-pub from Int use
-    decidable_lelt as Int-decidable_lelt, decidable_lele as Int-decidable_lele,
-    decidable_ltlt as Int-decidable_ltlt, decidable_ltle as Int-decidable_ltle
+-- ── rulesets
+pub ruleset simps = (Int.sqrt-nat_cast, Int.sqrt-of_nat)

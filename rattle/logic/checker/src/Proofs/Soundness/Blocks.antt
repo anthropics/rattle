@@ -1,81 +1,62 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A proof of a block also serves where a proof would go on to, just inside it.
-mod Blocks {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources
-from RattleChecker.Lowering {𝓁} use starts_working
+-- A branch that only fails is one step, with no join.
+mod Checks {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleChecker.Goals {𝓁} use argument_model
+from RattleChecker.Invariant {𝓁} use IsSound, World, context_of
+from RattleChecker.Lowering {𝓁} use dead_end, operand_of, step_code
+from RattleChecker.Meaning {𝓁} use Laws, Scene, lifetimes_of
+from RattleChecker.Proofs.Access {𝓁} use pushing
+from RattleChecker.Proofs.Function.Exits {𝓁} use onward
 from RattleChecker.Proofs.Invariant {𝓁} use standing
-from RattleChecker.Proofs.Tests {𝓁} use by_truth, never_both
-from RattleDenotation.Denotation use after_block, and_then, reserving, run_body, run_statement
-from RattleDenotation.Expressions use Locals
-from RattleDenotation.Operations use for_tables
-from RattleDenotation.Tables use late_method
-from RattleLanguage.Options use is_some
+from RattleChecker.Rules {𝓁} use argument_rule
+from RattleChecker.Steps {𝓁} use Argument, Step, fail_if
+from RattleChecker.Tables {𝓁} use bool_id, kind
 use RattleLanguage.Syntax as Mir
 from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Model use number
+from RattleOwnership.Name {𝓁} use concrete_of
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleSep.Statements.Control {𝓁} use
-    Activation, RunsFrom, Stack, about, advance_by, before_body, context_for, in_block, resume,
-    same_code, to_go_on, to_run
+from RattleSep.Statements.Control {𝓁} use about, before_body, to_go_on, to_run
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use first
-from RattleTrees.Proofs.Tree use bind_assoc, pure-bind
-from RattleTrees.Tree use pure, ◌>>=◌
-from std.Bool use cond, false, true
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleTyping.Context {𝓁} use Derivation
+from RattleTyping.Rules.Control {𝓁} use by_branch
+from RattleTyping.Rules.Variables {𝓁} use by_unreachable
+from RattleTyping.Scalars {𝓁} use booleans, decode_scalar
+from RattleTyping.Values {𝓁} use Later
+from std.List use [], ◌∷◌
+from std.Logic use Lift
+from std.Option use some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (X : Activation) (P : Assertion)
-    (l : Locals) where
-  into_block : (body : Mir.Body) (s : Stack)
-      → RunsFrom X P l (about (to_run (Mir.block body)) s)
-      → RunsFrom X P l (about to_go_on (before_body body (in_block s)))
-  into_block body s h _ =
-      let t = run_body (context_for X.frame) X.frame.locals body l in
-      same_code
-        (sym (
-          bind_assoc t (λ flow. pure (after_block flow)) (resume X.frame s) ∙ λ i.
-          t >>= λ flow. pure-bind (after_block flow) (resume X.frame s) i))
-        (h tt)
-
-  into_body : (first : Mir.Statement) (rest : Mir.Body) (s : Stack)
-      → is_some (late_method first) ≡ false
-      → RunsFrom X P l (about to_go_on (before_body (Mir.seq first rest) s))
-      → RunsFrom X P l (about (to_run first) (before_body rest s))
-  into_body first rest s no_table h _ =
-      let t = run_statement (context_for X.frame) X.frame.locals first l in
-      let later = and_then (run_body (context_for X.frame) X.frame.locals rest) in
-      let room = for_tables in
-      same_code
-        (sym (
-          ap (λ b. (reserving b room t >>= later) >>= resume X.frame s) no_table
-          ∙ bind_assoc t later (resume X.frame s)))
-        (h tt)
-
-  pub into_blocks : (statement : Mir.Statement) (s : Stack)
-      → starts_working statement ≡ true
-      → RunsFrom X P l (about (to_run statement) s)
-      → (n : ℕ) → RunsFrom X P l (advance_by n (about (to_run statement) s))
-  into_blocks (Mir.block (Mir.seq first rest)) s works h =
-      let inside = into_block (Mir.seq first rest) s h in
-      elim [
-        | zero ↦ h
-        | suc zero ↦ inside
-        | suc (suc n) ↦
-            by_truth (is_some (late_method first))
-              (λ b.
-                cond b false (starts_working first) ≡ true
-                → RunsFrom X P l
-                    (advance_by n (about (to_run first) (before_body rest (in_block s)))))
-              (λ _. never_both refl)
-              (λ e starts.
-                into_blocks first (before_body rest (in_block s)) starts
-                  (into_body first rest (in_block s) e inside) n)
-              works
-      ]
-  into_blocks (Mir.block Mir.skip) _ e _ = never_both refl e
-  into_blocks (Mir.exit _) _ e _ = never_both refl e
-  into_blocks (Mir.label _) _ e _ = never_both refl e
-  into_blocks statement s _ h = λ n. standing (RunsFrom X P l) n (about (to_run statement) s) refl h
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ {Z : Scene} (laws : Laws Z) where
+  pub check_is_sound :
+      (a : Argument) (failure : Step) → IsSound laws failure → IsSound laws (fail_if a failure)
+  check_is_sound a failure sound s around _ rest stack (test, applies) next n W holds goal =
+      let now = (argument_rule Z.tables a (kind bool_id []) s).after in
+      let outside = before_body rest stack in
+      let failing = step_code Z.tables failure dead_end in
+      let position = about (to_run (Mir.Statement.cond (operand_of a) failing Mir.skip)) outside in
+      standing (λ p. Derivation Z.typing (context_of Z s around W []) (W.assigned, p)) n position
+        refl
+        (pushing laws s around W a (kind bool_id []) [] position holds test λ r remaining found.
+          let v : Later = λ π. argument_model a (W.models π) in
+          let is_bool = laws.is_bool (lifetimes_of Z W.atoms []) in
+          let told : ℕ → World = λ k. record W {
+            variables = remaining.variables;
+            Facts = λ π. W.Facts π × (v π ≡ number k);
+          } in
+          (by_branch {r = r} {v = v} (λ i. [ record { type = is_bool i; value = r; model = v } ])
+              (found ∙ λ i. some (concrete_of (is_bool i), r))
+              (sound now around (λ _ _. Lift {0, 𝓁} ⊥) dead_end outside applies
+                (λ _ _ _ never. by_unreachable never) 31 (told 1) remaining.holds
+                λ π facts. (goal π facts.0).0 (ap (decode_scalar booleans) facts.1))).run
+            (onward to_go_on outside
+              (λ k.
+                next k (told 0) remaining.holds
+                  λ π facts. (goal π facts.0).1 (ap (decode_scalar booleans) facts.1))
+              31))

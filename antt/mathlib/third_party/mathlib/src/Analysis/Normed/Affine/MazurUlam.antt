@@ -1,374 +1,433 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2025 Joseph Myers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Joseph Myers
 -- Modified by Anthropic, 2026-12-13
 --
--- # Mazur-Ulam Theorem
+-- # Simplices in torsors over normed spaces.
 --
--- Mazur-Ulam theorem states that an isometric bijection between two normed affine spaces over `ℝ`
--- is affine. We formalize it in three definitions:
+-- This file defines properties of simplices in a `NormedAddTorsor`.
 --
--- * `IsometryEquiv.to_real_linear_isometry_equiv_of_map_zero` : given `E ≃ᵢ F` sending `𝟘` to `𝟘`,
---   returns `E ≃ₗᵢ⟨ ℝ ⟩ F` with the same underlying function and inverse function;
--- * `IsometryEquiv.to_real_linear_isometry_equiv` : given `f : E ≃ᵢ F`, returns a linear isometry
---   equivalence `g : E ≃ₗᵢ⟨ ℝ ⟩ F` with `g x ≡ f x - f 𝟘`.
--- * `IsometryEquiv.to_real_affine_isometry_equiv` : given `f : PE ≃ᵢ PF`, returns an affine
---   isometry equivalence g from PE to PF over ℝ whose underlying `IsometryEquiv` is `f`
+-- ## Main definitions
 --
--- The formalization is based on [Jussi Väisälä, *A Proof of the Mazur-Ulam Theorem*][Vaisala_2003].
---
--- ## Tags
---
--- isometry, affine map, linear map
+-- * `Affine.Simplex.Scalene`
+-- * `Affine.Simplex.Equilateral`
+-- * `Affine.Simplex.Regular`
 
-from mathlib.Algebra.CharP.Invertible use invertible_two
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Group.Units.Equiv use to_add_units
-use mathlib.Algebra.Group.Units.Equiv.AddUnits
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two'
-from mathlib.Algebra.Torsor.Defs use vsub-vadd, vsub_self
-from mathlib.Analysis.Normed.Affine.Isometry use
-    AffineIsometryEquiv-equiv_like, ◌≃ᵃⁱ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃⁱᵉ
-use mathlib.Analysis.Normed.Affine.Isometry.AffineIsometryEquiv
-from mathlib.Analysis.Normed.Group.AddTorsor use
-    NormedAddTorsor, NormedAddTorsor-to_add_torsor, SeminormedAddCommGroup-to_normed_add_torsor
-from mathlib.Analysis.Normed.Operator.LinearIsometry use
-    LinearIsometryEquiv-equiv_like-coe, ◌≃ₗᵢ⟨◌⟩◌
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
-from mathlib.Base.Steps use in_all₂
+from mathlib.Algebra.Arithmetic.FinMinMax use has_max, has_min
+use mathlib.Algebra.Arithmetic.NatLemmas as Nat
+from mathlib.Analysis.Normed.Group.AddTorsor use NormedAddTorsor
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Nonempty.Classical
-from mathlib.Instances.Parts.Analysis use
-    add_actions, basics, direct_sums, fields, modules, normed_groups, ordered_rings
-use mathlib.LinearAlgebra.AffineSpace.AffineEquiv.AffineEquiv
-from mathlib.LinearAlgebra.AffineSpace.Midpoint use midpoint
-from mathlib.Order.ConditionallyCompleteLattice.Indexed use ci_sup-le, le-ci_sup
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.Function.Injective
+from mathlib.Instances.Parts.Analysis use basics, equivs, fins, normed_groups, orders, readings
+use mathlib.Order.Basic.Ne
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddGroup-to_subtraction_monoid, AddSemigroupAction-to_vadd, AddZero-to_zero,
-    MulZeroClass-to_mul, NegZeroClass-to_zero, Real-conditionally_complete_linear_order,
-    Real-floor_ring, Real-sup_set, RingHomInvPair-ids, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, le-div_iff₀',
-    sub-eq-add-neg, sub-zero, sub_self, zero-vadd, #◌, ◌-ᵥ⟨◌⟩◌
-from mathlib.Prelude.Analysis use
-    NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
-    NormedAddGroup-to_is_isometric_vadd_right, NormedField-to_field, NormedSpace,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, Real-add_comm_monoid, Real-comm_ring,
-    Real-div_inv_monoid, Real-has_le, Real-has_nat_cast, Real-has_sub, Real-is_ordered_add_monoid,
-    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-linear_order, Real-normed_field,
-    Real-partial_order, Real-preorder, Real-ring, Real-semiring, Real-zero_le_one_class,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
-    SeminormedAddGroup-to_pseudo_metric_space, dist-zero_right, ℝ
+    AddCommGroup-to_add_comm_monoid, Module, Nat-has_add, Nat-has_lt, Nat-ne_zero_succ, Ring,
+    Ring-to_semiring
+from mathlib.Prelude.Analysis use SeminormedAddCommGroup, ℝ
 from mathlib.Prelude.Base use
-    Coded, Subtype, ap, fun_ext⁻, in_and, in_eq, in_refl, out_eq, refl, subst, sym, via, Ω, 𝟘, -◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    #', Coded, El, Fin, Subtype, ap, ap₂, by_em, code_of, congr_fun, dec, enc, encoded, fun_ext,
+    fun_ext⁻, max, min, no_confusion_of_nat, obtain, or_elim, or_inl, or_inr, out_false, refl, sym,
+    Ω, ℕ, ∃, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BddAbove, BddAboveᵖ, ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    EquivLike-to_fun_like, Set, Set-has_membership, le_trans, upper_bounds, ⨆◌
-from mathlib.Prelude.Topology use
-    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space,
-    Real-pseudo_metric_space, dist, dist_comm, dist_triangle
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-continuous_smul
-from mathlib.Topology.MetricSpace.Defs use
-    MetricSpace, MetricSpace-to_pseudo_metric_space, dist-le-zero
-from mathlib.Topology.MetricSpace.Isometry use
-    IsometryEquiv-coded, IsometryEquiv-equiv_like-coe, ◌≃ᵢ◌
-mod AddMonoidHom where
-  unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Midpoint.AddMonoidHom use of_map_midpoint
-  unfoldable pub from mathlib.Topology.Instances.RealVectorSpace.AddMonoidHom use to_real_linear_map
+    EquivLike-to_fun_like, Injective, Injectiveᵖ, Not-decidable, le_of_lt, lt-or-gt_of_ne,
+    max-eq_left, max-eq_right, min-eq_left, min-eq_right, ne_of_gt, not-lt, of_decide-eq-true, ◌∘◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.Topology.MetricSpace.Isometry use IsometryEquiv-equiv_like-coe, ◌≃ᵢ◌
+use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
+from mathlib.Topology.MetricSpace.Pseudo.Defs use PseudoMetricSpace, dist, dist_comm
+from std.Equiv use ◌≃◌
+use std.Logic.Or
+
+pub mod Affine where
+  pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine use Simplex, Triangle
+
+  pub mod Simplex where
+    pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use reindex-points
+    unfoldable pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use reindex
+
 mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use inv_fun
-  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Equiv use add_right
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-pub mod IsometryEquiv where
-  pub from mathlib.Analysis.Normed.Group.AddTorsor.IsometryEquiv use
-      vadd_const, vadd_const_apply, vadd_const_symm_apply
-  pub from mathlib.Topology.MetricSpace.Isometry.IsometryEquiv use
-      apply_symm_apply, continuous, dist-eq, ext, symm_apply_apply, symm_apply_eq
-  unfoldable pub from mathlib.Topology.MetricSpace.IsometricSMul.IsometryEquiv use add_right
-  unfoldable pub from mathlib.Topology.MetricSpace.Isometry.IsometryEquiv use symm, trans
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Logic.Equiv.Basic.Equiv use swap, swap_apply_left, swap_apply_of_ne_of_ne
+  pub from mathlib.Logic.Equiv.Defs.Equiv use
+      Perm, apply_symm_apply, injective, symm, symm_apply_apply
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
 
-mod Set where
-  pub from mathlib.Data.Set.Image.Set use forall_mem-range
-  pub from mathlib.Data.Set.Operations.Set use range
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use ext, lt_def, one-eq-zero_iff
+  pub from mathlib.Core.Prelude.Fin use law
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+mod Grind where
+  pub mod Fin where
+    pub from mathlib.Core.Grind.Homo.Fin.Grind.Fin use eq_iff_val-eq
 
-mod Root where
-  pub mod IsometryEquiv where
-    pub from mathlib.Topology.MetricSpace.Isometry.IsometryEquiv use refl
+pub mod Affine where
+  pub mod Simplex where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄
+        ⦃modRV : Module R V⦄ ⦃natVP : NormedAddTorsor V P⦄ {n : ℕ} (s : Simplex R V P n) where
+      unfoldable pub Scaleneᵖ : Ω
+      Scaleneᵖ = Injectiveᵖ λ (i : Subtype λ (x : Fin (n + 1) × Fin (n + 1)). x.0 <ᵖ x.1).
+          dist (s.points i.0.0) (s.points i.0.1)
 
-pub mod IsometryEquiv where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ where
-    mod _ {κ} {PE : Type κ} ⦃cPE : Coded PE⦄ where
-      -- If an isometric self-homeomorphism of a normed vector space over `ℝ` fixes `x` and `y`,
-      -- then it fixes the midpoint of [x, y]. This is a lemma for a more general Mazur-Ulam
-      -- theorem, see below.
-      pub midpoint_fixed :
-          ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃metPE : MetricSpace PE⦄
-          ⦃natEPE : NormedAddTorsor E PE⦄ {x y : PE} (e : PE ≃ᵢ PE)
-          → ⟦ e ⟧ x ≡ x
-          → ⟦ e ⟧ y ≡ y
-          → let instance i = invertible_two {K = ℝ} in ⟦ e ⟧ (midpoint ℝ E x y) ≡ midpoint ℝ E x y
-      unfolding mathlib.Topology.MetricSpace.Isometry.IsometryEquiv.refl
-          AffineIsometryEquiv.to_isometry_equiv DFunLike.coe Equiv.refl Equiv.trans trans
-          upper_bounds ◌∈ᵖ◌
-      midpoint_fixed {x} {y} e h₁ h₂ = dist-le-zero.0 (
-          le_trans (le-ci_sup hb (e, in_and (in_eq h₁) (in_eq h₂)))
-            let c = ⨆ D in
-              let k : # 2 * c - c ≡ c = by_ring (reify terms) tt in
-              subst (λ r. r ≤ 𝟘) k
-                (Linarith.sub_nonpos_of_le
-                  ((le-div_iff₀' (zero-lt-two' ℝ ⦃h = NeZero.char_zero_one⦄)).0 hc)))
+      -- A simplex is scalene if all the edge lengths are different.
+      abbrev pub Scalene : Type 0
+      Scalene = El Scaleneᵖ
+
+      unfoldable pub Equilateralᵖ : Ω
+      Equilateralᵖ =
+          encoded (∃ λ (r : ℝ). (i j : Fin (n + 1)) → i ≢ j → dist (s.points i) (s.points j) ≡ r)
+
+      -- A simplex is equilateral if all the edge lengths are equal.
+      abbrev pub Equilateral : Type 0
+      Equilateral = El Equilateralᵖ
+
+      unfoldable pub Regularᵖ : Ω
+      Regularᵖ =
+          code_of
+            ((σ : Equiv.Perm (Fin (n + 1))) → ∃ λ (x : P ≃ᵢ P). s.points ∘ ⟦ σ ⟧ ≡ ⟦ x ⟧ ∘ s.points)
+
+      -- A simplex is regular if it is equivalent under an isometry to any reindexing.
+      abbrev pub Regular : Type 0
+      Regular = El Regularᵖ
+
+    pub mod Scalene where
+      mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+          ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄
+          ⦃modRV : Module R V⦄ ⦃natVP : NormedAddTorsor V P⦄ {n : ℕ} {s : Simplex R V P n} where
+        pub fold :
+            (h : Injective λ (i : Subtype λ (x : Fin (n + 1) × Fin (n + 1)). x.0 <ᵖ x.1).
+              dist (s.points i.0.0) (s.points i.0.1))
+            → Scalene s
+        unfolding Scaleneᵖ
+        fold h = h
+
+        pub «unfold» : (h : Scalene s)
+            → Injective λ (i : Subtype λ (x : Fin (n + 1) × Fin (n + 1)). x.0 <ᵖ x.1).
+              dist (s.points i.0.0) (s.points i.0.1)
+        unfolding Scaleneᵖ
+        «unfold» h = h
+
+      mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+          ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄
+          ⦃modRV : Module R V⦄ ⦃natVP : NormedAddTorsor V P⦄ where
+        pub dist-ne :
+            {n : ℕ} {s : Simplex R V P n} (hs : Scalene s) {i₁ i₂ i₃ i₄ : Fin (n + 1)}
+            (h₁₂ : i₁ ≢ i₂) (h₃₄ : i₃ ≢ i₄) (h₁₂₃₄ : ¬ (i₁ ≡ i₃ × i₂ ≡ i₄))
+            (h₁₂₄₃ : ¬ (i₁ ≡ i₄ × i₂ ≡ i₃))
+            → dist (s.points i₁) (s.points i₂) ≢ dist (s.points i₃) (s.points i₄)
+        unfolding Scaleneᵖ
+        dist-ne {n} {s} hs {i₁} {i₂} {i₃} {i₄} h₁₂ h₃₄ h₁₂₃₄ h₁₂₄₃ =
+            or_elim (lt-or-gt_of_ne h₁₂)
+              (λ a.
+                or_elim (lt-or-gt_of_ne h₃₄) (λ b e. h₁₂₃₄ (k a b e))
+                  λ b e. h₁₂₄₃ (k a b (e ∙ dist_comm (s.points i₃) (s.points i₄))))
+              λ a.
+                or_elim (lt-or-gt_of_ne h₃₄)
+                  (λ b e.
+                    h₁₂₄₃ let (x, y) = k a b (dist_comm (s.points i₂) (s.points i₁) ∙ e) in (y, x))
+                  λ b e.
+                    h₁₂₃₄
+                      let (x, y) = k a b (
+                          dist_comm (s.points i₂) (s.points i₁)
+                          ∙ e
+                          ∙ dist_comm (s.points i₃) (s.points i₄)) in
+                        (y, x)
+          where
+            k : {a b c d : Fin (n + 1)} (u' : a < b) (v' : c < d)
+                → dist (s.points a) (s.points b) ≡ dist (s.points c) (s.points d)
+                → a ≡ c × b ≡ d
+            k {a} {b} {c} {d} u' v' e =
+                let w = Injective.unfold hs ((a, b), u') ((c, d), v') e in
+                (ap (λ z. z.0.0) w, ap (λ z. z.0.1) w)
+
+        pub reindex_iff : {m n : ℕ} {s : Simplex R V P m} (e : Fin (m + 1) ≃ Fin (n + 1))
+            → Scalene (reindex s e) ↔ Scalene s
+        unfolding Scaleneᵖ Injectiveᵖ
+        reindex_iff {s} e =
+            (λ h. enc (
+                H (reindex s e).points s.points e
+                  (λ x. reindex-points s e (⟦ e ⟧ x) ∙ ap s.points (Equiv.symm_apply_apply e x))
+                  (dec h)),
+              λ h. enc (
+                H s.points (reindex s e).points (Equiv.symm e) (λ x. sym (reindex-points s e x))
+                  (dec h)))
+          where
+            K :
+                {k l : ℕ} (p : Fin (k + 1) → P) (q : Fin (l + 1) → P)
+                (f : Fin (l + 1) ≃ Fin (k + 1)) (hpq : (x : Fin (l + 1)) → p (⟦ f ⟧ x) ≡ q x)
+                (y : Subtype λ (x : Fin (l + 1) × Fin (l + 1)). x.0 <ᵖ x.1)
+                → ∃ λ (z : Subtype λ (x : Fin (k + 1) × Fin (k + 1)). x.0 <ᵖ x.1).
+                  (dist (p z.0.0) (p z.0.1) ≡ dist (q y.0.0) (q y.0.1))
+                  × (y.0 ≡ (min (⟦ Equiv.symm f ⟧ z.0.0) (⟦ Equiv.symm f ⟧ z.0.1),
+                      max (⟦ Equiv.symm f ⟧ z.0.0) (⟦ Equiv.symm f ⟧ z.0.1)))
+            K p q f hpq y =
+                let hy : y.0.0 ≤ y.0.1 = le_of_lt y.1 in
+                by_em (⟦ f ⟧ y.0.0 < ⟦ f ⟧ y.0.1)
+                  (λ h. ∣ (((⟦ f ⟧ y.0.0, ⟦ f ⟧ y.0.1), h), (ap₂ dist (hpq y.0.0) (hpq y.0.1),
+                    rw (Equiv.symm_apply_apply f y.0.0, Equiv.symm_apply_apply f y.0.1,
+                      min-eq_left hy, max-eq_right hy))) ∣₁)
+                  λ nh. ∣ (((⟦ f ⟧ y.0.1, ⟦ f ⟧ y.0.0),
+                      Ne.lt_of_le (Injective.ne (Equiv.injective f) (ne_of_gt y.1)) (not-lt.0 nh)),
+                    (ap₂ dist (hpq y.0.1) (hpq y.0.0) ∙ dist_comm (q y.0.1) (q y.0.0),
+                    rw (Equiv.symm_apply_apply f y.0.1, Equiv.symm_apply_apply f y.0.0,
+                      min-eq_right hy, max-eq_left hy))) ∣₁
+
+            H :
+                {k l : ℕ} (p : Fin (k + 1) → P) (q : Fin (l + 1) → P)
+                (f : Fin (l + 1) ≃ Fin (k + 1)) (hpq : (x : Fin (l + 1)) → p (⟦ f ⟧ x) ≡ q x)
+                (hp : (a₁ a₂ : Subtype λ (x : Fin (k + 1) × Fin (k + 1)). x.0 <ᵖ x.1)
+                  → dist (p a₁.0.0) (p a₁.0.1) ≡ dist (p a₂.0.0) (p a₂.0.1)
+                  → a₁ ≡ a₂)
+                (y₁ y₂ : Subtype λ (x : Fin (l + 1) × Fin (l + 1)). x.0 <ᵖ x.1)
+                → dist (q y₁.0.0) (q y₁.0.1) ≡ dist (q y₂.0.0) (q y₂.0.1)
+                → y₁ ≡ y₂
+            H p q f hpq hp y₁ y₂ hd = obtain (K p q f hpq y₁) λ z₁ (d₁, a₁).
+                obtain (K p q f hpq y₂)
+                  λ z₂ (d₂, a₂). Subtype.ext (a₁ ∙ sym (rw (← hp z₁ z₂ (d₁ ∙ hd ∙ sym d₂)) at a₂))
+
+    pub mod Equilateral where
+      mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+          ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄
+          ⦃modRV : Module R V⦄ ⦃natVP : NormedAddTorsor V P⦄ where
+        pub «unfold» : {n : ℕ} {s : Simplex R V P n} (h : Equilateral s)
+            → ∃ λ (r : ℝ). (i j : Fin (n + 1)) → i ≢ j → dist (s.points i) (s.points j) ≡ r
+        unfolding Equilateralᵖ
+        «unfold» h = dec h
+
+        pub dist-eq :
+            {n : ℕ} {s : Simplex R V P n} (he : Equilateral s) {i₁ i₂ i₃ i₄ : Fin (n + 1)}
+            (h₁₂ : i₁ ≢ i₂) (h₃₄ : i₃ ≢ i₄)
+            → dist (s.points i₁) (s.points i₂) ≡ dist (s.points i₃) (s.points i₄)
+        dist-eq he {i₁} {i₂} {i₃} {i₄} h₁₂ h₃₄ =
+            obtain («unfold» he) λ r hr. hr i₁ i₂ h₁₂ ∙ sym (hr i₃ i₄ h₃₄)
+
+        pub fold :
+            {n : ℕ} {s : Simplex R V P n}
+            (h : ∃ λ (r : ℝ). (i j : Fin (n + 1)) → i ≢ j → dist (s.points i) (s.points j) ≡ r)
+            → Equilateral s
+        unfolding Equilateralᵖ
+        fold h = enc h
+
+        pub reindex_iff : {m n : ℕ} {s : Simplex R V P m} (e : Fin (m + 1) ≃ Fin (n + 1))
+            → Equilateral (reindex s e) ↔ Equilateral s
+        unfolding reindex
+        reindex_iff e =
+            (λ h. obtain («unfold» h) λ r hr. fold (
+                ∣ (r,
+                  λ i j hij.
+                    rw (Equiv.symm_apply_apply e i, Equiv.symm_apply_apply e j) at
+                      (hr (⟦ e ⟧ i) (⟦ e ⟧ j) (Injective.ne (Equiv.injective e) hij))) ∣₁),
+              λ h. obtain («unfold» h) λ r hr. fold (
+                ∣ (r,
+                  λ i j hij.
+                    hr (⟦ Equiv.symm e ⟧ i) (⟦ Equiv.symm e ⟧ j)
+                      (Injective.ne (Equiv.injective (Equiv.symm e)) hij)) ∣₁))
+
+    pub mod Regular where
+      mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+          ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄
+          ⦃modRV : Module R V⦄ ⦃natVP : NormedAddTorsor V P⦄ where
+        pub fold :
+            {n : ℕ} {s : Simplex R V P n}
+            (h : (σ : Equiv.Perm (Fin (n + 1)))
+              → ∃ λ (x : P ≃ᵢ P). s.points ∘ ⟦ σ ⟧ ≡ ⟦ x ⟧ ∘ s.points)
+            → Regular s
+        unfolding Regularᵖ
+        fold h = enc h
+
+        pub «unfold» : {n : ℕ} {s : Simplex R V P n} (h : Regular s) (σ : Equiv.Perm (Fin (n + 1)))
+            → ∃ λ (x : P ≃ᵢ P). s.points ∘ ⟦ σ ⟧ ≡ ⟦ x ⟧ ∘ s.points
+        unfolding Regularᵖ
+        «unfold» h = dec h
+
+        pub reindex_iff : {m n : ℕ} {s : Simplex R V P m} (e : Fin (m + 1) ≃ Fin (n + 1))
+            → Regular (reindex s e) ↔ Regular s
+        unfolding DFunLike.coe Equiv.trans
+        reindex_iff {m} {n} e =
+            (λ h. fold λ σ.
+                obtain («unfold» h (Equiv.trans (Equiv.trans (Equiv.symm e) σ) e)) λ x hx. ∣ (x,
+                  fun_ext λ i.
+                    simp
+                      (Equiv.symm_apply_apply {α = Fin (m + 1)} {β = Fin (n + 1)}, reindex-points)
+                      at (congr_fun hx (⟦ e ⟧ i))) ∣₁,
+              λ h. fold λ σ.
+                obtain («unfold» h (Equiv.trans (Equiv.trans e σ) (Equiv.symm e))) λ x hx. ∣ (x,
+                  fun_ext λ i.
+                    simp reindex-points
+                      (simp Equiv.apply_symm_apply at (congr_fun hx (⟦ Equiv.symm e ⟧ i)))) ∣₁)
+
+        pub equilateral : {n : ℕ} {s : Simplex R V P n} (hr : Regular s) → Equilateral s
+        equilateral {n} {s} hr = Equilateral.fold (
+            ∣ (dist (s.points (#' 0)) (s.points (#' 1)),
+              λ i j hij.
+                by_em (i ≡ #' 1)
+                  (λ hi. rw hi (
+                    dist_comm (s.points (#' 1)) (s.points j)
+                    ∙ step (Equiv.swap (#' 0) j) (#' 0) (#' 1) j (#' 1) (Equiv.swap_apply_left _ _)
+                        (Equiv.swap_apply_of_ne_of_ne (ne10 i j hij) λ e. hij (hi ∙ e))))
+                  λ hi.
+                    step (Equiv.swap (#' 1) j) i (#' 1) i j (Equiv.swap_apply_of_ne_of_ne hi hij)
+                      (Equiv.swap_apply_left _ _)
+                    ∙ step (Equiv.swap (#' 0) i) (#' 0) (#' 1) i (#' 1) (Equiv.swap_apply_left _ _)
+                        (Equiv.swap_apply_of_ne_of_ne (ne10 i j hij) λ e. hi (sym e))) ∣₁)
+          where
+            ar : (a b m : ℕ) → a < m + 1 → b < m + 1 → m ≡ 0 → a ≡ b
+            ar a b m ha hb hm = omega nat_arith
+
+            step : (σ : Equiv.Perm (Fin (n + 1))) (a b c d : Fin (n + 1))
+                → ⟦ σ ⟧ a ≡ c
+                → ⟦ σ ⟧ b ≡ d
+                → dist (s.points c) (s.points d) ≡ dist (s.points a) (s.points b)
+            step σ a b c d e f = obtain («unfold» hr σ) λ x hx.
+                ap₂ (λ u' v'. dist (s.points u') (s.points v')) (sym e) (sym f)
+                ∙ ap₂ dist (fun_ext⁻ hx a) (fun_ext⁻ hx b)
+                ∙ IsometryEquiv.dist-eq x (s.points a) (s.points b)
+
+            ne10 : (i j : Fin (n + 1)) → i ≢ j → #' {α = Fin (n + 1)} 1 ≢ #' 0
+            ne10 i j hij e = hij (
+                (Grind.Fin.eq_iff_val-eq i j).1 (
+                  ar i.val j.val n (Fin.law i) (Fin.law j)
+                    (Nat.add-eq_right.0 (Fin.one-eq-zero_iff.0 e))))
+
+  pub mod Triangle where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+        ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃gV : SeminormedAddCommGroup V⦄ ⦃metP : PseudoMetricSpace P⦄
+        ⦃modRV : Module R V⦄ ⦃natVP : NormedAddTorsor V P⦄ {t : Triangle R V P} where
+      pub Scalene-iff_dist-ne-and-dist-ne-and-dist-ne :
+          Simplex.Scalene t
+          ↔ dist (t.points (#' 0)) (t.points (#' 1)) ≢ dist (t.points (#' 0)) (t.points (#' 2))
+            × (dist (t.points (#' 0)) (t.points (#' 1)) ≢ dist (t.points (#' 1)) (t.points (#' 2))
+                × dist (t.points (#' 0)) (t.points (#' 2))
+                  ≢ dist (t.points (#' 1)) (t.points (#' 2)))
+      unfolding Simplex.Scaleneᵖ
+      Scalene-iff_dist-ne-and-dist-ne-and-dist-ne =
+          (λ h. (Simplex.Scalene.dist-ne {s = t} h n01 n02 (λ p. n12 p.1) λ p. n02 p.0,
+              (Simplex.Scalene.dist-ne {s = t} h n01 n12 (λ p. n01 p.0) λ p. n02 p.0,
+              Simplex.Scalene.dist-ne {s = t} h n02 n12 (λ p. n01 p.0) λ p. n02 p.0)),
+            λ (h₁, (h₂, h₃)). Injective.fold λ a b e.
+              or_elim (cls a.0 a.1)
+                (λ x.
+                  or_elim (cls b.0 b.1) (λ y. Subtype.ext (x ∙ sym y))
+                    λ y.
+                      or_elim y (λ y. absurd (h₁ (rw (x, y) at e)))
+                        λ y. absurd (h₂ (rw (x, y) at e)))
+                λ x.
+                  or_elim x
+                    (λ x.
+                      or_elim (cls b.0 b.1) (λ y. absurd (h₁ (sym (rw (x, y) at e))))
+                        λ y.
+                          or_elim y (λ y. Subtype.ext (x ∙ sym y))
+                            λ y. absurd (h₃ (rw (x, y) at e)))
+                    λ x.
+                      or_elim (cls b.0 b.1) (λ y. absurd (h₂ (sym (rw (x, y) at e))))
+                        λ y.
+                          or_elim y (λ y. absurd (h₃ (sym (rw (x, y) at e))))
+                            λ y. Subtype.ext (x ∙ sym y))
         where
-          m : PE
-          m = midpoint ℝ E ⦃inst = invertible_two⦄ x y
+          n01 : #' {α = Fin 3} 0 ≢ #' 1
+          n01 = dec (of_decide-eq-true refl)
 
-          p : PE ≃ᵢ PE → Ω
-          p g = (⟦ g ⟧ x ≡ᵖ x) ∧ᵖ (⟦ g ⟧ y ≡ᵖ y)
+          n02 : #' {α = Fin 3} 0 ≢ #' 2
+          n02 = dec (of_decide-eq-true refl)
 
-          D : Subtype p → ℝ
-          D i = dist (⟦ i.0 ⟧ m) m
+          n12 : #' {α = Fin 3} 1 ≢ #' 2
+          n12 = dec (of_decide-eq-true refl)
 
-          P : PE → PE
-          P z = DFunLike.coe (AffineIsometryEquiv.point_reflection ℝ {V = E} m) z
+          v0 : (#' {α = Fin 3} 0).val ≡ 0
+          v0 = refl
 
-          R : PE ≃ᵢ PE
-          R =
-              AffineIsometryEquiv.to_isometry_equiv
-                (AffineIsometryEquiv.point_reflection ℝ {V = E} m)
+          v1 : (#' {α = Fin 3} 1).val ≡ 1
+          v1 = refl
 
-          F : PE ≃ᵢ PE → PE ≃ᵢ PE
-          F g = trans (trans (trans g R) (symm g)) R
+          v2 : (#' {α = Fin 3} 2).val ≡ 2
+          v2 = refl
 
-          hb : BddAbove (Set.range D)
-          hb =
-              let d = dist x m + dist x m in
-              unfold BddAboveᵖ in
-              Set.Nonempty.fold (
-                ∣ (d,
-                  unfold Set in
-                    in_all₂ (
-                      (Set.forall_mem-range {p = λ r. r ≤ d}).1 λ i.
-                        subst (λ r. D i ≤ r + dist x m)
-                          (ap (dist (⟦ i.0 ⟧ m)) (sym (out_eq (i.1 ⬝₀)))
-                            ∙ dist_comm (⟦ i.0 ⟧ m) (⟦ i.0 ⟧ x)
-                            ∙ dist-eq i.0 x m)
-                          (dist_triangle (⟦ i.0 ⟧ m) x m))) ∣₁)
+          pe : (x : Fin 3 × Fin 3) {c d : Fin 3} → x.0.val ≡ c.val → x.1.val ≡ d.val → x ≡ (c, d)
+          pe x p q =
+              let f : Fin 3 → Fin 3 → Fin 3 × Fin 3 = λ a b. (a, b) in ap₂ f (Fin.ext p) (Fin.ext q)
 
-          T : (g : PE ≃ᵢ PE) (a b : PE)
-              → ⟦ g ⟧ a ≡ a
-              → ⟦ g ⟧ b ≡ b
-              → P a ≡ b
-              → P b ≡ a
-              → ⟦ F g ⟧ a ≡ a
-          T g a b s t pa pb =
-              ap (λ z. P (⟦ symm g ⟧ (P z))) s
-              ∙ ap (λ z. P (⟦ symm g ⟧ z)) pa
-              ∙ ap P ((symm_apply_eq g).1 (sym t))
-              ∙ pb
+          ar : (a b : ℕ)
+              → a < b
+              → b < 3
+              → ((a ≡ 0) × (b ≡ 1)) ∨₁ (((a ≡ 0) × (b ≡ 2)) ∨₁ ((a ≡ 1) × (b ≡ 2)))
+          ar a b h k =
+              by_em (a ≡ 1) (λ e. or_inr (or_inr (e, omega nat_arith)))
+                λ n.
+                  by_em (b ≡ 1) (λ e. or_inl (omega nat_arith, e))
+                    λ m. or_inr (or_inl (omega nat_arith, omega nat_arith))
 
-          hc : ⨆ D ≤ ⨆ D / # 2
-          hc =
-              ci_sup-le ⦃neι = Nonempty.intro (Root.IsometryEquiv.refl PE, in_and in_refl in_refl)⦄
-                λ (g, w).
-                  let hx = out_eq (w ⬝₀) in
-                  let hy = out_eq (w ⬝₁) in
-                  let l = AffineIsometryEquiv.point_reflection-midpoint_left x y in
-                  let n = AffineIsometryEquiv.point_reflection-midpoint_right x y in
-                  let v = P (⟦ g ⟧ m) in
-                  let u = ⟦ symm g ⟧ v in
-                  (le-div_iff₀' (zero-lt-two' ℝ ⦃h = NeZero.char_zero_one⦄)).1 (
-                    subst (λ r. r ≤ ⨆ D)
-                      (AffineIsometryEquiv.dist-point_reflection_fixed m u
-                        ∙ sym (dist-eq g u m)
-                        ∙ ap (λ r. dist r (⟦ g ⟧ m)) (apply_symm_apply g v)
-                        ∙ AffineIsometryEquiv.dist-point_reflection_self_real m (⟦ g ⟧ m)
-                        ∙ ap (# 2 *◌) (dist_comm m (⟦ g ⟧ m)))
-                      (le-ci_sup hb
-                        (F g, in_and (in_eq (T g x y hx hy l n)) (in_eq (T g y x hy hx n l)))))
+          cls : (x : Fin 3 × Fin 3)
+              → El (x.0 <ᵖ x.1)
+              → (x ≡ (#' 0, #' 1)) ∨₁ ((x ≡ (#' 0, #' 2)) ∨₁ (x ≡ (#' 1, #' 2)))
+          cls x h =
+              let l0 : x.0 < x.1 = h in
+              or_elim (ar x.0.val x.1.val (Fin.lt_def.0 l0) (Fin.law x.1))
+                (λ (p, q). or_inl (pe x (p ∙ sym v0) (q ∙ sym v1)))
+                λ r. or_inr (
+                  or_elim r (λ (p, q). or_inl (pe x (p ∙ sym v0) (q ∙ sym v2)))
+                    λ (p, q). or_inr (pe x (p ∙ sym v1) (q ∙ sym v2)))
 
-      -- A bijective isometry sends midpoints to midpoints.
-      pub map-midpoint {μ ν} :
-          {F : Type μ} ⦃cF : Coded F⦄ {PF : Type ν} ⦃cPF : Coded PF⦄ ⦃gE : NormedAddCommGroup E⦄
-          ⦃nE : NormedSpace ℝ E⦄ ⦃metPE : MetricSpace PE⦄ ⦃natEPE : NormedAddTorsor E PE⦄
-          ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ ⦃metPF : MetricSpace PF⦄
-          ⦃natFPF : NormedAddTorsor F PF⦄ (f : PE ≃ᵢ PF) (x y : PE)
-          → let instance i = invertible_two {K = ℝ} in
-            ⟦ f ⟧ (midpoint ℝ E x y) ≡ midpoint ℝ F (⟦ f ⟧ x) (⟦ f ⟧ y)
-      unfolding DFunLike.coe Equiv.trans trans
-      map-midpoint {F} {PF} f x y =
-          (AffineIsometryEquiv.point_reflection_fixed_iff ⦃inst = invertible_two⦄).0 (
-            sym (cQ (⟦ f ⟧ m))
-            ∙ (symm_apply_eq f).0 (
-                sym ((symm_apply_eq RI).1 (sym hm))
-                ∙ ap (λ g. ⟦ g ⟧ m)
-                    (sym (AffineIsometryEquiv.to_isometry_equiv_symm R)
-                      ∙ ap (AffineIsometryEquiv.to_isometry_equiv {V = E})
-                          (AffineIsometryEquiv.point_reflection_symm {V = E} m))
-                ∙ cR m
-                ∙ AffineIsometryEquiv.point_reflection_self {V = E} m))
+      pub Equilateral-iff_dist-eq-and-dist-eq :
+          {i₁ i₂ i₃ : Fin 3} (h₁₂ : i₁ ≢ i₂) (h₁₃ : i₁ ≢ i₃) (h₂₃ : i₂ ≢ i₃)
+          → Simplex.Equilateral t
+            ↔ dist (t.points i₁) (t.points i₂) ≡ dist (t.points i₁) (t.points i₃)
+              × dist (t.points i₁) (t.points i₂) ≡ dist (t.points i₂) (t.points i₃)
+      Equilateral-iff_dist-eq-and-dist-eq {i₁} {i₂} {i₃} h₁₂ h₁₃ h₂₃ =
+          (λ h.
+              obtain (Simplex.Equilateral.unfold h)
+                λ r hr. (hr i₁ i₂ h₁₂ ∙ sym (hr i₁ i₃ h₁₃), hr i₁ i₂ h₁₂ ∙ sym (hr i₂ i₃ h₂₃)),
+            λ h. Simplex.Equilateral.fold (
+              ∣ (dist (t.points i₁) (t.points i₂),
+                λ i j hij.
+                  or_elim (cv i)
+                    (λ a.
+                      or_elim (cv j) (λ b. absurd (hij (a ∙ sym b)))
+                        λ o. or_elim o (λ b. rw (a, b) refl) λ b. rw (a, b) (sym h.0))
+                    λ o.
+                      or_elim o
+                        (λ a.
+                          or_elim (cv j) (λ b. rw (a, b) (dist_comm (t.points i₂) (t.points i₁)))
+                            λ o. or_elim o (λ b. absurd (hij (a ∙ sym b))) λ b. rw (a, b) (sym h.1))
+                        λ a.
+                          or_elim (cv j)
+                            (λ b. rw (a, b) (dist_comm (t.points i₃) (t.points i₁) ∙ sym h.0))
+                            λ o.
+                              or_elim o
+                                (λ b. rw (a, b) (dist_comm (t.points i₃) (t.points i₂) ∙ sym h.1))
+                                λ b. absurd (hij (a ∙ sym b))) ∣₁))
         where
-          m : PE
-          m = midpoint ℝ E ⦃inst = invertible_two⦄ x y
+          ar : (d a b c : ℕ)
+              → d < 3
+              → a < 3
+              → b < 3
+              → c < 3
+              → a ≢ b
+              → a ≢ c
+              → b ≢ c
+              → (d ≡ a) ∨₁ ((d ≡ b) ∨₁ (d ≡ c))
+          ar d a b c hd ha hb hc hab hac hbc =
+              by_em (d ≡ a) or_inl
+                λ n1. by_em (d ≡ b) (λ e. or_inr (or_inl e)) λ n2. or_inr (or_inr (omega nat_arith))
 
-          R : PE ≃ᵃⁱ⟨ ℝ ， E ， E ⟩ PE
-          R = AffineIsometryEquiv.point_reflection ℝ m
+          cv : (k : Fin 3) → (k ≡ i₁) ∨₁ ((k ≡ i₂) ∨₁ (k ≡ i₃))
+          cv k =
+              Or.imp (Grind.Fin.eq_iff_val-eq k i₁).1
+                (Or.imp (Grind.Fin.eq_iff_val-eq k i₂).1 (Grind.Fin.eq_iff_val-eq k i₃).1)
+                (ar k.val i₁.val i₂.val i₃.val (Fin.law k) (Fin.law i₁) (Fin.law i₂) (Fin.law i₃)
+                  (λ e. h₁₂ ((Grind.Fin.eq_iff_val-eq i₁ i₂).1 e))
+                  (λ e. h₁₃ ((Grind.Fin.eq_iff_val-eq i₁ i₃).1 e))
+                  λ e. h₂₃ ((Grind.Fin.eq_iff_val-eq i₂ i₃).1 e))
 
-          Q : PF ≃ᵃⁱ⟨ ℝ ， F ， F ⟩ PF
-          Q =
-              AffineIsometryEquiv.point_reflection ℝ
-                (midpoint ℝ F ⦃inst = invertible_two⦄ (⟦ f ⟧ x) (⟦ f ⟧ y))
-
-          RI : PE ≃ᵢ PE
-          RI = AffineIsometryEquiv.to_isometry_equiv R
-
-          QI : PF ≃ᵢ PF
-          QI = AffineIsometryEquiv.to_isometry_equiv Q
-
-          S : PF ≃ᵢ PE
-          S = symm f
-
-          cR : (w : PE) → ⟦ RI ⟧ w ≡ ⟦ R ⟧ᵃⁱᵉ w
-          cR = fun_ext⁻ (AffineIsometryEquiv.coe-to_isometry_equiv R)
-
-          cQ : (w : PF) → ⟦ QI ⟧ w ≡ ⟦ Q ⟧ᵃⁱᵉ w
-          cQ = fun_ext⁻ (AffineIsometryEquiv.coe-to_isometry_equiv Q)
-
-          hm : ⟦ RI ⟧ (⟦ S ⟧ (⟦ QI ⟧ (⟦ f ⟧ m))) ≡ m
-          hm =
-              midpoint_fixed (trans (trans (trans f QI) S) RI)
-                (ap ⟦ RI ⟧ (
-                    ap ⟦ S ⟧ (
-                      cQ (⟦ f ⟧ x)
-                      ∙ AffineIsometryEquiv.point_reflection-midpoint_left (⟦ f ⟧ x) (⟦ f ⟧ y))
-                    ∙ symm_apply_apply f y)
-                  ∙ cR y
-                  ∙ AffineIsometryEquiv.point_reflection-midpoint_right x y)
-                (ap ⟦ RI ⟧ (
-                    ap ⟦ S ⟧ (
-                      cQ (⟦ f ⟧ y)
-                      ∙ AffineIsometryEquiv.point_reflection-midpoint_right (⟦ f ⟧ x) (⟦ f ⟧ y))
-                    ∙ symm_apply_apply f x)
-                  ∙ cR x
-                  ∙ AffineIsometryEquiv.point_reflection-midpoint_left x y)
-
-    mod _ {κ} {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄ where
-      -- Since `f : PE ≃ᵢ PF` sends midpoints to midpoints, it is an affine map. We define a
-      -- conversion to a `ContinuousLinearEquiv` first, then a conversion to an `AffineMap`.
-
-      -- **Mazur-Ulam Theorem**: if `f` is an isometric bijection between two normed vector spaces
-      -- over `ℝ` and `f 𝟘 ≡ 𝟘`, then `f` is a linear isometry equivalence.
-      unfoldable pub to_real_linear_isometry_equiv_of_map_zero :
-          (f : E ≃ᵢ F) (h0 : ⟦ f ⟧ 𝟘 ≐ 𝟘) → E ≃ₗᵢ⟨ ℝ ⟩ F
-      unfolding AddMonoidHom.of_map_midpoint AddMonoidHom.to_real_linear_map DFunLike.coe
-      to_real_linear_isometry_equiv_of_map_zero f h0 =
-          let instance i = invertible_two {K = ℝ} in
-          record {
-            to_linear_equiv = record {
-              to_linear_map =
-                  (AddMonoidHom.to_real_linear_map
-                    (AddMonoidHom.of_map_midpoint ℝ ℝ ⟦ f ⟧ h0 λ x y. in_eq (map-midpoint f x y))
-                    (continuous f)).to_linear_map;
-              inv_fun = Equiv.inv_fun f.to_equiv;
-              left_inv' = equiv_left f.to_equiv;
-              right_inv' = equiv_right f.to_equiv;
-            };
-            norm_map'' = λ _. in_eq (
-                simp
-                  (← dist-zero_right {E = F} _, ← out_eq h0, dist-eq, ← dist-zero_right {E = E} _));
-          }
-
-      pub coe-to_real_linear_isometry_equiv_of_map_zero : (f : E ≃ᵢ F) (h0 : ⟦ f ⟧ 𝟘 ≐ 𝟘)
-          → ⟦ to_real_linear_isometry_equiv_of_map_zero f h0 ⟧ ≡ ⟦ f ⟧
-      unfolding AddMonoidHom.of_map_midpoint AddMonoidHom.to_real_linear_map DFunLike.coe
-          to_real_linear_isometry_equiv_of_map_zero
-      coe-to_real_linear_isometry_equiv_of_map_zero f h0 = refl
-
-      pub coe-to_real_linear_isometry_equiv_of_map_zero_symm : (f : E ≃ᵢ F) (h0 : ⟦ f ⟧ 𝟘 ≐ 𝟘)
-          → ⟦ LinearIsometryEquiv.symm (to_real_linear_isometry_equiv_of_map_zero f h0) ⟧
-            ≡ ⟦ symm f ⟧
-      unfolding DFunLike.coe to_real_linear_isometry_equiv_of_map_zero symm LinearIsometryEquiv.symm
-      coe-to_real_linear_isometry_equiv_of_map_zero_symm f h0 = refl
-
-      -- **Mazur-Ulam Theorem**: if `f` is an isometric bijection between two normed vector spaces
-      -- over `ℝ`, then `λ x. f x - f 𝟘` is a linear isometry equivalence.
-      unfoldable pub to_real_linear_isometry_equiv : (f : E ≃ᵢ F) → E ≃ₗᵢ⟨ ℝ ⟩ F
-      unfolding AddUnits.add_right DFunLike.coe Equiv.add_right Equiv.trans add_right symm trans
-          to_add_units
-      to_real_linear_isometry_equiv f =
-          to_real_linear_isometry_equiv_of_map_zero (trans f (symm (add_right (⟦ f ⟧ 𝟘))))
-            (via (sub_self (⟦ f ⟧ 𝟘)) (simp (sub-eq-add-neg {G = F})))
-
-      pub to_real_linear_isometry_equiv_apply :
-          (f : E ≃ᵢ F) (x : E) → ⟦ to_real_linear_isometry_equiv f ⟧ x ≡ ⟦ f ⟧ x - ⟦ f ⟧ 𝟘
-      unfolding AddMonoidHom.of_map_midpoint AddMonoidHom.to_real_linear_map AddUnits.add_right
-          DFunLike.coe Equiv.add_right Equiv.trans to_real_linear_isometry_equiv
-          to_real_linear_isometry_equiv_of_map_zero add_right symm trans to_add_units
-      to_real_linear_isometry_equiv_apply f x = sym (sub-eq-add-neg (⟦ f ⟧ x) (⟦ f ⟧ 𝟘))
-
-      pub to_real_linear_isometry_equiv_symm_apply : (f : E ≃ᵢ F) (y : F)
-          → ⟦ LinearIsometryEquiv.symm (to_real_linear_isometry_equiv f) ⟧ y
-            ≡ ⟦ symm f ⟧ (y + ⟦ f ⟧ 𝟘)
-      unfolding AddUnits.add_right DFunLike.coe Equiv.add_right Equiv.trans
-          to_real_linear_isometry_equiv to_real_linear_isometry_equiv_of_map_zero add_right symm
-          trans LinearIsometryEquiv.symm to_add_units
-      to_real_linear_isometry_equiv_symm_apply f y = refl
-
-    mod _ {κ μ ν} {PE : Type κ} ⦃cPE : Coded PE⦄ {F : Type μ} ⦃cF : Coded F⦄ {PF : Type ν}
-        ⦃cPF : Coded PF⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ ⦃metPE : MetricSpace PE⦄
-        ⦃natEPE : NormedAddTorsor E PE⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℝ F⦄
-        ⦃metPF : MetricSpace PF⦄ ⦃natFPF : NormedAddTorsor F PF⦄ (f : PE ≃ᵢ PF) where
-      -- **Mazur-Ulam Theorem**: if `f` is an isometric bijection between two normed add-torsors
-      -- over normed vector spaces over `ℝ`, then `f` is an affine isometry equivalence.
-      unfoldable pub to_real_affine_isometry_equiv : PE ≃ᵃⁱ⟨ ℝ ， E ， F ⟩ PF
-      unfolding DFunLike.coe Equiv.trans trans
-      to_real_affine_isometry_equiv =
-          let instance inatEPE = (NormedAddTorsor-to_add_torsor {V = E} {P = PE}).nonempty in
-          AffineIsometryEquiv.mk' ⟦ f ⟧
-            (to_real_linear_isometry_equiv (
-              trans (vadd_const (Classical.arbitrary PE))
-                (trans f (symm (vadd_const (⟦ f ⟧ (Classical.arbitrary PE)))))))
-            (Classical.arbitrary PE)
-            let instance inatEPE = (NormedAddTorsor-to_add_torsor {V = E} {P = PE}).nonempty in
-              λ p.
-                let a = Classical.arbitrary PE in
-                let b = ⟦ f ⟧ a in
-                in_eq (
-                  simp
-                    (to_real_linear_isometry_equiv_apply
-                        (trans (vadd_const a) (trans f (symm (vadd_const {V = F} b))))
-                        (p -ᵥ⟨ E ⟩ a),
-                      vadd_const_apply a (p -ᵥ⟨ E ⟩ a), vsub-vadd {G = E} p a,
-                      vadd_const_symm_apply {V = F} b (⟦ f ⟧ p), vadd_const_apply {V = E} a 𝟘,
-                      zero-vadd E a, vadd_const_symm_apply {V = F} b b, vsub_self {G = F} b,
-                      sub-zero (⟦ f ⟧ p -ᵥ⟨ F ⟩ b), vsub-vadd {G = F} (⟦ f ⟧ p) b))
-
-      pub coe_fn-to_real_affine_isometry_equiv : ⟦ to_real_affine_isometry_equiv ⟧ᵃⁱᵉ ≡ ⟦ f ⟧
-      unfolding AffineEquiv.mk' AffineIsometryEquiv.mk' DFunLike.coe to_real_affine_isometry_equiv
-      coe_fn-to_real_affine_isometry_equiv = refl
-
-      pub coe-to_real_affine_isometry_equiv :
-          AffineIsometryEquiv.to_isometry_equiv to_real_affine_isometry_equiv ≡ f
-      unfolding AffineEquiv.mk' AffineIsometryEquiv.mk' AffineIsometryEquiv.to_isometry_equiv
-          DFunLike.coe to_real_affine_isometry_equiv
-      coe-to_real_affine_isometry_equiv = ext λ x. refl
+      pub Equilateral-iff_dist_01_eq_02_and-dist_01_eq_12 :
+          Simplex.Equilateral t
+          ↔ dist (t.points (#' 0)) (t.points (#' 1)) ≡ dist (t.points (#' 0)) (t.points (#' 2))
+            × dist (t.points (#' 0)) (t.points (#' 1)) ≡ dist (t.points (#' 1)) (t.points (#' 2))
+      Equilateral-iff_dist_01_eq_02_and-dist_01_eq_12 =
+          Equilateral-iff_dist-eq-and-dist-eq (λ q. out_false (no_confusion_of_nat (λ x. x.val) q))
+            (λ q. out_false (no_confusion_of_nat (λ x. x.val) q))
+            λ q. out_false (no_confusion_of_nat (λ x. x.val) q)
 
 -- ── rulesets
-pub ruleset simps = (IsometryEquiv.to_real_linear_isometry_equiv_apply,
-    IsometryEquiv.coe_fn-to_real_affine_isometry_equiv,
-    IsometryEquiv.to_real_linear_isometry_equiv_symm_apply,
-    IsometryEquiv.coe-to_real_affine_isometry_equiv,
-    IsometryEquiv.coe-to_real_linear_isometry_equiv_of_map_zero_symm,
-    IsometryEquiv.coe-to_real_linear_isometry_equiv_of_map_zero)
+pub ruleset simps = (Affine.Simplex.Scalene.reindex_iff, Affine.Simplex.Regular.reindex_iff,
+    Affine.Simplex.Equilateral.reindex_iff)

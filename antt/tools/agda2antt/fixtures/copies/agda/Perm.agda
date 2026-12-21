@@ -1,13 +1,17 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Applied with the parameters swapped, inside a module with parameters of its own.
-module Perm (X Y : Set) where
+-- using and renaming change the names in scope, not the copies Agda makes.
+module Renamed where
 
-open import Param2 Y X public
+open import Base
+open import Param Bool using (List; []; Pair) renaming (_∷_ to _,,_; length to len; mkPair to _&_)
 
-inlFn : Y → Either
-inlFn = inl
+bits : List
+bits = true ,, (false ,, [])
 
-pair : Y → X → Both
-pair y = both y
+len-bits : len bits ≡ suc (suc zero)
+len-bits = refl
+
+both : Pair
+both = true & false

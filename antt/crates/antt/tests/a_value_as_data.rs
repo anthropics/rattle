@@ -1,102 +1,66 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a definition computes to, as data (`antt_elab::items::KernelItems::value`).
+//! Two calls whose arguments were found apart are unfolded where they stand, also when the walk along them outruns what one step decides
+//! in place. Each `clause` takes a row whose `tag` it does not read, after seventy other arguments.
+//! The false statements are core fixtures (`fixtures/reject/core`, `…TakenBackWalk…`): the elaborator would refuse them before the kernel.
 
-use antt_elab::items::{Datum, KernelItems};
-use antt_elab::session::{CheckOptions, check_file_with};
-use antt_terms::ErrorKind;
+use antt_elab::session::{Status, check_file};
 
-const TEXT: &str = "from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌^◌
-from Prim.Native.Char use Char, char
-from Prim.Native.String use String, [], ◌∷◌
+/// The status and the kernel's steps of `H (spec r …) → H (spec r' …)`, where `r` and `r'` differ in `tag` and `spec` has `n` clauses.
+fn checked(n: usize) -> (Status, u64) {
+    let lead = 70;
+    let names: String = (0..lead).map(|k| format!("u{k} ")).collect();
+    let (types, given) = ("ℕ → ".repeat(lead), "v ".repeat(lead));
+    let clauses: String = (0..n)
+        .map(|k| {
+            let number = format!("{}zero{}", "(suc ".repeat(k), ")".repeat(k));
+            format!("both (clause Q {given}r {number}) (")
+        })
+        .collect();
+    let close = ")".repeat(n);
+    let text = format!(
+        "\
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
+record Row : Type 0 where
+  a : ℕ
+  b : ℕ
+  tag : ℕ
 
-down : ℕ → List ℕ → List ℕ
-down zero rest = rest
-down (suc n) rest = down n (cons (n + 255) rest)
+abbrev row : ℕ → ℕ → Row
+row t v = record {{ a = v; b = v; tag = t }}
 
-two : List ℕ × Unit {0}
-two = (down 2 nil, tt)
+abbrev norm : Row → Row
+norm r = record {{ a = r.a; b = r.b; tag = r.tag }}
 
-many : List ℕ
-many = down 100000 nil
+abbrev both : (ℕ → Type 0) → (ℕ → Type 0) → ℕ → Type 0
+both P R m = (x : ℕ) → P x → R x → R (suc m)
 
-length : List ℕ → ℕ
-length nil = zero
-length (cons _ rest) = suc (length rest)
+abbrev clause : (ℕ → ℕ → Type 0) → {types}Row → ℕ → ℕ → Type 0
+clause Q {names}r k m = Q r.a k × Q r.b m
 
-made : List ℕ
-made = cons zero (cons (suc (1 + 1)) (cons (length (down 256 nil)) (cons (suc 18446744073709551615) nil)))
+abbrev spec : Row → (ℕ → ℕ → Type 0) → ℕ → ℕ → ℕ → Type 0
+spec r Q v e = {clauses}Q e{close}
 
-spelled : Char × String × String
-spelled = (char (96 + 1) tt, char 98 tt ∷ \"c\" ∷ \"d\", [])
+t : (Q : ℕ → ℕ → Type 0) (v : ℕ) (H : (ℕ → Type 0) → Type 0)
+  → H (spec (norm (row zero v)) Q v v) → H (spec (norm (row (suc zero) v)) Q v v)
+t Q v H h = h
+"
+    );
+    antt_terms::with_large_stack(move |stack| {
+        let checked = check_file(&text, stack);
+        let t = checked.decls.iter().find(|d| d.name == "t").expect("t");
+        (t.status, t.steps.kernel)
+    })
+}
 
-wide : ℕ
-wide = 3 ^ 4000000000
-
-axiom given : ℕ
-
-stuck : List ℕ
-stuck = cons given nil
-
-above : ℕ
-above = suc (suc given)
-";
-
+/// A walk that failed late would unfold `both`, which names the rest of the chain twice: the cost would double with each clause.
 #[test]
-fn a_value_is_listed_node_by_node_through_abstract_definitions() {
-    antt_terms::with_large_stack(|stack| {
-        let natives =
-            antt_terms::native::NativeRegistry::new(antt_native::ALL).select("nat,char,string");
-        let options = CheckOptions {
-            natives: natives.expect("they are offered"),
-            ..CheckOptions::on(stack)
-        };
-        let checked = check_file_with(TEXT, options);
-        let value = |name| KernelItems::of(&checked.globals).value(&checked.kernel_name(name));
-        let short = |it: &Datum| match it {
-            Datum::Constructor { name, fields } => {
-                format!("{}/{fields}", name.rsplit('.').next().expect("a name"))
-            }
-            Datum::Record { labels } => format!("{labels:?}"),
-            Datum::Literal { extension, bytes } => format!("{extension} {bytes:?}"),
-        };
-        let two: Vec<String> = value("two").expect("data").iter().map(short).collect();
-        let wanted = r#"["0", "1"] cons/2 nat [255] cons/2 nat [0, 1] nil/0 []"#;
-        assert_eq!(two.join(" "), wanted);
-        // (a number, a character and a text are literals, however they were made)
-        let spelled: Vec<String> = value("spelled").expect("data").iter().map(short).collect();
-        let wanted = r#"["0", "1", "2"] char [97] string [98, 99, 100] string []"#;
-        assert_eq!(spelled.join(" "), wanted);
-        let made: Vec<String> = value("made").expect("data").iter().map(short).collect();
-        let wanted = "cons/2 nat [] cons/2 nat [3] cons/2 nat [0, 1] cons/2 nat [0, 0, 0, 0, 0, 0, 0, 0, 1] nil/0";
-        assert_eq!(made.join(" "), wanted);
-        // (and the session's arena keeps none of it)
-        let nodes = || checked.globals.terms().final_lengths();
-        let before = nodes();
-        assert_eq!(value("many").expect("data").len(), 200_001);
-        assert_eq!(nodes(), before);
-        // (a host may ask inside a region of its own)
-        let region = checked.globals.terms().scratch();
-        assert!(value("made").is_ok() && checked.normal_form("made").is_ok());
-        drop(region);
-        let wide = value("wide").expect_err("a limit").message;
-        assert!(
-            wide.contains("one operation alone was charged more"),
-            "{wide}"
-        );
-        for (name, kind) in [
-            ("down", ErrorKind::NotYetSupported),
-            ("stuck", ErrorKind::NotYetSupported),
-            ("above", ErrorKind::NotYetSupported),
-            ("given", ErrorKind::UnknownDefinition),
-            ("none", ErrorKind::UnknownDefinition),
-        ] {
-            assert_eq!(value(name).expect_err(name).kind, kind, "{name}");
-        }
-    });
+fn twice_the_clauses_cost_twice_the_steps() {
+    let (short, long) = (checked(12), checked(24));
+    assert_eq!((short.0, long.0), (Status::Admitted, Status::Admitted));
+    assert!(long.1 < 3 * short.1, "{short:?} at 12, {long:?} at 24");
 }

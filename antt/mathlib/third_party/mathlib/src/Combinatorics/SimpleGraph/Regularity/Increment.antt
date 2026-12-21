@@ -1,509 +1,259 @@
--- Copyright (c) 2022 Yaël Dillies, Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2021 Yaël Dillies, Bhavik Mehta. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yaël Dillies, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Increment partition for Szemerédi Regularity Lemma
+-- # Szemerédi's Regularity Lemma
 --
--- In the proof of Szemerédi Regularity Lemma, we need to partition each part of a starting
--- partition to increase the energy. This file defines the partition obtained by gluing the parts
--- partitions together (the *increment partition*) and shows that the energy globally increases.
+-- In this file, we prove Szemerédi's Regularity Lemma (aka SRL). This is a landmark result in
+-- combinatorics roughly stating that any sufficiently big graph behaves like a random graph. This
+-- is useful because random graphs are well-behaved in many aspects.
 --
--- This entire file is internal to the proof of Szemerédi Regularity Lemma.
+-- More precisely, SRL states that for any `ε > 𝟘` and integer `l` there exists a bound `M` such
+-- that any graph on at least `l` vertices can be partitioned into at least `l` parts and at most
+-- `M` parts such that the resulting partitioned graph is `ε`-uniform.
 --
--- ## Main declarations
+-- This statement is very robust to tweaking and many different versions exist. Here, we prove the
+-- version where the resulting partition is equitable (aka an *equipartition*), namely all parts
+-- have the same size up to a difference of `1`.
 --
--- * `SzemerediRegularity.increment`: The increment partition.
--- * `SzemerediRegularity.card-increment`: The increment partition is much bigger than the original,
---   but by a controlled amount.
--- * `SzemerediRegularity.energy-increment`: The increment partition has energy greater than the
---   original by a known (small) fixed amount.
+-- The proof we formalize goes as follows:
+-- 1. Define an auxiliary measure of edge density, the *energy* of a partition.
+-- 2. Start with an arbitrary equipartition of size `l`.
+-- 3. Repeatedly break up the parts of the current equipartition in a big but controlled number of
+--    parts. The key point is to break along the witnesses of non-uniformity, so that a lesser
+--    portion of the pairs of parts are non-`ε`-uniform.
+-- 4. Check that this results in an equipartition with an energy greater than the energy of the
+--    current partition, plus some constant.
+-- 5. Since the energy is between zero and one, we can't run this process forever. Check that when
+--    the process stops we have an `ε`-uniform equipartition.
+--
+-- This file only contains the final result. The supporting material is spread across the
+-- `mathlib.Combinatorics.SimpleGraph.Regularity` folder:
+-- * `mathlib.Combinatorics.SimpleGraph.Regularity.Bound`: Definition of the bound on the number of
+--   parts. Numerical inequalities involving the lemma constants.
+-- * `mathlib.Combinatorics.SimpleGraph.Regularity.Energy`: Definition of the energy of a simple
+--   graph along a partition.
+-- * `mathlib.Combinatorics.SimpleGraph.Regularity.Uniform`: Definition of uniformity of a simple
+--   graph along a pair of parts and along a partition.
+-- * `mathlib.Combinatorics.SimpleGraph.Regularity.Equitabilize`: Construction of an equipartition
+--   with a prescribed number of parts of each size and almost refining a given partition.
+-- * `mathlib.Combinatorics.SimpleGraph.Regularity.Chunk`: Break up one part of the current
+--   equipartition. Check that density between non-uniform parts increases, and that density between
+--   uniform parts doesn't decrease too much.
+-- * `mathlib.Combinatorics.SimpleGraph.Regularity.Increment`: Gather all those broken up parts into
+--   the new equipartition (aka *increment partition*). Check that energy increases by at least a
+--   fixed amount.
+-- * `mathlib.Combinatorics.SimpleGraph.Regularity.Lemma`: Wrap everything up into an induction on
+--   the energy.
 --
 -- ## References
 --
 -- [Yaël Dillies, Bhavik Mehta, *Formalising Szemerédi’s Regularity Lemma in Lean*][srl_itp]
 
-from mathlib.Algebra.Field.Basic use add-div
-use mathlib.Algebra.Field.Defs.DivisionSemiring
-use mathlib.Algebra.Field.Defs.Field
-use mathlib.Algebra.Field.Defs.Semifield
-use mathlib.Algebra.Group.Monoid.NPow
-use mathlib.Algebra.GroupWithZero.Defs.GroupWithZero
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real-coded
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-add_group, Real-comm_monoid, Real-comm_monoid_with_zero, Real-field,
-    Real-has_le, Real-has_lt, Real-has_nat_cast, Real-has_one, Real-has_sub,
-    Real-is_ordered_add_monoid, Real-is_strict_ordered_ring, Real-linear_order, Real-nontrivial,
-    Real-partial_order, Real-preorder, ℝ
-use mathlib.Basic.Real.Basic.Real
+use mathlib.Algebra.CharZero.Defs.OfNat
+from mathlib.Algebra.Order.Monoid.Unbundled.Pow use pow-le-pow_left'
+from mathlib.Basic.Real.Basic use Real-div_inv_monoid, Real-field, Real-has_nat_cast, ℝ
 from mathlib.Batteries.Classes.RatCast use ℚ↑
 from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph
-from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform use SimpleGraph-IsUniform-decidable
-use mathlib.Core.Core.Subtype
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Finset.Lattice.Basic use Finset-distrib_lattice, Finset-lattice
-use mathlib.Data.Finset.Pairwise.PairwiseDisjoint
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Finset.Lattice.Basic use Finset-lattice
 use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
-from mathlib.Order.ModularLattice use DistribLattice-is_modular_lattice
-from mathlib.Order.Partition.Finpartition use Finpartition, Finpartition-coded
+from mathlib.Instances.Parts.Ring use
+    basics, fields, linear_ordered_monoids, naturals, ordered_rings, orders, real_field
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Order.Defs.Prop.Pi
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.Partition.Finpartition use Finpartition, Finpartition-has_bot
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid-to_add_monoid,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_nat_cast, AddZero-to_add, AddZeroClass-to_add_zero,
-    CommGroupWithZero-to_division_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    DivInvMonoid-to_div, DivisionCommMonoid-to_division_monoid, DivisionRing-to_rat_cast,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field-to_division_ring,
-    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_mul_div_cancel_class,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
-    IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing-to_is_ordered_ring,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    Monoid-to_npow, MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, NPow-to_pow, Nat-add_comm_monoid, Nat-comm_monoid,
-    Nat-has_add, Nat-has_div, Nat-has_le, Nat-has_lt, Nat-has_mul, Nat-has_sub, Nat-monoid,
-    Nat-semiring, NonUnitalNonAssocSemiring-to_distrib, Real-floor_ring, Ring-to_add_group_with_one,
-    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, SubtractionCommMonoid-to_add_comm_monoid, add-le-add,
-    add-sub_assoc, add-sub_right_comm, add-zero, distrib_of_semiring, div-le-div_of_nonneg_right,
-    div-mul-eq-div-div-swap, mul-div_cancel_left₀, mul-le-mul_of_nonneg_right, mul-pow, mul_nonneg,
-    mul_zero_class_of_semiring, nsmul-eq-mul, pow-pos, pow_nonneg, pow_right_comm, zero-add, ℕ↑, ∑∈,
-    #◌
+    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, IsStrictOrderedRing-to_zero_le_one_class,
+    MonoidWithZero-to_monoid, MulZeroClass-to_mul, Nat-comm_monoid, Nat-mul_left_mono,
+    Semiring-to_monoid_with_zero, add-le-add, div-le_iff₀, div-mul-div_cancel₀, div-mul-eq-mul-div,
+    div-pos, div_self, le-div_iff₀', mul-add, mul-le-mul_of_nonneg_right, mul-lt-mul_of_pos_left,
+    mul-one, mul-zero, one-mul, pow-pos, pow_right_mono₀, ℕ↑, #◌, ⌊◌⌋₊
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Nonempty, U-coded, ap, ap₂, by_em, dec, in_all, in_eq,
-    in_false, in_not, obtain, obtain₂, refl, subst, suc, sym, zero, Π_encodes, Σ_coded, Ω, ℕ,
-    ℚ_coded, →_encodes, ∥∥₁_mere, ≡_encodes, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, Nonempty, by_em, obtain, or_elim, or_inl, or_inr, subst, suc, zero, ℕ, ∃, 𝟘, 𝟙, ◌*◌, ◌+◌,
+    ◌/◌, ◌<◌, ◌>◌, ◌^ₙ◌, ◌^◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    Decidable, DecidableEq, DecidableRel, DistribLattice-to_lattice, Finset, Finset-coded,
-    Finset-decidable_eq, Finset-order_bot, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe, Finset-set_like-sort, Fintype, Lattice-to_semilattice_inf,
-    LinearOrder-to_partial_order, Nat-decidable_eq, Nat-preorder, Not-decidable,
-    PartialOrder-to_preorder, Preorder-to_le, Prod-decidable_eq, SemilatticeInf-to_partial_order,
-    Set-has_membership, SetLike-has_membership, distrib_lattice_of_linear_order, dite, dite-eq_left,
-    dite-eq_right, id, ite, ite-eq_left, ite-eq_right, le_of_lt, le_refl, le_trans, lt_of_lt_of_le,
-    ne_of_gt, not-le, if◌then◌else◌, ◌⊆◌, ♯◌
+    DecidableEq, DecidableRel, Finset-coded, Finset-order_bot, Fintype, Pi-preorder, ge_of_eq,
+    le_of_eq, le_of_lt, le_refl, le_total, le_trans, lt_irrefl, lt_of_lt_of_le, ne_of_gt, ⊥ₒ, ♯◌
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use over_field
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-use mathlib.Tactic.Linarith.Lemmas.Linarith
-use mathlib.Tactic.NormNum.Result.NormNum
-mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+
 mod Finpartition where
-  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Energy.Finpartition use coe-energy, energy
+  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Energy.Finpartition use
+      energy-le-one, energy_nonneg
   pub from mathlib.Combinatorics.SimpleGraph.Regularity.Equitabilize.Finpartition use
-      card-parts-equitabilize, equitabilize
+      exists_IsEquipartition-card-eq
   pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.Finpartition use
-      IsUniform, Nonempty-of_not_uniform
-  pub from mathlib.Order.Partition.Equipartition.Finpartition use IsEquipartition
-  pub from mathlib.Order.Partition.Finpartition.Finpartition use
-      Nonempty-of_mem-parts, bind, bind-parts, card-bind, disjoint, le, mem-bind
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.Finpartition use
-      IsUniformᵖ, non_uniforms
-  unfoldable pub from mathlib.Order.Partition.Equipartition.Finpartition use IsEquipartitionᵖ
+      IsUniform, bot-IsUniform
+  pub from mathlib.Order.Partition.Equipartition.Finpartition use
+      IsEquipartition, bot-IsEquipartition
+  pub from mathlib.Order.Partition.Finpartition.Finpartition use card-bot
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Regularity.Energy.Finpartition use energy
+
+  pub mod IsUniform where
+    pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.Finpartition.IsUniform use
+        mono, one
 
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Field.Finset use sum-div
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-attach, sum-bi_union, sum-const, sum-const_nat
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-const-zero, sum-sub_distrib
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      sum-le-sum, sum-le-sum_of_subset_of_nonneg
-  pub from mathlib.Data.Finset.Attach.Finset use attach, mem-attach
-  pub from mathlib.Data.Finset.Card.Finset use card-attach
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-leftᵖ
-  pub from mathlib.Data.Finset.Prod.Finset use
-      mem-off_diag, mem-product, mem-productᵖ, off_diag, off_diag-card
-  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
+  pub from mathlib.Data.Fintype.Card.Finset use card-univ
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Card.Finset.Nonempty use card-pos
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
+mod Function where
+  pub from mathlib.Logic.Function.Iterate.Function use iterate-succ_apply'
+  pub from mathlib.Order.Iterate.Function use Monotone-iterate_of_id-le
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      mul-le-mul_left, mul-succ, pow-le-pow_left, sub-add_cancel
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ
-  pub from mathlib.Core.Data.Nat.Div.Lemmas.Nat use div-pos
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le
+  pub from mathlib.Algebra.Arithmetic.Nat use mul-le-mul, pow-le-pow_right
+  pub from mathlib.Algebra.Order.Floor.Defs.Nat use le-floor
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use lt-floor-add-one
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add-one, cast-succ, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-le-of_nat
   pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use of_nat-pos
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+mod Rat where
+  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-one
+  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-le, cast_nonneg
 
-mod Prod where
-  pub from mathlib.Core.Core.Prod use decidable_eq
-  pub from mathlib.Core.Ext.Prod use ext
-
-mod Set where
-  pub mod EquitableOn where
-    pub from mathlib.Data.Set.Equitable.Set.EquitableOn use iff_exists_eq-eq-add-one
-
-  pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
-
-mod SimpleGraph where
-  pub from mathlib.Combinatorics.SimpleGraph.Density.SimpleGraph use edge_density
-  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.SimpleGraph use
-      IsUniform, IsUniformᵖ
-
-pub mod SzemerediRegularity where
+mod SzemerediRegularity where
   pub from mathlib.Combinatorics.SimpleGraph.Regularity.Bound.SzemerediRegularity use
-      a-add-one-le-four-pow-parts-card, card_aux₁, card_aux₂, coe-step_bound, step_bound-pos
-  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Chunk.SzemerediRegularity use
-      card-eq_of_mem-parts-chunk, edge_density-chunk-not_uniform, edge_density-chunk_uniform
+      bound-pos, hundred-lt-pow-initial_bound-mul, initial_bound-le-bound, initial_bound-pos,
+      le-initial_bound, le-step_bound, seven-le-initial_bound, step_bound_mono
+  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Increment.SzemerediRegularity use
+      card-increment, energy-increment, increment, increment-IsEquipartition
   unfoldable pub from mathlib.Combinatorics.SimpleGraph.Regularity.Bound.SzemerediRegularity use
-      step_bound
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Regularity.Chunk.SzemerediRegularity use
-      chunk
+      bound, step_bound, initial_bound
 
-pub mod SzemerediRegularity where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ ⦃dα : DecidableEq α⦄ where
-    mod _ {P : Finpartition (Finset.univ {α = α})} where
-      -- The **increment partition** in Szemerédi's Regularity Lemma.
-      --
-      -- If an equipartition is *not* uniform, then the increment partition is a (much bigger)
-      -- equipartition with a slightly higher energy. This is helpful since the energy is bounded by
-      -- a constant (see `Finpartition.energy-le-one`), so this process eventually terminates and
-      -- yields a not-too-big uniform equipartition.
-      unfoldable pub increment :
-          (hP : Finpartition.IsEquipartition P) (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄
-          (ε : ℝ)
-          → Finpartition (Finset.univ {α = α})
-      increment hP G ε = Finpartition.bind P λ _. chunk hP G ε
+-- Effective **Szemerédi Regularity Lemma**: For any sufficiently large graph, there is an
+-- `ε`-uniform equipartition of bounded size (where the bound does not depend on the graph).
+pub szemeredi_regularity {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ (G : SimpleGraph α)
+    ⦃dG : DecidableRel G.Adj⦄ {ε : ℝ} {l : ℕ} (hε : 𝟘 < ε) (hl : l ≤ Fintype.card α)
+    → ∃ λ (P : Finpartition Finset.univ).
+      Finpartition.IsEquipartition P
+      × (l ≤ ♯ P.parts × (♯ P.parts ≤ SzemerediRegularity.bound ε l × Finpartition.IsUniform P G ε))
+szemeredi_regularity {α} G {ε} {l} hε hl =
+    or_elim (le_total (Fintype.card α) (SzemerediRegularity.bound ε l))
+      (λ hα. ∣ (⊥ₒ, (Finpartition.bot-IsEquipartition _,
+        rw (Finpartition.card-bot, Finset.card-univ)
+          (hl, (hα, Finpartition.bot-IsUniform G hε)))) ∣₁)
+      big
+  where
+    e45 : ε ^ₙ 5 / # 4 * (# 4 / ε ^ₙ 5) ≡ 𝟙
+    e45 = div-mul-div_cancel₀ (OfNat.of_nat-ne-zero 4) ∙ div_self (ne_of_gt (pow-pos hε 5))
 
-      -- The increment partition has a prescribed (very big) size in terms of the original
-      -- partition.
-      pub card-increment :
-          {hP : Finpartition.IsEquipartition P} {G : SimpleGraph α} ⦃dG : DecidableRel G.Adj⦄
-          {ε : ℝ} (hPα : ♯ P.parts * 16 ^ ♯ P.parts ≤ Fintype.card α)
-          (hPG : ¬ Finpartition.IsUniform P G ε)
-          → ♯ (increment hP G ε).parts ≡ step_bound (♯ P.parts)
-      unfolding increment chunk step_bound
-      card-increment {hP} {G} {ε} hPα hPG =
-          Finpartition.card-bind _
-          ∙ Finset.sum-const_nat (λ x _. key x.0 (dec x.1))
-          ∙ ap (λ k. k * 4 ^ ♯ P.parts) Finset.card-attach
-        where
-          h416 : ◌≤◌ {α = ℕ} 4 16
-          h416 = omega nat_arith
+    one_lt : 𝟙 < ε ^ₙ 5 / # 4 * ℕ↑ (⌊ # 4 / ε ^ₙ 5 ⌋₊ + 1)
+    one_lt = rw (Nat.cast-add-one {R = ℝ} ⌊ # 4 / ε ^ₙ 5 ⌋₊) (
+        rw e45 at (
+          mul-lt-mul_of_pos_left (Nat.lt-floor-add-one (# 4 / ε ^ₙ 5))
+            (div-pos (pow-pos hε 5) (Nat.of_nat-pos {α = ℝ} {n = 4}))))
 
-          hPpos : 0 < step_bound (♯ P.parts)
-          hPpos =
-              step_bound-pos (Finset.Nonempty.card-pos (Finpartition.Nonempty-of_not_uniform hPG))
+    hi : (i : ℕ) (x : ℝ) → ε ^ₙ 5 / # 4 * ℕ↑ i ≤ x → x ≤ 𝟙 → ℕ↑ i ≤ # 4 / ε ^ₙ 5
+    hi i x a b = (le-div_iff₀' (pow-pos hε 5)).1 (
+        subst (λ (z : ℝ). ε ^ₙ 5 * ℕ↑ i ≤ z) (one-mul (# 4))
+          ((div-le_iff₀ Nat.of_nat-pos).0
+            (subst (λ (z : ℝ). z ≤ 𝟙) (div-mul-eq-mul-div (ε ^ₙ 5) (# 4) (ℕ↑ i)) (le_trans a b))))
 
-          hPα' : step_bound (♯ P.parts) ≤ Fintype.card α
-          hPα' =
-              le_trans (Nat.mul-le-mul_left (♯ P.parts) (Nat.pow-le-pow_left h416 (♯ P.parts))) hPα
+    energy_le : (P : Finpartition (Finset.univ {α = α})) → ℚ↑ {R = ℝ} (Finpartition.energy P G) ≤ 𝟙
+    energy_le P =
+        subst (λ (z : ℝ). ℚ↑ (Finpartition.energy P G) ≤ z) Rat.cast-one
+          (Rat.cast-le.1 (Finpartition.energy-le-one P G))
 
-          hm : Fintype.card α / step_bound (♯ P.parts) ≢ 0
-          hm = ne_of_gt (Nat.div-pos hPα' hPpos)
+    lsb : (n : ℕ) → n ≤ SzemerediRegularity.step_bound n
+    lsb n = Pi.le_def.0 SzemerediRegularity.le-step_bound n
 
-          hle :
-              Fintype.card α / ♯ P.parts - Fintype.card α / step_bound (♯ P.parts) * 4 ^ ♯ P.parts
-              ≤ 4 ^ ♯ P.parts
-          hle = le_trans (Nat.le-succ _) (a-add-one-le-four-pow-parts-card {P = P})
+    bnd : (n : ℕ) → SzemerediRegularity.step_bound n ≤ n * 16 ^ n
+    bnd n =
+        let h : ◌≤◌ {α = ℕ} 4 16 = omega nat_arith in
+        unfold SzemerediRegularity.step_bound in Nat.mul-le-mul (le_refl n) (pow-le-pow_left' h n)
 
-          eqb :
-              {U : Finset α} {Q : Finpartition U} {m a b N : ℕ} (h : a * m + b * (m + 1) ≡ ♯ U)
-              (hm0 : m ≢ 0) (hN : a + b ≡ N)
-              → ♯ (Finpartition.equitabilize {b = b} Q (in_eq h)).parts ≡ N
-          eqb {Q = Q} h hm0 hN = Finpartition.card-parts-equitabilize Q (in_eq h) hm0 ∙ hN
+    itm : (i n : ℕ)
+        → i ≤ n
+        → (SzemerediRegularity.step_bound ^⟨ i ⟩) (SzemerediRegularity.initial_bound ε l)
+          ≤ (SzemerediRegularity.step_bound ^⟨ n ⟩) (SzemerediRegularity.initial_bound ε l)
+    itm i n h =
+        Pi.le_def.0
+          (Monotone.unfold (Function.Monotone-iterate_of_id-le SzemerediRegularity.le-step_bound) i
+            n h)
+          _
 
-          dcard :
-              {U : Finset α} (c : Ω) ⦃dc : Decidable c⦄ {t : El c → Finpartition U}
-              {e : El (¬ᵖ c) → Finpartition U} (ht : (h : El c) → ♯ (t h).parts ≡ 4 ^ ♯ P.parts)
-              (he : (h : El (¬ᵖ c)) → ♯ (e h).parts ≡ 4 ^ ♯ P.parts)
-              → ♯ (dite c t e).parts ≡ 4 ^ ♯ P.parts
-          dcard c ht he =
-              by_em (El c) (λ h. rw (dite-eq_left h) (ht h))
-                λ h. rw (dite-eq_right h) (he (in_not h))
+    ind :
+        SzemerediRegularity.bound ε l ≤ Fintype.card α
+        → Nonempty α
+        → ε ≤ 𝟙
+        → (dum : Finpartition (Finset.univ {α = α})) → Finpartition.IsEquipartition dum
+        → ♯ dum.parts ≡ SzemerediRegularity.initial_bound ε l
+        → (i : ℕ)
+        → ∃ λ (P : Finpartition (Finset.univ {α = α})).
+          Finpartition.IsEquipartition P
+          × SzemerediRegularity.initial_bound ε l ≤ ♯ P.parts
+          × ♯ P.parts
+            ≤ (SzemerediRegularity.step_bound ^⟨ i ⟩) (SzemerediRegularity.initial_bound ε l)
+          × (Finpartition.IsUniform P G ε ∨₁ ε ^ₙ 5 / # 4 * ℕ↑ i ≤ ℚ↑ (Finpartition.energy P G))
+    ind hα ne h1 dum hd1 hd2 zero = ∣ (dum, (hd1, ge_of_eq hd2, unfold Nat.iterate in le_of_eq hd2,
+        or_inr
+          (rw (Nat.cast-zero, mul-zero) (Rat.cast_nonneg.1 (Finpartition.energy_nonneg dum G))))) ∣₁
+    ind hα ne h1 dum hd1 hd2 (suc i) = obtain (ind hα ne h1 dum hd1 hd2 i) λ P hP.
+        by_em (Finpartition.IsUniform P G ε)
+          (λ hu. ∣ (P, (hP.0, hP.1, le_trans hP.2 (rw Function.iterate-succ_apply' (lsb _)),
+            or_inl hu)) ∣₁)
+          λ hu.
+            let hP4 = Or.resolve_left hP.3 hu in
+            let hsize : ♯ P.parts
+                ≤ (SzemerediRegularity.step_bound ^⟨ ⌊ # 4 / ε ^ₙ 5 ⌋₊ ⟩)
+                    (SzemerediRegularity.initial_bound ε l) =
+              le_trans hP.2 (itm i _ (Nat.le-floor (hi i _ hP4 (energy_le P)))) in
+            let p16 : ◌>◌ {α = ℕ} 16 0 = omega nat_arith in
+            let hb : ♯ P.parts * 16 ^ ♯ P.parts ≤ SzemerediRegularity.bound ε l =
+              unfold SzemerediRegularity.bound in
+              Nat.mul-le-mul hsize (Nat.pow-le-pow_right p16 hsize) in
+            let hPα : ♯ P.parts * 16 ^ ♯ P.parts ≤ Fintype.card α = le_trans hb hα in
+            let hε4 : # 100 ≤ # 4 ^ ♯ P.parts * ε ^ₙ 5 =
+              le_trans (le_of_lt (SzemerediRegularity.hundred-lt-pow-initial_bound-mul hε l)) (
+                mul-le-mul_of_nonneg_right
+                  (Monotone.unfold (pow_right_mono₀ Nat.one-le-of_nat) _ _ hP.1)
+                  (le_of_lt (pow-pos hε 5))) in
+            let hE : ℚ↑ (Finpartition.energy P G) + ε ^ₙ 5 / # 4
+                ≤ ℚ↑ (Finpartition.energy (SzemerediRegularity.increment hP.0 G ε) G) =
+              SzemerediRegularity.energy-increment ⦃neα = ne⦄ hP.0
+                (le_trans (SzemerediRegularity.seven-le-initial_bound ε l) hP.1) hε4 hPα hu
+                (le_of_lt hε) h1 in
+            let hx : ε ^ₙ 5 / # 4 * ℕ↑ (suc i) ≤ ℚ↑ (Finpartition.energy P G) + ε ^ₙ 5 / # 4 =
+              rw (Nat.cast-succ {R = ℝ} i, mul-add (ε ^ₙ 5 / # 4) (ℕ↑ i) 𝟙, mul-one (ε ^ₙ 5 / # 4))
+                (add-le-add hP4 (le_refl _)) in
+            let ci = SzemerediRegularity.card-increment {hP = hP.0} hPα hu in
+            ∣ (SzemerediRegularity.increment hP.0 G ε,
+              (SzemerediRegularity.increment-IsEquipartition hP.0 G ε,
+              rw ci (le_trans hP.1 (lsb _)),
+              rw (ci, Function.iterate-succ_apply')
+                (Monotone.unfold SzemerediRegularity.step_bound_mono _ _ hP.2),
+              or_inr (le_trans hx hE))) ∣₁
 
-          key : (U : Finset α) (hU : U ∈ P.parts) → ♯ (chunk hP G ε hU).parts ≡ 4 ^ ♯ P.parts
-          key U hU =
-              dcard _ (λ h. eqb (card_aux₁ {P = P} {u = U} (dec h)) hm (Nat.sub-add_cancel hle))
-                λ h.
-                  eqb (card_aux₂ {P = P} {u = U} hP hU (dec h)) hm
-                    (Nat.sub-add_cancel (a-add-one-le-four-pow-parts-card {P = P}))
-
-      pub increment-IsEquipartition :
-          (hP : Finpartition.IsEquipartition P) (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄
-          (ε : ℝ)
-          → Finpartition.IsEquipartition (increment hP G ε)
-      unfolding Finpartition.IsEquipartitionᵖ increment
-      increment-IsEquipartition hP G ε = Set.EquitableOn.iff_exists_eq-eq-add-one.1 (
-          ∣ (Fintype.card α / step_bound (♯ P.parts),
-            λ A hA.
-              obtain₂ (simp Finpartition.mem-bind at (simp Finset.mem-coe at hA))
-                λ U hU. card-eq_of_mem-parts-chunk {hU = dec hU}) ∣₁)
-
-      -- The contribution to `Finpartition.energy` of a pair of distinct parts of a `Finpartition`.
-      unfoldable pub distinct_pairs :
-          (hP : Finpartition.IsEquipartition P) (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄
-          (ε : ℝ) (x : ↥ (Finset.off_diag P.parts))
-          → Finset (Finset α × Finset α)
-      distinct_pairs hP G ε x =
-          (chunk hP G ε (Finset.mem-off_diag.0 x.1).0).parts
-          ×ˢᶠ (chunk hP G ε (Finset.mem-off_diag.0 x.1).1.0).parts
-
-      distinct_pairs-increment :
-          {hP : Finpartition.IsEquipartition P} {G : SimpleGraph α} ⦃dG : DecidableRel G.Adj⦄
-          {ε : ℝ}
-          → Finset.bi_union (Finset.attach (Finset.off_diag P.parts)) (distinct_pairs hP G ε)
-            ⊆ Finset.off_diag (increment hP G ε).parts
-      unfolding distinct_pairs increment ◌∈ᵖ◌ ◌≤ᵖ◌
-      distinct_pairs-increment {hP} {G} {ε} = in_all₂ λ x hx. main x hx
-        where
-          mem : (U : Finset α) (hU : U ∈ P.parts) (W : Finset α) (hW : W ∈ (chunk hP G ε hU).parts)
-              → W ∈ (increment hP G ε).parts
-          mem U hU W hW =
-              rw (Finpartition.bind-parts P)
-                (Finset.mem-bi_union.1 (∣ ((U, hU), (Finset.mem-attach _ (U, hU), hW)) ∣₁))
-
-          go : (x : Finset α × Finset α) (a : ↥ (Finset.off_diag P.parts))
-              → x ∈ distinct_pairs hP G ε a
-              → x ∈ Finset.off_diag (increment hP G ε).parts
-          go x a hx =
-              let m : a.0.0 ∈ P.parts × (a.0.1 ∈ P.parts × a.0.0 ≢ a.0.1) =
-                (Finset.mem-off_diag {x = a.0}).0 (dec a.1) in
-              let c0 = chunk hP G ε m.0 in
-              let c1 = chunk hP G ε m.1.0 in
-              let p : x.0 ∈ c0.parts × x.1 ∈ c1.parts = Finset.mem-product.0 hx in
-              Finset.mem-off_diag.1 (mem a.0.0 m.0 x.0 p.0, (mem a.0.1 m.1.0 x.1 p.1,
-                λ e.
-                  obtain (Finset.Nonempty.unfold (Finpartition.Nonempty-of_mem-parts c0 p.0))
-                    λ i hi. m.1.1 (
-                      PairwiseDisjoint.elim_Finset (Finpartition.disjoint P) {i = a.0.0} {j = a.0.1}
-                        m.0 m.1.0 i ((Finpartition.le c0 p.0) ⬝ i ⬝ hi)
-                        ((subst (λ z. z ≤ a.0.1) (sym e) (Finpartition.le c1 p.1)) ⬝ i ⬝ hi))))
-
-          main : {d : DecidableEq (Finset α × Finset α)} (x : Finset α × Finset α)
-              → x ∈ Finset.bi_union ⦃dβ = d⦄
-                  (Finset.attach (Finset.off_diag P.parts))
-                  (distinct_pairs hP G ε)
-              → x ∈ Finset.off_diag (increment hP G ε).parts
-          main {d} x h = obtain ((Finset.mem-bi_union ⦃dβ = d⦄).0 h) λ a p. go x a p.1
-
-      PairwiseDisjoint-distinct_pairs :
-          {hP : Finpartition.IsEquipartition P} {G : SimpleGraph α} ⦃dG : DecidableRel G.Adj⦄
-          {ε : ℝ}
-          → PairwiseDisjoint ⟦ Finset.attach (Finset.off_diag P.parts) ⟧ (distinct_pairs hP G ε)
-      unfolding PairwiseDisjointᵖ distinct_pairs ◌∈ᵖ◌ ◌≤ᵖ◌
-      PairwiseDisjoint-distinct_pairs {hP} {G} {ε} =
-          simp (Finset.Disjoint-leftᵖ, Finset.mem-productᵖ)
-            (Set.Pairwise.fold λ ((s₁, s₂), hs) _ ((t₁, t₂), ht) _ hst. in_all λ (p, q).
-              in_all₂ λ h₁ h₂.
-                let x = (Finset.mem-off_diag {s = P.parts} {x = (s₁, s₂)}).0 (dec hs) in
-                let y = (Finset.mem-off_diag {s = P.parts} {x = (t₁, t₂)}).0 (dec ht) in
-                obtain {P = ◌∈ p}
-                  (Finset.Nonempty.unfold
-                    (Finpartition.Nonempty-of_mem-parts (chunk hP G ε x.0) (dec (h₁ ⬝₀))))
-                  λ a ha.
-                    obtain {P = ◌∈ q}
-                      (Finset.Nonempty.unfold
-                        (Finpartition.Nonempty-of_mem-parts (chunk hP G ε x.1.0) (dec (h₁ ⬝₁))))
-                      λ b hb. in_false (hst (Subtype.ext (
-                          Prod.ext
-                            (PairwiseDisjoint.elim_Finset {f = id} (Finpartition.disjoint P)
-                              (dec x.0) (dec y.0) a
-                              (dec ((Finpartition.le (chunk hP G ε x.0) (dec (h₁ ⬝₀))) ⬝ a ⬝ ha))
-                              (dec ((Finpartition.le (chunk hP G ε y.0) (dec (h₂ ⬝₀))) ⬝ a ⬝ ha)))
-                            (PairwiseDisjoint.elim_Finset {f = id} (Finpartition.disjoint P)
-                              (dec x.1.0) (dec y.1.0) b
-                              (dec ((Finpartition.le (chunk hP G ε x.1.0) (dec (h₁ ⬝₁))) ⬝ b ⬝ hb))
-                              (dec (
-                                (Finpartition.le (chunk hP G ε y.1.0) (dec (h₂ ⬝₁))) ⬝ b ⬝ hb)))))))
-
-    mod _ ⦃neα : Nonempty α⦄ where
-      pub le-sum-distinct_pairs-edge_density-sq :
-          {P : Finpartition (Finset.univ {α = α})} {hP : Finpartition.IsEquipartition P}
-          {G : SimpleGraph α} ⦃dG : DecidableRel G.Adj⦄ {ε : ℝ} (x : ↥ (Finset.off_diag P.parts))
-          (hε₁ : ε ≤ 𝟙) (hPα : ♯ P.parts * 16 ^ ♯ P.parts ≤ Fintype.card α)
-          (hPε : # 100 ≤ # 4 ^ ♯ P.parts * ε ^ₙ 5)
-          → ℚ↑ (SimpleGraph.edge_density G x.0.0 x.0.1) ^ₙ 2
-              + ((if SimpleGraph.IsUniformᵖ G ε x.0.0 x.0.1 then 𝟘 else ε ^ₙ 4 / # 3)
-                  - ε ^ₙ 5 / # 25)
-            ≤ ∑∈ (distinct_pairs hP G ε x) (λ i. ℚ↑ (SimpleGraph.edge_density G i.0 i.1) ^ₙ 2)
-              / # 16 ^ ♯ P.parts
-      unfolding distinct_pairs
-      le-sum-distinct_pairs-edge_density-sq {G} {ε} x hε₁ hPα hPε =
-          let hx = (Finset.mem-off_diag {x = x.0}).0 (dec x.1) in
-          by_em (SimpleGraph.IsUniform G ε x.0.0 x.0.1)
-            (λ h.
-              tr2
-                (sym (add-sub_assoc _ _ _)
-                  ∙ add-sub_right_comm _ _ _
-                  ∙ ap₂ ◌+◌ refl (
-                      ite-eq_left h
-                        {e = ◌/◌
-                          ⦃i = DivInvMonoid-to_div {G = ℝ}
-                            ⦃i = GroupWithZero.to_div_inv_monoid {G₀ = ℝ}
-                              ⦃i = DivisionSemiring.to_group_with_zero {K = ℝ}
-                                ⦃i = Semifield.to_division_semiring {K = ℝ}
-                                  ⦃i = Field.to_semifield {K = ℝ} ⦃fK = Real.field⦄⦄⦄⦄⦄⦄
-                          (◌^ₙ◌
-                            ⦃i = NPow.to_pow {M = ℝ}
-                              ⦃npM = Monoid-to_npow {M = ℝ}
-                                ⦃i = Semiring-to_monoid {α = ℝ}
-                                  ⦃i = CommSemiring-to_semiring {R = ℝ}
-                                    ⦃i = Semifield-to_comm_semiring {K = ℝ}
-                                      ⦃i = Field.to_semifield {K = ℝ} ⦃fK = Real.field⦄⦄⦄⦄⦄⦄⦄
-                            ε 4)
-                          (#◌ {R = ℝ} ⦃ncR = Real.has_nat_cast⦄ 3)})
-                  ∙ add-zero _)
-                (edge_density-chunk_uniform hPα hPε hx.0 hx.1.0))
-            λ h.
-              tr2
-                (sym (add-sub_assoc _ _ _)
-                  ∙ add-sub_right_comm _ _ _
-                  ∙ ap₂ ◌+◌ refl (
-                      ite-eq_right h
-                        {t = 𝟘 {α = ℝ}
-                          ⦃i = MulZeroClass-to_zero {M₀ = ℝ}
-                            ⦃i = mul_zero_class_of_semiring {α = ℝ}
-                              ⦃sα = CommSemiring-to_semiring {R = ℝ}
-                                ⦃i = Semifield-to_comm_semiring {K = ℝ}
-                                  ⦃i = Field.to_semifield {K = ℝ} ⦃fK = Real.field⦄⦄⦄⦄⦄⦄}))
-                (edge_density-chunk-not_uniform hPα hPε hε₁ hx.1.1 h)
-        where
-          tr2 : {l l' r : ℝ} → l ≡ l' → l' ≤ r → l ≤ r
-          tr2 {r} p q = subst (λ z. z ≤ r) (sym p) q
-
-      -- The increment partition has energy greater than the original one by a known fixed amount.
-      pub energy-increment :
-          {P : Finpartition (Finset.univ {α = α})} {G : SimpleGraph α} ⦃dG : DecidableRel G.Adj⦄
-          {ε : ℝ} (hP : Finpartition.IsEquipartition P) (hP₇ : 7 ≤ ♯ P.parts)
-          (hPε : # 100 ≤ # 4 ^ ♯ P.parts * ε ^ₙ 5)
-          (hPα : ♯ P.parts * 16 ^ ♯ P.parts ≤ Fintype.card α) (hPG : ¬ Finpartition.IsUniform P G ε)
-          (hε₀ : 𝟘 ≤ ε) (hε₁ : ε ≤ 𝟙)
-          → ℚ↑ (Finpartition.energy P G) + ε ^ₙ 5 / # 4
-            ≤ ℚ↑ (Finpartition.energy (increment hP G ε) G)
-      unfolding Cut.one Cut.zero Finpartition.non_uniforms Nat.Subtype.denumerable Nat.pow Nat.pred
-          Nat.shift_right Nat.sub
-      energy-increment {P} {G} {ε} hP hP₇ hPε hPα hPG hε₀ hε₁ =
-          tr e₁ (Finpartition.coe-energy (increment hP G ε) G {𝕜 = ℝ}) (
-            le_trans (div-le-div_of_nonneg_right key (le_of_lt hN2)) (
-              tr e₂ refl (
-                div-le-div_of_nonneg_right
-                  (tr
-                    (sym (
-                      Finset.sum-bi_union ⦃dι = Prod.decidable_eq⦄ PairwiseDisjoint-distinct_pairs))
-                    refl
-                    (Finset.sum-le-sum_of_subset_of_nonneg distinct_pairs-increment
-                      λ i _ _. sq_nonneg _))
-                  (sq_nonneg _))))
-        where
-          tr : {a a' b b' : ℝ} → a ≡ a' → b ≡ b' → a' ≤ b' → a ≤ b
-          tr {a'} {b} p q h = subst (λ z. z ≤ b) (sym p) (subst (λ z. a' ≤ z) (sym q) h)
-
-          n : ℝ
-          n = ℕ↑ (♯ P.parts)
-
-          off : ℝ
-          off = ℕ↑ (♯ (Finset.off_diag P.parts))
-
-          nu : ℝ
-          nu = ℕ↑ (♯ (Finpartition.non_uniforms P G ε))
-
-          S : ℝ
-          S = ∑∈ (Finset.off_diag P.parts) λ uv. ℚ↑ (SimpleGraph.edge_density G uv.0 uv.1) ^ₙ 2
-
-          X : ℝ
-          X =
-              ∑∈ (Finset.attach (Finset.off_diag P.parts))
-                λ x. ∑∈ (distinct_pairs hP G ε x) λ i. ℚ↑ (SimpleGraph.edge_density G i.0 i.1) ^ₙ 2
-
-          hN2 : 𝟘 < n ^ₙ 2
-          hN2 =
-              pow-pos
-                (lt_of_lt_of_le (Nat.of_nat-pos ⦃altn = NormNum.at_least_two 5⦄)
-                  ((Nat.cast-le {α = ℝ}).1 hP₇))
-                2
-
-          e₁ : ℚ↑ (Finpartition.energy P G) + ε ^ₙ 5 / # 4 ≡ (S + n ^ₙ 2 * (ε ^ₙ 5 / # 4)) / n ^ₙ 2
-          e₁ =
-              ap (λ z. z + ε ^ₙ 5 / # 4) (Finpartition.coe-energy P G {𝕜 = ℝ})
-              ∙ sym (add-div _ _ _ ∙ ap₂ ◌+◌ refl (mul-div_cancel_left₀ _ (ne_of_gt hN2)))
-
-          nsub : (k : ℕ) → k * (k - 1) ≡ k * k - k
-          nsub zero = refl
-          nsub (suc k) =
-              let e : suc k * suc k ≡ suc k * k + suc k = rw Nat.mul-succ in omega nat_arith
-
-          hU : off * ε < nu
-          hU =
-              subst (λ k. ℕ↑ {R = ℝ} k * ε < nu)
-                (nsub (♯ P.parts) ∙ sym (Finset.off_diag-card P.parts))
-                (not-le.0 λ h. hPG unfold Finpartition.IsUniformᵖ in h)
-
-          hMn : 6 * (♯ P.parts * ♯ P.parts) ≤ 7 * ♯ Finset.off_diag P.parts
-          hMn =
-              let a = Nat.mul-le-mul_left (♯ P.parts) hP₇ in
-              let c = Finset.off_diag-card P.parts in omega nat_arith
-
-          hMr : # 6 * (n * n) ≤ # 7 * off
-          hMr =
-              rw (Nat.cast-mul {α = ℝ}, Nat.cast-mul {α = ℝ}, Nat.cast-mul {α = ℝ}) at
-                ((Nat.cast-le {α = ℝ}).1 hMn)
-
-          h6 : 𝟘 ≤ off * ε ^ₙ 5
-          h6 = mul_nonneg (Linarith.nat_cast_nonneg ℝ _) (pow_nonneg hε₀ 5)
-
-          q1 : off * ε * ε ^ₙ 4 ≤ nu * ε ^ₙ 4
-          q1 = mul-le-mul_of_nonneg_right (le_of_lt hU) (pow_nonneg hε₀ 4)
-
-          q2 : # 6 * (n * n) * ε ^ₙ 5 ≤ # 7 * off * ε ^ₙ 5
-          q2 = mul-le-mul_of_nonneg_right hMr (pow_nonneg hε₀ 5)
-
-          B3 : n ^ₙ 2 * (ε ^ₙ 5 / # 4) ≤ nu * (ε ^ₙ 4 / # 3) - off * (ε ^ₙ 5 / # 25)
-          B3 = linarith (over_field ℝ ⨾ q1 ⨾ q2 ⨾ h6) (reify terms) found tt
-
-          B23 :
-              S + (nu * (ε ^ₙ 4 / # 3) - off * (ε ^ₙ 5 / # 25))
-              ≡ ∑∈ (Finset.attach (Finset.off_diag P.parts)) λ x.
-                ℚ↑ (SimpleGraph.edge_density G x.0.0 x.0.1) ^ₙ 2
-                + (ite (SimpleGraph.IsUniformᵖ G ε x.0.0 x.0.1) 𝟘 (ε ^ₙ 4 / # 3) - ε ^ₙ 5 / # 25)
-          B23 =
-              sym (
-                Finset.sum-add_distrib
-                ∙ ap₂ ◌+◌ refl (
-                    Finset.sum-sub_distrib _ _
-                    ∙ ap₂ ◌-◌
-                        (Finset.sum-ite _ _
-                          ∙ ap₂ ◌+◌ Finset.sum-const-zero (Finset.sum-const _ ∙ nsmul-eq-mul _ _)
-                          ∙ zero-add _)
-                        (Finset.sum-const _ ∙ nsmul-eq-mul _ _)))
-              ∙ sym (Finset.sum-attach _ _)
-
-          key : S + n ^ₙ 2 * (ε ^ₙ 5 / # 4) ≤ X / # 16 ^ ♯ P.parts
-          key = tr refl (Finset.sum-div _ _ _) (
-              le_trans (add-le-add (le_refl _) B3) (
-                tr B23 refl
-                  (Finset.sum-le-sum λ i _. le-sum-distinct_pairs-edge_density-sq i hε₁ hPα hPε)))
-
-          e₂ : X / # 16 ^ ♯ P.parts / n ^ₙ 2 ≡ X / ℕ↑ (♯ (increment hP G ε).parts) ^ₙ 2
-          e₂ = sym (
-              ap (λ z. X / z)
-                (ap (λ z. z ^ₙ 2) (ap (ℕ↑ {R = ℝ}) (card-increment hPα hPG) ∙ coe-step_bound _)
-                  ∙ mul-pow _ _ 2
-                  ∙ ap₂ ◌*◌ refl (
-                      pow_right_comm (# 4) (♯ P.parts) 2
-                      ∙ ap (λ w. w ^ₙ ♯ P.parts) (sym (Nat.cast-pow 4 2))))
-              ∙ div-mul-eq-div-div-swap _ _ _)
+    big :
+        SzemerediRegularity.bound ε l ≤ Fintype.card α
+        → ∃ λ (P : Finpartition (Finset.univ {α = α})).
+          Finpartition.IsEquipartition P
+          × (l ≤ ♯ P.parts
+              × (♯ P.parts ≤ SzemerediRegularity.bound ε l × Finpartition.IsUniform P G ε))
+    big hα =
+        obtain
+          (Finpartition.exists_IsEquipartition-card-eq (Finset.univ {α = α})
+            (ne_of_gt (SzemerediRegularity.initial_bound-pos ε l))
+            (rw Finset.card-univ (le_trans (SzemerediRegularity.initial_bound-le-bound ε l) hα)))
+          λ dum hd.
+            or_elim (le_total 𝟙 ε)
+              (λ h1. ∣ (dum, (hd.0,
+                (le_trans (SzemerediRegularity.le-initial_bound ε l) (ge_of_eq hd.1),
+                (le_trans (le_of_eq hd.1) (SzemerediRegularity.initial_bound-le-bound ε l),
+                Finpartition.IsUniform.mono (Finpartition.IsUniform.one dum G) h1)))) ∣₁)
+              λ h1.
+                obtain
+                  (ind hα
+                    (Fintype.card-pos_iff.0 (lt_of_lt_of_le (SzemerediRegularity.bound-pos ε l) hα))
+                    h1 dum hd.0 hd.1 (⌊ # 4 / ε ^ₙ 5 ⌋₊ + 1))
+                  λ P hP. ∣ (P, (hP.0, (le_trans (SzemerediRegularity.le-initial_bound ε l) hP.1,
+                    (le_trans hP.2
+                      (rw Function.iterate-succ_apply' unfold SzemerediRegularity.bound in bnd _),
+                    Or.resolve_right hP.3
+                      λ hE. lt_irrefl 𝟙 (lt_of_lt_of_le one_lt (le_trans hE (energy_le P))))))) ∣₁

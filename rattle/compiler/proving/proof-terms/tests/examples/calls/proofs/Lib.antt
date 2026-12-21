@@ -1,14 +1,36 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
+//! Entries, calls and returns. It doesn't use `core`.
 
-from Rattle.calls.crate.needs use forward-needs, latter-needs
-from std.Path use refl
+#![total]
 
-pub latter {𝓁} : latter-needs {𝓁}
-latter = record { returns = λ _. refl }
+pub fn nothing() {}
 
-pub forward {𝓁} : forward-needs {𝓁}
-forward = record { latter-requires = λ _. refl; returns = λ known. known.latter.ensures.value }
+pub fn latter(first: bool, second: bool) -> bool
+    requires { first ≡ true }
+    ensures { result ≡ second }
+{
+    second
+}
+
+pub fn forward(flag: bool) -> bool
+    ensures { result ≡ flag }
+{
+    latter(true, flag)
+}
+
+#[partial]
+pub fn confined() {}
+
+#[partial]
+#[unconfined]
+pub fn roaming() {
+    confined()
+}
+
+#[partial]
+#[unconfined]
+pub fn roaming_too() {
+    roaming()
+}

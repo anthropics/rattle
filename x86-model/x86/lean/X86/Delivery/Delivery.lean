@@ -2,98 +2,81 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Delivery.FredDelivery
-public import X86.Delivery.LegacyDelivery
-public import X86.Delivery.LongDelivery
-public import X86.Sem.Progress
+public import X86.State.Interrupt
 
-/-! Delivering an interrupt is a forced call: look the vector up in the interrupt descriptor table
-(IDT), switch to the handler's privilege level and stack, save where to return to, and jump.
-Delivery reads and writes memory, so it can itself fault. SDM 3A 7.14 and 2A INT n, APM 2 8.9. -/
+/-! Kinds of events and named vectors. FRED frames, the VMCS and the VMCB use the same numbers for
+the kinds. SDM 3A 8.3.2 and 3C Table 27-18, APM 2 15.20. -/
 
 @[expose] public section
 namespace X86
-open Sem
-namespace Delivery
 
-def enterByMode (e : Interrupt) : Sem Unit := do
-  match (← regs).mode with
-  | .real16 | .real32 => enterReal e
-  | .v86 | .wideV86 | .protected16 | .protected32 => enterProtected e
-  | _ => do if (← regs).cr4.fred then Fred.enter e else enterLong e
+inductive EventKind
+  | external | reserved | nmi | hardwareException | softwareInterrupt | privilegedException
+  | softwareException | other
+  deriving DecidableEq
 
-/-- The manuals differ on whether an alignment fault is marked external, and on what it does
-during a double fault, so that case may be stuck. SDM 3A 7.15 (vectors 8, 17), APM 2 8.2.9 and
-8.2.17. -/
-def raiseDuring (e : Interrupt) : Exception → Sem Unit
-  | .alignmentCheck _ => do
-    when e.isDoubleFault (maybe (stuck .system))
-    raise (.alignmentCheck (e.setsExt && (← anyBool)))
-  | fault => raise fault
+/-- In the order of their numbers. -/
+def EventKind.all : List EventKind :=
+  [.external, .reserved, .nmi, .hardwareException, .softwareInterrupt, .privilegedException,
+   .softwareException, .other]
 
-def isDebug : Interrupt → Bool
-  | .exception (.debug _) => true
-  | _ => false
+def EventKind.number : EventKind → Nat
+  | .external => 0
+  | .reserved => 1
+  | .nmi => 2
+  | .hardwareException => 3
+  | .softwareInterrupt => 4
+  | .privilegedException => 5
+  | .softwareException => 6
+  | .other => 7
 
-/-- A debug handler also receives the trap that a load of SS held back. -/
-def enter (e : Interrupt) : Sem Unit := do
-  notifyHost (.delivering e (← regs).rip)
-  onFault (enterByMode e) (raiseDuring e)
-  when (isDebug e) (modifyRegs (setDue .no))
-  notifyHost .delivered
+def InjectedKind.eventKind : InjectedKind → EventKind
+  | .exception => .hardwareException
+  | .int1 => .privilegedException
+  | .nmi => .nmi
+  | .software => .softwareInterrupt
 
-/-- Whether a page fault shows any value in place of AMD's tag, as it may for an access that ran
-into the tag's bits. APM 2 5.10.3. -/
-def losesTag (address : Bits 64) : Sem Bool := do
-  let r ← regs
-  pure ((← showsIf .faultTagFree r.efer.uaie) || (r.efer.uaie && Segmentation.tagged r address))
+namespace VectorOf
+abbrev debug : Bits 8 := 1#8
+abbrev nmi : Bits 8 := 2#8
+abbrev breakpoint : Bits 8 := 3#8
+abbrev overflow : Bits 8 := 4#8
+abbrev invalidTss : Bits 8 := 10#8
+abbrev pageFault : Bits 8 := 14#8
+abbrev x87Error : Bits 8 := 16#8
+abbrev machineCheck : Bits 8 := 18#8
+abbrev vmmCommunication : Bits 8 := 29#8
+end VectorOf
 
-def forgetTag : Interrupt → Sem Unit
-  | .exception (.pageFault address _ _) => do
-    when (← losesTag address) do
-      let tag ← anyBits 7
-      persist fun r => { r with cr2 := r.cr2.splice 57 tag }
-  | _ => pure ()
+namespace Interrupt
 
-def keepsBuffer : Interrupt → Choice
-  | .exception (.pageFault _ _ _) => .pageFaultKeepsBuffer
-  | _ => .deliveryKeepsBuffer
+abbrev int1 : Interrupt := .exception (.debug .int1)
+abbrev int3 : Interrupt := .software .trap VectorOf.breakpoint
+abbrev into : Interrupt := .software .trap VectorOf.overflow
+abbrev syscall : Interrupt := .software .systemCall 1#8
+abbrev sysenter : Interrupt := .software .systemCall 2#8
 
-/-- Deliver an exception or hardware interrupt. The manuals drain the buffer here (SDM 3A 14.10, APM
-2 7.5.1), but processors may not. -/
-def run (e : Interrupt) : Sem Unit := do
-  reportDebug e
-  forgetTag e
-  let dropped := (← regs).trapDue && !(← showsIf .heldTrapFree (← regs).trapDue)
-  persist fun r =>
-    { resetDue (r.trapPending && r.interruptShadow == .movSs && !dropped) r with
-      interruptShadow := .none
-      nmiBlocked := r.nmiBlocked || e.isNmi
-      delivering := some e.exceptionClass }
-  let drain := unlessShown (keepsBuffer e) (fence .drain)
-  drain
-  unlessShown .interruptKeepsPrefetch (fence .discardPrefetch)
-  watchingAccesses .systemTrapsInexact (enter e)
-  modifyRegs fun r => { r with delivering := none }
-  unlessShown .interruptKeepsPrefetch do
-    drain
-    discardPrefetch
-  let stepping := (← startRegs).systemFlags.tf && (← regs).debug.debugCtl.btf
-  whenShownIf .kernelBranchStepFree (stepping && (← quirk .interruptIsBranch)) singleStepTrap
+def kind : Interrupt → EventKind
+  | .external _ => .external
+  | .nmi _ => .nmi
+  | .exception (.debug .int1) => .privilegedException
+  | .exception _ => .hardwareException
+  | .injected x => x.kind.eventKind
+  | .software .interrupt _ => .softwareInterrupt
+  | .software .trap _ => .softwareException
+  | .software .systemCall _ => .other
 
-/-- An exit to a hypervisor may have left RF set. SDM 3C 30.3.3. -/
-def afterHiddenExit : Sem Unit := do
-  when ((← cpu).has .hypervisor) (maybe persistResumeFlag)
+/-- An instruction asked for `e`. Unlike `isSoftware`, this includes INT1. -/
+def byInstruction (e : Interrupt) : Bool :=
+  [EventKind.softwareInterrupt, .privilegedException, .softwareException, .other].contains e.kind
 
-/-- Deliver the exception or a double fault, or shut down, which may set RF. SDM 3C 30.3.3. -/
-def afterRaise (e : Exception) : Sem Unit := do
-  dropFaulted e
-  persist fun r => e.report r
-  match e.escalate ((← regs).delivering.getD .benign) with
-  | some next => run (.exception next)
-  | none => do
-    maybe persistResumeFlag
-    stop .shutdown
+abbrev isDoubleFault (e : Interrupt) : Bool := e.exceptionClass == .doubleFault
 
-end Delivery
+/-- Whether a fault during the delivery of `e` sets the external bit of its error code. -/
+abbrev setsExt (e : Interrupt) : Bool := !e.isSoftware
+
+/-- The code of a fault during the delivery. -/
+abbrev faultCode (e : Interrupt) (index : ErrorIndex) : ErrorCode := ⟨index, e.setsExt⟩
+
+end Interrupt
 end X86

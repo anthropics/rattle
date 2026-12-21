@@ -1,285 +1,202 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+#!/bin/bash
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-use crate::bytes::{has_loop, is_in_loop, only_pause};
-use base::{ItemId, Name};
-use layout::{ItemMap, Layouts};
-use limits::CompilationConfig;
-use mir::Operand::{Constant, Copy};
-use mir::{
-    BinaryOp, BodyBuf, Entry, Function, Generics, IntTy, Intrinsic, List, Mode, PackedFunction,
-    Place, Rvalue, Statement, Ty,
-};
-use mir_library::{Bodies, Source};
-use mir_optimizer::Budget;
-use o3::Options;
-use o3_worker::{Worker, zeroed};
-use object::Code;
-use pool::Pool;
-use rewritten::optimize;
-use specializer::{DEFAULT_FUEL, Policy, Session, Shelf};
-use x64_backend::Signatures;
+# Checks the steps of a dev build. It runs no code that they emit.
+set -euo pipefail
 
-const WORD: Ty = Ty::Int(IntTy::U64);
+rattle=$(realpath -s "$RATTLE")
+core=$(realpath -s "$(dirname "$0")/../../../library/core/src/lib.rt")
+mkdir -p "$1"
+cd "$1"
 
-fn spin(body: &mut BodyBuf) {
-    let hint = Rvalue::Intrinsic(Intrinsic::SpinLoop, List::empty());
-    body.push(&Statement::Assign(3, hint));
+# step STEP CRATE ARGUMENT...
+step() {
+    "$rattle" "$1" --crate-name "$2" --library-crates core --output "$2.$1" "${@:3}"
 }
 
-/// It takes a count, and has a word, a test, a unit and a pointer.
-fn function(body: &mut BodyBuf) -> PackedFunction {
-    body.push(&Statement::Return(Constant(Ty::Unit, 0)));
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        parameters: List::new(&[WORD]),
-        result: Ty::Unit,
-        variables: List::new(&[WORD, Ty::Bool, Ty::Unit, Ty::NonNull]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
+# refuses MESSAGE STEP CRATE ARGUMENT...
+refuses() {
+    ! step "${@:2}" 2> errors && grep -qF "$1" errors || { echo "$2 should say: $1"; cat errors; exit 1; }
 }
 
-fn once() -> PackedFunction {
-    let mut body = BodyBuf::new();
-    spin(&mut body);
-    function(&mut body)
+# specialize CRATE ARGUMENT...
+specialize() {
+    "$rattle" object --crate-name "$1" --output "$1.rts" "${@:2}"
 }
 
-/// It spins between a store and a load of storage that can move into a register.
-fn beside_storage() -> PackedFunction {
-    let place = || Place {
-        pointer: Copy(4),
-        ty: WORD,
-        projections: List::empty(),
-    };
-    let (mut inner, mut body) = (BodyBuf::new(), BodyBuf::new());
-    inner.push(&Statement::Store(place(), Copy(0)));
-    spin(&mut inner);
-    inner.push(&Statement::Assign(1, Rvalue::Load(place())));
-    body.push_storage(4, WORD, &mut inner);
-    function(&mut body)
+# front CRATE ROOT DEPENDENCY...
+front() {
+    local name kind words=()
+    for name in "${@:3}"; do
+        words+=(--interface "$name.interface" --codegen-interface "$name.codegen-interface")
+    done
+    for kind in interface codegen-interface; do
+        step $kind "$1" "${words[@]}" "$2"
+    done
+    step bodies "$1" --export-output "$1.rtg" "${words[@]}" "$2"
+    step object "$1" --baseline "${words[@]}" "$2"
+    step export "$1" "$1.bodies"
+    cmp "$1.rtg" "$1.export"
 }
 
-/// `for _ in 0..count { spin_loop() }`, or the same with an empty body.
-fn counted(spins: bool) -> PackedFunction {
-    let (mut turn, mut leave) = (BodyBuf::new(), BodyBuf::new());
-    let is_done = Rvalue::Binary(BinaryOp::Ge, WORD, Copy(1), Copy(0));
-    turn.push(&Statement::Assign(2, is_done));
-    leave.push(&Statement::Exit(1));
-    turn.push_cond(Copy(2), &mut leave, &mut BodyBuf::new());
-    if spins {
-        spin(&mut turn);
-    }
-    let next = Rvalue::Binary(
-        BinaryOp::Add(Mode::Wrapping),
-        WORD,
-        Copy(1),
-        Constant(WORD, 1),
-    );
-    turn.push(&Statement::Assign(1, next));
+# library FIELD_TYPE START
+library() {
+    cat > lib.rt << END
+#[derive(Drop)]
+pub struct Counted<T> { pub count: $1, pub value: T }
 
-    let (mut block, mut body) = (BodyBuf::new(), BodyBuf::new());
-    block.push_loop(&mut turn);
-    body.push(&Statement::Assign(1, Rvalue::Operand(Constant(WORD, 0))));
-    body.push_block(&mut block);
-    function(&mut body)
+pub fn counted<T>(value: T) -> Counted<T> { Counted { count: start() as $1, value } }
+
+fn start() -> u8 { $2 }
+END
+    front lib lib.rt core
 }
 
-fn id() -> ItemId {
-    ItemId::root("f")
-}
+echo 'fn main() -> u8 { lib::counted(7u8).value }' > app.rt
+front core "$core"
+library u16 1
+front app app.rt core lib
 
-fn layouts_of<'a>(generics: &Generics<'_>, mut items: &'a ItemMap) -> Layouts<'a> {
-    Layouts::new(generics, &mut items).expect("it names no item")
-}
+# A dev build has notes only if it asks.
+specialize core --notes core.bodies 2> note
+grep -q 'no theorem covers' note
+specialize core core.bodies 2> note
+[[ ! -s note ]]
 
-fn flat_from_mir(packed: &PackedFunction) -> Vec<u8> {
-    let (function, items) = (packed.get(), ItemMap::new(CompilationConfig::default()));
-    let layouts = layouts_of(&function.generics, &items);
-    let compiled = flat::Backend::new().compile(id(), &function, &layouts, &Signatures::new());
-    compiled.expect("it is compiled").code.bytes().to_vec()
-}
+# O3 has them unasked, but for the library's own crates.
+specialize lib -O3 lib.bodies core.bodies 2> note
+grep -q 'no theorem covers' note
+specialize core -O3 --library-crates core core.bodies 2> note
+[[ ! -s note ]]
+specialize core -O3 --library-crates core --notes core.bodies 2> note
+grep -q 'is left to the baseline generator' note
+specialize core core.bodies
 
-fn shelf_with<'a>(name: &'a Name, packed: &'a PackedFunction) -> Shelf<'a> {
-    let mut shelf = Shelf::new();
-    let defined = specializer::Defined {
-        name,
-        header: None,
-        body: Some(packed),
-        hint: specializer::Hint::Unmarked,
-        is_generic: false,
-    };
-    shelf.define(id(), defined);
-    shelf
-}
+specialize lib lib.bodies core.export
+specialize app app.bodies core.export lib.export
+step link app --unproved {core,lib,app}.rts
 
-fn flat_from_code(packed: &PackedFunction) -> Vec<u8> {
-    let name = Name::new("f");
-    let shelf = shelf_with(&name, packed);
-    specialized_from(&shelf)
-}
+# No step on the way to a verdict takes fuel, but for the verdict itself.
+refuses 'take `--fuel`' theorem app --fuel 1
 
-fn specialized_from<'s, 'a>(shelf: &'s Shelf<'a>) -> Vec<u8> {
-    let library = specializer::Library::new(shelf, Vec::new(), CompilationConfig::default());
-    specialized_in(&library)
-}
+# Each preset has its own options.
+refuses 'found `-O2`' object app -O2 app.bodies
+refuses 'only one of' object app -O3 --baseline app.bodies
+refuses 'only a dev build' object app -O3 --fuel 1 app.bodies
+refuses '`--whole-program` needs' object app --whole-program app.bodies
+refuses '`--no-fallback` needs' object app --no-fallback app.bodies
+refuses 'nor `--watch`' build app --unproved -O3 --incremental app=app.rt
+refuses 'takes what `bodies` writes' object other app.rt
 
-fn specialized_in<'a>(library: &'a specializer::Library<'a, 'a>) -> Vec<u8> {
-    let mut session = Session::new(id(), library, Policy::new(DEFAULT_FUEL));
-    specialized(&mut session)
-        .expect("it is compiled")
-        .bytes()
-        .to_vec()
-}
+# One process gives the executable that the steps do, on any number of threads.
+crates=("core=$core" lib=lib.rt,core app=app.rt,core,lib)
+ln -s elsewhere app.link.0.partial  # a link there is passed over, and not followed
+step link app --unproved {core,lib,app}.object
+[ ! -e elsewhere ]
+step build app --unproved --baseline "${crates[@]}" 2> note
+grep -q 'no theorem covers' note
+cmp app.link app.build
 
-fn specialized(session: &mut Session<'_>) -> Option<Code> {
-    match session.function(id()) {
-        Ok(mut written) => flat::Backend::new().compile_code(&mut written),
-        Err(_idle) => None,
-    }
-}
+step build app --unproved "${crates[@]}"
+mv app.build alone
+step build app --unproved --threads 8 "${crates[@]}"
+cmp alone app.build
 
-fn after_mir_passes(packed: PackedFunction) -> PackedFunction {
-    let defined = mir_library::Defined {
-        id: id(),
-        name: Name::new("f"),
-        header: None,
-        source: Some(Source::new(packed, mir_library::Hint::INLINE)),
-    };
-    let crates = vec![Bodies::new(vec![defined], Vec::new(), Vec::new())];
-    let optimized = optimized(&crates);
-    let first = optimized.functions().first().expect("it is kept");
-    first
-        .source
-        .as_ref()
-        .expect("it has a body")
-        .function
-        .clone()
-}
+cp core.interface core.rti
+cp core.codegen-interface core.rtc
+cp core.object core.rto
+cp core.export core.rtg
+step build app --unproved --baseline --threads 8 core=core.rti "${crates[@]:1}"
+cmp app.link app.build
 
-fn optimized(crates: &Vec<Bodies>) -> Bodies {
-    let own = crates.first().expect("there is one");
-    let library = mir_library::Library::new(crates, CompilationConfig::default());
-    optimize(id(), own, &library, Budget::large(), &Pool::new(1))
-}
+# O3 gives one executable, from source or from built crates.
+cp core.bodies core.rtb
+step build app --unproved -O3 "${crates[@]}"
+mv app.build from_source
+step build app --unproved -O3 core=core.rti "${crates[@]:1}"
+cmp from_source app.build
+cp lib.interface lib.rti
+cp lib.codegen-interface lib.rtc
+cp lib.bodies lib.rtb
+step build app --unproved -O3 core=core.rti lib=lib.rti "${crates[@]:2}"
+cmp from_source app.build
+refuses 'would overwrite an input' build app --unproved -O3 --output core.rtb core=core.rti
 
-fn worker(options: Options) -> Worker {
-    Worker::new(zeroed::tables().expect("there is room"), options)
-}
+# A copy whose frame is too large makes O3 try again with shared code.
+{
+    echo '#![dialect(Rust)] use core::hint::black_box;'
+    echo '#[inline(never)] fn same<T>(it: T) -> T { it }'
+    echo 'fn many<T: Copy>(first: &T) { let mut it = *first;'
+    for _ in {1..140}; do echo 'let copy = same(it); it = *black_box(&copy);'; done
+    echo 'black_box(&it); }'
+    echo 'static LARGE: [u8; 1 << 24] = [0; 1 << 24];'
+    echo 'fn main() { if black_box(false) { many(&LARGE); } }'
+} > copies.rt
+step bodies copies --interface core.interface --codegen-interface core.codegen-interface copies.rt
+step object copies -O3 copies.bodies core.export 2> note
+grep -q 'no specialized copies' note
 
-fn o3(worker: &mut Worker, packed: &PackedFunction) -> Vec<u8> {
-    let (function, items) = (packed.get(), ItemMap::new(CompilationConfig::default()));
-    let layouts = layouts_of(&function.generics, &items);
-    o3_with(worker, &function, &layouts, &Signatures::new())
-}
+# An impl for one of core's types reaches a crate that doesn't depend on the impl's own.
+echo 'pub trait Weigh { fn weight(&self) -> u8; } impl<T> Weigh for Option<T> { fn weight(&self) -> u8 { 1 } }' > low.rt
+echo 'pub use low::Weigh;' > middle.rt
+echo 'use middle::Weigh; fn main() -> u8 { Some(0u8).weight() }' > top.rt
+step build top --unproved core=core.rti low=low.rt,core middle=middle.rt,core,low top=top.rt,core,middle
 
-fn o3_with(
-    worker: &mut Worker,
-    function: &Function<'_>,
-    layouts: &Layouts<'_>,
-    signatures: &Signatures<'_>,
-) -> Vec<u8> {
-    let compiled = worker.compile(id(), function, layouts, signatures);
-    compiled.ok().expect("it is compiled").code.bytes().to_vec()
-}
+# Each build names a function that no crate defines, whether a call or a static leads to it.
+echo 'unsafe extern "Rattle" { pub safe fn hook(x: u8) -> u8; } pub fn seven() -> u8 { 7 }' > hooks.rt
+echo 'fn main() -> u8 { hooks::hook(1) }' > calls.rt
+echo 'static HOOK: fn(u8) -> u8 = hooks::hook; fn main() -> u8 { HOOK(hooks::seven()) }' > points.rt
+undefined='no object defines `hooks::extern-hook`'
+for level in --baseline --fuel=1 -O3; do
+    refuses "$undefined" build calls --unproved ${level/=/ } core=core.rti hooks=hooks.rt,core calls=calls.rt,core,hooks
+done
+refuses "$undefined" build points --unproved -O3 core=core.rti hooks=hooks.rt,core points=points.rt,core,hooks
 
-/// The usual passes, then without each in turn, and with none.
-fn level(number: u32) -> Options {
-    Options {
-        simplifies: number != 1 && number != 7,
-        unrolls: number != 2 && number != 7,
-        vectorizes: number != 3 && number != 7,
-        doubles: number != 4 && number != 7,
-        splits_live_ranges: number != 5 && number != 7,
-        shares_tails: number != 6 && number != 7,
-    }
-}
+front hooks hooks.rt core
+front calls calls.rt core hooks
+step object calls -O3 --whole-program {calls,core,hooks}.bodies
+refuses "$undefined" link calls --unproved calls.object
 
-fn pauses_in_loop(code: &[u8]) -> bool {
-    match only_pause(code) {
-        Some(position) => is_in_loop(code, position),
-        None => false,
-    }
-}
+refuses 'has to come before' build app --unproved app=app.rt,core
+refuses 'two crates are named' build app --unproved core=core.rti core=core.rti
 
-#[test]
-fn flat_pauses() {
-    assert!(only_pause(&flat_from_mir(&once())).is_some());
-    assert!(only_pause(&flat_from_code(&once())).is_some());
-    assert!(only_pause(&flat_from_mir(&beside_storage())).is_some());
-    assert!(only_pause(&flat_from_code(&beside_storage())).is_some());
-    assert!(pauses_in_loop(&flat_from_mir(&counted(true))));
-    assert!(pauses_in_loop(&flat_from_code(&counted(true))));
-    assert!(only_pause(&flat_from_mir(&counted(false))).is_none());
-}
+# An interface leaves out core's items, so a dependent needs that very core.
+cp -rL "$(dirname "$core")" other
+rm -f other/lib.rt
+{ cat "$core" && echo 'pub fn added() {}'; } > other/lib.rt
+"$rattle" interface --library-crates core --crate-name core --output other.interface other/lib.rt
+refuses 'built against a `core`' mir app --interface lib.interface app.rt
+refuses 'built against a `core`' mir app --interface other.interface --interface lib.interface app.rt
 
-/// Each level has a test of its own, since a worker's tables are never given back.
-fn o3_pauses_at(number: u32) {
-    let mut worker = worker(level(number));
-    assert!(only_pause(&o3(&mut worker, &once())).is_some());
-    assert!(only_pause(&o3(&mut worker, &beside_storage())).is_some());
-    assert!(pauses_in_loop(&o3(&mut worker, &counted(true))));
+# The interpreter prints a panic's message, and a seed moves its addresses.
+interpret() {
+    step mir app --interface core.interface --codegen-interface core.codegen-interface app.rs
+    step interpret app {core,app}.mir "$@"
 }
+step mir core "$core"
+echo 'fn inverse(n: u8) -> u8 { 1 / n } fn main() -> u8 { inverse(0) }' > app.rs
+interpret 2> errors
+grep -q 'divide by zero' errors
 
-#[test]
-fn o3_pauses_with_the_usual_passes() {
-    o3_pauses_at(0);
-}
+echo 'fn main() -> u8 { let it = 0u8; ((&raw const it).addr() >> 12) as u8 }' > app.rs
+interpret
+mv app.interpret first
+interpret --seed 1
+! cmp -s first app.interpret || exit 1
+refuses 'only `interpret`' mir app --seed 1 app.rs
 
-#[test]
-fn o3_pauses_unsimplified() {
-    o3_pauses_at(1);
-}
+# The threads don't affect an object.
+mv core.rts alone
+specialize core --threads 8 core.bodies
+cmp alone core.rts
 
-#[test]
-fn o3_pauses_without_unrolling() {
-    o3_pauses_at(2);
-}
+# An edit to a plain function's body stops at its own crate.
+mv lib.export before
+library u16 2
+cmp before lib.export
 
-#[test]
-fn o3_pauses_without_vectors() {
-    o3_pauses_at(3);
-}
-
-#[test]
-fn o3_pauses_without_doubling() {
-    o3_pauses_at(4);
-}
-
-#[test]
-fn o3_pauses_without_split_ranges() {
-    o3_pauses_at(5);
-}
-
-#[test]
-fn o3_pauses_without_shared_tails() {
-    o3_pauses_at(6);
-}
-
-#[test]
-fn o3_pauses_with_no_passes() {
-    o3_pauses_at(7);
-}
-
-#[test]
-fn o3_pauses_after_the_passes_over_mir() {
-    let mut worker = worker(Options::usual());
-    assert!(only_pause(&o3(&mut worker, &after_mir_passes(once()))).is_some());
-    assert!(only_pause(&o3(&mut worker, &after_mir_passes(beside_storage()))).is_some());
-    assert!(pauses_in_loop(&o3(
-        &mut worker,
-        &after_mir_passes(counted(true))
-    )));
-}
-
-#[test]
-fn o3_drops_the_loop_if_it_is_empty() {
-    assert!(!has_loop(&o3(
-        &mut worker(Options::usual()),
-        &counted(false)
-    )));
-}
+# An object that relied on an old layout doesn't link.
+library u32 2
+specialize lib lib.bodies core.export
+refuses 'another version of `lib`' link app --unproved {core,lib,app}.rts

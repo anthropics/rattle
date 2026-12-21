@@ -1,429 +1,347 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An impl's method that is its trait's default body. It has no derivation: its triple follows from
--- the default's, at the impl's own witness.
-mod Inherited {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌/◌, ◌≤◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, given
-from RattleContracts.Crate {𝓁} use Implements
-from RattleContracts.Proofs.Fields {𝓁} use CanStart
-from RattleDenotation.Denotation use denotation
-from RattleDescriptions.Callable {𝓁} use
-    AllOutlive, Callable, Regions, Stated, call_at, clauses_at, meet_all, row_at
-from RattleDescriptions.Calls use Floor, IsDeepEnough, Wanted, needs_for
-from RattleDescriptions.Clauses {𝓁} use Arguments, farguments, fensures*, fleft, frequires*
-from RattleDescriptions.Crate {𝓁} use BodyMeets
-from RattleDescriptions.Function {𝓁} use FunctionContract, Instance, partial_offer, ranked_offer
-from RattleDescriptions.Linking.Finding {𝓁} use inherited_index
-from RattleDescriptions.Mode {𝓁} use DoesNoMore, ranked_floor
-from RattleDescriptions.Use {𝓁} use Basics, Use, UsesHold
-from RattleLanguage.Syntax use Function, skip, unit
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Value, from_values
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, spread
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula {𝓁} use Formula, fown
-from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean
-from RattleOwnership.Model use Model
-from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use HasType
-from RattleSep.Proofs.Weaken {𝓁} use claims_less_than_callee
-from RattleSep.Triple {𝓁} use claim_less
-from RattleSpecs.Accounts use Thread
-from RattleSpecs.Contract {𝓁} use Meets, Typed, the_logic
-from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Caller, row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use assoc, comm, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen, weaken
-from RattleSpecs.Proofs.SepTripleStarting use from_each
-from RattleSpecs.Proofs.SepWeaken {𝓁} use claims_as_much
-from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
-from RattleStatements.Goal {𝓁} use AreMet, Budget, InheritedGoal, MayRoam, own_floor, within_size
-from RattleStatements.Proofs.Callable {𝓁} use
-    post_in, post_out, pre_in, pre_out, row_is, total_when, triple_of
-from RattleStatements.Proofs.Calls {𝓁} use all_met_above
-from RattleStatements.Proofs.Effects {𝓁} use covered_too
-from RattleStatements.Proofs.Floors {𝓁} use IsExact, below_ranked, below_settling, covers_height
-from RattleStatements.Proofs.Inherited {𝓁} use
-    IsFound, partial_body, partial_triple, ranked_body, ranked_triple
-from RattleStatements.Use {𝓁} use calls_function, calls_partially
-from RattleTriples.Fold use Fold
-from RattleTriples.Triple {𝓁} use Triple
-from RattleTypes.Lifetime use meet_left, meet_right, ⊑_meet, ⊑_refl
-from RattleTypes.Observing use observed_mono, observed_possible, observed_twice
-from RattleTypes.Stage use within_refl
-from RattleTyping.Entry {𝓁} use
-    Entry, HasStatedTerms, IsTotalWithin, Premises, Subject, asking, environment_of, generics_last,
-    givens, is_within, own_call, own_clauses, own_instance, region_at, region_lasts, with_all_alive,
-    within_is
-from RattleTyping.Givens {𝓁} use AnySize, NoSize, Shown, floor_at, instance_at
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use Option
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+-- MIR's operators on integers give what `Scalars` says.
+mod Integers {𝓁} where
+use Prim.Native.Nat as Nat
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleIntegers.Integer use
+    eqb_ℤ, leb_ℤ, ltb_ℤ, modulo, neg_ℤ, negative, negative_part, negsuc, pos, positive_part, ℤ,
+    ◌%ℤ◌, ◌*ℤ◌, ◌+ℤ◌, ◌-ℤ◌, ◌/ℤ◌, ◌<ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Proofs.Integer use eq_of_parts, parts_of_eq
+from RattleLanguage.Bits use bit_at, count_places, from_places, rotated_right
+from RattleLanguage.Operators use
+    bitwise, clamp, count_bits, exact, int_binary, rotated, unary_value, wrap
+from RattleLanguage.Options use bind, only_if
+from RattleLanguage.Proofs.Value use fits_iff, to_bits-lt
+from RattleLanguage.Syntax use
+    BinaryOp, IntTy, UnaryOp, add, bit_and, bit_or, bit_xor, div, eq, ge, gt, le, lt, max, min, mul,
+    ne, rem, saturating, strict, sub, wrapping
+from RattleLanguage.Value use
+    Value, fits, from_bits, is_signed, max_value, min_value, to_bits, width
+from RattleSep.Proofs.Operators use from_places-lt
+from RattleSep.Statements.Operands {𝓁} use same_bits
+from RattleSep.Statements.Scalars use minus_positive
+from RattleTyping.Proofs.Loans {𝓁} use each_of
+from RattleTyping.Scalars {𝓁} use
+    FitsIn, Ordered, in_order, integer_order, natural_order, on_integers, on_naturals
+from native.Bits use bit_and-le_left, bit_or-lt-two-pow, bit_xor-lt-two-pow
+from native.Bool use
+    eqb, eqb-eq-false_iff, eqb-eq-true_iff, leb-eq-false_iff, leb-eq-true_iff, ltb-eq-false_iff,
+    ltb-eq-true_iff
+from native.Decide use dec_le
+from native.Nat use add-mod_right, div-le_self, mod-eq_of_lt
+from std.Bool use Bool, beq, cond, false, not, true, xor, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- It stands for the MIR in such a method's subject, and nothing is proved of it.
-abbrev pub no_mir : Function
-no_mir = record {
-  generics = record { parameter_count = 0; terms = [] };
-  parameters = [];
-  result = unit;
-  variables = [];
-  body = skip;
-}
+both_true : (a b : Bool) → a ≡ true → b ≡ true → (a && b) ≡ true
+both_true a b p q i = p i && q i
 
--- What a caller gives `Calls`, in place of the number of its list of levels.
-abbrev pub inherited_instance : (method levels : ℕ) → ℕ
-inherited_instance method levels = inherited_index method / 8 + levels
+pub fits_if : (t : IntTy) (x : ℤ) → FitsIn t x → fits t x ≡ true
+fits_if t x h =
+    both_true (leb_ℤ (min_value t) x) (leb_ℤ x (max_value t)) ((leb-eq-true_iff _ _).1 h.0.by_parts)
+      ((leb-eq-true_iff _ _).1 h.1.by_parts)
 
--- All of one call but its plain clauses and its bounds between lifetimes.
-pub record CallOutline : Type (𝓁 + 1) where
-  pub generic_args : List Concrete
-  pub parameters : List Concrete
-  pub result : Concrete
-  pub lifetimes : List Lifetime
-  pub values : List Value
-  pub passed : Formula
-  pub held : Formula
-  pub returned : Model → Value → Formula
-  pub left : Model → Value → Formula
+pub fits_in : (t : IntTy) (x : ℤ) → fits t x ≡ true → FitsIn t x
+fits_in t x h =
+    let (low, high) = each_of (leb_ℤ (min_value t) x) (leb_ℤ x (max_value t)) h in
+    (record { by_parts = (leb-eq-true_iff _ _).0 low },
+      record { by_parts = (leb-eq-true_iff _ _).0 high })
 
-abbrev pub outline_of : List Concrete → (c : Callable) → Arguments c.Ghost → CallOutline
-outline_of generic_args c a =
-    let it = c.stated a.ghost in
-    record {
-      generic_args = generic_args;
-      parameters = c.parameters;
-      result = c.result;
-      lifetimes = it.lifetimes;
-      values = from_values (spread it.parameters a.values);
-      passed = farguments c.receiver it.parameters a.models a.values;
-      held = frequires* a c.starred;
-      returned = λ m v. fleft c.receiver it.parameters a.values (fown it.result m v);
-      left = fensures* a c.starred;
-    }
+abbrev pub IsInteger : Option Value → IntTy → ℤ → Type 0
+IsInteger result t x = result ≡ some (Value.int t x)
 
-below_with : {α last other : Lifetime} (all : List Lifetime)
-    → α ⊑ meet_all all last
-    → α ⊑ other
-    → α ⊑ meet_all all other
-below_with [] _ h = h
-below_with {last} (κ ∷ rest) each h =
-    ⊑_meet (⊑_trans each (meet_left κ (meet_all rest last)))
-      (below_with rest (⊑_trans each (meet_right κ (meet_all rest last))) h)
+pub when_true : (b : Bool) (v : Value) → b ≡ true → only_if b v ≡ some v
+when_true b v e i = only_if (e i) v
 
-never_total : (is_total : Bool) → (is_total ≡ true → ⊥) → false ≡ is_total
-never_total true never = absurd (never refl)
-never_total false _ = refl
+pub exact_if : (t : IntTy) (x : ℤ) → FitsIn t x → IsInteger (exact t x) t x
+exact_if t x h = when_true (fits t x) _ (fits_if t x h)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- ---- A triple, one call at a time
+pub as_integer : (t : IntTy) {x y : ℤ} → x ≡ y → IsInteger (some (Value.int t x)) t y
+as_integer t e i = some (Value.int t (e i))
 
-  past : {fact : Type 𝓁} {P Q : Assertion} → Q ⊢ given fact Q → P ∗ Q ⊢ given fact (P ∗ Q)
-  past h = mono itself h ⨾ comm _ _ ⨾ for_each_beside _ _ λ it. comm _ _ ⨾ give it
+-- ---- Signed
 
-  mod _ (τ : Token) (t : Thread) where
-    abbrev before : CallOutline → (Ends → Type 𝓁) → Assertion
-    before o Requires = alive τ ∗ on_thread t ∗ mean o.passed ∗ observed Requires ∗ mean o.held
+divides : (t : IntTy) (x y : ℤ)
+    → ¬ (y ≡ pos 0)
+    → IsInteger (exact t (x /ℤ y)) t (x /ℤ y)
+    → IsInteger (int_binary (div strict) t x y) t (x /ℤ y)
+      × IsInteger (int_binary (rem strict) t x y) t (x %ℤ y)
+divides t x y nonzero in_range =
+    let differs : eqb_ℤ y (pos 0) ≡ false =
+      (eqb-eq-false_iff _ _).1 λ e. nonzero (eq_of_parts y (pos 0) e) in
+    let is_quotient : IsInteger (int_binary (div strict) t x y) t (x /ℤ y) =
+      λ i. cond (differs i) none (in_range i) in
+    (is_quotient, λ i. bind (is_quotient i) λ _. some (Value.int t (x %ℤ y)))
 
-    abbrev after : CallOutline → (Model → Ends → Type 𝓁) → Value → Assertion
-    after o Ensures v = given (HasType o.result v) (
-        alive τ
-        ∗ on_thread t
-        ∗ exists λ m. mean (o.returned m v) ∗ observed (Ensures m) ∗ mean (o.left m v))
+pub integer_arithmetic : (t : IntTy) (op : BinaryOp) (x y : ℤ)
+    → (on_integers t op x y).Defined
+    → IsInteger (int_binary op t x y) t (on_integers t op x y).result
+integer_arithmetic t (add strict) x y h = exact_if t (x +ℤ y) h
+integer_arithmetic t (sub strict) x y h = exact_if t (x -ℤ y) h
+integer_arithmetic t (mul strict) x y h = exact_if t (x *ℤ y) h
+integer_arithmetic t (div strict) x y h = (divides t x y h.0 (exact_if t (x /ℤ y) h.1)).0
+integer_arithmetic t (rem strict) x y h = (divides t x y h.0 (exact_if t (x /ℤ y) h.1)).1
+integer_arithmetic _ (add wrapping) _ _ _ = refl
+integer_arithmetic _ (sub wrapping) _ _ _ = refl
+integer_arithmetic _ (mul wrapping) _ _ _ = refl
+integer_arithmetic _ (add saturating) _ _ _ = refl
+integer_arithmetic _ (sub saturating) _ _ _ = refl
+integer_arithmetic _ (mul saturating) _ _ _ = refl
+integer_arithmetic _ (min strict) _ _ _ = refl
+integer_arithmetic _ (max strict) _ _ _ = refl
+integer_arithmetic _ bit_and _ _ _ = refl
+integer_arithmetic _ bit_or _ _ _ = refl
+integer_arithmetic _ bit_xor _ _ _ = refl
+integer_arithmetic _ _ _ _ h = absurd h
 
-    abbrev Runs :
-        Function → Fold → (Ends → Type 𝓁) → (Model → Ends → Type 𝓁) → CallOutline → Type (𝓁 + 2)
-    Runs mir fold Requires Ensures o =
-        Typed o.parameters o.values
-        → Triple (record { thread = t.id; fold = fold }) (before o Requires)
-            (denotation S.declarations mir o.generic_args o.values o.result) (after o Ensures)
+-- ---- Unsigned
 
-    is_possible : (o : CallOutline) (Requires : Ends → Type 𝓁)
-        → before o Requires ⊢ given ((π : Ends) × Requires π) (before o Requires)
-    is_possible _ Requires = past (past (past (
-          mono (observed_twice Requires ⨾ mono (observed_possible Requires) itself) itself
-          ⨾ assoc _ _ _
-          ⨾ for_each_beside _ _ λ somehow. second _ ⨾ give somehow)))
+one_natural :
+    (test : Bool) (a b : ℕ) {n : ℕ} → cond test a b ≡ n → cond test (pos a) (pos b) ≡ pos n
+one_natural true _ _ = ap pos
+one_natural false _ _ = ap pos
 
-  mod _ (mir : Function) (generic_args : List Concrete) (c : Callable) (wanted : Wanted)
-      (floor : Floor) where
-    abbrev RunsFor : Caller (triple_of c wanted floor) → Type (𝓁 + 2)
-    RunsFor z =
-        let a = z.picked.0 in
-        let clauses = clauses_at (c.stated a.ghost) wanted floor in
-        Runs z.token z.thread mir (needs_for wanted floor).fold (clauses.Requires a.models)
-          (clauses.Ensures a.models) (outline_of generic_args c a)
+abbrev between : (least most x : ℤ) → ℤ
+between least most x = cond (leb_ℤ least x && leb_ℤ x most) x (cond (ltb_ℤ x (pos 0)) least most)
 
-    each_call :
-        Implements mir generic_args (row_at c wanted floor)
-        → (z : Caller (triple_of c wanted floor)) → RunsFor z
-    each_call met z typed =
-        let a = z.picked.0 in
-        let clauses = clauses_at (c.stated a.ghost) wanted floor in
-        strengthen (mono itself (mono itself (pre_in a c.receiver clauses c.starred)) ⨾ give refl) (
-          weaken (subst (Implements mir generic_args) (row_is c wanted floor) met z _ typed) λ v.
-            for_each λ has_type.
-              mono itself (mono itself (post_out a c.receiver clauses c.starred v)) ⨾ give has_type)
+at_most : (most : ℕ) (x : ℤ) → between (pos 0) (pos most) x ≡ pos (Nat.min (positive_part x) most)
+at_most _ (pos _) = grind_qf
+at_most _ (negsuc _) = grind_qf
 
-    by_each_call :
-        ((z : Caller (triple_of c wanted floor)) → RunsFor z)
-        → Implements mir generic_args (row_of (triple_of c wanted floor))
-    by_each_call each z arguments typed =
-        let a = z.picked.0 in
-        let clauses = clauses_at (c.stated a.ghost) wanted floor in
-        let o = outline_of generic_args c a in
-        from_each λ (is_call : o.values ≡ arguments).
-          strengthen (mono itself (mono itself (pre_out a c.receiver clauses c.starred))) (
-            weaken
-              (subst
-                (λ values.
-                  Runs z.token z.thread mir (needs_for wanted floor).fold
-                    (clauses.Requires a.models) (clauses.Ensures a.models)
-                    (record o { values = values }))
-                is_call (each z) typed)
-              λ v. for_each λ has_type.
-                mono itself (mono itself (post_in a c.receiver clauses c.starred v))
-                ⨾ give has_type)
+truncated_difference : (x y : ℕ) → positive_part (pos x -ℤ pos y) ≡ x - y
+truncated_difference _ zero = grind_qf
+truncated_difference _ (suc _) = grind_qf
 
-  -- ---- What the compiler shows
+pub wrapped_difference : (limit x y : ℕ)
+    → x < limit
+    → y ≤ limit
+    → modulo (pos x -ℤ pos y) limit ≡ (x + limit - y) % limit
+wrapped_difference limit x zero _ _ =
+    let equal : x + 0 + limit ≡ x + limit - 0 = omega in
+    sym (add-mod_right (x + 0) limit) ∙ ap (λ n. n % limit) equal
+wrapped_difference limit x (suc y) p q =
+    let at_answer =
+      λ (b : Bool). modulo (cond b (pos (x - suc y)) (negsuc (suc y - suc x))) limit in
+    elim (dec_le (suc y) x) [
+      | yes h ↦
+          let equal : x - suc y + limit ≡ x + limit - suc y = omega in
+          ap at_answer ((leb-eq-true_iff (suc y) x).1 h)
+          ∙ sym (add-mod_right (x - suc y) limit)
+          ∙ ap (λ n. n % limit) equal
+      | no h ↦
+          let a : (suc y - suc x) % limit ≡ suc y - suc x = mod-eq_of_lt omega in
+          let b : (x + limit - suc y) % limit ≡ x + limit - suc y = mod-eq_of_lt omega in
+          let equal : limit - suc ((suc y - suc x) % limit) ≡ (x + limit - suc y) % limit = omega in
+          ap at_answer ((leb-eq-false_iff (suc y) x).1 omega) ∙ equal
+    ]
 
-  mod _ {subject : Subject} (e : Entry subject) where
-    -- The method's own lifetimes with these keys. Key 0 is for `'static`.
-    abbrev pub own_regions : (keys : List ℕ) → Regions
-    own_regions [] _ = []
-    own_regions (zero ∷ _) zero = []
-    own_regions (suc key ∷ _) zero = region_at e key
-    own_regions (_ ∷ rest) (suc i) = own_regions rest i
+mod _ (t : IntTy) (unsigned : is_signed t ≡ false) where
+  abbrev limit : ℕ
+  limit = 2 ^ width t
 
-    pub own_regions_last : (keys : List ℕ) (i : ℕ) → e.token.lifetime ⊑ own_regions keys i
-    own_regions_last [] _ = ⊑_static
-    own_regions_last (zero ∷ _) zero = ⊑_static
-    own_regions_last (suc key ∷ _) zero = region_lasts e key
-    own_regions_last (zero ∷ rest) (suc i) = own_regions_last rest i
-    own_regions_last (suc _ ∷ rest) (suc i) = own_regions_last rest i
+  unsigned_ends : (negative_part (min_value t) ≡ 0) × (positive_part (max_value t) ≡ limit - 1)
+  unsigned_ends =
+      (ap (λ b. negative_part (cond b (neg_ℤ (pos (2 ^ (width t - 1)))) (pos 0))) unsigned,
+        ap (λ b. cond b (2 ^ (width t - 1)) limit - 1) unsigned)
 
-    -- What a call of the default would owe.
-    pub record DefaultGoals (it : Stated) (Smaller : Ends → Model → Type 0) (π : Ends)
-        : Type 𝓁 where
-      pub requires : it.Requires (own_call e π) e.arguments.models
-      pub is_total :
-          (givens e).IsTotal π
-          → (givens e).size π ≤ e.budget.size
-          → it.IsTotal (own_call e π) e.arguments.models
-      pub allowed : DoesNoMore (it.Allows (own_call e π) e.arguments.models) ((givens e).Allows π)
-      pub smaller : (givens e).IsTotal π → Smaller π e.arguments.models
+  pub natural_fits : (n : ℕ) → n < 2 ^ width t → fits t (pos n) ≡ true
+  natural_fits n h = let ends = unsigned_ends in (fits_iff t (pos n)).1 (omega, omega)
 
-    -- The call is one of the default's. Its bounds may use the method's own rows.
-    pub record Inherits (default : FunctionContract) (Smaller : Ends → Model → Type 0)
-        : Type (𝓁 + 1) where
-      pub generics : default.Generics
-      pub ghost : (instance_at default generics).callable.Ghost
-      pub is_same :
-          let it = instance_at default generics in
-          outline_of it.generic_args it.callable
-            (record { ghost = ghost; models = e.arguments.models; values = e.arguments.values })
-          ≡ outline_of (own_instance e).generic_args (own_instance e).callable e.arguments
-      -- It may bound a meet of lifetimes, where the method bounds each of them.
-      pub outlives : AllOutlive ((instance_at default generics).callable.stated ghost).outlives
-      pub roams : MayRoam default
-      pub shown : Shown (givens e) e.token.lifetime (instance_at default generics).constraints
-      pub goals : (π : Ends)
-          → (own_clauses e).Requires (own_call e π) e.arguments.models
-          → DefaultGoals ((instance_at default generics).callable.stated ghost) Smaller π
-      pub ensures : (result : Model) (π : Ends)
-          → ((instance_at default generics).callable.stated ghost).Ensures
-              (own_call e π)
-              e.arguments.models result
-          → (own_clauses e).Ensures (own_call e π) e.arguments.models result
+  pub natural_bounds :
+      (x : ℤ) → fits t x ≡ true → (x ≡ pos (positive_part x)) × positive_part x < 2 ^ width t
+  natural_bounds x h =
+      let ends = unsigned_ends in
+      let bounds = (fits_iff t x).0 h in
+      let positive = to_bits-lt t x in (eq_of_parts x (pos (positive_part x)) omega, omega)
 
-  pub record InheritedProof (subject : Subject) (default : FunctionContract)
-      (Smaller : Ends → Model → Type 0) : Type (𝓁 + 2) where
-    -- These three are `refl`.
-    pub has_its_id : subject.contract.id ≡ default.id
-    pub starts : (g : subject.contract.Generics) → CanStart subject.mir (environment_of subject g)
-    pub has_terms : (g : subject.contract.Generics) → HasStatedTerms subject g
-    -- Any will do, to show that the default has a spec and so a body.
-    pub some_generics : subject.contract.Generics → default.Generics
-    pub it : ⦃B : HasBuiltins⦄ (e : Entry subject) → Inherits e default Smaller
+  pub exact_natural : (n : ℕ) → n < 2 ^ width t → IsInteger (exact t (pos n)) t (pos n)
+  exact_natural n h = when_true (fits t (pos n)) _ (natural_fits n h)
 
-  -- ---- The goal
+  of_bits : (n : ℕ) → n < limit → IsInteger (some (Value.int t (from_bits t n))) t (pos n)
+  of_bits n h = as_integer t (same_bits t n (natural_fits n h))
 
-  mod _ {subject : Subject} {default : FunctionContract} {Smaller : Ends → Model → Type 0}
-      (proof : InheritedProof subject default Smaller) (mir : Function) where
-    -- The body has the default's triple at some height above its bounds'.
-    abbrev HasDefault : Basics → (callees : ℕ) → Type (𝓁 + 2)
-    HasDefault G callees =
-        (wanted : Wanted) (low : Floor) (deep : IsDeepEnough callees low.depth)
-        (g : default.Generics)
-        → let it = instance_at default g in
-          (wanted.is_total ≡ true → (π : Ends) × (m : Model) × Smaller π m)
-          → MayRoam default
-          → AreMet G wanted.is_total low it.constraints
-          → Implements mir it.generic_args (row_at it.callable wanted (ranked_floor callees low))
+  pub wrapped_natural :
+      (x : ℤ) → IsInteger (some (Value.int t (wrap t x))) t (pos (modulo x (2 ^ width t)))
+  wrapped_natural x = of_bits (to_bits t x) (to_bits-lt t x)
 
-    abbrev IsImplemented : Budget → subject.contract.Generics → Type (𝓁 + 2)
-    IsImplemented B g =
-        let it = instance_at subject.contract g in
-        Implements mir it.generic_args (
-          row_at (within_size subject.contract subject.size B.size g it.callable) B.wanted
-            (own_floor B))
+  natural_divides : (x y : ℕ)
+      → x < limit
+      → 0 < y
+      → IsInteger (int_binary (div strict) t (pos x) (pos y)) t (pos (x / y))
+        × IsInteger (int_binary (rem strict) t (pos x) (pos y)) t (pos (x % y))
+  natural_divides x y p h =
+      let smaller = div-le_self x y in
+      divides t (pos x) (pos y) (λ e. let is_zero : y ≡ 0 = ap positive_part e in omega)
+        (exact_natural (x / y) omega)
 
-    at_exact_budget : (p : Premises subject)
-        → HasDefault p.basics p.budget.callees
-        → IsExact p.budget.wanted.is_total p.budget.witnesses
-        → IsImplemented p.budget p.generics
-    at_exact_budget p has_default is_exact =
-        let f = subject.contract in
-        let g = p.generics in
-        let own = instance_at f g in
-        let c = own.callable in
-        let wanted = p.budget.wanted in
-        let floor = own_floor p.budget in
-        let sized = total_when c (IsTotalWithin f subject.size p.budget.size g c) in
-        subst (Implements mir own.generic_args)
-          (sym (
-            ap (λ k. row_at k wanted floor) (within_is f subject.size p.budget.size g c)
-            ∙ row_is sized wanted floor))
-          (by_each_call mir own.generic_args sized wanted floor λ z typed.
-            let a = z.picked.0 in
-            let o = outline_of own.generic_args c a in
-            let Requires = (clauses_at (sized.stated a.ghost) wanted floor).Requires a.models in
-            let is_total = is_within f subject.size p.budget.size g c a.ghost in
-            strengthen (is_possible z.token z.thread o Requires) (
-              from_each λ (somehow : (π : Ends) × Requires π).
-                let e : Entry subject = record {
-                  premises = p;
-                  arguments = a;
-                  token = z.token;
-                  lasts = z.lasts;
-                  outlives = (somehow.1).3;
-                  may_be_total = λ is_wanted.
-                      let this = call_at wanted p.budget.witnesses somehow.0 in
-                      (this, (is_total this a.models (somehow.1.1 is_wanted)).0);
-                  thread = z.thread;
-                  offers = z.suits;
-                  is_exact = is_exact;
-                  starts = proof.starts g;
-                  has_terms = proof.has_terms g;
-                } in
-                let it = proof.it ⦃B = p.basics.runtime.builtins⦄ e in
-                let theirs = instance_at default it.generics in
-                let b : Arguments theirs.callable.Ghost = record {
-                  ghost = it.ghost;
-                  models = a.models;
-                  values = a.values;
-                } in
-                let high = floor_at (givens e) z.token.lifetime (suc it.shown.height) in
-                let clauses = clauses_at (theirs.callable.stated it.ghost) wanted high in
-                let covers =
-                  covers_height e.budget (meet z.token.lifetime e.budget.witnesses.during)
-                    (suc it.shown.height) in
-                let met =
-                  has_default wanted (floor_at (givens e) z.token.lifetime it.shown.height)
-                    (floor_at (givens e) [] 0).is_deep it.generics
-                    (λ is_wanted. (somehow.0, a.models,
-                      (it.goals somehow.0 (somehow.1).0).smaller (e.may_be_total is_wanted).1))
-                    it.roams it.shown.met in
-                let runs =
-                  subst
-                    (Runs z.token z.thread mir (needs_for wanted high).fold
-                      (clauses.Requires a.models) (clauses.Ensures a.models))
-                    it.is_same
-                    (each_call mir theirs.generic_args theirs.callable wanted high met (record {
-                      picked = (b, tt);
-                      token = z.token;
-                      thread = z.thread;
-                      lasts =
-                          subst
-                            (λ (x : CallOutline).
-                              z.token.lifetime ⊑ meet_all x.lifetimes high.during)
-                            (sym it.is_same)
-                            (below_with o.lifetimes z.lasts (⊑_meet ⊑_refl (generics_last e)));
-                      suits = covers.offers z.thread e.offers;
-                    })) in
-                let required : (π : Ends) → Requires π → clauses.Requires a.models π = λ π h.
-                  let goals = it.goals π h.0 in
-                  (goals.requires,
-                    λ is_wanted.
-                      let within = is_total (own_call e π) a.models (h.1 is_wanted) in
-                      goals.is_total within.0 within.1,
-                    covered_too wanted.may goals.allowed h.2, it.outlives) in
-                strengthen
-                  (mono itself (mono itself (mono itself (mono (observed_mono required) itself))))
-                  (weaken
-                    (claim_less (claims_less_than_callee _ (claims_as_much _) covers.fold)
-                      (runs typed))
-                    λ _. for_each λ has_type.
-                      mono itself (
-                        mono itself (
-                          for_each λ m.
-                            choosing _ m
-                              (mono itself (mono (observed_mono (it.ensures m)) itself))))
-                      ⨾ give has_type)))
+  on_bits : (f : ℕ → ℕ → ℕ) (x y : ℕ)
+      → x < limit
+      → y < limit
+      → f x y < limit
+      → IsInteger (some (Value.int t (bitwise f t (pos x) (pos y)))) t (pos (f x y))
+  on_bits f x y p q h =
+      (λ i. some (Value.int t (from_bits t (f (mod-eq_of_lt p i) (mod-eq_of_lt q i)))))
+      ∙ of_bits (f x y) h
 
-    at_any_budget : (G : Basics) (B : Budget) (g : subject.contract.Generics)
-        → HasDefault G B.callees
-        → UsesHold G B.callees subject.uses
-        → AreMet G B.wanted.is_total B.witnesses (instance_at subject.contract g).constraints
-        → MayRoam subject.contract
-        → IsImplemented B g
-    at_any_budget G B g has_default uses met roams =
-        let all = (instance_at subject.contract g).constraints in
-        (elim B.wanted.is_total
-            as (λ b. AreMet G b B.witnesses all → IsImplemented (asking b B) g) [
-              | true ↦ λ h.
-                  at_exact_budget
-                    (record {
-                      basics = G;
-                      budget = asking true B;
-                      generics = g;
-                      uses_hold = uses;
-                      met = h;
-                      roams = roams;
-                    })
-                    has_default (within_refl B.witnesses.alive, refl)
-              | false ↦ λ h.
-                  at_exact_budget
-                    (record {
-                      basics = G;
-                      budget = with_all_alive B;
-                      generics = g;
-                      uses_hold = uses;
-                      met = all_met_above G false all (below_settling true B.witnesses) h;
-                      roams = roams;
-                    })
-                    has_default (refl, refl)
-            ])
-          met
+  pub clamped_natural : (x : ℤ) → clamp t x ≡ pos (Nat.min (positive_part x) (limit - 1))
+  clamped_natural x =
+      (λ j.
+        between (cond (unsigned j) (negative (2 ^ (width t - 1))) (pos 0))
+          (pos (cond (unsigned j) (2 ^ (width t - 1)) limit - 1)) x)
+      ∙ at_most (limit - 1) x
 
-  abbrev pub InheritedGoalOf : Subject → (default : Use) → Type (𝓁 + 2)
-  InheritedGoalOf subject default = InheritedGoal subject.uses default subject.contract subject.size
+  pub natural_arithmetic : (op : BinaryOp) (x y : ℕ)
+      → x < 2 ^ width t
+      → y < 2 ^ width t
+      → let it = on_naturals (2 ^ width t) op x y in
+        it.Defined → IsInteger (int_binary op t (pos x) (pos y)) t (pos it.result)
+  natural_arithmetic (add strict) x y _ _ h = exact_natural (x + y) h
+  natural_arithmetic (sub strict) x y p _ h =
+      ap (exact t) (minus_positive x y h) ∙ exact_natural (x - y) omega
+  natural_arithmetic (mul strict) x y _ _ h = exact_natural (x * y) h
+  natural_arithmetic (div strict) x y p _ h = (natural_divides x y p h).0
+  natural_arithmetic (rem strict) x y p _ h = (natural_divides x y p h).1
+  natural_arithmetic (add wrapping) x y _ _ _ = wrapped_natural (pos (x + y))
+  natural_arithmetic (sub wrapping) x y p q _ =
+      wrapped_natural (pos x -ℤ pos y)
+      ∙ as_integer t (ap pos (wrapped_difference limit x y p omega))
+  natural_arithmetic (mul wrapping) x y _ _ _ = wrapped_natural (pos (x * y))
+  natural_arithmetic (add saturating) x y _ _ _ = as_integer t (clamped_natural (pos (x + y)))
+  natural_arithmetic (sub saturating) x y p _ _ =
+      as_integer t
+        (clamped_natural (pos x -ℤ pos y) ∙ ap pos (omega only (p, truncated_difference x y)))
+  natural_arithmetic (mul saturating) x y _ _ _ = as_integer t (clamped_natural (pos (x * y)))
+  natural_arithmetic (min strict) x y _ _ _ =
+      as_integer t (one_natural (ltb_ℤ (pos y) (pos x)) y x grind_qf)
+  natural_arithmetic (max strict) x y _ _ _ =
+      as_integer t (one_natural (ltb_ℤ (pos x) (pos y)) y x grind_qf)
+  natural_arithmetic bit_and x y p q _ =
+      let smaller = bit_and-le_left x y in on_bits Nat.bit_and x y p q omega
+  natural_arithmetic bit_or x y p q _ =
+      on_bits Nat.bit_or x y p q (bit_or-lt-two-pow (width t) x y p q)
+  natural_arithmetic bit_xor x y p q _ =
+      on_bits Nat.bit_xor x y p q (bit_xor-lt-two-pow (width t) x y p q)
+  natural_arithmetic _ _ _ _ _ h = absurd h
 
-  mod _ (subject : Subject) (default : FunctionContract) where
-    pub by_lower_default :
-        InheritedProof subject default AnySize → InheritedGoalOf subject (calls_function default)
-    by_lower_default proof G B g bodies met =
-        let found =
-          ranked_body G bodies default (proof.some_generics g) B.callees met B.witnesses in
-        (found.0, ap bodies proof.has_its_id ∙ found.1,
-          at_any_budget proof found.0 G B g λ wanted low deep theirs _.
-            ranked_triple G bodies default theirs B.callees met found.0 wanted low deep found.1)
+  pub natural_not : (x : ℕ)
+      → x < 2 ^ width t
+      → IsInteger (unary_value UnaryOp.not (Value.int t (pos x))) t (pos (2 ^ width t - 1 - x))
+  natural_not x p =
+      (λ i. some (Value.int t (from_bits t (limit - 1 - mod-eq_of_lt p i))))
+      ∙ of_bits (limit - 1 - x) omega
 
-    pub by_partial_default :
-        InheritedProof subject default NoSize → InheritedGoalOf subject (calls_partially default)
-    by_partial_default proof G B g bodies met =
-        let found = partial_body G bodies default (proof.some_generics g) met B.witnesses in
-        (found.0, ap bodies proof.has_its_id ∙ found.1,
-          at_any_budget proof found.0 G B g λ wanted low _ theirs never.
-            partial_triple G bodies default theirs met found.0 wanted low _
-              (never_total wanted.is_total λ is_wanted. (never is_wanted).2)
-              (below_ranked B.callees low) found.1)
+  pub natural_count : (test : (bits place : ℕ) → Bool) (x : ℕ)
+      → x < 2 ^ width t
+      → IsInteger (count_bits t (pos x) test) t (pos (count_places (width t) (test x)))
+  natural_count test x p =
+      λ i. some (Value.int t (pos (count_places (width t) (test (mod-eq_of_lt p i)))))
+
+  pub natural_permuted : (is_set : (bits place : ℕ) → Bool) (x : ℕ)
+      → x < 2 ^ width t
+      → IsInteger
+          (some (Value.int t (from_bits t (from_places (width t) (is_set (to_bits t (pos x)))))))
+          t
+          (pos (from_places (width t) (is_set x)))
+  natural_permuted is_set x p =
+      (λ i. some (Value.int t (from_bits t (from_places (width t) (is_set (mod-eq_of_lt p i))))))
+      ∙ of_bits (from_places (width t) (is_set x)) (from_places-lt (width t) (is_set x))
+
+  pub natural_rotated : (x : ℕ) (amount : ℤ)
+      → x < 2 ^ width t
+      → IsInteger
+          (some (rotated t (pos x) amount))
+          t
+          (pos (rotated_right (width t) x (modulo amount (width t))))
+  natural_rotated x amount =
+      natural_permuted (λ bits place. bit_at bits ((place + modulo amount (width t)) % width t)) x
+
+  pub exact_positive : (x : ℤ)
+      → pos 0 ≤ℤ x × x <ℤ pos (2 ^ width t)
+      → IsInteger (exact t x) t (pos (positive_part x))
+  exact_positive (pos n) h = exact_natural n omega
+  exact_positive (negsuc n) h = absurd omega
+
+-- ---- Comparisons
+
+pub not_is : (a b : Bool) → not a ≡ b → a ≡ not b
+not_is true b e = ap not e
+not_is false b e = ap not e
+
+pub xor_is : (a b : Bool) → xor a b ≡ not (beq a b)
+unfolding xor
+xor_is a b = refl
+
+pub natural_compared : (op : BinaryOp) (answer : Bool) (x y : ℕ)
+    → (in_order natural_order op x y).result ≡ answer
+    → Ordered ◌<◌ ◌≤◌ op answer x y
+natural_compared eq true x y e = (eqb-eq-true_iff x y).0 e
+natural_compared eq false x y e = (eqb-eq-false_iff x y).0 e
+natural_compared ne true x y e = (eqb-eq-false_iff x y).0 (not_is (eqb x y) true e)
+natural_compared ne false x y e = (eqb-eq-true_iff x y).0 (not_is (eqb x y) false e)
+natural_compared lt true x y e = (ltb-eq-true_iff x y).0 e
+natural_compared lt false x y e = (ltb-eq-false_iff x y).0 e
+natural_compared le true x y e = (leb-eq-true_iff x y).0 e
+natural_compared le false x y e = (leb-eq-false_iff x y).0 e
+natural_compared gt true x y e = (ltb-eq-true_iff y x).0 e
+natural_compared gt false x y e = (ltb-eq-false_iff y x).0 e
+natural_compared ge true x y e = (leb-eq-true_iff y x).0 e
+natural_compared ge false x y e = (leb-eq-false_iff y x).0 e
+natural_compared _ _ _ _ _ = tt
+
+-- Integers compare as these two sums do.
+by_sums : (op : BinaryOp) (answer : Bool) (x y : ℤ)
+    → Ordered ◌<◌ ◌≤◌ op answer
+        (positive_part x + negative_part y)
+        (positive_part y + negative_part x)
+    → Ordered ◌<ℤ◌ ◌≤ℤ◌ op answer x y
+by_sums eq true x y h = eq_of_parts x y h
+by_sums eq false x y h = λ e. h (parts_of_eq x y e)
+by_sums ne true x y h = λ e. h (parts_of_eq x y e)
+by_sums ne false x y h = eq_of_parts x y h
+by_sums lt true _ _ h = record { by_parts = h }
+by_sums lt false _ _ h = record { by_parts = h }
+by_sums le true _ _ h = record { by_parts = h }
+by_sums le false _ _ h = record { by_parts = h }
+by_sums gt true _ _ h = record { by_parts = h }
+by_sums gt false _ _ h = record { by_parts = h }
+by_sums ge true _ _ h = record { by_parts = h }
+by_sums ge false _ _ h = record { by_parts = h }
+by_sums _ _ _ _ _ = tt
+
+pub integer_compared : (op : BinaryOp) (answer : Bool) (x y : ℤ)
+    → (in_order integer_order op x y).result ≡ answer
+    → Ordered ◌<ℤ◌ ◌≤ℤ◌ op answer x y
+integer_compared op answer x y e =
+    by_sums op answer x y (natural_compared op answer _ _ (same_answer op ∙ e))
+  where
+    same_answer : (o : BinaryOp)
+        → (in_order natural_order o
+            (positive_part x + negative_part y)
+            (positive_part y + negative_part x)).result
+          ≡ (in_order integer_order o x y).result
+    same_answer eq = refl
+    same_answer _ = refl
+
+pub integer_comparison : (t : IntTy) (op : BinaryOp) (x y : ℤ)
+    → let it = in_order integer_order op x y in
+      it.Defined → int_binary op t x y ≡ some (Value.bool it.result)
+integer_comparison _ eq _ _ _ = refl
+integer_comparison _ ne _ _ _ = refl
+integer_comparison _ lt _ _ _ = refl
+integer_comparison _ le _ _ _ = refl
+integer_comparison _ gt _ _ _ = refl
+integer_comparison _ ge _ _ _ = refl
+integer_comparison _ _ _ _ h = absurd h
+
+pub naturals_in_order : (op : BinaryOp) (x y : ℕ)
+    → in_order integer_order op (pos x) (pos y) ≡ in_order natural_order op x y
+naturals_in_order op x y =
+    let p : x + 0 ≡ x = omega in
+    let q : y + 0 ≡ y = omega in with_zeros op ∙ λ i. in_order natural_order op (p i) (q i)
+  where
+    with_zeros : (o : BinaryOp)
+        → in_order integer_order o (pos x) (pos y) ≡ in_order natural_order o (x + 0) (y + 0)
+    with_zeros eq = refl
+    with_zeros _ = refl

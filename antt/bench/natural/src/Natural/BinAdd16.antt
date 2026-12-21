@@ -9,12 +9,12 @@ from std.Nat use ◌+◌
 from std.Path use ap, refl, ◌≡◌
 
 abbrev x : Bin
-x = b2 (b1 (b1 (b1 b0)))
+x = b2 (b1 (b1 b0))
 
 abbrev y : Bin
-y = b1 (b2 (b1 (b1 b0)))
+y = b1 (b2 (b1 b0))
 
-x-is : to_ℕᵇ x ≡ 16
+x-is : to_ℕᵇ x ≡ 8
 x-is = refl
 
 round-trip : from_ℕᵇ (to_ℕᵇ x) ≡ x
@@ -33,7 +33,7 @@ carried-comm = +ᵇ_comm x y
 fast-comm : x +ᶠ y ≡ y +ᶠ x
 fast-comm = +ᶠ_comm x y
 
-value : to_ℕᵇ (x +ᶠ y) ≡ 16 + 17
+value : to_ℕᵇ (x +ᶠ y) ≡ 8 + 9
 value = to_ℕᵇ-+ᶠ x y
 
 value-refl : value ≡ refl

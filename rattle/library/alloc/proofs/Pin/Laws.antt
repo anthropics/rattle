@@ -1,176 +1,181 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a pinned box owns, and how it lends that.
-mod Laws {𝓁} where
+-- Dropping a `Pin<Box<dyn ..>>`, for any level ℓ of what dropping its value shows.
+from RattleGenerated.Prelude use ThisTarget
+mod ObjectDropping {ℓ (𝓁 ≥ ℓ)} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
-from Rattle.alloc.specs.Heap use block
-from Rattle.alloc.specs.Lemmas.Blocks {𝓁} use allocation_defining, allocation_of_one
-from Rattle.alloc.specs.Object {𝓁} use may_free
-from Rattle.alloc.specs.Pin {𝓁} use box_to, definition
+use Rattle.alloc.contracts {𝓁} as contracts
+use Rattle.alloc.crate.goals {𝓁} as goals
+from Rattle.alloc.crate.proofs.Boxed.Objects {𝓁} use passing
+from Rattle.alloc.crate.proofs.Pin.Objects {𝓁} use is_pin_box_dyn
+use Rattle.alloc.crate.src
+from Rattle.alloc.specs.Object {𝓁} use for_hidden_type
 use Rattle.alloc.types {𝓁} as names
+use Rattle.core.contracts {𝓁} as core_contracts
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use callee_floor, calls_down, finding
+from Rattle.core.specs.Lemmas.Steps.Entering {𝓁} use entered, passed_on
+from Rattle.core.specs.Lemmas.Steps.Invoking use invoking
+from Rattle.core.specs.Lemmas.Objects.ObjectSteps {𝓁} use invoking_hidden
+from Rattle.core.specs.Lemmas.Steps.Unlimited {𝓁} use covering, implementing_plain
 from Rattle.core.specs.Lemmas.Numbers.Widening {𝓁} use words_of
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists
-from RattleDescriptions.DataType {𝓁} use fixed_in, parameter_in
-from RattleLanguage.Types use Concrete, Declarations
-from RattleLanguage.Value use Pointer, Value, ptr
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, field_names, freferent
-from RattleOwnership.Formula {𝓁} use Definition, fown
-from RattleOwnership.Formula.Forms {𝓁} use fpinned
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use defining, mean, own, place, shared
-from RattleOwnership.Model use Model, model_at
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, a_witness, args, datum, fixed, item, sub_args, sub_fixed, sub_nothing
-from RattleOwnership.Observations {𝓁} use follows_names
+from Rattle.core.specs.Lemmas.Written use fact_of
+from Rattle.core.specs.Unsafe.Limits use IsUnlimited
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleAssertions.Shares use whole
+from RattleContracts.Proofs.Dyn {𝓁} use open_object
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleContracts.Witness {𝓁} use unpinned
+from RattleDescriptions.Callable {𝓁} use clauses_at
+from RattleDescriptions.Calls use panic
+from RattleDescriptions.Pointers {𝓁} use Method, droppable_dyn, has_dyns
+from RattleDescriptions.Prototype {𝓁} use callable_in, prototype_name
+from RattleDescriptions.Rows {𝓁} use calls_rows
+from RattleDescriptions.Use {𝓁} use lower_rank
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Value use Value, ptr
+from RattleOwnership.Formula.Binders {ℓ, 𝓁} use Raised
+from RattleOwnership.Model use Model, left_of, nil, pair, right_of
+from RattleOwnership.Name {𝓁} use Name, concrete_of
 from RattleOwnership.Observations.Observing use observed
-from RattleOwnership.Place.Pin {𝓁} use PinMut, fpinned_referent, pinned_place
-from RattleOwnership.References use mut
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Proofs.Lifetime use ⊑_static, ⊑_trans
+from RattleOwnership.References use reference, scalar_model
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines
-from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use pointer_of, type_align, type_size
-from RattleSep.Script {𝓁} use both_twice
-from RattleSpecs.Proofs.SepAssertion {𝓁} use along, comm, first, itself, mono, same, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
+from RattleOwnership.Values use first_value, pointer_of
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Fields {𝓁} use fields_points, points_fields
+from RattleSep.Places.Laws {𝓁} use points_place, points_room
+from RattleSep.Statements.Accesses {𝓁} use loading
+from RattleSep.Statements.Effects {𝓁} use addressing, known_variant
+from RattleSep.Statements.Steps {𝓁} use returning
+from RattleSep.Statements.Symbolic use by_part
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Objects {𝓁} use SizedTable
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, itself, mono, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin.Mutable {𝓁} use follow_one, opened_mut
-from RattleTypes.Builtin.Shared {𝓁} use both_included, freeze_bytes, readable, some_twice
-from RattleTypes.Builtin.SharedPins {𝓁} use share_pinned
-from RattleTypes.Lifetime use ⊑_refl
-from RattleTypes.Name {𝓁} use same_concrete
-from RattleTypes.Pin {𝓁} use HasPin, pin_mut_in
-from RattleTypes.Rules.Borrows {𝓁} use
-    borrow_open, end_lending, fractured_included, fractured_twice, ghost, lend_one, lend_part,
-    start_lending
-from RattleTypes.Rules.Loans {𝓁} use new_tracker_after
-from RattleTypes.Rules.Ownership {𝓁} use
-    Shares, look, pack, place_subtype, shared_included, shared_subtype, shared_twice, subtype,
-    unpack
-from RattleTypes.Tracking {𝓁} use follows_ends, tracks_link
-from std.List use List, [], ◌∷◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
-abbrev pub box_of : Name → Concrete
-box_of = words_of names.pin-PinBox-head.id
-
-abbrev box_arguments : Concrete → Name → Name
-box_arguments c T = args (fixed (field_names [ datum (a_witness c) ])) (field_names [ T ])
-
--- As the compiler names it.
-abbrev pub Named : Concrete → Name → Name
-Named c T = item c names.pin-PinBox-head.id (box_arguments c T)
-
-abbrev pub PinBox : Name → Name
-PinBox T = Named (box_of T) T
-
-abbrev pub box_meaning : Declarations → (arguments : Name) → Definition
-box_meaning D a = definition ⦃D = D⦄ (fixed_in a).self (parameter_in names.pin-PinBox-head a 0)
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
+from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Goal {𝓁} use at_height, own_floor
+from RattleStatements.Proofs.Calls {𝓁} use known_by
+from RattleStatements.Proofs.Floors {𝓁} use below_trans, may_call_at, same_floor, to_height
+from RattleStatements.Proofs.Pointers {𝓁} use hiding_table_out
+from RattleStatements.Proofs.Refinement {𝓁} use found_row
+from RattleStatements.Proofs.Rows {𝓁} use row_declared
+from RattleTypes.Builtin.Owned {𝓁} use scalar_in
+from RattleTypes.Lifetime use meet_right, ⊑_meet, ⊑_refl
+from RattleTypes.Observing use observed_mono, observed_possible
+from RattleTyping.Givens {𝓁} use use_among
+from std.List use [], ◌∷◌
+from std.Option use none
+from std.Path use refl, sym
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  mod _ (it : Defines names.pin-PinBox-head.id (box_meaning S.declarations)) (c : Concrete) where
-    pub box_in : (T : Name) (m : Model) (p : Pointer)
-        → pinned_place T m p ∗ mean (may_free T p) ⊢ own (Named c T) m (box_to c p)
-    box_in T m p =
-        choosing _ (p, refl) (mono itself (allocation_defining T p 1))
-        ⨾ same (defining ((definition c T).owned m (box_to c p)))
-        ⨾ pack _ _ it c (box_arguments c T)
-
-    variance : (T : Name) (m : Model) (v : Value) (b : Name)
-        → Subtype b (box_arguments c T)
-        → mean ((box_meaning S.declarations b).owned m v) ⊢ mean ((definition c T).owned m v)
-    variance T m v _ (sub_args sub_fixed (sub_args {a = U} below sub_nothing)) = for_each λ z.
-        let same_block =
-          allocation_of_one U z.0
-          ∙ ap (λ d. block z.0 (type_size d) (type_align d)) (same_concrete below)
-          ∙ sym (allocation_of_one T z.0) in
-        choosing _ z (
-          mono (either (place_subtype m z.0 below ⨾ on_left _) (subtype _ _ below ⨾ on_right _))
-            (along mean same_block))
-
-    pub box_out :
-        (T : Name) (m : Model) (v : Value) → own (Named c T) m v ⊢ mean ((definition c T).owned m v)
-    box_out T m v = unpack _ _ _ it (box_arguments c T) (variance T m v)
-
-    mod _ (T : Name) (κ : Lifetime) (τ : Token) (m : Model) (box : Pointer) where
-      abbrev pub box_view : Assertion
-      box_view = exists λ p. readable c κ box (box_to c p) ∗ shared T κ m p
-
-      box_shares : (b : Name) (β : Lifetime)
-          → Subtype b (box_arguments c T)
-          → Shares
-              (item c names.pin-PinBox-head.id b)
-              (box_meaning S.declarations b)
-              τ.lifetime κ β m box box_view
-      box_shares _ β (sub_args sub_fixed (sub_args {a = U} below sub_nothing)) = record {
-        begins = λ r G σ live lasts. by do
-          begin [ "borrow", "alive" ]
-          update [ "borrow", "alive" ] [ "all" ] (freeze_bytes G σ (Named c U) r m box live)
-          v ← obtain "all" itself
-          _ ← obtain "all" itself
-          let whole = fown (Named c U) m v
-          have [ "all" ] [ "word", "borrow", "alive" ] itself
-          update [ "borrow", "alive" ] [ "opened", "box" ] (borrow_open G σ whole live)
-          z ← obtain "box" (box_out U m v)
-          update [ "opened", "box" ] [ "place", "_", "alive" ] (
-              lend_one G (mean (may_free U z.0)) σ whole (fpinned U m z.0) (⊑_refl {α = β})
-                (box_in U m z.0 ⨾ along (own (Named c U) m) z.1))
-          update [ "place", "alive" ] [ "place", "alive" ]
-              (share_pinned U m z.0 τ.lifetime β G σ live lasts)
-          have [ "word", "place" ] [ "lent" ] (
-              choosing _ z.0 (mono (along (readable c β box) (sym z.1)) itself)
-              ⨾ same (mean ((definition c U).lent β m box)))
-          finish [ "lent", "alive" ] itself;
-        begins_pinned = tt;
-        twice = some_twice λ p. both_twice (fractured_twice _ _) (shared_twice U β m p);
-        shortens =
-            comm _ _
-            ⨾ for_each_beside _ _ λ p.
-              comm _ _
-              ⨾ choosing _ p (
-                  both_included κ β _ _ (fractured_included κ β _)
-                    (shared_included U κ β m p ⨾ shared_subtype κ m p below));
-      }
-
-      pub look_box : τ.lifetime ⊑ κ → shared (Named c T) κ m box ∗ alive τ ⇛ box_view ∗ alive τ
-      look_box live = look c τ m box _ it _ live box_shares
-
-  -- A `&mut T` becomes a `&pin mut` to a pinned place that the T owns.
-  pub pin_onto :
-      ⦃B : HasBuiltins⦄ ⦃P : HasPin⦄ (Rest : Assertion) (κ : Lifetime) (τ : Token) (T : Name)
-      (γ : ℕ) (v : Value) (U : Name) (y : Model) (r : Pointer) (F : Model → Model)
-      → ((w : Model) → pinned_place U w r ∗ Rest ⊢ place T (F w) (pointer_of v))
-      → opened_mut κ T γ v τ ∗ pinned_place U y r ∗ Rest
-        ⇛ exists λ ε. own (PinMut κ U) (mut ε y) (ptr r) ∗ observed (λ π. π γ ≡ F (π ε)) ∗ alive τ
-  unfolding opened_mut
-  pin_onto Rest κ τ T γ v U y r F rebuild = by do
-    begin [ "opened", "part", "rest" ]
-    let combine = λ (xs : List Model). F (model_at xs 0)
-    have [ "opened" ] [ "lending", "name" ] itself
-    _ ← obtain "lending" (start_lending _ _ (⊑_refl {α = κ}))
-    update [] [ "new" ] (ghost emp (new_tracker_after γ y))
-    z ← obtain "new" itself
-    let part = fpinned_referent U z.0 r
-    have [ "new" ] [ "mine", "theirs" ] itself
-    have [ "part", "theirs" ] [ "part" ] (choosing _ y itself ⨾ same (mean part))
-    update [ "lending", "part" ] [ "lending", "borrow" ] (lend_part _ _ _ _ _ _ _ part)
-    have [ "mine", "borrow" ] [ "part" ] (pin_mut_in κ U z.0 y r)
-    _ ← obtain "name" itself
-    update [ "name" ] [ "link", "theirs" ] (tracks_link _ _ _ (follows_names [ z.0 ] combine))
-    update [ "lending", "rest", "theirs" ] [ "_", "alive" ] (
-        end_lending _ _ _ _ _ _ _ (freferent T γ (pointer_of v)) (
-          by do
-            from [ "_", "lent", "rest", "link" ]
-            w ← obtain "lent" (first _)
-            have [ "lent" ] [ "place", "last" ] itself
-            have [ "place", "rest" ] [ "whole" ] (rebuild w)
-            exact [ "whole", "link", "last" ]
-                (choosing _ (F w) (mono itself (follow_one γ z.0 combine w)))))
-    have [ "link" ] [ "link" ] (follows_ends γ [ z.0 ] combine λ π ρ agree. ap F (agree z.0 z.1))
-    finish [ "part", "link", "alive" ] (choosing _ z.0 itself)
+  pub pin-object-impl-Drop-for-PinBoxDyn-D-drop-by_hand :
+      goals.pin-object-impl-Drop-for-PinBoxDyn-D-drop {ℓ, 𝓁}
+  pin-object-impl-Drop-for-PinBoxDyn-D-drop-by_hand G B it uses met _ =
+      let all = goals.pin-object-impl-Drop-for-PinBoxDyn-D-drop-uses {ℓ, 𝓁} in
+      let has = use_among G B.callees all uses in
+      let drop_id : ℕ = _ in
+      let K =
+        (droppable_dyn it.D-dyn drop_id
+          (core_contracts.ops-Drop-drop-dyn {ℓ, 𝓁} S.declarations it.D-Drop)).name in
+      let known = known_by G B.callees all uses in
+      let free = λ (no_limit : IsUnlimited B.wanted.may) (T : Name).
+        row_declared G contracts.object-free-contract contracts.object-free-rows lower_rank
+          (record {}) B.wanted (callee_floor B 0) (callee_floor B 1)
+          (has (calls_rows lower_rank contracts.object-free-contract contracts.object-free-rows)
+            refl)
+          (same_floor (callee_floor B 1)) tt (finding G B met.1).1
+          (for_hidden_type ⦃free = no_limit⦄ T) in
+      implementing_plain src.pin-object-impl-Drop-for-PinBoxDyn-D-drop [ concrete_of K ]
+        (contracts.pin-object-impl-Drop-for-PinBoxDyn-D-drop-contract {ℓ, 𝓁}) none B it known refl
+        refl
+        λ no_limit g τ t live suits. do
+          let instance unlimited = no_limit
+          let instance calm = entered B t suits
+          let c = words_of names.pin-object-PinBoxDyn-head.id K
+          let fields = known_variant {types = [ reference, reference ]} known c 0 refl
+          let m = left_of g.0.models
+          let box = pointer_of (first_value g.0.values)
+          let floor = at_height B B.witnesses.during B.witnesses.level 0
+          let drop : Method = record {
+            part = 1;
+            trait = drop_id;
+            index = 0;
+            contract = core_contracts.ops-Drop-drop-dyn {ℓ, 𝓁} S.declarations it.D-Drop;
+          }
+          have [ "pre" ] [ "box", "clauses" ] (mono (first _) itself)
+          asked ← learn [ "clauses" ] (observed_possible _)
+          v ←
+              obtain "box"
+                (unpinned _ _ _ _ (has contracts.pin-object-PinBoxDyn-ownership refl) λ _. refl)
+          have [ "box" ] [ "words", "object" ] itself
+          is_place ← learn [ "words" ] (points_place _ _ _ _)
+          w ← obtain "object" (
+              open_object (is_pin_box_dyn (has contracts.pin-object-PinBoxDyn-ownership refl)) c
+                [] K m v)
+          hidden ← obtain₁ "object" itself
+          let T = hidden.0
+          let z = hidden.1
+          have [ "object" ] [ "methods", "hidden", "block" ] (mono itself (for_each λ _. itself))
+          update [ "methods", "alive" ] [ "methods", "alive" ] (
+              hiding_table_out it.D-dyn.hiding (has has_dyns refl) it.D-dyn.listed it.D-dyn.calling
+                (drop ∷ it.D-dyn.other_methods) T z.tag w.table τ)
+          table ← obtain₁ "methods" itself
+          let found : SizedTable (concrete_of T) w.table = record {
+            witness = table.0.witness;
+            is_table = table.0.is_table;
+            has_type = table.1.0.is_sized;
+          }
+          let witness = table.1.0.witness
+          let glue =
+              found_row table.1.0.finds B.wanted floor
+                (below_trans (fact_of met.0.satisfied) (to_height B B.witnesses.during 0 ⊑_refl))
+                λ e. (asked.1.1 e).lower.0
+          let Ready = λ (model : Model).
+              (clauses_at
+                  ((callable_in (prototype_name drop.contract) (left_of model)).stated
+                    (λ _. [], tt))
+                  B.wanted floor).Requires
+                (pair (right_of model) nil)
+          let own_drop =
+              ((contracts.pin-object-impl-Drop-for-PinBoxDyn-D-drop-contract {ℓ, 𝓁}).at_generics
+                S.declarations it).callable
+          let Given = λ (model : Model).
+              (clauses_at (own_drop.stated g.0.ghost) B.wanted (own_floor B)).Requires
+                (pair model nil)
+          have [ "clauses" ] [ "clauses" ] (
+              along (λ model. observed (Given model)) (sym z.is)
+              ⨾ observed_mono {P = Given (pair z.tag z.inner)} {Q = Ready (pair z.tag z.inner)}
+                  λ _ h. (tt, λ e. (h.1 e).lower.1,
+                    covering _ B.wanted λ c. h.2 panic (record { lower = c }), tt))
+          have [ "words" ] [ "data", "table", "rest" ] (
+              along (points c whole box) (sym w.are)
+              ⨾ points_fields whole box fields (ptr w.address, (w.table, tt)))
+          addressing refl is_place
+          loading _ _ "data" refl itself
+          loading _ _ "table" refl itself
+          _ ←
+              invoking_hidden τ t refl found.is_table
+                (by_part {w = found.witness} {inner = witness} {part = 1} table.1.0.is_part
+                  glue.found)
+                glue.declared (passing [ z.inner ] [ ptr w.address ]) [ "hidden", "clauses" ]
+                "dropped" refl (⊑_meet ⊑_static (⊑_trans live (meet_right _ B.witnesses.during)))
+                (passed_on B t _ suits) (may_call_at B B.witnesses.during B.witnesses.level 0)
+                (mono alone itself)
+          _ ← obtain "dropped" itself
+          have [ "dropped" ] [ "room", "dropped" ] (
+              mono (first _)
+                (along (λ model. observed λ π. Raised (it.D-Drop.dropped (π, model))) z.is))
+          _ ←
+              invoking τ t (free no_limit T) (w.address, w.table, found) [ "room", "block" ] "_"
+                refl ⊑_static (passed_on B t _ suits) (calls_down B 1) itself
+          returning refl
+          have [ "data", "table", "rest" ] [ "words" ]
+              (fields_points whole box fields (ptr w.address, (w.table, tt)) ⨾ points_room _ _ _)
+          leaving [ "words", "dropped" ] refl (
+              choosing _ (scalar_model Value.unit) (
+                mono (alone ⨾ mono itself (scalar_in ⦃B = G.runtime.builtins⦄ Ty.unit Value.unit))
+                  itself))

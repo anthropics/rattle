@@ -1,75 +1,48 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Nor can any text, address, queue or signal.
+//! Nor can filling a vector through a trait, or a call that its contract allows.
 
-use std::borrow::CowStr;
-use std::collections::{BinaryHeap, VecDeque};
-use std::ffi::{CStr, OsStr};
-use std::fs::File;
-use std::io;
-use std::net::{IpAddr, SocketAddr};
-use std::path::Path;
-use std::rc::{self, Rc};
-use std::signal::{Signal, Signals};
-use std::sync::{self, Arc};
-use std::time::{Duration, Instant};
+use std::collections::HashMap;
+use std::ops::{Index, IndexMut};
+use std::rc::Rc;
+use std::sync::Arc;
 
-pub fn lossy(bytes: &[u8]) -> CowStr<'_> {
-    String::from_utf8_lossy(bytes)
+pub fn extended(items: &mut Vec<u8>, more: &[u8]) {
+    Extend::extend(items, more);
+    Extend::extend(items, 0..4);
 }
 
-pub fn from_units(units: &[u16]) -> String {
-    match String::from_utf16(units) {
-        Ok(text) => text,
-        Err(_) => String::from_utf16_lossy(units),
-    }
+pub fn collected() -> (Vec<u8>, Box<[u8]>, Rc<[u8]>, Arc<[u8]>) {
+    (
+        Vec::from_iter(0..4),
+        Box::<[u8]>::from_iter(0..4),
+        Rc::<[u8]>::from_iter(0..4),
+        Arc::<[u8]>::from_iter(0..4),
+    )
 }
 
-pub fn names<'a>(path: &'a Path, name: &'a OsStr, text: &'a CStr) -> [CowStr<'a>; 3] {
-    [
-        path.to_string_lossy(),
-        name.to_string_lossy(),
-        text.to_string_lossy(),
-    ]
+pub fn first_zero(items: &mut Vec<u8>) -> Option<u8> {
+    items.extract_if(.., |it| *it == 0).next()
 }
 
-pub fn is_at_an_end(path: &Path, part: &Path) -> bool {
-    path.starts_with(part) || path.ends_with(part)
+#[total]
+pub fn clear_first(items: &mut Vec<u8>) -> u8
+    requires { 0 < length items.old }
+{
+    let first = *Index::index(&*items, 0);
+    *IndexMut::index_mut(items, 0) = 0;
+    first
 }
 
-pub fn is_address(text: &str) -> bool {
-    text.parse::<IpAddr>().is_ok() || text.parse::<SocketAddr>().is_ok()
+#[total]
+pub fn doubled(pairs: Vec<[u8; 2]>, items: &Vec<u8>) -> [Vec<u8>; 2] {
+    [pairs.into_flattened(), items.repeat(2)]
 }
 
-pub fn has(queue: &VecDeque<u8>, wanted: &u8) -> bool {
-    queue.binary_search(wanted).is_ok() || queue.contains(wanted)
-}
-
-pub fn keep_small(heap: &mut BinaryHeap<u8>) {
-    heap.retain(|it| *it < 10);
-}
-
-pub trait Shape: Drop {
-    fn sides(&self) -> u8;
-}
-
-pub fn owner(weak: &rc::Weak<dyn Shape>) -> Option<Rc<dyn Shape>> {
-    weak.upgrade()
-}
-
-pub fn shared_owner(weak: &sync::Weak<dyn Shape>) -> Option<Arc<dyn Shape>> {
-    weak.upgrade()
-}
-
-#[unconfined]
-pub fn until_terminated() -> io::Result<Duration> {
-    let start = Instant::try_now()?;
-    Signals::new(&[Signal::Terminate])?.wait()?;
-    Ok(Instant::try_now()?.duration_since(start))
-}
-
-#[unconfined]
-pub fn another(file: &File) -> io::Result<File> {
-    file.try_clone()
+#[total]
+pub fn both<'a>(map: &'a mut HashMap<u8, u8>, one: &u8, other: &u8) -> [Option<&'a mut u8>; 2]
+    requires { ¬ (one.now ≡ other.now) }
+{
+    map.get_disjoint_mut([one, other])
 }

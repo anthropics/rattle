@@ -1,16 +1,18 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-load("//bazel:antt.bzl", "antt_library")
-
-antt_library(
-    name = "model",
-    deps = [
-        "//compiler/backend/abi/layout/usable",
-        "//logic/semantics/denotation",
-        "//logic/semantics/ieee",
-        "//logic/semantics/integers",
-        "//logic/semantics/language",
-        "//logic/semantics/trees",
-    ],
-)
+{
+  "name": "RattleTables",
+  "mounts": {
+    "RattleDenotation": "../../../../../logic/semantics/denotation",
+    "RattleIeee": "../../../../../logic/semantics/ieee",
+    "RattleIntegers": "../../../../../logic/semantics/integers",
+    "RattleLanguage": "../../../../../logic/semantics/language",
+    "RattleTrees": "../../../../../logic/semantics/trees",
+    "RattleUsable": "../../layout/usable",
+    "native": "../../../../../antt/lib/native",
+    "std": "../../../../../antt/lib"
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ]
+}

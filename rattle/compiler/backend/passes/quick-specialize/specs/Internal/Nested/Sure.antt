@@ -1,103 +1,109 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The locals that are sure to have values at a point of the watch over late reads.
+-- What `tails.rt` tests and writes.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.specializer.specs.Internal.Decoding use marked
-from Rattle.specializer.specs.Internal.Terms.Ids use AreBelow
-from Rattle.specializer.specs.Internal.Terms.Steps use IsBefore
-from Rattle.specializer.specs.Types.DecodeAssignedSure use Sure
-from Rattle.specializer.types use
-    decode-assigned-sure-Join as Join, decode-assigned-sure-Mark as Mark
-from Rattle.specializer_rules.specs.Decoding use Assigned
-from RattleLanguage.Options use any
-from RattleSpecializer.Meaning use AreAmong
+from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.specializer.specs.Internal.Building use row_of
+from Rattle.specializer.specs.Internal.Sweeping use link
+from Rattle.specializer.specs.Internal.Tables use instruction_of, op_of
+from Rattle.specializer.specs.Types.SweepTails use Tails as Tables
+from Rattle.specializer.types use code-Instruction as Instruction, code-Op as Op
+use Rattle.specializer_passes.specs.Sinking
+from Rattle.specializer_passes.specs.Sinking use Becomes, Leads, Sinks, Tails
+from Rattle.specializer_rules.specs.Source use closes
+use RattleSpecializer.Code as Theory
+from RattleSpecializer.Code use Listing
 from RattleTables.Table use IsIn
-from native.Bool use eqb, ltb
-from native.List use get_or, length, take
-from std.Bool use Bool, false, not, true, ◌||◌
-from std.List use List, []
+from native.Bool use ltb
+from native.List use get_elem?, get_or, length
+from std.Bool use cond, true
+from std.List use List, map
 from std.Logic use ◌⊎◌
+from std.Option use none, some
 from std.Path use ◌≡◌
 
-abbrev pub unwatched : Mark
-unwatched = record { is_sure = true; last_read = 0 }
+abbrev pub entry_at : List ℕ → (index : ℕ) → ℕ
+entry_at table index = get_or table index (2 ^ 32 - 1)
 
-abbrev pub is_flagged : List Mark → Assigned
-is_flagged marks x = (get_or marks x unwatched).is_sure
+abbrev pub entry_from : (count : ℕ) → Tables → (position : ℕ) → ℕ
+entry_from count tables position =
+    cond (ltb position count) (entry_at tables.from position) (2 ^ 32 - 1)
 
--- `base` has the locals that count as assigned from the function's start.
-abbrev pub held : (base : Assigned) (trail : List ℕ) → Assigned
-held base trail x = base x || any (eqb x) trail
+-- For code with this many rows.
+abbrev pub tails_of : (count : ℕ) → Tables → Tails
+tails_of count tables = record {
+  from = λ position. link (entry_from count tables position);
+  after = λ start. link (entry_at tables.after start);
+}
 
-abbrev pub sure_at : (base : Assigned) → Sure → Assigned
-sure_at base it x = it.is_dead || held base it.trail x
+abbrev pub rows_of : List Instruction → Listing
+rows_of = map instruction_of
 
-abbrev pub IsSound : (base : Assigned) → Sure → Type 0
-IsSound base it = AreAmong (is_flagged it.marks) (held base it.trail)
+mod _ (code : List Instruction) (tables : Tables) where
+  abbrev tails : Tails
+  tails = tails_of (length code) tables
 
-abbrev pub IsInside : Sure → Type 0
-IsInside it = AreBelow it.trail (length it.marks)
+  abbrev pub LeadsBy : Instruction → (here next entry : ℕ) → Type 0
+  LeadsBy it here next entry =
+      (number : ℕ)
+      → get_elem? code here ≡ some it
+      → next ≡ entry_from (length code) tables (suc here)
+      → link entry ≡ some number
+      → Leads (rows_of code) tails here number
 
-abbrev pub exempt : (is_watched : List Bool) (parameter_count : ℕ) → Assigned
-exempt is_watched parameter_count x = ltb x parameter_count || not (marked is_watched x)
+  pub record IsRight (here : ℕ) : Type 0 where
+    pub leads :
+        (number : ℕ) → tails.from here ≡ some number → Leads (rows_of code) tails here number
+    pub lands :
+        ((Sinking.row_of (rows_of code) here).op ≡ Theory.end_block)
+          ⊎ ((Sinking.row_of (rows_of code) here).op ≡ Theory.end_switch)
+        → tails.after (Sinking.row_of (rows_of code) here).c ≡ tails.from (suc here)
+    pub repeats :
+        (Sinking.row_of (rows_of code) here).op ≡ Theory.end_loop
+        → tails.after (Sinking.row_of (rows_of code) here).c ≡ none
 
-pub record Starts (is_watched : List Bool) (parameter_count : ℕ) (new : Sure) (watches : Bool)
-    : Type 0 where
-  pub trail : new.trail ≡ []
-  pub flags : AreAmong (is_flagged new.marks) (exempt is_watched parameter_count)
-  pub nothing : watches ≡ false → AreAmong (marked is_watched) λ x. ltb x parameter_count
+  abbrev pub AreRight : (count : ℕ) → Type 0
+  AreRight count = (here : ℕ) → here < count → IsRight here
 
-pub record Keeps (old new : Sure) : Type 0 where
-  pub count : length new.marks ≡ length old.marks
-  pub inside : IsInside old → IsInside new
-  pub sound : (base : Assigned) → IsSound base old → IsSound base new
+abbrev pub Lands : Tables → Instruction → (next : ℕ) → Type 0
+Lands tables it next =
+    ((it.op ≡ Op.EndBlock) ⊎ (it.op ≡ Op.EndSwitch) → entry_at tables.after it.c ≡ next)
+    × (it.op ≡ Op.EndLoop → entry_at tables.after it.c ≡ 2 ^ 32 - 1)
 
--- Only what is known of last reads changes.
-pub record Notes (old new : Sure) : Type 0 where
-  pub count : length new.marks ≡ length old.marks
-  pub flags : (x : ℕ) → is_flagged new.marks x ≡ is_flagged old.marks x
-  pub trail : new.trail ≡ old.trail
-  pub is_dead : new.is_dead ≡ old.is_dead
+abbrev pub IsFresh : Instruction → Type 0
+IsFresh it = (it ≡ row_of Op.Return 1 0 it.a 0 0) ⊎ (it ≡ row_of Op.Nothing 8 0 0 0 0)
 
-pub record Sets (old new : Sure) (locals : List ℕ) : Type 0 where
-  pub keeps : Keeps old new
-  pub is_dead : new.is_dead ≡ old.is_dead
-  pub trail : IsBefore old.trail new.trail
-  pub only : (x : ℕ) → IsIn x new.trail → IsIn x old.trail ⊎ IsIn x locals
+abbrev pub AreOldOrFresh : (old new : List Instruction) → Type 0
+AreOldOrFresh old new = (it : Instruction) → IsIn it new → IsIn it old ⊎ IsFresh it
 
-pub record Undoes (old new : Sure) (start : ℕ) : Type 0 where
-  pub keeps : Keeps old new
-  pub trail : new.trail ≡ take start old.trail
-  pub is_dead : new.is_dead ≡ false
+abbrev pub AgreeBelow : (count : ℕ) (one other : Listing) → Type 0
+AgreeBelow count one other =
+    (here : ℕ) → here < count → Sinking.row_of one here ≡ Sinking.row_of other here
 
--- ## Joins
+-- The rows before `count` are done, whatever comes of the others, which are as they were.
+pub record IsRewritten (tables : Tables) (old new : List Instruction) (count : ℕ) : Type 0 where
+  pub same_length : length new ≡ length old
+  pub done : (last : Listing) (here : ℕ)
+      → AgreeBelow count last (rows_of new)
+      → here < count
+      → Becomes (rows_of old) (tails_of (length old) tables) last here
+  pub rest : (here : ℕ)
+      → count ≤ here
+      → Sinking.row_of (rows_of new) here ≡ Sinking.row_of (rows_of old) here
+  pub rows : AreOldOrFresh old new
 
-abbrev pub Fits : Sure → Join → Type 0
-Fits it join = (join.start ≤ length it.trail) × AreBelow join.common (length it.marks)
+abbrev pub IsSunk : (old new : List Instruction) → Type 0
+IsSunk old new = Sinks (rows_of old) (rows_of new) × AreOldOrFresh old new
 
--- Each way that has reached the join has assigned it.
-abbrev pub IsCommon : Join → (local : ℕ) → Type 0
-IsCommon join x = join.is_reached ≡ true → IsIn x join.common
+-- ## What the look-ups need
 
-pub record IsBelow (new old : Join) : Type 0 where
-  pub start : new.start ≡ old.start
-  pub common : (x : ℕ) → IsCommon new x → IsCommon old x
+abbrev pub Cover : Tables → (count : ℕ) → Type 0
+Cover tables count = (count ≤ length tables.from) × (count ≤ length tables.after)
 
-abbrev pub AreWanted : Sure → (locals kept : List ℕ) → Type 0
-AreWanted it locals kept = (x : ℕ) → IsIn x kept → IsIn x locals × (is_flagged it.marks x ≡ true)
+-- The start that the row names.
+abbrev pub PointsBelow : (count : ℕ) → Instruction → Type 0
+PointsBelow count it = (closes (op_of it.op) ≡ true) ⊎ (it.op ≡ Op.Exit) → it.c < count
 
-pub record Meets (it : Sure) (old new : Join) : Type 0 where
-  pub below : IsBelow new old
-  pub inside : AreBelow new.common (length it.marks)
-  pub found : (x : ℕ) → IsCommon new x → (it.is_dead ≡ true) ⊎ (is_flagged it.marks x ≡ true)
-
-pub record Lands (old : Sure) (join : Join) (new : Sure) : Type 0 where
-  pub keeps : Keeps old new
-  pub trail : IsBefore (take join.start old.trail) new.trail
-  pub found : (base : Assigned)
-      → IsSound base old
-      → (x : ℕ) → sure_at base new x ≡ true
-      → (held base (take join.start old.trail) x ≡ true)
-        ⊎ (IsCommon join x × (sure_at base old x ≡ true))
+abbrev pub PointBack : List Instruction → Type 0
+PointBack code = (here : ℕ) (it : Instruction) → get_elem? code here ≡ some it → PointsBelow here it

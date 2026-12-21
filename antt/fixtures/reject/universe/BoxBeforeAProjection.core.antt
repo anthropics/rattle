@@ -1,9 +1,15 @@
--- expect: reject [CannotInfer] probe
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Introductions are checked and eliminations inferred (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not types"), and a `box` is an
--- introduction, though it carries its type's data (docs/kernel/universe.md, "Unstable formers as input"). What is
--- projected from is inferred. Under `the` it is accepted: accept/universe/BoxUnderAnAscriptionIsEliminated.
+-- box's premise compares the cap with each side coerced back along its tube, at the CAP's type (docs/kernel/universe.md
+-- "Formal composite types"). Here that is `Bool`, and the variable c and `coe 1 0 (z. Q @ z) x` are different
+-- Bools. Compared at the side's type, `One`, a type of one element, they would agree.
 
-probe : (X : Type 0) (r : {x : X}) → X
-probe = λ X r. (box 0 0 {x : X} [] r).x
+data Bool : Type 0 where
+  true : Bool
+  false : Bool
+
+record One : Type 0 where
+
+bad : (Q : Path (Type 0) Bool One) (x : One) (j : 𝕀) (c : Bool) → hcom 0 1 (Type 0) [ j = 0 ↦ z. Q @ z ] Bool
+bad = λ Q x (j : 𝕀) c. box 0 1 Bool [ j = 0 ↦ (z. Q @ z) x ] c

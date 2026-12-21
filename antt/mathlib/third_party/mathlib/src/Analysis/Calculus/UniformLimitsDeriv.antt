@@ -1,1001 +1,1438 @@
--- Copyright (c) 2022 Kevin H. Wilson. All rights reserved.
+-- Copyright (c) 2024 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kevin H. Wilson
+-- Authors: Sébastien Gouëzel
 -- Modified by Anthropic, 2026-12-13
 --
--- # Swapping limits and derivatives via uniform convergence
+-- # Vector fields in vector spaces
 --
--- The purpose of this file is to prove that the derivative of the pointwise limit of a sequence of
--- functions is the pointwise limit of the functions' derivatives when the derivatives converge
--- _uniformly_. The formal statement appears as `HasFDerivAt.of_TendstoLocallyUniformlyOn`.
+-- We study functions of the form `V : E → E` on a vector space, thinking of these as vector fields.
+-- We define several notions in this context, with the aim to generalize them to vector fields on
+-- manifolds.
 --
--- ## Main statements
+-- Notably, we define the pullback of a vector field under a map, as `VectorField.pullback 𝕜 f V x`,
+-- the inverse of `fderiv 𝕜 f x` applied to `V (f x)` (together with the same notion within a set).
 --
--- * `UniformCauchySeqOnFilter.of_fderiv`: If
---     1. `f : ℕ → E → G` is a sequence of functions which have derivatives
---        `f' : ℕ → E → (E →L⟨ 𝕜 ⟩ G)` on a neighborhood of `x`,
---     2. the functions `f` converge at `x`, and
---     3. the derivatives `f'` form a Cauchy sequence uniformly on a neighborhood of `x`,
---   then the `f` form a Cauchy sequence _uniformly_ on a neighborhood of `x`
--- * `HasFDerivAt.of_TendstoUniformlyOnFilter` : Suppose (1), (2), and (3) above are true. Let `g`
---   (resp. `g'`) be the limiting function of the `f` (resp. `g'`). Then `f'` is the derivative of
---   `g` on a neighborhood of `x`
--- * `HasFDerivAt.of_TendstoUniformlyOn`: An often-easier-to-use version of the above theorem when
---   *all* the derivatives exist and functions converge on a common open set and the derivatives
---   converge uniformly there.
+-- We also define the Lie bracket of two vector fields as
+-- `VectorField.lie_bracket 𝕜 V W x = fderiv 𝕜 W x (V x) - fderiv 𝕜 V x (W x)`
+-- (together with the same notion within a set).
 --
--- Each of the above statements also has variations that support `deriv` instead of `fderiv`.
---
--- ## Implementation notes
---
--- Our technique for proving the main result is the famous "`ε / # 3` proof." In words, you can find
--- it explained, for instance, at [this StackExchange
--- post](https://math.stackexchange.com/questions/214218/uniform-convergence-of-derivatives-tao-14-2-7).
--- The subtlety is that we want to prove that the difference quotients of the `g` converge to the
--- `g'`. That is, we want to prove something like:
--- ∀ ε > 0, ∃ δ > 0, ∀ y ∈ B_δ(x), |y - x|⁻¹ * |(g y - g x) - g' x (y - x)| < ε.
---
--- So how do we write this in terms of filters? Well, the initial definition of the derivative is
---
--- ```
--- tendsto (|y - x|⁻¹ * |(g y - g x) - g' x (y - x)|) (𝓝 x) (𝓝 0)
--- ```
---
--- There are two ways we might introduce `n`. We could do:
--- `∀ᶠ at_top λ (n : ℕ). Tendstoᵖ (∣ y - x ∣ ⁻¹ * ∣ (g y - g x) - g' x (y - x) ∣) (𝓝 x) (𝓝 𝟘)`
---
--- but this is equivalent to the quantifier order ∃ N, ∀ n ≥ N, ∀ ε > 0, ∃ δ > 0, ∀ y ∈ B_δ(x),
--- which _implies_ our desired ∀ ∃ ∀ ∃ ∀ but is _not_ equivalent to it. On the other hand, we might
--- try the convergence of |y - x|⁻¹ * |(g y - g x) - g' x (y - x)| to 0 along the filter
--- `at_top ×ᶠ 𝓝 x`.
---
--- But this is equivalent to the quantifier order ∀ ε > 0, ∃ N, ∃ δ > 0, ∀ n ≥ N, ∀ y ∈ B_δ(x),
--- which again _implies_ our desired ∀ ∃ ∀ ∃ ∀ but is not equivalent to it.
---
--- So to get the quantifier order we want, we need to introduce a new filter construction, which we
--- call a "curried filter", and consider the convergence of |y - x|⁻¹ * |(g y - g x) - g' x (y - x)|
--- to 0 along the curried filter of `at_top` and 𝓝 x.
---
--- Then the above implications are `Tendsto.curry` and
--- `Tendsto.mono_left Filter.curry-le-prod`. We will use both of these deductions as part of
--- our proof.
---
--- We note that if you loosen the assumptions of the main theorem then the proof becomes quite a bit
--- easier. In particular, if you assume there is a common neighborhood `s` where all of the three
--- assumptions of `HasFDerivAt.of_TendstoUniformlyOnFilter` hold and that the `f'` are continuous,
--- then you can avoid the mean value theorem and much of the work around curried filters.
---
--- ## Tags
---
--- uniform convergence, limits of derivatives
+-- In addition to comprehensive API on these two notions, the main results are the following:
+-- * `VectorField.pullback-lie_bracket` states that the pullback of the Lie bracket
+--   is the Lie bracket of the pullbacks, when the second derivative is symmetric.
+-- * `VectorField.leibniz_identity_lie_bracket` is the Leibniz identity [U, [V, W]] = [[U, V], W] +
+--   [V, [U, W]].
 
-from mathlib.Algebra.Arithmetic.Rat use has_lt, has_nat_cast, ℚ
 use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Field.Basic use add_halves
-from mathlib.Algebra.Group.IsApply use sub_apply
+from mathlib.Algebra.Group.IsApply use add_apply, neg_apply, smul_apply, zero_apply
+use mathlib.Algebra.Group.IsApply.FunLike
 use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Algebra.Order.Archimedean.Basic use exists_pos-Rat-lt
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-from mathlib.Algebra.Order.Ring.Unbundled.Rat use Rat-preorder
+from mathlib.Algebra.Order.AddGroupWithTop use LinearOrderedAddCommMonoidWithTop-to_add_comm_monoid
+from mathlib.Algebra.Order.Monoid.NatCast use one-le-two
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
+    WithTop-add_left_mono, WithTop-add_monoid_with_one, WithTop-char_zero, WithTop-nat_cast,
+    WithTop-one, WithTop-zero_le_one_class
+from mathlib.Algebra.Order.Monoid.WithTop use WithTop-canonically_ordered_add
 use mathlib.Algebra.Ring.CharZero.CharZero
-from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, HasDerivAtᵖ, deriv
-use mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt
+from mathlib.Analysis.Calculus.ContDiff.Defs use
+    ContDiff, ContDiffAt, ContDiffAtᵖ, ContDiffOn, ContDiffWithinAt
+from mathlib.Analysis.Calculus.FDeriv.Add use
+    fderiv-add, fderiv_within-add, fderiv_within-const-smul, fderiv_within-fun-sub
+from mathlib.Analysis.Calculus.FDeriv.Basic use
+    fderiv_within-eq-fderiv, fderiv_within-inter, fderiv_within_of_mem-nhds_within
+from mathlib.Analysis.Calculus.FDeriv.Comp use fderiv_within-fun-comp
+from mathlib.Analysis.Calculus.FDeriv.CompClm use fderiv_within-clm_apply
+from mathlib.Analysis.Calculus.FDeriv.Congr use
+    fderiv_within_congr_Set, fderiv_within_congr_Set', fderiv_within_eventually_congr_Set
+from mathlib.Analysis.Calculus.FDeriv.Const use fderiv_within-const_apply, fderiv_within-zero
 from mathlib.Analysis.Calculus.FDeriv.Defs use
-    DifferentiableOn, DifferentiableOnᵖ, HasFDerivAt, HasFDerivAtᵖ, fderiv
-use mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
-use mathlib.Analysis.Normed.Group.Continuity.SeminormedAddGroup
-use mathlib.Analysis.Normed.Module.Basic.NormedSpace
-use mathlib.Analysis.Normed.Module.RcLike.Basic.RcLike
-from mathlib.Analysis.Normed.MulAction use norm-smul
-from mathlib.Analysis.Normed.Operator.Basic use
-    ContinuousLinearMap-to_pseudo_metric_space, ContinuousLinearMap-to_seminormed_add_comm_group
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-use mathlib.Analysis.RcLike.Basic.IsRcLikeNormedField
+    DifferentiableAt, DifferentiableWithinAt, fderiv, fderiv_def, fderiv_within, fderiv_within-univ
+from mathlib.Analysis.Calculus.FDeriv.Mul use fderiv_within-fun-smul
+from mathlib.Analysis.Calculus.FDeriv.Symmetric use
+    IsSymmSndFDerivAt, IsSymmSndFDerivWithinAt, le-min_smoothness, min_smoothness
+use mathlib.Analysis.Calculus.FDeriv.Symmetric.IsSymmSndFDerivWithinAt
+use mathlib.Analysis.Calculus.TangentCone.Basic.UniqueDiffWithinAt
+from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffOn, UniqueDiffWithinAt
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_normed_space
+from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Batteries.Classes.RatCast use ℚ↑
-use mathlib.Data.Rat.Cast.Order.Rat
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Analysis use
-    basics, class_codes, functions, number_modules, real_numbers, sets
-use mathlib.Order.Basic.Gt
-use mathlib.Order.Basic.Lt
-from mathlib.Order.Filter.Prod use Filter-prod-ne_bot
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
+from mathlib.Data.ENat.Defs use ENat, ℕ∞
+from mathlib.Data.ENat.Lattice use ENat-complete_linear_order
+use mathlib.Data.Option.NAry.Option
+use mathlib.Data.Set.Function.MapsTo
+from mathlib.Instances.Parts.Topology use
+    add_groups, encodings, extended_naturals, mere_types, metric_spaces, ring_homs, sets,
+    topological_groups
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid,
     AddMonoidHomClass-to_zero_hom_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_one,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
-    Algebra-to_smul_comm_class, CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid,
-    CommRing-to_comm_monoid, CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class,
-    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring,
-    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
-    FloorSemiring-char_zero, Int-comm_semiring, Int-ring, Int-semiring, InvOneClass-to_inv,
-    IsOrderedRing-to_mul_pos_mono, IsScalarTower-left, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    Module-to_distrib_mul_action, Monoid-to_npow, Monoid-to_semigroup,
-    MulAction-to_semigroup_action, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, NPow-to_pow, Nat-add_monoid_with_one, Nat-comm_semiring,
-    Nat-semiring, NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-neg_zero_class, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_int_algebra, Ring-to_semiring, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe,
-    RingHom-ring_hom_class, SMulZeroClass-to_smul, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, SemigroupAction-to_smul,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid, Semiring-to_nat_algebra,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-le-add_left,
-    add-zero, add_comm, distrib_of_semiring, eq_of_sub-eq-zero, exists_pos-mul-lt, half-pos,
-    inv-mul-le_iff₀, inv-zero, map-sub, mul-lt-mul', mul-lt_iff_lt-one_right, mul-zero, mul_comm,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-zero, smul-add, smul-sub,
-    smul_comm_class_self, sub-sub-sub_comm, sub-zero, sub_self, zero-lt-one, zero-mul, zero-sub, #◌
+    AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid,
+    CommRing-to_comm_monoid, CommSemiring-to_semiring, DistribMulAction-to_distrib_smul,
+    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivisionRing-to_ring,
+    DivisionSemiring-to_semiring, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield,
+    Function-has_smul, IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_is_ordered_add_monoid,
+    IsScalarTower-left, IsScalarTower-to_smul_comm_class, Module-to_distrib_mul_action,
+    MulZeroClass-to_zero, NegZeroClass-to_neg, NegZeroClass-to_zero, Pi-has_add, Pi-has_neg,
+    Pi-has_zero, Ring-to_add_comm_group, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid,
+    add-sub-add_right_eq-sub, add-sub_assoc, add_comm, eq-neg_iff_add-eq-zero, le_self_add, map-add,
+    map-sub, map-zero, mul_zero_class_of_semiring, neg-sub, one-add-one-eq-two, one-ne-zero,
+    smul-sub, smul_comm_class_self, sub_self, two-ne-zero, #◌, #⟨◌⟩
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
-    IsRcLikeNormedField, NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring,
     NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField,
     NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_norm,
-    NormedAddCommGroup-to_normed_add_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedCommRing-to_seminormed_comm_ring,
-    NormedDivisionRing-to_norm_mul_class, NormedDivisionRing-to_normed_ring, NormedField-to_field,
-    NormedField-to_norm, NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
-    NormedField-to_normed_space, NormedRing-to_non_unital_normed_ring, NormedSpace,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, NormedSpace-to_norm_smul_class,
-    PolynormableSpace-continuous_smul, RcLike, RcLike-char_zero_rclike,
-    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-add_comm_group,
-    Real-div_inv_monoid, Real-field, Real-has_nat_cast, Real-normed_field, RingHomIsometric-ids,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-id, NormedAlgebra-to_algebra,
+    NormedAlgebra-to_normed_space, NormedCommRing-to_normed_ring,
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
+    NormedRing-to_non_unital_normed_ring, NormedRing-to_ring, NormedRing-to_seminormed_ring,
+    NormedSpace, NormedSpace-to_is_bounded_smul, NormedSpace-to_module,
+    PolynormableSpace-continuous_smul, RingHomIsometric-ids,
     SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_is_uniform_add_group, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_norm,
-    SeminormedAddGroup-to_pseudo_metric_space,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, dist-eq-norm, dist-zero_left, is_normable_space,
-    is_rc_like_normed_field, norm, norm-inv, norm-mul, norm-neg, norm-neg-add, norm-norm,
-    norm-pos_iff, norm-sub_rev, norm-zero, norm_nonneg, polynormable_space_of_is_normable_space,
-    squeeze_zero-norm, ℝ, ℝ↑, ‖◌‖
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
+    is_normable_space, polynormable_space_of_is_normable_space
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, fun_ext, in_all, in_and, in_eq, in_ex, in_true, min, obtain, out_and,
-    refl, subst, sym, ∀ᵖ, ⊤ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    Coded, El, U-coded, ap, ap₂, by_em, dec, fun_ext, fun_ext⁻, in_all, in_all₃, in_eq, in_true,
+    insert, obtain, out_eq, propext, refl, subst, sym, Ω, ∃, ∃ᵖ, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌+◌, ◌-◌, ◌•◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
     ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, DistribLattice-to_lattice, False-is_empty,
-    PartialOrder-to_preorder, Set, distrib_lattice_of_linear_order, gt_iff_lt, le_of_eq, le_of_lt,
-    le_trans, lt-min_iff, lt_of_le_of_lt, lt_of_lt_of_le, lt_trans, min-le_left, min-le_right,
-    set_of, ◌⁻¹'◌, ◌∘◌, ◌⊆◌
+    CompleteLattice-to_conditionally_complete_lattice,
+    CompleteLinearOrder-to_completely_distrib_lattice, CompletelyDistribLattice-to_complete_lattice,
+    ConditionallyCompleteLattice-to_lattice, EqOn, Lattice-to_semilattice_inf, MapsTo,
+    Preorder-to_le, Set, WithTop, WithTop-coded, WithTop-preorder, dite, dite-eq_left_of_eq-true,
+    inf-le_left, inf-le_right, le_refl, le_rfl, le_trans, set_of, ◌ᶜ, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    Cauchy, Cauchyᵖ, ContinuousLinearMap-add_comm_group, ContinuousLinearMap-add_comm_monoid,
-    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
-    ContinuousLinearMap-is_sub_apply, ContinuousLinearMap-one, ContinuousLinearMap-smul_comm_class,
-    ContinuousLinearMap-sub, ContinuousLinearMap-zero, Eventuallyᵖ, Filter, Filter-has_membership,
-    IsOpen, IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalAddGroup-to_continuous_sub, IsTopologicalRing-to_is_semitopological_ring, NeBot,
-    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space,
-    SeparatelyContinuousMul-to_continuous_smul, Tendsto, Tendstoᵖ, UniformContinuousᵖ,
-    UniformSpace-to_topological_space, ball, closure, dist, dist_comm, nhds_ne_bot,
-    separately_continuous_mul_of_continuous_mul, ∀ᶠ, ◌×ᶠ◌, ◌→L⟨◌⟩◌, 𝓝◌
+    CompleteSpace, ContinuousLinearMap-add, ContinuousLinearMap-add_comm_group,
+    ContinuousLinearMap-add_hom_class, ContinuousLinearMap-add_monoid_hom_class,
+    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe,
+    ContinuousLinearMap-has_module, ContinuousLinearMap-has_smul, ContinuousLinearMap-is_add_apply,
+    ContinuousLinearMap-is_neg_apply, ContinuousLinearMap-is_zero_apply, ContinuousLinearMap-ring,
+    ContinuousLinearMap-zero, ContinuousWithinAtᵖ, EventuallyEq, EventuallyEqᵖ, Eventuallyᵖ,
+    Filter-coded, Filter-complete_lattice, Filter-has_membership, IsOpen, Tendstoᵖ, closure,
+    interior, interior-univ, nhds_within, nhds_within_mono, ∀ᶠ, ◌=ᶠˢ⟨◌⟩◌, ◌=ᶠ⟨◌⟩◌, ◌→L⟨◌⟩◌, ◌∘L◌,
+    𝓝◌, 𝓝⟨◌⟩
 from mathlib.SolverAdapter.Abel use by_abel
+from mathlib.SolverAdapter.Module use by_module
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Vectors use vectors
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
+from mathlib.Topology.Algebra.Module.Equiv.Basic use
+    ContinuousLinearEquiv-add_monoid_hom_class, ContinuousLinearEquiv-coded,
+    ContinuousLinearEquiv-equiv_like, ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌
+from mathlib.Topology.Algebra.Module.PerfectSpace use perfect_space_nontrivially_normed_field
 from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
     ContinuousLinearMap-continuous_const_smul, ContinuousLinearMap-is_topological_add_group,
-    ContinuousLinearMap-is_uniform_add_group, ContinuousLinearMap-topological_space,
-    ContinuousLinearMap-uniform_space
+    ContinuousLinearMap-topological_space
 from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
-from mathlib.Topology.Connected.Basic use IsPreconnected
-use mathlib.Topology.Connected.Basic.IsPreconnected
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-from mathlib.Topology.UniformSpace.LocallyUniformConvergence use TendstoLocallyUniformlyOn
-use mathlib.Topology.UniformSpace.LocallyUniformConvergence.TendstoLocallyUniformlyOn
-from mathlib.Topology.UniformSpace.UniformConvergence use
-    TendstoUniformly, TendstoUniformlyOn, TendstoUniformlyOnFilter, UniformCauchySeqOn,
-    UniformCauchySeqOnFilter
-use mathlib.Topology.UniformSpace.UniformConvergence.UniformContinuous
-pub mod Cauchy where
-  pub from mathlib.Topology.UniformSpace.Cauchy.Cauchy use map_iff
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-continuous_smul
+use mathlib.Topology.Neighborhoods.IsOpen
+from mathlib.Topology.NhdsWithin use
+    mem_of_mem-nhds_within, nhds_within-le-nhds, nhds_within-univ, self_mem-nhds_within
+pub mod ContDiff where
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use cont_diff_at, iff_ContDiffAt
+pub mod ContDiffAt where
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffAt use comp-ContDiffWithinAt
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffAt use of_le
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffAt use map-inverse
+  pub from mathlib.Analysis.Calculus.FDeriv.Symmetric.ContDiffAt use is_symm_snd_fderiv_at
+pub mod ContDiffOn where
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn use fold, «unfold»
+pub mod ContDiffWithinAt where
+  pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiffWithinAt use
+      clm_apply, fderiv_within_right, fderiv_within_right_apply
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt use
+      congr_Set, congr_of_EventuallyEq, continuous_within_at, differentiable_within_at, of_le, univ
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiffWithinAt use sub
+  pub from mathlib.Analysis.Calculus.FDeriv.Symmetric.ContDiffWithinAt use
+      is_symm_snd_fderiv_within_at
+mod ContinuousLinearEquiv where
+  pub from mathlib.Analysis.Normed.Operator.BoundedLinearMaps.ContinuousLinearEquiv use nhds
+  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      apply_symm_apply, coe-comp-coe_symm, symm, symm_apply_apply
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      to_continuous_linear_map
+
 mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use le-op_norm
-  pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
-      smul_right_l_apply_apply
+  pub from mathlib.Analysis.Calculus.FDeriv.Bilinear.ContinuousLinearMap use
+      fderiv_within_of_bilinear
+  pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use flip_apply
   pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      uniform_continuous
+      comp-neg, comp_apply, ext, id, is_smul_apply, is_sub_apply, map-smul
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap use
+      IsInvertible, inverse, inverse-equiv, inverse_of_not-IsInvertible
   unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.ContinuousLinearMap use
-      smul_right_l, smul_right_lₗ
+      comp_l, comp_sl, comp_slₗ, flip, precomp_l, precomp_r
   unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      id, smul_right, smul_rightₗ, to_span_singleton
-mod Convex where
-  pub from mathlib.Analysis.Calculus.MeanValue.Convex use
-      norm-image-sub-le_of_norm-has_fderiv_within-le
-  pub from mathlib.Analysis.Normed.Module.Convex.Convex use ball
-mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.DifferentiableAt use has_deriv_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use has_fderiv_at
+      coe_lmₛₗ, comp, smul_right
+  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearMap use
+      to_linear_map₁₂
+
+  pub mod IsInvertible where
+    pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Invertible.ContinuousLinearMap.IsInvertible use
+        «unfold»
+
+pub mod DifferentiableWithinAt where
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use univ
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableWithinAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.CompClm.DifferentiableWithinAt use clm_apply
+  pub from mathlib.Analysis.Calculus.FDeriv.Congr.DifferentiableWithinAt use
+      congr_of_EventuallyEq, fderiv_within_congr_mono
+
+mod EqOn where
+  pub from mathlib.Data.Set.Operations.EqOn use «unfold»
+  pub from mathlib.Order.Filter.Basic.EqOn use eventually_eq
+
 mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use
-      Filter-mono, and, const, mem-Set, mono, of_forall, of_mem, true
-  pub from mathlib.Order.Filter.Curry.Eventually use curry_iff
-  pub from mathlib.Order.Filter.Prod.Eventually use curry, diag_of_prod_right, prod-mk, prod_iff
+  pub from mathlib.Order.Filter.Basic.Eventually use mono, mp
   pub from mathlib.Topology.Neighborhoods.Eventually use self_of_nhds
+  pub from mathlib.Topology.NhdsWithin.Eventually use nhds-nhds_within
+
+pub mod EventuallyEq where
+  pub from mathlib.Analysis.Calculus.FDeriv.Congr.EventuallyEq use
+      fderiv_within', fderiv_within-eq, fderiv_within-eq_of_mem
+  pub from mathlib.Order.Filter.Basic.EventuallyEq use Filter-mono
+  pub from mathlib.Topology.Neighborhoods.EventuallyEq use EventuallyEq-nhds
 
 mod Filter where
-  pub from mathlib.Order.Filter.Curry.Filter use curry-le-prod
-  pub from mathlib.Order.Filter.Defs.Filter use curry, has_sprod, univ-mem, univ-mem'
-  pub from mathlib.Order.Filter.Map.Filter use mem-map'
-  pub from mathlib.Order.Filter.Prod.Filter use tendsto-fst
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
+  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSetᵖ, map
 
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use Eventually-iff, mem_of_mem
+  pub mod EventuallyEqSet where
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use Filter-mono, symm
 
-pub mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use iff_HasFDerivAt
-
-pub mod HasFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Add.HasFDerivAt use sub
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use has_fderiv_within_at, iff_Tendsto
-
-mod IsOpen where
-  pub from mathlib.Topology.Defs.Basic.IsOpen use univ
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
-  pub from mathlib.Topology.NhdsWithin.IsOpen use nhds_within-eq
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use univ
+  pub from mathlib.Topology.Closure.IsClosed use closure-eq
 
 mod LinearMap where
   unfoldable pub from mathlib.Analysis.Normed.Operator.Bilinear.LinearMap use
       mk_continuous₂_of_exists
-  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton
-
-mod Metric where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Basic.Metric use
-      Cauchy-iff, TendstoUniformlyOn-iff, TendstoUniformlyOnFilter-iff
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use
-      IsOpen-iff, Tendsto-nhds, ball-subset-ball', mem-ball, mem-ball_self, mem-closure_iff,
-      nhds-basis-ball
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂'ₛₗ
 
 mod Set where
+  pub from mathlib.Data.Set.Basic.Set use univ-inter
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Insert.Set use mem-insert, subset-insert
   pub from mathlib.Data.Set.Operations.Set use mem-univ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
 
-mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use zero_iff_norm-Tendsto-zero
-  pub from mathlib.Order.Filter.Prod.Tendsto use swap4-prod
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, eventually, mono_left
-  pub from mathlib.Topology.Algebra.ConstMulAction.Tendsto use const-smul
-  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use add
+mod UniqueDiffOn where
+  pub from mathlib.Analysis.Calculus.TangentCone.Basic.UniqueDiffOn use univ
+  pub from mathlib.Analysis.Calculus.TangentCone.Defs.UniqueDiffOn use «unfold»
 
-mod TendstoUniformlyOn where
-  pub from mathlib.Topology.Algebra.IsUniformGroup.Basic.TendstoUniformlyOn use add, neg
-  pub from mathlib.Topology.UniformSpace.LocallyUniformConvergence.TendstoUniformlyOn use
-      tendsto_locally_uniformly_on
-  pub from mathlib.Topology.UniformSpace.UniformConvergence.TendstoUniformlyOn use congr, univ
+mod WithTop where
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
 
-mod TendstoUniformlyOnFilter where
-  pub from mathlib.Topology.Algebra.IsUniformGroup.Basic.TendstoUniformlyOnFilter use add, neg
-  pub from mathlib.Topology.UniformSpace.UniformConvergence.TendstoUniformlyOnFilter use
-      congr, uniform_cauchy_seq_on_filter
+pub mod VectorField where
+  mod _ {ℓ κ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ (V W : E → E) where
+    -- ### The Lie bracket of vector fields in a vector space
+    --
+    -- We define the Lie bracket of two vector fields, and call it
+    -- `VectorField.lie_bracket 𝕜 V W x`. We also define a version localized to sets,
+    -- `VectorField.lie_bracket_within 𝕜 V W s x`. We copy the relevant API of `fderiv_within` and
+    -- `fderiv` for these notions to get a comprehensive API.
 
-pub mod UniformCauchySeqOn where
-  pub from mathlib.Topology.UniformSpace.UniformConvergence.UniformCauchySeqOn use Cauchy-map, mono
+    -- The Lie bracket [V, W] (x) of two vector fields at a point, defined as DW(x) (V x) - DV(x) (W
+    -- x).
+    unfoldable pub lie_bracket : (x : E) → E
+    lie_bracket x = ⟦ fderiv 𝕜 W x ⟧ (V x) - ⟦ fderiv 𝕜 V x ⟧ (W x)
 
-pub mod UniformCauchySeqOnFilter where
-  pub from mathlib.Topology.UniformSpace.UniformConvergence.UniformCauchySeqOnFilter use
-      TendstoUniformlyOnFilter-of_Tendsto, fold, «unfold»
+    -- The Lie bracket [V, W] (x) of two vector fields within a set at a point, defined as DW(x)
+    -- (V x)
+    -- - DV(x) (W x) where the derivatives are taken inside `s`.
+    unfoldable pub lie_bracket_within : (s : Set E) (x : E) → E
+    lie_bracket_within s x = ⟦ fderiv_within 𝕜 W s x ⟧ (V x) - ⟦ fderiv_within 𝕜 V s x ⟧ (W x)
 
-pub mod UniformCauchySeqOnFilter where
-  -- If a sequence of functions real or complex functions are eventually differentiable on a
-  -- neighborhood of `x`, they are Cauchy _at_ `x`, and their derivatives
-  -- are a uniform Cauchy sequence in a neighborhood of `x`, then the functions form a uniform
-  -- Cauchy sequence in a neighborhood of `x`.
-  pub of_fderiv {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ {l : Filter ι} {f : ι → E → G} {f' : ι → E → E →L⟨ 𝕜 ⟩ G} {x : E}
-      (hf' : UniformCauchySeqOnFilter f' l (𝓝 x))
-      (hf : ∀ᶠ (l ×ᶠ 𝓝 x) λ n. HasFDerivAtᵖ (f n.0) (f' n.0 n.1) n.1)
-      (hfg : Cauchy (Filter.map (λ n. f n x) l))
-      → UniformCauchySeqOnFilter f l (𝓝 x)
-  of_fderiv {ι} {E} {𝕜} {G} {l} {f} {f'} {x} hf' hf hfg =
-      SeminormedAddGroup.UniformCauchySeqOnFilter-iff_TendstoUniformlyOnFilter-zero.1 (
-        TendstoUniformlyOnFilter.congr
-          (rw (neg-zero {G = E → G}, add-zero {M = E → G} 𝟘) at
-            (TendstoUniformlyOnFilter.add (TendstoUniformlyOnFilter.neg A)
-              (TendstoUniformlyOnFilter.neg B)))
-          (Eventually.of_forall
-            λ n. in_eq (ab (f n.0.0 n.1) (f n.0.1 n.1) (f n.0.0 x) (f n.0.1 x))))
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V : E → E} where
+    pub lie_bracket-eq :
+        {W : E → E} → lie_bracket 𝕜 V W ≡ λ x. ⟦ fderiv 𝕜 W x ⟧ (V x) - ⟦ fderiv 𝕜 V x ⟧ (W x)
+    unfolding lie_bracket
+    lie_bracket-eq = refl
+
+    pub lie_bracket_within-eq : {W : E → E} {s : Set E}
+        → lie_bracket_within 𝕜 V W s ≡ λ x.
+            ⟦ fderiv_within 𝕜 W s x ⟧ (V x) - ⟦ fderiv_within 𝕜 V s x ⟧ (W x)
+    unfolding lie_bracket_within
+    lie_bracket_within-eq = refl
+
+    pub lie_bracket_within-univ :
+        {W : E → E} → lie_bracket_within 𝕜 V W Set.univ ≡ lie_bracket 𝕜 V W
+    unfolding lie_bracket lie_bracket_within
+    lie_bracket_within-univ = fun_ext λ x. simp fderiv_within-univ refl
+
+    pub lie_bracket_within-eq-zero_of_eq-zero :
+        {W : E → E} {s : Set E} {x : E} (hV : V x ≡ 𝟘) (hW : W x ≡ 𝟘)
+        → lie_bracket_within 𝕜 V W s x ≡ 𝟘
+    unfolding lie_bracket_within
+    lie_bracket_within-eq-zero_of_eq-zero hV hW = simp (hV, hW, map-zero, sub_self {G = E}) refl
+
+    pub lie_bracket-eq-zero_of_eq-zero :
+        {W : E → E} {x : E} (hV : V x ≡ 𝟘) (hW : W x ≡ 𝟘) → lie_bracket 𝕜 V W x ≡ 𝟘
+    unfolding lie_bracket
+    lie_bracket-eq-zero_of_eq-zero hV hW = simp (hV, hW, map-zero, sub_self {G = E}) refl
+
+    pub lie_bracket_within-swap :
+        {W : E → E} {s : Set E} → lie_bracket_within 𝕜 V W s ≡ - lie_bracket_within 𝕜 W V s
+    unfolding lie_bracket_within
+    lie_bracket_within-swap = fun_ext λ x. sym (neg-sub _ _)
+
+    pub lie_bracket-swap : {W : E → E} {x : E} → lie_bracket 𝕜 V W x ≡ - lie_bracket 𝕜 W V x
+    unfolding lie_bracket
+    lie_bracket-swap = sym (neg-sub _ _)
+
+    pub lie_bracket_within_self : {s : Set E} → lie_bracket_within 𝕜 V V s ≡ 𝟘
+    unfolding lie_bracket_within
+    lie_bracket_within_self = fun_ext λ x. sub_self _
+
+    pub lie_bracket_self : lie_bracket 𝕜 V V ≡ 𝟘
+    unfolding lie_bracket
+    lie_bracket_self = fun_ext λ x. sub_self _
+
+    pub lie_bracket_within-const-smul_left :
+        {W : E → E} {s : Set E} {x : E} {c : 𝕜} (hV : DifferentiableWithinAt 𝕜 V s x)
+        (hs : UniqueDiffWithinAt 𝕜 s x)
+        → lie_bracket_within 𝕜 (c • V) W s x ≡ c • lie_bracket_within 𝕜 V W s x
+    unfolding lie_bracket_within
+    lie_bracket_within-const-smul_left {W} {s} {x} {c} hV hs =
+        rw (lie_bracket_within, fderiv_within-const-smul hs hV c,
+            smul_apply ⦃i = ContinuousLinearMap.is_smul_apply⦄ (fderiv_within 𝕜 V s x) c (W x),
+            ContinuousLinearMap.map-smul (fderiv_within 𝕜 W s x) c (V x))
+          (sym (smul-sub c (⟦ fderiv_within 𝕜 W s x ⟧ (V x)) (⟦ fderiv_within 𝕜 V s x ⟧ (W x))))
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} where
+    pub lie_bracket-const-smul_left : {x : E} {c : 𝕜} (hV : DifferentiableAt 𝕜 V x)
+        → lie_bracket 𝕜 (c • V) W x ≡ c • lie_bracket 𝕜 V W x
+    lie_bracket-const-smul_left hV =
+        rw (← lie_bracket_within-univ, ← lie_bracket_within-univ)
+          (lie_bracket_within-const-smul_left (DifferentiableWithinAt.univ.1 hV)
+            UniqueDiffWithinAt.univ)
+
+    pub lie_bracket_within-const-smul_right :
+        {s : Set E} {x : E} {c : 𝕜} (hW : DifferentiableWithinAt 𝕜 W s x)
+        (hs : UniqueDiffWithinAt 𝕜 s x)
+        → lie_bracket_within 𝕜 V (c • W) s x ≡ c • lie_bracket_within 𝕜 V W s x
+    unfolding lie_bracket_within
+    lie_bracket_within-const-smul_right {s} {x} {c} hW hs =
+        rw (lie_bracket_within, fderiv_within-const-smul hs hW c,
+            smul_apply ⦃i = ContinuousLinearMap.is_smul_apply⦄ (fderiv_within 𝕜 W s x) c (V x),
+            ContinuousLinearMap.map-smul (fderiv_within 𝕜 V s x) c (W x))
+          (sym (smul-sub c (⟦ fderiv_within 𝕜 W s x ⟧ (V x)) (⟦ fderiv_within 𝕜 V s x ⟧ (W x))))
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} where
+    pub lie_bracket-const-smul_right : {x : E} {c : 𝕜} (hW : DifferentiableAt 𝕜 W x)
+        → lie_bracket 𝕜 V (c • W) x ≡ c • lie_bracket 𝕜 V W x
+    lie_bracket-const-smul_right hW =
+        rw (← lie_bracket_within-univ, ← lie_bracket_within-univ)
+          (lie_bracket_within-const-smul_right (DifferentiableWithinAt.univ.1 hW)
+            UniqueDiffWithinAt.univ)
+
+    -- Product rule for Lie Brackets: given two vector fields `V W : E → E` and a function
+    -- `f : E → 𝕜`, we have [V, f • W] = (df V) • W + f • [V, W]
+    pub lie_bracket_within-smul_right :
+        {s : Set E} {x : E} {f : E → 𝕜} (hf : DifferentiableWithinAt 𝕜 f s x)
+        (hW : DifferentiableWithinAt 𝕜 W s x) (hs : UniqueDiffWithinAt 𝕜 s x)
+        → lie_bracket_within 𝕜 V (λ y. f y • W y) s x
+          ≡ ⟦ fderiv_within 𝕜 f s x ⟧ (V x) • W x + f x • lie_bracket_within 𝕜 V W s x
+    unfolding ContinuousLinearMap.smul_right DFunLike.coe lie_bracket_within
+    lie_bracket_within-smul_right {s} {x} {f} hf hW hs =
+        let a = ⟦ fderiv_within 𝕜 W s x ⟧ (V x) in
+        let c = ⟦ fderiv_within 𝕜 V s x ⟧ (W x) in
+        let b = ⟦ ContinuousLinearMap.smul_right (fderiv_within 𝕜 f s x) (W x) ⟧ (V x) in
+        ap (λ L. ⟦ L ⟧ (V x) - ⟦ fderiv_within 𝕜 V s x ⟧ (f x • W x))
+          (fderiv_within-fun-smul hs hf hW)
+        ∙ ap₂ ◌-◌
+            (add_apply (f x • fderiv_within 𝕜 W s x)
+                (ContinuousLinearMap.smul_right (fderiv_within 𝕜 f s x) (W x)) (V x)
+              ∙ ap (◌+ b) (
+                  smul_apply ⦃i = ContinuousLinearMap.is_smul_apply⦄ (fderiv_within 𝕜 W s x) (f x)
+                    (V x))
+              ∙ add_comm (f x • a) b)
+            (ContinuousLinearMap.map-smul (fderiv_within 𝕜 V s x) (f x) (W x))
+        ∙ add-sub_assoc b (f x • a) (f x • c)
+        ∙ ap (b +◌) (sym (smul-sub (f x) a c))
+
+  -- Product rule for Lie Brackets: given two vector fields `V W : E → E` and a function
+  -- `f : E → 𝕜`, we have [V, f • W] = (df V) • W + f • [V, W]
+  pub lie_bracket-smul_right {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {x : E} {f : E → 𝕜}
+      (hf : DifferentiableAt 𝕜 f x) (hW : DifferentiableAt 𝕜 W x)
+      → lie_bracket 𝕜 V (λ y. f y • W y) x
+        ≡ ⟦ fderiv 𝕜 f x ⟧ (V x) • W x + f x • lie_bracket 𝕜 V W x
+  unfolding lie_bracket lie_bracket_within
+  lie_bracket-smul_right hf hW =
+      simp (← lie_bracket_within-univ, fderiv_def)
+        (lie_bracket_within-smul_right (DifferentiableWithinAt.univ.1 hf)
+          (DifferentiableWithinAt.univ.1 hW) UniqueDiffWithinAt.univ)
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+    -- Product rule for Lie Brackets: given two vector fields `V W : E → E` and a function
+    -- `f : E → 𝕜`, we have [f • V, W] = - (df W) • V + f • [V, W]
+    pub lie_bracket_within-smul_left :
+        {V W : E → E} {s : Set E} {x : E} {f : E → 𝕜} (hf : DifferentiableWithinAt 𝕜 f s x)
+        (hV : DifferentiableWithinAt 𝕜 V s x) (hs : UniqueDiffWithinAt 𝕜 s x)
+        → lie_bracket_within 𝕜 (λ y. f y • V y) W s x
+          ≡ - ⟦ fderiv_within 𝕜 f s x ⟧ (W x) • V x + f x • lie_bracket_within 𝕜 V W s x
+    lie_bracket_within-smul_left {V} {W} {s} {x} {f} hf hV hs =
+        fun_ext⁻ lie_bracket_within-swap x
+        ∙ Pi.neg_apply (lie_bracket_within 𝕜 W (λ y. f y • V y) s) x
+        ∙ ap (λ z. - z)
+            (lie_bracket_within-smul_right hf hV hs
+              ∙ ap (λ z. ⟦ fderiv_within 𝕜 f s x ⟧ (W x) • V x + f x • z)
+                  (fun_ext⁻ lie_bracket_within-swap x
+                    ∙ Pi.neg_apply (lie_bracket_within 𝕜 V W s) x))
+        ∙ by_module 𝕜 (reify vectors) tt
+
+    -- Product rule for Lie Brackets: given two vector fields `V W : E → E` and a function
+    -- `f : E → 𝕜`, we have [f • V, W] = - (df W) • V + f • [V, W]
+    pub lie_bracket-smul_left :
+        {V W : E → E} {x : E} {f : E → 𝕜} (hf : DifferentiableAt 𝕜 f x)
+        (hV : DifferentiableAt 𝕜 V x)
+        → lie_bracket 𝕜 (λ y. f y • V y) W x
+          ≡ - ⟦ fderiv 𝕜 f x ⟧ (W x) • V x + f x • lie_bracket 𝕜 V W x
+    lie_bracket-smul_left hf hV =
+        rw (lie_bracket-swap, lie_bracket-smul_right hf hV, lie_bracket-swap)
+          (by_module 𝕜 (reify vectors) tt)
+
+    pub lie_bracket_within-add_left :
+        {V W V₁ : E → E} {s : Set E} {x : E} (hV : DifferentiableWithinAt 𝕜 V s x)
+        (hV₁ : DifferentiableWithinAt 𝕜 V₁ s x) (hs : UniqueDiffWithinAt 𝕜 s x)
+        → lie_bracket_within 𝕜 (V + V₁) W s x
+          ≡ lie_bracket_within 𝕜 V W s x + lie_bracket_within 𝕜 V₁ W s x
+    unfolding lie_bracket_within
+    lie_bracket_within-add_left hV hV₁ hs =
+        rw (fderiv_within-add hs hV hV₁, add_apply, map-add) (by_abel (reify vectors) tt)
+
+    pub lie_bracket-add_left :
+        {V W V₁ : E → E} {x : E} (hV : DifferentiableAt 𝕜 V x) (hV₁ : DifferentiableAt 𝕜 V₁ x)
+        → lie_bracket 𝕜 (V + V₁) W x ≡ lie_bracket 𝕜 V W x + lie_bracket 𝕜 V₁ W x
+    unfolding lie_bracket
+    lie_bracket-add_left hV hV₁ =
+        rw (fderiv-add hV hV₁, add_apply, map-add) (by_abel (reify vectors) tt)
+
+    -- We have [0, W] = 0 for all vector fields `W`: this depends on the junk value 0 if `W` is not
+    -- differentiable. Version within a set.
+    pub lie_bracket_within-zero_left : {W : E → E} {s : Set E} → lie_bracket_within 𝕜 𝟘 W s ≡ 𝟘
+    unfolding lie_bracket_within
+    lie_bracket_within-zero_left = simp (fderiv_within-zero, zero_apply, map-zero, sub_self {G = E})
+
+    -- We have [W, 0] = 0 for all vector fields `W`: this depends on the junk value 0 if `W` is not
+    -- differentiable. Version within a set.
+    pub lie_bracket_within-zero_right : {W : E → E} {s : Set E} → lie_bracket_within 𝕜 W 𝟘 s ≡ 𝟘
+    unfolding lie_bracket_within
+    lie_bracket_within-zero_right =
+        simp (fderiv_within-zero, zero_apply, map-zero, sub_self {G = E})
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+    -- We have [0, W] = 0 for all vector fields `W`: this depends on the junk value 0 if `W` is not
+    -- differentiable.
+    pub lie_bracket-zero_left : {W : E → E} → lie_bracket 𝕜 𝟘 W ≡ 𝟘
+    lie_bracket-zero_left = rw (← lie_bracket_within-univ, lie_bracket_within-zero_left)
+
+    -- We have [W, 0] = 0 for all vector fields `W`: this depends on the junk value 0 if `W` is not
+    -- differentiable.
+    pub lie_bracket-zero_right : {W : E → E} → lie_bracket 𝕜 W 𝟘 ≡ 𝟘
+    lie_bracket-zero_right = rw (← lie_bracket_within-univ, lie_bracket_within-zero_right)
+
+    pub lie_bracket_within-add_right :
+        {V W W₁ : E → E} {s : Set E} {x : E} (hW : DifferentiableWithinAt 𝕜 W s x)
+        (hW₁ : DifferentiableWithinAt 𝕜 W₁ s x) (hs : UniqueDiffWithinAt 𝕜 s x)
+        → lie_bracket_within 𝕜 V (W + W₁) s x
+          ≡ lie_bracket_within 𝕜 V W s x + lie_bracket_within 𝕜 V W₁ s x
+    unfolding lie_bracket_within
+    lie_bracket_within-add_right hW hW₁ hs =
+        rw (fderiv_within-add hs hW hW₁, add_apply, map-add) (by_abel (reify vectors) tt)
+
+    pub lie_bracket-add_right :
+        {V W W₁ : E → E} {x : E} (hW : DifferentiableAt 𝕜 W x) (hW₁ : DifferentiableAt 𝕜 W₁ x)
+        → lie_bracket 𝕜 V (W + W₁) x ≡ lie_bracket 𝕜 V W x + lie_bracket 𝕜 V W₁ x
+    unfolding lie_bracket
+    lie_bracket-add_right hW hW₁ =
+        rw (fderiv-add hW hW₁, add_apply, map-add) (by_abel (reify vectors) tt)
+
+    -- The differentiation operator along [W, V] is the commutator of the differentiation operators
+    -- along `W` and `V`.
+    pub fderiv_within_apply_lie_bracket_of_IsSymmSndFDerivWithinAt {μ} :
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+        {V W : E → E} {s : Set E} {x : E} {f : E → F} (hf : ContDiffWithinAt 𝕜 (# 2) f s x)
+        (hsymm : IsSymmSndFDerivWithinAt 𝕜 f s x) (hs : UniqueDiffOn 𝕜 s) (hxs : x ∈ s)
+        (hW : DifferentiableWithinAt 𝕜 W s x) (hV : DifferentiableWithinAt 𝕜 V s x)
+        → ⟦ fderiv_within 𝕜 f s x ⟧ (lie_bracket_within 𝕜 V W s x)
+          ≡ ⟦ fderiv_within 𝕜 (λ x. ⟦ fderiv_within 𝕜 f s x ⟧ (W x)) s x ⟧ (V x)
+            - ⟦ fderiv_within 𝕜 (λ x. ⟦ fderiv_within 𝕜 f s x ⟧ (V x)) s x ⟧ (W x)
+    unfolding ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.flip
+        ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe ENat LinearMap.flip
+        LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ Option.map₂ lie_bracket_within
+        WithTop.map₂ WithTop.some
+    fderiv_within_apply_lie_bracket_of_IsSymmSndFDerivWithinAt {V} {W} {s} {x} {f} hf hsymm hs hxs
+          hW hV =
+        let H₀ : DifferentiableWithinAt 𝕜 (fderiv_within 𝕜 f s) s x =
+          ContDiffWithinAt.differentiable_within_at
+            (ContDiffWithinAt.fderiv_within_right hf hs (le_refl _) hxs)
+            (one-ne-zero ⦃h = NeZero.char_zero_one⦄) in
+        let H₁ : UniqueDiffWithinAt 𝕜 s x = UniqueDiffOn.unfold hs x hxs in
+        map-sub (fderiv_within 𝕜 f s x) (⟦ fderiv_within 𝕜 W s x ⟧ (V x))
+          (⟦ fderiv_within 𝕜 V s x ⟧ (W x))
+        ∙ sym (
+            ap₂ ◌-◌
+              (ap (λ L. ⟦ L ⟧ (V x)) (fderiv_within-clm_apply H₁ H₀ hW)
+                ∙ add_apply (fderiv_within 𝕜 f s x ∘L fderiv_within 𝕜 W s x)
+                    (⟦ ContinuousLinearMap.flip (fderiv_within 𝕜 (fderiv_within 𝕜 f s) s x) ⟧ (W x))
+                    (V x))
+              (ap (λ L. ⟦ L ⟧ (W x)) (fderiv_within-clm_apply H₁ H₀ hV)
+                ∙ add_apply (fderiv_within 𝕜 f s x ∘L fderiv_within 𝕜 V s x)
+                    (⟦ ContinuousLinearMap.flip (fderiv_within 𝕜 (fderiv_within 𝕜 f s) s x) ⟧ (V x))
+                    (W x))
+            ∙ ap
+                (λ z.
+                  ⟦ fderiv_within 𝕜 f s x ⟧ (⟦ fderiv_within 𝕜 W s x ⟧ (V x))
+                  + z
+                  - (⟦ fderiv_within 𝕜 f s x ⟧ (⟦ fderiv_within 𝕜 V s x ⟧ (W x))
+                      + ⟦ ⟦ fderiv_within 𝕜 (fderiv_within 𝕜 f s) s x ⟧ (W x) ⟧ (V x)))
+                (IsSymmSndFDerivWithinAt.unfold hsymm (V x) (W x))
+            ∙ add-sub-add_right_eq-sub _ _ _)
+
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V W : E → E} where
+    -- The differentiation operator along [W, V] is the commutator of the differentiation operators
+    -- along `W` and `V`.
+    pub fderiv_apply_lie_bracket_of_IsSymmSndFDerivAt :
+        {x : E} {f : E → F} (hf : ContDiffAt 𝕜 (# 2) f x) (hsymm : IsSymmSndFDerivAt 𝕜 f x)
+        (hW : DifferentiableAt 𝕜 W x) (hV : DifferentiableAt 𝕜 V x)
+        → ⟦ fderiv 𝕜 f x ⟧ (lie_bracket 𝕜 V W x)
+          ≡ ⟦ fderiv 𝕜 (λ x. ⟦ fderiv 𝕜 f x ⟧ (W x)) x ⟧ (V x)
+            - ⟦ fderiv 𝕜 (λ x. ⟦ fderiv 𝕜 f x ⟧ (V x)) x ⟧ (W x)
+    fderiv_apply_lie_bracket_of_IsSymmSndFDerivAt {x} hf hsymm hW hV =
+        let r =
+          fderiv_within_apply_lie_bracket_of_IsSymmSndFDerivWithinAt (ContDiffWithinAt.univ.1 hf)
+            (IsSymmSndFDerivWithinAt.univ.1 hsymm) UniqueDiffOn.univ (Set.mem-univ x)
+            (DifferentiableWithinAt.univ.1 hW) (DifferentiableWithinAt.univ.1 hV) in
+        simp (fderiv_within-univ, lie_bracket_within-univ) at r
+
+    -- The differentiation operator along [W, V] is the commutator of the differentiation operators
+    -- along `W` and `V`.
+    pub fderiv_within_apply_lie_bracket :
+        {s : Set E} {x : E} {f : E → F} {n : WithTop ℕ∞} (hf : ContDiffWithinAt 𝕜 n f s x)
+        (hn : min_smoothness 𝕜 (# 2) ≤ n) (hs : UniqueDiffOn 𝕜 s) (hxs' : x ∈ closure (interior s))
+        (hxs : x ∈ s) (hW : DifferentiableWithinAt 𝕜 W s x) (hV : DifferentiableWithinAt 𝕜 V s x)
+        → ⟦ fderiv_within 𝕜 f s x ⟧ (lie_bracket_within 𝕜 V W s x)
+          ≡ ⟦ fderiv_within 𝕜 (λ x. ⟦ fderiv_within 𝕜 f s x ⟧ (W x)) s x ⟧ (V x)
+            - ⟦ fderiv_within 𝕜 (λ x. ⟦ fderiv_within 𝕜 f s x ⟧ (V x)) s x ⟧ (W x)
+    fderiv_within_apply_lie_bracket hf hn hs hxs' hxs hW hV =
+        fderiv_within_apply_lie_bracket_of_IsSymmSndFDerivWithinAt
+          (ContDiffWithinAt.of_le hf (le_trans le-min_smoothness hn))
+          (ContDiffWithinAt.is_symm_snd_fderiv_within_at hf hn hs hxs' hxs) hs hxs hW hV
+
+  -- The differentiation operator along [W, V] is the commutator of the differentiation operators
+  -- along `W` and `V`.
+  pub fderiv_apply_lie_bracket {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V W : E → E} {x : E} {f : E → F}
+      {n : WithTop ℕ∞} (hf : ContDiffAt 𝕜 n f x) (hn : min_smoothness 𝕜 (# 2) ≤ n)
+      (hW : DifferentiableAt 𝕜 W x) (hV : DifferentiableAt 𝕜 V x)
+      → ⟦ fderiv 𝕜 f x ⟧ (lie_bracket 𝕜 V W x)
+        ≡ ⟦ fderiv 𝕜 (λ x. ⟦ fderiv 𝕜 f x ⟧ (W x)) x ⟧ (V x)
+          - ⟦ fderiv 𝕜 (λ x. ⟦ fderiv 𝕜 f x ⟧ (V x)) x ⟧ (W x)
+  fderiv_apply_lie_bracket hf hn hW hV =
+      fderiv_apply_lie_bracket_of_IsSymmSndFDerivAt
+        (ContDiffAt.of_le hf (le_trans le-min_smoothness hn))
+        (ContDiffAt.is_symm_snd_fderiv_at hf hn) hW hV
+
+pub mod ContDiffWithinAt where
+  pub lie_bracket_within-vector_field {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {s : Set E} {x : E}
+      {m n : WithTop ℕ∞} (hV : ContDiffWithinAt 𝕜 n V s x) (hW : ContDiffWithinAt 𝕜 n W s x)
+      (hs : UniqueDiffOn 𝕜 s) (hmn : m + 𝟙 ≤ n) (hx : x ∈ s)
+      → ContDiffWithinAt 𝕜 m (VectorField.lie_bracket_within 𝕜 V W s) s x
+  unfolding VectorField.lie_bracket_within
+  lie_bracket_within-vector_field hV hW hs hmn hx =
+      sub (clm_apply (fderiv_within_right hW hs hmn hx) (of_le hV (le_trans le_self_add hmn)))
+        (clm_apply (fderiv_within_right hV hs hmn hx) (of_le hW (le_trans le_self_add hmn)))
+
+pub mod ContDiffAt where
+  pub lie_bracket-vector_field {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {x : E} {m n : WithTop ℕ∞}
+      (hV : ContDiffAt 𝕜 n V x) (hW : ContDiffAt 𝕜 n W x) (hmn : m + 𝟙 ≤ n)
+      → ContDiffAt 𝕜 m (VectorField.lie_bracket 𝕜 V W) x
+  lie_bracket-vector_field {x} hV hW hmn = rw (← VectorField.lie_bracket_within-univ) (
+      ContDiffWithinAt.univ.0 (
+        ContDiffWithinAt.lie_bracket_within-vector_field (ContDiffWithinAt.univ.1 hV)
+          (ContDiffWithinAt.univ.1 hW) UniqueDiffOn.univ hmn (Set.mem-univ x)))
+
+pub mod ContDiffOn where
+  pub lie_bracket_within-vector_field {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {s : Set E}
+      {m n : WithTop ℕ∞} (hV : ContDiffOn 𝕜 n V s) (hW : ContDiffOn 𝕜 n W s) (hs : UniqueDiffOn 𝕜 s)
+      (hmn : m + 𝟙 ≤ n)
+      → ContDiffOn 𝕜 m (VectorField.lie_bracket_within 𝕜 V W s) s
+  lie_bracket_within-vector_field hV hW hs hmn = fold λ x hx.
+      ContDiffWithinAt.lie_bracket_within-vector_field (ContDiffOn.unfold hV x hx)
+        (ContDiffOn.unfold hW x hx) hs hmn hx
+
+pub mod ContDiff where
+  pub lie_bracket-vector_field {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {m n : WithTop ℕ∞}
+      (hV : ContDiff 𝕜 n V) (hW : ContDiff 𝕜 n W) (hmn : m + 𝟙 ≤ n)
+      → ContDiff 𝕜 m (VectorField.lie_bracket 𝕜 V W)
+  lie_bracket-vector_field hV hW hmn =
+      iff_ContDiffAt.1
+        λ _. ContDiffAt.lie_bracket-vector_field (cont_diff_at hV) (cont_diff_at hW) hmn
+
+pub mod VectorField where
+  pub lie_bracket_within_of_mem-nhds_within {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {s t : Set E} {x : E}
+      (st : t ∈ 𝓝⟨ s ⟩ x) (hs : UniqueDiffWithinAt 𝕜 s x) (hV : DifferentiableWithinAt 𝕜 V t x)
+      (hW : DifferentiableWithinAt 𝕜 W t x)
+      → lie_bracket_within 𝕜 V W s x ≡ lie_bracket_within 𝕜 V W t x
+  unfolding lie_bracket_within
+  lie_bracket_within_of_mem-nhds_within st hs hV hW =
+      rw (fderiv_within_of_mem-nhds_within st hs hV, fderiv_within_of_mem-nhds_within st hs hW)
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {s t : Set E}
+      {x : E} where
+    pub lie_bracket_within-subset :
+        (st : s ⊆ t) (ht : UniqueDiffWithinAt 𝕜 s x) (hV : DifferentiableWithinAt 𝕜 V t x)
+        (hW : DifferentiableWithinAt 𝕜 W t x)
+        → lie_bracket_within 𝕜 V W s x ≡ lie_bracket_within 𝕜 V W t x
+    unfolding ◌≤ᵖ◌
+    lie_bracket_within-subset st ht hV hW =
+        lie_bracket_within_of_mem-nhds_within
+          (dec (nhds_within_mono x st ⬝ t ⬝ self_mem-nhds_within)) ht hV hW
+
+    pub lie_bracket_within-inter :
+        (ht : t ∈ 𝓝 x) → lie_bracket_within 𝕜 V W (s ∩ t) x ≡ lie_bracket_within 𝕜 V W s x
+    unfolding lie_bracket_within
+    lie_bracket_within-inter ht = rw (fderiv_within-inter ht, fderiv_within-inter ht)
+
+  pub lie_bracket_within_of_mem-nhds {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {s : Set E} {x : E}
+      (h : s ∈ 𝓝 x)
+      → lie_bracket_within 𝕜 V W s x ≡ lie_bracket 𝕜 V W x
+  lie_bracket_within_of_mem-nhds {s} h =
+      rw (← lie_bracket_within-univ, ← Set.univ-inter s, lie_bracket_within-inter h)
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E}
+      {s : Set E} where
+    pub lie_bracket_within_of_IsOpen :
+        {x : E} (hs : IsOpen s) (hx : x ∈ s) → lie_bracket_within 𝕜 V W s x ≡ lie_bracket 𝕜 V W x
+    lie_bracket_within_of_IsOpen hs hx = search (lie_bracket_within_of_mem-nhds, IsOpen.mem-nhds)
+
+    pub lie_bracket_within-eq-lie_bracket :
+        {x : E} (hs : UniqueDiffWithinAt 𝕜 s x) (hV : DifferentiableAt 𝕜 V x)
+        (hW : DifferentiableAt 𝕜 W x)
+        → lie_bracket_within 𝕜 V W s x ≡ lie_bracket 𝕜 V W x
+    unfolding lie_bracket lie_bracket_within
+    lie_bracket_within-eq-lie_bracket hs hV hW =
+        rw (fderiv_within-eq-fderiv hs hV, fderiv_within-eq-fderiv hs hW)
+
+    -- Variant of `VectorField.lie_bracket_within_congr_Set` where one requires the sets to coincide
+    -- only in the complement of a point.
+    pub lie_bracket_within_congr_Set' : {t : Set E} {x : E} (y : E) (h : s =ᶠˢ⟨ 𝓝⟨ ｛ y ｝ˢ ᶜ ⟩ x ⟩ t)
+        → lie_bracket_within 𝕜 V W s x ≡ lie_bracket_within 𝕜 V W t x
+    unfolding lie_bracket_within
+    lie_bracket_within_congr_Set' y h =
+        rw (fderiv_within_congr_Set' y h, fderiv_within_congr_Set' y h)
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {s t : Set E}
+      {x : E} where
+    pub lie_bracket_within_congr_Set :
+        (h : s =ᶠˢ⟨ 𝓝 x ⟩ t) → lie_bracket_within 𝕜 V W s x ≡ lie_bracket_within 𝕜 V W t x
+    unfolding nhds_within
+    lie_bracket_within_congr_Set h =
+        lie_bracket_within_congr_Set' x (Filter.EventuallyEqSet.Filter-mono h inf-le_left)
+
+    -- Variant of `VectorField.lie_bracket_within_eventually_congr_Set` where one requires the sets
+    -- to coincide only in the complement of a point.
+    pub lie_bracket_within_eventually_congr_Set' : (y : E) (h : s =ᶠˢ⟨ 𝓝⟨ ｛ y ｝ˢ ᶜ ⟩ x ⟩ t)
+        → lie_bracket_within 𝕜 V W s =ᶠ⟨ 𝓝 x ⟩ lie_bracket_within 𝕜 V W t
+    unfolding EventuallyEqᵖ Filter.EventuallyEqSetᵖ
+    lie_bracket_within_eventually_congr_Set' y h =
+        Eventually.mono (Eventually.nhds-nhds_within.1 h)
+          λ z hz. in_eq (lie_bracket_within_congr_Set' y hz)
+
+  pub lie_bracket_within_eventually_congr_Set {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W : E → E} {s t : Set E} {x : E}
+      (h : s =ᶠˢ⟨ 𝓝 x ⟩ t)
+      → lie_bracket_within 𝕜 V W s =ᶠ⟨ 𝓝 x ⟩ lie_bracket_within 𝕜 V W t
+  unfolding nhds_within
+  lie_bracket_within_eventually_congr_Set {x} h =
+      lie_bracket_within_eventually_congr_Set' x (Filter.EventuallyEqSet.Filter-mono h inf-le_left)
+
+pub mod DifferentiableWithinAt where
+  pub lie_bracket_within_congr_mono {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W V₁ W₁ : E → E} {s t : Set E} {x : E}
+      (hV : DifferentiableWithinAt 𝕜 V s x) (hVs : EqOn V₁ V t) (hVx : V₁ x ≡ V x)
+      (hW : DifferentiableWithinAt 𝕜 W s x) (hWs : EqOn W₁ W t) (hWx : W₁ x ≡ W x)
+      (hxt : UniqueDiffWithinAt 𝕜 t x) (h₁ : t ⊆ s)
+      → VectorField.lie_bracket_within 𝕜 V₁ W₁ t x ≡ VectorField.lie_bracket_within 𝕜 V W s x
+  unfolding VectorField.lie_bracket_within
+  lie_bracket_within_congr_mono hV hVs hVx hW hWs hWx hxt h₁ =
+      rw (fderiv_within_congr_mono hV hVs hVx hxt h₁, fderiv_within_congr_mono hW hWs hWx hxt h₁,
+        hVx, hWx)
+
+pub mod EventuallyEq where
+  pub lie_bracket_within-vector_field-eq {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W V₁ W₁ : E → E} {s : Set E} {x : E}
+      (hV : V₁ =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ V) (hxV : V₁ x ≡ V x) (hW : W₁ =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ W) (hxW : W₁ x ≡ W x)
+      → VectorField.lie_bracket_within 𝕜 V₁ W₁ s x ≡ VectorField.lie_bracket_within 𝕜 V W s x
+  unfolding VectorField.lie_bracket_within
+  lie_bracket_within-vector_field-eq hV hxV hW hxW =
+      rw (fderiv_within-eq hV hxV, fderiv_within-eq hW hxW, hxV, hxW)
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W V₁ W₁ : E → E}
+      {s : Set E} where
+    pub lie_bracket_within-vector_field-eq_of_mem :
+        {x : E} (hV : V₁ =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ V) (hW : W₁ =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ W) (hx : x ∈ s)
+        → VectorField.lie_bracket_within 𝕜 V₁ W₁ s x ≡ VectorField.lie_bracket_within 𝕜 V W s x
+    unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+    lie_bracket_within-vector_field-eq_of_mem hV hW hx =
+        lie_bracket_within-vector_field-eq hV (out_eq (mem_of_mem-nhds_within hx hV)) hW
+          (out_eq (mem_of_mem-nhds_within hx hW))
+
+    -- If vector fields coincide on a neighborhood of a point within a set, then the Lie brackets
+    -- also coincide on a neighborhood of this point within this set. Version where one considers
+    -- the Lie bracket within a subset.
+    pub lie_bracket_within-vector_field' :
+        {t : Set E} {x : E} (hV : V₁ =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ V) (hW : W₁ =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ W) (ht : t ⊆ s)
+        → VectorField.lie_bracket_within 𝕜 V₁ W₁ t
+          =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ VectorField.lie_bracket_within 𝕜 V W t
+    unfolding EventuallyEqᵖ VectorField.lie_bracket_within
+    lie_bracket_within-vector_field' hV hW ht = Eventually.mp hW (
+        Eventually.mp hV (
+          Eventually.mp (fderiv_within' {𝕜 = 𝕜} hW ht) (
+            Eventually.mono (fderiv_within' {𝕜 = 𝕜} hV ht) λ _ hV'.
+              in_all₃ λ hW' hV hW. in_eq (simp (out_eq hW', out_eq hV, out_eq hV', out_eq hW)))))
+
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W V₁ W₁ : E → E}
+      {s : Set E} {x : E} where
+    pub lie_bracket_within-vector_field : (hV : V₁ =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ V) (hW : W₁ =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ W)
+        → VectorField.lie_bracket_within 𝕜 V₁ W₁ s
+          =ᶠ⟨ 𝓝⟨ s ⟩ x ⟩ VectorField.lie_bracket_within 𝕜 V W s
+    lie_bracket_within-vector_field hV hW = lie_bracket_within-vector_field' hV hW Set.Subset.rfl
+
+    pub lie_bracket_within-vector_field-eq_of_insert :
+        (hV : V₁ =ᶠ⟨ 𝓝⟨ insert x s ⟩ x ⟩ V) (hW : W₁ =ᶠ⟨ 𝓝⟨ insert x s ⟩ x ⟩ W)
+        → VectorField.lie_bracket_within 𝕜 V₁ W₁ s x ≡ VectorField.lie_bracket_within 𝕜 V W s x
+    unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+    lie_bracket_within-vector_field-eq_of_insert hV hW = dec (
+        mem_of_mem-nhds_within (Set.mem-insert x s)
+          (lie_bracket_within-vector_field' hV hW (Set.subset-insert x s)))
+
+    pub lie_bracket_within-vector_field-eq-nhds : (hV : V₁ =ᶠ⟨ 𝓝 x ⟩ V) (hW : W₁ =ᶠ⟨ 𝓝 x ⟩ W)
+        → VectorField.lie_bracket_within 𝕜 V₁ W₁ s x ≡ VectorField.lie_bracket_within 𝕜 V W s x
+    unfolding EventuallyEqᵖ
+    lie_bracket_within-vector_field-eq-nhds hV hW =
+        lie_bracket_within-vector_field-eq (Filter-mono hV nhds_within-le-nhds)
+          (dec (Eventually.self_of_nhds hV)) (Filter-mono hW nhds_within-le-nhds)
+          (dec (Eventually.self_of_nhds hW))
+
+pub mod VectorField where
+  pub lie_bracket_within_congr {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W V₁ W₁ : E → E} {s : Set E} {x : E}
+      (hV : EqOn V₁ V s) (hVx : V₁ x ≡ V x) (hW : EqOn W₁ W s) (hWx : W₁ x ≡ W x)
+      → lie_bracket_within 𝕜 V₁ W₁ s x ≡ lie_bracket_within 𝕜 V W s x
+  unfolding nhds_within
+  lie_bracket_within_congr hV hVx hW hWx =
+      EventuallyEq.lie_bracket_within-vector_field-eq
+        (EventuallyEq.Filter-mono (EqOn.eventually_eq hV) inf-le_right) hVx
+        (EventuallyEq.Filter-mono (EqOn.eventually_eq hW) inf-le_right) hWx
+
+  -- Version of `lie_bracket_within_congr` in which one assumes that the point belongs to
+  -- the given set.
+  pub lie_bracket_within_congr' {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {V W V₁ W₁ : E → E} {s : Set E} {x : E}
+      (hV : EqOn V₁ V s) (hW : EqOn W₁ W s) (hx : x ∈ s)
+      → lie_bracket_within 𝕜 V₁ W₁ s x ≡ lie_bracket_within 𝕜 V W s x
+  lie_bracket_within_congr' {x} hV hW hx =
+      lie_bracket_within_congr hV (EqOn.unfold hV x hx) hW (EqOn.unfold hW x hx)
+
+pub mod EventuallyEq where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+    pub lie_bracket-vector_field-eq :
+        {V W V₁ W₁ : E → E} {x : E} (hV : V₁ =ᶠ⟨ 𝓝 x ⟩ V) (hW : W₁ =ᶠ⟨ 𝓝 x ⟩ W)
+        → VectorField.lie_bracket 𝕜 V₁ W₁ x ≡ VectorField.lie_bracket 𝕜 V W x
+    lie_bracket-vector_field-eq hV hW =
+        rw (← VectorField.lie_bracket_within-univ, ← VectorField.lie_bracket_within-univ)
+          (lie_bracket_within-vector_field-eq-nhds hV hW)
+
+    pub lie_bracket-vector_field :
+        {V W V₁ W₁ : E → E} {x : E} (hV : V₁ =ᶠ⟨ 𝓝 x ⟩ V) (hW : W₁ =ᶠ⟨ 𝓝 x ⟩ W)
+        → VectorField.lie_bracket 𝕜 V₁ W₁ =ᶠ⟨ 𝓝 x ⟩ VectorField.lie_bracket 𝕜 V W
+    unfolding EventuallyEqᵖ
+    lie_bracket-vector_field hV hW = Eventually.mp (EventuallyEq-nhds hW) (
+        Eventually.mono (EventuallyEq-nhds hV)
+          λ _ hVy. in_all λ hWy. in_eq (lie_bracket-vector_field-eq hVy hWy))
+
+pub mod VectorField where
+  -- The Lie bracket of vector fields in vector spaces satisfies the Leibniz identity [U, [V, W]] =
+  -- [[U, V], W] + [V, [U, W]].
+  pub leibniz_identity_lie_bracket_within_of_IsSymmSndFDerivWithinAt {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {U V W : E → E} {s : Set E} {x : E}
+      (hs : UniqueDiffOn 𝕜 s) (hx : x ∈ s) (hU : ContDiffWithinAt 𝕜 (# 2) U s x)
+      (hV : ContDiffWithinAt 𝕜 (# 2) V s x) (hW : ContDiffWithinAt 𝕜 (# 2) W s x)
+      (h'U : IsSymmSndFDerivWithinAt 𝕜 U s x) (h'V : IsSymmSndFDerivWithinAt 𝕜 V s x)
+      (h'W : IsSymmSndFDerivWithinAt 𝕜 W s x)
+      → lie_bracket_within 𝕜 U (lie_bracket_within 𝕜 V W s) s x
+        ≡ lie_bracket_within 𝕜 (lie_bracket_within 𝕜 U V s) W s x
+          + lie_bracket_within 𝕜 V (lie_bracket_within 𝕜 U W s) s x
+  unfolding lie_bracket_within
+  leibniz_identity_lie_bracket_within_of_IsSymmSndFDerivWithinAt {𝕜} {E} {U} {V} {W} {s} {x} hs hx
+        hU hV hW h'U h'V h'W =
+      ap₂ ◌-◌ (d1 V W hV hW (U x)) (
+        ms (fderiv_within 𝕜 U s x) (⟦ fderiv_within 𝕜 W s x ⟧ (V x))
+          (⟦ fderiv_within 𝕜 V s x ⟧ (W x)))
+      ∙ alg (IsSymmSndFDerivWithinAt.eq h'W (V x) (U x))
+          (IsSymmSndFDerivWithinAt.eq h'V (W x) (U x)) (IsSymmSndFDerivWithinAt.eq h'U (V x) (W x))
+      ∙ sym (
+          ap₂ ◌+◌
+            (ap₂ ◌-◌
+              (ms (fderiv_within 𝕜 W s x) (⟦ fderiv_within 𝕜 V s x ⟧ (U x))
+                (⟦ fderiv_within 𝕜 U s x ⟧ (V x)))
+              (d1 U V hU hV (W x)))
+            (ap₂ ◌-◌ (d1 U W hU hW (V x)) (
+              ms (fderiv_within 𝕜 V s x) (⟦ fderiv_within 𝕜 W s x ⟧ (U x))
+                (⟦ fderiv_within 𝕜 U s x ⟧ (W x)))))
     where
-      ab : (a b c d : G) → - (a - b - (c - d)) + - (c - d) ≡ - a + b
-      ab a b c d = by_abel (reify vectors) tt
+      u : UniqueDiffWithinAt 𝕜 s x
+      u = UniqueDiffOn.unfold hs x hx
 
-      A :
-          TendstoUniformlyOnFilter
-            (λ (n : ι × ι) (z : E). f n.0 z - f n.1 z - (f n.0 x - f n.1 x))
-            𝟘
-            (l ×ᶠ l)
-            (𝓝 x)
-      A = Metric.TendstoUniformlyOnFilter-iff.1 λ ε hε.
-          obtain
-            (Eventually.prod_iff.0 (
-              Eventually.and
-                (Metric.TendstoUniformlyOnFilter-iff.0
-                  (SeminormedAddGroup.UniformCauchySeqOnFilter-iff_TendstoUniformlyOnFilter-zero.0
-                    hf')
-                  ε hε)
-                (Eventually.diag_of_prod_right (
-                  Tendsto.eventually (Tendsto.swap4-prod {f = l} {g = l} {h = 𝓝 x} {k = 𝓝 x})
-                    (Eventually.prod-mk hf hf)))))
-            λ pa h1. obtain h1.1 λ pb h2.
-              let hb = Metric.nhds-basis-ball {x = x} in
-              obtain ((Filter.HasBasis.Eventually-iff hb).0 h2.0) λ R hR.
-                let r = min 𝟙 R in
-                let hr : 𝟘 < r = lt-min_iff.1 (zero-lt-one ⦃h = NeZero.char_zero_one⦄, hR.0) in
-                Eventually.prod_iff.1 (
-                  ∣ (pa, (h1.0,
-                    ∣ (λ y. y ∈ᵖ ball x r, (Eventually.mem-Set.1 (Filter.HasBasis.mem_of_mem hb hr),
-                      λ n hn y hy.
-                        let e = λ (z : E) (hz : z ∈ ball x r). h2.1 n hn z (
-                          hR.1 z (
-                            Metric.mem-ball.1
-                              (lt_of_lt_of_le (Metric.mem-ball.0 hz) (min-le_right 𝟙 R)))) in
-                        let instance r𝕜 = IsRcLikeNormedField.rclike 𝕜 in
-                        let instance nE = NormedSpace.restrict_scalars ℝ 𝕜 E in
-                        let h : ‖ f n.0 y - f n.1 y - (f n.0 x - f n.1 x) ‖ < ε =
-                          lt_of_le_of_lt
-                            (Convex.norm-image-sub-le_of_norm-has_fderiv_within-le
-                              {f = λ z. f n.0 z - f n.1 z} {f' = λ z. f' n.0 z - f' n.1 z}
-                              (λ z hz.
-                                HasFDerivAt.has_fderiv_within_at
-                                  (HasFDerivAt.sub ((e z hz ⬝₁) ⬝₀) ((e z hz ⬝₁) ⬝₁)))
-                              (λ z hz.
-                                le_of_lt
-                                  let h0 : dist 𝟘 (- f' n.0 z + f' n.1 z) < ε = e z hz ⬝₀ in
-                                    rw (dist-zero_left (- f' n.0 z + f' n.1 z),
-                                        norm-neg-add (f' n.0 z) (f' n.1 z))
-                                      at h0)
-                              (Convex.ball x r) (Metric.mem-ball_self hr) hy)
-                            ((mul-lt_iff_lt-one_right (Gt.gt-lt hε)).1 (
-                              lt_of_lt_of_le (rw (dist-eq-norm y x) at (Metric.mem-ball.0 hy))
-                                (min-le_left 𝟙 R))) in
-                        rw (← dist-zero_left (f n.0 y - f n.1 y - (f n.0 x - f n.1 x))) at
-                          h)) ∣₁)) ∣₁)
+      le12 : 𝟙 + 𝟙 ≤ #⟨ WithTop ℕ∞ ⟩ 2
+      le12 = rw one-add-one-eq-two le_rfl
 
-      B : TendstoUniformlyOnFilter (λ (n : ι × ι) (z : E). f n.0 x - f n.1 x) 𝟘 (l ×ᶠ l) (𝓝 x)
-      B = Metric.TendstoUniformlyOnFilter-iff.1 λ ε hε.
-          obtain ((Metric.Cauchy-iff.0 hfg).1 ε hε) λ t htt.
-            let ht₁ : ∀ᶠ l (λ n. f n x ∈ᵖ t) = unfold Eventuallyᵖ Filter.map Set ◌∈ᵖ◌ in htt.0 in
-            Eventually.prod_iff.1 (
-              ∣ (λ n. f n.0 x ∈ᵖ t ∧ᵖ f n.1 x ∈ᵖ t, (Eventually.prod-mk ht₁ ht₁,
-                ∣ (λ _. ⊤ᵖ, (Eventually.true _,
-                  λ n hn y _.
-                    let h : dist (f n.0 x) (f n.1 x) < ε =
-                      htt.1 (f n.0 x) (hn ⬝₀) (f n.1 x) (hn ⬝₁) in
-                    rw (dist-eq-norm (f n.0 x) (f n.1 x), ← dist-zero_left (f n.0 x - f n.1 x)) at
-                      h)) ∣₁)) ∣₁)
+      ms : (f : E →L⟨ 𝕜 ⟩ E) (a b : E) → ⟦ f ⟧ (a - b) ≡ ⟦ f ⟧ a - ⟦ f ⟧ b
+      ms f a b = map-sub f a b
 
-pub mod UniformCauchySeqOn where
-  -- A variant of the second fundamental theorem of calculus (FTC-2): If a sequence of functions
-  -- between real or complex normed spaces are differentiable on a ball centered at `x`, they
-  -- form a Cauchy sequence _at_ `x`, and their derivatives are Cauchy uniformly on the ball, then
-  -- the functions form a uniform Cauchy sequence on the ball.
-  --
-  -- NOTE: The fact that we work on a ball is typically all that is necessary to work with power
-  -- series and Dirichlet series (our primary use case). However, this can be generalized by
-  -- replacing the ball with any connected, bounded, open set and replacing uniform convergence with
-  -- local uniform convergence. See `Cauchy.map_of_UniformCauchySeqOn-fderiv`.
-  pub ball_of_fderiv {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ {l : Filter ι} {f : ι → E → G} {f' : ι → E → E →L⟨ 𝕜 ⟩ G} {x : E}
-      {r : ℝ} (hf' : UniformCauchySeqOn f' l (ball x r))
-      (hf : (n : ι) (y : E) → y ∈ ball x r → HasFDerivAt (f n) (f' n y) y)
-      (hfg : Cauchy (Filter.map (λ n. f n x) l))
-      → UniformCauchySeqOn f l (ball x r)
-  unfolding Eventuallyᵖ ◌∈ᵖ◌
-  ball_of_fderiv {ι} {E} {𝕜} {G} {l} {f} {f'} {x} {r} hf' hf hfg =
-      SeminormedAddGroup.UniformCauchySeqOn-iff_TendstoUniformlyOn-zero.1 (
-        TendstoUniformlyOn.congr
-          (subst
-            (λ t.
-              TendstoUniformlyOn
-                (- (λ (n : ι × ι) (z : E). f n.0 z - f n.1 z - (f n.0 x - f n.1 x))
-                  + - λ (n : ι × ι) (z : E). f n.0 x - f n.1 x)
-                t (l ×ᶠ l) (ball x r))
-            (ap (λ (t : E → G). t + t) neg-zero ∙ add-zero 𝟘)
-            (TendstoUniformlyOn.add (TendstoUniformlyOn.neg A) (TendstoUniformlyOn.neg C)))
-          (Filter.univ-mem' {f = (Filter.has_sprod).sprod l l}
-            λ n. unfold Set in EqOn.fold λ z _. by_abel (reify vectors) tt))
-    where
-      nR : NormedSpace ℝ E
-      nR = let instance i𝕜 = IsRcLikeNormedField.rclike 𝕜 in NormedSpace.restrict_scalars ℝ 𝕜 E
+      sa : (f g : E →L⟨ 𝕜 ⟩ E) (v : E) → ⟦ f - g ⟧ v ≡ ⟦ f ⟧ v - ⟦ g ⟧ v
+      sa f g v =
+          fun_ext⁻ (FunLike.coe-sub {F = E →L⟨ 𝕜 ⟩ E} ⦃saF = ContinuousLinearMap.is_sub_apply⦄ f g)
+            v
 
-      dz_g : (w : E) (X : G) → dist (𝟘 {α = E → G} w) X ≡ ‖ X ‖
-      dz_g w X =
-          ap (λ (t : G). dist t X) (Pi.zero_apply w)
-          ∙ dist-eq-norm 𝟘 X
-          ∙ ap (λ (t : G). ‖ t ‖) (zero-sub X)
-          ∙ norm-neg X
+      a1 : (P Q : E → E)
+          → ContDiffWithinAt 𝕜 (# 2) P s x
+          → ContDiffWithinAt 𝕜 (# 2) Q s x
+          → DifferentiableWithinAt 𝕜 (λ y. ⟦ fderiv_within 𝕜 Q s y ⟧ (P y)) s x
+      a1 P Q hP hQ =
+          ContDiffWithinAt.differentiable_within_at
+            (ContDiffWithinAt.fderiv_within_right_apply hQ (ContDiffWithinAt.of_le hP one-le-two) hs
+              le12 hx)
+            (one-ne-zero ⦃h = NeZero.char_zero_one⦄)
 
-      hyr : (y : E) → y ∈ ball x r → ‖ y - x ‖ < r
-      hyr y hy =
-          let h : dist y x < r = Metric.mem-ball.0 hy in subst (λ t. t < r) (dist-eq-norm y x) h
+      a2 : (P Q : E → E)
+          → ContDiffWithinAt 𝕜 (# 2) P s x
+          → ContDiffWithinAt 𝕜 (# 2) Q s x
+          → (v : E)
+          → ⟦ fderiv_within 𝕜 (λ y. ⟦ fderiv_within 𝕜 P s y ⟧ (Q y)) s x ⟧ v
+            ≡ ⟦ fderiv_within 𝕜 P s x ⟧ (⟦ fderiv_within 𝕜 Q s x ⟧ v)
+              + ⟦ ⟦ fderiv_within 𝕜 (fderiv_within 𝕜 P s) s x ⟧ v ⟧ (Q x)
+      a2 P Q hP hQ v =
+          ap (λ L. ⟦ L ⟧ v)
+            (fderiv_within-clm_apply u
+              (ContDiffWithinAt.differentiable_within_at
+                (ContDiffWithinAt.fderiv_within_right hP hs le12 hx)
+                (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+              (ContDiffWithinAt.differentiable_within_at (ContDiffWithinAt.of_le hQ one-le-two)
+                (one-ne-zero ⦃h = NeZero.char_zero_one⦄)))
+          ∙ add_apply _ _ v
+          ∙ ap₂ ◌+◌ (ContinuousLinearMap.comp_apply _ _ v) (ContinuousLinearMap.flip_apply _ _ _)
 
-      bd :
-          (q : ℝ) (n : ι × ι)
-          (hn : El (
-            ∀ᵖ λ (z : E).
-              z ∈ᵖ ball x r →ᵖ dist (𝟘 {α = E → E →L⟨ 𝕜 ⟩ G} z) (- f' n.0 z + f' n.1 z) <ᵖ q))
-          (z : E) (hz : z ∈ ball x r)
-          → ‖ f' n.0 z - f' n.1 z ‖ ≤ q
-      bd q n hn z hz =
-          let h : dist (𝟘 {α = E → E →L⟨ 𝕜 ⟩ G} z) (- f' n.0 z + f' n.1 z) < q = hn ⬝ z ⬝ hz in
-          let e : dist (𝟘 {α = E → E →L⟨ 𝕜 ⟩ G} z) (- f' n.0 z + f' n.1 z)
-              ≡ ‖ f' n.0 z - f' n.1 z ‖ =
-            ap (λ t. dist t (- f' n.0 z + f' n.1 z)) (Pi.zero_apply z)
-            ∙ dist-eq-norm 𝟘 (- f' n.0 z + f' n.1 z)
-            ∙ ap (λ t. ‖ t ‖) (zero-sub (- f' n.0 z + f' n.1 z))
-            ∙ norm-neg (- f' n.0 z + f' n.1 z)
-            ∙ norm-neg-add (f' n.0 z) (f' n.1 z) in
-          le_of_lt (subst (λ t. t < q) e h)
+      d1 : (P Q : E → E)
+          → ContDiffWithinAt 𝕜 (# 2) P s x
+          → ContDiffWithinAt 𝕜 (# 2) Q s x
+          → (v : E)
+          → ⟦ fderiv_within 𝕜 (lie_bracket_within 𝕜 P Q s) s x ⟧ v
+            ≡ ⟦ fderiv_within 𝕜 Q s x ⟧ (⟦ fderiv_within 𝕜 P s x ⟧ v)
+              + ⟦ ⟦ fderiv_within 𝕜 (fderiv_within 𝕜 Q s) s x ⟧ v ⟧ (P x)
+              - (⟦ fderiv_within 𝕜 P s x ⟧ (⟦ fderiv_within 𝕜 Q s x ⟧ v)
+                  + ⟦ ⟦ fderiv_within 𝕜 (fderiv_within 𝕜 P s) s x ⟧ v ⟧ (Q x))
+      d1 P Q hP hQ v =
+          ap (λ L. ⟦ L ⟧ v) (fderiv_within-fun-sub u (a1 P Q hP hQ) (a1 Q P hQ hP))
+          ∙ sa (fderiv_within 𝕜 (λ y. ⟦ fderiv_within 𝕜 Q s y ⟧ (P y)) s x)
+              (fderiv_within 𝕜 (λ y. ⟦ fderiv_within 𝕜 P s y ⟧ (Q y)) s x) v
+          ∙ ap₂ ◌-◌ (a2 Q P hQ hP v) (a2 P Q hP hQ v)
 
-      mv :
-          (q : ℝ) (n : ι × ι)
-          (hn : El (
-            ∀ᵖ λ (z : E).
-              z ∈ᵖ ball x r →ᵖ dist (𝟘 {α = E → E →L⟨ 𝕜 ⟩ G} z) (- f' n.0 z + f' n.1 z) <ᵖ q))
-          (y : E) (hy : y ∈ ball x r)
-          → ‖ f n.0 y - f n.1 y - (f n.0 x - f n.1 x) ‖ ≤ q * ‖ y - x ‖
-      mv q n hn y hy =
-          Convex.norm-image-sub-le_of_norm-has_fderiv_within-le ⦃nE = nR⦄
-            (λ z hz. HasFDerivAt.has_fderiv_within_at (HasFDerivAt.sub (hf n.0 z hz) (hf n.1 z hz)))
-            (bd q n hn) (Convex.ball ⦃nE = nR⦄ x r)
-            (Metric.mem-ball_self (lt_of_le_of_lt (norm_nonneg (y - x)) (hyr y hy))) hy
+      alg : {cbU CUV bcU BUW acV abW caV baW AWV CVU BWU AVW : E}
+          → CVU ≡ CUV
+          → BWU ≡ BUW
+          → AVW ≡ AWV
+          → (cbU + CUV - (bcU + BUW)) - (acV - abW)
+            ≡ (cbU - caV) - (baW + BWU - (abW + AWV)) + ((caV + CVU - (acV + AVW)) - (bcU - baW))
+      alg h1 h2 h3 = rw (h1, h2, h3) (by_abel (reify vectors) tt)
 
-      fin :
-          (ε q : ℝ) (hq : (𝟘 < q) × (r * q < ε)) (n : ι × ι)
-          (hn : El (
-            ∀ᵖ λ (z : E).
-              z ∈ᵖ ball x r →ᵖ dist (𝟘 {α = E → E →L⟨ 𝕜 ⟩ G} z) (- f' n.0 z + f' n.1 z) <ᵖ q))
-          (y : E) (hy : y ∈ ball x r)
-          → dist (𝟘 {α = E → G} y) (f n.0 y - f n.1 y - (f n.0 x - f n.1 x)) < ε
-      fin ε q hq n hn y hy =
-          let h2 : q * ‖ y - x ‖ < q * r =
-            mul-lt-mul' (le_of_eq refl) (hyr y hy) (norm_nonneg (y - x)) hq.0 in
-          let h3 : q * r < ε = subst (λ t. t < ε) (mul_comm r q) hq.1 in
-          subst (λ t. t < ε) (sym (dz_g y (f n.0 y - f n.1 y - (f n.0 x - f n.1 x))))
-            (lt_of_le_of_lt (mv q n hn y hy) (lt_trans h2 h3))
+  -- The Lie bracket of vector fields in vector spaces satisfies the Leibniz identity [U, [V, W]] =
+  -- [[U, V], W] + [V, [U, W]].
+  pub leibniz_identity_lie_bracket_within {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {n : WithTop ℕ∞}
+      (hn : min_smoothness 𝕜 (# 2) ≤ n) {U V W : E → E} {s : Set E} {x : E} (hs : UniqueDiffOn 𝕜 s)
+      (h'x : x ∈ closure (interior s)) (hx : x ∈ s) (hU : ContDiffWithinAt 𝕜 n U s x)
+      (hV : ContDiffWithinAt 𝕜 n V s x) (hW : ContDiffWithinAt 𝕜 n W s x)
+      → lie_bracket_within 𝕜 U (lie_bracket_within 𝕜 V W s) s x
+        ≡ lie_bracket_within 𝕜 (lie_bracket_within 𝕜 U V s) W s x
+          + lie_bracket_within 𝕜 V (lie_bracket_within 𝕜 U W s) s x
+  leibniz_identity_lie_bracket_within hn hs h'x hx hU hV hW =
+      leibniz_identity_lie_bracket_within_of_IsSymmSndFDerivWithinAt hs hx
+        (ContDiffWithinAt.of_le hU (le_trans le-min_smoothness hn))
+        (ContDiffWithinAt.of_le hV (le_trans le-min_smoothness hn))
+        (ContDiffWithinAt.of_le hW (le_trans le-min_smoothness hn))
+        (ContDiffWithinAt.is_symm_snd_fderiv_within_at hU hn hs h'x hx)
+        (ContDiffWithinAt.is_symm_snd_fderiv_within_at hV hn hs h'x hx)
+        (ContDiffWithinAt.is_symm_snd_fderiv_within_at hW hn hs h'x hx)
 
-      A :
-          TendstoUniformlyOn
-            (λ (n : ι × ι) (z : E). f n.0 z - f n.1 z - (f n.0 x - f n.1 x))
-            𝟘
-            (l ×ᶠ l)
-            (ball x r)
-      A = Metric.TendstoUniformlyOn-iff.1 λ ε hε. obtain (exists_pos-mul-lt (Gt.gt-lt hε) r) λ q hq.
-          Eventually.mono {f = (Filter.has_sprod).sprod l l}
-            (Metric.TendstoUniformlyOn-iff.0
-              (SeminormedAddGroup.UniformCauchySeqOn-iff_TendstoUniformlyOn-zero.0 hf') q
-              (Lt.lt-gt hq.0))
-            λ n hn. in_all λ y. in_all λ hy. fin ε q hq n hn y hy
+  -- The Lie bracket of vector fields in vector spaces satisfies the Leibniz identity [U, [V, W]] =
+  -- [[U, V], W] + [V, [U, W]].
+  pub leibniz_identity_lie_bracket {ℓ κ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {n : WithTop ℕ∞}
+      (hn : min_smoothness 𝕜 (# 2) ≤ n) {U V W : E → E} {x : E} (hU : ContDiffAt 𝕜 n U x)
+      (hV : ContDiffAt 𝕜 n V x) (hW : ContDiffAt 𝕜 n W x)
+      → lie_bracket 𝕜 U (lie_bracket 𝕜 V W) x
+        ≡ lie_bracket 𝕜 (lie_bracket 𝕜 U V) W x + lie_bracket 𝕜 V (lie_bracket 𝕜 U W) x
+  leibniz_identity_lie_bracket hn {x} hU hV hW =
+      rw (← lie_bracket_within-univ, ← lie_bracket_within-univ, ← lie_bracket_within-univ,
+          ← lie_bracket_within-univ, ← lie_bracket_within-univ, ← lie_bracket_within-univ)
+        (leibniz_identity_lie_bracket_within hn UniqueDiffOn.univ
+          (rw (interior-univ, IsClosed.closure-eq IsClosed.univ) (Set.mem-univ x)) (Set.mem-univ x)
+          (ContDiffWithinAt.univ.1 hU) (ContDiffWithinAt.univ.1 hV) (ContDiffWithinAt.univ.1 hW))
 
-      ev : (t : Set G) → t ∈ Filter.map (λ n. f n x) l → ∀ᶠ l λ n. f n x ∈ᵖ t
-      ev t ht = Filter.mem-map'.0 ht
+  mod _ {ℓ κ μ} (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ (f : E → F) (V : F → F) where
+    -- ### The pullback of vector fields in a vector space
 
-      cc :
-          (ε : ℝ) (t : Set G) (ht : (a : G) → a ∈ t → (b : G) → b ∈ t → dist a b < ε) (a b : ι)
-          (ha : El (f a x ∈ᵖ t)) (hb : El (f b x ∈ᵖ t)) (z : E)
-          → dist (𝟘 {α = E → G} z) (f a x - f b x) < ε
-      cc ε t ht a b ha hb z =
-          subst (λ s. s < ε) (sym (dz_g z (f a x - f b x) ∙ sym (dist-eq-norm (f a x) (f b x))))
-            (ht (f a x) ha (f b x) hb)
+    -- The pullback of a vector field under a function, defined as (f^* V) (x) = Df(x)^{-1} (V
+    -- (f x)). If Df(x) is not invertible, we use the junk value `𝟘`.
+    unfoldable pub pullback : (x : E) → E
+    pullback x = ⟦ ContinuousLinearMap.inverse (fderiv 𝕜 f x) ⟧ (V (f x))
 
-      C : TendstoUniformlyOn (λ (n : ι × ι) (z : E). f n.0 x - f n.1 x) 𝟘 (l ×ᶠ l) (ball x r)
-      C = Metric.TendstoUniformlyOn-iff.1 λ ε hε. obtain ((Metric.Cauchy-iff.0 hfg).1 ε hε) λ t ht.
-          Eventually.prod_iff.1 (
-            ∣ (λ n. f n x ∈ᵖ t, (ev t ht.0,
-              ∣ (λ n. f n x ∈ᵖ t, (ev t ht.0,
-                λ a ha b hb. in_all λ z. in_all λ _. cc ε t ht.1 a b ha hb z)) ∣₁)) ∣₁)
+    -- The pullback within a set of a vector field under a function, defined as (f^* V) (x) =
+    -- Df(x)^{-1} (V (f x)) where Df(x) is the derivative of `f` within `s`. If Df(x) is not
+    -- invertible, we use the junk value `𝟘`.
+    unfoldable pub pullback_within : (s : Set E) (x : E) → E
+    pullback_within s x = ⟦ ContinuousLinearMap.inverse (fderiv_within 𝕜 f s x) ⟧ (V (f x))
 
-pub mod Cauchy where
-  -- If a sequence of functions between real or complex normed spaces are differentiable on a
-  -- preconnected open set, they form a Cauchy sequence _at_ `x`, and their derivatives are Cauchy
-  -- uniformly on the set, then the functions form a Cauchy sequence at any point in the set.
-  pub map_of_UniformCauchySeqOn-fderiv {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ {l : Filter ι} {f : ι → E → G} {f' : ι → E → E →L⟨ 𝕜 ⟩ G} {s : Set E}
-      (hs : IsOpen s) (h's : IsPreconnected s) (hf' : UniformCauchySeqOn f' l s)
-      (hf : (n : ι) (y : E) → y ∈ s → HasFDerivAt (f n) (f' n y) y) {x₀ x : E} (hx₀ : x₀ ∈ s)
-      (hx : x ∈ s) (hfg : Cauchy (Filter.map (λ n. f n x₀) l))
-      → Cauchy (Filter.map (λ n. f n x) l)
-  unfolding Set Set.Nonemptyᵖ Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-  map_of_UniformCauchySeqOn-fderiv {E} {l} {f} {s} hs h's hf' hf {x₀} {x} hx₀ hx hfg =
-      let this = (map_iff.0 hfg).0 in
-      let t = set_of λ y. y ∈ᵖ s ∧ᵖ Cauchyᵖ (Filter.map (λ n. f n y) l) in
-      let A : (x : E) (ε : ℝ) → x ∈ t → ball x ε ⊆ s → ball x ε ⊆ t = λ x ε xt hx.
-        Set.Subset.fold λ y hy. in_and (Set.Subset.unfold hx y hy) (
-          UniformCauchySeqOn.Cauchy-map ⦃hp = this⦄
-            (UniformCauchySeqOn.ball_of_fderiv (UniformCauchySeqOn.mono hf' hx)
-              (λ n y hy. hf n y (Set.Subset.unfold hx y hy)) (xt ⬝₁))
-            hy) in
-      let open_t = Metric.IsOpen-iff.1 λ x hx.
-        obtain (Metric.IsOpen-iff.0 hs x (hx ⬝₀)) λ ε (εpos, hε). ∣ (ε, (εpos, A x ε hx hε)) ∣₁ in
-      let H' : closure t ∩ s ⊆ t = Set.Subset.fold λ x a.
-        let (xt, xs) = out_and a in
-        obtain (Metric.IsOpen-iff.0 hs x xs) λ ε (εpos, hε).
-          obtain (Metric.mem-closure_iff.0 xt (ε / # 2) (half-pos εpos)) λ y (yt, hxy).
-            let B : ball y (ε / # 2) ⊆ ball x ε =
-              Metric.ball-subset-ball' (rw (dist_comm y x) (lin (dist x y) ε hxy)) in
-            Set.Subset.unfold (A y (ε / # 2) yt (le_trans {c = s} B hε)) x
-              (Metric.mem-ball.1 hxy) in
-      Set.Subset.unfold
-        (IsPreconnected.subset_of_closure-inter-subset h's open_t
-          (in_ex x₀ (in_and hx₀ (in_and hx₀ hfg))) H')
-        x hx ⬝₁
-    where
-      lin : (d e : ℝ) → d < e / # 2 → e / # 2 + d ≤ e
-      lin d e h =
-          let k : d + e / # 2 ≤ e / # 2 + e / # 2 =
-            add-le-add_left ⦃i = IsOrderedAddMonoid.to_add_right_mono⦄ (le_of_lt h) (e / # 2) in
-          rw (add_comm (e / # 2) d) (rw (add_halves ⦃h = CharZero.NeZero-two⦄ e) at k)
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+    pub pullback_within-eq : {f : E → F} {V : F → F} {s : Set E}
+        → pullback_within 𝕜 f V s ≡ λ x.
+            ⟦ ContinuousLinearMap.inverse (fderiv_within 𝕜 f s x) ⟧ (V (f x))
+    unfolding pullback_within
+    pullback_within-eq = refl
 
--- If f_n → g pointwise and the derivatives (f_n)' → h _uniformly_ converge, then in fact for a
--- fixed `y`, the difference quotients ‖z - y‖⁻¹ • (f_n z - f_n y) converge _uniformly_ to ‖z - y‖⁻¹
--- • (g z - g y)
-pub difference_quotients_converge_uniformly {ℓ κ μ ν} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ {𝕜 : Type μ}
-    ⦃c𝕜 : Coded 𝕜⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
-    ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ {l : Filter ι} {f : ι → E → G} {g : E → G}
-    {f' : ι → E → E →L⟨ 𝕜 ⟩ G} {g' : E → E →L⟨ 𝕜 ⟩ G} {x : E}
-    (hf' : TendstoUniformlyOnFilter f' g' l (𝓝 x))
-    (hf : ∀ᶠ (l ×ᶠ 𝓝 x) λ n. HasFDerivAtᵖ (f n.0) (f' n.0 n.1) n.1)
-    (hfg : ∀ᶠ (𝓝 x) λ y. Tendstoᵖ (λ n. f n y) l (𝓝 (g y)))
-    → TendstoUniformlyOnFilter
-        (λ n y. (ℝ↑ {K = 𝕜} ‖ y - x ‖) ⁻¹ • (f n y - f n x))
-        (λ y. (ℝ↑ {K = 𝕜} ‖ y - x ‖) ⁻¹ • (g y - g x))
-        l
-        (𝓝 x)
-difference_quotients_converge_uniformly {E} {𝕜} {G} {f} {f'} {x} hf' hf hfg =
-    UniformCauchySeqOnFilter.TendstoUniformlyOnFilter-of_Tendsto
-      (SeminormedAddGroup.UniformCauchySeqOnFilter-iff_TendstoUniformlyOnFilter-zero.1 (
-        Metric.TendstoUniformlyOnFilter-iff.1 λ ε hε.
-          obtain (exists_pos-Rat-lt (gt_iff_lt.0 hε)) λ q hq.
-            obtain
-              (Eventually.prod_iff.0 (
-                Eventually.and
-                  (Metric.TendstoUniformlyOnFilter-iff.0
-                    (SeminormedAddGroup.UniformCauchySeqOnFilter-iff_TendstoUniformlyOnFilter-zero.0
-                      (TendstoUniformlyOnFilter.uniform_cauchy_seq_on_filter hf'))
-                    (ℚ↑ q) (gt_iff_lt.1 (Rat.cast-pos.1 hq.0)))
-                  (Eventually.diag_of_prod_right
-                    (Tendsto.eventually Tendsto.swap4-prod (Eventually.prod-mk hf hf)))))
-              λ pa ha. obtain ha.1 λ pb hb.
-                obtain ((Filter.HasBasis.Eventually-iff Metric.nhds-basis-ball).0 hb.0) λ r hr.
-                  Eventually.prod_iff.1 (
-                    ∣ (pa, (ha.0,
-                      ∣ (◌∈ᵖ ball x r,
-                        (Eventually.mem-Set.1
-                          (Filter.HasBasis.mem_of_mem Metric.nhds-basis-ball hr.0),
-                        λ n hn y hy.
-                          lt_of_le_of_lt
-                            (H q hq.0 y _ _ (
-                              subst {A = G} (λ t. ‖ t ‖ ≤ ℚ↑ q * ‖ y - x ‖)
-                                (sub-sub-sub_comm _ _ _ _)
-                                let instance A = NormedSpace.restrict_scalars ℝ 𝕜 E in
-                                  Convex.norm-image-sub-le_of_norm-has_fderiv_within-le
-                                    (λ z hz.
-                                      let w = hb.1 n hn z (hr.1 z hz) in
-                                      HasFDerivAt.has_fderiv_within_at
-                                        (HasFDerivAt.sub ((w ⬝₁) ⬝₀) ((w ⬝₁) ⬝₁)))
-                                    (λ z hz. le_of_lt (
-                                      subst (λ t. t < ℚ↑ q)
-                                        (dist-zero_left (- f' n.0 z + f' n.1 z)
-                                          ∙ norm-neg-add (f' n.0 z) (f' n.1 z))
-                                        (hb.1 n hn z (hr.1 z hz) ⬝₀)))
-                                    (Convex.ball x r) (Metric.mem-ball_self hr.0) hy))
-                            hq.1)) ∣₁)) ∣₁)))
-      (Eventually.mono (Eventually.and hfg (Eventually.const.1 (Eventually.self_of_nhds hfg)))
-        λ y hy. Tendsto.const-smul {M = 𝕜} (Tendsto.sub (hy ⬝₀) (hy ⬝₁)) _)
-  where
-    H : (q : ℚ)
-        → # 0 < q
-        → (y : E) (u v : G) → ‖ u - v ‖ ≤ ℚ↑ q * ‖ y - x ‖
-        → dist 𝟘 (- (ℝ↑ {K = 𝕜} ‖ y - x ‖ ⁻¹ • u) + ℝ↑ {K = 𝕜} ‖ y - x ‖ ⁻¹ • v) ≤ ℚ↑ q
-    H q hq y u v m =
-        let c = ℝ↑ {K = 𝕜} ‖ y - x ‖ in
-        subst (λ t. t ≤ ℚ↑ q)
+    pub pullback-eq_of_fderiv-eq :
+        {f : E → F} {M : E ≃L⟨ 𝕜 ⟩ F} {x : E}
+        (hf : ContinuousLinearEquiv.to_continuous_linear_map M ≡ fderiv 𝕜 f x) (V : F → F)
+        → pullback 𝕜 f V x ≡ ⟦ ContinuousLinearEquiv.symm M ⟧ (V (f x))
+    unfolding ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe pullback
+    pullback-eq_of_fderiv-eq {M} hf V = rw (← hf, ContinuousLinearMap.inverse-equiv M) refl
+
+    pub pullback-eq_of_not-IsInvertible :
+        {f : E → F} {x : E} (h : ¬ ContinuousLinearMap.IsInvertible (fderiv 𝕜 f x)) (V : F → F)
+        → pullback 𝕜 f V x ≡ 𝟘
+    unfolding pullback
+    pullback-eq_of_not-IsInvertible h V =
+        rw (ContinuousLinearMap.inverse_of_not-IsInvertible h, zero_apply)
+
+    pub pullback_within-eq_of_not-IsInvertible :
+        {s : Set E} {f : E → F} {x : E}
+        (h : ¬ ContinuousLinearMap.IsInvertible (fderiv_within 𝕜 f s x)) (V : F → F)
+        → pullback_within 𝕜 f V s x ≡ 𝟘
+    unfolding pullback_within
+    pullback_within-eq_of_not-IsInvertible h V =
+        rw (ContinuousLinearMap.inverse_of_not-IsInvertible h, zero_apply)
+
+    pub pullback_within-eq_of_fderiv_within-eq :
+        {s : Set E} {f : E → F} {M : E ≃L⟨ 𝕜 ⟩ F} {x : E}
+        (hf : ContinuousLinearEquiv.to_continuous_linear_map M ≡ fderiv_within 𝕜 f s x) (V : F → F)
+        → pullback_within 𝕜 f V s x ≡ ⟦ ContinuousLinearEquiv.symm M ⟧ (V (f x))
+    unfolding ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe pullback_within
+    pullback_within-eq_of_fderiv_within-eq {M} hf V =
+        rw (← hf, ContinuousLinearMap.inverse-equiv M) refl
+
+    pub pullback_within-univ :
+        {f : E → F} {V : F → F} → pullback_within 𝕜 f V Set.univ ≡ pullback 𝕜 f V
+    unfolding pullback pullback_within fderiv
+    pullback_within-univ = refl
+
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+    pub fderiv-pullback :
+        (f : E → F) (V : F → F) (x : E) (h'f : ContinuousLinearMap.IsInvertible (fderiv 𝕜 f x))
+        → ⟦ fderiv 𝕜 f x ⟧ (pullback 𝕜 f V x) ≡ V (f x)
+    fderiv-pullback f V x h'f = obtain (ContinuousLinearMap.IsInvertible.unfold h'f) λ M hM.
+        rw (pullback-eq_of_fderiv-eq hM V, ← hM)
+          unfold ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe in
+            ContinuousLinearEquiv.apply_symm_apply M (V (f x))
+
+    pub fderiv_within-pullback_within :
+        {s : Set E} {f : E → F} {V : F → F} {x : E}
+        (h'f : ContinuousLinearMap.IsInvertible (fderiv_within 𝕜 f s x))
+        → ⟦ fderiv_within 𝕜 f s x ⟧ (pullback_within 𝕜 f V s x) ≡ V (f x)
+    fderiv_within-pullback_within {f} {V} {x} h'f =
+        obtain (ContinuousLinearMap.IsInvertible.unfold h'f) λ M hM.
+          rw (pullback_within-eq_of_fderiv_within-eq hM V, ← hM)
+            unfold ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe in
+              ContinuousLinearEquiv.apply_symm_apply M (V (f x))
+
+-- If a C^2 map has an invertible derivative within a set at a point, then nearby derivatives
+-- can be written as continuous linear equivs, which depend in a C^1 way on the point, as well as
+-- their inverse, and moreover one can compute the derivative of the inverse.
+pub exists_ContinuousLinearEquiv-fderiv_within_symm_eq {ℓ κ μ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplE : CompleteSpace E⦄ {f : E → F}
+    {s : Set E} {x : E} (h'f : ContDiffWithinAt 𝕜 (# 2) f s x)
+    (hf : ContinuousLinearMap.IsInvertible (fderiv_within 𝕜 f s x)) (hs : UniqueDiffOn 𝕜 s)
+    (hx : x ∈ s)
+    → ∃ λ (N : E → E ≃L⟨ 𝕜 ⟩ F).
+      ContDiffWithinAt 𝕜 𝟙 (λ y. ContinuousLinearEquiv.to_continuous_linear_map (N y)) s x
+      × (ContDiffWithinAt 𝕜 𝟙
+            (λ y. ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm (N y)))
+            s x
+          × (∀ᶠ
+                (𝓝⟨ s ⟩ x)
+                (λ y. ContinuousLinearEquiv.to_continuous_linear_map (N y) ≡ᵖ fderiv_within 𝕜 f s y)
+              × ((v : E)
+                  → ⟦ fderiv_within 𝕜
+                        (λ y. ContinuousLinearEquiv.to_continuous_linear_map (
+                          ContinuousLinearEquiv.symm (N y)))
+                        s x ⟧
+                      v
+                    ≡ - ContinuousLinearEquiv.to_continuous_linear_map
+                        (ContinuousLinearEquiv.symm (N x))
+                      ∘L ⟦ fderiv_within 𝕜 (fderiv_within 𝕜 f s) s x ⟧ v
+                      ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+                        ContinuousLinearEquiv.symm (N x)))))
+unfolding ContinuousWithinAtᵖ EventuallyEqᵖ Eventuallyᵖ
+exists_ContinuousLinearEquiv-fderiv_within_symm_eq {𝕜} {E} {F} {f} {s} {x} h'f hf hs hx =
+    obtain (ContinuousLinearMap.IsInvertible.unfold hf) λ M hM.
+      let hD : ContDiffWithinAt 𝕜 𝟙 (fderiv_within 𝕜 f s) s x =
+        ContDiffWithinAt.fderiv_within_right {m = 𝟙} h'f hs
+          (unfold ENat Option.map₂ WithTop.map₂ WithTop.some in le_rfl) hx in
+      let R : Set (E →L⟨ 𝕜 ⟩ F) =
+        Set.range {ι = E ≃L⟨ 𝕜 ⟩ F} ContinuousLinearEquiv.to_continuous_linear_map in
+      let I : R ∈ 𝓝 (fderiv_within 𝕜 f s x) = rw (← hM) (ContinuousLinearEquiv.nhds M) in
+      let c : E → Ω = λ y. ∃ᵖ λ (Q : E ≃L⟨ 𝕜 ⟩ F).
+        ContinuousLinearEquiv.to_continuous_linear_map Q ≡ᵖ fderiv_within 𝕜 f s y in
+      let hU : set_of c ∈ 𝓝⟨ s ⟩ x =
+        unfold ContinuousWithinAtᵖ Filter.map Set Set.range Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
+        ContDiffWithinAt.continuous_within_at hD ⬝ R ⬝ I in
+      let N : E → E ≃L⟨ 𝕜 ⟩ F =
+        λ y. dite (c y) ⦃h = Classical.prop_decidable (c y)⦄ Exists.choose λ _. M in
+      let S : E → E →L⟨ 𝕜 ⟩ F = λ y. ContinuousLinearEquiv.to_continuous_linear_map (N y) in
+      let T : E → F →L⟨ 𝕜 ⟩ E =
+        λ y. ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm (N y)) in
+      let spec : (y : E) → El (c y) → S y ≡ fderiv_within 𝕜 f s y = λ y h.
+        subst (λ z. ContinuousLinearEquiv.to_continuous_linear_map z ≡ fderiv_within 𝕜 f s y)
           (sym (
-            dist-zero_left (- (c ⁻¹ • u) + c ⁻¹ • v)
-            ∙ norm-neg-add (c ⁻¹ • u) (c ⁻¹ • v)
-            ∙ ap norm (sym (smul-sub (c ⁻¹) u v))
-            ∙ norm-smul (c ⁻¹) (u - v)
-            ∙ ap (λ t. t * ‖ u - v ‖)
-                (norm-inv c ∙ ap (λ t. t ⁻¹) (RcLike.norm-coe-norm {𝕜 = 𝕜} {z = y - x}))))
-          (by_em (x ≡ y)
-            (λ e.
-              rw (← e, sub_self x, norm-zero {E = E}, inv-zero {G₀ = mathlib.Base.Real.Cut.Real},
-                  mul_comm {G = ℝ}, mul-zero {M₀ = ℝ})
-                (le_of_lt (Rat.cast-pos.1 hq)))
-            λ ne.
-              (inv-mul-le_iff₀ (norm-pos_iff.1 λ h. ne (sym (eq_of_sub-eq-zero h)))).1
-                (rw mul_comm m))
+            dite-eq_left_of_eq-true {c = c y} {dc = Classical.prop_decidable (c y)} {e = λ _. M}
+              (propext (λ _. in_true, λ _. h))))
+          (out_eq (
+            Exists.choose_spec
+              {p = λ Q. ContinuousLinearEquiv.to_continuous_linear_map Q ≡ᵖ fderiv_within 𝕜 f s y}
+              (dec h))) in
+      let ev : ∀ᶠ (𝓝⟨ s ⟩ x) (λ y. S y ≡ᵖ fderiv_within 𝕜 f s y) =
+        Filter.mp_mem hU
+          (Filter.univ-mem' λ y. unfold Set ◌∈ᵖ◌ in in_all λ hy. in_eq (spec y hy)) in
+      let eN : EventuallyEq (𝓝⟨ s ⟩ x) S (fderiv_within 𝕜 f s) = ev in
+      let e'N : S x ≡ fderiv_within 𝕜 f s x =
+        unfold Set ◌∈ᵖ◌ in out_eq (mem_of_mem-nhds_within hx ev) in
+      let hN = ContDiffWithinAt.congr_of_EventuallyEq hD eN e'N in
+      let hN' : ContDiffWithinAt 𝕜 𝟙 T s x =
+        subst (λ g. ContDiffWithinAt 𝕜 𝟙 g s x)
+          (fun_ext λ y. ContinuousLinearMap.inverse-equiv (N y))
+          (ContDiffAt.comp-ContDiffWithinAt x (ContDiffAt.map-inverse (N x)) hN) in
+      let D' : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ E = fderiv_within 𝕜 T s x in
+      let D : E →L⟨ 𝕜 ⟩ E →L⟨ 𝕜 ⟩ F = fderiv_within 𝕜 S s x in
+      let B0 : (E →L⟨ 𝕜 ⟩ F) →L⟨ 𝕜 ⟩ (F →L⟨ 𝕜 ⟩ E) →L⟨ 𝕜 ⟩ (F →L⟨ 𝕜 ⟩ F) =
+        ContinuousLinearMap.comp_l 𝕜 F E F in
+      let ab : (y : E) → ⟦ ⟦ B0 ⟧ (S y) ⟧ (T y) ≡ S y ∘L T y = λ y.
+        unfold ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp_l ContinuousLinearMap.comp_sl
+          ContinuousLinearMap.comp_slₗ ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe
+          LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ in
+        refl in
+      let h0 =
+        sym (
+          ap (λ g. fderiv_within 𝕜 g s x)
+            (fun_ext λ y. ab y ∙ ContinuousLinearEquiv.coe-comp-coe_symm (N y))
+          ∙ fderiv_within-const_apply (ContinuousLinearMap.id 𝕜 F))
+        ∙ ContinuousLinearMap.fderiv_within_of_bilinear B0
+            (ContDiffWithinAt.differentiable_within_at hN (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+            (ContDiffWithinAt.differentiable_within_at hN' (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+            (UniqueDiffOn.unfold hs x hx) in
+      ∣ (N, (hN, (hN', (ev,
+        λ v.
+          let e1 : ⟦ ⟦ ⟦ ContinuousLinearMap.precomp_r E B0 ⟧ (S x) ⟧ D' ⟧ v ≡ S x ∘L ⟦ D' ⟧ v =
+            unfold ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.comp_l
+              ContinuousLinearMap.comp_sl ContinuousLinearMap.comp_slₗ ContinuousLinearMap.precomp_r
+              ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe LinearMap.mk_continuous₂_of_exists
+              LinearMap.mk₂'ₛₗ in
+            refl in
+          let e2 : ⟦ ⟦ ⟦ ContinuousLinearMap.precomp_l E B0 ⟧ D ⟧ (T x) ⟧ v ≡ ⟦ D ⟧ v ∘L T x =
+            unfold ContinuousLinearMap.coe_lmₛₗ ContinuousLinearMap.comp ContinuousLinearMap.comp_l
+              ContinuousLinearMap.comp_sl ContinuousLinearMap.comp_slₗ ContinuousLinearMap.flip
+              ContinuousLinearMap.precomp_l ContinuousLinearMap.precomp_r
+              ContinuousLinearMap.to_linear_map₁₂ DFunLike.coe LinearMap.flip
+              LinearMap.mk_continuous₂_of_exists LinearMap.mk₂'ₛₗ in
+            refl in
+          let Bq : ⟦ D' ⟧ v ≡ T x ∘L (S x ∘L ⟦ D' ⟧ v) = ContinuousLinearMap.ext λ w.
+            unfold ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.comp
+              DFunLike.coe in
+            sym (ContinuousLinearEquiv.symm_apply_apply (N x) (⟦ ⟦ D' ⟧ v ⟧ w)) in
+          Bq
+          ∙ ap (λ (Q : F →L⟨ 𝕜 ⟩ F). T x ∘L Q)
+              (eq-neg_iff_add-eq-zero.1 (
+                sym (ap₂ (λ a b. a + b) e1 e2)
+                ∙ sym (sym (zero_apply v) ∙ ap (λ L. ⟦ L ⟧ v) h0 ∙ add_apply _ _ v)))
+          ∙ ContinuousLinearMap.comp-neg (T x) (⟦ D ⟧ v ∘L T x)
+          ∙ ap (λ (L : E →L⟨ 𝕜 ⟩ E →L⟨ 𝕜 ⟩ F). - T x ∘L (⟦ L ⟧ v ∘L T x))
+              (EventuallyEq.fderiv_within-eq eN e'N))))) ∣₁
 
-pub mod HasFDerivAt where
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ {𝕜 : Type μ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {G : Type ν} ⦃cG : Coded G⦄
-      ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-    -- (d/dx) lim_{n → ∞} f n x = lim_{n → ∞} f' n x when the `f' n` converge
-    -- _uniformly_ to their limit at `x`.
-    --
-    -- In words the assumptions mean the following:
-    --   * `hf'`: The `f'` converge "uniformly at" `x` to `g'`. This does not mean that the `f' n`
-    --     even converge away from `x`!
-    --   * `hf`: For all `(y, n)` with `y` sufficiently close to `x` and `n` sufficiently large,
-    --     `f' n` is the derivative of `f n`
-    --   * `hfg`: The `f n` converge pointwise to `g` on a neighborhood of `x`
-    pub of_TendstoUniformlyOnFilter :
-        {l : Filter ι} {f : ι → E → G} {g : E → G} {f' : ι → E → E →L⟨ 𝕜 ⟩ G} {g' : E → E →L⟨ 𝕜 ⟩ G}
-        {x : E} ⦃nel : NeBot l⦄ (hf' : TendstoUniformlyOnFilter f' g' l (𝓝 x))
-        (hf : ∀ᶠ (l ×ᶠ 𝓝 x) λ n. HasFDerivAtᵖ (f n.0) (f' n.0 n.1) n.1)
-        (hfg : ∀ᶠ (𝓝 x) λ y. Tendstoᵖ (λ n. f n y) l (𝓝 (g y)))
-        → HasFDerivAt g (g' x) x
-    of_TendstoUniformlyOnFilter {l} {f} {g} {f'} {g'} {x} hf' hf hfg = iff_Tendsto.1 (
-        Metric.Tendsto-nhds.1 λ ε hε. Eventually.const.0 (Eventually.curry_iff.0
-            (Metric.Tendsto-nhds.0 (simp ns at (Tendsto.zero_iff_norm-Tendsto-zero.0 key)) ε hε)))
+pub mod VectorField where
+  pub DifferentiableWithinAt-pullback_within {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplE : CompleteSpace E⦄ {f : E → F}
+      {V : F → F} {s : Set E} {t : Set F} {x : E} (hV : DifferentiableWithinAt 𝕜 V t (f x))
+      (hf : ContDiffWithinAt 𝕜 (# 2) f s x)
+      (hf' : ContinuousLinearMap.IsInvertible (fderiv_within 𝕜 f s x)) (hs : UniqueDiffOn 𝕜 s)
+      (hx : x ∈ s) (hst : MapsTo f s t)
+      → DifferentiableWithinAt 𝕜 (pullback_within 𝕜 f V s) s x
+  unfolding ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe EventuallyEqᵖ Eventuallyᵖ
+      Set pullback_within ◌∈ᵖ◌
+  DifferentiableWithinAt-pullback_within {𝕜} {E} {f} {s} {x} hV hf hf' hs hx hst =
+      obtain (exists_ContinuousLinearEquiv-fderiv_within_symm_eq hf hf' hs hx)
+        λ M (_, (hMs, (hM, _))).
+          let P : E → Ω =
+            λ y. ContinuousLinearEquiv.to_continuous_linear_map (M y) ≡ᵖ fderiv_within 𝕜 f s y in
+          let d =
+            DifferentiableWithinAt.clm_apply
+              (ContDiffWithinAt.differentiable_within_at hMs
+                (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+              (DifferentiableWithinAt.comp x hV
+                (ContDiffWithinAt.differentiable_within_at hf
+                  (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄))
+                hst) in
+          let hMx : ContinuousLinearEquiv.to_continuous_linear_map (M x) ≡ fderiv_within 𝕜 f s x =
+            dec (mem_of_mem-nhds_within {s = s} {t = set_of P} hx (dec hM)) in
+          DifferentiableWithinAt.congr_of_EventuallyEq d
+            (Eventually.mono {f = 𝓝⟨ s ⟩ x} hM
+              λ _ hy. in_eq (simp (← out_eq hy, ContinuousLinearMap.inverse-equiv)))
+            (simp (← hMx, ContinuousLinearMap.inverse-equiv))
+
+-- If a C^2 map has an invertible derivative at a point, then nearby derivatives can be written as
+-- continuous linear equivs, which depend in a C^1 way on the point, as well as their inverse, and
+-- moreover one can compute the derivative of the inverse.
+pub exists_ContinuousLinearEquiv-fderiv_symm_eq {ℓ κ μ} :
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplE : CompleteSpace E⦄ {f : E → F} {x : E}
+    (h'f : ContDiffAt 𝕜 (# 2) f x) (hf : ContinuousLinearMap.IsInvertible (fderiv 𝕜 f x))
+    → ∃ λ (N : E → E ≃L⟨ 𝕜 ⟩ F).
+      ContDiffAt 𝕜 𝟙 (λ y. ContinuousLinearEquiv.to_continuous_linear_map (N y)) x
+      × (ContDiffAt 𝕜 𝟙
+            (λ y. ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm (N y)))
+            x
+          × (∀ᶠ (𝓝 x) (λ y. ContinuousLinearEquiv.to_continuous_linear_map (N y) ≡ᵖ fderiv 𝕜 f y)
+              × ((v : E)
+                  → ⟦ fderiv 𝕜
+                        (λ y. ContinuousLinearEquiv.to_continuous_linear_map (
+                          ContinuousLinearEquiv.symm (N y)))
+                        x ⟧
+                      v
+                    ≡ - ContinuousLinearEquiv.to_continuous_linear_map
+                        (ContinuousLinearEquiv.symm (N x))
+                      ∘L ⟦ fderiv 𝕜 (fderiv 𝕜 f) x ⟧ v
+                      ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+                        ContinuousLinearEquiv.symm (N x)))))
+unfolding ContDiffAtᵖ fderiv
+exists_ContinuousLinearEquiv-fderiv_symm_eq {x} h'f hf =
+    ∥∥₁_map
+      (exists_ContinuousLinearEquiv-fderiv_within_symm_eq h'f hf UniqueDiffOn.univ (Set.mem-univ x))
+      λ (N, (a, (b, (c, d)))). (N, (a, (b, (rw (nhds_within-univ x) at c, d))))
+
+pub mod VectorField where
+  -- The Lie bracket commutes with taking pullbacks. This requires the function to have symmetric
+  -- second derivative. Version in a complete space. One could also give a version avoiding
+  -- completeness but requiring that `f` is a local diffeomorphism.
+  pub pullback_within-lie_bracket_within_of_IsSymmSndFDerivWithinAt {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplE : CompleteSpace E⦄ {s : Set E}
+      {f : E → F} {V W : F → F} {x : E} {t : Set F} (hf : IsSymmSndFDerivWithinAt 𝕜 f s x)
+      (h'f : ContDiffWithinAt 𝕜 (# 2) f s x) (hV : DifferentiableWithinAt 𝕜 V t (f x))
+      (hW : DifferentiableWithinAt 𝕜 W t (f x)) (hu : UniqueDiffOn 𝕜 s) (hx : x ∈ s)
+      (hst : MapsTo f s t)
+      → pullback_within 𝕜 f (lie_bracket_within 𝕜 V W t) s x
+        ≡ lie_bracket_within 𝕜 (pullback_within 𝕜 f V s) (pullback_within 𝕜 f W s) s x
+  unfolding ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearMap.coe_lmₛₗ
+      ContinuousLinearMap.comp ContinuousLinearMap.flip ContinuousLinearMap.to_linear_map₁₂
+      DFunLike.coe EventuallyEqᵖ Eventuallyᵖ LinearMap.flip LinearMap.mk_continuous₂_of_exists
+      LinearMap.mk₂'ₛₗ lie_bracket_within fderiv_within
+  pullback_within-lie_bracket_within_of_IsSymmSndFDerivWithinAt {𝕜} {E} {F} {s} {f} {V} {W} {x} {t}
+        hf h'f hV hW hu hx hst =
+      by_em (ContinuousLinearMap.IsInvertible (fderiv_within 𝕜 f s x))
+        (λ h.
+          obtain (exists_ContinuousLinearEquiv-fderiv_within_symm_eq h'f h hu hx)
+            λ M (d0, (Msd, (hM, Mdiff))).
+              let hux : UniqueDiffWithinAt 𝕜 s x = UniqueDiffOn.unfold hu x hx in
+              let Af : DifferentiableWithinAt 𝕜 f s x =
+                ContDiffWithinAt.differentiable_within_at h'f
+                  (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄) in
+              let Cd : DifferentiableWithinAt 𝕜
+                  (λ y. ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+                      (M y)))
+                  s x =
+                ContDiffWithinAt.differentiable_within_at Msd
+                  (one-ne-zero ⦃h = NeZero.char_zero_one⦄) in
+              let hMx : ContinuousLinearEquiv.to_continuous_linear_map (M x)
+                  ≡ fderiv_within 𝕜 f s x =
+                unfold Set ◌∈ᵖ◌ in out_eq (mem_of_mem-nhds_within hx hM) in
+              let EU : (U U' : F → F)
+                  → DifferentiableWithinAt 𝕜 U t (f x)
+                  → ⟦ fderiv_within 𝕜 (pullback_within 𝕜 f U s) s x ⟧ (pullback_within 𝕜 f U' s x)
+                    ≡ ⟦ ContinuousLinearEquiv.symm (M x) ⟧
+                        (⟦ fderiv_within 𝕜 U t (f x) ⟧ (U' (f x)))
+                      + - (
+                          ⟦ ContinuousLinearEquiv.symm (M x) ⟧ (
+                            ⟦ ⟦ fderiv_within 𝕜 (fderiv_within 𝕜 f s) s x ⟧
+                                (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U' (f x))) ⟧
+                              (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U (f x))))) =
+                λ U U' hU.
+                  let AU : fderiv_within 𝕜 (pullback_within 𝕜 f U s) s x
+                      ≡ fderiv_within 𝕜
+                          (λ y.
+                            ⟦ ContinuousLinearEquiv.to_continuous_linear_map (
+                                ContinuousLinearEquiv.symm (M y)) ⟧
+                              (U (f y)))
+                          s x =
+                    EventuallyEq.fderiv_within-eq_of_mem
+                      (Filter.mp_mem hM (
+                        Filter.univ-mem' λ y.
+                          unfold Set ◌∈ᵖ◌ in
+                          in_all
+                            λ hy. in_eq (pullback_within-eq_of_fderiv_within-eq (out_eq hy) U)))
+                      hx in
+                  let T1 : ⟦ ContinuousLinearEquiv.to_continuous_linear_map (
+                            ContinuousLinearEquiv.symm (M x))
+                          ∘L (fderiv_within 𝕜 U t (f x) ∘L fderiv_within 𝕜 f s x) ⟧
+                        (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U' (f x)))
+                      ≡ ⟦ ContinuousLinearEquiv.symm (M x) ⟧
+                          (⟦ fderiv_within 𝕜 U t (f x) ⟧ (U' (f x))) =
+                    ap
+                      (λ k.
+                        ⟦ ContinuousLinearEquiv.to_continuous_linear_map (
+                              ContinuousLinearEquiv.symm (M x))
+                            ∘L (fderiv_within 𝕜 U t (f x) ∘L k) ⟧
+                          (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U' (f x))))
+                      (sym hMx)
+                    ∙ ap
+                        (λ z.
+                          ⟦ ContinuousLinearEquiv.symm (M x) ⟧ (⟦ fderiv_within 𝕜 U t (f x) ⟧ z))
+                        (ContinuousLinearEquiv.apply_symm_apply (M x) (U' (f x))) in
+                  let T2 : ⟦ ⟦ ContinuousLinearMap.flip (
+                            fderiv_within 𝕜
+                              (λ y. ContinuousLinearEquiv.to_continuous_linear_map (
+                                ContinuousLinearEquiv.symm (M y)))
+                              s x) ⟧
+                          (U (f x)) ⟧
+                        (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U' (f x)))
+                      ≡ - (
+                          ⟦ ContinuousLinearEquiv.symm (M x) ⟧ (
+                            ⟦ ⟦ fderiv_within 𝕜 (fderiv_within 𝕜 f s) s x ⟧
+                                (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U' (f x))) ⟧
+                              (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U (f x))))) =
+                    ap (λ g. ⟦ g ⟧ (U (f x)))
+                      (Mdiff (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U' (f x))))
+                    ∙ neg_apply
+                        (ContinuousLinearEquiv.to_continuous_linear_map (
+                            ContinuousLinearEquiv.symm (M x))
+                          ∘L ⟦ fderiv_within 𝕜 (fderiv_within 𝕜 f s) s x ⟧
+                              (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U' (f x)))
+                          ∘L ContinuousLinearEquiv.to_continuous_linear_map (
+                            ContinuousLinearEquiv.symm (M x)))
+                        (U (f x)) in
+                  ap (λ z. ⟦ fderiv_within 𝕜 (pullback_within 𝕜 f U s) s x ⟧ z)
+                    (pullback_within-eq_of_fderiv_within-eq hMx U')
+                  ∙ ap (λ g. ⟦ g ⟧ (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U' (f x))))
+                      (AU
+                        ∙ fderiv_within-clm_apply {u = λ y. U (f y)} hux Cd
+                            (DifferentiableWithinAt.comp x hU Af hst)
+                        ∙ ap
+                            (λ k.
+                              ContinuousLinearEquiv.to_continuous_linear_map (
+                              ContinuousLinearEquiv.symm (M x))
+                                ∘L k
+                              + ⟦ ContinuousLinearMap.flip (
+                                    fderiv_within 𝕜
+                                      (λ y. ContinuousLinearEquiv.to_continuous_linear_map (
+                                        ContinuousLinearEquiv.symm (M y)))
+                                      s x) ⟧
+                                  (U (f x)))
+                            (fderiv_within-fun-comp x hU Af hst hux))
+                  ∙ add_apply
+                      (ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+                            (M x))
+                        ∘L (fderiv_within 𝕜 U t (f x) ∘L fderiv_within 𝕜 f s x))
+                      (⟦ ContinuousLinearMap.flip (
+                          fderiv_within 𝕜
+                            (λ y. ContinuousLinearEquiv.to_continuous_linear_map (
+                              ContinuousLinearEquiv.symm (M y)))
+                            s x) ⟧
+                        (U (f x)))
+                      (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (U' (f x)))
+                  ∙ ap₂ ◌+◌ T1 T2 in
+              pullback_within-eq_of_fderiv_within-eq hMx (lie_bracket_within 𝕜 V W t)
+              ∙ map-sub (ContinuousLinearEquiv.symm (M x)) (⟦ fderiv_within 𝕜 W t (f x) ⟧ (V (f x)))
+                  (⟦ fderiv_within 𝕜 V t (f x) ⟧ (W (f x)))
+              ∙ sym (
+                  ap₂ ◌-◌ (EU W V hW) (EU V W hV)
+                  ∙ ap
+                      (λ z.
+                        ⟦ ContinuousLinearEquiv.symm (M x) ⟧
+                          (⟦ fderiv_within 𝕜 W t (f x) ⟧ (V (f x)))
+                        + - (⟦ ContinuousLinearEquiv.symm (M x) ⟧ z)
+                        - (⟦ ContinuousLinearEquiv.symm (M x) ⟧
+                              (⟦ fderiv_within 𝕜 V t (f x) ⟧ (W (f x)))
+                            + - (
+                                ⟦ ContinuousLinearEquiv.symm (M x) ⟧ (
+                                  ⟦ ⟦ fderiv_within 𝕜 (fderiv_within 𝕜 f s) s x ⟧
+                                      (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (W (f x))) ⟧
+                                    (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (V (f x)))))))
+                      (IsSymmSndFDerivWithinAt.eq hf
+                        (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (V (f x)))
+                        (⟦ ContinuousLinearEquiv.symm (M x) ⟧ (W (f x))))
+                  ∙ add-sub-add_right_eq-sub _ _ _))
+        λ n.
+          pullback_within-eq_of_not-IsInvertible n (lie_bracket_within 𝕜 V W t)
+          ∙ sym (
+              ap₂ ◌-◌
+                (ap (λ z. ⟦ fderiv_within 𝕜 (pullback_within 𝕜 f W s) s x ⟧ z)
+                    (pullback_within-eq_of_not-IsInvertible n V)
+                  ∙ map-zero {M = E} (fderiv_within 𝕜 (pullback_within 𝕜 f W s) s x))
+                (ap (λ z. ⟦ fderiv_within 𝕜 (pullback_within 𝕜 f V s) s x ⟧ z)
+                    (pullback_within-eq_of_not-IsInvertible n W)
+                  ∙ map-zero {M = E} (fderiv_within 𝕜 (pullback_within 𝕜 f V s) s x))
+              ∙ sub_self {G = E} 𝟘)
+
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplE : CompleteSpace E⦄ where
+    -- The Lie bracket commutes with taking pullbacks. This requires the function to have symmetric
+    -- second derivative. Version in a complete space. One could also give a version avoiding
+    -- completeness but requiring that `f` is a local diffeomorphism. Variant where unique
+    -- differentiability and the invariance property are only required in a smaller set `u`.
+    pub pullback_within-lie_bracket_within_of_IsSymmSndFDerivWithinAt_of_EventuallyEqSet :
+        {s : Set E} {f : E → F} {V W : F → F} {x : E} {t : Set F} {u : Set E}
+        (hf : IsSymmSndFDerivWithinAt 𝕜 f s x) (h'f : ContDiffWithinAt 𝕜 (# 2) f s x)
+        (hV : DifferentiableWithinAt 𝕜 V t (f x)) (hW : DifferentiableWithinAt 𝕜 W t (f x))
+        (hu : UniqueDiffOn 𝕜 u) (hx : x ∈ u) (hst : MapsTo f u t) (hus : u =ᶠˢ⟨ 𝓝 x ⟩ s)
+        → pullback_within 𝕜 f (lie_bracket_within 𝕜 V W t) s x
+          ≡ lie_bracket_within 𝕜 (pullback_within 𝕜 f V s) (pullback_within 𝕜 f W s) s x
+    unfolding EventuallyEqᵖ Eventuallyᵖ pullback_within ◌≤ᵖ◌
+    pullback_within-lie_bracket_within_of_IsSymmSndFDerivWithinAt_of_EventuallyEqSet {s} {f} {V} {W}
+          {x} {u} hf h'f hV hW hu hx hst hus =
+        (rw
+          (← ap (ContinuousLinearMap.inverse {R = 𝕜} {M = E} {M₂ = F})
+            (fderiv_within_congr_Set {f = f} hsu)))
+        ∙ pullback_within-lie_bracket_within_of_IsSymmSndFDerivWithinAt
+            (IsSymmSndFDerivWithinAt.congr_Set hf hsu) (ContDiffWithinAt.congr_Set h'f hsu) hV hW hu
+            hx hst
+        ∙ EventuallyEq.lie_bracket_within-vector_field-eq_of_mem (e V) (e W) hx
+        ∙ lie_bracket_within_congr_Set hus
       where
-        ns :
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            (y : E) (v : G) → ‖ (ℝ↑ {K = 𝕜} (‖ y - x ‖)) ⁻¹ • v ‖ ≡ ‖ y - x ‖ ⁻¹ * ‖ v ‖
-        ns =
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            λ y v.
-              norm-smul ((ℝ↑ {K = 𝕜} (‖ y - x ‖)) ⁻¹) v
-              ∙ ap (◌* ‖ v ‖) (
-                  norm-inv (ℝ↑ {K = 𝕜} (‖ y - x ‖))
-                  ∙ ap (λ t. t ⁻¹) (RcLike.norm-coe-norm {𝕜 = 𝕜} {z = y - x}))
+        hsu : s =ᶠˢ⟨ 𝓝 x ⟩ u
+        hsu = Filter.EventuallyEqSet.symm hus
 
-        alg :
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            (y : ι × E)
-            → g y.1 - g x - ⟦ g' x ⟧ (y.1 - x)
-              ≡ g y.1
-                - g x
-                - (f y.0 y.1 - f y.0 x)
-                + (f y.0 y.1 - f y.0 x - (⟦ f' y.0 x ⟧ y.1 - ⟦ f' y.0 x ⟧ x))
-                + ⟦ f' y.0 x - g' x ⟧ (y.1 - x)
-        alg =
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            λ y.
-              rw (map-sub {G = E} {H = G} (g' x) y.1 x,
-                  map-sub {G = E} {H = G} (f' y.0 x - g' x) y.1 x,
-                  sub_apply {α = E} {β = G} (f' y.0 x) (g' x) y.1,
-                  sub_apply {α = E} {β = G} (f' y.0 x) (g' x) x)
-                (by_abel (reify vectors) tt)
+        e : (Z : F → F) → pullback_within 𝕜 f Z u =ᶠ⟨ 𝓝⟨ u ⟩ x ⟩ pullback_within 𝕜 f Z s
+        e Z =
+            nhds_within-le-nhds
+            ⬝ set_of (λ y. pullback_within 𝕜 f Z u y ≡ᵖ pullback_within 𝕜 f Z s y)
+            ⬝ Eventually.mono (fderiv_within_eventually_congr_Set {𝕜 = 𝕜} {f = f} hus)
+                λ _ hy. in_eq (simp (out_eq hy))
 
-        dr : (u : E) (v : G) → dist (‖ u ‖ ⁻¹ * ‖ v ‖) 𝟘 ≡ ‖ u ‖ ⁻¹ * ‖ v ‖
-        dr = λ u v.
-            dist-eq-norm (‖ u ‖ ⁻¹ * ‖ v ‖) 𝟘
-            ∙ ap (λ t. ‖ t ‖) (sub-zero (‖ u ‖ ⁻¹ * ‖ v ‖))
-            ∙ norm-mul (‖ u ‖ ⁻¹) (‖ v ‖)
-            ∙ ap₂ ◌*◌ (norm-inv (‖ u ‖) ∙ ap (λ t. t ⁻¹) (norm-norm u)) (norm-norm v)
+    -- The Lie bracket commutes with taking pullbacks. This requires the function to have symmetric
+    -- second derivative. Version in a complete space. One could also give a version avoiding
+    -- completeness but requiring that `f` is a local diffeomorphism.
+    pub pullback-lie_bracket_of_IsSymmSndFDerivAt :
+        {f : E → F} {V W : F → F} {x : E} (hf : IsSymmSndFDerivAt 𝕜 f x)
+        (h'f : ContDiffAt 𝕜 (# 2) f x) (hV : DifferentiableAt 𝕜 V (f x))
+        (hW : DifferentiableAt 𝕜 W (f x))
+        → pullback 𝕜 f (lie_bracket 𝕜 V W) x ≡ lie_bracket 𝕜 (pullback 𝕜 f V) (pullback 𝕜 f W) x
+    unfolding ContDiffAtᵖ
+    pullback-lie_bracket_of_IsSymmSndFDerivAt {f} {x} hf h'f hV hW =
+        rw (← lie_bracket_within-univ, ← pullback_within-univ, ← pullback_within-univ,
+            ← pullback_within-univ, ← lie_bracket_within-univ)
+          (pullback_within-lie_bracket_within_of_IsSymmSndFDerivWithinAt
+            (IsSymmSndFDerivWithinAt.univ.1 hf) h'f (DifferentiableWithinAt.univ.1 hV)
+            (DifferentiableWithinAt.univ.1 hW) UniqueDiffOn.univ (Set.mem-univ x) (MapsTo.univ f _))
 
-        tA :
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Tendsto
-              (λ (y : ι × E). (ℝ↑ {K = 𝕜} (‖ y.1 - x ‖)) ⁻¹ • (g y.1 - g x - (f y.0 y.1 - f y.0 x)))
-              (Filter.curry l (𝓝 x))
-              (𝓝 𝟘)
-        tA =
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Metric.Tendsto-nhds.1 λ ε hε.
-              Eventually.mono
-                (Eventually.Filter-mono Filter.curry-le-prod (
-                  Metric.TendstoUniformlyOnFilter-iff.0
-                    (difference_quotients_converge_uniformly hf' hf hfg) ε hε))
-                λ n hn.
-                  let c : 𝕜 = (ℝ↑ (‖ n.1 - x ‖)) ⁻¹ in
-                  let A : G = g n.1 - g x in
-                  let B : G = f n.0 n.1 - f n.0 x in
-                  subst (λ t. El (t <ᵖ ε))
-                    (sym (
-                      dist-eq-norm (c • (A - B)) 𝟘
-                      ∙ ap (λ v. ‖ v ‖) (sub-zero (c • (A - B)) ∙ smul-sub c A B)
-                      ∙ sym (dist-eq-norm (c • A) (c • B))))
-                    hn
+    -- The Lie bracket commutes with taking pullbacks. This requires the function to have symmetric
+    -- second derivative. Version in a complete space. One could also give a version avoiding
+    -- completeness but requiring that `f` is a local diffeomorphism.
+    pub pullback_within-lie_bracket_within :
+        {n : WithTop ℕ∞} {s : Set E} {f : E → F} {V W : F → F} {x : E} {t : Set F}
+        (hn : min_smoothness 𝕜 (# 2) ≤ n) (h'f : ContDiffWithinAt 𝕜 n f s x)
+        (hV : DifferentiableWithinAt 𝕜 V t (f x)) (hW : DifferentiableWithinAt 𝕜 W t (f x))
+        (hu : UniqueDiffOn 𝕜 s) (hx : x ∈ s) (h'x : x ∈ closure (interior s)) (hst : MapsTo f s t)
+        → pullback_within 𝕜 f (lie_bracket_within 𝕜 V W t) s x
+          ≡ lie_bracket_within 𝕜 (pullback_within 𝕜 f V s) (pullback_within 𝕜 f W s) s x
+    pullback_within-lie_bracket_within hn h'f hV hW hu hx h'x hst =
+        pullback_within-lie_bracket_within_of_IsSymmSndFDerivWithinAt
+          (ContDiffWithinAt.is_symm_snd_fderiv_within_at h'f hn hu h'x hx)
+          (ContDiffWithinAt.of_le h'f (le_trans le-min_smoothness hn)) hV hW hu hx hst
 
-        tB :
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Tendsto
-              (λ (y : ι × E).
-                (ℝ↑ {K = 𝕜} (‖ y.1 - x ‖)) ⁻¹
-                • (f y.0 y.1 - f y.0 x - (⟦ f' y.0 x ⟧ y.1 - ⟦ f' y.0 x ⟧ x)))
-              (Filter.curry l (𝓝 x))
-              (𝓝 𝟘)
-        tB =
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Metric.Tendsto-nhds.1 λ ε hε. Eventually.curry_iff.1 (
-              Eventually.mono (Eventually.curry hf) λ n hn.
-                Eventually.mono
-                  (Metric.Tendsto-nhds.0 (iff_Tendsto.0 (Eventually.self_of_nhds hn)) ε hε)
-                  λ y hy.
-                    let c : 𝕜 = (ℝ↑ (‖ y - x ‖)) ⁻¹ in
-                    let W : G = f n y - f n x - (⟦ f' n x ⟧ y - ⟦ f' n x ⟧ x) in
-                    subst (λ t. El (t <ᵖ ε))
-                      (dr (y - x) (f n y - f n x - ⟦ f' n x ⟧ (y - x))
-                        ∙ ap (λ w. ‖ y - x ‖ ⁻¹ * ‖ f n y - f n x - w ‖) (map-sub (f' n x) y x)
-                        ∙ sym
-                            (dist-eq-norm (c • W) 𝟘 ∙ ap (λ t. ‖ t ‖) (sub-zero (c • W)) ∙ ns y W))
-                      hy)
+  -- The Lie bracket commutes with taking pullbacks. One could also give a version avoiding
+  -- completeness but requiring that `f` is a local diffeomorphism.
+  pub pullback-lie_bracket {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplE : CompleteSpace E⦄ {n : WithTop ℕ∞}
+      (hn : min_smoothness 𝕜 (# 2) ≤ n) {f : E → F} {V W : F → F} {x : E} (h'f : ContDiffAt 𝕜 n f x)
+      (hV : DifferentiableAt 𝕜 V (f x)) (hW : DifferentiableAt 𝕜 W (f x))
+      → pullback 𝕜 f (lie_bracket 𝕜 V W) x ≡ lie_bracket 𝕜 (pullback 𝕜 f V) (pullback 𝕜 f W) x
+  pullback-lie_bracket hn h'f hV hW =
+      pullback-lie_bracket_of_IsSymmSndFDerivAt (ContDiffAt.is_symm_snd_fderiv_at h'f hn)
+        (ContDiffAt.of_le h'f (le_trans le-min_smoothness hn)) hV hW
 
-        h1 :
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Tendsto (λ (n : ι × E). g' n.1 - f' n.0 n.1) (l ×ᶠ 𝓝 x) (𝓝 𝟘)
-        h1 =
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Metric.Tendsto-nhds.1 λ ε hε.
-              Eventually.mono (Metric.TendstoUniformlyOnFilter-iff.0 hf' ε hε) λ n hn.
-                rw (dist-eq-norm (g' n.1 - f' n.0 n.1) 𝟘, sub-zero (g' n.1 - f' n.0 n.1),
-                    ← dist-eq-norm (g' n.1) (f' n.0 n.1))
-                  hn
-
-        h2 :
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Tendsto (λ (n : ι). g' x - f' n x) l (𝓝 𝟘)
-        h2 =
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Metric.Tendsto-nhds.1 λ ε hε.
-              Eventually.mono (Eventually.curry (Metric.Tendsto-nhds.0 h1 ε hε))
-                λ n hn. Eventually.self_of_nhds hn
-
-        bound :
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            (n : ι × E)
-            → ‖ (ℝ↑ {K = 𝕜} (‖ n.1 - x ‖)) ⁻¹ • ⟦ f' n.0 x - g' x ⟧ (n.1 - x) ‖
-              ≤ ‖ g' x - f' n.0 x ‖
-        bound =
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            λ n. rw (ns n.1 (⟦ f' n.0 x - g' x ⟧ (n.1 - x))) (
-              by_em (x ≡ n.1)
-                (λ hx.
-                  rw (← hx, sub_self x, norm-zero {E = E}, inv-zero {G₀ = ℝ}, zero-mul {M₀ = ℝ})
-                    (norm_nonneg (g' x - f' n.0 x)))
-                λ hx. (inv-mul-le_iff₀ (norm-pos_iff.1 λ h. hx (sym (eq_of_sub-eq-zero h)))).1 (
-                  rw (mul_comm (‖ n.1 - x ‖) (‖ g' x - f' n.0 x ‖), norm-sub_rev (g' x) (f' n.0 x))
-                    (ContinuousLinearMap.le-op_norm (f' n.0 x - g' x) (n.1 - x))))
-
-        tC :
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Tendsto
-              (λ (y : ι × E). (ℝ↑ {K = 𝕜} (‖ y.1 - x ‖)) ⁻¹ • ⟦ f' y.0 x - g' x ⟧ (y.1 - x))
-              (Filter.curry l (𝓝 x))
-              (𝓝 𝟘)
-        tC =
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Tendsto.mono_left
-              (squeeze_zero-norm bound
-                (Tendsto.zero_iff_norm-Tendsto-zero.0 (Tendsto.comp h2 Filter.tendsto-fst)))
-              Filter.curry-le-prod
-
-        key :
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            Tendsto
-              (λ (y : ι × E). (ℝ↑ {K = 𝕜} (‖ y.1 - x ‖)) ⁻¹ • (g y.1 - g x - ⟦ g' x ⟧ (y.1 - x)))
-              (Filter.curry l (𝓝 x))
-              (𝓝 𝟘)
-        key =
-            let instance r = IsRcLikeNormedField.rclike 𝕜 in
-            rw (fun_ext λ y. ap (λ v. (ℝ↑ {K = 𝕜} (‖ y.1 - x ‖)) ⁻¹ • v) (alg y)) (
-              simp (smul-add {M = 𝕜} {A = G}) (
-                rw (add-zero {M = G} 𝟘, add-zero {M = G} 𝟘) at
-                  (Tendsto.add (Tendsto.add tA tB) tC)))
-
-    pub of_TendstoLocallyUniformlyOn :
-        {l : Filter ι} {f : ι → E → G} {g : E → G} {f' : ι → E → E →L⟨ 𝕜 ⟩ G} {g' : E → E →L⟨ 𝕜 ⟩ G}
-        {x : E} ⦃nel : NeBot l⦄ {s : Set E} (hs : IsOpen s)
-        (hf' : TendstoLocallyUniformlyOn f' g' l s)
-        (hf : (n : ι) (x : E) → x ∈ s → HasFDerivAt (f n) (f' n x) x)
-        (hfg : (x : E) → x ∈ s → Tendsto (λ n. f n x) l (𝓝 (g x))) (hx : x ∈ s)
-        → HasFDerivAt g (g' x) x
-    of_TendstoLocallyUniformlyOn {x} {s} hs hf' hf hfg hx =
-        let h1 = IsOpen.mem-nhds hs hx in
-        of_TendstoUniformlyOnFilter
-          (rw (IsOpen.nhds_within-eq hs hx) at (TendstoLocallyUniformlyOn.iff_Filter.0 hf' x hx))
-          (Eventually.prod_iff.1 (
-            ∣ (λ _. ⊤ᵖ, (Eventually.of_mem Filter.univ-mem λ _ _. in_true,
-              ∣ (λ y. y ∈ᵖ s, (Eventually.mem-Set.1 h1, λ n _. hf n)) ∣₁)) ∣₁))
-          (Eventually.of_mem h1 hfg)
-
-    -- A slight variant of `of_TendstoLocallyUniformlyOn` with the assumption stated
-    -- in terms of `DifferentiableOn` rather than `HasFDerivAt`. This makes a few proofs nicer in
-    -- complex analysis where holomorphicity is assumed but the derivative is not known a priori.
-    pub of_Tendsto_locally_uniformly_on' :
-        {l : Filter ι} {f : ι → E → G} {g : E → G} {g' : E → E →L⟨ 𝕜 ⟩ G} {x : E} ⦃nel : NeBot l⦄
-        {s : Set E} (hs : IsOpen s) (hf' : TendstoLocallyUniformlyOn (fderiv 𝕜 ∘ f) g' l s)
-        (hf : (n : ι) → DifferentiableOn 𝕜 (f n) s)
-        (hfg : (x : E) → x ∈ s → Tendsto (λ n. f n x) l (𝓝 (g x))) (hx : x ∈ s)
-        → HasFDerivAt g (g' x) x
-    of_Tendsto_locally_uniformly_on' hs hf' hf hfg hx =
-        of_TendstoLocallyUniformlyOn hs hf'
-          (λ n z hz. DifferentiableAt.has_fderiv_at (
-            DifferentiableWithinAt.differentiable_at (DifferentiableOn.unfold (hf n) z hz)
-              (IsOpen.mem-nhds hs hz)))
-          hfg hx
-
-    -- (d/dx) lim_{n → ∞} f n x = lim_{n → ∞} f' n x when the `f' n` converge
-    -- _uniformly_ to their limit on an open set containing `x`.
-    pub of_TendstoUniformlyOn :
-        {l : Filter ι} {f : ι → E → G} {g : E → G} {f' : ι → E → E →L⟨ 𝕜 ⟩ G} {g' : E → E →L⟨ 𝕜 ⟩ G}
-        {x : E} ⦃nel : NeBot l⦄ {s : Set E} (hs : IsOpen s) (hf' : TendstoUniformlyOn f' g' l s)
-        (hf : (n : ι) (x : E) → x ∈ s → HasFDerivAt (f n) (f' n x) x)
-        (hfg : (x : E) → x ∈ s → Tendsto (λ n. f n x) l (𝓝 (g x))) (hx : x ∈ s)
-        → HasFDerivAt g (g' x) x
-    of_TendstoUniformlyOn hs hf' hf hfg hx =
-        of_TendstoLocallyUniformlyOn hs (TendstoUniformlyOn.tendsto_locally_uniformly_on hf') hf hfg
-          hx
-
-    -- (d/dx) lim_{n → ∞} f n x = lim_{n → ∞} f' n x when the `f' n` converge
-    -- _uniformly_ to their limit.
-    pub of_TendstoUniformly :
-        {l : Filter ι} {f : ι → E → G} {g : E → G} {f' : ι → E → E →L⟨ 𝕜 ⟩ G} {g' : E → E →L⟨ 𝕜 ⟩ G}
-        ⦃nel : NeBot l⦄ (hf' : TendstoUniformly f' g' l)
-        (hf : (n : ι) (x : E) → HasFDerivAt (f n) (f' n x) x)
-        (hfg : (x : E) → Tendsto (λ n. f n x) l (𝓝 (g x))) (x : E)
-        → HasFDerivAt g (g' x) x
-    of_TendstoUniformly hf' hf hfg x =
-        of_TendstoUniformlyOn IsOpen.univ (TendstoUniformlyOn.univ.1 hf') (λ n y _. hf n y)
-          (λ y _. hfg y) (Set.mem-univ x)
-
-pub mod UniformCauchySeqOnFilter where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ where
-    -- ### `deriv` versions of above theorems
-    --
-    -- In this section, we provide `deriv` equivalents of the `fderiv` lemmas in the previous
-    -- section.
-
-    -- If our derivatives converge uniformly, then the Fréchet derivatives converge uniformly
-    pub one-smul_right :
-        {l : Filter ι} {f' : ι → 𝕜 → G} {l' : Filter 𝕜} (hf' : UniformCauchySeqOnFilter f' l l')
-        → UniformCauchySeqOnFilter {β = 𝕜 →L⟨ 𝕜 ⟩ G}
-            (λ n z. ContinuousLinearMap.smul_right {S = 𝕜} 𝟙 (f' n z))
-            l l'
-    unfolding Filter.map Set Tendstoᵖ UniformContinuousᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    one-smul_right hf' = fold λ u hu. simp ContinuousLinearMap.smul_right_l_apply_apply at (
-        UniformCauchySeqOnFilter.unfold hf'
-          ((λ x. (⟦ ⟦ ContinuousLinearMap.smul_right_l 𝕜 𝕜 G ⟧ 𝟙 ⟧ x.0,
-              ⟦ ⟦ ContinuousLinearMap.smul_right_l 𝕜 𝕜 G ⟧ 𝟙 ⟧ x.1))
-            ⁻¹' u)
-          (ContinuousLinearMap.uniform_continuous (⟦ ContinuousLinearMap.smul_right_l 𝕜 𝕜 G ⟧ 𝟙)
-            ⬝ u
-            ⬝ hu))
-
-    pub of_deriv :
-        ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ {l : Filter ι} {f f' : ι → 𝕜 → G} {x : 𝕜}
-        (hf' : UniformCauchySeqOnFilter f' l (𝓝 x))
-        (hf : ∀ᶠ (l ×ᶠ 𝓝 x) λ n. HasDerivAtᵖ (f n.0) (f' n.0 n.1) n.1)
-        (hfg : Cauchy (Filter.map (λ n. f n x) l))
-        → UniformCauchySeqOnFilter f l (𝓝 x)
-    unfolding ContinuousLinearMap.id ContinuousLinearMap.smul_right
-        ContinuousLinearMap.to_span_singleton LinearMap.to_span_singleton
-    of_deriv hf' hf hfg =
-        of_fderiv (one-smul_right hf') (Eventually.mono hf λ n. HasDerivAt.iff_HasFDerivAt.0) hfg
-
-pub mod UniformCauchySeqOn where
-  pub ball_of_deriv {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄
-      ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ {l : Filter ι} {f f' : ι → 𝕜 → G} {x : 𝕜} {r : ℝ}
-      (hf' : UniformCauchySeqOn f' l (ball x r))
-      (hf : (n : ι) (y : 𝕜) → y ∈ ball x r → HasDerivAt (f n) (f' n y) y)
-      (hfg : Cauchy (Filter.map (λ n. f n x) l))
-      → UniformCauchySeqOn f l (ball x r)
-  unfolding ContinuousLinearMap.id ContinuousLinearMap.smul_right ContinuousLinearMap.smul_right_l
-      ContinuousLinearMap.smul_right_lₗ ContinuousLinearMap.smul_rightₗ
-      ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.mk_continuous₂_of_exists
-      LinearMap.to_span_singleton
-  ball_of_deriv {𝕜} {G} hf' hf hfg =
-      ball_of_fderiv
-        (UniformContinuous.comp-UniformCauchySeqOn
-          (ContinuousLinearMap.uniform_continuous (⟦ ContinuousLinearMap.smul_right_l 𝕜 𝕜 G ⟧ 𝟙))
-          hf')
-        (λ n y hy. HasDerivAt.iff_HasFDerivAt.0 (hf n y hy)) hfg
-
-pub mod HasDerivAt where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {G : Type μ} ⦃cG : Coded G⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃rlnf𝕜 : IsRcLikeNormedField 𝕜⦄ where
-    pub of_TendstoUniformlyOnFilter :
-        {l : Filter ι} {f : ι → 𝕜 → G} {g : 𝕜 → G} {f' : ι → 𝕜 → G} {g' : 𝕜 → G} {x : 𝕜}
-        ⦃nel : NeBot l⦄ (hf' : TendstoUniformlyOnFilter f' g' l (𝓝 x))
-        (hf : ∀ᶠ (l ×ᶠ 𝓝 x) λ n. HasDerivAtᵖ (f n.0) (f' n.0 n.1) n.1)
-        (hfg : ∀ᶠ (𝓝 x) λ y. Tendstoᵖ (λ n. f n y) l (𝓝 (g y)))
-        → HasDerivAt g (g' x) x
-    unfolding ContinuousLinearMap.id ContinuousLinearMap.smul_right ContinuousLinearMap.smul_right_l
-        ContinuousLinearMap.smul_right_lₗ ContinuousLinearMap.smul_rightₗ
-        ContinuousLinearMap.to_span_singleton DFunLike.coe LinearMap.mk_continuous₂_of_exists
-        LinearMap.to_span_singleton
-    of_TendstoUniformlyOnFilter hf' hf hfg = iff_HasFDerivAt.1 (
-        HasFDerivAt.of_TendstoUniformlyOnFilter
-          (UniformContinuous.comp-TendstoUniformlyOnFilter
-            (ContinuousLinearMap.uniform_continuous (⟦ ContinuousLinearMap.smul_right_l 𝕜 𝕜 G ⟧ 𝟙))
-            hf')
-          (Eventually.mono hf λ n. iff_HasFDerivAt.0) hfg)
-
-    pub of_TendstoLocallyUniformlyOn :
-        {l : Filter ι} {f : ι → 𝕜 → G} {g : 𝕜 → G} {f' : ι → 𝕜 → G} {g' : 𝕜 → G} {x : 𝕜}
-        ⦃nel : NeBot l⦄ {s : Set 𝕜} (hs : IsOpen s) (hf' : TendstoLocallyUniformlyOn f' g' l s)
-        (hf : ∀ᶠ l λ n. ∀ᵖ λ (x : 𝕜). x ∈ᵖ s →ᵖ HasDerivAtᵖ (f n) (f' n x) x)
-        (hfg : (x : 𝕜) → x ∈ s → Tendsto (λ n. f n x) l (𝓝 (g x))) (hx : x ∈ s)
-        → HasDerivAt g (g' x) x
-    of_TendstoLocallyUniformlyOn {f} {f'} {x} {s} hs hf' hf hfg hx =
-        let h1 = IsOpen.mem-nhds hs hx in
-        of_TendstoUniformlyOnFilter
-          (rw (IsOpen.nhds_within-eq hs hx) at (TendstoLocallyUniformlyOn.iff_Filter.0 hf' x hx))
-          (Eventually.prod_iff.1 (
-            ∣ (λ n. ∀ᵖ λ z. z ∈ᵖ s →ᵖ HasDerivAtᵖ (f n) (f' n z) z, (hf,
-              ∣ (λ y. y ∈ᵖ s, (Eventually.mem-Set.1 h1, λ n hn y hy. hn ⬝ y ⬝ hy)) ∣₁)) ∣₁))
-          (Eventually.of_mem h1 hfg)
-
-    -- A slight variant of `of_TendstoLocallyUniformlyOn` with the assumption stated in
-    -- terms of `DifferentiableOn` rather than `HasDerivAt`. This makes a few proofs nicer in
-    -- complex analysis where holomorphicity is assumed but the derivative is not known a priori.
-    pub of_Tendsto_locally_uniformly_on' :
-        {l : Filter ι} {f : ι → 𝕜 → G} {g g' : 𝕜 → G} {x : 𝕜} ⦃nel : NeBot l⦄ {s : Set 𝕜}
-        (hs : IsOpen s) (hf' : TendstoLocallyUniformlyOn (deriv ∘ f) g' l s)
-        (hf : ∀ᶠ l λ n. DifferentiableOnᵖ 𝕜 (f n) s)
-        (hfg : (x : 𝕜) → x ∈ s → Tendsto (λ n. f n x) l (𝓝 (g x))) (hx : x ∈ s)
-        → HasDerivAt g (g' x) x
-    unfolding DifferentiableOnᵖ ∀ᵖ
-    of_Tendsto_locally_uniformly_on' hs hf' hf hfg hx =
-        of_TendstoLocallyUniformlyOn hs hf'
-          (Eventually.mono hf λ n h. in_all λ z. in_all λ hz.
-            DifferentiableAt.has_deriv_at
-              (DifferentiableWithinAt.differentiable_at (h ⬝ z ⬝ hz) (IsOpen.mem-nhds hs hz)))
-          hfg hx
-
-    pub of_TendstoUniformlyOn :
-        {l : Filter ι} {f : ι → 𝕜 → G} {g : 𝕜 → G} {f' : ι → 𝕜 → G} {g' : 𝕜 → G} {x : 𝕜}
-        ⦃nel : NeBot l⦄ {s : Set 𝕜} (hs : IsOpen s) (hf' : TendstoUniformlyOn f' g' l s)
-        (hf : ∀ᶠ l λ n. ∀ᵖ λ (x : 𝕜). x ∈ᵖ s →ᵖ HasDerivAtᵖ (f n) (f' n x) x)
-        (hfg : (x : 𝕜) → x ∈ s → Tendsto (λ n. f n x) l (𝓝 (g x))) (hx : x ∈ s)
-        → HasDerivAt g (g' x) x
-    of_TendstoUniformlyOn hs hf' hf hfg hx =
-        of_TendstoLocallyUniformlyOn hs (TendstoUniformlyOn.tendsto_locally_uniformly_on hf') hf hfg
-          hx
-
-    pub of_TendstoUniformly :
-        {l : Filter ι} {f : ι → 𝕜 → G} {g : 𝕜 → G} {f' : ι → 𝕜 → G} {g' : 𝕜 → G} ⦃nel : NeBot l⦄
-        (hf' : TendstoUniformly f' g' l) (hf : ∀ᶠ l λ n. ∀ᵖ λ (x : 𝕜). HasDerivAtᵖ (f n) (f' n x) x)
-        (hfg : (x : 𝕜) → Tendsto (λ n. f n x) l (𝓝 (g x))) (x : 𝕜)
-        → HasDerivAt g (g' x) x
-    of_TendstoUniformly hf' hf hfg x =
-        of_TendstoUniformlyOn IsOpen.univ (TendstoUniformlyOn.univ.1 hf')
-          (Eventually.mono hf λ n h. in_all λ y. in_all λ _. h ⬝ y) (λ y _. hfg y) (Set.mem-univ x)
+-- ── rulesets
+pub ruleset simps = (VectorField.lie_bracket_within-univ, VectorField.pullback_within-univ,
+    VectorField.lie_bracket_within_self, VectorField.lie_bracket_self,
+    VectorField.lie_bracket_within-zero_right, VectorField.lie_bracket_within-zero_left,
+    VectorField.lie_bracket-zero_left, VectorField.lie_bracket-zero_right)

@@ -1,174 +1,235 @@
-#!/usr/bin/env python3
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""Keeps the spelling American, in prose, comments, messages, names and file names.
+"""For the programs that write antt text by rules on lines (tools/carry-nat, tools/carry-text).
 
-  american.py --check [PATH…]   print each line and file name that is spelled otherwise, and exit 1 if there is one
-  american.py --write [PATH…]   rewrite them, and print each file that was renamed as OLD<tab>NEW
-  american.py --patch           rewrite a unified diff, from standard input to standard output
-
-With no PATH it reads all of antt but the files in LEFT. It can't tell the verb "analyses" from the noun, so change the verb by hand.
-To keep a quotation, an outside name or the verb "forwards", add it to STAYS.
+`antt fmt` chooses where lines break, by their width. So such a program reads its source with those breaks taken out
+(`unbroken`), and its check holds a file to the words that it would write, however they are laid out (`same_words`).
+The layout is another test's to hold: crates/antt/tests/fmt_clean.rs. `unbroken/unbroken.py --cases` runs this file's own cases.
 """
 
-import functools
-import os
 import re
 import sys
 
-ROOT = os.path.normpath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+try:
+    from .antt_words import (
+        ALONE,
+        BYTE,
+        CLOSERS,
+        LINE_COMMENT,
+        MARKS_OF_A_USE_LINE,
+        OPENERS,
+        SECTION,
+        TEXT,
+        one_of,
+    )
+except ImportError:  # run by its path
+    from antt_words import (
+        ALONE,
+        BYTE,
+        CLOSERS,
+        LINE_COMMENT,
+        MARKS_OF_A_USE_LINE,
+        OPENERS,
+        SECTION,
+        TEXT,
+        one_of,
+    )
+
+# what brackets do not count in: a byte, a quoted text, an escaped name, a block comment, a `--` comment
+OPAQUE = re.compile(
+    "|".join(
+        (BYTE.pattern, TEXT.pattern, "«[^»]*»", r"\{-.*?-\}", LINE_COMMENT.pattern)
+    )
 )
-END = "(?![a-z])"
-IZE = (
-    "amort apolog author axiomat canonical capital categor central character coequal critic defunctional dual emphas equal factor final formal general "
-    "global hypothes ideal initial internal item legal linear local material maxim mechan memo memor minim modular monomorph normal optim organ "
-    "parallel parameter parametr parenthes penal polar priorit quant random raster real recogn regular relativ sanit serial special stabil standard summar "
-    "symmetr synchron synthes token total util vector visual"
-).replace(" ", "|")
-RULES = [
-    (rf"({IZE})is(e|ed|es|ing|ers?|ations?|able|ably|ability){END}", r"\1iz\2"),
-    (rf"(anal|paral|catal)ys(e|ed|ing|ers?){END}", r"\1yz\2"),
-    (
-        rf"(neighb|behavi|col|fav|hon|lab|flav|hum|rum|arm|harb|endeav|rig|vig|sav|vap)our(?=s|ed|ing|er|abl|al|ful|less|hood|ite|y|{END})",
-        r"\1or",
-    ),
-    (
-        rf"(lab|lev|canc|mod|trav|fu|funn|tunn|chann|marv|couns)ell(ed|ing|ers?|ous){END}",
-        r"\1el\2",
-    ),
-    (rf"(equ|sign|tri|tot|di|marsh|riv)all(ed|ing|ers?){END}", r"\1al\2"),
-    (rf"(cent|fib)r(ed|ing){END}", r"\1er\2"),
-    (r"(cent|fib|calib|theat|somb|meag)re", r"\1er"),
-    (rf"^(kilo|centi|milli|)(met|lit)re(s?){END}", r"\1\2er\3"),
-    (rf"(lic|off|def|pret)ence(?=s|d|less|{END})", r"\1ense"),
-    (r"(judg|abridg|acknowledg)ement", r"\1ment"),
-    (rf"(program)me(s?){END}|(catalog|analog|dialog)ue(s?){END}", r"\1\2\3\4"),
-    (r"^(to|after|back|for|up|down|in|out|on|left|right)wards$", r"\1ward"),
-    (rf"^(re|un|)spelt(s?){END}", r"\1spelled\2"),
-    ("^miss?pelt$", "misspelled"),
-    (rf"^enrol(s|ment|){END}", r"enroll\1"),
-    (rf"^storey(s?){END}", lambda m: "stories" if m[1] else "story"),
-    (rf"^(un|)(learn|spoil|lean|burn|dream)t{END}", r"\1\2ed"),
-    (rf"^fulfil(s|ment|){END}", r"fulfill\1"),
-    (rf"^practis(e|ed|es|ing){END}", r"practic\1"),
-    (r"focuss(ed|ing)", r"focus\1"),
-    ("catalogued", "cataloged"),
-    ("artefact", "artifact"),
-    ("^grey", "gray"),
-    ("^dependant", "dependent"),
-    ("sceptic", "skeptic"),
-    ("manoeuvre", "maneuver"),
-    ("ageing", "aging"),
-    ("^mould", "mold"),
-    ("^nought", "naught"),
-    ("^enquir", "inquir"),
-    ("^fulness$", "fullness"),
-    ("sizeable", "sizable"),
-    ("chequered", "checkered"),
-    ("anticlockwise", "counterclockwise"),
-    ("^whilst$", "while"),
-    ("^amongst$", "among"),
-]
-RULES = [(re.compile(british), american) for british, american in RULES]
-# What must match something outside: a link, a name of mathlib's or Agda's, a word that a test measures, a quotation.
-STAYS = (
-    rf"\[\"[^\]\n]*\"\]\((?=https?://)|(?:https?|gs)://[^\s)>\"]+|Nat\.stabilises_of_(?:monotone|antitone)|Finset\.image_iterate_stabilises_\w+|reflection(?:'s)? ['`]?normalise|normalise t >>=|\"Learnt\", 1"
-    "|judgemental equality as an equivalence|specialisation by unification|same behaviour can be obtained|for the elaboration judgement"
-    "|and asks the same judgements|this generalisation is not always|app::neighbours|filter_upwards|backwards_(?:(?:cons_|concat_)?induction|`)"
-    "|agda-stdlib/LICENCE|Towards a practical programming|Dependant(?:-managed| requests)|through Dependant|-failed-judgements|30-levelled-pretypes"
-    # `forwards` as a verb
-    "|(?:[Ee]vacuat(?:or|ion)|collector|visits or|only|call that) forwards|forwards them"
+
+# In a text that is `unbroken`: a line `from a.b use c, d` or `use a.b as c` that has no mark, argument or comment
+IMPORT = re.compile(
+    r"(?m)^(?:from (\S+) use((?: (?!--)\S+)*)|use ([^\s{(]+)( as \S+)?) *$"
 )
-# Files that keep their spelling: others' texts, and this tool.
-KEPT = "third_party/|tools/american/"
-# (mathlib/ is the Mathlib library, with its authors' names and spelling)
-LEFT = re.compile(
-    rf"({KEPT}|mathlib/|target/|Cargo\.lock$)|.*(/target/|LICEN[SC]E|COPYING)"
+
+LICENSE = re.compile(
+    r"\A(-- Copyright .*\n-- SPDX-.*\n|(--.*\n)*?-- Modified by Anthropic.*\n)\n"
 )
-# A word. Each part of a name counts alone, and the letter of an escape such as \n isn't part of the next word.
-WORD = re.compile(rf"({STAYS}|\\[nt])|[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
 
 
-@functools.cache
-def word(it):
-    turned = it.lower()
-    for british, american in RULES:
-        turned = british.sub(american, turned)
-    if turned == it.lower():
-        return it
-    return (
-        turned.upper()
-        if it.isupper()
-        else turned.capitalize()
-        if it[0].isupper()
-        else turned
+def unbroken(text: str) -> str:
+    """The text with each line that goes on with a declaration, field or statement joined to the line above, unless a
+    comment stands between them, or the line above holds a `do` with its statements, which the break ends. It means what
+    the text meant. It does not know block comments that span lines."""
+    out, joins = [], False
+    # the open blocks, each as its column and the number of brackets around it; the open brackets; a block begins
+    blocks, depth, begins = [(0, 0)], 0, False
+    for line in text.split("\n"):
+        ends_in_a_comment = any(it.startswith("--") for it in OPAQUE.findall(line))
+        code = OPAQUE.sub(lambda it: "" if it[0][0] in "{-" else '""', line)
+        if not code.strip():
+            out.append(line)
+            joins = False
+            continue
+        column = len(line) - len(line.lstrip())
+        if begins and column > blocks[-1][0]:
+            blocks.append((column, depth))
+        while len(blocks) > 1 and (column < blocks[-1][0] or depth < blocks[-1][1]):
+            blocks.pop()
+        if joins and (column, depth) != blocks[-1]:
+            out[-1] += " " + line.lstrip()
+        else:
+            out.append(line)
+        words = re.sub(f"[{ALONE}.]", r" \g<0> ", code).split()
+        depth += sum((w in OPENERS) - (w in CLOSERS) for w in words)
+        begins, joins = (
+            words[-1] in ("where", "mutual", "do"),
+            not (ends_in_a_comment or "do" in words[:-1]),
+        )
+    return "\n".join(out)
+
+
+# TODO: delete this and its calls when antt no longer reads `module` and braces round a list
+def turned(text: str) -> str:
+    """The text with `mod _` for `module _`, and with its `use` and `open` lines written without brackets, as in
+    `from a.b t use c` for `use (a.b t).{c}`. A `use` line whose group holds another stays as it is, and so does an
+    `open` line whose groups nest more than eight deep."""
+    use = rf"(?m)^(( *)(?:{one_of(MARKS_OF_A_USE_LINE)} )*)use "
+    applied = r"\(\s*((?:.|\n(?=\2 ))*?)\s*\)"
+    listed = lambda inside: rf"\{{\s*({inside}*?),?\s*\}}"
+    fields = "[^{}]"
+    for _ in range(8):
+        fields = rf"(?:[^{{}}]|\{{{fields}*\}})"
+    for old, new in (
+        (rf"(?m)^( *)(?={SECTION})module", r"\1mod"),
+        (use + r"([^{}\n]*\{(?:[^{}]*,)?\s*)\*(?=[\s,}])", r"\1use \3«*»"),
+        (use + r"([^\s{(]+)\.\*(?!\S)", r"\1from \3 use *"),
+        (use + r"([^\s{(]+)\." + listed("[^{}]"), r"\1from \3 use \4"),
+        (use + applied + r"\." + listed("[^{}]"), r"\1from \3 use \4"),
+        (use + applied + r"(?=(?: as \S+)? *(?:--.*)?$)", r"\1use \3"),
+        (r"(?<=\suse )" + listed(fields), r"\1"),
+    ):
+        text = re.sub(old, new, text)
+    return text
+
+
+def chained(text: str) -> str:
+    """The text with `[ a, b ]` written `(a ∷ b ∷ [])`. It knows lists whose elements hold no operator, comma or list."""
+    return re.sub(
+        r"\[\s([^\[\]↦=|]+)\s\]",
+        lambda it: "(" + " ∷ ".join(re.split(r",\s+", it[1]) + ["[]"]) + ")",
+        text,
     )
 
 
-def turn(text):
-    return WORD.sub(lambda m: m.group() if m.group(1) else word(m.group()), text)
+def same_words(a: str, b: str) -> bool:
+    """Whether two texts differ only in white space, in the separators that `antt fmt` writes or leaves out by the layout,
+    in lists that are `chained`, in lines that are `turned`, in how their plain imports are ordered and merged, and in the
+    license lines at the top."""
+    a, b = (unbroken(turned(LICENSE.sub("", it))) for it in (a, b))
+
+    def brought(text: str) -> set:
+        return {
+            (path or module, " ".join(name.split()), alias)
+            for path, names, module, alias in IMPORT.findall(text)
+            for name in names.split(",")
+            if name.strip() or module
+        }
+
+    def words(text: str) -> list:
+        spaced = re.sub(r"[(){}⦃⦄,;]", r" \g<0> ", chained(text)).replace(";", " ")
+        return re.sub(
+            r",\s*([)}])", r"\1", re.sub(r"(\s\[)\s+\|\s", r"\1 ", spaced)
+        ).split()
+
+    return brought(a) == brought(b) and words(IMPORT.sub("", a)) == words(
+        IMPORT.sub("", b)
+    )
 
 
-def files(paths):
-    for path in paths:
-        if not os.path.exists(path):
-            sys.exit(f"{path}: no such file or folder")
-        found = (
-            [path]
-            if os.path.isfile(path)
-            else [os.path.join(at, f) for at, _, fs in os.walk(path) for f in fs]
-        )
-        for it in sorted(found):
-            if not LEFT.match(os.path.relpath(it, ROOT)) and os.path.isfile(it):
-                yield it
+def write(path: str, text: str) -> None:
+    """Writes `text` below the file's license lines unless the file has its words already, and says what is left to do."""
+    old = open(path, encoding="utf-8").read()
+    if not same_words(old, text):
+        head = LICENSE.match(old)
+        text = (head[0] if head else "") + LICENSE.sub("", text)
+        open(path, "w", encoding="utf-8").write(text)
+        print("written; now lay it out: antt fmt " + path)
 
 
-def main(how, *paths):
-    if how == "--patch":
-        for part in re.split(r"(?m)^(?=diff --git )", sys.stdin.read()):
-            at = re.match(r"diff --git a/(?:\S*?\bantt/)?(\S+)", part)
-            sys.stdout.write(part if at and re.match(KEPT, at[1]) else turn(part))
-        return 0
-    found = 0
-    for path in files(paths or [ROOT]):
-        try:
-            with open(path, encoding="utf-8", newline="") as f:
-                text = f.read()
-        except UnicodeDecodeError:
-            continue
-        name = os.path.relpath(path, ROOT)
-        if how == "--check":
-            lines = [(0, name)] + list(enumerate(text.split("\n"), 1)) * (
-                turn(text) != text
-            )
-            for n, line in lines:
-                for was, now in zip(line.split(), turn(line).split(), strict=False):
-                    if was != now:
-                        found += 1
-                        print(
-                            f"{name}:{n}: write {now} for {was}"
-                            if n
-                            else f"{name}: rename to {now}"
-                        )
-            continue
-        if turn(text) != text:
-            with open(path, "w", encoding="utf-8", newline="") as f:
-                f.write(turn(text))
-        if turn(name) != name:
-            if os.path.exists(os.path.join(ROOT, turn(name))):
-                sys.exit(f"{name}: {turn(name)} already exists, so it was not renamed")
-            os.renames(path, os.path.join(ROOT, turn(name)))
-            print(f"{name}\t{turn(name)}")
-    if found:
-        print(
-            "To keep a quotation or an outside name, add it to STAYS in tools/american/american.py."
-        )
-    return 1 if found else 0
+CASES = [
+    ("f :\n    A\n    → B\nf = g", "f : A → B\nf = g"),
+    (
+        "f = (\n  elim x [\n    | a ↦ b\n  ],\n  c,\n)\ng : A\ng = h",
+        "f = ( elim x [ | a ↦ b ], c, )\ng : A\ng = h",
+    ),
+    (
+        "f = record {\n  x = [\n    | i = 0 ↦ a\n  ];\n}\ng = h",
+        "f = record { x = [ | i = 0 ↦ a ]; }\ng = h",
+    ),
+    (
+        "f = g ⦃o = do\n    a\n    b⦄\n    c\ng = h",
+        "f = g ⦃o = do\n    a\n    b⦄ c\ng = h",
+    ),
+    ("f = do\n  x ← a\n      b\n  c\ng = h", "f = do\n  x ← a b\n  c\ng = h"),
+    ("f =\n    do a; b\n  where\n    a = c", "f = do a; b\n  where\n    a = c"),
+    (
+        "f = g\n  where\n    g :\n        A\n    g = a",
+        "f = g where\n    g : A\n    g = a",
+    ),
+    ("f = ( -- note\n  a,\n  b,\n)\ng = h", "f = ( -- note\n  a, b, )\ng = h"),
+    ('f = "(  --" «(» {- ( -}\n    a\ng = h', 'f = "(  --" «(» {- ( -} a\ng = h'),
+    ("f = b'('\n    a\ng = h", "f = b'(' a\ng = h"),
+    ("f =\n    {- alone -}\n    a--b\n    c", "f =\n    {- alone -}\n    a--b c"),
+    ("from M use\n    a,\n    b\nf = g", "from M use a, b\nf = g"),
+    ("mod M\n    (a : A) where\nf :\n    A", "mod M (a : A) where\nf : A"),
+    (
+        "mod _ (a : A) where\n  open a use\n      x,\n      y\n  f = g",
+        "mod _ (a : A) where\n  open a use x, y\n  f = g",
+    ),
+]
+TURNED = [
+    (
+        "module _ (a : A) where\n  module _{ℓ} where",
+        "mod _ (a : A) where\n  mod _{ℓ} where",
+    ),
+    ("use M\nuse a.M as N\nuse M.{}", "use M\nuse a.M as N\nfrom M use "),
+    ("pub use a.M.{\n  b,\n  c as d,\n}  -- e", "pub from a.M use b,\n  c as d  -- e"),
+    ("unfoldable pub use a.M.*", "unfoldable pub from a.M use *"),
+    (
+        "use (M {x = y}\n    (f z)).{a}\nuse (M t) as N",
+        "from M {x = y}\n    (f z) use a\nuse M t as N",
+    ),
+    ("  use (M t)\n  use (N ..).{a}", "  use M t\n  from N .. use a"),
+    (
+        "  pub open r use {a, f.{b, g.{d}}}\n  open s use c",
+        "  pub open r use a, f.{b, g.{d}}\n  open s use c",
+    ),
+    ("from x = from (y)\n-- use M.{a}", "from x = from (y)\n-- use M.{a}"),
+]
+# a text, one that has the same words, and one that has not
+SAME = [
+    ("use M.{a}\nuse M.{b as c}", "from M use\n    b as c, a", "from M use a, b"),
+    ("use M as N", "use M as N", "from M use N"),
+    ("pub use M.{a}", "pub from M use a", "from M use a"),
+    (
+        "module _ where\n  open r use {a, b}",
+        "mod _ where\n  open r use\n      a, b",
+        "mod _ where\n  open r use a",
+    ),
+]
 
 
-if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("--check", "--write", "--patch"):
-        sys.exit(__doc__)
-    sys.exit(main(*sys.argv[1:]))
+def cases():
+    wrong = [
+        f"{text!r} gave {unbroken(text)!r}"
+        for text, joined in CASES
+        if unbroken(text) != joined
+    ]
+    wrong += [
+        f"{text!r} was turned to {turned(text)!r}"
+        for text, new in TURNED
+        if turned(text) != new or turned(new) != new
+    ]
+    wrong += [
+        f"{text!r} is to have the words of {same!r}, and not those of {other!r}"
+        for text, same, other in SAME
+        if not same_words(text, same) or same_words(text, other)
+    ]
+    sys.exit("\n".join(wrong) or print("tools/unbroken: its own cases pass"))

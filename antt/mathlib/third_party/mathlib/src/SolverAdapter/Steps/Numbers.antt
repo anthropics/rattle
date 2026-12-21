@@ -2,130 +2,184 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Numerals of any size on ℕ: `simp nat_eval`, `simp nat_eval (omega nat_arith)` and `by_prime refl`
--- run the native operations.
+-- `omega all_arith` reads ℕ, ℤ and `Fin n` together, and also `Even`, `Odd`, congruences, and
+-- `∣ a ∣` on ℤ. At an `∨₁` in the goal write `simp as_premises (omega all_arith)`, and in a fact
+-- `omega (all_arith, simp as_cases at h)` (both from `Search.Entries`). `grind all_arith` takes
+-- `∨₁`, `→` and `if`, but uses more steps.
 use Prim.Native.Nat as N
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatDvd use dvd_antisymm as Nat-dvd_antisymm
-from mathlib.Algebra.Arithmetic.NatGcd use
-    dvd-gcd as Nat-dvd-gcd, gcd as Nat-gcd, gcd-dvd_left as Nat-gcd-dvd_left,
-    gcd-dvd_right as Nat-gcd-dvd_right
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
-from mathlib.Base.Data use suc, zero, ℕ
-from mathlib.Base.Logic use El-eq
-from mathlib.Base.Notation use ◌%◌, ◌∣◌, ◌≤◌
-from mathlib.Core.Data.Nat.Sqrt.Basic.Nat use sqrt as Nat-sqrt
-from mathlib.Core.Prelude.Nat use has_mod as Nat-has_mod
-from mathlib.Data.Nat.Choose.Basic.Nat use
-    choose as Nat-choose,
-    choose-eq-desc_factorial-div-factorial as Nat-choose-eq-desc_factorial-div-factorial
-from mathlib.Data.Nat.Factorial.Basic.Nat use
-    desc_factorial as Nat-desc_factorial, factorial as Nat-factorial
-from mathlib.Data.Nat.ModEq.Nat use ModEq as Nat-ModEq
+from mathlib.Algebra.Arithmetic.Int use
+    has_add as Int-has_add, has_max as Int-has_max, has_min as Int-has_min, has_mul as Int-has_mul,
+    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, has_sub as Int-has_sub, ↑ℤ◌
+from mathlib.Algebra.Arithmetic.IntDivMod use has_div as Int-has_div, has_mod as Int-has_mod
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_comm_ring
+from mathlib.Algebra.EuclideanDomain.Int use Int-euclidean_domain
+from mathlib.Algebra.Group.Even use Even
+from mathlib.Algebra.Group.Int.Defs use Int-add_group
+from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
+from mathlib.Algebra.Ring.Defs use CommRing-to_comm_semiring, CommSemiring-to_semiring
+from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
+from mathlib.Algebra.Ring.Parity use Odd
+from mathlib.Base.Int use ℤ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Prelude use Nat-has_mod
+from mathlib.Data.Int.Order.Basic use Int-linear_order
 from mathlib.Data.Nat.ModEq.Nat.ModEq use fold as Nat-ModEq-fold, «unfold» as Nat-ModEq-unfold
-from mathlib.Data.Nat.Prime.Defs.Nat use Prime as Nat-Prime
-from mathlib.Data.Nat.Prime.Defs.Nat.Prime use def_le-sqrt as Nat-Prime-def_le-sqrt
-from mathlib.Data.Nat.Sqrt.Nat use le-sqrt as Nat-le-sqrt
-from native.Bool use all_below, eqb, leb, ltb, of_all_below
-use native.Gcd
-from std.Bool use Bool, not, true, ◌&&◌, ◌||◌
-from std.Logic use ◌↔◌
-from std.Path use ap, ap₂, refl, subst, ◌∙◌, ◌≡◌
+from mathlib.Order.Defs.Lattice use DistribLattice-to_lattice
+from mathlib.Order.Lattice use distrib_lattice_of_linear_order
+from mathlib.Prelude.Base use ap, max, min, sym, ℕ, ℤ, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌∙◌, ◌≡◌
+from mathlib.Solve.Int use int_arith
+from mathlib.Solve.Omega use fin_arith
+from native.Int use diff-up-down
 mod Arith where
-  pub from mathlib.Solve.Omega.Arith use dvd_in, dvd_out, le_in, le_out, mod_is
+  pub from mathlib.Solve.Int.Arith use int_eq_in, int_eq_out, nat_abs_is
+mod Fast where
+  pub from mathlib.Base.Solve.Fast use add, sub
+
+mod Int where
+  pub from mathlib.Algebra.Group.Int.Even.Int use Even-iff
+  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use abs-eq-nat_abs
+  pub from mathlib.Data.Int.ModEq.Int use ModEq
+  pub from mathlib.Base.Int.Int use neg_part, sub_nat_nat, to_nat
+  unfoldable pub from mathlib.Base.Int.Int use computes
+
+  pub mod ModEq where
+    pub from mathlib.Data.Int.ModEq.Int.ModEq use fold, «unfold»
+
+  pub mod Odd where
+    pub from mathlib.Algebra.Ring.Int.Parity.Int.Odd use iff
+
 mod Nat where
-  pub from native.Nat use dvd_of_mod-eq-zero, mod-eq-zero_of_dvd, mul-le-mul
-  pub from mathlib.Base.Nat.Laws.Nat use add_native, mul_native, pow_native, sub_native
-  pub from mathlib.Base.Nat.Nat use add, pow, sub
+  pub from mathlib.Base.Nat.Nat use add
+  pub from mathlib.Base.Nat.Laws.Nat use add_native
 
-abbrev pub fast_factorial : ℕ → ℕ
-fast_factorial zero = 1
-fast_factorial (suc n) = N.◌*◌ (fast_factorial n) (suc n)
+  pub mod Even where
+    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
 
-pub factorial_native : (n : ℕ) → Nat-factorial n ≡ fast_factorial n
-unfolding Nat-factorial
-factorial_native zero = refl
-factorial_native (suc n) = Nat.mul_native (suc n) _ ∙ ap (λ w. N.◌*◌ w (suc n)) (factorial_native n)
+  pub mod Odd where
+    pub from mathlib.Algebra.Ring.Parity.Nat.Odd use iff
 
-abbrev pub fast_falling : ℕ → ℕ → ℕ
-fast_falling n zero = 1
-fast_falling n (suc k) = N.◌*◌ (fast_falling n k) (N.◌-◌ n k)
+-- `omega` takes `a + b + 0` for an atom; this law gives it the native sum `b + a`.
+pub add-add-zero : (a b : ℕ) → Nat.add (Nat.add a b) 0 ≡ N.◌+◌ b a
+add-add-zero = Nat.add_native
 
-pub desc_factorial_native : (n k : ℕ) → Nat-desc_factorial n k ≡ fast_falling n k
-unfolding Nat-desc_factorial
-desc_factorial_native n zero = refl
-desc_factorial_native n (suc k) =
-    Nat.mul_native _ _ ∙ ap₂ N.◌*◌ (desc_factorial_native n k) (Nat.sub_native n k)
+mod _ {n : ℕ} where
+  pub nat_Even_out : Even n → n % 2 ≡ 0
+  nat_Even_out = Nat.Even.iff.0
 
-pub choose_native : (n k : ℕ) → Nat-choose n k ≡ N.◌/◌ (fast_falling n k) (fast_factorial k)
-choose_native n k =
-    Nat-choose-eq-desc_factorial-div-factorial n k
-    ∙ ap₂ N.◌/◌ (desc_factorial_native n k) (factorial_native k)
+  pub nat_Even_in : n % 2 ≡ 0 → Even n
+  nat_Even_in = Nat.Even.iff.1
 
-dvd_native : (a b : ℕ) → a ∣ b ↔ N.◌∣◌ a b
-dvd_native a b = (λ h. Nat.dvd_of_mod-eq-zero a (Arith.dvd_out h),
-    λ h. Arith.dvd_in (Nat.mod-eq-zero_of_dvd a h))
+  pub nat_not-Even_out : ¬ Even n → n % 2 ≢ 0
+  nat_not-Even_out h e = h (nat_Even_in e)
 
-pub gcd_native : (a b : ℕ) → Nat-gcd a b ≡ Gcd.euclid b a b
-unfolding Gcd.gcd
-gcd_native a b =
-    Nat-dvd_antisymm
-      ((dvd_native _ _).1 (
-        Gcd.dvd-gcd _ a b ((dvd_native _ _).0 (Nat-gcd-dvd_left a b))
-          ((dvd_native _ _).0 (Nat-gcd-dvd_right a b))))
-      (Nat-dvd-gcd ((dvd_native _ _).1 (Gcd.gcd-dvd_left a b))
-        ((dvd_native _ _).1 (Gcd.gcd-dvd_right a b)))
+  pub nat_Odd_out : Odd n → n % 2 ≡ 1
+  nat_Odd_out = Nat.Odd.iff.0
 
-pub mod_eq_iff : (n a b : ℕ) → Nat-ModEq n a b ↔ a % n ≡ b % n
-mod_eq_iff n a b = (Nat-ModEq-unfold, Nat-ModEq-fold)
+  pub nat_Odd_in : n % 2 ≡ 1 → Odd n
+  nat_Odd_in = Nat.Odd.iff.1
 
--- `Numeral n` computes only where `n` is a numeral. The `-eval` laws ask it of their arguments,
--- so `simp` leaves a term with a variable as it is written.
-abbrev pub Numeral : ℕ → Type 0
-Numeral n = eqb n n ≡ true
+  pub nat_not-Odd_out : ¬ Odd n → n % 2 ≢ 1
+  nat_not-Odd_out h e = h (nat_Odd_in e)
 
-pub factorial-eval : (n : ℕ) → Numeral n → Nat-factorial n ≡ fast_factorial n
-factorial-eval n _ = factorial_native n
+mod _ {a : ℤ} where
+  pub int_Even_out : Even a → Int.to_nat (a % # 2) ≡ 0
+  int_Even_out h = omega (int_arith, Int.Even-iff.0 h)
 
-mod _ (a b : ℕ) (ha : Numeral a) (hb : Numeral b) where
-  pub add-eval : Nat.add a b ≡ N.◌+◌ b a
-  add-eval = Nat.add_native a b
+  pub int_Even_in : Int.to_nat (a % # 2) ≡ 0 → Even a
+  int_Even_in h = Int.Even-iff.1 (omega int_arith)
 
-  pub sub-eval : Nat.sub a b ≡ N.◌-◌ a b
-  sub-eval = Nat.sub_native a b
+  pub int_not-Even_out : ¬ Even a → Int.to_nat (a % # 2) ≢ 0
+  int_not-Even_out h e = h (int_Even_in e)
 
-  pub pow-eval : Nat.pow a b ≡ N.◌^◌ a b
-  pow-eval = Nat.pow_native a b
+  pub int_Odd_out : Odd a → Int.to_nat (a % # 2) ≡ 1
+  int_Odd_out h = omega (int_arith, Int.Odd.iff.0 h)
 
-  pub mod-eval : a % b ≡ N.◌%◌ a b
-  mod-eval = Arith.mod_is a b
+  pub int_Odd_in : Int.to_nat (a % # 2) ≡ 1 → Odd a
+  int_Odd_in h = Int.Odd.iff.1 (omega int_arith)
 
-  pub desc_factorial-eval : Nat-desc_factorial a b ≡ fast_falling a b
-  desc_factorial-eval = desc_factorial_native a b
+  pub int_not-Odd_out : ¬ Odd a → Int.to_nat (a % # 2) ≢ 1
+  int_not-Odd_out h e = h (int_Odd_in e)
 
-  pub choose-eval : Nat-choose a b ≡ N.◌/◌ (fast_falling a b) (fast_factorial b)
-  choose-eval = choose_native a b
+mod _ {n a b : ℤ} where
+  pub int_ModEq_out :
+      Int.ModEq n a b
+      → Fast.add (Int.to_nat (a % n)) (Int.neg_part (b % n))
+        ≡ Fast.add (Int.to_nat (b % n)) (Int.neg_part (a % n))
+  int_ModEq_out h = Arith.int_eq_out (Int.ModEq.unfold h)
 
-  pub gcd-eval : Nat-gcd a b ≡ Gcd.euclid b a b
-  gcd-eval = gcd_native a b
+  pub int_ModEq_in :
+      Fast.add (Int.to_nat (a % n)) (Int.neg_part (b % n))
+        ≡ Fast.add (Int.to_nat (b % n)) (Int.neg_part (a % n))
+      → Int.ModEq n a b
+  int_ModEq_in h = Int.ModEq.fold (Arith.int_eq_in h)
 
-pub ruleset nat_eval = (add-eval, sub-eval, pow-eval, mod-eval, factorial-eval, desc_factorial-eval,
-    choose-eval, gcd-eval, mod_eq_iff, El-eq)
+pub abs_is : (a : ℤ)
+    → Int.to_nat (∣ a ∣)
+        ≡ Fast.add
+            (Fast.sub (Int.to_nat a) (Int.neg_part a))
+            (Fast.sub (Int.neg_part a) (Int.to_nat a))
+      × Int.neg_part (∣ a ∣) ≡ 0
+abs_is a =
+    let p = Int.abs-eq-nat_abs a in
+    unfold Int.computes in (ap Int.to_nat p ∙ Arith.nat_abs_is a, ap Int.neg_part p)
 
--- no divisor from 2 up to a bound whose square exceeds `p`
-abbrev pub passes : ℕ → ℕ → Bool
-passes p k = leb 2 p && (ltb p (N.◌*◌ k k) && all_below k λ m. ltb m 2 || not (eqb (N.◌%◌ p m) 0))
+-- ── for `grind`
+-- It uses the laws of `int_arith` only where `to_nat` and `neg_part` of a term are in sight, so
+-- these bring them in. With the premise `0 ≡ 0`, `omega` reads such a law as a rule and passes it
+-- by; without it, each refusal of `omega` would blame the law.
+abbrev pub ShowsParts : ℤ → Type 0
+ShowsParts a = ◌≡◌ {A = ℕ} 0 0 → a ≡ Int.sub_nat_nat (Int.to_nat a) (Int.neg_part a)
 
-pub prime_of_passes : (p k : ℕ) → passes p k ≡ true → Nat-Prime p
-prime_of_passes p k e = Nat-Prime-def_le-sqrt.1 (Arith.le_in grind_qf, no)
-  where
-    no : (m : ℕ) → 2 ≤ m → m ≤ Nat-sqrt p → ¬ m ∣ p
-    no m h s d =
-        let sq : N.◌≤◌ (N.◌*◌ m m) p =
-          subst (λ w. N.◌≤◌ w p) (Nat.mul_native m m) (Arith.le_out (Nat-le-sqrt.0 s)) in
-        let lt : N.◌<◌ m k = grind_qf λ (c : N.◌≤◌ k m). Nat.mul-le-mul c c in
-        grind_qf (of_all_below k (λ m. ltb m 2 || not (eqb (N.◌%◌ p m) 0)) grind_qf m lt,
-          Arith.le_out h, Arith.dvd_out d)
+shows_parts : (a : ℤ) → ShowsParts a
+shows_parts a _ = sym (diff-up-down a)
 
-pub by_prime : {p : ℕ} → passes p (N.◌^◌ 2 (suc (N.◌/◌ (N.log2 p) 2))) ≡ true → Nat-Prime p
-by_prime {p} = prime_of_passes p _
+mod _ (a : ℤ) where
+  pub neg_shows : ShowsParts (- a)
+  neg_shows = shows_parts _
+
+  pub abs_shows : ShowsParts (∣ a ∣)
+  abs_shows = shows_parts _
+
+mod _ (a b : ℤ) where
+  pub add_shows : ShowsParts (a + b)
+  add_shows = shows_parts _
+
+  pub sub_shows : ShowsParts (a - b)
+  sub_shows = shows_parts _
+
+  pub mul_shows : ShowsParts (a * b)
+  mul_shows = shows_parts _
+
+  pub div_shows : ShowsParts (a / b)
+  div_shows = shows_parts _
+
+  pub mod_shows : ShowsParts (a % b)
+  mod_shows = shows_parts _
+
+  pub min_shows : ShowsParts (min a b)
+  min_shows = shows_parts _
+
+  pub max_shows : ShowsParts (max a b)
+  max_shows = shows_parts _
+
+-- `grind` starts from the premise of a law that ends in a record, so it draws these equations
+-- wherever the parts are in sight.
+pub record SameInt (a b : ℤ) : Type 0 where
+  pub out : a ≡ b
+
+pub same_of_parts : (a b : ℤ)
+    → Fast.add (Int.to_nat a) (Int.neg_part b) ≡ Fast.add (Int.to_nat b) (Int.neg_part a)
+    → SameInt a b
+same_of_parts a b h = record { out = Arith.int_eq_in h }
+
+pub same_of_parts_nat :
+    (a : ℤ) (n : ℕ) → Int.to_nat a ≡ Fast.add n (Int.neg_part a) → SameInt a (↑ℤ n)
+same_of_parts_nat a n h = record { out = omega int_arith }
+
+pub ruleset all_arith = (add-add-zero, int_arith, fin_arith, nat_Even_out, nat_Even_in,
+    nat_not-Even_out, nat_Odd_out, nat_Odd_in, nat_not-Odd_out, int_Even_out, int_Even_in,
+    int_not-Even_out, int_Odd_out, int_Odd_in, int_not-Odd_out, Nat-ModEq-unfold, Nat-ModEq-fold,
+    int_ModEq_out, int_ModEq_in, abs_is, neg_shows, abs_shows, add_shows, sub_shows, mul_shows,
+    div_shows, mod_shows, min_shows, max_shows, same_of_parts, same_of_parts_nat)

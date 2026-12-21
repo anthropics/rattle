@@ -1,11 +1,11 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A `return` from `main` still empties the buffer of what was printed.
+load("//tests:defs.bzl", "program_test")
 
-#![dialect(Rust)]
-
-fn main() -> u8 {
-    print!("done");
-    return 0;
-}
+# Don't regenerate the output with the compiler that it tests.
+program_test(
+    name = "elements",
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

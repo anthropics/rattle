@@ -1,285 +1,508 @@
 -- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Artie Khovanov
+-- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Yaël Dillies, Yuyang Zhao
 -- Modified by Anthropic, 2026-12-13
 --
--- # Construct ordered rings from rings with a specified positive cone.
+-- # Ordered rings and semirings
 --
--- In this file we provide the structure `RingCone` that encodes axioms of ordered rings
--- in terms of the subset of non-negative elements.
+-- This file develops the basics of ordered (semi)rings.
 --
--- We also provide constructors that convert between
--- cones in rings and the corresponding ordered rings.
+-- Each class here comprises
+-- * an algebraic class (`Semiring`, `CommSemiring`, `Ring`, `CommRing`)
+-- * an order class (`PartialOrder`, `LinearOrder`)
+-- * assumptions on how both interact ((strict) monotonicity, canonicity)
+--
+-- For short,
+-- * "`+` respects `≤`" means "monotonicity of addition"
+-- * "`+` respects `<`" means "strict monotonicity of addition"
+-- * "`*` respects `≤`" means "monotonicity of multiplication by a nonnegative number".
+-- * "`*` respects `<`" means "strict monotonicity of multiplication by a positive number".
+--
+-- ## Classes
+--
+-- * `IsOrderedRing`: Semiring with a partial order such that addition and multiplication by a
+--   nonnegative number are both monotone.
+-- * `IsStrictOrderedRing`: Nontrivial semiring with a partial order such that addition and
+--   multiplication by a positive number are both strictly monotone.
+--
+-- ## Hierarchy
+--
+-- The hardest part of proving order lemmas might be to figure out the correct generality and its
+-- corresponding class. Here's an attempt at demystifying it. For each class, we list its
+-- immediate predecessors and what conditions are added to each of them.
+--
+-- * `PartialOrder` + `Semiring` + `IsOrderedRing`
+--   - `IsOrderedAddMonoid` & multiplication & `*` respects `≤`
+-- * `PartialOrder` + `Semiring` + `IsStrictOrderedRing`
+--   - `IsOrderedCancelAddMonoid` & multiplication & `*` respects `<` & nontriviality
+-- * `LinearOrder` + `Ring` + `IsOrderedRing`
+--   - `IsStrictOrderedRing` & totality of the order
+--   - `IsDomain` & linear order structure
 
-use mathlib.Algebra.Group.Subgroup.Defs.HasMemOrNegMem
-use mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoidClass
-use mathlib.Algebra.Group.Submonoid.Defs.OneMemClass
-use mathlib.Algebra.Group.Submonoid.Defs.Submonoid
-use mathlib.Algebra.Group.Submonoid.Defs.SubmonoidClass
-use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
-from mathlib.Algebra.Group.Subsemigroup.Defs use mul-mem
-use mathlib.Algebra.Group.Subsemigroup.Defs.AddMemClass
-use mathlib.Algebra.Group.Subsemigroup.Defs.AddSubsemigroup
-use mathlib.Algebra.Group.Subsemigroup.Defs.MulMemClass
-use mathlib.Algebra.Group.Subsemigroup.Defs.Subsemigroup
-from mathlib.Algebra.Order.Group.Cone use
-    AddGroupCone, AddGroupCone-nonneg-has_mem_or_neg_mem, AddGroupConeClass,
-    AddGroupConeClass-to_add_submonoid_class
-use mathlib.Algebra.Order.Group.Cone.AddGroupCone
-use mathlib.Algebra.Order.Group.Cone.AddGroupConeClass
-use mathlib.Algebra.Order.Group.Cone.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Group.Unbundled.Basic.Left
-use mathlib.Algebra.Order.ZeroLeOne.ZeroLeOneClass
-from mathlib.Algebra.Ring.Subsemiring.Defs use Subsemiring, SubsemiringClass
-use mathlib.Algebra.Ring.Subsemiring.Defs.SubsemiringClass
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.CharZero.Defs use CharZero
+use mathlib.Algebra.CharZero.Defs.CharZero
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
+from mathlib.Algebra.Group.Monoid use AddZero-to_add, AddZero-to_zero, MulOne-to_mul
+use mathlib.Algebra.Group.Monoid.AddLeftCancelMonoid
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddLeftCancelSemigroup-to_is_left_cancel_add, AddSemigroup-to_add,
+    IsCancelAdd-to_is_left_cancel_add, add_assoc, add_comm
+from mathlib.Algebra.GroupWithZero.Basic use mul-ne-zero
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_mul, NoZeroDivisors
+use mathlib.Algebra.GroupWithZero.Defs.IsLeftCancelMulZero
+use mathlib.Algebra.GroupWithZero.Defs.IsRightCancelMulZero
+use mathlib.Algebra.GroupWithZero.Defs.NoZeroDivisors
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.Order.Group.Unbundled.Basic use
+    le-sub_iff_add-le, sub-le-sub_iff, sub-lt_self, sub-pos, sub_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Basic use
+    MulPosStrictMono-to_mul_pos_mono, PosMulStrictMono-to_pos_mul_mono, mul-neg_of_neg_of_pos,
+    mul-neg_of_pos_of_neg, mul-pos, mul_nonneg
+from mathlib.Algebra.Order.GroupWithZero.Defs use
+    MulPosMono, MulPosMono-encodes, MulPosStrictMono, MulPosStrictMono-encodes, PosMulMono,
+    PosMulMono-encodes, PosMulStrictMono, PosMulStrictMono-encodes, mul-lt-mul_of_pos_left,
+    mul-lt-mul_of_pos_right
+use mathlib.Algebra.Order.GroupWithZero.Defs.MulPosMono
+use mathlib.Algebra.Order.GroupWithZero.Defs.MulPosStrictMono
+use mathlib.Algebra.Order.GroupWithZero.Defs.PosMulMono
+use mathlib.Algebra.Order.GroupWithZero.Defs.PosMulStrictMono
+from mathlib.Algebra.Order.Monoid.Defs use
+    IsOrderedAddMonoid, IsOrderedAddMonoid-encodes, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedCancelAddMonoid,
+    IsOrderedCancelAddMonoid-encodes, IsOrderedCancelAddMonoid-to_add_left_reflect_le,
+    IsOrderedCancelAddMonoid-to_add_left_reflect_lt, IsOrderedCancelAddMonoid-to_is_cancel_add,
+    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid, ordered_add_of_is_ordered_cancel_add_monoid
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+from mathlib.Algebra.Order.Monoid.NatCast use lt-add-one
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
+    add-le-add, is_left_cancel_add_of_add_left_reflect_le,
+    is_right_cancel_add_of_add_right_reflect_le, lt-add_of_pos_right
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    AddGroup-add_left_reflect_le_of_add_left_mono, AddLeftMono-to_add_left_reflect_lt,
+    AddLeftStrictMono, AddRightMono-to_add_right_reflect_lt,
+    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt,
+    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono,
+    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
+    add_right_reflect_le_of_add_left_reflect_le
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use ExistsAddOfLe
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul-pos_of_neg_of_neg
+from mathlib.Algebra.Order.ZeroLeOne use
+    ZeroLeOneClass, ZeroLeOneClass-encodes, one-pos, zero-lt-one
+from mathlib.Algebra.Ring.Defs use
+    IsDomain, NonAssocRing-to_non_unital_non_assoc_ring, Ring, Ring-to_add_comm_group,
+    Ring-to_non_assoc_ring, Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
+    mul-one-add, mul-one-sub, mul-sub, one-add-mul, one-sub-mul, sub-mul
+from mathlib.Algebra.Ring.GrindInstances use Semiring-to_grind_semiring
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Nontrivial.Defs use Nontrivial, Nontrivial-encodes
 use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Data use basics, lattices, rings, subrings
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    HasMemOrNegMem, IsOrderedAddMonoid-encodes, IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing,
-    IsOrderedRing-to_is_ordered_add_monoid, MulOne-to_mul, MulOne-to_one, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonAssocSemiring-to_mul_zero_one_class, Ring, Ring-to_add_comm_group,
-    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubmonoidClass, one-mem, sub-zero
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Core.Grind.Module.Basic use
+    Grind-AddCommMonoid-to_zero, Grind-NatModule-to_add_comm_monoid
+use mathlib.Core.Grind.Ordered.Ring.Grind
+from mathlib.Core.Grind.Ring.Basic use Grind-Semiring-to_mul, Grind-Semiring-to_nat_module
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
+from mathlib.Data.Nat.Basic use Nat-linear_order
+from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne, AddMonoidWithOne-to_add_monoid
+use mathlib.Data.Nat.Cast.Defs.Nat
+from mathlib.Instances.Parts.Algebra use basics, class_codes, lattices, rings
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_partial_order
+from mathlib.Order.Defs.LinearOrder use LinearOrder, lt-or-gt_of_ne
+from mathlib.Order.Defs.PartialOrder use
+    PartialOrder, is_preorder, le_of_lt, le_refl, lt_of_le_of_ne', ne_of_gt, ne_of_lt
+from mathlib.Order.Max use NoMaxOrder, NoMinOrder
+use mathlib.Order.Max.NoMaxOrder
+use mathlib.Order.Max.NoMinOrder
 from mathlib.Prelude.Base use
-    Coded, CoeFun, Enc, Mere, back, by_prf, codes, dec, in_all, in_all₃, in_eq, out_eq, recode,
-    refl, via, Ω, ∀ᵖ, 𝟘, -◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    LinearOrder, PartialOrder, SemilatticeInf-to_partial_order, Set, Set-has_membership, SetLike,
-    ge_antisymm, set_of
-use std.Logic.Iff
-mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use mem-to_subsemigroup
-  pub from mathlib.Algebra.Order.Monoid.Submonoid.AddSubmonoid use mem_nonneg
-  unfoldable pub from mathlib.Algebra.Order.Monoid.Submonoid.AddSubmonoid use nonneg
+    Coded, Enc, by_em, by_prf, dec, in_all₅, in_ex, or_elim, or_inl, or_inr, Ω, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ⟪◌⟫
+mod AddGroup where
+  pub from mathlib.Algebra.Group.Defs.AddGroup use to_add_cancel_monoid-to_is_left_cancel_add
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup use
+      add_right_reflect_le_of_add_right_mono
+mod IsOrderedAddMonoid where
+  pub from mathlib.Algebra.Order.Group.Defs.IsOrderedAddMonoid use to_is_ordered_cancel_add_monoid
+  pub from mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid use
+      to_add_left_mono, to_add_right_mono
+mod StrictAnti where
+  pub from mathlib.Algebra.Order.Ring.Unbundled.Basic.StrictAnti use mul_left, mul_right
+  pub from mathlib.Order.Monotone.Basic.StrictAnti use injective
+mod StrictMono where
+  pub from mathlib.Algebra.Order.GroupWithZero.Basic.StrictMono use
+      mul_left_of_pos, mul_right_of_pos
+  pub from mathlib.Order.Monotone.Basic.StrictMono use Nat_of_lt-succ, injective
+
+-- An ordered semiring is a semiring with a partial order such that addition is monotone and
+-- multiplication by a nonnegative number is monotone.
+pub record IsOrderedRing {ℓ} (R : Type ℓ) ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ : Type ℓ where
+  pub to_is_ordered_add_monoid : IsOrderedAddMonoid R
+  pub open to_is_ordered_add_monoid use *
+  pub to_zero_le_one_class : ZeroLeOneClass R
+  pub open to_zero_le_one_class use *
+  pub to_pos_mul_mono : PosMulMono R
+  pub open to_pos_mul_mono use *
+  pub to_mul_pos_mono : MulPosMono R
+  pub open to_mul_pos_mono use *
+
+abbrev pub IsOrderedRingᵖ {ℓ} : (R : Type ℓ) ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ → Ω
+IsOrderedRingᵖ R = ⟪ IsOrderedRing R ⟫
+
 pub mod IsOrderedRing where
-  pub from mathlib.Algebra.Order.Ring.Defs.IsOrderedRing use of_mul_nonneg
-mod PartialOrder where
-  pub from mathlib.Algebra.Order.Group.Cone.PartialOrder use mk_of_add_group_cone
-  pub from mathlib.Basic.SetLike.Basic.PartialOrder use of_set_like
-mod Subsemiring where
-  pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use
-      add-mem', coded, coe-carrier-to_submonoid, zero-mem'
-  pub from mathlib.Algebra.Ring.Subsemiring.Order.Subsemiring use coe_nonneg
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Order.Subsemiring use nonneg
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- `RingConeClass S R` says that `S` is a type of cones in `R`.
-pub record RingConeClass {ℓ κ} (S : Type ℓ) (R : Type κ) ⦃rR : Ring R⦄ ⦃slSR : SetLike S R⦄
-    : Type (ℓ ⊔ κ) where
-  pub to_add_group_cone_class : AddGroupConeClass S R
-  pub open to_add_group_cone_class use *
-  pub to_submonoid_class' : SubmonoidClass S R
-  pub open to_submonoid_class' use *
-
-abbrev pub RingConeClassᵖ {ℓ κ} : (S : Type ℓ) (R : Type κ) ⦃rR : Ring R⦄ ⦃slSR : SetLike S R⦄ → Ω
-RingConeClassᵖ S R = ⟪ RingConeClass S R ⟫
-
-pub mod RingConeClass where
-  mod _ {ℓ κ} {S : Type ℓ} {R : Type κ} ⦃rR : Ring R⦄ ⦃slSR : SetLike S R⦄ where
-    instance abbrev pub encodes : Enc (RingConeClass S R)
+  mod _ {ℓ} {R : Type ℓ} ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ where
+    instance abbrev pub encodes : Enc (IsOrderedRing R)
     encodes = by_prf λ x _ _. x
 
-    instance pub mere : Mere (RingConeClass S R)
-    mere = Root.mere λ x _ _. x
-
     pub mk :
-        ⦃to_add_group_cone_class : AddGroupConeClass S R⦄ ⦃to_submonoid_class : SubmonoidClass S R⦄
-        → RingConeClass S R
-    mk ⦃to_add_group_cone_class⦄ ⦃to_submonoid_class⦄ = record {
-      to_add_group_cone_class = to_add_group_cone_class;
-      to_submonoid_class' = to_submonoid_class;
-    }
+        ⦃to_is_ordered_add_monoid : IsOrderedAddMonoid R⦄ ⦃to_zero_le_one_class : ZeroLeOneClass R⦄
+        ⦃to_pos_mul_mono : PosMulMono R⦄ ⦃to_mul_pos_mono : MulPosMono R⦄
+        → IsOrderedRing R
+    mk ⦃to_is_ordered_add_monoid⦄ ⦃to_zero_le_one_class⦄ ⦃to_pos_mul_mono⦄ ⦃to_mul_pos_mono⦄ =
+        record {
+          to_is_ordered_add_monoid = to_is_ordered_add_monoid;
+          to_zero_le_one_class = to_zero_le_one_class;
+          to_pos_mul_mono = to_pos_mul_mono;
+          to_mul_pos_mono = to_mul_pos_mono;
+        }
 
-pub from RingConeClass use encodes as RingConeClass-encodes, mere as RingConeClass-mere
+pub from IsOrderedRing use encodes as IsOrderedRing-encodes
 
-instance pub RingConeClass-to_add_group_cone_class {ℓ κ} :
-    {S : Type ℓ} {R : Type κ} ⦃rR : Ring R⦄ ⦃slSR : SetLike S R⦄ ⦃i : RingConeClass S R⦄
-    → AddGroupConeClass S R
-RingConeClass-to_add_group_cone_class ⦃i⦄ = i.to_add_group_cone_class
+mod _ {ℓ} {R : Type ℓ} ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃i : IsOrderedRing R⦄ where
+  instance pub IsOrderedRing-to_mul_pos_mono : MulPosMono R
+  IsOrderedRing-to_mul_pos_mono = i.to_mul_pos_mono
 
-pub mod RingConeClass where
-  instance pub to_submonoid_class {ℓ κ} :
-      {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃slSR : SetLike S R⦄
-      ⦃i : RingConeClass S R⦄
-      → SubmonoidClass S R
-  to_submonoid_class ⦃i⦄ = i.to_submonoid_class'
+  instance pub IsOrderedRing-to_zero_le_one_class : ZeroLeOneClass R
+  IsOrderedRing-to_zero_le_one_class = i.to_zero_le_one_class
 
-  instance pub to_subsemiring_class {ℓ κ} :
-      {S : Type ℓ} {R : Type κ} ⦃rR : Ring R⦄ ⦃slSR : SetLike S R⦄ ⦃i : RingConeClass S R⦄
-      → SubsemiringClass S R
-  to_subsemiring_class ⦃i⦄ = SubsemiringClass.mk ⦃to_submonoid_class = i.to_submonoid_class'⦄
+  instance pub IsOrderedRing-to_pos_mul_mono : PosMulMono R
+  IsOrderedRing-to_pos_mul_mono = i.to_pos_mul_mono
 
-pub from RingConeClass use
-    to_submonoid_class as RingConeClass-to_submonoid_class,
-    to_subsemiring_class as RingConeClass-to_subsemiring_class
-
--- A (positive) cone in a ring is a subsemiring that
--- does not contain both `a` and `- a` for any nonzero `a`.
--- This is equivalent to being the set of non-negative elements of
--- some order making the ring into a partially ordered ring.
-pub record RingCone {ℓ} (R : Type ℓ) ⦃rR : Ring R⦄ : Type ℓ where
-  pub to_subsemiring : Subsemiring R
-  pub open to_subsemiring use *
-  pub eq_zero_of_mem_of_neg_mem'' :
-      (a : R) → a ∈ to_subsemiring.carrier → - a ∈ to_subsemiring.carrier → a ≐ 𝟘
-
-pub mod RingCone where
-  instance pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → Coded (RingCone R)
-  coded = hlevel (codes, Subsemiring.coded)
-
-  abbrev pub mk {ℓ} :
-      {R : Type ℓ} ⦃rR : Ring R⦄ (to_subsemiring : Subsemiring R)
-      (eq_zero_of_mem_of_neg_mem' : (a : R)
-        → a ∈ to_subsemiring.carrier
-        → - a ∈ to_subsemiring.carrier
-        → a ≐ 𝟘)
-      → RingCone R
-  mk to_subsemiring eq_zero_of_mem_of_neg_mem' = record {
-    to_subsemiring = to_subsemiring;
-    eq_zero_of_mem_of_neg_mem'' = eq_zero_of_mem_of_neg_mem';
-  }
-
-  pub eq-zero_of_mem_of_neg-mem' {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (s : RingCone R) {a : R}
-      → a ∈ s.carrier
-      → - a ∈ s.carrier
-      → a ≡ 𝟘
-  eq-zero_of_mem_of_neg-mem' s {a} h₁ h₂ = out_eq (s.eq_zero_of_mem_of_neg_mem'' a h₁ h₂)
-
-  -- Interpret a cone in a ring as a cone in the underlying additive group.
-  abbrev pub to_add_group_cone {ℓ} : {R : Type ℓ} ⦃rR : Ring R⦄ (s : RingCone R) → AddGroupCone R
-  to_add_group_cone s = record {
-    to_add_submonoid = record {
-      to_add_subsemigroup = record { carrier = s.carrier; add_mem'' = s.add_mem'' };
-      zero_mem'' = s.zero_mem'';
-    };
-    eq_zero_of_mem_of_neg_mem'' = s.eq_zero_of_mem_of_neg_mem'';
-  }
-
-  instance abbrev pub set_like {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → SetLike (RingCone R) R
-  set_like R = record {
-    coe' = λ C. C.carrier;
-    coe_injective' =
-        unfold SetLike.coe in
-        Injective.fold λ p q h.
-          let e : p.to_subsemiring ≡ q.to_subsemiring = SetLike.ext' h in
-          λ i. record {
-            to_subsemiring = e i;
-            eq_zero_of_mem_of_neg_mem'' = rw (back e i) p.eq_zero_of_mem_of_neg_mem'';
-          };
-  }
-
-  instance abbrev pub partial_order {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → PartialOrder (RingCone R)
-  partial_order R = PartialOrder.of_set_like (RingCone R) R
-
-  instance pub ring_cone_class {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → RingConeClass (RingCone R) R
-  unfolding SetLike.coe ∀ᵖ ◌∈ᵖ◌
-  ring_cone_class R =
-      RingConeClass.mk
-        ⦃to_add_group_cone_class = AddGroupConeClass.mk
-          ⦃to_add_submonoid_class = AddSubmonoidClass.mk
-            ⦃to_add_mem_class = AddMemClass.mk (dec
-                (in_all₃ λ C a b. in_all₂ λ h g. Subsemiring.add-mem' C.to_subsemiring h g))⦄
-            ⦃to_zero_mem_class = ZeroMemClass.mk (dec
-                (in_all λ C. Subsemiring.zero-mem' C.to_subsemiring))⦄⦄
-          (dec (in_all₂ λ C a. in_all₂ λ h g. in_eq (eq-zero_of_mem_of_neg-mem' C h g)))⦄
-        ⦃to_submonoid_class = SubmonoidClass.mk
-          ⦃to_mul_mem_class = MulMemClass.mk (dec (
-              in_all₃ λ C a b.
-                in_all₂
-                  λ h g. Subsemigroup.mul-mem' C.to_subsemiring.to_submonoid.to_subsemigroup h g))⦄
-          ⦃to_one_mem_class = OneMemClass.mk (dec
-              (in_all λ C. Submonoid.one-mem' C.to_subsemiring.to_submonoid))⦄⦄
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-    pub mem-mk :
-        {to_subsemiring : Subsemiring R}
-        (eq_zero_of_mem_of_neg_mem : (a : R)
-          → a ∈ to_subsemiring.carrier
-          → - a ∈ to_subsemiring.carrier
-          → a ≐ 𝟘)
-        {x : R}
-        → x ∈ mk to_subsemiring eq_zero_of_mem_of_neg_mem ↔ x ∈ to_subsemiring
-    unfolding SetLike.coe ◌∈ᵖ◌
-    mem-mk eq_zero_of_mem_of_neg_mem = Iff.rfl
-
-    instance abbrev pub set_like-coe : CoeFun (RingCone R)
-    set_like-coe = record { Arrow = Set R; fn = SetLike.coe }
-
-    pub coe-Set-mk :
-        {to_subsemiring : Subsemiring R}
-        (eq_zero_of_mem_of_neg_mem : (a : R)
-          → a ∈ to_subsemiring.carrier
-          → - a ∈ to_subsemiring.carrier
-          → a ≐ 𝟘)
-        → ⟦ mk to_subsemiring eq_zero_of_mem_of_neg_mem ⟧ ≡ ⟦ to_subsemiring ⟧
-    unfolding SetLike.coe
-    coe-Set-mk eq_zero_of_mem_of_neg_mem = refl
-
-  -- Construct a cone from the set of non-negative elements of a partially ordered ring.
-  unfoldable pub nonneg {ℓ} :
-      (T : Type ℓ) ⦃cT : Coded T⦄ ⦃rT : Ring T⦄ ⦃oT : PartialOrder T⦄ ⦃orT : IsOrderedRing T⦄
-      → RingCone T
-  nonneg T =
-      let x : Subsemiring T = Subsemiring.nonneg T in
-      record {
-        to_subsemiring = x;
-        eq_zero_of_mem_of_neg_mem'' = λ a.
-            simp (Subsemiring.coe-carrier-to_submonoid {R = T} _, Subsemiring.coe_nonneg,
-                AddSubsemigroup.mem-carrier, AddSubmonoid.mem-to_subsemigroup {M = T} {s = _},
-                AddSubmonoid.mem_nonneg, Left.nonneg_neg_iff {α = T} {a = _})
-              (recode (ge_antisymm {a = a} {b = 𝟘}));
-      }
-
-  mod _ {ℓ} {T : Type ℓ} ⦃cT : Coded T⦄ ⦃rT : Ring T⦄ where
-    mod _ ⦃oT : PartialOrder T⦄ ⦃orT : IsOrderedRing T⦄ where
-      pub nonneg_to_subsemiring : (nonneg T).to_subsemiring ≡ Subsemiring.nonneg T
-      unfolding nonneg Subsemiring.nonneg
-      nonneg_to_subsemiring = refl
-
-      pub nonneg_to_add_group_cone : to_add_group_cone (nonneg T) ≡ AddGroupCone.nonneg T
-      unfolding AddGroupCone.nonneg AddSubmonoid.nonneg nonneg Subsemiring.nonneg
-      nonneg_to_add_group_cone = refl
-
-      pub mem_nonneg : {a : T} → a ∈ nonneg T ↔ 𝟘 ≤ a
-      unfolding AddSubmonoid.nonneg nonneg Set.Unwrapᵖ SetLike.coe Subsemiring.nonneg ◌∈ᵖ◌ ◌≤ᵖ◌
-      mem_nonneg = Iff.rfl
-
-      pub coe_nonneg : ⟦ nonneg T ⟧ ≡ set_of (𝟘 ≤ᵖ◌)
-      unfolding AddSubmonoid.nonneg nonneg SetLike.coe Subsemiring.nonneg
-      coe_nonneg = refl
-
-    instance pub nonneg-has_mem_or_neg_mem :
-        ⦃oT : LinearOrder T⦄ ⦃orT : IsOrderedRing T⦄ → HasMemOrNegMem T (nonneg T)
-    unfolding AddGroupCone.nonneg nonneg SetLike.coe Subsemiring.nonneg ◌∈ᵖ◌
-    nonneg-has_mem_or_neg_mem =
-        HasMemOrNegMem.mk AddGroupCone.nonneg-has_mem_or_neg_mem.mem_or_neg_mem'
-
-pub from RingCone use
-    coded as RingCone-coded, set_like as RingCone-set_like, partial_order as RingCone-partial_order,
-    ring_cone_class as RingCone-ring_cone_class, set_like-coe as RingCone-set_like-coe,
-    nonneg-has_mem_or_neg_mem as RingCone-nonneg-has_mem_or_neg_mem
+  instance pub IsOrderedRing-to_is_ordered_add_monoid : IsOrderedAddMonoid R
+  IsOrderedRing-to_is_ordered_add_monoid = i.to_is_ordered_add_monoid
 
 pub mod IsOrderedRing where
-  -- Construct a partially ordered ring by designating a cone in a ring.
-  pub mk_of_cone {ℓ κ} :
-      {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃slSR : SetLike S R⦄
-      (C : S) ⦃rcSR : RingConeClass S R⦄
-      → IsOrderedRing R ⦃oR = PartialOrder.mk_of_add_group_cone C⦄
-  unfolding ◌≤ᵖ◌
-  mk_of_cone {R} C =
-      let instance ircSR = PartialOrder.mk_of_add_group_cone {G = R} C in
-      of_mul_nonneg ⦃oamR = IsOrderedAddMonoid.mk_of_cone {G = R} C⦄
-        ⦃zloR = ZeroLeOneClass.mk (simp (sub-zero {G = R} _) (one-mem {M = R} C))⦄
-        λ _ _ xnn ynn. via (mul-mem xnn ynn) (simp (sub-zero {G = R} _))
+  pub of_defaults {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+      (add_le_add_left : (a b : R) → a ≤ b → (c : R) → a + c ≤ b + c) ⦃zloR : ZeroLeOneClass R⦄
+      ⦃pmmR : PosMulMono R⦄ ⦃mpmR : MulPosMono R⦄
+      → IsOrderedRing R
+  of_defaults add_le_add_left ⦃zloR⦄ ⦃pmmR⦄ ⦃mpmR⦄ = record {
+    to_is_ordered_add_monoid = record {
+      add_le_add_left' = add_le_add_left;
+      add_le_add_right' = λ a b h c. rw (add_comm c a, add_comm c b) (add_le_add_left a b h c);
+    };
+    to_zero_le_one_class = zloR;
+    to_pos_mul_mono = pmmR;
+    to_mul_pos_mono = mpmR;
+  }
+
+-- A strict ordered semiring is a nontrivial semiring with a partial order such that addition is
+-- strictly monotone and multiplication by a positive number is strictly monotone.
+pub record IsStrictOrderedRing {ℓ} (R : Type ℓ) ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+    : Type ℓ where
+  pub to_is_ordered_cancel_add_monoid : IsOrderedCancelAddMonoid R
+  pub open to_is_ordered_cancel_add_monoid use *
+  pub to_zero_le_one_class : ZeroLeOneClass R
+  pub open to_zero_le_one_class use *
+  pub to_nontrivial : Nontrivial R
+  pub open to_nontrivial use *
+  pub to_pos_mul_strict_mono : PosMulStrictMono R
+  pub open to_pos_mul_strict_mono use *
+  pub to_mul_pos_strict_mono : MulPosStrictMono R
+  pub open to_mul_pos_strict_mono use *
+
+abbrev pub IsStrictOrderedRingᵖ {ℓ} : (R : Type ℓ) ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ → Ω
+IsStrictOrderedRingᵖ R = ⟪ IsStrictOrderedRing R ⟫
+
+pub mod IsStrictOrderedRing where
+  mod _ {ℓ} {R : Type ℓ} ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ where
+    instance abbrev pub encodes : Enc (IsStrictOrderedRing R)
+    encodes = by_prf λ x _ _. x
+
+    pub mk :
+        ⦃to_is_ordered_cancel_add_monoid : IsOrderedCancelAddMonoid R⦄
+        ⦃to_zero_le_one_class : ZeroLeOneClass R⦄ ⦃to_nontrivial : Nontrivial R⦄
+        ⦃to_pos_mul_strict_mono : PosMulStrictMono R⦄ ⦃to_mul_pos_strict_mono : MulPosStrictMono R⦄
+        → IsStrictOrderedRing R
+    mk ⦃to_is_ordered_cancel_add_monoid⦄ ⦃to_zero_le_one_class⦄ ⦃to_nontrivial⦄
+          ⦃to_pos_mul_strict_mono⦄ ⦃to_mul_pos_strict_mono⦄ =
+        record {
+          to_is_ordered_cancel_add_monoid = to_is_ordered_cancel_add_monoid;
+          to_zero_le_one_class = to_zero_le_one_class;
+          to_nontrivial = to_nontrivial;
+          to_pos_mul_strict_mono = to_pos_mul_strict_mono;
+          to_mul_pos_strict_mono = to_mul_pos_strict_mono;
+        }
+
+pub from IsStrictOrderedRing use encodes as IsStrictOrderedRing-encodes
+
+mod _ {ℓ} {R : Type ℓ} ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄ ⦃i : IsStrictOrderedRing R⦄ where
+  instance pub IsStrictOrderedRing-to_nontrivial : Nontrivial R
+  IsStrictOrderedRing-to_nontrivial = i.to_nontrivial
+
+  instance pub IsStrictOrderedRing-to_mul_pos_strict_mono : MulPosStrictMono R
+  IsStrictOrderedRing-to_mul_pos_strict_mono = i.to_mul_pos_strict_mono
+
+  instance pub IsStrictOrderedRing-to_is_ordered_cancel_add_monoid : IsOrderedCancelAddMonoid R
+  IsStrictOrderedRing-to_is_ordered_cancel_add_monoid = i.to_is_ordered_cancel_add_monoid
+
+  instance pub IsStrictOrderedRing-to_zero_le_one_class : ZeroLeOneClass R
+  IsStrictOrderedRing-to_zero_le_one_class = i.to_zero_le_one_class
+
+  instance pub IsStrictOrderedRing-to_pos_mul_strict_mono : PosMulStrictMono R
+  IsStrictOrderedRing-to_pos_mul_strict_mono = i.to_pos_mul_strict_mono
+
+pub mod IsStrictOrderedRing where
+  pub of_defaults {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+      (add_le_add_left : (a b : R) → a ≤ b → (c : R) → a + c ≤ b + c)
+      (le_of_add_le_add_left : (a b c : R) → a + b ≤ a + c → b ≤ c) ⦃zloR : ZeroLeOneClass R⦄
+      ⦃ntR : Nontrivial R⦄ ⦃pmsmR : PosMulStrictMono R⦄ ⦃mpsmR : MulPosStrictMono R⦄
+      → IsStrictOrderedRing R
+  of_defaults add_le_add_left le_of_add_le_add_left ⦃zloR⦄ ⦃ntR⦄ ⦃pmsmR⦄ ⦃mpsmR⦄ = record {
+    to_is_ordered_cancel_add_monoid = record {
+      to_is_ordered_add_monoid = record {
+        add_le_add_left' = add_le_add_left;
+        add_le_add_right' = λ a b h c. rw (add_comm c a, add_comm c b) (add_le_add_left a b h c);
+      };
+      le_of_add_le_add_left' = le_of_add_le_add_left;
+      le_of_add_le_add_right' =
+          λ a b c h. le_of_add_le_add_left a b c (rw (add_comm b a, add_comm c a) at h);
+    };
+    to_zero_le_one_class = zloR;
+    to_nontrivial = ntR;
+    to_pos_mul_strict_mono = pmsmR;
+    to_mul_pos_strict_mono = mpsmR;
+  }
+
+instance pub ordered_ring_of_is_strict_ordered_ring {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+    ⦃sorR : IsStrictOrderedRing R⦄
+    → Grind.OrderedRing R
+ordered_ring_of_is_strict_ordered_ring =
+    Grind.OrderedRing.mk (zero-lt-one ⦃h = NeZero.one⦄)
+      (dec (in_all₅ λ a b c. mul-lt-mul_of_pos_left))
+      (dec (in_all₅ λ a b c. mul-lt-mul_of_pos_right))
+
+pub mod IsOrderedRing where
+  pub of_mul_nonneg {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃oamR : IsOrderedAddMonoid R⦄
+      ⦃zloR : ZeroLeOneClass R⦄ (mul_nonneg : (a b : R) → 𝟘 ≤ a → 𝟘 ≤ b → 𝟘 ≤ a * b)
+      → IsOrderedRing R
+  of_mul_nonneg {R} ⦃oamR⦄ mul_nonneg =
+      mk ⦃to_is_ordered_add_monoid = oamR⦄ ⦃to_pos_mul_mono = PosMulMono.mk pl⦄
+        ⦃to_mul_pos_mono = MulPosMono.mk pr⦄
+    where
+      pl : (a : R) → 𝟘 ≤ a → (b c : R) → b ≤ c → a * b ≤ a * c
+      pl a ha b c h =
+          sub_nonneg.0 (rw (mul-sub a c b) at (mul_nonneg a (c - b) ha (sub_nonneg.1 h)))
+
+      pr : (c : R) → 𝟘 ≤ c → (a b : R) → a ≤ b → a * c ≤ b * c
+      pr c hc a b h =
+          sub_nonneg.0 (rw (sub-mul b a c) at (mul_nonneg (b - a) c (sub_nonneg.1 h) hc))
+
+pub mod IsStrictOrderedRing where
+  pub of_mul-pos {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃oamR : IsOrderedAddMonoid R⦄
+      ⦃zloR : ZeroLeOneClass R⦄ ⦃ntR : Nontrivial R⦄
+      (mul_pos : (a b : R) → 𝟘 < a → 𝟘 < b → 𝟘 < a * b)
+      → IsStrictOrderedRing R
+  of_mul-pos {R} ⦃oamR⦄ mul_pos =
+      let r = IsOrderedAddMonoid.to_add_right_mono ⦃oamα = oamR⦄ in
+      let s =
+        IsRightCancelAdd.add_right_strict_mono_of_add_right_mono R
+          ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
+            ⦃arrlα = AddGroup.add_right_reflect_le_of_add_right_mono ⦃armN = r⦄⦄⦄ in
+      mk
+        ⦃to_is_ordered_cancel_add_monoid = IsOrderedAddMonoid.to_is_ordered_cancel_add_monoid
+          ⦃oamα = oamR⦄⦄
+        ⦃to_pos_mul_strict_mono = PosMulStrictMono.mk λ a ha b c h.
+          (sub-pos ⦃arsmα = s⦄).0
+            (rw (mul-sub a c b) at (mul_pos a (c - b) ha ((sub-pos ⦃arsmα = s⦄).1 h)))⦄
+        ⦃to_mul_pos_strict_mono = MulPosStrictMono.mk λ a ha b c h.
+          (sub-pos ⦃arsmα = s⦄).0
+            (rw (sub-mul c b a) at (mul_pos (c - b) a ((sub-pos ⦃arsmα = s⦄).1 h) ha))⦄
+
+pub mod IsOrderedRing where
+  -- Turn an ordered domain into a strict ordered ring.
+  pub to_is_strict_ordered_ring {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄
+      ⦃nzdR : NoZeroDivisors R⦄ ⦃ntR : Nontrivial R⦄
+      → IsStrictOrderedRing R
+  to_is_strict_ordered_ring R =
+      search (IsStrictOrderedRing.of_mul-pos, mul_nonneg, mul-ne-zero, lt_of_le_of_ne', le_of_lt,
+        ne_of_gt)
+
+pub mod IsStrictOrderedRing where
+  instance pub to_is_ordered_ring {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄
+      → IsOrderedRing R
+  to_is_ordered_ring = IsOrderedRing.mk
+
+pub from IsStrictOrderedRing use to_is_ordered_ring as IsStrictOrderedRing-to_is_ordered_ring
+
+pub mod AddMonoidWithOne where
+  -- This is not an instance.
+  pub to_char_zero {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddMonoidWithOne R⦄ ⦃oR : PartialOrder R⦄
+      ⦃zloR : ZeroLeOneClass R⦄ ⦃h : NeZero {R = R} 𝟙⦄ ⦃alsmR : AddLeftStrictMono R⦄
+      → CharZero R
+  to_char_zero = CharZero.mk (StrictMono.injective
+        (StrictMono.Nat_of_lt-succ λ n. rw (Nat.cast-succ n) (lt-add-one (ℕ↑ n))))
+
+pub mod IsStrictOrderedRing where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+    mod _ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ where
+      instance pub to_char_zero : CharZero R
+      to_char_zero =
+          AddMonoidWithOne.to_char_zero ⦃h = NeZero.one⦄
+            ⦃alsmR = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono R
+              ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
+                ⦃alrlα = IsOrderedCancelAddMonoid.to_add_left_reflect_le⦄⦄⦄
+
+      instance pub to_no_max_order : NoMaxOrder R
+      to_no_max_order = NoMaxOrder.mk λ a. in_ex (a + 𝟙) (
+          lt-add_of_pos_right
+            ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono R
+              ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
+                ⦃alrlα = IsOrderedCancelAddMonoid.to_add_left_reflect_le⦄⦄⦄
+            a (one-pos ⦃h = NeZero.one⦄))
+
+    mod _ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ ⦃eaolR : ExistsAddOfLe R⦄ where
+      instance pub no_zero_divisors : NoZeroDivisors R
+      no_zero_divisors =
+          NoZeroDivisors.intro
+            λ a b e. by_em (a ≡ 𝟘) or_inl λ ha. by_em (b ≡ 𝟘) or_inr λ hb. absurd (go a b e ha hb)
+        where
+          go : (a b : R) → a * b ≡ 𝟘 → a ≢ 𝟘 → b ≢ 𝟘 → ⊥
+          go a b e ha hb =
+              let l =
+                IsRightCancelAdd.add_right_strict_mono_of_add_right_mono R
+                  ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
+                    ⦃arrlα = add_right_reflect_le_of_add_left_reflect_le R
+                      ⦃alrlN = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt R
+                        ⦃lcaN = IsCancelAdd-to_is_left_cancel_add⦄⦄⦄⦄ in
+              or_elim (lt-or-gt_of_ne ha)
+                (λ ha.
+                  or_elim (lt-or-gt_of_ne hb)
+                    (λ hb. ne_of_gt (mul-pos_of_neg_of_neg ⦃arsmR = l⦄ ha hb) e)
+                    λ hb. ne_of_lt (mul-neg_of_neg_of_pos ha hb) e)
+                λ ha.
+                  or_elim (lt-or-gt_of_ne hb) (λ hb. ne_of_lt (mul-neg_of_pos_of_neg ha hb) e)
+                    λ hb. ne_of_gt (mul-pos ha hb) e
+
+      instance pub is_domain : IsDomain R
+      is_domain =
+          let l =
+            IsRightCancelAdd.add_right_strict_mono_of_add_right_mono R
+              ⦃rcaN = is_right_cancel_add_of_add_right_reflect_le
+                ⦃arrlα = add_right_reflect_le_of_add_left_reflect_le R
+                  ⦃alrlN = IsLeftCancelAdd.add_left_reflect_le_of_add_left_reflect_lt R
+                    ⦃lcaN = IsCancelAdd-to_is_left_cancel_add⦄⦄⦄⦄ in
+          record {
+            to_is_cancel_mul_zero = record {
+              to_is_left_cancel_mul_zero = IsLeftCancelMulZero.mk λ _ ha. Injective.fold λ x y h.
+                  or_elim (lt-or-gt_of_ne ha)
+                    (λ ha.
+                      Injective.unfold (StrictAnti.injective (StrictAnti.mul_left ⦃arsmR = l⦄ ha)) x
+                        y h)
+                    λ ha.
+                      Injective.unfold (StrictMono.injective (StrictMono.mul_left_of_pos ha)) x y h;
+              to_is_right_cancel_mul_zero = IsRightCancelMulZero.mk λ _ ha. Injective.fold λ x y h.
+                  or_elim (lt-or-gt_of_ne ha)
+                    (λ ha.
+                      Injective.unfold (StrictAnti.injective (StrictAnti.mul_right ⦃arsmR = l⦄ ha))
+                        x y h)
+                    λ ha.
+                      Injective.unfold (StrictMono.injective (StrictMono.mul_right_of_pos ha)) x y
+                        h;
+            };
+            to_nontrivial = IsStrictOrderedRing-to_nontrivial;
+          }
+
+pub from IsStrictOrderedRing use
+    to_char_zero as IsStrictOrderedRing-to_char_zero,
+    to_no_max_order as IsStrictOrderedRing-to_no_max_order,
+    no_zero_divisors as IsStrictOrderedRing-no_zero_divisors,
+    is_domain as IsStrictOrderedRing-is_domain
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄
+    {a b c : R} where
+  -- Note that `OrderDual` does not satisfy any of the ordered ring classes due to the
+  -- `zero_le_one'` field.
+
+  pub one-add-le-one-sub-mul-one-add : (h : a + b + b * c ≤ c) → 𝟙 + a ≤ (𝟙 - b) * (𝟙 + c)
+  one-add-le-one-sub-mul-one-add h =
+      let instance o = IsOrderedRing-to_is_ordered_add_monoid ⦃i = orR⦄ in
+      let instance l = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = o⦄ in
+      let instance r = IsOrderedAddMonoid.to_add_right_mono ⦃oamα = o⦄ in
+      rw (one-sub-mul b, mul-one-add b)
+        ((le-sub_iff_add-le ⦃armα = r⦄).1
+          (rw (add_assoc 𝟙, ← add_assoc a) (add-le-add ⦃almα = l⦄ (le_refl 𝟙) h)))
+
+  pub one-add-le-one-add-mul-one-sub : (h : a + c + b * c ≤ b) → 𝟙 + a ≤ (𝟙 + b) * (𝟙 - c)
+  one-add-le-one-add-mul-one-sub h =
+      let instance o = IsOrderedRing-to_is_ordered_add_monoid ⦃i = orR⦄ in
+      let instance l = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = o⦄ in
+      let instance r = IsOrderedAddMonoid.to_add_right_mono ⦃oamα = o⦄ in
+      rw (mul-one-sub (𝟙 + b), one-add-mul b)
+        ((le-sub_iff_add-le ⦃armα = r⦄).1
+          (rw (add_assoc 𝟙, ← add_assoc a) (add-le-add ⦃almα = l⦄ (le_refl 𝟙) h)))
+
+  pub one-sub-le-one-sub-mul-one-add : (h : b + b * c ≤ a + c) → 𝟙 - a ≤ (𝟙 - b) * (𝟙 + c)
+  one-sub-le-one-sub-mul-one-add h =
+      let instance o = IsOrderedRing-to_is_ordered_add_monoid ⦃i = orR⦄ in
+      let instance l = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = o⦄ in
+      rw (one-sub-mul b, mul-one-add b)
+        ((sub-le-sub_iff ⦃almα = l⦄).1
+          (rw (add_assoc 𝟙 c a, add_comm c a) (add-le-add ⦃almα = l⦄ (le_refl 𝟙) h)))
+
+  pub one-sub-le-one-add-mul-one-sub : (h : c + b * c ≤ a + b) → 𝟙 - a ≤ (𝟙 + b) * (𝟙 - c)
+  one-sub-le-one-add-mul-one-sub h =
+      let instance o = IsOrderedRing-to_is_ordered_add_monoid ⦃i = orR⦄ in
+      let instance l = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = o⦄ in
+      rw (mul-one-sub (𝟙 + b), one-add-mul b)
+        ((sub-le-sub_iff ⦃almα = l⦄).1
+          (rw (add_assoc 𝟙 b a, add_comm b a) (add-le-add ⦃almα = l⦄ (le_refl 𝟙) h)))
+
+pub mod IsOrderedRing where
+  -- A nontrivial ordered ring is of characteristic zero.
+  pub to_char_zero {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄
+      ⦃ntR : Nontrivial R⦄
+      → CharZero R
+  to_char_zero {R} ⦃orR⦄ ⦃ntR⦄ =
+      AddMonoidWithOne.to_char_zero ⦃zloR = IsOrderedRing-to_zero_le_one_class ⦃i = orR⦄⦄
+        ⦃h = NeZero.one ⦃ntM₀ = ntR⦄⦄
+        ⦃alsmR = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono R
+          ⦃lcaN = AddLeftCancelMonoid.to_is_left_cancel_add⦄
+          ⦃almN = IsOrderedAddMonoid.to_add_left_mono
+            ⦃oamα = IsOrderedRing-to_is_ordered_add_monoid ⦃i = orR⦄⦄⦄⦄
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃oR : PartialOrder R⦄ ⦃orR : IsOrderedRing R⦄
+    ⦃ntR : Nontrivial R⦄ where
+  instance pub no_max_order_of_nontrivial : NoMaxOrder R
+  no_max_order_of_nontrivial = NoMaxOrder.mk λ a. in_ex _ (
+      lt-add-one ⦃zloα = IsOrderedRing-to_zero_le_one_class ⦃i = orR⦄⦄ ⦃h = NeZero.one ⦃ntM₀ = ntR⦄⦄
+        ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono _
+          ⦃lcaN = AddLeftCancelSemigroup-to_is_left_cancel_add⦄
+          ⦃almN = IsOrderedAddMonoid.to_add_left_mono
+            ⦃oamα = IsOrderedRing-to_is_ordered_add_monoid ⦃i = orR⦄⦄⦄⦄
+        a)
+
+  instance pub no_min_order_of_nontrivial : NoMinOrder R
+  no_min_order_of_nontrivial =
+      let l = IsOrderedAddMonoid.to_add_left_mono ⦃oamα = orR.to_is_ordered_add_monoid⦄ in
+      NoMinOrder.mk λ a. in_ex _ (
+        sub-lt_self
+          ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono _
+            ⦃lcaN = AddGroup.to_add_cancel_monoid-to_is_left_cancel_add⦄ ⦃almN = l⦄⦄
+          a (one-pos ⦃zloα = orR.to_zero_le_one_class⦄ ⦃h = NeZero.one ⦃ntM₀ = ntR⦄⦄))
 
 -- ── rulesets
-pub ruleset simps = (RingCone.mem_nonneg, RingCone.coe-Set-mk, RingCone.nonneg_to_add_group_cone,
-    RingCone.mem-mk, RingCone.nonneg_to_subsemiring, RingCone.coe_nonneg)
+pub ruleset unmarked = (IsOrderedRing.to_is_strict_ordered_ring)

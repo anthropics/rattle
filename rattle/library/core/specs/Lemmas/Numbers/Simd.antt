@@ -1,149 +1,82 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas on vectors and masks. The ruleset `lanes`, at the end, can join a `default_tactic`.
+-- For a type that a trait object can be behind.
+mod Widening {𝓁} where
+from Prim.Native.Nat use ℕ
+use Rattle.core.types {𝓁} as names
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Quantifiers use exists
+from RattleContracts.Objects {𝓁} use pointer_type, with_tag
+from RattleContracts.Proofs.Dyn {𝓁} use
+    IsDynPointer, close_object, mut_laws, pin_laws, ref_laws, table_out
+from RattleDescriptions.Callable {𝓁} use clauses_at
+from RattleDescriptions.Clauses {𝓁} use Arguments
+from RattleDescriptions.Function {𝓁} use FunctionContract
+from RattleLanguage.Types use Concrete, instance_of, next_arg, no_args
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Meaning {𝓁} use mean, own
+from RattleOwnership.Model use Model, left_of, pair, right_of
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Objects {𝓁} use
+    DynPointer, Pointing, TableName, by_mut, by_pin, by_ref, table_type, wide_pointer
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleStatements.Goal {𝓁} use Budget, own_floor
+from RattleTypes.Observing use observed_always
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.core.specs.Traits.Cmp use IsPartialEquivalence, float_eq
-from Rattle.core.specs.Lemmas.Traits.FloatCmp use float_order
-from Rattle.core.specs.Lemmas.Traits.PartialCmp use of_order
-from Rattle.core.specs.Numbers.Simd use all, any, bitmask, bools, leading_unset, zip_with3
-from RattleIntegers.Integer use eqb_ℤ, ℤ
-pub from RattleTypes.Slice.Masks use
-    bitmask-lt, get_or-low_bits, get_or-select_lanes, get_or-zip_with, length-low_bits,
-    length-select_lanes
-from native.Bits use test_bit, test_bit-suc, test_bit-zero, zero-test_bit
-from native.Bool use eqb
-from native.List use get_or, get_or-replicate, length, length-zip_with, replicate
-from native.Nat use pow-suc
-from std.Bool use Bool, false, not, true
-from std.List use List, [], foldl, map, zip_with, ◌∷◌
-from std.Path use ap, refl, ◌∙◌, ◌≡◌
+abbrev pub words_of : (id : ℕ) (K : Name) → Concrete
+words_of id K = instance_of id (next_arg (concrete_of K) no_args)
 
-pub length-bools : (lanes : List ℤ) → length (bools lanes) ≡ length lanes
-length-bools [] = refl
-length-bools (_ ∷ rest) = ap suc (length-bools rest)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub is_ref_dyn :
+      Defines names.object-RefDyn-head.id (pointer_type by_ref)
+      → IsDynPointer names.object-RefDyn-head.id by_ref
+  is_ref_dyn it = record { defines = it; laws = ref_laws }
 
-pub test_bit-bitmask : (mask : List Bool) (i : ℕ) → test_bit (bitmask mask) i ≡ get_or mask i false
-test_bit-bitmask [] i = zero-test_bit i
-test_bit-bitmask (first ∷ rest) zero = test_bit-zero (bitmask (first ∷ rest)) ∙ lowest first
-  where
-    lowest : (bit : Bool) → eqb (bitmask (bit ∷ rest) % 2) 1 ≡ bit
-    lowest true = grind_qf
-    lowest false = grind_qf
-test_bit-bitmask (first ∷ rest) (suc i) =
-    test_bit-suc (bitmask (first ∷ rest)) i
-    ∙ ap (λ n. test_bit n i) (halved first)
-    ∙ test_bit-bitmask rest i
-  where
-    halved : (bit : Bool) → bitmask (bit ∷ rest) / 2 ≡ bitmask rest
-    halved true = omega
-    halved false = omega
+  pub is_mut_dyn :
+      Defines names.object-MutDyn-head.id (pointer_type by_mut)
+      → IsDynPointer names.object-MutDyn-head.id by_mut
+  is_mut_dyn it = record { defines = it; laws = mut_laws }
 
-pub any-bitmask : (mask : List Bool) → any mask ≡ not (eqb (bitmask mask) 0)
-any-bitmask [] = refl
-any-bitmask (true ∷ rest) = grind_qf
-any-bitmask (false ∷ rest) = grind_qf only (any-bitmask rest)
+  pub is_pin_dyn :
+      Defines names.object-PinDyn-head.id (pointer_type by_pin)
+      → IsDynPointer names.object-PinDyn-head.id by_pin
+  is_pin_dyn it = record { defines = it; laws = pin_laws }
 
-pub all-bitmask : (mask : List Bool) → all mask ≡ eqb (bitmask mask + 1) (2 ^ length mask)
-all-bitmask [] = refl
-all-bitmask (true ∷ rest) = grind_qf only (all-bitmask rest, pow-suc 2 (length rest))
-all-bitmask (false ∷ rest) = grind_qf only (pow-suc 2 (length rest))
+  -- A thin pointer and a table make an object.
+  pub widened : {id : ℕ} {kind : Pointing} (Ensures : Model → Ends → Type 𝓁)
+      → Defines names.object-Table-head.id table_type
+      → IsDynPointer id kind
+      → (κ : Lifetime) (T K : Name) (models : Model) (p : Pointer) (table : Value)
+      → let x = left_of models in
+        let tag = left_of (right_of models) in
+        let c = words_of id K in
+        ((π : Ends) → Ensures (pair tag x) π)
+        → own (TableName names.object-Table-head.id T K) tag table ∗ mean (kind.owned κ T x p)
+          ⊢ exists
+              λ m. own (DynPointer c id κ K) m (wide_pointer c p table) ∗ observed (Ensures m)
+  widened {id} Ensures tables it κ T K models p table ensures =
+      let x = left_of models in
+      let tag = left_of (right_of models) in
+      mono (table_out tables T K tag table) itself
+      ⨾ close_object it (words_of id K) κ K (pair tag x) T (with_tag tag x) p table
+      ⨾ choosing _ (pair tag x) (alone ⨾ mono itself (observed_always ensures))
 
-pub none_set : (mask : List Bool) (i : ℕ) → any mask ≡ false → get_or mask i false ≡ false
-none_set [] _ _ = refl
-none_set (true ∷ _) _ clash = absurd (cc only clash)
-none_set (false ∷ _) zero _ = refl
-none_set (false ∷ rest) (suc i) none = none_set rest i none
-
-pub all_set :
-    (mask : List Bool) (i : ℕ) → all mask ≡ true → i < length mask → get_or mask i false ≡ true
-all_set [] _ _ below = absurd (omega only below)
-all_set (false ∷ _) _ clash _ = absurd (cc only clash)
-all_set (true ∷ _) zero _ _ = refl
-all_set (true ∷ rest) (suc i) each below = all_set rest i each (omega only below)
-
-pub leading_unset-lt : (mask : List Bool) → any mask ≡ true → leading_unset mask < length mask
-leading_unset-lt [] clash = absurd (cc only clash)
-leading_unset-lt (true ∷ _) _ = omega
-leading_unset-lt (false ∷ rest) some = omega only (leading_unset-lt rest some)
-
-pub first_is_set :
-    (mask : List Bool) → any mask ≡ true → get_or mask (leading_unset mask) false ≡ true
-first_is_set [] clash = absurd (cc only clash)
-first_is_set (true ∷ _) _ = refl
-first_is_set (false ∷ rest) some = first_is_set rest some
-
-pub earlier_are_unset :
-    (mask : List Bool) (i : ℕ) → i < leading_unset mask → get_or mask i false ≡ false
-earlier_are_unset [] _ _ = refl
-earlier_are_unset (true ∷ _) _ below = absurd (omega only below)
-earlier_are_unset (false ∷ _) zero _ = refl
-earlier_are_unset (false ∷ rest) (suc i) below = earlier_are_unset rest i (omega only below)
-
-pub zip_with-flip : {A B : Type 0} (f : A → A → B) (a b : List A)
-    → zip_with (λ x y. f y x) a b ≡ zip_with f b a
-unfolding zip_with
-zip_with-flip _ [] [] = refl
-zip_with-flip _ [] (_ ∷ _) = refl
-zip_with-flip _ (_ ∷ _) [] = refl
-zip_with-flip f (x ∷ a) (y ∷ b) = λ j. f y x ∷ zip_with-flip f a b j
-
-pub get_or-zip_with3 : {A : Type 0} (f : A → A → A → A) (a b c : List A) (i : ℕ) (x : A)
-    → i < length a
-    → i < length b
-    → i < length c
-    → get_or (zip_with3 f a b c) i x ≡ f (get_or a i x) (get_or b i x) (get_or c i x)
-get_or-zip_with3 {A} f a b c i x in_a in_b in_c =
-    get_or-zip_with (λ (g : A → A) z. g z) (zip_with f a b) c i (λ z. z) x x
-      (omega only (length-zip_with f a b, in_a, in_b)) in_c
-    ∙ λ j. get_or-zip_with f a b i x x (λ z. z) in_a in_b j (get_or c i x)
-
--- ---- Splats
-
-pub map-replicate : {A B : Type 0} (f : A → B) (count : ℕ) (x : A)
-    → map f (replicate count x) ≡ replicate count (f x)
-unfolding replicate
-map-replicate _ zero _ = refl
-map-replicate f (suc count) x = λ j. f x ∷ map-replicate f count x j
-
-pub zip_with-replicate : {A B C : Type 0} (f : A → B → C) (count : ℕ) (x : A) (y : B)
-    → zip_with f (replicate count x) (replicate count y) ≡ replicate count (f x y)
-unfolding replicate zip_with
-zip_with-replicate _ zero _ _ = refl
-zip_with-replicate f (suc count) x y = λ j. f x y ∷ zip_with-replicate f count x y j
-
--- Unlike `replicate`, this computes at a known count.
-abbrev pub copies : {A : Type 0} → ℕ → A → List A
-copies zero _ = []
-copies (suc count) x = x ∷ copies count x
-
-as_copies : {A : Type 0} (count : ℕ) (x : A) → replicate count x ≡ copies count x
-unfolding replicate
-as_copies zero _ = refl
-as_copies (suc count) x = λ j. x ∷ as_copies count x j
-
-pub foldl-replicate : {A : Type 0} (f : A → A → A) (start : A) (count : ℕ) (x : A)
-    → foldl f start (replicate count x) ≡ foldl f start (copies count x)
-foldl-replicate f start count x = ap (foldl f start) (as_copies count x)
-
-pub all-replicate : (count : ℕ) (x : Bool) → all (replicate count x) ≡ all (copies count x)
-all-replicate count x = ap all (as_copies count x)
-
-pub any-replicate : (count : ℕ) (x : Bool) → any (replicate count x) ≡ any (copies count x)
-any-replicate count x = ap any (as_copies count x)
-
--- ---- The laws of `==`
-
-pub unsigned_equality : IsPartialEquivalence eqb
-unsigned_equality = record { symm = λ _ _. grind_qf; trans = λ _ _ _ p q. grind_qf only (p, q) }
-
-pub signed_equality : IsPartialEquivalence eqb_ℤ
-signed_equality = record { symm = λ _ _. grind_qf; trans = λ _ _ _ p q. grind_qf only (p, q) }
-
-pub float_equality : IsPartialEquivalence float_eq
-float_equality = of_order float_order
-
-pub ruleset lanes = (map-replicate, zip_with-replicate, foldl-replicate, all-replicate,
-    any-replicate, get_or-replicate, get_or-low_bits, get_or-select_lanes, length-low_bits,
-    length-select_lanes, test_bit-bitmask, none_set, all_set, first_is_set, earlier_are_unset)
+  abbrev pub ensured : (f : FunctionContract) (g : f.Generics)
+      → Budget
+      → Arguments (f.at_generics S.declarations g).callable.Ghost
+      → Model
+      → Ends
+      → Type 𝓁
+  ensured f g B a =
+      (clauses_at ((f.at_generics S.declarations g).callable.stated a.ghost) B.wanted
+          (own_floor B)).Ensures
+        a.models

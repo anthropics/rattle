@@ -1,426 +1,414 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! With debug assertions alone: what is derived from a data declaration says what its signature says.
+//! Kernel errors. The *kind* is an enum and is what fixtures pin (`fixtures/README.md`); what an
+//! error says is prose for people and is never matched on.
 
-use super::*;
+use crate::Globals;
+use std::fmt;
 
-/// The error for a declaration, named by its first sort, when the session's copy of `what` is not
-/// what the signature states ([`check_transcription`]).
-#[cold]
-fn not_as_stated(sort: &str, what: &str) -> Error {
-    Error::new(
-        ErrorKind::Internal,
-        format!(
-            "antt's own copy of the {what} differs from what the declaration of `{sort}` states: a bug in antt, not in the declaration; please report this (nothing was admitted)"
-        ),
-    )
+/// What went wrong, coarsely. Reject fixtures name one of these; adding a kind is cheap,
+/// renaming one edits every fixture that names it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ErrorKind {
+    /// A `?m` reached a door (`docs/kernel/interface.md`).
+    MetaInKernel,
+    /// A de Bruijn index points past the context.
+    UnboundVariable,
+    /// A `DefId` names no admitted definition.
+    UnknownDefinition,
+    /// `c{ℓ̄}` with the wrong number of level arguments.
+    LevelArity,
+    /// A level mentions a parameter the enclosing definition does not have.
+    LevelScope,
+    /// A level written in a term is beyond the kernel's input bound (`Level::INPUT_MAX`, 2²⁴).
+    LevelTooLarge,
+    /// A definition with this name already exists.
+    DuplicateDefinition,
+    /// Something used as a type does not have type `Type ℓ`.
+    ExpectedType,
+    /// The head of an application does not have a Π type, or a λ is checked against a non-Π.
+    ExpectedFunction,
+    /// A projection from something whose type is not a record type, or a record literal
+    /// checked against a non-record type.
+    ExpectedRecord,
+    /// A record type with a repeated field name.
+    InvalidRecordType,
+    /// A record literal's fields do not match the record type's: different names, order or
+    /// count.
+    FieldMismatch,
+    /// Projection of a field the record type does not have.
+    UnknownField,
+    /// The term's form gives no type to infer (a λ or record literal in inferring position):
+    /// ascribe it with `the`.
+    CannotInfer,
+    /// The inferred and expected types are not convertible.
+    TypeMismatch,
+
+    // ---- data types ----
+    /// A feature of the design the kernel does not implement yet: refused, never approximated.
+    /// (The front ends produce it, for surface forms to come, and a door of a session with no kernel behind it.)
+    NotYetSupported,
+    /// A data signature violates R1–R6 or its shape rules (empty, dangling sort reference, a
+    /// field type outside the sort's universe, …); the message says which.
+    InvalidSignature,
+    /// A `DataId`/sort/constructor handle that does not exist in this `Globals`.
+    UnknownData,
+    /// A constructor is checked against a type that is not its sort applied to its parameters
+    /// and indices; or the line of an `fcoe`/`tcoe` is not an indexed data sort (at its
+    /// parameters and indices / at exactly its parameters).
+    ExpectedDataType,
+    /// A constructor is applied to the wrong number of fields.
+    ConstructorArity,
+    /// A constructor is checked against its sort at indices other than the ones its fields
+    /// determine (`vnil ⇐ Vec A (suc n)`): the target's index terms, instantiated, are not
+    /// convertible with the type's.
+    /// Also: a `tcoe`'s index tuple has more or fewer components than the sort's telescope.
+    IndexMismatch,
+    /// A native literal of an extension this session
+    /// has not enabled or whose sort it has not bound, or whose payload is not canonical.
+    InvalidLiteral,
+    /// An invariant was found broken, or a kernel refused with a kind that has no name here.
+    /// Nothing is published. Of an item given to a door this is a bug,
+    /// unless an item admitted on trust is ill-typed ([`crate::trust::Admission::Trusted`]). A Rust
+    /// caller can bring it about by misuse: for one, a native binding made twice
+    /// ([`crate::Globals::bind_native_op`]).
+    Internal,
+
+    // ---- resources ----
+    /// Checking this one item met a limit (`store::Resource` says which). A clean refusal of
+    /// the item in place of the process being killed; nothing is published. Raising the limit
+    /// may admit it — the one error kind that does not mean the input is wrong.
+    ResourceLimit,
+
+    // ---- the cubical fragment ----
+    /// A dimension term where a term of another sort is expected, or the reverse; an interval or
+    /// cofibration variable used as a term.
+    ExpectedDimension,
+    /// A cofibration term where something else is expected, or the reverse.
+    ExpectedCofibration,
+    /// `coe`/`hcom` at something that is not a Kan type (a pretype).
+    NotKan,
+    /// A path abstraction, `in_s`, system component or tube whose boundary does not agree with
+    /// what the type or the cap prescribes (incl. tubes disagreeing on an overlap).
+    BoundaryMismatch,
+    /// `e @ r̄` on, or `⟨i⟩ t` against, something that is not an extension type (path types are
+    /// the unary instance) — or one of another arity.
+    ExpectedPath,
+    /// An extension type whose boundary cofibration mentions an interval variable other than the
+    /// dimensions it binds, or a cofibration variable: such a type would not be Kan
+    /// (`docs/kernel/extension-types.md` §1).
+    ExtBoundaryScope,
+    /// The type data that a `vin` or a `box` carries differ from what the type that it is checked against prescribes.
+    AnnotationMismatch,
+    /// A split `[φ₁ ↦ … | …]` whose disjunction the context does not entail, or `*` passed
+    /// where `[φ]` is expected and `φ` does not hold.
+    CofibrationNotEntailed,
+    /// Text of another class than its place asks for: `𝕀` or a dimension where a term is asked, a
+    /// term where a dimension or a cofibration is asked, a pretype by its shape where a term is
+    /// asked (`docs/kernel/raw-terms.md`). The walk's, so it is met before anything is typed.
+    IllSorted,
+    /// A sealed constant whose type is not `A [ψ ↦ u]` with `ψ` a conjunction of proposition
+    /// symbols (`docs/kernel/sealed.md`).
+    InvalidSeal,
+    /// A `vin`/`vproj` whose type is not a V type at the stated dimension.
+    ExpectedVType,
+    /// A `box`/`cap` whose type is not a formal composite type at the stated dimensions.
+    ExpectedComposite,
 }
 
-/// What [`check_transcription`]'s comparisons read and charge.
-struct Comparing<'a, 'v> {
-    ts: &'a Terms,
-    st: &'a mut Store<'v>,
-    id: DataId,
-    /// The numbers of parameters and of level parameters.
-    np: usize,
-    nlevels: usize,
+impl ErrorKind {
+    /// The kind of this name, if there is one.
+    pub(crate) fn named(name: &str) -> Option<ErrorKind> {
+        use ErrorKind::*;
+        let all = [
+            MetaInKernel,
+            UnboundVariable,
+            UnknownDefinition,
+            LevelArity,
+            LevelScope,
+            LevelTooLarge,
+            DuplicateDefinition,
+            ExpectedType,
+            ExpectedFunction,
+            ExpectedRecord,
+            InvalidRecordType,
+            FieldMismatch,
+            UnknownField,
+            CannotInfer,
+            TypeMismatch,
+            NotYetSupported,
+            InvalidSignature,
+            UnknownData,
+            ExpectedDataType,
+            ConstructorArity,
+            IndexMismatch,
+            InvalidLiteral,
+            Internal,
+            ResourceLimit,
+            ExpectedDimension,
+            ExpectedCofibration,
+            NotKan,
+            BoundaryMismatch,
+            ExpectedPath,
+            ExtBoundaryScope,
+            AnnotationMismatch,
+            CofibrationNotEntailed,
+            IllSorted,
+            InvalidSeal,
+            ExpectedVType,
+            ExpectedComposite,
+        ];
+        all.into_iter().find(|it| format!("{it:?}") == name)
+    }
 }
 
-impl Comparing<'_, '_> {
-    /// [`is_placed`], each pair of nodes looked at a step.
-    fn placed(&mut self, written: TmId, copy: TmId, levels: &[usize], depth: usize) -> bool {
-        use crate::store::Tables as _;
-        let (is, looked_at) = is_placed(self.ts, written, copy, Placing { levels, depth });
-        self.st.step_by(looked_at);
-        is
+/// A kernel error: a kind, what it says, and the offending subterm when there is
+/// one (a front end that remembers where each term came from can point at the source).
+#[derive(Clone, Debug)]
+pub struct Error {
+    pub kind: ErrorKind,
+    pub term: Option<crate::syntax::TmId>,
+    /// For a [`ErrorKind::ResourceLimit`], where it is known: which limit was met.
+    pub limit: Option<crate::store::Resource>,
+    /// [`Error::parts`]. (Behind one pointer: every function that can refuse keeps room for an `Error` in its stack
+    /// frame.)
+    pub(crate) said: Box<Said>,
+}
+
+/// One part of what a refusal says.
+#[derive(Clone, Debug)]
+pub enum Part {
+    Words(String),
+    Term(Shown),
+    /// The limit that was met, with its figures. The kernel has no sentence for it.
+    Limit(crate::store::ResourceLimitExceeded),
+}
+
+/// A term that a refusal shows, with what it takes to print it. The kernel prints none.
+#[derive(Clone, Debug)]
+pub struct Shown {
+    pub(crate) term: crate::syntax::TmId,
+    pub(crate) names: Vec<crate::syntax::Name>,
+    pub(crate) level_names: Vec<std::sync::Arc<str>>,
+    /// a share of the session's token: while the refusal is kept no later session can get the same id, so
+    /// `Showing::of` can tell a refusal's session
+    pub(crate) session: crate::value::SessionToken,
+}
+
+impl Shown {
+    /// The term: a handle into the arena of the session that made the part. A scratch handle is good until its arena is
+    /// emptied or its region closed, and is refused with a panic afterward. Any other handle lasts as long as the session.
+    pub fn term(&self) -> crate::syntax::TmId {
+        self.term
     }
 
-    /// Whether `t`, `depth` deep, is `X_sort{ᾱ} ps ē` for the written index terms `ē`, whose context
-    /// stands at `levels`.
-    fn is_instance(
-        &mut self,
-        t: TmId,
-        sort: u32,
-        written: &[TmId],
-        levels: &[usize],
-        depth: usize,
-    ) -> bool {
-        let (ts, np) = (self.ts, self.np);
-        let (head, args) = spine(ts, t);
-        let own = |ls: LevelArgs| {
-            let alpha = |a: usize| Level::param(crate::level::LevelParam(a as u32), 0);
-            ls.len() == self.nlevels && (0..ls.len()).all(|a| ts.level_arg(ls, a) == alpha(a))
-        };
-        let at = SortRef {
-            data: self.id,
-            sort,
-        };
-        matches!(ts.get(head), Tm::DataTy(s, ls) if s == at && own(ls))
-            && args.len() == np + written.len()
-            && (0..np).all(|l| ts.get(args[l]) == Tm::Var(Ix((depth - 1 - l) as u32)))
-            && (written.iter().zip(&args[np..])).all(|(&e, &a)| self.placed(e, a, levels, depth))
+    /// The names of the variables in scope where the term stands, outermost first.
+    pub fn names(&self) -> &[crate::syntax::Name] {
+        &self.names
+    }
+
+    /// The names of the level parameters in scope there.
+    pub fn level_names(&self) -> &[std::sync::Arc<str>] {
+        &self.level_names
     }
 }
 
-/// The INSTALLED declaration `id` against the CHECKED signature `sig`: every term the signature
-/// states — parameter types, index telescopes, field types, infinitary domains, instance and
-/// target index terms, faces — is compared with the term the declaration holds in its place, and
-/// the counts, stored names, sorts, field kinds and faces' equations beside them. Whether each
-/// field's type mentions an earlier field ([`ConDecl::composes`]) is read again off the written type.
-///
-/// Why. A kernel is given the signature, while prints, hashes, the export and mentions go by what [`derive`] placed in fuller
-/// contexts ([`rescope`]). A build without debug assertions trusts this of `derive`.
-///
-/// How. Placing a term only renumbers its free variables, so the comparison is literal
-/// ([`is_placed`]), under a level map made here: a written term sees the parameters, the
-/// constructor's earlier EXTERNAL fields and the binders entered (R1), its copy all the earlier
-/// fields. Nothing is evaluated: a type may hold a computation that typing never ran. A failure
-/// is a bug in `derive`, reported as `ErrorKind::Internal`.
-pub(crate) fn check_transcription(
-    view: View<'_>,
-    st: &mut Store<'_>,
-    id: DataId,
-    sig: &DataSig,
-) -> Result<(), Error> {
-    use crate::store::Tables as _;
-    let decl = (view.items.data(id)).expect("the view shows the declaration being checked");
-    let ts = view.terms;
-    let np = sig.params.len();
-    let differs = |what: &dyn Fn() -> String| not_as_stated(&sig.sorts[0].name, &what());
-    let level_names = decl.level_names.iter().map(|n| &**n);
-    let counts = decl.level == sig.level
-        && decl.level_params as usize == sig.level_names.len()
-        && level_names.eq(sig.level_names.iter().map(String::as_str))
-        && decl.params.len() == np
-        && decl.sorts.len() == sig.sorts.len()
-        && decl.cons.len() == sig.cons.len();
-    if !counts {
-        return Err(differs(&|| {
-            "universe, level parameters or number of parameters, sorts or constructors".into()
-        }));
+impl Globals {
+    /// A term of this session for a refusal to show ([`Error::worded`]), under those variables and level parameters.
+    pub fn shown(
+        &self,
+        term: crate::syntax::TmId,
+        names: Vec<crate::syntax::Name>,
+        level_names: Vec<std::sync::Arc<str>>,
+    ) -> Part {
+        Part::Term(Shown {
+            term,
+            names,
+            level_names,
+            session: self.view().token.clone(),
+        })
     }
-    let mut cmp = Comparing {
-        ts,
-        st,
-        id,
-        np,
-        nlevels: sig.level_names.len(),
+}
+
+/// What a refusal says, in order.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Said {
+    /// [`Error::is_unworded`]
+    unworded: bool,
+    parts: Vec<Part>,
+    /// [`Error::seen_with`]
+    pub(crate) own: Option<std::sync::Arc<Own>>,
+    /// [`Error::reads`]
+    reads: crate::trace::Trace,
+}
+
+/// What the check of a data declaration had in view of the declaration itself. Once the declaration is refused
+/// nothing else holds it, and the refusal's terms may name its sorts and constructors.
+#[derive(Debug)]
+pub(crate) struct Own {
+    pub(crate) id: crate::syntax::DataId,
+    pub(crate) cons: Vec<crate::data::ConSig>,
+    /// the derived declaration, from the moment the check had it in view
+    pub(crate) decl: Option<crate::data::DataDecl>,
+}
+
+impl From<Part> for Said {
+    fn from(part: Part) -> Said {
+        Said {
+            parts: vec![part],
+            ..Said::default()
+        }
+    }
+}
+
+impl From<Shown> for Said {
+    fn from(term: Shown) -> Said {
+        Part::Term(term).into()
+    }
+}
+
+impl From<String> for Said {
+    fn from(words: String) -> Said {
+        Part::Words(words).into()
+    }
+}
+
+impl From<&str> for Said {
+    fn from(words: &str) -> Said {
+        words.to_string().into()
+    }
+}
+
+impl Said {
+    /// This, then `more`.
+    pub(crate) fn then(mut self, more: impl Into<Said>) -> Said {
+        self.parts.extend(more.into().parts);
+        self
+    }
+}
+
+/// What the pieces given say, in order: each is words or a shown term.
+macro_rules! words {
+    ($($piece:expr),+ $(,)?) => {
+        $crate::error::Said::default()$(.then($piece))+
     };
-    // where both sides see the same variables, level l is level l (and one handle is one term:
-    // so the parameters and the faces)
-    let widest = (sig.cons.iter().map(|c| c.fields.len() + c.dims.len()))
-        .max()
-        .unwrap_or(0);
-    let same: Vec<usize> = (0..np + widest).collect();
-    for (k, (x, a)) in sig.params.iter().enumerate() {
-        let (name, held) = ts.field(decl.params, k);
-        if name != ts.name(x) || !(*a == held || cmp.placed(*a, held, &same[..k], k)) {
-            return Err(differs(&|| format!("parameter `{x}`")));
+}
+pub(crate) use words;
+
+impl Error {
+    /// An error that says `words` and shows no term.
+    #[cold]
+    #[inline(never)]
+    pub fn new(kind: ErrorKind, words: impl Into<String>) -> Error {
+        Error::saying(kind, words.into())
+    }
+
+    /// [`Error::new`] of what may show terms.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn saying(kind: ErrorKind, said: impl Into<Said>) -> Error {
+        Error {
+            kind,
+            term: None,
+            limit: None,
+            said: Box::new(said.into()),
         }
     }
-    // each formation type is (ps : Γ_P) → (δ : Δ) → Type ℓ
-    for (si, (s, w)) in decl.sorts.iter().zip(&sig.sorts).enumerate() {
-        let cons_of =
-            (0..sig.cons.len() as u32).filter(|&c| sig.cons[c as usize].sort as usize == si);
-        if *s.name != *w.name
-            || s.nindices as usize != w.indices.len()
-            || !cons_of.eq(s.cons.iter().copied())
-        {
-            return Err(differs(&|| format!("sort `{}`", w.name)));
-        }
-        let telescope = sig.params.iter().chain(&w.indices).map(|&(_, a)| a);
-        let (is, looked_at) = is_formation_type(ts, s.formation_ty, telescope, &sig.level);
-        cmp.st.step_by(looked_at);
-        if !is {
-            return Err(differs(&|| format!("formation type of `{}`", w.name)));
+
+    /// The same, marked [`Error::is_unworded`].
+    pub(crate) fn for_now(mut self) -> Error {
+        self.said.unworded = true;
+        self
+    }
+
+    /// If this is unworded, what `find` finds in its place, with this one's reads, and unworded too.
+    pub(crate) fn or_for_now(self, find: impl FnOnce() -> Option<Error>) -> Error {
+        match self.is_unworded().then(find).flatten() {
+            Some(found) => found.for_now().having_read(self.said.reads),
+            None => self,
         }
     }
-    for (ci, (c, w)) in decl.cons.iter().zip(&sig.cons).enumerate() {
-        let of_con = |what: &str| format!("{what} of constructor `{}`", w.name);
-        let (nf, nd) = (w.fields.len(), w.dims.len());
-        let indexed_hyps = (w.fields.iter())
-            .any(|f| matches!(f, FieldSig::Rec { indices, .. } if !indices.is_empty()));
-        if c.method_index as usize != ci || c.indexed_hyps != indexed_hyps {
-            return Err(differs(&|| {
-                of_con("method's position, or whether a hypothesis has indices,")
-            }));
-        }
-        let shape = *c.name == *w.name
-            && c.sort == w.sort
-            && c.dims as usize == nd
-            && c.fields.len() == nf
-            && c.kinds.len() == nf
-            && c.composes.len() == nf
-            && c.target_indices.len() == w.target_indices.len()
-            && c.path.is_some() == (nd > 0)
-            && c.path.as_ref().is_none_or(|p| {
-                p.boundary.len() == w.boundary.len()
-                    && p.dims.iter().copied().eq(w.dims.iter().map(|i| ts.name(i)))
-            });
-        if !shape {
-            return Err(differs(&|| {
-                of_con("name, sort, dimensions or number of fields, indices or faces")
-            }));
-        }
-        // a written term's context in its copy's: the parameters, then the EXTERNAL fields so far
-        let mut seen: Vec<usize> = (0..np).collect();
-        for (k, fw) in w.fields.iter().enumerate() {
-            let (x, a) = ts.field(c.fields, k);
-            let (FieldSig::Ext { name, .. } | FieldSig::Rec { name, .. }) = fw;
-            let as_stated = match (fw, c.kinds[k]) {
-                (FieldSig::Ext { ty, .. }, FieldKind::Ext) => cmp.placed(*ty, a, &seen, np + k),
-                (
-                    FieldSig::Rec {
-                        doms,
-                        sort,
-                        indices,
-                        ..
-                    },
-                    FieldKind::Rec {
-                        sort: placed_sort,
-                        arity,
-                        indices: held,
-                    },
-                ) => {
-                    // (ȳ : Ā) → X_sort ps ē′: each binder entered stands next on both sides (pushed
-                    // on the one map for this field and taken off after it, not on a copy of it)
-                    let externals = seen.len();
-                    let mut t = a;
-                    let is = *sort == placed_sort
-                        && arity as usize == doms.len()
-                        && held.len() == indices.len()
-                        && doms.iter().all(|&(_, dom)| match ts.get(t) {
-                            Tm::Pi(_, copy, rest) => {
-                                let depth = np + k + (seen.len() - externals);
-                                let is = cmp.placed(dom, copy, &seen, depth);
-                                seen.push(depth);
-                                t = rest;
-                                is
-                            }
-                            _ => false,
-                        })
-                        && cmp.is_instance(t, *sort, indices, &seen, np + k + doms.len())
-                        // and the copy of ē′ the ι-rule states the hypothesis by
-                        && (indices.iter().zip(ts.arg_vec(held)))
-                            .all(|(&e, h)| cmp.placed(e, h, &seen, np + k + doms.len()));
-                    seen.truncate(externals);
-                    is
-                }
-                _ => false,
-            };
-            if x != ts.name(name) || !as_stated {
-                return Err(differs(&|| of_con(&format!("field `{name}`"))));
-            }
-            // Whether the field's type as WRITTEN mentions an earlier field. A written term sees the
-            // earlier external fields just outside the binders it stands under.
-            let earlier = (seen.len() - np) as u32;
-            let mut mentions = |t: TmId, binders: usize| {
-                let (found, looked_at) =
-                    mentions_between(ts, t, binders as u32..binders as u32 + earlier);
-                cmp.st.step_by(looked_at);
-                found
-            };
-            let mentions_one = match fw {
-                FieldSig::Ext { ty, .. } => mentions(*ty, 0),
-                FieldSig::Rec { doms, indices, .. } => {
-                    (doms.iter().enumerate()).any(|(j, &(_, a))| mentions(a, j))
-                        || indices.iter().any(|&e| mentions(e, doms.len()))
-                }
-            };
-            if c.composes[k] != Composes::when_it_mentions_one(mentions_one) {
-                return Err(differs(&|| {
-                    of_con(&format!("dependence of field `{name}` on earlier fields"))
-                }));
-            }
-            if let FieldSig::Ext { .. } = fw {
-                seen.push(np + k);
-            }
-        }
-        let target = (w.target_indices.iter().zip(ts.arg_vec(c.target_indices)))
-            .all(|(&e, h)| cmp.placed(e, h, &seen, np + nf));
-        let sort_tm = c
-            .path
-            .as_ref()
-            .is_none_or(|p| cmp.is_instance(p.sort_tm, w.sort, &w.target_indices, &seen, np + nf));
-        if !target || !sort_tm {
-            return Err(differs(&|| of_con("target")));
-        }
-        // the faces see what their copies see: the parameters, all the fields, the dimensions
-        let Some(p) = &c.path else { continue };
-        for (k, (&(f, m), &(phi, stated))) in p.boundary.iter().zip(&w.boundary).enumerate() {
-            let depth = np + nf + nd;
-            // (the equation against `Face::cof_tm`, which spells the stored face out again, and not
-            // by reading it a second time as `derive` did; it may be written either way round)
-            let sides = |t| match ts.get(t) {
-                Tm::CofEq(a, b) => Some((ts.get(a), ts.get(b))),
-                _ => None,
-            };
-            let has_them = match f {
-                Face::End { dim, .. } => (dim as usize) < nd,
-                Face::Diag { lo, hi } => lo < hi && (hi as usize) < nd,
-            };
-            let (is, used) = (
-                sides(phi),
-                has_them.then(|| f.cof_tm(ts, nd)).and_then(sides),
-            );
-            let same_equation = is.is_some() && (is == used || is == used.map(|(a, b)| (b, a)));
-            let same_term = stated == m || cmp.placed(stated, m, &same[..depth], depth);
-            if !same_equation || !same_term {
-                return Err(differs(&|| {
-                    of_con(&format!("face number {} (counting from 1)", k + 1))
-                }));
-            }
-        }
+
+    /// It comes of a kernel's no, which gives a kind alone, and nobody has typed the refused terms to say where and why.
+    pub fn is_unworded(&self) -> bool {
+        self.said.unworded
     }
-    Ok(())
+
+    /// The same error with `words` put before what it says.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn after(mut self, words: String) -> Error {
+        self.said.parts.insert(0, Part::Words(words));
+        self
+    }
+
+    /// The same error with `words` put after what it says.
+    pub(crate) fn and(mut self, words: Option<String>) -> Error {
+        self.said.parts.extend(words.map(Part::Words));
+        self
+    }
+
+    /// The same error, of a task that has read `reads`.
+    pub(crate) fn having_read(mut self, reads: crate::trace::Trace) -> Error {
+        self.said.reads = reads;
+        self
+    }
+
+    /// What it says, in order: words, and the terms that it shows, which whoever gets the refusal prints
+    /// ([`crate::published::Showing`]).
+    pub fn parts(&self) -> &[Part] {
+        &self.said.parts
+    }
+
+    /// What the task that ended in this error had read, be it a refused check or a task that a limit stopped. Empty if no task ended in it, or a scope pass, which keeps no reads.
+    pub fn reads(&self) -> &crate::trace::Trace {
+        &self.said.reads
+    }
+
+    /// The same error, of a check that had `own` in view ([`crate::published::Showing::of`]).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn seen_with(mut self, own: Own) -> Error {
+        // (words alone name nothing that a printer looks up)
+        if (self.parts().iter()).any(|part| matches!(part, Part::Term(_))) {
+            self.said.own = Some(std::sync::Arc::new(own));
+        }
+        self
+    }
+
+    /// The same refusal, of the same reads, as `parts` say it, located at `at`.
+    #[cold]
+    pub fn worded(mut self, parts: Vec<Part>, at: Option<crate::syntax::TmId>) -> Error {
+        (self.said.parts, self.said.unworded, self.term) = (parts, false, at);
+        self
+    }
+
+    /// `found`, which says what is wrong, in place of this refusal, of the reads of both.
+    #[cold]
+    pub fn as_found(self, mut found: Error) -> Error {
+        (found.said.reads.reads).extend(self.said.reads.reads);
+        found
+    }
+
+    /// The same error, located at subterm `t`.
+    pub(crate) fn at(mut self, t: crate::syntax::TmId) -> Error {
+        self.term = Some(t);
+        self
+    }
 }
 
-/// Where a written term's context stands in the context of the kernel's copy of it: the written
-/// context's variable at level `l` is the copy's at level `levels[l]`, and the copy's context is
-/// `depth` deep.
-#[derive(Clone, Copy)]
-struct Placing<'a> {
-    pub(crate) levels: &'a [usize],
-    pub(crate) depth: usize,
+/// The kind and the words, with `<term>` where a term is shown and a limit as its `Debug` writes it: for a log or a
+/// panic's message. A front end prints the terms and puts the limit into words ([`Error::parts`]).
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}: ", self.kind)?;
+        self.parts().iter().try_for_each(|part| match part {
+            Part::Words(words) => f.write_str(words),
+            Part::Term(_) => f.write_str("<term>"),
+            Part::Limit(limit) => write!(f, "{limit:?}"),
+        })
+    }
 }
 
-/// Whether `copy` is `written` with its free variables renumbered as `to` says and nothing else
-/// changed, and how many pairs of nodes were looked at to tell. The two are walked together: a
-/// bound variable is the same index on both sides, a free one is related by `to`, and any other
-/// node has the same form, the same references, levels and field names, and children that
-/// correspond in turn. Binder names are printing hints and are not compared. Nothing is
-/// evaluated. It uses a work list, not recursion, so a term as deep as flat source can make it
-/// does not overflow the stack. A pair met again under the same number of binders is skipped, so
-/// the cost follows the terms' graphs (times the binder depths a shared node is met at), not
-/// their trees.
-fn is_placed(ts: &Terms, written: TmId, copy: TmId, to: Placing<'_>) -> (bool, u64) {
-    let same_levels = |k: LevelArgs, l: LevelArgs| {
-        k.len() == l.len() && (0..k.len()).all(|i| ts.level_arg(k, i) == ts.level_arg(l, i))
-    };
-    let same_names = |f: Fields, g: Fields| {
-        f.len() == g.len() && (0..f.len()).all(|i| ts.field(f, i).0 == ts.field(g, i).0)
-    };
-    let mut met: std::collections::HashSet<(TmId, TmId, u32), crate::store::FixedState> =
-        Default::default();
-    let mut work = vec![(written, copy, 0u32)];
-    while let Some((w, c, under)) = work.pop() {
-        if !met.insert((w, c, under)) {
-            continue;
-        }
-        // What a node holds besides its children and its binders' names. Exhaustive on the written
-        // node, with no catch-all: a new form of term does not compile until it is placed here.
-        let copy = ts.get(c);
-        let agree = match ts.get(w) {
-            Tm::Var(i) if i.0 < under => copy == Tm::Var(i),
-            Tm::Var(i) => {
-                // the written variable's level, and the level the copy's index names
-                let level_of =
-                    |depth: usize, free: u32| (depth as u32).checked_sub(free)?.checked_sub(1);
-                let l = level_of(to.levels.len(), i.0 - under);
-                let at = match copy {
-                    Tm::Var(j) if j.0 >= under => level_of(to.depth, j.0 - under),
-                    _ => None,
-                };
-                l.is_some() && l.map(|l| to.levels[l as usize] as u32) == at
-            }
-            Tm::Def(d, k) => matches!(copy, Tm::Def(e, l) if d == e && same_levels(k, l)),
-            Tm::DataTy(s, k) => matches!(copy, Tm::DataTy(t, l) if s == t && same_levels(k, l)),
-            Tm::Elim(s, k) => matches!(copy, Tm::Elim(t, l) if s == t && same_levels(k, l)),
-            Tm::PathCon(a, k) => matches!(copy, Tm::PathCon(b, l) if a == b && same_levels(k, l)),
-            Tm::RecordTy(r, k) => matches!(copy, Tm::RecordTy(s, l) if r == s && same_levels(k, l)),
-            Tm::Type(k) => matches!(copy, Tm::Type(l) if ts.get_level(k) == ts.get_level(l)),
-            Tm::Con(a, _) => matches!(copy, Tm::Con(b, _) if a == b),
-            Tm::Proj(_, f) => matches!(copy, Tm::Proj(_, g) if f == g),
-            Tm::RecTy(f) => matches!(copy, Tm::RecTy(g) if same_names(f, g)),
-            Tm::Rec(f) => matches!(copy, Tm::Rec(g) if same_names(f, g)),
-            // (a hole in a face is the scope pass's to refuse, when the face is typed)
-            written @ (Tm::Lit(_) | Tm::Meta(_) | Tm::CofSym(_)) => written == copy,
-            // nothing but children and binder names: the same form
-            written @ (Tm::Let(..)
-            | Tm::The(..)
-            | Tm::Pi(..)
-            | Tm::Lam(..)
-            | Tm::App(..)
-            | Tm::IType
-            | Tm::I0
-            | Tm::I1
-            | Tm::CofType
-            | Tm::CofEq(..)
-            | Tm::CofAnd(..)
-            | Tm::CofOr(..)
-            | Tm::CofTop
-            | Tm::CofBot
-            | Tm::PrfType(..)
-            | Tm::Prf
-            | Tm::Bind(..)
-            | Tm::ILam(..)
-            | Tm::CLam(..)
-            | Tm::LamP(..)
-            | Tm::Ext(..)
-            | Tm::ExtBody(..)
-            | Tm::ExtLam(..)
-            | Tm::ExtApp(..)
-            | Tm::SubTy(..)
-            | Tm::InS(..)
-            | Tm::OutS(..)
-            | Tm::Sys(..)
-            | Tm::Coe(..)
-            | Tm::FCoe(..)
-            | Tm::TCoe(..)
-            | Tm::Spec(..)
-            | Tm::HCom(..)
-            | Tm::V(..)
-            | Tm::VIn(..)
-            | Tm::VProj(..)
-            | Tm::Box(..)
-            | Tm::Cap(..)) => std::mem::discriminant(&written) == std::mem::discriminant(&copy),
-        };
-        let (kids_w, kids_c) = (ts.children_under(w), ts.children_under(c));
-        if !agree || kids_w.len() != kids_c.len() {
-            return (false, met.len() as u64);
-        }
-        for (&(w, binds), &(c, binds_c)) in kids_w.iter().zip(&kids_c) {
-            if binds != binds_c {
-                return (false, met.len() as u64);
-            }
-            work.push((w, c, under + binds));
-        }
-    }
-    (true, met.len() as u64)
-}
-
-/// Whether the closed term `formation_ty` is literally `(x̄ : telescope) → Type level`, each type of
-/// `telescope` scoped in the earlier ones, and how many pairs of nodes were looked at to tell
-/// ([`is_placed`]; one handle is one term). A declared type former is typed by its formation type,
-/// while what stands under it (a constructor's or a record's fields) is checked over the
-/// telescope, so the two must agree.
-fn is_formation_type(
-    ts: &Terms,
-    formation_ty: TmId,
-    telescope: impl Iterator<Item = TmId>,
-    level: &Level,
-) -> (bool, u64) {
-    let (mut t, mut looked_at) = (formation_ty, 0);
-    let mut same = Vec::new(); // both sides see the same variables: level l is level l
-    for a in telescope {
-        let Tm::Pi(_, dom, rest) = ts.get(t) else {
-            return (false, looked_at);
-        };
-        if a != dom {
-            let to = Placing {
-                levels: &same,
-                depth: same.len(),
-            };
-            let (is, pairs) = is_placed(ts, a, dom, to);
-            looked_at += pairs;
-            if !is {
-                return (false, looked_at);
-            }
-        }
-        same.push(same.len());
-        t = rest;
-    }
-    let is = matches!(ts.get(t), Tm::Type(l) if ts.get_level(l) == *level);
-    (is, looked_at)
-}
+impl std::error::Error for Error {}

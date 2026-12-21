@@ -1,85 +1,83 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a `BTreeMap`'s `Entry` stands for.
-from Prim.Native.Nat use suc, ℕ, ◌<◌
-from Rattle.core.specs.Traits.Cmp use Equal, Ordering
-from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.std.specs.Collections.BTree use Alters, BTreeMap, entries, lookup
-from RattleOwnership.References use MutValue
-from native.List use drop, length, set, take
-from std.List use List, ◌++◌
-from std.Logic use Lift, inl, inr, ◌⊎◌
+-- What a `BTreeMap`'s `extract_if` does.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.core.specs.Sequences.Slice use between
+from Rattle.core.specs.Sequences.Slice.Bound use Bound
+from Rattle.core.specs.Traits.Cmp use Ordering
+from Rattle.core.specs.Traits.Iterator use Steps
+from Rattle.std.specs.Collections.BTree use BTreeMap
+from Rattle.std.specs.Collections.KeyRanges use end_in, start_in
+from RattleOwnership.References use MutValue, RefValue
+from native.List use drop, length, take
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use Lift
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-mod _ {K V : Type 0} where
-  abbrev pub Replaces : (old new : List (K × V)) (index : ℕ) (was is : V) → Type 0
-  Replaces old new index was is = (key : K) × HasAt old index (key, was) × (new ≡ set old index (key, is))
-
-  abbrev pub LendsAt : (old new : List (K × V)) (index : ℕ) → MutValue V → Type 0
-  LendsAt old new index value = Replaces old new index value.old value.new
-
-  abbrev pub TakesAt : (old new : List (K × V)) (index : ℕ) → K × V → Type 0
-  TakesAt old new index entry = HasAt old index entry × (new ≡ take index old ++ drop (suc index) old)
-
-pub record Occupied (K V : Type 0) : Type 0 where
+pub record Extracting (K V Range Test : Type 0) : Type 0 where
   pub map : MutValue (BTreeMap K V)
-  -- Among the map's entries.
-  pub index : ℕ
+  -- The entries between these indices are still to be tested.
+  pub start : ℕ
+  pub end : ℕ
+  pub range : Range
+  pub test : Test
 
-pub record Vacant (K V : Type 0) : Type 0 where
-  pub map : MutValue (BTreeMap K V)
-  pub key : K
+abbrev pub Tester {ℓ} : (Test K V : Type 0) → Type (ℓ + 1)
+Tester Test K V = Test → RefValue K × MutValue V → Bool → Test → Type ℓ
 
-abbrev pub Entry : (K V : Type 0) → Type 0
-Entry K V = Occupied K V ⊎ Vacant K V
+-- A set's test sees only the key.
+abbrev pub OnKeys {ℓ} : {Test K : Type 0} → (Test → RefValue K → Bool → Test → Type ℓ) → Tester {ℓ} Test K (Unit {0})
+OnKeys gives test entry = gives test entry.0
 
-mod _ {K V : Type 0} where
-  abbrev pub occupied : Occupied K V → Entry K V
-  occupied = inl
+mod _ {ℓ} {Test K V : Type 0} (gives : Tester {ℓ} Test K V) where
+  -- The test fails each entry in turn, and each keeps the value that the test leaves.
+  abbrev pub Fails : Test → (old kept : List (K × V)) → (after : Test) → Type ℓ
+  Fails test [] kept after = Lift {0, ℓ} ((kept ≡ []) × (after ≡ test))
+  Fails test (entry ∷ rest) kept after =
+      (value : V) × (next : Test) × (later : List (K × V))
+      × gives test (record { now = entry.0 }, record { old = entry.1; new = value }) false next
+      × Fails next rest later after
+      × (kept ≡ (entry.0, value) ∷ later)
 
-  abbrev pub vacant : Vacant K V → Entry K V
-  vacant = inr
+  -- It takes the first entry that passes, and doesn't test the rest.
+  abbrev pub Finds : Test → (old kept : List (K × V)) → Option (K × V) → (rest : List (K × V)) (after : Test) → Type ℓ
+  Finds test old kept none rest after = Fails test old kept after × (rest ≡ [])
+  Finds test old kept (some entry) rest after =
+      (failed : List (K × V)) × (was : V) × (last : Test)
+      × (old ≡ failed ++ (entry.0, was) ∷ rest)
+      × Fails test failed kept last
+      × gives last (record { now = entry.0 }, record { old = was; new = entry.1 }) true after
 
-  abbrev pub map_of : Entry K V → MutValue (BTreeMap K V)
-  map_of (inl it) = it.map
-  map_of (inr it) = it.map
+  -- The same, between two indices of a map, after so many entries fail.
+  abbrev pub TakesFrom :
+      (old new : List (K × V)) (start end failures : ℕ) → Test → Option (K × V) → (after : Test) → Type ℓ
+  TakesFrom old new start end failures test taken after =
+      (kept : List (K × V)) × (rest : List (K × V))
+      × Finds test (between old start end) kept taken rest after
+      × (new ≡ (take start (take end old) ++ (kept ++ rest)) ++ drop end old)
+      × (failures ≡ length kept)
 
-  -- The entry at this index, unless the map is empty.
-  abbrev pub LendsEntry : MutValue (BTreeMap K V) → (index : ℕ) → Option (Occupied K V) → Type 0
-  LendsEntry map _ none = (length (entries map.old) ≡ 0) × (map.new ≡ map.old)
-  LendsEntry map index (some it) = (it.map ≡ map) × (it.index ≡ index) × index < length (entries map.old)
+mod _ {Range Test K V : Type 0} (cmp : K → K → Ordering) where
+  abbrev pub StartsAt : (starts_at : Range → Bound K → Type 0) → Extracting K V Range Test → Type 0
+  StartsAt starts_at it = (start : Bound K) × starts_at it.range start × (it.start ≡ start_in cmp it.map.old start)
 
-mod _ {K V : Type 0} (cmp : K → K → Ordering) where
-  -- It is the entry of this key, or of one that is equal to it.
-  abbrev pub IsOf : (key : K) → Occupied K V → Type 0
-  IsOf key it = (entry : K × V) × HasAt (entries it.map.old) it.index entry × (cmp key entry.0 ≡ Equal)
+  abbrev pub EndsAt : (ends_at : Range → Bound K → Type 0) → Extracting K V Range Test → Type 0
+  EndsAt ends_at it = (end : Bound K) × ends_at it.range end × (it.end ≡ end_in cmp it.map.old end)
 
-  abbrev pub IsFor : (key : K) → Entry K V → Type 0
-  IsFor key (inl it) = IsOf key it
-  IsFor key (inr it) = (it.key ≡ key) × (lookup (cmp key) (entries it.map.old) ≡ none)
+  -- What is left to test, after so many entries fail.
+  abbrev pub GoesOn : (ends_at : Range → Bound K → Type 0) (failures : ℕ)
+      → Steps {0} (Extracting K V Range Test) (K × V)
+  GoesOn ends_at failures before (some _) after = (after.start ≡ before.start + failures) × EndsAt ends_at after
+  GoesOn _ _ _ none after = after.end ≤ after.start
 
-  -- This is the key's value. If the key had none, it starts as one that `is_start` holds of.
-  pub record Gives {κ} (key : K) (is_start : V → Type κ) (map : MutValue (BTreeMap K V)) (value : MutValue V)
-      : Type κ where
-    pub if_present : (had : V) → lookup (cmp key) (entries map.old) ≡ some had → value.old ≡ had
-    pub if_absent : lookup (cmp key) (entries map.old) ≡ none → is_start value.old
-    pub alters : Alters cmp map.old map.new (cmp key) (some (key, value.new)) (some value.new)
-
-  -- The entry stays, and its value goes from one to the other.
-  abbrev pub Changes : (key : K) (old new : Occupied K V) (was is : V) → Type 0
-  Changes key old new was is =
-      (lookup (cmp key) (entries old.map.old) ≡ some was)
-      × Alters cmp old.map.old new.map.old (cmp key) none (some is) × IsOf key new × (new.map.new ≡ old.map.new)
-
-  -- The key now has this value, at the entry that is returned.
-  abbrev pub Holds : (key : K) (value : V) (map : MutValue (BTreeMap K V)) (new : Occupied K V) → Type 0
-  Holds key value map new =
-      Alters cmp map.old new.map.old (cmp key) (some (key, value)) (some value) × IsOf key new × (new.map.new ≡ map.new)
-
-  abbrev pub Modifies {κ} : (key : K) (gives : MutValue V → Unit {0} → Type κ) (old new : Entry K V) → Type κ
-  Modifies key gives (inl old) new =
-      (value : MutValue V) × (still : Occupied K V) × gives value tt × (new ≡ inl still)
-      × Changes key old still value.old value.new
-  Modifies _ _ (inr old) new = Lift {0, κ} (new ≡ inr old)
+  abbrev pub Extracts {ℓ} :
+      (ends_at : Range → Bound K → Type 0) → Tester {ℓ} Test K V → Steps {ℓ} (Extracting K V Range Test) (K × V)
+  Extracts ends_at gives before taken after =
+      (failures : ℕ)
+      × TakesFrom gives before.map.old after.map.old before.start before.end failures before.test taken after.test
+      × GoesOn ends_at failures before taken after
+      × (after.map.new ≡ before.map.new)
+      × (after.range ≡ before.range)

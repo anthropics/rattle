@@ -1,25 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AbsolutelyContinuousOnInterval`.
+-- What the library has under `Absorbs`.
 
-pub from mathlib.MeasureTheory.Function.AbsolutelyContinuous use AbsolutelyContinuousOnInterval
-pub from mathlib.MeasureTheory.Function.AbsolutelyContinuous.AbsolutelyContinuousOnInterval use
-    HasBasis-total_length_filter, Tendsto-volume-restrict-total_length_filter-disj_within-nhds-zero,
-    Tendsto-volume-total_length_filter-nhds-zero, add, ae-DifferentiableAt,
-    bi_union-u_ioc-subset_of_mem-disj_within, bounded_variation_on, congr, const-mul, const-smul,
-    continuous_on, disj_within_comm, disj_within_mono, exists_bound, fold, fun-add, fun-mul,
-    fun-neg, fun-smul, fun-sub, iff, mono, mul, neg, refl, rfl, smul, sub, symm,
-    u_ioc-subset_of_mem-disj_within, «unfold», uniform_continuous_on,
-    uniformity-eq-comap-total_length_filter
-unfoldable pub from mathlib.MeasureTheory.Function.AbsolutelyContinuous.AbsolutelyContinuousOnInterval use
-    disj_within, total_length_filter
-pub from mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun.AbsolutelyContinuousOnInterval use
-    const_of_ae-HasDerivAt-zero, dist-le_of_PairwiseDisjoint-HasSum, integral-deriv-eq-sub,
-    integral-deriv-mul-eq-sub, integral-mul-deriv-eq-deriv-mul
-pub from mathlib.MeasureTheory.Integral.IntervalIntegral.DerivIntegrable.AbsolutelyContinuousOnInterval use
-    IntervalIntegrable-deriv
+pub from mathlib.Analysis.LocallyConvex.Basic.Absorbs use
+    Eventually-nhds-zero, Eventually-nhds_ne-zero, exists_pos, iff_Eventually-nhds-zero,
+    iff_Eventually-nhds_ne-zero, iff_Eventually-nhds_ne-zeroᵖ, iff_norm, of_norm
+pub from mathlib.Topology.Bornology.Absorbs use Absorbs
+pub from mathlib.Topology.Bornology.Absorbs.Absorbs use
+    add, bi_inter, bi_union, bi_union-Finset, empty, eventually, fold, i_inter, i_union,
+    iff_Eventually-cobounded-MapsTo, inter, mono, mono_left, mono_right, neg-neg, of_BoundedSpace,
+    of_neg-neg, restrict_scalars, s_inter, s_union, sub, «unfold», union, univ, univᵖ, zero,
+    zero_iff
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.MeasureTheory.Function.AbsolutelyContinuous.AbsolutelyContinuousOnInterval.refl)
+pub ruleset simps = (mathlib.Topology.Bornology.Absorbs.Absorbs.of_BoundedSpace,
+    mathlib.Topology.Bornology.Absorbs.Absorbs.univ,
+    mathlib.Topology.Bornology.Absorbs.Absorbs.univᵖ,
+    mathlib.Topology.Bornology.Absorbs.Absorbs.zero_iff)

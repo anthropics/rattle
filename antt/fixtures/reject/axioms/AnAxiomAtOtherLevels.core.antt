@@ -1,9 +1,6 @@
--- expect: reject [BoundaryMismatch] claim
+-- expect: reject [IllSorted] φ
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/interface.md, `add_assumed_definition`: itself at the same level arguments; different levels are a rigid constant's.
+-- docs/kernel/raw-terms.md, sections 2 and 5; docs/kernel/core.md: 𝔽 is a binder sort, and neither a type nor a pretype.
 
-axiom U {α} : Type 2
-
-claim : Path (Type 2) (U {0}) (U {1})
-claim = ⟨_⟩ U {0}
+axiom φ : 𝔽

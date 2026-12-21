@@ -1,232 +1,268 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Conversions between the two formats, and to and from signed integers.
+-- Each of `RattleIeee`'s operations gives the float nearest to the model's exact result. For finite
+-- operands, the two compute the same fraction in different terms.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from RattleIeee.Bits use hid, to_bits, top
-from RattleIeee.Convert use of_int
-from RattleIeee.Float use Float, Format, binary32, binary64, down, fin, inf, up
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌
+from RattleIeee.Arithmetic use
+    add, closest, div, mul, mul_add, ratio_ceil, sub, sum, to_whole, unlike
+from RattleIeee.Bits use hid
+from RattleIeee.Float use Float, Format, down, fin, inf, low, neg, up
 from RattleIeee.Round use round
 from RattleIntegers.Integer use ℤ
-from RattleLemmas.Floats use convert, convert_nan, convert_value, from_int, other_format, quieted
-from RattleLemmas.Lanes use join_lanes, lanes
-from RattleLemmas.Proofs.Tests use leb_of_le
-from RattleLemmas.Widths use Width, bits, bytes, sign_place, w8, width_of
-from RattleSep.Proofs.Ieee.Fits use down_pos
-from RattleSep.Proofs.Ieee.Nearest use div_same
-from RattleX86Arithmetic.Proofs.Lanes use toNat-ofLanes_converted
-from RattleX86Floats.Formats use
-    Pattern, controls_for, converted, default_controls, ieee_precision, infinity_bits, layout_of
-from RattleX86Floats.Proofs.Exact use one_pos, round_units_whole
-from RattleX86Floats.Proofs.Patterns use
-    Denotes-unpack, fraction_field, infinityCode-layout_of, one-layout_of, sign_field,
-    smallestNormal-layout_of, toNat-quiet-pack
-from RattleX86Floats.Proofs.Rounding use round_units-eq-round, toNat-finish, toNat-round
-from RattleX86Floats.Results use result_bits, truncate_value, truncated
-from RattleX86Floats.Values use Denotes, finites, infinities, nans, one
-from RattleX86Words.Conversions use from_Int
-from RattleX86Words.Proofs.Widths use toInt-eq-to_ℤ
-from RattleX86Words.Proofs.Words use toNat-mod, toNat-sub, toNat-zero, zext_self
-from X86.Arith.Convert use Conversion-apply, Fraction-control, convertFloat, floatToInt
-from X86.Arith.FloatArith use Precision-control
+from RattleLists.Cases use below_or_beyond, by_test
+from RattleSep.Proofs.Ieee.Fits use down_pos, up_pos
+from RattleSep.Proofs.Ieee.Nearest use closest_same, div_same
+from RattleX86Floats.Formats use layout_of, rounding_of
+from RattleX86Floats.Proofs.Numbers use
+    ltb_same, ratio_ceil_same, roundDiv-le, roundDiv-nearest, roundDiv_directed, roundDiv_exact
+from RattleX86Floats.Proofs.Patterns use format_sizes, one-layout_of
+from RattleX86Floats.Proofs.Rounding use round_units-eq-round, round_units-zero, round_units_same
+from RattleX86Floats.Values use
+    Denotes, IsRepresentable, finites, infinities, nans, nearest_float, one, round_units
+from RattleX86Words.Proofs.Equality use beq-Bool, bne-Bool
+from RattleX86Words.Proofs.Numbers use mul-two-pow-mod_of_le
 use X86.Arith.Ieee as Model
-from X86.Arith.Ieee use FloatFormat, FloatResult-resize, FloatValue, toInteger, unpack
-from X86.Arith.Scalar use Sign-toInt
-from X86.Base.Bits use Bits, lane, ofLanes, ofNat, toInt, toNat, zext
-from X86.Base.Size use Size16Up
-from X86.State.Mxcsr use Mxcsr, RoundMode
-from X86.Std.BitVec use toNat_ofNat
-from X86.Std.Int use Int
-from X86.Syntax.General use Sign
-from X86.Syntax.Simd use Conversion, Fraction
-from native.Bool use leb, ltb
-from std.Bool use Bool, cond, false, true
-from std.List use [], map
+from X86.Arith.Ieee use FloatValue, away, exactly, finite, ratio, roundDiv, roundToMultiple
+from X86.Init use eqBool
+from X86.State.Mxcsr use RoundMode
+from native.Bits use two-pow-le-two-pow, two-pow-pos
+from native.Bool use eqb, ltb
+from native.Nat use
+    div-add-mod, div-lt_iff_lt-mul, mul-le-mul_left, mul-lt-mul_of_pos_right, mul-pos, mul-sub
+from std.Bool use Bool, beq, cond, false, not, true, ◌&&◌
+from std.Logic use inl, inr
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- ## From an integer
+pub one_pos : (format : Format) → 0 < one format
+one_pos format = two-pow-pos (low format)
 
-pub toNat-Ieee-ofInt : (format : Format) (mxcsr : Mxcsr) (width : Width) (word : Bits (bits width))
-    → toNat (Model.ofInt (layout_of format) (default_controls mxcsr) (toInt word)).value
-      ≡ from_int format width (toNat word)
-unfolding Model.ofInt from_int
-toNat-Ieee-ofInt format mxcsr width word =
-    of_any (toInt word)
-    ∙ ap (λ it. to_bits format (of_int format it)) (toInt-eq-to_ℤ width refl word)
+pub zero_together : (format : Format) (count digits : ℕ) (exponent : ℤ)
+    → digits * up exponent * one format ≡ count * down exponent
+    → eqb count 0 ≡ eqb digits 0
+zero_together format count digits exponent same = grind_qf only (
+    ltb_same 0 digits 0 count (down_pos exponent) (mul-pos (up_pos exponent) (one_pos format)) omega
+      (omega same))
+
+-- ## Sums of signed magnitudes
+
+mod _ (s : Bool) (a : ℕ) (t : Bool) (b : ℕ) where
+  abbrev pub sum_sign : Bool
+  sum_sign = cond (beq s t) s (cond (ltb a b) t (s && ltb b a))
+
+  abbrev pub sum_size : ℕ
+  sum_size = cond (beq s t) (a + b) (cond (ltb a b) (b - a) (a - b))
+
+  pub add-finite : Model.add RoundMode.nearest (finite s a) (finite t b) ≡ ratio sum_sign sum_size 1
+  unfolding Model.add away
+  add-finite = grind_qf (beq-Bool s t)
+
+  sum-eq-round : (format : Format) (c : ℕ) → sum format s a t b c ≡ round format sum_sign sum_size c
+  sum-eq-round _ _ =
+      by_test (beq s t) (λ alike. rw alike)
+        λ opposed.
+          by_test (ltb a b) (λ is_less. rw (opposed, is_less)) λ is_not. rw (opposed, is_not)
+
+-- The terms are `u / d` and `v / d` units, which are the numbers `a / c` and `b / c`.
+round_units-sum : (format : Format) (s t : Bool) (u v d a b c : ℕ)
+    → 0 < d
+    → 0 < c
+    → u * c ≡ a * (one format * d)
+    → v * c ≡ b * (one format * d)
+    → round_units format (sum_sign s u t v) (sum_size s u t v) d ≡ sum format s a t b c
+round_units-sum format s t u v d a b c d_positive c_positive first second =
+    let scale_positive = mul-pos (one_pos format) d_positive in
+    rw (sum-eq-round s a t b format c, ltb_same u v a b scale_positive c_positive first second,
+        ltb_same v u b a scale_positive c_positive second first)
+      (round_units-eq-round format (sum_sign s a t b) _ d (sum_size s a t b) c d_positive c_positive
+        (same_size (beq s t) (ltb a b)))
   where
-    of_magnitude : (sign : Bool) (magnitude : ℕ)
-        → let layout = layout_of format in
-          toNat
-            (Model.round layout
-              (default_controls mxcsr)
-              sign
-              (magnitude * Model.one layout)
-              1).value
-          ≡ to_bits format (round format sign magnitude 1)
-    of_magnitude _ _ = rw (toNat-round format mxcsr, one-layout_of format, round_units_whole format)
+    same_size : (alike is_less : Bool)
+        → cond alike (u + v) (cond is_less (v - u) (u - v)) * c
+          ≡ cond alike (a + b) (cond is_less (b - a) (a - b)) * one format * d
+    same_size true _ = omega
+    same_size false true = omega (mul-sub c v u, mul-sub (one format * d) b a)
+    same_size false false = omega (mul-sub c u v, mul-sub (one format * d) a b)
 
-    of_any : (integer : Int)
-        → toNat (Model.ofInt (layout_of format) (default_controls mxcsr) integer).value
-          ≡ to_bits format (of_int format (from_Int integer))
-    of_any (Int.ofNat magnitude) = rw (leb_of_le 0 magnitude omega) (of_magnitude false magnitude)
-    of_any (Int.negSucc below) = of_magnitude true (suc below)
+-- ## The operations
 
--- ## To an integer
+unlike_comm : (s t : Bool) → unlike s t ≡ unlike t s
+unlike_comm _ _ = grind_qf
 
--- What `toSigned` makes of an operand.
-abbrev signed_word : (n : ℕ) → FloatFormat → FloatValue → ℕ
-signed_word n layout value =
-    let limit = 2 ^ (n - 1) in
-    toNat (toInteger layout RoundMode.towardZero limit (limit - 1) (ofNat n limit) value).value
+mod _ {format : Format} where
+  pub nearest-add : {a b : FloatValue} {x y : Float}
+      → Denotes format a x
+      → Denotes format b y
+      → nearest_float format (Model.add RoundMode.nearest a b) ≡ add format x y
+  unfolding Model.add
+  nearest-add (finites s u m e left _) (finites t v n f right _) =
+      ap (nearest_float format) (add-finite s u t v)
+      ∙ round_units-sum format s t u v 1 (m * up e * down f) (n * up f * down e) (down e * down f)
+          omega (mul-pos (down_pos e) (down_pos f)) (omega (ap (◌* down f) left))
+          (omega (ap (◌* down e) right))
+  nearest-add (infinities s) (infinities t) =
+      by_test (beq s t) (λ alike. rw (beq-Bool s t, alike)) λ opposed. rw (beq-Bool s t, opposed)
+  nearest-add _ _ = refl
 
-abbrev clamped : (n : ℕ) (sign : Bool) (whole : ℕ) → ℕ
-clamped n sign whole =
-    let limit = 2 ^ (n - 1) in
-    cond (ltb (cond sign limit (limit - 1)) whole) (limit % 2 ^ n)
-      (cond sign ((0 + 2 ^ n - whole % 2 ^ n) % 2 ^ n) (whole % 2 ^ n))
+  pub Denotes-negate :
+      {a : FloatValue} {x : Float} → Denotes format a x → Denotes format (Model.negate a) (neg x)
+  unfolding Model.negate
+  Denotes-negate (nans _ _ _ _) = nans _ _ _ _
+  Denotes-negate (infinities sign) = infinities (not sign)
+  Denotes-negate (finites sign count digits exponent same fits) =
+      finites (not sign) count digits exponent same fits
 
-signed_word-finite : (n : ℕ) (layout : FloatFormat) (sign : Bool) (count : ℕ)
-    → signed_word n layout (FloatValue.finite sign count)
-      ≡ clamped n sign (count / Model.one layout)
-unfolding toInteger Model.roundDiv Model.away
-signed_word-finite n layout sign count =
-    let whole = count / Model.one layout in
-    grind_qf (toNat_ofNat n whole, toNat_ofNat n (2 ^ (n - 1)), toNat-zero n,
-      toNat-sub (ofNat n 0) (ofNat n whole))
+  pub nearest-sub : {a b : FloatValue} {x y : Float}
+      → Denotes format a x
+      → Denotes format b y
+      → nearest_float format (Model.sub RoundMode.nearest a b) ≡ sub format x y
+  unfolding Model.sub
+  nearest-sub left right = nearest-add left (Denotes-negate right)
 
-clamped-eq-truncate_value : (width : Width) (sign : Bool) (digits : ℕ) (exponent : ℤ) (whole : ℕ)
-    → digits * up exponent / down exponent ≡ whole
-    → clamped (bits width) sign whole ≡ truncate_value width (fin sign digits exponent)
-clamped-eq-truncate_value w8 _ _ _ _ is_whole = rw is_whole grind_qf
-clamped-eq-truncate_value _ _ _ _ _ is_whole = rw is_whole grind_qf
+  pub nearest-mul : {a b : FloatValue} {x y : Float}
+      → Denotes format a x
+      → Denotes format b y
+      → nearest_float format (Model.mul (layout_of format) a b) ≡ mul format x y
+  unfolding Model.mul
+  nearest-mul (finites s u m e left _) (finites t v n f right _) =
+      rw (one-layout_of format, bne-Bool s t)
+        (round_units-eq-round format (unlike s t) (u * v) _ (m * up e * (n * up f)) _
+          (one_pos format) (mul-pos (down_pos e) (down_pos f))
+          (omega (ap (◌* (n * up f * one format)) left, ap (u * down e *◌) right)))
+  nearest-mul (infinities s) (finites t v n f right _) =
+      rw (zero_together format v n f right, bne-Bool s t) grind_qf
+  nearest-mul (finites s u m e left _) (infinities t) =
+      rw (zero_together format u m e left, bne-Bool t s) grind_qf
+  nearest-mul (infinities s) (infinities t) = ap inf (bne-Bool s t)
+  nearest-mul _ _ = refl
 
-most_negative :
-    (width : Width) → toNat (ofNat (bits width) (2 ^ (bits width - 1))) ≡ 2 ^ sign_place width
-most_negative w8 = toNat_ofNat _ _
-most_negative _ = toNat_ofNat _ _
+  pub nearest-div : {a b : FloatValue} {x y : Float}
+      → Denotes format a x
+      → Denotes format b y
+      → nearest_float format (Model.div (layout_of format) a b) ≡ div format x y
+  unfolding Model.div
+  nearest-div (finites s u m e left _) (finites t v n f right _) =
+      let zeros = zero_together format v n f right in
+      by_test (eqb n 0)
+        (λ by_zero. rw (zeros, by_zero, zero_together format u m e left, bne-Bool s t) grind_qf)
+        λ is_nonzero.
+          rw (zeros, is_nonzero, one-layout_of format, bne-Bool s t)
+            (round_units-eq-round format (unlike s t) (u * one format) v (m * up e * down f)
+              (n * up f * down e) (grind_qf only (zeros, is_nonzero))
+              (mul-pos (mul-pos (grind_qf only is_nonzero) (up_pos f)) (down_pos e))
+              (omega (ap (◌* (v * down f)) left, ap (u * down e *◌) right)))
+  nearest-div (infinities s) (finites t _ _ _ _ _) = ap inf (bne-Bool s t)
+  nearest-div (finites s _ _ _ _ _) (infinities t) =
+      rw (bne-Bool s t) (round_units-zero format (unlike s t) 1 omega)
+  nearest-div _ _ = refl
 
-truncate_value-inf :
-    (width : Width) (sign : Bool) → truncate_value width (inf sign) ≡ 2 ^ sign_place width
-truncate_value-inf w8 _ = grind_qf
-truncate_value-inf _ _ = grind_qf
+  pub nearest-mulAdd : {a b c : FloatValue} {x y z : Float}
+      → Denotes format a x
+      → Denotes format b y
+      → Denotes format c z
+      → nearest_float format (Model.mulAdd (layout_of format) RoundMode.nearest a b c)
+        ≡ mul_add format x y z
+  unfolding Model.mulAdd Model.mul Model.scale exactly
+  nearest-mulAdd (finites s u m e left _) (finites t v n f right _) (finites r w k g term _) =
+      let unit = one format in
+      let both = down e * down f in
+      let size = sum_size (unlike s t) (u * v) r (w * unit) in
+      let product : u * v * both ≡ m * up e * (n * up f) * (unit * unit) =
+        omega (ap (◌* (n * up f * unit)) left, ap (u * down e *◌) right) in
+      rw (one-layout_of format, bne-Bool s t, add-finite (unlike s t) (u * v) r (w * unit))
+        (round_units_same format _ (size * 1) (1 * unit) size unit (omega (one_pos format))
+            (one_pos format) omega
+          ∙ round_units-sum format (unlike s t) r (u * v) (w * unit) unit
+              (m * up e * (n * up f) * down g) (k * up g * both) (both * down g) (one_pos format)
+              (mul-pos (mul-pos (down_pos e) (down_pos f)) (down_pos g))
+              (omega (ap (◌* down g) product)) (omega (ap (◌* (unit * both)) term)))
+  nearest-mulAdd (infinities s) (infinities t) term =
+      rw (bne-Bool s t) (nearest-add (infinities (unlike s t)) term)
+  nearest-mulAdd (infinities s) (finites t v n f right _) term =
+      let zeros = zero_together format v n f right in
+      by_test (eqb n 0) (λ is_zero. rw (zeros, is_zero))
+        λ is_nonzero.
+          rw (zeros, is_nonzero, bne-Bool s t) (nearest-add (infinities (unlike s t)) term)
+  nearest-mulAdd (finites s u m e left _) (infinities t) term =
+      let zeros = zero_together format u m e left in
+      by_test (eqb m 0) (λ is_zero. rw (zeros, is_zero))
+        λ is_nonzero.
+          rw (zeros, is_nonzero, bne-Bool t s ∙ unlike_comm t s)
+            (nearest-add (infinities (unlike s t)) term)
+  nearest-mulAdd _ _ _ = refl
 
-signed_word-eq-truncate_value : {format : Format} (width : Width) {value : FloatValue} {x : Float}
-    → Denotes format value x
-    → signed_word (bits width) (layout_of format) value ≡ truncate_value width x
-unfolding toInteger
-signed_word-eq-truncate_value {format} width (finites sign count digits exponent same _) =
-    signed_word-finite (bits width) (layout_of format) sign count
-    ∙ clamped-eq-truncate_value width sign digits exponent (count / Model.one (layout_of format))
-        (rw (one-layout_of format) (div_same _ _ count _ (down_pos exponent) (one_pos format) same))
-signed_word-eq-truncate_value width (nans _ _ _ _) = most_negative width
-signed_word-eq-truncate_value width (infinities sign) =
-    most_negative width ∙ sym (truncate_value-inf width sign)
+-- ## Whole numbers
 
-pub toNat-toSigned : (format : Format) (mxcsr : Mxcsr) (width : Width) (a : Pattern format)
-    → toNat
-        (Model.toSigned
-          (layout_of format)
-          (controls_for RoundMode.towardZero mxcsr)
-          (bits width)
-          a).value
-      ≡ truncated format width (toNat a)
-unfolding Model.toSigned
-toNat-toSigned format mxcsr width a =
-    signed_word-eq-truncate_value width (Denotes-unpack format RoundMode.towardZero mxcsr a)
+pub round_units_whole : (format : Format) (sign : Bool) (n : ℕ)
+    → round_units format sign (n * one format) 1 ≡ round format sign n 1
+unfolding round_units
+round_units_whole _ _ _ = refl
 
--- ## Between the formats
+-- What `to_whole` does to a magnitude.
+abbrev whole_by : RoundMode → (sign : Bool) (a b : ℕ) → ℕ
+whole_by RoundMode.nearest _ a b = closest a b
+whole_by mode sign a b = cond (away sign mode) (ratio_ceil a b) (a / b)
 
-payload_fits : (target : Format) (n : ℕ)
-    → let source = other_format target in
-      infinity_bits target + n % hid source * hid target / hid source < top target
-payload_fits binary32 _ = omega
-payload_fits binary64 _ = omega
+to_whole-fin : (format : Format) (mode : RoundMode) (sign : Bool) (digits : ℕ) (exponent : ℤ)
+    → to_whole (rounding_of mode) format (fin sign digits exponent)
+      ≡ round format sign (whole_by mode sign (digits * up exponent) (down exponent)) 1
+unfolding away
+to_whole-fin _ RoundMode.nearest false _ _ = refl
+to_whole-fin _ RoundMode.nearest true _ _ = refl
+to_whole-fin _ _ false _ _ = refl
+to_whole-fin _ _ true _ _ = refl
 
-pub toNat-convert : (target : Format) (mxcsr : Mxcsr) (a : Pattern (other_format target))
-    → toNat
-        (Model.convert
-          (layout_of (other_format target))
-          (layout_of target)
-          (default_controls mxcsr)
-          a).value
-      ≡ convert target (toNat a)
-unfolding convert Model.convert Model.isNan Model.inUnitsOf Model.scale Model.exactly Model.finish
-    result_bits
-toNat-convert target mxcsr a =
-    by_operand refl (Denotes-unpack (other_format target) RoundMode.nearest mxcsr a)
-  where
-    by_operand : {value : FloatValue} {x : Float}
-        → unpack (layout_of (other_format target)) (default_controls mxcsr) a ≡ value
-        → Denotes (other_format target) value x
-        → toNat
-            (Model.convert
-              (layout_of (other_format target))
-              (layout_of target)
-              (default_controls mxcsr)
-              a).value
-          ≡ convert_value target (toNat a) x
-    by_operand unpacks (nans _ _ _ _) =
-        let source = other_format target in
-        rw (unpacks, sign_field source a, fraction_field source a, smallestNormal-layout_of source,
-            smallestNormal-layout_of target, infinityCode-layout_of target)
-          (toNat-quiet-pack target (leb (top source) (toNat a)) _ (payload_fits target (toNat a))
-            ∙ ap (quieted target) {y = convert_nan target (toNat a)} omega)
-    by_operand unpacks (infinities sign) =
-        rw unpacks (toNat-finish target mxcsr [] (Model.infinite sign))
-    by_operand unpacks (finites sign count digits exponent same _) =
-        let source = other_format target in
-        rw (unpacks, toNat-round target mxcsr, one-layout_of source, one-layout_of target)
-          (ap (to_bits target) (
-            round_units-eq-round target sign (count * one target) (1 * one source)
-              (digits * up exponent) (down exponent) (omega (one_pos source)) (down_pos exponent)
-              (omega (ap (◌* one target) same))))
+roundDiv_same : (mode : RoundMode) (sign : Bool) (a b c d : ℕ)
+    → 0 < b
+    → 0 < d
+    → a * d ≡ c * b
+    → roundDiv mode sign a b ≡ whole_by mode sign c d
+roundDiv_same RoundMode.nearest sign a b c d b_positive d_positive same =
+    roundDiv-nearest sign a b ∙ closest_same a b c d b_positive d_positive same
+roundDiv_same mode sign a b c d b_positive d_positive same =
+    rw (roundDiv_directed mode sign a b (λ never. cc) b_positive,
+      ratio_ceil_same a b c d b_positive d_positive same,
+      div_same a b c d b_positive d_positive same)
 
--- ## The instructions
+pub nearest-roundToMultiple : {format : Format} (mode : RoundMode) {a : FloatValue} {x : Float}
+    → Denotes format a x
+    → nearest_float format (exactly (roundToMultiple mode (one format) a))
+      ≡ to_whole (rounding_of mode) format x
+unfolding exactly roundToMultiple
+nearest-roundToMultiple {format} mode (finites sign count digits exponent same _) =
+    round_units_whole format sign (roundDiv mode sign count (one format))
+    ∙ ap (λ n. round format sign n 1)
+        (roundDiv_same mode sign count _ (digits * up exponent) _ (one_pos format)
+          (down_pos exponent) (sym same))
+    ∙ sym (to_whole-fin format mode sign digits exponent)
+nearest-roundToMultiple RoundMode.nearest _ = refl
+nearest-roundToMultiple _ _ = refl
 
-mod _ (mxcsr : Mxcsr) where
-  pub toNat-converted_float : (target : Format) (a : Pattern (other_format target))
-      → let conversion =
-          Conversion.float (ieee_precision (other_format target)) (ieee_precision target) in
-        toNat (converted mxcsr (width_of target) a conversion) ≡ convert target (toNat a)
-  unfolding Conversion-apply FloatResult-resize convertFloat Precision-control
-  toNat-converted_float binary32 a = simp zext_self (toNat-convert binary32 mxcsr a)
-  toNat-converted_float binary64 a = simp zext_self (toNat-convert binary64 mxcsr a)
-
-  pub toNat-converted_fromInt :
-      (format : Format) (size : Size16Up) (width : Width) (word : Bits (bits width))
-      → let conversion = Conversion.fromInt Sign.signed size (ieee_precision format) in
-        toNat (converted mxcsr (width_of format) word conversion)
-        ≡ from_int format width (toNat word)
-  unfolding Conversion-apply FloatResult-resize Sign-toInt
-  toNat-converted_fromInt format _ width word =
-      let result = (Model.ofInt (layout_of format) (default_controls mxcsr) (toInt word)).value in
-      grind_qf (toNat-Ieee-ofInt format mxcsr width word, same_width format result)
-    where
-      same_width :
-          (format : Format) (a : Pattern format) → toNat (zext (bits (width_of format)) a) ≡ toNat a
-      same_width binary32 a = ap toNat (zext_self a)
-      same_width binary64 a = ap toNat (zext_self a)
-
-  pub toNat-converted_toInt :
-      (format : Format) (size : Size16Up) (width : Width) (a : Pattern format)
-      → let conversion =
-          Conversion.toInt Fraction.truncated (ieee_precision format) Sign.signed size in
-        toNat (converted mxcsr width a conversion) ≡ truncated format width (toNat a)
-  unfolding Conversion-apply floatToInt Fraction-control Precision-control
-  toNat-converted_toInt binary32 _ width a =
-      rw (zext_self a) (toNat-toSigned binary32 mxcsr width a)
-  toNat-converted_toInt binary64 _ width a =
-      rw (zext_self a) (toNat-toSigned binary64 mxcsr width a)
-
-  -- A packed conversion fills `n` bits from the lanes in the low `size` bytes of a vector.
-  pub toNat-converted_packed :
-      {m : ℕ} (n size : ℕ) (from to : Width) {conversion : Conversion} (f : ℕ → ℕ)
-      → size / bytes from ≡ n / bits to
-      → ((a : Bits (bits from)) → toNat (converted mxcsr to a conversion) ≡ f (toNat a))
-      → (vector : Bits m)
-      → toNat (ofLanes n (bits to) λ i. converted mxcsr to (lane vector (bits from) i) conversion)
-        ≡ join_lanes to (map f (lanes size from (toNat vector)))
-  toNat-converted_packed n size from to {conversion} f same_count converts =
-      toNat-ofLanes_converted n size from to same_count (λ a. converted mxcsr to a conversion) f
-        λ a. rw (← converts a, toNat-mod)
+-- A large float is whole already, and the whole numbers near a small one have few digits.
+pub IsRepresentable-roundDiv : {format : Format} (mode : RoundMode) (sign : Bool) {count : ℕ}
+    → IsRepresentable format count
+    → IsRepresentable format (roundDiv mode sign count (one format) * one format)
+IsRepresentable-roundDiv {format} mode sign {count} it =
+    elim (below_or_beyond it.shift (low format)) [
+      | inl is_small ↦
+          let sizes = format_sizes format in
+          let is_below : count < hid format * one format = omega (it.is_product,
+            mul-lt-mul_of_pos_right (rw sizes.1 at it.is_short) (two-pow-pos it.shift),
+            mul-le-mul_left (hid format)
+              (two-pow-le-two-pow (suc it.shift) (low format) is_small)) in
+          record {
+            significand = roundDiv mode sign count (one format);
+            shift = low format;
+            is_product = refl;
+            is_short = omega (roundDiv-le mode sign count (one format),
+                (div-lt_iff_lt-mul (one_pos format)).1 is_below);
+            is_finite = omega;
+          }
+      | inr is_large ↦
+          let is_whole : count % one format ≡ 0 =
+            rw it.is_product (mul-two-pow-mod_of_le _ is_large) in
+          let same : count / one format * one format ≡ count =
+            omega (div-add-mod count (one format)) in
+          rw (roundDiv_exact mode sign count _ (one_pos format) is_whole, same) it
+    ]

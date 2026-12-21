@@ -1,19 +1,66 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ
-from std.Bool use Bool
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
+//! A derive on a type with a model reads the fields back from that model.
 
-pub record Entry (T : Type 0) : Type 0 where
-  pub id : ℕ
-  pub item : T
-  pub is_live : Bool
+use core::marker::{Model, PhantomData};
 
-abbrev pub Slot-fields : Option ℕ → Unit {0} ⊎ ((ℕ × Unit {0}) ⊎ ⊥)
-Slot-fields none = inl tt
-Slot-fields (some it) = inr (inl (it, tt))
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Id(u32);
 
-abbrev pub Span-fields : ℕ × ℕ → (ℕ × (ℕ × Unit {0})) ⊎ ⊥
-Span-fields it = inl (it.0, (it.1, tt))
+impl Model for Id {
+    ghost Value = { ℕ };
+    ghost Id = { λ number. number };
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Pair(u8, i8);
+
+impl Model for Pair {
+    ghost Value = { ℕ × ℤ };
+    ghost Pair = { λ first second. (first, second) };
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Span {
+    start: u32,
+    end: u32,
+    ghost is_ordered: { start ≤ end },
+}
+
+impl Model for Span {
+    ghost Value = { ℕ × ℕ };
+    ghost Span = { λ start end. (start, end) };
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Entry<T> {
+    id: Id,
+    item: T,
+    is_live: bool,
+}
+
+impl<T> Model for Entry<T> {
+    ghost Value = { specs.Entry T };
+    ghost Entry = { λ id item is_live. record { id = id; item = item; is_live = is_live } };
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Handle<T>(u16, PhantomData<T>);
+
+impl<T> Model for Handle<T> {
+    ghost Value = { ℕ };
+    ghost Handle = { λ number _. number };
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Slot {
+    Free,
+    Taken(u8),
+}
+
+impl Model for Slot {
+    ghost Value = { Option ℕ };
+    ghost Free = { None };
+    ghost Taken = { λ it. Some it };
+}

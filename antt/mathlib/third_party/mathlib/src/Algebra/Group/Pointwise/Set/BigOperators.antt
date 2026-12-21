@@ -1,518 +1,213 @@
--- Copyright (c) 2021 Eric Wieser. All rights reserved.
+-- Copyright (c) 2024 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Results about pointwise operations on sets and big operators.
+-- # Cardinalities of pointwise operations on sets
 
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-prod, map-sum, ∏∈, ∑∈, ∏◌, ∑◌
-from mathlib.Algebra.BigOperators.Group.List.Basic use map-List-prod, map-List-sum
-from mathlib.Algebra.BigOperators.Group.Multiset.Basic use map-Multiset-prod, map-Multiset-sum
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like, AddMonoidHomClass,
-    AddMonoidHomClass-to_add_hom_class, AddMonoidHomClass-to_zero_hom_class, MonoidHom-coded,
-    MonoidHom-fun_like, MonoidHom-monoid_hom_class, MonoidHomClass, MonoidHomClass-to_mul_hom_class,
-    MonoidHomClass-to_one_hom_class, map-one, map-zero, ◌→+◌
+use mathlib.Algebra.Group.Action.Basic.AddAction
+use mathlib.Algebra.Group.Action.Basic.MulAction
+from mathlib.Algebra.Group.Action.Defs use
+    AddAction, AddSemigroupAction-to_vadd, MulAction, SemigroupAction-to_smul
+from mathlib.Algebra.Group.Basic use inv-Injective, neg-Injective
+from mathlib.Algebra.Group.Defs use
+    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_cancel_monoid,
+    Group-to_division_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid,
+    InvolutiveInv, InvolutiveInv-to_inv, InvolutiveNeg, InvolutiveNeg-to_neg, SubNegMonoid,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
+    SubtractionMonoid-to_involutive_neg, SubtractionMonoid-to_sub_neg_monoid, div-eq-mul-inv,
+    sub-eq-add-neg
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CommMonoid, CommMonoid-to_monoid, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one
+    AddCancelMonoid-to_is_cancel_add, CancelMonoid-to_is_cancel_mul, Monoid-to_semigroup
 from mathlib.Algebra.Group.Pointwise.Set.Basic use
-    Set-add, Set-add_comm_monoid, Set-add_monoid, Set-add_zero_class, Set-comm_monoid, Set-has_npow,
-    Set-has_nsmul, Set-monoid, Set-mul, Set-mul_one_class, Set-one, Set-zero
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
+    Set-add, Set-div, Set-division_monoid, Set-inv, Set-mul, Set-neg, Set-sub,
+    Set-subtraction_monoid
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set, Set-vadd_set
+from mathlib.Algebra.Group.Semigroup use
+    AddSemigroup-to_add, IsCancelAdd, IsCancelAdd-to_is_left_cancel_add,
+    IsCancelAdd-to_is_right_cancel_add, IsCancelMul, IsCancelMul-to_is_left_cancel_mul,
+    IsCancelMul-to_is_right_cancel_mul, Semigroup-to_mul
+use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
+from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_one_class
+from mathlib.Algebra.Order.IsBotOne use zero-le
+from mathlib.Algebra.Ring.Defs use CommSemiring-to_semiring, mul_zero_one_class_of_semiring
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Classical use classical_eq
-use mathlib.Core.Core.Quotient
-from mathlib.Core.Data.List.Basic use List-has_membership
-from mathlib.Core.Data.List.Perm use List-is_setoid
-from mathlib.Core.Prelude use Fin-coded, List-coded, ◌⊆◌
-from mathlib.Core.PropLemmas use ne_of_mem_of_not-mem
-from mathlib.Data.Finset.Defs use Finset, Finset-coded, Finset-set_like, Finset-set_like-coe
-from mathlib.Data.Finset.Empty use Finset-has_empty_collection
-from mathlib.Data.Finset.Insert use Finset-has_insert
-from mathlib.Data.Fintype.Basic use Fin-fintype
-use mathlib.Data.Fintype.Card.Fintype
-from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Multiset.Defs use Multiset, Multiset-has_membership
-from mathlib.Data.Set.Defs use
-    Set, Set-coded, Set-has_le, Set-has_membership, Set-has_subset_sign, ◌''◌, ｛◌｝ˢ
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.BooleanAlgebra.Basic use BooleanAlgebra-to_biheyting_algebra
-from mathlib.Order.BooleanAlgebra.Set use Set-boolean_algebra
-from mathlib.Order.Defs.Lattice use Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, le_refl
-from mathlib.Order.Heyting.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, CoheytingAlgebra-to_generalized_coheyting_algebra,
-    GeneralizedCoheytingAlgebra-to_lattice
+from mathlib.Data.ENat.Defs use ENat-coded
+use mathlib.Data.Set.Function.Injective
+from mathlib.Instances.Parts.Data use
+    actions, add_actions, add_groups, basics, cardinals, groups_with_zero, linear_ordered_monoids,
+    naturals, sets
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Fin, List, U-coded, ap, dec, enc, eqv, iff_by, in_all,
-    in_and, in_ex, in_refl, insert, obtain, obtain₂, or_elim, propext, refl, sym, witness₂,
-    ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere, ℕ, ∀ᵖ, ∃, ∃_congr, ∃_encodes, ∃₂, ∥∥₁_map,
-    ∥∥₁_mere, ≡_encodes, ≡_mere, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌⬝◌, ⟦◌⟧
-from std.List use [], ◌∷◌
-use std.Logic.Iff
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-const, prod-insert, sum-const, sum-insert
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-empty, sum-empty
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
-      prod-update_of_not_mem, sum-update_of_not_mem
-  pub from mathlib.Data.Finset.Empty.Finset use not_mem-empty
-  pub from mathlib.Data.Finset.Insert.Finset use
-      induction_on, mem-insert, mem-insert_of_mem, mem-insert_self
-  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, mem-univ, univ
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, sum
-mod List where
-  pub from mathlib.Core.Data.List.Basic.List use prod-cons, sum-cons
-  pub from mathlib.Core.Data.List.Lemmas.List use mem-cons_of_mem, mem-cons_self
-  pub from mathlib.Core.Data.List.Perm.List use is_setoid
-  pub from mathlib.Core.Prelude.List use map
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod, sum
-mod Multiset where
-  pub from mathlib.Data.Multiset.MapFold.Multiset use map-map
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, sum
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+    Add, Coded, Mul, ap, or_elim, or_inl, or_inr, sym, ∅, -◌, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
+    ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∙◌, ◌∨₁◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use PartialOrder-to_preorder, Preorder-to_lt, Set, Set-Elem-is_empty
+from mathlib.SetTheory.Cardinal.Defs use ℵ₀, ♯ᶜ◌
+pub mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use
+      lt-aleph0_iff_Subtype-Finite, mk-image-eq_of_InjOn, mk-image2-le, mul-lt-aleph0_iff
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use mk-eq-zero
+  pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use to_nat-le-to_nat, to_nat-mul
+  unfoldable pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use to_nat
+mod ENat where
+  pub from mathlib.Data.ENat.Basic.ENat use to_nat
+  unfoldable pub from mathlib.Data.ENat.Monoid.ENat use to_nat_hom
+  unfoldable pub from mathlib.SetTheory.Cardinal.Finite.ENat use card
+mod Nat where
+  pub from mathlib.Data.Set.Card.Nat use card-coe-Set-eq
+  unfoldable pub from mathlib.SetTheory.Cardinal.Finite.Nat use card
 
 pub mod Set where
   pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use
-      add-mem-add, add-subset-add, image-add, image-mul, image-one, image-zero, mem-add, mem-mul,
-      mem-one, mem-zero, mul-mem-mul, mul-subset-mul
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Operations.Set use mem-image
-  unfoldable pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use
-      singleton_add_hom, singleton_add_monoid_hom, singleton_monoid_hom, singleton_mul_hom
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
+      image-inv-eq-inv, image-neg-eq-neg, image2-add, image2-div, image2-mul, image2-sub
+  pub from mathlib.Algebra.Group.Pointwise.Set.Finite.Set use finite-add, finite-mul
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  unfoldable pub from mathlib.Data.Set.Card.Set use encard, ncard
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+  pub mod Infinite where
+    pub from mathlib.Basic.Finite.Defs.Set.Infinite use or-Finite
+    pub from mathlib.SetTheory.Cardinal.Finite.Set.Infinite use card-eq-zero
+
+pub mod Cardinal where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    pub mk-add-le : ⦃addM : Add M⦄ {s t : Set M} → ♯ᶜ ↥ (s + t) ≤ ♯ᶜ ↥ s * ♯ᶜ ↥ t
+    mk-add-le {s} {t} = rw (← Set.image2-add {s = s} {t = t}) mk-image2-le
+
+    pub mk-mul-le : ⦃mulM : Mul M⦄ {s t : Set M} → ♯ᶜ ↥ (s * t) ≤ ♯ᶜ ↥ s * ♯ᶜ ↥ t
+    mk-mul-le {s} {t} = rw (← Set.image2-mul {s = s} {t = t}) mk-image2-le
 
 pub mod Set where
-  pub image-List-prod {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃flF : FunLike F α β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄ ⦃mhF : MonoidHomClass F α β⦄ (f : F)
-      (l : List (Set α))
-      → ⟦ f ⟧⟨ flF ⟩ '' List.prod l ≡ List.prod (List.map (⟦ f ⟧⟨ flF ⟩ ''◌) l)
-  unfolding List.foldr List.prod
-  image-List-prod f [] = image-one ∙ ap (λ y. ｛ y ｝ˢ) (map-one f)
-  image-List-prod f (a ∷ as₁) =
-      rw (List.prod-cons, List.prod-cons, image-mul f, image-List-prod f as₁) refl
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    pub nat_card-add-le : ⦃addM : Add M⦄ ⦃caM : IsCancelAdd M⦄ {s t : Set M}
+        → Nat.card (↥ (s + t)) ≤ Nat.card (↥ s) * Nat.card (↥ t)
+    unfolding Nat.card Set ◌∈ᵖ◌
+    nat_card-add-le {s} {t} =
+        or_elim (Infinite.or-Finite (s + t)) (λ h. rw (Infinite.card-eq-zero h) zero-le)
+          λ h.
+            let fin : Finite s × Finite t ∨₁ s ≡ ∅ ∨₁ t ≡ ∅ = finite-add.0 h in
+            let lt : ♯ᶜ (↥ s) * ♯ᶜ (↥ t) < ℵ₀ = Cardinal.mul-lt-aleph0_iff.1 (
+              or_elim fin
+                (λ p. or_inr (
+                  or_inr (Cardinal.lt-aleph0_iff_Subtype-Finite.1 p.0,
+                    Cardinal.lt-aleph0_iff_Subtype-Finite.1 p.1)))
+                λ q.
+                  or_elim q (λ e. or_inl (rw e (Cardinal.mk-eq-zero _)))
+                    λ e. or_inr (or_inl (rw e (Cardinal.mk-eq-zero _)))) in
+            rw (← Cardinal.to_nat-mul) (Cardinal.to_nat-le-to_nat Cardinal.mk-add-le lt)
 
-  pub image-List-sum {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃flF : FunLike F α β⦄ ⦃mα : AddMonoid α⦄ ⦃mβ : AddMonoid β⦄ ⦃amhF : AddMonoidHomClass F α β⦄
-      (f : F) (l : List (Set α))
-      → ⟦ f ⟧⟨ flF ⟩ '' List.sum l ≡ List.sum (List.map (⟦ f ⟧⟨ flF ⟩ ''◌) l)
-  unfolding List.foldr List.sum
-  image-List-sum f [] = image-zero ∙ ap (λ y. ｛ y ｝ˢ) (map-zero f)
-  image-List-sum f (a ∷ as₁) =
-      rw (List.sum-cons, List.sum-cons, image-add f, image-List-sum f as₁) refl
+    pub nat_card-mul-le : ⦃mulM : Mul M⦄ ⦃cmM : IsCancelMul M⦄ {s t : Set M}
+        → Nat.card (↥ (s * t)) ≤ Nat.card (↥ s) * Nat.card (↥ t)
+    unfolding Nat.card Set ◌∈ᵖ◌
+    nat_card-mul-le {s} {t} =
+        or_elim (Infinite.or-Finite (s * t)) (λ h. rw (Infinite.card-eq-zero h) zero-le)
+          λ h.
+            let fin : Finite s × Finite t ∨₁ s ≡ ∅ ∨₁ t ≡ ∅ = finite-mul.0 h in
+            let lt : ♯ᶜ (↥ s) * ♯ᶜ (↥ t) < ℵ₀ = Cardinal.mul-lt-aleph0_iff.1 (
+              or_elim fin
+                (λ p. or_inr (
+                  or_inr (Cardinal.lt-aleph0_iff_Subtype-Finite.1 p.0,
+                    Cardinal.lt-aleph0_iff_Subtype-Finite.1 p.1)))
+                λ q.
+                  or_elim q (λ e. or_inl (rw e (Cardinal.mk-eq-zero _)))
+                    λ e. or_inr (or_inl (rw e (Cardinal.mk-eq-zero _)))) in
+            rw (← Cardinal.to_nat-mul) (Cardinal.to_nat-le-to_nat Cardinal.mk-mul-le lt)
 
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃flF : FunLike F α β⦄ where
-    pub image-Multiset-prod :
-        ⦃mα : CommMonoid α⦄ ⦃mβ : CommMonoid β⦄ ⦃mhF : MonoidHomClass F α β⦄ (f : F)
-        (m : Multiset (Set α))
-        → ⟦ f ⟧⟨ flF ⟩ '' Multiset.prod m ≡ Multiset.prod (Multiset.map (⟦ f ⟧⟨ flF ⟩ ''◌) m)
-    unfolding List.prod Multiset.foldr Multiset.map Multiset.prod Quotient.mk
-    image-Multiset-prod f m =
-        Quotient.ind {s = List.is_setoid (Set α)}
-          {motive = λ q.
-            (⟦ f ⟧⟨ flF ⟩ '' Multiset.prod q)
-            ≡ Multiset.prod (Multiset.map (λ s. ⟦ f ⟧⟨ flF ⟩ '' s) q)}
-          (image-List-prod f) m
+pub mod Cardinal where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+    pub mk-neg : ⦃inG : InvolutiveNeg G⦄ (s : Set G) → ♯ᶜ ↥ (- s) ≡ ♯ᶜ ↥ s
+    mk-neg s =
+        rw (← Set.image-neg-eq-neg,
+          mk-image-eq_of_InjOn (λ x. - x) s (Injective.inj_on neg-Injective))
 
-    pub image-Multiset-sum :
-        ⦃mα : AddCommMonoid α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃amhF : AddMonoidHomClass F α β⦄ (f : F)
-        (m : Multiset (Set α))
-        → ⟦ f ⟧⟨ flF ⟩ '' Multiset.sum m ≡ Multiset.sum (Multiset.map (⟦ f ⟧⟨ flF ⟩ ''◌) m)
-    unfolding List.sum Multiset.foldr Multiset.map Multiset.sum Quotient.mk
-    image-Multiset-sum f m =
-        Quotient.ind {s = List.is_setoid (Set α)}
-          {motive = λ q.
-            (⟦ f ⟧⟨ flF ⟩ '' Multiset.sum q)
-            ≡ Multiset.sum (Multiset.map (λ s. ⟦ f ⟧⟨ flF ⟩ '' s) q)}
-          (image-List-sum f) m
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    pub image-finset_prod {μ ν} :
-        {β : Type μ} ⦃cβ : Coded β⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃flF : FunLike F α β⦄
-        ⦃mα : CommMonoid α⦄ ⦃mβ : CommMonoid β⦄ ⦃mhF : MonoidHomClass F α β⦄ (f : F) (m : Finset ι)
-        (s : ι → Set α)
-        → ⟦ f ⟧⟨ flF ⟩ '' ∏∈ m s ≡ ∏∈ m λ i. ⟦ f ⟧⟨ flF ⟩ '' s i
-    unfolding Finset.prod
-    image-finset_prod f m s =
-        image-Multiset-prod f (Multiset.map s m.val) ∙ ap Multiset.prod (Multiset.map-map _ s m.val)
-
-    pub image-finset_sum {μ ν} :
-        {β : Type μ} ⦃cβ : Coded β⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃flF : FunLike F α β⦄
-        ⦃mα : AddCommMonoid α⦄ ⦃mβ : AddCommMonoid β⦄ ⦃amhF : AddMonoidHomClass F α β⦄ (f : F)
-        (m : Finset ι) (s : ι → Set α)
-        → ⟦ f ⟧⟨ flF ⟩ '' ∑∈ m s ≡ ∑∈ m λ i. ⟦ f ⟧⟨ flF ⟩ '' s i
-    unfolding Finset.sum
-    image-finset_sum f m s =
-        image-Multiset-sum f (Multiset.map s m.val) ∙ ap Multiset.sum (Multiset.map-map _ s m.val)
-
-    -- The n-ary version of `Set.mem-mul`.
-    pub mem-finset_prod : ⦃mα : CommMonoid α⦄ (t : Finset ι) (f : ι → Set α) (a : α)
-        → a ∈ ∏∈ t f
-          ↔ ∃₂ λ (g : ι → α) (_ : El (∀ᵖ λ (i : ι). i ∈ᵖ t →ᵖ g i ∈ᵖ f i)). ∏∈ t (λ i. g i) ≡ a
-    mem-finset_prod t f a =
-        let instance iι = classical_eq {α = ι} in
-        Finset.induction_on
-          {motive = λ t.
-            (a : α)
-            → a ∈ ∏∈ t f
-              ↔ ∃₂ λ (g : ι → α) (_ : El (∀ᵖ λ (i : ι). i ∈ᵖ t →ᵖ g i ∈ᵖ f i)). ∏∈ t g ≡ a}
-          t
-          (λ a.
-            simp (Finset.prod-empty, mem-one)
-              (λ h. witness₂ (λ _. a) (in_all₂ λ i hi. absurd (Finset.not_mem-empty i hi)) (sym h),
-                λ x. obtain₂ x λ _ _. sym))
-          (λ i is hi ih a. rw (Finset.prod-insert hi) (
-            Iff.trans mem-mul (
-              iff_by (
-                simp (Finset.prod-insert hi) (
-                  propext (
-                    simp (λ (y : α). eqv (ih y))
-                      (λ a''.
-                          obtain
-                            {P = λ x.
-                              x ∈ f i
-                              × ∃ λ (y : α).
-                                ∃₂ (λ (g : ι → α) (_ : El (∀ᵖ λ (i : ι). i ∈ᵖ is →ᵖ g i ∈ᵖ f i)).
-                                  ∏∈ is g ≡ y)
-                                × x * y ≡ a}
-                            (dec a'')
-                            λ (x : α) (y, right). obtain right λ _ (left, right').
-                              obtain₂ left λ g hg h.
-                                let right'' : x * ∏∈ is g ≡ a = rw (← h) at right' in
-                                rw (← right'') (
-                                  in_ex (Function.update g i x) (
-                                    in_ex
-                                      (in_all₂ λ j hj.
-                                        or_elim (Finset.mem-insert.0 hj)
-                                          (λ h. rw (← h, Function.update_self) (rw (← h) at y))
-                                          λ hj.
-                                            rw (Function.update_of_ne (ne_of_mem_of_not-mem hj hi))
-                                              (hg ⬝ j ⬝ hj))
-                                      (rw (Finset.prod-update_of_not_mem hi, Function.update_self)
-                                        in_refl))),
-                        λ a''.
-                          obtain₂ {β = λ g. El (∀ᵖ λ (j : ι). j ∈ᵖ insert i is →ᵖ g j ∈ᵖ f j)}
-                            {P = λ g _. g i * ∏∈ is g ≡ a} (dec a'')
-                            λ (g : ι → α) hg h. rw (← h) (
-                              in_ex (g i) (
-                                in_and (hg ⬝ i ⬝ Finset.mem-insert_self i is) (
-                                  in_ex (∏∈ is g) (
-                                    in_and
-                                      (in_ex g (
-                                        in_ex (in_all₂ λ j hi. hg ⬝ j ⬝ Finset.mem-insert_of_mem hi)
-                                          in_refl))
-                                      in_refl)))))))))))
-          a
-
-    -- The n-ary version of `Set.mem-add`.
-    pub mem-finset_sum : ⦃mα : AddCommMonoid α⦄ (t : Finset ι) (f : ι → Set α) (a : α)
-        → a ∈ ∑∈ t f
-          ↔ ∃₂ λ (g : ι → α) (_ : El (∀ᵖ λ (i : ι). i ∈ᵖ t →ᵖ g i ∈ᵖ f i)). ∑∈ t (λ i. g i) ≡ a
-    mem-finset_sum t f a =
-        let instance iι = classical_eq {α = ι} in
-        Finset.induction_on
-          {motive = λ t.
-            (a : α)
-            → a ∈ ∑∈ t f
-              ↔ ∃₂ λ (g : ι → α) (_ : El (∀ᵖ λ (i : ι). i ∈ᵖ t →ᵖ g i ∈ᵖ f i)). ∑∈ t g ≡ a}
-          t
-          (λ a.
-            simp (Finset.sum-empty, mem-zero)
-              (λ h. witness₂ (λ _. a) (in_all₂ λ i hi. absurd (Finset.not_mem-empty i hi)) (sym h),
-                λ x. obtain₂ x λ _ _. sym))
-          (λ i is hi ih a. rw (Finset.sum-insert hi) (
-            Iff.trans mem-add (
-              iff_by (
-                simp (Finset.sum-insert hi) (
-                  propext (
-                    simp (λ (y : α). eqv (ih y))
-                      (λ a''.
-                          obtain
-                            {P = λ x.
-                              x ∈ f i
-                              × ∃ λ (y : α).
-                                ∃₂ (λ (g : ι → α) (_ : El (∀ᵖ λ (i : ι). i ∈ᵖ is →ᵖ g i ∈ᵖ f i)).
-                                  ∑∈ is g ≡ y)
-                                × x + y ≡ a}
-                            (dec a'')
-                            λ (x : α) (y, right). obtain right λ _ (left, right').
-                              obtain₂ left λ g hg h.
-                                let right'' : x + ∑∈ is g ≡ a = rw (← h) at right' in
-                                rw (← right'') (
-                                  in_ex (Function.update g i x) (
-                                    in_ex
-                                      (in_all₂ λ j hj.
-                                        or_elim (Finset.mem-insert.0 hj)
-                                          (λ h. rw (← h, Function.update_self) (rw (← h) at y))
-                                          λ hj.
-                                            rw (Function.update_of_ne (ne_of_mem_of_not-mem hj hi))
-                                              (hg ⬝ j ⬝ hj))
-                                      (rw (Finset.sum-update_of_not_mem hi, Function.update_self)
-                                        in_refl))),
-                        λ a''.
-                          obtain₂ {β = λ g. El (∀ᵖ λ (j : ι). j ∈ᵖ insert i is →ᵖ g j ∈ᵖ f j)}
-                            {P = λ g _. g i + ∑∈ is g ≡ a} (dec a'')
-                            λ (g : ι → α) hg h. rw (← h) (
-                              in_ex (g i) (
-                                in_and (hg ⬝ i ⬝ Finset.mem-insert_self i is) (
-                                  in_ex (∑∈ is g) (
-                                    in_and
-                                      (in_ex g (
-                                        in_ex (in_all₂ λ j hi. hg ⬝ j ⬝ Finset.mem-insert_of_mem hi)
-                                          in_refl))
-                                      in_refl)))))))))))
-          a
-
-    -- A version of `mem-finset_prod` with a simpler RHS for products over a Fintype.
-    pub mem-Fintype-prod : ⦃mα : CommMonoid α⦄ ⦃ftι : Fintype ι⦄ (f : ι → Set α) (a : α)
-        → a ∈ ∏ f ↔ ∃₂ λ (g : ι → α) (_ : El (∀ᵖ λ (i : ι). g i ∈ᵖ f i)). ∏ (λ (i : ι). g i) ≡ a
-    mem-Fintype-prod f a = Iff.trans (mem-finset_prod Finset.univ f a) (
-        ∃_congr λ g. (λ h. ∥∥₁_map h λ (hg, e). (in_all λ i. hg ⬝ i ⬝ enc (Finset.mem-univ i), e),
-          λ h. ∥∥₁_map h λ (hg, e). (in_all₂ λ i _. hg ⬝ i, e)))
-
-    -- A version of `mem-finset_sum` with a simpler RHS for sums over a Fintype.
-    pub mem-Fintype-sum : ⦃mα : AddCommMonoid α⦄ ⦃ftι : Fintype ι⦄ (f : ι → Set α) (a : α)
-        → a ∈ ∑ f ↔ ∃₂ λ (g : ι → α) (_ : El (∀ᵖ λ (i : ι). g i ∈ᵖ f i)). ∑ (λ (i : ι). g i) ≡ a
-    mem-Fintype-sum f a = Iff.trans (mem-finset_sum Finset.univ f a) (
-        ∃_congr λ g. (λ h. ∥∥₁_map h λ (hg, e). (in_all λ i. hg ⬝ i ⬝ enc (Finset.mem-univ i), e),
-          λ h. ∥∥₁_map h λ (hg, e). (in_all₂ λ i _. hg ⬝ i, e)))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub mem-nsmul_iff_sum : ⦃mα : AddCommMonoid α⦄ {n : ℕ} {s : Set α} {a : α}
-        → a ∈ n • s ↔ ∃ λ (f : Fin n → α). ((i : Fin n) → f i ∈ s) × ∑ f ≡ a
-    unfolding Fintype.card
-    mem-nsmul_iff_sum {n} {s} {a} =
-        let e : ∑ (λ _. s) ≡ n • s = Finset.sum-const s ∙ ap (◌• s) (Fintype.card-Fin n) in
-        rw (← e) (
-          Iff.trans (mem-finset_sum Finset.univ (λ _. s) a)
-            (λ h.
-                obtain h λ g hg. obtain hg λ hp he. ∣ (g, (λ i. hp ⬝ i ⬝ Finset.mem-univ i, he)) ∣₁,
-              λ h. obtain h λ g p. ∣ (g, ∣ (in_all₂ λ i _. p.0 i, p.1) ∣₁) ∣₁))
-
-    pub mem-pow_iff_prod : ⦃mα : CommMonoid α⦄ {n : ℕ} {s : Set α} {a : α}
-        → a ∈ s ^ n ↔ ∃ λ (f : Fin n → α). ((i : Fin n) → f i ∈ s) × ∏ f ≡ a
-    unfolding Fintype.card
-    mem-pow_iff_prod {n} {s} {a} =
-        let e : ∏ (λ _. s) ≡ s ^ n = Finset.prod-const s ∙ ap (s ^◌) (Fintype.card-Fin n) in
-        rw (← e) (
-          Iff.trans (mem-finset_prod Finset.univ (λ _. s) a)
-            (λ h.
-                obtain h λ g hg. obtain hg λ hp he. ∣ (g, (λ i. hp ⬝ i ⬝ Finset.mem-univ i, he)) ∣₁,
-              λ h. obtain h λ g p. ∣ (g, ∣ (in_all₂ λ i _. p.0 i, p.1) ∣₁) ∣₁))
-
-  -- An n-ary version of `Set.mul-mem-mul`.
-  pub List-prod-mem-List-prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ (t : List ι)
-      (f : ι → Set α) (g : ι → α) (hg : (i : ι) → i ∈ t → g i ∈ f i)
-      → List.prod (List.map g t) ∈ List.prod (List.map f t)
-  unfolding List.foldr List.prod
-  List-prod-mem-List-prod [] f g hg = mem-one.1 refl
-  List-prod-mem-List-prod (a ∷ tl) f g hg =
-      mul-mem-mul (hg a List.mem-cons_self)
-        (List-prod-mem-List-prod tl f g λ i hi. hg i (List.mem-cons_of_mem a hi))
-
-  -- An n-ary version of `Set.add-mem-add`.
-  pub List-sum-mem-List-sum {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ (t : List ι)
-      (f : ι → Set α) (g : ι → α) (hg : (i : ι) → i ∈ t → g i ∈ f i)
-      → List.sum (List.map g t) ∈ List.sum (List.map f t)
-  unfolding List.foldr List.sum
-  List-sum-mem-List-sum [] f g hg = mem-zero.1 refl
-  List-sum-mem-List-sum (h ∷ tl) f g hg =
-      add-mem-add (hg h List.mem-cons_self)
-        (List-sum-mem-List-sum tl f g λ i hi. hg i (List.mem-cons_of_mem h hi))
+    pub mk-inv : ⦃iiG : InvolutiveInv G⦄ (s : Set G) → ♯ᶜ ↥ (s ⁻¹) ≡ ♯ᶜ ↥ s
+    mk-inv s = rw (← Set.image-inv-eq-inv,
+        mk-image-eq_of_InjOn (λ x. x ⁻¹) s (Injective.inj_on inv-Injective))
 
   mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub List-sum-singleton :
-        ⦃mM : AddMonoid M⦄ (s : List M) → List.sum (List.map (λ i. ｛ i ｝ˢ) s) ≡ ｛ List.sum s ｝ˢ
-    unfolding DFunLike.coe singleton_add_hom singleton_add_monoid_hom
-    List-sum-singleton s = sym (map-List-sum (singleton_add_monoid_hom {α = M}) s)
+    pub mk-sub-le : ⦃mM : SubNegMonoid M⦄ {s t : Set M} → ♯ᶜ ↥ (s - t) ≤ ♯ᶜ ↥ s * ♯ᶜ ↥ t
+    mk-sub-le = rw (← Set.image2-sub) mk-image2-le
 
-    pub List-prod-singleton :
-        ⦃mM : Monoid M⦄ (s : List M) → List.prod (List.map (λ i. ｛ i ｝ˢ) s) ≡ ｛ List.prod s ｝ˢ
-    unfolding DFunLike.coe singleton_monoid_hom singleton_mul_hom
-    List-prod-singleton s = sym (map-List-prod (singleton_monoid_hom {α = M}) s)
+    pub mk-div-le : ⦃mM : DivInvMonoid M⦄ {s t : Set M} → ♯ᶜ ↥ (s / t) ≤ ♯ᶜ ↥ s * ♯ᶜ ↥ t
+    mk-div-le = rw (← Set.image2-div) mk-image2-le
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    -- An n-ary version of `Set.mul-subset-mul`.
-    pub List-prod-subset-List-prod :
-        ⦃mα : CommMonoid α⦄ (t : List ι) (f₁ f₂ : ι → Set α) (hf : (i : ι) → i ∈ t → f₁ i ⊆ f₂ i)
-        → List.prod (List.map f₁ t) ⊆ List.prod (List.map f₂ t)
-    unfolding List.foldr List.prod
-    List-prod-subset-List-prod t f₁ f₂ hf = go t hf
-      where
-        go : (s : List ι)
-            → ((i : ι) → i ∈ s → f₁ i ⊆ f₂ i)
-            → List.prod (List.map f₁ s) ⊆ List.prod (List.map f₂ s)
-        go [] h = le_refl 𝟙
-        go (a ∷ l) h =
-            mul-subset-mul (h a List.mem-cons_self) (go l λ i hi. h i (List.mem-cons_of_mem a hi))
+pub mod Set where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+    pub encard-neg : ⦃inG : InvolutiveNeg G⦄ (s : Set G) → encard (- s) ≡ encard s
+    unfolding ENat.card encard
+    encard-neg s = rw (Cardinal.mk-neg s)
 
-    -- An n-ary version of `Set.add-subset-add`.
-    pub List-sum-subset-List-sum :
-        ⦃mα : AddCommMonoid α⦄ (t : List ι) (f₁ f₂ : ι → Set α) (hf : (i : ι) → i ∈ t → f₁ i ⊆ f₂ i)
-        → List.sum (List.map f₁ t) ⊆ List.sum (List.map f₂ t)
-    unfolding List.foldr List.sum
-    List-sum-subset-List-sum t f₁ f₂ hf = go t hf
-      where
-        go : (s : List ι)
-            → ((i : ι) → i ∈ s → f₁ i ⊆ f₂ i)
-            → List.sum (List.map f₁ s) ⊆ List.sum (List.map f₂ s)
-        go [] h = le_refl 𝟘
-        go (a ∷ l) h =
-            add-subset-add (h a List.mem-cons_self) (go l λ i hi. h i (List.mem-cons_of_mem a hi))
+    pub encard-inv : ⦃iiG : InvolutiveInv G⦄ (s : Set G) → encard (s ⁻¹) ≡ encard s
+    unfolding ENat.card encard
+    encard-inv s = rw (Cardinal.mk-inv s)
 
-    -- An n-ary version of `Set.mul-mem-mul`.
-    pub Multiset-prod-mem-Multiset-prod :
-        ⦃mα : CommMonoid α⦄ (t : Multiset ι) (f : ι → Set α) (g : ι → α)
-        (hg : (i : ι) → i ∈ t → g i ∈ f i)
-        → Multiset.prod (Multiset.map g t) ∈ Multiset.prod (Multiset.map f t)
-    unfolding List.prod Multiset.Memᵖ Multiset.foldr Multiset.map Multiset.prod Quotient.mk ◌∈ᵖ◌
-    Multiset-prod-mem-Multiset-prod t f g hg =
-        Quotient.induction_on {s = List.is_setoid ι}
-          {motive = λ t.
-            ((i : ι) → i ∈ t → g i ∈ f i)
-            → Multiset.prod (Multiset.map g t) ∈ Multiset.prod (Multiset.map f t)}
-          t (λ a. List-prod-mem-List-prod a f g) hg
+    pub ncard-neg : ⦃inG : InvolutiveNeg G⦄ (s : Set G) → ncard (- s) ≡ ncard s
+    unfolding ncard
+    ncard-neg s = ap ENat.to_nat (encard-neg s)
 
-    -- An n-ary version of `Set.add-mem-add`.
-    pub Multiset-sum-mem-Multiset-sum :
-        ⦃mα : AddCommMonoid α⦄ (t : Multiset ι) (f : ι → Set α) (g : ι → α)
-        (hg : (i : ι) → i ∈ t → g i ∈ f i)
-        → Multiset.sum (Multiset.map g t) ∈ Multiset.sum (Multiset.map f t)
-    unfolding List.sum Multiset.Memᵖ Multiset.foldr Multiset.map Multiset.sum Quotient.mk ◌∈ᵖ◌
-    Multiset-sum-mem-Multiset-sum t f g hg =
-        Quotient.induction_on {s = List.is_setoid ι}
-          {motive = λ t.
-            ((i : ι) → i ∈ t → g i ∈ f i)
-            → Multiset.sum (Multiset.map g t) ∈ Multiset.sum (Multiset.map f t)}
-          t (λ (a : List ι). List-sum-mem-List-sum a f g) hg
+    pub ncard-inv : ⦃iiG : InvolutiveInv G⦄ (s : Set G) → ncard (s ⁻¹) ≡ ncard s
+    unfolding ncard
+    ncard-inv s = simp encard-inv
 
-    -- An n-ary version of `Set.mul-subset-mul`.
-    pub Multiset-prod-subset-Multiset-prod :
-        ⦃mα : CommMonoid α⦄ (t : Multiset ι) (f₁ f₂ : ι → Set α)
-        (hf : (i : ι) → i ∈ t → f₁ i ⊆ f₂ i)
-        → Multiset.prod (Multiset.map f₁ t) ⊆ Multiset.prod (Multiset.map f₂ t)
-    unfolding List.prod Multiset.Memᵖ Multiset.foldr Multiset.map Multiset.prod Quotient.mk Subsetᵖ
-        ◌∈ᵖ◌ ◌≤ᵖ◌
-    Multiset-prod-subset-Multiset-prod t f₁ f₂ hf = Subset.fold (dec (
-          Quotient.induction_on {s = List.is_setoid ι}
-            {motive = λ t.
-              ((i : ι) → i ∈ t → f₁ i ⊆ f₂ i)
-              → Multiset.prod (Multiset.map f₁ t) ⊆ Multiset.prod (Multiset.map f₂ t)}
-            t (λ a. List-prod-subset-List-prod a f₁ f₂) hf))
+    pub nat_card-neg : ⦃inG : InvolutiveNeg G⦄ (s : Set G) → Nat.card (↥ (- s)) ≡ Nat.card (↥ s)
+    nat_card-neg s = Nat.card-coe-Set-eq (- s) ∙ ncard-neg s ∙ sym (Nat.card-coe-Set-eq s)
 
-    -- An n-ary version of `Set.add-subset-add`.
-    pub Multiset-sum-subset-Multiset-sum :
-        ⦃mα : AddCommMonoid α⦄ (t : Multiset ι) (f₁ f₂ : ι → Set α)
-        (hf : (i : ι) → i ∈ t → f₁ i ⊆ f₂ i)
-        → Multiset.sum (Multiset.map f₁ t) ⊆ Multiset.sum (Multiset.map f₂ t)
-    unfolding List.sum Multiset.Memᵖ Multiset.foldr Multiset.map Multiset.sum Quotient.mk Subsetᵖ
-        ◌∈ᵖ◌ ◌≤ᵖ◌
-    Multiset-sum-subset-Multiset-sum t f₁ f₂ hf = Subset.fold (dec (
-          Quotient.induction_on {s = List.is_setoid ι}
-            {motive = λ t.
-              ((i : ι) → i ∈ t → f₁ i ⊆ f₂ i)
-              → Multiset.sum (Multiset.map f₁ t) ⊆ Multiset.sum (Multiset.map f₂ t)}
-            t (λ a. List-sum-subset-List-sum a f₁ f₂) hf))
+    pub nat_card-inv : ⦃iiG : InvolutiveInv G⦄ (s : Set G) → Nat.card (↥ (s ⁻¹)) ≡ Nat.card (↥ s)
+    nat_card-inv s = Nat.card-coe-Set-eq (s ⁻¹) ∙ ncard-inv s ∙ sym (Nat.card-coe-Set-eq s)
 
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub Multiset-sum-singleton : ⦃mM : AddCommMonoid M⦄ (s : Multiset M)
-        → Multiset.sum (Multiset.map (λ i. ｛ i ｝ˢ) s) ≡ ｛ Multiset.sum s ｝ˢ
-    unfolding DFunLike.coe singleton_add_hom singleton_add_monoid_hom
-    Multiset-sum-singleton s = sym (map-Multiset-sum (singleton_add_monoid_hom {α = M}) s)
+    pub nat_card-sub-le :
+        ⦃gG : AddGroup G⦄ {s t : Set G} → Nat.card (↥ (s - t)) ≤ Nat.card (↥ s) * Nat.card (↥ t)
+    nat_card-sub-le {s} {t} = rw (sub-eq-add-neg s t, ← nat_card-neg t) nat_card-add-le
 
-    pub Multiset-prod-singleton : ⦃mM : CommMonoid M⦄ (s : Multiset M)
-        → Multiset.prod (Multiset.map (λ i. ｛ i ｝ˢ) s) ≡ ｛ Multiset.prod s ｝ˢ
-    unfolding DFunLike.coe singleton_monoid_hom singleton_mul_hom
-    Multiset-prod-singleton s = sym (map-Multiset-prod (singleton_monoid_hom {α = M}) s)
+    pub nat_card-div-le :
+        ⦃gG : Group G⦄ {s t : Set G} → Nat.card (↥ (s / t)) ≤ Nat.card (↥ s) * Nat.card (↥ t)
+    nat_card-div-le {s} {t} = rw (div-eq-mul-inv s t, ← nat_card-inv t) nat_card-mul-le
 
-    pub finset_prod-singleton {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mM : CommMonoid M⦄ (s : Finset ι) (I : ι → M)
-        → ∏∈ s (λ i. ｛ I i ｝ˢ) ≡ ｛ ∏∈ s I ｝ˢ
-    unfolding DFunLike.coe singleton_monoid_hom singleton_mul_hom
-    finset_prod-singleton s I = sym (map-prod (singleton_monoid_hom {α = M}) I s)
+pub mod Cardinal where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+    pub mk-vadd-Set :
+        ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ (a : G) (s : Set α) → ♯ᶜ ↥ (a +ᵥ s) ≡ ♯ᶜ ↥ s
+    mk-vadd-Set a s = mk-image-eq_of_InjOn _ s (Injective.inj_on (AddAction.injective a))
 
-    pub finset_sum-singleton {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mM : AddCommMonoid M⦄ (s : Finset ι) (I : ι → M)
-        → ∑∈ s (λ i. ｛ I i ｝ˢ) ≡ ｛ ∑∈ s I ｝ˢ
-    unfolding DFunLike.coe singleton_add_hom singleton_add_monoid_hom
-    finset_sum-singleton s I = sym (map-sum {G = M →+ Set M} singleton_add_monoid_hom I s)
+    pub mk-smul-Set :
+        ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ (a : G) (s : Set α) → ♯ᶜ ↥ (a • s) ≡ ♯ᶜ ↥ s
+    mk-smul-Set a s = grind (mk-image-eq_of_InjOn, MulAction.injective, Injective.inj_on)
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    -- An n-ary version of `Set.mul-mem-mul`.
-    pub finset_prod-mem-finset_prod :
-        ⦃mα : CommMonoid α⦄ (t : Finset ι) (f : ι → Set α) (g : ι → α)
-        (hg : (i : ι) → i ∈ t → g i ∈ f i)
-        → ∏∈ t g ∈ ∏∈ t f
-    unfolding Finset.prod Multiset.prod Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    finset_prod-mem-finset_prod t f g hg = Multiset-prod-mem-Multiset-prod t.val f g hg
+pub mod Set where
+  mod _ {ℓ κ} {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+    pub encard-vadd-Set :
+        ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ (a : G) (s : Set α) → encard (a +ᵥ s) ≡ encard s
+    unfolding ENat.card encard
+    encard-vadd-Set a s = rw (Cardinal.mk-vadd-Set a s)
 
-    -- An n-ary version of `Set.add-mem-add`.
-    pub finset_sum-mem-finset_sum :
-        ⦃mα : AddCommMonoid α⦄ (t : Finset ι) (f : ι → Set α) (g : ι → α)
-        (hg : (i : ι) → i ∈ t → g i ∈ f i)
-        → ∑∈ t g ∈ ∑∈ t f
-    unfolding Finset.sum Multiset.sum Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    finset_sum-mem-finset_sum t f g hg = Multiset-sum-mem-Multiset-sum t.val f g hg
+    pub encard-smul-Set :
+        ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ (a : G) (s : Set α) → encard (a • s) ≡ encard s
+    unfolding ENat.card encard
+    encard-smul-Set a s = rw (Cardinal.mk-smul-Set a s)
 
-    -- An n-ary version of `Set.mul-subset-mul`.
-    pub finset_prod-subset-finset_prod :
-        ⦃mα : CommMonoid α⦄ (t : Finset ι) (f₁ f₂ : ι → Set α) (hf : (i : ι) → i ∈ t → f₁ i ⊆ f₂ i)
-        → ∏∈ t f₁ ⊆ ∏∈ t f₂
-    unfolding Finset.prod Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    finset_prod-subset-finset_prod t f₁ f₂ hf = Multiset-prod-subset-Multiset-prod t.val f₁ f₂ hf
+    pub ncard-vadd-Set :
+        ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ (a : G) (s : Set α) → ncard (a +ᵥ s) ≡ ncard s
+    unfolding ncard
+    ncard-vadd-Set a s = rw (encard-vadd-Set a s)
 
-    -- An n-ary version of `Set.add-subset-add`.
-    pub finset_sum-subset-finset_sum :
-        ⦃mα : AddCommMonoid α⦄ (t : Finset ι) (f₁ f₂ : ι → Set α)
-        (hf : (i : ι) → i ∈ t → f₁ i ⊆ f₂ i)
-        → ∑∈ t f₁ ⊆ ∑∈ t f₂
-    unfolding Finset.sum Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    finset_sum-subset-finset_sum t f₁ f₂ hf = Multiset-sum-subset-Multiset-sum t.val f₁ f₂ hf
+    pub ncard-smul-Set :
+        ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ (a : G) (s : Set α) → ncard (a • s) ≡ ncard s
+    unfolding ncard
+    ncard-smul-Set a s = simp encard-smul-Set
 
-    -- The n-ary version of `Set.image-mul-prod`.
-    pub image-finset_prod-pi : ⦃mα : CommMonoid α⦄ (l : Finset ι) (S : ι → Set α)
-        → (λ f. ∏∈ l λ i. f i) '' pi ⟦ l ⟧ S ≡ ∏∈ l S
-    unfolding Set pi ◌∈ᵖ◌
-    image-finset_prod-pi l S = ext λ x. Iff.trans (mem-image _ _ x) (
-        Iff.symm (
-          Iff.trans (mem-finset_prod l S x)
-            (λ h. obtain h λ g hp. obtain hp λ hm he. ∣ (g, (hm, he)) ∣₁,
-              λ h. ∥∥₁_map h λ (g, (hm, he)). (g, ∣ (hm, he) ∣₁))))
+    pub nat_card-vadd-Set : ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ (a : G) (s : Set α)
+        → Nat.card (↥ (a +ᵥ s)) ≡ Nat.card (↥ s)
+    unfolding Nat.card
+    nat_card-vadd-Set a s = rw (Cardinal.mk-vadd-Set a s)
 
-    -- The n-ary version of `Set.add-image-prod`.
-    pub image-finset_sum-pi : ⦃mα : AddCommMonoid α⦄ (l : Finset ι) (S : ι → Set α)
-        → (λ f. ∑∈ l λ i. f i) '' pi ⟦ l ⟧ S ≡ ∑∈ l S
-    unfolding Set pi ◌∈ᵖ◌
-    image-finset_sum-pi l S = ext λ x. Iff.trans (mem-image _ _ x) (
-        Iff.symm (
-          Iff.trans (mem-finset_sum l S x)
-            (λ h. obtain h λ g hp. obtain hp λ hm he. ∣ (g, (hm, he)) ∣₁,
-              λ h. ∥∥₁_map h λ (g, (hm, he)). (g, ∣ (hm, he) ∣₁))))
+    pub nat_card-smul-Set : ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ (a : G) (s : Set α)
+        → Nat.card (↥ (a • s)) ≡ Nat.card (↥ s)
+    unfolding Cardinal.to_nat DFunLike.coe ENat.card ENat.to_nat_hom MonoidWithZeroHom.comp Nat.card
+        RingHomClass.to_ring_hom encard ncard
+    nat_card-smul-Set a s = ncard-smul-Set a s
 
-    -- A special case of `image-finset_prod-pi` for `Finset.univ`.
-    pub image-Fintype-prod-pi : ⦃mα : CommMonoid α⦄ ⦃ftι : Fintype ι⦄ (S : ι → Set α)
-        → (λ f. ∏ λ (i : ι). f i) '' pi univ S ≡ ∏ S
-    image-Fintype-prod-pi S = rw (← Finset.coe-univ) (image-finset_prod-pi Finset.univ S)
-
-    -- A special case of `image-finset_sum-pi` for `Finset.univ`.
-    pub image-Fintype-sum-pi : ⦃mα : AddCommMonoid α⦄ ⦃ftι : Fintype ι⦄ (S : ι → Set α)
-        → (λ f. ∑ λ (i : ι). f i) '' pi univ S ≡ ∑ S
-    image-Fintype-sum-pi S = rw (← Finset.coe-univ) (image-finset_sum-pi Finset.univ S)
+-- ── rulesets
+pub ruleset simps = (Cardinal.mk-neg, Set.encard-neg, Cardinal.mk-vadd-Set, Set.encard-vadd-Set,
+    Set.ncard-vadd-Set, Cardinal.mk-inv, Set.encard-inv, Cardinal.mk-smul-Set, Set.encard-smul-Set,
+    Set.ncard-smul-Set, Set.ncard-neg, Set.ncard-inv)

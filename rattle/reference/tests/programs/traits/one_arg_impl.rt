@@ -3,14 +3,15 @@
 
 //= returns 0
 
-trait A<T> {}
-impl A<u8> for bool {}
-fn g<T>()
-where
-    bool: A<T>,
-{
+trait A {
+    type X;
+    fn f(self) -> Self::X;
+}
+impl A for u8 {
+    type X = bool;
+    fn f(self) -> bool { true }
 }
 fn main() -> u8 {
-    g();
+    let _: bool = A::f(1);
     0
 }

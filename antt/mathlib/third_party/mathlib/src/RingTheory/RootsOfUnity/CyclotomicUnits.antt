@@ -1,300 +1,276 @@
--- Copyright (c) 2021 Alex J. Best. All rights reserved.
+-- Copyright (c) 2024 Michael Stoll. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Alex J. Best, Riccardo Brasca
+-- Authors: Michael Stoll
 -- Modified by Anthropic, 2026-12-13
 --
--- # Cyclotomic units.
+-- # Commutative monoids with enough roots of unity
 --
--- We gather miscellaneous results about units given by sums of powers of roots of unit, the
--- so-called *cyclotomic units*.
---
--- ## Main results
---
--- * `IsPrimitiveRoot.Associated-sub-one-pow-sub-one_of_Coprime` : given an `n`-th primitive root of
---   unity `ζ`, we have that `ζ - 𝟙` and `ζ ^ j - 𝟙` are associated for all `j` coprime with `n`.
--- * `IsPrimitiveRoot.Associated-pow-sub-one-pow_of_Coprime` : given an `n`-th primitive root of
---   unity `ζ`, we have that `ζ ^ i - 𝟙` and `ζ ^ j - 𝟙` are associated for all `i` and `j` coprime
---   with `n`.
--- * `IsPrimitiveRoot.Associated-pow-add-sub-sub-one` : given an `n`-th primitive root of unity `ζ`,
---   where `2 ≤ n`, we have that `ζ - 𝟙` and `ζ ^ (i + j) - ζ ^ i` are associated for all `j`
---   coprime with `n` and all `i`.
---
--- ## Implementation details
---
--- We sometimes state series of results of the form `a ≡ u * b`, `IsUnit u` and `Associated a b`.
--- Often, `Associated a b` is everything one needs, and it is more convenient to use, we include the
--- other version for completeness.
+-- We define a class `HasEnoughRootsOfUnity M n` for a commutative monoid `M` and
+-- a natural number `n` that asserts that `M` contains a primitive `n`th root of unity
+-- and that the group of `n`th roots of unity in `M` is cyclic. Such monoids are suitable
+-- targets for homomorphisms from groups of exponent (dividing) `n`; for example,
+-- the homomorphisms can then be used to separate elements of the source group.
 
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgEquiv-add_monoid_hom_class
+use mathlib.Algebra.Divisibility.Basic.Dvd
+from mathlib.Algebra.Group.Hom.Basic use MonoidHom-mul
+use mathlib.Algebra.Group.Monoid.NPow
+from mathlib.Algebra.Group.Nat.Units use Nat-unique_units
+use mathlib.Algebra.Group.Submonoid.Defs.OneMemClass
 use mathlib.Algebra.Group.Units.Defs.IsUnit
-use mathlib.Algebra.Group.Units.Defs.Units
-from mathlib.Algebra.GroupWithZero.Associated use ◌~ᵤᵖ◌, ◌~ᵤ◌
-from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
-from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
-use mathlib.Algebra.Polynomial.Roots.Polynomial
-from mathlib.Algebra.Ring.Divisibility.Basic use dvd-neg
-from mathlib.Algebra.Ring.GeomSum use
-    geom_sum-mul, mul_geom_sum, pow-sub-one-mul_geom_sum-eq-pow-sub-one-mul_geom_sum,
-    sub-dvd-pow-sub-pow
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.List.Basic.List
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd_antisymm
+from mathlib.Basic.Finite.Prod use Pi-finite
+use mathlib.Basic.Finite.Prod.Pi
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Surjective
 from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
-use mathlib.Core.Prelude.Or
+use mathlib.Data.Fintype.EquivFin.Finite
 use mathlib.Data.ZMod.Basic.ZMod
-from mathlib.GroupTheory.OrderOfElement use pow-mod-order_of
+from mathlib.Data.ZMod.Defs use ZMod
+from mathlib.GroupTheory.Exponent use Monoid-ne_zero_exponent_of_finite
+use mathlib.GroupTheory.Exponent.Monoid
+from mathlib.GroupTheory.OrderOfElement use order_of, order_of-Units
+from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use is_cyclic_of_subsingleton
+from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs use mul_equiv_of_cyclic_card_eq
 from mathlib.Instances.Parts.Ring use
-    algebra_homs, basics, fields, finsets, ordered_rings, orders, zmods
-use mathlib.Logic.Pairwise.Set
+    basics, fields, linear_ordered_monoids, monoid_homs, naturals, subgroups, units, zmods
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddGroupWithOne-to_add_group, AddZero-to_zero, Algebra,
-    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
-    CommRing-to_ring, DivInvMonoid-to_monoid, Int-has_nat_cast, IsDomain, IsUnit,
-    Monoid-to_mul_one_class, MonoidHom-fun_like-coe, MonoidWithZero-to_mul_zero_one_class,
-    MonoidWithZero-to_semigroup_with_zero, MulOne-to_mul, MulZeroOneClass-to_mul_zero_class,
-    Nat-add_comm_monoid, Nat-add_comm_semigroup, Nat-canonically_ordered_add, Nat-has_add,
-    Nat-has_le, Nat-has_lt, Nat-has_sub, Nat-is_ordered_add_monoid, Nat-mul_zero_class,
-    Nat-ordered_sub, NonAssocSemiring-to_mul_zero_one_class, Ring-to_add_comm_group,
-    SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubtractionCommMonoid-to_add_comm_monoid,
-    Units-has_inv, Units-monoid, dvd_refl, map-one, map-sub, mul-eq-zero, mul-one, mul_assoc,
-    mul_right_Injective₀, neg-sub, nsmul-eq-mul, one-pow, pow-add, pow-mul, pow-one, pow-zero,
-    sub-eq-zero, sub-zero, sub_self, ℕ↑, ∑∈, ∣◌∣, ◌≃ₐ⟨◌⟩◌
+    CancelMonoid-to_left_cancel_monoid, CommGroup, CommGroup-to_group, CommMonoid,
+    CommMonoid-to_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing, CommRing-to_comm_monoid,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring,
+    DivInvMonoid-to_monoid, Group, Group-to_cancel_monoid, Int-ring, InvOneClass-to_one, IsCyclic,
+    IsDomain, Monoid-to_mul_one_class, MonoidWithZero-to_semigroup_with_zero, MulOne-to_mul,
+    MulOne-to_one, Nat-comm_monoid_with_zero, Nat-comm_semiring, Nat-is_cancel_mul_zero,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, One-nonempty,
+    SemigroupWithZero-to_semigroup, Subgroup, Subgroup-to_group, SubgroupClass-to_submonoid_class,
+    SubmonoidClass-to_comm_monoid, SubmonoidClass-to_one_mem_class, Units-group, Units-monoid,
+    map-one, map-pow, mul_comm, zpow-eq-zpow-emod', ℤ↑, ↑ℤ◌, ◌ˣ, ◌→*◌, ◌≃*◌
 from mathlib.Prelude.Base use
-    Coded, ap, by_em, dec, in_eq, in_ex, in_refl, obtain, or_elim, refl, suc, sym, zero, ℕ, 𝟘, 𝟙,
-    -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌≡◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Nat-partial_order, Nat-preorder, eq-or-ne, ｛◌｝ᶠ
-from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use IsPrimitiveRoot
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Equations use in_ring, ring_using
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-mod Associated where
-  pub from mathlib.Algebra.GroupWithZero.Associated.Associated use
-      dvd, fold, of_dvd-dvd, symm, trans, «unfold»
-  pub from mathlib.Algebra.Ring.Associated.Associated use neg_right
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const, sum-singleton
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-sub_distrib
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use dvd-sum
-  pub from mathlib.Data.Finset.Card.Finset use card-range
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-pub mod IsPrimitiveRoot where
-  pub from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot use
-      aut_to_pow, aut_to_pow_spec, eq-order_of, eq-pow_of_pow-eq-one, is_unit, ne-one,
-      one_right_iff, pow-eq-one, sub-one-ne-zero
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
+    Coded, El, Enc, Mere, Nonempty, ap, by_prf, dec, enc, in_eq, in_ex, obtain, refl, subst, sym, Ω,
+    ℕ, ℤ, ∃, ∃ᵖ, 𝟙, ↥◌, ◌^◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    Finite, Finite-mere, Finite-of_fintype, Set, Unique-subsingleton, le_antisymm
+from mathlib.RingTheory.RootsOfUnity.Basic use
+    Subtype-subsingleton_roots_of_unity, card-roots_of_unity, mem-roots_of_unity, roots_of_unity,
+    roots_of_unity-is_cyclic, roots_of_unity-le_of_dvd, roots_of_unity-mk_of_pow_eq,
+    roots_of_unity_units_mul_equiv
+from mathlib.RingTheory.RootsOfUnity.PrimitiveRoots use
+    IsPrimitiveRoot, IsPrimitiveRoot-encodes, IsPrimitiveRootᵖ,
+    card-roots_of_unity-eq_iff_exists_IsPrimitiveRoot
+use mathlib.RingTheory.RootsOfUnity.PrimitiveRoots.IsPrimitiveRoot
+from mathlib.SetTheory.Cardinal.Finite use Nat-ne_zero_card
+use mathlib.SetTheory.Cardinal.Finite.Nat
+pub mod IsCyclic where
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsCyclic use of_Surjective
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.IsCyclic use exponent-eq-card
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.IsCyclic use exists_generator
+  pub from mathlib.RingTheory.RootsOfUnity.Basic.IsCyclic use MonoidHom-MulEquiv-roots_of_unity
+pub mod MonoidHom where
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use comp, ext, fun_like
+  pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use cod_restrict, cod_restrict_apply
+pub mod MulEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use injective, surjective, trans
+mod NeZero where
+  pub from mathlib.Algebra.Order.IsBotOne.NeZero use pos
+  pub from mathlib.Core.Data.NeZero.NeZero use out
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Nonempty.Nonempty use some
+mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use to_group
+  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use mem-zpowers_iff
+  pub from mathlib.GroupTheory.OrderOfElement.Subgroup use order_of-mk
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.Subgroup use IsCyclic-of_le
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use subtype
+mod Units where
+  pub from mathlib.Algebra.Group.Units.Defs.Units use val-one, val-pow-eq-pow-val, val_inj
+  unfoldable pub from mathlib.Algebra.Group.Commute.Units.Units use
+      left_of_mul, of_pow, of_pow_eq_one
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
-      one_left as Coprime-one_left, symm as Coprime-symm, zero_right as Coprime-zero_right
-  pub from mathlib.Data.Int.Gcd.Nat use exists_mul-mod-eq-one_of_Coprime
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
+-- This is a class recording that a commutative monoid `M` contains primitive `n`th
+-- roots of unity and such that the group of `n`th roots of unity is cyclic.
+--
+-- Such monoids are suitable targets in the context of duality statements for groups
+-- of exponent `n`.
+pub record HasEnoughRootsOfUnity {ℓ} (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (n : ℕ)
+    : Type 0 where
+  pub prim' : El (∃ᵖ λ (m : M). IsPrimitiveRootᵖ m n)
+  pub cyc' : IsCyclic (↥ (roots_of_unity n M))
 
-  pub mod Coprime where
-    pub from mathlib.Data.Nat.Prime.Basic.Nat.Coprime use of_lt-Prime
+abbrev pub HasEnoughRootsOfUnityᵖ {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (n : ℕ) → Ω
+HasEnoughRootsOfUnityᵖ M n = ⟪ HasEnoughRootsOfUnity M n ⟫
 
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero, pos, two-le
+pub mod HasEnoughRootsOfUnity where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ {n : ℕ} where
+    instance abbrev pub encodes : Enc (HasEnoughRootsOfUnity M n)
+    encodes = by_prf λ x _ _. x
 
--- If `ζ ^ n ≡ 𝟙` and `ζ ≢ 𝟙`, then `ζ - 𝟙` divides `n`. This does not require `ζ` to be a
--- primitive root of unity, only a root of unity different from `𝟙`.
-pub sub-one-dvd-nat_cast_of_pow-eq-one {ℓ} :
-    {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃domA : IsDomain A⦄ {n : ℕ} {ζ : A}
-    (hζ : ζ ^ n ≡ 𝟙) (hζ1 : ζ ≢ 𝟙)
-    → ζ - 𝟙 ∣ ℕ↑ n
-sub-one-dvd-nat_cast_of_pow-eq-one {A} {n} {ζ} hζ hζ1 =
-    let key : ℕ↑ n ≡ ∑∈ (Finset.range n) λ i. 𝟙 - ζ ^ i =
-      let hgs : ∑∈ (Finset.range n) (ζ ^◌) ≡ 𝟘 =
-        let this = geom_sum-mul ζ n in
-        Or.resolve_right (mul-eq-zero.0 (rw (hζ, sub_self {G = A} 𝟙) at this))
-          λ h. hζ1 (sub-eq-zero.0 h) in
-      rw (Finset.sum-sub_distrib {ι = ℕ} {G = A} _, hgs, sub-zero {G = A} _, Finset.sum-const,
-        Finset.card-range, nsmul-eq-mul n (𝟙 {α = A}), mul-one (ℕ↑ {R = A} n)) in
-    rw key (
-      Finset.dvd-sum λ i _.
-        let h : ζ - 𝟙 ∣ ζ ^ i - 𝟙 = simp one-pow at (sub-dvd-pow-sub-pow ζ 𝟙 i) in
-        rw (neg-sub {α = A} _) at (dvd-neg.1 h))
+    instance pub mere : Mere (HasEnoughRootsOfUnity M n)
+    mere = Root.mere λ x _ _. x
 
-pub mod IsPrimitiveRoot where
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃domA : IsDomain A⦄ where
-    -- Given an `n`-th primitive root of unity `ζ,` we have that `ζ - 𝟙` and `ζ ^ j - 𝟙` are
-    -- associated for all `j` coprime with `n`.
-    -- `pow-sub-one-mul_geom_sum-eq-pow-sub-one-mul_geom_sum` gives an explicit formula for the
-    -- unit.
-    pub Associated-sub-one-pow-sub-one_of_Coprime :
-        {n j : ℕ} {ζ : A} (hζ : IsPrimitiveRoot ζ n) (hj : Nat.Coprime j n) → ζ - 𝟙 ~ᵤ ζ ^ j - 𝟙
-    unfolding ◌∣ᵖ◌
-    Associated-sub-one-pow-sub-one_of_Coprime {n} {j} {ζ} hζ hj =
-        Associated.of_dvd-dvd
-          (dec (in_ex (∑∈ (Finset.range j) (ζ ^◌)) (in_eq (sym (mul_geom_sum ζ j))))) (go n hζ hj)
-      where
-        go : (m : ℕ) → IsPrimitiveRoot ζ m → Nat.Coprime j m → ζ ^ j - 𝟙 ∣ ζ - 𝟙
-        go zero _ h = simp ((Nat.Coprime-zero_right j).0 h, pow-one {M = A}) (dvd_refl (ζ - 𝟙))
-        go (suc zero) h _ = simp (one_right_iff.0 h, one-pow {M = A}, sub_self _) (dvd_refl 𝟘)
-        go (suc (suc m)) h c =
-            obtain (Nat.exists_mul-mod-eq-one_of_Coprime c (omega nat_arith)) λ k (_, hm). dec (
-              in_ex (∑∈ (Finset.range k) ((ζ ^ j) ^◌)) (
-                rw (mul_geom_sum {R = A}, ← pow-mul {M = A}, ← pow-mod-order_of {G = A},
-                    ← eq-order_of {M = A} h, hm, pow-one {M = A})
-                  in_refl))
+    pub mk :
+        (prim : El (∃ᵖ λ (m : M). IsPrimitiveRootᵖ m n)) (cyc : IsCyclic (↥ (roots_of_unity n M)))
+        → HasEnoughRootsOfUnity M n
+    mk prim cyc = record { prim' = prim; cyc' = cyc }
 
-    -- Given an `n`-th primitive root of unity `ζ`, we have that `ζ ^ j - 𝟙` and `ζ ^ i - 𝟙` are
-    -- associated for all `i` and `j` coprime with `n`.
-    pub Associated-pow-sub-one-pow_of_Coprime :
-        {n i j : ℕ} {ζ : A} (hζ : IsPrimitiveRoot ζ n) (hi : Nat.Coprime i n) (hj : Nat.Coprime j n)
-        → ζ ^ j - 𝟙 ~ᵤ ζ ^ i - 𝟙
-    Associated-pow-sub-one-pow_of_Coprime hζ hi hj =
-        Associated.trans (Associated.symm (Associated-sub-one-pow-sub-one_of_Coprime hζ hj))
-          (Associated-sub-one-pow-sub-one_of_Coprime hζ hi)
+    pub prim : ⦃i : HasEnoughRootsOfUnity M n⦄ → ∃ λ (m : M). IsPrimitiveRoot m n
+    prim ⦃i⦄ = dec i.prim'
 
-    -- Given an `n`-th primitive root of unity `ζ`, we have that `ζ - 𝟙` is associated to any of its
-    -- conjugate.
-    pub Associated-sub-one-map-sub-one {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algRA : Algebra R A⦄ {ζ : A} {n : ℕ}
-        ⦃nzn : NeZero n⦄ (hζ : IsPrimitiveRoot ζ n) (σ : A ≃ₐ⟨ R ⟩ A)
-        → ζ - 𝟙 ~ᵤ ⟦ σ ⟧ (ζ - 𝟙)
-    Associated-sub-one-map-sub-one {R} {ζ} hζ σ =
-        rw (map-sub σ ζ 𝟙, map-one σ, ← aut_to_pow_spec R hζ σ)
-          (Associated-sub-one-pow-sub-one_of_Coprime hζ
-            (ZMod.val-coe-unit-Coprime (⟦ aut_to_pow R hζ ⟧ σ)))
+    pub cyc : ⦃i : HasEnoughRootsOfUnity M n⦄ → IsCyclic (↥ (roots_of_unity n M))
+    cyc ⦃i⦄ = i.cyc'
 
-    -- Given an `n`-th primitive root of unity `ζ`, we have that two conjugates of `ζ - 𝟙`
-    -- are associated.
-    pub Associated-map-sub-one-map-sub-one {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algRA : Algebra R A⦄ {ζ : A} {n : ℕ}
-        ⦃nzn : NeZero n⦄ (hζ : IsPrimitiveRoot ζ n) (σ τ : A ≃ₐ⟨ R ⟩ A)
-        → ⟦ σ ⟧ (ζ - 𝟙) ~ᵤ ⟦ τ ⟧ (ζ - 𝟙)
-    Associated-map-sub-one-map-sub-one {R} {ζ} hζ σ τ =
-        rw (map-sub σ ζ 𝟙, map-sub τ ζ 𝟙, map-one σ, map-one τ, ← aut_to_pow_spec R hζ σ,
-            ← aut_to_pow_spec R hζ τ)
-          (Associated-pow-sub-one-pow_of_Coprime hζ
-            (ZMod.val-coe-unit-Coprime (⟦ aut_to_pow R hζ ⟧ τ))
-            (ZMod.val-coe-unit-Coprime (⟦ aut_to_pow R hζ ⟧ σ)))
+    pub intro : (prim : ∃ λ (m : M). IsPrimitiveRoot m n) (cyc : IsCyclic (↥ (roots_of_unity n M)))
+        → HasEnoughRootsOfUnity M n
+    intro prim cyc = record { prim' = enc prim; cyc' = cyc }
 
-    -- Given an `n`-th primitive root of unity `ζ`, where `2 ≤ n`, we have that
-    -- `∑∈ (range j) λ i. ζ ^ i` is a unit for all `j` coprime with `n`. This is the unit given by
-    -- `Associated-pow-sub-one-pow_of_Coprime` (see
-    -- `pow-sub-one-mul_geom_sum-eq-pow-sub-one-mul_geom_sum`).
-    pub geom_sum-IsUnit :
-        {n j : ℕ} {ζ : A} (hζ : IsPrimitiveRoot ζ n) (hn : 2 ≤ n) (hj : Nat.Coprime j n)
-        → IsUnit (∑∈ (Finset.range j) (ζ ^◌))
-    geom_sum-IsUnit {n} {j} {ζ} hζ hn hj =
-        obtain
-          (Associated.unfold (Associated-pow-sub-one-pow_of_Coprime hζ hj (Nat.Coprime-one_left n)))
-          λ u' hu.
-            rw
-              (Injective.unfold (mul_right_Injective₀ (sub-one-ne-zero (omega (nat_arith, hn)) hζ))
-                _ _ (mul_geom_sum ζ j ∙ sym (rw pow-one at hu)))
-              (Units.is_unit u')
+  pub exists_IsPrimitiveRoot {ℓ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (n : ℕ) ⦃erouMn : HasEnoughRootsOfUnity M n⦄
+      → ∃ λ (ζ : M). IsPrimitiveRoot ζ n
+  exists_IsPrimitiveRoot M n = prim
 
-    -- Similar to `geom_sum-IsUnit`, but instead of assuming `2 ≤ n` we assume that
-    -- `j` is a unit in `A`.
-    pub geom_sum-IsUnit' :
-        {n j : ℕ} {ζ : A} (hζ : IsPrimitiveRoot ζ n) (hj : Nat.Coprime j n)
-        (hj_Unit : IsUnit (ℕ↑ {R = A} j))
-        → IsUnit (∑∈ (Finset.range j) (ζ ^◌))
-    unfolding Finset.range List.range List.range-loop Multiset.cons Multiset.range Multiset.zero
-    geom_sum-IsUnit' {n} {j} {ζ} hζ hj hj_Unit = go n hζ hj
-      where
-        go : (m : ℕ) → IsPrimitiveRoot ζ m → Nat.Coprime j m → IsUnit (∑∈ (Finset.range j) (ζ ^◌))
-        go zero _ h =
-            rw ((Nat.Coprime-zero_right j).0 h, let e : Finset.range 1 ≡ ｛ 0 ｝ᶠ = refl in e,
-                Finset.sum-singleton, pow-zero)
-              IsUnit.one
-        go (suc zero) h _ =
-            simp (one_right_iff.0 h, one-pow {M = A}, Finset.sum-const, Finset.card-range,
-                nsmul-eq-mul {α = A}, mul-one {M = A})
-              hj_Unit
-        go (suc (suc m)) h c = geom_sum-IsUnit h (omega nat_arith) c
+  instance pub roots_of_unity_is_cyclic {ℓ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (n : ℕ) ⦃erouMn : HasEnoughRootsOfUnity M n⦄
+      → IsCyclic (↥ (roots_of_unity n M))
+  roots_of_unity_is_cyclic M n = cyc
 
-    pub pow-sub-one-eq_geom_sum-mul_geom_sum-inv-mul-pow-sub-one :
-        {n i j : ℕ} {ζ : A} (hζ : IsPrimitiveRoot ζ n) (hn : 2 ≤ n) (hi : Nat.Coprime i n)
-        (hj : Nat.Coprime j n)
-        → ζ ^ j - 𝟙
-          ≡ (IsUnit.unit (geom_sum-IsUnit hζ hn hj)).val
-            * ((IsUnit.unit (geom_sum-IsUnit hζ hn hi)) ⁻¹).val
-            * (ζ ^ i - 𝟙)
-    pow-sub-one-eq_geom_sum-mul_geom_sum-inv-mul-pow-sub-one hζ hn hi hj =
-        simp (IsUnit.unit_spec (geom_sum-IsUnit hζ hn hj)) (
-          go _ _ _ _ _ pow-sub-one-mul_geom_sum-eq-pow-sub-one-mul_geom_sum
-            (IsUnit.mul-val-inv (geom_sum-IsUnit hζ hn hi)))
-      where
-        go : (c d s t q : A) → c * t ≡ d * s → s * q ≡ 𝟙 → d ≡ t * q * c
-        go c d s t q e1 e2 =
-            let r1 : t * q * c ≡ q * (c * t) = by_ring (reify terms) tt in
-            let r2 : q * (d * s) ≡ d * (s * q) = by_ring (reify terms) tt in
-            sym (r1 ∙ ap (q *◌) e1 ∙ r2 ∙ ap (d *◌) e2 ∙ mul-one d)
+  -- If `HasEnoughRootsOfUnity M n` and `m ∣ n`, then also `HasEnoughRootsOfUnity M m`.
+  pub of_dvd {ℓ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ {m n : ℕ} ⦃nzn : NeZero n⦄ (hmn : m ∣ n)
+      ⦃erouMn : HasEnoughRootsOfUnity M n⦄
+      → HasEnoughRootsOfUnity M m
+  of_dvd M {m} {n} hmn =
+      mk
+        (obtain (exists_IsPrimitiveRoot M n) λ ζ hζ. Dvd.elim hmn λ k hk.
+          in_ex (ζ ^ k) (enc (IsPrimitiveRoot.pow {a = k} (NeZero.pos n) hζ (hk ∙ mul_comm m k))))
+        (Subgroup.IsCyclic-of_le (roots_of_unity-le_of_dvd hmn))
 
-    -- Given an `n`-th primitive root of unity `ζ`, where `2 ≤ n`, we have that `ζ - 𝟙` and
-    -- `ζ ^ (i + j) - ζ ^ i` are associated for all `j` coprime with `n` and all `i`. See
-    -- `pow-sub-one-eq_geom_sum-mul_geom_sum-inv-mul-pow-sub-one` for the explicit
-    -- formula of the unit.
-    pub Associated-pow-add-sub-sub-one :
-        {n j : ℕ} {ζ : A} (hζ : IsPrimitiveRoot ζ n) (hn : 2 ≤ n) (i : ℕ) (hjn : Nat.Coprime j n)
-        → ζ - 𝟙 ~ᵤ ζ ^ (i + j) - ζ ^ i
-    unfolding IsUnit.unit Units.copy
-    Associated-pow-add-sub-sub-one {j} {ζ} hζ hn i hjn = Associated.fold (
-        ∣ (IsUnit.unit (is_unit hζ (omega (nat_arith, hn))) ^ i
-            * IsUnit.unit (geom_sum-IsUnit hζ hn hjn),
-          let this : (ζ - 𝟙) * ζ ^ i * ∑∈ (Finset.range j) (ζ ^◌) ≡ ζ ^ (i + j) - ζ ^ i =
-              rw (pow-add ζ i j)
-                (ring_using (in_ring A ⨾ (mul_geom_sum ζ j)) (reify terms) found tt) in
-            simp (← this, mul_assoc {G = A} _)) ∣₁)
+  -- If `M` satisfies `HasEnoughRootsOfUnity`, then the group of `n`th roots of unity
+  -- in `M` is finite.
+  instance pub finite_roots_of_unity {ℓ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (n : ℕ) ⦃nzn : NeZero n⦄
+      ⦃erouMn : HasEnoughRootsOfUnity M n⦄
+      → Finite (↥ (roots_of_unity n M))
+  unfolding roots_of_unity
+  finite_roots_of_unity M n =
+      let this = roots_of_unity_is_cyclic M n in
+      obtain (IsCyclic.exists_generator ⦃cycα = this⦄) λ g hg.
+        let hg' : g ^ n ≡ 𝟙 =
+          (OneMemClass.coe-eq-one {x = g ^ n}).0 (dec unfold Set SetLike.coe ◌∈ᵖ◌ in g.1) in
+        Finite.of_Surjective (λ (j : ZMod n). g ^ ↑ℤ ZMod.val j)
+          (Surjective.fold λ x. obtain (Subgroup.mem-zpowers_iff.0 (hg x)) λ k hk. ∣ (ℤ↑ k,
+            simp (ZMod.nat_cast-val {R = ℤ} _, ZMod.coe-int_cast, ← hk)
+              (sym (zpow-eq-zpow-emod' {x = g} k {n = n} hg'))) ∣₁)
 
-    -- If `p` is prime and `ζ` is a `p`-th primitive root of unity, then `ζ - 𝟙` and `η₁ - η₂` are
-    -- associated for all distinct `p`-th roots of unity `η₁` and `η₂`.
-    pub nth_roots_finset-Pairwise-Associated-sub-one-sub_of_Prime :
-        {p : ℕ} {ζ : A} (hζ : IsPrimitiveRoot ζ p) (hp : Nat.Prime p)
-        → Set.Pairwise ⟦ Polynomial.nth_roots_finset p {R = A} 𝟙 ⟧ λ η₁ η₂. ζ - 𝟙 ~ᵤᵖ η₁ - η₂
-    unfolding ◌∈ᵖ◌
-    nth_roots_finset-Pairwise-Associated-sub-one-sub_of_Prime {p} {ζ} hζ hp =
-        Set.Pairwise.fold λ η₁ h₁ η₂ h₂ e.
-          obtain
-            (eq-pow_of_pow-eq-one ⦃nzk = NeZero.mk (Nat.Prime.ne-zero hp)⦄ hζ
-              ((Polynomial.mem-nth_roots_finset (Nat.Prime.pos hp) 𝟙).0 (Finset.mem-coe.0 h₁)))
-            λ i (hi, ei).
-              obtain
-                (eq-pow_of_pow-eq-one ⦃nzk = NeZero.mk (Nat.Prime.ne-zero hp)⦄ hζ
-                  ((Polynomial.mem-nth_roots_finset (Nat.Prime.pos hp) 𝟙).0 (Finset.mem-coe.0 h₂)))
-                λ k (hk, ek).
-                  let ne : ζ ^ i ≢ ζ ^ k = λ x. e (sym ei ∙ x ∙ ek) in
-                  rw (← ei, ← ek)
-                    (by_em (k ≤ i) (λ hl. key i k hl ne hi)
-                      λ nl. rw (neg-sub {α = A}) at (
-                        Associated.neg_right
-                          (key k i (omega (nat_arith, nl)) (λ x. ne (sym x)) hk)))
-      where
-        key : (a b : ℕ) → b ≤ a → ζ ^ a ≢ ζ ^ b → a < p → ζ - 𝟙 ~ᵤ ζ ^ a - ζ ^ b
-        key a b hl nab ha = rw (add-tsub_cancel_of_le hl) at (
-            Associated-pow-add-sub-sub-one hζ (Nat.Prime.two-le hp) b (
-              Nat.Coprime-symm (
-                Nat.Coprime.of_lt-Prime
-                  (λ (z : a - b ≡ 0). nab (ap {A = ℕ} (λ m. ζ ^ m) (omega (nat_arith, z, hl))))
-                  (omega (nat_arith, ha)) hp)))
+  -- If `M` satisfies `HasEnoughRootsOfUnity`, then the group of `n`th roots of unity
+  -- in `M` (is cyclic and) has order `n`.
+  pub nat_card-roots_of_unity {ℓ} :
+      (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (n : ℕ) ⦃nzn : NeZero n⦄
+      ⦃erouMn : HasEnoughRootsOfUnity M n⦄
+      → Nat.card (↥ (roots_of_unity n M)) ≡ n
+  unfolding Set SetLike.coe roots_of_unity ◌∈ᵖ◌
+  nat_card-roots_of_unity M n =
+      let mon = (Subgroup.to_group (roots_of_unity n M)).to_monoid in
+      let l' = NPow.to_pow ⦃npM = mon.to_npow⦄ in
+      let e = Monoid.exponent (↥ (roots_of_unity n M)) ⦃mG = mon⦄ in
+      obtain (exists_IsPrimitiveRoot M n) λ _ h.
+        let hu = IsPrimitiveRoot.is_unit h NeZero.out in
+        let s = IsUnit.unit hu in
+        let m = (mem-roots_of_unity n s).1 (
+          Units.val_inj.0 (
+            Units.val-pow-eq-pow-val s n
+            ∙ ap (λ x. x ^ n) (IsUnit.unit_spec hu)
+            ∙ IsPrimitiveRoot.pow-eq-one h
+            ∙ sym Units.val-one)) in
+        subst (◌≡ n) (IsCyclic.exponent-eq-card ⦃gα = Subgroup.to_group (roots_of_unity n M)⦄) (
+          dvd_antisymm
+            (Monoid.exponent-dvd_of_forall_pow-eq-one ⦃mG = mon⦄ λ g.
+              (OneMemClass.coe-eq-one {S' = roots_of_unity n M} {x = ◌^◌ ⦃i = l'⦄ g n}).0 (dec g.1))
+            (subst (◌∣ e)
+              (Subgroup.order_of-mk s m
+                ∙ sym order_of-Units
+                ∙ ap order_of (IsUnit.unit_spec hu)
+                ∙ sym (IsPrimitiveRoot.eq-order_of h))
+              (Monoid.order-dvd-exponent ⦃mG = _⦄ (s, m))))
 
-    -- If `p` is prime and `ζ` is a `p`-th primitive root of unity, then `ζ - 𝟙` divides `η₁ - η₂`
-    -- for all `p`-th roots of unity `η₁` and `η₂`.
-    pub sub-one-dvd-sub :
-        {p : ℕ} {ζ : A} (hζ : IsPrimitiveRoot ζ p) (hp : Nat.Prime p) {η₁ : A}
-        (hη₁ : η₁ ∈ Polynomial.nth_roots_finset p {R = A} 𝟙) {η₂ : A}
-        (hη₂ : η₂ ∈ Polynomial.nth_roots_finset p {R = A} 𝟙)
-        → ζ - 𝟙 ∣ η₁ - η₂
-    sub-one-dvd-sub hζ hp {η₁} hη₁ {η₂} hη₂ =
-        or_elim (eq-or-ne η₁ η₂) (λ e. rw (e, sub_self) (dvd-zero _))
-          λ h. Associated.dvd (
-            Set.Pairwise.unfold (nth_roots_finset-Pairwise-Associated-sub-one-sub_of_Prime hζ hp) η₁
-              (Finset.mem-coe.1 hη₁) η₂ (Finset.mem-coe.1 hη₂) h)
+  pub of_card-le {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {n : ℕ} ⦃nzn : NeZero n⦄
+      (h : n ≤ Nat.card (↥ (roots_of_unity n R)))
+      → HasEnoughRootsOfUnity R n
+  of_card-le {R} {n} h =
+      mk
+        (obtain
+          (card-roots_of_unity-eq_iff_exists_IsPrimitiveRoot.0
+            (le_antisymm (card-roots_of_unity R n) h))
+          λ ζ hζ. in_ex ζ (enc hζ))
+        (roots_of_unity-is_cyclic R n)
 
-    -- Given an `n`-th primitive root of unity `ζ`, where `1 < n`, we have that `ζ - 𝟙` divides `n`.
-    -- In particular, if `ζ` is a `p`-th primitive root of unity with `p` prime, then `ζ - 𝟙`
-    -- divides `p`.
-    pub sub-one-dvd-nat_cast :
-        {n : ℕ} {ζ : A} (hζ : IsPrimitiveRoot ζ n) (hn : 1 < n) → ζ - 𝟙 ∣ ℕ↑ n
-    sub-one-dvd-nat_cast hζ hn = sub-one-dvd-nat_cast_of_pow-eq-one (pow-eq-one hζ) (ne-one hζ hn)
+pub from HasEnoughRootsOfUnity use
+    encodes as HasEnoughRootsOfUnity-encodes,
+    roots_of_unity_is_cyclic as HasEnoughRootsOfUnity-roots_of_unity_is_cyclic,
+    finite_roots_of_unity as HasEnoughRootsOfUnity-finite_roots_of_unity,
+    mere as HasEnoughRootsOfUnity-mere
+
+pub mod MulEquiv where
+  pub has_enough_roots_of_unity {ℓ κ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : CommMonoid M⦄
+      ⦃mN : CommMonoid N⦄ {n : ℕ} ⦃nzn : NeZero n⦄ ⦃hm : HasEnoughRootsOfUnity M n⦄
+      (e : ↥ (roots_of_unity n M) ≃* ↥ (roots_of_unity n N))
+      → HasEnoughRootsOfUnity N n
+  unfolding IsPrimitiveRoot.to_roots_of_unity Units.left_of_mul Units.of_pow Units.of_pow_eq_one
+      roots_of_unity-mk_of_pow_eq
+  has_enough_roots_of_unity {M} {N} {n} ⦃hm⦄ e =
+      let instance a = SubgroupClass-to_submonoid_class {S = Subgroup (N ˣ)} {G = N ˣ} in
+      let instance b = SubgroupClass-to_submonoid_class {S = Subgroup (M ˣ)} {G = M ˣ} in
+      HasEnoughRootsOfUnity.intro
+        (obtain {P = λ m. IsPrimitiveRoot m n} HasEnoughRootsOfUnity.prim λ (_ : M) hm.
+          ∣ ((⟦ e ⟧ (IsPrimitiveRoot.to_roots_of_unity hm)).0.val,
+            IsPrimitiveRoot.coe-Units_iff.1 (IsPrimitiveRoot.coe-SubmonoidClass_iff.1 (
+                IsPrimitiveRoot.map_of_Injective {ζ = IsPrimitiveRoot.to_roots_of_unity hm}
+                  (IsPrimitiveRoot.coe-SubmonoidClass_iff.0 (IsPrimitiveRoot.coe-Units_iff.0 hm))
+                  (injective e)))) ∣₁)
+        (IsCyclic.of_Surjective e (surjective e))
+
+pub mod IsCyclic where
+  -- The group of group homomorphisms from a finite cyclic group `G` of order `n` into the
+  -- group of units of a ring `M` with all roots of unity is isomorphic to `G`
+  pub MonoidHom-equiv_self {ℓ κ} :
+      (G : Type ℓ) ⦃cG : Coded G⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃gG : CommGroup G⦄ ⦃finG : Finite G⦄
+      ⦃cycG : IsCyclic G⦄ ⦃mM : CommMonoid M⦄ ⦃erouMG : HasEnoughRootsOfUnity M (Nat.card G)⦄
+      → Nonempty ((G →* M ˣ) ≃* G)
+  MonoidHom-equiv_self G M = Nonempty.intro (
+      MulEquiv.trans
+        (MulEquiv.trans (Nonempty.some (MonoidHom-MulEquiv-roots_of_unity G (M ˣ)))
+          (roots_of_unity_units_mul_equiv M (Nat.card G)))
+        (mul_equiv_of_cyclic_card_eq (in_eq
+            (HasEnoughRootsOfUnity.nat_card-roots_of_unity M (Nat.card G)))))
+
+instance pub has_enough_roots_of_unity_of_nat_nat {ℓ} :
+    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ → HasEnoughRootsOfUnity M 1
+has_enough_roots_of_unity_of_nat_nat {M} =
+    let h : ∃ λ (m : M). IsPrimitiveRoot m 1 = ∣ (𝟙, IsPrimitiveRoot.one_right_iff.1 refl) ∣₁ in
+    HasEnoughRootsOfUnity.mk (enc h) is_cyclic_of_subsingleton
+
+pub mod MonoidHom where
+  instance pub finite_units_of_has_enough_roots {ℓ κ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄
+      ⦃mM : CommMonoid M⦄ ⦃erouMG : HasEnoughRootsOfUnity M (Monoid.exponent G)⦄
+      → Finite (G →* M ˣ)
+  unfolding DFunLike.coe Subgroup.subtype
+  finite_units_of_has_enough_roots {G} {M} =
+      let S = roots_of_unity (Monoid.exponent G) M in
+      Finite.of_Surjective
+        ⦃finα = Finite.of_Injective
+          ⦃finβ = Pi.finite
+            ⦃finβ = λ _. HasEnoughRootsOfUnity.finite_roots_of_unity M (Monoid.exponent G)⦄⦄
+          DFunLike.coe fun_like.coe_injective'⦄
+        (comp (Subgroup.subtype S))
+        (Surjective.fold λ f.
+          let H : (a : G) → ⟦ f ⟧ a ∈ S = λ _. (mem-roots_of_unity _ _).1 (
+            rw (← map-pow {G = G} {H = M ˣ} _, Monoid.pow-exponent-eq-one {G = G})
+              (map-one {M = G} f)) in
+          ∣ (cod_restrict f S H, ext λ _. simp (cod_restrict_apply _ _ H)) ∣₁)
+
+pub from MonoidHom use
+    finite_units_of_has_enough_roots as MonoidHom-finite_units_of_has_enough_roots

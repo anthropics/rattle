@@ -1,194 +1,148 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A pointer is shown as what it points to.
+//! Showing the iterators and the errors of text.
 
-use core::alloc::Allocator;
-use core::cell::{Ref, RefMut};
-use crate::boxed::Box;
-use crate::fmt::{Binary, Debug, Display, Formatter, LowerExp, LowerHex, Octal, Result, UpperExp, UpperHex, Write};
-use crate::pin::PinBox;
-use crate::rc::Rc;
-use crate::sync::{Arc, MutexGuard, RwLockReadGuard, RwLockWriteGuard};
+use core::ascii::{self, EscapeAscii};
+use core::char::{CharTryFromError, DecodeUtf16Error, Escape, ParseCharError, TryFromCharError};
+use core::str::{self, CharIndices, Chars, Escapes, ParseBoolError};
+use crate::fmt::{Debug, Display, Formatter, Result};
+use crate::string::FromUtf16Error;
 
-impl<T: Display> Display for &T {
-    ghost shows = { λ it. T-Display.shows it.now };
+// ---- Escapes, which ignore a width
 
-    #[inline]
-    fn fmt_to<W: Write>(&self, f: &mut Formatter<'_, W>) -> Result {
-        T::fmt_to(&**self, f)
-    }
-
+impl Display for Escape {
+    #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
+        push_all(f, self.clone())
     }
 }
 
-impl<T: Display> Display for &mut T {
-    ghost shows = { λ it. T-Display.shows it.old };
-
-    fn fmt_to<W: Write>(&self, f: &mut Formatter<'_, W>) -> Result {
-        T::fmt_to(&**self, f)
-    }
-
+impl Display for Escapes<'_> {
+    #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
+        push_all(f, self.clone())
     }
 }
 
-impl<T: Display, A: Allocator> Display for Box<T, A> {
-    ghost shows = { T-Display.shows };
-
-    fn fmt_to<W: Write>(&self, f: &mut Formatter<'_, W>) -> Result {
-        T::fmt_to(&**self, f)
-    }
-
+impl Display for ascii::EscapeDefault {
+    #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
+        push_all(f, self.clone().map(|byte: u8| byte as char))
     }
 }
 
-impl<T: Debug> Debug for &T {
-    ghost fmt_gives = { λ it. T-Debug.fmt_gives it.now };
-    ghost shows = { record { text = λ it. T-Debug.shows.text it.now; fits = λ it. T-Debug.shows.fits it.now } };
-
+impl Display for EscapeAscii<'_> {
+    #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
+        push_all(f, self.clone().map(|byte: u8| byte as char))
     }
 }
 
-impl<T: Debug> Debug for &mut T {
-    ghost fmt_gives = { λ it. T-Debug.fmt_gives it.old };
-    ghost shows = { record { text = λ it. T-Debug.shows.text it.old; fits = λ it. T-Debug.shows.fits it.old } };
+#[partial]
+fn push_all<I: Iterator<Item = char> + Drop>(f: &mut Formatter<'_>, characters: I) -> Result {
+    for character in characters {
+        f.push(character);
+    }
+    Ok(())
+}
 
+// ---- Iterators
+
+impl Debug for Chars<'_> {
+    #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
+        f.write_str("Chars(")?;
+        f.debug_list().entries(self.clone()).finish()?;
+        f.write_str(")")
     }
 }
 
-impl<T: Debug, A: Allocator> Debug for Box<T, A> {
-    ghost fmt_gives = { T-Debug.fmt_gives };
-    ghost shows = { T-Debug.shows };
-
+impl Debug for CharIndices<'_> {
+    #[partial]
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
+        let (offset, rest) = (self.offset(), self.as_str().chars());
+        f.debug_struct("CharIndices").field("front_offset", &offset).field("iter", &rest).finish()
     }
 }
 
-impl<T: Display> Display for PinBox<T> {
-    ghost shows = { T-Display.shows };
-
-    fn fmt_to<W: Write>(&self, f: &mut Formatter<'_, W>) -> Result {
-        T::fmt_to(&**self, f)
-    }
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-impl<T: Debug> Debug for PinBox<T> {
-    ghost fmt_gives = { T-Debug.fmt_gives };
-    ghost shows = { T-Debug.shows };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-impl<T: Display> Display for &pin const T {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-impl<T: Debug> Debug for &pin const T {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-impl<T: Binary> Binary for &T {
-    ghost shows = { λ it. T-Binary.shows it.now };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-impl<T: Octal> Octal for &T {
-    ghost shows = { λ it. T-Octal.shows it.now };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-impl<T: LowerHex> LowerHex for &T {
-    ghost shows = { λ it. T-LowerHex.shows it.now };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-impl<T: UpperHex> UpperHex for &T {
-    ghost shows = { λ it. T-UpperHex.shows it.now };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-impl<T: LowerExp> LowerExp for &T {
-    ghost shows = { λ it. T-LowerExp.shows it.now };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-impl<T: UpperExp> UpperExp for &T {
-    ghost shows = { λ it. T-UpperExp.shows it.now };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        T::fmt(&**self, f)
-    }
-}
-
-macro_rules! through_owners {
-    ($($name:ident)*) => {$(
-        impl<T: $name> $name for &mut T {
+macro_rules! shown_as {
+    ($($type:ty $(where $parameter:ident)?: $text:literal,)*) => {$(
+        impl<$($parameter)?> Debug for $type {
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                T::fmt(&**self, f)
-            }
-        }
-
-        impl<T: $name, A: Allocator> $name for Box<T, A> {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                T::fmt(&**self, f)
+                f.write_str($text)
             }
         }
     )*};
 }
 
-through_owners!(Binary Octal LowerHex UpperHex LowerExp UpperExp);
+shown_as! {
+    str::Lines<'_>: "Lines { .. }",
+    str::Split<'_, P> where P: "Split { .. }",
+    str::SplitAsciiWhitespace<'_>: "SplitAsciiWhitespace { .. }",
+    str::SplitWhitespace<'_>: "SplitWhitespace { .. }",
+}
 
-macro_rules! shown_as_target {
-    ($($pointer:ty),*) => {$(
-        impl<T: Display> Display for $pointer {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                T::fmt(&**self, f)
-            }
-        }
+// ---- Errors
 
-        impl<T: Debug> Debug for $pointer {
+shown_as! {
+    CharTryFromError: "CharTryFromError(())",
+    FromUtf16Error: "FromUtf16Error { kind: LoneSurrogate }",
+    ParseBoolError: "ParseBoolError",
+    TryFromCharError: "TryFromCharError(())",
+}
+
+macro_rules! messages {
+    ($($type:ty: $message:literal,)*) => {$(
+        impl Display for $type {
+            ghost shows = { λ _. Some specs.fmt.message };
+
             fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                T::fmt(&**self, f)
+                f.pad_message($message)
             }
         }
     )*};
 }
 
-shown_as_target!(Arc<T>, MutexGuard<'_, T>, Rc<T>, Ref<'_, T>, RefMut<'_, T>);
-shown_as_target!(RwLockReadGuard<'_, T>, RwLockWriteGuard<'_, T>);
+messages! {
+    CharTryFromError: "converted integer out of range for `char`",
+    FromUtf16Error: "invalid utf-16: lone surrogate found",
+    ParseBoolError: "provided string was not `true` or `false`",
+    TryFromCharError: "unicode code point out of range",
+}
+
+impl Debug for DecodeUtf16Error {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.debug_struct("DecodeUtf16Error").field("code", &self.unpaired_surrogate()).finish()
+    }
+}
+
+impl Display for DecodeUtf16Error {
+    ghost shows = { λ _. Some specs.fmt.message };
+
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        crate::write!(f, "unpaired surrogate found: {:x}", self.unpaired_surrogate())
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum CharErrorKind {
+    EmptyString,
+    TooManyChars,
+}
+
+impl Debug for ParseCharError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        let kind = if self.was_empty() { CharErrorKind::EmptyString } else { CharErrorKind::TooManyChars };
+        f.debug_struct("ParseCharError").field("kind", &kind).finish()
+    }
+}
+
+impl Display for ParseCharError {
+    ghost shows = { λ _. Some specs.fmt.message };
+
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        let is_empty = self.was_empty();
+        f.pad_message(if is_empty { "cannot parse char from empty string" } else { "too many characters in string" })
+    }
+}

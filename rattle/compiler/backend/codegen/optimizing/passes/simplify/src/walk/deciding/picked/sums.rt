@@ -1,436 +1,460 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A choice between two sums with one term in common is that term plus a choice. A sum that a loop
-//! carries then waits for one addition in each turn, and a count takes the flag of its test. The
-//! same holds of `^` and `|`.
+//! How far from 0 a signed word may lie, by the lines that made it and the tests that it passed.
 
-ghost { from Rattle.mid.types use Inst };
-ghost { from Rattle.shallow.specs.Levels use Descends };
-ghost { from Rattle.simplify.specs.Rules.Sums use AddedTo, Gathers, SharedBy, reading };
-ghost { from Rattle.simplify.specs.Walk.Conditions use LiveTest, Selecting };
-ghost { from Rattle.simplify.specs.Walk.Told use Live, Valued, WalkOk, inst_word, out_of };
-ghost { from Rattle.simplify.specs.Walk.Values use InTable };
-ghost { from Rattle.simplify.types use walk-state-Dest as Dest };
+mod shrunk;
+pub mod tests;
+
+ghost { from Rattle.machine.specs.Sizes use width };
+ghost { from Rattle.mid.specs.Meaning use Regs, operand };
+ghost { from Rattle.mid.types use BinOp };
+ghost { from Rattle.simplify.specs.Rules.Gaps use AskedIn };
+ghost {
+  from Rattle.simplify.specs.Rules.Reach use
+    Combined, Covers, Fitting, Lies, Low, Near, OfRange, Ring, Where, reach_levels, reaching
+};
+ghost { from Rattle.simplify.specs.Walk.Told use Live };
+ghost { from Rattle.stack.specs.Machine use lifted };
+ghost { from Rattle.support.specs.Support use width_of };
+ghost { from Rattle.walk_rules.specs.Lemmas.Signs use half };
+ghost { from Rattle.walk_rules.specs.Words use at };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from RattleLemmas.Words use truncate as cut };
 
-use crate::link::Link;
-use crate::ssa::roles::{Role, Roles};
-use crate::walk::arith;
-use crate::walk::arith::selects;
-use crate::walk::deciding::picked::pick;
-use crate::walk::state::{Dest, Stage, Walk};
-use crate::walk::tables::values::{Values, class, def};
-use ids::{Class, Label};
+use crate::values::known;
+use crate::values::known::Truth;
+use crate::walk::deciding::conditions::recorded_int;
+use crate::walk::deciding::gaps::Question;
+use crate::walk::tables::values::def;
 use machine::{Size, Width};
-use mid::{Addr, BLOCKS, Base, BinOp, Cond, Func, INSTS, Index, Inst, Operand, REGS, Reg, Test};
-use mid_func::operand::{imm, is_imm, reg, same, same_pair};
-use shallow::{Descent, FixedStack, Nested};
+use mid::{BinOp, Cond, Inst, Operand, Test};
+use mid_func::operand::{imm, reg};
+use shallow::{FixedStack, Nested, run};
 use stack::Step;
 use support::word;
 
-/// The choice is between `op` of `from` and `yes`, and of `from` and `no`.
+/// The low bits of a word, as a signed number, are from `-below` to `above`.
 #[derive(Clone, Copy)]
-pub struct Shared {
-    pub op: BinOp,
-    pub s: Size,
-    pub from: Operand,
-    pub yes: Operand,
-    pub no: Operand,
+pub struct Reach {
+    pub below: u64,
+    pub above: u64,
 }
 
-const NOTHING: Operand = Operand::Imm { bits: 0 };
-
-/// The instruction that wrote the operand. Unlike `def`, it asks nothing of the operand and
-/// promises nothing, which is enough for a search.
-fn writer(out: &Func, v: &Values, a: Operand) -> Inst {
-    if let Operand::Reg { reg } = a {
-        if let Link::Row { row } = v.writer[reg.id as usize % REGS] {
-            return out.insts[row as usize % INSTS];
-        }
-    }
-    Inst::Nop
+/// The greatest signed number of the width.
+pub fn most(w: Width) -> u64
+    ensures { result + 1 ≡ half (width w) }
+{
+    word::mask(w) / 2
 }
 
-fn sides(test: Test) -> (Operand, Operand) {
-    match test {
-        Test::Int { lhs, rhs, .. } => (lhs, rhs),
-        Test::Float { lhs, rhs, .. } => (reg(lhs), reg(rhs)),
+/// All the numbers of the width.
+fn whole(w: Width) -> Reach
+    ensures { Fitting w result × ((x : ℕ) → Near w x result) }
+{
+    let above = most(w);
+    Reach {
+        below: above + 1,
+        above,
     }
 }
 
-fn parts(addr: Addr) -> (Operand, Operand) {
-    let base = match addr.base {
-        Base::Reg { reg: r } => reg(r),
-        Base::Area => NOTHING,
-    };
-    match addr.index {
-        Index::Scaled { reg: r, .. } => (base, reg(r)),
-        Index::None => (base, NOTHING),
+/// What a shift to the right that keeps the sign leaves.
+fn shifted(s: Size, count: u64) -> Reach
+    ensures { (x : ℕ) → Near (width_of s) (at s BinOp.Sar x count) result }
+{
+    let w = word::width_of(s);
+    let above = most(w) >> (word::low(w, count) % word::bits(w) as u64);
+    Reach {
+        below: above + 1,
+        above,
     }
 }
 
-/// What an instruction on words waits for.
-fn inputs(inst: Inst) -> [Operand; 4] {
-    match inst {
-        Inst::Bin { lhs, rhs, .. } => [lhs, rhs, NOTHING, NOTHING],
-        Inst::Un { src, .. }
-        | Inst::Zext { src, .. }
-        | Inst::Sext { src, .. }
-        | Inst::AssumeFits { src, .. } => [reg(src), NOTHING, NOTHING, NOTHING],
-        Inst::Set { test, .. } => {
-            let (lhs, rhs) = sides(test);
-            [lhs, rhs, NOTHING, NOTHING]
-        }
-        Inst::Select { test, yes, no, .. } => {
-            let (lhs, rhs) = sides(test);
-            [lhs, rhs, yes, no]
-        }
-        Inst::Load { addr, .. } | Inst::Lea { addr, .. } => {
-            let (base, index) = parts(addr);
-            [base, index, NOTHING, NOTHING]
-        }
-        _ => [NOTHING; 4],
-    }
-}
-
-/// How many instructions are looked through for what a value waits for.
-const MAX_DEPTH: u32 = 5;
-
-const FRAMES: usize = MAX_DEPTH as usize;
-
-/// The operands from `next` on, and how many instructions to look through.
-#[derive(Clone, Copy)]
-struct Read {
-    operands: [Operand; 4],
-    next: usize,
-    depth: u32,
-}
-
-/// The search for an operand that is computed from `x`.
-#[derive(Clone, Copy)]
-struct Follows<'a> {
-    out: &'a Func,
-    v: &'a Values,
-    x: Operand,
-}
-
-impl Follows<'_> {
-    fn look(&self, read: Read) -> Step<Read, Read, bool>
-        ensures { Descends reading read.depth (reading.calls read) result }
+impl Reach {
+    pub fn fits(self, w: Width) -> bool
+        ensures { T result → Fitting w self }
     {
-        for k in read.next..4 {
-            let a = read.operands[k];
-            if same(a, self.x) {
-                return Step::Done(true);
-            }
-            if read.depth > 0 && !is_imm(a) {
-                let below = Read {
-                    operands: inputs(writer(self.out, self.v, a)),
-                    next: 0,
-                    depth: read.depth - 1,
-                };
-                return Step::Call(
-                    below,
-                    Read {
-                        next: k + 1,
-                        ..read
-                    },
-                );
-            }
+        let top = most(w);
+        self.above <= top && self.below <= top + 1
+    }
+
+    fn meet(self, w: Width, other: Reach) -> Reach
+        ensures {
+            (Fitting w self → Fitting w result)
+            × ((x : ℕ) → Near w x self → Near w x other → Near w x result)
         }
-        Step::Done(false)
-    }
-}
-
-impl Nested<Read> for Follows<'_> {
-    type Frame = Read;
-
-    type Value = bool;
-
-    ghost levels = { reading };
-
-    fn start(&mut self, task: Read) -> Step<Read, Read, bool> {
-        self.look(task)
-    }
-
-    fn resume(&mut self, frame: Read, value: bool) -> Step<Read, Read, bool> {
-        if value {
-            return Step::Done(true);
+    {
+        Reach {
+            below: self.below.min(other.below),
+            above: self.above.min(other.above),
         }
-        self.look(frame)
     }
 }
 
-/// Whether one of the operands is computed from `x`.
-fn any_follows(out: &Func, v: &Values, operands: [Operand; 4], x: Operand) -> bool {
-    let read = Read {
-        operands,
-        next: 0,
-        depth: MAX_DEPTH,
-    };
-    shallow::run(
-        &mut Follows { out, v, x },
-        read,
-        FixedStack::<_, FRAMES>::new(),
-    )
-}
-
-fn block_of(roles: &Roles, phi: Reg) -> Option<Label> {
-    match roles.of[phi.id as usize % REGS] {
-        Role::Phi { block, .. } => Some(block),
-        Role::Value => None,
+/// The sum of the parts on each side of 0, if it fits.
+fn summed(w: Width, a: Reach, below: u64, above: u64) -> Option<Reach>
+    ensures {
+        IfSome result λ r. Fitting w r × (r.below ≡ a.below + below) × (r.above ≡ a.above + above)
     }
-}
-
-/// Whether the register is a phi at the head of a loop round this block.
-pub fn is_round(w: &Walk, phi: Reg) -> bool
-    requires { WalkOk w.now }
 {
-    let Some(block) = block_of(w.roles, phi) else {
-        return false;
-    };
-    let loops = &w.analyses.loops;
-    loops.is_head[block.id as usize % BLOCKS] && loops.contains(&w.analyses.graph, block, w.block)
-}
-
-/// How many operations may stand between a loop's phi and the choice.
-const MAX_SUMS: u32 = 3;
-
-const ROOM: usize = MAX_SUMS as usize + 1;
-
-/// The value at the head of a loop round this block to which sums added to give `x`. With `mixes`,
-/// any operation on two words counts.
-fn carried(w: &Walk, x: Operand, mixes: bool) -> Option<Operand>
-    requires { WalkOk w.now }
-{
-    let mut terms = Descent::<_, ROOM>::new(x, MAX_SUMS);
-    while let Some((term, depth)) = terms.next() {
-        match writer(w.out, &w.t.values, term) {
-            Inst::Move {
-                src: Operand::Reg { reg: phi },
-                ..
-            } if is_round(w, phi) => return Some(term),
-            Inst::Bin { op, lhs, rhs, .. } if depth > 0 && (mixes || op == BinOp::Add) => {
-                terms.enter_both(lhs, rhs)
-            }
-            _ => {}
-        }
+    let top = most(w);
+    if below > top + 1 || a.below > top + 1 - below || above > top || a.above > top - above {
+        return None;
     }
-    None
+    Some(Reach {
+        below: a.below + below,
+        above: a.above + above,
+    })
 }
 
-/// Whether the term is 0 where a value is 0 and else that value, which needs no choice.
-fn is_plain(test: Test, x: Shared) -> bool {
+/// Factors up to this have a product that fits a word.
+const MAX_FACTOR: u64 = 1 << 31;
+
+fn multiplied(w: Width, a: Reach, b: Reach) -> Option<Reach>
+    ensures { IfSome result λ r. Fitting w r × Covers BinOp.Mul a b r }
+{
+    if a.below > MAX_FACTOR
+        || a.above > MAX_FACTOR
+        || b.below > MAX_FACTOR
+        || b.above > MAX_FACTOR
+    {
+        return None;
+    }
+    let product = Reach {
+        below: (a.below * b.above).max(a.above * b.below),
+        above: (a.above * b.above).max(a.below * b.below),
+    };
+    if product.fits(w) { Some(product) } else { None }
+}
+
+/// What the result of the operation reaches, if it does not overflow.
+pub fn exactly(op: BinOp, w: Width, a: Reach, b: Reach) -> Option<Reach>
+    ensures { IfSome result λ r. Fitting w r × Covers op a b r }
+{
+    match op {
+        BinOp::Add => summed(w, a, b.below, b.above),
+        BinOp::Sub => summed(w, a, b.above, b.below),
+        BinOp::Mul => multiplied(w, a, b),
+        _ => None,
+    }
+}
+
+pub const SLOTS: usize = 1024;
+
+/// The other side of the last signed test that was noted of a register. It is a hint: the value
+/// table has the outcome. A hint left by another walk finds none, since each recorded outcome is
+/// noted in the walk that records it.
+#[derive(Drop)]
+pub struct Hints {
+    pub upper: [Operand; SLOTS],
+    pub lower: [Operand; SLOTS],
+}
+
+/// Notes a canonical test whose outcome has been recorded.
+pub fn note(hints: &mut Hints, test: Test) {
     let Test::Int {
-        cond,
+        cond: Cond::Slt,
         lhs,
-        rhs: Operand::Imm { bits: 0 },
+        rhs,
         ..
     } = test
     else {
-        return false;
+        return;
     };
-    match cond {
-        Cond::Eq => same(x.yes, imm(0)) && same(x.no, lhs),
-        Cond::Ne => same(x.no, imm(0)) && same(x.yes, lhs),
-        _ => false,
+    if let Operand::Reg { reg } = lhs {
+        hints.upper[reg.id as usize % SLOTS] = rhs;
+    }
+    if let Operand::Reg { reg } = rhs {
+        hints.lower[reg.id as usize % SLOTS] = lhs;
     }
 }
 
-/// How many rows are read for a second choice.
-const MAX_ROWS: u32 = 64;
+/// What the unsigned numbers from `lo` to `hi` reach.
+fn of_range(w: Width, lo: u64, hi: u64) -> Reach
+    requires { Low w hi }
+    ensures { Fitting w result × OfRange w lo hi result }
+{
+    let top = most(w);
+    if hi <= top {
+        return Reach {
+            below: 0,
+            above: hi,
+        };
+    }
+    if lo > top && lo <= hi {
+        return Reach {
+            below: word::mask(w) - lo + 1,
+            above: 0,
+        };
+    }
+    whole(w)
+}
 
-/// Whether a select of the block has `x` on a side, as where a count takes two tests.
-fn is_picked_again(f: &Func, b: Label, x: Reg) -> bool {
-    let insts = f.blocks[b.id as usize % BLOCKS].insts;
-    for k in 0..insts.len.min(MAX_ROWS) {
-        let row = insts.first as usize % INSTS + k as usize;
-        if let Inst::Select { yes, no, .. } = f.insts[row % INSTS] {
-            if same(yes, reg(x)) || same(no, reg(x)) {
-                return true;
+/// What the other side of a test reaches. Only a number is read, since a register of an earlier
+/// test may be out of scope.
+fn of_bound(w: Width, bound: Operand) -> Reach
+    ensures { Fitting w result × ((ρ : Regs) → Near w (operand ρ bound) result) }
+{
+    let Operand::Imm { bits } = bound else {
+        return whole(w);
+    };
+    let n = word::low(w, bits);
+    of_range(w, n, n)
+}
+
+/// By the outcome of `x < y`.
+fn under(q: &Question, w: Width, x: Operand, y: Operand) -> Reach
+    requires { AskedIn q.now }
+    ensures { Lies q.now w x result }
+{
+    let (all, bound) = (whole(w), of_bound(w, y));
+    match recorded_int(&q.t.table, q.dom, q.at, Cond::Slt, w, x, y) {
+        Truth::Holds => Reach {
+            below: all.below,
+            above: bound.above.saturating_sub(1),
+        },
+        Truth::Fails => Reach {
+            below: bound.below,
+            above: all.above,
+        },
+        Truth::Unknown => all,
+    }
+}
+
+/// By the outcome of `y < x`.
+fn over(q: &Question, w: Width, x: Operand, y: Operand) -> Reach
+    requires { AskedIn q.now }
+    ensures { Lies q.now w x result }
+{
+    let (all, bound) = (whole(w), of_bound(w, y));
+    match recorded_int(&q.t.table, q.dom, q.at, Cond::Slt, w, y, x) {
+        Truth::Holds => Reach {
+            below: bound.below.saturating_sub(1),
+            above: all.above,
+        },
+        Truth::Fails => Reach {
+            below: all.below,
+            above: bound.above,
+        },
+        Truth::Unknown => all,
+    }
+}
+
+/// What is known of the word without looking at its writer.
+fn as_it_stands(q: &Question, w: Width, x: Operand) -> Reach
+    requires { AskedIn q.now × Live q.now.out.now x }
+    ensures { Fitting w result × Lies q.now w x result }
+{
+    let k = known::low(w, q.t.values.known_of(x));
+    let ranged = of_range(w, k.lo, k.hi);
+    let Operand::Reg { reg } = x else {
+        return ranged;
+    };
+    let slot = reg.id as usize % SLOTS;
+    let upper = under(q, w, x, q.t.signed.upper[slot]);
+    let lower = over(q, w, x, q.t.signed.lower[slot]);
+    let met = ranged.meet(w, upper).meet(w, lower);
+    if met.below == 0 || met.above == most(w) {
+        return met;
+    }
+    // A test against a greater number takes the hint of the test against 0.
+    met.meet(w, under(q, w, x, imm(0)))
+}
+
+/// The most that the low bits are, if tests show that they have no sign.
+pub fn unsigned_most(q: &Question, w: Width, x: Operand) -> Option<u64>
+    requires { AskedIn q.now × Live q.now.out.now x }
+    ensures {
+        IfSome result
+          λ top. (top < half (width w)) × Where q.now x λ ρ. cut (width w) (operand ρ x) ≤ top
+    }
+{
+    let r = as_it_stands(q, w, x);
+    if r.below == 0 { Some(r.above) } else { None }
+}
+
+fn by_shift(q: &Question, w: Width, x: Operand) -> Reach
+    requires { AskedIn q.now × Live q.now.out.now x }
+    ensures { Lies q.now w x result }
+{
+    let Inst::Bin { op, s, rhs, .. } = def(q.out, &q.t.values, x) else {
+        return whole(w);
+    };
+    let Operand::Imm { bits } = rhs else {
+        return whole(w);
+    };
+    if op != BinOp::Sar || word::width_of(s) != w {
+        return whole(w);
+    }
+    shifted(s, bits)
+}
+
+/// How many lines a question looks through.
+const MAX_DEPTH: u32 = 6;
+
+const LEVELS: usize = MAX_DEPTH as usize;
+
+#[derive(Clone, Copy)]
+struct Ask {
+    w: Width,
+    x: Operand,
+    depth: u32,
+}
+
+/// How a word is made of two others.
+#[derive(Clone, Copy)]
+enum How {
+    Bin { op: BinOp },
+    Either,
+}
+
+#[derive(Clone, Copy)]
+enum Awaited {
+    /// What the word extends, or shifts toward 0.
+    Extended,
+    /// What the word is a part of.
+    Divided { by: u64 },
+    First { how: How, second: Operand },
+    Second { how: How, first: Reach },
+}
+
+#[derive(Clone, Copy)]
+struct Waiting {
+    ask: Ask,
+    known: Reach,
+    on: Awaited,
+}
+
+type Next = Step<Ask, Waiting, Reach>;
+
+pub fn is_ring(op: BinOp) -> bool
+    ensures { T result → Ring op }
+{
+    matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul)
+}
+
+fn combined(how: How, w: Width, a: Reach, b: Reach) -> Reach
+    ensures { Combined how w a b result }
+{
+    let How::Bin { op } = how else {
+        return Reach {
+            below: a.below.max(b.below),
+            above: a.above.max(b.above),
+        };
+    };
+    match exactly(op, w, a, b) {
+        Some(r) => r,
+        None => whole(w),
+    }
+}
+
+impl<'a, 'b, 'c> Nested<Ask> for Question<'a, 'b, 'c> {
+    type Frame = Waiting;
+
+    type Value = Reach;
+
+    ghost contract = { lifted reaching };
+
+    ghost levels = { reach_levels };
+
+    fn start(&mut self, ask: Ask) -> Next {
+        let w = ask.w;
+        let known = as_it_stands(self, w, ask.x);
+        if ask.depth == 0 {
+            return Step::Done(known);
+        }
+        let depth = ask.depth - 1;
+        let bits = word::bits(w);
+        if let Some(part) = shrunk::shrunk(self, ask.x) {
+            let (w, x, by) = (word::width_of(part.s), part.of, part.by);
+            if bits <= word::bits(w) {
+                let on = Awaited::Divided { by };
+                return Step::Call(Ask { w, x, depth }, Waiting { ask, known, on });
+            }
+        }
+        if let Some(part) = shrunk::raised(self, ask.x) {
+            if bits <= word::bits(word::width_of(part.s)) {
+                let (how, second) = (How::Bin { op: BinOp::Mul }, imm(part.by));
+                let on = Awaited::First { how, second };
+                let x = part.of;
+                return Step::Call(Ask { w, x, depth }, Waiting { ask, known, on });
+            }
+        }
+        match def(self.out, &self.t.values, ask.x) {
+            Inst::Bin {
+                op,
+                s,
+                lhs,
+                rhs,
+                ..
+            } if is_ring(op) && bits <= word::bits(word::width_of(s)) => {
+                let how = How::Bin { op };
+                let on = Awaited::First { how, second: rhs };
+                Step::Call(Ask { w, x: lhs, depth }, Waiting { ask, known, on })
+            }
+            Inst::Bin { op, s, lhs: x, .. } if op == BinOp::Sar && word::width_of(s) == w => {
+                let known = known.meet(w, by_shift(self, w, ask.x));
+                let on = Awaited::Extended;
+                Step::Call(Ask { w, x, depth }, Waiting { ask, known, on })
+            }
+            Inst::Select { yes, no, .. } => {
+                let how = How::Either;
+                let on = Awaited::First { how, second: no };
+                Step::Call(Ask { w, x: yes, depth }, Waiting { ask, known, on })
+            }
+            Inst::Sext { from, to, src, .. }
+                if word::bits(from) < bits && bits <= word::bits(word::width_of(to)) => {
+                let (w, x, on) = (from, reg(src), Awaited::Extended);
+                Step::Call(Ask { w, x, depth }, Waiting { ask, known, on })
+            }
+            Inst::Zext { from, src, .. } if bits <= word::bits(from) => {
+                let (x, on) = (reg(src), Awaited::Extended);
+                Step::Call(Ask { w, x, depth }, Waiting { ask, known, on })
+            }
+            _ => Step::Done(known.meet(w, shrunk::by_rest(self, w, ask.x))),
+        }
+    }
+
+    fn resume(&mut self, waiting: Waiting, found: Reach) -> Next {
+        let (ask, known) = (waiting.ask, waiting.known);
+        let w = ask.w;
+        match waiting.on {
+            Awaited::Extended => Step::Done(known.meet(w, found)),
+            Awaited::Divided { by } => {
+                let part = shrunk::divided(found, by);
+                if !part.fits(w) {
+                    return Step::Done(known);
+                }
+                Step::Done(known.meet(w, part))
+            }
+            Awaited::First { how, second: x } => {
+                let depth = ask.depth - 1;
+                let on = Awaited::Second { how, first: found };
+                Step::Call(Ask { w, x, depth }, Waiting { ask, known, on })
+            }
+            Awaited::Second { how, first } => {
+                Step::Done(known.meet(w, combined(how, w, first, found)))
             }
         }
     }
-    false
 }
 
-/// Whether the sum pays. Where the test or a term waits for what the loop carries, the choice
-/// between the finished sums leaves the shorter chain.
-fn pays(w: &Walk, dst: Reg, test: Test, x: Shared) -> bool
-    requires { WalkOk w.now }
+pub fn reach(q: &Question, w: Width, x: Operand) -> Reach
+    requires { AskedIn q.now × Live q.now.out.now x }
+    ensures { Fitting w result × Lies q.now w x result }
 {
-    if is_plain(test, x) {
-        return true;
-    }
-    if is_imm(x.from) || selects::waits_for(w.out, &w.t.values, test, x.from) {
-        return false;
-    }
-    let adds = x.op == BinOp::Add;
-    let counts = adds && same_pair(x.yes, x.no, imm(1), imm(0));
-    let Some(head) = carried(w, x.from, !adds) else {
-        return counts;
+    let mut asked = Question {
+        out: q.out,
+        t: q.t,
+        dom: q.dom,
+        at: q.at,
     };
-    // `vector` takes such a count of 64 bits as it stands, and the last walk knows what the phi fits.
-    if counts {
-        return w.stage == Stage::Last || x.s == Size::S32 || is_picked_again(w.f, w.block, dst);
-    }
-    let (lhs, rhs) = sides(test);
-    let read = [lhs, rhs, x.yes, x.no];
-    !any_follows(w.out, &w.t.values, read, head)
-}
-
-/// What is added to `from` to give `a`.
-fn added(w: &Walk, by: BinOp, s: Size, a: Operand, from: Operand) -> Option<Operand>
-    requires { WalkOk w.now × Live (out_of w.now) a × Gathers by }
-    ensures { AddedTo w.now by s a from result }
-{
-    if same(a, from) {
-        let fits = w.t.values.known_of(a).fits(word::width_of(s));
-        return if fits { Some(imm(0)) } else { None };
-    }
-    let Inst::Bin {
-        op,
-        s: size,
-        lhs,
-        rhs,
-        ..
-    } = def(w.out, &w.t.values, a)
-    else {
-        return None;
-    };
-    if op != by {
-        return None;
-    }
-    if size != s {
-        return None;
-    }
-    if same(lhs, from) {
-        return Some(rhs);
-    }
-    if same(rhs, from) { Some(lhs) } else { None }
-}
-
-/// Whether the side may not fit a narrow type that the common term fits. The choice then stays,
-/// since a later walk may learn that the side fits, and would not learn it of a new sum.
-fn outgrows(v: &Values, from: Operand, side: Operand) -> bool
-    requires { InTable from × InTable side }
-{
-    let (term, sum) = (v.known_of(from), v.known_of(side));
-    (term.fits(Width::W8) && !sum.fits(Width::W8))
-        || (term.fits(Width::W16) && !sum.fits(Width::W16))
-}
-
-fn gathers(op: BinOp) -> bool
-    ensures { T result → Gathers op }
-{
-    match op {
-        BinOp::Add | BinOp::Xor | BinOp::Or => true,
-        _ => false,
-    }
-}
-
-fn shared_as(
-    w: &Walk,
-    dst: Reg,
-    test: Test,
-    op: BinOp,
-    s: Size,
-    from: Operand,
-    a: Operand,
-    b: Operand,
-) -> Option<Shared>
-    requires { WalkOk w.now × Live (out_of w.now) a × Live (out_of w.now) b × Gathers op }
-    ensures { SharedBy w.now a b result }
-{
-    let yes = added(w, op, s, a, from)?;
-    let no = added(w, op, s, b, from)?;
-    if outgrows(&w.t.values, from, a) || outgrows(&w.t.values, from, b) {
-        return None;
-    }
-    let found = Shared {
-        op,
-        s,
-        from,
-        yes,
-        no,
-    };
-    if pays(w, dst, test, found) {
-        Some(found)
-    } else {
-        None
-    }
-}
-
-/// The term of `sum` that both sides have.
-fn shared_with(
-    w: &Walk,
-    dst: Reg,
-    test: Test,
-    sum: Operand,
-    a: Operand,
-    b: Operand,
-) -> Option<Shared>
-    requires { WalkOk w.now × Live (out_of w.now) a × Live (out_of w.now) b }
-    ensures { SharedBy w.now a b result }
-{
-    let Inst::Bin {
-        op,
-        s,
-        lhs,
-        rhs,
-        ..
-    } = writer(w.out, &w.t.values, sum)
-    else {
-        return None;
-    };
-    if !gathers(op) {
-        return None;
-    }
-    match shared_as(w, dst, test, op, s, lhs, a, b) {
-        Some(found) => Some(found),
-        None => shared_as(w, dst, test, op, s, rhs, a, b),
-    }
-}
-
-pub fn common(w: &Walk, dst: Reg, test: Test, a: Operand, b: Operand) -> Option<Shared>
-    requires {
-        WalkOk w.now
-        × (dst.id < (out_of w.now).nregs)
-        × Live (out_of w.now) a
-        × Live (out_of w.now) b
-    }
-    ensures { SharedBy w.now a b result }
-{
-    if class(w.out, dst) != Class::Int {
-        return None;
-    }
-    match shared_with(w, dst, test, a, a, b) {
-        Some(found) => Some(found),
-        None => shared_with(w, dst, test, b, a, b),
-    }
-}
-
-pub fn sum(w: &mut Walk, dst: Reg, test: Test, a: Operand, b: Operand, x: Shared) -> Operand
-    requires {
-        WalkOk w.old
-        × (dst.id < (out_of w.old).nregs)
-        × LiveTest (out_of w.old) test
-        × Live (out_of w.old) a
-        × Live (out_of w.old) b
-        × SharedBy w.old a b (Option.some x)
-    }
-    ensures {
-        Valued w.old w.new
-          (Dest.Reg dst)
-          (Selecting test a b)
-          (inst_word (Inst.Select test dst a b))
-          result
-    }
-{
-    let k = w.t.values.known_of(a).join(w.t.values.known_of(b));
-    let term = pick(w, test, x.yes, x.no);
-    let value = arith::bin(w, Dest::Reg { reg: dst }, x.op, x.s, x.from, term);
-    w.narrow(value, k);
-    value
+    let depth = MAX_DEPTH;
+    run(
+        &mut asked,
+        Ask { w, x, depth },
+        FixedStack::<_, LEVELS>::new(),
+    )
 }

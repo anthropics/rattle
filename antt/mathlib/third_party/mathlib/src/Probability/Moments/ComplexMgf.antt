@@ -1,662 +1,530 @@
 -- Copyright (c) 2025 Rémy Degenne. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
+-- Authors: Rémy Degenne, Etienne Marion
 -- Modified by Anthropic, 2026-12-13
 --
--- # The complex-valued moment-generating function
+-- # Covariance
 --
--- The moment-generating function (mgf) is t ↦ μ[ω ↦ exp (t * X ω)] for real t. It can be extended
--- to a complex function z ↦ μ[ω ↦ exp (z * X ω)] on ℂ, which we call `complex_mgf X μ`. That
--- function is holomorphic on the vertical strip with base the interior of the interval of
--- definition of the mgf. On the vertical line that goes through 0, `complex_mgf X μ` is equal to
--- the characteristic function. This allows us to link properties of the characteristic function and
--- the mgf (mostly deducing properties of the mgf from those of the characteristic function).
+-- We define the covariance of two real-valued random variables.
 --
 -- ## Main definitions
 --
--- * `complex_mgf X μ`: the function z ↦ μ[ω ↦ exp (z * X ω)] on ℂ.
+-- * `covariance`: covariance of two real-valued random variables.
+--   `covariance X Y μ ≡ ∫∂ μ λ ω. (X ω - ∫∂ μ X) * (Y ω - ∫∂ μ Y)`.
 --
--- ## Main results
+-- ## Main statements
 --
--- * `complex_mgf-of_real`: for `x : ℝ`, `complex_mgf X μ x ≡ mgf X μ x`.
---
--- * `HasDerivAt.complex_mgf`: for all `z : ℂ` such that the real part `z.re` belongs to the
---   interior of the interval of definition of the mgf, `complex_mgf X μ` is differentiable at `z`
---   with derivative μ[X * exp (z * X)].
--- * `DifferentiableOn.complex_mgf`: `complex_mgf X μ` is holomorphic on the vertical strip
---   `set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ)`.
--- * `AnalyticOn.complex_mgf`: `complex_mgf X μ` is analytic on the vertical strip
---   `set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ)`.
---
--- * `EqOn.complex_mgf_of_mgf`: if two random variables have the same moment-generating function,
---   then they have the same `complex_mgf` on the vertical strip
---   `set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ)`.
---   Once we know that equal `mgf` implies equal distributions, we will be able to show that
---   the `complex_mgf` are equal everywhere, not only on the strip.
---   This lemma will be used in the proof of the equality of distributions.
---
--- * `Measure.ext_of_complex_mgf-eq`: If the complex moment-generating functions of two random
---   variables `X` and `Y` with respect to the finite measures `μ`, `μ'`, respectively, coincide,
---   then `Measure.map X μ ≡ Measure.map Y μ'`. In other words, complex moment-generating functions
---   separate the distributions of random variables.
+-- * `covariance_self` (in `mathlib.Probability.Moments.Variance`): cov[X, X; μ] = Var[X; μ]
 
-from mathlib.Algebra.Order.Ring.Abs use abs-mul
-from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
-from mathlib.Analysis.Analytic.Basic use AnalyticAt, AnalyticOn, AnalyticOnNhd
-from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
-use mathlib.Analysis.Calculus.Deriv.Basic.EventuallyEq
-use mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt
-use mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt
-from mathlib.Analysis.Calculus.FDeriv.Defs use DifferentiableOn
-from mathlib.Analysis.Calculus.IteratedDeriv.Defs use
-    iterated_deriv, iterated_deriv-succ, iterated_deriv-zero
-use mathlib.Analysis.Complex.Circle.Circle
-use mathlib.Analysis.Fourier.BoundedContinuousFunctionChar.BoundedContinuousFunction
-use mathlib.Analysis.InnerProductSpace.Basic.RcLike
-from mathlib.Analysis.InnerProductSpace.Continuous use continuous-inner
-use mathlib.Analysis.Normed.Algebra.Exponential.NormedSpace
-from mathlib.Analysis.Normed.Ring.Lemmas use
-    NonUnitalSeminormedRing-to_continuous_mul, NonUnitalSeminormedRing-to_is_topological_ring
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real
+use mathlib.Algebra.CharZero.Defs.OfNat
+use mathlib.Algebra.Ring.Defs.NonUnitalNonAssocRing
 use mathlib.Basic.EnnReal.Basic.EnnReal
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.NeZero.NeZero
+from mathlib.Basic.EnnReal.Holder use EnnReal-HolderConjugate-two_two
+use mathlib.Data.Nat.Cast.Order.Basic.Nat
 from mathlib.Instances.Parts.Measure use
-    algebras, basics, cancel_orders, complex_numbers, fields, inner_product_spaces, lattices,
-    linear_maps, measures, naturals, ordered_rings, real_numbers, sets, star_rings
-use mathlib.LinearAlgebra.BilinearMap.LinearMap
-from mathlib.LinearAlgebra.Complex.Module use Module-complex_to_real
-use mathlib.LinearAlgebra.Complex.Module.Module
+    add_groups, basics, extended_reals, finsets, groups, inner_product_spaces, measures, modules,
+    orders
 from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
+use mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable
+from mathlib.MeasureTheory.Function.LpSeminorm.Defs use MemLp
 from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use AeStronglyMeasurable
 use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable
 from mathlib.MeasureTheory.Integral.Bochner.Basic use
-    integral, integral-map, integral_undef, norm-integral-le-integral-norm, ∫∂
-from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap use integral-Complex-of_real
-from mathlib.MeasureTheory.Measure.CharacteristicFunction.Basic use
-    char_fun, ext_of_integral-char-eq
+    integral-add, integral-const, integral-const-mul, integral-eq-zero_of_ae, integral-map,
+    integral-map-equiv, integral-mul-const, integral-sub, integral-zero, integral-zero-measure, ∫∂
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use ◌≃ᵐ◌
 from mathlib.MeasureTheory.Measure.Typeclasses.Finite use IsFiniteMeasure
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure
-use mathlib.MeasureTheory.Measure.Typeclasses.Probability.IsProbabilityMeasure
-use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use IsProbabilityMeasure, prob_real-univ
+use mathlib.Order.Filter.Basic.Eventually
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero, Algebra-id,
-    DivisionRing-to_ring, GroupWithZero-to_div_inv_monoid, IsOrderedRing-to_zero_le_one_class,
-    MulZeroClass-to_mul, Nat-comm_semiring, Nat-star_ring, Ring-to_add_comm_group,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semigroup-to_mul,
-    SemigroupWithZero-to_semigroup, Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid,
-    abs_nonneg, add-le-add, add-mul, add-sub_cancel, half-lt_self_iff, half-pos,
-    is_right_cancel_add_of_add_right_reflect_le, le-abs_self, mul-le-mul_of_nonneg_left,
-    mul-le-mul_of_nonneg_right, mul-zero, mul_assoc, mul_comm, one-mul, pow-one, pow-succ, pow-zero,
-    pow_nonneg, smul-eq-mul, sub-pos, sub-zero, zero-mul, #◌, ∣◌∣
+    AddCommGroup-to_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast, AddZero-to_zero,
+    CommGroupWithZero-to_division_comm_monoid, CommRing-to_non_unital_comm_ring,
+    CommSemiring-to_semiring, Distrib-to_mul, DivInvMonoid-to_monoid,
+    DivisionMonoid-to_div_inv_monoid, Field-to_semifield, Function-has_smul, InvOneClass-to_inv,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_zero_le_one_class, Monoid-to_mul_action,
+    Monoid-to_mul_one_class, MulOne-to_mul, MulZeroOneClass-to_mul_one_class, Nat-ne_zero_succ,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Pi-Function-has_module,
+    Pi-add_comm_group, Pi-add_comm_monoid, Pi-has_mul, Pi-has_neg, Pi-has_sub, Pi-has_zero,
+    Pi-mul_action, Ring-to_semiring, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    Semigroup-to_mul, Semiring-to_add_comm_monoid, SubNegMonoid-to_neg, add-sub-add_right_eq-sub,
+    add_comm, distrib_of_semiring, inv-mul-eq-div, mul-sub, mul-zero, mul_assoc, mul_comm,
+    mul_zero_class_of_semiring, neg-mul, neg-smul, one-mul, one-smul, sub-eq-add-neg, sub-mul,
+    sub-zero, sub_self, zero-mul, ∑∈, #◌, ∑◌
 from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_normed_field, InnerProductSpace-to_normed_space,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra-id,
-    NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_metric_space,
-    NormedRing-to_seminormed_ring, RcLike-inner_product_space, Real-add_comm_group,
-    Real-comm_semiring, Real-densely_normed_field, Real-div_inv_monoid, Real-field,
-    Real-has_nat_cast, Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space,
-    dist-eq-norm, enorm-one, inner, inner_self_ne-zero, innerₗ, innerₛₗ, norm-mul, norm-pow, ℂ, ℝ,
-    ‖◌‖, ↑ℂ◌, ⟪◌，◌⟫_⟨◌⟩
+    DenselyNormedField-to_normed_field, EnnReal-comm_semiring, InnerProductSpace-to_normed_space,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra-to_normed_space,
+    NormedField-to_field, NormedRing-to_seminormed_ring, Real-add_group, Real-comm_ring,
+    Real-has_neg, Real-has_one, Real-has_sub, Real-has_zero, Real-inner_product_space_real,
+    Real-normed_add_comm_group, Real-rc_like, Real-ring, Real-semigroup,
+    SeminormedAddCommGroup-to_eseminormed_add_comm_monoid,
+    SeminormedAddCommGroup-to_pseudo_metric_space, ℝ, ℝ≥0∞
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, enc, fun_ext, fun_ext⁻, in_eq, in_true, min, obtain, obtain₂, refl,
-    subst, suc, sym, zero, ℕ, ∥∥₁_map, ⊤ᵖ, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    EqOn, SemilatticeInf-to_partial_order, Set, id, le_of_lt, le_refl, le_trans, lt-min_iff,
-    lt_of_lt_of_le, ne_of_gt, nonempty_of_inhabited, set_of
-from mathlib.Prelude.Measure use AeMeasurable, MeasurableSpace, Measure, ae_of_all, Measure⟬◌⟭
+    Coded, ap, ap₂, by_em, fun_ext, in_eq, logic, out_eq, refl, sym, ↔-true, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Finset, Fintype, Nat-at_least_two_hadd, Set, classical_eq, ◌∘◌
+from mathlib.Prelude.Measure use AeMeasurable, MeasurableSpace, Measure, ae, ∀ᵐ, Measure⟬◌⟭
 from mathlib.Prelude.Topology use
-    Continuous, EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Prod-topological_space,
-    TopologicalSpace-is_countably_generated_nhds_within, ball, interior, mem-interior_iff_mem-nhds,
-    mem-nhds_iff_exists_Ioo-subset, second_countable_of_proper, ∃ᶠ, 𝓝≠◌
-from mathlib.Probability.IdentDistrib use IdentDistrib
-use mathlib.Probability.IdentDistrib.IdentDistrib
-use mathlib.Probability.Moments as Up
-from mathlib.Probability.Moments.Basic use mgf, mgf-pos, mgf-pos_iff, mgf-zero'
-from mathlib.Probability.Moments.IntegrableExpMul use
-    add-half-inf-sub-mem-Ioo, integrable_exp_set, sub-half-inf-sub-mem-Ioo
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ, Real-is_topological_add_group,
+    Real-is_topological_ring, Real-metric_space
+from mathlib.Probability.Independence.Basic use ◌⟂ᵢ⟨◌⟩◌
+from mathlib.SolverAdapter.Abel use by_abel
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use terms
 from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.Module.PerfectSpace use perfect_space_nontrivially_normed_field
-from mathlib.Topology.ContinuousMap.Bounded.Basic use BoundedContinuousFunction-fun_like-coe
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeMeasurable use
-      aestrongly_measurable
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.AeMeasurable use id
-  pub from mathlib.Probability.Moments.IntegrableExpMul.AeMeasurable use
-      of_mem-interior-integrable_exp_set
-pub mod AnalyticOnNhd where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticOnNhd use analytic_on, «unfold»
-  pub from mathlib.Analysis.Analytic.IsolatedZeros.AnalyticOnNhd use
-      EqOn-of_IsPreconnected_of_Frequently-eq
-mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use Continuous-of_real, Continuous-re
-  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, of_real-exp
-  pub from mathlib.Analysis.Complex.Norm.Complex use abs-re-le-norm, norm_real
-  pub from mathlib.Analysis.Complex.Trigonometric.Complex use norm-exp
-  pub from mathlib.Analysis.SpecialFunctions.Exponential.Complex use exp-eq-exp-ℂ
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I, add-re, mul-re, of_real, of_real-mul, of_real_inj
-  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use re_lm
-mod Continuous where
-  pub from mathlib.Analysis.SpecialFunctions.Exp.Continuous use cexp
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.Continuous use
-      aestrongly_measurable, comp-AeStronglyMeasurable
-  pub from mathlib.Topology.Continuous.Continuous use id'
-mod Convex where
-  pub from mathlib.Analysis.Convex.Basic.Convex use linear_preimage
-  pub from mathlib.Analysis.Convex.PathConnected.Convex use is_preconnected
-  pub from mathlib.Analysis.Convex.Topology.Convex use interior
-  pub from mathlib.Probability.Moments.IntegrableExpMul.Convex use integrable_exp_set
-pub mod DifferentiableOn where
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold
-  pub from mathlib.Analysis.Complex.CauchyIntegral.DifferentiableOn use analytic_on_nhd
-pub mod EqOn where
-  pub from mathlib.Data.Set.Operations.EqOn use fold
-mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use mono, of_forall
-mod Frequently where
-  pub from mathlib.Order.Filter.AtTopBot.CountablyGenerated.Frequently use iff_seq_forall
-  pub from mathlib.Order.Filter.Basic.Frequently use of_forall
-pub mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv, iff_HasFDerivAt
-  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use const-mul
-  pub from mathlib.Analysis.Calculus.ParametricIntegral.HasDerivAt use
-      integral_of_dominated_loc_of_deriv-le
-  pub from mathlib.Analysis.SpecialFunctions.Exponential.HasDerivAt use exp-smul-const
-mod Integrable where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
-      const-enorm, norm_iff, zero-measure
-  pub from mathlib.Probability.Moments.IntegrableExpMul.Integrable use
-      pow-abs-mul-exp-add_of_Integrable-exp-mul, pow-mul-cexp_of_re-mem-interior-integrable_exp_set
-mod IsOpen where
-  pub from mathlib.Topology.Closure.IsOpen use interior
-  pub from mathlib.Topology.Continuous.IsOpen use preimage
-  pub from mathlib.Topology.Neighborhoods.IsOpen use Eventually-mem
-pub mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Map.Measure use map, map-id
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+from mathlib.SolverAdapter.Vectors use vectors
+from mathlib.Topology.UniformSpace.Real use Real-complete_space
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-insert, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-empty
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use sum_apply
+  pub from mathlib.Data.Finset.Insert.Finset use induction, mem-insert
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+pub mod IndepFun where
+  pub from mathlib.Probability.Independence.Basic.IndepFun use prod₀
+  pub from mathlib.Probability.Independence.Integration.IndepFun use integral-mul-eq-mul-integral
+mod Measure where
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
+  pub from mathlib.MeasureTheory.Measure.Prod.Measure use prod
+mod MemLp where
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.MemLp use Integrable-mul, integrable
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Basic.MemLp use const, neg
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.MemLp use
+      aemeasurable, aestrongly_measurable
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.Prod.MemLp use comp-fst, comp-snd
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.SMul.MemLp use const-mul, mul-const
+  pub from mathlib.MeasureTheory.Function.LpSeminorm.TriangleInequality.MemLp use finset_sum', sub
+  pub from mathlib.Probability.Independence.Integrable.MemLp use IsProbabilityMeasure-of_IndepFun
 
-mod Real where
-  pub from mathlib.Analysis.Complex.Circle.Real use prob_char-ne-one
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-Monotone, exp-zero
-  pub from mathlib.Analysis.Normed.Group.Real.Real use norm-eq-abs
-  unfoldable pub from mathlib.Analysis.Complex.Circle.Real use prob_char
+-- The covariance of two real-valued random variables defined as
+-- the integral of (X - 𝔼[X])(Y - 𝔼[Y]).
+unfoldable pub covariance {ℓ} :
+    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {mΩ : MeasurableSpace Ω₀} (X Y : Ω₀ → ℝ) (μ : Measure⟬ mΩ ⟭) → ℝ
+covariance X Y μ = ∫∂ μ λ ω. (X ω - ∫∂ μ X) * (Y ω - ∫∂ μ Y)
 
-  pub mod Continuous where
-    pub from mathlib.Analysis.Complex.Circle.Real.Continuous use prob_char
+mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ where
+  pub covariance-eq-sub :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃pmμ : IsProbabilityMeasure μ⦄ (hX : MemLp X (# 2) μ)
+      (hY : MemLp Y (# 2) μ)
+      → covariance X Y μ ≡ ∫∂ μ (λ x. (X * Y) x) - ∫∂ μ X * ∫∂ μ Y
+  unfolding covariance
+  covariance-eq-sub {X} {Y} {μ} hX hY =
+      let a = ∫∂ μ X in
+      let b = ∫∂ μ Y in
+      let o = Nat.one-le-of_nat {n = 2} in
+      let p = MemLp.Integrable-mul hX hY in
+      let q = MemLp.integrable o (MemLp.mul-const hX b) in
+      let r = MemLp.integrable o (MemLp.const-mul hY a) in
+      let c = Integrable.const {μ = μ} (a * b) in
+      simp (sub-mul {α = ℝ} _) (
+        simp (mul-sub {α = ℝ} _) (
+          rw (integral-sub (Integrable.sub p q) (Integrable.sub r c), integral-sub p q,
+              integral-sub r c, integral-mul-const {μ = μ} b X,
+              integral-mul-const {μ = μ} b λ (_ : Ω₀). a, integral-const-mul {μ = μ} a Y,
+              integral-const {μ = μ} a, prob_real-univ)
+            (by_ring (reify terms) tt)))
 
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
+  pub covariance-zero_left : {Y : Ω₀ → ℝ} {μ : Measure Ω₀} → covariance 𝟘 Y μ ≡ 𝟘
+  unfolding covariance
+  covariance-zero_left {Y} {μ} =
+      ap (∫∂ μ) (
+        fun_ext λ ω.
+          ap (λ c. (𝟘 - c) * (Y ω - ∫∂ μ Y)) (integral-zero Ω₀ ℝ)
+          ∙ ap (◌* (Y ω - ∫∂ μ Y)) (sub_self 𝟘)
+          ∙ zero-mul _)
+      ∙ integral-zero Ω₀ ℝ
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+  pub covariance-zero_right : {X : Ω₀ → ℝ} {μ : Measure Ω₀} → covariance X 𝟘 μ ≡ 𝟘
+  unfolding covariance
+  covariance-zero_right {μ} =
+      ap (∫∂ μ) (fun_ext λ ω. rw (integral-zero Ω₀ ℝ, sub-zero (𝟘 {α = Ω₀ → ℝ} ω)) (mul-zero _))
+      ∙ integral-zero Ω₀ ℝ
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  pub covariance-zero-measure : {X Y : Ω₀ → ℝ} → covariance {mΩ = mΩ} X Y 𝟘 ≡ 𝟘
+  unfolding covariance
+  covariance-zero-measure = integral-zero-measure _
 
-mod Tendsto where
-  pub from mathlib.Analysis.Complex.Basic.Tendsto use of_real_iff
-  pub from mathlib.Topology.NhdsWithin.Tendsto use nhds_within_iff
+  pub covariance_comm : (X Y : Ω₀ → ℝ) {μ : Measure Ω₀} → covariance X Y μ ≡ covariance Y X μ
+  unfolding covariance
+  covariance_comm X Y {μ} = ap (∫∂ μ) (fun_ext λ ω. mul_comm _ _)
 
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
-  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
+  pub covariance-const_left : {Y : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃pmμ : IsProbabilityMeasure μ⦄ (c : ℝ)
+      → covariance (λ _. c) Y μ ≡ 𝟘
+  unfolding covariance
+  covariance-const_left {μ} c =
+      ap (∫∂ μ) (
+        fun_ext λ ω.
+          rw (integral-const c, prob_real-univ, one-smul ℝ c,
+              sub_self {G = mathlib.Base.Real.Cut.Real})
+            (zero-mul _))
+      ∙ integral-zero Ω₀ ℝ
 
--- Complex extension of the moment-generating function.
-unfoldable pub complex_mgf {ℓ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ {m : MeasurableSpace Ω₀} (X : Ω₀ → ℝ) (μ : Measure⟬ m ⟭) (z : ℂ)
-    → ℂ
-complex_mgf X μ z = ∫∂ μ λ ω. Complex.exp (z * ↑ℂ (X ω))
+  pub covariance-const_right : {X : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃pmμ : IsProbabilityMeasure μ⦄ (c : ℝ)
+      → covariance X (λ _. c) μ ≡ 𝟘
+  unfolding covariance
+  covariance-const_right {μ} c =
+      rw (integral-const {α = Ω₀} {E = ℝ} {μ = μ} c, prob_real-univ {α = Ω₀} {μ = μ}, one-mul c,
+          sub_self c)
+        (ap (∫∂ μ) (fun_ext λ ω. mul-zero _) ∙ integral-zero Ω₀ ℝ)
 
-mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ}
-    {μ : Measure Ω₀} where
-  pub complex_mgf_undef :
-      {z : ℂ} (hX : AeMeasurable X μ) (h : ¬ Integrable (λ ω. Real.exp (z.re * X ω)) μ)
-      → complex_mgf X μ z ≡ 𝟘
-  unfolding complex_mgf
-  complex_mgf_undef {z} hX h = integral_undef λ hi.
-      let e : (λ a. ‖ Complex.exp (z * ↑ℂ (X a)) ‖) ≡ (λ ω. Real.exp (z.re * X ω)) = fun_ext λ a.
-        rw (Complex.norm-exp (z * ↑ℂ (X a)), Complex.mul-re z (↑ℂ (X a)), mul-zero z.im,
-          sub-zero (z.re * X a)) in
-      h (
-        rw e at (
-          (Integrable.norm_iff (
-              Continuous.comp-AeStronglyMeasurable (Continuous.cexp Continuous.id') (
-                AeStronglyMeasurable.const-mul
-                  (Continuous.comp-AeStronglyMeasurable Complex.Continuous-of_real
-                    (AeMeasurable.aestrongly_measurable hX))
-                  z))).1
-            hi))
+  pub covariance-add-const_left :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃pmμ : IsProbabilityMeasure μ⦄ (hX : Integrable X μ) (c : ℝ)
+      → covariance (λ ω. X ω + c) Y μ ≡ covariance X Y μ
+  unfolding covariance
+  covariance-add-const_left {X} {Y} {μ} hX c =
+      rw (integral-add hX (Integrable.const c), integral-const {α = Ω₀} {E = ℝ} {μ = μ} c,
+          prob_real-univ {α = Ω₀} {μ = μ}, one-mul c)
+        (ap (∫∂ μ) (fun_ext λ ω. ap (◌* (Y ω - ∫∂ μ Y)) (add-sub-add_right_eq-sub (X ω) _ c)))
 
-  pub complex_mgf-id-map :
-      (hX : AeMeasurable X μ) → complex_mgf id (Measure.map X μ) ≡ complex_mgf X μ
-  unfolding complex_mgf
-  complex_mgf-id-map hX = fun_ext λ t. integral-map hX (
-      Continuous.comp-AeStronglyMeasurable (Continuous.cexp Continuous.id') (
-        AeStronglyMeasurable.const-mul
-          (Continuous.comp-AeStronglyMeasurable Complex.Continuous-of_real AeStronglyMeasurable.id)
-          t))
+  pub covariance-const-add_left :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃pmμ : IsProbabilityMeasure μ⦄ (hX : Integrable X μ) (c : ℝ)
+      → covariance (λ ω. c + X ω) Y μ ≡ covariance X Y μ
+  covariance-const-add_left {X} {Y} {μ} hX c =
+      ap (λ f. covariance f Y μ) (fun_ext λ ω. add_comm c (X ω)) ∙ covariance-add-const_left hX c
 
-mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ where
-  pub complex_mgf_congr_IdentDistrib {κ} :
-      {Ω' : Type κ} ⦃cΩ' : Coded Ω'⦄ ⦃mΩ' : MeasurableSpace Ω'⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀}
-      {μ' : Measure Ω'} {Y : Ω' → ℝ} (h : IdentDistrib X Y μ μ')
-      → complex_mgf X μ ≡ complex_mgf Y μ'
-  complex_mgf_congr_IdentDistrib h = rw (← complex_mgf-id-map (IdentDistrib.AeMeasurable-fst h),
-      ← complex_mgf-id-map (IdentDistrib.AeMeasurable-snd h), IdentDistrib.map-eq h)
+  pub covariance-add-const_right :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃pmμ : IsProbabilityMeasure μ⦄ (hY : Integrable Y μ) (c : ℝ)
+      → covariance X (λ ω. Y ω + c) μ ≡ covariance X Y μ
+  covariance-add-const_right {X} {Y} hY c =
+      covariance_comm X _ ∙ covariance-add-const_left hY c ∙ covariance_comm Y X
 
-  mod _ {X : Ω₀ → ℝ} {μ : Measure Ω₀} where
-    pub norm-complex_mgf-le-mgf : {z : ℂ} → ‖ complex_mgf X μ z ‖ ≤ mgf X μ z.re
-    unfolding complex_mgf mgf
-    norm-complex_mgf-le-mgf {z} =
-        subst (λ r. ‖ ∫∂ μ (λ ω. Complex.exp (z * ↑ℂ (X ω))) ‖ ≤ r)
-          (ap (integral μ) (
-            fun_ext λ ω.
-              Complex.norm-exp (z * ↑ℂ (X ω))
-              ∙ ap Real.exp (
-                  Complex.mul-re z (↑ℂ (X ω))
-                  ∙ ap (◌-◌ (z.re * X ω)) (mul-zero z.im)
-                  ∙ sub-zero (z.re * X ω))))
-          (norm-integral-le-integral-norm λ ω. Complex.exp (z * ↑ℂ (X ω)))
+  pub covariance-const-add_right :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃pmμ : IsProbabilityMeasure μ⦄ (hY : Integrable Y μ) (c : ℝ)
+      → covariance X (λ ω. c + Y ω) μ ≡ covariance X Y μ
+  covariance-const-add_right {X} {Y} {μ} hY c =
+      ap (λ f. covariance X f μ) (fun_ext λ ω. add_comm c (Y ω)) ∙ covariance-add-const_right hY c
 
-    pub complex_mgf-of_real : (x : ℝ) → complex_mgf X μ (↑ℂ x) ≡ ↑ℂ (mgf X μ x)
-    unfolding complex_mgf mgf
-    complex_mgf-of_real x =
-        sym (
-          ap (integral μ) (
-            fun_ext
-              λ ω. Complex.of_real-exp (x * X ω) ∙ ap Complex.exp (Complex.of_real-mul x (X ω))))
-        ∙ integral-Complex-of_real
-
-    pub re-complex_mgf-of_real : (x : ℝ) → (complex_mgf X μ (↑ℂ x)).re ≡ mgf X μ x
-    re-complex_mgf-of_real x = rw (complex_mgf-of_real x)
-
-    pub re-complex_mgf-of_real' : (λ x. (complex_mgf X μ (↑ℂ x)).re) ≡ mgf X μ
-    re-complex_mgf-of_real' = fun_ext re-complex_mgf-of_real
-
-pub complex_mgf-id-mul-I :
-    {μ : Measure ℝ} (t : ℝ) → complex_mgf id μ (↑ℂ t * Complex.I) ≡ char_fun μ t
-unfolding char_fun complex_mgf inner
-complex_mgf-id-mul-I {μ} t = ap (integral μ) (
-    fun_ext λ x.
-      ap Complex.exp
-        let h : ⟪ x ， t ⟫_⟨ ℝ ⟩ ⦃inner𝕜E = (RcLike.to_inner_product_space_real {𝕜 = ℝ}).to_inner⦄
-              ≡ x * t =
-            mul_comm t x in
-          rw (h, Complex.of_real-mul x t) (by_ring (reify terms) tt))
-
-pub complex_mgf-mul-I {ℓ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀}
-    (hX : AeMeasurable X μ) (t : ℝ)
-    → complex_mgf X μ (↑ℂ t * Complex.I) ≡ char_fun (Measure.map X μ) t
-complex_mgf-mul-I {Ω₀} hX t = rw (← complex_mgf-id-map hX, complex_mgf-id-mul-I t)
-
-pub mod HasDerivAt where
-  -- For `z : ℂ` with `z.re ∈ interior (integrable_exp_set X μ)`, the derivative of the function
-  -- z' ↦ μ[X ^ n * exp (z' * X)] at `z` is μ[X ^ (n + 1) * exp (z * X)].
-  pub integral-pow-mul-exp {ℓ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {z : ℂ}
-      (hz : z.re ∈ interior (integrable_exp_set X μ)) (n : ℕ)
-      → HasDerivAt
-          (λ z. ∫∂ μ λ x. ↑ℂ (X x) ^ n * Complex.exp (z * ↑ℂ (X x)))
-          (∫∂ μ λ x. ↑ℂ (X x) ^ (n + 1) * Complex.exp (z * ↑ℂ (X x)))
-          z
-  unfolding ◌≤ᵖ◌
-  integral-pow-mul-exp {Ω₀} {X} {μ} {z} hz n =
-      obtain₂ (mem-nhds_iff_exists_Ioo-subset.0 (mem-interior_iff_mem-nhds.0 hz)) λ l u hlu.
-        let p : El (l <ᵖ z.re ∧ᵖ z.re <ᵖ u) = unfold Set Set.Ioo ◌∈ᵖ◌ in hlu.0 in
-        let t : ℝ = min (z.re - l) (u - z.re) / # 2 in
-        let ht : 𝟘 < t = half-pos (lt-min_iff.1 (sub-pos.1 (p ⬝₀), sub-pos.1 (p ⬝₁))) in
-        let h1 : Integrable (λ ω. Real.exp ((z.re + t) * X ω)) μ =
-          unfold Set integrable_exp_set ◌∈ᵖ◌ in
-          Set.Subset.unfold hlu.1 _ (add-half-inf-sub-mem-Ioo hlu.0) in
-        let h2 : Integrable (λ ω. Real.exp ((z.re - t) * X ω)) μ =
-          unfold Set integrable_exp_set ◌∈ᵖ◌ in
-          Set.Subset.unfold hlu.1 _ (sub-half-inf-sub-mem-Ioo hlu.0) in
-        (integral_of_dominated_loc_of_deriv-le (Metric.ball-mem-nhds z (half-pos ht))
-          (Eventually.of_forall (meas n))
-          (Integrable.pow-mul-cexp_of_re-mem-interior-integrable_exp_set hz n) (meas (n + 1) z)
-          (ae_of_all μ λ a. enc (bnd t a))
-          (Integrable.pow-abs-mul-exp-add_of_Integrable-exp-mul h1 h2 (le_of_lt (half-pos ht))
-            (lt_of_lt_of_le (half-lt_self_iff.1 ht) (le-abs_self t)) (n + 1))
-          (ae_of_all μ λ a. enc (dif t a))).1
+  pub covariance-add_left :
+      {X Y Z : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ (hX : MemLp X (# 2) μ)
+      (hY : MemLp Y (# 2) μ) (hZ : MemLp Z (# 2) μ)
+      → covariance (X + Y) Z μ ≡ covariance X Z μ + covariance Y Z μ
+  unfolding covariance
+  covariance-add_left {μ} hX hY hZ =
+      rw (← integral-add (MemLp.Integrable-mul (c hX) (c hZ)) (MemLp.Integrable-mul (c hY) (c hZ)))
+        (ap (∫∂ μ) (
+          fun_ext λ _.
+            rw
+              (integral-add (MemLp.integrable Nat.one-le-of_nat hX)
+                (MemLp.integrable Nat.one-le-of_nat hY))
+              (by_ring (reify terms) tt)))
     where
-      hXc : AeStronglyMeasurable (λ x. ↑ℂ (X x)) μ
-      hXc =
-          Continuous.comp-AeStronglyMeasurable Complex.Continuous-of_real (
-            AeMeasurable.aestrongly_measurable (AeMeasurable.of_mem-interior-integrable_exp_set hz))
+      c : {W : Ω₀ → ℝ} → MemLp W (# 2) μ → MemLp (W - λ _. ∫∂ μ W) (# 2) μ
+      c h = MemLp.sub h (MemLp.const _)
 
-      meas :
-          (k : ℕ) (w : ℂ) → AeStronglyMeasurable (λ x. ↑ℂ (X x) ^ k * Complex.exp (w * ↑ℂ (X x))) μ
-      meas k w = AeStronglyMeasurable.fun-mul (AeStronglyMeasurable.fun-pow hXc k) (
-          Continuous.comp-AeStronglyMeasurable (Continuous.cexp Continuous.id')
-            (AeStronglyMeasurable.const-mul hXc w))
+  pub covariance-add_right :
+      {X Y Z : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ (hX : MemLp X (# 2) μ)
+      (hY : MemLp Y (# 2) μ) (hZ : MemLp Z (# 2) μ)
+      → covariance X (Y + Z) μ ≡ covariance X Y μ + covariance X Z μ
+  covariance-add_right {X} {Y} {Z} hX hY hZ =
+      covariance_comm X (Y + Z)
+      ∙ covariance-add_left hY hZ hX
+      ∙ ap₂ ◌+◌ (covariance_comm Y X) (covariance_comm Z X)
 
-      bnd : (t : ℝ) (a : Ω₀) (w : ℂ)
-          → w ∈ ball z (t / # 2)
-          → ‖ ↑ℂ (X a) ^ (n + 1) * Complex.exp (w * ↑ℂ (X a)) ‖
-            ≤ ∣ X a ∣ ^ (n + 1) * Real.exp (z.re * X a + t / # 2 * ∣ X a ∣)
-      bnd t a w hw =
-          let y = X a in
-          let x = ↑ℂ y in
-          let s = t / # 2 in
-          subst (λ v. v ≤ ∣ y ∣ ^ (n + 1) * Real.exp (z.re * y + s * ∣ y ∣))
-            (sym (
-              norm-mul (x ^ (n + 1)) (Complex.exp (w * x))
-              ∙ ap₂ ◌*◌
-                  (norm-pow {α = ℂ} x (n + 1)
-                    ∙ ap (◌^ (n + 1)) (Complex.norm_real y ∙ Real.norm-eq-abs y))
-                  (Complex.norm-exp (w * x)
-                    ∙ ap Real.exp (
-                        Complex.mul-re w x
-                        ∙ ap (λ v. w.re * y - v) (mul-zero w.im)
-                        ∙ sub-zero (w.re * y)))))
-            (mul-le-mul_of_nonneg_left {α = Real}
-              (Monotone.unfold Real.exp-Monotone _ _ (
-                subst (λ v. v * y ≤ z.re * y + s * ∣ y ∣)
-                  (sym (ap (λ c. c.re) (sym (add-sub_cancel z w)) ∙ Complex.add-re z (w - z)))
-                  (subst (λ v. v ≤ z.re * y + s * ∣ y ∣) (sym (add-mul z.re (w - z).re y))
-                    (add-le-add {α = ℝ} (le_refl (z.re * y)) (
-                      le_trans {α = ℝ} (le-abs_self ((w - z).re * y)) (
-                        subst (λ v. v ≤ s * ∣ y ∣) (sym (abs-mul (w - z).re y))
-                          (mul-le-mul_of_nonneg_right {α = ℝ}
-                            (le_trans {α = Real} (Complex.abs-re-le-norm (w - z)) (
-                              le_of_lt
-                                (subst (λ v. v < s) (dist-eq-norm w z) (Metric.mem-ball.0 hw))))
-                            (abs_nonneg y))))))))
-              (pow_nonneg {M₀ = ℝ} (abs_nonneg y) (n + 1)))
+  pub covariance-smul_left :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} (c : ℝ) → covariance (c • X) Y μ ≡ c * covariance X Y μ
+  unfolding covariance
+  covariance-smul_left {X} {Y} {μ} c = simp (← integral-const-mul {α = Ω₀} {L = ℝ} _) (
+      simp (← λ (a : Ω₀). mul_assoc c (X a - ∫∂ μ X) (Y a - ∫∂ μ Y))
+        (simp (mul-sub {α = ℝ} _) (simp (integral-const-mul {α = Ω₀} {L = ℝ} _))))
 
-      dif : (t : ℝ) (a : Ω₀) (w : ℂ)
-          → w ∈ ball z (t / # 2)
-          → HasDerivAt
-              (λ y. ↑ℂ (X a) ^ n * Complex.exp (y * ↑ℂ (X a)))
-              (↑ℂ (X a) ^ (n + 1) * Complex.exp (w * ↑ℂ (X a)))
-              w
-      dif t a w hw =
-          let x = ↑ℂ (X a) in
-          let fe : (λ (u : ℂ). NormedSpace.exp (u • x)) ≡ (λ (y : ℂ). Complex.exp (y * x)) =
-            fun_ext λ y.
-              ap NormedSpace.exp (smul-eq-mul y x) ∙ sym (fun_ext⁻ Complex.exp-eq-exp-ℂ (y * x)) in
-          subst (λ d. HasDerivAt (λ (y : ℂ). x ^ n * Complex.exp (y * x)) d w)
-            (sym (mul_assoc (x ^ n) x (Complex.exp (w * x)))
-              ∙ ap (◌* Complex.exp (w * x)) (sym (pow-succ x n)))
-            (const-mul (x ^ n) (
-              subst (λ d. HasDerivAt (λ (y : ℂ). Complex.exp (y * x)) d w)
-                (ap (◌* x) (fun_ext⁻ fe w) ∙ mul_comm _ _)
-                (subst (λ f. HasDerivAt f (NormedSpace.exp (w • x) * x) w) fe
-                  (exp-smul-const x w))))
+  pub covariance-smul_right :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} (c : ℝ) → covariance X (c • Y) μ ≡ c * covariance X Y μ
+  covariance-smul_right {X} {Y} c =
+      covariance_comm X _ ∙ covariance-smul_left c ∙ ap (c *◌) (covariance_comm Y X)
 
-  -- For all `z : ℂ` with `z.re ∈ interior (integrable_exp_set X μ)`,
-  -- `complex_mgf X μ` is differentiable at `z` with derivative μ[X * exp (z * X)].
-  pub complex_mgf {ℓ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {z : ℂ}
-      (hz : z.re ∈ interior (integrable_exp_set X μ))
-      → HasDerivAt
-          (Up.ComplexMgf.complex_mgf X μ)
-          (∫∂ μ λ x. ↑ℂ (X x) * Complex.exp (z * ↑ℂ (X x)))
-          z
-  unfolding Up.ComplexMgf.complex_mgf
-  complex_mgf {Ω₀} {X} {μ} {z} hz =
-      subst (λ d. HasDerivAt (Up.ComplexMgf.complex_mgf X μ) d z)
-        (ap (integral μ) (fun_ext λ x. ap (◌* (Complex.exp (z * (↑ℂ X x)))) (pow-one _)))
-        (subst (λ f. HasDerivAt f (∫∂ μ λ x. ◌^◌ {β = ℕ} (↑ℂ X x) 1 * Complex.exp (z * ↑ℂ X x)) z)
-          (fun_ext λ w. ap (integral μ) (
-            fun_ext
-              λ x. ap (◌* (Complex.exp (w * Complex.of_real (X x)))) (pow-zero _) ∙ one-mul _))
-          (HasDerivAt.integral-pow-mul-exp hz 0))
+  pub covariance-const-mul_left :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} (c : ℝ) → covariance (λ ω. c * X ω) Y μ ≡ c * covariance X Y μ
+  covariance-const-mul_left c = covariance-smul_left _
 
-pub mod DifferentiableOn where
-  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ}
-      {μ : Measure Ω₀} where
-    -- `complex_mgf X μ` is holomorphic on the vertical strip
-    -- `set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ)`.
-    pub complex_mgf :
-        DifferentiableOn ℂ
-          (Up.ComplexMgf.complex_mgf X μ)
-          (set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ))
-    unfolding Set interior ◌∈ᵖ◌
-    complex_mgf = DifferentiableOn.fold λ z hz. HasFDerivWithinAt.differentiable_within_at (
-        HasFDerivAt.has_fderiv_within_at (HasDerivAt.iff_HasFDerivAt.0 (HasDerivAt.complex_mgf hz)))
+  pub covariance-const-mul_right :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} (c : ℝ) → covariance X (λ ω. c * Y ω) μ ≡ c * covariance X Y μ
+  covariance-const-mul_right c = covariance-smul_right _
 
-pub mod AnalyticOnNhd where
-  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ}
-      {μ : Measure Ω₀} where
-    pub complex_mgf :
-        AnalyticOnNhd ℂ
-          (Up.ComplexMgf.complex_mgf X μ)
-          (set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ))
-    complex_mgf =
-        DifferentiableOn.analytic_on_nhd DifferentiableOn.complex_mgf
-          (IsOpen.preimage Complex.Continuous-re IsOpen.interior)
+  pub covariance-mul-const_left :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} (c : ℝ) → covariance (λ ω. X ω * c) Y μ ≡ covariance X Y μ * c
+  covariance-mul-const_left {X} {Y} {μ} c =
+      ap (λ f. covariance f Y μ) (fun_ext λ ω. mul_comm (X ω) c)
+      ∙ covariance-const-mul_left c
+      ∙ mul_comm c _
 
-pub mod AnalyticOn where
-  mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ}
-      {μ : Measure Ω₀} where
-    -- `complex_mgf X μ` is analytic on the vertical strip
-    -- `set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ)`.
-    pub complex_mgf :
-        AnalyticOn ℂ
-          (Up.ComplexMgf.complex_mgf X μ)
-          (set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ))
-    complex_mgf = AnalyticOnNhd.analytic_on AnalyticOnNhd.complex_mgf
+  pub covariance-mul-const_right :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} (c : ℝ) → covariance X (λ ω. Y ω * c) μ ≡ covariance X Y μ * c
+  covariance-mul-const_right {X} {Y} {μ} c =
+      ap (λ f. covariance X f μ) (fun_ext λ ω. mul_comm (Y ω) c)
+      ∙ covariance-const-mul_right c
+      ∙ mul_comm c _
 
-pub mod AnalyticAt where
-  -- `complex_mgf X μ` is analytic at any point `z` with `z.re ∈ interior (integrable_exp_set X μ)`.
-  pub complex_mgf {ℓ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {z : ℂ}
-      (hz : z.re ∈ interior (integrable_exp_set X μ))
-      → AnalyticAt ℂ (Up.ComplexMgf.complex_mgf X μ) z
-  unfolding Set interior ◌∈ᵖ◌
-  complex_mgf {Ω₀} {z} hz = AnalyticOnNhd.unfold AnalyticOnNhd.complex_mgf z hz
+  pub covariance-fun-div_left :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} (c : ℝ) → covariance (λ ω. X ω / c) Y μ ≡ covariance X Y μ / c
+  covariance-fun-div_left {X} {Y} {μ} c =
+      ap (λ f. covariance f Y μ) (fun_ext λ ω. sym (inv-mul-eq-div c (X ω)))
+      ∙ covariance-const-mul_left (c ⁻¹)
+      ∙ inv-mul-eq-div c _
 
--- ### Iterated derivatives of `complex_mgf`
+  pub covariance-fun-div_right :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} (c : ℝ) → covariance X (λ ω. Y ω / c) μ ≡ covariance X Y μ / c
+  covariance-fun-div_right {X} {Y} {μ} c =
+      ap (λ f. covariance X f μ) (fun_ext λ ω. sym (inv-mul-eq-div c (Y ω)))
+      ∙ covariance-const-mul_right (c ⁻¹)
+      ∙ inv-mul-eq-div c _
 
-pub mod HasDerivAt where
-  pub iterated_deriv-complex_mgf {ℓ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {z : ℂ}
-      (hz : z.re ∈ interior (integrable_exp_set X μ)) (n : ℕ)
-      → HasDerivAt
-          (iterated_deriv n (Up.ComplexMgf.complex_mgf X μ))
-          (∫∂ μ λ x. ↑ℂ (X x) ^ (n + 1) * Complex.exp (z * ↑ℂ (X x)))
-          z
-  unfolding EventuallyEqᵖ Set ◌∈ᵖ◌
-  iterated_deriv-complex_mgf h zero = simp (iterated_deriv-zero, pow-one {M = ℂ} _) (complex_mgf h)
-  iterated_deriv-complex_mgf {X} {μ} {z} h (suc n) =
-      rw (iterated_deriv-succ {𝕜 = ℂ} {F = ℂ} {n = n} {f = Up.ComplexMgf.complex_mgf X μ}) (
-        (EventuallyEq.HasDerivAt-iff (
-            Eventually.mono
-              (IsOpen.Eventually-mem (IsOpen.preimage Complex.Continuous-re IsOpen.interior) h)
-              λ y hy. in_eq (deriv (iterated_deriv-complex_mgf {z = y} hy n)))).1
-          (integral-pow-mul-exp h (n + 1)))
+  pub covariance-neg_left :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} → covariance (- X) Y μ ≡ - covariance X Y μ
+  covariance-neg_left {X} {Y} {μ} =
+      ap (λ f. covariance f Y μ) (sym (neg-smul {R = ℝ} 𝟙 X ∙ ap -◌ (one-smul ℝ X)))
+      ∙ covariance-smul_left (- 𝟙)
+      ∙ neg-mul ⦃dnα = NonUnitalNonAssocRing.to_has_distrib_neg⦄ 𝟙 _
+      ∙ ap -◌ (one-mul _)
 
--- For `z : ℂ` with `z.re ∈ interior (integrable_exp_set X μ)`, the n-th derivative of the function
--- `complex_mgf X μ` at `z` is μ[X ^ n * exp (z * X)].
-pub iterated_deriv-complex_mgf {ℓ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {z : ℂ}
-    (hz : z.re ∈ interior (integrable_exp_set X μ)) (n : ℕ)
-    → iterated_deriv n (complex_mgf X μ) z ≡ ∫∂ μ λ x. ↑ℂ (X x) ^ n * Complex.exp (z * ↑ℂ (X x))
-unfolding complex_mgf
-iterated_deriv-complex_mgf {Ω₀ = Ω} {X} {μ} {z} hz zero =
-    fun_ext⁻ iterated_deriv-zero z
-    ∙ ap (integral μ) (
-        fun_ext λ x. sym (
-          ap (◌* Complex.exp (z * ↑ℂ (X x))) (pow-zero (↑ℂ (X x)))
-          ∙ one-mul (Complex.exp (z * ↑ℂ (X x)))))
-iterated_deriv-complex_mgf {Ω₀ = Ω} {z} hz (suc n) =
-    fun_ext⁻ iterated_deriv-succ z ∙ HasDerivAt.deriv (HasDerivAt.iterated_deriv-complex_mgf hz n)
+  pub covariance-fun-neg_left :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} → covariance (λ ω. - X ω) Y μ ≡ - covariance X Y μ
+  covariance-fun-neg_left = covariance-neg_left
 
--- We prove that if two random variables have the same `mgf`, then
--- they also have the same `complex_mgf`.
+  pub covariance-neg_right :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} → covariance X (- Y) μ ≡ - covariance X Y μ
+  covariance-neg_right {X} {Y} {μ} =
+      ap (λ f. covariance X f μ) (sym (neg-smul {R = ℝ} 𝟙 Y ∙ ap -◌ (one-smul ℝ Y)))
+      ∙ covariance-smul_right (- 𝟙)
+      ∙ neg-mul ⦃dnα = NonUnitalNonAssocRing.to_has_distrib_neg⦄ 𝟙 _
+      ∙ ap -◌ (one-mul _)
 
--- If two random variables have the same moment-generating function then they have
--- the same `integrable_exp_set`.
-pub integrable_exp_set-eq_of_mgf' {ℓ κ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {Ω' : Type κ} ⦃cΩ' : Coded Ω'⦄
-    ⦃mΩ' : MeasurableSpace Ω'⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {Y : Ω' → ℝ} {μ' : Measure Ω'}
-    (hXY : mgf X μ ≡ mgf Y μ') (hμμ' : μ ≡ 𝟘 ↔ μ' ≡ 𝟘)
-    → integrable_exp_set X μ ≡ integrable_exp_set Y μ'
-unfolding Set integrable_exp_set ◌∈ᵖ◌
-integrable_exp_set-eq_of_mgf' {μ} {μ'} hXY hμμ' = Set.ext λ t.
-    by_em (μ ≡ 𝟘)
-      (λ hμ. (λ _. rw (hμμ'.0 hμ) Integrable.zero-measure, λ _. rw hμ Integrable.zero-measure))
-      λ n.
-        let i : NeZero μ = NeZero.mk n in
-        let j : NeZero μ' = NeZero.mk λ e. n (hμμ'.1 e) in
-        (λ h. (mgf-pos_iff ⦃hμ = j⦄).0 (rw (← fun_ext⁻ hXY t) ((mgf-pos_iff ⦃hμ = i⦄).1 h)),
-          λ h. (mgf-pos_iff ⦃hμ = i⦄).0 (rw (fun_ext⁻ hXY t) ((mgf-pos_iff ⦃hμ = j⦄).1 h)))
+  pub covariance-fun-neg_right :
+      {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} → covariance X (λ ω. - Y ω) μ ≡ - covariance X Y μ
+  covariance-fun-neg_right = covariance-neg_right
 
--- If two random variables have the same moment-generating function then they have
--- the same `integrable_exp_set`.
-pub integrable_exp_set-eq_of_mgf {ℓ κ} :
-    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {Ω' : Type κ} ⦃cΩ' : Coded Ω'⦄
-    ⦃mΩ' : MeasurableSpace Ω'⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {Y : Ω' → ℝ} {μ' : Measure Ω'}
-    ⦃pmμ : IsProbabilityMeasure μ⦄ (hXY : mgf X μ ≡ mgf Y μ')
-    → integrable_exp_set X μ ≡ integrable_exp_set Y μ'
-unfolding DFunLike.coe EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real Measure.real NnReal.mk
-    NnReal.to_real WithTop.rec_top_coe WithTop.untop_d
-integrable_exp_set-eq_of_mgf {Ω₀} {X} {μ} hXY =
-    integrable_exp_set-eq_of_mgf' hXY (λ e. absurd (IsProbabilityMeasure.ne-zero μ e),
-      λ e. absurd (
-        ne_of_gt
-          (rw (fun_ext⁻ hXY 𝟘, mgf-zero', e) at
-            (mgf-pos (
-              subst (λ f. Integrable f μ)
-                (sym (fun_ext λ ω. ap Real.exp (zero-mul (X ω)) ∙ Real.exp-zero))
-                (Integrable.const-enorm (rw enorm-one EnnReal.one-ne-top)))))
-          refl))
+mod _ {ℓ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ where
+  mod _ {X Y Z : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ (hX : MemLp X (# 2) μ)
+      (hY : MemLp Y (# 2) μ) (hZ : MemLp Z (# 2) μ) where
+    pub covariance-sub_left : covariance (X - Y) Z μ ≡ covariance X Z μ - covariance Y Z μ
+    covariance-sub_left = simp (covariance-add_left hX (MemLp.neg hY) hZ) (simp covariance-neg_left)
 
-pub mod EqOn where
-  -- If two random variables have the same moment-generating function then they have the same
-  -- `complex_mgf` on the vertical strip `set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ)`.
-  pub complex_mgf_of_mgf' {ℓ κ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {Ω' : Type κ} ⦃cΩ' : Coded Ω'⦄
-      ⦃mΩ' : MeasurableSpace Ω'⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {Y : Ω' → ℝ} {μ' : Measure Ω'}
-      (hXY : mgf X μ ≡ mgf Y μ') (hμμ' : μ ≡ 𝟘 ↔ μ' ≡ 𝟘)
-      → EqOn
-          (complex_mgf X μ)
-          (complex_mgf Y μ')
-          (set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ))
-  complex_mgf_of_mgf' {X} {μ} {Y} {μ'} hXY hμμ' =
-      by_em (Set.Nonempty (interior (integrable_exp_set X μ)))
-        (λ hne. obtain (Set.Nonempty.unfold hne) λ t ht.
-          AnalyticOnNhd.EqOn-of_IsPreconnected_of_Frequently-eq {z₀ = ↑ℂ t}
-            AnalyticOnNhd.complex_mgf
-            (subst (λ S. AnalyticOnNhd ℂ (complex_mgf Y μ') (set_of λ (z : ℂ). z.re ∈ᵖ interior S))
-              (sym (integrable_exp_set-eq_of_mgf' hXY hμμ')) AnalyticOnNhd.complex_mgf)
-            (Convex.is_preconnected ⦃modE = Module.complex_to_real ℂ⦄
-              unfold Complex.re_lm DFunLike.coe in
-                Convex.linear_preimage ⦃mod𝕜E = Module.complex_to_real ℂ⦄
-                  (Convex.interior Convex.integrable_exp_set) Complex.re_lm)
-            (unfold Set ◌∈ᵖ◌ in ht) (hfreq t))
-        λ hne. fold λ z hz. absurd (hne (Set.Nonempty.fold (∣ (z.re, unfold Set ◌∈ᵖ◌ in hz) ∣₁)))
-    where
-      hfreq : (t : ℝ) → ∃ᶠ (𝓝≠ (↑ℂ t)) λ z. complex_mgf X μ z ≡ᵖ complex_mgf Y μ' z
-      hfreq t =
-          let instance c₁ =
-            mathlib.Topology.Bases.FirstCountableTopology-nhds_generated_countable (↑ℂ t) in
-          let instance c₂ =
-            mathlib.Topology.Bases.FirstCountableTopology-nhds_generated_countable t in
-          Frequently.iff_seq_forall.1 (
-            ∥∥₁_map
-              (Frequently.iff_seq_forall.0
-                (Frequently.of_forall {f = 𝓝≠ t} {p = λ _. ⊤ᵖ} λ _. in_true))
-              λ (xs, (h, _)). (λ n. ↑ℂ (xs n),
-                (Tendsto.nhds_within_iff.1 (Tendsto.of_real_iff.1 (Tendsto.nhds_within_iff.0 h).0,
-                  Eventually.at_top.1 (
-                    ∥∥₁_map (Eventually.at_top.0 (Tendsto.nhds_within_iff.0 h).1) λ (a, ha). (a,
-                      λ b hb. (Set.mem-compl_iff _ _).1 λ e. (Set.mem-compl_iff _ _).0 (ha b hb) (
-                        Set.mem-singleton_iff.1 (Complex.of_real_inj.0
-                          (Set.mem-singleton_iff.0 e)))))),
-                λ n. in_eq (
-                  complex_mgf-of_real _
-                  ∙ ap (λ f. ↑ℂ (f (xs n))) hXY
-                  ∙ sym (complex_mgf-of_real _)))))
+    pub covariance-fun-sub_left :
+        covariance (λ ω. X ω - Y ω) Z μ ≡ covariance X Z μ - covariance Y Z μ
+    covariance-fun-sub_left = covariance-sub_left
 
-  -- If two random variables have the same moment-generating function then they have the same
-  -- `complex_mgf` on the vertical strip `set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ)`.
-  pub complex_mgf_of_mgf {ℓ κ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {Ω' : Type κ} ⦃cΩ' : Coded Ω'⦄
-      ⦃mΩ' : MeasurableSpace Ω'⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {Y : Ω' → ℝ} {μ' : Measure Ω'}
-      ⦃pmμ : IsProbabilityMeasure μ⦄ (hXY : mgf X μ ≡ mgf Y μ')
-      → EqOn
-          (complex_mgf X μ)
-          (complex_mgf Y μ')
-          (set_of λ z. z.re ∈ᵖ interior (integrable_exp_set X μ))
-  unfolding DFunLike.coe EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real Measure.real
-      NnReal.mk NnReal.to_real WithTop.rec_top_coe WithTop.untop_d
-  complex_mgf_of_mgf {Ω₀} {X} {μ} hXY =
-      complex_mgf_of_mgf' hXY (λ e. absurd (IsProbabilityMeasure.ne-zero μ e),
-        λ e. absurd (
-          ne_of_gt
-            (rw (fun_ext⁻ hXY 𝟘, mgf-zero', e) at
-              (mgf-pos (
-                subst (λ f. Integrable f μ)
-                  (sym (fun_ext λ ω. ap Real.exp (zero-mul (X ω)) ∙ Real.exp-zero))
-                  (Integrable.const-enorm (rw enorm-one EnnReal.one-ne-top)))))
-            refl))
+    pub covariance-sub_right : covariance X (Y - Z) μ ≡ covariance X Y μ - covariance X Z μ
+    covariance-sub_right =
+        simp (covariance-add_right hX hY (MemLp.neg hZ)) (simp covariance-neg_right)
 
-pub mod Measure where
-  -- If the complex moment-generating functions of two random variables `X` and `Y` with respect to
-  -- the finite measures `μ`, `μ'`, respectively, coincide, then `Measure.map X μ ≡ map Y μ'`.
-  -- In other words, complex moment-generating functions separate the distributions of random
-  -- variables.
-  pub ext_of_complex_mgf-eq {ℓ κ} :
-      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃m : MeasurableSpace Ω₀⦄ {Ω' : Type κ} ⦃cΩ' : Coded Ω'⦄
-      ⦃mΩ' : MeasurableSpace Ω'⦄ {X : Ω₀ → ℝ} {μ : Measure Ω₀} {Y : Ω' → ℝ} {μ' : Measure Ω'}
-      ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmμ' : IsFiniteMeasure μ'⦄ (hX : AeMeasurable X μ)
-      (hY : AeMeasurable Y μ') (h : complex_mgf X μ ≡ complex_mgf Y μ')
-      → map X μ ≡ map Y μ'
-  unfolding BoundedContinuousFunction.char Circle.exp DFunLike.coe LinearMap.mk₂'ₛₗ Real.prob_char
-      complex_mgf innerₗ innerₛₗ inner
-  ext_of_complex_mgf-eq {X} {μ} {Y} {μ'} hX hY h =
-      ext_of_integral-char-eq {L = innerₗ ℝ} Real.Continuous.prob_char Real.prob_char-ne-one
-        inner_ne_zero h_cont
-        λ w.
-          integral-map hX (
-            Continuous.aestrongly_measurable
-              (BoundedContinuousFunction.char {e = Real.prob_char} {L = innerₗ ℝ}
-                Real.Continuous.prob_char h_cont w).to_continuous_map.continuous_to_fun')
-          ∙ ap (∫∂ μ) (fun_ext λ x. k w (X x))
-          ∙ fun_ext⁻ h (↑ℂ w * Complex.I)
-          ∙ sym (ap (∫∂ μ') (fun_ext λ x. k w (Y x)))
-          ∙ sym (
-              integral-map hY (
-                Continuous.aestrongly_measurable
-                  (BoundedContinuousFunction.char {e = Real.prob_char} {L = innerₗ ℝ}
-                    Real.Continuous.prob_char h_cont w).to_continuous_map.continuous_to_fun'))
-    where
-      inner_ne_zero : (x : ℝ) → x ≢ 𝟘 → ⟦ innerₗ ℝ ⟧ x ≢ 𝟘
-      inner_ne_zero x hx = DFunLike.ne_iff.1 (∣ (x, (inner_self_ne-zero {𝕜 = ℝ}).1 hx) ∣₁)
+    pub covariance-fun-sub_right :
+        covariance X (λ ω. Y ω - Z ω) μ ≡ covariance X Y μ - covariance X Z μ
+    covariance-fun-sub_right = covariance-sub_right
 
-      h_cont : Continuous λ (p : ℝ × ℝ). ⟦ ⟦ innerₗ ℝ ⟧ p.0 ⟧ p.1
-      h_cont = continuous-inner
+  mod _ {X Y Z T : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃fmμ : IsFiniteMeasure μ⦄ (hX : MemLp X (# 2) μ)
+      (hY : MemLp Y (# 2) μ) (hZ : MemLp Z (# 2) μ) (hT : MemLp T (# 2) μ) where
+    pub covariance-sub-sub :
+        covariance (X - Y) (Z - T) μ
+        ≡ covariance X Z μ - covariance X T μ - covariance Y Z μ + covariance Y T μ
+    covariance-sub-sub =
+        rw (covariance-sub_left hX hY (MemLp.sub hZ hT), covariance-sub_right hX hZ hT,
+            covariance-sub_right hY hZ hT)
+          (by_abel (reify vectors) tt)
 
-      k : (w t : ℝ)
-          → ⟦ BoundedContinuousFunction.char {e = Real.prob_char} {L = innerₗ ℝ}
-                Real.Continuous.prob_char h_cont w ⟧
-              t
-            ≡ Complex.exp (↑ℂ w * Complex.I * ↑ℂ t)
-      k w t = ap Complex.exp (
-          rw (Complex.of_real-mul w t, mul_assoc (↑ℂ w) (↑ℂ t) Complex.I,
-              mul_assoc (↑ℂ w) Complex.I (↑ℂ t), mul_comm (↑ℂ t) Complex.I)
-            refl)
+    pub covariance-fun-sub-fun-sub :
+        covariance (λ ω. X ω - Y ω) (λ ω. Z ω - T ω) μ
+        ≡ covariance X Z μ - covariance X T μ - covariance Y Z μ + covariance Y T μ
+    covariance-fun-sub-fun-sub = covariance-sub-sub
 
-  pub ext_of_complex_mgf-id-eq :
-      {μ μ' : Measure ℝ} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmμ' : IsFiniteMeasure μ'⦄
-      (h : complex_mgf id μ ≡ complex_mgf id μ')
-      → μ ≡ μ'
-  ext_of_complex_mgf-id-eq h =
-      sym map-id ∙ ext_of_complex_mgf-eq AeMeasurable.id AeMeasurable.id h ∙ map-id
+  mod _ {X Y : Ω₀ → ℝ} {μ : Measure Ω₀} ⦃pmμ : IsProbabilityMeasure μ⦄ where
+    pub covariance-sub-const_left :
+        (hX : Integrable X μ) (c : ℝ) → covariance (λ ω. X ω - c) Y μ ≡ covariance X Y μ
+    covariance-sub-const_left hX c =
+        ap (λ f. covariance f Y μ) (fun_ext λ ω. sub-eq-add-neg (X ω) c)
+        ∙ covariance-add-const_left hX (- c)
+
+    pub covariance-const-sub_left :
+        (hX : Integrable X μ) (c : ℝ) → covariance (λ ω. c - X ω) Y μ ≡ - covariance X Y μ
+    covariance-const-sub_left hX c =
+        ap (λ f. covariance f Y μ) (fun_ext λ ω. sub-eq-add-neg c (X ω))
+        ∙ covariance-const-add_left (Integrable.fun-neg hX) c
+        ∙ covariance-fun-neg_left
+
+    pub covariance-sub-const_right :
+        (hY : Integrable Y μ) (c : ℝ) → covariance X (λ ω. Y ω - c) μ ≡ covariance X Y μ
+    covariance-sub-const_right hY c =
+        ap (λ f. covariance X f μ) (fun_ext λ ω. sub-eq-add-neg (Y ω) c)
+        ∙ covariance-add-const_right hY (- c)
+
+    pub covariance-const-sub_right :
+        (hY : Integrable Y μ) (c : ℝ) → covariance X (λ ω. c - Y ω) μ ≡ - covariance X Y μ
+    covariance-const-sub_right hY c =
+        ap (λ f. covariance X f μ) (fun_ext λ ω. sub-eq-add-neg c (Y ω))
+        ∙ covariance-const-add_right (Integrable.fun-neg hY) c
+        ∙ covariance-fun-neg_right
+
+  mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ where
+    pub covariance-sum_left' :
+        {Y : Ω₀ → ℝ} {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} {s : Finset ι} ⦃fmμ : IsFiniteMeasure μ⦄
+        (hX : (i : ι) → i ∈ s → MemLp (X i) (# 2) μ) (hY : MemLp Y (# 2) μ)
+        → covariance (∑∈ s X) Y μ ≡ ∑∈ s λ i. covariance (X i) Y μ
+    covariance-sum_left' {Y} {μ} {X} {s} hX hY =
+        let instance iι = classical_eq {α = ι} in
+        Finset.induction
+          {motive = λ s.
+            ((i : ι) → i ∈ s → MemLp (X i) (# 2) μ)
+            → covariance (∑∈ s X) Y μ ≡ ∑∈ s λ i. covariance (X i) Y μ}
+          (λ _. simp (Finset.sum-empty, covariance-zero_left))
+          (λ i s hi h_ind hX. rw (Finset.sum-insert hi, Finset.sum-insert hi,
+            covariance-add_left (hX i (simp (Finset.mem-insert, logic) tt))
+              (MemLp.finset_sum' s λ j hj. hX j (simp (Finset.mem-insert, ↔-true hj, logic) tt)) hY,
+            h_ind λ j hj. hX j (simp (Finset.mem-insert, ↔-true hj, logic) tt)))
+          s hX
+
+    pub covariance-sum_left :
+        ⦃ftι : Fintype ι⦄ {Y : Ω₀ → ℝ} {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄
+        (hX : (i : ι) → MemLp (X i) (# 2) μ) (hY : MemLp Y (# 2) μ)
+        → covariance (∑ X) Y μ ≡ ∑ λ (i : ι). covariance (X i) Y μ
+    covariance-sum_left hX hY = covariance-sum_left' (λ i _. hX i) hY
+
+    pub covariance-fun-sum_left' :
+        {Y : Ω₀ → ℝ} {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} {s : Finset ι} ⦃fmμ : IsFiniteMeasure μ⦄
+        (hX : (i : ι) → i ∈ s → MemLp (X i) (# 2) μ) (hY : MemLp Y (# 2) μ)
+        → covariance (λ ω. ∑∈ s λ i. X i ω) Y μ ≡ ∑∈ s λ i. covariance (X i) Y μ
+    covariance-fun-sum_left' {Y} {μ} {X} {s} hX hY =
+        ap (λ f. covariance f Y μ) (fun_ext λ ω. sym (Finset.sum_apply ω s X))
+        ∙ covariance-sum_left' hX hY
+
+    pub covariance-fun-sum_left :
+        ⦃ftι : Fintype ι⦄ {Y : Ω₀ → ℝ} {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄
+        (hX : (i : ι) → MemLp (X i) (# 2) μ) (hY : MemLp Y (# 2) μ)
+        → covariance (λ ω. ∑ λ (i : ι). X i ω) Y μ ≡ ∑ λ (i : ι). covariance (X i) Y μ
+    covariance-fun-sum_left {Y} {μ} {X} hX hY =
+        ap (λ f. covariance f Y μ) (fun_ext λ ω. sym (Finset.sum_apply ω Finset.univ X))
+        ∙ covariance-sum_left hX hY
+
+    pub covariance-sum_right' :
+        {Y : Ω₀ → ℝ} {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} {s : Finset ι} ⦃fmμ : IsFiniteMeasure μ⦄
+        (hX : (i : ι) → i ∈ s → MemLp (X i) (# 2) μ) (hY : MemLp Y (# 2) μ)
+        → covariance Y (∑∈ s X) μ ≡ ∑∈ s λ i. covariance Y (X i) μ
+    covariance-sum_right' {Y} {X} hX hY =
+        covariance_comm Y _
+        ∙ covariance-sum_left' hX hY
+        ∙ Finset.sum_congr refl λ i _. covariance_comm (X i) Y
+
+    pub covariance-sum_right :
+        ⦃ftι : Fintype ι⦄ {Y : Ω₀ → ℝ} {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄
+        (hX : (i : ι) → MemLp (X i) (# 2) μ) (hY : MemLp Y (# 2) μ)
+        → covariance Y (∑ X) μ ≡ ∑ λ (i : ι). covariance Y (X i) μ
+    covariance-sum_right hX hY = covariance-sum_right' (λ i _. hX i) hY
+
+    pub covariance-fun-sum_right' :
+        {Y : Ω₀ → ℝ} {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} {s : Finset ι} ⦃fmμ : IsFiniteMeasure μ⦄
+        (hX : (i : ι) → i ∈ s → MemLp (X i) (# 2) μ) (hY : MemLp Y (# 2) μ)
+        → covariance Y (λ ω. ∑∈ s λ i. X i ω) μ ≡ ∑∈ s λ i. covariance Y (X i) μ
+    covariance-fun-sum_right' {Y} {μ} {X} {s} hX hY =
+        ap (λ f. covariance Y f μ) (fun_ext λ ω. sym (Finset.sum_apply ω s X))
+        ∙ covariance-sum_right' hX hY
+
+    pub covariance-fun-sum_right :
+        ⦃ftι : Fintype ι⦄ {Y : Ω₀ → ℝ} {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄
+        (hX : (i : ι) → MemLp (X i) (# 2) μ) (hY : MemLp Y (# 2) μ)
+        → covariance Y (λ ω. ∑ λ (i : ι). X i ω) μ ≡ ∑ λ (i : ι). covariance Y (X i) μ
+    covariance-fun-sum_right hX hY = covariance-fun-sum_right' (λ i _. hX i) hY
+
+mod _ {ℓ₁ ℓ₂} {Ω₀ : Type ℓ₁} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ {ι : Type ℓ₂}
+    ⦃cι : Coded ι⦄ where
+  pub covariance-sum-sum' {ℓ₃} :
+      {ι' : Type ℓ₃} ⦃cι' : Coded ι'⦄ {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} {s : Finset ι}
+      ⦃fmμ : IsFiniteMeasure μ⦄ {Y : ι' → Ω₀ → ℝ} {t : Finset ι'}
+      (hX : (i : ι) → i ∈ s → MemLp (X i) (# 2) μ) (hY : (i : ι') → i ∈ t → MemLp (Y i) (# 2) μ)
+      → covariance (∑∈ s X) (∑∈ t Y) μ ≡ ∑∈ s λ i. ∑∈ t λ j. covariance (X i) (Y j) μ
+  covariance-sum-sum' {t} hX hY =
+      covariance-sum_left' hX (MemLp.finset_sum' t hY)
+      ∙ Finset.sum_congr refl λ i hi. covariance-sum_right' hY (hX i hi)
+
+  pub covariance-sum-sum {ℓ₃} :
+      ⦃ftι : Fintype ι⦄ {ι' : Type ℓ₃} ⦃cι' : Coded ι'⦄ ⦃ftι' : Fintype ι'⦄ {μ : Measure Ω₀}
+      {X : ι → Ω₀ → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄ {Y : ι' → Ω₀ → ℝ}
+      (hX : (i : ι) → MemLp (X i) (# 2) μ) (hY : (i : ι') → MemLp (Y i) (# 2) μ)
+      → covariance (∑ X) (∑ Y) μ ≡ ∑ λ (i : ι). ∑ λ (j : ι'). covariance (X i) (Y j) μ
+  covariance-sum-sum hX hY = covariance-sum-sum' (λ i _. hX i) λ i _. hY i
+
+  pub covariance-fun-sum-fun-sum' {ℓ₃} :
+      {ι' : Type ℓ₃} ⦃cι' : Coded ι'⦄ {μ : Measure Ω₀} {X : ι → Ω₀ → ℝ} {s : Finset ι}
+      ⦃fmμ : IsFiniteMeasure μ⦄ {Y : ι' → Ω₀ → ℝ} {t : Finset ι'}
+      (hX : (i : ι) → i ∈ s → MemLp (X i) (# 2) μ) (hY : (i : ι') → i ∈ t → MemLp (Y i) (# 2) μ)
+      → covariance (λ ω. ∑∈ s λ i. X i ω) (λ ω. ∑∈ t λ j. Y j ω) μ
+        ≡ ∑∈ s λ i. ∑∈ t λ j. covariance (X i) (Y j) μ
+  covariance-fun-sum-fun-sum' {μ} {X} {s} {Y} {t} hX hY =
+      ap₂ (λ f g. covariance f g μ) (fun_ext λ ω. sym (Finset.sum_apply ω s X))
+        (fun_ext λ ω. sym (Finset.sum_apply ω t Y))
+      ∙ covariance-sum-sum' hX hY
+
+  pub covariance-fun-sum-fun-sum {ℓ₃} :
+      ⦃ftι : Fintype ι⦄ {ι' : Type ℓ₃} ⦃cι' : Coded ι'⦄ ⦃ftι' : Fintype ι'⦄ {μ : Measure Ω₀}
+      {X : ι → Ω₀ → ℝ} ⦃fmμ : IsFiniteMeasure μ⦄ {Y : ι' → Ω₀ → ℝ}
+      (hX : (i : ι) → MemLp (X i) (# 2) μ) (hY : (i : ι') → MemLp (Y i) (# 2) μ)
+      → covariance (λ ω. ∑ λ (i : ι). X i ω) (λ ω. ∑ λ (j : ι'). Y j ω) μ
+        ≡ ∑ λ (i : ι). ∑ λ (j : ι'). covariance (X i) (Y j) μ
+  covariance-fun-sum-fun-sum hX hY = covariance-fun-sum-fun-sum' (λ i _. hX i) λ i _. hY i
+
+mod _ {ℓ κ} {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ {Ω' : Type κ} ⦃cΩ' : Coded Ω'⦄
+    ⦃mΩ' : MeasurableSpace Ω'⦄ where
+  pub covariance-map-equiv : {μ : Measure Ω'} (X Y : Ω₀ → ℝ) (Z : Ω' ≃ᵐ Ω₀)
+      → covariance X Y (Measure.map ⟦ Z ⟧ μ) ≡ covariance (X ∘ ⟦ Z ⟧) (Y ∘ ⟦ Z ⟧) μ
+  unfolding covariance
+  covariance-map-equiv X Y Z = simp integral-map-equiv refl
+
+  mod _ {X Y : Ω₀ → ℝ} {μ : Measure Ω'} {Z : Ω' → Ω₀}
+      (hX : AeStronglyMeasurable X (Measure.map Z μ))
+      (hY : AeStronglyMeasurable Y (Measure.map Z μ)) (hZ : AeMeasurable Z μ) where
+    pub covariance-map : covariance X Y (Measure.map Z μ) ≡ covariance (X ∘ Z) (Y ∘ Z) μ
+    unfolding covariance
+    covariance-map =
+        rw
+          (integral-map hZ (
+              AeStronglyMeasurable.mul (AeStronglyMeasurable.sub hX AeStronglyMeasurable.const)
+                (AeStronglyMeasurable.sub hY AeStronglyMeasurable.const)),
+            integral-map hZ hX, integral-map hZ hY)
+          refl
+
+    pub covariance-map-fun :
+        covariance X Y (Measure.map Z μ) ≡ covariance (λ ω. X (Z ω)) (λ ω. Y (Z ω)) μ
+    covariance-map-fun = covariance-map
+
+pub mod IndepFun where
+  pub covariance-eq-zero {ℓ} :
+      {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ {X Y : Ω₀ → ℝ} {μ : Measure Ω₀}
+      (h : X ⟂ᵢ⟨ μ ⟩ Y) (hX : MemLp X (# 2) μ) (hY : MemLp Y (# 2) μ)
+      → covariance X Y μ ≡ 𝟘
+  unfolding EventuallyEqᵖ Eventuallyᵖ Set covariance ◌∈ᵖ◌
+  covariance-eq-zero {Ω₀} {X} {Y} {μ} h hX hY =
+      by_em (∀ᵐ μ λ (ω : Ω₀). X ω ≡ᵖ 𝟘)
+        (λ h'. integral-eq-zero_of_ae (
+          Eventually.mono {f = ae μ} h' λ ω hω. in_eq (
+            rw (out_eq hω, integral-eq-zero_of_ae {μ = μ} {f = X} h', sub_self {G = ℝ} 𝟘,
+                zero-mul {M₀ = ℝ} ((Y ω) - (∫∂ μ Y)))
+              refl)))
+        λ n.
+          rw
+            (covariance-eq-sub
+                ⦃pmμ = MemLp.IsProbabilityMeasure-of_IndepFun X Y
+                  (OfNat.of_nat-ne-zero {R = ℝ≥0∞} 2) (EnnReal.of_nat-ne-top {n = 2}) hX n h⦄
+                hX hY,
+              integral-mul-eq-mul-integral h (MemLp.aestrongly_measurable hX)
+                (MemLp.aestrongly_measurable hY),
+              sub_self {G = ℝ})
+            refl
+
+pub covariance-fst-snd-prod {ℓ κ} :
+    {Ω₀ : Type ℓ} ⦃cΩ₀ : Coded Ω₀⦄ ⦃mΩ : MeasurableSpace Ω₀⦄ {Ω' : Type κ} ⦃cΩ' : Coded Ω'⦄
+    ⦃mΩ' : MeasurableSpace Ω'⦄ {μ : Measure Ω₀} {ν : Measure Ω'} ⦃pmμ : IsProbabilityMeasure μ⦄
+    ⦃pmν : IsProbabilityMeasure ν⦄ {X : Ω₀ → ℝ} {Y : Ω' → ℝ} (hfμ : MemLp X (# 2) μ)
+    (hgν : MemLp Y (# 2) ν)
+    → covariance (λ p. X p.0) (λ p. Y p.1) (Measure.prod μ ν) ≡ 𝟘
+covariance-fst-snd-prod {μ} {ν} hfμ hgν =
+    IndepFun.covariance-eq-zero (IndepFun.prod₀ (MemLp.aemeasurable hfμ) (MemLp.aemeasurable hgν))
+      (MemLp.comp-fst hfμ ν) (MemLp.comp-snd hgν μ)
+
+-- ── rulesets
+pub ruleset simps = (covariance-const_left, covariance-neg_right, covariance-zero_left,
+    covariance-add-const_left, covariance-add-const_right, covariance-const-add_right,
+    covariance-neg_left, covariance-fun-neg_right, covariance-fun-neg_left, covariance-zero-measure,
+    covariance-const_right, covariance-const-add_left, covariance-const-sub_left,
+    covariance-sub-const_left, covariance-const-sub_right, covariance-zero_right,
+    covariance-sub-const_right)

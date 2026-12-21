@@ -3,654 +3,475 @@
 -- Authors: Johannes Hölzl, Patrick Massot, Casper Putz, Anne Baanen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Matrices and linear equivalences
+-- # Trace of a matrix
 --
--- This file gives the map `Matrix.to_linear_equiv` from matrices with invertible determinant,
--- to linear equivs.
+-- This file defines the trace of a matrix, the map sending a matrix to the sum of its diagonal
+-- entries.
 --
--- ## Main definitions
---
--- * `Matrix.to_linear_equiv`: a matrix with an invertible determinant forms a linear equiv
---
--- ## Main results
---
--- * `Matrix.exists_mul_vec-eq-zero_iff`: `M` maps some `v ≢ 𝟘` to zero iff `Matrix.det M ≡ 𝟘`
+-- See also `mathlib.LinearAlgebra.Trace` for the trace of an endomorphism.
 --
 -- ## Tags
 --
--- matrix, linear equivalence, linear isomorphism, determinant, inverse
+-- matrix, trace, diagonal
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_smul, algebra_map
-use mathlib.Algebra.Algebra.Defs.Algebra
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑◌
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, Field, Field-to_comm_ring, Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul, smul-eq-mul
-from mathlib.Algebra.Group.Action.Pi use Function-has_smul
-from mathlib.Algebra.Group.Defs use AddCommGroup, AddCommGroup-to_add_comm_monoid
+from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑∈, ∑◌
+from mathlib.Algebra.BigOperators.Group.List.Basic use map-List-sum
+from mathlib.Algebra.BigOperators.Group.Multiset.Basic use map-Multiset-sum
+from mathlib.Algebra.Group.Action.Defs use one-smul
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, SubNegMonoid-to_add_monoid, ZSMul-to_smul
-from mathlib.Algebra.Group.Equiv.Defs use MulEquiv-equiv_like-coe
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Hom.Defs use map-zero
-use mathlib.Algebra.Group.Hom.Defs.AddHom
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Int.Defs use Int-monoid
-from mathlib.Algebra.Group.Invertible.Basic use unit_of_invertible
-from mathlib.Algebra.Group.Invertible.Defs use Invertible, ⅟◌
+    NegZeroClass-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass, ◌→+◌
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group, Pi-add_comm_monoid, Pi-sub_neg_monoid
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, add-zero, mul-one, one-mul
+from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddRightCancelSemigroup-to_is_right_cancel_add
-from mathlib.Algebra.Group.Submonoid.Defs use Submonoid-set_like
-from mathlib.Algebra.Group.Units.Defs use IsUnit, Units-coded, Units-has_mul
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-zero
-from mathlib.Algebra.GroupWithZero.Action.Pi use Pi-smul_zero_class
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, CommMagma, CommMagma-to_mul, add_assoc
+from mathlib.Algebra.Group.Units.Defs use Units-has_inv, ◌ˣ
+use mathlib.Algebra.Group.Units.Defs.Units
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction-to_distrib_smul, DistribSMul, DistribSMul-to_smul_zero_class,
+    MulZeroClass-to_opposite_smul_with_zero, SMulWithZero-to_smul_zero_class, SMulZeroClass-to_smul,
+    smul-zero
 from mathlib.Algebra.GroupWithZero.Defs use
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
-    mul-eq-zero, mul-eq-zero_iff_left, mul-ne-zero_iff_left, mul-ne-zero_iff_right, mul-zero
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use non_zero_divisors, non_zero_divisors-ne-zero
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Equiv.Basic use LinearEquiv-automorphism_group
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.End use Module-End-monoid
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_bot, Submodule-has_top
-use mathlib.Algebra.Module.Submodule.LinearMap.Submodule
-from mathlib.Algebra.NeZero use one-ne-zero
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Algebra.Order.GroupWithZero.Defs use mul-le-mul_iff_right₀
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddGroup-to_add_right_reflect_le, AddRightReflectLt, AddRightStrictMono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Algebra.Order.Ring.Defs use
-    IsOrderedRing-to_is_ordered_add_monoid, IsStrictOrderedRing, IsStrictOrderedRing-is_domain,
-    IsStrictOrderedRing-to_char_zero
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use mul-le-mul_right_of_neg, mul-pos_of_neg_of_neg
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, mul-zero, zero-mul
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.NatInt use AddCommMonoid-to_nat_module, mul_action_nat_of_add_monoid
+from mathlib.Algebra.Notation.Defs use ite-mul, mul-ite, star
+from mathlib.Algebra.Opposites use MulOpposite, MulOpposite-has_zero, ◌<•◌
 from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, IsDomain, IsDomain-to_nontrivial,
+    CommSemiring, CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring,
+    Distrib-to_mul, NonAssocSemiring, NonAssocSemiring-to_add_comm_monoid_with_one,
     NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, Ring-to_add_comm_group,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
-use mathlib.Algebra.Ring.Equiv.RingEquiv
+    NonUnitalCommSemiring, NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalCommSemiring-to_non_unital_semiring, NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalNonAssocSemiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class,
+    NonUnitalSemiring-to_non_unital_non_assoc_semiring, Semiring, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, distrib_of_semiring
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
+from mathlib.Algebra.Ring.Nat use Nat-semiring
+from mathlib.Algebra.Star.Basic use
+    InvolutiveStar-to_star, StarAddMonoid, StarAddMonoid-to_involutive_star
+from mathlib.Algebra.Star.BigOperators use star-sum
+from mathlib.Base.Data use ℕ_coded
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.IsEmpty.Basic.IsEmpty
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Fintype.EquivFin.Fintype
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Data.Fin.VecNotation use !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩
+from mathlib.Data.Fintype.Option use Option-fintype
+from mathlib.Data.Fintype.Prod use Prod-fintype
+from mathlib.Data.Fintype.Sigma use Sigma-fintype
 from mathlib.Data.Matrix.Diagonal use Matrix-one
-from mathlib.Data.Matrix.Mul use
-    Matrix-has_mul, Matrix-non_assoc_semiring, Matrix-semiring, dot_product, dot_product-smul, ◌*ᵥ◌,
-    ◌*ₘ◌, ◌ᵥ*◌, ◌⬝ᵥ◌
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_add_monoid
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.CommutativeAlgebra use
-    algebras, basics, cancel_orders, class_codes, commutative_algebra, direct_sums, domains, fields,
-    finsets, functions, integers, lattices, linear_maps, localizations, number_algebras,
-    ordered_rings
-from mathlib.LinearAlgebra.Basis.Defs use Basis
+from mathlib.Data.Matrix.Mul use Matrix-semiring, dot_product, ◌*ₘ◌, ◌⬝ᵥ◌
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne, AddCommMonoidWithOne-to_add_comm_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast,
+    AddMonoidWithOne-to_one, nsmul-one
+from mathlib.LinearAlgebra.Matrix.ConjTranspose use ◌ᴴ
 from mathlib.LinearAlgebra.Matrix.Defs use
-    Matrix, Matrix-add_comm_monoid, Matrix-coded, Matrix-has_module, Matrix-smul, Matrix-unwrap-cast
-use mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs.Gl
-from mathlib.LinearAlgebra.Matrix.Nondegenerate use
-    Matrix-Nondegenerate-encodes, Matrix-Nondegenerate-mere
-from mathlib.LinearAlgebra.Matrix.NonsingularInverse use Matrix-inv
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Pairwise.Pairwise
+    Matrix, Matrix-add_comm_monoid, Matrix-coded, Matrix-has_module, Matrix-neg, Matrix-smul,
+    Matrix-sub, Matrix-unwrap-cast, ◌ᵀ
+from mathlib.Logic.Equiv.Fin.Basic use
+    fin_succ_equiv, fin_succ_equiv_symm_none, fin_succ_equiv_symm_some
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, Subtype, ap, by_em, enc, fun_ext, fun_ext⁻, in_all, in_refl, obtain,
-    or_elim, out_eq, recode, refl, subst, suppose_not, sym, ⇓, ∀₂ᵖ, ∃, ∥∥₁_map, 𝟘, 𝟙, ◌*◌, ◌+◌,
-    ◌<ᵖ◌, ◌<◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    #', Coded, El-encodes, Fin, List, Mul, Nonempty, SameCode-refl, ap, enc, in_eq, in_refl,
+    in_true, propext, recode, refl, suc, sym, Π_coded, Π_encodes, ℕ, ⇓, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌<ᵖ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Finite, Finite-of_fintype, Fintype, LinearOrder, LinearOrder-to_partial_order,
-    Nontrivial, Pairwise, SemilatticeInf-to_partial_order, le_refl, le_trans, not-lt, ⊤, ⊥ₒ, ◌∘◌
-from mathlib.RingTheory.Localization.FractionRing use FractionRing, IsFractionRing
-use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
-use mathlib.RingTheory.Localization.Integer.IsLocalization
+    DecidableEq, Fin-coded, Fin-fintype, Finset, Fintype, FunLike, IsEmpty, Multiset, Option-coded,
+    PUnit-coded, PUnit-unique, Sigma-coded, Surjective, Unique, Unique-fintype, classical,
+    classical_eq, ite-and, ite-eq_left, ite-eq_left_of_eq-true, smul_of_mul, if◌then◌else◌, ⟦◌⟧⟨◌⟩
+use mathlib.Tactic.Inhabit.Elab
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Classical where
-  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
-  pub from mathlib.Core.Classical.Classical use indefinite_description, prop_decidable
+mod Equiv where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv use sum-comp
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use succ
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
-  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use
-      exists_mem-eq-sup', le-sup', lt-sup'_iff, sup'
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use ne_iff
-  unfoldable pub from mathlib.Core.Prelude.Function use const
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      apply_symm_apply, injective, surjective, symm
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_bijective, of_injective, of_left_inverse, of_top
-  unfoldable pub from mathlib.LinearAlgebra.FiniteDimensional.Basic.LinearEquiv use
-      of_injective_endo
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, map-smul'
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range, range-eq-top
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use
-      to_matrix', to_matrix_alg_equiv'
-
-  pub mod GeneralLinearGroup where
-    unfoldable pub from mathlib.LinearAlgebra.GeneralLinearGroup.Basic.LinearMap.GeneralLinearGroup use
-        general_linear_equiv, to_linear_equiv
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-add_distrib, sum-const, sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
+      sum-const-zero, sum-ite_irrel, sum-neg_distrib, sum-sub_distrib
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-ite-eq, sum-pi-single'
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum-sigma', sum_comm
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique, univ-eq-empty
+  pub from mathlib.Data.Finset.Card.Finset use card, card-singleton
+  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
+  pub from mathlib.Data.Fintype.Sigma.Finset use univ-sigma-univ
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Fintype where
+  pub from mathlib.Data.Fintype.BigOperators.Fintype use sum-Option, sum-prod-type
+  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+mod List where
+  pub from mathlib.Core.Data.List.Basic.List use sum
+  pub from mathlib.Core.Prelude.List use map
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
+pub mod Matrix where
+  pub from mathlib.Data.Matrix.Basis.Matrix use diag-single_of_ne, diag-single_same
+  pub from mathlib.Data.Matrix.Block.Matrix use block_diagonal', block_diagonal'_apply_eq
+  pub from mathlib.Data.Matrix.Diagonal.Matrix use diag-one, diagonal, diagonal_apply_eq
+  pub from mathlib.Data.Matrix.Mul.Matrix use mul_assoc, transpose-mul, vec_mul_vec
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use ext, of·
+  pub from mathlib.LinearAlgebra.Matrix.RowCol.Matrix use vec_mul_vec-eq
+  unfoldable pub from mathlib.Data.Fin.VecNotation.Matrix use vec_cons
+  unfoldable pub from mathlib.Data.Matrix.Basis.Matrix use single
+  unfoldable pub from mathlib.Data.Matrix.Block.Matrix use block_diagonal
+  unfoldable pub from mathlib.Data.Matrix.Diagonal.Matrix use diag
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.ConjTranspose.Matrix use conj_transpose
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map, of, submatrix, transpose
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.RowCol.Matrix use replicate_col, replicate_row
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
 pub mod Matrix where
-  pub from mathlib.Data.Matrix.Mul.Matrix use
-      mul_vec-smul, mul_vec-transpose, smul-mul_vec, smul-vec_mul
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use map
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use
-      coe-det-IsEmpty, det, det-mul, det-transpose
-  pub from mathlib.LinearAlgebra.Matrix.Nondegenerate.Matrix use
-      Nondegenerate, SeparatingLeft, SeparatingRight, eq-zero_of_mul_vec-eq-zero
-  pub from mathlib.LinearAlgebra.Matrix.NonsingularInverse.Matrix use
-      det-ne-zero_of_RightInverse, mul-nonsing_inv, nonsing_inv-mul
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use
-      ker-to_lin'-eq-bot_iff, to_lin, to_lin'-mul, to_lin'-one, to_lin'-to_matrix', to_lin-mul,
-      to_lin-one
-  unfoldable pub from mathlib.Data.Matrix.Mul.Matrix use vec_mul
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use coded, of, transpose
-  unfoldable pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use
-      mul_vec_bilin, to_lin', to_lin_alg_equiv'
+  -- The trace of a square matrix. For more bundled versions, see:
+  -- * `Matrix.trace_add_monoid_hom`
+  -- * `Matrix.trace_linear_map`
+  unfoldable pub trace {ℓ κ} :
+      {n : Type ℓ} {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ ⦃mR : AddCommMonoid R⦄
+      (A : Matrix n n R)
+      → R
+  trace {n} A = ∑ λ (i : n). diag A i
 
-  pub mod Nondegenerate where
-    pub from mathlib.LinearAlgebra.Matrix.Nondegenerate.Matrix.Nondegenerate use
-        def, iff_forall_vec_mul-and-mul_vec-eq-zero
+  pub trace-diagonal {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ {o : Type κ} ⦃co : Coded o⦄
+      ⦃fto : Fintype o⦄ ⦃do' : DecidableEq o⦄ (d : o → R)
+      → trace (diagonal d) ≡ ∑ d
+  unfolding trace diag
+  trace-diagonal d = simp (diagonal_apply_eq d) refl
 
-  pub mod SeparatingLeft where
-    pub from mathlib.LinearAlgebra.Matrix.Nondegenerate.Matrix.SeparatingLeft use
-        iff_forall_vec_mul-eq-zero
+  pub trace-zero {ℓ κ} :
+      (n : Type ℓ) ⦃cn : Coded n⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
+      ⦃mR : AddCommMonoid R⦄
+      → trace {n = n} {R = R} 𝟘 ≡ 𝟘
+  unfolding trace diag
+  trace-zero n R = Finset.sum-const 𝟘 ∙ smul-zero (Finset.card Finset.univ)
 
-  pub mod SeparatingRight where
-    pub from mathlib.LinearAlgebra.Matrix.Nondegenerate.Matrix.SeparatingRight use
-        iff_forall_mul_vec-eq-zero
+  mod _ {ℓ} {n : Type ℓ} ⦃cn : Coded n⦄ where
+    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ ⦃mR : AddCommMonoid R⦄ where
+      pub trace-eq-zero_of_IsEmpty : ⦃empn : IsEmpty n⦄ (A : Matrix n n R) → trace A ≡ 𝟘
+      unfolding Finset.empty Finset.sum List.foldr trace Multiset.foldr Multiset.map Multiset.sum
+          Multiset.zero
+      trace-eq-zero_of_IsEmpty A = rw Finset.univ-eq-empty refl
 
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_right, sub
+      pub trace-add : (A B : Matrix n n R) → trace (A + B) ≡ trace A + trace B
+      unfolding trace diag
+      trace-add A B = Finset.sum-add_distrib
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+    pub trace-smul {κ μ} :
+        {α : Type κ} ⦃cα : Coded α⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
+        ⦃mR : AddCommMonoid R⦄ ⦃dsmαR : DistribSMul α R⦄ (r : α) (A : Matrix n n R)
+        → trace (r • A) ≡ r • trace A
+    unfolding Matrix trace diag
+    trace-smul {α} r A = sym (Finset.smul-sum {M = α})
 
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-  pub from mathlib.Order.Basic.Ne use lt_of_le
+    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ ⦃mR : AddCommMonoid R⦄ where
+      pub trace-transpose : (A : Matrix n n R) → trace (A ᵀ) ≡ trace A
+      unfolding DFunLike.coe Equiv.refl trace diag of transpose
+      trace-transpose A = refl
 
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
-  pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use mem-range_s
-  pub from mathlib.Data.Matrix.Basic.RingHom use map_matrix, map_matrix_apply
-  pub from mathlib.Data.Matrix.Mul.RingHom use map-mul_vec
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.RingHom use map-det
+      pub trace-conj_transpose :
+          ⦃mR' : StarAddMonoid R⦄ (A : Matrix n n R) → trace (A ᴴ) ≡ star (trace A)
+      unfolding DFunLike.coe Equiv.refl trace conj_transpose diag map of transpose
+      trace-conj_transpose A = sym (star-sum _ _)
 
-mod Units where
-  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Units use map_equiv
-  unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use map
+  mod _ {ℓ κ} (n : Type ℓ) ⦃cn : Coded n⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
+      ⦃mR : AddCommMonoid R⦄ where
+    -- `trace` as an additive monoid homomorphism
+    unfoldable pub trace_add_monoid_hom : Matrix n n R →+ R
+    trace_add_monoid_hom = record {
+      to_zero_hom = record { to_fun = trace; map_zero'' = in_eq (trace-zero n R) };
+      map_add'' = recode (trace-add {n = n} {R = R});
+    }
+
+    pub trace_add_monoid_hom_apply : (A : Matrix n n R) → ⟦ trace_add_monoid_hom ⟧ A ≡ trace A
+    unfolding DFunLike.coe Finset.sum trace trace_add_monoid_hom
+    trace_add_monoid_hom_apply A = refl
+
+  mod _ {ℓ κ μ} (n : Type ℓ) ⦃cn : Coded n⦄ (α : Type κ) ⦃cα : Coded α⦄ (R : Type μ) ⦃cR : Coded R⦄
+      ⦃ftn : Fintype n⦄ ⦃mR : AddCommMonoid R⦄ ⦃sα : Semiring α⦄ ⦃modαR : Module α R⦄ where
+    -- `trace` as a linear map
+    unfoldable pub trace_linear_map : Matrix n n R →ₗ⟨ α ⟩ R
+    trace_linear_map = record {
+      to_add_hom = record { to_fun = trace; map_add'' = recode (trace-add {n = n} {R = R}) };
+      map_smul'' = unfold DFunLike.coe in enc (trace-smul {n = n} {α = α} {R = R});
+    }
+
+    pub trace_linear_map_apply : (A : Matrix n n R) → ⟦ trace_linear_map ⟧ A ≡ trace A
+    unfolding DFunLike.coe Finset.sum trace trace_linear_map
+    trace_linear_map_apply A = refl
+
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
+      ⦃mR : AddCommMonoid R⦄ where
+    pub trace-List-sum :
+        (l : List (Matrix n n R)) → trace (List.sum l) ≡ List.sum (List.map trace l)
+    unfolding DFunLike.coe trace_add_monoid_hom
+    trace-List-sum l = map-List-sum (trace_add_monoid_hom n R) l
+
+    pub trace-Multiset-sum :
+        (s : Multiset (Matrix n n R)) → trace (Multiset.sum s) ≡ Multiset.sum (Multiset.map trace s)
+    unfolding DFunLike.coe trace_add_monoid_hom
+    trace-Multiset-sum s = map-Multiset-sum (trace_add_monoid_hom n R) s
+
+  pub trace-sum {ℓ κ μ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃ftn : Fintype n⦄ ⦃mR : AddCommMonoid R⦄ (s : Finset ι) (f : ι → Matrix n n R)
+      → trace (∑∈ s f) ≡ ∑∈ s λ i. trace (f i)
+  unfolding DFunLike.coe trace_add_monoid_hom
+  trace-sum {n} {R} s f = map-sum (trace_add_monoid_hom n R) f s
+
+pub mod AddMonoidHom where
+  pub map-trace {ℓ κ μ ν} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃ftn : Fintype n⦄ ⦃mR : AddCommMonoid R⦄ ⦃mS : AddCommMonoid S⦄ {F : Type ν} ⦃cF : Coded F⦄
+      ⦃flF : FunLike F R S⦄ ⦃amhF : AddMonoidHomClass F R S⦄ (f : F) (A : Matrix n n R)
+      → ⟦ f ⟧⟨ flF ⟩ (Matrix.trace A) ≡ Matrix.trace (Matrix.map A ⟦ f ⟧⟨ flF ⟩)
+  unfolding DFunLike.coe Equiv.refl Matrix Matrix.trace Matrix.diag Matrix.map Matrix.of
+  map-trace f A = map-sum f (λ i. A i i) Finset.univ
 
 pub mod Matrix where
-  mod _ {ℓ} {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ where
-    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃dn : DecidableEq n⦄
-        (P : Matrix n n R) where
-      -- An invertible matrix yields a linear equivalence from the free module to itself.
-      --
-      -- See `Matrix.to_linear_equiv` for the same map on arbitrary modules.
-      unfoldable pub to_linear_equiv' : (x : Invertible P) → (n → R) ≃ₗ⟨ R ⟩ (n → R)
-      to_linear_equiv' x =
-          ⟦ LinearMap.GeneralLinearGroup.general_linear_equiv R (n → R) ⟧
-            (⟦ Gl.to_lin {n = n} {R = R} ⟧ (unit_of_invertible P ⦃inva = x⦄))
+  pub trace-block_diagonal {ℓ κ μ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {p : Type κ} ⦃cp : Coded p⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃ftn : Fintype n⦄ ⦃ftp : Fintype p⦄ ⦃mR : AddCommMonoid R⦄ ⦃dp : DecidableEq p⦄
+      (M : p → Matrix n n R)
+      → trace (block_diagonal M) ≡ ∑ λ (i : p). trace (M i)
+  unfolding DFunLike.coe Equiv.refl trace block_diagonal diag of
+  trace-block_diagonal M =
+      rw (Fintype.sum-prod-type _, Finset.sum_comm)
+        (Finset.sum_congr refl λ i _.
+          Finset.sum_congr refl
+            λ j _. ite-eq_left_of_eq-true _ 𝟘 (propext (λ _. in_true, λ _. in_refl)))
 
-      pub to_linear_equiv'_apply : (h : Invertible P)
-          → (to_linear_equiv' h).to_linear_map ≡ ⟦ to_lin' {R = R} {m = n} {n = n} ⟧ P
-      unfolding AlgEquiv.of_linear_equiv AlgEquiv.symm DFunLike.coe Gl.to_lin
-          LinearMap.GeneralLinearGroup.general_linear_equiv
-          LinearMap.GeneralLinearGroup.to_linear_equiv LinearMap.to_matrix'
-          LinearMap.to_matrix_alg_equiv' to_linear_equiv' mul_vec_bilin to_lin' to_lin_alg_equiv'
-          MonoidHom.mk' MulEquiv.symm MulEquiv.to_monoid_hom RingEquiv.symm Units.map
-          Units.map_equiv unit_of_invertible
-      to_linear_equiv'_apply h = refl
+  pub trace-block_diagonal' {ℓ κ μ} :
+      {p : Type ℓ} ⦃cp : Coded p⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftp : Fintype p⦄
+      ⦃mR : AddCommMonoid R⦄ ⦃dp : DecidableEq p⦄ {m : p → Type μ} ⦃cm : (a : p) → Coded (m a)⦄
+      ⦃ftm : (i : p) → Fintype (m i)⦄ (M : (i : p) → Matrix (m i) (m i) R)
+      → trace (block_diagonal' M) ≡ ∑ λ (i : p). trace (M i)
+  unfolding trace diag
+  trace-block_diagonal' M =
+      Finset.sum_congr (sym Finset.univ-sigma-univ)
+        (λ x _. block_diagonal'_apply_eq M x.fst x.snd x.snd)
+      ∙ sym (Finset.sum-sigma' Finset.univ (λ _. Finset.univ) λ i j. M i j j)
 
-      pub to_linear_equiv'_symm_apply : (h : Invertible P)
-          → (LinearEquiv.symm (to_linear_equiv' h)).to_linear_map
-            ≡ ⟦ to_lin' {R = R} {m = n} {n = n} ⟧ (⅟◌ P ⦃inva = h⦄)
-      unfolding AlgEquiv.of_linear_equiv AlgEquiv.symm DFunLike.coe Gl.to_lin
-          LinearMap.GeneralLinearGroup.general_linear_equiv
-          LinearMap.GeneralLinearGroup.to_linear_equiv LinearMap.to_matrix_alg_equiv'
-          to_linear_equiv' to_lin' to_lin_alg_equiv' MonoidHom.mk' MulEquiv.symm
-          MulEquiv.to_monoid_hom RingEquiv.symm Units.map Units.map_equiv unit_of_invertible
-      to_linear_equiv'_symm_apply h = refl
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ where
+    pub trace-sub : ⦃gR : AddCommGroup R⦄ (A B : Matrix n n R) → trace (A - B) ≡ trace A - trace B
+    unfolding Matrix trace diag
+    trace-sub A B = Finset.sum-sub_distrib (λ i. A i i) λ i. B i i
 
-    mod _ {κ μ} {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (b : Basis n R M) ⦃dn : DecidableEq n⦄
-        (A : Matrix n n R) where
-      pub to_linear_equiv-left_inv :
-          (hA : IsUnit (det A)) (x : M) → ⟦ ⟦ to_lin b b ⟧ (A ⁻¹) ⟧ (⟦ ⟦ to_lin b b ⟧ A ⟧ x) ≐ x
-      unfolding DFunLike.coe
-      to_linear_equiv-left_inv hA = λ x.
-          coe 1 0 (i. ⟦ sym (to_lin-mul b b b (A ⁻¹) A) i ⟧ x ≐ x)
-            (simp (nonsing_inv-mul _ hA) (simp to_lin-one in_refl))
+    pub trace-neg : ⦃gR : AddCommGroup R⦄ (A : Matrix n n R) → trace (- A) ≡ - trace A
+    unfolding Matrix trace diag
+    trace-neg A = Finset.sum-neg_distrib λ i. A i i
 
-      pub to_linear_equiv-right_inv :
-          (hA : IsUnit (det A)) (x : M) → ⟦ ⟦ to_lin b b ⟧ A ⟧ (⟦ ⟦ to_lin b b ⟧ (A ⁻¹) ⟧ x) ≐ x
-      unfolding DFunLike.coe
-      to_linear_equiv-right_inv hA = λ x.
-          coe 1 0 (i. ⟦ sym (to_lin-mul b b b A (A ⁻¹)) i ⟧ x ≐ x)
-            (simp (mul-nonsing_inv _ hA) (simp to_lin-one in_refl))
+    pub trace-one : ⦃dn : DecidableEq n⦄ ⦃mR : AddCommMonoidWithOne R⦄
+        → trace {n = n} {R = R} 𝟙 ≡ ℕ↑ (Fintype.card n)
+    unfolding Fintype.card trace
+    trace-one = rw diag-one (Finset.sum-const 𝟙 ∙ nsmul-one _)
 
-      pub to_linear_equiv-map_add :
-          (x y : M) → ⟦ ⟦ to_lin b b ⟧ A ⟧ (x + y) ≐ ⟦ ⟦ to_lin b b ⟧ A ⟧ x + ⟦ ⟦ to_lin b b ⟧ A ⟧ y
-      unfolding DFunLike.coe
-      to_linear_equiv-map_add = recode (AddHom.map-add' (⟦ to_lin b b ⟧ A).to_add_hom)
+  pub trace-transpose-mul {ℓ κ μ} :
+      {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃mR : AddCommMonoid R⦄ ⦃mulR : Mul R⦄ (A : Matrix m n R)
+      (B : Matrix n m R)
+      → trace (A ᵀ *ₘ B ᵀ) ≡ trace (A *ₘ B)
+  unfolding DFunLike.coe Equiv.refl trace diag of transpose dot_product
+  trace-transpose-mul A B = Finset.sum_comm
 
-      pub to_linear_equiv-map_smul : El (
-          ∀₂ᵖ λ (m : R) (x : M).
-            ⟦ ⟦ to_lin b b ⟧ A ⟧ (m • x) ≡ᵖ ⟦ RingHom.id R ⟧ m • ⟦ ⟦ to_lin b b ⟧ A ⟧ x)
-      unfolding DFunLike.coe
-      to_linear_equiv-map_smul = enc (LinearMap.map-smul' (⟦ to_lin b b ⟧ A))
+  pub trace-mul_comm {ℓ κ μ} :
+      {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃mR : AddCommMonoid R⦄ ⦃cmR : CommMagma R⦄
+      (A : Matrix m n R) (B : Matrix n m R)
+      → trace (A *ₘ B) ≡ trace (B *ₘ A)
+  trace-mul_comm A B = grind (trace-transpose-mul, trace-transpose, transpose-mul)
 
-      -- Given `hA : IsUnit (det A)` and `b : Basis n R M`, `to_linear_equiv b A hA` is
-      -- the `LinearEquiv` arising from `Matrix.to_lin b b A`.
-      --
-      -- See `to_linear_equiv'` for this result on `n → R`.
-      unfoldable pub to_linear_equiv : (hA : IsUnit (det A)) → M ≃ₗ⟨ R ⟩ M
-      unfolding DFunLike.coe Matrix coded
-      to_linear_equiv hA = record {
-        to_linear_map = record {
-          to_add_hom = record {
-            to_fun = ⟦ ⟦ to_lin b b ⟧ A ⟧;
-            map_add'' = to_linear_equiv-map_add;
-          };
-          map_smul'' = to_linear_equiv-map_smul;
-        };
-        inv_fun = ⟦ ⟦ to_lin b b ⟧ (A ⁻¹) ⟧;
-        left_inv' = in_all (to_linear_equiv-left_inv hA);
-        right_inv' = in_all (to_linear_equiv-right_inv hA);
-      }
+  mod _ {ℓ κ μ ν} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {p : Type μ}
+      ⦃cp : Coded p⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄
+      ⦃ftp : Fintype p⦄ ⦃sR : NonUnitalCommSemiring R⦄ (A : Matrix m n R) (B : Matrix n p R)
+      (C : Matrix p m R) where
+    pub trace-mul_cycle : trace (A *ₘ B *ₘ C) ≡ trace (C *ₘ A *ₘ B)
+    trace-mul_cycle = rw (trace-mul_comm (A *ₘ B) C, ← mul_assoc C A B)
 
-      pub to_linear_equiv_apply :
-          (hA : IsUnit (det A)) (a : M) → ⟦ to_linear_equiv hA ⟧ a ≡ ⟦ ⟦ to_lin b b ⟧ A ⟧ a
-      unfolding DFunLike.coe to_linear_equiv
-      to_linear_equiv_apply hA a = refl
+    pub trace-mul_cycle' : trace (A *ₘ (B *ₘ C)) ≡ trace (C *ₘ (A *ₘ B))
+    trace-mul_cycle' = rw (← mul_assoc A B C, trace-mul_comm (A *ₘ B) C)
 
-      pub ker-to_lin-eq-bot : (hA : IsUnit (det A)) → LinearMap.ker (⟦ to_lin b b ⟧ A) ≡ ⊥ₒ
-      unfolding DFunLike.coe to_linear_equiv
-      ker-to_lin-eq-bot hA = LinearMap.ker-eq-bot.1 (LinearEquiv.injective (to_linear_equiv hA))
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄ where
+    pub trace-replicate_col-mul-replicate_row {μ} :
+        {ι : Type μ} ⦃cι : Coded ι⦄ ⦃uqι : Unique ι⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄
+        (a b : n → R)
+        → trace (replicate_col ι a *ₘ replicate_row ι b) ≡ a ⬝ᵥ b
+    unfolding DFunLike.coe Equiv.refl trace diag of replicate_col replicate_row dot_product
+    trace-replicate_col-mul-replicate_row a b = Finset.sum_congr refl λ i _. rw (Finset.univ-Unique,
+        Finset.sum-const (a i * b i), Finset.card-singleton, one-smul ℕ (a i * b i))
 
-      pub range-to_lin-eq-top : (hA : IsUnit (det A)) → LinearMap.range (⟦ to_lin b b ⟧ A) ≡ ⊤
-      unfolding DFunLike.coe to_linear_equiv
-      range-to_lin-eq-top hA =
-          LinearMap.range-eq-top.1 (LinearEquiv.surjective (to_linear_equiv hA))
+    pub trace-vec_mul_vec :
+        ⦃sR : NonUnitalNonAssocSemiring R⦄ (a b : n → R) → trace (vec_mul_vec a b) ≡ a ⬝ᵥ b
+    trace-vec_mul_vec a b =
+        rw (vec_mul_vec-eq (Unit {0}) a b, trace-replicate_col-mul-replicate_row a b)
 
-    -- This holds for all integral domains (see `Matrix.exists_mul_vec-eq-zero_iff`),
-    -- not just fields, but it's easier to prove it for the field of fractions first.
-    exists_mul_vec-eq-zero_iff_aux {κ} :
-        {K : Type κ} ⦃cK : Coded K⦄ ⦃dn : DecidableEq n⦄ ⦃fK : Field K⦄ {M : Matrix n n K}
-        → ∃ (λ (v : n → K). v ≢ 𝟘 × M *ᵥ v ≡ 𝟘) ↔ det M ≡ 𝟘
-    unfolding DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
-        LinearEquiv.of_injective_endo LinearEquiv.of_left_inverse LinearEquiv.of_top
-        LinearEquiv.trans LinearMap.cod_restrict Nat.Subtype.denumerable Nat.pow Nat.pred
-        Nat.shift_right Nat.sub Submodule.subtype
-    exists_mul_vec-eq-zero_iff_aux {K} {M} =
-        (λ a. obtain a λ _ (hv, e). suppose_not λ d. hv (eq-zero_of_mul_vec-eq-zero d e),
-          λ d.
-            suppose_not λ h.
-              det-ne-zero_of_RightInverse (r λ v hv. suppose_not λ nv. h (∣ (v, (nv, hv)) ∣₁)) d)
-      where
-        E : ((v : n → K) → M *ᵥ v ≡ 𝟘 → v ≡ 𝟘) → (n → K) ≃ₗ⟨ K ⟩ (n → K)
-        E h =
-            LinearEquiv.of_injective_endo (⟦ to_lin' {R = K} {m = n} {n = n} ⟧ M)
-              (LinearMap.ker-eq-bot.0 (ker-to_lin'-eq-bot_iff.1 h))
+  pub trace-submatrix-succ {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ {n : ℕ}
+      (M : Matrix (Fin (suc n)) (Fin (suc n)) R)
+      → ⇓ M (#' 0) (#' 0) + trace (submatrix M Fin.succ Fin.succ) ≡ trace M
+  unfolding DFunLike.coe Equiv.refl trace diag of submatrix
+  trace-submatrix-succ {n} M =
+      rw (← Equiv.sum-comp (Equiv.symm (fin_succ_equiv n)) (diag M))
+        (simp (Fintype.sum-Option _, fin_succ_equiv_symm_none, fin_succ_equiv_symm_some))
 
-        r : (h : (v : n → K) → M *ᵥ v ≡ 𝟘 → v ≡ 𝟘)
-            → M
-                *ₘ ⟦ LinearMap.to_matrix' {R = K} {m = n} {n = n} ⟧
-                    (LinearEquiv.symm (E h)).to_linear_map
-              ≡ 𝟙
-        r h =
-            Injective.unfold (LinearEquiv.injective (to_lin' {R = K} {m = n} {n = n}))
-              (M
-                *ₘ ⟦ LinearMap.to_matrix' {R = K} {m = n} {n = n} ⟧
-                    (LinearEquiv.symm (E h)).to_linear_map)
-              𝟙
-              (LinearMap.ext λ v.
-                ap (λ f. ⟦ f ⟧ v)
-                  (to_lin'-mul {R = K} {l = n} {m = n} {n = n} M (
-                    ⟦ LinearMap.to_matrix' {R = K} {m = n} {n = n} ⟧
-                      (LinearEquiv.symm (E h)).to_linear_map))
-                ∙ ap (λ x. ⟦ ⟦ to_lin' {R = K} {m = n} {n = n} ⟧ M ⟧ x)
-                    (ap (λ f. ⟦ f ⟧ v)
-                      (to_lin'-to_matrix' {R = K} {m = n} {n = n}
-                        (LinearEquiv.symm (E h)).to_linear_map))
-                ∙ LinearEquiv.apply_symm_apply (E h) v
-                ∙ sym (ap (λ f. ⟦ f ⟧ v) (to_lin'-one {R = K} {n = n})))
+  mod _ {ℓ κ} {m : Type ℓ} ⦃cm : Coded m⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftm : Fintype m⦄
+      ⦃dm : DecidableEq m⦄ ⦃sR : CommSemiring R⦄ where
+    pub trace-Units-conj :
+        (M : (Matrix m m R) ˣ) (N : Matrix m m R) → trace (M.val * N * (M ⁻¹).val) ≡ trace N
+    trace-Units-conj M N =
+        rw (trace-mul_cycle M.val N (M ⁻¹).val, Units.inv-mul M) (ap trace (one-mul N))
 
-    mod _ {κ} {A : Type κ} ⦃cA : Coded A⦄ where
-      exists_mul_vec-eq-zero_iff' {μ} :
-          (K : Type μ) ⦃cK : Coded K⦄ ⦃dn : DecidableEq n⦄ ⦃rA : CommRing A⦄ ⦃ntA : Nontrivial A⦄
-          ⦃fK : Field K⦄ ⦃algAK : Algebra A K⦄ ⦃frAK : IsFractionRing A K⦄ {M : Matrix n n A}
-          → ∃ (λ (v : n → A). v ≢ 𝟘 × M *ᵥ v ≡ 𝟘) ↔ det M ≡ 𝟘
-      unfolding IsLocalization.IsIntegerᵖ
-      exists_mul_vec-eq-zero_iff' K {M} =
-          (λ x.
-              IsFractionRing.to_map-eq-zero_iff.0
-                (RingHom.map-det (algebra_map A K) M ∙ exists_mul_vec-eq-zero_iff_aux.0 (P x)),
-            λ d. Q (exists_mul_vec-eq-zero_iff_aux.1 (
-                sym (RingHom.map-det (algebra_map A K) M) ∙ IsFractionRing.to_map-eq-zero_iff.1 d)))
-        where
-          P :
-              ∃ (λ (v : n → A). v ≢ 𝟘 × M *ᵥ v ≡ 𝟘)
-              → ∃ λ (v : n → K). v ≢ 𝟘 × ⟦ RingHom.map_matrix {m = n} (algebra_map A K) ⟧ M *ᵥ v ≡ 𝟘
-          P x = obtain x λ v (hv, e). ∣ (⟦ algebra_map A K ⟧ ∘ v,
-              (λ h. hv (
-                fun_ext λ i.
-                  IsFractionRing.to_map-eq-zero_iff.0 (fun_ext⁻ h i ∙ Pi.zero_apply i)
-                  ∙ sym (Pi.zero_apply i)),
-              fun_ext λ i.
-                ap (λ X. (X *ᵥ (⟦ algebra_map A K ⟧ ∘ v)) i)
-                  (RingHom.map_matrix_apply (algebra_map A K) M)
-                ∙ sym (RingHom.map-mul_vec (algebra_map A K) M v i)
-                ∙ ap ⟦ algebra_map A K ⟧ (fun_ext⁻ e i ∙ Pi.zero_apply i)
-                ∙ map-zero (algebra_map A K)
-                ∙ sym (Pi.zero_apply i))) ∣₁
+    pub trace-Units-conj' :
+        (M : (Matrix m m R) ˣ) (N : Matrix m m R) → trace ((M ⁻¹).val * N * M.val) ≡ trace N
+    trace-Units-conj' M N = trace-Units-conj (M ⁻¹) N
 
-          Q :
-              ∃ (λ (v : n → K). v ≢ 𝟘 × ⟦ RingHom.map_matrix {m = n} (algebra_map A K) ⟧ M *ᵥ v ≡ 𝟘)
-              → ∃ λ (v : n → A). v ≢ 𝟘 × M *ᵥ v ≡ 𝟘
-          Q x = obtain x λ w (hw, e).
-              obtain
-                (IsLocalization.exist_integer-multiples_of_Finset (non_zero_divisors A)
-                  (Finset.image ⦃dβ = Classical.dec_eq K⦄ w Finset.univ))
-                λ b hb.
-                  let D : (i : n) → Subtype (λ (y : A). ⟦ algebra_map A K ⟧ y ≡ᵖ b.0 • w i) = λ i.
-                    Classical.indefinite_description _ (
-                      enc (RingHom.mem-range_s.0 (
-                        hb (w i) (
-                          (Finset.mem-image ⦃dβ = Classical.dec_eq K⦄).1
-                            (∣ (i, (Finset.mem-univ i, refl)) ∣₁))))) in
-                  let H : ⟦ algebra_map A K ⟧ ∘ (λ i. (D i).0) ≡ ⟦ algebra_map A K ⟧ b.0 • w =
-                    fun_ext λ j.
-                      out_eq (D j).1
-                      ∙ Algebra.smul_def b.0 (w j)
-                      ∙ sym (
-                          Pi.smul_apply (⟦ algebra_map A K ⟧ b.0) w j
-                          ∙ smul-eq-mul (⟦ algebra_map A K ⟧ b.0) (w j)) in
-                  ∣ (λ i. (D i).0,
-                    (λ h. hw (
-                      fun_ext λ j.
-                        or_elim
-                          (mul-eq-zero.0 (
-                            sym (Algebra.smul_def b.0 (w j))
-                            ∙ sym (out_eq (D j).1)
-                            ∙ ap ⟦ algebra_map A K ⟧ (fun_ext⁻ h j ∙ Pi.zero_apply j)
-                            ∙ map-zero (algebra_map A K)))
-                          (λ z.
-                            absurd (
-                              non_zero_divisors-ne-zero b.1
-                                (IsFractionRing.to_map-eq-zero_iff.0 z)))
-                          λ z. z ∙ sym (Pi.zero_apply j)),
-                    fun_ext λ i.
-                      Injective.unfold (IsFractionRing.injective A K) ((M *ᵥ λ i. (D i).0) i) 𝟘 (
-                        RingHom.map-mul_vec (algebra_map A K) M (λ i. (D i).0) i
-                        ∙ ap (λ u. (map M ⟦ algebra_map A K ⟧ *ᵥ u) i) H
-                        ∙ fun_ext⁻
-                            (mul_vec-smul (map M ⟦ algebra_map A K ⟧) (⟦ algebra_map A K ⟧ b.0) w) i
-                        ∙ Pi.smul_apply (⟦ algebra_map A K ⟧ b.0) (map M ⟦ algebra_map A K ⟧ *ᵥ w) i
-                        ∙ ap (λ X. ⟦ algebra_map A K ⟧ b.0 • (X *ᵥ w) i)
-                            (sym (RingHom.map_matrix_apply (algebra_map A K) M))
-                        ∙ ap (λ u. ⟦ algebra_map A K ⟧ b.0 • u i) e
-                        ∙ ap (⟦ algebra_map A K ⟧ b.0 •◌) (Pi.zero_apply i)
-                        ∙ smul-zero (⟦ algebra_map A K ⟧ b.0)
-                        ∙ sym (map-zero (algebra_map A K)))
-                      ∙ sym (Pi.zero_apply i))) ∣₁
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddCommMonoid R⦄ where
+    -- ### Special cases for `Fin n` for low values of `n`
 
-      pub exists_mul_vec-eq-zero_iff :
-          ⦃rA : CommRing A⦄ ⦃domA : IsDomain A⦄ ⦃dn : DecidableEq n⦄ {M : Matrix n n A}
-          → ∃ (λ (v : n → A). v ≢ 𝟘 × M *ᵥ v ≡ 𝟘) ↔ det M ≡ 𝟘
-      exists_mul_vec-eq-zero_iff = exists_mul_vec-eq-zero_iff' (FractionRing A)
+    pub trace-Fin-zero : (A : Matrix (Fin 0) (Fin 0) R) → trace A ≡ 𝟘
+    unfolding Fin.foldr Fin.foldr-loop Finset.sum Finset.univ List.foldr List.of_fn trace
+        Multiset.foldr Multiset.map Multiset.sum
+    trace-Fin-zero A = refl
 
-      pub exists_vec_mul-eq-zero_iff :
-          ⦃rA : CommRing A⦄ ⦃domA : IsDomain A⦄ ⦃dn : DecidableEq n⦄ {M : Matrix n n A}
-          → ∃ (λ (v : n → A). v ≢ 𝟘 × v ᵥ* M ≡ 𝟘) ↔ det M ≡ 𝟘
-      exists_vec_mul-eq-zero_iff {M} =
-          let h = exists_mul_vec-eq-zero_iff in
-          (λ e.
-              rw (← det-transpose M)
-                (h.0 (∥∥₁_map e λ (v, (k, q)). (v, (k, mul_vec-transpose M v ∙ q)))),
-            λ d.
-              ∥∥₁_map (h.1 (rw (det-transpose M) d))
-                λ (v, (k, q)). (v, (k, sym (mul_vec-transpose M v) ∙ q)))
+    pub trace-Fin-one : (A : Matrix (Fin 1) (Fin 1) R) → trace A ≡ ⇓ A (#' 0) (#' 0)
+    unfolding Fin.foldr Fin.foldr-loop Finset.sum Finset.univ List.foldr List.of_fn trace diag
+        Multiset.foldr Multiset.map Multiset.sum
+    trace-Fin-one A = add-zero _
 
-  pub mod Nondegenerate where
-    pub iff_det-ne-zero {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃dn : DecidableEq n⦄ {M : Matrix n n A}
-        → Nondegenerate M ↔ det M ≢ 𝟘
-    iff_det-ne-zero =
-        (λ nd hd.
-            obtain (exists_mul_vec-eq-zero_iff.1 hd)
-              λ v' p. p.0 ((iff_forall_vec_mul-and-mul_vec-eq-zero.0 nd).1 v' p.1),
-          λ hd.
-            iff_forall_vec_mul-and-mul_vec-eq-zero.1
-              (λ v' e. suppose_not λ k. hd (exists_vec_mul-eq-zero_iff.0 (∣ (v', (k, e)) ∣₁)),
-                λ v' e. suppose_not λ k. hd (exists_mul_vec-eq-zero_iff.0 (∣ (v', (k, e)) ∣₁))))
+    pub trace-Fin-two :
+        (A : Matrix (Fin 2) (Fin 2) R) → trace A ≡ ⇓ A (#' 0) (#' 0) + ⇓ A (#' 1) (#' 1)
+    unfolding Fin.foldr Fin.foldr-loop Finset.sum Finset.univ List.foldr List.of_fn trace diag
+        Multiset.foldr Multiset.map Multiset.of_list Multiset.sum ◌<ᵖ◌ ◌≤ᵖ◌
+    trace-Fin-two A = rw add-zero refl
 
-  pub mod SeparatingLeft where
-    pub iff_det-ne-zero {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃dn : DecidableEq n⦄ {M : Matrix n n A}
-        → SeparatingLeft M ↔ det M ≢ 𝟘
-    iff_det-ne-zero =
-        (λ sl hd.
-            obtain (exists_vec_mul-eq-zero_iff.1 hd)
-              λ v' p. p.0 (iff_forall_vec_mul-eq-zero.0 sl v' p.1),
-          λ hd.
-            iff_forall_vec_mul-eq-zero.1
-              λ v' e. suppose_not λ k. hd (exists_vec_mul-eq-zero_iff.0 (∣ (v', (k, e)) ∣₁)))
+    pub trace-Fin-three : (A : Matrix (Fin 3) (Fin 3) R)
+        → trace A ≡ ⇓ A (#' 0) (#' 0) + ⇓ A (#' 1) (#' 1) + ⇓ A (#' 2) (#' 2)
+    unfolding Fin.foldr Fin.foldr-loop Finset.sum Finset.univ List.foldr List.of_fn trace diag
+        Multiset.foldr Multiset.map Multiset.sum
+    trace-Fin-three A =
+        let h : trace A ≡ ⇓ A (#' 0) (#' 0) + (⇓ A (#' 1) (#' 1) + (⇓ A (#' 2) (#' 2) + 𝟘)) =
+          refl in
+        h ∙ rw (add-zero (⇓ A (#' 2) (#' 2)), add_assoc (⇓ A (#' 0) (#' 0))) refl
 
-  pub mod SeparatingRight where
-    pub iff_det-ne-zero {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃dn : DecidableEq n⦄ {M : Matrix n n A}
-        → SeparatingRight M ↔ det M ≢ 𝟘
-    iff_det-ne-zero =
-        (λ h hd.
-            obtain (exists_mul_vec-eq-zero_iff.1 hd)
-              λ v' hv. hv.0 (iff_forall_mul_vec-eq-zero.0 h v' hv.1),
-          λ hd.
-            iff_forall_mul_vec-eq-zero.1
-              λ v' hv. suppose_not λ k. hd (exists_mul_vec-eq-zero_iff.0 (∣ (v', (k, hv)) ∣₁)))
+    pub trace-Fin-one_of : (a : R) → trace (of· !⟨ !⟨ a ⟩ ⟩) ≡ a
+    unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go of vec_cons
+    trace-Fin-one_of a = trace-Fin-one _
 
-  pub mod Nondegenerate where
-    pub iff_SeparatingLeft {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃finn : Finite n⦄ {M : Matrix n n A}
-        → Nondegenerate M ↔ SeparatingLeft M
-    iff_SeparatingLeft {n} =
-        Iff.trans (iff_det-ne-zero ⦃ftn = Fintype.of_finite n⦄ ⦃dn = D⦄)
-          (Iff.symm (SeparatingLeft.iff_det-ne-zero ⦃ftn = Fintype.of_finite n⦄ ⦃dn = D⦄))
-      where
-        D : DecidableEq n
-        D a b = Classical.prop_decidable _
+    pub trace-Fin-two_of : (a b c d : R) → trace (of· !⟨ !⟨ a ， b ⟩ ， !⟨ c ， d ⟩ ⟩) ≡ a + d
+    unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go of vec_cons
+    trace-Fin-two_of a b c d = trace-Fin-two _
 
-  pub mod SeparatingLeft where
-    pub nondegenerate {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃finn : Finite n⦄ {M : Matrix n n A}
-        → SeparatingLeft M
-        → Nondegenerate M
-    nondegenerate h = Nondegenerate.iff_SeparatingLeft.1 h
+    pub trace-Fin-three_of : (a b c d e f g h i : R)
+        → trace (of· !⟨ !⟨ a ， b ， c ⟩ ， !⟨ d ， e ， f ⟩ ， !⟨ g ， h ， i ⟩ ⟩) ≡ a + e + i
+    unfolding DFunLike.coe Equiv.refl Fin.cases Fin.cons Fin.induction Fin.induction-go of vec_cons
+    trace-Fin-three_of a b c d e f g h i = trace-Fin-three _
 
-  pub mod Nondegenerate where
-    pub iff_SeparatingRight {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃finn : Finite n⦄ {M : Matrix n n A}
-        → Nondegenerate M ↔ SeparatingRight M
-    iff_SeparatingRight {n} =
-        Iff.trans (iff_det-ne-zero ⦃ftn = Fintype.of_finite n⦄ ⦃dn = D⦄)
-          (Iff.symm (SeparatingRight.iff_det-ne-zero ⦃ftn = Fintype.of_finite n⦄ ⦃dn = D⦄))
-      where
-        D : DecidableEq n
-        D a b = Classical.prop_decidable _
+  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃dn : DecidableEq n⦄
+      ⦃ftn : Fintype n⦄ ⦃mα : AddCommMonoid α⦄ (i : n) where
+    pub trace-single-eq_of_ne : (j : n) (c : α) (h : i ≢ j) → trace (single i j c) ≡ 𝟘
+    unfolding trace
+    trace-single-eq_of_ne j c h = rw (diag-single_of_ne i j c h) Finset.sum-const-zero
 
-  pub mod SeparatingRight where
-    pub nondegenerate {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃finn : Finite n⦄ {M : Matrix n n A}
-        → SeparatingRight M
-        → Nondegenerate M
-    nondegenerate h = Nondegenerate.iff_SeparatingRight.1 h
+    pub trace-single-eq_same : (c : α) → trace (single i i c) ≡ c
+    unfolding trace
+    trace-single-eq_same c = rw (diag-single_same i c, Finset.sum-pi-single' i c Finset.univ,
+        ite-eq_left_of_eq-true c 𝟘 (propext (λ _. in_true, λ _. Finset.mem-univ i)))
 
-  pub mod SeparatingLeft where
-    pub iff_SeparatingRight {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃finn : Finite n⦄ {M : Matrix n n A}
-        → SeparatingLeft M ↔ SeparatingRight M
-    iff_SeparatingRight =
-        Iff.trans (Iff.symm Nondegenerate.iff_SeparatingLeft) Nondegenerate.iff_SeparatingRight
+  mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃dm : DecidableEq m⦄ ⦃dn : DecidableEq n⦄ ⦃ftn : Fintype n⦄ ⦃sR : NonUnitalNonAssocSemiring R⦄
+      ⦃ftm : Fintype m⦄ where
+    pub trace-single-mul :
+        (i : n) (j : m) (a : R) (x : Matrix m n R) → trace (single i j a *ₘ x) ≡ a • ⇓ x j i
+    unfolding DFunLike.coe Equiv.refl trace diag of single dot_product
+    trace-single-mul i j a x = simp (λ (k : n) (l : m). ite-and (i ≡ᵖ k) (j ≡ᵖ l) a 𝟘,
+        λ (k : n) (l : m). ite-mul (i ≡ᵖ k) (if j ≡ᵖ l then a else 𝟘) 𝟘 (x l k),
+        λ (k : n) (l : m). ite-mul (j ≡ᵖ l) a 𝟘 (x l k), λ (k : n) (l : m). zero-mul (x l k),
+        λ (k : n).
+          Finset.sum-ite_irrel (i ≡ᵖ k) Finset.univ (λ (l : m). if j ≡ᵖ l then a * x l k else 𝟘)
+            λ _. 𝟘,
+        λ (k : n). Finset.sum-ite-eq Finset.univ j λ l. a * x l k,
+        λ (k : n).
+          ite-eq_left {h = Finset.decidable_mem j Finset.univ} (Finset.mem-univ j) {t = a * x j k}
+            {e = 𝟘},
+        Finset.sum-const-zero {ι = m} {M = R} {s = Finset.univ},
+        Finset.sum-ite-eq Finset.univ i λ k. a * x j k,
+        ite-eq_left {h = Finset.decidable_mem i Finset.univ} (Finset.mem-univ i) {t = a * x j i}
+          {e = 𝟘})
 
-  pub mod SeparatingRight where
-    pub separating_left {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃finn : Finite n⦄ {M : Matrix n n A}
-        → SeparatingRight M
-        → SeparatingLeft M
-    separating_left h = SeparatingLeft.iff_SeparatingRight.1 h
+    pub trace-mul-single :
+        (x : Matrix m n R) (i : n) (j : m) (a : R) → trace (x *ₘ single i j a) ≡ ⇓ x j i <• a
+    unfolding DFunLike.coe Equiv.refl trace diag of single MulOpposite dot_product
+    trace-mul-single x i j a = simp (λ (k : n) (l : m). ite-and (i ≡ᵖ k) (j ≡ᵖ l) a 𝟘,
+        λ (k : m) (l : n). mul-ite (i ≡ᵖ l) (x k l) (if j ≡ᵖ k then a else 𝟘) 𝟘,
+        λ (k : m) (l : n). mul-ite (j ≡ᵖ k) (x k l) a 𝟘, λ (k : m) (l : n). mul-zero (x k l),
+        λ (k : m). Finset.sum-ite-eq Finset.univ i λ l. if j ≡ᵖ k then x k l * a else 𝟘,
+        λ (k : m).
+          ite-eq_left {h = Finset.decidable_mem i Finset.univ} (Finset.mem-univ i)
+            {t = if j ≡ᵖ k then x k i * a else 𝟘} {e = 𝟘},
+        Finset.sum-ite-eq Finset.univ j λ k. x k i * a,
+        ite-eq_left {h = Finset.decidable_mem j Finset.univ} (Finset.mem-univ j) {t = x j i * a}
+          {e = 𝟘})
 
-  pub mod SeparatingLeft where
-    pub separating_right {ℓ κ} :
-        {n : Type ℓ} ⦃cn : Coded n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
-        ⦃domA : IsDomain A⦄ ⦃finn : Finite n⦄ {M : Matrix n n A}
-        → SeparatingLeft M
-        → SeparatingRight M
-    separating_right h = iff_SeparatingRight.0 h
+  pub trace-Surjective {ℓ κ} :
+      {n : Type ℓ} ⦃cn : Coded n⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃ftn : Fintype n⦄
+      ⦃mR : AddCommMonoid R⦄ ⦃nen : Nonempty n⦄
+      → Surjective (trace {n = n} {R = R})
+  trace-Surjective {n} ⦃nen⦄ = Surjective.fold λ r.
+      let d = Elab.Tactic-nonempty_to_inhabited n nen in
+      ∣ (single ⦃dm = λ a b. classical⦄ ⦃dn = λ a b. classical⦄ d.default d.default r,
+        trace-single-eq_same ⦃dn = λ a b. classical⦄ d.default r) ∣₁
 
-  pub mod Nondegenerate where
-    mod _ {ℓ} {n : Type ℓ} ⦃cn : Coded n⦄ where
-      mod _ {κ} ⦃ftn : Fintype n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃domA : IsDomain A⦄
-          {M N : Matrix n n A} where
-        pub mul_iff_right : (h : Nondegenerate N) → Nondegenerate (M *ₘ N) ↔ Nondegenerate M
-        mul_iff_right h = Iff.trans (iff_det-ne-zero ⦃dn = D⦄) (
-            rw (det-mul ⦃dn = D⦄ M N) (
-              Iff.trans (mul-ne-zero_iff_right ((iff_det-ne-zero ⦃dn = D⦄).0 h))
-                (Iff.symm (iff_det-ne-zero ⦃dn = D⦄))))
-          where
-            D : DecidableEq n
-            D a b = Classical.prop_decidable _
+  mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃sR : NonAssocSemiring R⦄ {A B : Matrix m n R} where
+    -- Matrices `A` and `B` are equal iff `trace (x *ₘ A) ≡ trace (x *ₘ B)` for all `x`.
+    pub ext_iff_trace-mul_left : A ≡ B ↔ ((x : Matrix n m R) → trace (x *ₘ A) ≡ trace (x *ₘ B))
+    ext_iff_trace-mul_left = (λ h x. ap (λ X. trace (x *ₘ X)) h,
+        λ h. ext λ i j.
+          let e = h (single ⦃dm = classical_eq⦄ ⦃dn = classical_eq⦄ j i 𝟙) in
+          rw (trace-single-mul ⦃dm = classical_eq⦄ ⦃dn = classical_eq⦄ j i 𝟙 A,
+              trace-single-mul ⦃dm = classical_eq⦄ ⦃dn = classical_eq⦄ j i 𝟙 B, one-mul, one-mul)
+            at e)
 
-        pub mul_iff_left : (h : Nondegenerate M) → Nondegenerate (M *ₘ N) ↔ Nondegenerate N
-        mul_iff_left h = Iff.trans (iff_det-ne-zero ⦃dn = D⦄) (
-            rw (det-mul ⦃dn = D⦄ M N) (
-              Iff.trans (mul-ne-zero_iff_left ((iff_det-ne-zero ⦃dn = D⦄).0 h))
-                (Iff.symm (iff_det-ne-zero ⦃dn = D⦄))))
-          where
-            D : DecidableEq n
-            D a b = Classical.prop_decidable _
-
-      pub smul_iff {κ} :
-          {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃domA : IsDomain A⦄ ⦃finn : Finite n⦄
-          {M : Matrix n n A} {t : A} (h : t ≢ 𝟘)
-          → Nondegenerate (t • M) ↔ Nondegenerate M
-      smul_iff {A} {M} {t} h =
-          let fi = Fintype.of_finite n in
-          (g ⦃fi = fi⦄ λ v' w. (k ⦃fi = fi⦄ v' w).1, g ⦃fi = fi⦄ λ v' w. (k ⦃fi = fi⦄ v' w).0)
-        where
-          k : ⦃fi : Fintype n⦄ (v' w : n → A) → (v' ⬝ᵥ (t • M) *ᵥ w ≡ 𝟘) ↔ (v' ⬝ᵥ M *ᵥ w ≡ 𝟘)
-          k v' w =
-              rw (smul-mul_vec t M w, dot_product-smul t v', smul-eq-mul {α = A})
-                (mul-eq-zero_iff_left h)
-
-          g : ⦃fi : Fintype n⦄ {P Q : Matrix n n A}
-              → ((v' w : n → A) → v' ⬝ᵥ P *ᵥ w ≡ 𝟘 → v' ⬝ᵥ Q *ᵥ w ≡ 𝟘)
-              → Nondegenerate Q
-              → Nondegenerate P
-          g f nd = def.1 (λ v' hv. (def.0 nd).0 v' λ w. f v' w (hv w),
-              λ w hw. (def.0 nd).1 w λ v'. f v' w (hw v'))
-
-      mod _ {κ} ⦃ftn : Fintype n⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃domA : IsDomain A⦄
-          ⦃dn : DecidableEq n⦄ {M : Matrix n n A} where
-        pub det-ne-zero : Nondegenerate M → det M ≢ 𝟘
-        det-ne-zero h = iff_det-ne-zero.0 h
-
-        pub of_det-ne-zero : det M ≢ 𝟘 → Nondegenerate M
-        of_det-ne-zero h = iff_det-ne-zero.1 h
-
-  mod _ {ℓ κ} {n : Type ℓ} ⦃cn : Coded n⦄ ⦃ftn : Fintype n⦄ ⦃dn : DecidableEq n⦄ {S : Type κ}
-      ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄ ⦃oS : LinearOrder S⦄ ⦃sorS : IsStrictOrderedRing S⦄ where
-    -- A matrix whose nondiagonal entries are negative with the sum of the entries of each
-    -- column positive has nonzero determinant.
-    pub det-ne-zero_of_sum-col-pos :
-        {A : Matrix n n S} (h1 : Pairwise λ (i j : n). ⇓ A i j <ᵖ 𝟘)
-        (h2 : (j : n) → 𝟘 < ∑ λ (j' : n). ⇓ A j' j)
-        → det A ≢ 𝟘
-    unfolding Function.const
-    det-ne-zero_of_sum-col-pos {A} h1 h2 =
-        or_elim (IsEmpty.or-Nonempty n)
-          (λ e d.
-            one-ne-zero {α = S} ⦃h = NeZero.char_zero_one⦄
-              (sym (fun_ext⁻ (coe-det-IsEmpty ⦃empn = e⦄) A) ∙ d))
-          λ ne d. obtain (exists_vec_mul-eq-zero_iff.1 d) λ v hv.
-            by_em (𝟘 < Finset.sup' Finset.univ (Finset.univ-Nonempty ⦃neα = ne⦄) v) (g ne v hv.1)
-              λ nh. obtain (Function.ne_iff.0 hv.0) λ i hi.
-                let x : v i < 𝟘 =
-                  Ne.lt_of_le (rw (Pi.zero_apply i) at hi)
-                    (le_trans (Finset.le-sup' v (Finset.mem-univ i)) (not-lt.0 nh)) in
-                g ne (v i • v) (smul-vec_mul (v i) v A ∙ ap (v i •◌) hv.1 ∙ smul-zero (v i)) (
-                  (Finset.lt-sup'_iff _).1 (
-                    ∣ (i, (Finset.mem-univ i,
-                      mul-pos_of_neg_of_neg ⦃arsmR = r⦄ ⦃arrlR = t⦄ x x)) ∣₁))
-      where
-        r : AddRightStrictMono S
-        r = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono S
-
-        t : AddRightReflectLt S
-        t = AddGroup.AddRightReflectLt-of_AddRightStrictMono ⦃arsmN = r⦄
-
-        g : (ne : Nonempty n) (w : n → S)
-            → w ᵥ* A ≡ 𝟘
-            → 𝟘 < Finset.sup' Finset.univ (Finset.univ-Nonempty ⦃neα = ne⦄) w
-            → ⊥
-        g ne w hw hs =
-            obtain (Finset.exists_mem-eq-sup' (Finset.univ-Nonempty ⦃neα = ne⦄) w) λ j hj.
-              let p : ∑ (λ i. w i * ⇓ A i j) ≡ (w ᵥ* A) j = unfold vec_mul dot_product in refl in
-              let k : w j * ∑ (λ b. ⇓ A b j) ≤ w j * 𝟘 =
-                rw (Finset.mul-sum Finset.univ (λ b. ⇓ A b j) (w j), mul-zero (w j),
-                    ← (p ∙ fun_ext⁻ hw j ∙ Pi.zero_apply j))
-                  (Finset.sum-le-sum λ i _.
-                    by_em (i ≡ j) (λ h. rw h (le_refl _))
-                      λ h.
-                        (mul-le-mul_right_of_neg
-                            ⦃arrlR = IsRightCancelAdd.add_right_reflect_le_of_add_right_reflect_lt S
-                              ⦃arrlN = t⦄⦄
-                            (Pairwise.unfold h1 i j h)).1
-                          (subst (λ y. w i ≤ y) hj.1 (Finset.le-sup' w (Finset.mem-univ i)))) in
-              not-lt.1 ((mul-le-mul_iff_right₀ (rw hj.1 at hs)).0 k) (h2 j)
-
-    -- A matrix whose nondiagonal entries are negative with the sum of the entries of each
-    -- row positive has nonzero determinant.
-    pub det-ne-zero_of_sum-row-pos :
-        {A : Matrix n n S} (h1 : Pairwise λ (i j : n). ⇓ A i j <ᵖ 𝟘)
-        (h2 : (i : n) → 𝟘 < ∑ λ (j : n). ⇓ A i j)
-        → det A ≢ 𝟘
-    unfolding DFunLike.coe Equiv.refl of transpose
-    det-ne-zero_of_sum-row-pos {A} h1 h2 =
-        rw (← det-transpose A) (
-          det-ne-zero_of_sum-col-pos (Pairwise.fold λ i j h. Pairwise.unfold h1 j i (Ne.symm h)) h2)
+    -- Matrices `A` and `B` are equal iff `trace (A *ₘ x) ≡ trace (B *ₘ x)` for all `x`.
+    pub ext_iff_trace-mul_right : A ≡ B ↔ ((x : Matrix n m R) → trace (A *ₘ x) ≡ trace (B *ₘ x))
+    unfolding MulOpposite
+    ext_iff_trace-mul_right = (λ h x. rw h refl,
+        λ h. ext λ i j.
+          rw (trace-mul-single, trace-mul-single, mul-one, mul-one) at
+            (h (single ⦃dm = λ a b. classical⦄ ⦃dn = λ a b. classical⦄ j i 𝟙)))
 
 -- ── rulesets
-pub ruleset simps = (Matrix.to_linear_equiv'_apply, Matrix.to_linear_equiv'_symm_apply,
-    Matrix.to_linear_equiv_apply)
+pub ruleset simps = (Matrix.trace-transpose, Matrix.trace-transpose-mul, Matrix.trace-zero,
+    Matrix.trace-add, Matrix.trace-Multiset-sum, Matrix.trace-single-eq_of_ne,
+    Matrix.trace-diagonal, Matrix.trace-smul, Matrix.trace-neg, Matrix.trace-Fin-zero,
+    Matrix.trace-single-eq_same, Matrix.trace-replicate_col-mul-replicate_row,
+    Matrix.trace-vec_mul_vec, Matrix.trace-List-sum, Matrix.trace_linear_map_apply,
+    Matrix.trace-conj_transpose, Matrix.trace-one, Matrix.trace-sum, Matrix.trace-sub,
+    Matrix.trace-Fin-one_of, Matrix.trace_add_monoid_hom_apply, Matrix.trace-Fin-two_of,
+    Matrix.trace-eq-zero_of_IsEmpty, Matrix.trace-Fin-three_of)

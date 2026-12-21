@@ -2,138 +2,120 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Entries {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌
+mod EntrySets {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mid.specs.TheConstants use BLOCKS, REGS
 use Rattle.mid_flow.crate.needs {𝓁} as goal
-from Rattle.mid_flow.specs.Entries use RowsOk-stay, UsesOk-stay
-from RattleLemmas.Proofs.Rules use bounds, elements
-from std.Path use refl, sym
+from Rattle.mid_flow.specs.Filling use Crossing-most, Numbers-keep, Rooms-coarse, Rooms-fine
+from Rattle.mid_flow.specs.TheConstants use live-WORDS as WORDS, live_check-SET_WORDS as SET_WORDS
+from RattleLemmas.Proofs.Tests use le_of_not-ltb
+from native.Nat use mul-le-mul, mul-le-mul_right
+from std.Path use refl, ◌∙◌, ◌≡◌
 
-pub live-entries-impl-Entries-clear-loop-rank-preserved :
-    goal.live-entries-impl-Entries-clear-loop-rank-preserved-goal
-live-entries-impl-Entries-clear-loop-rank-preserved known =
-    loops.ranged_at (known.loop-rank.rank + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = search bounds })
+pub live-impl-Live-fill_entry_sets-overflow_mul-used :
+    goal.live-impl-Live-fill_entry_sets-overflow_mul-used-goal
+live-impl-Live-fill_entry_sets-overflow_mul-used known =
+    let pre = known.requires in
+    let g = known.args.g.now in
+    let ord = pre.2.0 in
+    let W = known.words_for-stride.ensures.value in
+    let cnt : known.borrow-find_crossing.new.count ≤ REGS =
+      Crossing-most _ _ known.find_crossing.ensures.value.1 in
+    let s₁ : known.words_for-stride.result ≤ SET_WORDS = omega (W, cnt) in
+    let s₂ : g.norder ≤ BLOCKS = omega (ord.few, pre.0.nblocks) in omega (mul-le-mul s₁ s₂)
 
-pub live-entries-impl-Entries-clear-loop-word-preserved :
-    goal.live-entries-impl-Entries-clear-loop-word-preserved-goal
-live-entries-impl-Entries-clear-loop-word-preserved known =
-    loops.ranged_at (known.loop-word.word + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = search bounds })
+pub live-impl-Live-fill_entry_sets-mark_all_live-requires :
+    goal.live-impl-Live-fill_entry_sets-mark_all_live-requires-goal
+live-impl-Live-fill_entry_sets-mark_all_live-requires known =
+    let W = known.words_for-stride.ensures.value in
+    let cnt : known.borrow-find_crossing.new.count ≤ REGS =
+      Crossing-most _ _ known.find_crossing.ensures.value.1 in
+    let z = known.find_crossing.ensures.value.0 in
+    bridge.but known.used.result
+      (simp known.used.is (((z.0, z.1, z.2, z.3, z.4, z.5, z.6, z.7, z.8), cnt, W), refl))
 
-pub live-entries-impl-Entries-clear_rows-loop-rank-preserved :
-    goal.live-entries-impl-Entries-clear_rows-loop-rank-preserved-goal
-live-entries-impl-Entries-clear_rows-loop-rank-preserved known =
-    loops.ranged_at (known.loop-rank.rank + 1) (grind usual)
-      (record { starts = omega; stays = grind_qf; holds = search bounds })
-
-pub live-entries-impl-Entries-keep-push_row-requires :
-    goal.live-entries-impl-Entries-keep-push_row-requires-goal
-live-entries-impl-Entries-keep-push_row-requires known =
-    let rank-loop = known.loop-rank.invariant in
-    let rank-holds = rank-loop.holds in
-    let same_0 = sym (
-      bridge.element_is known.loop-rank.self.cells known.loop-rank.rank
-        known.element-self-cells.value (record { live = 0; fresh = 0; written = 0 })
-        known.element-self-cells.is) in
-    let P = known.requires in
-    bridge.but known.element-self-cells.value (
-      simp same_0 ((P.0, P.1,
-          RowsOk-stay known.loop-rank.self _ _ _ (refl, refl, refl)
-            (((simp same_0 at (bridge.beside known.element-self-cells.value rank-holds)).0).1 _ _
-              P.2 P.3 P.4),
-          omega (known.loop-rank-test.is, P.4), P.3),
-        refl))
-
-pub live-entries-impl-Entries-load-loop-link-preserved :
-    goal.live-entries-impl-Entries-load-loop-link-preserved-goal
-live-entries-impl-Entries-load-loop-link-preserved known =
-    let same_0 = sym (
-      bridge.element_is known.args.self.old.first_use known.args.word
-        known.element-self-first_use.value 0 known.element-self-first_use.is) in
-    let same_1 = sym (
-      bridge.element_is known.args.self.old.uses known.loop-link.link known.element-self-uses.value
-        (record { next = 0; rank = 0; reads = 0; writes = 0 }) known.element-self-uses.is) in
-    let same_2 = sym (
-      bridge.element_is known.loop-link.self-cells known.element-self-uses.value.rank
-        known.element-self-cells.value (record { live = 0; fresh = 0; written = 0 })
-        known.element-self-cells.is) in
-    let I =
-      (simp (same_0, same_1, same_2) at
-        (bridge.beside known.element-self-first_use.value known.loop-link.invariant)).0 in
-    let some : 0 < known.loop-link.link = omega known.loop-link-test.is in
-    bridge.but known.element-self-first_use.value (
-      simp (same_0, same_1, same_2) ((I.0, I.1,
-            rw I.1.0 (omega ((known.requires.2.uses known.loop-link.link some I.2).0, I.2)),
-            λ nb nw ok.
-              ((simp (same_0, same_1, same_2) at
-                  (bridge.beside known.element-self-first_use.value
-                    known.with-used.ensures.value)).0)
-                nb (I.3 nb nw ok) (rw I.1.0 (ok.uses known.loop-link.link some I.2).1)),
+pub live-impl-Live-fill_entry_sets-returns-then-coarse :
+    goal.live-impl-Live-fill_entry_sets-returns-then-coarse-goal
+live-impl-Live-fill_entry_sets-returns-then-coarse known =
+    let pre = known.requires in
+    let f = known.args.f.now in
+    let g = known.args.g.now in
+    let W = known.words_for-stride.ensures.value in
+    let cnt : known.borrow-find_crossing.new.count ≤ REGS =
+      Crossing-most _ _ known.find_crossing.ensures.value.1 in
+    let st =
+      (simp known.used.is at
+        (bridge.beside known.used.result known.mark_all_live.ensures.value.1)).0 in
+    bridge.but known.used.result (
+      simp known.used.is
+        (record {
+          sized =
+              (simp known.used.is at
+                (bridge.beside known.used.result known.mark_all_live.ensures.value.0)).0;
+          numbers =
+              Numbers-keep _ known.args.self.new f known.find_crossing.ensures.value.1 st.0 st.1
+                st.2 st.3 (rw (st.5, st.3) W) st.7;
+          rooms =
+              Rooms-coarse known.args.self.new g f pre.0
+                (st.6
+                  ∙ let said =
+                      (simp known.used.is at
+                        (bridge.beside known.used.result known.if-coarse.is)).0 in
+                    grind_qf)
+                (rw st.5 (omega (W, cnt)));
+          named = λ x low. rw st.2 (known.find_crossing.ensures.value.1.named x (rw st.3 at low));
+        },
           refl))
 
-pub live-entries-impl-Entries-note-returns-then-rank-rank :
-    goal.live-entries-impl-Entries-note-returns-then-rank-rank-goal
-live-entries-impl-Entries-note-returns-then-rank-rank known = grind (usual, elements)
-
-pub live-entries-impl-Entries-note-returns : goal.live-entries-impl-Entries-note-returns-goal
-live-entries-impl-Entries-note-returns known = grind (usual, elements)
-
-pub live-entries-impl-Entries-push_row-returns :
-    goal.live-entries-impl-Entries-push_row-returns-goal
-live-entries-impl-Entries-push_row-returns known = grind (usual, elements)
-
-pub live-entries-impl-Entries-settle-flow-touched-requires :
-    goal.live-entries-impl-Entries-settle-flow-touched-requires-goal
-live-entries-impl-Entries-settle-flow-touched-requires known =
-    let I = known.loop-word.invariant in
-    bridge.but known.word.result (
-      simp known.word.is ((known.requires.0,
-          ((simp known.word.is at
-              (bridge.beside known.word.result known.load-used.ensures.value.2)).0)
-            _ _ I.2 (omega (I.0, known.loop-word-test.is))),
+pub live-impl-Live-fill_entry_sets-sum_lists-requires :
+    goal.live-impl-Live-fill_entry_sets-sum_lists-requires-goal
+live-impl-Live-fill_entry_sets-sum_lists-requires known =
+    let f = known.args.f.now in
+    let g = known.args.g.now in
+    let W = known.words_for-stride.ensures.value in
+    let n = known.borrow-find_crossing.new.lists.nblocks in
+    let cnt : known.borrow-find_crossing.new.count ≤ REGS =
+      Crossing-most _ _ known.find_crossing.ensures.value.1 in
+    let small : known.words_for-stride.result * g.norder ≤ WORDS =
+      le_of_not-ltb WORDS (known.words_for-stride.result * g.norder)
+        let said = (simp known.used.is at (bridge.beside known.used.result known.if-coarse.is)).0 in
+          grind_qf in
+    let less : n * known.words_for-stride.result ≤ g.norder * known.words_for-stride.result =
+      mul-le-mul_right known.words_for-stride.result known.find_crossing.ensures.value.2 in
+    let swap : g.norder * known.words_for-stride.result ≡ known.words_for-stride.result * g.norder =
+      omega in
+    let z = known.find_crossing.ensures.value.0 in
+    bridge.but known.used.result (
+      simp known.used.is (((known.clear_first.ensures.value ∙ z.0, z.1, z.2, z.3, z.4, z.5, z.6,
+            z.7, z.8),
+          (f, (cnt, W, λ r low t. known.find_crossing.ensures.value.1.rows r low t),
+            known.find_crossing.ensures.value.1.lists, known.find_crossing.ensures.value.1.most),
+          omega (less, swap, small)),
         refl))
 
-pub live-entries-impl-Entries-settle-keep-requires :
-    goal.live-entries-impl-Entries-settle-keep-requires-goal
-live-entries-impl-Entries-settle-keep-requires known =
-    let I = known.loop-word.invariant in
-    let loaded = known.borrow-load.new in
-    bridge.but known.word.result (
-      simp known.word.is ((_, _,
-          RowsOk-stay loaded known.borrow-flow.new _ _ known.flow-touched.ensures.value.0 (
-            RowsOk-stay known.loop-word.self loaded _ _
-              ((simp known.word.is at
-                (bridge.beside known.word.result known.load-used.ensures.value.0)).0)
-              I.1),
-          omega (I.0, known.loop-word-test.is), known.flow-touched.ensures.value.2),
-        refl))
-
-pub live-entries-impl-Entries-settle-loop-word-preserved :
-    goal.live-entries-impl-Entries-settle-loop-word-preserved-goal
-live-entries-impl-Entries-settle-loop-word-preserved known =
-    let I = known.loop-word.invariant in
-    let before = known.loop-word.self in
-    let loaded = known.borrow-load.new in
-    let flowed = known.borrow-flow.new in
-    bridge.but known.word.result (
-      simp known.word.is ((omega I.0,
-          ((simp known.word.is at (bridge.beside known.word.result known.keep.ensures.value.1)).0) _
-            _
-            (RowsOk-stay loaded flowed _ _ known.flow-touched.ensures.value.0 (
-              RowsOk-stay before loaded _ _
-                ((simp known.word.is at
-                  (bridge.beside known.word.result known.load-used.ensures.value.0)).0)
-                I.1))
-            (omega (I.0, known.loop-word-test.is)) known.flow-touched.ensures.value.2,
-          UsesOk-stay flowed known.borrow-keep.new _ _
-            ((simp known.word.is at (bridge.beside known.word.result known.keep.ensures.value.0)).0)
-            (UsesOk-stay loaded flowed _ _ known.flow-touched.ensures.value.1 (
-              UsesOk-stay before loaded _ _
-                ((simp known.word.is at
-                  (bridge.beside known.word.result known.load-used.ensures.value.1)).0)
-                I.2))),
-        refl))
+pub live-impl-Live-fill_entry_sets-returns : goal.live-impl-Live-fill_entry_sets-returns-goal
+live-impl-Live-fill_entry_sets-returns known =
+    let f = known.args.f.now in
+    let g = known.args.g.now in
+    let W = known.words_for-stride.ensures.value in
+    let crossing = known.find_crossing.ensures.value.1 in
+    let summed = known.sum_lists.ensures.value.1 in
+    let small : known.words_for-stride.result * g.norder ≤ WORDS =
+      le_of_not-ltb WORDS (known.words_for-stride.result * g.norder)
+        let said = (simp known.used.is at (bridge.beside known.used.result known.if-coarse.is)).0 in
+          grind_qf in
+    let settled = known.settle.ensures.value.1 in
+    record {
+      sized = known.settle.ensures.value.0;
+      numbers =
+          Numbers-keep _ known.args.self.new f crossing (settled.0 ∙ summed.0)
+            (settled.1 ∙ summed.1) (settled.2 ∙ summed.2) (settled.3 ∙ summed.3)
+            (rw (settled.5 ∙ summed.5, settled.3 ∙ summed.3) W) (settled.7 ∙ summed.7);
+      rooms =
+          Rooms-fine known.args.self.new g f known.requires.0 known.requires.2.0
+            ((settled.6 ∙ summed.6) ∙ grind_qf only known.if-coarse.is)
+            (rw (settled.5 ∙ summed.5) small);
+      named =
+          λ x low. rw (settled.2 ∙ summed.2) (crossing.named x (rw (settled.3 ∙ summed.3) at low));
+    }

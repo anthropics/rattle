@@ -2,51 +2,91 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Entry {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+mod GenericMethod {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Fine.Adding use has_value, refines_itself
-from Rattle.flat.specs.Lemmas.Readers.Lookups.Words use finds_entry
-from RattleIntegers.Integer use modulo, negsuc, pos, ℤ
-from RattleLemmas.Proofs.Rules use bounds
-from RattleLemmas.Words use displace
-from std.Path use refl, ◌≡◌
+from Rattle.flat.specs.Lemmas.Fine.Adding use any_side
+from Rattle.flat.specs.Lemmas.Readers.Lookups.Asking use asks_routine
+from Rattle.flat.specs.Lemmas.Readers.Lookups.Words use has_side_value
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from RattleLemmas.Proofs.Rules use bounds as rules
+from RattleLists.Greatest use greatest
+from std.Bool use false
+from std.Path use refl, ◌∙◌
 
-is_past : (offset : ℤ) (bytes : ℕ)
-    → bytes ≡ modulo offset (2 ^ 64)
-    → ((n : ℕ) → offset ≡ negsuc n → n < 2 ^ 64)
-    → (at : ℕ) → (at + bytes % 256 ^ 8 * 1) % 2 ^ 64 ≡ displace at offset
-is_past (pos n) _ is _ _ = omega only is
-is_past (negsuc n) _ is small _ = omega only (is, small n refl)
+pub calls-lookups-generic_method-returns-then-len-gt131072-clause-exists :
+    goal.calls-lookups-generic_method-returns-then-len-gt131072-clause-exists-goal
+calls-lookups-generic_method-returns-then-len-gt131072-clause-exists known =
+    grind_qf only (known.requires, known.len.ensures.value, known.if-len-gt131072.is,
+      known.decline.ensures.declines, known.decline.ensures.any)
 
-pub calls-lookups-entry-address-start-requires :
-    goal.calls-lookups-entry-address-start-requires-goal
-calls-lookups-entry-address-start-requires known = grind_qf
+pub calls-lookups-generic_method-constant-position-requires :
+    goal.calls-lookups-generic_method-constant-position-requires-goal
+calls-lookups-generic_method-constant-position-requires known = grind_qf
 
-pub calls-lookups-entry-advance-requires : goal.calls-lookups-entry-advance-requires-goal
-calls-lookups-entry-advance-requires known = search bounds
+pub calls-lookups-generic_method-constant-count-requires :
+    goal.calls-lookups-generic_method-constant-count-requires-goal
+calls-lookups-generic_method-constant-count-requires known = search rules
 
-pub calls-lookups-entry-returns-clause-meaning :
-    goal.calls-lookups-entry-returns-clause-meaning-goal
-calls-lookups-entry-returns-clause-meaning known = rw known.end-l (record {
-  was_supported = λ is. is;
-  claim = λ _ fit is_word.
-      let b = known.args.l.old.b in
-      let (finds, base, index) =
-        known.address-start.ensures.meaning (has_value b _ is_word.is_there) in
-      let start = known.address-start.ensures.fine fit.1 is_word in
-      let (refines, place) = known.advance.ensures.fine fit.1 start in
-      (refl, place,
-        finds_entry known.args.l.old known.borrow-advance.new known.args.table
-          known.cast_unsigned.result known.args.offset known.address-start.result
-          known.advance.result
-          (is_past known.args.offset _ known.cast_unsigned.ensures.value
-            λ n is. grind_qf only (is, known.ranges.offset))
-          (finds, refines_itself b fit.1, start)
-          ((known.advance.ensures.meaning base index).0, refines, place));
-})
+pub calls-lookups-generic_method-list-list-requires :
+    goal.calls-lookups-generic_method-list-list-requires-goal
+calls-lookups-generic_method-list-list-requires known = search rules
 
-pub calls-lookups-entry-returns-clause-exists : goal.calls-lookups-entry-returns-clause-exists-goal
-calls-lookups-entry-returns-clause-exists known = rw known.end-l (
-    grind_qf only
-      (known.requires, known.address-start.ensures.exists, known.advance.ensures.exists))
+pub calls-lookups-generic_method-routine-requires :
+    goal.calls-lookups-generic_method-routine-requires-goal
+unfolding greatest
+calls-lookups-generic_method-routine-requires known = bridge.but known.len.result (
+    simp (known.len.ensures.value, known.len-2.ensures.value)
+      ((known.list-list.ensures.exists.0.0.0,
+          omega only (known.requires.1, known.constant-position.ensures.exists,
+            (simp (known.len.ensures.value, known.len-2.ensures.value) at
+              (bridge.beside known.len.result known.constant-count.ensures.exists)).0,
+            known.list-list.ensures.exists)),
+        refl))
+
+pub calls-lookups-generic_method-returns-clause-meaning :
+    goal.calls-lookups-generic_method-returns-clause-meaning-goal
+calls-lookups-generic_method-returns-clause-meaning known = bridge.but known.len.result (
+    simp (known.len.ensures.value, known.len-2.ensures.value)
+      (asks_routine _ _ _ _ _ _ _ _ _ _ _ _ (grind usual,
+            omega only (
+              (simp (known.len.ensures.value, known.len-2.ensures.value) at
+                (bridge.beside known.len.result known.if-len-gt131072.is)).0))
+          (λ fine.
+            (known.constant-position.ensures.meaning (has_side_value (any_side _ fine false)),
+              known.constant-position.ensures.fine fine))
+          (λ fine.
+            (((simp (known.len.ensures.value, known.len-2.ensures.value) at
+                  (bridge.beside known.len.result known.constant-count.ensures.meaning)).0)
+                (has_side_value (any_side _ fine false)),
+              ((simp (known.len.ensures.value, known.len-2.ensures.value) at
+                  (bridge.beside known.len.result known.constant-count.ensures.fine)).0)
+                fine))
+          known.list-list.ensures.meaning
+          (λ are_words.
+              rw known.symbol.ensures.value at
+                (known.routine.ensures.writes (omega only, are_words)),
+            known.routine.ensures.supported (omega only)),
+        refl))
+
+pub calls-lookups-generic_method-returns-clause-exists :
+    goal.calls-lookups-generic_method-returns-clause-exists-goal
+calls-lookups-generic_method-returns-clause-exists known =
+    let first = known.constant-position.ensures.exists.0 in
+    let second =
+      (simp (known.len.ensures.value, known.len-2.ensures.value) at
+        (bridge.beside known.len.result known.constant-count.ensures.exists.0)).0 in
+    let ((listed, arguments, outgoing), _) = known.list-list.ensures.exists in
+    let ((called, also, more), value) = known.routine.ensures.exists in
+    bridge.but known.len.result (
+      simp (known.len.ensures.value, known.len-2.ensures.value) ((((called.0,
+                (called.1.0, grind_qf only (first.1, second.1, listed.1.1, called.1.1)),
+                omega only (listed.2, called.2), omega only (listed.3, called.3)),
+              also ∙ arguments, more ∙ outgoing),
+            value),
+          refl))
+
+pub calls-lookups-generic_method-returns-clause-flows :
+    goal.calls-lookups-generic_method-returns-clause-flows-goal
+calls-lookups-generic_method-returns-clause-flows known = grind usual

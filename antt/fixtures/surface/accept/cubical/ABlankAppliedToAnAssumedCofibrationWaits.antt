@@ -1,20 +1,25 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The argument that forces the blank comes last. The comparison under `ψ` waits for it.
+-- The blank is a cube, and is met at an extension application of three dimensions bound after it: three binders of the solution for one
+-- frame. Its solution names them in another order (s5 §5.3).
+data B : Type 0 where
+  tt ff : B
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data N : Type 0 where
+  ze : N
 
-data Eq (x : ℕ) : ℕ → Type 0 where
-  rf : Eq x x
+data Eq (A : Type 0) (x : A) : A → Type 0 where
+  rfl : Eq A x x
 
-abbrev by : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (G : (𝔽 → ℕ) → Type 0) (f : (ψ : 𝔽) → [ ψ ] → ℕ) (u : ℕ → 𝔽 → ℕ)
-  → ((y : ℕ) (ψ : 𝔽) → [ ψ ] → Eq (f ψ) (suc (u y ψ)))
-  → ((y : ℕ) → G (u y) → G (λ ψ. s y ψ))
-  → ℕ
-by s G f u b c = zero
+abbrev Cu : Type 0
+Cu = (i j k : 𝕀) → B [ ]
 
-abbrev t : (s : ℕ → (ψ : 𝔽) → ℕ [ ψ ↦ zero ]) (G : (𝔽 → ℕ) → Type 0) → ℕ
-t s G = by s G (λ ψ. _) (λ y. _) (λ y ψ. rf) (λ y g. g)
+abbrev eqB : (c d : B) → Eq B c d → N
+eqB c d e = ze
+
+abbrev lamI : (𝕀 → N) → N
+lamI f = ze
+
+abbrev row : (i j k : 𝕀) (u : Cu) → N
+row i j k u = let c : Cu = _ in lamI (λ m. lamI (λ n. lamI (λ o. eqB (c n m o) (u o n m) rfl)))

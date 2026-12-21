@@ -1,25 +1,26 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A clause of a symbol and an equation opens a sealed constant in a term that does not name the dimension.
+-- The nearby text that is well typed.
+
+data B : Type 0 where
+  tt : B
+  ff : B
+
+symbol υa
 
 axiom A : Type 0
 
 axiom a : A
 
-axiom s : A → A
-
 axiom P : A → Type 0
 
-ida : A → A
-ida = λ x. x
-
-symbol υa
+axiom pa : P a
 
 sealed c : Sub A [Υ υa ↦ a]
 
-U : Type 0
-U = {}
+idP : (x : A) → P x → P x
+idP = λ x y. y
 
-t : (i : 𝕀) → P (s c) → U
-t = λ (i : 𝕀) x. let y : P (s (ida c)) = x in let z : [i = 0 ∧ Υ υa] → P (s a) = λ [i = 0 ∧ Υ υa]. x in record {}
+t2 : B
+t2 = let x : [Υ υa] → P a = λ [Υ υa]. idP c (idP c (idP c pa)) in let y : [Υ υa] → P a = λ [Υ υa]. idP c (idP c (idP c pa)) in tt

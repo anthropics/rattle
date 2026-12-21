@@ -1,43 +1,34 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A float's digits up to a given place. Places count as in `FloatDigits`.
+-- What the steps from a float to its digits say.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Numbers.FloatDigits use unit
-from RattleIeee.Arithmetic use closest
-from RattleIeee.Bits use hid, top
-from RattleIeee.Float use binary64
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Numbers.FloatDigits use scale, unit
+from Rattle.core.specs.Numbers.Powers use power_scale
 from native.Bool use eqb
-from std.Bool use Bool, cond, ◌&&◌
+from std.Bool use Bool
 from std.Path use ◌≡◌
 
--- A finite `f64` without its sign, as a multiple of the least one above 0.
-abbrev pub magnitude_of : (bits : ℕ) → ℕ
-magnitude_of bits =
-    let field = bits % top binary64 / hid binary64 in
-    let fraction = bits % hid binary64 in
-    cond (eqb field 0) fraction (hid binary64 + fraction) * 2 ^ (field - 1)
+-- Four quarters are at most 1000 digits of this place, and the table has a row for it.
+pub record IsNearPlace (twos place : ℕ) : Type 0 where
+  pub bounds : (twos < 2047) × (place ≤ 634)
+  pub below : 4 * scale twos place < 1000 * unit
+  pub shift : (2213 ≤ twos + power_scale (place + 33)) × (twos + power_scale (place + 33) ≤ 2223)
 
-mod _ (magnitude place : ℕ) where
-  -- The float is `worth / unit` digits of this place.
-  abbrev pub worth : ℕ
-  worth = 4 * magnitude * 10 ^ place
+-- Four quarters are from 1 to 10 digits of this place.
+pub record IsPlaceOf (twos place : ℕ) : Type 0 where
+  pub bounds : (0 < place) × (place ≤ 633)
+  pub from : unit ≤ 4 * scale twos place
+  pub below : 4 * scale twos place < 10 * unit
+  pub here : IsNearPlace twos place
+  pub next : IsNearPlace twos (place + 1)
+  pub after_next : place < 633 → IsNearPlace twos (place + 2)
 
-  -- A tie goes to the even digit.
-  abbrev pub rounded_at : ℕ
-  rounded_at = closest worth unit
+pub record IsScaled (quarters twos place whole : ℕ) (is_whole : Bool) : Type 0 where
+  pub value : whole ≡ quarters * scale twos place / unit
+  pub rest : is_whole ≡ eqb (quarters * scale twos place % unit) 0
 
-  -- Zero's only digit is at the ones.
-  abbrev pub IsFirstPlace : Type 0
-  IsFirstPlace = (magnitude ≡ 0 → place ≡ 309) × (0 < magnitude → (unit ≤ worth) × (worth < 10 * unit))
-
-  abbrev pub EndsBy : Type 0
-  EndsBy = worth % unit ≡ 0
-
-  -- It has no more digits up to this place than the longest float has in all.
-  abbrev pub HasRoom : Type 0
-  HasRoom = magnitude * 10 ^ (place - 309) ≤ 2 ^ 53 * 10 ^ 1074
-
-abbrev pub halved : (halves : ℕ) (is_exact : Bool) → ℕ
-halved halves is_exact = cond (is_exact && eqb (halves % 4) 1) (halves / 2) (halves - halves / 2)
+-- Only zero has no digit above 0.
+abbrev pub AreInRange : (digits place : ℕ) → Type 0
+AreInRange digits place = (place ≤ 634) × (digits ≡ 0 → place ≡ 309)

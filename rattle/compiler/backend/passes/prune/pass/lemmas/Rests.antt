@@ -1,141 +1,126 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What follows a label names only what the whole body names.
+-- What one root reaches, for several.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from Rattle.pruning.specs.Lemmas.Adding use adds_same
-from Rattle.pruning.specs.Lemmas.Labels use aborts_name_nothing, in_body-append
+from Prim.Native.Nat use ℕ
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Program use code_of
+from Rattle.pruned.specs.Lemmas.Closed use KeepsRoots
+from Rattle.pruned.specs.Lemmas.Crates use code_kept
+from Rattle.pruned.specs.Pruned use AreDistinct, Prunes
+from Rattle.pruning.specs.Lemmas.Adding use adds_as, adds_both
+use Rattle.pruning.specs.Lemmas.Entries as One
 from Rattle.pruning.specs.Names use Adds
-from RattleDenotation.Coroutine use append, entries, first_of, from_label, inside, inside_arms
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Syntax use
-    Arms, Body, Statement, arm, block, label, loop, otherwise, skip, switch, ◌⨾◌
-from RattleMirOptimizer.Operands use given
+from Rattle.pruning.specs.Roots use IsReachedFrom, PrunesFrom
+from Rattle.pruning.specs.Walk use Entry, all_entries, all_roots, ids_of, in_entry, roots
+from RattleGuarantees.Crates use all_code
+from RattleLanguage.Limits use CompilationConfig
 from RattleMirOptimizer.Proofs.Lists use in_either, in_left, in_right
-from RattlePruning.Names use in_arms, in_body, in_operand, in_statement
 from RattleTables.Table use IsIn
-from native.Bool use eqb
-from std.Bool use Bool, false, true
-from std.List use List, [], ◌++◌
+from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, none, some
-from std.Path use subst, sym, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌
 
-record AreAmong (names all : List ℕ) : Type 0 where
-  each : (id : ℕ) → IsIn id names → IsIn id all
-
-abbrev in_found : Option Body → List ℕ
-in_found found = given found in_body
-
-no_names : {all : List ℕ} → AreAmong [] all
-no_names = record { each = λ _ never. absurd never }
-
-same_names : {all : List ℕ} → AreAmong all all
-same_names = record { each = λ _ found. found }
-
-both_among : {left right all : List ℕ}
-    → AreAmong left all
-    → AreAmong right all
-    → AreAmong (left ++ right) all
-both_among {left} {right} of_left of_right = record {
-  each = λ id found. elim (in_either id left right found) [
-    | inl it ↦ of_left.each id it
-    | inr it ↦ of_right.each id it
-  ];
+pub adds_all : (ids : List ℕ) → Adds [] ids ids
+adds_all _ = record {
+  still_has = λ _ never. absurd never;
+  now_has = λ _ it. it;
+  only_has = λ _ it. inr it;
 }
 
-among_left :
-    {names left : List ℕ} (right : List ℕ) → AreAmong names left → AreAmong names (left ++ right)
-among_left {left} right among = record {
-  each = λ id found. in_left id left right (among.each id found);
+pub adds_later : {old middle new second : List ℕ} (others first : List ℕ)
+    → Adds old (others ++ first) middle
+    → Adds middle second new
+    → Adds old (others ++ (first ++ second)) new
+adds_later {second = second} others first earlier later =
+    adds_as (sym (append_assoc others first second)) (adds_both earlier later)
+
+mod _ (limits : CompilationConfig) (crates : List Crate) (main : ℕ) (others : List ℕ) where
+  pub names_are_reached : (entry : ℕ × Entry) (id : ℕ)
+      → AreDistinct (ids_of (all_entries crates))
+      → IsIn entry (all_entries crates)
+      → IsReachedFrom limits crates main others entry.0
+      → IsIn id (in_entry entry.1)
+      → IsReachedFrom limits crates main others id
+  names_are_reached entry id distinct listed it named = record {
+    first = it.first;
+    is_first = it.is_first;
+    reaches =
+        One.names_are_reached limits crates it.first entry id distinct listed it.reaches named;
+  }
+
+  pub roots_are_reached :
+      (id : ℕ) → IsIn id (all_roots crates main others) → IsReachedFrom limits crates main others id
+  roots_are_reached id listed = elim (in_either id others (roots crates main) listed) [
+    | inl other ↦ record {
+      first = id;
+      is_first = inr other;
+      reaches = One.roots_are_reached limits crates id id (inl refl);
+    }
+    | inr root ↦ record {
+      first = main;
+      is_first = inl refl;
+      reaches = One.roots_are_reached limits crates main id root;
+    }
+  ]
+
+  is_a_root : (first id : ℕ)
+      → IsIn first (main ∷ others)
+      → IsIn id (roots crates first)
+      → IsIn id (all_roots crates main others)
+  is_a_root _ id _ (inr static) = in_right id others (roots crates main) (inr static)
+  is_a_root _ id (inl is_main) (inl same) =
+      in_right id others (roots crates main) (inl (same ∙ is_main))
+  is_a_root _ id (inr other) (inl same) =
+      in_left id others (roots crates main) (subst⁻¹ (λ it. IsIn it others) same other)
+
+  pub of_reached : (Holds Named : ℕ → Type 0)
+      → ((id : ℕ) → Named id → Holds id)
+      → ((id : ℕ) → IsIn id (all_roots crates main others) → Named id)
+      → ((entry : ℕ × Entry) (id : ℕ)
+          → IsIn entry (all_entries crates)
+          → Holds entry.0
+          → IsIn id (in_entry entry.1)
+          → Named id)
+      → {id : ℕ} → IsReachedFrom limits crates main others id
+      → Named id
+  of_reached Holds Named gives of_roots of_names it =
+      One.of_reached limits crates it.first Holds Named gives
+        (λ id root. of_roots id (is_a_root it.first id it.is_first root)) of_names it.reaches
+
+pub keeps_roots : (limits : CompilationConfig) {old new : List Crate} {main : ℕ} {others : List ℕ}
+    → PrunesFrom old main others new
+    → KeepsRoots limits (map code_of old) (map code_of new) main
+keeps_roots limits {old} {main = main} it = record {
+  keeps = it.keeps;
+  all_reached = λ id reaches.
+      it.all_reached limits id (record { first = main; is_first = inl refl; reaches = reaches });
+  only_reached = λ id is_kept.
+      let from = it.only_reached limits id is_kept in
+      record {
+        root = from.first;
+        reaches = from.reaches;
+        is_whole = λ name reaches.
+            it.all_reached limits name
+              (record { first = from.first; is_first = from.is_first; reaches = reaches });
+      };
+  is_filtered =
+      ap (λ crates. all_code (map code_of crates)) it.is_filtered ∙ code_kept it.keeps old;
 }
 
-among_right :
-    {names right : List ℕ} (left : List ℕ) → AreAmong names right → AreAmong names (left ++ right)
-among_right {right} left among = record {
-  each = λ id found. in_right id left right (among.each id found);
+pub from_main_alone :
+    {old new : List Crate} {main : ℕ} → PrunesFrom old main [] new → Prunes old main new
+from_main_alone {old} {new} {main} it = record {
+  distinct = it.distinct;
+  keeps = it.keeps;
+  all_reached = λ limits id reaches.
+      it.all_reached limits id (record { first = main; is_first = inl refl; reaches = reaches });
+  only_reached = λ limits id kept.
+      let found = it.only_reached limits id kept in
+      elim found.is_first [
+        | inl same ↦ subst (λ first. One.Reached limits old first id) same found.reaches
+        | inr never ↦ absurd never
+      ];
+  is_filtered = it.is_filtered;
 }
-
-either_among : (first second : Option Body) {left right : List ℕ}
-    → AreAmong (in_found first) left
-    → AreAmong (in_found second) right
-    → AreAmong (in_found (first_of first second)) (left ++ right)
-either_among (some _) _ {right} of_first _ = among_left right of_first
-either_among none _ {left} _ of_second = among_right left of_second
-
-before_among : (found other : Option Body) (rest : Body) {names : List ℕ}
-    → AreAmong (in_found found) names
-    → AreAmong (in_found other) (in_body rest)
-    → AreAmong
-        (in_found (first_of (bind found λ part. some (append part rest)) other))
-        (names ++ in_body rest)
-before_among none _ _ {names} _ of_other = among_right names of_other
-before_among (some part) _ rest {names} among _ =
-    subst (λ it. AreAmong it (names ++ in_body rest)) (sym (in_body-append part rest))
-      (both_among (among_left (in_body rest) among) (among_right names same_names))
-
-block_among : (found : Option Body) {all : List ℕ}
-    → AreAmong (in_found found) all
-    → AreAmong (in_found (bind found λ part. some (block part ⨾ skip))) all
-block_among none among = among
-block_among (some _) among = both_among among no_names
-
-loop_among : (found : Option Body) (body : Body)
-    → AreAmong (in_found found) (in_body body)
-    → AreAmong (in_found (bind found λ part. some (block part ⨾ loop body ⨾ skip))) (in_body body)
-loop_among none _ among = among
-loop_among (some _) _ among = both_among among (both_among same_names no_names)
-
-label_among : (is_own : Bool) → AreAmong (in_found (only_if is_own skip)) []
-label_among true = no_names
-label_among false = no_names
-
-mod _ (number : ℕ) where
-  mutual
-    rest_among : (body : Body) → AreAmong (in_found (from_label number body)) (in_body body)
-    rest_among skip = no_names
-    rest_among (first ⨾ rest) =
-        before_among (inside number first) (from_label number rest) rest (inside_among first)
-          (rest_among rest)
-
-    inside_among : (it : Statement) → AreAmong (in_found (inside number it)) (in_statement it)
-    inside_among (label own) = label_among (eqb own number)
-    inside_among (block body) = block_among (from_label number body) (rest_among body)
-    inside_among (loop body) = loop_among (from_label number body) body (rest_among body)
-    inside_among (Statement.cond test on_true on_false) =
-        either_among (from_label number on_true) (from_label number on_false)
-          (among_right (in_operand test) (rest_among on_true)) (rest_among on_false)
-    inside_among (switch source arms) = among_right (in_operand source) (arms_among arms)
-    inside_among _ = no_names
-
-    arms_among : (arms : Arms) → AreAmong (in_found (inside_arms number arms)) (in_arms arms)
-    arms_among (otherwise body) = rest_among body
-    arms_among (arm _ body rest) =
-        either_among (from_label number body) (inside_arms number rest) (rest_among body)
-          (arms_among rest)
-
-entries_among : (body : Body) (count : ℕ) → AreAmong (in_arms (entries body count)) (in_body body)
-entries_among _ zero = no_names
-entries_among body (suc number) =
-    both_among
-      (subst (λ it. AreAmong it (in_body body)) (aborts_name_nothing (from_label number body))
-        (rest_among number body))
-      (entries_among body number)
-
-first_entry_has_all : (rest : Body) (last : ℕ)
-    → AreAmong (in_body rest) (in_arms (entries (label 0 ⨾ rest) (suc last)))
-first_entry_has_all _ zero = among_left [] same_names
-first_entry_has_all rest (suc last) = among_right _ (first_entry_has_all rest last)
-
-pub all_is_entered : {old new : List ℕ} (body : Body) (count : ℕ)
-    → 0 < count
-    → (rest : Body) × (body ≡ label 0 ⨾ rest)
-    → Adds old (in_body body) new
-    → Adds old (in_arms (entries body count)) new
-all_is_entered _ zero never _ _ = absurd (omega only never)
-all_is_entered body (suc last) _ (rest, starts) adds =
-    adds_same _
-      (subst (λ it. AreAmong (in_body it) (in_arms (entries it (suc last)))) (sym starts)
-        (first_entry_has_all rest last)).each
-      (entries_among body (suc last)).each adds

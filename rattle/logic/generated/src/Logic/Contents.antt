@@ -1,46 +1,45 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A derived drop ends and panics just as dropping what it holds does.
+-- A clause of the `Drop` that the language gives references.
 
-mod Contents {𝓁} where
-from RattleDescriptions.Calls use panic
-from RattleDescriptions.Mode {𝓁} use Effects
-from RattleGenerated.Logic.Claims {𝓁} use AllOf, AnyOf
-from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
-from std.List use [], ◌∷◌
+mod Drops {𝓁} where
+from RattleDescriptions.Calls use ThisCall
+from RattleDescriptions.Mode {𝓁} use Effects, no_effects, ◌∪◌
+from RattleGenerated.Logic.Shown use Each
+from RattleOwnership.References use MutValue
+from std.List use List, [], ◌∷◌
 from std.Logic use Lift, ◌⊎◌
+from std.Path use ◌≡◌
 
-abbrev pub OptionEnds : {T : Type 0} → (T → Type 𝓁) → Option T → Type 𝓁
-OptionEnds _ None = Unit
-OptionEnds ends (Some value) = ends value
+abbrev pub EndsAsItIs {κ} : {A : Type 0} → MutValue A → Type κ
+EndsAsItIs it = Lift {0, κ} (it.new ≡ it.old)
 
-abbrev pub OptionPanics : {T : Type 0} → (T → Effects) → Option T → Type 𝓁
-OptionPanics _ None = Lift {0, 𝓁} ⊥
-OptionPanics allows (Some value) = allows value panic
+pub record Dropping (A : Type 0) : Type (𝓁 + 1) where
+  pub drop-total_if : ThisCall → A → Type 𝓁
+  pub drop-allows : ThisCall → A → Effects
 
-abbrev pub ResultEnds : {T E : Type 0} → (T → Type 𝓁) → (E → Type 𝓁) → Result T E → Type 𝓁
-ResultEnds ends _ (Ok value) = ends value
-ResultEnds _ ends (Err error) = ends error
+abbrev pub dropping :
+    {A : Type 0} (total_if : ThisCall → A → Type 𝓁) (allows : ThisCall → A → Effects) → Dropping A
+dropping total_if allows = record { drop-total_if = total_if; drop-allows = allows }
 
-abbrev pub ResultPanics : {T E : Type 0} → (T → Effects) → (E → Effects) → Result T E → Type 𝓁
-ResultPanics allows _ (Ok value) = allows value panic
-ResultPanics _ allows (Err error) = allows error panic
+abbrev pub dropping_nothing : (A : Type 0) → Dropping A
+dropping_nothing _ = dropping (λ _ _. Unit) λ _ _. no_effects
 
-abbrev pub EachEnds : {T : Type 0} → (T → Type 𝓁) → Type 𝓁
-EachEnds {T} ends = AllOf [ (value : T) → ends value ]
+abbrev pub dropping_both : {A B : Type 0} → Dropping A → Dropping B → Dropping (A × B)
+dropping_both a b =
+    dropping (λ this it. a.drop-total_if this it.0 × b.drop-total_if this it.1)
+      λ this it. a.drop-allows this it.0 ∪ b.drop-allows this it.1
 
-abbrev pub SomePanics : {T : Type 0} → (T → Effects) → Type 𝓁
-SomePanics {T} allows = AnyOf [ (value : T) × allows value panic ]
+abbrev pub dropping_as : {A B : Type 0} → (A → B) → Dropping B → Dropping A
+dropping_as view b =
+    dropping (λ this it. b.drop-total_if this (view it)) λ this it. b.drop-allows this (view it)
 
-abbrev pub ByEither : (Marks Fields : Type 𝓁) → Type 𝓁
-ByEither Marks Fields = Marks ⊎ Fields
+abbrev pub SomeOne : {A : Type 0} → (A → Type 𝓁) → List A → Type 𝓁
+SomeOne _ [] = Lift {0, 𝓁} ⊥
+SomeOne Holds (first ∷ rest) = Holds first ⊎ SomeOne Holds rest
 
-abbrev pub ByBoth : (Marks Fields : Type 𝓁) → Type 𝓁
-ByBoth Marks Fields = Marks × Fields
-
-abbrev pub NothingShown {κ} : Type κ
-NothingShown = Unit {κ}
-
-abbrev pub BothShown {κ} : (One Other : Type κ) → Type κ
-BothShown One Other = One × Other
+abbrev pub dropping_each : {A : Type 0} → Dropping A → Dropping (List A)
+dropping_each a =
+    dropping (λ this. Each (a.drop-total_if this))
+      λ this all operation. SomeOne (λ one. a.drop-allows this one operation) all

@@ -1,10 +1,13 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The clause for `suc` is what antt proposes where it is left out (reject/AMissingClauseWritesAConstructorThatNoLineBrings.antt), pasted as it is
--- printed, with its `?` filled. No `use` line brings `suc`, so the pattern writes the constructor by its whole name.
-from Prim.Native.Nat use ℕ, zero
+-- The last clause is what antt proposes where it is left out (reject/AMissingClauseNamesNoVariableLikeAConstructorThatALineBrings.antt), pasted as
+-- it is printed, with its `?` filled.
+from Prim.Native.Nat use ℕ, zero, suc
 
-abbrev f : ℕ → ℕ
-f zero = zero
-f (Prim.Native.Nat.suc _) = zero
+data W : Type 0 where
+  mk : (suc : ℕ) → ℕ → W
+
+abbrev f : W → ℕ
+f (mk _ zero) = zero
+f (mk _ (suc _)) = zero

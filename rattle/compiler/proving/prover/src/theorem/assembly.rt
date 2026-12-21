@@ -1,576 +1,272 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checks the code of each `asm fn`, and finds its bytes.
+//! The structs that a crate's `asm fn`s borrow.
+//!
+//! This isn't trusted. A stub's proof works out each layout again, so the checks here only explain a refusal.
 
-mod borrowed;
-mod refusals;
-
-ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
-ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
-
-use super::remove_missing;
-use crate::code::antt_name;
-use crate::link::stubs::{code_id, stub_of};
-use crate::select::{Provable, Selected};
-use crate::{Error, Interfaces, Prover};
-use antt::{Fields, Interface, Later, Location, Module, Project, Term};
-use base::{IdVec, ItemId, ItemPath, Name, Span};
-use borrowed::Borrowed;
-use codegen::Named;
-use descriptions::{AsmFunction, Written, assembly_library};
-use goals::{Library, Offer, Plan, Planned, Reach, Use, in_any_setting, linking};
-use mir::PackedFunction;
-use quote::{cite, constructor, quote_bool, quote_function, quote_id};
-use statements::{Summaries, apply_all, list, logic};
+use antt::{Module, Term};
+use base::{ItemId, ItemPath};
+use descriptions::{AsmType, struct_part};
+use quote::cite;
+use statements::{Library, Summaries};
 use std::collections::BTreeMap;
-use types::{KindRef, LangItem};
+use types::{DataRef, FloatTy, FunctionRef, Head, IntTy, ProofView, Scalar};
 
-/// An `asm fn`'s reference, whether its machine code needs AVX-512, and that code's bytes.
-/// It has none if the reference is kept.
-pub type Code = Named<(PackedFunction, (bool, IdVec<(), u8>))>;
+#[derive(Clone, Copy)]
+struct Extent {
+    size: u64,
+    align: u64,
+}
 
-/// A crate's `asm fn`s and their goals. A crate with none never loads `logic/assembly`.
+/// Why a struct can't be borrowed.
+type Reason = &'static str;
+
+const NOT_NUMBERS: Reason =
+    "a field holds something other than `bool`s and numbers of up to 64 bits";
+
+const PADDED: Reason = "it has padding; fill that with a field, or reorder the fields";
+
 #[derive(Drop)]
-pub struct Assembly {
-    krate: Name,
-    goals: Module,
-    functions: Vec<AsmFunction>,
-    borrowed: Borrowed,
-    /// Of those that the theorem is about.
-    references: BTreeMap<ItemId, Named<PackedFunction>>,
-    /// Those whose code runs on the build's processor.
-    linked: Vec<ItemId>,
+pub struct Borrowed {
+    library: ItemPath,
+    extents: BTreeMap<ItemId, Extent>,
 }
 
-impl Assembly {
-    pub fn state(
-        krate: &str,
-        all: &BTreeMap<ItemId, Written<'_>>,
-        summaries: &Summaries,
-        errors: &mut Vec<Error>,
-    ) -> Self
-        panics_only_if { AnttMayPanic }
-    {
-        let (mut goals, mut functions) = (descriptions::module_for_clauses(krate), Vec::new());
-        let mut borrowed = Borrowed::new(assembly_library(krate));
-        for written in all.values().copied() {
-            if let KindRef::Function(it) = written.item.kind()
-                && it.get().is_asm()
-            {
-                if let Err(text) = borrowed.add(it, summaries, &mut goals) {
-                    errors.push(Error::NoRule(written.location(), text));
-                    continue;
-                }
-                let name = antt_name(&Name::new(written.item.path().as_str()));
-                match descriptions::state_assembly(written, it, name, &mut goals) {
-                    Ok(function) => functions.push(function),
-                    Err(_) => errors.push(Error::Undescribed(written.location())),
-                }
-            }
-        }
-        Assembly {
-            krate: Name::new(krate),
-            goals,
-            functions,
-            borrowed,
-            references: BTreeMap::new(),
-            linked: Vec::new(),
+impl Borrowed {
+    #[never_panics]
+    pub fn new(library: ItemPath) -> Self {
+        Borrowed {
+            library,
+            extents: BTreeMap::new(),
         }
     }
 
     #[never_panics]
-    pub fn goals_mut(&mut self) -> &mut Module {
-        &mut self.goals
+    pub fn contains(&self, id: ItemId) -> bool {
+        self.extents.contains_key(&id)
     }
 
-    /// They come before `proofs/`. From here on, only the selected functions count.
+    /// Defines the `kind` and the `view` of each struct in the parameters, after those in its fields.
     #[never_panics]
-    pub fn take_goals(
+    pub fn add(
         &mut self,
-        selected: &Selected<'_, '_>,
-        uses_avx512: bool,
-    ) -> Option<(ItemPath, Module)> {
-        if self.functions.is_empty() {
-            return None;
-        }
-        for it in selected.mir.functions() {
-            if self.functions.iter().any(|own| own.id == it.id()) {
-                self.references.insert(it.id(), it.clone());
+        function: FunctionRef<'_>,
+        summaries: &Summaries,
+        goals: &mut Module,
+    ) -> Result<(), String> {
+        for parameter in function.signature().parameters() {
+            if let Ok(whole) = AsmType::of_parameter(parameter)
+                && let Some(ty) = whole.as_struct()
+            {
+                self.add_struct(ty, summaries, goals)?;
             }
         }
-        let references = &self.references;
-        self.functions.retain(|it| references.contains_key(&it.id));
-        for it in &self.functions {
-            if uses_avx512 || !it.has_avx512 {
-                self.linked.push(it.id);
-            }
-        }
+        Ok(())
+    }
 
-        let goals = std::mem::replace(&mut self.goals, Module::new());
-        Some((assembly_library(self.krate.as_str()), goals))
+    /// This ends, since name resolution has refused a struct that holds itself.
+    #[never_panics]
+    fn add_struct(
+        &mut self,
+        whole: DataRef<'_>,
+        summaries: &Summaries,
+        goals: &mut Module,
+    ) -> Result<(), String> {
+        let mut pending = vec![(whole, false)];
+        while let Some((ty, is_ready)) = pending.pop() {
+            if let Err(reason) = self.visit(ty, is_ready, summaries, &mut pending, goals) {
+                return Err(refusal(whole, ty, reason));
+            }
+        }
+        Ok(())
     }
 
     #[never_panics]
-    pub fn linked(&self) -> &[ItemId] {
-        &self.linked
-    }
-
-    /// Each function's stub, with its proof from the answers in `proofs/`.
-    #[never_panics]
-    pub fn stubs(
-        &self,
-        plan: &Plan<'_>,
-        selected: &Selected<'_, '_>,
-    ) -> Result<Option<(ItemPath, Module)>, Vec<Error>> {
-        if self.functions.is_empty() {
-            return Ok(None);
+    fn visit<'a>(
+        &mut self,
+        ty: DataRef<'a>,
+        is_ready: bool,
+        summaries: &Summaries,
+        pending: &mut Vec<(DataRef<'a>, bool)>,
+        goals: &mut Module,
+    ) -> Result<(), Reason> {
+        if self.contains(ty.id()) {
+            return Ok(());
         }
 
-        let mut stubs = statements::module_for_any_target();
-        for it in &self.functions {
-            let provable = selected
-                .functions
-                .iter()
-                .find(|own| own.function.id() == it.id);
-            let (Some(provable), Some(reference)) = (provable, self.references.get(&it.id)) else {
-                return Err(vec![Error::NoGoal(it.location)]);
-            };
-            if provable.function.is_recursive() {
-                let text = String::from("an `asm fn` can't be in a cycle of calls");
-                return Err(vec![Error::NoRule(it.location, text)]);
+        let fields = fields_of(ty, summaries)?;
+        if is_ready {
+            let extent = self.laid_out(ty, &fields)?;
+            self.define(ty, &fields, goals)?;
+            self.extents.insert(ty.id(), extent);
+            return Ok(());
+        }
+
+        pending.push((ty, true));
+        for field in &fields {
+            if let Some(inner) = field.as_struct() {
+                pending.push((inner, false));
             }
-
-            check_answers(plan.krate(), it, &mut stubs);
-            let stub = stub_of(reference);
-            define_types(
-                plan,
-                it,
-                provable.function,
-                stub.item(),
-                &self.borrowed,
-                &mut stubs,
-            );
-            define_stub(plan, it, provable, stub.item(), &mut stubs);
         }
-        Ok(Some((Library::Stubs.path(plan.krate()), stubs)))
-    }
-
-    /// Exports the code, once antt finds that each instruction assembles.
-    pub fn export(&self, project: &mut Project)
-        panics_only_if { AnttMayPanic }
-    {
-        if !self.functions.is_empty() {
-            let krate = self.krate.as_str();
-            project.add_module(
-                refusals::library(krate),
-                refusals::checks(krate, &self.functions),
-            );
-            project.report_alone(&refusals::library(krate));
-            project.export(&assembly_library(krate));
-        }
+        Ok(())
     }
 
     #[never_panics]
-    pub fn explain(&self, errors: Vec<Error>) -> Vec<Error> {
-        let mut errors = refusals::explain(errors, &self.functions);
-        let library = format!("Rattle.{}.crate.assembly", self.krate.as_str());
-        for it in &self.functions {
-            let name = it.name.as_str();
-            if remove_missing(&mut errors, "proofs", &format!("{name}-asm-by_hand")) {
-                let text = format!(
-                    "this function's machine code has no proof; add `pub {name}-asm-by_hand {{𝓁}} : assembly.{name} {{𝓁}}` to proofs/\nthe goal comes from `use {library} as assembly`"
-                );
-                errors.push(Error::NoRule(it.location, text));
+    fn laid_out(&self, ty: DataRef<'_>, fields: &[AsmType<'_>]) -> Result<Extent, Reason> {
+        let (mut size, mut align) = (0u64, ty.get().align() as u64);
+        for field in fields {
+            let own = self.extent_of(field).ok_or(NOT_NUMBERS)?;
+            if !size.is_multiple_of(own.align) {
+                return Err(PADDED);
             }
-
-            let (at, count) = (claims_location(it), errors.len());
-            errors.retain(|error| !is_rejected_at(error, at));
-            if errors.len() < count {
-                let text = format!(
-                    "this function's machine code has claims; add `pub {name}-claims-by_hand {{𝓁}} : assembly.{name}-claims {{𝓁}}` to proofs/"
-                );
-                errors.push(Error::NoRule(it.location, text));
-            }
-        }
-        errors
-    }
-
-    /// Has antt compute each function's bytes. That isn't trusted, since the verdict checks them.
-    pub fn assemble(
-        &self,
-        prover: &Prover,
-        checked: &Interface,
-        below: &Interfaces,
-    ) -> Result<Vec<Code>, Vec<Error>>
-        panics_only_if { AnttMayPanic }
-    {
-        if self.functions.is_empty() {
-            return Ok(Vec::new());
+            size = size.saturating_add(own.size);
+            align = align.max(own.align);
         }
 
-        let (path, mut wanted) = (ItemPath::root("Bytes"), Module::new());
-        let mut project = prover.project();
-        for (krate, contracts) in below {
-            if *krate != self.krate {
-                project.add_stored(contracts, Later::Shared);
-            }
-        }
-        project.add_interface(checked);
-        wanted.take_level();
-        for it in &self.functions {
-            define_bytes(self.krate.as_str(), it, &mut wanted);
-            if !self.linked.contains(&it.id) {
-                check_claims_nothing(self.krate.as_str(), it, &mut wanted);
-            }
-            project.compute(&path, &bytes_name(it));
-        }
-        crate::target::all_for_the_build(&mut wanted);
-
-        // A check that exported nothing at all would need every crate's records.
-        project.add_module(path.child("nothing"), Module::new());
-        project.export(&path.child("nothing"));
-        project.add_module(path, wanted);
-
-        let computed = match prover.bytes_of(project) {
-            Ok(computed) => computed,
-            Err(errors) => return Err(self.explain_bytes(errors)),
-        };
-
-        let (mut all, mut errors) = (Vec::new(), Vec::new());
-        for (it, bytes) in self.functions.iter().zip(computed.iter()) {
-            if bytes.is_empty() {
-                errors.push(Error::NoRule(it.location, String::from(TOO_LONG)));
-            }
-            if let Some(reference) = self.references.get(&it.id) {
-                let linked = if self.linked.contains(&it.id) {
-                    bytes.to_vec()
-                } else {
-                    Vec::new()
-                };
-                let code = (
-                    reference.item().clone(),
-                    (it.has_avx512, IdVec::from_vec(linked)),
-                );
-                all.push(Named::new(it.id, reference.name().clone(), code));
-            }
-        }
-        if errors.is_empty() {
-            Ok(all)
+        if size.is_multiple_of(align) {
+            Ok(Extent { size, align })
         } else {
-            Err(errors)
+            Err(PADDED)
         }
     }
 
     #[never_panics]
-    fn explain_bytes(&self, mut errors: Vec<Error>) -> Vec<Error> {
-        for it in &self.functions {
-            reword(&mut errors, it, it.location, refusals::DOES_NOT_COMPUTE);
-            reword(&mut errors, it, processor_location(it), NO_AVX512);
-            reword(&mut errors, it, claims_location(it), HAS_CLAIMS);
+    fn extent_of(&self, ty: &AsmType<'_>) -> Option<Extent> {
+        let Extent { mut size, align } = match ty.element.head() {
+            Head::Named(id) => *self.extents.get(&id)?,
+            Head::Scalar(it) => scalar_extent(it)?,
+            _ => return None,
+        };
+        for length in &ty.lengths {
+            size = size.saturating_mul(*length);
         }
-        errors
-    }
-}
-
-#[never_panics]
-fn reword(errors: &mut Vec<Error>, function: &AsmFunction, at: Location, text: &str) {
-    let count = errors.len();
-    errors.retain(|error| !is_rejected_at(error, at));
-    if errors.len() < count {
-        errors.push(Error::NoRule(function.location, String::from(text)));
-    }
-}
-
-/// antt reads out a value much more slowly than it checks an equation, so `assemble`'s tests go in the latter.
-#[never_panics]
-fn define_bytes(krate: &str, function: &AsmFunction, wanted: &mut Module) {
-    let name = function.name.as_str();
-    wanted.define(
-        &bytes_name(function),
-        maybe_bytes(),
-        encoded(krate, name),
-        None,
-    );
-
-    let assembles = cite("std", "Path", "◌≡◌")
-        .apply(assembled(krate, name, function.has_avx512))
-        .apply(encoded(krate, name));
-    wanted.define_opaque(
-        &format!("{name}-assembles"),
-        assembles,
-        linking("refl"),
-        Some(function.location),
-    );
-
-    if function.has_avx512 {
-        let needs_it = cite("std", "Path", "◌≡◌")
-            .apply(assembled(krate, name, false))
-            .apply(quote::none());
-        wanted.define_opaque(
-            &format!("{name}-needs-avx512"),
-            needs_it,
-            linking("refl"),
-            Some(processor_location(function)),
-        );
-    }
-}
-
-/// They are about code that won't run.
-#[never_panics]
-fn check_claims_nothing(krate: &str, function: &AsmFunction, wanted: &mut Module) {
-    let name = function.name.as_str();
-    let body = Term::global(&assembly_library(krate), &format!("{name}-body"));
-    wanted.define_opaque(
-        &format!("{name}-claims-nothing"),
-        Term::project(body, "Claims"),
-        nothing(),
-        Some(claims_location(function)),
-    );
-}
-
-#[never_panics]
-fn bytes_name(function: &AsmFunction) -> String {
-    format!("{}-bytes", function.name.as_str())
-}
-
-const TOO_LONG: &str = "this function's machine code is too long for antt to compute its bytes
-each jump costs as much as the instructions before its label";
-
-const HAS_CLAIMS: &str =
-    "without `--processor` this function's body runs, so its `Claims` has to be `Unit`";
-
-const NO_AVX512: &str =
-    "this function's machine code has to use AVX-512, since the processor after `for` has it";
-
-#[never_panics]
-fn check_answers(krate: &str, function: &AsmFunction, stubs: &mut Module) {
-    let (name, at) = (function.name.as_str(), Some(function.location));
-    let by_hand = Library::Proofs.cite(krate, &format!("{name}-asm-by_hand"));
-    let goal = Term::global(&assembly_library(krate), name);
-    stubs.define_opaque(&format!("{name}-answer"), goal, by_hand, at);
-
-    // A body that claims nothing needs no answer.
-    let by_hand = Library::Proofs.cite(krate, &format!("{name}-claims-by_hand"));
-    let proof = Term::OrElse(Box::new(by_hand), Box::new(nothing()));
-    let at = Some(claims_location(function));
-    stubs.define_opaque(
-        &format!("{name}-claims"),
-        stated(krate, name, "claims"),
-        proof,
-        at,
-    );
-}
-
-#[never_panics]
-fn claims_location(function: &AsmFunction) -> Location {
-    location_within(function, 2)
-}
-
-#[never_panics]
-fn processor_location(function: &AsmFunction) -> Location {
-    location_within(function, 4)
-}
-
-/// Each check has one of the function's first bytes to itself, which tells its errors apart.
-#[never_panics]
-fn location_within(function: &AsmFunction, offset: u32) -> Location {
-    let start = function.location.span().start().saturating_add(offset);
-    Location::new(function.location.file(), Span::new(start, 0))
-}
-
-#[never_panics]
-fn is_rejected_at(error: &Error, at: Location) -> bool {
-    matches!(error, Error::Antt(antt::Error::Rejected { location, .. }) if *location == at)
-}
-
-#[never_panics]
-fn define_stub(
-    plan: &Plan<'_>,
-    function: &AsmFunction,
-    provable: &Provable<'_, '_>,
-    stub: &PackedFunction,
-    stubs: &mut Module,
-) {
-    let (krate, name, at) = (
-        plan.krate(),
-        function.name.as_str(),
-        Some(function.location),
-    );
-    let (planned, code) = (provable.function, code_id(function.id));
-    crate::target::define_without(
-        stubs,
-        &format!("{name}-mir"),
-        constructor("Function"),
-        quote_function(stub),
-        at,
-    );
-
-    define_uses(krate, function, "imports", list(Vec::new()), stubs);
-    define_uses(
-        krate,
-        function,
-        "uses",
-        planned.cite(Library::Stubs, "types"),
-        stubs,
-    );
-
-    let goal = linking("GoalOf")
-        .apply(planned.cite(Library::Stubs, "uses"))
-        .apply(planned.cite(Library::Stubs, "mir"))
-        .apply(
-            provable
-                .callee
-                .claim(Offer::Plain, planned.size(Offer::Plain)),
-        );
-
-    let mut proof = of_stub("stub_meets").apply(quote_id(code));
-    for part in ["body", "shapes", "views", "result", "requires", "ensures"] {
-        proof = proof.apply(stated(krate, name, part));
-    }
-    let proof = proof
-        .apply(planned.cite(Library::Stubs, "answer"))
-        .apply(planned.cite(Library::Stubs, "types"))
-        .apply(planned.cite(Library::Stubs, "structs"))
-        .apply(planned.cite(Library::Stubs, "mir"))
-        .apply(provable.callee.contract(Offer::Plain))
-        .apply(under(2, has_clauses(function)));
-    stubs.define_opaque(name, in_any_setting(goal), proof, at);
-}
-
-#[never_panics]
-fn define_uses(krate: &str, function: &AsmFunction, part: &str, types: Term, stubs: &mut Module) {
-    let name = function.name.as_str();
-    let uses = vec![quote_id(code_id(function.id)), stated(krate, name, "routine"), types];
-    stubs.define(
-        &format!("{name}-{part}"),
-        linking("Uses"),
-        apply_all(of_stub("stub_uses"), uses),
-        Some(function.location),
-    );
-}
-
-/// That the contract's clauses are the goal's, at the logic's level.
-#[never_panics]
-fn has_clauses(function: &AsmFunction) -> Term {
-    let (mut asks, mut gives) = (nothing(), nothing());
-    if function.has_requires {
-        asks = Term::project(Term::Innermost(0), "lower");
-    }
-    if function.has_ensures {
-        gives = Term::record_value(Fields::cons("lower", Term::Innermost(0), Fields::Empty));
+        Some(Extent {
+            size,
+            align: align.saturating_mul(ty.lanes),
+        })
     }
 
-    statements::Named::new()
-        .with("probe", of_stub("numbered"))
-        .with("is_stub", linking("refl"))
-        .with("are_flat", under(1, linking("refl")))
-        .with("asks", under(4, asks))
-        .with("gives", under(5, gives))
-        .into_record()
-}
-
-/// What the stub uses of the slices, vectors and structs that it borrows, and each struct's `DataType`.
-#[never_panics]
-fn define_types(
-    plan: &Plan<'_>,
-    function: &AsmFunction,
-    planned: &Planned,
-    stub: &PackedFunction,
-    borrowed: &Borrowed,
-    stubs: &mut Module,
-) {
-    let (mut named, mut owned, mut structs) = (Vec::new(), Vec::new(), Vec::new());
-    goals::in_generics(stub.get().generics, &mut named);
-
-    for used in planned.uses() {
-        if let Use::Ownership(id) = *used
-            && let Some(item) = plan.items().find(id)
-            && let Some(ownership) = plan.ownership(id)
-        {
-            if borrowed.contains(id) {
-                let described = statements::Library::Contracts.cite(item, "type");
-                structs.push(described.apply(logic("no_layout")));
-                named.push(id);
-                owned.push(ownership);
-            } else if matches!(item.lang(), Some(LangItem::Simd)) {
-                owned.push(ownership);
-            }
+    #[never_panics]
+    fn define(
+        &self,
+        ty: DataRef<'_>,
+        fields: &[AsmType<'_>],
+        goals: &mut Module,
+    ) -> Result<(), Reason> {
+        let mut later = None;
+        for field in fields.iter().rev() {
+            let kind = field.kind(&self.library).ok().ok_or(NOT_NUMBERS)?;
+            let view = field.view(&self.library);
+            later = Some(match later {
+                Some((kinds, views)) => (
+                    of_body("field").apply(kind).apply(kinds),
+                    of_views("of_field").apply(view).apply(views),
+                ),
+                None => (
+                    of_body("last_field").apply(kind),
+                    of_views("of_last_field").apply(view),
+                ),
+            });
         }
+        let (kind, views) = later.ok_or("it has no fields")?;
+
+        let name = struct_part(ty, "kind");
+        goals.define(&name, of_body("Kind"), kind, None);
+
+        let view = of_views("of_struct")
+            .apply(Term::global(&self.library, &name))
+            .apply(views)
+            .apply(Library::Contracts.cite(ty.item(), "Value"))
+            .apply(from_tuple(ty, fields.len()));
+        let sort = of_views("View").apply(Term::global(&self.library, &name));
+        goals.define(&struct_part(ty, "view"), sort, view, None);
+        Ok(())
     }
-
-    let (name, at) = (function.name.as_str(), Some(function.location));
-    let mut uses = layouts(plan, named);
-    uses.append(&mut owned);
-    stubs.define(&format!("{name}-types"), linking("Uses"), list(uses), at);
-
-    let ty = cite("std", "List", "List").apply(logic("DataType"));
-    stubs.define(&format!("{name}-structs"), ty, list(structs), at);
 }
 
 #[never_panics]
-fn layouts(plan: &Plan<'_>, mut named: Vec<ItemId>) -> Vec<Term> {
-    let mut uses = Vec::new();
-    named.sort();
-    named.dedup();
+fn refusal(whole: DataRef<'_>, part: DataRef<'_>, reason: Reason) -> String {
+    let (outer, inner) = (whole.item().name(), part.item().name());
+    if whole.id() == part.id() {
+        format!("an `asm fn` can't borrow `{outer}`, since {reason}")
+    } else {
+        format!("an `asm fn` can't borrow the `{inner}` in `{outer}`, since {reason}")
+    }
+}
 
-    'types: for id in &named {
-        'uses: for (it, term) in plan.uses_of(*id, Reach::Partial) {
-            if it == Use::Layout(*id) {
-                uses.push(term);
-            }
+#[never_panics]
+fn fields_of<'a>(ty: DataRef<'a>, summaries: &Summaries) -> Result<Vec<AsmType<'a>>, Reason> {
+    let (definition, generics) = (ty.get(), ty.item().generics());
+    let Some((variant, types)) = ty.variants().pop() else {
+        return Err("it isn't a struct");
+    };
+
+    if definition.is_enum() {
+        return Err("it isn't a struct");
+    }
+    if !generics.parameters().is_empty()
+        || !generics.lifetimes().is_empty()
+        || !generics.levels().is_empty()
+    {
+        return Err("it is generic");
+    }
+    if variant.has_hidden_fields() {
+        return Err("it has a field that is private to another crate");
+    }
+    if matches!(definition.proof_view(), ProofView::Custom) {
+        return Err("it has an `impl Owns`");
+    }
+    if summaries.of_type(ty.id()).is_some() {
+        return Err("it has a ghost field");
+    }
+    if types.len() > 1 && !definition.has_repr() && !definition.is_transparent() {
+        return Err("its fields may lie in any order; add `#[repr(C)]`");
+    }
+
+    let mut fields = Vec::new();
+    for field in &types {
+        fields.push(AsmType::new(*field).ok().ok_or(NOT_NUMBERS)?);
+    }
+    Ok(fields)
+}
+
+/// `λ fields. make fields.0 fields.1.0 fields.1.1`
+#[never_panics]
+fn from_tuple(ty: DataRef<'_>, count: usize) -> Term {
+    let mut made = Library::Contracts.cite(ty.item(), &format!("make-{}", ty.item().name()));
+    for index in 0..count {
+        let mut field = Term::Innermost(0);
+        for _earlier in 0..index {
+            field = Term::project(field, "1");
         }
+        if index.saturating_add(1) < count {
+            field = Term::project(field, "0");
+        }
+        made = made.apply(field);
     }
-    uses
+    Term::lambda("fields", made)
 }
 
 #[never_panics]
-fn under(binders: usize, mut body: Term) -> Term {
-    for _binder in 0..binders {
-        body = Term::lambda("_", body);
-    }
-    body
+fn scalar_extent(scalar: Scalar) -> Option<Extent> {
+    let size = match scalar {
+        Scalar::Bool | Scalar::Int(IntTy::U8 | IntTy::I8) => 1,
+        Scalar::Int(IntTy::U16 | IntTy::I16) => 2,
+        Scalar::Int(IntTy::U32 | IntTy::I32) | Scalar::Float(FloatTy::Binary32) => 4,
+        Scalar::Int(IntTy::U64 | IntTy::I64 | IntTy::Usize | IntTy::Isize)
+        | Scalar::Float(FloatTy::Binary64) => 8,
+        _ => return None,
+    };
+    Some(Extent { size, align: size })
 }
 
 #[never_panics]
-fn nothing() -> Term {
-    Term::record_value(Fields::Empty)
+fn of_body(name: &str) -> Term {
+    cite("RattleAssembly", "Body", name)
 }
 
 #[never_panics]
-fn of_stub(name: &str) -> Term {
-    cite("RattleSwapping", "Stub", name)
-}
-
-#[never_panics]
-pub fn stated(krate: &str, function: &str, part: &str) -> Term {
-    Term::global(&assembly_library(krate), &format!("{function}-{part}"))
-}
-
-#[never_panics]
-fn code_of(krate: &str, function: &str) -> Term {
-    Term::project(stated(krate, function, "routine"), "code")
-}
-
-#[never_panics]
-fn assembled(krate: &str, function: &str, has_avx512: bool) -> Term {
-    cite("RattleAssembly", "Encoding", "assemble")
-        .apply(quote_bool(has_avx512))
-        .apply(code_of(krate, function))
-}
-
-/// What the code assembles to, if it does.
-#[never_panics]
-fn encoded(krate: &str, function: &str) -> Term {
-    let bytes = cite("RattleAssembly", "Encoding", "encode_all")
-        .apply(code_of(krate, function))
-        .apply(code_of(krate, function))
-        .apply(Term::Number(0));
-    cite("std", "Option", "some").apply(bytes)
-}
-
-#[never_panics]
-fn maybe_bytes() -> Term {
-    let bytes = cite("std", "List", "List").apply(logic("ℕ"));
-    cite("std", "Option", "Option").apply(bytes)
+fn of_views(name: &str) -> Term {
+    cite("RattleSwapping", "Views", name)
 }

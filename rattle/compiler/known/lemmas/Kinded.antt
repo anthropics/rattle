@@ -1,344 +1,481 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the one test of items and scopes gives to the code that reads them.
+-- What looking up a family, or one of its impls, finds.
 
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.known.specs.Lemmas.Needs use declared_within, parameters_within, witnesses_within
-from Rattle.known.specs.Needs use declared_for, declared_in, parameters_for, parameters_in
-from Rattle.known.specs.Scopes use IsDeclaredIn, IsStatedIn
+from Rattle.base.specs.Item use child_id
+from Rattle.known.specs.Families use AsksLike, IsFamilyOf, IsHeaderOf, IsHidden, IsInside, IsListed
+from Rattle.known.specs.Lemmas.Kinded use
+    describes, is_of_sort, is_usable, known_is_reached, listed_is_trait, of_sort, sort_is
+from Rattle.known.specs.Lemmas.Typed use are_parts, asks_itself, has_a_self, holds_of, names_reached
+from Rattle.known.specs.Witnesses use early_parameters
 from Rattle.known.specs.World use
-    Describes, IsAskedIn, IsItem, IsReadable, IsSound, IsTrait, IsUsable, IsWholeBound, KnowsHead,
-    Reach, bound_lifetimes, bound_parameters, is_reached, least_arguments, least_lifetimes,
-    lifetimes_of, parameters_of, reach_of, sort_seen
-from Rattle.known.types use scope-Home as Home
-from Rattle.std.specs.Collections.Hashed use referent
-from Rattle.types.specs.Arity use HasItsChildren, is_bound
+    Describes, IsImpl, IsItem, IsSound, IsTrait, IsUsable, Reach, is_reached, reach_of
+from Rattle.known.types use items-Hidden as Hidden
 from Rattle.types.specs.Checks.Kinds use
-    AreArguments, HasArguments, HasItsParts, IsA, IsBoundWithout, IsDeclared, IsParameter, IsPart,
-    IsStated, World, bound_trait, family_in, lifetime_count, parameter_count
+    AreArguments, Extends, HasItsParts, Implements, IsA, IsBoundWithout, IsHiddenImpl, IsParameter,
+    IsPart, Suits, asked_at, family_at, family_in, impl_in, impl_shows, lifetime_count,
+    parameter_count, shows, trait_in
 from Rattle.types.specs.Checks.Tested use NamesSeen
-from Rattle.types.specs.Closure.Mentions use id_in, parts_of, sort_of
+from Rattle.types.specs.Closure.Mentions use bound_of, header_of, parts_of, sort_of, witnesses_of
+from Rattle.types.specs.Families use IsFamily, IsFamilyAt, IsKindedAt, arguments_of, outer_impl
+from Rattle.types.specs.Items use name_of
 from Rattle.types.specs.Layout.Lookup use Items
-from Rattle.types.specs.Layout.Storage use Table, nodes
 from Rattle.types.specs.Lemmas.Closure.Closed use All-found
+from Rattle.types.specs.Lemmas.Families use seen_has_id
+from Rattle.types.specs.Lemmas.Options use IsSomeAnd-from_value, IsSomeAnd-value
 from Rattle.types.specs.Table use Has, node_at
+from Rattle.types.specs.Types.Family use Family
 from Rattle.types.specs.Types.ItemHeader use Header
 from Rattle.types.specs.Views use world_of
 from Rattle.types.types use
-    closed-Sort as Sort, definition-Definition as Definition, head-Head as Head,
-    head-Lifetime as Lifetime, item-Generics as Generics, item-Impl as Impl,
-    item-ItemKind as ItemKind, item-Part as Part, item-Trait as Trait,
-    item-parameters-Outlives as Outlives, item-parameters-Parameter as Parameter,
-    item-signature-Signature as Signature, table-Ty as Ty
+    closed-Sort as Sort, head-Head as Head, item-ItemKind as ItemKind, item-Part as Part,
+    item-parameters-Parameter as Parameter, table-Ty as Ty
+from RattleLemmas.Lists use slice
 from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd, and_then
-from RattleLemmas.Proofs.Lists.Hints use get_elem?_cases
-from RattleLemmas.Proofs.Quantifiers use All-nil
+from RattleLemmas.Proofs.Lists.Hints use lookups
+from RattleLemmas.Proofs.Options use by_bind
 from RattleLemmas.Proofs.Rules use elements
 from RattleLemmas.Quantifiers use All
 from RattleLemmas.Tests use IsTrue
-from RattleOwnership.References use RefValue as Bor
-from native.List use get_elem?, length, length-map, take
-from std.Bool use Bool, true
-from std.List use List, []
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from RattleLists.Cases use same_some
+from RattleLists.Elements use at_take, is_below
+from native.List use drop, get_elem?, get_elem?-eq-get_or, length, take
+from std.Bool use Bool
+from std.List use List
 from std.Option use Option, none as None, some as Some
-from std.Path use refl, sym, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## Items
+names_impl : (head : Head) (id : ℕ) → impl_in head ≡ Some id → head ≡ Head.Impl id
+names_impl (Head.Impl _) _ same = cc only same
+names_impl _ _ never = absurd (cc only never)
 
--- An item of this sort, of which a fact holds.
-pub with_item : {Goal : Type 0} (world : World) (id : ℕ) (sort : Sort) (Holds : Header → Type 0)
-    → IsA world sort id Holds
-    → ((item : Header) → world id ≡ Some item → sort_of item.kind ≡ sort → Holds item → Goal)
-    → Goal
-with_item world id sort Holds is next = grind
+-- ## What an item names
 
-mod _ (world : Reach) (id : ℕ) where
-  pub sort_is : (sort : Sort) (item : Header)
-      → world.full id ≡ Some item
-      → sort_seen world id ≡ Some sort
-      → Some (sort_of item.kind) ≡ Some sort
-  unfolding sort_seen
-  sort_is _ _ found known = grind
+mod _ (world : Reach) (item : Header) (usable : IsUsable world item) where
+  bound_is_trait : (bound : Ty) (trait : ℕ)
+      → Has item.table bound
+      → IsBoundWithout world.full item.table item.generics 0 bound
+      → trait_in item.table bound ≡ Some trait
+      → IsTrait world trait
+  bound_is_trait bound trait has whole named =
+      is_of_sort world trait _ _ (rw named at whole)
+        (rw named at (names_reached world item usable bound has))
 
-  pub item_is_found : (found : Option (Bor Header))
-      → referent found ≡ world.full id
-      → IsItem world id
-      → IsSome found
-  unfolding sort_seen
-  item_is_found (Some _) _ _ = refl
-  item_is_found None same known = grind
-
-  pub known_is_reached : IsItem world id → IsTrue (world.has id)
-  unfolding sort_seen
-  known_is_reached known = grind
-
-  pub reached_is_known :
-      (item : Header) → world.full id ≡ Some item → IsTrue (world.has id) → IsItem world id
-  unfolding sort_seen
-  reached_is_known _ found reached = rw (reached, found)
-
-  pub describes :
-      (item : Header) → world.full id ≡ Some item → IsUsable world item → Describes world id item
-  unfolding lifetimes_of parameters_of
-  describes item found usable = (found, usable, rw found, rw found)
-
-  pub is_of_sort : (sort : Sort) (Holds : Header → Type 0)
-      → IsA world.full sort id Holds
-      → IsTrue (world.has id)
-      → sort_seen world id ≡ Some sort
-  unfolding sort_seen
-  is_of_sort sort Holds is reached =
-      with_item world.full id sort Holds is λ item found same _. rw (reached, found, same)
-
-  pub of_sort : {Goal : Type 0} (sort : Sort)
-      → sort_seen world id ≡ Some sort
-      → ((item : Header)
-          → world.full id ≡ Some item
-          → sort_of item.kind ≡ sort
-          → IsTrue (world.has id)
-          → Goal)
-      → Goal
-  unfolding sort_seen
-  of_sort sort is next = grind
-
-pub is_data : (kind : ItemKind)
-    → Some (sort_of kind) ≡ Some Sort.Data
-    → ¬ ((it : Definition) → kind ≢ ItemKind.«Type» it)
-is_data (ItemKind.«Type» it) _ other = other it refl
-is_data _ never _ = cc only never
-
-pub is_trait : (kind : ItemKind)
-    → Some (sort_of kind) ≡ Some Sort.Trait
-    → ¬ ((it : Trait) → kind ≢ ItemKind.Trait it)
-is_trait (ItemKind.Trait it) _ other = other it refl
-is_trait _ never _ = cc only never
-
-pub is_impl : (kind : ItemKind)
-    → Some (sort_of kind) ≡ Some Sort.Impl
-    → ¬ ((it : Impl) → kind ≢ ItemKind.Impl it)
-is_impl (ItemKind.Impl it) _ other = other it refl
-is_impl _ never _ = cc only never
-
-pub is_function : (kind : ItemKind)
-    → Some (sort_of kind) ≡ Some Sort.Function
-    → ¬ ((it : Signature) → kind ≢ ItemKind.Function it)
-is_function (ItemKind.Function it) _ other = other it refl
-is_function _ never _ = cc only never
-
-mod _ (world : Reach) (outer : Header) where
-  pub each_is_part : (kind : ItemKind)
-      → HasItsParts world.full outer kind
-      → All (IsPart world.full outer) (parts_of kind)
-  each_is_part (ItemKind.Trait _) has = let (_, _, _, _, parts, _, _) = has in parts
-  each_is_part _ _ = All-nil (IsPart world.full outer)
-
-  family_is_trait : (part : Option Part) (id : ℕ)
-      → ((it : Part) → part ≡ Some it → IsPart world.full outer it)
-      → ((it : Part) → part ≡ Some it → IfSome (family_in it) λ family. IsTrue (world.has family))
-      → and_then family_in part ≡ Some id
-      → IsTrait world id
-  family_is_trait (Some (Part.Family family)) id kinded reached same =
-      let is : family ≡ id = cc only same in
-      rw (← is) (is_of_sort world family _ _ (kinded _ refl) (reached _ refl))
-  family_is_trait _ _ _ _ never = absurd (cc only never)
-
-  pub listed_is_trait : (index id : ℕ)
-      → IsUsable world outer
-      → and_then family_in (get_elem? (parts_of outer.kind) index) ≡ Some id
-      → IsTrait world id
+  pub asked_is_trait : (index trait : ℕ) → asked_at item index ≡ Some trait → IsTrait world trait
   unfolding IsUsable
-  listed_is_trait index id usable =
-      family_is_trait _ id
-        (λ part. All-found (IsPart world.full outer) _ index part (each_is_part _ usable.0.parts))
-        λ part.
-          All-found (λ it. IfSome (family_in it) λ family. IsTrue (world.has family)) _ index part
-            usable.1.families
+  asked_is_trait index trait = by_cases (get_elem? item.generics.parameters index) refl
+    where
+      by_cases : (it : Option Parameter)
+          → get_elem? item.generics.parameters index ≡ it
+          → and_then (trait_in item.table) (and_then bound_of it) ≡ Some trait
+          → IsTrait world trait
+      by_cases (Some (Parameter.Witness bound)) found named =
+          let is =
+            All-found (IsParameter world.full item.table item.generics) _ index _
+              usable.0.scope.parameters found in
+          bound_is_trait bound trait is.0 is.1 named
+      by_cases _ _ never = absurd (cc only never)
+
+  pub listed_is_part : (index id : ℕ)
+      → and_then family_in (get_elem? (parts_of item.kind) index) ≡ Some id
+      → (get_elem? (parts_of item.kind) index ≡ Some (Part.Family id))
+        × IsPart world.full item (Part.Family id)
+  listed_is_part index id = by_cases (get_elem? (parts_of item.kind) index) refl
+    where
+      by_cases : (it : Option Part)
+          → get_elem? (parts_of item.kind) index ≡ it
+          → and_then family_in it ≡ Some id
+          → (get_elem? (parts_of item.kind) index ≡ Some (Part.Family id))
+            × IsPart world.full item (Part.Family id)
+      by_cases (Some (Part.Family family)) found same =
+          let at : get_elem? (parts_of item.kind) index ≡ Some (Part.Family id) =
+            cc only (found, same) in
+          (at, All-found (IsPart world.full item) _ index _ (are_parts world item usable) at)
+      by_cases _ _ never = absurd (cc only never)
+
+  mod _ (header : Ty) (is_header : header_of item.kind ≡ Some header) where
+    pub implements : Implements world.full item header
+    unfolding IsUsable
+    implements = by_kind item.kind usable.0.parts is_header
+      where
+        by_kind : (kind : ItemKind)
+            → HasItsParts world.full item kind
+            → header_of kind ≡ Some header
+            → Implements world.full item header
+        by_kind (ItemKind.Impl _) parts is = parts header is
+        by_kind _ _ never = absurd (cc only never)
+
+    pub has_header : Has item.table header
+    unfolding IsUsable
+    has_header = omega only (rw is_header at usable.0.types.header)
+
+  pub header_is_trait : (trait : ℕ)
+      → and_then (trait_in item.table) (header_of item.kind) ≡ Some trait
+      → IsTrait world trait
+  header_is_trait trait = by_cases (header_of item.kind) refl
+    where
+      by_cases : (it : Option Ty)
+          → header_of item.kind ≡ it
+          → and_then (trait_in item.table) it ≡ Some trait
+          → IsTrait world trait
+      by_cases (Some header) is named =
+          bound_is_trait header trait (has_header header is) (implements header is).bound named
+      by_cases None _ never = absurd (cc only never)
+
+  names_an_impl : (ty : Ty) (id : ℕ)
+      → Has item.table ty
+      → (node_at item.table ty).head ≡ Head.Impl id
+      → IsImpl world id
+  unfolding IsUsable NamesSeen
+  names_an_impl ty id has head =
+      is_of_sort world id _ _ (rw head at (usable.0.scope.entries ty has).arguments)
+        (rw head at (usable.1.table ty has))
+
+  shows_as_impl : (ty : Ty) (id : ℕ)
+      → (node_at item.table ty).head ≡ Head.Impl id
+      → shows world.full item.table item.generics ty ≡ impl_shows world.full id
+  unfolding shows
+  shows_as_impl _ _ head = rw head
+
+  all_but_last : sort_of item.kind ≡ Sort.Trait → early_parameters item + 1 ≡ parameter_count item
+  unfolding early_parameters
+  all_but_last sort =
+      rw (asks_itself world item usable sort) (omega only (has_a_self world item usable sort))
+
+-- ## Families
 
 mod _ (items : Items) (marks : List Bool) (local : List Header)
     (sound : IsSound items marks local) where
-  pub is_usable : (id : ℕ) (item : Header)
-      → world_of items local id ≡ Some item
-      → IsTrue (is_reached items marks local id)
-      → IsUsable (reach_of items marks local) item
-  unfolding IsSound IsUsable is_reached
-  is_usable = sound.1.kinded
+  abbrev world : Reach
+  world = reach_of items marks local
 
-  pub found_is_usable : (id : ℕ) (found : Option (Bor Header))
-      → referent found ≡ world_of items local id
-      → IsItem (reach_of items marks local) id
-      → IfSome found λ it. Describes (reach_of items marks local) id it.now
-  found_is_usable _ None _ _ = tt
-  found_is_usable id (Some it) same known =
-      let world = reach_of items marks local in
-      describes world id it.now (sym same)
-        (is_usable id it.now (sym same) (known_is_reached world id known))
+  known_is_usable :
+      (id : ℕ) (item : Header) → world.full id ≡ Some item → IsItem world id → IsUsable world item
+  known_is_usable id item found known =
+      is_usable items marks local sound id item found (known_is_reached world id known)
 
--- ## Scopes
+  pub is_kinded_at : (id : ℕ) → IsItem world id → IsKindedAt world.full id
+  unfolding IsUsable
+  is_kinded_at id known item found = (known_is_usable id item found known).0
 
-pub usable_is_readable : (world : Reach) (item : Header)
-    → IsUsable world item
-    → IsReadable world item.table item.generics
-unfolding IsReadable IsUsable
-usable_is_readable _ _ usable = (usable.0.scope, usable.1.table)
+  pub listed_is_family : (it : Family)
+      → IsTrait world it.outer.now.path.id
+      → IsFamilyAt world.full it.outer.now.path.id it.index it
+      → IsFamilyOf world it
+  unfolding IsListed
+  listed_is_family it known at =
+      let outer = it.outer.now in
+      let family = it.item.now in
+      let of_outer = known_is_usable _ outer at.outer (rw known) in
+      let listed = rw at.outer at at.listed in
+      let is_trait = listed_is_trait world outer it.index _ of_outer listed in
+      let of_family = known_is_usable _ family at.known (rw is_trait) in
+      let (extends, more, _) =
+        holds_of world.full _ _ _ family at.known
+          (listed_is_part world outer of_outer _ _ listed).1 in
+      record {
+        listed = at;
+        outer = describes world _ outer at.outer of_outer;
+        outer_is_trait = known;
+        item = describes world _ family at.known of_family;
+        is_trait = is_trait;
+        inherited = extends.inherited;
+        has_self =
+            has_a_self world outer of_outer (cc only (sort_is world _ _ outer at.outer known));
+        more = more;
+        lifetimes = extends.lifetimes;
+        early =
+            all_but_last world family of_family
+              (cc only (sort_is world _ _ family at.known is_trait));
+      }
 
--- Past the end, there is nothing to read.
-pub has_or_is_empty : (table : Table) (ty : Ty)
-    → Has table ty ⊎ (((node_at table ty).head ≡ Head.Never) × ((node_at table ty).lifetimes ≡ []))
-unfolding node_at
-has_or_is_empty table ty = grind (get_elem?_cases (nodes table) ty.index, length-map)
+  pub found_is_family : (trait index : ℕ) (it : Family)
+      → IsTrait world trait
+      → IsFamilyAt world.full trait index it
+      → IsFamilyOf world it × (it.outer.now.path.id ≡ trait) × (it.index ≡ index)
+  found_is_family trait index it known at =
+      let named = seen_has_id items local trait it.outer.now at.outer in
+      let here = subst (λ position. IsFamilyAt world.full trait position it) (sym at.position) at in
+      (listed_is_family it (subst (IsTrait world) (sym named) known)
+          (subst (λ id. IsFamilyAt world.full id it.index it) (sym named) here),
+        named, at.position)
 
-mod _ (world : World) (table : Table) (generics : Generics) where
-  pub declared_is_within : (it : Lifetime)
-      → IsDeclared world table generics it
-      → declared_for it ≤ length generics.lifetimes
-  declared_is_within (Lifetime.Declared _) within = omega only within
-  declared_is_within _ _ = omega only
+  pub family_is_there : (trait index : ℕ)
+      → IsTrait world trait
+      → IsSome (family_at world.full trait index)
+      → IsSome (and_then world.full (family_at world.full trait index))
+  family_is_there trait index known = by_cases (family_at world.full trait index) refl
+    where
+      by_cases : (it : Option ℕ)
+          → family_at world.full trait index ≡ it
+          → IsSome it
+          → IsSome (and_then world.full it)
+      by_cases None _ never = never
+      by_cases (Some id) listed _ = of_sort world trait _ known λ outer found _ _.
+          let usable = known_is_usable trait outer found (rw known) in
+          of_sort world id _ (listed_is_trait world outer index id usable (rw found at listed))
+            λ _ there _ _. rw there
 
-  mod _ (lifetimes : List Lifetime) (children : List Ty) where
-    parameter_is_within : (head : Head)
-        → HasArguments world table generics head lifetimes children
-        → parameters_for head ≤ length generics.parameters
-    parameter_is_within (Head.Parameter _) within = omega only within
-    parameter_is_within _ _ = omega only
+  pub item_is_family :
+      (id : ℕ) (it : Family) → IsItem world id → IsFamily world.full id it → IsFamilyOf world it
+  item_is_family id it known is =
+      let usable =
+        known_is_usable _ it.item.now is.at.known (subst (IsItem world) (sym is.named) known) in
+      listed_is_family it (asked_is_trait world it.item.now usable _ _ is.asked) is.at
 
-    has_arguments : (head : Head)
-        → HasArguments world table generics head lifetimes children
-        → least_arguments world head ≤ length children
-    unfolding parameters_of
-    has_arguments (Head.Named id) is =
-        with_item world id _ _ is
-          λ _ found _ holds. let (_, arguments) = holds in rw found (omega only arguments.count)
-    has_arguments (Head.Impl id) is =
-        with_item world id _ _ is
-          λ _ found _ holds. let (_, _, arguments) = holds in rw found (omega only arguments.count)
-    has_arguments _ _ = omega only
+  pub asked_of_item : (id trait : ℕ)
+      → IsItem world id
+      → IsSomeAnd
+          (world.full id)
+          (λ first. asked_at first (first.generics.inherited - 1) ≡ Some trait)
+      → IsTrait world trait
+  asked_of_item id trait known asks =
+      let (first, found, asked) = IsSomeAnd-value (world.full id) _ asks in
+      asked_is_trait world first (known_is_usable id first found known) _ trait asked
 
-    has_lifetimes : (head : Head)
-        → HasArguments world table generics head lifetimes children
-        → least_lifetimes world head ≤ length lifetimes
-    unfolding lifetimes_of
-    has_lifetimes (Head.Named id) is =
-        with_item world id _ _ is λ _ found _ holds. rw found (omega only holds.0)
-    has_lifetimes (Head.Reference _) one = omega only one
-    has_lifetimes Head.Dyn is = omega only is.0
-    has_lifetimes _ _ = omega only
+  mod _ (item : Header) (described : Describes world item.path.id item) where
+    pub header_is_kinded :
+        IfSome (and_then (trait_in item.table) (header_of item.kind)) (IsKindedAt world.full)
+    header_is_kinded = by_cases _ refl
+      where
+        by_cases : (it : Option ℕ)
+            → and_then (trait_in item.table) (header_of item.kind) ≡ it
+            → IfSome it (IsKindedAt world.full)
+        by_cases None _ = tt
+        by_cases (Some id) named =
+            is_kinded_at id (rw (header_is_trait world item described.1 id named))
 
-  has_counts :
-      (head : Head) (lifetimes : ℕ) (children : List Ty) (Given Bound : ℕ → Header → Type 0)
-      → IsSomeAnd (bound_trait head) (λ trait. IsA world Sort.Trait trait λ item.
-        (lifetimes ≡ lifetime_count item)
-        × AreArguments world table generics item 0 (take (parameter_count item - 1 - 0) children) 1
-        × Given trait item
-        × Bound trait item)
-      → (is_bound head ≡ true)
-        × (lifetimes ≡ bound_lifetimes world head)
-        × (bound_parameters world head ≤ length children + 1)
-  unfolding lifetimes_of parameters_of
-  has_counts (Head.Bound _ _ id) _ children _ _ is = with_item world id _ _ is λ _ found _ holds.
-      let (lifetimes, arguments, _, _) = holds in
-      (refl, rw found lifetimes, rw found (grind only (arguments.count, elements)))
-  has_counts _ _ _ _ _ never = absurd never
+    pub header_is_family : (it : Family)
+        → IsSomeAnd
+            (and_then (trait_in item.table) (header_of item.kind))
+            (λ id. IsFamily world.full id it)
+        → IsHidden world item it
+    header_is_family it found =
+        let (id, named, is) =
+          IsSomeAnd-value (and_then (trait_in item.table) (header_of item.kind)) _ found in
+        record {
+          found = described;
+          of = item_is_family id it (rw (header_is_trait world item described.1 id named)) is;
+          implements = rw described.0 (named ∙ ap Some (sym is.named));
+        }
 
-  pub bound_is_whole : (ty : Ty)
-      → Has table ty
-      → IsBoundWithout world table generics 0 ty
-      → IsWholeBound world table ty
-  bound_is_whole _ has is =
-      let (head, lifetimes, parameters) = has_counts _ _ _ _ _ is in
-      (has, head, lifetimes, parameters)
+  -- ## Hidden impls
 
-  is_asked : (it : Parameter) → IsParameter world table generics it → IsAskedIn world table it
-  is_asked (Parameter.Witness bound) is = bound_is_whole bound is.0 is.1
-  is_asked _ _ = tt
+  mod _ (family : Family) (is_family : IsFamilyOf world family) (outer : ℕ)
+      (is_impl : IsImpl world outer)
+      (of_trait : impl_shows world.full outer ≡ Some family.outer.now.path.id) where
+    abbrev inside : ℕ
+    inside = child_id outer (name_of family.item.now)
 
-mod _ (world : Reach) (table : Table) (generics : Generics) where
-  is_known : (head : Head) (lifetimes : List Lifetime) (children : List Ty)
-      → HasArguments world.full table generics head lifetimes children
-      → IfSome (id_in head) (λ id. IsTrue (world.has id))
-      → KnowsHead world head
-  is_known (Head.Named id) _ _ is = is_of_sort world id _ _ is
-  is_known (Head.Bound _ _ id) _ _ is = is_of_sort world id _ _ is
-  is_known (Head.BuiltIn id) _ _ is = is_of_sort world id _ _ is.0
-  is_known (Head.Impl id) _ _ is = is_of_sort world id _ _ is
-  is_known _ _ _ _ = λ _. refl
+    inside_is_reached : IsSome (world.full inside) → IsTrue (world.has inside)
+    unfolding IsListed IsUsable is_reached
+    inside_is_reached there = of_sort world outer _ is_impl λ impl found _ _.
+        let named = seen_has_id items local outer impl found in
+        let follows = (known_is_usable outer impl found (rw is_impl)).1 in
+        rw named at (
+          follows.hidden _ family.index _ family.item.now (rw found at of_trait)
+            is_family.listed.listed is_family.listed.known (rw named there))
 
-  mod _ (readable : IsReadable world table generics) where
-    pub head_is_known : (ty : Ty) → Has table ty → KnowsHead world (node_at table ty).head
-    unfolding IsReadable NamesSeen
-    head_is_known ty has = is_known _ _ _ (readable.0.entries ty has).arguments (readable.1 ty has)
+    pub hidden_is_usable : (item : Header) → world.full inside ≡ Some item → IsUsable world item
+    hidden_is_usable item found =
+        is_usable items marks local sound inside item found (inside_is_reached (rw found))
 
-    pub head_has_children : (ty : Ty) → Has table ty → HasItsChildren table ty
-    unfolding IsReadable
-    head_has_children ty has = (readable.0.entries ty has).children
+    pub is_inside :
+        impl_shows world.full inside ≡ Some family.item.now.path.id
+        → IsInside world family outer inside
+    unfolding IsListed
+    is_inside shown = of_sort world outer _ is_impl λ impl found _ _.
+        let usable = known_is_usable outer impl found (rw is_impl) in
+        let listed = is_family.listed in
+        let part =
+          (listed_is_part world family.outer.now is_family.outer.1 _ _
+            (rw listed.outer at listed.listed)).0 in
+        let named = seen_has_id items local outer impl found in
+        let hidden : IsA world.full Sort.Impl inside
+            (IsHiddenImpl world.full impl family.outer.now family.item.now) =
+          by_bind (header_of impl.kind) _ (rw found at of_trait) λ header is shows.
+            let gives =
+              (implements world impl usable header is).parts _ family.outer.now family.index _ shows
+                listed.outer part in
+            subst
+              (λ id.
+                IsA world.full Sort.Impl (child_id id (name_of family.item.now))
+                  (IsHiddenImpl world.full impl family.outer.now family.item.now))
+              named ((rw listed.known at gives) (rw named shown)) in
+        record {
+          impl = is_of_sort world inside _ _ hidden (inside_is_reached (grind only hidden));
+          implements = shown;
+          generics = rw found (grind only hidden);
+        }
 
-    pub head_has_arguments : (ty : Ty)
-        → Has table ty
-        → least_arguments world.full (node_at table ty).head ≤ length (node_at table ty).children
-    unfolding IsReadable
-    head_has_arguments ty has =
-        has_arguments world.full table generics _ _ _ (readable.0.entries ty has).arguments
+  mod _ (item : Header) (family : Family) (hidden : IsHidden world item family) (header : Ty)
+      (is_header : header_of item.kind ≡ Some header) where
+    abbrev terms : List Ty
+    terms = (node_at item.table header).children
 
-    pub head_has_lifetimes : (ty : Ty)
-        → Has table ty
-        → least_lifetimes world.full (node_at table ty).head ≤ length (node_at table ty).lifetimes
-    unfolding IsReadable
-    head_has_lifetimes ty has =
-        has_lifetimes world.full table generics _ _ _ (readable.0.entries ty has).arguments
+    names_family : trait_in item.table header ≡ Some family.item.now.path.id
+    names_family = rw (hidden.found.0, is_header) at hidden.implements
 
-    pub heads_are_declared :
-        (ty : Ty) → parameters_for (node_at table ty).head ≤ length generics.parameters
-    unfolding IsReadable
-    heads_are_declared ty = elim (has_or_is_empty table ty) [
-      | inl has ↦
-          parameter_is_within world.full table generics _ _ _ (readable.0.entries ty has).arguments
-      | inr empty ↦ rw empty.0 (omega only)
-    ]
+    header_counts :
+        (length (node_at item.table header).lifetimes ≡ lifetime_count family.item.now)
+        × AreArguments world.full item.table item.generics family.item.now 0
+            (take (parameter_count family.item.now - 1 - 0) terms)
+            1
+    header_counts =
+        let whole =
+          holds_of world.full _ _ _ family.item.now hidden.of.item.0
+            (rw names_family at (implements world item hidden.found.1 header is_header).bound) in
+        (whole.0, whole.1)
 
-    pub parameters_are_declared : (ty : Ty) → parameters_in table ty ≤ length generics.parameters
-    parameters_are_declared = parameters_within _ _ heads_are_declared
+    pub header_lifetimes :
+        length (node_at item.table header).lifetimes ≡ lifetime_count family.item.now
+    header_lifetimes = header_counts.0
 
-    lifetimes_are_declared : (ty : Ty) → declared_in table ty ≤ length generics.lifetimes
-    unfolding IsReadable
-    lifetimes_are_declared = declared_within table _ λ ty. elim (has_or_is_empty table ty) [
-      | inl has ↦ λ index other inside.
-          declared_is_within world.full table generics _
-            ((readable.0.entries ty has).declared index other inside)
-      | inr empty ↦ rw empty.1 (All-nil λ it. declared_for it ≤ length generics.lifetimes)
-    ]
+    pub header_terms : parameter_count family.item.now ≤ length terms + 1
+    header_terms = grind only (header_counts.1.count, elements)
 
-    pub own_are_declared : (ty : Ty)
-        → Has table ty
-        → All (λ it. declared_for it ≤ length generics.lifetimes) (node_at table ty).lifetimes
-    unfolding IsReadable
-    own_are_declared ty has index other inside =
-        declared_is_within world.full table generics _
-          ((readable.0.entries ty has).declared index other inside)
+    arguments_are :
+        arguments_of family.item.now item
+        ≡ Some (
+            slice terms
+              (family.item.now.generics.inherited - 1)
+              (parameter_count family.item.now - 1))
+    arguments_are =
+        rw is_header
+          (grind only (header_terms, hidden.of.inherited, hidden.of.has_self, hidden.of.more))
 
-    pub parameters_are_asked : All (IsAskedIn world.full table) generics.parameters
-    unfolding IsReadable
-    parameters_are_asked index other inside =
-        is_asked world.full table generics _ (readable.0.parameters index other inside)
+    extends : Extends world.full family.outer.now family.item.now
+    unfolding IsListed
+    extends =
+        let listed = hidden.of.listed in
+        let part =
+          listed_is_part world family.outer.now hidden.of.outer.1 _ _
+            (rw listed.outer at listed.listed) in
+        (holds_of world.full _ _ _ family.item.now listed.known part.1).0
 
-mod _ (world : Reach) (home : Home) where
-  within : (it : Lifetime)
-      → IsDeclared world.full home.table.now home.generics.now it
-      → declared_for it ≤ length home.generics.now.lifetimes
-  within = declared_is_within world.full home.table.now home.generics.now
+    abbrev last : ℕ
+    last = family.item.now.generics.inherited - 1
 
-  is_stated :
-      (it : Outlives) → IsStated world.full home.table.now home.generics.now it → IsStatedIn home it
-  is_stated (Outlives.Lifetime _ _) is = (within _ is.0, within _ is.1)
-  is_stated (Outlives.«Type» _ _) is = (is.0, within _ is.1)
+    asks_for_outer : asked_at family.item.now last ≡ Some family.outer.now.path.id
+    asks_for_outer =
+        let outer = family.outer.now in
+        let same : last ≡ parameter_count outer - 1 = omega only hidden.of.inherited in
+        let sort : sort_of outer.kind ≡ Sort.Trait =
+          cc only (sort_is world _ _ outer hidden.of.outer.0 hidden.of.outer_is_trait) in
+        rw same (
+          extends.asked _ (omega only hidden.of.has_self)
+          ∙ asks_itself world outer hidden.of.outer.1 sort)
 
-  mod _ (readable : IsReadable world home.table.now home.generics.now) where
-    pub outlives_are_stated : All (IsStatedIn home) home.generics.now.outlives
-    unfolding IsReadable
-    outlives_are_stated index other inside = is_stated _ (readable.0.outlives index other inside)
+    abbrev given : List Ty
+    given = slice terms last (parameter_count family.item.now - 1)
 
-    pub types_are_declared : length home.table.now.entries < 4294967296 → IsDeclaredIn home
-    types_are_declared few ty has =
-        let heads = heads_are_declared world _ _ readable in
-        (parameters_within _ _ heads ty, lifetimes_are_declared world _ _ readable ty,
-          witnesses_within _ _ _ heads ty, omega only (few, has))
+    suits : (index : ℕ) (term : Ty)
+        → index + 1 < parameter_count family.item.now
+        → get_elem? terms index ≡ Some term
+        → Suits world.full item.table item.generics family.item.now index term
+    suits index term within at =
+        let count = parameter_count family.item.now - 1 - 0 in
+        let same : 0 + index ≡ index = omega only in
+        let found = at_take terms count index (omega only within) ∙ at in
+        rw same at (header_counts.1.each index term found)
+
+    abbrev IsOuter : ℕ → Type 0
+    IsOuter id = IsImpl world id × IsInside world family id item.path.id
+
+    is_outer : (witness : Ty) (id : ℕ)
+        → Has item.table witness
+        → get_elem? terms last ≡ Some witness
+        → impl_in (node_at item.table witness).head ≡ Some id
+        → child_id id (name_of family.item.now) ≡ item.path.id
+        → IsOuter id
+    is_outer witness id has at named child =
+        let head = names_impl _ id named in
+        let shown =
+          suits last witness (omega only (hidden.of.inherited, hidden.of.has_self, hidden.of.more))
+            at _ asks_for_outer in
+        let is_impl = names_an_impl world item hidden.found.1 witness id has head in
+        let of_trait = sym (shows_as_impl world item hidden.found.1 witness id head) ∙ shown in
+        (is_impl,
+          subst (IsInside world family id) child
+            (is_inside family hidden.of id is_impl of_trait (rw child hidden.implements)))
+
+    first_argument : get_elem? given 0 ≡ get_elem? terms last
+    first_argument =
+        grind only
+          (lookups, elements, header_terms, hidden.of.inherited, hidden.of.has_self, hidden.of.more)
+
+    pub outer_is_found :
+        All (Has item.table) terms → IsSomeAnd (outer_impl family.item.now item) IsOuter
+    outer_is_found has =
+        let inside =
+          (implements world item hidden.found.1 header is_header).hidden _ family.item.now
+            names_family hidden.of.item.0 (omega only (hidden.of.inherited, hidden.of.has_self)) in
+        let (witness, at, found) = IsSomeAnd-value (get_elem? terms last) _ inside in
+        let (id, named, child) =
+          IsSomeAnd-value (impl_in (node_at item.table witness).head) _ found in
+        let there = All-found (Has item.table) terms last witness has at in
+        rw (arguments_are, first_argument, at, named) (is_outer witness id there at named child)
+
+    pub outer_has_less : (id : ℕ) (outer : Header)
+        → IsInside world family id item.path.id
+        → world.full id ≡ Some outer
+        → (parameter_count outer ≤ parameter_count item)
+          × (lifetime_count outer ≤ lifetime_count item)
+          × AsksLike outer item
+    outer_has_less id outer inside found =
+        let counts = rw (found, hidden.found.0) at inside.generics in
+        (omega only (counts.parameters, hidden.of.more),
+          omega only (counts.lifetimes, hidden.of.lifetimes), counts.outer_asked)
+
+    length-given :
+        family.item.now.generics.inherited + length given ≡ parameter_count family.item.now
+    length-given =
+        grind only (elements, header_terms, hidden.of.inherited, hidden.of.has_self, hidden.of.more)
+
+    later_suit :
+        AreArguments world.full item.table item.generics family.item.now
+          (parameter_count family.outer.now)
+          (drop 1 given)
+          1
+    later_suit = record {
+      count = grind only (elements, length-given, hidden.of.inherited, hidden.of.more);
+      each = λ index term at.
+          let place = parameter_count family.outer.now + index in
+          let inside = is_below _ index {a = term} at in
+          let within : place + 1 < parameter_count family.item.now =
+            grind only (elements, inside, length-given, hidden.of.inherited) in
+          suits place term within (
+            grind only (lookups, elements, at, inside, header_terms, hidden.of.inherited,
+              hidden.of.has_self));
+    }
+
+    pub applies_family : (it : Hidden)
+        → Some it.terms.now ≡ arguments_of family.item.now item
+        → lifetime_count family.outer.now + length it.lifetimes.now ≤ lifetime_count family.item.now
+        → it.witnesses.now ≡ witnesses_of item.kind
+        → IsHeaderOf world.full item.table item.generics family it
+    unfolding IsListed
+    applies_family it found lifetimes witnesses =
+        let same = same_some (found ∙ arguments_are) in
+        let within : last + 1 < parameter_count family.item.now =
+          omega only (hidden.of.inherited, hidden.of.has_self, hidden.of.more) in
+        let first =
+          get_elem?-eq-get_or terms header {n = last} (omega only (within, header_terms)) in
+        let shown = suits last _ within first _ asks_for_outer in
+        let listed = hidden.of.listed in
+        let sort : sort_of family.item.now.kind ≡ Sort.Trait =
+          cc only (sort_is world _ _ family.item.now listed.known hidden.of.is_trait) in
+        record {
+          applies = rw (same, first_argument, first, shown) listed.listed;
+          kinded =
+              rw (same, first_argument, first, shown)
+                (IsSomeAnd-from_value _ _ family.outer.now listed.outer (
+                  IsSomeAnd-from_value _ _ _ listed.listed (
+                    IsSomeAnd-from_value _ _ family.item.now listed.known
+                      (sort, (lifetimes, later_suit)))));
+          witnesses =
+              rw witnesses
+                ((implements world item hidden.found.1 header is_header).witnesses _ names_family);
+        }

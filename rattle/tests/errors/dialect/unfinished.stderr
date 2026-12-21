@@ -1,17 +1,34 @@
-error: this impl lacks `core::future::Future::finish`
-  --> unfinished.rt:30:1
-   |
-30 | impl Future for Written {
-   | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this impl lacks `core::future::Future::finish`
-  --> unfinished.rt:14:13
-   |
-14 |             impl core::future::Future for $name {
-   |             ^
-note: in the macro call at unfinished.rt:41:1
-   |
-41 | ported::always_ready!(ByMacro);
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+// The dialect's `finish` drops the future, so the future can't be linear.
 
-found 2 errors
+pub struct Ticket(u8);
+
+pub struct Holder {
+    ticket: Ticket,
+}
+
+mod ported {
+    #![dialect(Rust)]
+
+    use super::{Holder, Ticket};
+    use core::future::Future;
+    use core::task::{Context, Poll};
+
+    impl Future for Ticket {
+        type Output = ();
+
+        fn poll(&pin mut self, _: &mut Context<'_>) -> Poll<()> {
+            Poll::Ready(())
+        }
+    }
+
+    impl Future for Holder {
+        type Output = ();
+
+        fn poll(&pin mut self, _: &mut Context<'_>) -> Poll<()> {
+            Poll::Ready(())
+        }
+    }
+}

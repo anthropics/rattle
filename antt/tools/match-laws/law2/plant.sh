@@ -1,15 +1,75 @@
-#!/bin/bash
+#!/usr/bin/env python3
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# plant.sh WORK SET LABEL BIN [VAR=VAL ...] : the planted control (plant.py's head says what is planted)
-set -u
-H=$(cd "$(dirname "$0")" && pwd); cd "$1" || exit 1; W=$2; L=$3; B=$4; shift 4
-python3 "$H"/plant.py "$W" "$L" plant || exit 1
-python3 "$H"/run.py plant/v planted "$B" "$@" > /dev/null; python3 "$H"/run.py plant/e planted "$B" "$@" > /dev/null
-for l in clean planted; do python3 "$H"/sort.py plant $l | grep -E '^(void|admitted|terms asked|terms convert|   (VERDICT|TERM) )' | tr -s ' ' | tr '\n' ';'; echo " <- $l"; done
-for k in v e; do sed -i 's/^texts .*/texts (planted on purpose)/' plant/$k/way-planted.txt; done
-python3 "$H"/cmp2.py plant clean planted | cut -c1-200
-# a fourth fault: a report is lost (emptied): no score may be given, and the comparison is not to be trusted
-echo '{"declarations": []}' > "plant/e/$(cat plant/folder.txt)/planted.json"; python3 "$H"/sort.py plant planted | grep -E '^(NO SCORE|LAW 2)' | cut -c1-160; python3 "$H"/cmp2.py plant clean planted | tail -n 2 | cut -c1-160
-echo "WANTED: first: void +1; admitted -2; one VERDICT more and one TERM more, both BUG; three families move; failures only in planted: 2; VERDICT: MOVES. Then, with a report emptied: NO SCORE, and VERDICT: NOT TO BE TRUSTED"
+# run.py DIR LABEL BIN [VAR=VAL ...] : 'antt report --no-cache Lib.antt' in every folder under DIR (a set: OUT/v or OUT/e), LABEL.json and LABEL.err beside each text.
+# A WAY OF RUNNING antt is the program and the variables. 16 at a time, each under nice 19, ulimit -v 12 GB, timeout 900 s.
+import collections
+import concurrent.futures as cf
+import os
+import subprocess
+import sys
+import time
+
+R, label, B = sys.argv[1:4]
+env = dict(os.environ)
+env.update(a.split("=", 1) for a in sys.argv[4:])
+dirs = [
+    os.path.join(R, d)
+    for d in sorted(os.listdir(R))
+    if os.path.isdir(os.path.join(R, d))
+]
+
+
+def one(d):
+    t = time.time()
+    with (
+        open(os.path.join(d, label + ".json"), "w") as o,
+        open(os.path.join(d, label + ".err"), "w") as e,
+    ):
+        try:
+            rc = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    "ulimit -v 12000000; exec nice -n 19 timeout 900 %s report --no-cache Lib.antt"
+                    % B,
+                ],
+                stdout=o,
+                stderr=e,
+                cwd=d,
+                env=env,
+            ).returncode
+        except Exception as ex:
+            rc = str(ex)
+    return rc, time.time() - t
+
+
+# THE WAY IS WRITTEN DOWN beside the set, so that cmp2.py can say which two ways it compares, and refuse two sets of texts that differ
+import hashlib
+
+sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()[:16]
+texts = hashlib.sha256(
+    "".join(sha(os.path.join(d, "Lib.antt")) for d in dirs).encode()
+).hexdigest()[:16]
+open(os.path.join(R, "way-%s.txt" % label), "w").write(
+    "program %s %s\nvariables %s\ntexts %s\n"
+    % (B, sha(B), " ".join(sys.argv[4:]) or "(none)", texts)
+)
+c = collections.Counter()
+T = time.time()
+mx = 0
+with cf.ThreadPoolExecutor(int(os.environ.get("RJ", "16"))) as ex:
+    for rc, t in ex.map(one, dirs):
+        c[rc] += 1
+        mx = max(mx, t)
+print(
+    "run",
+    R,
+    label,
+    "folders",
+    len(dirs),
+    "exit codes",
+    dict(c),
+    "wall %.0fs longest %.0fs" % (time.time() - T, mx),
+)

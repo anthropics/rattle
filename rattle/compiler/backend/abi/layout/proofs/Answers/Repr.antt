@@ -2,53 +2,109 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Repr {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-from Rattle.base.contracts {𝓁} use id-IdVec-read-Hidden
+mod Shape {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.layout.crate.needs {𝓁} as goal
-from Rattle.layout.specs.Internal.Lookups use scalar_at
-from Rattle.layout.specs.Lemmas.Orders use order_by_inverse
+from Rattle.layout.specs.Lemmas.Loops use at_item, item_found, past_item
+from Rattle.layout.specs.Lemmas.Shapes use
+    multiple_at, multiples_count, no_multiple_at, not_repeated_at, repeated_at
 from Rattle.layout.specs.Types.MemoEntry use view_fields as entry_fields
-from Rattle.mir.types use ty-Ty as Ty
-from RattleLemmas.Proofs.Rules use bounds, common_steps
+from RattleLemmas.Proofs.Rules use common_steps, elements
 from std.List use [], ◌∷◌
-from std.Option use Option, some as Some
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
 
-pub repr-are_inverses-returns : goal.repr-are_inverses-returns-goal
-repr-are_inverses-returns known = λ passes.
-    order_by_inverse known.args.count known.args.order.now known.args.inverse.now omega omega
-      (known.undoes.ensures.value grind_qf) (known.undoes-2.ensures.value passes)
+pub shape-find_tag-returns-then-is_tag : goal.shape-find_tag-returns-then-is_tag-goal
+shape-find_tag-returns-then-is_tag known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    let item =
+      item_found known.args.variants.now known.loop-index.index
+        (rw known.new.ensures.value at known.at-tag.ensures.value) in
+    let before = at_item index-holds item in grind_qf
 
-pub repr-invert-loop-number-preserved : goal.repr-invert-loop-number-preserved-goal
-repr-invert-loop-number-preserved known =
-    let number-loop = known.loop-number.invariant in
-    let number-steps : known.loop-number.number-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step number-loop number-steps grind_qf
+pub shape-find_tag-loop-index-preserved : goal.shape-find_tag-loop-index-preserved-goal
+shape-find_tag-loop-index-preserved known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let item =
+            item_found known.args.variants.now known.loop-index.index
+              (rw known.new.ensures.value at known.at-tag.ensures.value) in
+          past_item index-holds item λ _ before. grind_qf;
+    })
 
-pub repr-sole_integer-returns : goal.repr-sole_integer-returns-goal
-unfolding scalar_at
-repr-sole_integer-returns known = λ m.
-    let variant = known.in_ok-variant.field-0.now in
-    let field = known.in_ok-field.field-0.now in
-    let variants : known.args.variants.now ≡ [ variant ] =
-      rw known.in_ok-variant.is at known.sole-variant.ensures.value in
-    let fields : variant.fields ≡ [ field ] =
-      sym known.as_slice.ensures.value
-      ∙ (rw known.in_ok-field.is at known.sole-field.ensures.value) in
-    let value = m.at_scalars field.ty.index (Ty.Int known.in-Int.field-0) (
-      sym known.as_scalar.ensures.value
-      ∙ known.in_ok-as_scalar.is
-      ∙ ap {B = Option Ty} Some known.in-Int.is) in
-    rw (variants, fields, value)
+pub shape-find_tag-returns : goal.shape-find_tag-returns-goal
+shape-find_tag-returns known = grind (usual, entry_fields, common_steps)
 
-pub repr-unpack-loop-number-preserved :
-    ⦃hidden-0 : id-IdVec-read-Hidden⦄ → goal.repr-unpack-loop-number-preserved-goal
-repr-unpack-loop-number-preserved known = grind (usual, entry_fields, common_steps)
+pub shape-impl-Elements-field-returns-then-index-count-clause-offset :
+    goal.shape-impl-Elements-field-returns-then-index-count-clause-offset-goal
+shape-impl-Elements-field-returns-then-index-count-clause-offset known =
+    let it = known.fields_of-self in
+    let first : known.args.variant ≡ 0 = omega in
+    rw (first, known.fields_of-self.is) (no_multiple_at it.size 0 it.count known.args.index omega)
 
-pub repr-unpack-returns : ⦃hidden-0 : id-IdVec-read-Hidden⦄ → goal.repr-unpack-returns-goal
-repr-unpack-returns known = search (bounds, entry_fields)
+pub shape-impl-Elements-field-returns-then-index-count-clause-ty :
+    goal.shape-impl-Elements-field-returns-then-index-count-clause-ty-goal
+shape-impl-Elements-field-returns-then-index-count-clause-ty known =
+    let it = known.fields_of-self in
+    let first : known.args.variant ≡ 0 = omega in
+    rw (first, known.fields_of-self.is) (not_repeated_at it.ty it.count known.args.index omega)
+
+pub shape-impl-Elements-field-returns-clause-offset :
+    goal.shape-impl-Elements-field-returns-clause-offset-goal
+shape-impl-Elements-field-returns-clause-offset known =
+    let it = known.fields_of-self in
+    let given-fact =
+      multiple_at it.size 0 it.count known.args.index (known.args.index * it.size) omega grind_qf in
+    grind_qf
+
+pub shape-impl-Elements-field-returns-clause-ty :
+    goal.shape-impl-Elements-field-returns-clause-ty-goal
+shape-impl-Elements-field-returns-clause-ty known =
+    let it = known.fields_of-self in
+    let first : known.args.variant ≡ 0 = omega in
+    rw (first, known.fields_of-self.is) (repeated_at it.ty it.count known.args.index omega)
+
+pub shape-impl-Shape-field-returns-in_err-get-clause-offset :
+    goal.shape-impl-Shape-field-returns-in_err-get-clause-offset-goal
+shape-impl-Shape-field-returns-in_err-get-clause-offset known = grind (usual, elements)
+
+pub shape-impl-Shape-field-returns-in_err-get-clause-ty :
+    goal.shape-impl-Shape-field-returns-in_err-get-clause-ty-goal
+shape-impl-Shape-field-returns-in_err-get-clause-ty known = grind (usual, elements)
+
+pub shape-impl-Shape-field-returns-clause-offset :
+    goal.shape-impl-Shape-field-returns-clause-offset-goal
+shape-impl-Shape-field-returns-clause-offset known = grind (usual, elements)
+
+pub shape-impl-Shape-field-returns-clause-ty : goal.shape-impl-Shape-field-returns-clause-ty-goal
+shape-impl-Shape-field-returns-clause-ty known = grind (usual, elements)
+
+pub shape-impl-Shape-field_count-returns-in_err-get :
+    goal.shape-impl-Shape-field_count-returns-in_err-get-goal
+shape-impl-Shape-field_count-returns-in_err-get known = grind (usual, elements)
+
+pub shape-impl-Shape-field_count-returns : goal.shape-impl-Shape-field_count-returns-goal
+shape-impl-Shape-field_count-returns known = elim known.match-parts.branch [
+  | inl way ↦ elim way.if-variant-eq0.branch [
+    | inl way_2 ↦
+        let first : known.args.variant ≡ 0 = omega in
+        rw (way.value-is, way_2.value-is)
+          (rw (way.in-Elements.is, first, multiples_count, way_2.count.ensures.value))
+    | inr way_2 ↦ grind (usual, elements)
+  ]
+  | inr way ↦ grind (usual, elements)
+]
+
+pub shape-impl-Shape-tag_of_variant-returns-in_err-get :
+    goal.shape-impl-Shape-tag_of_variant-returns-in_err-get-goal
+shape-impl-Shape-tag_of_variant-returns-in_err-get known = grind (usual, elements)
+
+pub shape-impl-Shape-tag_of_variant-returns : goal.shape-impl-Shape-tag_of_variant-returns-goal
+shape-impl-Shape-tag_of_variant-returns known = grind (usual, elements)

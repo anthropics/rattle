@@ -1,39 +1,52 @@
-error: `{associated type}` has no visible field `0`
-  --> families.rs:33:26
-   |
-33 |     *giver(&1).give(1u8).0
-   |                          ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: `{associated type}` doesn't implement `Send`
-  --> families.rs:37:5
-   |
-37 |     send(giver(&1).give(1u8));
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+trait Takes<T> {}
 
-error: a borrowed value doesn't live long enough
-  --> families.rs:43:1
-   |
-43 | }
-   | ^
-note: the borrow is at families.rs:42:11
-   |
-42 |     giver(&local).give(1u8)
-   |           ^^^^^^
+trait Gives<'a> {
+    type Item;
+}
 
-error: a lifetime may not live long enough
-  --> families.rs:46:17
-   |
-46 |     let given = giver(from).give(1u8);
-   |                 ^^^^^^^^^^^
+trait Holds {
+    type Of<T>;
+}
 
-error: a borrowed value doesn't live long enough
-  --> families.rs:53:1
-   |
-53 | }
-   | ^
-note: the borrow is at families.rs:52:11
-   |
-52 |     later(&local).await
-   |           ^^^^^^
+trait Lends {
+    type Of<'a>;
+}
 
-found 5 errors
+// These are mistakes.
+
+fn nested(_: &impl Takes<impl Copy>) {}
+
+fn in_closure_bound(_: &impl Fn(impl Copy)) {}
+
+fn in_pointer(_: fn() -> impl Copy) {}
+
+fn with_no_trait<'a>(_: &impl 'a) {}
+
+// These aren't supported yet.
+
+fn in_a_projection<T: Holds>(it: T::Of<u8>) -> T::Of<impl Copy> {
+    it
+}
+
+fn left_open<T: for<'a> Gives<'a>>(it: T) -> impl for<'a> Gives<'a> {
+    it
+}
+
+fn gives_a_family<T: for<'a> Lends<Of<'a> = u8>>(it: T) -> impl for<'a> Lends<Of<'a> = u8> {
+    it
+}
+
+fn inner_leaves_out(_: &u8) -> impl Iterator<Item = impl Copy + use<>> {
+    0..1u8
+}
+
+trait Endless {
+    type Next: Endless;
+}
+
+fn endless<T: Endless>(it: T) -> impl Endless {
+    it
+}

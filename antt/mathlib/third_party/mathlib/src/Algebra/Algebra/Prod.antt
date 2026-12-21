@@ -3,299 +3,196 @@
 -- Authors: Kenny Lau, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # The R-algebra structure on products of R-algebras
---
--- The R-algebra structure on `(i : I) → A i` when each `A i` is an R-algebra.
---
--- ## Main definitions
---
--- * `Prod.algebra`
--- * `AlgHom.fst`
--- * `AlgHom.snd`
--- * `AlgHom.prod`
--- * `AlgEquiv.prod_unique` and `AlgEquiv.unique_prod`
+-- # Further basic results about `Algebra`'s over `ℚ`.
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_smul, algebra_map
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_module, Algebra-to_smul, algebra_map
 use mathlib.Algebra.Algebra.Defs.Algebra
 use mathlib.Algebra.Algebra.Defs.AlgebraLaws
-from mathlib.Algebra.Algebra.Equiv use AlgEquiv-equiv_like, AlgEquiv-fun_like-coe, ◌≃ₐ⟨◌⟩◌
-from mathlib.Algebra.Algebra.Hom use AlgHom-coded, AlgHom-fun_like-coe, ◌→ₐ⟨◌⟩◌
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.Field.Defs use
+    DivisionRing, DivisionRing-to_division_semiring, DivisionRing-to_rat_cast, DivisionRing-to_ring,
+    DivisionSemiring, DivisionSemiring-to_nn_rat_cast, DivisionSemiring-to_semiring,
+    NnRat-smul_division_semiring, Rat-smul_division_ring, Semifield-to_division_semiring
+from mathlib.Algebra.Field.Rat use NnRat-semifield, Rat-division_ring
+from mathlib.Algebra.Group.Action.Defs use SMulCommClass, mul-smul_comm
+use mathlib.Algebra.Group.Action.Defs.SMulCommClass
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_add_hom_class, map-mul
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero
+from mathlib.Algebra.Group.Semigroup use Commuteᵖ, SemiconjByᵖ
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
+from mathlib.Algebra.Module.Defs use Module-to_distrib_mul_action
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquivClass
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMapClass
+use mathlib.Algebra.Module.LinearMap.Defs.SemilinearMapClass
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_distrib, Semiring
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Algebra.Ring.Prod.RingHom
-from mathlib.Base.Std.Equivs use equiv_left, equiv_right
+    CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring, Semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    distrib_of_semiring
+from mathlib.Algebra.Ring.Equiv use
+    RingEquivClass, RingEquivClass-to_add_equiv_class, RingEquivClass-to_non_unital_ring_hom_class,
+    RingEquivClass-to_ring_hom_class
+from mathlib.Algebra.Ring.Hom.Defs use
+    NonUnitalRingHomClass-to_mul_hom_class, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe,
+    RingHom-ring_hom_class, RingHomClass, RingHomClass-to_add_monoid_hom_class,
+    RingHomClass-to_non_unital_ring_hom_class, ◌→+*◌
+from mathlib.Algebra.Ring.Rat use Rat-comm_semiring
+from mathlib.Base.Rat use ℚ_coded
+from mathlib.Basic.FunLike.Basic use FunLike
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Unique use Unique, Unique-subsingleton
-from mathlib.Instances.Parts.Data use basics, class_codes, pairs, ring_homs, semirings
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-use mathlib.Logic.Equiv.Defs.EquivLike
-use mathlib.Logic.Function.Defs.Function
+from mathlib.Basic.FunLike.Equiv use EquivLike, EquivLike-to_fun_like
+from mathlib.Batteries.Classes.RatCast use ℚ↑
+from mathlib.Core.Core use Subsingleton
+use mathlib.Core.Core.Subsingleton
+from mathlib.Core.Prelude use smul_of_mul
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Nat.Cast.Defs use AddCommMonoidWithOne-to_add_monoid_with_one
+from mathlib.Data.NnRat.Defs use NnRat-comm_semiring
+from mathlib.Data.Rat.Cast.Defs use
+    Rat-subsingleton_ring_hom, eq-nnrat_cast, eq-rat_cast, map-nnrat_cast, map-rat_cast
+from mathlib.Data.Rat.Init use NnRat, NnRat-coded, ℚ≥0, ℚ≥0↑
+use mathlib.GroupTheory.GroupAction.Hom.MulActionSemiHomClass
+from mathlib.Instances.Parts.Base use encodings
 from mathlib.Prelude.Base use
-    Coded, in_all, in_eq, in_refl, recode, refl, 𝟘, ◌*◌, ◌•◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
-pub mod AlgEquiv where
-  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use commutes, to_ring_equiv
-  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use of_ring_equiv, symm
-pub mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use commutes
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
-  pub from mathlib.Logic.Equiv.Prod.Equiv use prod_congr
-pub mod Prod where
-  pub from mathlib.Algebra.Module.Prod.Prod use has_module
-  pub from mathlib.Algebra.Notation.Prod.Prod use has_smul
-mod RingEquiv where
-  pub from mathlib.Algebra.Ring.Equiv.RingEquiv use map-add', map-mul', prod_congr_apply
-  unfoldable pub from mathlib.Algebra.Ring.Equiv.RingEquiv use prod_congr, symm
-  unfoldable pub from mathlib.Algebra.Ring.Prod.RingEquiv use prod_zero_ring, zero_ring_prod
+    Coded, SMul, dec, in_all₃, in_eq, out_eq, recode, refl, ◌*◌, ◌•◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+pub mod NnRat where
+  pub from mathlib.Algebra.Field.Defs.NnRat use smul_def, smul_division_semiring
+  pub from mathlib.Data.Rat.Cast.Defs.NnRat use cast-Commute
+  pub from mathlib.Data.Rat.Init.NnRat use cast-id
+  unfoldable pub from mathlib.Data.Rat.Cast.CharZero.NnRat use cast_hom
+pub mod Rat where
+  pub from mathlib.Algebra.Field.Defs.Rat use smul_def, smul_division_ring
+  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast_hom
+  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-Commute, subsingleton_ring_hom
+pub mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, congr_fun, ext_iff, id
 
-pub mod Prod where
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ (B : Type μ) ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
-      ⦃algRB : Algebra R B⦄ where
-    pub algebra-commutes' : (r : R) (x : A × B)
-        → ⟦ RingHom.prod (algebra_map R A) (algebra_map R B) ⟧ r * x
-          ≐ x * ⟦ RingHom.prod (algebra_map R A) (algebra_map R B) ⟧ r
-    unfolding DFunLike.coe RingHom.prod
-    algebra-commutes' r = λ (a, _). rw (Algebra.commutes r a, Algebra.commutes {R = R}) in_refl
+pub mod RingHom where
+  pub map-Rat-algebra_map {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
+      ⦃algR : Algebra ℚ R⦄ ⦃algS : Algebra ℚ S⦄ (f : R →+* S) (r : ℚ)
+      → ⟦ f ⟧ (⟦ algebra_map ℚ R ⟧ r) ≡ ⟦ algebra_map ℚ S ⟧ r
+  unfolding DFunLike.coe
+  map-Rat-algebra_map {R} {S} f r =
+      (ext_iff {f = comp f (algebra_map ℚ R)} {g = algebra_map ℚ S}).0 (Subsingleton.elim _ _) r
 
-    pub algebra-smul_def' :
-        (r : R) (x : A × B) → r • x ≐ ⟦ RingHom.prod (algebra_map R A) (algebra_map R B) ⟧ r * x
-    unfolding DFunLike.coe RingHom.prod
-    algebra-smul_def' r = λ (a, _). rw (Algebra.smul_def r a, Algebra.smul_def {R = R}) in_refl
+pub mod DivisionSemiring {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : DivisionSemiring R⦄
+    ⦃czR : CharZero R⦄ where
+  pub to_nn_rat_algebra-smul_def : (r : ℚ≥0) (x : R) → r • x ≐ ⟦ NnRat.cast_hom R ⟧ r * x
+  unfolding DFunLike.coe NnRat.cast_hom
+  to_nn_rat_algebra-smul_def = recode (NnRat.smul_def {K = R})
 
-  instance abbrev pub algebra {ℓ κ μ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ (B : Type μ) ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
-      ⦃algRB : Algebra R B⦄
-      → Algebra R (A × B)
-  algebra R A B = record {
-    to_smul = has_smul;
-    algebra_map = RingHom.prod (algebra_map R A) (algebra_map R B);
+  instance abbrev pub to_nn_rat_algebra : Algebra ℚ≥0 R
+  to_nn_rat_algebra = record {
+    to_smul = NnRat.smul_division_semiring;
+    algebra_map = NnRat.cast_hom R;
     laws =
-        AlgebraLaws.of_module
-          (has_module ⦃mM = _⦄ ⦃mN = _⦄ ⦃modRM = Algebra.to_module⦄ ⦃modRN = Algebra.to_module⦄)
-          (algebra-commutes' R A B) (algebra-smul_def' R A B);
+        unfold Commuteᵖ DFunLike.coe NnRat.cast_hom SemiconjByᵖ in
+        AlgebraLaws.of NnRat.cast-Commute to_nn_rat_algebra-smul_def;
   }
 
-  pub algebra_map_apply {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
-      ⦃algRB : Algebra R B⦄ (r : R)
-      → ⟦ algebra_map R (A × B) ⟧ r ≡ (⟦ algebra_map R A ⟧ r, ⟦ algebra_map R B ⟧ r)
-  unfolding DFunLike.coe RingHom.prod
-  algebra_map_apply r = refl
+pub from DivisionSemiring use to_nn_rat_algebra as DivisionSemiring-to_nn_rat_algebra
 
-pub from Prod use algebra as Prod-algebra
+pub mod RingHomClass where
+  instance pub to_linear_map_class_nn_rat {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃sR : DivisionSemiring R⦄ ⦃czR : CharZero R⦄ ⦃sS : DivisionSemiring S⦄ ⦃czS : CharZero S⦄
+      ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄
+      → LinearMapClass F ℚ≥0 R S
+  to_linear_map_class_nn_rat {F} {R} {S} =
+      SemilinearMapClass.mk
+        ⦃to_mul_action_semi_hom_class = MulActionSemiHomClass.mk (dec (
+            in_all₃ λ f q a. in_eq (
+              rw (NnRat.smul_def q a, NnRat.smul_def (⟦ RingHom.id NnRat ⟧ q) (DFunLike.coe f a),
+                map-mul {M = R} {N = S} {F = F} f, map-nnrat_cast {F = F} {α = R} {β = S} f q,
+                eq-nnrat_cast {F = NnRat →+* NnRat} {α = ℚ≥0} (RingHom.id NnRat) q,
+                NnRat.cast-id q))))⦄
 
-pub mod AlgHom where
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ (A : Type κ) ⦃cA : Coded A⦄ (B : Type μ) ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
-      ⦃algRB : Algebra R B⦄ where
-    -- First projection as `AlgHom`.
-    unfoldable pub fst : (A × B) →ₐ⟨ R ⟩ A
-    fst = record {
-      to_ring_hom = RingHom.fst A B;
-      commutes'' = unfold DFunLike.coe RingHom.fst RingHom.prod in in_all λ _. in_refl;
-    }
+pub from RingHomClass use to_linear_map_class_nn_rat as RingHomClass-to_linear_map_class_nn_rat
 
-    -- Second projection as `AlgHom`.
-    unfoldable pub snd : (A × B) →ₐ⟨ R ⟩ B
-    snd = record {
-      to_ring_hom = RingHom.snd A B;
-      commutes'' = unfold DFunLike.coe RingHom.prod RingHom.snd in in_all λ _. in_refl;
-    }
+pub mod NnRat where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : DivisionSemiring S⦄
+      ⦃czS : CharZero S⦄ ⦃smulRS : SMul R S⦄ where
+    instance pub smul_comm_class : ⦃scR : SMulCommClass R S S⦄ → SMulCommClass ℚ≥0 R S
+    smul_comm_class =
+        SMulCommClass.mk (dec (in_all₃ λ q a b. in_eq (simp smul_def (mul-smul_comm a (ℚ≥0↑ q) b))))
 
-  mod _ {ℓ κ μ} (R : Type ℓ) ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
-      ⦃algRB : Algebra R B⦄ (a : A × B) where
-    pub fst_apply : ⟦ fst R A B ⟧ a ≡ a.0
-    unfolding fst DFunLike.coe RingHom.fst
-    fst_apply = refl
+    instance pub smul_comm_class' : ⦃scS : SMulCommClass S R S⦄ → SMulCommClass R ℚ≥0 S
+    smul_comm_class' = search (smul_comm_class, SMulCommClass.symm)
 
-    pub snd_apply : ⟦ snd R A B ⟧ a ≡ a.1
-    unfolding snd DFunLike.coe RingHom.snd
-    snd_apply = refl
+pub from NnRat use
+    smul_comm_class as NnRat-smul_comm_class, smul_comm_class' as NnRat-smul_comm_class'
 
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
-      ⦃cB : Coded B⦄ {C : Type ν} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-      ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄ ⦃sC : Semiring C⦄
-      ⦃algRC : Algebra R C⦄ (f : A →ₐ⟨ R ⟩ B) (g : A →ₐ⟨ R ⟩ C) where
-    -- The `Function.prod` of two morphisms is a morphism.
-    unfoldable pub prod : A →ₐ⟨ R ⟩ (B × C)
-    prod =
-        let x : A →+* (B × C) = RingHom.prod f.to_ring_hom g.to_ring_hom in
-        record {
-          to_ring_hom = x;
-          commutes'' =
-              unfold DFunLike.coe RingHom.prod RingHomClass.to_ring_hom in
-              in_all λ _. in_eq (simp commutes);
-        }
+pub mod DivisionRing {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : DivisionRing R⦄ ⦃czR : CharZero R⦄ where
+  pub to_rat_algebra-smul_def : (r : ℚ) (x : R) → r • x ≐ ⟦ Rat.cast_hom R ⟧ r * x
+  unfolding DFunLike.coe
+  to_rat_algebra-smul_def = recode (Rat.smul_def {K = R})
 
-    pub prod_apply : (x : A) → ⟦ prod ⟧ x ≡ (⟦ f ⟧ x, ⟦ g ⟧ x)
-    unfolding prod DFunLike.coe RingHom.prod
-    prod_apply x = refl
+  instance abbrev pub to_rat_algebra : Algebra ℚ R
+  to_rat_algebra = record {
+    to_smul = Rat.smul_division_ring;
+    algebra_map = Rat.cast_hom R;
+    laws =
+        unfold Commuteᵖ DFunLike.coe SemiconjByᵖ in
+        AlgebraLaws.of Rat.cast-Commute to_rat_algebra-smul_def;
+  }
 
-    pub coe-prod : ⟦ prod ⟧ ≡ Function.prod ⟦ f ⟧ ⟦ g ⟧
-    unfolding prod DFunLike.coe Function.prod RingHom.prod
-    coe-prod = refl
+pub from DivisionRing use to_rat_algebra as DivisionRing-to_rat_algebra
 
-    pub fst-prod : comp (fst R B C) prod ≡ f
-    unfolding fst prod comp DFunLike.coe RingHom.fst RingHom.prod RingHomClass.to_ring_hom
-    fst-prod = refl
+pub mod RingHomClass where
+  instance pub to_linear_map_class_rat {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃rR : DivisionRing R⦄ ⦃czR : CharZero R⦄ ⦃rS : DivisionRing S⦄ ⦃czS : CharZero S⦄
+      ⦃flF : FunLike F R S⦄ ⦃rhF : RingHomClass F R S⦄
+      → LinearMapClass F ℚ R S
+  unfolding DFunLike.coe
+  to_linear_map_class_rat {F} {R} {S} =
+      SemilinearMapClass.mk
+        ⦃to_mul_action_semi_hom_class = MulActionSemiHomClass.mk λ f q a. in_eq (
+          rw (Rat.smul_def, Rat.smul_def, map-mul {M = R} {N = S} {F = F} f, map-rat_cast f q)
+            refl)⦄
 
-    pub snd-prod : comp (snd R B C) prod ≡ g
-    unfolding prod snd comp DFunLike.coe RingHom.prod RingHom.snd RingHomClass.to_ring_hom
-    snd-prod = refl
+pub from RingHomClass use to_linear_map_class_rat as RingHomClass-to_linear_map_class_rat
 
-  pub prod-fst-snd {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
-      ⦃algRB : Algebra R B⦄
-      → prod (fst R A B) (snd R A B) ≡ id R (A × B)
-  unfolding fst prod snd id DFunLike.coe RingHom.fst RingHom.prod RingHom.snd
-  prod-fst-snd = refl
+pub mod RingEquivClass where
+  instance pub to_linear_equiv_class_rat {ℓ κ μ} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {S : Type μ} ⦃cS : Coded S⦄
+      ⦃rR : DivisionRing R⦄ ⦃czR : CharZero R⦄ ⦃rS : DivisionRing S⦄ ⦃czS : CharZero S⦄
+      ⦃elF : EquivLike F R S⦄ ⦃reF : RingEquivClass F R S⦄
+      → LinearEquivClass F ℚ R S
+  to_linear_equiv_class_rat {R} {S} = record {
+    to_add_equiv_class = RingEquivClass-to_add_equiv_class;
+    map_smulₛₗ' = λ _ _ _. in_eq (
+        simp (Algebra.smul_def {R = ℚ} {A = R} _, eq-rat_cast, map-mul, map-rat_cast,
+          Algebra.smul_def {R = ℚ} {A = S} _));
+  }
 
-  pub prod-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-      {C : Type ℓ₄} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
-      ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄ ⦃sC : Semiring C⦄ ⦃algRC : Algebra R C⦄ {C' : Type ℓ₅}
-      ⦃cC' : Coded C'⦄ ⦃sC' : Semiring C'⦄ ⦃algRC' : Algebra R C'⦄ (f : A →ₐ⟨ R ⟩ B)
-      (g : B →ₐ⟨ R ⟩ C) (g' : B →ₐ⟨ R ⟩ C')
-      → comp (prod g g') f ≡ prod (comp g f) (comp g' f)
-  unfolding prod comp DFunLike.coe RingHom.prod
-  prod-comp f g g' = refl
+pub from RingEquivClass use to_linear_equiv_class_rat as RingEquivClass-to_linear_equiv_class_rat
 
-  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ}
-      ⦃cB : Coded B⦄ {C : Type ν} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄
-      ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄ ⦃sC : Semiring C⦄
-      ⦃algRC : Algebra R C⦄ where
-    -- Taking the product of two maps with the same domain is equivalent to taking the product of
-    -- their codomains.
-    unfoldable pub prod_equiv : (A →ₐ⟨ R ⟩ B) × (A →ₐ⟨ R ⟩ C) ≃ (A →ₐ⟨ R ⟩ (B × C))
-    unfolding fst prod snd comp DFunLike.coe RingHom.fst RingHom.prod RingHom.snd
-        RingHomClass.to_ring_hom
-    prod_equiv =
-        Equiv.mk (λ f. prod f.0 f.1) (λ f. (comp (fst R B C) f, comp (snd R B C) f))
-          (in_all λ _. in_refl) (in_all λ _. in_refl)
+pub mod Rat where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : DivisionRing S⦄
+      ⦃czS : CharZero S⦄ ⦃smulRS : SMul R S⦄ where
+    instance pub smul_comm_class : ⦃scR : SMulCommClass R S S⦄ → SMulCommClass ℚ R S
+    smul_comm_class = SMulCommClass.mk (dec
+          (in_all₃ λ q a b. in_eq (rw (smul_def, smul_def) (mul-smul_comm a (ℚ↑ q) b))))
 
-    pub prod_equiv_apply : (f : (A →ₐ⟨ R ⟩ B) × (A →ₐ⟨ R ⟩ C)) → ⟦ prod_equiv ⟧ f ≡ prod f.0 f.1
-    unfolding prod prod_equiv DFunLike.coe
-    prod_equiv_apply f = refl
+    instance pub smul_comm_class' : ⦃scS : SMulCommClass S R S⦄ → SMulCommClass R ℚ S
+    smul_comm_class' = search (smul_comm_class, SMulCommClass.symm)
 
-    pub prod_equiv_symm_apply : (f : A →ₐ⟨ R ⟩ (B × C))
-        → ⟦ Equiv.symm prod_equiv ⟧ f ≡ (comp (fst R B C) f, comp (snd R B C) f)
-    unfolding prod_equiv DFunLike.coe
-    prod_equiv_symm_apply f = refl
+  instance pub algebra_rat_subsingleton {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → Subsingleton (Algebra ℚ R)
+  algebra_rat_subsingleton = Subsingleton.intro λ x y.
+      in_eq
+        (Algebra.Algebra-ext x y (RingHom.congr_fun (out_eq (subsingleton_ring_hom.all_eq' _ _))))
 
-  -- `Prod.map` of two algebra homomorphisms.
-  unfoldable pub prod_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {R : Type ℓ₁} ⦃cR : Coded R⦄ {A : Type ℓ₂} ⦃cA : Coded A⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄
-      {C : Type ℓ₄} ⦃cC : Coded C⦄ ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
-      ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄ ⦃sC : Semiring C⦄ ⦃algRC : Algebra R C⦄ {D : Type ℓ₅}
-      ⦃cD : Coded D⦄ ⦃sD : Semiring D⦄ ⦃algRD : Algebra R D⦄ (f : A →ₐ⟨ R ⟩ B) (g : C →ₐ⟨ R ⟩ D)
-      → (A × C) →ₐ⟨ R ⟩ (B × D)
-  prod_map {A} {B} {C} {D} f g =
-      let x : (A × C) →+* (B × D) = RingHom.prod_map f.to_ring_hom g.to_ring_hom in
-      record {
-        to_ring_hom = x;
-        commutes'' =
-            unfold DFunLike.coe RingHom.fst RingHom.prod RingHom.prod_map RingHom.snd in
-            in_all λ _. in_eq (simp commutes);
-      }
-
-pub mod AlgEquiv where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ {S : Type ℓ₂}
-      ⦃cS : Coded S⦄ {T : Type ℓ₃} ⦃cT : Coded T⦄ {A : Type ℓ₄} ⦃cA : Coded A⦄ {B : Type ℓ₅}
-      ⦃cB : Coded B⦄ ⦃sA : Semiring A⦄ ⦃sB : Semiring B⦄ ⦃sS : Semiring S⦄ ⦃sT : Semiring T⦄
-      ⦃algRS : Algebra R S⦄ ⦃algRT : Algebra R T⦄ ⦃algRA : Algebra R A⦄ ⦃algRB : Algebra R B⦄
-      (l : S ≃ₐ⟨ R ⟩ A) (r : T ≃ₐ⟨ R ⟩ B) where
-    pub prod_congr-commutes : (x : R)
-        → ⟦ RingEquiv.prod_congr (to_ring_equiv l) (to_ring_equiv r) ⟧ (⟦ algebra_map R (S × T) ⟧ x)
-          ≐ ⟦ algebra_map R (A × B) ⟧ x
-    unfolding DFunLike.coe
-    prod_congr-commutes =
-        simp Prod.algebra_map_apply λ _. in_eq (simp (RingEquiv.prod_congr_apply, commutes))
-
-    -- Product of algebra isomorphisms.
-    unfoldable pub prod_congr : (S × T) ≃ₐ⟨ R ⟩ (A × B)
-    prod_congr = of_ring_equiv prod_congr-commutes
-
-    pub prod_congr_apply : (x : S × T)
-        → ⟦ prod_congr ⟧ x
-          ≡ ⟦ Equiv.prod_congr
-                (EquivLike.to_equiv {α = S} {β = A} l)
-                (EquivLike.to_equiv {α = T} {β = B} r) ⟧
-              x
-    unfolding prod_congr of_ring_equiv DFunLike.coe EquivLike.to_equiv RingEquiv.prod_congr
-    prod_congr_apply x = refl
-
-    pub prod_congr_symm_apply : (x : A × B)
-        → ⟦ symm prod_congr ⟧ x
-          ≡ ⟦ Equiv.symm {α = S × T} {β = A × B}
-                (Equiv.prod_congr (EquivLike.to_equiv l) (EquivLike.to_equiv r)) ⟧
-              x
-    unfolding prod_congr of_ring_equiv symm DFunLike.coe EquivLike.to_equiv MulEquiv.symm
-        RingEquiv.prod_congr RingEquiv.symm
-    prod_congr_symm_apply x = refl
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {A : Type κ} ⦃cA : Coded A⦄ {B : Type μ} ⦃cB : Coded B⦄
-      ⦃sR : CommSemiring R⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ ⦃sB : Semiring B⦄
-      ⦃algRB : Algebra R B⦄ ⦃uqB : Unique B⦄ where
-    -- Multiplying by the trivial algebra from the right does not change the structure. This is the
-    -- `AlgEquiv` version of `LinearEquiv.prod_unique` and
-    -- `RingEquiv.symm (RingEquiv.prod_zero_ring A B)`.
-    unfoldable pub prod_unique : (A × B) ≃ₐ⟨ R ⟩ A
-    unfolding MulEquiv.symm RingEquiv.prod_zero_ring RingEquiv.symm
-    prod_unique = record {
-      to_equiv =
-          Equiv.mk (λ a. a.0) (λ x. (x, 𝟘))
-            (equiv_left (RingEquiv.symm (RingEquiv.prod_zero_ring A B)).to_equiv)
-            (equiv_right (RingEquiv.symm (RingEquiv.prod_zero_ring A B)).to_equiv);
-      map_mul'' = recode (RingEquiv.map-mul' (RingEquiv.symm (RingEquiv.prod_zero_ring A B)));
-      map_add'' = recode (RingEquiv.map-add' (RingEquiv.symm (RingEquiv.prod_zero_ring A B)));
-      commutes'' = unfold DFunLike.coe RingHom.prod in in_all λ _. in_refl;
-    }
-
-    pub prod_unique_symm_apply : (x : A) → ⟦ symm prod_unique ⟧ x ≡ (x, 𝟘)
-    unfolding prod_unique symm DFunLike.coe MulEquiv.symm RingEquiv.symm
-    prod_unique_symm_apply x = refl
-
-    pub prod_unique_apply : (p : A × B) → ⟦ prod_unique ⟧ p ≡ p.0
-    unfolding prod_unique DFunLike.coe
-    prod_unique_apply p = refl
-
-    -- Multiplying by the trivial algebra from the left does not change the structure. This is the
-    -- `AlgEquiv` version of `LinearEquiv.unique_prod` and
-    -- `RingEquiv.symm (RingEquiv.zero_ring_prod A B)`.
-    unfoldable pub unique_prod : (B × A) ≃ₐ⟨ R ⟩ A
-    unfolding DFunLike.coe MulEquiv.symm RingEquiv.symm RingEquiv.zero_ring_prod RingHom.prod
-    unique_prod = record {
-      to_equiv =
-          Equiv.mk (λ a. a.1) (λ x. (𝟘, x))
-            (equiv_left (RingEquiv.symm (RingEquiv.zero_ring_prod A B)).to_equiv)
-            (equiv_right (RingEquiv.symm (RingEquiv.zero_ring_prod A B)).to_equiv);
-      map_mul'' = recode (RingEquiv.map-mul' (RingEquiv.symm (RingEquiv.zero_ring_prod A B)));
-      map_add'' = recode (RingEquiv.map-add' (RingEquiv.symm (RingEquiv.zero_ring_prod A B)));
-      commutes'' = in_all λ _. in_refl;
-    }
-
-    pub unique_prod_apply : (p : B × A) → ⟦ unique_prod ⟧ p ≡ p.1
-    unfolding unique_prod DFunLike.coe
-    unique_prod_apply p = refl
-
-    pub unique_prod_symm_apply : (x : A) → ⟦ symm unique_prod ⟧ x ≡ (𝟘, x)
-    unfolding unique_prod symm DFunLike.coe MulEquiv.symm RingEquiv.symm
-    unique_prod_symm_apply x = refl
+pub from Rat use
+    smul_comm_class as Rat-smul_comm_class, smul_comm_class' as Rat-smul_comm_class',
+    algebra_rat_subsingleton as Rat-algebra_rat_subsingleton
 
 -- ── rulesets
-pub ruleset simps = (AlgHom.snd_apply, AlgHom.prod_equiv_apply, AlgEquiv.prod_congr_apply,
-    AlgHom.prod_equiv_symm_apply, AlgHom.fst-prod, AlgEquiv.prod_congr_symm_apply,
-    AlgHom.prod_apply, AlgHom.fst_apply, AlgEquiv.prod_unique_symm_apply, AlgHom.snd-prod,
-    AlgHom.prod-fst-snd, AlgEquiv.unique_prod_apply, AlgEquiv.prod_unique_apply,
-    AlgEquiv.unique_prod_symm_apply, Prod.algebra_map_apply)
+pub ruleset simps = (RingHom.map-Rat-algebra_map)

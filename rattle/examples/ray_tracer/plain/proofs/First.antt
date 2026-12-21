@@ -1,77 +1,59 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The loop that finds the first hit.
+-- What each loop keeps, and why the recursion ends.
 
 from RattleGenerated.Prelude use ThisTarget
-mod First ⦃this_target : ThisTarget⦄ where
-from Rattle.lemmas.specs.Floats use le_false, le_true
-from Rattle.lemmas.specs.Prelude use
-    Bool, List, Option, Thing, [], cond, false, le, none, refl, some, subst, true, ℝ, ℝ_field,
-    ∥∥₁_elim, ≤_of_not-≤, ◌++◌, ◌∷◌, ◌≡◌
-from Rattle.lemmas.specs.Spans use Passes-sooner
-from Rattle.optics.specs.Solids use Passes, Ray
-use Rattle.plain.crate.needs
-from Rattle.plain.specs.Refines use Clears, Hit, IsFirst, Meets
-from std.List use
-    append-nil, append_assoc, mem-append, mem-append_left, mem-append_right, mem-cons_self,
-    not-mem-nil
-use std.List.Memᴰ
-use std.Logic.Or
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.lemmas.specs.Integers use die
+from Rattle.lemmas.specs.Lists use downward
+from Rattle.lemmas.specs.Picks use ◌allows◌
+from Rattle.lemmas.specs.Prelude use List, Scene, Thing, Vec, ℕ, ℝ_field, ◌++◌, ◌≡◌
+from Rattle.optics.specs.May use May, each, ◌∈◌
+from Rattle.optics.specs.Picture use pixel, sample, sum
+from Rattle.optics.specs.Solids use Ray
+from Rattle.optics.specs.Throws use Throw, shifted
+use Rattle.plain.crate.given
+from Rattle.plain.specs.Lines use line, lines
+from Rattle.plain.specs.Operators use Vec3
+from Rattle.plain.specs.Refines use IsFirst, Shines, Tracks, ε
+from Rattle.plain.types use Tracer, ray-Ray
+from RattleOwnership.References use RefValue
+from native.List use get_or
 
--- What one turn does.
-abbrev sooner : Thing → Option Hit → Option (Thing × Hit) → Option (Thing × Hit)
-sooner thing none first = first
-sooner thing (some hit) none = some (thing, hit)
-sooner thing (some hit) (some (it, best)) =
-    cond (le best.t hit.t) (some (it, best)) (some (thing, hit))
+abbrev pub render {𝓁} : given.render-given {𝓁, _}
+render = record {
+  loop-at = λ now.
+      (now.at ≤ now.at-end) × (now.pixels ∈ each now.at (pixel ε now.scene.now lines.throws));
+}
 
-mod _ (r : Ray) (seen : List Thing) (thing : Thing) where
-  also : {t : ℝ} → Clears r seen t → Passes r thing.shape t → Clears r (seen ++ [ thing ]) t
-  unfolding Passes
-  also others this it among s during inside =
-      Or.elim hlevel (mem-append.0 among) (λ old. others it old s during inside)
-        λ new. ∥∥₁_elim new hlevel λ only. this s during (rw (Memᴰ.eq_of_singleton only) at inside)
+abbrev pub path : Scene → (at : ℕ) → Throw → May Vec
+path scene at throw =
+    sample ε scene 4 (at % scene.width) (at / scene.width) λ i. die (shifted scene.noise at throw i)
 
-  turn : (hit : Option Hit) (first : Option (Thing × Hit))
-      → Meets r thing.shape hit
-      → IsFirst r seen first
-      → IsFirst r (seen ++ [ thing ]) (sooner thing hit first)
-  turn none none misses clear = λ t. also (clear t) (misses t)
-  turn none (some (it, best)) misses (among, stops, clear) =
-      (mem-append_left _ among, stops, also clear (misses _))
-  turn (some hit) none stops clear =
-      (mem-append_right seen mem-cons_self, stops, also (clear _) stops.passes)
-  turn (some hit) (some (it, best)) new (among, old, clear) = by_test (le best.t hit.t) refl
-    where
-      by_test : (test : Bool)
-          → le best.t hit.t ≡ test
-          → IsFirst r (seen ++ [ thing ]) (cond test (some (it, best)) (some (thing, hit)))
-      by_test true is = (mem-append_left _ among, old,
-          also clear (Passes-sooner (le_true best.t hit.t old.finite new.finite is) new.passes))
-      by_test false is =
-          let order = ≤_of_not-≤ _ _ (le_false best.t hit.t old.finite new.finite is) in
-          (mem-append_right seen mem-cons_self, new,
-            also (λ it among. Passes-sooner order (clear it among)) new.passes)
+abbrev pub picture-impl-Tracer-pixel {𝓁} : given.picture-impl-Tracer-pixel-given {𝓁, _}
+picture-impl-Tracer-pixel = record {
+  loop-throw = λ now.
+      let so_far = sum (downward line now.throw) (path now.self.scene.now now.at) in
+      (now.throw ≤ 289) × (so_far allows Shines (30 * now.throw) now.total);
+}
 
-pub light-impl-Tracer-first_hit-loop-thing-init {𝓁} :
-    needs.light-impl-Tracer-first_hit-loop-thing-init-goal {𝓁}
-light-impl-Tracer-first_hit-loop-thing-init known =
-    ([], grind, λ r tracks t it among. absurd (not-mem-nil among))
+abbrev pub dice-shifted {𝓁} : given.dice-shifted-given {𝓁, _}
+dice-shifted = record {
+  loop-i = λ now.
+      (i : ℕ)
+      → i < now.i
+      → get_or now.dice i 0 ≡ (get_or (line now.throw) i 0 + get_or now.shift i 0) % 65536;
+}
 
-pub light-impl-Tracer-first_hit-loop-thing-preserved {𝓁} :
-    needs.light-impl-Tracer-first_hit-loop-thing-preserved-goal {𝓁}
-light-impl-Tracer-first_hit-loop-thing-preserved known =
-    let (seen, split, so_far) = known.loop-thing.invariant in
-    let thing = known.in-Some.field-0.now in
-    (seen ++ [ thing ], rw append_assoc grind,
-      λ r tracks.
-        subst (IsFirst r (seen ++ [ thing ]))
-          {x = sooner thing known.hit.result known.loop-thing.first} grind_qf
-          (turn r seen thing known.hit.result known.loop-thing.first
-            (known.hit.ensures.value r tracks) (so_far r tracks)))
+abbrev pub light-impl-Tracer-first_hit {𝓁} : given.light-impl-Tracer-first_hit-given {𝓁, _}
+light-impl-Tracer-first_hit = record {
+  loop-thing = λ now.
+      (seen : List Thing) × (now.self.scene.now.things ≡ seen ++ now.thing-iterator)
+      × ((r : Ray) → Tracks now.ray r → IsFirst r seen now.first);
+}
 
-pub light-impl-Tracer-first_hit-returns {𝓁} : needs.light-impl-Tracer-first_hit-returns-goal {𝓁}
-light-impl-Tracer-first_hit-returns known =
-    let (seen, split, so_far) = known.loop-thing.invariant in
-    let all : known.args.self.scene.now.things ≡ seen = grind append-nil in rw all so_far
+abbrev pub light-impl-Tracer-radiance-size :
+    Tracer → Vec3 → (bounces : ℕ) → RefValue (List ℕ) → ray-Ray → ℕ
+light-impl-Tracer-radiance-size _ _ bounces _ _ = bounces

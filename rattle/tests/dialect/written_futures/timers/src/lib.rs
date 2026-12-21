@@ -1,31 +1,22 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! A future from another crate.
+load("//tests:defs.bzl", "errors_test")
 
-use std::future::Future;
-use std::pin::Pin;
-use std::task::{Context, Poll};
-
-pub struct Timer {
-    pub left: u32,
-    pub name: String,
-}
-
-impl Future for Timer {
-    type Output = usize;
-
-    fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<usize> {
-        if self.left == 0 {
-            return Poll::Ready(self.name.len());
-        }
-        self.left -= 1;
-        Poll::Pending
-    }
-}
-
-impl Drop for Timer {
-    fn drop(&mut self) {
-        println!("drop {}", self.name);
-    }
-}
+[
+    errors_test(
+        name = src.rpartition(".")[0] + "_test",
+        size = "small",
+        src = src,
+        expected = src.rpartition(".")[0] + ".stderr",
+        deps = [
+            "//library/core",
+            "//library/std",
+            "//tests/language/linked/low",
+        ],
+    )
+    for src in glob([
+        "**/*.rs",
+        "**/*.rt",
+    ])
+]

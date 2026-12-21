@@ -1,612 +1,786 @@
--- Copyright (c) 2023 David Loeffler. All rights reserved.
+-- Copyright (c) 2022 David Loeffler. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Poisson's summation formula
+-- # The Riemann-Lebesgue Lemma
 --
--- We prove Poisson's summation formula ∑_{n ∈ ℤ} f(n) = ∑_{n ∈ ℤ} 𝓕 f(n), where 𝓕 f is the Fourier
--- transform of `f`, under the following hypotheses:
--- * `f` is a continuous function `ℝ → ℂ`.
--- * The sum ∑_{n ∈ ℤ} 𝓕 f(n) is convergent.
--- * For all compacts `K ⊂ ℝ`, the sum ∑_{n ∈ ℤ} ‖f(x + n)‖ is uniformly convergent on `K`. See
---   `Real.tsum-eq-tsum-fourier` for this formulation.
+-- In this file we prove the Riemann-Lebesgue lemma, for functions on finite-dimensional real vector
+-- spaces `V`: if `f` is a function on `V` (valued in a complete normed space `E`), then the
+-- Fourier transform of `f`, viewed as a function on the dual space of `V`, tends to 0 along the
+-- cocompact filter. Here the Fourier transform is defined by
 --
--- These hypotheses are potentially a little awkward to apply, so we also provide a less general but
--- easier-to-use result, in which we assume `f` and its Fourier transform both decay as
--- `∣ x ∣ ^ (- b)` for some `b > 𝟙`, and an even more specific result, where we assume that `f` is a
--- Schwartz function.
+-- w ↦ ∫_V exp (2 π w(v) i) • f v dv, for w in the strong dual of V.
+--
+-- This is true for arbitrary functions, but is only interesting for L¹ functions (if `f` is not
+-- integrable then the integral is zero for all `w`). This is proved first for continuous
+-- compactly-supported functions on inner-product spaces; then we pass to arbitrary functions using
+-- the density of continuous compactly-supported functions in L¹ space. Finally we generalize from
+-- inner-product spaces to arbitrary finite-dimensional spaces, by choosing a continuous linear
+-- equivalence to an inner-product space.
+--
+-- ## Main results
+--
+-- - `Tendsto.integral-exp-inner-smul-cocompact` : for `V` a finite-dimensional real inner product
+--   space and `f : V → E`, the function w ↦ ∫_V exp (2 π ⟪w, v⟫ i) • f v dv tends to 0 along
+--   `cocompact V`.
+-- - `Tendsto.integral-exp-smul-cocompact` : for `V` a finite-dimensional real vector space (endowed
+--   with its unique Hausdorff topological vector space structure), and `W` the dual of `V`, the
+--   function `λ (w : W). ∫ λ (v : V). exp (# 2 * π * w v * I) • f v` tends to `𝟘` along
+--   `cocompact W`.
+-- - `Real.Tendsto-integral-exp-smul-cocompact`: special case of functions on `ℝ`.
+-- - `Real.zero_at_infty_vector_fourier_integral`: a reformulation explicitly using the Fourier
+--   integral.
 
 use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Algebra.Group.Basic.DivisionMonoid
-use mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup
+use mathlib.Algebra.CharZero.Defs.OfNat
+from mathlib.Algebra.Field.Basic use add_halves
+from mathlib.Algebra.Group.AddChar use AddChar-fun_like-coe
+use mathlib.Algebra.Group.AddChar.AddChar
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
 from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
-from mathlib.Algebra.Order.Monoid.NatCast use one-lt-two
-use mathlib.Algebra.Order.ZeroLeOne.ZeroLeOneClass
-from mathlib.Algebra.Ring.Periodic use Periodic
-use mathlib.Algebra.Ring.Periodic.Periodic
-from mathlib.Analysis.Asymptotics.Basic use is_big_o-sup
-from mathlib.Analysis.Asymptotics.Defs use IsBigOWithᵖ, ◌=O⟨◌⟩◌
-from mathlib.Analysis.CStarAlgebra.Classes use Complex-normed_space_real
-from mathlib.Analysis.Complex.Basic use
-    Complex-complete_space, Complex-normed_field, Complex-rc_like, Complex-t2_space
-use mathlib.Analysis.Complex.Basic.NormedSpace
+from mathlib.Algebra.Order.Monoid.NatCast use two-pos
+use mathlib.Algebra.Order.Monoid.NatCast.ZeroLeOneClass
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+from mathlib.Analysis.Complex.Basic use Complex-normed_field, NormedSpace-complex_to_real
+from mathlib.Analysis.Complex.Circle use Circle, Circle-coded, Circle-comm_group, Circle-has_smul, 𝐞
 use mathlib.Analysis.Complex.Circle.Circle
-from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
-from mathlib.Analysis.Distribution.SchwartzSpace.Basic use SchwartzMap-fun_like-coe, 𝓢
-from mathlib.Analysis.Distribution.SchwartzSpace.Fourier use SchwartzMap-fourier_transform
-from mathlib.Analysis.Fourier.AddCircle use
-    fourier, fourier-coe_apply, fourier_apply, fourier_coeff, fourier_coeff-eq-interval_integral,
-    has_pointwise_sum-fourier_series_of_Summable
+from mathlib.Analysis.Complex.Norm use Complex-has_norm
 from mathlib.Analysis.Fourier.FourierTransform use Real-fourier_transform
-from mathlib.Analysis.Fourier.Notation use FourierTransform-fourier, 𝓕
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
+use mathlib.Analysis.Fourier.FourierTransform.VectorFourier
+from mathlib.Analysis.Fourier.Notation use 𝓕
+use mathlib.Analysis.InnerProductSpace.Dual.InnerProductSpace
+from mathlib.Analysis.InnerProductSpace.EuclideanDist use to_euclidean
+from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace, PiLp-inner_product_space
+use mathlib.Analysis.Normed.Group.Basic.NormedAddGroup
+from mathlib.Analysis.Normed.Lp.PiLp use PiLp-normed_add_comm_group, PiLp-topological_space
+from mathlib.Analysis.Normed.Lp.WithLp use WithLp-coded, WithLp-has_module, WithLp-module_finite
+from mathlib.Analysis.Normed.Module.FiniteDimension use FiniteDimensional-proper_real
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_seminormed_add_comm_group
+from mathlib.Analysis.Normed.Operator.LinearIsometry use LinearIsometryEquiv-equiv_like-coe
+use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometryEquiv
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+use mathlib.Analysis.RcLike.Basic.RcLike
 from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
-from mathlib.Analysis.SpecialFunctions.Pow.Real use Real-has_pow
 from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Base.Real use Real, Real-coded
-from mathlib.Basic.Countable.Basic use Int-countable
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real.Cut use Real-coded
+use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.GroupTheory.Coset.Defs use QuotientAddGroup-has_quotient_add_subgroup
-from mathlib.MeasureTheory.Constructions.BorelSpace.Basic use
-    Real-borel_space, Real-measurable_space
-from mathlib.MeasureTheory.Integral.Bochner.Basic use ∫◌
-from mathlib.MeasureTheory.Integral.DominatedConvergence use
-    interval_integral-tsum-interval_integral-eq_of_Summable-norm
-from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use ∫⟨◌⋯◌⟩
-use mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.Integrable
-from mathlib.MeasureTheory.Measure.Haar.OfBasis use Real-measure_space
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Data.Set.Operations.Set
+use mathlib.LinearAlgebra.BilinearMap.LinearMap
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use
+    FiniteDimensional, FiniteDimensional-finite_dimensional_pi'
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.BorelSpace
+use mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsClosed
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
+use mathlib.MeasureTheory.Function.LocallyIntegrable.Continuous
+from mathlib.MeasureTheory.Group.Integral use integral-add_right_eq_self
+from mathlib.MeasureTheory.Group.Measure use
+    ContinuousLinearEquiv-is_add_haar_measure_map, IsAddLeftInvariant-is_add_right_invariant,
+    Measure-IsAddHaarMeasure-to_is_add_left_invariant,
+    Measure-IsAddHaarMeasure-to_is_finite_measure_on_compacts
+from mathlib.MeasureTheory.Integral.Bochner.Basic use
+    integral, integral-map-equiv, integral-neg, integral-smul-NnReal-measure, integral-sub,
+    integral_undef, norm-integral-le-integral-norm, ∫∂, ∫∈∂, ∫◌
+from mathlib.MeasureTheory.Integral.Bochner.Set use
+    norm-set_integral-le_of_norm-le-const, set_integral-eq-integral_of_forall_compl-eq-zero,
+    set_integral_nonneg
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe
+from mathlib.MeasureTheory.Measure.Haar.OfBasis use
+    Real-measure_space, inner_volume, is_add_haar_measure_volume,
+    measure_space_of_inner_product_space
+from mathlib.MeasureTheory.Measure.Regular use
+    Measure-Regular-of_sigma_compact_space_of_is_locally_finite_measure
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
+    is_locally_finite_measure_of_is_finite_measure_on_compacts
+use mathlib.Order.Filter.Map.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-add_left_reflect_le_of_add_left_mono,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, CommGroupWithZero-to_division_comm_monoid,
-    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_distrib_smul, DivInvMonoid-to_div,
-    DivInvOneMonoid, DivisionMonoid-to_div_inv_one_monoid, Field-to_division_ring,
-    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
-    HasDistribNeg-to_involutive_neg, HasQuotient-Quotient-coded, Int-has_neg,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
+    AddGroupWithOne-to_add_monoid_with_one, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
+    AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul_comm_class, CharZero, CommGroup-to_group,
+    CommGroupWithZero-to_division_comm_monoid, CommRing-to_non_unital_comm_ring,
+    CommSemiring-to_semiring, Distrib-right_distrib_class, Distrib-to_mul,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivInvMonoid-to_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
+    DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field, Field-to_comm_ring,
+    Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    FloorSemiring-char_zero, FloorSemiring-zero_le_one_class, Group-to_div_inv_monoid,
+    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv,
     IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono, IsOrderedAddMonoid-to_add_left_mono,
     IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_pos_mul_mono,
-    IsStrictOrderedRing-to_pos_mul_strict_mono, NegZeroClass-to_neg,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono, Module,
+    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup,
+    MonoidWithZero-to_mul_zero_one_class, MulAction-to_semigroup_action, MulOne-to_mul,
+    MulOneClass-to_mul_one, MulPosReflectLe-to_mul_pos_reflect_lt,
+    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow,
+    Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
     NonAssocSemiring-to_add_comm_monoid_with_one,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    PosMulStrictMono-to_pos_mul_reflect_le, Real-archimedean,
-    Real-conditionally_complete_linear_order, Real-floor_ring, Real-sup_set, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, Ring-to_semiring, Semifield-to_comm_group_with_zero,
-    Semifield-to_division_semiring, Semigroup-to_mul, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, ZSMul-to_smul, ZeroLeOneClass-fact_zero_lt_one,
-    abs-neg, abs_nonneg, abs_of_pos, distrib_of_semiring, div-one,
-    is_left_cancel_add_of_add_left_reflect_le, mul-le-mul_iff_right₀, mul-one, mul_assoc,
-    mul_nonneg, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, neg-neg,
-    no_max_order_of_nontrivial, no_min_order_of_nontrivial, one-mul, one-smul, smul-eq-mul,
-    zero-add, zero-lt-one, zsmul-one, ℤ↑, #◌, -#◌, ∣◌∣
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_distrib,
+    Pi-Function-has_module, Pi-add_comm_group, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Real-archimedean, Real-floor_ring,
+    Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHom-fun_like-coe,
+    RingHomCompTriple-ids, RingHomInvPair-ids, RingHomInvPair-star_ring_end, SMulZeroClass-to_smul,
+    Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
+    Semigroup-to_mul, SemigroupAction-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_involutive_neg,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-le-add_left, add-lt-add_of_le_of_lt, add_comm,
+    distrib_of_semiring, div-div, div-le-one, div-lt_iff₀, div-lt_iff₀', div-mul-eq-mul-div,
+    div-mul_cancel₀, div-pos, inv-mul-eq-div, inv-mul_cancel₀, is_reduced_of_no_zero_divisors,
+    le-add_of_nonneg_right, le-sub_iff_add-le, mul-lt-mul_iff_right₀, mul-pos, mul-smul, mul_assoc,
+    mul_comm, mul_nonneg, neg-add, neg-neg, neg-smul, one-div, one-div-pos, one-div_nonneg,
+    one-half-pos, one-pos, one-smul, smul-sub, smul-zero, sq, sq-eq-zero_iff, sub-add_cancel,
+    sub-add_cancel_left, sub-eq-add-neg, sub-neg-eq-add, sub-zero, sub_self, two-mul, two-smul,
+    zero-le-one, #◌, #⟨◌⟩
 from mathlib.Prelude.Analysis use
-    Complex-coded, Complex-comm_ring, Complex-div_inv_monoid, Complex-field, Complex-has_int_cast,
-    Complex-has_nat_cast, InnerProductSpace-to_normed_space, NormedAddCommGroup,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedDivisionRing-to_norm_mul_class, NormedField-to_normed_division_ring,
-    RcLike-inner_product_space, Real-add_comm_group, Real-add_monoid, Real-comm_ring,
-    Real-comm_semiring, Real-div_inv_monoid, Real-field, Real-has_int_cast, Real-has_le,
-    Real-has_lt, Real-has_max, Real-has_nat_cast, Real-has_one, Real-has_zero, Real-inhabited,
-    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-lattice,
-    Real-linear_order, Real-nontrivial, Real-normed_add_comm_group, Real-partial_order,
-    Real-preorder, Real-rc_like, Real-ring, Real-semigroup, Real-zero_le_one_class,
+    Complex-char_zero, Complex-coded, Complex-comm_ring, Complex-comm_semiring, Complex-field,
+    Complex-has_nat_cast, Complex-has_one, DenselyNormedField-to_nontrivially_normed_field,
+    DenselyNormedField-to_normed_field, ESeminormedAddMonoid-to_continuous_enorm, EnnReal-coded,
+    InnerProductSpace, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space,
+    NnReal-has_smul, NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormMulClass-to_no_zero_divisors,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedAddGroup-to_norm,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring,
+    NormedDivisionRing-to_norm, NormedDivisionRing-to_norm_mul_class,
+    NormedDivisionRing-to_norm_one_class, NormedDivisionRing-to_normed_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
+    NormedField-to_normed_space, NormedRing-to_non_unital_normed_ring, NormedSpace,
+    NormedSpace-to_module, NormedSpace-to_norm_smul_class, PolynormableSpace-continuous_smul,
+    RcLike-inner_product_space, RcLike-to_densely_normed_field, RcLike-to_star_ring,
+    Real-add_comm_group, Real-add_group, Real-add_left_cancel_semigroup, Real-comm_ring,
+    Real-div_inv_monoid, Real-division_ring, Real-field, Real-has_inv, Real-has_le, Real-has_lt,
+    Real-has_nat_cast, Real-has_one, Real-inhabited, Real-is_ordered_add_monoid,
+    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-linear_order,
+    Real-normed_add_comm_group, Real-partial_order, Real-preorder, Real-rc_like, Real-semiring,
+    RingHomIsometric-ids, SeminormedAddCommGroup-to_add_comm_group,
     SeminormedAddCommGroup-to_is_topological_add_group, SeminormedAddCommGroup-to_norm,
     SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
-    SeminormedAddGroup-to_eseminormed_add_monoid, SeminormedAddGroup-to_norm, norm, norm-mul,
-    norm-norm, norm_nonneg, ℂ, ℝ, 𝟘ℝ, ‖◌‖, ↑ℂ◌
+    SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_eseminormed_add_monoid,
+    SeminormedAddGroup-to_norm, SeminormedCommRing-to_seminormed_ring, dist-eq-norm, dist-eq-norm',
+    fact_one_le_two_ennreal, inner, inner-add_left, inner-conj_symm, inner-smul_left,
+    inner_self_eq-norm-sq_to_K, innerₗ, innerₛₗ, is_normable_space, norm-add-le, norm-div,
+    norm-eq-zero, norm-neg, norm-norm, norm-one, norm-pos_iff, norm-sub-norm-le, norm-zero,
+    norm_nonneg, polynormable_space_of_is_normable_space, ℂ, ℝ, ‖◌‖, ↑ℂ◌, ↑ℝ◌, ◌•ℂ◌, ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, U-coded, ap, ap₂, fun_ext, fun_ext⁻, in_and, max,
-    obtain, refl, subst, sym, Π_encodes, Σ_coded, ℚ_coded, ℤ, ℤ_coded, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌∈ᵖ◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    Coded, El-coded, El-encodes, El-mere, Fin, U-coded, ap, ap₂, by_em, enc, fun_ext, in_all, in_eq,
+    obtain, out_eq, refl, subst, sym, Π_coded, Π_encodes, ℚ_coded, →_encodes, ∃, ∥∥₁_map, ∥∥₁_mere,
+    ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌^ₙ◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌,
+    ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Fact, Lattice-to_semilattice_inf, LinearOrder-to_partial_order,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set,
-    Set-Elem-sort, Set-has_membership, distrib_lattice_of_linear_order, i_sup, le_of_eq, le_of_lt,
-    le_trans, lt_trans, max-le_iff, nonempty_of_inhabited, smul_of_mul, ◌∘◌
+    DistribLattice-to_lattice, Fin-coded, Fin-fintype, Finite-of_fintype,
+    Lattice-to_semilattice_inf, Nat-at_least_two_hadd, PartialOrder-to_preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_partial_order, Set, Set-has_membership,
+    distrib_lattice_of_linear_order, le_of_lt, le_refl, le_trans, lt_of_le_of_lt, lt_of_lt_of_le,
+    nonempty_of_inhabited, not-le
+from mathlib.Prelude.Measure use
+    BorelSpace, BorelSpace-opens_measurable, ContinuousAdd-measurable_add, MeasurableSpace, Measure,
+    Measure-fun_like-coe, Real-borel_space, Real-measurable_space, borel, volume
 from mathlib.Prelude.Topology use
-    CompactSpace, Continuous, ContinuousMap-coded, ContinuousMap-continuous_map_class,
-    ContinuousMap-fun_like, ContinuousMap-fun_like-coe, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalRing-to_continuous_neg, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring-to_continuous_mul, PseudoMetricSpace-to_uniform_space,
-    Real-is_topological_ring, Real-order_topology, Real-proper_space, Subtype-topological_space,
-    UniformSpace-to_topological_space, at_bot, at_top, cocompact, continuous-neg,
-    locally_compact_of_proper, map-Continuous, separately_continuous_add_of_continuous_add, ◌→ᶜ◌
-from mathlib.SolverAdapter.Linarith use by_numbers, linarith
-from mathlib.SolverAdapter.Order use over_field
+    Continuous, ContinuousLinearMap-add_comm_group, ContinuousLinearMap-add_comm_monoid,
+    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_module,
+    EMetricSpace-metrizable_space, EMetricSpace-to_pseudo_emetric_space, IsTopologicalAddGroup,
+    IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space,
+    MetrizableSpace-to_pseudo_metrizable_space, PseudoMetricSpace-to_uniform_space,
+    PseudoMetrizableSpace-regular_space, SeparatelyContinuousMul-to_continuous_smul, StrongDual,
+    T2Space, Tendsto, TopologicalSpace, TopologicalSpace-SecondCountableTopology-to_separable_space,
+    UniformSpace-to_topological_space, closed_ball, cocompact, complete_of_proper, dist,
+    locally_compact_of_proper, second_countable_of_proper,
+    separately_continuous_add_of_continuous_add, separately_continuous_mul_of_continuous_mul,
+    top_dual_pairing, ∀ᶠ, 𝓝◌
+from mathlib.SolverAdapter.Field use by_field
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Reading use terms
 from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.Group.Quotient use QuotientAddGroup-topological_space
-from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum
-from mathlib.Topology.Algebra.InfiniteSum.Ring use tsum-mul_left
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
-from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
-from mathlib.Topology.ContinuousMap.Algebra use ContinuousMap-add_comm_monoid, ContinuousMap-has_mul
-from mathlib.Topology.ContinuousMap.Compact use
-    ContinuousMap-compact_space_elem_coe_compacts, ContinuousMap-seminormed_add_comm_group
-use mathlib.Topology.Instances.AddCircle.Defs.AddCircle
-from mathlib.Topology.Instances.AddCircle.Real use UnitAddCircle
-use mathlib.Topology.Maps.Basic.IsQuotientMap
-from mathlib.Topology.Order.Compact use
-    ConditionallyCompleteLinearOrder-to_compact_icc_space, cocompact-eq-at_bot-at_top,
-    compact_space_icc
-from mathlib.Topology.Sets.Compacts use Compacts, Compacts-set_like-coe
-use mathlib.Topology.Sets.Compacts.Compacts
-from mathlib.Topology.UniformSpace.Real use Real-complete_space
-
-mod Bornology where
-  pub mod IsBounded where
-    pub from mathlib.Topology.MetricSpace.Bounded.Bornology.IsBounded use subset-closed_ball
-
+from mathlib.Topology.Algebra.Group.Basic use
+    SeparableWeaklyLocallyCompactAddGroup-sigma_compact_space
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
+from mathlib.Topology.Algebra.Module.Equiv.Basic use ContinuousLinearEquiv-equiv_like-coe
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+    ContinuousLinearMap-topological_space
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul, ContinuousSMul-continuous_const_smul
+from mathlib.Topology.Algebra.Support use HasCompactSupport
+from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
+use mathlib.Topology.ContinuousMap.CocompactMap.CocompactMap
+from mathlib.Topology.GDelta.MetrizableSpace use perfectly_normal_space_of_pseudo_metrizable
+from mathlib.Topology.MetricSpace.Bounded use comap-dist_left_at_top-eq-cocompact
+use mathlib.Topology.MetricSpace.Isometry.IsometryEquiv
+use mathlib.Topology.MetricSpace.Pseudo.Defs as Pseudo
+from mathlib.Topology.Separation.GDelta use PerfectlyNormalSpace-to_normal_space
+from mathlib.Topology.Separation.Regular use r1_space_of_regular_space
+use std.Logic.Iff
 mod Complex where
-  pub from mathlib.Analysis.Complex.Exponential.Complex use exp
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I, of_real-int_cast, of_real-mul, of_real-neg, of_real-one
-
-mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Algebra.ContinuousMap use
-      HasSum-apply, mul_apply, tsum_apply
-  pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use
-      comp, comp_apply, restrict_apply_mk
-  pub from mathlib.Topology.ContinuousMap.Compact.ContinuousMap use
-      Summable-of_locally_Summable-norm, norm-coe-le-norm, norm-eq-i_sup-norm, norm-le
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use coe-mk, ext, mk
-  pub from mathlib.Topology.ContinuousMap.Periodic.ContinuousMap use Periodic-tsum-comp-add-zsmul
-  unfoldable pub from mathlib.Topology.Algebra.Monoid.ContinuousMap use add_right
-  unfoldable pub from mathlib.Topology.ContinuousMap.Basic.ContinuousMap use restrict
-
-mod Int where
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg
-  pub from mathlib.Topology.Instances.ZMultiples.Int use Tendsto-coe-cofinite
-
-pub mod IsBigO where
-  pub from mathlib.Analysis.Asymptotics.Basic.IsBigO use comp-Tendsto, exists_pos, of_le, trans
-  pub from mathlib.Analysis.Asymptotics.Defs.IsBigO use fold
-
+  pub from mathlib.Analysis.Complex.Exponential.Complex use exp, exp-neg
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-of_nat
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Complex use exp-pi-mul-I
+  pub from mathlib.Basic.Complex.Basic.Complex use I, of_real-neg
+mod ContinuousLinearEquiv where
+  pub from mathlib.MeasureTheory.Group.Measure.ContinuousLinearEquiv use is_add_haar_measure_map
+  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      symm, symm_apply_apply
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+      refl, to_continuous_linear_map, to_homeomorph
+  unfoldable pub from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap.ContinuousLinearEquiv use
+      arrow_congr_sl
+mod Cut where
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use one, zero
+mod Eventually where
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use mp, of_forall
+mod HasCompactSupport where
+  pub from mathlib.Analysis.Normed.Group.Bounded.HasCompactSupport use exists_pos-le-norm
+  pub from mathlib.Topology.UniformSpace.HeineCantor.HasCompactSupport use
+      UniformContinuous-of_Continuous
+mod Homeomorph where
+  unfoldable pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Homeomorph use
+      to_measurable_equiv
+  unfoldable pub from mathlib.Topology.ContinuousMap.CocompactMap.Homeomorph use to_cocompact_map
+mod Integrable where
+  pub from mathlib.MeasureTheory.Function.ContinuousMapDense.Integrable use
+      exists_HasCompactSupport-integral-sub-le
+  pub from mathlib.MeasureTheory.Group.Integral.Integrable use comp-add_right
 mod IsCompact where
-  pub from mathlib.Topology.MetricSpace.Bounded.IsCompact use is_bounded
-  pub from mathlib.Topology.Order.Compact.IsCompact use icc
+  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsCompact use measure-lt-top
+  pub from mathlib.Topology.MetricSpace.ProperSpace.IsCompact use closed_ball
 
-mod QuotientAddGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientAddGroup use mk
-  pub from mathlib.Topology.Algebra.Group.Quotient.QuotientAddGroup use
-      Continuous-mk, IsQuotientMap-mk
+mod Measure where
+  pub from mathlib.MeasureTheory.Group.Measure.Measure use IsAddHaarMeasure
+  pub from mathlib.MeasureTheory.Measure.Haar.Unique.Measure use add_haar_scalar_factor
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
+  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+
+  pub mod IsAddLeftInvariant where
+    pub from mathlib.MeasureTheory.Measure.Haar.Unique.Measure.IsAddLeftInvariant use eq-smul
+
+mod Metric where
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Metric use Tendsto-nhds, UniformContinuous-iff
+  pub from mathlib.Topology.MetricSpace.Pseudo.Lemmas.Metric use IsClosed-closed_ball
+
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use pred, shift_right
 
 pub mod Real where
-  pub from mathlib.Analysis.Fourier.FourierTransform.Real use fourier-Real-eq-integral-exp-smul
+  pub from mathlib.Analysis.Complex.Circle.Real use fourier_char_apply
+  pub from mathlib.Analysis.Fourier.FourierTransform.Real use
+      fourier_integral-convergent_iff, norm-fourier-le-integral-norm
   pub from mathlib.Analysis.Normed.Group.Real.Real use norm_of_nonneg
-  pub from mathlib.Analysis.PSeries.Real use Summable-abs-Int-rpow
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      mul-rpow, rpow-le-rpow_of_nonpos, rpow_nonneg
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.Integral.Real use Integrable-of_Summable-norm-Icc
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use closed_ball-eq-Icc
+  unfoldable pub from mathlib.MeasureTheory.Measure.Haar.OfBasis.Real use lebesgue
 
-pub mod SchwartzMap where
-  pub from mathlib.Analysis.Distribution.SchwartzSpace.Basic.SchwartzMap use
-      IsBigO-cocompact-rpow, continuous
-  unfoldable pub from mathlib.Analysis.Distribution.SchwartzSpace.Basic.SchwartzMap use
-      mk_clm, mk_lm
-  unfoldable pub from mathlib.Analysis.Distribution.SchwartzSpace.Fourier.SchwartzMap use
-      fourier_transform_clm
+pub mod Tendsto where
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+  pub from mathlib.Topology.Algebra.ConstMulAction.Tendsto use const-smul
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
 
-mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
+mod Root where
+  pub mod Iff where
+    pub from mathlib.Basic.Logic.Basic.Iff use not
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃nE : NormedSpace ℂ E⦄ ⦃gV : NormedAddCommGroup V⦄ ⦃msV : MeasurableSpace V⦄
+    ⦃borelV : BorelSpace V⦄ ⦃ipV : InnerProductSpace ℝ V⦄ ⦃fdV : FiniteDimensional ℝ V⦄ where
+  -- Shifting `f` by `(𝟙 / (# 2 * ‖ w ‖ ^ₙ 2)) • w` negates the integral in the Riemann-Lebesgue
+  -- lemma.
+  pub fourier_integral-half-period-translate : {f : V → E} {w : V} (hw : w ≢ 𝟘)
+      → ∫∂
+          (inner_volume V)
+          (λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • f (v + (𝟙 / (# 2 * ‖ w ‖ ^ₙ 2)) • w))
+        ≡ - ∫∂ (inner_volume V) λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • f v
+  fourier_integral-half-period-translate {f} {w} hw =
+      let instance ifdV = measure_space_of_inner_product_space {E = V} in
+      ap (integral volume) (fun_ext λ v. sym (keyv _ hiw v))
+      ∙ integral-add_right_eq_self (λ x. - ((Circle.unwrap (⟦ 𝐞 ⟧ (- ⟪ x ， w ⟫_⟨ ℝ ⟩))).0 • f x))
+          ((𝟙 / (# 2 * ‖ w ‖ ^ₙ 2)) • w)
+      ∙ integral-neg λ x. (Circle.unwrap (⟦ 𝐞 ⟧ (- ⟪ x ， w ⟫_⟨ ℝ ⟩))).0 • f x
+    where
+      ne : ‖ w ‖ ^ₙ 2 ≢ 𝟘
+      ne h = hw (norm-eq-zero.0 (sq-eq-zero_iff.0 h))
 
-mod Summable where
-  pub from mathlib.Analysis.Asymptotics.Lemmas.Summable use of_IsBigO
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum
+      hiw : ⟪ (𝟙 / (# 2 * ‖ w ‖ ^ₙ 2)) • w ， w ⟫_⟨ ℝ ⟩ ≡ 𝟙 / # 2
+      hiw =
+          inner-smul_left w w (𝟙 / (# 2 * ‖ w ‖ ^ₙ 2))
+          ∙ ap₂ ◌*◌ RcLike.conj_to_real
+              (inner_self_eq-norm-sq_to_K w ∙ ap (λ g. (g ‖ w ‖) ^ₙ 2) RcLike.of_real-Real-eq-id)
+          ∙ ap (λ t. t * ‖ w ‖ ^ₙ 2) (sym (div-div 𝟙 (# 2) (‖ w ‖ ^ₙ 2)))
+          ∙ div-mul_cancel₀ (𝟙 / # 2) ne
 
-mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot-at_top, neg-at_top-at_bot
+      rf : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ (p : K)
+          → # 2 * p * - (𝟙 ⦃i = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_one⦄ / # 2) ≡ - p
+      rf p = by_field (reify terms) tt
+
+      iv : {K : Type 0} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄
+          → ◌≡◌ {A = K}
+              ((- 𝟙 ⦃i = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_one⦄) ⁻¹)
+              (- 𝟙 ⦃i = mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne-to_one⦄)
+      iv = by_field (reify terms) tt
+
+      r : # 2 * π * - (𝟙 / # 2) ≡ - π
+      r = rf π
+
+      nm2 : (- ↑ℂ π) * Complex.I ≡ - (↑ℂ π * Complex.I)
+      nm2 = by_ring (reify terms) tt
+
+      inv1 : (- 𝟙 {α = ℂ}) ⁻¹ ≡ - 𝟙
+      inv1 = iv
+
+      mn1 : (z : ℂ) → z * - 𝟙 ≡ - z
+      mn1 z = by_ring (reify terms) tt
+
+      e2 : Complex.exp (↑ℂ (- π) * Complex.I) ≡ - 𝟙
+      e2 =
+          ap Complex.exp (ap (λ z. z * Complex.I) (Complex.of_real-neg π) ∙ nm2)
+          ∙ Complex.exp-neg (↑ℂ π * Complex.I)
+          ∙ ap (λ z. z ⁻¹) Complex.exp-pi-mul-I
+          ∙ inv1
+
+      m1 : (Circle.unwrap (⟦ 𝐞 ⟧ (- (𝟙 / # 2)))).0 ≡ - 𝟙
+      m1 = Real.fourier_char_apply (- (𝟙 / # 2)) ∙ ap (λ t. Complex.exp (↑ℂ t * Complex.I)) r ∙ e2
+
+      keyv : (u : V)
+          → ⟪ u ， w ⟫_⟨ ℝ ⟩ ≡ 𝟙 / # 2
+          → (v : V)
+          → - ((Circle.unwrap (⟦ 𝐞 ⟧ (- ⟪ v + u ， w ⟫_⟨ ℝ ⟩))).0 • f (v + u))
+            ≡ (Circle.unwrap (⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩))).0 • f (v + u)
+      keyv u hu v =
+          ap (λ t. - ((Circle.unwrap (⟦ 𝐞 ⟧ t)).0 • f (v + u)))
+            (ap (λ t. - t) (inner-add_left v u w ∙ ap (λ t. ⟪ v ， w ⟫_⟨ ℝ ⟩ + t) hu)
+              ∙ neg-add ⟪ v ， w ⟫_⟨ ℝ ⟩ (𝟙 / # 2))
+          ∙ ap (λ z. - ((Circle.unwrap z).0 • f (v + u)))
+              (AddChar.map-add-eq-mul 𝐞 (- ⟪ v ， w ⟫_⟨ ℝ ⟩) (- (𝟙 / # 2)))
+          ∙ ap (λ z. - (z • f (v + u)))
+              (Circle.coe-mul (⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩)) (⟦ 𝐞 ⟧ (- (𝟙 / # 2)))
+                ∙ ap (λ z. (Circle.unwrap (⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩))).0 * z) m1
+                ∙ mn1 _)
+          ∙ ap (λ t. - t) (neg-smul {R = mathlib.Basic.Complex.Basic.Complex} _ (f (v + u)))
+          ∙ neg-neg _
+
+  -- Rewrite the Fourier integral in a form that allows us to use uniform continuity.
+  pub fourier_integral-eq-half-sub-half-period-translate :
+      {f : V → E} {w : V} (hw : w ≢ 𝟘) (hf : Integrable f (inner_volume V))
+      → ∫∂ (inner_volume V) (λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • f v)
+        ≡ (𝟙 / # 2)
+          •ℂ ∫∂
+              (inner_volume V)
+              λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • (f v - f (v + (𝟙 / (# 2 * ‖ w ‖ ^ₙ 2)) • w))
+  fourier_integral-eq-half-sub-half-period-translate {f} {w} hw hf =
+      let instance ifdV = measure_space_of_inner_product_space {E = V} in
+      sym (
+        ap (λ (y : E). (𝟙 / #⟨ ℂ ⟩ 2) •ℂ y)
+          (ap (integral volume) (
+              fun_ext λ v.
+                smul-sub
+                  ⦃dsmMA = DistribMulAction.to_distrib_smul ⦃actMA = Circle.distrib_mul_action⦄⦄
+                  (⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩)) (f v) (f (v + (𝟙 / (# 2 * ‖ w ‖ ^ₙ 2)) • w)))
+            ∙ integral-sub ((Real.fourier_integral-convergent_iff w).1 hf) (
+                (Real.fourier_integral-convergent_iff w).1
+                  (Integrable.comp-add_right hf ((𝟙 / (# 2 * ‖ w ‖ ^ₙ 2)) • w)))
+            ∙ ap (◌-◌ (∫ λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • f v))
+                (fourier_integral-half-period-translate hw))
+        ∙ K _)
+    where
+      K : (a : E) → (𝟙 / #⟨ ℂ ⟩ 2) •ℂ (a - - a) ≡ a
+      K a =
+          ap (λ (y : E). (𝟙 / #⟨ ℂ ⟩ 2) •ℂ y)
+            (sub-eq-add-neg a (- a) ∙ ap (λ (y : E). a + y) (neg-neg a) ∙ sym (two-smul ℂ a))
+          ∙ sym (mul-smul (𝟙 / #⟨ ℂ ⟩ 2) (#⟨ ℂ ⟩ 2) a)
+          ∙ ap (λ (c : ℂ). c • a)
+              (ap (λ (c : ℂ). c * #⟨ ℂ ⟩ 2) (one-div (#⟨ ℂ ⟩ 2))
+                ∙ inv-mul_cancel₀ (OfNat.of_nat-ne-zero 2))
+          ∙ one-smul ℂ a
+
+pub mod Tendsto where
+  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℂ E⦄ where
+    -- Riemann-Lebesgue Lemma for continuous and compactly-supported functions: the integral ∫ exp
+    -- (-2 π ⟪w, v⟫ i) • f v dv tends to 0 w.r.t. `cocompact V`. Note that this is primarily of
+    -- interest as a preparatory step for the more general result
+    -- `Tendsto.integral-exp-inner-smul-cocompact` in which `f` can be arbitrary.
+    pub integral-exp-inner-smul-cocompact_of_Continuous_compact_support :
+        ⦃gV : NormedAddCommGroup V⦄ ⦃msV : MeasurableSpace V⦄ ⦃borelV : BorelSpace V⦄
+        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃fdV : FiniteDimensional ℝ V⦄ {f : V → E} (hf1 : Continuous f)
+        (hf2 : HasCompactSupport f)
+        → Tendsto
+            (λ w. ∫∂ (inner_volume V) λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • f v)
+            (cocompact V)
+            (𝓝 𝟘)
+    integral-exp-inner-smul-cocompact_of_Continuous_compact_support {f} hf1 hf2 =
+        let instance ifdV = measure_space_of_inner_product_space {E = V} in
+        NormedAddGroup.Tendsto-nhds-zero.1 λ ε hε. conv (suff ε hε)
+      where
+        conv : {ε : ℝ} {g : V → ℝ}
+            → (∃ λ (T : ℝ). (w : V) → T ≤ ‖ w ‖ → g w < ε)
+            → ∀ᶠ (cocompact V) λ w. g w <ᵖ ε
+        conv h = rw (← comap-dist_left_at_top-eq-cocompact 𝟘) (
+            Filter.eventually_comap.1 (Eventually.at_top.1 (
+              ∥∥₁_map h λ (T, hT). (T,
+                λ b hb. in_all λ v. in_all λ hv. hT v (
+                  subst (λ t. T ≤ t)
+                    (sym (sym (dist-eq-norm' 𝟘 v ∙ ap ‖◌‖ (sub-zero v)) ∙ out_eq hv)) hb)))))
+
+        mem_a : (r : ℝ) (v : V) → v ∈ closed_ball (𝟘 {α = V}) r ↔ ‖ v ‖ ≤ r
+        mem_a r v =
+            unfold closed_ball in
+            Iff.trans Set.mem-of_pred (
+              subst (λ t. (dist ⦃i = Pseudo.PseudoMetricSpace-to_dist⦄ v 𝟘 ≤ r) ↔ (t ≤ r))
+                (dist-eq-norm v 𝟘 ∙ ap ‖◌‖ (sub-zero v)) Iff.rfl)
+
+        lt_a : (a b c : ℝ) → 𝟘 < a → a + b ≤ c → b < c
+        lt_a a b c p q =
+            not-le.0
+              λ h. not-le.1 p (subst (λ t. a ≤ t) (sub_self b) (le-sub_iff_add-le.1 (le_trans q h)))
+
+        lt_b : (a b : ℝ) → 𝟘 < a → b < a + b
+        lt_b a b p = lt_a a b (a + b) p (le_refl (a + b))
+
+        le_a : (a b c : ℝ) → b ≤ c → a + b ≤ a + c
+        le_a a b c p =
+            subst (λ t. t ≤ a + c) (add_comm b a)
+              (subst (λ t. b + a ≤ t) (add_comm c a) (add-le-add_left p a))
+
+        suff :
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            (ε : ℝ)
+            → ε > 𝟘
+            → ∃ λ (T : ℝ).
+              (w : V) → T ≤ ‖ w ‖ → ‖ ∫ (λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • f v) ‖ < ε
+        suff =
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            λ ε hε. obtain (HasCompactSupport.exists_pos-le-norm hf2) λ R hR.
+              let B : Set V = closed_ball 𝟘 (R + 𝟙) in
+              let m : ℝ = Measure.real volume B in
+              let hM : 𝟘 ≤ m =
+                unfold EnnReal.to_real Measure.real in
+                NnReal.coe_nonneg (EnnReal.to_nn_real (⟦ volume {α = V} ⟧ B)) in
+              let o1 : 𝟘 < 𝟙 = one-pos ⦃h = NeZero.char_zero_one⦄ in
+              let hB : 𝟘 < 𝟙 + m = lt_of_lt_of_le o1 (le-add_of_nonneg_right hM) in
+              let two : 𝟘 < # 2 = two-pos ⦃h = NeZero.char_zero_one⦄ in
+              obtain
+                (Metric.UniformContinuous-iff.0
+                  (HasCompactSupport.UniformContinuous-of_Continuous hf2 hf1) (ε / (𝟙 + m))
+                  (div-pos hε hB))
+                λ δ hδ. ∣ (𝟙 / # 2 + 𝟙 / (# 2 * δ),
+                  λ w hw.
+                    let hd2 : 𝟘 < 𝟙 / (# 2 * δ) = one-div-pos.1 (mul-pos two hδ.0) in
+                    let np : 𝟘 < ‖ w ‖ =
+                      lt_of_lt_of_le one-half-pos
+                        (le_trans (le-add_of_nonneg_right (le_of_lt hd2)) hw) in
+                    let hw0 : w ≢ 𝟘 = norm-pos_iff.0 np in
+                    let nw : ‖ w ‖ ≢ 𝟘 = λ e. hw0 (norm-eq-zero.0 e) in
+                    let u : V = (𝟙 / (# 2 * ‖ w ‖ ^ₙ 2)) • w in
+                    let e3 : 𝟙 / (# 2 * ‖ w ‖ ^ₙ 2) * ‖ w ‖ ≡ 𝟙 / (# 2 * ‖ w ‖) = rw (sq ‖ w ‖,
+                      ← div-div 𝟙 (# 2) (‖ w ‖ * ‖ w ‖), ← div-div (𝟙 / # 2) ‖ w ‖ ‖ w ‖,
+                      div-mul_cancel₀ (𝟙 / # 2 / ‖ w ‖) nw, div-div 𝟙 (# 2) ‖ w ‖) in
+                    let hnm : ‖ u ‖ ≡ 𝟙 / (# 2 * ‖ w ‖) =
+                      norm-smul (𝟙 / (# 2 * ‖ w ‖ ^ₙ 2)) w
+                      ∙ ap (◌* ‖ w ‖) (
+                          Real.norm_of_nonneg (one-div_nonneg.1
+                            (mul_nonneg (le_of_lt two) (sq_nonneg ‖ w ‖))))
+                      ∙ e3 in
+                    let k0 : 𝟙 / (# 2 * δ) < ‖ w ‖ =
+                      lt_a (𝟙 / # 2) (𝟙 / (# 2 * δ)) ‖ w ‖ one-half-pos hw in
+                    let k : 𝟙 < # 2 * δ * ‖ w ‖ = (div-lt_iff₀' (mul-pos two hδ.0)).0 k0 in
+                    let hs : 𝟙 / (# 2 * ‖ w ‖) < δ =
+                      (div-lt_iff₀ (mul-pos two np)).1
+                        (rw (mul_comm (# 2) δ, mul_assoc δ (# 2) ‖ w ‖) at k) in
+                    let h1 : ‖ u ‖ ≤ 𝟙 =
+                      subst (λ t. t ≤ 𝟙) (sym (hnm ∙ sym (div-div 𝟙 (# 2) ‖ w ‖)))
+                        ((div-le-one np).1 (le_trans (le-add_of_nonneg_right (le_of_lt hd2)) hw)) in
+                    let I = ∫∈∂ B volume λ (v : V). ‖ f v - f (v + u) ‖ in
+                    let int_a : ∫ (λ (v : V). ‖ f v - f (v + u) ‖) ≡ I = sym (
+                      set_integral-eq-integral_of_forall_compl-eq-zero λ v hv.
+                        let hl : R + 𝟙 < ‖ v ‖ = not-le.0 ((Root.Iff.not (mem_a (R + 𝟙) v)).0 hv) in
+                        let k2 : ‖ v ‖ - ‖ u ‖ ≤ ‖ v + u ‖ =
+                          rw (norm-neg u, sub-neg-eq-add v u) at (norm-sub-norm-le v (- u)) in
+                        let a1 : R ≤ ‖ v ‖ =
+                          le_trans (le-add_of_nonneg_right zero-le-one) (le_of_lt hl) in
+                        let a3 : R + ‖ u ‖ ≤ R + 𝟙 = le_a R ‖ u ‖ 𝟙 h1 in
+                        let a2 : R ≤ ‖ v + u ‖ =
+                          le_trans (le-sub_iff_add-le.1 (le_trans a3 (le_of_lt hl))) k2 in
+                        rw (hR.1 v a1, hR.1 (v + u) a2, sub-zero 𝟘) (norm-zero {E = E})) in
+                    let bd2 : ‖ I ‖ ≤ ε / (𝟙 + m) * m =
+                      norm-set_integral-le_of_norm-le-const {E = ℝ}
+                        (IsCompact.measure-lt-top (IsCompact.closed_ball (𝟘) (R + 𝟙)))
+                        λ x _.
+                          subst (λ t. t ≤ ε / (𝟙 + m)) (sym (norm-norm (f x - f (x + u))))
+                            (le_of_lt (
+                              subst (λ t. t < ε / (𝟙 + m)) (dist-eq-norm (f x) (f (x + u)))
+                                (hδ.1 x (x + u) (
+                                  subst (λ t. t < δ) (sym (dist-eq-norm x (x + u)))
+                                    (rw (sub-add_cancel_left x u, norm-neg u, hnm) hs))))) in
+                    let hnn : ‖ I ‖ ≡ I = Real.norm_of_nonneg (
+                      set_integral_nonneg (IsClosed.measurable_set Metric.IsClosed-closed_ball)
+                        λ x _. norm_nonneg (f x - f (x + u))) in
+                    let hm1 : m < 𝟙 + m = lt_b 𝟙 m o1 in
+                    let hlt : ε / (𝟙 + m) * m < ε =
+                      rw (div-mul-eq-mul-div ε (𝟙 + m) m)
+                        ((div-lt_iff₀ hB).1 ((mul-lt-mul_iff_right₀ hε).1 hm1)) in
+                    let hK : ∫ (λ (v : V). ‖ ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • (f v - f (v + u)) ‖)
+                        ≡ ∫ (λ (v : V). ‖ f v - f (v + u) ‖) =
+                      ap (integral volume) (
+                        fun_ext λ (v : V).
+                          Circle.norm-smul (⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩)) (f v - f (v + u))) in
+                    let hJ : ‖ ∫ (λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • (f v - f (v + u))) ‖ < ε =
+                      lt_of_le_of_lt
+                        (norm-integral-le-integral-norm
+                          λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • (f v - f (v + u)))
+                        (subst (λ t. t < ε) (sym hK)
+                          (subst (λ t. t < ε) (sym int_a)
+                            (subst (λ t. t < ε) hnn (lt_of_le_of_lt bd2 hlt)))) in
+                    let hJ2 : ‖ ∫ (λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • (f v - f (v + u))) ‖
+                        < # 2 * ε =
+                      subst
+                        (λ t. ‖ ∫ (λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • (f v - f (v + u))) ‖ < t)
+                        (sym (two-mul ε))
+                        (lt_of_lt_of_le hJ (le-add_of_nonneg_right (le_of_lt hε))) in
+                    let J : E = ∫ λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • (f v - f (v + u)) in
+                    let eF =
+                      fourier_integral-eq-half-sub-half-period-translate hw0
+                        (Continuous.Integrable-of_HasCompactSupport hf1 hf2) in
+                    let eN : ‖ (𝟙 / # 2) •ℂ J ‖ ≡ ‖ J ‖ / # 2 =
+                      norm-smul {α = ℂ} (𝟙 / # 2) J
+                      ∙ ap (◌* ‖ J ‖) (
+                          norm-div {α = ℂ} 𝟙 (# 2)
+                          ∙ ap₂ ◌/◌ (norm-one {α = ℂ}) (Complex.norm-of_nat 2)
+                          ∙ one-div (# 2))
+                      ∙ inv-mul-eq-div (# 2) ‖ J ‖ in
+                    subst (λ t. ‖ t ‖ < ε) (sym eF)
+                      (subst (λ t. t < ε) (sym eN) ((div-lt_iff₀' two).1 hJ2))) ∣₁
+
+    -- Riemann-Lebesgue lemma for functions on a real inner-product space: the integral ∫ exp (-2 π
+    -- ⟪w, v⟫ i) • f v dv tends to 0 as w → ∞.
+    pub integral-exp-inner-smul-cocompact :
+        (f : V → E) ⦃gV : NormedAddCommGroup V⦄ ⦃msV : MeasurableSpace V⦄ ⦃borelV : BorelSpace V⦄
+        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃fdV : FiniteDimensional ℝ V⦄
+        → Tendsto
+            (λ w. ∫∂ (inner_volume V) λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • f v)
+            (cocompact V)
+            (𝓝 𝟘)
+    unfolding Cut.one Cut.zero DFunLike.coe LinearMap.mk₂'ₛₗ Nat.pred Nat.shift_right
+        VectorFourier.fourier_integral innerₗ innerₛₗ
+    integral-exp-inner-smul-cocompact f =
+        let instance ifdV = measure_space_of_inner_product_space {E = V} in
+        by_em (Integrable f volume)
+          (λ hfi. Metric.Tendsto-nhds.1 λ ε hε.
+            let h2 = div-pos hε (two-pos ⦃h = NeZero.char_zero_one⦄) in
+            obtain (Integrable.exists_HasCompactSupport-integral-sub-le hfi h2) λ g hg.
+              Eventually.mp
+                (Metric.Tendsto-nhds.0
+                  (integral-exp-inner-smul-cocompact_of_Continuous_compact_support hg.1.1.0 hg.0)
+                  (ε / # 2) h2)
+                (Eventually.of_forall
+                  λ w. enc (S ε _ _ (le_trans (B hfi g hg.0 hg.1.1.0 w) hg.1.0))))
+          N
+      where
+        N :
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            ¬ Integrable f volume
+            → Tendsto (λ w. ∫ λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • f v) (cocompact V) (𝓝 𝟘)
+        N =
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            λ n.
+              subst (λ u. Tendsto u (cocompact V) (𝓝 𝟘))
+                (sym (
+                  fun_ext
+                    λ w. integral_undef λ h. n ((Real.fourier_integral-convergent_iff w).0 h)))
+                const-nhds
+
+        S : (ε : ℝ) (a b : E)
+            → ‖ a - b ‖ ≤ ε / # 2
+            → dist ⦃i = Pseudo.PseudoMetricSpace-to_dist⦄ b 𝟘 < ε / # 2
+            → dist ⦃i = Pseudo.PseudoMetricSpace-to_dist⦄ a 𝟘 < ε
+        S ε a b hab hI =
+            rw (dist-eq-norm a 𝟘, sub-zero a)
+              (lt_of_le_of_lt (rw sub-add_cancel at (norm-add-le (a - b) b)) (
+                rw (add_halves ⦃h = ZeroLeOneClass.ne_zero-two ℝ ⦃h = NeZero.char_zero_one⦄⦄ ε) at
+                  (add-lt-add_of_le_of_lt hab (rw (dist-eq-norm b 𝟘, sub-zero b) at hI))))
+
+        B :
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            Integrable f volume
+            → (g : V → E) → HasCompactSupport g
+            → Continuous g
+            → (w : V)
+            → ‖ (∫ λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • f v)
+                - (∫ λ (v : V). ⟦ 𝐞 ⟧ (- ⟪ v ， w ⟫_⟨ ℝ ⟩) • g v) ‖
+              ≤ ∫◌ λ x. ‖ f x - g x ‖
+        B =
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            λ hfi g hs hc w.
+              rw
+                (← integral-sub ((Real.fourier_integral-convergent_iff w).1 hfi) (
+                    (Real.fourier_integral-convergent_iff w).1
+                      (Continuous.Integrable-of_HasCompactSupport hc hs)),
+                  fun_ext λ a. L _ (f a) (g a))
+                (Real.norm-fourier-le-integral-norm (λ v. f v - g v) w)
+          where
+            L : (c : Circle) (x y : E) → c • x - c • y ≡ c • (x - y)
+            L c x y =
+                rw (Circle.smul_def c x, Circle.smul_def c y, Circle.smul_def c (x - y))
+                  (sym (smul-sub (Circle.unwrap c).0 x y))
 
 pub mod Real where
-  -- The key lemma for Poisson summation: the `m`-th Fourier coefficient of the periodic function
-  -- `∑' λ (n : ℤ). f (x + n)` is the value at `m` of the Fourier transform of `f`.
-  pub fourier_coeff-tsum-comp-add :
-      {f : ℝ →ᶜ ℂ}
-      (hf : (K : Compacts ℝ)
-        → Summableᵘ λ (n : ℤ).
-          ‖ ContinuousMap.restrict ⟦ K ⟧ (ContinuousMap.comp f (ContinuousMap.add_right (ℤ↑ n))) ‖)
-      (m : ℤ)
-      → fourier_coeff ⦃hT = ZeroLeOneClass.fact_zero_lt_one ⦃h = NeZero.char_zero_one⦄⦄
-          (Periodic.lift (ContinuousMap.Periodic-tsum-comp-add-zsmul f 𝟙))
-          m
-        ≡ 𝓕 ⟦ f ⟧ (ℤ↑ m)
-  fourier_coeff-tsum-comp-add {f} hf m =
-      fourier_coeff-eq-interval_integral ⦃hT = hT1⦄ _ m 𝟘
-      ∙ ap
-          (λ (c : ℝ).
-            ◌•◌
-              ⦃i = (mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction.to_distrib_smul
-                ⦃actMA = (NormedSpace.complex_to_real).to_module.to_distrib_mul_action⦄).to_smul⦄
-              c I0)
-          (div-one
-            ⦃mG = DivisionMonoid.to_div_inv_one_monoid
-              ⦃mα = mathlib.Algebra.Group.DivInvMonoid.DivisionCommMonoid-to_division_monoid⦄⦄
-            𝟙)
-      ∙ one-smul ℝ
-          ⦃actMα = (NormedSpace.complex_to_real).to_module.to_distrib_mul_action.to_mul_action⦄ I0
-      ∙ ap₂ (λ b F. ∫⟨ 𝟘ℝ ⋯ b ⟩ F) (zero-add 𝟙)
-          (fun_ext λ x.
-            smul-eq-mul _ _
-            ∙ ap₂ ◌*◌ (sym (e_apply x)) (
-                Periodic.lift-coe _ x
-                ∙ ap (λ F. ⟦ ∑' F ⟧ x)
-                    (fun_ext λ n.
-                      ap (λ c. ContinuousMap.comp f (ContinuousMap.add_right c)) (zsmul-one n))))
-      ∙ ap (λ F. ∫⟨ 𝟘ℝ ⋯ 𝟙 ⟩ F)
-          (fun_ext λ x.
-            ap (⟦ e ⟧ x *◌) (
-              sym (ContinuousMap.tsum_apply (ContinuousMap.Summable-of_locally_Summable-norm hf) x))
-            ∙ sym tsum-mul_left
-            ∙ ap (λ F. ∑' F) (fun_ext λ n. sym (ContinuousMap.mul_apply e (fn n) x)))
-      ∙ sym (interval_integral-tsum-interval_integral-eq_of_Summable-norm
-          (subst Summableᵘ (sym (fun_ext λ n. ne_k _ (fn n))) (hf _)))
-      ∙ ap (λ F. ∑' F) (fun_ext λ n. ap (λ F. ∫⟨ 𝟘ℝ ⋯ 𝟙 ⟩ F) (fun_ext (shift_apply n)))
-      ∙ HasSum.tsum-eq (Integrable.HasSum-interval_integral-comp-add_int
-          (Integrable-of_Summable-norm-Icc s2))
-      ∙ ap ∫◌ (
-          fun_ext λ x.
-            let alg : ↑ℂ (-# 2 * π * x * ℤ↑ m) * Complex.I
-                ≡ # 2 * ↑ℂ π * Complex.I * ℤ↑ (- m) * ↑ℂ x / ↑ℂ 𝟙 =
-              simp (Complex.of_real-mul, Complex.of_real-neg, Complex.of_real-int_cast,
-                  Int.cast-neg {R = ℝ})
-                (by_ring (reify terms) tt)
-              ∙ sym (
-                  ap (◌/◌ (# 2 * ↑ℂ π * Complex.I * ℤ↑ (- m) * ↑ℂ x)) Complex.of_real-one
-                  ∙ div-one ⦃mG = dio⦄ _) in
-            ContinuousMap.mul_apply e f x
-            ∙ ap (◌* ⟦ f ⟧ x) (e_apply x ∙ fourier-coe_apply ∙ ap Complex.exp (sym alg))
-            ∙ sym (smul-eq-mul _ _))
-      ∙ sym (fourier-Real-eq-integral-exp-smul ⟦ f ⟧ (ℤ↑ m))
-    where
-      hT1 : Fact (𝟘ℝ <ᵖ 𝟙)
-      hT1 = ZeroLeOneClass.fact_zero_lt_one ⦃h = NeZero.char_zero_one⦄
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄
+      (f : ℝ → E) where
+    -- The Riemann-Lebesgue lemma for functions on `ℝ`.
+    pub Tendsto-integral-exp-smul-cocompact :
+        Tendsto (λ w. ∫ λ (v : ℝ). ⟦ 𝐞 ⟧ (- (v * w)) • f v) (cocompact ℝ) (𝓝 𝟘)
+    unfolding lebesgue inner
+    Tendsto-integral-exp-smul-cocompact =
+        coe 1 0 (i. Tendsto (λ w. ∫ λ (v : ℝ). ⟦ 𝐞 ⟧ (- mul_comm v w i) • f v) (cocompact ℝ) (𝓝 𝟘))
+          (Tendsto.integral-exp-inner-smul-cocompact f)
 
-      dio : DivInvOneMonoid ℂ
-      dio =
-          DivisionMonoid.to_div_inv_one_monoid
-            ⦃mα = mathlib.Algebra.Group.DivInvMonoid.DivisionCommMonoid-to_division_monoid⦄
+    -- The Riemann-Lebesgue lemma for functions on `ℝ`, formulated via `FourierTransform-fourier`.
+    pub zero_at_infty-fourier : Tendsto (𝓕 f) (cocompact ℝ) (𝓝 𝟘)
+    unfolding DFunLike.coe LinearMap.mk₂'ₛₗ VectorFourier.fourier_integral innerₗ innerₛₗ
+    zero_at_infty-fourier = Tendsto.integral-exp-inner-smul-cocompact f
 
-      fn : ℤ → ℝ →ᶜ ℂ
-      fn n = ContinuousMap.comp f (ContinuousMap.add_right (ℤ↑ n))
+pub mod Tendsto where
+  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ where
+    -- Riemann-Lebesgue lemma for functions on a finite-dimensional inner-product space, formulated
+    -- via dual space. **Do not use** -- it is only a stepping stone to
+    -- `Tendsto.integral-exp-smul-cocompact` where the inner-product-space structure isn't required.
+    pub integral-exp-smul-cocompact_of_inner-product {κ} :
+        {V : Type κ} ⦃cV : Coded V⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ (f : V → E)
+        ⦃gV : NormedAddCommGroup V⦄ ⦃msV : MeasurableSpace V⦄ ⦃borelV : BorelSpace V⦄
+        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃fdV : FiniteDimensional ℝ V⦄ (μ : Measure V)
+        ⦃ahmμ : Measure.IsAddHaarMeasure μ⦄
+        → Tendsto (λ w. ∫∂ μ λ v. ⟦ 𝐞 ⟧ (- ⟦ w ⟧ v) • f v) (cocompact (StrongDual ℝ V)) (𝓝 𝟘)
+    unfolding Cut.one Cut.zero DFunLike.coe Homeomorph.to_cocompact_map IsometryEquiv.to_homeomorph
+        LinearIsometryEquiv.to_homeomorph LinearIsometryEquiv.to_isometry_equiv Nat.pred
+        Nat.shift_right
+    integral-exp-smul-cocompact_of_inner-product {V} f μ =
+        let instance ifdV = measure_space_of_inner_product_space {E = V} in
+        K e (smul-zero c) (
+          const-smul
+            (K t refl (
+              comp (integral-exp-inner-smul-cocompact f) (
+                CocompactMap.cocompact-Tendsto' (Homeomorph.to_cocompact_map (
+                LinearIsometryEquiv.to_homeomorph (LinearIsometryEquiv.symm
+                  (InnerProductSpace.to_dual ℝ V)))))))
+            c)
+      where
+        c : ℝ
+        c =
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            ↑ℝ Measure.add_haar_scalar_factor μ volume
 
-      e : ℝ →ᶜ ℂ
-      e =
-          ContinuousMap.comp (fourier {T = 𝟙} (- m))
-            (ContinuousMap.mk QuotientAddGroup.mk QuotientAddGroup.Continuous-mk)
+        K : {F G : StrongDual ℝ V → E} {z : E}
+            → F ≡ G
+            → z ≡ 𝟘
+            → Tendsto G (cocompact (StrongDual ℝ V)) (𝓝 z)
+            → Tendsto F (cocompact (StrongDual ℝ V)) (𝓝 𝟘)
+        K {G} p q h =
+            subst (λ H. Tendsto H (cocompact (StrongDual ℝ V)) (𝓝 𝟘)) (sym p)
+              (subst (λ y. Tendsto G (cocompact (StrongDual ℝ V)) (𝓝 y)) q h)
 
-      efn : ℤ → ℝ →ᶜ ℂ
-      efn n = ContinuousMap.comp (e * f) (ContinuousMap.add_right (ℤ↑ n))
+        e :
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            ◌≡◌ {A = StrongDual ℝ V → E}
+              (λ w. ∫∂ μ λ v. ⟦ 𝐞 ⟧ (- ⟦ w ⟧ v) • f v)
+              λ w. c • ∫ λ (v : V). ⟦ 𝐞 ⟧ (- ⟦ w ⟧ v) • f v
+        e =
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            fun_ext λ w.
+              ap (λ (m : Measure V). ∫∂ m λ v. ⟦ 𝐞 ⟧ (- ⟦ w ⟧ v) • f v)
+                (Measure.IsAddLeftInvariant.eq-smul μ volume)
+              ∙ integral-smul-NnReal-measure (λ v. ⟦ 𝐞 ⟧ (- ⟦ w ⟧ v) • f v)
+                  (Measure.add_haar_scalar_factor μ volume)
+              ∙ NnReal.smul_def _ _
 
-      e_apply : (x : ℝ) → ⟦ e ⟧ x ≡ ⟦ fourier {T = 𝟙} (- m) ⟧ (QuotientAddGroup.mk x)
-      e_apply x =
-          ContinuousMap.comp_apply _ _ x
-          ∙ ap ⟦ fourier {T = 𝟙} (- m) ⟧ (fun_ext⁻ (ContinuousMap.coe-mk _ _) x)
-
-      comp_shift : (g : ℝ →ᶜ ℂ) (n : ℤ) (x : ℝ)
-          → ⟦ ContinuousMap.comp g (ContinuousMap.add_right (ℤ↑ n)) ⟧ x ≡ ⟦ g ⟧ (x + ℤ↑ n)
-      comp_shift g n x =
-          ContinuousMap.comp_apply g _ x
-          ∙ ap ⟦ g ⟧ unfold ContinuousMap.add_right DFunLike.coe in refl
-
-      res_apply : (K : Compacts ℝ) (k : ℝ →ᶜ ℂ) (x : ↥ ⟦ K ⟧)
-          → ⟦ ContinuousMap.restrict ⟦ K ⟧ k ⟧ x ≡ ⟦ k ⟧ x.0
-      res_apply K k x = unfold ContinuousMap.restrict DFunLike.coe in refl
-
-      ne_k : (K : Compacts ℝ) (h : ℝ →ᶜ ℂ)
-          → ‖ ContinuousMap.restrict ⟦ K ⟧ (e * h) ‖ ≡ ‖ ContinuousMap.restrict ⟦ K ⟧ h ‖
-      ne_k K h =
-          ContinuousMap.norm-eq-i_sup-norm (ContinuousMap.restrict ⟦ K ⟧ (e * h))
-          ∙ ap i_sup (
-              fun_ext λ x.
-                ap (λ z. ‖ z ‖) (res_apply K (e * h) x ∙ ContinuousMap.mul_apply e h x.0)
-                ∙ norm-mul (⟦ e ⟧ x.0) (⟦ h ⟧ x.0)
-                ∙ ap (◌* ‖ ⟦ h ⟧ x.0 ‖)
-                    (ap (λ z. ‖ z ‖) (e_apply x.0 ∙ fourier_apply) ∙ Circle.norm-coe _)
-                ∙ one-mul
-                    ⦃moM = mathlib.Algebra.GroupWithZero.Defs.MulZeroOneClass-to_mul_one_class⦄ _
-                ∙ ap (λ z. ‖ z ‖) (sym (res_apply K h x)))
-          ∙ sym (ContinuousMap.norm-eq-i_sup-norm (ContinuousMap.restrict ⟦ K ⟧ h))
-
-      per : Periodic ⟦ e ⟧ 𝟙
-      per = Periodic.fold λ x.
-          e_apply (x + 𝟙)
-          ∙ ap ⟦ fourier {T = 𝟙} (- m) ⟧ (AddCircle.coe-add-period 𝟙 x)
-          ∙ sym (e_apply x)
-
-      shift_apply : (n : ℤ) (x : ℝ) → ⟦ e * fn n ⟧ x ≡ ⟦ e * f ⟧ (x + ℤ↑ n)
-      shift_apply n x =
-          ContinuousMap.mul_apply e (fn n) x
-          ∙ ap₂ ◌*◌
-              (sym (
-                ap (λ c. ⟦ e ⟧ (x + c))
+        t :
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            ◌≡◌ {A = StrongDual ℝ V → E}
+              (λ w. ∫ λ (v : V). ⟦ 𝐞 ⟧ (- ⟦ w ⟧ v) • f v)
+              λ w. ∫ λ (v : V).
+                ⟦ 𝐞 ⟧
+                  (- ⟪ v ， ⟦ LinearIsometryEquiv.symm (InnerProductSpace.to_dual ℝ V) ⟧ w ⟫_⟨ ℝ ⟩)
+                • f v
+        t =
+            let instance ifdV = measure_space_of_inner_product_space {E = V} in
+            fun_ext λ w. ap (integral volume) (
+              fun_ext λ v.
+                ap (λ (s : ℝ). ⟦ 𝐞 ⟧ (- s) • f v)
                   (sym (
-                    mul-one
-                      ⦃moM = mathlib.Algebra.GroupWithZero.Defs.MulZeroOneClass-to_mul_one_class⦄
-                      (ℤ↑ n)))
-                ∙ Periodic.unfold
-                    (Periodic.Int-mul
-                      ⦃rα = mathlib.Algebra.Ring.Defs.NonAssocCommRing-to_non_assoc_ring⦄ per n)
-                    x))
-              (comp_shift f n x)
-          ∙ sym (ContinuousMap.mul_apply e f _)
+                    sym (inner-conj_symm v _)
+                    ∙ RcLike.conj_to_real
+                    ∙ InnerProductSpace.to_dual_symm_apply {E = V})))
 
-      icc01 : Compacts ℝ
-      icc01 = Compacts.mk (Set.Icc 𝟘ℝ 𝟙) IsCompact.icc
-
-      -- move the compactness instance along ⟦ icc01 ⟧ ≡ Icc 0 1
-      s2 : Summableᵘ λ (n : ℤ). ‖ ContinuousMap.restrict (Set.Icc 𝟘ℝ 𝟙) (efn n) ‖
-      s2 =
-          subst
-            (λ (S : Set ℝ).
-              (c : CompactSpace (↥ S))
-              → let instance ic = c in Summableᵘ λ (n : ℤ). ‖ ContinuousMap.restrict S (efn n) ‖)
-            (Compacts.coe-mk (Set.Icc 𝟘ℝ 𝟙) IsCompact.icc)
-            (λ c.
-              subst Summableᵘ
-                (fun_ext λ n.
-                  sym (ne_k icc01 (fn n))
-                  ∙ ap (λ F. ‖ ContinuousMap.restrict ⟦ icc01 ⟧ F ‖)
-                      (sym (ContinuousMap.ext λ x. comp_shift (e * f) n x ∙ sym (shift_apply n x))))
-                (hf icc01))
-            _
-
-      I0 : ℂ
-      I0 = ∫⟨ 𝟘ℝ ⋯ 𝟘 + 𝟙 ⟩ λ x.
-          ⟦ fourier {T = 𝟙} (- m) ⟧ (QuotientAddGroup.mk x)
-          • Periodic.lift (ContinuousMap.Periodic-tsum-comp-add-zsmul f 𝟙) (QuotientAddGroup.mk x)
-
-  -- **Poisson's summation formula**, most general form.
-  pub tsum-eq-tsum-fourier :
-      {f : ℝ →ᶜ ℂ}
-      (h_norm : (K : Compacts ℝ)
-        → Summableᵘ λ (n : ℤ).
-          ‖ ContinuousMap.restrict ⟦ K ⟧ (ContinuousMap.comp f (ContinuousMap.add_right (ℤ↑ n))) ‖)
-      (h_sum : Summableᵘ λ (n : ℤ). 𝓕 ⟦ f ⟧ (ℤ↑ n)) (x : ℝ)
-      → ∑' (λ (n : ℤ). ⟦ f ⟧ (x + ℤ↑ n))
-        ≡ ∑' λ (n : ℤ). 𝓕 ⟦ f ⟧ (ℤ↑ n) * ⟦ fourier {T = 𝟙} n ⟧ (QuotientAddGroup.mk x)
-  tsum-eq-tsum-fourier {f} h_norm h_sum x =
-      let hs =
-        subst (λ g. Summableᵘ (fourier_coeff ⦃hT = hT⦄ g)) (sym Fc)
-          (subst Summableᵘ (sym (fun_ext (fourier_coeff-tsum-comp-add h_norm))) h_sum) in
-      ap (λ g. ∑' g) (fun_ext λ n. ap (λ t. ⟦ f ⟧ (x + t)) (sym (zsmul-one n)) ∙ sym (ap1 (n • 𝟙)))
-      ∙ HasSum.tsum-eq (
-          ContinuousMap.HasSum-apply
-            (Summable.has_sum (
-              subst Summableᵘ
-                (fun_ext λ n.
-                  ap (λ t. ContinuousMap.comp f (ContinuousMap.add_right t)) (sym (zsmul-one n)))
-                (ContinuousMap.Summable-of_locally_Summable-norm h_norm)))
-            x)
-      ∙ sym (ap (λ g. g (QuotientAddGroup.mk x)) Fc ∙ FA' x)
-      ∙ sym (HasSum.tsum-eq
-          (has_pointwise_sum-fourier_series_of_Summable ⦃hT = hT⦄ hs (QuotientAddGroup.mk x)))
-      ∙ ap (λ g. ∑' g)
-          (fun_ext λ n.
-            ap (λ g. fourier_coeff ⦃hT = hT⦄ g n • ⟦ fourier {T = 𝟙} n ⟧ (QuotientAddGroup.mk x)) Fc
-            ∙ ap (◌• ⟦ fourier {T = 𝟙} n ⟧ (QuotientAddGroup.mk x))
-                (fourier_coeff-tsum-comp-add h_norm n)
-            ∙ smul-eq-mul _ _)
-    where
-      hT : Fact (𝟘 <ᵖ (𝟙 {α = ℝ}))
-      hT = ZeroLeOneClass.fact_zero_lt_one ⦃h = NeZero.char_zero_one⦄
-
-      G : ℝ →ᶜ ℂ
-      G = ∑' λ (n : ℤ). ContinuousMap.comp f (ContinuousMap.add_right (n • 𝟙))
-
-      P : Periodic ⟦ G ⟧ 𝟙
-      P = ContinuousMap.Periodic-tsum-comp-add-zsmul f 𝟙
-
-      FA' : (y : ℝ) → Periodic.lift P (QuotientAddGroup.mk y) ≡ ⟦ G ⟧ y
-      FA' y = Periodic.lift-coe P y
-
-      F : UnitAddCircle →ᶜ ℂ
-      F = record {
-        to_fun = Periodic.lift P;
-        continuous_to_fun' =
-            (IsQuotientMap.Continuous-iff (QuotientAddGroup.IsQuotientMap-mk
-                  (AddSubgroup.zmultiples 𝟙))).1
-              (subst Continuous (sym (fun_ext FA')) (map-Continuous G));
-      }
-
-      Fc : ⟦ F ⟧ ≡ Periodic.lift P
-      Fc = unfold DFunLike.coe in refl
-
-      ap1 : (t : ℝ) → ⟦ ContinuousMap.comp f (ContinuousMap.add_right t) ⟧ x ≡ ⟦ f ⟧ (x + t)
-      ap1 t = unfold ContinuousMap.add_right DFunLike.coe in refl
-
-pub mod IsBigO where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ where
-    -- If `f` is O(x ^ (-b)) at infinity, then so is the function
-    -- `λ x. ‖ ContinuousMap.restrict (Set.Icc (x + R) (x + S)) f ‖` for any fixed `R` and `S`.
-    pub norm-Icc-restrict-at_top :
-        {f : ℝ →ᶜ E} {b : ℝ} (hb : 𝟘 < b) (hf : ⟦ f ⟧ =O⟨ at_top ⟩ λ x. ∣ x ∣ ^ (- b)) (R S : ℝ)
-        → (λ (x : ℝ). ‖ ContinuousMap.restrict (Set.Icc (x + R) (x + S)) f ‖)
-          =O⟨ at_top ⟩ λ x. ∣ x ∣ ^ (- b)
-    unfolding IsBigOWithᵖ Set Set.Icc ◌∈ᵖ◌
-    norm-Icc-restrict-at_top {f} {b} hb hf R S = obtain (exists_pos hf) λ c hc'.
-        obtain (Eventually.at_top.0 hc'.1) λ d hd. fold (
-          ∣ (c * (𝟙 / # 2) ^ (- b),
-            Eventually.at_top.1 (
-              ∣ (max 𝟙 (max (- (# 2 * R)) (d - R)),
-                λ x hx.
-                  let h3 = max-le_iff.0 hx in
-                  let h4 = max-le_iff.0 h3.1 in
-                  let x0 : 𝟘 < x = linarith (over_field ℝ ⨾ h3.0) (reify terms) found tt in
-                  let h12 : ◌≤◌ 𝟘 (𝟙 / # 2) = by_numbers (over_field ℝ) (reify terms) tt in
-                  let r = ContinuousMap.restrict (Set.Icc (x + R) (x + S)) f in
-                  le_trans (le_of_eq (norm-norm r)) (
-                    (ContinuousMap.norm-le r (
-                        mul_nonneg (mul_nonneg (le_of_lt hc'.0) (Real.rpow_nonneg h12 (- b)))
-                          (norm_nonneg (∣ x ∣ ^ (- b))))).1
-                      λ y.
-                        let yl = y.1 ⬝₀ in
-                        let hy0 : 𝟘 < y.0 =
-                          linarith (over_field ℝ ⨾ yl ⨾ x0 ⨾ h4.0) (reify terms) found tt in
-                        let hdy : d ≤ y.0 =
-                          linarith (over_field ℝ ⨾ yl ⨾ h4.1) (reify terms) found tt in
-                        let hpos : 𝟘 < 𝟙 / # 2 * x =
-                          linarith (over_field ℝ ⨾ x0) (reify terms) found tt in
-                        let hle : 𝟙 / # 2 * x ≤ y.0 =
-                          linarith (over_field ℝ ⨾ yl ⨾ h4.0) (reify terms) found tt in
-                        let hnb : - b ≤ 𝟘 = linarith (over_field ℝ ⨾ hb) (reify terms) found tt in
-                        let key : ∣ y.0 ∣ ^ (- b) ≤ (𝟙 / # 2) ^ (- b) * ∣ x ∣ ^ (- b) =
-                          rw (abs_of_pos hy0, abs_of_pos x0, ← Real.mul-rpow h12 (le_of_lt x0))
-                            (Real.rpow-le-rpow_of_nonpos hpos hle hnb) in
-                        let h5 : ‖ ⟦ f ⟧ y.0 ‖ ≤ c * ‖ ∣ y.0 ∣ ^ (- b) ‖ = hd y.0 hdy in
-                        le_trans
-                          (le_of_eq (
-                            ap (λ z. ‖ z ‖)
-                              (ContinuousMap.restrict_apply_mk f (Set.Icc (x + R) (x + S)) y.0
-                                y.1)))
-                          (le_trans h5 (
-                            rw (Real.norm_of_nonneg (Real.rpow_nonneg (abs_nonneg y.0) (- b)),
-                                mul_assoc c,
-                                Real.norm_of_nonneg (Real.rpow_nonneg (abs_nonneg x) (- b)))
-                              ((mul-le-mul_iff_right₀ hc'.0).1 key))))) ∣₁)) ∣₁)
-
-    pub norm-Icc-restrict-at_bot :
-        {f : ℝ →ᶜ E} {b : ℝ} (hb : 𝟘 < b) (hf : ⟦ f ⟧ =O⟨ at_bot ⟩ λ x. ∣ x ∣ ^ (- b)) (R S : ℝ)
-        → (λ (x : ℝ). ‖ ContinuousMap.restrict (Set.Icc (x + R) (x + S)) f ‖)
-          =O⟨ at_bot ⟩ λ x. ∣ x ∣ ^ (- b)
-    unfolding Set Set.Icc ◌∈ᵖ◌
-    norm-Icc-restrict-at_bot {f} {b} hb hf R S =
-        let g : ℝ →ᶜ ℝ = ContinuousMap.mk -◌ continuous-neg in
-        let F : ℝ →ᶜ E = ContinuousMap.comp f g in
-        let hF : (x : ℝ) → ⟦ F ⟧ x ≡ ⟦ f ⟧ (- x) = λ x.
-          ContinuousMap.comp_apply f g x
-          ∙ ap (λ z. ⟦ f ⟧ z) (fun_ext⁻ (ContinuousMap.coe-mk -◌ continuous-neg) x) in
-        let hF' : ⟦ F ⟧ ≡ ⟦ f ⟧ ∘ -◌ = fun_ext hF in
-        let ha : ((λ (x : ℝ). ∣ x ∣ ^ (- b)) ∘ -◌) ≡ (λ x. ∣ x ∣ ^ (- b)) =
-          fun_ext λ x. ap (λ y. y ^ (- b)) (abs-neg x) in
-        let h1 : ⟦ F ⟧ =O⟨ at_top ⟩ (λ x. ∣ x ∣ ^ (- b)) =
-          rw hF' (rw ha at (comp-Tendsto hf Tendsto.neg-at_top-at_bot)) in
-        let h2 = rw ha at (
-          comp-Tendsto (norm-Icc-restrict-at_top {f = F} hb h1 (- S) (- R))
-            Tendsto.neg-at_bot-at_top) in
-        let P : (x : ℝ)
-            → ‖ (‖ ContinuousMap.restrict (Set.Icc (x + R) (x + S)) f ‖) ‖
-              ≤ ‖ (‖ ContinuousMap.restrict (Set.Icc (- x + - S) (- x + - R)) F ‖) ‖ =
-          λ x.
-            rw (norm-norm (ContinuousMap.restrict (Set.Icc (x + R) (x + S)) f),
-                norm-norm (ContinuousMap.restrict (Set.Icc (- x + - S) (- x + - R)) F))
-              ((ContinuousMap.norm-le (ContinuousMap.restrict (Set.Icc (x + R) (x + S)) f)
-                  (norm_nonneg (ContinuousMap.restrict (Set.Icc (- x + - S) (- x + - R)) F))).1
-                λ y.
-                  let mem : El (- y.0 ∈ᵖ Set.Icc (- x + - S) (- x + - R)) =
-                    in_and (linarith (over_field ℝ ⨾ y.1 ⬝₁) (reify terms) found tt)
-                      (linarith (over_field ℝ ⨾ y.1 ⬝₀) (reify terms) found tt) in
-                  le_trans
-                    (le_of_eq (
-                      ap (λ z. ‖ z ‖)
-                        (ContinuousMap.restrict_apply_mk f (Set.Icc (x + R) (x + S)) y.0 y.1
-                          ∙ ap (λ z. ⟦ f ⟧ z) (sym (neg-neg y.0))
-                          ∙ sym (
-                              ContinuousMap.restrict_apply_mk F (Set.Icc (- x + - S) (- x + - R))
-                                (- y.0) mem
-                              ∙ hF (- y.0)))))
-                    (ContinuousMap.norm-coe-le-norm
-                      (ContinuousMap.restrict (Set.Icc (- x + - S) (- x + - R)) F) (- y.0, mem))) in
-        trans (of_le at_bot P) h2
-
-    pub norm-restrict-cocompact :
-        (f : ℝ →ᶜ E) {b : ℝ} (hb : 𝟘 < b) (hf : ⟦ f ⟧ =O⟨ cocompact ℝ ⟩ λ x. ∣ x ∣ ^ (- b))
-        (K : Compacts ℝ)
-        → (λ x. ‖ ContinuousMap.restrict ⟦ K ⟧ (ContinuousMap.comp f (ContinuousMap.add_right x)) ‖)
-          =O⟨ cocompact ℝ ⟩ λ x. ∣ x ∣ ^ (- b)
-    unfolding ContinuousMap.add_right ContinuousMap.restrict DFunLike.coe Set.Icc ◌∈ᵖ◌ ◌≤ᵖ◌
-    norm-restrict-cocompact f hb hf K =
-        obtain
-          (Bornology.IsBounded.subset-closed_ball (IsCompact.is_bounded (Compacts.is_compact K)) 𝟘)
-          λ r hr.
-            let e : (x : ℝ)
-                → ‖ (
-                    ‖ ContinuousMap.restrict ⟦ K ⟧
-                      (ContinuousMap.comp f (ContinuousMap.add_right x)) ‖) ‖
-                  ≤ ‖ (‖ ContinuousMap.restrict (Set.Icc (x + - r) (x + r)) f ‖) ‖ =
-              λ x.
-                let A =
-                  ContinuousMap.restrict ⟦ K ⟧ (ContinuousMap.comp f (ContinuousMap.add_right x)) in
-                let B = ContinuousMap.restrict (Set.Icc (x + - r) (x + r)) f in
-                le_trans {α = Real} (le_of_eq (norm-norm A)) (
-                  le_trans {α = Real}
-                    ((ContinuousMap.norm-le A (norm_nonneg B)).1 λ y.
-                      let m : El (𝟘 - r ≤ᵖ y.0 ∧ᵖ y.0 ≤ᵖ 𝟘 + r) =
-                        unfold Set.Unwrapᵖ in
-                        rw (Real.closed_ball-eq-Icc {x = 𝟘} {r = r}) at
-                          (Set.Subset.unfold hr y.0 y.1) in
-                      ContinuousMap.norm-coe-le-norm B (y.0 + x,
-                        unfold Set.Unwrapᵖ in
-                          in_and (linarith (over_field ℝ ⨾ m ⬝₀) (reify terms) found tt)
-                            (linarith (over_field ℝ ⨾ m ⬝₁) (reify terms) found tt)))
-                    (le_of_eq (sym (norm-norm B)))) in
-            let h = is_big_o-sup.0 (rw (cocompact-eq-at_bot-at_top {α = ℝ}) at hf) in
-            rw (cocompact-eq-at_bot-at_top {α = ℝ}) (
-              is_big_o-sup.1
-                (trans (of_le at_bot e) (norm-Icc-restrict-at_bot {f = f} hb h.0 (- r) r),
-                  trans (of_le at_top e) (norm-Icc-restrict-at_top {f = f} hb h.1 (- r) r)))
+    -- Riemann-Lebesgue lemma for functions on a finite-dimensional real vector space, formulated
+    -- via dual space.
+    pub integral-exp-smul-cocompact {κ} :
+        {V : Type κ} ⦃cV : Coded V⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ (f : V → E)
+        ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄ ⦃tagV : IsTopologicalAddGroup V⦄
+        ⦃t2V : T2Space V⦄ ⦃msV : MeasurableSpace V⦄ ⦃borelV : BorelSpace V⦄ ⦃modV : Module ℝ V⦄
+        ⦃csmV : ContinuousSMul ℝ V⦄ ⦃fdV : FiniteDimensional ℝ V⦄ (μ : Measure V)
+        ⦃ahmμ : Measure.IsAddHaarMeasure μ⦄
+        → Tendsto (λ w. ∫∂ μ λ v. ⟦ 𝐞 ⟧ (- ⟦ w ⟧ v) • f v) (cocompact (StrongDual ℝ V)) (𝓝 𝟘)
+    integral-exp-smul-cocompact {V} f μ =
+        let instance ms : MeasurableSpace (EuclideanSpace ℝ (Fin (finrank ℝ V))) = borel _ in
+        let instance bs : BorelSpace (EuclideanSpace ℝ (Fin (finrank ℝ V))) =
+          BorelSpace.mk (in_eq refl) in
+        let A = to_euclidean {E = V} in
+        let S = ContinuousLinearEquiv.symm A in
+        let M = Homeomorph.to_measurable_equiv (ContinuousLinearEquiv.to_homeomorph A) in
+        let C = Homeomorph.to_cocompact_map (ContinuousLinearEquiv.to_homeomorph (
+            ContinuousLinearEquiv.arrow_congr_sl (RingHom.id ℝ) (RingHom.id ℝ) A
+              (ContinuousLinearEquiv.refl ℝ ℝ))) in
+        let instance H : Measure.IsAddHaarMeasure (Measure.map ⟦ M ⟧ μ) =
+          unfold ContinuousLinearEquiv.to_homeomorph DFunLike.coe Homeomorph.to_measurable_equiv in
+          ContinuousLinearEquiv.is_add_haar_measure_map A μ in
+        let h : (x : V) → ⟦ S ⟧ (⟦ M ⟧ x) ≡ x =
+          unfold ContinuousLinearEquiv.to_homeomorph DFunLike.coe Homeomorph.to_measurable_equiv in
+          ContinuousLinearEquiv.symm_apply_apply A in
+        let k : (w : StrongDual ℝ V) (y : _) → ⟦ C.to_fun w ⟧ y ≡ ⟦ w ⟧ (⟦ S ⟧ y) = λ w y.
+          unfold ContinuousLinearEquiv.arrow_congr_sl ContinuousLinearEquiv.refl
+            ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearEquiv.to_homeomorph
+            ContinuousLinearMap.comp DFunLike.coe Homeomorph.to_cocompact_map LinearEquiv.refl in
+          refl in
+        subst (λ F. Tendsto F (cocompact (StrongDual ℝ V)) (𝓝 𝟘))
+          (fun_ext λ w.
+            integral-map-equiv M (λ v. ⟦ 𝐞 ⟧ (- ⟦ C.to_fun w ⟧ v) • f (⟦ S ⟧ v))
+            ∙ ap (integral μ) (
+                fun_ext λ x.
+                  ap (λ z. ⟦ 𝐞 ⟧ (- z) • f (⟦ S ⟧ (⟦ M ⟧ x))) (k w (⟦ M ⟧ x))
+                  ∙ ap (λ y. ⟦ 𝐞 ⟧ (- ⟦ w ⟧ y) • f y) (h x)))
+          (comp
+            (integral-exp-smul-cocompact_of_inner-product (λ v. f (⟦ S ⟧ v)) (Measure.map ⟦ M ⟧ μ))
+            (CocompactMap.cocompact-Tendsto' C))
 
 pub mod Real where
-  mod _ {f : ℝ → ℂ} (hc : Continuous f) {b : ℝ} (hb : 𝟙 < b)
-      (hf : f =O⟨ cocompact ℝ ⟩ λ x. ∣ x ∣ ^ (- b)) where
-    -- **Poisson's summation formula**, assuming that `f` decays as
-    -- `∣ x ∣ ^ (- b)` for some `𝟙 < b` and its Fourier transform is summable.
-    pub tsum-eq-tsum-fourier_of_rpow_decay_of_Summable :
-        (hFf : Summableᵘ λ (n : ℤ). 𝓕 f (ℤ↑ n)) (x : ℝ)
-        → ∑' (λ (n : ℤ). f (x + ℤ↑ n))
-          ≡ ∑' λ (n : ℤ). 𝓕 f (ℤ↑ n) * ⟦ fourier {T = 𝟙} n ⟧ (QuotientAddGroup.mk x)
-    unfolding DFunLike.coe
-    tsum-eq-tsum-fourier_of_rpow_decay_of_Summable hFf x =
-        let g : ℝ →ᶜ ℂ = record { to_fun = f; continuous_to_fun' = hc } in
-        tsum-eq-tsum-fourier
-          (λ K. Summable.of_IsBigO (Summable-abs-Int-rpow hb) (
-            IsBigO.comp-Tendsto
-              (IsBigO.norm-restrict-cocompact g
-                (lt_trans (zero-lt-one ⦃h = NeZero.char_zero_one⦄) hb) hf K)
-              Int.Tendsto-coe-cofinite))
-          hFf x
-
-    -- **Poisson's summation formula**, assuming that both `f` and its Fourier transform decay as
-    -- `∣ x ∣ ^ (- b)` for some `𝟙 < b`. (This is the one-dimensional case of Corollary VII.2.6 of
-    -- Stein and Weiss, *Introduction to Fourier analysis on Euclidean spaces*.)
-    pub tsum-eq-tsum-fourier_of_rpow_decay :
-        (hFf : 𝓕 f =O⟨ cocompact ℝ ⟩ λ x. ∣ x ∣ ^ (- b)) (x : ℝ)
-        → ∑' (λ (n : ℤ). f (x + ℤ↑ n))
-          ≡ ∑' λ (n : ℤ). 𝓕 f (ℤ↑ n) * ⟦ fourier {T = 𝟙} n ⟧ (QuotientAddGroup.mk x)
-    tsum-eq-tsum-fourier_of_rpow_decay hFf x =
-        tsum-eq-tsum-fourier_of_rpow_decay_of_Summable
-          (Summable.of_IsBigO (Summable-abs-Int-rpow hb)
-            (IsBigO.comp-Tendsto hFf Int.Tendsto-coe-cofinite))
-          x
-
-pub mod SchwartzMap where
-  -- **Poisson's summation formula** for Schwartz functions.
-  pub tsum-eq-tsum-fourier : (f : 𝓢 ℝ ℂ) (x : ℝ)
-      → ∑' (λ (n : ℤ). ⟦ f ⟧ (x + ℤ↑ n))
-        ≡ ∑' λ (n : ℤ). ⟦ 𝓕 f ⟧ (ℤ↑ n) * ⟦ fourier {T = 𝟙} n ⟧ (QuotientAddGroup.mk x)
-  unfolding DFunLike.coe fourier_transform_clm mk_clm mk_lm norm
-  tsum-eq-tsum-fourier f x =
-      let instance j = is_left_cancel_add_of_add_left_reflect_le {α = ℝ} in
-      Real.tsum-eq-tsum-fourier_of_rpow_decay (continuous f) (one-lt-two ⦃h = NeZero.char_zero_one⦄)
-        (IsBigO-cocompact-rpow f (- # 2))
-        (IsBigO-cocompact-rpow (FourierTransform-fourier f) (- # 2)) x
+  -- The Riemann-Lebesgue lemma, formulated in terms of `VectorFourier.fourier_integral` (with the
+  -- pairing in the definition of `fourier_integral` taken to be the canonical pairing between `V`
+  -- and its dual space).
+  pub zero_at_infty_vector_fourier_integral {ℓ κ} :
+      {E : Type ℓ} ⦃cE : Coded E⦄ {V : Type κ} ⦃cV : Coded V⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃nE : NormedSpace ℂ E⦄ (f : V → E) ⦃gV : AddCommGroup V⦄ ⦃tV : TopologicalSpace V⦄
+      ⦃tagV : IsTopologicalAddGroup V⦄ ⦃t2V : T2Space V⦄ ⦃msV : MeasurableSpace V⦄
+      ⦃borelV : BorelSpace V⦄ ⦃modV : Module ℝ V⦄ ⦃csmV : ContinuousSMul ℝ V⦄
+      ⦃fdV : FiniteDimensional ℝ V⦄ (μ : Measure V) ⦃ahmμ : Measure.IsAddHaarMeasure μ⦄
+      → Tendsto
+          (VectorFourier.fourier_integral 𝐞 μ (LinearMap.flip (top_dual_pairing ℝ V)) f)
+          (cocompact (StrongDual ℝ V))
+          (𝓝 𝟘)
+  unfolding ContinuousLinearMap.coe_lm DFunLike.coe LinearMap.flip LinearMap.mk₂'ₛₗ
+      VectorFourier.fourier_integral top_dual_pairing
+  zero_at_infty_vector_fourier_integral f μ = Tendsto.integral-exp-smul-cocompact f μ

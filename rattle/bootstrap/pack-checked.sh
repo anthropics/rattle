@@ -1,38 +1,45 @@
-#!/bin/bash
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
-
-# Checks the logic and the library with build/rattle, and packs the results as build/checked.tar.gz.
-# BAZEL_TEST replaces the command "bazel test".
-
-set -euo pipefail
-shopt -s nullglob
-cd "$(dirname "$0")/.."
-
-# Every step runs again, and nothing from an earlier build gets in.
-rm -f build/checked.tar.gz
-bazel clean
-
-crates=(library/*/BUILD.bazel)
-crates=("${crates[@]%/*}")
-${BAZEL_TEST:-bazel test --//bazel:rattle=//:bootstrapped} --disk_cache= --remote_cache= --define checked=record \
-  "${crates[@]/#///}" //tests/programs/cat:cat_test
-
-# An option of the user's could have left a step out.
-for crate in "${crates[@]}"; do
-  for step in contracts theorem typing; do
-    [ -d "bazel-bin/$crate/${crate#*/}.$step.record" ] || { echo "error: $crate had no $step step" >&2; exit 1; }
-  done
-done
-for record in bazel-bin/{bazel,library/*}/*.record; do
-  entries=("$record"/*)
-  ((${#entries[@]} == 1)) || { echo "error: $record has to hold one entry" >&2; exit 1; }
-done
-
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-mkdir "$work/checked"
-cp bazel-bin/{bazel,library/*}/*.record/*.tar "$work/checked"
-tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX,a-st -cf - -C "$work" checked |
-  gzip -n > build/checked.tar.gz
-sha256sum build/checked.tar.gz
+{
+  "name": "RattleMiniProof",
+  "mounts": {
+    "Rattle.assembler": "../../build/mounts/assembler",
+    "Rattle.assembler_theory": "../../build/mounts/assembler_theory",
+    "Rattle.base": "../../build/mounts/base",
+    "Rattle.limits": "../../build/mounts/limits",
+    "Rattle.link": "../../build/mounts/link",
+    "Rattle.linux": "../../build/mounts/linux",
+    "Rattle.object": "../../build/mounts/object",
+    "Rattle.runtime": "../../build/mounts/runtime",
+    "Rattle.runtime_theory": "../../build/mounts/runtime_theory",
+    "Rattle.x64_refinement": "../../build/mounts/x64_refinement",
+    "Rattle.x86_processor": "../../build/mounts/x86_processor",
+    "RattleBehavior": "../../compiler/backend/refinement/behavior",
+    "RattleDenotation": "../../logic/semantics/denotation",
+    "RattleFunction": "../../compiler/backend/refinement/function",
+    "RattleGuarantees": "../../logic/guarantees",
+    "RattleIeee": "../../logic/semantics/ieee",
+    "RattleInstances": "../../compiler/backend/refinement/instances",
+    "RattleIntegers": "../../logic/semantics/integers",
+    "RattleLanguage": "../../logic/semantics/language",
+    "RattleLemmas": "../../compiler/lemmas",
+    "RattleListing": "../../build/mounts/listing",
+    "RattleLinux": "../../logic/linux/calls",
+    "RattleLinuxInputs": "../../logic/linux/inputs",
+    "RattleLists": "../../compiler/base/lists",
+    "RattleMachine": "../../logic/semantics/machine",
+    "RattleMemory": "../../logic/semantics/memory",
+    "RattleMini": "../../bootstrap/backend",
+    "RattleSep": "../../logic/sep",
+    "RattleTables": "../../compiler/backend/abi/tables/model",
+    "RattleThreads": "../../compiler/backend/refinement/threads",
+    "RattleTrees": "../../logic/semantics/trees",
+    "X86": "../../compiler/backend/refinement/model/source/x86",
+    "X86User": "../../compiler/backend/refinement/model/source/x86-user",
+    "native": "../../antt/lib/native",
+    "std": "../../antt/lib"
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ]
+}

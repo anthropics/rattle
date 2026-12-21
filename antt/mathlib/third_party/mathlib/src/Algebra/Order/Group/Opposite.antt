@@ -1,239 +1,346 @@
--- Copyright (c) 2024 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies
+-- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro, Johannes Hölzl
 -- Modified by Anthropic, 2026-12-13
 --
--- # Order instances for `MulOpposite`/`AddOpposite`
---
--- This file transfers order instances and ordered monoid/group instances from `α` to `α ᵐᵒᵖ` and
--- `α ᵃᵒᵖ`.
+-- # Inverse and multiplication as order isomorphisms in ordered groups
 
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid,
-    CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_mul,
-    MulOne-to_one, MulOneClass-to_mul_one
-from mathlib.Algebra.Group.Opposite use
-    AddOpposite-add_comm_monoid, AddOpposite-comm_monoid, MulOpposite-add_comm_monoid,
-    MulOpposite-comm_monoid
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, CommSemigroup-to_comm_magma, add_comm, mul_comm
-from mathlib.Algebra.Opposites use
-    AddOpposite, AddOpposite-coded, MulOpposite, MulOpposite-coded, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedMonoid, IsOrderedMonoid-to_mul_left_mono, IsOrderedMonoid-to_mul_right_mono
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedMonoid
+from mathlib.Algebra.Group.Defs use
+    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_division_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_monoid, InvOneClass-to_inv, InvolutiveNeg-to_neg, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubtractionMonoid-to_involutive_neg
+from mathlib.Algebra.Group.Monoid use AddZero-to_add, Monoid-to_mul_one_class, MulOne-to_mul
+from mathlib.Algebra.Group.Units.Equiv use to_add_units, to_units
+use mathlib.Algebra.Group.Units.Equiv.AddUnits
+use mathlib.Algebra.Group.Units.Equiv.Units
+from mathlib.Algebra.Order.Group.Unbundled.Basic use
+    div-le-div_iff_left, div-le-div_iff_right, inv-le-inv_iff, neg-le-neg_iff, sub-le-sub_iff_left,
+    sub-le-sub_iff_right
 from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-le-add_left, add-le-add_right, mul-le-mul_left, mul-le-mul_right
-from mathlib.Instances.Parts.Algebra use add_monoids, orders
-use mathlib.Order.Basic.PartialOrder
-use mathlib.Order.Basic.Preorder
-from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder
+    add-le-add_iff_left, add-le-add_iff_right, mul-le-mul_iff_left, mul-le-mul_iff_right
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    AddGroup-add_left_reflect_le_of_add_left_mono, AddGroup-add_right_reflect_le_of_add_right_mono,
+    AddLeftMono, AddRightMono, Group-mul_left_reflect_le_of_mul_left_mono,
+    Group-mul_right_reflect_le_of_mul_right_mono, MulLeftMono, MulRightMono
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Instances.Parts.Algebra use fields
+use mathlib.Logic.Equiv.Basic.Involutive
+from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
+from mathlib.Order.Hom.Basic use ◌≃o◌
+from mathlib.Order.OrderDual use OrderDual, OrderDual-coded, OrderDual-has_le, ◌ᵒᵈ
+use mathlib.Order.OrderDual.OrderDual
+from mathlib.Order.RelIso.Basic use RelIso-fun_like-coe
+use mathlib.Order.RelIso.Basic.RelIso
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, dec, in_all₄, Π_encodes, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌↔◌, ◌≤ᵖ◌, ◌≤◌
-use std.Logic.Iff
-pub mod AddOpposite where
-  pub from mathlib.Algebra.Opposites.AddOpposite use unop-Injective
-  unfoldable pub from mathlib.Algebra.Opposites.AddOpposite use op, unop
-pub mod MulOpposite where
-  pub from mathlib.Algebra.Opposites.MulOpposite use op, unop, unop-Injective
+    Coded, Le, fun_ext, propext, refl, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌⁻¹, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+mod Equiv where
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Basic.Equiv use inv, neg
+  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Equiv use
+      add_left, add_right, div_left, div_right, mul_left, mul_right, sub_left, sub_right
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+pub mod OrderIso where
+  pub from mathlib.Order.Hom.Basic.OrderIso use ext, le_symm_apply, symm_apply_le
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
 
-pub mod MulOpposite where
-  instance abbrev pub preorder {ℓ} : {α : Type ℓ} ⦃oα : Preorder α⦄ → Preorder (α ᵐᵒᵖ)
-  preorder = Preorder.lift unop
-
-pub from MulOpposite use preorder as MulOpposite-preorder
-
-pub mod AddOpposite where
-  instance abbrev pub preorder {ℓ} : {α : Type ℓ} ⦃oα : Preorder α⦄ → Preorder (α ᵃᵒᵖ)
-  preorder = Preorder.lift unop
-
-pub from AddOpposite use preorder as AddOpposite-preorder
-
-pub mod MulOpposite where
-  pub unop-le-unop {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α ᵐᵒᵖ} → unop a ≤ unop b ↔ a ≤ b
-  unfolding MulOpposite ◌≤ᵖ◌
-  unop-le-unop = Iff.rfl
-
-pub mod AddOpposite where
-  pub unop-le-unop {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α ᵃᵒᵖ} → unop a ≤ unop b ↔ a ≤ b
-  unfolding AddOpposite unop ◌≤ᵖ◌
-  unop-le-unop = Iff.rfl
-
-pub mod MulOpposite where
-  pub op-le-op {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {a b : α} → op a ≤ op b ↔ a ≤ b
-  unfolding MulOpposite ◌≤ᵖ◌
-  op-le-op = Iff.rfl
-
-pub mod AddOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub op-le-op : ⦃oα : Preorder α⦄ {a b : α} → op a ≤ op b ↔ a ≤ b
-    unfolding AddOpposite op unop ◌≤ᵖ◌
-    op-le-op = Iff.rfl
-
-    instance abbrev pub partial_order : ⦃oα : PartialOrder α⦄ → PartialOrder (α ᵃᵒᵖ)
-    partial_order = record {
-      to_preorder = preorder;
-      le_antisymm' = (PartialOrder.lift unop unop-Injective).le_antisymm';
+pub mod OrderIso where
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ where
+    -- `λ x. x ⁻¹` as an order-reversing equivalence.
+    unfoldable pub inv :
+        ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ → α ≃o (α ᵒᵈ)
+    inv ⦃leα⦄ = record {
+      to_equiv = Equiv.trans (Equiv.inv α) OrderDual.to_dual;
+      map_rel_iff'' =
+          unfold DFunLike.coe Equiv.inv Equiv.refl Equiv.trans Involutive.to_perm OrderDual.to_dual
+            ◌≤ᵖ◌ in
+          λ x x'. inv-le-inv_iff ⦃leα = leα⦄;
     }
 
-pub from AddOpposite use partial_order as AddOpposite-partial_order
-
-pub mod MulOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    instance abbrev pub partial_order : ⦃oα : PartialOrder α⦄ → PartialOrder (α ᵐᵒᵖ)
-    partial_order = record {
-      to_preorder = preorder;
-      le_antisymm' = (PartialOrder.lift unop unop-Injective).le_antisymm';
+    -- `λ x. - x` as an order-reversing equivalence.
+    unfoldable pub neg :
+        ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ → α ≃o (α ᵒᵈ)
+    neg ⦃leα⦄ = record {
+      to_equiv = Equiv.trans (Equiv.neg α) OrderDual.to_dual;
+      map_rel_iff'' =
+          unfold DFunLike.coe Equiv.neg Equiv.refl Equiv.trans Involutive.to_perm OrderDual.to_dual
+            ◌≤ᵖ◌ in
+          λ x x'. neg-le-neg_iff ⦃leα = leα⦄;
     }
 
-    instance pub is_ordered_monoid :
-        ⦃mα : CommMonoid α⦄ ⦃oα : PartialOrder α⦄ ⦃omα : IsOrderedMonoid α⦄
-        → IsOrderedMonoid (α ᵐᵒᵖ)
-    unfolding MulOpposite
-    is_ordered_monoid =
-        IsOrderedMonoid.mk l λ a b hab c. rw (mul_comm c a, mul_comm c b) (l a b hab c)
-      where
-        l : (a b : α ᵐᵒᵖ) → a ≤ b → (c : α ᵐᵒᵖ) → a * c ≤ b * c
-        l a b hab c = unop-le-unop.0 (mul-le-mul_right (unop-le-unop.1 hab) (unop c))
+    mod _ ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ where
+      pub inv_apply : (a : α) → ⟦ inv ⟧ a ≡ OrderDual.to_dual· (a ⁻¹)
+      unfolding DFunLike.coe Equiv.inv Equiv.refl Equiv.trans Involutive.to_perm OrderDual.to_dual
+          inv
+      inv_apply a = refl
 
-pub from MulOpposite use
-    partial_order as MulOpposite-partial_order, is_ordered_monoid as MulOpposite-is_ordered_monoid
+      pub inv_symm_apply : (a : α ᵒᵈ) → ⟦ RelIso.symm inv ⟧ a ≡ (OrderDual.of_dual· a) ⁻¹
+      unfolding DFunLike.coe Equiv.inv Equiv.refl Equiv.trans Involutive.to_perm OrderDual.of_dual
+          OrderDual.to_dual inv RelIso.symm
+      inv_symm_apply a = refl
 
-pub mod AddOpposite where
-  instance pub is_ordered_add_monoid {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄
-      ⦃oamα : IsOrderedAddMonoid α⦄
-      → IsOrderedAddMonoid (α ᵃᵒᵖ)
-  unfolding op unop
-  is_ordered_add_monoid {α} = IsOrderedAddMonoid.mk l r
-    where
-      l : (a b : α ᵃᵒᵖ) → a ≤ b → (c : α ᵃᵒᵖ) → a + c ≤ b + c
-      l a b h c = unop-le-unop.0 (add-le-add_right (unop-le-unop.1 h) (unop c))
+    mod _ ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ where
+      pub neg_apply : (a : α) → ⟦ neg ⟧ a ≡ OrderDual.to_dual· (- a)
+      unfolding DFunLike.coe Equiv.neg Equiv.refl Equiv.trans Involutive.to_perm OrderDual.to_dual
+          neg
+      neg_apply a = refl
 
-      r : (a b : α ᵃᵒᵖ) → a ≤ b → (c : α ᵃᵒᵖ) → c + a ≤ c + b
-      r a b h c =
-          unop-le-unop.0 (
-            rw (add_comm (unop a), add_comm (unop b))
-              (add-le-add_right (unop-le-unop.1 h) (unop c)))
+      pub neg_symm_apply : (a : α ᵒᵈ) → ⟦ RelIso.symm neg ⟧ a ≡ - OrderDual.of_dual· a
+      unfolding DFunLike.coe Equiv.neg Equiv.refl Equiv.trans Involutive.to_perm OrderDual.of_dual
+          OrderDual.to_dual neg RelIso.symm
+      neg_symm_apply a = refl
 
-pub from AddOpposite use is_ordered_add_monoid as AddOpposite-is_ordered_add_monoid
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ {a b : α} where
+    pub inv-le' : a ⁻¹ ≤ b ↔ b ⁻¹ ≤ a
+    unfolding DFunLike.coe Equiv.inv Equiv.refl Equiv.trans Involutive.to_perm OrderDual
+        OrderDual.to_dual OrderIso.inv OrderIso.symm RelIso.symm ◌≤ᵖ◌
+    inv-le' =
+        OrderIso.symm_apply_le ⦃leα = leα⦄ ⦃leβ = OrderDual.has_le α ⦃h = leα⦄⦄
+          (OrderIso.inv α ⦃leα = leα⦄)
 
-pub mod MulOpposite where
-  pub unop-le-one {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : PartialOrder α⦄ {a : α ᵐᵒᵖ}
-      → unop a ≤ 𝟙 ↔ a ≤ 𝟙
-  unfolding MulOpposite ◌≤ᵖ◌
-  unop-le-one = Iff.rfl
+    pub inv-le'ᵖ : a ⁻¹ ≤ᵖ b ≡ b ⁻¹ ≤ᵖ a
+    inv-le'ᵖ = propext inv-le'
 
-pub mod AddOpposite where
-  pub unop_nonpos {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ {a : α ᵃᵒᵖ}
-      → unop a ≤ 𝟘 ↔ a ≤ 𝟘
-  unfolding AddOpposite op unop ◌≤ᵖ◌
-  unop_nonpos = Iff.rfl
+  mod _ ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄
+      {a b : α} where
+    pub neg-le : - a ≤ b ↔ - b ≤ a
+    unfolding DFunLike.coe Equiv.neg Equiv.refl Equiv.trans Involutive.to_perm OrderDual
+        OrderDual.to_dual OrderIso.neg OrderIso.symm RelIso.symm ◌≤ᵖ◌
+    neg-le =
+        OrderIso.symm_apply_le ⦃leα = leα⦄ ⦃leβ = OrderDual.has_le α ⦃h = leα⦄⦄
+          (OrderIso.neg α ⦃leα = leα⦄)
 
-pub mod MulOpposite where
-  pub one-le-unop {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : PartialOrder α⦄ {a : α ᵐᵒᵖ}
-      → 𝟙 ≤ unop a ↔ 𝟙 ≤ a
-  unfolding MulOpposite ◌≤ᵖ◌
-  one-le-unop = Iff.rfl
+    pub neg-leᵖ : - a ≤ᵖ b ≡ - b ≤ᵖ a
+    neg-leᵖ = propext neg-le
 
-pub mod AddOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ where
-    pub nonneg_unop : {a : α ᵃᵒᵖ} → 𝟘 ≤ unop a ↔ 𝟘 ≤ a
-    unfolding AddOpposite op unop ◌≤ᵖ◌
-    nonneg_unop = Iff.rfl
+  pub inv-le_of_inv-le' :
+      ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ {a b : α}
+      → a ⁻¹ ≤ b
+      → b ⁻¹ ≤ a
+  inv-le_of_inv-le' h = grind inv-le'
 
-    pub op_nonpos : {a : α} → op a ≤ 𝟘 ↔ a ≤ 𝟘
-    unfolding AddOpposite op unop ◌≤ᵖ◌
-    op_nonpos = Iff.rfl
+  mod _ ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄
+      {a b : α} where
+    pub neg-le_of_neg-le : - a ≤ b → - b ≤ a
+    neg-le_of_neg-le h = grind neg-le
 
-pub mod MulOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : PartialOrder α⦄ {a : α} where
-    pub op-le-one : op a ≤ 𝟙 ↔ a ≤ 𝟙
-    unfolding MulOpposite ◌≤ᵖ◌
-    op-le-one = Iff.rfl
+    pub le-neg : a ≤ - b ↔ b ≤ - a
+    unfolding DFunLike.coe Equiv.neg Equiv.refl Equiv.trans Involutive.to_perm OrderDual
+        OrderDual.to_dual OrderIso.neg OrderIso.symm RelIso.symm ◌≤ᵖ◌
+    le-neg =
+        OrderIso.le_symm_apply ⦃leα = leα⦄ ⦃leβ = OrderDual.has_le α ⦃h = leα⦄⦄
+          (OrderIso.neg α ⦃leα = leα⦄)
 
-    pub one-le-op : 𝟙 ≤ op a ↔ 𝟙 ≤ a
-    unfolding MulOpposite ◌≤ᵖ◌
-    one-le-op = Iff.rfl
+    pub le-negᵖ : a ≤ᵖ - b ≡ b ≤ᵖ - a
+    le-negᵖ = propext le-neg
 
-pub mod AddOpposite where
-  pub nonneg_op {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ {a : α}
-      → 𝟘 ≤ op a ↔ 𝟘 ≤ a
-  unfolding AddOpposite op unop ◌≤ᵖ◌
-  nonneg_op = Iff.rfl
+  mod _ ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ where
+    pub le-inv' : {a b : α} → a ≤ b ⁻¹ ↔ b ≤ a ⁻¹
+    unfolding DFunLike.coe Equiv.inv Equiv.refl Equiv.trans Involutive.to_perm OrderDual
+        OrderDual.to_dual OrderIso.inv OrderIso.symm RelIso.symm ◌≤ᵖ◌
+    le-inv' =
+        OrderIso.le_symm_apply ⦃leα = leα⦄ ⦃leβ = OrderDual.has_le α ⦃h = leα⦄⦄
+          (OrderIso.inv α ⦃leα = leα⦄)
 
-pub mod MulOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ ⦃oα : PartialOrder α⦄ where
-    instance pub is_ordered_add_monoid : ⦃oamα : IsOrderedAddMonoid α⦄ → IsOrderedAddMonoid (α ᵐᵒᵖ)
-    unfolding MulOpposite
-    is_ordered_add_monoid = IsOrderedAddMonoid.mk f g
-      where
-        f : (a b : α ᵐᵒᵖ) → a ≤ b → (c : α ᵐᵒᵖ) → a + c ≤ b + c
-        f a b h c = unop-le-unop.0 (add-le-add_left (unop-le-unop.1 h) (unop c))
+    pub le-inv'ᵖ : {a b : α} → a ≤ᵖ b ⁻¹ ≡ b ≤ᵖ a ⁻¹
+    le-inv'ᵖ = propext le-inv'
 
-        g : (a b : α ᵐᵒᵖ) → a ≤ b → (c : α ᵐᵒᵖ) → c + a ≤ c + b
-        g a b h c = rw (add_comm c a, add_comm c b) (f a b h c)
+    pub le-inv_of_le-inv : {a b : α} → a ≤ b ⁻¹ → b ≤ a ⁻¹
+    le-inv_of_le-inv h = grind le-inv'
 
-    pub unop_nonpos : {a : α ᵐᵒᵖ} → unop a ≤ 𝟘 ↔ a ≤ 𝟘
-    unfolding MulOpposite ◌≤ᵖ◌
-    unop_nonpos = Iff.rfl
+  pub le-neg_of_le-neg :
+      ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄ ⦃armα : AddRightMono α⦄ {a b : α}
+      → a ≤ - b
+      → b ≤ - a
+  le-neg_of_le-neg h = grind le-neg
 
-    pub unop_nonneg : {a : α ᵐᵒᵖ} → 𝟘 ≤ unop a ↔ 𝟘 ≤ a
-    unfolding MulOpposite ◌≤ᵖ◌
-    unop_nonneg = Iff.rfl
+pub mod OrderIso where
+  -- `λ x. a / x` as an order-reversing equivalence.
+  unfoldable pub div_left {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄
+      ⦃mrmα : MulRightMono α⦄
+      → α
+      → α ≃o (α ᵒᵈ)
+  div_left ⦃leα⦄ a = record {
+    to_equiv = Equiv.trans (Equiv.div_left a) OrderDual.to_dual;
+    map_rel_iff'' =
+        unfold DFunLike.coe Equiv.div_left Equiv.refl Equiv.trans OrderDual.to_dual ◌≤ᵖ◌ in
+        λ x x'. div-le-div_iff_left ⦃leα = leα⦄ a;
+  }
 
-    pub op_nonpos : {a : α} → op a ≤ 𝟘 ↔ a ≤ 𝟘
-    unfolding MulOpposite ◌≤ᵖ◌
-    op_nonpos = Iff.rfl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄
+      ⦃armα : AddRightMono α⦄ where
+    -- `λ x. a - x` as an order-reversing equivalence.
+    unfoldable pub sub_left : α → α ≃o (α ᵒᵈ)
+    sub_left a = record {
+      to_equiv = Equiv.trans (Equiv.sub_left a) OrderDual.to_dual;
+      map_rel_iff'' =
+          unfold DFunLike.coe Equiv.refl Equiv.sub_left Equiv.trans OrderDual.to_dual ◌≤ᵖ◌ in
+          λ x x'. sub-le-sub_iff_left ⦃leα = leα⦄ a;
+    }
 
-    pub op_nonneg : {a : α} → 𝟘 ≤ op a ↔ 𝟘 ≤ a
-    unfolding MulOpposite ◌≤ᵖ◌
-    op_nonneg = Iff.rfl
+    pub sub_left_symm_apply :
+        (a : α) (b : α ᵒᵈ) → ⟦ RelIso.symm (sub_left a) ⟧ b ≡ - OrderDual.of_dual· b + a
+    unfolding DFunLike.coe Equiv.refl Equiv.sub_left Equiv.trans OrderDual.of_dual OrderDual.to_dual
+        sub_left RelIso.symm
+    sub_left_symm_apply a b = refl
 
-pub from MulOpposite use is_ordered_add_monoid as MulOpposite-is_ordered_add_monoid
+    pub sub_left_apply : (a b : α) → ⟦ sub_left a ⟧ b ≡ OrderDual.to_dual· (a - b)
+    unfolding DFunLike.coe Equiv.refl Equiv.sub_left Equiv.trans OrderDual.to_dual sub_left
+    sub_left_apply a b = refl
 
-pub mod AddOpposite where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ ⦃oα : PartialOrder α⦄ where
-    instance pub is_ordered_monoid : ⦃omα : IsOrderedMonoid α⦄ → IsOrderedMonoid (α ᵃᵒᵖ)
-    unfolding op unop
-    is_ordered_monoid =
-        IsOrderedMonoid.mk
-          (dec (in_all₄ λ a b h c. unop-le-unop.0 (mul-le-mul_left (unop-le-unop.1 h) (unop c))))
-          (dec (
-            in_all₄ λ a b h c.
-              rw (mul_comm c a, mul_comm c b)
-                (unop-le-unop.0 (mul-le-mul_left (unop-le-unop.1 h) (unop c)))))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    pub div_left_apply :
+        ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (a b : α)
+        → ⟦ div_left a ⟧ b ≡ OrderDual.to_dual· (a / b)
+    unfolding DFunLike.coe Equiv.div_left Equiv.refl Equiv.trans OrderDual.to_dual div_left
+    div_left_apply a b = refl
 
-    pub unop-le-one : {a : α ᵃᵒᵖ} → unop a ≤ 𝟙 ↔ a ≤ 𝟙
-    unfolding AddOpposite op unop ◌≤ᵖ◌
-    unop-le-one = Iff.rfl
+    pub div_left_symm_apply :
+        ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ ⦃mrmα : MulRightMono α⦄ (a : α)
+        (b : α ᵒᵈ)
+        → ⟦ RelIso.symm (div_left a) ⟧ b ≡ (OrderDual.of_dual· b) ⁻¹ * a
+    unfolding DFunLike.coe Equiv.div_left Equiv.refl Equiv.trans OrderDual.of_dual OrderDual.to_dual
+        div_left RelIso.symm
+    div_left_symm_apply a b = refl
 
-    pub one-le-unop : {a : α ᵃᵒᵖ} → 𝟙 ≤ unop a ↔ 𝟙 ≤ a
-    unfolding AddOpposite op unop ◌≤ᵖ◌
-    one-le-unop = Iff.rfl
+    -- `Equiv.mul_right` as an `OrderIso`. See also `OrderEmbedding.mul_right`.
+    unfoldable pub mul_right : ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mrmα : MulRightMono α⦄ → α → α ≃o α
+    mul_right a = record {
+      to_equiv = Equiv.mul_right a;
+      map_rel_iff'' =
+          unfold DFunLike.coe Equiv.mul_right Units.mul_right to_units in
+          λ _ _. mul-le-mul_iff_right a;
+    }
 
-    pub op-le-one : {a : α} → op a ≤ 𝟙 ↔ a ≤ 𝟙
-    unfolding AddOpposite op unop ◌≤ᵖ◌
-    op-le-one = Iff.rfl
+    -- `Equiv.add_right` as an `OrderIso`. See also `OrderEmbedding.add_right`.
+    unfoldable pub add_right : ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃armα : AddRightMono α⦄ → α → α ≃o α
+    add_right a = record {
+      to_equiv = Equiv.add_right a;
+      map_rel_iff'' =
+          unfold AddUnits.add_right DFunLike.coe Equiv.add_right to_add_units in
+          λ _ _. add-le-add_iff_right a;
+    }
 
-    pub one-le-op : {a : α} → 𝟙 ≤ op a ↔ 𝟙 ≤ a
-    unfolding AddOpposite op unop ◌≤ᵖ◌
-    one-le-op = Iff.rfl
+    pub add_right_apply :
+        ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃armα : AddRightMono α⦄ (a x : α) → ⟦ add_right a ⟧ x ≡ x + a
+    unfolding AddUnits.add_right DFunLike.coe Equiv.add_right add_right to_add_units
+    add_right_apply a x = refl
 
-pub from AddOpposite use is_ordered_monoid as AddOpposite-is_ordered_monoid
+    pub mul_right_apply :
+        ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mrmα : MulRightMono α⦄ (a x : α) → ⟦ mul_right a ⟧ x ≡ x * a
+    unfolding DFunLike.coe Equiv.mul_right mul_right Units.mul_right to_units
+    mul_right_apply a x = refl
+
+    pub add_right-to_equiv : ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃armα : AddRightMono α⦄ (a : α)
+        → (add_right a).to_equiv ≡ Equiv.add_right a
+    unfolding Equiv.add_right add_right
+    add_right-to_equiv a = refl
+
+    pub mul_right-to_equiv : ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mrmα : MulRightMono α⦄ (a : α)
+        → (mul_right a).to_equiv ≡ Equiv.mul_right a
+    unfolding Equiv.mul_right mul_right
+    mul_right-to_equiv a = refl
+
+    pub add_right_symm : ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃armα : AddRightMono α⦄ (a : α)
+        → symm (add_right a) ≡ add_right (- a)
+    unfolding AddUnits.add_right DFunLike.coe Equiv.add_right add_right symm RelIso.symm
+        to_add_units
+    add_right_symm a = ext (fun_ext λ x. refl)
+
+    pub mul_right_symm : ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mrmα : MulRightMono α⦄ (a : α)
+        → symm (mul_right a) ≡ mul_right (a ⁻¹)
+    unfolding DFunLike.coe Equiv.mul_right mul_right symm RelIso.symm Units.mul_right to_units
+    mul_right_symm a = ext (fun_ext λ x. refl)
+
+    -- `λ x. x / a` as an order isomorphism.
+    unfoldable pub div_right : ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mrmα : MulRightMono α⦄ → α → α ≃o α
+    div_right a = record {
+      to_equiv = Equiv.div_right a;
+      map_rel_iff'' = unfold DFunLike.coe Equiv.div_right in λ _ _. div-le-div_iff_right a;
+    }
+
+    -- `λ x. x - a` as an order isomorphism.
+    unfoldable pub sub_right : ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃armα : AddRightMono α⦄ → α → α ≃o α
+    sub_right a = record {
+      to_equiv = Equiv.sub_right a;
+      map_rel_iff'' = unfold DFunLike.coe Equiv.sub_right in λ _ _. sub-le-sub_iff_right a;
+    }
+
+    pub div_right_symm_apply : ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mrmα : MulRightMono α⦄ (a b : α)
+        → ⟦ RelIso.symm (div_right a) ⟧ b ≡ b * a
+    unfolding DFunLike.coe Equiv.div_right div_right RelIso.symm
+    div_right_symm_apply a b = refl
+
+    pub sub_right_apply :
+        ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃armα : AddRightMono α⦄ (a b : α) → ⟦ sub_right a ⟧ b ≡ b - a
+    unfolding DFunLike.coe Equiv.sub_right sub_right
+    sub_right_apply a b = refl
+
+    pub div_right_apply :
+        ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mrmα : MulRightMono α⦄ (a b : α) → ⟦ div_right a ⟧ b ≡ b / a
+    unfolding DFunLike.coe Equiv.div_right div_right
+    div_right_apply a b = refl
+
+    pub sub_right_symm_apply : ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃armα : AddRightMono α⦄ (a b : α)
+        → ⟦ RelIso.symm (sub_right a) ⟧ b ≡ b + a
+    unfolding DFunLike.coe Equiv.sub_right sub_right RelIso.symm
+    sub_right_symm_apply a b = refl
+
+    -- `Equiv.mul_left` as an `OrderIso`. See also `OrderEmbedding.mul_left`.
+    unfoldable pub mul_left : ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ → α → α ≃o α
+    mul_left a = record {
+      to_equiv = Equiv.mul_left a;
+      map_rel_iff'' =
+          unfold DFunLike.coe Equiv.mul_left Units.mul_left to_units in
+          λ _ _. mul-le-mul_iff_left a;
+    }
+
+    -- `Equiv.add_left` as an `OrderIso`. See also `OrderEmbedding.add_left`.
+    unfoldable pub add_left : ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄ → α → α ≃o α
+    add_left a = record {
+      to_equiv = Equiv.add_left a;
+      map_rel_iff'' =
+          unfold AddUnits.add_left DFunLike.coe Equiv.add_left to_add_units in
+          λ _ _. add-le-add_iff_left a;
+    }
+
+    pub add_left-to_equiv : ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄ (a : α)
+        → (add_left a).to_equiv ≡ Equiv.add_left a
+    unfolding Equiv.add_left add_left
+    add_left-to_equiv a = refl
+
+    pub mul_left-to_equiv : ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ (a : α)
+        → (mul_left a).to_equiv ≡ Equiv.mul_left a
+    unfolding Equiv.mul_left mul_left
+    mul_left-to_equiv a = refl
+
+    pub add_left_apply :
+        ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄ (a x : α) → ⟦ add_left a ⟧ x ≡ a + x
+    unfolding AddUnits.add_left DFunLike.coe Equiv.add_left add_left to_add_units
+    add_left_apply a x = refl
+
+    pub mul_left_apply :
+        ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ (a x : α) → ⟦ mul_left a ⟧ x ≡ a * x
+    unfolding DFunLike.coe Equiv.mul_left mul_left Units.mul_left to_units
+    mul_left_apply a x = refl
+
+    pub add_left_symm : ⦃gα : AddGroup α⦄ ⦃leα : Le α⦄ ⦃almα : AddLeftMono α⦄ (a : α)
+        → symm (add_left a) ≡ add_left (- a)
+    unfolding AddUnits.add_left DFunLike.coe Equiv.add_left add_left symm RelIso.symm to_add_units
+    add_left_symm a = ext (fun_ext λ x. refl)
+
+    pub mul_left_symm : ⦃gα : Group α⦄ ⦃leα : Le α⦄ ⦃mlmα : MulLeftMono α⦄ (a : α)
+        → symm (mul_left a) ≡ mul_left (a ⁻¹)
+    unfolding DFunLike.coe Equiv.mul_left mul_left symm RelIso.symm Units.mul_left to_units
+    mul_left_symm a = ext (fun_ext λ x. refl)
 
 -- ── rulesets
-pub ruleset simps = (MulOpposite.op-le-op, MulOpposite.unop-le-one, MulOpposite.one-le-unop,
-    MulOpposite.unop-le-unop, AddOpposite.nonneg_unop, AddOpposite.unop_nonpos,
-    MulOpposite.op_nonneg, AddOpposite.one-le-op, MulOpposite.unop_nonpos, MulOpposite.op_nonpos,
-    AddOpposite.op-le-one, AddOpposite.unop-le-unop, AddOpposite.one-le-unop, AddOpposite.op-le-op,
-    AddOpposite.unop-le-one, MulOpposite.one-le-op, MulOpposite.unop_nonneg, AddOpposite.nonneg_op,
-    AddOpposite.op_nonpos, MulOpposite.op-le-one)
+pub ruleset simps = (OrderIso.add_right_apply, OrderIso.mul_right_apply, OrderIso.inv_apply,
+    OrderIso.add_right-to_equiv, OrderIso.add_left-to_equiv, OrderIso.mul_left-to_equiv,
+    OrderIso.div_right_symm_apply, OrderIso.sub_left_symm_apply, OrderIso.sub_right_apply,
+    OrderIso.inv_symm_apply, OrderIso.add_right_symm, OrderIso.add_left_symm,
+    OrderIso.add_left_apply, OrderIso.mul_left_apply, OrderIso.neg_apply,
+    OrderIso.mul_right-to_equiv, OrderIso.neg_symm_apply, OrderIso.div_right_apply,
+    OrderIso.sub_right_symm_apply, OrderIso.mul_right_symm, OrderIso.mul_left_symm,
+    OrderIso.sub_left_apply, OrderIso.div_left_apply, OrderIso.div_left_symm_apply)

@@ -1,26 +1,32 @@
-"": None None None
-  None None ""
-"/": None None None
-  Some(RootDir) None ""
-"//a/": Some("/") Some("a") None
-  Some(RootDir) Some(Normal("a")) ""
-"./.b": Some(".") Some(".b") None
-  Some(CurDir) Some(Normal(".b")) ""
-"a/./b.c.d/.": Some("a") Some("b.c") Some("d")
-  Some(Normal("a")) Some(Normal("b.c.d")) ""
-"a/..": Some("a") None None
-  Some(Normal("a")) Some(ParentDir) ""
-/usr/lib/a.tar.xz "/usr/lib/b.c"
-Ok("lib/a.tar.xz") Err(StripPrefixError(()))
-true false "/etc"
-["/usr/lib/a.tar.xz", "/usr/lib", "/usr", "/"]
-Some("xz")
-"a/c"
-{"/z": 2, "./a": 3, "..": 2, "a/b": 6, "a-b": 3} Some(6)
-5 true
-true true
-true false
-"a\xFF\"b" None a�"b
-Ok("a.txt")
-Ok("a\n\x01") Err(NulError(1, [97, 0, 98]))
-Ok("a") Err(InteriorNul { position: 1 })
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+
+fn main() {
+    let one: Rc<Path> = Rc::from(Path::new("a//b.txt"));
+    let same: Rc<Path> = PathBuf::from("a/b.txt").into();
+    let copy = one.clone();
+    println!("{one:?} {:?} {}", one.file_stem(), one == same);
+    println!("{} {} {}", Rc::strong_count(&one), Rc::ptr_eq(&one, &copy), Rc::ptr_eq(&one, &same));
+
+    let boxed: Box<Path> = Path::new("/c").into();
+    let sent: Arc<Path> = boxed.into();
+    let other = Arc::clone(&sent);
+    let joined = std::thread::spawn(move || other.join("d")).join().unwrap();
+    println!("{joined:?} {}", sent < Arc::from(joined.as_path()));
+
+    let hashed = HashMap::from([(one, 1), (same, 2)]);
+    let sorted = BTreeMap::from([(sent, 3)]);
+    println!("{:?} {:?}", hashed.get(Path::new("a/./b.txt")), sorted.get(Path::new("/c/")));
+
+    let squares: Rc<[u32]> = (1..4).map(|x| x * x).collect();
+    let words: Arc<[String]> = "e f".split(' ').map(String::from).collect();
+    let none: Rc<[u8]> = std::iter::empty().collect();
+    println!("{squares:?} {words:?} {none:?}");
+}

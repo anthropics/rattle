@@ -1,120 +1,151 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which registers are live after the current instruction. A block is walked backwards from its
-//! live-out set.
+//! An `Or` of the look-ups in the two halves of a table, which one instruction does.
 
-ghost { from Rattle.mid.specs.TheConstants use REGS };
-ghost { from Rattle.mid_flow.specs.Sets use LiveSized, NumberIn, RowIn };
+ghost { from Rattle.select_base.specs.Joints use SidesOk };
 ghost {
-  from Rattle.select_base.specs.Views use
-    Did, Kept, Marked, Ready as Ready_, RegOk, TablesSeen, TablesSized, live_in, live_of, mid_block,
-    needed, noted_in, tables, written_of
+  from Rattle.select_base.specs.Lookups use Exact, Found as Finds, Halved, LineFor, MadeBy, Standing
 };
-ghost { from RattleLemmas.Tests use Passes as T, is_one_of as has_key };
+ghost { from Rattle.select_base.specs.Views use OperandOk, Ready as Ready_, point_of };
 
 use crate::chip::Chip;
-use crate::cx::{CxOf, Seen, Tables};
-use ids::Label;
-use mid::Reg;
-use mid_func::regs;
+use crate::cx::CxOf;
+use crate::defs;
+use crate::defs::Found;
+use crate::joints::Sides;
+use machine::Width;
+use mid::{BinOp, Inst, LaneOp, Operand};
+use mid_func::{lanes, operand};
 
-pub fn is_live(s: &Tables, current: Label, r: Reg) -> bool
-    requires {
-        TablesSized s.now
-        × (r.id < REGS)
-        × LiveSized s.now.flow
-        × RowIn s.now.flow s.now.graph current.id
-        × NumberIn s.now.flow s.now.graph r.id
-    }
-    ensures { result ≡ live_in s.now current.id r.id }
-{
-    if let Seen::In { block, live } = s.seen[r.id as usize] {
-        if block.id == current.id {
-            return live;
-        }
-    }
-    s.flow.at_exit(&s.graph, current, r)
+/// The bytes that `at` names in the table of these two words.
+#[derive(Clone, Copy)]
+pub struct Lookup {
+    pub low: Operand,
+    pub high: Operand,
+    pub at: Operand,
 }
 
-fn mark(s: &mut Tables, block: Label, r: Reg, live: bool)
-    requires { TablesSized s.old × (r.id < REGS) }
-    ensures { TablesSized s.new × Marked s.old s.new block.id r.id live }
-{
-    s.seen[r.id as usize] = Seen::In { block, live };
+/// A line on lanes at the row `at`.
+#[derive(Clone, Copy)]
+pub struct Line {
+    pub w: Width,
+    pub lhs: Operand,
+    pub rhs: Operand,
+    pub at: u32,
 }
 
-/// Whether a register that the current instruction writes is live after it.
-pub fn is_needed<S: Chip>(cx: &mut CxOf<S>) -> bool
-    requires ready_at {
-        Ready_ S-Chip.chip cx.old × (cx.old.at < cx.old.first + (mid_block cx.old).insts.len)
+/// The line that made the word, if it is an `op` that only the line at `reader` reads and its
+/// operands still hold what they held then.
+pub fn line_for<S: Chip>(cx: &mut CxOf<S>, op: LaneOp, word: Operand, reader: u32) -> Option<Line>
+    requires ready_word {
+        Ready_ S-Chip.chip cx.old × Standing (point_of cx.old) word reader × Exact op
     }
-    ensures {
-        Did S-Chip.chip cx.old cx.new []
-        × (result ≡ needed cx.old)
-        × ((tables cx.new).nreads ≡ (tables cx.old).nreads)
-    }
+    ensures { LineFor S-Chip.chip cx.old cx.new op word result }
 {
-    regs::writes(cx.f, &cx.f.insts[cx.at as usize], &mut cx.s.list);
-    for k in 0..cx.s.list.len {
-        if is_live(cx.s, cx.block, cx.s.list.regs[k]) {
-            return true;
-        }
-    }
-    false
-}
-
-/// Marks the registers that the current instruction writes as dead before it.
-pub fn kill_writes<S: Chip>(cx: &mut CxOf<S>)
-    requires ready_at {
-        Ready_ S-Chip.chip cx.old × (cx.old.at < cx.old.first + (mid_block cx.old).insts.len)
-    }
-    ensures {
-        Ready_ S-Chip.chip cx.new
-        × ((q : ℕ) → live_of cx.new q ≡ (live_of cx.old q && not (has_key (written_of cx.old) q)))
-        × Kept cx.old cx.new
-    }
-{
-    regs::writes(cx.f, &cx.f.insts[cx.at as usize], &mut cx.s.list);
-    for k in 0..cx.s.list.len {
-        let r = cx.s.list.regs[k];
-        mark(cx.s, cx.block, r, false);
+    let Operand::Reg { reg } = word else {
+        return None;
+    };
+    let Found::Def {
+        inst: Inst::Lanes {
+            op: found,
+            w,
+            lhs,
+            rhs,
+            ..
+        },
+        at,
+    } = defs::sole_def_for(cx, reg, reader, reader)
+    else {
+        return None;
+    };
+    if lanes::same(op, found)
+        && defs::operand_unchanged_since(cx, lhs, at)
+        && defs::operand_unchanged_since(cx, rhs, at)
+    {
+        Some(Line { w, lhs, rhs, at })
+    } else {
+        None
     }
 }
 
-/// Marks the register as dead before the block's end, whose code is to write it.
-pub fn take_over<S: Chip>(cx: &mut CxOf<S>, r: Reg)
-    requires ready_reg { Ready_ S-Chip.chip cx.old × RegOk cx.old r }
-    ensures {
-        Ready_ S-Chip.chip cx.new
-        × ((q : ℕ) → live_of cx.new q ≡ (live_of cx.old q && not (has_key (r.id ∷ []) q)))
-        × Kept cx.old cx.new
-    }
+/// The same, whoever else reads the word.
+pub fn line_before<S: Chip>(cx: &mut CxOf<S>, op: LaneOp, word: Operand) -> Option<Line>
+    requires ready_word { Ready_ S-Chip.chip cx.old × OperandOk cx.old word × Exact op }
+    ensures { LineFor S-Chip.chip cx.old cx.new op word result }
 {
-    mark(cx.s, cx.block, r, false);
+    let Operand::Reg { reg } = word else {
+        return None;
+    };
+    let point = cx.at;
+    let Found::Def {
+        inst: Inst::Lanes {
+            op: found,
+            w,
+            lhs,
+            rhs,
+            ..
+        },
+        at,
+    } = defs::writer(cx, reg, point)
+    else {
+        return None;
+    };
+    if lanes::same(op, found)
+        && defs::operand_unchanged_since(cx, lhs, at)
+        && defs::operand_unchanged_since(cx, rhs, at)
+    {
+        Some(Line { w, lhs, rhs, at })
+    } else {
+        None
+    }
 }
 
-/// Marks the registers that the code just emitted reads as live before it.
-pub fn revive_reads(s: &mut Tables, block: Label)
-    requires {
-        TablesSized s.old
-        × (s.old.nreads ≤ 272)
-        × ((q : ℕ) → T (has_key (noted_in s.old) q) → q < REGS)
-    }
-    ensures {
-        TablesSized s.new
-        × ((q : ℕ)
-            → live_in s.new block.id q ≡ (has_key (noted_in s.old) q || live_in s.old block.id q))
-        × (s.new.nreads ≡ 0)
-        × (s.new.flow ≡ s.old.flow)
-        × (s.new.graph ≡ s.old.graph)
-        × (s.new.full ≡ s.old.full)
-        × ((n : ℕ) → TablesSeen s.old n (block.id + 1) → TablesSeen s.new n (block.id + 1))
-    }
+/// The operands of the line that made the word, if it is an `op` that nothing else reads and they
+/// still hold what they held then.
+pub fn made_by<S: Chip>(cx: &mut CxOf<S>, op: LaneOp, word: Operand) -> Option<Sides>
+    requires ready_word { Ready_ S-Chip.chip cx.old × OperandOk cx.old word × Exact op }
+    ensures { MadeBy S-Chip.chip cx.old cx.new op word result }
 {
-    for k in 0..s.nreads {
-        let r = s.reads[k];
-        mark(s, block, r, true);
+    let reader = cx.at;
+    let Some(Line { lhs, rhs, .. }) = line_for(cx, op, word, reader) else {
+        return None;
+    };
+    Some(Sides { lhs, rhs })
+}
+
+fn of_halves<S: Chip>(cx: &mut CxOf<S>, low: Operand, high: Operand) -> Option<Lookup>
+    requires ready_halves {
+        Ready_ S-Chip.chip cx.old × OperandOk cx.old low × OperandOk cx.old high
     }
-    s.nreads = 0;
+    ensures { Halved S-Chip.chip cx.old cx.new low high result }
+{
+    let Some(first) = made_by(cx, LaneOp::Lookup { high: false }, low) else {
+        return None;
+    };
+    let Some(second) = made_by(cx, LaneOp::Lookup { high: true }, high) else {
+        return None;
+    };
+    if !operand::same(first.rhs, second.rhs) {
+        return None;
+    }
+    Some(Lookup {
+        low: first.lhs,
+        high: second.lhs,
+        at: first.rhs,
+    })
+}
+
+/// The look-up that `op` of these operands is, if it is one.
+pub fn lookup_of<S: Chip>(cx: &mut CxOf<S>, op: LaneOp, of: Sides) -> Option<Lookup>
+    requires ready_sides { Ready_ S-Chip.chip cx.old × SidesOk cx.old of }
+    ensures { Finds S-Chip.chip cx.old cx.new op of result }
+{
+    if !lanes::same(op, LaneOp::Each { op: BinOp::Or }) {
+        return None;
+    }
+    if let Some(found) = of_halves(cx, of.lhs, of.rhs) {
+        return Some(found);
+    }
+    of_halves(cx, of.rhs, of.lhs)
 }

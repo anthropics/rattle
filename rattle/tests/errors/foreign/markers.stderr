@@ -1,19 +1,19 @@
-error: a foreign type can only be declared `Drop`, `Send` and `Sync`, once each
- --> markers.rt:6:18
-  |
-6 |     type Copied: Copy;
-  |                  ^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a foreign type can only be declared `Drop`, `Send` and `Sync`, once each
- --> markers.rt:7:24
-  |
-7 |     type Twice: Send + Send;
-  |                        ^^^^
+#[rust_path = "a"]
+extern "Rust" {
+    type Empty;
+    type Owned;
+    type Named;
+}
 
-error: a foreign type can only be declared `Drop`, `Send` and `Sync`, once each
- --> markers.rt:8:10
-  |
-8 |     type Lasting: 'static;
-  |          ^^^^^^^
+type Alias = Named;
 
-found 3 errors
+impl std::marker::Model for Empty {
+    ghost Value = { ⊥ };
+}
+
+unsafe impl std::marker::Owns for Owned {}
+
+unsafe impl std::marker::Owns for Alias {}

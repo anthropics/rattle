@@ -1,36 +1,55 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: computing this constant faulted: PointerAsNumber
+  --> addresses.rs:11:1
+   |
+11 | const WHOLE: usize = unsafe { *(&PAIR[0] as *const &u64 as *const usize) };
+   | ^
 
-//! No address becomes part of a constant.
+error: computing this constant faulted: PointerAsNumber
+  --> addresses.rs:12:1
+   |
+12 | const BYTE: u8 = unsafe { *(&PAIR[0] as *const &u64 as *const u8) };
+   | ^
 
-use std::ptr::{self, NonNull};
+error: only a `const fn` can be called here, and no thread local can be used
+  --> addresses.rs:29:21
+   |
+29 | const WRAPS: bool = ptr::from_ref(&ONE).wrapping_add(1 << 63).is_null();
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-static SEVEN: u64 = 7;
-static PAIR: [&u64; 2] = [&SEVEN, &SEVEN];
+error: only a `const fn` can be called here, and no thread local can be used
+  --> addresses.rs:30:27
+   |
+30 | const BEFORE: *const u8 = TWO.as_ptr().wrapping_sub(1);
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-const WHOLE: usize = unsafe { *(&PAIR[0] as *const &u64 as *const usize) };
-const BYTE: u8 = unsafe { *(&PAIR[0] as *const &u64 as *const u8) };
+error: only a `const fn` can be called here, and no thread local can be used
+  --> addresses.rs:33:25
+   |
+33 | const BEHIND: *mut u8 = START.wrapping_offset(-1);
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-#[derive(Clone, Copy)]
-#[repr(i64)]
-enum Tag {
-    Zero = 0,
-    Least = i64::MIN,
-    Next = i64::MIN + (1 << 32),
-}
+error: only a `const fn` can be called here, and no thread local can be used
+  --> addresses.rs:34:23
+   |
+34 | const IS_NULL: bool = START.is_null();
+   |                       ^^^^^^^^^^^^^^^
 
-const TAG: Tag = unsafe { *(&PAIR[0] as *const &u64 as *const Tag) };
+error: only a `const fn` can be called here, and no thread local can be used
+  --> addresses.rs:35:30
+   |
+35 | const IS_SHARED_NULL: bool = START.cast_const().is_null();
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-const IS_FINE: Option<&u64> = unsafe { *(&PAIR[0] as *const &u64 as *const Option<&u64>) };
+error: only a `const fn` can be called here, and no thread local can be used
+  --> addresses.rs:36:23
+   |
+36 | const IS_NONE: bool = NonNull::new(START).is_none();
+   |                       ^^^^^^^^^^^^^^^^^^^
 
-static ONE: u8 = 1;
-static TWO: [u8; 2] = [1, 2];
+error: computing this constant faulted: PointerAsNumber
+  --> addresses.rs:22:1
+   |
+22 | const TAG: Tag = unsafe { *(&PAIR[0] as *const &u64 as *const Tag) };
+   | ^
 
-const WRAPS: bool = ptr::from_ref(&ONE).wrapping_add(1 << 63).is_null();
-const BEFORE: *const u8 = TWO.as_ptr().wrapping_sub(1);
-
-const START: *mut u8 = TWO.as_ptr().cast_mut();
-const BEHIND: *mut u8 = START.wrapping_offset(-1);
-const IS_NULL: bool = START.is_null();
-const IS_SHARED_NULL: bool = START.cast_const().is_null();
-const IS_NONE: bool = NonNull::new(START).is_none();
+found 9 errors

@@ -1,19 +1,23 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! In a confined crate, an impl can be total.
+#![dialect(Rust)]
 
-#![total]
+use std::fmt::{self, Debug, Formatter};
 
-use std::fmt::{self, Display, Formatter};
+/// Says when it is shown, since the test sees only standard output.
+struct Loud;
 
-#[derive(Drop)]
-pub struct Tagged<T>(T);
-
-impl<T: Display> Display for Tagged<T> {
+impl Debug for Loud {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("<")?;
-        self.0.fmt(f)?;
-        f.write_str(">")
+        println!("the error is shown");
+        f.write_str("Loud")
     }
+}
+
+fn main() {
+    let numbers: Vec<u8> = ["1", "2"].iter().map(|it| it.parse()).map(Result::unwrap).collect();
+    println!("{numbers:?}");
+    println!("{}", "x".parse::<u8>().unwrap_err());
+    Err::<(), Loud>(Loud).unwrap();
 }

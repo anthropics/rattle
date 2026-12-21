@@ -1,15 +1,25 @@
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+pub from Rattle.std.specs.System.Io use Own, all_calls
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use request
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
 
-pub mod Files
+abbrev pub Opens : Exchange → Type 0
+Opens call = call.request ≡ request "open" [ 0x100, 0 ] [ [ 105, 110, 0 ] ]
 
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
-from Rattle.core.specs.Lemmas.Auto use auto
-use Rattle.exists.crate.needs as needs
-from Rattle.std.specs.Lemmas.Claims use only_own
+abbrev pub Closes : (opened : ℤ) → Exchange → Type 0
+Closes opened call = (file : ℕ) × (opened ≡ pos file) × (call.request ≡ request "close" [ file ] [])
 
-pub main-returns-then-answer-lt0 {𝓁} : needs.main-returns-then-answer-lt0-goal {𝓁}
-main-returns-then-answer-lt0 known _ ends = rw (only_own ends) (grind auto)
+-- It opens the file, and closes only the descriptor that it was given.
+abbrev pub Probing : List Exchange → Type 0
+Probing [] = Unit {0}
+Probing [ first ] = Opens first
+Probing [ first, second ] = Opens first × Closes first.result second
+Probing _ = ⊥
 
-pub main-returns {𝓁} : needs.main-returns-goal {𝓁}
-main-returns known _ ends = rw (only_own ends) (grind auto)
+abbrev pub Exits : (status : ℕ) → List Exchange → Type 0
+Exits status [ first ] = (status ≡ 1) × (error : ℕ) × (first.result ≡ negsuc error)
+Exits status [ _, _ ] = status ≡ 0
+Exits _ _ = ⊥

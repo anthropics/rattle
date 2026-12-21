@@ -1,661 +1,874 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The cubical findings, each on a real text, as `tests/matter_decl.rs` holds those of declarations: the error's place, and every field of the report's `matter`.
+//! The findings that `elab/decl.rs` makes, each on a real text: what a Rust caller gets, field by field. EVERY FIELD IS ASSERTED, through the report's `matter`: nothing else reads those that
+//! no word prints. Each text also goes through old beside new (`ElabError::of_checked`) and the audits of the message, which run where its words are asked for.
 
-use super::matter_decl::{NAT, admitted, bare, first_error, hold};
+use super::renumbered;
+use crate::message::{Door, Since};
+use crate::session::{CheckOptions, Checked, check_file_with};
 use serde_json::{Value, json};
 
-/// `ℕ`, `Bool`, two functions with implicit arguments that a λ's binder leaves open, equivalences, and two indexed families.
-fn with(text: &str) -> String {
+fn check(src: &str) -> Checked {
+    let src: &'static str = Box::leak(src.to_string().into_boxed_str());
+    antt_terms::with_large_stack(move |stack| check_file_with(src, CheckOptions::on(stack)))
+}
+
+/// What is being declared, or bound, as the report's `matter` has a name: it has no whole name.
+pub(super) fn bare(spelled: &str) -> Value {
+    json!({ "spelled": spelled })
+}
+
+/// An admitted item of the module that a lone text is.
+pub(super) fn admitted(spelled: &str) -> Value {
+    json!({ "spelled": spelled, "whole": format!("scratch.T.{spelled}"), "module": "scratch.T" })
+}
+
+/// The `matter` of `e`, an error of `text`, as `antt report` writes it (`report::matter_json`), but that a place is the text that stands there, and a term its text.
+pub(super) fn in_the_report(e: &crate::elab::error::ElabError, text: &str) -> Value {
+    let mut o = json!({});
+    crate::report::terms_json(&mut o, &e.message);
+    crate::report::matter_json(&mut o, &e.message, &|at| json!(at.text(text)));
+    let (terms, mut matter) = (o["terms"].take(), o["matter"].take());
+    fn by_their_texts(value: &mut Value, terms: &Value) {
+        if let Some(k) = value.get("term").and_then(Value::as_u64) {
+            *value = terms[k as usize]["text"].clone();
+        } else if let Some(fields) = value.as_object_mut() {
+            fields.values_mut().for_each(|v| by_their_texts(v, terms));
+        } else if let Some(items) = value.as_array_mut() {
+            items.iter_mut().for_each(|v| by_their_texts(v, terms));
+        }
+    }
+    by_their_texts(&mut matter, &terms);
+    matter
+}
+
+/// The first error of the last declaration of `text` that has one; `Err`: there is none, and why.
+pub(super) fn first_error(text: &str) -> Result<crate::elab::error::ElabError, String> {
+    let checked = check(text);
+    if let Some(e) = &checked.stopped {
+        return Err(format!("stopped: {}", e.words()));
+    }
+    let mut refused = checked.decls.iter().rev().filter_map(|d| d.errors.first());
+    refused
+        .next()
+        .cloned()
+        .ok_or_else(|| "accepted".to_string())
+}
+
+/// That error of `text`: the text at its place, and its matter ([`in_the_report`]).
+pub(super) fn found(text: &str) -> Result<(String, Value), String> {
+    let e = first_error(text)?;
+    let words = e.words().into_owned();
+    let Some(matter) = e.message.matter() else {
+        return Err(format!("no matter: {words}"));
+    };
+    assert_eq!(matter.kind(), e.kind, "{words}");
+    assert_eq!(e.message.since(), Since::Whole, "{words}");
+    let mut json = in_the_report(&e, text);
+    // (held by `tactics::a_call_that_went_without_a_blank_says_first_what_to_write`, as the words are)
+    if json["added"][0]["form"] == "what-no-tactic-chooses" && json["added"][1].is_null() {
+        json.as_object_mut().expect("fields").remove("added");
+    }
+    Ok((e.span.text(text).to_string(), json))
+}
+
+pub(super) fn past_what_to_write(words: String) -> String {
+    let rest = words
+        .split_once(", which no tactic chooses")
+        .and_then(|it| it.1.split_once("; "));
+    rest.map_or_else(|| words.clone(), |it| it.1.to_string())
+}
+
+/// Whether `found` is what is `wanted`; of a string that is wanted as `abc…`, whether it begins so. Where `…` alone is wanted, anything but `null` agrees.
+fn agrees(wanted: &Value, found: &Value) -> bool {
+    match (wanted, found) {
+        (Value::String(w), _) if w == "…" => !found.is_null(),
+        (Value::String(w), Value::String(f)) => match w.strip_suffix('…') {
+            Some(begins) => renumbered(f).starts_with(&renumbered(begins)),
+            None => renumbered(w) == renumbered(f),
+        },
+        (Value::Array(w), Value::Array(f)) => {
+            w.len() == f.len() && w.iter().zip(f).all(|(w, f)| agrees(w, f))
+        }
+        (Value::Object(w), Value::Object(f)) => {
+            w.len() == f.len() && (w.iter()).all(|(k, w)| f.get(k).is_some_and(|f| agrees(w, f)))
+        }
+        _ => wanted == found,
+    }
+}
+
+/// Holds each row, a text with the place of its error ([`first_error`]) and that error's matter, and tells of all that fail together. (Of a text that is wanted as `abc…` only the beginning is held, and of `…` nothing: the place of an
+/// application whose first or last part stands in brackets begins or ends inside the bracket, which is nothing to pin.)
+pub(super) fn hold(rows: &[(&str, &str, Value)]) {
+    let mut wrong = Vec::new();
+    for (text, at, matter) in rows {
+        match found(text) {
+            Ok((found_at, found))
+                if agrees(&json!(at), &json!(found_at)) && agrees(matter, &found) => {}
+            Ok((found_at, found)) => wrong.push(format!(
+                "{text}\n  wanted at `{at}` {matter}\n  found  at `{found_at}` {found}"
+            )),
+            Err(why) => wrong.push(format!("{text}\n  wanted at `{at}` {matter}\n  {why}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+/// Holds THE WORDS of the rows that [`hold`] holds the data of: `said` is, in the rows' order, the whole of what each row's error says was found, in antt's syntax, without its advice. Other tests hold parts of
+/// such sentences. Once the expression that made a message before is deleted (docs/elaborator/messages-as-data.md, section 6), nothing else holds one whole. It tells of all that fail together, each as a Rust string.
+pub(super) fn hold_words(rows: &[(&str, &str, Value)], said: &[&str]) {
+    let found: Vec<String> = (rows.iter())
+        .map(|(text, ..)| match first_error(text) {
+            Ok(e) => past_what_to_write(e.message.finding()),
+            Err(why) => format!("NO ERROR: {why}"),
+        })
+        .collect();
+    let wrong: Vec<String> = (0..found.len().max(said.len()))
+        .filter(|i| found.get(*i).map(|it| renumbered(it)) != said.get(*i).map(|it| renumbered(it)))
+        .map(|i| {
+            format!(
+                "SAID {i} {:?},",
+                found.get(i).map_or("(no such row)", String::as_str)
+            )
+        })
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "these rows say something else:\n{}",
+        wrong.join("\n")
+    );
+}
+
+/// [`hold_words`] for one text with many declarations: `said` has, for EACH declaration of `text` that has an error, in the text's order, its name and the whole of what its first error says was found.
+pub(super) fn hold_said(text: &str, said: &[(&str, &str)]) {
+    let checked = check(text);
+    if let Some(e) = &checked.stopped {
+        panic!("stopped: {}", e.words());
+    }
+    let found: Vec<(&str, String)> = (checked.decls.iter())
+        .filter_map(|d| {
+            Some((
+                d.name.as_str(),
+                past_what_to_write(d.errors.first()?.message.finding()),
+            ))
+        })
+        .collect();
+    let same = found.len() == said.len()
+        && (found.iter().zip(said))
+            .all(|((n, f), (name, s))| n == name && renumbered(f) == renumbered(s));
+    let all: Vec<String> = (found.iter())
+        .map(|(name, f)| format!("SAID ({name:?}, {f:?}),"))
+        .collect();
+    assert!(
+        same,
+        "the declarations that have an error say:\n{}",
+        all.join("\n")
+    );
+}
+
+pub(super) const NAT: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
+
+pub(super) const PATH: &str = "infix 4 ◌≡◌\nabbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\nabbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ\n◌≡◌ {A = A} a b = Path A a b\n\n";
+
+/// `data S` with a point `base` and then the constructor `c` of the type `ty`.
+fn s_with(ty: &str) -> String {
+    format!("{NAT}data S : Type 0 where\n  base : S\n  c : {ty}\n")
+}
+
+/// `data S` with a point, a successor, an infinitary constructor and a loop, and then a path constructor over a field `f : ℕ → S` whose face at `i = 0` is `face`.
+fn s_with_the_face(face: &str) -> String {
     format!(
-        "{NAT}data Bool : Type 0 where\n  true false : Bool\n\n\
-         abbrev app : {{A B : Type 0}} → (A → B) → A → B\napp f a = f a\n\n\
-         abbrev app1 : {{A : Type 0}} {{B : Type 1}} → (A → B) → A → B\napp1 f a = f a\n\n\
-         abbrev Path : (A : Type 0) → A → A → Type 0\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\n\
-         abbrev Fib : (A B : Type 0) (f : A → B) (b : B) → Type 0\nFib A B f b = (a : A) × Path B (f a) b\n\n\
-         abbrev Contr : (C : Type 0) → Type 0\nContr C = (c : C) × ((x : C) → Path C x c)\n\n\
-         abbrev Eqv : (A B : Type 0) → Type 0\nEqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))\n\n\
-         data Fam : ℕ → Type 0 where\n  v0 : Fam zero\n\n\
-         data Bx (A : Type 0) : ℕ → Type 0 where\n  bx : Bx A zero\n\n{text}\n"
+        "{NAT}data S : Type 0 where\n  base : S\n  next : S → S\n  sup : (ℕ → S) → S\n  loop : (j : 𝕀) → S [ j = 0 ↦ base | j = 1 ↦ base ]\n  c : (f : ℕ → S) (i : 𝕀) → S [ i = 0 ↦ {face} | i = 1 ↦ base ]\n"
     )
 }
 
-/// The metavariable `?0` that stands for the implicit `{A}` of `head`, as `clauses::Open` is written.
-fn the_implicit_a_of(head: &str) -> Value {
-    json!({
-        "shown_as": "?0",
-        "stands_for": { "a_part": false, "of": { "form": "implicit", "binder": bare("A"), "head": bare(head) } },
-        "introduced_at": format!("{head} (λ…"),
-    })
+/// `data Fam : ℕ → Type 0` with a point at `zero`, and then a path constructor whose face at `i = 0` is `face`.
+fn fam_with_the_face(face: &str) -> String {
+    format!(
+        "{NAT}data Fam : ℕ → Type 0 where\n  v0 : Fam zero\n  c : (i : 𝕀) → Fam zero [ i = 0 ↦ {face} | i = 1 ↦ v0 ]\n"
+    )
 }
 
-/// The metavariable `?0` that stands for a blank.
-fn the_blank() -> Value {
-    json!({ "shown_as": "?0", "stands_for": { "a_part": false, "of": { "form": "blank" } }, "introduced_at": "_" })
-}
-
-/// `clauses::Undetermined` of a metavariable that waits for no other.
-fn undetermined(which: Value) -> Value {
-    json!({ "which": which, "waits_for": null, "decided_by": { "not_yet_data": "what-decides-a-metavariable" } })
-}
-
-/// `clauses::Undetermined` of `?2`, the term `y` that waits for its type, which waits for the blank `?0`.
-fn waits_for_the_blank() -> Value {
-    json!({
-        "which": { "shown_as": "?2", "stands_for": { "a_part": false, "of": { "form": "term-that-waits", "written": "y" } }, "introduced_at": "y" },
-        "waits_for": the_blank(),
-        "decided_by": { "not_yet_data": "what-decides-a-metavariable" },
-    })
-}
-
-/// What alone makes the type a pretype is that it is a type of lines (`clauses::OnlyLines`).
-fn lines() -> Value {
-    json!({ "form": "lines" })
-}
-
-/// A variable where a dimension or a cofibration is read.
+/// A constructor's dimensions out of their place.
 #[test]
-fn a_variable_that_is_no_dimension_and_no_cofibration() {
+fn a_constructors_dimensions_out_of_place() {
     hold(&[
         (
-            &with("t : ℕ → ℕ\nt n = hcom 0 1 zero [ n = 0 ↦ _. zero ]"),
-            "n = 0",
-            json!({ "code": "interval-variable-expected", "actual": "ℕ", "reason": [] }),
-        ),
-        (
-            &with("t : ℕ → ℕ\nt n = hcom 0 1 zero [ n ↦ _. zero ]"),
-            "n",
-            json!({ "code": "cofibration-variable-expected", "actual": "ℕ", "reason": [] }),
-        ),
-        (
-            &with("t : ℕ\nt = app (λ i. hcom 0 1 zero [ i = 0 ↦ _. zero ]) zero"),
-            "i = 0",
-            json!({ "code": "interval-variable-of-an-open-type", "waits_on": the_implicit_a_of("app") }),
-        ),
-        (
-            &with("t : Type 0\nt = app1 (λ φ. [ φ ] → ℕ) zero"),
-            "[ φ ]",
-            json!({ "code": "cofibration-variable-of-an-open-type", "waits_on": the_implicit_a_of("app1") }),
-        ),
-        // (while a later field's type is read, a recursive field is no variable of the kernel's context)
-        (
-            &format!(
-                "{NAT}data S : Type 0 where\n  base : S\n  c : (x : S) → ((i : 𝕀) → ℕ [ x = 0 ↦ zero ]) → S\n"
-            ),
-            "x = 0",
-            json!({ "code": "not-an-interval-variable" }),
-        ),
-        (
-            &format!(
-                "{NAT}data S : Type 0 where\n  base : S\n  c : (x : S) → ((i : 𝕀) → ℕ [ x ↦ zero ]) → S\n"
-            ),
-            "x",
-            json!({ "code": "not-a-cofibration-variable" }),
-        ),
-    ]);
-}
-
-/// An extension type's family and faces.
-#[test]
-fn an_extension_types_family_and_faces() {
-    let written = |face: &str| json!({ "face": face, "dimensions": [bare("i")], "family": { "form": "as-written", "text": "ℕ → ℕ" }, "body": "λ n. n" });
-    hold(&[
-        (
-            &with("T : Type 0\nT = (i : 𝕀) → 𝕀 [ ]"),
+            &s_with("{i : 𝕀} → S"),
             "𝕀",
-            json!({ "code": "family-of-an-extension-type-in-no-universe", "family_is": { "form": "interval" }, "only_lines": null }),
+            json!({ "code": "dimension-not-explicit", "binder": bare("i"), "written": { "form": "implicit" }, "is_a_dimension": true }),
         ),
+        // (the sentence speaks of a dimension; what is not explicit is a field after one)
         (
-            &with("T : Type 0\nT = (i : 𝕀) → ((j : 𝕀) → ℕ) [ ]"),
-            "(j : 𝕀) → ℕ",
-            json!({ "code": "family-of-an-extension-type-in-no-universe", "family_is": { "form": "pretype" }, "only_lines": lines() }),
-        ),
-        (
-            &with("T : Type 0\nT = (i : 𝕀) → ℕ [ i = 0 ∧ i = 1 ↦ zero ]"),
-            "i = 0 ∧ i = 1",
-            json!({ "code": "dead-face-of-an-extension-type", "face": "i = 0 ∧ i = 1" }),
-        ),
-        (
-            &with("T : (φ : 𝔽) → Type 0\nT φ = (i : 𝕀) → (ℕ → ℕ) [ φ ↦ λ n. n ]"),
-            "φ",
-            json!({ "code": "face-mentions-a-cofibration-variable", "written": written("φ") }),
-        ),
-        (
-            &with("T : (k : 𝕀) → Type 0\nT k = (i : 𝕀) → (ℕ → ℕ) [ k = 0 ↦ λ n. n ]"),
-            "k = 0",
-            json!({ "code": "face-mentions-an-outer-dimension", "outer": bare("k"), "after_a_forall": false, "written": written("k = 0") }),
-        ),
-        (
-            &with(
-                "T : (k : 𝕀) → Type 0\nT k = (i : 𝕀) → (ℕ → ℕ) [ ∀ j. (j = 0 ∨ k = 0) ↦ λ n. n ]",
-            ),
-            "∀ j. (j = 0 ∨ k = 0)",
-            json!({ "code": "face-mentions-an-outer-dimension", "outer": bare("k"), "after_a_forall": true, "written": written("k = 0") }),
-        ),
-    ]);
-}
-
-/// A system that does not cover what it must.
-#[test]
-fn a_system_that_does_not_cover() {
-    hold(&[
-        (
-            &with("t : (i : 𝕀) → ℕ\nt i = [ i = 0 ↦ zero ]"),
-            "[ i = 0 ↦ zero ]",
-            json!({ "code": "faces-do-not-cover-the-context", "together": "i = 0" }),
-        ),
-        (
-            &with("t : (i : 𝕀) → [ i = 0 ] → ℕ\nt i = [ ]"),
-            "[ ]",
-            json!({ "code": "empty-system-at-a-partial-type", "needed": "i = 0" }),
-        ),
-        (
-            &with("t : (i j : 𝕀) → [ j = 0 ] → ℕ\nt i j = [ i = 0 ↦ zero ]"),
-            "[ i = 0 ↦ zero ]",
-            json!({ "code": "faces-do-not-cover-a-partial-type", "needed": "j = 0" }),
-        ),
-        (
-            &with("t : (i j k : 𝕀) → [ i = 0 ∨ j = 0 ∨ k = 0 ] → ℕ\nt i j k = [ i = 0 ↦ zero ]"),
-            "[ i = 0 ↦ zero ]",
-            json!({ "code": "faces-do-not-cover-branches-of-a-partial-type", "needed": "i = 0 ∨ (j = 0 ∨ k = 0)", "bare": ["j = 0", "k = 0"] }),
-        ),
-        (
-            &with("t : (i : 𝕀) → [ 0 = 0 ] → ℕ\nt i = [ i = 0 ↦ zero ]"),
-            "[ i = 0 ↦ zero ]",
-            json!({ "code": "faces-do-not-cover-where-one-must-be-defined", "needed": null }),
-        ),
-        (
-            &with("t : (i : 𝕀) → [ 0 = 0 ] → ℕ\nt i = [ ]"),
-            "[ ]",
-            json!({ "code": "empty-system-where-one-must-be-defined", "needed": null }),
-        ),
-    ]);
-}
-
-/// V types, `vin` and `vproj`.
-#[test]
-fn v_types_and_their_elements() {
-    hold(&[
-        (
-            &with("T : (e : ℕ) (j : 𝕀) → Type 0\nT e j = V j ℕ ((i : 𝕀) → ℕ) e"),
-            "(i : 𝕀) → ℕ",
-            json!({ "code": "b-of-a-v-type-in-no-universe", "b_is": { "form": "pretype" }, "only_lines": lines() }),
-        ),
-        (
-            &with("t : (e : Eqv ℕ ℕ) (j k : 𝕀) → V j ℕ ℕ e\nt e j k = vin k zero (e.0 zero)"),
-            "k",
-            json!({ "code": "vin-at-another-dimension", "written": "k", "of_the_type": "j" }),
-        ),
-        (
-            &with("t : (e : Eqv ℕ ℕ) (j k : 𝕀) → V j ℕ ℕ e → ℕ\nt e j k y = vproj k y e"),
-            "k",
-            json!({ "code": "vproj-at-another-dimension", "written": "k", "of_the_type": "j" }),
-        ),
-        (
-            &with("t : ℕ\nt = vin 0 zero zero"),
-            "vin 0 zero zero",
-            json!({ "code": "vin-at-no-v-type", "expected": "ℕ", "reason": [] }),
-        ),
-        (
-            &with("t : ℕ\nt = app (λ x. zero) (vin 0 zero zero)"),
-            "vin 0 zero zero",
-            json!({ "code": "vin-at-an-open-type", "undetermined": undetermined(the_implicit_a_of("app")) }),
-        ),
-        (
-            &with("t : (e : Eqv ℕ ℕ) → ℕ\nt e = vproj 0 zero e"),
-            "zero",
-            json!({ "code": "vproj-of-no-v-type", "actual": "ℕ", "reason": [] }),
-        ),
-        (
-            &with("t : ℕ\nt = app (λ v. vproj 0 v zero) _"),
-            "v",
-            json!({ "code": "vproj-of-an-open-type", "undetermined": undetermined(the_implicit_a_of("app")) }),
-        ),
-        (
-            &with("t : (e : Eqv ℕ ℕ) (j : 𝕀) → V j ℕ ℕ e\nt e j = vin j zero zero"),
-            "zero",
-            json!({ "code": "second-component-of-a-vin", "face": "j = 0", "want": "e.0 0", "got": "0", "reason": [] }),
-        ),
-        (
-            &with("t : (e f : Eqv ℕ ℕ) (j : 𝕀) → V j ℕ ℕ e → ℕ\nt e f j y = vproj j y f"),
-            "vproj j y f",
-            json!({ "code": "equivalence-of-a-vproj-is-another", "given": "f", "of_the_type": "e", "reason": [] }),
-        ),
-    ]);
-}
-
-/// Compositions and coercions: their lines, where they land, their tubes.
-#[test]
-fn compositions_and_coercions() {
-    hold(&[
-        (
-            &with("t : ((j : 𝕀) → ℕ) → (j : 𝕀) → ℕ\nt l = coe 0 1 (i. (j : 𝕀) → ℕ) l"),
-            "(j : 𝕀) → ℕ",
-            json!({ "code": "line-of-a-coe-in-no-universe", "line_is": { "form": "pretype" }, "only_lines": lines() }),
-        ),
-        (
-            &with("t : ((j : 𝕀) → ℕ) → (j : 𝕀) → ℕ\nt l = com 0 1 (i. (j : 𝕀) → ℕ) l [ ]"),
-            "(j : 𝕀) → ℕ",
-            json!({ "code": "line-of-a-com-in-no-universe", "line_is": { "form": "pretype" }, "only_lines": lines() }),
-        ),
-        (
-            &with("t : Bool\nt = com 0 1 (i. ℕ) zero [ ]"),
-            "com 0 1 (i. ℕ) zero [ ]",
-            json!({ "code": "com-lands-elsewhere", "actual": "ℕ", "expected": "Bool", "reason": [] }),
-        ),
-        (
-            &with("t : (i : 𝕀) → ℕ\nt = hcom 0 1 (λ i. zero) [ ]"),
-            "hcom 0 1 (λ i. zero) [ ]",
-            json!({ "code": "hcom-in-a-pretype", "expected": "𝕀 → ℕ", "only_lines": lines() }),
-        ),
-        (
-            &with("t : (i : 𝕀) → ℕ\nt i = hcom 0 1 zero [ i = 0 ↦ k. suc zero ]"),
-            "suc zero",
-            json!({ "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "1", "start": "k = 0", "want": "0", "unnamed": [], "reason": [] }),
-        ),
-        (
-            &with("t : (i : 𝕀) → ℕ\nt i = com 0 1 (_. ℕ) zero [ i = 0 ↦ _. suc zero ]"),
-            "suc zero",
-            json!({ "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "com" }, "face": "i = 0", "got": "1", "start": "0", "want": "0", "unnamed": [], "reason": [] }),
-        ),
-        (
-            &with(
-                "t : (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → ℕ\nt i j = [ i = 0 ↦ zero | j = 0 ↦ suc zero ]",
-            ),
-            "suc zero",
-            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "system" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "1", "want": "0", "unnamed": [], "reason": [] }),
-        ),
-        (
-            &with("T : Type 0\nT = (i j : 𝕀) → ℕ [ i = 0 ↦ zero | j = 0 ↦ suc zero ]"),
-            "suc zero",
-            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "extension-type" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "1", "want": "0", "unnamed": [], "reason": [] }),
-        ),
-    ]);
-}
-
-/// A pair at a composite type.
-#[test]
-fn a_pair_at_a_composite_type() {
-    let t1 = "abbrev T1 : 𝕀 → Type 0\nT1 i = hcom 0 1 ℕ [ i = 0 ↦ _. ℕ ]\n\n";
-    hold(&[
-        (
-            &with(&format!(
-                "{t1}t : (i : 𝕀) → T1 i\nt i = (zero , zero , zero)"
-            )),
-            "(zero , zero , zero)",
-            json!({ "code": "tuple-at-a-composite-type", "components": 3 }),
-        ),
-        (
-            &with(&format!(
-                "{t1}t : (i : 𝕀) → T1 i\nt i = ([ i = 0 ↦ suc zero ] , zero)"
-            )),
-            "([ i = 0 ↦ suc zero ] , zero)",
-            json!({ "code": "cap-of-a-pair-at-a-composite-type", "face": "i = 0", "want": "1", "got": "0", "reason": [] }),
-        ),
-        // (the cap is stuck on a blank, so that whether it is each side coerced back waits, and the two sides are compared)
-        (
-            &with(
-                "abbrev pick3 : ℕ → ℕ → ℕ\npick3 zero m = m\npick3 (suc k) m = zero\n\n\
-                 abbrev T2 : 𝕀 → 𝕀 → Type 0\nT2 i j = hcom 0 1 ℕ [ i = 0 ↦ _. ℕ | j = 0 ↦ _. ℕ ]\n\n\
-                 abbrev kT : (i j : 𝕀) → T2 i j → (c : ℕ) → Path ℕ c zero → ℕ\nkT i j x c e = zero\n\n\
-                 t : (m : ℕ) → 𝕀 → 𝕀 → ℕ\nt m = λ i j. let c : ℕ = _ in kT i j ([ i = 0 ↦ suc m | j = 0 ↦ m ], pick3 c m) c (λ _. zero)",
-            ),
-            "([ i = 0 ↦ suc m | j = 0 ↦ m ], pick3 c m)",
-            json!({ "code": "sides-of-a-pair-at-a-composite-type-disagree", "face": "j = 0", "earlier": "i = 0", "got": "m", "want": "suc m", "reason": [] }),
-        ),
-    ]);
-}
-
-/// `fcoe` and `tcoe`.
-#[test]
-fn the_two_coercions_of_a_data_type() {
-    hold(&[
-        (
-            &with("t : (ℕ → ℕ) → ℕ → ℕ\nt f = fcoe 0 1 (z. ℕ → ℕ) f"),
-            "ℕ → ℕ",
-            json!({ "code": "line-of-an-fcoe-is-no-data-type", "line": "ℕ → ℕ", "reason": [] }),
-        ),
-        (
-            &with("t : ℕ\nt = fcoe 0 1 (z. ℕ) zero"),
+            &s_with("(i : 𝕀) {x : ℕ} → S"),
             "ℕ",
-            json!({ "code": "fcoe-at-a-data-type-without-indices", "data_type": admitted("ℕ") }),
+            json!({ "code": "dimension-not-explicit", "binder": bare("x"), "written": { "form": "implicit" }, "is_a_dimension": false }),
         ),
         (
-            &with("t : ℕ\nt = fcoe 0 1 (z. _) zero"),
-            "_",
-            json!({ "code": "line-of-an-fcoe-is-open", "undetermined": undetermined(the_blank()) }),
+            &s_with("𝕀 → S"),
+            "S",
+            json!({ "code": "dimension-not-named", "dimension_at": "𝕀" }),
         ),
         (
-            &with(
-                "t : (P : 𝕀 → Type 0) → Bx (P 0) zero → Bx (P 1) zero\nt P b = fcoe 0 1 (z. Bx (P z) zero) b",
+            &s_with("(i k : 𝕀) → (j : 𝕀) → S [ j = 0 ↦ base ]"),
+            "(j : 𝕀) → S [ j = 0 ↦ base ]",
+            json!({ "code": "dimensions-in-several-telescopes", "outer": [bare("i"), bare("k")], "inner": [bare("j")] }),
+        ),
+        (
+            &s_with("(i j : 𝕀) → S"),
+            "S",
+            json!({ "code": "dimensions-without-a-boundary", "dimensions": [bare("i"), bare("j")] }),
+        ),
+        (
+            &s_with("(i : 𝕀) → (S [ i = 0 ↦ base ])"),
+            "S [ i = 0 ↦ base ]",
+            json!({ "code": "boundary-in-parentheses", "dimensions": [bare("i")] }),
+        ),
+    ]);
+}
+
+/// The three places that find a field after a dimension: in the dimension's own telescope, after its arrow, and inside the line of an extension type.
+#[test]
+fn a_field_after_a_dimension() {
+    let after = |dimension: &str| json!({ "code": "field-after-a-dimension", "dimension": bare(dimension), "dimension_at": dimension });
+    hold(&[
+        (&s_with("(i : 𝕀) (x : ℕ) → S"), "ℕ", after("i")),
+        (&s_with("(k : 𝕀) → (x : ℕ) → S"), "(x : ℕ) → S", after("k")),
+        (
+            &s_with("(j : 𝕀) → ((x : ℕ) → S) [ j = 0 ↦ λ x. base ]"),
+            "(x : ℕ) → S",
+            after("j"),
+        ),
+    ]);
+}
+
+/// What a constructor's type ends in, where that is not its target.
+#[test]
+fn what_a_constructors_type_ends_in() {
+    let comp = "Comp : (A : Type 0) → A → A → Type 0\nComp A a b = (i : 𝕀) → same A [ i = 0 ↦ a | i = 1 ↦ b ]\n\ndata S : Type 0 where\n  base : S\n  c : Comp S base base\n";
+    let same = "abbrev same : Type 0 → Type 0\nsame X = X\n\n";
+    let definition = |why: &str| json!({ "code": "constructor-ends-in-a-definition", "definition": admitted("Comp"), "declared": bare("S"), "why": { "form": why } });
+    hold(&[
+        // (its family is computed from its argument)
+        (
+            &format!(
+                "data Box (A : Type 0) : Type 0 where\n  box : A → Box A\n\nabbrev {}",
+                comp.replace(
+                    "same A [ i = 0 ↦ a | i = 1 ↦ b ]",
+                    "Box A [ i = 0 ↦ box a | i = 1 ↦ box b ]"
+                )
             ),
-            "Bx (P z) zero",
-            json!({ "code": "fcoe-varies-the-parameters", "data_type": admitted("Bx"), "actual": "Bx (P z) 0", "dimension": bare("z"), "expected": "Bx (P 0) 0", "reason": [] }),
+            "Comp S base base",
+            definition("family-computed"),
+        ),
+        // (a definition that is no `abbrev` is sealed, and is not looked through)
+        (
+            &format!("{same}{comp}"),
+            "Comp S base base",
+            definition("sealed"),
         ),
         (
-            &with("t : (ℕ → ℕ) → ℕ → ℕ\nt f = tcoe 0 1 (z. ℕ) f"),
-            "f",
-            json!({ "code": "tcoe-of-no-data-type", "actual": "ℕ → ℕ", "reason": [] }),
+            &format!("{PATH}data S : Type 0 where\n  base : S\n  c : base ≡◌\n"),
+            "base ≡◌",
+            json!({ "code": "constructor-ends-in-a-section", "operator": admitted("◌≡◌"), "declared": bare("S") }),
         ),
         (
-            &with("t : ℕ\nt = tcoe 0 1 (z. ℕ) zero"),
-            "zero",
-            json!({ "code": "tcoe-at-a-data-type-without-indices", "data_type": admitted("ℕ") }),
-        ),
-        (
-            &with("t : ℕ\nt = app (λ x. tcoe 0 1 (z. Fam) x) _"),
-            "x",
-            json!({ "code": "tcoe-of-an-open-type", "undetermined": undetermined(the_implicit_a_of("app")) }),
-        ),
-        (
-            &with("t : Fam zero → Fam zero\nt v = tcoe 0 1 (z. ℕ) v"),
+            &s_with("S → ℕ"),
             "ℕ",
-            json!({ "code": "line-of-a-tcoe-is-another", "data_type": admitted("Fam"), "line": "ℕ", "reason": [] }),
+            json!({ "code": "constructor-ends-in-another-item", "head": admitted("ℕ"), "head_is": { "form": "data-type" }, "declared": bare("S") }),
         ),
         (
-            &with(
-                "abbrev pick : {T : Type 1} → T → T\npick x = x\n\nt : Fam zero → Fam zero\nt v = tcoe 0 1 (z. pick _) v",
+            &format!("{NAT}record R : Type 0 where\n  f : ℕ\n\ndata S : Type 0 where\n  c : R\n"),
+            "R",
+            json!({ "code": "constructor-ends-in-another-item", "head": admitted("R"), "head_is": { "form": "record" }, "declared": bare("S") }),
+        ),
+        (
+            "data S (A : Type 0) : Type 0 where\n  c : A\n",
+            "A",
+            json!({ "code": "constructor-does-not-end-in-its-type", "declared": bare("S"), "mentions_a_declared_type": false }),
+        ),
+        (
+            &s_with("ℕ → ℕ × S"),
+            "ℕ × S",
+            json!({ "code": "constructor-does-not-end-in-its-type", "declared": bare("S"), "mentions_a_declared_type": true }),
+        ),
+        (
+            "data S (A : Type 0) : Type 0 where\n  end : A → S A\n  seg : (a : A) → (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ a ]\n",
+            "A",
+            json!({ "code": "path-constructor-in-another-type", "declared": bare("S"), "mentions_a_declared_type": false }),
+        ),
+        (
+            &s_with("(i : 𝕀) → (S × S) [ ]"),
+            "S × S",
+            json!({ "code": "path-constructor-in-another-type", "declared": bare("S"), "mentions_a_declared_type": true }),
+        ),
+        (
+            "mutual\n  data Node : Type 0 where\n    leaf : Node\n    weird : Chain\n  data Chain : Type 0 where\n    stop : Chain\n",
+            "Chain",
+            json!({ "code": "constructor-ends-in-a-sibling", "declared_under": bare("Node"), "ends_in": bare("Chain") }),
+        ),
+        (
+            &format!(
+                "{PATH}{NAT}data W : ℕ → ℕ → Type 0 where\n  pt : (n : ℕ) → W n n\n  lp : (n : ℕ) → pt n ≡ pt n\n"
             ),
-            "pick _",
-            json!({ "code": "line-of-a-tcoe-is-open", "data_type": admitted("Fam"), "undetermined": undetermined(json!({ "shown_as": "?1", "stands_for": { "a_part": false, "of": { "form": "blank" } }, "introduced_at": "_" })) }),
-        ),
-        (
-            &with(
-                "data Box (A : Type 0) : A → Type 0 where\n  box : (a : A) → Box A a\n\nt : (A : Type 0) (a : A) → Box A a → Box A a\nt A a x = tcoe 0 1 (i. Box _) x",
-            ),
-            "x",
-            json!({ "code": "tcoe-may-begin-elsewhere", "actual": "Box A a", "expected": "Box (?0 A a x 0) a", "reason": [{ "form": "what-is-shown", "shown": [{ "form": "blank", "shown_as": "?0", "at": "_" }], "decided": [] }] }),
-        ),
-        (
-            &with("t : (A B : Type 0) → Bx A zero → Bx B zero\nt A B b = tcoe 0 1 (z. Bx B) b"),
-            "b",
-            json!({ "code": "tcoe-begins-elsewhere", "actual": "Bx A 0", "expected": "Bx B 0", "reason": [] }),
+            "pt n ≡ pt n",
+            json!({ "code": "family-of-a-path-constructor-left-implicit", "declared": bare("W"), "indices": 2 }),
         ),
     ]);
 }
 
-/// A type whose faces' agreement waits; and an `unfolding` line that names what was not admitted.
+/// A target `X p̄ ē` that is not as the declaration gives it, and a recursive field's binder.
 #[test]
-fn what_waits_and_what_was_not_admitted() {
+fn a_target_that_is_not_as_declared() {
+    let target = |indices: usize, fault: Value| json!({ "code": "target-not-as-declared", "sort": bare("T"), "indices": indices, "fault": fault });
     hold(&[
         (
-            &with(
-                "abbrev dbl : ℕ → ℕ\ndbl zero = zero\ndbl (suc n) = suc (suc (dbl n))\n\nt : (F : ℕ → Type 0) (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → [ i = 0 ↦ 𝕀 → F zero | j = 0 ↦ 𝕀 → F (dbl _) ]\nt F i j = t F i j",
-            ),
-            "𝕀 → F (dbl _)",
-            json!({ "code": "agreement-of-faces-waits", "waits_for": undetermined(the_blank()) }),
+            "data T (A B : Type 0) : Type 0 where\n  c : T A\n",
+            "T A",
+            target(0, json!({ "form": "parameter", "nth": 2 })),
         ),
         (
-            &with("bad : ℕ\nbad = true\n\nt : ℕ\nunfolding bad\nt = zero"),
-            "bad",
-            json!({ "code": "unfolding-of-what-was-not-admitted", "item": bare("bad") }),
+            &format!("{NAT}data T : ℕ → ℕ → Type 0 where\n  c : T zero\n"),
+            "T zero",
+            target(2, json!({ "form": "indices", "given": 1, "named": false })),
+        ),
+        (
+            &format!("{NAT}data T : ℕ → Type 0 where\n  c : T {{n = zero}}\n"),
+            "T {n = zero}",
+            target(1, json!({ "form": "indices", "given": 1, "named": true })),
+        ),
+        (
+            &format!(
+                "{NAT}data F (n : ℕ) : Type 0 where\n\ndata T : {{n : ℕ}} → F n → Type 0 where\n  c : T {{n = zero}}\n"
+            ),
+            "T {n = zero}",
+            target(1, json!({ "form": "indices", "given": 1, "named": true })),
+        ),
+        (
+            "data T {ℓ} (A : Type ℓ) : Type ℓ where\n  c : T {ℓ} A\n",
+            "T {ℓ}",
+            json!({ "code": "target-takes-no-levels", "sort": bare("T") }),
+        ),
+        (
+            &format!("{NAT}data T (A B : Type 0) : Type 0 where\n  c : T A ℕ\n"),
+            "ℕ",
+            json!({ "code": "parameter-of-a-target-not-uniform", "nth": 2 }),
+        ),
+        (
+            &format!("{NAT}data T : Type 0 where\n  c : ({{n : ℕ}} → T) → T\n"),
+            "ℕ",
+            json!({ "code": "binder-of-a-recursive-field-not-explicit", "binder": bare("n"), "written": { "form": "implicit" } }),
         ),
     ]);
 }
 
-/// What the elaborator refuses ahead of the kernel has the kernel's own kind, the one that its variant names: in the error, and in the matter.
+/// An earlier constructor in a face, with another number of arguments or of names bound than it has: the three places of the one finding, and the two of the other.
 #[test]
-fn the_kernels_very_kind_comes_back() {
-    use crate::elab::error::ElabErrorKind as EK;
-    use antt_terms::ErrorKind as K;
-    let rows = [
-        (
-            "T : Type 0\nT = (i : 𝕀) → ℕ [ i = 0 ∧ i = 1 ↦ zero ]",
-            K::ExtBoundaryScope,
-        ),
-        (
-            "T : (k : 𝕀) → Type 0\nT k = (i : 𝕀) → ℕ [ k = 0 ↦ zero ]",
-            K::ExtBoundaryScope,
-        ),
-        (
-            "T : (φ : 𝔽) → Type 0\nT φ = (i : 𝕀) → ℕ [ φ ↦ zero ]",
-            K::ExtBoundaryScope,
-        ),
-        (
-            "t : (i : 𝕀) → ℕ\nt i = [ i = 0 ↦ zero ]",
-            K::CofibrationNotEntailed,
-        ),
-        (
-            "t : (i : 𝕀) → [ i = 0 ] → ℕ\nt i = [ ]",
-            K::CofibrationNotEntailed,
-        ),
-        (
-            "t : (i j : 𝕀) → [ j = 0 ] → ℕ\nt i j = [ i = 0 ↦ zero ]",
-            K::CofibrationNotEntailed,
-        ),
-        (
-            "t : (i j : 𝕀) → [ i = 0 ∨ j = 0 ] → ℕ\nt i j = [ i = 0 ↦ zero ]",
-            K::CofibrationNotEntailed,
-        ),
-        (
-            "t : (i : 𝕀) → [ 0 = 0 ] → ℕ\nt i = [ i = 0 ↦ zero ]",
-            K::CofibrationNotEntailed,
-        ),
-        (
-            "t : (i : 𝕀) → [ 0 = 0 ] → ℕ\nt i = [ ]",
-            K::CofibrationNotEntailed,
-        ),
-        (
-            "t : (e : Eqv ℕ ℕ) (j k : 𝕀) → V j ℕ ℕ e\nt e j k = vin k zero (e.0 zero)",
-            K::ExpectedVType,
-        ),
-        (
-            "t : (e : Eqv ℕ ℕ) (j k : 𝕀) → V j ℕ ℕ e → ℕ\nt e j k y = vproj k y e",
-            K::TypeMismatch,
-        ),
-        ("t : (i : 𝕀) → ℕ\nt = hcom 0 1 (λ i. zero) [ ]", K::NotKan),
-        // (the session's, of a definition that is derived for a `data` declaration)
-        (
-            "data E : Type 16777216 where\n  ez : E\n  es : E → E",
-            K::LevelTooLarge,
-        ),
-        // (the kernel's own refusal)
-        (
-            "data T : Type 0 where\n  c : Type 0 → T",
-            K::InvalidSignature,
-        ),
-    ];
-    // (Four more are found at a limit, which no text here meets at the default limits: `tests/matter_session.rs` holds their kind.)
-    let at_a_limit = 4;
-    let variants = crate::matter::kernel_rejected::Finding::VARIANTS.len() - at_a_limit;
-    assert_eq!(rows.len(), variants);
-    let mut codes = std::collections::BTreeSet::new();
-    for (text, kind) in rows {
-        let e = first_error(&with(text)).unwrap_or_else(|why| panic!("{why}: {text}"));
-        let matter = e
-            .message
-            .matter()
-            .unwrap_or_else(|| panic!("no matter: {text}"));
-        let kind = EK::KernelRejected(kind);
-        assert_eq!((&e.kind, &matter.kind()), (&kind, &kind), "{text}");
-        codes.insert(matter.code());
-    }
-    // (each variant of the home once)
-    assert_eq!(codes.len(), variants, "{codes:?}");
-}
-
-/// The kernel's own refusal, under whichever kind it has.
-#[test]
-fn the_kernels_own_refusal_is_data() {
-    use crate::elab::error::ElabError;
-    let refused = |kind: &str| {
-        json!({ "code": "refused-by-the-kernel", "whose": [],
-            "refused": { "kind": kind, "sentence": { "not_yet_data": "sentence-of-the-kernel" }, "shows": [], "limit": null } })
-    };
+fn an_earlier_constructors_arity_in_a_face() {
+    let arity = |constructor: &str, fields: usize, dimensions: usize, given: usize| json!({ "code": "arguments-of-a-constructor-in-a-face", "constructor": bare(constructor), "fields": fields, "dimensions": dimensions, "given": given });
+    let binds = json!({ "code": "infinitary-field-binds-too-many", "constructor": bare("sup"), "nth_field": 1, "arguments": 1, "bound": 2 });
     hold(&[
+        (&s_with_the_face("next"), "next", arity("next", 1, 0, 0)),
         (
-            &with("data T : Type 0 where\n  c : Type 0 → T"),
-            "T",
-            refused("InvalidSignature"),
+            &s_with_the_face("base base base"),
+            "base base base",
+            arity("base", 0, 0, 2),
+        ),
+        (&s_with_the_face("loop"), "loop", arity("loop", 0, 1, 0)),
+        (
+            &s_with_the_face("sup (λ m n. base)"),
+            "λ m n. base",
+            binds.clone(),
         ),
         (
-            &with(
-                "data T : Type 0 where\n  a : T\n  b : T\n  p : (i j : 𝕀) → T [ i = 0 ↦ a | j = 0 ↦ b ]",
-            ),
-            "a",
-            refused("BoundaryMismatch"),
+            &s_with_the_face("sup (λ m. λ n. base)"),
+            "λ m. λ n. base",
+            binds,
         ),
     ]);
-    // (at a limit that whoever runs antt may raise, the message says so of itself, and is whole)
-    let mut stopped = antt_text::refusal::Refusal::new(antt_terms::ErrorKind::ResourceLimit, "NO");
-    stopped.limit = Some(antt_terms::store::Resource::Steps);
-    let e = ElabError::of_kernel(&stopped, crate::span::Span::default());
-    assert!(e.message.raising().eq([crate::message::RunLimit::Steps]));
-    assert_eq!(e.message.since(), crate::message::Since::Whole);
 }
 
-/// Two parts of one former that differ where both hold: each former; a face that the context gives already is left out; a text at `[φ ∨ ψ] → A`.
+/// What a face cannot be.
 #[test]
-fn parts_that_disagree() {
-    let p = "(p : Path ℕ zero (suc zero))";
+fn what_a_face_cannot_be() {
+    let s = json!([bare("S")]);
     hold(&[
         (
-            &with(&format!(
-                "t : {p} (i j : 𝕀) → ℕ\nt p i j = hcom 0 1 zero [ i = 0 ↦ k. zero | j = 0 ↦ k. p k ]"
-            )),
-            "p k",
-            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "hcom" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "p k", "want": "0", "unnamed": [], "reason": [] }),
+            &s_with_the_face("sup (hcom 0 1 base [ ])"),
+            "hcom 0 1 base [ ]",
+            json!({ "code": "composition-short-of-the-arguments-of-a-field", "constructor": bare("sup"), "nth_field": 1, "arguments": 1, "bound": 0 }),
         ),
         (
-            &with(&format!(
-                "t : {p} (i j : 𝕀) → ℕ\nt p i j = com 0 1 (_. ℕ) zero [ i = 0 ↦ k. zero | j = 0 ↦ k. p k ]"
-            )),
-            "p k",
-            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "com" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "p k", "want": "0", "unnamed": [], "reason": [] }),
+            &s_with_the_face("(hcom 0 1 base [ ]) base"),
+            "…",
+            json!({ "code": "composition-applied-in-a-face", "coercion": false, "arguments": 1 }),
         ),
         (
-            &with("T : (i j : 𝕀) → Type 0\nT i j = ℕ [ i = 0 ↦ zero | j = 0 ↦ suc zero ]"),
+            &fam_with_the_face("(fcoe 0 1 (z. Fam zero) v0) v0 v0"),
+            "…",
+            json!({ "code": "composition-applied-in-a-face", "coercion": true, "arguments": 2 }),
+        ),
+        (
+            &s_with_the_face("coe 0 1 (z. S) base"),
+            "coe 0 1 (z. S) base",
+            json!({ "code": "coe-in-a-face-without-indices", "position": bare("S") }),
+        ),
+        (
+            &s_with_the_face("fcoe 0 1 (z. S) base"),
+            "fcoe 0 1 (z. S) base",
+            json!({ "code": "coe-in-a-face-without-indices", "position": bare("S") }),
+        ),
+        (
+            &fam_with_the_face("fcoe 0 1 (z. ℕ) v0"),
+            "ℕ",
+            json!({ "code": "coe-in-a-face-along-another-type", "declared": [bare("Fam")], "position": bare("Fam") }),
+        ),
+        (
+            &format!(
+                "{NAT}mutual\n  data A : ℕ → Type 0 where\n    a0 : A zero\n    c : (i : 𝕀) → A zero [ i = 0 ↦ fcoe 0 1 (z. B zero) a0 | i = 1 ↦ a0 ]\n  data B : ℕ → Type 0 where\n    b0 : B zero\n"
+            ),
+            "B zero",
+            json!({ "code": "coe-in-a-face-leaves-its-sort", "position": bare("A"), "line_in": bare("B") }),
+        ),
+        (
+            &s_with_the_face("com 0 1 (k. S) base [ ]"),
+            "com 0 1 (k. S) base [ ]",
+            json!({ "code": "com-in-a-face", "position": bare("S"), "indices": 0 }),
+        ),
+        (
+            &fam_with_the_face("com 0 1 (k. Fam zero) v0 [ ]"),
+            "com 0 1 (k. Fam zero) v0 [ ]",
+            json!({ "code": "com-in-a-face", "position": bare("Fam"), "indices": 1 }),
+        ),
+        (
+            &fam_with_the_face("coe 0 1 (z. Fam zero) v0"),
+            "coe 0 1 (z. Fam zero) v0",
+            json!({ "code": "coe-in-a-face" }),
+        ),
+        (
+            &fam_with_the_face("tcoe 0 1 (z. Fam) v0"),
+            "tcoe 0 1 (z. Fam) v0",
+            json!({ "code": "tcoe-in-a-face" }),
+        ),
+        (
+            &s_with_the_face("{! !}"),
+            "{! !}",
+            json!({ "code": "hole-in-a-face" }),
+        ),
+        (
+            &s_with_the_face("λ x. base"),
+            "λ x. base",
+            json!({ "code": "lambda-in-a-face" }),
+        ),
+        (
+            &s_with_the_face("(base , base)"),
+            "(base , base)",
+            json!({ "code": "not-in-the-grammar-of-faces", "declared": s.clone() }),
+        ),
+        (
+            &s_with_the_face("suc zero"),
             "suc zero",
-            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "subtype" }, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "1", "want": "0", "unnamed": [], "reason": [] }),
+            json!({ "code": "constructor-of-another-type-in-a-face", "constructor": admitted("suc"), "candidates": [admitted("suc")], "declared": s.clone() }),
         ),
         (
-            &with("t : (i : 𝕀) → ℕ\nt i = [ 0 = 0 ↦ zero | 0 = 0 ↦ suc zero ]"),
-            "suc zero",
-            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "system" }, "face": null, "earlier": null, "got": "1", "want": "0", "unnamed": [], "reason": [] }),
-        ),
-        (
-            &with(&format!(
-                "t : {p} (i : 𝕀) → [ i = 0 ] → ℕ\nt p i = [ i = 0 ↦ hcom 0 1 zero [ 0 = 0 ↦ k. zero | i = 0 ↦ k. p k ] ]"
-            )),
-            "p k",
-            json!({ "code": "parts-disagree", "waited": null, "former": { "form": "hcom" }, "face": null, "earlier": null, "got": "p k", "want": "0", "unnamed": [], "reason": [] }),
-        ),
-        (
-            &with(
-                "t : (G : 𝕀 → 𝕀 → Type 0) (l1 : ℕ → (j : 𝕀) → G 0 j) (l2 : (i : 𝕀) → G i 0) (i j : 𝕀) → ℕ → ℕ\nt G l1 l2 i j x = let r : [ 0 = i ∨ 0 = j ] → G i j = search (l1 x j, l2 i) in zero",
+            &format!(
+                "abbrev same : (A : Type 0) → A → A\nsame A a = a\n\n{}",
+                s_with_the_face("same S base")
             ),
-            "search (l1 x j, l2 i)",
-            json!({ "code": "text-differs-between-alternatives", "waited": null, "face": "j = 0 ∧ i = 0", "earlier": "i = 0", "got": "l2 0", "want": "l1 x 0", "unnamed": [], "reason": [] }),
-        ),
-        (
-            &with(
-                "t : (G : 𝕀 → 𝕀 → Type 0) (l1 : (j : 𝕀) → G 0 j) (l2 : (i : 𝕀) → G i 0) (i j : 𝕀) (F : G i j → Type 0) → [ 0 = i ∨ 0 = j ] → F (search (l1 j, l2 i))\nt G l1 l2 i j F = ?",
-            ),
-            "[ 0 = i ∨ 0 = j ] → F (search (l1 j, l2 i))",
-            json!({ "code": "type-differs-under-the-faces", "one": "F (l1 j)", "other": "F (l2 i)" }),
-        ),
-        (
-            &with(
-                "t : (G : 𝕀 → 𝕀 → Type 0) (l1 : (j : 𝕀) → G 0 j) (l2 : (i : 𝕀) → G i 0) (i j : 𝕀) (F : G i j → Type 0) → [ 0 = i ∨ 0 = j ] → 𝕀 → F (search (l1 j, l2 i))\nt G l1 l2 i j F = ?",
-            ),
-            "[ 0 = i ∨ 0 = j ] → 𝕀 → F (search (l1 j, l2 i))",
-            json!({ "code": "type-differs-under-the-faces", "one": "𝕀 → F (l1 j)", "other": "𝕀 → F (l2 i)" }),
+            "same S base",
+            json!({ "code": "definition-in-a-face", "definition": admitted("same"), "declared": s }),
         ),
     ]);
 }
 
-/// The hypotheses that no pattern names, each shown as its call, and a metavariable that waits for another.
+/// In a `mutual` block the sentences name every type of the block, and so does the datum.
 #[test]
-fn hypotheses_without_a_name_and_what_waits_for_another() {
-    let waits = "abbrev G : ℕ → Type 1\nG zero = Type 0 → Type 0\nG (suc n) = Type 0\n\n";
-    hold(&[
-        (
-            &with(
-                "abbrev h3 : ℕ → ℕ → (i : 𝕀) → ℕ [ ]\nh3 zero m = λ i. zero\nh3 (suc n) m = λ i. let p : (ℕ → ℕ) → ℕ = λ k. h3 n (k m) i in let x : ℕ = p (λ z. z) in hcom 0 1 zero [ i = 0 ↦ _. x | i = 1 ↦ _. zero ]",
-            ),
-            "x",
-            json!({ "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "h3 n m 0", "start": "0", "want": "0", "unnamed": [], "reason": [] }),
-        ),
-        // (under a nearer binder of the function's spelling the call is shown by another name, and the refusal says which function that is)
-        (
-            &with(
-                "abbrev h3 : ℕ → (i : 𝕀) → ℕ [ ]\nh3 zero = λ i. zero\nh3 (suc n) = λ i. let x : ℕ = h3 n i in let h3 : ℕ = zero in hcom 0 1 zero [ i = 0 ↦ _. x | i = 1 ↦ _. zero ]",
-            ),
-            "x",
-            json!({
-                "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "h3' n 0", "start": "0", "want": "0", "unnamed": [],
-                "reason": [{ "form": "not-in-scope", "variables": [{ "form": "hidden-function", "function": bare("h3"), "shown_as": bare("h3'") }] }],
-            }),
-        ),
-        // (a plain call is shown as the call, and no hypothesis is listed)
-        (
-            &with(
-                "abbrev h3 : ℕ → (i : 𝕀) → ℕ [ ]\nh3 zero = λ i. zero\nh3 (suc n) = λ i. hcom 0 1 zero [ i = 0 ↦ _. h3 n i | i = 1 ↦ _. zero ]",
-            ),
-            "h3 n i",
-            json!({ "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "h3 n 0", "start": "0", "want": "0", "unnamed": [], "reason": [] }),
-        ),
-        (
-            &with(&format!(
-                "{waits}t : ℕ\nt = let m : ℕ = _ in let A : Type 0 = (let y : G m = ℕ in y) in let v : A = _ in vproj 0 v zero"
-            )),
-            "v",
-            json!({ "code": "vproj-of-an-open-type", "undetermined": waits_for_the_blank() }),
-        ),
-        (
-            &with(&format!(
-                "{waits}t : ℕ\nt = let m : ℕ = _ in let A : Type 0 = (let y : G m = ℕ in y) in let v : A = vin 0 zero zero in zero"
-            )),
-            "vin 0 zero zero",
-            json!({ "code": "vin-at-an-open-type", "undetermined": waits_for_the_blank() }),
-        ),
-    ]);
-    // (two hypotheses; later code adds to this message what the two sides compute to, and that is data: so it says no more than its matter and what is listed as added)
-    let text = with(
-        "data Tr : Type 0 where\n  lf : Tr\n  nd : Tr → Tr → Tr\n\nabbrev pl : ℕ → ℕ → ℕ\npl zero m = m\npl (suc n) m = suc (pl n m)\n\nabbrev h4 : Tr → ℕ → (i : 𝕀) → ℕ [ ]\nh4 lf m = λ i. zero\nh4 (nd a b) m = λ i. let p : (ℕ → ℕ) → ℕ = λ k. h4 a (k m) i in let q : (ℕ → ℕ) → ℕ = λ k. h4 b (k m) i in let x : ℕ = p (λ z. z) in let y : ℕ = q (λ z. z) in hcom 0 1 zero [ i = 0 ↦ _. pl x y | i = 1 ↦ _. zero ]",
-    );
+fn the_types_of_a_block_are_all_declared() {
     hold(&[(
-        &text,
-        "pl x y",
-        json!({
-            "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "pl (h4 a m 0) (h4 b m 0)", "start": "0", "want": "0",
-            "unnamed": [], "reason": [],
-            "added": [{
-                "form": "what-they-compute", "compared": { "form": "values" }, "told": { "form": "whole" },
-                "one": { "is": { "form": "this-part-of", "former": { "form": "hcom" } }, "term": "pl (h4 a m 0) (h4 b m 0)", "computed": true },
-                "other": { "is": { "form": "the-cap" }, "term": "0", "computed": true },
-            }],
-        }),
+        "mutual\n  data A : Type 0 where\n    a0 : A\n    c : (i : 𝕀) → A [ i = 0 ↦ (a0 , a0) | i = 1 ↦ a0 ]\n  data B : Type 0 where\n    b0 : B\n",
+        "(a0 , a0)",
+        json!({ "code": "not-in-the-grammar-of-faces", "declared": [bare("A"), bare("B")] }),
     )]);
 }
 
-/// What two parts that disagree compute to, told after the task: which side is which is data too (`matter::SideIs`). Each side is quoted as a call of an `abbrev`, so that it computes to
-/// something other than it is quoted as.
+/// The line of an `fcoe` in a face is read as a target, and what is refused of it is told with a clause in front. That clause is no datum yet: the message says that it says more than its matter.
 #[test]
-fn which_part_each_computed_side_is() {
-    let ab = |text: &str| with(&format!("abbrev ab : ℕ → ℕ\nab n = suc n\n\n{text}"));
-    let computed = |is: Value, term: &str| json!({ "is": is, "term": term, "computed": true });
-    let added = |one: Value, other: Value| json!([{ "form": "what-they-compute", "compared": { "form": "values" }, "one": computed(one, "2"), "other": computed(other, "1"), "told": { "form": "whole" } }]);
-    hold(&[
+fn the_line_of_an_fcoe_in_a_face_is_told_with_a_clause_in_front() {
+    let text = fam_with_the_face("fcoe 0 1 (z. Fam) v0");
+    let e = first_error(&text).expect("refused");
+    let words = e.words().into_owned();
+    assert!(
+        words.starts_with("the line of this `fcoe` in a face, read as a sort instance `(z. X p̄ ē)`: a constructor's (or recursive field's) target must be `Fam` applied"),
+        "{words}"
+    );
+    assert_eq!(
+        in_the_report(&e, &text),
+        json!({
+            "code": "target-not-as-declared", "sort": bare("Fam"), "indices": 1,
+            "fault": { "form": "indices", "given": 0, "named": false },
+            "since": "says-more",
+        })
+    );
+    assert_eq!(
+        (e.message.since(), e.message.changed_by()),
+        (Since::SaysMore, &[Door::Prepend][..])
+    );
+}
+
+/// Why a definition that a constructor's type ends in is no path type: no word says it.
+#[test]
+fn why_a_definition_is_no_path_type() {
+    let with = |signature: &str, body: &str, applied: &str| {
+        format!(
+            "{NAT}same : (A : Type 0) → A → A\nsame A a = a\n\nabbrev Comp{signature}\nComp {body}\n\ndata S : Type 0 where\n  base : S\n  c : Comp {applied}\n"
+        )
+    };
+    let three = " : (A : Type 0) → A → A → Type 0";
+    let rows = [
         (
-            &ab("t : (i : 𝕀) → ℕ\nt i = hcom 0 1 (ab zero) [ i = 0 ↦ j. ab (suc zero) ]"),
-            "ab (suc…",
-            json!({
-                "code": "tube-does-not-start-at-the-cap", "waited": null, "former": { "form": "hcom" }, "face": "i = 0", "got": "ab 1", "start": "j = 0", "want": "ab 0", "unnamed": [], "reason": [],
-                "added": added(json!({ "form": "this-part-of", "former": { "form": "hcom" } }), json!({ "form": "the-cap" })),
-            }),
+            with(
+                three,
+                "A a b = (i : 𝕀) → A [ i = 0 ↦ same A a | i = 1 ↦ b ]",
+                "S base base",
+            ),
+            "endpoint-computed",
         ),
         (
-            &ab("T : (i k : 𝕀) → Type 0\nT i k = ℕ [ i = 0 ↦ ab zero | k = 0 ↦ ab (suc zero) ]"),
-            "ab (suc…",
-            json!({
-                "code": "parts-disagree", "waited": null, "former": { "form": "subtype" }, "face": "k = 0 ∧ i = 0", "earlier": "i = 0", "got": "ab 1", "want": "ab 0", "unnamed": [], "reason": [],
-                "added": added(
-                    json!({ "form": "this-part-of", "former": { "form": "subtype" } }),
-                    json!({ "form": "earlier-part-of", "former": { "form": "subtype" } }),
-                ),
-            }),
+            with(
+                " : (A : Type 0) → A → A → ℕ → Type 0",
+                "A a b n = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]",
+                "S base base zero",
+            ),
+            "further-arguments",
+        ),
+        (
+            with(
+                three,
+                "A a b = (i j : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]",
+                "S base base",
+            ),
+            "several-dimensions",
+        ),
+        (
+            with(three, "A a b = A", "S base base"),
+            "not-an-extension-type",
+        ),
+        (
+            with(three, "A a b = (i : 𝕀) → A [ i = 0 ↦ a ]", "S base base"),
+            "not-the-two-endpoints",
+        ),
+        (
+            with(
+                " {ℓ} : (A : Type (ℓ + 1)) → A → A → Type (ℓ + 1)",
+                "A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]",
+                "S base base",
+            ),
+            "other-levels",
+        ),
+    ];
+    // (a sealed definition in the unfolding is what is in the way, though the definition that is named is none)
+    let behind = format!(
+        "Q : (A : Type 0) → A → A → Type 0\nQ A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\n{}",
+        with(three, "A a b = Q A a b", "S base base")
+    );
+    let rows = rows
+        .into_iter()
+        .chain([(behind, "sealed")])
+        .collect::<Vec<_>>();
+    let mut wrong = Vec::new();
+    for (text, why) in &rows {
+        match found(text) {
+            Ok((_, matter))
+                if matter["code"] == "constructor-ends-in-a-definition"
+                    && matter["why"]["form"] == *why => {}
+            Ok((_, matter)) => wrong.push(format!("{text}\n  wanted {why}\n  found {matter}")),
+            Err(other) => wrong.push(format!("{text}\n  wanted {why}\n  {other}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+/// What lies in no universe where a declaration wants a type in one; and a declaration's type that is no universe.
+#[test]
+fn what_a_declaration_wants_in_a_universe() {
+    let line = json!({ "form": "lines" });
+    let (pretype, interval) = (json!({ "form": "pretype" }), json!({ "form": "interval" }));
+    hold(&[
+        (
+            "x : 𝕀\nx = 0\n",
+            "𝕀",
+            json!({ "code": "signature-is-a-binder-sort", "signature_is": interval.clone() }),
+        ),
+        (
+            "data T : (i : 𝕀) → Type 0 where\n  c : T 0\n",
+            "𝕀",
+            json!({ "code": "index-in-no-universe", "index": bare("i"), "index_is": interval.clone(), "only_lines": null }),
+        ),
+        (
+            &format!("{NAT}data T : ((i : 𝕀) → ℕ) → Type 0 where\n"),
+            "(i : 𝕀) → ℕ",
+            json!({ "code": "index-in-no-universe", "index": null, "index_is": pretype.clone(), "only_lines": line.clone() }),
+        ),
+        (
+            &format!("{NAT}data T : ℕ where\n  c : T\n"),
+            "ℕ",
+            json!({ "code": "type-of-a-data-declaration-ends-otherwise" }),
+        ),
+        (
+            "data T (i : 𝕀) : Type 0 where\n  c : T i\n",
+            "𝕀",
+            json!({ "code": "parameter-in-no-universe", "parameter": bare("i"), "parameter_is": interval, "only_lines": null }),
+        ),
+        (
+            "mod _ (A : Type 0) (f : (i : 𝕀) → A) where\n  data X : Type 0 where\n    c : X\n",
+            "(i : 𝕀) → A",
+            json!({ "code": "parameter-of-a-block-in-no-universe", "parameter": bare("f"), "parameter_is": pretype.clone(), "only_lines": line.clone() }),
+        ),
+        (
+            &format!("{NAT}data T : Type 0 where\n  c : (l : (i : 𝕀) → ℕ) → T\n"),
+            "(i : 𝕀) → ℕ",
+            json!({ "code": "field-of-a-constructor-in-no-universe", "field": bare("l"), "field_is": pretype.clone(), "only_lines": line.clone() }),
+        ),
+        (
+            &format!("{NAT}data T : Type 0 where\n  c : (((i : 𝕀) → ℕ) → T) → T\n"),
+            "(i : 𝕀) → ℕ",
+            json!({ "code": "argument-of-a-recursive-field-in-no-universe", "argument": null, "argument_is": pretype.clone(), "only_lines": line.clone() }),
+        ),
+        (
+            &format!("{NAT}record R : ℕ where\n  f : ℕ\n"),
+            "ℕ",
+            json!({ "code": "type-of-a-record-declaration-is-no-universe" }),
+        ),
+        (
+            &format!("{NAT}record R : Type 0 where\n  f : (i : 𝕀) → ℕ\n"),
+            "(i : 𝕀) → ℕ",
+            json!({ "code": "field-of-a-record-in-no-universe", "field": bare("f"), "field_is": pretype, "only_lines": line }),
+        ),
+    ]);
+}
+
+/// The patterns of a clause that is all variables, against its function's signature.
+#[test]
+fn the_patterns_of_a_clause_of_variables() {
+    hold(&[
+        (
+            &format!("{NAT}f : ℕ → ℕ\nf {{x = y}} n = n\n"),
+            "x",
+            json!({ "code": "pattern-names-no-implicit", "written": bare("x"), "of": bare("f"), "nth": 1, "here": [] }),
+        ),
+        // (the implicit arguments that a pattern can name there: those behind the one that the pattern before has named)
+        (
+            "f : {a : Type 0} → {b : Type 0} → {c : Type 0} → a → b → c → a\nf {a = s} {x = y} k l m = k\n",
+            "x",
+            json!({ "code": "pattern-names-no-implicit", "written": bare("x"), "of": bare("f"), "nth": 4, "here": [bare("b"), bare("c")] }),
+        ),
+        (
+            "f : {x : Type 0} → x → x\nf {x = a} {x = b} n = n\n",
+            "x",
+            json!({ "code": "implicit-named-again", "implicit": bare("x"), "of": bare("f"), "before_the_next_explicit": true, "in_the_match": null }),
+        ),
+        (
+            &format!("{NAT}f : (i j : 𝕀) → ℕ [ ]\nf i {{x = j}} = zero\n"),
+            "x",
+            json!({ "code": "dimension-bound-by-an-implicit-pattern", "arity": 2, "written": bare("x") }),
+        ),
+        (
+            &format!("{NAT}f : (i j : 𝕀) → ℕ [ ]\nf i = zero\n"),
+            "i",
+            json!({ "code": "clause-binds-too-few-dimensions", "writes": 1, "arity": 2, "expected": "(i j : 𝕀) → ℕ [ ]", "reason": [], "in_the_match": null }),
+        ),
+        (
+            &format!("{NAT}f : ℕ\nf x = x\n"),
+            "x",
+            json!({ "code": "pattern-at-no-function-type", "pattern": bare("x"), "expected": "ℕ", "reason": [], "in_the_match": null, "written": null, "declared": null }),
+        ),
+    ]);
+}
+
+/// The `data` declarations of a `mutual` block that do not agree.
+#[test]
+fn the_data_declarations_of_a_block_that_do_not_agree() {
+    let block = |a: &str, b: &str| {
+        format!(
+            "{NAT}mutual\n  data A{a} where\n    a0 : A{}\n  data B{b} where\n    b0 : B\n",
+            if a.starts_with(" (X") { " X" } else { "" }
+        )
+    };
+    hold(&[
+        (
+            &block(" : Type 0", " : Type 1"),
+            "Type 1",
+            json!({ "code": "mutual-data-in-different-universes", "declared": bare("B"), "ends_in": "1", "first": bare("A"), "first_ends_in": "0" }),
+        ),
+        (
+            &block(" (X : Type 0) : Type 0", " {X : Type 0} : Type 0"),
+            "B",
+            json!({ "code": "mutual-data-differ-in-implicit-parameters", "declared": bare("B"), "first": bare("A"), "nth": 1 }),
+        ),
+        (
+            &block(" (X : Type 0) : Type 0", " : Type 0"),
+            "B",
+            json!({ "code": "mutual-data-differ-in-the-number-of-parameters", "declared": bare("B"), "takes": 0, "first": bare("A"), "first_takes": 1 }),
+        ),
+        (
+            &block(" (X : Type 0) : Type 0", " (X : ℕ) : Type 0"),
+            "ℕ",
+            json!({ "code": "mutual-data-differ-in-the-type-of-a-parameter", "declared": bare("B"), "first": bare("A"), "nth": 1, "expected": "Type 0", "actual": "ℕ", "reason": [] }),
+        ),
+    ]);
+}
+
+/// A path-type definition at the end of a constructor's type, applied wrongly.
+#[test]
+fn a_path_type_applied_wrongly() {
+    let s = |ty: &str| {
+        format!(
+            "{PATH}abbrev Path0 : (A : Type 0) → A → A → Type 0\nPath0 A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\ndata S : Type 1 where\n  base : S\n  c : {ty}\n"
+        )
+    };
+    hold(&[
+        (
+            &s("Path {1} {1} S base base"),
+            "Path {1} {1}",
+            json!({ "code": "level-arguments-not-after-the-name" }),
+        ),
+        (
+            &s("Path0 {0} S base base"),
+            "Path0 {0}",
+            json!({ "code": "wrong-number-of-level-arguments", "of": admitted("Path0"), "takes": 0, "given": 1, "hides": null }),
+        ),
+        (
+            &s("Path {B = S} S base base"),
+            "B",
+            json!({ "code": "no-implicit-argument-of-that-name", "given": bare("B"), "the_block_gives_it": false, "names_a_field": false, "expected": [] }),
+        ),
+        (
+            &s("Path S base base base"),
+            "base",
+            json!({ "code": "path-type-given-too-many-arguments", "path_type": admitted("Path") }),
+        ),
+        (
+            &s("Path S base"),
+            "Path S base",
+            json!({ "code": "path-type-given-too-few-arguments", "path_type": admitted("Path"), "nth": 3 }),
+        ),
+        (
+            &s("Path0 S base base"),
+            "Path0 S base base",
+            json!({ "code": "family-of-a-path-type-in-another-universe", "path_type": admitted("Path0"), "takes_it_in": "0", "declared": bare("S"), "is_in": "1" }),
+        ),
+        // (the same finding, from its second place: the path type takes its family at a level that it shares with the declaration, an enclosing block's)
+        (
+            "mod _ {ℓ} where\n  abbrev P : (A : Type ℓ) → A → A → Type ℓ\n  P A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\n  data S : Type (ℓ + 1) where\n    base : S\n    c : P S base base\n",
+            "P S base base",
+            json!({ "code": "family-of-a-path-type-in-another-universe", "path_type": admitted("P"), "takes_it_in": "ℓ", "declared": bare("S"), "is_in": "ℓ + 1" }),
+        ),
+        (
+            &s("Path {0} S base base"),
+            "Path {0}",
+            json!({ "code": "level-argument-of-a-path-type-is-another", "path_type": admitted("Path"), "declared": bare("S"), "is_in": "1", "given": "0" }),
+        ),
+        (
+            "mod _ (A : Type 0) (x : A) where\n  abbrev P : A → Type 0\n  P y = (i : 𝕀) → A [ i = 0 ↦ x | i = 1 ↦ y ]\n\n  data S : Type 0 where\n    c : P x\n",
+            "P x",
+            json!({ "code": "path-type-over-the-parameters-of-a-block", "path_type": admitted("P") }),
+        ),
+    ]);
+}
+
+/// The arguments of an earlier constructor, and of a recursive field, in a face.
+#[test]
+fn arguments_in_a_face_that_are_not_plain() {
+    hold(&[
+        (
+            &s_with_the_face("next {x = base}"),
+            "next {x = base}",
+            json!({ "code": "named-or-level-argument-in-a-face", "constructor": bare("next"), "nth_field": 1, "named": bare("x") }),
+        ),
+        (
+            &s_with_the_face("next {0}"),
+            "next {0}",
+            json!({ "code": "named-or-level-argument-in-a-face", "constructor": bare("next"), "nth_field": 1, "named": null }),
+        ),
+        (
+            &s_with_the_face("sup (λ (m : ℕ). base)"),
+            "λ (m : ℕ). base",
+            json!({ "code": "binder-of-an-infinitary-field-is-no-name", "nth_binder": 1 }),
+        ),
+        (
+            &s_with_the_face("loop {x = i}"),
+            "loop {x = i}",
+            json!({ "code": "dimension-argument-in-a-face-not-plain", "constructor": bare("loop") }),
+        ),
+        (
+            &s_with_the_face("loop f"),
+            "f",
+            json!({ "code": "recursive-field-where-a-dimension-is-expected", "constructor": bare("loop"), "field": bare("f") }),
+        ),
+        (
+            &s_with_the_face("f {x = zero}"),
+            "f {x = zero}",
+            json!({ "code": "recursive-field-in-a-face-applied-otherwise", "field": bare("f") }),
+        ),
+    ]);
+}
+
+/// Binders that a declaration does not take, an implicit field that nothing determines, and a name that was not admitted.
+#[test]
+fn binders_and_names_that_a_declaration_does_not_take() {
+    hold(&[
+        (
+            "data T (i : Type 0) [ 0 = 1 ] : Type 0 where\n",
+            "…",
+            json!({ "code": "parameter-in-no-universe", "parameter": null, "parameter_is": { "form": "proofs" }, "only_lines": null }),
+        ),
+        (
+            "data T : Type 0 where\n  c : [ 0 = 1 ] → T\n",
+            "…",
+            json!({ "code": "field-of-a-constructor-in-no-universe", "field": null, "field_is": { "form": "proofs" }, "only_lines": null }),
+        ),
+        (
+            "mod _ [ 0 = 1 ] where\n  data T : Type 0 where\n",
+            "…",
+            json!({ "code": "parameter-of-a-block-in-no-universe", "parameter": null, "parameter_is": { "form": "proofs" }, "only_lines": null }),
+        ),
+        (
+            "data T : [ 0 = 1 ] → Type 0 where\n",
+            "…",
+            json!({ "code": "index-in-no-universe", "index": null, "index_is": { "form": "proofs" }, "only_lines": null }),
+        ),
+        (
+            &format!("{NAT}data T : Type 0 where\n  c : {{_ : ℕ}} → T\n"),
+            "…",
+            json!({ "code": "implicit-argument-with-no-name-not-determined", "of": bare("T") }),
+        ),
+        (
+            &format!("{NAT}bad : Type 0\nbad = zero\n\ndata T : Type 0 where\n  c : bad\n"),
+            "bad",
+            json!({ "code": "type-of-a-constructor-ends-in-what-was-not-admitted", "item": bare("bad") }),
+        ),
+    ]);
+}
+
+#[test]
+fn an_implicit_argument_that_no_use_can_give_has_its_data() {
+    let never = |argument: &str, of: &str, it_is: &str| json!({ "code": "implicit-argument-that-is-never-inferred", "argument": bare(argument), "of": bare(of), "it_is": { "form": it_is } });
+    hold(&[
+        (
+            &format!("{NAT}record R : Type 0 where\n  x : {{_ : ℕ}} → ℕ\n"),
+            "…",
+            json!({ "code": "implicit-argument-with-no-name-not-determined", "of": bare("R.x") }),
+        ),
+        (
+            &format!("{NAT}dim : {{n : ℕ}} {{i : 𝕀}} → ℕ\ndim = zero\n"),
+            "i",
+            never("i", "dim", "dimension"),
+        ),
+        (
+            &format!("{NAT}data T : Type 0 where\n  z : T\n  n : {{r : T}} → ℕ → T\n"),
+            "r",
+            never("r", "T", "recursive-field"),
         ),
     ]);
 }

@@ -1,201 +1,189 @@
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+-- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Leonardo de Moura, Jeremy Avigad, Floris van Doorn, Mario Carneiro
+-- Modified by Anthropic, 2026-12-13
+--
+-- ## id
 
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+from mathlib.Core.Classical use not_forall
+from mathlib.Core.Core use Subsingleton, cast-eq
+from mathlib.Core.Prelude use Decidable, DecidablePred, cast, funextˢ⁰, id, ◌∘◌, ◌≍◌
+use mathlib.Core.Prelude.HEq
+from mathlib.Prelude.Base use
+    Coded, El, Empty, Mere, Nonempty, PEmpty, U, U-coded, ap, eq_of_heq, heq_of_eq, in_eq, in_refl,
+    nonempty_elim, out_eq, path_j, refl, sym, Ω, ∃, ∃ᵖ, ⊥_mere, ¬ᵖ◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟨◌⟩
+use std.Logic.Iff
+pub mod Decidable where
+  pub from mathlib.Core.PropLemmas.Decidable use not_forall
+pub mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec, rec_refl, rec⁰
+pub mod Subsingleton where
+  pub from mathlib.Core.Core.Subsingleton use intro
 
-   1. Definitions.
+abbrev pub decidable_pred_comp' {ℓ κ} :
+    {α : Type ℓ} {β : Type κ} {p : β → Ω} {f : α → β} ⦃dp : DecidablePred p⦄ → DecidablePred (p ∘ f)
+decidable_pred_comp' {f} ⦃dp⦄ a = dp (f a)
 
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+pub mod Function where
+  pub id_def {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → id {α = α} ≡ λ x. x
+  id_def = refl
 
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
+-- ## decidable
 
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
+pub mod Decidable where
+  pub exists_not_of_not_forall {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Ω} ⦃dαp : Decidable (∃ᵖ λ (x : α). ¬ᵖ p x)⦄
+      ⦃dp : (x : α) → Decidable (p x)⦄
+      → ¬ ((x : α) → El (p x))
+      → ∃ λ (x : α). ¬ El (p x)
+  exists_not_of_not_forall h = grind not_forall
 
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
+-- ## classical logic
 
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
+pub mod Classical where
+  pub exists_not_of_not_forall {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Type κ} ⦃mp : (a : α) → Mere (p a)⦄
+      → ¬ ((x : α) → p x)
+      → ∃ λ (x : α). ¬ p x
+  exists_not_of_not_forall h = grind not_forall
 
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  -- ## equality
 
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
+  pub heq_iff_eq : {a b : α} → a ≍ b ↔ a ≡ b
+  heq_iff_eq = (eq_of_heq, heq_of_eq)
 
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
+  pub eq_rec_constant {κ} :
+      {β : Type κ} ⦃cβ : Coded β⦄ {a a' : α} (y : β) (h : a ≐ a') → Eq.rec y h ≡ y
+  eq_rec_constant {β} {a} y h =
+      path_j (λ z p. Eq.rec {motive = λ _ _. β} y (in_eq p) ≡ y)
+        (Eq.rec_refl α cα a (λ _ _. β) y in_refl) (out_eq h)
 
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
+  mod _ {κ μ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ {γ : (a : α) → β a → Type μ}
+      ⦃cγ : (a : α) (a' : β a) → Coded (γ a a')⦄ where
+    pub congr_fun₂ : {f g : (a : α) (b : β a) → γ a b} (h : f ≡ g) (a : α) (b : β a) → f a b ≡ g a b
+    congr_fun₂ h a b = search
 
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
+    pub congr_fun₃ {ν} :
+        {δ : (a : α) (b : β a) → γ a b → Type ν}
+        ⦃cδ : (a : α) (b : β a) (a' : γ a b) → Coded (δ a b a')⦄
+        {f g : (a : α) (b : β a) (c : γ a b) → δ a b c} (h : f ≡ g) (a : α) (b : β a) (c : γ a b)
+        → f a b c ≡ g a b c
+    congr_fun₃ h a b c = search congr_fun₂
 
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
+    pub funext₂ : {f g : (a : α) (b : β a) → γ a b} (h : (a : α) (b : β a) → f a b ≡ g a b) → f ≡ g
+    funext₂ h = grind funextˢ⁰
 
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
+    pub funext₃ {ν} :
+        {δ : (a : α) (b : β a) → γ a b → Type ν}
+        ⦃cδ : (a : α) (b : β a) (a' : γ a b) → Coded (δ a b a')⦄
+        {f g : (a : α) (b : β a) (c : γ a b) → δ a b c}
+        (h : (a : α) (b : β a) (c : γ a b) → f a b c ≡ g a b c)
+        → f ≡ g
+    funext₃ h = grind (funext₂, funextˢ⁰)
 
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
+pub mod Eq where
+  pub congr {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ {x₁ y₁ x₂ y₂ : α} (h₁ : x₁ ≡ y₁) (h₂ : x₂ ≡ y₂)
+      → x₁ ≡ x₂ ↔ y₁ ≡ y₂
+  congr h₁ h₂ = (λ p. sym h₁ ∙ p ∙ h₂, λ q. h₁ ∙ q ∙ sym h₂)
 
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {x y z : α} (h : x ≡ y) where
+    pub congr_left : x ≡ z ↔ y ≡ z
+    congr_left = grind
 
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
+    pub congr_right : z ≡ x ↔ z ≡ y
+    congr_right = grind
 
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
+mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄
+    {γ : (a : α) → β a → Type μ} ⦃cγ : (a : α) (a' : β a) → Coded (γ a a')⦄ where
+  pub congr_fun₂' : {f g : (a : α) (b : β a) → γ a b} (h : f ≡ g) (a : α) (b : β a) → f a b ≡ g a b
+  congr_fun₂' h a b = search congr_fun₂
 
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
+  pub congr_fun₃' {ν} :
+      {δ : (a : α) (b : β a) → γ a b → Type ν}
+      ⦃cδ : (a : α) (b : β a) (a' : γ a b) → Coded (δ a b a')⦄
+      {f g : (a : α) (b : β a) (c : γ a b) → δ a b c} (h : f ≡ g) (a : α) (b : β a) (c : γ a b)
+      → f a b c ≡ g a b c
+  congr_fun₃' h a b c = search congr_fun₃
 
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
+pub heq_of_cast-eq {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type ℓ} ⦃cβ : Coded β⦄ {a : α} {a' : β} (e : ⟨ α ⟩ ≐ ⟨ β ⟩)
+    → cast e a ≡ a'
+    → a ≍ a'
+heq_of_cast-eq ⦃cβ⦄ {a} {a'} e h =
+    path_j (λ B p. (b : B.carrier) → cast ⦃cβ = B.coded⦄ (in_eq p) a ≡ b → ◌≍◌ ⦃cβ = B.coded⦄ a b)
+      (λ b q. let e0 : cast (in_eq refl) a ≡ a = cast-eq in_refl a in rw (← q, e0) HEq.rfl)
+      (out_eq e) a' h
 
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
+pub cast-eq_iff_heq {ℓ} :
+    {a : Type ℓ} ⦃ca : Coded a⦄ {b : Type ℓ} ⦃cb : Coded b⦄ {e : ⟨ a ⟩ ≐ ⟨ b ⟩} {c : a} {a' : b}
+    → cast e c ≡ a' ↔ c ≍ a'
+cast-eq_iff_heq {a} {e} {c} {a'} = (heq_of_cast-eq e,
+    path_j (λ B p. (y : B.carrier) → ◌≍◌ ⦃cβ = B.coded⦄ c y → cast ⦃cβ = B.coded⦄ (in_eq p) c ≡ y)
+      (λ y h. Eq.rec_refl U U-coded ⟨ a ⟩ (λ x _. x.carrier) c in_refl ∙ eq_of_heq h) (out_eq e) a')
 
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {a : α} {motive : (a' : α) → a ≐ a' → Type κ}
+    ⦃c_motive : (a' : α) (a : a ≐ a') → Coded (motive a' a)⦄ (x : motive a in_refl) {a' : α}
+    (e : a ≐ a') where
+  pub eq_rec-eq-cast :
+      Eq.rec {motive = motive} x e
+      ≡ cast
+          (in_eq
+            (path_j (λ (a' : α) e. ⟨ motive a in_refl ⟩ ≡ ⟨ motive a' (in_eq e) ⟩) refl (out_eq e)))
+          x
+  eq_rec-eq-cast =
+      path_j
+        (λ z p.
+          Eq.rec {motive = motive} x (in_eq p)
+          ≡ cast (Eq.rec⁰ {motive = λ b q. ⟨ motive a in_refl ⟩ ≡ᵖ ⟨ motive b q ⟩} in_refl p) x)
+        (Eq.rec_refl α cα a motive x in_refl
+          ∙ sym (Eq.rec_refl _ U-coded ⟨ motive a in_refl ⟩ (λ x _. x.carrier) x in_refl))
+        (out_eq e)
 
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
+  pub eq_rec-heq_self : Eq.rec {motive = motive} x e ≍ x
+  eq_rec-heq_self =
+      path_j (λ z p. Eq.rec {motive = motive} x (in_eq p) ≍ x)
+        (rw (Eq.rec_refl _ _ _ _ _ _) HEq.rfl) (out_eq e)
 
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {a : α}
+    {motive : (a' : α) → a ≐ a' → Type κ} ⦃c_motive : (a' : α) (a : a ≐ a') → Coded (motive a' a)⦄
+    {x : motive a in_refl} {a' : α} {e : a ≐ a'} {y : β} where
+  pub eq_rec-heq_iff_heq : Eq.rec {motive = motive} x e ≍ y ↔ x ≍ y
+  eq_rec-heq_iff_heq =
+      path_j (λ z p. Eq.rec {motive = motive} x (in_eq p) ≍ y ↔ x ≍ y)
+        (rw (Eq.rec_refl _ _ _ _ _ _) Iff.rfl) (out_eq e)
 
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
+  pub heq-eq_rec_iff_heq : y ≍ Eq.rec {motive = motive} x e ↔ y ≍ x
+  heq-eq_rec_iff_heq =
+      path_j (λ z p. y ≍ Eq.rec {motive = motive} x (in_eq p) ↔ y ≍ x)
+        (rw (Eq.rec_refl _ _ _ _ _ _) Iff.rfl) (out_eq e)
 
-   END OF TERMS AND CONDITIONS
+-- ## miscellaneous
 
-   APPENDIX: How to apply the Apache License to your work.
+pub not-Nonempty-Empty : ¬ Nonempty Empty
+not-Nonempty-Empty x = nonempty_elim x λ h. elim h [ ]
 
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
+pub not-Nonempty-PEmpty {ℓ} : ¬ Nonempty (PEmpty {ℓ})
+not-Nonempty-PEmpty x = nonempty_elim x λ h. elim h [ ]
 
-   Copyright [yyyy] [name of copyright owner]
+pub mod Subsingleton where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (x : α) where
+    -- If all points are equal to a given point `x`, then `α` is a subsingleton.
+    pub of_forall_eq : (h : (y : α) → y ≡ x) → Subsingleton α
+    of_forall_eq h = intro λ a b. in_eq (h a ∙ sym (h b))
 
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
+    pub iff_forall_eq : Subsingleton α ↔ ((y : α) → y ≡ x)
+    iff_forall_eq = (λ s y. out_eq (s.all_eq' y x), of_forall_eq)
 
-       http://www.apache.org/licenses/LICENSE-2.0
+pub congr_eq_rec {ℓ κ μ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : α → Type μ}
+    ⦃cβ : (a : α) → Coded (β a)⦄ {x x' : α} (f : (x : α) → β x → γ) (h : x ≐ x') (y : β x)
+    → f x' (Eq.rec {motive = λ x _. β x} y h) ≡ f x y
+congr_eq_rec {α} ⦃cα⦄ {β} {x} f h y =
+    path_j (λ z p. f z (Eq.rec {motive = λ x _. β x} y (in_eq p)) ≡ f x y)
+      (ap (f x) (Eq.rec_refl α cα x (λ x _. β x) y in_refl)) (out_eq h)
 
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
+-- ── rulesets
+pub ruleset simps = (eq_rec_constant, not-Nonempty-PEmpty, not-Nonempty-Empty)
+
+pub ruleset unmarked = (decidable_pred_comp')

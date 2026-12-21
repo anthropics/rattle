@@ -1,48 +1,61 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this format string has a hole with no argument
+ --> refused.rt:7:5
+  |
+7 |     format!("{0} {2}", 1, 2)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
 
-struct Opaque;
+error: this format string doesn't use one of its arguments
+  --> refused.rt:11:5
+   |
+11 |     format!("{}", 1, b = 2)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
 
-fn missing_argument() -> String {
-    format!("{0} {2}", 1, 2)
-}
+error: this format string is malformed
+  --> refused.rt:15:5
+   |
+15 |     format!("{")
+   |     ^^^^^^^^^^^^
 
-fn unused_argument() -> String {
-    format!("{}", 1, b = 2)
-}
+error: this format string is malformed
+  --> refused.rt:19:5
+   |
+19 |     format!("}")
+   |     ^^^^^^^^^^^^
 
-fn unclosed_hole() -> String {
-    format!("{")
-}
+error: this format string is malformed
+  --> refused.rt:23:5
+   |
+23 |     format!("{a.b}")
+   |     ^^^^^^^^^^^^^^^^
 
-fn unopened_hole() -> String {
-    format!("}")
-}
+error: nothing named `a` is in scope
+  --> refused.rt:27:13
+   |
+27 |     format!("{a}")
+   |             ^^^^^
 
-fn expression_in_hole() -> String {
-    format!("{a.b}")
-}
+error: a format's named arguments come last, and each name once
+  --> refused.rt:31:5
+   |
+31 |     format!("{a}", a = 1, a = 2)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn unknown_name() -> String {
-    format!("{a}")
-}
+error: a format's named arguments come last, and each name once
+  --> refused.rt:35:5
+   |
+35 |     format!("{a} {}", a = 1, 2)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn repeated_name() -> String {
-    format!("{a}", a = 1, a = 2)
-}
+error: expected `&usize`, found `&u8`
+  --> refused.rt:39:5
+   |
+39 |     format!("{:width$}", 1, width = 2u8)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn positional_after_named() -> String {
-    format!("{a} {}", a = 1, 2)
-}
+error: `Opaque` doesn't implement `Debug`
+  --> refused.rt:43:21
+   |
+43 |     format!("{:?}", Opaque)
+   |                     ^^^^^^
 
-fn narrow_width() -> String {
-    format!("{:width$}", 1, width = 2u8)
-}
-
-fn no_impl() -> String {
-    format!("{:?}", Opaque)
-}
-
-fn exponent() -> String {
-    format!("{:e}", 1.0)
-}
+found 10 errors

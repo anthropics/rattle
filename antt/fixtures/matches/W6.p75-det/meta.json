@@ -1,20 +1,8 @@
-{
- "functions": [
-  "det"
- ],
- "verdict": "admitted",
- "rules": [
-  "7.6 scrutinee side",
-  "7.6 block",
-  "7.5 case 2",
-  "7.5 case 1",
-  "7.4 conflict",
-  "7.7",
-  "11.4 ind",
-  "11.5 reach by the indices",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/p75-det/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, cong, cong2, Exp, lit, add, Ev, ev-lit, ev-add
+
+abbrev pub det : {t : Exp} {v w : ℕ} → Ev t v → Ev t w → Id ℕ v w
+det ev-lit ev-lit = refl
+det (ev-add p q) (ev-add r s) = cong2 (λ x y. plus x y) (det p r) (det q s)

@@ -1,674 +1,652 @@
--- Copyright (c) 2018 Guy Leroy. All rights reserved.
+-- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sangwoo Jo (aka Jason), Guy Leroy, Johannes Hölzl, Mario Carneiro
+-- Authors: Jeremy Avigad
 -- Modified by Anthropic, 2026-12-13
 --
--- # Extended GCD and divisibility over ℤ
+-- # Basic operations on the integers
 --
--- ## Main definitions
---
--- * Given `x y : ℕ`, `Nat.xgcd x y` computes the pair of integers `(a, b)` such that
---   `gcd x y ≡ x * a + y * b`. `Nat.gcd_a x y` and `Nat.gcd_b x y` are defined to be `a` and `b`,
---   respectively.
---
--- ## Main statements
---
--- * `Nat.gcd-eq-gcd_ab`: Bézout's lemma, given `x y : ℕ`,
---   `gcd x y ≡ x * Nat.gcd_a x y + y * Nat.gcd_b x y`.
---
--- ## Tags
---
--- Bézout's lemma, Bezout's lemma
+-- This file contains some basic lemmas about integers.
 
 from mathlib.Algebra.Arithmetic.Int use
-    has_add as Int-has_add, has_dvd as Int-has_dvd, has_le as Int-has_le, has_mul as Int-has_mul,
-    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, has_sub as Int-has_sub, -⟨◌+1⟩, ↑ℤ◌
+    cast_neg_succ, dec_lt as Int-dec_lt, has_add as Int-has_add, has_dvd as Int-has_dvd,
+    has_le as Int-has_le, has_lt as Int-has_lt, has_mul as Int-has_mul,
+    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg, has_sub as Int-has_sub,
+    nat_pow as Int-nat_pow, -⟨◌+1⟩, ↑ℤ◌
 from mathlib.Algebra.Arithmetic.IntDivMod use has_div, has_mod
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
+use mathlib.Algebra.Arithmetic.NatGcd as Nat
 from mathlib.Algebra.Arithmetic.NatPrelude use
     has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
-    has_mul as Nat-has_mul
-from mathlib.Algebra.Divisibility.Basic use dvd-mul_left, dvd_refl
-from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, add-zsmul, inv-eq-one, mul-zsmul', neg-eq-zero, one-zpow,
-    zpow-add, zpow-mul, zsmul-zero
-use mathlib.Algebra.Group.Commute.Units.IsUnit
-from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_subtraction_monoid, Group, Group-to_div_inv_monoid,
-    Group-to_division_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class,
-    DivisionMonoid-to_div_inv_monoid, InvOneClass-to_one, NegZeroClass-to_zero,
-    SubNegMonoid-to_add_monoid, ZPow-to_pow, ZSMul-to_smul, nat_cast-zsmul, neg_succ-zsmul,
-    zpow-nat_cast, zpow-neg_succ
-from mathlib.Algebra.Group.Int.Defs use
-    Int-add_comm_semigroup, Int-add_group, Int-comm_semigroup, Int-monoid, Int-semigroup
-from mathlib.Algebra.Group.Monoid use
-    AddMonoid, AddZero-to_zero, CommMonoid-to_comm_semigroup, Monoid, Monoid-to_mul_one_class,
-    MulOne-to_mul, MulOne-to_one, NSMul-to_smul, add-zero, mul-nsmul, mul-one, nsmul-zero, one-mul,
-    one-nsmul, one-pow, pow-mul, pow-mul', pow-one, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-monoid, Nat-semigroup
-from mathlib.Algebra.Group.Semigroup use
-    CommSemigroup-to_comm_magma, Commute, Commuteᵖ, SemiconjByᵖ, Semigroup-to_mul, add_comm,
-    mul_assoc, mul_comm
-use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
-from mathlib.Algebra.Group.Units.Defs use
-    AddUnits-add_group, AddUnits-add_zero_class, IsUnitᵖ, Units-group
-use mathlib.Algebra.Group.Units.Defs.AddUnits
-use mathlib.Algebra.Group.Units.Defs.Units
-from mathlib.Algebra.GroupWithZero.Basic use
-    GroupWithZero-to_division_monoid, pow-eq-zero_iff, zero-pow, zpow-add₀
-from mathlib.Algebra.GroupWithZero.Defs use
-    CommGroupWithZero, CommGroupWithZero-to_comm_monoid_with_zero,
-    CommGroupWithZero-to_group_with_zero, CommMonoidWithZero-to_comm_monoid, GroupWithZero,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class
-from mathlib.Algebra.GroupWithZero.Units.Basic use GroupWithZero-no_zero_divisors
-from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
-from mathlib.Core.Prelude use Nat-has_mod
-use mathlib.Data.Int as Up
-from mathlib.Data.Nat.Basic use Nat-preorder
-from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
-use mathlib.Data.Set.Operations.Set
-from mathlib.Instances.Parts.Algebra use basics, rings, units
-use mathlib.Order.Basic.Lt
-from mathlib.Order.Bounds.Defs use IsLeast, lower_bounds
-use mathlib.Order.Bounds.Defs.IsLeast
-from mathlib.Order.Defs.PartialOrder use ne_of_gt
+    has_sub as Nat-has_sub
+from mathlib.Base.Solve use connectives
+from mathlib.Batteries.Logic use cast-eq_iff_heq
+from mathlib.Core.Core use cast-heq, dite-eq_left
+use mathlib.Core.Core.HEq
+from mathlib.Core.Prelude use Nat-has_mod, cast, dite, has_pow_nat, ◌≍◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, by_em, dec, enc, in_all₄, in_all₆, in_and, in_eq, obtain, obtain₂, or_inl,
-    or_inr, out_and, out_eq, out_ex, refl, subst, suc, suppose_not, sym, witness₂, zero, Ω, ℕ, ℤ,
-    ∀ᵖ, ∃, ∃₂, ∃₂ᵖ, ∃₃, ∥∥₁_map, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌
+    Coded, El, El-coded, Mere, U-coded, ap, ap₂, fun_ext⁻, heq_of_eq, in_eq, in_false, in_not,
+    obtain, or_elim, out_eq, out_ex, out_not, prf, refl, subst, subst⁻¹, suc, sym, unbox, via, zero,
+    Π_coded, ℕ, ℤ, ℤ_coded, ∃, ∃ᵖ, ≡_mere, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌,
+    ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∨₁◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌, ⟨◌⟩
+from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Tactic.DepRewrite.DepRewrite
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod Commute where
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all, mul-zpow, symm
-  pub from mathlib.Algebra.GroupWithZero.Semiconj.Commute use zpow-zpow₀
+mod False where
+  pub from mathlib.Base.Lemmas.False use «elim»
+mod Mere where
+  pub from mathlib.Base.Plain.Mere use encodes
+
 pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on
+  pub from mathlib.Algebra.Arithmetic.Int use cases_on, of_nat-eq-nat_cast
+  pub from mathlib.Algebra.Arithmetic.IntDivMod use nat_cast-ediv
   pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use
-      dvd-add, dvd-mul_of_dvd_left, dvd_antisymm, emod-lt, nat_cast-dvd-nat_cast
+      dvd-ediv_iff_mul-dvd, dvd-ediv_of_mul-dvd, dvd-mul_of_ediv-dvd, ediv-dvd_iff_dvd-mul,
+      ediv-le-ediv_iff_of_dvd_of_neg_of_neg, ediv-le-ediv_iff_of_dvd_of_neg_of_pos,
+      ediv-le-ediv_iff_of_dvd_of_pos_of_neg, ediv-le-ediv_iff_of_dvd_of_pos_of_pos,
+      ediv-le_iff_of_dvd_of_neg, ediv-le_iff_of_dvd_of_pos, ediv-lt-ediv_iff_of_dvd_of_neg_of_neg,
+      ediv-lt-ediv_iff_of_dvd_of_neg_of_pos, ediv-lt-ediv_iff_of_dvd_of_pos,
+      ediv-lt-ediv_iff_of_dvd_of_pos_of_neg, ediv-lt_iff_of_dvd_of_neg, ediv-lt_iff_of_dvd_of_pos,
+      emod-two-eq, le-ediv_iff_of_dvd_of_neg, le-ediv_iff_of_dvd_of_pos, le_of_dvd,
+      lt-ediv_iff_of_dvd_of_neg, lt-ediv_iff_of_dvd_of_pos, mul-dvd_of_dvd-ediv,
+      not-dvd_iff_lt-mul-succ
   pub from mathlib.Algebra.Arithmetic.IntLemmas use
-      nat_cast-mul, neg-mul-neg, of_nat-ne-zero, of_nat_inj
+      add-sub_cancel, mul-eq-mul_left_iff, nat_cast-add, nat_cast-one, neg-add, neg-eq_comm,
+      neg_inj, sub-add_cancel, sub-eq-add-neg, sub_self
+  pub from mathlib.Algebra.Arithmetic.IntLemmasAux use lt-to_nat, nat_abs-pow-two, nat_cast-sub
   pub from mathlib.Algebra.Arithmetic.IntOrder use
-      nat_abs-zero, nat_cast_nonneg, to_nat-lt, to_nat_of_nonneg
-  pub from mathlib.Base.Int.Int use nat_abs, of_nat, to_nat
-  pub from mathlib.Base.Int.Laws.Int use add-mul, add-mul-emod_self_left, mul-add, mul-zero
+      add-le_iff_le-sub, add-neg, add-pos, eq-neg_succ_of_lt-zero, eq-succ_of_zero-lt, le-add-one,
+      le-add_of_nonneg_right, le_of_lt, le_refl, le_rfl, lt_of_lt_of_le, lt_trichotomy,
+      nat_cast_nonneg, neg_of_sign-eq-neg-one, pos_of_sign-eq-one, sign-eq-neg-one_of_neg,
+      sign-eq-one_of_pos, sign-eq-zero_iff_zero, sign-mul_self, sign-zero, sub-pos, to_nat_of_nonneg
+  pub from mathlib.Base.Int.Int use ediv, nat_abs, of_nat, pow, rec, sign, to_nat
+  pub from mathlib.Base.Int.Laws.Int use add-zero, mul_assoc, neg-neg, neg_succ-eq
   pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use
-      ediv-mul_cancel, emod-emod, emod_def, emod_nonneg, mul-emod
-  pub from mathlib.Core.Data.Int.Gcd.Int use
-      dvd-coe-gcd, gcd-dvd-gcd-mul_left_right, gcd-dvd-gcd-mul_right_right, gcd-dvd_left,
-      gcd-dvd_right, gcd-ediv, gcd-ediv-gcd-ediv-gcd, gcd-nat_cast-nat_cast,
-      gcd-pos_of_ne-zero_left, gcd-zero_right
-  pub from mathlib.Data.Int.Init.Int use
-      gcd-neg_succ-neg_succ, gcd-neg_succ-of_nat, gcd-of_nat-neg_succ, nat_cast-mod
+      emod-lt_of_pos, mul-ediv_cancel_left, nat_cast-emod
+  pub from mathlib.Core.Data.Int.Gcd.Int use gcd_assoc, gcd_comm
+  unfoldable pub from mathlib.Algebra.Arithmetic.Int use sub
   unfoldable pub from mathlib.Base.Int.Int use computes
-  unfoldable pub from mathlib.Core.Data.Int.Gcd.Int use gcd, lcm
-mod IsAddUnit where
-  pub from mathlib.Algebra.Group.Commute.Units.IsAddUnit use of_nsmul-eq-zero
-  pub from mathlib.Algebra.Group.Units.Defs.IsAddUnit use «unfold»
-pub mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use exists_eq-succ_of_ne-zero, succ-ne-zero, zero-lt_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.Algebra.Arithmetic.NatCoprime.Coprime use
-      zero_left as Coprime-zero_left, zero_right as Coprime-zero_right
-  pub from mathlib.Algebra.Arithmetic.NatDiv use mod-eq_of_lt, mod-one
-  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd-one, le_of_dvd, mul-div_cancel'
-  pub from mathlib.Algebra.Arithmetic.NatGcd use
-      gcd-dvd_left, gcd-dvd_right, gcd-induction, gcd-zero_left, gcd_rec
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use mod-mod, mul-mod
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
-  pub from mathlib.Batteries.Data.Nat.Lemmas.Nat use strong_rec-eq
-  pub from mathlib.Core.Prelude.Nat use mod-lt
-  unfoldable pub from mathlib.Algebra.Arithmetic.Nat2 use strong_rec
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatGcd use gcd
-  unfoldable pub from mathlib.Algebra.Arithmetic.NatLcm use lcm
+  unfoldable pub from mathlib.Core.Data.Int.Gcd.Int use gcd
 
--- ### Extended Euclidean algorithm
-
-pub mod Nat where
-  -- Helper function for the extended GCD algorithm (`Nat.xgcd`).
-  unfoldable pub xgcd_aux : ℕ → ℤ → ℤ → ℕ → ℤ → ℤ → ℕ × (ℤ × ℤ)
-  xgcd_aux n m k a b c =
-      strong_rec {motive = λ _. ℤ → ℤ → ℕ → ℤ → ℤ → ℕ × (ℤ × ℤ)}
-        (λ n ih s t r' s' t'.
-          (elim n as (λ x. ((m : ℕ) → m < x → ℤ → ℤ → ℕ → ℤ → ℤ → ℕ × (ℤ × ℤ)) → ℕ × (ℤ × ℤ)) [
-            | zero ↦ λ _. (r', (s', t'))
-            | suc k ↦ λ ih.
-                let q : ℕ = r' / suc k in
-                ih (r' % suc k) (mod-lt r' (Lt.lt-gt (succ-pos k))) (s' - ↑ℤ q * s) (t' - ↑ℤ q * t)
-                  (suc k) s t
-          ])
-            ih)
-        n m k a b c
-
-  pub xgcd-zero_left : {s t : ℤ} {r' : ℕ} {s' t' : ℤ} → xgcd_aux 0 s t r' s' t' ≡ (r', (s', t'))
-  unfolding xgcd_aux strong_rec
-  xgcd-zero_left = refl
-
-  pub xgcd_aux_rec : {r : ℕ} {s t : ℤ} {r' : ℕ} {s' t' : ℤ} (h : 0 < r)
-      → xgcd_aux r s t r' s' t'
-        ≡ xgcd_aux (r' % r) (s' - ↑ℤ r' / ↑ℤ r * s) (t' - ↑ℤ r' / ↑ℤ r * t) r s t
-  unfolding Int.computes xgcd_aux
-  xgcd_aux_rec {r = zero} h = absurd (ne_of_gt h refl)
-  xgcd_aux_rec {r = suc m} h = rw strong_rec-eq refl
-
-  -- Use the extended GCD algorithm to generate the `a` and `b` values
-  -- satisfying `gcd x y ≡ x * a + y * b`.
-  unfoldable pub xgcd : (x y : ℕ) → ℤ × ℤ
-  xgcd x y = (xgcd_aux x (# 1) (# 0) y (# 0) (# 1)).1
-
-  -- The extended GCD `a` value in the equation `gcd x y ≡ x * a + y * b`.
-  unfoldable pub gcd_a : (x y : ℕ) → ℤ
-  gcd_a x y = (xgcd x y).0
-
-  -- The extended GCD `b` value in the equation `gcd x y ≡ x * a + y * b`.
-  unfoldable pub gcd_b : (x y : ℕ) → ℤ
-  gcd_b x y = (xgcd x y).1
-
-  pub gcd_a-zero_left : {s : ℕ} → gcd_a 0 s ≡ 𝟘
-  unfolding gcd_a xgcd xgcd_aux
-  gcd_a-zero_left = rw strong_rec-eq
-
-  pub gcd_b-zero_left : {s : ℕ} → gcd_b 0 s ≡ 𝟙
-  unfolding gcd_b xgcd xgcd_aux
-  gcd_b-zero_left = rw strong_rec-eq
-
-  pub gcd_a-zero_right : {s : ℕ} (h : s ≢ 0) → gcd_a s 0 ≡ 𝟙
-  unfolding gcd_a xgcd xgcd_aux
-  gcd_a-zero_right h = obtain (exists_eq-succ_of_ne-zero h) λ k e. rw e (g k)
-    where
-      g : (k : ℕ) → gcd_a (suc k) 0 ≡ # 1
-      g k = rw (strong_rec-eq, strong_rec-eq) refl
-
-  pub gcd_b-zero_right : {s : ℕ} (h : s ≢ 0) → gcd_b s 0 ≡ 𝟘
-  unfolding gcd_b xgcd xgcd_aux
-  gcd_b-zero_right h = obtain (exists_eq-succ_of_ne-zero h) λ k e. rw e (g k)
-    where
-      g : (k : ℕ) → gcd_b (suc k) 0 ≡ # 0
-      g k = rw (strong_rec-eq, strong_rec-eq) refl
-
-  mod _ (x y : ℕ) where
-    pub xgcd_aux-fst : (s t s' t' : ℤ) → (xgcd_aux x s t y s' t').0 ≡ gcd x y
-    xgcd_aux-fst s t s' t' = out_eq (
-        gcd-induction
-          {P = λ a b. El (∀ᵖ λ s. ∀ᵖ λ t. ∀ᵖ λ s'. ∀ᵖ λ t'. (xgcd_aux a s t b s' t').0 ≡ᵖ gcd a b)}
-          x y (λ n. in_all₄ λ s t s' t'. in_eq (rw (xgcd-zero_left, gcd-zero_left) refl))
-          (λ a b h ih.
-            in_all₄
-              λ s t s' t'. in_eq (rw (xgcd_aux_rec h, gcd_rec a b) (out_eq (ih ⬝ _ ⬝ _ ⬝ _ ⬝ _))))
-        ⬝ s
-        ⬝ t
-        ⬝ s'
-        ⬝ t')
-
-    pub xgcd_aux-val : xgcd_aux x 𝟙 𝟘 y 𝟘 𝟙 ≡ (gcd x y, xgcd x y)
-    unfolding xgcd xgcd_aux gcd
-    xgcd_aux-val = grind Up.Gcd.Nat.xgcd_aux-fst
-
-    pub xgcd-val : xgcd x y ≡ (gcd_a x y, gcd_b x y)
-    unfolding gcd_a gcd_b xgcd
-    xgcd-val = refl
-
-    unfoldable pub Pᵖ : ℕ × (ℤ × ℤ) → Ω
-    Pᵖ a = ↑ℤ a.0 ≡ᵖ ↑ℤ x * a.1.0 + ↑ℤ y * a.1.1
-
-    abbrev pub P : ℕ × (ℤ × ℤ) → Type 0
-    P a = El (Pᵖ a)
-
-    xgcd_aux-P :
-        {r r' : ℕ} {s t s' t' : ℤ} → P (r, (s, t)) → P (r', (s', t')) → P (xgcd_aux r s t r' s' t')
-    unfolding Pᵖ
-    xgcd_aux-P {r} {r'} {s} {t} {s'} {t'} h₁ h₂ =
-        gcd-induction
-          {P = λ r r'. El (
-            ∀ᵖ λ s. ∀ᵖ λ t.
-              ∀ᵖ
-                λ s'. ∀ᵖ λ t'. Pᵖ (r, (s, t)) →ᵖ Pᵖ (r', (s', t')) →ᵖ Pᵖ (xgcd_aux r s t r' s' t'))}
-          r r' (λ n. in_all₆ λ s t s' t' _ hp'. rw xgcd-zero_left hp')
-          (λ a b h ih. in_all₆ λ s t s' t' hp hp'.
-            let q = ℕ↑ b / ℕ↑ a in
-            let e1 : ℕ↑ (b % a) ≡ ℕ↑ b - ℕ↑ a * q =
-              Int.nat_cast-mod b a ∙ Int.emod_def (ℕ↑ b) (ℕ↑ a) in
-            let st : El (Pᵖ (b % a, (s' - q * s, t' - q * t))) = in_eq (
-              e1
-              ∙ ap₂ (λ u v. u - v * q) (out_eq hp') (out_eq hp)
-              ∙ ring_id (ℕ↑ x) (ℕ↑ y) s t s' t' q) in
-            rw (xgcd_aux_rec h) (ih ⬝ (s' - q * s) ⬝ (t' - q * t) ⬝ s ⬝ t ⬝ st ⬝ hp))
-        ⬝ s
-        ⬝ t
-        ⬝ s'
-        ⬝ t'
-        ⬝ h₁
-        ⬝ h₂
-      where
-        ring_id : (X Y S T S' T' Q : ℤ)
-            → X * S' + Y * T' - (X * S + Y * T) * Q ≡ X * (S' - Q * S) + Y * (T' - Q * T)
-        ring_id X Y S T S' T' Q = by_ring (reify terms) tt
-
-    -- **Bézout's lemma**: given `x y : ℕ`, `gcd x y ≡ x * a + y * b`, where `a ≡ gcd_a x y` and
-    -- `b ≡ gcd_b x y` are computed by the extended Euclidean algorithm.
-    pub gcd-eq-gcd_ab : ↑ℤ (gcd x y) ≡ ↑ℤ x * gcd_a x y + ↑ℤ y * gcd_b x y
-    unfolding Pᵖ
-    gcd-eq-gcd_ab = out_eq (rw (Up.Gcd.Nat.xgcd_aux-val, Up.Gcd.Nat.xgcd-val) at (xgcd_aux-P h1 h2))
-      where
-        h1 : P (x, (# 1, # 0))
-        h1 = in_eq (sym (ap₂ ◌+◌ (mul-one (ℕ↑ x)) (Int.mul-zero (ℕ↑ y)) ∙ add-zero (ℕ↑ x)))
-
-        h2 : P (y, (# 0, # 1))
-        h2 = in_eq (sym (ap₂ ◌+◌ (Int.mul-zero (ℕ↑ x)) (mul-one (ℕ↑ y)) ∙ zero-add (ℕ↑ y)))
-
-  pub mod P where
-    mod _ {x y : ℕ} {a : ℕ × (ℤ × ℤ)} where
-      pub fold : (h : ↑ℤ a.0 ≡ ↑ℤ x * a.1.0 + ↑ℤ y * a.1.1) → P x y a
-      unfolding Pᵖ
-      fold h = in_eq h
-
-      pub «unfold» : (h : P x y a) → ↑ℤ a.0 ≡ ↑ℤ x * a.1.0 + ↑ℤ y * a.1.1
-      unfolding Pᵖ
-      «unfold» h = out_eq h
-
-  pub exists_mul-mod-eq-gcd :
-      {k n : ℕ} (hk : gcd n k < k) → ∃ λ (m : ℕ). m < k × n * m % k ≡ gcd n k
-  unfolding Int.computes
-  exists_mul-mod-eq-gcd {k} {n} hk =
-      let hk' : ℕ↑ k ≢ # 0 = Int.of_nat-ne-zero.1 (ne_of_gt (zero-lt_of_lt hk)) in
-      let A : ℕ↑ (Int.to_nat (gcd_a n k % ℕ↑ k)) ≡ gcd_a n k % ℕ↑ k =
-        Int.to_nat_of_nonneg (Int.emod_nonneg (gcd_a n k) hk') in
-      let lt : Int.to_nat (gcd_a n k % ℕ↑ k) < k =
-        (Int.to_nat-lt (Int.emod_nonneg (gcd_a n k) hk')).1 (Int.emod-lt (gcd_a n k) hk') in
-      let key : ℕ↑ n * gcd_a n k % ℕ↑ k ≡ ℕ↑ (gcd n k) = sym (
-        ap cast (sym (mod-eq_of_lt hk))
-        ∙ Int.nat_cast-mod (gcd n k) k
-        ∙ ap (λ z. z % ℕ↑ k) (gcd-eq-gcd_ab n k)
-        ∙ Int.add-mul-emod_self_left (ℕ↑ n * gcd_a n k) (ℕ↑ k) (gcd_b n k)) in
-      ∣ (Int.to_nat (gcd_a n k % ℕ↑ k), (lt,
-        Int.of_nat_inj.0 (
-          Int.nat_cast-mod (n * Int.to_nat (gcd_a n k % ℕ↑ k)) k
-          ∙ ap (λ z. z % ℕ↑ k)
-              (Int.nat_cast-mul n (Int.to_nat (gcd_a n k % ℕ↑ k)) ∙ ap (λ z. ℕ↑ n * z) A)
-          ∙ Int.mul-emod (ℕ↑ n) (gcd_a n k % ℕ↑ k) (ℕ↑ k)
-          ∙ ap (λ z. ℕ↑ n % ℕ↑ k * z % ℕ↑ k) (Int.emod-emod (gcd_a n k) (ℕ↑ k))
-          ∙ sym (Int.mul-emod (ℕ↑ n) (gcd_a n k) (ℕ↑ k))
-          ∙ key))) ∣₁
-
-  pub exists_mul-mod-eq-one_of_Coprime :
-      {k n : ℕ} (hkn : Coprime n k) (hk : 1 < k) → ∃ λ (m : ℕ). m < k × n * m % k ≡ 1
-  exists_mul-mod-eq-one_of_Coprime {k} {n} hkn hk =
-      ∥∥₁_map (exists_mul-mod-eq-gcd (rw g hk)) λ (m, (a, b)). (m, (a, b ∙ g))
-    where
-      g : gcd n k ≡ 1
-      g = out_eq hkn
-
-  pub exists_mul-mod-eq_of_Coprime :
-      {k n : ℕ} (r : ℕ) (hkn : Coprime n k) (hk : k ≢ 0) → ∃ λ (m : ℕ). m < k × n * m % k ≡ r % k
-  exists_mul-mod-eq_of_Coprime {k} {n} r hkn hk =
-      by_em (k ≡ 1)
-        (λ e.
-          subst (λ k. ∃ λ (m : ℕ). m < k × n * m % k ≡ r % k) (sym e)
-            (∣ (0, (omega nat_arith, mod-one (n * 0) ∙ sym (mod-one r))) ∣₁))
-        λ ne. obtain (exists_mul-mod-eq-one_of_Coprime hkn (omega nat_arith)) λ m hm. ∣ (m * r % k,
-          (mod-lt _ (omega nat_arith),
-          rw (mul-mod n, mod-mod, ← mul-mod n, ← mul_assoc n, mul-mod (n * m), hm.1, one-mul,
-            mod-mod))) ∣₁
-
--- ### Divisibility over ℤ
+  pub mod Linear where
+    pub from mathlib.Core.Data.Int.Linear.Int.Linear use le-combine, le_unsat, norm-le
 
 pub mod Int where
-  pub gcd_def : (i j : ℤ) → gcd i j ≡ Nat.gcd (nat_abs i) (nat_abs j)
-  unfolding gcd Nat.gcd
-  gcd_def i j = refl
+  pub neg-eq-neg : {a b : ℤ} (h : - a ≡ - b) → a ≡ b
+  neg-eq-neg h = grind (nat_arith, int_arith, neg_inj)
 
-  -- The extended GCD `a` value in the equation `gcd x y ≡ x * a + y * b`.
-  unfoldable pub gcd_a : ℤ → ℤ → ℤ
-  gcd_a n m =
-      cases_on {motive = λ _. ℤ} n (λ a. Nat.gcd_a a (nat_abs m))
-        λ a. - Nat.gcd_a (suc a) (nat_abs m)
+  -- ### succ and pred
 
-  -- The extended GCD `b` value in the equation `gcd x y ≡ x * a + y * b`.
-  unfoldable pub gcd_b : ℤ → ℤ → ℤ
-  gcd_b n m =
-      cases_on {motive = λ _. ℤ} m (λ a. Nat.gcd_b (nat_abs n) a)
-        λ a. - Nat.gcd_b (nat_abs n) (suc a)
+  -- Immediate successor of an integer: `succ n ≡ n + 𝟙`
+  unfoldable pub succ : ℤ → ℤ
+  succ n = n + # 1
 
-  -- **Bézout's lemma**
-  pub gcd-eq-gcd_ab : (x y : ℤ) → ↑ℤ (gcd x y) ≡ x * gcd_a x y + y * gcd_b x y
-  unfolding gcd_a gcd_b computes gcd
-  gcd-eq-gcd_ab x y =
-      cases_on {motive = λ x. ℕ↑ (gcd x y) ≡ x * gcd_a x y + y * gcd_b x y} x
-        (λ m.
-          cases_on {motive = λ y. ℕ↑ (gcd (ℕ↑ m) y) ≡ ℕ↑ m * gcd_a (ℕ↑ m) y + y * gcd_b (ℕ↑ m) y} y
-            (Nat.gcd-eq-gcd_ab m)
-            λ n.
-              Nat.gcd-eq-gcd_ab m (suc n)
-              ∙ ap (λ t. ℕ↑ m * Nat.gcd_a m (suc n) + t)
-                  (sym (neg-mul-neg (ℕ↑ (suc n)) (Nat.gcd_b m (suc n)))))
-        λ m.
-          cases_on
-            {motive = λ y. ℕ↑ (gcd -⟨ m +1⟩ y) ≡ -⟨ m +1⟩ * gcd_a -⟨ m +1⟩ y + y * gcd_b -⟨ m +1⟩ y}
-            y
-            (λ n.
-              Nat.gcd-eq-gcd_ab (suc m) n
-              ∙ ap (λ t. t + ℕ↑ n * Nat.gcd_b (suc m) n)
-                  (sym (neg-mul-neg (ℕ↑ (suc m)) (Nat.gcd_a (suc m) n))))
-            λ n.
-              Nat.gcd-eq-gcd_ab (suc m) (suc n)
-              ∙ ap₂ ◌+◌ (sym (neg-mul-neg (ℕ↑ (suc m)) (Nat.gcd_a (suc m) (suc n))))
-                  (sym (neg-mul-neg (ℕ↑ (suc n)) (Nat.gcd_b (suc m) (suc n))))
+  -- Immediate predecessor of an integer: `pred n ≡ n - 𝟙`
+  unfoldable pub pred : ℤ → ℤ
+  pred n = n - # 1
 
-  pub lcm_def : (i j : ℤ) → lcm i j ≡ Nat.lcm (nat_abs i) (nat_abs j)
-  unfolding lcm Nat.lcm
-  lcm_def i j = refl
+  pub pred-succ : (a : ℤ) → pred (succ a) ≡ a
+  unfolding pred succ
+  pred-succ a = simp add-sub_cancel
 
-  pub gcd-div : {a b c : ℤ} (ha : c ∣ a) (hb : c ∣ b) → gcd (a / c) (b / c) ≡ gcd a b / nat_abs c
-  gcd-div ha hb = simp gcd-ediv
+  pub succ-pred : (a : ℤ) → succ (pred a) ≡ a
+  unfolding pred succ
+  succ-pred a = simp sub-add_cancel
 
-  pub gcd-div-gcd-div-gcd :
-      {i j : ℤ} (h : 0 < gcd i j) → gcd (i / ↑ℤ (gcd i j)) (j / ↑ℤ (gcd i j)) ≡ 1
-  gcd-div-gcd-div-gcd h = simp gcd-ediv-gcd-ediv-gcd
+  pub neg-succ : (a : ℤ) → - succ a ≡ pred (- a)
+  unfolding pred succ sub
+  neg-succ a = simp neg-add
 
-  mod _ {a : ℤ} {m n : ℕ} (h : gcd a (↑ℤ m * ↑ℤ n) ≡ 1) where
-    -- If `gcd a (m * n) ≡ 1`, then `gcd a m ≡ 1`.
-    pub gcd-eq-one_of_gcd-mul_right_eq-one_left : gcd a (↑ℤ m) ≡ 1
-    gcd-eq-one_of_gcd-mul_right_eq-one_left =
-        Nat.dvd-one.0 (rw h at (gcd-dvd-gcd-mul_right_right a (ℕ↑ m) (ℕ↑ n)))
+  pub succ-neg-succ : (a : ℤ) → succ (- succ a) ≡ - a
+  succ-neg-succ a = simp (neg-succ, succ-pred)
 
-    -- If `gcd a (m * n) ≡ 1`, then `gcd a n ≡ 1`.
-    pub gcd-eq-one_of_gcd-mul_right_eq-one_right : gcd a (↑ℤ n) ≡ 1
-    gcd-eq-one_of_gcd-mul_right_eq-one_right =
-        Nat.dvd-one.0 (rw h at (gcd-dvd-gcd-mul_left_right a (ℕ↑ n) (ℕ↑ m)))
+  pub neg-pred : (a : ℤ) → - pred a ≡ succ (- a)
+  neg-pred a = rw (← neg-eq_comm.0 (neg-succ (- a)), neg-neg)
 
-  pub ne-zero_of_gcd : {x y : ℤ} (hc : gcd x y ≢ 0) → x ≢ 𝟘 ∨₁ y ≢ 𝟘
-  ne-zero_of_gcd {x} {y} hc = suppose_not λ n.
-      let hx : x ≡ # 0 = suppose_not λ k. n (or_inl k) in
-      let hy : y ≡ # 0 = suppose_not λ k. n (or_inr k) in
-      hc (rw (hx, hy, gcd-zero_right) nat_abs-zero)
+  pub pred-neg-pred : (a : ℤ) → pred (- pred a) ≡ - a
+  pred-neg-pred a = simp (pred-succ, neg-pred)
 
-  mod _ {m n : ℤ} (H : 0 < gcd m n) where
-    pub exists_gcd-one :
-        ∃₂ λ (m' n' : ℤ). gcd m' n' ≡ 1 × (m ≡ m' * ↑ℤ (gcd m n) × n ≡ n' * ↑ℤ (gcd m n))
-    exists_gcd-one = ∣ (m / ℕ↑ (gcd m n),
-        ∣ (n / ℕ↑ (gcd m n), (gcd-div-gcd-div-gcd H, (sym (ediv-mul_cancel (gcd-dvd_left m n)),
-          sym (ediv-mul_cancel (gcd-dvd_right m n))))) ∣₁) ∣₁
+  pub pred-Nat-succ : (n : ℕ) → pred (↑ℤ (suc n)) ≡ ↑ℤ n
+  unfolding succ
+  pred-Nat-succ n =
+      let p : ℕ↑ (suc n) ≡ succ (ℕ↑ n) = omega int_arith in ap pred p ∙ pred-succ (ℕ↑ n)
 
-    pub exists_gcd-one' :
-        ∃₃ λ (g : ℕ) (m' n' : ℤ). 0 < g × (gcd m' n' ≡ 1 × (m ≡ m' * ↑ℤ g × n ≡ n' * ↑ℤ g))
-    exists_gcd-one' =
-        obtain exists_gcd-one
-          λ m' h. obtain h λ n' h'. ∣ (gcd m n, ∣ (m', ∣ (n', (H, h')) ∣₁) ∣₁) ∣₁
+  pub neg-Nat-succ : (n : ℕ) → - ↑ℤ (suc n) ≡ pred (- ↑ℤ n)
+  unfolding succ
+  neg-Nat-succ n =
+      let p : ℕ↑ (suc n) ≡ succ (ℕ↑ n) = omega int_arith in ap (λ z. - z) p ∙ neg-succ (ℕ↑ n)
 
-  pub gcd-dvd_iff : {a b : ℤ} {n : ℕ} → gcd a b ∣ n ↔ ∃₂ λ (x y : ℤ). ↑ℤ n ≡ a * x + b * y
-  gcd-dvd_iff {a} {b} {n} =
-      (λ h.
-          rw (← Nat.mul-div_cancel' h, nat_cast-mul, gcd-eq-gcd_ab, add-mul,
-              mul_assoc a (gcd_a a b) (↑ℤ (n / gcd a b)), mul_assoc _)
-            (witness₂ (gcd_a a b * ↑ℤ (n / gcd a b)) (gcd_b a b * ↑ℤ (n / gcd a b)) refl),
-        λ a'. obtain₂ a' λ x y h. nat_cast-dvd-nat_cast.0 (
-          rw h (
-            dvd-add (dvd-mul_of_dvd_left (gcd-dvd_left a b))
-              (dvd-mul_of_dvd_left (gcd-dvd_right a b)))))
+  pub succ-neg-nat_cast-succ : (n : ℕ) → succ (- ↑ℤ (suc n)) ≡ - ↑ℤ n
+  unfolding succ
+  succ-neg-nat_cast-succ n =
+      let p : ℕ↑ (suc n) ≡ succ (ℕ↑ n) = omega int_arith in
+      ap (λ z. succ (- z)) p ∙ succ-neg-succ (ℕ↑ n)
 
-  pub gcd_greatest :
-      {a b d : ℤ} (hd_pos : 𝟘 ≤ d) (hda : d ∣ a) (hdb : d ∣ b)
-      (hd : (e : ℤ) → e ∣ a → e ∣ b → e ∣ d)
-      → d ≡ ↑ℤ (gcd a b)
-  gcd_greatest {a} {b} hd_pos hda hdb hd =
-      dvd_antisymm hd_pos (nat_cast_nonneg _) (dvd-coe-gcd hda hdb)
-        (hd _ (gcd-dvd_left a b) (gcd-dvd_right a b))
+  pub nat_cast-pred_of_pos : {n : ℕ} (h : 0 < n) → ↑ℤ (n - 1) ≡ ↑ℤ n - # 1
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  nat_cast-pred_of_pos h = nat_cast-sub h
 
-  -- Euclid's lemma: if `a ∣ b * c` and `gcd a c ≡ 1` then `a ∣ b`.
-  -- Compare with `IsCoprime.dvd_of_dvd-mul_left` and
-  -- `UniqueFactorizationMonoid.dvd_of_dvd-mul_left_of_no_Prime-factors`
-  pub dvd_of_dvd-mul_left_of_gcd-one : {a b c : ℤ} (habc : a ∣ b * c) (hab : gcd a c ≡ 1) → a ∣ b
-  dvd_of_dvd-mul_left_of_gcd-one {a} {b} {c} habc hab =
-      let e : b * a * gcd_a a c + b * c * gcd_b a c ≡ b =
-        rw (mul_assoc b a, mul_assoc b c, ← mul-add, ← gcd-eq-gcd_ab, hab, mul-one) in
-      subst (λ x. a ∣ x) e
-        (dvd-add (dvd-mul_of_dvd_left (dvd-mul_left a b)) (dvd-mul_of_dvd_left habc))
+  pub lt-succ_self : (a : ℤ) → a < succ a
+  unfolding succ
+  lt-succ_self a = grind (nat_arith, int_arith)
 
-  -- Euclid's lemma: if `a ∣ b * c` and `gcd a b ≡ 1` then `a ∣ c`.
-  -- Compare with `IsCoprime.dvd_of_dvd-mul_right` and
-  -- `UniqueFactorizationMonoid.dvd_of_dvd-mul_right_of_no_Prime-factors`
-  pub dvd_of_dvd-mul_right_of_gcd-one : {a b c : ℤ} (habc : a ∣ b * c) (hab : gcd a b ≡ 1) → a ∣ c
-  dvd_of_dvd-mul_right_of_gcd-one {b} {c} habc hab =
-      dvd_of_dvd-mul_left_of_gcd-one (rw (mul_comm b c) at habc) hab
+  pub pred_self_lt : (a : ℤ) → pred a < a
+  unfolding pred
+  pred_self_lt a = grind (nat_arith, int_arith)
 
-  -- For nonzero integers `a` and `b`, `gcd a b` is the smallest positive natural number that can be
-  -- written in the form `a * x + b * y` for some pair of integers `x` and `y`
-  pub gcd-IsLeast_linear : {a b : ℤ} (ha : a ≢ 𝟘)
-      → IsLeast (set_of λ n. 0 <ᵖ n ∧ᵖ ∃₂ᵖ λ (x y : ℤ). ↑ℤ n ≡ᵖ a * x + b * y) (gcd a b)
-  unfolding Set lower_bounds ◌∈ᵖ◌
-  gcd-IsLeast_linear {a} {b} ha =
-      IsLeast.fold
-        (in_and (enc (gcd-pos_of_ne-zero_left b ha)) (enc (gcd-dvd_iff.0 (dvd_refl (gcd a b)))),
-          in_all₂ λ n h. enc (
-            Nat.le_of_dvd (dec (out_and h).0)
-              ((gcd-dvd_iff {a = a} {b = b} {n = n}).1 (dec (out_and h).1))))
+  -- Induction on integers: prove a proposition `p i` by proving the base case `p 𝟘`, the upward
+  -- induction step `p i → p (i + 𝟙)` and the downward induction step `p (- i) → p (- i - 𝟙)`.
+  pub induction_on {ℓ} :
+      {motive : ℤ → Type ℓ} ⦃m_motive : (a : ℤ) → Mere (motive a)⦄ (i : ℤ) (zero' : motive (# 0))
+      (succ : (i : ℕ) → motive (↑ℤ i) → motive (↑ℤ i + # 1))
+      (pred : (i : ℕ) → motive (- ↑ℤ i) → motive (- ↑ℤ i - # 1))
+      → motive i
+  unfolding sub
+  induction_on {motive} i zero' succ pred =
+      cases_on {motive = motive} i
+        (elim [
+          | zero ↦ zero'
+          | suc (i → ih) ↦ unbox (simp (of_nat-eq-nat_cast, nat_cast-add i 1) (prf (succ i ih)))
+        ])
+        λ i.
+          let this : (n : ℕ) → motive (- ↑ℤ n) = elim [
+            | zero ↦ unfold computes in zero'
+            | suc (n → ih) ↦
+                via ⦃a = Mere.encodes⦄ ⦃b = Mere.encodes⦄ (pred n ih)
+                  (simp (nat_cast-add n 1, neg-add))
+          ] in
+          unfold computes in this (i + 1)
 
-mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-  pub gcd-nsmul-eq-zero :
-      ⦃mM : AddMonoid M⦄ {a : M} {m n : ℕ} → Nat.gcd m n • a ≡ 𝟘 ↔ m • a ≡ 𝟘 × n • a ≡ 𝟘
-  gcd-nsmul-eq-zero {a} {m} {n} =
-      (λ h. (rw (← Nat.mul-div_cancel' (Nat.gcd-dvd_left m n), mul-nsmul a, h, nsmul-zero) refl,
-          rw (← Nat.mul-div_cancel' (Nat.gcd-dvd_right m n), mul-nsmul a, h, nsmul-zero) refl),
-        λ (hm, hn). go m hm hn)
+  mod _ {ℓ} {motive : ℤ → Type ℓ} ⦃c_motive : (a : ℤ) → Coded (motive a)⦄ (b : ℤ) where
+    pub induction_on'-cast-add-zero : ⟨ motive b ⟩ ≐ ⟨ motive (b + ↑ℤ 0) ⟩
+    induction_on'-cast-add-zero = in_eq (simp add-zero)
+
+    pub induction_on'-cast_succ :
+        (n : ℕ) → ⟨ motive (b + ↑ℤ n + # 1) ⟩ ≐ ⟨ motive (b + ↑ℤ (n + 1)) ⟩
+    induction_on'-cast_succ n = in_eq (grind only (int_arith, connectives))
+
+    unfoldable pub induction_on'-pos :
+        (zero' : motive b) (succ : (k : ℤ) → b ≤ k → motive k → motive (k + # 1)) (n : ℕ)
+        → motive (b + ↑ℤ n)
+    induction_on'-pos zero' succ zero = cast induction_on'-cast-add-zero zero'
+    induction_on'-pos zero' succ (suc n') = cast (induction_on'-cast_succ n') (
+        succ (b + ↑ℤ n') (le-add_of_nonneg_right (nat_cast_nonneg n'))
+          (induction_on'-pos zero' succ n'))
+
+    pub induction_on'-cast-pred :
+        (n : ℕ) → ⟨ motive (b + -⟨ n +1⟩ - # 1) ⟩ ≐ ⟨ motive (b + -⟨ n + 1 +1⟩) ⟩
+    induction_on'-cast-pred n = in_eq (grind only (int_arith, connectives))
+
+  pub induction_on'-add-neg-succ-le : (b : ℤ) (n : ℕ) → b + -⟨ n +1⟩ ≤ b
+  induction_on'-add-neg-succ-le b n = omega only int_arith
+
+  mod _ {ℓ} {motive : ℤ → Type ℓ} ⦃c_motive : (a : ℤ) → Coded (motive a)⦄ where
+    unfoldable pub induction_on'-neg :
+        (b : ℤ) (zero' : motive b) (pred : (k : ℤ) → k ≤ b → motive k → motive (k - # 1)) (n : ℕ)
+        → motive (b + -⟨ n +1⟩)
+    induction_on'-neg b zero' pred zero = cast_neg_succ {α = motive} {a = b} (pred b le_rfl zero')
+    induction_on'-neg b zero' pred (suc n') =
+        cast (induction_on'-cast-pred {motive = motive} b n') (
+          pred (b + -⟨ n' +1⟩) (induction_on'-add-neg-succ-le b n')
+            (induction_on'-neg b zero' pred n'))
+
+    induction_on'-cast-add-sub_cancel : (z b : ℤ) → ⟨ motive (b + (z - b)) ⟩ ≐ ⟨ motive z ⟩
+    induction_on'-cast-add-sub_cancel z b =
+        in_eq (ap (λ (a : ℤ). ⟨ motive a ⟩) (omega only int_arith))
+
+    -- Inductively define a function on `ℤ` by defining it at `b`, for the `succ` of a number
+    -- greater than `b`, and the `pred` of a number less than `b`.
+    unfoldable pub induction_on' :
+        (z b : ℤ) (zero' : motive b) (succ : (k : ℤ) → b ≤ k → motive k → motive (k + # 1))
+        (pred : (k : ℤ) → k ≤ b → motive k → motive (k - # 1))
+        → motive z
+    induction_on' z b zero' succ pred =
+        cast (in_eq (ap (λ (a : ℤ). ⟨ motive a ⟩) (omega only int_arith))) (
+          cases_on {motive = λ x. motive (b + x)} (z - b) (λ a. induction_on'-pos b zero' succ a)
+            λ a. induction_on'-neg b zero' pred a)
+
+  pub induction_on'_self {ℓ} :
+      {motive : ℤ → Type ℓ} ⦃c_motive : (a : ℤ) → Coded (motive a)⦄ {b : ℤ} {zero' : motive b}
+      {succ : (k : ℤ) → b ≤ k → motive k → motive (k + # 1)}
+      {pred : (k : ℤ) → k ≤ b → motive k → motive (k - # 1)}
+      → induction_on' b b zero' succ pred ≡ zero'
+  unfolding induction_on' induction_on'-pos computes
+  induction_on'_self {motive} {b} {zero'} {succ} {pred} =
+      let p : b + (b - b) ≡ b = omega (nat_arith, int_arith) in
+      let q : b ≡ b + # 0 = omega (nat_arith, int_arith) in
+      let M : (x : ℤ) → motive (b + x) = λ x.
+        cases_on {motive = λ y. motive (b + y)} x (induction_on'-pos b zero' succ)
+          (induction_on'-neg b zero' pred) in
+      (cast-eq_iff_heq {e = in_eq (ap (λ x. ⟨ motive x ⟩) p)}).1 (
+        HEq.symm (
+          subst⁻¹ (λ x. zero' ≍ M x) (sub_self b)
+            ((cast-eq_iff_heq {e = in_eq (ap (λ x. ⟨ motive x ⟩) q)}).0 refl)))
+
+  pub induction_on'-add-one {ℓ} :
+      {motive : ℤ → Type ℓ} ⦃c_motive : (a : ℤ) → Coded (motive a)⦄ {z b : ℤ} {zero' : motive b}
+      {succ : (k : ℤ) → b ≤ k → motive k → motive (k + # 1)}
+      {pred : (k : ℤ) → k ≤ b → motive k → motive (k - # 1)} (hz : b ≤ z)
+      → induction_on' (z + # 1) b zero' succ pred ≡ succ z hz (induction_on' z b zero' succ pred)
+  unfolding induction_on' induction_on'-pos
+  induction_on'-add-one {motive} {z} {b} {zero'} {succ} {pred} hz =
+      let n = to_nat (z - b) in
+      let q : z ≡ b + ℕ↑ n = omega (nat_arith, int_arith) in
+      let p₂ : z + # 1 - b ≡ ℕ↑ (suc n) = omega (nat_arith, int_arith) in
+      let p₃ : b + ℕ↑ n - b ≡ ℕ↑ n = omega (nat_arith, int_arith) in
+      let p₄ : b + ℕ↑ n + # 1 ≡ b + ℕ↑ (suc n) = omega (nat_arith, int_arith) in
+      let π = subst (λ x. El (b ≤ᵖ x)) q hz in
+      DepRewrite.eq_of_heq (
+        HEq.trans (L (z + # 1) _ p₂) (
+          HEq.trans (heq_of_eq (P (suc n))) (
+            HEq.trans (C p₄ (succ (b + ℕ↑ n) π (induction_on'-pos b zero' succ n))) (
+              HEq.symm (
+                HEq.trans (D q) (
+                  heq_of_eq (
+                    ap (succ (b + ℕ↑ n) π) (
+                      DepRewrite.eq_of_heq (HEq.trans (L (b + ℕ↑ n) _ p₃) (heq_of_eq (P n)))))))))))
     where
-      go : (j : ℕ) → j • a ≡ 𝟘 → n • a ≡ 𝟘 → Nat.gcd j n • a ≡ 𝟘
-      go zero _ hn = rw (Nat.gcd-zero_left n) hn
-      go (suc j) hm hn =
-          obtain (IsAddUnit.unfold (IsAddUnit.of_nsmul-eq-zero hm (Nat.succ-ne-zero j))) λ x hx.
-            let eu : suc j • x ≡ 𝟘 = AddUnits.ext_iff.1 (
-              AddUnits.val-nsmul-eq-nsmul-val x (suc j)
-              ∙ ap (λ z. suc j • z) hx
-              ∙ hm
-              ∙ sym AddUnits.val-zero) in
-            let en : n • x ≡ 𝟘 = AddUnits.ext_iff.1 (
-              AddUnits.val-nsmul-eq-nsmul-val x n
-              ∙ ap (λ z. n • z) hx
-              ∙ hn
-              ∙ sym AddUnits.val-zero) in
-            let p : (ℕ↑ (suc j) * Nat.gcd_a (suc j) n) • x ≡ 𝟘 =
-              mul-zsmul' x (ℕ↑ (suc j)) (Nat.gcd_a (suc j) n)
-              ∙ ap (λ z. Nat.gcd_a (suc j) n • z) (nat_cast-zsmul x (suc j) ∙ eu)
-              ∙ zsmul-zero (Nat.gcd_a (suc j) n) in
-            let q : (ℕ↑ n * Nat.gcd_b (suc j) n) • x ≡ 𝟘 =
-              mul-zsmul' x (ℕ↑ n) (Nat.gcd_b (suc j) n)
-              ∙ ap (λ z. Nat.gcd_b (suc j) n • z) (nat_cast-zsmul x n ∙ en)
-              ∙ zsmul-zero (Nat.gcd_b (suc j) n) in
-            let E : Nat.gcd (suc j) n • x ≡ 𝟘 =
-              sym (nat_cast-zsmul x (Nat.gcd (suc j) n))
-              ∙ ap (λ z. z • x) (Nat.gcd-eq-gcd_ab (suc j) n)
-              ∙ add-zsmul x (ℕ↑ (suc j) * Nat.gcd_a (suc j) n) (ℕ↑ n * Nat.gcd_b (suc j) n)
-              ∙ rw (p, q) (zero-add 𝟘) in
-            sym (ap (λ z. Nat.gcd (suc j) n • z) hx)
-            ∙ sym (AddUnits.val-nsmul-eq-nsmul-val x (Nat.gcd (suc j) n))
-            ∙ ap (λ u'. u'.val) E
-            ∙ AddUnits.val-zero
+      C : {x y : ℤ} (p : x ≡ y) (a : motive x) → cast (in_eq (ap (λ v. ⟨ motive v ⟩) p)) a ≍ a
+      C p a = cast-heq (in_eq (ap (λ v. ⟨ motive v ⟩) p)) a
 
-  pub pow-gcd-eq-one :
-      ⦃mM : Monoid M⦄ {a : M} {m n : ℕ} → a ^ Nat.gcd m n ≡ 𝟙 ↔ a ^ m ≡ 𝟙 × a ^ n ≡ 𝟙
-  unfolding IsUnitᵖ
-  pow-gcd-eq-one {a} {m} {n} =
-      (λ h. (rw (← Nat.mul-div_cancel' (Nat.gcd-dvd_left m n), pow-mul a, h, one-pow) refl,
-          rw (← Nat.mul-div_cancel' (Nat.gcd-dvd_right m n), pow-mul a, h, one-pow) refl),
-        λ (hm, hn). go m hm hn)
+      L : (w x : ℤ)
+          → w - b ≡ x
+          → induction_on' w b zero' succ pred
+            ≍ rec {motive = λ y. motive (b + y)}
+                (induction_on'-pos b zero' succ)
+                (induction_on'-neg b zero' pred)
+                x
+      L w x e =
+          let p : b + (w - b) ≡ w = omega (nat_arith, int_arith) in
+          HEq.trans (C p _) (
+            DepRewrite.hdcongr_arg e λ y _.
+              rec {motive = λ y. motive (b + y)} (induction_on'-pos b zero' succ)
+                (induction_on'-neg b zero' pred) y)
+
+      D : {y : ℤ} (t : z ≡ y)
+          → succ z hz (induction_on' z b zero' succ pred)
+            ≍ succ y (subst (λ x. El (b ≤ᵖ x)) t hz) (induction_on' y b zero' succ pred)
+      D t =
+          DepRewrite.hdcongr_arg t λ y e.
+            succ y (subst (λ x. El (b ≤ᵖ x)) (out_eq e) hz) (induction_on' y b zero' succ pred)
+
+      P : (m : ℕ)
+          → rec {motive = λ y. motive (b + y)}
+              (induction_on'-pos b zero' succ)
+              (induction_on'-neg b zero' pred)
+              (ℕ↑ m)
+            ≡ induction_on'-pos b zero' succ m
+      P m = unfold computes in refl
+
+  pub induction_on'-sub-one {ℓ} :
+      {motive : ℤ → Type ℓ} ⦃c_motive : (a : ℤ) → Coded (motive a)⦄ {z b : ℤ} {zero' : motive b}
+      {succ : (k : ℤ) → b ≤ k → motive k → motive (k + # 1)}
+      {pred : (k : ℤ) → k ≤ b → motive k → motive (k - # 1)} (hz : z ≤ b)
+      → induction_on' (z - # 1) b zero' succ pred ≡ pred z hz (induction_on' z b zero' succ pred)
+  unfolding induction_on' induction_on'-neg induction_on'-pos computes sub
+  induction_on'-sub-one {motive} {z} {b} {zero'} {succ} {pred} hz =
+      DepRewrite.eq_of_heq (H (to_nat (b - z)) z (omega (nat_arith, int_arith)) hz)
     where
-      go : (j : ℕ) → a ^ j ≡ 𝟙 → a ^ n ≡ 𝟙 → a ^ Nat.gcd j n ≡ 𝟙
-      go zero _ hn = rw (Nat.gcd-zero_left n) hn
-      go (suc j) hm hn = obtain (out_ex (IsUnit.of_pow-eq-one hm (Nat.succ-ne-zero j))) λ u' hu.
-          let e : u' ^ suc j ≡ 𝟙 = Units.ext_iff.1 (
-            Units.val-pow-eq-pow-val u' (suc j)
-            ∙ ap (λ z. z ^ suc j) (out_eq hu)
-            ∙ hm
-            ∙ sym Units.val-one) in
-          let e2 : u' ^ n ≡ 𝟙 = Units.ext_iff.1 (
-            Units.val-pow-eq-pow-val u' n ∙ ap (λ z. z ^ n) (out_eq hu) ∙ hn ∙ sym Units.val-one) in
-          let E0 : u' ^ (ℕ↑ {R = ℤ} (Nat.gcd (suc j) n)) ≡ 𝟙 =
-            ap (λ z. u' ^ z) (Nat.gcd-eq-gcd_ab (suc j) n)
-            ∙ zpow-add u' (ℕ↑ (suc j) * Nat.gcd_a (suc j) n) (ℕ↑ n * Nat.gcd_b (suc j) n)
-            ∙ ap₂ (λ x y. x * y)
-                (zpow-mul u' (ℕ↑ (suc j)) (Nat.gcd_a (suc j) n)
-                  ∙ ap (λ z. z ^ Nat.gcd_a (suc j) n) (zpow-nat_cast u' (suc j) ∙ e)
-                  ∙ one-zpow (Nat.gcd_a (suc j) n))
-                (zpow-mul u' (ℕ↑ n) (Nat.gcd_b (suc j) n)
-                  ∙ ap (λ z. z ^ Nat.gcd_b (suc j) n) (zpow-nat_cast u' n ∙ e2)
-                  ∙ one-zpow (Nat.gcd_b (suc j) n))
-            ∙ one-mul 𝟙 in
-          let E : u' ^ Nat.gcd (suc j) n ≡ 𝟙 = sym (zpow-nat_cast u' (Nat.gcd (suc j) n)) ∙ E0 in
-          sym (ap (λ z. z ^ Nat.gcd (suc j) n) (out_eq hu))
-          ∙ sym (Units.val-pow-eq-pow-val u' _)
-          ∙ ap (λ v. v.val) E
-          ∙ Units.val-one
+      R : (y : ℤ) → motive (b + y)
+      R y =
+          rec {motive = λ y. motive (b + y)} (induction_on'-pos b zero' succ)
+            (induction_on'-neg b zero' pred) y
 
-  pub pow-eq-one_iff_of_Coprime :
-      ⦃mM : Monoid M⦄ {a : M} {m n : ℕ} (hmn : Nat.Coprime m n) → a ^ m ≡ 𝟙 × a ^ n ≡ 𝟙 ↔ a ≡ 𝟙
-  pow-eq-one_iff_of_Coprime {a} {m} {n} hmn = Iff.trans (Iff.symm pow-gcd-eq-one) h
-    where
-      h : a ^ Nat.gcd m n ≡ 𝟙 ↔ a ≡ 𝟙
-      h = rw (out_eq hmn, pow-one a) Iff.rfl
+      I : (w x : ℤ) → w - b ≡ x → induction_on' w b zero' succ pred ≍ R x
+      I w x e =
+          HEq.trans (cast-heq (induction_on'-cast-add-sub_cancel {motive = motive} w b) (R (w - b)))
+            (DepRewrite.hdcongr_arg e λ y _. R y)
 
-  pub nsmul-eq-zero_iff_of_Coprime :
-      ⦃mM : AddMonoid M⦄ {a : M} {m n : ℕ} (hmn : Nat.Coprime m n) → m • a ≡ 𝟘 × n • a ≡ 𝟘 ↔ a ≡ 𝟘
-  nsmul-eq-zero_iff_of_Coprime {a} {m} {n} hmn = Iff.trans (Iff.symm gcd-nsmul-eq-zero) h
-    where
-      h : Nat.gcd m n • a ≡ 𝟘 ↔ a ≡ 𝟘
-      h = rw (out_eq hmn, one-nsmul a) Iff.rfl
+      PH :
+          (y y' : ℤ) (p : y ≡ y') (hy : El (y ≤ᵖ b)) (hy' : El (y' ≤ᵖ b)) (t : motive y)
+          (t' : motive y')
+          → t ≍ t'
+          → pred y hy t ≍ pred y' hy' t'
+      PH y y' p hy =
+          subst
+            (λ v.
+              (hv : El (v ≤ᵖ b)) (t : motive y) (t' : motive v)
+              → t ≍ t'
+              → pred y hy t ≍ pred v hv t')
+            p λ hv t t' h. heq_of_eq (ap (pred y hy) (DepRewrite.eq_of_heq h))
 
-  pub int_gcd-nsmul-eq-zero :
-      ⦃gM : AddGroup M⦄ {a : M} {m n : ℤ} → Int.gcd m n • a ≡ 𝟘 ↔ m • a ≡ 𝟘 × n • a ≡ 𝟘
-  int_gcd-nsmul-eq-zero {a} {m} {n} = go m n
-    where
-      G : ℤ → ℤ → Type ℓ
-      G x y = Int.gcd x y • a ≡ 𝟘 ↔ x • a ≡ 𝟘 × y • a ≡ 𝟘
+      H : (k : ℕ) (w : ℤ)
+          → b - w ≡ ℕ↑ k
+          → (h : El (w ≤ᵖ b))
+          → induction_on' (w - # 1) b zero' succ pred ≍ pred w h (induction_on' w b zero' succ pred)
+      H zero w e h =
+          let p : w ≡ b = omega (nat_arith, int_arith) in
+          HEq.trans (I (w - # 1) -⟨ 0 +1⟩ (omega (nat_arith, int_arith))) (
+            HEq.symm (
+              PH w b p h le_rfl (induction_on' w b zero' succ pred) zero' (
+                HEq.trans (I w (ℕ↑ 0) (rw p (sub_self b)))
+                  (cast-heq (in_eq (ap (λ v. ⟨ motive v ⟩) (sym (add-zero b)))) zero'))))
+      H (suc j) w e h = HEq.trans (I (w - # 1) -⟨ suc j +1⟩ (omega (nat_arith, int_arith))) (
+          HEq.trans
+            (cast-heq (in_eq (ap (λ v. ⟨ motive v ⟩) (omega (nat_arith, int_arith)))) (
+              pred (b + -⟨ j +1⟩) (induction_on'-add-neg-succ-le b j)
+                (induction_on'-neg b zero' pred j)))
+            (HEq.symm (
+              PH w (b + -⟨ j +1⟩) (omega (nat_arith, int_arith)) h
+                (induction_on'-add-neg-succ-le b j) (induction_on' w b zero' succ pred)
+                (induction_on'-neg b zero' pred j) (I w -⟨ j +1⟩ (omega (nat_arith, int_arith))))))
 
-      go : (x y : ℤ) → G x y
-      go x y =
-          Int.cases_on {motive = λ x. G x y} x
-            (λ p.
-              Int.cases_on {motive = G (Int.of_nat p)} y
-                (λ q. simp (Int.gcd-nat_cast-nat_cast, nat_cast-zsmul, gcd-nsmul-eq-zero) Iff.rfl)
-                λ q.
-                  simp (Int.gcd-of_nat-neg_succ, neg_succ-zsmul, nat_cast-zsmul, neg-eq-zero,
-                      gcd-nsmul-eq-zero)
-                    Iff.rfl)
-            λ p.
-              Int.cases_on {motive = λ y. G -⟨ p +1⟩ y} y
-                (λ q.
-                  simp (Int.gcd-neg_succ-of_nat, neg_succ-zsmul, nat_cast-zsmul, neg-eq-zero,
-                      gcd-nsmul-eq-zero)
-                    Iff.rfl)
-                λ q.
-                  simp (Int.gcd-neg_succ-neg_succ, neg_succ-zsmul, neg-eq-zero, gcd-nsmul-eq-zero)
-                    Iff.rfl
+  -- Inductively define a function on `ℤ` by defining it on `ℕ` and extending it from `n` to `- n`.
+  unfoldable pub neg_induction {ℓ} :
+      {motive : ℤ → Type ℓ} (nat : (n : ℕ) → motive (↑ℤ n))
+      (neg : ((n : ℕ) → motive (↑ℤ n)) → (n : ℕ) → motive (- ↑ℤ n)) (n : ℤ)
+      → motive n
+  unfolding computes
+  neg_induction {motive} nat neg n = cases_on {motive = motive} n nat λ a. neg nat (a + 1)
 
-  pub pow-int_gcd-eq-one :
-      ⦃gM : Group M⦄ {a : M} {m n : ℤ} → a ^ Int.gcd m n ≡ 𝟙 ↔ a ^ m ≡ 𝟙 × a ^ n ≡ 𝟙
-  pow-int_gcd-eq-one {a} {m} {n} =
-      Int.cases_on {motive = λ x. a ^ Int.gcd x n ≡ 𝟙 ↔ a ^ x ≡ 𝟙 × a ^ n ≡ 𝟙} m
-        (λ m.
-          Int.cases_on
-            {motive = λ x. a ^ Int.gcd (Int.of_nat m) x ≡ 𝟙 ↔ a ^ Int.of_nat m ≡ 𝟙 × a ^ x ≡ 𝟙} n
-            (λ _. simp (Int.gcd-nat_cast-nat_cast, pow-gcd-eq-one, zpow-nat_cast) Iff.rfl)
-            λ _.
-              simp (Int.gcd-of_nat-neg_succ, pow-gcd-eq-one, zpow-nat_cast {G = M},
-                  zpow-neg_succ {G = M}, inv-eq-one {α = M} {a = _})
-                Iff.rfl)
-        λ m.
-          Int.cases_on {motive = λ x. a ^ Int.gcd -⟨ m +1⟩ x ≡ 𝟙 ↔ a ^ -⟨ m +1⟩ ≡ 𝟙 × a ^ x ≡ 𝟙} n
-            (λ _.
-              simp (Int.gcd-neg_succ-of_nat, pow-gcd-eq-one, zpow-neg_succ {G = M},
-                  inv-eq-one {α = M} {a = _}, zpow-nat_cast {G = M})
-                Iff.rfl)
-            λ _.
-              simp (Int.gcd-neg_succ-neg_succ, pow-gcd-eq-one, zpow-neg_succ,
-                  inv-eq-one {α = M} {a = _})
-                Iff.rfl
+  -- See `induction_on'` for an induction in both directions.
+  unfoldable pub le_induction {ℓ} :
+      {m : ℤ} {motive : (n : ℤ) → m ≤ n → Type ℓ}
+      ⦃c_motive : (n : ℤ) (a : m ≤ n) → Coded (motive n a)⦄ (base : motive m (le_refl m))
+      (succ : (n : ℤ) (hmn : m ≤ n) → motive n hmn → motive (n + # 1) (le-add-one hmn)) (n : ℤ)
+      (hmn : m ≤ n)
+      → motive n hmn
+  le_induction {m} {motive} base succ n hmn =
+      induction_on' {motive = λ x. (hmn : m ≤ x) → motive x hmn} n m (λ _. base)
+        (λ k hle ih _. succ k hle (ih hle))
+        (λ x x' _ x''. False.elim (in_false
+            (grind (nat_arith, int_arith, Linear.norm-le, Linear.le_unsat, Linear.le-combine))))
+        hmn
 
-pub mod Commute where
-  pub pow-eq-pow_iff_of_Coprime {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : GroupWithZero α⦄ {a b : α} {m n : ℕ} (hab : Commute a b)
-      (hmn : Nat.Coprime m n)
-      → a ^ m ≡ b ^ n ↔ ∃ λ (c : α). a ≡ c ^ n × b ≡ c ^ m
-  unfolding Commuteᵖ SemiconjByᵖ
-  pow-eq-pow_iff_of_Coprime {α} {a} {b} {m} {n} hab hmn =
-      (λ h.
-          let A = Nat.gcd_a m n in
-          let B = Nat.gcd_b m n in
-          by_em (m ≡ 0)
-            (λ hm.
-              let k = (Nat.Coprime-zero_left n).0 (rw hm at hmn) in
-              ∣ (a, (rw k (sym (pow-one a)), rw (h, k) (sym (pow-one b)))) ∣₁)
-            λ hm.
-              by_em (n ≡ 0)
-                (λ hn.
-                  let k = (Nat.Coprime-zero_right m).0 (rw hn at hmn) in
-                  ∣ (b, (rw (← h, k) (sym (pow-one a)), rw k (sym (pow-one b)))) ∣₁)
-                λ hn.
-                  by_em (b ≡ 𝟘)
-                    (λ hb. ∣ (𝟘,
-                      ((pow-eq-zero_iff hm).0 (h ∙ ap (◌^ n) hb ∙ zero-pow hn) ∙ sym (zero-pow hn),
-                      hb ∙ sym (zero-pow hm))) ∣₁)
-                    λ hb.
-                      by_em (a ≡ 𝟘)
-                        (λ ha.
-                          absurd (hb ((pow-eq-zero_iff hn).0 (sym h ∙ ap (◌^ m) ha ∙ zero-pow hm))))
-                        λ ha.
-                          let e = rw (out_eq hmn) at (Nat.gcd-eq-gcd_ab m n) in
-                          ∣ (a ^ B * b ^ A,
-                            (H a b n m B A ha hb hab h
-                              (e ∙ add_comm ⦃acmG = AddCommSemigroup.to_add_comm_magma⦄ _ _),
-                            H b a m n A B hb ha (symm hab) (sym h) e
-                              ∙ ap (◌^ m) (out_eq (zpow-zpow₀ (symm hab) A B)))) ∣₁,
-        λ e.
-          obtain e
-            λ c p. ap (◌^ m) p.0 ∙ sym (pow-mul' c m n) ∙ pow-mul c m n ∙ ap (◌^ n) (sym p.1))
-    where
-      H : (x y : α) (k l : ℕ) (P Q : ℤ)
-          → x ≢ 𝟘
-          → y ≢ 𝟘
-          → Commute x y
-          → x ^ l ≡ y ^ k
-          → ℕ↑ 1 ≡ ℕ↑ k * P + ℕ↑ l * Q
-          → x ≡ (x ^ P * y ^ Q) ^ k
-      H x y k l P Q hx hy hc q e =
-          sym (pow-one x)
-          ∙ sym (zpow-nat_cast x 1)
-          ∙ ap (x ^◌) e
-          ∙ zpow-add₀ hx _ _
-          ∙ ap₂ ◌*◌ (ap (x ^◌) (mul_comm (ℕ↑ k) P) ∙ zpow-mul x _ _) (
-              zpow-mul x (ℕ↑ l) Q
-              ∙ ap (◌^ Q) (zpow-nat_cast x l ∙ q ∙ sym (zpow-nat_cast y k))
-              ∙ sym (zpow-mul y _ _)
-              ∙ ap (y ^◌) (mul_comm (ℕ↑ k) Q)
-              ∙ zpow-mul y _ _)
-          ∙ sym (mul-zpow (zpow-zpow₀ hc P Q) (ℕ↑ k))
-          ∙ zpow-nat_cast _ k
+  pub le_induction-base {ℓ} :
+      {m : ℤ} {motive : (n : ℤ) → m ≤ n → Type ℓ}
+      ⦃c_motive : (n : ℤ) (a : m ≤ n) → Coded (motive n a)⦄ (base : motive m (le_refl m))
+      (succ : (n : ℤ) (hmn : m ≤ n) → motive n hmn → motive (n + # 1) (le-add-one hmn))
+      → le_induction base succ m (le_refl m) ≡ base
+  unfolding le_induction
+  le_induction-base {m} {motive} base succ =
+      fun_ext⁻ (induction_on'_self {motive = λ x. (h : El (m ≤ᵖ x)) → motive x h}) (le_refl m)
 
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : CommGroupWithZero α⦄ where
-  pub pow-eq-pow_iff_of_Coprime : {a b : α} {m n : ℕ} (hmn : Nat.Coprime m n)
-      → a ^ m ≡ b ^ n ↔ ∃ λ (c : α). a ≡ c ^ n × b ≡ c ^ m
-  pow-eq-pow_iff_of_Coprime {a} {b} hmn = Commute.pow-eq-pow_iff_of_Coprime (Commute.all a b) hmn
+  pub le_induction-add-one-le-add-one : {m : ℤ} (n : ℤ) (hmn : m ≤ n) → m ≤ n + # 1
+  le_induction-add-one-le-add-one n hmn = omega only (int_arith, hmn)
 
-  pub pow-mem-range-pow_of_Coprime : {m n : ℕ} (hmn : Nat.Coprime m n) (a : α)
-      → a ^ m ∈ Set.range (λ (x : α). x ^ n) ↔ a ∈ Set.range λ (x : α). x ^ n
-  pow-mem-range-pow_of_Coprime {m} {n} hmn a =
-      (λ h. Set.mem-range.1 (
-          obtain (Set.mem-range.0 h)
-            λ y hy. obtain ((pow-eq-pow_iff_of_Coprime hmn).0 (sym hy)) λ c hc. ∣ (c, sym hc.0) ∣₁),
-        λ h. Set.mem-range.1 (
-          obtain (Set.mem-range.0 h)
-            λ y hy. ∣ (y ^ m, sym (pow-mul' y n m) ∙ pow-mul y n m ∙ ap (λ t. t ^ m) hy) ∣₁))
+  pub le_induction-add-one {ℓ} :
+      {m : ℤ} {motive : (n : ℤ) → m ≤ n → Type ℓ}
+      ⦃c_motive : (n : ℤ) (a : m ≤ n) → Coded (motive n a)⦄ (base : motive m (le_refl m))
+      (succ : (n : ℤ) (hmn : m ≤ n) → motive n hmn → motive (n + # 1) (le-add-one hmn)) (n : ℤ)
+      (hmn : m ≤ n)
+      → le_induction base succ (n + # 1) (le_induction-add-one-le-add-one n hmn)
+        ≡ succ n hmn (le_induction base succ n hmn)
+  unfolding le_induction
+  le_induction-add-one {m} {motive} base succ n hmn =
+      fun_ext⁻ (induction_on'-add-one {motive = λ k. (h : El (m ≤ᵖ k)) → motive k h} hmn) _
+
+  pub le_induction_down-sub-one-le : {m : ℤ} (n : ℤ) (hnm : n ≤ m) → n - # 1 ≤ m
+  le_induction_down-sub-one-le n hnm = omega only (int_arith, hnm)
+
+  -- See `induction_on'` for an induction in both directions.
+  unfoldable pub le_induction_down {ℓ} :
+      {m : ℤ} {motive : (n : ℤ) → n ≤ m → Type ℓ}
+      ⦃c_motive : (n : ℤ) (a : n ≤ m) → Coded (motive n a)⦄ (base : motive m (le_refl m))
+      (pred : (n : ℤ) (hnm : n ≤ m)
+        → motive n hnm
+        → motive (n - # 1) (le_induction_down-sub-one-le n hnm))
+      (n : ℤ) (hnm : n ≤ m)
+      → motive n hnm
+  le_induction_down {m} {motive} base pred n hnm =
+      induction_on' {motive = λ x. (hnm : x ≤ m) → motive x hnm} n m (λ _. base)
+        (λ x x' _ x''. False.elim (in_false (omega only (int_arith, x', x''))))
+        (λ k hle ih _. pred k hle (ih hle)) hnm
+
+  mod _ {ℓ} {m : ℤ} {motive : (n : ℤ) → n ≤ m → Type ℓ}
+      ⦃c_motive : (n : ℤ) (a : n ≤ m) → Coded (motive n a)⦄ (base : motive m (le_refl m))
+      (pred : (n : ℤ) (hnm : n ≤ m)
+        → motive n hnm
+        → motive (n - # 1) (le_induction_down-sub-one-le n hnm)) where
+    pub le_induction_down-base : le_induction_down base pred m (le_refl m) ≡ base
+    unfolding le_induction_down
+    le_induction_down-base =
+        fun_ext⁻ (induction_on'_self {motive = λ x. (h : El (x ≤ᵖ m)) → motive x h}) (le_refl m)
+
+    pub le_induction_down-sub-one : (n : ℤ) (hnm : n ≤ m)
+        → le_induction_down base pred (n - # 1) (le_induction_down-sub-one-le n hnm)
+          ≡ pred n hnm (le_induction_down base pred n hnm)
+    unfolding le_induction_down
+    le_induction_down-sub-one n hnm =
+        fun_ext⁻ (induction_on'-sub-one {motive = λ k. (h : El (k ≤ᵖ m)) → motive k h} hnm) _
+
+  pub strong_rec-ge_of_not-lt : {m : ℤ} (n : ℤ) (hnm : ¬ n < m) → n ≥ m
+  strong_rec-ge_of_not-lt n hnm = omega only (int_arith, in_not hnm)
+
+  pub strong_rec-lt_of_lt-lt-succ : (n l : ℤ) → l < n + # 1 → (k : ℤ) → k < l → k < n
+  strong_rec-lt_of_lt-lt-succ n l h₁ k h₂ = omega only (int_arith, h₁, h₂)
+
+  pub strong_rec-lt_of_lt-pred : (n l : ℤ) → l < n - # 1 → l < n
+  strong_rec-lt_of_lt-pred n l h = omega only (int_arith, h)
+
+  -- A strong recursor for `ℤ` that specifies explicit values for integers below a threshold,
+  -- and is analogous to `Nat.strong_rec` for integers on or above the threshold.
+  unfoldable pub strong_rec {ℓ} :
+      {motive : ℤ → Type ℓ} ⦃c_motive : (a : ℤ) → Coded (motive a)⦄ {m : ℤ}
+      (lt : (n : ℤ) → n < m → motive n)
+      (ge : (n : ℤ) → n ≥ m → ((k : ℤ) → k < n → motive k) → motive n) (n : ℤ)
+      → motive n
+  strong_rec {motive} {m} lt ge n = dite (n <ᵖ m) (lt n) λ hnm.
+      ge n (strong_rec-ge_of_not-lt n (out_not hnm)) (
+        induction_on' {motive = λ x. (k : ℤ) → k < x → motive k} n m lt
+          (λ x _ ih l a. dite (l <ᵖ m) (lt l) λ hlm.
+            ge l (strong_rec-ge_of_not-lt l (out_not hlm))
+              λ k x'. ih k (omega only (int_arith, a, x')))
+          λ n _ hn l x. hn l (omega only (int_arith, x)))
+
+  pub strong_rec_of_lt {ℓ} :
+      {motive : ℤ → Type ℓ} ⦃c_motive : (a : ℤ) → Coded (motive a)⦄ {m n : ℤ}
+      {lt : (n : ℤ) → n < m → motive n}
+      {ge : (n : ℤ) → n ≥ m → ((k : ℤ) → k < n → motive k) → motive n} (hn : n < m)
+      → strong_rec lt ge n ≡ lt n hn
+  unfolding strong_rec
+  strong_rec_of_lt hn = search (dite-eq_left, Linear.le_unsat)
+
+  -- ### `Int.nat_abs`
+
+  pub nat_abs-sq : (a : ℤ) → ↑ℤ (nat_abs a) ^ₙ 2 ≡ a ^ₙ 2
+  nat_abs-sq a = nat_abs-pow-two _
+
+  pub sign-mul_self_eq-nat_abs : (a : ℤ) → sign a * a ≡ ↑ℤ (nat_abs a)
+  sign-mul_self_eq-nat_abs a = sign-mul_self _
+
+  -- ### `/`
+
+  pub nat_cast-div : (m n : ℕ) → ↑ℤ (m / n) ≡ ↑ℤ m / ↑ℤ n
+  nat_cast-div m n = nat_cast-ediv _ _
+
+  pub ediv_of_neg_of_pos :
+      {a b : ℤ} (Ha : a < # 0) (Hb : # 0 < b) → ediv a b ≡ - ((- a - # 1) / b + # 1)
+  unfolding computes
+  ediv_of_neg_of_pos {b} Ha Hb = obtain (eq-neg_succ_of_lt-zero Ha) λ m hm.
+      obtain (eq-succ_of_zero-lt Hb) λ n hn.
+        let e : (- -⟨ m +1⟩ - # 1) ≡ ℕ↑ m = omega int_arith in
+        let hb : b ≡ ℕ↑ (suc n) = hn ∙ omega int_arith in
+        rw (hm, hb, e) (omega (nat_arith, int_arith))
+
+  -- ### mod
+
+  pub nat_cast-mod : (m n : ℕ) → ↑ℤ (m % n) ≡ ↑ℤ m % ↑ℤ n
+  nat_cast-mod m n = nat_cast-emod m n
+
+  -- ### properties of `/` and `%`
+
+  pub emod-two-eq-zero-or-one : (n : ℤ) → n % # 2 ≡ # 0 ∨₁ n % # 2 ≡ # 1
+  emod-two-eq-zero-or-one n = search emod-two-eq
+
+  mod _ {a b c : ℤ} where
+    pub div-le_iff_of_dvd_of_pos : (hb : # 0 < b) (hba : b ∣ a) → a / b ≤ c ↔ a ≤ b * c
+    div-le_iff_of_dvd_of_pos hb hba = simp ediv-le_iff_of_dvd_of_pos Iff.rfl
+
+    pub div-le_iff_of_dvd_of_neg : (hb : b < # 0) (hba : b ∣ a) → a / b ≤ c ↔ b * c ≤ a
+    div-le_iff_of_dvd_of_neg hb hba = simp ediv-le_iff_of_dvd_of_neg Iff.rfl
+
+    pub div-lt_iff_of_dvd_of_pos : (hb : # 0 < b) (hba : b ∣ a) → a / b < c ↔ a < b * c
+    div-lt_iff_of_dvd_of_pos hb hba = simp ediv-lt_iff_of_dvd_of_pos Iff.rfl
+
+    pub div-lt_iff_of_dvd_of_neg : (hb : b < # 0) (hba : b ∣ a) → a / b < c ↔ b * c < a
+    div-lt_iff_of_dvd_of_neg hb hba = simp ediv-lt_iff_of_dvd_of_neg Iff.rfl
+
+    pub le-div_iff_of_dvd_of_pos : (hc : # 0 < c) (hcb : c ∣ b) → a ≤ b / c ↔ c * a ≤ b
+    le-div_iff_of_dvd_of_pos hc hcb = simp le-ediv_iff_of_dvd_of_pos Iff.rfl
+
+    pub le-div_iff_of_dvd_of_neg : (hc : c < # 0) (hcb : c ∣ b) → a ≤ b / c ↔ b ≤ c * a
+    le-div_iff_of_dvd_of_neg hc hcb = simp le-ediv_iff_of_dvd_of_neg Iff.rfl
+
+    pub lt-div_iff_of_dvd_of_pos : (hc : # 0 < c) (hcb : c ∣ b) → a < b / c ↔ c * a < b
+    lt-div_iff_of_dvd_of_pos hc hcb = simp lt-ediv_iff_of_dvd_of_pos Iff.rfl
+
+    pub lt-div_iff_of_dvd_of_neg : (hc : c < # 0) (hcb : c ∣ b) → a < b / c ↔ b < c * a
+    lt-div_iff_of_dvd_of_neg hc hcb = simp lt-ediv_iff_of_dvd_of_neg Iff.rfl
+
+    pub div-le-div_iff_of_dvd_of_pos_of_pos :
+        {d : ℤ} (hb : # 0 < b) (hd : # 0 < d) (hba : b ∣ a) (hdc : d ∣ c)
+        → a / b ≤ c / d ↔ d * a ≤ c * b
+    div-le-div_iff_of_dvd_of_pos_of_pos hb hd hba hdc =
+        simp ediv-le-ediv_iff_of_dvd_of_pos_of_pos Iff.rfl
+
+    pub div-le-div_iff_of_dvd_of_pos_of_neg :
+        {d : ℤ} (hb : # 0 < b) (hd : d < # 0) (hba : b ∣ a) (hdc : d ∣ c)
+        → a / b ≤ c / d ↔ c * b ≤ d * a
+    div-le-div_iff_of_dvd_of_pos_of_neg hb hd hba hdc =
+        simp ediv-le-ediv_iff_of_dvd_of_pos_of_neg Iff.rfl
+
+    pub div-le-div_iff_of_dvd_of_neg_of_pos :
+        {d : ℤ} (hb : b < # 0) (hd : # 0 < d) (hba : b ∣ a) (hdc : d ∣ c)
+        → a / b ≤ c / d ↔ c * b ≤ d * a
+    div-le-div_iff_of_dvd_of_neg_of_pos hb hd hba hdc =
+        simp ediv-le-ediv_iff_of_dvd_of_neg_of_pos Iff.rfl
+
+    pub div-le-div_iff_of_dvd_of_neg_of_neg :
+        {d : ℤ} (hb : b < # 0) (hd : d < # 0) (hba : b ∣ a) (hdc : d ∣ c)
+        → a / b ≤ c / d ↔ d * a ≤ c * b
+    div-le-div_iff_of_dvd_of_neg_of_neg hb hd hba hdc =
+        simp ediv-le-ediv_iff_of_dvd_of_neg_of_neg Iff.rfl
+
+    pub div-lt-div_iff_of_dvd_of_pos :
+        {d : ℤ} (hb : # 0 < b) (hd : # 0 < d) (hba : b ∣ a) (hdc : d ∣ c)
+        → a / b < c / d ↔ d * a < c * b
+    div-lt-div_iff_of_dvd_of_pos hb hd hba hdc = simp ediv-lt-ediv_iff_of_dvd_of_pos Iff.rfl
+
+    pub div-lt-div_iff_of_dvd_of_pos_of_neg :
+        {d : ℤ} (hb : # 0 < b) (hd : d < # 0) (hba : b ∣ a) (hdc : d ∣ c)
+        → a / b < c / d ↔ c * b < d * a
+    div-lt-div_iff_of_dvd_of_pos_of_neg hb hd hba hdc =
+        simp ediv-lt-ediv_iff_of_dvd_of_pos_of_neg Iff.rfl
+
+    pub div-lt-div_iff_of_dvd_of_neg_of_pos :
+        {d : ℤ} (hb : b < # 0) (hd : # 0 < d) (hba : b ∣ a) (hdc : d ∣ c)
+        → a / b < c / d ↔ c * b < d * a
+    div-lt-div_iff_of_dvd_of_neg_of_pos hb hd hba hdc =
+        simp ediv-lt-ediv_iff_of_dvd_of_neg_of_pos Iff.rfl
+
+    pub div-lt-div_iff_of_dvd_of_neg_of_neg :
+        {d : ℤ} (hb : b < # 0) (hd : d < # 0) (hba : b ∣ a) (hdc : d ∣ c)
+        → a / b < c / d ↔ d * a < c * b
+    div-lt-div_iff_of_dvd_of_neg_of_neg hb hd hba hdc =
+        simp ediv-lt-ediv_iff_of_dvd_of_neg_of_neg Iff.rfl
+
+    -- ### dvd
+
+    pub dvd-mul_of_div-dvd : (h : b ∣ a) (hdiv : a / b ∣ c) → a ∣ b * c
+    dvd-mul_of_div-dvd h hdiv = search dvd-mul_of_ediv-dvd
+
+    pub div-dvd_iff_dvd-mul : (h : b ∣ a) (hb : b ≢ # 0) → a / b ∣ c ↔ a ∣ b * c
+    div-dvd_iff_dvd-mul h hb = simp ediv-dvd_iff_dvd-mul Iff.rfl
+
+    pub mul-dvd_of_dvd-div : (hcb : c ∣ b) (h : a ∣ b / c) → c * a ∣ b
+    mul-dvd_of_dvd-div hcb h = search mul-dvd_of_dvd-ediv
+
+    pub dvd-div_of_mul-dvd : (h : a * b ∣ c) → b ∣ c / a
+    dvd-div_of_mul-dvd h = search dvd-ediv_of_mul-dvd
+
+    pub dvd-div_iff_mul-dvd : (hbc : c ∣ b) → a ∣ b / c ↔ c * a ∣ b
+    dvd-div_iff_mul-dvd hbc = dvd-ediv_iff_mul-dvd hbc
+
+  -- If `n > 𝟘` then `m` is not divisible by `n` iff it is between `n * k` and `n * (k + 𝟙)`
+  -- for some `k`.
+  pub exists_lt-and-lt_iff_not-dvd :
+      {n : ℤ} (m : ℤ) (hn : # 0 < n) → ∃ (λ (k : ℤ). n * k < m × m < n * (k + # 1)) ↔ ¬ n ∣ m
+  exists_lt-and-lt_iff_not-dvd m hn = simp not-dvd_iff_lt-mul-succ Iff.rfl
+
+  pub eq-mul-div_of_mul-eq-mul_of_dvd_left :
+      {a b c d : ℤ} (hb : b ≢ # 0) (hbc : b ∣ c) (h : b * a ≡ c * d) → a ≡ c / b * d
+  unfolding ∃ᵖ ◌∣ᵖ◌
+  eq-mul-div_of_mul-eq-mul_of_dvd_left {b} {c} hb hbc h = obtain (out_ex hbc) λ k hk.
+      let e : c ≡ b * k = out_eq hk in
+      rw (e, mul-ediv_cancel_left k hb) ((mul-eq-mul_left_iff hb).0 (rw (e, mul_assoc) at h))
+
+  pub of_nat-add-neg_succ_of_ge :
+      {m n : ℕ} (h : suc n ≤ m) → of_nat m + -⟨ n +1⟩ ≡ of_nat (m - suc n)
+  of_nat-add-neg_succ_of_ge {m} {n} h =
+      ap₂ ◌+◌ (of_nat-eq-nat_cast m)
+        (neg_succ-eq n ∙ ap (λ z. - z) (sym (nat_cast-add n 1 ∙ ap (λ z. ℕ↑ n + z) nat_cast-one)))
+      ∙ sym sub-eq-add-neg
+      ∙ sym (nat_cast-sub h)
+      ∙ sym (of_nat-eq-nat_cast (m - suc n))
+
+  -- #### `/` and ordering
+
+  pub le_iff_pos_of_dvd : {a b : ℤ} (ha : # 0 < a) (hab : a ∣ b) → a ≤ b ↔ # 0 < b
+  le_iff_pos_of_dvd ha hab = search (le_of_dvd, lt_of_lt_of_le)
+
+  pub le-add_iff_lt_of_dvd-sub : {a b c : ℤ} (ha : # 0 < a) (hab : a ∣ c - b) → a + b ≤ c ↔ b < c
+  le-add_iff_lt_of_dvd-sub ha hab =
+      Iff.trans add-le_iff_le-sub (Iff.trans (le_iff_pos_of_dvd ha hab) sub-pos)
+
+  -- ### sign
+
+  pub sign-add-eq_of_sign-eq : {m n : ℤ} → sign m ≡ sign n → sign (m + n) ≡ sign n
+  sign-add-eq_of_sign-eq {m} {n} h =
+      or_elim (lt_trichotomy n (# 0))
+        (λ hn.
+          let s = sign-eq-neg-one_of_neg hn in
+          sign-eq-neg-one_of_neg (add-neg (neg_of_sign-eq-neg-one (h ∙ s)) hn) ∙ sym s)
+        λ o.
+          or_elim o
+            (λ e.
+              let hm0 = sign-eq-zero_iff_zero.0 (h ∙ ap sign e ∙ sign-zero) in
+              let e2 : m + n ≡ n = omega (hm0, int_arith) in ap sign e2)
+            λ hn.
+              let s = sign-eq-one_of_pos hn in
+              sign-eq-one_of_pos (add-pos (pos_of_sign-eq-one (h ∙ s)) hn) ∙ sym s
+
+  -- ### `to_nat`
+
+  pub to_nat-pred-coe_of_pos : {i : ℤ} (h : # 0 < i) → ↑ℤ (to_nat i - 1) ≡ i - # 1
+  to_nat-pred-coe_of_pos h =
+      nat_cast-pred_of_pos (lt-to_nat.1 h) ∙ ap (◌- # 1) (to_nat_of_nonneg (le_of_lt h))
+
+  pub to_nat-lt_of_ne-zero : {m : ℤ} {n : ℕ} (hn : n ≢ 0) → to_nat m < n ↔ m < ↑ℤ n
+  to_nat-lt_of_ne-zero hn = omega (nat_arith, int_arith)
+
+  -- The modulus of an integer by another as a natural. Uses the E-rounding convention.
+  unfoldable pub nat_mod : (m n : ℤ) → ℕ
+  nat_mod m n = to_nat (m % n)
+
+  pub nat_mod-lt : {m : ℤ} {n : ℕ} (hn : n ≢ 0) → nat_mod m (↑ℤ n) < n
+  unfolding nat_mod
+  nat_mod-lt {m} {n} hn =
+      let pos : # 0 < ℕ↑ n = omega int_arith in (to_nat-lt_of_ne-zero hn).1 (emod-lt_of_pos m pos)
+
+  pub pow-eq : (m : ℤ) (n : ℕ) → pow m n ≡ m ^ n
+  pow-eq m n = refl
+
+  pub gcd-of_nat-neg_succ : (m n : ℕ) → gcd (↑ℤ m) -⟨ n +1⟩ ≡ Nat.gcd m (n + 1)
+  unfolding computes gcd
+  gcd-of_nat-neg_succ m n = refl
+
+  pub gcd-neg_succ-of_nat : (m n : ℕ) → gcd -⟨ m +1⟩ (↑ℤ n) ≡ Nat.gcd (m + 1) n
+  unfolding computes gcd
+  gcd-neg_succ-of_nat m n = refl
+
+  pub gcd-neg_succ-neg_succ : (m n : ℕ) → gcd -⟨ m +1⟩ -⟨ n +1⟩ ≡ Nat.gcd (m + 1) (n + 1)
+  unfolding computes gcd
+  gcd-neg_succ-neg_succ m n = refl
+
+  pub gcd_right_comm : (a b c : ℤ) → gcd (↑ℤ (gcd a b)) c ≡ gcd (↑ℤ (gcd a c)) b
+  gcd_right_comm a b c = rw (gcd_assoc a b c, gcd_assoc a c b, gcd_comm b c)
 
 -- ── rulesets
-pub ruleset simps = (Nat.xgcd-zero_left, Nat.xgcd_aux-fst, gcd-nsmul-eq-zero, int_gcd-nsmul-eq-zero,
-    pow-gcd-eq-one, pow-int_gcd-eq-one, Nat.gcd_b-zero_left, Nat.gcd_b-zero_right,
-    Nat.gcd_a-zero_left, Nat.gcd_a-zero_right)
+pub ruleset simps = (Int.gcd-neg_succ-of_nat, Int.gcd-neg_succ-neg_succ, Int.nat_cast-mod,
+    Int.to_nat-pred-coe_of_pos, Int.gcd-of_nat-neg_succ)

@@ -1,14 +1,10 @@
--- expect: reject [ExpectedType] bad
+-- expect: reject [BoundaryMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The live components of a system of types must have ONE sort — one universe level (the kernel is
--- non-cumulative) or all pretypes — which the system then has (docs/kernel/cubical.md "a system of
--- types"). Two live components that disagree on the universe are already different types and fail
--- the agreement premise; the one-sort premise itself is met first when a single component is sorted
--- differently under the clauses of its own face: here the first component is A : Type 0 under i = 0
--- and Type 0 : Type 1 under i = 1, before the entailed face ⊤ is reached.
--- Twin: decided in accept/cubical/SystemOfTypes.core.antt, where the deciding hypothesis is the
--- context's and only one clause is live at a time.
+-- The components of a system of types must agree, as types, wherever two faces both hold
+-- (docs/kernel/cubical.md "The judgmental layer"; CCHM §4.2 Fig. 3: Γ, φᵢ ∧ φⱼ ⊢ Aᵢ = Aⱼ): under
+-- i = 0 ∧ j = 0 the components are C 0 0 and C 0 1.
+-- Twin: overlap in accept/cubical/SystemOfTypes.core.antt, whose second component is C i 0.
 
-bad : (A : Type 0) (i : 𝕀) → (X : [i = 0 ∨ i = 1 ↦ [i = 0 ↦ A | i = 1 ↦ Type 0] | ⊤ ↦ A]) → A
-bad = λ A (i : 𝕀) X a. a
+bad : (C : 𝕀 → 𝕀 → Type 0) (i j : 𝕀) → [i = 0 ∨ j = 0] → [i = 0 ↦ C 0 j | j = 0 ↦ C i 1]
+bad = λ C (i j : 𝕀). λ [i = 0 ∨ j = 0]. [i = 0 ↦ C 0 j | j = 0 ↦ C i 1]

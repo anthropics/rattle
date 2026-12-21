@@ -1,287 +1,300 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `forgotten` tries. Nothing rests on it.
+//! Drops the cut that clears the upper half of a word, where nothing reads that half: a float of 32
+//! bits that a call brought is then used as it came.
 
-ghost { from Rattle.simplify.specs.Kept use Good };
+pub mod reading;
+mod rows;
+mod search;
+pub mod sent;
 
-use crate::analyses::Analyses;
-use crate::cleanup::forgotten::{Tables, before, is_dropped, onward, span};
-use mid::{Addr, BLOCKS, Base, Func, INSTS, Index, Inst, Operand, Reg};
-use mid_flow::loops::Within;
-use mid_func::regs::{edge, edges};
-use support::word;
+ghost { from Rattle.mid.specs.Graph use end_of, line_of, plain };
+ghost { from Rattle.mid.specs.Grown use Sized, block_row };
+ghost { from Rattle.mid.specs.Shape use Below, line_reads, line_writes, operand_regs };
+ghost { from Rattle.mid.specs.TheConstants use REGS };
+ghost { from Rattle.mid_flow.specs.Same use SameEdges };
+ghost { from Rattle.mid_func.specs.Filled use Room, ids_of };
+ghost { from Rattle.mid_func.specs.Fits use InstFits };
+ghost { from Rattle.simplify.specs.Kept use Good, Kept as Kept_ };
+ghost {
+  from Rattle.simplify.specs.Loosening use
+    AllEnd, AreFirm, IsTurn, LooseIf, Planned, Reads, Row, Turns, loose_at, moves, on_lowest,
+    on_singles
+};
+ghost { from Rattle.simplify_theory.specs.Loosened use Ends, Fate };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-type Rows = [bool; INSTS];
+use crate::edit;
+use crate::edit::Written;
+use machine::{Float, Width};
+use mid::{BinOp, FloatOp, Func, Inst, LaneOp, Operand, REGS, Reg, Term, VectorOp};
+use mid_func::operand::{imm, reg};
+use mid_func::regs::Regs;
+use reading::{Reading, of_line, of_test};
 
-/// The most passes over the blocks. A loop inside another may need one more.
-const MAX_PASSES: u32 = 8;
+#[derive(Drop)]
+pub struct Tables {
+    /// Something may read the register's upper half.
+    pub whole: [bool; REGS],
+    /// The register's upper half may come to hold anything.
+    pub loose: [bool; REGS],
+}
 
-/// How many rows above its store a havoc is looked for.
-const MAX_ABOVE: usize = 8;
+/// A line that gives the low half of what another gives to `dst`.
+#[derive(Clone, Copy)]
+pub struct Turn {
+    pub line: Inst,
+    pub dst: Reg,
+    /// The other may stay while this operand isn't loose.
+    pub first: Operand,
+    /// The other only clears the upper half.
+    pub cuts: bool,
+}
 
-/// How far past its displacement an index is taken to reach.
-const INDEXED: u32 = 256;
+fn on_lanes(op: LaneOp, dst: Reg, lhs: Operand, rhs: Operand) -> Inst
+    ensures { result ≡ on_singles op dst lhs rhs }
+{
+    Inst::Lanes {
+        op,
+        w: Width::W32,
+        dst,
+        lhs,
+        rhs,
+    }
+}
 
-fn havocs(inst: Inst, word: Reg) -> bool {
+fn moved(dst: Reg, src: Operand) -> Option<Turn>
+    ensures { result ≡ Some (moves dst src) }
+{
+    Some(Turn {
+        line: Inst::Move { dst, src },
+        dst,
+        first: reg(dst),
+        cuts: true,
+    })
+}
+
+fn lowest(op: FloatOp, dst: Reg, lhs: Operand, rhs: Operand, first: Reg) -> Option<Turn>
+    ensures { result ≡ Some (on_lowest op dst lhs rhs first) }
+{
+    Some(Turn {
+        line: on_lanes(LaneOp::Lowest { op }, dst, lhs, rhs),
+        dst,
+        first: reg(first),
+        cuts: false,
+    })
+}
+
+/// A line on both lanes turns too: some machines are slow on what the other lane may hold.
+fn turn_of(inst: Inst) -> Option<Turn>
+    ensures { IfSome result (IsTurn inst) }
+{
     match inst {
-        Inst::Havoc { dst } => dst.id == word.id,
+        Inst::Zext {
+            from: Width::W32,
+            dst,
+            src,
+        } => moved(dst, reg(src)),
+        Inst::Lanes {
+            op: LaneOp::Vector {
+                op: VectorOp::ZipLow,
+            },
+            w: Width::W32,
+            dst,
+            lhs,
+            rhs: Operand::Imm { bits: 0 },
+        } => moved(dst, lhs),
+        Inst::Lanes {
+            op: LaneOp::Float { op },
+            w: Width::W32,
+            dst,
+            lhs,
+            rhs,
+        } => lowest(op, dst, lhs, rhs, dst),
+        Inst::FloatBin {
+            op,
+            f: Float::F32,
+            dst,
+            lhs,
+            rhs,
+        } => lowest(op, dst, reg(lhs), reg(rhs), lhs),
+        Inst::FloatNeg {
+            f: Float::F32,
+            dst,
+            src,
+        } => Some(Turn {
+            line: on_lanes(
+                LaneOp::Each { op: BinOp::Xor },
+                dst,
+                reg(src),
+                imm(0x8000_0000),
+            ),
+            dst,
+            first: reg(src),
+            cuts: false,
+        }),
+        _ => None,
+    }
+}
+
+fn is_loose(loose: &[bool; REGS], a: Operand) -> bool
+    requires { Below REGS (operand_regs a) }
+    ensures { LooseIf loose.now a result }
+{
+    match a {
+        Operand::Reg { reg } => loose[reg.id as usize],
+        Operand::Imm { .. } => false,
+    }
+}
+
+/// Selection has the lowest floats of vector registers alone.
+fn is_taken(f: &Func, line: Inst) -> bool {
+    match line {
+        Inst::Lanes {
+            op: LaneOp::Lowest { .. },
+            lhs,
+            rhs,
+            ..
+        } => search::is_float(f, lhs) && search::is_float(f, rhs),
+        _ => true,
+    }
+}
+
+fn turned(f: &Func, loose: &[bool; REGS], inst: Inst) -> Option<Inst>
+    requires { Below REGS (line_reads (plain inst)) × Below REGS (line_writes (plain inst)) }
+    ensures { IfSome result (Turns (loose_at loose.now) inst) }
+{
+    let turn = turn_of(inst)?;
+    if !is_taken(f, turn.line) {
+        return None;
+    }
+    if is_loose(loose, reg(turn.dst)) && is_loose(loose, turn.first) {
+        Some(turn.line)
+    } else {
+        None
+    }
+}
+
+fn are_firm(loose: &[bool; REGS], list: &Regs) -> bool
+    requires { Room list.now × Below REGS (ids_of list.now) }
+    ensures { T result → AreFirm loose.now (ids_of list.now) }
+{
+    for k in 0..list.len {
+        if loose[list.regs[k].id as usize] {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether the line does the same with anything in the upper halves of loose registers.
+fn suits(f: &Func, loose: &[bool; REGS], inst: Inst, it: Reading) -> bool
+    requires { Sized f.now × InstFits f.now inst × Reads inst it }
+    ensures { T result → Fate (loose_at loose.now) (line_of f.now inst) (line_of f.now inst) }
+{
+    if is_loose(loose, it.whole.a) || is_loose(loose, it.whole.b) {
+        return false;
+    }
+    if !is_loose(loose, it.passed.a) && !is_loose(loose, it.passed.b) {
+        return true;
+    }
+    match edit::written_by(&inst) {
+        Written::One { dst } => it.stays && is_loose(loose, reg(dst)),
         _ => false,
     }
 }
 
-/// Whether the row stores a word that may hold anything, in a block that begins at `first`.
-fn stores_blank(f: &Func, first: usize, row: usize) -> bool
-    requires { Good f.now × (row < f.now.ninsts) }
+fn stays(f: &Func, loose: &[bool; REGS], inst: Inst, list: &mut Regs) -> bool
+    requires { Sized f.now × InstFits f.now inst × Room list.old }
+    ensures room { Room list.new }
+    ensures fate { T result → Fate (loose_at loose.now) (line_of f.now inst) (line_of f.now inst) }
 {
-    let Inst::Store {
-        src: Operand::Reg { reg },
-        ..
-    } = f.insts[row]
-    else {
-        return false;
-    };
-    for above in first.max(row.saturating_sub(MAX_ABOVE))..row {
-        if havocs(f.insts[above], reg) {
-            return true;
-        }
+    if let Some(it) = of_line(inst) {
+        return suits(f, loose, inst, it);
     }
-    false
+    rows::list_line(f, inst, list);
+    are_firm(loose, list)
 }
 
-/// The rows of the block.
-fn rows_of(f: &Func, b: usize) -> (usize, usize)
-    requires { Good f.now × (b < f.now.nblocks) }
-    ensures { (result.0 ≤ result.1) × (result.1 ≤ f.now.ninsts) }
+/// The line that may stand for this one.
+fn fate(f: &Func, loose: &[bool; REGS], inst: Inst, list: &mut Regs) -> Option<Inst>
+    requires { Sized f.now × InstFits f.now inst × Room list.old }
+    ensures room { Room list.new }
+    ensures row { IfSome result (Row f.now (loose_at loose.now) inst) }
 {
-    let insts = f.blocks[b].insts;
-    let first = insts.first as usize;
-    (first, first + insts.len as usize)
+    if let Some(line) = turned(f, loose, inst) {
+        return Some(line);
+    }
+    if stays(f, loose, inst, list) {
+        Some(inst)
+    } else {
+        None
+    }
 }
 
-/// The first word from `from` on to which such a word is stored.
-pub fn next_part(f: &Func, from: u32) -> Option<u32>
-    requires { Good f.now }
+/// Writes each row's new line to the same row of `spare`. Returns whether all have one.
+fn plan(f: &Func, loose: &[bool; REGS], spare: &mut Func) -> bool
+    requires { Good f.now × Sized spare.old }
+    ensures sized { Sized spare.new }
+    ensures planned { T result → Planned f.now (loose_at loose.now) spare.new f.now.ninsts }
 {
-    let mut least = u32::MAX;
-    for b in 0..f.nblocks {
-        let (first, end) = rows_of(f, b);
-        for row in first..end {
-            if let Inst::Store { addr, .. } = f.insts[row] {
-                let at = addr.disp.unsigned_abs() & !7;
-                let is_fixed = matches!((addr.base, addr.index), (Base::Area, Index::None));
-                if is_fixed && from <= at && at < least && stores_blank(f, first, row) {
-                    least = at;
-                }
-            }
-        }
-    }
-    if least < u32::MAX { Some(least) } else { None }
-}
-
-/// Writes what is dead after each row of the block, and gives what is dead before the first.
-fn back_through(f: &Func, t: &mut Tables, start: u32, b: usize, last: u64) -> u64
-    requires { Good f.now × (b < f.now.nblocks) }
-{
-    let (first, end) = rows_of(f, b);
-    let mut dead = last;
-    for row in (first..end).rev() {
-        t.after[row] = dead;
-        t.gone[row] = is_dropped(start, f.insts[row], dead);
-        if !t.gone[row] {
-            dead = before(start, f.insts[row], dead);
-        }
-    }
-    dead
-}
-
-/// Returns whether some block had more. After the first pass, a block whose end is as it was stays.
-fn shrink(f: &Func, a: &Analyses, t: &mut Tables, start: u32, is_first: bool) -> bool
-    requires { Good f.now }
-{
-    let mut changed = false;
-    for i in (0..a.graph.norder.min(BLOCKS)).rev() {
-        let b = a.graph.order[i].id as usize;
-        if b < f.nblocks {
-            let last = onward(f, t, b);
-            if is_first || last != t.stored[b] {
-                t.stored[b] = last;
-                let dead = back_through(f, t, start, b, last);
-                changed |= dead != t.entry[b];
-                t.entry[b] = dead;
-            }
-        }
-    }
-    changed
-}
-
-/// Fills the tables, and returns whether they let some row go.
-pub fn propose(f: &Func, a: &Analyses, t: &mut Tables, start: u32) -> bool
-    requires { Good f.now }
-{
-    for b in 0..f.nblocks {
-        t.entry[b] = 0;
-    }
+    let mut list = Regs::new();
     for row in 0..f.ninsts {
-        t.after[row] = 0;
-        t.gone[row] = false;
-    }
-    for i in 0..a.graph.norder.min(BLOCKS) {
-        t.entry[a.graph.order[i].id as usize % BLOCKS] = u64::MAX;
-    }
-    for pass in 0..MAX_PASSES {
-        if !shrink(f, a, t, start, pass == 0) {
-            return t.gone[..f.ninsts].contains(&true);
-        }
-    }
-    false
-}
-
-/// The words that a write may reach, also once its index is known.
-fn reached(start: u32, addr: Addr, len: u32) -> u64 {
-    let index = Index::None;
-    let reach = match addr.index {
-        Index::None => len,
-        Index::Scaled { .. } => INDEXED,
-    };
-    match span(start, Addr { index, ..addr }, reach) {
-        Some(it) => it.touched,
-        None => 0,
-    }
-}
-
-/// Marks the rows that wait, and gives the words that are stored after the last.
-fn on_through(f: &Func, t: &Tables, waits: &mut Rows, start: u32, b: usize) -> u64
-    requires { Good f.now × (b < f.now.nblocks) }
-{
-    let (first, end) = rows_of(f, b);
-    let mut stored = t.stored[b];
-    for row in first..end {
-        let inst = f.insts[row];
-        match inst {
-            Inst::Store { w, addr, .. } => {
-                let words = reached(start, addr, word::bytes(w));
-                if stores_blank(f, first, row) {
-                    waits[row] |= stored & words != 0;
-                    stored &= !words;
-                } else {
-                    stored |= words;
-                }
-            }
-            Inst::Copy { dst, len, .. } => stored |= reached(start, dst, len),
-            Inst::Call { .. } => stored = 0,
-            _ => {}
-        }
-    }
-    stored
-}
-
-/// Returns whether a block after this one gained.
-fn hand_on(f: &Func, t: &mut Tables, b: usize, stored: u64) -> bool
-    requires { Good f.now × (b < f.now.nblocks) }
-{
-    let term = &f.blocks[b].term;
-    let mut changed = false;
-    for k in 0..edges(term) {
-        let to = edge(f, term, k).id as usize;
-        changed |= stored & !t.stored[to] != 0;
-        t.stored[to] |= stored;
-    }
-    changed
-}
-
-/// Returns whether some block gained. After the first pass, a block that gained nothing stays.
-fn spread(
-    f: &Func,
-    a: &Analyses,
-    t: &mut Tables,
-    waits: &mut Rows,
-    start: u32,
-    is_first: bool,
-) -> bool
-    requires { Good f.now }
-{
-    let mut changed = false;
-    for i in 0..a.graph.norder.min(BLOCKS) {
-        let b = a.graph.order[i].id as usize;
-        if b < f.nblocks && (is_first || t.stored[b] != t.entry[b]) {
-            t.entry[b] = t.stored[b];
-            let stored = on_through(f, t, waits, start, b);
-            changed |= hand_on(f, t, b, stored);
-        }
-    }
-    changed
-}
-
-/// A store of a word that may hold anything waits while an earlier store to its place is there,
-/// with no call between: a later walk may take away the loads that keep that one.
-pub fn mark_waiting(f: &Func, a: &Analyses, t: &mut Tables, waits: &mut Rows, start: u32)
-    requires { Good f.now }
-{
-    for b in 0..f.nblocks {
-        t.stored[b] = 0;
-    }
-    for pass in 0..MAX_PASSES {
-        if !spread(f, a, t, waits, start, pass == 0) {
-            return;
-        }
-    }
-}
-
-fn has_copy(f: &Func, b: usize) -> bool
-    requires { Good f.now × (b < f.now.nblocks) }
-{
-    let (first, end) = rows_of(f, b);
-    for row in first..end {
-        let inst = f.insts[row];
-        if let Inst::Copy { .. } = inst {
-            return true;
-        }
-    }
-    false
-}
-
-/// Marks the head of each loop that holds another loop or a copy.
-fn mark_hopeful(f: &Func, a: &Analyses, t: &mut Tables)
-    requires { Good f.now }
-{
-    for b in 0..f.nblocks {
-        t.stored[b] = 0;
-    }
-    for k in 0..a.graph.norder.min(BLOCKS) {
-        let block = a.graph.order[k];
-        let b = block.id as usize;
-        if b >= f.nblocks {
-            continue;
-        }
-        if let (true, Within::Loop { head }) = (a.loops.is_head[b], a.loops.parent_loop[b]) {
-            t.stored[head.id as usize % BLOCKS] = 1;
-        }
-        if let (true, Within::Loop { head }) = (has_copy(f, b), a.loops.innermost(block)) {
-            t.stored[head.id as usize % BLOCKS] = 1;
-        }
-    }
-}
-
-/// No store waits in a loop that holds neither a loop nor a copy: nothing later takes away a load
-/// there.
-pub fn release_inner(f: &Func, a: &Analyses, t: &mut Tables, waits: &mut Rows)
-    requires { Good f.now }
-{
-    mark_hopeful(f, a, t);
-    for k in 0..a.graph.norder.min(BLOCKS) {
-        let block = a.graph.order[k];
-        if block.id as usize >= f.nblocks {
-            continue;
-        }
-        let Within::Loop { head } = a.loops.innermost(block) else {
-            continue;
+        let Some(line) = fate(f, loose, rows::line(f, row), &mut list) else {
+            return false;
         };
-        if t.stored[head.id as usize % BLOCKS] == 0 {
-            let (first, end) = rows_of(f, block.id as usize);
-            for row in first..end {
-                waits[row] = false;
-            }
+        rows::set_line(spare, row, line);
+    }
+    true
+}
+
+fn end_suits(f: &Func, loose: &[bool; REGS], b: usize, list: &mut Regs) -> bool
+    requires { Good f.now × (b < f.now.nblocks) × Room list.old }
+    ensures room { Room list.new }
+    ensures ends { T result → Ends (loose_at loose.now) (end_of f.now (block_row f.now b).term) }
+{
+    if let Term::Branch { test, .. } = rows::end(f, b) {
+        let whole = of_test(test);
+        return !is_loose(loose, whole.a) && !is_loose(loose, whole.b);
+    }
+    rows::list_end(f, b, list);
+    are_firm(loose, list)
+}
+
+fn ends_suit(f: &Func, loose: &[bool; REGS]) -> bool
+    requires { Good f.now }
+    ensures { T result → AllEnd f.now (loose_at loose.now) f.now.nblocks }
+{
+    let mut list = Regs::new();
+    for b in 0..f.nblocks {
+        if !end_suits(f, loose, b, &mut list) {
+            return false;
         }
+    }
+    true
+}
+
+fn take_rows(f: &mut Func, _loose: &[bool; REGS], spare: &Func)
+    requires {
+        Good f.old
+        × Sized spare.now
+        × Planned f.old (loose_at _loose.now) spare.now f.old.ninsts
+        × AllEnd f.old (loose_at _loose.now) f.old.nblocks
+    }
+    ensures { Kept_ f.old f.new × SameEdges f.old f.new }
+{
+    for row in 0..f.ninsts {
+        rows::set_line(f, row, spare.insts[row]);
+    }
+}
+
+pub fn loosen(f: &mut Func, spare: &mut Func, t: &mut Tables)
+    requires { Good f.old × Sized spare.old }
+    ensures { Kept_ f.old f.new × SameEdges f.old f.new × Sized spare.new }
+{
+    if search::find(f, t) && ends_suit(f, &t.loose) && plan(f, &t.loose, spare) {
+        take_rows(f, &t.loose, spare);
     }
 }

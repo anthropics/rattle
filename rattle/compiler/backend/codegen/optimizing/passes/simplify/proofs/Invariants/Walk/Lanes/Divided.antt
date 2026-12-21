@@ -2,32 +2,59 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Divided {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+mod Folded {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.lanes_theory.specs.Lane use lane
+from Rattle.machine.specs.Sizes use width
+from Rattle.mid.specs.Ops use bin, compare
+from Rattle.mid.types use BinOp, Cond
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Walk.Told use WalkOk
-from Rattle.simplify.specs.Walk.Told.Sides use LaneFits, Narrow, QuotientsUpTo, SidesLive
-from Rattle.simplify.types use walk-lanes-sides-Sides as Sides, walk-state-Walk as Walk
+from RattleLemmas.Lanes use ones_if
+from RattleLemmas.Widths use bits
+from RattleLemmas.Words use truncate
+from std.Bool use cond
 from std.Path use ◌≡◌
 
-abbrev pub walk-lanes-divided-quotients : goal.walk-lanes-divided-quotients-given {0}
-walk-lanes-divided-quotients = record {
-  odd = λ now. record {
-    ready :
-        WalkOk now.w.old
-        × SidesLive now.w.old now.a
-        × Narrow now.width
-        × (0 < now.d)
-        × LaneFits now.width now.d
-        × LaneFits now.width now.top;
-    serves :
-        (w : Walk) (r : Sides)
-        → QuotientsUpTo now.w.old w now.width now.a now.d now.top r
-        → QuotientsUpTo now.w-initial.old w now.width now.a-initial now.d-initial now.top-initial r;
-  };
-  odd-measure = λ now. now.d;
-  loop-l = λ now.
-      loops.Ranged now.l-initial (λ at. now.l-initial ≤ now.l-end → at ≤ now.l-end) now.l
-        λ l-at. (l-at ≤ now.l-end) × (now.w.old ≡ now.w.old);
+abbrev pub walk-lanes-folded-each_lane : goal.walk-lanes-folded-each_lane-given {0}
+walk-lanes-folded-each_lane = record {
+  loop-i = λ now.
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+        λ i-at.
+          (i-at ≤ now.i-end)
+          × (now.out < 2 ^ (i-at * bits (width now.w)))
+          × ((j : ℕ)
+              → j < i-at
+              → lane now.w now.out j
+                ≡ truncate (width now.w) (
+                    bin (cond now.sum BinOp.Add BinOp.Sub) (width now.w) (lane now.w now.a j)
+                      (lane now.w now.b j)));
+}
+
+abbrev pub walk-lanes-folded-equal_lanes : goal.walk-lanes-folded-equal_lanes-given {0}
+walk-lanes-folded-equal_lanes = record {
+  loop-i = λ now.
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+        λ i-at.
+          (i-at ≤ now.i-end)
+          × (now.out < 2 ^ (i-at * bits (width now.w)))
+          × ((j : ℕ)
+              → j < i-at
+              → lane now.w now.out j
+                ≡ ones_if (width now.w)
+                    (compare Cond.Eq (width now.w) (lane now.w now.a j) (lane now.w now.b j)));
+}
+
+abbrev pub walk-lanes-folded-products : goal.walk-lanes-folded-products-given {0}
+walk-lanes-folded-products = record {
+  loop-i = λ now.
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+        λ i-at.
+          (i-at ≤ now.i-end)
+          × (now.out < 2 ^ (i-at * bits (width now.w)))
+          × ((j : ℕ)
+              → j < i-at
+              → lane now.w now.out j
+                ≡ truncate (width now.w)
+                    (bin BinOp.Mul (width now.w) (lane now.w now.a j) (lane now.w now.b j)));
 }

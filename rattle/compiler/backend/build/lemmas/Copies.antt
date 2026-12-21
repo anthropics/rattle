@@ -1,90 +1,97 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The link reads a description as the optimizer does.
+-- A link with no copies declares no instances, so it runs MIR's own program.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.backend.specs.Internal use StandsWith, ids_of
+from Prim.Native.Nat use ℕ
+from Rattle.backend.specs.Internal use Item, SuitsMain
+from Rattle.beside.specs.Beside use IsCompiledBeside, program_beside
 from Rattle.codegen.specs.Crate use Crate
-from Rattle.codegen.specs.Internal.Copies use AreListed, CallsLast, last_name
-from Rattle.codegen.specs.Lemmas.Lists use in_mapped, not_some, same_value
-from Rattle.mir.specs.Items use function_of
-from Rattle.rewrite.specs.Internal.Applied use all_exposed
-from Rattle.rewrite.specs.Internal.Rewrite use Describes, Item
-from Rattle.rewrite_theory.specs.Lemmas.Declaring use CanDeclare, Passes, declaring_build
-from Rattle.rewrite_theory.specs.Lemmas.Joining use is_described, nothing
-from RattleDenotation.Context use Context
-from RattleDenotation.Denotation use context_of
-from RattleDenotation.Expressions use read_known
-from RattleInstances.Program use Instances
+from Rattle.codegen.specs.Internal.Copies use AreListed, IsBuiltBeside
+from Rattle.codegen.specs.Internal.Index use Every, functions_of
+from Rattle.codegen.specs.Lemmas.Closed.Lookups use all_code_of, found_is_in
+from Rattle.codegen.specs.Lemmas.Lists use from_joined, from_mapped
+from Rattle.codegen.specs.Lemmas.Parts.Items.Functions use IsMain, is_main
+from Rattle.codegen.specs.Program use code_of, function_entry, program_of
+from Rattle.link.specs.Loading use file_of
+from Rattle.linux.specs.Internal.Executable use IsExecutableOf
+from Rattle.linux.specs.Lemmas.Instances use declares_no_instances, with_no_instances
+from RattleBehavior.Behavior use Source
+from RattleBehavior.Budget use RuntimeConfig
+from RattleGuarantees.Guarantee use main_call
+from RattleInstances.Declaring use declaring
+from RattleInstances.Program use Instances, no_instances
 from RattleLanguage.Limits use CompilationConfig
-from RattleLanguage.Options use bind, traverse
-from RattleLanguage.Syntax use Function, function, known
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use Declarations, lookup
-from RattleLanguage.Value use Callee
-from RattleMirOptimizer.Renaming use known_callee
+from RattleLanguage.Syntax use Function
+from RattleMirOptimizer.Foreign use Foreign
 from RattleTables.Table use IsIn
-from native.List use get_elem?
 from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl
+from std.Option use some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌≡◌
 
-reads_terms : (context : Context) (terms : List ℕ)
-    → traverse (read_known context λ _. none) (map known terms)
-      ≡ traverse (lookup context.environment) terms
-reads_terms _ [] = refl
-reads_terms context (_ ∷ rest) = rw (reads_terms context rest)
+pub has_signature : (limits : CompilationConfig) (crates : List Crate) (main : ℕ)
+    → Every (λ (it : Crate). Every (SuitsMain main) it.functions) crates
+    → (f : Function) → (program_of limits (map code_of crates)).functions main ≡ some f
+    → IsMain f
+has_signature _ crates main suit f found =
+    let all = functions_of crates in
+    let (item, listed, same) =
+      from_mapped function_entry all
+        (found_is_in main f (map function_entry all) (rw (all_code_of crates) at found)) in
+    let (unit, is_crate, is_inside) =
+      from_joined (λ (it : Crate). it.functions) item crates listed in
+    subst⁻¹ (λ (it : ℕ × Function). IsMain it.1) same
+      (is_main item.item (
+        (suit.each unit is_crate).each item is_inside
+          (ap (λ (it : ℕ × Function). it.0) (sym same))))
 
-describes : {program : Declarations} {callee named : Callee} {f : Function}
-    → program.target ≡ x86_64
-    → CallsLast f callee
-    → {other : Declarations} → Describes other f named
-    → Describes program f callee
-describes {program} {callee} {f = f} is_x86 it written =
-    let name : function written.id (map known written.terms)
-        ≡ function callee.id (map known it.terms) =
-      same_value (sym (ap last_name written.is_call) ∙ it.is_last) in
+is_empty : (ids : List ℕ) → ((id : ℕ) → ¬ IsIn id ids) → ids ≡ []
+is_empty [] _ = refl
+is_empty (first ∷ _) lacks = absurd (lacks first (inl refl))
+
+declares_none : (instances : Instances) → AreListed [] instances → instances ≡ no_instances
+declares_none instances listed =
+    λ i callee. is_empty (instances callee) (λ id is_in. (listed callee id is_in).1) i
+
+pub without_copies :
+    {foreign : Foreign} {limits : CompilationConfig} {config : RuntimeConfig} {crates : List Crate}
+    {copies : List Item} {main : ℕ} {bytes : List ℕ}
+    → Every (λ (it : Crate). Every (SuitsMain main) it.functions) crates
+    → copies ≡ []
+    → IsBuiltBeside foreign limits config crates copies main bytes
+    → IsCompiledBeside foreign limits config (map code_of crates) main bytes
+without_copies {foreign} {limits} {config} {crates} {main} {bytes} suit has_none built =
+    let source : Source = record {
+      program = program_beside foreign limits (map code_of crates);
+      main = main_call main;
+      config = config;
+    } in
+    let listed = subst (λ it. AreListed it built.instances) has_none built.are_listed in
     record {
-      id = written.id;
-      terms = written.terms;
-      is_call = written.is_call;
-      names =
-          (λ i. bind (context_of program f []) λ context. known_callee context (name i))
-          ∙ (rw (it.values.are_these program is_x86,
-              reads_terms (record { declarations = program; environment = it.values.environment })
-                  it.terms
-                ∙ it.has_arguments));
+      if_closed = λ closed. record {
+        is_for_linux = (refl, refl);
+        has_signature = has_signature limits crates main suit;
+        is_executable = with_no_instances source (file_of bytes) (
+            subst (λ it. IsExecutableOf (declaring source it) (file_of bytes))
+              (declares_none built.instances listed) (built.if_closed closed));
+      };
     }
 
-is_in : {id : ℕ} (all : List ℕ) (index : ℕ) → get_elem? all index ≡ some id → IsIn id all
-is_in [] _ never = absurd (not_some never)
-is_in (_ ∷ _) zero found = inl (cc only (same_value found))
-is_in (_ ∷ rest) (suc index) found = inr (is_in rest index found)
-
-mod _ {limits : CompilationConfig} {original new : List Crate} {main : ℕ}
-    (it : Passes limits original main new)
-    (are_roots : it.others ≡ ids_of (all_exposed it.rewrites)) where
-  can_declare : (instances : Instances)
-      → AreListed (all_exposed it.rewrites) instances
-      → CanDeclare it instances
-  can_declare _ are_listed callee id is_copy =
-      let (own, listed, has_id, calls) = are_listed callee id (is_in _ is_copy.0 is_copy.1) in
-      let (_, _, _, written) = is_described nothing it.are_rewrites it.applies own listed in
-      record {
-        own = own;
-        is_exposed = listed;
-        has_id = has_id;
-        is_kept =
-            coe 0 1 (i. IsIn (has_id i) (sym are_roots i))
-              (in_mapped (λ (item : Item). item.id) own _ listed);
-        describes = describes refl calls written;
-      }
-
-  pub stands_with : StandsWith limits original main it.rewrites new
-  stands_with = record {
-    builds = λ rest config bytes built.
-        declaring_build it rest config _ (can_declare built.instances built.are_listed) bytes
-          built.if_closed;
-  }
+pub needs_no_copies :
+    {foreign : Foreign} {limits : CompilationConfig} {config : RuntimeConfig} {crates : List Crate}
+    {main : ℕ} {bytes : List ℕ} (copies : List Item)
+    → IsCompiledBeside foreign limits config (map code_of crates) main bytes
+    → IsBuiltBeside foreign limits config crates copies main bytes
+needs_no_copies {foreign} {limits} {config} {crates} {main} {bytes} _ compiled = record {
+  instances = no_instances;
+  are_listed = λ _ _ never. absurd never;
+  if_closed = λ closed.
+      declares_no_instances
+        (record {
+          program = program_beside foreign limits (map code_of crates);
+          main = main_call main;
+          config = config;
+        })
+        (file_of bytes) (compiled.if_closed closed).is_executable;
+}

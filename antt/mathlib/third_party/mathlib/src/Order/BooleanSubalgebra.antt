@@ -1,1459 +1,717 @@
--- Copyright (c) 2024 Yaël Dillies. All rights reserved.
+-- Copyright (c) 2023 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Boolean subalgebras
+-- # Adding complements to a generalized Boolean algebra
 --
--- This file defines Boolean subalgebras.
+-- This file embeds any generalized Boolean algebra into a Boolean algebra.
+--
+-- This concretely proves that any equation holding true in the theory of Boolean algebras that does
+-- not reference `ᶜ` also holds true in the theory of generalized Boolean algebras. Put another way,
+-- one does not need the existence of complements to prove something which does not talk about
+-- complements.
+--
+-- ## Main declarations
+--
+-- * `Booleanization`: Boolean algebra containing a given generalized Boolean algebra as a
+--   sublattice.
+-- * `Booleanization.lift_lattice_hom`: Boolean algebra containing a given generalized Boolean
+--   algebra as a sublattice.
 
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.PartialOrder
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le, Subtype-has_lt
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
-from mathlib.Data.Set.Defs use Set-uses_set_notation_for_order
-use mathlib.Data.Set.Image.Surjective
-from mathlib.Instances.Parts.Order use basics, class_codes, lattices
-use mathlib.Logic.Equiv.Set.Equiv
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Instances.Parts.Order use basics, lattices
 from mathlib.Order.BooleanAlgebra.Defs use
-    BooleanAlgebra, BooleanAlgebra-to_bot, BooleanAlgebra-to_bounded_order, BooleanAlgebra-to_compl,
-    BooleanAlgebra-to_distrib_lattice, BooleanAlgebra-to_himp, BooleanAlgebra-to_sdiff,
-    BooleanAlgebra-to_top
-from mathlib.Order.BoundedOrder.Lattice use bot-sup-eq, top-sup-eq
-from mathlib.Order.Closure use ClosureOperator-fun_like-coe
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Hom.Bounded use map-bot, map-top
-from mathlib.Order.Hom.BoundedLattice use
-    BoundedLatticeHom, BoundedLatticeHom-bounded_lattice_hom_class, BoundedLatticeHom-coded,
-    BoundedLatticeHom-fun_like, BoundedLatticeHom-fun_like-coe,
-    BoundedLatticeHomClass-to_inf_top_hom_class, BoundedLatticeHomClass-to_sup_bot_hom_class,
-    InfTopHomClass-to_inf_hom_class, InfTopHomClass-to_top_hom_class,
-    OrderIsoClass-to_bounded_lattice_hom_class, SupBotHomClass-to_bot_hom_class,
-    SupBotHomClass-to_sup_hom_class,
-    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf',
-    coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup', map-compl'
-use mathlib.Order.Hom.BoundedLattice.BoundedLatticeHom
-from mathlib.Order.Hom.Lattice use
-    LatticeHomClass-to_inf_hom_class, LatticeHomClass-to_sup_hom_class,
-    OrderIsoClass-to_lattice_hom_class
-use mathlib.Order.Hom.Lattice.LatticeHom
-use mathlib.Order.Hom.Lattice.SupHom
-use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Order.Sublattice use
-    Sublattice, Sublattice-coded, Sublattice-partial_order, Sublattice-set_like,
-    Sublattice-set_like-coe
-use mathlib.Order.Sublattice.Sublattice
-from mathlib.Order.SupClosed use
-    InfClosed, InfClosedᵖ, IsSublattice, SupClosed, SupClosedᵖ,
-    compl-image-lattice_closure-eq_of_compl-image-eq_self, lattice_closure, lattice_closure-min,
-    subset-lattice_closure
-use mathlib.Order.SupClosed.InfClosed
-use mathlib.Order.SupClosed.SupClosed
+    BooleanAlgebra, GeneralizedBooleanAlgebra, GeneralizedBooleanAlgebra-to_bot,
+    GeneralizedBooleanAlgebra-to_distrib_lattice, GeneralizedBooleanAlgebra-to_sdiff
+from mathlib.Order.Hom.Lattice use LatticeHom, LatticeHom-fun_like-coe
 from mathlib.Prelude.Base use
-    Coded, CoeFun, CoeSort, El, Max, Mere, Min, SDiff, Subtype, ap₂, back, codes, dec, decode, enc,
-    eq-true, in_all, in_and, in_eq, in_ex, in_refl, law, logic, logicᵖ, obtain, of_true, or_elim,
-    out_and, out_eq, out_ex, path_j, prf, propext, recode, refl, subst, subst⁻¹, sym, unbox,
-    Π_congr, ↔_refl, ∀ᵖ, ∃, ∃ᵖ, ∅, ⊤ᵖ, ↥◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌,
-    ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El, Le, Lt, Max, Mere, Min, SDiff, Unwrap, Wrap, ap, dec, in_all, in_eq, in_refl, law,
+    logic, prf, props, refl, Ω, ⇑, ⇓, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∖◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊎◌, ◌⊓◌, ◌⊔◌,
+    ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, BiheytingAlgebra-to_heyting_algebra,
-    BooleanAlgebra-to_biheyting_algebra, Bot, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    CoheytingAlgebra-to_generalized_coheyting_algebra, CoheytingAlgebra-to_order_top, Compl,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra, CompleteBooleanAlgebra,
-    CompleteBooleanAlgebra-to_boolean_algebra, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteLattice, CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_conditionally_complete_lattice, CompleteLattice-to_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderInf-to_inf_set,
-    ConditionallyCompletePartialOrderSup-to_partial_order,
-    ConditionallyCompletePartialOrderSup-to_sup_set, DecidableEq, Equiv-equiv_like-coe, Finite,
-    Finset, Finset-has_empty_collection, Finset-has_insert, Finset-set_like,
-    GeneralizedCoheytingAlgebra-to_lattice, GeneralizedCoheytingAlgebra-to_order_bot,
-    GeneralizedHeytingAlgebra-to_lattice, HImp, HeytingAlgebra-to_compl,
-    HeytingAlgebra-to_generalized_heyting_algebra, HeytingAlgebra-to_order_bot, InfSet, Inhabited,
-    Injective, Injectiveᵖ, IsEmpty, IsGlb, Monotone, OrderBot-to_bot, OrderIso-equiv_like,
-    OrderIso-fun_like, OrderIso-fun_like-coe, OrderIso-order_iso_class, OrderTop-to_top,
-    PartialOrder, Prod-decidable_eq, RelIso-coded, RelIso-to_equiv, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-complete_atomic_boolean_algebra,
-    Set-has_inter, Set-has_le, Set-has_membership, Set-unique_empty, SetLike,
-    SetLike-has_membership, Subsingleton, Subtype-decidable_eq, Subtype-partial_order,
-    Subtype-preorder, Surjective, Top, Unique, Unique-subsingleton, bot-le, classical_eq, compl-bot,
-    compl-compl, compl-eq-bot, compl-eq-top, compl-inf, compl-sup, complete_lattice_of_inf,
-    forall_eq, forall_eq-or_imp, himp-eq, i_inf, imp_congr, inf-sup_left, inf-sup_right, inf_assoc,
-    inf_left_comm, inf_of_le_left, inf_of_le_right, is_concrete_le, le-top, le_antisymm, le_rfl,
-    le_trans, s_inf, s_inf-le, s_inf-le-s_inf, s_sup, sdiff-bot, sdiff-eq, sdiff_self, set_of,
-    subset_antisymm, unique_of_subsingleton, ⊤, ⊥ₒ, ⋂∈, ⨅∈, ⨆∈, ⋂◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌⇨◌, ◌≃o◌,
-    ◌⊆ᵖ◌, ◌⊆◌, ⟮◌∶◌，◌⟯, ⨅◌, ⨆◌, ｛◌，◌｝ˢ, ｛◌｝ᶠ
+    Bot, BoundedOrder, BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Compl, DecidableEq,
+    Disjoint, DistribLattice, GeneralizedBooleanAlgebra-to_generalized_coheyting_algebra,
+    GeneralizedBooleanAlgebra-to_order_bot, GeneralizedCoheytingAlgebra-to_lattice, Injective,
+    OrderBot-to_bot, OrderTop-to_top, PartialOrder, Preorder, SemilatticeInf, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, SemilatticeSup, Sum-decidable_eq, Top, bot-le, decide,
+    inf-le_left, inf-le_right, inf-sup_left, le-inf, le-sdiff, le-sup-inf, le-sup-sdiff-sup-sdiff,
+    le-sup_left, le-sup_right, le_antisymm, le_of_eq, le_refl, le_rfl, le_trans, lt_iff_le-not-ge,
+    sdiff-inf, sdiff-le, sdiff-le_iff, sdiff-sdiff_right', sdiff_self, sup-le, sup-le_iff,
+    sup-sdiff, sup_assoc, sup_comm, sup_left_comm, ⊤, ⊥ₒ, ◌ᶜ
 use std.Logic.Iff
-mod Finset where
-  pub from mathlib.Data.Finset.Insert.Finset use induction
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use
-      sup, sup-empty, sup-insert, sup-singleton, sup-union
-mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-sup, u-i_inf, u-inf
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use l-bot, u-top
-mod Injective where
-  pub from mathlib.Basic.Unique.Injective use subsingleton
-  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
-  pub from mathlib.Order.BooleanAlgebra.Basic.Injective use boolean_algebra
-mod IsGlb where
-  pub from mathlib.Order.Bounds.Image.IsGlb use of_image
-  pub from mathlib.Order.CompleteLattice.Basic.IsGlb use bi_inf
-mod IsSublattice where
-  pub from mathlib.Order.SupClosed.IsSublattice use inf_closed, lattice_closure, sup_closed
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-mod Monotone where
-  pub from mathlib.Order.CompleteLattice.Basic.Monotone use le-map-i_sup
-  pub from mathlib.Order.Lattice.Monotone use le-map-sup, map-inf-le
-  pub from mathlib.Order.Monotone.Defs.Monotone use fold
-mod Path where
-  pub from mathlib.Base.Plain.Path use shut
-
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use
-      forall_mem-range, image-id, image-image, image-inter, image-subset_iff, image-univ,
-      image_mono, preimage_mono
-  pub from mathlib.Data.Set.Inclusion.Set use inclusion, inclusion-Injective
-  pub from mathlib.Data.Set.Insert.Set use
-      eq_of_mem-singleton, mem-insert_iff, mem-insert_of_mem, mem-singleton, mem-singleton_iff
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-image_of_mem, mem-preimage, mem-range, mem-univ, range
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use
-      Subsetᵖ, Unwrapᵖ, image, insert, inter, singleton, univ
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, s_inter
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Subtype where
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-  pub from mathlib.Order.Basic.Subtype use partial_order, preorder
-
+mod Disjoint where
+  pub from mathlib.Order.BooleanAlgebra.Basic.Disjoint use sdiff_self_left, sdiff_self_right
+  pub from mathlib.Order.Disjoint.Disjoint use
+      bot_left, bot_right, mono_left, mono_right, sup_left, sup_right, symm
+mod Prf where
+  pub from mathlib.Base.Mere.Prf use «open»
+  pub from mathlib.Base.Prop.Prf use rec
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use coded, decidable_eq
+  pub from mathlib.Data.Sum.Basic.Sum use inl-Injective
 mod Root where
-  pub from mathlib.Order.Hom.Bounded use map-bot, map-top
+  pub from mathlib.Prelude.Base use Le, Lt
 
--- A Boolean subalgebra of a Boolean algebra is a set containing the bottom and top elements, and
--- closed under suprema, infima and complements.
-pub record BooleanSubalgebra {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄
-    : Type ℓ where
-  pub to_sublattice : Sublattice α
-  pub open to_sublattice use *
-  pub compl_mem'' : (a : α) → a ∈ to_sublattice.carrier → a ᶜ ∈ to_sublattice.carrier
-  pub bot_mem'' : ⊥ₒ {α = α} ∈ to_sublattice.carrier
+-- Boolean algebra containing a given generalized Boolean algebra `α` as a sublattice.
+--
+-- This should be thought of as made of a copy of `α` (representing elements of `α`) living under
+-- another copy of `α` (representing complements of elements of `α`).
+unfoldable pub Booleanization {ℓ} : (α : Type ℓ) → Type ℓ
+Booleanization α = α ⊎ α
 
-pub mod BooleanSubalgebra where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ where
-    instance pub coded : Coded (BooleanSubalgebra α)
-    coded = hlevel (codes, Sublattice.coded)
+pub mod Booleanization where
+  instance unfoldable abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Booleanization α)
+  unfolding Booleanization
+  coded = Sum.coded
 
-    abbrev pub mk :
-        (to_sublattice : Sublattice α)
-        (compl_mem' : (a : α) → a ∈ to_sublattice.carrier → a ᶜ ∈ to_sublattice.carrier)
-        (bot_mem' : ⊥ₒ {α = α} ∈ to_sublattice.carrier)
-        → BooleanSubalgebra α
-    mk to_sublattice compl_mem' bot_mem' = record {
-      to_sublattice = to_sublattice;
-      compl_mem'' = compl_mem';
-      bot_mem'' = bot_mem';
+  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : Booleanization α) → α ⊎ α
+  unfolding Booleanization
+  unwrap x = x
+
+  instance abbrev pub decidable_eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ → DecidableEq (Booleanization α)
+  decidable_eq a b = record {
+    decide = decide (unwrap a ≡ᵖ unwrap b);
+    reflects_decide' =
+        unfold Booleanization in (Sum.decidable_eq (unwrap a) (unwrap b)).reflects_decide';
+  }
+
+  -- The natural inclusion `λ a. a` from a generalized Boolean algebra to its generated Boolean
+  -- algebra.
+  unfoldable pub lift {ℓ} : {α : Type ℓ} → α → Booleanization α
+  unfolding Booleanization
+  lift a = Sum.inl a
+
+  -- The inclusion `λ a. a ᶜ` from a generalized Boolean algebra to its generated Boolean algebra.
+  unfoldable pub comp {ℓ} : {α : Type ℓ} → α → Booleanization α
+  unfolding Booleanization
+  comp a = Sum.inr a
+
+  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : α ⊎ α) → Booleanization α
+  unfolding Booleanization
+  wrap x = x
+
+  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (Booleanization α)
+  wrap-cast {α} = record { Inner = α ⊎ α; fn = wrap }
+
+  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (Booleanization α)
+  unwrap-cast {α} = record { Inner = α ⊎ α; fn = unwrap }
+
+  unfoldable abbrev pub has_compl-cast {ℓ κ} :
+      {α₁ : Type ℓ} {α₂ : Booleanization α₁ → Type κ} {a : Booleanization α₁} (x : α₂ (⇑ (⇓ a)))
+      → α₂ a
+  unfolding Booleanization
+  has_compl-cast x = x
+
+  abbrev pub has_compl-cases {ℓ κ} :
+      {α : Type ℓ} (motive : Booleanization α → Type κ) (x : Booleanization α)
+      (h₁ : (val : α) → motive (wrap (Sum.inl val))) (h₂ : (val : α) → motive (wrap (Sum.inr val)))
+      → motive x
+  has_compl-cases motive x h₁ h₂ =
+      has_compl-cast {α₂ = motive}
+        (elim (unwrap x) as (λ x. motive (wrap x)) [ Sum.inl val ↦ h₁ val | Sum.inr val ↦ h₂ val ])
+
+  -- The complement operator on `Booleanization α` sends `a` to `a ᶜ` and `a ᶜ` to `a`, for `a : α`.
+  instance abbrev pub has_compl {ℓ} : {α : Type ℓ} → Compl (Booleanization α)
+  has_compl {α} = record {
+    compl = λ x. has_compl-cases (λ _. Booleanization α) x (λ a. comp a) λ a. lift a;
+  }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (a : α) where
+    pub compl-lift : (lift a) ᶜ ≡ comp a
+    unfolding lift
+    compl-lift = refl
+
+    pub compl-comp : (comp a) ᶜ ≡ lift a
+    unfolding comp
+    compl-comp = refl
+
+unfoldable pub from Booleanization use coded as Booleanization-coded
+pub from Booleanization use
+    decidable_eq as Booleanization-decidable_eq, wrap-cast as Booleanization-wrap-cast,
+    unwrap-cast as Booleanization-unwrap-cast, has_compl as Booleanization-has_compl
+
+pub mod Booleanization where
+  pub mod Le where
+    pub data Leᴰ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄
+        : Booleanization α → Booleanization α → Type ℓ where
+      liftᴰ : (a b : α) → a ≤ b → Leᴰ (Booleanization.lift a) (Booleanization.lift b)
+      compᴰ : (a b : α) → a ≤ b → Leᴰ (Booleanization.comp b) (Booleanization.comp a)
+      sepᴰ : (a b : α) → Disjoint a b → Leᴰ (Booleanization.lift a) (Booleanization.comp b)
+
+  pub from Le use Leᴰ
+
+  unfoldable pub Leᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄
+      → Booleanization α
+      → Booleanization α
+      → Ω
+  Leᵖ a b = ⟪ Leᴰ a b ⟫
+
+  pub mod Le where
+    pub «open» {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ {a b : Booleanization α}
+        {Goal : Type κ} ⦃mGoal : Mere Goal⦄
+        → El (Leᵖ a b)
+        → (Leᴰ a b → Goal)
+        → Goal
+    unfolding Leᵖ
+    «open» = Prf.open
+
+  -- The order on `Booleanization α` is as follows: For `a b : α`,
+  -- * `a ≤ b` iff `a ≤ b` in `α`
+  -- * `a ≤ b ᶜ` iff `a` and `b` are disjoint in `α`
+  -- * `a ᶜ ≤ b ᶜ` iff `b ≤ a` in `α`
+  -- * `¬ a ᶜ ≤ b`
+  abbrev pub Le {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄
+      → Booleanization α
+      → Booleanization α
+      → Type 0
+  Le a b = El (Leᵖ a b)
+
+  pub mod Le where
+    pub close {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ {a b : Booleanization α}
+        → Leᴰ a b
+        → Le a b
+    unfolding Leᵖ
+    close = prf
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ {a b : α} where
+      pub lift : a ≤ b → Le (Booleanization.lift a) (Booleanization.lift b)
+      unfolding Leᵖ
+      lift h = prf (liftᴰ a b h)
+
+      pub comp : a ≤ b → Le (Booleanization.comp b) (Booleanization.comp a)
+      unfolding Leᵖ
+      comp h = prf (compᴰ a b h)
+
+      pub sep : Disjoint a b → Le (Booleanization.lift a) (Booleanization.comp b)
+      unfolding Leᵖ
+      sep h = prf (sepᴰ a b h)
+
+  pub mod Lt where
+    pub data Ltᴰ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄
+        : Booleanization α → Booleanization α → Type ℓ where
+      liftᴰ : (a b : α) → a < b → Ltᴰ (Booleanization.lift a) (Booleanization.lift b)
+      compᴰ : (a b : α) → a < b → Ltᴰ (Booleanization.comp b) (Booleanization.comp a)
+      sepᴰ : (a b : α) → Disjoint a b → Ltᴰ (Booleanization.lift a) (Booleanization.comp b)
+
+  pub from Lt use Ltᴰ
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ where
+    unfoldable pub Ltᵖ : Booleanization α → Booleanization α → Ω
+    Ltᵖ a b = ⟪ Ltᴰ a b ⟫
+
+    -- The order on `Booleanization α` is as follows: For `a b : α`,
+    -- * `a < b` iff `a < b` in `α`
+    -- * `a < b ᶜ` iff `a` and `b` are disjoint in `α`
+    -- * `a ᶜ < b ᶜ` iff `b < a` in `α`
+    -- * `¬ a ᶜ < b`
+    abbrev pub Lt : Booleanization α → Booleanization α → Type 0
+    Lt a b = El (Ltᵖ a b)
+
+  pub mod Lt where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄
+        {a b : Booleanization α} where
+      pub close : Ltᴰ a b → Lt a b
+      unfolding Ltᵖ
+      close = prf
+
+      pub «open» {κ} : {Goal : Type κ} ⦃mGoal : Mere Goal⦄ → Lt a b → (Ltᴰ a b → Goal) → Goal
+      unfolding Ltᵖ
+      «open» = Prf.open
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ {a b : α} where
+      pub lift : a < b → Lt (Booleanization.lift a) (Booleanization.lift b)
+      unfolding Ltᵖ
+      lift h = prf (liftᴰ a b h)
+
+      pub comp : a < b → Lt (Booleanization.comp b) (Booleanization.comp a)
+      unfolding Ltᵖ
+      comp h = prf (compᴰ a b h)
+
+      pub sep : Disjoint a b → Lt (Booleanization.lift a) (Booleanization.comp b)
+      unfolding Ltᵖ
+      sep h = prf (sepᴰ a b h)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ where
+    instance abbrev pub has_le : Root.Le (Booleanization α)
+    has_le = record { le = Leᵖ }
+
+    instance abbrev pub has_lt : Root.Lt (Booleanization α)
+    has_lt = record { lt = Ltᵖ }
+
+  mod _ {ℓ κ} {α₁ : Type ℓ} {α₂ : Booleanization α₁ → Booleanization α₁ → Type κ}
+      {a : Booleanization α₁} where
+    unfoldable abbrev pub has_sup-cast :
+        {b : α₁} (x : α₂ (⇑ (Sum.inl b)) (⇑ (⇓ a))) → α₂ (⇑ (Sum.inl b)) a
+    unfolding Booleanization
+    has_sup-cast x = x
+
+    unfoldable abbrev pub has_sup-cast_fst : {b : Booleanization α₁} (x : α₂ (⇑ (⇓ a)) b) → α₂ a b
+    unfolding Booleanization
+    has_sup-cast_fst x = x
+
+    unfoldable abbrev pub has_sup-cast_snd_inr :
+        {b : α₁} (x : α₂ (⇑ (Sum.inr b)) (⇑ (⇓ a))) → α₂ (⇑ (Sum.inr b)) a
+    unfolding Booleanization
+    has_sup-cast_snd_inr x = x
+
+  abbrev pub has_sup-cases_pair {ℓ κ} :
+      {α : Type ℓ} (motive : Booleanization α → Booleanization α → Type κ) (x y : Booleanization α)
+      (h₁ : (a b : α) → motive (wrap (Sum.inl a)) (wrap (Sum.inl b)))
+      (h₂ : (a b : α) → motive (wrap (Sum.inl a)) (wrap (Sum.inr b)))
+      (h₃ : (a b : α) → motive (wrap (Sum.inr a)) (wrap (Sum.inl b)))
+      (h₄ : (a b : α) → motive (wrap (Sum.inr a)) (wrap (Sum.inr b)))
+      → motive x y
+  has_sup-cases_pair motive x y h₁ h₂ h₃ h₄ =
+      has_sup-cast_fst {α₂ = motive} (elim (unwrap x) as (λ x. motive (wrap x) y) [
+        | Sum.inl val ↦
+            has_sup-cast {α₂ = motive}
+              (elim (unwrap y) as (λ x. motive (wrap (Sum.inl val)) (wrap x)) [
+                | Sum.inl val' ↦ h₁ val val'
+                | Sum.inr val' ↦ h₂ val val'
+              ])
+        | Sum.inr val ↦
+            has_sup-cast_snd_inr {α₂ = motive}
+              (elim (unwrap y) as (λ x. motive (wrap (Sum.inr val)) (wrap x)) [
+                | Sum.inl val' ↦ h₃ val val'
+                | Sum.inr val' ↦ h₄ val val'
+              ])
+      ])
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ where
+    -- The supremum on `Booleanization α` is as follows: For `a b : α`,
+    -- * `a ⊔ b` is `a ⊔ b`
+    -- * `a ⊔ b ᶜ` is `(b ∖ a) ᶜ`
+    -- * `a ᶜ ⊔ b` is `(a ∖ b) ᶜ`
+    -- * `a ᶜ ⊔ b ᶜ` is `(a ⊓ b) ᶜ`
+    instance abbrev pub has_sup : Max (Booleanization α)
+    has_sup = record {
+      max = λ x x'.
+          has_sup-cases_pair (λ _ _. Booleanization α) x x' (λ a b. lift (a ⊔ b))
+            (λ a b. comp (b ∖ a)) (λ a b. comp (a ∖ b)) λ a b. comp (a ⊓ b);
     }
 
-    pub set_like-coe-Injective : Injective λ (L : BooleanSubalgebra α). L.carrier
-    set_like-coe-Injective = Injective.fold λ L M h.
-        let e : L.to_sublattice ≡ M.to_sublattice = Path.shut λ i. record {
-          carrier = h i;
-          sup_closed'' = rw (back h i) L.sup_closed'';
-          inf_closed'' = rw (back h i) L.inf_closed'';
-        } in
-        λ i. record {
-          to_sublattice = e i;
-          compl_mem'' = rw (back e i) L.compl_mem'';
-          bot_mem'' = rw (back e i) L.bot_mem'';
-        }
-
-    instance abbrev pub set_like : SetLike (BooleanSubalgebra α) α
-    set_like = record { coe' = λ L. L.carrier; coe_injective' = set_like-coe-Injective }
-
-    instance abbrev pub partial_order : PartialOrder (BooleanSubalgebra α)
-    partial_order = PartialOrder.of_set_like (BooleanSubalgebra α) α
-
-    instance abbrev pub set_like-coe : CoeFun (BooleanSubalgebra α)
-    set_like-coe = record { Arrow = Set α; fn = SetLike.coe }
-
-    pub coe_inj : {L M : BooleanSubalgebra α} → ⟦ L ⟧ ≡ ⟦ M ⟧ ↔ L ≡ M
-    coe_inj = SetLike.coe-Set-eq
-
-    pub sup_closed : (L : BooleanSubalgebra α) → SupClosed ⟦ L ⟧
-    unfolding SetLike.coe
-    sup_closed L = Sublattice.sup_closed' L.to_sublattice
-
-    pub inf_closed : (L : BooleanSubalgebra α) → InfClosed ⟦ L ⟧
-    unfolding SetLike.coe
-    inf_closed L = Sublattice.inf_closed' L.to_sublattice
-
-    mod _ {L : BooleanSubalgebra α} where
-      pub compl-mem : {a : α} (ha : a ∈ L) → a ᶜ ∈ L
-      unfolding Set SetLike.coe ◌∈ᵖ◌
-      compl-mem {a} ha = L.compl_mem'' a ha
-
-      pub compl-mem_iff : {a : α} → a ᶜ ∈ L ↔ a ∈ L
-      compl-mem_iff = grind (compl-mem, compl-compl)
-
-      pub bot-mem : ⊥ₒ {α = α} ∈ L
-      unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-      bot-mem = L.bot_mem''
-
-      pub top-mem : ⊤ {α = α} ∈ L
-      top-mem = rw compl-bot at (compl-mem bot-mem)
-
-      pub sup-mem : {a b : α} (ha : a ∈ L) (hb : b ∈ L) → a ⊔ b ∈ L
-      unfolding Set Set.Unwrapᵖ SetLike.coe SupClosedᵖ ◌∈ᵖ◌
-      sup-mem {a} {b} ha hb = sup_closed L ⬝ a ⬝ ha ⬝ b ⬝ hb
-
-      pub inf-mem : {a b : α} (ha : a ∈ L) (hb : b ∈ L) → a ⊓ b ∈ L
-      unfolding InfClosedᵖ Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-      inf-mem {a} {b} ha hb = inf_closed L ⬝ a ⬝ ha ⬝ b ⬝ hb
-
-      pub sdiff-mem : {a b : α} (ha : a ∈ L) (hb : b ∈ L) → a ∖ b ∈ L
-      unfolding InfClosedᵖ Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-      sdiff-mem {a} {b} ha hb = rw sdiff-eq (inf_closed L ⬝ a ⬝ ha ⬝ (b ᶜ) ⬝ compl-mem hb)
-
-      pub himp-mem : {a b : α} (ha : a ∈ L) (hb : b ∈ L) → a ⇨ b ∈ L
-      unfolding Set Set.Unwrapᵖ SetLike.coe SupClosedᵖ ◌∈ᵖ◌
-      himp-mem {a} {b} ha hb = rw himp-eq (sup_closed L ⬝ b ⬝ hb ⬝ (a ᶜ) ⬝ compl-mem ha)
-
-      pub mem-carrier : {a : α} → a ∈ L.carrier ↔ a ∈ L
-      unfolding SetLike.coe ◌∈ᵖ◌
-      mem-carrier = Iff.rfl
-
-      pub mem-to_sublattice : {a : α} → a ∈ L.to_sublattice ↔ a ∈ L
-      unfolding SetLike.coe ◌∈ᵖ◌
-      mem-to_sublattice = Iff.rfl
-
-    pub mem-mk :
-        {a : α} {L : Sublattice α} (h_compl : (a : α) → a ∈ L.carrier → a ᶜ ∈ L.carrier)
-        (h_bot : ⊥ₒ {α = α} ∈ L.carrier)
-        → a ∈ mk L h_compl h_bot ↔ a ∈ L
-    unfolding SetLike.coe ◌∈ᵖ◌
-    mem-mk h_compl h_bot = Iff.rfl
-
-    pub coe-mk :
-        (L : Sublattice α) (h_compl : (a : α) → a ∈ L.carrier → a ᶜ ∈ L.carrier)
-        (h_bot : ⊥ₒ {α = α} ∈ L.carrier)
-        → ⟦ mk L h_compl h_bot ⟧ ≡ ⟦ L ⟧
-    unfolding Set SetLike.coe
-    coe-mk L h_compl h_bot = refl
-
-    mod _ {L M : Sublattice α} (hL_compl : (a : α) → a ∈ L.carrier → a ᶜ ∈ L.carrier)
-        (hL_bot : ⊥ₒ {α = α} ∈ L.carrier) (hM_compl : (a : α) → a ∈ M.carrier → a ᶜ ∈ M.carrier)
-        (hM_bot : ⊥ₒ {α = α} ∈ M.carrier) where
-      pub mk-le-mk : mk L hL_compl hL_bot ≤ BooleanSubalgebra.mk M hM_compl hM_bot ↔ L ≤ M
-      unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      mk-le-mk = Iff.rfl
-
-      pub mk-lt-mk : mk L hL_compl hL_bot < BooleanSubalgebra.mk M hM_compl hM_bot ↔ L < M
-      unfolding SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-      mk-lt-mk = Iff.rfl
-
-    mod _ (L : BooleanSubalgebra α) (s : Set α) (hs : s ≐ ⟦ L ⟧) where
-      -- Copy of a Boolean subalgebra with a new `carrier` equal to the old one.
-      unfoldable pub copy : BooleanSubalgebra α
-      unfolding SetLike.coe
-      copy =
-          let x : Sublattice α = Sublattice.copy L.to_sublattice s (rw (out_eq hs) in_refl) in
-          record {
-            to_sublattice = x;
-            compl_mem'' =
-                unfold SetLike.coe Sublattice.copy in
-                path_j
-                  (λ (s : Set α) h.
-                    (a : α)
-                    → a ∈ (Sublattice.copy L.to_sublattice s (rw (← h) in_refl)).carrier
-                    → a ᶜ ∈ (Sublattice.copy L.to_sublattice s (rw (← h) in_refl)).carrier)
-                  L.compl_mem'' (sym (out_eq hs));
-            bot_mem'' =
-                unfold SetLike.coe Sublattice.copy in
-                path_j
-                  (λ (s : Set α) h.
-                    ⊥ₒ {α = α} ∈ (Sublattice.copy L.to_sublattice s (rw (← h) in_refl)).carrier)
-                  L.bot_mem'' (sym (out_eq hs));
-          }
-
-      pub coe-copy : ⟦ copy ⟧ ≡ s
-      unfolding copy SetLike.coe Sublattice.copy
-      coe-copy = refl
-
-      pub copy-eq : copy ≡ L
-      unfolding copy Injectiveᵖ SetLike.coe Sublattice.copy
-      copy-eq = out_eq (SetLike.coe-Injective ⬝ copy ⬝ L ⬝ hs)
-
-    -- Two Boolean subalgebras are equal if they have the same elements.
-    pub ext : {L M : BooleanSubalgebra α} → ((a : α) → a ∈ L ↔ a ∈ M) → L ≡ M
-    ext h = SetLike.ext h
-
-    instance abbrev pub set_like-sort : CoeSort (BooleanSubalgebra α)
-    set_like-sort = record { sort = λ x. Subtype λ (x' : α). x' ∈ᵖ x }
-
-    mod _ {L : BooleanSubalgebra α} where
-      -- A Boolean subalgebra of a lattice inherits a bottom element.
-      instance abbrev pub has_bot_coe : Bot (↥ L)
-      has_bot_coe = record { bot = (⊥ₒ, bot-mem) }
-
-      -- A Boolean subalgebra of a lattice inherits a top element.
-      instance abbrev pub has_top_coe : Top (↥ L)
-      has_top_coe = record { top = (⊤, top-mem) }
-
-      -- A Boolean subalgebra of a lattice inherits a supremum.
-      instance abbrev pub sup_coe : Max (↥ L)
-      sup_coe = record {
-        max = λ a b. (a.0 ⊔ b.0, unfold ◌∈ᵖ◌ in SupClosed.unfold (sup_closed L) a.0 a.1 b.0 b.1);
-      }
-
-      -- A Boolean subalgebra of a lattice inherits an infimum.
-      instance abbrev pub inf_coe : Min (↥ L)
-      inf_coe = record {
-        min = λ a b. (a.0 ⊓ b.0, unfold ◌∈ᵖ◌ in InfClosed.unfold (inf_closed L) a.0 a.1 b.0 b.1);
-      }
-
-      -- A Boolean subalgebra of a lattice inherits a complement.
-      instance abbrev pub has_compl_coe : Compl (↥ L)
-      has_compl_coe = record { compl = λ a. (a.0 ᶜ, compl-mem a.1) }
-
-      -- A Boolean subalgebra of a lattice inherits a difference.
-      instance abbrev pub has_sdiff_coe : SDiff (↥ L)
-      has_sdiff_coe = record { sdiff = λ a b. (a.0 ∖ b.0, sdiff-mem a.1 b.1) }
-
-      -- A Boolean subalgebra of a lattice inherits a Heyting implication.
-      instance abbrev pub has_himp_coe : HImp (↥ L)
-      has_himp_coe = record { himp = λ a b. (a.0 ⇨ b.0, himp-mem a.1 b.1) }
-
-      pub val-bot : (⊥ₒ {α = Subtype (Membership.memᵖ {α = α} L)}).0 ≡ ⊥ₒ
-      val-bot = refl
-
-      pub val-top : (⊤ {α = Subtype (Membership.memᵖ {α = α} L)}).0 ≡ ⊤
-      val-top = refl
-
-      pub val-sup : (a b : ↥ L) → (a ⊔ b).0 ≡ a.0 ⊔ b.0
-      val-sup a b = refl
-
-      pub val-inf : (a b : ↥ L) → (a ⊓ b).0 ≡ a.0 ⊓ b.0
-      val-inf a b = refl
-
-      pub val-compl : (a : ↥ L) → (a ᶜ).0 ≡ a.0 ᶜ
-      val-compl a = refl
-
-      pub val-sdiff : (a b : ↥ L) → (a ∖ b).0 ≡ a.0 ∖ b.0
-      val-sdiff a b = refl
-
-      pub val-himp : (a b : ↥ L) → (a ⇨ b).0 ≡ a.0 ⇨ b.0
-      val-himp a b = refl
-
-      pub mk-bot : ⟮ ⊥ₒ ∶ (λ (x : α). x ∈ᵖ L) ， bot-mem ⟯ ≡ ⊥ₒ
-      mk-bot = refl
-
-      pub mk-top : ⟮ ⊤ ∶ (λ (x : α). x ∈ᵖ L) ， top-mem ⟯ ≡ ⊤
-      mk-top = refl
-
-      pub mk-sup-mk : (a b : α) (ha : a ∈ L) (hb : b ∈ L)
-          → ⟮ a ∶ (◌∈ᵖ L) ， ha ⟯ ⊔ (b, hb)
-            ≡ (a ⊔ b, unfold ◌∈ᵖ◌ in SupClosed.unfold (sup_closed L) a ha b hb)
-      mk-sup-mk a b ha hb = refl
-
-      pub mk-inf-mk : (a b : α) (ha : a ∈ L) (hb : b ∈ L)
-          → ⟮ a ∶ (◌∈ᵖ L) ， ha ⟯ ⊓ (b, hb)
-            ≡ (a ⊓ b, unfold ◌∈ᵖ◌ in InfClosed.unfold (inf_closed L) a ha b hb)
-      mk-inf-mk a b ha hb = refl
-
-      pub compl-mk : (a : α) (ha : a ∈ L) → ⟮ a ∶ (◌∈ᵖ L) ， ha ⟯ ᶜ ≡ (a ᶜ, compl-mem ha)
-      compl-mk a ha = refl
-
-      pub mk-sdiff-mk : (a b : α) (ha : a ∈ L) (hb : b ∈ L)
-          → ⟮ a ∶ (◌∈ᵖ L) ， ha ⟯ ∖ (b, hb) ≡ (a ∖ b, sdiff-mem ha hb)
-      mk-sdiff-mk a b ha hb = refl
-
-      pub mk-himp-mk : (a b : α) (ha : a ∈ L) (hb : b ∈ L)
-          → ⟮ a ∶ (◌∈ᵖ L) ， ha ⟯ ⇨ (b, hb) ≡ (a ⇨ b, himp-mem ha hb)
-      mk-himp-mk a b ha hb = refl
-
-    instance abbrev pub partial_order_subtype_mem : (L : BooleanSubalgebra α) → PartialOrder (↥ L)
-    partial_order_subtype_mem L = record {
-      to_preorder = Subtype.preorder (◌∈ᵖ L);
-      le_antisymm' = (Subtype.partial_order λ (x : α). x ∈ᵖ L).le_antisymm';
-    }
-
-    mod _ (L : BooleanSubalgebra α) where
-      pub boolean_algebra_coe-coe-le-coe : (x y : ↥ L) → x.0 ≤ y.0 ↔ x ≤ y
-      unfolding ◌≤ᵖ◌
-      boolean_algebra_coe-coe-le-coe _ _ = Iff.rfl
-
-      pub boolean_algebra_coe-coe-lt-coe : (x y : ↥ L) → x.0 < y.0 ↔ x < y
-      unfolding ◌<ᵖ◌
-      boolean_algebra_coe-coe-lt-coe _ _ = Iff.rfl
-
-      pub boolean_algebra_coe-le_sup_left : (a b : ↥ L)
-          → a ≤ (Injective.boolean_algebra
-                (λ (a : ↥ L). a.0)
-                Subtype.coe-Injective
-                (unfold ◌≤ᵖ◌ in λ _ _. ↔_refl)
-                (unfold ◌<ᵖ◌ in λ _ _. ↔_refl)
-                (recode (val-sup {L = L}))
-                (recode (val-inf {L = L}))
-                (in_eq (val-top {L = L}))
-                (in_eq (val-bot {L = L}))
-                (recode (val-compl {L = L}))
-                (recode (val-sdiff {L = L}))
-                (recode (val-himp {L = L}))).sup
-              a b
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      boolean_algebra_coe-le_sup_left =
-          (Injective.boolean_algebra (λ (a : ↥ L). a.0) Subtype.coe-Injective (λ _ _. Iff.rfl)
-            (λ _ _. Iff.rfl) (recode (val-sup {L = L})) (recode (val-inf {L = L}))
-            (in_eq (val-top {L = L})) (in_eq (val-bot {L = L})) (recode (val-compl {L = L}))
-            (recode (val-sdiff {L = L})) (recode (val-himp {L = L}))).le_sup_left'
-
-      pub boolean_algebra_coe-le_sup_right : (a b : ↥ L)
-          → b ≤ (Injective.boolean_algebra
-                (λ (a : ↥ L). a.0)
-                Subtype.coe-Injective
-                (unfold ◌≤ᵖ◌ in λ _ _. ↔_refl)
-                (unfold ◌<ᵖ◌ in λ _ _. ↔_refl)
-                (recode (val-sup {L = L}))
-                (recode (val-inf {L = L}))
-                (in_eq (val-top {L = L}))
-                (in_eq (val-bot {L = L}))
-                (recode (val-compl {L = L}))
-                (recode (val-sdiff {L = L}))
-                (recode (val-himp {L = L}))).sup
-              a b
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      boolean_algebra_coe-le_sup_right =
-          (Injective.boolean_algebra (λ (a : ↥ L). a.0) Subtype.coe-Injective (λ _ _. Iff.rfl)
-            (λ _ _. Iff.rfl) (recode (val-sup {L = L})) (recode (val-inf {L = L}))
-            (in_eq (val-top {L = L})) (in_eq (val-bot {L = L})) (recode (val-compl {L = L}))
-            (recode (val-sdiff {L = L})) (recode (val-himp {L = L}))).le_sup_right'
-
-      pub boolean_algebra_coe-sup_le : (a b c : ↥ L)
-          → a ≤ c
-          → b ≤ c
-          → (Injective.boolean_algebra
-                (λ (a : ↥ L). a.0)
-                Subtype.coe-Injective
-                (unfold ◌≤ᵖ◌ in λ _ _. ↔_refl)
-                (unfold ◌<ᵖ◌ in λ _ _. ↔_refl)
-                (recode (val-sup {L = L}))
-                (recode (val-inf {L = L}))
-                (in_eq (val-top {L = L}))
-                (in_eq (val-bot {L = L}))
-                (recode (val-compl {L = L}))
-                (recode (val-sdiff {L = L}))
-                (recode (val-himp {L = L}))).sup
-              a b
-            ≤ c
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      boolean_algebra_coe-sup_le =
-          (Injective.boolean_algebra (λ (a : ↥ L). a.0) Subtype.coe-Injective (λ _ _. Iff.rfl)
-            (λ _ _. Iff.rfl) (recode (val-sup {L = L})) (recode (val-inf {L = L}))
-            (in_eq (val-top {L = L})) (in_eq (val-bot {L = L})) (recode (val-compl {L = L}))
-            (recode (val-sdiff {L = L})) (recode (val-himp {L = L}))).sup_le'
-
-      pub boolean_algebra_coe-Injective-inf-le_left : (a b : ↥ L)
-          → (Injective.boolean_algebra
-                (λ (a : ↥ L). a.0)
-                Subtype.coe-Injective
-                (unfold ◌≤ᵖ◌ in λ _ _. ↔_refl)
-                (unfold ◌<ᵖ◌ in λ _ _. ↔_refl)
-                (recode (val-sup {L = L}))
-                (recode (val-inf {L = L}))
-                (in_eq (val-top {L = L}))
-                (in_eq (val-bot {L = L}))
-                (recode (val-compl {L = L}))
-                (recode (val-sdiff {L = L}))
-                (recode (val-himp {L = L}))).inf
-              a b
-            ≤ a
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      boolean_algebra_coe-Injective-inf-le_left =
-          (Injective.boolean_algebra (λ (a : ↥ L). a.0) Subtype.coe-Injective (λ _ _. Iff.rfl)
-            (λ _ _. Iff.rfl) (recode (val-sup {L = L})) (recode (val-inf {L = L}))
-            (in_eq (val-top {L = L})) (in_eq (val-bot {L = L})) (recode (val-compl {L = L}))
-            (recode (val-sdiff {L = L})) (recode (val-himp {L = L}))).inf_le_left'
-
-      pub boolean_algebra_coe-Injective-inf-le_right : (a b : ↥ L)
-          → (Injective.boolean_algebra
-                (λ (a : ↥ L). a.0)
-                Subtype.coe-Injective
-                (unfold ◌≤ᵖ◌ in λ _ _. ↔_refl)
-                (unfold ◌<ᵖ◌ in λ _ _. ↔_refl)
-                (recode (val-sup {L = L}))
-                (recode (val-inf {L = L}))
-                (in_eq (val-top {L = L}))
-                (in_eq (val-bot {L = L}))
-                (recode (val-compl {L = L}))
-                (recode (val-sdiff {L = L}))
-                (recode (val-himp {L = L}))).inf
-              a b
-            ≤ b
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      boolean_algebra_coe-Injective-inf-le_right =
-          (Injective.boolean_algebra (λ (a : ↥ L). a.0) Subtype.coe-Injective (λ _ _. Iff.rfl)
-            (λ _ _. Iff.rfl) (recode (val-sup {L = L})) (recode (val-inf {L = L}))
-            (in_eq (val-top {L = L})) (in_eq (val-bot {L = L})) (recode (val-compl {L = L}))
-            (recode (val-sdiff {L = L})) (recode (val-himp {L = L}))).inf_le_right'
-
-      pub boolean_algebra_coe-Injective-le-inf : (a b c : ↥ L)
-          → a ≤ b
-          → a ≤ c
-          → a ≤ (Injective.boolean_algebra
-                (λ (a : ↥ L). a.0)
-                Subtype.coe-Injective
-                (unfold ◌≤ᵖ◌ in λ _ _. ↔_refl)
-                (unfold ◌<ᵖ◌ in λ _ _. ↔_refl)
-                (recode (val-sup {L = L}))
-                (recode (val-inf {L = L}))
-                (in_eq (val-top {L = L}))
-                (in_eq (val-bot {L = L}))
-                (recode (val-compl {L = L}))
-                (recode (val-sdiff {L = L}))
-                (recode (val-himp {L = L}))).inf
-              b c
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      boolean_algebra_coe-Injective-le-inf =
-          (Injective.boolean_algebra (λ (a : ↥ L). a.0) Subtype.coe-Injective (λ _ _. Iff.rfl)
-            (λ _ _. Iff.rfl) (recode (val-sup {L = L})) (recode (val-inf {L = L}))
-            (in_eq (val-top {L = L})) (in_eq (val-bot {L = L})) (recode (val-compl {L = L}))
-            (recode (val-sdiff {L = L})) (recode (val-himp {L = L}))).le_inf'
-
-      pub boolean_algebra_coe-le_sup_inf : (x y z : ↥ L) → (x ⊔ y) ⊓ (x ⊔ z) ≤ x ⊔ y ⊓ z
-      unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-      boolean_algebra_coe-le_sup_inf =
-          (Injective.boolean_algebra (λ (a : ↥ L). a.0) Subtype.coe-Injective (λ _ _. Iff.rfl)
-            (λ _ _. Iff.rfl) (recode (val-sup {L = L})) (recode (val-inf {L = L}))
-            (in_eq (val-top {L = L})) (in_eq (val-bot {L = L})) (recode (val-compl {L = L}))
-            (recode (val-sdiff {L = L})) (recode (val-himp {L = L}))).le_sup_inf'
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ (s : BooleanSubalgebra α) where
-    pub compl-mem' : {a : α} → a ∈ s.to_sublattice.carrier → a ᶜ ∈ s.to_sublattice.carrier
-    compl-mem' {a} h = s.compl_mem'' a h
-
-    pub bot-mem' : ⊥ₒ {α = α} ∈ s.to_sublattice.carrier
-    bot-mem' = s.bot_mem''
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ where
-    -- A Boolean subalgebra of a lattice inherits a Boolean algebra structure.
-    instance abbrev pub boolean_algebra_coe : (L : BooleanSubalgebra α) → BooleanAlgebra (↥ L)
-    boolean_algebra_coe L =
-        let boolean_algebra₁ =
-          Injective.boolean_algebra (λ a. a.0) Subtype.coe-Injective
-            (boolean_algebra_coe-coe-le-coe L) (boolean_algebra_coe-coe-lt-coe L)
-            (recode (val-sup {L = L})) (recode (val-inf {L = L})) (in_eq (val-top {L = L}))
-            (in_eq (val-bot {L = L})) (recode (val-compl {L = L})) (recode (val-sdiff {L = L}))
-            (recode (val-himp {L = L})) in
-        record boolean_algebra₁ {
-          to_distrib_lattice = record {
-            to_lattice = record boolean_algebra₁.to_lattice {
-              to_semilattice_sup = record boolean_algebra₁.to_semilattice_sup {
-                to_partial_order = Subtype.partial_order (◌∈ᵖ L);
-              };
-            };
-            le_sup_inf' = boolean_algebra_coe-le_sup_inf L;
-          };
-        }
-
-    -- The natural lattice hom from a Boolean subalgebra to the original lattice.
-    unfoldable pub subtype : (L : BooleanSubalgebra α) → BoundedLatticeHom (↥ L) α
-    subtype L = record {
-      to_lattice_hom = record {
-        to_sup_hom = record { to_fun = λ a. a.0; map_sup'' = recode (val-sup {L = L}) };
-        map_inf'' = recode (val-inf {L = L});
-      };
-      map_top'' = in_eq (val-top {L = L});
-      map_bot'' = in_eq (val-bot {L = L});
-    }
-
-    pub coe-subtype : (L : BooleanSubalgebra α) → ⟦ subtype L ⟧ ≡ λ a. a.0
-    unfolding subtype DFunLike.coe
-    coe-subtype L = refl
-
-    pub subtype_apply : (L : BooleanSubalgebra α) (a : ↥ L) → ⟦ subtype L ⟧ a ≡ a.0
-    unfolding subtype DFunLike.coe
-    subtype_apply L a = refl
-
-    pub subtype-Injective : (L : BooleanSubalgebra α) → Injective ⟦ subtype L ⟧
-    unfolding subtype DFunLike.coe
-    subtype-Injective L = Subtype.coe-Injective
-
-    -- The inclusion homomorphism from a Boolean subalgebra `L` to a bigger Boolean subalgebra `M`.
-    unfoldable pub inclusion :
-        {L M : BooleanSubalgebra α} (h : L ≤ M) → BoundedLatticeHom (↥ L) (↥ M)
-    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    inclusion {L} {M} h = record {
-      to_lattice_hom = record {
-        to_sup_hom = record {
-          to_fun = Set.inclusion {s = ⟦ L ⟧} {t = ⟦ M ⟧} h;
-          map_sup'' = λ _ _. in_refl;
-        };
-        map_inf'' = λ _ _. in_refl;
-      };
-      map_top'' = in_refl;
-      map_bot'' = in_refl;
-    }
-
-    pub coe-inclusion : {L M : BooleanSubalgebra α} (h : L ≤ M)
-        → ⟦ inclusion h ⟧ ≡ λ a.
-            ((Set.inclusion {s = ⟦ L ⟧} {t = ⟦ M ⟧}
-                (unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in h)
-                (a.0, unfold ◌∈ᵖ◌ in a.1)).0,
-              unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in (Set.inclusion h (a.0, a.1)).1)
-    unfolding inclusion DFunLike.coe
-    coe-inclusion h = refl
-
-    pub inclusion_apply : {L M : BooleanSubalgebra α} (h : L ≤ M) (a : ↥ L)
-        → ⟦ inclusion h ⟧ a
-          ≡ ((Set.inclusion {s = ⟦ L ⟧} {t = ⟦ M ⟧}
-                (unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in h)
-                (a.0, unfold ◌∈ᵖ◌ in a.1)).0,
-              unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in (Set.inclusion h (a.0, a.1)).1)
-    unfolding inclusion DFunLike.coe
-    inclusion_apply h a = refl
-
-    pub inclusion-Injective : {L M : BooleanSubalgebra α} (h : L ≤ M) → Injective ⟦ inclusion h ⟧
-    unfolding inclusion DFunLike.coe ◌∈ᵖ◌
-    inclusion-Injective h = Set.inclusion-Injective (dec h)
-
-    pub inclusion_rfl : (L : BooleanSubalgebra α) → inclusion le_rfl ≡ BoundedLatticeHom.id (↥ L)
-    unfolding inclusion BoundedLatticeHom.id LatticeHom.id
-    inclusion_rfl L = refl
-
-    pub subtype-comp-inclusion : {L M : BooleanSubalgebra α} (h : L ≤ M)
-        → BoundedLatticeHom.comp (subtype M) (inclusion h) ≡ subtype L
-    unfolding inclusion subtype BoundedLatticeHom.comp DFunLike.coe LatticeHom.comp SupHom.comp
-    subtype-comp-inclusion h = refl
-
-    -- The maximum Boolean subalgebra of a lattice.
-    instance abbrev pub has_top : Top (BooleanSubalgebra α)
-    has_top = record {
-      top = record {
-        to_sublattice = record {
-          carrier = Set.univ;
-          sup_closed'' = unfold law in SupClosed.univ;
-          inf_closed'' = unfold law in InfClosed.univ;
-        };
-        compl_mem'' = unfold law in λ a _. Set.mem-univ (a ᶜ);
-        bot_mem'' = Set.mem-univ ⊥ₒ;
-      };
-    }
-
-    pub has_bot-compl-mem' : (a : α) → a ∈ ｛ ⊥ₒ {α = α} ， ⊤ ｝ˢ → a ᶜ ∈ ｛ ⊥ₒ {α = α} ， ⊤ ｝ˢ
-    has_bot-compl-mem' =
-        simp (Set.mem-insert_iff, Set.mem-singleton_iff, compl-eq-bot, compl-eq-top,
-            forall_eq-or_imp, forall_eq, logic)
-          tt
-
-    pub has_bot-bot-mem' : ⊥ₒ {α = α} ∈ ｛ ⊥ₒ {α = α} ， ⊤ ｝ˢ
-    has_bot-bot-mem' = simp (Set.mem-insert_iff, Set.mem-singleton_iff, logic) tt
-
-    pub has_bot-sup_closed : SupClosed ｛ ⊥ₒ {α = α} ， ⊤ ｝ˢ
-    has_bot-sup_closed = SupClosed.fold λ a ha b hb.
-        or_elim (Set.mem-insert_iff.0 ha) (λ e. rw (e, bot-sup-eq) hb)
-          λ e.
-            rw (Set.eq_of_mem-singleton e, top-sup-eq)
-              (Set.mem-insert_of_mem _ (Set.mem-singleton _))
-
-    pub has_bot-inf_closed : InfClosed ｛ ⊥ₒ {α = α} ， ⊤ ｝ˢ
-    has_bot-inf_closed = InfClosed.fold λ x.
-        simp (Set.mem-insert_iff, Set.mem-singleton_iff, forall_eq-or_imp,
-            inf_of_le_right (bot-le {a = x}), forall_eq, inf_of_le_left (le-top {a = x}), logic)
-          tt
-
-    -- The trivial Boolean subalgebra of a lattice.
-    instance abbrev pub has_bot : Bot (BooleanSubalgebra α)
-    has_bot = record {
-      bot = record {
-        to_sublattice = record {
-          carrier = ｛ ⊥ₒ ， ⊤ ｝ˢ;
-          sup_closed'' = has_bot-sup_closed;
-          inf_closed'' = has_bot-inf_closed;
-        };
-        compl_mem'' = has_bot-compl-mem';
-        bot_mem'' = has_bot-bot-mem';
-      };
-    }
-
-    pub has_inf-bot_mem : (L M : BooleanSubalgebra α) → ⊥ₒ {α = α} ∈ ⟦ L ⟧ ∩ ⟦ M ⟧
-    unfolding Set Set.inter ◌∈ᵖ◌
-    has_inf-bot_mem L M = in_and bot-mem bot-mem
-
-    -- The inf of two Boolean subalgebras is their intersection.
-    instance abbrev pub has_inf : Min (BooleanSubalgebra α)
+    -- The infimum on `Booleanization α` is as follows: For `a b : α`,
+    -- * `a ⊓ b` is `a ⊓ b`
+    -- * `a ⊓ b ᶜ` is `a ∖ b`
+    -- * `a ᶜ ⊓ b` is `b ∖ a`
+    -- * `a ᶜ ⊓ b ᶜ` is `(a ⊔ b) ᶜ`
+    instance abbrev pub has_inf : Min (Booleanization α)
     has_inf = record {
-      min = λ L M. record {
-        to_sublattice = record {
-          carrier = ⟦ L ⟧ ∩ ⟦ M ⟧;
-          sup_closed'' = unfold law in SupClosed.inter (sup_closed L) (sup_closed M);
-          inf_closed'' = unfold law in InfClosed.inter (inf_closed L) (inf_closed M);
-        };
-        compl_mem'' =
-            unfold Set Set.inter ◌∈ᵖ◌ in λ a ha. in_and (compl-mem (ha ⬝₀)) (compl-mem (ha ⬝₁));
-        bot_mem'' = has_inf-bot_mem L M;
-      };
+      min = λ x x'.
+          has_sup-cases_pair (λ _ _. Booleanization α) x x' (λ a b. lift (a ⊓ b))
+            (λ a b. lift (a ∖ b)) (λ a b. lift (b ∖ a)) λ a b. comp (a ⊔ b);
     }
 
-    -- The inf of Boolean subalgebras is their intersection.
-    instance abbrev pub inf_set : InfSet (BooleanSubalgebra α)
-    inf_set = record {
-      s_inf = λ S. record {
-        to_sublattice = record {
-          carrier = ⋂∈ S (⟦◌⟧ {F = BooleanSubalgebra α});
-          sup_closed'' =
-              unfold Set.i_inter Set.s_inter SetLike.coe i_inf in
-              SupClosed.s_inter (
-                Set.forall_mem-range.1
-                  λ L. SupClosed.s_inter (Set.forall_mem-range.1 λ _. L.sup_closed''));
-          inf_closed'' =
-              unfold Set.i_inter Set.s_inter SetLike.coe i_inf in
-              InfClosed.s_inter (
-                Set.forall_mem-range.1
-                  λ L. InfClosed.s_inter (Set.forall_mem-range.1 λ _. L.inf_closed''));
-        };
-        compl_mem'' =
-            unfold ◌∈ᵖ◌ in
-            λ a ha. Set.mem-i_inter₂.1 λ L hL. compl-mem (Set.mem-i_inter₂.0 ha L hL);
-        bot_mem'' = unfold SetLike.coe in Set.mem-i_inter₂.1 λ x _. x.bot_mem'';
-      };
+  mod _ {ℓ} {α : Type ℓ} ⦃algα : GeneralizedBooleanAlgebra α⦄ where
+    -- The bottom element of `Booleanization α` is the bottom element of `α`.
+    instance abbrev pub has_bot : Bot (Booleanization α)
+    has_bot = record { bot = lift ⊥ₒ }
+
+    -- The top element of `Booleanization α` is the complement of the bottom element of `α`.
+    instance abbrev pub has_top : Top (Booleanization α)
+    has_top = record { top = comp ⊥ₒ }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : GeneralizedBooleanAlgebra α⦄ where
+    -- The difference operator on `Booleanization α` is as follows: For `a b : α`,
+    -- * `a ∖ b` is `a ∖ b`
+    -- * `a ∖ b ᶜ` is `a ⊓ b`
+    -- * `a ᶜ ∖ b` is `(a ⊔ b) ᶜ`
+    -- * `a ᶜ ∖ b ᶜ` is `b ∖ a`
+    instance abbrev pub has_sdiff : SDiff (Booleanization α)
+    has_sdiff = record {
+      sdiff = λ x x'.
+          has_sup-cases_pair (λ _ _. Booleanization α) x x' (λ a b. lift (a ∖ b))
+            (λ a b. lift (a ⊓ b)) (λ a b. comp (a ⊔ b)) λ a b. lift (b ∖ a);
     }
 
-    instance abbrev pub inhabited : Inhabited (BooleanSubalgebra α)
-    inhabited = record { default = ⊥ₒ }
+    pub lift-le-lift : {a b : α} → lift a ≤ lift b ↔ a ≤ b
+    unfolding Leᵖ comp lift ◌≤ᵖ◌
+    lift-le-lift {a} {b} = (λ h. Prf.rec (hlevel props) g h refl refl, Le.lift)
+      where
+        g : {x y : Booleanization α} → Leᴰ x y → lift a ≡ x → lift b ≡ y → a ≤ b
+        g (Le.liftᴰ c d e) p q =
+            let i : a ≡ c = cc only p in let j : b ≡ d = cc only q in rw (i, j) e
+        g _ p q = cc (p, q)
 
-    -- The top Boolean subalgebra is isomorphic to the original Boolean algebra.
-    --
-    -- This is the Boolean subalgebra version of `Equiv.Set.univ α`.
-    unfoldable pub top_equiv : ↥ (⊤ {α = BooleanSubalgebra α}) ≃o α
-    unfolding DFunLike.coe Equiv.Set.univ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    top_equiv = record { to_equiv = Equiv.Set.univ α; map_rel_iff'' = λ _ _. ↔_refl }
+    pub comp-le-comp : {a b : α} → comp a ≤ comp b ↔ b ≤ a
+    unfolding Leᵖ comp lift ◌≤ᵖ◌
+    comp-le-comp {a} {b} = (Prf.rec (hlevel props) g, Le.comp)
+      where
+        g : Leᴰ (comp a) (comp b) → b ≤ a
+        g (Le.compᴰ _ _ e) = e
 
-    pub coe-top : ⟦ ⊤ {α = BooleanSubalgebra α} ⟧ ≡ Set.univ
-    unfolding Set.univ SetLike.coe
-    coe-top = refl
+    pub lift-le-comp : {a b : α} → lift a ≤ comp b ↔ Disjoint a b
+    unfolding Leᵖ comp lift ◌≤ᵖ◌
+    lift-le-comp {a} {b} = (λ h. Prf.rec (hlevel props) g h refl refl, Le.sep)
+      where
+        g : {x y : Booleanization α} → Leᴰ x y → lift a ≡ x → comp b ≡ y → Disjoint a b
+        g (Le.sepᴰ c d e) p q =
+            let i : a ≡ c = cc only p in let j : b ≡ d = cc only q in rw (i, j) e
+        g _ p q = cc (p, q)
 
-    pub coe-bot : ⟦ ⊥ₒ {α = BooleanSubalgebra α} ⟧ ≡ ｛ ⊥ₒ ， ⊤ ｝ˢ
-    unfolding Set.insert SetLike.coe
-    coe-bot = refl
+    pub not-comp-le-lift : {a b : α} → ¬ comp a ≤ lift b
+    unfolding Leᵖ comp lift ◌≤ᵖ◌
+    not-comp-le-lift {a} {b} h = Prf.rec (hlevel props) go h
+      where
+        go : Leᴰ (comp a) (lift b) → ⊥
+        go d = elim d [ ]
 
-    pub coe-inf : (L M : BooleanSubalgebra α) → ⟦ L ⊓ M ⟧ ≡ ⟦ L ⟧ ∩ ⟦ M ⟧
-    unfolding Set.inter SetLike.coe
-    coe-inf L M = refl
+    pub lift-lt-lift : {a b : α} → lift a < lift b ↔ a < b
+    unfolding Ltᵖ comp lift ◌<ᵖ◌
+    lift-lt-lift {a} {b} = (Prf.rec (hlevel props) λ d. g d refl refl, Lt.lift)
+      where
+        g : {x y : Booleanization α} → Ltᴰ x y → Sum.inl a ≡ x → Sum.inl b ≡ y → a < b
+        g (Lt.liftᴰ c d e) p q = let i : a ≡ c = cc p in let j : b ≡ d = cc q in rw (i, j) e
+        g (Lt.compᴰ _ _ _) p _ = cc p
+        g _ _ q = cc q
 
-    pub coe-s_inf :
-        (S : Set (BooleanSubalgebra α)) → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = BooleanSubalgebra α})
-    unfolding Set.i_inter SetLike.coe
-    coe-s_inf S = refl
+    pub comp-lt-comp : {a b : α} → comp a < comp b ↔ b < a
+    unfolding Ltᵖ comp lift ◌<ᵖ◌
+    comp-lt-comp {a} {b} = (Prf.rec (hlevel props) λ d. g d refl refl, Lt.comp)
+      where
+        g : {x y : Booleanization α} → Ltᴰ x y → Sum.inr a ≡ x → Sum.inr b ≡ y → b < a
+        g (Lt.compᴰ c d e) p q = let i : a ≡ d = cc p in let j : b ≡ c = cc q in rw (i, j) e
+        g _ p _ = cc p
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄
-      ⦃algα : BooleanAlgebra α⦄ where
-    pub coe-i_inf : (f : ι → BooleanSubalgebra α) → ⟦ ⨅ f ⟧ ≡ ⋂ λ (i : ι). ⟦ f i ⟧
-    unfolding i_inf
-    coe-i_inf f =
-        coe-s_inf (Set.range f)
-        ∙ Set.ext λ x.
-          (λ h.
-              Set.mem-i_inter.1 λ i.
-                Set.mem-i_inter.0 (Set.mem-i_inter.0 h (f i)) (Set.mem-range.1 (∣ (i, refl) ∣₁)),
-            λ h. Set.mem-i_inter.1 λ L. Set.mem-i_inter.1 λ hL.
-              obtain (Set.mem-range.0 hL)
-                λ i e. subst (λ K. x ∈ SetLike.coe K) e (Set.mem-i_inter.0 h i))
+    pub lift-lt-comp : {a b : α} → lift a < comp b ↔ Disjoint a b
+    unfolding Ltᵖ comp lift ◌<ᵖ◌
+    lift-lt-comp {a} {b} = (Prf.rec (hlevel props) g, dec (in_all Lt.sep))
+      where
+        g : Ltᴰ (lift a) (comp b) → Disjoint a b
+        g (Lt.sepᴰ _ _ e) = e
 
-    pub mem-i_inf : {a : α} {f : ι → BooleanSubalgebra α} → a ∈ ⨅ f ↔ ((i : ι) → a ∈ f i)
-    mem-i_inf {f} =
-        Iff.trans (Iff.symm SetLike.mem-coe)
-          (rw (coe-i_inf f) (Iff.trans Set.mem-i_inter (Π_congr λ i. SetLike.mem-coe)))
+    pub not-comp-lt-lift : {a b : α} → ¬ comp a < lift b
+    unfolding Ltᵖ comp lift ◌<ᵖ◌
+    not-comp-lt-lift {a} {b} h = Prf.rec (hlevel props) go h
+      where
+        go : Ltᴰ (comp a) (lift b) → ⊥
+        go d = elim d [ ]
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ where
-    pub coe-eq-univ : {L : BooleanSubalgebra α} → ⟦ L ⟧ ≡ Set.univ ↔ L ≡ ⊤
-    coe-eq-univ = grind (coe_inj, coe-top)
+    pub lift-sup-lift : (a b : α) → lift a ⊔ lift b ≡ lift (a ⊔ b)
+    unfolding has_sup-cast_fst lift
+    lift-sup-lift a b = refl
 
-    pub mem-bot : {a : α} → a ∈ ⊥ₒ {α = BooleanSubalgebra α} ↔ a ≡ ⊥ₒ ∨₁ a ≡ ⊤
-    unfolding Set.Unwrapᵖ Set.insert Set.singleton SetLike.coe ◌∈ᵖ◌
-    mem-bot = (dec, enc)
+    pub lift-sup-comp : (a b : α) → lift a ⊔ comp b ≡ comp (b ∖ a)
+    unfolding comp has_sup-cast_fst lift
+    lift-sup-comp a b = refl
 
-    pub mem-top : {a : α} → a ∈ ⊤ {α = BooleanSubalgebra α}
-    unfolding Set Set.Unwrapᵖ Set.univ SetLike.coe ⊤ᵖ ◌∈ᵖ◌
-    mem-top {a} = Set.mem-univ a
+    pub comp-sup-lift : (a b : α) → comp a ⊔ lift b ≡ comp (a ∖ b)
+    unfolding comp has_sup-cast_fst lift
+    comp-sup-lift a b = refl
 
-    pub mem-inf : {L M : BooleanSubalgebra α} {a : α} → a ∈ L ⊓ M ↔ a ∈ L × a ∈ M
-    unfolding Set.Unwrapᵖ Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
-    mem-inf = (λ h. ((out_and h).0, (out_and h).1), λ (x, y). in_and x y)
+    pub comp-sup-comp : (a b : α) → comp a ⊔ comp b ≡ comp (a ⊓ b)
+    unfolding comp has_sup-cast_fst
+    comp-sup-comp a b = refl
 
-    pub mem-s_inf : {a : α} {S : Set (BooleanSubalgebra α)}
-        → a ∈ s_inf S ↔ ((L : BooleanSubalgebra α) → L ∈ S → a ∈ L)
-    unfolding SetLike.coe
-    mem-s_inf = Iff.trans (Iff.symm SetLike.mem-coe) (
-        Iff.trans Set.mem-i_inter
-          (Π_congr λ L. Iff.trans Set.mem-i_inter (imp_congr Iff.rfl SetLike.mem-coe)))
+    pub lift-inf-lift : (a b : α) → lift a ⊓ lift b ≡ lift (a ⊓ b)
+    unfolding has_sup-cast_fst lift
+    lift-inf-lift a b = refl
 
-    pub complete_lattice-IsGlb-s_inf : (x : Set (BooleanSubalgebra α)) → IsGlb x (s_inf x)
-    unfolding Set.i_inter SetLike.coe
-    complete_lattice-IsGlb-s_inf _ =
-        IsGlb.of_image {β = Set α} (λ _ _. SetLike.coe-subset-coe) IsGlb.bi_inf
+    pub lift-inf-comp : (a b : α) → lift a ⊓ comp b ≡ lift (a ∖ b)
+    unfolding comp has_sup-cast_fst lift
+    lift-inf-comp a b = refl
 
-    pub bot-memᵖ : {L : BooleanSubalgebra α} → ⊥ₒ {α = α} ∈ᵖ L ≡ ⊤ᵖ
-    bot-memᵖ = eq-true bot-mem
+    pub comp-inf-lift : (a b : α) → comp a ⊓ lift b ≡ lift (b ∖ a)
+    unfolding comp has_sup-cast_fst lift
+    comp-inf-lift a b = refl
 
-    pub top-memᵖ : {L : BooleanSubalgebra α} → ⊤ {α = α} ∈ᵖ L ≡ ⊤ᵖ
-    top-memᵖ = eq-true top-mem
+    pub comp-inf-comp : (a b : α) → comp a ⊓ comp b ≡ comp (a ⊔ b)
+    unfolding comp has_sup-cast_fst
+    comp-inf-comp a b = refl
 
-    -- Boolean subalgebras of a lattice form a complete lattice.
-    instance abbrev pub complete_lattice : CompleteLattice (BooleanSubalgebra α)
-    complete_lattice = record c {
+    pub lift-bot : lift (⊥ₒ {α = α}) ≡ ⊥ₒ
+    lift-bot = refl
+
+    pub comp-bot : comp (⊥ₒ {α = α}) ≡ ⊤
+    comp-bot = refl
+
+    pub lift-sdiff-lift : (a b : α) → lift a ∖ lift b ≡ lift (a ∖ b)
+    unfolding has_sup-cast_fst lift
+    lift-sdiff-lift a b = refl
+
+    pub lift-sdiff-comp : (a b : α) → lift a ∖ comp b ≡ lift (a ⊓ b)
+    unfolding comp has_sup-cast_fst lift
+    lift-sdiff-comp a b = refl
+
+    pub comp-sdiff-lift : (a b : α) → comp a ∖ lift b ≡ comp (a ⊔ b)
+    unfolding comp has_sup-cast_fst lift
+    comp-sdiff-lift a b = refl
+
+    pub comp-sdiff-comp : (a b : α) → comp a ∖ comp b ≡ lift (b ∖ a)
+    unfolding comp has_sup-cast_fst
+    comp-sdiff-comp a b = refl
+
+    pub preorder-le_trans : (x x' x'' : Booleanization α) → x ≤ x' → x' ≤ x'' → x ≤ x''
+    unfolding Booleanization comp lift ◌≤ᵖ◌
+    preorder-le_trans x x' x'' h k = Le.open h λ d. Le.open k (g d)
+      where
+        g : {p q r : Booleanization α} → Leᴰ p q → Leᴰ q r → Le p r
+        g (Le.liftᴰ a b u) (Le.liftᴰ _ c v) = Le.lift (le_trans {α = α} u v)
+        g (Le.liftᴰ a b u) (Le.sepᴰ _ c v) = Le.sep (Disjoint.mono_left u v)
+        g (Le.sepᴰ a b u) (Le.compᴰ c _ v) = Le.sep (Disjoint.mono_right v u)
+        g (Le.compᴰ a b u) (Le.compᴰ c _ v) = Le.comp (le_trans {α = α} v u)
+
+    pub preorder-lt_iff_le-not-ge : (x x' : Booleanization α) → x < x' ↔ x ≤ x' × ¬ x' ≤ x
+    unfolding Booleanization comp lift
+    preorder-lt_iff_le-not-ge = go
+      where
+        go : (p q : Booleanization α) → p < q ↔ p ≤ q × ¬ q ≤ p
+        go (Sum.inl a) (Sum.inl b) =
+            Iff.trans lift-lt-lift
+              (Iff.trans lt_iff_le-not-ge (Iff.symm (Iff.and lift-le-lift (Iff.not lift-le-lift))))
+        go (Sum.inl a) (Sum.inr b) = (λ h. (lift-le-comp.1 (lift-lt-comp.0 h), not-comp-le-lift),
+            λ p. lift-lt-comp.1 (lift-le-comp.0 p.0))
+        go (Sum.inr a) (Sum.inl b) =
+            (λ h. absurd (not-comp-lt-lift h), λ p. absurd (not-comp-le-lift p.0))
+        go (Sum.inr a) (Sum.inr b) =
+            Iff.trans comp-lt-comp
+              (Iff.trans lt_iff_le-not-ge (Iff.symm (Iff.and comp-le-comp (Iff.not comp-le-comp))))
+
+    instance abbrev pub preorder : Preorder (Booleanization α)
+    preorder = record {
+      to_le = has_le;
+      to_lt = has_lt;
+      le_refl' =
+          unfold comp lift ◌≤ᵖ◌ in
+          elim [
+            | Sum.inl val ↦ Le.lift (le_rfl {a = val})
+            | Sum.inr val ↦ Le.comp (le_rfl {a = val})
+          ];
+      le_trans' = preorder-le_trans;
+      lt_iff_le_not_ge' = preorder-lt_iff_le-not-ge;
+    }
+
+    pub partial_order-le_antisymm : (x x' : Booleanization α) → x ≤ x' → x' ≤ x → x ≐ x'
+    unfolding Booleanization comp lift
+    partial_order-le_antisymm = go
+      where
+        go : (x x' : Booleanization α) → x ≤ x' → x' ≤ x → x ≐ x'
+        go (Sum.inl a) (Sum.inl b) h k =
+            in_eq (ap lift (le_antisymm (lift-le-lift.0 h) (lift-le-lift.0 k)))
+        go (Sum.inr a) (Sum.inr b) h k =
+            in_eq (ap comp (le_antisymm (comp-le-comp.0 k) (comp-le-comp.0 h)))
+        go (Sum.inl a) (Sum.inr b) h k = absurd (not-comp-le-lift k)
+        go (Sum.inr a) (Sum.inl b) h k = absurd (not-comp-le-lift h)
+
+    instance abbrev pub partial_order : PartialOrder (Booleanization α)
+    partial_order = record { to_preorder = preorder; le_antisymm' = partial_order-le_antisymm }
+
+    pub semilattice_sup-sup-le : (x x' x'' : Booleanization α) → x ≤ x'' → x' ≤ x'' → x ⊔ x' ≤ x''
+    unfolding comp lift ◌≤ᵖ◌
+    semilattice_sup-sup-le x y z h k = Le.open h λ d. Le.open k (g d)
+      where
+        g : {p q r : Booleanization α} → Leᴰ p r → Leᴰ q r → Le (p ⊔ q) r
+        g (Le.liftᴰ a c hac) (Le.liftᴰ b _ hbc) = Le.lift (sup-le {α = α} hac hbc)
+        g (Le.sepᴰ a c hac) (Le.sepᴰ b _ hbc) = Le.sep (Disjoint.sup_left hac hbc)
+        g (Le.sepᴰ a c hac) (Le.compᴰ _ b hcb) =
+            Le.comp ((le-sdiff {x = c} {y = b} {z = a}).1 (hcb, Disjoint.symm hac))
+        g (Le.compᴰ c a hca) (Le.sepᴰ b _ hbc) =
+            Le.comp ((le-sdiff {x = c} {y = a} {z = b}).1 (hca, Disjoint.symm hbc))
+        g (Le.compᴰ c a hca) (Le.compᴰ _ b hcb) = Le.comp (le-inf {α = α} hca hcb)
+
+    instance abbrev pub semilattice_sup : SemilatticeSup (Booleanization α)
+    semilattice_sup = record {
+      to_partial_order = partial_order;
+      sup = ◌⊔◌;
+      le_sup_left' =
+          unfold comp lift ◌≤ᵖ◌ in
+          λ x x'. elim x as (λ x. x ≤ x ⊔ x') [
+            | Sum.inl a ↦ elim x' as (λ x. Sum.inl a ≤ Sum.inl a ⊔ x) [
+              | Sum.inl b ↦ Le.lift (le-sup_left {a = a} {b = b})
+              | Sum.inr b ↦ Le.sep Disjoint.sdiff_self_right
+            ]
+            | Sum.inr a ↦ elim x' as (λ x. Sum.inr a ≤ Sum.inr a ⊔ x) [
+              | Sum.inl b ↦ Le.comp (sdiff-le {b = b})
+              | Sum.inr b ↦ Le.comp (inf-le_left {a = a} {b = b})
+            ]
+          ];
+      le_sup_right' =
+          unfold comp lift ◌≤ᵖ◌ in
+          λ x x'. elim x as (λ x. x' ≤ x ⊔ x') [
+            | Sum.inl a ↦ elim x' as (λ x. x ≤ Sum.inl a ⊔ x) [
+              | Sum.inl b ↦ Le.lift (le-sup_right {a = a} {b = b})
+              | Sum.inr b ↦ Le.comp (sdiff-le {b = a})
+            ]
+            | Sum.inr a ↦ elim x' as (λ x. x ≤ Sum.inr a ⊔ x) [
+              | Sum.inl _ ↦ Le.sep Disjoint.sdiff_self_right
+              | Sum.inr b ↦ Le.comp (inf-le_right {a = a} {b = b})
+            ]
+          ];
+      sup_le' = semilattice_sup-sup-le;
+    }
+
+    pub semilattice_inf-le-inf : (x x' x'' : Booleanization α) → x ≤ x' → x ≤ x'' → x ≤ x' ⊓ x''
+    unfolding comp lift ◌≤ᵖ◌
+    semilattice_inf-le-inf x y z h k = Le.open h λ d. Le.open k (go d)
+      where
+        go : {p q r : Booleanization α} → Leᴰ p q → Leᴰ p r → Le p (q ⊓ r)
+        go (Le.liftᴰ _ _ h) (Le.liftᴰ _ _ k) = Le.lift (le-inf {α = α} h k)
+        go (Le.liftᴰ _ _ h) (Le.sepᴰ _ _ k) = Le.lift ((le-sdiff {α = α}).1 (h, k))
+        go (Le.sepᴰ _ _ h) (Le.liftᴰ _ _ k) = Le.lift ((le-sdiff {α = α}).1 (k, h))
+        go (Le.sepᴰ _ _ h) (Le.sepᴰ _ _ k) = Le.sep (Disjoint.sup_right {α = α} h k)
+        go (Le.compᴰ _ _ h) (Le.compᴰ _ _ k) = Le.comp (sup-le {α = α} h k)
+
+    instance abbrev pub semilattice_inf : SemilatticeInf (Booleanization α)
+    semilattice_inf = record {
+      to_partial_order = partial_order;
+      inf = ◌⊓◌;
+      inf_le_left' =
+          unfold comp lift ◌≤ᵖ◌ in
+          λ x x'. elim x as (λ x. x ⊓ x' ≤ x) [
+            | Sum.inl a ↦ elim x' as (λ x. Sum.inl a ⊓ x ≤ Sum.inl a) [
+              | Sum.inl b ↦ Le.lift (inf-le_left {a = a} {b = b})
+              | Sum.inr b ↦ Le.lift (sdiff-le {b = b})
+            ]
+            | Sum.inr a ↦ elim x' as (λ x. Sum.inr a ⊓ x ≤ Sum.inr a) [
+              | Sum.inl b ↦ Le.sep (Disjoint.sdiff_self_left {y = b})
+              | Sum.inr b ↦ Le.comp (le-sup_left {a = a} {b = b})
+            ]
+          ];
+      inf_le_right' =
+          unfold comp lift ◌≤ᵖ◌ in
+          λ x x'. elim x as (λ x. x ⊓ x' ≤ x') [
+            | Sum.inl a ↦ elim x' as (λ x. Sum.inl a ⊓ x ≤ x) [
+              | Sum.inl b ↦ Le.lift (inf-le_right {a = a} {b = b})
+              | Sum.inr _ ↦ Le.sep (Disjoint.sdiff_self_left {y = a})
+            ]
+            | Sum.inr a ↦ elim x' as (λ x. Sum.inr a ⊓ x ≤ x) [
+              | Sum.inl b ↦ Le.lift (sdiff-le {b = a})
+              | Sum.inr b ↦ Le.comp (le-sup_right {a = a} {b = b})
+            ]
+          ];
+      le_inf' = semilattice_inf-le-inf;
+    }
+
+    instance abbrev pub distrib_lattice : DistribLattice (Booleanization α)
+    distrib_lattice = record {
       to_lattice = record {
-        to_semilattice_sup = c.to_semilattice_sup;
+        to_semilattice_sup = semilattice_sup;
         inf = ◌⊓◌;
-        inf_le_left' = unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. in_all₂ λ _ h. h ⬝₀;
-        inf_le_right' = unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. in_all₂ λ _ h. h ⬝₁;
-        le_inf' =
-            unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            λ _ _ _ hM hN. in_all₂ λ x ha. in_and (hM ⬝ x ⬝ ha) (hN ⬝ x ⬝ ha);
+        inf_le_left' = unfold law in λ _ x. inf-le_left;
+        inf_le_right' = unfold law in λ x _. inf-le_right;
+        le_inf' = unfold law in λ _ _ _. le-inf;
       };
-      is_lub_s_sup' = unfold law in c.is_lub_s_sup';
-      is_glb_s_inf' = unfold law in c.is_glb_s_inf';
-      to_bounded_order = record {
-        to_order_top = record {
-          to_top = has_top;
-          le_top' = unfold ◌≤ᵖ◌ in λ _. in_all₂ λ _ _. mem-top;
-        };
-        to_order_bot = record {
-          to_bot = has_bot;
-          bot_le' =
-              unfold ◌≤ᵖ◌ in
-              λ x. in_all₂ λ _ a.
-                or_elim (simp mem-bot at a) (λ h. subst⁻¹ (◌∈ x) h bot-mem)
-                  λ h. subst⁻¹ (◌∈ x) h top-mem;
-        };
-      };
-    }
-      where
-        c : CompleteLattice (BooleanSubalgebra α)
-        c = complete_lattice_of_inf (BooleanSubalgebra α) complete_lattice-IsGlb-s_inf
-
-    instance pub subsingleton : ⦃empα : IsEmpty α⦄ → Subsingleton (BooleanSubalgebra α)
-    subsingleton = Injective.subsingleton (SetLike.coe-Injective {B = α})
-
-    instance abbrev pub unique : ⦃empα : IsEmpty α⦄ → Unique (BooleanSubalgebra α)
-    unique = unique_of_subsingleton ⊤
-
-    pub compl-mem_iffᵖ : {L : BooleanSubalgebra α} {a : α} → a ᶜ ∈ᵖ L ≡ a ∈ᵖ L
-    compl-mem_iffᵖ = propext compl-mem_iff
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃algα : BooleanAlgebra α⦄
-      ⦃algβ : BooleanAlgebra β⦄ where
-    -- The preimage of a Boolean subalgebra along a bounded lattice homomorphism.
-    unfoldable pub comap :
-        (f : BoundedLatticeHom α β) (L : BooleanSubalgebra β) → BooleanSubalgebra α
-    comap f L = record {
-      to_sublattice = record {
-        carrier = ⟦ f ⟧ ⁻¹' ⟦ L ⟧;
-        sup_closed'' = SupClosed.preimage (sup_closed L) f;
-        inf_closed'' = InfClosed.preimage (inf_closed L) f;
-      };
-      compl_mem'' =
-          λ _. simp (Set.mem-preimage, SetLike.mem-coe, map-compl', compl-mem_iff, logic) tt;
-      bot_mem'' = simp (Set.mem-preimage, Root.map-bot, SetLike.mem-coe) bot-mem;
+      le_sup_inf' =
+          unfold comp lift ◌≤ᵖ◌ in
+          λ x y z. elim x as (λ x. (x ⊔ y) ⊓ (x ⊔ z) ≤ x ⊔ y ⊓ z) [
+            | Sum.inl a ↦ elim y as (λ y. (lift a ⊔ y) ⊓ (lift a ⊔ z) ≤ lift a ⊔ y ⊓ z) [
+              | Sum.inl b ↦
+                  elim z as (λ z. (lift a ⊔ lift b) ⊓ (lift a ⊔ z) ≤ lift a ⊔ lift b ⊓ z) [
+                    | Sum.inl c ↦ Le.lift (le-sup-inf {α = α})
+                    | Sum.inr c ↦ Le.lift (
+                        simp (sdiff-le_iff, sup_comm (c ∖ a) (a ⊔ b ∖ c), sup_assoc, sup-le_iff,
+                            le-sup_left, le-sup-sdiff-sup-sdiff, logic)
+                          tt)
+                  ]
+              | Sum.inr b ↦
+                  elim z as (λ z. (lift a ⊔ comp b) ⊓ (lift a ⊔ z) ≤ lift a ⊔ comp b ⊓ z) [
+                    | Sum.inl c ↦ Le.lift (
+                        simp (sdiff-le_iff, sup_left_comm (b ∖ a) a (c ∖ b),
+                            sup_comm (b ∖ a) (c ∖ b), sup-le_iff, le-sup_left,
+                            le-sup-sdiff-sup-sdiff, logic)
+                          tt)
+                    | Sum.inr c ↦ Le.comp (rw sup-sdiff (le_refl (b ∖ a ⊔ c ∖ a)))
+                  ]
+            ]
+            | Sum.inr a ↦ elim y as (λ y. (comp a ⊔ y) ⊓ (comp a ⊔ z) ≤ comp a ⊔ y ⊓ z) [
+              | Sum.inl b ↦
+                  elim z as (λ z. (comp a ⊔ lift b) ⊓ (comp a ⊔ z) ≤ comp a ⊔ lift b ⊓ z) [
+                    | Sum.inl c ↦ Le.comp (rw sdiff-inf (le_refl (a ∖ b ⊔ a ∖ c)))
+                    | Sum.inr c ↦ Le.comp (rw sdiff-sdiff_right' (le_refl (a ∖ b ⊔ a ⊓ c)))
+                  ]
+              | Sum.inr b ↦
+                  elim z as (λ z. (comp a ⊔ comp b) ⊓ (comp a ⊔ z) ≤ comp a ⊔ comp b ⊓ z) [
+                    | Sum.inl c ↦ Le.comp (
+                        rw (sdiff-sdiff_right', sup_comm (a ∖ c) (a ⊓ b)) (le_refl (a ⊓ b ⊔ a ∖ c)))
+                    | Sum.inr c ↦ Le.comp (le_of_eq (inf-sup_left a b c))
+                  ]
+            ]
+          ];
     }
 
-    pub coe-comap :
-        (L : BooleanSubalgebra β) (f : BoundedLatticeHom α β) → ⟦ comap f L ⟧ ≡ ⟦ f ⟧ ⁻¹' ⟦ L ⟧
-    unfolding comap SetLike.coe
-    coe-comap L f = refl
+    instance abbrev pub bounded_order : BoundedOrder (Booleanization α)
+    bounded_order = record {
+      to_order_top = record {
+        to_top = has_top;
+        le_top' =
+            unfold comp lift ◌≤ᵖ◌ in
+            elim [ Sum.inl _ ↦ Le.sep Disjoint.bot_right | Sum.inr a ↦ Le.comp (bot-le {a = a}) ];
+      };
+      to_order_bot = record {
+        to_bot = has_bot;
+        bot_le' =
+            unfold comp lift ◌≤ᵖ◌ in
+            elim [ Sum.inl a ↦ Le.lift (bot-le {a = a}) | Sum.inr _ ↦ Le.sep Disjoint.bot_left ];
+      };
+    }
 
-    pub mem-comap :
-        {f : BoundedLatticeHom α β} {a : α} {L : BooleanSubalgebra β} → a ∈ comap f L ↔ ⟦ f ⟧ a ∈ L
-    unfolding comap Set SetLike.coe ◌∈ᵖ◌
-    mem-comap = Iff.rfl
+    instance abbrev pub boolean_algebra : BooleanAlgebra (Booleanization α)
+    boolean_algebra = record {
+      to_distrib_lattice = distrib_lattice;
+      to_compl = has_compl;
+      to_sdiff = has_sdiff;
+      to_himp = record { himp = λ x y. y ⊔ x ᶜ };
+      to_top = has_top;
+      to_bot = has_bot;
+      inf_compl_le_bot' =
+          unfold comp lift in
+          elim [
+            | Sum.inl _ ↦ simp sdiff_self (Std.le_refl ⊥ₒ)
+            | Sum.inr _ ↦ simp sdiff_self (Std.le_refl ⊥ₒ)
+          ];
+      top_le_sup_compl' =
+          unfold comp lift in
+          elim [
+            | Sum.inl _ ↦ simp sdiff_self (Std.le_refl ⊤)
+            | Sum.inr _ ↦ simp sdiff_self (Std.le_refl ⊤)
+          ];
+      le_top' = BoundedOrder-to_order_top.le_top';
+      bot_le' = BoundedOrder-to_order_bot.bot_le';
+      sdiff_eq' =
+          unfold comp lift in
+          elim [
+            | Sum.inl _ ↦ elim [ Sum.inl _ ↦ in_refl | Sum.inr _ ↦ in_refl ]
+            | Sum.inr _ ↦ elim [ Sum.inl _ ↦ in_refl | Sum.inr _ ↦ in_refl ]
+          ];
+      himp_eq' = λ _ _. in_refl;
+    }
 
-    pub comap_mono : {f : BoundedLatticeHom α β} → Monotone (comap f)
-    unfolding comap Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    comap_mono {f} = Monotone.fold {f = comap f} λ a b. Set.preimage_mono
+    -- The embedding from a generalized Boolean algebra to its generated Boolean algebra.
+    unfoldable pub lift_lattice_hom : LatticeHom α (Booleanization α)
+    unfolding lift
+    lift_lattice_hom = record {
+      to_sup_hom = record { to_fun = lift; map_sup'' = λ _ _. in_refl };
+      map_inf'' = λ _ _. in_refl;
+    }
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub comap-id :
-        ⦃algα : BooleanAlgebra α⦄ (L : BooleanSubalgebra α) → comap (BoundedLatticeHom.id α) L ≡ L
-    unfolding comap BoundedLatticeHom.id DFunLike.coe LatticeHom.id Set SetLike.coe ◌∈ᵖ◌
-    comap-id L = refl
+    pub lift_lattice_hom-Injective : Injective ⟦ lift_lattice_hom ⟧
+    unfolding Booleanization lift lift_lattice_hom DFunLike.coe
+    lift_lattice_hom-Injective = Injective.fold (Injective.unfold Sum.inl-Injective)
 
-    pub comap-comap {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃algα : BooleanAlgebra α⦄
-        ⦃algβ : BooleanAlgebra β⦄ ⦃algγ : BooleanAlgebra γ⦄ (L : BooleanSubalgebra γ)
-        (g : BoundedLatticeHom β γ) (f : BoundedLatticeHom α β)
-        → comap f (comap g L) ≡ comap (BoundedLatticeHom.comp g f) L
-    unfolding comap BoundedLatticeHom.comp DFunLike.coe LatticeHom.comp Set.Unwrapᵖ SetLike.coe
-        SupHom.comp ◌∈ᵖ◌
-    comap-comap L g f = refl
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃algα : BooleanAlgebra α⦄ ⦃algβ : BooleanAlgebra β⦄ where
-      -- The image of a Boolean subalgebra along a bounded lattice homomorphism is a Boolean
-      -- subalgebra.
-      unfoldable pub map :
-          (f : BoundedLatticeHom α β) (L : BooleanSubalgebra α) → BooleanSubalgebra β
-      map f L = record {
-        to_sublattice = record {
-          carrier = ⟦ f ⟧ '' ⟦ L ⟧;
-          sup_closed'' = SupClosed.image (sup_closed L) f;
-          inf_closed'' = InfClosed.image (inf_closed L) f;
-        };
-        compl_mem'' =
-            unfold Set Set.image ◌∈ᵖ◌ in
-            λ a a'. obtain {P = λ a''. a'' ∈ ⟦ L ⟧ × ⟦ f ⟧ a'' ≡ a} (dec a') λ (a : α) (ha, right).
-              subst (λ a. a ᶜ ∈ ⟦ f ⟧ '' ⟦ L ⟧) right
-                (in_ex (a ᶜ) (simp (compl-mem_iff, map-compl', decode, logic) ha));
-        bot_mem'' =
-            unfold Set Set.image ◌∈ᵖ◌ in
-            in_ex ⊥ₒ (simp (SetLike.mem-coe, bot-mem, Root.map-bot, decode, logic) tt);
-      }
-
-      pub coe-map :
-          (f : BoundedLatticeHom α β) (L : BooleanSubalgebra α) → ⟦ map f L ⟧ ≡ ⟦ f ⟧ '' ⟦ L ⟧
-      unfolding map Set.image SetLike.coe
-      coe-map f L = refl
-
-      pub mem-map : {L : BooleanSubalgebra α} {f : BoundedLatticeHom α β} {b : β}
-          → b ∈ map f L ↔ ∃ λ (a : α). a ∈ L × ⟦ f ⟧ a ≡ b
-      unfolding map Set.Unwrapᵖ Set.image SetLike.coe ◌∈ᵖ◌
-      mem-map = (dec, enc)
-
-      pub mem-map_of_mem :
-          {L : BooleanSubalgebra α} (f : BoundedLatticeHom α β) {a : α} → a ∈ L → ⟦ f ⟧ a ∈ map f L
-      unfolding map Set Set.image SetLike.coe ◌∈ᵖ◌
-      mem-map_of_mem {L} f h = Set.mem-image_of_mem ⟦ f ⟧ {a = ⟦ L ⟧} h
-
-      pub apply_coe-mem-map :
-          {L : BooleanSubalgebra α} (f : BoundedLatticeHom α β) (a : ↥ L) → ⟦ f ⟧ a.0 ∈ map f L
-      apply_coe-mem-map f a = search (mem-map_of_mem)
-
-      pub map_mono : {f : BoundedLatticeHom α β} → Monotone (map f)
-      unfolding map Set.Subsetᵖ SetLike.coe ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      map_mono = Monotone.fold λ a b. Set.image_mono
-
-    pub map-id :
-        ⦃algα : BooleanAlgebra α⦄ {L : BooleanSubalgebra α} → map (BoundedLatticeHom.id α) L ≡ L
-    unfolding map BoundedLatticeHom.id DFunLike.coe LatticeHom.id SetLike.coe
-    map-id {L} = Injective.unfold (SetLike.coe-Injective {B = α}) _ _ (Set.image-id (SetLike.coe L))
-
-  pub map-map {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃algα : BooleanAlgebra α⦄ ⦃algβ : BooleanAlgebra β⦄ ⦃algγ : BooleanAlgebra γ⦄
-      {L : BooleanSubalgebra α} (g : BoundedLatticeHom β γ) (f : BoundedLatticeHom α β)
-      → map g (map f L) ≡ map (BoundedLatticeHom.comp g f) L
-  unfolding map BoundedLatticeHom.comp DFunLike.coe LatticeHom.comp SetLike.coe SupHom.comp
-  map-map {γ} g f = Injective.unfold (SetLike.coe-Injective {B = γ}) _ _ (Set.image-image _ _ _)
-
-  pub mem-map-equiv {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃algα : BooleanAlgebra α⦄
-      ⦃algβ : BooleanAlgebra β⦄ {L : BooleanSubalgebra α} {f : α ≃o β} {a : β}
-      → a ∈ map
-            (BoundedLatticeHom.mk
-              (LatticeHom.mk
-                (SupHom.mk
-                  ⟦ f ⟧
-                  (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' f))
-                (recode (LatticeHom.map-inf' (
-                    LatticeHom.mk
-                      (SupHom.mk
-                        ⟦ f ⟧
-                        (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' f))
-                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' f)))))
-              (in_eq (Root.map-top f))
-              (in_eq (Root.map-bot f)))
-            L
-        ↔ ⟦ OrderIso.symm f ⟧ a ∈ L
-  unfolding DFunLike.coe
-  mem-map-equiv {L} {f} {a} =
-      (λ h. obtain (mem-map.0 h) λ x p.
-          subst (λ y. ⟦ OrderIso.symm f ⟧ y ∈ L) p.1
-            (subst (λ y. y ∈ L) (sym (OrderIso.symm_apply_apply f x)) p.0),
-        λ h. mem-map.1 (∣ (⟦ OrderIso.symm f ⟧ a, (h, OrderIso.apply_symm_apply f a)) ∣₁))
-
-  pub apply_mem-map_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃algα : BooleanAlgebra α⦄
-      ⦃algβ : BooleanAlgebra β⦄ {L : BooleanSubalgebra α} {f : BoundedLatticeHom α β} {a : α}
-      (hf : Injective ⟦ f ⟧)
-      → ⟦ f ⟧ a ∈ map f L ↔ a ∈ L
-  apply_mem-map_iff {L} {f} {a} hf =
-      (λ h. obtain (mem-map.0 h) λ x p. subst (λ y. y ∈ L) (Injective.unfold hf x a p.1) p.0,
-        mem-map_of_mem f)
-
-  pub map-equiv-eq-comap_symm {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃algα : BooleanAlgebra α⦄
-      ⦃algβ : BooleanAlgebra β⦄ (f : α ≃o β) (L : BooleanSubalgebra α)
-      → map
-          (BoundedLatticeHom.mk
-            (LatticeHom.mk
-              (SupHom.mk ⟦ f ⟧ (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' f))
-              (recode (LatticeHom.map-inf' (
-                  LatticeHom.mk
-                    (SupHom.mk
-                      ⟦ f ⟧
-                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' f))
-                    (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' f)))))
-            (in_eq (Root.map-top f))
-            (in_eq (Root.map-bot f)))
-          L
-        ≡ comap
-            (BoundedLatticeHom.mk
-              (LatticeHom.mk
-                (SupHom.mk ⟦ OrderIso.symm f ⟧ (
-                  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                    (OrderIso.symm f)))
-                (recode (LatticeHom.map-inf' (
-                    LatticeHom.mk
-                      (SupHom.mk ⟦ OrderIso.symm f ⟧ (
-                        coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                          (OrderIso.symm f)))
-                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
-                        (OrderIso.symm f))))))
-              (in_eq (Root.map-top (OrderIso.symm f)))
-              (in_eq (Root.map-bot (OrderIso.symm f))))
-            L
-  unfolding comap map DFunLike.coe Injectiveᵖ OrderIso.symm RelIso.symm SetLike.coe
-  map-equiv-eq-comap_symm f L = out_eq (
-      SetLike.coe-Injective
-      ⬝ _
-      ⬝ _
-      ⬝ in_eq (Equiv.image-eq-preimage_symm f.to_equiv (SetLike.coe L)))
-
-  pub comap-equiv-eq-map_symm {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃algα : BooleanAlgebra α⦄
-      ⦃algβ : BooleanAlgebra β⦄ (f : β ≃o α) (L : BooleanSubalgebra α)
-      → comap
-          (BoundedLatticeHom.mk
-            (LatticeHom.mk
-              (SupHom.mk ⟦ f ⟧ (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' f))
-              (recode (LatticeHom.map-inf' (
-                  LatticeHom.mk
-                    (SupHom.mk
-                      ⟦ f ⟧
-                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' f))
-                    (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' f)))))
-            (in_eq (Root.map-top f))
-            (in_eq (Root.map-bot f)))
-          L
-        ≡ map
-            (BoundedLatticeHom.mk
-              (LatticeHom.mk
-                (SupHom.mk ⟦ OrderIso.symm f ⟧ (
-                  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                    (OrderIso.symm f)))
-                (recode (LatticeHom.map-inf' (
-                    LatticeHom.mk
-                      (SupHom.mk ⟦ OrderIso.symm f ⟧ (
-                        coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                          (OrderIso.symm f)))
-                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
-                        (OrderIso.symm f))))))
-              (in_eq (Root.map-top (OrderIso.symm f)))
-              (in_eq (Root.map-bot (OrderIso.symm f))))
-            L
-  unfolding DFunLike.coe OrderIso.symm RelIso.symm
-  comap-equiv-eq-map_symm f L = sym (map-equiv-eq-comap_symm (OrderIso.symm f) L)
-
-  pub map_symm_eq_iff_eq-map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃algα : BooleanAlgebra α⦄
-      ⦃algβ : BooleanAlgebra β⦄ {L : BooleanSubalgebra α} {M : BooleanSubalgebra β} {e : β ≃o α}
-      → map
-            (BoundedLatticeHom.mk
-              (LatticeHom.mk
-                (SupHom.mk ⟦ OrderIso.symm e ⟧ (
-                  coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                    (OrderIso.symm e)))
-                (recode (LatticeHom.map-inf' (
-                    LatticeHom.mk
-                      (SupHom.mk ⟦ OrderIso.symm e ⟧ (
-                        coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup'
-                          (OrderIso.symm e)))
-                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf'
-                        (OrderIso.symm e))))))
-              (in_eq (Root.map-top (OrderIso.symm e)))
-              (in_eq (Root.map-bot (OrderIso.symm e))))
-            L
-          ≡ M
-        ↔ L ≡ map
-            (BoundedLatticeHom.mk
-              (LatticeHom.mk
-                (SupHom.mk
-                  ⟦ e ⟧
-                  (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e))
-                (recode (LatticeHom.map-inf' (
-                    LatticeHom.mk
-                      (SupHom.mk
-                        ⟦ e ⟧
-                        (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-sup' e))
-                      (coe_tc_bounded_lattice_hom_of_bounded_lattice_hom_class-map-inf' e)))))
-              (in_eq (Root.map-top e))
-              (in_eq (Root.map-bot e)))
-            M
-  unfolding DFunLike.coe OrderIso.symm RelIso.symm SetLike.coe
-  map_symm_eq_iff_eq-map {L} {M} {e} = Iff.trans (Iff.symm coe_inj) (
-      Iff.trans
-        (let p = coe-map _ L in
-          let q = coe-map _ M in
-          let E = Equiv.eq-image_iff_symm_image-eq (RelIso-to_equiv e) ⟦ M ⟧ ⟦ L ⟧ in
-          (λ h. E.1 (sym p ∙ h) ∙ sym q, λ h. p ∙ E.0 (h ∙ q)))
-        coe_inj)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃algα : BooleanAlgebra α⦄
-      ⦃algβ : BooleanAlgebra β⦄ where
-    pub map-le_iff_le-comap :
-        {L : BooleanSubalgebra α} {f : BoundedLatticeHom α β} {M : BooleanSubalgebra β}
-        → map f L ≤ M ↔ L ≤ comap f M
-    unfolding comap map Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    map-le_iff_le-comap {L} {f} {M} =
-        Set.image-subset_iff {s = SetLike.coe L} {t = SetLike.coe M} {f = DFunLike.coe f}
-
-    map-le_iff_le-comapᵖ :
-        {L : BooleanSubalgebra α} {f : BoundedLatticeHom α β} {M : BooleanSubalgebra β}
-        → map f L ≤ᵖ M ≡ L ≤ᵖ comap f M
-    map-le_iff_le-comapᵖ = propext map-le_iff_le-comap
-
-    pub gc-map-comap : (f : BoundedLatticeHom α β) → GaloisConnection (map f) (comap f)
-    unfolding comap map GaloisConnectionᵖ
-    gc-map-comap f = of_true (simp (map-le_iff_le-comapᵖ, logicᵖ))
-
-    pub map-bot : (f : BoundedLatticeHom α β) → map f ⊥ₒ ≡ ⊥ₒ
-    map-bot f = GaloisConnection.l-bot (gc-map-comap f)
-
-    pub map-sup :
-        (f : BoundedLatticeHom α β) (L M : BooleanSubalgebra α) → map f (L ⊔ M) ≡ map f L ⊔ map f M
-    map-sup f L M = GaloisConnection.l-sup (gc-map-comap f)
-
-    pub comap-top : (f : BoundedLatticeHom α β) → comap f ⊤ ≡ ⊤
-    comap-top f = GaloisConnection.u-top (gc-map-comap f)
-
-    pub comap-inf : (L M : BooleanSubalgebra β) (f : BoundedLatticeHom α β)
-        → comap f (L ⊓ M) ≡ comap f L ⊓ comap f M
-    comap-inf L M f = GaloisConnection.u-inf (gc-map-comap f)
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃algα : BooleanAlgebra α⦄ ⦃algβ : BooleanAlgebra β⦄ (f : BoundedLatticeHom α β) where
-    pub map-i_sup : (L : ι → BooleanSubalgebra α) → map f (⨆ L) ≡ ⨆ λ (i : ι). map f (L i)
-    map-i_sup L = GaloisConnection.l-i_sup (gc-map-comap f)
-
-    pub comap-i_inf : (L : ι → BooleanSubalgebra β) → comap f (⨅ L) ≡ ⨅ λ (i : ι). comap f (L i)
-    comap-i_inf L = GaloisConnection.u-i_inf (gc-map-comap f)
-
-    pub le-comap-i_sup :
-        (L : ι → BooleanSubalgebra β) → ⨆ (λ (i : ι). comap f (L i)) ≤ comap f (⨆ L)
-    le-comap-i_sup L = Monotone.le-map-i_sup comap_mono
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃algα : BooleanAlgebra α⦄
-      ⦃algβ : BooleanAlgebra β⦄ where
-    pub map-inf-le :
-        (L M : BooleanSubalgebra α) (f : BoundedLatticeHom α β) → map f (L ⊓ M) ≤ map f L ⊓ map f M
-    map-inf-le L M f = Monotone.map-inf-le map_mono L M
-
-    pub le-comap-sup : (L M : BooleanSubalgebra β) (f : BoundedLatticeHom α β)
-        → comap f L ⊔ comap f M ≤ comap f (L ⊔ M)
-    le-comap-sup L M f = Monotone.le-map-sup comap_mono L M
-
-    pub map-inf : (L M : BooleanSubalgebra α) (f : BoundedLatticeHom α β) (hf : Injective ⟦ f ⟧)
-        → map f (L ⊓ M) ≡ map f L ⊓ map f M
-    map-inf L M f hf = (SetLike.coe-Set-eq {B = β}).0 (
-        rw (coe-map f (L ⊓ M), coe-inf L M, coe-inf (map f L) (map f M), coe-map f L, coe-map f M,
-          Set.image-inter hf))
-
-    pub map-top : (f : BoundedLatticeHom α β) (h : Surjective ⟦ f ⟧) → map f ⊤ ≡ ⊤
-    unfolding map Injectiveᵖ Set.image Set.univ SetLike.coe
-    map-top f h =
-        out_eq (SetLike.coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (Set.image-univ ∙ Surjective.range-eq h))
-
-  -- The minimum Boolean subalgebra containing a given set.
-  unfoldable pub closure {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ (s : Set α) → BooleanSubalgebra α
-  closure s = s_inf (set_of λ L. s ⊆ᵖ ⟦ L ⟧)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : BooleanAlgebra α⦄ where
-    pub mem-closure :
-        {s : Set α} {x : α} → x ∈ closure s ↔ ((L : BooleanSubalgebra α) → s ⊆ ⟦ L ⟧ → x ∈ L)
-    unfolding closure Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-closure = (mem-s_inf.0, λ h. mem-s_inf.1 h)
-
-    pub subset-closure : {s : Set α} → s ⊆ ⟦ closure s ⟧
-    unfolding ◌≤ᵖ◌
-    subset-closure = dec (
-        Set.Subset.fold λ x hx.
-          SetLike.mem-coe.1 (mem-closure.1 λ L hK. SetLike.mem-coe.0 (Set.Subset.unfold hK x hx)))
-
-    pub mem-closure_of_mem : {s : Set α} {x : α} (hx : x ∈ s) → x ∈ closure s
-    unfolding closure Set Set.Subsetᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    mem-closure_of_mem {x} hx = subset-closure ⬝ x ⬝ hx
-
-    pub closure-le : {L : BooleanSubalgebra α} {s : Set α} → closure s ≤ L ↔ s ⊆ ⟦ L ⟧
-    unfolding closure Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure-le = (λ h. Set.Subset.fold λ x hx. h ⬝ x ⬝ Set.Subset.unfold subset-closure x hx,
-        λ h. s_inf-le {α = BooleanSubalgebra α} (enc h))
-
-    pub closure_mono : {t s : Set α} (hst : s ⊆ t) → closure s ≤ closure t
-    unfolding closure Set Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure_mono {t} hst =
-        s_inf-le-s_inf {α = BooleanSubalgebra α}
-          (in_all λ L. in_all λ h. let k : t ⊆ ⟦ L ⟧ = dec h in enc (le_trans {α = Set α} hst k))
-
-    pub lattice_closure-subset-closure : {s : Set α} → ⟦ lattice_closure {α = α} ⟧ s ⊆ ⟦ closure s ⟧
-    unfolding closure SetLike.coe
-    lattice_closure-subset-closure {s} =
-        lattice_closure-min subset-closure (Sublattice.is_sublattice (closure s).to_sublattice)
-
-    pub closure-lattice_closure : (s : Set α) → closure (⟦ lattice_closure {α = α} ⟧ s) ≡ closure s
-    closure-lattice_closure s =
-        le_antisymm (closure-le.1 lattice_closure-subset-closure)
-          (closure_mono subset-lattice_closure)
-
-    -- An induction principle for closure membership. If `p` holds for `⊥ₒ` and all elements of `s`,
-    -- and is preserved under suprema and complement, then `p` holds for all elements of the closure
-    -- of `s`.
-    pub closure-bot-sup_induction {κ} :
-        {s : Set α} {p : (g : α) → g ∈ closure s → Type κ}
-        ⦃mp : (g : α) (a : g ∈ closure s) → Mere (p g a)⦄
-        (mem : (x : α) (hx : x ∈ s) → p x (mem-closure_of_mem hx)) (bot : p ⊥ₒ bot-mem)
-        (sup : (x : α) (hx : x ∈ closure s) (y : α) (hy : y ∈ closure s)
-          → p x hx
-          → p y hy
-          → p (x ⊔ y) unfold ◌∈ᵖ◌ in SupClosed.unfold (sup_closed (closure s)) x hx y hy)
-        (compl : (x : α) (hx : x ∈ closure s) → p x hx → p (x ᶜ) (compl-mem hx)) {x : α}
-        (hx : x ∈ closure s)
-        → p x hx
-    unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure-bot-sup_induction {s} {p} mem bot su compl {x} hx =
-        obtain
-          (out_ex (
-            (closure-le
-                {L = record {
-                  to_sublattice = record {
-                    carrier = set_of λ y. ∃ᵖ λ h. ⟪ p y h ⟫;
-                    sup_closed'' = SupClosed.fold λ a ha b hb. dec (cS a b ha hb);
-                    inf_closed'' = InfClosed.fold λ a ha b hb. dec (
-                        rw (sym (compl-sup ∙ ap₂ ◌⊓◌ (compl-compl a) (compl-compl b)))
-                          (cC _ (cS _ _ (cC a ha) (cC b hb))));
-                  };
-                  compl_mem'' = λ a ha. dec (cC a ha);
-                  bot_mem'' = dec (ex ⊥ₒ (bot-mem {L = closure s}) bot);
-                }}).1
-              (dec (
-                Set.Subset.fold
-                  λ y hy. dec (ex y (Set.Subset.unfold subset-closure y hy) (mem y hy))))
-            ⬝ x
-            ⬝ hx))
-          λ _. unbox
-      where
-        ex : (y : α) (hy : y ∈ closure s) → p y hy → El (∃ᵖ λ h. ⟪ p y h ⟫)
-        ex y hy q = in_ex hy (prf q)
-
-        cS : (a b : α)
-            → El (∃ᵖ λ h. ⟪ p a h ⟫)
-            → El (∃ᵖ λ h. ⟪ p b h ⟫)
-            → El (∃ᵖ λ h. ⟪ p (a ⊔ b) h ⟫)
-        cS a b ha hb = obtain (out_ex ha) λ w pa. obtain (out_ex hb) λ w' pb.
-            ex (a ⊔ b) (sup-mem {L = closure s} (dec w) (dec w'))
-              (su a (dec w) b (dec w') (unbox pa) (unbox pb))
-
-        cC : (a : α) → El (∃ᵖ λ h. ⟪ p a h ⟫) → El (∃ᵖ λ h. ⟪ p (a ᶜ) h ⟫)
-        cC a ha =
-            obtain (out_ex ha)
-              λ w pa. ex (a ᶜ) (compl-mem {L = closure s} (dec w)) (compl a (dec w) (unbox pa))
-
-    pub closure-eq-lattice_closure : {s : Set α} (hs1 : ⊥ₒ {α = α} ∈ s) (hs2 : ◌ᶜ '' s ≡ s)
-        → ⟦ closure s ⟧ ≡ ⟦ lattice_closure {α = α} ⟧ s
-    unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure-eq-lattice_closure {s} hs1 hs2 =
-        subset_antisymm
-          (Set.Subset.fold λ t ht.
-            closure-bot-sup_induction {s = s}
-              {p = λ x _. El (x ∈ᵖ DFunLike.coe {β = λ _. Set α} ⦃i = _⦄ lattice_closure s)}
-              (λ x hx. Set.Subset.unfold subset-lattice_closure x hx)
-              (Set.Subset.unfold subset-lattice_closure ⊥ₒ hs1)
-              (λ x _ y _ hx hy.
-                SupClosed.unfold (IsSublattice.sup_closed IsSublattice.lattice_closure) x (dec hx) y
-                  (dec hy))
-              (λ x _ h.
-                rw (compl-image-lattice_closure-eq_of_compl-image-eq_self hs2) at
-                  (Set.mem-image_of_mem ◌ᶜ h))
-              ht)
-          lattice_closure-subset-closure
-
-    pub mem-closure_iff_sup-sdiff :
-        {s : Set α} (is_sublattice : IsSublattice s) (bot_mem : ⊥ₒ {α = α} ∈ s)
-        (top_mem : ⊤ {α = α} ∈ s) {a : α}
-        → a ∈ closure s ↔ ∃ λ (t : Finset (↥ s × ↥ s)). a ≡ Finset.sup t λ x. x.0.0 ∖ x.1.0
-    unfolding InfClosedᵖ SupClosedᵖ
-    mem-closure_iff_sup-sdiff {s} is_sublattice bot_mem top_mem =
-        let instance d = classical_eq {α = ↥ s × ↥ s} in
-        (λ h.
-            closure-bot-sup_induction
-              {p = λ g _. ∃ λ (t : Finset (↥ s × ↥ s)). g ≡ Finset.sup t λ x. x.0.0 ∖ x.1.0}
-              (λ x hx. ∣ (｛ ((x, hx), (⊥ₒ, bot_mem)) ｝ᶠ, rw (Finset.sup-singleton, sdiff-bot)) ∣₁)
-              (∣ (∅, sym Finset.sup-empty) ∣₁)
-              (λ x _ y _ h1 h2.
-                obtain h1
-                  λ t1 e1. obtain h2 λ t2 e2. ∣ (t1 ∪ t2, ap₂ ◌⊔◌ e1 e2 ∙ sym Finset.sup-union) ∣₁)
-              (λ x _ h. obtain h λ t e. simp e (cmp t)) h,
-          λ h. obtain h λ t e. rw e (bwd t))
-      where
-        sub : (x : α) → x ∈ s → x ∈ closure s
-        sub x hx = unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in Set.Subset.unfold subset-closure x hx
-
-        key : (x y z w : α) → (x ∖ y) ᶜ ⊓ (z ∖ w) ≡ (z ∖ (x ⊔ w)) ⊔ ((y ⊓ z) ∖ w)
-        key x y z w =
-            simp (sdiff-eq {α = α}, compl-inf {α = α}, compl-sup {α = α}, compl-compl {α = α})
-              (rw
-                (inf-sup_right (x ᶜ) y (z ⊓ w ᶜ), inf_assoc y z (w ᶜ), inf_left_comm z (x ᶜ) (w ᶜ)))
-
-        inner : ⦃d : DecidableEq (↥ s × ↥ s)⦄ (p : ↥ s × ↥ s) (tc : Finset (↥ s × ↥ s))
-            → ∃ λ (t : Finset (↥ s × ↥ s)).
-              (p.0.0 ∖ p.1.0) ᶜ ⊓ Finset.sup tc (λ x. x.0.0 ∖ x.1.0)
-              ≡ Finset.sup t λ x. x.0.0 ∖ x.1.0
-        inner p =
-            Finset.induction (∣ (∅, rw Finset.sup-empty (inf_of_le_right bot-le)) ∣₁) λ q tc _ ih.
-              obtain ih λ t e.
-                ∣ ((｛ (q.0, (p.0.0 ⊔ q.1.0,
-                        IsSublattice.sup_closed is_sublattice ⬝ p.0.0 ⬝ p.0.1 ⬝ q.1.0 ⬝ q.1.1)) ｝ᶠ
-                      ∪ ｛ ((p.1.0 ⊓ q.0.0,
-                            IsSublattice.inf_closed is_sublattice ⬝ p.1.0 ⬝ p.1.1 ⬝ q.0.0 ⬝ q.0.1),
-                          q.1) ｝ᶠ)
-                    ∪ t,
-                  ap₂ ◌⊓◌ refl Finset.sup-insert
-                    ∙ inf-sup_left _ _ _
-                    ∙ ap₂ ◌⊔◌ (key p.0.0 p.1.0 q.0.0 q.1.0) e
-                    ∙ sym (
-                        Finset.sup-union
-                        ∙ ap₂ ◌⊔◌
-                            (Finset.sup-union ∙ ap₂ ◌⊔◌ Finset.sup-singleton Finset.sup-singleton)
-                            refl)) ∣₁
-
-        cmp : ⦃d : DecidableEq (↥ s × ↥ s)⦄ (t : Finset (↥ s × ↥ s))
-            → ∃ λ (u : Finset (↥ s × ↥ s)).
-              (Finset.sup t λ x. x.0.0 ∖ x.1.0) ᶜ ≡ Finset.sup u λ x. x.0.0 ∖ x.1.0
-        cmp =
-            Finset.induction
-              (∣ (｛ ((⊤, top_mem), (⊥ₒ, bot_mem)) ｝ᶠ,
-                rw (Finset.sup-empty, compl-bot, Finset.sup-singleton, sdiff-bot)) ∣₁)
-              λ p t _ ih.
-                obtain ih λ tc e. simp (Finset.sup-insert, compl-sup {α = α}, e) (inner p tc)
-
-        bwd : ⦃d : DecidableEq (↥ s × ↥ s)⦄ (t : Finset (↥ s × ↥ s))
-            → Finset.sup t (λ x. x.0.0 ∖ x.1.0) ∈ closure s
-        bwd = Finset.induction (rw Finset.sup-empty bot-mem) λ q t _ ih.
-            rw Finset.sup-insert (sup-mem (sdiff-mem (sub q.0.0 q.0.1) (sub q.1.0 q.1.1)) ih)
-
-    pub closure-sdiff-sup_induction {κ} :
-        {s : Set α} (is_sublattice : IsSublattice s) (bot_mem : ⊥ₒ {α = α} ∈ s)
-        (top_mem : ⊤ {α = α} ∈ s) {p : (g : α) → g ∈ closure s → Type κ}
-        ⦃mp : (g : α) (a : g ∈ closure s) → Mere (p g a)⦄
-        (sdiff : (x : α) (hx : x ∈ s) (y : α) (hy : y ∈ s)
-          → p (x ∖ y) (sdiff-mem (mem-closure_of_mem hx) (mem-closure_of_mem hy)))
-        (sup : (x : α) (hx : x ∈ closure s) (y : α) (hy : y ∈ closure s)
-          → p x hx
-          → p y hy
-          → p (x ⊔ y) (sup-mem hx hy))
-        (x : α) (hx : x ∈ closure s)
-        → p x hx
-    unfolding ◌∈ᵖ◌ ◌≤ᵖ◌
-    closure-sdiff-sup_induction {s} is_sublattice bot_mem top_mem {p} sdiff su x hx =
-        let d = classical_eq {α = ↥ s × ↥ s} in
-        obtain ((mem-closure_iff_sup-sdiff is_sublattice bot_mem top_mem).0 hx) λ t h.
-          tr (sym h)
-            (Finset.induction
-              {motive = λ t.
-                (h : Finset.sup t (λ y. y.0.0 ∖ y.1.0) ∈ closure s)
-                → p (Finset.sup t λ y. y.0.0 ∖ y.1.0) h}
-              ⦃dα = d⦄ (tr (sdiff_self ∙ sym Finset.sup-empty) λ _. sdiff ⊥ₒ bot_mem ⊥ₒ bot_mem)
-              (λ a t _ ih. tr (sym (Finset.sup-insert ⦃dβ = d⦄)) λ _.
-                su _ (sdiff-mem (sub a.0.0 (dec a.0.1)) (sub a.1.0 (dec a.1.1))) _ (mc t)
-                  (sdiff a.0.0 (dec a.0.1) a.1.0 (dec a.1.1)) (ih (mc t)))
-              t)
-            hx
-      where
-        tr : {a b : α} → a ≡ b → ((h : a ∈ closure s) → p a h) → (h : b ∈ closure s) → p b h
-        tr e = subst (λ g. (h : g ∈ closure s) → p g h) e
-
-        sub : (y : α) → y ∈ s → y ∈ closure s
-        sub y hy = dec (Set.Subset.unfold subset-closure y hy)
-
-        mc : (t : Finset (↥ s × ↥ s)) → Finset.sup t (λ y. y.0.0 ∖ y.1.0) ∈ closure s
-        mc t = (mem-closure_iff_sup-sdiff is_sublattice bot_mem top_mem).1 (∣ (t, refl) ∣₁)
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄
-      ⦃algα : CompleteBooleanAlgebra α⦄ ⦃finι : Finite ι⦄ {L : BooleanSubalgebra α} {f : ι → α}
-      (hf : (i : ι) → f i ∈ L) where
-    pub i_sup-mem : ⨆ f ∈ L
-    i_sup-mem = SetLike.mem-coe.0 (
-        SupClosed.i_sup-mem (sup_closed L) (SetLike.mem-coe.1 bot-mem)
-          λ i. SetLike.mem-coe.1 (hf i))
-
-    pub i_inf-mem : ⨅ f ∈ L
-    i_inf-mem = SetLike.mem-coe.0 (
-        InfClosed.i_inf-mem (inf_closed L) (SetLike.mem-coe.1 top-mem)
-          λ i. SetLike.mem-coe.1 (hf i))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃algα : CompleteBooleanAlgebra α⦄ where
-    mod _ {L : BooleanSubalgebra α} {s : Set α} (hs : Set.Finite s) (hsL : s ⊆ ⟦ L ⟧) where
-      pub s_sup-mem : s_sup s ∈ L
-      s_sup-mem =
-          SetLike.mem-coe.0 (SupClosed.s_sup-mem (sup_closed L) hs (SetLike.mem-coe.1 bot-mem) hsL)
-
-      pub s_inf-mem : s_inf s ∈ L
-      unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-      s_inf-mem = InfClosed.s_inf-mem (inf_closed L) hs (top-mem {L = L}) hsL
-
-    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ {L : BooleanSubalgebra α} {t : Set ι} {f : ι → α}
-        (ht : Set.Finite t) (hf : (i : ι) → i ∈ t → f i ∈ L) where
-      pub bi_sup-mem : ⨆∈ t f ∈ L
-      bi_sup-mem = SetLike.mem-coe.0 (
-          SupClosed.bi_sup-mem (sup_closed L) ht (SetLike.mem-coe.1 bot-mem)
-            λ i h. SetLike.mem-coe.1 (hf i h))
-
-      pub bi_inf-mem : ⨅∈ t f ∈ L
-      unfolding Set ◌∈ᵖ◌
-      bi_inf-mem = InfClosed.bi_inf-mem (inf_closed L) ht (top-mem {L = L}) hf
-
-pub from BooleanSubalgebra use
-    coded as BooleanSubalgebra-coded, set_like as BooleanSubalgebra-set_like,
-    partial_order as BooleanSubalgebra-partial_order,
-    set_like-coe as BooleanSubalgebra-set_like-coe,
-    set_like-sort as BooleanSubalgebra-set_like-sort, has_bot_coe as BooleanSubalgebra-has_bot_coe,
-    has_top_coe as BooleanSubalgebra-has_top_coe, sup_coe as BooleanSubalgebra-sup_coe,
-    inf_coe as BooleanSubalgebra-inf_coe, has_compl_coe as BooleanSubalgebra-has_compl_coe,
-    has_sdiff_coe as BooleanSubalgebra-has_sdiff_coe,
-    has_himp_coe as BooleanSubalgebra-has_himp_coe,
-    partial_order_subtype_mem as BooleanSubalgebra-partial_order_subtype_mem,
-    boolean_algebra_coe as BooleanSubalgebra-boolean_algebra_coe,
-    has_top as BooleanSubalgebra-has_top, has_bot as BooleanSubalgebra-has_bot,
-    has_inf as BooleanSubalgebra-has_inf, inf_set as BooleanSubalgebra-inf_set,
-    inhabited as BooleanSubalgebra-inhabited,
-    complete_lattice as BooleanSubalgebra-complete_lattice,
-    subsingleton as BooleanSubalgebra-subsingleton, unique as BooleanSubalgebra-unique
+pub from Booleanization use
+    has_le as Booleanization-has_le, has_lt as Booleanization-has_lt,
+    has_sup as Booleanization-has_sup, has_inf as Booleanization-has_inf,
+    has_bot as Booleanization-has_bot, has_top as Booleanization-has_top,
+    has_sdiff as Booleanization-has_sdiff, preorder as Booleanization-preorder,
+    partial_order as Booleanization-partial_order,
+    semilattice_sup as Booleanization-semilattice_sup,
+    semilattice_inf as Booleanization-semilattice_inf,
+    distrib_lattice as Booleanization-distrib_lattice,
+    bounded_order as Booleanization-bounded_order, boolean_algebra as Booleanization-boolean_algebra
 
 -- ── rulesets
-pub ruleset simps = (BooleanSubalgebra.inf_closed, BooleanSubalgebra.sup_closed,
-    BooleanSubalgebra.bot-mem, BooleanSubalgebra.bot-memᵖ, BooleanSubalgebra.top-mem,
-    BooleanSubalgebra.top-memᵖ, BooleanSubalgebra.coe-inclusion, BooleanSubalgebra.compl-mem_iff,
-    BooleanSubalgebra.compl-mem_iffᵖ, BooleanSubalgebra.mem-s_inf, BooleanSubalgebra.subset-closure,
-    BooleanSubalgebra.mem-top, BooleanSubalgebra.mem-bot, BooleanSubalgebra.closure-le,
-    BooleanSubalgebra.coe-top, BooleanSubalgebra.coe-eq-univ, BooleanSubalgebra.mem-comap,
-    BooleanSubalgebra.coe-comap, BooleanSubalgebra.coe-i_inf,
-    BooleanSubalgebra.closure-lattice_closure, BooleanSubalgebra.mem-to_sublattice,
-    BooleanSubalgebra.inclusion_rfl, BooleanSubalgebra.mk-lt-mk, BooleanSubalgebra.mem-i_inf,
-    BooleanSubalgebra.map-id, BooleanSubalgebra.coe-mk, BooleanSubalgebra.coe-bot,
-    BooleanSubalgebra.mk-le-mk, BooleanSubalgebra.mem-inf, BooleanSubalgebra.coe-s_inf,
-    BooleanSubalgebra.mem-map, BooleanSubalgebra.coe-inf, BooleanSubalgebra.comap-top,
-    BooleanSubalgebra.comap-id, BooleanSubalgebra.map-bot, BooleanSubalgebra.coe-subtype,
-    BooleanSubalgebra.coe-map, BooleanSubalgebra.mem-mk, BooleanSubalgebra.map-map,
-    BooleanSubalgebra.comap-comap, BooleanSubalgebra.subtype-comp-inclusion,
-    BooleanSubalgebra.coe-copy)
+pub ruleset simps = (Booleanization.lift-lt-lift, Booleanization.lift-le-lift,
+    Booleanization.lift-lt-comp, Booleanization.lift-le-comp, Booleanization.not-comp-le-lift,
+    Booleanization.not-comp-lt-lift, Booleanization.comp-lt-comp, Booleanization.comp-le-comp,
+    Booleanization.comp-sdiff-lift, Booleanization.compl-lift, Booleanization.comp-inf-comp,
+    Booleanization.lift-sdiff-lift, Booleanization.comp-sup-lift, Booleanization.lift-sup-lift,
+    Booleanization.lift-sup-comp, Booleanization.lift-sdiff-comp, Booleanization.comp-inf-lift,
+    Booleanization.comp-sdiff-comp, Booleanization.lift-inf-comp, Booleanization.lift-inf-lift,
+    Booleanization.compl-comp, Booleanization.comp-sup-comp)

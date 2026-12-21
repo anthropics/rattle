@@ -1,355 +1,686 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which operations on vectors exist, and what they do to one lane and to a list of lanes.
-mod Lanes {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
-from RattleDenotation.Context use Action, gives
-from RattleDenotation.Expressions use Locals, gives_in
-from RattleDenotation.Vectors use as_all_ones, fold_from, for_lanes, top_bit
-from RattleIntegers.Integer use ltb_ℤ, negsuc, pos, ℤ
-from RattleLanguage.Operators use
-    binary_mode, binary_value, int_binary, is_shift, unary_mode, unary_value
-from RattleLanguage.Options use all, bind, is_some, traverse
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use BinaryOp, IntTy, Mode, Operand, Rvalue, Ty, copy, strict
-from RattleLanguage.Types use Concrete, Declarations, array_of, scalar
-from RattleLanguage.Value use
-    Value, Values, eqb_IntTy, fits, from_bits, from_values, is_signed, to_bits, to_values, width
-from RattleOwnership.Values use HasLayout, HasType, first_value, integer_of, or_else, other_values
-from RattleSep.Places.Typing use int_typed
-from RattleSep.Statements.Floats {𝓁} use Result, operation, operation_right
-from RattleSep.Statements.Lanes {𝓁} use lane_list, listed, vector_type
-from RattleSep.Statements.Operands {𝓁} use bind_as
-from RattleSep.Statements.Rules {𝓁} use knows_more, knows_nothing
-from RattleSep.Statements.Symbolic use Assigned, Frame, operand_in, operands_of, type_in
-from RattleSep.Statements.Vectors {𝓁} use lane_frame, lane_started
-from RattleTyping.Proofs.Scalars {𝓁} use
-    Gives, IsScalar, IsTyped, binary_in, cast_operand, convert_value, decodes, is_scalar,
-    is_showing, scalar_of, showing
-from RattleTyping.Rules.Vectors.Lanes {𝓁} use
-    InEachLane, LaneOp, Packing, ValueIn, ValuesIn, binary_can_fail, by_itself, cast_can_fail,
-    format_in, in_array, in_vector, in_vector_of, int_in, lane_at, lanes_binary, lanes_cast,
-    lanes_compare, lanes_float_binary, lanes_float_fold, lanes_float_unary, lanes_fold,
-    lanes_mul_add, lanes_select, lanes_shift, lanes_shuffle, lanes_swizzle, lanes_to_bitmask,
-    lanes_unary, on_one_float, on_two_floats, signs_of, unary_can_fail
-from RattleTyping.Scalars {𝓁} use
-    Conversion, FitsIn, Partial, Sort, ValueOf, arithmetic, by_bits, cast_code, comparison,
-    converted, floats, integers, naturals, on_one, shifted, sort_of, sort_ty
-from native.Bool use leb, ltb
-from native.List use get_elem?, get_or, length
-from std.Bool use Bool, cond, false, true, ◌||◌
-from std.List use List, [], foldl, map, ◌++◌, ◌∷◌
+-- What the computed conditions on loans mean.
+mod Loans {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleLanguage.Options use is_some
+from RattleOwnership.Lifetime use Among, Lifetime, ◌⊑◌
+from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
+from RattleOwnership.Tokens use Token, entire, with_atom
+from RattleTypes.Lifetime use ⊑_child
+from RattleTyping.Context.Pieces {𝓁} use piece_of
+from RattleTyping.Loans {𝓁} use
+    Atoms, EndsBy, Exact, Fits, IsAmong, IsIntact, IsReadable, IsSpare, IsUnguarded, Key, Lacks,
+    Live, Loans, Marks, MarksFit, Sees, Side, Trouble, Without, a_break, a_guard, a_move, after_end,
+    any_of, anywhere, behind, below, clean, current_spare, expired, forever, has, has_key, has_only,
+    in_variant, is_live_key, keys_fit, left, loans_fit, marks, marks_at, marks_fit, node, only,
+    right, shared_with, spare_of, stale_spare, still_out, with_exact, with_marks, with_variant,
+    without_key
+from native.Bool use eqb, eqb-eq-true_iff, ltb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub concrete_in : (count : ℕ) → Packing → Concrete
-concrete_in _ (by_itself s) = scalar (sort_ty s)
-concrete_in count (in_vector s) = vector_type (sort_ty s) count
-concrete_in count (in_array s) = array_of (scalar (sort_ty s)) count
-concrete_in _ (in_vector_of count s) = vector_type (sort_ty s) count
+impossible : {A : Type 0} → false ≡ true → A
+impossible e = absurd (subst (λ b. cond {A = Type 0} b ⊥ (Unit {0})) e tt)
 
-abbrev pub lanes_of : (s : Sort) → Value → List (ValueOf s)
-lanes_of s v = map (scalar_of s) (lane_list v)
+pub neither : (a b : Bool) → (a || b) ≡ false → (a ≡ false) × (b ≡ false)
+neither true b e = impossible (sym e)
+neither false b e = (refl, e)
 
-abbrev pub value_as : (packing : Packing) → Value → ValueIn packing
-value_as (by_itself s) = scalar_of s
-value_as (in_vector s) = lanes_of s
-value_as (in_array s) = lanes_of s
-value_as (in_vector_of _ s) = lanes_of s
+pub each_of : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
+each_of true b e = (refl, e)
+each_of false b e = impossible e
 
-abbrev pub values_as : (all : List Packing) → Values → ValuesIn all
-values_as [] _ = tt
-values_as (first ∷ rest) values =
-    (value_as first (first_value values), values_as rest (other_values values))
+pub one_of : (a b : Bool) → (a || b) ≡ true → (a ≡ true) ⊎ (b ≡ true)
+one_of true b e = inl refl
+one_of false b e = inr e
 
-abbrev pub AreFound :
-    ⦃D : Declarations⦄ → Assigned → (count : ℕ) → List Packing → (ℕ → Operand) → Values → Type 0
-AreFound _ _ [] _ _ = Unit {0}
-AreFound A count (first ∷ rest) sources values =
-    (operand_in A (sources 0) ≡ some (concrete_in count first, first_value values))
-    × AreFound A count rest (λ i. sources (suc i)) (other_values values)
+pub not_both : {b : Bool} → b ≡ false → b ≡ true → ⊥
+not_both p q = impossible (sym p ∙ q)
 
--- ---- One lane
+-- ---- Conditions
 
-pub same_values : (all : List Value) → from_values (to_values all) ≡ all
-same_values [] = refl
-same_values (first ∷ rest) = λ j. first ∷ same_values rest j
+nowhere : (deep : Bool) (t : Trouble) (path : List Side) (L : Loans)
+    → Sees deep path
+    → anywhere deep t L ≡ false
+    → has t (marks_at path L) ≡ false
+nowhere deep t [] (only readers) _ e = e
+nowhere deep t [] (node m a b c) _ e = (neither (has t m) _ e).0
+nowhere deep t (left ∷ path) (only readers) sees e = nowhere deep t path (only readers) sees e
+nowhere deep t (right ∷ path) (only readers) sees e = nowhere deep t path (only readers) sees e
+nowhere deep t (behind ∷ path) (only readers) sees e = nowhere deep t path (only readers) sees.1 e
+nowhere deep t (side ∷ path) (node m a b c) sees e =
+    let (in_a, rest) = neither (anywhere deep t a) _ (neither (has t m) _ e).1 in
+    let (in_b, in_c) = neither (anywhere deep t b) (deep && anywhere deep t c) rest in
+    elim side
+        as (λ s. Sees deep (s ∷ path) → has t (marks_at path (below s (node m a b c))) ≡ false) [
+          | left ↦ λ h. nowhere deep t path a h in_a
+          | right ↦ λ h. nowhere deep t path b h in_b
+          | behind ↦
+              λ h. nowhere deep t path c h.1 (ap (λ d. d && anywhere deep t c) (sym h.0) ∙ in_c)
+        ]
+      sees
 
-same_type : (shifts : Bool) (t : IntTy) → (shifts || eqb_IntTy t t) ≡ true
-same_type true _ = refl
-same_type false Mir.u8 = refl
-same_type false _ = refl
+lacks_all : (deep : Bool) (troubles : List Trouble) (L : Loans)
+    → any_of deep troubles L ≡ false
+    → (path : List Side) → Sees deep path
+    → Lacks troubles (marks_at path L)
+lacks_all deep [] L e path sees = tt
+lacks_all deep (t ∷ rest) L e path sees =
+    let (here, others) = neither (anywhere deep t L) (any_of deep rest L) e in
+    (nowhere deep t path L sees here, lacks_all deep rest L others path sees)
 
-binary_shown : (op : BinaryOp) (s : Sort) (a b : Value)
-    → binary_value op (showing s a) (showing s b) ≡ binary_in op s a b
-binary_shown op (naturals t _) a b =
-    λ j. cond (same_type (is_shift op) t j) (int_binary op t (integer_of a) (integer_of b)) none
-binary_shown op (integers t) a b =
-    λ j. cond (same_type (is_shift op) t j) (int_binary op t (integer_of a) (integer_of b)) none
-binary_shown _ _ _ _ = refl
+pub computed : {deep : Bool} {troubles : List Trouble} {L : Loans}
+    → any_of deep troubles L ≡ false
+    → Without deep troubles L
+computed {deep} {troubles} {L} e = record { at_path = lacks_all deep troubles L e }
 
-pub cast_shown : (how : Conversion) (from to : Sort) (a : Value)
-    → a ≡ showing from a
-    → a ≡ cast_operand how from to a
-cast_shown by_bits _ _ _ _ = refl
-cast_shown _ _ (floats _) _ _ = refl
-cast_shown _ _ _ _ shown = shown
+mod _ {deep : Bool} {troubles : List Trouble} where
+  pub without_here : {L : Loans} → Without deep troubles L → Lacks troubles (marks L)
+  without_here h = h.at_path [] tt
 
-pub is_sign : (t : IntTy) (x : ℤ)
-    → is_signed t ≡ true
-    → FitsIn t x
-    → leb (2 ^ (width t - 1)) (to_bits t x) ≡ ltb_ℤ x (pos 0)
-is_sign Mir.u8 _ signed _ = absurd (cc only signed)
-is_sign _ (pos _) signed range = grind_qf only (signed, range.1.by_parts)
-is_sign _ (negsuc _) signed range = grind_qf only (signed, range.0.by_parts)
+  pub without_left : {L : Loans} → Without deep troubles L → Without deep troubles (below left L)
+  without_left h = record { at_path = λ path. h.at_path (left ∷ path) }
 
-pub lane_defined : {count : ℕ} (can_fail : Bool) (Defined : ℕ → Type 0)
-    → InEachLane count can_fail Defined
-    → (i : ℕ) → i < count
-    → cond can_fail (Unit {0}) (Defined i) ≡ Unit {0}
-    → Defined i
-lane_defined true _ each i below _ = each i below
-lane_defined false _ _ _ _ is_total = transport (sym is_total) tt
+  pub without_right : {L : Loans} → Without deep troubles L → Without deep troubles (below right L)
+  without_right h = record { at_path = λ path. h.at_path (right ∷ path) }
 
-abbrev item : List Value → ℕ → Value
-item all i = or_else Value.unit (get_elem? all i)
+  pub without_variant :
+      {L : Loans} (k : ℕ) → Without deep troubles L → Without deep troubles (in_variant k L)
+  without_variant zero h = without_left h
+  without_variant (suc k) h = without_variant k (without_right h)
 
-pub item_as : (s : Sort) (all : List Value) (i : ℕ)
-    → scalar_of s (item all i) ≡ lane_at s (map (scalar_of s) all) i
-item_as _ [] _ = refl
-item_as _ (_ ∷ _) zero = refl
-item_as s (_ ∷ rest) (suc i) = item_as s rest i
+pub without_behind : {troubles : List Trouble} {L : Loans}
+    → Without true troubles L
+    → Without true troubles (below behind L)
+without_behind h = record { at_path = λ path sees. h.at_path (behind ∷ path) (refl, sees) }
 
-pub item_found : (items : List Value) (i : ℕ)
-    → i < length items
-    → get_elem? items i ≡ some (or_else Value.unit (get_elem? items i))
-item_found [] _ below = absurd (omega only below)
-item_found (_ ∷ _) zero _ = refl
-item_found (_ ∷ rest) (suc i) below = item_found rest i (omega only below)
+pub readable_intact : {L : Loans} → IsReadable L → IsIntact L
+readable_intact h = record { at_path = λ path sees. (h.at_path path sees).1 }
 
-pub index_found : (limit : ℕ) (indices : List ℕ) (i : ℕ)
-    → all (λ index. ltb index limit) indices ≡ true
-    → i < length indices
-    → (get_elem? indices i ≡ some (get_or indices i 0)) × (get_or indices i 0 < limit)
-index_found _ [] _ _ below = absurd (omega only below)
-index_found _ (_ ∷ _) zero are _ = (refl, grind_qf only are)
-index_found limit (_ ∷ rest) (suc i) are below =
-    index_found limit rest i (grind_qf only are) (omega only below)
+pub no_guard : {L : Loans} → IsUnguarded L → none ≡ (marks L).exact.guard
+no_guard {L} free =
+    elim (marks L).exact.guard as (λ g. is_some g ≡ false → none ≡ g) [
+      | none ↦ λ _. refl
+      | some _ ↦ λ e. impossible (sym e)
+    ]
+      (without_here free).0
 
-pub joined_lanes : (s : Sort) (first second : List Value)
-    → map (scalar_of s) (first ++ second) ≡ map (scalar_of s) first ++ map (scalar_of s) second
-joined_lanes _ [] _ = refl
-joined_lanes s (v ∷ rest) second = λ j. scalar_of s v ∷ joined_lanes s rest second j
+pub has_no_guard : (L : Loans) → (marks L).exact.guard ≡ none → has a_guard (marks L) ≡ false
+has_no_guard L e = ap is_some e
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev pub sort_in : Ty → Sort
-  sort_in = sort_of D.target
+-- ---- Every part has a reader.
 
-  -- A scalar operator on the locals 0 and 1 is well typed, makes no choice and has this outcome.
-  -- The test holds, and `Left` asks nothing. At a known operator and type, `refl` proves all that.
-  abbrev pub Evaluates : (from to : Ty)
-      → Rvalue
-      → (outcome : Value → Value → Option Value) → Mode
-      → (test : Bool) (Left : ValueOf (sort_in from) → ValueOf (sort_in from) → Type 0) → Type 1
-  Evaluates from to code outcome mode test Left =
-      let before = scalar (sort_ty (sort_in from)) in
-      let after = sort_ty (sort_in to) in
-      let types : List Concrete × Concrete = (map (λ _. before) (operands_of code), scalar after) in
-      ◌≡◌
-        {A = (Frame
-            → Option Concrete
-              × Option Concrete
-              × (Value → Value → Option ((List Concrete × Concrete) × Result)))
-          × (Value → Option Action)
-          × Bool
-          × (ValueOf (sort_in from) → ValueOf (sort_in from) → Type 0)}
-        (λ F. (type_in F from, type_in F to,
-            λ a b. operation (lane_frame F after) [ (0, (before, a)), (1, (before, b)) ] 0 code),
-          gives_in mode, test, Left)
-        (λ _.
-            (some before, some (scalar after), λ a b. some (types, (strict, (types, outcome a b)))),
-          gives, true, λ _ _. Unit {0})
+pub record AllRead (key : Key) (L : Loans) : Type 0 where
+  pub at_path : (path : List Side) → Among key (marks_at path L).readers
 
-  abbrev pub EvaluatesBinary :
-      BinaryOp
-      → (from to : Ty) (test can_fail : Bool)
-      → (ValueOf (sort_in from) → ValueOf (sort_in from) → Partial (ValueOf (sort_in to)))
-      → Type 1
-  EvaluatesBinary op from to test can_fail f =
-      Evaluates from to (Mir.binary op from (copy 0) (copy 1)) (binary_in op (sort_in from))
-        (binary_mode op) test λ x y. cond can_fail (Unit {0}) (f x y).Defined
+pub all_read_below :
+    {key : Key} {L : Loans} (side : Side) → AllRead key L → AllRead key (below side L)
+all_read_below side h = record { at_path = λ path. h.at_path (side ∷ path) }
 
-  -- The operation exists at these types. Each case is one equation.
-  abbrev pub IsLaneOp : LaneOp → Type 1
-  IsLaneOp op =
-      let AreSigned = λ (first second : Ty) (answer : Bool).
-        ◌≡◌ {A = Bool × Bool × Unit {1}}
-          (is_signed (int_in (sort_in first)), is_signed (int_in (sort_in second)), tt)
-          (answer, answer, tt) in
-      let IsOnFloats = λ (ty : Ty) (is_known : Bool).
-        ◌≡◌ {A = Ty × Bool × Unit {1}} (ty, is_known, tt) (Ty.float (format_in ty), true, tt) in
-      elim op [
-        | lanes_unary op ty ↦
-            let s = sort_in ty in
-            Evaluates ty ty (Mir.unary op ty (copy 0)) (λ a _. unary_value op (showing s a))
-              (unary_mode op) true
-              λ x _. cond (unary_can_fail op s) (Unit {0}) (on_one op s x).Defined
-        | lanes_cast how from to ↦
-            let s = sort_in from in
-            Evaluates from to (cast_code how from to (copy 0))
-              (λ a _. convert_value how (sort_ty (sort_in to)) (cast_operand how s (sort_in to) a))
-              strict true
-              λ x _. cond (cast_can_fail how s) (Unit {0}) (converted how s (sort_in to) x).Defined
-        | lanes_binary op ty ↦
-            EvaluatesBinary op ty ty true (binary_can_fail op (sort_in ty))
-              (arithmetic op (sort_in ty))
-        | lanes_shift op ty ↦
-            EvaluatesBinary op ty ty true (binary_can_fail op (sort_in ty))
-              (shifted op (sort_in ty) (sort_in ty))
-        | lanes_fold op ty ↦ EvaluatesBinary op ty ty true false (arithmetic op (sort_in ty))
-        | lanes_compare op ty mask ↦
-            EvaluatesBinary op ty Ty.bool (is_signed (int_in (sort_in mask))) false
-              (comparison op (sort_in ty))
-        | lanes_float_unary op ty ↦ IsOnFloats ty (is_some (on_one_float (format_in ty) op))
-        | lanes_float_binary op ty ↦ IsOnFloats ty (is_some (on_two_floats (format_in ty) op))
-        | lanes_float_fold op ty ↦ IsOnFloats ty (is_some (on_two_floats (format_in ty) op))
-        | lanes_mul_add ty ↦ IsOnFloats ty true
-        | lanes_to_bitmask mask ↦ AreSigned mask mask true
-        | lanes_select mask _ ↦ AreSigned mask mask true
-        | lanes_swizzle ty index ↦ AreSigned ty index false
-        | lanes_shuffle each indices _ ↦
-            ◌≡◌ {A = Bool × Unit {1}} (all (λ index. ltb index (each + each)) indices, tt) (true, tt)
-        | _ ↦ ◌≡◌ {A = Unit {1}} tt tt
+shared_at : (key : Key) (path : List Side) (L : Loans)
+    → record (marks_at path L) { readers = key ∷ (marks_at path L).readers }
+      ≡ marks_at path (shared_with key L)
+shared_at key [] (only _) = refl
+shared_at key [] (node _ _ _ _) = refl
+shared_at key (_ ∷ path) (only readers) = shared_at key path (only readers)
+shared_at key (left ∷ path) (node _ a _ _) = shared_at key path a
+shared_at key (right ∷ path) (node _ _ b _) = shared_at key path b
+shared_at key (behind ∷ path) (node _ _ _ c) = shared_at key path c
+
+pub all_read_shared : (key : Key) (L : Loans) → AllRead key (shared_with key L)
+all_read_shared key L = record {
+  at_path = λ path. subst (λ (m : Marks). Among key m.readers) (shared_at key path L) (inl refl);
+}
+
+-- ---- Keys
+
+pub ends_by_shorter :
+    {α β : Lifetime} (live : List Live) (key : Key) → α ⊑ β → EndsBy live key β → EndsBy live key α
+ends_by_shorter [] key l h = h
+ends_by_shorter (_ ∷ rest) key l (inl h) = inl (h.0, ⊑_trans l h.1)
+ends_by_shorter (_ ∷ rest) key l (inr h) = inr (ends_by_shorter rest key l h)
+
+among_more : {E : Atoms} (keys others : List Key)
+    → ((key : Key) → Among key keys → Among key others)
+    → (α : Lifetime) → IsAmong E keys α
+    → IsAmong E others α
+among_more keys others more α (still_out key m h) = still_out key (more key m) h
+among_more keys others more α (expired a m l) = expired a m l
+
+has_key_among : (keys : List Key) (key : Key) → has_key keys key ≡ true → Among key keys
+has_key_among [] key e = impossible e
+has_key_among (k ∷ rest) key e = elim (one_of (eqb key k) (has_key rest key) e) [
+  | inl h ↦ inl ((eqb-eq-true_iff key k).0 h)
+  | inr h ↦ inr (has_key_among rest key h)
+]
+
+keys_fit_among : (keys others : List Key)
+    → keys_fit keys others ≡ true
+    → (key : Key) → Among key keys
+    → Among key others
+keys_fit_among (k ∷ rest) others e key m =
+    let (first, second) = each_of (has_key others k) (keys_fit rest others) e in
+    elim m [
+      | inl same ↦ subst (λ n. Among n others) (sym same) (has_key_among others k first)
+      | inr later ↦ keys_fit_among rest others second key later
+    ]
+keys_fit_among [] others e key m = absurd m
+
+kept_key : (key k : Key) (keys : List Key)
+    → eqb k key ≡ false
+    → Among k keys
+    → Among k (without_key key keys)
+kept_key key k [] differs m = m
+kept_key key k (j ∷ rest) differs m =
+    let others = without_key key rest in
+    let Goal = λ (b : Bool). Among k (cond b others (j ∷ others)) in
+    elim m [
+      | inl same ↦ subst Goal (sym differs ∙ ap (λ n. eqb n key) same) (inl same)
+      | inr later ↦
+          let h = kept_key key k rest differs later in
+          elim (eqb j key) as Goal [ true ↦ h | false ↦ inr h ]
+    ]
+
+abbrev pub still_live : Key → List Live → List Live
+still_live key [] = []
+still_live key (entry ∷ rest) =
+    cond (eqb entry.0 key) (still_live key rest) (entry ∷ still_live key rest)
+
+abbrev pub now_ended : Key → List Live → List ℕ → List ℕ
+now_ended key [] ended = ended
+now_ended key (entry ∷ rest) ended =
+    cond (eqb entry.0 key) (entry.1 ∷ now_ended key rest ended) (now_ended key rest ended)
+
+abbrev pub end_key : Key → Atoms → Atoms
+end_key key E = record E { live = still_live key E.live; ended = now_ended key E.live E.ended }
+
+stays_ended : (key : Key) (live : List Live) (ended : List ℕ) (a : ℕ)
+    → Among a ended
+    → Among a (now_ended key live ended)
+stays_ended key [] ended a m = m
+stays_ended key (entry ∷ rest) ended a m =
+    let others = now_ended key rest ended in
+    let h = stays_ended key rest ended a m in
+    elim (eqb entry.0 key) as (λ b. Among a (cond b (entry.1 ∷ others) others)) [
+      | true ↦ inr h
+      | false ↦ h
+    ]
+
+abbrev Survives : (key k : Key) → Lifetime → List Live → List ℕ → Type 0
+Survives key k α live ended =
+    (eqb k key ≡ false × EndsBy live k α) ⊎ ((a : ℕ) × Among a ended × α ⊑ [ a ])
+
+survives : (n : ℕ) (k : Key) (α : Lifetime) (live : List Live) (ended : List ℕ)
+    → eqb forever n ≡ false
+    → EndsBy live k α
+    → Survives n k α (still_live n live) (now_ended n live ended)
+survives n k α [] ended real h = inl (ap (λ j. eqb j n) h ∙ real, h)
+survives n k α (entry ∷ rest) ended real h =
+    let live = still_live n rest in
+    let gone = now_ended n rest ended in
+    let later = survives n k α rest ended real in
+    elim (eqb entry.0 n)
+        as (λ b.
+          eqb entry.0 n ≡ b
+          → Survives n k α (cond b live (entry ∷ live)) (cond b (entry.1 ∷ gone) gone)) [
+            | true ↦ λ _. elim h [
+              | inl here ↦ inr (entry.1, inl refl, here.1)
+              | inr there ↦ elim (later there) [ inl x ↦ inl x | inr x ↦ inr (x.0, inr x.1, x.2) ]
+            ]
+            | false ↦ λ e. elim h [
+              | inl here ↦ inl (ap (λ j. eqb j n) here.0 ∙ e, inl here)
+              | inr there ↦ elim (later there) [ inl x ↦ inl (x.0, inr x.1) | inr x ↦ inr x ]
+            ]
+          ]
+      refl
+
+among_after_end : (E : Atoms) (key : Key) (keys : List Key)
+    → eqb forever key ≡ false
+    → (α : Lifetime) → IsAmong E keys α
+    → IsAmong (end_key key E) (without_key key keys) α
+among_after_end E key keys real α (still_out k m h) =
+    elim (survives key k α E.live E.ended real h) [
+      | inl x ↦ still_out k (kept_key key k keys x.0 m) x.1
+      | inr x ↦ expired x.0 x.1 x.2
+    ]
+among_after_end E key keys real α (expired a m l) = expired a (stays_ended key E.live E.ended a m) l
+
+-- ---- Fitting
+
+pub marks_fit_refl : {E : Atoms} {m : Marks} → MarksFit E m E m
+marks_fit_refl = record {
+  writers = λ _ h. h;
+  readers = λ _ h. h;
+  moved = λ h. h;
+  broken = λ h. h;
+  guard = refl;
+  spare = λ _ _ _ h. h;
+}
+
+pub fits_refl : {E : Atoms} {L : Loans} → Fits E L E L
+fits_refl = record { at_path = λ _. marks_fit_refl }
+
+pub fits_trans : {E F G : Atoms} {L K J : Loans} → Fits E L F K → Fits F K G J → Fits E L G J
+fits_trans p q = record {
+  at_path = λ path.
+      let a = p.at_path path in
+      let b = q.at_path path in
+      record {
+        writers = λ α h. b.writers α (a.writers α h);
+        readers = λ α h. b.readers α (a.readers α h);
+        moved = λ h. b.moved (a.moved h);
+        broken = λ h. b.broken (a.broken h);
+        guard = a.guard ∙ b.guard;
+        spare = λ keys σ e h. b.spare keys σ (sym a.guard ∙ e) (a.spare keys σ e h);
+      };
+}
+
+mod _ {E F : Atoms} where
+  pub fits_below :
+      {L K : Loans} (side : Side) → Fits E L F K → Fits E (below side L) F (below side K)
+  fits_below side h = record { at_path = λ path. h.at_path (side ∷ path) }
+
+  pub fits_variant :
+      {L K : Loans} (k : ℕ) → Fits E L F K → Fits E (in_variant k L) F (in_variant k K)
+  fits_variant zero h = fits_below left h
+  fits_variant (suc k) h = fits_variant k (fits_below right h)
+
+  pub fits_unbroken :
+      {L K : Loans} → Fits E L F K → has a_break (marks K) ≡ false → has a_break (marks L) ≡ false
+  fits_unbroken {L} {K} h unbroken =
+      elim (has a_break (marks L)) as (λ b. (b ≡ true → has a_break (marks K) ≡ true) → b ≡ false) [
+        | true ↦ λ broken. absurd (not_both unbroken (broken refl))
+        | false ↦ λ _. refl
+      ]
+        (h.at_path []).broken
+
+  pub fits_unguarded : {L K : Loans} → Fits E L F K → IsUnguarded L → IsUnguarded K
+  fits_unguarded h free = record {
+    at_path =
+        λ path sees. (ap is_some (sym (h.at_path path).guard) ∙ (free.at_path path sees).0, tt);
+  }
+
+pub fits_shared : (E : Atoms) (key : Key) (L : Loans) → Fits E L E (shared_with key L)
+fits_shared E key L = record {
+  at_path = λ path.
+      let m = marks_at path L in
+      subst (MarksFit E m E) (shared_at key path L) (record {
+        writers = λ _ h. h;
+        readers = among_more m.readers (key ∷ m.readers) λ _ h. inr h;
+        moved = λ h. h;
+        broken = λ h. h;
+        guard = refl;
+        spare = λ _ _ _ h. h;
+      });
+}
+
+-- The atoms stay sorted by key, so that every way into a join lists them alike.
+abbrev pub now_live : Live → List Live → List Live
+now_live new [] = [ new ]
+now_live new (entry ∷ rest) =
+    cond (ltb new.0 entry.0) (entry ∷ now_live new rest) (new ∷ entry ∷ rest)
+
+abbrev pub begin_key : Live → Atoms → Atoms
+begin_key new E = record E { live = now_live new E.live }
+
+stays_live : (new : Live) (live : List Live) (key : Key) (α : Lifetime)
+    → EndsBy live key α
+    → EndsBy (now_live new live) key α
+stays_live new [] key α h = inr h
+stays_live new (entry ∷ rest) key α h =
+    elim (ltb new.0 entry.0)
+      as (λ b. EndsBy (cond b (entry ∷ now_live new rest) (new ∷ entry ∷ rest)) key α) [
+        | true ↦ elim h [ inl here ↦ inl here | inr there ↦ inr (stays_live new rest key α there) ]
+        | false ↦ inr h
       ]
 
-  abbrev pub Produces : {A : Type 0} → (Value → A) → (s : Sort) → A → ValueOf s → Type 0
-  Produces wrapped s found x = (r : Value) × (found ≡ wrapped r) × IsTyped s r × (scalar_of s r ≡ x)
+or_later : (a : Bool) {b : Bool} → b ≡ true → (a || b) ≡ true
+or_later true _ = refl
+or_later false e = e
 
-  pub outcome_typed :
-      (F : Frame) (before : Concrete) (to : Sort) (code : Rvalue) (a b : Value)
-      (outcome : Option Value) (it : Partial (ValueOf to))
-      → let types : List Concrete × Concrete =
-          (map (λ _. before) (operands_of code), scalar (sort_ty to)) in
-        operation (lane_frame F (sort_ty to)) [ (0, (before, a)), (1, (before, b)) ] 0 code
-          ≡ some (types, (strict, (types, outcome)))
-        → HasLayout (scalar (sort_ty to))
-        → HasType before a
-        → HasType before b
-        → Gives to outcome it
-        → it.Defined
-        → Produces some to outcome it.result
-  outcome_typed F before to code a b _ it evaluates laid first second gives defined =
-      let (r, is_r, stands) = gives defined in
-      let types : List Concrete × Concrete =
-        (map (λ _. before) (operands_of code), scalar (sort_ty to)) in
-      let l : Locals = elim [ zero ↦ some a | suc _ ↦ some b ] in
-      let knows =
-        knows_more {l = l} 0 (before, a) refl first
-          (knows_more {l = l} 1 (before, b) refl second (knows_nothing l)) in
-      let right =
-        operation_right (lane_frame F (sort_ty to)) {mode = strict} {types = types.0} {c = types.1}
-          {v = r} l (lane_started F laid) knows 0 code
-          (evaluates ∙ λ j. some (types, (strict, (types, is_r j)))) in
-      (r, is_r, right.1.typed 0, decodes to r it.result (right.1.typed 0) stands)
+or_mono : (a : Bool) {b c : Bool} → (b ≡ true → c ≡ true) → (a || b) ≡ true → (a || c) ≡ true
+or_mono true _ e = e
+or_mono false f e = f e
 
-  pub binary_stands : {a b : Value} (op : BinaryOp) (s : Sort) (x y : ValueOf s)
-      → IsScalar s a x
-      → IsScalar s b y
-      → binary_value op a b ≡ binary_in op s a b
-  binary_stands {a} {b} op s x y p q =
-      (λ j. binary_value op (is_showing s a x p.stands j) (is_showing s b y q.stands j))
-      ∙ binary_shown op s a b
+abbrev with_piece : (most : ℕ) → List Key → Live → Token → Token
+with_piece most keys entry σ =
+    cond (has_key keys entry.0) (with_atom entry.1 (piece_of most entire) σ) σ
 
-  pub all_ones : (t : IntTy) (holds : Bool)
-      → is_signed t ≡ true
-      → Produces gives
-          (integers t)
-          (bind (gives (Value.bool holds)) (as_all_ones (Ty.int t)))
-          (cond holds (negsuc 0) (pos 0))
-  all_ones t holds signed =
-      let wanted : ℤ = cond holds (negsuc 0) (pos 0) in
-      let it = by_type t holds signed in
-      let typed = int_typed t wanted it.1 in
-      (Value.int t wanted, λ j. gives (Value.int t (it.0 j)), typed,
-        decodes (integers t) _ wanted typed refl)
-    where
-      by_type : (t : IntTy) (holds : Bool)
-          → is_signed t ≡ true
-          → (from_bits t (cond holds (2 ^ width t - 1) 0) ≡ cond holds (negsuc 0) (pos 0))
-            × (fits t (cond holds (negsuc 0) (pos 0)) ≡ true)
-      by_type Mir.u8 _ signed = absurd (cc only signed)
-      by_type Mir.u16 _ signed = absurd (cc only signed)
-      by_type Mir.u32 _ signed = absurd (cc only signed)
-      by_type Mir.u64 _ signed = absurd (cc only signed)
-      by_type Mir.u128 _ signed = absurd (cc only signed)
-      by_type _ true _ = (refl, refl)
-      by_type _ false _ = (refl, refl)
+stays_among_live : (new : Live) (live : List Live) (key : Key)
+    → is_live_key key live ≡ true
+    → is_live_key key (now_live new live) ≡ true
+stays_among_live new [] key e = impossible e
+stays_among_live new (entry ∷ rest) key e =
+    elim (ltb new.0 entry.0)
+      as (λ b. is_live_key key (cond b (entry ∷ now_live new rest) (new ∷ entry ∷ rest)) ≡ true) [
+        | true ↦ or_mono (eqb key entry.0) (stays_among_live new rest key) e
+        | false ↦ or_later (eqb key new.0) e
+      ]
 
-  -- ---- Lists of lanes
+spare_after_begin : (E : Atoms) (new : Live) (keys : List Key) (σ : Token)
+    → is_live_key new.0 E.live ≡ false
+    → IsSpare E keys σ
+    → IsSpare (begin_key new E) keys σ
+spare_after_begin E new keys σ _ (stale_spare a m h) = stale_spare a m h
+spare_after_begin E new keys σ is_new (current_spare all_live e) =
+    current_spare (λ key h. stays_among_live new E.live key (all_live key h))
+      (e ∙ unchanged_spare E.live)
+  where
+    not_held : has_key keys new.0 ≡ false
+    not_held =
+        elim (has_key keys new.0)
+            as (λ b. (b ≡ true → is_live_key new.0 E.live ≡ true) → b ≡ false) [
+              | true ↦ λ h. sym (h refl) ∙ is_new
+              | false ↦ λ _. refl
+            ]
+          (all_live new.0)
 
-  abbrev pub AreScalars : Sort → List Value → Type 0
-  AreScalars s all = (i : ℕ) → i < length all → IsScalar s (item all i) (scalar_of s (item all i))
+    in_front : (live : List Live)
+        → spare_of E.most_guards keys live E.token
+          ≡ spare_of E.most_guards keys (new ∷ live) E.token
+    in_front live =
+        let τ = spare_of E.most_guards keys live E.token in
+        ap (λ b. cond b (with_atom new.1 (piece_of E.most_guards entire) τ) τ) (sym not_held)
 
-  pub joined_scalars : (s : Sort) (first second : List Value)
-      → AreScalars s first
-      → AreScalars s second
-      → AreScalars s (first ++ second)
-  joined_scalars _ [] _ _ others i below = others i below
-  joined_scalars _ (_ ∷ _) _ each _ zero _ = each 0 omega
-  joined_scalars s (_ ∷ rest) second each others (suc i) below =
-      joined_scalars s rest second (λ k inside. each (suc k) (omega only inside)) others i
-        (omega only below)
+    unchanged_spare : (live : List Live)
+        → spare_of E.most_guards keys live E.token
+          ≡ spare_of E.most_guards keys (now_live new live) E.token
+    unchanged_spare [] = in_front []
+    unchanged_spare (entry ∷ rest) =
+        elim (ltb new.0 entry.0)
+          as (λ b.
+            spare_of E.most_guards keys (entry ∷ rest) E.token
+            ≡ spare_of E.most_guards keys (cond b (entry ∷ now_live new rest) (new ∷ entry ∷ rest))
+                E.token) [
+                  | true ↦ ap (with_piece E.most_guards keys entry) (unchanged_spare rest)
+                  | false ↦ in_front (entry ∷ rest)
+                ]
 
-  pub lanes_give : (s : Sort) (wanted : List (ValueOf s)) (action : ℕ → Option Action)
-      → let count = length wanted in
-        ((i : ℕ) → i < count → Produces gives s (action i) (lane_at s wanted i))
-        → (lanes : ℕ → Value) × (for_lanes count action ≡ map gives (listed count lanes))
-          × ((i : ℕ) → i < count → IsTyped s (lanes i))
-          × (map (scalar_of s) (listed count lanes) ≡ wanted)
-  lanes_give _ [] _ _ = (λ _. Value.unit, refl, λ _ below. absurd (omega only below), refl)
-  lanes_give s (_ ∷ wanted) action each =
-      let first = each 0 omega in
-      let rest =
-        lanes_give s wanted (λ i. action (suc i)) λ i below. each (suc i) (omega only below) in
-      (elim [ zero ↦ first.0 | suc i ↦ rest.0 i ], λ j. first.1 j ∷ rest.1 j,
-        elim [ zero ↦ λ _. first.2 | suc i ↦ λ below. rest.2 i (omega only below) ],
-        λ j. first.3 j ∷ rest.3 j)
+pub fits_begin : (E : Atoms) (new : Live)
+    → is_live_key new.0 E.live ≡ false
+    → (L : Loans) → Fits E L (begin_key new E) L
+fits_begin E new is_new L = record {
+  at_path = λ path. record {
+    writers = more _;
+    readers = more _;
+    moved = λ h. h;
+    broken = λ h. h;
+    guard = refl;
+    spare = λ keys σ _. spare_after_begin E new keys σ is_new;
+  };
+}
+  where
+    more : (keys : List Key) (α : Lifetime) → IsAmong E keys α → IsAmong (begin_key new E) keys α
+    more keys α (still_out key m h) = still_out key m (stays_live new E.live key α h)
+    more keys α (expired a m l) = expired a m l
 
-  pub top_bits : (t : IntTy) (test : Value → Option Bool)
-      → is_signed t ≡ true
-      → ((x : ℤ) → test (Value.int t x) ≡ top_bit (Value.int t x))
-      → (all : List Value) → AreScalars (integers t) all
-      → traverse test all ≡ some (signs_of (map (scalar_of (integers t)) all))
-  top_bits _ _ _ _ [] _ = refl
-  top_bits t test signed tests (v ∷ rest) each =
-      let x = scalar_of (integers t) v in
-      let it = each 0 omega in
-      let first = ap test (sym it.stands) ∙ tests x ∙ ap some (is_sign t x signed it.in_range) in
-      let others = top_bits t test signed tests rest λ i below. each (suc i) (omega only below) in
-      λ j. bind (first j) λ b. bind (others j) λ later. some (b ∷ later)
+pub fits_marks :
+    {E : Atoms} (L : Loans) (m : Marks) → MarksFit E (marks L) E m → Fits E L E (with_marks m L)
+fits_marks {E} L m h = record { at_path = each }
+  where
+    each : (path : List Side) → MarksFit E (marks_at path L) E (marks_at path (with_marks m L))
+    each [] = h
+    each (left ∷ _) = marks_fit_refl
+    each (right ∷ _) = marks_fit_refl
+    each (behind ∷ _) = marks_fit_refl
 
-  pub folded : (op : BinaryOp) (s : Sort) (f : ValueOf s → ValueOf s → ValueOf s)
-      → ((a b : Value) (x y : ValueOf s)
-          → IsScalar s a x
-          → IsScalar s b y
-          → Produces some s (binary_value op a b) (f x y))
-      → (all : List Value) → AreScalars s all
-      → (start : Value) (x : ValueOf s) → IsScalar s start x
-      → Produces some s (fold_from op start all) (foldl f x (map (scalar_of s) all))
-  folded _ s _ _ [] _ start x it = (start, refl, it.typed, decodes s start x it.typed it.stands)
-  folded op s f step (v ∷ rest) each start x it =
-      let next = step start v x _ it (each 0 omega) in
-      let total =
-        folded op s f step rest (λ i below. each (suc i) (omega only below)) next.0 _
-          (subst (IsScalar s next.0) next.3 (is_scalar s next.0 it.sort next.2)) in
-      (total.0, bind_as (λ w. fold_from op w rest) next.1 ∙ total.1, total.2, total.3)
+abbrev marks_after : Key → Marks → Marks
+marks_after key m = record m {
+  writers = without_key key m.writers;
+  readers = without_key key m.readers;
+}
 
-  pub entry_typed : (s : Sort) (all : List Value) (i : ℕ) (other : Value)
-      → AreScalars s all
-      → IsTyped s other
-      → IsTyped s (get_or all i other)
-  entry_typed _ [] _ _ _ typed = typed
-  entry_typed _ (_ ∷ _) zero _ each _ = (each 0 omega).typed
-  entry_typed s (_ ∷ rest) (suc i) other each typed =
-      entry_typed s rest i other (λ k below. each (suc k) (omega only below)) typed
+after_end_at : (key : Key) (path : List Side) (L : Loans)
+    → marks_after key (marks_at path L) ≡ marks_at path (after_end key L)
+after_end_at key [] (only _) = refl
+after_end_at key [] (node _ _ _ _) = refl
+after_end_at key (_ ∷ path) (only readers) = after_end_at key path (only readers)
+after_end_at key (left ∷ path) (node _ a _ _) = after_end_at key path a
+after_end_at key (right ∷ path) (node _ _ b _) = after_end_at key path b
+after_end_at key (behind ∷ path) (node _ _ _ c) = after_end_at key path c
+
+-- A guard that has no piece of the key's atom stays as it is.
+spare_survives : (most : ℕ) (ending : Key) (keys : List Key) (live : List Live) (τ : Token)
+    → has_key keys ending ≡ false
+    → (spare_of most keys live τ ≡ spare_of most keys (still_live ending live) τ)
+      × ((key : Key)
+          → has_key keys key ≡ true
+          → is_live_key key live ≡ true
+          → is_live_key key (still_live ending live) ≡ true)
+spare_survives most ending keys [] τ _ = (refl, λ _ _ e. e)
+spare_survives most ending keys (entry ∷ rest) τ not_held =
+    let (same_spare, still) = spare_survives most ending keys rest τ not_held in
+    let σ = spare_of most keys rest τ in
+    elim (eqb entry.0 ending)
+        as (λ b.
+          let live = cond b (still_live ending rest) (entry ∷ still_live ending rest) in
+          eqb entry.0 ending ≡ b
+          → (spare_of most keys (entry ∷ rest) τ ≡ spare_of most keys live τ)
+            × ((key : Key)
+                → has_key keys key ≡ true
+                → is_live_key key (entry ∷ rest) ≡ true
+                → is_live_key key live ≡ true)) [
+                  | true ↦ λ e.
+                      let absent =
+                        ap (has_key keys) ((eqb-eq-true_iff entry.0 ending).0 e) ∙ not_held in
+                      (ap (λ b. cond b (with_atom entry.1 (piece_of most entire) σ) σ) absent
+                          ∙ same_spare,
+                        λ key held found.
+                          elim (one_of (eqb key entry.0) (is_live_key key rest) found) [
+                            | inl this ↦ impossible (
+                                sym absent
+                                ∙ ap (has_key keys) (sym ((eqb-eq-true_iff key entry.0).0 this))
+                                ∙ held)
+                            | inr further ↦ still key held further
+                          ])
+                  | false ↦ λ _. (ap (with_piece most keys entry) same_spare,
+                      λ key held. or_mono (eqb key entry.0) (still key held))
+                ]
+      refl
+
+spare_expires :
+    (most : ℕ) (ending : Key) (keys : List Key) (live : List Live) (ended : List ℕ) (τ : Token)
+    → has_key keys ending ≡ true
+    → is_live_key ending live ≡ true
+    → (a : ℕ) × Among a (now_ended ending live ended) × (spare_of most keys live τ).lifetime ⊑ [ a ]
+spare_expires most ending keys [] ended τ _ found = impossible found
+spare_expires most ending keys (entry ∷ rest) ended τ held found =
+    let σ = spare_of most keys rest τ in
+    let gone = now_ended ending rest ended in
+    let Lasts = λ (a : ℕ) (b : Bool).
+      (cond b (with_atom entry.1 (piece_of most entire) σ) σ).lifetime ⊑ [ a ] in
+    let IsGone = λ (a : ℕ) (b : Bool). Among a (cond b (entry.1 ∷ gone) gone) in
+    elim (one_of (eqb ending entry.0) (is_live_key ending rest) found) [
+      | inl this ↦
+          let e = (eqb-eq-true_iff ending entry.0).0 this in
+          (entry.1,
+            subst (IsGone entry.1) (sym ((eqb-eq-true_iff entry.0 ending).1 (sym e))) (inl refl),
+            subst (Lasts entry.1) (sym held ∙ ap (has_key keys) e) (⊑_child ⊑_static))
+      | inr further ↦
+          let (a, m, h) = spare_expires most ending keys rest ended τ held further in
+          (a, elim (eqb entry.0 ending) as (IsGone a) [ true ↦ inr m | false ↦ m ],
+            elim (has_key keys entry.0) as (Lasts a) [ true ↦ ⊑_trans ⊑_parent h | false ↦ h ])
+    ]
+
+spare_after_end : (E : Atoms) (key : Key) (keys : List Key) (σ : Token)
+    → IsSpare E keys σ
+    → IsSpare (end_key key E) keys σ
+spare_after_end E key keys σ (stale_spare a m h) =
+    stale_spare a (stays_ended key E.live E.ended a m) h
+spare_after_end E key keys σ (current_spare all_live e) =
+    elim (has_key keys key) as (λ b. has_key keys key ≡ b → IsSpare (end_key key E) keys σ) [
+      | true ↦ λ held.
+          let (a, m, h) =
+            spare_expires E.most_guards key keys E.live E.ended E.token held (all_live key held) in
+          stale_spare a m (subst (λ (τ : Token). τ.lifetime ⊑ [ a ]) (sym e) h)
+      | false ↦ λ not_held.
+          let (same_spare, still) = spare_survives E.most_guards key keys E.live E.token not_held in
+          current_spare (λ other held. still other held (all_live other held)) (e ∙ same_spare)
+    ]
+      refl
+
+pub fits_end : (E : Atoms) (key : Key) (L : Loans)
+    → eqb forever key ≡ false
+    → Fits E L (end_key key E) (after_end key L)
+fits_end E key L real = record {
+  at_path = λ path.
+      let m = marks_at path L in
+      subst (MarksFit E m (end_key key E)) (after_end_at key path L) (record {
+        writers = among_after_end E key m.writers real;
+        readers = among_after_end E key m.readers real;
+        moved = λ h. h;
+        broken = λ h. h;
+        guard = refl;
+        spare = λ keys σ _. spare_after_end E key keys σ;
+      });
+}
+
+pub implied : (a b : Bool) → cond a b true ≡ true → a ≡ true → b ≡ true
+implied a b e h = ap (λ c. cond c b true) (sym h) ∙ e
+
+marks_computed :
+    (E : Atoms) (m n : Marks) → marks_fit m n ≡ true → m.exact ≡ n.exact → MarksFit E m E n
+marks_computed E m n e same =
+    let writers = keys_fit m.writers n.writers in
+    let readers = keys_fit m.readers n.readers in
+    let moved = cond m.may_be_moved (has a_move n) true in
+    let broken = cond m.may_be_broken n.may_be_broken true in
+    let (keys, flags) = each_of (writers && readers) (moved && broken) e in
+    record {
+      writers =
+          among_more _ _ (keys_fit_among m.writers n.writers (each_of writers readers keys).0);
+      readers =
+          among_more _ _ (keys_fit_among m.readers n.readers (each_of writers readers keys).1);
+      moved = λ h. elim (one_of m.may_be_moved m.exact.is_empty h) [
+        | inl maybe ↦ implied m.may_be_moved (has a_move n) (each_of moved broken flags).0 maybe
+        | inr surely ↦ elim n.may_be_moved as (λ b. (b || n.exact.is_empty) ≡ true) [
+          | true ↦ refl
+          | false ↦ ap (λ (x : Exact). x.is_empty) (sym same) ∙ surely
+        ]
+      ];
+      broken = implied m.may_be_broken n.may_be_broken (each_of moved broken flags).1;
+      guard = λ i. (same i).guard;
+      spare = λ _ _ _ h. h;
+    }
+
+node_fits : (L : Loans) (n : Marks) (a b c : Loans)
+    → loans_fit L (node n a b c) ≡ true
+    → (marks_fit (marks L) n ≡ true)
+      × ((side : Side) → loans_fit (below side L) (below side (node n a b c)) ≡ true)
+node_fits L n a b c e =
+    let here = marks_fit (marks L) n in
+    let first = loans_fit (below left L) a in
+    let second = loans_fit (below right L) b in
+    let third = loans_fit (below behind L) c in
+    let (x, y) = each_of (here && first) (second && third) e in
+    ((each_of here first x).0,
+      elim [
+        | left ↦ (each_of here first x).1
+        | right ↦ (each_of second third y).0
+        | behind ↦ (each_of second third y).1
+      ])
+
+not_exact : (is_empty : Bool) (guard : Option (List Key))
+    → not (is_empty || is_some guard) ≡ true
+    → ◌≡◌ {A = Exact} (record { is_empty = is_empty; guard = guard }) (marks clean).exact
+not_exact false none _ = refl
+not_exact false (some _) e = impossible e
+not_exact true _ e = impossible e
+
+only_parts : (others : List Key) (m : Marks) (a b c : Loans)
+    → has_only others (node m a b c) ≡ true
+    → ((marks_fit m (marks (only others)) ≡ true)
+        × (not (m.exact.is_empty || is_some m.exact.guard) ≡ true))
+      × ((side : Side) → has_only others (below side (node m a b c)) ≡ true)
+only_parts others m a b c e =
+    let fit = marks_fit m (marks (only others)) in
+    let plain = not (m.exact.is_empty || is_some m.exact.guard) in
+    let (x, y) =
+      each_of ((fit && plain) && has_only others a) (has_only others b && has_only others c) e in
+    let (here, in_a) = each_of (fit && plain) (has_only others a) x in
+    let (in_b, in_c) = each_of (has_only others b) (has_only others c) y in
+    (each_of fit plain here, elim [ left ↦ in_a | right ↦ in_b | behind ↦ in_c ])
+
+has_only_at : (others : List Key) (path : List Side) (L : Loans)
+    → has_only others L ≡ true
+    → (marks_fit (marks_at path L) (marks_at path (only others)) ≡ true)
+      × ((marks_at path L).exact ≡ (marks_at path (only others)).exact)
+has_only_at others [] (only readers) e = (ap (λ b. b && true) e, refl)
+has_only_at others (_ ∷ path) (only readers) e = has_only_at others path (only readers) e
+has_only_at others [] (node m a b c) e =
+    let here = (only_parts others m a b c e).0 in
+    (here.0, not_exact m.exact.is_empty m.exact.guard here.1)
+has_only_at others (side ∷ path) (node m a b c) e =
+    has_only_at others path (below side (node m a b c)) ((only_parts others m a b c e).1 side)
+
+loans_fit_at : (path : List Side) (L K : Loans)
+    → loans_fit L K ≡ true
+    → (marks_fit (marks_at path L) (marks_at path K) ≡ true)
+      × ((marks_at path L).exact ≡ (marks_at path (with_exact L K)).exact)
+loans_fit_at [] L (node n a b c) e = ((node_fits L n a b c e).0, refl)
+loans_fit_at (left ∷ path) L (node n a b c) e =
+    loans_fit_at path (below left L) a ((node_fits L n a b c e).1 left)
+loans_fit_at (right ∷ path) L (node n a b c) e =
+    loans_fit_at path (below right L) b ((node_fits L n a b c e).1 right)
+loans_fit_at (behind ∷ path) L (node n a b c) e =
+    loans_fit_at path (below behind L) c ((node_fits L n a b c e).1 behind)
+loans_fit_at path L (only others) e = has_only_at others path L e
+
+no_exact_marks : (m : Marks) → Lacks [ a_move, a_guard ] m → m.exact ≡ (marks clean).exact
+no_exact_marks m h =
+    let full = (neither m.may_be_moved m.exact.is_empty h.0).1 in
+    not_exact m.exact.is_empty m.exact.guard λ i. not (full i || h.1.0 i)
+
+pub sees_all : (path : List Side) → Sees true path
+sees_all [] = tt
+sees_all (left ∷ path) = sees_all path
+sees_all (right ∷ path) = sees_all path
+sees_all (behind ∷ path) = (refl, sees_all path)
+
+-- The same with no exact marks, as among an array's elements.
+abbrev pub fits_plainly : Loans → Loans → Bool
+fits_plainly L K =
+    loans_fit L K && not (any_of true [ a_move, a_guard ] L || any_of true [ a_move, a_guard ] K)
+
+pub plain_fit : (E : Atoms) (L K : Loans) → fits_plainly L K ≡ true → Fits E L E K
+plain_fit E L K e =
+    let in_first = any_of true [ a_move, a_guard ] L in
+    let in_second = any_of true [ a_move, a_guard ] K in
+    let (fit, plain) = each_of (loans_fit L K) (not (in_first || in_second)) e in
+    let both = neither in_first in_second (
+      elim (in_first || in_second) as (λ b. not b ≡ true → b ≡ false) [
+        | true ↦ sym
+        | false ↦ λ _. refl
+      ]
+        plain) in
+    let exact_at = λ (J : Loans) (h : any_of true [ a_move, a_guard ] J ≡ false) (path : List Side).
+      no_exact_marks (marks_at path J)
+        (lacks_all true [ a_move, a_guard ] J h path (sees_all path)) in
+    record {
+      at_path = λ path.
+          marks_computed E _ _ (loans_fit_at path L K fit).0
+            (exact_at L both.0 path ∙ sym (exact_at K both.1 path));
+    }
+
+abbrev pub FitsByComputing : Loans → Loans → Type 0
+FitsByComputing L K = ◌≡◌ {A = Bool × Loans} (loans_fit L K, with_exact L K) (true, K)
+
+pub fits_computed : (E : Atoms) (L K : Loans) → FitsByComputing L K → Fits E L E K
+fits_computed E L K e = record {
+  at_path = λ path.
+      let (fit, same) = loans_fit_at path L K λ i. (e i).0 in
+      marks_computed E _ _ fit (same ∙ λ i. (marks_at path (e i).1).exact);
+}
+
+pub in_with_variant : (k : ℕ) (part L : Loans) → part ≡ in_variant k (with_variant k part L)
+in_with_variant zero part L = refl
+in_with_variant (suc k) part L = in_with_variant k part (below right L)
+
+pub marks_with_variant : (k : ℕ) (part L : Loans) → marks L ≡ marks (with_variant k part L)
+marks_with_variant zero part L = refl
+marks_with_variant (suc k) part L = refl

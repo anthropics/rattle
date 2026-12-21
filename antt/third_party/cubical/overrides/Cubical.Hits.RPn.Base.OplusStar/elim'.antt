@@ -1,45 +1,74 @@
 -- Modified by Anthropic, 2026-12-13
 
-from cubical.Agda.Builtin.Bool use Bool, true, false
-from cubical.Cubical.Data.Bool.Base use ◌⊕◌
-from cubical.Cubical.Foundations.Prelude use IsProp, subst
-from cubical.Cubical.Foundations.Equiv.Base use id_equiv
-from cubical.Cubical.Foundations.Univalence use equiv_J
-from cubical.Cubical.Core.Everything use PathP, ◌≡◌
+from cubical.Agda.Builtin.Nat use Nat, suc, zero
+from cubical.Agda.Builtin.Bool use Bool
 from cubical.Agda.Builtin.Cubical.Equiv use ◌≃◌
-from cubical.Cubical.Foundations.Structure use Typ
-from cubical.Cubical.Hits.PropositionalTruncation.Base use ∥◌∥₁
-use cubical.Cubical.Hits.PropositionalTruncation.Properties as PropTruncProperties
-from cubical.Cubical.Hits.RPn.Base use TwoEltType₀
+from cubical.Cubical.Data.NatMinusOne.Base use ℕ₋₁
+from cubical.Cubical.Data.Empty.Base use ⊥
+from cubical.Cubical.Foundations.Prelude use IsProp→PathP
+from cubical.Cubical.Foundations.Structure use str, Typ
+from cubical.Cubical.Foundations.Equiv.Base use id_equiv
+from cubical.Cubical.Foundations.Univalence use ua
+from cubical.Cubical.Functions.Bundle use Total, pr
+from cubical.Cubical.Hits.PropositionalTruncation.Base use ∣◌∣₁, ∥◌∥₁, squash₁
+use cubical.Cubical.Hits.Pushout.Base as PushoutBase
+from cubical.Cubical.Hits.Pushout.Base use Pushout, push
+from cubical.Cubical.Core.Everything use PathP
+use cubical.Cubical.Hits.RPn.Base.OplusStar
 
--- Agda feeds r : P Bool _⊕_ to equiv_J as the base case at type P Bool (R₂ Bool (id_equiv Bool)):
--- there R₂ Bool (id_equiv Bool) unfolds to _⊕_ on the nose (J along sym (Pointed-sip …) followed by
--- transports that vanish on the closed type Bool). Here the J runs along rev of that path, whose
--- first component is a formal composite of types, and the coercions through it stay. On closed
--- booleans R₂ Bool (id_equiv Bool) still computes to _⊕_'s table (canonicity), so the two functions
--- are equal by cases, and r is moved along that equation by subst before equiv_J; the rest is Agda's.
-abbrev elim'-table {ℓ'} :
+-- Agda defines RP and cov⁻¹ together, by recursion on ℕ₋₁ through each other (RP (ℕ→ℕ₋₁ n) is the
+-- pushout of cov⁻¹ (-1+ n)'s total space; cov⁻¹ (ℕ→ℕ₋₁ n) eliminates that pushout, calling
+-- cov⁻¹ (-1+ n)), with cov⁻¹'s push clause's where-bound ∣p∣ in the same cycle. cov⁻¹'s signature
+-- mentions RP, which an antt mutual block refuses, so the pair is ONE structural function RP-cov on
+-- the record's field, into (X : Type 0) × (X → TwoEltType₀), and RP n / cov⁻¹ n are its projections at
+-- n.n: RP record { n = suc n } unfolds to the very Pushout {A = Total … (cov⁻¹ record { n = n })} … the
+-- rest of the module is stated against, cov⁻¹ record { n = suc n } (inl x) to cov⁻¹ record { n = n } x,
+-- (inr _) to Bool*, and the push case is Agda's (its pair (λ z. y ⊕* z , isEquivʳ … y) written as
+-- OplusStar.equivʳ … y, which unfolds to it). RP-∣p∣ is Agda's ∣p∣ abstracted over the 2-element type
+-- cov⁻¹ (-1+ n) x, so that it can be stated before RP exists; ∣p∣ itself (see ∣p∣) is RP-∣p∣ at it.
+-- One consequence of the tupling is not repaired here: inside RP-cov (suc n) the earlier stage is the
+-- eliminator's induction hypothesis, while the rest of the module names it cov⁻¹ record { n = n }; the
+-- two agree by one unfolding, but where they meet under OplusStar.equivʳ/ua (cov⁻¹≃E's push case against
+-- FlatteningLemma.E) antt's conversion compares the spines optimistically, refuses glued-against-neutral,
+-- and falls back to comparing the whole OplusStar.equivʳ application fully unfolded, which does not finish
+-- inside the step limit — so cov⁻¹≃E (hence TotalCov≃Sn's 'i') stays in the residue although the
+-- equality holds: a matter of antt's conversion strategy, recorded in the port's worklist, not of RP.
+abbrev RP-∣p∣ :
     (X : TwoEltType₀)
-    → (P : (A : Type 0) → (A → A → Bool) → Type ℓ')
-    → (propP : (A : Type 0) → (-⊕'- : A → A → Bool) → IsProp {ℓ'} (P A -⊕'-)) → (r : P Bool ◌⊕◌)
-    → (y : Bool) → (z : Bool)
-    → ◌≡◌ {0} {A = Bool} (◌⊕◌ y z) (R₂ {ℓ'} X P propP r Bool (id_equiv {0} Bool) y z)
-elim'-table X P propP r true true = λ i. false
-elim'-table X P propP r true false = λ i. true
-elim'-table X P propP r false true = λ i. true
-elim'-table X P propP r false false = λ i. false
+    → (y : Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X)
+    → PathP {0}
+        (λ i. ∥◌∥₁ {0} (
+          ◌≃◌ {0, 0}
+            (ua {0} {A = Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X} {B = Bool}
+              (OplusStar.equivʳ X y)
+              i)
+            Bool))
+        (str {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X)
+        (∣◌∣₁ (id_equiv {0} Bool))
+RP-∣p∣ X y =
+    IsProp→PathP {0}
+      {B = λ i. ∥◌∥₁ {0} (
+        ◌≃◌ {0, 0}
+          (ua {0} {A = Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X} {B = Bool}
+            (OplusStar.equivʳ X y) i)
+          Bool)}
+      (λ i. squash₁) (str {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X) (∣◌∣₁ (id_equiv {0} Bool))
 
-abbrev pub elim' {ℓ'} :
-    (X : TwoEltType₀)
-    → (P : (A : Type 0) → (A → A → Bool) → Type ℓ')
-    → (propP : (A : Type 0) → (-⊕'- : A → A → Bool) → IsProp {ℓ'} (P A -⊕'-)) → (x : P Bool ◌⊕◌)
-    → P (Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X) (◌⊕*◌ X)
-elim' X P propP r =
-    PropTruncProperties.elim' {0, ℓ'} {A = ◌≃◌ {0, 0} X.0 Bool}
-      (λ ∣e∣. P (Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X) (R₁ {ℓ'} X P propP r ∣e∣))
-      (λ x. propP (Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) X) (R₁ {ℓ'} X P propP r x))
-      (equiv_J {0, ℓ'} {A = X.0} {B = Bool} (λ A e'. P A (R₂ {ℓ'} X P propP r A e'))
-        (subst {0, ℓ'} {A = Bool → Bool → Bool} {x = ◌⊕◌}
-          {y = R₂ {ℓ'} X P propP r Bool (id_equiv {0} Bool)} (λ o. P Bool o)
-          (λ i y z. elim'-table {ℓ'} X P propP r y z i) r))
-      X.1
+abbrev RP-cov : (n : Nat) → (X : Type 0) × (X → TwoEltType₀)
+RP-cov zero = (⊥, λ x. Bool*)
+RP-cov (suc n) = (
+  Pushout {0, 0, 0} {A = Total {0, 0, 0} {B = (RP-cov n).0} Bool (RP-cov n).1} {B = (RP-cov n).0}
+      {C = Unit {0}} (pr {0, 0, 0} {B = (RP-cov n).0} Bool (RP-cov n).1) (λ x. tt),
+  elim [
+    | PushoutBase.inl x ↦ (RP-cov n).1 x
+    | PushoutBase.inr x ↦ Bool*
+    | push (x, y) i ↦ (
+      ua {0} {A = Typ {0, 0} (λ Y. ∥◌∥₁ {0} (◌≃◌ {0, 0} Y Bool)) ((RP-cov n).1 x)} {B = Bool}
+          (OplusStar.equivʳ ((RP-cov n).1 x) y) i,
+      RP-∣p∣ ((RP-cov n).1 x) y i,
+    )
+  ],
+)
+
+abbrev pub RP : (x : ℕ₋₁) → Type 0
+RP n = (RP-cov n.n).0

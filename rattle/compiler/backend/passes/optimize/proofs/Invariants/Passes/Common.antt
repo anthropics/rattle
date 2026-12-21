@@ -2,20 +2,46 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Common {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Control {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Shapes
+pub mod Points
+pub mod Lent
+pub mod Blocks
+from Prim.Native.Nat use ◌-◌
+from Rattle.mir.specs.Bodies use body_of
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from native.List use drop
-from std.List use ◌++◌
-from std.Path use ◌≡◌
+from Rattle.mir_optimizer.specs.Control.Points use HasTest, IsTested, Knows, at_start
+from Rattle.mir_optimizer.specs.Control.Progress use Emits, state
+from Rattle.mir_optimizer.specs.Control.Scoped use CopiesSome
+from Rattle.mir_optimizer.specs.Control.Ways use CanTest, CanWrite, Charts
+from std.Bool use true
 
-abbrev pub passes-common-extend : (generics : _) → goal.passes-common-extend-given {0} generics
-passes-common-extend generics = record {
-  items = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.items-end → at ≤ now.items-end)
-        now.index
-        λ items-at.
-          (now.table.old ++ drop items-at now.more.now)
-          ≡ (now.args.table.old ++ drop now.args.start now.more.now);
+abbrev pub passes-control-impl-Control-b-body : goal.passes-control-impl-Control-b-body-given {0}
+passes-control-impl-Control-b-body = record {
+  statements = λ now. record {
+    emits :
+        Emits (state now.args.self.old now.args.out.old) (state now.self.old now.out.old)
+          now.around.storages (at_start now.around (body_of now.args.at.body))
+          (at_start now.around (body_of now.at.body)) true;
+    scoped :
+        CopiesSome now.args.self.old now.self.old now.args.out.old now.out.old
+          (body_of now.args.at.body) (body_of now.at.body);
+    ways : Charts now.self.old (CanWrite now.around now.at now.fall);
+  };
+}
+
+abbrev pub passes-control-impl-Control-b-test : goal.passes-control-impl-Control-b-test-given {0}
+passes-control-impl-Control-b-test = record {
+  assignments = λ now. record {
+    emits :
+        Emits (state now.args.self.old now.args.out.old) (state now.self.old now.out.old)
+          now.around.storages (at_start now.around (body_of now.args.at.body))
+          (at_start now.around (body_of now.at.body)) true;
+    scoped :
+        CopiesSome now.args.self.old now.self.old now.args.out.old now.out.old
+          (body_of now.args.at.body) (body_of now.at.body);
+    knows : Knows now.self.old.points (HasTest now.around now.test (body_of now.at.body));
+    tested : IsTested now.test.first_arm (body_of now.at.body);
+    ways : Charts now.self.old λ chart. CanTest chart now.at now.test;
+  };
 }

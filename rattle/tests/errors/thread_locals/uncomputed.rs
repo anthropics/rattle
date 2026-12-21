@@ -1,12 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: only a `const fn` can be called here, and no thread local can be used
+  --> uncomputed.rs:11:48
+   |
+11 |     static CALLS: Cell<u8> = const { Cell::new(at_run_time()) };
+   |                                                ^^^^^^^^^^^^^
 
-use std::cell::Cell;
-
-fn at_run_time() -> u8 {
-    1
-}
-
-thread_local! {
-    static CALLS: Cell<u8> = const { Cell::new(at_run_time()) };
-}
+found 1 error

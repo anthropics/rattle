@@ -1,11 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: no token starts with this character
+ --> misread.rs:6:20
+  |
+6 | fn first() { call!(x#"say "hi"#); }
+  |                    ^
 
-// By the tokens that we know, the first body would end only after `swallowed`.
-#[test]
-fn first() { call!(x#"say "hi"#); }
-
-pub fn swallowed() {}
-
-#[test]
-fn second() { call!(x#"bye" now"#); }
+found 1 error

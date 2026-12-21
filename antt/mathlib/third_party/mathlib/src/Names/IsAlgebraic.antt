@@ -1,25 +1,29 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IsAlgebraic`.
+-- What the library has under `IsAntichain`.
 
-pub from mathlib.FieldTheory.AbelRuffini.IsAlgebraic use solvable_by_rad
-pub from mathlib.RingTheory.Adjoin.Polynomial.Bivariate.IsAlgebraic use adjoin-singleton
-pub from mathlib.RingTheory.Algebraic.Basic.IsAlgebraic use
-    AlgHom_iff, RingHom-of_comp-eq, RingHom_iff_of_comp-eq, alg_hom, algebra_map, algebra_map_iff,
-    exists_nonzero_coeff-and-aeval-eq-zero, exists_nonzero_dvd, exists_nonzero_eq-adjoin-mul,
-    exists_smul-eq-mul, extend_scalars, iff_not-Injective, int_cast, inv, inv_iff, inv_iffᵖ, inv_of,
-    inv_of_iff, nat_cast, nontrivial, of_RingHom_of_comp-eq, of_aeval, of_aeval_of_Transcendental,
-    of_mem-root_set, of_pow, one, rat_cast, tower_top, tower_top_of_Subalgebra-le, zero
-pub from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
-pub from mathlib.RingTheory.Algebraic.Defs.IsAlgebraic use fold, «unfold»
-pub from mathlib.RingTheory.Algebraic.Denominator.IsAlgebraic use
-    denominator-ne-zero, nat_denominator-ne-zero
-pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use
-    add, adjoin_of_forall_IsAlgebraic, exists_integral_multiple, exists_nsmul-eq, exists_smul-eq,
-    iff_IsIntegral, iff_exists_smul-integral, is_integral, mul, neg, nsmul, of_Finite, of_mul,
-    of_smul, of_smul-IsIntegral, pow, restrict_scalars, restrict_scalars_of_IsIntegral, smul, sub,
-    tmul, zsmul
-pub from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.IsAlgebraic use
-    iff_exists_IsTranscendenceBasis-subset
-pub from mathlib.RingTheory.Localization.Integral.IsAlgebraic use of_IsFractionRing
+pub from mathlib.Combinatorics.SetFamily.Lym.IsAntichain use sperner
+pub from mathlib.MeasureTheory.Order.UpperLower.IsAntichain use volume-eq-zero
+pub from mathlib.Order.Antichain use IsAntichain
+pub from mathlib.Order.Antichain.IsAntichain use
+    IsGreatest-iff, IsLeast-iff, Maximal-mem_iff, Minimal-mem_iff, and-IsGreatest_iff,
+    and-IsLeast_iff, antisymm, bot-mem_iff, coe-univ_iff, diff, empty, eq, eq',
+    eq-set_of_pred-Maximal, eq-set_of_pred-Minimal, flip, fold, iff_forall_not-lt, image,
+    image-RelEmbedding, image-RelEmbedding_iff, image-RelIso, image-RelIso_iff, image-compl,
+    image-embedding, image-embedding_iff, image-iso, image-iso_iff, insert, insert_of_symm,
+    is_weak_antichain, mono, mono_on, not-lt, of_MonotoneOn-StrictAntiOn,
+    of_StrictMonoOn-AntitoneOn, preimage, preimage-RelEmbedding, preimage-RelIso, preimage-compl,
+    preimage-embedding, preimage-iso, preimage-iso_iff, preimage-subtype_val, singleton, subset,
+    subsingleton, swap, to_dual, to_dual_iff, top-mem_iff, «unfold», union
+pub from mathlib.Order.Interval.Set.OrdConnected.IsAntichain use ord_connected
+pub from mathlib.Order.UpperLower.Closure.IsAntichain use
+    Maximal-mem-lower_closure_iff_mem, Minimal-mem-upper_closure_iff_mem
+pub from mathlib.Order.WellFoundedSet.IsAntichain use
+    Finite-of_PartiallyWellOrderedOn, PartiallyWellOrderedOn-iff
+pub from mathlib.Order.WellQuasiOrder.IsAntichain use Finite-of_WellQuasiOrdered
+pub from mathlib.Topology.Order.LeftRight.IsAntichain use interior-eq-empty, interior-eq-empty'
+
+-- ── rulesets
+pub ruleset simps = (mathlib.Order.Antichain.IsAntichain.diff,
+    mathlib.Order.Antichain.IsAntichain.empty, mathlib.Order.Antichain.IsAntichain.singleton)

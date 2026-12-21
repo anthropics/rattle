@@ -23,9 +23,8 @@ module
 public import X86.Decode.Line
 public import X86.Decode.GeneralField
 public import X86.Decode.SimdField
-public import X86.Decode.SystemField
 
-/-! Opcodes after 0F. SDM 2D Table A-3.
+/-! Opcodes after 0F 38. SDM 2D Table A-4.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -33,1088 +32,905 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Decode
 open Insn DecodeM Field
 
-def row0F0x : List Line :=
-  [op 0x0F00 [.digit 0] do return .system (.sldt (← regMem16)),  -- SLDT
-   op 0x0F00 [.digit 1] do return .system (.str (← regMem16)),  -- STR
-   op 0x0F00 [.digit 2] do return .privileged (.lldt (← rm)),  -- LLDT
-   op 0x0F00 [.digit 3] do return .privileged (.ltr (← rm)),  -- LTR
-   op 0x0F00 [.digit 4] do return .segment (.verr (← rm)),  -- VERR
-   op 0x0F00 [.locked, .memory, .digit 5] do  -- VERW
-     amdMayIgnore .lockedVerw .lock
-     return .segment (.verw (← rm)),
-   op 0x0F00 [.digit 5] do return .segment (.verw (← rm)),  -- VERW
-   op 0x0F00 [.only64, .mandatory .pF2, .digit 6, .has .lkgs] do  -- LKGS
-     return .privileged (.lkgs (← rm)),
-   op 0x0F01 [.memory, .digit 0] do return .system (.sgdt (← tableOpSize) (← mem)),  -- SGDT
-   op 0x0F01 [.memory, .digit 1] do return .system (.sidt (← tableOpSize) (← mem)),  -- SIDT
-   op 0x0F01 [.memory, .digit 2] do return .privileged (.lgdt (← tableOpSize) (← mem)),  -- LGDT
-   op 0x0F01 [.memory, .digit 3] do return .privileged (.lidt (← tableOpSize) (← mem)),  -- LIDT
-   op 0x0F01 [.digit 4] do return .system (.smsw (← regMem16)),  -- SMSW
-   op 0x0F01 [.mandatory .pF3, .memory, .digit 5, .has .cetSs] do  -- RSTORSSP
-     return .cet (.rstorssp (← mem)),
-   op 0x0F01 [.digit 6] do return .privileged (.lmsw (← rm)),  -- LMSW
-   op 0x0F01 [.memory, .digit 7] do return .privileged (.invlpg (← mem)),  -- INVLPG
-   op 0x0F01 [.mandatory .np, .modrm 0xC0, .has .vmx] (pure (.vmx .enclv)),  -- ENCLV
-   op 0x0F01 [.mandatory .np, .modrm 0xC1, .has .vmx] (pure (.vmx .vmcall)),  -- VMCALL
-   op 0x0F01 [.modrm 0xC1, .has .hypervisor] unmodelled,  -- VMCALL is left to the hypervisor.
-   op 0x0F01 [.mandatory .np, .modrm 0xC2, .has .vmx] (pure (.vmx .vmlaunch)),  -- VMLAUNCH
-   op 0x0F01 [.mandatory .np, .modrm 0xC3, .has .vmx] (pure (.vmx .vmresume)),  -- VMRESUME
-   op 0x0F01 [.mandatory .np, .modrm 0xC4, .has .vmx] (pure (.vmx .vmxoff)),  -- VMXOFF
-   op 0x0F01 [.mandatory .np, .modrm 0xC5, .has .pconfig]  -- PCONFIG
-     (pure (.confidential .pconfig)),
-   op 0x0F01 [.mandatory .np, .modrm 0xC6, .has .wrmsrns] (pure (.privileged .wrmsrns)),  -- WRMSRNS
-   op 0x0F01 [.only64, .mandatory .pF2, .modrm 0xC6, .has .msrlist]  -- RDMSRLIST
-     (pure (.privileged .rdmsrlist)),
-   op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xC6, .has .msrlist]  -- WRMSRLIST
-     (pure (.privileged .wrmsrlist)),
-   op 0x0F01 [.only64, .mandatory .np, .modrm 0xC7, .has .pbndkb]  -- PBNDKB
-     (pure (.confidential .pbndkb)),
-   op 0x0F01 [.mandatory .np, .modrm 0xC8, .has .monitor] do  -- MONITOR
-     return .wait (.monitor (← dataSeg) (← addressSize)),
-   op 0x0F01 [.mandatory .np, .modrm 0xC9, .has .monitor] (pure (.wait .mwait)),  -- MWAIT
-   op 0x0F01 [.mandatory .np, .modrm 0xC9, .has .mwait] (pure (.wait .mwait)),  -- MWAIT
-   op 0x0F01 [.mandatory .np, .modrm 0xCA, .has .smap] (pure (.privileged .clac)),  -- CLAC
-   op 0x0F01 [.only64, .mandatory .pF2, .modrm 0xCA, .has .fred]  -- ERETS
-     (pure (.privileged .erets)),
-   op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xCA, .has .fred]  -- ERETU
-     (pure (.privileged .eretu)),
-   op 0x0F01 [.mandatory .np, .modrm 0xCB, .has .smap] (pure (.privileged .stac)),  -- STAC
-   lenient .tdcallInGuest <|  -- TDCALL
-       op 0x0F01 [.intel, .mandatory .p66, .modrm 0xCC, .has .hypervisor]
-     (pure (.confidential .tdcall)),
-   op 0x0F01 [.mandatory .p66, .modrm 0xCC, .has .vmx] (pure (.confidential .tdcall)),  -- TDCALL
-   op 0x0F01 [.only64, .mandatory .p66, .modrm 0xCD, .has .vmx] (pure (.vmx .seamret)),  -- SEAMRET
-   op 0x0F01 [.only64, .mandatory .p66, .modrm 0xCE, .has .vmx] (pure (.vmx .seamops)),  -- SEAMOPS
-   op 0x0F01 [.only64, .mandatory .p66, .modrm 0xCF, .has .vmx]  -- SEAMCALL
-     (pure (.vmx .seamcall)),
-   op 0x0F01 [.mandatory .np, .modrm 0xCF, .has .sgx] (pure (.confidential .encls)),  -- ENCLS
-   op 0x0F01 [.mandatory .np, .modrm 0xD0, .has .xsave] (pure (.state .xgetbv)),  -- XGETBV
-   op 0x0F01 [.mandatory .np, .modrm 0xD1, .has .xsave] (pure (.state .xsetbv)),  -- XSETBV
-   op 0x0F01 [.mandatory .np, .modrm 0xD4, .has .vmx] (pure (.vmx .vmfunc)),  -- VMFUNC
-   op 0x0F01 [.modrm 0xD4, .has .hypervisor] unmodelled,  -- VMFUNC is left to the hypervisor.
-   op 0x0F01 [.mandatory .np, .modrm 0xD5, .has .rtm] (pure (.tsx .xend)),  -- XEND
-   op 0x0F01 [.mandatory .np, .modrm 0xD6, .has .rtm] (pure (.tsx .xtest)),  -- XTEST
-   op 0x0F01 [.mandatory .np, .modrm 0xD6, .has .hle] (pure (.tsx .xtest)),  -- XTEST
-   op 0x0F01 [.mandatory .np, .modrm 0xD7, .has .sgx] (pure (.confidential .enclu)),  -- ENCLU
-   op 0x0F01 [.mandatory .np, .modrm 0xD8, .has .svm] do  -- VMRUN
-     return .svm (.vmrun (← addressSize)),
-   op 0x0F01 [.mandatory .np, .modrm 0xD9, .has .svm] (pure (.svm .vmmcall)),  -- VMMCALL
-   op 0x0F01 [.mandatory .pF2, .modrm 0xD9, .has .svm] (pure (.svm .vmmcall)),  -- VMMCALL
-   op 0x0F01 [.mandatory .pF3, .modrm 0xD9, .has .svm] (pure (.svm .vmmcall)),  -- VMMCALL
-   op 0x0F01 [.modrm 0xD9, .has .hypervisor] unmodelled,  -- VMMCALL is left to the hypervisor.
-   op 0x0F01 [.mandatory .np, .modrm 0xDA, .has .svm] do  -- VMLOAD
-     return .svm (.vmload (← addressSize)),
-   op 0x0F01 [.mandatory .np, .modrm 0xDB, .has .svm] do  -- VMSAVE
-     return .svm (.vmsave (← addressSize)),
-   op 0x0F01 [.mandatory .np, .modrm 0xDC, .has .svm] (pure (.svm .stgi)),  -- STGI
-   op 0x0F01 [.mandatory .np, .modrm 0xDC, .has .svmLock] (pure (.svm .stgi)),  -- STGI
-   op 0x0F01 [.mandatory .np, .modrm 0xDC, .has .skinit] (pure (.svm .stgi)),  -- STGI
-   op 0x0F01 [.mandatory .np, .modrm 0xDD, .has .svm] (pure (.svm .clgi)),  -- CLGI
-   op 0x0F01 [.mandatory .np, .modrm 0xDE, .has .skinit] (pure (.svm .skinit)),  -- SKINIT
-   lenient .skinitWithSvmLock <| op 0x0F01 [.mandatory .np, .modrm 0xDE, .has .svmLock]  -- SKINIT
-     (pure (.svm .skinit)),
-   op 0x0F01 [.mandatory .np, .modrm 0xDE, .has .svm] (pure (.svm .skinit)),  -- SKINIT
-   op 0x0F01 [.mandatory .np, .modrm 0xDF, .has .svm] do  -- INVLPGA
-     return .privileged (.invlpga (← addressSize)),
-   op 0x0F01 [.mandatory .np, .modrm 0xE8, .has .serialize]  -- SERIALIZE
-     (pure (.cache .serialize)),
-   op 0x0F01 [.mandatory .pF2, .modrm 0xE8, .has .tsxLdtrk] (pure (.tsx .xsusldtrk)),  -- XSUSLDTRK
-   op 0x0F01 [.mandatory .pF3, .modrm 0xE8, .has .cetSs] (pure (.cet .setssbsy)),  -- SETSSBSY
-   op 0x0F01 [.mandatory .pF2, .modrm 0xE9, .has .tsxLdtrk] (pure (.tsx .xresldtrk)),  -- XRESLDTRK
-   op 0x0F01 [.mandatory .pF3, .modrm 0xEA, .has .cetSs] (pure (.cet .saveprevssp)),  -- SAVEPREVSSP
-   op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xEC, .has .uintr] (pure (.uintr .uiret)),  -- UIRET
-   op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xED, .has .uintr]  -- TESTUI
-     (pure (.uintr .testui)),
-   op 0x0F01 [.mandatory .np, .modrm 0xEE, .has .pku] (pure (.system .rdpkru)),  -- RDPKRU
-   op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xEE, .has .uintr] (pure (.uintr .clui)),  -- CLUI
-   op 0x0F01 [.mandatory .np, .modrm 0xEF, .has .pku] (pure (.system .wrpkru)),  -- WRPKRU
-   op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xEF, .has .uintr] (pure (.uintr .stui)),  -- STUI
-   op 0x0F01 [.only64, .modrm 0xF8] (pure (.privileged .swapgs)),  -- SWAPGS
-   op 0x0F01 [.modrm 0xF9, .has .rdtscp] (pure (.system .rdtscp)),  -- RDTSCP
-   op 0x0F01 [.mandatory .pF3, .modrm 0xFA, .has .mcommit] (pure (.cache .mcommit)),  -- MCOMMIT
-   op 0x0F01 [.mandatory .np, .modrm 0xFA, .has .monitorx] do  -- MONITORX
-     return .wait (.monitorx (← dataSeg) (← addressSize)),
-   op 0x0F01 [.mandatory .np, .modrm 0xFB, .has .monitorx] (pure (.wait .mwaitx)),  -- MWAITX
-   op 0x0F01 [.noRep, .modrm 0xFC, .has .clzero] do  -- CLZERO
-     return .cache (.clzero (← dataSeg) (← addressSize)),
-   op 0x0F01 [.noRep, .modrm 0xFD, .has .rdpru] (pure (.system .rdpru)),  -- RDPRU
-   op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xFD, .has .rmpquery]  -- RMPQUERY
-     (pure (.confidential (.snp .rmpquery))),
-   op 0x0F01 [.only64, .mandatory .pF2, .modrm 0xFD, .has .rmpread]  -- RMPREAD
-     (pure (.confidential (.snp .rmpread))),
-   op 0x0F01 [.mandatory .np, .modrm 0xFE, .has .invlpgb] do  -- INVLPGB
-     return .privileged (.invlpgb (← addressSize)),
-   op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xFE, .has .snp]  -- RMPADJUST
-     (pure (.confidential (.snp .rmpadjust))),
-   op 0x0F01 [.not64, .locked, .mandatory .pF2, .modrm 0xFE, .has .snp] do  -- RMPUPDATE
-     amdMayIgnore .lockedRmpupdate .lock
-     return .confidential (.snp .rmpupdate),
-   op 0x0F01 [.mandatory .pF2, .modrm 0xFE, .has .snp]  -- RMPUPDATE
-     (pure (.confidential (.snp .rmpupdate))),
-   op 0x0F01 [.mandatory .np, .modrm 0xFF, .has .invlpgb] (pure (.privileged .tlbsync)),  -- TLBSYNC
-   op 0x0F01 [.only64, .mandatory .pF3, .modrm 0xFF, .has .snp]  -- PSMASH
-     (pure (.confidential (.snp .psmash))),
-   op 0x0F01 [.mandatory .pF2, .modrm 0xFF, .has .snp] do  -- PVALIDATE
-     return .confidential (.pvalidate (← dataSeg) (← addressSize)),
-   op 0x0F02 [] do return .segment (.lar (← opSize) (← regGpr) (← rm)),  -- LAR
-   op 0x0F03 [] do return .segment (.lsl (← opSize) (← regGpr) (← rm)),  -- LSL
-   op 0x0F05 [.only64] (pure (.far .syscall)),  -- SYSCALL
-   op 0x0F05 [.amd] (pure (.far .syscall)),  -- SYSCALL
-   op 0x0F06 [] (pure (.privileged .clts)),  -- CLTS
-   op 0x0F07 [.only64] do return .privileged (.sysret (← opSize32or64)),  -- SYSRET
-   op 0x0F07 [.amd, .not64] (pure (.privileged (.sysret .b32))),  -- SYSRET
-   op 0x0F08 [] (pure (.privileged .invd)),  -- INVD
-   op 0x0F09 [.mandatory .pF2, .has .wbnoinvd] (pure (.privileged .repneWbinvd)),  -- WBINVD
-   op 0x0F09 [.mandatory .pF3, .has .wbnoinvd] (pure (.privileged .wbnoinvd)),  -- WBNOINVD
-   op 0x0F09 [] (pure (.privileged .wbinvd)),  -- WBINVD
-   op 0x0F0B [] (pure (.move .ud2)),  -- UD2
-   op 0x0F0D [.memory, .digit 1] do return .cache (.prefetch .w (← mem)),  -- PREFETCHW
-   op 0x0F0D [.memory, .digit 3] do return .cache (.prefetch .w (← mem)),  -- PREFETCHW
-   -- AMD refuses the register form.
-   op 0x0F0D [.amd, .register] (pure (.move .ud2)),
-   op 0x0F0D [.memory] do return .cache (.prefetch .none (← mem)),  -- PREFETCH
-   op 0x0F0D [.register] (ignoringOperand (.move .nop))]  -- NOP
+def row0F380x : List Line :=
+  [vector .p66 0x0F3800 [sinceSsse3, evexBw] do  -- PSHUFB
+     return .simdShuffle (.pshufb (← orMmx (packed vecMem))),
+   vector .p66 0x0F3801 [sinceSsse3] do  -- PHADDW
+     return .simdInt (.horizontal .phaddw (← orMmx (packed invalid))),
+   vector .p66 0x0F3802 [sinceSsse3] do  -- PHADDD
+     return .simdInt (.horizontal .phaddd (← orMmx (packed invalid))),
+   vector .p66 0x0F3803 [sinceSsse3] do  -- PHADDSW
+     return .simdInt (.horizontal .phaddsw (← orMmx (packed invalid))),
+   vector .p66 0x0F3804 [sinceSsse3, evexBw] do  -- PMADDUBSW
+     return .simdInt (.pmadd .pmaddubsw (← orMmx (packed vecMem))),
+   vector .p66 0x0F3805 [sinceSsse3] do  -- PHSUBW
+     return .simdInt (.horizontal .phsubw (← orMmx (packed invalid))),
+   vector .p66 0x0F3806 [sinceSsse3] do  -- PHSUBD
+     return .simdInt (.horizontal .phsubd (← orMmx (packed invalid))),
+   vector .p66 0x0F3807 [sinceSsse3] do  -- PHSUBSW
+     return .simdInt (.horizontal .phsubsw (← orMmx (packed invalid))),
+   vector .p66 0x0F3808 [sinceSsse3] do  -- PSIGNB
+     return .simdInt (.binary .psign .b8 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3809 [sinceSsse3] do  -- PSIGNW
+     return .simdInt (.binary .psign .b16 (← orMmx (packed vecSource))),
+   vector .p66 0x0F380A [sinceSsse3] do  -- PSIGND
+     return .simdInt (.binary .psign .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F380B [sinceSsse3, evexBw] do  -- PMULHRSW
+     return .simdInt (.binary .pmulhrs .b16 (← orMmx (packed vecSource))),
+   vector .p66 0x0F380C [vex [.avx] .w0, evex32] do  -- VPERMILPS
+     return .simdShuffle (.vpermil .b32 (← packed vecSource)),
+   vector .p66 0x0F380D [vex [.avx] .w0, evex64] do  -- VPERMILPD
+     return .simdShuffle (.vpermil .b64 (← packed vecSource)),
+   vector .p66 0x0F380E [vex [.avx] .w0] do  -- VTESTPS
+     return .simdCompare (.vtest .b32 (← vexLength) (← vecReg) (← vecMem)),
+   vector .p66 0x0F380F [vex [.avx] .w0] do  -- VTESTPD
+     return .simdCompare (.vtest .b64 (← vexLength) (← vecReg) (← vecMem))]
 
-def row0F1x : List Line :=
-  [vector .np 0x0F10 [sse [.sse], vexAvx, evex [] .w0 .fullMem] do  -- MOVUPS
-     return .simdMove (.mov .unaligned .single (← form masking) (← vecReg) (← vecMem)),
-   vector .p66 0x0F10 [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do  -- MOVUPD
-     return .simdMove (.mov .unaligned .double (← form masking) (← vecReg) (← vecMem)),
-   given [.register] <| vector .pF3 0x0F10 [sse [.sse], vexAvx, evexScalar32] do  -- MOVSS
-     return .simdMove (.movScalar .b32 (← merged masking vecReg vecRm)),
-   given [.memory] <| vector .pF3 0x0F10 [sse [.sse], vexAvx, evexScalar32] do  -- MOVSS
-     return .simdMove (.movScalarLoad .b32 (← scalarForm masking) (← vecReg) (← mem)),
-   given [.register] <| vector .pF2 0x0F10 [sse [.sse2], vexAvx, evexScalar64] do  -- MOVSD
-     return .simdMove (.movScalar .b64 (← merged masking vecReg vecRm)),
-   given [.memory] <| vector .pF2 0x0F10 [sse [.sse2], vexAvx, evexScalar64] do  -- MOVSD
-     return .simdMove (.movScalarLoad .b64 (← scalarForm masking) (← vecReg) (← mem)),
-   given [.register] <| vector .np 0x0F11 [sse [.sse], vexAvx, evex [] .w0 .fullMem] do  -- MOVUPS
-     return .simdMove (.mov .unaligned .single (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .np 0x0F11 [sse [.sse], vexAvx, evex [] .w0 .fullMem] do  -- MOVUPS
-     return .simdMove (.movStore .unaligned .single (← form mergeMask) (← mem) (← vecReg)),
-   given [.register] <| vector .p66 0x0F11 [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do  -- MOVUPD
-     return .simdMove (.mov .unaligned .double (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .p66 0x0F11 [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do  -- MOVUPD
-     return .simdMove (.movStore .unaligned .double (← form mergeMask) (← mem) (← vecReg)),
-   given [.register] <| vector .pF3 0x0F11 [sse [.sse], vexAvx, evexScalar32] do  -- MOVSS
-     return .simdMove (.movScalar .b32 (← merged masking vecRm vecReg)),
-   given [.memory] <| vector .pF3 0x0F11 [sse [.sse], vexAvx, evexScalar32] do  -- MOVSS
-     return .simdMove (.movScalarStore .b32 (← scalarForm mergeMask) (← mem) (← vecReg)),
-   given [.register] <| vector .pF2 0x0F11 [sse [.sse2], vexAvx, evexScalar64] do  -- MOVSD
-     return .simdMove (.movScalar .b64 (← merged masking vecRm vecReg)),
-   given [.memory] <| vector .pF2 0x0F11 [sse [.sse2], vexAvx, evexScalar64] do  -- MOVSD
-     return .simdMove (.movScalarStore .b64 (← scalarForm mergeMask) (← mem) (← vecReg)),
-   vector .np 0x0F12 [sse [.sse], vexAvx128, evex128 [] .w0 (.bytes 8)] do  -- MOVLPS MOVHLPS
-     return .simdMove (.movHalf .single .low (← mergeInto vecMem)),
-   given [.memory] <| vector .p66 0x0F12  -- MOVLPD
-       [sse [.sse2], vexAvx128, evex128 [] .w1 (.bytes 8)] do
-     return .simdMove (.movHalf .double .low (← mergeInto vecMem)),
-   vector .pF3 0x0F12 [sse [.sse3], vexAvx, evex [] .w0 .fullMem] do  -- MOVSLDUP
-     return .simdMove (.duplicateHalf .low (← unary vecMem)),
-   vector .pF2 0x0F12 [sse [.sse3], vexAvx, evex [] .w1 .movddup] do  -- MOVDDUP
-     return .simdMove (.movddup (← unary vecMem)),
-   vector .np 0x0F13 [sse [.sse], vexAvx128, evex128 [] .w0 (.bytes 8)] do  -- MOVLPS
-     return .simdMove (.movHalfStore .single .low (← encoding) (← mem) (← vecReg)),
-   vector .p66 0x0F13 [sse [.sse2], vexAvx128, evex128 [] .w1 (.bytes 8)] do  -- MOVLPD
-     return .simdMove (.movHalfStore .double .low (← encoding) (← mem) (← vecReg)),
-   vector .np 0x0F14 [sse [.sse], vexAvx, evex32] do  -- UNPCKLPS
-     return .simdShuffle (.unpck .low .single (.vec (← packed vecSource))),
-   vector .p66 0x0F14 [sse [.sse2], vexAvx, evex64] do  -- UNPCKLPD
-     return .simdShuffle (.unpck .low .double (.vec (← packed vecSource))),
-   vector .np 0x0F15 [sse [.sse], vexAvx, evex32] do  -- UNPCKHPS
-     return .simdShuffle (.unpck .high .single (.vec (← packed vecSource))),
-   vector .p66 0x0F15 [sse [.sse2], vexAvx, evex64] do  -- UNPCKHPD
-     return .simdShuffle (.unpck .high .double (.vec (← packed vecSource))),
-   vector .np 0x0F16 [sse [.sse], vexAvx128, evex128 [] .w0 (.bytes 8)] do  -- MOVHPS MOVLHPS
-     return .simdMove (.movHalf .single .high (← mergeInto vecMem)),
-   given [.memory] <| vector .p66 0x0F16  -- MOVHPD
-       [sse [.sse2], vexAvx128, evex128 [] .w1 (.bytes 8)] do
-     return .simdMove (.movHalf .double .high (← mergeInto vecMem)),
-   vector .pF3 0x0F16 [sse [.sse3], vexAvx, evex [] .w0 .fullMem] do  -- MOVSHDUP
-     return .simdMove (.duplicateHalf .high (← unary vecMem)),
-   vector .np 0x0F17 [sse [.sse], vexAvx128, evex128 [] .w0 (.bytes 8)] do  -- MOVHPS
-     return .simdMove (.movHalfStore .single .high (← encoding) (← mem) (← vecReg)),
-   vector .p66 0x0F17 [sse [.sse2], vexAvx128, evex128 [] .w1 (.bytes 8)] do  -- MOVHPD
-     return .simdMove (.movHalfStore .double .high (← encoding) (← mem) (← vecReg)),
-   op 0x0F18 [.memory, .digit 0] do return .cache (.prefetch .nta (← mem)),  -- PREFETCHNTA
-   op 0x0F18 [.memory, .digit 1] do return .cache (.prefetch .t0 (← mem)),  -- PREFETCHT0
-   op 0x0F18 [.memory, .digit 2] do return .cache (.prefetch .t1 (← mem)),  -- PREFETCHT1
-   op 0x0F18 [.memory, .digit 3] do return .cache (.prefetch .t2 (← mem)),  -- PREFETCHT2
-   op 0x0F18 [.memory, .digit 4, .has .movrs] do  -- PREFETCHRST2
-     return .cache (.prefetch .rst2 (← mem)),
-   op 0x0F18 [.memory, .digit 6] do return .cache (.prefetch .it1 (← mem)),  -- PREFETCHIT1
-   op 0x0F18 [.memory, .digit 7] do return .cache (.prefetch .it0 (← mem)),  -- PREFETCHIT0
-   op 0x0F1C [.mandatory .np, .memory, .digit 0, .has .cldemote] do  -- CLDEMOTE
-     return .cache (.cldemote (← mem)),
-   op 0x0F1E [.mandatory .pF3, .register, .digit 1] do  -- RDSSP
-     return .cet (.rdssp (← opSize32or64) (← rmGpr)),
-   op 0x0F1E [.mandatory .pF3, .modrm 0xFA] (pure (.cet .endbr64)),  -- ENDBR64
-   op 0x0F1E [.mandatory .pF3, .modrm 0xFB] (pure (.cet .endbr32)),  -- ENDBR32
-   -- What 0F 18 to 0F 1F mean when no line above claims them.
-   ops 0x0F18 8 [] (ignoringOperand (.move .nop))]  -- NOP
+def row0F381x : List Line :=
+  [vector .p66 0x0F3810 [evex [.avx512bw] .w1 .fullMem] do  -- VPSRLVW
+     return .simdInt (.binary (.shiftv .shr) .b16 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3810 [sse [.sse41]] do  -- PBLENDVB
+     return .simdShuffle (.blendv .b8 (.legacy (← vecReg) (← vecMem))),
+   vector .pF3 0x0F3810 [evex [.avx512bw] .w0 .halfMem] do  -- VPMOVUSWB
+     return .simdMove (.narrow (.saturate .unsigned) .bw (← vecDest)),
+   vector .p66 0x0F3811 [evex [.avx512bw] .w1 .fullMem] do  -- VPSRAVW
+     return .simdInt (.binary (.shiftv .sar) .b16 (← orMmx (packed vecSource))),
+   vector .pF3 0x0F3811 [evex [] .w0 .quarterMem] do  -- VPMOVUSDB
+     return .simdMove (.narrow (.saturate .unsigned) .bd (← vecDest)),
+   vector .p66 0x0F3812 [evex [.avx512bw] .w1 .fullMem] do  -- VPSLLVW
+     return .simdInt (.binary (.shiftv .shl) .b16 (← orMmx (packed vecSource))),
+   vector .pF3 0x0F3812 [evex [] .w0 .eighthMem] do  -- VPMOVUSQB
+     return .simdMove (.narrow (.saturate .unsigned) .bq (← vecDest)),
+   vector .p66 0x0F3813 [vex [.f16c] .w0, evex [] .w0 .halfMem] do  -- VCVTPH2PS
+     return .simdConvert (.vcvtph2ps (← unary (floatScalar sae))),
+   vector .pF3 0x0F3813 [evex [] .w0 .halfMem] do  -- VPMOVUSDW
+     return .simdMove (.narrow (.saturate .unsigned) .wd (← vecDest)),
+   vector .p66 0x0F3814 [evex32] do  -- VPRORVD
+     return .simdInt (.binary (.shiftv .ror) .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3814 [evex64] do  -- VPRORVQ
+     return .simdInt (.binary (.shiftv .ror) .b64 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3814 [sse [.sse41]] do  -- BLENDVPS
+     return .simdShuffle (.blendv .b32 (.legacy (← vecReg) (← vecMem))),
+   vector .pF3 0x0F3814 [evex [] .w0 .quarterMem] do  -- VPMOVUSQW
+     return .simdMove (.narrow (.saturate .unsigned) .wq (← vecDest)),
+   vector .p66 0x0F3815 [evex32] do  -- VPROLVD
+     return .simdInt (.binary (.shiftv .rol) .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3815 [evex64] do  -- VPROLVQ
+     return .simdInt (.binary (.shiftv .rol) .b64 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3815 [sse [.sse41]] do  -- BLENDVPD
+     return .simdShuffle (.blendv .b64 (.legacy (← vecReg) (← vecMem))),
+   vector .pF3 0x0F3815 [evex [] .w0 .halfMem] do  -- VPMOVUSQD
+     return .simdMove (.narrow (.saturate .unsigned) .dq (← vecDest)),
+   vector .p66 0x0F3816 [evex256Up [] .w0 (.full 4)] do  -- VPERMPS
+     return .simdShuffle (.vperm .vperm .single (← packed vecSource)),
+   vector .p66 0x0F3816 [evex256Up [] .w1 (.full 8)] do  -- VPERMPD
+     return .simdShuffle (.vperm .vperm .double (← packed vecSource)),
+   vector .p66 0x0F3816 [vex256 [.avx2] .w0] do  -- VPERMPS
+     return .simdShuffle (.vperm .vperm .single (← packed vecSource)),
+   vector .p66 0x0F3817 [sse [.sse41], vexAvx] do  -- PTEST
+     return .simdCompare (.ptest (← form invalid) (← vecReg) (← vecMem)),
+   given [.memory] <| vector .p66 0x0F3818 [vex [.avx] .w0] do  -- VBROADCASTSS
+     return .simdShuffle (.vbroadcast .single (← unary vecMem)),
+   given [.register] <| vector .p66 0x0F3818 [vex [.avx2] .w0] do  -- VBROADCASTSS
+     return .simdShuffle (.vbroadcast .single (← unary vecMem)),
+   vector .p66 0x0F3818 [evex [] .w0 (.bytes 4)] do  -- VBROADCASTSS
+     return .simdShuffle (.vbroadcast .single (← unary vecMem)),
+   given [.memory] <| vector .p66 0x0F3819 [vex256 [.avx] .w0] do  -- VBROADCASTSD
+     return .simdShuffle (.vbroadcast .double (← unary vecMem)),
+   given [.register] <| vector .p66 0x0F3819 [vex256 [.avx2] .w0] do  -- VBROADCASTSD
+     return .simdShuffle (.vbroadcast .double (← unary vecMem)),
+   vector .p66 0x0F3819 [evex256Up [] .w1 (.bytes 8)] do  -- VBROADCASTSD
+     return .simdShuffle (.vbroadcast .double (← unary vecMem)),
+   vector .p66 0x0F3819 [evex256Up [.avx512dq] .w0 (.bytes 8)] do  -- VBROADCASTF32X2
+     return .simdShuffle (.vbroadcast32x2 .float (← length) (← masking) (← vecReg) (← vecMem)),
+   vector .p66 0x0F381A [evex256Up [] .w0 (.bytes 16)] do  -- VBROADCASTF32X4
+     return .simdShuffle (.vbroadcastBlock .single .v128 (← form masking) (← vecReg) (← mem)),
+   vector .p66 0x0F381A  -- VBROADCASTF128 VBROADCASTF64X2
+       [vex256 [.avx] .w0, evex256Up [.avx512dq] .w1 (.bytes 16)] do
+     return .simdShuffle (.vbroadcastBlock .double .v128 (← form masking) (← vecReg) (← mem)),
+   vector .p66 0x0F381B [evex512 [.avx512dq] .w0 (.bytes 32)] do  -- VBROADCASTF32X8
+     return .simdShuffle (.vbroadcastBlock .single .v256 (← form masking) (← vecReg) (← mem)),
+   vector .p66 0x0F381B [evex512 [] .w1 (.bytes 32)] do  -- VBROADCASTF64X4
+     return .simdShuffle (.vbroadcastBlock .double .v256 (← form masking) (← vecReg) (← mem)),
+   vector .p66 0x0F381C [sinceSsse3, evexBw] do  -- PABSB
+     return .simdInt (.unary .pabs .b8 (← orMmx (unary vecSource))),
+   vector .p66 0x0F381D [sinceSsse3, evexBw] do  -- PABSW
+     return .simdInt (.unary .pabs .b16 (← orMmx (unary vecSource))),
+   vector .p66 0x0F381E [sinceSsse3, evex32] do  -- PABSD
+     return .simdInt (.unary .pabs .b32 (← orMmx (unary vecSource))),
+   vector .p66 0x0F381F [evex64] do  -- VPABSQ
+     return .simdInt (.unary .pabs .b64 (← orMmx (unary vecSource)))]
 
-def row0F2x : List Line :=
-  [op 0x0F20 [] do return .privileged (.movFromCr (← rmGpr) (← controlReg)),  -- MOV
-   op 0x0F21 [] do return .privileged (.movFromDr (← rmGpr) (← debugReg)),  -- MOV
-   op 0x0F22 [] do return .privileged (.movToCr (← controlReg) (← rmGpr)),  -- MOV
-   op 0x0F23 [] do return .privileged (.movToDr (← debugReg) (← rmGpr)),  -- MOV
-   vector .np 0x0F28 [sse [.sse], vexAvx, evex [] .w0 .fullMem] do  -- MOVAPS
-     return .simdMove (.mov .aligned .single (← form masking) (← vecReg) (← vecMem)),
-   vector .p66 0x0F28 [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do  -- MOVAPD
-     return .simdMove (.mov .aligned .double (← form masking) (← vecReg) (← vecMem)),
-   given [.register] <| vector .np 0x0F29 [sse [.sse], vexAvx, evex [] .w0 .fullMem] do  -- MOVAPS
-     return .simdMove (.mov .aligned .single (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .np 0x0F29 [sse [.sse], vexAvx, evex [] .w0 .fullMem] do  -- MOVAPS
-     return .simdMove (.movStore .aligned .single (← form mergeMask) (← mem) (← vecReg)),
-   given [.register] <| vector .p66 0x0F29 [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do  -- MOVAPD
-     return .simdMove (.mov .aligned .double (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .p66 0x0F29 [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do  -- MOVAPD
-     return .simdMove (.movStore .aligned .double (← form mergeMask) (← mem) (← vecReg)),
-   vector .np 0x0F2A [sse [.sse]] do  -- CVTPI2PS
-     return .simdConvert (.fromMmx .single (← vecReg) (← mmxMem)),
-   vector .p66 0x0F2A [sse [.sse2]] do  -- CVTPI2PD
-     return .simdConvert (.fromMmx .double (← vecReg) (← mmxMem)),
-   vector .pF3 0x0F2A  -- CVTSI2SS
-       [sse [.sse], vexAvx, evexScalar [] .size32 (.bytes 4), evexScalar [] .size64 (.bytes 8)] do
-     return .simdConvert (← convertFromGpr .signed .single),
-   vector .pF2 0x0F2A  -- CVTSI2SD
-       [sse [.sse2], vexAvx, evexScalar [] .size32 (.bytes 4), evexScalar [] .size64 (.bytes 8)] do
-     return .simdConvert (← convertFromGpr .signed .double),
-   vector .np 0x0F2B [sse [.sse], vexAvx, evex [] .w0 .fullMem] do  -- MOVNTPS
-     return .simdMove (.movntp .single (← form (pure ())) (← mem) (← vecReg)),
-   vector .p66 0x0F2B [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do  -- MOVNTPD
-     return .simdMove (.movntp .double (← form (pure ())) (← mem) (← vecReg)),
-   vector .pF3 0x0F2B [sse [.sse4a]] do  -- MOVNTSS
-     return .simdMove (.movntScalar .b32 (← mem) (← vecReg)),
-   vector .pF2 0x0F2B [sse [.sse4a]] do  -- MOVNTSD
-     return .simdMove (.movntScalar .b64 (← mem) (← vecReg)),
-   vector .np 0x0F2C [sse [.sse]] do  -- CVTTPS2PI
-     return .simdConvert (.toMmx .truncated .single (← mmxReg) (← vecMem)),
-   vector .p66 0x0F2C [sse [.sse2]] do  -- CVTTPD2PI
-     return .simdConvert (.toMmx .truncated .double (← mmxReg) (← vecMem)),
-   vector .pF3 0x0F2C [sse [.sse], vexAvx, evexScalar [] .wig (.bytes 4)] do  -- CVTTSS2SI
-     return .simdConvert
-       (.toGpr .truncated .single .signed (← opSize32or64) (← regGpr) (← scalarSource sae)),
-   vector .pF2 0x0F2C [sse [.sse2], vexAvx, evexScalar [] .wig (.bytes 8)] do  -- CVTTSD2SI
-     return .simdConvert
-       (.toGpr .truncated .double .signed (← opSize32or64) (← regGpr) (← scalarSource sae)),
-   vector .np 0x0F2D [sse [.sse]] do  -- CVTPS2PI
-     return .simdConvert (.toMmx .rounded .single (← mmxReg) (← vecMem)),
-   vector .p66 0x0F2D [sse [.sse2]] do  -- CVTPD2PI
-     return .simdConvert (.toMmx .rounded .double (← mmxReg) (← vecMem)),
-   vector .pF3 0x0F2D [sse [.sse], vexAvx, evexScalar [] .wig (.bytes 4)] do  -- CVTSS2SI
-     return .simdConvert
-       (.toGpr .rounded .single .signed (← opSize32or64) (← regGpr) (← scalarSource er)),
-   vector .pF2 0x0F2D [sse [.sse2], vexAvx, evexScalar [] .wig (.bytes 8)] do  -- CVTSD2SI
-     return .simdConvert
-       (.toGpr .rounded .double .signed (← opSize32or64) (← regGpr) (← scalarSource er)),
-   vector .np 0x0F2E [sse [.sse], vexAvx, evexScalar32] do  -- UCOMISS
-     return .simdFloat (.comis .quiet .single (← vecReg) (← scalarSource sae)),
-   vector .p66 0x0F2E [sse [.sse2], vexAvx, evexScalar64] do  -- UCOMISD
-     return .simdFloat (.comis .quiet .double (← vecReg) (← scalarSource sae)),
-   vector .pF3 0x0F2E [evexWhen .avx10v2 .w0 (.bytes 4)] do  -- VUCOMXSS
-     checkComxLength
-     return .simdFloat (.vcomx .quiet .single (← vecReg) (← floatScalar sae)),
-   vector .pF2 0x0F2E [evexWhen .avx10v2 .w1 (.bytes 8)] do  -- VUCOMXSD
-     checkComxLength
-     return .simdFloat (.vcomx .quiet .double (← vecReg) (← floatScalar sae)),
-   vector .np 0x0F2F [sse [.sse], vexAvx, evexScalar32] do  -- COMISS
-     return .simdFloat (.comis .signaling .single (← vecReg) (← scalarSource sae)),
-   vector .p66 0x0F2F [sse [.sse2], vexAvx, evexScalar64] do  -- COMISD
-     return .simdFloat (.comis .signaling .double (← vecReg) (← scalarSource sae)),
-   vector .pF3 0x0F2F [evexWhen .avx10v2 .w0 (.bytes 4)] do  -- VCOMXSS
-     checkComxLength
-     return .simdFloat (.vcomx .signaling .single (← vecReg) (← floatScalar sae)),
-   vector .pF2 0x0F2F [evexWhen .avx10v2 .w1 (.bytes 8)] do  -- VCOMXSD
-     checkComxLength
-     return .simdFloat (.vcomx .signaling .double (← vecReg) (← floatScalar sae))]
+def row0F382x : List Line :=
+  [vector .p66 0x0F3820 [sinceSse41, evex [.avx512bw] .wig .halfMem] do  -- PMOVSXBW
+     return .simdMove (.widen .signed .bw (← unary vecMem)),
+   vector .pF3 0x0F3820 [evex [.avx512bw] .w0 .halfMem] do  -- VPMOVSWB
+     return .simdMove (.narrow (.saturate .signed) .bw (← vecDest)),
+   vector .p66 0x0F3821 [sinceSse41, evex [] .wig .quarterMem] do  -- PMOVSXBD
+     return .simdMove (.widen .signed .bd (← unary vecMem)),
+   vector .pF3 0x0F3821 [evex [] .w0 .quarterMem] do  -- VPMOVSDB
+     return .simdMove (.narrow (.saturate .signed) .bd (← vecDest)),
+   vector .p66 0x0F3822 [sinceSse41, evex [] .wig .eighthMem] do  -- PMOVSXBQ
+     return .simdMove (.widen .signed .bq (← unary vecMem)),
+   vector .pF3 0x0F3822 [evex [] .w0 .eighthMem] do  -- VPMOVSQB
+     return .simdMove (.narrow (.saturate .signed) .bq (← vecDest)),
+   vector .p66 0x0F3823 [sinceSse41, evex [] .wig .halfMem] do  -- PMOVSXWD
+     return .simdMove (.widen .signed .wd (← unary vecMem)),
+   vector .pF3 0x0F3823 [evex [] .w0 .halfMem] do  -- VPMOVSDW
+     return .simdMove (.narrow (.saturate .signed) .wd (← vecDest)),
+   vector .p66 0x0F3824 [sinceSse41, evex [] .wig .quarterMem] do  -- PMOVSXWQ
+     return .simdMove (.widen .signed .wq (← unary vecMem)),
+   vector .pF3 0x0F3824 [evex [] .w0 .quarterMem] do  -- VPMOVSQW
+     return .simdMove (.narrow (.saturate .signed) .wq (← vecDest)),
+   vector .p66 0x0F3825 [sinceSse41, evex [] .w0 .halfMem] do  -- PMOVSXDQ
+     return .simdMove (.widen .signed .dq (← unary vecMem)),
+   vector .pF3 0x0F3825 [evex [] .w0 .halfMem] do  -- VPMOVSQD
+     return .simdMove (.narrow (.saturate .signed) .dq (← vecDest)),
+   vector .p66 0x0F3826 [evex [.avx512bw] .w0 .fullMem] do  -- VPTESTMB
+     return .simdCompare (.vpcmp .overlap .b8 (← maskOperands vecSource)),
+   vector .p66 0x0F3826 [evex [.avx512bw] .w1 .fullMem] do  -- VPTESTMW
+     return .simdCompare (.vpcmp .overlap .b16 (← maskOperands vecSource)),
+   vector .pF3 0x0F3826 [evex [.avx512bw] .w0 .fullMem] do  -- VPTESTNMB
+     return .simdCompare (.vpcmp .disjoint .b8 (← maskOperands vecSource)),
+   vector .pF3 0x0F3826 [evex [.avx512bw] .w1 .fullMem] do  -- VPTESTNMW
+     return .simdCompare (.vpcmp .disjoint .b16 (← maskOperands vecSource)),
+   vector .p66 0x0F3827 [evex32] do  -- VPTESTMD
+     return .simdCompare (.vpcmp .overlap .b32 (← maskOperands vecSource)),
+   vector .p66 0x0F3827 [evex64] do  -- VPTESTMQ
+     return .simdCompare (.vpcmp .overlap .b64 (← maskOperands vecSource)),
+   vector .pF3 0x0F3827 [evex32] do  -- VPTESTNMD
+     return .simdCompare (.vpcmp .disjoint .b32 (← maskOperands vecSource)),
+   vector .pF3 0x0F3827 [evex64] do  -- VPTESTNMQ
+     return .simdCompare (.vpcmp .disjoint .b64 (← maskOperands vecSource)),
+   vector .p66 0x0F3828 [sinceSse41, evex64] do  -- PMULDQ
+     return .simdInt (.binary (.pmuldq .signed) .b64 (← orMmx (packed vecSource))),
+   vector .pF3 0x0F3828 [evex [.avx512bw] .w0 .fullMem] do  -- VPMOVM2B
+     return .opmask (.maskToLanes .b8 (← length) (← vecReg) (← maskRm)),
+   vector .pF3 0x0F3828 [evex [.avx512bw] .w1 .fullMem] do  -- VPMOVM2W
+     return .opmask (.maskToLanes .b16 (← length) (← vecReg) (← maskRm)),
+   vector .p66 0x0F3829 [sinceSse41] do  -- PCMPEQQ
+     return .simdCompare (.pcmpeq .b64 (← orMmx (packed invalid))),
+   vector .p66 0x0F3829 [evex64] do  -- VPCMPEQQ
+     return .simdCompare (.vpcmp .equal .b64 (← maskOperands vecSource)),
+   vector .pF3 0x0F3829 [evex [.avx512bw] .w0 .fullMem] do  -- VPMOVB2M
+     return .opmask (.signsToMask .b8 (← length) (← maskReg) (← vecRm)),
+   vector .pF3 0x0F3829 [evex [.avx512bw] .w1 .fullMem] do  -- VPMOVW2M
+     return .opmask (.signsToMask .b16 (← length) (← maskReg) (← vecRm)),
+   vector .p66 0x0F382A [sinceSse41, evex [] .w0 .fullMem] do  -- MOVNTDQA
+     return .simdMove (.movntdqa (← form (pure ())) (← vecReg) (← mem)),
+   vector .pF3 0x0F382A [evex [.avx512cd] .w1 .fullMem] do  -- VPBROADCASTMB2Q
+     return .opmask (.vpbroadcastmb2q (← length) (← vecReg) (← maskRm)),
+   vector .p66 0x0F382B [sinceSse41, evex [.avx512bw] .w0 (.full 4)] do  -- PACKUSDW
+     return .simdShuffle (.pack .unsigned .dw (← orMmx (packed vecSource))),
+   vector .p66 0x0F382C [vex [.avx] .w0] do  -- VMASKMOVPS
+     return .simdMove (.vmaskmovLoad .single (← vexLength) (← vecReg) (← vvvvVec) (← mem)),
+   vector .p66 0x0F382C [evex32] do  -- VSCALEFPS
+     return .simdMath (.binaryPacked .scalef .single (← packed (floatSource er))),
+   vector .p66 0x0F382C [evex64] do  -- VSCALEFPD
+     return .simdMath (.binaryPacked .scalef .double (← packed (floatSource er))),
+   vector .p66 0x0F382D [vex [.avx] .w0] do  -- VMASKMOVPD
+     return .simdMove (.vmaskmovLoad .double (← vexLength) (← vecReg) (← vvvvVec) (← mem)),
+   vector .p66 0x0F382D [evexScalar32] do  -- VSCALEFSS
+     return .simdMath (.binaryScalar .scalef .single (← scalar (floatScalar er))),
+   vector .p66 0x0F382D [evexScalar64] do  -- VSCALEFSD
+     return .simdMath (.binaryScalar .scalef .double (← scalar (floatScalar er))),
+   vector .p66 0x0F382E [vex [.avx] .w0] do  -- VMASKMOVPS
+     return .simdMove (.vmaskmovStore .single (← vexLength) (← mem) (← vvvvVec) (← vecReg)),
+   vector .p66 0x0F382F [vex [.avx] .w0] do  -- VMASKMOVPD
+     return .simdMove (.vmaskmovStore .double (← vexLength) (← mem) (← vvvvVec) (← vecReg))]
 
-def row0F3x : List Line :=
-  [op 0x0F30 [] (pure (.privileged .wrmsr)),  -- WRMSR
-   op 0x0F31 [] (pure (.system .rdtsc)),  -- RDTSC
-   op 0x0F32 [] (pure (.privileged .rdmsr)),  -- RDMSR
-   op 0x0F33 [] (pure (.system .rdpmc)),  -- RDPMC
-   op 0x0F34 [.has .sep] (pure (.far .sysenter)),  -- SYSENTER
-   op 0x0F35 [.has .sep] do return .privileged (.sysexit (← opSize32or64)),  -- SYSEXIT
-   op 0x0F37 [.mandatory .np, .has .smx] (pure (.confidential .getsec))]  -- GETSEC
+def row0F383x : List Line :=
+  [vector .p66 0x0F3830 [sinceSse41, evex [.avx512bw] .wig .halfMem] do  -- PMOVZXBW
+     return .simdMove (.widen .unsigned .bw (← unary vecMem)),
+   vector .pF3 0x0F3830 [evex [.avx512bw] .w0 .halfMem] do  -- VPMOVWB
+     return .simdMove (.narrow .truncate .bw (← vecDest)),
+   vector .p66 0x0F3831 [sinceSse41, evex [] .wig .quarterMem] do  -- PMOVZXBD
+     return .simdMove (.widen .unsigned .bd (← unary vecMem)),
+   vector .pF3 0x0F3831 [evex [] .w0 .quarterMem] do  -- VPMOVDB
+     return .simdMove (.narrow .truncate .bd (← vecDest)),
+   vector .p66 0x0F3832 [sinceSse41, evex [] .wig .eighthMem] do  -- PMOVZXBQ
+     return .simdMove (.widen .unsigned .bq (← unary vecMem)),
+   vector .pF3 0x0F3832 [evex [] .w0 .eighthMem] do  -- VPMOVQB
+     return .simdMove (.narrow .truncate .bq (← vecDest)),
+   vector .p66 0x0F3833 [sinceSse41, evex [] .wig .halfMem] do  -- PMOVZXWD
+     return .simdMove (.widen .unsigned .wd (← unary vecMem)),
+   vector .pF3 0x0F3833 [evex [] .w0 .halfMem] do  -- VPMOVDW
+     return .simdMove (.narrow .truncate .wd (← vecDest)),
+   vector .p66 0x0F3834 [sinceSse41, evex [] .wig .quarterMem] do  -- PMOVZXWQ
+     return .simdMove (.widen .unsigned .wq (← unary vecMem)),
+   vector .pF3 0x0F3834 [evex [] .w0 .quarterMem] do  -- VPMOVQW
+     return .simdMove (.narrow .truncate .wq (← vecDest)),
+   vector .p66 0x0F3835 [sinceSse41, evex [] .w0 .halfMem] do  -- PMOVZXDQ
+     return .simdMove (.widen .unsigned .dq (← unary vecMem)),
+   vector .pF3 0x0F3835 [evex [] .w0 .halfMem] do  -- VPMOVQD
+     return .simdMove (.narrow .truncate .dq (← vecDest)),
+   vector .p66 0x0F3836 [evex256Up [] .w0 (.full 4)] do  -- VPERMD
+     return .simdShuffle (.vperm .vperm .b32 (← packed vecSource)),
+   vector .p66 0x0F3836 [evex256Up [] .w1 (.full 8)] do  -- VPERMQ
+     return .simdShuffle (.vperm .vperm .b64 (← packed vecSource)),
+   vector .p66 0x0F3836 [vex256 [.avx2] .w0] do  -- VPERMD
+     return .simdShuffle (.vperm .vperm .b32 (← packed vecSource)),
+   vector .p66 0x0F3837 [sse [.sse42], vexInt .wig] do  -- PCMPGTQ
+     return .simdCompare (.pcmpgt .b64 (← orMmx (packed invalid))),
+   vector .p66 0x0F3837 [evex64] do  -- VPCMPGTQ
+     return .simdCompare (.vpcmp .greater .b64 (← maskOperands vecSource)),
+   vector .p66 0x0F3838 [sinceSse41, evexBw] do  -- PMINSB
+     return .simdInt (.binary (.pmin .signed) .b8 (← orMmx (packed vecSource))),
+   vector .pF3 0x0F3838 [evex [.avx512dq] .w0 (.full 4)] do  -- VPMOVM2D
+     return .opmask (.maskToLanes .b32 (← length) (← vecReg) (← maskRm)),
+   vector .pF3 0x0F3838 [evex [.avx512dq] .w1 (.full 8)] do  -- VPMOVM2Q
+     return .opmask (.maskToLanes .b64 (← length) (← vecReg) (← maskRm)),
+   vector .p66 0x0F3839 [sinceSse41, evex32] do  -- PMINSD
+     return .simdInt (.binary (.pmin .signed) .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3839 [evex64] do  -- VPMINSQ
+     return .simdInt (.binary (.pmin .signed) .b64 (← orMmx (packed vecSource))),
+   vector .pF3 0x0F3839 [evex [.avx512dq] .w0 (.full 4)] do  -- VPMOVD2M
+     return .opmask (.signsToMask .b32 (← length) (← maskReg) (← vecRm)),
+   vector .pF3 0x0F3839 [evex [.avx512dq] .w1 (.full 8)] do  -- VPMOVQ2M
+     return .opmask (.signsToMask .b64 (← length) (← maskReg) (← vecRm)),
+   vector .p66 0x0F383A [sinceSse41, evexBw] do  -- PMINUW
+     return .simdInt (.binary (.pmin .unsigned) .b16 (← orMmx (packed vecSource))),
+   vector .pF3 0x0F383A [evex [.avx512cd] .w0 .fullMem] do  -- VPBROADCASTMW2D
+     return .opmask (.vpbroadcastmw2d (← length) (← vecReg) (← maskRm)),
+   vector .p66 0x0F383B [sinceSse41, evex32] do  -- PMINUD
+     return .simdInt (.binary (.pmin .unsigned) .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F383B [evex64] do  -- VPMINUQ
+     return .simdInt (.binary (.pmin .unsigned) .b64 (← orMmx (packed vecSource))),
+   vector .p66 0x0F383C [sinceSse41, evexBw] do  -- PMAXSB
+     return .simdInt (.binary (.pmax .signed) .b8 (← orMmx (packed vecSource))),
+   vector .p66 0x0F383D [sinceSse41, evex32] do  -- PMAXSD
+     return .simdInt (.binary (.pmax .signed) .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F383D [evex64] do  -- VPMAXSQ
+     return .simdInt (.binary (.pmax .signed) .b64 (← orMmx (packed vecSource))),
+   vector .p66 0x0F383E [sinceSse41, evexBw] do  -- PMAXUW
+     return .simdInt (.binary (.pmax .unsigned) .b16 (← orMmx (packed vecSource))),
+   vector .p66 0x0F383F [sinceSse41, evex32] do  -- PMAXUD
+     return .simdInt (.binary (.pmax .unsigned) .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F383F [evex64] do  -- VPMAXUQ
+     return .simdInt (.binary (.pmax .unsigned) .b64 (← orMmx (packed vecSource)))]
 
-def row0F4x : List Line :=
-  [ops 0x0F40 16 [.has .cmov] do  -- CMOVcc
-     return .move (.cmovcc (← cond) (← opSize) (.inPlace (← regGpr)) (← rm)),
-   vector .np 0x0F41 [vex256 [.avx512f] .w0] do  -- KANDW
-     return .opmask (.binary .kand .b16 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F41 [vex256 [.avx512bw] .w1] do  -- KANDQ
-     return .opmask (.binary .kand .b64 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F41 [vex256 [.avx512dq] .w0] do  -- KANDB
-     return .opmask (.binary .kand .b8 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F41 [vex256 [.avx512bw] .w1] do  -- KANDD
-     return .opmask (.binary .kand .b32 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F42 [vex256 [.avx512f] .w0] do  -- KANDNW
-     return .opmask (.binary .kandn .b16 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F42 [vex256 [.avx512bw] .w1] do  -- KANDNQ
-     return .opmask (.binary .kandn .b64 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F42 [vex256 [.avx512dq] .w0] do  -- KANDNB
-     return .opmask (.binary .kandn .b8 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F42 [vex256 [.avx512bw] .w1] do  -- KANDND
-     return .opmask (.binary .kandn .b32 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F44 [vex128 [.avx512f] .w0] do  -- KNOTW
-     return .opmask (.knot .b16 (← maskReg) (← maskRm)),
-   vector .np 0x0F44 [vex128 [.avx512bw] .w1] do  -- KNOTQ
-     return .opmask (.knot .b64 (← maskReg) (← maskRm)),
-   vector .p66 0x0F44 [vex128 [.avx512dq] .w0] do  -- KNOTB
-     return .opmask (.knot .b8 (← maskReg) (← maskRm)),
-   vector .p66 0x0F44 [vex128 [.avx512bw] .w1] do  -- KNOTD
-     return .opmask (.knot .b32 (← maskReg) (← maskRm)),
-   vector .np 0x0F45 [vex256 [.avx512f] .w0] do  -- KORW
-     return .opmask (.binary .kor .b16 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F45 [vex256 [.avx512bw] .w1] do  -- KORQ
-     return .opmask (.binary .kor .b64 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F45 [vex256 [.avx512dq] .w0] do  -- KORB
-     return .opmask (.binary .kor .b8 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F45 [vex256 [.avx512bw] .w1] do  -- KORD
-     return .opmask (.binary .kor .b32 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F46 [vex256 [.avx512f] .w0] do  -- KXNORW
-     return .opmask (.binary .kxnor .b16 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F46 [vex256 [.avx512bw] .w1] do  -- KXNORQ
-     return .opmask (.binary .kxnor .b64 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F46 [vex256 [.avx512dq] .w0] do  -- KXNORB
-     return .opmask (.binary .kxnor .b8 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F46 [vex256 [.avx512bw] .w1] do  -- KXNORD
-     return .opmask (.binary .kxnor .b32 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F47 [vex256 [.avx512f] .w0] do  -- KXORW
-     return .opmask (.binary .kxor .b16 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F47 [vex256 [.avx512bw] .w1] do  -- KXORQ
-     return .opmask (.binary .kxor .b64 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F47 [vex256 [.avx512dq] .w0] do  -- KXORB
-     return .opmask (.binary .kxor .b8 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F47 [vex256 [.avx512bw] .w1] do  -- KXORD
-     return .opmask (.binary .kxor .b32 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F4A [vex256 [.avx512dq] .w0] do  -- KADDW
-     return .opmask (.binary .kadd .b16 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F4A [vex256 [.avx512bw] .w1] do  -- KADDQ
-     return .opmask (.binary .kadd .b64 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F4A [vex256 [.avx512dq] .w0] do  -- KADDB
-     return .opmask (.binary .kadd .b8 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F4A [vex256 [.avx512bw] .w1] do  -- KADDD
-     return .opmask (.binary .kadd .b32 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F4B [vex256 [.avx512bw] .w0] do  -- KUNPCKWD
-     return .opmask (.kunpck .b16 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .np 0x0F4B [vex256 [.avx512bw] .w1] do  -- KUNPCKDQ
-     return .opmask (.kunpck .b32 (← maskReg) (← vvvvMask) (← maskRm)),
-   vector .p66 0x0F4B [vex256 [.avx512f] .w0] do  -- KUNPCKBW
-     return .opmask (.kunpck .b8 (← maskReg) (← vvvvMask) (← maskRm))]
+def row0F384x : List Line :=
+  [vector .p66 0x0F3840 [sinceSse41, evex32] do  -- PMULLD
+     return .simdInt (.binary .pmull .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3840 [evex [.avx512dq] .w1 (.full 8)] do  -- VPMULLQ
+     return .simdInt (.binary .pmull .b64 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3841 [sse [.sse41], vexAvx128] do  -- PHMINPOSUW
+     return .simdInt (.phminposuw (← encoding) (← vecReg) (← vecMem)),
+   vector .p66 0x0F3842 [evex32] do  -- VGETEXPPS
+     return .simdMath (.unaryPacked .getexp .single (← unary (floatSource sae))),
+   vector .p66 0x0F3842 [evex64] do  -- VGETEXPPD
+     return .simdMath (.unaryPacked .getexp .double (← unary (floatSource sae))),
+   vector .p66 0x0F3843 [evexScalar32] do  -- VGETEXPSS
+     return .simdMath (.unaryScalar .getexp .single (← scalar (floatScalar sae))),
+   vector .p66 0x0F3843 [evexScalar64] do  -- VGETEXPSD
+     return .simdMath (.unaryScalar .getexp .double (← scalar (floatScalar sae))),
+   vector .p66 0x0F3844 [evex [.avx512cd] .w0 (.full 4)] do  -- VPLZCNTD
+     return .simdInt (.unary .vplzcnt .b32 (← orMmx (unary vecSource))),
+   vector .p66 0x0F3844 [evex [.avx512cd] .w1 (.full 8)] do  -- VPLZCNTQ
+     return .simdInt (.unary .vplzcnt .b64 (← orMmx (unary vecSource))),
+   vector .p66 0x0F3845 [vex [.avx2] .w0, evex32] do  -- VPSRLVD
+     return .simdInt (.binary (.shiftv .shr) .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3845 [vex [.avx2] .w1, evex64] do  -- VPSRLVQ
+     return .simdInt (.binary (.shiftv .shr) .b64 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3846 [vex [.avx2] .w0, evex32] do  -- VPSRAVD
+     return .simdInt (.binary (.shiftv .sar) .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3846 [evex64] do  -- VPSRAVQ
+     return .simdInt (.binary (.shiftv .sar) .b64 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3847 [vex [.avx2] .w0, evex32] do  -- VPSLLVD
+     return .simdInt (.binary (.shiftv .shl) .b32 (← orMmx (packed vecSource))),
+   vector .p66 0x0F3847 [vex [.avx2] .w1, evex64] do  -- VPSLLVQ
+     return .simdInt (.binary (.shiftv .shl) .b64 (← orMmx (packed vecSource))),
+   given [.digit 0, .only64, .memory] <| vector .np 0x0F3849  -- LDTILECFG
+       [vexOrApx [.amxTile] .w0] do
+     return .amx (.ldtilecfg (← mem)),
+   given [.digit 0, .only64, .memory] <| vector .p66 0x0F3849  -- STTILECFG
+       [vexOrApx [.amxTile] .w0] do
+     return .amx (.sttilecfg (← mem)),
+   given [.modrm 0xC0, .only64] <| vector .np 0x0F3849 [vex128 [.amxTile] .w0]  -- TILERELEASE
+     (pure (.amx .tilerelease)),
+   given [.register, .only64] <| vector .pF2 0x0F3849 [vex128 [.amxTile] .w0] do  -- TILEZERO
+     require (rmOf (← modrm) == 0)
+     return .amx (.tilezero (← tileReg)),
+   given [.only64] <| vector .p66 0x0F384A [evex512 [.amxAvx512] .w0 .fullMem] do  -- TILEMOVROW
+     let src ← evexTileRm
+     return .amx (.rowToVector .tilemovrow (← vecReg) src (← rowInReg)),
+   given [.only64, .memory] <| vector .p66 0x0F384A [vexOrApx [.amxMovrs] .w0] do  -- TILELOADDRST1
+     return .amx (.tileloadd .rst1 (← tileReg) (← tileAddress)),
+   given [.only64] <| vector .pF3 0x0F384A [evex512 [.amxAvx512] .w0 .fullMem] do  -- TCVTROWD2PS
+     let src ← evexTileRm
+     return .amx (.rowToVector .tcvtrowd2ps (← vecReg) src (← rowInReg)),
+   given [.only64, .memory] <| vector .pF2 0x0F384A [vexOrApx [.amxMovrs] .w0] do  -- TILELOADDRS
+     return .amx (.tileloadd .rs (← tileReg) (← tileAddress)),
+   given [.only64, .memory] <| vector .p66 0x0F384B [vexOrApx [.amxTile] .w0] do  -- TILELOADDT1
+     return .amx (.tileloadd .t1 (← tileReg) (← tileAddress)),
+   given [.only64, .memory] <| vector .pF3 0x0F384B [vexOrApx [.amxTile] .w0] do  -- TILESTORED
+     return .amx (.tilestored (← tileAddress) (← tileReg)),
+   given [.only64, .memory] <| vector .pF2 0x0F384B [vexOrApx [.amxTile] .w0] do  -- TILELOADD
+     return .amx (.tileloadd .none (← tileReg) (← tileAddress)),
+   vector .p66 0x0F384C [evex32] do  -- VRCP14PS
+     return .simdMath (.fineEstimatePacked .rcp .single (← unary vecSource)),
+   vector .p66 0x0F384C [evex64] do  -- VRCP14PD
+     return .simdMath (.fineEstimatePacked .rcp .double (← unary vecSource)),
+   vector .p66 0x0F384D [evexScalar32] do  -- VRCP14SS
+     return .simdMath (.fineEstimateScalar .rcp .single (← scalar vecMem)),
+   vector .p66 0x0F384D [evexScalar64] do  -- VRCP14SD
+     return .simdMath (.fineEstimateScalar .rcp .double (← scalar vecMem)),
+   vector .p66 0x0F384E [evex32] do  -- VRSQRT14PS
+     return .simdMath (.fineEstimatePacked .rsqrt .single (← unary vecSource)),
+   vector .p66 0x0F384E [evex64] do  -- VRSQRT14PD
+     return .simdMath (.fineEstimatePacked .rsqrt .double (← unary vecSource)),
+   vector .p66 0x0F384F [evexScalar32] do  -- VRSQRT14SS
+     return .simdMath (.fineEstimateScalar .rsqrt .single (← scalar vecMem)),
+   vector .p66 0x0F384F [evexScalar64] do  -- VRSQRT14SD
+     return .simdMath (.fineEstimateScalar .rsqrt .double (← scalar vecMem))]
 
-def row0F5x : List Line :=
-  [vector .np 0x0F50 [sse [.sse], vexAvx] do  -- MOVMSKPS
-     return .simdMove (.movmsk .b32 (← form invalid) (← regGpr) (← vecRm)),
-   vector .p66 0x0F50 [sse [.sse2], vexAvx] do  -- MOVMSKPD
-     return .simdMove (.movmsk .b64 (← form invalid) (← regGpr) (← vecRm)),
-   vector .np 0x0F51 [sse [.sse], vexAvx, evex32] do  -- SQRTPS
-     return .simdFloat (.sqrtPacked .single (← unary (floatSource er))),
-   vector .p66 0x0F51 [sse [.sse2], vexAvx, evex64] do  -- SQRTPD
-     return .simdFloat (.sqrtPacked .double (← unary (floatSource er))),
-   vector .pF3 0x0F51 [sse [.sse], vexAvx, evexScalar32] do  -- SQRTSS
-     return .simdFloat (.sqrtScalar .single (← scalar (floatScalar er))),
-   vector .pF2 0x0F51 [sse [.sse2], vexAvx, evexScalar64] do  -- SQRTSD
-     return .simdFloat (.sqrtScalar .double (← scalar (floatScalar er))),
-   vector .np 0x0F52 [sse [.sse], vexAvx] do  -- RSQRTPS
-     return .simdMath (.estimatePacked .rsqrt (← unary invalid)),
-   vector .pF3 0x0F52 [sse [.sse], vexAvx] do  -- RSQRTSS
-     return .simdMath (.estimateScalar .rsqrt (← scalar invalid)),
-   vector .np 0x0F53 [sse [.sse], vexAvx] do  -- RCPPS
-     return .simdMath (.estimatePacked .rcp (← unary invalid)),
-   vector .pF3 0x0F53 [sse [.sse], vexAvx] do  -- RCPSS
-     return .simdMath (.estimateScalar .rcp (← scalar invalid)),
-   vector .np 0x0F54 [sse [.sse], vexAvx, evex [.avx512dq] .w0 (.full 4)] do  -- ANDPS
-     return .simdInt (.floatLogic .and .single (← packed vecSource)),
-   vector .p66 0x0F54 [sse [.sse2], vexAvx, evex [.avx512dq] .w1 (.full 8)] do  -- ANDPD
-     return .simdInt (.floatLogic .and .double (← packed vecSource)),
-   vector .np 0x0F55 [sse [.sse], vexAvx, evex [.avx512dq] .w0 (.full 4)] do  -- ANDNPS
-     return .simdInt (.floatLogic .andn .single (← packed vecSource)),
-   vector .p66 0x0F55 [sse [.sse2], vexAvx, evex [.avx512dq] .w1 (.full 8)] do  -- ANDNPD
-     return .simdInt (.floatLogic .andn .double (← packed vecSource)),
-   vector .np 0x0F56 [sse [.sse], vexAvx, evex [.avx512dq] .w0 (.full 4)] do  -- ORPS
-     return .simdInt (.floatLogic .or .single (← packed vecSource)),
-   vector .p66 0x0F56 [sse [.sse2], vexAvx, evex [.avx512dq] .w1 (.full 8)] do  -- ORPD
-     return .simdInt (.floatLogic .or .double (← packed vecSource)),
-   vector .np 0x0F57 [sse [.sse], vexAvx, evex [.avx512dq] .w0 (.full 4)] do  -- XORPS
-     return .simdInt (.floatLogic .xor .single (← packed vecSource)),
-   vector .p66 0x0F57 [sse [.sse2], vexAvx, evex [.avx512dq] .w1 (.full 8)] do  -- XORPD
-     return .simdInt (.floatLogic .xor .double (← packed vecSource)),
-   vector .np 0x0F58 [sse [.sse], vexAvx, evex32] do  -- ADDPS
-     return .simdFloat (.packed .add .single (← packed (floatSource er))),
-   vector .p66 0x0F58 [sse [.sse2], vexAvx, evex64] do  -- ADDPD
-     return .simdFloat (.packed .add .double (← packed (floatSource er))),
-   vector .pF3 0x0F58 [sse [.sse], vexAvx, evexScalar32] do  -- ADDSS
-     return .simdFloat (.scalar .add .single (← scalar (floatScalar er))),
-   vector .pF2 0x0F58 [sse [.sse2], vexAvx, evexScalar64] do  -- ADDSD
-     return .simdFloat (.scalar .add .double (← scalar (floatScalar er))),
-   vector .np 0x0F59 [sse [.sse], vexAvx, evex32] do  -- MULPS
-     return .simdFloat (.packed .mul .single (← packed (floatSource er))),
-   vector .p66 0x0F59 [sse [.sse2], vexAvx, evex64] do  -- MULPD
-     return .simdFloat (.packed .mul .double (← packed (floatSource er))),
-   vector .pF3 0x0F59 [sse [.sse], vexAvx, evexScalar32] do  -- MULSS
-     return .simdFloat (.scalar .mul .single (← scalar (floatScalar er))),
-   vector .pF2 0x0F59 [sse [.sse2], vexAvx, evexScalar64] do  -- MULSD
-     return .simdFloat (.scalar .mul .double (← scalar (floatScalar er))),
-   vector .np 0x0F5A [sse [.sse2], vexAvx, evex [] .w0 (.half 4)] do  -- CVTPS2PD
-     return .simdConvert (.packed (.float .single .double) (← unary (floatSource sae))),
-   vector .p66 0x0F5A [sse [.sse2], vexAvx, evex64] do  -- CVTPD2PS
-     return .simdConvert (.packed (.float .double .single) (← unary (floatSource er))),
-   vector .pF3 0x0F5A [sse [.sse2], vexAvx, evexScalar32] do  -- CVTSS2SD
-     return .simdConvert (.scalar .single .double (← scalar (floatScalar sae))),
-   vector .pF2 0x0F5A [sse [.sse2], vexAvx, evexScalar64] do  -- CVTSD2SS
-     return .simdConvert (.scalar .double .single (← scalar (floatScalar er))),
-   vector .np 0x0F5B [sse [.sse2], vexAvx, evex32] do  -- CVTDQ2PS
-     return .simdConvert (.packed (.fromInt .signed .b32 .single) (← unary (floatSource er))),
-   vector .np 0x0F5B [evex [.avx512dq] .w1 (.full 8)] do  -- VCVTQQ2PS
-     return .simdConvert (.packed (.fromInt .signed .b64 .single) (← unary (floatSource er))),
-   vector .p66 0x0F5B [sse [.sse2], vexAvx, evex32] do  -- CVTPS2DQ
-     return .simdConvert
-       (.packed (.toInt .rounded .single .signed .b32) (← unary (floatSource er))),
-   vector .pF3 0x0F5B [sse [.sse2], vexAvx, evex32] do  -- CVTTPS2DQ
-     return .simdConvert
-       (.packed (.toInt .truncated .single .signed .b32) (← unary (floatSource sae))),
-   vector .np 0x0F5C [sse [.sse], vexAvx, evex32] do  -- SUBPS
-     return .simdFloat (.packed .sub .single (← packed (floatSource er))),
-   vector .p66 0x0F5C [sse [.sse2], vexAvx, evex64] do  -- SUBPD
-     return .simdFloat (.packed .sub .double (← packed (floatSource er))),
-   vector .pF3 0x0F5C [sse [.sse], vexAvx, evexScalar32] do  -- SUBSS
-     return .simdFloat (.scalar .sub .single (← scalar (floatScalar er))),
-   vector .pF2 0x0F5C [sse [.sse2], vexAvx, evexScalar64] do  -- SUBSD
-     return .simdFloat (.scalar .sub .double (← scalar (floatScalar er))),
-   vector .np 0x0F5D [sse [.sse], vexAvx, evex32] do  -- MINPS
-     return .simdFloat (.packed .min .single (← packed (floatSource sae))),
-   vector .p66 0x0F5D [sse [.sse2], vexAvx, evex64] do  -- MINPD
-     return .simdFloat (.packed .min .double (← packed (floatSource sae))),
-   vector .pF3 0x0F5D [sse [.sse], vexAvx, evexScalar32] do  -- MINSS
-     return .simdFloat (.scalar .min .single (← scalar (floatScalar sae))),
-   vector .pF2 0x0F5D [sse [.sse2], vexAvx, evexScalar64] do  -- MINSD
-     return .simdFloat (.scalar .min .double (← scalar (floatScalar sae))),
-   vector .np 0x0F5E [sse [.sse], vexAvx, evex32] do  -- DIVPS
-     return .simdFloat (.packed .div .single (← packed (floatSource er))),
-   vector .p66 0x0F5E [sse [.sse2], vexAvx, evex64] do  -- DIVPD
-     return .simdFloat (.packed .div .double (← packed (floatSource er))),
-   vector .pF3 0x0F5E [sse [.sse], vexAvx, evexScalar32] do  -- DIVSS
-     return .simdFloat (.scalar .div .single (← scalar (floatScalar er))),
-   vector .pF2 0x0F5E [sse [.sse2], vexAvx, evexScalar64] do  -- DIVSD
-     return .simdFloat (.scalar .div .double (← scalar (floatScalar er))),
-   vector .np 0x0F5F [sse [.sse], vexAvx, evex32] do  -- MAXPS
-     return .simdFloat (.packed .max .single (← packed (floatSource sae))),
-   vector .p66 0x0F5F [sse [.sse2], vexAvx, evex64] do  -- MAXPD
-     return .simdFloat (.packed .max .double (← packed (floatSource sae))),
-   vector .pF3 0x0F5F [sse [.sse], vexAvx, evexScalar32] do  -- MAXSS
-     return .simdFloat (.scalar .max .single (← scalar (floatScalar sae))),
-   vector .pF2 0x0F5F [sse [.sse2], vexAvx, evexScalar64] do  -- MAXSD
-     return .simdFloat (.scalar .max .double (← scalar (floatScalar sae)))]
+def row0F385x : List Line :=
+  [vector .np 0x0F3850 [vex [.avxVnniInt8] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPBUUD
+     return .simdInt (.vpdp .b8 .unsigned .unsigned .wrap (← packed vecSource)),
+   vector .p66 0x0F3850 [vex [.avxVnni] .w0, evex [.avx512vnni] .w0 (.full 4)] do  -- VPDPBUSD
+     return .simdInt (.vpdp .b8 .unsigned .signed .wrap (← packed vecSource)),
+   vector .pF3 0x0F3850 [vex [.avxVnniInt8] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPBSUD
+     return .simdInt (.vpdp .b8 .signed .unsigned .wrap (← packed vecSource)),
+   vector .pF2 0x0F3850 [vex [.avxVnniInt8] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPBSSD
+     return .simdInt (.vpdp .b8 .signed .signed .wrap (← packed vecSource)),
+   vector .np 0x0F3851 [vex [.avxVnniInt8] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPBUUDS
+     return .simdInt (.vpdp .b8 .unsigned .unsigned .saturate (← packed vecSource)),
+   vector .p66 0x0F3851 [vex [.avxVnni] .w0, evex [.avx512vnni] .w0 (.full 4)] do  -- VPDPBUSDS
+     return .simdInt (.vpdp .b8 .unsigned .signed .saturate (← packed vecSource)),
+   vector .pF3 0x0F3851 [vex [.avxVnniInt8] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPBSUDS
+     return .simdInt (.vpdp .b8 .signed .unsigned .saturate (← packed vecSource)),
+   vector .pF2 0x0F3851 [vex [.avxVnniInt8] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPBSSDS
+     return .simdInt (.vpdp .b8 .signed .signed .saturate (← packed vecSource)),
+   vector .np 0x0F3852 [evexWhen .avx10v2 .w0 (.full 4)] do  -- VDPPHPS
+     return .simdFloat (.dotPairs .half (← packed vecSource)),
+   vector .p66 0x0F3852 [vex [.avxVnni] .w0, evex [.avx512vnni] .w0 (.full 4)] do  -- VPDPWSSD
+     return .simdInt (.vpdp .b16 .signed .signed .wrap (← packed vecSource)),
+   vector .pF3 0x0F3852 [evex [.avx512bf16] .w0 (.full 4)] do  -- VDPBF16PS
+     return .simdFloat (.dotPairs .bfloat16 (← packed vecSource)),
+   vector .p66 0x0F3853 [vex [.avxVnni] .w0, evex [.avx512vnni] .w0 (.full 4)] do  -- VPDPWSSDS
+     return .simdInt (.vpdp .b16 .signed .signed .saturate (← packed vecSource)),
+   vector .p66 0x0F3854 [evex [.avx512bitalg] .w0 .fullMem] do  -- VPOPCNTB
+     return .simdInt (.unary .vpopcnt .b8 (← orMmx (unary vecSource))),
+   vector .p66 0x0F3854 [evex [.avx512bitalg] .w1 .fullMem] do  -- VPOPCNTW
+     return .simdInt (.unary .vpopcnt .b16 (← orMmx (unary vecSource))),
+   vector .p66 0x0F3855 [evex [.avx512vpopcntdq] .w0 (.full 4)] do  -- VPOPCNTD
+     return .simdInt (.unary .vpopcnt .b32 (← orMmx (unary vecSource))),
+   vector .p66 0x0F3855 [evex [.avx512vpopcntdq] .w1 (.full 8)] do  -- VPOPCNTQ
+     return .simdInt (.unary .vpopcnt .b64 (← orMmx (unary vecSource))),
+   vector .p66 0x0F3858 [vex [.avx2] .w0, evex [] .w0 (.bytes 4)] do  -- VPBROADCASTD
+     return .simdShuffle (.vbroadcast .b32 (← unary vecMem)),
+   vector .p66 0x0F3859 [vex [.avx2] .w0, evex [] .w1 (.bytes 8)] do  -- VPBROADCASTQ
+     return .simdShuffle (.vbroadcast .b64 (← unary vecMem)),
+   vector .p66 0x0F3859 [evex [.avx512dq] .w0 (.bytes 8)] do  -- VBROADCASTI32X2
+     return .simdShuffle (.vbroadcast32x2 .int (← length) (← masking) (← vecReg) (← vecMem)),
+   vector .p66 0x0F385A [evex256Up [] .w0 (.bytes 16)] do  -- VBROADCASTI32X4
+     return .simdShuffle (.vbroadcastBlock .b32 .v128 (← form masking) (← vecReg) (← mem)),
+   vector .p66 0x0F385A  -- VBROADCASTI128 VBROADCASTI64X2
+       [vex256 [.avx2] .w0, evex256Up [.avx512dq] .w1 (.bytes 16)] do
+     return .simdShuffle (.vbroadcastBlock .b64 .v128 (← form masking) (← vecReg) (← mem)),
+   vector .p66 0x0F385B [evex512 [.avx512dq] .w0 (.bytes 32)] do  -- VBROADCASTI32X8
+     return .simdShuffle (.vbroadcastBlock .b32 .v256 (← form masking) (← vecReg) (← mem)),
+   vector .p66 0x0F385B [evex512 [] .w1 (.bytes 32)] do  -- VBROADCASTI64X4
+     return .simdShuffle (.vbroadcastBlock .b64 .v256 (← form masking) (← vecReg) (← mem)),
+   given [.only64] <| vector .pF3 0x0F385C [vex128 [.amxTile, .amxBf16] .w0] do  -- TDPBF16PS
+     return .amx (.multiplyAdd .tdpbf16ps (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .pF2 0x0F385C [vex128 [.amxTile, .amxFp16] .w0] do  -- TDPFP16PS
+     return .amx (.multiplyAdd .tdpfp16ps (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .np 0x0F385E [vex128 [.amxTile, .amxInt8] .w0] do  -- TDPBUUD
+     return .amx (.multiplyAdd (.int8 .unsigned .unsigned) (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .p66 0x0F385E [vex128 [.amxTile, .amxInt8] .w0] do  -- TDPBUSD
+     return .amx (.multiplyAdd (.int8 .unsigned .signed) (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .pF3 0x0F385E [vex128 [.amxTile, .amxInt8] .w0] do  -- TDPBSUD
+     return .amx (.multiplyAdd (.int8 .signed .unsigned) (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .pF2 0x0F385E [vex128 [.amxTile, .amxInt8] .w0] do  -- TDPBSSD
+     return .amx (.multiplyAdd (.int8 .signed .signed) (← tileReg) (← tileRm) (← vvvvTile))]
 
-def row0F6x : List Line :=
-  [vector .p66 0x0F60 [sinceMmx, evexBw] do  -- PUNPCKLBW
-     return .simdShuffle (.unpck .low .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0F61 [sinceMmx, evexBw] do  -- PUNPCKLWD
-     return .simdShuffle (.unpck .low .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0F62 [sinceMmx, evex32] do  -- PUNPCKLDQ
-     return .simdShuffle (.unpck .low .b32 (← orMmx (packed vecSource))),
-   vector .p66 0x0F63 [sinceMmx, evexBw] do  -- PACKSSWB
-     return .simdShuffle (.pack .signed .wb (← orMmx (packed vecSource))),
-   vector .p66 0x0F64 [sinceMmx] do  -- PCMPGTB
-     return .simdCompare (.pcmpgt .b8 (← orMmx (packed invalid))),
-   vector .p66 0x0F64 [evexBw] do  -- VPCMPGTB
-     return .simdCompare (.vpcmp .greater .b8 (← maskOperands vecSource)),
-   vector .p66 0x0F65 [sinceMmx] do  -- PCMPGTW
-     return .simdCompare (.pcmpgt .b16 (← orMmx (packed invalid))),
-   vector .p66 0x0F65 [evexBw] do  -- VPCMPGTW
-     return .simdCompare (.vpcmp .greater .b16 (← maskOperands vecSource)),
-   vector .p66 0x0F66 [sinceMmx] do  -- PCMPGTD
-     return .simdCompare (.pcmpgt .b32 (← orMmx (packed invalid))),
-   vector .p66 0x0F66 [evex32] do  -- VPCMPGTD
-     return .simdCompare (.vpcmp .greater .b32 (← maskOperands vecSource)),
-   vector .p66 0x0F67 [sinceMmx, evexBw] do  -- PACKUSWB
-     return .simdShuffle (.pack .unsigned .wb (← orMmx (packed vecSource))),
-   vector .p66 0x0F68 [sinceMmx, evexBw] do  -- PUNPCKHBW
-     return .simdShuffle (.unpck .high .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0F69 [sinceMmx, evexBw] do  -- PUNPCKHWD
-     return .simdShuffle (.unpck .high .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0F6A [sinceMmx, evex32] do  -- PUNPCKHDQ
-     return .simdShuffle (.unpck .high .b32 (← orMmx (packed vecSource))),
-   vector .p66 0x0F6B [sinceMmx, evex [.avx512bw] .w0 (.full 4)] do  -- PACKSSDW
-     return .simdShuffle (.pack .signed .dw (← orMmx (packed vecSource))),
-   vector .p66 0x0F6C [sse [.sse2], vexInt .wig, evex64] do  -- PUNPCKLQDQ
-     return .simdShuffle (.unpck .low .b64 (← orMmx (packed vecSource))),
-   vector .p66 0x0F6D [sse [.sse2], vexInt .wig, evex64] do  -- PUNPCKHQDQ
-     return .simdShuffle (.unpck .high .b64 (← orMmx (packed vecSource))),
-   vector .np 0x0F6E [mmx [.mmx]] do  -- MOVD MOVQ
-     return .mmxMove (.movFromInt (← opSize32or64) (← mmxReg) (← gprMem)),
-   given [.w .size32] <| vector .p66 0x0F6E  -- MOVD
-       [sse [.sse2], vexAvx128, evex128 [] .wig (.bytes 4)] do
-     return .simdMove (.movFromInt (← encoding) .b32 (← vecReg) (← gprMem)),
-   given [.w .size64] <| vector .p66 0x0F6E  -- MOVQ
-       [sse [.sse2], vexAvx128, evex128 [] .wig (.bytes 8)] do
-     return .simdMove (.movFromInt (← encoding) .b64 (← vecReg) (← gprMem)),
-   given [.register] <| vector .np 0x0F6F [mmx [.mmx]] do  -- MOVQ
-     return .mmxMove (.movq (← mmxReg) (← mmxRm)),
-   given [.memory] <| vector .np 0x0F6F [mmx [.mmx]] do  -- MOVQ
-     return .mmxMove (.movFromInt .b64 (← mmxReg) (← gprMem)),
-   vector .p66 0x0F6F [evex [] .w0 .fullMem] do  -- VMOVDQA32
-     return .simdMove (.mov .aligned .b32 (← form masking) (← vecReg) (← vecMem)),
-   vector .p66 0x0F6F [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do  -- MOVDQA VMOVDQA64
-     return .simdMove (.mov .aligned .b64 (← form masking) (← vecReg) (← vecMem)),
-   vector .pF3 0x0F6F [evex [] .w0 .fullMem] do  -- VMOVDQU32
-     return .simdMove (.mov .unaligned .b32 (← form masking) (← vecReg) (← vecMem)),
-   vector .pF3 0x0F6F [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do  -- MOVDQU VMOVDQU64
-     return .simdMove (.mov .unaligned .b64 (← form masking) (← vecReg) (← vecMem)),
-   vector .pF2 0x0F6F [evex [.avx512bw] .w0 .fullMem] do  -- VMOVDQU8
-     return .simdMove (.mov .unaligned .b8 (← form masking) (← vecReg) (← vecMem)),
-   vector .pF2 0x0F6F [evex [.avx512bw] .w1 .fullMem] do  -- VMOVDQU16
-     return .simdMove (.mov .unaligned .b16 (← form masking) (← vecReg) (← vecMem))]
+def row0F386x : List Line :=
+  [vector .p66 0x0F3862 [evex [.avx512vbmi2] .w0 (.bytes 1)] do  -- VPEXPANDB
+     return .simdShuffle (.vexpand .b8 (← length) (← masking) (← vecReg) (← vecMem)),
+   vector .p66 0x0F3862 [evex [.avx512vbmi2] .w1 (.bytes 2)] do  -- VPEXPANDW
+     return .simdShuffle (.vexpand .b16 (← length) (← masking) (← vecReg) (← vecMem)),
+   vector .p66 0x0F3863 [evex [.avx512vbmi2] .w0 (.bytes 1)] do  -- VPCOMPRESSB
+     return .simdShuffle (.vcompress .b8 (← vecDest)),
+   vector .p66 0x0F3863 [evex [.avx512vbmi2] .w1 (.bytes 2)] do  -- VPCOMPRESSW
+     return .simdShuffle (.vcompress .b16 (← vecDest)),
+   vector .p66 0x0F3864 [evex32] do  -- VPBLENDMD
+     return .simdShuffle (.vblendm .b32 (← packed vecSource)),
+   vector .p66 0x0F3864 [evex64] do  -- VPBLENDMQ
+     return .simdShuffle (.vblendm .b64 (← packed vecSource)),
+   vector .p66 0x0F3865 [evex32] do  -- VBLENDMPS
+     return .simdShuffle (.vblendm .single (← packed vecSource)),
+   vector .p66 0x0F3865 [evex64] do  -- VBLENDMPD
+     return .simdShuffle (.vblendm .double (← packed vecSource)),
+   vector .p66 0x0F3866 [evex [.avx512bw] .w0 .fullMem] do  -- VPBLENDMB
+     return .simdShuffle (.vblendm .b8 (← packed vecSource)),
+   vector .p66 0x0F3866 [evex [.avx512bw] .w1 .fullMem] do  -- VPBLENDMW
+     return .simdShuffle (.vblendm .b16 (← packed vecSource)),
+   vector .p66 0x0F3867 [evexWhen .avx10Aux .w0 (.full 4)] do  -- VCVT2PS2PHX
+     return .simdConvert (.vcvt2ps2phx (← packed (floatSource er))),
+   vector .pF2 0x0F3868 [evex [.avx512vp2intersect] .w0 (.full 4)] do  -- VP2INTERSECTD
+     return .simdCompare (.vp2intersect .b32 (← length) (← maskPair) (← vvvvVec) (← vecSource)),
+   vector .pF2 0x0F3868 [evex [.avx512vp2intersect] .w1 (.full 8)] do  -- VP2INTERSECTQ
+     return .simdCompare (.vp2intersect .b64 (← length) (← maskPair) (← vvvvVec) (← vecSource)),
+   given [.only64] <| vector .np 0x0F386C [vex128 [.amxComplex] .w0] do  -- TCMMRLFP16PS
+     return .amx (.multiplyAdd .tcmmrlfp16ps (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .p66 0x0F386C [vex128 [.amxComplex] .w0] do  -- TCMMIMFP16PS
+     return .amx (.multiplyAdd .tcmmimfp16ps (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .np 0x0F386D [evex512 [.amxAvx512] .w0 .fullMem] do  -- TCVTROWPS2PHH
+     let src ← evexTileRm
+     return .amx (.rowToVector (.tcvtrowps2 .half .high) (← vecReg) src (← rowInReg)),
+   given [.only64] <| vector .p66 0x0F386D [evex512 [.amxAvx512] .w0 .fullMem] do  -- TCVTROWPS2PHL
+     let src ← evexTileRm
+     return .amx (.rowToVector (.tcvtrowps2 .half .low) (← vecReg) src (← rowInReg)),
+   given [.only64] <| vector .pF3 0x0F386D  -- TCVTROWPS2BF16L
+       [evex512 [.amxAvx512] .w0 .fullMem] do
+     let src ← evexTileRm
+     return .amx (.rowToVector (.tcvtrowps2 .bfloat16 .low) (← vecReg) src (← rowInReg)),
+   given [.only64] <| vector .pF2 0x0F386D  -- TCVTROWPS2BF16H
+       [evex512 [.amxAvx512] .w0 .fullMem] do
+     let src ← evexTileRm
+     return .amx (.rowToVector (.tcvtrowps2 .bfloat16 .high) (← vecReg) src (← rowInReg))]
 
-def row0F7x : List Line :=
-  [vector .p66 0x0F70 [sse [.sse2], vexInt .wig, evex32] do  -- PSHUFD
-     return .simdShuffle (.shuffle .pshufd (← orMmx (unary vecSource)) (← imm8)),
-   vector .pF3 0x0F70 [sse [.sse2], vexInt .wig, evexBw] do  -- PSHUFHW
-     return .simdShuffle (.shuffle .pshufhw (← orMmx (unary vecSource)) (← imm8)),
-   vector .pF2 0x0F70 [sinceSse1, evexBw] do  -- PSHUFW PSHUFLW
-     return .simdShuffle (.shuffle .pshuflw (← orMmx (unary vecSource)) (← imm8)),
-   given [.digit 2] <| vector .p66 0x0F71 [sinceMmx, evexBw] do  -- PSRLW
-     return .simdInt (.shiftImm .shr .b16 (← shifted) (← imm8)),
-   given [.digit 4] <| vector .p66 0x0F71 [sinceMmx, evexBw] do  -- PSRAW
-     return .simdInt (.shiftImm .sar .b16 (← shifted) (← imm8)),
-   given [.digit 6] <| vector .p66 0x0F71 [sinceMmx, evexBw] do  -- PSLLW
-     return .simdInt (.shiftImm .shl .b16 (← shifted) (← imm8)),
-   given [.digit 0] <| vector .p66 0x0F72 [evex32] do  -- VPRORD
-     return .simdInt (.shiftImm .ror .b32 (← shifted) (← imm8)),
-   given [.digit 0] <| vector .p66 0x0F72 [evex64] do  -- VPRORQ
-     return .simdInt (.shiftImm .ror .b64 (← shifted) (← imm8)),
-   given [.digit 1] <| vector .p66 0x0F72 [evex32] do  -- VPROLD
-     return .simdInt (.shiftImm .rol .b32 (← shifted) (← imm8)),
-   given [.digit 1] <| vector .p66 0x0F72 [evex64] do  -- VPROLQ
-     return .simdInt (.shiftImm .rol .b64 (← shifted) (← imm8)),
-   given [.digit 2] <| vector .p66 0x0F72 [sinceMmx, evex32] do  -- PSRLD
-     return .simdInt (.shiftImm .shr .b32 (← shifted) (← imm8)),
-   given [.digit 4] <| vector .p66 0x0F72 [sinceMmx, evex32] do  -- PSRAD
-     return .simdInt (.shiftImm .sar .b32 (← shifted) (← imm8)),
-   given [.digit 4] <| vector .p66 0x0F72 [evex64] do  -- VPSRAQ
-     return .simdInt (.shiftImm .sar .b64 (← shifted) (← imm8)),
-   given [.digit 6] <| vector .p66 0x0F72 [sinceMmx, evex32] do  -- PSLLD
-     return .simdInt (.shiftImm .shl .b32 (← shifted) (← imm8)),
-   given [.digit 2] <| vector .p66 0x0F73 [sinceMmx, evex64] do  -- PSRLQ
-     return .simdInt (.shiftImm .shr .b64 (← shifted) (← imm8)),
-   given [.digit 3] <| vector .p66 0x0F73 [sse [.sse2], vexInt .wig, evexBw] do  -- PSRLDQ
-     return .simdShuffle (.shiftBytes .right (← shiftedUnmasked) (← imm8)),
-   given [.digit 6] <| vector .p66 0x0F73 [sinceMmx, evex64] do  -- PSLLQ
-     return .simdInt (.shiftImm .shl .b64 (← shifted) (← imm8)),
-   given [.digit 7] <| vector .p66 0x0F73 [sse [.sse2], vexInt .wig, evexBw] do  -- PSLLDQ
-     return .simdShuffle (.shiftBytes .left (← shiftedUnmasked) (← imm8)),
-   vector .p66 0x0F74 [sinceMmx] do  -- PCMPEQB
-     return .simdCompare (.pcmpeq .b8 (← orMmx (packed invalid))),
-   vector .p66 0x0F74 [evexBw] do  -- VPCMPEQB
-     return .simdCompare (.vpcmp .equal .b8 (← maskOperands vecSource)),
-   vector .p66 0x0F75 [sinceMmx] do  -- PCMPEQW
-     return .simdCompare (.pcmpeq .b16 (← orMmx (packed invalid))),
-   vector .p66 0x0F75 [evexBw] do  -- VPCMPEQW
-     return .simdCompare (.vpcmp .equal .b16 (← maskOperands vecSource)),
-   vector .p66 0x0F76 [sinceMmx] do  -- PCMPEQD
-     return .simdCompare (.pcmpeq .b32 (← orMmx (packed invalid))),
-   vector .p66 0x0F76 [evex32] do  -- VPCMPEQD
-     return .simdCompare (.vpcmp .equal .b32 (← maskOperands vecSource)),
-   vector .np 0x0F77 [mmx [.mmx]] (pure (.state .emms)),  -- EMMS
-   vector .np 0x0F77 [vexAvx128] do return .state (← zeroUpper),  -- VZEROUPPER
-   vector .np 0x0F77 [vex256 [.avx] .wig] (pure (.state .vzeroall)),  -- VZEROALL
-   given [.digit 0] <| vector .p66 0x0F78 [sse [.sse4a]] do  -- EXTRQ
-     return .simdMove (.extrqImm (← vecRm) (← imm6) (← imm6)),
-   vector .np 0x0F78 [evex64] do  -- VCVTTPD2UDQ
-     return .simdConvert
-       (.packed (.toInt .truncated .double .unsigned .b32) (← unary (floatSource sae))),
-   vector .np 0x0F78 [evex32] do  -- VCVTTPS2UDQ
-     return .simdConvert
-       (.packed (.toInt .truncated .single .unsigned .b32) (← unary (floatSource sae))),
-   op 0x0F78 [.mandatory .np, .has .vmx] do  -- VMREAD
-     return .vmx (.vmread (← modeSize) (← rm) (← regGpr)),
-   vector .p66 0x0F78 [evex [.avx512dq] .w1 (.full 8)] do  -- VCVTTPD2UQQ
-     return .simdConvert
-       (.packed (.toInt .truncated .double .unsigned .b64) (← unary (floatSource sae))),
-   vector .p66 0x0F78 [evex [.avx512dq] .w0 (.half 4)] do  -- VCVTTPS2UQQ
-     return .simdConvert
-       (.packed (.toInt .truncated .single .unsigned .b64) (← unary (floatSource sae))),
-   vector .pF3 0x0F78 [evexScalar [] .wig (.bytes 4)] do  -- VCVTTSS2USI
-     return .simdConvert
-       (.toGpr .truncated .single .unsigned (← opSize32or64) (← regGpr) (← scalarSource sae)),
-   vector .pF2 0x0F78 [sse [.sse4a]] do  -- INSERTQ
-     return .simdMove (.insertqImm (← vecReg) (← vecRm) (← imm6) (← imm6)),
-   vector .pF2 0x0F78 [evexScalar [] .wig (.bytes 8)] do  -- VCVTTSD2USI
-     return .simdConvert
-       (.toGpr .truncated .double .unsigned (← opSize32or64) (← regGpr) (← scalarSource sae)),
-   vector .np 0x0F79 [evex64] do  -- VCVTPD2UDQ
-     return .simdConvert
-       (.packed (.toInt .rounded .double .unsigned .b32) (← unary (floatSource er))),
-   vector .np 0x0F79 [evex32] do  -- VCVTPS2UDQ
-     return .simdConvert
-       (.packed (.toInt .rounded .single .unsigned .b32) (← unary (floatSource er))),
-   op 0x0F79 [.mandatory .np, .has .vmx] do  -- VMWRITE
-     return .vmx (.vmwrite (← modeSize) (← regGpr) (← rm)),
-   vector .p66 0x0F79 [sse [.sse4a]] do return .simdMove (.extrq (← vecReg) (← vecRm)),  -- EXTRQ
-   vector .p66 0x0F79 [evex [.avx512dq] .w1 (.full 8)] do  -- VCVTPD2UQQ
-     return .simdConvert
-       (.packed (.toInt .rounded .double .unsigned .b64) (← unary (floatSource er))),
-   vector .p66 0x0F79 [evex [.avx512dq] .w0 (.half 4)] do  -- VCVTPS2UQQ
-     return .simdConvert
-       (.packed (.toInt .rounded .single .unsigned .b64) (← unary (floatSource er))),
-   vector .pF3 0x0F79 [evexScalar [] .wig (.bytes 4)] do  -- VCVTSS2USI
-     return .simdConvert
-       (.toGpr .rounded .single .unsigned (← opSize32or64) (← regGpr) (← scalarSource er)),
-   vector .pF2 0x0F79 [sse [.sse4a]] do  -- INSERTQ
-     return .simdMove (.insertq (← vecReg) (← vecRm)),
-   vector .pF2 0x0F79 [evexScalar [] .wig (.bytes 8)] do  -- VCVTSD2USI
-     return .simdConvert
-       (.toGpr .rounded .double .unsigned (← opSize32or64) (← regGpr) (← scalarSource er)),
-   vector .p66 0x0F7A [evex [.avx512dq] .w1 (.full 8)] do  -- VCVTTPD2QQ
-     return .simdConvert
-       (.packed (.toInt .truncated .double .signed .b64) (← unary (floatSource sae))),
-   vector .p66 0x0F7A [evex [.avx512dq] .w0 (.half 4)] do  -- VCVTTPS2QQ
-     return .simdConvert
-       (.packed (.toInt .truncated .single .signed .b64) (← unary (floatSource sae))),
-   vector .pF3 0x0F7A [evex [] .w0 (.half 4)] do  -- VCVTUDQ2PD
-     return .simdConvert
-       (.packed (.fromInt .unsigned .b32 .double) (← unary (floatSource ignoredEr))),
-   vector .pF3 0x0F7A [evex [.avx512dq] .w1 (.full 8)] do  -- VCVTUQQ2PD
-     return .simdConvert (.packed (.fromInt .unsigned .b64 .double) (← unary (floatSource er))),
-   vector .pF2 0x0F7A [evex32] do  -- VCVTUDQ2PS
-     return .simdConvert (.packed (.fromInt .unsigned .b32 .single) (← unary (floatSource er))),
-   vector .pF2 0x0F7A [evex [.avx512dq] .w1 (.full 8)] do  -- VCVTUQQ2PS
-     return .simdConvert (.packed (.fromInt .unsigned .b64 .single) (← unary (floatSource er))),
-   vector .p66 0x0F7B [evex [.avx512dq] .w1 (.full 8)] do  -- VCVTPD2QQ
-     return .simdConvert
-       (.packed (.toInt .rounded .double .signed .b64) (← unary (floatSource er))),
-   vector .p66 0x0F7B [evex [.avx512dq] .w0 (.half 4)] do  -- VCVTPS2QQ
-     return .simdConvert
-       (.packed (.toInt .rounded .single .signed .b64) (← unary (floatSource er))),
-   vector .pF3 0x0F7B  -- VCVTUSI2SS
-       [evexScalar [] .size32 (.bytes 4), evexScalar [] .size64 (.bytes 8)] do
-     return .simdConvert (← convertFromGpr .unsigned .single),
-   vector .pF2 0x0F7B  -- VCVTUSI2SD
-       [evexScalar [] .size32 (.bytes 4), evexScalar [] .size64 (.bytes 8)] do
-     return .simdConvert (← convertFromGpr .unsigned .double),
-   vector .p66 0x0F7C [sse [.sse3], vexAvx] do  -- HADDPD
-     return .simdFloat (.horizontal .hadd .double (← packed invalid)),
-   vector .pF2 0x0F7C [sse [.sse3], vexAvx] do  -- HADDPS
-     return .simdFloat (.horizontal .hadd .single (← packed invalid)),
-   vector .p66 0x0F7D [sse [.sse3], vexAvx] do  -- HSUBPD
-     return .simdFloat (.horizontal .hsub .double (← packed invalid)),
-   vector .pF2 0x0F7D [sse [.sse3], vexAvx] do  -- HSUBPS
-     return .simdFloat (.horizontal .hsub .single (← packed invalid)),
-   vector .np 0x0F7E [mmx [.mmx]] do  -- MOVD MOVQ
-     return .mmxMove (.movToInt (← opSize32or64) (← gprMem) (← mmxReg)),
-   given [.w .size32] <| vector .p66 0x0F7E  -- MOVD
-       [sse [.sse2], vexAvx128, evex128 [] .wig (.bytes 4)] do
-     return .simdMove (.movToInt (← encoding) .b32 (← gprMem) (← vecReg)),
-   given [.w .size64] <| vector .p66 0x0F7E  -- MOVQ
-       [sse [.sse2], vexAvx128, evex128 [] .wig (.bytes 8)] do
-     return .simdMove (.movToInt (← encoding) .b64 (← gprMem) (← vecReg)),
-   given [.register] <| vector .pF3 0x0F7E  -- VMOVD
-       [needing .avx10v2 (evex128 [] .w0 (.bytes 4))] do
-     return .simdMove (.movLowest (← encoding) .b32 (← vecReg) (← vecRm)),
-   given [.memory] <| vector .pF3 0x0F7E [needing .avx10v2 (evex128 [] .w0 (.bytes 4))] do  -- VMOVD
-     return .simdMove (.movFromInt (← encoding) .b32 (← vecReg) (← gprMem)),
-   given [.register] <| vector .pF3 0x0F7E  -- MOVQ
-       [sse [.sse2], vexAvx128, evex128 [] .w1 (.bytes 8)] do
-     return .simdMove (.movLowest (← encoding) .b64 (← vecReg) (← vecRm)),
-   given [.memory] <| vector .pF3 0x0F7E  -- MOVQ
-       [sse [.sse2], vexAvx128, evex128 [] .w1 (.bytes 8)] do
-     return .simdMove (.movFromInt (← encoding) .b64 (← vecReg) (← gprMem)),
-   given [.register] <| vector .np 0x0F7F [mmx [.mmx]] do  -- MOVQ
-     return .mmxMove (.movq (← mmxRm) (← mmxReg)),
-   given [.memory] <| vector .np 0x0F7F [mmx [.mmx]] do  -- MOVQ
-     return .mmxMove (.movToInt .b64 (← gprMem) (← mmxReg)),
-   given [.register] <| vector .p66 0x0F7F [evex [] .w0 .fullMem] do  -- VMOVDQA32
-     return .simdMove (.mov .aligned .b32 (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .p66 0x0F7F [evex [] .w0 .fullMem] do  -- VMOVDQA32
-     return .simdMove (.movStore .aligned .b32 (← form mergeMask) (← mem) (← vecReg)),
-   given [.register] <| vector .p66 0x0F7F  -- MOVDQA VMOVDQA64
-       [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do
-     return .simdMove (.mov .aligned .b64 (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .p66 0x0F7F  -- MOVDQA VMOVDQA64
-       [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do
-     return .simdMove (.movStore .aligned .b64 (← form mergeMask) (← mem) (← vecReg)),
-   given [.register] <| vector .pF3 0x0F7F [evex [] .w0 .fullMem] do  -- VMOVDQU32
-     return .simdMove (.mov .unaligned .b32 (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .pF3 0x0F7F [evex [] .w0 .fullMem] do  -- VMOVDQU32
-     return .simdMove (.movStore .unaligned .b32 (← form mergeMask) (← mem) (← vecReg)),
-   given [.register] <| vector .pF3 0x0F7F  -- MOVDQU VMOVDQU64
-       [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do
-     return .simdMove (.mov .unaligned .b64 (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .pF3 0x0F7F  -- MOVDQU VMOVDQU64
-       [sse [.sse2], vexAvx, evex [] .w1 .fullMem] do
-     return .simdMove (.movStore .unaligned .b64 (← form mergeMask) (← mem) (← vecReg)),
-   given [.register] <| vector .pF2 0x0F7F [evex [.avx512bw] .w0 .fullMem] do  -- VMOVDQU8
-     return .simdMove (.mov .unaligned .b8 (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .pF2 0x0F7F [evex [.avx512bw] .w0 .fullMem] do  -- VMOVDQU8
-     return .simdMove (.movStore .unaligned .b8 (← form mergeMask) (← mem) (← vecReg)),
-   given [.register] <| vector .pF2 0x0F7F [evex [.avx512bw] .w1 .fullMem] do  -- VMOVDQU16
-     return .simdMove (.mov .unaligned .b16 (← form masking) (← vecRm) (.reg (← vecReg))),
-   given [.memory] <| vector .pF2 0x0F7F [evex [.avx512bw] .w1 .fullMem] do  -- VMOVDQU16
-     return .simdMove (.movStore .unaligned .b16 (← form mergeMask) (← mem) (← vecReg))]
+def row0F387x : List Line :=
+  [vector .p66 0x0F3870 [evex [.avx512vbmi2] .w1 .fullMem] do  -- VPSHLDVW
+     return .simdInt (.doubleShift .left .b16 (← packed vecSource)),
+   vector .p66 0x0F3871 [evex [.avx512vbmi2] .w0 (.full 4)] do  -- VPSHLDVD
+     return .simdInt (.doubleShift .left .b32 (← packed vecSource)),
+   vector .p66 0x0F3871 [evex [.avx512vbmi2] .w1 (.full 8)] do  -- VPSHLDVQ
+     return .simdInt (.doubleShift .left .b64 (← packed vecSource)),
+   vector .p66 0x0F3872 [evex [.avx512vbmi2] .w1 .fullMem] do  -- VPSHRDVW
+     return .simdInt (.doubleShift .right .b16 (← packed vecSource)),
+   vector .pF3 0x0F3872  -- VCVTNEPS2BF16
+       [vex [.avxNeConvert] .w0, evex [.avx512bf16] .w0 (.full 4)] do
+     return .simdConvert (.vcvtneps2bf16 (← unary vecSource)),
+   vector .pF2 0x0F3872 [evex [.avx512bf16] .w0 (.full 4)] do  -- VCVTNE2PS2BF16
+     return .simdConvert (.vcvtne2ps2bf16 (← packed vecSource)),
+   vector .p66 0x0F3873 [evex [.avx512vbmi2] .w0 (.full 4)] do  -- VPSHRDVD
+     return .simdInt (.doubleShift .right .b32 (← packed vecSource)),
+   vector .p66 0x0F3873 [evex [.avx512vbmi2] .w1 (.full 8)] do  -- VPSHRDVQ
+     return .simdInt (.doubleShift .right .b64 (← packed vecSource)),
+   vector .np 0x0F3874 [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVTBIASPH2BF8
+     return .simdConvert (.biasedToFp8 .bf8 .notFinite (← packed vecSource)),
+   vector .pF3 0x0F3874 [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVTPH2BF8
+     return .simdConvert (.halfToFp8 .bf8 .notFinite (← unary vecSource)),
+   vector .pF2 0x0F3874 [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVT2PH2BF8
+     return .simdConvert (.halfPairToFp8 .bf8 .notFinite (← packed vecSource)),
+   vector .p66 0x0F3875 [evex [.avx512vbmi] .w0 .fullMem] do  -- VPERMI2B
+     return .simdShuffle (.vperm .vpermi2 .b8 (← packed vecSource)),
+   vector .p66 0x0F3875 [evex [.avx512bw] .w1 .fullMem] do  -- VPERMI2W
+     return .simdShuffle (.vperm .vpermi2 .b16 (← packed vecSource)),
+   vector .p66 0x0F3876 [evex32] do  -- VPERMI2D
+     return .simdShuffle (.vperm .vpermi2 .b32 (← packed vecSource)),
+   vector .p66 0x0F3876 [evex64] do  -- VPERMI2Q
+     return .simdShuffle (.vperm .vpermi2 .b64 (← packed vecSource)),
+   vector .p66 0x0F3877 [evex32] do  -- VPERMI2PS
+     return .simdShuffle (.vperm .vpermi2 .single (← packed vecSource)),
+   vector .p66 0x0F3877 [evex64] do  -- VPERMI2PD
+     return .simdShuffle (.vperm .vpermi2 .double (← packed vecSource)),
+   vector .p66 0x0F3878 [vex [.avx2] .w0, evex [.avx512bw] .w0 (.bytes 1)] do  -- VPBROADCASTB
+     return .simdShuffle (.vbroadcast .b8 (← unary vecMem)),
+   vector .p66 0x0F3879 [vex [.avx2] .w0, evex [.avx512bw] .w0 (.bytes 2)] do  -- VPBROADCASTW
+     return .simdShuffle (.vbroadcast .b16 (← unary vecMem)),
+   vector .p66 0x0F387A [evex [.avx512bw] .w0 .unscaled] do  -- VPBROADCASTB
+     return .simdShuffle (.vpbroadcastGpr .b8 (← length) (← masking) (← vecReg) (← vectorGpr)),
+   vector .p66 0x0F387B [evex [.avx512bw] .w0 .unscaled] do  -- VPBROADCASTW
+     return .simdShuffle (.vpbroadcastGpr .b16 (← length) (← masking) (← vecReg) (← vectorGpr)),
+   vector .p66 0x0F387C [evex [] .size32 .unscaled] do  -- VPBROADCASTD
+     return .simdShuffle (.vpbroadcastGpr .b32 (← length) (← masking) (← vecReg) (← vectorGpr)),
+   vector .p66 0x0F387C [evex [] .size64 .unscaled] do  -- VPBROADCASTQ
+     return .simdShuffle (.vpbroadcastGpr .b64 (← length) (← masking) (← vecReg) (← vectorGpr)),
+   vector .p66 0x0F387D [evex [.avx512vbmi] .w0 .fullMem] do  -- VPERMT2B
+     return .simdShuffle (.vperm .vpermt2 .b8 (← packed vecSource)),
+   vector .p66 0x0F387D [evex [.avx512bw] .w1 .fullMem] do  -- VPERMT2W
+     return .simdShuffle (.vperm .vpermt2 .b16 (← packed vecSource)),
+   vector .p66 0x0F387E [evex32] do  -- VPERMT2D
+     return .simdShuffle (.vperm .vpermt2 .b32 (← packed vecSource)),
+   vector .p66 0x0F387E [evex64] do  -- VPERMT2Q
+     return .simdShuffle (.vperm .vpermt2 .b64 (← packed vecSource)),
+   vector .p66 0x0F387F [evex32] do  -- VPERMT2PS
+     return .simdShuffle (.vperm .vpermt2 .single (← packed vecSource)),
+   vector .p66 0x0F387F [evex64] do  -- VPERMT2PD
+     return .simdShuffle (.vperm .vpermt2 .double (← packed vecSource))]
 
-def row0F8x : List Line :=
-  [ops 0x0F80 16 [] do  -- Jcc
-     let sz ← branchOpSize
-     return .branch (.jcc (← cond) sz (← signedFor sz.size))]
+def row0F388x : List Line :=
+  [op 0x0F3880 [.mandatory .p66, .has .vmx, .memory] do  -- INVEPT
+     return .vmx (.invept (← regGpr) (← mem)),
+   op 0x0F3881 [.mandatory .p66, .has .vmx, .memory] do  -- INVVPID
+     return .vmx (.invvpid (← regGpr) (← mem)),
+   op 0x0F3882 [.mandatory .p66, .memory, .has .invpcid] do  -- INVPCID
+     return .privileged (.invpcid (← regGpr) (← mem)),
+   vector .p66 0x0F3883 [evex [.avx512vbmi] .w1 (.full 8)] do  -- VPMULTISHIFTQB
+     return .simdShuffle (.vpmultishiftqb (← packed vecSource)),
+   vector .p66 0x0F3888 [evex [] .w0 (.bytes 4)] do  -- VEXPANDPS
+     return .simdShuffle (.vexpand .single (← length) (← masking) (← vecReg) (← vecMem)),
+   vector .p66 0x0F3888 [evex [] .w1 (.bytes 8)] do  -- VEXPANDPD
+     return .simdShuffle (.vexpand .double (← length) (← masking) (← vecReg) (← vecMem)),
+   vector .p66 0x0F3889 [evex [] .w0 (.bytes 4)] do  -- VPEXPANDD
+     return .simdShuffle (.vexpand .b32 (← length) (← masking) (← vecReg) (← vecMem)),
+   vector .p66 0x0F3889 [evex [] .w1 (.bytes 8)] do  -- VPEXPANDQ
+     return .simdShuffle (.vexpand .b64 (← length) (← masking) (← vecReg) (← vecMem)),
+   ops 0x0F388A 2 [.only64, .noRep, .has .movrs] do  -- MOVRS
+     return .move (.movrs (← opSizeOrByte) (← reg) (← mem)),
+   vector .p66 0x0F388A [evex [] .w0 (.bytes 4)] do  -- VCOMPRESSPS
+     return .simdShuffle (.vcompress .single (← vecDest)),
+   vector .p66 0x0F388A [evex [] .w1 (.bytes 8)] do  -- VCOMPRESSPD
+     return .simdShuffle (.vcompress .double (← vecDest)),
+   vector .p66 0x0F388B [evex [] .w0 (.bytes 4)] do  -- VPCOMPRESSD
+     return .simdShuffle (.vcompress .b32 (← vecDest)),
+   vector .p66 0x0F388B [evex [] .w1 (.bytes 8)] do  -- VPCOMPRESSQ
+     return .simdShuffle (.vcompress .b64 (← vecDest)),
+   vector .p66 0x0F388C [vex [.avx2] .w0] do  -- VPMASKMOVD
+     return .simdMove (.vmaskmovLoad .b32 (← vexLength) (← vecReg) (← vvvvVec) (← mem)),
+   vector .p66 0x0F388C [vex [.avx2] .w1] do  -- VPMASKMOVQ
+     return .simdMove (.vmaskmovLoad .b64 (← vexLength) (← vecReg) (← vvvvVec) (← mem)),
+   vector .p66 0x0F388D [evex [.avx512vbmi] .w0 .fullMem] do  -- VPERMB
+     return .simdShuffle (.vperm .vperm .b8 (← packed vecSource)),
+   vector .p66 0x0F388D [evex [.avx512bw] .w1 .fullMem] do  -- VPERMW
+     return .simdShuffle (.vperm .vperm .b16 (← packed vecSource)),
+   vector .p66 0x0F388E [vex [.avx2] .w0] do  -- VPMASKMOVD
+     return .simdMove (.vmaskmovStore .b32 (← vexLength) (← mem) (← vvvvVec) (← vecReg)),
+   vector .p66 0x0F388E [vex [.avx2] .w1] do  -- VPMASKMOVQ
+     return .simdMove (.vmaskmovStore .b64 (← vexLength) (← mem) (← vvvvVec) (← vecReg)),
+   vector .p66 0x0F388F [evex [.avx512bitalg] .w0 .fullMem] do  -- VPSHUFBITQMB
+     return .simdShuffle (.vpshufbitqmb (← maskOperands vecMem))]
 
-def row0F9x : List Line :=
-  [ops 0x0F90 16 [] do return .bitOps (.setcc (← cond) (← rm)),  -- SETcc
-   vector .np 0x0F90 [vexOrApx [.avx512f] .w0] do  -- KMOVW
-     return .opmask (.kmov .b16 (← intoMask)),
-   vector .np 0x0F90 [vexOrApx [.avx512bw] .w1] do  -- KMOVQ
-     return .opmask (.kmov .b64 (← intoMask)),
-   vector .p66 0x0F90 [vexOrApx [.avx512dq] .w0] do  -- KMOVB
-     return .opmask (.kmov .b8 (← intoMask)),
-   vector .p66 0x0F90 [vexOrApx [.avx512bw] .w1] do  -- KMOVD
-     return .opmask (.kmov .b32 (← intoMask)),
-   vector .np 0x0F91 [vexOrApx [.avx512f] .w0] do  -- KMOVW
-     return .opmask (.kmov .b16 (.toMem (← mem) (← maskReg))),
-   vector .np 0x0F91 [vexOrApx [.avx512bw] .w1] do  -- KMOVQ
-     return .opmask (.kmov .b64 (.toMem (← mem) (← maskReg))),
-   vector .p66 0x0F91 [vexOrApx [.avx512dq] .w0] do  -- KMOVB
-     return .opmask (.kmov .b8 (.toMem (← mem) (← maskReg))),
-   vector .p66 0x0F91 [vexOrApx [.avx512bw] .w1] do  -- KMOVD
-     return .opmask (.kmov .b32 (.toMem (← mem) (← maskReg))),
-   vector .np 0x0F92 [vexOrApx [.avx512f] .w0] do  -- KMOVW
-     return .opmask (.kmov .b16 (← gprToMask)),
-   vector .p66 0x0F92 [vexOrApx [.avx512dq] .w0] do  -- KMOVB
-     return .opmask (.kmov .b8 (← gprToMask)),
-   vector .pF2 0x0F92 [vexOrApx [.avx512bw] .size32] do  -- KMOVD
-     return .opmask (.kmov .b32 (← gprToMask)),
-   vector .pF2 0x0F92 [vexOrApx [.avx512bw] .size64] do  -- KMOVQ
-     return .opmask (.kmov .b64 (← gprToMask)),
-   vector .np 0x0F93 [vexOrApx [.avx512f] .w0] do  -- KMOVW
-     return .opmask (.kmov .b16 (.toGpr (← regGpr) (← maskRm))),
-   vector .p66 0x0F93 [vexOrApx [.avx512dq] .w0] do  -- KMOVB
-     return .opmask (.kmov .b8 (.toGpr (← regGpr) (← maskRm))),
-   vector .pF2 0x0F93 [vexOrApx [.avx512bw] .size32] do  -- KMOVD
-     return .opmask (.kmov .b32 (.toGpr (← regGpr) (← maskRm))),
-   vector .pF2 0x0F93 [vexOrApx [.avx512bw] .size64] do  -- KMOVQ
-     return .opmask (.kmov .b64 (.toGpr (← regGpr) (← maskRm))),
-   vector .np 0x0F98 [vex128 [.avx512f] .w0] do  -- KORTESTW
-     return .opmask (.kortest .b16 (← maskReg) (← maskRm)),
-   vector .np 0x0F98 [vex128 [.avx512bw] .w1] do  -- KORTESTQ
-     return .opmask (.kortest .b64 (← maskReg) (← maskRm)),
-   vector .p66 0x0F98 [vex128 [.avx512dq] .w0] do  -- KORTESTB
-     return .opmask (.kortest .b8 (← maskReg) (← maskRm)),
-   vector .p66 0x0F98 [vex128 [.avx512bw] .w1] do  -- KORTESTD
-     return .opmask (.kortest .b32 (← maskReg) (← maskRm)),
-   vector .np 0x0F99 [vex128 [.avx512dq] .w0] do  -- KTESTW
-     return .opmask (.ktest .b16 (← maskReg) (← maskRm)),
-   vector .np 0x0F99 [vex128 [.avx512bw] .w1] do  -- KTESTQ
-     return .opmask (.ktest .b64 (← maskReg) (← maskRm)),
-   vector .p66 0x0F99 [vex128 [.avx512dq] .w0] do  -- KTESTB
-     return .opmask (.ktest .b8 (← maskReg) (← maskRm)),
-   vector .p66 0x0F99 [vex128 [.avx512bw] .w1] do  -- KTESTD
-     return .opmask (.ktest .b32 (← maskReg) (← maskRm))]
+def row0F389x : List Line :=
+  [vector .p66 0x0F3890 [vex [.avx2] .w0] do  -- VPGATHERDD
+     return .simdMove (.vgatherVex .b32 .b32 (← vexLength) (← vecReg) (← vsib) (← vvvvVec)),
+   vector .p66 0x0F3890 [evex [] .w0 (.bytes 4)] do  -- VPGATHERDD
+     return .simdMove (.vgather .b32 .b32 (← length) (← vecReg) (← vsib) (← neededMask)),
+   vector .p66 0x0F3890 [vex [.avx2] .w1] do  -- VPGATHERDQ
+     return .simdMove (.vgatherVex .b64 .b32 (← vexLength) (← vecReg) (← vsib) (← vvvvVec)),
+   vector .p66 0x0F3890 [evex [] .w1 (.bytes 8)] do  -- VPGATHERDQ
+     return .simdMove (.vgather .b64 .b32 (← length) (← vecReg) (← vsib) (← neededMask)),
+   vector .p66 0x0F3891 [vex [.avx2] .w0] do  -- VPGATHERQD
+     return .simdMove (.vgatherVex .b32 .b64 (← vexLength) (← vecReg) (← vsib) (← vvvvVec)),
+   vector .p66 0x0F3891 [evex [] .w0 (.bytes 4)] do  -- VPGATHERQD
+     return .simdMove (.vgather .b32 .b64 (← length) (← vecReg) (← vsib) (← neededMask)),
+   vector .p66 0x0F3891 [vex [.avx2] .w1] do  -- VPGATHERQQ
+     return .simdMove (.vgatherVex .b64 .b64 (← vexLength) (← vecReg) (← vsib) (← vvvvVec)),
+   vector .p66 0x0F3891 [evex [] .w1 (.bytes 8)] do  -- VPGATHERQQ
+     return .simdMove (.vgather .b64 .b64 (← length) (← vecReg) (← vsib) (← neededMask)),
+   vector .p66 0x0F3892 [vex [.avx2] .w0] do  -- VGATHERDPS
+     return .simdMove (.vgatherVex .single .b32 (← vexLength) (← vecReg) (← vsib) (← vvvvVec)),
+   vector .p66 0x0F3892 [evex [] .w0 (.bytes 4)] do  -- VGATHERDPS
+     return .simdMove (.vgather .single .b32 (← length) (← vecReg) (← vsib) (← neededMask)),
+   vector .p66 0x0F3892 [vex [.avx2] .w1] do  -- VGATHERDPD
+     return .simdMove (.vgatherVex .double .b32 (← vexLength) (← vecReg) (← vsib) (← vvvvVec)),
+   vector .p66 0x0F3892 [evex [] .w1 (.bytes 8)] do  -- VGATHERDPD
+     return .simdMove (.vgather .double .b32 (← length) (← vecReg) (← vsib) (← neededMask)),
+   vector .p66 0x0F3893 [vex [.avx2] .w0] do  -- VGATHERQPS
+     return .simdMove (.vgatherVex .single .b64 (← vexLength) (← vecReg) (← vsib) (← vvvvVec)),
+   vector .p66 0x0F3893 [evex [] .w0 (.bytes 4)] do  -- VGATHERQPS
+     return .simdMove (.vgather .single .b64 (← length) (← vecReg) (← vsib) (← neededMask)),
+   vector .p66 0x0F3893 [vex [.avx2] .w1] do  -- VGATHERQPD
+     return .simdMove (.vgatherVex .double .b64 (← vexLength) (← vecReg) (← vsib) (← vvvvVec)),
+   vector .p66 0x0F3893 [evex [] .w1 (.bytes 8)] do  -- VGATHERQPD
+     return .simdMove (.vgather .double .b64 (← length) (← vecReg) (← vsib) (← neededMask)),
+   vector .p66 0x0F3896 [vex [.avx, .fma] .w0, evex32] do  -- VFMADDSUB132PS
+     return .simdFloat (.fmaAlternating .fmaddsub .o132 .single (← packed (floatSource er))),
+   vector .p66 0x0F3896 [vex [.avx, .fma] .w1, evex64] do  -- VFMADDSUB132PD
+     return .simdFloat (.fmaAlternating .fmaddsub .o132 .double (← packed (floatSource er))),
+   vector .p66 0x0F3897 [vex [.avx, .fma] .w0, evex32] do  -- VFMSUBADD132PS
+     return .simdFloat (.fmaAlternating .fmsubadd .o132 .single (← packed (floatSource er))),
+   vector .p66 0x0F3897 [vex [.avx, .fma] .w1, evex64] do  -- VFMSUBADD132PD
+     return .simdFloat (.fmaAlternating .fmsubadd .o132 .double (← packed (floatSource er))),
+   vector .p66 0x0F3898 [vex [.avx, .fma] .w0, evex32] do  -- VFMADD132PS
+     return .simdFloat (.fmaPacked .fmadd .o132 .single (← packed (floatSource er))),
+   vector .p66 0x0F3898 [vex [.avx, .fma] .w1, evex64] do  -- VFMADD132PD
+     return .simdFloat (.fmaPacked .fmadd .o132 .double (← packed (floatSource er))),
+   vector .p66 0x0F3899 [vex [.avx, .fma] .w0, evexScalar32] do  -- VFMADD132SS
+     return .simdFloat (.fmaScalar .fmadd .o132 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F3899 [vex [.avx, .fma] .w1, evexScalar64] do  -- VFMADD132SD
+     return .simdFloat (.fmaScalar .fmadd .o132 .double (← scalar (floatScalar er))),
+   vector .p66 0x0F389A [vex [.avx, .fma] .w0, evex32] do  -- VFMSUB132PS
+     return .simdFloat (.fmaPacked .fmsub .o132 .single (← packed (floatSource er))),
+   vector .p66 0x0F389A [vex [.avx, .fma] .w1, evex64] do  -- VFMSUB132PD
+     return .simdFloat (.fmaPacked .fmsub .o132 .double (← packed (floatSource er))),
+   vector .p66 0x0F389B [vex [.avx, .fma] .w0, evexScalar32] do  -- VFMSUB132SS
+     return .simdFloat (.fmaScalar .fmsub .o132 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F389B [vex [.avx, .fma] .w1, evexScalar64] do  -- VFMSUB132SD
+     return .simdFloat (.fmaScalar .fmsub .o132 .double (← scalar (floatScalar er))),
+   vector .p66 0x0F389C [vex [.avx, .fma] .w0, evex32] do  -- VFNMADD132PS
+     return .simdFloat (.fmaPacked .fnmadd .o132 .single (← packed (floatSource er))),
+   vector .p66 0x0F389C [vex [.avx, .fma] .w1, evex64] do  -- VFNMADD132PD
+     return .simdFloat (.fmaPacked .fnmadd .o132 .double (← packed (floatSource er))),
+   vector .p66 0x0F389D [vex [.avx, .fma] .w0, evexScalar32] do  -- VFNMADD132SS
+     return .simdFloat (.fmaScalar .fnmadd .o132 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F389D [vex [.avx, .fma] .w1, evexScalar64] do  -- VFNMADD132SD
+     return .simdFloat (.fmaScalar .fnmadd .o132 .double (← scalar (floatScalar er))),
+   vector .p66 0x0F389E [vex [.avx, .fma] .w0, evex32] do  -- VFNMSUB132PS
+     return .simdFloat (.fmaPacked .fnmsub .o132 .single (← packed (floatSource er))),
+   vector .p66 0x0F389E [vex [.avx, .fma] .w1, evex64] do  -- VFNMSUB132PD
+     return .simdFloat (.fmaPacked .fnmsub .o132 .double (← packed (floatSource er))),
+   vector .p66 0x0F389F [vex [.avx, .fma] .w0, evexScalar32] do  -- VFNMSUB132SS
+     return .simdFloat (.fmaScalar .fnmsub .o132 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F389F [vex [.avx, .fma] .w1, evexScalar64] do  -- VFNMSUB132SD
+     return .simdFloat (.fmaScalar .fnmsub .o132 .double (← scalar (floatScalar er)))]
 
-def row0FAx : List Line :=
-  [op 0x0FA0 [] do return .segment (.pushSeg (← stackOpSize) .fs),  -- PUSH
-   op 0x0FA1 [] do return .segment (.popSeg (← stackOpSize) .fs),  -- POP
-   op 0x0FA2 [] (pure (.system .cpuid)),  -- CPUID
-   op 0x0FA3 [] do return .bitOps (.bt (← opSize) (← rm) (← regSource)),  -- BT
-   op 0x0FA4 [] do  -- SHLD
-     return .shift
-       (.doubleShift .left (← opSize) (.inPlace (← rm)) (← regGpr) (.imm (← imm8)) .set),
-   op 0x0FA5 [] do  -- SHLD
-     return .shift (.doubleShift .left (← opSize) (.inPlace (← rm)) (← regGpr) .cl .set),
-   op 0x0FA8 [] do return .segment (.pushSeg (← stackOpSize) .gs),  -- PUSH
-   op 0x0FA9 [] do return .segment (.popSeg (← stackOpSize) .gs),  -- POP
-   op 0x0FAA [] (pure (.system .rsm)),  -- RSM
-   op 0x0FAB [] do return .bitOps (.bitModify .bts (← opSize) (← rmwDest) (← regSource)),  -- BTS
-   op 0x0FAC [] do  -- SHRD
-     return .shift
-       (.doubleShift .right (← opSize) (.inPlace (← rm)) (← regGpr) (.imm (← imm8)) .set),
-   op 0x0FAD [] do  -- SHRD
-     return .shift (.doubleShift .right (← opSize) (.inPlace (← rm)) (← regGpr) .cl .set),
-   op 0x0FAE [.mandatory .np, .memory, .digit 0, .has .fxsave] do  -- FXSAVE
-     return .state (.fxsave (← opSize32or64) (← mem)),
-   op 0x0FAE [.mandatory .np, .memory, .digit 1, .has .fxsave] do  -- FXRSTOR
-     return .state (.fxrstor (← opSize32or64) (← mem)),
-   given [.memory, .digit 2] <| vector .np 0x0FAE [sse [.sse]] do  -- LDMXCSR
-     return .state (.ldmxcsr (← mem)),
-   given [.memory, .digit 2] <| vector .np 0x0FAE [vexAvx128] do  -- VLDMXCSR
-     return .state (.vldmxcsr (← mem)),
-   given [.memory, .digit 3] <| vector .np 0x0FAE [sse [.sse]] do  -- STMXCSR
-     return .state (.stmxcsr (← mem)),
-   given [.memory, .digit 3] <| vector .np 0x0FAE [vexAvx128] do  -- VSTMXCSR
-     return .state (.vstmxcsr (← mem)),
-   op 0x0FAE [.mandatory .np, .noRex2, .memory, .digit 4, .has .xsave] do  -- XSAVE
-     return .state (.xsave .xsave (← opSize32or64) (← mem)),
-   op 0x0FAE [.mandatory .pF3, .digit 4, .has .ptwrite] do  -- PTWRITE
-     require (!(← head).prefix66)
-     return .system (.ptwrite (← opSize32or64) (← rm)),
-   op 0x0FAE [.mandatory .np, .noRex2, .memory, .digit 5, .has .xsave] do  -- XRSTOR
-     return .state (.xrstor .xrstor (← opSize32or64) (← mem)),
-   op 0x0FAE [.mandatory .p66, .memory, .digit 6, .has .clwb] do  -- CLWB
-     return .cache (.clwb (← mem)),
-   op 0x0FAE [.mandatory .np, .noRex2, .memory, .digit 6, .has .xsaveopt] do  -- XSAVEOPT
-     return .state (.xsave .xsaveopt (← opSize32or64) (← mem)),
-   op 0x0FAE [.mandatory .pF3, .memory, .digit 6, .has .cetSs] do  -- CLRSSBSY
-     return .cet (.clrssbsy (← mem)),
-   op 0x0FAE [.mandatory .np, .memory, .digit 7, .has .clflush] do  -- CLFLUSH
-     return .cache (.clflush (← mem)),
-   op 0x0FAE [.mandatory .p66, .memory, .digit 7, .has .clflushopt] do  -- CLFLUSHOPT
-     return .cache (.clflushopt (← mem)),
-   op 0x0FAE [.only64, .mandatory .pF3, .register, .digit 0, .has .fsgsbase] do  -- RDFSBASE
-     return .segment (.readBase (← opSize32or64) (← rmGpr) .fs),
-   op 0x0FAE [.only64, .mandatory .pF3, .register, .digit 1, .has .fsgsbase] do  -- RDGSBASE
-     return .segment (.readBase (← opSize32or64) (← rmGpr) .gs),
-   op 0x0FAE [.only64, .mandatory .pF3, .register, .digit 2, .has .fsgsbase] do  -- WRFSBASE
-     return .segment (.writeBase (← opSize32or64) .fs (← rmGpr)),
-   op 0x0FAE [.only64, .mandatory .pF3, .register, .digit 3, .has .fsgsbase] do  -- WRGSBASE
-     return .segment (.writeBase (← opSize32or64) .gs (← rmGpr)),
-   op 0x0FAE [.mandatory .np, .register, .digit 5, .has .sse2] (pure (.cache .lfence)),  -- LFENCE
-   op 0x0FAE [.mandatory .pF3, .register, .digit 5, .has .cetSs] do  -- INCSSP
-     return .cet (.incssp (← opSize32or64) (← rmGpr)),
-   op 0x0FAE [.mandatory .np, .register, .digit 6, .has .sse2] (pure (.cache .mfence)),  -- MFENCE
-   op 0x0FAE [.mandatory .p66, .register, .digit 6, .has .waitpkg] do  -- TPAUSE
-     return .wait (.tpause (← rmGpr)),
-   op 0x0FAE [.mandatory .pF2, .register, .digit 6, .has .waitpkg] do  -- UMWAIT
-     return .wait (.umwait (← rmGpr)),
-   op 0x0FAE [.mandatory .pF3, .register, .digit 6, .has .waitpkg] do  -- UMONITOR
-     return .wait (.umonitor (← dataSeg) (← addressSize) (← rmGpr)),
-   op 0x0FAE [.mandatory .np, .register, .digit 7, .has .sse] (pure (.cache .sfence)),  -- SFENCE
-   op 0x0FAE [.mandatory .np, .register, .digit 7, .has .mmxExt] (pure (.cache .sfence)),  -- SFENCE
-   op 0x0FAF [] do return .arithmetic (.imul (← opSize) (.inPlace (← regGpr)) (← rm) .set)]  -- IMUL
+def row0F38Ax : List Line :=
+  [vector .p66 0x0F38A0 [evex [] .w0 (.bytes 4)] do  -- VPSCATTERDD
+     return .simdMove (.vscatter .b32 .b32 (← length) (← vsib) (← vecReg) (← neededMask)),
+   vector .p66 0x0F38A0 [evex [] .w1 (.bytes 8)] do  -- VPSCATTERDQ
+     return .simdMove (.vscatter .b64 .b32 (← length) (← vsib) (← vecReg) (← neededMask)),
+   vector .p66 0x0F38A1 [evex [] .w0 (.bytes 4)] do  -- VPSCATTERQD
+     return .simdMove (.vscatter .b32 .b64 (← length) (← vsib) (← vecReg) (← neededMask)),
+   vector .p66 0x0F38A1 [evex [] .w1 (.bytes 8)] do  -- VPSCATTERQQ
+     return .simdMove (.vscatter .b64 .b64 (← length) (← vsib) (← vecReg) (← neededMask)),
+   vector .p66 0x0F38A2 [evex [] .w0 (.bytes 4)] do  -- VSCATTERDPS
+     return .simdMove (.vscatter .single .b32 (← length) (← vsib) (← vecReg) (← neededMask)),
+   vector .p66 0x0F38A2 [evex [] .w1 (.bytes 8)] do  -- VSCATTERDPD
+     return .simdMove (.vscatter .double .b32 (← length) (← vsib) (← vecReg) (← neededMask)),
+   vector .p66 0x0F38A3 [evex [] .w0 (.bytes 4)] do  -- VSCATTERQPS
+     return .simdMove (.vscatter .single .b64 (← length) (← vsib) (← vecReg) (← neededMask)),
+   vector .p66 0x0F38A3 [evex [] .w1 (.bytes 8)] do  -- VSCATTERQPD
+     return .simdMove (.vscatter .double .b64 (← length) (← vsib) (← vecReg) (← neededMask)),
+   vector .p66 0x0F38A6 [vex [.avx, .fma] .w0, evex32] do  -- VFMADDSUB213PS
+     return .simdFloat (.fmaAlternating .fmaddsub .o213 .single (← packed (floatSource er))),
+   vector .p66 0x0F38A6 [vex [.avx, .fma] .w1, evex64] do  -- VFMADDSUB213PD
+     return .simdFloat (.fmaAlternating .fmaddsub .o213 .double (← packed (floatSource er))),
+   vector .p66 0x0F38A7 [vex [.avx, .fma] .w0, evex32] do  -- VFMSUBADD213PS
+     return .simdFloat (.fmaAlternating .fmsubadd .o213 .single (← packed (floatSource er))),
+   vector .p66 0x0F38A7 [vex [.avx, .fma] .w1, evex64] do  -- VFMSUBADD213PD
+     return .simdFloat (.fmaAlternating .fmsubadd .o213 .double (← packed (floatSource er))),
+   vector .p66 0x0F38A8 [vex [.avx, .fma] .w0, evex32] do  -- VFMADD213PS
+     return .simdFloat (.fmaPacked .fmadd .o213 .single (← packed (floatSource er))),
+   vector .p66 0x0F38A8 [vex [.avx, .fma] .w1, evex64] do  -- VFMADD213PD
+     return .simdFloat (.fmaPacked .fmadd .o213 .double (← packed (floatSource er))),
+   vector .p66 0x0F38A9 [vex [.avx, .fma] .w0, evexScalar32] do  -- VFMADD213SS
+     return .simdFloat (.fmaScalar .fmadd .o213 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F38A9 [vex [.avx, .fma] .w1, evexScalar64] do  -- VFMADD213SD
+     return .simdFloat (.fmaScalar .fmadd .o213 .double (← scalar (floatScalar er))),
+   vector .p66 0x0F38AA [vex [.avx, .fma] .w0, evex32] do  -- VFMSUB213PS
+     return .simdFloat (.fmaPacked .fmsub .o213 .single (← packed (floatSource er))),
+   vector .p66 0x0F38AA [vex [.avx, .fma] .w1, evex64] do  -- VFMSUB213PD
+     return .simdFloat (.fmaPacked .fmsub .o213 .double (← packed (floatSource er))),
+   vector .p66 0x0F38AB [vex [.avx, .fma] .w0, evexScalar32] do  -- VFMSUB213SS
+     return .simdFloat (.fmaScalar .fmsub .o213 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F38AB [vex [.avx, .fma] .w1, evexScalar64] do  -- VFMSUB213SD
+     return .simdFloat (.fmaScalar .fmsub .o213 .double (← scalar (floatScalar er))),
+   vector .p66 0x0F38AC [vex [.avx, .fma] .w0, evex32] do  -- VFNMADD213PS
+     return .simdFloat (.fmaPacked .fnmadd .o213 .single (← packed (floatSource er))),
+   vector .p66 0x0F38AC [vex [.avx, .fma] .w1, evex64] do  -- VFNMADD213PD
+     return .simdFloat (.fmaPacked .fnmadd .o213 .double (← packed (floatSource er))),
+   vector .p66 0x0F38AD [vex [.avx, .fma] .w0, evexScalar32] do  -- VFNMADD213SS
+     return .simdFloat (.fmaScalar .fnmadd .o213 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F38AD [vex [.avx, .fma] .w1, evexScalar64] do  -- VFNMADD213SD
+     return .simdFloat (.fmaScalar .fnmadd .o213 .double (← scalar (floatScalar er))),
+   vector .p66 0x0F38AE [vex [.avx, .fma] .w0, evex32] do  -- VFNMSUB213PS
+     return .simdFloat (.fmaPacked .fnmsub .o213 .single (← packed (floatSource er))),
+   vector .p66 0x0F38AE [vex [.avx, .fma] .w1, evex64] do  -- VFNMSUB213PD
+     return .simdFloat (.fmaPacked .fnmsub .o213 .double (← packed (floatSource er))),
+   vector .p66 0x0F38AF [vex [.avx, .fma] .w0, evexScalar32] do  -- VFNMSUB213SS
+     return .simdFloat (.fmaScalar .fnmsub .o213 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F38AF [vex [.avx, .fma] .w1, evexScalar64] do  -- VFNMSUB213SD
+     return .simdFloat (.fmaScalar .fnmsub .o213 .double (← scalar (floatScalar er)))]
 
-def row0FBx : List Line :=
-  [ops 0x0FB0 2 [] do return .exchange (.cmpxchg (← opSizeOrByte) (← rmwDest) (← reg)),  -- CMPXCHG
-   op 0x0FB2 [] do return .segment (.loadFar (← opSize) .ss (← regGpr) (← mem)),  -- LSS
-   op 0x0FB3 [] do return .bitOps (.bitModify .btr (← opSize) (← rmwDest) (← regSource)),  -- BTR
-   op 0x0FB4 [] do return .segment (.loadFar (← opSize) .fs (← regGpr) (← mem)),  -- LFS
-   op 0x0FB5 [] do return .segment (.loadFar (← opSize) .gs (← regGpr) (← mem)),  -- LGS
-   op 0x0FB6 [] do return .move (.extend .unsigned (← opSize) (← regGpr) .b8 (← rm)),  -- MOVZX
-   op 0x0FB7 [] do return .move (.extend .unsigned (← opSize) (← regGpr) .b16 (← rm)),  -- MOVZX
-   op 0x0FB8 [.mandatory .pF3, .has .popcnt] do  -- POPCNT
-     return .bitOps (.popcnt (← opSize) (← regGpr) (← rm) .set),
-   op 0x0FBA [.digit 4] do return .bitOps (.bt (← opSize) (← rm) (← bitIndex)),  -- BT
-   op 0x0FBA [.digit 5] do  -- BTS
-     return .bitOps (.bitModify .bts (← opSize) (← rmwDest) (← bitIndex)),
-   op 0x0FBA [.digit 6] do  -- BTR
-     return .bitOps (.bitModify .btr (← opSize) (← rmwDest) (← bitIndex)),
-   op 0x0FBA [.digit 7] do  -- BTC
-     return .bitOps (.bitModify .btc (← opSize) (← rmwDest) (← bitIndex)),
-   op 0x0FBB [] do return .bitOps (.bitModify .btc (← opSize) (← rmwDest) (← regSource)),  -- BTC
-   -- Without their features TZCNT and LZCNT run as BSF and BSR.
-   op 0x0FBC [.mandatory .pF3, .has .bmi1] do  -- TZCNT
-     return .bitOps (.countZeros .low (← opSize) (← regGpr) (← rm) .set),
-   op 0x0FBC [] do return .bitOps (.scan .low (← opSize) (← regGpr) (← rm)),  -- BSF
-   op 0x0FBD [.mandatory .pF3, .has .lzcnt] do  -- LZCNT
-     return .bitOps (.countZeros .high (← opSize) (← regGpr) (← rm) .set),
-   op 0x0FBD [] do return .bitOps (.scan .high (← opSize) (← regGpr) (← rm)),  -- BSR
-   op 0x0FBE [] do return .move (.extend .signed (← opSize) (← regGpr) .b8 (← rm)),  -- MOVSX
-   op 0x0FBF [] do return .move (.extend .signed (← opSize) (← regGpr) .b16 (← rm))]  -- MOVSX
+def row0F38Bx : List Line :=
+  [vector .np 0x0F38B0 [vex [.avxNeConvert] .w0] do  -- VCVTNEOPH2PS
+     return .simdConvert (.loadSingles .half .odd (← vexLength) (← vecReg) (← mem)),
+   vector .p66 0x0F38B0 [vex [.avxNeConvert] .w0] do  -- VCVTNEEPH2PS
+     return .simdConvert (.loadSingles .half .even (← vexLength) (← vecReg) (← mem)),
+   vector .pF3 0x0F38B0 [vex [.avxNeConvert] .w0] do  -- VCVTNEEBF162PS
+     return .simdConvert (.loadSingles .bfloat16 .even (← vexLength) (← vecReg) (← mem)),
+   vector .pF2 0x0F38B0 [vex [.avxNeConvert] .w0] do  -- VCVTNEOBF162PS
+     return .simdConvert (.loadSingles .bfloat16 .odd (← vexLength) (← vecReg) (← mem)),
+   vector .p66 0x0F38B1 [vex [.avxNeConvert] .w0] do  -- VBCSTNESH2PS
+     return .simdConvert (.loadSingles .half .broadcast (← vexLength) (← vecReg) (← mem)),
+   vector .pF3 0x0F38B1 [vex [.avxNeConvert] .w0] do  -- VBCSTNEBF162PS
+     return .simdConvert (.loadSingles .bfloat16 .broadcast (← vexLength) (← vecReg) (← mem)),
+   vector .p66 0x0F38B4 [vex [.avxIfma] .w1, evex [.avx512ifma] .w1 (.full 8)] do  -- VPMADD52LUQ
+     return .simdInt (.vpmadd52 .low (← packed vecSource)),
+   vector .p66 0x0F38B5 [vex [.avxIfma] .w1, evex [.avx512ifma] .w1 (.full 8)] do  -- VPMADD52HUQ
+     return .simdInt (.vpmadd52 .high (← packed vecSource)),
+   vector .p66 0x0F38B6 [vex [.avx, .fma] .w0, evex32] do  -- VFMADDSUB231PS
+     return .simdFloat (.fmaAlternating .fmaddsub .o231 .single (← packed (floatSource er))),
+   vector .p66 0x0F38B6 [vex [.avx, .fma] .w1, evex64] do  -- VFMADDSUB231PD
+     return .simdFloat (.fmaAlternating .fmaddsub .o231 .double (← packed (floatSource er))),
+   vector .p66 0x0F38B7 [vex [.avx, .fma] .w0, evex32] do  -- VFMSUBADD231PS
+     return .simdFloat (.fmaAlternating .fmsubadd .o231 .single (← packed (floatSource er))),
+   vector .p66 0x0F38B7 [vex [.avx, .fma] .w1, evex64] do  -- VFMSUBADD231PD
+     return .simdFloat (.fmaAlternating .fmsubadd .o231 .double (← packed (floatSource er))),
+   vector .p66 0x0F38B8 [vex [.avx, .fma] .w0, evex32] do  -- VFMADD231PS
+     return .simdFloat (.fmaPacked .fmadd .o231 .single (← packed (floatSource er))),
+   vector .p66 0x0F38B8 [vex [.avx, .fma] .w1, evex64] do  -- VFMADD231PD
+     return .simdFloat (.fmaPacked .fmadd .o231 .double (← packed (floatSource er))),
+   vector .p66 0x0F38B9 [vex [.avx, .fma] .w0, evexScalar32] do  -- VFMADD231SS
+     return .simdFloat (.fmaScalar .fmadd .o231 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F38B9 [vex [.avx, .fma] .w1, evexScalar64] do  -- VFMADD231SD
+     return .simdFloat (.fmaScalar .fmadd .o231 .double (← scalar (floatScalar er))),
+   vector .p66 0x0F38BA [vex [.avx, .fma] .w0, evex32] do  -- VFMSUB231PS
+     return .simdFloat (.fmaPacked .fmsub .o231 .single (← packed (floatSource er))),
+   vector .p66 0x0F38BA [vex [.avx, .fma] .w1, evex64] do  -- VFMSUB231PD
+     return .simdFloat (.fmaPacked .fmsub .o231 .double (← packed (floatSource er))),
+   vector .p66 0x0F38BB [vex [.avx, .fma] .w0, evexScalar32] do  -- VFMSUB231SS
+     return .simdFloat (.fmaScalar .fmsub .o231 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F38BB [vex [.avx, .fma] .w1, evexScalar64] do  -- VFMSUB231SD
+     return .simdFloat (.fmaScalar .fmsub .o231 .double (← scalar (floatScalar er))),
+   vector .p66 0x0F38BC [vex [.avx, .fma] .w0, evex32] do  -- VFNMADD231PS
+     return .simdFloat (.fmaPacked .fnmadd .o231 .single (← packed (floatSource er))),
+   vector .p66 0x0F38BC [vex [.avx, .fma] .w1, evex64] do  -- VFNMADD231PD
+     return .simdFloat (.fmaPacked .fnmadd .o231 .double (← packed (floatSource er))),
+   vector .p66 0x0F38BD [vex [.avx, .fma] .w0, evexScalar32] do  -- VFNMADD231SS
+     return .simdFloat (.fmaScalar .fnmadd .o231 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F38BD [vex [.avx, .fma] .w1, evexScalar64] do  -- VFNMADD231SD
+     return .simdFloat (.fmaScalar .fnmadd .o231 .double (← scalar (floatScalar er))),
+   vector .p66 0x0F38BE [vex [.avx, .fma] .w0, evex32] do  -- VFNMSUB231PS
+     return .simdFloat (.fmaPacked .fnmsub .o231 .single (← packed (floatSource er))),
+   vector .p66 0x0F38BE [vex [.avx, .fma] .w1, evex64] do  -- VFNMSUB231PD
+     return .simdFloat (.fmaPacked .fnmsub .o231 .double (← packed (floatSource er))),
+   vector .p66 0x0F38BF [vex [.avx, .fma] .w0, evexScalar32] do  -- VFNMSUB231SS
+     return .simdFloat (.fmaScalar .fnmsub .o231 .single (← scalar (floatScalar er))),
+   vector .p66 0x0F38BF [vex [.avx, .fma] .w1, evexScalar64] do  -- VFNMSUB231SD
+     return .simdFloat (.fmaScalar .fnmsub .o231 .double (← scalar (floatScalar er)))]
 
-def row0FCx : List Line :=
-  [ops 0x0FC0 2 [] do return .exchange (.xadd (← opSizeOrByte) (← rmwDest) (← reg)),  -- XADD
-   vector .np 0x0FC2 [evex32] do  -- VCMPPS
-     let v ← maskOperands (floatSource sae)
-     return .simdFloat (.cmpPackedToMask (← floatPredicate) .single v),
-   vector .np 0x0FC2 [sse [.sse], vexAvx] do  -- CMPPS
-     let v ← packed invalid
-     return .simdFloat (.cmpPacked (← floatPredicate) .single v),
-   vector .p66 0x0FC2 [evex64] do  -- VCMPPD
-     let v ← maskOperands (floatSource sae)
-     return .simdFloat (.cmpPackedToMask (← floatPredicate) .double v),
-   vector .p66 0x0FC2 [sse [.sse2], vexAvx] do  -- CMPPD
-     let v ← packed invalid
-     return .simdFloat (.cmpPacked (← floatPredicate) .double v),
-   vector .pF3 0x0FC2 [evexScalar32] do  -- VCMPSS
-     let v ← maskOperands (floatScalar sae)
-     return .simdFloat (.cmpScalarToMask (← floatPredicate) .single v.mask v.dst v.left v.right),
-   vector .pF3 0x0FC2 [sse [.sse], vexAvx] do  -- CMPSS
-     let v ← scalar invalid
-     return .simdFloat (.cmpScalar (← floatPredicate) .single v),
-   vector .pF2 0x0FC2 [evexScalar64] do  -- VCMPSD
-     let v ← maskOperands (floatScalar sae)
-     return .simdFloat (.cmpScalarToMask (← floatPredicate) .double v.mask v.dst v.left v.right),
-   vector .pF2 0x0FC2 [sse [.sse2], vexAvx] do  -- CMPSD
-     let v ← scalar invalid
-     return .simdFloat (.cmpScalar (← floatPredicate) .double v),
-   op 0x0FC3 [.mandatory .np, .has .sse2] do  -- MOVNTI
-     return .move (.movnti (← opSize32or64) (← mem) (← regGpr)),
-   vector .np 0x0FC4 [mmxOfSse] do  -- PINSRW
-     return .mmxMove (.pinsrw (← mmxReg) (← gprMem) (← imm8)),
-   vector .p66 0x0FC4 [sse [.sse2], vexAvx128, evex128 [.avx512bw] .wig (.bytes 2)] do  -- PINSRW
-     return .simdMove (.pinsr .b16 (← mergeInto gprMem) (← imm8)),
-   vector .np 0x0FC5 [mmxOfSse] do  -- PEXTRW
-     return .mmxMove (.pextrw (← regGpr) (← mmxRm) (← imm8)),
-   vector .p66 0x0FC5 [sse [.sse2], vexAvx128, evex128 [.avx512bw] .wig (.bytes 2)] do  -- PEXTRW
-     return .simdMove (.pextr (← encoding) .b16 (.reg (← regGpr)) (← vecRm) (← imm8)),
-   vector .np 0x0FC6 [sse [.sse], vexAvx, evex32] do  -- SHUFPS
-     return .simdShuffle (.shufp .b32 (← packed vecSource) (← imm8)),
-   vector .p66 0x0FC6 [sse [.sse2], vexAvx, evex64] do  -- SHUFPD
-     return .simdShuffle (.shufp .b64 (← packed vecSource) (← imm8)),
-   op 0x0FC7 [.w .size32, .digit 1] do  -- CMPXCHG8B
-     return .exchange (.cmpxchg8b16b .b32 (← lock) (← mem)),
-   op 0x0FC7 [.w .size64, .digit 1] do  -- CMPXCHG16B
-     return .exchange (.cmpxchg8b16b .b64 (← lock) (← mem)),
-   op 0x0FC7 [.mandatory .np, .noRex2, .memory, .digit 3, .has .xsaves] do  -- XRSTORS
-     return .state (.xrstor .xrstors (← opSize32or64) (← mem)),
-   op 0x0FC7 [.mandatory .np, .noRex2, .memory, .digit 4, .has .xsavec] do  -- XSAVEC
-     return .state (.xsave .xsavec (← opSize32or64) (← mem)),
-   op 0x0FC7 [.mandatory .np, .noRex2, .memory, .digit 5, .has .xsaves] do  -- XSAVES
-     return .state (.xsave .xsaves (← opSize32or64) (← mem)),
-   op 0x0FC7 [.mandatory .np, .memory, .digit 6, .has .vmx] do  -- VMPTRLD
-     return .vmx (.vmptrld (← mem)),
-   op 0x0FC7 [.mandatory .p66, .memory, .digit 6, .has .vmx] do  -- VMCLEAR
-     return .vmx (.vmclear (← mem)),
-   op 0x0FC7 [.mandatory .pF3, .memory, .digit 6, .has .vmx] do  -- VMXON
-     return .vmx (.vmxon (← mem)),
-   op 0x0FC7 [.mandatory .np, .memory, .digit 7, .has .vmx] do  -- VMPTRST
-     return .vmx (.vmptrst (← mem)),
-   op 0x0FC7 [.noRep, .register, .digit 6, .has .rdrand] do  -- RDRAND
-     return .system (.random .rdrand (← opSize) (← rmGpr)),
-   op 0x0FC7 [.only64, .mandatory .pF3, .register, .digit 6, .has .uintr] do  -- SENDUIPI
-     return .uintr (.senduipi (← rmGpr)),
-   op 0x0FC7 [.noRep, .register, .digit 7, .has .rdseed] do  -- RDSEED
-     return .system (.random .rdseed (← opSize) (← rmGpr)),
-   op 0x0FC7 [.mandatory .pF3, .register, .digit 7, .has .rdpid] do  -- RDPID
-     return .system (.rdpid (← rmGpr)),
-   ops 0x0FC8 8 [] do return .move (.bswap (← opSize) (← opcodeGpr))]  -- BSWAP
+def row0F38Cx : List Line :=
+  [vector .p66 0x0F38C4 [evex [.avx512cd] .w0 (.full 4)] do  -- VPCONFLICTD
+     return .simdCompare (.vpconflict .b32 (← unary vecSource)),
+   vector .p66 0x0F38C4 [evex [.avx512cd] .w1 (.full 8)] do  -- VPCONFLICTQ
+     return .simdCompare (.vpconflict .b64 (← unary vecSource)),
+   vector .np 0x0F38C8 [sse [.sha]] do  -- SHA1NEXTE
+     let src ← vecMem
+     return .crypto (.sha .sha1nexte (← vecReg) src),
+   vector .np 0x0F38C9 [sse [.sha]] do  -- SHA1MSG1
+     let src ← vecMem
+     return .crypto (.sha (.sha1msg .msg1) (← vecReg) src),
+   vector .np 0x0F38CA [sse [.sha]] do  -- SHA1MSG2
+     let src ← vecMem
+     return .crypto (.sha (.sha1msg .msg2) (← vecReg) src),
+   vector .np 0x0F38CB [sse [.sha]] do  -- SHA256RNDS2
+     let src ← vecMem
+     return .crypto (.sha .sha256rnds2 (← vecReg) src),
+   vector .pF2 0x0F38CB [vex256 [.sha512, .avx] .w0] do  -- VSHA512RNDS2
+     return .crypto (.sha512rnds2 (← vecReg) (← vvvvVec) (← vecRm)),
+   vector .np 0x0F38CC [sse [.sha]] do  -- SHA256MSG1
+     let src ← vecMem
+     return .crypto (.sha (.sha256msg .msg1) (← vecReg) src),
+   vector .pF2 0x0F38CC [vex256 [.sha512, .avx] .w0] do  -- VSHA512MSG1
+     return .crypto (.sha512msg .msg1 (← vecReg) (← vecRm)),
+   vector .np 0x0F38CD [sse [.sha]] do  -- SHA256MSG2
+     let src ← vecMem
+     return .crypto (.sha (.sha256msg .msg2) (← vecReg) src),
+   vector .pF2 0x0F38CD [vex256 [.sha512, .avx] .w0] do  -- VSHA512MSG2
+     return .crypto (.sha512msg .msg2 (← vecReg) (← vecRm)),
+   vector .p66 0x0F38CF  -- GF2P8MULB
+       [sse [.gfni], vex [.gfni, .avx] .w0, evex [.gfni] .w0 .fullMem] do
+     return .crypto (.gf2p8mulb (← packed vecMem))]
 
-def row0FDx : List Line :=
-  [vector .p66 0x0FD0 [sse [.sse3], vexAvx] do  -- ADDSUBPD
-     return .simdFloat (.addsub .double (← packed invalid)),
-   vector .pF2 0x0FD0 [sse [.sse3], vexAvx] do  -- ADDSUBPS
-     return .simdFloat (.addsub .single (← packed invalid)),
-   -- A shift count in memory is 16 bytes at every vector length.
-   vector .p66 0x0FD1 [sinceMmx, evex [.avx512bw] .wig (.bytes 16)] do  -- PSRLW
-     return .simdInt (.shift .shr .b16 (← orMmx (packed vecMem))),
-   vector .p66 0x0FD2 [sinceMmx, evex [] .w0 (.bytes 16)] do  -- PSRLD
-     return .simdInt (.shift .shr .b32 (← orMmx (packed vecMem))),
-   vector .p66 0x0FD3 [sinceMmx, evex [] .w1 (.bytes 16)] do  -- PSRLQ
-     return .simdInt (.shift .shr .b64 (← orMmx (packed vecMem))),
-   vector .p66 0x0FD4 [sinceSse2, evex64] do  -- PADDQ
-     return .simdInt (.binary .padd .b64 (← orMmx (packed vecSource))),
-   vector .p66 0x0FD5 [sinceMmx, evexBw] do  -- PMULLW
-     return .simdInt (.binary .pmull .b16 (← orMmx (packed vecSource))),
-   given [.register] <| vector .p66 0x0FD6  -- VMOVD
-       [needing .avx10v2 (evex128 [] .w0 (.bytes 4))] do
-     return .simdMove (.movLowest (← encoding) .b32 (← vecRm) (← vecReg)),
-   given [.memory] <| vector .p66 0x0FD6 [needing .avx10v2 (evex128 [] .w0 (.bytes 4))] do  -- VMOVD
-     return .simdMove (.movToInt (← encoding) .b32 (← gprMem) (← vecReg)),
-   given [.register] <| vector .p66 0x0FD6  -- MOVQ
-       [sse [.sse2], vexAvx128, evex128 [] .w1 (.bytes 8)] do
-     return .simdMove (.movLowest (← encoding) .b64 (← vecRm) (← vecReg)),
-   given [.memory] <| vector .p66 0x0FD6  -- MOVQ
-       [sse [.sse2], vexAvx128, evex128 [] .w1 (.bytes 8)] do
-     return .simdMove (.movToInt (← encoding) .b64 (← gprMem) (← vecReg)),
-   vector .pF3 0x0FD6 [sse [.sse2]] do return .mmxMove (.movq2dq (← vecReg) (← mmxRm)),  -- MOVQ2DQ
-   vector .pF2 0x0FD6 [sse [.sse2]] do return .mmxMove (.movdq2q (← mmxReg) (← vecRm)),  -- MOVDQ2Q
-   vector .np 0x0FD7 [mmxOfSse] do return .mmxMove (.pmovmskb (← regGpr) (← mmxRm)),  -- PMOVMSKB
-   vector .p66 0x0FD7 [sse [.sse2], vexInt .wig] do  -- PMOVMSKB
-     return .simdMove (.pmovmskb (← form invalid) (← regGpr) (← vecRm)),
-   vector .p66 0x0FD8 [sinceMmx, evexBw] do  -- PSUBUSB
-     return .simdInt (.binary (.psubs .unsigned) .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0FD9 [sinceMmx, evexBw] do  -- PSUBUSW
-     return .simdInt (.binary (.psubs .unsigned) .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FDA [sinceSse1, evexBw] do  -- PMINUB
-     return .simdInt (.binary (.pmin .unsigned) .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0FDB [evex32] do  -- VPANDD
-     return .simdInt (.binary .pand .b32 (← orMmx (packed vecSource))),
-   vector .p66 0x0FDB [sinceMmx, evex64] do  -- PAND VPANDQ
-     return .simdInt (.binary .pand .b64 (← orMmx (packed vecSource))),
-   vector .p66 0x0FDC [sinceMmx, evexBw] do  -- PADDUSB
-     return .simdInt (.binary (.padds .unsigned) .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0FDD [sinceMmx, evexBw] do  -- PADDUSW
-     return .simdInt (.binary (.padds .unsigned) .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FDE [sinceSse1, evexBw] do  -- PMAXUB
-     return .simdInt (.binary (.pmax .unsigned) .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0FDF [evex32] do  -- VPANDND
-     return .simdInt (.binary .pandn .b32 (← orMmx (packed vecSource))),
-   vector .p66 0x0FDF [sinceMmx, evex64] do  -- PANDN VPANDNQ
-     return .simdInt (.binary .pandn .b64 (← orMmx (packed vecSource)))]
+def row0F38Dx : List Line :=
+  [vector .np 0x0F38D2 [vex [.avxVnniInt16] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPWUUD
+     return .simdInt (.vpdp .b16 .unsigned .unsigned .wrap (← packed vecSource)),
+   vector .p66 0x0F38D2 [vex [.avxVnniInt16] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPWUSD
+     return .simdInt (.vpdp .b16 .unsigned .signed .wrap (← packed vecSource)),
+   vector .pF3 0x0F38D2 [vex [.avxVnniInt16] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPWSUD
+     return .simdInt (.vpdp .b16 .signed .unsigned .wrap (← packed vecSource)),
+   vector .np 0x0F38D3 [vex [.avxVnniInt16] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPWUUDS
+     return .simdInt (.vpdp .b16 .unsigned .unsigned .saturate (← packed vecSource)),
+   vector .p66 0x0F38D3 [vex [.avxVnniInt16] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPWUSDS
+     return .simdInt (.vpdp .b16 .unsigned .signed .saturate (← packed vecSource)),
+   vector .pF3 0x0F38D3 [vex [.avxVnniInt16] .w0, evexWhen .avx10Aux .w0 (.full 4)] do  -- VPDPWSUDS
+     return .simdInt (.vpdp .b16 .signed .unsigned .saturate (← packed vecSource)),
+   op 0x0F38D8 [.mandatory .pF3, .has .keyLocker, .memory, .digit 0]  -- AESENCWIDE128KL
+     (ignoringOperand (.confidential (.keyLocker .aesencwide128kl))),
+   op 0x0F38D8 [.mandatory .pF3, .has .keyLocker, .memory, .digit 1]  -- AESDECWIDE128KL
+     (ignoringOperand (.confidential (.keyLocker .aesdecwide128kl))),
+   op 0x0F38D8 [.mandatory .pF3, .has .keyLocker, .memory, .digit 2]  -- AESENCWIDE256KL
+     (ignoringOperand (.confidential (.keyLocker .aesencwide256kl))),
+   op 0x0F38D8 [.mandatory .pF3, .has .keyLocker, .memory, .digit 3]  -- AESDECWIDE256KL
+     (ignoringOperand (.confidential (.keyLocker .aesdecwide256kl))),
+   vector .np 0x0F38DA [vex128 [.sm3, .avx] .w0] do  -- VSM3MSG1
+     let src ← vecMem
+     return .crypto (.sm3 (.msg .msg1) (← vecReg) (← vvvvVec) src),
+   vector .p66 0x0F38DA [vex128 [.sm3, .avx] .w0] do  -- VSM3MSG2
+     let src ← vecMem
+     return .crypto (.sm3 (.msg .msg2) (← vecReg) (← vvvvVec) src),
+   vector .pF3 0x0F38DA [vex [.sm4, .avx] .w0, evex [.sm4, .avx10] .w0 .fullMem] do  -- VSM4KEY4
+     return .crypto (.sm4 .key4 (← unmasked)),
+   vector .pF2 0x0F38DA [vex [.sm4, .avx] .w0, evex [.sm4, .avx10] .w0 .fullMem] do  -- VSM4RNDS4
+     return .crypto (.sm4 .rnds4 (← unmasked)),
+   vector .p66 0x0F38DB [sse [.aes], vex128 [.aes, .avx] .wig] do  -- AESIMC
+     return .crypto (.aesimc (← encoding) (← vecReg) (← vecMem)),
+   op 0x0F38DC [.mandatory .pF3, .has .keyLocker, .memory]  -- AESENC128KL
+     (ignoringOperand (.confidential (.keyLocker .aesenc128kl))),
+   op 0x0F38DC [.mandatory .pF3, .has .keyLocker, .register] do  -- LOADIWKEY
+     return .confidential (.keyLocker (.loadiwkey (← vecReg) (← vecRm))),
+   vector .p66 0x0F38DC  -- AESENC
+       [sse [.aes], vex128 [.aes, .avx] .wig, vex256 [.vaes] .wig, evex [.vaes] .wig .fullMem] do
+     return .crypto (.aes .aesenc (← unmasked)),
+   op 0x0F38DD [.mandatory .pF3, .has .keyLocker, .memory]  -- AESDEC128KL
+     (ignoringOperand (.confidential (.keyLocker .aesdec128kl))),
+   vector .p66 0x0F38DD  -- AESENCLAST
+       [sse [.aes], vex128 [.aes, .avx] .wig, vex256 [.vaes] .wig, evex [.vaes] .wig .fullMem] do
+     return .crypto (.aes .aesenclast (← unmasked)),
+   op 0x0F38DE [.mandatory .pF3, .has .keyLocker, .memory]  -- AESENC256KL
+     (ignoringOperand (.confidential (.keyLocker .aesenc256kl))),
+   vector .p66 0x0F38DE  -- AESDEC
+       [sse [.aes], vex128 [.aes, .avx] .wig, vex256 [.vaes] .wig, evex [.vaes] .wig .fullMem] do
+     return .crypto (.aes .aesdec (← unmasked)),
+   op 0x0F38DF [.mandatory .pF3, .has .keyLocker, .memory]  -- AESDEC256KL
+     (ignoringOperand (.confidential (.keyLocker .aesdec256kl))),
+   vector .p66 0x0F38DF  -- AESDECLAST
+       [sse [.aes], vex128 [.aes, .avx] .wig, vex256 [.vaes] .wig, evex [.vaes] .wig .fullMem] do
+     return .crypto (.aes .aesdeclast (← unmasked))]
 
-def row0FEx : List Line :=
-  [vector .p66 0x0FE0 [sinceSse1, evexBw] do  -- PAVGB
-     return .simdInt (.binary .pavg .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0FE1 [sinceMmx, evex [.avx512bw] .wig (.bytes 16)] do  -- PSRAW
-     return .simdInt (.shift .sar .b16 (← orMmx (packed vecMem))),
-   vector .p66 0x0FE2 [sinceMmx, evex [] .w0 (.bytes 16)] do  -- PSRAD
-     return .simdInt (.shift .sar .b32 (← orMmx (packed vecMem))),
-   vector .p66 0x0FE2 [evex [] .w1 (.bytes 16)] do  -- VPSRAQ
-     return .simdInt (.shift .sar .b64 (← orMmx (packed vecMem))),
-   vector .p66 0x0FE3 [sinceSse1, evexBw] do  -- PAVGW
-     return .simdInt (.binary .pavg .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FE4 [sinceSse1, evexBw] do  -- PMULHUW
-     return .simdInt (.binary (.pmulh .unsigned) .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FE5 [sinceMmx, evexBw] do  -- PMULHW
-     return .simdInt (.binary (.pmulh .signed) .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FE6 [sse [.sse2], vexAvx, evex64] do  -- CVTTPD2DQ
-     return .simdConvert
-       (.packed (.toInt .truncated .double .signed .b32) (← unary (floatSource sae))),
-   vector .pF3 0x0FE6 [sse [.sse2], vexAvx, evex [] .w0 (.half 4)] do  -- CVTDQ2PD
-     return .simdConvert
-       (.packed (.fromInt .signed .b32 .double) (← unary (floatSource ignoredEr))),
-   vector .pF3 0x0FE6 [evex [.avx512dq] .w1 (.full 8)] do  -- VCVTQQ2PD
-     return .simdConvert (.packed (.fromInt .signed .b64 .double) (← unary (floatSource er))),
-   vector .pF2 0x0FE6 [sse [.sse2], vexAvx, evex64] do  -- CVTPD2DQ
-     return .simdConvert
-       (.packed (.toInt .rounded .double .signed .b32) (← unary (floatSource er))),
-   vector .np 0x0FE7 [mmxOfSse] do return .mmxMove (.movntq (← mem) (← mmxReg)),  -- MOVNTQ
-   vector .p66 0x0FE7 [sse [.sse2], vexAvx, evex [] .w0 .fullMem] do  -- MOVNTDQ
-     return .simdMove (.movntdq (← form (pure ())) (← mem) (← vecReg)),
-   vector .p66 0x0FE8 [sinceMmx, evexBw] do  -- PSUBSB
-     return .simdInt (.binary (.psubs .signed) .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0FE9 [sinceMmx, evexBw] do  -- PSUBSW
-     return .simdInt (.binary (.psubs .signed) .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FEA [sinceSse1, evexBw] do  -- PMINSW
-     return .simdInt (.binary (.pmin .signed) .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FEB [evex32] do  -- VPORD
-     return .simdInt (.binary .por .b32 (← orMmx (packed vecSource))),
-   vector .p66 0x0FEB [sinceMmx, evex64] do  -- POR VPORQ
-     return .simdInt (.binary .por .b64 (← orMmx (packed vecSource))),
-   vector .p66 0x0FEC [sinceMmx, evexBw] do  -- PADDSB
-     return .simdInt (.binary (.padds .signed) .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0FED [sinceMmx, evexBw] do  -- PADDSW
-     return .simdInt (.binary (.padds .signed) .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FEE [sinceSse1, evexBw] do  -- PMAXSW
-     return .simdInt (.binary (.pmax .signed) .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FEF [evex32] do  -- VPXORD
-     return .simdInt (.binary .pxor .b32 (← orMmx (packed vecSource))),
-   vector .p66 0x0FEF [sinceMmx, evex64] do  -- PXOR VPXORQ
-     return .simdInt (.binary .pxor .b64 (← orMmx (packed vecSource)))]
+def row0F38Ex : List Line :=
+  [given [.only64] <| vectors .p66 0x0F38E0 16 [vexOrApx [.cmpccxadd] .wig] do  -- CMPccXADD
+     return .exchange (.cmpccxadd (← cond) (← opSize32or64) (← mem) (← regGpr) (← vvvvGpr))]
 
-def row0FFx : List Line :=
-  [vector .pF2 0x0FF0 [sse [.sse3], vexAvx] do  -- LDDQU
-     return .simdMove (.lddqu (← form invalid) (← vecReg) (← mem)),
-   vector .p66 0x0FF1 [sinceMmx, evex [.avx512bw] .wig (.bytes 16)] do  -- PSLLW
-     return .simdInt (.shift .shl .b16 (← orMmx (packed vecMem))),
-   vector .p66 0x0FF2 [sinceMmx, evex [] .w0 (.bytes 16)] do  -- PSLLD
-     return .simdInt (.shift .shl .b32 (← orMmx (packed vecMem))),
-   vector .p66 0x0FF3 [sinceMmx, evex [] .w1 (.bytes 16)] do  -- PSLLQ
-     return .simdInt (.shift .shl .b64 (← orMmx (packed vecMem))),
-   vector .p66 0x0FF4 [sinceSse2, evex64] do  -- PMULUDQ
-     return .simdInt (.binary (.pmuldq .unsigned) .b64 (← orMmx (packed vecSource))),
-   vector .p66 0x0FF5 [sinceMmx, evexBw] do  -- PMADDWD
-     return .simdInt (.pmadd .pmaddwd (← orMmx (packed vecMem))),
-   vector .p66 0x0FF6 [sinceSse1, evexBw] do  -- PSADBW
-     return .simdInt (.psadbw (← orMmx unmasked)),
-   vector .np 0x0FF7 [mmxOfSse] do  -- MASKMOVQ
-     return .mmxMove (.maskmovq (← dataSeg) (← addressSize) (← mmxReg) (← mmxRm)),
-   vector .p66 0x0FF7 [sse [.sse2], vexAvx128] do  -- MASKMOVDQU
-     return .simdMove (.maskmovdqu (← encoding) (← dataSeg) (← addressSize) (← vecReg) (← vecRm)),
-   vector .p66 0x0FF8 [sinceMmx, evexBw] do  -- PSUBB
-     return .simdInt (.binary .psub .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0FF9 [sinceMmx, evexBw] do  -- PSUBW
-     return .simdInt (.binary .psub .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FFA [sinceMmx, evex32] do  -- PSUBD
-     return .simdInt (.binary .psub .b32 (← orMmx (packed vecSource))),
-   vector .p66 0x0FFB [sinceSse2, evex64] do  -- PSUBQ
-     return .simdInt (.binary .psub .b64 (← orMmx (packed vecSource))),
-   vector .p66 0x0FFC [sinceMmx, evexBw] do  -- PADDB
-     return .simdInt (.binary .padd .b8 (← orMmx (packed vecSource))),
-   vector .p66 0x0FFD [sinceMmx, evexBw] do  -- PADDW
-     return .simdInt (.binary .padd .b16 (← orMmx (packed vecSource))),
-   vector .p66 0x0FFE [sinceMmx, evex32] do  -- PADDD
-     return .simdInt (.binary .padd .b32 (← orMmx (packed vecSource)))]
+/-- Some Intel processors reject MOVBE with both 66 and REX.W. -/
+def row0F38Fx : List Line :=
+  [lenient .movbeTwoSizes <|  -- MOVBE
+       op 0x0F38F0 [.intel, .mandatory .p66, .noRep, .w .size64, .has .movbe, .memory] do
+     return .move (.movbeLoad (← opSize) (← regGpr) (← rm)),
+   op 0x0F38F0 [.noRep, .has .movbe, .memory] do  -- MOVBE
+     return .move (.movbeLoad (← opSize) (← regGpr) (← rm)),
+   ops 0x0F38F0 2 [.mandatory .pF2, .has .sse42] do  -- CRC32
+     return .bitOps (.crc32 (← opSizeOrByte) (← regGpr) (← rm)),
+   lenient .movbeTwoSizes <|  -- MOVBE
+       op 0x0F38F1 [.intel, .mandatory .p66, .noRep, .w .size64, .has .movbe, .memory] do
+     return .move (← movbeStore (← opSize)),
+   op 0x0F38F1 [.noRep, .has .movbe, .memory] do return .move (← movbeStore (← opSize)),  -- MOVBE
+   vector .np 0x0F38F2 [vexOrApx [.bmi1] .wig] do  -- ANDN
+     return .bitOps (.andn (← opSize32or64) (← regGpr) (← vvvvGpr) (← rm) (← flagEffect)),
+   given [.digit 1] <| vector .np 0x0F38F3 [vexOrApx [.bmi1] .wig] do  -- BLSR
+     return .bitOps (.bls .blsr (← opSize32or64) (← vvvvGpr) (← rm) (← flagEffect)),
+   given [.digit 2] <| vector .np 0x0F38F3 [vexOrApx [.bmi1] .wig] do  -- BLSMSK
+     return .bitOps (.bls .blsmsk (← opSize32or64) (← vvvvGpr) (← rm) (← flagEffect)),
+   given [.digit 3] <| vector .np 0x0F38F3 [vexOrApx [.bmi1] .wig] do  -- BLSI
+     return .bitOps (.bls .blsi (← opSize32or64) (← vvvvGpr) (← rm) (← flagEffect)),
+   vector .np 0x0F38F5 [vexOrApx [.bmi2] .wig] do  -- BZHI
+     return .bitOps (.bzhi (← opSize32or64) (← regGpr) (← rm) (← vvvvGpr) (← flagEffect)),
+   op 0x0F38F5 [.mandatory .p66, .memory, .has .cetSs] do  -- WRUSS
+     return .cet (.wruss (← opSize32or64) (← mem) (← regGpr)),
+   vector .pF3 0x0F38F5 [vexOrApx [.bmi2] .wig] do  -- PEXT
+     return .bitOps (.pext (← opSize32or64) (← regGpr) (← vvvvGpr) (← rm)),
+   vector .pF2 0x0F38F5 [vexOrApx [.bmi2] .wig] do  -- PDEP
+     return .bitOps (.pdep (← opSize32or64) (← regGpr) (← vvvvGpr) (← rm)),
+   op 0x0F38F6 [.mandatory .p66, .has .adx] do  -- ADCX
+     return .arithmetic (.adx .adcx (← opSize32or64) (.inPlace (← regGpr)) (← rm)),
+   op 0x0F38F6 [.mandatory .pF3, .has .adx] do  -- ADOX
+     return .arithmetic (.adx .adox (← opSize32or64) (.inPlace (← regGpr)) (← rm)),
+   op 0x0F38F6 [.mandatory .np, .memory, .has .cetSs] do  -- WRSS
+     return .cet (.wrss (← opSize32or64) (← mem) (← regGpr)),
+   vector .pF2 0x0F38F6 [vexOrApx [.bmi2] .wig] do  -- MULX
+     return .arithmetic (.mulx (← opSize32or64) (← regGpr) (← vvvvGpr) (← rm)),
+   vector .np 0x0F38F7 [vexOrApx [.bmi1] .wig] do  -- BEXTR
+     return .bitOps (.bextr (← opSize32or64) (← regGpr) (← rm) (← vvvvGpr) (← flagEffect)),
+   vector .p66 0x0F38F7 [vexOrApx [.bmi2] .wig] do  -- SHLX
+     return .shift (.shiftx .shl (← opSize32or64) (← regGpr) (← rm) (← vvvvGpr)),
+   vector .pF3 0x0F38F7 [vexOrApx [.bmi2] .wig] do  -- SARX
+     return .shift (.shiftx .sar (← opSize32or64) (← regGpr) (← rm) (← vvvvGpr)),
+   vector .pF2 0x0F38F7 [vexOrApx [.bmi2] .wig] do  -- SHRX
+     return .shift (.shiftx .shr (← opSize32or64) (← regGpr) (← rm) (← vvvvGpr)),
+   op 0x0F38F8 [.mandatory .p66, .has .movdir64b] do  -- MOVDIR64B
+     return .move (.movdir64b (← regGpr) (← mem)),
+   op 0x0F38F8 [.mandatory .pF2, .memory, .has .enqcmd] do  -- ENQCMD
+     return .move (.enqcmd .enqcmd (← regGpr) (← mem)),
+   op 0x0F38F8 [.mandatory .pF3, .memory, .has .enqcmd] do  -- ENQCMDS
+     return .move (.enqcmd .enqcmds (← regGpr) (← mem)),
+   op 0x0F38F8 [.only64, .mandatory .pF2, .register, .has .userMsr] do  -- URDMSR
+     return .system (.urdmsr (← rmGpr) (← regSource)),
+   op 0x0F38F8 [.only64, .mandatory .pF3, .register, .has .userMsr] do  -- UWRMSR
+     let src ← rmGpr
+     return .system (.uwrmsr (← regSource) src),
+   op 0x0F38F9 [.mandatory .np, .has .movdiri] do  -- MOVDIRI
+     return .move (.movdiri (← opSize32or64) (← mem) (← regGpr)),
+   op 0x0F38FA [.mandatory .pF3, .has .keyLocker, .register]  -- ENCODEKEY128
+     (ignoringOperand (.confidential (.keyLocker .encodekey128))),
+   op 0x0F38FB [.mandatory .pF3, .has .keyLocker, .register]  -- ENCODEKEY256
+     (ignoringOperand (.confidential (.keyLocker .encodekey256))),
+   op 0x0F38FC [.mandatory .np, .has .raoInt] do  -- AADD
+     return .exchange (.rao .aadd (← opSize32or64) (← mem) (← regGpr)),
+   op 0x0F38FC [.mandatory .p66, .has .raoInt] do  -- AAND
+     return .exchange (.rao .aand (← opSize32or64) (← mem) (← regGpr)),
+   op 0x0F38FC [.mandatory .pF2, .has .raoInt] do  -- AOR
+     return .exchange (.rao .aor (← opSize32or64) (← mem) (← regGpr)),
+   op 0x0F38FC [.mandatory .pF3, .has .raoInt] do  -- AXOR
+     return .exchange (.rao .axor (← opSize32or64) (← mem) (← regGpr))]
 
-def map0FLines : List Line :=
-  row0F0x ++ row0F1x ++ row0F2x ++ row0F3x ++ row0F4x ++ row0F5x ++ row0F6x ++ row0F7x ++
-  row0F8x ++ row0F9x ++ row0FAx ++ row0FBx ++ row0FCx ++ row0FDx ++ row0FEx ++ row0FFx
+def map0F38Lines : List Line :=
+  row0F380x ++ row0F381x ++ row0F382x ++ row0F383x ++ row0F384x ++ row0F385x ++ row0F386x ++
+  row0F387x ++ row0F388x ++ row0F389x ++ row0F38Ax ++ row0F38Bx ++ row0F38Cx ++ row0F38Dx ++
+  row0F38Ex ++ row0F38Fx
 
 end X86.Decode

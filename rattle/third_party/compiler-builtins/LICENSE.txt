@@ -1,275 +1,491 @@
-The compiler-builtins crate is available for use under both the MIT license
-and the Apache-2.0 license with the LLVM exception (MIT AND Apache-2.0 WITH
-LLVM-exception).
+-- Modified by Anthropic, 2026-12-14
 
-The libm crate is available for use under the MIT license.
+-- The code that `src/long.rt` and `src/long/bits.rt` emit.
 
-As a contributor, you agree that your code may be used under any of the
-following: the MIT license, the Apache-2.0 license, or the Apache-2.0 license
-with the LLVM exception. In other words, original (non-derivative) work is
-licensed under MIT OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception. This is
-the default license for all other source in this repository.
+from Prim.Native.Nat use min, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from Rattle.assembler.specs.Assembler use
+    Binds, ForEach, Fragment, Given, Is, Label, Nothing, RefersToLabel, When, WithLabel, ◌▹◌
+from Rattle.assembler.specs.Machine use bit
+from Rattle.x64_refinement.specs.Instructions use
+    Above, AboveOrEqual, Adc, Add, Address, Alu, AluOp, And, Below, BelowOrEqual, Bits, BitsOp,
+    Cmov, Cmp, Condition, Div, Equal, Imul, Jump, JumpIf, Lzcnt, Mem, Mov, Mul, NotEqual, Or,
+    Popcnt, R10, R11, R8, R9, Rax, Rbp, Rcx, Rdi, Rdx, Reg, Register, Rsi, Sbb, Set, Shift,
+    ShiftImm, Shl, Shr, Sub, Tzcnt, Xor
+from Rattle.x64_refinement.specs.Internal.Call use WordOf
+from Rattle.x64_refinement.specs.Internal.Codegen use
+    IsScalar, JumpWhen, LoadWord, Never, Spill, StoreScalar, StoreWord, Using, as_scalar, has_sign,
+    operand_repr, small, word_at
+from Rattle.x64_refinement.specs.Internal.Frame use
+    Plan, an_int, below, deeper, home, is_long, is_signed_long, local_repr, plus
+from Rattle.x64_refinement.specs.Internal.Number.Float use Mask, SetBit
+from Rattle.x64_refinement.specs.Internal.Number.Integer use
+    CarrylessProduct, Funnel, MoveByMask, Ordering, Reverse, SignOf, all_ones, less
+from RattleLanguage.Syntax use
+    BinaryOp, Local, Mode, Operand, UnaryOp, abs, add, bit_and, bit_deposit, bit_extract, bit_nand,
+    bit_or, bit_xor, carryless_mul, count_ones, div, eq, ge, gt, le, leading_zeros, lt, mul, ne,
+    neg, rem, reverse_bits, rotate_left, rotate_right, saturating, shl, shr, strict, sub,
+    swap_bytes, three_way, trailing_zeros, u64
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 
-Text of the relevant licenses is provided below:
+-- ## In registers
 
-------------------------------------------------------------------------------
-MIT License
+abbrev pub StorePair : (to : Address) → Fragment
+StorePair to = StoreWord to Rax ▹ StoreWord (plus to 8) Rdx
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+abbrev pub LoadPair : (from : Address) → Fragment
+LoadPair from = Is (Mov Rax (Mem from)) ▹ Is (Mov Rdx (Mem (plus from 8)))
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+abbrev pub JumpIfLong : (key : ℕ) → Label → Fragment
+JumpIfLong key label =
+    LoadWord Rcx (word_at key 0)
+    ▹ LoadWord Rsi (word_at key 8)
+    ▹ Is (Alu Xor Rcx (Reg Rax))
+    ▹ Is (Alu Xor Rsi (Reg Rdx))
+    ▹ Is (Alu Or Rcx (Reg Rsi))
+    ▹ RefersToLabel (JumpIf Equal) label
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-------------------------------------------------------------------------------
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+abbrev pub InvertPair : Fragment
+InvertPair = Is (Alu Xor Rax all_ones) ▹ Is (Alu Xor Rdx all_ones)
 
-    TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+abbrev pub AddHalves : Fragment
+AddHalves = Is (Alu Add Rax (Reg Rdx)) ▹ Is (Mov Rdx (small 0))
 
-    1. Definitions.
+abbrev pub CountZeros : BitsOp → (first second : Register) → Fragment
+CountZeros operator first second =
+    Is (Bits operator first first)
+    ▹ Is (Bits operator second second)
+    ▹ Is (Mov Rcx (small 0))
+    ▹ Is (Alu Cmp first (small 64))
+    ▹ Is (Cmov NotEqual second Rcx)
+    ▹ AddHalves
 
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+abbrev pub NegateIf : (low high sign : Register) → Fragment
+NegateIf low high sign =
+    Is (Alu Xor low (Reg sign))
+    ▹ Is (Alu Xor high (Reg sign))
+    ▹ Is (Alu Sub low (Reg sign))
+    ▹ Is (Alu Sbb high (Reg sign))
 
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
+abbrev pub OnPairs : (low high : AluOp) → Fragment
+OnPairs low high = Is (Alu low Rax (Reg R8)) ▹ Is (Alu high Rdx (Reg R9))
 
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
+abbrev pub MultiplyPairs : Fragment
+MultiplyPairs =
+    Is (Imul R9 (Reg Rax))
+    ▹ Is (Imul Rdx (Reg R8))
+    ▹ Is (Alu Add R9 (Reg Rdx))
+    ▹ Is (Mul R8)
+    ▹ Is (Alu Add Rdx (Reg R9))
 
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
+abbrev pub IsLess :
+    (to left_low left_high right_low right_high : Register) (signed : Bool) → Fragment
+IsLess to left_low left_high right_low right_high signed =
+    Is (Mov to (small 0))
+    ▹ Is (Mov Rcx (Reg left_high))
+    ▹ Is (Alu Cmp left_low (Reg right_low))
+    ▹ Is (Alu Sbb Rcx (Reg right_high))
+    ▹ Is (Set (less signed) to)
 
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
+abbrev pub TakeRightIf : Condition → Fragment
+TakeRightIf condition = Is (Cmov condition Rax R8) ▹ Is (Cmov condition Rdx R9)
 
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
+abbrev pub UseComparison : BinaryOp → Fragment
+UseComparison eq = SetBit Equal
+UseComparison ne = SetBit NotEqual
+UseComparison lt = SetBit Below
+UseComparison le = SetBit BelowOrEqual
+UseComparison gt = SetBit Above
+UseComparison ge = SetBit AboveOrEqual
+UseComparison three_way = Ordering false
+UseComparison (BinaryOp.min _) = TakeRightIf Above
+UseComparison (BinaryOp.max _) = TakeRightIf Below
+UseComparison _ = Never
 
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
+abbrev pub LongComparison : BinaryOp → (signed : Bool) → Fragment
+LongComparison operator signed =
+    IsLess Rsi R8 R9 Rax Rdx signed
+    ▹ IsLess Rdi Rax Rdx R8 R9 signed
+    ▹ Is (Alu Cmp Rsi (Reg Rdi))
+    ▹ UseComparison operator
 
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
+abbrev pub TakeSigns : (signed : Bool) → Fragment
+TakeSigns signed =
+    SignOf R10 Rdx signed ▹ SignOf R11 R9 signed ▹ NegateIf Rax Rdx R10 ▹ NegateIf R8 R9 R11
 
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
+abbrev pub ByOneWord : Fragment
+ByOneWord =
+    Is (Mov Rax (Reg Rdi))
+    ▹ Is (Mov Rdx (small 0))
+    ▹ Is (Div R8)
+    ▹ Is (Mov Rdi (Reg Rax))
+    ▹ Is (Mov Rax (Reg Rsi))
+    ▹ Is (Div R8)
+    ▹ Is (Mov Rsi (Reg Rdx))
+    ▹ Is (Mov Rdx (Reg Rdi))
+    ▹ Is (Mov Rdi (small 0))
 
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
+abbrev pub FlipCount : Fragment
+FlipCount = Is (Mov Rdx (small 63)) ▹ Is (Alu Sub Rdx (Reg Rcx)) ▹ Is (Mov Rcx (Reg Rdx))
 
-    2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
+abbrev pub RaiseDivisor : Fragment
+RaiseDivisor =
+    Is (Bits Lzcnt Rcx R9)
+    ▹ Is (Shift Shl R9)
+    ▹ FlipCount
+    ▹ Is (Mov Rax (Reg R8))
+    ▹ Is (ShiftImm Shr Rax 1)
+    ▹ Is (Shift Shr Rax)
+    ▹ Is (Alu Add R9 (Reg Rax))
 
-    3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
+abbrev pub HalveDividend : Fragment
+HalveDividend =
+    Is (Mov Rax (Reg Rsi))
+    ▹ Is (ShiftImm Shr Rax 1)
+    ▹ Is (Mov Rdx (Reg Rdi))
+    ▹ Is (ShiftImm Shl Rdx 63)
+    ▹ Is (Alu Add Rax (Reg Rdx))
+    ▹ Is (Mov Rdx (Reg Rdi))
+    ▹ Is (ShiftImm Shr Rdx 1)
 
-    4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
+abbrev pub GuessQuotient : Fragment
+GuessQuotient =
+    Is (Div R9)
+    ▹ Is (Shift Shr Rax)
+    ▹ FlipCount
+    ▹ Is (Shift Shr R9)
+    ▹ Is (Alu Sub Rax (small 1))
+    ▹ Is (Alu Adc Rax (small 0))
 
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
+abbrev pub TakeProduct : Fragment
+TakeProduct =
+    Is (Mov Rcx (Reg Rax))
+    ▹ Is (Mul R8)
+    ▹ Is (Alu Sub Rsi (Reg Rax))
+    ▹ Is (Alu Sbb Rdi (Reg Rdx))
+    ▹ Is (Mov Rax (Reg Rcx))
+    ▹ Is (Imul Rax (Reg R9))
+    ▹ Is (Alu Sub Rdi (Reg Rax))
 
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
+abbrev pub TrySubtracting : Fragment
+TrySubtracting =
+    Is (Mov Rax (Reg Rcx))
+    ▹ Is (Alu Add Rax (small 1))
+    ▹ Is (Mov Rdx (small 0))
+    ▹ Is (Alu Sub Rsi (Reg R8))
+    ▹ Is (Alu Sbb Rdi (Reg R9))
 
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
+abbrev pub AddBack : Fragment
+AddBack = Is (Mov Rax (Reg Rcx)) ▹ Is (Alu Add Rsi (Reg R8)) ▹ Is (Alu Adc Rdi (Reg R9))
 
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
+abbrev pub DivideNaturals : Fragment
+DivideNaturals = WithLabel λ wide. WithLabel λ done.
+    Is (Mov Rsi (Reg Rax))
+    ▹ Is (Mov Rdi (Reg Rdx))
+    ▹ JumpWhen R9 NotEqual (small 0) wide
+    ▹ ByOneWord
+    ▹ RefersToLabel Jump done
+    ▹ Binds wide
+    ▹ RaiseDivisor
+    ▹ HalveDividend
+    ▹ GuessQuotient
+    ▹ TakeProduct
+    ▹ TrySubtracting
+    ▹ RefersToLabel (JumpIf AboveOrEqual) done
+    ▹ AddBack
+    ▹ Binds done
 
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
+abbrev pub DivideMagnitudes : (signed : Bool) → Fragment
+DivideMagnitudes signed = TakeSigns signed ▹ DivideNaturals
 
-    5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
+abbrev pub is_saturating : Mode → Bool
+is_saturating saturating = true
+is_saturating _ = false
 
-    6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
+abbrev pub SaturateQuotient : Fragment
+SaturateQuotient =
+    SignOf R8 Rdx true
+    ▹ Is (Alu Xor R10 all_ones)
+    ▹ Is (Alu And R8 (Reg R10))
+    ▹ Is (Mov R9 (Reg R8))
+    ▹ OnPairs Add Adc
 
-    7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
+abbrev pub LongQuotient : Mode → (signed : Bool) → Fragment
+LongQuotient mode signed =
+    DivideMagnitudes signed
+    ▹ Is (Alu Xor R10 (Reg R11))
+    ▹ NegateIf Rax Rdx R10
+    ▹ When (signed && is_saturating mode) SaturateQuotient
 
-    8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
+abbrev pub LongRemainder : (signed : Bool) → Fragment
+LongRemainder signed =
+    DivideMagnitudes signed ▹ Is (Mov Rax (Reg Rsi)) ▹ Is (Mov Rdx (Reg Rdi)) ▹ NegateIf Rax Rdx R10
 
-    9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
+abbrev pub MoveWordBy : (mask : Register) (deposits : Bool) (to : Register) → Fragment
+MoveWordBy mask deposits to = Is (Mov Rcx (Reg mask)) ▹ MoveByMask deposits ▹ Is (Mov to (Reg Rax))
 
-    END OF TERMS AND CONDITIONS
+-- ## In temporaries of four words
 
-    APPENDIX: How to apply the Apache License to your work.
+abbrev pub widened : (depth : ℕ) → ℕ
+widened depth = deeper depth 32 8
 
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
+-- The temporary that is taken at this depth.
+abbrev pub four_words : (depth : ℕ) → Address
+four_words depth = below Rbp (widened depth)
 
-    Licensed under the Apache License, Version 2.0 (the "License");
-    you may not use this file except in compliance with the License.
-    You may obtain a copy of the License at
+abbrev pub nth_word : Address → (index : ℕ) → Address
+nth_word words index = plus words (index * 8)
 
-       http://www.apache.org/licenses/LICENSE-2.0
+abbrev pub OnWord : (first rest : AluOp) (to from : Address) (index : ℕ) → Fragment
+OnWord first rest to from index =
+    Is (Mov Rax (Mem (nth_word to index)))
+    ▹ Is (Alu (cond (eqb index 0) first rest) Rax (Mem (nth_word from index)))
+    ▹ StoreWord (nth_word to index) Rax
 
-    Unless required by applicable law or agreed to in writing, software
-    distributed under the License is distributed on an "AS IS" BASIS,
-    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-    See the License for the specific language governing permissions and
-    limitations under the License.
+abbrev pub OnWords : (first rest : AluOp) (to from : Address) (count : ℕ) → Fragment
+OnWords first rest to from count = ForEach count (OnWord first rest to from)
 
+abbrev pub MultiplyWords : (carries : Bool) → Fragment
+MultiplyWords carries = cond carries (Is (Mul Rcx)) CarrylessProduct
 
----- LLVM Exceptions to the Apache 2.0 License ----
+abbrev pub AddPartialProduct :
+    (carries : Bool) (left right total part : Address) (i j : ℕ) → Fragment
+AddPartialProduct carries left right total part i j =
+    Is (Mov Rax (Mem (plus left (8 * i))))
+    ▹ Is (Mov Rcx (Mem (plus right (8 * j))))
+    ▹ MultiplyWords carries
+    ▹ StorePair part
+    ▹ OnWords (cond carries Add Xor) (cond carries Adc Xor) (plus total (8 * (i + j))) part
+        (4 - i - j)
 
-As an exception, if, as a result of your compiling your source code, portions
-of this Software are embedded into an Object form of such source code, you
-may redistribute such embedded portions in such Object form without complying
-with the conditions of Sections 4(a), 4(b) and 4(d) of the License.
+abbrev pub factor_words : (carries : Bool) → ℕ
+factor_words carries = cond carries 4 2
 
-In addition, if you combine or link compiled forms of this Software with
-software that is licensed under the GPLv2 ("Combined Software") and if a
-court of competent jurisdiction determines that the patent provision (Section
-3), the indemnity provision (Section 9) or other Section of the License
-conflicts with the conditions of the GPLv2, you may retroactively and
-prospectively choose to deem waived or otherwise exclude such Section(s) of
-the License, but only in their entirety and only with respect to the Combined
-Software.
-------------------------------------------------------------------------------
+abbrev pub AddRow : (carries : Bool) (left right total part : Address) (i : ℕ) → Fragment
+AddRow carries left right total part i =
+    ForEach (min (factor_words carries) (4 - i)) (AddPartialProduct carries left right total part i)
 
-Portions of this software are derived from third-party works licensed under
-terms compatible with the above Apache-2.0 WITH LLVM-exception AND MIT
-license:
+abbrev pub WrapLongAndTest : (exact : Address) (signed : Bool) → Fragment
+WrapLongAndTest exact signed =
+    LoadPair exact
+    ▹ SignOf Rsi Rdx signed
+    ▹ Is (Mov Rdi (Reg Rsi))
+    ▹ Is (Alu Xor Rsi (Mem (plus exact 16)))
+    ▹ Is (Alu Xor Rdi (Mem (plus exact 24)))
+    ▹ Is (Alu Or Rsi (Reg Rdi))
 
-* compiler-builtins is derived from LLVM's compiler-rt (https://llvm.org/).
-  Work derived from compiler-rt prior to 2019-01-19 is usable under the MIT
-  license, with the following copyright:
+-- `signed` is the type's, and `read_signed` says how the four words are read.
+abbrev pub NarrowLong : (exact : Address) → Mode → (signed read_signed : Bool) → Fragment
+NarrowLong exact saturating signed read_signed =
+    Is (Mov Rcx (Mem (plus exact 24)))
+    ▹ SignOf R8 Rcx read_signed
+    ▹ Is (Alu Xor R8 all_ones)
+    ▹ Is (Mov R9 (Reg R8))
+    ▹ Mask Xor R9 (cond signed (2 ^ 63) 0)
+    ▹ WrapLongAndTest exact signed
+    ▹ TakeRightIf NotEqual
+NarrowLong exact _ _ _ = LoadPair exact
 
-      Copyright (c) 2009-2016 by the contributors listed in CREDITS.TXT
+abbrev pub ClearPair : (to : Address) → Fragment
+ClearPair to = Is (Mov Rax (small 0)) ▹ Is (Mov Rdx (small 0)) ▹ StorePair to
 
-  The relevant CREDITS.TXT is located at
-  https://github.com/llvm/llvm-project/blob/main/compiler-rt/CREDITS.TXT.
+-- Where `Combine` leaves its result.
+abbrev pub combined : (depth : ℕ) → BinaryOp → (left : Address) → Address
+combined _ (add _) left = left
+combined _ (sub _) left = left
+combined depth _ _ = four_words depth
 
-* Work derived from compiler-rt after 2019-01-19 is usable under the
-  Apache-2.0 license with the LLVM exception.
+-- The depth after `Combine`, and after `ExactLong`.
+abbrev pub combined_depth : (depth : ℕ) → BinaryOp → ℕ
+combined_depth depth (add _) = depth
+combined_depth depth (sub _) = depth
+combined_depth depth _ = widened (widened depth)
 
-* The bundled `math` module is from the libm crate, usable under the MIT
-  license. For further details and copyrights, see see libm/LICENSE.txt at
-  https://github.com/rust-lang/compiler-builtins.
+abbrev pub exact_depth : (depth : ℕ) → BinaryOp → ℕ
+exact_depth depth = combined_depth (widened (widened depth))
 
-Additionally, some source files may contain comments with specific copyrights
-or licenses.
+abbrev pub is_shl : BinaryOp → Bool
+is_shl (shl _) = true
+is_shl _ = false
+
+abbrev pub is_shr : BinaryOp → Bool
+is_shr (shr _) = true
+is_shr _ = false
+
+abbrev pub goes_left : BinaryOp → Bool
+goes_left (shl _) = true
+goes_left rotate_left = true
+goes_left _ = false
+
+mod _ (plan : Plan) where
+  abbrev pub is_long_operand : Operand → Bool
+  is_long_operand source = is_long plan.shapes (operand_repr plan source)
+
+  abbrev pub is_signed_operand : Operand → Bool
+  is_signed_operand source =
+      let repr = operand_repr plan source in
+      cond (is_long_operand source) (is_signed_long plan.shapes repr) (has_sign (as_scalar repr))
+
+  abbrev pub LoadLong : (low high : Register) → Operand → Fragment
+  LoadLong low high source =
+      let repr = operand_repr plan source in
+      WordOf plan low source 0
+      ▹ cond (is_long_operand source) (WordOf plan high source 8)
+          (Given (IsScalar repr) (SignOf high low (has_sign (as_scalar repr))))
+
+  abbrev pub StoreLong : Local → Fragment
+  StoreLong local =
+      cond (is_long plan.shapes (local_repr plan local)) (StorePair (home plan local))
+        (StoreScalar plan local)
+
+  abbrev pub Widen : (depth : ℕ) (signed : Bool) → Fragment
+  Widen depth signed =
+      Using plan (widened depth) Nothing
+      ▹ StorePair (four_words depth)
+      ▹ SignOf Rsi Rdx signed
+      ▹ StoreWord (plus (four_words depth) 16) Rsi
+      ▹ StoreWord (plus (four_words depth) 24) Rsi
+
+  abbrev pub WidenOperand : (depth : ℕ) → Operand → Fragment
+  WidenOperand depth source = LoadLong Rax Rdx source ▹ Widen depth (is_signed_operand source)
+
+  abbrev pub LongFunnel : (depth : ℕ) (to_the_left : Bool) (both : Address) → Fragment
+  LongFunnel depth to_the_left both =
+      let three = record both { base = Rsi } in
+      Is (Mov Rsi (Reg Rcx))
+      ▹ Is (ShiftImm Shr Rsi 6)
+      ▹ Is (Alu Xor Rsi (small (bit to_the_left)))
+      ▹ Is (ShiftImm Shl Rsi 3)
+      ▹ Is (Alu Add Rsi (Reg Rbp))
+      ▹ Spill plan depth Rcx
+      ▹ LoadPair (plus three 8)
+      ▹ Funnel to_the_left (an_int u64)
+      ▹ Is (Mov Rdi (Reg Rax))
+      ▹ Is (Mov Rcx (Mem (below Rbp (deeper depth 8 8))))
+      ▹ LoadPair three
+      ▹ Funnel to_the_left (an_int u64)
+      ▹ Is (Mov Rdx (Reg Rdi))
+
+  abbrev pub LongShift : (depth : ℕ) → BinaryOp → (signed : Bool) → Fragment
+  LongShift depth operator signed =
+      Widen depth signed
+      ▹ When (not (is_shr operator)) (StorePair (plus (four_words depth) 16))
+      ▹ When (is_shl operator) (ClearPair (four_words depth))
+      ▹ LongFunnel (widened depth) (goes_left operator) (four_words depth)
+
+  abbrev pub ShiftByRight : (depth : ℕ) → BinaryOp → (signed : Bool) → Fragment
+  ShiftByRight depth operator signed =
+      Is (Mov Rcx (Reg R8)) ▹ Is (Alu And Rcx (small 127)) ▹ LongShift depth operator signed
+
+  abbrev pub LongDeposit : (depth : ℕ) (value : Operand) → Fragment
+  LongDeposit depth value =
+      MoveWordBy R8 true R10
+      ▹ LoadLong Rax Rdx value
+      ▹ Is (Bits Popcnt Rcx R8)
+      ▹ LongShift depth (shr strict) false
+      ▹ MoveWordBy R9 true Rdx
+      ▹ Is (Mov Rax (Reg R10))
+
+  abbrev pub LongExtract : (depth : ℕ) (value : Operand) → Fragment
+  LongExtract depth value =
+      MoveWordBy R8 false R10
+      ▹ WordOf plan Rax value 8
+      ▹ MoveWordBy R9 false Rax
+      ▹ Is (Mov Rdx (small 0))
+      ▹ Is (Bits Popcnt Rcx R8)
+      ▹ LongShift depth (shl strict) false
+      ▹ Is (Alu Or Rax (Reg R10))
+
+  -- Its result is in `four_words depth`.
+  abbrev pub LongProduct : (depth : ℕ) (left right : Address) (carries : Bool) → Fragment
+  LongProduct depth left right carries =
+      Is (Mov Rax (small 0))
+      ▹ Is (Mov Rdx (small 0))
+      ▹ Widen depth false
+      ▹ Widen (widened depth) false
+      ▹ ForEach (factor_words carries)
+          (AddRow carries left right (four_words depth) (four_words (widened depth)))
+
+  abbrev pub Combine : (depth : ℕ) → BinaryOp → (left right : Address) → Fragment
+  Combine _ (add _) left right = OnWords Add Adc left right 4
+  Combine _ (sub _) left right = OnWords Sub Sbb left right 4
+  Combine depth (mul _) left right = LongProduct depth left right true
+  Combine depth _ left right = LongProduct depth left right false
+
+  -- `exact_long` emits the first of these and gives the second.
+  abbrev pub ExactLong : (depth : ℕ) → BinaryOp → (left right : Operand) → Fragment
+  ExactLong depth operator left right =
+      WidenOperand depth left
+      ▹ WidenOperand (widened depth) right
+      ▹ Combine (widened (widened depth)) operator (four_words depth) (four_words (widened depth))
+
+  abbrev pub exact_words : (depth : ℕ) → BinaryOp → Address
+  exact_words depth operator = combined (widened (widened depth)) operator (four_words depth)
+
+  abbrev pub Saturate :
+      (depth : ℕ) → BinaryOp → (signed read_signed : Bool) (left right : Operand) → Fragment
+  Saturate depth operator signed read_signed left right =
+      ExactLong depth operator left right
+      ▹ NarrowLong (exact_words depth operator) saturating signed read_signed
+
+  abbrev pub CarrylessPairs : (depth : ℕ) (left right : Operand) → Fragment
+  CarrylessPairs depth left right =
+      ExactLong depth carryless_mul left right ▹ LoadPair (exact_words depth carryless_mul)
+
+  -- ## Operators
+
+  abbrev pub ReversePair : UnaryOp → Operand → Fragment
+  ReversePair operator source =
+      LoadLong Rdx Rax source ▹ Reverse operator Rax ▹ Reverse operator Rdx
+
+  -- The `match` in `long_unary`.
+  abbrev pub PairUnaryAs : (signed : Bool) (depth : ℕ) → UnaryOp → Operand → Fragment
+  PairUnaryAs _ _ UnaryOp.not _ = InvertPair
+  PairUnaryAs _ _ neg _ = Is (Mov Rcx all_ones) ▹ NegateIf Rax Rdx Rcx
+  PairUnaryAs signed depth (abs mode) _ =
+      SignOf Rcx Rdx true
+      ▹ NegateIf Rax Rdx Rcx
+      ▹ Widen depth false
+      ▹ NarrowLong (four_words depth) mode signed false
+  PairUnaryAs _ _ leading_zeros _ = CountZeros Lzcnt Rdx Rax
+  PairUnaryAs _ _ trailing_zeros _ = CountZeros Tzcnt Rax Rdx
+  PairUnaryAs _ _ count_ones _ = Is (Bits Popcnt Rax Rax) ▹ Is (Bits Popcnt Rdx Rdx) ▹ AddHalves
+  PairUnaryAs _ _ swap_bytes source = ReversePair swap_bytes source
+  PairUnaryAs _ _ reverse_bits source = ReversePair reverse_bits source
+  PairUnaryAs _ _ _ _ = Never
+
+  abbrev pub PairUnary : (depth : ℕ) → UnaryOp → Operand → Fragment
+  PairUnary depth operator source = PairUnaryAs (is_signed_operand source) depth operator source
+
+  abbrev pub LongUnary : (depth : ℕ) → UnaryOp → Operand → Fragment
+  LongUnary depth operator source = LoadLong Rax Rdx source ▹ PairUnary depth operator source
+
+  -- The `match` in `long_binary`.
+  abbrev pub PairBinary : (depth : ℕ) → BinaryOp → (signed : Bool) (left right : Operand) → Fragment
+  PairBinary depth (add saturating) signed left right =
+      Saturate depth (add saturating) signed signed left right
+  PairBinary depth (sub saturating) signed left right =
+      Saturate depth (sub saturating) signed true left right
+  PairBinary depth (mul saturating) signed left right =
+      Saturate depth (mul saturating) signed signed left right
+  PairBinary depth carryless_mul _ left right = CarrylessPairs depth left right
+  PairBinary _ (add _) _ _ _ = OnPairs Add Adc
+  PairBinary _ (sub _) _ _ _ = OnPairs Sub Sbb
+  PairBinary _ (mul _) _ _ _ = MultiplyPairs
+  PairBinary _ (div mode) signed _ _ = LongQuotient mode signed
+  PairBinary _ (rem _) signed _ _ = LongRemainder signed
+  PairBinary _ bit_and _ _ _ = OnPairs And And
+  PairBinary _ bit_or _ _ _ = OnPairs Or Or
+  PairBinary _ bit_xor _ _ _ = OnPairs Xor Xor
+  PairBinary _ bit_nand _ _ _ = OnPairs And And ▹ InvertPair
+  PairBinary depth bit_deposit _ left _ = LongDeposit depth left
+  PairBinary depth bit_extract _ left _ = LongExtract depth left
+  PairBinary depth (shl mode) signed _ _ = ShiftByRight depth (shl mode) signed
+  PairBinary depth (shr mode) signed _ _ = ShiftByRight depth (shr mode) signed
+  PairBinary depth rotate_left signed _ _ = ShiftByRight depth rotate_left signed
+  PairBinary depth rotate_right signed _ _ = ShiftByRight depth rotate_right signed
+  PairBinary _ operator signed _ _ = LongComparison operator signed
+
+  abbrev pub LongBinary : (depth : ℕ) → BinaryOp → (signed : Bool) (left right : Operand) → Fragment
+  LongBinary depth operator signed left right =
+      LoadLong Rax Rdx left ▹ LoadLong R8 R9 right ▹ PairBinary depth operator signed left right

@@ -1,84 +1,182 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The steps of one bounce, for eight paths. A lane whose path has ended computes junk, and adds 0.
+//! All of a pixel's paths take each step together. A packet drops out once its eight have ended.
 
-use crate::rays::{FAR, Landing, Rays};
-use crate::surfaces::Surfaces;
-use lanes::{Flags, Floats, Vectors};
+use crate::PACKETS;
+use crate::camera::View;
+use crate::crowd::{Bundle, Crowd};
+use crate::mean::mean;
+use crate::paths::Paths;
+use crate::rays::{Rays, Wanted};
+use crate::walker::Guide;
+use crate::world::World;
+use lanes::{Flags, Indices, Set, Vectors};
+use optics::{Color, Scene};
 
-ghost { from Rattle.fast.specs.Paths use IsBask, IsEscape, IsScatter, IsStrike, hits, sunny };
+ghost { from Rattle.fast.specs.Casts use IsCastIn };
+ghost { from Rattle.fast.specs.Net use net };
+ghost { from Rattle.fast.specs.Pixels use AllFly, AllLinger, IsReady, IsWorld, Lends };
+ghost { from Rattle.fast.specs.Refines use ε };
+ghost { from Rattle.optics.specs.May use ◌∈◌ };
+ghost { use Rattle.optics.specs.Picture as spec };
 
-/// A path's color is `light`, plus `weight` times whatever it has yet to see.
+const BOUNCES: usize = 4;
+
+/// Working space for one pixel at a time.
 #[derive(Clone, Copy)]
-pub struct Paths {
-    pub light: Vectors,
-    pub weight: Vectors,
-    pub normal: Vectors,
-    pub matte: Flags,
+pub struct Pixel {
+    pub paths: [Paths; PACKETS],
+    pub rays: [Rays; PACKETS],
+    pub suns: [Rays; PACKETS],
+    pub crowd: Crowd,
 }
 
-impl<level l> Paths
+#[derive(Clone, Copy)]
+pub struct Tracer<'a> {
+    pub scene: &'a Scene,
+    pub world: &'a World,
+    pub at: u32,
+}
+
+impl<level l> Pixel
 where
     l >= 1,
     logic l
 {
-    /// Adds the sky's light to the paths that hit nothing, and says whether any path is left.
-    /// Inlined, it would take its caller over the inliner's limit.
-    #[inline(never)]
-    pub fn escape(&mut self, rays: &Rays, sky: Vectors) -> bool
-        ensures { IsEscape self.old self.new rays.now sky result }
+    pub fn new() -> Pixel {
+        let (zero, thing) = (Vectors::all(0.0), Indices::all(0));
+        let paths = Paths {
+            light: zero,
+            weight: zero,
+            normal: zero,
+            matte: Flags::all(false),
+        };
+        let rays = Rays {
+            from: zero,
+            toward: zero,
+            inverse: zero,
+            t: zero.x,
+            thing,
+        };
+        let crowd = Crowd::new();
+        Pixel {
+            paths: [paths; PACKETS],
+            rays: [rays; PACKETS],
+            suns: [rays; PACKETS],
+            crowd,
+        }
+    }
+
+    pub fn render(&mut self, scene: &Scene, world: &World, at: u32) -> Color
+        requires { IsWorld scene.now world.now × at < scene.now.width * scene.now.height }
+        ensures { ∥ result ∈ spec.pixel ε scene.now net.throws at ∥₁ }
     {
-        self.light = self.light + self.weight * sky.only(rays.escaped());
-        hits(rays).any()
+        let tracer = Tracer { scene, world, at };
+        let mut live = tracer.start(self);
+        for bounce in 0..BOUNCES {
+            let (landed, sunny) = tracer.arrive(bounce, live, self);
+            tracer.leave(bounce, landed, sunny, self);
+            live = landed;
+        }
+        mean(&self.paths)
     }
 
     #[inline(always)]
-    pub fn strike(&mut self, rays: &mut Rays, surfaces: Surfaces, die: Floats)
-        ensures { IsStrike self.old self.new rays.old rays.new surfaces die }
-        ensures keeps { rays.new.thing ≡ rays.old.thing }
+    fn packet(&mut self, k: usize) -> (&mut Paths, &mut Rays, &mut Rays)
+        requires { k < 32 }
+        ensures { Lends self.old self.new k result }
     {
-        let hit = hits(rays);
-        let Landing { point, normal } = surfaces.land(rays, hit);
-        rays.start(point, hit);
-        self.light = self.light + self.weight * surfaces.glow.only(hit);
-        self.weight = self.weight * surfaces.color;
-        self.normal = normal;
-        self.matte = hit & surfaces.gloss.below(die);
-    }
-
-    /// A surface that faces away from the sun is dark whether or not it is shaded.
-    #[inline(always)]
-    pub fn sunny(&self, sun: &Rays) -> Flags
-        ensures { result ≡ sunny self.now sun.now.toward }
-    {
-        self.matte & sun.toward.dot(self.normal).is_positive()
-    }
-
-    /// Adds sunlight to the paths whose ray to the sun got through.
-    #[inline(always)]
-    pub fn bask(&mut self, sun: &Rays, color: Vectors)
-        ensures { IsBask self.old self.new sun.now color }
-    {
-        let cosine = sun.toward.dot(self.normal).only(sun.escaped());
-        self.light = self.light + self.weight * (color * cosine);
-    }
-
-    #[inline(always)]
-    pub fn scatter(&self, rays: &mut Rays, on_sphere: Vectors)
-        ensures { IsScatter self.now rays.old rays.new on_sphere }
-        ensures keeps { rays.new.thing ≡ rays.old.thing }
-    {
-        let normal = self.normal;
-        let mirrored = rays.toward - normal * (Floats::all(2.0) * rays.toward.dot(normal));
-        rays.aim(Vectors::select(self.matte, normal + on_sphere, mirrored));
+        (&mut self.paths[k], &mut self.rays[k], &mut self.suns[k])
     }
 }
 
-/// A ray that ends at 0 started inside something, and sees nothing.
-#[inline(always)]
-fn hits(rays: &Rays) -> Flags
-    ensures { result ≡ hits rays.now }
+impl<level l> Tracer<'_>
+where
+    l >= 1,
+    logic l
 {
-    rays.t.is_positive() & rays.t.below(Floats::all(FAR))
+    /// This uses four dice, and each bounce the next three.
+    fn start(self, pixel: &mut Pixel) -> Set
+        requires { IsReady self }
+        ensures { AllFly self 0 result pixel.new }
+    {
+        let view = View::new(self.scene, &self.world.dice, self.at);
+        let all = Set::all();
+        for k in all {
+            let (paths, rays, sun) = pixel.packet(k);
+            rays.thing = Indices::all(0);
+            view.start(k, paths, rays, sun);
+        }
+        all
+    }
+
+    /// Gives the packets in which some path has landed, and those of them that may see the sun.
+    fn arrive(self, bounce: usize, live: Set, pixel: &mut Pixel) -> (Set, Set)
+        requires { IsReady self × bounce < 4 × AllFly self bounce live pixel.old }
+        ensures { AllLinger self bounce result.0 result.1 pixel.new }
+    {
+        self.cast(
+            bounce,
+            &mut pixel.crowd,
+            &mut pixel.rays,
+            live,
+            Wanted::First,
+        );
+        let die = self
+            .world
+            .dice
+            .die(&self.scene.noise, self.at, 4 + 3 * bounce + 2);
+        let (mut landed, mut sunny) = (Set::none(), Set::none());
+        for k in live {
+            let (paths, rays, sun) = pixel.packet(k);
+            if paths.escape(rays, self.world.sky) {
+                let surfaces = self.world.surfaces.get(&rays.thing);
+                paths.strike(rays, surfaces, die.roll(k));
+                let wanted = paths.sunny(sun);
+                sun.start(rays.from, wanted);
+                landed.insert_if(true, k);
+                sunny.insert_if(wanted.any(), k);
+            }
+        }
+        (landed, sunny)
+    }
+
+    /// Casts the rays to the sun, adds its light, and aims the next bounce.
+    #[inline(always)]
+    fn cast(self, bounce: usize, crowd: &mut Crowd, rays: &mut Bundle, packets: Set, wanted: Wanted)
+        requires { IsReady self }
+        ensures { IsCastIn self.scene.now.things wanted packets rays.old rays.new }
+    {
+        let guide = Guide {
+            tree: &self.world.tree,
+            things: self.scene.things.as_slice(),
+            wanted,
+        };
+        crowd.cast(guide, bounce, rays, packets);
+    }
+
+    fn leave(self, bounce: usize, landed: Set, sunny: Set, pixel: &mut Pixel)
+        requires { IsReady self × bounce < 4 × AllLinger self bounce landed sunny pixel.old }
+        ensures { AllFly self (bounce + 1) landed pixel.new }
+    {
+        self.cast(
+            bounce,
+            &mut pixel.crowd,
+            &mut pixel.suns,
+            sunny,
+            Wanted::Any,
+        );
+        let sphere = self
+            .world
+            .dice
+            .sphere(&self.scene.noise, self.at, 4 + 3 * bounce);
+        for k in landed {
+            let (paths, rays, sun) = pixel.packet(k);
+            paths.bask(sun, self.world.sun);
+            if bounce + 1 < BOUNCES {
+                paths.scatter(rays, sphere.roll(k));
+            }
+        }
+    }
 }

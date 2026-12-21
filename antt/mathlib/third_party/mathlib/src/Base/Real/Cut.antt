@@ -2,339 +2,287 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Lean's `Real`: the Dedekind reals of `reals`, which are in Type 1, copied into Type 0 with their
--- two halves stored in Ω. The field is theirs, carried along the isomorphism `Real.iso`.
--- Trichotomy, the total inverse and suprema are from `reals_classical`.
-from Prim.Native.Nat use ℕ
-from mathlib.Base.Codes use of_inj, Π_coded, Σ_coded, Ω_coded, ℕ_coded
-from mathlib.Base.Exact.Explicit use Allᵖ, Existsᵖ, Impᵖ
-from mathlib.Base.Logic use El-all, El-ex, El-imp
-from mathlib.Base.Prop use El, El-prop, Prf, prf, propext, Ω, ⟪◌⟫
-from mathlib.Base.Rat.Fraction use ℚ_coded
-use mathlib.Base.Real.Carry
-from mathlib.Base.Sets.Iter use Coded
-from reals.Dedekind use
-    Above, Above-cut, Above-prop, Below, Below-cut, Below-prop, IsCut, IsCut-prop, cut, ℝ as ℝ₁,
-    ℝ-IsCut, ℝ_ext
-use reals.Dedekind.Real as R₁
-from reals.Dedekind.Real use ℝ_field as ℝ₁_field
-from reals.Field.CompleteField use
-    Archimedean, Complete, OrderedField, max, min, neg, operations, rat, 𝟙, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-use reals.Field.FieldLaws as F
-use reals.Field.Size as Size
-from reals.Field.Strict use zero-lt-one
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use ℚ
-use reals.Solver.Ring
-from reals_classical.Classical use mul-⁻¹, trichotomy, ⁻¹-zero, ◌⁻¹
-from reals_classical.LeastUpperBound use HasSuprema, IsLeastUpperBound, sup
-from std.Equiv use Iso
-from std.HLevel use is_prop→PathP
-from std.HProp use h_prop_ext
-from std.Logic use inl, inr, ∥∥₁_map, ◌↔◌, ◌∨₁◌
-from std.Path use fun_ext, refl, subst₂, ◌≡◌
+-- What the solvers ask of `reify`, and how facts are handed to them.
+from Prim.Axiom use lem
+use Prim.Native.Nat as N
+from mathlib.Base.Codes use Ω_coded
+from mathlib.Base.Data use Bool, false, suc, true, zero, ℕ
+from mathlib.Base.Encode use Enc
+from mathlib.Base.Logic use
+    El-all, El-and, El-eq, El-ex, El-false, El-iff, El-imp, El-not, El-or, El-true, ⊤ᵖ, ⊥ᵖ, ¬ᵖ◌,
+    ◌→ᵖ◌, ◌↔ᵖ◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌
+from mathlib.Base.Mere use El-mere, Mere, mere, ∥∥₁_mere
+from mathlib.Base.Nat.Laws use Nat-mul_rule, ble_of_le, is_eq, is_le, le_of_ble
+from mathlib.Base.Plain use in_eq
+from mathlib.Base.Prop use El, El-prop, iff_of_eq, prf, propext, Ω, ⟪◌⟫
+from native.Bridge use le_prop
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ∥∥₁_elim, ⊎_elim, ◌↔◌, ◌∨₁◌, ◌⊎◌
+from std.Path use refl, subst, subst⁻¹, ◌≡◌
+mod Nat where
+  pub from mathlib.Base.Nat.Nat use ble
+  pub from mathlib.Base.Nat.Laws.Nat use add_native, pow_native
 mod Prf where
-  pub from mathlib.Base.Prop.Prf use out, prop
+  pub from mathlib.Base.Prop.Prf use out
 mod Root where
-  pub from reals.Field.CompleteField use max, min, neg, rat
-  pub from reals.Field.Strict use zero-lt-one
-
--- ── the type, and its isomorphism with the reals of `reals`
-pub record Real : Type 0 where
-  lower : ℚ → Ω
-  upper : ℚ → Ω
-  is_cut : Prf (IsCut (λ q. El (lower q)) λ q. El (upper q))
-
-ext : (x y : Real) → x.lower ≡ y.lower → x.upper ≡ y.upper → x ≡ y
-ext x y L U = λ i. record {
-  lower = L i;
-  upper = U i;
-  is_cut =
-      is_prop→PathP (λ j. Prf (IsCut (λ q. El (L j q)) λ q. El (U j q))) (λ j. Prf.prop) x.is_cut
-        y.is_cut i;
-}
-
-pub up : Real → ℝ₁
-up x =
-    cut (λ q. (El (x.lower q), El-prop _)) (λ q. (El (x.upper q), El-prop _))
-      (Prf.out (IsCut-prop (λ q. El-prop _) λ q. El-prop _) x.is_cut)
-
-pub down : ℝ₁ → Real
-down x = record {
-  lower = λ q. ⟪ Below x q ⟫;
-  upper = λ q. ⟪ Above x q ⟫;
-  is_cut = prf (
-      subst₂ IsCut
-        (fun_ext λ q. h_prop_ext (Below-prop x q) Prf.prop prf (Prf.out (Below-prop x q)))
-        (fun_ext λ q. h_prop_ext (Above-prop x q) Prf.prop prf (Prf.out (Above-prop x q)))
-        (ℝ-IsCut x));
-}
-
-pub up-down : (x : ℝ₁) → up (down x) ≡ x
-unfolding up down
-up-down x =
-    ℝ_ext _ x
-      (λ q. (λ h. Prf.out (Below-prop x q) ((Below-cut _ _ _ q).0 h),
-        λ h. (Below-cut _ _ _ q).1 (prf h)))
-      λ q. (λ h. Prf.out (Above-prop x q) ((Above-cut _ _ _ q).0 h),
-        λ h. (Above-cut _ _ _ q).1 (prf h))
-
-pub down-up : (x : Real) → down (up x) ≡ x
-unfolding up down
-down-up x =
-    ext _ x
-      (fun_ext λ q. propext (λ h. (Below-cut _ _ _ q).0 (Prf.out (Below-prop _ q) h),
-        λ h. prf ((Below-cut _ _ _ q).1 h)))
-      (fun_ext λ q. propext (λ h. (Above-cut _ _ _ q).0 (Prf.out (Above-prop _ q) h),
-        λ h. prf ((Above-cut _ _ _ q).1 h)))
-
-pub mod Real where
-  abbrev pub iso : Iso Real ℝ₁
-  iso = record { fun = up; inv = down; rinv = up-down; linv = down-up }
-
-  instance unfoldable pub ordered_field : OrderedField Real
-  ordered_field = Carry.field iso
-
-  instance pub is_archimedean : Archimedean Real
-  unfolding ordered_field
-  is_archimedean = Carry.archimedean iso ⦃𝓐 = R₁.ℝ_archimedean⦄
-
-  instance pub complete : Complete Real
-  unfolding ordered_field
-  complete = Carry.complete iso ⦃𝓒 = R₁.ℝ_complete⦄
-
-  -- ── the code: a real is its two halves
-  instance pub coded : Coded Real
-  coded =
-      of_inj {β = (ℚ → Ω) × (ℚ → Ω)} (λ x. (x.lower, x.upper))
-        λ x y e. ext x y (λ i. (e i).0) λ i. (e i).1
-
-pub from Real use ordered_field as Real-ordered_field
-pub from Real use is_archimedean as Real-is_archimedean
-pub from Real use complete as Real-complete
-pub from Real use coded as Real-coded
-
--- ── `up` keeps the operations and the order
-pub up_inj : (x y : Real) → up x ≡ up y → x ≡ y
-up_inj = Carry.inj Real.iso
-
-pub up-rat : (q : ℚ) → up (rat q) ≡ rat q
-unfolding operations Real.ordered_field Carry.field
-up-rat q = up-down _
-
-pub up-add : (x y : Real) → up (x + y) ≡ up x + up y
-unfolding operations Real.ordered_field Carry.field
-up-add x y = up-down _
-
-pub up-mul : (x y : Real) → up (x * y) ≡ up x * up y
-unfolding operations Real.ordered_field Carry.field
-up-mul x y = up-down _
-
-pub up-neg : (x : Real) → up (neg x) ≡ neg (up x)
-unfolding operations Real.ordered_field Carry.field
-up-neg x = up-down _
-
-pub up-lt : (x y : Real) → (x < y) ↔ (up x < up y)
-unfolding operations Real.ordered_field Carry.field
-up-lt x y = (λ h. h, λ h. h)
-
-pub up-le : (x y : Real) → (x ≤ y) ↔ (up x ≤ up y)
-unfolding operations Real.ordered_field Carry.field
-up-le x y = (λ h. h, λ h. h)
-
-pub mod Real where
-  pub has_suprema {κ} : HasSuprema {0, κ} Real
-  unfolding ordered_field
-  has_suprema = Carry.suprema iso sup
-
-pub mod Cut where
-  -- ── the constants that Mathlib's definitions are replaced by
-  unfoldable pub rat : (q : ℚ) → Real
-  rat q = Root.rat q
-
-  unfoldable pub zero : Real
-  zero = rat Q.𝟘
-
-  unfoldable pub one : Real
-  one = rat Q.𝟙
-
-  unfoldable pub add : (x y : Real) → Real
-  add x y = x + y
-
-  unfoldable pub mul : (x y : Real) → Real
-  mul x y = x * y
-
-  unfoldable pub max : (x y : Real) → Real
-  max x y = Root.max x y
-
-  unfoldable pub min : (x y : Real) → Real
-  min x y = Root.min x y
-
-  unfoldable pub neg : (x : Real) → Real
-  neg x = Root.neg x
-
-  unfoldable pub inv : (x : Real) → Real
-  inv x = x ⁻¹
-
-  -- To unfold this is to unfold them all.
-  unfoldable pub operations : Unit {0}
-  unfolding rat zero one add mul max min neg inv
-  operations = tt
-
-  unfoldable pub lt : (x y : Real) → Ω
-  lt x y = ⟪ x < y ⟫
-
-  unfoldable pub le : (x y : Real) → Ω
-  le x y = ⟪ x ≤ y ⟫
-
-pub El-lt : {x y : Real} → El (Cut.lt x y) ↔ (x < y)
-unfolding Cut.lt
-El-lt {x} {y} = (Prf.out (F.<_prop x y), prf)
-
-pub El-le : {x y : Real} → El (Cut.le x y) ↔ (x ≤ y)
-unfolding Cut.le
-El-le {x} {y} = (Prf.out (F.≤_prop x y), prf)
-
-abbrev pub Bounded : (Real → Ω) → Ω
-Bounded S = Existsᵖ Real λ c. Allᵖ Real λ x. Impᵖ (S x) (Cut.le x c)
-
-lub : (S : Real → Ω)
-    → El (Existsᵖ Real S)
-    → El (Bounded S)
-    → (m : Real) × IsLeastUpperBound (λ x. El (S x)) m
-lub S some bound =
-    Real.has_suprema (λ x. El (S x)) (El-ex.0 some)
-      (∥∥₁_map (El-ex.0 bound) λ (c, h). (c, λ x s. El-le.0 (El-imp.0 (El-all.0 h x) s)))
-
-pub mod Cut where
-  pub sup : (S : Real → Ω) (some : El (Existsᵖ Real S)) (bound : El (Bounded S)) → Real
-  sup S some bound = (lub S some bound).0
-
-  -- ── and what is known of them
-  pub add_assoc : (x y z : Real) → add (add x y) z ≡ add x (add y z)
-  unfolding operations
-  add_assoc = F.add_assoc
-
-  pub add_comm : (x y : Real) → add x y ≡ add y x
-  unfolding operations
-  add_comm = F.add_comm
-
-  pub add-zero : (x : Real) → add x zero ≡ x
-  unfolding operations
-  add-zero = F.add-zero
-
-  pub add-neg : (x : Real) → add x (neg x) ≡ zero
-  unfolding operations
-  add-neg = F.add-neg
-
-  pub mul_assoc : (x y z : Real) → mul (mul x y) z ≡ mul x (mul y z)
-  unfolding operations
-  mul_assoc = F.mul_assoc
-
-  pub mul_comm : (x y : Real) → mul x y ≡ mul y x
-  unfolding operations
-  mul_comm = F.mul_comm
-
-  pub mul-one : (x : Real) → mul x one ≡ x
-  unfolding operations
-  mul-one = F.mul-one
-
-  pub mul-add : (x y z : Real) → mul x (add y z) ≡ add (mul x y) (mul x z)
-  unfolding operations
-  mul-add = F.mul-add
-
-  pub mul-inv : (x : Real) (h : ¬ (x ≡ zero)) → mul x (inv x) ≡ one
-  unfolding operations
-  mul-inv = mul-⁻¹
-
-  pub inv-zero : inv zero ≡ zero
-  unfolding operations
-  inv-zero = ⁻¹-zero Real
-
-  pub rat-zero : rat Q.𝟘 ≡ zero
-  unfolding zero
-  rat-zero = refl
-
-  pub rat-one : rat Q.𝟙 ≡ one
-  unfolding one
-  rat-one = refl
-
-  pub rat-add : (p q : ℚ) → rat (Q.◌+◌ p q) ≡ add (rat p) (rat q)
-  unfolding operations
-  rat-add = F.rat-add
-
-  pub rat-mul : (p q : ℚ) → rat (Q.◌*◌ p q) ≡ mul (rat p) (rat q)
-  unfolding operations
-  rat-mul = F.rat-mul
-
-  pub rat-neg : (q : ℚ) → rat (Q.neg q) ≡ neg (rat q)
-  unfolding operations
-  rat-neg = Ring.rat-neg (F.algebra Real)
-
-  pub lt_irrefl : (x : Real) → ¬ El (lt x x)
-  lt_irrefl x h = F.<_irrefl x (El-lt.0 h)
-
-  pub lt_trans : (x y z : Real) (h : El (lt x y)) (k : El (lt y z)) → El (lt x z)
-  lt_trans x y z h k = El-lt.1 (F.<_trans x y z (El-lt.0 h) (El-lt.0 k))
-
-  pub lt_total : (x y : Real) → El (lt x y) ∨₁ ((x ≡ y) ∨₁ El (lt y x))
-  lt_total x y = elim (trichotomy x y) [
-    | inl h ↦ ∣ inl (El-lt.1 h) ∣₁
-    | inr (inl e) ↦ ∣ inr ∣ inl e ∣₁ ∣₁
-    | inr (inr h) ↦ ∣ inr ∣ inr (El-lt.1 h) ∣₁ ∣₁
-  ]
-
-  pub le_iff : (x y : Real) → El (le x y) ↔ (¬ El (lt y x))
-  le_iff x y = (λ h k. F.not-lt_of_≤ x y (El-le.0 h) (El-lt.0 k),
-      λ n. El-le.1 (F.≤_of_not-lt x y λ k. n (El-lt.1 k)))
-
-  pub zero-lt-one : El (lt zero one)
-  unfolding operations
-  zero-lt-one = El-lt.1 (Root.zero-lt-one Real)
-
-  pub add-lt-add : (x y z : Real) (h : El (lt x y)) → El (lt (add x z) (add y z))
-  unfolding operations
-  add-lt-add x y z h = El-lt.1 ((F.add-lt-add x y z).0 (El-lt.0 h))
-
-  pub mul-pos : (x y : Real) (h : El (lt zero x)) (k : El (lt zero y)) → El (lt zero (mul x y))
-  unfolding operations
-  mul-pos x y h k = El-lt.1 (F.mul-pos x y (El-lt.0 h) (El-lt.0 k))
-
-  pub max-le : (x y z : Real) → El (le (max x y) z) ↔ (El (le x z) × El (le y z))
-  unfolding operations
-  max-le x y z = (λ h. let k = (F.max-le x y z).0 (El-le.0 h) in (El-le.1 k.0, El-le.1 k.1),
-      λ h. El-le.1 ((F.max-le x y z).1 (El-le.0 h.0, El-le.0 h.1)))
-
-  pub le-min : (x y z : Real) → El (le z (min x y)) ↔ (El (le z x) × El (le z y))
-  unfolding operations
-  le-min x y z = (λ h. let k = (F.le-min x y z).0 (El-le.0 h) in (El-le.1 k.0, El-le.1 k.1),
-      λ h. El-le.1 ((F.le-min x y z).1 (El-le.0 h.0, El-le.0 h.1)))
-
-  pub below_whole : (x : Real) → ∥ ((n : ℕ) × El (lt x (rat (Q.nat n)))) ∥₁
-  unfolding operations
-  below_whole x =
-      ∥∥₁_map (Size.below_whole (x + 𝟙))
-        λ (n, k). (n, El-lt.1 (F.<_of_gap _ _ 𝟙 (Root.zero-lt-one Real) k))
-
-abbrev pub some_code : (S : Real → Ω) → ∥ ((x : Real) × El (S x)) ∥₁ → El (Existsᵖ Real S)
-some_code S some = El-ex.1 some
-
-pub bound_code :
-    (S : Real → Ω) → ∥ ((c : Real) × ((x : Real) → El (S x) → El (Cut.le x c))) ∥₁ → El (Bounded S)
-bound_code S bound = El-ex.1 (∥∥₁_map bound λ (c, h). (c, El-all.1 λ x. El-imp.1 (h x)))
-
-pub mod Cut where
-  pub le-sup :
-      (S : Real → Ω) (some : ∥ ((x : Real) × El (S x)) ∥₁)
-      (bound : ∥ ((c : Real) × ((x : Real) → El (S x) → El (le x c))) ∥₁) (x : Real) (h : El (S x))
-      → El (le x (sup S (some_code S some) (bound_code S bound)))
-  unfolding sup
-  le-sup S some bound x h = El-le.1 ((lub S _ _).1.0 x h)
-
-  pub sup-le :
-      (S : Real → Ω) (some : ∥ ((x : Real) × El (S x)) ∥₁)
-      (bound : ∥ ((c : Real) × ((x : Real) → El (S x) → El (le x c))) ∥₁) (c : Real)
-      (h : (x : Real) → El (S x) → El (le x c))
-      → El (le (sup S (some_code S some) (bound_code S bound)) c)
-  unfolding sup
-  sup-le S some bound c h = El-le.1 ((lub S _ _).1.1 c λ x s. El-le.0 (h x s))
+  pub from mathlib.Base.Mere use mere
+
+abbrev pub Reified {ℓ κ μ ν} :
+    {A : Type ℓ} {B : Type κ} {C : Type μ} {E : Type ν} (run : B → C → E → A) (s t : A)
+    → Type (ℓ ⊔ κ ⊔ μ ⊔ ν)
+Reified {B} {C} {E} run s t = (b : B) × (c : C) × (l : E) × (r : E) × run b c l ≡ s × run b c r ≡ t
+
+abbrev pub reified {ℓ κ μ ν} :
+    {A : Type ℓ} {B : Type κ} {C : Type μ} {E : Type ν} (run : B → C → E → A) (b : B) (c : C)
+    (l r : E)
+    → Reified run (run b c l) (run b c r)
+reified run b c l r = (b, c, l, r, refl, refl)
+
+pub mod Reified where
+  abbrev pub env {ℓ κ μ ν} :
+      {A : Type ℓ} {B : Type κ} {C : Type μ} {E : Type ν} {run : B → C → E → A} {s t : A}
+      (q : Reified run s t)
+      → B
+  env q = q.0
+
+  abbrev pub exps {ℓ κ μ ν} :
+      {A : Type ℓ} {B : Type κ} {C : Type μ} {E : Type ν} {run : B → C → E → A} {s t : A}
+      (q : Reified run s t)
+      → C
+  exps q = q.1
+
+  abbrev pub lhs {ℓ κ μ ν} :
+      {A : Type ℓ} {B : Type κ} {C : Type μ} {E : Type ν} {run : B → C → E → A} {s t : A}
+      (q : Reified run s t)
+      → E
+  lhs q = q.2
+
+  abbrev pub rhs {ℓ κ μ ν} :
+      {A : Type ℓ} {B : Type κ} {C : Type μ} {E : Type ν} {run : B → C → E → A} {s t : A}
+      (q : Reified run s t)
+      → E
+  rhs q = q.3
+
+  pub lhs_eq {ℓ κ μ ν} :
+      {A : Type ℓ} {B : Type κ} {C : Type μ} {E : Type ν} {run : B → C → E → A} {s t : A}
+      (q : Reified run s t)
+      → run q.0 q.1 q.2 ≡ s
+  lhs_eq q = q.4
+
+  pub rhs_eq {ℓ κ μ ν} :
+      {A : Type ℓ} {B : Type κ} {C : Type μ} {E : Type ν} {run : B → C → E → A} {s t : A}
+      (q : Reified run s t)
+      → run q.0 q.1 q.3 ≡ t
+  rhs_eq q = q.5
+
+infixr 35 ◌&◌
+infixr 40 ◌✕◌ ◌✕ᵖ◌
+-- both facts
+pub ◌&◌ : {p q : Ω} (hp : El p) (hq : El q) → El (p ∧ᵖ q)
+hp & hq = El-and.1 (hp, hq)
+
+-- both facts, for the solver to multiply
+pub ◌✕ᵖ◌ : (p q : Ω) → Ω
+p ✕ᵖ q = p ∧ᵖ q
+
+pub ◌✕◌ : {p q : Ω} (hp : El p) (hq : El q) → El (p ✕ᵖ q)
+unfolding ◌✕ᵖ◌
+hp ✕ hq = hp & hq
+
+pub Times-out : {p q : Ω} (h : El (p ✕ᵖ q)) → El (p ∧ᵖ q)
+unfolding ◌✕ᵖ◌
+Times-out h = h
+
+-- the native order, which `omega` reads
+abbrev pub Below : (a b : ℕ) → Type 0
+Below a b = N.◌≤◌ a b
+
+pub Belowᵖ : (a b : ℕ) → Ω
+Belowᵖ a b = ⟪ Below a b ⟫
+
+pub mod Below where
+  pub «in» : {a b : ℕ} → Below a b → El (Belowᵖ a b)
+  unfolding Belowᵖ
+  «in» h = prf h
+
+  pub out : {a b : ℕ} → El (Belowᵖ a b) → Below a b
+  unfolding Belowᵖ
+  out h = Prf.out le_prop h
+
+  instance abbrev pub encodes : {a b : ℕ} → Enc (Below a b)
+  encodes {a} {b} = record { code = Belowᵖ a b; enc = Below.in; dec = out }
+
+  instance pub mere : {a b : ℕ} → Mere (Below a b)
+  mere = Root.mere le_prop
+
+  pub of_ble : (a b : ℕ) (h : Nat.ble a b ≡ true) → Below a b
+  of_ble = le_of_ble
+
+  pub ble : {a b : ℕ} (h : Below a b) → Nat.ble a b ≡ true
+  ble h = ble_of_le h
+
+pub from Below use encodes as Below-encodes
+pub from Below use mere as Below-mere
+
+-- what `grind` is told of codes
+pub decided : (p : Ω) → El p ⊎ ¬ El p
+decided p = elim (lem (El p) (El-prop p)) [ yes x ↦ inl x | no n ↦ inr n ]
+
+pub ruleset connectives = (El-prop, El-and, El-or, El-all, El-ex, El-eq, El-iff, El-true, El-false,
+    iff_of_eq, propext, decided)
+
+pub mod Fast where
+  -- the native operations, which run at numerals of any size
+  abbrev pub add : (a b : ℕ) → ℕ
+  add a b = N.◌+◌ b a
+
+  abbrev pub mul : (a b : ℕ) → ℕ
+  mul a b = N.◌*◌ b a
+
+  abbrev pub sub : (a b : ℕ) → ℕ
+  sub a b = N.◌-◌ a b
+
+  abbrev pub beq : (a b : ℕ) → Bool
+  beq a b = is_eq (N.compare a b)
+
+  abbrev pub ble : (a b : ℕ) → Bool
+  ble a b = is_le (N.compare a b)
+
+  abbrev pub pow : (a b : ℕ) → ℕ
+  pow a b = N.◌^◌ a b
+
+-- what takes a goal on ℕ to them
+pub ruleset nat_ops = (Nat.add_native, Nat-mul_rule, Nat.pow_native)
+
+-- a disjunction of propositions as a sum, which `omega` takes apart, and back
+pub sides {ℓ κ} : {A : Type ℓ} {B : Type κ} ⦃a : Mere A⦄ ⦃b : Mere B⦄ → A ∨₁ B → A ⊎ B
+sides {A} ⦃a⦄ ⦃b⦄ h = elim (lem A a.prop) [
+  | yes x ↦ inl x
+  | no n ↦ inr (∥∥₁_elim h b.prop (⊎_elim (λ x. absurd (n x)) λ y. y))
+]
+
+pub sides₃ {ℓ κ μ} : {A : Type ℓ} {B : Type κ} {C : Type μ} ⦃a : Mere A⦄ ⦃b : Mere B⦄ ⦃c : Mere C⦄
+    → A ∨₁ B ∨₁ C
+    → A ⊎ B ⊎ C
+sides₃ h = ⊎_elim inl (λ k. inr (sides k)) (sides h)
+
+pub either₃ {ℓ κ μ} : {A : Type ℓ} {B : Type κ} {C : Type μ} → A ⊎ B ⊎ C → A ∨₁ B ∨₁ C
+either₃ = ⊎_elim (λ a. ∣ inl a ∣₁) λ k. ∣ inr ∣ k ∣₁ ∣₁
+
+-- A statement and its denial as products and sums of atoms, which `omega` and `grind` take apart.
+pub data Formula : Type 0 where
+  atomₛ : ℕ → Formula
+  ⊤ₛ ⊥ₛ : Formula
+  notₛ : Formula → Formula
+  andₛ orₛ impₛ iffₛ sameₛ : Formula → Formula → Formula
+
+abbrev pub nth_code : List Ω → ℕ → Ω
+nth_code [] i = ⊤ᵖ
+nth_code (p ∷ ρ) zero = p
+nth_code (p ∷ ρ) (suc i) = nth_code ρ i
+
+abbrev pub says : List Ω → List ℕ → Formula → Ω
+says ρ σ (atomₛ i) = nth_code ρ i
+says ρ σ ⊤ₛ = ⊤ᵖ
+says ρ σ ⊥ₛ = ⊥ᵖ
+says ρ σ (notₛ p) = ¬ᵖ says ρ σ p
+says ρ σ (andₛ p q) = says ρ σ p ∧ᵖ says ρ σ q
+says ρ σ (orₛ p q) = says ρ σ p ∨ᵖ says ρ σ q
+says ρ σ (impₛ p q) = says ρ σ p →ᵖ says ρ σ q
+says ρ σ (iffₛ p q) = says ρ σ p ↔ᵖ says ρ σ q
+says ρ σ (sameₛ p q) = says ρ σ p ≡ᵖ says ρ σ q
+
+pub bit : Ω → ℕ
+bit p = ⊎_elim (λ _. 1) (λ _. 0) (decided p)
+
+bit-one : {p : Ω} → El p → bit p ≡ 1
+unfolding bit
+bit-one {p} x = go (decided p)
+  where
+    go : (d : El p ⊎ ¬ El p) → Path ℕ (⊎_elim (λ _. 1) (λ _. 0) d) 1
+    go (inl _) = refl
+    go (inr n) = absurd (n x)
+
+bit-zero : {p : Ω} → ¬ El p → bit p ≡ 0
+unfolding bit
+bit-zero {p} n = go (decided p)
+  where
+    go : (d : El p ⊎ ¬ El p) → Path ℕ (⊎_elim (λ _. 1) (λ _. 0) d) 0
+    go (inl x) = absurd (n x)
+    go (inr _) = refl
+
+abbrev pub Cases : List Ω → Formula → Bool → Type 0
+Cases ρ (atomₛ i) true = El (nth_code ρ i) × bit (nth_code ρ i) ≡ 1
+Cases ρ (atomₛ i) false = ¬ El (nth_code ρ i) × El (¬ᵖ nth_code ρ i) × bit (nth_code ρ i) ≡ 0
+Cases ρ ⊤ₛ true = Unit {0}
+Cases ρ ⊤ₛ false = ⊥
+Cases ρ ⊥ₛ true = ⊥
+Cases ρ ⊥ₛ false = Unit {0}
+Cases ρ (notₛ p) true = Cases ρ p false
+Cases ρ (notₛ p) false = Cases ρ p true
+Cases ρ (andₛ p q) true = Cases ρ p true × Cases ρ q true
+Cases ρ (andₛ p q) false = Cases ρ p false ⊎ Cases ρ q false
+Cases ρ (orₛ p q) true = Cases ρ p true ⊎ Cases ρ q true
+Cases ρ (orₛ p q) false = Cases ρ p false × Cases ρ q false
+Cases ρ (impₛ p q) true = Cases ρ p false ⊎ Cases ρ q true
+Cases ρ (impₛ p q) false = Cases ρ p true × Cases ρ q false
+Cases ρ (iffₛ p q) true = (Cases ρ p true × Cases ρ q true) ⊎ (Cases ρ p false × Cases ρ q false)
+Cases ρ (iffₛ p q) false = (Cases ρ p true × Cases ρ q false) ⊎ (Cases ρ p false × Cases ρ q true)
+Cases ρ (sameₛ p q) true = (Cases ρ p true × Cases ρ q true) ⊎ (Cases ρ p false × Cases ρ q false)
+Cases ρ (sameₛ p q) false = (Cases ρ p true × Cases ρ q false) ⊎ (Cases ρ p false × Cases ρ q true)
+
+abbrev Told : Ω → Type 0 → Type 0 → Type 0
+Told p Y N = (El p → Y) × (¬ El p → N)
+
+mod _ {p q r : Ω} {Y N Y' N' : Type 0} (a : Told p Y N) (b : Told q Y' N') where
+  told_iff : (El r ↔ (El p ↔ El q)) → Told r ((Y × Y') ⊎ (N × N')) ((Y × N') ⊎ (N × Y'))
+  told_iff e =
+      (λ h.
+          ⊎_elim (λ x. inl (a.0 x, b.0 ((e.0 h).0 x))) (λ n. inr (a.1 n, b.1 λ y. n ((e.0 h).1 y)))
+            (decided p),
+        λ k.
+          ⊎_elim (λ x. inl (a.0 x, b.1 λ y. k (e.1 (λ _. y, λ _. x))))
+            (λ n. inr (a.1 n,
+              b.0 (
+                ⊎_elim (λ y. y) (λ m. absurd (k (e.1 (λ x. absurd (n x), λ y. absurd (m y)))))
+                  (decided q))))
+            (decided p))
+
+stable : {p : Ω} → ¬ ¬ El p → El p
+stable {p} k = ⊎_elim (λ x. x) (λ n. absurd (k n)) (decided p)
+
+told :
+    (ρ : List Ω) (σ : List ℕ) (f : Formula) → Told (says ρ σ f) (Cases ρ f true) (Cases ρ f false)
+told ρ σ (atomₛ i) = (λ x. (x, bit-one x), λ n. (n, El-not.1 n, bit-zero n))
+told ρ σ ⊤ₛ = (λ _. tt, λ n. n (El-true.1 tt))
+told ρ σ ⊥ₛ = (El-false.0, λ _. tt)
+told ρ σ (notₛ p) =
+    (λ h. (told ρ σ p).1 (El-not.0 h), λ k. (told ρ σ p).0 (stable λ n. k (El-not.1 n)))
+told ρ σ (andₛ p q) = (λ h. ((told ρ σ p).0 (El-and.0 h).0, (told ρ σ q).0 (El-and.0 h).1),
+    λ k.
+      ⊎_elim (λ x. inr ((told ρ σ q).1 λ y. k (x & y))) (λ n. inl ((told ρ σ p).1 n)) (decided _))
+told ρ σ (orₛ p q) =
+    (λ h. ⊎_elim (λ x. inl ((told ρ σ p).0 x)) (λ y. inr ((told ρ σ q).0 y)) (sides (El-or.0 h)),
+      λ k. ((told ρ σ p).1 λ x. k (El-or.1 ∣ inl x ∣₁), (told ρ σ q).1 λ y. k (El-or.1 ∣ inr y ∣₁)))
+told ρ σ (impₛ p q) =
+    (λ h.
+        ⊎_elim (λ x. inr ((told ρ σ q).0 (El-imp.0 h x))) (λ n. inl ((told ρ σ p).1 n)) (decided _),
+      λ k. ((told ρ σ p).0 (stable λ n. k (El-imp.1 λ x. absurd (n x))),
+        (told ρ σ q).1 λ y. k (El-imp.1 λ _. y)))
+told ρ σ (iffₛ p q) = told_iff (told ρ σ p) (told ρ σ q) El-iff
+told ρ σ (sameₛ p q) =
+    told_iff (told ρ σ p) (told ρ σ q) (λ h. iff_of_eq (El-eq.0 h), λ e. El-eq.1 (propext e))
+
+-- G follows from H, if no case of H and of G's denial can be
+pub by_cases_on : {H G : Ω} (h : El H) (q : Reified says H G)
+    → (Cases q.0 q.2 true → Cases q.0 q.3 false → ⊥)
+    → El G
+by_cases_on h q k =
+    subst El q.5 (stable λ n. k ((told q.0 q.1 q.2).0 (subst⁻¹ El q.4 h)) ((told q.0 q.1 q.3).1 n))
+
+pub by_denial :
+    {G : Ω} (q : Reified says ⊤ᵖ G) → (Cases q.0 q.2 true → Cases q.0 q.3 false → ⊥) → El G
+by_denial = by_cases_on (El-true.1 tt)
+
+-- what `grind` is told of the atoms
+pub ruleset atoms = (El-prop, in_eq, El-all, El-ex)

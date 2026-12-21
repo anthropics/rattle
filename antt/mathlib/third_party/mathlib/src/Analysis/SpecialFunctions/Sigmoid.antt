@@ -1,558 +1,455 @@
--- Copyright (c) 2025 Gaëtan Serré. All rights reserved.
+-- Copyright (c) 2020 Sébastien Gouëzel. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Gaëtan Serré, Rémy Degenne
+-- Authors: Sébastien Gouëzel, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Sigmoid function
+-- # Infinitely smooth transition function
 --
--- In this file we define the sigmoid function x : ℝ ↦ (1 + exp (-x))⁻¹ and prove some of
--- its analytic properties.
+-- In this file we construct two infinitely smooth functions with properties that an analytic
+-- function cannot have:
 --
--- We then show that the sigmoid function can be seen as an order embedding from `ℝ` to I = [0, 1]
--- and that this embedding is both a topological embedding and a measurable embedding. We also prove
--- that the composition of this embedding with the measurable embedding from a standard Borel space
--- `α` to `ℝ` is a measurable embedding from `α` to `I`.
+-- * `exp_neg_inv_glue` is equal to zero for `x ≤ 𝟘` and is strictly positive otherwise; it is given
+--   by `λ x. exp (- 𝟙 / x)` for `x > 𝟘`;
 --
--- ## Main definitions and results
---
--- ### Sigmoid as a function from `ℝ` to `ℝ`
--- * `Real.sigmoid` : the sigmoid function from `ℝ` to `ℝ`.
--- * `Real.sigmoid-StrictMono` : the sigmoid function is strictly monotone.
--- * `continuous-sigmoid` : the sigmoid function is continuous.
--- * `Real.Tendsto-sigmoid-at_top` : the sigmoid function tends to `𝟙` at +∞.
--- * `Real.Tendsto-sigmoid-at_bot` : the sigmoid function tends to `𝟘` at -∞.
--- * `Real.HasDerivAt-sigmoid` : the derivative of the sigmoid function.
--- * `analytic_at-sigmoid` : the sigmoid function is analytic at every point.
---
--- ### Sigmoid as a function from `ℝ` to `I`
--- * `unit_interval-sigmoid` : the sigmoid function from `ℝ` to `I`.
--- * `unit_interval-sigmoid-StrictMono` : the sigmoid function is strictly monotone.
--- * `unit_interval-Continuous-sigmoid` : the sigmoid function is continuous.
--- * `unit_interval-Tendsto-sigmoid-at_top` : the sigmoid function tends to 1 at +∞.
--- * `unit_interval-Tendsto-sigmoid-at_bot` : the sigmoid function tends to 0 at -∞.
---
--- ### Sigmoid as an `OrderEmbedding` from `ℝ` to `I`
--- * `OrderEmbedding.sigmoid` : the sigmoid function as an `OrderEmbedding` from `ℝ` to `I`.
--- * `IsEmbedding.sigmoid` : the sigmoid function from `ℝ` to `I` is a topological
---   embedding.
--- * `MeasurableEmbedding.sigmoid` : the sigmoid function from `ℝ` to `I` is a
---   measurable embedding.
--- * `MeasurableEmbedding.sigmoid-comp-embedding_real` : the composition of the
---   sigmoid function from `ℝ` to `I` with the measurable embedding from a standard Borel
---   space `α` to `ℝ` is a measurable embedding from `α` to `I`.
---
--- ## Tags
--- sigmoid, embedding, measurable embedding, topological embedding
+-- * `Real.smooth_transition` is equal to zero for `x ≤ 𝟘` and is equal to one for `x ≥ 𝟙`; it is
+--   given by `exp_neg_inv_glue x / (exp_neg_inv_glue x + exp_neg_inv_glue (𝟙 - x))`;
 
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.Group.Defs use neg-lt-neg
-from mathlib.Algebra.Order.Interval.Set.Instances use Set-Icc-has_one, Set-Icc-has_zero
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+use mathlib.Algebra.CharZero.Defs.NeZero
 use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddGroup
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Analysis.Analytic.Basic use AnalyticAt, AnalyticOn, AnalyticOnNhd, AnalyticWithinAt
-from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff
-from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, deriv
-from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable, DifferentiableAt
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.ENat.Basic use ENat-has_one, ENat-preorder
-from mathlib.Data.ENat.Defs use ENat-coded
-use mathlib.Data.Nat.Cast.Defs.Nat
-from mathlib.Data.Set.Defs use Set-uses_set_notation_for_order
-use mathlib.Data.Set.Function.MapsTo
-from mathlib.Instances.Parts.Measure use
-    basics, cancel_orders, class_codes, complete_lattices, fields, inner_product_spaces,
-    measurable_spaces, modules, ordered_rings, real_numbers, sets, subtypes, with_ends
-use mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet
-from mathlib.MeasureTheory.Constructions.Polish.Basic use StandardBorelSpace
-from mathlib.MeasureTheory.Constructions.Polish.EmbeddingReal use embedding_real
-from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEmbedding
-from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_icc
-use mathlib.Order.Interval.Set.OrdConnected.OrdConnected
-use mathlib.Order.RelIso.Basic.RelEmbedding
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use WithTop-nat_cast
+from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
+from mathlib.Analysis.Analytic.Basic use AnalyticAt
+use mathlib.Analysis.Analytic.ChangeOrigin.AnalyticAt
+use mathlib.Analysis.Analytic.IsolatedZeros.AnalyticOnNhd
+from mathlib.Analysis.Calculus.ContDiff.Defs use ContDiff, ContDiffAt
+from mathlib.Analysis.Calculus.Deriv.Add use has_deriv_at-neg
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt
+from mathlib.Analysis.Calculus.Deriv.Inv use has_deriv_at-inv
+from mathlib.Analysis.Calculus.FDeriv.Defs use Differentiable
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Data.ENat.Defs use ENat, ℕ∞
+use mathlib.Data.Nat.Cast.Order.Ring.Nat
+use mathlib.Data.Option.NAry.Option
+use mathlib.Data.Set.Operations.EqOn
+from mathlib.Instances.Parts.Analysis use
+    basics, complete_lattices, extended_naturals, fields, inner_product_spaces, ordered_rings,
+    polynomials, real_numbers
+from mathlib.LinearAlgebra.AffineSpace.Slope use slope, slope_def_Field
+use mathlib.Order.Basic.Lt
+use mathlib.Order.Filter.Defs.Filter
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add, AddZero-to_add,
-    AddZero-to_zero, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, Field-to_comm_ring,
-    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_nontrivial, Int-has_nat_cast, Int-has_neg,
-    InvOneClass-to_inv, InvOneClass-to_one, IsStrictOrderedRing-to_char_zero,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_neg, NonUnitalNonAssocSemiring-to_distrib,
-    Ring-to_add_comm_group, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    SubNegMonoid-to_add_monoid, add-lt-add_right, add-neg_cancel, add-pos', add-sub_cancel,
-    add-zero, inv-StrictAnti₀, inv-inv, inv-lt-one_of_one-lt₀, inv-one, inv-pos_of_pos,
-    is_cancel_mul_zero, is_left_cancel_add_of_add_left_reflect_le,
-    is_right_cancel_add_of_add_right_reflect_le, neg-neg, neg-zero, one-add-one-eq-two,
-    one-lt-inv_iff₀, one-ne-zero, sub-pos, zero-lt-one, #◌
+    AddZero-to_zero, DivisionRing-to_ring, GroupWithZero-to_div_inv_monoid, InvOneClass-to_inv,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    Nat-has_add, Nat-ne_zero_succ, NegZeroClass-to_neg, NonUnitalNonAssocSemiring-to_distrib,
+    Pi-has_mul, Ring-to_add_comm_group, Semifield-to_comm_semiring, Semiring-to_module,
+    SubNegMonoid-to_add_monoid, abs_of_pos, add-le-add_iff_left, add-zero, div-eq-mul-inv,
+    div-eq-one_iff_eq, div-eq-zero_iff, div-le-div_iff₀, div-le-one, div-lt-one, div-pos,
+    div-pos_iff_of_pos_left, div_nonneg, half-lt_self_iff, inv-le-inv₀, inv-pow,
+    le-add_of_nonneg_right, mul-add, mul-ite, mul-le-mul, mul-zero, mul_comm, mul_right_comm,
+    neg-le-neg_iff, one-mul, sub-le-sub_left, sub-zero, sub_nonpos, zero-le-one, zero-lt-one, ℕ↑, 𝐗,
+    #◌, ◌[X]
 from mathlib.Prelude.Analysis use
-    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAddCommGroup,
-    NormedAlgebra-to_normed_space, NormedDivisionRing-to_normed_ring, NormedField-to_field,
-    NormedRing-to_seminormed_ring, NormedSpace, Real-add_comm_group, Real-densely_normed_field,
-    Real-field, Real-has_nat_cast, Real-normed_add_comm_group, Real-normed_field,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedRing-to_pseudo_metric_space, ℝ
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NormedAlgebra-to_normed_space, NormedField-to_field, NormedRing-to_ring, Real-add_comm_group,
+    Real-decidable_le, Real-densely_normed_field, Real-div_inv_monoid, Real-has_nat_cast,
+    Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, dist-zero_right,
+    norm, ℝ
 from mathlib.Prelude.Base use
-    Coded, ap, dec, fun_ext, in_and, in_eq, in_ex, obtain, out_ex, refl, subst, sym, 𝟘, 𝟙, -◌, ↥◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁
+    ap, ap₂, eqv, fun_ext, fun_ext⁻, in_all, in_eq, in_true, obtain, or_elim, or_inl, out_false,
+    propext, refl, subst, suc, sym, zero, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌⁻¹, ◌↔◌,
+    ◌∈ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-to_partial_order, Injective, LinearOrder-to_partial_order, Monotone,
-    Nat-decidable_eq, Not-decidable, SemilatticeInf-to_partial_order, Set, StrictMono, le-top,
-    le_of_lt, ne_of_gt, subset_antisymm, ⊤, ◌↪o◌, ◌∘◌
-from mathlib.Prelude.Measure use MeasurableSpace, Subtype-opens_measurable_space
+    LinearOrder-to_partial_order, Monotone, Nat-at_least_two_hadd, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, Set, Set-has_compl, ge_of_eq, inf-le_left, infer_instance,
+    ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false, le-or-gt, le_of_lt, le_rfl,
+    lt_of_lt_of_le, lt_trichotomy, ne_of_gt, ne_of_lt, not-le, not-le_of_gt, not-leᵖ, not-lt,
+    set_of, if◌then◌else◌, ↑⊤◌
 from mathlib.Prelude.Topology use
-    Continuous, IsEmbedding, Subtype-order_closed_topology, Subtype-topological_space, Tendsto,
-    at_bot, at_top, order_topology_of_ord_connected, 𝓝◌
-from mathlib.SolverAdapter.Clearing use field_simp
-from mathlib.SolverAdapter.FieldSimp use in_field, in_field'
+    Continuous, ContinuousAt, EventuallyEqᵖ, Eventuallyᵖ, Filter-coded, Filter-complete_lattice,
+    Filter-has_inf, Tendsto, Tendsto-if, dist_self, gt-mem-nhds, lt-mem-nhds, nhds_within, 𝓝◌
 from mathlib.SolverAdapter.Linarith use linarith
-from mathlib.SolverAdapter.Order use by_numbers, over_field
+from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-use mathlib.Tactic.Positivity.Core.Positivity
-from mathlib.Topology.UnitInterval use
-    unit_interval, unit_interval-coe-lt-one, unit_interval-coe-pos, unit_interval-symm
+from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Topology.Continuous.Continuous
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+from mathlib.Topology.Order.DenselyOrdered use closure-Iio
+use mathlib.Topology.Order.IntermediateValue.IsPreconnected
 use std.Logic.Iff
-pub mod AnalyticAt where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticAt use analytic_within_at
-  pub from mathlib.Analysis.Analytic.Composition.AnalyticAt use comp, comp-AnalyticWithinAt
-  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use const, fun-add, fun-inv, fun-neg
-  pub from mathlib.Analysis.Analytic.Linear.AnalyticAt use id
-  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.AnalyticAt use rexp'
-pub mod AnalyticOn where
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.AnalyticOn use cont_diff
-pub mod AnalyticOnNhd where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticOnNhd use analytic_on, fold, «unfold»
-  pub from mathlib.Analysis.Analytic.Composition.AnalyticOnNhd use comp-AnalyticOn
-pub mod ContDiff where
+mod ContDiff where
+  pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiff use const, id
   pub from mathlib.Analysis.Calculus.ContDiff.Comp.ContDiff use comp
-  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use Differentiable-one, of_le
-pub mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use Subtype-mk
-  pub from mathlib.Topology.Continuous.Continuous use comp
-pub mod Differentiable where
+  pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiff use
+      all_iff_nat, cont_diff_at, continuous, zero
+  pub from mathlib.Analysis.Calculus.ContDiff.Deriv.ContDiff use succ_iff_deriv
+  pub from mathlib.Analysis.Calculus.ContDiff.Operations.ContDiff use add, div, sub
+mod Differentiable where
   pub from mathlib.Analysis.Calculus.FDeriv.Basic.Differentiable use continuous
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.Differentiable use comp
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use «unfold»
-pub mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold
 mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Add.HasDerivAt use const-add, neg'
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use deriv
-  pub from mathlib.Analysis.Calculus.Deriv.Inv.HasDerivAt use inv
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use
+      congr_of_EventuallyEq, const, deriv, differentiable_at
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use comp
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivAt use mul
+  pub from mathlib.Analysis.Calculus.Deriv.Slope.HasDerivAt use iff_Tendsto-slope
   pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.HasDerivAt use exp
-pub mod IsEmbedding where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsEmbedding use measurable_embedding
-pub mod MeasurableEmbedding where
-  pub from mathlib.MeasureTheory.Constructions.Polish.EmbeddingReal.MeasurableEmbedding use
-      embedding_real
-  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use comp
-
-mod NormNum where
-  pub mod IsNat where
-    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
-
-pub mod OrderEmbedding where
-  pub from mathlib.Topology.Order.Basic.OrderEmbedding use IsEmbedding-of_OrdConnected
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderEmbedding use of_map_le_iff, of_strict_mono
-
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Derivative.Polynomial use derivative·
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use
+      eval, eval-X, eval-mul, eval-one, eval-pow, eval-sub
+  pub from mathlib.Analysis.Calculus.Deriv.Polynomial.Polynomial use has_deriv_at
+  pub from mathlib.Analysis.SpecialFunctions.PolynomialExp.Polynomial use Tendsto-div-exp-at_top
 pub mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use
-      exp, exp-StrictMono, exp-add, exp-pos, exp-zero
-  pub from mathlib.Analysis.SpecialFunctions.Exp.Real use
-      Tendsto-exp-comp-at_top, Tendsto-exp-comp-nhds-zero
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use exp-log, log
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-le-exp, exp-neg, exp-pos
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use ball-eq-Ioo
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ioo
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Iic
+  pub from mathlib.Order.Interval.Set.ProjIcc.Set use icc_extend-eq_self, proj_icc
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic, Ioi
+  unfoldable pub from mathlib.Order.Interval.Set.ProjIcc.Set use icc_extend
 
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Ioo
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-  pub mod Subtype where
-    pub from mathlib.Data.Set.Operations.Set.Subtype use range-coind
-
-mod StrictMono where
-  pub from mathlib.Order.Monotone.Basic.StrictMono use injective, le_iff_le, lt_iff_lt
-  pub from mathlib.Order.Monotone.Defs.StrictMono use fold, monotone, «unfold»
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Prelude.Subtype use property
-  unfoldable pub from mathlib.Data.Subtype.Subtype use coind
+  pub mod Iic where
+    pub from mathlib.Order.Interval.Set.Basic.Set.Iic use sdiff_right
 
 mod Tendsto where
-  pub from mathlib.Order.Filter.AtTopBot.Group.Tendsto use neg-at_bot-at_top, neg-at_top-at_bot
-  pub from mathlib.Topology.Algebra.GroupWithZero.Tendsto use inv₀
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-add
-  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-Tendsto-at_top
-  pub from mathlib.Topology.Constructions.Tendsto use Subtype-rng
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, congr, mono_left
+  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-nhds_gt-zero
   pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.LeftRightNhds.Tendsto use add-at_top
 
-mod Root where
-  pub from mathlib.MeasureTheory.Constructions.Polish.EmbeddingReal use embedding_real
+mod WithTop where
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use nat_cast-ne-top
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map₂
+
+-- `exp_neg_inv_glue` is the real function given by x ↦ exp (-1/x) for `x > 𝟘` and `𝟘` for `x ≤ 𝟘`.
+-- It is a basic building block to construct smooth partitions of unity. Its main property is that
+-- it vanishes for `x ≤ 𝟘`, it is positive for `x > 𝟘`, and the junction between the two behaviors
+-- is flat enough to retain smoothness. The fact that this function is C^∞ is proved in
+-- `exp_neg_inv_glue-cont_diff`.
+unfoldable pub exp_neg_inv_glue : (x : ℝ) → ℝ
+exp_neg_inv_glue x = if x ≤ᵖ 𝟘 then 𝟘 else Real.exp (- x ⁻¹)
+
+-- The function `exp_neg_inv_glue` vanishes on (-∞, 0].
+pub exp_neg_inv_glue-zero_of_nonpos : {x : ℝ} (hx : x ≤ 𝟘) → exp_neg_inv_glue x ≡ 𝟘
+unfolding exp_neg_inv_glue
+exp_neg_inv_glue-zero_of_nonpos hx =
+    ite-eq_left_of_eq-true {dc = infer_instance} 𝟘 _ (propext (λ _. in_true, λ _. hx))
+
+pub exp_neg_inv_glue-zero : exp_neg_inv_glue 𝟘 ≡ 𝟘
+exp_neg_inv_glue-zero = search (exp_neg_inv_glue-zero_of_nonpos, le_rfl)
+
+-- The function `exp_neg_inv_glue` is positive on (0, +∞).
+pub exp_neg_inv_glue-pos_of_pos : {x : ℝ} (hx : 𝟘 < x) → 𝟘 < exp_neg_inv_glue x
+unfolding exp_neg_inv_glue
+exp_neg_inv_glue-pos_of_pos {x} hx =
+    let e : exp_neg_inv_glue x ≡ Real.exp (- x ⁻¹) =
+      ite-eq_right_of_eq-false {dc = infer_instance} _ _
+        (propext (λ h. absurd (not-le_of_gt hx h), λ h. absurd (out_false h))) in
+    rw e (Real.exp-pos _)
+
+-- The function `exp_neg_inv_glue` is nonnegative.
+pub exp_neg_inv_glue-nonneg : (x : ℝ) → 𝟘 ≤ exp_neg_inv_glue x
+exp_neg_inv_glue-nonneg x =
+    or_elim (le-or-gt x 𝟘) (λ h. ge_of_eq (exp_neg_inv_glue-zero_of_nonpos h))
+      λ h. le_of_lt (exp_neg_inv_glue-pos_of_pos h)
+
+pub exp_neg_inv_glue-zero_iff_nonpos : {x : ℝ} → exp_neg_inv_glue x ≡ 𝟘 ↔ x ≤ 𝟘
+exp_neg_inv_glue-zero_iff_nonpos =
+    grind (exp_neg_inv_glue-zero_of_nonpos, exp_neg_inv_glue-pos_of_pos, ne_of_gt, not-lt)
+
+pub exp_neg_inv_glue-monotone : Monotone exp_neg_inv_glue
+unfolding exp_neg_inv_glue
+exp_neg_inv_glue-monotone = Monotone.fold λ x y hxy.
+    or_elim (le-or-gt x 𝟘)
+      (λ hx. simp (exp_neg_inv_glue-zero_of_nonpos hx) (exp_neg_inv_glue-nonneg y))
+      λ hx.
+        simp (ite-eq_right (not-le.1 hx), ite-eq_right (not-le.1 (lt_of_lt_of_le hx hxy)),
+            Real.exp-le-exp, neg-le-neg_iff, inv-le-inv₀ (lt_of_lt_of_le hx hxy) hx)
+          hxy
+
+exp_neg_inv_glue-zero_iff_nonposᵖ : {x : ℝ} → exp_neg_inv_glue x ≡ᵖ 𝟘 ≡ x ≤ᵖ 𝟘
+exp_neg_inv_glue-zero_iff_nonposᵖ {x} = eqv (exp_neg_inv_glue-zero_iff_nonpos {x = x})
+
+-- The function `exp_neg_inv_glue` is not analytic at `𝟘`.
+pub exp_neg_inv_glue-not-AnalyticAt-zero : ¬ AnalyticAt ℝ exp_neg_inv_glue 𝟘
+unfolding Set.Iic norm
+exp_neg_inv_glue-not-AnalyticAt-zero h = obtain (AnalyticAt.exists_ball-AnalyticOnNhd h) λ r (a, g).
+    let q : 𝟘 < r / # 2 = (div-pos_iff_of_pos_left a).1 Nat.of_nat-pos in
+    let e : set_of (λ z. exp_neg_inv_glue z ≡ᵖ 𝟘) ≡ Set.Iic 𝟘 =
+      ap set_of (fun_ext λ z. exp_neg_inv_glue-zero_iff_nonposᵖ) in
+    not-le_of_gt q (
+      exp_neg_inv_glue-zero_iff_nonpos.0 (
+        EqOn.unfold
+          (AnalyticOnNhd.EqOn-zero_of_IsPreconnected_of_mem-closure {z₀ = 𝟘} g
+            (rw Real.ball-eq-Ioo IsPreconnected.ioo) (simp (Metric.mem-ball, dist_self {α = ℝ} _) a)
+            (rw (e, Set.Iic.sdiff_right {α = ℝ}, closure-Iio {α = ℝ} _)
+              (Set.mem-Iic.1 (Std.le_refl {α = ℝ} 𝟘))))
+          (r / # 2)
+          (Metric.mem-ball.1 (
+            subst (λ y. y < r) (sym (dist-zero_right {E = ℝ} (r / # 2) ∙ abs_of_pos q))
+              (half-lt_self_iff.1 a)))))
+
+-- ### Smoothness of `exp_neg_inv_glue`
+--
+-- In this section we prove that the function `f ≡ exp_neg_inv_glue` is infinitely smooth. To do
+-- this, we show that gₚ(x) = p(x⁻¹)f(x) is infinitely smooth for any polynomial `p` with real
+-- coefficients. First we show that gₚ(x) tends to zero at zero, then we show that it is
+-- differentiable with derivative gₚ' = g_{x²(p-p')}. Finally, we prove smoothness of gₚ by
+-- induction, then deduce smoothness of `f` by setting p = 1.
+
+-- Our function tends to zero at zero faster than any P(x⁻¹), P ∈ ℝ[X], tends to infinity.
+pub exp_neg_inv_glue-Tendsto-Polynomial-inv-mul-zero :
+    (p : ℝ [X]) → Tendsto (λ (x : ℝ). Polynomial.eval (x ⁻¹) p * exp_neg_inv_glue x) (𝓝 𝟘) (𝓝 𝟘)
+unfolding Set.Ioi exp_neg_inv_glue nhds_within ◌≤ᵖ◌
+exp_neg_inv_glue-Tendsto-Polynomial-inv-mul-zero p =
+    simp (λ (x : ℝ). mul-ite (x ≤ᵖ 𝟘) (Polynomial.eval (x ⁻¹) p) 𝟘 (Real.exp (- x ⁻¹)),
+        λ (x : ℝ). mul-zero (Polynomial.eval (x ⁻¹) p))
+      (Tendsto-if {p = ◌≤ᵖ 𝟘} Tendsto.const-nhds (
+        simp not-leᵖ
+          let t = Tendsto.comp (Polynomial.Tendsto-div-exp-at_top p) Tendsto.inv-nhds_gt-zero in
+            Tendsto.congr (λ x. div-eq-mul-inv _ _ ∙ rw Real.exp-neg refl) t))
+
+pub exp_neg_inv_glue-HasDerivAt-Polynomial-eval-inv-mul : (p : ℝ [X]) (x : ℝ)
+    → HasDerivAt
+        (λ x. Polynomial.eval (x ⁻¹) p * exp_neg_inv_glue x)
+        (Polynomial.eval (x ⁻¹) (𝐗 ^ₙ 2 * (p - Polynomial.derivative· p)) * exp_neg_inv_glue x)
+        x
+unfolding EventuallyEqᵖ Eventuallyᵖ nhds_within
+exp_neg_inv_glue-HasDerivAt-Polynomial-eval-inv-mul p x =
+    let F : ℝ → ℝ = λ x. Polynomial.eval (x ⁻¹) p * exp_neg_inv_glue x in
+    or_elim (lt_trichotomy x 𝟘)
+      (λ hx.
+        subst (λ z. HasDerivAt F z x) (sym (nd _ x hx))
+          (HasDerivAt.congr_of_EventuallyEq (HasDerivAt.const x 𝟘) (
+            Filter.mp_mem (gt-mem-nhds hx)
+              (Filter.univ-mem' λ y. unfold Set ◌∈ᵖ◌ in in_all λ hy. in_eq (nd p y hy)))))
+      λ h.
+        or_elim h
+          (λ e.
+            subst
+              (λ y.
+                HasDerivAt F
+                  (Polynomial.eval (y ⁻¹) (𝐗 ^ₙ 2 * (p - Polynomial.derivative· p))
+                    * exp_neg_inv_glue y)
+                  y)
+              (sym e)
+              (subst (λ z. HasDerivAt F z 𝟘) (sym (z0 _))
+                (HasDerivAt.iff_Tendsto-slope.1 (
+                  Tendsto.congr sl (
+                    Tendsto.mono_left (exp_neg_inv_glue-Tendsto-Polynomial-inv-mul-zero (p * 𝐗))
+                      inf-le_left)))))
+          λ hx.
+            subst (λ z. HasDerivAt F z x) (alg hx)
+              (HasDerivAt.congr_of_EventuallyEq
+                (HasDerivAt.comp x
+                  (HasDerivAt.mul (Polynomial.has_deriv_at p (x ⁻¹))
+                    (HasDerivAt.exp (has_deriv_at-neg (x ⁻¹))))
+                  (has_deriv_at-inv (ne_of_gt hx)))
+                (Filter.mp_mem (lt-mem-nhds hx) (
+                  Filter.univ-mem' λ y.
+                    unfold Set ◌∈ᵖ◌ in
+                    in_all λ hy. in_eq (ap (Polynomial.eval (y ⁻¹) p *◌) (gl y hy)))))
+  where
+    nd : (q : ℝ [X]) (y : ℝ) → y < 𝟘 → Polynomial.eval (y ⁻¹) q * exp_neg_inv_glue y ≡ 𝟘
+    nd q y hy =
+        rw (exp_neg_inv_glue-zero_of_nonpos (le_of_lt hy), mul-zero (Polynomial.eval (y ⁻¹) q))
+
+    z0 : (q : ℝ [X]) → Polynomial.eval (𝟘 ⁻¹) q * exp_neg_inv_glue 𝟘 ≡ 𝟘
+    z0 q = ap (Polynomial.eval (𝟘 ⁻¹) q *◌) exp_neg_inv_glue-zero ∙ mul-zero _
+
+    gl : (y : ℝ) → 𝟘 < y → exp_neg_inv_glue y ≡ Real.exp (- y ⁻¹)
+    gl y hy =
+        let e : (if y ≤ᵖ 𝟘 then 𝟘 else Real.exp (- y ⁻¹)) ≡ Real.exp (- y ⁻¹) =
+          ite-eq_right_of_eq-false 𝟘 (Real.exp (- y ⁻¹))
+            (propext (λ h. absurd (not-le_of_gt hy h), λ f. absurd (out_false f))) in
+        unfold exp_neg_inv_glue in e
+
+    alg :
+        𝟘 < x
+        → (Polynomial.eval (x ⁻¹) (Polynomial.derivative· p) * Real.exp (- x ⁻¹)
+              + Polynomial.eval (x ⁻¹) p * (Real.exp (- x ⁻¹) * - 𝟙))
+            * - (x ^ₙ 2) ⁻¹
+          ≡ Polynomial.eval (x ⁻¹) (𝐗 ^ₙ 2 * (p - Polynomial.derivative· p)) * exp_neg_inv_glue x
+    alg hx =
+        rw (gl x hx, Polynomial.eval-mul {p = 𝐗 ^ₙ 2} {q = p - Polynomial.derivative· p} {x = x ⁻¹},
+            Polynomial.eval-pow {p = 𝐗} {x = x ⁻¹} 2, Polynomial.eval-X {x = x ⁻¹},
+            Polynomial.eval-sub p (Polynomial.derivative· p) (x ⁻¹), ← inv-pow x 2)
+          (by_ring (reify terms) tt)
+
+    sl : (y : ℝ)
+        → Polynomial.eval (y ⁻¹) (p * 𝐗) * exp_neg_inv_glue y
+          ≡ slope (λ x. Polynomial.eval (x ⁻¹) p * exp_neg_inv_glue x) 𝟘 y
+    sl y = sym (
+        slope_def_Field (λ x. Polynomial.eval (x ⁻¹) p * exp_neg_inv_glue x) 𝟘 y
+        ∙ ap (λ a. (Polynomial.eval (y ⁻¹) p * exp_neg_inv_glue y - a) / (y - 𝟘)) (z0 p)
+        ∙ ap₂ ◌/◌ (sub-zero _) (sub-zero y)
+        ∙ div-eq-mul-inv _ _
+        ∙ mul_right_comm (Polynomial.eval (y ⁻¹) p) (exp_neg_inv_glue y) (y ⁻¹)
+        ∙ ap (◌* exp_neg_inv_glue y)
+            (sym (Polynomial.eval-mul ∙ ap (Polynomial.eval (y ⁻¹) p *◌) Polynomial.eval-X)))
+
+pub exp_neg_inv_glue-Differentiable-Polynomial-eval-inv-mul :
+    (p : ℝ [X]) → Differentiable ℝ λ (x : ℝ). Polynomial.eval (x ⁻¹) p * exp_neg_inv_glue x
+exp_neg_inv_glue-Differentiable-Polynomial-eval-inv-mul p =
+    Differentiable.fold
+      λ x. HasDerivAt.differentiable_at (exp_neg_inv_glue-HasDerivAt-Polynomial-eval-inv-mul p x)
+
+pub exp_neg_inv_glue-Continuous-Polynomial-eval-inv-mul :
+    (p : ℝ [X]) → Continuous λ (x : ℝ). Polynomial.eval (x ⁻¹) p * exp_neg_inv_glue x
+exp_neg_inv_glue-Continuous-Polynomial-eval-inv-mul p =
+    Differentiable.continuous (exp_neg_inv_glue-Differentiable-Polynomial-eval-inv-mul p)
+
+pub exp_neg_inv_glue-ContDiff-Polynomial-eval-inv-mul : {n : ℕ∞} (p : ℝ [X])
+    → ContDiff ℝ (↑⊤ n) λ (x : ℝ). Polynomial.eval (x ⁻¹) p * exp_neg_inv_glue x
+unfolding ENat Option.map₂ WithTop.map₂ WithTop.some
+exp_neg_inv_glue-ContDiff-Polynomial-eval-inv-mul {n} p = ContDiff.all_iff_nat.1 (λ m. go m p) n
+  where
+    go : (m : ℕ) (q : ℝ [X])
+        → ContDiff ℝ (ℕ↑ m) λ (x : ℝ). Polynomial.eval (x ⁻¹) q * exp_neg_inv_glue x
+    go zero q = ContDiff.zero.1 (exp_neg_inv_glue-Continuous-Polynomial-eval-inv-mul q)
+    go (suc m) q =
+        ContDiff.succ_iff_deriv.1 (exp_neg_inv_glue-Differentiable-Polynomial-eval-inv-mul q,
+          (λ e. absurd (WithTop.nat_cast-ne-top m e),
+          subst (ContDiff ℝ (ℕ↑ m))
+            (sym (
+              fun_ext
+                λ y. HasDerivAt.deriv (exp_neg_inv_glue-HasDerivAt-Polynomial-eval-inv-mul q y)))
+            (go m (𝐗 ^ₙ 2 * (q - Polynomial.derivative· q)))))
+
+-- The function `exp_neg_inv_glue` is smooth.
+pub exp_neg_inv_glue-cont_diff : {n : ℕ∞} → ContDiff ℝ (↑⊤ n) exp_neg_inv_glue
+exp_neg_inv_glue-cont_diff {n} =
+    let e : (λ (x : ℝ). Polynomial.eval (x ⁻¹) 𝟙 * exp_neg_inv_glue x) ≡ exp_neg_inv_glue =
+      fun_ext λ x. ap (λ y. y * exp_neg_inv_glue x) Polynomial.eval-one ∙ one-mul _ in
+    subst (ContDiff ℝ (WithTop.some n)) e (exp_neg_inv_glue-ContDiff-Polynomial-eval-inv-mul 𝟙)
 
 pub mod Real where
-  -- The sigmoid function from `ℝ` to `ℝ`.
-  unfoldable pub sigmoid : (x : ℝ) → ℝ
-  sigmoid x = (𝟙 + exp (- x)) ⁻¹
-
-  pub sigmoid_def : (x : ℝ) → sigmoid x ≡ (𝟙 + exp (- x)) ⁻¹
-  unfolding sigmoid
-  sigmoid_def x = refl
-
-  pub sigmoid-zero : sigmoid 𝟘 ≡ (# 2) ⁻¹
-  unfolding sigmoid
-  sigmoid-zero = rw (neg-zero, exp-zero, one-add-one-eq-two)
-
-  pub sigmoid-pos : (x : ℝ) → 𝟘 < sigmoid x
-  unfolding sigmoid
-  sigmoid-pos x = inv-pos_of_pos (
-      add-pos'
-        (Positivity.pos_of_IsNat ⦃orA = mathlib.Basic.Real.Basic.Real.is_ordered_ring⦄
-          (NormNum.IsNat.of_nat ℝ Nat.cast-one) refl)
-        (exp-pos (- x)))
-
-  pub sigmoid_nonneg : (x : ℝ) → 𝟘 ≤ sigmoid x
-  sigmoid_nonneg x = le_of_lt (sigmoid-pos x)
-
-  pub sigmoid-lt-one : (x : ℝ) → sigmoid x < 𝟙
-  unfolding sigmoid
-  sigmoid-lt-one x =
-      inv-lt-one_of_one-lt₀ (linarith (over_field ℝ ⨾ exp-pos (- x)) (reify terms) found tt)
-
-  pub sigmoid-le-one : (x : ℝ) → sigmoid x ≤ 𝟙
-  sigmoid-le-one x = le_of_lt (sigmoid-lt-one x)
-
-  pub sigmoid-StrictMono : StrictMono sigmoid
-  unfolding sigmoid
-  sigmoid-StrictMono = StrictMono.fold λ a b hab.
-      inv-StrictAnti₀ (add-pos' (by_numbers (over_field ℝ) (reify terms) tt) (exp-pos (- b))) (
-        add-lt-add_right
-          ⦃alsmα = IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono ℝ
-            ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le
-              ⦃alrlα = AddGroup.add_left_reflect_le_of_add_left_mono⦄⦄⦄
-          (StrictMono.unfold exp-StrictMono (- b) (- a) (neg-lt-neg hab)) 𝟙)
-
-  mod _ {a b : ℝ} where
-    pub sigmoid-StrictMono-gcongr : a < b → sigmoid a < sigmoid b
-    sigmoid-StrictMono-gcongr h = StrictMono.unfold sigmoid-StrictMono a b h
-
-    pub sigmoid-le_iff : sigmoid a ≤ sigmoid b ↔ a ≤ b
-    sigmoid-le_iff = StrictMono.le_iff_le sigmoid-StrictMono
-
-    pub sigmoid-le : a ≤ b → sigmoid a ≤ sigmoid b
-    sigmoid-le h = sigmoid-le_iff.1 h
-
-    pub sigmoid-lt_iff : sigmoid a < sigmoid b ↔ a < b
-    sigmoid-lt_iff = StrictMono.lt_iff_lt sigmoid-StrictMono
-
-    pub sigmoid-lt : a < b → sigmoid a < sigmoid b
-    sigmoid-lt h = sigmoid-lt_iff.1 h
-
-  pub sigmoid-Monotone : Monotone sigmoid
-  sigmoid-Monotone = StrictMono.monotone sigmoid-StrictMono
-
-  pub sigmoid-Injective : Injective sigmoid
-  sigmoid-Injective = StrictMono.injective sigmoid-StrictMono
-
-  pub sigmoid_inj : {a b : ℝ} → sigmoid a ≡ sigmoid b ↔ a ≡ b
-  sigmoid_inj = Injective.eq_iff sigmoid-Injective
-
-  pub sigmoid-neg : (x : ℝ) → sigmoid (- x) ≡ 𝟙 - sigmoid x
-  sigmoid-neg x =
-      rw (sigmoid_def, sigmoid_def, neg-neg)
-        (field_simp (in_field ℝ ⨾ (ne x) ⨾ (ne (- x)) ⨾ e) (reify terms) found tt)
-    where
-      ne : (y : ℝ) → 𝟙 + exp y ≢ 𝟘
-      ne y = ne_of_gt (linarith (over_field ℝ ⨾ exp-pos y) (reify terms) found tt)
-
-      e : exp x * exp (- x) ≡ 𝟙
-      e = rw (← exp-add, add-neg_cancel, exp-zero)
-
-  pub sigmoid-mul-rexp-neg : (x : ℝ) → sigmoid x * exp (- x) ≡ sigmoid (- x)
-  sigmoid-mul-rexp-neg x =
-      rw (sigmoid_def, sigmoid_def, neg-neg)
-        (field_simp (in_field ℝ ⨾ (ne x) ⨾ (ne (- x)) ⨾ e) (reify terms) found tt)
-    where
-      ne : (y : ℝ) → 𝟙 + exp y ≢ 𝟘
-      ne y = ne_of_gt (linarith (over_field ℝ ⨾ exp-pos y) (reify terms) found tt)
-
-      e : exp x * exp (- x) ≡ 𝟙
-      e = rw (← exp-add, add-neg_cancel, exp-zero)
-
-  pub range-sigmoid : Set.range sigmoid ≡ Set.Ioo 𝟘 𝟙
-  unfolding sigmoid Set Set.Ioo Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-  range-sigmoid =
-      subset_antisymm
-        (dec (
-          Set.Subset.fold λ a a'. obtain (out_ex a') λ x h.
-            subst (λ (a : ℝ). a ∈ Set.Ioo (𝟘 {α = ℝ}) 𝟙) {x = sigmoid x} {y = a} (dec h)
-              (dec (in_and (sigmoid-pos x) (sigmoid-lt-one x)))))
-        (dec (
-          Set.Subset.fold λ x hx.
-            let hx' : 𝟘 < x ⁻¹ - 𝟙 =
-              (sub-pos
-                  ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
-                    ⦃rcaN = mathlib.Algebra.Group.Semigroup.IsCancelAdd-to_is_right_cancel_add
-                      ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄).1
-                (one-lt-inv_iff₀.1 (dec hx)) in
-            dec (
-              in_ex (- log (x ⁻¹ - 𝟙)) (
-                in_eq (
-                  simp (neg-neg {G = ℝ} _, exp-log hx', add-sub_cancel {G = ℝ} _,
-                    inv-inv {G = ℝ} _))))))
-
-  pub Tendsto-sigmoid-at_top : Tendsto sigmoid at_top (𝓝 𝟙)
-  unfolding sigmoid
-  Tendsto-sigmoid-at_top =
-      subst (λ y. Tendsto (λ x. (𝟙 + exp (- x)) ⁻¹) at_top (𝓝 y))
-        (ap (λ y. y ⁻¹) (add-zero 𝟙) ∙ inv-one) h3
-    where
-      h1 : Tendsto (λ x. exp (- x)) at_top (𝓝 𝟘)
-      h1 = Tendsto-exp-comp-nhds-zero.1 Tendsto.neg-at_top-at_bot
-
-      h2 : Tendsto (λ x. 𝟙 + exp (- x)) at_top (𝓝 (𝟙 + 𝟘))
-      h2 = Tendsto.const-add 𝟙 h1
-
-      nz : 𝟙 + 𝟘 {α = ℝ} ≢ 𝟘
-      nz = rw (add-zero 𝟙) (one-ne-zero ⦃h = NeZero.one⦄)
-
-      h3 : Tendsto (λ x. (𝟙 + exp (- x)) ⁻¹) at_top (𝓝 ((𝟙 + 𝟘) ⁻¹))
-      h3 = Tendsto.inv₀ h2 nz
-
-  pub Tendsto-sigmoid-at_bot : Tendsto sigmoid at_bot (𝓝 𝟘)
-  unfolding sigmoid
-  Tendsto-sigmoid-at_bot =
-      Tendsto.inv-Tendsto-at_top (
-        Tendsto.add-at_top Tendsto.const-nhds (Tendsto-exp-comp-at_top.1 Tendsto.neg-at_bot-at_top))
-
-  pub HasDerivAt-sigmoid : (x : ℝ) → HasDerivAt sigmoid (sigmoid x * (𝟙 - sigmoid x)) x
-  unfolding sigmoid
-  HasDerivAt-sigmoid x =
-      subst (λ d. HasDerivAt sigmoid d x) (sym (g (exp (- x)) (𝟙 + exp (- x)) refl n))
-        (HasDerivAt.inv (HasDerivAt.const-add 𝟙 (HasDerivAt.exp (HasDerivAt.neg' x))) n)
-    where
-      n : 𝟙 + exp (- x) ≢ 𝟘
-      n = ne_of_gt (add-pos' (zero-lt-one ⦃h = NeZero.one⦄) (exp-pos (- x)))
-
-      g : (a b : ℝ) → b ≡ 𝟙 + a → b ≢ 𝟘 → b ⁻¹ * (𝟙 - b ⁻¹) ≡ - (a * - 𝟙) / b ^ₙ 2
-      g a b e h = field_simp (in_field' ℝ ⨾ h ⨾ e) (reify terms) found tt
-
-  pub deriv-sigmoid : deriv sigmoid ≡ λ x. sigmoid x * (𝟙 - sigmoid x)
-  deriv-sigmoid = fun_ext λ x. HasDerivAt.deriv (HasDerivAt-sigmoid x)
-
-pub analytic_at-sigmoid : {x : ℝ} → AnalyticAt ℝ Real.sigmoid x
-unfolding Real.sigmoid
-analytic_at-sigmoid =
-    AnalyticAt.fun-inv
-      (AnalyticAt.fun-add AnalyticAt.const (AnalyticAt.rexp' (AnalyticAt.fun-neg AnalyticAt.id)))
-      (ne_of_gt (
-        add-pos'
-          (Positivity.pos_of_IsNat ⦃orA = mathlib.Basic.Real.Basic.Real.is_ordered_ring⦄
-            (NormNum.IsNat.of_nat ℝ Nat.cast-one) refl)
-          (Real.exp-pos _)))
-
-pub mod AnalyticAt where
-  mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-      {f : E → ℝ} {x : E} (fa : AnalyticAt ℝ f x) where
-    pub sigmoid : AnalyticAt ℝ (Real.sigmoid ∘ f) x
-    sigmoid = comp analytic_at-sigmoid fa
-
-    pub sigmoid' : AnalyticAt ℝ (λ z. Real.sigmoid (f z)) x
-    sigmoid' = sigmoid
-
-pub analytic_on_nhd-sigmoid : AnalyticOnNhd ℝ Real.sigmoid Set.univ
-analytic_on_nhd-sigmoid = AnalyticOnNhd.fold λ _ _. analytic_at-sigmoid
-
-pub mod AnalyticOnNhd where
-  pub sigmoid {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {s : Set E} (fs : AnalyticOnNhd ℝ f s)
-      → AnalyticOnNhd ℝ (Real.sigmoid ∘ f) s
-  sigmoid fs = fold λ z n. AnalyticAt.comp analytic_at-sigmoid (AnalyticOnNhd.unfold fs z n)
-
-pub analytic_on-sigmoid : AnalyticOn ℝ Real.sigmoid Set.univ
-analytic_on-sigmoid = AnalyticOnNhd.analytic_on analytic_on_nhd-sigmoid
-
-pub mod AnalyticOn where
-  pub sigmoid {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {s : Set E} (fs : AnalyticOn ℝ f s)
-      → AnalyticOn ℝ (Real.sigmoid ∘ f) s
-  sigmoid fs = AnalyticOnNhd.comp-AnalyticOn analytic_on_nhd-sigmoid fs (MapsTo.univ _ _)
-
-pub analytic_within_at-sigmoid : {x : ℝ} {s : Set ℝ} → AnalyticWithinAt ℝ Real.sigmoid s x
-analytic_within_at-sigmoid = AnalyticAt.analytic_within_at analytic_at-sigmoid
-
-pub mod AnalyticWithinAt where
-  pub sigmoid {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {s : Set E} {x : E} (fa : AnalyticWithinAt ℝ f s x)
-      → AnalyticWithinAt ℝ (Real.sigmoid ∘ f) s x
-  sigmoid fa = AnalyticAt.comp-AnalyticWithinAt analytic_at-sigmoid fa
-
-pub cont_diff-sigmoid : ContDiff ℝ ⊤ Real.sigmoid
-cont_diff-sigmoid = AnalyticOn.cont_diff analytic_on-sigmoid
-
-pub mod ContDiff where
-  pub sigmoid {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      (hf : ContDiff ℝ ⊤ f)
-      → ContDiff ℝ ⊤ (Real.sigmoid ∘ f)
-  sigmoid hf = comp cont_diff-sigmoid hf
-
-pub differentiable-sigmoid : Differentiable ℝ Real.sigmoid
-differentiable-sigmoid = ContDiff.Differentiable-one (ContDiff.of_le cont_diff-sigmoid le-top)
-
-pub mod Differentiable where
-  pub sigmoid {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      (hf : Differentiable ℝ f)
-      → Differentiable ℝ (Real.sigmoid ∘ f)
-  sigmoid hf = comp differentiable-sigmoid hf
-
-pub differentiable_at-sigmoid : {x : ℝ} → DifferentiableAt ℝ Real.sigmoid x
-differentiable_at-sigmoid {x} = Differentiable.unfold differentiable-sigmoid x
-
-pub mod DifferentiableAt where
-  pub sigmoid {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ {f : E → ℝ}
-      {x : E} (hf : DifferentiableAt ℝ f x)
-      → DifferentiableAt ℝ (Real.sigmoid ∘ f) x
-  sigmoid {x} hf = comp x differentiable_at-sigmoid hf
-
-pub continuous-sigmoid : Continuous Real.sigmoid
-continuous-sigmoid = Differentiable.continuous differentiable-sigmoid
-
-pub mod Continuous where
-  pub sigmoid {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ {f : E → ℝ} (hf : Continuous f)
-      → Continuous (Real.sigmoid ∘ f)
-  sigmoid hf = comp continuous-sigmoid hf
-
-unit_interval-sigmoid-mem : (a : ℝ) → Real.sigmoid a ∈ unit_interval
-unfolding Set Set.Icc ◌∈ᵖ◌
-unit_interval-sigmoid-mem x = in_and (Real.sigmoid_nonneg x) (Real.sigmoid-le-one x)
-
--- The sigmoid function from `ℝ` to `I`.
-unfoldable pub unit_interval-sigmoid : ℝ → ↥ unit_interval
-unfolding Set Set.Icc ◌∈ᵖ◌
-unit_interval-sigmoid x =
-    Subtype.coind Real.sigmoid (λ x. in_and (Real.sigmoid_nonneg x) (Real.sigmoid-le-one x)) x
-
-pub unit_interval-sigmoid-pos : (x : ℝ) → 𝟘 < unit_interval-sigmoid x
-unfolding Subtype.coind unit_interval-sigmoid ◌<ᵖ◌
-unit_interval-sigmoid-pos x = Real.sigmoid-pos x
-
-pub unit_interval-sigmoid-lt-one : (x : ℝ) → unit_interval-sigmoid x < 𝟙
-unfolding Subtype.coind unit_interval-sigmoid ◌<ᵖ◌
-unit_interval-sigmoid-lt-one x = Real.sigmoid-lt-one x
-
-pub unit_interval-sigmoid-StrictMono : StrictMono unit_interval-sigmoid
-unfolding Subtype.coind unit_interval-sigmoid ◌<ᵖ◌
-unit_interval-sigmoid-StrictMono = StrictMono.fold (StrictMono.unfold Real.sigmoid-StrictMono)
-
-mod _ {a b : ℝ} where
-  pub unit_interval-sigmoid-StrictMono-gcongr :
-      a < b → unit_interval-sigmoid a < unit_interval-sigmoid b
-  unit_interval-sigmoid-StrictMono-gcongr h =
-      StrictMono.unfold unit_interval-sigmoid-StrictMono a b h
-
-  pub unit_interval-sigmoid-le_iff : unit_interval-sigmoid a ≤ unit_interval-sigmoid b ↔ a ≤ b
-  unfolding Subtype.coind unit_interval-sigmoid ◌≤ᵖ◌
-  unit_interval-sigmoid-le_iff = Real.sigmoid-le_iff
-
-  pub unit_interval-sigmoid-le : a ≤ b → unit_interval-sigmoid a ≤ unit_interval-sigmoid b
-  unit_interval-sigmoid-le h = unit_interval-sigmoid-le_iff.1 h
-
-  pub unit_interval-sigmoid-lt_iff : unit_interval-sigmoid a < unit_interval-sigmoid b ↔ a < b
-  unfolding Subtype.coind unit_interval-sigmoid ◌<ᵖ◌
-  unit_interval-sigmoid-lt_iff = Real.sigmoid-lt_iff
-
-  pub unit_interval-sigmoid-lt : a < b → unit_interval-sigmoid a < unit_interval-sigmoid b
-  unit_interval-sigmoid-lt h = unit_interval-sigmoid-lt_iff.1 h
-
-pub unit_interval-sigmoid-Monotone : Monotone unit_interval-sigmoid
-unit_interval-sigmoid-Monotone = StrictMono.monotone unit_interval-sigmoid-StrictMono
-
-pub unit_interval-sigmoid-Injective : Injective unit_interval-sigmoid
-unit_interval-sigmoid-Injective = StrictMono.injective unit_interval-sigmoid-StrictMono
-
-pub unit_interval-sigmoid_inj :
-    {a b : ℝ} → unit_interval-sigmoid a ≡ unit_interval-sigmoid b ↔ a ≡ b
-unit_interval-sigmoid_inj = Injective.eq_iff unit_interval-sigmoid-Injective
-
-pub unit_interval-Continuous-sigmoid : Continuous unit_interval-sigmoid
-unfolding Subtype.coind unit_interval-sigmoid
-unit_interval-Continuous-sigmoid =
-    Continuous.Subtype-mk continuous-sigmoid λ x. (unit_interval-sigmoid x).1
-
-pub unit_interval-sigmoid-neg :
-    (x : ℝ) → unit_interval-sigmoid (- x) ≡ unit_interval-symm (unit_interval-sigmoid x)
-unfolding Subtype.coind unit_interval-sigmoid unit_interval-symm
-unit_interval-sigmoid-neg x = Subtype.ext (Real.sigmoid-neg x)
-
-pub unit_interval-range-sigmoid : Set.range unit_interval-sigmoid ≡ Set.Ioo 𝟘 𝟙
-unit_interval-range-sigmoid =
-    let e : unit_interval-sigmoid ≡ Subtype.coind Real.sigmoid unit_interval-sigmoid-mem =
-      unfold unit_interval-sigmoid in refl in
-    rw (e, Set.Subtype.range-coind Real.sigmoid unit_interval-sigmoid-mem, Real.range-sigmoid)
-      (Set.ext λ x.
-        simp (Set.mem-preimage, Set.mem-Ioo, unit_interval-coe-pos, unit_interval-coe-lt-one)
-          Iff.rfl)
-
-pub unit_interval-Tendsto-sigmoid-at_top : Tendsto unit_interval-sigmoid at_top (𝓝 𝟙)
-unfolding Subtype.coind unit_interval-sigmoid
-unit_interval-Tendsto-sigmoid-at_top = Tendsto.Subtype-rng.1 Real.Tendsto-sigmoid-at_top
-
-pub unit_interval-Tendsto-sigmoid-at_bot : Tendsto unit_interval-sigmoid at_bot (𝓝 𝟘)
-unfolding Subtype.coind unit_interval-sigmoid
-unit_interval-Tendsto-sigmoid-at_bot = Tendsto.Subtype-rng.1 Real.Tendsto-sigmoid-at_bot
-
-pub mod OrderEmbedding where
-  -- The Sigmoid function as an `OrderEmbedding` from `ℝ` to `I`.
-  unfoldable pub sigmoid : ℝ ↪o ↥ unit_interval
-  sigmoid = of_strict_mono unit_interval-sigmoid unit_interval-sigmoid-StrictMono
-
-pub mod IsEmbedding where
-  pub sigmoid : IsEmbedding unit_interval-sigmoid
-  unfolding DFunLike.coe OrderEmbedding.sigmoid OrderEmbedding.of_map_le_iff
-      OrderEmbedding.of_strict_mono RelEmbedding.of_map_rel_iff Set Set.Icc Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  sigmoid = OrderEmbedding.IsEmbedding-of_OrdConnected OrderEmbedding.sigmoid (
-      OrdConnected.of_Ioo λ a _ b _ _.
-        rw unit_interval-range-sigmoid
-          (Set.Ioo.subset-Ioo (Subtype.property a ⬝₀) (Subtype.property b ⬝₁)))
-
-pub mod MeasurableEmbedding where
-  pub sigmoid : MeasurableEmbedding unit_interval-sigmoid
-  sigmoid =
-      IsEmbedding.measurable_embedding IsEmbedding.sigmoid
-        (rw unit_interval-range-sigmoid MeasurableSet.ioo)
-
-  pub sigmoid-comp-embedding_real {ℓ} :
-      (α : Type ℓ) ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ ⦃sbα : StandardBorelSpace α⦄
-      → MeasurableEmbedding (unit_interval-sigmoid ∘ Root.embedding_real α)
-  sigmoid-comp-embedding_real α = comp sigmoid (embedding_real α)
+  -- An infinitely smooth function `f : ℝ → ℝ` such that `f x ≡ 𝟘` for `x ≤ 𝟘`,
+  -- `f x ≡ 𝟙` for `𝟙 ≤ x`, and 0 < f x < 1 for 0 < x < 1.
+  unfoldable pub smooth_transition : (x : ℝ) → ℝ
+  smooth_transition x = exp_neg_inv_glue x / (exp_neg_inv_glue x + exp_neg_inv_glue (𝟙 - x))
+
+  pub smooth_transition-pos-denom : (x : ℝ) → 𝟘 < exp_neg_inv_glue x + exp_neg_inv_glue (𝟙 - x)
+  smooth_transition-pos-denom x =
+      or_elim (Lt.lt-gt-or-lt (zero-lt-one ⦃h = NeZero.char_zero_one⦄) x)
+        (λ hx.
+          linarith
+            (over_field ℝ ⨾ (exp_neg_inv_glue-pos_of_pos hx) ⨾ (exp_neg_inv_glue-nonneg (𝟙 - x)))
+            (reify terms) found tt)
+        λ hx.
+          linarith
+            (over_field ℝ
+              ⨾ (exp_neg_inv_glue-nonneg x)
+              ⨾ (exp_neg_inv_glue-pos_of_pos {x = 𝟙 - x}
+                  (linarith (over_field ℝ ⨾ hx) (reify terms) found tt)))
+            (reify terms) found tt
+
+  pub smooth_transition-one_of_one-le : {x : ℝ} (h : 𝟙 ≤ x) → smooth_transition x ≡ 𝟙
+  unfolding smooth_transition
+  smooth_transition-one_of_one-le {x} h =
+      (div-eq-one_iff_eq (ne_of_gt (smooth_transition-pos-denom x))).1
+        (rw (exp_neg_inv_glue-zero_of_nonpos (sub_nonpos.1 h), add-zero (exp_neg_inv_glue x)))
+
+  pub smooth_transition-zero_iff_nonpos : {x : ℝ} → smooth_transition x ≡ 𝟘 ↔ x ≤ 𝟘
+  unfolding smooth_transition
+  smooth_transition-zero_iff_nonpos {x} =
+      Iff.trans div-eq-zero_iff
+        (λ h.
+            or_elim h exp_neg_inv_glue-zero_iff_nonpos.0
+              λ b. absurd (ne_of_gt (smooth_transition-pos-denom x) b),
+          λ h. or_inl (exp_neg_inv_glue-zero_iff_nonpos.1 h))
+
+  pub smooth_transition-zero_of_nonpos : {x : ℝ} (h : x ≤ 𝟘) → smooth_transition x ≡ 𝟘
+  smooth_transition-zero_of_nonpos h = smooth_transition-zero_iff_nonpos.1 h
+
+  pub smooth_transition-zero : smooth_transition 𝟘 ≡ 𝟘
+  smooth_transition-zero = smooth_transition-zero_of_nonpos le_rfl
+
+  pub smooth_transition-one : smooth_transition 𝟙 ≡ 𝟙
+  smooth_transition-one = smooth_transition-one_of_one-le le_rfl
+
+  -- Since `smooth_transition` is constant on (-∞, 0] and [1, ∞), applying it to the
+  -- projection of `x : ℝ` to [0, 1] gives the same result as applying it to `x`.
+  pub smooth_transition-proj_icc :
+      {x : ℝ} → smooth_transition (Set.proj_icc 𝟘 𝟙 zero-le-one x).0 ≡ smooth_transition x
+  unfolding Set.icc_extend
+  smooth_transition-proj_icc {x} =
+      fun_ext⁻
+        (Set.icc_extend-eq_self zero-le-one smooth_transition
+          (λ y hy. smooth_transition-zero_of_nonpos (le_of_lt hy) ∙ sym smooth_transition-zero)
+          λ y hy. smooth_transition-one_of_one-le (le_of_lt hy) ∙ sym smooth_transition-one)
+        x
+
+  pub smooth_transition-le-one : (x : ℝ) → smooth_transition x ≤ 𝟙
+  unfolding smooth_transition
+  smooth_transition-le-one x =
+      (div-le-one (smooth_transition-pos-denom x)).1
+        (le-add_of_nonneg_right (exp_neg_inv_glue-nonneg _))
+
+  pub smooth_transition-nonneg : (x : ℝ) → 𝟘 ≤ smooth_transition x
+  unfolding smooth_transition
+  smooth_transition-nonneg x =
+      div_nonneg (exp_neg_inv_glue-nonneg _) (le_of_lt (smooth_transition-pos-denom x))
+
+  pub smooth_transition-lt-one_of_lt-one : {x : ℝ} (h : x < 𝟙) → smooth_transition x < 𝟙
+  unfolding smooth_transition
+  smooth_transition-lt-one_of_lt-one {x} h =
+      let h2 : exp_neg_inv_glue x < exp_neg_inv_glue x + exp_neg_inv_glue (𝟙 - x) =
+        linarith
+          (over_field ℝ
+            ⨾ exp_neg_inv_glue-pos_of_pos {x = 𝟙 - x}
+                (linarith (over_field ℝ ⨾ h) (reify terms) found tt))
+          (reify terms) found tt in
+      (div-lt-one (smooth_transition-pos-denom x)).1 h2
+
+  pub smooth_transition-pos_of_pos : {x : ℝ} (h : 𝟘 < x) → 𝟘 < smooth_transition x
+  unfolding smooth_transition
+  smooth_transition-pos_of_pos h =
+      search (smooth_transition-pos-denom, exp_neg_inv_glue-pos_of_pos, div-pos)
+
+  pub smooth_transition-eq-one_iff_one-le : {x : ℝ} → smooth_transition x ≡ 𝟙 ↔ 𝟙 ≤ x
+  smooth_transition-eq-one_iff_one-le {x} =
+      or_elim (le-or-gt 𝟙 x) (λ hx. (λ _. hx, λ _. smooth_transition-one_of_one-le hx))
+        λ hx. (λ e. absurd (ne_of_lt (smooth_transition-lt-one_of_lt-one hx) e),
+          λ l. absurd (not-le.1 hx l))
+
+  pub smooth_transition-cont_diff : {n : ℕ∞} → ContDiff ℝ (↑⊤ n) smooth_transition
+  unfolding smooth_transition
+  smooth_transition-cont_diff =
+      ContDiff.div exp_neg_inv_glue-cont_diff
+        (ContDiff.add exp_neg_inv_glue-cont_diff
+          (ContDiff.comp exp_neg_inv_glue-cont_diff (ContDiff.sub ContDiff.const ContDiff.id)))
+        λ x. ne_of_gt (smooth_transition-pos-denom x)
+
+  pub smooth_transition-cont_diff_at : {x : ℝ} {n : ℕ∞} → ContDiffAt ℝ (↑⊤ n) smooth_transition x
+  smooth_transition-cont_diff_at = ContDiff.cont_diff_at smooth_transition-cont_diff
+
+  pub smooth_transition-continuous : Continuous smooth_transition
+  smooth_transition-continuous = ContDiff.continuous (smooth_transition-cont_diff {n = 𝟘})
+
+  pub smooth_transition-continuous_at : {x : ℝ} → ContinuousAt smooth_transition x
+  smooth_transition-continuous_at = search (smooth_transition-continuous, Continuous.continuous_at)
+
+  pub smooth_transition-monotone : Monotone smooth_transition
+  unfolding smooth_transition
+  smooth_transition-monotone = Monotone.fold λ a b hab.
+      (div-le-div_iff₀ (smooth_transition-pos-denom a) (smooth_transition-pos-denom b)).1 (
+        rw (mul-add {R = ℝ}, mul-add {R = ℝ}, mul_comm (exp_neg_inv_glue a) (exp_neg_inv_glue b))
+          ((add-le-add_iff_left ⦃alrlα = AddGroup.to_add_left_reflect_le⦄
+              (exp_neg_inv_glue b * exp_neg_inv_glue a)).1
+            (mul-le-mul (Monotone.unfold exp_neg_inv_glue-monotone a b hab)
+              (Monotone.unfold exp_neg_inv_glue-monotone _ _ (sub-le-sub_left hab 𝟙))
+              (exp_neg_inv_glue-nonneg _) (exp_neg_inv_glue-nonneg _))))
 
 -- ── rulesets
-pub ruleset fun_prop = (analytic_at-sigmoid, cont_diff-sigmoid, differentiable-sigmoid,
-    differentiable_at-sigmoid, Differentiable.sigmoid, continuous-sigmoid, Continuous.sigmoid,
-    ContDiff.sigmoid, DifferentiableAt.sigmoid, unit_interval-Continuous-sigmoid,
-    AnalyticAt.sigmoid, AnalyticAt.sigmoid')
+pub ruleset simps = (exp_neg_inv_glue-zero, Real.smooth_transition-eq-one_iff_one-le,
+    exp_neg_inv_glue-zero_iff_nonpos, Real.smooth_transition-zero_iff_nonpos,
+    Real.smooth_transition-zero, Real.smooth_transition-one, Real.smooth_transition-proj_icc)
 
-pub ruleset gcongr = (Real.sigmoid-le, unit_interval-sigmoid-lt, Real.sigmoid-lt,
-    unit_interval-sigmoid-le, Real.sigmoid-StrictMono-gcongr,
-    unit_interval-sigmoid-StrictMono-gcongr)
-
-pub ruleset simps = (unit_interval-sigmoid_inj, Real.sigmoid_inj, Real.sigmoid-zero)
+pub ruleset fun_prop = (exp_neg_inv_glue-cont_diff, Real.smooth_transition-cont_diff,
+    Real.smooth_transition-cont_diff_at, Real.smooth_transition-continuous,
+    Real.smooth_transition-continuous_at)

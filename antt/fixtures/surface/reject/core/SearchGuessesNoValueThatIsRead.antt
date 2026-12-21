@@ -1,26 +1,34 @@
 -- expect: reject [NoProofFound] claim
+-- message: `back-if` fits a part of the goal, and was not applied there: no proof was found of its premise `Ok s`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Where other text may read a value, `search` does not fit a function by the last argument of the place (docs/elaborator/s4 §4.13).
--- twin: accept/core/SearchFitsByTheLastFrames.antt; its `after_a_hypothesis`; broken: it is an `abbrev`, and `Good` hides a number
+-- `search` rewrites by an equation only where it proves the equation's premises, and a refusal names the premise that was wanted.
+-- twin: accept/core/SearchRewrites.antt; its `by-a-hypothesis`; broken: the hypothesis `Ok s` is gone
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-Good : {A B : Type 0} → (A → B) → Type 0
-Good f = ℕ
+record St : Type 0 where
+  x : ℕ
+  k : ℕ
 
-itself : {A : Type 0} → Good λ (x : A). x
-unfolding Good
-itself = zero
+data Le : ℕ → ℕ → Type 0 where
+  le-refl : (n : ℕ) → Le n n
 
-next : {A : Type 0} {f : A → ℕ} → Good f → Good λ (x : A). suc (f x)
-unfolding Good
-next n = n
+-- an identity by a lemma and not by computation: it is no `abbrev`, so it does not unfold
+back : St → St
+back s = s
 
-after : {A B C : Type 0} {g : B → C} → Good g → {f : A → B} → Good f → Good λ (x : A). g (f x)
-unfolding Good
-after m n = suc n
+back-is : (s : St) → Path St (back s) s
+unfolding back
+back-is s = λ _. s
 
-abbrev claim : (g : ℕ → ℕ) → Good g → Good λ (x : ℕ). g (suc x)
-claim g good = search (itself, next, after)
+data Ok : St → Type 0 where
+  ok : (s : St) → Ok s
+
+back-if : (s : St) → Ok s → Path St (back s) s
+unfolding back
+back-if s o = λ _. s
+
+claim : (s : St) → Path ℕ (back s).x s.x
+claim s = search back-if

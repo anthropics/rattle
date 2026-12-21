@@ -1,397 +1,390 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rules for function pointers and `&dyn`, and for the ghost types that name their contracts.
---
--- A library derives the rules of its own pointer types, such as `Box<dyn>`, from these.
-mod Indirect {𝓁} where
+-- The rules for places: storage, moves in and out, and going through a reference.
+mod Places {𝓁} where
 from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌⊢◌
-from RattleContracts.Bounds {𝓁} use Found, bound_in
-from RattleContracts.Objects {𝓁} use
-    DynRef, FnPointer, Hidden, Object, ObjectParts, arrow, arrow_below, dyn_ref_in, dyn_ref_out,
-    dyn_ref_type, instance_below, pointer_in, pointer_out, pointer_twice
+from RattleAssertions.Assertion {𝓁} use Resources, emp
+from RattleAssertions.Shares use whole
 from RattleContracts.Safe {𝓁} use Derivation, Opened, Typing, going_on
-from RattleContracts.Safe.Borrows {𝓁} use naming
-from RattleContracts.Safe.Control {𝓁} use Before, Calls, CallsBy, Past, applying
-from RattleContracts.Safe.TypingContext {𝓁} use
-    Rows, Supplies, coerced, no_rows, row, rows_added, supplied, with_rows
-from RattleContracts.Steps {0, 𝓁} use invoking_table
-from RattleContracts.Thread {𝓁} use MayEnter
-from RattleDenotation.Expressions use as_witness, method_of
+from RattleContracts.Safe.Control {𝓁} use Before, Past
+from RattleContracts.Safe.TypingContext {𝓁} use Rows, Supplies, rows_added, supplied, with_rows
+from RattleContracts.Witness {𝓁} use unpinned
+from RattleIntegers.Integer use pos
 from RattleLanguage.Syntax use
-    FunctionRef, Operand, Statement, assign, function_pointer, table_pointer
-from RattleLanguage.Types use Concrete, lookup
-from RattleLanguage.Value use Callee, Pointer, Value, ptr
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Builtin {𝓁} use DataOf, HasBuiltins, Ref, ffields, name_at
-from RattleOwnership.Formula {𝓁} use Bound, Definition, Formula, fown, fshared, ◌⋆◌
-from RattleOwnership.Formula.Binders use ftruth
-from RattleOwnership.Formula.Forms {𝓁} use fbound
+    Body, Operand, Place, Rvalue, Statement, Ty, address_of, assign, u32, variant_at, with_storage
+from RattleLanguage.Types use Concrete, scalar
+from RattleLanguage.Value use Pointer, Value, fits, ptr
+from RattleMemory.Memory use BlockKind
+from RattleOwnership.Atom {𝓁} use has_allocation, has_room, has_variant
+from RattleOwnership.Builtin {𝓁} use
+    DataOf, HasBuiltins, Mut, Ref, Scalar, fshared_parts, fvariant_readable, variant_concretes
+from RattleOwnership.Formula {𝓁} use Definition, Formula, fatom, fown, fpoints, ◌⋆◌
+from RattleOwnership.Formula.Forms {𝓁} use fpinned, fplace
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use defining, holds, mean
-from RattleOwnership.Model use Model, pair, right_of
-from RattleOwnership.Name {𝓁} use Name, Subtype, arg_0, arg_1, item, region_of, unmarked
-from RattleOwnership.Needs use CallShape
-from RattleOwnership.Proofs.Lifetime use ⊑_trans
-from RattleOwnership.References use reference, variant_number
+from RattleOwnership.Model use Model
+from RattleOwnership.Name {𝓁} use Name, concrete_of, item
+from RattleOwnership.Place {𝓁} use has_tag, points
+from RattleOwnership.References use mut, scalar_model, variant_number
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Declared, Defines
-from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use values_in
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleOwnership.Tokens use Token, halved
+from RattleOwnership.Values use HasVariants, IsPlace, int_type, pointer_of, type_size
 from RattleSep.Obtaining use learn
-from RattleSep.Places.Typing use is_non_null
-from RattleSep.Script {𝓁} use learn₁
-from RattleSep.Statements.Control {𝓁} use Position, Stack
-from RattleSep.Statements.Effects {𝓁} use HoldsPointer, IsRattles, pointing_to, pointing_to_table
-from RattleSep.Statements.Steps {𝓁} use rewriting, typing
+from RattleSep.Places.Fields {𝓁} use points_tag
+from RattleSep.Places.Laws {𝓁} use points_place, points_room, tag_place
+from RattleSep.Statements.Accesses {𝓁} use
+    LoadsInto, is_leaving, loading, matching, releasing, reserving, storing
+from RattleSep.Statements.Control {𝓁} use
+    Focus, Position, Stack, about, before_body, in_storage, settled
+from RattleSep.Statements.Effects {𝓁} use addressing
 from RattleSep.Statements.Symbolic use
-    Assigned, CallTarget, Resolves, a_function_pointer, a_method, by_pointer, by_witness,
-    local_value, target_in
+    Assigned, Frame, base_of, field_types, is_pointer, kind_of, local_type, operand_in, place_in,
+    type_in
 use RattleSep.Statements.Symbolic
-from RattleSpecs.Bounds {𝓁} use AllSatisfied, Satisfied
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Needs use Offers
-from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
-from RattleSpecs.Objects {𝓁} use
-    argument_list, bundled, fn_pointer_type, instantiated, named_contract, wide_pointer
-from RattleSpecs.Proofs.Bounds {𝓁} use bound_out
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, choosing₁, comm, first, for_each₁, itself, mono, second, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use Plain, have, obtain₁, ◌>>=◌, ◌>>◌
-from RattleSpecs.Steps {0, 𝓁} use on_thread
-from RattleTriples.Fold use MayCall
-from RattleTypes.Builtin.Owned {𝓁} use data_out
-from RattleTypes.Builtin.Shared {𝓁} use ref_out
-from RattleTypes.Rules.Ownership {𝓁} use pack, shared_twice, unpack
+    alone, along, assoc, assoc', assuming, comm, drop_emp, first, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use for_each
+from RattleSpecs.Proofs.SepScript {𝓁} use Plain, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Witness {𝓁} use froom
+from RattleTypes.Alive {𝓁} use alive_join, alive_split
+from RattleTypes.Builtin.Mutable {𝓁} use mut_close, mut_open
+from RattleTypes.Builtin.Owned {𝓁} use data_facts, place_in as whole_place
+from RattleTypes.Builtin.Shared {𝓁} use
+    look_data, look_scalar, read_close, read_open, ref_out, variant_open
+from RattleTypes.Rules.Borrows {𝓁} use fractured_twice
+from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
-from std.Option use none, some
-from std.Path use refl, subst, sym, ◌≡◌
-
-pub record IsTable (v : Value) (witness : Concrete) : Type 0 where
-  pub is : as_witness v ≡ some witness
-
-abbrev pub ftable : Value → (witness : Concrete) → Formula
-ftable v w = ftruth (IsTable v w)
-
--- The body, at the caller's lifetimes, is this arrow. The proof is `refl`.
-abbrev pub IsArrow :
-    CallShape
-    → (body : Name) (κs : ℕ → Lifetime) (during : Lifetime) (pre post : Name) → Type (𝓁 + 1)
-IsArrow shape body κs during pre post =
-    instantiated shape.bound_lifetimes κs body ≡ arrow during pre post
-
--- Code of a subtype serves the caller at some lifetimes of its own.
-pub record Serves (shape : CallShape) (actual : Name) (during : Lifetime) (pre post : Name)
-    : Type (𝓁 + 1) where
-  pub lifetimes : ℕ → Lifetime
-  pub lasts : during ⊑ region_of (arg_0 (instantiated shape.bound_lifetimes lifetimes actual))
-  pub takes :
-      Subtype pre (unmarked (arg_0 (arg_1 (instantiated shape.bound_lifetimes lifetimes actual))))
-  pub gives : Subtype (arg_1 (arg_1 (instantiated shape.bound_lifetimes lifetimes actual))) post
-
-pub serves :
-    {actual body : Name} (shape : CallShape) (κs : ℕ → Lifetime) (during : Lifetime)
-    (pre post : Name)
-    → Subtype actual body
-    → IsArrow shape body κs during pre post
-    → Serves shape actual during pre post
-serves {actual} {body} shape κs during pre post below is_arrow =
-    let picked = instance_below shape.bound_lifetimes κs actual body below in
-    let parts =
-      arrow_below
-        (subst (Subtype (instantiated shape.bound_lifetimes picked.0 actual)) is_arrow picked.1) in
-    record { lifetimes = picked.0; lasts = parts.0; takes = parts.1; gives = parts.2 }
+from std.Option use Option, none, some
+from std.Path use sym, ◌≡◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  by_entailment :
-      {X : Typing} {τ : Token} {O : List Opened} {Δ Θ : Rows} {g : Assigned × Position}
-      {P : Formula}
-      → Supplies Δ P Θ
-      → (outs : List String) (Q : Formula) → mean P ⊢ mean Q
-      → Plain (Derivation X τ O (with_rows outs Q Θ) g) (Derivation X τ O Δ g)
-  by_entailment {Θ} ins outs Q e = record {
-    run = λ next. record {
-      it = do
-        have [ "rows" ] [ "rows" ] (supplied ins ⨾ mono e itself ⨾ rows_added outs Q Θ)
-        going_on next itself;
-    };
-  }
+  abbrev pub fstorage : Concrete → Pointer → Formula
+  fstorage c p = fatom (has_room c p) ⋆ fatom (has_allocation BlockKind.stack p (type_size c))
 
-  mod _ {X : Typing} {τ : Token} {O : List Opened} {Δ : Rows} {g : Assigned × Position} where
-    -- ---- Ghost types and bounds, as rows
+  -- The statement reads the variant of a c at p, which has a variant k.
+  abbrev pub ReadsVariant :
+      Frame → Assigned → ℕ → Place → Concrete → Pointer → (k : ℕ) → List Concrete → Type 0
+  ReadsVariant F A x source c p k types =
+      ◌≡◌
+        {A = Option Concrete × Option ((Concrete × Pointer) × Bool) × Option (List Concrete) × Bool}
+        (local_type F x, place_in F A source, field_types F.known c k, fits u32 (pos k))
+        (some (int_type u32), some ((c, p), true), some types, true)
 
-    -- A type whose definition is in view. The equation is `refl`.
-    pub folding : {Θ : Rows} {id : ℕ} {d : Name → Definition}
-        → Defines id d
-        → (c : Concrete) (a : Name) (m : Model) (v : Value) → Supplies Δ ((d a).owned m v) Θ
-        → mean ((d a).owned m v) ≡ defining ((d a).owned m v)
-        → (out : String)
-        → Plain (Derivation X τ O ((out, fown (item c id a) m v) ∷ Θ) g) (Derivation X τ O Δ g)
-    folding {id} it c a m v ins e out =
-        by_entailment ins [ out ] (fown (item c id a) m v)
-          (along (λ (P : Assertion). P) e ⨾ pack m v it c a)
+  mod _ {X : Typing} {τ : Token} {O : List Opened} {Δ Θ : Rows} {g : Assigned × Position} where
+    -- ---- These take no step.
 
-    -- The value may have been made at a subtype.
-    pub taking_apart :
-        {Θ : Rows} {id : ℕ} {d : Name → Definition} {c : Concrete} {a : Name} {m : Model}
-        {v : Value}
-        → Defines id d
-        → Supplies Δ (fown (item c id a) m v) Θ
-        → (out : String)
-        → ((z : (b : Name) × Subtype b a) → Derivation X τ O ((out, (d z.0).owned m v) ∷ Θ) g)
+    pub locating : {m : Model} {p : Pointer} (T : Name)
+        → Supplies Δ (fplace T m p) Θ
+        → (IsPlace (concrete_of T) p → Derivation X τ O Δ g)
         → Derivation X τ O Δ g
-    taking_apart {d} {c} {a} {m} {v} it ins out next = record {
+    locating T ins next = record {
       it = do
-        have [ "rows" ] [ "value", "rows" ] (supplied ins)
-        z ← obtain₁ "value" (
-            unpack c m v it a λ b below.
-              choosing₁ (λ (y : (x : Name) × Subtype x a). mean ((d y.0).owned m v)) (b, below)
-                itself)
-        have [ "value", "rows" ] [ "rows" ] itself
-        going_on (next z) itself;
+        found ←
+            learn [ "rows" ] (supplied ins ⨾ first _ ⨾ for_each λ v. first _ ⨾ points_place _ _ _ _)
+        going_on (next found) itself;
     }
 
-    -- A pointer's pre can be the tuple of its parameters' types. `building` makes one.
-    pub unbundling : {Θ : Rows} {c : Concrete} {variants : Name} {m : Model} {v : Value}
-        → Supplies Δ (fown (DataOf c variants) m v) Θ
+    -- The drop of a value whose bytes nobody reads again.
+    pub vacating : {m : Model} {p : Pointer} (T : Name)
+        → Supplies Δ (fplace T m p) Θ
         → (outs : List String)
-        → Plain
-            (Derivation X τ O
-              (with_rows outs
-                (ffields (name_at variants (variant_number m)) (right_of m) (values_in v))
-                Θ)
-              g)
-            (Derivation X τ O Δ g)
-    unbundling {c} {variants} {m} {v} ins outs =
-        by_entailment ins outs
-          (ffields (name_at variants (variant_number m)) (right_of m) (values_in v))
-          (data_out c variants m v)
-
-    pub storing_bound : {b : Bound}
-        → Satisfied b
-        → (out : String) → Plain (Derivation X τ O ((out, fbound b) ∷ Δ) g) (Derivation X τ O Δ g)
-    storing_bound {b} satisfied out = by_entailment no_rows [ out ] (fbound b) (bound_in satisfied)
-
-    pub reading_bound : {Θ : Rows} (b : Bound)
-        → Supplies Δ (fbound b) Θ
-        → (Satisfied b → Derivation X τ O Θ g)
+        → ((v : Value) → Derivation X τ O (with_rows outs (fown T m v ⋆ froom T p) Θ) g)
         → Derivation X τ O Δ g
-    reading_bound b ins next = record {
+    vacating {m} {p} T ins outs next = record {
       it = do
-        have [ "rows" ] [ "bound", "rows" ] (supplied ins)
-        satisfied ← learn₁ [ "bound" ] (bound_out b)
-        going_on (next satisfied) itself;
+        have [ "rows" ] [ "place", "rows" ] (supplied ins)
+        v ← obtain "place" itself
+        have [ "place", "rows" ] [ "rows" ] (
+            mono (comm _ _ ⨾ mono itself (points_room _ _ _)) itself
+            ⨾ rows_added outs (fown T m v ⋆ froom T p) Θ)
+        going_on (next v) itself;
     }
 
-    -- ---- Copies and casts
+    -- The first step of the drop of a type with no pinned form. The equations are `λ _. refl`.
+    pub unpinning :
+        {c : Concrete} {id : ℕ} {d : Name → Definition} {a : Name} {m : Model} {p : Pointer}
+        → Defines id d
+        → ((b : Name) → (d b).pinned ≡ none)
+        → Supplies Δ (fpinned (item c id a) m p) Θ
+        → (out : String)
+        → Plain (Derivation X τ O ((out, fplace (item c id a) m p) ∷ Θ) g) (Derivation X τ O Δ g)
+    unpinning {c} {a} {m} {p} defines plain ins out = record {
+      run = λ next. record {
+        it = do
+          have [ "rows" ] [ "rows" ] (supplied ins ⨾ mono (unpinned c a m p defines plain) itself)
+          going_on next itself;
+      };
+    }
 
-    pub copying_pointer : {Θ : Rows} {shape : CallShape} {body : Name} {m : Model} {v : Value}
-        → Defines 10 fn_pointer_type
-        → Supplies Δ (fown (FnPointer shape body) m v) Θ
-        → (outs : List String)
-        → let it = fown (FnPointer shape body) m v in
-          Plain (Derivation X τ O (with_rows outs (it ⋆ it) Θ) g) (Derivation X τ O Δ g)
-    copying_pointer {shape} {body} {m} {v} pointers ins outs =
-        let it = fown (FnPointer shape body) m v in
-        by_entailment ins outs (it ⋆ it) (pointer_twice shape body m v pointers)
-
-    -- `r as &dyn Trait`, once the pair has been constructed.
-    pub as_object : {Θ : Rows} {id : ℕ} {κ : Lifetime} {p : Pointer} {table : Value} (o : Object)
-        → Defines id (dyn_ref_type o id)
-        → (a : Name) (m : Model) (hidden : Hidden o.Members)
-        → Supplies Δ (fown (Ref κ hidden.type) hidden.model (ptr p) ⋆ ftable table hidden.witness) Θ
-        → AllSatisfied (o.bounds a m hidden)
+    -- `*r` is a place until it is closed, which takes a valid value.
+    pub opening : {κ : Lifetime} {T : Name} {γ : ℕ} {x : Model} {v : Value}
+        → Supplies Δ (fown (Mut κ T) (mut γ x) v) Θ
+        → τ.lifetime ⊑ κ
         → (out : String)
         → Plain
-            (Derivation X τ O
-              ((out, fown (DynRef o id κ a) m (wide_pointer o.concrete p table)) ∷ Θ)
+            (Derivation X
+              (halved τ)
+              (record { lifetime = κ; type = T; name = γ; value = v; before = τ } ∷ O)
+              ((out, fplace T x (pointer_of v)) ∷ Θ)
               g)
             (Derivation X τ O Δ g)
-    as_object {id} {κ} {p} {table} o it a m hidden ins satisfied out =
-        let v = wide_pointer o.concrete p table in
-        by_entailment ins [ out ] (fown (DynRef o id κ a) m v) (
-          comm _ _
-          ⨾ for_each_beside _ _ λ z.
-            second _
-            ⨾ ref_out _ _ _ _
-            ⨾ dyn_ref_in o it κ a m v
-                (record {
-                  hidden = hidden;
-                  address = p;
-                  table = table;
-                  is_pair = refl;
-                  is_table = z.is;
-                })
-                satisfied)
-
-    pub copying_object :
-        {Θ : Rows} {id : ℕ} {κ : Lifetime} {a : Name} {m : Model} {v : Value} (o : Object)
-        → Defines id (dyn_ref_type o id)
-        → Supplies Δ (fown (DynRef o id κ a) m v) Θ
-        → (outs : List String)
-        → let it = fown (DynRef o id κ a) m v in
-          Plain (Derivation X τ O (with_rows outs (it ⋆ it) Θ) g) (Derivation X τ O Δ g)
-    copying_object {id} {κ} {a} {m} {v} o defines ins outs =
-        let it = fown (DynRef o id κ a) m v in
-        by_entailment ins outs (it ⋆ it) (
-          dyn_ref_out κ a m v o defines
-          ⨾ for_each₁ λ z. for_each₁ λ satisfied.
-            let again = dyn_ref_in o defines κ a m v z satisfied in
-            shared_twice _ _ _ _ ⨾ mono again again)
-
-  mod _ {X : Typing} {τ : Token} {O : List Opened} {Δ : Rows} {A : Assigned}
-      {position : Position} where
-    -- The reference in the local x is a pointer, as `as_object` asks.
-    pub pointer_is : {v : Value} (x : ℕ)
-        → local_value A x ≡ some (reference, v)
-        → ((z : (p : Pointer) × (v ≡ ptr p))
-            → Derivation X τ O Δ ((x, (reference, ptr z.0)) ∷ A, position))
-        → Derivation X τ O Δ (A, position)
-    pointer_is x found next = record {
-      it = do
-        typed ← typing x found
-        let z = is_non_null typed
-        rewriting x found (sym z.1)
-        going_on (next (z.0, sym z.1)) itself;
+    opening {T} {γ} {x} {v} ins live out = record {
+      run = λ next. record {
+        it = do
+          have [ "rows" ] [ "reference", "rows" ] (supplied ins)
+          have [ "alive" ] [ "alive", "spare" ] (alive_split τ)
+          update [ "reference", "spare" ] [ "opened", "place" ]
+              (mut_open emp (halved τ) T γ x v live)
+          have [ "opened", "open" ] [ "open" ] itself
+          have [ "place", "rows" ] [ "rows" ] itself
+          going_on next itself;
+      };
     }
 
-    -- The `&dyn` in the local x is a `&` to some type, and a table that meets the trait's bounds.
-    pub opening_object :
-        {Θ : Rows} {id : ℕ} {κ : Lifetime} {a : Name} {m : Model} {v : Value} {c : Concrete}
-        (o : Object)
-        → Defines id (dyn_ref_type o id)
-        → (x : ℕ) → Supplies Δ (fown (DynRef o id κ a) m v) Θ
-        → local_value A x ≡ some (c, v)
+    pub closing : {κ : Lifetime} {T : Name} {γ : ℕ} {y : Model} {v : Value}
+        → Supplies Δ (fplace T y (pointer_of v)) Θ
+        → (out : String)
+        → Plain (Derivation X τ O ((out, fown (Mut κ T) (mut γ y) v) ∷ Θ) g) (
+            Derivation X
+              (halved τ)
+              (record { lifetime = κ; type = T; name = γ; value = v; before = τ } ∷ O)
+              Δ g)
+    closing {κ} {T} {γ} {y} {v} ins out = record {
+      run = λ next. record {
+        it = do
+          have [ "rows" ] [ "place", "rows" ] (supplied ins)
+          have [ "open" ] [ "opened", "open" ] itself
+          update [ "opened", "place" ] [ "reference", "spare" ] (mut_close emp κ (halved τ) T γ y v)
+          have [ "alive", "spare" ] [ "alive" ] (alive_join τ)
+          have [ "reference", "rows" ] [ "rows" ] itself
+          going_on next itself;
+      };
+    }
+
+    -- `let Variant(a, b, ..) = r`, for a `&`. The first row is for reading the variant.
+    pub splitting_ref : {κ : Lifetime} {c : Concrete} {variants : Name} {m : Model} {v : Value}
+        → Supplies Δ (fown (Ref κ (DataOf c variants)) m v) Θ
+        → HasVariants c false (variant_concretes variants)
+        → τ.lifetime ⊑ κ
         → (outs : List String)
-        → ((z : (parts : ObjectParts o v) × AllSatisfied (o.bounds a m parts.hidden))
-            → Derivation X τ O
-                (with_rows outs
-                  (fshared z.0.hidden.type κ z.0.hidden.model z.0.address
-                    ⋆ ftable z.0.table z.0.hidden.witness)
-                  Θ)
-                ((x, (c, wide_pointer o.concrete z.0.address z.0.table)) ∷ A, position))
-        → Derivation X τ O Δ (A, position)
-    opening_object {Θ} {κ} {a} {m} {v} o it x ins found outs next = record {
+        → (IsPlace c (pointer_of v)
+            → Derivation X τ O (with_rows outs (fshared_parts c variants κ m (pointer_of v)) Θ) g)
+        → Derivation X τ O Δ g
+    splitting_ref {κ} {c} {variants} {m} {v} ins declared live outs next = record {
       it = do
-        have [ "rows" ] [ "object", "rows" ] (supplied ins)
-        z ← obtain₁ "object" (dyn_ref_out κ a m v o it)
-        satisfied ← obtain₁ "object" itself
-        rewriting x found (sym z.is_pair)
-        have [ "object" ] [ "object" ] (
-            alone
-            ⨾ mono itself
-                (give {fact = IsTable z.table z.hidden.witness} (record { is = z.is_table })))
-        have [ "object", "rows" ] [ "rows" ] (
-            rows_added outs
-              (fshared z.hidden.type κ z.hidden.model z.address ⋆ ftable z.table z.hidden.witness)
-              Θ)
-        going_on (next (z, satisfied)) itself;
+        let p = pointer_of v
+        let k = variant_number m
+        have [ "rows" ] [ "reference", "rows" ] (supplied ins ⨾ mono (ref_out _ _ _ _) itself)
+        update [ "reference", "alive" ] [ "view", "alive" ] (look_data variants τ m p declared live)
+        have [ "view" ] [ "copy", "view" ] (mono (fractured_twice _ _) itself ⨾ assoc _ _ _)
+        update [ "copy", "alive" ] [ "tag" ] (variant_open emp τ c p k live)
+        r ← obtain "tag" itself
+        found ← learn [ "tag" ] (second _ ⨾ tag_place _ _ _ _)
+        update [ "tag" ] [ "alive" ] (read_close emp κ τ (fatom (has_variant c r p k)))
+        have [ "view", "rows" ] [ "rows" ] (rows_added outs (fshared_parts c variants κ m p) Θ)
+        going_on (next found) itself;
     }
 
   mod _ {X : Typing} {τ : Token} {O : List Opened} {Δ : Rows} {A : Assigned} {s : Stack} where
-    -- ---- Statements
+    -- ---- Storage. The rows are the empty place and the right to free it.
 
-    pub making_pointer :
-        {x : ℕ} {name : FunctionRef} {d : Concrete} {target : CallTarget} {f : Callee}
-        → Defines 10 fn_pointer_type
-        → (shape : CallShape) (body : Name) (m : Model) → HoldsPointer X.frame x d
-        → target_in X.frame A none name ≡ some target
-        → IsRattles name
-        → Resolves X.frame.known target f
-        → Declared f (row_of (named_contract shape body m))
-        → (out : String)
-        → ((p : Pointer)
-            → Past X τ O ((out, fown (FnPointer shape body) m (ptr p)) ∷ Δ) ((x, (d, ptr p)) ∷ A) s)
-        → Before X τ O Δ A (assign x (function_pointer name)) s
-    making_pointer pointers shape body m holds found not_c resolves declared out next = record {
-      it = do
-        made ← pointing_to holds found not_c resolves
-        have [ "rows" ] [ "rows" ]
-            (add_emp ⨾ mono (pointer_in (ptr made.0) pointers shape body m made.1 declared) itself)
-        going_on (next made.0) itself;
-    }
-
-    -- The pointer's row stays, since it is `Copy`.
-    pub applying_pointer :
-        {Θ Ξ : Rows} {x : ℕ} {name : FunctionRef} {sources : List Operand}
-        {found : List Symbolic.Typed} {shape : CallShape} {body pre post : Name} {during : Lifetime}
-        {m : Model} {f : Value}
-        → Defines 10 fn_pointer_type
-        → Supplies Δ (fown (FnPointer shape body) m f) Ξ
-        → (g : (named_contract shape body m).Ghost)
-          ⦃calm : MayEnter (shape.needs (pair m g.1)).fold X.thread⦄
-        → IsArrow shape body g.0 during pre post
-        → Calls X.frame A
-            (a_function_pointer f)
-            x name sources
-            (named_contract shape body m)
-            g found
-        → τ.lifetime ⊑ during
-        → Offers (shape.needs (pair m g.1)) X.thread
-        → MayCall X.fold (shape.needs (pair m g.1)).fold
-        → Supplies Δ (fown pre (pair m g.1) (bundled (argument_list shape.parameters g.2))) Θ
-        → (out : String)
-        → ((v : Value)
-            → Past X τ O ((out, fown post (pair m g.1) v) ∷ Θ) ((x, (shape.result, v)) ∷ A) s)
-        → Before X τ O Δ A (Statement.call x name sources) s
-    applying_pointer {found} {shape} {body} {pre} {post} {during} {m} {f} pointers pointer g ⦃calm⦄
-          is_arrow e lasts suits allowed ins out next =
-        record {
-          it = do
-            p ← learn₁ [ "rows" ] (supplied pointer ⨾ first _ ⨾ pointer_out shape body m f pointers)
-            let fit = serves shape g.0 during pre post p.below is_arrow
-            (applying {found = found} {c = named_contract shape p.actual m}
-                (by_pointer p.code.found) p.code.declared (fit.lifetimes, g.1, g.2) ⦃calm = calm⦄ e
-                (⊑_trans lasts fit.lasts) suits allowed (coerced fit.takes ins) [ "post" ]
-                λ v. (naming (coerced fit.gives (row "post")) [ out ]).run (next v)).it;
-        }
-
-    pub making_table : {x index : ℕ} {d w : Concrete}
-        → HoldsPointer X.frame x d
-        → lookup X.frame.environment index ≡ some w
-        → (out : String)
-        → ((p : Pointer) → Past X τ O ((out, ftable (ptr p) w) ∷ Δ) ((x, (d, ptr p)) ∷ A) s)
-        → Before X τ O Δ A (assign x (table_pointer index)) s
-    making_table {w} holds found out next = record {
-      it = do
-        made ← pointing_to_table holds found
-        have [ "rows" ] [ "rows" ]
-            (add_emp ⨾ mono (give {fact = IsTable (ptr made.0) w} (record { is = made.1 })) itself)
-        going_on (next made.0) itself;
-    }
-
-    -- A call of a method through the table in a local. `the_method` finds it in a bound.
-    pub applying_method :
-        {Θ Ξ : Rows} {x : ℕ} {name : FunctionRef} {sources : List Operand}
-        {found : List Symbolic.Typed} {c : Contract} {d w : Concrete} {v : Value}
-        (table trait index : ℕ) (more : List Concrete)
-        → Supplies Δ (ftable v w) Ξ
-        → local_value A table ≡ some (d, v)
-        → Found (method_of S.declarations w trait index more) (row_of c)
-        → (g : c.Ghost) ⦃calm : MayEnter (c.fold g) X.thread⦄
-        → CallsBy X.frame A (some (table, w)) (a_method w trait index more) x name sources c g found
-        → τ.lifetime ⊑ c.during g
-        → c.Suits g X.thread
-        → MayCall X.fold (c.fold g)
-        → Supplies Δ (c.pre g) Θ
+    pub storage_live : {x : ℕ} {ty : Ty} {body : Body} {c d : Concrete}
+        → ◌≡◌ {A = Option Concrete × Bool × Option Concrete}
+            (local_type X.frame x, is_pointer (kind_of d), type_in X.frame ty)
+            (some d, true, some c)
         → (outs : List String)
-        → ((r : Value) → Past X τ O (with_rows outs (c.post g r) Θ) ((x, (c.result, r)) ∷ A) s)
-        → Before X τ O Δ A (Statement.call x name sources) s
-    applying_method {Θ} {found} {c} table trait index more pointer holds code g ⦃calm⦄ e lasts suits
-          allowed ins outs next =
-        record {
-          it = do
-            is_table ← learn [ "rows" ] (supplied pointer ⨾ first _)
-            have [ "rows" ] [ "pre", "rows" ] (supplied ins)
-            r ←
-                invoking_table {found = found} {c = c} τ X.thread table holds is_table.is
-                  (by_witness code.found) code.declared g ⦃calm = calm⦄ [ "pre" ] "post"
-                  (λ i. ((alive τ, on_thread X.thread), (e i).0, ((e i).1, X.thread.id), (e i).2))
-                  lasts suits allowed itself
-            have [ "post", "rows" ] [ "rows" ] (rows_added outs (c.post g r) Θ)
-            going_on (next r) itself;
-        }
+        → ((p : Pointer)
+            → Past X τ O
+                (with_rows outs (fstorage c p) Δ)
+                ((x, (d, ptr p)) ∷ A)
+                (before_body body (in_storage ty p s)))
+        → Before X τ O Δ A (with_storage x ty body) s
+    storage_live {c} e outs next = record {
+      it = do
+        p ← reserving "room" "right" e
+        have [ "room", "right", "rows" ] [ "rows" ]
+            (assoc' _ _ _ ⨾ rows_added outs (fstorage c p) Δ)
+        going_on (next p) itself;
+    }
+
+    pub storage_dead : {Θ : Rows} {focus : Focus} {ty : Ty} {p : Pointer} {c : Concrete}
+        → ◌≡◌ {A = Option Concrete × Bool} (type_in X.frame ty, is_leaving focus) (some c, true)
+        → Supplies Δ (fstorage c p) Θ
+        → Plain
+            (Derivation X τ O Θ (A, settled focus s))
+            (Derivation X τ O Δ (A, about focus (in_storage ty p s)))
+    storage_dead e ins = record {
+      run = λ next. record {
+        it = do
+          have [ "rows" ] [ "room", "right", "rows" ] (supplied ins ⨾ assoc _ _ _)
+          releasing "room" "right" e itself
+          going_on next itself;
+      };
+    }
+
+    pub taking_address : {x : ℕ} {source : Place} {c d outer : Concrete} {p start : Pointer}
+        → ◌≡◌
+            {A = Option Concrete
+              × Bool
+              × Option ((Concrete × Pointer) × Bool)
+              × Option ((Concrete × Pointer) × Bool)}
+            (local_type X.frame x, is_pointer (kind_of d), place_in X.frame A source,
+              place_in X.frame A (base_of source))
+            (some d, true, some ((c, p), true), some ((outer, start), true))
+        → IsPlace outer start
+        → Plain
+            (Past X τ O Δ ((x, (d, ptr p)) ∷ A) s)
+            (Before X τ O Δ A (assign x (address_of source)) s)
+    taking_address e found = record {
+      run = λ next. record { it = (addressing e found).run next.it };
+    }
+
+    -- ---- Moves
+
+    pub moving_out : {Θ : Rows} {x : ℕ} {source : Place} {m : Model} {p : Pointer} (T : Name)
+        → Supplies Δ (fplace T m p) Θ
+        → LoadsInto X.frame A x source (concrete_of T) (concrete_of T) p
+        → (outs : List String)
+        → ((v : Value)
+            → Past X τ O
+                (with_rows outs (fown T m v ⋆ froom T p) Θ)
+                ((x, (concrete_of T, v)) ∷ A)
+                s)
+        → Before X τ O Δ A (assign x (Rvalue.load source)) s
+    moving_out {Θ} {m} {p} T ins e outs next = record {
+      it = do
+        have [ "rows" ] [ "place", "rows" ] (supplied ins)
+        v ← obtain "place" itself
+        have [ "place" ] [ "bytes", "value" ] itself
+        loading _ _ "bytes" e itself
+        have [ "value", "bytes", "rows" ] [ "rows" ] (
+            assoc' _ _ _
+            ⨾ mono (mono itself (points_room _ _ _)) itself
+            ⨾ rows_added outs (fown T m v ⋆ froom T p) Θ)
+        going_on (next v) itself;
+    }
+
+    -- A load that leaves the bytes, so that `showing` can put the place together again.
+    pub peeking : {Θ : Rows} {x : ℕ} {source : Place} {m : Model} {p : Pointer} (T : Name)
+        → Supplies Δ (fplace T m p) Θ
+        → LoadsInto X.frame A x source (concrete_of T) (concrete_of T) p
+        → (outs : List String)
+        → ((v : Value)
+            → Past X τ O
+                (with_rows outs (fpoints (concrete_of T) whole p v ⋆ fown T m v) Θ)
+                ((x, (concrete_of T, v)) ∷ A)
+                s)
+        → Before X τ O Δ A (assign x (Rvalue.load source)) s
+    peeking {Θ} {m} {p} T ins e outs next = record {
+      it = do
+        have [ "rows" ] [ "place", "rows" ] (supplied ins)
+        v ← obtain "place" itself
+        have [ "place" ] [ "bytes", "value" ] itself
+        loading _ _ "bytes" e itself
+        have [ "bytes", "value", "rows" ] [ "rows" ]
+            (assoc' _ _ _ ⨾ rows_added outs (fpoints (concrete_of T) whole p v ⋆ fown T m v) Θ)
+        going_on (next v) itself;
+    }
+
+    pub moving_in :
+        {Θ : Rows} {target : Place} {source : Operand} {p : Pointer} {v : Value} (T : Name)
+        (m : Model)
+        → ◌≡◌ {A = Option Symbolic.Typed × Option ((Concrete × Pointer) × Bool)}
+            (operand_in A source, place_in X.frame A target)
+            (some (concrete_of T, v), some ((concrete_of T, p), true))
+        → Supplies Δ (fown T m v ⋆ froom T p) Θ
+        → (out : String)
+        → Plain
+            (Past X τ O ((out, fplace T m p) ∷ Θ) A s)
+            (Before X τ O Δ A (Statement.store target source) s)
+    moving_in {p} {v} T m e ins out = record {
+      run = λ next. record {
+        it = do
+          have [ "rows" ] [ "value", "room", "rows" ] (supplied ins ⨾ assoc _ _ _)
+          storing "room" e itself
+          have [ "room", "value", "rows" ] [ "rows" ]
+              (assoc' _ _ _ ⨾ mono (whole_place m p v T) itself)
+          going_on next itself;
+      };
+    }
+
+    -- ---- Reads
+
+    pub reading_variant :
+        {Θ : Rows} {x : ℕ} {source : Place} {c : Concrete} {hides : Bool} {variants : Name}
+        {m : Model} {p : Pointer} {types : List Concrete}
+        → Supplies Δ (fplace (DataOf c variants) m p) Θ
+        → HasVariants c hides (variant_concretes variants)
+        → ReadsVariant X.frame A x source c p (variant_number m) types
+        → (out : String)
+        → Plain
+            (Past X τ O
+              ((out, fplace (DataOf c variants) m p) ∷ Θ)
+              ((x, (int_type u32, Value.int u32 (pos (variant_number m)))) ∷ A)
+              s)
+            (Before X τ O Δ A (assign x (variant_at source)) s)
+    reading_variant {c} {variants} {m} {p} ins declared e out = record {
+      run = λ next. record {
+        it = do
+          have [ "rows" ] [ "place", "rows" ] (supplied ins)
+          v ← obtain "place" itself
+          have [ "place" ] [ "bytes", "value" ] itself
+          is ← learn [ "value" ] (data_facts c variants m v)
+          matching _ _ "bytes" (variant_number m) e
+              (along (points c whole p) (sym is.value_is) ⨾ points_tag _ _ _ _ declared)
+          have [ "bytes", "value" ] [ "place" ] (
+              mono (along (points c whole p) is.value_is) itself
+              ⨾ whole_place m p v (DataOf c variants))
+          have [ "place", "rows" ] [ "rows" ] itself
+          going_on next itself;
+      };
+    }
+
+    pub reading_shared_variant :
+        {Θ : Rows} {x : ℕ} {source : Place} {c : Concrete} {κ : Lifetime} {p : Pointer} {k : ℕ}
+        {types : List Concrete}
+        → Supplies Δ (fvariant_readable c κ p k) Θ
+        → τ.lifetime ⊑ κ
+        → ReadsVariant X.frame A x source c p k types
+        → Plain
+            (Past X τ O Θ ((x, (int_type u32, Value.int u32 (pos k))) ∷ A) s)
+            (Before X τ O Δ A (assign x (variant_at source)) s)
+    reading_shared_variant {c} {κ} {p} {k} ins live e = record {
+      run = λ next. record {
+        it = do
+          have [ "rows" ] [ "tag", "rows" ] (supplied ins)
+          update [ "tag", "alive" ] [ "tag" ] (variant_open emp τ c p k live)
+          r ← obtain "tag" itself
+          have [ "tag" ] [ "opened", "tag" ] itself
+          matching r (has_tag c r p k) "tag" k e (alone ⨾ mono itself (assuming _ _ _ drop_emp))
+          update [ "opened", "tag" ] [ "alive" ] (read_close emp κ τ (fatom (has_variant c r p k)))
+          going_on next itself;
+      };
+    }
+
+    pub reading_scalar :
+        {Θ : Rows} {x : ℕ} {source : Place} {κ : Lifetime} {ty : Ty} {m : Model} {v : Value}
+        → Supplies Δ (fown (Ref κ (Scalar ty)) m v) Θ
+        → τ.lifetime ⊑ κ
+        → LoadsInto X.frame A x source (scalar ty) (scalar ty) (pointer_of v)
+        → ((z : (w : Value) × (scalar_model w ≡ m)) → Past X τ O Θ ((x, (scalar ty, z.0)) ∷ A) s)
+        → Before X τ O Δ A (assign x (Rvalue.load source)) s
+    reading_scalar {κ} {ty} {v} ins live e next = record {
+      it = do
+        have [ "rows" ] [ "reference", "rows" ] (supplied ins ⨾ mono (ref_out _ _ _ _) itself)
+        update [ "reference", "alive" ] [ "bytes", "alive" ] (look_scalar _ _ _ _ live)
+        z ← obtain "bytes" itself
+        update [ "bytes", "alive" ] [ "bytes" ]
+            (read_open emp τ (scalar ty) (pointer_of v) z.0 live)
+        r ← obtain "bytes" itself
+        have [ "bytes" ] [ "opened", "bytes" ] itself
+        loading _ _ "bytes" e itself
+        update [ "opened", "bytes" ] [ "alive" ]
+            (read_close emp κ τ (fpoints (scalar ty) r (pointer_of v) z.0))
+        going_on (next z) itself;
+    }

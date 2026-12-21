@@ -1,52 +1,32 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The item that a typed call names is in view.
+-- What a readable table says of a type's first part.
 
 from Prim.Native.Nat use ℕ
-from Rattle.body.specs.Types.Function use Function
-from Rattle.body.specs.Typing use Accepts
-from Rattle.body.types use
-    handle-Arguments as Arguments, statement-Callee as Callee, statement-Operand as Operand
-from Rattle.known.specs.Calls use SeesCallee
-from Rattle.known.specs.Lemmas.Callees use is_listed
-from Rattle.known.specs.Lemmas.Kinded use is_of_sort
-from Rattle.known.specs.Lemmas.Typed use found_is_item, holds_of
-from Rattle.known.specs.World use IsItem, IsTrait, Reach
-from Rattle.types.specs.Closure.Mentions use methods_of, sort_of
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.types use
-    closed-Sort as Sort, item-ItemKind as ItemKind, item-Trait as Trait, table-Ty as Ty
-from RattleGenerated.Prelude use ⊤
-from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd, and_then
-from RattleLemmas.Tests use IsTrue
-from native.List use get_elem?
-from std.List use List
-from std.Option use Option, none as None, some as Some
-from std.Path use refl, ◌≡◌
+from Rattle.borrowck.specs.Lemmas.OnEvidence.Witnesses use is_kinded
+from Rattle.known.specs.World use IsReadable, Reach
+from Rattle.types.specs.Checks.Kinds use shows
+from Rattle.types.specs.Layout.Storage use Table
+from Rattle.types.specs.Table use Has, node_at
+from Rattle.types.types use head-Head as Head, item-Generics as Generics, table-Ty as Ty
+from RattleLemmas.Options use IsSome, IsSomeAnd, and_then
+from native.List use get_elem?, get_or
+from std.List use List, [], ◌∷◌
+from std.Option use Option
+from std.Path use sym, ◌≡◌
 
-mod _ (world : Reach) (body : Function) (callee : Callee)
-    (typed : (operands : List Operand) × Accepts world.full body callee operands)
-    (seen : SeesCallee world callee) where
-  pub function_is_item :
-      {id : ℕ} {arguments : Arguments} → callee ≡ Callee.Function id arguments → IsItem world id
-  function_is_item {id} is = found_is_item world id _ (rw is at typed.1) (rw is at seen)
+first_gives : (gives : Ty → Option ℕ) (Holds : ℕ → Type 0) (types : List Ty) (other : Ty)
+    → IsSomeAnd (and_then gives (get_elem? types 0)) Holds
+    → IsSome (gives (get_or types 0 other))
+first_gives _ _ [] _ never = elim never [ ]
+first_gives gives _ (first ∷ _) _ found = grind
 
-  mod _ {witness : Ty} {trait index : ℕ} {arguments : Arguments}
-      (is : callee ≡ Callee.Method witness trait index arguments) where
-    pub method_has_trait : IsTrait world trait
-    method_has_trait = is_of_sort world trait _ _ (rw is at typed.1).1 (rw is at seen).0
-
-    is_among_methods : (item : Header)
-        → world.full trait ≡ Some item
-        → IsSomeAnd (get_elem? (methods_of item.kind) index) (IsItem world)
-    is_among_methods item found =
-        is_listed world _ _ (holds_of world.full trait Sort.Trait _ item found (rw is at typed.1).1)
-          (rw found at (rw is at seen).1)
-
-    pub method_is_listed : {item : Header} {declared : Trait} {methods : List ℕ}
-        → world.full trait ≡ Some item
-        → item.kind ≡ ItemKind.Trait declared
-        → methods ≡ declared.methods
-        → IsSomeAnd (get_elem? methods index) (IsItem world)
-    method_is_listed {item} found kind same = rw same (rw kind at (is_among_methods item found))
+pub part_is_of_witness : (world : Reach) (table : Table) (generics : Generics) (ty : Ty)
+    → IsReadable world table generics
+    → Has table ty
+    → (index : ℕ) (other : Ty) → Head.Part index ≡ (node_at table ty).head
+    → IsSome (shows world.full table generics (get_or (node_at table ty).children 0 other))
+part_is_of_witness world table generics ty readable has index other is =
+    first_gives (shows world.full table generics) _ _ other
+      (is_kinded world table generics ty (Head.Part index) readable has (sym is))

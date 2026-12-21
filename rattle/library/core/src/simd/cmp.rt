@@ -1,50 +1,112 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Comparing vectors, lane by lane.
+//! Division of vectors of integers, a lane at a time, since MIR has no such operation on vectors.
 
-pub trait SimdPartialEq {
-    type Mask;
+use crate::ops::{Div, Rem};
+use crate::simd::{LaneCount, Lanes, Simd, SupportedLaneCount};
 
-    /// Which of a mask's lanes are set.
-    ghost bools: { Self-Mask → List Bool };
-    ghost equal: { Self → Self → List Bool };
+struct Quotient;
 
-    fn simd_eq(self, other: Self) -> Self::Mask
-        ensures { bools result ≡ equal self other };
+struct Remainder;
 
-    fn simd_ne(self, other: Self) -> Self::Mask
-        ensures { bools result ≡ specs.simd.map not (equal self other) };
+trait Divides<Part>: Copy {
+    ghost zero: { Self };
+    ghost gives: { Self → Self → Self };
+
+    fn is_zero(self) -> bool
+        ensures { (result ≡ true) ↔ (self ≡ zero) };
+
+    fn divide(self, divisor: Self) -> Self
+        requires { divisor ≢ zero }
+        ensures { result ≡ gives self divisor };
 }
 
-pub trait SimdPartialOrd: SimdPartialEq {
-    ghost less: { Self → Self → List Bool };
-    ghost at_most: { Self → Self → List Bool };
-
-    fn simd_lt(self, other: Self) -> Self::Mask
-        ensures { Self-SimdPartialEq.bools result ≡ less self other };
-
-    fn simd_le(self, other: Self) -> Self::Mask
-        ensures { Self-SimdPartialEq.bools result ≡ at_most self other };
-
-    fn simd_gt(self, other: Self) -> Self::Mask
-        ensures { Self-SimdPartialEq.bools result ≡ less other self };
-
-    fn simd_ge(self, other: Self) -> Self::Mask
-        ensures { Self-SimdPartialEq.bools result ≡ at_most other self };
+#[inline]
+fn by_lanes<Part, T: Lanes<N> + Divides<Part>, const N: usize>(
+    dividends: Simd<T, N>,
+    divisors: Simd<T, N>,
+    message: &'static str,
+) -> Simd<T, N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    ensures value { result ≡ specs.simd.zip_with T-Divides.gives dividends divisors }
+    ensures nonzero { specs.simd_lanes.NoneIs T-Divides.zero divisors }
+    panics_only_if { ¬ specs.simd_lanes.NoneIs T-Divides.zero divisors ⊎ bounds-panic }
+{
+    let (from, by) = (dividends.to_array(), divisors.to_array());
+    let (mut to, mut i) = (from, 0);
+    while i < N {
+        if by[i].is_zero() {
+            crate::panicking::abort(message);
+        }
+        to[i] = from[i].divide(by[i]);
+        i += 1;
+    }
+    Simd::from_array(to)
 }
 
-pub trait SimdOrd: SimdPartialOrd {
-    ghost lesser: { Self → Self → Self };
-    ghost greater: { Self → Self → Self };
+macro_rules! operator {
+    (
+        $T:ident $bits:literal $zero:path, $gives:path,
+        $Trait:ident $method:ident $Part:ident $in_lane:ident $message:literal
+    ) => {
+        impl Divides<$Part> for $T {
+            ghost zero = { $zero };
+            ghost gives = { $gives $bits };
 
-    fn simd_min(self, other: Self) -> Self
-        ensures { result ≡ lesser self other };
+            #[inline]
+            fn is_zero(self) -> bool {
+                self == 0
+            }
 
-    fn simd_max(self, other: Self) -> Self
-        ensures { result ≡ greater self other };
+            #[inline]
+            fn divide(self, divisor: $T) -> $T {
+                self.$in_lane(divisor)
+            }
+        }
 
-    /// It panics if `low` is above `high` in any lane.
-    fn simd_clamp(self, low: Self, high: Self) -> Self
-        ensures { result ≡ lesser (greater self low) high };
+        impl<const N: usize> $Trait for Simd<$T, N>
+        where
+            LaneCount<N>: SupportedLaneCount,
+        {
+            type Output = Self;
+
+            ghost gives = {
+                λ a b result.
+                    specs.simd_lanes.NoneIs $zero b
+                    × (result ≡ specs.simd.zip_with ( $gives $bits ) a b)
+            };
+
+            #[inline]
+            fn $method(self, other: Self) -> Self
+                panics_only_if { ¬ specs.simd_lanes.NoneIs $zero other }
+            {
+                by_lanes::<$Part, $T, N>(self, other, $message)
+            }
+        }
+    };
+}
+
+macro_rules! division {
+    ($zero:path, $quotient:path, $remainder:path: $($T:ident $bits:literal)*) => {$(
+        operator!($T $bits $zero, $quotient, Div div Quotient wrapping_div "attempt to divide by zero");
+        operator!(
+            $T $bits $zero, $remainder,
+            Rem rem Remainder wrapping_rem "attempt to calculate the remainder with a divisor of zero"
+        );
+    )*};
+}
+
+division! {
+    specs::Numbers::Lanes::Division::unsigned_zero,
+    specs::Numbers::Lanes::Division::unsigned_quotient,
+    specs::Numbers::Lanes::Division::unsigned_remainder:
+    u8 8 u16 16 u32 32 u64 64
+}
+division! {
+    specs::Numbers::Int::signed_zero,
+    specs::Numbers::Lanes::Division::signed_quotient,
+    specs::Numbers::Lanes::Division::signed_remainder:
+    i8 8 i16 16 i32 32 i64 64
 }

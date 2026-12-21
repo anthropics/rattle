@@ -1,151 +1,180 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An `Or` of the look-ups in the two halves of a table, which one instruction does.
+//! Two neighboring lines that work on the two words of a vector register, and become one piece of
+//! code.
 
-ghost { from Rattle.select_base.specs.Joints use SidesOk };
+ghost { from Rattle.select_base.specs.Joints use Describes, Joined };
+ghost { from Rattle.select_base.specs.Steps use IsPlain, PairAt, PairEnds, PairHere };
 ghost {
-  from Rattle.select_base.specs.Lookups use Exact, Found as Finds, Halved, LineFor, MadeBy, Standing
+  from Rattle.select_base.specs.Views use
+    Did, PairSelected, Ready as Ready_, RegOk, mid_block, tables
 };
-ghost { from Rattle.select_base.specs.Views use OperandOk, Ready as Ready_, point_of };
+ghost { from Rattle.select_base.specs.Words use JointAt, PutBoth };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::chip::Chip;
+use crate::chip::{Chip, Joins};
 use crate::cx::CxOf;
-use crate::defs;
-use crate::defs::Found;
-use crate::joints::Sides;
-use machine::Width;
-use mid::{BinOp, Inst, LaneOp, Operand};
-use mid_func::{lanes, operand};
+use crate::joints::{Joint, joins, joint_of};
+use crate::{defs, live};
+use machine::Vreg;
+use mid::{BinOp, Inst, Reg};
+use mid_func::regs;
+use mid_pairs::insts;
+use mid_pairs::insts::Output;
 
-/// The bytes that `at` names in the table of these two words.
-#[derive(Clone, Copy)]
-pub struct Lookup {
-    pub low: Operand,
-    pub high: Operand,
-    pub at: Operand,
-}
-
-/// A line on lanes at the row `at`.
-#[derive(Clone, Copy)]
-pub struct Line {
-    pub w: Width,
-    pub lhs: Operand,
-    pub rhs: Operand,
-    pub at: u32,
-}
-
-/// The line that made the word, if it is an `op` that only the line at `reader` reads and its
-/// operands still hold what they held then.
-pub fn line_for<S: Chip>(cx: &mut CxOf<S>, op: LaneOp, word: Operand, reader: u32) -> Option<Line>
-    requires ready_word {
-        Ready_ S-Chip.chip cx.old × Standing (point_of cx.old) word reader × Exact op
-    }
-    ensures { LineFor S-Chip.chip cx.old cx.new op word result }
+fn is_call(inst: &Inst) -> bool
+    ensures { result ≡ false → IsPlain inst.now }
 {
-    let Operand::Reg { reg } = word else {
-        return None;
-    };
-    let Found::Def {
-        inst: Inst::Lanes {
-            op: found,
-            w,
-            lhs,
-            rhs,
+    match *inst {
+        Inst::Call { .. } => true,
+        _ => false,
+    }
+}
+
+/// Whether the line is the upper half of a signed product that a test for overflow took, so that
+/// the lower half alone is left.
+fn is_unread_high<S: Chip>(cx: &CxOf<S>, inst: &Inst) -> bool
+    requires ready { Ready_ S-Chip.chip cx.now }
+{
+    match *inst {
+        Inst::Bin {
+            op: BinOp::MulHighSigned,
+            dst,
             ..
-        },
-        at,
-    } = defs::sole_def_for(cx, reg, reader, reader)
-    else {
-        return None;
-    };
-    if lanes::same(op, found)
-        && defs::operand_unchanged_since(cx, lhs, at)
-        && defs::operand_unchanged_since(cx, rhs, at)
-    {
-        Some(Line { w, lhs, rhs, at })
-    } else {
-        None
+        } if (dst.id as usize) < cx.f.nregs => cx.s.dies(cx.block, dst),
+        _ => false,
     }
 }
 
-/// The same, whoever else reads the word.
-pub fn line_before<S: Chip>(cx: &mut CxOf<S>, op: LaneOp, word: Operand) -> Option<Line>
-    requires ready_word { Ready_ S-Chip.chip cx.old × OperandOk cx.old word × Exact op }
-    ensures { LineFor S-Chip.chip cx.old cx.new op word result }
+/// What the current instruction and the one before it do together.
+pub fn joint_here<S: Joins>(cx: &CxOf<S>) -> Joint
+    requires ready_at {
+        Ready_ S-Chip.chip cx.now × (cx.now.at < cx.now.first + (mid_block cx.now).insts.len)
+    }
+    ensures { cx.now.first < cx.now.at → JointAt cx.now result }
 {
-    let Operand::Reg { reg } = word else {
-        return None;
+    if cx.at == cx.first {
+        return Joint::Apart;
+    }
+    let first = cx.f.insts[cx.at as usize - 1];
+    joint_of(cx.f, first, cx.f.insts[cx.at as usize])
+}
+
+/// Whether the two go together, where `joint` is what they do.
+pub fn end_here<S: Joins>(cx: &mut CxOf<S>, joint: Joint) -> bool
+    requires ready_at {
+        Ready_ S-Chip.chip cx.old × (cx.old.at < cx.old.first + (mid_block cx.old).insts.len)
+    }
+    ensures {
+        Did S-Chip.chip cx.old cx.new []
+        × ((tables cx.new).nreads ≡ (tables cx.old).nreads)
+        × (T result → PairEnds cx.old)
+        × (T result → Joined joint)
+    }
+{
+    if cx.at == cx.first {
+        return false;
+    }
+    let first = &cx.f.insts[cx.at as usize - 1];
+    let second = &cx.f.insts[cx.at as usize];
+    if is_call(first) || is_call(second) || !joins(joint) {
+        return false;
+    }
+    if is_unread_high(cx, second) {
+        return false;
+    }
+    let Output::Written { reg } = insts::output_of(first) else {
+        return true;
     };
-    let point = cx.at;
-    let Found::Def {
-        inst: Inst::Lanes {
-            op: found,
+    // One instruction reads before it writes, so `second` may not read what `first` writes. Two
+    // dead lines are left to `instruction`, which drops each.
+    regs::reads(cx.f, second, &mut cx.s.list);
+    !defs::listed(&cx.s.list, reg) && (live::is_needed(cx) || !cx.s.dies(cx.block, reg))
+}
+
+/// Selects both, and steps back to the first.
+pub fn select<S: Joins>(cx: &mut CxOf<S>, joint: Joint)
+    requires ready_pair_no_reads {
+        Ready_ S-Chip.chip cx.old × PairEnds cx.old × ((tables cx.old).nreads ≡ 0)
+    }
+    requires joined { JointAt cx.old joint × Joined joint }
+    ensures { PairAt S-Chip.chip cx.old cx.new }
+{
+    live::kill_writes(cx);
+    cx.at -= 1;
+    live::kill_writes(cx);
+    let first = &cx.f.insts[cx.at as usize];
+    let second = &cx.f.insts[cx.at as usize + 1];
+    pair(cx, first, second, joint);
+}
+
+fn put_two<S: Chip>(cx: &mut CxOf<S>, low: Reg, high: Reg, src: Vreg)
+    requires ready_regs { Ready_ S-Chip.chip cx.old × RegOk cx.old low × RegOk cx.old high }
+    ensures { PutBoth S-Chip.chip cx.old cx.new low high src }
+{
+    let dst = cx.def_pair(low, high);
+    cx.move_xmm(dst, src);
+}
+
+/// The code for two lines, which do what `joint` says.
+pub fn pair<S: Joins>(cx: &mut CxOf<S>, first: &Inst, second: &Inst, joint: Joint)
+    requires ready_pair { Ready_ S-Chip.chip cx.old × PairHere cx.old first.now second.now }
+    requires joined { Describes first.now second.now joint × Joined joint }
+    ensures { PairSelected S-Chip.chip cx.old cx.new first.now second.now }
+{
+    match joint {
+        Joint::Load { low, high, addr } => S::load_both(cx, low, high, addr),
+        Joint::Store { addr, low, high } => S::store_both(cx, addr, low, high),
+        Joint::Move { low, high, from } => {
+            let both = S::moved(cx, from.lhs, from.rhs);
+            put_two(cx, low, high, both);
+        }
+        Joint::Lanes {
+            op,
             w,
-            lhs,
-            rhs,
-            ..
-        },
-        at,
-    } = defs::writer(cx, reg, point)
-    else {
-        return None;
-    };
-    if lanes::same(op, found)
-        && defs::operand_unchanged_since(cx, lhs, at)
-        && defs::operand_unchanged_since(cx, rhs, at)
-    {
-        Some(Line { w, lhs, rhs, at })
-    } else {
-        None
+            low,
+            high,
+            of_low,
+            of_high,
+        } => {
+            let both = S::together(cx, op, w, of_low, of_high);
+            put_two(cx, low, high, both);
+        }
+        Joint::Picks {
+            low,
+            high,
+            for_low,
+            for_high,
+        } => {
+            let both = S::picked(cx, for_low, for_high);
+            put_two(cx, low, high, both);
+        }
+        Joint::Product {
+            signed,
+            low,
+            high,
+            of,
+        } => S::product(cx, signed, low, high, of),
+        Joint::Block {
+            op,
+            low,
+            high,
+            a,
+            b,
+            c,
+        } => {
+            let both = S::block(cx, op, a, b, c);
+            put_two(cx, low, high, both);
+        }
+        Joint::Carried {
+            less,
+            sum,
+            carry,
+            a,
+            b,
+            c,
+        } => S::carried(cx, less, sum, carry, a, b, c),
+        Joint::Apart => unreachable!(),
     }
-}
-
-/// The operands of the line that made the word, if it is an `op` that nothing else reads and they
-/// still hold what they held then.
-pub fn made_by<S: Chip>(cx: &mut CxOf<S>, op: LaneOp, word: Operand) -> Option<Sides>
-    requires ready_word { Ready_ S-Chip.chip cx.old × OperandOk cx.old word × Exact op }
-    ensures { MadeBy S-Chip.chip cx.old cx.new op word result }
-{
-    let reader = cx.at;
-    let Some(Line { lhs, rhs, .. }) = line_for(cx, op, word, reader) else {
-        return None;
-    };
-    Some(Sides { lhs, rhs })
-}
-
-fn of_halves<S: Chip>(cx: &mut CxOf<S>, low: Operand, high: Operand) -> Option<Lookup>
-    requires ready_halves {
-        Ready_ S-Chip.chip cx.old × OperandOk cx.old low × OperandOk cx.old high
-    }
-    ensures { Halved S-Chip.chip cx.old cx.new low high result }
-{
-    let Some(first) = made_by(cx, LaneOp::Lookup { high: false }, low) else {
-        return None;
-    };
-    let Some(second) = made_by(cx, LaneOp::Lookup { high: true }, high) else {
-        return None;
-    };
-    if !operand::same(first.rhs, second.rhs) {
-        return None;
-    }
-    Some(Lookup {
-        low: first.lhs,
-        high: second.lhs,
-        at: first.rhs,
-    })
-}
-
-/// The look-up that `op` of these operands is, if it is one.
-pub fn lookup_of<S: Chip>(cx: &mut CxOf<S>, op: LaneOp, of: Sides) -> Option<Lookup>
-    requires ready_sides { Ready_ S-Chip.chip cx.old × SidesOk cx.old of }
-    ensures { Finds S-Chip.chip cx.old cx.new op of result }
-{
-    if !lanes::same(op, LaneOp::Each { op: BinOp::Or }) {
-        return None;
-    }
-    if let Some(found) = of_halves(cx, of.lhs, of.rhs) {
-        return Some(found);
-    }
-    of_halves(cx, of.rhs, of.lhs)
 }

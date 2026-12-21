@@ -1,25 +1,35 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The blank stands under two dimension binders and is met at two dimensions bound after it, in the other order. Its solution names both,
--- and a dimension of the context between them (s5 §5.3).
-data B : Type 0 where
-  tt ff : B
+-- s5 §5.9 F1: a call that is applied to a dimension is written as it stands, whether or not an earlier comparison has computed it.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-data N : Type 0 where
-  ze : N
+abbrev index : (V : ℕ → Type 0) {n : ℕ} → V n → ℕ
+index V {n = n} _ = n
 
-data Eq (A : Type 0) (x : A) : A → Type 0 where
-  rfl : Eq A x x
+abbrev loop : (f : ℕ → Path ℕ zero zero) → ℕ → Path ℕ zero zero
+loop f zero = λ j. zero
+loop f (suc n) = λ j. f n j
 
-abbrev Cu : Type 0
-Cu = (i j k : 𝕀) → B [ ]
+mod _ (f : ℕ → Path ℕ zero zero) (k : ℕ → ℕ → ℕ) (r : ℕ → ℕ) (V : ℕ → Type 0) (v : (n : ℕ) → V n) (i : 𝕀)
+    (l : (n : ℕ) → Path ℕ (loop f n i) (r n)) (a c : ℕ) where
+  abbrev alone : ℕ
+  alone =
+    let x : ℕ = _ in
+    let q : Id ℕ x (loop f (suc a) i) = refl in
+    index V (rw l at (v (k x (loop f c i))))
 
-abbrev eqB : (c d : B) → Eq B c d → N
-eqB c d e = ze
+  abbrev after_a_comparison : ℕ
+  after_a_comparison =
+    let s : Id (Path ℕ zero zero) (loop f (suc a)) (λ j. f a j) = refl in
+    let x : ℕ = _ in
+    let q : Id ℕ x (loop f (suc a) i) = refl in
+    index V (rw l at (v (k x (loop f c i))))
 
-abbrev lamI : (𝕀 → N) → N
-lamI f = ze
+  first_place : Id ℕ alone (k (r (suc a)) (loop f c i))
+  first_place = refl
 
-abbrev row : (i j k : 𝕀) (u : Cu) → N
-row i j k u = let c : 𝕀 → 𝕀 → B = λ a b. _ in lamI (λ m. lamI (λ n. eqB (c n m) (u m i n) rfl))
+  the_same_place : Id ℕ after_a_comparison (k (r (suc a)) (loop f c i))
+  the_same_place = refl

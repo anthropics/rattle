@@ -1,4 +1,4 @@
-//===- AggressiveInstCombine.cpp ------------------------------------------===//
+//===- BranchFolding.cpp - Fold machine code branch instructions ----------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -7,249 +7,398 @@
 //===----------------------------------------------------------------------===//
 // Modified by Anthropic, 2026-12-14
 
-//! Products written in halves of 32 bits, as one multiplication.
+//! The search for common tails. It rewrites the table of blocks, and adds each new tail's rows
+//! after all others.
 
-ghost { from Rattle.mid.types use BinOp };
-ghost {
-  from Rattle.simplify.specs.Rules.Products use
-    Cofactor, CrossedAt, CrossedOver, Joined as Joined_, Ladder, LowHalf, Operands, Product,
-    Shifted as Shifted_
-};
-ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_ };
+ghost { from Rattle.wide_low.specs.Grown use Sized };
+ghost { from Rattle.wide_low.specs.TheConstants use BLOCKS };
 
-use crate::walk::tables::values::{Values, def, resolved};
-use machine::{Size, Width};
-use mid::{BinOp, Func, Inst, Operand};
-use mid_func::operand::{imm, reg, same};
+use crate::apart::going;
+use crate::{Told, Ways, alike};
+use equation_func::locs::same;
+use ids::{Label, Run};
+use low_func::target::FuncOf;
+use low_func::{build, rows};
+use low_pairs::Paired;
+use support::run;
+use wide_low::{BLOCKS, Block, Func, INSTS, Inst, Term};
 
-/// Two operands, or none where the instruction is of another form.
-#[derive(Clone, Copy)]
-pub enum Pair {
-    Of { x: Operand, y: Operand },
-    None,
+const BUCKETS: usize = 4096;
+
+/// How many blocks of its bucket a block is held against.
+const MAX_TRIED: u32 = 24;
+
+/// A round can leave blocks with more lines in common, and `thread` after it can leave others that
+/// end alike.
+const MAX_ROUNDS: u32 = 12;
+
+/// How many empty blocks a jump is taken past.
+const MAX_PASSED: u32 = 16;
+
+/// From this depth on a block lies in a loop and is not rare.
+const LOOP_DEPTH: u8 = 3;
+
+/// The fewest lines of a tail, outside loops and in them. Layout may copy a short one back. Two
+/// blocks that are equal whole need only the first in loops too, since neither is cut in two.
+const MIN_LINES: u32 = 1;
+
+const MIN_LOOP_LINES: u32 = 4;
+
+/// Lists of the blocks whose ends fall in one bucket.
+#[derive(Drop)]
+pub struct Lists {
+    pub first: [Option<Label>; BUCKETS],
+    pub next: [Option<Label>; BLOCKS],
+    /// How many rows of each block were not idle before the search, and whether it ended in a jump.
+    pub rows: [u32; BLOCKS],
+    pub jumped: [bool; BLOCKS],
 }
 
-/// The operands of the 64-bit operation `op` that wrote `operand`.
-pub fn operands(out: &Func, v: &Values, op: BinOp, operand: Operand) -> Pair
-    requires { Readable_ out.now v.now × Live out.now operand }
-    ensures { Operands out.now v.now op operand result }
-{
-    match def(out, v, operand) {
-        Inst::Bin {
-            op: found,
-            s: Size::S64,
-            lhs,
-            rhs,
-            ..
-        } if found == op => Pair::Of {
-            x: resolved(out, v, lhs),
-            y: resolved(out, v, rhs),
-        },
-        _ => Pair::None,
+impl Lists {
+    fn add(&mut self, bucket: usize, block: Label) {
+        self.next[block.id as usize % BLOCKS] = self.first[bucket % BUCKETS];
+        self.first[bucket % BUCKETS] = Some(block);
     }
 }
 
-/// What `op` shifted by 32 to give `operand`.
-pub fn shifted(out: &Func, v: &Values, op: BinOp, operand: Operand) -> Option<Operand>
-    requires { Readable_ out.now v.now × Live out.now operand }
-    ensures { Shifted_ out.now v.now op operand result }
-{
-    match operands(out, v, op, operand) {
-        Pair::Of { x, y } if same(y, imm(32)) => Some(x),
-        _ => None,
-    }
+fn block_at<O, C: Copy>(f: &Func<O, C>, b: Label) -> Block<C> {
+    *rows::block(f, b.id as usize % BLOCKS)
 }
 
-fn is_low_half(out: &Func, v: &Values, low: Operand, word: Operand) -> bool
-    requires { Readable_ out.now v.now × Live out.now low }
-    ensures { result ≡ true → LowHalf out.now v.now low word }
-{
-    match def(out, v, low) {
-        Inst::Zext {
-            from: Width::W32,
-            src,
-            ..
-        } => same(reg(src), word),
+fn line_at<O: Copy, C>(f: &Func<O, C>, insts: Run, nth: u32) -> Inst<O> {
+    *rows::inst(f, (insts.first as usize + nth as usize) % INSTS)
+}
+
+/// Whether the check of allocation passes the row by.
+fn is_idle<O: Copy>(inst: Inst<O>) -> bool {
+    match inst {
+        Inst::Nop => true,
+        Inst::Move { dst, src } => same(dst, src),
         _ => false,
     }
 }
 
-/// The word whose halves these are.
-fn joined(out: &Func, v: &Values, high: Operand, low: Operand) -> Option<Operand>
-    requires { Readable_ out.now v.now × Live out.now high × Live out.now low }
-    ensures { Joined_ out.now v.now high low result }
+/// How many rows are left of the first `len`, without the idle ones at their end.
+fn trimmed<O: Copy, C>(f: &Func<O, C>, insts: Run, len: u32) -> u32
+    ensures { result ≤ len }
 {
-    if let Operand::Imm { bits: h } = high {
-        if let Operand::Imm { bits: l } = low {
-            if h <= 0xffff_ffff && l <= 0xffff_ffff {
-                return Some(imm(h << 32 | l));
-            }
+    let mut left = len;
+    while left > 0 && is_idle(line_at(f, insts, left - 1)) {
+        left -= 1;
+    }
+    left
+}
+
+/// How many rows are not idle.
+fn count_rows<O: Copy, C>(f: &Func<O, C>, insts: Run) -> u32 {
+    let mut count: u32 = 0;
+    for k in 0..insts.len {
+        if !is_idle(line_at(f, insts, k)) {
+            count = count.saturating_add(1);
         }
-        return None;
     }
-    match shifted(out, v, BinOp::Shr, high) {
-        Some(word) if is_low_half(out, v, low, word) => Some(word),
-        _ => None,
+    count
+}
+
+fn ways_of<C>(term: &Term<C>) -> Ways {
+    match *term {
+        Term::Jmp { to } => Ways { yes: to, no: to },
+        Term::Jcc { yes, no, .. } => Ways { yes, no },
+        Term::JccEither { .. } | Term::Table { .. } | Term::Ret | Term::Trap => Ways {
+            yes: ids::ENTRY,
+            no: ids::ENTRY,
+        },
     }
 }
 
-/// The other factor of `product`, one of whose factors is `factor`.
-fn cofactor(out: &Func, v: &Values, product: Operand, factor: Operand) -> Option<Operand>
-    requires { Readable_ out.now v.now × Live out.now product }
-    ensures { Cofactor out.now v.now product factor result }
+/// Notes each block's rows and ways, and drops the rows of a block that has only idle ones.
+fn survey<O: Copy, C: Copy>(f: &mut Func<O, C>, lists: &mut Lists, told: &mut Told)
+    requires { Sized f.old }
+    ensures { Sized f.new }
 {
-    let Pair::Of { x, y } = operands(out, v, BinOp::Mul, product) else {
-        return None;
-    };
-    if same(y, factor) {
-        return Some(x);
+    told.nblocks = f.nblocks;
+    for b in 0..f.nblocks {
+        let block = f.blocks[b];
+        lists.rows[b] = count_rows(f, block.insts);
+        lists.jumped[b] = matches!(block.term, Term::Jmp { .. });
+        told.ways[b] = ways_of(&block.term);
+        if lists.rows[b] == 0 {
+            f.blocks[b].insts.len = 0;
+        }
     }
-    if same(x, factor) {
-        return Some(y);
-    }
-    None
 }
 
-/// The words `a` and `b`, and their high halves.
-#[derive(Drop)]
-enum Crossed {
-    By {
-        a1: Operand,
-        b1: Operand,
-        a: Operand,
-        b: Operand,
-    },
-    None,
+/// Where a jump to the block lands, past blocks that only jump.
+fn landing<O, C: Copy>(f: &Func<O, C>, to: Label) -> Label {
+    let mut at = to;
+    for counter in 0..MAX_PASSED {
+        let block = block_at(f, at);
+        match block.term {
+            Term::Jmp { to } if block.insts.len == 0 => at = to,
+            _ => return at,
+        }
+    }
+    at
 }
 
-/// The words a and b with these low halves, where `p` is a1 * b0 and `q` is a0 * b1.
-fn halves_of(out: &Func, v: &Values, a0: Operand, b0: Operand, p: Operand, q: Operand) -> Crossed
-    requires {
-        Readable_ out.now v.now × Live out.now a0 × Live out.now b0 × Live out.now p × Live out.now q
-    }
-    ensures { CrossedAt out.now v.now a0 b0 p q result }
+fn thread<O, C: Copy>(f: &mut Func<O, C>)
+    requires { Sized f.old }
+    ensures { Sized f.new }
 {
-    let Some(a1) = cofactor(out, v, p, b0) else {
-        return Crossed::None;
-    };
-    let Some(b1) = cofactor(out, v, q, a0) else {
-        return Crossed::None;
-    };
-    let Some(a) = joined(out, v, a1, a0) else {
-        return Crossed::None;
-    };
-    let Some(b) = joined(out, v, b1, b0) else {
-        return Crossed::None;
-    };
-    Crossed::By { a1, b1, a, b }
-}
-
-/// As `halves_of`, for the factors of `low` in either order.
-fn crossed_over(out: &Func, v: &Values, low: Operand, p: Operand, q: Operand) -> Crossed
-    requires { Readable_ out.now v.now × Live out.now low × Live out.now p × Live out.now q }
-    ensures { CrossedOver out.now v.now low p q result }
-{
-    let Pair::Of { x, y } = operands(out, v, BinOp::Mul, low) else {
-        return Crossed::None;
-    };
-    match halves_of(out, v, x, y, p, q) {
-        Crossed::None => halves_of(out, v, y, x, p, q),
-        found => found,
+    for b in 0..f.nblocks {
+        let ways = ways_of(&f.blocks[b].term);
+        let yes = landing(f, ways.yes);
+        let no = landing(f, ways.no);
+        f.blocks[b].term = going(f.blocks[b].term, Ways { yes, no });
     }
 }
 
-/// The words whose product, modulo 2^64, is `low + moved`: a0 * b0 + ((a1 * b0 + a0 * b1) << 32).
-fn low_product(out: &Func, v: &Values, low: Operand, moved: Operand) -> Pair
-    requires { Readable_ out.now v.now × Live out.now low × Live out.now moved }
-    ensures { Product BinOp.Mul out.now v.now low moved result }
-{
-    let Some(mixed) = shifted(out, v, BinOp::Shl, moved) else {
-        return Pair::None;
-    };
-    let Pair::Of { x: p, y: q } = operands(out, v, BinOp::Add, mixed) else {
-        return Pair::None;
-    };
-    match crossed_over(out, v, low, p, q) {
-        Crossed::By { a, b, .. } => Pair::Of { x: a, y: b },
-        Crossed::None => Pair::None,
+/// The bucket of an end that may be shared, and the lines for which the end itself counts: a return
+/// also gives back the frame.
+#[derive(Clone, Copy)]
+struct Kind {
+    bucket: usize,
+    lines: u32,
+}
+
+fn kind_of<C>(term: &Term<C>) -> Option<Kind> {
+    match *term {
+        Term::Ret => Some(Kind {
+            bucket: 0,
+            lines: 2,
+        }),
+        Term::Trap => Some(Kind {
+            bucket: 1,
+            lines: 0,
+        }),
+        Term::Jmp { to } => Some(Kind {
+            bucket: to.id as usize * 3 + 2,
+            lines: 0,
+        }),
+        Term::Jcc { yes, no, .. } => Some(Kind {
+            bucket: yes.id as usize * 7 + no.id as usize * 131,
+            lines: 1,
+        }),
+        Term::JccEither { .. } | Term::Table { .. } => None,
     }
 }
 
-/// The words whose product is `x + y`.
-pub fn product(out: &Func, v: &Values, x: Operand, y: Operand) -> Pair
-    requires { Readable_ out.now v.now × Live out.now x × Live out.now y }
-    ensures { Product BinOp.Mul out.now v.now x y result }
-{
-    match low_product(out, v, x, y) {
-        Pair::None => low_product(out, v, y, x),
-        found => found,
+/// The lines of code, which a havoc is not, that two blocks have in common, and the rows that each
+/// keeps before them.
+#[derive(Clone, Copy)]
+struct Common {
+    with: Label,
+    lines: u32,
+    own: u32,
+    other: u32,
+}
+
+fn code_in<O: Copy>(line: Inst<O>) -> u32 {
+    match line {
+        Inst::Havoc { .. } => 0,
+        _ => 1,
     }
 }
 
-/// `sum` as two terms, with the product first where there is one.
-fn product_first(out: &Func, v: &Values, sum: Operand) -> Pair
-    requires { Readable_ out.now v.now × Live out.now sum }
-    ensures { Operands out.now v.now BinOp.Add sum result }
-{
-    let Pair::Of { x, y } = operands(out, v, BinOp::Add, sum) else {
-        return Pair::None;
+fn in_common<M: Paired>(f: &FuncOf<M>, own: Run, with: Label) -> Common {
+    let other = block_at(f, with).insts;
+    let mut c = Common {
+        with,
+        lines: 0,
+        own: trimmed(f, own, own.len),
+        other: trimmed(f, other, other.len),
     };
-    match operands(out, v, BinOp::Mul, x) {
-        Pair::Of { .. } => Pair::Of { x, y },
-        Pair::None => Pair::Of { x: y, y: x },
+    while c.own > 0 && c.other > 0 {
+        let line = line_at(f, own, c.own - 1);
+        if !alike::lines::<M>(line, line_at(f, other, c.other - 1)) {
+            return c;
+        }
+        c.lines = c.lines.saturating_add(code_in(line));
+        c.own = trimmed(f, own, c.own - 1);
+        c.other = trimmed(f, other, c.other - 1);
     }
+    c
 }
 
-/// The words whose product's upper half is `high + (t >> 32) + (u >> 32)`, where `high` is
-/// a1 * b1, `t` is a1 * b0 + (a0 * b0 >> 32), and `u` is a0 * b1 plus the low half of `t`.
-fn ladder(out: &Func, v: &Values, high: Operand, t: Operand, u: Operand) -> Pair
-    requires { Readable_ out.now v.now × Live out.now high × Live out.now t × Live out.now u }
-    ensures { Ladder out.now v.now high t u result }
-{
-    let Pair::Of { x: p, y: carry } = product_first(out, v, t) else {
-        return Pair::None;
-    };
-    let Pair::Of { x: q, y: kept } = product_first(out, v, u) else {
-        return Pair::None;
-    };
-    let Some(low) = shifted(out, v, BinOp::Shr, carry) else {
-        return Pair::None;
-    };
-    let Crossed::By { a1, b1, a, b } = crossed_over(out, v, low, p, q) else {
-        return Pair::None;
-    };
-    match cofactor(out, v, high, a1) {
-        Some(word) if same(word, b1) && is_low_half(out, v, kept, t) => Pair::Of { x: a, y: b },
-        _ => Pair::None,
-    }
+fn ends_in_call<O: Copy, C>(f: &Func<O, C>, insts: Run, len: u32) -> bool {
+    len > 0 && matches!(line_at(f, insts, len - 1), Inst::Call { .. })
 }
 
-fn high_of_sum(out: &Func, v: &Values, sum: Operand, last: Operand) -> Pair
-    requires { Readable_ out.now v.now × Live out.now sum × Live out.now last }
-    ensures { Product BinOp.MulHigh out.now v.now sum last result }
-{
-    let Some(u) = shifted(out, v, BinOp::Shr, last) else {
-        return Pair::None;
-    };
-    let Pair::Of { x: high, y: first } = product_first(out, v, sum) else {
-        return Pair::None;
-    };
-    let Some(t) = shifted(out, v, BinOp::Shr, first) else {
-        return Pair::None;
-    };
-    match ladder(out, v, high, t, u) {
-        Pair::None => ladder(out, v, high, u, t),
-        found => found,
-    }
+/// Whether the tail would part a return from the call before it, which layout makes a jump.
+fn parts_call<O: Copy, C: Copy>(f: &Func<O, C>, block: &Block<C>, c: Common) -> bool {
+    matches!(block.term, Term::Ret)
+        && c.lines == 0
+        && (ends_in_call(f, block.insts, c.own)
+            || ends_in_call(f, block_at(f, c.with).insts, c.other))
 }
 
-/// The words whose product's upper half is `x + y`.
-pub fn high_product(out: &Func, v: &Values, x: Operand, y: Operand) -> Pair
-    requires { Readable_ out.now v.now × Live out.now x × Live out.now y }
-    ensures { Product BinOp.MulHigh out.now v.now x y result }
+/// The listed block with which this one has the most lines in common.
+fn best<M: Paired>(
+    f: &FuncOf<M>,
+    lists: &Lists,
+    block: &Block<M::Cond>,
+    bucket: usize,
+) -> Option<Common> {
+    let mut found: Option<Common> = None;
+    let mut link = lists.first[bucket % BUCKETS];
+    for counter in 0..MAX_TRIED {
+        let Some(with) = link else {
+            return found;
+        };
+        link = lists.next[with.id as usize % BLOCKS];
+        if !alike::ends::<M>(block.term, block_at(f, with).term) {
+            continue;
+        }
+        let c = in_common::<M>(f, block.insts, with);
+        let is_more = match found {
+            Some(most) => c.lines > most.lines,
+            None => true,
+        };
+        if is_more && !parts_call(f, block, c) {
+            found = Some(c);
+        }
+    }
+    found
+}
+
+fn pays<O, C: Copy>(f: &Func<O, C>, block: &Block<C>, kind: Kind, c: Common) -> bool {
+    let in_loop = block.depth >= LOOP_DEPTH || block_at(f, c.with).depth >= LOOP_DEPTH;
+    // Equal branches with no line before them stay apart: each is predicted by its own comparison.
+    let are_whole = c.own == 0 && c.other == 0 && c.lines > 0;
+    let least = if in_loop && !are_whole {
+        MIN_LOOP_LINES
+    } else {
+        MIN_LINES
+    };
+    c.lines.saturating_add(kind.lines) >= least
+}
+
+/// Cuts the block after `len` rows, and makes it jump.
+fn cut<O, C: Copy>(f: &mut Func<O, C>, b: Label, len: u32, to: Label)
+    requires { Sized f.old }
+    ensures { Sized f.new }
 {
-    match high_of_sum(out, v, x, y) {
-        Pair::None => high_of_sum(out, v, y, x),
-        found => found,
+    let block = &mut f.blocks[b.id as usize % BLOCKS];
+    block.insts.len = len;
+    block.term = Term::Jmp { to };
+}
+
+/// Whether the table of rows has room for those of the run from the `from`th on.
+fn has_room<O, C>(f: &Func<O, C>, insts: Run, from: u32) -> bool {
+    f.ninsts
+        .saturating_add(insts.len.saturating_sub(from) as usize)
+        <= INSTS
+}
+
+/// Copies the rows from the `from`th on after all others, so that the blocks' rows stay in order.
+fn moved<O: Copy, C>(f: &mut Func<O, C>, insts: Run, from: u32) -> Run
+    requires { Sized f.old }
+    ensures { Sized f.new }
+{
+    let first = f.ninsts;
+    for k in from..insts.len {
+        let line = line_at(f, insts, k);
+        build::push(f, line);
+    }
+    run::from(first, f.ninsts)
+}
+
+/// The block that is the common tail: the other block itself, or a new one for its last rows. The
+/// entry is laid first, so it is no tail.
+fn tail_of<O: Copy, C: Copy>(
+    f: &mut Func<O, C>,
+    lists: &mut Lists,
+    bucket: usize,
+    c: Common,
+    depth: u8,
+) -> Label
+    requires { Sized f.old × (f.old.nblocks < BLOCKS) }
+    ensures { Sized f.new }
+{
+    if c.other == 0 && c.with.id != ids::ENTRY.id {
+        return c.with;
+    }
+    let other = block_at(f, c.with);
+    let at = f.nblocks;
+    let tail = Label { id: at as u32 };
+    let insts = moved(f, other.insts, c.other);
+    f.blocks[at] = Block {
+        insts,
+        term: other.term,
+        depth: depth.max(other.depth),
+    };
+    f.nblocks = at + 1;
+    cut(f, c.with, c.other, tail);
+    lists.add(bucket, tail);
+    tail
+}
+
+/// Makes the block jump to a tail, or lists it. Returns whether it jumps.
+fn share_block<M: Paired>(f: &mut FuncOf<M>, lists: &mut Lists, b: Label) -> bool
+    requires { Sized f.old }
+    ensures { Sized f.new }
+{
+    let block = block_at(f, b);
+    let Some(kind) = kind_of(&block.term) else {
+        return false;
+    };
+    if let Some(c) = best::<M>(f, lists, &block, kind.bucket) {
+        let other = block_at(f, c.with).insts;
+        if pays(f, &block, kind, c) && f.nblocks < BLOCKS && has_room(f, other, c.other) {
+            let tail = tail_of(f, lists, kind.bucket, c, block.depth);
+            cut(f, b, c.own, tail);
+            return true;
+        }
+    }
+    lists.add(kind.bucket, b);
+    false
+}
+
+fn round<M: Paired>(f: &mut FuncOf<M>, lists: &mut Lists) -> bool
+    requires { Sized f.old }
+    ensures { Sized f.new }
+{
+    for bucket in 0..BUCKETS {
+        lists.first[bucket] = None;
+    }
+    let mut any = false;
+    for b in 0..f.nblocks {
+        any |= share_block::<M>(f, lists, Label { id: b as u32 });
+    }
+    any
+}
+
+/// How many jumps lead from the block to its old end. That comes after `rows` rows, and is a jump
+/// only if the block `jumped`.
+fn hops<O: Copy, C: Copy>(f: &Func<O, C>, b: Label, rows: u32, jumped: bool) -> u32 {
+    let mut at = b;
+    let mut left = rows;
+    for count in 0..BLOCKS as u32 {
+        let block = block_at(f, at);
+        left = left.saturating_sub(count_rows(f, block.insts));
+        match block.term {
+            Term::Jmp { to } if left > 0 || !jumped => at = to,
+            _ => return count,
+        }
+    }
+    0
+}
+
+pub fn share<M: Paired>(f: &mut FuncOf<M>, lists: &mut Lists, told: &mut Told)
+    requires { Sized f.old }
+    ensures { Sized f.new }
+{
+    let nblocks = f.nblocks;
+    survey(f, lists, told);
+    thread(f);
+    for counter in 0..MAX_ROUNDS {
+        if !round::<M>(f, lists) {
+            break;
+        }
+        thread(f);
+    }
+    for b in 0..nblocks {
+        let block = Label { id: b as u32 };
+        told.hops[b] = hops(f, block, lists.rows[b], lists.jumped[b]);
     }
 }

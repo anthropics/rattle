@@ -1,14 +1,10 @@
--- expect: reject [TypeMismatch] claim
+-- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The boundary of e @ 0 is read off the type of the stuck e (docs/kernel/extension-types.md, section 12). That type is the motive at the
--- SCRUTINEE, the predecessor of n, and not at the variable n that heads it.
--- Twin: accept/cubical/BoundaryOfAStuckEliminationIsAtItsScrutineeTwin.core.antt.
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-claim : (z : Path ℕ zero zero) (s : (k : ℕ) → Path ℕ k k → Path ℕ (suc k) (suc k)) (n : ℕ) (Q : ℕ → Type 0)
-  → Q (elim ℕ {0} (λ b. Path ℕ b b) z s (elim ℕ {0} (λ _. ℕ) zero (λ j _. j) n) @ 0) → Q n
-claim = λ z s n Q h. h
+-- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+-- (docs/kernel/cubical.md, "The judgmental layer").
+-- `coe` runs along a line of types.
+-- Here `(𝕀 → A) → A`, a function whose domain is a line, stands in that place.
+-- Accepted with `Ext (i. A) []` instead: accept/cubical/CoeAtALineTwin.core.antt.
+bad : (A : Type 0) (f : (𝕀 → A) → A) → (𝕀 → A) → A
+bad = λ A f. coe 0 1 (z. (𝕀 → A) → A) f

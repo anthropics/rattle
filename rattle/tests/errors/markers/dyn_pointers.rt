@@ -1,16 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: neither the trait nor the type is from this crate
+ --> dyn_pointers.rt:8:1
+  |
+8 | impl<'a> Drop for &'a dyn Shape {
+  | ^
 
-//! The borrow checker takes a `&dyn` to have no drop, so this one could run after its borrow ends.
+error: a reference can't have an impl of `Clone`
+  --> dyn_pointers.rt:12:1
+   |
+12 | impl<'a> Clone for &'a dyn Shape {
+   | ^
 
-trait Shape {}
-
-impl<'a> Drop for &'a dyn Shape {
-    fn drop(&mut self) {}
-}
-
-impl<'a> Clone for &'a dyn Shape {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
+found 2 errors

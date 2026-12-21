@@ -1,52 +1,63 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What holds of the files of a build that specializes.
+-- Versions with their code, on the way to the link.
 
-from Prim.Native.Nat use ℕ
-from Rattle.beside.specs.Beside use IsCompiledBeside
-from Rattle.codegen.specs.Crate use Crate
-from Rattle.codegen.specs.Files use Piece
-from Rattle.codegen.specs.Internal.Code use Known
-from Rattle.codegen.specs.Internal.Index use Every, declarations_of
-from Rattle.codegen.specs.Internal.Parts use OwnsData
-from Rattle.codegen.specs.Internal.Pieces use IsPiece
-from Rattle.codegen.specs.Program use code_of
+from Rattle.codegen.specs.Internal.Definitions use Adds, HasEach
+from Rattle.codegen.specs.Internal.Index use Every
+from Rattle.layout.specs.Internal.Functions use IsRightIn
+from Rattle.layout.specs.Types.Layouts use Layouts
 from Rattle.object.specs.Object use Definition
-from Rattle.specialized.specs.Internal.Shares use HasShare, Share
-from Rattle.specialized.specs.Internal.Verdict use Fit
-from Rattle.specializing.specs.Internal.Files use Linked, Part
-from RattleBehavior.Budget use RuntimeConfig
-from RattleDenotation.Program use no_foreign_code
+from Rattle.specialized.specs.Internal.Shares use Declared, Version
+from Rattle.specializer.types use lender-Lender as Lender
+from Rattle.specializing.specs.Internal.Direct use IsDefined
+from Rattle.specializing.specs.Internal.Lending use SuitsLender, SuitsList
+from Rattle.specializing.specs.Types.DirectSettled use Settled
+from Rattle.specializing.types use direct-Placed as Placed, worker-Made as Made
 from RattleLanguage.Limits use CompilationConfig
-from RattleMirOptimizer.Foreign use Foreign
-from std.Bool use Bool
-from std.List use List, [], map, ◌∷◌
+from RattleLanguage.Options use is_some
+from RattleLanguage.Types use Declarations
+from RattleLemmas.Lists use flat_map
+from RattleLemmas.Options use IfSome
+from RattleTables.Table use IsIn
+from std.List use List, []
 from std.Path use ◌≡◌
 
-pub record AreCodeOf (shares : List Share) (pieces : List Piece) (direct : List Definition)
-    : Type 1 where
-  pub are_pieces : Every IsPiece pieces
-  pub has_shares : Every (HasShare direct) shares
+abbrev pub version_in : Settled → Version
+version_in it = it.version
 
-pub record IsPart (it : Part) : Type 1 where
-  pub is_code : AreCodeOf [ it.share ] it.pieces it.code
+pub record IsSettled (made : Made) (it : Settled) : Type 0 where
+  pub shown : it.version.shown ≡ made.shown
+  pub description : it.version.description ≡ made.description
+  pub origin : it.version.origin ≡ made.origin
+  pub code : it.code ≡ made.code
+  pub is_direct : it.version.is_direct ≡ is_some made.code
 
-pub record AreJoined (parts : List Part) (shares : List Share) (pieces : List Piece)
-    (direct : List Definition) : Type 1 where
-  pub is_code : Every IsPart parts → AreCodeOf shares pieces direct
+abbrev pub AreSettled : List Made → List Settled → Type 0
+AreSettled all = Every λ it. (made : Made) × IsIn made all × IsSettled made it
 
-abbrev pub HasLimits : CompilationConfig → Share → Type 0
-HasLimits limits it = it.limits ≡ limits
+abbrev pub AreRight : Lender → Layouts → Type 0
+AreRight lender layouts =
+    (known : Declarations) → SuitsLender lender known → IsRightIn layouts known
 
--- The bytes are an executable of every program that the parts fit.
-pub record IsLinkedBeside (foreign : Foreign) (config : RuntimeConfig) (it : Linked) : Type 1 where
-  pub for_any : (crates : List Crate) (known : Known) (keeps is_whole : ℕ → Bool)
-      → Fit it.code.limits crates it.code.main it.shares it.code.origins known keeps is_whole
-      → OwnsData (declarations_of crates) it.code.locals it.code.holders
-      → IsCompiledBeside foreign it.code.limits config
-          (map code_of crates)
-          it.code.main it.code.bytes
+mod _ (Suits : Declarations → Type 0) where
+  pub record IsPlaced (it : Settled) (whole : List Definition) : Type 0 where
+    pub if_direct : IfSome it.code λ code.
+        let shown = it.version.shown in
+        IsDefined Suits shown.id shown.item code it.version.has_thunk whole
 
-abbrev pub IsLinked : RuntimeConfig → Linked → Type 1
-IsLinked = IsLinkedBeside no_foreign_code
+  pub record ArePlaced (all : List Settled) (definitions : List Definition) : Type 0 where
+    pub adds : Adds [] definitions (HasEach IsPlaced all)
+
+abbrev pub HasPlaced : CompilationConfig → List Settled → Placed → Type 0
+HasPlaced limits all it = ArePlaced (SuitsList limits it.declarations) all it.code
+
+abbrev pub code_in : List Placed → List Definition
+code_in = flat_map λ (it : Placed). it.code
+
+abbrev pub declarations_in : List Placed → Declared
+declarations_in = flat_map λ (it : Placed). it.declarations
+
+pub record IsJoinOf (all : List Placed) (it : Placed) : Type 0 where
+  pub code : it.code ≡ code_in all
+  pub declarations : it.declarations ≡ declarations_in all

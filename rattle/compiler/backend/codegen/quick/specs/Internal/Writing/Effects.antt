@@ -1,345 +1,505 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the emitter's parts do to a core.
+-- What the emitter knows, and what it has chosen so far.
 
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Written use Adds
-from Rattle.flat.types use emit-Place as Place, encode-Encoder as Encoder, encode-Rm as Rm
-from Rattle.flat_ir.specs.Meaning use
-    State, address, computed, extended, has_class, number, test, value
-from Rattle.flat_ir.specs.Operators use widened
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.flat.specs.Internal.Writing.Effects
+from Rattle.flat.specs.Internal.Writing.Effects use CanMove, Suits, Writes, place_of
+from Rattle.flat.specs.Placed use IsPlaced, is_framed, layout
+from Rattle.flat.specs.Swept use life_at, swept
+from Rattle.flat.specs.Types.EmitEmitter use Emitter
+from Rattle.flat.specs.Types.SweepSweeper use Sweeper
+from Rattle.flat.specs.View use program_of
+from Rattle.flat.specs.Written use Adds, IsClear, Wrote, is_used
+from Rattle.flat.types use
+    allocate-Allocator as Allocator, builder-Builder as Builder, emit-Place as Place,
+    emit-Walk as Walk, encode-Encoder as Encoder, encode-Point as Point
+from Rattle.flat_ir.specs.Meaning use State
 from Rattle.flat_ir.specs.Program use
-    Placement, Program, gives_value, has_right_sides, has_true_class, is_valid, nothing, op_at,
-    symbol_at
-from Rattle.flat_ir.specs.Words use Word, low_part, plain, unknown
+    AreBetween, Binds, IsShaped, Program, is_jump_to, is_loop, is_silent, key_of, op_at, third
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_machine.specs.Allocated use may_hold, overwrites_rdx
-from Rattle.flat_machine.specs.Internal.Selected use condition_of, is_straight, run
+from Rattle.flat_machine.specs.Allocated use IsJustAfter
+from Rattle.flat_machine.specs.Internal.Selected use
+    EndsWith, IsChosen, IsMarked, IsTable, Owns, Runs, is_straight, joined, labels_below, mark,
+    prologue, run
 use Rattle.flat_machine.specs.Internal.Shows
-from Rattle.flat_machine.specs.Internal.Shows use Spells, SpellsAbove, register_word, word_in
-from Rattle.flat_machine.specs.Lines use Line
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.x64.specs.Flags use holds
+from Rattle.flat_machine.specs.Internal.Shows use
+    Keeps, Sees, Setup, Shows, Waiting, in_slot, incoming_place, register_word, settled, word_in
+from Rattle.flat_machine.specs.Lines use Line, entry, here
+from Rattle.flat_machine.specs.Live use Item, goes_on, is_last, returns_here, value
+from Rattle.wide_run.specs.Run use Mem
 from Rattle.x64.specs.State use Core
-from RattleLanguage.Options use all
-from RattleLemmas.Memory use Permission, allowed, can_read, can_write, load_bytes, store_bytes
-from RattleLemmas.Processor use IsWellFormed
+from RattleLanguage.Options use all, only_if
 from RattleTables.Table use IsIn
-from native.Bool use eqb, leb
-from std.Bool use Bool, cond, false, not, true
+from native.Bool use eqb
+from native.List use get_elem?, length, take
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
-from std.Option use some
+from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-pub record Writes (old new : Encoder) (Do : List Line → Type 0) : Type 1 where
-  pub lines : List Line
-  pub adds : Adds old new lines
-  pub are_straight : all is_straight lines ≡ true
-  pub does : Do lines
+-- `ANY` stands for none.
+abbrev pub factors_of : (left right : ℕ) → Option (ℕ × ℕ)
+factors_of left right = cond (eqb left 0) none (some (left, right))
 
-abbrev pub Symbols : Type 0
-Symbols = Symbol → ℕ
+abbrev pub holding : (left right : ℕ) → Waiting
+holding left right = record settled { factors = factors_of left right }
 
-pub record Reaches (place : Symbols) (lines : List Line) (core : Core) (Then : Core → Type 0)
+abbrev pub holding_if : (is_held : Bool) (index : ℕ) → Waiting
+holding_if is_held index = holding (cond is_held index 0) 0xffffffff
+
+abbrev pub walking : (is_reached : Bool) (call : ℕ) → Walk
+walking is_reached call = record { is_reached = is_reached; call = call; left = 0; right = 0 }
+
+abbrev pub IsLowHalf : Op → (left right : ℕ) → Type 0
+IsLowHalf op left right =
+    ¬ (left ≡ 0)
+    × ((op.kind ≡ Kind.Multiply) × (op.width ≡ 8))
+    × ((op.a ≡ left) × (op.b ≡ right) ⊎ (op.a ≡ right) × (op.b ≡ left))
+    × ¬ (right ≡ 0xffffffff)
+
+pub record Given (b : Builder) (s : Sweeper) (a : Allocator) : Type 0 where
+  pub is_shaped : IsShaped (swept b s)
+  pub is_placed : IsPlaced b s a
+
+abbrev pub setup_of : {b : Builder} {s : Sweeper} {a : Allocator} → Given b s a → Setup
+setup_of {b} {s} {a} given = record {
+  program = swept b s;
+  homes = given.is_placed.homes;
+  layout = layout b s a;
+  placement = given.is_placed.placement;
+  is_shaped = given.is_shaped;
+  is_allocated = given.is_placed.is_allocated;
+}
+
+abbrev pub IsGiven : Emitter → Type 0
+IsGiven e = Given e.b.now e.s.now e.a.now
+
+pub record IsSized (e : Emitter) : Type 0 where
+  pub count : e.count ≡ length e.b.now.ops
+  pub size : e.frame.size ≡ (layout e.b.now e.s.now e.a.now).size
+  pub checks_late :
+      is_framed e.b.now e.s.now e.a.now ≡ true
+      → e.frame.checks_late ≡ (layout e.b.now e.s.now e.a.now).checks_late
+
+-- The number of the first label that the program doesn't have, if it is needed.
+abbrev pub IsFirstMark : Emitter → (first : ℕ) → Type 0
+IsFirstMark e first =
+    (given : IsGiven e)
+    → let it = setup_of given in
+      (it.layout.may_turn ≡ true) × (first ≡ labels_below it (length it.program.ops))
+      ⊎ (it.layout.may_turn ≡ false) × (0xffffffff ≤ first)
+
+pub record SameTables (old new : Emitter) : Type 0 where
+  pub tables : (new.b.now ≡ old.b.now) × (new.s.now ≡ old.s.now) × (new.a.now ≡ old.a.now)
+  pub sizes : (new.count ≡ old.count) × (new.frame ≡ old.frame)
+
+abbrev pub SameButCode : (old new : Emitter) → Type 0
+SameButCode old new = SameTables old new × (new.oldest ≡ old.oldest)
+
+-- The builder has what the emitter looks up for this operation.
+pub record IsGivenIn (program : Program) (b : Builder) (op : Op) (first second : Place)
     : Type 0 where
-  pub new : Core
-  pub ran : run place lines core ≡ some new
-  pub holds : Then new
+  pub is_given : Effects.IsGiven program op first second
+  pub symbols : program.symbols ≡ b.symbols
+  pub classes :
+      ((op_at program op.a).class ≡ (op_at (program_of b) op.a).class)
+      × ((op_at program op.b).class ≡ (op_at (program_of b) op.b).class)
+  pub byte_meets_constant :
+      (op.kind ≡ Kind.Compare) ⊎ (op.kind ≡ Kind.Branch)
+      → op.width ≡ 1
+      → (op_at program op.b).kind ≡ Kind.Constant
 
-abbrev pub Runs :
-    (If : Symbols → Core → Type 0) (Then : Symbols → (old new : Core) → Type 0) → List Line → Type 0
-Runs If Then lines =
-    (place : Symbols) (core : Core)
-    → ((symbol : Symbol) → place symbol < 2 ^ 47)
-    → IsWellFormed core
-    → If place core
-    → Reaches place lines core (Then place core)
+-- ## Homes
 
--- ## What stays
+abbrev pub home_of : Builder → Sweeper → (index : ℕ) → ℕ × ℕ
+home_of b s index =
+    let shared = (life_at b s index).shared in
+    let life = life_at b s (cond (eqb shared 0) index shared) in (life.register, life.slot)
 
-pub record KeepsBut (changed : List ℕ) (old new : Core) : Type 0 where
-  pub fits : IsWellFormed new
-  pub rights : new.perm ≡ old.perm
-  pub registers : (register : ℕ)
-      → register < 32
-      → ¬ IsIn register changed
-      → register_word new register ≡ register_word old register
-  pub vectors : (register : ℕ)
-      → (16 ≤ register) × (register < 32)
-      → ¬ IsIn register changed
-      → new.vec (register - 16) ≡ old.vec (register - 16)
+mod _ (it : Setup) where
+  abbrev pub IsHomeOf : Item → ℕ × ℕ → Type 0
+  IsHomeOf item home =
+      (it.homes.register (it.homes.life item) ≡ only_if (not (eqb home.0 255)) home.0)
+      × (it.homes.slot (it.homes.life item) ≡ only_if (not (eqb home.1 0xffffffff)) home.1)
 
-abbrev pub Spares : (changed : List ℕ) (old new : Core) → Type 0
-Spares changed old new = KeepsBut changed old new × (new.mem ≡ old.mem)
+  abbrev pub IsReadAt : (position index : ℕ) → Type 0
+  IsReadAt position index =
+      let op = op_at it.program position in
+      (0 < position) × ((op.a ≡ index) ⊎ (op.b ≡ index) ⊎ (third op ≡ index))
 
--- The word is put in a register and a slot of `size` bytes, each of which may be missing.
-pub record Puts (size : ℕ) (home : ℕ × ℕ) (word : ℕ) (changed : List ℕ) (old new : Core)
-    : Type 0 where
-  pub keeps : KeepsBut (home.0 ∷ changed) old new
-  pub bytes : (address : ℕ)
-      → (new.mem address ≡ old.mem address)
-        ⊎ ¬ (home.1 ≡ 0xffffffff)
-          × (old.gpr 4 + home.1 ≤ address)
-          × (address < old.gpr 4 + home.1 + size)
-  pub in_register : ¬ (home.0 ≡ 255) → register_word new home.0 ≡ word
-  pub in_slot : ¬ (home.1 ≡ 0xffffffff) → load_bytes new.mem 8 (old.gpr 4 + home.1) ≡ word
-
--- No value lives in these.
-abbrev pub scratch : List ℕ
-scratch = [ 0, 11, 30, 31 ]
-
--- ## Places
-
-abbrev pub place_of : Place → Shows.Place
-place_of (Place.Register register) = Shows.in_register register
-place_of (Place.Slot offset) = Shows.in_slot offset
-place_of (Place.Constant word) = Shows.constant word
-place_of (Place.Frame offset) = Shows.in_frame (widened offset)
-
-abbrev pub word_at : Core → Place → ℕ
-word_at core place = word_in core (place_of place)
-
-abbrev pub May : (can : Permission → Bool) → Core → (size at : ℕ) → Type 0
-May can core size at = (at + size < 2 ^ 63) × (allowed can core.perm size at ≡ true)
-
-abbrev pub CanRead : Core → Place → Type 0
-CanRead core (Place.Slot offset) = (offset < 2 ^ 31) × May can_read core 8 (core.gpr 4 + offset)
-CanRead _ _ = Unit
-
--- All sixteen bytes of a float's place.
-abbrev pub whole_at : Core → Place → ℕ
-whole_at core (Place.Register own) = core.vec (own - 16)
-whole_at core (Place.Slot offset) = load_bytes core.mem 16 (core.gpr 4 + offset)
-whole_at _ _ = 0
-
-abbrev pub CanReadWhole : Core → Place → Type 0
-CanReadWhole core (Place.Slot offset) =
-    (offset < 2 ^ 31) × May can_read core 16 (core.gpr 4 + offset)
-CanReadWhole _ _ = Unit
-
--- Words and floats don't change sides.
-abbrev pub CanMove : (to : ℕ) → Place → Type 0
-CanMove to (Place.Register from) = (to < 32) × (from < 32) × (leb 16 to ≡ leb 16 from)
-CanMove to _ = to < 32
-
--- Only `ANY` is a constant that goes to an `xmm` register, and it takes no code.
-abbrev pub IsMoved : (to : ℕ) → Place → Type 0
-IsMoved to (Place.Constant _) = to < 16
-IsMoved to (Place.Frame _) = to < 16
-IsMoved _ _ = Unit
-
-abbrev pub Fetches : (to : ℕ) (from : Place) → List Line → Type 0
-Fetches to from =
-    Runs (λ _ core. CanRead core from)
-      λ _ old new.
-        Spares [ to ] old new × (IsMoved to from → register_word new to ≡ word_at old from)
-
-abbrev pub operand_for : Place → Rm
-operand_for (Place.Slot offset) = record { base = 4; index = 4; scale = 0; offset = offset }
-operand_for (Place.Register it) = record { base = it % 16; index = 4; scale = 4; offset = 0 }
-operand_for _ = record { base = 0; index = 4; scale = 4; offset = 0 }
-
-abbrev pub AreApart : List (ℕ × Place) → Type 0
-AreApart [] = Unit
-AreApart (first ∷ rest) = ¬ IsIn first.0 (map (λ (it : ℕ × Place). it.0) rest) × AreApart rest
-
-pub record CanBeMade (moves : List (ℕ × Place)) : Type 0 where
-  pub are_apart : AreApart moves
-  pub each : (to : ℕ) (from : Place)
-      → IsIn (to, from) moves
-      → CanMove to from × ¬ IsIn to [ 4, 31 ] × ¬ (from ≡ Place.Register 31)
-
-abbrev pub MakesAll : List (ℕ × Place) → List Line → Type 0
-MakesAll moves =
-    Runs (λ _ core. (to : ℕ) (from : Place) → IsIn (to, from) moves → CanRead core from)
-      λ _ old new.
-        Spares (31 ∷ map (λ (it : ℕ × Place). it.0) moves) old new
-        × ((to : ℕ) (from : Place)
-            → IsIn (to, from) moves
-            → IsMoved to from
-            → register_word new to ≡ word_at old from)
-
-abbrev pub CanKeep : (home : ℕ × ℕ) (result : ℕ) → Type 0
-CanKeep home result =
-    (result < 32) × ((home.0 ≡ 255) ⊎ CanMove home.0 (Place.Register result) × ¬ (home.0 ≡ 4))
-
-abbrev pub LeavesLowHalf : (left right : Place) → List Line → Type 0
-LeavesLowHalf left right =
-    Runs (λ _ core. CanRead core left × CanRead core right)
-      λ _ old new. new.gpr 0 ≡ word_at old left % 2 ^ 64 * (word_at old right % 2 ^ 64) % 2 ^ 64
-
--- The bytes of the slot that a register is stored to.
-abbrev pub room_for : (result : ℕ) → ℕ
-room_for result = cond (leb 16 result) 16 8
-
-abbrev pub PutsAway : (home : ℕ × ℕ) (result : ℕ) → List Line → Type 0
-PutsAway home result =
-    Runs
-      (λ _ core.
-        ¬ (home.1 ≡ 0xffffffff)
-        → (home.1 < 2 ^ 31) × May can_write core (room_for result) (core.gpr 4 + home.1))
-      λ _ old. Puts (room_for result) home (register_word old result) [] old
-
--- ## Operations
-
--- From its first two operands alone.
-abbrev pub is_calculated : Kind → Bool
-is_calculated Kind.Incoming = false
-is_calculated Kind.Get = false
-is_calculated Kind.Load = false
-is_calculated Kind.Select = false
-is_calculated Kind.FloatMulAdd = false
-is_calculated Kind.DivideLong = false
-is_calculated Kind.Carry = false
-is_calculated Kind.Atomic = false
-is_calculated Kind.Lanes = false
-is_calculated Kind.LanesBy = false
-is_calculated Kind.Broadcast = false
-is_calculated Kind.SetLane = false
-is_calculated kind = gives_value kind
-
-mod _ (program : Program) where
-  abbrev pub Suits : (index : ℕ) → Place → Type 0
-  Suits index place =
-      let op = op_at program index in
-      elim place [
-        | Place.Register it ↦ (gives_value op.kind ≡ true) × (may_hold (eqb op.class 16) it ≡ true)
-        | Place.Slot _ ↦ gives_value op.kind ≡ true
-        | Place.Constant word ↦
-            (op.kind ≡ Kind.Constant)
-            × (word ≡ op.c + 2 ^ 32 * op.d)
-            × (word < 2 ^ 64)
-            × (op.class ≤ 8)
-        | Place.Frame offset ↦ (op.kind ≡ Kind.Frame) × (offset < 2 ^ 31) × (op.class ≡ 8)
+  abbrev pub IsPlaceOf : (index : ℕ) → Place → Type 0
+  IsPlaceOf index place =
+      let life = it.homes.life (value index) in
+      let op = op_at it.program index in
+      Suits it.program index place × elim place [
+        | Place.Register own ↦ it.homes.register life ≡ some own
+        | Place.Slot offset ↦ (it.homes.register life ≡ none) × (it.homes.slot life ≡ some offset)
+        | Place.Constant _ ↦ Unit
+        | Place.Frame offset ↦ offset ≡ (it.layout.first + it.placement.offset op.c + op.d) % 2 ^ 32
       ]
 
-  -- An operation of a shaped program, with the places of its first two operands.
-  pub record IsGiven (op : Op) (first second : Place) : Type 0 where
-    pub is_valid : is_valid op ≡ true
-    pub has_true_class : has_true_class program op ≡ true
-    pub has_right_sides : has_right_sides program op ≡ true
-    pub any_is_zero : op_at program 0 ≡ record nothing { kind = Kind.Constant; class = 0 }
-    pub has_first : Suits op.a first
-    pub has_second : Suits op.b second
+  -- ## Moves that wait
 
-  -- The result's home, or the scratch register of its kind.
-  abbrev pub IsTarget : Op → (to : ℕ) → Type 0
-  IsTarget op to = (may_hold (eqb op.class 16) to ≡ true) ⊎ (to ≡ cond (eqb op.class 16) 31 0)
+  abbrev pub placed : List (ℕ × Place) → List (ℕ × Shows.Place)
+  placed = map λ (move : ℕ × Place). (move.0, place_of move.1)
 
-  mod _ (placement : Placement) (now : State) (core : Core) where
-    pub record Has (index : ℕ) (place : Place) : Type 0 where
-      pub can_read : CanRead core place
-      pub spells : (word : Word)
-          → value program placement now index ≡ some word
-          → Spells (word_at core place) word
-            × (word_at core place < 256 ^ (op_at program index).class)
-      pub above :
-          (op_at program index).class ≡ 16
-          → CanReadWhole core place
-            × ((word : Word)
-                → value program placement now index ≡ some word
-                → SpellsAbove (whole_at core place) word)
+  -- `call` is zero once the words that came in are at home, and `NONE` at the start.
+  abbrev pub waiting_of : (call : ℕ) → List (ℕ × Place) → Waiting
+  waiting_of call moves = record settled {
+    arrivals = cond (eqb call 0) [] (placed moves);
+    departures = cond (eqb call 0) (placed moves) [];
+    call = cond (eqb call 0) none (only_if (not (eqb call 0xffffffff)) call);
+  }
 
-  mod _ (op : Op) (first second : Place) where
-    -- From every state that the core shows.
-    abbrev pub From :
-        (If : Placement → State → Symbols → Core → Type 0)
-        (Then : Placement → State → (old new : Core) → Type 0)
-        → List Line
-        → Type 0
-    From If Then lines =
-        (placement : Placement) (now : State)
-        → Runs
-            (λ place core.
-              Has placement now core op.a first
-              × Has placement now core op.b second
-              × If placement now place core)
-            (λ _. Then placement now) lines
+  abbrev pub waiting_at : Walk → List (ℕ × Place) → Waiting
+  waiting_at walk moves = record (waiting_of walk.call moves) {
+    factors = factors_of walk.left walk.right;
+  }
 
-    pub record Yields (to result : ℕ) (word : Word) (old new : Core) : Type 0 where
-      pub spares : Spares (to ∷ scratch ++ cond (overwrites_rdx op) [ 2 ] []) old new
-      pub spells : Spells (register_word new result) word
-      pub fits : register_word new result < 256 ^ op.class
+  abbrev pub start_of : (call : ℕ) → ℕ
+  start_of call = cond (eqb call 0xffffffff) 0 call
 
-    abbrev pub Computes : (to result : ℕ) → List Line → Type 0
-    Computes to result lines =
-        (result < 32)
-        × (leb 16 result ≡ leb 16 to)
-        × ((symbol : ℕ → ℕ) (word : Word)
-            → From
-                (λ placement now place core.
-                  ((index : ℕ) → symbol (suc index) ≡ place (symbol_at program index))
-                  × (core.gpr 14 ≡ now.thread_pointer)
-                  × (computed program placement now symbol op ≡ some word)
-                  × (has_class program placement now op word ≡ true))
-                (λ _ _. Yields to result word) lines)
+  -- Where the next reloads may be for.
+  abbrev pub since : (call position : ℕ) → ℕ
+  since call position = cond (eqb call 0) position (start_of call)
 
-    abbrev pub ComputesWith : (third : Place) (to result : ℕ) → List Line → Type 0
-    ComputesWith third to result lines =
-        (result < 32)
-        × (leb 16 result ≡ leb 16 to)
-        × ((symbol : ℕ → ℕ) (word : Word)
-            → From
-                (λ placement now _ core.
-                  Has placement now core op.c third
-                  × (computed program placement now symbol op ≡ some word))
-                (λ _ _. Yields to result word) lines)
+  -- The moves are those of different operations just before this position, latest last.
+  pub data AreArrivals (call : ℕ) : (position : ℕ) → List (ℕ × Place) → Type 0 where
+    none_came : {position : ℕ} → AreArrivals call position []
+    one_came : {position index : ℕ} {moves : List (ℕ × Place)} (to : ℕ) (from : Place)
+        → AreArrivals call index moves
+        → (call < index) × (index < position) × ((op_at it.program index).kind ≡ Kind.Incoming)
+        → it.homes.register (it.homes.life (value index)) ≡ some to
+        → (place_of from ≡ incoming_place it (key_of (op_at it.program index))) × CanMove to from
+        → AreArrivals call position (moves ++ [ (to, from) ])
 
-    abbrev pub Compares : List Line → Type 0
-    Compares lines =
-        (answer : Bool)
-        → From (λ placement now _ _. test program placement now op ≡ some answer)
-            (λ _ _ old new.
-              Spares scratch old new × (holds (condition_of op.x) new.flags ≡ some answer))
+  pub data AreDepartures : (position : ℕ) → List (ℕ × Place) → Type 0 where
+    none_goes : {position : ℕ} → AreDepartures position []
+    one_goes : {position index : ℕ} {moves : List (ℕ × Place)} (from : Place)
+        → AreDepartures index moves
+        → (index < position)
+          × ((op_at it.program index).kind ≡ Kind.Outgoing)
+          × AreBetween it.program Kind.Outgoing index position
+        → ((op_at it.program index).x < 32)
+          × ¬ ((op_at it.program index).a ≡ 0)
+          × IsPlaceOf (op_at it.program index).a from
+        → AreDepartures position (moves ++ [ ((op_at it.program index).x, from) ])
+
+  abbrev pub AreDue : (call position : ℕ) → List (ℕ × Place) → Type 0
+  AreDue call position moves =
+      ((call ≡ 0) × AreDepartures position moves)
+      ⊎ (¬ (call ≡ 0)
+          × IsJustAfter it.program it.homes (start_of call) position
+          × ((call ≡ 0xffffffff) ⊎ (returns_here (op_at it.program call) ≡ true))
+          × AreArrivals (start_of call) position moves)
+
+  -- What is loaded after this call, and has no slot, is where it is loaded from.
+  abbrev pub HasSaved : (call : ℕ) → Core → Type 0
+  HasSaved call core =
+      (returns_here (op_at it.program call) ≡ true) × (is_last it.program call ≡ false)
+      → (life register offset : ℕ)
+      → (it.homes.is_reloaded call life ≡ true) × (it.homes.slot life ≡ none)
+      → (it.homes.register life ≡ some register) × (it.homes.source life ≡ some offset)
+      → word_in core (in_slot offset) ≡ register_word core register
+
+  abbrev pub Prepares : (call : ℕ) → List (ℕ × Place) → List Line → Type 0
+  Prepares call moves lines =
+      (place : Effects.Symbols) (now : State) (memory : Mem) (core : Core)
+      → now.position ≡ call
+      → Shows it (waiting_of 0 moves) core now
+      → Sees it place core memory
+      → (new : Core) × (run place lines core ≡ some new)
+        × Shows it (waiting_of 0 moves) new now
+        × Keeps it core new memory memory
+        × HasSaved call new
+
+-- The reloaded lives before `oldest` ended before any call from here on.
+abbrev pub HaveEnded : Emitter → (position : ℕ) → Type 0
+HaveEnded e position =
+    (life : ℕ × ℕ)
+    → IsIn life (take e.oldest e.a.now.reloaded)
+    → (life_at e.b.now e.s.now life.0).end ≤ position
+
+-- ## Lines
+
+-- A label at the last byte would look unused.
+abbrev pub IsShort : Encoder → Type 0
+IsShort out = length out.bytes < 0xffffffff
+
+pub record Extends (old new : Encoder) (lines : List Line) : Type 1 where
+  pub grows : length old.bytes ≤ length new.bytes
+  pub still_used : (label : ℕ) → IsShort new → is_used old label ≡ true → is_used new label ≡ true
+  pub entered : (label : ℕ) → IsShort new → IsIn (entry label) lines → is_used new label ≡ true
+  pub labels : (label : ℕ)
+      → IsShort new
+      → ¬ IsIn (here label) lines
+      → is_used old label ≡ true
+      → get_elem? new.labels label ≡ get_elem? old.labels label
+  pub wrote : (labels : List Point) (before : List Line)
+      → ((label : ℕ)
+          → IsIn (here label) lines
+          → get_elem? labels label ≡ get_elem? new.labels label)
+      → Wrote labels before old.bytes old.jumps old.references
+      → Wrote labels (before ++ lines) new.bytes new.jumps new.references
+
+mod _ (it : Setup) (position : ℕ) where
+  -- An operation that binds no label has been written.
+  pub record Chose (before : Waiting) (old new : Encoder) (after : Waiting) : Type 1 where
+    pub lines : List Line
+    pub extends : Extends old new lines
+    pub binds_none : (label : ℕ) → ¬ IsIn (here label) lines
+    pub is_chosen : IsChosen it position (op_at it.program position) before lines after
+    pub uses :
+        (label : ℕ) → is_jump_to label (op_at it.program position) ≡ true → is_used new label ≡ true
+
+  -- The tests from here on have been written as a table.
+  pub record Tabled (old new : Encoder) : Type 1 where
+    pub lines : List Line
+    pub extends : Extends old new lines
+    pub binds_none : (label : ℕ) → ¬ IsIn (here label) lines
+    pub is_chosen : IsChosen it position (op_at it.program position) settled lines settled
+    pub has_entry : IsIn (entry (op_at it.program position).c) lines
+
+  -- The words that came in get home, and what the call overwrote is loaded again.
+  abbrev pub CatchesUp : (before : Waiting) → List Line → Type 0
+  CatchesUp before lines =
+      Runs it position false before lines
+        (λ now memory old new.
+          Shows it settled new (record now { incoming = λ _. none })
+          × Keeps it old new memory memory)
+        λ _ _. Unit
+
+  -- One turn of `run`'s loop.
+  pub record Turned (old new : Emitter) (before after : Walk) : Type 1 where
+    pub lines : List Line
+    pub extends : Extends old.out.old new.out.old lines
+    pub binds_own : (label : ℕ)
+        → IsIn (here label) lines
+        → Owns it position label × (IsShort new.out.old → is_used new.out.old label ≡ true)
+    pub marks :
+        before.is_reached ≡ true
+        → IsMarked it position
+        → EndsWith it lines [ here (mark it position) ] (λ _. Unit)
+          × (after.is_reached ≡ true)
+          × (waiting_at it after new.moves.old ≡ settled)
+    pub binds : (label : ℕ)
+        → Binds it.program position label
+        → EndsWith it lines [ here label ] (λ _. Unit)
+          × (IsShort new.out.old → is_used new.out.old label ≡ true)
+          × (waiting_at it after new.moves.old ≡ settled)
+          × ((is_loop label (op_at it.program position) ≡ true) ⊎ (is_used old.out.old label ≡ true)
+              → after.is_reached ≡ true)
+    pub falls :
+        before.is_reached ≡ true
+        → goes_on (op_at it.program position) ≡ true
+        → ¬ IsTable (op_at it.program position) lines
+        → after.is_reached ≡ true
+    pub is_chosen :
+        before.is_reached ≡ true
+        → IsChosen it position
+            (op_at it.program position)
+            (waiting_at it before old.moves.old)
             lines
+            (waiting_at it after new.moves.old)
+    pub uses : (label : ℕ)
+        → before.is_reached ≡ true
+        → is_jump_to label (op_at it.program position) ≡ true
+        → IsShort new.out.old
+        → is_used new.out.old label ≡ true
 
-    abbrev pub loaded : Placement → State → (bits : ℕ) → Word
-    loaded placement now bits =
-        cond (eqb op.class 16) (low_part op.width (plain bits) unknown)
-          (extended program placement now op (not (eqb op.c 0)) (plain bits))
+  pub record IsReady (e : Emitter) (walk : Walk) : Type 0 where
+    pub are_due : AreDue it walk.call position e.moves.old
+    pub have_ended : HaveEnded e (since it walk.call position)
+    pub is_fresh : (from : ℕ)
+        → (from < position) × AreBetween it.program Kind.Incoming from position
+        → (from ≡ 0) ⊎ ((op_at it.program from).kind ≡ Kind.Call)
+        → walk.is_reached ≡ true
+        → ¬ (walk.call ≡ 0)
+    pub is_idle : walk.is_reached ≡ false → (walk.call ≡ 0) × (e.moves.old ≡ [])
+    pub holds_alone :
+        ¬ (walk.left ≡ 0) → (walk.call ≡ 0) × (e.moves.old ≡ []) × (walk.is_reached ≡ true)
 
-    abbrev pub Loads : (to : ℕ) → List Line → Type 0
-    Loads to lines =
-        (at : ℕ)
-        → From
-            (λ placement now _ core.
-              (address program placement now op ≡ some at)
-              × May can_read core op.width at
-              × (has_class program placement now op
-                    (loaded placement now (load_bytes core.mem op.width at))
-                  ≡ true))
-            (λ placement now old.
-              Yields to to (loaded placement now (load_bytes old.mem op.width at)) old)
-            lines
+-- ## Contracts
 
-    abbrev pub Stores : (word : Place) → List Line → Type 0
-    Stores word lines =
-        (at : ℕ)
-        → From
-            (λ placement now _ core.
-              (address program placement now op ≡ some at)
-              × May can_write core op.width at
-              × CanRead core word)
-            (λ _ _ old new.
-              KeepsBut scratch old new
-              × ((byte : ℕ)
-                  → new.mem byte
-                    ≡ store_bytes old.mem op.width at (word_at old word % 256 ^ op.width) byte))
-            lines
+pub record IsNext (old : Emitter) (given : IsGiven old) (position : ℕ) (op : Op) (call : ℕ)
+    : Type 0 where
+  pub is_sized : IsSized old
+  pub is_at : (0 < position) × (get_elem? old.b.now.ops position ≡ some op)
+  pub has_code : is_silent (op_at (setup_of given).program position) ≡ false
+  pub are_due : AreDue (setup_of given) call position old.moves.old
+  pub have_ended : HaveEnded old (since (setup_of given) call position)
+  pub has_caught_up :
+      (call ≡ 0) × ¬ (op.kind ≡ Kind.Incoming) ⊎ ¬ (call ≡ 0) × (op.kind ≡ Kind.Incoming)
 
-    abbrev pub Copies : List Line → Type 0
-    Copies lines =
-        (to from : ℕ)
-        → From
-            (λ placement now _ core.
-              (number program placement now 8 op.a ≡ some to)
-              × (number program placement now 8 op.b ≡ some from)
-              × (May can_write core op.d to × May can_read core op.d from)
-              × ((to ≡ from) ⊎ (to + op.d ≤ from) ⊎ (from + op.d ≤ to)))
-            (λ _ _ old new.
-              KeepsBut scratch old new
-              × ((byte : ℕ)
-                  → new.mem byte ≡ store_bytes old.mem op.d to (load_bytes old.mem op.d from) byte))
-            lines
+abbrev pub IsSlotOf : Emitter → (index slot : ℕ) → Type 0
+IsSlotOf e index slot =
+    (given : IsGiven e) (position : ℕ)
+    → IsReadAt (setup_of given) position index
+    → IsPlaceOf (setup_of given) index (Place.Slot slot)
+
+mod _ (old new : Emitter) where
+  pub record Did (it : Setup) (position call : ℕ) : Type 1 where
+    pub chose :
+        let next = cond (returns_here (op_at it.program position)) position call in
+        Chose it position
+          (waiting_of it call old.moves.old)
+          old.out.old new.out.old
+          (waiting_of it next new.moves.old)
+    pub are_due :
+        let next = cond (returns_here (op_at it.program position)) position call in
+        AreDue it next (suc position) new.moves.old
+    pub leaves_none :
+        goes_on (op_at it.program position) ≡ false
+        → ¬ ((op_at it.program position).kind ≡ Kind.Unreachable)
+        → new.moves.old ≡ []
+
+  abbrev pub Operates : (position : ℕ) → Op → Type 1
+  Operates position op =
+      (given : IsGiven old) (call : ℕ)
+      → IsNext old given position op call
+      → Did (setup_of given) position call
+
+  -- An operation that has no part in a call.
+  abbrev pub OperatesAlone : (position : ℕ) → Op → (before after : Waiting) → Type 1
+  OperatesAlone position op before after =
+      (new.moves.old ≡ old.moves.old)
+      × ((given : IsGiven old) (call : ℕ)
+          → IsNext old given position op call
+          → Chose (setup_of given) position before old.out.old new.out.old after)
+
+  abbrev pub SavesFor : Op → (call : ℕ) → Type 1
+  SavesFor op call =
+      (given : IsGiven old)
+      → let it = setup_of given in
+        (op_at it.program call ≡ op) × (call < 0xffffffff)
+        → AreDepartures it call old.moves.old × HaveEnded old call
+        → Writes old.out.old new.out.old (Prepares it call old.moves.old)
+
+  abbrev pub ComesBack : (call : ℕ) → Type 1
+  ComesBack call =
+      (given : IsGiven old) (position : ℕ)
+      → let it = setup_of given in
+        IsSized old × ¬ (call ≡ 0)
+        → AreDue it call position old.moves.old × HaveEnded old (start_of it call)
+        → Writes old.out.old new.out.old (CatchesUp it position (waiting_of it call old.moves.old))
+          × (new.moves.old ≡ [])
+          × HaveEnded new (start_of it call)
+
+  pub record CaughtUp (it : Setup) (position call left : ℕ) : Type 1 where
+    pub lines : List Line
+    pub adds : Adds old.out.old new.out.old lines
+    pub are_straight : all is_straight lines ≡ true
+    pub chosen : {rest : List Line} {after : Waiting}
+        → IsChosen it position
+            (op_at it.program position)
+            (waiting_of it left new.moves.old)
+            rest after
+        → IsChosen it position
+            (op_at it.program position)
+            (waiting_of it call old.moves.old)
+            (lines ++ rest)
+            after
+    pub are_due : AreDue it left position new.moves.old
+    pub have_ended : HaveEnded new (since it left position)
+    pub is_idle : call ≡ 0 → (new.moves.old ≡ old.moves.old) × (new.out.old ≡ old.out.old)
+
+  abbrev pub CatchesUpFor : Op → (call left : ℕ) → Type 1
+  CatchesUpFor op call left =
+      (given : IsGiven old) (position : ℕ)
+      → let it = setup_of given in
+        IsSized old
+        → (is_silent (op_at it.program position) ≡ false)
+          × ((op_at it.program position).kind ≡ op.kind)
+        → AreDue it call position old.moves.old × HaveEnded old (since it call position)
+        → CaughtUp it position call left
+
+  pub record Opens : Type 1 where
+    pub tables : (new.b.now ≡ old.b.now) × (new.s.now ≡ old.s.now) × (new.a.now ≡ old.a.now)
+    pub others :
+        (new.count ≡ old.count) × (new.oldest ≡ old.oldest) × (new.moves.old ≡ old.moves.old)
+    pub opens : (given : IsGiven old)
+        → old.frame.size ≡ 0
+        → Adds old.out.old new.out.old (prologue (setup_of given))
+          × (new.frame.size ≡ (setup_of given).layout.size)
+          × ((setup_of given).layout.is_framed ≡ true
+              → new.frame.checks_late ≡ (setup_of given).layout.checks_late)
+
+abbrev pub if_used : (used register : ℕ) → List ℕ
+if_used used register = cond (eqb (used / 2 ^ register % 2) 0) [] [ register ]
+
+-- ## The walk so far
+
+mod _ (it : Setup) (out : Encoder) (position : ℕ) (walk : Walk) (moves : List (ℕ × Place)) where
+  pub record Walked : Type 1 where
+    pub own : ℕ → List Line
+    pub waiting : ℕ → Waiting
+    pub is_reached : ℕ → Bool
+    pub starts : (is_reached 0 ≡ true) × (waiting 0 ≡ settled)
+    pub is_at :
+        (is_reached position ≡ walk.is_reached) × (waiting position ≡ waiting_at it walk moves)
+    pub wrote : (labels : List Point)
+        → ((earlier label : ℕ)
+            → earlier < position
+            → IsIn (here label) (own earlier)
+            → get_elem? labels label ≡ get_elem? out.labels label)
+        → Wrote labels (prologue it ++ joined it own position) out.bytes out.jumps out.references
+    pub falls : (earlier : ℕ)
+        → earlier < position
+        → is_reached earlier ≡ true
+        → goes_on (op_at it.program earlier) ≡ true
+        → ¬ IsTable (op_at it.program earlier) (own earlier)
+        → is_reached (suc earlier) ≡ true
+    pub is_chosen : (earlier : ℕ)
+        → earlier < position
+        → is_reached earlier ≡ true
+        → IsChosen it earlier
+            (op_at it.program earlier)
+            (waiting earlier)
+            (own earlier)
+            (waiting (suc earlier))
+    pub binds_own : (any_position label : ℕ)
+        → IsIn (here label) (own any_position)
+        → Owns it any_position label × (is_used out label ≡ true)
+    pub marks : (earlier : ℕ)
+        → earlier < position
+        → is_reached earlier ≡ true
+        → IsMarked it earlier
+        → EndsWith it (own earlier) [ here (mark it earlier) ] (λ _. Unit)
+          × (is_reached (suc earlier) ≡ true)
+          × (waiting (suc earlier) ≡ settled)
+    pub uses : (earlier label : ℕ)
+        → earlier < position
+        → is_reached earlier ≡ true
+        → is_jump_to label (op_at it.program earlier) ≡ true
+        → is_used out label ≡ true
+    pub entered : (earlier label : ℕ)
+        → earlier < position
+        → IsIn (entry label) (own earlier)
+        → is_used out label ≡ true
+    pub binds : (earlier label : ℕ)
+        → earlier < position
+        → Binds it.program earlier label
+        → EndsWith it (own earlier) [ here label ] (λ _. Unit)
+          × (is_used out label ≡ true)
+          × (waiting (suc earlier) ≡ settled)
+          × ((is_loop label (op_at it.program earlier) ≡ true)
+                ⊎ (from : ℕ) × (from < earlier)
+                  × ((is_reached from ≡ true) × (is_jump_to label (op_at it.program from) ≡ true)
+                      ⊎ IsIn (entry label) (own from))
+              → is_reached (suc earlier) ≡ true)
+
+abbrev pub IsFresh : Emitter → Type 0
+IsFresh e =
+    IsClear e.out.old × (e.count ≡ length e.b.now.ops) × ((e.frame.size ≡ 0) × (e.oldest ≡ 0))
+
+pub record IsUnderway (entry e : Emitter) (position : ℕ) (walk : Walk) : Type 1 where
+  pub tables : (e.b.now ≡ entry.b.now) × (e.s.now ≡ entry.s.now) × (e.a.now ≡ entry.a.now)
+  pub count : e.count ≡ entry.count
+  pub so_far : (given : IsGiven entry)
+      → IsFresh entry
+      → IsSized e
+        × IsReady (setup_of given) position e walk
+        × (IsShort e.out.old → Walked (setup_of given) e.out.old position walk e.moves.old)

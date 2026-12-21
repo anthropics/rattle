@@ -1,246 +1,278 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The channel's proof, for any waker.
-mod ChannelProof {𝓁} where
+-- A channel, a function over it that returns `impl Future`, and their client, in MIR.
+mod Code {𝓁} where
 from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
-from RattleContracts.Crate {𝓁} use
-    Crate, Implements, Proved, Sees, crate, declares, known_from, ◌and◌
-from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
-from RattleContracts.Witness {𝓁} use Covers, partial_covers
-from RattleContractsTests.Async.Library.Interface {𝓁} use U8, a_u8, async_exports
-from RattleContractsTests.Async.Library.Lemmas {𝓁} use has_pin, u8_room, unpack_fixed
-from RattleContractsTests.Async.Tasks.Code use wake_id
-from RattleContractsTests.Async.Tasks.Interface {𝓁} use
-    tasks_exports, wake_declared, waker_drop_declared, waker_from_declared
-from RattleContractsTests.Async.Woken.Channel {𝓁} use
-    Letter, channel_exports, exchange_contract, exchange_declared, fletter, message_of,
-    new_channel_contract, new_channel_declared, poll_into_contract, poll_into_declared,
-    send_contract, send_declared
-from RattleContractsTests.Async.Woken.Code {𝓁} use
-    drop_for_message_id, exchange_id, exchange_message, new_channel, new_channel_id, poll_into,
-    poll_into_id, send_by, send_id
-from RattleContractsTests.Threads.Sync.LockInterface {𝓁} use
-    Guard, NoInvariant, guard_get_declared, guarding, lock_declared, lock_exports,
-    mutex_new_declared, unlock_declared
-from RattleLanguage.Types use no_args, witness_of
-from RattleLanguage.Value use Value, aggregate, no_values, to_values
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean, own, place
-from RattleOwnership.Model use nil, number
-from RattleOwnership.Name {𝓁} use a_model, datum, fixed, nothing
-from RattleOwnership.Needs use Needs
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use pointer_of, unit_type
-from RattleSep.Places.Laws {𝓁} use points_room
-from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
-from RattleSep.Statements.Known use Known
-from RattleSep.Statements.Steps {𝓁} use assigning, returning, rewriting, switching
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.SepAssertion {𝓁} use add_emp, alone, first, itself, mono, same, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, give
-from RattleSpecs.Proofs.SepScript {𝓁} use cases, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Witness {𝓁} use any_caller
-from RattleTriples.Fold use partial_fold
-from RattleTypes.Builtin.Mutable {𝓁} use
-    follow_one, lend_mut, mut_back, mut_close, mut_drop, mut_open
-from RattleTypes.Builtin.Owned {𝓁} use place_in, scalar_place_in
-from RattleTypes.Lifetime use meet_left, meet_right, ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime, within
-from RattleTypes.Rules.Ownership {𝓁} use pack
-from std.List use [], ◌∷◌
-from std.Path use refl, ◌≡◌
+from RattleContractsTests.Async.Executor.Code use block_on_id
+from RattleContractsTests.Async.Futures.Code use frame_definition, polled_terms, returns_nothing
+from RattleContractsTests.Async.Futures.Lowering {𝓁} use
+    AsyncCode, async_drop, async_poll, await, by_state, complete, frame_code
+from RattleContractsTests.Async.Library.Code {𝓁} use byte, creating, do_nothing_id
+from RattleContractsTests.Async.Tasks.Code use
+    box_pin_id, task_type, waker_drop_id, waker_from_id, waker_type
+from RattleContractsTests.Queue.Mir.Ids use
+    fn_trait, guard_drop_id, guard_get_id, guard_type, join_id, mutex_lock_id, mutex_new_id,
+    mutex_type
+from RattleCoroutines.Frames {𝓁} use Kept, copied, point_at, pointing, restore_all
+from RattleLanguage.Syntax use
+    Function, Impl, Term, TypeDefinition, arm, call, constant, construct, copy, extract, function,
+    generic, impl_term, int, known, load, maybe_uninit, named, named_term, non_null, otherwise,
+    return, skip, store, switch, u32, unit, variant_of, with_storage, ◌⨾◌
+from RattleLanguageTests.Layouts use enum
+from RattleMachineTests.Build use at, fn, generic_fn, over, ◌≔◌
+from std.List use List, [], ◌++◌, ◌∷◌
 
--- The twin's `send` drops the waker instead of waking it.
-abbrev pub channel_crate : (uses_waker : ℕ) → Crate
-channel_crate uses_waker = crate channel_exports [
-  (new_channel_id, new_channel),
-  (exchange_id, exchange_message),
-  (send_id, send_by uses_waker),
-  (poll_into_id, poll_into),
-]
+abbrev pub message_type : ℕ
+message_type = 1113
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ ⦃library : Sees async_exports⦄
-    {waking : Needs} (may_wake : Covers (any_caller partial_fold) waking)
-    (tasks : Sees (tasks_exports waking)) (locks : Sees lock_exports)
-    (this : Sees channel_exports) where
-  abbrev all_known : Known
-  all_known = known_from this and (known_from library and known_from locks)
+abbrev pub receive_type : ℕ
+receive_type = 1114
 
-  letter_in : (n : ℕ) (v : Value) → mean (fletter n v) ⊢ own (Letter n) nil v
-  letter_in n v =
-      pack nil v (this.defines {id = 1113} refl) message_of (fixed (datum (a_model (number n))))
+abbrev pub exchange_id : ℕ
+exchange_id = 1160
 
-  no_invariant : emp ⊢ own NoInvariant nil Value.unit
-  no_invariant = pack nil Value.unit (locks.defines {id = 602} refl) unit_type nothing
+abbrev pub send_id : ℕ
+send_id = 1161
 
-  new_channel_meets : (n : ℕ) → Implements new_channel [] (row_of (new_channel_contract n))
-  new_channel_meets n =
-      implementing new_channel [] (new_channel_contract n) all_known refl refl λ _ τ t _ offers. do
-        let instance clear : t.owes ≡ [] = offers.0
-        let empty = aggregate message_of 0 no_values
-        assigning refl
-        _ ←
-            invoking _ _
-              (declares locks (
-                mutex_new_declared NoInvariant (Letter n) (witness_of drop_for_message_id no_args)
-                  partial_fold))
-              (empty, nil) [] "made" refl ⊑_static tt partial_covers.fold
-              (add_emp ⨾ mono (give refl ⨾ on_left _ ⨾ letter_in n empty) no_invariant)
-        returning refl
-        leaving [ "made" ] refl itself
+abbrev pub poll_into_id : ℕ
+poll_into_id = 1162
 
-  exchange_meets :
-      (κ : Lifetime) (n : ℕ) → Implements exchange_message [] (row_of (exchange_contract κ n))
-  exchange_meets κ n =
-      implementing exchange_message [] (exchange_contract κ n) all_known refl refl
-        λ g τ t lasts offers. do
-          let instance clear : t.owes ≡ [] = offers.0
-          let I = NoInvariant
-          let T = Letter n
-          let glue = witness_of drop_for_message_id no_args
-          have [ "pre" ] [ "channel", "new" ] itself
-          guard ← reserving "guard" "guard's block" refl
-          _ ←
-              invoking _ _
-                (declares locks (lock_declared I T glue κ partial_fold λ is_total. is_total)) g.0
-                [ "channel" ] "locked" refl lasts clear partial_covers.fold itself
-          x ← obtain "locked" itself
-          storing "guard" refl itself
-          update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
-          a ← obtain "alive" itself
-          let α = a ∷ τ.lifetime
-          have [ "guard", "locked" ] [ "guard" ]
-              (mono itself (first _) ⨾ place_in _ _ _ (Guard κ I T))
-          update [ "guard" ] [ "guard" ] (lend_mut _ _ _ α (Guard κ I T))
-          δ ← obtain "guard" itself
-          have [ "guard" ] [ "guard", "lender" ] itself
-          slot ←
-              invoking _ _
-                (declares locks
-                  (guard_get_declared I T glue α κ partial_fold (⊑_trans ⊑_parent lasts)))
-                (guard, δ, x) [ "guard" ] "slot" refl ⊑_refl tt partial_covers.fold itself
-          ε ← obtain "slot" itself
-          have [ "slot" ] [ "slot", "last" ] itself
-          update [ "slot", "alive" ] [ "opened", "slot" ]
-              (mut_open {κ = α} _ (within a τ) T ε x slot ⊑_refl)
-          old ← obtain "slot" itself
-          have [ "slot" ] [ "slot", "old" ] itself
-          loading _ _ "slot" refl itself
-          storing "slot" refl (points_room _ _ _)
-          have [ "slot", "new" ] [ "slot" ] (mono itself (letter_in n g.1) ⨾ place_in _ _ _ T)
-          update [ "opened", "slot" ] [ "slot", "alive" ] (mut_close _ α (within a τ) T ε nil slot)
-          update [ "alive" ] [ "alive", "dead" ] (end_lifetime a τ)
-          have [ "last", "slot" ] [ "last" ] (mono itself (mut_drop _ _ _ _ _) ⨾ follow_one _ _ _ _)
-          update [ "lender", "dead", "last" ] [ "guard", "_" ]
-              (mut_back _ 0 α (Guard κ I T) δ (guarding nil) guard)
-          _ ←
-              invoking _ _ (declares locks (unlock_declared I T glue κ partial_fold)) (guard, nil)
-                [ "guard" ] "guard" refl lasts tt partial_covers.fold
-                (alone ⨾ mono itself no_invariant)
-          releasing "guard" "guard's block" refl itself
-          returning refl
-          leaving [ "old" ] refl (
-              unpack_fixed (this.defines {id = 1113} refl) message_of (datum (a_model (number n))) x
-                old)
+abbrev pub receive_id : ℕ
+receive_id = 1163
 
-  send_meets : (κ : Lifetime) (n : ℕ) → Implements (send_by wake_id) [] (row_of (send_contract κ n))
-  send_meets κ n =
-      implementing (send_by wake_id) [] (send_contract κ n) all_known refl refl
-        λ p τ t lasts offers. do
-          let instance clear : t.owes ≡ [] = offers.0
-          assigning refl
-          _ ←
-              invoking _ _ (declares this (exchange_declared κ n))
-                (p, aggregate message_of 2 (to_values [ a_u8 n ])) [ "pre" ] "old" refl lasts offers
-                partial_covers.fold (alone ⨾ mono itself (give refl ⨾ on_right _ ⨾ on_right _))
-          cases "old" itself do
-            empty ← obtain "old" itself
-            rewriting 2 refl empty
-            assigning refl
-            switching refl
-            returning refl
-            leaving [] refl itself
-          cases "old" itself do
-            waiting ← obtain "old" itself
-            rewriting 2 refl waiting.1
-            assigning refl
-            switching refl
-            assigning refl
-            _ ←
-                invoking _ _ (declares tasks (wake_declared (any_caller partial_fold) may_wake))
-                  waiting.0 [ "old" ] "_" refl ⊑_static offers partial_covers.fold itself
-            returning refl
-            leaving [] refl itself
-          full ← obtain "old" itself
-          rewriting 2 refl full
-          assigning refl
-          switching refl
-          returning refl
-          leaving [] refl itself
+abbrev pub receive_poll_id : ℕ
+receive_poll_id = 1164
 
-  poll_into_meets :
-      (κ : Lifetime) (n : ℕ) → Implements poll_into [] (row_of (poll_into_contract κ n))
-  poll_into_meets κ n =
-      implementing poll_into [] (poll_into_contract κ n) all_known refl refl λ g τ t lasts offers.
-        do
-          let instance clear : t.owes ≡ [] = offers.0
-          let live : τ.lifetime ⊑ κ = ⊑_trans lasts (meet_right _ _)
-          have [ "pre" ] [ "channel", "cx", "out" ] itself
-          waker ←
-              invoking _ _ (declares tasks (waker_from_declared (any_caller partial_fold) may_wake))
-                (g.1, g.2) [ "cx" ] "waker" refl (⊑_trans lasts (meet_left _ _)) offers
-                partial_covers.fold itself
-          assigning refl
-          _ ←
-              invoking _ _ (declares this (exchange_declared κ n))
-                (g.0, aggregate message_of 1 (to_values [ waker ])) [ "channel", "waker" ] "old"
-                refl live offers partial_covers.fold
-                (mono itself (choosing _ (waker, refl) itself ⨾ on_left _ ⨾ on_right _))
-          cases "old" itself do
-            empty ← obtain "old" itself
-            rewriting 3 refl empty
-            assigning refl
-            switching refl
-            assigning refl
-            returning refl
-            leaving [ "out" ] refl (give refl ⨾ on_left _)
-          cases "old" itself do
-            waiting ← obtain "old" itself
-            rewriting 3 refl waiting.1
-            assigning refl
-            switching refl
-            assigning refl
-            _ ←
-                invoking _ _
-                  (declares tasks (waker_drop_declared (any_caller partial_fold) may_wake))
-                  waiting.0 [ "old" ] "_" refl ⊑_static offers partial_covers.fold itself
-            assigning refl
-            returning refl
-            leaving [ "out" ] refl (give refl ⨾ on_left _)
-          full ← obtain "old" itself
-          rewriting 3 refl full
-          assigning refl
-          switching refl
-          assigning refl
-          update [ "out", "alive" ] [ "opened", "out" ] (mut_open _ τ U8 g.4 g.5 g.3 live)
-          storing "out" refl (u8_room _ _)
-          have [ "out" ] [ "out" ]
-              (scalar_place_in _ _ _ ⨾ same (place U8 (number n) (pointer_of g.3)))
-          update [ "opened", "out" ] [ "out", "alive" ] (mut_close _ κ τ U8 g.4 (number n) g.3)
-          assigning refl
-          returning refl
-          leaving [ "out" ] refl (mut_drop _ _ _ _ _ ⨾ give refl ⨾ on_right _)
+abbrev pub receive_drop_id : ℕ
+receive_drop_id = 1165
 
-  pub channel_proved : Proved (channel_crate wake_id)
-  channel_proved _ _ (new_channel_declared n) = new_channel_meets n
-  channel_proved _ _ (exchange_declared κ n) = exchange_meets κ n
-  channel_proved _ _ (send_declared κ n) = send_meets κ n
-  channel_proved _ _ (poll_into_declared κ n) = poll_into_meets κ n
+abbrev pub sender_id : ℕ
+sender_id = 1166
+
+abbrev pub runner_id : ℕ
+runner_id = 1167
+
+abbrev pub woken_main_id : ℕ
+woken_main_id = 1168
+
+abbrev pub new_channel_id : ℕ
+new_channel_id = 1169
+
+abbrev pub drop_for_message_id : ℕ
+drop_for_message_id = 1160
+
+abbrev pub recv_type : ℕ
+recv_type = 1116
+
+abbrev pub recv_id : ℕ
+recv_id = 1173
+
+abbrev pub recv_poll_id : ℕ
+recv_poll_id = 1174
+
+abbrev pub recv_drop_id : ℕ
+recv_drop_id = 1175
+
+-- ---- A channel for one byte, which is a `Mutex<Message>`
+
+-- enum Message { Empty, Waiting(Waker), Full(u8) }
+abbrev pub message_definition : TypeDefinition
+message_definition = enum [ [], [ named waker_type ], [ byte ] ]
+
+-- It forgets a waker that is left in the channel.
+abbrev pub drop_for_message : Impl
+drop_for_message = record {
+  trait = 0;
+  generics = over 0 [ named_term message_type [] ];
+  parts = [ 0 ];
+  constants = [];
+  methods = [ (do_nothing_id, []) ];
+}
+
+-- 0 = Message, 1 = its drop glue, 2 = the channel, 3 = its guard
+abbrev pub channel_terms : List Term
+channel_terms = [ named_term message_type [], impl_term drop_for_message_id [],
+    named_term mutex_type [ 0 ], named_term guard_type [ 0 ] ]
+
+abbrev pub new_channel : Function
+new_channel =
+    generic_fn (over 0 channel_terms) [] (generic 2) [ generic 0, generic 2 ] λ empty channel.
+      empty ≔ construct (generic 0) 0 []
+      ⨾ call channel (function mutex_new_id [ known 0, known 1 ]) [ copy empty ]
+      ⨾ return (copy channel)
+      ⨾ skip
+
+--     replace(channel.lock().get(), new)
+abbrev pub exchange_message : Function
+exchange_message =
+    generic_fn (over 0 channel_terms) [ non_null, generic 0 ] (generic 0)
+      [ non_null, generic 3, non_null, generic 0, unit ]
+      λ channel new guard locked slot old nothing.
+        with_storage guard (generic 3) (
+          call locked (function mutex_lock_id [ known 0, known 1 ]) [ copy channel ]
+          ⨾ store (at guard (generic 3)) (copy locked)
+          ⨾ call slot (function guard_get_id [ known 0, known 1 ]) [ copy guard ]
+          ⨾ old ≔ load (at slot (generic 0))
+          ⨾ store (at slot (generic 0)) (copy new)
+          ⨾ call nothing (function guard_drop_id [ known 0, known 1 ]) [ copy guard ]
+          ⨾ skip)
+        ⨾ return (copy old)
+        ⨾ skip
+
+--     if let Waiting(waker) = exchange(channel, Full(x)) { waker.wake() }
+abbrev pub send_by : (uses_waker : ℕ) → Function
+send_by uses_waker =
+    fn [ non_null, byte ] unit [ named message_type, int u32, named waker_type, unit ]
+      λ channel x message which waker nothing.
+        message ≔ construct (named message_type) 2 [ copy x ]
+        ⨾ call message (function exchange_id []) [ copy channel, copy message ]
+        ⨾ which ≔ variant_of (copy message)
+        ⨾ switch (copy which) (
+            arm [ 1 ]
+              (waker ≔ extract (copy message) 1 0
+                ⨾ call nothing (function uses_waker []) [ copy waker ]
+                ⨾ skip)
+              (otherwise skip))
+        ⨾ returns_nothing
+
+--     match exchange(channel, Waiting(cx.waker().clone())) { Full(x) => Ready(*out = x), _ => Pending }
+abbrev pub poll_into : Function
+poll_into =
+    generic_fn (over 0 polled_terms) [ non_null, non_null, non_null ] (generic 1)
+      [ named message_type, int u32, named waker_type, byte, generic 1, unit ]
+      λ channel out cx message which waker x polled nothing.
+        call waker (function waker_from_id []) [ copy cx ]
+        ⨾ message ≔ construct (named message_type) 1 [ copy waker ]
+        ⨾ call message (function exchange_id []) [ copy channel, copy message ]
+        ⨾ which ≔ variant_of (copy message)
+        ⨾ switch (copy which) (
+            arm [ 1 ]
+              (waker ≔ extract (copy message) 1 0
+                ⨾ call nothing (function waker_drop_id []) [ copy waker ]
+                ⨾ skip)
+              (arm [ 2 ]
+                (x ≔ extract (copy message) 2 0
+                  ⨾ store (at out byte) (copy x)
+                  ⨾ polled ≔ construct (generic 1) 1 [ constant unit 0 ]
+                  ⨾ return (copy polled)
+                  ⨾ skip)
+                (otherwise skip)))
+        ⨾ polled ≔ construct (generic 1) 0 []
+        ⨾ return (copy polled)
+        ⨾ skip
+
+-- ---- A future written by hand
+--
+--     struct Recv<'a>(&'a Channel, &'a mut u8);
+--     fn poll(&pin mut self, cx: &Context) -> Poll<()> { self.0.poll_into(self.1, cx) }
+
+abbrev pub recv : Function
+recv = fn [ non_null, non_null ] (named recv_type) [ named recv_type ] λ channel out future.
+    future ≔ construct (named recv_type) 0 [ copy channel, copy out ] ⨾ return (copy future) ⨾ skip
+
+abbrev pub recv_poll : Function
+recv_poll =
+    generic_fn (over 0 polled_terms) [ non_null, non_null ] (generic 1)
+      [ named recv_type, non_null, non_null, generic 1 ]
+      λ self cx future channel out polled.
+        future ≔ load (at self (named recv_type))
+        ⨾ channel ≔ extract (copy future) 0 0
+        ⨾ out ≔ extract (copy future) 0 1
+        ⨾ call polled (function poll_into_id []) [ copy channel, copy out, copy cx ]
+        ⨾ return (copy polled)
+        ⨾ skip
+
+-- ---- One signature with two bodies. The first is just `recv`.
+--
+--     fn receive(channel: &Channel, out: &mut u8) -> impl Future<Output = ()> + Drop { Recv(channel, out) }
+--     async fn receive(channel: &Channel, out: &mut u8) { Recv(channel, out).await }
+
+abbrev pub receive_definition : TypeDefinition
+receive_definition = frame_definition 0 [ non_null, non_null, maybe_uninit (named recv_type) ]
+
+abbrev pub receive_create : Function
+receive_create = creating [ non_null, non_null ] (named receive_type) [ named recv_type ]
+
+abbrev pub receive_code : AsyncCode
+receive_code = record {
+  generics = over 0 polled_terms;
+  frame = named receive_type;
+  poll = generic 1;
+  state_count = 2;
+  variables = [ non_null, non_null, non_null, named recv_type, generic 1, unit ];
+}
+
+abbrev pub receive_parameters : List Kept
+receive_parameters = [ copied 5 0 non_null, copied 6 1 non_null ]
+
+abbrev pub receive_poll : Function
+receive_poll = async_poll receive_code receive_parameters λ channel out future made polled nothing.
+    call made (function recv_id []) [ copy channel, copy out ]
+    ⨾ point_at (frame_code receive_code) future 2
+    ⨾ store (at future (named recv_type)) (copy made)
+    ⨾ await receive_code 1 [ pointing future 2 ] (function recv_poll_id []) future polled nothing (
+        call nothing (function recv_drop_id []) [ copy future ]
+        ⨾ complete receive_code (constant unit 0))
+
+abbrev pub receive_drop : Function
+receive_drop = async_drop receive_code λ channel out future made polled nothing.
+    by_state receive_code
+      [ restore_all (frame_code receive_code) receive_parameters returns_nothing,
+        restore_all (frame_code receive_code) [ pointing future 2 ]
+          (call nothing (function recv_drop_id []) [ copy future ] ⨾ returns_nothing) ]
+
+-- ---- The client
+
+-- A closure that is just the one value that it captures.
+abbrev pub closure_over : (terms : List Term) (captured function_id : ℕ) → Impl
+closure_over terms captured id = record {
+  trait = fn_trait;
+  generics = over 0 terms;
+  parts = [ captured ];
+  constants = [];
+  methods = [ (id, []) ];
+}
+
+abbrev pub sender : Function
+sender = fn [ non_null ] unit [ unit ] λ channel nothing.
+    call nothing (function send_id []) [ copy channel, constant byte 7 ] ⨾ returns_nothing
+
+abbrev pub runner : Function
+runner = fn [ non_null ] unit [ named task_type, unit ] λ job task nothing.
+    task ≔ load (at job (named task_type))
+    ⨾ call nothing (function block_on_id []) [ copy task ]
+    ⨾ returns_nothing
+
+--     let (channel, mut out) = (Channel::new(), 0);
+--     let job: BoxFuture = Box::pin(receive(&channel, &mut out));
+--     join(|| channel.send(7), || block_on(job));
+--     out
+-- 4 = BoxFuture, 5 and 6 = the closures' witnesses, 7 to 9 = the real future and its two witnesses
+abbrev pub woken_main : (future : List Term) → Function
+woken_main hidden =
+    generic_fn
+      (over 0 (
+        channel_terms
+        ++ [ named_term task_type [], impl_term sender_id [], impl_term runner_id [] ]
+        ++ hidden))
+      [] byte [ non_null, non_null, non_null, generic 2, generic 7, generic 4, unit, byte ]
+      λ out channel job made future task nothing result.
+        with_storage out byte (
+          with_storage channel (generic 2) (
+            with_storage job (generic 4) (
+              store (at out byte) (constant byte 0)
+              ⨾ call made (function new_channel_id []) []
+              ⨾ store (at channel (generic 2)) (copy made)
+              ⨾ call future (function receive_id []) [ copy channel, copy out ]
+              ⨾ call task (function box_pin_id [ known 7, known 8 ]) [ copy future ]
+              ⨾ store (at job (generic 4)) (copy task)
+              ⨾ call nothing
+                  (function join_id [ known 2, known 1, known 5, known 4, known 1, known 6 ])
+                  [ copy channel, copy job ]
+              ⨾ result ≔ load (at out byte)
+              ⨾ return (copy result)
+              ⨾ skip)
+            ⨾ skip)
+          ⨾ skip)
+        ⨾ skip

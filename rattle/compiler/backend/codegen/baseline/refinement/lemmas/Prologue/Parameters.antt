@@ -1,235 +1,465 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which slots a function's parameters come in, and where their homes are.
+-- Setting up a pool, and where every buffer is once the prologue ends.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.assembler.specs.Machine use Core
-from Rattle.x64_refinement.specs.Convention use
-    HasArgument, HasArguments, Passing, Signature, Slot, Taken, after_argument, after_arguments,
-    by_address, float_slot, in_float, in_many_words, in_two_words, in_word, next_slot, none_taken,
-    not_passed, padded, passing_by_size, stack_slot, take_next, take_slot, word_slot
+from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use ForEach, Placement
+from Rattle.assembler.specs.Lemmas.Bytes use load-stored
+from Rattle.assembler.specs.Lemmas.Running use Goal, run_branch_out, symbol_is_low
+from Rattle.assembler.specs.Loaded use Linked
+from Rattle.assembler.specs.Machine use
+    Core, add_with, compared, compute, effective, load, mask_with, negate, set_bytes, set_flags,
+    set_register, subtract_with, wrap
+from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbol
+from Rattle.x64_refinement.specs.Convention use type_size
+from Rattle.x64_refinement.specs.Instructions use Rax, Rbp, Rdx, Register, Rsp
+from Rattle.x64_refinement.specs.Internal.Codegen use StoreWord, size_in
 from Rattle.x64_refinement.specs.Internal.Frame use
-    Plan, Repr, a_float, depth_after, fixed_repr, home_size, local_ty, own_signature, passing_of,
-    repr_of, scalar_repr
-from Rattle.x64_refinement.specs.Internal.Prologue use local_passing, taken_by
+    IsMate, home, home_size, is_lent, is_pooled, local_repr, pool_of, pool_size, rank
+from Rattle.x64_refinement.specs.Internal.Prologue use
+    SetUp, SetUpByRank, SetUpFirst, SetUpSecond, is_open
+from Rattle.x64_refinement.specs.Lemmas.Activation use
+    Activation, MayStop, at_address, at_core, frame_base, frame_overflows, go, runner_of,
+    the_declarations
+from Rattle.x64_refinement.specs.Lemmas.Control.Alignment use layout_is_bounded, masks
 from Rattle.x64_refinement.specs.Lemmas.Invariant use
-    depth_after-suc, depth_after-zero, same_passing
-from RattleFunction.Agreement use is_private
-from RattleFunction.Processor use Encoding, Setting
+    Kept, buffer_size, home_address, kept, open_is_unlent, room_size
+from Rattle.x64_refinement.specs.Lemmas.Operands use effective-below, run_load_word, run_lower_stack
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Loans use one_lent
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Locals use
+    AreSetUp, GoesOn, SetsUp, at_home, heap, home_limits, one_more, own_table, run_set_up_alone
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Opening use
+    home_bounds, is_free, read_private, stored_or_same, write_private
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Parameters use ◌&◌
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Pools use
+    IsMember, in_order, mate, member, same_mate, same_size, second_is_mate, second_of, shares
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Received use HasStarted, is_argument
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Sizes use
+    IsWordFor, buffer_at, buffer_room, room_cases, same_buffer_size, size_of_buffer, stack_after,
+    stack_grows, taken, taken_alone, taken_by_other, taken_by_second
+from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use reading_layout, run_own_local_table
+from RattleFunction.Processor use overflow
 from RattleFunction.Proofs.Blocks use by_equality, by_test
-from RattleLanguage.Proofs.Options use index_in_bounds
-from RattleLanguage.Syntax use Local, Ty, local_types
-from RattleLanguage.Value use Value
-from RattleLists.Cases use either_way
-from RattleLists.Elements use at_below, still_at
-from native.Bool use eqb, leb, ltb
-from native.List use get_elem?, length
-from std.Bool use Bool
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use some
+from RattleLanguage.Syntax use Local, local_types
+from RattleMachine.Thread use Computation
+from RattleTables.Stored use Tables
+from native.List use length
+from native.Nat use div-le_self, div-mul-le_self, mul-le-mul_right, mul_comm, suc-mul
+from std.Bool use cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- Gathers facts for a tactic, without writing out their types.
-infixr 5 ◌&◌
-pub ◌&◌ : {A B : Type 0} → A → B → A × B
-a & b = (a, b)
+-- A later member starts past the end of an earlier one.
+is_further : (a b stride : ℕ) → a < b → a * stride + stride ≤ b * stride
+is_further a b stride is_less = omega only (mul-le-mul_right stride is_less, suc-mul a stride)
 
-abbrev pub word_count : Passing → ℕ
-word_count not_passed = 0
-word_count in_two_words = 2
-word_count _ = 1
+mod _ {linked : Linked} (this : Activation linked) where
+  same_room : {local other place : ℕ}
+      → IsMember this.plan local
+      → IsMate this.plan local other place
+      → buffer_size this other ≡ buffer_size this local
+  same_room {local} {other} it is_mate =
+      same_buffer_size this other local (
+        (shares this.plan other _ (is_mate.same_pool ∙ it.is_in)).is_open
+        ∙ sym it.is_shared.is_open)
 
--- The sizes that each way of passing is for.
-abbrev pub SuitsSize : Passing → (size : ℕ) → Type 0
-SuitsSize not_passed size = size ≡ 0
-SuitsSize in_word size = (0 < size) × (size ≤ 8)
-SuitsSize in_two_words size = (8 < size) × (size ≤ 16)
-SuitsSize by_address size = 16 < size
-SuitsSize in_float _ = ⊥
-SuitsSize (in_many_words _) _ = ⊥
+  -- The local whose set-up takes the stack for this one's buffer.
+  owner : Local → Local
+  owner local = cond (is_pooled this.plan local) (second_of this.plan local) local
 
-pub suits_size : (size : ℕ) → SuitsSize (passing_by_size size) size
-suits_size size =
-    by_test (eqb size 0) (λ is_empty. rw is_empty (grind_qf only is_empty))
-      λ not_empty.
-        by_test (leb size 8)
-          (λ is_word. rw (not_empty, is_word) (grind_qf only (not_empty, is_word)))
-          λ not_word.
-            by_test (leb size 16)
-              (λ is_two. rw (not_empty, not_word, is_two) (grind_qf only (not_word, is_two)))
-              λ is_more. rw (not_empty, not_word, is_more) (grind_qf only is_more)
+  pub buffer_of : Local → ℕ
+  buffer_of local =
+      cond (is_pooled this.plan local)
+        (frame_base this
+          - stack_after this (suc (second_of this.plan local))
+          + rank this.plan local * buffer_room this local)
+        (buffer_at this local)
 
-pub words_fit_home : (repr : Repr) → 8 * word_count (passing_of repr) ≤ home_size repr
-words_fit_home (fixed_repr size _) = fit (passing_by_size size) (suits_size size)
-  where
-    fit : (passing : Passing) → SuitsSize passing size → 8 * word_count passing ≤ padded size
-    fit in_float suits = absurd suits
-    fit (in_many_words _) suits = absurd suits
-    fit _ suits = omega only suits
-words_fit_home (scalar_repr (a_float _)) = omega
-words_fit_home _ = omega
+  pub buffer_alone :
+      (local : Local) → is_pooled this.plan local ≡ false → buffer_of local ≡ buffer_at this local
+  unfolding buffer_of
+  buffer_alone _ alone = rw alone
 
--- ## Slots
+  owns_itself : (local : Local) → is_pooled this.plan local ≡ false → owner local ≡ local
+  unfolding owner
+  owns_itself _ alone = rw alone
 
--- The slot is among the first `count` on the stack, if it is there at all.
-abbrev pub IsWithin : (count : ℕ) → Slot → Type 0
-IsWithin count (stack_slot index) = index < count
-IsWithin _ _ = Unit
+  owned_by_second :
+      (local : Local) → is_pooled this.plan local ≡ true → owner local ≡ second_of this.plan local
+  unfolding owner
+  owned_by_second _ pooled = rw pooled
 
-by_slot : (P : Slot → Type 0) (passing : Passing) (taken : Taken)
-    → P (word_slot taken.words)
-    → P (float_slot taken.floats)
-    → P (stack_slot taken.stack)
-    → P (next_slot passing taken)
-by_slot P passing taken if_word if_float if_stack = choose_by passing
-  where
-    choose_by : (own : Passing) → P (next_slot own taken)
-    choose_by in_float =
-        either_way P (ltb taken.floats 8) _ _ if_float
-          (either_way P (ltb taken.words 6) _ _ if_word if_stack)
-    choose_by _ = either_way P (ltb taken.words 6) _ _ if_word if_stack
+  buffer_pooled : (local : Local)
+      → is_pooled this.plan local ≡ true
+      → buffer_of local
+        ≡ frame_base this
+          - stack_after this (suc (owner local))
+          + rank this.plan local * buffer_room this local
+  unfolding buffer_of owner
+  buffer_pooled _ pooled = rw pooled
 
-pub take_next-stack : (passing : Passing) (taken : Taken)
-    → (taken.stack ≤ (take_next passing taken).stack)
-      × ((take_next passing taken).stack ≤ taken.stack + 1)
-take_next-stack passing taken =
-    by_slot
-      (λ slot.
-        (taken.stack ≤ (take_slot slot taken).stack)
-        × ((take_slot slot taken).stack ≤ taken.stack + 1))
-      passing taken omega omega omega
+  owner_is_mate :
+      {local : Local} → IsMember this.plan local → IsMate this.plan local (owner local) 1
+  owner_is_mate {local} it =
+      subst (λ other. IsMate this.plan local other 1) (sym (owned_by_second local it.is_pooled))
+        (second_is_mate this.plan it)
 
-pub next_is_within : (passing : Passing) (taken : Taken) (count : ℕ)
-    → (take_next passing taken).stack ≤ count
-    → IsWithin count (next_slot passing taken)
-next_is_within passing taken count =
-    by_slot (λ slot. (take_slot slot taken).stack ≤ count → IsWithin count slot) passing taken
-      (λ _. tt) (λ _. tt) λ is_below. omega only is_below
+  mod _ (fits : stack_after this (length (local_types this.plan.f)) ≤ frame_base this) where
+    abbrev IsInShare : Local → Type 0
+    IsInShare local =
+        (owner local < length (local_types this.plan.f))
+        × (frame_base this + room_size this local
+            ≤ buffer_of local + stack_after this (suc (owner local)))
+        × (buffer_of local + buffer_size this local + stack_after this (owner local)
+            ≤ frame_base this)
 
-pub after_argument-stack : (passing : Passing) (taken : Taken)
-    → (taken.stack ≤ (after_argument passing taken).stack)
-      × ((after_argument passing taken).stack ≤ taken.stack + 2)
-after_argument-stack not_passed _ = omega
-after_argument-stack in_two_words taken =
-    omega only (take_next-stack in_word taken, take_next-stack in_word (take_next in_word taken))
-after_argument-stack in_float taken = omega only (take_next-stack in_float taken)
-after_argument-stack _ taken = omega only (take_next-stack in_word taken)
+    in_share : (local : Local) → local < length (local_types this.plan.f) → IsInShare local
+    in_share local exists =
+        by_test (is_pooled this.plan local)
+          (λ pooled.
+            let it = member this.plan local pooled in
+            let is_mate = owner_is_mate it in
+            let second = mate this.plan it is_mate in
+            let is_own = second.is_shared.is_variable.1 in
+            let size = pool_size this.plan local in
+            let stride = buffer_room this local in
+            let takes : taken this (owner local) ≡ stride * size =
+              taken_by_second this _ second.is_pooled is_mate.has_rank
+              ∙ rw (same_room it is_mate, same_size this.plan _ local is_mate.same_pool) in
+            let no_room : room_size this local ≡ 0 =
+              grind_qf only (room_cases this local, it.is_shared.no_spare) in
+            (is_own,
+              omega only (buffer_pooled local pooled, no_room, fits, stack_grows this _ _ is_own),
+              omega only (buffer_pooled local pooled, takes, fits, stack_grows this _ _ is_own,
+                is_further (rank this.plan local) size stride it.is_counted.0,
+                mul_comm stride size)))
+          λ alone.
+            let same = owns_itself local alone in
+            rw same (exists,
+              omega only (buffer_alone local alone, taken_alone this local alone, fits,
+                stack_grows this _ _ exists),
+              omega only (buffer_alone local alone, taken_alone this local alone, fits,
+                stack_grows this _ _ exists))
 
-pub is_monotone : (f : ℕ → ℕ) → ((n : ℕ) → f n ≤ f (suc n)) → (a b : ℕ) → a ≤ b → f a ≤ f b
-is_monotone f _ a zero is_below = let same : a ≡ 0 = omega only is_below in omega only (ap f same)
-is_monotone f grows a (suc b) is_below =
-    by_equality a (suc b) (λ same. omega only (ap f same))
-      λ differs. omega only (is_monotone f grows a b (omega only (is_below, differs)), grows b)
+    pub buffer_is_inside : (local : Local)
+        → local < length (local_types this.plan.f)
+        → (frame_base this + room_size this local
+            ≤ buffer_of local + stack_after this (length (local_types this.plan.f)))
+          × (buffer_of local + buffer_size this local + stack_after this 0 ≤ frame_base this)
+    buffer_is_inside local exists =
+        let it = in_share local exists in
+        omega only (it, stack_grows this _ _ it.0, stack_grows this 0 (owner local) omega)
 
--- ## Lists
+    not_shared : (a b : Local)
+        → is_pooled this.plan a ≡ false
+        → is_pooled this.plan b ≡ true
+        → ¬ (owner a ≡ owner b)
+    not_shared a b alone pooled same =
+        let it = member this.plan b pooled in
+        cc only (alone, (mate this.plan it (owner_is_mate it)).is_pooled, same, owns_itself a alone)
 
-mod _ {A : Type 0} where
-  pub length_before : (first rest : List A) → length first ≤ length (first ++ rest)
-  length_before [] _ = omega
-  length_before (_ ∷ others) rest = omega only (length_before others rest)
+    in_one_pool : (a b : Local)
+        → a < b
+        → IsMember this.plan a
+        → IsMember this.plan b
+        → owner a ≡ owner b
+        → buffer_of a + buffer_size this a + room_size this b ≤ buffer_of b
+    in_one_pool a b is_before first second same =
+        let is_in : pool_of this.plan b ≡ pool_of this.plan a =
+          cc only (same, (owner_is_mate first).same_pool, (owner_is_mate second).same_pool) in
+        let is_mate : IsMate this.plan a b (rank this.plan b) = record {
+          same_pool = is_in;
+          has_rank = refl;
+        } in
+        let is_earlier : rank this.plan a < rank this.plan b =
+          omega only
+            (is_before, in_order this.plan a b first.term first.is_in (is_in ∙ first.is_in)) in
+        let no_room : room_size this b ≡ 0 =
+          grind_qf only (room_cases this b, second.is_shared.no_spare) in
+        let stride = buffer_room this a in
+        let is_later : buffer_of b
+            ≡ frame_base this - stack_after this (suc (owner a)) + rank this.plan b * stride =
+          buffer_pooled b second.is_pooled ∙ rw (← same, same_room first is_mate) in
+        omega only (buffer_pooled a first.is_pooled, is_later, no_room,
+          is_further (rank this.plan a) (rank this.plan b) stride is_earlier)
 
-mod _ (passing : Ty → Passing) where
-  abbrev Counts : List Ty → (taken : ℕ → Taken) → Type 0
-  Counts types taken =
-      (index : ℕ) (ty : Ty)
-      → get_elem? types index ≡ some ty
-      → after_argument (passing ty) (taken index) ≡ taken (suc index)
+    pub buffers_are_apart : (a b : Local)
+        → a < b
+        → b < length (local_types this.plan.f)
+        → (buffer_of b + buffer_size this b + room_size this a ≤ buffer_of a)
+          ⊎ (buffer_of a + buffer_size this a + room_size this b ≤ buffer_of b)
+    buffers_are_apart a b is_before exists =
+        let first = in_share a (omega only (is_before, exists)) in
+        let second = in_share b exists in
+        by_equality (owner a) (owner b)
+          (λ same.
+            by_test (is_pooled this.plan a)
+              (λ a_is_pooled.
+                by_test (is_pooled this.plan b)
+                  (λ b_is_pooled. inr (
+                    in_one_pool a b is_before (member this.plan a a_is_pooled)
+                      (member this.plan b b_is_pooled) same))
+                  λ b_is_alone. absurd (not_shared b a b_is_alone a_is_pooled (sym same)))
+              λ a_is_alone.
+                by_test (is_pooled this.plan b)
+                  (λ b_is_pooled. absurd (not_shared a b a_is_alone b_is_pooled same))
+                  λ b_is_alone. absurd (
+                    omega only
+                      (same, is_before, owns_itself a a_is_alone, owns_itself b b_is_alone)))
+          λ differ.
+            let order : (owner a < owner b) ⊎ (owner b < owner a) = omega only differ in
+            elim order [
+              | inl is_less ↦ inl (omega only (first, second, stack_grows this _ _ is_less))
+              | inr is_more ↦ inr (omega only (first, second, stack_grows this _ _ is_more))
+            ]
 
-  after_all : (types : List Ty) (taken : ℕ → Taken)
-      → Counts types taken
-      → after_arguments (map passing types) (taken 0) ≡ taken (length types)
-  after_all [] _ _ = refl
-  after_all (ty ∷ rest) taken counts =
-      ap (after_arguments (map passing rest)) (counts 0 ty refl)
-      ∙ after_all rest (λ i. taken (suc i)) (λ i. counts (suc i))
-      ∙ ap taken omega
+  pub finds_member : (local first second stride lowest : ℕ)
+      → is_pooled this.plan local ≡ true
+      → IsMate this.plan local first 0 × IsMate this.plan local second 1
+      → IsWordFor this first stride × IsWordFor this second lowest
+      → lowest + rank this.plan local * stride ≡ buffer_of local
+  finds_member local first second stride lowest pooled mates words =
+      let it = member this.plan local pooled in
+      let is_stride : stride ≡ buffer_room this local =
+        words.0.if_first (mate this.plan it mates.0).is_pooled mates.0.has_rank
+        ∙ rw (same_room it mates.0) in
+      let is_owner = same_mate this.plan it (owner_is_mate it) mates.1 in
+      omega only (rw is_owner at (buffer_pooled local pooled),
+        ap (λ n. rank this.plan local * n) is_stride,
+        words.1.if_second (mate this.plan it mates.1).is_pooled mates.1.has_rank)
 
-  argument_at :
-      (setting : Setting) (signature : Signature) (start : Core) (Stands : Encoding)
-      (is_private : ℕ → Bool) (types : List Ty) (values : List Value) (taken : ℕ → Taken)
-      → Counts types taken
-      → HasArguments setting signature start Stands is_private (map passing types) values (taken 0)
-      → (index : ℕ) (ty : Ty) (value : Value) → get_elem? types index ≡ some ty
-      → get_elem? values index ≡ some value
-      → HasArgument setting signature start Stands is_private (passing ty) value (taken index)
-  argument_at _ _ _ _ _ [] _ _ _ _ _ _ _ found _ = absurd (cc only found)
-  argument_at _ _ _ _ _ (_ ∷ _) [] _ _ _ _ _ _ _ found = absurd (cc only found)
-  argument_at setting signature start Stands is_private (first ∷ _) (own ∷ _) taken _ passes zero ty
-        value has_ty has_value =
-      let same_ty : ty ≡ first = cc only has_ty in
-      let same_value : value ≡ own = cc only has_value in rw (same_ty, same_value) passes.0
-  argument_at setting signature start Stands is_private (first ∷ types) (_ ∷ values) taken counts
-        passes (suc index) ty value has_ty has_value =
-      argument_at setting signature start Stands is_private types values (λ i. taken (suc i))
-        (λ i. counts (suc i))
-        (subst (HasArguments setting signature start Stands is_private (map passing types) values)
-          (counts 0 first refl) passes.1)
-        index ty value has_ty has_value
+rounds_up : (size : ℕ) → size < 2 ^ 63 → wrap (size + 16 + 0) / 16 * 16 ≡ (size + 16) / 16 * 16
+rounds_up _ is_small = omega only is_small
 
-mod _ (plan : Plan) where
-  pub depth_grows :
-      (a b : ℕ) → a ≤ b → (16 ≤ depth_after plan a) × (depth_after plan a ≤ depth_after plan b)
-  depth_grows a b is_below =
-      let grows = is_monotone (depth_after plan) λ n. omega only (depth_after-suc plan n) in
-      omega only (depth_after-zero plan, grows 0 a omega, grows a b is_below)
+mod _ (at : Placement) {this : Activation at.image} (goal : Goal (runner_of this.host))
+    (tree : Computation) (started : HasStarted this) (tables : Tables) where
+  abbrev Goes : (pc : ℕ) → Core → Type 0
+  Goes = GoesOn at goal tree started tables
 
-  pub taken_grows : (a b : ℕ) → a ≤ b → (taken_by plan a).stack ≤ (taken_by plan b).stack
-  taken_grows =
-      is_monotone (λ n. (taken_by plan n).stack)
-        λ n. (after_argument-stack (local_passing plan n) (taken_by plan n)).0
+  mod _ (local : Local) (it : IsMember this.plan local) (to : ℕ) (s : Core)
+      (set_up : AreSetUp this tables local (kept s))
+      (rest : (t : Core) → AreSetUp this tables (suc local) (kept t) → Goes to t) where
+    abbrev exists : local < length (local_types this.plan.f)
+    exists = it.is_shared.is_variable.1
 
-  pub parameter_exists :
-      (local : Local) → local < length plan.f.parameters → local < length (local_types plan.f)
-  parameter_exists _ is_parameter =
-      omega only (is_parameter, length_before plan.f.parameters plan.f.variables)
+    is_set_up : (t : Core)
+        → SetsUp this local (taken this local) (kept s) (kept t)
+        → IsWordFor this local (load 8 (home_address this local) t.bytes)
+        → Goes to t
+    is_set_up t changes has_word = rest t (
+        one_more this started set_up (exists, open_is_unlent this.plan it.is_shared.is_open) changes
+          (record {
+            has_buffer = λ _. has_word;
+            has_value = λ value found. absurd (
+                omega only ((is_argument this started local value found).is_parameter,
+                  it.is_shared.is_variable));
+          }))
 
-  pub type_of_local : (local : Local) (ty : Ty)
-      → get_elem? (local_types plan.f) local ≡ some ty
-      → local_ty plan local ≡ ty
-  type_of_local local ty found = rw (still_at (local_types plan.f) plan.spare local found)
+    run_store_home : (r : Register) (pc : ℕ) (t : Core)
+        → StoreWord (home this.plan local) r at pc to
+        → SetsUp this local (taken this local) (kept s) (kept t)
+        → IsWordFor this local (t.register r % 2 ^ 64)
+        → Goes pc t
+    run_store_home r _ t code changes has_word =
+        let limits =
+          home_limits this set_up exists
+          & changes.has_registers
+          & ap home_size it.is_shared.is_open in
+        let is_home =
+          at_home at goal tree started tables local exists _ set_up t (omega only limits) in
+        let word = t.register r in
+        let address = home_address this local in
+        go code tt
+          (write_private this (heap at goal tree started tables) _ 8
+            λ a inside. is_free this a (omega only (limits, is_home, inside)))
+          refl
+          (at_core (ap (λ a. set_bytes 8 a word t) (sym is_home)) (
+            is_set_up (set_bytes 8 address word t)
+              (record {
+                has_registers = changes.has_registers;
+                keeps_others = changes.keeps_others;
+                writes = λ a.
+                    omega only (stored_or_same 8 address word t.bytes a, changes.writes a, limits);
+              })
+              (subst (IsWordFor this local) (omega only (load-stored 8 address word t.bytes))
+                has_word)))
 
-  pub passing_of_parameter : (local : Local) (ty : Ty)
-      → get_elem? plan.f.parameters local ≡ some ty
-      → passing_of (repr_of plan.shapes ty) ≡ local_passing plan local
-  passing_of_parameter local ty found = sym (
-      same_passing plan local (index_in_bounds plan.f.parameters local ty found)
-      ∙ ap (λ it. passing_of (repr_of plan.shapes it))
-          (type_of_local local ty (still_at plan.f.parameters plan.f.variables local found)))
+    run_first :
+        (from : ℕ) → rank this.plan local ≡ 0 → SetUpFirst this.plan local at from to → Goes from s
+    run_first _ is_first first =
+        let code = first.code in
+        let limits = home_limits this set_up exists in
+        let same : it.term ≡ first.term = cc only (it.is_in, first.is_term) in
+        let is = rw same at it.is_shared.is_open in
+        run_own_local_table at code.middle
+          (own_table at goal tree started tables local exists _ set_up s (omega only limits) refl)
+          Rax first.term local code.first is
+          λ ty table found is_laid_out.
+            let with_table = set_register Rax table s in
+            reading_layout {this = this} {s = with_table} Rax ty is_laid_out λ shown.
+              let size = load 8 (effective (size_in Rax) with_table) s.bytes in
+              let has_size : type_size (the_declarations this) ty ≡ shown.layout.size =
+                rw shown.has_layout in
+              let sizes =
+                has_size
+                & shown.size.has_word
+                & size_of_buffer this local first.term ty is found
+                & (layout_is_bounded (the_declarations this) ty shown.layout
+                    this.host.is_linked.is_for_x86 shown.has_layout).0 in
+              let raised = add_with Rax 16 0 (set_register Rax size with_table) in
+              let stride = bit_and (raised.register Rax) (2 ^ 64 - 16) in
+              let is_stride : stride % 2 ^ 64 ≡ buffer_room this local = omega only (sizes,
+                masks (raised.register Rax) 4 (omega only) omega
+                  ∙ rounds_up size (omega only sizes)) in
+              go code.rest.first tt shown.size.can_read refl (
+                go code.rest.rest.first tt tt refl (
+                  go code.rest.rest.rest.first tt tt refl (
+                    run_store_home Rax _ (mask_with Rax (2 ^ 64 - 16) raised)
+                      code.rest.rest.rest.rest
+                      (record {
+                        has_registers = omega only (limits,
+                            taken_by_other this local it.is_pooled
+                              λ never. omega only (never, is_first));
+                        keeps_others = refl;
+                        writes = λ _. inl refl;
+                      })
+                      (record {
+                        if_alone = λ alone. absurd (cc only (alone, it.is_pooled));
+                        if_first = λ _ _. is_stride;
+                        if_second = λ _ never. absurd (omega only (never, is_first));
+                      }))))
 
-  counts_slots :
-      Counts (λ ty. passing_of (repr_of plan.shapes ty)) plan.f.parameters (taken_by plan)
-  counts_slots local ty found =
-      ap (λ passing. after_argument passing (taken_by plan local))
-        (passing_of_parameter local ty found)
+    run_second :
+        (from : ℕ) → rank this.plan local ≡ 1 → SetUpSecond this.plan local at from to → Goes from s
+    run_second _ is_second second =
+        let code = second.code in
+        let first = second.first in
+        let leader = mate this.plan it second.is_first in
+        let is_before : first < local = omega only (is_second, second.is_first.has_rank,
+          in_order this.plan first local _ (second.is_first.same_pool ∙ it.is_in) it.is_in) in
+        let limits =
+          home_limits this set_up exists
+          & home_bounds this this.plan set_up.fits_stack first leader.is_shared.is_variable.1
+          & set_up.fits_stack
+          & ap home_size leader.is_shared.is_open in
+        let size = pool_size this.plan local in
+        let stride = buffer_room this local in
+        let limit = 2 ^ 62 / size in
+        let address = effective (home this.plan first) s in
+        let is_home : address ≡ home_address this first =
+          effective-below Rbp _ s (omega only limits) ∙ omega only limits in
+        let has_word =
+          (set_up.placed first
+              (is_before, open_is_unlent this.plan leader.is_shared.is_open)).has_buffer
+            (ap is_open leader.is_shared.is_open) in
+        let is_stride : load 8 address s.bytes ≡ stride =
+          ap (λ a. load 8 a s.bytes) is_home
+          ∙ has_word.if_first leader.is_pooled second.is_first.has_rank
+          ∙ rw (same_room this it second.is_first) in
+        let loaded = set_register Rdx limit (set_register Rax stride s) in
+        let tested = set_flags (compared stride limit) loaded in
+        let may_stop : MayStop (record { goal = goal; frames = this.start.frames }) tree
+            (heap at goal tree started tables) =
+          frame_overflows refl in
+        let steps = code.rest.rest.rest in
+        let takes = taken_by_second this local it.is_pooled is_second in
+        go code.first tt
+          (read_private this (heap at goal tree started tables) _ 8
+            λ a inside. is_free this a (omega only (limits, is_home, inside)))
+          refl
+          (at_core (ap (λ n. set_register Rax n s) (sym is_stride)) (
+            run_load_word at code.rest.middle Rdx limit code.rest.first
+              (omega only (div-le_self (2 ^ 62) size))
+              (go code.rest.rest.first tt tt refl (record {
+                from =
+                    run_branch_out steps.first
+                      (symbol_is_low at.image (Symbol.Runtime Runtime.Overflow)) refl
+                      (λ _ _. (may_stop.stops _ _ (this.host.is_linked.entry overflow)).from)
+                      λ is_within.
+                        let is_small : stride * size ≤ 2 ^ 62 =
+                          let fits : stride ≤ limit = grind_qf only is_within in
+                          omega only (mul-le-mul_right size fits, div-mul-le_self (2 ^ 62) size) in
+                        let total = wrap (stride * size) in
+                        let lowered =
+                          subtract_with Rdx total 0
+                            (set_register Rdx (s.register Rsp) (compute Rax total tested)) in
+                        let is_rsp : wrap (s.register Rsp + negate (total + 0))
+                            ≡ wrap (s.register Rsp + 2 ^ 64 - stride * size) =
+                          omega only (limits, is_small) in
+                        let goes : Goes steps.middle tested = go steps.rest.first tt tt refl (
+                          go steps.rest.rest.first tt tt refl (
+                            go steps.rest.rest.rest.first tt tt refl (
+                              run_lower_stack at _ {s = lowered} Rdx (s.register Rsp)
+                                (stride * size) steps.rest.rest.rest.rest.first
+                                (cc only set_up.keeps_others, omega only limits,
+                                  omega only is_small, is_rsp)
+                                (λ _. may_stop)
+                                λ flags has_room.
+                                  let facts = limits & is_rsp & has_room & takes in
+                                  run_store_home Rsp _
+                                    (set_register Rsp (lowered.register Rdx)
+                                      (set_flags flags lowered))
+                                    steps.rest.rest.rest.rest.rest
+                                    (record {
+                                      has_registers = omega only facts;
+                                      keeps_others = refl;
+                                      writes = λ _. inl refl;
+                                    })
+                                    (record {
+                                      if_alone = λ alone. absurd (cc only (alone, it.is_pooled));
+                                      if_first = λ _ never. absurd (omega only (never, is_second));
+                                      if_second = λ _ _. omega only facts;
+                                    })))) in
+                        goes.from;
+              }))))
 
-  pub taken_by_all :
-      after_arguments (own_signature plan).parameters none_taken
-      ≡ taken_by plan (length plan.f.parameters)
-  taken_by_all = after_all _ plan.f.parameters (taken_by plan) counts_slots
+    run_member : (from place : ℕ)
+        → rank this.plan local ≡ place
+        → SetUpByRank this.plan place local at from to
+        → Goes from s
+    run_member from zero is_first code = run_first from is_first code
+    run_member from (suc zero) is_second code = run_second from is_second code
+    run_member _ (suc (suc _)) is_later code = at_address code (
+        is_set_up s
+          (record {
+            has_registers = omega only (set_up.has_registers,
+                taken_by_other this local it.is_pooled λ never. omega only (never, is_later));
+            keeps_others = refl;
+            writes = λ _. inl refl;
+          })
+          (record {
+            if_alone = λ alone. absurd (cc only (alone, it.is_pooled));
+            if_first = λ _ never. absurd (omega only (never, is_later));
+            if_second = λ _ never. absurd (omega only (never, is_later));
+          }))
 
-  pub has_argument :
-      (setting : Setting) (start : Core) (Stands : Encoding) (is_private : ℕ → Bool)
-      (values : List Value)
-      → HasArguments setting
-          (own_signature plan)
-          start Stands is_private
-          (own_signature plan).parameters
-          values none_taken
-      → (local : Local) (value : Value) → local < length plan.f.parameters
-      → get_elem? values local ≡ some value
-      → HasArgument setting
-          (own_signature plan)
-          start Stands is_private
-          (local_passing plan local)
-          value
-          (taken_by plan local)
-  has_argument setting start Stands is_private values passes local value is_parameter has_value =
-      let (ty, has_ty) = at_below plan.f.parameters local is_parameter in
-      subst
-        (λ passing.
-          HasArgument setting (own_signature plan) start Stands is_private passing value
-            (taken_by plan local))
-        (passing_of_parameter local ty has_ty)
-        (argument_at _ setting _ start Stands is_private plan.f.parameters values (taken_by plan)
-          counts_slots passes local ty value has_ty has_value)
+  run_set_up : (local : Local) (from to : ℕ) (s : Core)
+      → local < length (local_types this.plan.f)
+      → AreSetUp this tables local (kept s)
+      → SetUp this.plan local at from to
+      → ((t : Core) → AreSetUp this tables (suc local) (kept t) → Goes to t)
+      → Goes from s
+  run_set_up local from to s exists set_up code rest =
+      by_test (is_pooled this.plan local)
+        (λ pooled.
+          run_member local (member this.plan local pooled) to s set_up rest from _ refl
+            (rw pooled at code))
+        λ alone.
+          by_test (is_lent this.plan local)
+            (λ lent.
+              at_address (rw (alone, lent) at code) (rest s (one_lent this set_up lent alone)))
+            λ unlent.
+              run_set_up_alone at goal tree started tables local from to s exists set_up
+                (alone, unlent) (rw (alone, unlent) at code) rest
+
+  pub run_set_up_all : (count from to : ℕ) (s : Core)
+      → count ≤ length (local_types this.plan.f)
+      → AreSetUp this tables 0 (kept s)
+      → ForEach count (SetUp this.plan) at from to
+      → ((t : Core) → AreSetUp this tables count (kept t) → Goes to t)
+      → Goes from s
+  run_set_up_all zero _ _ s _ set_up code rest = at_address code (rest s set_up)
+  run_set_up_all (suc local) from to s exists set_up code rest =
+      run_set_up_all local from code.middle s (omega only exists) set_up code.first
+        λ t so_far. run_set_up local code.middle to t exists so_far code.rest rest

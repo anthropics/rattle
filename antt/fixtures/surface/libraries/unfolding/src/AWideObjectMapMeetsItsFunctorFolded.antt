@@ -3,35 +3,25 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Cheap under the rule by which conversion chooses what to unfold first, dear or refused under a rule that was
 -- tried in its place.
--- As AnObjectMapMeetsItsFunctorFolded, with six lifted fields (the variable thirteen times) and depth 6.
-data Opt (A : Type 0) : Type 0 where
-  none : Opt A
-  some : A → Opt A
+-- `idN (dbl²¹ 1)` against `wrap (dbl²¹ 1)`, both ways round. `wrap`, the later of the two heads, unfolds and shows
+-- `idN`; the sides meet there and then at `dbl`, folded. A rule that opens the alias `idN` first sets `dbl …`
+-- against `wrap …`; `dbl` is the later, so it runs: two numerals of 2²¹.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-pub record Obj : Type 1 where
-  pub α : Type 0
-  pub f0 : α → α
-  pub f1 : α → α
-  pub f2 : α → α
-  pub f3 : α → α
-  pub f4 : α → α
-  pub f5 : α → α
+abbrev idN : ℕ → ℕ
+idN x = x
 
-abbrev lift : (A : Type 0) → (A → A) → Opt A → Opt A
-lift A g none = none
-lift A g (some a) = some (g a)
+abbrev wrap : ℕ → ℕ
+wrap x = let z : ℕ = x in idN z
 
-abbrev of : (A : Type 0) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → (A → A) → Obj
-of A f0 f1 f2 f3 f4 f5 = record { α = A; f0 = f0; f1 = f1; f2 = f2; f3 = f3; f4 = f4; f5 = f5 }
+abbrev dbl : ℕ → ℕ
+dbl zero = zero
+dbl (suc n) = suc (suc (dbl n))
 
-abbrev optObj : Obj → Obj
-optObj X = of (Opt X.α) (lift X.α X.f0) (lift X.α X.f1) (lift X.α X.f2) (lift X.α X.f3) (lift X.α X.f4) (lift X.α X.f5)
+abbrev t : Id ℕ (idN (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))))) (wrap (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero)))))))))))))))))))))))
+t = refl
 
-pub record Functor : Type 1 where
-  pub obj : Obj → Obj
-
-abbrev optF : Functor
-optF = record { obj = optObj }
-
-abbrev t : (P : Obj → Type 0) (A0 : Obj) → P (optObj (optObj (optObj (optObj (optObj (optObj A0)))))) → P (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj (optF.obj A0))))))
-t P A0 p0 = (p0)
+abbrev tr : Id ℕ (wrap (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))))))))))) (idN (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero)))))))))))))))))))))))
+tr = refl

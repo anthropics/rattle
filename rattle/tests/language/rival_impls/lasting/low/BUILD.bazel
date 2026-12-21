@@ -1,9 +1,12 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+//! Empty traits, of which only the first is given to every type.
 
-rattle_library(
-    name = "low",
-    deps = ["//library/std"],
-)
+pub trait Noted {}
+
+impl<T> Noted for T {}
+
+pub trait Lasting {}
+
+impl<T: 'static> Lasting for T {}

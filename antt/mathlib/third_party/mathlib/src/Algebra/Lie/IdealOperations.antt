@@ -1,558 +1,392 @@
--- Copyright (c) 2021 Oliver Nash. All rights reserved.
+-- Copyright (c) 2024 Johan Commelin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
+-- Authors: Johan Commelin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ideal operations for Lie algebras
+-- # Lie algebras with non-degenerate invariant bilinear forms are semisimple
 --
--- Given a Lie module `M` over a Lie algebra `L`, there is a natural action of the Lie ideals of `L`
--- on the Lie submodules of `M`. In the special case that `M ≡ L` with the adjoint action, this
--- provides a pairing of Lie ideals which is especially important. For example, it can be used to
--- define solvability / nilpotency of a Lie algebra via the derived / lower-central series.
+-- In this file we prove that a finite-dimensional Lie algebra over a field is semisimple
+-- if it does not have non-trivial abelian ideals and it admits a
+-- non-degenerate reflexive invariant bilinear form.
+-- Here a form is *invariant* if it is invariant under the Lie bracket
+-- in the sense that `⁅ x ， Φ ⁆ ≡ 𝟘` for all `x` or equivalently, `Φ ⁅ x ， y ⁆ z ≡ Φ x ⁅ y ， z ⁆`.
 --
--- ## Main definitions
+-- ## Main results
 --
---   * `LieSubmodule.has_bracket`
---   * `LieSubmodule.LieIdeal-oper_eq_linear_span`
---   * `LieIdeal.map-bracket-le`
---   * `LieIdeal.comap-bracket-le`
+-- * `LieAlgebra.InvariantForm.orthogonal`: given a Lie submodule `N` of a Lie module `M`, we define
+--   its orthogonal complement with respect to a non-degenerate invariant bilinear form `Φ` as the
+--   Lie ideal of elements `x` such that `Φ n x ≡ 𝟘` for all `n ∈ N`.
+-- * `LieAlgebra.InvariantForm.IsSemisimple-of_Nondegenerate`: the main result of this file;
+--   a finite-dimensional Lie algebra over a field is semisimple
+--   if it does not have non-trivial abelian ideals and admits
+--   a non-degenerate invariant reflexive bilinear form.
 --
--- ## Notation
+-- ## References
 --
--- Given a Lie module `M` over a Lie algebra `L`, together with a Lie submodule `N ⊆ M` and a Lie
--- ideal `I ⊆ L`, we introduce the notation `⁅ I ， N ⁆` for the Lie submodule of `M` corresponding
--- to the action defined in this file.
---
--- ## Tags
---
--- lie algebra, ideal operation
+-- We follow the short and excellent paper [dieudonne1953].
 
+from mathlib.Algebra.Algebra.Defs use Algebra-id
+from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
+from mathlib.Algebra.Field.Defs use
+    DivisionRing-to_ring, Field, Field-to_comm_ring, Semifield-to_comm_semiring
+from mathlib.Algebra.Group.Basic use neg-eq-zero, sub-eq-zero
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_neg, NegZeroClass-to_zero
-from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroupClass-to_add_comm_group
-from mathlib.Algebra.Group.Submonoid.Defs use zero-mem
-use mathlib.Algebra.Lie as Up
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddGroup-to_subtraction_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid-to_monoid
+from mathlib.Algebra.Lie.Abelian use IsLieAbelian, lie-eq_self_of_IsAtom_of_nonabelian
+use mathlib.Algebra.Lie.Abelian.LieModule
 from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieModule, LieModuleHom, LieRing, LieRingModule, add-lie, is_lie_tower, leibniz_lie,
-    lie-add, lie-neg, lie-smul, lie-zero, lie_skew, zero-lie, ◌→ₗ⁅⁆⟨◌⟩◌
-from mathlib.Algebra.Lie.Ideal use LieIdeal, LieIdeal-lie_algebra, LieIdeal-lie_ring
+    LieAlgebra, LieModule, LieRing, LieRingModule, LinearMap-lie_module, LinearMap-lie_ring_module,
+    Module-Dual-lie_module, Module-Dual-lie_ring_module
+from mathlib.Algebra.Lie.Ideal use LieIdeal, LieIdeal-lie_ring, lie-mem_left
+use mathlib.Algebra.Lie.Ideal.LieIdeal
 from mathlib.Algebra.Lie.Submodule use
-    LieSubmodule, LieSubmodule-add_subgroup_class, LieSubmodule-coded,
-    LieSubmodule-complete_lattice, LieSubmodule-has_bot, LieSubmodule-has_max, LieSubmodule-has_min,
-    LieSubmodule-lie_ring_module_subtype_mem, LieSubmodule-partial_order, LieSubmodule-set_like,
-    LieSubmodule-set_like-coe, LieSubmodule-set_like-sort, LieSubmodule-smul_mem_class
+    LieSubmodule, LieSubmodule-coded, LieSubmodule-complete_lattice, LieSubmodule-has_bot,
+    LieSubmodule-has_min, LieSubmodule-has_top, LieSubmodule-is_modular_lattice,
+    LieSubmodule-partial_order, LieSubmodule-set_like, LieSubmodule-set_like-coe,
+    LieSubmodule-set_like-sort, LieSubmodule-sup_set, LieSubmodule-well_founded_lt_of_is_artinian
 from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe
-from mathlib.Algebra.Module.Submodule.Defs use SubmoduleClass-has_module
-from mathlib.Algebra.Notation.Bracket use Bracket, Bracket-bracket, ⁅◌，◌⁆
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomSurjective-ids
-from mathlib.Algebra.Ring.Defs use CommRing, CommRing-to_comm_semiring, CommSemiring-to_semiring
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-add_comm_group, ⟦◌⟧₂
+from mathlib.Algebra.Module.Submodule.Defs use Submodule
+from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
+    Ring-to_add_comm_group, Semiring-to_add_comm_monoid
+from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Prelude.Subtype
+use mathlib.Core.Prelude.Or
 from mathlib.Instances.Parts.Ring use
-    add_groups, basics, complete_lattices, lie_algebras, submodules
-use mathlib.LinearAlgebra.Span.Basic.LinearMap
+    algebras, basics, complete_lattices, fields, lie_algebras, linear_maps, sets, submodules
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional-finite_dimensional_submodule
+from mathlib.Order.Atoms use
+    IsAtom, IsAtomᵖ, IsStronglyAtomic-is_atomic, eq-bot-or_exists_IsAtom-le,
+    is_strongly_atomic_of_well_founded_lt
+use mathlib.Order.Atoms.IsAtom
+from mathlib.Order.BoundedOrder.Lattice use top-inf-eq
+use mathlib.Order.Disjoint.Codisjoint
+use mathlib.Order.Disjoint.Disjoint
+use mathlib.Order.Disjoint.IsCompl
+from mathlib.Order.ModularLattice use sup-inf_assoc_of_le
+use mathlib.Order.SupIndep.SSupIndep
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, dec, enc, eq-true, eqv, fun_ext, in_all, in_and, in_eq, in_ex, in_refl, logicᵖ,
-    obtain, obtain₂, of_true, out_eq, out_ex, propext, refl, subst, sym, witness₂, ∀ᵖ, ∃, ∃ᵖ, ∃₂,
-    ∃₂ᵖ, ⊤ᵖ, 𝟘, -◌, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌,
-    ⟦◌⟧
+    Coded, El, ap, by_em, code_of, dec, enc, fun_ext, in_all, in_and, in_eq, obtain, out_eq, out_ex,
+    propext, refl, sym, via, Π_reads, Ω, ∀ᵖ, ≡_reads, 𝟘, -◌, ↥◌, ◌-◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎,
+    ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, Set, Set-has_membership, Surjective, bot-le, inf-eq_right,
-    inf-le_left, inf-le_right, le-bot_iff, le-inf_iff, le-inf_iffᵖ, le-sup_left, le-sup_right,
-    le_antisymm, le_refl, le_trans, set_of, sup-le_iff, sup_of_le_left, ⊥ₒ, ◌''◌, ◌⁻¹'◌, ⟮◌，◌⟯
-use std.Logic.Iff
-mod LieHom where
-  pub from mathlib.Algebra.Lie.Basic.LieHom use map-lie
-  pub from mathlib.Algebra.Lie.Ideal.LieHom use
-      IsIdealMorphism, ideal_range, ker, ker-to_submodule, mem-ideal_range_iff
-pub mod LieIdeal where
-  pub from mathlib.Algebra.Lie.Ideal.LieIdeal use
-      coe-map_of_Surjective, comap, comap-to_submodule, incl, incl-IsIdealMorphism,
-      incl-ideal_range, ker-incl, map, map-comap-eq, map-comap-le, map-le_iff_le-comap,
-      map-sup-ker-eq-map, mem-comap, mem-map, mem-map_of_Surjective
-mod LieModuleHom where
-  pub from mathlib.Algebra.Lie.Basic.LieModuleHom use map-lie
-  pub from mathlib.Algebra.Lie.Submodule.LieModuleHom use ker, ker-eq-bot
-  unfoldable pub from mathlib.Algebra.Lie.Submodule.LieModuleHom use range
-pub mod LieSubmodule where
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, Disjoint, IsCompl, SemilatticeInf-to_min,
+    SemilatticeInf-to_partial_order, Set, bot-le, eq-bot_iff, inf-eq_left, inf-le_left,
+    inf-le_right, le-s_sup, le-top, le_antisymm, le_of_eq, le_rfl, le_trans, lt_iff_le-and-ne,
+    lt_of_le-not-ge, s_sup, s_sup-le, s_sup-le-s_sup, set_of, sup-le, ⊤, ⊥ₒ
+from mathlib.RingTheory.Artinian.Module use
+    DivisionRing-is_artinian_ring, is_artinian_of_fg_of_artinian'
+use mathlib.RingTheory.Finiteness.Defs.Module
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+
+pub mod LieAlgebra where
+  pub from mathlib.Algebra.Lie.Semisimple.Defs.LieAlgebra use IsSemisimple
+
+  pub mod IsSemisimple where
+    pub from mathlib.Algebra.Lie.Semisimple.Defs.LieAlgebra.IsSemisimple use intro
+
+mod LieSubmodule where
+  pub from mathlib.Algebra.Lie.IdealOperations.LieSubmodule use
+      LieIdeal-oper_eq-span, lie-le-inf, lie-mem-lie
   pub from mathlib.Algebra.Lie.Submodule.LieSubmodule use
-      Submodule-span-le-lie_span, lie-mem, lie_span, lie_span-eq-bot_iff, lie_span-le, mem-bot,
-      mem-inf, mem-map, mem-sup, subset-lie_span, to_submodule-le-to_submodule, to_submodule-map,
-      to_submodule_inj
-  unfoldable pub from mathlib.Algebra.Lie.Submodule.LieSubmodule use comap, copy, incl, map
+      Disjoint-to_submodule, IsCompl-to_submodule, lie-mem, lie_span-le, mem-bot, mem-to_submodule,
+      to_submodule-le-to_submodule
+
+pub mod LinearMap where
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use BilinForm, map-zero₂
+  unfoldable pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap use Nondegenerateᵖ
+
+  pub mod BilinForm where
+    pub from mathlib.LinearAlgebra.BilinearForm.Basic.LinearMap.BilinForm use ext, restrict
+    pub from mathlib.LinearAlgebra.BilinearForm.Orthogonal.LinearMap.BilinForm use
+        IsCompl-orthogonal_iff_Disjoint, mem-orthogonal_iff, mem-orthogonal_iffᵖ,
+        orthogonal-orthogonal, restrict-Nondegenerate_iff_IsCompl-orthogonal
+    pub from mathlib.LinearAlgebra.BilinearForm.Properties.LinearMap.BilinForm use
+        IsRefl, Nondegenerate
+    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Orthogonal.LinearMap.BilinForm use
+        orthogonal
+
+  pub mod SeparatingLeft where
+    pub from mathlib.LinearAlgebra.SesquilinearForm.Basic.LinearMap.SeparatingLeft use «unfold»
 
 mod Set where
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use
-      image-preimage-eq_of_subset, image-preimage-subset, preimage-image-eq, subset-preimage-image
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Data.Set.Basic.Set use of_pred-subset-of_pred
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use add-mem, smul-mem
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, map-comap-subtype
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use comap-map-eq, map-span
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
-      span, span_induction, span_mono, subset-span
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
+  pub from mathlib.LinearAlgebra.FiniteDimensional.Lemmas.Submodule use finrank-lt-finrank_of_lt
+  unfoldable pub from mathlib.LinearAlgebra.SesquilinearForm.Orthogonal.Submodule use
+      orthogonal_bilin
 
-pub mod LieSubmodule where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ where
-    mod _ {μ ν} {M : Type μ} ⦃cM : Coded M⦄ {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄
-        ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
-        ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modLM₂ : LieRingModule L M₂⦄ where
-      pub map-comap-le :
-          (N₂ : LieSubmodule R L M₂) (f : LieModuleHom R L M M₂) → map f (comap f N₂) ≤ N₂
-      unfolding DFunLike.coe comap map Set.Subsetᵖ Submodule.map ◌∈ᵖ◌ ◌≤ᵖ◌
-      map-comap-le N₂ f = Set.image-preimage-subset ⟦ f ⟧ ⟦ N₂ ⟧
+mod WellFounded where
+  pub mod Nat where
+    pub from mathlib.Core.Wf.WellFounded.Nat use fix
 
-      pub map-comap-eq :
-          (N₂ : LieSubmodule R L M₂) (f : LieModuleHom R L M M₂) (hf : N₂ ≤ LieModuleHom.range f)
-          → map f (comap f N₂) ≡ N₂
-      unfolding DFunLike.coe LieModuleHom.range comap copy map Set Set.Subsetᵖ Set.range
-          Submodule.map ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      map-comap-eq N₂ f hf = SetLike.ext'_iff.1 (Set.image-preimage-eq_of_subset hf)
-
-      pub le-comap-map :
-          (N : LieSubmodule R L M) (f : LieModuleHom R L M M₂) → N ≤ comap f (map f N)
-      unfolding DFunLike.coe comap map Set.Subsetᵖ Submodule.map ◌∈ᵖ◌ ◌≤ᵖ◌
-      le-comap-map N f = Set.subset-preimage-image ⟦ f ⟧ ⟦ N ⟧
-
-      pub comap-map-eq :
-          (N : LieSubmodule R L M) (f : LieModuleHom R L M M₂) (hf : LieModuleHom.ker f ≡ ⊥ₒ)
-          → comap f (map f N) ≡ N
-      unfolding DFunLike.coe comap map Submodule.map
-      comap-map-eq N f hf =
-          let e : ⟦ f ⟧ ⁻¹' (⟦ f ⟧ '' ⟦ N ⟧) ≡ ⟦ N ⟧ =
-            Set.preimage-image-eq ⟦ N ⟧ ((LieModuleHom.ker-eq-bot f).0 hf) in
-          SetLike.ext'_iff.1 e
-
-    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
-      pub map-comap-incl : (N N' : LieSubmodule R L M) → map (incl N) (comap (incl N) N') ≡ N ⊓ N'
-      unfolding comap incl map
-      map-comap-incl N N' =
-          (to_submodule_inj _ _).0 (Submodule.map-comap-subtype N.to_submodule N'.to_submodule)
-
-      -- Given a Lie module `M` over a Lie algebra `L`, the set of Lie ideals of `L` acts on the set
-      -- of submodules of `M`.
-      instance abbrev pub has_bracket :
-          ⦃algRL : LieAlgebra R L⦄ → Bracket (LieIdeal R L) (LieSubmodule R L M)
-      has_bracket = record {
-        bracket = λ I N. lie_span R L (set_of λ x. ∃₂ᵖ λ (x' : ↥ I) (n : ↥ N). ⁅ x'.0 ， n.0 ⁆ ≡ᵖ x);
-      }
-
-      pub LieIdeal-oper_eq-span :
-          (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ (I : LieIdeal R L)
-          → ⁅ I ， N ⁆ ≡ lie_span R L (set_of λ x. ∃₂ᵖ λ (x' : ↥ I) (n : ↥ N). ⁅ x'.0 ， n.0 ⁆ ≡ᵖ x)
-      LieIdeal-oper_eq-span N I = refl
-
-      -- See also `LieSubmodule.LieIdeal-oper_eq_linear_span'` and
-      -- `LieSubmodule.LieIdeal-oper_eq-tensor-map-range`.
-      pub LieIdeal-oper_eq_linear_span :
-          (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ (I : LieIdeal R L)
-          ⦃lmR : LieModule R L M⦄
-          → (⁅ I ， N ⁆).to_submodule
-            ≡ Submodule.span R (set_of λ x. ∃₂ᵖ λ (x' : ↥ I) (n : ↥ N). ⁅ x'.0 ， n.0 ⁆ ≡ᵖ x)
-      unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      LieIdeal-oper_eq_linear_span N I =
-          le_antisymm
-            ((lie_span-le
-                {N = record {
-                  to_submodule =
-                      Submodule.span R (set_of λ x. ∃₂ᵖ λ (a : ↥ I) (n : ↥ N). ⁅ a.0 ， n.0 ⁆ ≡ᵖ x);
-                  lie_mem' = enc g;
-                }}).1
-              Submodule.subset-span)
-            Submodule-span-le-lie_span
-        where
-          s : (v : M)
-              → ∃₂ (λ (a : ↥ I) (b : ↥ N). ⁅ a.0 ， b.0 ⁆ ≡ v)
-              → v ∈ Submodule.span R (set_of λ x. ∃₂ᵖ λ (a : ↥ I) (n : ↥ N). ⁅ a.0 ， n.0 ⁆ ≡ᵖ x)
-          s v h = Set.Subset.unfold Submodule.subset-span v (enc h)
-
-          g : (y : L) (m : M)
-              → m ∈ Submodule.span R (set_of λ x. ∃₂ᵖ λ (a : ↥ I) (n : ↥ N). ⁅ a.0 ， n.0 ⁆ ≡ᵖ x)
-              → ⁅ y ， m ⁆
-                ∈ Submodule.span R (set_of λ x. ∃₂ᵖ λ (a : ↥ I) (n : ↥ N). ⁅ a.0 ， n.0 ⁆ ≡ᵖ x)
-          g y m hm =
-              Submodule.span_induction
-                {p = λ z _.
-                  ⁅ y ， z ⁆
-                  ∈ Submodule.span R (set_of λ x. ∃₂ᵖ λ (a : ↥ I) (n : ↥ N). ⁅ a.0 ， n.0 ⁆ ≡ᵖ x)}
-                (λ x h.
-                  let k : ∃₂ λ (a : ↥ I) (b : ↥ N). ⁅ a.0 ， b.0 ⁆ ≡ x = dec h in
-                  obtain₂ k λ a b e.
-                    rw (← e, leibniz_lie y a.0 b.0)
-                      (Submodule.add-mem
-                        (Submodule.span R
-                          (set_of λ x. ∃₂ᵖ λ (a : ↥ I) (n : ↥ N). ⁅ a.0 ， n.0 ⁆ ≡ᵖ x))
-                        (s _ (witness₂ ⟮ ⁅ y ， a.0 ⁆ ， lie-mem I a.1 ⟯ b refl))
-                        (s _ (witness₂ a ⟮ ⁅ y ， b.0 ⁆ ， lie-mem N b.1 ⟯ refl))))
-                (rw (lie-zero y) (
-                  zero-mem {M = M}
-                    (Submodule.span R (set_of λ x. ∃₂ᵖ λ (a : ↥ I) (n : ↥ N). ⁅ a.0 ， n.0 ⁆ ≡ᵖ x))))
-                (λ a b _ _ ha hb. rw (lie-add y a b) (
-                  Submodule.add-mem
-                    (Submodule.span R (set_of λ x. ∃₂ᵖ λ (a : ↥ I) (n : ↥ N). ⁅ a.0 ， n.0 ⁆ ≡ᵖ x))
-                    ha hb))
-                (λ t a _ ha. rw (lie-smul t y a) (
-                  Submodule.smul-mem
-                    (Submodule.span R (set_of λ x. ∃₂ᵖ λ (a : ↥ I) (n : ↥ N). ⁅ a.0 ， n.0 ⁆ ≡ᵖ x)) t
-                    ha))
-                hm
-
-      pub LieIdeal-oper_eq_linear_span' :
-          (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ (I : LieIdeal R L)
-          ⦃lmR : LieModule R L M⦄
-          → (⁅ I ， N ⁆).to_submodule
-            ≡ Submodule.span R
-                (set_of λ x. ∃ᵖ λ (x' : L). x' ∈ᵖ I ∧ᵖ ∃ᵖ λ (n : M). n ∈ᵖ N ∧ᵖ ⁅ x' ， n ⁆ ≡ᵖ x)
-      LieIdeal-oper_eq_linear_span' N I = rw (LieIdeal-oper_eq_linear_span N I) (
-          ap (Submodule.span R) (
-            ap set_of (
-              fun_ext λ m.
-                propext
-                  (λ h. obtain (out_ex h) λ x hx.
-                      obtain (out_ex hx) λ n e. in_ex x.0 (in_and x.1 (in_ex n.0 (in_and n.1 e))),
-                    λ h. obtain (out_ex h) λ x hx.
-                      obtain (out_ex (hx ⬝₁))
-                        λ n hn. in_ex (x, hx ⬝₀) (in_ex (n, hn ⬝₀) (hn ⬝₁))))))
-
-      pub lie-le_iff : (N N' : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ (I : LieIdeal R L)
-          → ⁅ I ， N ⁆ ≤ N' ↔ ((x : L) → x ∈ I → (m : M) → m ∈ N → ⁅ x ， m ⁆ ∈ N')
-      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      lie-le_iff N N' I =
-          Iff.trans lie_span-le
-            (λ h x hx m hm. Set.Subset.unfold h _ (in_ex (x, hx) (in_ex (m, hm) in_refl)),
-              λ h. Set.Subset.fold λ a a'.
-                obtain {P = λ w. ∃ λ (n : ↥ N). ⁅ w.0 ， n.0 ⁆ ≡ a} (dec a') λ (w : ↥ I) h'.
-                  let (x, hx) = w in obtain h' λ (m, hm) h''. rw (← h'') (h x hx m hm))
-
-      pub lie-coe-mem-lie :
-          ⦃algRL : LieAlgebra R L⦄ {N : LieSubmodule R L M} {I : LieIdeal R L} (x : ↥ I) (m : ↥ N)
-          → ⁅ x.0 ， m.0 ⁆ ∈ ⁅ I ， N ⁆
-      unfolding Set Set.Subsetᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      lie-coe-mem-lie {N} {I} x m =
-          rw (LieIdeal-oper_eq-span N I)
-            (subset-lie_span ⬝ Bracket-bracket x.0 m.0 ⬝ in_ex x (in_ex m in_refl))
-
-      pub lie-mem-lie :
-          ⦃algRL : LieAlgebra R L⦄ {N : LieSubmodule R L M} {I : LieIdeal R L} {x : L} {m : M}
-          (hx : x ∈ I) (hm : m ∈ N)
-          → ⁅ x ， m ⁆ ∈ ⁅ I ， N ⁆
-      lie-mem-lie {x} {m} hx hm = lie-coe-mem-lie (x, hx) (m, hm)
-
-    pub lie_comm : ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (I J : LieIdeal R L)
-        → ⁅ I ， J ⁆ ≡ ⁅ J ， I ⁆
-    unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-    lie_comm I J =
-        let this : (I J : LieIdeal R L) → ⁅ I ， J ⁆ ≤ ⁅ J ， I ⁆ = λ I J. lie_span-le.1 (
-          Set.Subset.fold λ x a.
-            obtain₂ {β = λ _. ↥ J} {P = λ y z. ⁅ y.0 ， z.0 ⁆ ≡ x} (dec a) λ (y : ↥ I) z h.
-              rw (← h, ← lie_skew y.0 z.0, ← lie-neg {L = L} {M = L} _)
-                (lie-coe-mem-lie {N = I} {I = J} z (- y))) in
-        le_antisymm (this I J) (this J I)
-
-    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ (N : LieSubmodule R L M)
-        ⦃algRL : LieAlgebra R L⦄ (I : LieIdeal R L) where
-      pub lie-le_right : ⁅ I ， N ⁆ ≤ N
-      unfolding Set Set.Subsetᵖ SetLike.coe ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      lie-le_right = rw (LieIdeal-oper_eq-span N I) (
-          (lie_span-le {N = N}).1 (
-            in_all λ m. in_all λ hm.
-              obtain (out_ex hm)
-                λ x' h. obtain (out_ex h) λ n e. rw (← out_eq e) (lie-mem N (Subtype.property n))))
-
-      lie-le_rightᵖ : ⁅ I ， N ⁆ ≤ᵖ N ≡ ⊤ᵖ
-      lie-le_rightᵖ = eq-true lie-le_right
-
-    mod _ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (I J : LieIdeal R L) where
-      pub lie-le_left : ⁅ I ， J ⁆ ≤ I
-      lie-le_left = rw (lie_comm I J) (lie-le_right I J)
-
-      lie-le_leftᵖ : ⁅ I ， J ⁆ ≤ᵖ I ≡ ⊤ᵖ
-      lie-le_leftᵖ = eq-true lie-le_left
-
-      pub lie-le-inf : ⁅ I ， J ⁆ ≤ I ⊓ J
-      lie-le-inf =
-          of_true (
-            simp (Up.IdealOperations.LieSubmodule.lie-le_leftᵖ, lie-le_rightᵖ, le-inf_iffᵖ, logicᵖ))
-
-    mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
-        ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
-      pub lie-bot :
-          ⦃algRL : LieAlgebra R L⦄ (I : LieIdeal R L) → ⁅ I ， ⊥ₒ {α = LieSubmodule R L M} ⁆ ≡ ⊥ₒ
-      lie-bot I = le-bot_iff.0 (lie-le_right _ I)
-
-      pub bot-lie :
-          (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ → ⁅ ⊥ₒ {α = LieIdeal R L} ， N ⁆ ≡ ⊥ₒ
-      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      bot-lie N = le-bot_iff.0 (
-          rw (LieIdeal-oper_eq-span N ⊥ₒ) (
-            (lie_span-le {N = ⊥ₒ}).1 (
-              dec (
-                Set.Subset.fold λ m hm. obtain (out_ex hm) λ x hx. obtain (out_ex hx) λ n e.
-                  (mem-bot {R = R} {L = L} m).1 (
-                    sym (out_eq e)
-                    ∙ ap (λ (y : L). ⁅ y ， n.0 ⁆) ((mem-bot {R = R} {L = L} x.0).0 x.1)
-                    ∙ zero-lie {L = L} n.0)))))
-
-      pub lie-eq-bot_iff : (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ (I : LieIdeal R L)
-          → ⁅ I ， N ⁆ ≡ ⊥ₒ ↔ ((x : L) → x ∈ I → (m : M) → m ∈ N → ⁅ x ， m ⁆ ≡ 𝟘)
-      unfolding Set ◌∈ᵖ◌
-      lie-eq-bot_iff N I = rw (LieIdeal-oper_eq-span N I) (
-          Iff.trans (lie_span-eq-bot_iff R L M)
-            (λ h x hx m hm. h (Bracket-bracket x m) (in_ex (x, hx) (in_ex (m, hm) in_refl)),
-              λ h m hm. out_eq (
-                obtain (out_ex hm) λ x' k. obtain (out_ex k) λ n e.
-                  in_eq (sym (out_eq e) ∙ h x'.0 (Subtype.property x') n.0 (Subtype.property n)))))
-
-      pub mono_lie :
-          ⦃algRL : LieAlgebra R L⦄ {N N' : LieSubmodule R L M} {I J : LieIdeal R L} (h₁ : I ≤ J)
-          (h₂ : N ≤ N')
-          → ⁅ I ， N ⁆ ≤ ⁅ J ， N' ⁆
-      unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      mono_lie {N} {N'} {I} {J} h₁ h₂ =
-          rw (LieIdeal-oper_eq-span N I, LieIdeal-oper_eq-span N' J)
-            (lie_span-le.1 (
-              Set.Subset.fold λ m hm. obtain (out_ex hm) λ x' k. obtain (out_ex k) λ n e.
-                subset-lie_span
-                ⬝ m
-                ⬝ in_ex (x'.0, h₁ ⬝ x'.0 ⬝ Subtype.property x')
-                    (in_ex (n.0, h₂ ⬝ n.0 ⬝ Subtype.property n) e)))
-
-      pub mono_lie_left :
-          (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ {I J : LieIdeal R L} (h : I ≤ J)
-          → ⁅ I ， N ⁆ ≤ ⁅ J ， N ⁆
-      mono_lie_left N h = mono_lie h (le_refl N)
-
-      pub mono_lie_right :
-          ⦃algRL : LieAlgebra R L⦄ {N N' : LieSubmodule R L M} (I : LieIdeal R L) (h : N ≤ N')
-          → ⁅ I ， N ⁆ ≤ ⁅ I ， N' ⁆
-      mono_lie_right I h = mono_lie (le_refl I) h
-
-      pub lie-sup : (N N' : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ (I : LieIdeal R L)
-          → ⁅ I ， N ⊔ N' ⁆ ≡ ⁅ I ， N ⁆ ⊔ ⁅ I ， N' ⁆
-      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      lie-sup N N' I =
-          le_antisymm
-            (rw (LieIdeal-oper_eq-span (N ⊔ N') I) (
-              (lie_span-le {N = ⁅ I ， N ⁆ ⊔ ⁅ I ， N' ⁆}).1 (
-                Set.Subset.fold λ m hm. obtain (out_ex hm) λ x hx. obtain (out_ex hx) λ n e.
-                  (mem-sup ⁅ I ， N ⁆ ⁅ I ， N' ⁆ m).1 (
-                    obtain ((mem-sup N N' n.0).0 n.1) λ n₁ (hn₁, r). obtain r λ n₂ (hn₂, e').
-                      ∣ (⁅ x.0 ， n₁ ⁆, (lie-coe-mem-lie {N = N} {I = I} x (n₁, hn₁),
-                        ∣ (⁅ x.0 ， n₂ ⁆, (lie-coe-mem-lie {N = N'} {I = I} x (n₂, hn₂),
-                          sym (lie-add x.0 n₁ n₂)
-                            ∙ ap (λ y. ⁅ x.0 ， y ⁆) e'
-                            ∙ out_eq e)) ∣₁)) ∣₁))))
-            ((sup-le_iff {a = ⁅ I ， N ⁆} {b = ⁅ I ， N' ⁆} {c = ⁅ I ， N ⊔ N' ⁆}).1
-              (mono_lie_right {N = N} {N' = N ⊔ N'} I (le-sup_left {a = N} {b = N'}),
-                mono_lie_right {N = N'} {N' = N ⊔ N'} I (le-sup_right {a = N} {b = N'})))
-
-      pub sup-lie : (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄ (I J : LieIdeal R L)
-          → ⁅ I ⊔ J ， N ⁆ ≡ ⁅ I ， N ⁆ ⊔ ⁅ J ， N ⁆
-      unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-      sup-lie N I J =
-          le_antisymm
-            (rw (LieIdeal-oper_eq-span N (I ⊔ J)) (
-              (lie_span-le {N = ⁅ I ， N ⁆ ⊔ ⁅ J ， N ⁆}).1 (
-                Set.Subset.fold λ m hm. obtain (out_ex hm) λ x hx. obtain (out_ex hx) λ n e.
-                  (mem-sup ⁅ I ， N ⁆ ⁅ J ， N ⁆ m).1 (
-                    obtain ((mem-sup I J x.0).0 x.1) λ x₁ (hx₁, r). obtain r λ x₂ (hx₂, e').
-                      ∣ (⁅ x₁ ， n.0 ⁆, (lie-coe-mem-lie {N = N} {I = I} (x₁, hx₁) n,
-                        ∣ (⁅ x₂ ， n.0 ⁆, (lie-coe-mem-lie {N = N} {I = J} (x₂, hx₂) n,
-                          sym (add-lie x₁ x₂ n.0)
-                            ∙ ap (λ y. ⁅ y ， n.0 ⁆) e'
-                            ∙ out_eq e)) ∣₁)) ∣₁))))
-            ((sup-le_iff {a = ⁅ I ， N ⁆} {b = ⁅ J ， N ⁆} {c = ⁅ I ⊔ J ， N ⁆}).1
-              (mono_lie_left N {I = I} {J = I ⊔ J} (le-sup_left {a = I} {b = J}),
-                mono_lie_left N {I = J} {J = I ⊔ J} (le-sup_right {a = I} {b = J})))
-
-  pub lie-inf {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
-      ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      ⦃modLM : LieRingModule L M⦄ (N N' : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄
-      (I : LieIdeal R L)
-      → ⁅ I ， N ⊓ N' ⁆ ≤ ⁅ I ， N ⁆ ⊓ ⁅ I ， N' ⁆
-  lie-inf N N' I = le-inf_iff.1 (mono_lie_right I inf-le_left, mono_lie_right I inf-le_right)
-
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
-      ⦃cM : Coded M⦄ where
-    pub inf-lie :
+pub mod LinearMap where
+  pub mod BilinForm where
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ (L : Type κ) {M : Type μ} ⦃cM : Coded M⦄
         ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        ⦃modLM : LieRingModule L M⦄ (N : LieSubmodule R L M) ⦃algRL : LieAlgebra R L⦄
-        (I J : LieIdeal R L)
-        → ⁅ I ⊓ J ， N ⁆ ≤ ⁅ I ， N ⁆ ⊓ ⁅ J ， N ⁆
-    inf-lie N I J =
-        le-inf_iff.1 (mono_lie_left N inf-le_left, mono_lie_left N (inf-le_right {a = I}))
+        ⦃modLM : LieRingModule L M⦄ (Φ : BilinForm R M) where
+      unfoldable pub LieInvariantᵖ : Ω
+      LieInvariantᵖ = code_of ((x : L) (y z : M) → ⟦ Φ ⟧₂ ⁅ x ， y ⁆ z ≡ - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆)
 
-    mod _ {ν} {M₂ : Type ν} ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄
-        ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modLM₂ : LieRingModule L M₂⦄ where
-      pub map-bracket-eq :
-          (N : LieSubmodule R L M) (f : LieModuleHom R L M M₂) ⦃algRL : LieAlgebra R L⦄
-          ⦃lmR : LieModule R L M₂⦄ (I : LieIdeal R L) ⦃lmR' : LieModule R L M⦄
-          → map f ⁅ I ， N ⁆ ≡ ⁅ I ， map f N ⁆
-      unfolding DFunLike.coe Set Set.image ◌∈ᵖ◌
-      map-bracket-eq N f I =
-          let s = Set.ext λ m.
-            (λ hm. obtain (out_ex hm) λ a ha. obtain (out_ex (ha ⬝₀)) λ x hx.
-                obtain (out_ex hx) λ n e. in_ex x (
-                  in_ex (⟦ f ⟧ n.0, (mem-map _).1 (∣ (n.0, (n.1, refl)) ∣₁))
-                    (in_eq (
-                      sym (LieModuleHom.map-lie f x.0 n.0)
-                      ∙ ap ⟦ f ⟧ (out_eq e)
-                      ∙ out_eq (ha ⬝₁)))),
-              λ hm. obtain (out_ex hm) λ x hx. obtain (out_ex hx) λ n e.
-                obtain ((mem-map n.0).0 n.1) λ a (ha, fa). in_ex ⁅ x.0 ， a ⁆ (
-                  in_and (in_ex x (in_ex (a, ha) in_refl)) (
-                    in_eq (LieModuleHom.map-lie f x.0 a ∙ ap (λ y. ⁅ x.0 ， y ⁆) fa ∙ out_eq e)))) in
-          (to_submodule_inj _ _).0 (
-            rw (to_submodule-map, LieIdeal-oper_eq_linear_span, LieIdeal-oper_eq_linear_span,
-                Submodule.map-span)
-              (ap (Submodule.span R) s))
+      -- A bilinear form on a Lie module `M` of a Lie algebra `L` is *invariant* if
+      -- for all `x : L` and `y z : M` the condition `Φ ⁅ x ， y ⁆ z ≡ - Φ y ⁅ x ， z ⁆` holds.
+      abbrev pub LieInvariant : Type 0
+      LieInvariant = El LieInvariantᵖ
 
-      pub comap-bracket-eq :
-          (N₂ : LieSubmodule R L M₂) (f : LieModuleHom R L M M₂) ⦃algRL : LieAlgebra R L⦄
-          ⦃lmR : LieModule R L M₂⦄ (I : LieIdeal R L) ⦃lmR' : LieModule R L M⦄
-          (hf₁ : LieModuleHom.ker f ≡ ⊥ₒ) (hf₂ : N₂ ≤ LieModuleHom.range f)
-          → comap f ⁅ I ， N₂ ⁆ ≡ ⁅ I ， comap f N₂ ⁆
-      comap-bracket-eq N₂ f I hf₁ hf₂ =
-          ap (λ X. comap f ⁅ I ， X ⁆) (sym (map-comap-eq N₂ f hf₂))
-          ∙ ap (comap f) (sym (map-bracket-eq (comap f N₂) f I))
-          ∙ comap-map-eq _ f hf₁
+    pub mod LieInvariant where
+      mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ}
+          ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+          ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ where
+        pub fold :
+            {Φ : BilinForm R M} (h : (x : L) (y z : M) → ⟦ Φ ⟧₂ ⁅ x ， y ⁆ z ≡ - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆)
+            → LieInvariant L Φ
+        unfolding LieInvariantᵖ
+        fold h = enc h
 
-pub from LieSubmodule use has_bracket as LieSubmodule-has_bracket
+        pub «unfold» : {Φ : BilinForm R M} (h : LieInvariant L Φ) (x : L) (y z : M)
+            → ⟦ Φ ⟧₂ ⁅ x ， y ⁆ z ≡ - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆
+        unfolding LieInvariantᵖ
+        «unfold» h = dec h
 
-pub mod LieIdeal where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ where
-    mod _ {μ} {L' : Type μ} ⦃cL' : Coded L'⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃rL' : LieRing L'⦄ ⦃algRL' : LieAlgebra R L'⦄
-        (f : L →ₗ⁅⁆⟨ R ⟩ L') where
-      -- Note that the inequality can be strict; e.g., the inclusion of an Abelian subalgebra of a
-      -- simple algebra.
-      pub map-bracket-le : {I₁ I₂ : LieIdeal R L} → map f ⁅ I₁ ， I₂ ⁆ ≤ ⁅ map f I₁ ， map f I₂ ⁆
-      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
-      map-bracket-le {I₁} {I₂} = map-le_iff_le-comap.1 (LieSubmodule.lie_span-le.1 (
-            Set.Subset.fold λ x hx.
-              obtain {P = λ w. ∃ λ (n : ↥ I₂). ⁅ w.0 ， n.0 ⁆ ≡ x} (dec hx) λ (w : ↥ I₁) h.
-                let (y₁, hy₁) = w in
-                obtain h λ (y₂, hy₂) hx. rw (← hx) (
-                  simp (mem-comap, LieHom.map-lie)
-                    (LieSubmodule.lie-coe-mem-lie (⟦ f ⟧ y₁, mem-map hy₁)
-                      (⟦ f ⟧ y₂, mem-map hy₂)))))
+        pub iff : (Φ : BilinForm R M) ⦃algRL : LieAlgebra R L⦄ ⦃lmR : LieModule R L M⦄
+            → LieInvariant L Φ ↔ Φ ∈ LieModule.max_triv_submodule R L (BilinForm R M)
+        unfolding DFunLike.coe LieModule.max_triv_submodule SetLike.coe
+        iff Φ =
+            (λ h. in_all λ x. in_eq (
+                ext λ y z.
+                  _
+                  ≡⟨ (λ i. - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆ - «unfold» h x y z i) ⟩
+                    - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆ - - ⟦ Φ ⟧₂ y ⁅ x ， z ⁆
+                  ≡⟨ by_ring (reify terms) tt ⟩ (_ ∎)),
+              λ h. fold λ x y z.
+                let h' = ap (λ (x : BilinForm R M). ⟦ x ⟧₂ y z) (out_eq (h ⬝ x)) in
+                sym (sub-eq-zero.0 h'))
 
-      pub map-bracket-eq : {I₁ I₂ : LieIdeal R L} (h : Surjective ⟦ f ⟧)
-          → map f ⁅ I₁ ， I₂ ⁆ ≡ ⁅ map f I₁ ， map f I₂ ⁆
-      unfolding DFunLike.coe Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-      map-bracket-eq {I₁} {I₂} h = le_antisymm map-bracket-le (
-          (LieSubmodule.to_submodule-le-to_submodule _ _).0 (
-            rw (coe-map_of_Surjective {I = ⁅ I₁ ， I₂ ⁆} h,
-                LieSubmodule.LieIdeal-oper_eq_linear_span,
-                LieSubmodule.LieIdeal-oper_eq_linear_span, LinearMap.map-span)
-              (Submodule.span_mono (dec (
-                  Set.Subset.fold λ m hm. obtain (out_ex hm) λ z₁ hz. obtain (out_ex hz) λ z₂ e.
-                    obtain (mem-map_of_Surjective h z₁.1) λ y₁ e₁.
-                      obtain (mem-map_of_Surjective h z₂.1) λ y₂ e₂. in_ex ⁅ y₁.0 ， y₂.0 ⁆ (
-                        in_and (in_ex y₁ (in_ex y₂ in_refl)) (
-                          in_eq (
-                            LieHom.map-lie f y₁.0 y₂.0
-                            ∙ ap₂ (λ a b. ⁅ a ， b ⁆) e₁ e₂
-                            ∙ out_eq e))))))))
+pub mod LieAlgebra where
+  pub mod InvariantForm where
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ where
+      mod _ {μ} {M : Type μ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃gM : AddCommGroup M⦄
+          ⦃modRM : Module R M⦄ ⦃modLM : LieRingModule L M⦄ (Φ : LinearMap.BilinForm R M)
+          (hΦ_inv : LinearMap.BilinForm.LieInvariant L Φ) (N : LieSubmodule R L M) where
+        -- The orthogonal complement of a Lie submodule `N` with respect to an invariant bilinear
+        -- form `Φ` is the Lie submodule of elements `y` such that `Φ x y ≡ 𝟘` for all `x ∈ N`.
+        unfoldable pub orthogonal : LieSubmodule R L M
+        orthogonal =
+            let x : Submodule R M = LinearMap.BilinForm.orthogonal Φ N.to_submodule in
+            record {
+              to_submodule = x;
+              lie_mem' =
+                  unfold SetLike.coe ◌∈ᵖ◌ in
+                  enc
+                    {P = (x : L) (y : M)
+                      → y ∈ (LinearMap.BilinForm.orthogonal Φ N.to_submodule).carrier
+                      → ⁅ x ， y ⁆ ∈ (LinearMap.BilinForm.orthogonal Φ N.to_submodule).carrier}
+                    λ x y.
+                      let this : ((n : M) → n ∈ N → ⟦ Φ ⟧₂ n y ≡ 𝟘)
+                          → (n : M) → n ∈ N
+                          → ⟦ Φ ⟧₂ n ⁅ x ， y ⁆ ≡ 𝟘 =
+                        λ H a ha. neg-eq-zero.0 (
+                          sym (LinearMap.BilinForm.LieInvariant.unfold hΦ_inv x a y)
+                          ∙ H _ (dec (LieSubmodule.lie-mem N (dec ha)))) in
+                      via this (simp LinearMap.BilinForm.mem-orthogonal_iffᵖ);
+            }
 
-      pub comap-bracket-le :
-          {J₁ J₂ : LieIdeal R L'} → ⁅ comap f J₁ ， comap f J₂ ⁆ ≤ comap f ⁅ J₁ ， J₂ ⁆
-      comap-bracket-le =
-          map-le_iff_le-comap.0
-            (le_trans map-bracket-le (LieSubmodule.mono_lie map-comap-le map-comap-le))
+        pub orthogonal-carrier :
+            ⟦ orthogonal ⟧ ≡ set_of λ y. ∀ᵖ λ (x : M). x ∈ᵖ N →ᵖ ⟦ Φ ⟧₂ x y ≡ᵖ 𝟘
+        unfolding orthogonal LinearMap.BilinForm.orthogonal SetLike.coe Submodule.orthogonal_bilin
+            ◌∈ᵖ◌
+        orthogonal-carrier = refl
 
-    pub map-comap-incl :
-        ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ {I₁ I₂ : LieIdeal R L}
-        → map (incl I₁) (comap (incl I₁) I₂) ≡ I₁ ⊓ I₂
-    map-comap-incl {I₁} {I₂} =
-        map-comap-eq (incl-IsIdealMorphism I₁) ∙ ap (λ X. X ⊓ I₂) (incl-ideal_range I₁)
+        pub orthogonal-to_submodule :
+            orthogonal.to_submodule ≡ LinearMap.BilinForm.orthogonal Φ N.to_submodule
+        unfolding orthogonal LinearMap.BilinForm.orthogonal
+        orthogonal-to_submodule = refl
 
-    mod _ {μ} {L' : Type μ} ⦃cL' : Coded L'⦄ ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄
-        ⦃algRL : LieAlgebra R L⦄ ⦃rL' : LieRing L'⦄ ⦃algRL' : LieAlgebra R L'⦄ {f : L →ₗ⁅⁆⟨ R ⟩ L'}
-        {J₁ J₂ : LieIdeal R L'} (h : LieHom.IsIdealMorphism f) where
-      pub comap-bracket-eq :
-          comap f ⁅ LieHom.ideal_range f ⊓ J₁ ， LieHom.ideal_range f ⊓ J₂ ⁆
-          ≡ ⁅ comap f J₁ ， comap f J₂ ⁆ ⊔ LieHom.ker f
-      unfolding DFunLike.coe Set Set.image ◌∈ᵖ◌
-      comap-bracket-eq = simp (← LieSubmodule.to_submodule_inj) (
-          rw (comap-to_submodule, LieHom.ker-to_submodule, ← Submodule.comap-map-eq f.to_linear_map,
-              LieSubmodule.LieIdeal-oper_eq_linear_span, LieSubmodule.LieIdeal-oper_eq_linear_span,
-              LinearMap.map-span)
-            (ap (λ s. Submodule.comap f.to_linear_map (Submodule.span R (set_of s)))
-              (fun_ext λ x. eqv (e x))))
+        pub mem-orthogonal : (y : M) → y ∈ orthogonal ↔ ((x : M) → x ∈ N → ⟦ Φ ⟧₂ x y ≡ 𝟘)
+        unfolding orthogonal
+        mem-orthogonal y =
+            (λ h x hx.
+                LinearMap.BilinForm.mem-orthogonal_iff.0
+                  ((LieSubmodule.mem-to_submodule orthogonal).1 h) x
+                  ((LieSubmodule.mem-to_submodule N).1 hx),
+              λ h. (LieSubmodule.mem-to_submodule orthogonal).0 (
+                LinearMap.BilinForm.mem-orthogonal_iff.1
+                  λ x hx. h x ((LieSubmodule.mem-to_submodule N).0 hx)))
+
+      pub orthogonal-Disjoint :
+          ⦃rR : CommRing R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (Φ : LinearMap.BilinForm R L)
+          (hΦ_nondeg : LinearMap.BilinForm.Nondegenerate Φ)
+          (hΦ_inv : LinearMap.BilinForm.LieInvariant L Φ)
+          (hL : (I : LieIdeal R L) → IsAtom I → ¬ IsLieAbelian (↥ I)) (I : LieIdeal R L)
+          (hI : IsAtom I)
+          → Disjoint I (orthogonal Φ hΦ_inv I)
+      unfolding orthogonal LinearMap.BilinForm.orthogonal LinearMap.Nondegenerateᵖ Set SetLike.coe
+          Submodule.orthogonal_bilin ◌∈ᵖ◌ ◌≤ᵖ◌
+      orthogonal-Disjoint Φ hΦ_nondeg hΦ_inv hL I hI =
+          let O = orthogonal Φ hΦ_inv I in
+          Disjoint.iff.1 (
+            (IsAtom.lt_iff hI).0 (
+              lt_iff_le-and-ne.1 (inf-le_left {a = I} {b = O},
+                λ e. (IsAtom.unfold hI).0 (
+                  eq-bot_iff.1 (
+                    rw (← lie-eq_self_of_IsAtom_of_nonabelian I hI (hL I hI)) (
+                      (LieSubmodule.lie_span-le {N = ⊥ₒ}).1 (
+                        Set.Subset.fold λ a a'. obtain (out_ex a') λ x h. obtain (out_ex h) λ y h.
+                          rw (← out_eq h) (
+                            Set.mem-singleton_iff.1 (
+                              LinearMap.SeparatingLeft.unfold (hΦ_nondeg ⬝₀) ⁅ x.0 ， y.0 ⁆ λ z.
+                                rw (LinearMap.BilinForm.LieInvariant.unfold hΦ_inv x.0 y.0 z) (
+                                  neg-eq-zero.1 (dec (
+                                    inf-eq_left.0 e
+                                    ⬝ ⁅ x.0 ， z ⁆
+                                    ⬝ lie-mem_left R L I x.0 z x.1
+                                    ⬝ y.0
+                                    ⬝ y.1))))))))))))
+
+    mod _ {ℓ κ} {K : Type ℓ} ⦃cK : Coded K⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃fK : Field K⦄
+        ⦃rL : LieRing L⦄ ⦃algKL : LieAlgebra K L⦄ ⦃finKL : Module.Finite K L⦄
+        (Φ : LinearMap.BilinForm K L) (hΦ_nondeg : LinearMap.BilinForm.Nondegenerate Φ)
+        (hΦ_inv : LinearMap.BilinForm.LieInvariant L Φ) (hΦ_refl : LinearMap.BilinForm.IsRefl Φ)
+        (hL : (I : LieIdeal K L) → IsAtom I → ¬ IsLieAbelian (↥ I)) where
+      pub orthogonal-IsCompl-to_submodule : (I : LieIdeal K L) (hI : IsAtom I)
+          → IsCompl I.to_submodule (orthogonal Φ hΦ_inv I).to_submodule
+      unfolding orthogonal
+      orthogonal-IsCompl-to_submodule I hI =
+          (LinearMap.BilinForm.IsCompl-orthogonal_iff_Disjoint hΦ_refl).1
+            (LieSubmodule.Disjoint-to_submodule.1 (orthogonal-Disjoint Φ hΦ_nondeg hΦ_inv hL I hI))
+
+      pub orthogonal-IsCompl :
+          (I : LieIdeal K L) (hI : IsAtom I) → IsCompl I (orthogonal Φ hΦ_inv I)
+      orthogonal-IsCompl I hI =
+          LieSubmodule.IsCompl-to_submodule.0 (orthogonal-IsCompl-to_submodule I hI)
+
+      pub restrict-Nondegenerate : (I : LieIdeal K L) (hI : IsAtom I)
+          → LinearMap.BilinForm.Nondegenerate
+              (LinearMap.BilinForm.restrict Φ (LieIdeal.to_lie_subalgebra K L I).to_submodule)
+      unfolding orthogonal LieIdeal.to_lie_subalgebra
+      restrict-Nondegenerate I hI =
+          (LinearMap.BilinForm.restrict-Nondegenerate_iff_IsCompl-orthogonal hΦ_refl).1
+            (orthogonal-IsCompl-to_submodule I hI)
+
+      pub restrict-orthogonal-Nondegenerate : (I : LieIdeal K L) (hI : IsAtom I)
+          → LinearMap.BilinForm.Nondegenerate (
+              LinearMap.BilinForm.restrict Φ
+                (LieIdeal.to_lie_subalgebra K L (orthogonal Φ hΦ_inv I)).to_submodule)
+      unfolding orthogonal LieIdeal.to_lie_subalgebra
+      restrict-orthogonal-Nondegenerate I hI =
+          let h : IsCompl (LinearMap.BilinForm.orthogonal Φ I.to_submodule)
+              (LinearMap.BilinForm.orthogonal Φ (LinearMap.BilinForm.orthogonal Φ I.to_submodule)) =
+            rw (LinearMap.BilinForm.orthogonal-orthogonal hΦ_nondeg hΦ_refl I.to_submodule)
+              (IsCompl.symm (orthogonal-IsCompl-to_submodule I hI)) in
+          (LinearMap.BilinForm.restrict-Nondegenerate_iff_IsCompl-orthogonal hΦ_refl).1 h
+
+      pub atomistic : (I : LieIdeal K L) → s_sup (set_of λ J. IsAtomᵖ J ∧ᵖ J ≤ᵖ I) ≡ I
+      atomistic I = WellFounded.Nat.fix (λ I. finrank K (↥ I.to_submodule)) go I
         where
-          e : (x : L')
-              → (∃₂ λ (x' : ↥ (LieHom.ideal_range f ⊓ J₁)) (n : ↥ (LieHom.ideal_range f ⊓ J₂)).
-                  ⁅ x'.0 ， n.0 ⁆ ≡ x)
-                ↔ ∃ λ (a : L).
-                  a ∈ set_of
-                      (λ y. ∃₂ᵖ λ (x' : ↥ (comap f J₁)) (n : ↥ (comap f J₂)). ⁅ x'.0 ， n.0 ⁆ ≡ᵖ y)
-                  × ⟦ f.to_linear_map ⟧ a ≡ x
-          e x =
-              (λ p. obtain p λ x' q. obtain q λ n ex.
-                  let (r₁, j₁) = (LieSubmodule.mem-inf _ _ _).0 x'.1 in
-                  let (r₂, j₂) = (LieSubmodule.mem-inf _ _ _).0 n.1 in
-                  obtain ((LieHom.mem-ideal_range_iff f h).0 r₁) λ y ey.
-                    obtain ((LieHom.mem-ideal_range_iff f h).0 r₂) λ y' ey'. ∣ (⁅ y ， y' ⁆,
-                      (in_ex (y, mem-comap.1 (subst (λ z. z ∈ J₁) (sym ey) j₁))
-                        (in_ex (y', mem-comap.1 (subst (λ z. z ∈ J₂) (sym ey') j₂)) in_refl),
-                      LieHom.map-lie f y y' ∙ ap₂ ⁅◌，◌⁆ ey ey' ∙ ex)) ∣₁,
-                λ p. obtain p λ a (ma, fa). obtain (out_ex ma) λ y q. obtain (out_ex q) λ y' e'.
-                  ∣ ((⟦ f ⟧ y.0,
-                      (LieSubmodule.mem-inf _ _ _).1
-                        ((LieHom.mem-ideal_range_iff f h).1 (∣ (y.0, refl) ∣₁), mem-comap.0 y.1)),
-                    ∣ ((⟦ f ⟧ y'.0,
-                        (LieSubmodule.mem-inf _ _ _).1
-                          ((LieHom.mem-ideal_range_iff f h).1 (∣ (y'.0, refl) ∣₁),
-                            mem-comap.0 y'.1)),
-                      sym (LieHom.map-lie f y.0 y'.0) ∙ ap ⟦ f ⟧ (out_eq e') ∙ fa) ∣₁) ∣₁)
+          go : (I : LieIdeal K L)
+              → ((y : LieIdeal K L)
+                  → finrank K (↥ y.to_submodule) < finrank K (↥ I.to_submodule)
+                  → s_sup (set_of λ J. IsAtomᵖ J ∧ᵖ J ≤ᵖ y) ≡ y)
+              → s_sup (set_of λ J. IsAtomᵖ J ∧ᵖ J ≤ᵖ I) ≡ I
+          go I ih =
+              le_antisymm
+                (s_sup-le λ J h. let h' : El (IsAtomᵖ J ∧ᵖ J ≤ᵖ I) = unfold Set ◌∈ᵖ◌ in h in h' ⬝₁)
+                (by_em (I ≡ ⊥ₒ) (λ hI. le_trans (le_of_eq hI) bot-le)
+                  λ hI. obtain (Or.resolve_left (eq-bot-or_exists_IsAtom-le I) hI) λ J p.
+                    let O = orthogonal Φ hΦ_inv J in
+                    le_trans
+                      (le_of_eq (
+                        sym (top-inf-eq I)
+                        ∙ ap (◌⊓ I) (
+                            sym (Codisjoint.eq-top (IsCompl.codisjoint (orthogonal-IsCompl J p.0))))
+                        ∙ sup-inf_assoc_of_le O p.1))
+                      (sup-le (le-s_sup unfold Set ◌∈ᵖ◌ in in_and p.0 p.1) (
+                        le_trans
+                          (le_of_eq (sym (
+                              ih (O ⊓ I) (
+                                Submodule.finrank-lt-finrank_of_lt (
+                                  lt_of_le-not-ge
+                                    ((LieSubmodule.to_submodule-le-to_submodule (O ⊓ I) I).1
+                                      inf-le_right)
+                                    λ h. (IsAtom.unfold p.0).0 (
+                                      eq-bot_iff.1 (
+                                        Disjoint.unfold
+                                          (orthogonal-Disjoint Φ hΦ_nondeg hΦ_inv hL J p.0) J le_rfl
+                                          (le_trans p.1 (
+                                            le_trans
+                                              ((LieSubmodule.to_submodule-le-to_submodule I
+                                                  (O ⊓ I)).0
+                                                h)
+                                              inf-le_left)))))))))
+                          (s_sup-le-s_sup (
+                            Set.of_pred-subset-of_pred.1
+                              λ a h. in_and (h ⬝₀) (le_trans (h ⬝₁) inf-le_right))))))
 
-      pub map-comap-bracket-eq :
-          map f ⁅ comap f J₁ ， comap f J₂ ⁆
-          ≡ ⁅ LieHom.ideal_range f ⊓ J₁ ， LieHom.ideal_range f ⊓ J₂ ⁆
-      map-comap-bracket-eq =
-          sym map-sup-ker-eq-map
-          ∙ ap (map f) (sym comap-bracket-eq)
-          ∙ map-comap-eq h
-          ∙ inf-eq_right.1 (le_trans (LieSubmodule.lie-le_left _ _) inf-le_left)
+      -- A finite-dimensional Lie algebra over a field is semisimple if it does not have non-trivial
+      -- abelian ideals and it admits a non-degenerate reflexive invariant bilinear form.
+      -- Here a form is *invariant* if it is compatible with the Lie bracket:
+      -- `Φ ⁅ x ， y ⁆ z ≡ Φ x ⁅ y ， z ⁆`.
+      pub IsSemisimple-of_Nondegenerate : IsSemisimple K L
+      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+      IsSemisimple-of_Nondegenerate =
+          IsSemisimple.intro e1
+            (SSupIndep.fold λ I hI.
+              let hA : IsAtom I = hI in
+              Disjoint.mono_right
+                (s_sup-le λ J hJ.
+                  le I J hA ((Set.mem-sdiff J).0 hJ).0
+                    λ e. ((Set.mem-sdiff J).0 hJ).1 (Set.mem-singleton_iff.1 e))
+                (orthogonal-Disjoint Φ hΦ_nondeg hΦ_inv hL I hA))
+            hL
+        where
+          e1 : s_sup (set_of λ (I : LieIdeal K L). IsAtomᵖ I) ≡ ⊤
+          e1 =
+              sym (
+                ap (λ (p : LieIdeal K L → Ω). s_sup (set_of p))
+                  (fun_ext λ J. propext (λ h. h ⬝₀, λ h. in_and h (le-top {a = J}))))
+              ∙ atomistic ⊤
 
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
-      ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ (I : LieIdeal R L) {I₁ I₂ : LieIdeal R L} where
-    pub comap-bracket-incl :
-        ⁅ comap (incl I) I₁ ， comap (incl I) I₂ ⁆ ≡ comap (incl I) ⁅ I ⊓ I₁ ， I ⊓ I₂ ⁆
-    comap-bracket-incl = sym (
-        rw (incl-ideal_range I, ker-incl I) at
-          (comap-bracket-eq {J₁ = I₁} {J₂ = I₂} (incl-IsIdealMorphism I))
-        ∙ sup_of_le_left bot-le)
+          core : (I J : LieIdeal K L)
+              → IsAtom I
+              → IsAtom J
+              → J ≢ I
+              → (x : ↥ J) (y w : L) → El (w ∈ᵖ I)
+              → ⟦ Φ ⟧₂ w ⁅ x.0 ， y ⁆ ≡ 𝟘
+          core I J hA hJ hJI x y w hw = neg-eq-zero.0 (
+              sym (LinearMap.BilinForm.LieInvariant.unfold hΦ_inv x.0 w y)
+              ∙ ap (λ t. ⟦ Φ ⟧₂ t y)
+                  ((LieSubmodule.mem-bot {R = K} {L = L} ⁅ x.0 ， w ⁆).0 (
+                    rw (← Disjoint.eq-bot (IsAtom.Disjoint-of_ne hJ hA hJI)) (
+                      LieSubmodule.lie-le-inf J I ⬝ ⁅ x.0 ， w ⁆ ⬝ LieSubmodule.lie-mem-lie x.1 hw)))
+              ∙ LinearMap.map-zero₂ Φ y)
 
-    -- This is a very useful result; it allows us to use the fact that inclusion distributes over
-    -- the Lie bracket operation on ideals, subject to the conditions shown.
-    pub comap-bracket-incl_of_le : (h₁ : I₁ ≤ I) (h₂ : I₂ ≤ I)
-        → ⁅ comap (incl I) I₁ ， comap (incl I) I₂ ⁆ ≡ comap (incl I) ⁅ I₁ ， I₂ ⁆
-    comap-bracket-incl_of_le h₁ h₂ =
-        comap-bracket-incl
-        ∙ ap₂ (λ a b. comap (incl I) ⁅ a ， b ⁆) (inf-eq_right.1 h₁) (inf-eq_right.1 h₂)
+          le : (I J : LieIdeal K L) → IsAtom I → IsAtom J → J ≢ I → J ≤ orthogonal Φ hΦ_inv I
+          le I J hA hJ hJI =
+              rw (← lie-eq_self_of_IsAtom_of_nonabelian J hJ (hL J hJ),
+                  LieSubmodule.LieIdeal-oper_eq-span J J)
+                (LieSubmodule.lie_span-le.1 (
+                  Set.Subset.fold λ z hz. rw (orthogonal-carrier Φ hΦ_inv I) (
+                    obtain (out_ex hz) λ x hx. obtain (out_ex hx) λ y e.
+                      in_all
+                        λ w. in_all λ hw. in_eq (rw (← out_eq e) (core I J hA hJ hJI x y.0 w hw)))))
 
 -- ── rulesets
-pub ruleset gcongr = (LieSubmodule.mono_lie)
-
-pub ruleset grw_rules = (LieSubmodule.mono_lie)
-
-pub ruleset simps = (LieSubmodule.bot-lie, LieSubmodule.map-comap-incl, LieSubmodule.lie-sup,
-    LieSubmodule.lie-bot, LieSubmodule.sup-lie)
+pub ruleset simps =
+    (LieAlgebra.InvariantForm.orthogonal-to_submodule, LieAlgebra.InvariantForm.orthogonal-carrier)

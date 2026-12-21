@@ -1,275 +1,715 @@
 *Part of the AnTT elaborator specification; [`README.md`](README.md) in this directory is the entry and indexes the chapters.*
 
-## 3. Scope checking and the resolution table
+## 4. The bidirectional rules
 
-### 3.1 Scopes
+`e ⇐ A` checks, `e ⇒ A` synthesizes, `↝ t` is the kernel's term.
+"`A` is `H`" speaks of the head form of `A`, definitions unfolded; "as it stands" unfolds none.
+A type is *open* if its head form is stuck on an unsolved blank or hole (s5 §5.9, B3).
+`A ≡ B` is a comparison of s5: it solves what is forced, and may wait.
+✗ names the code of a refusal (`codes/` has each code's kind and fields, and those that a rule leaves unnamed); ✗w is one that waits first (R4.5.12).
+A refusal stands at the rule's whole term unless @ says otherwise.
+The rules have the shape of cooltt's refiner, the cubical form of Slattery–Sterling's judgments.
+Code: `antt-refiner`, whose comments cite these sections.
 
-Scope checking runs per declaration, in file order, interleaved with elaboration (a declaration's names enter scope when its group has been dealt with: admitted, or, for a refused or holed declaration or a group that failed scope checking, entered as unadmitted (§3.4 (7)), which is what makes "later declarations mentioning it are skipped" computable).
-The scope is a stack of frames: the prelude `Prim` (§1.4); the names that the `use` lines of the file's header brought, one for each LEAF, an item of a `from` line's list or the module of a line that begins with `use` (`from X use a, b as c` has two leaves and brings `a` and `c`; `use X.Y` brings the module's name `Y`, through which its names are written `Y.f`, and `use X.Y as Z` brings `Z`; a glob, `from X.Y use *`, brings every name that the file may see of a module below its own, and yields to whatever the file names itself; docs/packaging.md §1 is the grammar of record: no `hiding`, no `open` of a module); the file's top level so far, which — like a `mod _` body — may also hold names an **`open t use …`** brought in (`surface-syntax.md` §2.2 "record": each the projection of a field from the value `t` — a use elaborates exactly as `t.f`; a `t` that is more than a name under projections is first admitted as a hidden definition, `f.@generated` —, block-scoped, no names of the module's table, fresh in their block as a declaration there would be, carrying the field's declared fixity; `t` is scoped once at the `open`, its variables kept by level and rebuilt at each use at that use's depth; an opened operator resolves through a marker head carrying the application's depth, which the sequence resolver rewrites into a projection head over `t` rebuilt there (`Head::ProjOf`), elaborated as the postfix projection is; the session types `t` once, at the `open`, and says which fields the names are, before they are bound: `Admit::fields_of_the_open`; a reading that elaborates nothing resolves the names of a sequence with such an operator and leaves it ungrouped); enclosing `mod _ (Γ)` telescopes; the enclosing `where` block so far; then local binders (Π/λ/let/pattern variables, `elim` case variables, interval and cofibration binders — one namespace, innermost wins, shadowing allowed and recorded).
-A definition is **not** in scope in its own signature, body, clauses or `where` block (the kernel has no recursion, `docs/kernel/lowering-contract.md` ¶1; structural calls `f ā` in clause bodies are resolved specially by `matches/` §11.2 — syntactically the head `f` of a clause-defined function *is* visible inside its own clauses and `elim` bodies as `Head::Sibling`, which elaboration either turns into an induction hypothesis or refuses, mostly as `NotStructural`).
-Inside a `mutual` block all the block's data sorts and constructors are in scope in all constructor types (one kernel signature, `surface-syntax.md` §2.2), and all the block's function names are visible, as `Head::Sibling`, in each other's clauses (`matches/` §11.9, slice 3).
+### 4.1 Judgments, context, and the discipline
 
-**The module's table, and who may name what** (docs/packaging.md §1; the rules as tests: `crates/antt-elab/src/tests/visibility.rs`).
-Every top-level name of a module is an entry of the module's table: what the module declares, and what its header's `use` lines brought, under the names that the lines gave (but for a name that a declared constructor shares).
-An entry has its spelling, what it denotes (an item or a module), its fixity, whether it is marked `pub`, and, for a definition, whether whoever holds the entry may unfold it (§4.14).
-An entry may also have what its name passes (docs/packaging.md §1.1), over the parameters of the module's `mod … where` line: levels as normal forms, and terms by the definition that lists a line's arguments. A use of the name is `Head::Global` with that, and the elaborator puts the arguments before the written ones.
-The module itself and the modules below it in the tree see every entry.
-Every other module sees the `pub` entries alone.
-A constructor is marked as its type is; a member of a `mutual` block or of a `mod _` block is marked by itself.
-A child module that a `mod` line declares is a name of the module as well; the tree of modules holds it (§3.4 (9)), with its line's mark.
-What an `open` brought, a `where` function and a local are no entries.
-A named block (docs/packaging.md §1.1; `scope/named.rs`) is a frame that holds its names and what its lines bring, and is put back when the block is opened again. A name means what the nearest frame has under it (`scope/layers.rs`). The block's `pub` names make a table, and its name is an entry that denotes that table. An item that it declares is named `X.f`.
-What other modules can come to see names nothing private that no print can unfold for them (`scope/shown.rs`).
-That is the body of an `abbrev pub` or an `unfoldable pub` definition, what a print unfolds in it, and the signature of every `pub` declaration; a name that an `open` line brings counts there by the value that it opens.
-A private data type, record, constructor or axiom has no body, so it stands in none of them. A private field's label does not count in a `pub` signature: `r.f` may stand in one, and another module is shown it under a mark.
-The elaborated terms of a text are held to the same for the file's own values, since a tactic, a look-up or a solved blank can put one there that the text does not write. A name that AnTT made counts by what it stands for, and the constant of an `unfold … in` passes where each abstract definition that it opens unfolds there, is `unfoldable pub` (of a `mutual` block, one function is enough), or unfolds with an `unfoldable pub` definition that the form names: in its term, or in its list if the form is the declaration's own. In a body the form has to open no more than the line does, unless the signature has no form, it lists `unfoldable pub` names alone, it is a field of the body, beneath `let`s and λs whose variables it all takes (those around the whole value it is given), and its type has one element at most by η: a print writes it as that field. Types count only where they are written: a private type, its constructors, and the type that a `let` or an ascription states are not looked at in the terms. A value passes if the declaration leads to a type that names it and that no rule holds: the type of a private definition or of a private field, or a part of a private type. The body of an `abbrev pub` may need what the `pub` definitions that its line opens need, since whatever lets other modules unfold those has to open that too; it is passed over if one of them names a private type.
+- R4.1.1 A context has terms `x : A`, definitions `x : A = v`, dimensions, cofibration variables and unnamed proofs.
+  The judgments are **check**, **synth**, **type** (a type and its sort: Kan `ℓ`, a pretype, or the binder sorts `𝕀`, `𝔽`, `[φ]`), **dim** and **cof**.
+- R4.1.2 **check**, in this order: an implicit place of the signature (R4.11.6); `unfold … in` (§4.15); `A` a subtype (R4.8.3) or `[φ] → B` (R4.4.5); the rule of `e`'s form; else the mode switch.
+- R4.1.3 **The mode switch.**
+  `e ⇒ A′`.
+  If `A′` is a subtype or `[φ] → B`, the proofs and `out`s are put in first (not at a hole's type): check has entered these in `A`, and no blank is solved by one.
+  Then `A′ ≡ A` ✗ `type-of-a-term`.
+- R4.1.4 Whether a type is a binder sort, a subtype or a partial type is asked as it stands: these lie in no universe, so no call of a definition is one.
+- R4.1.5 **type** of a term that is no former: `e ⇒ S`, unwrapped as in R4.1.3, `S` is `Type ℓ` ✗ `not-a-type`.
+  If `S` is open, the term waits behind `Type ?ℓ` inside a check, and is refused outside one, or at a hole's type ✗w `whether-it-is-a-type`.
+  But `S ≡ Type ?ℓ` at once, which is forced, if `S` is a step's blank, or each check around that is younger than it has already solved, posted or made something outside itself.
+  With no check around that holds of a blank that the term has made, inside an `unfold … in`; and, outside forms, of any blank inside a `let` whose type is inferred.
+  A system, `hcom`, `_`, `?` and an `elim` with no motive are checked against `Type ?ℓ`.
+- R4.1.6 **synth** of a former goes by **type**: Kan `ℓ` ⇒ `Type ℓ`; else ✗ `pretype-as-a-term`, `binder-sort-as-a-term`, `cofibration-as-a-term`.
+- R4.1.7 These do not synthesize ✗ `no-type-is-known-here`: a λ but for R4.4.1, tuple, record value, system, `hcom`, `vin`, `elim` with no motive, `unfold … in`, numeral, text.
+  There is no ascription: a typed `let` serves.
+- R4.1.8 **dim**: `0`, `1`, a variable at `𝕀`.
+  **cof**: `=`, `∧`, `∨`, variables at `𝔽`; `∀ i. φ` is the clauses of `φ`'s written normal form that do not name `i`.
+  Neither waits, and neither takes a blank or a hole.
+- R4.1.9 **Text under `φ`** is read once in each branch of `φ`'s normal form (a clause that lies within another is none), with the branch put into the context.
+  One branch ↝ its term; several ↝ `[ cl₁ ↦ t₁ | … ]`, whose parts are compared where they meet ✗ `text-differs-between-alternatives`, `parts-disagree`; none ↝ `[ ]`.
+  Text that every visit passes over gets a note (but a bare `[ ]`), and its holes are unreachable goals.
+- R4.1.10 **A type under several branches**: each reading is a text, closed at its end but for what is older than a check around that can wait ✗ `term-for-the-kernel-mentions-something-open`.
+  A term that waits there for a blank of that reading waits no longer than its part of the type is read (a binder's type, a cube's family, a subtype's base, a `let`'s value in a check), if no check, `let` or form that began under the face stands around that part.
+  The readings agree where they meet ✗ `type-differs-under-the-faces`, and that does not wait (R4.3.4).
+  If they differ only in what one passed over, they are one term; else one of them serves, if in each branch it is a type and converts with that branch's own; else the split goes inside the function types with which all begin, so that a signature keeps its binders.
+- R4.1.11 A boundary is compared by the rule that makes it (R4.4.6, R4.8.2, R4.8.3, R4.8.7), after the term is read.
+  It is carried inward for holes and `unfold … in` alone.
+- R4.1.12 **The last comparison.**
+  In a body, a comparison that the kernel repeats on the finished term is left to it, as far as nothing in it is open and nothing evaluates the term (s5 §5.3, G1).
+  So a long computation runs once.
+  These are the comparisons at a change of mode from a term that stays and whose type the kernel infers (no recursive call), at a constructor's indices, at a boundary and where faces overlap; none is left in a declared type, in a try, or in the lists of a row's call (R4.13.8).
+  Nothing is left in a group with a hole, but inside an `unfold … in` that holds none and no call, where nothing is open.
+  Any other comparison with nothing open that is long to make is closed over its context and asked of the kernel on the spot.
+  If the question is long to write, writing it and comparing take turns, so no verdict turns on it short of a limit; where the kernel is needed all the same, that takes up to twice the steps.
+  Its yes is remembered in that task, for the pair and for up to 64 comparisons that follow from it.
+- R4.1.13 **One run decides.**
+  If it ends refused, unsolved or at the step limit (where a fault may have been left to the kernel), the group is run once more *for words*, with room to read the text again and 2,000,000 steps besides (after a stop, an eighth of the limit at most): what was left to the kernel is compared here, within 2²¹ units of work each, late failures are gathered, a `let` is read past a tactic's no in its value, and tactics' answers are taken from the first run, but for tasks that asked the elaborator something (a no after look-ups alone is taken too).
+  That run never admits; if it runs out, the first refusal stands.
+  (A run over a text with a written hole, a *sketch*, that met none is first made again as over a finished text.)
+  A run that guesses may come before it (s5 §5.3, "What would fit"), and if it finds no words the first run is made again to tell its own.
+  Inside a run text is read again for recursive calls (R4.10.13), the check of clauses (s6 R6.8.4), names that share a type (R4.3.1) and a `where` function in a tactic's list; the session's own further runs are R4.7.3, R4.14.6 and one up to an `open` line whose names hang on a type.
 
-**One name, one meaning.**
-A module has one thing under one name.
-A top-level declaration spelled like a name that a `use` or a `mod` line brought is refused at the declaration (but for a constructor beside brought constructors); so is a `use` leaf or a `mod` line spelled like what another line of the header brought.
-One pair is let in: an item and a module that `use` lines bring may share a spelling, `use c.List` beside `from c.List use List` (§3.5, "A name that means an item and a module").
-And a second: a definition or an axiom that the module declares and a child that a `mod` line declares.
-The same thing brought twice by `use` is one entry, and `mod B` with a `use` of that child as `B` is one name; `mod B` written twice is refused.
-`as` renames.
-Constructors of different data types may share a spelling, whether they are declared in the module or named on `use` lines, but for a declared one beside a `pub from` line. In a file all constructors of one operator's spelling have one fixity. Beside a declared one, what a line brings is no entry of the table.
-What the prelude brings unasked lies beneath the table, and any entry hides it.
-A name that an `open` brings may hide one that a `use` line brought, and in a `where` block one of a block further out (in a `mod _` body the second is refused). It does so in the whole block of its line: above the line the name is refused, unless a binder or a nearer block has it.
+### 4.2 Names, universes, `let`
 
-What resolves to what: a name resolves to the innermost binding; a qualified name `M.x` to the entry `x` of module `M`'s table as this file sees it, `M` being the name under which a `use` line brought the module (or `R.f`, the projection *function* of record `R`, `surface-syntax.md` §2.2 "record"; or `Y.c`, the constructor `c` of the data type `Y`); `f.@where.g` is not writable by users (Appendix B).
-A level parameter's name counts only where a level is read: where a term is read it hides nothing, so under `f {u}` the term `u` is whatever else in scope is spelled so.
-If nothing is, it is refused (`level-parameter-as-a-term`).
-**Constructors may be overloaded** (`[]` of `List` and of `Vec`; `surface-syntax.md` §2.2 "Overloaded constructor names resolve by the type checked against"): the scope checker resolves a constructor name to the *set* of constructors of that name in scope, and elaboration picks by the head of the type checked against (§4.5); every other kind of name must be unambiguous at scope-checking time (two `use` leaves that bring different things under one spelling, not both constructors, are an error at the second; constructors overload, but two of one data type, or two whose fixities differ where a fixity is read, are that error too; two of `Prim`'s names brought by hand under one name are that error too).
-Fixity declarations are checked here: the named operator must be bound in this block, come by a header line that gives terms, or be a parameter of the `mod _` whose body this block is (not of a block further out: its fixity is declared there); duplicates are errors.
+- R4.2.1 A variable ⇒ its entry's type.
+  A definition, data type, record, projection function or derived name ⇒ its type at levels `ℓ̄`, applied to the parameters of shared blocks (R4.12.9).
+  `f {ℓ̄}` stands right after the name and gives all its own levels ✗ `wrong-number-of-level-arguments`, `takes-no-level-arguments`; left out, each is found or a blank.
+  A name that was not admitted ✗ `not-admitted` skips the declaration.
+- R4.2.2 `Type ℓ ⇒ Type (ℓ + 1)`.
+  A blank in a level is a level blank.
+  Under `⊔`, with `k` the least offset of a blank and no parameter's offset below it, the whole level is ONE blank `?y + k`, held at the end to what is written with blanks at 0 ✗ `written-level-above-what-is-needed`.
+  A level over 2²⁴ is `LevelTooLarge`.
+- R4.2.3 `let x : A = e₁ in e₂`: `A` a type or pretype ✗ `let-binds-a-binder-sort`, `e₁ ⇐ A` (no `A`: `e₁ ⇒ A`), then `e₂` in the mode of the whole under `x : A = v₁`.
+  Synthesized, the type is `e₂`'s, as a value.
+- R4.2.4 `let p = e₁ in e₂`, `p` a pattern: an unnamed `let`, then R4.4.3 or R4.6.5.
 
-The elaborator, not the scope checker, does what `antt-text` does for data declarations: it classifies constructor fields as external or recursive by the *shapes* the signature grammar admits and rejects the rest as `NotStrictlyPositive` or `NotASignature` before the kernel sees them (`crates/antt-text/src/lib.rs`, `crates/antt-text/src/data.rs`; `docs/kernel/interface.md` error kinds) (s4 §4.9).
+### 4.3 Function types, extension types, partial types, subtypes
 
-### 3.2 The AST
+- R4.3.1 `(x̄ : A) → B` is Kan at `ℓA ⊔ ℓB` if both are, else a pretype; `B` is no binder sort.
+  `A` is read once for the group if that leaves nothing of its own open (but a form, or a call whose text is names alone, that waits for what is older than the group, and leaves nothing of its own open when it is made), else again for each name, blind to the group's names: `(A x : _)` has two blanks.
+  A text that *makes a term* (it holds a tactic's call or an `unfold … in`) is never read again: left open otherwise, it is refused ✗ `read-again-while-something-is-open`.
+  Nor is one in which a section, or a block's constructor, leaves part of its type unsaid.
+  So it is with constructors that share a type.
+  In a type under several branches, and in `data`, `record` and block parameters, such a form or call waits no longer than its type is read, and neither does text that waits unread around one; in a type in the copies of a catch-all that holds of a call.
+  Behind `[φ]` the rest is a type under `φ`; the proof has no name.
+  `{x : A}` and `⦃x : A⦄` stand in declared telescopes alone ✗ `implicit-binder-inside-a-type`.
+- R4.3.2 `(ī : 𝕀) → A [ φ̄ ↦ ū ]` is the extension type, Kan at `ℓA`.
+  Each `φ` names only `ī`, `0`, `1` and can hold ✗ `face-mentions-an-outer-dimension`, `dead-face-of-an-extension-type`; `u ⇐ A` under `φ`; R4.8.2.
+  Nothing coerces between it and the pretype `(ī : 𝕀) → A`.
+- R4.3.3 `A [ φ̄ ↦ ū ]` elsewhere is the subtype, a pretype; `A` is a type or pretype; the faces need not cover.
+- R4.3.4 The faces of a type agree by its last face ✗ `agreement-of-faces-waits` (s5 §5.3, G2).
+- R4.3.5 A system as a type: if a face that can hold is a pretype by its written formers, each body is a type under its face, they agree and cover, and the whole is a pretype.
+  Else R4.1.5.
+- R4.3.6 `(a : A) × …` is the record type labeled `0`, `1`, …, `record { a : A ; … }` the one with its labels; each part is Kan, and the whole at their join.
+  Later parts name a field by its label, or by the name behind `as`: `a as x : A`.
+  `record {}` as a type is at level 0.
+  A *product* has two fields or more, labeled `0`, `1`, … in order.
 
-The names below are a sketch; `ast.rs` is the list of record (the core reads its lowering, `antt-tree`'s `syntax.rs`), and also has operator applications, record types and updates, `unfold`, numerals, quoted text and tactics' calls. After scope checking and fixity resolution a term is a tree of: `Var(ix)`, `Global(DefId | SortRef | RecordId, level_args?)`, `Con(candidates: Vec<ConRef>)`, `Self` / `Sibling(k)`, `Hole(id, contents?)`, `Placeholder` (`_`), `App(f, Arg)` with `Arg ::= Explicit(e) | Named(x, e) | Levels(ℓ̄)`, `Proj(e, name | k)`, `Lam(binders, e)` (binders carry optional type annotations and implicitness puns `{x}`), `Pi(tele, e)`, `Ext(dims, e, sys)`, `Partial(φ, e)`, `Sub(e, sys)`, `Times(tele)` (flat), `Tuple(es)`, `RecordLit(fields)`, `Let(x, A?, e, e)`, `Type(ℓ)`, `I`, `Cof`, `Dim(0|1)`, `CofExpr(φ)`, `Sys(faces)`, `Coe/HCom/Com/V/VIn/VProj/InS/OutS(…)`, `Elim(scrutinee?, motives?, cases)`, each node with its span.
-Declaration groups: `Function`, `Data`, `Record`, `Mutual`, `Open`, `Ruleset`.
-Levels stay trees until the elaborator puts them into the kernel's normal form (`crates/antt-values/src/level.rs`; `docs/kernel/core.md` §"Universes": "the front end normalizes on parsing"), with `Level::Blank` for a `_`.
+### 4.4 Abstraction
 
-### 3.3 The resolution table
+- R4.4.1 `λ (x̄ : Ā). e ⇒ (x̄ : Ā) → B` if every binder is a typed name, no `A` a binder sort, and `e ⇒ B`.
+  Against a type `C` every λ is checked, binder by binder, and each binder can wait by itself.
+- R4.4.2 `C` is `(x : A) → B`: the name is bound at `A`, and the λ's sort follows `A` (term, `𝕀`, `𝔽`).
+  An annotation `A′` is a type, and `A′ ≡ A` ✗ `annotation-against-the-domain`.
+  **A typed binder's annotation stays in a body**, as `λ x. let _ : A′ = x in t`, so the kernel types it in place; in a declared type it is dropped and asked apart (§4.16).
+- R4.4.3 A tuple pattern binds the whole unseen, then each name or `_` as a `let` of its projection.
+  Its type, unwrapped, is a product of that length; open ✗w `tuple-pattern-at-an-open-type` (R4.5.15).
+- R4.4.4 A record's pattern (R4.6.5) binds in the same way, and either pattern may state its type, `λ ((x , y) : A′). e`, which is an annotation as in R4.4.2, outside the pattern's names.
+- R4.4.5 (Cited as §4.4 (ii).)
+  `C` is `[φ] → B`: no binder is used; ANY term is checked whole against `B` under `φ`, also between two binders.
+  A system: R4.8.1.
+- R4.4.6 `C` an extension type of `n` dimensions takes `n` plain names, from this λ and those directly inside it ✗ `lambda-binds-too-few-dimensions`.
+  `e ⇐ A[ī]`, then `e ≡ u` on each face ✗ `differs-from-the-boundary-of-its-extension-type` @`e`.
+- R4.4.7 Else ✗ `lambda-at-no-function-type`, ✗w `lambda-at-an-open-type` @the binder.
+  A λ solves no blank that stands for its type.
 
-One vector per file of rows `{ span: (start, end), kind, target }` sorted by `start`, where `kind ∈ {Local(Term | Dim | Cof), Def, Con, Sort, Record, Field, LevelParam, Lifted, Hole, OperatorPart, Module, Tactic, Ruleset}` (`ResKind`) and `target` is a binding site: `(file, span)` for anything declared in source (including local binders and pattern variables), or `(module, name)` for imports, plus for `OperatorPart` the id of the AST application node the part belongs to — so that every part of `[[ t ]]` maps both to the definition of `[[◌]]` (go-to-definition) and to the application node (hover; `docs/tooling.md` §"A stated requirement").
-Binding occurrences are rows too (kind as bound, target = themselves), which gives find-references by inverting the table.
-Semantic tokens (`docs/tooling.md` §"Highlighting") are exactly this table's `kind` column plus keyword, comment, numeral and string spans from the lexer; nothing else is needed for highlighting, and it is available after phase 4 even when elaboration fails.
+### 4.5 Application, projections, constructors
 
-### 3.4 Details fixed while building it
+- R4.5.1 The head is read first; its type's binders are *places*, to which the written arguments are given in order (R4.11.2).
+  At `(x : A) → B`: `e ⇐ A`; over `𝕀` by **dim**, over `𝔽` a formula.
+- R4.5.2 A place `[φ]` takes no argument; `φ` must hold here ✗ `partial-element-off-its-face`.
+  At the end of the arguments it is filled only if an implicit place follows.
+- R4.5.3 An extension type of `n` dimensions takes `n` arguments at once ✗ `cube-applied-to-too-few-dimensions`.
+- R4.5.4 A subtype is left by `out`.
+  Else ✗ `applied-at-no-function-type`, ✗w `applied-at-an-open-type`.
+- R4.5.5 **Projection** `t.f`: `t ⇒ F`, unwrapped.
+  The field's type is at `t`'s earlier projections, and a declared field's skeleton heads the spine.
+  A name that is not the record's own is sought depth first through the fields that it opens (R4.9.15).
+  `.k` is the label `k`.
+  ✗ `record-has-no-field`, `private-field`; ✗w `projection-at-an-open-type`.
+- R4.5.6 **A constructor** `c ā ⇐ C`: behind its binders of terms, then of dimensions, `C` is `X p̄ ī`, which picks `c` among those of that name ✗ `constructor-of-another-data-type`.
+  The fields are places at `p̄`, and the target meets `X p̄ ī` ✗ `index-of-a-constructor`.
+- R4.5.7 A point constructor that lacks an explicit argument is the function of its signature, and meets `C` as a name does: its parameters and the fields that are left out before the first missing one do not depend on `C`'s binders, which must be as many as the fields that remain ↝ `λ ȳ. c ā ȳ` ✗ `constructor-given-too-few-arguments`, `constructor-used-as-a-function`.
+  Each parameter that `C` shows is met before what is written is read, but for one that no later parameter's type names and that is a bare blank over a binder or is stuck on a blank, and for one whose type names one that has not held.
+  While the type that it builds holds a hole, it is read as its λ.
+  A section is its λ: the fields from the first that lacks an argument take `C`'s binders in order, each met as a written variable is, and out of reach of what is written, as in R4.5.16.
+- R4.5.8 A path constructor is a function of its parameters, fields and dimensions, applied to what is written and then to `C`'s binders and dimensions; each cube's boundary is held as in R4.4.6.
+  One with a single dimension meets a cube with just its faces.
+- R4.5.9 Synthesized, a constructor of ONE data type *states* its type: at blanks for levels and parameters, but for those that its name passes (R4.12.9).
+  Short of arguments it is the function of all its fields, with its type written on it; a path constructor only if it has one dimension and is no operator's operand form ✗ `path-constructor-short-of-its-dimensions`.
+  A shared name ✗ `constructor-needs-its-type`.
+- R4.5.10 At an open type, a constructor of one data type says that type at once if it fits exactly, with the binders before it.
+  Such a constructor of points that lacks an explicit argument states its type (R4.5.9), unless the binders that are known are all that it takes (R4.5.7).
+  A section, or a short path constructor, states its type if it has just one: no parameter, level or implicit field (of paths: one dimension, and implicit fields may be left out but in a section).
+  Any other section of a point constructor refines the open type to a function type over new blanks, each over the binders before it, which is forced, and is checked against that.
+  Others ✗w `constructor-at-an-open-type`, `shared-constructor-at-an-open-type`.
+- R4.5.11 **The order at a call.**
+  Arguments are read from left to right.
+  One whose domain is known is checked; one that states its own type and holds nothing that may choose (a constructor that leaves something out, a section, a tactic's call, a hole) is synthesized, and that type is *matched* against the text of its domain, so that what is forced (s5 §5.4) fills omitted places and levels before a blank is made; any other is checked, with blanks for what its domain lacks.
+  The result meets the expected type `C` ONCE ✗ `type-of-a-term`: last, or **looking ahead**, before the first argument that *needs* its type, if `C` as it stands is not open and the rest of the telescope can be gone through without an explicit argument's value, a dimension or a face.
+  These need it: a λ, tuple, record value, constructor, hole or literal whose type, or that of a written part, is open at its head; a pattern at an open domain; an `elim`, system, `hcom`, `vin`, tactic's call or `unfold … in` whose type holds a blank; a call that will itself look ahead, as its text and its head's declared type tell.
+  An argument that holds a tactic's call asks too, and one whose domain is open and on which nothing depends is put off until a later argument has closed it, or to the end.
+  A constructor does not look ahead, nor does an argument given by name ask.
+  It is the same equation early or late, and all that it solves is forced; the order decides cost, spelling, where a refusal stands, and at times whether all is solved (s5's law).
+- R4.5.12 **A check waits for its type.**
+  A rule that needs the head of an open type asks before it has done anything, gives a stand-in of the expected type, and goes on when the head is known (Norell §3.7.2; EZ 06).
+  A term that comes to name its own stand-in ✗ `type-depends-on-the-term-itself`.
+- R4.5.13 What still waits at the end of its TEXT has its last word there (s5 §5.7, G6): the ✗w, at its own place.
+  Nothing is defaulted.
+  **The order of last words.**
+  When nothing forced is left, they come in this order: patterns that say what a type must be, forms read as things stand, calls that match (last those with something open in an equation), calls that go by the hypotheses, calls that cannot work on their text as it is; within a kind as written; refusals last, and with them each call that can pass over nothing (R4.13.5).
+  But none speaks while another may still tell something that it sees (that one's term, or what is open in its type; directly, or through terms that wait): that one speaks first.
+  Where several wait so on one another, one that does not go by the hypotheses speaks; if all do, the first is refused, as is such a call at the end of an entry, clause or branch while it waits for something older and older text may still speak.
+  A plain ✗ ends the declaration at once.
+- R4.5.14 **A step waits.**
+  Synthesized, `t.f`, `t ē`, `elim … as` and a pattern `let` at an open type wait behind a type blank of their own (a pattern only inside a call); `tcoe`, `vproj` and `cap` only for a blank that is older than the check in hand.
+- R4.5.15 The last word of a tuple pattern at a type blank `?m[σ]`, `σ` a pattern, is forced: `?m` is a product of new types, each over the parts before it.
+  A record's pattern, and one in a tactic's text, says nothing.
+- R4.5.16 **An operator section.**
+  Checked: `C` is entered as by a λ for the open places, whose variables are met as written ones.
+  Synthesized: the operands are arguments, and each open place binds at the next binder of the operator's type.
+  At an open `C` it is synthesized if the operator leaves nothing out or open, so that it has just one type (with an open dimension, once no term waits by choice, or at its last word); else, if its open places take terms, it refines `C` as in R4.5.10, and so it does with an open rest of `C`; else it waits.
+  Where a hole binds the rest, it is synthesized.
+  At a rest of `C` that is stuck it waits too, and at its last word states its one type, if no operand stands before that rest.
+  A written operand is out of reach of the open places after it, unless its domain, as the head's type writes it, names a parameter, a place that is left out, or such an operand; open dimensions and cofibrations are in reach.
+  The open places before it are in reach.
+  Of a constructor: R4.5.7, open places first.
+- R4.5.17 **Numerals** ⇐ `A`: a literal of the native extension whose type `A` is; or, `A` shaped like ℕ (one plain sort, a constructor with no field and one with just itself), so many successors, 700,000 at most.
+  `0` and `1` are numerals at a term's place and ends at a dimension's; a closed term of such a type is shown as the numeral that reads as it.
+  **Quoted texts**: extensions only.
+  ✗w at an open type.
 
-As built in `crates/antt-elab/src/scope.rs` (with `ast.rs`, `fixity.rs`): (1) *Written binders take a slot, anonymous ones do not.*
-A binder written `_` takes an unnamed slot like a named one.
-The codomain of `A → B`, the later components of an unnamed `×` chain and what follows a `[φ]` domain are scoped without an index for that binder; the AST marks such binders nameless and the elaborator weakens.
-A shared-type group `(x y : A)` scopes `A` once, under neither name, and the later binders point at the same node with `repeats` set.
-(2) *Left-hand sides and case patterns go through §2.4 in pattern mode*: constructors (admitted, imported, or of the group being scoped), `pattern abbrev`s and the function being defined are the only heads; the other members of the group being scoped (a sibling function, the data sort) are errors there; every other name binds a fresh variable, shadowing whatever it spelled (two notes tell an author who meant the other reading: the paragraph after this one; the elaborator warns of such a variable where it is spelled like a constructor of the type that it is matched at, or, unused, nearly like one that has no explicit field; the scope checker warns of one that is unused, or has no letter, `_` or `◌`, where a definition may have been meant, also a `pattern abbrev` with no explicit argument behind a module's name); a hypothesis pattern `(x → h)` stands only directly under the constructor of an `elim` case; `_`, `(x → h)`, tuples, `{x = p}` and `⦃x = p⦄` are pattern atoms; the resolved tree is read back as the argument patterns — one per hole of an operator-form head, then any further arguments — and linearity is checked over the whole left-hand side or case.
-One name binds nothing in a pattern: a variable in scope that hides a constructor of its spelling is refused there (`bound-variable-in-a-pattern`); `N.z` names the constructor.
+### 4.6 Tuples and record literals
 
-*Two notes for whoever meant the other reading* (`crates/antt-elab/src/tests/patterns_read.rs`). Both are told of a refused declaration alone.
-Where a pattern's fresh variable hides an item, such as a definition, a type or a `where` function (not a tactic), a note at the first such pattern says so. Whoever writes `t n m refl = refl` at a path type, where `refl` is a path library's definition (`Prim`'s own `refl` is a constructor), may have meant a match, and the refusal speaks only of the variable's type.
-The other way round: a bare name that is a constructor in scope is a constructor pattern whatever the type at its place (only `{no}` in braces, which binds the implicit argument `no` under its own name, binds a variable). So whoever names a binder `no` has written a match on `Prim`'s `no`. Where the refusal is that the constructor does not fit that place (`ExpectedDataType`, `ConstructorOfWrongType`, `ConstructorArity`), a note there says whose constructor the word is, that the pattern binds no variable, and to use another name. The refusal's own advice names the word too.
-It is not told at the head of an `elim`'s first case, where no variable can stand, nor for a name behind a qualifier or its data type.
-*Not reached*: a refusal that stands elsewhere than at the pattern. The two worst: `f no = [ no = 0 ↦ … ]` is told "`no` is not in scope (an interval variable was expected)", and a clause `f no = …` at a path type is told, at the pattern, that a constructor pattern cannot stand at a dimension. Nor a refusal of another kind at the pattern, such as `NotYetSupported`, "… is already determined … leave it a variable". *Measured* on 1,500 copies of accepted fixtures, in each of which a script had renamed one word of a clause's left side to `no`: of about 1,160 where that word was a binder, about 26 were refused elsewhere and got no note.
+- R4.6.1 `(e₀ , … , eₙ)` ⇐ a product of that length, or a declared record labeled just `0 … n`; each part at the earlier ones.
+  A composite type: R4.8.10.
+- R4.6.2 `record { f = e ; … }` ⇐ a record type: just its fields, read in the type's order; a declared field with implicit places as a body (R4.11.6).
+  A record with a field that is private here cannot be built.
+  Both forms wait at an open type.
+- R4.6.3 In the run for words a wrong part does not end the value: later parts with closed types are read, and the first refusal carries the others.
+- R4.6.4 `record r { f = e } ⇐ C`: `r ⇐ C`, bound by a `let` unless it is a variable or a field of one; each unwritten field is `r.g`, held to its new type if that names a changed field ✗ `kept-field-has-another-type`.
+  A dotted label, or one behind opened fields, updates `r.f` in part.
+  It synthesizes if `r` does.
+- R4.6.5 A record's pattern binds by label, in the written order; it names each field, or ends in `..`.
 
-(2a) *A label of a record type with no name binds*. In `record { x : A ; y : B }` the label `x` is a variable in `B` and in the types of the fields after it, and in nothing else: not in `A`, and not outside the braces. There it hides whatever is spelled so, as the name of a `×` type's component does. Since it cannot be respelled, it may be spelled like a part of an operator in scope (§2.4) or, as a declared record's field may, like a level parameter: where a level stands the name is the parameter, and where a term stands the field. A label that is a numeral binds too, here and in a declared record, and is mentioned in marks, `«0»`. In `f as x : A`, here and in a declared record, `x` is bound in the label's place, and is held as any binder is; it takes no fixity. No two fields bind one name. One label twice is refused here. The labels of a record's VALUE bind nothing.
+### 4.7 Holes and placeholders
 
-(3) *Pending members.*
-The function in its own clauses, the members of a `mutual` block, a data declaration's sorts and the constructors declared so far are in scope before admission as `Sibling` references by declaring token; the enclosing function is hidden in its `where` blocks, and the other functions of its `mutual` block with it (default D10); a record's name is hidden in its own fields; a hidden name is refused where it is used, unless a binder has taken it or it is a constructor's that other types share, and never means an import's, the prelude's or an enclosing block's thing of its spelling; a `where`-bound function is visible to the groups after it and to the right-hand side (as `Where` by its signature's token), not to earlier siblings nor in its own signature.
-The names that a signature's telescope binds do not reach the clauses, nor a `where` block's signatures. The "not in scope" error for such a name says so, names the function (the nearest whose clauses are being read), and says what to write: for one in braces `f {A = A} … = …`, or `f … {A = A} … = …` where an explicit argument comes before it (an implicit is bound at its place); for another, what the left of the clause writes for that argument.
-(4) *Freshness is checked before admission*: a second declaration of a name in a block (for a `mod _` body, also in the enclosing blocks its names will join), a declaration named like a parameter of an enclosing module, a binder that would share a kernel telescope with the enclosing modules' parameters and repeats one of their names — an inner `mod _` block's parameter, a data or record declaration's parameter, a record field (§4.12: those parameters lead every such telescope; `reject/records/FieldNamedLikeModuleParameter.antt`, `tests::scope::binders_beside_module_parameters_are_fresh`) — a record field named like one of the record's own parameters (the kernel's rule, said at the field), and a `where`-bound function named like any variable in scope at its block (a pattern variable of this or an enclosing clause, a module parameter) or like the function the block belongs to, are errors before the kernel sees anything.
-One `λ`, one telescope and one `(x y : A) ×` bind a name once (`bound-twice`); behind another `λ`, `→` or `×` it may be bound again.
-Constructors may share a name across data declarations. Those of a `mod _` block also share it with those above the block, and an operator takes their fixity if the block declares none. Within one declaration, and among the declarations of one `mutual` block (one kernel signature), they may not. In the fields and indices of a constructor's type a shared name means the other declarations' constructors, except in a pattern. In its boundary it means an earlier constructor of the declaration, if there is one; a constructor's own name there is the others', and in a `mutual` block is refused.
-(5) *Module context.*
-Each group records the `mod _` blocks it stands in, outermost first, each with its telescope in the group's own arena — scoped once, at the block's header, against the names visible there, and grafted into each group's arena as a copy (were it re-scoped per group against the names visible at that group, a declaration of the block spelled like a name the telescope uses would change the telescope's meaning for the groups after it — `fixtures/surface/accept/signatures/ModuleTelescopeShadowed.antt`); two groups share exactly the parameters of the modules they have in common, which is what §4.12's "`h` elaborates to `h γ̄`" needs.
-(6) *The table* has a row for every identifier occurrence including declaration sites (definitions, sorts, constructors, records, fields, level parameters, `where` functions) and one per operator name part, sorted by position; a local's row carries the sort its binder fixes syntactically (`(i : 𝕀)`, a line, tube or `∀` binder: interval; `(φ : 𝔽)`: cofibration; anything else, a λ or pattern variable included, a term variable), which is §3.3's `Local(Dim)`/`Local(Cof)`; an overloaded constructor name gets one row per candidate, and keeps them all (elaboration's pick is not yet written back); a tactic's name at the head of a call, and a word of the call's shape, get a row of the kind `Tactic` at the tactic's site (§4.13); projections `.f` get theirs from the elaborator, which knows the record.
-The session (`session.rs`) drives the table's construction over a file and keeps, beside it, each declared name's signature as written; the editor front end (`ide.rs`, `docs/tooling.md`) reads both.
-(7) *Errors.*
-A declaration group that fails scope checking is recorded and skipped: its names are entered unadmitted, so that later declarations referring to them resolve (and are reported as depending on an unadmitted name), and the block goes on with the next group. If a name was not in scope, its report also refuses each other undotted name in it that nothing binds, with no spelling guess, and adds a name once in a file. Left out: escaped names, names like a variable's or with a `◌`, tactics' words, what the file declares or the declaration binds anywhere, parts of an operator that is written behind a module, probes, and a declaration where a `use *` could bring names or that misses a word of another language. A refused `mod _` header, `open` or `use` gets no such refusals. Where the group was refused because its own name, a definition's, is a definition of the block already, the name goes on meaning the first declaration, but to the end of that block a function's, an axiom's, a data type's, a record's or a `ruleset`'s declaration whose own text names it is not checked: nobody can tell which of the two its author means. It is rejected with a note and no error of its own ("not checked: it names `helper`, which this block declares twice, so antt cannot tell which declaration is meant. …"), and its names are entered unadmitted like a refused group's. So with a `mod _` block nested in that block whose header names it: none of its declarations is checked, and their note says that a header around them names it. So with a `mutual` block and with an `open` whose text names it. The block's first member has the note and the others point at that member, as in a block that is refused. The `open` is reported under its first name. The second declaration may also be a member of a `mutual` block. The names that an `open` would have brought are entered unadmitted whenever the `open` is refused, for whatever reason, so that their users are reported as depending on an unadmitted name and not as "not in scope". A name that the block has already goes on meaning what it meant. What binds the name itself (a `where` block, a pattern variable, a λ, a `let`) names neither, and is checked as ever. A signature with no clauses whose clauses appear to stand further down the block, behind other declarations, says so ("`f`'s clauses stand apart from this signature, after `g`'s declaration"), and the group that took such a clause in says whose it is ("this is a clause of `f`, standing among `g`'s") — the grouping itself is unchanged.
-A refused `mod _` HEADER skips the whole block that way: the header's error is reported on the block's first declaration and every other declaration in it — through marks, nested blocks and `mutual` — is rejected with a note pointing there ("refused with its `mod _` block, whose header was refused: see `f`"), all their names entered and their fixity lines kept; a refused `mutual` block is refused whole, the member the error is in carrying it and the others rejected with "refused with its `mutual` block: see `<that member>`", as the elaborator reports a block it refuses (see `reject/signatures/ModuleParameterRebound.antt`, `tests::modules::a_refused_block_skips_the_block_not_the_file`).
-What still stops the file: a `use` or a `mod` line refused (one below the header is the parser's error, unless it is a `use` line that applies a module, stands in a named block or begins at one, or a `from` line in `mod _`; a syntax error stops the file too), but for a line among declarations, a line that gives terms to a module that was read, most names on a `from` line that their module does not offer, and most modules that are no child of their parent; an anonymous module's fixities clashing when they join the enclosing block (a name that clashes is refused where it is declared, its fixity line with it, and the file goes on); and the stack probe.
-(8) *Where blocks inside `mutual`*: the enclosing function and the block's other functions are hidden, as (3) says; a block holds data types or functions, not both.
-(9) *The header, as built* (docs/packaging.md §1–§2; `session/tree.rs`, `scope/imports.rs`, `scope/means.rs`).
-*Which part of a path is the module.*
-Of each path of a `use` line, the longest beginning that the `mod` lines make a module is a module that the file needs (`Tree::find`); on a `from` line the path goes on into each leaf, whose last name is an item's, unless the module before it is the file's own or has its children given. So is one that goes through an entry which denotes a module and on down by `mod` lines: the loader reads such entries off the headers, and the scope checker takes the module only if the tables lead there too.
-The first segment is a library's name, the file's own or a declared dependency's, and so that library's root module; or it is a child of the file's own module, or a name that another leaf brings (§3.5, "A `mod` child").
-Each further segment is a step if the module reached so far has a `mod` line for it.
-The walk reads headers alone, so what a file needs is known with nothing checked.
-A step onto a child whose line is not `pub mod`, taken from a module that is neither the parent nor below it, is refused, and the refusal names the line that wants `pub`.
-The built-in modules (`Prim` and those under it) have no files and no `mod` lines.
-A plug-in's root is a library like any other: for each module the plug-in states the children that `mod` lines would declare, or leaves that to the `mod` lines of the module's text, and the walk is the same.
-A `mod` line loads nothing; one whose child has no file is refused at the line, and a file that no chain of `mod` lines reaches from its library's root is not checked and is told which line is missing where.
-To the loader a named block is no module: a path through one stops at its file. A block's `use` lines are read where they stand, their paths as a term's.
-*What the scoper is handed.*
-Before a file is scoped the session has read and elaborated every module that it needs, and those that they need, dependencies first, through the project file's resolver.
-The scoper gets of each such module's table what the file may see (§3.1), or the reason it gets none (not found, unreadable, does not parse, closes an import cycle), reported at the path.
-Of a parent and its child only one can `use` the other: both ways at once is an import cycle.
-*The rest of the path* is looked up in that table (`import_item`).
-It goes on through entries that denote modules, which a `use` of a module makes; through such an entry a file sees what it sees by the module's own path, and a host's line the `pub` names alone.
-It ends at a module, at an entry that denotes an item (all constructors of that spelling together), or at a member that is an item: a record's field, which brings the projection function under the field's name, or a data type's constructor (of the entries of that spelling, the one that is that type's).
-What AnTT derives for a data type (`ℕ.Below`, `ℕ.NoConfusion`) is no item, and the refusal says to bring `ℕ` in and to write `ℕ.Below`.
-A name that the file may not see is refused as private to its module and the modules below it, and is told that it wants `pub` where that module declares it.
-*What a leaf makes.*
-Each leaf makes one entry of this module's table, under the path's last segment or its alias, marked `pub` if its line is.
-`pub from … use` of a name that is not itself `pub` is refused, also where the file sees the name because it stands below; so is `pub use` of a module whose `mod` line is not `pub`.
-The same thing brought by two lines is one entry, with the marks of both.
-Syntax is not passed on: a line that has a `syntax` leaf takes neither `pub` nor `unfoldable`.
-A leaf that ends at a module makes that name a module QUALIFIER.
-It is refused if the name already stands for another module here, if the module is already brought in under another name (one name per module and choice of levels in a file, lines that give terms apart), or if a `mod` line declares another module under the name.
-(Not because the name is one that a `use` line brings for an item, one from `Prim` too, or a record or data type of the prelude.)
-A name that is not in scope, but that a module named on one of the file's `use` lines has, is reported with that module named: "add `from M use x`, or add `x` to a list of names from `M` that is there", or "this file brings it in from `M` as `y`: write `y`" when renamed, or, for a name part of an operator (`+` of `◌+◌`), that operator. Where a line whose names hold at the place applies the module, the advised line applies it alike, `from M t use x`; where the name needs arguments that no line gives, it is `from M … use x`.
-That is a fact about the tables, not a spelling guess.
-There is a spelling guess too, where nothing of what this paragraph tells can be said: "`leTrans` is not in scope; did you mean `le_trans`?". It is advice that may not bear on what was found, which is "`leTrans` is not in scope" with the guess and without. It is made only if one name at hand is strictly nearest (`nearest.rs`). Nearest of all are the same characters otherwise cut into atoms and holes; then the same letters otherwise joined or cased; then an edit distance in which a swap of two neighbors is one edit: one edit for a name of four or five characters, two from six on, none under four. An operator's name is offered only for the same characters. A near name that a module named on a `use` line has comes with the line to add.
-After such a refusal, or that of a name which a `use` line asks of a module that does not offer it, `antt check` and `antt report` read the texts of the library's dependencies (`session::tell_where_names_are`). If these export the name, or, for a name of several words, those words otherwise joined or cased, up to three `use` lines stand before the guess; for `M.x`, lines that bring a module `M`. A line names the module that declares the item, if the file can name it. Of a name that the asked module only brings in for itself, the line is for that item, also in the file's own library, and there is none if the headers do not tell the item. There are none where the process may take less than 1 GiB more. For a name in a term there are also none beside a guess that is in scope or has the same letters, or for a name that looks like a variable's or that the file binds elsewhere.
-The refusal of a name that a `use` line asks of a module which does not offer it goes on with the plain names further on in the line that the same module does not offer either: "Further on in this line, private: `c`; not found: `d`, `e`" (a name that is not found comes with the module's nearest name, if one is near). The scope check ends at its first refusal, so otherwise they would be told one a check.
-A name in a term that is not in scope, and that the file declares at its top level further down, is told so: "the file declares it further down, at line 12, and a declaration sees only what stands above it or in its `mutual` block".
-That comes before the advice to add a `use` line, which would be refused beside the declaration; it is met where such a declaration covers what a glob brings.
-A name of the prelude is refused in the same words above the file's own declaration of it, be that in a `mod _` or `mutual` block.
-It is refused above an `open` line that brings the name too, in the block of that line.
-A name in a term that is not in scope, of which nothing better can be said, and that says something in another proof assistant or programming language, is told AnTT's way of saying it: "`->` is not in scope; a function type is written with `→`, `A → B`".
-The spellings and their hints are one table (`crates/antt-elab/src/habits.rs`). A second one has spellings that a library may declare too, such as `if` and `cong`: their hints are told as a guess, and not where the file has such a field or a near name.
-A spelling that the file binds or declares somewhere gets no hint there: it is the file's own name, out of its scope here, as `i0` is where a `λ` of another declaration binds it. A syntax error's note, below, does not ask this.
-A record's field does not count, since its declaration brings a bare name into scope only for the later fields of its record: `fst p`, under a record with a field `fst`, is still told of `r.f`.
-A name that the file declares further down is told that, whether or not the table has it.
-Where a statement `a <- e` of a `do` block is refused, and nothing in scope is spelled `<-`, the refusal is that of the `<-`, with that spelling's hint. Read in order, it would be that of `a`, or of a `◌>>◌` that is not in scope.
-A syntax error has the same hint as a note in three cases. It stands at such a spelling (`:=`, a `()` that is no call). Or its declaration begins with one (`def`, `theorem`, `structure`) and has no `:` or `=` outside brackets between that word and the error; with one, the word is a name that the text declares. Or one that opens a form of its own stands before it, after the last `=`: `fun x ↦ x`, which AnTT reads as the names `fun` and `x` and refuses at the `↦`.
-A term that a front end hands over (`Entry::term`) is no declaration, so the second case does not arise at its first word, which may be a parameter's name.
-Two of AnTT's own signs have a hint where the refusal says only that the sign cannot continue a signature or a clause: a `,` outside parentheses, and a `=` after a signature's type, which may be a definition on its signature's line or an equation meant as a type.
-The table also has slips of form, that no single spelling shows, and the refusal's own place asks for the hint by name: a term with its type in parentheses right of a `=`, `(e : A)`; binders before a signature's colon; a `let` with a second binding, or a type, where its `in` is wanted; braces after a `λ` that hold cases, or more than one implicit's name, and `⦃ ⦄` there that hold more than a name; a bar that begins a clause or a constructor's line; `data T = A | B`; a comma or a dotted label in a record's value; an operator with an operand left out that fills a parenthesis, `(a +)`; a call after `elim` with no parentheses, an implicit argument with no name, `{suc n}`, and an or-pattern, `p | q`; a `()` that touches a name in a file's term, `s.len()`; and an as-pattern, `n@(suc m)`. (The lexer refuses the `@`, which stops the file. It cannot tell a pattern from a term, so it gives that hint at every `@` but a mark's, `n@1`.)
-And `Nat.f`, where a `use` line names a module `L.Nat` that has `f`, is told one way to write it, which the tables bear out: `N.f`, if a line brings the module in as `N`; or else the whole path `L.Nat.f`, if that is read there; or else the line to add, `use L.Nat`, with its condition, that `Nat` names nothing else in the file.
-`x.f` in a term of a file's text, or `x.f.g`, where nothing binds `x` and none of this applies, is refused at `x` as `x` alone would be, if AnTT knows why, or has a guess and `x` has no capital; and `?.f` or `_.f` is told to give the hole a type by a `let`.
-`List.map`, where `List` is a type that a line brings and has no `map`, and a `use` line names a module `c.List` that has one, is told the line to add, `use c.List`. Where the type has the member and the file may not name it, as a private field, the line would change nothing, and the advice is `package.c.R.hid`.
-So too where the module stands behind a row: `c.Q` passes on an item and a module `Unit`, the file says `from c.Q use Unit`, which brings the item alone, and writes `Unit.x` for the module's `x`. It is told "for the `x` of the module of that name, add `use c.Q.Unit`". The hint goes by the leaf that brought the item and by the table that the leaf went through. Both hints are also given after `unfolding` and `unfold`, and only where the line mends the name: in a pattern for a constructor, after `unfolding` for a definition that the file may unfold. *Not served:* a leaf that gives the item a new name; an item that has no members, behind which a dot is a projection; a private member of the item's, since `package.c.Q.Unit.x` would be read as the member again; a longer path, `Unit.Sub.x`; a derived name that the elaborator refuses, as `F.diag` of an indexed family; a term that a host hands over.
-A hint is a true sentence about AnTT whatever the author meant, and it is only ever added to a refusal.
-The tests walk the table (`crates/antt-elab/src/tests/habits.rs`): each spelling's refusal has its hint, and for each hint but three, which want a second module, a text that does as it says is admitted.
-*Qualified names.*
-A dotted name is read by one walk, a step for each name: §3.5 has the rule, and where this paragraph and the next ones say otherwise, §3.5 holds. A qualified name `Q.f` / `Q.R.f` begins at the qualifier `Q`, unless a block of this file around the place binds that name to something that has members: a record or a data type (a file that declares a data type `Prim` loses `Prim.X`). A local, a `where`-bound function, a name that an `open` line brings and a plain definition hide the qualifier, and a dot behind one is a projection (§3.5); the rest is a name `f` of that module's table as this file sees it, or `R.f`, where the table has `R`: a field of the record `R`, or a constructor of the sort `R`, or a definition that is derived for it.
-A qualifier has one segment: after `use lib.Data.Nat` it is `Nat`.
-Where no prefix is a qualifier in force, `Q` may be a module's WHOLE NAME, library and all, which is how AnTT prints an item that the header brings under no name.
-It is read a name at a time, from the library's name down by the `mod` lines (§3.5).
-No `use` line need name that module: the modules that a file relies on are those whose items it mentions.
-The library is the file's own or one that it declares as a dependency, and each `mod` line on the way counts as it does for a `use` path.
-The loader finds such paths in the text before anything is scoped, and fetches the modules (`packaging.md` §3.2); only what it fetched for this text is read so.
-A text that a front end hands over (`Entry::term`) is not scanned: there a line of the scope that comes with it has to name the module, as before.
-Where more than one segment follows the prefix, the module must have the first of them, even one hidden from this file: otherwise the path is taken for that of a module below it, and is refused as the path of a module that is not found.
-It is tried only where the first segment is bound to nothing nearer at that place: no variable, no name of the file's blocks, no name that a `use` line brings, and no name of the prelude's.
-(A name that the file declares further down counts only inside a named block. One that it is just declaring counts everywhere.)
-So no text that was read before is read otherwise.
-The table is the module's as this file sees it, so `pub` counts as it does in a `use` line, and on an `unfolding` line the right to unfold is the row's, as behind a qualifier.
-A whole name is read wherever a name behind a qualifier is: in a term, in a pattern, after `unfolding` and `unfold`, in the value of an `open`.
-The whole name of the file's own module is read otherwise: see "The file's own path", below.
-A path also goes down the tree of modules: once a qualifier or a whole name has led to a module, the names of modules below it follow, by their `mod` lines.
-So after `use lib.Algebra`, `Algebra.Nat.two` is `two` of `lib.Algebra.Nat`, which no `use` line names; the loader fetches that module for the path.
-A `mod` line without `pub` stops the path as it stops a `use` path, and the refusal says so.
-From `Prim`, a qualifier in every file, a path goes down to a native extension's module, `Prim.Native.Nat.ℕ`, with or without a `use` line for it, where the extension is enabled. So it does to `Prim.Axiom`. A child of an extension's module is a `pub` row of that module's table. In a term that a front end hands over no path goes down. A path leads into a plug-in's module as into a file's.
-Behind either kind of prefix the rest may begin with a name that denotes a module (`Q.AA.f`, where `Q`'s module says `pub use lib.A as AA`). The name then goes on in that module's table, as any module sees it, as a `use` path does (above, "It goes on through entries that denote modules"). That holds wherever a dotted name is read. The right to unfold is that of the row in the table that is reached, as it is after `from lib.C.AA use f`.
-A file that is that module, or stands below it, sees there what it sees by the module's own path, its private names too: who may see a name goes by where the reader stands, whatever the path.
-The name also goes down from such a module to the modules below it, by their `mod` lines: `Q.AA.Sub.x` is `x` of `lib.A.Sub`, and the loader fetches that module for the name, whatever else the file names. A `mod` line without `pub` below `lib.A` stops it. Further it does so also where the file could not write `lib.A.Sub.x`: a module above `lib.A` is private, or the file's library does not declare `lib`. A `use` path goes down likewise.
-At every step with a name behind it the tree of `mod` lines is asked first. If the module reached has a child of the next name, the step is the child's: it goes there, or is refused because the file may not name the child, and the module's table is not asked. So too for the first name: the file's own child comes before what the module declares or its header brings under that spelling. (A variable, a `where` block's name and a name that an `open` line brings are no names of the module, and hide the child as ever. A definition in a `mod _` block is the module's.) That matters where a table has something spelled like a module below it: a definition, the name of a declaration that was refused for the clash, or a row that brings the child itself. (An item whose name needs an escape is refused like a plain one.) Were a step to go by the table where the upper module's table is at hand, and to the module below where it is not, what a name means could hang on what else the file names.
-So a name written through a module's name starts at a name that the file's own header brought, or at a library's name, and steps only into modules that the file may name: by `pub mod` lines, as a `use` path does.
-`Prim` is such a qualifier in every file and all its names are also in scope bare (§1.4).
-*Clashes.*
-Two different things brought under one spelling are an error at the second leaf (what the prelude brings unasked aside, which a leaf of the spelling hides; what a line `from Prim use …` asks for is brought like any other name, and hides what the prelude brought like any other) unless both are constructors (then they overload, if they belong to different data types and, where the spelling is an operator's that begins or ends with `◌`, bring one fixity).
-A declaration of the file does not hide what the header brought (§3.1 "One name, one meaning").
-An imported operator's fixity is the one that its entry carries, unless a fixity line may name it (§3.1).
-Every module's kernel names carry its name as prefix, the library's first (`basic.Data.Nat.suc`, and the checked file's own when a project makes it a module). That is how AnTT prints another module's names; the names of the module that a text is printed for are printed bare, as they are written inside it, or whole where a written variable (a constructor's recursive field is one) or a `where` function of that spelling hides one. A file that no project makes a module is not checked.
-docs/packaging.md §1.2 item 5 lists the discipline of qualifiers and names.
-(10) The extension type is recognized from the written form — an `𝕀`-only telescope whose codomain is a sequence ending in a system; `(i : 𝕀) → (A [ … ])`, parenthesized, stays a Π over a subtype.
-A restriction binds tighter than operators (§2.3), so in `(i : 𝕀) → A × B [ … ]` it restricts `B` alone; the extension type is `(i : 𝕀) → (A × B) [ … ]`.
-(11) *Fields*.
-A record's fields are marked `pub` one by one, and a field without the mark is private to the record's module and the modules below it.
-Elsewhere it cannot be projected (`r.f`), named (`R.f`, or at the end of a `use` path) or opened (`open t use f`), and `record { … }` makes no value of a record that has one.
-`r.f` and the literal find their record by type, so the elaborator tests those two; the scope checker tests the others.
-Both go by the record's own module, by whatever road the record's name came.
-η, conversion, unification and the kernel know nothing of visibility.
+- R4.7.1 `? ⇐ A` records a goal (s7 §7.2: context, `A`, the carried faces that can hold) ↝ a blank that nothing solves.
+  At a subtype it has the whole type, shown as base and faces; where a type is written, `Type ?ℓ`, a level that no one owes.
+  Work goes on, so one run tells every goal; a comparison that turns on the hole waits, and the goal lists it.
+- R4.7.2 `_ ⇐ A` is a free blank; none at a binder sort.
+  Neither form synthesizes.
+- R4.7.3 A **probe** `{! e !}` asks whether `e` fits, and is no part of the text: checked, it is a bare hole.
+  The session runs the declaration once more for each probe that left a goal, with `e` in its place, through the kernel and withdrawn; the probe fits iff that text is not rejected.
+  A probe that could not be judged (a limit, a skipped run, a refused declaration, a `data` or `record`, a probe inside a probe) gets a note.
+  Synthesized, `e ⇒ A` is part of the text, and the hole is at `A`; it is judged too, and in a refused declaration told if it fits.
+- R4.7.4 A blank as AnTT prints it, `?0 k v`, is the blank alone; an argument that is no variable or literal is synthesized and kept under `let _`.
 
-### 3.5 How a dotted name is read
+### 4.8 Cubical terms
 
-Built (`crates/antt-elab/src/scope/means.rs`). It is a part of the rules for names.
+Cubical structure is written, never inferred.
 
-**The graph.**
-Names form one graph.
-At the top stand the libraries and `Prim`; under a library its modules, by their `mod` lines; under a module its items; under a data type or a record its members.
-A `use` leaf adds one edge, from the module that writes it to what it names, under the last name or the `as` name.
+- R4.8.1 `[ φ̄ ↦ ē ] ⇐ A`: face by face, `e ⇐ A` under `φ`; last, a face holds here ✗ `faces-do-not-cover-the-context`.
+  At `[ψ] → A`: each under `ψ ∧ φ`, and in each branch of `ψ` a face holds ✗ `faces-do-not-cover-a-partial-type`.
+- R4.8.2 Each face's term ≡ each earlier one where both hold ✗ `parts-disagree` @the later.
+- R4.8.3 `e ⇐ A [φ ↦ u]`, ANY `e` but a hole or `unfold`: `e ⇐ A`, then `e ≡ u` under `φ` ✗ `differs-from-the-faces-of-its-subtype` ↝ `in`.
+  `in` and `out` are never written.
+- R4.8.4 `coe r s (i. A) e ⇒ A[s]`: `A` Kan, `e ⇐ A[r]`.
+- R4.8.5 `fcoe`: the same, the line being a data type with an index whose parameters do not vary ✗ `fcoe-varies-the-parameters`.
+- R4.8.6 `tcoe r s (i. X p̄) e`: first `e ⇒ X p̄₀ ē` with an index; the line is `X` at just its parameters; `X p̄₀ ē ≡ X p̄[r] ē` does not wait ✗ `tcoe-may-begin-elsewhere`, since the form's type reads `ē` at the line's types.
+- R4.8.7 `hcom r s e [ φ̄ ↦ j. ū ] ⇐ A`, no pretype: `e ⇐ A`; `u ⇐ A` under `j` and `φ`; `u[r] ≡ e` ✗ `tube-does-not-start-at-the-cap`; R4.8.2.
+- R4.8.8 `com r s (i. A) e [ … ] ⇒ A[s]`; checked, `A[s]` meets the type before the cap ✗ `com-lands-elsewhere`.
+  The line is read once; the tubes are at `A[j]` ↝ `hcom r s A[s] [φ ↦ j. coe j s A u] (coe r s A e)`.
+- R4.8.9 `V r A B e ⇒ Type ℓ`: `B` Kan `ℓ`; under `r = 0`, `A ⇐ Type ℓ` and `e ⇐ Equiv A B`.
+  `vin r a b ⇐ V r A B e`: `b ⇐ B`; under `r = 0`, `a ⇐ A` and `e.0 a ≡ b`.
+  `vproj r v e ⇒ B` for `v ⇒ V r A B e′`, with `e ≡ e′` under `r = 0`.
+- R4.8.10 `(w , a) ⇐ hcom r s A [φₖ ↦ z. Bₖ]` ↝ `box`: `a ⇐ A`; each side ⇐ `Bₖ[s]` under `φₖ` (the faces of `w` if it is a system of just these, else `w` whole), `coe s r Bₖ side ≡ a`, and the sides agree.
+  `cap u`, a name of `Prim`, takes `u ⇒` such a type.
 
-**Where a path begins**.
-The first name means the nearest binding of its spelling, whatever that is, as a bare name does.
-The frames, nearest first:
-0. the binders around the place;
-1. the file's own blocks around the place: what the innermost block that binds the name binds it to;
-2. what the header brings: a module under its name, or an item, or both under one name (below);
-3. what the prelude brings unasked, and `Prim` itself;
-4. the libraries: the file's own, and those that it declares as dependencies.
+### 4.9 Declarations: functions, `data`, `record`
 
-A binder, a `where`-bound function, an opened field and a plain definition have no members, whether the file's, a `use` line's or the prelude's.
-Where one of them is the nearest binding, a dotted name **in a term** is the projections from it: `r.f.g` is `((r).f).g`, and `p.0` is `(p).0`.
-It is one atom, so `h r.f` is `h (r.f)`, and a projection from the application is `(h r).f` (s2, "application sequences").
-The first name is read as it is by itself; each label is a token made over its own place in the text.
-Where the name would be a path but for the binding, a note says how the path is written (`package.lib.M.f`); it is told only if the declaration is refused.
-AnTT prints `r.f` after a variable, an opened name, or a definition that is written by one name which no module in scope has and that is not being declared, and `(e).f` after anything else.
-So too at the end of a path: where the way through modules comes to a definition that has no members, `M.d.x` is `(M.d).x`. A child or a row that denotes a module comes first, as at every step. Behind a constructor or a member, neither of which has fields, a further name is refused.
-**Elsewhere** the dotted name is refused: in a pattern, on an `unfolding` line, and under a name that is being declared.
-The refusal says what the nearer name is, and how what the name hides is written.
-Earlier, for some hours, it was refused in a term too.
+Γ is the parameters of the blocks around (R4.12.8).
 
-**A name that means an item and a module**.
-`use` lines may bring an item and a module under one spelling, and a module may be brought under the spelling of a type of the prelude.
-By itself the name is the item.
-Before a dot, if the item has members, the name that follows decides, in that one place for terms, patterns and `unfolding` lines: `List.x` is the item's member `x` if it has one, and else `x` is looked for in the module. A longer name, `List.Sub.f`, goes to the module, since no member has members. But if it comes to a definition `d` there which a member covers, `List.d.f` is `(List.d).f`, a projection from the member, and is refused as that is.
-A member is a record's field (also one that the file may not name, which is then refused as private), a data type's constructor, or a definition that AnTT has derived for the data type.
-What the type does not have covers nothing: an indexed family has no `diag`, so `T.diag` is the module's. The session tells the scope checker's table which definitions are derived for a type (`GlobalTable::derived_for`), and the look is marked on the type's row.
-If the item has no members (a plain definition, a constructor), the module answers; with no module of the spelling brought, the dotted name is the projections from the item, as above.
-A table that has both rows is read by the same rule on the way down (`Q.List.x`) and in a `use` path (`from Q.List use x`), and a leaf that ends at the spelling brings one of the two: `from Q use List` the item, and `use Q.List` the module.
-The loader goes down from the module, whichever of the two lines comes first (`Tree::find_mentioned`).
-The item and the module are both found by the head's canonical spelling.
-A term that a front end hands over with the leaves of `use` trees (`GuestScope::uses`) goes by the file's rule. The front end may keep tactics of the prelude out of such a term's scope (`GuestScope::tactics_not_lent`); `Prim.search` and a leaf still reach them. Those of `GuestScope::tactics_refused` are refused however the term names them; what another tactic does inside is not held to that. It may lend names for the level parameters around the term (`GuestScope::levels`), and it may refuse a name or a path (`Lent::Refused`). A refused name hides what the leaves and the prelude bring, a variable hides it, and a case binds it unless it hides a constructor or a `pattern abbrev`. Goals and refusals in a group that holds such terms write names as the terms' scopes do.
-What a member covers is warned of at the second of the two lines (`packaging.md` §1.2 has the words). Where it is another module's table that has the two rows, the reader is warned at its path, on a `use` line or in a dotted name. To the display a shared word is an item's name.
+- R4.9.1 **A function**, in order: Γ; the guard of its `unfolding` line; the signature `S`, a type or pretype, with nothing unfolded; its end (s5 §5.7); determinedness of `Π Γ. S` (R4.11.7); the body under the guard; its end; dropped text; the items; the check of clauses (s6 §6.8).
+  The *skeleton* has Γ's places, then one for each binder of `S`'s leading Πs as written.
+- R4.9.2 Something open at the signature's end: the body is not read.
+  A hole alone: it is read for its goals.
+  Signatures and parameters with no hole are read as finished text, also in a sketch.
+  The body of an `abbrev` with no line, outside `mutual`, that does not name itself, decides the levels that its own signature leaves open (not one that a constructor has from the blocks around, nor one that a type's or a function's whole path leaves out by itself), if nothing else is open and no hole stands there.
+- R4.9.3 `f = e`, or ONE clause of names and `_`, is read directly, unless it calls a function that is being defined, or its body is `elim y [ ]` at one of its names.
+  All else goes to the compiler of matches (`matches/`).
+- R4.9.4 Directly, each pattern takes a binder of the goal: implicit places that are not written and each `[φ]` before a pattern are entered unseen; an extension type takes all its dimensions at once, as in R4.4.6.
+- R4.9.5 Then the `where` block, then the body against what is left of goal and skeleton.
+- R4.9.6 An `axiom` is its signature alone, in a universe.
+- R4.9.7 Items go to the kernel as they are made, each after what it names, all or none: constants of `unfold … in`, `where` functions, shared parts (`f.@k`, `f.@call-k`), then the function (R4.14.5).
+- R4.9.8 **`data` and `record`.**
+  Parameters (Γ leads) are named and Kan.
+  The type after the colon is read off the TEXT: Πs of Kan indices that end in `Type ℓ`.
+  A blank in `ℓ` is the join of the levels of indices, external fields and recursive fields' arguments (of a record, its fields).
+- R4.9.9 A constructor's type is read off the text too.
+  A binder whose type mentions a sort of the group is *recursive*: `(ȳ : B̄) → X p̄ ē`, `ȳ` explicit, `B̄` Kan and free of sorts (else `NotStrictlyPositive`, `NestedRecursion`).
+  Others are *external*: Kan, over parameters and earlier external fields.
+- R4.9.10 A target `X p̄ ē` has its own sort at the head, no levels, each parameter as the very variable (an implicit one may be left out), and indices checked at the earlier ones; an omitted implicit index is a blank or is looked up.
+- R4.9.11 An implicit field is refused only if it is recursive, or has no name and is not determined.
+- R4.9.12 A path constructor has its fields, then `(ī : 𝕀) → X p̄ ē [ faces ]`, `ē` free of `ī`.
+  A face's body is read under its formula if that has one branch.
+  Shapes, agreement and types of faces are the kernel's premises.
+- R4.9.13 A type that ends in `h ā` is a path constructor if `h`'s call at its own places computes to `(i : 𝕀) → F [ i = 0 ↦ a | i = 1 ↦ b ]` with `F`, `a`, `b` places, no other place, `F` declared at the sort's universe and `a`, `b` at `F`.
+  Target and ends are the arguments there; `F` may be left out at a sort with no index.
+- R4.9.14 **Face terms**: a recursive field at external terms; an EARLIER constructor (external arguments checked, recursive ones face terms, under λs at an infinitary field, then dimensions); `hcom` of face terms, one tube for each branch; `fcoe` of one along the sort's indices.
+  Else `NotASignature`.
+  While something is open, a term's indices meet those of its position; a check waits to its face's end.
+- R4.9.15 A record's fields are a telescope, each Kan and a declared type with a skeleton of its own, named as in R4.3.6; `R` is out of scope.
+  `open f use …` under a field of a declared record type lends its names; no two names that lines lead to are alike.
+- R4.9.16 A term that waits in the type of a parameter, field or constructor has its last word at that type's end.
+  Later text may solve earlier blanks, up to the declaration's end; then determinedness of the former and of each field.
+- R4.9.17 `R.f : (p̄) → (r : R p̄) → A[fⱼ ≔ r.fⱼ]` is `λ p̄ r. r.f`, with skeleton `{p̄} (r)` and then the field's own.
+- R4.9.18 `mutual` data are one signature: each member repeats the parameters (types by conversion alone; the text is dropped), their implicit names, the levels and the universe.
 
-**The way down**.
-Each further name follows the edge of that name out of the node reached: to a module that a `use` line of the module reached brought, or to a module below it.
-A module that the place's context holds is seen as this file sees it, by whatever road the path came to it: from below a module, its private names too.
-One that is reached only through another module's `use` line is seen as any module sees it.
-The way goes through modules as long as a name leads to one and another name is left.
-Right behind a name for a module that was given terms, a module that takes terms and gets none is not applied, and what wants those terms is refused (`packaging.md` §1.1).
-The rest is read in the last module's table or among a type's members.
+### 4.10 `elim`
 
-**What the place's context holds**.
-By a `mod` line, or from a library's name, a path leads only into a module that a line of the header names, or that the loader fetched for a path of the text.
-In a term that a front end hands over, only the first holds, and from a name that the scope's lines bring no way leads down by a `mod` line. So `M.d.x` is refused there where `M` has a child `d` beside a definition `d` and the way does not lead to it; the field is `(M.d).x`. Behind a row such a term sees the `pub` names alone, unless a line names the module. If the term's module stands below a module that it sees so, a name with both a `pub` and a private row is refused where the path goes on behind it, or where it is a constructor's. A leaf of its scope, the `c` of `from Q.pp use c`, brings the `pub` one alone, since a host's lines go by what a row shows, whatever else the host imports.
+The compiler's rules are `matches/` §12; these are the elaborator's part.
 
-**A name that is being declared.**
-Before a dot it hides whatever has its spelling from the first line of its declaration, though it has no members yet. The refusal says how what it hides is written.
-So too after `unfold` and on an `unfolding` line, including the declaration's own line. No path is read behind it there: under `lib : Type 1`, `unfolding lib.Sound.sh` and `lib = unfold lib.Sound.sh in Type 0` are refused, as `lib = lib.Sound.sh` is.
+- R4.10.1 The form is read off the text: `elim [ … ]`, `elim e [ … ]`, `elim e as P̄ [ … ]`.
+  Only the last synthesizes, `P ē e`.
+- R4.10.2 `e ⇒ T`, unwrapped.
+  **With `as P̄`**, `T` is `X p̄ ē`; the form waits while `T` is open or `p̄` holds a blank ✗w `term-for-the-kernel-mentions-something-open`.
+- R4.10.3 **Motive.**
+  `P` is read against the eliminator's motive at `p̄` and `κ`, the level of the goal's universe if that shows, else a blank.
+  A name, application or projection is synthesized and compared ✗ `motive-has-another-type`; then `P ē e ≡` the goal ✗ `motive-gives-another-type`.
+  **Several motives** are one for each sort, in order; under one, the other sorts get `Unit`.
+- R4.10.4 `elim [ … ]` opens the signature's leading implicit places itself, and its cases go on with the rest of the skeleton; a `[φ]` or `⦃x⦄` before the first explicit place is bound outside, with the implicit places before it.
+- R4.10.5 With no motive, a subject that is a local NAME is out of reach in the cases, where it would mean the unmatched value ✗ `scrutinee-used-in-a-case`.
+  It may stand in a recursive call where it is only compared (R4.10.10), unless a case names its hypothesis; then a call at a name from outside the function is refused too.
+- R4.10.6 **The form waits whole.**
+  If something is open in its types, the compiler is first run with no body read, to learn whether a judgment waits; then the form waits for that blank ✗w `match-needs-what-is-still-open`.
+  With no motive, and a call around, it also waits while its goal names an open blank; at its last word it is read as things stand.
+  The compiler's judgments solve nothing; a type's universe is taken as computed, open or not.
+- R4.10.7 **A hole in a written motive** is a goal; the cases' checks wait and are listed; a missing case is told beside it.
+- R4.10.8 A refusal of the compiler stands at the pattern, clause or call that it names; a stuck index equation at the pattern of the case's own constructor; a face that is not met, at the body of the one clause that makes the case.
+- R4.10.9 **A leaf.**
+  A clause's right side is a text, and is closed at its end: no other clause decides what it leaves open.
+  A blank of its own is then an obligation; an older one, or a level of its own with no such blank beside it ✗ `term-for-the-kernel-mentions-something-open`; an older level may stay.
+  A case is not: what waits or is open in it goes on to the end of the text around, and a face check that waits is owed behind a stand-in; it solves no blank that is older than the form, unless a case was left open.
+  But a copy of a catch-all case leaves no level of its own open, since a level that is left out is one level.
+  All else in a copy waits as in any case, so later text may tell each copy another thing (a known fault).
+  Inside a call, what a case leaves open from outside the form is first the call's to decide: the later cases wait for it, by choice.
+  In a sketch (a group with a hole) clauses are left open too.
+- R4.10.10 What a served call TAKES (the part on which it descends, the columns that it passes on, all beyond them) may not hang on a hidden subject that it names, nor come to hang on it through a blank or an omitted argument.
+  Nor may a blank from outside the call come to hang on it through the call's text.
+- R4.10.11 A function that is being compiled is a variable; a recursive call is read as an application of it, and served where it stands (`matches/` §11).
+  One whose service waits is a stand-in with no last word.
+- R4.10.12 In a sketch, a call with a hole where the pattern binds a name, and no part of the pattern passed, is not counted (`matches/` §16.6).
+- R4.10.13 **The blanks of recursive calls.**
+  If the recursion is refused and a call has a blank, the run goes on to read what the blanks are forced to be, and the function is compiled with these as text (`matches/` §11.2a), or so that a call may keep a place (§11.3).
+  What the text alone refuses is asked of the tree without bodies.
+  If that does not serve, the first refusal stands.
+  A known fault: what a tactic's call has found in that run may be taken for text, so the eliminator may be another than with the blank written.
 
-**`package.`**.
-`package` is a reserved word, and no name: it comes before every frame above. The next name is read among the libraries and `Prim` alone, whatever the file binds: `package.prog.Mem.P` under a variable, an alias or a data type `prog`.
-The loader fetches the module for such a path as for any whole path.
-Behind the word stand a module's whole path and then a name of it, so at least two names: `package.x` is refused.
-Escaped, `«package»` is a name like any other (for some hours nothing could be so named), and behind a dot the word needs no escape, as no reserved word does: `a.package.b`, `r.package`. The scope checker asks the lexer what a dotted name begins with, once, where the name enters (by `token::segments`), and hands the walk the names and whether the keyword stood before them (`means::Dotted`). AnTT writes a first segment so spelled escaped: `«package».c` (`names::written`). So a module, an alias or a library may be so named: `use «package».M`, `use M as «package»`. Right behind `use package.` or `from package.` the bare word cannot follow, since what is left of the path would itself read as one behind the keyword: the lexer says to write the escape.
-At the head of a `use` line's path the word says the same: the path's first name is read among the libraries and `Prim` alone, so `from package.Top use T` is refused for a module `Top` at the top of the file's own library, which is `package.c.Top`. The lexer leaves the word out of the path's token, the loader asks the text whether it stood there, and `antt fmt` keeps it. In a `from` line's list it is refused.
-In a term that a front end hands over `package.` is read too, and leads only where a whole path leads there: into the modules that the term's leaves name.
+The rules on patterns that a definition heads are numbered RP.
 
-**What is printed.**
-Where AnTT writes an item by its whole name and a nearer name is spelled like the name's first segment, it writes `package.` in front (`Copier::reference`, `show::Ref::rooted`): `package.prog.Mem.P prog` under a variable `prog`. The variable is shown as it is written.
-The nearer names that it knows: the variables and labels at that place; for the whole declaration, its own name and its constructors', its `where`-bound functions, the fields that `open` lines above it bring, and every variable that its group binds anywhere; for the whole file, the module's own items, what the header brings and the prelude's names; and the names that the module's declarations have declared so far, admitted or not (one that is refused or skipped, or that has a hole, is bound for the reader like any other, and the kernel has no item of its name; but under `--allow-holes` a definition with holes in its body alone is admitted by its signature).
-Each of these takes away too much rather than too little: `package.` is then written where the plain path would have been read, which is longer and reads back.
-A clause that AnTT proposes for a missing case asks the same question.
-A variable that the proposed line takes from a constructor's field name, and that is spelled like the first name of a path in the line, is written `_`.
-So is one that a pattern could read as a constructor, and one that is spelled like a level parameter of the declaration.
-So is one that is spelled like a part of the name of an operator that the header brings, that a declaration at or above the group declares, or that the group binds.
-A constructor of the module's own whose bare name something of the declaration's own is spelled like is written behind its data type, `D.c`.
-A constructor of the prelude's that something nearer is spelled like is written behind `Prim`.
-A module below `Prim`, such as `Prim.Native.Nat`, is not the prelude: its constructors are written like any module's.
-When they print a signature, `antt type` and a hover take account of the names of the whole file, and not of any one declaration.
+- RP.1 **A pattern headed by a definition** marked `pattern` is written out as what its call at variables computes to, under the group's line: constructors and tuples over each explicit argument; a repeat is `_` ✗ `definition-is-no-pattern`.
+- RP.2 Where the clause takes a case, what the pattern matched must BE the call: arguments read off the value, other places blanks (none for a dimension or a face), all solved.
+  A recursive call waits for what it gives such a name beside the places of its pattern, and that text goes to the kernel.
+- RP.3 The mark stands on an `abbrev` outside `mutual` that passes RP.1, and matching forces each repeat.
+- RP.4 A body meets its goal with the calls of the group's such names put for the constructors that they spell, so that goals and solutions show them; the two goals convert.
+  A name is put only where the match of RP.2 leaves nothing waiting, and if its result type names each parameter of its blocks.
 
-**The file's own path**.
-A path from the roots that spells the whole name of the file's own module, bare or behind `package.`, goes on among what the module has declared so far, whatever nearer name is spelled like it: `lib.Own.B` under a variable `B`. So does a path that comes to the file's own module by another road: behind a qualifier for a module above it (`Q.Own.B` after `use lib as Q`), or through a row. It means the item as other modules see it, since a whole path starts at the roots wherever it is written. The rule for blocks, which sharpens rule 7 of the ten rules for names: "Reached by a bare name from inside a `mod _ (Γ)` block, an item is meant at the block's own Γ; by a whole path, or from elsewhere, it takes Γ as arguments." Where the place stands in none of the item's blocks, the path and the bare name make one syntax tree. A member that is itself a definition, `lib.Own.R.f` or `lib.Own.N.no_confusion`, is meant so too; a point constructor takes nothing of the blocks. A private item is named so too. An item further down is refused, as its bare name is; the item that is being declared is refused too, though its bare name is read there, as a recursive call. It is read in a term, in a pattern, after `unfolding` and `unfold`, and in the value of an `open` line; not in a term that a front end hands over.
+### 4.11 Implicit arguments and level arguments
 
-**A `mod` child, and the first name of a `use` path**.
-A child of the module is in the module's scope, with what the header brings: in the text of `c.pa`, which says `mod kid`, `kid.k` is `c.pa.kid.k`, with or without a `use` line. So for children that are given and not declared by a line. Only in a file's own text: a term that a host hands over sees no child of the module that it is filled into.
-A `use` path's first name is read in the same scope, less what a header cannot know: among the children, then among the names that the OTHER leaves of the header bring, then among the libraries. The loader does that, off the header alone (`Tree::find_all`), and goes by the leaf, not by the spelling: in `use c.low as c` the first name is the library's, and in `from c use two` beside it, above or below, it is that alias.
-What the first name stands for is a path from a library's name on (`tree::Nearer`): the child's whole name, or the path of the leaf that brings the name, read in the same way. The loader and the scope checker put that path in the name's place and read on as for any whole path. So a path goes on through a module that another module passes on, and into a type's members, as a whole path does. But a name that a leaf gave a module means that module, and no member of an item comes before it (`ImportWords::settled`).
-Where an item and a module share the name the item's members come first, as in a term.
-Refused: leaves that go through one another in a circle; a leaf marked `syntax` whose first name is also a child's or another leaf's, since the lexer finds the plug-in by that name as it is written; a declaration of the file spelled like the first name of a leaf that was read among the libraries and is not written behind `package.`, and a name so spelled that a glob brings, which the header does not show (a glob brings no first name for another leaf either); a module at the top of the file's own library, from below the root (`WhyNot::AtTheTop`, as data). Each refusal says what to write.
-A line that is handed over as data (`UseLine::path`, `BuiltUse::path`) begins at the libraries. Where AnTT prints such a line as text it writes `package.` before it if a child, another line's name or a declaration of the module is spelled like its first name (`Printing::header`).
-A `use` line that AnTT PROPOSES for a text names the module from a library's name on, behind `package.` exactly where the text's own scope covers that first name: its children, what its leaves bring, what it declares (`message::OwnScope`, made of the header as the loader reads it and of `Cst::declares`). Whoever advises a line leaves that open. It is settled in one place, when the file has been read: for the lines in the scope checker's and the elaborator's refusals and the path that `WhyNot::AtTheTop` says to write (`Message::spell_the_imports`), and for the lines of the unfolding help (`WithUseLines::in_the_scope`). `antt info` asks the same of the line that it proposes.
+- R4.11.1 Implicitness belongs to NAMES; the kernel sees plain Πs.
+  A skeleton goes with a definition, axiom, constructor, type former, `where` function, `r.f`, and an earlier field in a later field's type.
+  A variable has none.
+- R4.11.2 An implicit place takes a next `{x = e}` of its name and brackets; else it is omitted: found by the match (R4.5.11), or `record {}` at a record type with no field as it stands, or a blank; `⦃x⦄` is looked up.
+  A label that fits none of the run of implicit places ✗ `no-implicit-argument-of-that-name`, `in-other-brackets`.
+  None is omitted at a binder sort.
+- R4.11.3 At the end of the arguments the implicit places up to the next explicit one are filled, in check and synth alike; not in a `tcoe`'s line, nor where a tactic keeps them (R4.13.2).
+- R4.11.4 `{h ≥ L}`: inside, `h` means `L ⊔ h`; a use passes `L ⊔ a`.
+- R4.11.5 A blank or level that nothing forces is an obligation at its place (status `unsolved`), no refusal.
+- R4.11.6 **Implicit λ-insertion**, where a body meets its own signature or a value its field: at an implicit place `λ {x}` or `{x = y}` binds it, else a λ is inserted, out of the text's reach (an instance is still a candidate).
+  A clause's `λ {x}` is for the first place of that name past its own left side, and is refused if another clause has that place on its left.
+  The places ahead go on into a `let`'s body, `unfold`, cases with no motive, faces, cap and tubes, sections; not into arguments.
+- R4.11.7 **Determinedness** walks the VALUE of each later explicit binder's type (*by arguments*) and of the result (*by result*), unfolding calls as far as the answer needs.
+  An implicit counts where it stands bare, or under projections and applications to distinct variables that the type binds.
+  The walk enters formers, constructors, λ, `in`, faces on the type's own dimensions, and the arguments of a head that the type binds, or that a use gives unless a match takes it apart (but a match on an empty type).
+  It does not enter another implicit's arguments, an axiom or a name that does not unfold here, Kan and V forms, a given variable applied as a path, or an instance's type.
+- R4.11.8 A record counts leaf by leaf, and a type with one element needs nothing. An argument of a stuck term counts also where that term's type has one element at most; a use may then have to write it.
+  For what is left, an implicit that earlier explicit binders determine whole counts as a given head, and the type of each implicit met whole is walked too (not behind an instance).
+  Behind `[φ]`: in every branch.
+- R4.11.9 An undetermined implicit is accepted, and written where a use does not decide it.
+  Refused (`ImplicitNotDetermined`): one at `𝕀`, `𝔽`, `[φ]`, a recursive field, one with no name.
+  Levels are not examined.
+  A determined one is found at a use whose argument at the telling place states a rigid type (by result: whose expected type is rigid).
+- R4.11.10 The row also tells which of the next 64 places determine an implicit exactly, within a share of steps: prints leave such arguments out.
+  No verdict rests on it.
 
-**Not built yet:** `use` leaves, the loader and the printers on the same walk.
+### 4.11a The look-up of an instance argument
+
+An omitted `⦃x⦄` is the one fit in scope: no priorities, no backtracking.
+
+- K1 **Candidates**: variables bound in `⦃ ⦄` (named or not, hidden or not) and by `let instance`; definitions, axioms and members of `mutual` blocks that are marked `instance` and stand above, or that a `use` line brings by a bare name (which counts as a use of it), or through a set, `instances S = (x, y, T)`, which lists such names and sets (under parameters, none to which a line gives arguments) and stands in no tactic's list; those of `where` blocks around; one of a block with an explicit parameter only inside it.
+  A block's parameters go by what stands above the block; a host may list more for a term that is read for it.
+  A marked type's result determines each argument but premises and the blocks' explicit parameters (R4.11.7, where a name that does not unfold shows its arguments), and its end is not stuck on one of its own arguments, which would fit any type ✗ `instance-ends-in-an-argument`.
+- K2 **When**: once the goal and each candidate variable (type, and a `let`'s value) hold nothing open, a candidate's holes apart; until then it waits.
+  A comparison may solve it whole, but the look-up is made all the same, and must agree; `⦃x = _⦄` is a plain blank.
+  Open at the text's end it is refused, unless it hangs on a hole.
+- K3 **How**: a goal with one element gets it.
+  Function types over terms, and subtypes, are entered; a goal or candidate that binds a dimension, cofibration or proof is undecided, and so is a function type beside a candidate whose end is stuck on one of its arguments.
+  Each candidate is applied as far as its type is a function type, out of subtypes, and its end meets the goal in a trial; its places in `⦃ ⦄` are *premises* (a variable has none).
+  A premise or another argument at a type with one element gets it.
+- K4 A candidate is *apart* if goal and end show different heads of TYPES, at the root or at a parameter, field or family (not constructors or stuck terms, and nothing inside a function type or under a stuck head), or differ whatever the premises are, or a premise that the goal does not name has no fit, or it misses a face of an entered subtype.
+  It *fits* if all arguments are found and nothing in its trial still waits.
+  Else it is *undecided*; so is a variable of type `A → C` at the goal `A → C`.
+- K5 A premise is looked up once its type is closed; what the goal names for it must be the fit, unless its type has at most one element.
+  But else one whose variable stands in the end under record, data and function types alone is an argument like any other.
+  One that is the goal, with its binders or behind them, gets the first fit of the other candidates, and with none has no fit; in a subtype it is undecided.
+  A type *speaks of* the arguments of the name or variable at its end, but those in `⦃ ⦄` if it has others; beneath plain paths, or `Dec` of one, of the type and the ends that no look-up has bound; else of itself.
+  A premise *leads to* those of each marked name whose end shows no other head, and other names with premises are apart for it; a *ring* is a set that lead to one another; a *level* one speaks of just what its instance's end does.
+  It goes *down* from its goal if each term is found as one of the goal's, none twice, or as a proper part of one that is not kept, and one is not kept.
+  Parts are those of head forms, with no η at records, and `f` of a function type has `f x` for a part, at a look-up's variable `x`, unless it is stuck on one. Such variables, and binders above a part, stand for one another; one that the premise binds wants a term dropped that is more than such a variable.
+  Of two such terms with one shut name, declared type, constructor or list of labels, that is found below the other whose arguments are each found as their own or below, one at least below.
+  It is *barred* if it is in a ring and does not go down, unless all are kept, it is level, and one of these holds: no chain of level ones leads back to it; it goes down in the `⦃ ⦄`; both are paths and it has fewer, `Dec` counting half a one.
+  Of its candidates' premises those in its ring are then undecided; if it is level, those in its ring of level ones that go down neither in their terms nor, if it kept them, in the `⦃ ⦄`.
+  So a look-up ends. Within a ring, what a premise's terms are found as is what it speaks of as a goal, so these are nodes of one goal's finite trees; let `M` be the multiset of their weights: the size of the tree beneath, then how many arguments its heads still take.
+  A chain of look-ups is a path among finitely many premises, so an endless one stays in one ring, where each step lowers `M`, or keeps it and is level.
+  A row of level steps passes each of their rings once, and in one it lowers the multiset in the `⦃ ⦄`, or else the paths, or is barred.
+- K6 If none is undecided and all fits convert, the first is taken: variables innermost first, then other files' that lines bring, in the header or below it, by whole names, then the file's own, then those that lines bring out of its blocks, as the lines have them. One instance at the terms of several lines goes by the header's lines that give none themselves, then by the outer line, then the upper.
+  Else ✗ `instance-is-not-filled`; skipped if nothing fits and a candidate was not admitted, and whatever fits if a set was not.
+  A private instance (a host's under a generated name is one) is refused where other modules read the text, if it is in scope, stands anywhere in the fit, and does not unfold everywhere, or names something private that has no body there (a type, a constructor, a shut definition); the terms of a `use` line count as read there, and take any plain `abbrev`, as a look-up that a tactic asks for does.
+- K7 In an entry of a tactic's list, one whose type is open is the entry's blank (R4.13.3): what the tactic's match gives stands, and what it leaves is looked up.
+  One beneath a binder of the entry is looked up where it stands, once its type is closed, and must agree (K2).
+  Any other is filled or refused as in any term.
+- K8 A candidate that is out of reach as the subject of an `elim` (R4.10.5) is tried as any other, last; if it fits, another fit has to convert with it, and that is taken. It does not count for a look-up that a tactic asks for.
+
+So a text that is substituted into, unfolds more or is spelled otherwise keeps its fills or is refused, while the candidates stay in scope.
+A known fault is left: where a premise whose type has at most one element has no fit, its candidate may fit a goal that names the premise and be apart for one that does not.
+
+### 4.12 `where`, blocks, `open`, `mutual`
+
+- R4.12.1 A **`where`** block is read at each leaf of its clause (once for each case of a catch-all and each branch of a written `[φ ∨ ψ]`), before the right side, members in order, under the written patterns' binders.
+  The function and its siblings are out of scope; hypotheses are out of reach.
+- R4.12.2 `g : S` is a text, with the first two stages of a horizon alone (s5 G6), closed where it stands ✗ `type-of-a-where-function-mentions-something-open`; then determinedness, and the body as in R4.9.3.
+  `g` takes the function's levels.
+- R4.12.3 The body is closed by the block's own text ✗ `not-determined-by-the-where-block`; only a level from outside is waited for.
+- R4.12.4 **Closing over a context**: Ξ is the bound entries that the body names as written, and its solutions and type when all but calls is computed, closed under their types, in order, with a proof binder for each symbol and face that is assumed; `let`s come after all λs.
+  `f.@where.g : Π Ξ. S = λ Ξ. b` is admitted at once, used or not, so nothing computes with it unchecked (with a hole it is not lifted, and G1 guards it); a repeat is `.@again-k`.
+  A use is the item at the clause's variables, then `g`'s skeleton.
+- R4.12.5 So it is in a `mutual` block too.
+- R4.12.6 **`open t use …`**: `t ⇒` a record type with each field, visible here.
+  If `t` is a name or its projections, nothing is admitted, and it may omit no `⦃x⦄`, since each use reads it again.
+  Else it is the item `a.@generated` (in a `where` block a helper), closed.
+- R4.12.7 Each use of an opened name is the projection (R4.5.5).
+- R4.12.8 **`mod _ {ℓ̄} (Γ) where`**: Γ is a declared telescope of named terms, dimensions and cofibrations, which leads each declaration: `Π Γ. S`, `λ Γ. b`.
+  What Γ leaves open, each signature decides for itself; a term that waits in a parameter's type has its last word at that type's end.
+- R4.12.9 **A reference from inside the block to a sibling** passes the levels and parameters of the blocks that both share; by its module's whole path it has the full type.
+  So it is with a constructor in a term: its bare name always has the parameters of the blocks that it shares, whatever type is expected; its whole path has none, nor has one that a front end builds (or a plug-in in its text), or that a lent path names.
+  A list literal, a `do` block and a host's text are read as their written forms, and a set's member as its bare name, however the set writes it; so is a constructor that a plug-in's syntax puts into a file.
+  Where others read the term, a call with a last term (`rw`, `simp`, `grw`) whose list names a constructor of the blocks around gets a note, since where it rewrites may turn on their parameters.
+  A `use` line passes those of a `mod … where` line (s3 §3.1).
+- R4.12.10 Γ, and a `where` block's outer variables, are fixed for matches.
+- R4.12.11 **The twin.**
+  An `abbrev` with no guard, outside `mutual`, with no made item or hole, whose body is a shorthand (256 nodes at most; no eliminator, `let`, cube or line; if `pub`, nothing private without a body) and leaves part of Γ unused is `h = λ Γ. h.@abbrev ξ̄`, the twin taking the used part.
+  What was inferred is computed for that: in the signature if the marks allow a twin (a closed part within a bound), in the body if its text does too.
+  A use from inside all its blocks is the twin, so lemmas do not carry what `h` ignores; the two convert.
+- R4.12.12 **`mutual` functions** are one task with one symbol: Γ once, all signatures (none names a member), then the bodies by `matches/` §11.9.
+  A hole or an open blank in a signature withholds all bodies; a refusal rejects all members.
+  A block that mixes data and functions is refused, by what its members name.
+- R4.12.13 `use`, `from`, `mod` and `pub` are s3's and `docs/packaging.md`'s.
+  The elaborator tests privacy itself where a type finds the thing, at a record's fields (conversion ignores it) and at instances, and on the finished terms of a `pub` declaration (R4.14.0).
+
+### 4.13 Tactics and elaboration forms
+
+A **tactic** is an item of a module that stands for Rust code; its name is resolved as any name is.
+`Prim` exports `rw`, `rw⁻¹`, `simp`, `search`, `grw`, `cc`, `omega`, `grind`, `grind_qf`, `hlevel`, `assumption`, `reify`, `first_of` and `cap`, and on the same terms the forms `V`, `vin`, `vproj`, `in_s` and `out_s` (which refuse), and the connectives of `Prim.Cof`; a plug-in may export others.
+A call gives an ordinary term, which the kernel checks.
+It depends on its goal, its context and what it lists, takes no names from a type's binders, and keeps no state.
+The departures: a tactic may answer two goals that convert differently, since it goes by how terms are written; a last word goes by what is known (R4.13.5); `search` and `grind` hold some means back where others read the term; hypotheses go by the text's names and order (R4.13.6); at a goal that is data the call chooses, mostly with a note.
+Code: `antt-refiner`'s `task/` (the call), `antt-tactics` (the tactics); `docs/primer-tactics.md` has the examples and fine print.
+
+**A call.**
+The name at the head of an application takes the items after it by one of its *shapes*, a row of places: a term, a *list* (one entry or a tuple; an entry may be marked `←`), or a word (`at`, `only`).
+The longest shape that the items fill is taken; options (a word and a numeral) follow.
+Shapes: `L at h`, `L t`, `L` for `rw` and `simp`; `L t`, `L` for `rw⁻¹` and `grw`; a list of calls for `first_of`; a term for `cap`; `L` or nothing for `reify`, and, with or without `only`, for the other seven.
+Options: `steps` for each of these that has a ceiling (R4.13.11); `depth`, `fits` and `parts` for `search`.
+An option's word is refused (`Scope`) if it is also a part of an operator in scope, or, behind a shape that synthesizes, a name there (one that a host lends too).
+Behind a bare call that has it too it is no option.
+A plug-in's tactic has `steps` if it lists `tactic::STEPS`, and is then handed the default in a second course (R4.13.11); another option of that name is its own.
+
+- R4.13.1 A call is checked, at the goal that check has entered; `rw L at h`, `simp L at h` and `cap u` synthesize.
+- R4.13.2 The elaborator reads ALL the text, once, where the call stands: `h`, then the entries, each synthesized; `t` is read after the answer.
+  The bare name of a definition (or of a constructor, for `simp`, `search`, `hlevel`, `assumption`, `grind` and `reify`) is handed over unread, with what its blocks pass here (so is a whole path, with nothing passed); any other name, a field's too, is a term.
+  But for `rw`, `rw⁻¹`, `cc`, `grw` and `omega`, an entry keeps the implicit places after its last written argument.
+- R4.13.3 An entry's *own* blanks are those that its reading made and that nothing outside names.
+  A tactic that matches (`rw`, `rw⁻¹`, `cc`) settles them.
+  To any other `l a _ h` is `λ x. l a x h`, and an entry with more open (a check, a hole, a blank under a binder) is refused; so is one that holds an `unfold … in` or a dropped annotation beside its blanks, or has met what is open outside.
+  They are gone when the task ends, but for one that the term still names.
+- R4.13.4 **What a call goes by.**
+  It is made when nothing is open in its goal, in its text beside own blanks, in the types and values of the variables that these name, and of each variable in reach (for `rw`, `rw⁻¹`, `simp`, `grw` and `reify`, not the value of a `let`).
+  The lists of a call that is not made end when nothing from outside is open in them.
+  Until then it waits, wherever it stands; a hole is never waited for.
+  When a call that has waited is made, what stands for it, or for a term around it, does not count as open.
+  So it gives what the text with the solutions written in gives, in whatever order they were found.
+- R4.13.5 Else it has ONE last word, at the end of its text: at an open goal it refuses.
+  **The door**, in a group with no hole: a call passes over nothing that is open (`RewriteUndetermined`, naming the blank), unless its tactic chooses nothing, or *passes over* and its goal (of `L at h`, the type of `h`) is no data.
+  These pass over: `rw`, `rw⁻¹`, `simp`, `cc`, `omega`, `hlevel`, and a plug-in's that says so.
+  For `rw`, `rw⁻¹` and `simp` data is plain data, with no statement in it; for the others also what holds such data, a sum or a variable's type in a field, or ends in a variable's type, a stuck one, or a path between types or between what holds types.
+  The type is read through 64 parts; what lies deeper counts as data.
+  For a tactic that takes no `only`, hypotheses that it does not name count only if it asks for them (always, if it is a plug-in's that sees all variables, but at a plain proposition: a path in a plain set, an empty type, a record of such or a function into such); it gets none while one is open, if it states a type, rewrites a path or what may hold data (in any part: data, a stuck type that is not sealed, a path between types, a type with indices, paths or recursion; not where the goal and each type that the group declares are propositions at sight, R4.13.8), or would look past the term of a call that waits; but a variable whose type has one element still serves `simp`.
+  No call passes over an entry whose type's end waits, also through a term of its own, for what is open outside, and `simp` at a goal over none that holds a blank from outside; at a goal that is no plain proposition, or an `h` whose type may hold data, over none that holds such a blank or level, nor do `hlevel` and `omega` at what may hold data.
+  Unless it proves a plain proposition, no call passes over the term of another that is barred at a closed goal of such data; hypotheses for which it has to ask do not count.
+  None gives a term while the type of an entry or of `h` names a term that waits outside the call; for the prelude's tactics equations do not count.
+  Inside an entry or a try a call passes over no blank or level of that text's own, and needs a closed goal, unless its last term may tell it.
+  Past the door it is made as things stand, with a note, and takes a blank or level from outside for a constant: a task never solves one, and its refusal names it; it gives no term if one of its comparisons has waited for one.
+  A `let` whose value waits is handed as a variable, and is rigid to the task.
+  If what a look-up finds, or a match settles, names a variable that was handed with no type, the call is made again with that type, unless one of its texts has been checked.
+  What the call's text or its result forces by comparison is solved as anywhere, and so is what its last term (or a plug-in's rest) forces at the type that the call leaves to it, though the call chose that type.
+  **Where others read the term** (a signature, `data`, `record`, block parameters, an `open` line, the body of an `abbrev` or `unfoldable` definition; not beside a hole) it waits for EVERY variable around, levels too, before its text is read, and has no last word (`RewriteUndetermined`), but that a blank at a type with one element gets it.
+  There `rw`, `rw⁻¹`, `simp` and `grw` carry the note `tactic-read-by-others` if their list names a constructor that takes parameters or levels of the blocks around, since these decide where the call rewrites.
+- R4.13.6 *In reach* are the variables that the author could write there, the last bound innermost, and instance variables; not `_`, a hidden name, or a hidden subject.
+  Under `only`: none.
+- R4.13.7 **A call's task** has goal, context and entries read back as one graph, a machine of its own, and the step limit to itself.
+  It works without the equation at an empty type (E5), by how such elements are written, and so are the blanks of its entries solved (s5 §5.3). One that shows only inside such an element and is not solved so stays open, and the call may then choose it as it does any argument that an entry leaves open.
+  `hlevel` and `assumption` have it if nothing is found without and that refusal would stand; the last check of a proof has it too. A look-up has it wherever it is made, so two instances that differ in such elements alone both fit. A plug-in's comparisons go without it too, and have it after a refusal of `assumption` or `hlevel` that it calls. Its checks of terms have it, unless it asks by spelling, as AnTT's tactics do, whoever calls them.
+  In an `unfold … in` a type or goal is handed computed where a variable goes from it so, within 2¹⁶ units of work.
+  The declaration pays for what each of its calls is handed.
+  While it runs it may ask the elaborator to look up an instance, to settle an entry's blanks, to read a name or (a plug-in's) a text, and to put a proof to the kernel.
+  The answer is a term, with `t` checked where the call stands against what is left (its last comparison is left to the kernel only if the term holds `t` once, at a place that the kernel checks against a stated type); entries that the term omits go to the kernel (§4.16).
+  A tactic type-checks what it builds wherever it could go another way.
+  It is made again if it lacks a variable's type (R4.13.5), each time with what it lacked.
+  To hand it over counts among the declaration's steps; past 64 hypotheses `rw`, `simp` and `grw` get first those that something names, and are made again with all if they look for more; so does a plug-in's tactic that does not see all, which has to ask before it looks.
+  Else a call is never made again for more means: what could lose a proof or use up the steps comes later inside the call.
+  Its **last tries** are those that are made only where nothing of its own follows a refusal: a wait for what is open, a second course (R4.13.11), another reading of its text (R4.10.13), or the task again beside a hole or after an `open` line. They don't go by the call or term that comes next.
+  None is made under `steps n` below the default, so a tactic that takes no `steps` (`hlevel`, `assumption`) always makes them.
+  If a call with a last term answers by one, in a row's list or before a term in reserve too, a misfit of that term stands.
+- R4.13.8 **`first_of (c₁, …, cₙ)`**: calls with lists alone, read and made in turn, each with its last tries; they share what they compute.
+  So the first gives what it gives alone, unless something is open around it, or the check of its term, which no call of a row leaves to the kernel, meets its ceiling.
+  The next is made if the tactic says no or meets its ceiling, and what the try had found is undone.
+  So too if a call inside an entry is refused: it is stood for, the entry is read on and checked, and only what needs that call's term is passed over, with a note; if anything else there is left undecided, its no stands, or that stays open.
+  If that call has looked in vain, short of its ceiling, in the value of a `let` whose written type is no plain data, or the list has lifted a form, all must have been read; and if what is read after it would decide something outside, its no stands.
+  What the lists of a call that is passed have lifted is undone if nothing else was open and they can go to the kernel whole; else the row ends there, unless something else was open and a call inside was refused before the first form.
+  The row stops at a hole, at the no of a call whose text has solved something from outside, or that was handed, saw or asked for something open (not a blank of its own list, which it has not found; beside a hole, only if the no names it), at a refusal of the elaborator's own, at a `vin` whose type a tactic lacks, at a limit of the run, and at a no with checked values if the later calls list names alone.
+  But **in a proof** it goes past the no of a call inside one of its entries, on five terms:
+  1. that call stands in no list of another call, value of such a `let` or case, and nothing was open to it but blanks of the passed call that its goal shows and no variable names;
+  2. the row's goal is closed and a proposition *at sight*, and so is each type that the group declares: plainly one (R4.13.5) with no match run, or a family over sets whose indices tell its constructors apart and each field that is no proposition, as `≤`;
+  3. the row stands in no text that is checked as a type or that others read, and in no form, try or list of another call;
+  4. what it drops holds no form or row, each entry is a function of its blanks, each call has run, a refused one has no last term, and one that serves by the hypotheses proves such a proposition, with nothing open to it (a plug-in's call that sees all variables is not passed, nor one in a list that is read on demand);
+  5. nothing there is unread, waits, stays open or was given up.
+
+  What stops a row stops the rows around it, but for checked values.
+  It waits for what is in reach before its lists are read.
+  The entries of calls that are not made are read too, in the same way, decide nothing outside, and go to the kernel; a call in them has no last tries and no second course, one that waits for its goal is not made (but in a case of an `elim` there), and one that meets its ceiling stops the row.
+  So does the ceiling of a call inside a call that is tried, if another entry has failed or, but for `rw`, a call in an earlier one is undecided; no such ceiling stops a row in a try or in another's lists, nor at a call that is written in a row inside.
+  Told is the refusal that says most, with a line for each other call that stopped at a bound of its own, unless the goal fails at checked values.
+- R4.13.9 A plug-in's tactic may take a term with another in reserve, at a goal that is closed: the first is undone if a tactic in it has looked in vain where a row would go on (past a ceiling only if a row inside has), and its text has no hole, has lifted no form and leaves nothing waiting; then the second is checked, and nothing more of the first is read.
+  If the first is a call with lists alone, or a row, the second is checked after all that a row goes past, and after checked values.
+  What it does not go past is gone past by nothing around.
+  A plug-in's tactic may also leave a term unread, as the branch that it does not take.
+  A hole in such a term, or in a second term that is never read, is spared only in a body, outside entries, types and recursive calls, and not if a row in the call's text has gone past a no in its lists or a call there that could not be made, which then stands; no other text with a hole is admitted.
+- R4.13.10 **Once.**
+  A call is made once for each place where its text is read: each branch of a face, each leaf.
+  Inside that one call a tactic may go over its goal again; where `simp` begins anew (below), the steps before are given back, so it may take two fifths more than its ceiling, at worst a whole ceiling more.
+  In a type, a call gives one term each time it is read, unless each reading went by a closed goal alone ✗ `call-in-a-type-gives-two-terms` (not held yet in a constructor's target and faces, nor of a choice at what is no plain data).
+  A no may be asked again for advice, and beside a hole with the `let`s that hold it hidden or shown.
+  The check of clauses takes the term that was made; one of 128 nodes or more becomes `f.@call-k`, but in a type.
+- R4.13.11 **A call's ceiling**: its work may nest 306,000 computations one inside the other (what a native operation's argument opens counts two thirds; in a call of `grind` or `grind_qf` a comparison inside another counts too), and take 10,000,000 steps unless the tactic always ends (`hlevel`, `assumption`); no `--step-limit` moves that, so it is a refusal (`TacticRefused`).
+  `steps n` sets it, up to 32,000,000, as which a larger number counts. For `grind` and `grind_qf` it is what one search may take, up to 12,800,000, and only raises the ceiling.
+  Below the default it ends the call sooner, with no last tries; `search`, `grind` and `grind_qf` also size their searches by it.
+  Above the default, a call that does not match first goes with its usual counts, under the usual ceiling. If that finds nothing, and no values at which the goal fails, it is made again, apart from its row, with its ceiling, its shares of steps and most counts raised in proportion; that answer stands. If it is refused in another way after it has left out a last try, it is made again as at the default; if that is refused too, the first refusal stands.
+- R4.13.12 **Named sets.**
+  `ruleset S = L` names a list of bare names of definitions or constructors, marked `←` or not, and of sets.
+  As an entry, `S` is its members in place, written out before anything is read (past 65,536 entries that is a limit, `rows`); notes on idle entries name no member.
+  A `pub` set has `pub` members.
+
+**The matcher** reads a pattern and a value side by side, solves nothing, and proposes what stands for a lemma's arguments and levels; conversion confirms each proposal, and a no passes on.
+Calls fit by head and arguments, at any stage of unfolding; a projected argument fits a variable, a sealed name, or a bundle that another part shows, but nothing of another declared record type.
+One in `⦃ ⦄` may be looked up, and the pattern read at what is found; not for a place whose type shows at sight, within 1,000 steps, that η makes its elements equal (there another place, or another value, may be taken), nor, by `simp`, for a call that has no explicit argument yet and is short of one in `⦃ ⦄`.
+*Late* fits (an eliminated or applied argument, η at records) and the second reading **under binders** come after what fits plainly, within counts of steps.
+Under binders an argument is found where it stands alone, is projected, or is applied to distinct bound variables (Miller's patterns); `search` alone guesses further, as a last try.
+As a last try (R4.13.7), where `simp` or `rw` would be refused, if no count has cut anything short (but where `simp` has to close a goal that is a statement at sight), an instance may come by *another road*: an argument that is projected inside a record value is looked up too, what is found may be stuck, and `simp` reads under binders with the arguments put in that it has found.
+
+**`rw L t`, `rw⁻¹ L t`, `rw L at h`.**
+An entry that ends in a path is an *equation* (`←`: the other way); one of no function type is also a *given*; a bare name that ends in no path has its calls *opened*, and a function is a *rule* for side conditions.
+One kind of function is no rule: a point constructor that is read as a term (as under a `let`), is given no explicit argument, and has no implicit field after an explicit one and none in `⦃ ⦄`.
+`simp`, `search`, `hlevel` and `grw` apply such a one all the same if it leaves something to find beyond what its blocks pass to its bare name.
+The equations are applied once each, in order.
+For `e : a ≡ b` at `A`, a constant line (`RewriteNeedsPath`), and a Kan goal `G`:
+1. arguments left off are blanks;
+2. those at a declared record type are filled from the givens;
+3. if `a` is still open (with no blank left, as a last try, in levels of `e`'s own, if it shows them all, the place tells each, and no entry without a hole leaves one open), the first *instance* in `G`, outermost and leftmost, settles it (beside a refusal or a hole, or at data, or at a hypothesis, that others may read, a note counts those that differ); then the givens again, then side conditions;
+4. the *occurrences* are the outermost positions of type `A` that convert with `a` (none: `RewriteNoOccurrence`);
+5. the motive `M = λ x. G[x / occurrences]` is type-checked; if it fails, it is tried with `let`s written out; then the occurrences that typing ties to `a` are left, with a note; if none is left, it is tried with calls around records opened, calls as written, records whole and `let`s written out, and then refused (`RewriteMotiveIllTyped`);
+6. `t ⇐ M b` ↝ `coe 1 0 (i. M (e i)) t`; on `h`, the other way.
+
+**Where it looks**: the computed form, that is the goal with what can fire fired, and each stuck call shown as the call, its arguments being positions.
+Positions are arguments, prefixes of spines, binders' domains and bodies, fields, faces, lines, caps and tubes; not dimensions or the types that a form carries.
+A call whose clause has fired is opened by that clause as it is written (s6 R6.8.8), so the recursive calls that it leaves are calls, and it is written back so.
+A first walk into the cases of stuck eliminators breaks off at 100,000 nodes written, a later one at 100,000 steps.
+What was opened on the way to a rewritten place stays open; all else stays as written.
+A part is passed by if it cannot hold the term: it does not name a variable that the term needs, or names other fields of it alone; where the places of a list's last equation are abstracted, the text of an argument shows that before it is computed (an entry that has served as a fact is no equation).
+
+**`simp L t`, `simp L at h`** rewrite by all equations, innermost first and in the order listed (in each pass one round of unmarked ones, then one of those marked `←`, then `↔`), until none applies.
+A lemma's arguments and levels are found anew at each instance; one with an argument at a declared record type is taken once for each given that fits.
+A round is one line of types, with `(e σ) i` at each instance, so rewriting goes under binders with no congruence; the kernel's rules check each line, and a place at which it fails is left alone.
+If all are, or a late stage was stopped and a line was refused and the call has to close a goal that holds no data as its last word, the calls are read as written.
+So too, on a hundredth of its steps more, if the rounds of such a call meet its ceiling after a line was refused.
+A call that has to close a path that holds no data, or a proposition at sight, outside signatures, types and bodies that others unfold, with nothing open around it, and not where `steps n` or the run's limit leaves less room by more than a tenth, at first looks nothing up past 100,000 steps for a place inside an argument in `⦃ ⦄` of a definition or record (a refused line that began before is walked again). Rounds that have left such a place out are a try, on two fifths of the call's steps and with no later stage: if what they leave is not closed within 100,000 steps, the call begins anew, its steps given back (they count among those of the first rounds), and leaves nothing out; nor do side conditions.
+An instance that changes nothing is no step; a permutation is applied only toward the smaller side.
+- **The later attempts** of a call that does not serve, in this order, each on its own steps: at what a clause has fired (1,000,000); at function parts (four times the first rounds' steps and 100,000); on the goal with what has computed written out (1,000,000); with an equation that ran on at one place alone (100,000); past a stage that was stopped (twice at most), and by other roads to an instance (each the first rounds' steps and 100,000). All lie under the call's ceiling. If the first rounds of a call that has to close its goal rewrote nothing, and what those at function parts leave is seen within 100,000 steps to be closed by none of these, the attempts from the written-out goal to the stopped stage, then the constant path, are made once more as after the first rounds (not under `steps n` below the default, nor with something open, nor if a second course follows, unless a line was refused).
+- **Side conditions.**
+  An argument on which nothing depends is filled by a given, the constant path, a hypothesis, or backward search over hypotheses and listed rules, 3 deep and 200 fits; a path also by rounds.
+  No unknown is shared between goals; the first proof found is taken.
+- **What goes on for ever** is refused early (`RewriteUndetermined`): a goal met again within eight rounds; the same term rewritten inside its own result three rounds running (eight, if one of them reads under binders); an equation that nests its own side applied to its result eight times.
+- **`↔` steps.**
+  An entry that ends in `(A → B) × (B → A)` rewrites at *type places*: the goal, codomains, domains and fields on which nothing depends, and under a listed congruence.
+  Such a round is a map; beside it a fact `P` is `P ↔ Unit`.
+- **What the refusal tells**: each equation that looked fitting, and why it was not applied.
+  **What a call of `simp` used** is shown on hover, as a list.
+
+**`rw L`, `rw⁻¹ L`, `simp L`** close what is left by the constant path (`NoProofFound`).
+As a last try, if nothing is open, on 100,000 steps, `simp L` does so though it has rewritten nothing (with a note), and takes the element of a type that has just one by η (`Unit`, records of such with no hidden field, functions into such).
+Unless the goal is a proposition at sight, it does neither once a count has cut something short, or a look-up was refused or not decided (that nothing fits is no refusal); nor does it take the constant path for nothing in a universe or in a data type with path constructors, none of which has a recursive field (as a truncation's has).
+
+**`search L`** proves the goal by backward chaining: a given, the constant path, a hypothesis; then hypotheses that are functions and listed rules, fewer premises first; a function type is entered.
+Shallowest proofs first, 5 deep and 1,000 fits by default.
+Each later pass is made only if those before found nothing, most on 1,000,000 steps:
+**unknowns** (an argument on which something depends is settled by what closes a premise); **arithmetic** (`omega`, if the list holds `arith`); **a record's fields** as hypotheses, never as rules; **under a binder**; **a goal that is a record**; **forward** (64 facts); every premise; **a path between two applications of one constructor**; **rewriting** by the list's equations; **the closure** (a short course of `cc`); **an empty type**; **the parts of a goal**, each searched as the goal was.
+As a last try all is tried once more, on 1,000,000 steps, with premises in `⦃ ⦄` that are given or found out of the way: an argument behind them is read under a binder, and a lemma with one other premise runs forward.
+Then one search more, on half of that, with records built (not if the goal holds data, nor in a `let` or `where` if it may and is no proposition at sight; in a signature, a type or a body that others unfold only if it is a proposition at sight): under a binder a variable that is applied, and is no pattern, fits a stuck place by its last frames (`g (f x)`, `(f x).0`, `f x i`; no type that is read so is a proposition at sight), and an argument is read, or in `⦃ ⦄` looked up, behind any premise.
+Last, a search of that kind on the same terms, if a rule's `λ` was read at a call and the goal names a definition `f` short of the arguments that its type shows: at the goal with `λ x̄. f x̄` for each such one.
+All from *every premise* to the empty type is left out once a later pass has broken off.
+**`search` asks `grind`** if the list holds `arith`: before the parts, or right after the fields if the goal is plainly a proposition and no signature or `abbrev` reads the term.
+**What a set costs**: a rule is looked at only when a goal's heads may fit its end.
+The first proof is the choice, and a note shows it where others read the term or the goal is data.
+
+**`grw L t`, `grw L`**, **rewriting by a relation** whose sides are its last two arguments.
+An entry is a reflexivity `R a a`, a transitivity, a congruence (a premise relates parts), or a rule.
+Each rule in turn rewrites one side of the goal, which a transitivity splits, through congruences, in the direction that is sound; no side condition is searched for.
+
+**`cc L`** proves a path from ground equations (entries and hypotheses) by congruence closure; another Kan goal from two constructors made equal.
+It goes by the places of the folded terms; while the sides are apart, a term's unfoldings, its normal form and what it comes to after an equation count as one with it; then fields of records, and the laws of constructors (injective in plain fields, apart; none at a type with paths).
+All goes first on small shares of steps.
+Last of all, as a last try (R4.13.7), and not in a run that has turned to reading a recursion's blanks (R4.10.13), some calls of one function that hold forms of the cube are compared by conversion, since lines and tubes are read as they are written.
+It enters the goal's leading binders and no other, and finds instances only for an entry's own blanks.
+
+**`omega L`** proves `a ≤ b`, `a ≡ b` on native numbers, or `⊥`, by linear arithmetic.
+A call imports `Prim.Native.Nat.Arith`.
+It reads numerals, `+`, `*` by a number, and splits on `-`, `/`, `%`, `min`, `max`, `pred`; all else is an atom.
+**A goal's parts**: records, functions and sums of statements are taken apart.
+Later attempts, in order: a record's fields; **products** multiplied out; **sums** of up to 16 cases among the hypotheses, and division by an unknown; **lemmas at an atom**; **functions at hand**; all again **past the counts** (64 atoms, 128 facts, 24 splits); last each atom, exponents, lemmas at calls that have fired, and, as a last try, lemmas at the other writings of an atom, if one said only that it equals itself.
+An entry that turns a statement into another form, or back, is a rule.
+
+**`grind L`** (4,000,000 steps by default) combines congruence closure, linear arithmetic, case splits on sums, data and order, and instances of lemmas.
+`steps n` below the default lowers its counts in proportion. In a second course (R4.13.11) it makes each later search, whether a count was met or not.
+**A lemma's key** is the first outermost call in its conclusion that shows all its variables; failing that, calls of the premises too.
+It answers with a proof; "the goal does not follow", only with values that the task has checked; or what it tried.
+A search whose proof does not check is made once more, whatever follows the call, but not for `search`: it checks each congruence through code. One whose proof names something open is made once more without the hypotheses that hold such.
+Means that the search has left out are first tried in the case that stayed open, each on a share of steps; one that closes it stays on.
+While the text is to be read again for a recursion's blanks (R4.10.13), a call whose goal is not plainly a proposition has no late means.
+**The last courses.**
+After a no there are up to six, all last tries (R4.13.7), each one search on an eighth of the steps.
+All but the third and the fifth are made only if the goal asks for no value.
+The first leaves functions long.
+The second, which the `grind` of `search` has too, is made if no second course of the call is due (R4.13.11), nothing is open outside the call, and its text is not to be read again.
+It reads the cases of matches and long functions over one code if they differ only in parts which name none of their binders, so that these parts are congruent and a key fits them.
+The third is made if a try or an instance of a lemma has nested too deep: one that nests 30,000 computations deep is given up, and the search goes on.
+The fourth is made if a value was cut far down: it is the second again, on a thirty-second of the steps, and reads such values to 256 constructors.
+The fifth is made if no value was found for a field of the goal: it is the call as one of `grind_qf`, on a quarter of the steps, and passes over the lemmas with variables.
+The sixth, which goes before the others, is made if a comparison or a key has met an element of an empty type: it takes all proofs of a type that ends in such a type for one term.
+The third and the fifth are made only if nothing at all follows the refusal: also no second ask beside a hole, no hole whose `let` a type names, no reading of the whole text after that up to an `open` line, and no code of a plug-in, unless it goes by the hypotheses and has said so.
+In a type, or where other declarations may read the term, these two are made at a plain proposition alone.
+Each match of a part of a key is counted, and once more for each 64 arguments of the lemma.
+`grind` does no induction.
+**`grind_qf L`** is its ground part (Nelson–Oppen): on first-order, simply typed statements it finds a proof if the goal follows constructively with stuck calls as unknowns, short of its steps; it takes no lemma with a variable, but for one whose variables the look-up fills.
+A hypothesis with a variable serves whole, at the variables that the goal binds, and at that at which two functions are compared.
+Where the goal asks for no value and no one reads the term, it learns from the cases that it closes, as `grind` does.
+
+**`hlevel L`** proves `IsProp T`, `IsSet T`, `Discrete T` and their like by rules whose premises speak of less than their goal, or of just the same, so it ends with no count; last, by the derived `set_by_fields` and `discrete_by_fields`.
+**`assumption L`** takes the constant path or a term at hand (entries, hypotheses, their fields), entering functions and independent records.
+**`reify L`** fills the data fields `e` of a record goal from its paths `run … e ≡ t`, by reading `t` as the evaluator's clauses build it; `L` names the constructors for atoms.
+
+### 4.14 Controlled unfolding: `unfolding`, `abbrev`, `unfoldable`
+
+This is the elaboration of Gratzer, Sterling, Angiuli, Coquand and Birkedal, *Controlling unfolding in type theory* (§2, §3.2, §4.3); the kernel's part is `docs/kernel/sealed.md`.
+A definition equals its body only where it is unfolded, unless it is an `abbrev`.
+
+```
+double-one : double (suc zero) ≡ suc (suc zero)      -- read with nothing unfolded
+unfolding double                                     -- a line of its own, under the signature
+double-one = refl                                    -- read with `double` unfolded
+```
+
+- R4.14.0 **What is written.**
+  The marks stand before a signature, in the order `instance` or `pattern`, `unfoldable`, `abbrev` or `axiom`, `pub`.
+  In a `mutual` block of functions `unfoldable` and `abbrev` stand on the block, the others on a member; in a `where` block, which unfolds what its function does, `instance` alone.
+  A block unfolds as a whole; a line first in a `mod _` block is on each definition inside but an `abbrev`.
+  What other modules can see (a `pub` signature, the body of a `pub` `abbrev` or `unfoldable` definition) names a private definition only if it unfolds there.
+  That is held of the text and, for values, of the finished term, so also of what a tactic, a look-up or a solved blank has put there (s3 §3.1).
+- R4.14.1 **The guard** of `x`: its own symbol if it is abstract; the guards of its line if it is an `abbrev`.
+  A symbol entails its line's guards, so unfolding is transitive.
+- R4.14.2 **A mention** of `x` unfolds where the symbols assumed entail its guard.
+  Elsewhere it is rigid: **two stuck mentions** are equal by their arguments, tactics match it by name, and it determines no implicit.
+- R4.14.3 **What a name on the line must be**: a definition above, declared in this module or one above it, or `unfoldable` and passed on so by each `pub from` line ✗ `unfolding-of-what-does-not-unfold-here`.
+  An axiom or plain `abbrev` is idle, with a note.
+  The guards, less those that another entails, sorted by name, are `ψ′`.
+- R4.14.4 **The body is read under the guards** `ψ′`, assumed before Γ; every lifted item and question binds their proofs first.
+  The signature is read with nothing unfolded, and by its own text and marks alone: what the body holds does not move what it states, but for the levels of R4.9.2.
+- R4.14.5 **What goes to the kernel**, if the guard is not empty:
+  ```
+  symbol @{x} ≤ ψ′                            -- if x is abstract; a block's: @{even,odd}
+  x.@unfolding : [ψ′] → S = λ[ψ′]. M          -- ψ′ empty: x.@unfolding : S = M
+  sealed x : S [ψ ↦ x.@unfolding *]           -- ψ: the symbol, else ψ′
+  ```
+  The statement of `x` is `S` alone.
+- R4.14.6 **What a refusal asked for.**
+  A refusal names the sealed definitions on which a wanted head form, or the normal forms of two compared sides, are stuck (`related`, kind `does-not-unfold`); so does a tactic that searched in vain.
+  A call that looked, or stopped at a bound or a limit, and asks for none guesses: the first four that a line would open, of its goal's head form, its words, its list's terms (not what they apply), the types around and what `grind` has read; no lemma among them.
+  No run tries a guess: `related` and a line of the refusal tell those that the file can write.
+  If the signature stood, of a function with no probe and outside `mutual`, and the module may unfold some of them, by their names or by a bundle that the header brings by name, the session runs the same function with a longer line, through the kernel and withdrawn: 16 runs at most; none is begun once they have taken a fifth of a task's steps, and no task of a run takes more than is left of that.
+  Past 800,000 steps, if the tactic's call that refused has refused again, three more are made at most, with 60,000 steps a task; one that ends at that limit or at a tactic's no is not told, and what it asks for is tried; at another call's no it is first made again in full, if the share has room.
+  A note and `unfolding_help` (s7 §7.1) say what came of it: `admitted` or `holes-left` with the line as the file can write it, `still-refused`, `may-not-unfold`, `not-known`.
+  The verdict, the kernel, the cache and the step counts are those of the text as written.
+- R4.14.7 **What is shown** is the name, folded, and a goal lists what is unfolded as a line.
+  `antt nf` reads under every symbol that the definition reaches, but opens no native operation, and no proof without `--proofs`.
+- R4.14.8 **The cache.**
+  Marks and line are in a declaration's key; who does not unfold `x` reads its interface alone, so an edit to its clauses reaches only those who do.
+- R4.14.9 **A bundle**, `unfolding K = (f, g)`, sends `symbol K ≤ ψ′` alone, and that symbol is its guard.
+  On lines, in forms and for what other modules see it counts as an `unfoldable` definition with that line and no body; as a term ✗ `bundle-as-a-term`.
+
+### 4.15 `unfold ḡ in e`
+
+It is `e` read with `ḡ` unfolded, and equals `e` only where they unfold (the paper's §2.5; cooltt's shape).
+
+- R4.15.1 Checked only, and met before a subtype or `[φ]` is entered, but for a `[φ]` with implicit places of the signature ahead; as a type, `e` is Kan and the form an element of its universe.
+  `ψ` is the guards of `ḡ` (R4.14.3) that do not hold yet; if none, the form is `e`.
+- R4.15.2 `e ⇐ T` under `ψ` ↝ `M`.
+  **Blanks** from outside are not solved inside (s5 §5.3 (4)); levels are.
+  With `ψ₀` the symbols assumed and Δ the support:
+  ```
+  x.@unfold-k.@unfolding : [ψ₀ ψ] → Π Δ. T = λ[ψ₀ ψ]. λ Δ. M
+  sealed x.@unfold-k : ([ψ₀] → Π Δ. T) [ψ ↦ λ[ψ₀]. λ Δ. x.@unfold-k.@unfolding * Δ̄]
+  ```
+  The form is the constant at `*` and Δ; an `M` of one node stands in the face itself.
+  `k` numbers the forms of a signature or right side as they are written, when the first is lifted; later readings follow.
+  Δ is what `M` names as it is written, `where` functions written out, and what its solutions, `T`, and the types and values of those entries name when all but calls is computed.
+  A field that stands by having one element at most (s3 §3.1) also takes the variables around the value that the body is, if no pattern takes them apart.
+  The rest lies within what the text that is read, `T` and the terms that look-ups have found name, closed under types and values; a form with no hole that would take another variable is refused (`NotYetSupported`).
+  For that a call counts by its text and its term, computed where others read it or the form is at plain data (else, in a shut body, what it takes is its choice), a `where` function by its text, a name with a twin by what the twin keeps.
+  What a call takes of a `let` that its text does not name, the whole or a field, is put in computed, if the form then takes fewer variables (within 2¹⁶ units of work).
+- R4.15.3 **When it is lifted**: once `M`, `T` and Δ are closed (in a case of an `elim` outside calls the later cases wait behind it, so they do not decide what it waits for); until then a stand-in holds its place ✗w `unfold-in-mentions-something-open`, after the checks for which it may wait.
+  With a hole there nothing is lifted.
+- R4.15.4 A carried boundary `β ↦ b` cannot be compared with a stuck constant, so it is lifted at `T [β ↦ b]`, and the form is its `out`.
+  Nothing is carried to a form at a subtype or partial type, nor from the earlier faces of an extension type.
+- R4.15.5 A text that names share is read once (R4.3.1), so they have one constant.
+  Each branch of a face and each copy of a clause has its own, and those of earlier branches join its boundary where they meet.
+  Branches are lifted in the text's order, or refused; and under several branches a call that would wait is refused, in a term too.
+- R4.15.6 **Not yet**: the result of a recursive call inside the form; readings that meet at a subtype or partial type; a block's parameters; a `ruleset`.
+
+### 4.16 Text that is dropped
+
+Of a group that is admitted, all text that is read reaches the kernel, but a term that is undone for one in reserve (R4.13.9).
+Not read: text under a face that cannot hold (R4.1.9), the bare names of a tactic's list, the variables and literals behind a printed blank (R4.7.4), what a plug-in's tactic leaves, and what needs the term of a refused call in an entry that `first_of` goes past (R4.13.8).
+The term of an `open` line that admits nothing reaches it only where a field is used (R4.12.6).
+A known fault: before or inside an inner call that is refused, a term that waits for a type which nothing tells may be passed over too; it is in no term that is admitted.
+
+- R4.16.1 What is read and put in no term is a question of its own: an annotation in a declared type (is `(x : A) → let _ : A′ = x in A′` a type); a `where` function's type that names a `let` of its context; a later `mutual` data member's parameter types; entries that a tactic's term omits.
+  A recursive call's arguments reach it in the check of clauses; one in a tactic's text that the term does not use stays in it under a `let`, but inside an `unfold … in`.
+- R4.16.2 Each is closed over the entries that it needs, in their order, under the symbols and faces assumed, and over the levels that an entry leaves open; "`A` is a type" is `λ _. Type 0 : (_ : A) → Type 1`.
+- R4.16.3 They are asked once nothing is open and no hole has been met (a signature's before the body is read), before the declaration's own items; a no refuses at the text.
+  A group that would be admitted while a question is still owed, a clause is unchecked, or a written term was neither read nor passed over by a rule, is `Internal`.

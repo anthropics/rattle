@@ -1,12 +1,8 @@
--- expect: reject [IllSorted] bad
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A system of PRETYPES is a pretype: admitted where a pretype may stand, refused wherever a Kan type is required,
--- here as the line of a coe (docs/kernel/cubical.md: coe and hcom are at Kan types only; "a system of types": the
--- system's sort is its components'). The walk refuses it first: the body of a line is a place for
--- a term, so each component of the system is one too, and a subtype stands only at a place for a type or pretype
--- (docs/kernel/raw-terms.md, section 3).
--- Twin: pre in accept/cubical/SystemOfTypes.core.antt (the same system as a Π codomain).
+-- What 𝔽 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
+-- types"). Here a face of a system of types is `the 𝔽 ⊤`. It would evaluate to one, so nothing but that grammar refuses it.
 
-bad : (A : Type 0) (a : A) → Sub A [⊤ ↦ a]
-bad = λ A a. coe 0 1 (z. [⊤ ↦ Sub A [⊤ ↦ a]]) (in_s a)
+t : (A : Type 0) → [the 𝔽 ⊤ ↦ A] → A
+t = λ A x. x

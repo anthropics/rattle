@@ -1,11 +1,11 @@
-{
- "functions": [
-  "gd'",
-  "gd"
- ],
- "verdict": "admitted",
- "row": "21.2.22",
- "derivation": "At gd' the index is the bare b: e₀ = b, Σ = b; Field case 1, Binder b° ≔ m.",
- "term_by": "none",
- "remedy_of": "R.21.2.22-neutral-index-no-parameter"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, D2, d0, d1
+
+mod _ (k : ℕ → ℕ) where
+  abbrev pub gd' : (b : ℕ) → D2 b → ℕ
+  gd' b (d0 m) = zero
+  gd' b (d1 m t) = suc (gd' b t)
+  abbrev pub gd : (x : ℕ) → D2 (k x) → ℕ
+  gd x v = gd' (k x) v

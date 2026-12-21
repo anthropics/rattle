@@ -1,238 +1,254 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A child that runs a function by its contract, and that nobody waits for. What a caller picks is of any
--- level κ up to the logic's.
-mod Spawning {κ (𝓁 ≥ κ)} where
+-- Statics, and how a thread gets its ambient premise.
+mod Start {𝓁} where
 from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
 from RattleAssertions.Quantifiers use exists, truth
-from RattleAssertions.Shares use Share, half, whole
+from RattleAssertions.Shares use Share, whole
 from RattleContracts.Ambient {𝓁} use globals_on
 from RattleContracts.Contract {𝓁} use between_homes
 from RattleContracts.Thread {𝓁} use retired
-from RattleContracts.Threads.Finish {𝓁} use retired_thread_ends, thread_ends
-from RattleContracts.Threads.Joining {𝓁} use Spawns
-from RattleContracts.Threads.Start {𝓁} use all_statics, thread_begins, thread_begins_retired
-from RattleDenotation.Operations use Invocation, spawn
-from RattleLanguage.Value use Callee, Value
-from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Lifetime use ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use mean
+from RattleContracts.Threads.Keys {𝓁} use atom_of_twice, new_home, some_home, unused_home
+from RattleLanguage.Syntax use StaticId, Ty
+from RattleLanguage.Types use scalar
+from RattleLanguage.Value use Pointer, Value, unit
+from RattleOwnership.Formula {𝓁} use ◌⋆◌
+from RattleOwnership.Formula.Forms {𝓁} use flent_place
+from RattleOwnership.Meaning {𝓁} use defining, mean, own
+from RattleOwnership.Model use Model, number, pair
+from RattleOwnership.Name {𝓁} use Name, concrete_of, nothing
+from RattleOwnership.Needs use Home
+from RattleOwnership.Place {𝓁} use lent_points
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Shift {𝓁} use Alike
-from RattleOwnership.Stored.Setting {𝓁} use Declared
-from RattleOwnership.Tokens use entire
-from RattleSep.Operations.Ledger.Joining {𝓁} use enroll, farewell_at
-from RattleSep.Operations.Requests {𝓁} use StartsChild, spawn_rule, world_shift, child_starts
-from RattleSep.State.Roll {𝓁} use running_halve
-from RattleSpecs.Accounts use Thread, account_of, new_thread, with_account
-from RattleSpecs.Ambient {𝓁} use HasGlobals
-from RattleSpecs.Contract {𝓁} use Typed, mean_on, on_home, the_logic
-from RattleSpecs.Forms.Picking {κ, 𝓁} use Caller, Contract, row_of
-from RattleSpecs.Owing {κ, 𝓁} use Changing, changing_spec
+from RattleOwnership.Stage use Extent, ending_at, unbounded
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleSep.Obtaining use learn
+from RattleSep.Operations.Ledger.Joining {𝓁} use enroll_retired, farewell_at
+from RattleSep.Places.Laws {𝓁} use lent_typed
+from RattleSep.Places.Typing use place_non_null
+from RattleSep.Script {𝓁} use both_twice
+from RattleSpecs.Accounts use Thread, new_thread
+from RattleSpecs.Ambient {𝓁} use
+    HasGlobals, fcells_except, feach_local, flocals, fstatic, fstatics, static_entry
+from RattleSpecs.Contract {𝓁} use mean_on, on_home, the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, assoc', assuming, choosing₁, comm, first, itself, mono, second, ◌⨾◌
+    add_emp, alone, along, assoc, assoc', first, forget, itself, mono, same, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_all, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.TypesStoredWorld {𝓁} use whole_world
-from RattleSpecs.Steps {0, 𝓁} use on_thread
-from RattleTriples.Fold use Allows, Includes
-from RattleTriples.Memory {𝓁} use obligations, running
-from RattleTriples.Obligations use Futex, Obligation
-from RattleTriples.Rule {𝓁} use Claim, finishes
-from RattleTriples.State.Book use obligation
-from RattleTypes.Rules.Borrows {𝓁} use ghost
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, exact, finish, from, have, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Thread {𝓁} use fambient, flocals_last, fown_share, fstanding, fthread
+from RattleTriples.Memory {𝓁} use
+    ThreadLocal, enrolled, has_stake, obligations, running, static_at, thread_locals, thread_start,
+    vacant
+from RattleTriples.Obligations use Obligation
+from RattleTypes.Rules.Borrows {𝓁} use ghost, lend
 from RattleTypes.Rules.Loans {𝓁} use on_ledger
-from RattleTypes.World {𝓁} use on_invariants
+from RattleTypes.Rules.Ownership {𝓁} use pack, share, shared_twice, unpack
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub first_call : Callee → (c : Contract) → c.Ghost → Invocation
-  first_call f c g = Invocation.call f (c.arguments g) c.result
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ where
+  abbrev pub all_statics : Assertion
+  all_statics = mean (fstatics G.globals.statics)
 
-  mod _ (parent : Claim) {f : Callee} {c : Contract} (declared : Declared f (row_of c))
-      (g : c.Ghost) (typed : Typed c.parameters (c.arguments g)) (lasts : [] ⊑ c.during g)
-      (may : Includes parent.fold (c.fold g)) where
-    runs_on : (t : Thread)
-        → c.Suits g t
-        → ((v : Value) → on_thread t ⊢ finishes (record { thread = t.id; fold = parent.fold }) v)
-        → on_thread t ∗ mean (c.pre g) ⊢ child_starts parent (first_call f c g) t.id
-    unfolding alive
-    runs_on t suits ends =
-        let caller : Caller c = record {
-          picked = g;
-          token = record { lifetime = []; portions = λ _. entire };
-          thread = t;
-          lasts = lasts;
-          suits = suits;
-        } in
-        choosing₁ _ (row_of c, declared, caller, refl, typed, S.home)
-          (choosing _ may (
-            alone
-            ⨾ mono (add_emp ⨾ give refl ⨾ give refl) (
-                for_all
-                  λ v. assuming _ _ _ (second _ ⨾ for_each λ _. second _ ⨾ first _ ⨾ ends v))))
+  abbrev pub ambient_parts : ℕ → Home → Assertion
+  ambient_parts id home =
+      mean (fcells_except home []) ∗ all_statics ∗ mean (flocals G.globals id home)
 
-  -- The thread starts by owing o as well, and ends as t.
-  runs_owing : (parent : Claim) {f : Callee} (c : Changing)
-      → Declared f (changing_spec c)
-      → (g : c.contract.Ghost) (arguments : List Value) (o : Obligation) (t : Thread)
-      → let before = record t { owes = o ∷ t.owes } in
-        Typed c.contract.parameters arguments
-        → Includes parent.fold (c.contract.fold g)
-        → c.contract.arguments g ≡ arguments
-        → [] ⊑ c.contract.during g
-        → c.contract.Suits g before
-        → ((y : c.Outcome) (v : Value)
-            → mean (c.post g y v) ⊢ truth (c.after g y (account_of before) ≡ account_of t))
-        → ((v : Value) → on_thread t ⊢ finishes (record { thread = t.id; fold = parent.fold }) v)
-        → on_thread before ∗ mean (c.contract.pre g)
-          ⊢ child_starts parent (Invocation.call f arguments c.contract.result) t.id
-  unfolding alive
-  runs_owing _ c declared g _ o t typed may passed lasts suits pays ends =
-      let caller : Caller c.contract = record {
-        picked = g;
-        token = record { lifetime = []; portions = λ _. entire };
-        thread = record t { owes = o ∷ t.owes };
-        lasts = lasts;
-        suits = suits;
-      } in
-      choosing₁ _ (changing_spec c, declared, caller, refl, typed, S.home)
-        (choosing _ may (
-          alone
-          ⨾ mono (add_emp ⨾ give passed ⨾ give refl) (
-              for_all λ v. assuming _ _ _ (
-                second _
-                ⨾ for_each λ _.
-                  second _
-                  ⨾ for_each λ outcome.
-                    mono itself (second _ ⨾ pays outcome v)
-                    ⨾ comm _ _
-                    ⨾ for_each_beside _ _ λ paid.
-                      second _ ⨾ along (λ a. on_thread (with_account t a)) paid ⨾ ends v))))
+  statics_owned :
+      (list : List (StaticId × Name × Model)) → mean (fstatics list) ⊢ defining (fstatics list)
+  statics_owned [] = itself
+  statics_owned (s ∷ rest) = mono itself (statics_owned rest)
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  mod _ ⦃G : HasGlobals⦄ {parent : Claim} {f : Callee} {c : Contract}
-      (declared : Declared f (row_of c)) (g : c.Ghost) (typed : Typed c.parameters (c.arguments g))
-      (lasts : [] ⊑ c.during g) (may : Includes parent.fold (c.fold g)) (stack_size : ℕ)
-      (is_send : Alike S.mark (c.pre g))
-      ⦃allowed : Allows parent.fold (spawn (first_call f c g) stack_size)⦄ where
-    -- It is in debt from the start, so its contract has to suit a retired thread.
-    pub spawn_retired : (level : ℕ)
-        → ((id home name : ℕ)
-            → c.Suits g (retired (new_thread id home whole) (farewell_at level name)))
-        → Spawns parent (first_call f c g) stack_size (all_statics ∗ mean (c.pre g))
-    spawn_retired level suits = spawn_rule (first_call f c g) stack_size _ emp λ id is_child.
-        world_shift (on_invariants (
-          by do
-            begin [ "given", "new" ]
-            have [ "given" ] [ "statics", "pre" ] itself
-            update [ "statics", "new" ] [ "receipt", "thread" ] (thread_begins_retired id level)
-            y ← obtain "thread" itself
-            let o = farewell_at level y.1
-            have [ "pre" ] [ "pre" ] (between_homes (c.pre g) is_send S.home y.0)
-            have [ "thread", "pre" ] [ "child" ] (
-                runs_on ⦃S = on_home y.0⦄ parent declared g typed lasts may
-                  (retired (new_thread id y.0 whole) o) (suits id y.0 y.1)
-                  λ v.
-                    retired_thread_ends ⦃S = on_home y.0⦄ ⦃G = globals_on y.0 G⦄ id y.0 whole o
-                      parent.fold v is_child)
-            finish [ "receipt", "child" ] alone))
+  locals_owned : (home ν : ℕ) (list : List ThreadLocal)
+      → mean (feach_local G.globals ν list) ⊢ defining (feach_local G.globals ν list)
+  locals_owned home ν [] = itself
+  locals_owned home ν (l ∷ rest) = mono itself (locals_owned home ν rest)
 
-    -- Half of q is its deposit and half its own, and neither comes back.
-    pub spawn_unjoined : (q : Share)
-        → ((id home : ℕ) → c.Suits g (new_thread id home (half q)))
-        → Spawns parent (first_call f c g) stack_size (all_statics ∗ mean (c.pre g) ∗ running q)
-    spawn_unjoined q suits = spawn_rule (first_call f c g) stack_size _ emp λ id is_child.
-        world_shift (on_invariants (
-          by do
-            begin [ "given", "start", "stake" ]
-            have [ "given" ] [ "statics", "pre", "deposit", "own" ]
-                (mono itself (mono itself (running_halve q)))
-            update [ "stake", "deposit" ] [ "_", "receipt" ]
-                (ghost _ (on_ledger (enroll id (half q))))
-            update [ "statics", "start", "own" ] [ "thread" ] (thread_begins id (half q))
-            home ← obtain "thread" itself
-            have [ "pre" ] [ "pre" ] (between_homes (c.pre g) is_send S.home home)
-            have [ "thread", "pre" ] [ "child" ] (
-                runs_on ⦃S = on_home home⦄ parent declared g typed lasts may
-                  (new_thread id home (half q)) (suits id home)
-                  λ v.
-                    thread_ends ⦃S = on_home home⦄ ⦃G = globals_on home G⦄ id home (half q)
-                      parent.fold v is_child)
-            finish [ "receipt", "child" ] alone))
+  pub ambient_out : (id home : ℕ) → mean (fambient id home) ⊢ ambient_parts id home
+  unfolding fambient
+  ambient_out id home = unpack _ _ _ G.defines nothing λ _ _. itself
 
-  -- ---- A child that starts out owing a wake-up, and pays it. Its promise is named only at the spawn, so its
-  -- contract's ghost may depend on that name, and its arguments may not.
+  pub ambient_in : (id home : ℕ) → ambient_parts id home ⊢ mean (fambient id home)
+  unfolding fambient
+  ambient_in id home =
+      mono itself (
+        mono (statics_owned _)
+          (for_each λ z. choosing _ z (mono itself (mono itself (locals_owned home z.0 z.1)))))
+      ⨾ pack (pair (number id) (number home)) unit G.defines (scalar Ty.unit) nothing
 
-  abbrev pub settled_child : (level id home last : ℕ) → Thread
-  settled_child level id home last = retired (new_thread id home whole) (farewell_at level last)
+  -- ---- Statics
 
-  abbrev pub owing_too : Obligation → Thread → Thread
-  owing_too o t = record t { owes = o ∷ t.owes }
+  static_twice : (id : StaticId) (T : Name) (m : Model)
+      → mean (fstatic id T m) ⊢ mean (fstatic id T m) ∗ mean (fstatic id T m)
+  static_twice id T m = for_each λ p.
+      both_twice (for_each λ e. add_emp ⨾ mono (give e) (give e)) (shared_twice _ _ _ _)
+      ⨾ mono (choosing _ p itself) (choosing _ p itself)
 
-  pub record PaysUp (c : Changing) (g : c.contract.Ghost) (arguments : List Value) (o : Obligation)
-      (t : Thread) : Type (𝓁 + 1) where
-    pub passed : c.contract.arguments g ≡ arguments
-    pub lasts : [] ⊑ c.contract.during g
-    pub suits : c.contract.Suits g (owing_too o t)
-    pub pays : (y : c.Outcome) (v : Value)
-        → mean_on t.home (c.post g y v)
-          ⊢ truth (c.after g y (account_of (owing_too o t)) ≡ account_of t)
+  statics_twice : (list : List (StaticId × Name × Model))
+      → mean (fstatics list) ⊢ mean (fstatics list) ∗ mean (fstatics list)
+  statics_twice [] = add_emp
+  statics_twice (s ∷ rest) = both_twice (static_twice s.0 s.1 s.2) (statics_twice rest)
 
-  -- `makes` either makes a new promise or hands over one of the parent's. If the spawn fails, the parent keeps P.
-  pub spawn_owing :
-      ⦃G : HasGlobals⦄ {f : Callee} (parent : Claim) (c : Changing)
-      (declared : Declared f (changing_spec c))
-      (g : (name : ℕ) (others : List Obligation) → c.contract.Ghost) (arguments : List Value)
-      (futex : Futex) (level : ℕ) (P Q : Assertion)
-      → Typed c.contract.parameters arguments
-      → ((name : ℕ) (O : List Obligation) → Includes parent.fold (c.contract.fold (g name O)))
-      → ((name : ℕ) (O : List Obligation) → Alike S.mark (c.contract.pre (g name O)))
-      → ((name id home last : ℕ)
-          → PaysUp c
-              (g name [ farewell_at level last ])
-              arguments
-              (obligation name futex)
-              (settled_child level id home last))
-      → (makes : (id : ℕ) (O : List Obligation)
-          → Update whole_world (P ∗ obligations id O) (
-              exists λ name.
-                obligations id (obligation name futex ∷ O) ∗ mean (c.contract.pre (g name O)) ∗ Q))
-      → StartsChild parent (Invocation.call f arguments c.contract.result) (all_statics ∗ P) Q
-  unfolding alive
-  spawn_owing ⦃G⦄ {f} parent c declared g arguments futex level P Q typed may is_send pays_up makes
-        id is_child =
-      world_shift (
-        by do
-          begin [ "given", "new" ]
-          have [ "given" ] [ "statics", "p" ] itself
-          update [ "statics", "new" ] [ "receipt", "thread" ]
-              (on_invariants (thread_begins_retired id level))
-          y ← obtain "thread" itself
-          let t = settled_child level id y.0 y.1
-          have [ "thread" ] [ "ambient", "debts" ] itself
-          update [ "p", "debts" ] [ "made" ] (makes id t.owes)
-          name ← obtain "made" itself
-          have [ "made" ] [ "debts", "pre", "q" ] itself
-          have [ "ambient", "debts" ] [ "thread" ] itself
-          let it = pays_up name id y.0 y.1
-          have [ "pre" ] [ "pre" ]
-              (between_homes (c.contract.pre (g name t.owes)) (is_send name t.owes) S.home y.0)
-          finish [ "receipt", "thread", "pre", "q" ] (
-              mono itself (assoc' _ _ _)
-              ⨾ assoc' _ _ _
-              ⨾ mono
-                  (mono itself (
-                    runs_owing ⦃S = on_home y.0⦄ parent c declared (g name t.owes) arguments
-                      (obligation name futex) t typed (may name t.owes) it.passed it.lasts it.suits
-                      it.pays
-                      λ v.
-                        retired_thread_ends ⦃S = on_home y.0⦄ ⦃G = globals_on y.0 G⦄ id y.0 whole
-                          (farewell_at level y.1) parent.fold v is_child))
-                  itself))
+  -- What a parent hands to its child.
+  pub statics_of : (t : Thread) → mean (fthread t) ⊢ mean (fthread t) ∗ all_statics
+  statics_of t =
+      assoc _ _ _
+      ⨾ by do
+        from [ "ambient", "last", "owes" ]
+        have [ "ambient" ] [ "cells", "statics", "locals" ] (ambient_out _ _)
+        have [ "statics" ] [ "statics", "copy" ] (statics_twice _)
+        have [ "cells", "statics", "locals" ] [ "ambient" ] (ambient_in t.id t.home)
+        exact [ "ambient", "last", "owes", "copy" ] (assoc' _ _ _ ⨾ assoc' _ _ _)
+
+  -- A thread reads every formula at its own home.
+  pub at_my_home : (t : Thread) → mean (fthread t) ⊢ truth (S.home ≡ t.home)
+  at_my_home t =
+      first _ ⨾ first _ ⨾ ambient_out _ _ ⨾ second _ ⨾ second _ ⨾ for_each λ z. forget ⨾ give z.2
+
+  one_static : (id : StaticId) (T : Name) (m : Model) (list : List (StaticId × Name × Model))
+      → static_entry list id ≡ some (T, m)
+      → mean (fstatics list) ⊢ mean (fstatic id T m)
+  one_static id T m [] e = absurd cc
+  one_static id T m (s ∷ rest) e = pick (one_static id T m rest) (eqb s.0 id) refl e
+    where
+      pick :
+          (static_entry rest id ≡ some (T, m) → mean (fstatics rest) ⊢ mean (fstatic id T m))
+          → (b : Bool) → eqb s.0 id ≡ b
+          → cond b (some (s.1, s.2)) (static_entry rest id) ≡ some (T, m)
+          → mean (fstatics (s ∷ rest)) ⊢ mean (fstatic id T m)
+      pick later false _ found = second _ ⨾ later found
+      pick _ true is found =
+          let same_id : s.0 ≡ id = grind in
+          let same_type : ◌≡◌ {A = Name × Model} (s.1, s.2) (T, m) = cc in
+          first _
+          ⨾ along (λ i. mean (fstatic i s.1 s.2)) same_id
+          ⨾ along (λ (U : Name × Model). mean (fstatic id U.0 U.1)) same_type
+
+  pub record HasStatic (id : StaticId) (T : Name) (m : Model) : Type (𝓁 + 1) where
+    pub listed : static_entry G.globals.statics id ≡ some (T, m)
+
+  pub the_static : {id : StaticId} {T : Name} {m : Model}
+      → HasStatic id T m
+      → (t : Thread) → mean (fthread t) ⊢ mean (fthread t) ∗ mean (fstatic id T m)
+  the_static {id} {T} {m} it t = statics_of t ⨾ mono itself (one_static id T m _ it.listed)
+
+  -- All that a static's crate owes: its first value is a T.
+  pub static_begins : (id : StaticId) (T : Name) (m : Model) (p : Pointer) (v : Value)
+      → static_at id p ∗ lent_points (concrete_of T) whole p v ∗ own T m v ⇛ mean (fstatic id T m)
+  static_begins id T m p v = by do
+    begin [ "at", "place" ]
+    facts ← learn [ "place" ] (first _ ⨾ lent_typed _ _ _ _)
+    have [ "place" ] [ "place" ] (choosing _ v itself ⨾ same (mean (flent_place T whole m p)))
+    update [ "place" ] [ "borrow", "_" ] (lend _ [] (flent_place T whole m p))
+    update [ "borrow" ] [ "shared" ] (share _ _ T whole m p)
+    finish [ "at", "shared" ] (choosing _ (p, place_non_null facts.1) itself)
+
+  -- ---- A thread's start
+
+  pub ambient_begins : (id : ℕ) (level : Extent)
+      → unused_home S.home ∗ all_statics ∗ thread_locals id []
+        ⇛ mean (fambient id S.home ⋆ flocals_last S.home whole (ending_at level))
+  unfolding flocals_last
+  ambient_begins id level = by do
+    begin [ "home", "statics", "locals" ]
+    let home = S.home
+    update [ "home" ] [ "home" ] (new_home home level)
+    have [ "home" ] [ "cells", "last" ] itself
+    ν ← obtain "last" itself
+    have [ "last" ] [ "name", "copy", "alive" ] (mono (atom_of_twice home 1 ν) itself ⨾ assoc _ _ _)
+    have [ "copy", "locals" ] [ "locals" ]
+        (choosing _ (ν, [], refl) (mono itself alone) ⨾ same (mean (flocals G.globals id home)))
+    have [ "cells", "statics", "locals" ] [ "ambient" ] (ambient_in id home)
+    finish [ "ambient", "name", "alive" ] (mono itself (choosing _ ν itself))
+
+  abbrev pub fresh_thread : (id : ℕ) → Home → List Obligation → Option Share → Extent → Thread
+  fresh_thread id home debts part level = record {
+    id = id;
+    home = home;
+    owes = debts;
+    share = whole;
+    running = part;
+    spare = [];
+    alive = ending_at level;
+  }
+
+  pub as_fresh_thread :
+      (id : ℕ) (home : Home) (debts : List Obligation) (part : Option Share) (level : Extent)
+      → mean (fambient id home ⋆ flocals_last home whole (ending_at level))
+          ∗ obligations id debts
+          ∗ mean (fown_share id part)
+        ⊢ mean (fthread (fresh_thread id home debts part level))
+  unfolding fstanding
+  as_fresh_thread id home debts part _ = by do
+    from [ "ambient", "owes", "standing" ]
+    have [ "ambient" ] [ "ambient", "last" ] itself
+    have [ "standing" ] [ "standing" ] (alone ⨾ same (mean (fstanding id part [])))
+    have [ "ambient", "last", "standing" ] [ "ambient" ] itself
+    exact [ "ambient", "owes" ] itself
+
+  pub begins_here : (id : ℕ) (debts : List Obligation) (part : Option Share) (level : Extent)
+      → unused_home S.home
+          ∗ all_statics
+          ∗ thread_locals id []
+          ∗ obligations id debts
+          ∗ mean (fown_share id part)
+        ⇛ mean (fthread (fresh_thread id S.home debts part level))
+  begins_here id debts part level = by do
+    begin [ "home", "statics", "locals", "owes", "standing" ]
+    update [ "home", "statics", "locals" ] [ "ambient" ] (ambient_begins id level)
+    finish [ "ambient", "owes", "standing" ] (as_fresh_thread id S.home debts part level)
+
+-- A new thread has a home of its own, so the rest of its proof is in that home's setting.
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ where
+  pub begins_with : (id : ℕ) (debts : List Obligation) (part : Option Share) (level : Extent)
+      → all_statics ∗ thread_locals id [] ∗ obligations id debts ∗ mean (fown_share id part)
+        ⇛ exists λ home. mean_on home (fthread (fresh_thread id home debts part level))
+  begins_with id debts part level = by do
+    begin [ "statics", "locals", "owes", "standing" ]
+    update [] [ "home" ] some_home
+    home ← obtain "home" itself
+    have [ "statics" ] [ "statics" ]
+        (between_homes (fstatics G.globals.statics) G.are_sync S.home home)
+    have [ "standing" ] [ "standing" ]
+        (elim part as (λ it. mean (fown_share id it) ⊢ mean_on home (fown_share id it)) [
+          | none ↦ itself
+          | some _ ↦ itself
+        ])
+    update [ "home", "statics", "locals", "owes", "standing" ] [ "thread" ]
+        (begins_here ⦃S = on_home home⦄ ⦃G = globals_on home G⦄ id debts part level)
+    finish [ "thread" ] (choosing _ home itself)
+
+  -- Its parent hands it a share, so that it can start threads too.
+  pub thread_begins : (id : ℕ) (q : Share)
+      → all_statics ∗ thread_start id ∗ running q
+        ⇛ exists λ home. mean_on home (fthread (new_thread id home q))
+  thread_begins id q = by do
+    begin [ "statics", "start", "share" ]
+    have [ "start" ] [ "owes", "locals" ] itself
+    update [ "statics", "locals", "owes", "share" ] [ "thread" ]
+        (begins_with id [] (some q) unbounded)
+    finish [ "thread" ] itself
+
+  -- A thread that is bound to end from its start, and waits only below this level.
+  pub thread_begins_retired : (id level : ℕ)
+      → all_statics ∗ thread_start id ∗ has_stake id vacant
+        ⇛ enrolled id
+          ∗ exists λ (z : Home × ℕ).
+            mean_on z.0 (fthread (retired (new_thread id z.0 whole) (farewell_at level z.1)))
+  thread_begins_retired id level = by do
+    begin [ "statics", "start", "stake" ]
+    have [ "start" ] [ "owes", "locals" ] itself
+    update [ "owes", "stake" ] [ "all" ] (ghost _ (on_ledger (enroll_retired id [] level)))
+    i ← obtain "all" itself
+    have [ "all" ] [ "owes", "retired", "receipt" ] itself
+    update [ "statics", "locals", "owes", "retired" ] [ "thread" ]
+        (begins_with id [ farewell_at level i ] none unbounded)
+    home ← obtain "thread" itself
+    finish [ "receipt", "thread" ] (mono itself (choosing _ (home, i) itself))

@@ -1,241 +1,303 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Which traits the rules for calls and coercions find evidence for.
+-- What a change of one row does to the roles, and to what is whole.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.body.specs.Storage use within
-from Rattle.body.specs.Typing use Includes, IsDynAt, IsMethod, ShowEach
-from Rattle.body.types use handle-Arguments as Arguments
-from Rattle.borrowck.specs.Ids.Body use body_of
-from Rattle.borrowck.specs.Ids.Tables use Grows, Sizes, world
-from Rattle.borrowck.specs.Internal.Known.Scopes use
-    Fills, FillsHome, HasPart, IsOfTrait, IsOwnWitness, Sees, Shows, Suits, SuppliesAll
-from Rattle.borrowck.specs.Internal.Known.Typed use IsWitnessOf, seen_in
-from Rattle.borrowck.specs.Lemmas.Typed use supertrait_is_shown
-from Rattle.borrowck.specs.Types.Context use Context
-from Rattle.borrowck.types use regions-Instance as Instance, witnesses-Written as Written
-from Rattle.known.specs.Lemmas.Families use length-asked
-from Rattle.known.specs.Lemmas.Needs use most_within
-from Rattle.known.specs.Lemmas.Roles use fills_like
-from Rattle.known.specs.Roles use asked, asked_by
-from Rattle.known.specs.Scopes use IsDeclaredIn, seen
-from Rattle.known.specs.Typed use method_at, parts_seen, supertrait_of
-from Rattle.known.specs.Witnesses use witnesses_in
-from Rattle.known.specs.World use parameters_of
-from Rattle.known.types use scope-Home as Home, scope-Scope as Scope
-from Rattle.types.specs.Checks.Kinds use
-    AreArguments, Extends, IsWitness, World, parameter_count, parameter_shows, trait_in
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.borrowck.specs.Ids.Rows use Each, GainsAtEnd, Has
+from Rattle.borrowck.specs.Ids.Tables use evidence_of_argument
+from Rattle.borrowck.specs.Internal.Known.Roles use
+    Assigns, EndsBefore, IsOf, Keeps, role_of, rows_of
+from Rattle.borrowck.specs.Internal.Known.Witnesses use AreWhole, IsKnownOf, IsOwn, IsWhole
+from Rattle.borrowck.specs.Lemmas.OnEvidence.Roles use Refines, is_of_trait, whole_later
+from Rattle.borrowck.types use
+    regions-Argument as Argument, regions-Instance as Instance, regions-shapes-Entry as Entry,
+    witnesses-Evidence as Evidence
+from Rattle.known.specs.Lemmas.Counts use count_gives, count_reaches, is_found, role_is, trait_is
+from Rattle.known.specs.Lemmas.Roles use filled_within, is_for_at, role_at
+from Rattle.known.specs.Roles use
+    IsFor, Question, Role, Rows, answer, how_many, is_for, is_of, is_trait, plain, witness
+from Rattle.types.specs.Checks.Kinds use World
 from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Table use Has, node_at
-from Rattle.types.specs.Types.ItemHeader use Header
 from Rattle.types.types use item-Generics as Generics, table-Ty as Ty
-from RattleLemmas.Options use IsSome, IsSomeAnd
-from RattleLemmas.Proofs.Lists.Hints use lookups
+from RattleLemmas.Proofs.Lists.Appending use get_elem?-push
 from RattleLemmas.Proofs.Lists.Maps use get_elem?-map
-from RattleLemmas.Proofs.Quantifiers use All-append
-from RattleLemmas.Proofs.Rules use elements
-from RattleLemmas.Quantifiers use All, Any
-from native.List use get_elem?, get_or, length
-from std.List use List, ◌++◌
-from std.Logic use inl, inr, ∥∥₁_elim, ◌⊎◌
-from std.Option use Option, none as None, some as Some
-from std.Path use refl, subst, sym, ◌≡◌
+from RattleLemmas.Proofs.Quantifiers use All-push, All_weaken
+from RattleLemmas.Proofs.Tests use eqb_of_eq
+from RattleLists.Cases use same_or_not
+from RattleLists.Elements use at_front, at_other, at_set, is_below, still_at
+from native.List use
+    get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, length, length-map, map-set, set
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], map, map-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, map as option_map, none as None, some as Some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- ## Supertraits
+-- ## From rows to answers
 
-mod _ (seen : World) (wanted : ℕ) where
-  -- No supertrait among the parts from `first` on includes it.
-  pub record MissesFrom (trait first : ℕ) : Type 0 where
-    pub each : (index next : ℕ)
-        → first ≤ index
-        → index < parts_seen seen trait
-        → supertrait_of seen trait index ≡ Some next
-        → ¬ (Includes seen next wanted)
+test_kept : (old new : Bool) → (old ≡ true → new ≡ true) → cond old 1 0 ≤ cond new 1 0
+test_kept false _ _ = omega
+test_kept true new kept = rw (kept refl) omega
 
-  pub misses_past_end : (trait first : ℕ) → parts_seen seen trait ≤ first → MissesFrom trait first
-  misses_past_end _ _ past = record {
-    each = λ _ _ after inside. absurd (omega only (past, after, inside));
-  }
+trait_kept : (trait old new : Option ℕ)
+    → ((it : ℕ) → old ≡ Some it → new ≡ Some it)
+    → is_trait trait old ≡ true
+    → is_trait trait new ≡ true
+trait_kept None _ _ _ never = never
+trait_kept (Some trait) old _ kept is =
+    rw (kept trait (trait_is (Some trait) old is).0) (eqb_of_eq trait trait refl)
 
-  pub misses_one_more : (trait first : ℕ)
-      → ((next : ℕ) → supertrait_of seen trait first ≡ Some next → ¬ (Includes seen next wanted))
-      → MissesFrom trait (first + 1)
-      → MissesFrom trait first
-  misses_one_more trait first here later = record {
-    each = λ index next after inside found.
-        let cases : (index ≡ first) ⊎ (first + 1 ≤ index) = omega only after in
-        elim cases [
-          | inl same ↦ here next (rw same at found)
-          | inr beyond ↦ later.each index next beyond inside found
-        ];
-  }
+abbrev Stays : (old new : Rows) (id : ℕ) → Role → Type 0
+Stays old new id role = get_elem? old.roles id ≡ Some role → get_elem? new.roles id ≡ Some role
 
-pub includes_by_no_part : (seen : World) (trait wanted : ℕ)
-    → ¬ (trait ≡ wanted)
-    → MissesFrom seen wanted trait 0
-    → ¬ (Includes seen trait wanted)
-includes_by_no_part _ _ _ other _ Includes.itself = other refl
-includes_by_no_part _ _ _ _ none (Includes.by_supertrait item index found step rest) =
-    none.each index _ omega (rw found (grind only (step, lookups))) (rw found step) rest
+abbrev TraitsStay : (old new : Rows) → Type 0
+TraitsStay old new =
+    (id trait : ℕ) → get_elem? old.traits id ≡ Some trait → get_elem? new.traits id ≡ Some trait
 
-mod _ (scope : Scope) (tables : Sizes) (sees : Sees scope tables) (id trait index : ℕ)
-    (shown : Shows tables id (Some trait)) where
-  pub has_supertrait : (next : ℕ)
-      → supertrait_of (seen scope) trait index ≡ Some next
-      → HasPart tables id index (Some next)
-  has_supertrait next found =
-      let (items, _, local, _, _) = sees in
-      record {
-        whole = trait;
-        is_shown = shown;
-        is_part = rw (items, local) (supertrait_is_shown (seen scope) trait index next found);
-        is_witness = refl;
-      }
+answer_kept : (old new : Rows) (it : Question)
+    → TraitsStay old new
+    → ((id trait : ℕ) → Stays old new id (witness (Some trait)))
+    → ((id : ℕ) (role : Role) → it ≡ is_for id role → Stays old new id role)
+    → answer old it ≤ answer new it
+unfolding answer
+answer_kept old new (how_many start wanted) _ witnesses _ =
+    count_reaches new.roles wanted start _ (filled_within old start wanted)
+      λ index trait below asks.
+        witnesses _ trait (count_gives old.roles wanted start index trait below asks)
+answer_kept _ _ (is_of id trait) traits _ _ = test_kept _ _ (trait_kept trait _ _ (traits id))
+answer_kept _ _ (is_for id role) _ _ asked =
+    test_kept _ _ λ is. is_found role _ (asked id role refl (role_is role _ is))
 
-  pub has_some_supertrait :
-      IsSome (supertrait_of (seen scope) trait index)
-      → (next : ℕ) × HasPart tables id index (Some next)
-  has_some_supertrait = by_cases _ refl
-    where
-      by_cases : (it : Option ℕ)
-          → supertrait_of (seen scope) trait index ≡ it
-          → IsSome it
-          → (next : ℕ) × HasPart tables id index (Some next)
-      by_cases (Some next) found _ = (next, has_supertrait next found)
-      by_cases None _ never = absurd (cc only never)
+keeps_each : (old new : Rows)
+    → TraitsStay old new
+    → ((id : ℕ) (role : Role) → Stays old new id role)
+    → Keeps old new
+keeps_each old new traits roles it =
+    answer_kept old new it traits (λ id _. roles id _) λ id role _. roles id role
 
--- ## Lists
+-- ## The rows of the tables
 
-pub none_passes : {A : Type 0} (Holds : A → Type 0) (items : List A)
-    → All (λ it. ¬ (Holds it)) items
-    → ¬ ∥ Any Holds items ∥₁
-none_passes Holds items none some =
-    ∥∥₁_elim some hlevel
-      λ (index, it, inside, same, holds). none index it inside (subst Holds (sym same) holds)
+mod _ (table : Table) (evidence : List Evidence) (arguments : List Argument) where
+  abbrev before : Rows
+  before = rows_of table evidence arguments
 
-pub found_in_either : {A B : Type 0} (Holds : A → Type 0) (first second : List A) (found : Option B)
-    → ∥ Any Holds (first ++ second) ∥₁
-    → All (λ it. ¬ (Holds it)) first
-    → (found ≡ None → All (λ it. ¬ (Holds it)) second)
-    → IsSome found
-found_in_either _ _ _ (Some _) _ _ _ = refl
-found_in_either Holds first second None some front back =
-    let none = All-append (λ it. ¬ (Holds it)) first second front (back refl) in
-    absurd (none_passes Holds _ none some)
+  abbrev role_before : Argument → Role
+  role_before = role_of table before.traits
 
--- ## What a `dyn` has
+  pub role_of_row : (id : ℕ) (row : Argument)
+      → get_elem? arguments id ≡ Some row
+      → get_elem? before.roles id ≡ Some (role_before row)
+  unfolding rows_of
+  role_of_row id _ found = get_elem?-map role_before arguments id ∙ ap (option_map _) found
 
-mod _ (context : Context) (same_table : context.scope.table.now ≡ (body_of context).table)
-    (pointer object : Ty) (index : ℕ)
-    (found : get_elem? (node_at context.scope.table.now pointer).children index ≡ Some object) where
-  pub holds_of_dyn : (Holds : List Ty → Type 0)
-      → IsDynAt (seen_in context) (body_of context) index Holds pointer
-      → Holds (node_at context.scope.table.now object).children
-  holds_of_dyn Holds typed =
-      let same = same_table in let (_, _, holds) = rw (rw same at found) at typed in rw same holds
+  pub trait_of_row : (id : ℕ) (row : Evidence)
+      → get_elem? evidence id ≡ Some row
+      → get_elem? before.traits id ≡ Some row.trait_id
+  unfolding rows_of
+  trait_of_row id _ found = get_elem?-map _ evidence id ∙ ap (option_map _) found
 
-mod _ (context : Context) (same_table : context.scope.table.now ≡ (body_of context).table)
-    (same_generics : context.scope.generics.now ≡ (body_of context).generics)
-    (tables markers bounds : List Ty)
-    (typed : ShowEach (seen_in context) (body_of context) (tables ++ markers) bounds) where
-  are_witnesses :
-      All
-        (IsWitness (seen_in context) context.scope.table.now context.scope.generics.now)
-        (tables ++ markers)
-  are_witnesses index other inside =
-      rw (same_table, same_generics) (grind only (typed.0 index other inside))
+  pub ends_before : EndsBefore before (length arguments)
+  unfolding rows_of answer
+  ends_before id after = rw (
+      get_elem?-eq-none before.roles {n = id}
+        (omega only (after, length-map arguments role_before)))
 
-  pub tables_are_witnesses :
-      All (Has context.scope.table.now) tables → All (IsOwnWitness context.scope) tables
-  tables_are_witnesses has index other inside =
-      (has index other inside, grind only (are_witnesses index other, inside, elements))
+  -- ### An argument more
 
-  pub markers_are_witnesses :
-      All (Has context.scope.table.now) markers → All (IsOwnWitness context.scope) markers
-  markers_are_witnesses has index other inside = (has index other inside,
-      grind only (are_witnesses (length tables + index) other, inside, elements))
+  pub pushed_role : (row : Argument)
+      → get_elem? (rows_of table evidence (arguments ++ row ∷ [])).roles (length arguments)
+        ≡ Some (role_before row)
+  unfolding rows_of
+  pushed_role row =
+      rw (map-append role_before arguments [ row ])
+        (get_elem?-push before.roles _ _ (length-map arguments role_before))
 
-  pub bound_has_witness : (index trait : ℕ) (other : Ty)
-      → index < length bounds
-      → Some trait ≡ trait_in context.scope.table.now (get_or bounds index other)
-      → ∥ Any (IsWitnessOf context.scope trait) (tables ++ markers) ∥₁
-  bound_has_witness index trait other inside same =
-      rw (same, same_table, same_generics) (typed.1 index other inside)
+  pub push_keeps : (row : Argument) → Keeps before (rows_of table evidence (arguments ++ row ∷ []))
+  unfolding rows_of
+  push_keeps row =
+      keeps_each _ _ (λ _ _ found. found)
+        λ id role found.
+          rw (map-append role_before arguments [ row ])
+            (still_at before.roles _ id {a = role} found)
 
--- ## Witnesses for generics
+  -- ### An argument is replaced
 
-asked_is : (table : Table) (generics : Generics) (index : ℕ)
-    → index < length generics.parameters
-    → get_elem? (asked table generics) index ≡ Some (parameter_shows table generics index)
-unfolding asked
-asked_is table generics index inside = grind (lookups, get_elem?-map)
+  mod _ (id : ℕ) (row : Argument) (within : id < length arguments) where
+    abbrev after : Rows
+    after = rows_of table evidence (set arguments id row)
 
--- A trait's instance starts that of each of its methods.
-pub trait_fills : (tables : Sizes) (it : Instance) (trait : ℕ) (outer method : Header)
-    → world tables trait ≡ Some outer
-    → Extends (world tables) outer method
-    → IsOfTrait tables it trait
-    → (it.arguments.end - it.arguments.start ≡ parameter_count outer)
-      × Fills tables it method (it.arguments.end - it.arguments.start)
-unfolding asked_by parameters_of
-trait_fills tables it trait outer method found extends (count, _, filled, is_own) =
-    let whole : it.arguments.end - it.arguments.start ≡ parameter_count outer = rw found at count in
-    let like =
-      fills_like tables.rows it.arguments.start (asked outer.table outer.generics)
-        (asked method.table method.generics) (parameter_count outer)
-        (omega only (length-asked method.table method.generics, extends.parameters))
-        (λ index inside.
-          rw (asked_is method.table method.generics index (omega only (inside, extends.parameters)),
-            asked_is outer.table outer.generics index inside, extends.asked index inside))
-        (rw found at filled) in
-    (whole, (rw whole like, (rw is_own, rw is_own)))
+    set_role : get_elem? after.roles id ≡ Some (role_before row)
+    unfolding rows_of
+    set_role =
+        rw (map-set role_before arguments id row)
+          (at_set before.roles id _ (omega only (within, length-map arguments role_before)))
 
-mod _ (context : Context) (tables : Sizes) (sees : Sees context.scope tables) (it : Instance)
-    (trait index : ℕ) (method : Header)
-    (extends : IsSomeAnd (seen_in context trait) λ outer. Extends (seen_in context) outer method)
-    (known : IsOfTrait tables it trait) where
-  starts : (outer : Header)
-      → seen_in context trait ≡ Some outer
-      → (it.arguments.end - it.arguments.start ≡ parameter_count outer)
-        × Fills tables it method (it.arguments.end - it.arguments.start)
-  starts outer found =
-      let (items, _, local, _, _) = sees in
-      trait_fills tables it trait outer method (rw (items, local) found)
-        (rw (items, local) (rw found at extends)) known
+    other_stays : (other : ℕ) (role : Role) → ¬ (other ≡ id) → Stays before after other role
+    unfolding rows_of
+    other_stays other _ differs found =
+        rw (map-set role_before arguments id row) (at_other before.roles id other _ differs ∙ found)
 
-  pub trait_fills_method : Fills tables it method (it.arguments.end - it.arguments.start)
-  trait_fills_method = grind only (starts, extends)
+    traits_stay : TraitsStay before after
+    unfolding rows_of
+    traits_stay _ _ found = found
 
-  pub method_has_terms : (arguments : Arguments) (count : ℕ)
-      → method_at (seen_in context) trait index ≡ Some method
-      → IsMethod (seen_in context) (body_of context) trait index arguments count
-      → AreArguments
-          (seen_in context)
-          (body_of context).table
-          (body_of context).generics
-          method
-          (it.arguments.end - it.arguments.start)
-          (within (body_of context).tables.types arguments.terms)
-          0
-  method_has_terms arguments count listed typed = grind only (starts, listed, typed)
+    pub set_keeps : IsFor before id (role_before row) → Keeps before after
+    set_keeps has = keeps_each before after traits_stay λ other role found.
+        elim (same_or_not other id) [
+          | inl same ↦ cc only (same, found, set_role, role_at before id _ has)
+          | inr differs ↦ other_stays other role differs found
+        ]
 
-pub fills_home : (old new : Sizes) (it : Instance) (item : Header) (home : Home)
-    → Grows old new
-    → home.table.now ≡ item.table
-    → home.generics.now ≡ item.generics
-    → Suits it item.generics
-    → Fills old it item (it.arguments.end - it.arguments.start)
-    → FillsHome new it home
-fills_home _ _ _ _ _ grows table generics suits fills =
-    grind only (grows, table, generics, suits, fills)
+    pub set_assigns : IsFor before id plain → Assigns before after id (role_before row)
+    set_assigns has = record {
+      has = is_for_at after id _ set_role;
+      keeps = λ it differs.
+          answer_kept before after it traits_stay
+            (λ other trait. stays other _ λ same. cc only same)
+            λ other role is. stays other role λ same. differs (is ∙ same);
+    }
+      where
+        stays : (other : ℕ) (role : Role)
+            → ¬ (is_for other role ≡ is_for id plain)
+            → Stays before after other role
+        stays other role differs found = elim (same_or_not other id) [
+          | inl same ↦ absurd (differs (cc only (same, found, role_at before id plain has)))
+          | inr other_id ↦ other_stays other role other_id found
+        ]
 
-pub supplies_written : (tables : Sizes) (it : Written)
-    → IsDeclaredIn it.home
-    → FillsHome tables it.within it.home
-    → All (Has it.home.table.now) it.terms.now
-    → SuppliesAll tables it
-supplies_written tables it declared (filled, at_home) has =
-    (most_within (witnesses_in it.home.table.now it.home.generics.now) _ _
-        λ index other inside. omega only ((declared _ (has index other inside)).2, filled),
-      at_home)
+  -- ### More evidence
+
+  mod _ (row : Evidence) where
+    abbrev more : Rows
+    more = rows_of table (evidence ++ row ∷ []) arguments
+
+    more_traits : more.traits ≡ before.traits ++ row.trait_id ∷ []
+    unfolding rows_of
+    more_traits = map-append _ evidence [ row ]
+
+    trait_count : length before.traits ≡ length evidence
+    unfolding rows_of
+    trait_count = length-map evidence _
+
+    pub pushed_trait : IsOf more (length evidence) (Some row.trait_id)
+    pushed_trait =
+        is_of_trait more _ _ (rw more_traits (get_elem?-push before.traits _ _ trait_count))
+
+    trait_stays :
+        (id : ℕ) → id + 1 ≤ length evidence → get_elem? more.traits id ≡ get_elem? before.traits id
+    trait_stays id within =
+        rw more_traits (at_front before.traits _ id (omega only (within, trait_count)))
+
+    same_role : (it : Argument)
+        → evidence_of_argument it ≤ length evidence
+        → role_of table more.traits it ≡ role_before it
+    same_role (Argument.Witness id) within = rw (trait_stays id within)
+    same_role (Argument.FixedWitness _ id) within = rw (trait_stays id within)
+    same_role _ _ = refl
+
+    pub evidence_keeps :
+        Each arguments (λ it. evidence_of_argument it ≤ length evidence) → Keeps before more
+    unfolding rows_of Has
+    evidence_keeps within =
+        keeps_each before more
+          (λ id trait found. rw more_traits (still_at _ _ id {a = trait} found))
+          λ id role found. at id role (get_elem? arguments id) refl found
+      where
+        at : (id : ℕ) (role : Role) (it : Option Argument)
+            → get_elem? arguments id ≡ it
+            → Stays before more id role
+        at id _ None is found =
+            absurd (cc only (found, get_elem?-map role_before arguments id ∙ ap (option_map _) is))
+        at id _ (Some it) is found =
+            get_elem?-map _ arguments id
+            ∙ ap (option_map _) is
+            ∙ ap Some (same_role it (within it (id, is)))
+            ∙ sym (role_of_row id it is)
+            ∙ found
+
+-- ## What is whole
+
+mod _ (world : World) (table : Table) (generics : Generics) where
+  known_later : {old new : Rows} (ty : Ty) (it : Entry)
+      → Refines old new
+      → IsKnownOf world old table generics ty it
+      → IsKnownOf world new table generics ty it
+  known_later _ (Entry.Witness id) refines = refines.traits id _
+  known_later _ (Entry.Recent id _) refines = refines.traits id _
+  known_later _ _ _ = λ known. known
+
+  mod _ (evidence : List Evidence) (entries : List Entry) (own : Instance) where
+    pub wholes_later : {old new : Rows}
+        → Refines old new
+        → AreWhole world old table generics evidence entries own
+        → AreWhole world new table generics evidence entries own
+    unfolding AreWhole
+    wholes_later {old} {new} refines (whole, filled, known) =
+        (All_weaken (IsWhole world old) (IsWhole world new) (λ _. whole_later world refines)
+            evidence whole,
+          omega only (filled, refines.fills own.arguments.start),
+          λ ty it found. known_later ty it refines (known ty it found))
+
+    mod _ (rows : Rows) (wholes : AreWhole world rows table generics evidence entries own) where
+      pub whole_at :
+          (id : ℕ) (row : Evidence) → get_elem? evidence id ≡ Some row → IsWhole world rows row
+      unfolding AreWhole
+      whole_at id row found =
+          let within = is_below evidence id {a = row} found in
+          subst (IsWhole world rows)
+            (cc only (found, get_elem?-eq-get_or evidence row {n = id} within))
+            (wholes.0 id row within)
+
+      pub own_is_filled : IsOwn rows table generics own
+      unfolding AreWhole
+      own_is_filled = wholes.1
+
+      pub known_at : (ty : Ty) (it : Entry)
+          → get_elem? entries ty.index ≡ Some it
+          → IsKnownOf world rows table generics ty it
+      unfolding AreWhole
+      known_at = wholes.2
+
+      pub with_evidence : (row : Evidence)
+          → IsWhole world rows row
+          → AreWhole world rows table generics (evidence ++ row ∷ []) entries own
+      unfolding AreWhole
+      with_evidence row whole =
+          (All-push (IsWhole world rows) evidence row wholes.0 whole, wholes.1, wholes.2)
+
+      pub with_own : (it : Instance)
+          → IsOwn rows table generics it
+          → AreWhole world rows table generics evidence entries it
+      unfolding AreWhole
+      with_own _ filled = (wholes.0, filled, wholes.2)
+
+      pub with_entry : (padded : List Entry) (ty : Ty) (entry : Entry)
+          → GainsAtEnd entries padded Entry.Unknown
+          → ty.index < length padded
+          → IsKnownOf world rows table generics ty entry
+          → AreWhole world rows table generics evidence (set padded ty.index entry) own
+      unfolding AreWhole
+      with_entry padded ty entry gains within known = (wholes.0, wholes.1,
+          λ other it found. elim (same_or_not other.index ty.index) [
+            | inl same ↦
+                let is : entry ≡ it = cc only (same, found, at_set padded ty.index entry within) in
+                let at : ty ≡ other = cc only same in rw (← is, ← at) known
+            | inr differs ↦
+                elim (gains.each other.index it
+                  (sym (at_other padded ty.index other.index entry differs) ∙ found)) [
+                    | inl old ↦ wholes.2 other it old
+                    | inr is ↦ rw is tt
+                  ]
+          ])
+
+  pub none_to_be_whole :
+      (rows : Rows) (evidence : List Evidence) (entries : List Entry) (own : Instance)
+      → length evidence ≡ 0
+      → length entries ≡ 0
+      → own.arguments.end ≡ 0
+      → AreWhole world rows table generics evidence entries own
+  unfolding AreWhole
+  none_to_be_whole _ _ entries _ no_evidence no_entries no_arguments =
+      (λ _ _ within. absurd (omega only (within, no_evidence)), omega only no_arguments,
+        λ ty it found. absurd (omega only (is_below entries _ {a = it} found, no_entries)))

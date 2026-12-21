@@ -1,157 +1,69 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! For tests that lay out a project on disk: the `mod` lines that make its files modules. Also taken in, by its path, by the
-//! tests of other crates of this workspace.
-#![allow(dead_code)] // (each test crate uses some of these)
+//! Cost guard: transporting along an n-fold composite of univalence lines inverted as ONE path
+//! (`sym (ua e ∙ ua e ∙ … ∙ ua e)`) grows about linearly in n. It guards against ≈×5.6 kernel steps
+//! per factor, which is the cost if `coe` at a formal composite builds Õ's true tube as a
+//! line under a fresh binder and instantiates it afterward, so the postponed coercions inside
+//! are forced one dimension up — where no face of the inner composite holds and its whole
+//! construction runs, whose own tubes do the same one dimension further up
+//! (as built). Written over the surface library (Bool.Negation's `not_equiv`, a
+//! real equivalence: with an abstract one the backward map is neutral and nothing beneath it is
+//! forced, so the cascade does not show), checked as a module of lib/ in memory. Steps are the
+//! kernel's deterministic count, so the bound is exact in kind: five factors may cost at most four
+//! times two factors (linear ≈ 2×; the cascade ≈ 175×). It depends on lib's `sym`/`◌∙◌`
+//! being compositions at the universe and on `not_equiv` being concrete; if either changes, the
+//! two-versus-one assertion is the only tripwire left and the test should be rebuilt on whatever
+//! then exercises nested composites of type lines.
 
-/// [`std::fs::write`] for a test that lays out a project on disk. After the write, every `.antt` file under the `src` of
-/// each library of the project above `path` is named by a `pub mod` line of its parent, from the root `src/Lib.antt`
-/// down ([`lay_tree`]): antt checks no file that no `mod` line names (docs/packaging.md §2.2). With no project file
-/// above `path` yet, nothing more is done: writing the project file through this function lays the tree too.
-///
-/// A test of what antt says of a file that no `mod` line names, of a `mod` line with no file or of a private module
-/// writes those files with `std::fs::write`, and its headers by hand.
-pub fn write(path: impl AsRef<std::path::Path>, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
-    std::fs::write(&path, contents)?;
-    lay_trees_above(path.as_ref());
-    Ok(())
+use std::path::Path;
+
+fn steps_of(checked: &antt_elab::session::Checked, name: &str) -> u64 {
+    let d = checked
+        .decls
+        .iter()
+        .find(|d| d.name == name)
+        .unwrap_or_else(|| panic!("no declaration {name}: {:?}", checked.decls));
+    assert_eq!(d.status, antt_elab::session::Status::Admitted, "{d:?}");
+    d.steps.kernel
 }
 
-/// [`std::fs::remove_file`], after which the parent's `pub mod` line for the file is gone too.
-pub fn remove_file(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
-    std::fs::remove_file(&path)?;
-    lay_trees_above(path.as_ref());
-    Ok(())
-}
-
-/// [`lay_tree`] for each library of the nearest project file at or above `path` whose `src` lies under that file's
-/// folder (a dependency listed from another tree is not written to).
-pub fn lay_trees_above(path: &std::path::Path) {
-    let Some(dir) = (path.ancestors().skip(1)).find(|d| d.join("antt-project.json").is_file())
-    else {
-        return;
-    };
-    let Ok(text) = std::fs::read_to_string(dir.join("antt-project.json")) else {
-        return;
-    };
-    for src in sources_listed(&text) {
-        if !src.starts_with("..") && !std::path::Path::new(src).is_absolute() {
-            lay_tree(&dir.join(src));
-        }
-    }
-}
-
-/// What stands after each `"src":` of a project file's text, read with the standard library alone, so that every crate's
-/// tests can take this file in. A value with an escape in it is passed over, and so is a text that is no JSON (a
-/// test may lay one on purpose): antt itself then says what is wrong with the file.
-fn sources_listed(project: &str) -> Vec<&str> {
-    let (mut found, mut rest) = (Vec::new(), project);
-    while let Some(at) = rest.find("\"src\"") {
-        rest = &rest[at + "\"src\"".len()..];
-        // (a value may itself be "src": what is read as a value is not looked at again)
-        let Some(value) = rest.trim_start().strip_prefix(':') else {
-            continue;
-        };
-        let Some(value) = value.trim_start().strip_prefix('"') else {
-            continue;
-        };
-        let Some(end) = value.find('"') else { break };
-        if !value[..end].contains('\\') {
-            found.push(&value[..end]);
-        }
-        rest = &value[end + 1..];
-    }
-    // (the source root of a project that names none)
-    if !project.contains("\"src\"") && project.contains("\"name\"") {
-        found.push("src");
-    }
-    found
-}
-
-/// Makes every `.antt` file under `src`, a library's source root, a module: its parent's header gets the line `pub mod X`
-/// if it has neither that nor `mod X`, at the top, and a parent or a root `Lib.antt` that is missing is made, holding
-/// such lines alone. A `pub mod X` line whose `X` has neither a file nor a folder any more is taken out. A file that
-/// needs no change is not written.
-pub fn lay_tree(src: &std::path::Path) {
-    // (the tests of one process may share a folder)
-    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _held = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    lay_children(src, &src.join("Lib.antt"), true);
-}
-
-/// The children of the module whose file is `parent` are the modules of the folder `dir`.
-fn lay_children(dir: &std::path::Path, parent: &std::path::Path, root: bool) {
-    let mut children = std::collections::BTreeSet::new();
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        // (a symbolic link is passed over: a test that plants one writes its headers by hand)
-        if entry.file_type().is_ok_and(|t| t.is_symlink()) {
-            continue;
-        }
-        let (path, name) = (entry.path(), entry.file_name());
-        let Some(name) = name.to_str() else { continue };
-        if path.is_dir() {
-            // (a folder with a project file of its own is another project's)
-            if !path.join("antt-project.json").exists() && holds_a_module(&path) {
-                children.insert(name.to_string());
-            }
-        } else if let Some(stem) = name.strip_suffix(".antt")
-            // (no core text, and no file whose name is not one segment of a module's name)
-            && !stem.contains('.')
-            && !(root && stem == "Lib")
-        {
-            children.insert(stem.to_string());
-        }
-    }
-    let was = std::fs::read_to_string(parent).ok();
-    if was.is_none() && children.is_empty() {
-        return;
-    }
-    let was = was.unwrap_or_default();
-    let named = |line: &str| {
-        let line = line.strip_prefix("pub ").unwrap_or(line);
-        // (a name may be written escaped: `mod «in»`)
-        (line.strip_prefix("mod ")).map(|x| x.trim().trim_matches(['«', '»']).to_string())
-    };
-    let kept: Vec<&str> = (was.lines())
-        .filter(|l| {
-            !l.starts_with("pub mod ")
-                || l.ends_with(" where")
-                || named(l).is_some_and(|x| children.contains(&x))
-        })
-        .collect();
-    let there: Vec<String> = kept.iter().filter_map(|l| named(l)).collect();
-    let missing: Vec<&String> = children.iter().filter(|c| !there.contains(c)).collect();
-    if !missing.is_empty() || kept.len() != was.lines().count() {
-        let mut now = String::new();
-        for child in missing {
-            now.push_str(&format!("pub mod {child}\n"));
-        }
-        for line in kept {
-            now.push_str(line);
-            now.push('\n');
-        }
-        // (put in place whole: another test's antt may be reading it)
-        let whole = parent.with_extension(format!("laid-{:?}", std::thread::current().id()));
-        std::fs::write(&whole, now).expect("a module's file");
-        std::fs::rename(&whole, parent).expect("a module's file");
-    }
-    for child in &children {
-        lay_children(&dir.join(child), &dir.join(format!("{child}.antt")), false);
-    }
-}
-
-fn holds_a_module(dir: &std::path::Path) -> bool {
-    (std::fs::read_dir(dir).into_iter().flatten().flatten()).any(|entry| {
-        if entry.file_type().is_ok_and(|t| t.is_symlink()) {
-            return false;
-        }
-        let path = entry.path();
-        match path.is_dir() {
-            true => !path.join("antt-project.json").exists() && holds_a_module(&path),
-            false => {
-                (path.to_str()).is_some_and(|p| p.ends_with(".antt") && !p.ends_with(".core.antt"))
-            }
-        }
-    })
+#[test]
+fn inverting_an_n_fold_composite_of_ua_lines_is_linear() {
+    antt_terms::with_large_stack(|stack| {
+        // notⁿ backward from true: even n → true, odd n → false
+        let word = |n: usize| vec!["ua not_equiv"; n].join(" ∙ ");
+        let src = format!(
+            "from std.Path use ◌≡◌, refl, sym, transport, ◌∙◌\nfrom std.Bool use true, false\nfrom std.Bool.Negation use not_equiv\nfrom std.Univalence use ua\n\n\
+             abbrev pub t1 : transport (sym ({})) true ≡ false\nunfolding transport\nt1 = refl\n\n\
+             abbrev pub t2 : transport (sym ({})) true ≡ true\nunfolding transport\nt2 = refl\n\n\
+             abbrev pub t5 : transport (sym ({})) true ≡ false\nunfolding transport\nt5 = refl\n",
+            word(1),
+            word(2),
+            word(5)
+        );
+        // a module of lib/ that exists only in memory: its imports resolve against lib's project
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lib/antt-project.json");
+        let project = antt_elab::project::Project::read(&project)
+            .unwrap_or_else(|e| panic!("lib's project file: {e}"));
+        let mut lib = antt_elab::session::ProjectModules::new(project, 0);
+        let opts = antt_elab::session::CheckOptions::on(stack);
+        let name = "std.CompositeInversionCost";
+        let checked = antt_elab::session::check_with(&src, name, &mut lib, opts);
+        assert!(checked.stopped.is_none(), "{:?}", checked.stopped);
+        let (s1, s2, s5) = (
+            steps_of(&checked, "t1"),
+            steps_of(&checked, "t2"),
+            steps_of(&checked, "t5"),
+        );
+        assert!(
+            s2 > s1,
+            "two factors ({s2}) should cost more than one ({s1})"
+        );
+        assert!(
+            s5 < 4 * s2,
+            "five factors inverted as one path cost {s5} kernel steps to check, two cost {s2}: more than 4× — \
+             coe at a formal composite is forcing its postponed tube coercions a dimension up again"
+        );
+    });
 }

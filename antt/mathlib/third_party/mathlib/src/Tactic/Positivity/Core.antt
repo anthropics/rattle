@@ -1,37 +1,41 @@
--- Copyright (c) 2022 Mario Carneiro, Heather Macbeth. All rights reserved.
+-- Copyright (c) 2019 Patrick Massot. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Heather Macbeth, Yaël Dillies
+-- Authors: Jovan Gerbscheid, Patrick Massot, Simon Hudon, Alice Laroche, Frédéric Dupuis,
+-- Jireh Loreaux
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas that translated proofs rest on: Positivity, Core
+-- # Lemmas that translated proofs rest on: Push
 
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
-from mathlib.Algebra.GroupWithZero.Defs use MulZeroClass-to_zero
-from mathlib.Algebra.Order.Ring.Defs use IsOrderedRing
-from mathlib.Algebra.Ring.Defs use
-    Distrib-to_mul, NonAssocSemiring-to_add_comm_monoid_with_one, Semiring,
-    Semiring-to_non_assoc_semiring, distrib_of_semiring, mul_zero_class_of_semiring
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast,
-    AddMonoidWithOne-to_one
-from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt
-from mathlib.Prelude.Base use Coded, El, in_eq, refl, subst, true, ℕ, 𝟘, ◌<◌, ◌≡◌, ◌≤◌
-from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.NormNum.Result.NormNum
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use ble-eq
-  pub from mathlib.Base.Nat.Nat use ble
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast-pos, cast_nonneg
+from mathlib.Basic.Logic.Basic use iff_iff_and-or-not-and-not, not-and-orᵖ, not_iff
+from mathlib.Core.BinderNameHint use binder_name_hint
+from mathlib.Core.Classical use not-not, not_forallᵖ
+from mathlib.Core.Core use or_comm
+from mathlib.Core.PropLemmas use not_exists
+from mathlib.Prelude.Base use
+    Coded, El, El-coded, El-encodes, El-mere, Mere, eqv, ×_encodes, Π_encodes, Π_mere, Ω, →_encodes,
+    ↔_encodes, ∀ᵖ, ∃_encodes, ∃ᵖ, ∨_encodes, ⊥_encodes, ⊥_mere, ¬ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌,
+    ◌≡◌
+use std.Logic.Iff
+mod Root where
+  pub from mathlib.Basic.Logic.Basic use not_iff
 
-pub mod Positivity {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ ⦃oA : PartialOrder A⦄
-    ⦃orA : IsOrderedRing A⦄ where
-  pub pos_of_IsNat :
-      ⦃ntA : Nontrivial A⦄ {e : A} {n : ℕ} (h : NormNum.IsNat e n) (w : Nat.ble 1 n ≡ true) → 𝟘 < e
-  pos_of_IsNat {n} h w =
-      rw (NormNum.IsNat.to_eq h refl)
-        (Nat.cast-pos.1 let k : 1 ≤ n = subst El Nat.ble-eq (in_eq w) in omega nat_arith)
+pub mod Push where
+  pub not_iff {ℓ κ} :
+      (p : Type ℓ) ⦃mp : Mere p⦄ (q : Type κ) ⦃mq : Mere q⦄ → ¬ (p ↔ q) ↔ p × ¬ q ∨₁ ¬ p × q
+  not_iff p q = Iff.trans Root.not_iff (
+      Iff.trans iff_iff_and-or-not-and-not
+        (Iff.trans (Iff.or Iff.rfl (Iff.and not-not Iff.rfl)) or_comm))
 
-  pub nonneg_of_IsNat : {e : A} {n : ℕ} (h : NormNum.IsNat e n) → 𝟘 ≤ e
-  nonneg_of_IsNat {n} h = rw (NormNum.IsNat.to_eq h refl) (Nat.cast_nonneg n)
+  pub not_iffᵖ : (p q : Ω) → ¬ᵖ (p ↔ᵖ q) ≡ p ∧ᵖ ¬ᵖ q ∨ᵖ ¬ᵖ p ∧ᵖ q
+  not_iffᵖ p q = eqv ⦃a = →_encodes ⦃a = ↔_encodes⦄⦄ (not_iff (El p) (El q))
+
+  pub not_existsᵖ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (s : α → Ω)
+      → ¬ᵖ ∃ᵖ s ≡ ∀ᵖ λ (x : α). binder_name_hint x s (¬ᵖ s x)
+  not_existsᵖ s = eqv (not_exists {p = λ a. El (s a)})
+
+  pub not-and-or-eq : (p q : Ω) → ¬ᵖ (p ∧ᵖ q) ≡ ¬ᵖ p ∨ᵖ ¬ᵖ q
+  not-and-or-eq p q = not-and-orᵖ
+
+  pub not_forall_eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (s : α → Ω) → ¬ᵖ ∀ᵖ (λ (x : α). s x) ≡ ∃ᵖ λ (x : α). ¬ᵖ s x
+  not_forall_eq s = not_forallᵖ

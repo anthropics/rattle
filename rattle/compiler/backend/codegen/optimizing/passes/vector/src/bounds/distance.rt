@@ -1,26 +1,46 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A select that gives the distance between two numbers, as `abs_diff` does.
+//! A sum of two products whose weights add up to 255, as a blend of two colors is.
 
-ghost { from Rattle.vector.specs.Lanes.Distance use Between, Differs };
-ghost { from Rattle.vector.specs.View use InTable };
+ghost { from Rattle.vector.specs.Turns.Bounds use FilledTo, RowMost, Shapely };
+ghost { from Rattle.vector.specs.Lanes.Distance use Mixed, Product, Rest, SumAtMost };
+ghost { from Rattle.vector.specs.View use InTable, len_of };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use Passes as T };
 
+use crate::bounds::Bounds;
+use crate::bounds::distance::Two;
 use crate::turn::Turn;
-use mid::{BinOp, Cond, Func, Inst, Operand, Test};
-use mid_func::operand::same;
+use mid::{BinOp, Func, Inst, Operand};
+use mid_func::operand::{imm, same};
 
-#[derive(Clone, Copy)]
-pub struct Two {
-    pub x: Operand,
-    pub y: Operand,
+fn product(f: &Func, t: &Turn, a: Operand) -> Option<Two>
+    requires { InTable f.now t.now }
+    ensures { IfSome result (Product f.now t.now a) }
+{
+    let Operand::Reg { reg } = t.origin(f, a) else {
+        return None;
+    };
+    let Some(row) = t.writer(f, reg) else {
+        return None;
+    };
+    let Inst::Bin {
+        op: BinOp::Mul,
+        lhs,
+        rhs,
+        ..
+    } = t.row(f, row)
+    else {
+        return None;
+    };
+    Some(Two { x: lhs, y: rhs })
 }
 
-/// Whether `a` is `x - y`.
-fn is_difference(f: &Func, t: &Turn, a: Operand, x: Operand, y: Operand) -> bool
+/// Whether `a` is what the byte `of` lacks of 255.
+fn is_rest(f: &Func, t: &Turn, a: Operand, of: Operand) -> bool
     requires { InTable f.now t.now }
-    ensures { T result → Differs f.now t.now a x y }
+    ensures { T result → Rest f.now t.now a of }
 {
     let Operand::Reg { reg } = t.origin(f, a) else {
         return false;
@@ -29,7 +49,7 @@ fn is_difference(f: &Func, t: &Turn, a: Operand, x: Operand, y: Operand) -> bool
         return false;
     };
     let Inst::Bin {
-        op: BinOp::Sub,
+        op: BinOp::Xor,
         lhs,
         rhs,
         ..
@@ -37,33 +57,90 @@ fn is_difference(f: &Func, t: &Turn, a: Operand, x: Operand, y: Operand) -> bool
     else {
         return false;
     };
-    same(lhs, x) && same(rhs, y)
+    same(lhs, of) && same(rhs, imm(255))
 }
 
-fn are_differences(f: &Func, t: &Turn, yes: Operand, no: Operand, x: Operand, y: Operand) -> bool
-    requires { InTable f.now t.now }
-    ensures { T result → Differs f.now t.now yes x y × Differs f.now t.now no y x }
+/// The most of the two products, if their second factors are such weights.
+fn weighed(b: &Bounds, f: &Func, t: &Turn, row: usize, p: Two, q: Two) -> Option<u64>
+    requires { Shapely b.now × InTable f.now t.now × FilledTo b.now f.now t.now row }
+    ensures { IfSome result (Mixed f.now t.now b.now p q) }
 {
-    is_difference(f, t, yes, x, y) && is_difference(f, t, no, y, x)
+    let (x, y) = (b.of_before(f, t, row, p.x), b.of_before(f, t, row, q.x));
+    let weight = b.of_before(f, t, row, p.y);
+    if x > 0xffff || y > 0xffff || weight > 255 {
+        return None;
+    }
+    if !is_rest(f, t, q.y, p.y) {
+        return None;
+    }
+    Some(255 * if x < y { y } else { x })
 }
 
-/// The two numbers whose distance the select gives, if both fit the test and 32 bits. The
-/// caller checks that.
-pub fn between(f: &Func, t: &Turn, test: Test, yes: Operand, no: Operand) -> Option<Two>
-    requires { InTable f.now t.now }
-    ensures { Between f.now t.now test yes no result }
+fn turned(two: Two) -> Two
+    ensures { (result.x ≡ two.y) × (result.y ≡ two.x) }
 {
-    let Test::Int { cond, lhs, rhs, .. } = test else {
+    Two { x: two.y, y: two.x }
+}
+
+fn in_any_order(b: &Bounds, f: &Func, t: &Turn, row: usize, p: Two, q: Two) -> Option<u64>
+    requires { Shapely b.now × InTable f.now t.now × FilledTo b.now f.now t.now row }
+    ensures { IfSome result (Mixed f.now t.now b.now p q) }
+{
+    if let Some(first) = weighed(b, f, t, row, p, q) {
+        return Some(first);
+    }
+    if let Some(second) = weighed(b, f, t, row, turned(p), q) {
+        return Some(second);
+    }
+    if let Some(third) = weighed(b, f, t, row, p, turned(q)) {
+        return Some(third);
+    }
+    let Some(last) = weighed(b, f, t, row, turned(p), turned(q)) else {
         return None;
     };
-    let found = match cond {
-        Cond::Ult | Cond::Ule => are_differences(f, t, yes, no, rhs, lhs),
-        Cond::Ugt | Cond::Uge => are_differences(f, t, yes, no, lhs, rhs),
-        Cond::Eq | Cond::Ne | Cond::Slt | Cond::Sle | Cond::Sgt | Cond::Sge => false,
+    Some(last)
+}
+
+fn of_sides(b: &Bounds, f: &Func, t: &Turn, row: usize, lhs: Operand, rhs: Operand) -> Option<u64>
+    requires { Shapely b.now × InTable f.now t.now × FilledTo b.now f.now t.now row }
+    ensures { IfSome result (SumAtMost f.now t.now b.now lhs rhs) }
+{
+    let Some(p) = product(f, t, lhs) else {
+        return None;
     };
-    if found {
-        Some(Two { x: lhs, y: rhs })
-    } else {
-        None
+    let Some(q) = product(f, t, rhs) else {
+        return None;
+    };
+    if let Some(first) = in_any_order(b, f, t, row, p, q) {
+        return Some(first);
     }
+    let Some(last) = in_any_order(b, f, t, row, q, p) else {
+        return None;
+    };
+    Some(last)
+}
+
+/// The most of the row, if it is such a sum.
+pub fn most(b: &Bounds, f: &Func, t: &Turn, row: usize) -> Option<u64>
+    requires {
+        Shapely b.now
+        × InTable f.now t.now
+        × FilledTo b.now f.now t.now row
+        × (row < len_of f.now t.now)
+    }
+    ensures { IfSome result (RowMost b.now f.now t.now row) }
+{
+    let Inst::Bin {
+        op: BinOp::Add,
+        lhs,
+        rhs,
+        ..
+    } = t.row(f, row)
+    else {
+        return None;
+    };
+    let Some(found) = of_sides(b, f, t, row, lhs, rhs) else {
+        return None;
+    };
+    Some(found)
 }

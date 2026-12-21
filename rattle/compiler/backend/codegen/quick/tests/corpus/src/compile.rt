@@ -1,131 +1,75 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Compiles each function of a program, and adds up what comes out.
+//! Checks that the flat backend compiles most of some generated programs, from MIR and from the
+//! specializer's code, and that its code stays small.
 
-use base::{ItemId, Name};
-use flat::Backend;
-use layout::{ItemMap, Layouts};
-use limits::CompilationConfig;
-use mir::Generics;
-use object::Code;
-use specializer::{
-    DEFAULT_FUEL, Declared, Defined, Hint, Library, Policy, Session, Shelf, Written,
-};
-use test_programs::Program;
-use x64_backend::{Signature, Signatures};
+mod compile;
 
-/// All but the first are over the functions that were compiled.
+use compile::Totals;
+use test_programs::{FIRST_DENSE_SEED, generate};
+
+const PROGRAMS: u64 = 40;
+
+const FIRST_SPECIALIZED_SEED: u64 = 2 * FIRST_DENSE_SEED;
+
+/// The fewest functions compiled and objects kept out of frames, and the most bytes.
 #[derive(Clone, Copy)]
-pub struct Totals {
-    pub tried: u64,
-    pub compiled: u64,
-    pub hidden: u64,
-    pub bytes: u64,
-    pub checksum: u64,
+struct Bounds {
+    compiled: u64,
+    hidden: u64,
+    bytes: u64,
 }
 
-impl Totals {
-    pub const NONE: Totals = Totals {
-        tried: 0,
-        compiled: 0,
-        hidden: 0,
-        bytes: 0,
-        checksum: 0,
-    };
+const FROM_MIR: Bounds = Bounds {
+    compiled: 1420,
+    hidden: 6350,
+    bytes: 3260000,
+};
 
-    fn add(&mut self, code: &Code, hidden: u32) {
-        self.compiled += 1;
-        self.hidden += hidden as u64;
-        self.bytes += code.bytes().len() as u64;
-        for &byte in code.bytes() {
-            self.checksum = (self.checksum ^ byte as u64).wrapping_mul(0x0000_0100_0000_01B3);
-        }
+const FROM_CODE: Bounds = Bounds {
+    compiled: 1422,
+    hidden: 3736,
+    bytes: 2896000,
+};
+
+fn main() {
+    let (mut from_mir, mut from_code) = (Totals::NONE, Totals::NONE);
+    for index in 0..PROGRAMS {
+        compile::from_mir(&generate(FIRST_DENSE_SEED + index), &mut from_mir);
+        let seed = FIRST_SPECIALIZED_SEED + index;
+        compile::from_code(&generate(seed), seed, &mut from_code);
     }
+    report("from MIR", from_mir, FROM_MIR);
+    report("from code", from_code, FROM_CODE);
 }
 
-/// Generic functions don't count.
-pub fn from_mir(program: &Program, totals: &mut Totals) {
-    let mut items = ItemMap::new(CompilationConfig::default());
-    for (id, declaration) in &program.declarations {
-        items.insert(*id, &declaration.get());
-    }
-
-    let mut owned = Vec::new();
-    for (id, packed) in &program.functions {
-        let function = packed.get();
-        let layouts = layouts(&function.generics, &items);
-        let parameters = function.parameters.clone();
-        owned.push((*id, Signature::new(parameters, function.result, &layouts)));
-    }
-    let mut signatures = Signatures::new();
-    for (id, signature) in &owned {
-        signatures.insert(*id, signature);
-    }
-
-    let mut backend = Backend::new();
-    for (id, packed) in &program.functions {
-        let function = packed.get();
-        let layouts = layouts(&function.generics, &items);
-        totals.tried += (function.generics.parameter_count == 0) as u64;
-        if let Some(it) = backend.compile(*id, &function, &layouts, &signatures) {
-            totals.add(&it.code, backend.hidden_objects());
-        }
-    }
+fn report(name: &str, found: Totals, bounds: Bounds) {
+    eprintln!(
+        "{}: tried {} compiled {} hidden {} bytes {} checksum {:x}",
+        name, found.tried, found.compiled, found.hidden, found.bytes, found.checksum
+    );
+    at_least(name, "compiled", found.compiled, bounds.compiled);
+    at_least(name, "hidden", found.hidden, bounds.hidden);
+    at_most(name, "bytes", found.bytes, bounds.bytes);
 }
 
-/// The functions that aren't generic, and the instances that they call.
-pub fn from_code(program: &Program, seed: u64, totals: &mut Totals) {
-    let (name, mut shelf) = (Name::new("item"), Shelf::new());
-    for (id, declaration) in &program.declarations {
-        shelf.declare(
-            *id,
-            Declared {
-                name: &name,
-                declaration,
-            },
-        );
-    }
-    for (id, function) in &program.functions {
-        let hints = [Hint::Inline, Hint::Never, Hint::Unmarked];
-        shelf.define(
-            *id,
-            Defined {
-                name: &name,
-                header: None,
-                body: Some(function),
-                hint: hints[((seed / 7 + id.to_bits()) % 3) as usize],
-                is_generic: function.get().generics.parameter_count > 0,
-            },
-        );
-    }
-
-    let library = Library::new(&shelf, Vec::new(), CompilationConfig::default());
-    let (root, policy) = (ItemId::root("corpus"), Policy::new(DEFAULT_FUEL));
-    let mut session = Session::new(root, &library, policy);
-    let mut backend = Backend::new();
-    for (id, function) in &program.functions {
-        if function.get().generics.parameter_count > 0 {
-            continue;
-        }
-        if let Ok(mut written) = session.function(*id) {
-            add_code(&mut backend, &mut written, totals);
-        }
-        while session.next_instance().is_some() {
-            if let Ok(mut written) = session.write() {
-                add_code(&mut backend, &mut written, totals);
-            }
-        }
-    }
+fn at_least(name: &str, what: &str, found: u64, bound: u64) {
+    println!(
+        "{}: {} is at least {}: {}",
+        name,
+        what,
+        bound,
+        found >= bound
+    );
 }
 
-fn add_code(backend: &mut Backend, written: &mut Written<'_, '_>, totals: &mut Totals) {
-    totals.tried += 1;
-    if let Some(it) = backend.compile_code(written) {
-        totals.add(&it, backend.hidden_objects());
-    }
-}
-
-fn layouts<'a>(generics: &Generics<'_>, mut items: &'a ItemMap) -> Layouts<'a> {
-    Layouts::new(generics, &mut items).expect("every item is there")
+fn at_most(name: &str, what: &str, found: u64, bound: u64) {
+    println!(
+        "{}: {} is at most {}: {}",
+        name,
+        what,
+        bound,
+        found <= bound
+    );
 }

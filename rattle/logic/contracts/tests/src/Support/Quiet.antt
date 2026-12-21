@@ -1,148 +1,116 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The toy Linux can answer with no setback any call that can't hang, so fair and quiet runs exist.
-mod Quiet {𝓁} where
-from Prim.Native.Nat use min, suc, zero, ℕ
-from Prim.Native.String use String
-from RattleContractsTests.Support.CallNames use are_same
-from RattleContractsTests.Support.Files use hangs_at, sets_back_at
-from RattleDenotation.Platform use Event, Footprint, SystemCall, SystemRequest
+-- One run of a program with threads, on some input with no zero byte.
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌
+from RattleContractsTests.Support.Answers use take_turn
+from RattleContractsTests.Support.Files use Event as FileEvent
+from RattleContractsTests.Support.Twins use MayShow, as_events, shown
+from RattleDenotation.Operations use Invocation, await_reply, on_world
+from RattleDenotation.Platform use Event, replied
 from RattleDenotation.Program use Program
-from RattleIntegers.Integer use pos, ℤ
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Options use bind, find
-from RattleLanguage.Target use Target, bits32, bits64, signed_word
-from RattleLanguage.Value use Pointer, Value, fits, int, ptr
-from RattleMachineTests.Linux use counts, fallible, linux, rows, same_name, transfer
-from RattleSep.Proofs.OrdinaryRuns use FitsBuffers, HasQuietAnswers, bare_reply
-from RattleTriples.Outside use Outside
-from native.Bool use leb
-from native.List use get_or, length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Option use none-ne-some, some, some-injective
+from RattleLanguage.Options use any, bind
+from RattleLanguage.Value use Value
+from RattleMachine.Machine use MayEnd, Outcome, no_steps, start
+from RattleMachineTests.Linux use same_name
+from RattleMachineTests.Run use
+    Finishes, ScriptState, ends_turn, first_memory, first_state, is_finished, live, over, placement,
+    state_of
+from RattleMachineTests.Script use Script, fault_script, no_scripts, op_script
+from RattleMemory.Memory use Memory
+from RattleMemory.Result use Result, done
+from RattleTrees.Proofs.Tree use root-node
+from native.List use drop, get_elem?, get_or, length
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, []
+from std.Logic use inl
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
-abbrev pub EachRow : (String → SystemCall → Type 0) → List (String × SystemCall) → Type 0
-EachRow _ [] = Unit {0}
-EachRow Holds (first ∷ rest) = Holds first.0 first.1 × EachRow Holds rest
+abbrev pub has_output : List Event → Bool
+has_output =
+    any λ (it : Event). elim it [ replied _ call ↦ same_name call.request.name "write" | _ ↦ false ]
 
-pub of_any_row :
-    (Holds : String → SystemCall → Type 0) (name : String) (row : SystemCall)
-    (table : List (String × SystemCall))
-    → EachRow Holds table
-    → bind (find (λ (it : String × SystemCall). same_name it.0 name) table) (λ it. some it.1)
-      ≡ some row
-    → Holds name row
-of_any_row _ _ row [] _ found = absurd (none-ne-some row found)
-of_any_row Holds name row (first ∷ rest) each found =
-    by_key (of_any_row Holds name row rest each.1) (same_name first.0 name) refl found
-  where
-    by_key :
-        (bind (find (λ (it : String × SystemCall). same_name it.0 name) rest) (λ it. some it.1)
-            ≡ some row
-          → Holds name row)
-        → (is_first : Bool) → same_name first.0 name ≡ is_first
-        → bind
-            (cond is_first
-              (some first)
-              (find (λ (it : String × SystemCall). same_name it.0 name) rest))
-            (λ it. some it.1)
-          ≡ some row
-        → Holds name row
-    by_key in_rest false _ later = in_rest later
-    by_key _ true key here =
-        let same : first.0 ≡ name = are_same first.0 name key in
-        subst (Holds name) (some-injective _ _ here) (subst (λ n. Holds n first.1) same each.0)
+abbrev pub is_read : Script Value → Bool
+is_read (op_script (inl (on_world (await_reply call))) _) = same_name call.request.name "read"
+is_read _ = false
 
-none_is_least : (n : ℕ) → leb 0 n ≡ true
-none_is_least _ = grind
+-- `main` and the newest thread take turns, but a slow thread waits until there is output.
+mod _ (program : Program) (main : Invocation) (is_slow : Bool) where
+  abbrev pub alternate :
+      (fuel : ℕ) (text : List ℕ) (is_main : Bool) (state : ScriptState program (no_scripts program))
+      → Finishes program (no_scripts program) (state_of program (no_scripts program) state)
+  alternate zero _ _ _ = none
+  alternate (suc _) _ _ (over outcome events) = some ((outcome, events), λ _. no_steps _)
+  alternate (suc fuel) text is_main (live threads w) =
+      let scripts = no_scripts program in
+      let newest = length threads - 1 in
+      let is_idle = elim (get_elem? threads newest) as (λ _. Bool) [
+        | some thread ↦ is_finished thread
+        | none ↦ true
+      ] in
+      let me = cond (is_idle || cond is_slow (not (has_output w.trace)) is_main) 0 newest in
+      let script = elim (get_elem? threads me) as (λ _. Script Value) [
+        | some thread ↦ thread.0
+        | none ↦ fault_script
+      ] in
+      take_turn program scripts
+        (λ _ state.
+          alternate fuel (cond (is_read script) (drop 1 text) text)
+            (cond (ends_turn program scripts script) (not is_main) is_main) state)
+        [] threads w me (cond (is_read script) (get_or text 0 0) 0) (get_elem? threads me) λ _. refl
 
-small_results_fit : (target : Target)
-    → (fits (signed_word target) (pos 0) ≡ true) × (fits (signed_word target) (pos 1) ≡ true)
-small_results_fit target =
-    elim target.pointer_size
-      as (λ size.
-        let ty = signed_word (record target { pointer_size = size }) in
-        (fits ty (pos 0) ≡ true) × (fits ty (pos 1) ≡ true)) [
-          | bits32 ↦ (refl, refl)
-          | bits64 ↦ (refl, refl)
-        ]
+  abbrev pub ending_on : (text : List ℕ) → Result Memory → Option (Outcome × List Event)
+  ending_on text (done memory) =
+      bind (alternate 100000 text true (first_state program (no_scripts program) main [] memory))
+        λ finished. some finished.0
+  ending_on _ _ = none
 
-mod _ (program : Program) (any_outside : Outside) (is_idle input_ends : ℕ → Bool) where
-  abbrev outside : Outside
-  outside = record any_outside { may_hang = hangs_at is_idle; sets_back = sets_back_at input_ends }
+  abbrev Happens : Option (Outcome × List Event) → Type 0
+  Happens (some last) = MayEnd program main last.0 last.1
+  Happens none = Unit {0}
 
-  abbrev IsQuiet : (header list : Bytes) (name : String) → SystemCall → Type 0
-  IsQuiet header list name row =
-      (operands : List Value) (it : Footprint) (sent : List (List ℕ)) (trace : List Event)
-      → row.footprint header list operands ≡ some it
-      → FitsBuffers it.sent sent
-      → let request : SystemRequest = record {
-        name = name;
-        arguments = it.arguments;
-        sent = sent;
-      } in
-        outside.may_hang request ≡ false
-        → (result : ℤ) × (fits (signed_word program.declarations.target) result ≡ true)
-          × (row.allows trace (bare_reply request result) ≡ true)
-          × (outside.sets_back (bare_reply request result) ≡ false)
+  happens_from : (memory : Memory)
+      → first_memory program (no_scripts program) ≡ done memory
+      → (finished : Finishes program (no_scripts program) (
+          state_of program
+            (no_scripts program)
+            (first_state program (no_scripts program) main [] memory)))
+      → Happens (bind finished λ it. some it.0)
+  happens_from _ _ none = tt
+  happens_from memory is_first (some (_, steps)) =
+      let scripts = no_scripts program in
+      (state_of program scripts (first_state program scripts main [] memory),
+        (placement program scripts, ap (start main) is_first ∙ rw root-node), steps tt)
 
-  first_size : (sent : List (List ℕ)) (size : ℕ)
-      → std.List.map (λ (it : List ℕ). length it) sent ≡ [ size ]
-      → length (get_or sent 0 []) ≡ size
-  first_size [] _ sizes = ap (λ (all : List ℕ). get_or all 0 0) sizes
-  first_size (_ ∷ _) _ sizes = ap (λ (all : List ℕ). get_or all 0 0) sizes
+  happens : (text : List ℕ) (loaded : Result Memory)
+      → first_memory program (no_scripts program) ≡ loaded
+      → Happens (ending_on text loaded)
+  happens text (done memory) is_first =
+      happens_from memory is_first
+        (alternate 100000 text true (first_state program (no_scripts program) main [] memory))
+  happens _ _ _ = tt
 
-  abbrev WritesQuietly : (sent : List (List ℕ)) → Footprint → Type 0
-  WritesQuietly sent it =
-      FitsBuffers it.sent sent
-      → let request : SystemRequest = record {
-        name = "write";
-        arguments = it.arguments;
-        sent = sent;
-      } in
-        outside.may_hang request ≡ false
-        → (count : ℕ) × (fits (signed_word program.declarations.target) (pos count) ≡ true)
-          × (counts sent count ≡ true)
-          × (outside.sets_back (bare_reply request (pos count)) ≡ false)
+  pub on_input : (text : List ℕ) (how : Outcome) (events : List Event)
+      → ending_on text (first_memory program (no_scripts program)) ≡ some (how, events)
+      → MayEnd program main how events
+  on_input text how events found =
+      subst Happens found (happens text (first_memory program (no_scripts program)) refl)
 
-  -- A write sends one byte, if it has any.
-  one_byte : (sent : List (List ℕ)) (file : ℕ) (p : Pointer) (size : ℕ)
-      → WritesQuietly sent (record {
-        arguments = [ file, size ];
-        sent = [ record { start = p; size = size } ];
-        filled = [];
-      })
-  one_byte _ _ _ zero _ _ =
-      (0, (small_results_fit program.declarations.target).0, none_is_least _, refl)
-  one_byte sent _ _ (suc size) sizes _ =
-      let one_fits : leb 1 (min (suc size) 0x7ffff000) ≡ true = grind in
-      (1, (small_results_fit program.declarations.target).1,
-        ap (λ n. leb 1 (min n 0x7ffff000)) (first_size sent (suc size) sizes) ∙ one_fits, refl)
+  pub shows_on : (text : List ℕ) (how : Outcome) (events : List FileEvent)
+      → as_events program main (ending_on text (first_memory program (no_scripts program)))
+        ≡ some (how, events)
+      → MayShow program main how events
+  shows_on text how events =
+      shown program main how events (ending_on text (first_memory program (no_scripts program)))
+        λ last. on_input text last.0 last.1
 
-  writes : (header list : Bytes)
-      → IsQuiet header list "write" (fallible (transfer true) λ _ event. counts event.request.sent)
-  writes _ _ [ int _ (pos file), ptr p, int _ (pos size) ] _ sent _ found sizes prompt =
-      let it =
-        subst (WritesQuietly sent) (some-injective _ _ found) (one_byte sent file p size) sizes
-          prompt in
-      (pos it.0, it.1, it.2, it.3)
-  writes _ _ _ it _ _ found _ _ = absurd (none-ne-some it found)
+abbrev pub finished_well : Option (Outcome × List Event) → Bool
+finished_well (some (Outcome.returned _, _)) = true
+finished_well (some (Outcome.stopped, _)) = true
+finished_well _ = false
 
-  each_is_quiet : (header list : Bytes) → EachRow (IsQuiet header list) rows
-  each_is_quiet header list =
-      let zero_fits = (small_results_fit program.declarations.target).0 in
-      (λ _ _ _ _ _ _ _. (pos 0, zero_fits, refl, refl), (writes header list,
-        (λ _ _ _ _ _ _ (clash : true ≡ false). absurd (cc only clash),
-        (λ _ _ _ _ _ _ (clash : true ≡ false). absurd (cc only clash),
-        (λ _ _ _ _ _ _ (clash : true ≡ false). absurd (cc only clash), tt)))))
-
-  pub linux_answers :
-      HasQuietAnswers
-        (record program { system_calls = linux })
-        (record any_outside { may_hang = hangs_at is_idle; sets_back = sets_back_at input_ends })
-  linux_answers header list name operands row it sent trace found =
-      of_any_row (IsQuiet header list) name row rows (each_is_quiet header list) found operands it
-        sent trace
+-- With no input, that run returns or exits.
+abbrev pub can_finish : Program → Invocation → Bool
+can_finish program main =
+    finished_well (ending_on program main false [] (first_memory program (no_scripts program)))

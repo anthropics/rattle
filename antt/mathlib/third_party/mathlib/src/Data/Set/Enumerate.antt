@@ -1,110 +1,194 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2021 Yaël Dillies, Bhavik Mehta. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
+-- Authors: Yaël Dillies, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Set enumeration
+-- # Equitable functions
 --
--- This file allows enumeration of sets given a choice function.
--- The definition does not assume `sel` actually is a choice function, i.e. sel s ∈ s and
--- sel s = none ↔ s = ∅. These assumptions are added to the lemmas needing them.
+-- This file defines equitable functions.
+--
+-- A function `f` is equitable on a set `s` if `f a₁ ≤ f a₂ + 𝟙` for all a₁, a₂ ∈ s. This is mostly
+-- useful when the codomain of `f` is `ℕ` or `ℤ` (or more generally a successor order).
 
-use mathlib.Algebra.Arithmetic.NatPrelude as Nat
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
-from mathlib.Core.Data.Option.Basic use Option-monad
-use mathlib.Core.Data.Option.Basic.Option
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Instances.Parts.Data use
+    basics, cancel_orders, finsets, lattices, naturals, ordered_monoids, semirings, sets
+from mathlib.Prelude.Algebra use
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommSemigroup-to_comm_magma,
+    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_zero_le_one_class,
+    Nat-comm_semigroup, Semiring, Semiring-to_add_comm_monoid, add-le-add,
+    is_left_cancel_add_of_add_left_reflect_le, le-add_of_nonneg_right, mul_comm, zero-le-one, ∑∈
 from mathlib.Prelude.Base use
-    Coded, El-encodes, Option, ap, no_confusion_of_nat, none, out_false, refl, some, subst, suc,
-    sym, zero, Π_encodes, ℕ, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌≡◌, ◌≤◌, ◌⬝₀
-from mathlib.Prelude.Basic use Set, Set-has_membership, Set-has_sdiff, ◌>>=⟨◌⟩◌, ｛◌｝ˢ
-from mathlib.Solve.Omega use nat_arith
-pub mod Set where
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use diff
+    Add, Coded, El, El-reads, Le, One, by_em, code_of, dec, enc, eqv, iff_by, obtain, or_elim, refl,
+    suc, suppose_not, sym, Π_reads, Ω, ℕ, ∃, ∃_congr, ∅, ∥∥₁_congr, 𝟙, ◌+◌, ◌/◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌,
+    ◌∈◌, ◌∨₁◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    Finset, LinearOrder, PartialOrder, SemilatticeInf-to_partial_order, Set, le_antisymm, le_refl,
+    le_rfl, le_trans, lt_of_le_of_ne, lt_of_lt_of_le, not-le, ◌''◌, ◌⊆◌, ♯◌, ｛◌｝ˢ
+use std.Logic.Iff
+
+pub mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-const_nat
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum, sum-lt-sum
+  pub from mathlib.Data.Finset.Card.Finset use card-pos
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
+
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-le_of_lt
+  pub from mathlib.Algebra.Arithmetic.NatDiv use div-eq_of_lt-le, mul-div_cancel_left
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use le-and-le-add-one_iff
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use le-succ, le_of_succ-le-succ
 
 pub mod Set where
-  -- Given a choice function `sel`, enumerates the elements of a set in the order a 0 = sel s, a 1 =
-  -- sel (s ∖ {a 0}), a 2 = sel (s ∖ {a 0, a 1}), ... and stops when sel
-  -- (s ∖ {a 0, ..., a n}) = none. Note that we don't require `sel` to be a choice function.
-  unfoldable pub enumerate {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (sel : Set α → Option α) → Set α → ℕ → Option α
-  enumerate sel s' zero = sel s'
-  enumerate {α} sel s' (suc n') =
-      ◌>>=⟨◌⟩◌ {β = α} (sel s') (Option.monad {ℓ}).to_bind λ (a : α). enumerate sel (s' ∖ ｛ a ｝ˢ) n'
+  pub from mathlib.Data.Set.Basic.Set use eq-empty-or-Nonempty, mem-empty_iff_false, not_mem-empty
+  pub from mathlib.Data.Set.Image.Set use image-subset_iff
+  pub from mathlib.Data.Set.Subsingleton.Set use Subsingleton
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc
 
-  pub enumerate-eq-none_of_sel {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (sel : Set α → Option α) {s : Set α} (h : sel s ≡ none) {n : ℕ}
-      → enumerate sel s n ≡ none
-  unfolding enumerate
-  enumerate-eq-none_of_sel sel h {n = zero} = h
-  enumerate-eq-none_of_sel sel h {n = suc m} = rw h refl
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
 
-  pub enumerate-eq-none {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (sel : Set α → Option α) {s : Set α} {n₁ n₂ : ℕ}
-      → enumerate sel s n₁ ≡ none
-      → n₁ ≤ n₂
-      → enumerate sel s n₂ ≡ none
-  unfolding enumerate
-  enumerate-eq-none {α} sel {s} {n₁ = zero} h₁ h₂ = enumerate-eq-none_of_sel sel h₁
-  enumerate-eq-none {α} sel {s} {n₁ = suc n} {n₂ = zero} h₁ h₂ = absurd (omega nat_arith)
-  enumerate-eq-none {α} sel {s} {n₁ = suc n} {n₂ = suc m} h₁ h₂ =
-      k (λ t hh. enumerate-eq-none sel {s = t} {n₁ = n} {n₂ = m} hh (Nat.le_of_succ-le-succ h₂))
-        (sel s) refl
-    where
-      k :
-          (r : (t : Set α) → enumerate sel t n ≡ none → enumerate sel t m ≡ none) (o : Option α)
-          (e : sel s ≡ o)
-          → enumerate sel s (suc m) ≡ none
-      k r none e = enumerate-eq-none_of_sel sel e {n = suc m}
-      k r (some b) e = simp e (r (s ∖ ｛ b ｝ˢ) (simp e at h₁))
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use singleton, «unfold»
 
-  pub enumerate-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (sel : Set α → Option α)
-      (h_sel : (s : Set α) (a : α) → sel s ≡ some a → a ∈ s) {s : Set α} {n : ℕ} {a : α}
-      → enumerate sel s n ≡ some a
-      → a ∈ s
-  unfolding Set enumerate diff ◌∈ᵖ◌
-  enumerate-mem {α} sel h_sel {s} {n = zero} {a} h = h_sel s a h
-  enumerate-mem {α} sel h_sel {s} {n = suc m} {a} h =
-      k (λ t. enumerate-mem sel h_sel {s = t} {n = m} {a = a}) (sel s) refl
-    where
-      k : (r : (t : Set α) → enumerate sel t m ≡ some a → a ∈ t) (o : Option α) (e : sel s ≡ o)
-          → a ∈ s
-      k r none e = absurd (out_false (
-            no_confusion_of_nat (λ (o : Option α). elim o [ none ↦ 0 | some _ ↦ 1 ])
-              (sym (enumerate-eq-none_of_sel sel e {n = suc m}) ∙ h)))
-      k r (some b) e = r (s ∖ ｛ b ｝ˢ) (simp e at h) ⬝₀
+pub mod Set where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃leβ : Le β⦄ ⦃addβ : Add β⦄ ⦃oneβ : One β⦄ (s : Set α)
+      (f : α → β) where
+    unfoldable pub EquitableOnᵖ : Ω
+    EquitableOnᵖ = code_of ((a₁ a₂ : α) → a₁ ∈ s → a₂ ∈ s → f a₁ ≤ f a₂ + 𝟙)
 
-  pub enumerate_inj {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (sel : Set α → Option α) {n₁ n₂ : ℕ} {a : α} {s : Set α}
-      (h_sel : (s : Set α) (a : α) → sel s ≡ some a → a ∈ s) (h₁ : enumerate sel s n₁ ≡ some a)
-      (h₂ : enumerate sel s n₂ ≡ some a)
-      → n₁ ≡ n₂
-  unfolding enumerate
-  enumerate_inj {α} sel {n₁} {n₂} {a} {s} h_sel h₁ h₂ = go s n₁ n₂ h₁ h₂
-    where
-      notin : (t : Set α) (m : ℕ) → enumerate sel (t ∖ ｛ a ｝ˢ) m ≡ some a → ⊥
-      notin t m e = ((mem-sdiff a).0 (enumerate-mem sel h_sel e)).1 (mem-singleton_iff.1 refl)
+    -- A set is equitable if no element value is more than one bigger than another.
+    abbrev pub EquitableOn : Type 0
+    EquitableOn = El EquitableOnᵖ
 
-      code : Option α → Type 0
-      code none = ⊥
-      code (some _) = Unit
+  pub mod EquitableOn where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃leβ : Le β⦄ ⦃addβ : Add β⦄
+        ⦃oneβ : One β⦄ where
+      pub fold : {s : Set α} {f : α → β} (h : (a₁ a₂ : α) → a₁ ∈ s → a₂ ∈ s → f a₁ ≤ f a₂ + 𝟙)
+          → EquitableOn s f
+      unfolding EquitableOnᵖ
+      fold h = enc h
 
-      sel_some : (t : Set α) (m : ℕ) (o : Option α)
-          → sel t ≡ o
-          → enumerate sel t (suc m) ≡ some a
-          → (b : α) × (sel t ≡ some b)
-      sel_some t m none e e₁ = absurd (subst code (sym (rw e at e₁)) tt)
-      sel_some t m (some b) e e₁ = (b, e)
+      pub empty : (f : α → β) → EquitableOn ∅ f
+      empty f = fold λ a b ha _. absurd (not_mem-empty a ha)
 
-      go : (t : Set α) (m₁ m₂ : ℕ)
-          → enumerate sel t m₁ ≡ some a
-          → enumerate sel t m₂ ≡ some a
-          → m₁ ≡ m₂
-      go t zero zero e₁ e₂ = refl
-      go t zero (suc m) e₁ e₂ = absurd (notin t m (rw e₁ at e₂))
-      go t (suc m) zero e₁ e₂ = absurd (notin t m (rw e₂ at e₁))
-      go t (suc m₁) (suc m₂) e₁ e₂ =
-          let (b, e) = sel_some t m₁ (sel t) refl e₁ in
-          ap suc (go (t ∖ ｛ b ｝ˢ) m₁ m₂ (rw e at e₁) (rw e at e₂))
+      pub «unfold» : {s : Set α} {f : α → β} (h : EquitableOn s f) (a₁ a₂ : α)
+          → a₁ ∈ s
+          → a₂ ∈ s
+          → f a₁ ≤ f a₂ + 𝟙
+      unfolding EquitableOnᵖ
+      «unfold» h = dec h
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {s : Set α} {f : α → ℕ} where
+      pub iff_exists_le-le-add-one :
+          EquitableOn s f ↔ ∃ λ (b : ℕ). (a : α) → a ∈ s → b ≤ f a × f a ≤ b + 1
+      iff_exists_le-le-add-one = (fwd, bwd)
+        where
+          fwd : EquitableOn s f → ∃ λ (b : ℕ). (a : α) → a ∈ s → b ≤ f a × f a ≤ b + 1
+          fwd h =
+              or_elim (eq-empty-or-Nonempty s)
+                (λ e. ∣ (0, λ a ha. absurd ((mem-empty_iff_false a).0 (rw e at ha))) ∣₁)
+                λ hn. obtain (Nonempty.unfold hn) λ x hx.
+                  by_em ((y : α) → y ∈ s → f x ≤ f y)
+                    (λ hm. ∣ (f x, λ y hy. (hm y hy, «unfold» h y x hy hx)) ∣₁)
+                    λ n.
+                      by_em (∃ λ (w : α). w ∈ s × f w < f x)
+                        (λ ex. obtain ex λ w p.
+                          let e : suc (f w) ≡ f x =
+                            le_antisymm (Nat.succ-le_of_lt p.1) («unfold» h x w hx p.0) in
+                          ∣ (f w,
+                            λ y hy. (Nat.le_of_succ-le-succ (rw (← e) at («unfold» h x y hx hy)),
+                              «unfold» h y w hy p.0)) ∣₁)
+                        λ nex. absurd (
+                          n λ y hy.
+                            by_em (f x ≤ f y) (λ l. l)
+                              λ nl. absurd (nex (∣ (y, (hy, not-le.0 nl)) ∣₁)))
+
+          bwd : (∃ λ (b : ℕ). (a : α) → a ∈ s → b ≤ f a × f a ≤ b + 1) → EquitableOn s f
+          bwd ex = fold λ x y hx hy.
+              obtain ex λ b hb. le_trans (hb x hx).1 (add-le-add (hb y hy).0 (le_refl 1))
+
+      pub iff_exists_image-subset-Icc : EquitableOn s f ↔ ∃ λ (b : ℕ). f '' s ⊆ Icc b (b + 1)
+      unfolding Set Icc Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      iff_exists_image-subset-Icc =
+          simp (image-subset_iff, ∥∥₁_congr) (iff_by (eqv iff_exists_le-le-add-one))
+
+      pub iff_exists_eq-eq-add-one :
+          EquitableOn s f ↔ ∃ λ (b : ℕ). (a : α) → a ∈ s → f a ≡ b ∨₁ f a ≡ b + 1
+      iff_exists_eq-eq-add-one = Iff.trans iff_exists_le-le-add-one (
+          ∃_congr λ b. (λ h a ha. Nat.le-and-le-add-one_iff.0 (h a ha),
+            λ h a ha. Nat.le-and-le-add-one_iff.1 (h a ha)))
+
+  pub not-EquitableOn {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ ⦃addβ : Add β⦄
+      ⦃oneβ : One β⦄ {s : Set α} {f : α → β}
+      → ¬ EquitableOn s f ↔ ∃ λ (a : α). a ∈ s × ∃ λ (b : α). b ∈ s × f b + 𝟙 < f a
+  not-EquitableOn =
+      (λ n. suppose_not λ c. n (
+          EquitableOn.fold
+            λ a b ha hb. suppose_not λ d. c (∣ (a, (ha, ∣ (b, (hb, not-le.0 d)) ∣₁)) ∣₁)),
+        λ e h. obtain e λ a p. obtain p.1 λ b q. not-le.1 q.1 (EquitableOn.unfold h a b p.0 q.0))
+
+  pub mod Subsingleton where
+    pub equitable_on {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃sβ : Semiring β⦄
+        ⦃oβ : PartialOrder β⦄ ⦃orβ : IsOrderedRing β⦄ {s : Set α} (hs : Subsingleton s) (f : α → β)
+        → EquitableOn s f
+    equitable_on hs f =
+        EquitableOn.fold λ i j hi hj.
+          rw (Set.Subsingleton.unfold hs i hi j hj) (le-add_of_nonneg_right zero-le-one)
+
+  pub mod EquitableOn where
+    pub singleton {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃sβ : Semiring β⦄
+        ⦃oβ : PartialOrder β⦄ ⦃orβ : IsOrderedRing β⦄ (a : α) (f : α → β)
+        → EquitableOn ｛ a ｝ˢ f
+    singleton a f = Subsingleton.equitable_on Subsingleton.singleton f
+
+pub mod Finset where
+  pub mod EquitableOn where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {s : Finset α} {f : α → ℕ} where
+      pub iff_le-le-add-one :
+          Set.EquitableOn ⟦ s ⟧ f ↔ ((a : α) → a ∈ s → ∑∈ s f / ♯ s ≤ f a × f a ≤ ∑∈ s f / ♯ s + 1)
+      unfolding ◌∈ᵖ◌
+      iff_le-le-add-one =
+          let instance i = is_left_cancel_add_of_add_left_reflect_le {α = ℕ} in
+          Iff.trans Set.EquitableOn.iff_exists_le-le-add-one
+            (λ e. obtain e λ b hb.
+                by_em ((a : α) → a ∈ s → f a ≡ b + 1)
+                  (λ h a ha.
+                    rw (h a ha, sum-const_nat h,
+                        Nat.mul-div_cancel_left _ (card-pos.1 (Nonempty.fold (∣ (a, ha) ∣₁))))
+                      (le_rfl, Nat.le-succ _))
+                  λ h.
+                    by_em (∃ λ (x : α). x ∈ s × f x ≢ b + 1)
+                      (λ w. obtain w λ x hx.
+                        let q : b ≡ ∑∈ s f / ♯ s = sym (
+                          Nat.div-eq_of_lt-le
+                            (le_trans (rw (sum-const_nat λ _ _. refl, mul_comm b) le_rfl)
+                              (sum-le-sum λ a ha. (hb a (dec ha)).0))
+                            (lt_of_lt_of_le
+                              (sum-lt-sum (λ a ha. (hb a (dec ha)).1)
+                                (∣ (x, (hx.0, lt_of_le_of_ne (hb x (dec hx.0)).1 hx.1)) ∣₁))
+                              (rw (mul_comm _, sum-const_nat λ _ _. refl) le_rfl))) in
+                        λ a ha. rw (← q) (hb a (dec ha)))
+                      λ k. absurd (
+                        h λ a ha. by_em (f a ≡ b + 1) (λ z. z) λ n. absurd (k (∣ (a, (ha, n)) ∣₁))),
+              λ h. ∣ (∑∈ s f / ♯ s, h) ∣₁)
+
+      pub le : {a : α} (h : Set.EquitableOn ⟦ s ⟧ f) (ha : a ∈ s) → ∑∈ s f / ♯ s ≤ f a
+      le {a} h ha = (iff_le-le-add-one.0 h a ha).0
+
+      pub le-add-one : {a : α} (h : Set.EquitableOn ⟦ s ⟧ f) (ha : a ∈ s) → f a ≤ ∑∈ s f / ♯ s + 1
+      le-add-one {a} h ha = (iff_le-le-add-one.0 h a ha).1
+
+      pub iff :
+          Set.EquitableOn ⟦ s ⟧ f ↔ ((a : α) → a ∈ s → f a ≡ ∑∈ s f / ♯ s ∨₁ f a ≡ ∑∈ s f / ♯ s + 1)
+      iff = (λ h a ha. Nat.le-and-le-add-one_iff.0 (iff_le-le-add-one.0 h a ha),
+          λ h. iff_le-le-add-one.1 λ a ha. Nat.le-and-le-add-one_iff.1 (h a ha))
+
+-- ── rulesets
+pub ruleset simps = (Set.EquitableOn.empty, Set.not-EquitableOn)

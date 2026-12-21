@@ -1,45 +1,72 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a copy keeps of a value.
+-- What holds while an aggregate is encoded or decoded field by field.
 
-mod Copying {𝓁} where
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.interpreter.specs.Holding {𝓁} use AllFit, Fits, IsSettled
-from Rattle.interpreter.specs.Rows {𝓁} use aggregate_of
+mod Encoding {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.interpreter.specs.Holding {𝓁} use
+    AllFit, Fits, Gives, Grows, HasCount, HasShape, IsSettled, Owns, Sized
+from Rattle.interpreter.specs.Types.DenotationContextEvaluator use Evaluator
 from Rattle.interpreter.types use
-    Aggregate, language-value-Begun as Begun, language-value-Copier as Copier,
-    language-value-Copying as Copying, language-value-Value as Value
+    denotation-encoding-Decoding as Decoding, denotation-encoding-Encoding as Encoding,
+    language-bytes-Byte as Byte, language-value-Begun as Begun, language-value-Value as Value,
+    outcome-Outcome as Outcome
 from Rattle.layout.specs.Interpreting use Known
+from Rattle.layout.types use concrete-Concrete as Concrete
 from Rattle.stack.specs.Machine use Contract
-from RattleLemmas.Quantifiers use All, Contains
+from RattleGenerated.Prelude use Result
+from RattleLemmas.Quantifiers use All
+from RattleLemmas.Results use IfOk
 from native.List use length
+from std.List use List as Vec
 from std.Path use ◌≡◌
 
-abbrev pub IsCopyOf : (source copy : Value) → Type 0
-IsCopyOf source copy =
-    ((known : Known) → Fits known source → Fits known copy)
-    × ((known : Known) → IsSettled known source → IsSettled known copy)
+pub record IsEncoding (known : Known) (frame : Encoding) : Type 0 where
+  pub shaped : HasShape known frame.ty
+  pub sized : Sized known frame.ty (length frame.encoded)
+  pub counted : HasCount known frame.ty frame.variant (length frame.fields.now + frame.repeats)
+  pub fit : All (Fits known) frame.fields.now
 
-abbrev pub source_of : Copying → Value
-source_of it = aggregate_of it.ty it.variant it.fields.now it.repeats it.held
+abbrev pub BeginsEncoding : Concrete → Known → Begun (Vec Byte) Encoding → Type 0
+BeginsEncoding ty known (Begun.Done it) = Sized known ty (length it)
+BeginsEncoding ty known (Begun.Fields it) = (it.ty ≡ ty) × IsEncoding known it
 
--- A partly copied aggregate, with at least `more` fields left.
-pub record IsCopying (it : Copying) (more : ℕ) : Type 0 where
-  pub within : length it.copies + more ≤ length it.fields.now
-  pub fit : (known : Known) → Fits known (source_of it) → AllFit known it.copies
-  pub settled : (known : Known) → Fits known (source_of it) → All (IsSettled known) it.copies
+abbrev pub encoding : Contract {0} Evaluator Encoding (Encoding × ℕ) (Result (Vec Byte) Outcome)
+encoding = record {
+  Pre = λ old task. IsEncoding old.types task;
+  Post = λ old task new result.
+      Gives old.types new.types (λ known it. Sized known task.ty (length it)) result;
+  Awaits = λ frame old task middle inner.
+      Grows old.types middle.types
+      × (task.ty ≡ frame.0.ty)
+      × IsEncoding middle.types frame.0
+      × (frame.0.index < length frame.0.fields.now)
+      × Sized middle.types inner.ty (length inner.encoded)
+      × (frame.1 + length inner.encoded ≤ length frame.0.encoded);
+}
 
-abbrev pub BeginsCopy : Value → Begun Value Copying → Type 0
-BeginsCopy source (Begun.Done copy) = IsCopyOf source copy
-BeginsCopy source (Begun.Fields it) = (source ≡ source_of it) × IsCopying it 0
+-- A partly decoded variant, with at least `more` fields left.
+pub record Decodes (known : Known) (frame : Decoding) (more : ℕ) : Type 0 where
+  pub owned : Owns known frame.ty
+  pub shaped : HasShape known frame.ty
+  pub sized : Sized known frame.ty (length frame.encoded.now)
+  pub fit : AllFit known frame.fields
+  pub settled : All (IsSettled known) frame.fields
+  pub counted : HasCount known frame.ty frame.variant (frame.listed + frame.repeats)
+  pub within : length frame.fields + more ≤ frame.listed
 
-abbrev pub copying : Contract {0} Copier Copying Copying Value
-copying = record {
-  Pre = λ _ whole. IsCopying whole 0;
-  Post = λ _ whole _ copy. IsCopyOf (source_of whole) copy;
-  Awaits = λ frame _ whole _ inner.
-      (source_of whole ≡ source_of frame)
-      × IsCopying frame 1
-      × Contains frame.fields.now (source_of inner);
+abbrev pub IsDecoding : Known → Decoding → Type 0
+IsDecoding known frame = Decodes known frame 0
+
+abbrev pub BeginsDecoding : Known → Begun Value Decoding → Type 0
+BeginsDecoding known (Begun.Done it) = Fits known it × IsSettled known it
+BeginsDecoding known (Begun.Fields it) = IsDecoding known it
+
+abbrev pub decoding : Contract {0} Evaluator Decoding Decoding (Result Value Outcome)
+decoding = record {
+  Pre = λ old task. IsDecoding old.types task;
+  Post =
+      λ old _ new result. Gives old.types new.types Fits result × IfOk result (IsSettled new.types);
+  Awaits = λ frame old _ middle _. Grows old.types middle.types × Decodes middle.types frame 1;
 }

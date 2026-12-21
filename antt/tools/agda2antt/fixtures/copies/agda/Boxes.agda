@@ -1,26 +1,22 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Records for InnerOpen: a box, and a record over the two parameters that InnerOpen's module
--- Packed has before its record argument.
-module Boxes where
+-- A parameter the declarations depend on: a record whose second field's type mentions the
+-- first, a data type with such a field, and an indexed family with a parameter of its own.
+module DepParam (A : Set) (P : A → Set) where
 
-record Box (X : Set) : Set where
-  constructor box
-  field get : X
+record Sig : Set where
+  constructor _,_
+  field
+    fst : A
+    snd : P fst
 
-record Pack (A : Set) (a : Box (Box A → A)) : Set where
-  constructor pack
-  field item : A
+data Tree : Set where
+  leaf : Tree
+  node : (a : A) → P a → Tree → Tree
 
--- a record over a parameter whose type is the type parameter itself
-record Tag (A : Set) (x : A) : Set where
-  constructor tag
-  field lab : A
+data Pointed (a₀ : A) : A → Set where
+  pt : Pointed a₀ a₀
 
--- a record that opens its field's own record publicly inside itself: Cell's module has a 'get'
--- of its own, a copy of Box's, whose record argument Agda names r
-record Cell (A : Set) (x : A) : Set where
-  constructor cell
-  field inner : Box A
-  open Box inner public
+getFst : Sig → A
+getFst s = Sig.fst s

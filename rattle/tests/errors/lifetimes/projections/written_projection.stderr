@@ -1,7 +1,14 @@
-error: no bound in scope and no impl shows what this type needs
- --> written_projection.rt:8:55
-  |
-8 | fn lengthen<'a, T: Lends<'a>>(item: T::Item) -> <T as Lends<'static>>::Item {
-  |                                                       ^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+// A future's type names a witness of each bound, though these two differ only in a lifetime.
+
+trait Lends<'a> {}
+
+async fn accepted<'a, 'b, T: Lends<'a> + Lends<'b>>(lender: &T, byte: &'a u8) -> &'a u8 {
+    byte
+}
+
+async fn refused<'a, 'b, T: Lends<'a> + Lends<'b>>(lender: &T, byte: &'b u8) -> &'a u8 {
+    byte
+}

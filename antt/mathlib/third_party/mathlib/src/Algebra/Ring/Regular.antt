@@ -3,143 +3,90 @@
 -- Authors: Jeremy Avigad, Leonardo de Moura, Floris van Doorn, Yury Kudryashov, Neil Strickland
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas about regular elements in rings.
+-- # Semirings and rings
+--
+-- This file gives lemmas about semirings, rings and domains.
+-- This is analogous to `mathlib.Algebra.Group.Basic`,
+-- the difference being that the former is about `+` and `*` separately, while
+-- the present file is about their interaction.
+--
+-- For the definitions of semirings and rings see `mathlib.Algebra.Ring.Defs`.
 
-from mathlib.Algebra.Group.Basic use right_eq-add, sub-eq-zero
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_group, AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_sub
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
+from mathlib.Algebra.Group.DivInvMonoid use
+    InvolutiveNeg-to_neg, SubNegMonoid-to_sub, neg-neg, sub-eq-add-neg
 from mathlib.Algebra.Group.Monoid use
-    AddCancelMonoid-to_add_right_cancel_monoid, AddCommMonoid-to_add_monoid,
-    AddMonoid-to_add_zero_class, AddRightCancelMonoid-to_add_right_cancel_semigroup,
-    IsDedekindFiniteMonoid, MulOne-to_one, MulOneClass-to_mul_one, mul-one, one-mul, zero-add
-from mathlib.Algebra.Group.Semigroup use
-    AddRightCancelSemigroup-to_is_right_cancel_add, Semigroup-to_mul, mul_assoc
-from mathlib.Algebra.GroupWithZero.Defs use
-    IsCancelMulZero, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NoZeroDivisors,
-    SemigroupWithZero-to_semigroup, eq-zero-or-eq-zero_of_mul-eq-zero
-use mathlib.Algebra.GroupWithZero.Defs.IsCancelMulZero
-use mathlib.Algebra.GroupWithZero.Defs.IsLeftCancelMulZero
-use mathlib.Algebra.GroupWithZero.Defs.IsRightCancelMulZero
-from mathlib.Algebra.GroupWithZero.Regular use not-IsLeftRegular-zero
-from mathlib.Algebra.Regular.Defs use
-    IsLeftRegular, IsLeftRegularᵖ, IsRegular, IsRightRegular, IsRightRegularᵖ
+    MulOne-to_mul, MulOne-to_one, MulOneClass, MulOneClass-to_mul_one
+from mathlib.Algebra.Group.Semigroup use SemiconjBy, SemiconjByᵖ
 from mathlib.Algebra.Ring.Defs use
-    Distrib-left_distrib_class, Distrib-right_distrib_class, Distrib-to_add, Distrib-to_mul,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocRing, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalNonAssocSemiring-to_mul_zero_class, NonUnitalSemiring-to_semigroup_with_zero, Ring,
-    Ring-to_non_assoc_ring, Ring-to_semiring, Semiring-to_non_assoc_semiring,
-    Semiring-to_non_unital_semiring, add-mul, distrib_of_semiring, mul-add, mul-sub,
-    mul_zero_one_class_of_semiring, sub-mul
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Core.Prelude.Or
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
+    Distrib, Distrib-left_distrib_class, Distrib-right_distrib_class, Distrib-to_add,
+    Distrib-to_mul, HasDistribNeg, HasDistribNeg-to_involutive_neg, NonUnitalNonAssocRing,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    left_distrib, mul-neg, neg-mul, right_distrib
 from mathlib.Prelude.Base use
-    Coded, El, ap, enc, sym, Π_encodes, →_encodes, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌↔◌,
-    ◌∙◌, ◌≡◌
-from mathlib.Prelude.Basic use Injectiveᵖ, Nontrivial
-use std.Logic.Iff
-pub mod IsDedekindFiniteMonoid where
-  pub from mathlib.Algebra.Group.Monoid.IsDedekindFiniteMonoid use iff
-pub mod IsRegular where
-  pub from mathlib.Algebra.Regular.Defs.IsRegular use left
+    Coded, El-encodes, Mul, ap, ap₂, in_eq, of_true, propext, sym, 𝟙, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌,
+    ◌≡◌
+pub mod SemiconjBy where
+  pub from mathlib.Algebra.Group.Semiconj.Defs.SemiconjBy use one_leftᵖ, one_rightᵖ
+  pub from mathlib.Algebra.Group.Semigroup.SemiconjBy use eq
 
-pub mod IsLeftRegular where
-  -- Left `Mul` by a `k : α` over `Ring α` is injective, if `k` is not a zero divisor.
-  -- The class that restricts all terms of `α` to have this property is `NoZeroDivisors`.
-  pub of_non_zero-divisor {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NonUnitalNonAssocRing α⦄ (k : α)
-      (h : (x : α) → k * x ≡ 𝟘 → x ≡ 𝟘)
-      → IsLeftRegular k
-  unfolding Injectiveᵖ
-  of_non_zero-divisor {α} k h =
-      enc
-        let p : (x y : α) → k * x ≡ k * y → x ≡ y =
-            λ x y e. sub-eq-zero.0 (h _ (rw mul-sub (sub-eq-zero.1 e))) in
-          p
+pub mod SemiconjBy where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub add_right :
+        ⦃disR : Distrib R⦄ {a x y x' y' : R} (h : SemiconjBy a x y) (h' : SemiconjBy a x' y')
+        → SemiconjBy a (x + x') (y + y')
+    unfolding SemiconjByᵖ
+    add_right {a} {x} {y} {x'} {y'} h h' =
+        in_eq (left_distrib a x x' ∙ ap₂ ◌+◌ (eq h) (eq h') ∙ sym (right_distrib y y' a))
 
-pub mod IsRightRegular where
-  -- Right `Mul` by a `k : α` over `Ring α` is injective, if `k` is not a zero divisor.
-  -- The class that restricts all terms of `α` to have this property is `NoZeroDivisors`.
-  pub of_non_zero-divisor {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NonUnitalNonAssocRing α⦄ (k : α)
-      (h : (x : α) → x * k ≡ 𝟘 → x ≡ 𝟘)
-      → IsRightRegular k
-  unfolding Injectiveᵖ
-  of_non_zero-divisor {α} k h =
-      enc
-        let p : (x y : α) → x * k ≡ y * k → x ≡ y =
-            λ x y e. sub-eq-zero.0 (h _ (rw sub-mul (sub-eq-zero.1 e))) in
-          p
+    pub add_left : ⦃disR : Distrib R⦄ {a b x y : R} (ha : SemiconjBy a x y) (hb : SemiconjBy b x y)
+        → SemiconjBy (a + b) x y
+    unfolding SemiconjByᵖ
+    add_left {a} {b} {x} {y} ha hb =
+        in_eq (right_distrib a b x ∙ ap₂ ◌+◌ (eq ha) (eq hb) ∙ sym (left_distrib y a b))
 
-pub mod IsRegular where
-  pub of_ne-zero' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NonUnitalNonAssocRing α⦄ ⦃nzdα : NoZeroDivisors α⦄ {k : α}
-      (hk : k ≢ 𝟘)
-      → IsRegular k
-  of_ne-zero' {k} hk = record {
-    left' =
-        IsLeftRegular.of_non_zero-divisor k
-          λ _ h. Or.resolve_left (eq-zero-or-eq-zero_of_mul-eq-zero h) hk;
-    right' =
-        IsRightRegular.of_non_zero-divisor k
-          λ _ h. Or.resolve_right (eq-zero-or-eq-zero_of_mul-eq-zero h) hk;
-  }
+    mod _ ⦃mulR : Mul R⦄ ⦃dnR : HasDistribNeg R⦄ where
+      pub neg_right : {a x y : R} (h : SemiconjBy a x y) → SemiconjBy a (- x) (- y)
+      unfolding SemiconjByᵖ ◌≡ᵖ◌
+      neg_right {a} {x} {y} h = in_eq (mul-neg a x ∙ ap (λ z. - z) (eq h) ∙ sym (neg-mul y a))
 
-  pub iff_ne-zero' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ntα : Nontrivial α⦄ ⦃rα : NonUnitalNonAssocRing α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ {k : α}
-      → IsRegular k ↔ k ≢ 𝟘
-  iff_ne-zero' = (λ hr e. not-IsLeftRegular-zero (rw e at (left hr)), of_ne-zero')
+      pub neg_right_iff : {a x y : R} → SemiconjBy a (- x) (- y) ↔ SemiconjBy a x y
+      neg_right_iff = grind (neg_right, neg-neg)
 
-pub mod NoZeroDivisors where
-  -- A ring with no zero divisors is a cancellative `MonoidWithZero`.
-  pub to_is_cancel_mul_zero' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : NonUnitalNonAssocRing α⦄ ⦃nzdα : NoZeroDivisors α⦄
-      → IsCancelMulZero α
-  to_is_cancel_mul_zero' {α} =
-      IsCancelMulZero.mk
-        ⦃to_is_left_cancel_mul_zero = IsLeftCancelMulZero.mk
-          let p : (a : α) → a ≢ 𝟘 → El (IsLeftRegularᵖ a) =
-              λ a ha. (IsRegular.of_ne-zero' ha).left' in
-            p⦄
-        ⦃to_is_right_cancel_mul_zero = IsRightCancelMulZero.mk
-          let p : (a : α) → a ≢ 𝟘 → El (IsRightRegularᵖ a) =
-              λ a ha. (IsRegular.of_ne-zero' ha).right' in
-            p⦄
+      pub neg_left : {a x y : R} (h : SemiconjBy a x y) → SemiconjBy (- a) x y
+      unfolding SemiconjByᵖ ◌≡ᵖ◌
+      neg_left {a} {x} {y} h = in_eq (neg-mul a x ∙ ap (λ z. - z) (eq h) ∙ sym (mul-neg y a))
 
-pub mod IsDedekindFiniteMonoid where
-  -- A ring is Dedekind-finite if and only if every element has at most one right inverse.
-  pub iff_eq_of_mul_left_eq-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
-      → IsDedekindFiniteMonoid α ↔ ((x y z : α) → x * y ≡ 𝟙 → x * z ≡ 𝟙 → y ≡ z)
-  iff_eq_of_mul_left_eq-one {α} =
-      Iff.trans (iff α)
-        (λ h x y z hxy hxz.
-            sym (one-mul y)
-            ∙ ap (◌* y) (sym (h x z hxz))
-            ∙ mul_assoc z x y
-            ∙ ap (z *◌) hxy
-            ∙ mul-one z,
-          λ h x y e. sym (sub-eq-zero.0 (right_eq-add.0 (
-              h x y (𝟙 - y * x + y) e (
-                rw (mul-add {R = α}, mul-sub {α = α}, ← mul_assoc x y x, e, mul-one x,
-                  one-mul {M = α} x, sub_self {G = α}, zero-add {M = α}))))))
+      pub neg_left_iff : {a x y : R} → SemiconjBy (- a) x y ↔ SemiconjBy a x y
+      neg_left_iff = grind (neg_left, neg-neg)
 
-  -- A ring is Dedekind-finite if and only if every element has at most one left inverse.
-  pub iff_eq_of_mul_right_eq-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄
-      → IsDedekindFiniteMonoid α ↔ ((x y z : α) → x * z ≡ 𝟙 → y * z ≡ 𝟙 → x ≡ y)
-  iff_eq_of_mul_right_eq-one {α} =
-      Iff.trans (iff α)
-        (λ h x y z hxz hyz.
-            sym (mul-one x)
-            ∙ ap (x *◌) (sym (h y z hyz))
-            ∙ sym (mul_assoc x z y)
-            ∙ ap (◌* y) hxz
-            ∙ one-mul y,
-          λ h x y e. sym (sub-eq-zero.0 (right_eq-add.0 (
-              h x (𝟙 - y * x + x) y e (
-                rw (add-mul {R = α}, sub-mul {α = α}, mul_assoc y x y, e, one-mul y,
-                  mul-one {M = α} y, sub_self {G = α}, zero-add {M = α}))))))
+      pub neg_right_iffᵖ : {a x y : R} → SemiconjByᵖ a (- x) (- y) ≡ SemiconjByᵖ a x y
+      neg_right_iffᵖ = propext neg_right_iff
+
+    pub neg-one_right :
+        ⦃moR : MulOneClass R⦄ ⦃dnR : HasDistribNeg R⦄ (a : R) → SemiconjBy a (- 𝟙) (- 𝟙)
+    neg-one_right a = of_true (simp (neg_right_iffᵖ, one_rightᵖ))
+
+    pub neg_left_iffᵖ : ⦃mulR : Mul R⦄ ⦃dnR : HasDistribNeg R⦄ {a x y : R}
+        → SemiconjByᵖ (- a) x y ≡ SemiconjByᵖ a x y
+    neg_left_iffᵖ = propext neg_left_iff
+
+    pub neg-one_left : ⦃moR : MulOneClass R⦄ ⦃dnR : HasDistribNeg R⦄ (x : R) → SemiconjBy (- 𝟙) x x
+    neg-one_left x = of_true (simp (neg_left_iffᵖ, one_leftᵖ))
+
+    pub sub_right :
+        ⦃rR : NonUnitalNonAssocRing R⦄ {a x y x' y' : R} (h : SemiconjBy a x y)
+        (h' : SemiconjBy a x' y')
+        → SemiconjBy a (x - x') (y - y')
+    sub_right h h' = search (add_right, neg_right, sub-eq-add-neg)
+
+    pub sub_left :
+        ⦃rR : NonUnitalNonAssocRing R⦄ {a b x y : R} (ha : SemiconjBy a x y) (hb : SemiconjBy b x y)
+        → SemiconjBy (a - b) x y
+    sub_left ha hb = search (neg_left, add_left, sub-eq-add-neg)
+
+-- ── rulesets
+pub ruleset simps = (SemiconjBy.add_right, SemiconjBy.sub_right, SemiconjBy.add_left,
+    SemiconjBy.neg_left_iff, SemiconjBy.neg_left_iffᵖ, SemiconjBy.neg_right_iff,
+    SemiconjBy.neg_right_iffᵖ, SemiconjBy.sub_left)

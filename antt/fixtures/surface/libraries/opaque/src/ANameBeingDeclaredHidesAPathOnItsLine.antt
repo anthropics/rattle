@@ -1,11 +1,14 @@
--- expect: reject [Scope] opaque
--- message: `opaque.Shown.sh`: `opaque` is being declared here, so `opaque.` names nothing here
--- message: what `opaque` hides is written `package.opaque.Shown.sh`
+-- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Module ANameBeingDeclaredHidesAPathOnItsLine of the library fixture `opaque` (its README.md). From its first line on, the name that is
--- being declared hides the library of its spelling: on its own `unfolding` line as in a term.
--- twin: BehindPackageANameBeingDeclaredHidesNoPath; its `opaque`; broken: no `package.` before the path
-opaque : Type 1
-unfolding opaque.Shown.sh
-opaque = Type 0
+-- Module Base of the library fixture `opaque` (its README.md).
+pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infix 4 ◌≡◌
+abbrev pub ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev pub refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a

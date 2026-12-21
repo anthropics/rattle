@@ -1,8 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- H5 in the place of T16's call.
--- FAULTS: m10
+-- N1 beside a tactic's call on a face of an `hcom`.
+-- FAULTS: m1t m1 m1p
 -- WATCH: f
 -- TRUE: ok
 
@@ -12,19 +12,8 @@ same i = ℕ
 abbrev at : (ℕ → ℕ) → ℕ
 at g = g zero
 
-data Vn : ℕ → Type 0 where
-  vnil : Vn zero
-  vcons : {n : ℕ} → Vn n → Vn (suc n)
+abbrev f : P → ℕ
+f (mk a b) = let h : (j : 𝕀) → ℕ [ ] = λ j. hcom 0 1 zero [ j = 0 ↦ _. rw same zero ] in a
 
-abbrev Q : ℕ → ℕ → Type 0
-Q a zero = Unit {0}
-Q a (suc _) = Vn a
-
-abbrev f : (a n : ℕ) → Q a n → ℕ
-f a zero u = a
-f a (suc zero) vnil = f a zero tt
-f a (suc zero) (vcons v) = rw same (at (λ x. f _ (suc zero) v))
-f a (suc (suc n)) u = zero
-
-ok : Id ℕ (f n1 n1 (vcons vnil)) zero
+ok : Id ℕ (f (mk zero n1)) zero
 ok = refl

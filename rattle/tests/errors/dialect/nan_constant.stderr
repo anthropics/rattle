@@ -1,19 +1,35 @@
-error: computing this constant faulted: NanResult
- --> nan_constant.rt:6:1
-  |
-6 | const NARROWED: f32 = f64::NAN as f32;
-  | ^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: computing this constant faulted: NanResult
- --> nan_constant.rt:7:1
-  |
-7 | const WIDENED: [f64; 1] = [f32::NAN as f64];
-  | ^
+//! A path from a `dyn` doesn't pick an order's method over its trait's.
 
-error: computing this constant faulted: NanResult
- --> nan_constant.rt:8:1
-  |
-8 | static SAME: f64 = f64::NAN as f64;
-  | ^
+use std::cmp::Ordering;
 
-found 3 errors
+trait Part {
+    fn size(&self) -> u8;
+    fn max(&self, other: &dyn Part) -> u8;
+}
+
+impl PartialEq for &dyn Part {
+    fn eq(&self, other: &Self) -> bool {
+        self.size() == other.size()
+    }
+}
+
+impl Eq for &dyn Part {}
+
+impl PartialOrd for &dyn Part {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for &dyn Part {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.size().cmp(&other.size())
+    }
+}
+
+pub fn larger(one: &dyn Part, other: &dyn Part) {
+    let _ = <dyn Part>::max(one, other);
+}

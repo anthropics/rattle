@@ -1,141 +1,214 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Blanks and unification for a tactic's task, which has a machine of its own and no text.
+//! Text of a call that goes into no term: it is read to its end and put to the kernel.
 
-use crate::unify::{self, Compared};
-use crate::wait::{Late, On, Role, Site};
-use crate::{Cx, El};
-use antt_tree::call::{Answer, Around, Tactic, Tactics, Task};
-use antt_tree::finding::{BlankOrigin, LevelOrigin};
-use antt_tree::looks::Looks;
-use antt_tree::made::{Ask, Mode};
-use antt_tree::syntax::CallId;
-use antt_tree::{Item, Place, Tree};
-use antt_values::{self as values, BlankId, Level, Machine, Tm, Val};
-use std::mem::swap;
-use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use crate::call::Infers;
+use crate::task::{Arg, Met, Reading};
+use crate::wait::{Ending, Ends, Mark, On, Origin, Role};
+use crate::{Cx, El, Out, Res};
+use antt_tree::call::Reads;
+use antt_tree::finding::BlankOrigin;
+use antt_tree::syntax::{Tm as Text, TmId};
+use antt_values::{BlankId, Name, Tm, Val};
+use std::mem::take;
 
-pub(crate) struct NoCalls;
+/// Texts, each with its term and type.
+type Typed = Vec<(TmId, [Tm; 2])>;
 
-impl Tactics for NoCalls {
-    fn tactic(&self, _: Item) -> Option<&Tactic> {
-        None
+impl El<'_, '_> {
+    /// A placeholder for the text, which nothing will fill.
+    pub fn for_no_term(&mut self, cx: Cx, e: TmId, ty: Val) -> Out {
+        let (what, role) = (BlankOrigin::StandIn, Role::StandIn);
+        let (b, out) = self.blank(cx, ty, self.tree.at(e), what, role);
+        self.tasks.in_vain.insert(b, false);
+        out
     }
-    fn run(&self, _: &Tree, _: CallId, _: &Task, _: &mut dyn Around) -> Answer {
-        unreachable!("there is no text")
-    }
-}
 
-#[derive(Default)]
-struct Kept {
-    w: crate::wait::Waiting,
-    told: crate::told::Told,
-    levels: crate::levels::State,
-    unifier: unify::State,
-}
-
-#[derive(Default)]
-pub struct Solver {
-    kept: Kept,
-    /// what a comparison has waited for that may not be solved here: a blank, or a level's number
-    pub waited_for: Vec<Result<BlankId, u32>>,
-}
-
-impl Solver {
-    fn with<T>(
-        &mut self,
-        m: &mut Machine,
-        looks: &dyn Looks,
-        k: values::Cx,
-        work: impl FnOnce(&mut El, Cx) -> T,
-    ) -> T {
-        let (tree, kept) = (Tree::default(), &mut self.kept);
-        let mode = Mode {
-            ask: Ask::Whole,
-            allow_holes: false,
-            hovers: false,
-            asked: Default::default(),
-            advice: true,
-            probe: None,
-            steps: u64::MAX,
-            bytes: 0,
-            floor: 0,
-        };
-        let mut el = El::new(m, &tree, looks, &NoCalls, &mode, Default::default());
-        let mut trade = |el: &mut El| {
-            swap(&mut el.w, &mut kept.w);
-            swap(&mut el.told, &mut kept.told);
-            swap(&mut el.levels, &mut kept.levels);
-            swap(&mut el.unifier, &mut kept.unifier);
-        };
-        trade(&mut el);
-        let cx = el.with_values(Cx::EMPTY, k);
-        let frozen = el.m.freeze();
-        el.m.thaw(frozen);
-        let done = catch_unwind(AssertUnwindSafe(|| work(&mut el, cx)));
-        if done.is_err() {
-            el.m.thaw(frozen);
-            el.w.break_off();
+    /// Whether the terms name what stands for a term that will not come.
+    pub fn holds_a_call_with_no_term(&mut self, terms: &[Tm]) -> bool {
+        let mut open = Vec::new();
+        if !self.tasks.in_vain.is_empty() {
+            terms.iter().for_each(|&t| self.all_open(t, &mut open));
         }
-        trade(&mut el);
-        done.unwrap_or_else(|stopped| resume_unwind(stopped))
+        let never = |b| self.tasks.in_vain.contains_key(&b) && self.role(b) == Role::StandIn;
+        (open.into_iter()).any(|on| matches!(on, On::Blank(b) if never(b)))
     }
 
-    /// `solvable`: else it is a hole, or stands for what others decide.
-    pub fn blank(
-        &mut self,
-        m: &mut Machine,
-        looks: &dyn Looks,
-        (k, ty): (values::Cx, Val),
-        at: Place,
-        solvable: bool,
-    ) -> (BlankId, Tm, Val) {
-        let role = if solvable { Role::Free } else { Role::Hole };
-        let (b, out) = self.with(m, looks, k, |el, cx| {
-            el.blank(cx, ty, at, BlankOrigin::Written, role)
-        });
-        (b, out.tm, out.val)
+    /// A part of the term still waits to be built or let through.
+    pub fn lacks_a_term(&mut self, t: Tm) -> bool {
+        let mut open = Vec::new();
+        self.all_open(t, &mut open);
+        (open.into_iter()).any(|on| matches!(on, On::Blank(b) if self.will_be_filled(b)))
     }
 
-    pub fn level(&mut self, m: &mut Machine, looks: &dyn Looks, at: Place) -> Level {
-        let k = values::Cx::empty(values::Lenv::NONE);
-        self.with(m, looks, k, |el, _| {
-            el.level_blank(at, LevelOrigin::Written)
-        })
+    /// A check in the text, or a part of its terms, is undecided, though it needs no term that is missing.
+    pub fn waits_for_no_call(&mut self, text: TmId, terms: &[Tm]) -> bool {
+        let mut open = Vec::new();
+        terms.iter().for_each(|&t| self.all_open(t, &mut open));
+        let may_come = |on| !self.hangs_on_no_term(on) && !self.waits_in_vain(on, None, None);
+        let waits = |b| {
+            self.role(b) == Role::StandIn && (self.waits_for(b).into_iter().flatten()).any(may_come)
+        };
+        let mut all = self.still_waiting(Mark::default()).into_iter();
+        (open.into_iter()).any(|on| matches!(on, On::Blank(b) if waits(b)))
+            || all.any(|(.., on, (_, its))| {
+                its.is_some_and(|t| self.holds_text(text, t) && !self.holds_a_refused_call(t))
+                    && !on.into_iter().any(|on| self.hangs_on_no_term(on))
+            })
     }
 
-    /// Whether the comparison has held, with no part left that waits.
-    #[must_use]
-    pub fn unify(
-        &mut self,
-        m: &mut Machine,
-        looks: &dyn Looks,
-        k: values::Cx,
-        ty: Option<Val>,
-        [a, b]: [Val; 2],
-    ) -> bool {
-        let (held, frozen) = self.with(m, looks, k, |el, cx| {
-            let (at, late, mark) = (Place::default(), Late::Types, el.mark());
-            let found = match el.compare(Site::new(cx, at, late), ty, a, b, false) {
-                Ok(Compared::Waits) => el.hold_with_all_means(mark).ok(),
-                found => matches!(found, Ok(Compared::Held)).then_some(true),
-            };
-            let frozen = |on| match on {
-                On::Blank(b) => el.m.is_frozen(b).then_some(Ok(b)),
-                On::Level(p) => el.m.level_is_frozen(p).then_some(Err(p)),
-            };
-            let left = el.still_waiting(mark);
-            let whole = found == Some(true) && left.is_empty();
-            let left = left.into_iter().filter(|_| found.is_some());
-            (whole, left.flat_map(|it| it.3).find_map(frozen))
-        });
-        self.waited_for.extend(frozen);
-        held
+    fn holds_a_refused_call(&self, text: TmId) -> bool {
+        (self.tasks.passed.iter()).any(|it| self.holds_text(text, it.met.e))
     }
 
-    pub fn give_units(&mut self, m: &mut Machine, looks: &dyn Looks) {
-        let k = values::Cx::empty(values::Lenv::NONE);
-        _ = self.with(m, looks, k, |el, _| unify::give_units(el, 0));
+    /// The placeholder for an inner call, under all its text, which is still checked. `refused`: its no was passed, or it lacks a term; else its
+    /// goal never came.
+    pub(in crate::task) fn not_made(&mut self, met: &Met, ty: Val, refused: bool) -> Res<Out> {
+        // (the last no that was passed is its own)
+        let ran = (self.tasks.passed.last()).is_some_and(|it| it.met.e == met.e);
+        let tactic = met.tactic(self);
+        let by_types = tactic.by_hypotheses && tactic.reads == Reads::Applied;
+        let lacks_its_goal = refused && self.goal_is_open(met);
+        let since = self.mark();
+        self.readings_end(met, lacks_its_goal && by_types)?;
+        if let Some(begun) = self.has_ended(met.cx).filter(|_| lacks_its_goal) {
+            let mut open = Vec::new();
+            self.open_as_read(met.cx, ty, &mut open);
+            for on in open {
+                if let (On::Blank(b), false) = (on, self.is_older(begun, on)) {
+                    self.tasks.in_vain.entry(b).or_insert(true);
+                }
+            }
+        }
+        let settled = ran && self.are_functions_of_their_blanks(met);
+        if let Some(k) = self.lists_around(met.cx) {
+            self.tasks.lists[k].unsettled |= !settled;
+        }
+        let mut all = self.over_their_own(met, since)?;
+        all.extend(self.read_what_is_left(met)?);
+        let all = all.into_iter().map(|it| it.1);
+        let all = Vec::from_iter(all.filter(|it| self.m.terms.var(it[0]).is_none()));
+        let tm = self.for_no_term(met.cx, met.e, ty).tm;
+        let tm = self.under_lets(met.cx, Name(0), &all, false, tm);
+        Ok(Out::term(tm))
+    }
+
+    pub(super) fn are_functions_of_their_blanks(&mut self, met: &Met) -> bool {
+        (met.entries()).all(|it| self.hinders_binding(met, it, true).is_none())
+    }
+
+    /// The last terms, and the entries of a tactic that reads on demand.
+    fn read_what_is_left(&mut self, met: &Met) -> Res<Typed> {
+        let mut read = Vec::new();
+        for text in self.read_on_demand(met) {
+            if let Text::Call(_) | Text::Blank = self.tree[text] {
+                let inside = self.inside_a_call(met.cx);
+                let ty = self.type_of_a_call(inside, text, met.call);
+                let tm = self.check_part(inside, text, ty)?;
+                read.push((text, [tm, self.quote(met.cx, ty)]));
+            } else if self.infers(text) == Infers::No && !self.has_a_hole(text) {
+                self.leave_undone(met.cx, text, false)?;
+            } else {
+                let it = self.reading(met.cx, text, Some(Reads::Applied), false)?;
+                read.push((text, [it.tm, self.quote(met.cx, it.ty)]));
+            }
+        }
+        Ok(read)
+    }
+
+    /// `by_its_goal`: what waits in an entry waits for the goal.
+    pub(super) fn readings_end(&mut self, met: &Met, by_its_goal: bool) -> Res {
+        for it in met.entries() {
+            if by_its_goal && self.give_up_all_in(it) {
+                self.leave_undone(met.cx, it.text, false)?;
+                continue;
+            }
+            self.give_up_what_waits_in_vain(it)?;
+            let marks = [it.from, it.to, self.mark()];
+            self.horizon_between(marks, Ends::AnEntry(Ending::Dropped))?;
+            self.give_up_what_waits_in_vain(it)?;
+            self.take_its_calls_as_written(it)?;
+        }
+        Ok(())
+    }
+
+    /// What stands in the entry for work that waits.
+    fn waiting_in(&self, it: &Reading) -> Vec<BlankId> {
+        let all = (it.from.blanks..self.mark().blanks).map(BlankId);
+        let stands = |&b: &BlankId| self.is_open(b) && self.role(b) == Role::StandIn;
+        Vec::from_iter(
+            all.filter(stands)
+                .filter(|&b| self.will_be_filled(b) && self.made_in(it.entry, b)),
+        )
+    }
+
+    fn give_up_all_in(&mut self, it: &Reading) -> bool {
+        let all = self.waiting_in(it);
+        all.iter().for_each(|&b| self.will_not_come(b));
+        !all.is_empty()
+    }
+
+    fn will_not_come(&mut self, b: BlankId) {
+        let for_another_reason = !self.hangs_on_no_term(On::Blank(b));
+        self.drop_filling(b);
+        self.tasks.in_vain.insert(b, for_another_reason);
+    }
+
+    fn give_up_what_waits_in_vain(&mut self, it: &Reading) -> Res {
+        let mut more = true;
+        while take(&mut more) && !self.nothing_waits() {
+            for b in self.waiting_in(it) {
+                let (&Origin { cx, text, .. }, built) = (self.origin(b), self.behind(b).is_some());
+                // (until a call has gone without a term, what waits unread has no excuse)
+                let unread = (!built && !self.tasks.in_vain.is_empty()).then_some(cx);
+                let mut on = self.waits_for(b).into_iter().flatten();
+                let in_vain = on.any(|on| self.waits_in_vain(on, text, unread));
+                if let Some(text) = text.filter(|_| in_vain && !self.waits_by_choice(b)) {
+                    let compared = built && !self.hangs_on_no_term(On::Blank(b));
+                    self.will_not_come(b);
+                    self.leave_undone(cx, text, compared)?;
+                    more = true;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A recursive call that waits for a blank of the entry will not be served.
+    fn take_its_calls_as_written(&mut self, it: &Reading) -> Res {
+        for b in Vec::from_iter(self.calls_that_wait().filter(|b| b.0 >= it.from.blanks)) {
+            let mut on = self.waits_for(b).into_iter().flatten();
+            let own = !on.any(|on| self.is_older(it.from, on));
+            if own && self.is_open(b) && self.made_in(it.entry, b) {
+                self.take_as_written(b);
+                self.settle()?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Each reading over its own blanks and levels, which go; `since`: so do the levels that were made from then on.
+    /// One that is no function of them stays as it is, and what it waits for stays open.
+    pub(super) fn over_their_own(&mut self, met: &Met, since: Mark) -> Res<Typed> {
+        let (mut read, mut stay) = (Vec::new(), Vec::new());
+        for it in met.args.iter().flat_map(Arg::readings) {
+            if self.is_only_passed_over(it.text) {
+                continue;
+            }
+            // (levels between which an equation waits are not free)
+            let waiting = self.still_waiting(it.from).into_iter();
+            let tied = waiting.filter(|it| it.0.is_err()).flat_map(|it| it.3);
+            stay.extend(tied.filter(|&on| !self.is_older(it.from, on)));
+            match self.over_its_own(met, it)? {
+                Ok(both) => read.push((it.text, both)),
+                Err(waits) => {
+                    stay.push(waits);
+                    read.push((it.text, [it.tm, self.quote(met.cx, it.ty)]));
+                }
+            }
+        }
+        self.own_are_gone(met, since, (stay, true))?;
+        Ok(read)
     }
 }

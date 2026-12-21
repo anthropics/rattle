@@ -1,85 +1,74 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a crate tells those above it about its types and traits, where private fields or clauses decide that.
+//! Adds to antt's errors about a name or an import what only Rattle knows of it.
 
-ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
-ghost { from Rattle.prover.specs.Formats.ContractsKindsOwnKinds use format as format_of_OwnKinds };
-
-use base::{IdVec, ItemId};
-use descriptions::Choices;
-use encoding::{DecodeError, Decoder, Encode, Encoder};
-use statements::Summaries;
-use std::collections::BTreeSet;
-
-#[derive(Clone, Drop)]
-pub struct OwnKinds {
-    unseen: IdVec<(), ItemId>,
-    plain_traits: IdVec<(), ItemId>,
-    in_rings: IdVec<(), ItemId>,
-}
-
-impl OwnKinds {
-    #[never_panics]
-    pub fn new(own: &BTreeSet<ItemId>, choices: &Choices, plain_traits: &BTreeSet<ItemId>) -> Self {
-        OwnKinds {
-            unseen: among(&choices.unseen, own),
-            plain_traits: among(plain_traits, own),
-            in_rings: among(&choices.in_rings, own),
-        }
-    }
-
-    #[never_panics]
-    pub fn is_same(&self, other: &OwnKinds) -> bool {
-        self.unseen.as_slice() == other.unseen.as_slice()
-            && self.plain_traits.as_slice() == other.plain_traits.as_slice()
-            && self.in_rings.as_slice() == other.in_rings.as_slice()
-    }
-
-    #[never_panics]
-    pub fn ids(&self) -> Vec<ItemId> {
-        let mut ids = self.unseen.as_slice().to_vec();
-        ids.extend_from_slice(self.plain_traits.as_slice());
-        ids.extend_from_slice(self.in_rings.as_slice());
-        ids
-    }
-
-    #[never_panics]
-    pub fn add_plain_traits(&self, all: &mut BTreeSet<ItemId>) {
-        all.extend(self.plain_traits.as_slice().iter().copied());
-    }
-
-    #[never_panics]
-    pub fn load(&self, summaries: &mut Summaries) {
-        summaries.insert_unseen(self.unseen.as_slice());
-        summaries.insert_in_rings(self.in_rings.as_slice());
-    }
-}
+use crate::Error;
+use base::ItemId;
+use types::{ItemKind, Items};
 
 #[never_panics]
-fn among(all: &BTreeSet<ItemId>, own: &BTreeSet<ItemId>) -> IdVec<(), ItemId> {
-    IdVec::from_vec(all.iter().copied().filter(|id| own.contains(id)).collect())
+pub fn explain(mut errors: Vec<Error>, items: &Items) -> Vec<Error> {
+    for error in &mut errors {
+        if let Error::Antt(antt::Error::Rejected { message, .. }) = error {
+            if let Some((name, module)) = missing_import(message) {
+                let advice =
+                    format!("\nimport it by `from {module} use {name}`, which source puts in `ghost {{ .. }};`");
+                message.push_str(&advice);
+            } else if let Some(name) = hidden_type(message, items) {
+                message.push_str(&format!("\n`{name}` is a variant, so the type is `{name}-Type`"));
+            } else if message.contains("the value of `LetBind::Arguments` does not apply") {
+                // In `M N + 1`, the operator took the module for an operand.
+                *message = String::from(
+                    "put an import's argument in parentheses if it has an operator",
+                );
+            }
+        }
+    }
+    errors
 }
 
-impl Encode for OwnKinds {
-    ghost format = { format_of_OwnKinds };
+/// A name that goals and the library's contracts have, but the prelude lacks, with its module.
+#[never_panics]
+fn missing_import(message: &str) -> Option<(&str, &'static str)> {
+    let (before, _) = message.split_once("` is not in scope")?;
+    let name = before.strip_prefix("`")?;
+    let module = match name {
+        "get_elem?" | "replicate" | "set" => "native.List",
+        "map" => "std.List",
+        "none" | "some" => "std.Option",
+        "suc" => "Prim.Native.Nat",
+        _ => return None,
+    };
+    Some((name, module))
+}
 
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        self.unseen.encode(out);
-        self.plain_traits.encode(out);
-        self.in_rings.encode(out);
+/// A name that a crate has for a type and for a variant, if antt found the variant where it may have wanted a type.
+#[never_panics]
+fn hidden_type<'a>(message: &str, items: &'a Items) -> Option<&'a str> {
+    if !message.contains("expected a type")
+        && !message.contains("is checked against `Type")
+        && !message.contains("needs its type here")
+    {
+        return None;
     }
 
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let unseen = IdVec::decode(input)?;
-        let plain_traits = IdVec::decode(input)?;
-        let in_rings = IdVec::decode(input)?;
-        Ok(OwnKinds {
-            unseen,
-            plain_traits,
-            in_rings,
-        })
+    for item in items.all() {
+        let ItemKind::Type(it) = item.kind() else {
+            continue;
+        };
+        for variant in it.variants() {
+            let name = variant.name();
+            if it.is_enum()
+                && message
+                    .split(|it: char| "`. ".contains(it))
+                    .any(|it| it == name)
+                && let Some(other) = items.find(ItemId::root(item.path().first()).child(name))
+                && matches!(other.kind(), ItemKind::Type(_))
+            {
+                return Some(name);
+            }
+        }
     }
+    None
 }

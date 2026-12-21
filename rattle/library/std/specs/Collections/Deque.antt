@@ -1,16 +1,16 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a search of a queue finds.
-from Prim.Native.Nat use ℕ
-from Rattle.core.specs.Sequences.Search use Finds
-from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.core.specs.Traits.Cmp use Equal, Ordering
-from RattleGenerated.Prelude use Err, Ok, Result
+-- A map's drop drops each entry's key and value.
+from Rattle.alloc.specs.Vec use All, Any
+from RattleDescriptions.Calls use panic
+from RattleDescriptions.Mode use Effects
 from std.List use List
-from std.Path use ◌≡◌
+from std.Logic use ◌⊎◌
 
--- As a slice's `Finds`, but a match needn't be the last.
-abbrev pub FindsOne : {A : Type 0} (order : A → Ordering) → List A → Result ℕ ℕ → Type 0
-FindsOne {A} order list (Ok i) = (x : A) × HasAt list i x × (order x ≡ Equal)
-FindsOne order list (Err i) = Finds order list (Err i)
+mod _ {𝓁} {K V : Type 0} (entries : List (K × V)) where
+  abbrev pub AllEntries : (Key : K → Type 𝓁) (Value : V → Type 𝓁) → Type 𝓁
+  AllEntries Key Value = All entries λ it. Key it.0 × Value it.1
+
+  abbrev pub AnyPanics : (key : K → Effects {𝓁}) (value : V → Effects {𝓁}) → Type 𝓁
+  AnyPanics key value = Any entries λ it. key it.0 panic ⊎ value it.1 panic

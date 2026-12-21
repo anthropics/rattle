@@ -1,409 +1,406 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reads and writes the tag that tells which variant an enum has.
+//! Sets up a function's frame. This is written after the body, which decides what it has to do.
 
-ghost { from Rattle.assembler.specs.Labels use IsMade };
-ghost { from Rattle.assembler.specs.Machine use bit_count, byte_count };
-ghost { from Rattle.layout.specs.Errors use to_maybe };
-ghost { from Rattle.layout.specs.Internal.Tags use IsNarrow };
-ghost { from Rattle.x64_backend.specs.Statements.Cases use HasLandings };
-ghost { from Rattle.x64_backend.specs.Frames.Currents use HasFields, IsCurrentKnown };
-ghost { from Rattle.x64_backend.specs.Emits use Adds, Agrees, Emits };
-ghost { use Rattle.x64_backend.specs.Places as steps };
-ghost { from Rattle.x64_backend.specs.Places use known_at, known_from, run_from };
-ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan };
-ghost { use Rattle.x64_refinement.specs.Internal.Place as spec };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.assembler.specs.Assembler use Appends, ForEach, When };
+ghost { from Rattle.assembler.types use instruction-Register as Register };
+ghost { from Rattle.limits.specs.TheConstants use MAX_OFFSET };
+ghost { from Rattle.recipes.specs.Slots use slot_count };
+ghost { from Rattle.x64_backend.specs.Bounds use IsSmall };
+ghost { from Rattle.x64_backend.specs.Frames.Currents use IsCurrentRepr };
+ghost {
+  from Rattle.x64_backend.specs.Emits use Adds, Agrees, AreFixed, Emits, FindsTable, Settles
+};
+ghost { from Rattle.x64_backend.specs.Meaning use passing_from, repr_from };
+ghost {
+  from Rattle.x64_backend.specs.Frames.Slots use
+    OpenFrameOf, PlaceWith, SetUpWith, slot_from, stack_place, taken_from
+};
+ghost { from Rattle.x64_backend.specs.Frames.Tables use HasSlots };
+ghost { from Rattle.x64_refinement.specs.Convention use after_argument };
+ghost { from Rattle.x64_refinement.specs.Internal.Codegen use StoreWord };
+ghost {
+  from Rattle.x64_refinement.specs.Internal.Frame use
+    Plan, deeper, home, is_placed, local_repr, locals_depth, result_home, type_repr
+};
+ghost { from Rattle.x64_refinement.specs.Internal.Generic use SuitsNeeds };
+ghost { use Rattle.x64_refinement.specs.Internal.Prologue as spec };
 ghost { from RattleLemmas.Results use IfOk, OnOk };
 
+use crate::call::slots::{Slot, Slots, float_register, stack_slot, word_register};
 use crate::codegen::Codegen;
-use crate::place::run::Run;
-use crate::place::{Known, has_fields};
+use crate::frame::{Home, RESULT, Repr, TABLES, at, at_depth, deeper, plus};
+use crate::generic::{SIZE, find_own_table};
 use crate::refusal::Refusal;
-use crate::statement::cases::{Case, jump_to_case};
+use crate::signature::Passing;
 use assembler::Instruction::*;
 use assembler::Register::*;
-use assembler::Source::Imm;
-use assembler::{Address, AluOp, Condition, Label, Width};
-use layout::{Shape, ShapeId};
+use assembler::Source::{Imm, Mem, Reg};
+use assembler::{AluOp, Precision, Register};
+use base::ItemId;
+use limits::MAX_OFFSET;
+use mir::{Local, TermIndex};
 
-/// Up to this many variants are cheap to tell apart by comparing the tag with each one's.
-const MOST_COMPARISONS: u32 = 8;
-
-pub fn write_any_tag(
-    pass: &mut Codegen<'_>,
-    start: Address,
-    ty: Known,
-    variant: u32,
-) -> Result<(), Refusal>
-    requires { IsCurrentKnown pass.old.frame.layouts ty }
-    ensures {
-        OnOk result
-          (Emits pass.old pass.new (λ plan. spec.WriteAnyTag plan start (known_from ty) variant))
-    }
-{
-    match ty {
-        Known::Shape(shape) if has_fields(pass.layouts(), shape) => {
-            write_tag(pass, start, shape, tag_of_variant(pass, shape, variant))
+impl<'a> Codegen<'a> {
+    /// Returns whether the function builds its tables.
+    pub fn prologue(&mut self, id: ItemId, parameters: u32) -> Result<bool, Refusal>
+        requires { 16 * parameters ≤ MAX_OFFSET }
+        ensures tables { IfOk result λ it. self.old.table.is_read ≡ true → it ≡ true }
+        ensures appends {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.old
+              → plan.greatest_depth ≡ self.old.greatest_depth
+              → plan.instantiates ≡ it
+              → HasSlots plan self.old.id self.new.table.slots self.new.table.scoped
+              → HasSlots plan self.old.id self.old.table.slots self.old.table.scoped
+                × (parameters ≡ length plan.f.parameters
+                    → locals_depth plan ≤ plan.greatest_depth
+                    → ltb 0 plan.needs.slot_count ≡ ltb 0 (slot_count self.old.table.slots)
+                    → (it ≡ true → SuitsNeeds plan)
+                    → spec.MayStart plan
+                    → Appends self.old.asm self.new.asm (spec.PrologueCode plan id))
         }
-        Known::Term(term) => pass.write_open_tag(term, variant)?,
-        Known::Shape(_) | Known::Nothing => return Err(Refusal::IllTyped),
-    }
-    Ok(())
-}
-
-fn write_tag(pass: &mut Codegen<'_>, start: Address, shape: ShapeId, number: Option<u64>)
-    requires { HasFields pass.old.frame.layouts shape }
-    ensures { Emits pass.old pass.new (λ plan. spec.WriteTag plan start shape (to_maybe number)) }
-{
-    let Some(number) = number else { return };
-    let (offset, size) = tag_bytes(pass, shape);
-    if size == 0 {
-        return;
-    }
-
-    let to = pass.advance(start, offset);
-    pass.load_word(Rax, number);
-    pass.emit(Store(tag_width(size), to, Rax));
-}
-
-/// A tag's offset and size.
-fn tag_bytes(pass: &Codegen<'_>, shape: ShapeId) -> (u64, u64)
-    requires { HasFields pass.now.frame.layouts shape }
-    ensures value {
-        (plan : Plan)
-        → Agrees plan pass.now
-        → (result.0 ≡ (plan.shapes.tag shape).start) × (result.1 ≡ spec.tag_size plan shape)
-    }
-    ensures narrow { IsNarrow result.1 }
-{
-    let tag = pass.layouts().known_shape(shape).tag();
-    (tag.offset(), tag.size())
-}
-
-pub fn variant_count(pass: &Codegen<'_>, shape: ShapeId) -> u32
-    requires { HasFields pass.now.frame.layouts shape }
-    ensures { (plan : Plan) → Agrees plan pass.now → result ≡ plan.shapes.variant_count shape }
-{
-    pass.layouts().known_shape(shape).variant_count()
-}
-
-pub fn tag_of_variant(pass: &Codegen<'_>, shape: ShapeId, variant: u32) -> Option<u64>
-    requires { HasFields pass.now.frame.layouts shape }
-    ensures {
-        (plan : Plan)
-        → Agrees plan pass.now
-        → to_maybe result ≡ plan.shapes.tag_of_variant shape variant
-    }
-{
-    pass.layouts().known_shape(shape).tag_of_variant(variant)
-}
-
-/// Leaves the variant of the value at an address in `rax`.
-pub fn read_variant(
-    pass: &mut Codegen<'_>,
-    start: Address,
-    ty: Known,
-    path: &[(u32, u32)],
-) -> Result<(), Refusal>
-    requires { IsCurrentKnown pass.old.frame.layouts ty }
-    ensures {
-        OnOk result
-          (Emits pass.old pass.new (λ plan. spec.ReadVariant plan start (known_at ty path.now)))
-    }
-{
-    match ty {
-        Known::Shape(shape) if has_fields(pass.layouts(), shape) => {
-            // The count's type shows that every variant fits the result.
-            variant_count(pass, shape);
-            read_tag(pass, start, shape);
-        }
-        Known::Term(term) => pass.read_open_variant(start, term, path)?,
-        Known::Shape(_) | Known::Nothing => return Err(Refusal::IllTyped),
-    }
-    Ok(())
-}
-
-/// Whether there are many variants, each with a tag, and the tags don't count up.
-pub fn has_gaps(shape: &Shape) -> bool {
-    let size = shape.tag().size();
-    if shape.variant_count() <= MOST_COMPARISONS || size == 0 || shape.untagged().is_some() {
-        return false;
-    }
-    Run::of(shape, tag_limit(tag_width(size))).is_none()
-}
-
-/// The tag's offset and width, if each variant has its own.
-fn telling_tag(pass: &Codegen<'_>, shape: ShapeId) -> Option<(u64, Width)>
-    requires { HasFields pass.now.frame.layouts shape }
-    ensures value {
-        IfSome result λ it. (plan : Plan)
-          → Agrees plan pass.now
-          → spec.HasOnlyTags plan shape
-            × (it.0 ≡ (plan.shapes.tag shape).start)
-            × (it.1 ≡ spec.tag_width (spec.tag_size plan shape))
-            × (byte_count it.1 ≡ spec.tag_size plan shape)
-    }
-{
-    let (offset, size) = tag_bytes(pass, shape);
-    if size == 0 || untagged_variant(pass, shape).is_some() {
-        return None;
-    }
-    Some((offset, tag_width(size)))
-}
-
-/// Leaves the tag in `rax` and gives its shape, if it tells the variant by itself. Otherwise this
-/// leaves the variant.
-pub fn read_key(
-    pass: &mut Codegen<'_>,
-    start: Address,
-    ty: Known,
-    path: &[(u32, u32)],
-) -> Result<Option<ShapeId>, Refusal>
-    requires { IsCurrentKnown pass.old.frame.layouts ty }
-    ensures emits {
-        IfOk result λ tags.
-          Emits pass.old pass.new
-            (λ plan. spec.ReadKey plan start (known_at ty path.now) (to_maybe tags))
-    }
-    ensures fields { IfOk result λ tags. IfSome tags (HasFields pass.new.frame.layouts) }
-{
-    if let Known::Shape(shape) = ty
-        && has_fields(pass.layouts(), shape)
-        && let Some((offset, width)) = telling_tag(pass, shape)
+        ensures settles { OnOk result (Settles self.old self.new) }
     {
-        let from = pass.advance(start, offset);
-        pass.emit(Load(Rax, width, from));
-        return Ok(Some(shape));
+        let instantiates = needs_tables(self);
+
+        self.open_frame()?;
+
+        // What follows may call the runtime, so every register is saved first.
+        self.save_result_address(self.result);
+        self.receive_all(parameters)?;
+
+        self.find_tables(id, instantiates)?;
+        self.set_up_all(self.frame.own_count(), parameters)?;
+        Ok(instantiates)
     }
 
-    read_variant(pass, start, ty, path)?;
-    Ok(None)
-}
+    fn open_frame(&mut self) -> Result<(), Refusal>
+        ensures fits { OnOk result (deeper self.old.greatest_depth 0 16 ≤ MAX_OFFSET) }
+        ensures opens {
+            OnOk result (Adds self.old self.new (OpenFrameOf (deeper self.old.greatest_depth 0 16)))
+        }
+    {
+        let size = deeper(self.greatest_depth, 0, 16)?;
 
-fn read_tag(pass: &mut Codegen<'_>, start: Address, shape: ShapeId)
-    requires { HasFields pass.old.frame.layouts shape }
-    ensures { Emits pass.old pass.new (λ plan. steps.ReadTag plan start shape) }
-{
-    let (offset, size) = tag_bytes(pass, shape);
-    if size == 0 {
-        return pass.load_word(Rax, only_variant(pass, shape));
+        self.store(at(Rsp, -8), Rbp);
+        self.emit(Lea(Rbp, at(Rsp, -8)));
+        self.emit(Lea(Rax, at_depth(size)));
+        self.lower_stack(Rax);
+        Ok(())
     }
 
-    let from = pass.advance(start, offset);
-    decode_tag(pass, shape, tag_width(size), from);
-}
-
-/// The variant of an enum that has no tag.
-fn only_variant(pass: &Codegen<'_>, shape: ShapeId) -> u64
-    requires { HasFields pass.now.frame.layouts shape }
-    ensures {
-        (plan : Plan)
-        → Agrees plan pass.now
-        → result ≡ spec.or_zero (plan.shapes.variant_of_tag shape 0)
-    }
-{
-    or_zero(pass.layouts().known_shape(shape).variant_of_tag(0))
-}
-
-fn untagged_variant(pass: &Codegen<'_>, shape: ShapeId) -> Option<u32>
-    requires { HasFields pass.now.frame.layouts shape }
-    ensures { (plan : Plan) → Agrees plan pass.now → to_maybe result ≡ plan.shapes.untagged shape }
-{
-    pass.layouts().known_shape(shape).untagged()
-}
-
-fn decode_tag(pass: &mut Codegen<'_>, shape: ShapeId, width: Width, from: Address)
-    requires { HasFields pass.old.frame.layouts shape }
-    ensures { Emits pass.old pass.new (λ plan. spec.DecodeTag plan shape width from) }
-{
-    if let Some(run) = run_of(pass, shape, width) {
-        return count_tags(pass, width, from, run, untagged_variant(pass, shape));
-    }
-
-    let count = variant_count(pass, shape);
-    if count > MOST_COMPARISONS && telling_tag(pass, shape).is_some() {
-        return search_tags(pass, shape, count, width, from);
-    }
-    compare_tags(pass, shape, count, width, from);
-}
-
-fn search_tags(pass: &mut Codegen<'_>, shape: ShapeId, count: u32, width: Width, from: Address)
-    requires fields { HasFields pass.old.frame.layouts shape }
-    requires count {
-        (plan : Plan) → Agrees plan pass.old → count ≡ plan.shapes.variant_count shape
-    }
-    ensures { Emits pass.old pass.new (λ plan. spec.SearchTags plan shape width from) }
-{
-    let (search, found) = (pass.fresh_label(), pass.fresh_label());
-    pass.emit(Load(Rax, width, from));
-    pass.jump_to(search.label());
-
-    let cases = write_landings(pass, shape, count, found.label());
-    pass.bind_label(search);
-    jump_to_case(pass, cases, false, found.label());
-    pass.bind_label(found);
-}
-
-/// These come before the search, so that each label is bound as soon as it is made.
-fn write_landings(pass: &mut Codegen<'_>, shape: ShapeId, count: u32, found: Label) -> Vec<Case>
-    requires fields { HasFields pass.old.frame.layouts shape }
-    requires made { IsMade pass.old.asm found }
-    ensures { HasLandings pass.old pass.new shape found count result }
-{
-    let mut cases = Vec::with_capacity(count as usize);
-    for variant in 0..count {
-        let tag = tag_of_variant(pass, shape, variant);
-        let landing = write_landing(pass, variant, found);
-        if let Some(tag) = tag {
-            cases.push((tag as u128, landing));
+    fn save_result_address(&mut self, passing: Passing)
+        ensures {
+            Adds self.old self.new (
+              When (spec.is_by_address (passing_from passing)) (StoreWord result_home Register.R11))
+        }
+    {
+        match passing {
+            Passing::Address => self.store(RESULT, R11),
+            _ => {}
         }
     }
-    cases
-}
 
-fn write_landing(pass: &mut Codegen<'_>, variant: u32, found: Label) -> Label
-    requires { IsMade pass.old.asm found }
-    ensures adds { Adds pass.old pass.new (spec.Landing found result variant) }
-    ensures made { IsMade pass.new.asm result }
-{
-    let landing = pass.fresh_label();
-    let label = landing.label();
-
-    pass.bind_label(landing);
-    pass.load_word(Rax, variant as u64);
-    pass.jump_to(found);
-    label
-}
-
-fn run_of(pass: &Codegen<'_>, shape: ShapeId, width: Width) -> Option<Run>
-    requires { HasFields pass.now.frame.layouts shape }
-    ensures small { IfSome result λ run. run.lowest + run.count < 2 ^ 31 }
-    ensures counts {
-        IfSome result
-          λ run. (plan : Plan) → Agrees plan pass.now → spec.IsRunOf plan shape width (run_from run)
-    }
-{
-    Run::of(pass.layouts().known_shape(shape), tag_limit(width))
-}
-
-/// One more than the largest tag of this width.
-fn tag_limit(width: Width) -> u128
-    ensures value { result ≡ 2 ^ bit_count width }
-    ensures fits { result ≤ 2 ^ 64 }
-{
-    match width {
-        Width::Bits8 => 1 << 8,
-        Width::Bits16 => 1 << 16,
-        Width::Bits32 => 1 << 32,
-        Width::Bits64 => 1 << 64,
-    }
-}
-
-fn count_tags(pass: &mut Codegen<'_>, width: Width, from: Address, run: Run, untagged: Option<u32>)
-    requires { run.lowest + run.count < 2 ^ 31 }
-    ensures {
-        Adds pass.old pass.new (steps.CountTags width from (run_from run) (to_maybe untagged))
-    }
-{
-    pass.emit(Load(Rax, width, from));
-    subtract_first(pass, width, run.first);
-    pick_counted(pass, run, untagged);
-}
-
-fn subtract_first(pass: &mut Codegen<'_>, width: Width, first: u64)
-    ensures { Adds pass.old pass.new (spec.SubtractFirst width first) }
-{
-    if first == 0 {
-        return;
+    fn receive_all(&mut self, parameters: u32) -> Result<(), Refusal>
+        requires { 16 * parameters ≤ MAX_OFFSET }
+        ensures emits {
+            OnOk result (Emits self.old self.new (λ plan. ForEach parameters (spec.Receive plan)))
+        }
+        ensures tables { OnOk result (self.new.table ≡ self.old.table) }
+    {
+        let mut slots = Slots::new();
+        for local in 0..parameters {
+            self.receive(&mut slots, self.local_passing(local)?, local)?;
+        }
+        Ok(())
     }
 
-    let first = pass.word(first, Rcx);
-    pass.emit(Alu(AluOp::Sub, Rax, first));
-    pass.zero_extend(width);
-}
-
-/// Turns the distance from the first tag, which is in `rax`, into a variant.
-fn pick_counted(pass: &mut Codegen<'_>, run: Run, untagged: Option<u32>)
-    requires { run.lowest + run.count < 2 ^ 31 }
-    ensures { Adds pass.old pass.new (spec.PickCounted (run_from run) (to_maybe untagged)) }
-{
-    let Some(untagged) = untagged else {
-        return add_lowest(pass, run.lowest);
-    };
-
-    pass.load_word(Rdx, untagged as u64);
-    pass.emit(Alu(AluOp::Cmp, Rax, Imm(run.count as i32)));
-    add_lowest(pass, run.lowest);
-    pass.emit(Cmov(Condition::AboveOrEqual, Rax, Rdx));
-}
-
-/// Leaves the flags alone.
-fn add_lowest(pass: &mut Codegen<'_>, lowest: u32)
-    requires { lowest < 2 ^ 31 }
-    ensures { Adds pass.old pass.new (spec.AddLowest lowest) }
-{
-    if lowest == 0 {
-        return;
+    fn local_passing(&self, local: Local) -> Result<Passing, Refusal>
+        ensures {
+            IfOk result λ it.
+              (plan : Plan) → Agrees plan self.now → passing_from it ≡ spec.local_passing plan local
+        }
+    {
+        if let Some(_) = self.loan(local) {
+            return Ok(Passing::Address);
+        }
+        Ok(Passing::of(self.local_home(local)?.repr))
     }
 
-    let sum = Address {
-        base: Rax,
-        offset: lowest as i32,
-    };
-    pass.emit(Lea(Rax, sum));
-}
+    /// Puts a parameter's words in its home. If it came by address, that is the address for now.
+    fn receive(&mut self, slots: &mut Slots, passing: Passing, local: Local) -> Result<(), Refusal>
+        requires { 8 * slots.old.stack + 24 ≤ MAX_OFFSET }
+        ensures stack { OnOk result (slots.new.stack ≤ slots.old.stack + 2) }
+        ensures emits {
+            OnOk result (
+              Emits self.old self.new
+                (λ plan. spec.ReceiveAs plan (passing_from passing) (taken_from slots.old) local))
+        }
+        ensures taken {
+            OnOk result
+              (taken_from slots.new ≡ after_argument (passing_from passing) (taken_from slots.old))
+        }
+        ensures tables { OnOk result (self.new.table ≡ self.old.table) }
+    {
+        match passing {
+            Passing::Nothing => {}
+            Passing::ManyWords(_) => return Err(Refusal::IllTyped),
+            Passing::Word | Passing::Address => self.receive_first(slots.next_word(), local)?,
+            Passing::Float => self.receive_first(slots.next(Passing::Float), local)?,
+            Passing::TwoWords => {
+                self.receive_first(slots.next_word(), local)?;
+                self.fetch(slots.next_word());
+                self.store(plus(self.local_home(local)?.address, 8), Rax);
+            }
+        }
+        Ok(())
+    }
 
-fn compare_tags(pass: &mut Codegen<'_>, shape: ShapeId, count: u32, width: Width, from: Address)
-    requires { HasFields pass.old.frame.layouts shape }
-    ensures { Emits pass.old pass.new (λ plan. steps.CompareTags plan shape count width from) }
-{
-    pass.emit(Load(Rsi, width, from));
-    pass.load_word(Rax, or_zero(untagged_variant(pass, shape)));
-    test_tags(pass, shape, count);
-}
+    fn receive_first(&mut self, slot: Slot, local: Local) -> Result<(), Refusal>
+        requires { 16 + 8 * stack_place slot ≤ MAX_OFFSET }
+        ensures emits {
+            OnOk result
+              (Emits self.old self.new (λ plan. spec.ReceiveFirst plan (slot_from slot) local))
+        }
+        ensures tables { OnOk result (self.new.table ≡ self.old.table) }
+    {
+        if let Some(loan) = self.loan(local) {
+            self.fetch(slot);
+            self.store(loan.address, Rax);
+            return Ok(());
+        }
+        let home = self.local_home(local)?;
 
-fn test_tags(pass: &mut Codegen<'_>, shape: ShapeId, count: u32)
-    requires { HasFields pass.old.frame.layouts shape }
-    ensures { Emits pass.old pass.new (λ plan. steps.TestTags plan shape count) }
-{
-    for variant in 0..count {
-        test_tag(pass, variant, tag_of_variant(pass, shape, variant));
+        self.fetch(slot);
+        self.extend_if_scalar(home.repr);
+        self.store(home.address, Rax);
+        Ok(())
+    }
+
+    #[inline(always)]
+    pub fn extend_if_scalar(&mut self, repr: Repr)
+        ensures { Adds self.old self.new (spec.ExtendIfScalar (repr_from repr)) }
+    {
+        match repr {
+            Repr::Scalar(scalar) => self.extend(scalar),
+            Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => {}
+        }
+    }
+
+    fn fetch(&mut self, slot: Slot)
+        requires { 16 + 8 * stack_place slot ≤ MAX_OFFSET }
+        ensures { Adds self.old self.new (spec.Fetch (slot_from slot)) }
+    {
+        match slot {
+            Slot::Word(index) => self.emit(Mov(Rax, Reg(word_register(index)))),
+            Slot::Float(index) => self.emit(FromXmm(Precision::Double, Rax, float_register(index))),
+            Slot::Stack(index) => self.emit(Mov(Rax, Mem(stack_slot(Rbp, 16, index)))),
+        }
+    }
+
+    fn find_tables(&mut self, id: ItemId, instantiates: bool) -> Result<(), Refusal>
+        ensures finds { OnOk result (FindsTable self.old self.new id instantiates) }
+        ensures settles { OnOk result (Settles self.old self.new) }
+    {
+        if instantiates {
+            self.expect_term(0)?;
+            find_own_table(
+                &mut self.asm,
+                id,
+                self.generics.parameter_count(),
+                &self.table.slots,
+            )?;
+            self.store(TABLES, Rax);
+            return Ok(());
+        }
+        Ok(())
+    }
+
+    fn set_up_all(&mut self, locals: u32, parameters: u32) -> Result<(), Refusal>
+        ensures emits {
+            OnOk result
+              (Emits self.old self.new (λ plan. ForEach locals (SetUpWith plan parameters)))
+        }
+        ensures tables {
+            OnOk result (
+              (plan : Plan)
+              → Agrees plan self.old
+              → AreFixed plan
+              → self.new.table ≡ self.old.table)
+        }
+    {
+        for local in 0..locals {
+            set_up(self, local, parameters)?;
+        }
+        Ok(())
+    }
+
+    #[inline(always)]
+    pub fn allocate_if_open(&mut self, repr: Repr, local: Local) -> Result<(), Refusal>
+        ensures emits {
+            OnOk result
+              (Emits self.old self.new (λ plan. spec.AllocateIfOpen plan (repr_from repr) local))
+        }
+        ensures tables {
+            OnOk result (spec.is_open (repr_from repr) ≡ false → self.new.table ≡ self.old.table)
+        }
+    {
+        match repr {
+            Repr::Open(term) => {
+                self.allocate(term)?;
+                self.store(self.local_home(local)?.address, Rsp);
+            }
+            Repr::Unit | Repr::Scalar(_) | Repr::Fixed(..) => {}
+        }
+        Ok(())
+    }
+
+    /// An open vector gets as much room again, where statements gather its lanes.
+    #[inline(always)]
+    pub fn reserve_room(&mut self, repr: Repr, local: Local) -> Result<(), Refusal>
+        ensures emits {
+            OnOk result
+              (Emits self.old self.new (λ plan. spec.ReserveRoom plan (repr_from repr) local))
+        }
+        ensures tables {
+            OnOk result (spec.is_open (repr_from repr) ≡ false → self.new.table ≡ self.old.table)
+        }
+    {
+        match repr {
+            Repr::Open(term) => {
+                if self.frame.has_spare(local) {
+                    self.allocate(term)?;
+                }
+            }
+            Repr::Unit | Repr::Scalar(_) | Repr::Fixed(..) => {}
+        }
+        Ok(())
+    }
+
+    fn allocate(&mut self, term: TermIndex) -> Result<(), Refusal>
+        ensures { OnOk result (Emits self.old self.new (λ plan. spec.Allocate plan term)) }
+    {
+        self.load_table(Rcx, term)?;
+
+        // Even an empty buffer has room for a word, which a call through a descriptor may store.
+        self.emit(Lea(Rax, at(Rsp, -1)));
+        self.emit(Alu(AluOp::Sub, Rax, Mem(at(Rcx, SIZE))));
+        self.emit(Alu(AluOp::And, Rax, Imm(-16)));
+        self.lower_stack(Rax);
+        Ok(())
+    }
+
+    pub fn is_placed(&self, local: Local) -> bool
+        ensures {
+            result ≡ true → (plan : Plan) → Agrees plan self.now → is_placed plan local ≡ true
+        }
+    {
+        local as usize >= self.parameters
+            && matches!(self.frame.entry(local), Ok(home) if home.is_away)
+    }
+
+    /// What the local's type is like, even if the frame doesn't hold the local.
+    pub fn type_repr(&self, local: Local) -> Result<Repr, Refusal>
+        ensures value {
+            IfOk result
+              λ it. (plan : Plan) → Agrees plan self.now → repr_from it ≡ type_repr plan local
+        }
+        ensures small { IfOk result IsSmall }
+        ensures current { IfOk result (IsCurrentRepr self.now.frame.layouts) }
+    {
+        Ok(self.frame.entry(local)?.repr)
+    }
+
+    pub fn expect_own_type(&self, local: Local) -> Result<(), Refusal>
+        ensures {
+            OnOk result
+              ((plan : Plan) → Agrees plan self.now → local_repr plan local ≡ type_repr plan local)
+        }
+    {
+        let _home = self.frame.home(local)?;
+        Ok(())
+    }
+
+    #[inline(always)]
+    pub fn local_home(&self, local: Local) -> Result<Home, Refusal>
+        ensures {
+            IfOk result λ it. (plan : Plan)
+              → Agrees plan self.now
+              → (it.address ≡ home plan local) × (repr_from it.repr ≡ local_repr plan local)
+        }
+    {
+        Ok(self.frame.home(local)?)
     }
 }
 
-/// Puts a variant in `rax` if `rsi` is its tag.
-fn test_tag(pass: &mut Codegen<'_>, variant: u32, number: Option<u64>)
-    ensures { Adds pass.old pass.new (spec.TestTag variant (to_maybe number)) }
-{
-    let Some(number) = number else { return };
-
-    pass.load_word(Rdx, variant as u64);
-    let number = pass.word(number, Rcx);
-    pass.emit(Alu(AluOp::Cmp, Rsi, number));
-    pass.emit(Cmov(Condition::Equal, Rax, Rdx));
-}
-
-fn tag_width(size: u64) -> Width
-    requires { IsNarrow size × 0 < size }
-    ensures value { result ≡ spec.tag_width size }
-    ensures size { byte_count result ≡ size }
-{
-    match size {
-        1 => Width::Bits8,
-        2 => Width::Bits16,
-        4 => Width::Bits32,
-        8 => Width::Bits64,
-        _ => unreachable!(),
+fn set_up(pass: &mut Codegen<'_>, local: Local, parameters: u32) -> Result<(), Refusal>
+    ensures emits {
+        OnOk result (Emits pass.old pass.new (λ plan. SetUpWith plan parameters local))
     }
+    ensures tables {
+        OnOk result (
+          (plan : Plan)
+          → Agrees plan pass.old
+          → spec.is_open (local_repr plan local) ≡ false
+          → pass.new.table ≡ pass.old.table)
+    }
+{
+    if let Some(member) = pass.pools.member(local) {
+        return Ok(pass.set_up_member(local, member)?);
+    }
+    if let Some(_) = pass.loan(local) {
+        return Ok(());
+    }
+    if local >= parameters && pass.is_placed(local) {
+        return Ok(());
+    }
+    let home = pass.local_home(local)?;
+
+    place_local(pass, local, parameters)?;
+    pass.reserve_room(home.repr, local)?;
+    Ok(())
 }
 
-fn or_zero(variant: Option<u32>) -> u64
-    ensures { result ≡ spec.or_zero (to_maybe variant) }
+/// Gives an open local its buffer, and copies in a parameter that came by address.
+fn place_local(pass: &mut Codegen<'_>, local: Local, parameters: u32) -> Result<(), Refusal>
+    ensures emits {
+        OnOk result (Emits pass.old pass.new (λ plan. PlaceWith plan parameters local))
+    }
+    ensures tables {
+        OnOk result (
+          (plan : Plan)
+          → Agrees plan pass.old
+          → spec.is_open (local_repr plan local) ≡ false
+          → pass.new.table ≡ pass.old.table)
+    }
 {
-    match variant {
-        Some(variant) => variant as u64,
-        None => 0,
+    let home = pass.local_home(local)?;
+
+    if is_copied(local, parameters, Passing::of(home.repr)) {
+        pass.emit(Mov(Rsi, Mem(home.address)));
+        pass.allocate_if_open(home.repr, local)?;
+        pass.read(local, at(Rsi, 0))?;
+    } else {
+        pass.allocate_if_open(home.repr, local)?;
+    }
+    Ok(())
+}
+
+fn needs_tables(pass: &Codegen<'_>) -> bool
+    ensures body { pass.now.table.is_read ≡ true → result ≡ true }
+    ensures locals { result ≡ false → (plan : Plan) → Agrees plan pass.now → AreFixed plan }
+{
+    pass.table.is_read || pass.frame.has_open_locals()
+}
+
+#[inline(always)]
+fn is_copied(local: Local, parameters: u32, passing: Passing) -> bool
+    ensures { result ≡ (ltb local parameters && spec.is_by_address (passing_from passing)) }
+{
+    match passing {
+        Passing::Address => local < parameters,
+        _ => false,
     }
 }

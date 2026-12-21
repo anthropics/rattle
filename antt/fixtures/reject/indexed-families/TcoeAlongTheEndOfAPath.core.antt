@@ -1,15 +1,13 @@
--- expect: reject [IllSorted] f
+-- expect: reject [ExpectedDataType] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The line is the end of a path of families. Its value is the sort, and a λ once the path is given (docs/kernel/theory-data.md, R12).
--- twin: accept/indexed-families/TcoeMovesItsIndices.core.antt; its `moved`; broken: the line is no sort as written
+-- fcoe and tcoe are "refused *as input* where they cannot be values", which is "at a sort with empty index telescope"
+-- (docs/kernel/kan-data.md, "Coercion"). List has no index. For fcoe: reject/indexed-families/FcoeAtPlainSort.
+-- Twin: accept/indexed-families/TcoeAtPlainSortTwin.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+data List (A : Type 0) : Type 0 where
+  nil : List A
+  cons : A → List A → List A
 
-data D : ℕ → Type 0 where
-  pt : (n : ℕ) → D n
-
-f : (p : Path (ℕ → Type 0) D D) → D zero → D zero
-f = λ p x. tcoe 0 1 (z. p @ 0) ⟨zero⟩ x
+bad : (A : 𝕀 → Type 0) (xs : List (A 0)) → List (A 1)
+bad = λ A xs. tcoe 0 1 (z. List (A z)) ⟨⟩ xs

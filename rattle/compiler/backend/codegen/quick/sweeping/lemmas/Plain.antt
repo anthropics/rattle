@@ -1,291 +1,168 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- With nothing hidden that it names, a program marks no word.
+-- The swept program refines the old one.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
-from Rattle.flat_ir.specs.Meaning use
-    State, address, computed, extended, float, hidden_offset, is_as, mark_of, number, on_numbers,
-    picks, strand, test, value, vector, word
-from Rattle.flat_ir.specs.Operators use
-    alu_of, count_of, division_of, float_operator_of, function_of, is_wide, is_width, shift_of,
-    whole_of, width_of
-from Rattle.flat_ir.specs.Program use
-    Placement, Program, first_is_word, is_lane, is_weave, key_of, second_is_word, woven_from
-from Rattle.flat_ir.specs.Words use
-    Word, ends_at, inserted, is_blank, low_part, moved_down, plain, pointing, signs, target_of,
-    unknown
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.mid.specs.Ops use bin, div
-from Rattle.mid.types use BinOp
-from RattleLanguage.Options use only_if, ◌>>=◌
-from native.Bool use eqb, leb, ltb
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
-from std.Option use Option, none, some, some-injective
-from std.Path use refl, subst, ◌≡◌
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from Rattle.flat_ir.specs.Lemmas.Positions use is_inside, loop_fields
+from Rattle.flat_ir.specs.Meaning use State, meaning, step
+from Rattle.flat_ir.specs.Program use IsShaped, Placement, Program, is_loop, op_at
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_rules.specs.Lemmas.Lockstep use by_lockstep
+from Rattle.flat_rules.specs.Lemmas.Moving use or_halts, slides_then, steps
+from Rattle.flat_rules.specs.Lockstep use both_move
+from Rattle.flat_stages.specs.Building use Slides
+from Rattle.flat_stages.specs.Stages use HidesOnlyUnused
+from Rattle.flat_sweeping.specs.Course use
+    IsCourse, Meets, Passes, Trace, arrives, branches, does, drifts, either_way, gets, idles,
+    is_stuck, leaps, never_branches, sets, sinks, turns, ◌⊆◌
+from Rattle.flat_sweeping.specs.Lemmas.Leaping use Goal, has_first, unless_stopped
+from Rattle.flat_sweeping.specs.Lemmas.Meeting use meets
+from Rattle.flat_sweeping.specs.Lemmas.Passing use
+    catches_up, follows_doomed, follows_toward, has_none
+from Rattle.flat_sweeping.specs.Lemmas.Plain use unknown_is_plain
+from Rattle.flat_sweeping.specs.Lemmas.Relating use
+    Related, Stands, agree_less, agree_moved, already, at_first, at_loop, doomed, dropped_is_light,
+    enter, level, toward
+from Rattle.flat_sweeping.specs.Lemmas.Sliding use static_step
+from Rattle.flat_sweeping.specs.Lemmas.Tidy use starts_with_any
+from Rattle.flat_sweeping.specs.Midway use IsGiven
+from Rattle.flat_sweeping.specs.Steps use Fixed, absent
+from Rattle.wide_run.specs.Run use ◌⊑◌
+from RattleFunction.Proofs.Blocks use by_test
+from native.Bool use eqb
+from native.List use length
+from std.Bool use true
+from std.List use []
+from std.Logic use inl, inr
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub record IsPlain (it : Word) : Type 0 where
-  pub each : (index : ℕ) → (it index).mark ≡ none
+mod _ {old new : Program} {fixed : Fixed} {it : Trace} (given : IsGiven old fixed)
+    (course : IsCourse old fixed it new) (placement : Placement) (shaped : IsShaped new)
+    (hides : HidesOnlyUnused new placement) where
+  mod _ (symbol : ℕ → ℕ) (label position : ℕ)
+      (is_it : is_loop label (op_at old position) ≡ true) where
+    kind : (op_at old position).kind ≡ Kind.Loop
+    kind = (loop_fields label (op_at old position) is_it).0
 
-pub record IfFound (found : Option Word) : Type 0 where
-  pub holds : (it : Word) → found ≡ some it → IsPlain it
+    loop_is_inside : (1 ≤ position) × (position < length old.ops)
+    loop_is_inside =
+        (by_test (eqb position 0)
+            (λ first.
+              let same : position ≡ 0 = grind_qf only first in
+              absurd (cc only (rw (same, starts_with_any given.is_shaped course) at kind)))
+            λ later. grind_qf only later,
+          is_inside old position λ never. cc only (never, kind))
 
-pub number_is_plain : (n : ℕ) → IsPlain (plain n)
-number_is_plain _ = record { each = λ _. refl }
+    is_not_passed : ¬ Passes old fixed (op_at new) it position
+    is_not_passed (drifts _ dropped) =
+        cc only (rw kind at (dropped_is_light given course placement symbol _ _ dropped))
+    is_not_passed (sinks _ (inl other)) = cc only (other, kind)
+    is_not_passed (sinks _ (inr other)) = cc only (other, kind)
+    is_not_passed (is_stuck _ other) = cc only (other, kind)
+    is_not_passed (arrives other _ _) = cc only (rw kind at other)
+    is_not_passed (leaps other _) = cc only (other, kind)
+    is_not_passed (either_way _ other _ _ _) = cc only (other, kind)
 
-pub unknown_is_plain : IsPlain unknown
-unknown_is_plain = record { each = λ _. refl }
+    is_met : it.way position ≡ absent
+    is_met =
+        by_test (eqb (it.way position) absent) (λ here. grind_qf only here)
+          λ elsewhere. absurd (is_not_passed
+              ((course.fates position loop_is_inside).1 (grind_qf only elsewhere)))
 
-either : (holds : Bool) {a b : Word} → IsPlain a → IsPlain b → IsPlain (cond holds a b)
-either true first _ = first
-either false _ second = second
+    needs_less :
+        Meets old fixed (op_at new) it new.is_float position → it.needs position ⊆ it.aim label
+    needs_less (idles _ dropped _ _) =
+        absurd (cc only (rw kind at (dropped_is_light given course placement symbol _ _ dropped)))
+    needs_less (does _ _ _ _ within) = within label is_it
+    needs_less (gets _ is_op other _ _ _) = absurd (cc only (rw is_op at other, kind))
+    needs_less (sets _ is_op other _ _ _ _ _) = absurd (cc only (rw is_op at other, kind))
+    needs_less (never_branches other _ _ _) = absurd (cc only (other, kind))
+    needs_less (branches _ _ is_op other _ _ _ _) = absurd (cc only (rw is_op at other, kind))
+    needs_less (turns _ _ _ is_op other _ _ _ _ _) = absurd (cc only (rw is_op.0 at other, kind))
 
-either_byte : (picks : ℕ → Bool) (a b : Word)
-    → IsPlain a
-    → IsPlain b
-    → IsPlain λ index. cond (picks index) (a index) (b index)
-either_byte picks a b first second = record { each = λ index. by (picks index) index }
-  where
-    by : (holds : Bool) (index : ℕ) → (cond holds (a index) (b index)).mark ≡ none
-    by true index = first.each index
-    by false index = second.each index
+  follows : (symbol : ℕ → ℕ) (rank : ℕ) (s start t : State)
+      → Slides new placement symbol start t
+      → Stands given course placement symbol rank s t
+      → Goal given course placement symbol rank s start
+  follows symbol rank s start t slides (at_first place (alike, arrived)) =
+      let inside = has_first given course placement symbol in
+      let first = starts_with_any given.is_shaped course in
+      unless_stopped given course placement symbol rank s start t slides
+        (omega only (place.0, inside)) alike.flags.gives_up
+        λ running _ is_move.
+          let source = static_step old placement symbol s (op_at old 0) (rw first (refl, refl)) in
+          let target = static_step new placement symbol t (op_at old 0) (rw first (refl, refl)) in
+          let is_source =
+            is_move
+            ∙ ap (λ at. or_halts (step old placement s symbol (op_at old at))) place.0
+            ∙ ap or_halts source.0 in
+          let is_target =
+            steps new placement symbol t (alike.flags.gives_up ∙ running)
+              (omega only (place.1, inside, course.same_length))
+              (rw (place.1, course.first, target.1) (grind_qf only))
+            ∙ ap (λ at. or_halts (step new placement t symbol (op_at new at))) place.1
+            ∙ ap (λ op. or_halts (step new placement t symbol op)) course.first
+            ∙ ap or_halts target.0 in
+          let a = record s { position = suc s.position } in
+          let b = record t { position = suc t.position } in
+          both_move t slides (
+            rw (is_source, is_target)
+              λ junk. (junk,
+                enter given course placement symbol a b
+                  (omega only place, omega only, omega only (place.0, inside))
+                  (rw place.0 course.enters)
+                  (agree_moved a b refl refl (agree_less _ (λ _ _. refl) alike), arrived)))
+  follows symbol _ s start t slides (doomed place same is_rank) =
+      rw is_rank (follows_doomed given course placement symbol s start t slides place same)
+  follows symbol rank s start t slides
+        (level (way, after_first, inside) same (alike, arrived) is_rank) =
+      unless_stopped given course placement symbol rank s start t slides inside alike.flags.gives_up
+        λ running may is_move.
+          meets given course placement symbol shaped hides rank s start t slides
+            (after_first, inside, omega only is_rank) same alike arrived running may is_move way
+            ((course.fates s.position (after_first, inside)).0 way)
+  follows symbol _ s start t slides (toward label way place there is_rank) =
+      rw is_rank
+        (follows_toward given course placement symbol s start t slides shaped label way place there)
+  follows symbol rank s start t slides
+        (at_loop label is_it (arrives_there, alike) (high, cleared)) =
+      let place = loop_is_inside symbol label s.position is_it in
+      let way = is_met symbol label s.position is_it in
+      let met = (course.fates s.position place).0 way in
+      unless_stopped given course placement symbol rank s start t slides place.1
+        alike.flags.gives_up
+        λ running may is_move.
+          let quiet : s.outgoing ≡ [] =
+            has_none s.outgoing (rw (kind symbol label s.position is_it) at may) in
+          let (arrival, is_there) =
+            catches_up given course placement symbol s start t slides shaped label (inr is_it)
+              arrives_there (alike.flags.gives_up ∙ running, alike.flags.outgoing ∙ quiet) in
+          meets given course placement symbol shaped hides rank s start arrival.ready
+            (slides_then new placement symbol slides arrival.slides)
+            (place.0, place.1, omega only high) is_there
+            (agree_less _ (needs_less symbol label s.position is_it met)
+              (agree_moved s arrival.ready refl arrival.is_moved alike))
+            (λ _ _ never. absurd (cc only (rw cleared at never))) running may is_move way met
 
-pub low_is_plain : (width : ℕ) {a b : Word} → IsPlain a → IsPlain b → IsPlain (low_part width a b)
-low_is_plain _ {a} {b} = either_byte _ a b
-
-signs_are_plain : (width : ℕ) (it : Word) → IsPlain (signs width it)
-signs_are_plain width it = record { each = λ _. by _ }
-  where
-    by : (bits : Option ℕ) → (signs 1 (λ _. record { bits = bits; mark = none }) 0).mark ≡ none
-    by (some _) = refl
-    by none = refl
-
-without_mark : (holds : Bool) (n : ℕ) → IsPlain (pointing (cond holds none none) n)
-without_mark true = number_is_plain
-without_mark false = number_is_plain
-
-moved : (it : Word) (at : ℕ → ℕ) → IsPlain it → IsPlain λ index. it (at index)
-moved _ at is_plain = record { each = λ index. is_plain.each (at index) }
-
-down_is_plain : (count : ℕ) {it : Word} → IsPlain it → IsPlain (moved_down count it)
-down_is_plain count {it} is_plain =
-    either_byte _ _ (plain 0) (moved it (λ index. index + count) is_plain) (number_is_plain 0)
-
-inserted_is_plain : (start width : ℕ) {whole part above : Word}
-    → IsPlain whole
-    → IsPlain part
-    → IsPlain above
-    → IsPlain (inserted whole start width part above)
-inserted_is_plain start _ {whole} {part} outer inner rest =
-    either_byte _ whole _ outer (either_byte _ _ _ (moved part (λ index. index - start) inner) rest)
-
-found : {it : Word} → IsPlain it → IfFound (some it)
-found {it} is_plain = record {
-  holds = λ other same. subst IsPlain (some-injective it other same) is_plain;
-}
-
-missing : IfFound none
-missing = record { holds = λ _ never. absurd (cc only never) }
-
-then : {A : Type 0} (first : Option A) (next : A → Option Word)
-    → ((it : A) → first ≡ some it → IfFound (next it))
-    → IfFound (first >>= next)
-then (some it) _ each = each it refl
-then none _ _ = missing
-
-when : (holds : Bool) {it : Word} → IsPlain it → IfFound (only_if holds it)
-when true is_plain = found is_plain
-when false _ = missing
-
-or_else : (holds : Bool) {a b : Option Word} → IfFound a → IfFound b → IfFound (cond holds a b)
-or_else true first _ = first
-or_else false _ second = second
-
-mod _ (program : Program) (placement : Placement) (now : State) where
-  pub extended_is_plain : (op : Op) (is_signed : Bool) {it : Word}
-      → IsPlain it
-      → IsPlain (extended program placement now op is_signed it)
-  extended_is_plain op is_signed {it} is_plain = either _ unknown_is_plain (
-      low_is_plain op.width is_plain
-        (either is_signed (signs_are_plain op.width it) (number_is_plain 0)))
-
-  mod _ (index : ℕ) (is_plain : IfFound (value program placement now index)) where
-    pub has_no_mark : mark_of program placement now index ≡ none
-    has_no_mark = by _ refl
-      where
-        by : (it : Option Word) → value program placement now index ≡ it → (it >>= target_of) ≡ none
-        by none _ = refl
-        by (some it) same = rw ((is_plain.holds it same).each 0) refl
-
-    pub word_is_plain : IfFound (word program placement now index)
-    word_is_plain = then _ _ λ _ _. is_plain
-
-    pub strand_is_plain : (is_word : Bool) → IfFound (strand program placement now is_word index)
-    strand_is_plain is_word =
-        or_else is_word
-          (then (word program placement now index) _
-            λ it is_it. found (low_is_plain 8 (word_is_plain.holds it is_it) unknown_is_plain))
-          (then _ _ λ _ _. is_plain)
-
-    pub reaches_nothing : (at width : ℕ) → hidden_offset program placement now index at width ≡ none
-    reaches_nothing _ _ = rw has_no_mark refl
-
-  mod _ (op : Op) (first : IfFound (value program placement now op.a))
-      (second : IfFound (value program placement now op.b)) where
-    pub result_is_plain : (symbol : ℕ → ℕ) (kind : Kind)
-        → op.kind ≡ kind
-        → (kind ≡ Kind.Get → IsPlain (now.variables op.c))
-        → IfFound (computed program placement now symbol op)
-    unfolding computed
-    result_is_plain _ Kind.Symbol is_it _ = rw is_it (found (number_is_plain _))
-    result_is_plain _ Kind.Get is_it held = rw is_it (when _ (held refl))
-    result_is_plain _ Kind.Address is_it _ =
-        rw (is_it, has_no_mark op.a first)
-          (then (address program placement now op) _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.Alu is_it _ =
-        rw (is_it, has_no_mark op.a first)
-          (then (alu_of op.x) _ λ operator _.
-            then
-              (on_numbers program placement now op
-                λ left right. some (bin operator (width_of op.width) left right))
-              _ λ _ _. found (without_mark (eqb op.width 8 && (eqb op.x 0 || eqb op.x 5)) _))
-    result_is_plain _ Kind.Incoming is_it _ = rw is_it (
-        then (only_if (eqb op.class (cond (leb 16 op.x && ltb op.x 32) 16 8)) tt) _ λ _ _.
-          then (now.incoming (key_of op)) _
-            λ _ _. found (low_is_plain _ (number_is_plain _) unknown_is_plain))
-    result_is_plain _ Kind.Multiply is_it _ = rw is_it (
-        then
-          (on_numbers program placement now op
-            λ left right. some (bin BinOp.Mul (width_of op.width) left right))
-          _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.MultiplyHigh is_it _ = rw is_it (
-        then (number program placement now 8 op.a) _
-          λ _ _. then (number program placement now 8 op.b) _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.Divide is_it _ = rw is_it (
-        then (division_of op.x) _ λ operator _.
-          then (only_if (eqb op.width 8 || eqb (op.x % 2) 0) tt) _ λ _ _.
-            then (word program placement now op.a) _ λ left _.
-              then (word program placement now op.b) _ λ right _.
-                then (only_if (ends_at op.width left && ends_at op.width right) tt) _ λ _ _.
-                  then (on_numbers program placement now op (div operator (width_of op.width))) _
-                    λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.Extend is_it _ = rw is_it (
-        then (only_if (is_width op.width && leb op.x 1) tt) _ λ _ _.
-          then (word program placement now op.a) _ λ it is_word.
-            found (extended_is_plain op (eqb op.x 1) ((word_is_plain op.a first).holds it is_word)))
-    result_is_plain _ Kind.Insert is_it _ = rw is_it (
-        then (only_if (ltb 0 op.width && ltb op.width 8 && leb (op.x + op.width) 8) tt) _ λ _ _.
-          then (word program placement now op.a) _ λ whole is_whole.
-            then (word program placement now op.b) _ λ part is_part.
-              let outer = (word_is_plain op.a first).holds whole is_whole in
-              found (
-                inserted_is_plain op.x op.width outer
-                  ((word_is_plain op.b second).holds part is_part)
-                  (either (eqb op.d 0) outer unknown_is_plain)))
-    result_is_plain _ Kind.Compare is_it _ =
-        rw is_it (then (test program placement now op) _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.FloatBinary is_it _ = rw is_it (
-        then (float_operator_of op.x) _ λ _ _.
-          then (float program placement now op.width op.a) _ λ _ _.
-            then (float program placement now op.width op.b) _
-              λ _ _. found (low_is_plain _ (number_is_plain _) unknown_is_plain))
-    result_is_plain _ Kind.FloatUnary is_it _ = rw is_it (
-        then (float program placement now op.width op.a) _ λ _ _.
-          or_else (eqb op.x 0x5A) (found (low_is_plain _ (number_is_plain _) unknown_is_plain)) (
-            then (function_of op.x) _
-              λ _ _. found (low_is_plain _ (number_is_plain _) unknown_is_plain)))
-    result_is_plain _ Kind.ToFloat is_it _ = rw is_it (
-        then (only_if (is_wide op.width) tt) _ λ _ _.
-          then (word program placement now op.a) _ λ it is_word.
-            found (low_is_plain _ ((word_is_plain op.a first).holds it is_word) unknown_is_plain))
-    result_is_plain _ Kind.FromFloat is_it _ = rw is_it (
-        then (only_if (is_wide op.width && is_as program placement true op.a) tt) _ λ _ _.
-          then (value program placement now op.a) _ λ it is_word. found (
-            either (is_blank op.width it) unknown_is_plain
-              (low_is_plain op.width (first.holds it is_word) (number_is_plain 0))))
-    result_is_plain _ Kind.IntToFloat is_it _ = rw is_it (
-        then (only_if (is_wide op.width) tt) _ λ _ _.
-          then (number program placement now 8 op.a) _
-            λ _ _. found (low_is_plain _ (number_is_plain _) unknown_is_plain))
-    result_is_plain _ Kind.Count is_it _ = rw is_it (
-        then (count_of op.x) _ λ _ _. then (only_if (is_wide op.width) tt) _ λ _ _.
-          then (number program placement now op.width op.a) _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.Rotate is_it _ = rw is_it (
-        then (only_if (is_wide op.width) tt) _ λ _ _.
-          then (number program placement now op.width op.a) _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.Lanes is_it _ = rw is_it (
-        then (whole_of op.x op.width) _ λ _ _. then (vector program placement now op.a) _ λ _ _.
-          then (vector program placement now op.b) _
-            λ _ _. found (low_is_plain _ (number_is_plain _) unknown_is_plain))
-    result_is_plain _ Kind.LanesBy is_it _ = rw is_it (
-        then (vector program placement now op.a) _
-          λ _ _. found (low_is_plain _ (number_is_plain _) unknown_is_plain))
-    result_is_plain _ Kind.Broadcast is_it _ = rw is_it (
-        then (only_if (is_width op.width) tt) _ λ _ _.
-          then (number program placement now op.width op.a) _
-            λ _ _. found (low_is_plain _ (number_is_plain _) unknown_is_plain))
-    result_is_plain _ Kind.Signs is_it _ = rw is_it (
-        then (only_if (is_width op.width) tt) _
-          λ _ _. then (vector program placement now op.a) _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.GetLane is_it _ = rw is_it (
-        then (only_if (is_lane op && is_as program placement true op.a) tt) _ λ _ _.
-          then (value program placement now op.a) _ λ it is_word.
-            let at = λ (index : ℕ). op.x * op.width + index in
-            found (
-              either (is_blank op.width λ index. it (at index)) unknown_is_plain
-                (low_is_plain op.width (moved it at (first.holds it is_word)) (number_is_plain 0))))
-    result_is_plain _ Kind.SetLane is_it _ = rw is_it (
-        or_else (eqb op.width 16)
-          (then (only_if (is_weave op) tt) _ λ _ _.
-            then (strand program placement now (first_is_word op) op.a) _ λ one is_one.
-              then (strand program placement now (second_is_word op) op.b) _ λ two is_two.
-                found (
-                  either_byte _ _ unknown
-                    (either_byte _ _ _
-                      (moved one (woven_from op)
-                        ((strand_is_plain op.a first (first_is_word op)).holds one is_one))
-                      (moved two (λ index. woven_from op index - 16)
-                        ((strand_is_plain op.b second (second_is_word op)).holds two is_two)))
-                    unknown_is_plain))
-          (then (only_if (is_lane op && is_as program placement true op.a) tt) _ λ _ _.
-            then (value program placement now op.a) _ λ whole is_whole.
-              then (word program placement now op.b) _ λ part is_part. found (
-                inserted_is_plain (op.x * op.width) op.width (first.holds whole is_whole)
-                  ((word_is_plain op.b second).holds part is_part) (first.holds whole is_whole))))
-    result_is_plain _ Kind.Select is_it _ = rw is_it (
-        then (picks program placement now op) _
-          λ holds _. or_else holds (word_is_plain op.a first) (word_is_plain op.b second))
-    result_is_plain _ Kind.FloatMulAdd is_it _ = rw is_it (
-        or_else (eqb op.x 0)
-          (then (float program placement now op.width op.a) _ λ _ _.
-            then (float program placement now op.width op.b) _ λ _ _.
-              then (float program placement now op.width op.c) _
-                λ _ _. found (low_is_plain _ (number_is_plain _) unknown_is_plain))
-          (then (vector program placement now op.a) _ λ _ _.
-            then (vector program placement now op.b) _ λ _ _.
-              then (vector program placement now op.c) _
-                λ _ _. found (low_is_plain _ (number_is_plain _) unknown_is_plain)))
-    result_is_plain _ Kind.DivideLong is_it _ = rw is_it (
-        then (number program placement now 8 op.a) _ λ _ _.
-          then (number program placement now 8 op.b) _ λ divisor _.
-            then (number program placement now 8 op.c) _
-              λ high _. then (only_if (ltb high divisor) tt) _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.Carry is_it _ = rw is_it (
-        then (number program placement now 8 op.a) _ λ _ _.
-          then (number program placement now 8 op.b) _
-            λ _ _. then (number program placement now 8 op.c) _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.FloatToInt is_it _ =
-        rw is_it
-          (then (float program placement now op.width op.a) _ λ _ _. found (number_is_plain _))
-    result_is_plain _ Kind.Shift is_it _ = rw is_it (
-        or_else (eqb op.b 0 && eqb op.x 5 && eqb op.width 8 && eqb (op.d % 8) 0 && ltb op.d 64)
-          (then (word program placement now op.a) _ λ it is_word. found (
-            either (is_blank (8 - op.d / 8) (moved_down (op.d / 8) it)) unknown_is_plain
-              (down_is_plain (op.d / 8) ((word_is_plain op.a first).holds it is_word))))
-          (then (shift_of op.x) _ λ _ _. then (only_if (is_wide op.width) tt) _ λ _ _.
-            then (number program placement now op.width op.a) _ λ _ _.
-              then
-                (cond (eqb op.b 0) (only_if (ltb op.d (8 * op.width)) op.d)
-                  (number program placement now 1 op.b))
-                _ λ _ _. found (number_is_plain _)))
-    result_is_plain _ _ is_it _ = rw is_it missing
+  pub refines : meaning old placement ⊑ meaning new placement
+  refines =
+      by_lockstep old new placement (Related given course placement)
+        (λ symbol _ _ _ _. already given course placement symbol {rank = 0} (
+          at_first (refl, refl)
+            (record {
+              flags = record {
+                gives_up = refl;
+                base = refl;
+                thread = refl;
+                outgoing = refl;
+                sent = refl;
+              };
+              values = record {
+                each = λ _ _. (refl, record { holds = λ _ never. absurd (cc only never) });
+              };
+              variables = record { each = λ _ _ _. (refl, unknown_is_plain) };
+            },
+              λ _ _ came. rw course.header.stack_parameters came)))
+        λ symbol rank s start related.
+          follows symbol rank s start related.ready related.slides related.stands

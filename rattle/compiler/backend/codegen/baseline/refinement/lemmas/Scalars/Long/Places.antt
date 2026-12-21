@@ -1,475 +1,293 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Numbers that MIR builds a place at a time, cut into words.
+-- Division and remainder of 128-bit integers, with their signs.
 
-from Prim.Native.Nat use bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.x64_refinement.specs.Lemmas.Scalars.BitPlaces use same_count
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Counts use few_places, from_lowest
-from RattleFunction.Proofs.Blocks use by_equality, by_test
-from RattleLanguage.Bits use
-    bit_at, carryless_product, count_places, deposited, extracted, from_places, sum_places
-from RattleLemmas.Bits use count_low_ones
-from RattleLemmas.Proofs.Numbers use div-two-pow-suc
-from native.Bits use
-    bit_or-div-two-pow, bit_or-mod-two-pow, bit_or-zero, digit_laws, eq_of_test_bit-eq,
-    eq_of_test_bit-eq_of_lt, mul-two-pow-bit_or, mul-two-pow-bit_xor, test_bit, test_bit-bit_xor,
-    test_bit-mul-two-pow, test_bit-mul-two-pow-add_of_le, test_bit-mul-two-pow-add_of_lt,
-    test_bit_def, test_bit_of_lt-two-pow, two-pow-le-two-pow
-from native.Bool use eqb, leb
-from native.Nat use add-suc, mod-eq_of_lt, pow-add, pow-suc
-from std.Bool use Bool, beq, cond, false, not, true, ◌&&◌
-from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use bit_and, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Machine use Core, bit, wrap
+from Rattle.x64_refinement.specs.Instructions use R10, R11, R8, R9, Rax, Rdi, Rdx, Rsi
+from Rattle.x64_refinement.specs.Internal.Long use
+    DivideMagnitudes, LongQuotient, LongRemainder, SaturateQuotient, is_saturating
+from Rattle.x64_refinement.specs.Lemmas.Activation use
+    Activation, Aim, At, Heap, assuming, at_address, go
+from Rattle.x64_refinement.specs.Lemmas.Copies use by_when
+from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, kept
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Division use both, run_divide_naturals
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Negating use mask_of, negated_if, run_negate_if
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Registers use is_long_result, wraps
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use
+    HasOperands, HasWords, WithPair, run_sign_of
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Ranges use fits-rem
+from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use
+    fill, is_negative, long, long_ends, negative_by_top, word
+from RattleDenotation.Expressions use Locals
+from RattleIntegers.Integer use eqb_ℤ, ltb_ℤ, magnitude, negsuc, pos, ℤ, ◌%ℤ◌, ◌/ℤ◌
+from RattleLanguage.Operators use clamp, int_result, quotient
+from RattleLanguage.Options use bind
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use Mode, Operand, i128, saturating, u128
+from RattleLanguage.Value use Value, fits, int
+from RattleMachine.Thread use Computation
+from native.Bool use leb
+from native.Nat use div-le_self
+from std.Bool use Bool, cond, false, true, xor, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-pub from_places-lt : (count : ℕ) (is_set : ℕ → Bool) → from_places count is_set < 2 ^ count
-from_places-lt zero _ = omega only
-from_places-lt (suc count) is_set = grind_qf only (from_places-lt count is_set, pow-suc 2 count)
+abbrev is_below_zero : ℤ → Bool
+is_below_zero n = ltb_ℤ n (pos 0)
 
--- ## Sums
+sign_mask : (signed : Bool) (n : ℤ)
+    → fits (long signed) n ≡ true
+    → fill signed (word n 1) ≡ mask_of (is_below_zero n)
+sign_mask signed n does_fit =
+    ap mask_of (sym (negative_by_top signed 1 n (long_ends signed n does_fit)))
 
-same_sum : (count : ℕ) (first second : ℕ → ℕ)
-    → ((place : ℕ) → place < count → first place ≡ second place)
-    → sum_places count first ≡ sum_places count second
-same_sum zero _ _ _ = refl
-same_sum (suc count) first second same =
-    ap₂ ◌+◌ (same count (omega only))
-      (same_sum count first second λ place is_inside. same place (omega only is_inside))
+without_sign : (n : ℤ) → negated_if (is_below_zero n) n ≡ pos (magnitude n)
+without_sign (pos n) = let test : is_below_zero (pos n) ≡ false = grind_qf only in rw test
+without_sign (negsuc n) = let test : is_below_zero (negsuc n) ≡ true = grind_qf only in rw test
 
-split_sum : (low more : ℕ) (term : ℕ → ℕ)
-    → sum_places (low + more) term
-      ≡ sum_places more (λ place. term (low + place)) + sum_places low term
-split_sum low zero term = ap (λ it. sum_places it term) {y = low} (omega only) ∙ omega only
-split_sum low (suc more) term =
-    ap (λ it. sum_places it term) (add-suc low more) ∙ omega only (split_sum low more term)
+is_small : (signed : Bool) (n : ℤ) → fits (long signed) n ≡ true → magnitude n < 2 ^ 128
+is_small true (pos _) does_fit = grind_qf only does_fit
+is_small _ (pos _) does_fit = grind_qf only does_fit
+is_small _ (negsuc _) does_fit = grind_qf only does_fit
 
-scaled_sum : (count factor : ℕ) (term : ℕ → ℕ)
-    → sum_places count (λ place. term place * factor) ≡ sum_places count term * factor
-scaled_sum zero _ _ = omega only
-scaled_sum (suc count) factor term = omega only (scaled_sum count factor term)
+masks_differ : (x y : Bool) → bit_xor (mask_of x) (mask_of y) ≡ mask_of (xor x y)
+unfolding xor
+masks_differ true true = refl
+masks_differ true false = refl
+masks_differ false true = refl
+masks_differ false false = refl
 
-no_count : (count : ℕ) (test : ℕ → Bool)
-    → ((place : ℕ) → place < count → test place ≡ false)
-    → count_places count test ≡ 0
-no_count zero _ _ = refl
-no_count (suc count) test never = grind_qf only (never count (omega only),
-    no_count count test λ place is_inside. never place (omega only is_inside))
+signs : (m n : ℕ) → (is_below_zero (pos m) ≡ false) × (is_below_zero (negsuc n) ≡ true)
+signs _ _ = grind_qf only
 
--- A sum of powers, whose upper terms all have a factor.
-split_powers : (low more shift : ℕ) (is_set high_is_set : ℕ → Bool) (power high_power : ℕ → ℕ)
-    → ((place : ℕ)
-        → place < more
-        → (is_set (low + place) ≡ high_is_set place)
-          × (power (low + place) ≡ high_power place + shift))
-    → sum_places (low + more) (λ place. cond (is_set place) (2 ^ power place) 0)
-      ≡ sum_places more (λ place. cond (high_is_set place) (2 ^ high_power place) 0) * 2 ^ shift
-        + sum_places low λ place. cond (is_set place) (2 ^ power place) 0
-split_powers low more shift is_set high_is_set power high_power same =
-    let high = λ (place : ℕ). cond (high_is_set place) (2 ^ high_power place) 0 in
-    let scaled : (it : Bool) (n : ℕ) → cond it (2 ^ (n + shift)) 0 ≡ cond it (2 ^ n) 0 * 2 ^ shift =
-      elim [ true ↦ λ n. pow-add 2 n shift | false ↦ λ _. omega only ] in
-    split_sum low more (λ place. cond (is_set place) (2 ^ power place) 0)
-    ∙ ap (λ it. it + sum_places low λ place. cond (is_set place) (2 ^ power place) 0)
-        (same_sum more _ (λ place. high place * 2 ^ shift)
-            (λ place is_inside.
-              ap₂ (λ it n. cond it (2 ^ n) 0) (same place is_inside).0 (same place is_inside).1
-              ∙ scaled (high_is_set place) (high_power place))
-          ∙ scaled_sum more (2 ^ shift) high)
+signed_quotient : (a b : ℤ)
+    → negated_if (xor (is_below_zero a) (is_below_zero b)) (pos (magnitude a / magnitude b))
+      ≡ a /ℤ b
+unfolding xor
+signed_quotient (pos m) (pos n) = rw ((signs m 0).0, (signs n 0).0)
+signed_quotient (pos m) (negsuc n) = rw ((signs m n).0, (signs m n).1)
+signed_quotient (negsuc m) (pos n) = rw ((signs n m).0, (signs n m).1)
+signed_quotient (negsuc m) (negsuc n) = rw ((signs 0 m).1, (signs 0 n).1)
 
--- ## Two words
+signed_remainder :
+    (a b : ℤ) → negated_if (is_below_zero a) (pos (magnitude a % magnitude b)) ≡ a %ℤ b
+signed_remainder (pos m) _ = rw (signs m 0).0
+signed_remainder (negsuc m) _ = rw (signs 0 m).1
 
-low_bit : (low high place : ℕ) → place < 64 → bit_at (high * 2 ^ 64 + low) place ≡ bit_at low place
-low_bit low high place is_low =
-    sym (test_bit_def _ place)
-    ∙ test_bit-mul-two-pow-add_of_lt 64 high low place is_low
-    ∙ test_bit_def low place
+has_divisor : (b : ℤ) (if_none : Option Value) {result : Value}
+    → cond (eqb_ℤ b (pos 0)) none if_none ≡ some result
+    → (0 < magnitude b) × (if_none ≡ some result)
+has_divisor (pos zero) _ gives = absurd (cc only gives)
+has_divisor (pos (suc n)) _ gives =
+    let test : eqb_ℤ (pos (suc n)) (pos 0) ≡ false = grind_qf only in (omega only, rw test at gives)
+has_divisor (negsuc n) _ gives =
+    let test : eqb_ℤ (negsuc n) (pos 0) ≡ false = grind_qf only in (omega only, rw test at gives)
 
-high_bit : (low high place : ℕ)
-    → low < 2 ^ 64
-    → bit_at (high * 2 ^ 64 + low) (64 + place) ≡ bit_at high place
-high_bit low high place is_word =
-    sym (test_bit_def _ (64 + place))
-    ∙ test_bit-mul-two-pow-add_of_le 64 high low (64 + place) is_word (omega only)
-    ∙ ap (test_bit high) {y = place} (omega only)
-    ∙ test_bit_def high place
+natural_fits : (a b : ℤ) → fits u128 a ≡ true → fits u128 b ≡ true → clamp u128 (a /ℤ b) ≡ a /ℤ b
+natural_fits (pos m) (pos n) p _ =
+    let test : fits u128 (pos (m / n)) ≡ true = grind_qf only (p, div-le_self m n) in rw test
+natural_fits (negsuc _) _ p _ = absurd (grind_qf only p)
+natural_fits _ (negsuc _) _ q = absurd (grind_qf only q)
 
-moved_bit : (x shift place : ℕ)
-    → place < 64
-    → test_bit x (place + shift) ≡ test_bit (x / 2 ^ shift % 2 ^ 64) place
-moved_bit x shift place is_low =
-    ap (test_bit x) {y = shift + place} (omega only) ∙ simp digit_laws (grind_qf only is_low)
+fits-clamp : (signed : Bool) (n : ℤ) → fits (long signed) (clamp (long signed) n) ≡ true
+fits-clamp true n = grind_qf only
+fits-clamp false n = grind_qf only
 
-pub counted_ones : (count x : ℕ) → count_low_ones count x ≡ count_places count (bit_at x)
-unfolding count_low_ones
-counted_ones zero _ = refl
-counted_ones (suc count) x =
-    let lowest : cond (bit_at x 0) 1 0 ≡ x % 2 = grind_qf only in
-    omega only (lowest, counted_ones count (x / 2),
-      from_lowest count (bit_at x) (bit_at (x / 2))
-        λ place. ap (λ it. eqb (it % 2) 1) (div-two-pow-suc x place))
+abbrev Saturated : (x y more : ℕ) → ℤ → Type 0
+Saturated x y more =
+    HasWords (wrap (x + more + 0)) (wrap (y + more + bit (leb (2 ^ 64) (x + more + 0))))
 
-mod _ (low high : ℕ) (is_word : low < 2 ^ 64) where
-  abbrev mask : ℕ
-  mask = high * 2 ^ 64 + low
+by_masks :
+    (x y : Bool) → bit_and (mask_of x) (bit_xor (mask_of y) (2 ^ 64 - 1)) ≡ cond y 0 (mask_of x)
+by_masks true true = refl
+by_masks true false = refl
+by_masks false true = refl
+by_masks false false = refl
 
-  low_rank :
-      (place : ℕ) → place ≤ 64 → count_places place (bit_at mask) ≡ count_places place (bit_at low)
-  low_rank place is_low =
-      same_count place (bit_at mask) (bit_at low)
-        λ it is_inside. low_bit low high it (omega only (is_low, is_inside))
+saturates_by_size : (differ : Bool) (size : ℕ)
+    → size ≤ 2 ^ 127
+    → let q = negated_if differ (pos size) in
+      Saturated (word q 0) (word q 1) (cond differ 0 (fill true (word q 1))) (clamp i128 q)
+saturates_by_size true zero _ = (refl, refl)
+saturates_by_size true (suc _) is_near = grind_qf only is_near
+saturates_by_size false _ is_near = grind_qf only is_near
 
-  high_rank : (place : ℕ)
-      → count_places (64 + place) (bit_at mask)
-        ≡ count_places place (bit_at high) + count_places 64 (bit_at low)
-  high_rank place =
-      split_sum 64 place (λ it. cond (bit_at mask it) 1 0)
-      ∙ ap₂ ◌+◌
-          (same_count place (λ it. bit_at mask (64 + it)) (bit_at high)
-            λ it _. high_bit low high it is_word)
-          (low_rank 64 (omega only))
+at_most_half : (n : ℤ) → fits i128 n ≡ true → magnitude n ≤ 2 ^ 127
+at_most_half (pos _) does_fit = grind_qf only does_fit
+at_most_half (negsuc _) does_fit = grind_qf only does_fit
 
-  -- The upper word takes the bits that the lower one leaves.
-  pub deposited_halves : (x y : ℕ)
-      → let both = y * 2 ^ 64 + x in
-        deposited 128 both mask
-        ≡ deposited 64 (both / 2 ^ count_places 64 (bit_at low) % 2 ^ 64) high * 2 ^ 64
-          + deposited 64 x low
-  deposited_halves x y =
-      let both = y * 2 ^ 64 + x in
-      let used = count_places 64 (bit_at low) in
-      let rest = both / 2 ^ used % 2 ^ 64 in
-      let is_set =
-        λ (place : ℕ). bit_at mask place && bit_at both (count_places place (bit_at mask)) in
-      split_powers 64 64 64 is_set
-        (λ place. bit_at high place && bit_at rest (count_places place (bit_at high)))
-        (λ place. place) (λ place. place)
-        (λ place is_inside.
-          let rank = count_places place (bit_at high) in
-          (ap₂ ◌&&◌ (high_bit low high place is_word) (
-              ap (bit_at both) (high_rank place)
-              ∙ sym (test_bit_def both (rank + used))
-              ∙ moved_bit both used rank (omega only (is_inside, few_places place (bit_at high)))
-              ∙ test_bit_def rest rank),
-            omega only))
-      ∙ ap (λ it. deposited 64 rest high * 2 ^ 64 + it)
-          (same_sum 64 (λ place. cond (is_set place) (2 ^ place) 0)
-            (λ place.
-              cond (bit_at low place && bit_at x (count_places place (bit_at low))) (2 ^ place) 0)
-            λ place is_inside.
-              ap (λ it. cond it (2 ^ place) 0)
-                (ap₂ ◌&&◌ (low_bit low high place is_inside) (
-                  ap (bit_at both) (low_rank place (omega only is_inside))
-                  ∙ low_bit x y _ (omega only (is_inside, few_places place (bit_at low))))))
+natural_words : (high low n : ℕ)
+    → (low < 2 ^ 64) × (high < 2 ^ 64)
+    → high * 2 ^ 64 + low ≡ n
+    → HasWords low high (pos n)
+natural_words _ _ _ are_words same = omega only (are_words, same)
 
-  pub extracted_halves : (x y : ℕ)
-      → x < 2 ^ 64
-      → extracted 128 (y * 2 ^ 64 + x) mask
-        ≡ extracted 64 y high * 2 ^ count_places 64 (bit_at low) + extracted 64 x low
-  extracted_halves x y is_low =
-      let both = y * 2 ^ 64 + x in
-      let used = count_places 64 (bit_at low) in
-      let is_set = λ (place : ℕ). bit_at mask place && bit_at both place in
-      split_powers 64 64 used is_set (λ place. bit_at high place && bit_at y place)
-        (λ place. count_places place (bit_at mask)) (λ place. count_places place (bit_at high))
-        (λ place _.
-          (ap₂ ◌&&◌ (high_bit low high place is_word) (high_bit x y place is_low), high_rank place))
-      ∙ ap (λ it. extracted 64 y high * 2 ^ used + it)
-          (same_sum 64 (λ place. cond (is_set place) (2 ^ count_places place (bit_at mask)) 0)
-            (λ place.
-              cond (bit_at low place && bit_at x place) (2 ^ count_places place (bit_at low)) 0)
-            λ place is_inside.
-              ap₂ (λ it n. cond it (2 ^ n) 0)
-                (ap₂ ◌&&◌ (low_bit low high place is_inside) (low_bit x y place is_inside))
-                (low_rank place (omega only is_inside)))
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    (from to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} (signed : Bool) (a b : ℤ)
+    (left right : Operand)
+    (operands : HasOperands scope locals h s signed left right a (long signed) b) where
+  run_divide_magnitudes :
+      DivideMagnitudes signed at from to
+      → 0 < magnitude b
+      → ((t : Core)
+          → kept t ≡ kept s
+          → (t.register R10 ≡ mask_of (is_below_zero a))
+            × (t.register R11 ≡ mask_of (is_below_zero b))
+          → HasWords (t.register Rax) (t.register Rdx) (pos (magnitude a / magnitude b))
+          → HasWords (t.register Rsi) (t.register Rdi) (pos (magnitude a % magnitude b))
+          → At aim tree h to t)
+      → At aim tree h from s
+  run_divide_magnitudes code is_positive rest =
+      let signs = code.first in
+      let first_mask : fill signed (s.register Rdx) ≡ mask_of (is_below_zero a) =
+        ap (fill signed) operands.first.has_words.1 ∙ sign_mask signed a operands.first.does_fit in
+      let second_mask : fill signed (s.register R9) ≡ mask_of (is_below_zero b) =
+        ap (fill signed) operands.has_words.1 ∙ sign_mask signed b operands.does_fit in
+      run_sign_of at _ R10 Rdx signed signs.first λ _.
+        run_sign_of at _ R11 R9 signed signs.rest.first λ _.
+          run_negate_if at _ Rax Rdx R10 _ a signs.rest.rest.first tt operands.first.has_words
+            first_mask
+            λ t first has_dividend.
+              run_negate_if at _ R8 R9 R11 _ b signs.rest.rest.rest tt
+                (first.others R8 refl ∙ operands.has_words.0,
+                  first.others R9 refl ∙ operands.has_words.1)
+                (first.others R11 refl ∙ second_mask)
+                λ u second has_divisor.
+                  let dividend : both Rdx Rax u ≡ magnitude a =
+                    omega only (rw (without_sign a) at has_dividend, second.others Rax refl,
+                      second.others Rdx refl, is_small signed a operands.first.does_fit) in
+                  let divisor : both R9 R8 u ≡ magnitude b =
+                    omega only
+                      (rw (without_sign b) at has_divisor, is_small signed b operands.does_fit) in
+                  run_divide_naturals at to code.rest
+                    (λ v divided has. assuming λ _ words.
+                      rest v (divided.keeps ∙ second.keeps ∙ first.keeps)
+                        (divided.others R10 refl
+                            ∙ second.others R10 refl
+                            ∙ first.others R10 refl
+                            ∙ first_mask,
+                          divided.others R11 refl
+                            ∙ second.others R11 refl
+                            ∙ first.others R11 refl
+                            ∙ second_mask)
+                        (natural_words _ _ _ (words.register Rax, words.register Rdx)
+                          (rw (dividend, divisor) at has.0))
+                        (natural_words _ _ _ (words.register Rsi, words.register Rdi)
+                          (rw (dividend, divisor) at has.1)))
+                    (omega only (divisor, is_positive))
 
-pub extracted-lt :
-    (count x mask : ℕ) → extracted count x mask < 2 ^ count_places count (bit_at mask)
-extracted-lt zero _ _ = omega only
-extracted-lt (suc count) x mask =
-    let rank = count_places count (bit_at mask) in
-    let step : (is_set has : Bool)
-        → cond (is_set && has) (2 ^ rank) 0 + extracted count x mask
-          < 2 ^ (cond is_set 1 0 + rank) =
-      elim [
-        | true ↦ λ has. grind_qf only (extracted-lt count x mask, pow-add 2 1 rank)
-        | false ↦ λ _. omega only (extracted-lt count x mask, pow-add 2 0 rank)
-      ] in
-    step (bit_at mask count) (bit_at x count)
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    (from to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} (result : Value)
+    (rest : WithPair scope locals h aim tree to result) where
+  run_saturate_quotient : (differ : Bool) (size : ℕ)
+      → SaturateQuotient at from to
+      → Ready scope scope.bottom locals h.shared (kept s)
+      → size ≤ 2 ^ 127
+      → HasWords (s.register Rax) (s.register Rdx) (negated_if differ (pos size))
+      → s.register R10 ≡ mask_of differ
+      → some (int i128 (clamp i128 (negated_if differ (pos size)))) ≡ some result
+      → At aim tree h from s
+  run_saturate_quotient differ size code ready is_near has_words has_mask gives =
+      let q = negated_if differ (pos size) in
+      run_sign_of at _ R8 Rdx true code.first λ _. go code.rest.first tt tt refl (
+        go code.rest.rest.first tt tt refl (
+          go code.rest.rest.rest.first tt tt refl (
+            go code.rest.rest.rest.rest.first tt tt refl (
+              go code.rest.rest.rest.rest.rest refl tt refl (
+                rest _ ready (
+                  is_long_result _ _ _ true result _ gives (fits-clamp true q) (
+                    rw (has_words.0, has_words.1, has_mask,
+                        by_masks (is_negative true (word q 1)) differ)
+                      (saturates_by_size differ size is_near))))))))
 
-pub extracted_is_short : (count x mask : ℕ) → extracted count x mask < 2 ^ count
-extracted_is_short count x mask =
-    omega only
-      (extracted-lt count x mask, two-pow-le-two-pow _ count (few_places count (bit_at mask)))
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    (from to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} (a b : ℤ) (result : Value)
+    (left right : Operand) (rest : WithPair scope locals h aim tree to result) where
+  unsaturated : (mode : Mode) (signed : Bool) (t : Core)
+      → HasOperands scope locals h s signed left right a (long signed) b
+      → signed && is_saturating mode ≡ false
+      → int_result mode (long signed) (a /ℤ b) ≡ some result
+      → Ready scope scope.bottom locals h.shared (kept t)
+      → HasWords (t.register Rax) (t.register Rdx) (a /ℤ b)
+      → At aim tree h to t
+  unsaturated saturating true _ _ never _ _ _ = absurd (cc only never)
+  unsaturated saturating false t operands _ gives ready has_words =
+      let same = natural_fits a b operands.first.does_fit operands.does_fit in
+      rest t ready
+        (is_long_result _ _ _ false result _ gives (fits-clamp false (a /ℤ b)) (rw same has_words))
+  unsaturated mode signed t _ _ gives ready has_words =
+      rest t ready (wraps _ _ _ signed result mode _ gives (λ same. cc only same) has_words)
 
-pub joined_by_or : (high low shift : ℕ)
-    → (low < 2 ^ shift) × (low < 2 ^ 64)
-    → (bit_or (high * 2 ^ shift % 2 ^ 64) low ≡ (high * 2 ^ shift + low) % 2 ^ 64)
-      × (high * 2 ^ shift / 2 ^ 64 ≡ (high * 2 ^ shift + low) / 2 ^ 64)
-joined_by_or high low shift is_small =
-    let none : low / 2 ^ 64 ≡ 0 = omega only is_small.1 in
-    rw (← mul-two-pow-bit_or shift high low is_small.0, bit_or-mod-two-pow, bit_or-div-two-pow,
-        mod-eq_of_lt is_small.1, none, bit_or-zero)
-      (refl, refl)
+  saturated : (mode : Mode) (signed : Bool) (start : ℕ) (t : Core)
+      → HasOperands scope locals h s signed left right a (long signed) b
+      → signed && is_saturating mode ≡ true
+      → int_result mode (long signed) (a /ℤ b) ≡ some result
+      → Ready scope scope.bottom locals h.shared (kept t)
+      → (let differ = xor (is_below_zero a) (is_below_zero b) in
+          HasWords
+            (t.register Rax)
+            (t.register Rdx)
+            (negated_if differ (pos (magnitude a / magnitude b)))
+          × (t.register R10 ≡ mask_of differ))
+      → SaturateQuotient at start to
+      → At aim tree h start t
+  saturated saturating true start _ operands _ gives ready has code =
+      run_saturate_quotient at start to result rest _ _ code ready
+        (omega only
+          (at_most_half a operands.first.does_fit, div-le_self (magnitude a) (magnitude b)))
+        has.0 has.1 (rw (signed_quotient a b) gives)
+  saturated saturating false _ _ _ never _ _ _ _ = absurd (cc only never)
+  saturated _ true _ _ _ never _ _ _ _ = absurd (cc only never)
+  saturated _ false _ _ _ never _ _ _ _ = absurd (cc only never)
 
--- ## Products without carries
+  mod _ (signed : Bool)
+      (operands : HasOperands scope locals h s signed left right a (long signed) b) where
+    pub run_quotient : (mode : Mode)
+        → LongQuotient mode signed at from to
+        → quotient mode (long signed) a b ≡ some result
+        → At aim tree h from s
+    run_quotient mode code gives =
+        let (is_positive, is_result) = has_divisor b _ gives in
+        let differ = xor (is_below_zero a) (is_below_zero b) in
+        run_divide_magnitudes at from _ signed a b left right operands code.first is_positive
+          λ t keeps masks has_quotient _.
+            let has_mask : bit_xor (t.register R10) (t.register R11) ≡ mask_of differ =
+              rw (masks.0, masks.1) (masks_differ _ _) in
+            go code.rest.first tt tt refl (
+              run_negate_if at _ Rax Rdx R10 differ (pos (magnitude a / magnitude b))
+                code.rest.rest.first tt has_quotient has_mask
+                λ u changes has.
+                  let ready =
+                    subst⁻¹ (Ready scope scope.bottom locals h.shared) (changes.keeps ∙ keeps)
+                      operands.first.ready in
+                  by_when (signed && is_saturating mode) _ at _ to code.rest.rest.rest
+                    (λ is_not ends. at_address ends (
+                      unsaturated mode signed u operands is_not is_result ready
+                        (rw (signed_quotient a b) at has)))
+                    λ is.
+                      saturated mode signed _ u operands is is_result ready
+                        (has, changes.others R10 refl ∙ has_mask))
 
-bit_of_places : (count place : ℕ) (is_set : ℕ → Bool)
-    → place < count
-    → test_bit (from_places count is_set) place ≡ is_set place
-bit_of_places zero _ _ never = absurd (omega only never)
-bit_of_places (suc count) place is_set is_inside =
-    let rest = from_places count is_set in
-    let top : ℕ = cond (is_set count) 1 0 in
-    let as_product : (it : Bool) → cond it (2 ^ count) 0 ≡ cond it 1 0 * 2 ^ count = elim [
-      | true ↦ omega only
-      | false ↦ omega only
-    ] in
-    let lowest : (it : Bool) → test_bit (cond it 1 0) 0 ≡ it = elim [
-      | true ↦ test_bit_def 1 0
-      | false ↦ test_bit_def 0 0
-    ] in
-    ap (λ it. test_bit (it + rest) place) (as_product (is_set count))
-    ∙ by_equality place count
-        (λ same.
-          test_bit-mul-two-pow-add_of_le count top rest place (from_places-lt count is_set)
-            (omega only same)
-          ∙ ap (test_bit top) {y = 0} (omega only same)
-          ∙ lowest (is_set count)
-          ∙ ap is_set (sym same))
-        λ differ.
-          let below : place < count = omega only (differ, is_inside) in
-          test_bit-mul-two-pow-add_of_lt count top rest place below
-          ∙ bit_of_places count place is_set below
-
-abbrev differ : Bool → Bool → Bool
-differ a b = not (beq a b)
-
-abbrev is_odd : (count : ℕ) (test : ℕ → Bool) → Bool
-is_odd count test = eqb (count_places count test % 2) 1
-
-odd_of_both : (count : ℕ) (first second : ℕ → Bool)
-    → is_odd count (λ i. differ (first i) (second i))
-      ≡ differ (is_odd count first) (is_odd count second)
-odd_of_both zero _ _ = refl
-odd_of_both (suc count) first second = grind_qf only (odd_of_both count first second)
-
-abbrev product_bit : (a b place : ℕ) → Bool
-product_bit a b place = is_odd (place + 1) λ i. test_bit a i && test_bit b (place - i)
-
-is_product_bit : (count a b place : ℕ)
-    → place < count
-    → test_bit (carryless_product count a b) place ≡ product_bit a b place
-is_product_bit count a b place is_inside =
-    bit_of_places count place (λ it. is_odd (it + 1) λ i. bit_at a i && bit_at b (it - i)) is_inside
-    ∙ ap (λ it. eqb (it % 2) 1)
-        (same_count (place + 1) (λ i. bit_at a i && bit_at b (place - i))
-          (λ i. test_bit a i && test_bit b (place - i))
-          λ i _. sym (ap₂ ◌&&◌ (test_bit_def a i) (test_bit_def b (place - i))))
-
-mixed_left : (a other b place : ℕ)
-    → product_bit (bit_xor a other) b place
-      ≡ differ (product_bit a b place) (product_bit other b place)
-mixed_left a other b place =
-    let first = λ (i : ℕ). test_bit a i && test_bit b (place - i) in
-    let second = λ (i : ℕ). test_bit other i && test_bit b (place - i) in
-    ap (λ it. eqb (it % 2) 1)
-      (same_count (place + 1) (λ i. test_bit (bit_xor a other) i && test_bit b (place - i))
-        (λ i. differ (first i) (second i)) λ i _. grind_qf only (test_bit-bit_xor a other i))
-    ∙ odd_of_both (place + 1) first second
-
-mixed_right : (a b other place : ℕ)
-    → product_bit a (bit_xor b other) place
-      ≡ differ (product_bit a b place) (product_bit a other place)
-mixed_right a b other place =
-    let first = λ (i : ℕ). test_bit a i && test_bit b (place - i) in
-    let second = λ (i : ℕ). test_bit a i && test_bit other (place - i) in
-    ap (λ it. eqb (it % 2) 1)
-      (same_count (place + 1) (λ i. test_bit a i && test_bit (bit_xor b other) (place - i))
-        (λ i. differ (first i) (second i))
-        λ i _. grind_qf only (test_bit-bit_xor b other (place - i)))
-    ∙ odd_of_both (place + 1) first second
-
-raised_left : (shift a b place : ℕ)
-    → product_bit (a * 2 ^ shift) b place ≡ (leb shift place && product_bit a b (place - shift))
-raised_left shift a b place =
-    let test = λ (i : ℕ). test_bit (a * 2 ^ shift) i && test_bit b (place - i) in
-    let none_below : (count : ℕ) → count ≤ shift → count_places count test ≡ 0 = λ count is_low.
-      no_count count test
-        λ i is_inside. grind_qf only (is_low, is_inside, test_bit-mul-two-pow shift a i) in
-    by_test (leb shift place)
-      (λ is_above.
-        let rest = place - shift in
-        let parts : place + 1 ≡ shift + (rest + 1) = grind_qf only is_above in
-        ap (λ it. eqb (it % 2) 1)
-          (ap (λ it. count_places it test) parts
-            ∙ split_sum shift (rest + 1) (λ i. cond (test i) 1 0)
-            ∙ ap₂ ◌+◌
-                (same_count (rest + 1) (λ i. test (shift + i))
-                  (λ i. test_bit a i && test_bit b (rest - i))
-                  λ i _.
-                    ap₂ ◌&&◌
-                      (test_bit-mul-two-pow shift a (shift + i)
-                        ∙ ap₂ (λ it n. it && test_bit a n) {y = true} (grind_qf only) (omega only))
-                      (ap (test_bit b) (omega only)))
-                (none_below shift (omega only))
-            ∙ omega only)
-        ∙ sym (ap (λ it. it && product_bit a b rest) is_above))
-      λ is_below.
-        ap (λ it. eqb (it % 2) 1) (none_below (place + 1) (grind_qf only is_below))
-        ∙ sym (ap (λ it. it && product_bit a b (place - shift)) is_below)
-
-raised_right : (shift a b place : ℕ)
-    → product_bit a (b * 2 ^ shift) place ≡ (leb shift place && product_bit a b (place - shift))
-raised_right shift a b place =
-    let test = λ (i : ℕ). test_bit a i && test_bit (b * 2 ^ shift) (place - i) in
-    by_test (leb shift place)
-      (λ is_above.
-        let rest = place - shift in
-        let parts : place + 1 ≡ rest + 1 + shift = grind_qf only is_above in
-        ap (λ it. eqb (it % 2) 1)
-          (ap (λ it. count_places it test) parts
-            ∙ split_sum (rest + 1) shift (λ i. cond (test i) 1 0)
-            ∙ ap₂ ◌+◌
-                (no_count shift (λ i. test (rest + 1 + i))
-                  λ i is_inside.
-                    grind_qf only
-                      (parts, is_inside, test_bit-mul-two-pow shift b (place - (rest + 1 + i))))
-                (same_count (rest + 1) test (λ i. test_bit a i && test_bit b (rest - i))
-                  λ i is_inside.
-                    ap (λ it. test_bit a i && it)
-                      (test_bit-mul-two-pow shift b (place - i)
-                        ∙ ap₂ (λ it n. it && test_bit b n) {y = true}
-                            (grind_qf only (parts, is_inside)) (omega only)))
-            ∙ omega only)
-        ∙ sym (ap (λ it. it && product_bit a b rest) is_above))
-      λ is_below.
-        ap (λ it. eqb (it % 2) 1)
-          (no_count (place + 1) test
-            λ i _. grind_qf only (is_below, test_bit-mul-two-pow shift b (place - i)))
-        ∙ sym (ap (λ it. it && product_bit a b (place - shift)) is_below)
-
-raised_product_bit : (shift a b place : ℕ)
-    → place < 128
-    → test_bit (carryless_product 128 a b * 2 ^ shift) place
-      ≡ (leb shift place && product_bit a b (place - shift))
-raised_product_bit shift a b place is_inside =
-    test_bit-mul-two-pow shift _ place
-    ∙ ap (λ it. leb shift place && it)
-        (is_product_bit 128 a b (place - shift) (omega only is_inside))
-
-split_product : (a b c d place : ℕ)
-    → (a < 2 ^ 64) × (c < 2 ^ 64)
-    → product_bit (b * 2 ^ 64 + a) (d * 2 ^ 64 + c) place
-      ≡ differ
-          (differ (product_bit (b * 2 ^ 64) (d * 2 ^ 64) place) (product_bit (b * 2 ^ 64) c place))
-          (differ (product_bit a (d * 2 ^ 64) place) (product_bit a c place))
-split_product a b c d place are_words =
-    ap₂ (λ x y. product_bit x y place) (sym (mul-two-pow-bit_xor 64 b a are_words.0))
-      (sym (mul-two-pow-bit_xor 64 d c are_words.1))
-    ∙ mixed_left (b * 2 ^ 64) a _ place
-    ∙ ap₂ differ (mixed_right (b * 2 ^ 64) (d * 2 ^ 64) c place)
-        (mixed_right a (d * 2 ^ 64) c place)
-
-pub carryless_halves : (a b c d : ℕ)
-    → (a < 2 ^ 64) × (c < 2 ^ 64)
-    → let times = carryless_product 128 in
-      bit_xor
-          (bit_xor
-            (bit_xor (bit_xor 0 (times a c * 2 ^ 0)) (times a d * 2 ^ 64))
-            (times b c * 2 ^ 64))
-          (times b d * 2 ^ 128)
-        % 2 ^ 128
-      ≡ times (b * 2 ^ 64 + a) (d * 2 ^ 64 + c)
-carryless_halves a b c d are_words =
-    let left = b * 2 ^ 64 + a in
-    let right = d * 2 ^ 64 + c in
-    let is_set = λ (it : ℕ). is_odd (it + 1) λ i. bit_at left i && bit_at right (it - i) in
-    eq_of_test_bit-eq_of_lt 128 _ _ (omega only) (from_places-lt 128 is_set) λ place is_inside.
-      let back : place - 0 ≡ place = omega only in
-      by_cases _ _ _ _ place _ _ _ _ _ is_inside
-        (raised_product_bit 0 a c place is_inside
-          ∙ ap (λ it. leb 0 place && product_bit a c it) back)
-        (raised_product_bit 64 a d place is_inside ∙ sym (raised_right 64 a d place))
-        (raised_product_bit 64 b c place is_inside ∙ sym (raised_left 64 b c place))
-        (raised_left 64 b (d * 2 ^ 64) place
-          ∙ ap (λ it. leb 64 place && it) (raised_right 64 b d (place - 64)))
-      ∙ sym (is_product_bit 128 left right place is_inside ∙ split_product a b c d place are_words)
-  where
-    by_cases : (u v w x place : ℕ) (p q r s t : Bool)
-        → place < 128
-        → test_bit u place ≡ (leb 0 place && p)
-        → test_bit v place ≡ q
-        → test_bit w place ≡ r
-        → s ≡ (leb 64 place && (leb 64 (place - 64) && t))
-        → test_bit (bit_xor (bit_xor (bit_xor (bit_xor 0 u) v) w) (x * 2 ^ 128) % 2 ^ 128) place
-          ≡ differ (differ s r) (differ q p)
-    by_cases _ _ _ _ _ _ _ _ _ _ is_inside first second third fourth =
-        simp digit_laws (grind_qf only (is_inside, first, second, third, fourth))
-
--- With room for twice the factors' bits, nothing is cut off.
-whole_product_bit : (count size a b place : ℕ)
-    → (a < 2 ^ size) × (b < 2 ^ size) × (size + size ≤ count)
-    → test_bit (carryless_product count a b) place ≡ product_bit a b place
-whole_product_bit count size a b place has_room =
-    by_test (leb count place)
-      (λ is_above.
-        let above : count ≤ place = grind_qf only is_above in
-        test_bit_of_lt-two-pow count _ place
-          (from_places-lt count λ it. is_odd (it + 1) λ i. bit_at a i && bit_at b (it - i)) above
-        ∙ sym (
-            ap (λ it. eqb (it % 2) 1)
-              (no_count (place + 1) (λ i. test_bit a i && test_bit b (place - i))
-                λ i _. grind_qf only (above, has_room.2, test_bit_of_lt-two-pow size a i has_room.0,
-                  test_bit_of_lt-two-pow size b (place - i) has_room.1))))
-      λ is_below. is_product_bit count a b place (grind_qf only is_below)
-
-pub same_whole_product : (count other size a b : ℕ)
-    → (a < 2 ^ size) × (b < 2 ^ size)
-    → (size + size ≤ count) × (size + size ≤ other)
-    → carryless_product count a b ≡ carryless_product other a b
-same_whole_product count other size a b are_small has_room = eq_of_test_bit-eq _ _ λ place.
-    whole_product_bit count size a b place (are_small.0, are_small.1, has_room.0)
-    ∙ sym (whole_product_bit other size a b place (are_small.0, are_small.1, has_room.1))
-
-pub carryless_quarters : (a b c d : ℕ)
-    → (a < 2 ^ 64) × (b < 2 ^ 64) × (c < 2 ^ 64) × (d < 2 ^ 64)
-    → let times = carryless_product 128 in
-      bit_xor
-        (bit_xor
-          (bit_xor (bit_xor 0 (times a c * 2 ^ 0)) (times a d * 2 ^ 64))
-          (times b c * 2 ^ 64))
-        (times b d * 2 ^ 128)
-      ≡ carryless_product 256 (b * 2 ^ 64 + a) (d * 2 ^ 64 + c)
-carryless_quarters a b c d are_words = eq_of_test_bit-eq _ _ λ place.
-    let back : place - 0 ≡ place = omega only in
-    let twice : place - 128 ≡ place - 64 - 64 = omega only in
-    by_cases _ _ _ _ place _ _ _ _ _
-      (raised 0 a c place (omega only are_words)
-        ∙ ap (λ it. leb 0 place && product_bit a c it) back)
-      (raised 64 a d place (omega only are_words) ∙ sym (raised_right 64 a d place))
-      (raised 64 b c place (omega only are_words) ∙ sym (raised_left 64 b c place))
-      (raised 128 b d place (omega only are_words)
-        ∙ ap (λ it. leb 128 place && product_bit b d it) twice)
-      (raised_left 64 b (d * 2 ^ 64) place
-        ∙ ap (λ it. leb 64 place && it) (raised_right 64 b d (place - 64)))
-    ∙ sym (
-        whole_product_bit 256 128 (b * 2 ^ 64 + a) (d * 2 ^ 64 + c) place (omega only are_words)
-        ∙ split_product a b c d place (omega only are_words))
-  where
-    raised : (shift x y place : ℕ)
-        → (x < 2 ^ 64) × (y < 2 ^ 64) × (64 + 64 ≤ 128)
-        → test_bit (carryless_product 128 x y * 2 ^ shift) place
-          ≡ (leb shift place && product_bit x y (place - shift))
-    raised shift x y place has_room =
-        test_bit-mul-two-pow shift _ place
-        ∙ ap (λ it. leb shift place && it) (whole_product_bit 128 64 x y (place - shift) has_room)
-
-    by_cases : (u v w x place : ℕ) (p q r s t : Bool)
-        → test_bit u place ≡ (leb 0 place && p)
-        → test_bit v place ≡ q
-        → test_bit w place ≡ r
-        → test_bit x place ≡ (leb 128 place && t)
-        → s ≡ (leb 64 place && (leb 64 (place - 64) && t))
-        → test_bit (bit_xor (bit_xor (bit_xor (bit_xor 0 u) v) w) x) place
-          ≡ differ (differ s r) (differ q p)
-    by_cases _ _ _ _ _ _ _ _ _ _ first second third fourth fifth =
-        simp digit_laws (grind_qf only (first, second, third, fourth, fifth))
+    pub run_remainder : (mode : Mode)
+        → LongRemainder signed at from to
+        → bind (quotient mode (long signed) a b) (λ _. some (int (long signed) (a %ℤ b)))
+          ≡ some result
+        → At aim tree h from s
+    run_remainder mode code gives =
+        let (_, divides, is_result) = bind_found (quotient mode (long signed) a b) _ gives in
+        run_divide_magnitudes at from _ signed a b left right operands code.first
+          (has_divisor b _ divides).0
+          λ t keeps masks _ has_remainder. go code.rest.first tt tt refl (
+            go code.rest.rest.first tt tt refl (
+              run_negate_if at to Rax Rdx R10 (is_below_zero a) (pos (magnitude a % magnitude b))
+                code.rest.rest.rest tt has_remainder masks.0
+                λ u changes has.
+                  rest u
+                    (subst⁻¹ (Ready scope scope.bottom locals h.shared) (changes.keeps ∙ keeps)
+                      operands.first.ready)
+                    (is_long_result _ _ _ signed result _ is_result
+                      (fits-rem (long signed) a b operands.first.does_fit)
+                      (rw (signed_remainder a b) at has))))

@@ -1,211 +1,185 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The errors that show only once every header has resolved.
+//! Constants that are defined in terms of themselves.
 
-mod cycles;
-
-ghost { from Rattle.resolve.specs.Presence use AreLocated };
-ghost { from Rattle.types.specs.Closure.Closed use HasTraits, IsClosed };
-ghost { from Rattle.types.specs.Known use IsIn };
-
-use super::privacy::check_privacy;
-use super::rings::changes_levels;
-use crate::collect::{Declared, Kind};
-use crate::names::imports::Glob;
-use crate::resolver::Place;
-use crate::{Definitions, Diagnostic, Error, ImplError, LevelError, headers};
-use base::ItemId;
-use parallel::{cheap_cuts, concat, unzip};
-use pool::Pool;
+use crate::{BodyScope, Definitions, Value};
+use base::{ItemId, SmallVec};
 use std::collections::HashMap;
-use syntax::ItemKind;
+use syntax::{Block, Expr, ExprKind, List, Path, StatementKind};
+use types::Owner;
 use types::proved::Inference;
-use types::{Head, Item, Items};
+use walk::Preorder;
 
-pub(super) fn check_items(
-    pool: &Pool,
-    definitions: &Definitions,
-    locations: &[Place<'_>],
-) -> Vec<Diagnostic>
-    requires { IsClosed definitions.now.items × AreLocated definitions.now.items locations.now }
-{
-    let (repeated, constants) = unzip(pool.map(
-        &cheap_cuts(pool, locations.len()),
-        |cut|
-            requires {
-                (cut.now.end ≤ length locations.now)
-                × IsClosed definitions.now.items
-                × AreLocated definitions.now.items locations.now
-            }
-        { check_each(definitions, locations, *cut) },
-    ));
-    let errors = concat(repeated);
-    if errors.is_empty() {
-        cyclic_constants(definitions, &concat(constants))
-    } else {
-        errors
-    }
-}
-
-/// Also gives the computed constants.
-fn check_each<'s>(
-    definitions: &Definitions,
-    locations: &[Place<'s>],
-    cut: parallel::Cut,
-) -> (Vec<Diagnostic>, Vec<Place<'s>>)
-    requires located {
-        IsClosed definitions.now.items × AreLocated definitions.now.items locations.now
-    }
-    requires cut { cut.end ≤ length locations.now }
-{
-    let (mut errors, mut constants) = (Vec::new(), Vec::new());
-    for index in cut.start()..cut.end() {
-        let location = &locations[index];
-        let item = definitions.items().present(location.id);
-        if let Err(error) = check_privacy(definitions, item).and(check_levels(definitions, item)) {
-            errors.push(diagnostic(location, error));
-            continue;
-        }
-        check_members(definitions, locations, item, &mut errors);
-        if is_computed_constant(item) {
-            constants.push(Place {
-                id: location.id,
-                module: location.module,
-                file: location.file,
-                item: location.item,
-                origin: location.origin,
-            });
-        }
-    }
-    (errors, constants)
-}
-
-pub(super) fn check_aliases(
-    definitions: &Definitions,
-    entries: &[(Kind, &Declared<'_>)],
-) -> Vec<Diagnostic>
-    requires { HasTraits definitions.now.items }
-{
-    let (mut errors, mut types) = (Vec::new(), Inference::new());
-    for &(kind, entry) in entries {
-        if kind != Kind::Other {
-            continue;
-        }
-        types.clear();
-        if let Err((span, error)) = headers::check_alias_bounds(definitions, &mut types, entry) {
-            errors.push(Diagnostic::new(entry.file, span, error));
-        }
-    }
-    errors
-}
-
-pub(super) fn check_negative_impl(
-    definitions: &Definitions,
+/// The constants that a constant's value names, outside its closures.
+pub(crate) fn named_constants<'a>(
+    definitions: &'a Definitions,
     id: ItemId,
-    trait_id: ItemId,
-    header: &Item,
-) -> Result<(), Error> {
-    let items = definitions.items();
-    if !definitions
-        .impls(Some(trait_id), Head::Named(id))
-        .is_empty()
-    {
-        return Err(Error::Impl(ImplError::WithheldAndImplemented));
-    }
-    if let Some(of) = items.find(id)
-        && !headers::is_unconditional(items, header, of)
-    {
-        return Err(Error::Impl(ImplError::ConditionalNegativeImpl));
-    }
-    Ok(())
-}
-
-pub(super) fn wrongly_opened(items: &Items, globs: &[Glob]) -> Vec<Diagnostic> {
-    let mut errors = Vec::new();
-    for it in globs {
-        if !it.opens_module_or_enum(items) {
-            errors.push(Diagnostic::at(it.place, Error::ExpectedModule));
+    value: Expr<'a>,
+) -> Vec<ItemId> {
+    let (mut walk, mut found) = (Preorder::new(value), Vec::new());
+    while let Some(expr) = walk.next() {
+        match expr.kind() {
+            ExprKind::Path(path) => found.extend(constant_at(definitions, id, path)),
+            _ => walk.enter(inside(expr).as_slice()),
         }
     }
-    errors
+    found
 }
 
-fn check_levels(definitions: &Definitions, item: &Item) -> Result<(), Error> {
-    if !item.table().knows_its_levels() {
-        Err(Error::Level(LevelError::LevelTooHigh))
-    } else if changes_levels(definitions.items(), item) {
-        Err(Error::Level(LevelError::RingChangesLevels))
+/// Returns one constant of each cycle.
+pub(crate) fn find_cycles(
+    constants: &[ItemId],
+    named: &HashMap<ItemId, Vec<ItemId>>,
+) -> Vec<ItemId> {
+    let mut is_open: HashMap<ItemId, bool> = HashMap::new();
+    let mut stack: Vec<(ItemId, usize)> = Vec::new();
+    let mut cyclic = Vec::new();
+
+    for &root in constants {
+        if !is_open.contains_key(&root) {
+            is_open.insert(root, true);
+            stack.push((root, 0));
+        }
+
+        while let Some((id, position)) = stack.pop() {
+            let Some(next) = nth_named(named, id, position) else {
+                is_open.insert(id, false);
+                continue;
+            };
+
+            stack.push((id, position.saturating_add(1)));
+            match is_open.get(&next).copied() {
+                Some(true) => cyclic.push(next),
+                Some(false) => {}
+                None => {
+                    is_open.insert(next, true);
+                    stack.push((next, 0));
+                }
+            }
+        }
+    }
+    cyclic
+}
+
+fn nth_named(named: &HashMap<ItemId, Vec<ItemId>>, id: ItemId, position: usize) -> Option<ItemId> {
+    named.get(&id)?.get(position).copied()
+}
+
+/// No variable can have a constant's name, so this ignores them.
+fn constant_at<'a>(definitions: &'a Definitions, id: ItemId, path: Path<'a>) -> Option<ItemId> {
+    // Type checking meets any flaw here again, and reports it.
+    let mut types = Inference::new();
+    let mut scope = BodyScope::new(definitions, id, &mut types)?;
+    let Ok(Value::Item(named, _arguments)) = scope.resolve_value(&mut types, &mut Vec::new(), path)
+    else {
+        return None;
+    };
+    // Only type checking knows which impl gives a trait's constant.
+    if let Some((Owner::Module | Owner::Impl(_), _)) = scope.items().known(named).constant() {
+        Some(named)
     } else {
-        Ok(())
+        None
     }
 }
 
-/// An item that defines what an earlier one does.
-pub(super) fn second_definition(items: &Items) -> Option<base::ItemId> {
-    let mut defined = Vec::new();
-    for item in items.added() {
-        if let Some(linked) = item.defines() {
-            if defined.contains(&linked) {
-                return Some(item.id());
-            }
-            defined.push(linked);
-        }
-    }
-    None
-}
+/// The expressions directly inside one, in order, less those of closures and items.
+type Inner<'a> = SmallVec<Expr<'a>>;
 
-fn check_members(
-    definitions: &Definitions,
-    locations: &[Place<'_>],
-    item: &Item,
-    errors: &mut Vec<Diagnostic>,
-)
-    requires { IsIn definitions.now.items item.now }
-{
-    if let types::ItemKind::Impl(it) = item.kind()
-        && it.implements().is_none()
-    {
-        let items = definitions.items();
-        for &id in items.known_impl(item.id()).members() {
-            if definitions.is_member_elsewhere(item, items.present(id).name()) {
-                let place = super::place_of(locations, id);
-                errors.push(Diagnostic::at(place, Error::DuplicateName));
-            }
-        }
-    }
-}
+fn inside<'a>(expr: Expr<'a>) -> Inner<'a> {
+    let mut inner = SmallVec::new();
+    match expr.kind() {
+        ExprKind::Deref(operand) => inner.push(operand),
+        ExprKind::Unary { operand, .. } => inner.push(operand),
+        ExprKind::Cast { operand, .. } => inner.push(operand),
+        ExprKind::Field { operand, .. } => inner.push(operand),
+        ExprKind::Borrow { place, .. } => inner.push(place),
+        ExprKind::Repeat { value, .. } => inner.push(value),
+        ExprKind::Let { value, .. } => inner.push(value),
+        ExprKind::Assign { value, .. } => inner.push(value),
+        ExprKind::Break { value, .. } => push_optional(value, &mut inner),
 
-fn cyclic_constants(definitions: &Definitions, locations: &[Place<'_>]) -> Vec<Diagnostic> {
-    let (mut constants, mut named) = (Vec::new(), HashMap::new());
-    for location in locations {
-        if let ItemKind::Const {
-            value: Some(value),
+        ExprKind::Binary { left, right, .. } => inner.extend_from_slice(&[left, right]),
+        ExprKind::Index { operand, index } => inner.extend_from_slice(&[operand, index]),
+
+        ExprKind::Tuple(fields) => push_all(fields, &mut inner),
+        ExprKind::Array(elements) => push_all(elements, &mut inner),
+        ExprKind::Call { arguments, .. } => push_all(arguments, &mut inner),
+        ExprKind::MethodCall {
+            receiver,
+            arguments,
             ..
-        } = location.item.kind()
-        {
-            constants.push(location.id);
-            named.insert(
-                location.id,
-                cycles::named_constants(definitions, location.id, value),
-            );
+        } => {
+            inner.push(receiver);
+            push_all(arguments, &mut inner);
         }
-    }
-
-    let cyclic = cycles::find_cycles(&constants, &named);
-    let mut errors = Vec::new();
-    for location in locations {
-        if cyclic.contains(&location.id) {
-            errors.push(diagnostic(location, Error::CyclicConstant));
+        ExprKind::Struct { fields, .. } => {
+            for index in 0..fields.len() {
+                inner.push(fields.element(index).value());
+            }
         }
+        _ => push_inside_control(expr, &mut inner),
     }
-    errors
+    inner
 }
 
-pub(super) fn is_computed_constant(item: &Item) -> bool {
-    item.constant().is_some() && item.literal().is_none()
+fn push_inside_control<'a>(expr: Expr<'a>, inner: &mut Inner<'a>) {
+    match expr.kind() {
+        ExprKind::Block { block, .. } => push_block(block, inner),
+        ExprKind::Unsafe(block) | ExprKind::Const(block) => push_block(block, inner),
+        ExprKind::Loop { body, .. } => push_block(body, inner),
+        ExprKind::While {
+            condition,
+            body,
+            ..
+        } => {
+            inner.push(condition);
+            push_block(body, inner);
+        }
+        ExprKind::If {
+            condition,
+            body,
+            otherwise,
+        } => {
+            inner.push(condition);
+            push_block(body, inner);
+            push_optional(otherwise, inner);
+        }
+        ExprKind::Match { scrutinee, arms } => {
+            inner.push(scrutinee);
+            for index in 0..arms.len() {
+                push_optional(arms.element(index).guard(), inner);
+                inner.push(arms.element(index).body());
+            }
+        }
+        _ => {}
+    }
 }
 
-fn diagnostic(location: &Place<'_>, error: Error) -> Diagnostic {
-    Diagnostic::new(location.file, location.item.span(), error)
+/// A block's items may hide a constant, so evaluation finds any cycle through such a block.
+fn push_block<'a>(block: Block<'a>, inner: &mut Inner<'a>) {
+    if block.has_items() {
+        return;
+    }
+
+    let statements = block.statements();
+    for index in 0..statements.len() {
+        match statements.element(index).kind() {
+            StatementKind::Let { value, .. } => push_optional(value, inner),
+            StatementKind::Item(_) => {}
+            StatementKind::Expr { value, .. } => inner.push(value),
+        }
+    }
+}
+
+fn push_all<'a>(exprs: List<'a, Expr<'a>>, inner: &mut Inner<'a>) {
+    for index in 0..exprs.len() {
+        inner.push(exprs.element(index));
+    }
+}
+
+fn push_optional<'a>(expr: Option<Expr<'a>>, inner: &mut Inner<'a>) {
+    if let Some(present) = expr {
+        inner.push(present);
+    }
 }

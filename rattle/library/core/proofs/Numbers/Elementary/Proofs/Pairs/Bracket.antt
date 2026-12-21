@@ -1,218 +1,253 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- If the two ends of a range round alike, so does all that is between them.
-from Prim.Native.Nat use ◌^◌
+-- The results that need no arithmetic.
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Exp.Underflow use vanishes
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Pairs.Bracket use Settles, no_other
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Pairs.Exact use rat-neg
 from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Pairs.Rounding use
-    HasSize, Is, Rounds, canonical, fused, in_range, rounded, unit
+    Is, above, at_most, literal
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use size_pos, val-negative, zero_exponent
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp_above, ln_2_bounds
+use Rattle.core.specs.Numbers.Elementary as Outcomes
+from Rattle.core.specs.Numbers.Elementary use Near32, Outcome
+from Rattle.core.specs.Numbers.Elementary.Functions use ln_2
+from Rattle.core.specs.Numbers.Elementary.Models.Floats use abs
 use Rattle.core.specs.Numbers.Elementary.Models.Pairs as It
+from Rattle.core.specs.Numbers.Elementary.Models.Pairs use lit
 use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary32
+from RattleFloats.Ieee use Float, binary32, canonicalize, fin, fits, inf, is_nan, nan
 from RattleFloats.Proofs.Compare use eq_iff
-from RattleFloats.Proofs.Held use abs_cases
-from RattleFloats.Proofs.Real use rat-add, rat_reflects
-from RattleFloats.Proofs.Results use round_rat-of_Made, round_rat_of_fl
-from RattleFloats.Proofs.Rounding use fl_error, fl_mono
+from RattleFloats.Proofs.FloatOps use val-zero
+from RattleFloats.Proofs.Real use rat-mul, rat_mono, rat_reflects, ℝ_algebra
+from RattleFloats.Proofs.RoundRat use round_rat-neg, round_rat_near, round_rat_over
 from RattleFloats.Proofs.Rounds use Float-discrete, bounds_of_Within
-from RattleFloats.Rounds use RoundsWithin, round_rat
+from RattleFloats.Rounds use RoundsWithin, bit, real, round_rat
 use RattleFloats.Solve.Rat as Rat
-from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, ◌&◌, ◌✕◌
-from RattleFloats.Value use fl
+from RattleFloats.Solve.Real use atom, follows, lin, of_≡, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, val
+from RattleIntegers.Integer use pos
+from RattleSep.Proofs.Ieee.Fits use fits_widens
+from reals.Analysis.Exp use exp, exp_nonneg
+from reals.Analysis.Trig use sin, sin-neg, sin_lower, sin_upper
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-from reals.Field.CompleteField use In, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
-from reals.Field.Size use abs-≤, ≤±-mul
+from reals.Field.CompleteField use neg, rat, whole, 𝟘, ◌*◌, ◌≤◌
 from reals.Rational.Dec use T
 use reals.Rational.Rat as Q
-from reals.Rational.Rat use ℚ, ◌//◌
-from std.Bool use true
+from reals.Rational.Rat use computes, nat, ℚ, ◌//◌
+from reals.Rational.RatLaws use total, ℚ_algebra
+from reals.Solver.Order use abs_of_nonneg, neg-neg
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌||◌
 from std.HLevel use dec→stable
-from std.List use []
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
--- Every rational within a part in 2 ^ 52 of y rounds to r, and none is 0.
-unfoldable pub Settles : ℝ → Float → Type 1
-Settles y r =
-    (q : ℚ)
-    → ((m : ℝ) → y ≤± m → rat q - y ≤± rat (1 // (2 ^ 52)) * m)
-    → (round_rat binary32 q ≡ r) × ¬ (q ≡ Q.𝟘)
+-- The outcome allows only this guess, but for a NaN's bits.
+abbrev pub IsAlike : Outcome → It.Guess → Type 0
+IsAlike outcome guess =
+    guess.1 ≡ true → (other : Float) → Near32 outcome other → guess.0 ≡ canonicalize other
 
-pub no_other :
-    {y : ℝ} {r other : Float} → Settles y r → RoundsWithin binary32 52 y other → r ≡ other
-unfolding RoundsWithin Settles
-no_other {y} {r} {other} settles rounds = dec→stable (Float-discrete r other) λ differ.
-    rounds λ (q, within, is). differ (
-      sym
-        (settles q λ m size.
-          lin (bounds_of_Within 52 y q within & abs-≤ y m size) (reify atom) unfold follows in tt).0
-      ∙ is)
+abbrev pub a_nan : Float
+a_nan = canonicalize (lit 0x7fc00000)
 
-alike_between : (low high p q : ℚ)
-    → fl binary32 low ≡ fl binary32 high
-    → Q.◌≤◌ (Q.◌+◌ low (1 // (2 ^ 140))) high
-    → Q.◌≤◌ low p × Q.◌≤◌ p high
-    → Q.◌≤◌ low q × Q.◌≤◌ q high
-    → (round_rat binary32 p ≡ round_rat binary32 q) × ¬ (p ≡ Q.𝟘)
-alike_between low high p q same apart first second =
-    let errors = fl_error binary32 low & fl_error binary32 high & same & apart & first & second in
-    let sign : ¬ Q.◌≤◌ (Q.◌*◌ p q) Q.𝟘 = λ k. elim (abs_cases low) [
-      | inl a ↦ elim (abs_cases high) [
-        | inl b ↦
-            product_above p q (λ h. Rat.lin (h & a & b & errors) (reify atom) unfold follows in tt)
-              (λ h. Rat.lin (h & a & b & errors) (reify atom) unfold follows in tt) k
-        | inr b ↦ Rat.lin (a & b & errors) (reify atom) unfold follows in tt
-      ]
-      | inr a ↦ elim (abs_cases high) [
-        | inl b ↦ Rat.lin (a & b & errors) (reify atom) unfold follows in tt
-        | inr b ↦
-            product_above (Q.neg p) (Q.neg q)
-              (λ h. Rat.lin (h & a & b & errors) (reify atom) unfold follows in tt)
-              (λ h. Rat.lin (h & a & b & errors) (reify atom) unfold follows in tt)
-              (Rat.lin k (reify atom) unfold follows in tt)
-      ]
-    ] in
-    let order =
-      fl_mono binary32 _ _ first.0
-      & fl_mono binary32 _ _ first.1
-      & fl_mono binary32 _ _ second.0
-      & fl_mono binary32 _ _ second.1 in
-    (round_rat_of_fl binary32 p q sign (Rat.lin (order & same) (reify atom) unfold follows in tt),
-      λ none. sign (Rat.lin (Rat.multiple q none) (reify atom) unfold follows in tt))
-  where
-    product_above : (a b : ℚ) → ¬ Q.◌≤◌ a Q.𝟘 → ¬ Q.◌≤◌ b Q.𝟘 → ¬ Q.◌≤◌ (Q.◌*◌ a b) Q.𝟘
-    product_above a b A B h = Rat.lin (A ✕ B & h) (reify atom) unfold follows in tt
+any_nan : (x : Float) → is_nan x ≡ true → a_nan ≡ canonicalize x
+any_nan (nan _ _ _) _ = refl
+any_nan (inf _) never = absurd (false≢true never)
+any_nan (fin _ _ _) never = absurd (false≢true never)
 
-abbrev pub IsWeight : ℝ → Type 0
-IsWeight = In (rat (1 // (2 ^ 80))) (whole 1000)
+either : {yes no other : Float} (first second : Bool)
+    → (first ≡ true → yes ≡ other)
+    → (first ≡ false → second ≡ false → no ≡ other)
+    → (first || not second) ≡ true
+    → cond first yes no ≡ other
+either true _ it _ _ = it refl
+either false false _ it _ = it refl refl
+either false true _ _ never = absurd (false≢true never)
 
-pub between : {r other : Float} {a b y w : ℝ}
-    → Rounds r a
-    → Rounds other b
-    → F.eq r other ≡ true
-    → IsWeight w × (a ≤± whole 4 * w) × (b ≤± whole 4 * w)
-    → let margin = rat (1 // (2 ^ 50)) * w in
-      In (a + margin) (b - margin) y ⊎ In (b + margin) (a - margin) y → Settles y r
-unfolding Settles
-between {r} {other} {y} {w} A B equal sizes inside =
-    let (finite, first) = in_range A (lin sizes (reify atom) unfold follows in tt) in
-    let (also, second) = in_range B (lin sizes (reify atom) unfold follows in tt) in
-    let same = sym first ∙ (eq_iff r other finite also).0 (subst T (sym equal) tt) ∙ second in
-    let ordered =
-      λ (low high q : ℚ) (rounds : fl binary32 low ≡ fl binary32 high)
-          (it : rat {R = ℝ} low + rat (1 // (2 ^ 140)) ≤ rat high
-            × In (rat {R = ℝ} low) (rat high) (rat q)
-            × In (rat {R = ℝ} low) (rat high) (rat A.exact)).
-        let go =
-          λ (p s : ℚ) (P : In (rat {R = ℝ} low) (rat high) (rat p))
-              (S : In (rat {R = ℝ} low) (rat high) (rat s)).
-            alike_between low high p s rounds (rat_reflects _ _ (simp rat-add it.0))
-              (rat_reflects _ _ P.0, rat_reflects _ _ P.1)
-              (rat_reflects _ _ S.0, rat_reflects _ _ S.1) in
-        let found : (round_rat binary32 q ≡ r) × ¬ (q ≡ Q.𝟘) =
-          ((go _ _ it.1 it.2).0 ∙ sym (round_rat-of_Made binary32 r _ A.made (go _ _ it.2 it.1).1),
-            (go _ _ it.1 it.2).1) in
-        found in
-    λ q near.
-      let facts = sizes & of_≡ A.value & of_≡ B.value in
-      elim inside [
-        | inl it ↦ ordered _ _ q same (
-            lin
-              (facts & it & near (whole 4 * w) (lin (facts & it) (reify atom) unfold follows in tt))
-              (reify atom) unfold follows in tt)
-        | inr it ↦ ordered _ _ q (sym same) (
-            lin
-              (facts & it & near (whole 4 * w) (lin (facts & it) (reify atom) unfold follows in tt))
-              (reify atom) unfold follows in tt)
-      ]
+itself : (x : Float) → T (fits binary32 x) → IsFinite x → Is x (real x)
+itself x fit finite = record { finite = finite; fit = fit; value = refl }
 
-abbrev pub slight : ℝ
-slight = rat (1 // (2 ^ 23))
+-- ---- Exponentials
 
-pub bracketed : {x factor least most low : Float} {h f a b l w : ℝ} (y m : ℝ)
-    → Is x h × HasSize h w
-    → Is factor f
-    → Is least a
-    → Is most b
-    → Is low l
-    → (f ≤± whole 2) × (a ≤± slight) × (b ≤± slight)
-    → IsWeight w
-      × (l ≤± m)
-      × (m ≤ w)
-      × (y - (h * (f + rat (1 // 2) * (a + b)) + l)
-          ≤± (rat (1 // 2) * (b - a) - rat (1 // (2 ^ 46))) * w - unit * m)
-    → let guess = It.bracketed x factor least most low in guess.1 ≡ true → Settles y guess.0
-bracketed {a} {b} {w} y m (X, size) Factor Least Most Low (moderate, first, second) close sure =
+overflows : (x : ℝ) (other : Float)
+    → rat (895 // 10) ≤ x
+    → RoundsWithin binary32 52 (exp x) other
+    → inf false ≡ other
+unfolding RoundsWithin
+overflows x other far rounds =
     let facts =
-      close
-      & ≤±-mul _ _ _ _ size.most moderate
-      & ≤±-mul _ _ _ _ size.most first
-      & ≤±-mul _ _ _ _ size.most second in
-    let (_, Upper, upper) =
-      rounded (fused X (canonical Most) Low) (m + slight * w)
-        (lin facts (reify atom) unfold follows in tt) in
-    let (_, Lower, lower) =
-      rounded (fused X (canonical Least) Low) (m + slight * w)
-        (lin facts (reify atom) unfold follows in tt) in
-    let all = facts & upper & lower in
-    between {w = w} (fused X Factor Upper) (fused X Factor Lower) sure
-      (lin all (reify atom) unfold follows in tt)
-      (elim size.sign [
-        | inl is ↦ inr (lin (all & multiple (b - a) (of_≡ is)) (reify atom) unfold follows in tt)
-        | inr is ↦ inl (lin (all & multiple (b - a) (of_≡ is)) (reify atom) unfold follows in tt)
-      ])
+      exp_above 129 x (lin far (reify atom) unfold follows in tt)
+      & of_≡ (abs_of_nonneg ℝ_algebra _ (exp_nonneg x)) in
+    dec→stable (Float-discrete (inf false) other) λ differ. rounds λ (q, within, rounded). differ (
+      sym (
+        round_rat_over binary32 (nat (2 ^ 128)) q (unfold computes in tt)
+          (rat_reflects _ _
+            (lin (facts & bounds_of_Within 52 _ q within) (reify atom) unfold follows in tt))
+          unfold round_rat computes in refl)
+      ∙ rounded)
 
--- The pair is y and k times the third float, but for this part of its high one. Its low one is at most `share` of that.
-pub record Stands (x : It.Pair × Float) (y k share error : ℝ) : Type 1 where
-  pub high : ℝ
-  pub low : ℝ
-  pub lost : ℝ
-  pub size : ℝ
-  pub are : Is x.0.0 high × Is x.0.1 low × Is x.1 lost × HasSize high size
-  pub close :
-      IsWeight size
-      × (low ≤± share * size)
-      × (lost ≤± rat (2 // (10 ^ 7)) * size)
-      × (high + low - y - lost * k ≤± error * size)
+saturated : {low high : ℝ} (exponent : ℝ → ℝ) (least most x : Float)
+    → T (fits binary32 x)
+    → Is (canonicalize least) low
+    → Is (canonicalize most) high
+    → ((It.saturated (inf false) least most).0 ≡ inf false)
+      × ((It.saturated (inf true) least most).0 ≡ lit 0)
+      × ((It.saturated a_nan least most).0 ≡ a_nan)
+    → ((v : ℝ) → v ≤ low → exponent v ≤ neg (whole 105))
+    → ((v : ℝ) → ¬ (v ≤ high) → rat (895 // 10) ≤ exponent v)
+    → IsAlike
+        (Outcomes.growing (λ v. exp (exponent v)) x)
+        (It.saturated (canonicalize x) least most)
+saturated _ _ _ (nan _ _ _) _ _ _ ends _ _ _ other near = ends.2 ∙ any_nan other near
+saturated _ _ _ (inf false) _ _ _ ends _ _ _ _ near = ends.0 ∙ ap canonicalize (sym near)
+saturated _ _ _ (inf true) _ _ _ ends _ _ _ _ near = ends.1 ∙ ap canonicalize (sym near)
+saturated _ least most (fin s m e) fit Least Most _ small large sure other near =
+    let X = itself (fin s m e) fit tt in
+    either (F.le (fin s m e) (canonicalize least)) (F.le (fin s m e) (canonicalize most))
+      (λ is. ap canonicalize (vanishes _ other (small _ (at_most X Least is)) near))
+      (λ _ is. ap canonicalize (overflows _ other (large _ (above X Most is)) near)) sure
 
-pub Stands-same : {x : It.Pair × Float} {y z k share error : ℝ}
-    → Stands x y k share error
-    → y ≡ z
-    → Stands x z k share error
-Stands-same {x} {k} {share} {error} it same = subst (λ v. Stands x v k share error) same it
+pub exp_edges : (x : Float)
+    → T (fits binary32 x)
+    → IsAlike (Outcomes.exp x) (It.saturated (canonicalize x) (lit 0xc2d40000) (lit 0x42b40000))
+exp_edges x fit =
+    saturated (λ v. v) (lit 0xc2d40000) (lit 0x42b40000) x fit (literal 0xc2d40000 tt)
+      (literal 0x42b40000 tt) (refl, refl, refl)
+      (λ _ far. lin far (reify atom) unfold follows in tt)
+      λ _ far. lin far (reify atom) unfold follows in tt
 
--- c is the true constant, `top` bounds it, and `miss` its distance from the factor.
-pub scaled :
-    {x : It.Pair × Float} {factor least most : Float} {y k share error f a b : ℝ} (c top miss : ℝ)
-    → Stands x y k share error
-    → Is factor f
-    → Is least a
-    → Is most b
-    → ((c ≤± top)
-        × (f ≤± top)
-        × (c - f ≤± miss)
-        × ((c - f - rat (1 // 2) * (a + b) ≤± rat (1 // (2 ^ 47)))
-            × (𝟙 + c * k ≤± rat (1 // (10 ^ 7)))))
-      × ((a ≤± slight) × (b ≤± slight) × (top ≤ 𝟙))
-      × ((share * top ≤ rat (1 // 2))
-          × ((error + rat (201 // 100) * unit * share) * top + share * miss + rat (1 // (2 ^ 43))
-              ≤ rat (1 // 2) * (b - a)))
-    → let guess = It.scaled x factor least most in guess.1 ≡ true → Settles (y * c) guess.0
-scaled {share} c top miss it Factor Least Most (near, small, enough) =
-    let (High, Low, Lost, size) = it.are in
-    let (weight, low, lost, close) = it.close in
-    let positive : 𝟘 ≤ it.size = lin weight (reify atom) unfold follows in tt in
-    let m = share * it.size * top + rat (2 // (10 ^ 7)) * it.size in
-    let facts = weight & lost & enough ✕ positive & ≤±-mul _ _ _ _ low near.1 in
-    let (_, Scaled, error) =
-      rounded (fused Low (canonical Factor) Lost) m (lin facts (reify atom) unfold follows in tt) in
-    bracketed _ (m + unit * m + rat (1 // (2 ^ 150))) (High, size) (canonical Factor) Least Most
-      Scaled (lin (near & small) (reify atom) unfold follows in tt)
-      (lin
-        (facts
-          & error
-          & ≤±-mul _ _ _ _ close near.0
-          & ≤±-mul _ _ _ _ low near.2
-          & ≤±-mul _ _ _ _ size.most near.3.0
-          & ≤±-mul _ _ _ _ lost near.3.1)
-        (reify atom) unfold follows in tt)
+pub exp2_edges : (x : Float)
+    → T (fits binary32 x)
+    → IsAlike (Outcomes.exp2 x) (It.saturated (canonicalize x) (lit 0xc3180000) (lit 0x43020000))
+exp2_edges x fit =
+    saturated (λ v. v * ln_2) (lit 0xc3180000) (lit 0x43020000) x fit (literal 0xc3180000 tt)
+      (literal 0x43020000 tt) (refl, refl, refl)
+      (λ v below.
+        let far : v ≤ neg (whole 152) = lin below (reify atom) unfold follows in tt in
+        lin (far ✕ ln_2_bounds.0 & far & ln_2_bounds) (reify atom) unfold follows in tt)
+      λ v beyond.
+        let far : whole 130 ≤ v = lin beyond (reify atom) unfold follows in tt in
+        lin (far ✕ ln_2_bounds.0 & far & ln_2_bounds) (reify atom) unfold follows in tt
+
+-- ---- Logarithms
+
+pub logarithm_edges : (f : ℚ → ℝ) (x : Float)
+    → T (fits binary32 x)
+    → let y = canonicalize x in
+      let is_zero = F.eq y (lit 0) in
+      let is_infinite = F.eq y (inf false) in
+      IsAlike (Outcomes.logarithm f x) (cond is_infinite y (cond is_zero (inf true) a_nan),
+        (is_infinite || is_zero) || not (F.le (lit 0) y))
+unfolding fits
+logarithm_edges _ (nan _ _ _) _ _ other near = any_nan other near
+logarithm_edges _ (inf true) _ _ other near = any_nan other near
+logarithm_edges _ (inf false) _ _ _ near = ap canonicalize (sym near)
+logarithm_edges f (fin s m e) fit sure other near =
+    let x = fin s m e in
+    let none = val-zero false (pos 0) in
+    either (F.eq x (lit 0)) (F.le (lit 0) x)
+      (λ is. pole s m ((eq_iff x (lit 0) tt tt).0 (subst T (sym is) tt) ∙ none) near)
+      (λ _ is.
+        below s m
+          (λ h.
+            above (itself (lit 0) tt tt) (itself x fit tt) is
+              (rat_mono _ _ (Rat.lin (h & none) (reify atom) unfold follows in tt)))
+          near)
+      sure
+  where
+    pole : (t : Bool) (n : ℕ)
+        → val (fin t n e) ≡ Q.𝟘
+        → Near32 (Outcomes.logarithm f (fin t n e)) other
+        → inf true ≡ canonicalize other
+    pole _ zero _ is = ap canonicalize (sym is)
+    pole false (suc n) none _ =
+        absurd (Rat.lin (none & size_pos n e) (reify atom) unfold follows in tt)
+    pole true (suc n) none _ =
+        absurd
+          (Rat.lin (none & size_pos n e & val-negative (suc n) e) (reify atom) unfold follows in tt)
+
+    below : (t : Bool) (n : ℕ)
+        → ¬ Q.◌≤◌ Q.𝟘 (val (fin t n e))
+        → Near32 (Outcomes.logarithm f (fin t n e)) other
+        → a_nan ≡ canonicalize other
+    below t zero negative _ =
+        absurd (negative (Rat.lin (val-zero t e) (reify atom) unfold follows in tt))
+    below false (suc n) negative _ =
+        absurd (negative (Rat.lin (size_pos n e) (reify atom) unfold follows in tt))
+    below true (suc _) _ is = any_nan other is
+
+-- ---- Angles
+
+pub wave_edges : (x : Float)
+    → let y = canonicalize x in
+      let guess : It.Guess = (a_nan, F.eq (abs y) (inf false) || not (F.eq y y)) in
+      IsAlike (Outcomes.sin x) guess × IsAlike (Outcomes.cos x) guess
+wave_edges (nan _ _ _) = (λ _. any_nan, λ _. any_nan)
+wave_edges (inf _) = (λ _. any_nan, λ _. any_nan)
+wave_edges (fin s m e) =
+    let x = fin s m e in
+    let never = λ (is : not (F.eq x x) ≡ true). go (F.eq x x) ((eq_iff x x tt tt).1 refl) is in
+    (λ is. absurd (never is), λ is. absurd (never is))
+  where
+    go : (b : Bool) → T b → ¬ (not b ≡ true)
+    go true _ = false≢true
+    go false never = absurd never
+
+Settles-neg : {y : ℝ} {r : Float} → Settles y r → Settles (neg y) (F.neg r)
+unfolding Settles
+Settles-neg settles q near =
+    let (rounds, some) = settles (Q.neg q) λ m size.
+      lin (near m (lin size (reify atom) unfold follows in tt) & of_≡ (rat-neg q)) (reify atom)
+        unfold follows in tt in
+    (ap (round_rat binary32) (sym (neg-neg ℚ_algebra q))
+        ∙ round_rat-neg binary32 _ some
+        ∙ ap F.neg rounds,
+      λ none. some (Rat.lin none (reify atom) unfold follows in tt))
+
+own_sine : (x : Float)
+    → T (fits binary32 x)
+    → Q.◌<◌ Q.𝟘 (val x)
+    → real x ≤ rat (1 // (2 ^ 26))
+    → Settles (sin (real x)) x
+unfolding Settles
+own_sine x fit positive small q near =
+    let low : 𝟘 ≤ real x =
+      lin (rat_mono _ _ (total _ _ positive)) (reify atom) unfold follows in tt in
+    let facts = low & small & sin_lower _ low & sin_upper _ low & small ✕ low & small ✕ low ✕ low in
+    let close = facts & near (real x) (lin facts (reify atom) unfold follows in tt) in
+    let first : Q.◌≤◌ (Q.◌*◌ (val x) (Q.◌-◌ Q.𝟙 (bit 25))) q = rat_reflects _ _ (
+      lin (close & of_≡ (rat-mul (val x) (Q.◌-◌ Q.𝟙 (bit 25)))) (reify atom)
+        unfold follows in tt) in
+    (round_rat_near binary32 x fit positive q first (
+        rat_reflects _ _ (
+          lin (close & of_≡ (rat-mul (val x) (Q.◌+◌ Q.𝟙 (bit 25)))) (reify atom)
+            unfold follows in tt)),
+      λ none. Rat.lin (none & first & positive) (reify atom) unfold follows in tt)
+
+pub tiny_sine : (x other : Float)
+    → T (fits binary32 x)
+    → F.le (abs x) (lit 0x32800000) ≡ true
+    → Near32 (Outcomes.sin x) other
+    → canonicalize x ≡ other
+unfolding fits
+tiny_sine (nan _ _ _) _ _ never _ = absurd (false≢true never)
+tiny_sine (inf _) _ _ never _ = absurd (false≢true never)
+tiny_sine (fin s zero e) _ fit _ near =
+    ap (fin s 0) (zero_exponent s e (fits_widens (fin s 0 e) fit)) ∙ sym near
+tiny_sine (fin s (suc m) e) _ fit small near =
+    let size = fin false (suc m) e in
+    no_other
+      (signed s (
+        own_sine size fit (size_pos m e) (
+          lin (at_most (itself size fit tt) (literal 0x32800000 tt) small) (reify atom)
+            unfold follows in tt)))
+      near
+  where
+    signed : (t : Bool)
+        → Settles (sin (real (fin false (suc m) e))) (fin false (suc m) e)
+        → Settles (sin (real (fin t (suc m) e))) (fin t (suc m) e)
+    signed false it = it
+    signed true it =
+        subst (λ y. Settles y (fin true (suc m) e))
+          (sym (ap sin (ap rat (val-negative (suc m) e) ∙ rat-neg _) ∙ sin-neg _)) (Settles-neg it)

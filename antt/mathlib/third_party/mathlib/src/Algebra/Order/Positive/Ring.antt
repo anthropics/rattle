@@ -1,318 +1,432 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- Copyright (c) 2024 Pieter Cuijpers. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
+-- Authors: Pieter Cuijpers
 -- Modified by Anthropic, 2026-12-13
 --
--- # Algebraic structures on the set of positive numbers
+-- # Theory of quantales
 --
--- In this file we define various instances (`AddSemigroup`, `IsOrderedMonoid` etc) on the type
--- `Subtype λ (x : R). 𝟘 <ᵖ x`. In each case we try to require the weakest possible class
--- assumptions on `R`.
+-- Quantales are the non-commutative generalization of locales/frames and as such are linked
+-- to point-free topology and order theory. Applications are found throughout logic,
+-- quantum mechanics, and computer science (see e.g. [Vickers1989] and [Mulvey1986]).
+--
+-- The most general definition of quantale occurring in literature, is that a quantale is a
+-- semigroup distributing over a complete sup-semilattice. In our definition below, we use the fact
+-- that every complete sup-semilattice is in fact a complete lattice, and make constructs defined
+-- for those immediately available. Another view could be to define a quantale as a complete
+-- idempotent semiring, i.e. a complete semiring in which + and sup coincide. However, we will often
+-- encounter additive quantales, i.e. quantales in which the semigroup operator is thought of as
+-- addition, in which case the link with semirings will lead to confusion notationally.
+--
+-- In this file, we follow the basic definition set out on the wikipedia page on quantales, using a
+-- mixin class for the special cases of unital, commutative, idempotent, integral, and involutive
+-- quantales.
+--
+-- ## Main definitions
+--
+-- * `IsQuantale` and `IsAddQuantale` : Class mixin for a (additive) semigroup distributing
+--   over a complete lattice, i.e satisfying `x * (s_sup s) ≡ ⨆∈ s λ y. x * y` and
+--   `(s_sup s) * y ≡ ⨆∈ s λ x. x * y`;
+--
+-- * `Quantale` and `AddQuantale` : Structures serving as a class alias combining a semigroup, a
+--   complete lattice and the quantale axioms on `α`, and similarly for the additive variant.
+--
+-- * `Quantale.left_mul_residuation`, `Quantale.right_mul_residuation`,
+--   `AddQuantale.left_add_residuation`, `AddQuantale.right_add_residuation` : Defining the left-
+--   and right- residuations of the semigroup.
+--
+-- * Finally, we provide basic distributivity laws for suprema of sets into indexed suprema and
+--   binary suprema, monotonicity of the semigroup operator, and basic equivalences for left- and
+--   right-residuation.
+--
+-- ## Notation
+--
+-- * x ⇨ₗ y (so written in comments) : `s_sup (set_of λ z. z * x ≤ᵖ y)`, the
+--   `Quantale.left_mul_residuation` of `y` over `x`;
+--
+-- * x ⇨ᵣ y (so written in comments) : `s_sup (set_of λ z. x * z ≤ᵖ y)`, the
+--   `Quantale.right_mul_residuation` of `y` over `x`;
+--
+-- ## References
+--
+-- <https://en.wikipedia.org/wiki/Quantale>
+-- <https://encyclopediaofmath.org/wiki/Quantale>
+-- <https://ncatlab.org/nlab/show/quantale>
 
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
-    AddLeftCancelMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddRightCancelMonoid, AddRightCancelMonoid-to_add_monoid,
-    AddRightCancelMonoid-to_add_right_cancel_semigroup, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
-    Monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_npow, MulOne-to_mul,
-    MulOneClass-to_mul_one, NPow-to_pow
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup, AddCommSemigroup-to_add_comm_magma,
-    AddLeftCancelSemigroup, AddLeftCancelSemigroup-to_is_left_cancel_add, AddRightCancelSemigroup,
-    AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup, AddSemigroup-to_add,
-    CommMagma-to_mul, CommSemigroup-to_comm_magma, Semigroup, add_assoc, mul_assoc, mul_comm
-from mathlib.Algebra.GroupWithZero.Defs use
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_zero_class, SemigroupWithZero-to_semigroup
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.GroupWithZero.Basic use mul-pos, pow-pos
-from mathlib.Algebra.Order.GroupWithZero.Defs use
-    PosMulStrictMono-to_pos_mul_reflect_le, mul-le-mul_iff_right₀, mul-le-mul_of_nonneg_right
-from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedCancelAddMonoid-to_add_left_reflect_le,
-    IsOrderedCancelMonoid, IsOrderedMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelMonoid
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedMonoid
-from mathlib.Algebra.Order.Monoid.Unbundled.Basic use
-    add-lt-add_left, add-lt-add_right, add-pos, is_left_cancel_add_of_add_left_reflect_le,
-    le_of_add-le-add_left, le_of_add-le-add_right, lt_of_add-lt-add_left, lt_of_add-lt-add_right
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftMono, AddLeftMono-encodes, AddLeftReflectLe, AddLeftReflectLt, AddLeftReflectLt-encodes,
-    AddLeftStrictMono, AddLeftStrictMono-encodes, AddRightReflectLe, AddRightReflectLt,
-    AddRightReflectLt-encodes, AddRightStrictMono, AddRightStrictMono-encodes,
-    ContravariantClass-encodes, CovariantClass-encodes,
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddLeftReflectLe
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.AddRightReflectLe
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Contravariant
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.ContravariantClass
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Covariant
 use mathlib.Algebra.Order.Monoid.Unbundled.Defs.CovariantClass
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsLeftCancelAdd
-from mathlib.Algebra.Order.Ring.Defs use
-    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing,
-    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_is_ordered_ring,
-    IsStrictOrderedRing-to_nontrivial, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    IsStrictOrderedRing-to_zero_le_one_class
-from mathlib.Algebra.Order.ZeroLeOne use one-pos
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib,
-    Distrib-left_distrib_class, Distrib-right_distrib_class, Distrib-to_add, Distrib-to_mul,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalSemiring-to_semigroup_with_zero,
-    Semiring, Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    Semiring-to_non_unital_semiring, distrib_of_semiring
-use mathlib.Algebra.Ring.Defs.LeftDistribClass
-use mathlib.Algebra.Ring.Defs.RightDistribClass
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Core.Data.Subtype.Order use Subtype-has_le, Subtype-has_lt
-from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_one
+from mathlib.Instances.Parts.Data use basics, complete_lattices, sets
 use mathlib.Logic.Function.Defs.Function
-from mathlib.Order.Basic use Subtype-partial_order, Subtype-preorder
-from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
-from mathlib.Order.Defs.LinearOrder use LinearOrder
-from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt, le_of_lt
-from mathlib.Order.Lattice use distrib_lattice_of_linear_order
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.StrictMono
+from mathlib.Order.Bounds.Basic use i_sup-bot, s_sup-empty, s_sup-pair
+from mathlib.Prelude.Algebra use
+    AddLeftMono, AddRightMono, AddRightMono-encodes, AddSemigroup, AddSemigroup-to_add,
+    CovariantClass, CovariantClass-encodes, Covariantᵖ, MulLeftMono, MulRightMono,
+    MulRightMono-encodes, Semigroup, Semigroup-to_mul, add-le-add, mul-le-mul'
 from mathlib.Prelude.Base use
-    Add, Coded, El-coded, El-encodes, Mul, One, Pow, SameCode-refl, Subtype, dec, in_all, in_all₃,
-    in_all₄, in_eq, law, recode, refl, Π_encodes, Σ_coded, ℕ, ≡_encodes, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌^◌,
-    ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
-mod Injective where
-  pub from mathlib.Algebra.Group.InjSurj.Injective use
-      add_comm_magma, comm_semigroup, is_left_cancel_add, is_right_cancel_add, monoid
-  pub from mathlib.Algebra.Ring.InjSurj.Injective use
-      distrib, left_distrib_class, right_distrib_class
-  pub from mathlib.Core.Data.Function.Injective use «unfold»
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use property
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-  pub from mathlib.Order.Basic.Subtype use coe-le-coe
+    Coded, Enc, Mere, ap, by_law, by_prf, enc, fun_ext, in_eq, recode, refl, sym, Ω, ◌*◌, ◌+◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ⟪◌⟫
+from mathlib.Prelude.Basic use
+    BoundedOrder-to_order_bot, CompleteLattice, CompleteLattice-to_lattice,
+    CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_sup_set, OrderBot-to_bot,
+    Set, i_sup, i_sup-le_iff, i_sup-neg, i_sup-pair, i_sup-range, le-s_sup, le_refl, le_trans,
+    left_eq-sup, s_sup, set_of, sup_of_le_left, ⊥ₒ, ⨆∈, ⨆◌
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-pub mod Positive where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    mod _ ⦃mM : AddMonoid M⦄ ⦃oM : Preorder M⦄ ⦃alsmM : AddLeftStrictMono M⦄ where
-      instance abbrev pub has_add_subtype_lt : Add (Subtype λ (x : M). 𝟘 <ᵖ x)
-      has_add_subtype_lt = record { add = λ x y. (x.0 + y.0, add-pos x.1 y.1) }
+-- An additive quantale is an additive semigroup distributing over a complete lattice.
+pub record IsAddQuantale {ℓ} (α : Type ℓ) ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+    : Type ℓ where
+  -- Addition is distributive over join in a quantale
+  pub add_s_sup_distrib' : (x : α) (s : Set α) → x + s_sup s ≐ ⨆∈ s (x +◌)
+  -- Addition is distributive over join in a quantale
+  pub s_sup_add_distrib' : (s : Set α) (y : α) → s_sup s + y ≐ ⨆∈ s λ (x : α). x + y
 
-      pub coe-add : (x y : Subtype λ (x : M). 𝟘 <ᵖ x) → (x + y).0 ≡ x.0 + y.0
-      coe-add x y = refl
+abbrev pub IsAddQuantaleᵖ {ℓ} : (α : Type ℓ) ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄ → Ω
+IsAddQuantaleᵖ α = ⟪ IsAddQuantale α ⟫
 
-      instance abbrev pub add_semigroup : AddSemigroup (Subtype λ (x : M). 𝟘 <ᵖ x)
-      add_semigroup = record {
-        to_add = has_add_subtype_lt;
-        add_assoc' =
-            unfold law in
-            λ x y z. in_eq (
-              Injective.unfold Subtype.coe-Injective _ _
-                (rw (coe-add (x + y) z, coe-add x y, coe-add, coe-add, add_assoc _)));
-      }
+pub mod IsAddQuantale where
+  instance abbrev pub encodes {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄ → Enc (IsAddQuantale α)
+  encodes = by_prf λ x _ _. x
 
-    instance abbrev pub add_comm_semigroup :
-        ⦃mM : AddCommMonoid M⦄ ⦃oM : Preorder M⦄ ⦃alsmM : AddLeftStrictMono M⦄
-        → AddCommSemigroup (Subtype λ (x : M). 𝟘 <ᵖ x)
-    add_comm_semigroup = record {
-      to_add_semigroup = add_semigroup;
-      add_comm' =
-          unfold law in
-          (Injective.add_comm_magma (λ (a : Subtype λ (x : M). 𝟘 <ᵖ x). a.0) Subtype.coe-Injective
-            (recode coe-add)).add_comm';
-    }
+  instance pub mere {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄ → Mere (IsAddQuantale α)
+  mere = Root.mere λ x _ _. x
 
-    instance abbrev pub add_left_cancel_semigroup :
-        ⦃mM : AddLeftCancelMonoid M⦄ ⦃oM : Preorder M⦄ ⦃alsmM : AddLeftStrictMono M⦄
-        → AddLeftCancelSemigroup (Subtype λ (x : M). 𝟘 <ᵖ x)
-    add_left_cancel_semigroup = record {
-      to_add_semigroup = add_semigroup;
-      to_is_left_cancel_add = Injective.is_left_cancel_add (λ a. a.0) Subtype.coe-Injective coe-add;
-    }
+  pub mk {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+      (add_s_sup_distrib : (x : α) (s : Set α) → x + s_sup s ≐ ⨆∈ s (x +◌))
+      (s_sup_add_distrib : (s : Set α) (y : α) → s_sup s + y ≐ ⨆∈ s λ (x : α). x + y)
+      → IsAddQuantale α
+  mk add_s_sup_distrib s_sup_add_distrib = record {
+    add_s_sup_distrib' = add_s_sup_distrib;
+    s_sup_add_distrib' = s_sup_add_distrib;
+  }
 
-    instance abbrev pub add_right_cancel_semigroup :
-        ⦃mM : AddRightCancelMonoid M⦄ ⦃oM : Preorder M⦄ ⦃alsmM : AddLeftStrictMono M⦄
-        → AddRightCancelSemigroup (Subtype λ (x : M). 𝟘 <ᵖ x)
-    add_right_cancel_semigroup = record {
-      to_add_semigroup = add_semigroup;
-      to_is_right_cancel_add =
-          Injective.is_right_cancel_add (λ a. a.0) Subtype.coe-Injective coe-add;
-    }
+  pub intro {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+      (add_s_sup_distrib : (x : α) (s : Set α) → x + s_sup s ≡ ⨆∈ s (x +◌))
+      (s_sup_add_distrib : (s : Set α) (y : α) → s_sup s + y ≡ ⨆∈ s λ (x : α). x + y)
+      → IsAddQuantale α
+  intro add_s_sup_distrib s_sup_add_distrib = record {
+    add_s_sup_distrib' = λ x s. in_eq (add_s_sup_distrib x s);
+    s_sup_add_distrib' = λ s y. in_eq (s_sup_add_distrib s y);
+  }
 
-    mod _ ⦃mM : AddMonoid M⦄ ⦃oM : Preorder M⦄ ⦃alsmM : AddLeftStrictMono M⦄ where
-      instance pub add_left_strict_mono : AddLeftStrictMono (Subtype λ (x : M). 𝟘 <ᵖ x)
-      unfolding ◌<ᵖ◌
-      add_left_strict_mono = recode (
-          CovariantClass.mk {μ = ◌+◌} (
-            Covariant.fold {N = Subtype λ (x : M). 𝟘 <ᵖ x} {μ = ◌+◌} {r = ◌<ᵖ◌}
-              λ c y z h. add-lt-add_right h c.0))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃i : IsAddQuantale α⦄ where
+    pub add-s_sup_distrib : (x : α) (s : Set α) → x + s_sup s ≡ ⨆∈ s (x +◌)
+    add-s_sup_distrib = recode i.add_s_sup_distrib'
 
-      instance pub add_right_strict_mono :
-          ⦃arsmM : AddRightStrictMono M⦄ → AddRightStrictMono (Subtype λ (x : M). 𝟘 <ᵖ x)
-      unfolding ◌<ᵖ◌
-      add_right_strict_mono = recode (
-          CovariantClass.mk {N = Subtype λ (x : M). 𝟘 <ᵖ x} {μ = Function.swap ◌+◌}
-            (Covariant.fold λ x y z h. add-lt-add_left {b = y.0} {c = z.0} h x.0))
+    pub s_sup-add_distrib : (s : Set α) (y : α) → s_sup s + y ≡ ⨆∈ s λ (x : α). x + y
+    s_sup-add_distrib = recode i.s_sup_add_distrib'
 
-      instance pub add_left_reflect_lt :
-          ⦃alrlM : AddLeftReflectLt M⦄ → AddLeftReflectLt (Subtype λ (x : M). 𝟘 <ᵖ x)
-      unfolding ◌<ᵖ◌
-      add_left_reflect_lt = recode (
-          ContravariantClass.mk {μ = ◌+◌} {r = ◌<ᵖ◌} (
-            Contravariant.fold {N = Subtype λ (x : M). 𝟘 <ᵖ x} {μ = ◌+◌} {r = ◌<ᵖ◌}
-              λ c y z. lt_of_add-lt-add_left {a = c.0}))
+pub from IsAddQuantale use encodes as IsAddQuantale-encodes, mere as IsAddQuantale-mere
 
-      instance pub add_right_reflect_lt :
-          ⦃arrlM : AddRightReflectLt M⦄ → AddRightReflectLt (Subtype λ (x : M). 𝟘 <ᵖ x)
-      unfolding ◌<ᵖ◌
-      add_right_reflect_lt = recode (
-          ContravariantClass.mk {N = Subtype λ (x : M). 𝟘 <ᵖ x} {μ = Function.swap ◌+◌} {r = ◌<ᵖ◌}
-            (Contravariant.fold λ x y z. lt_of_add-lt-add_right {c = z.0}))
+-- An additive quantale is an additive semigroup distributing over a complete lattice.
+pub record AddQuantale {ℓ} (α : Type ℓ) ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+    ⦃aqα : IsAddQuantale α⦄ : Type 0 where
 
-      instance pub add_left_reflect_le :
-          ⦃alrlM : AddLeftReflectLe M⦄ → AddLeftReflectLe (Subtype λ (x : M). 𝟘 <ᵖ x)
-      add_left_reflect_le = AddLeftReflectLe.mk (dec (
-            in_all₃ λ c y z.
-              in_all λ h. Subtype.coe-le-coe.0 (le_of_add-le-add_left (Subtype.coe-le-coe.1 h))))
+pub mod AddQuantale where
+  instance abbrev pub coded {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃aqα : IsAddQuantale α⦄
+      → Coded (AddQuantale α)
+  coded = by_law λ _ _. Id.refl
 
-      instance pub add_right_reflect_le :
-          ⦃arrlM : AddRightReflectLe M⦄ → AddRightReflectLe (Subtype λ (x : M). 𝟘 <ᵖ x)
-      add_right_reflect_le = AddRightReflectLe.mk (dec (
-            in_all₃ λ c y z.
-              in_all λ h. Subtype.coe-le-coe.0 (le_of_add-le-add_right (Subtype.coe-le-coe.1 h))))
+pub from AddQuantale use coded as AddQuantale-coded
 
-    instance pub add_left_mono :
-        ⦃mM : AddMonoid M⦄ ⦃oM : PartialOrder M⦄ ⦃alsmM : AddLeftStrictMono M⦄
-        → AddLeftMono (Subtype λ (x : M). 𝟘 <ᵖ x)
-    add_left_mono = recode (
-        CovariantClass.mk {N = Subtype λ (x : M). 𝟘 <ᵖ x} (
-          Covariant.fold λ c. Monotone.unfold (StrictMono.monotone
-              (StrictMono.fold λ a b hab. add-lt-add_right hab c))))
+-- A quantale is a semigroup distributing over a complete lattice.
+pub record IsQuantale {ℓ} (α : Type ℓ) ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ : Type ℓ where
+  -- Multiplication is distributive over join in a quantale
+  pub mul_s_sup_distrib' : (x : α) (s : Set α) → x * s_sup s ≐ ⨆∈ s (x *◌)
+  -- Multiplication is distributive over join in a quantale
+  pub s_sup_mul_distrib' : (s : Set α) (y : α) → s_sup s * y ≐ ⨆∈ s λ (x : α). x * y
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ where
-    instance abbrev pub has_mul_subtype_lt : Mul (Subtype λ (x : R). 𝟘 <ᵖ x)
-    has_mul_subtype_lt = record { mul = λ x y. (x.0 * y.0, mul-pos x.1 y.1) }
+abbrev pub IsQuantaleᵖ {ℓ} : (α : Type ℓ) ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ → Ω
+IsQuantaleᵖ α = ⟪ IsQuantale α ⟫
 
-    pub val-mul : (x y : Subtype λ (x : R). 𝟘 <ᵖ x) → (x * y).0 ≡ x.0 * y.0
-    val-mul x y = refl
+pub mod IsQuantale where
+  instance abbrev pub encodes {ℓ} :
+      {α : Type ℓ} ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ → Enc (IsQuantale α)
+  encodes = by_prf λ x _ _. x
 
-    instance abbrev pub has_pow_subtype_lt_of_nat_nat : Pow (Subtype λ (x : R). 𝟘 <ᵖ x) ℕ
-    has_pow_subtype_lt_of_nat_nat = record { pow = λ x n. (x.0 ^ n, pow-pos x.1 n) }
+  instance pub mere {ℓ} :
+      {α : Type ℓ} ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ → Mere (IsQuantale α)
+  mere = Root.mere λ x _ _. x
 
-    pub val-pow : (x : Subtype λ (x : R). 𝟘 <ᵖ x) (n : ℕ) → (x ^ n).0 ≡ x.0 ^ n
-    val-pow x n = refl
+  pub mk {ℓ} :
+      {α : Type ℓ} ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄
+      (mul_s_sup_distrib : (x : α) (s : Set α) → x * s_sup s ≐ ⨆∈ s (x *◌))
+      (s_sup_mul_distrib : (s : Set α) (y : α) → s_sup s * y ≐ ⨆∈ s λ (x : α). x * y)
+      → IsQuantale α
+  mk mul_s_sup_distrib s_sup_mul_distrib = record {
+    mul_s_sup_distrib' = mul_s_sup_distrib;
+    s_sup_mul_distrib' = s_sup_mul_distrib;
+  }
 
-    instance abbrev pub semigroup_subtype_lt : Semigroup (Subtype λ (x : R). 𝟘 <ᵖ x)
-    semigroup_subtype_lt = record {
-      to_mul = has_mul_subtype_lt;
-      mul_assoc' =
-          unfold law in
-          λ x y z. in_eq (
-            Injective.unfold Subtype.coe-Injective _ _
-              (rw (val-mul (x * y) z, val-mul x y, val-mul, val-mul, mul_assoc _)));
-    }
+  pub intro {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄
+      (mul_s_sup_distrib : (x : α) (s : Set α) → x * s_sup s ≡ ⨆∈ s (x *◌))
+      (s_sup_mul_distrib : (s : Set α) (y : α) → s_sup s * y ≡ ⨆∈ s λ (x : α). x * y)
+      → IsQuantale α
+  intro mul_s_sup_distrib s_sup_mul_distrib = record {
+    mul_s_sup_distrib' = λ x s. in_eq (mul_s_sup_distrib x s);
+    s_sup_mul_distrib' = λ s y. in_eq (s_sup_mul_distrib s y);
+  }
 
-  pub distrib_subtype_lt-right_distrib-add_left_strict_mono {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄
-      → AddLeftStrictMono R
-  distrib_subtype_lt-right_distrib-add_left_strict_mono R =
-      IsLeftCancelAdd.add_left_strict_mono_of_add_left_mono R
-        ⦃lcaN = is_left_cancel_add_of_add_left_reflect_le⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃i : IsQuantale α⦄ where
+    pub mul-s_sup_distrib : (x : α) (s : Set α) → x * s_sup s ≡ ⨆∈ s (x *◌)
+    mul-s_sup_distrib = recode i.mul_s_sup_distrib'
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃oR : PartialOrder R⦄
-      ⦃sorR : IsStrictOrderedRing R⦄ where
-    pub distrib_subtype_lt-right_distrib :
-        let instance i = distrib_subtype_lt-right_distrib-add_left_strict_mono R in
-        (a b c : Subtype λ (x : R). 𝟘 <ᵖ x) → (a + b) * c ≐ a * c + b * c
-    distrib_subtype_lt-right_distrib =
-        let instance isorR = distrib_subtype_lt-right_distrib-add_left_strict_mono R in
-        recode (
-          RightDistribClass.right_distrib {R = Subtype λ (x : R). 𝟘 <ᵖ x}
-            ⦃i = Injective.right_distrib_class (λ a. a.0) Subtype.coe-Injective coe-add val-mul⦄)
+    pub s_sup-mul_distrib : (s : Set α) (y : α) → s_sup s * y ≡ ⨆∈ s λ (x : α). x * y
+    s_sup-mul_distrib = recode i.s_sup_mul_distrib'
 
-    pub distrib_subtype_lt-left_distrib :
-        let instance i = distrib_subtype_lt-right_distrib-add_left_strict_mono R in
-        (a b c : Subtype λ (x : R). 𝟘 <ᵖ x) → a * (b + c) ≐ a * b + a * c
-    distrib_subtype_lt-left_distrib =
-        let instance isorR = distrib_subtype_lt-right_distrib-add_left_strict_mono R in
-        recode (
-          LeftDistribClass.left_distrib {R = Subtype λ (x : R). 𝟘 <ᵖ x}
-            ⦃i = Injective.left_distrib_class (λ a. a.0) Subtype.coe-Injective coe-add val-mul⦄)
+pub from IsQuantale use encodes as IsQuantale-encodes, mere as IsQuantale-mere
 
-    instance abbrev pub distrib_subtype_lt : Distrib (Subtype λ (x : R). 𝟘 <ᵖ x)
-    distrib_subtype_lt =
-        let instance isorR = is_left_cancel_add_of_add_left_reflect_le {α = R} in
-        Injective.distrib (λ a. a.0) Subtype.coe-Injective (recode (coe-add {M = R}))
-          (recode (val-mul {R = R}))
+-- A quantale is a semigroup distributing over a complete lattice.
+pub record Quantale {ℓ} (α : Type ℓ) ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄
+    ⦃quaα : IsQuantale α⦄ : Type 0 where
 
-    instance abbrev pub has_one_subtype_lt : One (Subtype λ (x : R). 𝟘 <ᵖ x)
-    has_one_subtype_lt = record { one = (𝟙, one-pos ⦃h = NeZero.one⦄) }
+pub mod Quantale where
+  instance abbrev pub coded {ℓ} :
+      {α : Type ℓ} ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃quaα : IsQuantale α⦄
+      → Coded (Quantale α)
+  coded = by_law λ _ _. Id.refl
 
-    pub val-one : (𝟙 {α = Subtype λ (x : R). 𝟘 <ᵖ x}).0 ≡ 𝟙
-    val-one = refl
+pub from Quantale use coded as Quantale-coded
 
-    instance abbrev pub monoid_subtype_lt : Monoid (Subtype λ (x : R). 𝟘 <ᵖ x)
-    monoid_subtype_lt =
-        Injective.monoid (λ a. a.0) Subtype.coe-Injective (in_eq val-one) (recode (val-mul {R = R}))
-          (recode (val-pow {R = R}))
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub mul-s_sup_distrib :
+      ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃quaα : IsQuantale α⦄ {x : α} {s : Set α}
+      → x * s_sup s ≡ ⨆∈ s (x *◌)
+  mul-s_sup_distrib = IsQuantale.mul-s_sup_distrib _ _
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ where
-    mod _ ⦃oR : PartialOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ where
-      instance abbrev pub comm_monoid : CommMonoid (Subtype λ (x : R). 𝟘 <ᵖ x)
-      comm_monoid = record {
-        to_monoid = monoid_subtype_lt;
-        mul_comm' =
-            unfold law in
-            (Injective.comm_semigroup (λ (a : Subtype λ (x : R). 𝟘 <ᵖ x). a.0) Subtype.coe-Injective
-              (recode (val-mul {R = R}))).mul_comm';
-      }
+  pub add-s_sup_distrib :
+      ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃aqα : IsAddQuantale α⦄ {x : α} {s : Set α}
+      → x + s_sup s ≡ ⨆∈ s (x +◌)
+  add-s_sup_distrib = IsAddQuantale.add-s_sup_distrib _ _
 
-      instance pub is_ordered_monoid : IsOrderedMonoid (Subtype λ (x : R). 𝟘 <ᵖ x)
-      is_ordered_monoid =
-          IsOrderedMonoid.mk
-            (dec (
-              in_all₄ λ x y h c. Subtype.coe-le-coe.0 (
-                mul-le-mul_of_nonneg_right (Subtype.coe-le-coe.1 h)
-                  (le_of_lt (Subtype.property c)))))
-            (dec (
-              in_all₄ λ x y h c. Subtype.coe-le-coe.0 (
-                rw (mul_comm c.0, mul_comm c.0)
-                  (mul-le-mul_of_nonneg_right (Subtype.coe-le-coe.1 h)
-                    (le_of_lt (Subtype.property c))))))
+  pub s_sup-mul_distrib :
+      ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃quaα : IsQuantale α⦄ {x : α} {s : Set α}
+      → s_sup s * x ≡ ⨆∈ s λ (y : α). y * x
+  s_sup-mul_distrib = IsQuantale.s_sup-mul_distrib _ _
 
-    -- If `R` is a nontrivial linear ordered commutative semiring, then `Subtype λ (x : R). 𝟘 <ᵖ x`
-    -- is a linear ordered cancellative commutative monoid.
-    instance pub is_ordered_cancel_monoid : ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄
-        → IsOrderedCancelMonoid (Subtype λ (x : R). 𝟘 <ᵖ x)
-    unfolding ◌≤ᵖ◌
-    is_ordered_cancel_monoid =
-        IsOrderedCancelMonoid.mk l λ a b c h. l a b c (rw (mul_comm b.0 a.0, mul_comm c.0 a.0) at h)
-      where
-        l : (a b c : Subtype λ (x : R). 𝟘 <ᵖ x) → a * b ≤ a * c → b ≤ c
-        l a b c h = (mul-le-mul_iff_right₀ a.1).0 h
+  pub s_sup-add_distrib :
+      ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃aqα : IsAddQuantale α⦄ {x : α} {s : Set α}
+      → s_sup s + x ≡ ⨆∈ s λ (y : α). y + x
+  s_sup-add_distrib = IsAddQuantale.s_sup-add_distrib _ _
 
-pub from Positive use
-    has_add_subtype_lt as Positive-has_add_subtype_lt, add_semigroup as Positive-add_semigroup,
-    add_comm_semigroup as Positive-add_comm_semigroup,
-    add_left_cancel_semigroup as Positive-add_left_cancel_semigroup,
-    add_right_cancel_semigroup as Positive-add_right_cancel_semigroup,
-    add_left_strict_mono as Positive-add_left_strict_mono,
-    add_right_strict_mono as Positive-add_right_strict_mono,
-    add_left_reflect_lt as Positive-add_left_reflect_lt,
-    add_right_reflect_lt as Positive-add_right_reflect_lt,
-    add_left_reflect_le as Positive-add_left_reflect_le,
-    add_right_reflect_le as Positive-add_right_reflect_le, add_left_mono as Positive-add_left_mono,
-    has_mul_subtype_lt as Positive-has_mul_subtype_lt,
-    has_pow_subtype_lt_of_nat_nat as Positive-has_pow_subtype_lt_of_nat_nat,
-    semigroup_subtype_lt as Positive-semigroup_subtype_lt,
-    distrib_subtype_lt as Positive-distrib_subtype_lt,
-    has_one_subtype_lt as Positive-has_one_subtype_lt,
-    monoid_subtype_lt as Positive-monoid_subtype_lt, comm_monoid as Positive-comm_monoid,
-    is_ordered_monoid as Positive-is_ordered_monoid,
-    is_ordered_cancel_monoid as Positive-is_ordered_cancel_monoid
+pub mod Quantale where
+  -- Left- and right-residuation operators on a quantale are similar to the Heyting operator on
+  -- complete lattices, but for a non-commutative logic. I.e. x ≤ y ⇨ₗ z ↔ x * y ≤ z or
+  -- alternatively x ⇨ₗ y = sup { z | z * x ≤ y }.
+  unfoldable pub left_mul_residuation {ℓ} :
+      {α : Type ℓ} ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ (x y : α) → α
+  left_mul_residuation x y = s_sup (set_of λ z. z * x ≤ᵖ y)
+
+pub mod AddQuantale where
+  -- Left- and right- residuation operators on an additive quantale are similar to the Heyting
+  -- operator on complete lattices, but for a non-commutative logic. I.e. x ≤ y ⇨ₗ z ↔ x + y ≤ z or
+  -- alternatively x ⇨ₗ y = sup { z | z + x ≤ y }.
+  unfoldable pub left_add_residuation {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄ (x y : α) → α
+  left_add_residuation x y = s_sup (set_of λ z. z + x ≤ᵖ y)
+
+pub mod Quantale where
+  -- Left- and right- residuation operators on a quantale are similar to the Heyting operator on
+  -- complete lattices, but for a non-commutative logic. I.e. x ≤ y ⇨ᵣ z ↔ y * x ≤ z or
+  -- alternatively x ⇨ᵣ y = sup { z | x * z ≤ y }.
+  unfoldable pub right_mul_residuation {ℓ} :
+      {α : Type ℓ} ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ (x y : α) → α
+  right_mul_residuation x y = s_sup (set_of λ z. x * z ≤ᵖ y)
+
+pub mod AddQuantale where
+  -- Left- and right- residuation operators on an additive quantale are similar to the Heyting
+  -- operator on complete lattices, but for a non-commutative logic. I.e. x ≤ y ⇨ᵣ z ↔ y + x ≤ z or
+  -- alternatively x ⇨ᵣ y = sup { z | x + z ≤ y }.
+  unfoldable pub right_add_residuation {ℓ} :
+      {α : Type ℓ} ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄ (x y : α) → α
+  right_add_residuation x y = s_sup (set_of λ z. x + z ≤ᵖ y)
+
+  pub add-i_sup_distrib {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃sgα : AddSemigroup α⦄
+      ⦃lα : CompleteLattice α⦄ ⦃aqα : IsAddQuantale α⦄ {x : α} {f : ι → α}
+      → x + ⨆ f ≡ ⨆ λ (i : ι). x + f i
+  unfolding i_sup
+  add-i_sup_distrib = rw (add-s_sup_distrib, i_sup-range)
+
+pub mod Quantale where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃sgα : Semigroup α⦄
+      ⦃lα : CompleteLattice α⦄ ⦃quaα : IsQuantale α⦄ {x : α} {f : ι → α} where
+    pub mul-i_sup_distrib : x * ⨆ f ≡ ⨆ λ (i : ι). x * f i
+    unfolding i_sup
+    mul-i_sup_distrib = rw (mul-s_sup_distrib, i_sup-range)
+
+    pub i_sup-mul_distrib : ⨆ f * x ≡ ⨆ λ (i : ι). f i * x
+    unfolding i_sup
+    i_sup-mul_distrib = rw (s_sup-mul_distrib, i_sup-range)
+
+pub mod AddQuantale where
+  pub i_sup-add_distrib {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃sgα : AddSemigroup α⦄
+      ⦃lα : CompleteLattice α⦄ ⦃aqα : IsAddQuantale α⦄ {x : α} {f : ι → α}
+      → ⨆ f + x ≡ ⨆ λ (i : ι). f i + x
+  unfolding i_sup
+  i_sup-add_distrib = rw (s_sup-add_distrib, i_sup-range)
+
+pub mod Quantale where
+  pub mul-sup_distrib {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃quaα : IsQuantale α⦄
+      {x y z : α}
+      → x * (y ⊔ z) ≡ x * y ⊔ x * z
+  mul-sup_distrib = rw (← s_sup-pair, mul-s_sup_distrib) i_sup-pair
+
+pub mod AddQuantale where
+  pub add-sup_distrib {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃aqα : IsAddQuantale α⦄ {x y z : α}
+      → x + y ⊔ z ≡ (x + y) ⊔ (x + z)
+  add-sup_distrib = rw (← s_sup-pair, add-s_sup_distrib) i_sup-pair
+
+pub mod Quantale where
+  pub sup-mul_distrib {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃quaα : IsQuantale α⦄
+      {x y z : α}
+      → (x ⊔ y) * z ≡ x * z ⊔ y * z
+  sup-mul_distrib = rw (← s_sup-pair, s_sup-mul_distrib, i_sup-pair)
+
+pub mod AddQuantale where
+  pub sup-add_distrib {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃aqα : IsAddQuantale α⦄ {x y z : α}
+      → x ⊔ y + z ≡ (x + z) ⊔ (y + z)
+  sup-add_distrib = rw (← s_sup-pair, s_sup-add_distrib, i_sup-pair)
+
+pub mod Quantale where
+  instance pub mul_left_mono {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃quaα : IsQuantale α⦄
+      → MulLeftMono α
+  unfolding Covariantᵖ
+  mul_left_mono {α} =
+      let f : (m a b : α) → a ≤ b → m * a ≤ m * b =
+        λ m a b h. left_eq-sup.0 (rw (← mul-sup_distrib, sup_of_le_left h) refl) in
+      let c : CovariantClass α α (λ x₁ x₂. x₁ * x₂) (λ x₁ x₂. x₁ ≤ᵖ x₂) =
+        CovariantClass.mk (enc f) in
+      record { out = enc c }
+
+pub from Quantale use mul_left_mono as Quantale-mul_left_mono
+
+pub mod AddQuantale where
+  instance pub add_left_mono {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃aqα : IsAddQuantale α⦄
+      → AddLeftMono α
+  unfolding Covariantᵖ
+  add_left_mono {α} =
+      let f : (m a b : α) → a ≤ b → m + a ≤ m + b =
+        λ m a b h. left_eq-sup.0 (rw (← add-sup_distrib, sup_of_le_left h) refl) in
+      let c : CovariantClass α α (λ x₁ x₂. x₁ + x₂) (λ x₁ x₂. x₁ ≤ᵖ x₂) =
+        CovariantClass.mk (enc f) in
+      record { out = enc c }
+
+pub from AddQuantale use add_left_mono as AddQuantale-add_left_mono
+
+pub mod Quantale where
+  instance pub mul_right_mono {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄ ⦃quaα : IsQuantale α⦄
+      → MulRightMono α
+  unfolding Covariantᵖ
+  mul_right_mono {α} =
+      let f : (m a b : α) → a ≤ b → a * m ≤ b * m =
+        λ m a b h. left_eq-sup.0 (rw (← sup-mul_distrib, sup_of_le_left h) refl) in
+      recode (CovariantClass.mk {N = α} {μ = Function.swap ◌*◌} {r = ◌≤ᵖ◌} (recode f))
+
+pub from Quantale use mul_right_mono as Quantale-mul_right_mono
+
+pub mod AddQuantale where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃aqα : IsAddQuantale α⦄ where
+    instance pub add_right_mono : AddRightMono α
+    unfolding Covariantᵖ
+    add_right_mono =
+        let f : (m a b : α) → a ≤ b → a + m ≤ b + m =
+          λ m a b h. left_eq-sup.0 (rw (← sup-add_distrib, sup_of_le_left h) refl) in
+        recode (CovariantClass.mk {N = α} {μ = Function.swap ◌+◌} {r = ◌≤ᵖ◌} (recode f))
+
+    pub left_add_residuation-le_iff_add-le : {x y z : α} → x ≤ left_add_residuation y z ↔ x + y ≤ z
+    unfolding left_add_residuation Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    left_add_residuation-le_iff_add-le {y} =
+        (λ h1. le_trans {α = α} (add-le-add {α = α} h1 (le_refl y)) (
+            rw s_sup-add_distrib ((i_sup-le_iff {α = α}).1 λ w. (i_sup-le_iff {α = α}).1 λ hw. hw)),
+          le-s_sup {α = α})
+
+pub from AddQuantale use add_right_mono as AddQuantale-add_right_mono
+
+pub mod Quantale where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃quaα : IsQuantale α⦄ {x y z : α} where
+    pub left_mul_residuation-le_iff_mul-le : x ≤ left_mul_residuation y z ↔ x * y ≤ z
+    unfolding left_mul_residuation Set ◌∈ᵖ◌
+    left_mul_residuation-le_iff_mul-le =
+        (λ h.
+            le_trans (mul-le-mul' h (le_refl y))
+              (rw s_sup-mul_distrib (i_sup-le_iff.1 λ w. i_sup-le_iff.1 λ hw. hw)),
+          le-s_sup)
+
+    pub right_mul_residuation-le_iff_mul-le : x ≤ right_mul_residuation y z ↔ y * x ≤ z
+    unfolding right_mul_residuation Set ◌∈ᵖ◌
+    right_mul_residuation-le_iff_mul-le =
+        (λ h.
+            le_trans (mul-le-mul' (le_refl y) h)
+              (rw mul-s_sup_distrib (i_sup-le_iff.1 λ w. i_sup-le_iff.1 λ hw. hw)),
+          le-s_sup)
+
+pub mod AddQuantale where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃aqα : IsAddQuantale α⦄ {x : α} where
+    pub right_add_residuation-le_iff_add-le : {y z : α} → x ≤ right_add_residuation y z ↔ y + x ≤ z
+    unfolding right_add_residuation Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    right_add_residuation-le_iff_add-le {y} =
+        (λ h1. le_trans {α = α} (add-le-add {α = α} (le_refl y) h1) (
+            rw add-s_sup_distrib ((i_sup-le_iff {α = α}).1 λ w. (i_sup-le_iff {α = α}).1 λ hw. hw)),
+          le-s_sup {α = α})
+
+    pub bot-add : ⊥ₒ + x ≡ ⊥ₒ
+    bot-add =
+        rw (← s_sup-empty {α = α}, s_sup-add_distrib)
+          (ap i_sup (fun_ext λ y. i_sup-neg (Set.mem-empty_iff_false y).0)
+            ∙ i_sup-bot
+            ∙ sym s_sup-empty)
+
+pub mod Quantale where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : Semigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃quaα : IsQuantale α⦄ {x : α} where
+    pub bot-mul : ⊥ₒ * x ≡ ⊥ₒ
+    bot-mul =
+        rw (← s_sup-empty {α = α}, s_sup-mul_distrib)
+          (ap i_sup (fun_ext λ y. i_sup-neg (Set.mem-empty_iff_false y).0)
+            ∙ i_sup-bot
+            ∙ sym s_sup-empty)
+
+    pub mul-bot : x * ⊥ₒ ≡ ⊥ₒ
+    mul-bot =
+        rw (← s_sup-empty {α = α}, mul-s_sup_distrib)
+          (ap i_sup (fun_ext λ y. i_sup-neg (Set.mem-empty_iff_false y).0)
+            ∙ i_sup-bot
+            ∙ sym s_sup-empty)
+
+pub mod AddQuantale where
+  pub add-bot {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sgα : AddSemigroup α⦄ ⦃lα : CompleteLattice α⦄
+      ⦃aqα : IsAddQuantale α⦄ {x : α}
+      → x + ⊥ₒ ≡ ⊥ₒ
+  add-bot {α} =
+      rw (← s_sup-empty {α = α}, add-s_sup_distrib)
+        (ap i_sup (fun_ext λ y. i_sup-neg (Set.mem-empty_iff_false y).0)
+          ∙ i_sup-bot
+          ∙ sym s_sup-empty)
+
+-- ── rulesets
+pub ruleset simps = (AddQuantale.bot-add, Quantale.mul-bot, AddQuantale.add-bot, Quantale.bot-mul)

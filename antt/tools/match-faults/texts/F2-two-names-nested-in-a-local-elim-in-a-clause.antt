@@ -1,14 +1,16 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The same in a clause that has a pattern, with a call of the function in the case.
--- FAULTS: m1t m1 m1p
+-- A local `elim` that is not flat: two cases of one constructor.
+-- FAULTS: m2t m2
 -- WATCH: f
 -- TRUE: ok
 
-abbrev f : ℕ → W → P
-f zero x = mk zero zero
-f (suc n) x = elim x [ w (mk a b) ↦ elim (f n (w (mk a a))) [ mk c d ↦ mk a c ] ]
+data B2 : Type 0 where
+  b2 : Bool → B2
 
-ok : Id P (f n1 (w (mk zero n1))) (mk zero zero)
+abbrev f : B2 → Bool
+f x = elim x [ b2 true ↦ false | b2 false ↦ true ]
+
+ok : Id Bool (f (b2 true)) false
 ok = refl

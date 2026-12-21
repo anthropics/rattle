@@ -1,456 +1,720 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2022 Kyle Miller. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro
+-- Authors: Kyle Miller
 -- Modified by Anthropic, 2026-12-13
 --
--- # Preparations for defining operations on `Finset`.
+-- # Multiset as a type
 --
--- The operations here ignore multiplicities,
--- and prepare for defining the corresponding operations on `Finset`.
+-- This module defines, for each multiset, the type of its elements counted with multiplicity, and
+-- gives it a `Fintype` instance. It also defines `Multiset.to_enum_finset`, which is another way to
+-- enumerate the elements of a multiset. These definitions make it easier to sum over multisets
+-- using existing `Finset` theory.
+--
+-- ## Main definitions
+--
+-- * A type `Multiset.ToType m` for `m : Multiset α`. Each element `x` of it has two components. The
+--   first, `x.0`, is the underlying element of the multiset. The second, `x.1`, is a term of
+--   `Fin (Multiset.count x.0 m)`, and its function is to ensure each term appears with the correct
+--   multiplicity. Note that this type requires `DecidableEq α` due to the definition using
+--   `Multiset.count`.
+-- * `Multiset.to_enum_finset` is a `Finset` version of this.
+-- * `Multiset.coe_embedding` is the embedding `Multiset.ToType m ↪ α × ℕ`, whose first component is
+--   the canonical map to `α` and whose second component enumerates elements with multiplicity.
+-- * `Multiset.coe_equiv` is the equivalence `m ≃ Multiset.to_enum_finset m`.
+--
+-- ## Tags
+--
+-- multiset enumeration
 
-use mathlib.Algebra.Arithmetic.NatLemmas as Nat
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Batteries.Data.List.Basic use List-has_inter, List-has_union
-from mathlib.Core.Core use
-    Quotient, Subtype-decidable_eq, and_comm, has_equiv_of_setoid, lawful_beq_of_decidable_eq
-use mathlib.Core.Core.Quotient
-use mathlib.Core.Core.Setoid
-use mathlib.Core.Core.Subtype
-from mathlib.Core.Data.List.Basic use ◌~◌
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈, ∏◌, ∑◌
+from mathlib.Algebra.Group.Monoid use AddCommMonoid, CommMonoid
+from mathlib.Base.Solve use ◌&◌
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.IsEmpty.Defs.IsEmpty
+use mathlib.Core.Core.Squash
+use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Data.List.Perm use List-is_setoid
-from mathlib.Core.Prelude use DecidableEq, beq_of_decidable_eq
-from mathlib.Core.PropLemmas use forall_eq-or_impᵖ
-from mathlib.Core.SimpLemmas use and_assoc, and_congr_right, true-or
-from mathlib.Data.List.Basic use List-has_insert
-from mathlib.Data.Multiset.AddSub use Multiset-has_add
-from mathlib.Data.Multiset.Defs use
-    Multiset, Multiset-coded, Multiset-decidable_mem, Multiset-has_membership, Multiset-has_subset,
-    Multiset-partial_order
-from mathlib.Data.Multiset.UnionInter use Multiset-has_inter, Multiset-has_union
-from mathlib.Data.Multiset.ZeroCons use
-    Multiset-has_singleton, Multiset-has_zero, Multiset-order_bot, ◌::ₘ◌
-from mathlib.Instances.Parts.Order use basics, lists, orders
-from mathlib.Order.Defs.PartialOrder use le_antisymm, le_rfl, le_trans
-from mathlib.Order.Disjoint use Disjoint, Disjointᵖ
-use mathlib.Order.Disjoint.Disjoint
+use mathlib.Core.Prelude.And
+from mathlib.Data.Finset.Defs use Finset-has_subset_sign
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
+from mathlib.Instances.Parts.Order use basics, orders
+use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Order.Monotone.Defs.Monotone
 from mathlib.Prelude.Base use
-    Coded, El, List, ap, by_em, dec, dec_iff, enc, enc_iff, eqv, fun_ext, iff_by, in_all, in_eq,
-    in_not, in_refl, insert, logic, logicᵖ, obtain, of_true, or_inl, out_eq, out_not, refl, subst,
-    sym, ∃ᵖ, 𝟘, ¬ᵖ◌, ◌+◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≤ᵖ◌, ◌≤◌, ◌⊆ₗᵖ◌, ◌⊆ₗ◌, ◌⬝◌, ｛◌｝
+    Coded, El, Fin, Option, Subtype, ap, by_em, dec, enc, fun_ext⁻, in_all, in_and, in_eq, in_refl,
+    in_true, law, logic, none, obtain, out_and, out_eq, out_false, propext, refl, some, subst, sym,
+    ℕ, ↔-false, ∀ᵖ, ∃, ∃₂, ∅, ∥∥₁_congr, 𝟘, ↥◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    And-decidable, DecidableEq, Disjointᵖ, Embedding-fun_like-coe, Equiv-coded,
+    Equiv-equiv_like-coe, Finset, Finset-Subtype-fintype, Finset-coded, Finset-order_bot,
+    Finset-partial_order, Finset-set_like, Finset-set_like-coe, Finset-set_like-sort, Fintype,
+    IsEmpty, LeftInverse, Multiset, Multiset-coded, Multiset-has_empty_collection,
+    Multiset-has_membership, Multiset-has_zero, Multiset-partial_order, Nat-decidable_eq,
+    Nat-partial_order, Nat-preorder, RightInverse, Set, Set-Elem-sort, Set-has_membership,
+    SetLike-has_membership, Sigma, Squash, Squash-coded, Squash-subsingleton, and_assoc,
+    and_iff_right_iff_imp, classical_eq, dite, dite-eq_left, dite-eq_left_of_eq-true, dite-eq_right,
+    dite-eq_right_of_eq-false, exists_eq_right, infer_instance, lt_of_le_of_lt, lt_of_le_of_lt',
+    lt_of_le_of_ne, ne_of_lt, set_of, ◌::ₘ◌, ◌on◌, ◌↪◌, ◌∘◌, ◌⊆◌, ♯◌, ⟮◌，◌⟯, （◌，◌）, ｛◌｝ᶠ
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Logic use prop, tauto
+from std.Equiv use ◌≃◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
+mod Equiv where
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Defs.Equiv use equiv_of_is_empty, mk, symm
+  pub from mathlib.Logic.Equiv.Option.Equiv use option_congr, option_congr_apply
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.Fin use cast, cast_le
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use ext
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Core.Prelude.Fin use law, mk
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod-coe-sort, sum-coe-sort
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-map-val, sum-map-val
+  pub from mathlib.Data.Finset.Basic.Finset use PairwiseDisjoint-iff
+  pub from mathlib.Data.Finset.Card.Finset use card_mono
+  pub from mathlib.Data.Finset.Defs.Finset use ext, subset_iff
+  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-right
+  pub from mathlib.Data.Finset.Filter.Finset use mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use mem-map
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-inter
+  pub from mathlib.Data.Finset.Prod.Finset use singleton-product
+  pub from mathlib.Data.Finset.Range.Finset use mem-range
+  pub from mathlib.Data.Finset.Union.Finset use disji_union, mem-disji_union
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod, sum
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
+  unfoldable pub from mathlib.Data.Finset.Filter.Finset use filter
+  unfoldable pub from mathlib.Data.Finset.Image.Finset use image, map
+  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use «unfold»
+
+mod Fintype where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype use prod-equiv, sum-equiv
+  pub from mathlib.Data.Fintype.Card.Fintype use card, card-coe, card-eq-zero_iff, card_congr
+  pub from mathlib.Data.Fintype.Defs.Fintype use of_finset
+  pub from mathlib.Data.Fintype.OfMap.Fintype use of_equiv
 
 mod List where
-  pub from mathlib.Batteries.Data.List.Lemmas.List use mem-union_iff
-  pub from mathlib.Core.Data.List.Lemmas.List use
-      elem-eq-mem, insert_of_mem, insert_of_not-mem, mem-insert_iff
-  pub from mathlib.Data.List.Dedup.List use dedup-append
-  pub from mathlib.Data.List.Infix.List use sublist-insert
-  pub from mathlib.Data.List.Lattice.List use suffix-union_right, union-sublist-append
-  unfoldable pub from mathlib.Batteries.Data.List.Basic.List use Subpermᵖ, inter, union
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use Subsetᵖ, elem, filter, foldr, insert
-
-  pub mod Disjoint where
-    pub from mathlib.Data.List.Dedup.List.Disjoint use union-eq
-
-  pub mod IsSuffix where
-    pub from mathlib.Core.Data.List.Sublist.List.IsSuffix use sublist
-
-  pub mod Nodup where
-    pub from mathlib.Data.List.Nodup.List.Nodup use insert, union
-
-  pub mod Perm where
-    pub from mathlib.Batteries.Data.List.Perm.List.Perm use union
-    pub from mathlib.Core.Data.List.Perm.List.Perm use insert
-
-  pub mod Sublist where
-    pub from mathlib.Batteries.Data.List.Perm.List.Sublist use subperm
-
-  pub mod Subset where
-    pub from mathlib.Data.List.Lattice.List.Subset use inter-eq_left, union-eq_right
+  pub from mathlib.Core.Data.List.Perm.List use is_setoid
+  pub from mathlib.Core.Prelude.List use rec_on
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use count_p, count_p-go
 
 pub mod Multiset where
-  pub from mathlib.Data.Multiset.AddSub.Multiset use cons-erase
-  pub from mathlib.Data.Multiset.Dedup.Multiset use
-      dedup-cons_of_mem, dedup-cons_of_not_mem, mem-dedup
-  pub from mathlib.Data.Multiset.Defs.Multiset use
-      Nodup, attach, card, le_iff_subset, mem-attach, mem_of_le, subset_iff, subset_iffᵖ,
-      subset_of_le
-  pub from mathlib.Data.Multiset.Filter.Multiset use
-      filter-cons_of_neg, filter-cons_of_pos, le-filterᵖ, mem-filterᵖ
-  pub from mathlib.Data.Multiset.MapFold.Multiset use attach-cons, map, map-id, mem-map
-  pub from mathlib.Data.Multiset.UnionInter.Multiset use
-      coe-Disjoint, inter-le_left, inter-le_right, le-inter, le-union_left, le-union_right, union-le
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use
-      card-cons, cons-le-cons_iff, cons-subset, induction_on, le-cons_of_not_mem, not_mem-zero,
-      subset-zero, zero-subset
-  unfoldable pub from mathlib.Data.Multiset.AddSub.Multiset use add
-  unfoldable pub from mathlib.Data.Multiset.Dedup.Multiset use dedup
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Leᵖ, Memᵖ, Nodupᵖ, Subsetᵖ, of_list
-  unfoldable pub from mathlib.Data.Multiset.Filter.Multiset use filter
+  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod, sum
+  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset, to_finset
+  pub from mathlib.Data.Multiset.Count.Multiset use
+      count-cons_of_ne, count-cons_self, count-le-count-cons, count-pos, ext', le_iff_count
+  pub from mathlib.Data.Multiset.Filter.Multiset use count-map, filter_congr
+  pub from mathlib.Data.Multiset.MapFold.Multiset use card-map, map-cons, map-map, map_congr
+  pub from mathlib.Data.Multiset.Range.Multiset use card-range
+  unfoldable pub from mathlib.Data.Multiset.Count.Multiset use count, count_p
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use card, of_list, wrap
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use map
   unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Multiset.UnionInter.Multiset.Disjoint use left, leftᵖ
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use le_of_lt-add-one
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use add_left_cancel_iff
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-add-one, not-lt-zero, zero-le
 
-  pub mod Nodup where
-    pub from mathlib.Data.Multiset.Filter.Multiset.Nodup use filter
+mod Option where
+  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
 
-mod Quot where
-  pub from mathlib.Base.Lemmas.Quot use induction_on
-  pub from mathlib.Base.Quot.Quot use sound
-  pub from mathlib.Core.Prelude.Quot use lift_on
-  pub from mathlib.Data.Quot.Quot use induction_on₂
+mod Prod where
+  pub from mathlib.Base.Data.Prod use mk
+  pub from mathlib.Data.Prod.Basic.Prod use mk_inj, mk_right_Injective
 
-mod Root where
-  pub from mathlib.Order.Disjoint use Disjoint
+mod Quotient where
+  pub from mathlib.Core.Core.Quotient use rec_on_subsingleton
+  pub from mathlib.Data.Quot.Quotient use out
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
 
-  pub mod Disjoint where
-    pub from mathlib.Order.Disjoint.Disjoint use comm
+mod Set where
+  pub from mathlib.Data.Fintype.Sets.Set use mem-to_finset, to_finset
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+
+  pub mod Pairwise where
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold
+
+mod Sigma where
+  pub from mathlib.Core.Core.Sigma use coded, mk
+  pub from mathlib.Data.Sigma.Basic.Sigma use eta, exists, forall
 
 pub mod Multiset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    -- ### finset insert
+  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+  abbrev pub ToType {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (m : Multiset α) → Type ℓ
+  ToType {α} m = Sigma λ (x : α). Fin (count x m)
 
-    -- `ndinsert a s` is the lift of the list `List.insert` operation. This operation does
-    -- not respect multiplicities, unlike `a ::ₘ s`, but it is suitable as an insert operation on
-    -- `Finset`.
-    unfoldable pub ndinsert : α → (s : Multiset α) → Multiset α
-    unfolding of_list
-    ndinsert a s =
-        Quot.lift_on s (λ l. of_list (List.insert a l))
-          λ x x' p. in_eq (Quot.sound {r = Setoid.rᵖ} (List.Perm.insert a (dec {P = x ~ x'} p)).out)
+  pub mod ToType where
+    abbrev pub coded {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {m : Multiset α} → Coded (ToType m)
+    coded = Sigma.coded
 
-    pub coe-ndinsert : (a : α) (l : List α) → ndinsert a (of_list l) ≡ of_list (insert a l)
-    unfolding ndinsert of_list
-    coe-ndinsert a l = refl
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    -- Constructor for terms of the type `ToType m`.
+    abbrev pub mk_to_type :
+        ⦃dα : DecidableEq α⦄ (m : Multiset α) (x : α) (i : Fin (count x m)) → ToType m
+    mk_to_type m x i = record { fst = x; snd = i }
 
-    pub ndinsert-zero : (a : α) → ndinsert a 𝟘 ≡ ｛ a ｝
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.elem List.insert ndinsert cons
-    ndinsert-zero a = refl
+    mod _ ⦃dα : DecidableEq α⦄ {m : Multiset α} where
+      pub coe-mk : {x : α} {i : Fin (count x m)} → (mk_to_type m x i).fst ≡ x
+      coe-mk = refl
 
-    pub ndinsert_of_mem : {a : α} {s : Multiset α} → a ∈ s → ndinsert a s ≡ s
-    unfolding Multiset ndinsert Memᵖ of_list Quotient ◌∈ᵖ◌
-    ndinsert_of_mem {a} {s} h = out_eq (
-        Quot.induction_on {motive = λ q. a ∈ᵖ q →ᵖ ndinsert a q ≡ᵖ q} s (λ l. in_all λ m. in_eq (
-          ap of_list (
-            List.insert_of_mem ⦃beα = beq_of_decidable_eq ⦃dα = dα⦄⦄
-              ⦃lbeα = lawful_beq_of_decidable_eq ⦃dα = dα⦄⦄ m)))
-        ⬝ h)
+      pub coe-mem : {x : ToType m} → x.fst ∈ m
+      coe-mem {x} = count-pos.0 (lt_of_le_of_lt (Nat.zero-le _) (Fin.is_lt x.snd))
 
-    pub ndinsert_of_not_mem : {a : α} {s : Multiset α} → a ∉ s → ndinsert a s ≡ a ::ₘ s
-    unfolding Multiset ndinsert Memᵖ cons of_list Quotient ◌∈ᵖ◌
-    ndinsert_of_not_mem {a} {s} h = out_eq (
-        Quot.induction_on {motive = λ q. ¬ᵖ (a ∈ᵖ q) →ᵖ ndinsert a q ≡ᵖ a ::ₘ q} s (λ l. in_all λ m.
-          in_eq (
-            ap of_list (
-              List.insert_of_not-mem ⦃beα = beq_of_decidable_eq ⦃dα = dα⦄⦄
-                ⦃lbeα = lawful_beq_of_decidable_eq ⦃dα = dα⦄⦄ (out_not m))))
-        ⬝ in_not h)
+      pub forall_coe {κ} : (p : ToType m → Type κ)
+          → ((x : ToType m) → p x) ↔ ((x : α) (i : Fin (count x m)) → p (Sigma.mk x i))
+      forall_coe p = simp Sigma.forall Iff.rfl
 
-    pub mem-ndinsert : {a b : α} {s : Multiset α} → a ∈ ndinsert b s ↔ a ≡ b ∨₁ a ∈ s
-    unfolding Multiset ndinsert Memᵖ Quotient ◌∈ᵖ◌
-    mem-ndinsert {a} {b} {s} = dec_iff (
-        Quot.induction_on {motive = λ q. a ∈ᵖ ndinsert b q ↔ᵖ (a ≡ᵖ b ∨ᵖ a ∈ᵖ q)} s λ l.
-          let e : a ∈ List.insert ⦃beα = beq_of_decidable_eq ⦃dα = dα⦄⦄ b l ↔ (a ≡ b ∨₁ a ∈ l) =
-            List.mem-insert_iff ⦃beα = beq_of_decidable_eq ⦃dα = dα⦄⦄
-              ⦃lbeα = lawful_beq_of_decidable_eq ⦃dα = dα⦄⦄ in
-          enc_iff e)
+      pub exists_coe {κ} : (p : ToType m → Type κ)
+          → ∃ (λ (x : ToType m). p x) ↔ ∃₂ λ (x : α) (i : Fin (count x m)). p (Sigma.mk x i)
+      exists_coe p = simp Sigma.exists Iff.rfl
 
-    pub le-ndinsert_self : (a : α) (s : Multiset α) → s ≤ ndinsert a s
-    unfolding List.Subpermᵖ ndinsert Leᵖ ∃ᵖ ◌≤ᵖ◌
-    le-ndinsert_self a s =
-        Quot.induction_on {motive = λ q. q ≤ᵖ ndinsert a q} s
-          λ l. List.Sublist.subperm (List.sublist-insert a l)
+      pub fintype_elem_prod_nat-disjoint : (x y : α)
+          → x ≢ y
+          → El (
+              (Disjointᵖ on λ x.
+              Finset.map
+                (Embedding.mk (（◌，◌） x) (Prod.mk_right_Injective x))
+                (Finset.range (count x m)))
+                x y)
+      unfolding DFunLike.coe
+      fintype_elem_prod_nat-disjoint x y hxy = Finset.Disjoint-right.1 λ a ha hb.
+          obtain (Finset.mem-map.0 ha)
+            λ i hi. obtain (Finset.mem-map.0 hb) λ j hj. hxy (ap (λ p. p.0) (hj.1 ∙ sym hi.1))
 
-    mem-ndinsertᵖ : {a b : α} {s : Multiset α} → a ∈ᵖ ndinsert b s ≡ a ≡ᵖ b ∨ᵖ a ∈ᵖ s
-    mem-ndinsertᵖ {a} {b} {s} = eqv (mem-ndinsert {a = a} {b = b} {s = s})
+      pub fintype_elem_prod_nat-mem-disj_union_iff : (x : α × ℕ)
+          → x ∈ Finset.disji_union
+                (to_finset m)
+                (λ x.
+                  Finset.map
+                    (Embedding.mk (（◌，◌） x) (Prod.mk_right_Injective x))
+                    (Finset.range (count x m)))
+                (unfold PairwiseDisjointᵖ in
+                  Set.Pairwise.fold λ x _ y _. fintype_elem_prod_nat-disjoint x y)
+            ↔ x ∈ set_of λ (p : α × ℕ). p.1 <ᵖ count p.0 m
+      unfolding DFunLike.coe Set ◌∈ᵖ◌
+      fintype_elem_prod_nat-mem-disj_union_iff = λ (_, _). simp Finset.mem-disji_union (
+          simp (mem-to_finset, ∥∥₁_congr)
+            (simp (Finset.mem-map, ∥∥₁_congr)
+              (simp (Finset.mem-range, ∥∥₁_congr)
+                (simp (Prod.mk_inj, ∥∥₁_congr)
+                  (simp (← and_assoc, exists_eq_right, and_iff_right_iff_imp, ∥∥₁_congr)
+                    λ h. count-pos.0 (omega only (nat_arith, h)))))))
 
-    pub mem-ndinsert_self : (a : α) (s : Multiset α) → a ∈ ndinsert a s
-    mem-ndinsert_self a s = of_true (simp (mem-ndinsertᵖ, true-or, logicᵖ))
+    instance abbrev pub fintype_elem_prod_nat : {dα : DecidableEq α} {m : Multiset α}
+        → Fintype (↥ (set_of λ (p : α × ℕ). p.1 <ᵖ count ⦃dα = dα⦄ p.0 m))
+    fintype_elem_prod_nat {dα} {m} =
+        let instance idα = dα in
+        Fintype.of_finset
+          (Finset.disji_union (to_finset m)
+            (λ x.
+              Finset.map (record { to_fun = （◌，◌） x; inj'' = Prod.mk_right_Injective x })
+                (Finset.range (count x m)))
+            ((Finset.PairwiseDisjoint-iff ⦃dα = classical_eq {α = α × ℕ}⦄).1 λ x _ y _ hne.
+              obtain (Finset.Nonempty.unfold hne) λ a ha.
+                let h = (Finset.mem-inter ⦃dα = _⦄).0 ha in
+                obtain (Finset.mem-map.0 h.0) λ i (_, e). obtain (Finset.mem-map.0 h.1) λ j (_, e').
+                  ap (λ p. p.0)
+                    (sym (fun_ext⁻ (Embedding.coe_fn-mk _ _) i)
+                      ∙ e
+                      ∙ sym e'
+                      ∙ fun_ext⁻ (Embedding.coe_fn-mk _ _) j)))
+          fintype_elem_prod_nat-mem-disj_union_iff
 
-    pub mem-ndinsert_of_mem : {a b : α} {s : Multiset α} (h : a ∈ s) → a ∈ ndinsert b s
-    mem-ndinsert_of_mem h = grind mem-ndinsert
+    mod _ ⦃dα : DecidableEq α⦄ where
+      -- Construct a finset whose elements enumerate the elements of the multiset `m`. The `ℕ`
+      -- component is used to differentiate between equal elements: if `x` appears `n` times then
+      -- `(x, 0)`, ..., and `(x, n - 1)` appear in the `Finset`.
+      unfoldable pub to_enum_finset : (m : Multiset α) → Finset (α × ℕ)
+      to_enum_finset m = Set.to_finset (set_of λ p. p.1 <ᵖ count p.0 m)
 
-    pub length-ndinsert_of_mem : {a : α} {s : Multiset α} (h : a ∈ s) → card (ndinsert a s) ≡ card s
-    length-ndinsert_of_mem h = simp ndinsert_of_mem
+      pub mem-to_enum_finset :
+          (m : Multiset α) (p : α × ℕ) → p ∈ to_enum_finset m ↔ p.1 < count p.0 m
+      unfolding to_enum_finset Set.Unwrapᵖ ◌∈ᵖ◌
+      mem-to_enum_finset m p = Set.mem-to_finset
 
-    pub length-ndinsert_of_not_mem :
-        {a : α} {s : Multiset α} (h : a ∉ s) → card (ndinsert a s) ≡ card s + 1
-    length-ndinsert_of_not_mem h = simp (Nat.add_left_cancel_iff, ndinsert_of_not_mem, card-cons)
+      pub mem_of_mem-to_enum_finset :
+          {m : Multiset α} {p : α × ℕ} (h : p ∈ to_enum_finset m) → p.0 ∈ m
+      mem_of_mem-to_enum_finset {m} {p} h =
+          count-pos.0 (lt_of_le_of_lt (Nat.zero-le _) ((mem-to_enum_finset m p).0 h))
 
-    pub dedup-cons : {a : α} {s : Multiset α} → dedup (a ::ₘ s) ≡ ndinsert a (dedup s)
-    dedup-cons {a} {s} =
-        by_em (a ∈ s) (λ h. rw (dedup-cons_of_mem h, ndinsert_of_mem (mem-dedup.1 h)))
-          λ n. rw (dedup-cons_of_not_mem n, ndinsert_of_not_mem λ m. n (mem-dedup.0 m))
+      pub to_enum_finset-filter-eq : (m : Multiset α) (a : α)
+          → Finset.filter (λ x. x.0 ≡ᵖ a) (to_enum_finset m) ≡ ｛ a ｝ᶠ ×ˢᶠ Finset.range (count a m)
+      to_enum_finset-filter-eq m a = Finset.ext λ x.
+          simp (Finset.mem-filter, mem-to_enum_finset, Finset.singleton-product, Finset.mem-map,
+              Embedding.sect_r_apply)
+            (λ hh.
+                let e : x.0 ≡ a = out_eq hh.1 in
+                ∣ (x.1, (Finset.mem-range.1 (subst (λ z. x.1 < count z m) e hh.0),
+                  ap (λ z. Prod.mk z x.1) (sym e))) ∣₁,
+              λ h. obtain h λ y hy.
+                subst (λ z. z.1 < count z.0 m × El (z.0 ≡ᵖ a)) hy.1
+                  (Finset.mem-range.0 hy.0, in_refl))
 
-    pub ndinsert-le : {a : α} {s t : Multiset α} → ndinsert a s ≤ t ↔ s ≤ t × a ∈ t
-    ndinsert-le {a} {s} =
-        (λ h. (le_trans (le-ndinsert_self a s) h, mem_of_le h (mem-ndinsert_self a s)),
-          λ (l, m).
-            by_em (a ∈ s) (λ h. rw (ndinsert_of_mem h) l)
-              λ h. rw (ndinsert_of_not_mem h) (
-                subst (λ x. a ::ₘ s ≤ x) (cons-erase m)
-                  ((cons-le-cons_iff a).1
-                    ((le-cons_of_not_mem h).0 (subst (λ x. s ≤ x) (sym (cons-erase m)) l)))))
+      pub map-to_enum_finset-fst : (m : Multiset α) → map (λ a. a.0) (to_enum_finset m).val ≡ m
+      unfolding Finset.filter Finset.map Finset.range
+      map-to_enum_finset-fst m = ext' λ a.
+          count-map (λ x. x.0) _ a
+          ∙ ap card (
+              filter_congr (λ x _. (λ h. in_eq (sym (out_eq h)), λ h. in_eq (sym (out_eq h))))
+              ∙ ap (λ s. s.val) (to_enum_finset-filter-eq m a ∙ Finset.singleton-product))
+          ∙ card-map _ _
+          ∙ card-range _
 
-  pub attach-ndinsert {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (a : α) (s : Multiset α)
-      → attach (ndinsert a s)
-        ≡ ndinsert (a, mem-ndinsert_self a s) (map (λ p. (p.0, mem-ndinsert_of_mem p.1)) (attach s))
-  attach-ndinsert {α} a s =
-      let M = λ (t : Multiset α).
-        (e : ndinsert a s ≡ t)
-        → attach t
-          ≡ ndinsert (a, rw (← e) (mem-ndinsert_self a s))
-              (map (λ p. (p.0, rw (← e) (mem-ndinsert_of_mem (dec p.1)))) (attach s)) in
-      let this =
-        by_em (a ∈ s)
-          (λ h. subst M (sym (ndinsert_of_mem h)) λ ht. sym (
-            ap (ndinsert _) (ap (λ g. map g (attach s)) (fun_ext λ p. Subtype.ext refl) ∙ map-id _)
-            ∙ ndinsert_of_mem (mem-attach s _)))
-          λ h. subst M (sym (ndinsert_of_not_mem h)) λ ht.
-            attach-cons a s
-            ∙ sym (
-                ndinsert_of_not_mem
-                  λ m. obtain (mem-map.0 m) λ p hp. h (rw (← ap (λ q. q.0) hp.1) (dec p.1))) in
-      this refl
+      pub sum-map-eq-sum-to_enum_finset {κ} :
+          {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (m : Multiset α) (f : α → M)
+          → sum (map f m) ≡ ∑∈ (to_enum_finset m) λ i. f i.0
+      sum-map-eq-sum-to_enum_finset m f =
+          rw (← Finset.sum-map-val)
+            (ap sum (sym (ap (map f) (map-to_enum_finset-fst m)) ∙ map-map f (λ a. a.0) _))
 
-  pub mod Nodup where
-    pub ndinsert {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s : Multiset α} (a : α)
-        → Nodup s
-        → Nodup (Multiset.ndinsert a s)
-    unfolding Multiset Multiset.ndinsert Nodupᵖ Quotient
-    ndinsert {s} a h =
-        Quot.induction_on {motive = λ q. Nodupᵖ q →ᵖ Nodupᵖ (Multiset.ndinsert a q)} s
-          (λ l. in_all λ k. enc (List.Nodup.insert {l = l} {a = a} (dec k)))
-        ⬝ h
+      pub prod-map-eq-prod-to_enum_finset {κ} :
+          {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (m : Multiset α) (f : α → M)
+          → prod (map f m) ≡ ∏∈ (to_enum_finset m) λ i. f i.0
+      prod-map-eq-prod-to_enum_finset m f =
+          rw (← Finset.prod-map-val)
+            (ap prod (sym (ap (map f) (map-to_enum_finset-fst m)) ∙ map-map f (λ a. a.0) _))
 
-  pub mod Disjoint where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-      pub ndinsert_left :
-          {a : α} {s t : Multiset α} → Root.Disjoint (ndinsert a s) t ↔ a ∉ t × Root.Disjoint s t
-      ndinsert_left = iff_by (simp (forall_eq-or_impᵖ, leftᵖ, mem-ndinsertᵖ))
+      pub image-to_enum_finset-fst :
+          (m : Multiset α) → Finset.image (λ a. a.0) (to_enum_finset m) ≡ to_finset m
+      unfolding Finset.image
+      image-to_enum_finset-fst m = ap to_finset (map-to_enum_finset-fst m)
 
-      pub ndinsert_right :
-          {a : α} {s t : Multiset α} → Root.Disjoint s (ndinsert a t) ↔ a ∉ s × Root.Disjoint s t
-      ndinsert_right =
-          Iff.trans Root.Disjoint.comm
-            (Iff.trans ndinsert_left (and_congr_right λ _. Root.Disjoint.comm))
+      pub map-fst-le_of_subset-to_enum_finset :
+          {m : Multiset α} {s : Finset (α × ℕ)} (hsm : s ⊆ to_enum_finset m)
+          → map (λ a. a.0) s.val ≤ m
+      unfolding Finset.card Finset.filter
+      map-fst-le_of_subset-to_enum_finset {m} {s} hsm = le_iff_count.1 λ a.
+          rw (count-map (λ x. x.0) s.val a, sym (ap (count a) (map-to_enum_finset-fst m)),
+              count-map (λ x. x.0) (to_enum_finset m).val a)
+            (Monotone.unfold Finset.card_mono (Finset.filter (λ x. a ≡ᵖ x.0) s)
+              (Finset.filter (λ x. a ≡ᵖ x.0) (to_enum_finset m))
+              (Finset.subset_iff.1 λ x hx.
+                let (hs, hp) = Finset.mem-filter.0 hx in
+                Finset.mem-filter.1 (Finset.subset_iff.0 hsm x hs, hp)))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    -- ### finset union
+      pub to_enum_finset_mono :
+          {m₁ m₂ : Multiset α} (h : m₁ ≤ m₂) → to_enum_finset m₁ ⊆ to_enum_finset m₂
+      unfolding ◌≤ᵖ◌
+      to_enum_finset_mono {m₁} {m₂} h =
+          enc {P = (p : α × ℕ) → p ∈ to_enum_finset m₁ → p ∈ to_enum_finset m₂} λ p hp.
+            (mem-to_enum_finset m₂ p).1
+              (lt_of_le_of_lt' (le_iff_count.0 h p.0) ((mem-to_enum_finset m₁ p).0 hp))
 
-    -- `ndunion s t` is the lift of the list `union` operation. This operation does not
-    -- respect multiplicities, unlike `s ∪ t`, but it is suitable as a union operation on `Finset`.
-    -- (`s ∪ t` would also work as a union operation on finset.)
-    unfoldable pub ndunion : (s t : Multiset α) → Multiset α
-    unfolding of_list
-    ndunion s t =
-        Quotient.lift_on₂ s t (λ (l₁ l₂ : List α). of_list (List.union l₁ l₂))
-          λ x x' x'' x₃ p₁ p₂. in_eq (
-            Quot.sound {r = Setoid.rᵖ} {a = List.union x x'} {b = List.union x'' x₃}
-              (List.Perm.union (dec {P = x ~ x''} p₁.out) (dec {P = x' ~ x₃} p₂.out)).out)
+      pub to_enum_finset-subset_iff :
+          {m₁ m₂ : Multiset α} → to_enum_finset m₁ ⊆ to_enum_finset m₂ ↔ m₁ ≤ m₂
+      to_enum_finset-subset_iff =
+          (λ h. rw map-to_enum_finset-fst at (map-fst-le_of_subset-to_enum_finset h),
+            to_enum_finset_mono)
 
-    pub coe-ndunion : (l₁ l₂ : List α) → ndunion (of_list l₁) (of_list l₂) ≡ of_list (l₁ ∪ l₂)
-    unfolding ndunion of_list
-    coe-ndunion l₁ l₂ = refl
+      -- The embedding from a multiset into `α × ℕ` where the second coordinate enumerates repeats.
+      unfoldable pub coe_embedding : (m : Multiset α) → ToType m ↪ (α × ℕ)
+      coe_embedding m = record {
+        to_fun = λ x. (x.fst, x.snd.val);
+        inj'' = Injective.fold λ h h' a.
+            let e0 : h'.fst ≡ h.fst = λ i. (sym a i).0 in
+            let e1 : h'.snd.val ≡ h.snd.val = λ i. (sym a i).1 in
+            let x : (hj : h'.snd.val < count h'.fst m)
+                → Sigma.mk {β = λ x. Fin (count x m)} h.fst (Fin.mk h.snd.val (Fin.law h.snd))
+                  ≡ Sigma.mk h'.fst (Fin.mk h'.snd.val hj) =
+              rw e0
+                let y : (hj : h'.snd.val < count h.fst m)
+                      → Sigma.mk h.fst (Fin.mk h.snd.val (Fin.law h.snd))
+                        ≡ Sigma.mk h.fst (Fin.mk h'.snd.val hj) =
+                    rw e1 λ _. refl in
+                  y in
+            x (Fin.law h'.snd);
+      }
 
-    pub zero-ndunion : (s : Multiset α) → ndunion 𝟘 s ≡ s
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.foldr List.union ndunion Quotient
-    zero-ndunion s = out_eq (Quot.induction_on {motive = λ q. ndunion 𝟘 q ≡ᵖ q} s λ l. in_refl)
+      pub coe_embedding_apply :
+          (m : Multiset α) (x : ToType m) → ⟦ coe_embedding m ⟧ x ≡ (x.fst, x.snd.val)
+      unfolding DFunLike.coe coe_embedding
+      coe_embedding_apply m x = refl
 
-    pub cons-ndunion : (s t : Multiset α) (a : α) → ndunion (a ::ₘ s) t ≡ ndinsert a (ndunion s t)
-    unfolding List.elem List.foldr List.insert List.union ndinsert ndunion cons
-    cons-ndunion s t a = out_eq (
-        Quot.induction_on₂ {δ = λ p q. El (ndunion (a ::ₘ p) q ≡ᵖ ndinsert a (ndunion p q))} s t
-          λ l₁ l₂. in_refl)
+      -- Another way to turn a multiset `m` into a type is to go through `to_enum_finset m`
+      -- and take the type `↥ (to_enum_finset m)` of its elements.
+      unfoldable pub coe_equiv : (m : Multiset α) → ToType m ≃ ↥ (to_enum_finset m)
+      unfolding DFunLike.coe coe_embedding
+      coe_equiv m =
+          Equiv.mk (λ x. (⟦ coe_embedding m ⟧ x, (mem-to_enum_finset _ _).1 (Fin.is_lt x.snd)))
+            (λ x. Sigma.mk x.0.0 (Fin.mk x.0.1 ((mem-to_enum_finset _ _).0 x.1)))
+            (in_all λ _. in_refl) (in_all λ _. in_refl)
 
-    pub mem-ndunion : {s t : Multiset α} {a : α} → a ∈ ndunion s t ↔ a ∈ s ∨₁ a ∈ t
-    unfolding ndunion Memᵖ ◌∈ᵖ◌
-    mem-ndunion {s} {t} {a} =
-        Quot.induction_on₂ {δ = λ x x'. a ∈ ndunion x x' ↔ a ∈ x ∨₁ a ∈ x'} s t
-          λ x x'. List.mem-union_iff ⦃beα = _⦄ ⦃lbeα = lawful_beq_of_decidable_eq ⦃dα = dα⦄⦄
+      pub coe_equiv_symm_apply_fst :
+          (m : Multiset α) (x : ↥ (to_enum_finset m)) → (⟦ Equiv.symm (coe_equiv m) ⟧ x).fst ≡ x.0.0
+      unfolding DFunLike.coe coe_equiv
+      coe_equiv_symm_apply_fst m x = refl
 
-    pub le-ndunion_right : (s t : Multiset α) → t ≤ ndunion s t
-    unfolding ndunion Leᵖ ◌≤ᵖ◌
-    le-ndunion_right s t =
-        Quot.induction_on₂ {δ = λ p q. El (q ≤ᵖ ndunion p q)} s t
-          λ l₁ l₂. List.Sublist.subperm (List.IsSuffix.sublist (List.suffix-union_right l₁ l₂))
+    unfoldable abbrev pub coe_equiv_symm_apply_snd-val-cast :
+        {a : DecidableEq α} {b : Multiset α} {c : ↥ (to_enum_finset ⦃dα = a⦄ b)}
+        (x : let instance ia = a in Fin (count (⟦ Equiv.symm (coe_equiv b) ⟧ c).fst b))
+        → Fin (count ⦃dα = a⦄ c.0.0 b)
+    unfolding DFunLike.coe coe_equiv
+    coe_equiv_symm_apply_snd-val-cast x = x
 
-    pub subset-ndunion_right : (s t : Multiset α) → t ⊆ₗ ndunion s t
-    subset-ndunion_right s t = search (le-ndunion_right, subset_of_le)
+    mod _ ⦃dα : DecidableEq α⦄ (m : Multiset α) where
+      pub coe_equiv_symm_apply_snd-val : (x : ↥ (to_enum_finset m))
+          → (coe_equiv_symm_apply_snd-val-cast (⟦ Equiv.symm (coe_equiv m) ⟧ x).snd).val ≡ x.0.1
+      unfolding DFunLike.coe coe_equiv
+      coe_equiv_symm_apply_snd-val x = refl
 
-    pub ndunion-le-add : (s t : Multiset α) → ndunion s t ≤ s + t
-    unfolding ndunion Leᵖ add ◌≤ᵖ◌
-    ndunion-le-add s t =
-        Quot.induction_on₂ {δ = λ a b. El (ndunion a b ≤ᵖ a + b)} s t
-          λ a b. List.Sublist.subperm (List.union-sublist-append a b)
+      pub coe_equiv_apply_coe : (x : ToType m) → (⟦ coe_equiv m ⟧ x).0 ≡ ⟦ coe_embedding m ⟧ x
+      unfolding DFunLike.coe coe_embedding coe_equiv
+      coe_equiv_apply_coe x = refl
 
-    pub ndunion-le : {s t u : Multiset α} → ndunion s t ≤ u ↔ s ⊆ₗ u × t ≤ u
-    ndunion-le {s} {t} {u} =
-        induction_on {p = λ x. ndunion x t ≤ u ↔ x ⊆ₗ u × t ≤ u} s
-          (simp (zero-ndunion, zero-subset, logic) tt)
-          λ x x' h.
-            simp (cons-ndunion, ndinsert-le, h, and_assoc, cons-subset, and_comm {a = x ∈ u},
-                and_comm {a = x' ⊆ₗ u × x ∈ u})
-              Iff.rfl
+      pub to_embedding-coe_equiv_trans :
+          Embedding.trans
+            (Equiv.to_embedding (coe_equiv m))
+            (Embedding.subtype (◌∈ᵖ to_enum_finset m))
+          ≡ coe_embedding m
+      unfolding DFunLike.coe Embedding.subtype Embedding.trans coe_equiv
+      to_embedding-coe_equiv_trans = refl
 
-    pub subset-ndunion_left : (s t : Multiset α) → s ⊆ₗ ndunion s t
-    unfolding Subsetᵖ ◌⊆ₗᵖ◌
-    subset-ndunion_left s t = enc helper
+    instance abbrev pub fintype_coe :
+        {dα : DecidableEq α} {m : Multiset α} → Fintype (ToType ⦃dα = dα⦄ m)
+    fintype_coe {dα} {m} =
+        let instance idα = dα in Fintype.of_equiv (↥ (to_enum_finset m)) (Equiv.symm (coe_equiv m))
+
+    mod _ ⦃dα : DecidableEq α⦄ where
+      pub map-univ-coe_embedding :
+          (m : Multiset α) → Finset.map (coe_embedding m) Finset.univ ≡ to_enum_finset m
+      map-univ-coe_embedding m = Finset.ext λ p. Iff.trans Finset.mem-map (
+          Iff.trans (λ h. obtain h λ a hh. rw (← hh.1, coe_embedding_apply) (Fin.law a.snd),
+              λ h. ∣ (Sigma.mk p.0 (Fin.mk p.1 h), (Finset.mem-univ _, coe_embedding_apply m _)) ∣₁)
+            (Iff.symm (mem-to_enum_finset m p)))
+
+      pub map-univ-coe : (m : Multiset α) → map (λ x. x.fst) (Finset.univ {α = ToType m}).val ≡ m
+      unfolding Finset.map
+      map-univ-coe m =
+          let h = rw (← map-univ-coe_embedding m) at (map-to_enum_finset-fst m) in
+          map_congr refl (λ x _. sym (ap (λ p. p.0) (coe_embedding_apply m x)))
+          ∙ sym (map-map (λ p. p.0) ⟦ coe_embedding m ⟧ Finset.univ.val)
+          ∙ h
+
+      pub map-univ-comp-coe {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (m : Multiset α) (f : α → β)
+          → map (f ∘ λ x. x.fst) (Finset.univ {α = ToType m}).val ≡ map f m
+      map-univ-comp-coe m f =
+          rw (← map-map f (λ x. x.fst) (Finset.univ {α = ToType m}).val, map-univ-coe m)
+
+      pub map-univ {κ} : {β : Type κ} ⦃cβ : Coded β⦄ (m : Multiset α) (f : α → β)
+          → map (λ x. f x.fst) (Finset.univ {α = ToType m}).val ≡ map f m
+      map-univ m f = map-univ-comp-coe m f
+
+      pub card-to_enum_finset : (m : Multiset α) → ♯ (to_enum_finset m) ≡ card m
+      unfolding Finset.card
+      card-to_enum_finset m =
+          sym (card-map (λ a. a.0) (to_enum_finset m).val) ∙ ap card (map-to_enum_finset-fst m)
+
+      pub card-coe : (m : Multiset α) → Fintype.card (ToType m) ≡ card m
+      card-coe m =
+          Fintype.card_congr (coe_equiv m)
+          ∙ Fintype.card-coe (to_enum_finset m)
+          ∙ card-to_enum_finset m
+
+      pub sum-eq-sum-coe :
+          ⦃mα : AddCommMonoid α⦄ (m : Multiset α) → sum m ≡ ∑ λ (x : ToType m). x.fst
+      unfolding Finset.sum
+      sum-eq-sum-coe m = sym (ap sum (map-univ-coe m))
+
+      pub prod-eq-prod-coe :
+          ⦃mα : CommMonoid α⦄ (m : Multiset α) → prod m ≡ ∏ λ (x : ToType m). x.fst
+      unfolding Finset.prod
+      prod-eq-prod-coe m = sym (ap prod (map-univ-coe m))
+
+      pub prod-eq-prod-to_enum_finset :
+          ⦃mα : CommMonoid α⦄ (m : Multiset α) → prod m ≡ ∏∈ (to_enum_finset m) λ x. x.0
+      unfolding Finset.prod
+      prod-eq-prod-to_enum_finset m = sym (ap prod (map-to_enum_finset-fst m))
+
+      pub sum-eq-sum-to_enum_finset :
+          ⦃mα : AddCommMonoid α⦄ (m : Multiset α) → sum m ≡ ∑∈ (to_enum_finset m) λ x. x.0
+      unfolding Finset.sum
+      sum-eq-sum-to_enum_finset m = sym (ap sum (map-to_enum_finset-fst m))
+
+      pub sum-to_enum_finset {κ} :
+          {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : AddCommMonoid β⦄ (m : Multiset α) (f : α → ℕ → β)
+          → ∑∈ (to_enum_finset m) (λ x. f x.0 x.1) ≡ ∑ λ (x : ToType m). f x.fst x.snd.val
+      unfolding DFunLike.coe coe_embedding coe_equiv
+      sum-to_enum_finset m f =
+          rw
+            (Fintype.sum-equiv (coe_equiv m) (λ x. f x.fst x.snd.val) (λ x. f x.0.0 x.0.1)
+              λ _. refl)
+            (sym (Finset.sum-coe-sort (to_enum_finset m) λ x. f x.0 x.1))
+
+      pub prod-to_enum_finset {κ} :
+          {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : CommMonoid β⦄ (m : Multiset α) (f : α → ℕ → β)
+          → ∏∈ (to_enum_finset m) (λ x. f x.0 x.1) ≡ ∏ λ (x : ToType m). f x.fst x.snd.val
+      unfolding DFunLike.coe coe_embedding coe_equiv
+      prod-to_enum_finset m f =
+          rw
+            (Fintype.prod-equiv (coe_equiv m) (λ x. f x.fst x.snd.val) (λ x. f x.0.0 x.0.1)
+              λ _. refl)
+            (sym (Finset.prod-coe-sort (to_enum_finset m) λ x. f x.0 x.1))
+
+      -- If `s ≡ t` then there's an equivalence between the appropriate types.
+      unfoldable pub cast : {s t : Multiset α} (h : s ≐ t) → ToType s ≃ ToType t
+      cast h =
+          Equiv.mk (λ x. Sigma.mk x.fst (Fin.cast (in_eq (simp (out_eq h))) x.snd))
+            (λ x. Sigma.mk x.fst (Fin.cast (in_eq (rw (out_eq h))) x.snd)) (in_all λ _. in_refl)
+            (in_all λ _. in_refl)
+
+      pub cast_symm_apply_fst :
+          {s t : Multiset α} (h : s ≐ t) (x : ToType t) → (⟦ Equiv.symm (cast h) ⟧ x).fst ≡ x.fst
+      unfolding DFunLike.coe cast
+      cast_symm_apply_fst h x = refl
+
+    unfoldable abbrev pub cast_symm_apply_snd-cast :
+        {a : DecidableEq α} {b c : Multiset α} {h : b ≐ c} {d : ToType ⦃dα = a⦄ c}
+        (x : let instance ia = a in Fin (count (⟦ Equiv.symm (cast h) ⟧ d).fst b))
+        → Fin (count ⦃dα = a⦄ d.fst b)
+    unfolding DFunLike.coe cast
+    cast_symm_apply_snd-cast x = x
+
+    pub cast_symm_apply_snd : ⦃dα : DecidableEq α⦄ {s t : Multiset α} (h : s ≐ t) (x : ToType t)
+        → cast_symm_apply_snd-cast (⟦ Equiv.symm (cast h) ⟧ x).snd
+          ≡ Fin.cast (unfold law in in_eq (rw (out_eq h))) x.snd
+    unfolding DFunLike.coe cast
+    cast_symm_apply_snd h x = refl
+
+    pub cast_apply_fst : ⦃dα : DecidableEq α⦄ {s t : Multiset α} (h : s ≐ t) (x : ToType s)
+        → (⟦ cast h ⟧ x).fst ≡ x.fst
+    unfolding DFunLike.coe cast
+    cast_apply_fst h x = refl
+
+    unfoldable abbrev pub cast_apply_snd-cast :
+        {a : DecidableEq α} {b c : Multiset α} {h : b ≐ c} {d : ToType ⦃dα = a⦄ b}
+        (x : let instance ia = a in Fin (count (⟦ cast h ⟧ d).fst c))
+        → Fin (count ⦃dα = a⦄ d.fst c)
+    unfolding DFunLike.coe cast
+    cast_apply_snd-cast x = x
+
+    pub cast_apply_snd : ⦃dα : DecidableEq α⦄ {s t : Multiset α} (h : s ≐ t) (x : ToType s)
+        → cast_apply_snd-cast (⟦ cast h ⟧ x).snd
+          ≡ Fin.cast (unfold law in in_eq (simp (out_eq h))) x.snd
+    unfolding DFunLike.coe cast
+    cast_apply_snd h x = refl
+
+  pub mod ToType where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {dα : DecidableEq α} where
+      instance pub is_empty : IsEmpty (ToType ⦃dα = dα⦄ 𝟘)
+      unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero card of_list
+      is_empty = Fintype.card-eq-zero_iff.0 (card-coe ⦃dα = _⦄ 𝟘)
+
+      instance pub is_empty_empty_collection : IsEmpty (ToType ⦃dα = dα⦄ ∅)
+      is_empty_empty_collection = is_empty
+
+  from ToType use
+      is_empty as ToType-is_empty, is_empty_empty_collection as ToType-is_empty_empty_collection
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {m : Multiset α} {v : α} where
+    pub cons_equiv-is_lt : (x : ToType (v ::ₘ m)) (h : ¬ (x.fst ≡ v × x.snd.val ≡ count v m))
+        → x.snd.val < count x.fst m
+    cons_equiv-is_lt x h =
+        by_em (x.fst ≡ v)
+          (λ hv. simp hv (
+            lt_of_le_of_ne
+              (Nat.le_of_lt-add-one (
+                rw
+                  (let a : count v m + 1 ≡ count x.fst (v ::ₘ m) =
+                      simp (hv, count-cons_self, Nat.add_left_cancel_iff) in
+                    a)
+                  (Fin.is_lt x.snd)))
+              (dec (tauto (enc h & in_eq hv) (reify prop) tt))))
+          λ hv. rw (← count-cons_of_ne hv m) (Fin.is_lt x.snd)
+
+    pub cons_equiv-left_inv :
+        LeftInverse
+          (λ (x : Option (ToType m)).
+            Option.elim x
+              (Sigma.mk v (Fin.mk (count v m) unfold law in rw count-cons_self (Nat.lt-add-one _)))
+              λ x. Sigma.mk x.fst (Fin.cast_le (count-le-count-cons x.fst v m) x.snd))
+          λ (x : ToType (v ::ₘ m)).
+            dite
+              (x.fst ≡ᵖ v ∧ᵖ x.snd.val ≡ᵖ count v m)
+              (λ _. none)
+              λ h. some (Sigma.mk x.fst (Fin.mk x.snd.val (cons_equiv-is_lt x (dec h))))
+    unfolding Option.elim
+    cons_equiv-left_inv = dec (
+        in_all λ x. in_eq (
+          by_em (El (x.fst ≡ᵖ v ∧ᵖ x.snd.val ≡ᵖ count v m))
+            (λ h. rw (dite-eq_left h) (go x.fst (dec (h ⬝₀)) x.snd (dec (h ⬝₁))))
+            λ n. rw (dite-eq_right n) (ap (Sigma.mk x.fst) (Fin.ext refl))))
       where
-        helper : (a : α) → a ∈ s → a ∈ ndunion s t
-        helper a h = mem-ndunion.1 (or_inl h)
+        b0 : ToType (v ::ₘ m)
+        b0 = Sigma.mk v (Fin.mk (count v m) (rw count-cons_self (Nat.lt-add-one (count v m))))
 
-    pub le-ndunion_left : {s : Multiset α} (t : Multiset α) (d : Nodup s) → s ≤ ndunion s t
-    le-ndunion_left t d = grind (subset-ndunion_left, le_iff_subset)
+        go : (a : α) → a ≡ v → (i : Fin (count a (v ::ₘ m))) → i.val ≡ count v m → b0 ≡ Sigma.mk a i
+        go a e =
+            subst (λ b. (i : Fin (count b (v ::ₘ m))) → i.val ≡ count v m → b0 ≡ Sigma.mk b i)
+              (sym e) λ i ev. ap (Sigma.mk v) (Fin.ext (sym ev))
 
-    pub ndunion-le-union : (s t : Multiset α) → ndunion s t ≤ s ∪ t
-    ndunion-le-union s t = grind (ndunion-le, le-union_right, le-union_left, subset_of_le)
+    pub cons_equiv-right_inv :
+        RightInverse
+          (λ (x : Option (ToType m)).
+            Option.elim x
+              (Sigma.mk v (Fin.mk (count v m) unfold law in rw count-cons_self (Nat.lt-add-one _)))
+              λ x. Sigma.mk x.fst (Fin.cast_le (count-le-count-cons x.fst v m) x.snd))
+          λ (x : ToType (v ::ₘ m)).
+            dite
+              (x.fst ≡ᵖ v ∧ᵖ x.snd.val ≡ᵖ count v m)
+              (λ _. none)
+              λ h. some (Sigma.mk x.fst (Fin.mk x.snd.val (cons_equiv-is_lt x (dec h))))
+    unfolding Option.elim
+    cons_equiv-right_inv =
+        go
+          {f = λ x.
+            dite (x.fst ≡ᵖ v ∧ᵖ x.snd.val ≡ᵖ count v m) (λ _. none)
+              λ h. some (Sigma.mk x.fst (Fin.mk x.snd.val (cons_equiv-is_lt x (dec h))))}
+          (dite-eq_left_of_eq-true {c = v ≡ᵖ v ∧ᵖ count v m ≡ᵖ count v m} {dc = infer_instance}
+            {t = λ _. none} (propext (λ _. in_true, λ _. in_and in_refl in_refl)))
+          λ y.
+            dite-eq_right {c = y.fst ≡ᵖ v ∧ᵖ y.snd.val ≡ᵖ count v m} {h = And.decidable}
+              (λ h.
+                ne_of_lt (Fin.is_lt y.snd)
+                  (out_eq (h ⬝₁) ∙ ap (λ a. count a m) (sym (out_eq (h ⬝₀)))))
+              {t = λ _. none}
+            ∙ ap some (Sigma.eta y)
+      where
+        go : {g : Option (ToType m) → ToType (v ::ₘ m)} {f : ToType (v ::ₘ m) → Option (ToType m)}
+            → f (g none) ≡ none
+            → ((y : ToType m) → f (g (some y)) ≡ some y)
+            → RightInverse g f
+        go {g} {f} h₁ h₂ =
+            in_all λ x. in_eq (elim x as (λ z. f (g z) ≡ z) [ none ↦ h₁ | some y ↦ h₂ y ])
 
-    pub ndunion-eq-union : {s t : Multiset α} (d : Nodup s) → ndunion s t ≡ s ∪ t
-    ndunion-eq-union d =
-        grind (ndunion-le-union, le-ndunion_right, le-ndunion_left, union-le, le_antisymm)
+    -- `ToType (v ::ₘ m)` is equivalent to `Option (ToType m)` by mapping one `v` to
+    -- `none` and everything else to `ToType m`.
+    unfoldable pub cons_equiv : ToType (v ::ₘ m) ≃ Option (ToType m)
+    cons_equiv =
+        Equiv.mk
+          (λ x.
+            dite (x.fst ≡ᵖ v ∧ᵖ x.snd.val ≡ᵖ count v m) (λ _. none)
+              λ h. some (Sigma.mk x.fst (Fin.mk x.snd.val (cons_equiv-is_lt x (dec h)))))
+          (λ x.
+            Option.elim x
+              (Sigma.mk v (Fin.mk (count v m) (rw count-cons_self (Nat.lt-add-one (count v m)))))
+              λ x. Sigma.mk x.fst (Fin.cast_le (count-le-count-cons x.fst v m) x.snd))
+          cons_equiv-left_inv cons_equiv-right_inv
 
-    pub dedup-add : (s t : Multiset α) → dedup (s + t) ≡ ndunion s (dedup t)
-    unfolding ndunion add dedup of_list
-    dedup-add s t = out_eq (
-        Quot.induction_on₂ {δ = λ a b. El (dedup (a + b) ≡ᵖ ndunion a (dedup b))} s t
-          λ a b. in_eq (ap of_list (List.dedup-append a b)))
+    pub cons_equiv_symm_none :
+        ⟦ Equiv.symm cons_equiv ⟧ none
+        ≡ Sigma.mk v (
+            Fin.mk
+              (count v m)
+              (coe 1 0 (i. count v m < count-cons_self v m i) (Nat.lt-add-one (count v m))))
+    unfolding DFunLike.coe cons_equiv Option.elim
+    cons_equiv_symm_none = refl
 
-  pub mod Nodup where
-    pub ndunion {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (s : Multiset α) {t : Multiset α}
-        → Nodup t
-        → Nodup (Multiset.ndunion s t)
-    unfolding Multiset.ndunion Nodupᵖ
-    ndunion s {t} h =
-        Quot.induction_on₂ {δ = λ p q. Nodup q → Nodup (Multiset.ndunion p q)} s t
-          (λ l₁ l₂. List.Nodup.union l₁) h
+    pub cons_equiv_symm_some : {x : ToType m}
+        → ⟦ Equiv.symm cons_equiv ⟧ (some x)
+          ≡ Sigma.mk x.fst (Fin.cast_le (count-le-count-cons x.fst v m) x.snd)
+    unfolding DFunLike.coe cons_equiv Option.elim
+    cons_equiv_symm_some = refl
 
-  pub mod Disjoint where
-    pub ndunion-eq {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α} (h : Root.Disjoint s t)
-        → ndunion s t ≡ dedup s + t
-    unfolding ndunion add dedup of_list
-    ndunion-eq {s} {t} h = out_eq (
-        Quot.induction_on₂ {δ = λ a b. El (Disjointᵖ a b →ᵖ ndunion a b ≡ᵖ dedup a + b)} s t
-          (λ a b. in_all λ d. in_eq (ap of_list (List.Disjoint.union-eq ((coe-Disjoint a b).0 d))))
-        ⬝ enc h)
+    pub coe-cons_equiv_of_ne : (x : ToType (v ::ₘ m)) (hx : x.fst ≢ v)
+        → ⟦ cons_equiv ⟧ x
+          ≡ some (
+              Sigma.mk x.fst (
+                Fin.cast
+                  (unfold law in in_eq (rw (count-cons_of_ne (simp (↔-false hx, logic) tt) m)))
+                  x.snd))
+    unfolding DFunLike.coe cons_equiv
+    coe-cons_equiv_of_ne x hx =
+        dite-eq_right_of_eq-false {c = x.fst ≡ᵖ v ∧ᵖ x.snd.val ≡ᵖ count v m} {dc = infer_instance}
+          (propext (λ c. absurd (hx (out_eq (out_and c).0)), λ e. absurd (out_false e)))
 
-  pub mod Subset where
-    pub ndunion-eq_right {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α} (h : s ⊆ₗ t)
-        → ndunion s t ≡ t
-    unfolding List.Subsetᵖ ndunion Memᵖ Subsetᵖ ◌∈ᵖ◌ ◌⊆ₗᵖ◌
-    ndunion-eq_right ⦃dα⦄ {s} {t} h = out_eq (
-        Quot.induction_on₂ {δ = λ p q. El (p ⊆ₗᵖ q →ᵖ ndunion ⦃dα = dα⦄ p q ≡ᵖ q)} s t
-          (λ l₁ l₂. in_all λ m. in_eq (ap of_list (List.Subset.union-eq_right ⦃dα = dα⦄ m)))
-        ⬝ h)
+    pub coe-cons_equiv_of_eq_of_eq :
+        (x : ToType (v ::ₘ m)) (hx : x.fst ≡ v) (hx2 : x.snd.val ≡ count v m)
+        → ⟦ cons_equiv ⟧ x ≡ none
+    unfolding DFunLike.coe cons_equiv
+    coe-cons_equiv_of_eq_of_eq x hx hx2 =
+        dite-eq_left_of_eq-true {dc = infer_instance}
+          (propext (λ _. in_true, λ _. in_and (in_eq hx) (in_eq hx2)))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    -- ### finset inter
+    pub coe-cons_equiv_of_eq_of_lt :
+        (x : ToType (v ::ₘ m)) (hx : x.fst ≡ v) (hx2 : x.snd.val < count v m)
+        → ⟦ cons_equiv ⟧ x ≡ some (Sigma.mk x.fst (Fin.mk x.snd.val unfold law in simp hx hx2))
+    unfolding DFunLike.coe cons_equiv
+    coe-cons_equiv_of_eq_of_lt x hx hx2 =
+        dite-eq_right_of_eq-false {c = x.fst ≡ᵖ v ∧ᵖ x.snd.val ≡ᵖ count v m} {dc = infer_instance}
+          (propext (λ c. absurd (ne_of_lt hx2 (out_eq (out_and c).1)), λ e. absurd (out_false e)))
 
-    -- `ndinter s t` is the lift of the list `∩` operation. This operation does not respect
-    -- multiplicities, unlike `s ∩ t`, but it is suitable as an intersection operation on `Finset`.
-    -- (`s ∩ t` would also work as an intersection operation on finset.)
-    unfoldable pub ndinter : (s t : Multiset α) → Multiset α
-    ndinter s t = filter (◌∈ᵖ t) s
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dα : DecidableEq α⦄
+      ⦃dβ : DecidableEq β⦄ where
+    -- There is some equivalence between `ToType m` and `ToType (map f m)`
+    -- which respects `f`.
+    unfoldable pub map_equiv_aux : (m : Multiset α) (f : α → β)
+        → Squash (
+            Subtype
+              λ (v : ToType m ≃ ToType (map f m)). ∀ᵖ λ (a : ToType m). (⟦ v ⟧ a).fst ≡ᵖ f a.fst)
+    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero DFunLike.coe Equiv.trans List.count_p
+        List.count_p-go Multiset cons_equiv cons count count_p map of_list wrap Option.elim
+        Quotient.mk
+    map_equiv_aux m f =
+        Quotient.rec_on_subsingleton {s = List.is_setoid α} {motive = λ x. Squash (P x)} m λ l.
+          Squash.mk (
+            List.rec_on {motive = λ x. P (of_list x)} l
+              (⟮ Equiv.equiv_of_is_empty _ _
+                ⦃empα = IsEmpty.dec _ (IsEmpty.enc (ToType 𝟘) (ToType.is_empty {dα = dα}))⦄
+                ⦃empβ = IsEmpty.dec _
+                  (IsEmpty.enc (ToType 𝟘) (ToType.is_empty {dα = dβ}))⦄ ， (in_all
+                    λ a. absurd (Nat.not-lt-zero _ (Fin.is_lt a.snd))) ⟯)
+              λ a s x.
+                ⟮ Equiv.trans
+                  (Equiv.trans (Equiv.trans (cons_equiv {m = of_list s}) (Equiv.option_congr x.0))
+                    (Equiv.symm (cons_equiv {m = map f (of_list s)})))
+                  (Equiv.symm (cast (in_eq (map-cons f a (of_list s))))) ， (in_all λ y.
+                    by_em (El (y.fst ≡ᵖ a ∧ᵖ y.snd.val ≡ᵖ count a (of_list s)))
+                      (λ h. in_eq (
+                        simp (dite-eq_left h, Equiv.option_congr_apply, cast_symm_apply_fst)
+                          (ap f (sym (out_eq (h ⬝₀))))))
+                      λ n. in_eq (
+                        simp (dite-eq_right n, Equiv.option_congr_apply, cast_symm_apply_fst)
+                          (out_eq (x.1 ⬝ _)))) ⟯)
+      where
+        P : Multiset α → Type (ℓ ⊔ κ)
+        P x = Subtype λ (v : ToType x ≃ ToType (map f x)). ∀ᵖ λ a. (⟦ v ⟧ a).fst ≡ᵖ f a.fst
 
-    pub coe-ndinter : (l₁ l₂ : List α) → ndinter (of_list l₁) (of_list l₂) ≡ of_list (l₁ ∩ l₂)
-    unfolding List.inter ndinter filter of_list
-    coe-ndinter l₁ l₂ = rw (fun_ext λ x. List.elem-eq-mem x l₂)
+    -- One of the possible equivalences from `map_equiv_aux`, selected using choice.
+    unfoldable pub map_equiv : (s : Multiset α) (f : α → β) → ToType s ≃ ToType (map f s)
+    unfolding Squash
+    map_equiv s f = (Quotient.out (map_equiv_aux s f)).0
 
-    pub zero-ndinter : (s : Multiset α) → ndinter 𝟘 s ≡ 𝟘
-    unfolding mathlib.Data.Multiset.ZeroCons.Multiset.zero List.filter ndinter filter of_list
-    zero-ndinter s = refl
+    pub map_equiv_apply :
+        (s : Multiset α) (f : α → β) (v : ToType s) → (⟦ map_equiv s f ⟧ v).fst ≡ f v.fst
+    unfolding map_equiv
+    map_equiv_apply s f v = out_eq ((Quotient.out (map_equiv_aux s f)).1 ⬝ v)
 
-    pub cons-ndinter_of_mem : {a : α} (s : Multiset α) {t : Multiset α} (h : a ∈ t)
-        → ndinter (a ::ₘ s) t ≡ a ::ₘ ndinter s t
-    unfolding Multiset ndinter cons
-    cons-ndinter_of_mem s h = search filter-cons_of_pos
-
-    pub ndinter-cons_of_not_mem :
-        {a : α} (s : Multiset α) {t : Multiset α} (h : a ∉ t) → ndinter (a ::ₘ s) t ≡ ndinter s t
-    unfolding ndinter
-    ndinter-cons_of_not_mem s h = search filter-cons_of_neg
-
-    pub mem-ndinter : {s t : Multiset α} {a : α} → a ∈ ndinter s t ↔ a ∈ s × a ∈ t
-    unfolding ndinter
-    mem-ndinter = iff_by (simp mem-filterᵖ)
-
-  pub mod Nodup where
-    pub ndinter {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s : Multiset α} (t : Multiset α)
-        → Nodup s
-        → Nodup (Multiset.ndinter s t)
-    unfolding Multiset.ndinter Nodupᵖ
-    ndinter t h = search filter
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    pub le-ndinter : {s t u : Multiset α} → s ≤ ndinter t u ↔ s ≤ t × s ⊆ₗ u
-    unfolding Multiset ndinter
-    le-ndinter = iff_by (simp (subset_iffᵖ, le-filterᵖ))
-
-    pub ndinter-le_left : (s t : Multiset α) → ndinter s t ≤ s
-    ndinter-le_left s t = (le-ndinter.0 le_rfl).0
-
-    pub ndinter-subset_left : (s t : Multiset α) → ndinter s t ⊆ₗ s
-    ndinter-subset_left s t = search (ndinter-le_left, subset_of_le)
-
-    pub ndinter-subset_right : (s t : Multiset α) → ndinter s t ⊆ₗ t
-    ndinter-subset_right s t = (le-ndinter.0 le_rfl).1
-
-    pub ndinter-le_right : {s : Multiset α} (t : Multiset α) (d : Nodup s) → ndinter s t ≤ t
-    ndinter-le_right t d = grind (Nodup.ndinter, ndinter-subset_right, le_iff_subset)
-
-    pub inter-le-ndinter : (s t : Multiset α) → s ∩ t ≤ ndinter s t
-    inter-le-ndinter s t = grind (le-ndinter, inter-le_left, inter-le_right, subset_of_le)
-
-    pub ndinter-eq-inter : {s t : Multiset α} (d : Nodup s) → ndinter s t ≡ s ∩ t
-    ndinter-eq-inter d =
-        grind (ndinter-le_right, inter-le-ndinter, ndinter-le_left, le-inter, le_antisymm)
-
-  pub mod Nodup where
-    pub inter {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s : Multiset α} (t : Multiset α)
-        (d : Nodup s)
-        → Nodup (s ∩ t)
-    unfolding Multiset.ndinter
-    inter t d = rw (← ndinter-eq-inter d) (filter (λ x. x ∈ᵖ t) d)
-
-  pub ndinter-eq-zero_iff_Disjoint {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α}
-      → ndinter s t ≡ 𝟘 ↔ Root.Disjoint s t
-  ndinter-eq-zero_iff_Disjoint = Iff.trans (Iff.symm subset-zero) (
-      Iff.trans subset_iff (
-        Iff.trans (λ h a m n. not_mem-zero a (h a (mem-ndinter.1 (m, n))),
-            λ h a m. absurd (h a (mem-ndinter.0 m).0 (mem-ndinter.0 m).1))
-          (Iff.symm Multiset.Disjoint.left)))
-
-  pub mod Disjoint where
-    pub ndinter-eq-zero {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α}
-        → Root.Disjoint s t
-        → ndinter s t ≡ 𝟘
-    ndinter-eq-zero h = grind ndinter-eq-zero_iff_Disjoint
-
-  pub mod Subset where
-    pub ndinter-eq_left {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {s t : Multiset α} (h : s ⊆ₗ t)
-        → ndinter s t ≡ s
-    unfolding List.Subsetᵖ Memᵖ Subsetᵖ of_list ◌∈ᵖ◌ ◌⊆ₗᵖ◌
-    ndinter-eq_left ⦃dα⦄ {s} {t} h = out_eq (
-        Quot.induction_on₂ {δ = λ a b. El ((a ⊆ₗᵖ b) →ᵖ (ndinter ⦃dα = dα⦄ a b ≡ᵖ a))} s t (λ a b.
-          in_all λ hab. in_eq (
-            coe-ndinter ⦃dα = dα⦄ a b ∙ ap of_list (List.Subset.inter-eq_left ⦃dα = dα⦄ (dec hab))))
-        ⬝ h)
+pub from Multiset use
+    fintype_elem_prod_nat as Multiset-fintype_elem_prod_nat, fintype_coe as Multiset-fintype_coe
+pub from Multiset.ToType use
+    is_empty as Multiset-ToType-is_empty,
+    is_empty_empty_collection as Multiset-ToType-is_empty_empty_collection
 
 -- ── rulesets
-pub ruleset simps = (Multiset.mem-ndunion, Multiset.mem-ndinsert, Multiset.Disjoint.ndinsert_left,
-    Multiset.Disjoint.ndinsert_right, Multiset.mem-ndinter, Multiset.ndinsert-zero,
-    Multiset.cons-ndunion, Multiset.ndinsert_of_not_mem, Multiset.ndinsert_of_mem,
-    Multiset.le-ndinsert_self, Multiset.ndinter-eq-inter, Multiset.coe-ndinter,
-    Multiset.Nodup.inter, Multiset.ndinter-cons_of_not_mem, Multiset.coe-ndinsert,
-    Multiset.coe-ndunion, Multiset.ndunion-eq-union, Multiset.zero-ndinter,
-    Multiset.cons-ndinter_of_mem)
+pub ruleset simps = (Multiset.mem-to_enum_finset, Multiset.to_enum_finset-filter-eq,
+    Multiset.map-to_enum_finset-fst, Multiset.image-to_enum_finset-fst,
+    Multiset.card-to_enum_finset, Multiset.card-coe, Multiset.cast_symm_apply_fst,
+    Multiset.forall_coe, Multiset.coe_embedding_apply, Multiset.exists_coe,
+    Multiset.cast_symm_apply_snd, Multiset.cast_apply_fst, Multiset.to_embedding-coe_equiv_trans,
+    Multiset.coe-mem, Multiset.coe_equiv_symm_apply_fst, Multiset.map-univ-coe,
+    Multiset.map-fst-le_of_subset-to_enum_finset, Multiset.coe_equiv_symm_apply_snd-val,
+    Multiset.to_enum_finset-subset_iff, Multiset.cast_apply_snd, Multiset.cons_equiv_symm_some,
+    Multiset.map_equiv_apply, Multiset.cons_equiv_symm_none, Multiset.coe_equiv_apply_coe,
+    Multiset.map-univ)
+
+pub ruleset gcongr = (Multiset.to_enum_finset_mono)
+
+pub ruleset grw_rules = (Multiset.to_enum_finset_mono)

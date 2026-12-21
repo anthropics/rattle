@@ -1,209 +1,336 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The library's proofs. No other crate imports this file.
-mod LibraryProof {𝓁} where
-from RattleAssertions.Assertion {𝓁} use Resources, truth₁, ◌⊢◌
-from RattleAssertions.Shares use whole
-from RattleContracts.Bounds {𝓁} use satisfying, the_method
-from RattleContracts.Crate {𝓁} use Crate, Implements, Proved, Sees, crate, declares, known_from
-from RattleContracts.Objects {𝓁} use arrow_below, instance_below
-from RattleContracts.Opaque {𝓁} use at_cost, covers_directly, covers_helper, supported
-from RattleContracts.Steps {0, 𝓁} use implementing, invoking, invoking_method, leaving
-from RattleContracts.Witness {𝓁} use drop_contract, drops, offers_enter
-from RattleContractsTests.Types.Lender.Library {𝓁} use
-    Costs, Runs, Tuple, discard_contract, discard_declared, job_body, job_shape, library_exports,
-    run_contract, run_declared, run_with_contract, run_with_declared, split_contract,
-    split_declared, tuple_of
-from RattleContractsTests.Types.Lender.LibraryCode use
-    discard_code, run_code, run_with_code, split_code
-from RattleContractsTests.Types.Objects.DynBoxInterface {𝓁} use
-    call_box_contract, call_box_declared, callable_meaning, dyn_box_exports, dyn_box_out, is_task,
-    named_task
-from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use Byte
-from RattleDenotation.Denotation use denotation
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use ptr, unit
+-- A loan escapes inside an `Option` on one branch, and ends on the other.
+-- `get`'s contract doesn't say which it will be, so the proof can't pick a lifetime to suit.
+mod Lookups {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use never
+from RattleContracts.Crate {𝓁} use
+    Crate, Exports, Implements, Proved, Sees, crate, declares, known_from, no_exports
+from RattleContracts.Main {𝓁} use
+    Executable, ExecutableProof, InExecutable, IsAdequate, main_call, program_for
+from RattleContracts.Steps {0, 𝓁} use implementing, invoking, leaving
+from RattleContracts.Theorem {𝓁} use apart, no_more, ◌&◌
+from RattleContracts.Witness {𝓁} use partial_covers
+from RattleContractsTests.Support.Harness {𝓁} use HasARun, passes, plain_main, plain_proof, portable
+from RattleContractsTests.Support.Targets use ValidTarget, as_target, little64
+from RattleContractsTests.Support.Twins use faults
+from RattleContractsTests.Types.Lender.LookupsCode use
+    get, get_or_insert, lends_a_local, lookups_main, option_definition, pass_on, seven
+from RattleContractsTests.Types.Objects.GlueInterface {𝓁} use Byte, callee
+from RattleContractsTests.Types.Traits.Library {𝓁} use simple
+from RattleLanguage.Syntax use Function, Ty
+from RattleLanguage.Types use Concrete, instance_of, next_arg, no_args, scalar
+from RattleLanguage.Value use Callee, Pointer, Value, aggregate, ptr, to_values
+from RattleOwnership.Alive {𝓁} use alive, dead
 from RattleOwnership.Builtin {𝓁} use HasBuiltins, Mut
+from RattleOwnership.Formula {𝓁} use Formula, Row, feither, fown, ftracks, ftrue, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven, fsome, ftruth
 from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Meaning {𝓁} use mean, own
 from RattleOwnership.Model use Model, number
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, a_call_shape, a_model, a_witness, args, concrete_of, datum, fixed, sub_args,
-    sub_datum, sub_fixed
-from RattleOwnership.Needs use Dropping, Needs
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_trans
-from RattleOwnership.References use mut, variant
+from RattleOwnership.Name {𝓁} use Name, concrete_of, elastic, sub_args, sub_elastic, sub_nothing
+from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
+from RattleOwnership.References use mut, reference, scalar_model, variant
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Values use HasVariants
-from RattleSep.Obtaining use learn
-from RattleSep.Places.Laws {𝓁} use points_place, points_room
-from RattleSep.Places.Typing use declared_variants
-from RattleSep.Script {𝓁} use learn₁
-from RattleSep.Statements.Accesses {𝓁} use releasing, reserving, storing
-from RattleSep.Statements.Effects {𝓁} use addressing
-from RattleSep.Statements.Known use nothing_known
-from RattleSep.Statements.Steps {𝓁} use assigning, returning
-from RattleSpecs.Bounds {𝓁} use Satisfied
+from RattleOwnership.Stored.Setting {𝓁} use immortal
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleSep.Places.Laws {𝓁} use points_room
+from RattleSep.Script {𝓁} use refute
+from RattleSep.Statements.Accesses {𝓁} use loading, releasing, reserving, storing
+from RattleSep.Statements.Steps {𝓁} use assigning, branching, returning, rewriting, switching
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
-from RattleSpecs.Proofs.Bounds {𝓁} use bound_out, meets_provided
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, first, for_each₁, give₁, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use on_left
+from RattleSpecs.Exports.OneTriple {𝓁} use one_triple_each
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
-from RattleSpecs.Proofs.SepScript {𝓁} use have, obtain₁, update, ◌>>=◌, ◌>>◌
-from RattleTriples.Measure use above
-from RattleTypes.Builtin.Mutable {𝓁} use mut_close, mut_fields, mut_open
-from RattleTypes.Builtin.Owned {𝓁} use data_in, place_in, scalar_place_in
-from RattleTypes.Builtin.Shared {𝓁} use lend_shared, ref_in, shared_back
-from RattleTypes.Lifetime use ⊑_meet, ⊑_refl
-from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime
-from RattleTypes.Rules.Ownership {𝓁} use subtype, unpack
-from std.Bool use false
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, cases, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Fold use partial_fold
+from RattleTypes.Alive {𝓁} use alive_or_dead
+from RattleTypes.Builtin {𝓁} use Data, alias_of
+from RattleTypes.Builtin.Elastic {𝓁} use IsElastic, elastic_in, elastic_out
+from RattleTypes.Builtin.Mutable {𝓁} use
+    end_atom, follow_one, lend_mut, mut_again, mut_back, mut_close, mut_drop, mut_open, only_part,
+    reborrow
+from RattleTypes.Builtin.Owned {𝓁} use
+    data_in, data_out, scalar_place_in, scalar_place_out, sub_data, sub_mut, variants_named
+from RattleTypes.Forms {𝓁} use foutlives
+from RattleTypes.Formula {𝓁} use ffollows
+from RattleTypes.Lifetime use ⊑_child, ⊑_refl
+from RattleTypes.Name {𝓁} use shortened_concrete
+from RattleTypes.Rules.Borrows {𝓁} use begin_lifetime, end_lifetime, keep_lifetime, within
+from RattleTypes.Rules.Inclusion {𝓁} use extend
+from RattleTypes.Rules.Ownership {𝓁} use lengthen
+from RattleTypes.World {𝓁} use on_borrows
+from std.Bool use Bool, false, true
 from std.List use [], ◌∷◌
-from std.Path use refl
+from std.Path use ap, refl, sym, ◌≡◌
 
-abbrev pub library_costs : Costs
-library_costs = record { run_with = λ m. m; run = above; discard = λ m. m }
+abbrev option_of : Concrete → Concrete
+option_of c = instance_of 385 (next_arg c no_args)
 
-abbrev pub library : (heap : Needs) → Crate
-library heap =
-    crate (library_exports library_costs heap)
-      [ (300, split_code), (301, run_with_code), (302, run_code), (303, discard_code) ]
+abbrev option_variants : Name → Name
+option_variants T = Data (option_of (concrete_of T)) [ [], [ T ] ]
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (heap : Needs)
-    (objects : Sees (dyn_box_exports heap)) (this : Sees (library_exports library_costs heap)) where
-  split_meets : (κ : Lifetime) (X Y : Name)
-      → Implements split_code [ concrete_of X, concrete_of Y ] (row_of (split_contract κ X Y))
-  split_meets κ X Y =
-      implementing split_code [ concrete_of X, concrete_of Y ] (split_contract κ X Y)
-        (known_from this) refl refl
-        λ g τ t lasts _. do
-          let variants : HasVariants (tuple_of (concrete_of X) (concrete_of Y)) false
-                [ [ concrete_of X, concrete_of Y ] ] =
-              declared_variants (this.has_types 300 _ refl) _ refl
-          update [ "pre", "alive" ] [ "opened", "place" ] (mut_open _ _ _ _ _ _ lasts)
-          is_place ←
-              learn [ "place" ]
-                (for_each λ v. first _ ⨾ points_place (concrete_of (Tuple X Y)) whole g.3 v)
-          update [ "opened", "place" ] [ "pre", "alive" ]
-              (mut_close _ κ τ (Tuple X Y) g.0 (variant 0 [ g.1, g.2 ]) (ptr g.3))
-          update [ "pre", "alive" ] [ "parts" ]
-              (mut_fields _ _ _ _ _ (Tuple X Y) variants (⊑_refl {α = κ}) lasts)
-          names ← obtain "parts" itself
-          have [ "parts" ] [ "a", "b", "follows", "_", "alive" ] itself
-          addressing refl is_place
-          addressing refl is_place
-          assigning refl
-          returning refl
-          have [ "a", "b" ] [ "both" ] (mono itself alone)
-          leaving [ "both", "follows" ] refl (
-              choosing _ (names 0, names 1)
-                (mono
-                  (data_in (Tuple (Mut κ X) (Mut κ Y))
-                    (variant 0 [ mut (names 0) g.1, mut (names 1) g.2 ]) _ refl)
-                  itself))
+abbrev Found : Lifetime → Name
+Found κ = elastic (option_of reference) 385 (Mut κ Byte)
 
-  -- The hidden closure has the contract of some subtype.
-  callable_variance : (r : Runs heap) (T : Name) (w : Concrete) (x m : Model) (body b : Name)
-      → Subtype b (
-          args
-            (args (datum (a_call_shape (job_shape r.job))) body)
-            (args (fixed T) (args (datum (a_witness w)) (datum (a_model x)))))
-      → mean ((callable_meaning b).owned m unit)
-        ⊢ truth₁ (
-            (actual : Name) × Subtype actual body
-            × Satisfied (is_task w T x (job_shape r.job) actual m))
-  callable_variance r T w x m body _
-        (sub_args
-          (sub_args {b = actual} sub_datum below)
-          (sub_args sub_fixed (sub_args sub_datum sub_datum))) =
-      bound_out (is_task w T x (job_shape r.job) actual m)
-      ⨾ for_each₁ λ satisfied. give₁ (actual, below, satisfied)
+abbrev some_value : Pointer → Value
+some_value p = aggregate (option_of reference) 1 (to_values [ ptr p ])
 
-  run_with_meets : (r : Runs heap) (β : Lifetime) (Post : Name) (d : Dropping)
-      → Implements run_with_code [] (row_of (run_with_contract library_costs r β Post d))
-  run_with_meets r β Post d =
-      implementing run_with_code [] (run_with_contract library_costs r β Post d) nothing_known refl
-        refl
-        λ g τ t lasts offers. do
-          have [ "pre" ] [ "f", "n" ] itself
-          e ← obtain₁ "f" (dyn_box_out _ _ _ _ _ (objects.defines {id = 11} refl))
-          _ ← obtain₁ "f" itself
-          have [ "f" ] [ "f", "trait" ] itself
-          known ← learn₁ [ "trait" ] (
-              unpack _ _ _ (objects.defines {id = 12} refl) _
-                (callable_variance r e.type e.witness e.model g.1 (job_body β Post)))
-          let picked = instance_below 1 (λ _. g.0) known.0 (job_body β Post) known.1
-          let parts = arrow_below picked.1
-          let task = named_task (job_shape r.job) known.0 g.1
-          let call_it =
-              satisfying [ is_task e.witness e.type e.model (job_shape r.job) known.0 g.1 ]
-                (row_of (call_box_contract e.type e.witness e.model task λ _. r.both g.1))
-                (declares objects (
-                  call_box_declared e.type e.witness e.model task (λ _. r.job g.1) (λ _. r.both g.1)
-                    e.has_type λ _. r.covers g.1))
-                (known.2, tt)
-          let down = covers_directly (supported (λ m. m) (r.both g.1))
-          _ ←
-              invoking _ _ call_it (g.3, (picked.0, g.2, g.4))
-                ⦃calm = offers_enter (r.both g.1) t (down.offers t offers)⦄ [ "f", "n" ] "post" refl
-                (⊑_trans lasts parts.0) (down.offers t offers) down.fold
-                (mono itself (subtype _ _ parts.1))
-          returning refl
-          leaving [ "post" ] refl (subtype _ _ parts.2)
+abbrev none_value : Value
+none_value = aggregate (option_of reference) 0 (to_values [])
 
-  run_meets : (r : Runs heap) (β : Lifetime) (Post : Name) (d : Dropping)
-      → Implements run_code [] (row_of (run_contract library_costs r β Post d))
-  run_meets r β Post d =
-      implementing run_code [] (run_contract library_costs r β Post d) nothing_known refl refl
-        λ g τ t lasts offers. do
-          n ← reserving "n" "block" refl
-          storing "n" refl itself
-          have [ "n" ] [ "n" ] (scalar_place_in _ _ _)
-          -- This lifetime is new, so the closure's crate can't have named it.
+abbrev ffound : Lifetime → ℕ → Model → Pointer → Value → Formula
+ffound κ γ x p v = fgiven (some_value p ≡ v) (fown (Found κ) (variant 1 [ mut γ x ]) (some_value p))
+
+abbrev looks_up : Lifetime → (ℕ → Model → Pointer → Value → Formula) → Contract
+looks_up κ post =
+    simple [ reference, scalar Ty.bool ] (option_of reference) (ℕ × Model × Pointer × Bool)
+      (λ g. [ ptr g.2, Value.bool g.3 ]) κ (λ g. fown (Mut κ Byte) (mut g.0 g.1) (ptr g.2))
+      λ g. post g.0 g.1 g.2
+
+abbrev get_contract : Lifetime → Contract
+get_contract κ =
+    looks_up κ λ γ x p v. feither (ffound κ γ x p v) (fgiven (none_value ≡ v) (ftracks γ x))
+
+abbrev get_or_insert_contract : Lifetime → Contract
+get_or_insert_contract κ =
+    looks_up κ λ γ _ p v. fsome (ℕ × Model) λ z. ffound κ z.0 z.1 p v ⋆ ffollows γ [ z.0 ] only_part
+
+abbrev pass_on_contract : (β κ : Lifetime) → Contract
+pass_on_contract β κ =
+    simple [ option_of reference ] (option_of reference) (Model × Value) (λ g. [ g.1 ]) []
+      (λ g. foutlives β κ ⋆ fown (Found β) g.0 g.1) λ g v. fgiven (g.1 ≡ v) (fown (Found κ) g.0 g.1)
+
+abbrev IsSeven : Value → Type 0
+IsSeven v = scalar_model v ≡ number 7
+
+abbrev main_contract : Contract
+main_contract =
+    simple [] (concrete_of Byte) (Unit {0}) (λ _. []) [] (λ _. ftrue) λ _ v. ftruth (IsSeven v)
+
+abbrev seven_contract : Contract
+seven_contract =
+    simple [ scalar Ty.bool ] (concrete_of Byte) Bool (λ b. [ Value.bool b ]) [] (λ _. ftrue)
+      λ _ v. ftruth (IsSeven v)
+
+pub data LookupsDeclares : Callee → Row → Type (𝓁 + 1) where
+  get_declared : (κ : Lifetime) → LookupsDeclares (callee 385 []) (row_of (get_contract κ))
+  pass_on_declared :
+      (β κ : Lifetime) → LookupsDeclares (callee 386 []) (row_of (pass_on_contract β κ))
+  get_or_insert_declared :
+      (κ : Lifetime) → LookupsDeclares (callee 387 []) (row_of (get_or_insert_contract κ))
+  seven_declared : LookupsDeclares (callee 389 []) (row_of seven_contract)
+  main_declared : LookupsDeclares (callee 388 []) (row_of main_contract)
+
+abbrev lookups : Exports
+lookups = record no_exports {
+  types = [ (385, option_definition) ];
+  definitions = [ (385, λ T. alias_of (option_variants T)) ];
+  specs = one_triple_each LookupsDeclares;
+}
+
+abbrev lookup_crate : (body : Function) → Crate
+lookup_crate body =
+    crate lookups [ (385, get), (386, pass_on), (387, body), (388, lookups_main), (389, seven) ]
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ (this : Sees lookups) where
+  option_is_elastic : (T : Name) → IsElastic 385 option_variants (λ _ m r. r ≡ m) T
+  option_is_elastic T = record {
+    defines = this.defines refl;
+    varies = λ _ Δ b c _ s.
+        (sub_data (ap option_of (shortened_concrete Δ b s))
+            (sub_args sub_nothing (sub_args (sub_args s sub_nothing) sub_nothing)),
+          λ _ _ e. e);
+  }
+
+  found_in : (κ : Lifetime) (γ : ℕ) (x : Model) (p : Pointer)
+      → own (Mut κ Byte) (mut γ x) (ptr p) ⊢ mean (ffound κ γ x p (some_value p))
+  found_in κ γ x p =
+      let m = variant 1 [ mut γ x ] in
+      alone
+      ⨾ data_in (option_variants (Mut κ Byte)) m (some_value p) refl
+      ⨾ elastic_in {m = m} {r = m} (some_value p) (option_is_elastic (Mut κ Byte)) refl
+      ⨾ give refl
+
+  found_out : (κ : Lifetime) (γ : ℕ) (x : Model) (p : Pointer)
+      → own (Found κ) (variant 1 [ mut γ x ]) (some_value p) ⊢ own (Mut κ Byte) (mut γ x) (ptr p)
+  found_out κ γ x p =
+      let T = option_variants (Mut κ Byte) in
+      elastic_out _ _ _ (option_is_elastic (Mut κ Byte))
+      ⨾ for_each λ z.
+        along (λ m. own T m (some_value p)) z.1
+        ⨾ data_out (option_of reference) (variants_named T) (variant 1 [ mut γ x ]) (some_value p)
+        ⨾ first _
+
+  get_meets : (κ : Lifetime) → Implements get [] (row_of (get_contract κ))
+  get_meets κ = implementing get [] (get_contract κ) (known_from this) refl refl λ g τ t _ _. do
+    _ ← branching refl λ _. do
+      assigning refl
+      returning refl
+      leaving [ "pre" ] refl (found_in κ g.0 g.1 g.2 ⨾ on_left _)
+    assigning refl
+    returning refl
+    leaving [ "pre" ] refl (mut_drop _ _ _ _ _ ⨾ give refl ⨾ on_right _)
+
+  pass_on_meets : (β κ : Lifetime) → Implements pass_on [] (row_of (pass_on_contract β κ))
+  pass_on_meets β κ =
+      implementing pass_on [] (pass_on_contract β κ) (known_from this) refl refl λ g τ t _ _. do
+        have [ "pre" ] [ "immortal", "found" ] itself
+        z ← obtain "immortal" itself
+        returning refl
+        leaving [ "immortal", "found" ] refl
+            (lengthen {T = Found β} z.0 (Found κ) _ _ (sub_elastic (sub_mut z.1)) ⨾ give refl)
+
+  get_or_insert_meets :
+      (κ : Lifetime) → Implements get_or_insert [] (row_of (get_or_insert_contract κ))
+  get_or_insert_meets κ =
+      implementing get_or_insert [] (get_or_insert_contract κ) (known_from this) refl refl
+        λ g τ t live offers. do
+          let instance calm : t.owes ≡ [] = offers.0
           update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
           a ← obtain "alive" itself
-          update [ "n" ] [ "n", "lender" ] (lend_shared _ _ _ (a ∷ τ.lifetime) Byte)
-          let down = covers_helper {cost = λ m. m} (supported above (r.both g.0))
+          let α = a ∷ κ
+          update [ "pre", "alive" ] [ "all" ] (
+              reborrow {α = α} _ (within a τ) Byte g.0 g.1 (ptr g.2) ⊑_parent
+                (⊑_trans ⊑_parent live))
+          ε ← obtain "all" itself
+          have [ "all" ] [ "loan", "link", "slot", "alive" ] itself
           _ ←
-              invoking _ _ (declares this (run_with_declared r β Post d))
-                (a ∷ τ.lifetime, g.0, number 1, g.1, n)
-                ⦃calm = offers_enter (at_cost (λ m. m) (r.both g.0)) t (down.offers t offers)⦄
-                [ "pre", "n" ] "post" refl (⊑_meet ⊑_refl (⊑_trans ⊑_parent lasts))
-                (down.offers t offers) down.fold (mono itself (ref_in _ _ _ (ptr n)))
-          update [ "alive" ] [ "alive", "dead" ] (end_lifetime a τ)
-          update [ "lender", "dead" ] [ "n", "_" ] (shared_back _ _ Byte (number 1) n)
-          _ ← obtain "n" itself
-          releasing "n" "block" refl (mono (first _ ⨾ points_room _ _ _) itself)
+              invoking _ _ (declares this (get_declared α)) (ε, g.1, g.2, g.3) [ "loan" ] "found"
+                refl (⊑_child live) offers partial_covers.fold itself
+          cases "found" itself do
+            e ← obtain "found" itself
+            rewriting 2 refl (sym e)
+            assigning refl
+            switching refl
+            update [ "alive" ] [ "alive", "immortal" ] (keep_lifetime _ a τ)
+            _ ←
+                invoking _ _ (declares this (pass_on_declared α κ))
+                  (variant 1 [ mut ε g.1 ], some_value g.2) [ "immortal", "found" ] "found" refl
+                  ⊑_static offers partial_covers.fold
+                  (mono (choosing _ ([ a ], ⊑_refl) itself) itself)
+            returning refl
+            leaving [ "found", "link" ] refl (choosing _ (ε, g.1) itself)
+          e ← obtain "found" itself
+          rewriting 2 refl (sym e)
+          assigning refl
+          switching refl
+          update [ "alive" ] [ "alive", "dead" ] (end_atom a κ τ)
+          have [ "link", "found" ] [ "last" ] (follow_one g.0 ε only_part g.1)
+          have [ "slot", "dead", "last" ] [ "slot", "_" ] (mut_again α κ Byte g.0 g.1 (ptr g.2))
+          update [ "slot", "alive" ] [ "opened", "slot" ] (mut_open _ _ _ _ _ _ live)
+          _ ← obtain "slot" itself
+          storing "slot" refl (first _ ⨾ points_room _ _ _)
+          have [ "slot" ] [ "slot" ] (scalar_place_in _ _ _)
+          update [ "opened", "slot" ] [ "slot", "alive" ]
+              (mut_close _ κ τ Byte g.0 (number 0) (ptr g.2))
+          update [ "slot", "alive" ] [ "all" ]
+              (reborrow {α = κ} _ τ Byte g.0 (number 0) (ptr g.2) ⊑_refl live)
+          δ ← obtain "all" itself
+          have [ "all" ] [ "loan", "link", "_", "alive" ] itself
+          assigning refl
           returning refl
-          leaving [ "post" ] refl itself
+          leaving [ "loan", "link" ] refl
+              (choosing _ (δ, number 0) (mono (found_in κ δ (number 0) g.2) itself))
 
-  discard_meets : (T : Name) (w : Concrete) (β : Lifetime) (d : Dropping)
-      → Satisfied (drops w T β d)
-      → Implements discard_code [ concrete_of T, w ] (row_of (discard_contract library_costs T β d))
-  discard_meets T w β d has_drop =
-      implementing discard_code [ concrete_of T, w ] (discard_contract library_costs T β d)
-        nothing_known refl refl
-        λ g τ t lasts offers. do
-          p ← reserving "x" "block" refl
-          storing "x" refl itself
-          let down = covers_directly (supported (λ m. m) (d.needs g.0))
-          _ ←
-              invoking_method _ _ (the_method _ _ _ (drop_contract T β d) has_drop) (g.0, p)
-                ⦃calm = offers_enter (d.needs g.0) t (down.offers t offers)⦄ [ "x", "pre" ]
-                "dropped" refl lasts (down.offers t offers) down.fold (place_in _ _ _ T ⨾ on_left _)
-          have [ "dropped" ] [ "x", "ends" ] itself
-          releasing "x" "block" refl itself
-          returning refl
-          leaving [ "ends" ] refl itself
+  seven_meets : Implements seven [] (row_of seven_contract)
+  seven_meets =
+      implementing seven [] seven_contract (known_from this) refl refl λ present τ t _ offers. do
+        let instance calm : t.owes ≡ [] = offers.0
+        x ← reserving "x" "block" refl
+        storing "x" refl itself
+        have [ "x" ] [ "x" ] (scalar_place_in _ _ _)
+        update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+        a ← obtain "alive" itself
+        let κ = a ∷ τ.lifetime
+        update [ "x" ] [ "x" ] (lend_mut _ (number 1) x κ Byte)
+        γ ← obtain "x" itself
+        have [ "x" ] [ "x", "lender" ] itself
+        _ ←
+            invoking _ _ (declares this (get_or_insert_declared κ)) (γ, number 1, x, present)
+              [ "x" ] "found" refl ⊑_refl offers partial_covers.fold itself
+        z ← obtain "found" itself
+        have [ "found" ] [ "found", "link" ] itself
+        e ← obtain "found" itself
+        rewriting 2 refl (sym e)
+        assigning refl
+        have [ "found" ] [ "slot" ] (found_out κ z.0 z.1 x)
+        update [ "slot", "alive" ] [ "opened", "slot" ] (mut_open {κ = κ} _ _ _ _ _ _ ⊑_refl)
+        _ ← obtain "slot" itself
+        storing "slot" refl (first _ ⨾ points_room _ _ _)
+        have [ "slot" ] [ "slot" ] (scalar_place_in _ _ _)
+        update [ "opened", "slot" ] [ "slot", "alive" ]
+            (mut_close _ κ _ Byte z.0 (number 7) (ptr x))
+        have [ "link", "slot" ] [ "last" ]
+            (mono itself (mut_drop _ _ _ _ _) ⨾ follow_one γ z.0 only_part (number 7))
+        update [ "alive" ] [ "alive", "dead" ] (end_lifetime a τ)
+        update [ "lender", "dead", "last" ] [ "x", "_" ] (mut_back _ 0 κ Byte γ (number 7) x)
+        v ← obtain "x" (scalar_place_out _ _ _)
+        loading _ _ "x" refl itself
+        releasing "x" "block" refl (mono (points_room _ _ _) itself)
+        returning refl
+        leaving [] refl (give v.1)
 
-  pub library_proved : Proved (library heap)
-  library_proved _ _ (split_declared κ X Y) = split_meets κ X Y
-  library_proved _ _ (run_with_declared r β Post d) = run_with_meets r β Post d
-  library_proved _ _ (run_declared r β Post d) = run_meets r β Post d
-  library_proved _ _ (discard_declared T w β d) =
-      meets_provided (denotation S.declarations discard_code [ concrete_of T, w ]) [ drops w T β d ]
-        (row_of (discard_contract library_costs T β d)) λ bounds. discard_meets T w β d bounds.0
+  lookups_proved : Proved (lookup_crate get_or_insert)
+  lookups_proved _ _ (get_declared κ) = get_meets κ
+  lookups_proved _ _ (pass_on_declared β κ) = pass_on_meets β κ
+  lookups_proved _ _ (get_or_insert_declared κ) = get_or_insert_meets κ
+  lookups_proved _ _ seven_declared = seven_meets
+  lookups_proved _ _ main_declared =
+      implementing lookups_main [] main_contract (known_from this) refl refl λ _ τ t _ offers. do
+        let instance calm : t.owes ≡ [] = offers.0
+        _ ←
+            invoking _ _ (declares this seven_declared) true [] "_" refl ⊑_static offers
+              partial_covers.fold itself
+        _ ←
+            invoking _ _ (declares this seven_declared) false [] "seven" refl ⊑_static offers
+              partial_covers.fold itself
+        returning refl
+        leaving [ "seven" ] refl itself
+
+abbrev lookup_program : Function → ValidTarget → Executable
+lookup_program body target =
+    portable target [ lookup_crate body ] 388 (concrete_of Byte) partial_fold IsSeven
+
+lookup_proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (target : ValidTarget)
+    → InExecutable (lookup_program get_or_insert target)
+    → ExecutableProof (lookup_program get_or_insert target)
+lookup_proof target inside =
+    let (top, _) = inside.sees in
+    plain_proof inside refl
+      (apart (top & no_more)
+          λ R S runtime top. lookups_proved ⦃R = R⦄ ⦃S = S⦄ ⦃B = runtime.builtins⦄ top,
+        tt)
+      (plain_main (declares top main_declared) (λ _. tt) (λ _. refl) (λ _. ((refl, tt), itself))
+        λ _ _. itself)
+
+pub gets_or_inserts : (target : ValidTarget) → IsAdequate (lookup_program get_or_insert target)
+gets_or_inserts target =
+    passes (lookup_program get_or_insert target)
+      (record { checks = refl; proof = lookup_proof target })
+
+it_runs : HasARun λ chip. lookup_program get_or_insert (as_target chip)
+it_runs = refl
+
+-- ---- A loan can't both escape and come back
+
+pub a_local_cannot_escape : ¬ (IsAdequate (lookup_program lends_a_local (as_target little64)))
+a_local_cannot_escape correct =
+    let e = lookup_program lends_a_local (as_target little64) in
+    faults (program_for e) (main_call e) {events = []} [] refl _ correct.keeps
+
+pub immortal_is_never_dead :
+    ⦃R : Resources⦄ ⦃S : Setting⦄ (Δ : Lifetime) (τ : Token) → immortal Δ ∗ alive τ ∗ dead Δ ⇛ never
+immortal_is_never_dead Δ τ = by do
+  begin [ "immortal", "alive", "dead" ]
+  update [ "immortal", "alive" ] [ "alive" ] (on_borrows _ (extend Δ τ ⊑_static))
+  σ ← obtain "alive" itself
+  refute [ "dead", "alive" ] (mono itself (first _) ⨾ alive_or_dead _ σ.1)

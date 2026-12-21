@@ -1,132 +1,76 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "PANICKED", "program_test")
+#![dialect(Rust)]
 
-# Don't regenerate the output with the compiler that it tests.
-program_test(
-    name = "text",
-    srcs = ["text.rt"],
-    output = "text.stdout",
-    root = "text.rt",
-    status = PANICKED,
-    deps = ["//library/std"],
-)
+fn flags(all: [bool; 11]) -> String {
+    all.iter().map(|it| if *it { '1' } else { '0' }).collect()
+}
 
-program_test(
-    name = "ascii",
-    srcs = ["ascii.rt"],
-    output = "ascii.stdout",
-    root = "ascii.rt",
-    deps = ["//library/std"],
-)
+fn byte_classes(byte: u8) -> String {
+    flags([
+        byte.is_ascii(),
+        byte.is_ascii_digit(),
+        byte.is_ascii_lowercase(),
+        byte.is_ascii_uppercase(),
+        byte.is_ascii_alphabetic(),
+        byte.is_ascii_alphanumeric(),
+        byte.is_ascii_hexdigit(),
+        byte.is_ascii_graphic(),
+        byte.is_ascii_punctuation(),
+        byte.is_ascii_control(),
+        byte.is_ascii_whitespace(),
+    ])
+}
 
-program_test(
-    name = "floats",
-    srcs = ["floats.rt"],
-    output = "floats.stdout",
-    root = "floats.rt",
-    deps = ["//library/std"],
-)
+fn char_classes(it: char) -> String {
+    flags([
+        it.is_ascii(),
+        it.is_ascii_digit(),
+        it.is_ascii_lowercase(),
+        it.is_ascii_uppercase(),
+        it.is_ascii_alphabetic(),
+        it.is_ascii_alphanumeric(),
+        it.is_ascii_hexdigit(),
+        it.is_ascii_graphic(),
+        it.is_ascii_punctuation(),
+        it.is_ascii_control(),
+        it.is_ascii_whitespace(),
+    ])
+}
 
-program_test(
-    name = "byte_search",
-    srcs = ["byte_search.rt"],
-    interpret = False,
-    output = "byte_search.stdout",
-    root = "byte_search.rt",
-    deps = ["//library/std"],
-)
+fn show(it: char) {
+    let (lower, upper) = (
+        it.to_ascii_lowercase() as u32,
+        it.to_ascii_uppercase() as u32,
+    );
+    print!("{} {lower:x} {upper:x} {}", char_classes(it), it.is_alphanumeric());
+    for radix in [2, 10, 11, 16, 36] {
+        print!(" {:?}", it.to_digit(radix));
+    }
+    println!();
+}
 
-program_test(
-    name = "char_search",
-    srcs = ["char_search.rt"],
-    interpret = False,
-    output = "char_search.stdout",
-    root = "char_search.rt",
-    deps = ["//library/std"],
-)
+fn main() {
+    for byte in 0..=255u8 {
+        let (lower, upper) = (byte.to_ascii_lowercase(), byte.to_ascii_uppercase());
+        let same = byte.eq_ignore_ascii_case(&(byte ^ 0x20));
+        print!("{byte:x}: {} {lower:x} {upper:x} {same}, ", byte_classes(byte));
+        show(byte as char);
+    }
 
-program_test(
-    name = "cow",
-    srcs = ["cow.rt"],
-    output = "cow.stdout",
-    root = "cow.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "encodings",
-    srcs = ["encodings.rt"],
-    output = "encodings.stdout",
-    root = "encodings.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "parts",
-    srcs = ["parts.rt"],
-    interpret = False,
-    output = "parts.stdout",
-    root = "parts.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "positions",
-    srcs = ["positions.rt"],
-    output = "positions.stdout",
-    root = "positions.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "searches",
-    srcs = ["searches.rt"],
-    output = "searches.stdout",
-    root = "searches.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "escapes",
-    srcs = ["escapes.rt"],
-    interpret = False,
-    output = "escapes.stdout",
-    root = "escapes.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "unicode",
-    srcs = ["unicode.rt"],
-    interpret = False,
-    output = "unicode.stdout",
-    root = "unicode.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "whitespace",
-    srcs = ["whitespace.rt"],
-    interpret = False,
-    output = "whitespace.stdout",
-    root = "whitespace.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "columns",
-    srcs = ["columns.rs"],
-    output = "columns.stdout",
-    root = "columns.rs",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "in_place",
-    srcs = ["in_place.rt"],
-    output = "in_place.stdout",
-    root = "in_place.rt",
-    deps = ["//library/std"],
-)
+    // Their low bytes are those of ASCII's letters and digits.
+    for it in [
+        '\u{130}',
+        '\u{141}',
+        '\u{161}',
+        '\u{661}',
+        '\u{2160}',
+        '\u{ff41}',
+        '\u{10330}',
+        '\u{10ff41}',
+    ] {
+        print!("{:x}: ", it as u32);
+        show(it);
+    }
+}

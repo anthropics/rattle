@@ -1,33 +1,45 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where a shape's tag and fields end, and which variant has no tag.
+-- Values that are made of handles.
 
-from Prim.Native.Nat use max, ℕ, ◌*◌, ◌+◌, ◌<◌
-from Rattle.layout.specs.Internal.Variants use end_of_variant
-from Rattle.layout.specs.Shape use offsets_in
-from Rattle.layout.specs.Types.MemoContents use Contents
-from Rattle.layout.specs.Types.Shape use Shape
-from Rattle.layout.specs.Types.ShapeParts use Parts
-from Rattle.layout.types use memo-Contents as Contents-variants, shape-Parts as Parts-variants
-from RattleLanguage.Layout.Rules use largest
-from native.List use length
-from std.Option use some as Some
+from Rattle.layout.specs.Handles use Meaning, value_of
+from Rattle.layout.specs.Internal.Nodes use Explains
+from Rattle.layout.specs.Internal.Ranges use Knows
+from Rattle.layout.specs.Types.Layouts use Layouts
+from Rattle.layout.types use
+    concrete-Concrete as Concrete, concrete-Former as Former, concrete-Node as Node
+from RattleGenerated.Prelude use ⊤
+use RattleLanguage.Types
+from RattleLanguage.Types use
+    Declarations, a_const, array_of, instance_of, maybe_uninit_of, simd_of, to_args, witness_of
+from RattleUsable.Conditions use Each
+from std.List use List, map
 from std.Path use ◌≡◌
 
-abbrev pub end_of_parts : Parts → ℕ
-end_of_parts (Parts-variants.Elements it) = it.count * it.size
-end_of_parts (Parts-variants.Variants variants) = largest end_of_variant variants
+abbrev pub formed : Meaning → Former → (arguments : List Concrete) → Types.Concrete
+formed m (Former.Array element count) _ = array_of (value_of m element) count
+formed m (Former.Simd lane count) _ = simd_of (value_of m lane) count
+formed m (Former.MaybeUninit inner) _ = maybe_uninit_of (value_of m inner)
+formed _ (Former.Const number) _ = a_const number
+formed m (Former.Instance id) arguments = instance_of id (to_args (map (value_of m) arguments))
+formed m (Former.Witness id) arguments = witness_of id (to_args (map (value_of m) arguments))
 
-abbrev pub end_of_shape : Shape → ℕ
-end_of_shape shape = max (shape.tag.offset + shape.tag.size) (end_of_parts shape.parts)
+abbrev pub CanForm : List Node → Former → (arguments : List Concrete) → Type 0
+CanForm nodes (Former.Array element _) _ = Knows nodes element
+CanForm nodes (Former.Simd lane _) _ = Knows nodes lane
+CanForm nodes (Former.MaybeUninit inner) _ = Knows nodes inner
+CanForm _ (Former.Const _) _ = ⊤
+CanForm nodes (Former.Instance _) arguments = Each (Knows nodes) arguments
+CanForm nodes (Former.Witness _) arguments = Each (Knows nodes) arguments
 
-abbrev pub end_of_contents : Contents → ℕ
-end_of_contents (Contents-variants.Array shape) = end_of_shape shape
-end_of_contents (Contents-variants.Simd shape) = end_of_shape shape
-end_of_contents (Contents-variants.Instance shape) = end_of_shape shape
-end_of_contents _ = 0
+-- The handle comes from these layouts.
+abbrev pub IsFrom : Layouts → Concrete → Type 0
+IsFrom layouts = Knows layouts.table.nodes
 
-abbrev pub HasUntagged : Shape → Type 0
-HasUntagged shape =
-    (variant : ℕ) → shape.untagged ≡ Some variant → variant < length (offsets_in shape.parts)
+abbrev pub Forms : Layouts → Declarations → Former → List Concrete → Types.Concrete → Type 0
+Forms layouts program former arguments value =
+    (m : Meaning)
+    → m.program ≡ program
+    → Explains m layouts.table.nodes
+    → formed m former arguments ≡ value

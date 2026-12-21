@@ -1,264 +1,159 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A float's whole part, against comparisons with powers of two and Mid's conversion to an integer.
+-- The sequences that change a float's sign, and rounding halves away from zero.
 
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.assembler.specs.Machine use truncated_word
-from Rattle.machine.specs.Sizes use size
-from Rattle.machine.types use Float as Kind, Size
-from Rattle.mid.specs.Floats use to_int
-from Rattle.o3_rules.specs.Lemmas.Floats.Instructions use reads
-from Rattle.o3_tracking.specs.Floats use float_to_signed, format_for
+from Prim.Native.Nat use
+    bit_and, bit_and as Bits-bit_and, bit_or, bit_or as Bits-bit_or, bit_xor,
+    bit_xor as Bits-bit_xor, ℕ, ◌%◌, ◌*◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Machine use bit
+from Rattle.machine.specs.Sizes use format
+from Rattle.machine.types use Float as Kind, FloatUn
+from Rattle.mid.specs.Ops use bin
+from Rattle.mid.types use BinOp, FloatOp
+from Rattle.mir.types use operator-Rounding as Rounding
+from Rattle.o3_rules.specs.Lemmas.Floats.Instructions use arithmetic_result
+from Rattle.o3_tracking.specs.Floats use
+    almost_half, copy_sign, format_for, magnitude, nearly_half_further, round, sign_bit
+from Rattle.o3_tracking.specs.Operations use whole
 from Rattle.wide_run.specs.Run use Floats
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatCasts use HasWholePart
-from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatTheory use IsPattern, down_is_positive
+from Rattle.x64_refinement.specs.Internal.Number.Float use sign_pattern
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatCode use joined_sign, only_sign, without_sign
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatHalves use nearly_half, truncating_rounds_away
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatTheory use
+    IsPattern, of_bits-signed_pattern, sign-of_bits, signed_pattern
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatValues use IsResult
+use RattleIeee.Arithmetic
 from RattleIeee.Bits use of_bits
-use RattleIeee.Compare
-from RattleIeee.Convert use to_signed, to_signed as X-to_signed
 from RattleIeee.Float use
-    Float, canonicalize, down, down as X-down, fin, inf, is_nan, nan, up, up as X-up
-from RattleIntegers.Integer use
-    modulo, neg_ℤ, neg_ℤ as Z-neg_ℤ, negative_part, negsuc, pos, pos as Z-pos, positive_part, ℤ,
-    ℤ as Z-ℤ
-from RattleLanguage.Syntax use i64
-from RattleLanguage.Value use fits, to_bits
-from RattleLemmas.Integers use leb_by_signs
-from RattleLemmas.Widths use bits, of_ℤ, sign_place
-from native.Bits use two-pow-le-two-pow, two-pow-pos
-from native.Nat use le-div_iff_mul-le
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.Logic use ◌⊎◌
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+    Float, Format, canonicalize, inf, is_sign_negative, is_sign_negative as X-is_sign_negative,
+    with_sign
+from RattleLemmas.Floats use negated
+from RattleSep.Proofs.Ieee.Bits use of_bits-fits
+from native.Bits use bit_or_comm
+from native.Bool use leb
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, false, not, true
+from std.Path use ap, ap₂, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- ## Comparing
+-- On words, Mid's operators on bits are the native ones.
+mod _ (x y : ℕ) (has_x : x < 2 ^ 64) (has_y : y < 2 ^ 64) where
+  uncut : (f : ℕ → ℕ → ℕ) → f (x % 2 ^ 64) (y % 2 ^ 64) ≡ f x y
+  uncut f = ap₂ f (mod-eq_of_lt has_x) (mod-eq_of_lt has_y)
 
-abbrev pub power : (sign : Bool) (exponent : ℕ) → Float
-power sign exponent = fin sign 1 (pos exponent)
+  pub whole_and : whole BinOp.And x y ≡ bit_and x y
+  unfolding bin
+  whole_and = uncut Bits-bit_and
 
-abbrev pub plus_zero : Float
-plus_zero = fin false 0 (pos 0)
+  pub whole_or : whole BinOp.Or x y ≡ bit_or x y
+  unfolding bin
+  whole_or = uncut Bits-bit_or
 
--- Where a float that isn't a NaN lies, with its whole part cut off at 65 bits.
-abbrev pub above : Float → ℕ
-above x = positive_part (to_signed 65 x)
+  pub whole_xor : whole BinOp.Xor x y ≡ bit_xor x y
+  unfolding bin
+  whole_xor = uncut Bits-bit_xor
 
-abbrev pub below : Float → ℕ
-below x = negative_part (to_signed 65 x)
+abbrev pub sign_of : Kind → ℕ → Bool
+sign_of f x = leb (sign_pattern (format_for f)) x
 
--- The quotient is at least a limit if the dividend is at least that many divisors.
-by_quotient : (a d limit : ℕ)
-    → 0 < d
-    → ((limit * d ≤ a) × (limit ≤ a / d)) ⊎ ((a < limit * d) × (a / d < limit))
-by_quotient a d limit is_positive = grind (le-div_iff_mul-le {k = d})
+record Bounds (f : Kind) (x : ℕ) (sign : Bool) : Type 0 where
+  is_top : sign_bit f ≡ sign_pattern (format_for f)
+  is_word : x < 2 ^ 64
+  top_is_word : sign_pattern (format_for f) < 2 ^ 64
+  is_below : x % sign_pattern (format_for f) < sign_pattern (format_for f)
+  sign_is_word : bit sign * sign_pattern (format_for f) < 2 ^ 64
 
-negated_parts : (k : ℕ) → (positive_part (neg_ℤ (pos k)) ≡ 0) × (negative_part (neg_ℤ (pos k)) ≡ k)
-negated_parts zero = (refl, refl)
-negated_parts (suc _) = (refl, refl)
+bounds : (f : Kind) (x : ℕ) (sign : Bool) → IsPattern (format_for f) x → Bounds f x sign
+bounds Kind.F32 x true is_small = omega
+bounds Kind.F64 x true is_small = omega
+bounds Kind.F32 x false is_small = omega
+bounds Kind.F64 x false is_small = omega
 
-abbrev pub Decides : Bool → (yes no : Type 0) → Type 0
-Decides test Yes No = (test ≡ true → Yes) × (test ≡ false → No)
-
-pub record Compares (x : Float) (exponent : ℕ) : Type 0 where
-  pub at_least :
-      Decides
-        (Compare.le (power false exponent) x)
-        (2 ^ exponent ≤ above x)
-        (above x < 2 ^ exponent)
-  pub less :
-      Decides
-        (Compare.lt x (power false exponent))
-        (above x < 2 ^ exponent)
-        (2 ^ exponent ≤ above x)
-  pub at_most :
-      Decides (Compare.le x (power true exponent)) (2 ^ exponent ≤ below x) (below x < 2 ^ exponent)
-  pub not_above : Decides (Compare.le x plus_zero) (above x ≡ 0) (below x ≡ 0)
-
-pub compares : (x : Float) (exponent : ℕ) → is_nan x ≡ false → exponent ≤ 64 → Compares x exponent
-compares (nan _ _ _) _ never _ = absurd (cc only never)
-compares x exponent _ is_small =
-    by_kind x tt (two-pow-pos exponent, two-pow-le-two-pow _ _ is_small)
-  where
-    IsNumber : Float → Type 0
-    IsNumber (nan _ _ _) = ⊥
-    IsNumber _ = Unit
-
-    by_kind : (y : Float)
-        → IsNumber y
-        → (0 < 2 ^ exponent) × (2 ^ exponent ≤ 2 ^ 64)
-        → Compares y exponent
-    by_kind (nan _ _ _) never _ = absurd never
-    by_kind (inf false) _ bounds = grind_qf only bounds
-    by_kind (inf true) _ bounds = grind_qf only bounds
-    by_kind (fin false m e) _ bounds = grind_qf only (bounds, down_is_positive e,
-        by_quotient (m * up e) (down e) (2 ^ exponent) (down_is_positive e),
-        by_quotient (m * up e) (down e) 1 (down_is_positive e))
-    by_kind (fin true m e) _ bounds = grind_qf only (bounds, down_is_positive e,
-        by_quotient (m * up e) (down e) (2 ^ exponent) (down_is_positive e),
-        negated_parts (min (m * up e / down e) (2 ^ 65)))
-
-pub above_power : (x : Float) (exponent : ℕ)
-    → is_nan x ≡ false
-    → exponent ≤ 64
-    → Decides (Compare.lt (power true exponent) x) (below x < 2 ^ exponent) (2 ^ exponent ≤ below x)
-above_power x exponent is_number is_small =
-    by_kind x is_number (two-pow-pos exponent, two-pow-le-two-pow _ _ is_small)
-  where
-    by_kind : (y : Float)
-        → is_nan y ≡ false
-        → (0 < 2 ^ exponent) × (2 ^ exponent ≤ 2 ^ 64)
-        → Decides
-            (Compare.lt (power true exponent) y)
-            (below y < 2 ^ exponent)
-            (2 ^ exponent ≤ below y)
-    by_kind (nan _ _ _) never _ = absurd (cc only never)
-    by_kind (inf false) _ bounds = grind_qf only bounds
-    by_kind (inf true) _ bounds = grind_qf only bounds
-    by_kind (fin false m e) _ bounds =
-        grind_qf only (bounds, by_quotient 0 (down e) (2 ^ exponent) (down_is_positive e))
-    by_kind (fin true m e) _ bounds = grind_qf only (bounds, down_is_positive e,
-        by_quotient (m * up e) (down e) (2 ^ exponent) (down_is_positive e),
-        negated_parts (min (m * up e / down e) (2 ^ 65)))
-
-pub above_zero : (x : Float) → Decides (Compare.lt plus_zero x) (below x ≡ 0) (above x ≡ 0)
-above_zero (nan _ _ _) = grind_qf only tt
-above_zero (inf false) = grind_qf only tt
-above_zero (inf true) = grind_qf only tt
-above_zero (fin false m e) =
-    grind_qf only (down_is_positive e, by_quotient (m * up e) (down e) 1 (down_is_positive e))
-above_zero (fin true m e) = grind_qf only (negated_parts (min (m * up e / down e) (2 ^ 65)))
-
-pub above_is_number : (x y : Float) → Compare.lt x y ≡ true → is_nan y ≡ false
-above_is_number (nan _ _ _) _ never = absurd (cc only never)
-above_is_number (inf _) (nan _ _ _) never = absurd (cc only never)
-above_is_number (fin _ _ _) (nan _ _ _) never = absurd (cc only never)
-above_is_number _ (inf _) _ = refl
-above_is_number _ (fin _ _ _) _ = refl
-
-pub below_number : (x : Float) (n : ℕ)
-    → is_nan x ≡ false
-    → (0 < n) × (n < 2 ^ 64)
-    → Decides (Compare.lt x (fin false n (pos 0))) (above x < n) (n ≤ above x)
-below_number (nan _ _ _) _ never _ = absurd (cc only never)
-below_number (inf false) _ _ bounds = grind_qf only bounds
-below_number (inf true) _ _ bounds = grind_qf only bounds
-below_number (fin false m e) n _ bounds =
-    grind_qf only
-      (bounds, down_is_positive e, by_quotient (m * up e) (down e) n (down_is_positive e))
-below_number (fin true m e) n _ bounds = grind_qf only (bounds, down_is_positive e,
-    by_quotient 0 (down e) n (down_is_positive e), negated_parts (min (m * up e / down e) (2 ^ 65)))
-
-pub number_part : (n : ℕ) → n < 2 ^ 64 → HasWholePart (fin false n (pos 0)) (pos n)
-number_part n is_small = record { is_number = refl; is = ap pos (omega only is_small) }
-
--- ## Converting
-
-at_most_63 : (s : Size) → 2 ^ sign_place (size s) ≤ 2 ^ 63
-at_most_63 Size.S32 = omega
-at_most_63 Size.S64 = omega
-
-abbrev signed_part : (h : ℕ) (sign : Bool) (q : ℕ) → Z-ℤ
-signed_part h sign q = cond sign (Z-neg_ℤ (Z-pos (min q (2 ^ h)))) (Z-pos (min q (2 ^ h - 1)))
-
-abbrev IsWithin : Size → ℤ → Type 0
-IsWithin s n =
-    (negative_part n ≤ 2 ^ sign_place (size s)) × (positive_part n < 2 ^ sign_place (size s))
-
-abbrev IsConverted : Size → (sign : Bool) (q : ℕ) → ℤ → Type 0
-IsConverted s sign q n =
-    let w = size s in
-    (leb_by_signs (Z-pos (2 ^ sign_place w)) (signed_part (suc (sign_place w)) sign q) ≡ false)
-    × (of_ℤ w (signed_part (sign_place w) sign q) ≡ modulo n (2 ^ bits w))
-
-positive_is_converted :
-    (s : Size) (q : ℕ) → q < 2 ^ sign_place (size s) → IsConverted s false q (pos q)
-positive_is_converted Size.S32 q is_small = grind_qf
-positive_is_converted Size.S64 q is_small = grind_qf
-
-negative_is_converted :
-    (s : Size) (q : ℕ) → q ≤ 2 ^ sign_place (size s) → IsConverted s true q (neg_ℤ (pos q))
-negative_is_converted s q is_small =
-    let uncut : min q (2 ^ sign_place (size s)) ≡ q = omega in
-    let also_uncut : min q (2 ^ suc (sign_place (size s))) ≡ q = omega in
-    rw (uncut, also_uncut) (negated s q is_small)
-  where
-    negated : (s : Size) (k : ℕ)
-        → k ≤ 2 ^ sign_place (size s)
-        → (leb_by_signs (Z-pos (2 ^ sign_place (size s))) (Z-neg_ℤ (Z-pos k)) ≡ false)
-          × (of_ℤ (size s) (Z-neg_ℤ (Z-pos k)) ≡ modulo (neg_ℤ (pos k)) (2 ^ bits (size s)))
-    negated Size.S32 zero _ = (refl, refl)
-    negated Size.S64 zero _ = (refl, refl)
-    negated Size.S32 (suc k) at_most = (refl, omega)
-    negated Size.S64 (suc k) at_most = (refl, omega)
-
-is_converted : (s : Size) (sign : Bool) (q : ℕ) (n : ℤ)
-    → cond sign (neg_ℤ (pos (min q (2 ^ 65)))) (pos (min q (2 ^ 65 - 1))) ≡ n
-    → IsWithin s n
-    → IsConverted s sign q n
-is_converted s false q n is bounds =
-    let is_small : 2 ^ sign_place (size s) ≤ 2 ^ 63 = at_most_63 s in
-    let same : min q (2 ^ 65 - 1) ≡ q = omega only (ap positive_part is, bounds, is_small) in
-    subst (IsConverted s false q) (ap pos (sym same) ∙ is)
-      (positive_is_converted s q (omega only (ap positive_part is, bounds, same)))
-is_converted s true q n is bounds =
-    let is_small : 2 ^ sign_place (size s) ≤ 2 ^ 63 = at_most_63 s in
-    let part = sym (negated_parts (min q (2 ^ 65))).1 ∙ ap negative_part is in
-    let same : min q (2 ^ 65) ≡ q = omega only (part, bounds, is_small) in
-    subst (IsConverted s true q) (ap (λ k. neg_ℤ (pos k)) (sym same) ∙ is)
-      (negative_is_converted s q (omega only (part, bounds, same)))
-
-converts : (s : Size) (x : Float) (junk : ℕ) (n : ℤ)
-    → HasWholePart x n
-    → IsWithin s n
-    → let w = size s in
-      cond
-        (is_nan x || leb_by_signs (Z-pos (2 ^ sign_place w)) (X-to_signed (suc (sign_place w)) x))
-        junk
-        (of_ℤ w (X-to_signed (sign_place w) x))
-      ≡ modulo n (2 ^ bits w)
-unfolding is_nan X-to_signed
-converts _ (nan _ _ _) _ _ has _ = absurd (cc only has.is_number)
-converts s (inf true) _ n has bounds =
-    absurd (omega only (ap negative_part has.is, bounds, at_most_63 s))
-converts s (inf false) _ n has bounds =
-    absurd (omega only (ap positive_part has.is, bounds, at_most_63 s))
-converts s (fin sign m e) junk n has bounds =
-    let part = λ (q : ℕ). cond sign (neg_ℤ (pos (min q (2 ^ 65)))) (pos (min q (2 ^ 65 - 1))) in
-    let (is_inside, is_word) = is_converted s sign (m * X-up e / X-down e) n has.is bounds in
-    rw is_inside is_word
-
-pub to_signed_word : (floats : Floats) (f : Kind) (s : Size) (x : ℕ) (n : ℤ)
+pub magnitude_word : (f : Kind) (x : ℕ)
     → IsPattern (format_for f) x
-    → HasWholePart (of_bits (format_for f) x) n
-    → (negative_part n ≤ 2 ^ sign_place (size s)) × (positive_part n < 2 ^ sign_place (size s))
-    → float_to_signed floats f s x ≡ modulo n (2 ^ bits (size s))
-unfolding to_int
-to_signed_word floats f s x n is_small has =
-    converts s _ _ n (subst (λ y. HasWholePart y n) (reads f x is_small) has)
+    → magnitude f x ≡ signed_pattern (format_for f) false x
+magnitude_word f x is_small =
+    let it = bounds f x false is_small in
+    ap (λ top. whole BinOp.And x (top - 1)) it.is_top
+    ∙ whole_and x _ it.is_word (omega only it.top_is_word)
+    ∙ without_sign (format_for f) x
+    ∙ omega only
 
-pub part_of_same :
-    (x y : Float) (n : ℤ) → canonicalize x ≡ canonicalize y → HasWholePart y n → HasWholePart x n
-part_of_same x y n same has =
-    let (is_number, is) = alike x in
-    let (also_number, also_is) = alike y in
-    record {
-      is_number = is_number ∙ ap is_nan same ∙ sym also_number ∙ has.is_number;
-      is = is ∙ ap (to_signed 65) same ∙ sym also_is ∙ has.is;
-    }
-  where
-    alike : (z : Float)
-        → (is_nan z ≡ is_nan (canonicalize z)) × (to_signed 65 z ≡ to_signed 65 (canonicalize z))
-    alike (inf _) = (refl, refl)
-    alike _ = (refl, refl)
+pub negated_word : (f : Kind) (x : ℕ)
+    → IsPattern (format_for f) x
+    → negated (format f) x ≡ signed_pattern (format_for f) (not (sign_of f x)) x
+unfolding negated
+negated_word Kind.F32 x is_small = grind_qf
+negated_word Kind.F64 x is_small = grind_qf
 
-pub part_of_truncated :
-    (x : Float) (k : ℕ) → truncated_word x ≡ k → k < 2 ^ 63 → HasWholePart x (pos k)
-part_of_truncated x k same is_small =
-    let (is_number, is) = by_parts (is_nan x) (to_signed 65 x) same in
-    record { is_number = is_number; is = is }
+pub copy_sign_word : (f : Kind) (x y : ℕ)
+    → IsPattern (format_for f) x
+    → IsPattern (format_for f) y
+    → copy_sign f x f y ≡ signed_pattern (format_for f) (sign_of f y) x
+copy_sign_word f x y has_x has_y =
+    let top = sign_pattern (format_for f) in
+    let sign = bit (sign_of f y) in
+    let it = bounds f x (sign_of f y) has_x in
+    let has_rest : magnitude f x ≡ x % top = magnitude_word f x has_x ∙ omega only in
+    let has_sign =
+      ap (whole BinOp.And y) it.is_top
+      ∙ whole_and y top (bounds f y false has_y).is_word it.top_is_word
+      ∙ only_sign (format_for f) y has_y in
+    is_aligned f
+    ∙ ap₂ (whole BinOp.Or) has_rest has_sign
+    ∙ whole_or (x % top) (sign * top) (omega only (it.is_below, it.top_is_word)) it.sign_is_word
+    ∙ bit_or_comm (x % top) (sign * top)
+    ∙ joined_sign (format_for f) sign (x % top) it.is_below
   where
-    by_parts : (b : Bool) (n : ℤ)
-        → cond (not b && fits i64 n) (to_bits i64 n) (2 ^ 63) ≡ k
-        → (b ≡ false) × (n ≡ pos k)
-    by_parts b (pos j) found = grind_qf only (found, is_small)
-    by_parts b (negsuc j) found = grind_qf only (found, is_small)
+    is_aligned : (own : Kind)
+        → copy_sign own x own y
+          ≡ whole BinOp.Or (magnitude own x) (whole BinOp.And y (sign_bit own))
+    is_aligned Kind.F32 = refl
+    is_aligned Kind.F64 = refl
+
+-- ## Halves
+
+half_value : (f : Kind) (sign : Bool)
+    → IsPattern (format_for f) (almost_half f)
+      × (with_sign sign (of_bits (format_for f) (almost_half f)) ≡ nearly_half (format f) sign)
+half_value Kind.F32 sign = (omega, refl)
+half_value Kind.F64 sign = (omega, refl)
+
+truncates_alike : (own : Format) (x : Float)
+    → Arithmetic.to_whole Arithmetic.toward_zero own (canonicalize x)
+      ≡ Arithmetic.to_whole Arithmetic.toward_zero own x
+truncates_alike _ (inf _) = refl
+truncates_alike _ _ = refl
+
+pub rounds_away : (floats : Floats) (f : Kind) (x : ℕ)
+    → IsPattern (format_for f) x
+    → IsPattern (format_for f) (nearly_half_further floats f x)
+      × IsResult
+          (format_for f)
+          (round floats f Rounding.TiesAway x)
+          (Arithmetic.to_whole Arithmetic.ties_away (format_for f) (of_bits (format_for f) x))
+rounds_away floats f x is_small =
+    let own = format_for f in
+    let g = format f in
+    let truncated = Arithmetic.to_whole Arithmetic.toward_zero own in
+    let (half_is_small, has_half) = half_value f (sign_of f x) in
+    let step = copy_sign f (almost_half f) f x in
+    let is_step = copy_sign_word f (almost_half f) x half_is_small is_small in
+    let (step_is_small, step_value) = of_bits-signed_pattern own (sign_of f x) (almost_half f) in
+    let moved = nearly_half_further floats f x in
+    let adds =
+      arithmetic_result floats f FloatOp.Add x step
+        (subst⁻¹ (IsPattern own) is_step step_is_small) in
+    let y = of_bits g x in
+    let half = nearly_half g (X-is_sign_negative y) in
+    let has_sign = sym (sign-of_bits own x) in
+    let is_half : of_bits own step ≡ half =
+      ap (of_bits own) is_step ∙ step_value ∙ has_half ∙ ap (λ sign. nearly_half g sign) has_sign in
+    (adds.is_small,
+      subst (IsResult own (round floats f Rounding.TiesAway x))
+        (sym (truncates_alike own (of_bits own moved))
+          ∙ ap truncated adds.is
+          ∙ truncates_alike own _
+          ∙ ap truncated (ap (Arithmetic.add own y) is_half)
+          ∙ truncating_rounds_away g y (of_bits-fits g x))
+        (arithmetic_result floats f (FloatOp.Of FloatUn.Trunc) moved moved adds.is_small))

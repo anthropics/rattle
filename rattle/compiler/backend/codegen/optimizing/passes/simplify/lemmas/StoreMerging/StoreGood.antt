@@ -1,295 +1,121 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a merge of two stores leaves well formed: the new register, and the rows it changes.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌
-from Rattle.ids.types use Class
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Edges use cases_up_to, edge_at
-from Rattle.mid.specs.Graph use end_of, graph, line_of
-from Rattle.mid.specs.Grown use Sized, block_row, fresh_row
-from Rattle.mid.specs.Shape use
-    Below, Shaped, TermRuns, Word, addr_regs, end_regs, line_reads, line_writes, operand_regs
-from Rattle.mid.specs.TheConstants use REGS
-from Rattle.mid.types use Addr, Func, Inst, Operand, Otherwise, Term
-from Rattle.mid_func.specs.Fits use InstFits, Shaped-of, term_rows
-from Rattle.simplify.specs.Bounds.Marks use with_row
-from Rattle.simplify.specs.Kept use Good
-from Rattle.simplify.specs.Lemmas.Checking.SweptShape use Shaped-row
-from Rattle.simplify.specs.Lemmas.StoreMerging.StoreWalk use upper
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Lines use below_more, end_Below, run_fits
-from Rattle.simplify.specs.Merging use Traced, Writers, by_bits, by_shr, by_zext, here
-from Rattle.simplify.types use cleanup-stores-Tables as Tables, ssa-roles-Roles as Roles
-from RattleLemmas.Widths use FitsSigned, w32
-from native.List use get_or, length-set
+-- The graphs between two stores and their merge: one block differs, and each step of the pass holds
+-- of the whole graph.
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.mid.specs.Graph use Code, End, Graph, Line, jump
+from Rattle.simplify_theory.specs.Fused use Fused, FusedCode, FusedLines, done as lines_end, same
+from Rattle.simplify_theory.specs.Lemmas.Reshaping use Follows-same, ends_same, lines_same
+from Rattle.simplify_theory.specs.Reshaped use Reshaped, Unrolls, line
+from Rattle.simplify_theory.specs.Swept use Swept, SweptCode
+from Rattle.simplify_theory.specs.Uses use Each, done, more
+from Rattle.walk_theory.specs.Walked use ◌∈◌
+from native.Decide use ℕ_discrete
+from native.List use get_elem?, length, length-set, set
+from std.Bool use Bool
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use refl, ◌≡◌
+use std.List.Memᴰ
+from std.Option use Option, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub Below-left : (n₀ : ℕ) (xs ys : List ℕ) → Below n₀ (xs ++ ys) → Below n₀ xs
-Below-left n₀ [] ys h = tt
-Below-left n₀ (x ∷ xs) ys h = (h.0, Below-left n₀ xs ys h.1)
+abbrev pub with_code : Graph → ℕ → Code → Graph
+with_code G b c = record { blocks = set G.blocks b c; params = G.params; area = G.area }
 
-pub Below-right : (n₀ : ℕ) (xs ys : List ℕ) → Below n₀ (xs ++ ys) → Below n₀ ys
-Below-right n₀ [] ys h = h
-Below-right n₀ (x ∷ xs) ys h = Below-right n₀ xs ys h.1
+pub at_set_same :
+    (l : List Code) (b : ℕ) (v : Code) → b < length l → get_elem? (set l b v) b ≡ some v
+at_set_same [] b v h = absurd omega
+at_set_same (x ∷ xs) zero v h = refl
+at_set_same (x ∷ xs) (suc b) v h = at_set_same xs b v omega
 
-pub Sized-row : (g : Func) (row : ℕ) (x : Inst) → Sized g → Sized (with_row g row x)
-Sized-row g row x s = record {
-  blocks = s.blocks;
-  insts = rw (length-set g.insts row x) s.insts;
-  operands = s.operands;
-  results = s.results;
-  cases = s.cases;
-  classes = s.classes;
-  nblocks = s.nblocks;
-  ninsts = s.ninsts;
-  noperands = s.noperands;
-  nresults = s.nresults;
-  ncases = s.ncases;
-  nregs = s.nregs;
+pub at_set_other :
+    (l : List Code) (b x : ℕ) (v : Code) → ¬ (x ≡ b) → get_elem? (set l b v) x ≡ get_elem? l x
+at_set_other [] b x v o = refl
+at_set_other (y ∷ ys) zero zero v o = absurd (o refl)
+at_set_other (y ∷ ys) zero (suc x) v o = refl
+at_set_other (y ∷ ys) (suc b) zero v o = refl
+at_set_other (y ∷ ys) (suc b) (suc x) v o = at_set_other ys b x v λ e. o (ap suc e)
+
+each_same : (R : Code → Code → Type 0) (l : List Code) → ((x : Code) → x ∈ l → R x x) → Each R l l
+each_same R [] h = done
+each_same R (x ∷ xs) h = more (h x (Memᴰ.head refl)) (each_same R xs λ y m. h y (Memᴰ.tail m))
+
+Each-set : (R : Code → Code → Type 0) (l : List Code) (b : ℕ) (c c' : Code)
+    → b < length l
+    → R c c'
+    → ((x : Code) → x ∈ l → R x x)
+    → Each R (set l b c) (set l b c')
+Each-set R [] b c c' h r s = absurd omega
+Each-set R (x ∷ xs) zero c c' h r s = more r (each_same R xs λ y m. s y (Memᴰ.tail m))
+Each-set R (x ∷ xs) (suc b) c c' h r s =
+    more (s x (Memᴰ.head refl)) (Each-set R xs b c c' omega r λ y m. s y (Memᴰ.tail m))
+
+pub lines_stay : (ls : List Line) → FusedLines ls ls
+lines_stay [] = lines_end
+lines_stay (x ∷ xs) = same x (lines_stay xs)
+
+pub lines_after : (xs ys zs : List Line) → FusedLines ys zs → FusedLines (xs ++ ys) (xs ++ zs)
+lines_after [] ys zs h = h
+lines_after (x ∷ xs) ys zs h = same x (lines_after xs ys zs h)
+
+pub Fused-at : (H : Graph) (b : ℕ) (c c' : Code)
+    → b < length H.blocks
+    → FusedCode c c'
+    → Fused (with_code H b c) (with_code H b c')
+Fused-at H b c c' near code = record {
+  params = refl;
+  area = refl;
+  blocks = Each-set FusedCode H.blocks b c c' near code λ x m. (lines_stay x.0, refl);
 }
 
-pub Sized-fresh : (f : Func) (c : Class) → Sized f → f.nregs < REGS → Sized (fresh_row f c)
-Sized-fresh f c s room = record {
-  blocks = s.blocks;
-  insts = s.insts;
-  operands = s.operands;
-  results = s.results;
-  cases = s.cases;
-  classes = rw (length-set f.classes f.nregs c) s.classes;
-  nblocks = s.nblocks;
-  ninsts = s.ninsts;
-  noperands = s.noperands;
-  nresults = s.nresults;
-  ncases = s.ncases;
-  nregs = omega;
+pub Swept-at : (H : Graph) (b : ℕ) (c c' : Code) (needed : ℕ → Bool)
+    → b < length H.blocks
+    → SweptCode needed c c'
+    → ((x : Code) → x ∈ H.blocks → SweptCode needed x x)
+    → Swept (with_code H b c) (with_code H b c')
+Swept-at H b c c' needed near code rest = record {
+  needed = needed;
+  params = refl;
+  area = refl;
+  blocks = Each-set (SweptCode needed) H.blocks b c c' near code rest;
 }
 
-mod _ (f : Func) (c : Class) where
-  Term-fresh : (t : Term) → TermRuns f t → TermRuns (fresh_row f c) t
-  Term-fresh (Term.Jump v1) h = h
-  Term-fresh (Term.Branch v1 v2 v3) h = h
-  Term-fresh (Term.Switch v1 v2 v3) h = h
-  Term-fresh (Term.Return v1) h = h
-  Term-fresh Term.Stuck h = h
+pub unroll_after : (G G' : Graph) (o : ℕ → Option ℕ) (e' e : End) (xs ys zs : List Line)
+    → Unrolls G G' o e' ys e zs
+    → Unrolls G G' o e' (xs ++ ys) e (xs ++ zs)
+unroll_after G G' o e' e [] ys zs u = u
+unroll_after G G' o e' e (x ∷ xs) ys zs u = line x (unroll_after G G' o e' e xs ys zs u)
 
-  end_fresh : (t : Term) → end_of (fresh_row f c) t ≡ end_of f t
-  end_fresh (Term.Jump v1) = refl
-  end_fresh (Term.Branch v1 v2 v3) = refl
-  end_fresh (Term.Switch v1 v2 v3) = refl
-  end_fresh (Term.Return v1) = refl
-  end_fresh Term.Stuck = refl
-
-  edge_fresh : (t : Term) (k : ℕ) → edge_at (fresh_row f c) t k ≡ edge_at f t k
-  edge_fresh (Term.Jump v1) k = refl
-  edge_fresh (Term.Branch v1 v2 v3) k = refl
-  edge_fresh (Term.Switch v1 v2 Otherwise.Stuck) k = refl
-  edge_fresh (Term.Switch v1 v2 (Otherwise.Goto l)) k = refl
-  edge_fresh (Term.Return v1) k = refl
-  edge_fresh Term.Stuck k = refl
-
-  cases_fresh : (n : ℕ) → cases_up_to (fresh_row f c) n ≡ cases_up_to f n
-  cases_fresh zero = refl
-  cases_fresh (suc n) = rw (cases_fresh n) refl
-
-  -- a line of f fits the function with one register more
-  fits_fresh : (x : Inst) → InstFits f x → InstFits (fresh_row f c) x
-  fits_fresh Inst.Nop h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f Inst.Nop)) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f Inst.Nop)) omega h.2)
-  fits_fresh (Inst.Move v1 v2) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Move v1 v2))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Move v1 v2))) omega h.2)
-  fits_fresh (Inst.Bin v1 v2 v3 v4 v5) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Bin v1 v2 v3 v4 v5))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Bin v1 v2 v3 v4 v5))) omega
-        h.2)
-  fits_fresh (Inst.Div v1 v2 v3 v4 v5) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Div v1 v2 v3 v4 v5))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Div v1 v2 v3 v4 v5))) omega
-        h.2)
-  fits_fresh (Inst.Un v1 v2 v3 v4) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Un v1 v2 v3 v4))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Un v1 v2 v3 v4))) omega h.2)
-  fits_fresh (Inst.Zext v1 v2 v3) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Zext v1 v2 v3))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Zext v1 v2 v3))) omega h.2)
-  fits_fresh (Inst.Sext v1 v2 v3 v4) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Sext v1 v2 v3 v4))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Sext v1 v2 v3 v4))) omega h.2)
-  fits_fresh (Inst.AssumeFits v1 v2 v3) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.AssumeFits v1 v2 v3))) omega
-        h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.AssumeFits v1 v2 v3))) omega
-        h.2)
-  fits_fresh (Inst.AssumeIs v2 v3 v1) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.AssumeIs v2 v3 v1))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.AssumeIs v2 v3 v1))) omega h.2)
-  fits_fresh (Inst.Set v1 v2) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Set v1 v2))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Set v1 v2))) omega h.2)
-  fits_fresh (Inst.Select v1 v2 v3 v4) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Select v1 v2 v3 v4))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Select v1 v2 v3 v4))) omega
-        h.2)
-  fits_fresh (Inst.Lea v1 v2) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Lea v1 v2))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Lea v1 v2))) omega h.2)
-  fits_fresh (Inst.Load v1 v2 v3) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Load v1 v2 v3))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Load v1 v2 v3))) omega h.2)
-  fits_fresh (Inst.Store v1 v2 v3) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Store v1 v2 v3))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Store v1 v2 v3))) omega h.2)
-  fits_fresh (Inst.Copy v1 v2 v3 v4) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Copy v1 v2 v3 v4))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Copy v1 v2 v3 v4))) omega h.2)
-  fits_fresh (Inst.Bulk v1 v2 v3 v4) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Bulk v1 v2 v3 v4))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Bulk v1 v2 v3 v4))) omega h.2)
-  fits_fresh (Inst.FloatBin v1 v2 v3 v4 v5) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.FloatBin v1 v2 v3 v4 v5))) omega
-        h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.FloatBin v1 v2 v3 v4 v5)))
-        omega h.2)
-  fits_fresh (Inst.Three v1 v3 v4 v5 v2) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Three v1 v3 v4 v5 v2))) omega
-        h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Three v1 v3 v4 v5 v2))) omega
-        h.2)
-  fits_fresh (Inst.Block v1 hi v3 v4 v5 v2) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Block v1 hi v3 v4 v5 v2))) omega
-        h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Block v1 hi v3 v4 v5 v2)))
-        omega h.2)
-  fits_fresh (Inst.Lanes v1 v2 v3 v4 v5) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Lanes v1 v2 v3 v4 v5))) omega
-        h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Lanes v1 v2 v3 v4 v5))) omega
-        h.2)
-  fits_fresh (Inst.Address v3 v2) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Address v3 v2))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Address v3 v2))) omega h.2)
-  fits_fresh (Inst.FloatNeg v1 v2 v3) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.FloatNeg v1 v2 v3))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.FloatNeg v1 v2 v3))) omega h.2)
-  fits_fresh (Inst.IntToFloat v1 v2 v3 v4) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.IntToFloat v1 v2 v3 v4))) omega
-        h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.IntToFloat v1 v2 v3 v4))) omega
-        h.2)
-  fits_fresh (Inst.FloatToInt v1 v2 v3 v4) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.FloatToInt v1 v2 v3 v4))) omega
-        h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.FloatToInt v1 v2 v3 v4))) omega
-        h.2)
-  fits_fresh (Inst.FloatToFloat v1 v2 v3) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.FloatToFloat v1 v2 v3))) omega
-        h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.FloatToFloat v1 v2 v3))) omega
-        h.2)
-  fits_fresh (Inst.Call v1 v2 v3) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Call v1 v2 v3))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Call v1 v2 v3))) omega h.2)
-  fits_fresh (Inst.Havoc v1) h = (h.0,
-      below_more f.nregs (f.nregs + 1) (line_reads (line_of f (Inst.Havoc v1))) omega h.1,
-      below_more f.nregs (f.nregs + 1) (line_writes (line_of f (Inst.Havoc v1))) omega h.2)
-
-  pub Shaped-fresh : (roles : Roles) → Good f → f.nregs < REGS → Shaped (fresh_row f c)
-  unfolding graph
-  Shaped-fresh roles good room =
-      Shaped-of (fresh_row f c) good.1.whole good.1.first
-        (below_more f.nregs (f.nregs + 1) (graph f).params omega good.1.params) good.1.param_run
-        (λ b l.
-          let term = (block_row f b).term in
-          (run_fits f roles good b l, (Term-fresh term (term_rows f good.0 good.1 b l),
-            λ k m. rw (edge_fresh term k) (good.1.go b k l m),
-            rw (end_fresh term) (
-              below_more f.nregs (f.nregs + 1) (end_regs (end_of f term)) omega
-                (end_Below f roles good b l)))))
-        (rw (cases_fresh f.nblocks) good.1.switches)
-        (λ i h. fits_fresh (get_or f.insts i Inst.Nop) (good.1.rows i h))
-        (record {
-          insts = good.1.words.insts;
-          operands = good.1.words.operands;
-          terms = good.1.words.terms;
-        })
-
--- what origin reaches is an operand of the function
-pub Traced-fit : (f : Func) (t : Tables) (len : ℕ)
-    → Good f
-    → Writers f t
-    → {o p : Operand} {s u : ℕ} → Traced f t len o s p u
-    → Below f.nregs (operand_regs o)
-    → Word o
-    → Below f.nregs (operand_regs p) × Word p
-Traced-fit f t len good writers (here o s) below word = (below, word)
-Traced-fit f t len good writers (by_bits x v shift u same small) below word = (tt, small)
-Traced-fit f t len good writers (by_zext r d src row w near e told small rest) below word =
-    let (low, out) = writers r.id row near e in
-    let fit = rw told at (good.1.rows row low) in
-    Traced-fit f t len good writers rest ((fit.1.0, tt)) tt
-Traced-fit f t len good writers (by_shr r d lhs row n s near e told narrow small rest) below word =
-    let (low, out) = writers r.id row near e in
-    let fit = rw told at (good.1.rows row low) in
-    let words = rw told at (good.1.words.insts row low) in
-    Traced-fit f t len good writers rest (Below-left f.nregs (operand_regs lhs) _ fit.1) words.0
-
-Below-app : (n₀ : ℕ) (xs ys : List ℕ) → Below n₀ xs → Below n₀ ys → Below n₀ (xs ++ ys)
-Below-app n₀ [] ys h k = k
-Below-app n₀ (x ∷ xs) ys h k = (h.0, Below-app n₀ xs ys h.1 k)
-
--- the merged rows, with no shift
-pub Good-nop : (roles : Roles) (f : Func) (last row : ℕ) (w : Width) (ad : Addr) (word : Operand)
-    → Good f
-    → last < f.ninsts
-    → row < f.ninsts
-    → Below f.nregs (addr_regs ad)
-    → Below f.nregs (operand_regs word)
-    → Word word
-    → FitsSigned w32 ad.disp
-    → Good (with_row (with_row f last Inst.Nop) row (Inst.Store w ad word))
-Good-nop roles f last row w ad word good n₁ n₂ b₁ b₂ words disp =
-    let g₁ = with_row f last Inst.Nop in
-    let good₁ : Good g₁ = (Sized-row f last Inst.Nop good.0,
-      Shaped-row roles f last Inst.Nop good n₁ (tt, tt, tt) tt) in
-    let x = Inst.Store w ad word in
-    (Sized-row g₁ row x good₁.0,
-      Shaped-row roles g₁ row x good₁ n₂
-        (tt, Below-app f.nregs (addr_regs ad) (operand_regs word) b₁ b₂, tt) (words, disp))
-
--- and with the new register
-pub Good-shift :
-    (roles : Roles) (f : Func) (last row shift : ℕ) (w : Width) (ad : Addr) (word : Operand)
-    → Good f
-    → last < f.ninsts
-    → row < f.ninsts
-    → f.nregs < REGS
-    → Below f.nregs (addr_regs ad)
-    → Below f.nregs (operand_regs word)
-    → Word word
-    → shift < 2 ^ 64
-    → FitsSigned w32 ad.disp
-    → Good (
-        with_row
-          (with_row (fresh_row f Class.Int) last (upper f.nregs word shift))
-          row
-          (Inst.Store w ad (Operand.Reg (record { id = f.nregs }))))
-Good-shift roles f last row shift w ad word good n₁ n₂ room b₁ b₂ words small disp =
-    let n = f.nregs in
-    let h = fresh_row f Class.Int in
-    let good₀ : Good h =
-      (Sized-fresh f Class.Int good.0 room, Shaped-fresh f Class.Int roles good room) in
-    let x = upper n word shift in
-    let on_word = below_more n (n + 1) (operand_regs word) omega b₂ in
-    let g₁ = with_row h last x in
-    let good₁ : Good g₁ = (Sized-row h last x good₀.0,
-      Shaped-row roles h last x good₀ n₁
-        (tt, Below-app (n + 1) (operand_regs word) [] on_word tt, (omega, tt)) (words, small)) in
-    let y = Inst.Store w ad (Operand.Reg (record { id = n })) in
-    (Sized-row g₁ row y good₁.0,
-      Shaped-row roles g₁ row y good₁ n₂ (tt,
-          Below-app (n + 1) (addr_regs ad) [ n ] (below_more n (n + 1) (addr_regs ad) omega b₁)
-            (omega, tt),
-          tt)
-        (tt, disp))
+-- a block of H loses lines that stand in the source
+pub Reshaped-at : (H : Graph) (b : ℕ) (c c' : Code)
+    → get_elem? H.blocks b ≡ some c'
+    → b < length H.blocks
+    → c.1 ≡ c'.1
+    → Unrolls (with_code H b c) H (λ l. some l) c'.1 c.0 c.1 c'.0
+    → Reshaped (with_code H b c) H
+Reshaped-at H b c c' at near same_end unroll =
+    let G = with_code H b c in
+    let o : ℕ → Option ℕ = λ l. some l in
+    let own : (l : ℕ) → l < length G.blocks → o l ≡ some l = λ l h. refl in
+    let size : length G.blocks ≤ length H.blocks = rw (length-set H.blocks b c) omega in
+    record {
+      origin = o;
+      params = refl;
+      area = refl;
+      entry = Follows-same G H o own size (jump 0);
+      blocks = λ b₁ b' c₁ c₂ is at₂ at₁.
+          let e : b' ≡ b₁ = some-injective b' b₁ is in
+          elim (ℕ_discrete b₁ b) [
+            | yes here ↦
+                let c_is : c ≡ c₁ =
+                  some-injective c c₁ (sym (at_set_same H.blocks b c near) ∙ rw here at at₁) in
+                let c'-is : c' ≡ c₂ = some-injective c' c₂ (sym at ∙ rw (e, here) at at₂) in
+                rw (← c_is, ← c'-is) unroll
+            | no other ↦
+                let h₁ : get_elem? H.blocks b₁ ≡ some c₁ =
+                  sym (at_set_other H.blocks b b₁ c other) ∙ at₁ in
+                let c_is : c₁ ≡ c₂ = some-injective c₁ c₂ (sym h₁ ∙ rw e at at₂) in
+                rw (← c_is)
+                  (lines_same G H o own size c₁.1 c₁.1 c₁.0 (ends_same G H o own size c₁.1))
+          ];
+    }

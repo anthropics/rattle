@@ -1,22 +1,30 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the verdict claims. This fails if `main` loses a mark or a clause.
 from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.app.contracts use main-guarantee
-from RattleGuarantees.Guarantee use NoIo, usual_assumptions
-from std.Bool use false
-from std.Option use none, some
-from std.Path use refl, ◌≡◌
+pub mod Trees
 
-its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
-  always = NoIo;
-  ensures = λ status _. status ≡ 33;
-  may_panic = false;
-  total = some usual_assumptions;
-  detaches = false;
-  limit = none;
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from Rattle.app.crate.given use impl-Node-sum-given
+from Rattle.app.crate.invariants.Trees use children, size, sum_from
+from Rattle.app.specs use Node, sum
+from RattleOwnership.References use RefValue
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub Node-impl-Drop-drop-size : Node → ℕ
+Node-impl-Drop-drop-size = size
+
+abbrev pub impl-Clone-for-Node-clone-size : RefValue Node → ℕ
+impl-Clone-for-Node-clone-size self = size self.now
+
+abbrev pub impl-Node-sum-size : RefValue Node → ℕ
+impl-Node-sum-size self = size self.now
+
+abbrev pub impl-Node-sum {𝓁} : impl-Node-sum-given {𝓁, _}
+impl-Node-sum = record {
+  loop-index = λ now. now.total + sum_from now.index (children now.self.now) ≡ sum now.self.now;
+  loop-index-measure = λ now. length (children now.self) - now.index;
 }
-its_claim = refl

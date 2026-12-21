@@ -4,147 +4,148 @@ module
 
 public import X86.Proofs.Encode.PutsPrefix
 
-/-! Readers of addresses. -/
+/-! Readers of constants. -/
 
 @[expose] public section
 namespace X86.Encode
 open Insn Decode DecodeM
-variable {α : Type} {f : Form} {c : Ctx f} {p : Pos} {T : Slots} {o : Operands}
+variable {α : Type} {sz : Size}
 
-abbrev Ctx.size (c : Ctx f) : Size16Up :=
-  addressSizeOf c.d (f.operands.addressSize.any (· != c.d.mode.codeSize))
+theorem run_imm8 {s bs} (v : Byte) : run Field.imm8 s (v.toBytes ++ bs) = some ((v, s), bs) := by
+  simp only [Field.imm8, Field.unsigned, run_bind, run_parse, unsigned_sound (n := 8) rfl,
+    Option.map_some, Option.bind_some, run_pure, zext_zext (n := 8) (by decide)]
 
-theorem Reads.address {A} (e : f.rm.isMemory) (found : c.found = some A)
-    (k : Parses c.d { c.h with modrm := some c.m } f.variant.tuple c.size c.rest A) :
-    Reads c modrmAddress p A p.sawRm := by
-  obtain ⟨ph, u, i⟩ := p
-  by_cases a : ph = .address
-  · cases a
-    exact state.bind
-      (by rw [show (c.state ⟨.address, u, i⟩).address = some A from found]; exact pure)
-  refine state.bind ?_
-  rw [show (c.state ⟨ph, u, i⟩).address = none from if_neg a]
-  refine (isRegister (by simp [RmField.bare, e])).bind (.bind (require (by simp [e])) ?_)
-  refine consume.bind (addressSize.bind ?_)
-  have k := fun u => k none u i
-  simp only [Reads, addressParser, run_ite] at k ⊢
-  split <;> simp_all [run_bind, run_change, run_pure, Ctx.stateWith, Ctx.bytes, byteIf, Pos.sawRm,
-    Pos.sawModrm, Pos.use, Pos.uses, Bool.and_comm, show (Phase.modrm == .address) = false from rfl]
-  all_goals rfl
+theorem modeIn_modeByte (mode) : Field.modeIn (modeByte mode) = mode := by
+  rcases mode with _ | _ | _ | _ | _ <;> rfl
 
-theorem Reads.mem {origin disp sib} (e : f.rm = .mem origin disp sib)
-    (size : c.size = f.operands.addressSize.getD c.d.mode.codeSize) :
-    Reads c DecodeM.mem p ⟨c.h.seg.getD
-      (if f.rm.base == some .rsp || f.rm.base == some .rbp then .ss else .ds), origin, disp, c.size⟩
-      p.sawRm := by
-  obtain ⟨-, A, found, rfl, base, rfl, k⟩ := c.mem _ _ _ e
-  rw [show f.rm.base = A.base by rw [e]; exact base.symm]
-  exact (address (by rw [e]; rfl) found (size ▸ k)).bind (head.bind (head.map.bind addressSize.map))
-
-/-- The fields of a memory operand. -/
-theorem Carries.memory {s g x} (k : Carries c T o) (m : memSlots.all T.contains)
-    (e : o.addressSize = some s ∧ o.seg = some g ∧ o.rm = some x)
-    (n : o.needs = (addressSize s).needs) : f.rm = x ∧ f.operands.addressSize = some s ∧
-      c.size = s ∧ f.operands.seg = some g := by
-  simp only [List.all_cons, Bool.and_eq_true] at m
-  have a := (keep_same.1 (congrArg (·.addressSize) k.same) m.2.2.2.2.2.2.1).trans e.1
-  exact ⟨by rw [Form.rm, (keep_same.1 (congrArg (·.rm) k.same) m.2.1).trans e.2.2]; rfl, a,
-    by rw [Ctx.size, a]; exact address_read (n ▸ k.needs),
-    (keep_same.1 (congrArg (·.seg) k.same) m.2.2.2.2.2.1).trans e.2.1⟩
-
-theorem Carries.mem {a : Address} {sib} (k : Carries c T o) (m : memSlots.all T.contains)
-    (e : o.addressSize = some a.addressSize ∧ o.seg = some a.seg ∧
-      o.rm = some (.mem a.origin a.disp sib)) (n : o.needs = (addressSize a.addressSize).needs) :
-    Reads c DecodeM.mem p a p.sawRm :=
-  let ⟨rm, size, read, seg⟩ := k.memory m e n
-  (Reads.mem rm (by rw [read, size]; rfl)).to (by rw [seg_read seg, read])
-
-theorem vsib_high (c : Ctx f) {base} {n : Bits 5} {scale disp}
-    (e : f.rm = .vsib base n.toNat scale disp)
-    (k : f.operands.vvvv = none ∨ f.variant.encoding ≠ .evex) :
-    n.toNat % 16 + c.h.v4 = n.toNat := by
-  have := n.isLt
-  have v := c.valid
-  simp only [Form.valid, Bool.and_eq_true] at v
-  rcases k with k | k
-  · simp only [Form.head, Form.vvvv, k, e, RmField.vectorIndex, Option.none_or, Option.getD_some,
-      RegField.number, bit4, Bits.toNat]
-    omega
-  · have fits := v.1.1.1.2
-    have plain := v.1.1.1.1.1.1.1
-    have enc : c.h.encoding = f.variant.encoding := rfl
-    cases h : f.variant.encoding <;>
-      simp_all [headValid, escapeValid, noEvexFields, RmField.vectorIndex, RegField.fits,
-        ltb_iff] <;>
-      omega
-
-theorem whole_only (c : Ctx f) (e : f.rm.isMemory) (b : f.operands.broadcast = false) :
-    c.h.evexB = false := by
-  cases r : f.operands.rounding.isSome
-  · exact Bool.or_eq_false_iff.2 ⟨b, r⟩
-  · cases e.symm.trans (register_only (rounds c r).1)
+theorem size_bytes (sz : Size) : sz.bits % 8 == 0 && sz.bits ≤ᵇ 64 := by cases sz <;> rfl
 
 namespace Puts
 
-theorem mem {a} : Puts memSlots DecodeM.mem a (Encode.mem a) := by
-  obtain ⟨_, _, _, s⟩ := a
-  cases s <;> exact of (fun _ => .address) [] ⟨rfl, rfl, rfl⟩ rfl fun _ _ k =>
-    k.mem rfl ⟨rfl, rfl, rfl⟩ rfl
+theorem const {m : DecodeM α} {a xs ns} (k : ns.any Need.never || ns.all (Need.steady immSlots))
+    (h : ∀ f (c : Ctx f) p bs, (∀ n ∈ ns, f.grants c.d n) →
+      run m (c.state p) (xs ++ bs) = some ((a, c.state p), bs)) :
+    Puts immSlots m a { blank with imm := xs, needs := ns } := by
+  refine ⟨⟨rfl, rfl, by simpa [marked, blank, lows] using k⟩, fun f c p rest x r e =>
+    ⟨a, { p with imm := rest }, rfl, ?_, rfl,
+      fun g u => by cases g <;> simpa [setBy, blank, Pos.uses] using u,
+      fun u => by simpa using u⟩⟩
+  rw [Reads, ready (r rfl), ready (p := { p with imm := rest }) (r rfl), e]
+  exact h f c p rest x.needs
 
-theorem vsib {a} : Puts (.vsib :: memSlots) DecodeM.vsib a (Encode.vsib a) := by
-  obtain ⟨_, _, n, _, _, s⟩ := a
-  cases s
-  · exact ⟨⟨rfl, rfl, rfl⟩, fun _ _ _ _ k => nomatch k.first⟩
+theorem signed {n bits} {v : Bits n} (w : Width bits) : Puts immSlots
+    (do return Bits.zext n (← parse (Parser.signed bits))) v (Encode.signed bits v) := by
+  unfold Encode.signed
+  split
+  · refine const rfl fun _ _ _ bs _ => ?_
+    obtain ⟨x, h, rfl⟩ := signed_sound (bs := bs) w ‹_›
+    simp only [run_bind, run_parse, h, Option.map_some, Option.bind_some, run_pure]
+  · exact impossible rfl
+
+theorem width (sz : Size) : Width (min sz.bits 32) := by cases sz <;> simp [Width, Size.bits]
+
+theorem bytes {n} {v : Bits n} (k : n % 8 == 0) : Puts immSlots (parse (Parser.unsigned n))
+    (v.zext 64) (Encode.unsigned v) :=
+  const rfl fun _ _ _ _ _ => by rw [run_parse, unsigned_sound (eq_of_beq k)]; rfl
+theorem unsigned {n} {v : Bits n} (k : n % 8 == 0 && n ≤ᵇ 64) :
+    Puts immSlots (Field.unsigned n) v (Encode.unsigned v) :=
+  have k := Bool.and_eq_true_iff.1 k
+  (bytes k.1).map.to (zext_zext (by simpa using k.2) v)
+theorem imm8 {v} : Puts immSlots Field.imm8 v (Encode.imm8 v) := unsigned rfl
+
+theorem controlByte {d used v} (k : (v >>> used != 0#8) = false) :
+    Puts immSlots (Field.controlByte d used) v (Encode.imm8 v) :=
+  const rfl fun _ _ _ _ _ => by
+    simp only [Field.controlByte, run_bind, run_imm8, Option.bind_some, reservedIf, k]; rfl
+
+theorem offset {bits v} (w : Width bits) :
+    Puts immSlots (parse (Parser.signed bits)) v (Encode.signed bits v) := by
+  unfold Encode.signed
+  split
+  · refine const rfl fun _ _ _ bs _ => ?_
+    obtain ⟨x, h, rfl⟩ := signed_sound (bs := bs) w ‹_›
+    simp [run_parse, h, Bits.zext]
+  · exact impossible rfl
+theorem signedFor {v} : Puts immSlots (Field.signedFor sz) v (Encode.signedFor sz v) :=
+  offset (width sz)
+theorem imm {v} : Puts immSlots (Field.imm sz) v (Encode.imm sz v) :=
+  signed (width sz)
+theorem signedImm8 {v} : Puts immSlots (Field.signedImm8 sz) v (Encode.signedImm8 sz v) :=
+  signed (width .b8)
+theorem is4 {v} : Puts immSlots Field.is4 v (Encode.is4 v) := by
+  have back : ∀ v : VReg, v.toNat <ᵇ 16 → (byte (16 * v.toNat)).field 4 4 = v.toNat := by decide
+  unfold Encode.is4 Encode.require
+  split <;> split <;> refine const (xs := (byte (16 * v.toNat)).toBytes) rfl fun _ c _ _ n => ?_
+  any_goals exact nomatch n .impossible (.head _)
+  all_goals simp only [Field.is4, Field.vec, Field.reachable, run_bind, run_imm8, Option.bind_some,
+    run_long, run_pure, back v ‹_›]
+  · rw [Nat.mod_eq_of_lt (by simp_all)]; simp
+  · rw [show (c.state _).dialect.is64Bit = true from n _ (.head _)]; simp
+theorem imm6 {v} : Puts immSlots Decode.imm6 v (Encode.imm6 v) :=
+  imm8.map.to ((by decide : ∀ v : Bits 6, (v.zext 8).zext 6 = v) v)
+theorem signedPredicate {v} :
+    Puts immSlots Decode.signedPredicate v (Encode.signedPredicate v) := by
+  cases v <;> first | exact impossible rfl | exact .to (.map (controlByte (by decide))) rfl
+theorem unsignedPredicate {v} : Puts immSlots Decode.unsignedPredicate v
+    (Encode.unsignedPredicate v) := by
+  cases v <;> first | exact impossible rfl | exact .to (.map (controlByte (by decide))) rfl
+theorem strControl {c l a p x y out} (k : out = if outputBit out == 0 then x else y) :
+    Puts immSlots (Decode.strControl l x y) ⟨c, l, a, p, out⟩
+      (Encode.strControl ⟨c, l, a, p, out⟩) := by
+  refine imm8.map.to ?_
+  have : ∀ n, n = outputBit out → let b := byte (charBit c + aggregationBits a + polarityBits p + n)
+      b.bit 0 = (charBit c == 1) ∧ b.bit 1 = (aggregationBits a == 6) ∧ b.bit 6 = (n != 0) ∧
+        b.field 2 2 = aggregationBits a / 4 ∧ b.field 4 2 = polarityBits p / 16 := by
+    rintro _ rfl
+    cases out <;> cases a <;> (try cases ‹Sign›) <;> cases c <;> cases p <;> decide
+  simp only [byTwoBits, this _ rfl]
+  cases out <;> cases k <;> cases a <;> (try cases ‹Sign›) <;> cases c <;> cases p <;> rfl
+theorem floatPredicate {v} : Puts immSlots Decode.floatPredicate v (Encode.floatPredicate v) := by
+  have back : let b := byte (predicateCode v)
+      FloatPredicate.ofByte b = v ∧ (b >>> 5 != 0#8) = false ∧
+        (predicateCode v <ᵇ 8 → (b >>> 3 != 0#8) = false ∧ b &&& 7#8 = b) := by
+    obtain ⟨a, b, c, d, k⟩ := v
+    cases a <;> cases b <;> cases c <;> cases d <;> cases k <;> exact ⟨rfl, by decide⟩
+  unfold Encode.floatPredicate
+  split <;> refine const (xs := (byte (predicateCode v)).toBytes) rfl fun f c _ _ n => ?_
   all_goals
-    refine of (fun _ => .address) [.v4] ⟨rfl, rfl, rfl⟩ rfl fun {f} c _ k => ?_
-    obtain ⟨rm, -, size, seg⟩ := k.memory rfl ⟨rfl, rfl, rfl⟩ rfl
-    obtain ⟨sib, found, parses⟩ := c.vsib _ _ _ _ rm
-    have seg := seg_read (c := c) seg
-    rw [rm] at seg
-    refine (Reads.addressSize.to size).bind ((Reads.modrm (k.modrm rfl)).bind
-      ((Reads.require (by rw [rmOf, sib]; rfl)).bind
-      ((Reads.address (by rw [rm]; rfl) found (by rw [size]; exact parses)).bind
-      (Reads.consume.bind
-      (Reads.head.bind ((Reads.head.map.to seg).bind ((Reads.addressSize.to size).map.to ?_)))))))
-    exact congrArg (Vsib.mk _ _ · _ _ _)
-      ((congrArg (Bits.ofNat 5) (vsib_high c rm (k.vsib rfl))).trans (BitVec.ofNat_toNat 5 n))
-
-theorem tileAddress {a} : Puts (.long :: memSlots) Decode.tileAddress a (Encode.tileAddress a) := by
-  obtain ⟨g, base, stride, disp, s⟩ := a
-  cases s <;> refine of (fun _ => .address) [] ⟨rfl, rfl, rfl⟩ rfl fun {f} c _ k => ?_
-  · have v := c.valid
-    simp only [Form.valid, Bool.and_eq_true, List.all_eq_true] at v
-    have long := List.contains_iff_mem.1 (Bool.and_eq_true_iff.1 (k.long rfl)).1
-    cases (v.1.1.1.1.1.1.2 _ long).symm.trans (off k.first)
-  all_goals
-    obtain ⟨rm, size, -⟩ := k.memory rfl ⟨rfl, rfl, rfl⟩ rfl
-    exact (Reads.modrm (k.modrm rfl)).bind
-      ((Reads.require (by rw [rmOf, (c.mem _ _ _ rm).1 (by rw [size]; nofun) rfl]; rfl)).bind
-      ((k.mem (a := ⟨g, .regs base stride, disp, _⟩) rfl ⟨rfl, rfl, rfl⟩ rfl).bind .pure))
-
-theorem skipOperand_at {x} : Puts memSlots skipOperand () (memoryAt x) :=
-  Steps.ifMem (one (of (fun _ => .address) [] ⟨rfl, rfl, rfl⟩ rfl fun {f} _ _ k =>
-    (Reads.mem (by rw [Form.rm, show f.operands.rm = some _ from congrArg (·.rm) k.same]; rfl) (by
-      rw [Ctx.size, show f.operands.addressSize = none from congrArg (·.addressSize) k.same]
-      rfl)).map : Puts memSlots _ () (memoryAt x))) rfl
-theorem skipOperand_memory : Puts memSlots skipOperand () anyMemory := skipOperand_at
-
-theorem whole {g k : Address → α} {a} :
-    Puts (.broadcast :: memSlots) (Field.memOrBroadcast g k) (g a) (Encode.mem a) := by
-  obtain ⟨_, _, _, s⟩ := a
-  cases s <;> exact of (fun _ => .address) [] ⟨rfl, rfl, rfl⟩ rfl fun c _ k =>
-    Reads.state.bind (.no (Bool.and_eq_false_iff.2 (.inl (whole_only c
-      (by rw [(k.memory rfl ⟨rfl, rfl, rfl⟩ rfl).1]; rfl) (congrArg (·.broadcast) k.same))))
-      (k.mem rfl ⟨rfl, rfl, rfl⟩ rfl).map)
-
-theorem lane {g k : Address → α} {a} :
-    Puts (.broadcast :: memSlots) (Field.memOrBroadcast g k) (k a) (broadcast a) := by
-  obtain ⟨_, _, _, s⟩ := a
-  cases s <;> exact of (fun _ => .address) [.evexB] ⟨rfl, rfl, rfl⟩ rfl fun c _ k =>
-    have b := congrArg (·.broadcast) k.same
-    Reads.state.bind (.yes (Bool.and_eq_true_iff.2
-      ⟨Bool.or_eq_true_iff.2 (.inl b), (broadcasts c b).2⟩)
-      (Reads.consume.bind (k.mem rfl ⟨rfl, rfl, rfl⟩ rfl).map))
+    simp only [Decode.floatPredicate, Field.controlByte, run_bind, run_head, Option.bind_some]
+    split <;> simp only [run_bind, run_imm8, Option.bind_some, reservedIf, back.2.1]
+  · simp [back.2.2 ‹_›, run_pure, back.1]
+  · simp [run_pure, back.1]
+  · exact absurd (eq_of_beq ‹_›) (bne_iff_ne.1 (n _ (.head _)))
+  · simp [run_pure, back.1]
+theorem grid {p g} : Puts immSlots (Decode.grid p) g (Encode.grid p g) := by
+  obtain ⟨n, m, x⟩ := g
+  have back : ∀ n : Bits 4, let b := byte (16 * n.toNat + 8 * flag (suppresses x)) + modeByte m
+      b.slice 4 4 = n ∧ Field.modeIn b = m ∧ b.bit 3 = suppresses x ∧ (b >>> 8 != 0#8) = false ∧
+        (n == 0#4 → (b >>> 4 != 0#8) = false) := by
+    rcases m with _ | _ | _ | _ | _ <;> cases x <;> decide
+  have float : Puts immSlots (Decode.grid .half) ⟨n, m, x⟩ (Encode.grid .half ⟨n, m, x⟩) := by
+    have := back n
+    simp only [Encode.grid]
+    split <;> refine const (xs := Bits.toBytes (n := 8) _) rfl fun f c q _ k => ?_
+    all_goals
+      simp only [Decode.grid, Field.controlByte, run_bind, run_head, Option.bind_some, run_imm8,
+        reservedIf]
+    · cases (c.state q).head.encoding == .evex <;> cases x <;> simp_all [run_pure, suppresses]
+    · rw [show ((c.state q).head.encoding == .evex) = true from k _ (.head _)]
+      cases x <;> simp_all [run_pure, suppresses]
+  cases p <;> try exact float
+  refine Steps.to (imm8.next (.doneIf fun e => ?_)) rfl
+  rw [(by decide : ∀ n : Bits 4, (byte (16 * n.toNat)).slice 4 4 = n)]
+  cases x <;> simp_all [suppresses]
+theorem getmantOp {i s n} :
+    Puts immSlots Decode.getmantOp (.getmant i s n) (Encode.getmantOp i s n) := by
+  cases i <;> cases s <;> cases n <;> exact .to (.map (controlByte (by decide))) rfl
+theorem rangeOp {o s} : Puts immSlots Decode.rangeOp (.range o s) (Encode.rangeOp o s) := by
+  cases o <;> cases s <;> exact .to (.map (controlByte (by decide))) rfl
+theorem minmaxOp {o s r} :
+    Puts immSlots Decode.minmaxOp (.minmax o s r) (Encode.minmaxOp o s r) := by
+  cases o <;> cases s <;> cases r <;> exact .to (.map (controlByte (by decide))) rfl
+theorem sha1Stage {v} : Puts immSlots Decode.sha1Stage v (Encode.sha1Stage v) := by
+  cases v <;> exact .to (.map imm8) rfl
 
 end Puts
+
 end X86.Encode

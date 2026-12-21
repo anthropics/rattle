@@ -1,305 +1,277 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An object of which only the listing has been read.
-//!
-//! After what `file` writes come the imports once more, pages with a record for each block, a part that
-//! finds all those, and two lengths.
+//! Writes an object's listing.
 
-ghost { from Rattle.encoding.specs.File use read_file };
-ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
-ghost { from Rattle.encoding.specs.Words use words_of };
-ghost { from Rattle.object.specs.File use all_but_last };
-ghost { from Rattle.object.specs.Formats.Batch use format as format_of_Batch };
-ghost { from Rattle.object.specs.Formats.StoredImport use format as format_of_Import };
+ghost { from Rattle.encoding.specs.Paged use HasAdded, HasNamed };
+ghost { from Rattle.object.specs.Directory use Describes, IsListing };
+ghost { from Rattle.object.specs.File use last };
 ghost { use Rattle.object.specs.Listing as spec };
-ghost { from Rattle.object.specs.Stored use IsPartOf, IsWithin, read_block, read_if_sum };
-ghost { from RattleLemmas.Options use IfSome, IsSome };
+ghost { from Rattle.object.specs.Stored use places };
+ghost { from RattleLemmas.Lists use flat_map };
+ghost { from RattleLemmas.Options use IfSome, OnSome };
+ghost { from RattleLemmas.Quantifiers use AllZip };
+ghost { from RattleLemmas.Results use IfOk };
 ghost { from std.List use map };
-ghost { from std.Option use map as option_map };
 
-mod listing;
-mod waiting;
-
-use crate::file::{decode, decode_block, split_last};
-use crate::{Declaration, Definition, Object, Symbol};
-use base::{IdVec, ItemId};
-use encoding::paged::{self, Finder};
-use encoding::{DecodeError, Decoder, Encode, Encoder};
-pub use waiting::needs_of_declaration;
-use std::sync::Arc;
-
-/// The length of the part that is always read, and of the whole listing. Each has its checksum.
-pub const FOOTER_BYTES: usize = 24;
-
-type List<T> = IdVec<(), T>;
-
-/// A declaration of a copy, and the other items that it names.
-pub type Waiting = (ItemId, List<ItemId>);
-
-/// A block's start, length and checksum.
-type Words = (u64, (u64, u64));
-
-type Lists = (List<u32>, (List<Words>, (List<Waiting>, List<Import>)));
-
-type Parts = (paged::Stored, (Lists, (u64, u32)));
+use super::waiting::{static_in, waiting_in};
+use super::{Import, Parts, Place, Waiting, Words};
+use crate::directory::{Description, Entry, describe};
+use crate::file::{encode_groups, groups_in, split_last};
+use crate::{BlockTooLarge, Declaration, Group, Object};
+use base::{IdVec, ItemId, ItemIndex};
+use encoding::paged::Writer;
+use pool::Pool;
 
 #[derive(Drop)]
-pub struct StoredObject {
-    /// A row's bits are its block's kinds, and its extra word is the sum.
-    finder: Finder,
-    /// The records of the blocks that belong to no item.
-    loose: List<u32>,
-    /// The places of the blocks that the writer marked.
-    marked: List<Words>,
-    waiting: List<Waiting>,
-    imports: List<Import>,
-    /// The length of what is before the listing.
-    front: u64,
-    /// The length of the imports.
-    declared: u32,
+struct Listing {
+    pages: Writer,
+    loose: Vec<u32>,
+    marked: Vec<Words>,
 }
 
-/// Where a block is among the others, and its checksum.
-#[derive(Clone, Copy)]
-pub struct Place {
-    start: u64,
-    len: u64,
-    checksum: [u8; 8],
+impl Object {
+    /// The chunks of [`Object::to_chunks`], and then the listing. It marks the statics of these items.
+    #[partial]
+    pub fn to_file(&self, marked: &ItemIndex, pool: &Pool) -> Result<Vec<Vec<u8>>, BlockTooLarge>
+        ensures {
+            IfOk result λ chunks.
+              spec.IsFileOf self.now marked.now (flat_map (λ list. list) chunks)
+        }
+    {
+        let groups = groups_in(self.batches());
+        let blocks = encode_groups(groups.as_slice(), pool);
+        let descriptions = describe_all(groups.as_slice(), pool);
+        let Some(places) = places_of(blocks.as_slice()) else {
+            return Err(BlockTooLarge);
+        };
+        let Some(listing) = Listing::of(places.as_slice(), descriptions.as_slice(), marked) else {
+            return Err(BlockTooLarge);
+        };
+
+        let mut chunks = self.with_index(blocks)?;
+        let (front, waiting) = (total_len(chunks.as_slice()), waiting_in(&descriptions));
+        let Some(mut rest) = listing.finish(front, waiting, self.imports()) else {
+            return Err(BlockTooLarge);
+        };
+        chunks.append(&mut rest);
+        Ok(chunks)
+    }
 }
 
-/// An import that hasn't been read. Its bytes are counted from the start of the listing.
-#[derive(Clone, Copy)]
-pub struct Import {
-    pub symbol: Symbol,
-    pub sum: u64,
-    pub start: u32,
-    pub end: u32,
-}
-
-/// The file without its listing.
-pub fn without_listing(file: &[u8]) -> Option<&[u8]>
-    ensures { option_map (λ it. it.now) result ≡ spec.without_listing file.now }
+#[partial]
+fn describe_all(groups: &[Group<'_>], pool: &Pool) -> Vec<Description>
+    ensures {
+        AllZip IsListing
+          (map spec.listed result)
+          (map (λ group. group.definitions.now) groups.now)
+    }
 {
-    let (rest, footer) = split_last(file, FOOTER_BYTES);
-    let (_, whole) = StoredObject::lengths_in(footer)?;
-    let front = rest.len().checked_sub(whole as usize)?;
-    Some(rest.split_at(front).0)
+    pool.map(
+        groups,
+        |group: &Group<'_>| -> Description
+            ensures { Describes result.entry result.targets group.now.definitions.now }
+        { describe(group) },
+    )
 }
 
-impl StoredObject {
-    /// Those that the last `FOOTER_BYTES` of the file have.
-    pub fn lengths_in(footer: &[u8]) -> Option<(u32, u32)>
-        ensures { result ≡ spec.lengths_in footer.now }
-    {
-        let (read, whole) = split_last(footer, FOOTER_BYTES / 2);
-        Some((decode::<u32>(read)?, decode::<u32>(whole)?))
+fn places_of(blocks: &[Vec<u8>]) -> Option<Vec<Place>>
+    ensures {
+        IfSome result λ found. found ≡ places 0 (map length blocks.now) (flat_map (last 8) blocks.now)
     }
-
-    pub fn from_vec(bytes: Vec<u8>) -> Option<Self>
-        ensures {
-            IfSome result λ it. option_map spec.stored_of (read_file spec.format bytes) ≡ Some it
-        }
-    {
-        let parts = encoding::from_shared_bytes::<Parts>(&Arc::new(bytes), 0).ok()?;
-        let (finder, ((loose, (marked, (waiting, imports))), (front, declared))) = parts;
-        Some(StoredObject {
-            finder: Finder::new(finder)?,
-            loose,
-            marked,
-            waiting,
-            imports,
-            front,
-            declared,
-        })
-    }
-
-    /// How far after the start of the blocks the listing starts.
-    pub fn front(&self) -> u64
-        ensures { result ≡ self.now.front }
-    {
-        self.front
-    }
-
-    /// How far after the start of the listing the pages start.
-    pub fn declared(&self) -> u64
-        ensures { result ≡ self.now.declared }
-    {
-        self.declared as u64
-    }
-
-    pub fn finder(&self) -> &Finder
-        ensures { result.now ≡ self.now.finder }
-    {
-        &self.finder
-    }
-
-    pub fn loose(&self) -> &[paged::Place]
-        ensures { result.now ≡ self.now.loose }
-    {
-        self.loose.as_slice()
-    }
-
-    pub fn marked(&self) -> Vec<Place>
-        ensures { result ≡ map spec.place_of self.now.marked }
-    {
-        let mut places = Vec::new();
-        for it in self.marked.as_slice() {
-            places.push(Place::new(*it));
-        }
-        places
-    }
-
-    pub fn waiting(&self) -> &[Waiting]
-        ensures { result.now ≡ self.now.waiting }
-    {
-        self.waiting.as_slice()
-    }
-
-    pub fn imports(&self) -> &[Import]
-        ensures { result.now ≡ self.now.imports }
-    {
-        self.imports.as_slice()
-    }
-}
-
-impl Encode for Import {
-    ghost format = { format_of_Import };
-
-    fn encode(&self, out: &mut Encoder) {
-        self.symbol.encode(out);
-        self.sum.encode(out);
-        self.start.encode(out);
-        self.end.encode(out);
-    }
-
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let symbol = Symbol::decode(input)?;
-        let sum = u64::decode(input)?;
-        let start = u32::decode(input)?;
-        let end = u32::decode(input)?;
-        Ok(Import {
-            symbol,
-            sum,
-            start,
-            end,
-        })
-    }
-}
-
-impl Import {
-    /// `bytes` are those from the offset `from` on. It fails if they lack the import, or have another.
-    pub fn load(&self, bytes: &[u8], from: u32) -> Option<Declaration>
-        ensures reads {
-            (declared : List ℕ) (it : _)
-            → spec.IsImport declared self.now it
-            → IsPartOf declared from bytes.now
-            → (from ≤ self.now.start) × (self.now.end ≤ from + length bytes.now)
-            → result ≡ Some it
-        }
-        ensures checks { IfSome result (spec.Agrees self.now) }
-    {
-        let (_, rest) = bytes.split_at_checked(self.start.checked_sub(from)? as usize)?;
-        let (own, _) = rest.split_at_checked(self.end.checked_sub(self.start)? as usize)?;
-        let found = encoding::from_payload::<Declaration>(own).ok()?;
-        if found.symbol().key() == self.symbol.key() && found.sum() == self.sum {
-            Some(found)
-        } else {
-            None
-        }
-    }
-}
-
-impl Place {
-    /// A record starts with its block's place. The items that the block refers to follow.
-    #[inline]
-    pub fn at_start(record: &[[u8; 8]]) -> Option<(Place, &[[u8; 8]])>
-        ensures {
-            option_map (λ it. (it.0, words_of it.1.now)) result ≡ spec.read_record (words_of record.now)
-        }
-    {
-        let (start, rest) = record.split_first()?;
-        let (len, rest) = rest.split_first()?;
-        let (checksum, targets) = rest.split_first()?;
-        let (start, len) = (u64::from_le_bytes(*start), u64::from_le_bytes(*len));
-        Some((
-            Place::new((start, (len, u64::from_le_bytes(*checksum)))),
-            targets,
-        ))
-    }
-
-    #[inline]
-    fn new(words: Words) -> Place
-        ensures { result ≡ spec.place_of words }
-    {
-        let (start, (len, checksum)) = words;
-        Place {
+{
+    let (mut found, mut start) = (Vec::with_capacity(blocks.len()), 0u64);
+    for block in blocks {
+        let (checksum, _) = split_last(block, 8).1.split_first_chunk::<8>()?;
+        let (len, checksum) = (block.len() as u64, *checksum);
+        found.push(Place {
             start,
             len,
-            checksum: checksum.to_le_bytes(),
-        }
+            checksum,
+        });
+        start = start.checked_add(len)?;
     }
+    Some(found)
+}
 
-    fn words(&self) -> Words
-        ensures { spec.place_of result ≡ self.now }
-    {
-        (self.start, (self.len, u64::from_le_bytes(self.checksum)))
+fn total_len(chunks: &[Vec<u8>]) -> usize
+    ensures { result < 2 ^ 64 - 1 → result ≡ length (flat_map (λ list. list) chunks.now) }
+{
+    let mut len = 0usize;
+    for chunk in chunks {
+        len = len.saturating_add(chunk.len());
     }
+    len
+}
 
-    #[inline]
-    pub fn start(&self) -> u64
-        ensures { result ≡ self.now.start }
-    {
-        self.start
-    }
-
-    #[inline]
-    pub fn end(&self) -> u64 {
-        self.start.saturating_add(self.len)
-    }
-
-    /// `bytes` are those of the blocks from the offset `from` on. It fails if they lack some of
-    /// this block, or if it is damaged.
-    pub fn load(&self, bytes: &[u8], from: u64) -> Option<Vec<Definition>>
-        ensures reads {
-            (blocks : List ℕ)
-            → IsPartOf blocks from bytes.now
-            → IsWithin self.now from bytes.now
-            → result ≡ read_block format_of_Batch blocks self.now
-        }
-        ensures within { IsSome result → IsWithin self.now from bytes.now }
-    {
-        self.read(self.bytes_in(bytes, from)?)
-    }
-
-    fn bytes_in<'a>(&self, bytes: &'a [u8], from: u64) -> Option<&'a [u8]>
-        ensures within { IsSome result ↔ IsWithin self.now from bytes.now }
-        ensures value {
-            IfSome result λ it. it.now ≡ take self.now.len (drop (self.now.start - from) bytes.now)
-        }
-    {
-        let skipped = self.start.checked_sub(from)?;
-        let (_, rest) = bytes.split_at_checked(skipped as usize)?;
-        let (block, _) = rest.split_at_checked(self.len as usize)?;
-        Some(block)
-    }
-
-    fn read(&self, block: &[u8]) -> Option<Vec<Definition>>
+impl Listing {
+    fn of(places: &[Place], descriptions: &[Description], marked: &ItemIndex) -> Option<Self>
         ensures {
-            result
-            ≡ read_if_sum format_of_Batch self.now.checksum block.now
+            IfSome result λ it.
+              AllZip
+                (spec.Lists (HasAdded it.pages) (HasNamed it.pages) it.loose)
+                places.now
+                (map spec.listed descriptions.now)
+              × (spec.places_of it.marked
+                  ≡ spec.marked_among marked.now places.now (map spec.listed descriptions.now))
         }
     {
-        if split_last(block, 8).1 != self.checksum {
+        if places.len() != descriptions.len() {
             return None;
         }
-        decode_block(block)
+        let mut listing = Listing {
+            pages: Writer::new(),
+            loose: Vec::new(),
+            marked: Vec::new(),
+        };
+        let mut words = Vec::new();
+        for index in 0..places.len() {
+            listing.add(&places[index], &descriptions[index], marked, &mut words)?;
+        }
+        Some(listing)
+    }
+
+    fn add(
+        &mut self,
+        place: &Place,
+        it: &Description,
+        marked: &ItemIndex,
+        words: &mut Vec<u64>,
+    ) -> Option<()>
+        ensures adds {
+            OnSome result (
+              spec.Lists (HasAdded self.new.pages) (HasNamed self.new.pages) self.new.loose
+                place.now (spec.listed it.now))
+        }
+        ensures keeps {
+            OnSome result (spec.Grows self.old.pages self.old.loose self.new.pages self.new.loose)
+        }
+        ensures marks {
+            OnSome result (
+              spec.places_of self.new.marked
+              ≡ spec.places_of self.old.marked
+                ++ spec.marked_among marked.now [ place.now ] [ spec.listed it.now ])
+        }
+    {
+        let (start, (len, checksum)) = place.words();
+        if is_marked(it, marked) {
+            self.marked.push((start, (len, checksum)));
+        }
+        words.clear();
+        words.push(start);
+        words.push(len);
+        words.push(checksum);
+        add_bits(&it.targets, words);
+        let at = self.pages.add(words)?;
+        self.name(at, &it.entry);
+        Some(())
+    }
+
+    fn name(&mut self, at: u32, entry: &Entry)
+        ensures names { spec.IsFound (HasNamed self.new.pages) self.new.loose at entry.now }
+        ensures keeps { spec.Grows self.old.pages self.old.loose self.new.pages self.new.loose }
+        ensures marks { self.new.marked ≡ self.old.marked }
+    {
+        match entry.item {
+            Some(id) => self
+                .pages
+                .name(id.to_bits(), at, entry.kinds.bits, entry.sum),
+            None => self.loose.push(at),
+        }
+    }
+
+    /// It fails if the listing takes 4 GiB or more.
+    fn finish(
+        self,
+        front: usize,
+        waiting: Vec<Waiting>,
+        imports: &[Declaration],
+    ) -> Option<Vec<Vec<u8>>>
+        ensures {
+            IfSome result λ chunks.
+              (front < 2 ^ 64 - 1)
+              × spec.Finishes self.pages self.loose self.marked waiting front imports.now
+                  (flat_map (λ list. list) chunks)
+        }
+    {
+        let Listing {
+            pages,
+            loose,
+            marked,
+        } = self;
+        let (declared, imports) = declare_all(imports)?;
+        half(pages.row_count())?;
+        let (pages, finder) = pages.finish(true);
+        let lengths = (exact(front)?, half(declared.len())?);
+        let last = (IdVec::from_vec(waiting), IdVec::from_vec(imports));
+        let lists = (IdVec::from_vec(loose), (IdVec::from_vec(marked), last));
+        let parts: Parts = (finder, (lists, lengths));
+        let head = encoding::to_bytes(&parts);
+
+        let whole = declared
+            .len()
+            .checked_add(pages.len())?
+            .checked_add(head.len())?;
+        let footer = footer_of(half(head.len())?, half(whole)?);
+        Some(vec![declared, pages, head, footer])
     }
 }
 
-/// An object as a link sees it before choosing what to keep.
-#[derive(Clone, Copy)]
-pub enum Linkable<'a> {
-    Loaded(&'a Object),
-    Stored(&'a StoredObject),
+/// A sum that reached the largest number may have been cut there.
+fn exact(len: usize) -> Option<u64>
+    ensures { IfSome result λ it. (it ≡ len) × (len < 2 ^ 64 - 1) }
+{
+    if len < usize::MAX {
+        Some(len as u64)
+    } else {
+        None
+    }
+}
+
+fn half(len: usize) -> Option<u32>
+    ensures { IfSome result λ it. (it ≡ len) × (len < 2 ^ 32) }
+{
+    u32::try_from(len).ok()
+}
+
+fn footer_of(read: u32, whole: u32) -> Vec<u8>
+    ensures { (length result ≡ 24) × (spec.lengths_in result ≡ Some (read, whole)) }
+{
+    let mut footer = encoding::to_bytes(&read);
+    footer.append(&mut encoding::to_bytes(&whole));
+    footer
+}
+
+fn declare_all(imports: &[Declaration]) -> Option<(Vec<u8>, Vec<Import>)>
+    ensures { IfSome result λ it. AllZip (spec.IsImport it.0) it.1 imports.now }
+{
+    let (mut bytes, mut rows) = (Vec::new(), Vec::with_capacity(imports.len()));
+    for import in imports {
+        let start = half(bytes.len())?;
+        bytes.append(&mut encoding::to_payload(import));
+        rows.push(Import {
+            symbol: import.symbol(),
+            sum: import.sum(),
+            start,
+            end: half(bytes.len())?,
+        });
+    }
+    Some((bytes, rows))
+}
+
+fn add_bits(ids: &[ItemId], out: &mut Vec<u64>)
+    ensures { out.new ≡ out.old ++ ids.now }
+{
+    for id in ids {
+        out.push(id.to_bits());
+    }
+}
+
+fn is_marked(it: &Description, marked: &ItemIndex) -> bool
+    ensures { result ≡ spec.is_marked marked.now it.now.entry }
+{
+    match static_in(it) {
+        Some(id) => marked.get(id).is_some(),
+        None => false,
+    }
 }

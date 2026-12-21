@@ -1,10 +1,7 @@
-{
- "functions": [
-  "r6"
- ],
- "verdict": "admitted",
- "row": "21.2.3",
- "derivation": "q₁: Record, Field twice. q₂: Record; p .0 ≗ a: Binder, the later candidate a, a ≔ p .0; p .1 ≗ b: b ≔ p .1. p is not opened.",
- "term_by": "none",
- "remedy_of": "R.21.2.3-sides-convert-tuple"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, E4, c4
+
+abbrev pub r6 : (p : ℕ × ℕ) (a b : ℕ) → E4 p (a , b) → ℕ
+r6 p a b (c4 q) = b

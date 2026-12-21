@@ -1,402 +1,459 @@
--- Copyright (c) 2026 Dagur Asgeirsson. All rights reserved.
+-- Copyright (c) 2020 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Dagur Asgeirsson
+-- Authors: Kim Morrison, Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Chosen ends and coends
+-- # The morphism comparing a colimit of limits with the corresponding limit of colimits.
 --
--- This file defines classes `ChosenCoendsOfShape` and `ChosenEndsOfShape` which contain the data of
--- a chosen coend and end in `C` for each functor `𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞` of a fixed shape `J`. It also
--- provides `ChosenCoends` and `ChosenEnds` for chosen coends and ends of all shapes.
+-- In this file, we introduce morphisms which allow to study the commutation of limits
+-- with colimits.
+--
+-- In the case of an uncurried functor `F : J × 𝒦 ⥤ 𝒞` there is always a morphism
+-- $\colim_k \lim_j F(j,k) → \lim_j \colim_k F(j, k)$ (see `colimit_limit_to_limit_colimit`). While
+-- it is not usually an isomorphism, with additional hypotheses on `J` and `K` it may be, in which
+-- case we say that "colimits commute with limits".
+--
+-- We also study the case of curried bifunctors `F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞`. In this case, we define a morphism
+-- colim (flip F ⋙ lim) ⟶ lim (F ⋙ colim). We show that this morphism is an isomorphism iff
+-- `lim : (𝒥 ⥤ᶜ 𝒞) ⥤ 𝒞` preserves the colimit of the flip of F, and this is also equivalent to
+-- saying that `colim : (𝒦 ⥤ᶜ 𝒞) ⥤ 𝒞` preserves the limit of `F`. In particular,
+-- `lim : (𝒥 ⥤ᶜ 𝒞) ⥤ 𝒞` preserves colimits of shape `K` iff `colim : (𝒦 ⥤ᶜ 𝒞) ⥤ 𝒞` preserves limits
+-- of shape `J`.
+--
+-- The prototypical example, proved in
+-- `mathlib.CategoryTheory.Limits.FilteredColimitCommutesFiniteLimit`, is that when `C ≡ Type`,
+-- filtered colimits commute with finite limits.
+--
+-- ## References
+-- * [F. Borceux, *Handbook of Categorical Algebra 1*][borceux-vol1], Section 2.13
+-- * [Stacks: Filtered colimits](https://stacks.math.columbia.edu/tag/002W)
 
-from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ₀
-use mathlib.Basic.Opposite.Opposite
+from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-use mathlib.CategoryTheory.Functor.Basic.Functor
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.Cones.Cone
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
+    evaluation_jointly_reflects_colimits, evaluation_jointly_reflects_limits,
+    limit_iso_swap_comp_lim, limit_iso_swap_comp_lim-hom-app, limit_obj_iso_limit_comp_evaluation,
+    limit_obj_iso_limit_comp_evaluation-hom-π_assoc
+use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
 use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Shapes.End use
-    Cowedge, Wedge, multicospan_index_end, multispan_index_coend
-use mathlib.CategoryTheory.Limits.Shapes.End.Cowedge
-use mathlib.CategoryTheory.Limits.Shapes.End.Wedge
-from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
-    WalkingMulticospan-coded, WalkingMulticospan-small_category, WalkingMultispan-coded,
-    WalkingMultispan-small_category
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multifork
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMulticospan
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMultispan
-from mathlib.Instances.Parts.Base use basics
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
+use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
+use mathlib.CategoryTheory.NatIso.Iso
+from mathlib.CategoryTheory.Products.Basic use comp_evaluation, evaluation, ◌×ᶜ◌, ◌×ₘ◌
 from mathlib.Prelude.Base use
-    Coded, U, ap, codes, in_eq, law, refl, sym, Π_coded, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, El-encodes, ap, dec, enc, fun_ext, in_all, in_all₃, in_eq, in_refl, law, refl, sym,
+    Π_encodes, Σ_coded, ⇑, ⇓, ≡_encodes, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌
 from mathlib.Prelude.Category use
-    Category, Category-coded, Category-opposite, Category-to_category_struct, CategoryStruct-id,
-    Cocone-coded, Cone-coded, Functor-category, Functor-coded, IsColimit, IsColimit-coded, IsLimit,
-    IsLimit-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, whisker-eq, 𝟙ᶠ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≫◌,
-    ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, Cocone, ConcreteCategory, Cone,
+    Cone-coded, Coneᶜ, Functor-category, Functor-coded, HasColimitsOfShape, HasLimit,
+    HasLimitsOfShape, IsColimit, IsIso, IsLimit, PreservesColimit, PreservesColimit-encodes,
+    PreservesColimitsOfShape, PreservesLimit, PreservesLimit-encodes, PreservesLimitsOfShape,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, colim, colim-map, colimit,
+    colimit-cocone, colimit-desc, colimit-hom_ext, colimit-is_colimit, colimit-is_colimit-desc,
+    colimit-w, colimit-ι, colimit-ι-desc, colimit-ι-desc_assoc, get_colimit_cocone, get_limit_cone,
+    has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape, lim, lim_map-π,
+    lim_map-π_assoc, limit, limit-cone, limit-hom_ext, limit-is_limit, limit-is_limit-lift,
+    limit-lift, limit-lift-π, limit-w, limit-w_assoc, limit-π, ι-colim_map, ι-colim_map_assoc,
+    hom⟨◌⟩, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use
-      comp-app, naturality_app, naturality_app_assoc
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality, naturality_assoc
+use std.Logic.Iff
 
--- The data of chosen coends of shape `J` in `C`.
-pub record ChosenCoendsOfShape {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J)
-    {C : Type μ} ⦃cC : Coded C⦄ (𝒞 : Category {μ, ν} C) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
-  -- The chosen cowedge for each functor `𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞`.
-  pub cowedge : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → Cowedge ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ F
-  -- The chosen cowedge is colimiting.
-  pub is_coend : let instance i𝒞 = 𝒞 in (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → IsColimit (cowedge F)
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply
 
-pub mod ChosenCoendsOfShape where
-  instance pub coded {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {𝒥 : Category {ℓ, κ} J} {C : Type μ} ⦃cC : Coded C⦄
-      {𝒞 : Category {μ, ν} C}
-      → Coded (ChosenCoendsOfShape 𝒥 𝒞)
-  coded =
-      hlevel (codes, WalkingMultispan.coded, Cocone.coded, Functor.coded, Opposite.coded,
-        IsColimit.coded)
+  pub mod Prod where
+    pub from mathlib.CategoryTheory.Products.Basic.CategoryTheory.Prod use swap
 
-pub from ChosenCoendsOfShape use coded as ChosenCoendsOfShape-coded
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use flip
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const, const-obj-map
+  pub from mathlib.CategoryTheory.Functor.Currying.Functor use
+      curry, curry-obj-map-app, currying, uncurry
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cocone, map_cone
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right
 
-mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {μ, ν} C⦄ ⦃i : ChosenCoendsOfShape 𝒥 𝒞⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) where
-  abbrev pub ChosenCoendsOfShape-cowedge : Cowedge F
-  ChosenCoendsOfShape-cowedge = i.cowedge F
+pub mod PreservesColimit where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit use
+      iff_IsColimit-map_cocone
 
-  abbrev pub ChosenCoendsOfShape-is_coend : IsColimit ChosenCoendsOfShape-cowedge
-  ChosenCoendsOfShape-is_coend = i.is_coend F
+pub mod PreservesColimitsOfShape where
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape use mk
 
-mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  -- The data of chosen coends in `C`.
-  abbrev pub ChosenCoends {κ μ ν} : (𝒞 : Category {ℓ, κ} C) → Type ((μ + 1) ⊔ ℓ ⊔ (ν + 1) ⊔ κ)
-  ChosenCoends 𝒞 = (J : U) (i : Category {μ, ν} J.carrier) → ChosenCoendsOfShape ⦃cJ = J.coded⦄ i 𝒞
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ {K : Type ℓ₂} ⦃cK : Coded K⦄
+    ⦃𝒥 : Category {ℓ₁, ℓ₃} J⦄ ⦃𝒦 : Category {ℓ₂, ℓ₄} K⦄ {C : Type ℓ₅} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {ℓ₅, ℓ₆} C⦄ where
+  pub map-id_left_eq-curry-map : (F : 𝒥 ×ᶜ 𝒦 ⥤ 𝒞) {j : J} {k k' : K} {f : k ⟶⟨ 𝒦 ⟩ k'}
+      → F $₁ (𝟙⟨ 𝒥 ⟩ j ×ₘ f) ≡ ((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j $₁ f
+  map-id_left_eq-curry-map F = refl
 
-  pub mod ChosenCoends where
-    abbrev pub coded {κ μ ν} : {𝒞 : Category {ℓ, κ} C} → Coded (ChosenCoends {κ, μ, ν} 𝒞)
-    coded = Π_coded ⦃b = λ J. let instance cJ = J.coded in Π_coded⦄
+  pub map-id_right_eq-curry-swap-map : (F : 𝒥 ×ᶜ 𝒦 ⥤ 𝒞) {j j' : J} {f : j ⟶⟨ 𝒥 ⟩ j'} {k : K}
+      → F $₁ (f ×ₘ 𝟙⟨ 𝒦 ⟩ k)
+        ≡ ((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F)).obj k $₁ f
+  map-id_right_eq-curry-swap-map F = refl
 
-mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-    ⦃𝒥 : Category {ℓ, ν} J⦄ where
-  mod _ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) ⦃ccosJC : ChosenCoendsOfShape 𝒥 𝒞⦄ where
-    -- The chosen coend of a functor `𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞`.
-    abbrev pub chosen_coend : C
-    chosen_coend = (ChosenCoendsOfShape-cowedge F).pt
+  -- The universal morphism
+  -- $\colim_k \lim_j F(j,k) → \lim_j \colim_k F(j, k)$.
+  unfoldable pub colimit_limit_to_limit_colimit :
+      (F : 𝒥 ×ᶜ 𝒦 ⥤ 𝒞) ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄
+      → colimit ((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F) ⋙ lim 𝒥 𝒞)
+        ⟶⟨ 𝒞 ⟩ limit ((Functor.curry 𝒥 𝒦 𝒞).obj F ⋙ colim 𝒦 𝒞)
+  colimit_limit_to_limit_colimit F = limit-lift ((Functor.curry 𝒥 𝒦 𝒞).obj F ⋙ colim 𝒦 𝒞) (record {
+    pt =
+        (colimit-cocone
+          ((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F) ⋙ lim 𝒥 𝒞)).pt;
+    π = ⇑ (record {
+      app = λ j.
+          colimit-desc ((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F) ⋙ lim 𝒥 𝒞)
+            (record {
+              pt = (colimit-cocone (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j)).pt;
+              ι = ⇑ (record {
+                app = λ k.
+                    limit-π (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F)).obj k) j
+                    ≫ colimit-ι (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j) k;
+                naturality' =
+                    enc
+                      {P = (X Y : K) (f : X ⟶⟨ 𝒦 ⟩ Y)
+                        → ((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F) ⋙ lim 𝒥 𝒞)
+                              $₁ f
+                            ≫ limit-π
+                                (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F)).obj
+                                  Y)
+                                j
+                            ≫ colimit-ι (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j) Y
+                          ≐ (limit-π
+                                (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F)).obj
+                                  X)
+                                j
+                              ≫ colimit-ι (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j) X)
+                            ≫ (Functor.const 𝒦 𝒞).obj
+                                (colimit-cocone (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j)).pt
+                              $₁ f}
+                      λ k k' f.
+                        simp
+                          (lim_map-π_assoc
+                              {G = ((Functor.curry 𝒦 𝒥 𝒞).obj
+                                  (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F)).obj
+                                k'},
+                            Category.comp-id)
+                          (rw (colimit-w (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j) f) in_refl);
+              });
+            });
+      naturality' = in_all₃ λ X Y f. in_eq (
+          colimit-hom_ext λ k.
+            rw (Functor.const-obj-map J ⦃𝒞 = 𝒞⦄ _ f, Category.id-comp, colimit-ι-desc _ k,
+                colimit-ι-desc_assoc _ k)
+              (sym (
+                Category.assoc
+                  (limit-π (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F)).obj k) X)
+                  (colimit-ι (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj X) k) _
+                ∙ ap
+                    (limit-π (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F)).obj k)
+                      X ≫◌)
+                    (ap (colimit-ι (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj X) k ≫◌)
+                        (colim-map ((Functor.curry 𝒥 𝒦 𝒞).obj F $₁ f))
+                      ∙ ι-colim_map ((Functor.curry 𝒥 𝒦 𝒞).obj F $₁ f) k
+                      ∙ ap (◌≫ colimit-ι (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj Y) k)
+                          (Functor.curry-obj-map-app F f k ∙ map-id_right_eq-curry-swap-map F))
+                ∙ limit-w_assoc _ f _)));
+    });
+  })
 
-    -- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞`, this is the inclusion `(F.obj (j ᵒᵖ₀)).obj j ⟶ chosen_coend F`
-    -- for any `j : J`.
-    unfoldable pub chosen_coend-ι : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ chosen_coend
-    chosen_coend-ι j = Multicofork.π {I = multispan_index_coend F} (ChosenCoendsOfShape-cowedge F) j
+  -- Since `colimit_limit_to_limit_colimit` is a morphism from a colimit to a limit,
+  -- this lemma characterizes it.
+  pub ι-colimit_limit_to_limit_colimit-π :
+      (F : 𝒥 ×ᶜ 𝒦 ⥤ 𝒞) ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ (j : J)
+      (k : K)
+      → colimit-ι ((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F) ⋙ lim 𝒥 𝒞) k
+          ≫ colimit_limit_to_limit_colimit F
+          ≫ limit-π ((Functor.curry 𝒥 𝒦 𝒞).obj F ⋙ colim 𝒦 𝒞) j
+        ≡ limit-π (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F)).obj k) j
+          ≫ colimit-ι (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j) k
+  unfolding colimit_limit_to_limit_colimit
+  ι-colimit_limit_to_limit_colimit-π F j k = simp (limit-lift-π, colimit-ι-desc)
 
-    pub chosen_coend-condition : {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
-        → (⇓ (F $₁ f ᵒᵖ₁)).app i ≫ chosen_coend-ι i ≡ F.obj (j ᵒᵖ₀) $₁ f ≫ chosen_coend-ι j
-    unfolding chosen_coend-ι
-    chosen_coend-condition f = Cowedge.condition {F = F} _ f
+  pub ι-colimit_limit_to_limit_colimit-π_assoc :
+      (F : 𝒥 ×ᶜ 𝒦 ⥤ 𝒞) ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ (j : J)
+      (k : K) {Z : C} (h : (colim 𝒦 𝒞).obj (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j) ⟶⟨ 𝒞 ⟩ Z)
+      → colimit-ι ((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F) ⋙ lim 𝒥 𝒞) k
+          ≫ colimit_limit_to_limit_colimit F
+          ≫ limit-π ((Functor.curry 𝒥 𝒦 𝒞).obj F ⋙ colim 𝒦 𝒞) j
+          ≫ h
+        ≡ limit-π (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F)).obj k) j
+          ≫ colimit-ι (((Functor.curry 𝒥 𝒦 𝒞).obj F).obj j) k
+          ≫ h
+  ι-colimit_limit_to_limit_colimit-π_assoc F j k {Z} h =
+      simp (Category.assoc {obj = C} {Y = ((Functor.curry 𝒥 𝒦 𝒞).obj F ⋙ colim 𝒦 𝒞).obj j} {Z = Z})
+        at (Reassoc.eq-whisker' (ι-colimit_limit_to_limit_colimit-π F j k) h)
 
-    pub chosen_coend-condition_assoc :
-        {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) {Z : C} (h : chosen_coend ⟶⟨ 𝒞 ⟩ Z)
-        → (⇓ (F $₁ f ᵒᵖ₁)).app i ≫ chosen_coend-ι i ≫ h ≡ F.obj (j ᵒᵖ₀) $₁ f ≫ chosen_coend-ι j ≫ h
-    chosen_coend-condition_assoc f h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (chosen_coend-condition f) h
-        ∙ Category.assoc _ _ h
+  pub ι-colimit_limit_to_limit_colimit-π_apply {ℓ₇ ℓ₈} :
+      (F₁ : 𝒥 ×ᶜ 𝒦 ⥤ 𝒞) ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ (j : J)
+      (k : K) {F₂ : C → C → Type ℓ₇} ⦃cF₂ : (X Y : C) → Coded (F₂ X Y)⦄ {carrier : C → Type ℓ₈}
+      ⦃c_carrier : (X : C) → Coded (carrier X)⦄
+      ⦃f : (X Y : C) → FunLike (F₂ X Y) (carrier X) (carrier Y)⦄
+      ⦃conCF₂ : ConcreteCategory 𝒞 F₂ carrier⦄
+      (x : carrier
+        (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F₁) ⋙ lim 𝒥 𝒞).obj k))
+      → ⟦ hom⟨ conCF₂ ⟩ (limit-π ((Functor.curry 𝒥 𝒦 𝒞).obj F₁ ⋙ colim 𝒦 𝒞) j) ⟧⟨ f _ _ ⟩ (
+          ⟦ hom⟨ conCF₂ ⟩ (colimit_limit_to_limit_colimit F₁) ⟧⟨ f _ _ ⟩ (
+            ⟦ hom⟨ conCF₂ ⟩ (
+                colimit-ι
+                  ((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F₁) ⋙ lim 𝒥 𝒞)
+                  k) ⟧⟨ f _ _ ⟩
+              x))
+        ≡ ⟦ hom⟨ conCF₂ ⟩ (colimit-ι (((Functor.curry 𝒥 𝒦 𝒞).obj F₁).obj j) k) ⟧⟨ f _ _ ⟩ (
+            ⟦ hom⟨ conCF₂ ⟩ (
+                limit-π
+                  (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ F₁)).obj k)
+                  j) ⟧⟨ f _ _ ⟩
+              x)
+  ι-colimit_limit_to_limit_colimit-π_apply F₁ j k ⦃conCF₂⦄ x =
+      simp (CategoryTheory.comp_apply ⦃conCFC = conCF₂⦄) at (
+        Elementwise.hom_elementwise ⦃conCFC = conCF₂⦄ (ι-colimit_limit_to_limit_colimit-π F₁ j k) x)
 
-  mod _ ⦃ccosJC : ChosenCoendsOfShape 𝒥 𝒞⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} where
-    -- Morphisms out of the chosen coend are determined by their composites with `chosen_coend-ι`.
-    pub chosen_coend-hom_ext :
-        {X : C} {f g : chosen_coend F ⟶⟨ 𝒞 ⟩ X}
-        (h : (j : J) → chosen_coend-ι F j ≫ f ≡ chosen_coend-ι F j ≫ g)
-        → f ≡ g
-    unfolding Multicofork.π chosen_coend-ι
-    chosen_coend-hom_ext {X} h = IsColimit.hom_ext (ChosenCoendsOfShape-is_coend F) (elim [
-      | mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMultispan.left a ↦
-          simp
-            (Multicofork.fst-app_right {C = C}
-                {J = mathlib.CategoryTheory.Limits.Shapes.End.multispan_shape_coend 𝒥}
-                {I = multispan_index_coend F},
-              Category.assoc {obj = C} {Z = X})
-            (whisker-eq ((⇓ (F $₁ Arrow.hom a ᵒᵖ₁)).app (Arrow.left a)) (h (Arrow.left a)))
-      | mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMultispan.right a ↦ h a
-    ])
+  -- The map `colimit_limit_to_limit_colimit` realized as a map of cones.
+  unfoldable pub colimit_limit_to_limit_colimit_cone :
+      ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ (G : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞)
+      ⦃limitG : HasLimit G⦄
+      → Functor.map_cone (colim 𝒦 𝒞) (limit-cone G)
+        ⟶⟨ Coneᶜ (G ⋙ colim 𝒦 𝒞) ⟩ limit-cone (G ⋙ colim 𝒦 𝒞)
+  unfolding CategoryStruct-comp get_limit_cone
+  colimit_limit_to_limit_colimit_cone G = record {
+    out = record {
+      hom =
+          colim 𝒦 𝒞 $₁ (limit_iso_swap_comp_lim G).hom
+          ≫ colimit_limit_to_limit_colimit ((Functor.uncurry 𝒥 𝒦 𝒞).obj G)
+          ≫ lim 𝒥 𝒞
+            $₁ Functor.whisker_right (Iso.app (Functor.currying 𝒥 𝒦 𝒞).unit_iso G).inv (colim 𝒦 𝒞);
+      w' =
+          unfold get_colimit_cocone in
+          in_all λ j. in_eq (
+            colimit-hom_ext λ k.
+              let U = (Functor.uncurry 𝒥 𝒦 𝒞).obj G in
+              let I = (Iso.app (Functor.currying 𝒥 𝒦 𝒞).unit_iso G).inv in
+              let S = limit_iso_swap_comp_lim G in
+              let P =
+                limit-π (((Functor.curry 𝒦 𝒥 𝒞).obj (CategoryTheory.Prod.swap 𝒦 𝒥 ⋙ U)).obj k) j in
+              let E = comp_evaluation G k in
+              ap (colimit-ι (limit G) k ≫◌) (
+                Category.assoc _ _ _
+                ∙ ap (colim 𝒦 𝒞 $₁ S.hom ≫◌) (
+                    Category.assoc _ _ _
+                    ∙ ap (colimit_limit_to_limit_colimit U ≫◌)
+                        (lim_map-π (Functor.whisker_right I (colim 𝒦 𝒞)) j)))
+              ∙ ι-colim_map_assoc S.hom k _
+              ∙ ap ((⇓ S.hom).app k ≫◌) (
+                  ι-colimit_limit_to_limit_colimit-π_assoc U j k _
+                  ∙ ap (P ≫◌) (ι-colim_map ((⇓ I).app j) k))
+              ∙ ap (◌≫ (P ≫ (⇓ ((⇓ I).app j)).app k ≫ colimit-ι (G.obj j) k))
+                  (limit_iso_swap_comp_lim-hom-app G k)
+              ∙ Category.assoc _ _ _
+              ∙ ap ((limit_obj_iso_limit_comp_evaluation G k).hom ≫◌) (
+                  Category.assoc _ _ _
+                  ∙ ap ((HasLimit.iso_of_nat_iso E).hom ≫◌) (lim_map-π_assoc _ j _)
+                  ∙ HasLimit.iso_of_nat_iso-hom-π_assoc E j _)
+              ∙ limit_obj_iso_limit_comp_evaluation-hom-π_assoc G j k _
+              ∙ ap ((⇓ (limit-π G j)).app k ≫◌)
+                  (Category.id-comp _ ∙ Category.id-comp _ ∙ Category.id-comp _)
+              ∙ sym (ι-colim_map (limit-π G j) k));
+    };
+  }
 
-    pub chosen_coend-hom_ext_iff : {X : C} {f g : chosen_coend F ⟶⟨ 𝒞 ⟩ X}
-        → f ≡ g ↔ ((j : J) → chosen_coend-ι F j ≫ f ≡ chosen_coend-ι F j ≫ g)
-    chosen_coend-hom_ext_iff = (λ e j. ap (chosen_coend-ι F j ≫◌) e, chosen_coend-hom_ext)
+  pub colimit_limit_to_limit_colimit_cone-hom :
+      ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ (G : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞)
+      ⦃limitG : HasLimit G⦄
+      → (⇓ (colimit_limit_to_limit_colimit_cone G)).hom
+        ≡ colim 𝒦 𝒞 $₁ (limit_iso_swap_comp_lim G).hom
+          ≫ colimit_limit_to_limit_colimit ((Functor.uncurry 𝒥 𝒦 𝒞).obj G)
+          ≫ lim 𝒥 𝒞
+            $₁ Functor.whisker_right (Iso.app (Functor.currying 𝒥 𝒦 𝒞).unit_iso G).inv (colim 𝒦 𝒞)
+  unfolding CategoryStruct-comp colimit_limit_to_limit_colimit_cone
+  colimit_limit_to_limit_colimit_cone-hom G = refl
 
-    -- Constructor for morphisms out of the chosen coend of a functor.
-    unfoldable pub chosen_coend-desc :
-        {X : C} (f : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ X)
-        (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j) → (⇓ (F $₁ g ᵒᵖ₁)).app i ≫ f i ≐ F.obj (j ᵒᵖ₀) $₁ g ≫ f j)
-        → chosen_coend F ⟶⟨ 𝒞 ⟩ X
-    chosen_coend-desc f hf = Cowedge.IsColimit.desc {F = F} (ChosenCoendsOfShape-is_coend F) f hf
+  -- Given a bifunctor `F : 𝒥 ⥤ 𝒦 ⥤ 𝒞`, and assuming that `C` has colimits of shape `K`, this is the
+  -- cocone of `Functor.flip F` with point `F ⋙ colim`.
+  abbrev pub colim-cocone_flip :
+      ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) → Cocone (Functor.flip F)
+  colim-cocone_flip F = record {
+    pt = F ⋙ colim 𝒦 𝒞;
+    ι = record {
+      out = record {
+        app = λ k. record {
+          out = record {
+            app = λ j. colimit-ι (F.obj j) k;
+            naturality' =
+                unfold law in in_all₃ λ _ _ _. in_eq (simp (ι-colim_map ⦃𝒥 = 𝒦⦄ ⦃𝒞 = 𝒞⦄ _));
+          };
+        };
+        naturality' =
+            unfold law in
+            in_all₃ λ _ _ _. simp (Category.comp-id ⦃i = 𝒥 ⥤ᶜ 𝒞⦄ {X = _}) (
+              in_eq (NatTrans.ext'
+                (fun_ext λ _. simp (NatTrans.comp-app, colimit-w ⦃𝒥 = 𝒦⦄ ⦃𝒞 = 𝒞⦄ _ {j = _}))));
+      };
+    };
+  }
 
-    pub chosen_coend-ι-desc :
-        {X : C} (f : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ X)
-        (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j) → (⇓ (F $₁ g ᵒᵖ₁)).app i ≫ f i ≐ F.obj (j ᵒᵖ₀) $₁ g ≫ f j)
-        (j : J)
-        → chosen_coend-ι F j ≫ chosen_coend-desc f hf ≡ f j
-    unfolding Cowedge.IsColimit.desc Multicofork.IsColimit.desc Multicofork.π chosen_coend-desc
-        chosen_coend-ι
-    chosen_coend-ι-desc {X} f hf j =
-        IsColimit.fac (ChosenCoendsOfShape-is_coend F)
-          (Multicofork.of_π (multispan_index_coend F) X f λ a. hf _ _ (Arrow.hom a))
-          (mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMultispan.right j)
+  pub colim-cocone_flip-pt :
+      ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) → (colim-cocone_flip F).pt ≡ F ⋙ colim 𝒦 𝒞
+  colim-cocone_flip-pt F = refl
 
-    pub chosen_coend-ι-desc_assoc :
-        {X : C} (f : (j : J) → (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ X)
-        (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j) → (⇓ (F $₁ g ᵒᵖ₁)).app i ≫ f i ≐ F.obj (j ᵒᵖ₀) $₁ g ≫ f j)
-        (j : J) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
-        → chosen_coend-ι F j ≫ chosen_coend-desc f hf ≫ h ≡ f j ≫ h
-    chosen_coend-ι-desc_assoc f hf j h =
-        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (chosen_coend-ι-desc f hf j) h
+  pub colim-cocone_flip-ι-app-app :
+      ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) (k : K) (j : J)
+      → (⇓ ((⇓ (colim-cocone_flip F).ι).app k)).app j ≡ colimit-ι (F.obj j) k
+  colim-cocone_flip-ι-app-app F k j = refl
 
-    -- A natural transformation of bifunctors induces a map on chosen coends.
-    unfoldable pub chosen_coend-map :
-        {G : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : F ⟹ G) → chosen_coend F ⟶⟨ 𝒞 ⟩ chosen_coend G
-    chosen_coend-map {G} f =
-        chosen_coend-desc (λ x. (⇓ ((⇓ f).app (record { unop = x }))).app x ≫ chosen_coend-ι G x)
-          λ _ _ _. in_eq (
-            simp (NatTrans.naturality_app_assoc, chosen_coend-condition, NatTrans.naturality_assoc))
+  -- Given a bifunctor `F : 𝒥 ⥤ 𝒦 ⥤ 𝒞`, and assuming that `C` has colimits of shape `K`,
+  -- the colimit of `Functor.flip F` is `F ⋙ colim`.
+  unfoldable pub colim-is_colimit_cocone_flip :
+      ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) → IsColimit (colim-cocone_flip F)
+  colim-is_colimit_cocone_flip F =
+      evaluation_jointly_reflects_colimits (colim-cocone_flip F)
+        λ x. colimit-is_colimit (Functor.flip F ⋙ (evaluation 𝒥 𝒞).obj x)
 
-    pub chosen_coend-ι-map : {G : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : F ⟹ G) (j : J)
-        → chosen_coend-ι F j ≫ chosen_coend-map f
-          ≡ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j ≫ chosen_coend-ι G j
-    unfolding chosen_coend-map
-    chosen_coend-ι-map {G} f j =
-        chosen_coend-ι-desc (λ (x : J). (⇓ ((⇓ f).app (x ᵒᵖ₀))).app x ≫ chosen_coend-ι G x)
-          (λ _ _ _. in_eq (
-            simp
-              (NatTrans.naturality_app_assoc, chosen_coend-condition, NatTrans.naturality_assoc)))
-          j
+  -- Given a bifunctor `F : 𝒥 ⥤ 𝒦 ⥤ 𝒞`, and assuming that `C` has limits of shape `J`,
+  -- this is the cone of `F` with point `Functor.flip F ⋙ lim`.
+  abbrev pub lim-cone : ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) → Cone F
+  lim-cone F = record {
+    pt = Functor.flip F ⋙ lim 𝒥 𝒞;
+    π = record {
+      out = record {
+        app = λ j. record {
+          out = record {
+            app = λ k. limit-π ((Functor.flip F).obj k) j;
+            naturality' =
+                unfold law in
+                in_all₃ λ _ Y _. in_eq (simp (lim_map-π {G = (Functor.flip F).obj Y}));
+          };
+        };
+        naturality' =
+            unfold law in
+            in_all₃ λ _ _ _. in_eq (NatTrans.ext' (
+                fun_ext λ k. simp (Category.id-comp ⦃i = 𝒦 ⥤ᶜ 𝒞⦄, NatTrans.comp-app,
+                  limit-w ((Functor.flip F).obj k))));
+      };
+    };
+  }
 
-    pub chosen_coend-ι-map_assoc :
-        {G : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : F ⟹ G) (j : J) {Z : C} (h : chosen_coend G ⟶⟨ 𝒞 ⟩ Z)
-        → chosen_coend-ι F j ≫ chosen_coend-map f ≫ h
-          ≡ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j ≫ chosen_coend-ι G j ≫ h
-    chosen_coend-ι-map_assoc f j h =
-        sym (Category.assoc _ _ _)
-        ∙ Reassoc.eq-whisker' (chosen_coend-ι-map f j) h
-        ∙ Category.assoc _ _ _
+  pub lim-cone-π-app-app : ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) (j : J) (k : K)
+      → (⇓ ((⇓ (lim-cone F).π).app j)).app k ≡ limit-π ((Functor.flip F).obj k) j
+  lim-cone-π-app-app F j k = refl
 
-    pub chosen_coend-map-id : chosen_coend-map (𝟙ᶠ F) ≡ 𝟙⟨ 𝒞 ⟩ (chosen_coend F)
-    unfolding CategoryStruct-id
-    chosen_coend-map-id = chosen_coend-hom_ext λ (j : J).
-        chosen_coend-ι-map (𝟙ᶠ F) j
-        ∙ Category.id-comp (chosen_coend-ι F j)
-        ∙ sym (Category.comp-id (chosen_coend-ι F j))
+  pub lim-cone-pt :
+      ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) → (lim-cone F).pt ≡ Functor.flip F ⋙ lim 𝒥 𝒞
+  lim-cone-pt F = refl
 
-  mod _ ⦃ccosJC : ChosenCoendsOfShape 𝒥 𝒞⦄ {F G H : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : F ⟹ G) (g : G ⟹ H) where
-    pub chosen_coend-map-comp : chosen_coend-map f ≫ chosen_coend-map g ≡ chosen_coend-map (f ≫ g)
-    chosen_coend-map-comp = chosen_coend-hom_ext {F = F} λ (j : J).
-        simp (chosen_coend-ι-map_assoc f j (chosen_coend-map g), chosen_coend-ι-map g j,
-          chosen_coend-ι-map (f ≫ g) j, NatTrans.comp-app f g (j ᵒᵖ₀),
-          NatTrans.comp-app ((⇓ f).app (j ᵒᵖ₀)) ((⇓ g).app (j ᵒᵖ₀)) j,
-          Category.assoc ((⇓ ((⇓ f).app (j ᵒᵖ₀))).app j) ((⇓ ((⇓ g).app (j ᵒᵖ₀))).app j)
-            (chosen_coend-ι H j))
+  -- Given a bifunctor `F : 𝒥 ⥤ 𝒦 ⥤ 𝒞`, and assuming that `C` has limits of shape `J`,
+  -- the limit of `F` is `Functor.flip F ⋙ lim`.
+  unfoldable pub lim-is_limit_cone :
+      ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) → IsLimit (lim-cone F)
+  lim-is_limit_cone F =
+      evaluation_jointly_reflects_limits (lim-cone F)
+        λ x. limit-is_limit (F ⋙ (evaluation 𝒦 𝒞).obj x)
 
-    pub chosen_coend-map-comp_assoc : {Z : C} (h : chosen_coend H ⟶⟨ 𝒞 ⟩ Z)
-        → chosen_coend-map f ≫ chosen_coend-map g ≫ h ≡ chosen_coend-map (f ≫ g) ≫ h
-    chosen_coend-map-comp_assoc h =
-        sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' chosen_coend-map-comp h
+  mod _ ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) where
+    -- Given a bifunctor `F : 𝒥 ⥤ 𝒦 ⥤ 𝒞`, and assuming that `C` has limits of shape `J` and colimits
+    -- of shape `K`, this is the canonical morphism from the colimit of `Functor.flip F ⋙ lim` to
+    -- the limit of `F ⋙ colim`.
+    unfoldable pub colimit_lim_to_limit_colim :
+        colimit (Functor.flip F ⋙ lim 𝒥 𝒞) ⟶⟨ 𝒞 ⟩ limit (F ⋙ colim 𝒦 𝒞)
+    colimit_lim_to_limit_colim =
+        colimit-desc (Functor.flip F ⋙ lim 𝒥 𝒞) (Functor.map_cocone (lim 𝒥 𝒞) (colim-cocone_flip F))
 
-mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ where
-  -- The chosen coend construction as a functor out of the bifunctor category.
-  abbrev pub chosen_coend_functor {μ ν} :
-      (𝒞 : Category {κ, μ} C) (𝒥 : Category {ℓ, ν} J) ⦃ccosJC : ChosenCoendsOfShape 𝒥 𝒞⦄
-      → (𝒥 ᵒᵖᶜ ⥤ᶜ 𝒥 ⥤ᶜ 𝒞) ⥤ 𝒞
-  chosen_coend_functor 𝒞 𝒥 =
-      let instance i𝒥 = 𝒥 in
-      let instance i𝒞 = 𝒞 in
-      record {
-        obj = λ F. chosen_coend F;
-        map = λ _ _ f. chosen_coend-map f;
-        map_id' = unfold law in λ _. in_eq (chosen_coend-map-id {ℓ, κ, μ, ν} {J = J});
-        map_comp' = unfold law in λ _ _ _ _ _. in_eq (simp chosen_coend-map-comp);
-      }
+    pub ι-colimit_to_limit-π : (j : J) (k : K)
+        → colimit-ι (Functor.flip F ⋙ lim 𝒥 𝒞) k
+            ≫ colimit_lim_to_limit_colim
+            ≫ limit-π (F ⋙ colim 𝒦 𝒞) j
+          ≡ limit-π ((Functor.flip F).obj k) j ≫ colimit-ι (F.obj j) k
+    unfolding colimit_lim_to_limit_colim
+    ι-colimit_to_limit-π j k = simp (colimit-ι-desc_assoc, lim_map-π)
 
-  mod _ {μ ν} ⦃𝒞 : Category {κ, μ} C⦄ ⦃𝒥 : Category {ℓ, ν} J⦄
-      ⦃ccosJC : ChosenCoendsOfShape 𝒥 𝒞⦄ where
-    pub chosen_coend_functor-map :
-        {X Y : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : X ⟹ Y) → chosen_coend_functor 𝒞 𝒥 $₁ f ≡ chosen_coend-map f
-    chosen_coend_functor-map f = refl
+    pub ι-colimit_to_limit-π_assoc :
+        (j : J) (k : K) {Z : C} (h : (colim 𝒦 𝒞).obj (F.obj j) ⟶⟨ 𝒞 ⟩ Z)
+        → colimit-ι (Functor.flip F ⋙ lim 𝒥 𝒞) k
+            ≫ colimit_lim_to_limit_colim
+            ≫ limit-π (F ⋙ colim 𝒦 𝒞) j
+            ≫ h
+          ≡ limit-π ((Functor.flip F).obj k) j ≫ colimit-ι (F.obj j) k ≫ h
+    ι-colimit_to_limit-π_assoc j k h =
+        rw (← Category.assoc, ← Category.assoc, ← Category.assoc)
+          (Reassoc.eq-whisker' (rw Category.assoc (ι-colimit_to_limit-π j k)) h)
 
-    pub chosen_coend_functor-obj :
-        (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → (chosen_coend_functor 𝒞 𝒥).obj F ≡ chosen_coend F
-    chosen_coend_functor-obj F = refl
+    pub colimit_lim_to_limit_colim-eq-colimit-desc :
+        colimit_lim_to_limit_colim ≡ colimit-desc
+          (Functor.flip F ⋙ lim 𝒥 𝒞)
+          (Functor.map_cocone (lim 𝒥 𝒞) (colim-cocone_flip F))
+    unfolding colimit_lim_to_limit_colim
+    colimit_lim_to_limit_colim-eq-colimit-desc = refl
 
--- The data of chosen ends of shape `J` in `C`.
-pub record ChosenEndsOfShape {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ (𝒥 : Category {ℓ, κ} J)
-    {C : Type μ} ⦃cC : Coded C⦄ (𝒞 : Category {μ, ν} C) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
-  -- The chosen wedge for each functor `𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞`.
-  pub wedge : (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → Wedge ⦃𝒥 = 𝒥⦄ ⦃𝒞 = 𝒞⦄ F
-  -- The chosen wedge is limiting.
-  pub is_end : let instance i𝒞 = 𝒞 in (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → IsLimit (wedge F)
+    pub colimit_lim_to_limit_colim-eq-limit-lift :
+        colimit_lim_to_limit_colim ≡ limit-lift
+          (F ⋙ colim 𝒦 𝒞)
+          (Functor.map_cone (colim 𝒦 𝒞) (lim-cone F))
+    colimit_lim_to_limit_colim-eq-limit-lift =
+        let G = Functor.flip F ⋙ lim 𝒥 𝒞 in
+        let H = F ⋙ colim 𝒦 𝒞 in
+        let c = lim-cone F in
+        let d = Functor.map_cone (colim 𝒦 𝒞) c in
+        colimit-hom_ext λ k. limit-hom_ext λ j.
+          let a = colimit-ι G k in
+          let b = limit-π H j in
+          simp (Category.assoc a colimit_lim_to_limit_colim b, ι-colimit_to_limit-π j k,
+            Category.assoc a (limit-lift H d) b, limit-lift-π d j, ι-colim_map ((⇓ c.π).app j) k,
+            lim-cone-π-app-app F j k)
 
-pub mod ChosenEndsOfShape where
-  instance pub coded {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ {𝒥 : Category {ℓ, κ} J} {C : Type μ} ⦃cC : Coded C⦄
-      {𝒞 : Category {μ, ν} C}
-      → Coded (ChosenEndsOfShape 𝒥 𝒞)
-  coded =
-      hlevel
-        (codes, WalkingMulticospan.coded, Cone.coded, Functor.coded, Opposite.coded, IsLimit.coded)
+pub mod IsIso {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ {K : Type ℓ₂} ⦃cK : Coded K⦄
+    ⦃𝒥 : Category {ℓ₁, ℓ₃} J⦄ ⦃𝒦 : Category {ℓ₂, ℓ₄} K⦄ {C : Type ℓ₅} ⦃cC : Coded C⦄
+    ⦃𝒞 : Category {ℓ₅, ℓ₆} C⦄ ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄
+    (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞) where
+  pub colimit_lim_to_limit_colim_iff_PreservesColimit :
+      IsIso (colimit_lim_to_limit_colim F) ↔ PreservesColimit (Functor.flip F) (lim 𝒥 𝒞)
+  colimit_lim_to_limit_colim_iff_PreservesColimit =
+      rw (colimit_lim_to_limit_colim-eq-colimit-desc F,
+          ← colimit-is_colimit-desc (Functor.map_cocone (lim 𝒥 𝒞) (colim-cocone_flip F)))
+        (Iff.trans (Iff.symm (IsColimit.Nonempty-IsColimit_iff_IsIso-desc (colimit-is_colimit _)))
+          (Iff.symm (PreservesColimit.iff_IsColimit-map_cocone (colim-is_colimit_cocone_flip F))))
 
-pub from ChosenEndsOfShape use coded as ChosenEndsOfShape-coded
+  pub colimit_lim_to_limit_colim_iff_PreservesLimit :
+      IsIso (colimit_lim_to_limit_colim F) ↔ PreservesLimit F (colim 𝒦 𝒞)
+  colimit_lim_to_limit_colim_iff_PreservesLimit =
+      simp (PreservesLimit.iff_IsLimit-map_cone (lim-is_limit_cone F),
+          IsLimit.Nonempty-IsLimit_iff_IsIso-lift (limit-is_limit (F ⋙ colim 𝒦 𝒞)),
+          limit-is_limit-lift, colimit_lim_to_limit_colim-eq-limit-lift)
+        Iff.rfl
 
-mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {μ, ν} C⦄ ⦃i : ChosenEndsOfShape 𝒥 𝒞⦄ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) where
-  abbrev pub ChosenEndsOfShape-wedge : Wedge F
-  ChosenEndsOfShape-wedge = i.wedge F
+pub mod PreservesColimit where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ {K : Type ℓ₂} ⦃cK : Coded K⦄
+      ⦃𝒥 : Category {ℓ₁, ℓ₃} J⦄ ⦃𝒦 : Category {ℓ₂, ℓ₄} K⦄ {C : Type ℓ₅} ⦃cC : Coded C⦄
+      ⦃𝒞 : Category {ℓ₅, ℓ₆} C⦄ ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄
+      ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ where
+    pub flip-lim_iff_PreservesLimit-colim : (F : 𝒥 ⥤ 𝒦 ⥤ᶜ 𝒞)
+        → PreservesColimit (Functor.flip F) (lim 𝒥 𝒞) ↔ PreservesLimit F (colim 𝒦 𝒞)
+    flip-lim_iff_PreservesLimit-colim F =
+        Iff.trans (Iff.symm (IsIso.colimit_lim_to_limit_colim_iff_PreservesColimit F))
+          (IsIso.colimit_lim_to_limit_colim_iff_PreservesLimit F)
 
-  abbrev pub ChosenEndsOfShape-is_end : IsLimit ChosenEndsOfShape-wedge
-  ChosenEndsOfShape-is_end = i.is_end F
+    pub lim_iff_PreservesLimit-colim : (F : 𝒦 ⥤ 𝒥 ⥤ᶜ 𝒞)
+        → PreservesColimit F (lim 𝒥 𝒞) ↔ PreservesLimit (Functor.flip F) (colim 𝒦 𝒞)
+    lim_iff_PreservesLimit-colim F = flip-lim_iff_PreservesLimit-colim (Functor.flip F)
 
-mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  -- The data of chosen ends in `C`.
-  abbrev pub ChosenEnds {κ μ ν} : (𝒞 : Category {ℓ, κ} C) → Type ((μ + 1) ⊔ ℓ ⊔ (ν + 1) ⊔ κ)
-  ChosenEnds 𝒞 = (J : U) (i : Category {μ, ν} J.carrier) → ChosenEndsOfShape ⦃cJ = J.coded⦄ i 𝒞
-
-  pub mod ChosenEnds where
-    abbrev pub coded {κ μ ν} : {𝒞 : Category {ℓ, κ} C} → Coded (ChosenEnds {κ, μ, ν} 𝒞)
-    coded = Π_coded ⦃b = λ J. let instance cJ = J.coded in Π_coded⦄
-
-mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-    ⦃𝒥 : Category {ℓ, ν} J⦄ where
-  mod _ (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) ⦃ceosJC : ChosenEndsOfShape 𝒥 𝒞⦄ where
-    -- The chosen end of a functor `𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞`.
-    abbrev pub chosen_end : C
-    chosen_end = (ChosenEndsOfShape-wedge F).pt
-
-    -- Given `F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ 𝒞`, this is the projection `chosen_end F ⟶ (F.obj (j ᵒᵖ₀)).obj j` for
-    -- any `j : J`.
-    unfoldable pub chosen_end-π : (j : J) → chosen_end ⟶⟨ 𝒞 ⟩ (F.obj (j ᵒᵖ₀)).obj j
-    chosen_end-π j = Multifork.ι {I = multicospan_index_end F} (ChosenEndsOfShape-wedge F) j
-
-    pub chosen_end-condition : {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j)
-        → chosen_end-π i ≫ F.obj (i ᵒᵖ₀) $₁ f ≡ chosen_end-π j ≫ (⇓ (F $₁ f ᵒᵖ₁)).app j
-    unfolding chosen_end-π
-    chosen_end-condition f = Wedge.condition {F = F} _ f
-
-    pub chosen_end-condition_assoc :
-        {i j : J} (f : i ⟶⟨ 𝒥 ⟩ j) {Z : C} (h : (F.obj (i ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ Z)
-        → chosen_end-π i ≫ F.obj (i ᵒᵖ₀) $₁ f ≫ h ≡ chosen_end-π j ≫ (⇓ (F $₁ f ᵒᵖ₁)).app j ≫ h
-    chosen_end-condition_assoc f h =
-        sym (Category.assoc _ _ _)
-        ∙ Reassoc.eq-whisker' (chosen_end-condition f) h
-        ∙ Category.assoc _ _ _
-
-  mod _ ⦃ceosJC : ChosenEndsOfShape 𝒥 𝒞⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} {X : C}
-      {f g : X ⟶⟨ 𝒞 ⟩ chosen_end F} where
-    -- Morphisms into the chosen end are determined by their composites with `chosen_end-π`.
-    pub chosen_end-hom_ext : (h : (j : J) → f ≫ chosen_end-π F j ≡ g ≫ chosen_end-π F j) → f ≡ g
-    unfolding chosen_end-π
-    chosen_end-hom_ext h = Wedge.IsLimit.hom_ext {F = F} (ChosenEndsOfShape-is_end F) h
-
-    pub chosen_end-hom_ext_iff : f ≡ g ↔ ((j : J) → f ≫ chosen_end-π F j ≡ g ≫ chosen_end-π F j)
-    chosen_end-hom_ext_iff = (λ e j. ap (◌≫ chosen_end-π F j) e, chosen_end-hom_ext)
-
-  mod _ ⦃ceosJC : ChosenEndsOfShape 𝒥 𝒞⦄ {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} {X : C}
-      (f : (j : J) → X ⟶⟨ 𝒞 ⟩ (F.obj (j ᵒᵖ₀)).obj j)
-      (hf : (i j : J) (g : i ⟶⟨ 𝒥 ⟩ j)
-        → f i ≫ F.obj (i ᵒᵖ₀) $₁ g ≐ f j ≫ (⇓ (F $₁ g ᵒᵖ₁)).app j) where
-    -- Constructor for morphisms into the chosen end of a functor.
-    unfoldable pub chosen_end-lift : X ⟶⟨ 𝒞 ⟩ chosen_end F
-    chosen_end-lift = Wedge.IsLimit.lift {F = F} (ChosenEndsOfShape-is_end F) f hf
-
-    pub chosen_end-lift-π : (j : J) → chosen_end-lift ≫ chosen_end-π F j ≡ f j
-    unfolding Multifork.IsLimit.lift Multifork.ι Wedge.IsLimit.lift chosen_end-lift chosen_end-π
-    chosen_end-lift-π j =
-        IsLimit.fac (ChosenEndsOfShape-is_end F)
-          (Multifork.of_ι (multicospan_index_end F) X f λ x. hf _ _ (Arrow.hom x))
-          (mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.WalkingMulticospan.left j)
-
-    pub chosen_end-lift-π_assoc : (j : J) {Z : C} (h : (F.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ Z)
-        → chosen_end-lift ≫ chosen_end-π F j ≫ h ≡ f j ≫ h
-    chosen_end-lift-π_assoc j h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (chosen_end-lift-π j) h
-
-  mod _ ⦃ceosJC : ChosenEndsOfShape 𝒥 𝒞⦄ where
-    -- A natural transformation of bifunctors induces a map on chosen ends.
-    unfoldable pub chosen_end-map :
-        {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : F ⟹ G) → chosen_end F ⟶⟨ 𝒞 ⟩ chosen_end G
-    chosen_end-map {F} {G} f =
-        chosen_end-lift {F = G}
-          (λ x. chosen_end-π F x ≫ (⇓ ((⇓ f).app (record { unop = x }))).app x)
-          λ j j' φ. in_eq (
-            rw (Category.assoc, ← NatTrans.naturality (⇓ ((⇓ f).app (j ᵒᵖ₀))) φ, ← Category.assoc,
-              chosen_end-condition F φ, Category.assoc, NatTrans.naturality_app f j' (φ ᵒᵖ₁),
-              Category.assoc))
-
-    pub chosen_end-map-π : {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : F ⟹ G) (j : J)
-        → chosen_end-map f ≫ chosen_end-π G j ≡ chosen_end-π F j ≫ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j
-    unfolding chosen_end-map
-    chosen_end-map-π {F} {G} f j =
-        chosen_end-lift-π {F = G} _
-          (λ a b g. in_eq (
-            rw (Category.assoc, ← NatTrans.naturality (⇓ ((⇓ f).app (a ᵒᵖ₀))) g, ← Category.assoc,
-              chosen_end-condition F g, Category.assoc, NatTrans.naturality_app f b (g ᵒᵖ₁),
-              Category.assoc)))
-          j
-
-    pub chosen_end-map-π_assoc :
-        {F G : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : F ⟹ G) (j : J) {Z : C} (h : (G.obj (j ᵒᵖ₀)).obj j ⟶⟨ 𝒞 ⟩ Z)
-        → chosen_end-map f ≫ chosen_end-π G j ≫ h
-          ≡ chosen_end-π F j ≫ (⇓ ((⇓ f).app (j ᵒᵖ₀))).app j ≫ h
-    chosen_end-map-π_assoc f j h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (chosen_end-map-π f j) h
-        ∙ Category.assoc _ _ h
-
-    pub chosen_end-map-id : {F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} → chosen_end-map (𝟙ᶠ F) ≡ 𝟙⟨ 𝒞 ⟩ (chosen_end F)
-    unfolding CategoryStruct-id
-    chosen_end-map-id {F} = chosen_end-hom_ext {F = F} λ j.
-        chosen_end-map-π (𝟙ᶠ F) j
-        ∙ Category.comp-id (chosen_end-π F j)
-        ∙ sym (Category.id-comp (chosen_end-π F j))
-
-    pub chosen_end-map-comp : {F G H : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : F ⟹ G) (g : G ⟹ H)
-        → chosen_end-map f ≫ chosen_end-map g ≡ chosen_end-map (f ≫ g)
-    chosen_end-map-comp {H} f g = chosen_end-hom_ext {F = H} λ (j : J).
-        simp (Category.assoc (chosen_end-map f) (chosen_end-map g) (chosen_end-π H j),
-          chosen_end-map-π g j, chosen_end-map-π_assoc f j ((⇓ ((⇓ g).app (j ᵒᵖ₀))).app j),
-          chosen_end-map-π (f ≫ g) j, NatTrans.comp-app f g (j ᵒᵖ₀),
-          NatTrans.comp-app ((⇓ f).app (j ᵒᵖ₀)) ((⇓ g).app (j ᵒᵖ₀)) j)
-
-    pub chosen_end-map-comp_assoc :
-        {F G H : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : F ⟹ G) (g : G ⟹ H) {Z : C} (h : chosen_end H ⟶⟨ 𝒞 ⟩ Z)
-        → chosen_end-map f ≫ chosen_end-map g ≫ h ≡ chosen_end-map (f ≫ g) ≫ h
-    chosen_end-map-comp_assoc f g h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (chosen_end-map-comp f g) h
-
-mod _ {ℓ κ} {J : Type ℓ} ⦃cJ : Coded J⦄ {C : Type κ} ⦃cC : Coded C⦄ where
-  -- The chosen end construction as a functor out of the bifunctor category.
-  abbrev pub chosen_end_functor {μ ν} :
-      (𝒞 : Category {κ, μ} C) (𝒥 : Category {ℓ, ν} J) ⦃ceosJC : ChosenEndsOfShape 𝒥 𝒞⦄
-      → (𝒥 ᵒᵖᶜ ⥤ᶜ 𝒥 ⥤ᶜ 𝒞) ⥤ 𝒞
-  chosen_end_functor 𝒞 𝒥 =
-      let instance i𝒥 = 𝒥 in
-      let instance i𝒞 = 𝒞 in
-      record {
-        obj = λ F. chosen_end F;
-        map = λ _ _ f. chosen_end-map f;
-        map_id' = unfold law in λ _. in_eq (chosen_end-map-id {ℓ, κ, μ, ν} {J = J});
-        map_comp' = unfold law in λ _ _ _ _ _. in_eq (simp chosen_end-map-comp);
-      }
-
-  mod _ {μ ν} ⦃𝒞 : Category {κ, μ} C⦄ ⦃𝒥 : Category {ℓ, ν} J⦄ ⦃ceosJC : ChosenEndsOfShape 𝒥 𝒞⦄ where
-    pub chosen_end_functor-map :
-        {X Y : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞} (f : X ⟹ Y) → chosen_end_functor 𝒞 𝒥 $₁ f ≡ chosen_end-map f
-    chosen_end_functor-map f = refl
-
-    pub chosen_end_functor-obj :
-        (F : 𝒥 ᵒᵖᶜ ⥤ 𝒥 ⥤ᶜ 𝒞) → (chosen_end_functor 𝒞 𝒥).obj F ≡ chosen_end F
-    chosen_end_functor-obj F = refl
+pub mod PreservesColimitsOfShape where
+  pub lim_iff_PreservesLimitsOfShape-colim {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      (J : Type ℓ₁) ⦃cJ : Coded J⦄ (K : Type ℓ₂) ⦃cK : Coded K⦄ ⦃𝒥 : Category {ℓ₁, ℓ₃} J⦄
+      ⦃𝒦 : Category {ℓ₂, ℓ₄} K⦄ (C : Type ℓ₅) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₅, ℓ₆} C⦄
+      ⦃cosKC : HasColimitsOfShape 𝒦 𝒞⦄ ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄
+      → PreservesColimitsOfShape 𝒦 (lim 𝒥 𝒞) ↔ PreservesLimitsOfShape 𝒥 (colim 𝒦 𝒞)
+  lim_iff_PreservesLimitsOfShape-colim J K C =
+      (λ i. PreservesLimitsOfShape.mk λ F.
+          (PreservesColimit.flip-lim_iff_PreservesLimit-colim F).0
+            (dec (enc i.preserves_colimit ⬝ Functor.flip F)),
+        λ i. mk λ F.
+          (PreservesColimit.lim_iff_PreservesLimit-colim F).1
+            (dec (enc i.preserves_limit ⬝ Functor.flip F)))
 
 -- ── rulesets
-pub ruleset simps = (chosen_end-lift-π, chosen_end-map-π, chosen_end-map-π_assoc,
-    chosen_end-map-comp, chosen_end-map-comp_assoc, chosen_end-map-id, chosen_coend-ι-desc,
-    chosen_coend-ι-map, chosen_coend-map-id, chosen_coend-ι-map_assoc, chosen_coend-map-comp,
-    chosen_coend-map-comp_assoc, chosen_coend-ι-desc_assoc, chosen_end-lift-π_assoc)
+pub ruleset simps = (ι-colimit_limit_to_limit_colimit-π, ι-colimit_limit_to_limit_colimit-π_assoc,
+    colimit_limit_to_limit_colimit_cone-hom, ι-colimit_to_limit-π, ι-colimit_to_limit-π_assoc,
+    ι-colimit_limit_to_limit_colimit-π_apply)

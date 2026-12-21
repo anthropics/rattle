@@ -1,146 +1,267 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A safe caller's `&Atomic<T>` allows any operation, so a method's plain contract follows from its rows.
-mod Safe {𝓁} where
-from Rattle.core.crate.proofs.Concurrency.Atomic.Histories {𝓁} use keeps_any
-from Rattle.core.crate.proofs.Concurrency.Atomic.Step {𝓁} use Justifies, Keeps
-from Rattle.core.specs.Lemmas.Threads.AtomicTypes {𝓁} use value_of_content
-from Rattle.core.specs.Threads.Atomic use Operation
-from Rattle.core.specs.Threads.AtomicWord use AllContents, History, IsKind, Kind
-from Rattle.core.specs.Threads.PlainAtomic {𝓁} use no_cargo
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Views use no_accesses
-from RattleContracts.Crate {𝓁} use Implements
-from RattleLanguage.Syntax use Function
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Pointer, Value
-from RattleMachine.History use Message, View
+-- One step on a shared word, in either ordering.
+mod Step {𝓁} where
+from Prim.Native.Nat use ℕ
+from Rattle.core.crate.proofs.Concurrency.Atomic.Opening {𝓁} use
+    never_empty, word_closes, word_opens, word_rest
+from Rattle.core.crate.proofs.Concurrency.Atomic.Operations {𝓁} use
+    Performs, all_readable, ordering_for
+from Rattle.core.specs.Threads.Atomic use
+    Content, IsOperation, Operation, answer, answer_type, is_read, word_size
+from Rattle.core.specs.Threads.AtomicWord use
+    AllContents, History, HoldsContent, IsKind, Kind, shared_word
+from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, seen, ◌at◌, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use Update
+from RattleAssertions.Quantifiers use exists, truth
+from RattleAssertions.Views use no_accesses, ◌⊆◌
+from RattleContracts.Steps {𝓁, 𝓁} use after_call
+from RattleDenotation.Operations use AtomicAnswer, AtomicOp, Request
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Options use traverse
+from RattleLanguage.Syntax use Rvalue, assign
+from RattleLanguage.Value use Pointer, Value, unit
+from RattleMachine.History use Message, View, join
+from RattleMachine.World use atomic_answer
 from RattleOwnership.Alive {𝓁} use alive
-from RattleOwnership.Formula {𝓁} use Formula, ftrue
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
 from RattleOwnership.Tokens use Token
-from RattleOwnership.Values use Represents
-from RattleOwnership.Word {𝓁} use fmessages, fword
-from RattleSep.Assertion {𝓁} use seen_nothing, ⊆_least
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.Statements.Symbolic use AllTyped
+from RattleOwnership.Values use HasType, unit_type
+from RattleOwnership.Word {𝓁} use fword_with
+from RattleSep.Milestones {𝓁} use nothing_visible
+from RattleSep.Operations.Atomics {𝓁} use OpenWord, atomic_rule, fenced_objective
+from RattleSep.Operations.Requests {𝓁} use requesting
+from RattleSep.Operations.SeqCst {𝓁} use
+    NoneIn, keeping_fenced, nothing_fenced, published_by, seq_cst_rule
+from RattleSep.Places.Typing use unit_typed
+from RattleSep.Script {𝓁} use resuming, ◌▸◌
+from RattleSep.State.Messages {𝓁} use AtomicStep, HoldNumbers, messages_after, stored_by
+from RattleSep.Statements.Control {𝓁} use Activation, Stack
+from RattleSep.Statements.Effects {𝓁} use performing
+from RattleSep.Statements.Steps {𝓁} use After, At, receiving
+from RattleSep.Statements.Symbolic use
+    Assigned, Typed, local_type, operand_in, operands_of, shown_values
+from RattleSep.Triple {𝓁} use after_shift
+from RattleSpecs.Accounts use Thread
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Picking use row_of
-from RattleSpecs.Forms.Picking {𝓁, 𝓁} use Contract
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    alone, at_mono, comm, emp_objective, itself, mono, second, to_view, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use entailed
+    add_emp, alone, assoc, assuming, at_join, at_mono, at_split, comm, emp_objective, first, forget,
+    from_view, itself, mono, same, second, to_view, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use at_exists, choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepRule {𝓁} use no_shift, shift_beside
+from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, entailed, have, update, ◌>>=◌, ◌>>◌
 from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen, weaken
-from RattleSpecs.Proofs.SepTripleStarting use from_each
+from RattleSpecs.Proofs.TypesStoredWorld {𝓁} use whole_world
+from RattleTriples.Memory {𝓁} use fenced, word_at
+from RattleTriples.Rule {𝓁} use Claim
+from RattleTriples.Triple {𝓁} use Triple
+from RattleTypes.Rules.Inclusion {𝓁} use extend
+from RattleTypes.Rules.Words {𝓁} use step_world
+from RattleTypes.Setting {𝓁} use atomic_invariant
+from RattleTypes.World {𝓁} use on_borrows
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
-from std.Path use subst, sym, ◌∙◌, ◌≡◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃kind : Kind⦄ (is_kind : IsKind kind) (p : Pointer) where
-  -- With no cargo, a word's writes say only that each has a content.
-  to_contents : (born : View) (followed : Bool) (messages : List Message)
-      → mean (fmessages kind.type p no_cargo born followed messages)
-        ⊢ truth (AllContents p messages)
-  to_contents _ _ [] = give tt
-  to_contents born _ (m ∷ older) = for_each_beside _ _ λ z.
-      let is_content = value_of_content is_kind z.2.typed in
-      let holds = subst (λ v. Represents kind.type p v m.bytes) is_content z.2 in
-      second _
-      ⨾ to_contents born m.is_update older
-      ⨾ for_each λ rest. give ((kind.content z.0, holds), rest)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃kind : Kind⦄ where
+  abbrev pub Stepped : {o : AtomicOp} {V : View} {messages : List Message}
+      → History {𝓁}
+      → Pointer
+      → (ordered : Bool) (P : Assertion) (Q : Content → Assertion) (born U : View)
+      → AtomicStep o word_size V messages
+      → Type (𝓁 + 1)
+  Stepped {V} {messages} J p ordered P Q born U s =
+      Update step_world
+        (mean (J born messages) at U ∗ P at V ∗ cond ordered (fenced (published_by s)) emp)
+        (mean (J born (messages_after s)) at join U s.view
+          ∗ exists
+              λ (z : (old : Content) × HoldsContent p old s.position.found.bytes). Q z.0 at s.view)
 
-  nothing_passed : (followed : Bool) → emp ⊢ mean (cond followed ftrue ftrue) at no_accesses
-  nothing_passed true = to_view _ emp_objective
-  nothing_passed false = to_view _ emp_objective
+  -- How an operation keeps J, and turns P into Q of the value that it found.
+  pub record Keeps (J : History {𝓁}) (p : Pointer) (action : Operation) (ordered : Bool) (P : Assertion)
+      (Q : Content → Assertion) : Type (𝓁 + 1) where
+    pub numbers : (born : View) (messages : List Message)
+        → mean (J born messages) ⊢ truth (AllContents p messages)
+    -- The writes that a `SeqCst` operation can't pass over.
+    pub published : List Message → View
+    pub is_published : (born : View) (messages : List Message)
+        → mean (J born messages) ∗ fenced no_accesses ⊢ fenced (published messages)
+    pub stepped :
+        (o : AtomicOp) (born V U : View) (messages : List Message)
+        (s : AtomicStep o word_size V messages)
+        → IsOperation p action o
+        → born ⊆ V
+        → (ordered ≡ true → NoneIn (published messages) s.position.passed)
+        → Stepped J p ordered P Q born U s
 
-  from_contents : (born : View) (followed : Bool) (messages : List Message)
-      → AllContents p messages
-      → emp ⊢ mean (fmessages kind.type p no_cargo born followed messages)
-  from_contents _ _ [] _ = itself
-  from_contents born followed (m ∷ older) ((n, holds), rest) =
-      alone
-      ⨾ mono
-          (choosing _ (kind.value n, no_accesses, holds, ⊆_least) (
-            alone
-            ⨾ mono seen_nothing (alone ⨾ mono (to_view _ emp_objective) (nothing_passed followed))))
-          (from_contents born m.is_update older rest)
+  abbrev Answers : Pointer → (o : AtomicOp) → AtomicAnswer o → Type 0
+  Answers p o a = (old : Content) × (b : Bytes) × HoldsContent p old b × (atomic_answer o b ≡ a)
 
-  abbrev without_cargo : History {𝓁}
-  without_cargo born = fmessages kind.type p no_cargo born false
+  mod _ {κ : Lifetime} {action : Operation} (J : History {𝓁}) (p : Pointer) (o : AtomicOp)
+      (P : Assertion) (Q : Content → Assertion) (born : View) (τ : Token)
+      (is_within : τ.lifetime ⊑ κ) (is : IsOperation p action o) (is_kind : IsKind kind) where
+    abbrev at_first : Assertion
+    at_first = (seen born ∗ atomic_invariant κ (fword_with kind.type p born (J born))) ∗ alive τ ∗ P
 
-  keeps_no_cargo : (action : Operation) (ordered : Bool)
-      → Keeps without_cargo p action ordered emp λ _. emp
-  keeps_no_cargo action ordered =
-      let it = keeps_any p action ordered in
-      record {
-        numbers = λ born. to_contents born false;
-        published = it.published;
-        is_published = λ born messages.
-            mono (to_contents born false messages) itself ⨾ it.is_published born messages;
-        stepped = λ o born V U messages s is since respects.
-            entailed (mono (at_mono _ (to_contents born false messages)) itself)
-            ▸ it.stepped o born V U messages s is since respects
-            ▸ entailed (mono (at_mono _ (for_each (from_contents born false _))) itself);
-      }
+    abbrev at_last : AtomicAnswer o → Assertion
+    at_last a = alive τ ∗ exists λ (z : Answers p o a). Q z.0
 
-  pub by_any_word : {κ : Lifetime} {pre : Assertion} (action : Operation) (ordered : Bool)
-      → ((τ : Token)
-          → τ.lifetime ⊑ κ
-          → pre ∗ alive τ ⇛ mean (fword κ kind.type p no_cargo) ∗ alive τ)
-      → Justifies κ p action ordered pre λ _. emp
-  by_any_word action ordered gives = record {
-    J = without_cargo;
-    P = emp;
-    opens = λ τ is_within.
-        gives τ is_within
-        ▸ entailed (
-            mono
-              (for_each λ β.
-                comm _ _
-                ⨾ for_each_beside _ _
-                    λ born. alone ⨾ mono (choosing _ (β, born) (comm _ _)) itself)
-              itself);
-    how = keeps_no_cargo action ordered;
-  }
+    abbrev meanwhile : Assertion → View → OpenWord → Assertion
+    meanwhile F = word_rest word_size kind.type p born (J born) τ F is_within
 
--- A function meets a contract if it meets each call of it, with the arguments in a known form.
-pub call_by_call :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ (f : Function) (generics : List Concrete) (c : Contract)
-    → ((g : c.Ghost)
-        → AllTyped c.parameters (c.arguments g)
-        → (values : List Value) × (post : Value → Formula) × (c.arguments g ≡ values)
-          × ((v : Value) → mean (post v) ⊢ mean (c.post g v))
-          × Implements f generics (
-              row_of (record {
-                parameters = c.parameters;
-                result = c.result;
-                Ghost = Unit {𝓁};
-                arguments = λ _. values;
-                fold = λ _. c.fold g;
-                during = λ _. c.during g;
-                Suits = λ _. c.Suits g;
-                pre = λ _. c.pre g;
-                post = λ _. post;
-              })))
-    → Implements f generics (row_of c)
-call_by_call f _ c each z arguments typed = from_each λ e.
-    let (_, _, is, gives, meets) = each z.picked (subst (AllTyped c.parameters) (sym e) typed) in
-    weaken
-      (strengthen (give (sym is ∙ e)) (
-        meets
-          (record {
-            picked = tt;
-            token = z.token;
-            thread = z.thread;
-            lasts = z.lasts;
-            suits = z.suits;
-          })
-          arguments typed))
-      λ v. for_each λ has_type. choosing _ has_type (mono itself (mono itself (gives v)))
+    closing :
+        (ordered : Bool) (how : Keeps J p action ordered P Q) (V : View) (x : OpenWord)
+        (s : AtomicStep o word_size V x.messages)
+        → (ordered ≡ true → NoneIn (how.published x.messages) s.position.passed)
+        → let F = cond ordered (fenced (published_by s)) emp in
+          Objective F
+          → Update emp
+              (word_at p word_size x.start (messages_after s) at join x.view s.view
+                ∗ meanwhile P V x
+                ∗ F)
+              (whole_world ∗ at_last (atomic_answer o s.position.found.bytes) at s.view)
+    closing ordered how V x s respects objective =
+        let F = cond ordered (fenced (published_by s)) emp in
+        let with_it = mono itself (to_view V objective) ⨾ at_join P F V in
+        entailed (
+          mono itself (
+            for_each_beside _ _ λ facts. choosing _ facts (
+              assoc _ _ _
+              ⨾ mono itself (
+                  assoc _ _ _
+                  ⨾ mono itself (assoc _ _ _ ⨾ mono itself (assoc _ _ _ ⨾ mono itself with_it))))))
+        ▸ word_closes word_size kind.type p born (J born) τ (P ∗ F) is_within V s.view x
+            (messages_after s) (at_last (atomic_answer o s.position.found.bytes)) s.grows
+            (never_empty s (stored_by o word_size s.position.found.bytes))
+            λ since.
+              entailed (mono itself (at_split _ _ _ ⨾ mono itself (from_view _ objective)))
+              ▸ how.stepped o born V x.view x.messages s is since respects
+              ▸ entailed (
+                  assuming _ _ _ (
+                    assoc _ _ _
+                    ⨾ mono itself (
+                        for_each_beside _ _ λ z.
+                          comm _ _
+                          ⨾ at_join _ _ _
+                          ⨾ at_mono _ (
+                              mono itself
+                                (choosing _ (z.0, s.position.found.bytes, z.1, refl) itself)))))
+
+    open_is_published :
+        {ordered : Bool} (how : Keeps J p action ordered P Q) (V : View) (x : OpenWord)
+        → meanwhile P V x ∗ fenced no_accesses ⊢ fenced (how.published x.messages)
+    open_is_published how V x =
+        mono (for_each λ _. second _ ⨾ second _ ⨾ second _ ⨾ first _)
+          (to_view x.view (fenced_objective _))
+        ⨾ at_join (mean (J born x.messages)) _ _
+        ⨾ at_mono _ (how.is_published born x.messages)
+        ⨾ from_view _ (fenced_objective _)
+
+    open_has_numbers : {ordered : Bool}
+        → Keeps J p action ordered P Q
+        → (V : View) (x : OpenWord) → meanwhile P V x ⊢ truth (HoldNumbers word_size x.messages)
+    open_has_numbers how _ x = for_each λ _.
+        second _
+        ⨾ second _
+        ⨾ second _
+        ⨾ first _
+        ⨾ at_mono _ (how.numbers born x.messages)
+        ⨾ at_exists _ _ _
+        ⨾ for_each λ numbers. forget ⨾ give (all_readable is_kind p x.messages numbers)
+
+    word_rule : {c : Claim} (ordered : Bool)
+        → Keeps J p action ordered P Q
+        → Triple c at_first
+            (requesting (Request.atomic (ordering_for ordered) o p word_size))
+            at_last
+    word_rule false how =
+        weaken
+          (atomic_rule {Φ = λ _. at_last} (record {
+            Rest = meanwhile P;
+            numbers = λ _. open_has_numbers how;
+            opens = word_opens word_size kind.type p born (J born) τ P is_within;
+            closes = λ V x s.
+                entailed (mono itself alone)
+                ▸ closing false how V x s (λ e. absurd cc) emp_objective;
+          }))
+          λ _. for_each λ _. itself
+    word_rule true how =
+        strengthen
+          (add_emp
+            ⨾ mono nothing_fenced itself
+            ⨾ shift_beside _ _ _
+                (add_emp ⨾ mono nothing_visible (same (fenced no_accesses ∗ at_first)) ⨾ no_shift))
+          (after_shift (
+            seq_cst_rule {U = λ x. how.published x.messages} (record {
+              Rest = λ V x. meanwhile P V x ∗ fenced no_accesses;
+              has_fenced = open_is_published how;
+              numbers = λ _ V x. first _ ⨾ open_has_numbers how V x;
+              opens = λ V.
+                  keeping_fenced no_accesses V _ _ _ _ _
+                    (word_opens word_size kind.type p born (J born) τ P is_within V);
+              closes = λ V x s _ respects.
+                  entailed (mono itself (mono (first _) itself))
+                  ▸ closing true how V x s (λ _. respects.0) (fenced_objective _);
+            })))
+
+  answer_typed : {old : Content} (b : Bool)
+      → HasType kind.type (kind.value old)
+      → HasType (cond b kind.type unit_type) (cond b (kind.value old) unit)
+  answer_typed true typed = typed
+  answer_typed false _ = unit_typed
+
+  -- How a precondition gives a shared word and a way to keep its invariant.
+  pub record Justifies (κ : Lifetime) (p : Pointer) (action : Operation) (ordered : Bool)
+      (pre : Assertion) (Q : Content → Assertion) : Type (𝓁 + 2) where
+    pub J : History {𝓁}
+    pub P : Assertion
+    pub opens :
+        (τ : Token) → τ.lifetime ⊑ κ → pre ∗ alive τ ⇛ (mean (shared_word κ p J) ∗ P) ∗ alive τ
+    pub how : Keeps J p action ordered P Q
+
+  -- The step for an atomic intrinsic. It turns the hypothesis "pre" into Q. The equations are `refl`.
+  pub stepping :
+      {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ} {r : Rvalue}
+      {found : List Typed} {values : List Value} {κ : Lifetime} {p : Pointer} {action : Operation}
+      {ordered : Bool} {pre : Assertion} {Q : Content → Assertion} (is_kind : IsKind kind)
+      (τ : Token) (t : Thread)
+      → Justifies κ p action ordered pre Q
+      → τ.lifetime ⊑ κ
+      → traverse (operand_in A) (operands_of r) ≡ some found
+      → Performs X.frame r values ordered p action
+      → values ≡ shown_values found
+      → local_type X.frame x ≡ some (answer_type action)
+      → ((old : Content)
+          → After X
+              (after_call τ t "post" (Q old) Γ)
+              ((x, (answer_type action, answer action old)) ∷ A)
+              s)
+      → At X (after_call τ t "pre" pre Γ) A (assign x r) s
+  stepping {X} {r} {p} {action} {ordered} {Q} is_kind τ t why is_within reads_operands does e
+        has_type rest =
+      do
+        let it = subst (λ shown. Performs X.frame r shown ordered p action) e does
+        update [ "pre", "alive" ] [ "pre", "alive" ] (why.opens τ is_within)
+        have [ "pre" ] [ "word", "pre" ] itself
+        z ← obtain "word" itself
+        have [ "word" ] [ "included", "word" ] itself
+        update [ "included", "alive" ] [ "alive" ] (on_borrows emp (extend z.0 τ is_within))
+        σ ← obtain "alive" itself
+        have [ "alive" ] [ "alive", "back" ] itself
+        a ←
+            performing [ "word", "alive", "pre" ] "post" reads_operands it.does
+              (word_rule why.J p it.o why.P Q z.1 σ.0 σ.1 it.is is_kind ordered why.how)
+        have [ "post" ] [ "alive", "post" ] itself
+        old ← obtain "post" itself
+        receiving has_type (ap it.result (sym old.3) ∙ it.answers old.0 old.1 old.2)
+            (answer_typed {old = old.0} (is_read action) old.2.typed)
+        update [ "back", "alive" ] [ "alive" ] (on_borrows emp (resuming _))
+        have [ "alive", "thread", "post" ] [ "alive", "thread", "post" ] itself
+        rest old.0

@@ -1,217 +1,187 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Blocks of 128 bits: moving one, and moving lanes within each.
+-- One value in every lane.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.assembler_theory.specs.Lemmas.Encodes use by_cases
-from Rattle.assembly_theory.specs.Direct use of_size, source, wide_instr, zmm
-from Rattle.assembly_theory.specs.Lemmas.Blocks use at_block
-from Rattle.assembly_theory.specs.Lemmas.Direct.Integers use four_blocks, joined-halves
-from Rattle.assembly_theory.specs.Lemmas.Direct.Moves use between, runs
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembly_theory.specs.Direct use of_lanes, of_size
 from Rattle.assembly_theory.specs.Lemmas.Direct.Performs use
-    IsRight, all-eq, by_operands, by_row, names_address, names_vector, reads_all, toNat-lane
-from Rattle.assembly_theory.specs.Lemmas.Lanes use from_halves, joined-own, lane-low, per_half
-from Rattle.assembly_theory.specs.Lemmas.States use address-eq
+    IsRight, all-eq, by_row, names_address, names_vector, toNat-lane, toNat-ofLanes
+from Rattle.assembly_theory.specs.Lemmas.Lanes use joined-wraps, lane-low, per_half
+from Rattle.assembly_theory.specs.Lemmas.Numbers use is_less, number-lt
+from Rattle.assembly_theory.specs.Lemmas.States use address-eq, seen
 from Rattle.assembly_theory.specs.Lemmas.Vectors use fills-lt, sets_whole
-from Rattle.assembly_theory.specs.Translation use to_blocks, to_mem, to_xm
-from Rattle.x64.specs.Operand use byte
-from Rattle.x64.specs.Packed use align_val, lane_val, pack_fn, packed_val, unpack_fn, whole_val
-from Rattle.x64.specs.Shuffles use align_fn, bytes_fn
-from Rattle.x64_performs.specs.Lemmas.General.Scalar use addr_is_64_bit
-from Rattle.x64_performs.specs.Lemmas.Vectors.Forms use xm_lanes
-from Rattle.x64_performs.specs.Lemmas.Vectors.LaneValues use same_blocks
-from Rattle.x64_theory.specs.Lemmas.Shuffles use shufb_law
-from RattleAssembly.Forms use is_address, is_far, moves_blocks
-from RattleAssembly.Proofs.Lanes use joined-cong
-from RattleAssembly.State use Size, bits, bytes, joined, lane, size64, size8
+from Rattle.assembly_theory.specs.Translation use to_mem
+from RattleAssembly.Forms use is_address, is_far
+from RattleAssembly.Operands use Address, low_part, wrap
+from RattleAssembly.Proofs.Lanes use lane-first, lane-lt
+from RattleAssembly.State use
+    Register, Registers, Size, bits, bytes, joined, lane, number, size64, size8
 use RattleAssembly.Vector as V
 use RattleAssembly.Wide as W
-from RattleLemmas.Instructions use Destination, Source, gives, perform, reading2
-from RattleLemmas.Lanes use lanes as Digits-lanes, lanewise
-from RattleLemmas.Processor use get_whole
+from RattleLemmas.Instructions use Destination, Source, move, perform
 from RattleLemmas.Proofs.Instructions.Running use move_ran
-from RattleLemmas.Widths use w128
 from RattleLists.Cases use same_some
-from RattleX86Arithmetic.Blocks use IsBlockwise, blockwise
-from RattleX86Arithmetic.Proofs.Shuffles use IsBlockwise-shuffleBytes
-from RattleX86Arithmetic.Proofs.Wide use toNat-laneAt
-from RattleX86Execution.Proofs.Rules use Wp-bind
-from RattleX86Instructions.Proofs.Vectors.Wide use
-    PerformsVector_mixed, Wp-readVec_wide_source, Wp-writeLanes_wide
-from RattleX86Instructions.Vectors use IsRegisterSource, IsVectorSource, unmasked_operands
-from RattleX86Words.Proofs.Lanes use lane-lane, lane-splice
-from RattleX86Words.Proofs.Words use toNat-mod, toNat-ofNat_of_lt, zext-zext_wider, zext_self
-from X86.Arith.Lanes use setLaneAt
-from X86.Arith.Shuffle use alignRight, packBlock, unpackBlock
+from RattleX86Execution.Proofs.Rules use Wp-bind, Wp-pure
+from RattleX86Instructions.Proofs.Addresses use Represents-IsAddress
+from RattleX86Instructions.Proofs.Registers use IsRegister-ofNumber, Wp-readGpr
+from RattleX86Instructions.Proofs.Vectors.Memory use Wp-loadBroadcast
+from RattleX86Instructions.Proofs.Vectors.Registers use Wp-readVec_low
+from RattleX86Instructions.Proofs.Vectors.Wide use Wp-readCopies, Wp-writeLanes_wide
+from RattleX86Words.Proofs.Lanes use eq-ofLanes, lane-lane, lane-ofLanes
+from RattleX86Words.Proofs.Sizes use lanes_fill
+from X86.Arith.Shuffle use replicate
 use X86.Base.Bits
-from X86.Base.Bits use Bits, toNat, zext
+from X86.Base.Bits use Bits, ofLanes, ofNat, toNat
 use X86.Base.Size as Z
-use X86.Insn.Instr as Model
-from X86.Insn.Simd.MmxOperand use OrMmx-run
+from X86.Base.Size use bytes as Size-bytes
+use X86.Insn.Instr
+from X86.Insn.ReadWrite use GprMem-read
 use X86.Insn.Simd.SimdShuffle
-from X86.Insn.Simd.VecOperand use Operands-run, Shape-allLanesOf, Shape-noFaultSuppression, VecFn
-from X86.Syntax.General use signed, unsigned
-from X86.Syntax.LaneSize use PackSize-narrow, PackSize-wide
-from X86.Syntax.Operand use Encoding, Half, Length
-from X86.Syntax.Simd.PackSize use dw, wb
-from X86.Syntax.VecShape use Packed-operands
-from native.Bool use eqb
-from std.Bool use cond, false, true
-from std.List use [], ◌∷◌
+from X86.Insn.Simd.SimdShuffle use broadcastGroup, readBroadcast
+from X86.Insn.Simd.VecMemory use activeAmong, activeLanes
+from X86.Std.BitVec use toNat_ofNat
+from X86.Syntax.LaneSize use Lane-size
+from X86.Syntax.Operand use Length
+from X86.Syntax.VecShape use
+    Shape-lanes, Unary-operands, VecForm-shape, VecMem-source, VexLength-length
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use true
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-start : (index : ℕ) → index < 4 → 128 * toNat (byte index) % 512 ≡ 128 * index
-start index _few = omega (toNat-ofNat_of_lt 8 index omega)
+runs : Unit {0}
+unfolding perform Instr.exec SimdShuffle.run Unary-operands VecMem-source VexLength-length
+    VecForm-shape readBroadcast activeLanes activeAmong Shape-lanes GprMem-read broadcastGroup
+runs = tt
 
-pub block : (to from index : ℕ) → IsRight (W.block to from index)
+-- ## Values
+
+abbrev lane_size : Size → Z.Size
+lane_size size = Lane-size (of_lanes size)
+
+abbrev repeated : Size → ℕ → ℕ
+repeated size n = joined size (V.lane_count V.bits512 size) λ _. lane size 0 n
+
+abbrev four_times : ℕ → ℕ
+four_times n = joined size64 8 λ k. lane size64 (k % 2) n
+
+copies : (size : Size) (n : ℕ) (x : Bits (bits size))
+    → toNat x ≡ n % 2 ^ bits size
+    → toNat (replicate 512 x) ≡ joined size (512 / bits size) λ _. lane size 0 n
+unfolding replicate
+copies size n _ same =
+    toNat-ofLanes 512 size _ _ λ _ _. rw (lane-first size 0 n omega, mod-mod) same
+
+repeats : (size : Size) (n : ℕ) (x : Bits (Z.bits (lane_size size)))
+    → toNat x ≡ n % 2 ^ Z.bits (lane_size size)
+    → toNat (replicate 512 x) ≡ repeated size n
+repeats size8 = copies size8
+repeats size = copies size
+
+repeats_word : (size : Size) (n : ℕ)
+    → toNat (replicate 512 (ofNat (Z.bits (of_size size)) n)) ≡ repeated size n
+repeats_word size8 n = copies size8 n _ (toNat_ofNat 8 n)
+repeats_word size n = copies size n _ (toNat_ofNat (bits size) n)
+
+lane_fits : (size : Size)
+    → Z.bits (lane_size size) ≤ 128 × (Size-bytes (lane_size size) ≡ bytes size) × 0 < per_half size
+unfolding Size-bytes
+lane_fits size8 = (omega, refl, omega)
+lane_fits _ = (omega, refl, omega)
+
+first_is_low : (size : Size) (r : Register) (s : Registers)
+    → wrap size (lane size 0 (s.general r)) ≡ wrap size (low_part size r s)
+first_is_low size64 r s = rw (lane-first size64 0 (s.general r) omega) omega
+first_is_low size r s = rw (lane-first size 0 (s.general r) omega)
+
+repeats_block : (n : ℕ) → toNat (replicate 512 (ofNat 128 n)) ≡ four_times n
+unfolding replicate
+repeats_block n =
+    let x = ofNat 128 n in
+    let all = ofLanes 512 128 λ _. x in
+    ap toNat (
+      eq-ofLanes 64 all (λ k. Bits.lane x 64 (k % 2)) refl
+        λ k _is_in.
+          ap (Bits.lane all 64) omega
+          ∙ sym (lane-lane all 128 64 2 (k / 2) (k % 2) refl omega)
+          ∙ rw (lane-ofLanes 512 128 (λ _. x) (k / 2) omega))
+    ∙ toNat-ofLanes 512 size64 _ _ λ k _.
+      toNat-lane size64 x (k % 2)
+      ∙ rw (toNat_ofNat 128 n, lane-low size64 (k % 2) n omega)
+          (sym (mod-eq_of_lt (lane-lt size64 (k % 2) n)))
+
+-- ## The operations
+
+pub broadcast : (size : Size) (to : ℕ) (from : V.Source) → IsRight (W.broadcast size to from)
 unfolding runs
-block to from index is_valid =
+broadcast size to (V.vreg from) is_valid =
     let has_from : is_far from ≡ true = grind_qf only is_valid in
-    let ours = λ (n : ℕ). n / 2 ^ (128 * index) % 2 ^ 128 in
-    between to from ours has_from (λ _ _. omega)
+    by_row (move (Source.vec from) (Destination.to_whole to) (repeated size))
       (record {
-        out = λ _ on c _ _ _ _ h _ ran.
-            move_ran (Source.whole from 64) (Destination.to_whole to) ours c ran λ _ reads writes.
-              Wp-bind (
-                Wp-readVec_wide_source h on omega (reads_all from has_from) reads λ u same.
-                  Wp-writeLanes_wide h Length.v512 Z.b32 (names_vector to (grind_qf only is_valid))
-                    refl omega _
-                    (toNat-laneAt u 128 _ ∙ rw (start index (grind_qf only is_valid), same))
-                    (same_some writes));
+        out = λ _ _ _ _ _ _ _ h _ ran. Wp-bind (Wp-bind (
+              Wp-readVec_low h (names_vector from has_from) (lane_fits size).0 λ x same. Wp-pure _ (
+                Wp-writeLanes_wide h Length.v512 (lane_size size)
+                  (names_vector to (grind_qf only is_valid))
+                  (lanes_fill Length.v512 (lane_size size)) omega _ (repeats size _ x same)
+                  (same_some ran))));
       })
-
-abbrev inserted : (index a n : ℕ) → ℕ
-inserted index a n =
-    joined size64 8 λ k. cond (eqb (k / 2) index) (lane size64 (k % 2) n) (lane size64 k a)
-
-inserts : (index : ℕ) (x : Bits 512) (y : Bits 128)
-    → index < 4
-    → toNat (setLaneAt (toNat (byte index)) x (zext 128 (zext 512 y)))
-      ≡ inserted index (toNat x) (toNat y)
-unfolding setLaneAt
-inserts index x y few =
-    let it = Bits.splice x (128 * index) y in
-    rw (start index few, zext-zext_wider 128 512 y omega, zext_self y)
-      (sym (toNat-mod it)
-        ∙ sym (joined-own size64 8 (toNat it))
-        ∙ joined-cong size64 8 _ _ λ k is_in.
-          let split = λ (z : Bits 512).
-            lane-lane z 128 64 2 (k / 2) (k % 2) refl omega ∙ ap (Bits.lane z 64) {y = k} omega in
-          rw (← toNat-lane size64 it k, ← split it, lane-splice x index y (k / 2) omega)
-            (by_cases (eqb (k / 2) index) (λ here. rw here (toNat-lane size64 y _))
-              λ other. rw (other, split x) (toNat-lane size64 x k)))
-
-pub insert_block :
-    (to a : ℕ) (from : V.Source) (index : ℕ) → IsRight (W.insert_block to a from index)
-unfolding runs perform
-insert_block to a (V.vreg from) index is_valid =
-    let has_a : is_far a ≡ true = grind_qf only is_valid in
-    let has_from : is_far from ≡ true = grind_qf only is_valid in
-    by_row
-      (reading2 (Source.whole a 64) (Source.whole from 16) [ Destination.to_whole to ]
-        λ x y f. gives (inserted index x y) f)
-      (PerformsVector_mixed Z.b32
-        (λ s. record (Shape-noFaultSuppression s) { length = Length.v128 }) _ Z.b32 Length.v128
-        (inserted index) refl (names_vector to (grind_qf only is_valid)) (reads_all a has_a)
-        (IsVectorSource.reg (IsRegisterSource.whole (names_vector from has_from) refl))
-        λ _ x y. inserts index x y (grind_qf only is_valid))
       λ c v f next ok.
-        let low : get_whole c from 16 ≡ v from % 2 ^ 128 =
-          omega (all-eq c v f next ok from has_from) in
-        sets_whole c v f next ok to
-          (rw (low, all-eq c v f next ok a has_a)
-            (joined-cong size64 8 _ _ λ k _. rw (lane-low size64 (k % 2) (v from) omega)))
-          (fills-lt size64 V.bits512 _)
-insert_block to a (V.vaddress from) index is_valid =
-    let has_a : is_far a ≡ true = grind_qf only is_valid in
-    let has_from : is_address from ≡ true = grind_qf only is_valid in
-    by_row
-      (reading2 (Source.whole a 64) (Source.mem (to_mem from) 16) [ Destination.to_whole to ]
-        λ x y f. gives (inserted index x y) f)
-      (PerformsVector_mixed Z.b32
-        (λ s. record (Shape-noFaultSuppression s) { length = Length.v128 }) _ Z.b32 Length.v128
-        (inserted index) refl (names_vector to (grind_qf only is_valid)) (reads_all a has_a)
-        (IsVectorSource.mem (names_address from has_from) (λ _. addr_is_64_bit (to_mem from)) refl
-          tt)
-        λ _ x y. inserts index x y (grind_qf only is_valid))
+        let low : c.vec from ≡ v from % 2 ^ 128 =
+          omega (all-eq c v f next ok from has_from, ok.halves from (is_less has_from)) in
+        sets_whole c v f next ok to (rw (low, lane-low size 0 (v from) (lane_fits size).2))
+          (fills-lt size V.bits512 _)
+broadcast size to (V.vaddress a) is_valid =
+    let has_a : is_address a ≡ true = grind_qf only is_valid in
+    let from = Source.mem (to_mem a) (bytes size) in
+    by_row (move from (Destination.to_whole to) (repeated size))
+      (record {
+        out = λ _ _ c _ _ _ _ h fresh ran.
+            move_ran from (Destination.to_whole to) (repeated size) c ran λ n reads writes.
+              Wp-bind (Wp-bind (
+                Wp-pure _ (
+                  Wp-loadBroadcast Length.v512 (lane_size size) h fresh
+                    (Represents-IsAddress h (names_address a has_a)) (lane_fits size).1 reads
+                    (Wp-writeLanes_wide h Length.v512 (lane_size size)
+                      (names_vector to (grind_qf only is_valid))
+                      (lanes_fill Length.v512 (lane_size size)) omega _
+                      (repeats size n _ (toNat_ofNat _ n)) (same_some writes)))));
+      })
       λ c v f next ok may.
-        rw (address-eq c v f from has_from, may.0, all-eq c v f next ok a has_a)
+        rw (address-eq c v f a has_a, may.0)
+          (sets_whole c v f next ok to refl (fills-lt size V.bits512 _))
+
+pub broadcast_general :
+    (size : Size) (to : ℕ) (r : Register) → IsRight (W.broadcast_general size to r)
+unfolding runs
+broadcast_general size to r is_valid =
+    by_row (move (Source.gpr (number r)) (Destination.to_whole to) (repeated size))
+      (record {
+        out = λ _ _ _ _ _ _ _ h _ ran. Wp-bind (
+            Wp-readGpr (of_size size) h (IsRegister-ofNumber (number-lt r)) refl (
+              Wp-writeLanes_wide h Length.v512 (of_size size)
+                (names_vector to (grind_qf only is_valid)) (lanes_fill Length.v512 (of_size size))
+                omega _ (repeats_word size _) (same_some ran)));
+      })
+      λ c v f next ok.
+        sets_whole c v f next ok to
+          (joined-wraps size _ _ _ λ _ _. first_is_low size r (seen c v f))
+          (fills-lt size V.bits512 _)
+
+pub broadcast_block : (to : ℕ) (a : Address) → IsRight (W.broadcast_block to a)
+unfolding runs
+broadcast_block to a is_valid =
+    let has_a : is_address a ≡ true = grind_qf only is_valid in
+    let from = Source.mem (to_mem a) 16 in
+    by_row (move from (Destination.to_whole to) four_times)
+      (record {
+        out = λ _ _ c _ _ _ _ h fresh ran.
+            move_ran from (Destination.to_whole to) four_times c ran λ n reads writes. Wp-bind (
+              Wp-readCopies h Z.Size.b32 fresh (Represents-IsAddress h (names_address a has_a))
+                reads
+                (Wp-writeLanes_wide h Length.v512 Z.Size.b32
+                  (names_vector to (grind_qf only is_valid)) refl omega _ (repeats_block n)
+                  (same_some writes)));
+      })
+      λ c v f next ok may.
+        rw (address-eq c v f a has_a, may.0)
           (sets_whole c v f next ok to refl (fills-lt size64 V.bits512 _))
-
--- ## Within each block
-
-two_halves : (size : Size) → 32 / bytes size ≡ per_half size * 2
-two_halves size8 = refl
-two_halves _ = refl
-
-all_blocks : (o : V.InBlocks) (a b : ℕ)
-    → moves_blocks o ≡ true
-    → lanewise 64 w128 (whole_val (to_blocks o)) a b
-      ≡ joined (V.size_given o) (64 / bytes (V.size_given o)) (V.in_blocks o a b)
-unfolding Digits-lanes
-all_blocks o a b is_valid =
-    let size = V.size_given o in
-    let count = per_half size in
-    let upper = 32 / bytes size in
-    four_blocks _ _ _ _ _ _
-      (from_halves size (V.in_blocks o a b)
-        (at_block o is_valid a b 0 (λ k. k) omega omega λ _. omega)
-        (at_block o is_valid a b 1 (λ k. count + k) omega omega λ _. omega))
-      (from_halves size (λ k. V.in_blocks o a b (upper + k))
-        (at_block o is_valid a b 2 (λ k. upper + k) omega omega λ _. omega (two_halves size))
-        (at_block o is_valid a b 3 (λ k. upper + (count + k)) omega omega
-          λ _. omega (two_halves size)))
-    ∙ sym (joined-halves size (V.in_blocks o a b))
-
-by_blocks : (o : V.InBlocks) (to a : ℕ) (b : V.Source) (lanes read_as : Z.Size) (theirs : VecFn)
-    → Model.exec (wide_instr (W.blocks o to a b))
-      ≡ Operands-run
-          (unmasked_operands Encoding.evex Length.v512 lanes (zmm to) (zmm a) (source b))
-          (Shape-allLanesOf read_as)
-          theirs
-    → IsBlockwise theirs (whole_val (to_blocks o))
-    → IsRight (W.blocks o to a b)
-unfolding Shape-noFaultSuppression
-by_blocks o to a b lanes read_as theirs is_run same is_valid =
-    by_operands to a b lanes read_as (Shape-allLanesOf read_as) theirs
-      (λ _ x y. joined (V.size_given o) (64 / bytes (V.size_given o)) (V.in_blocks o x y))
-      (grind_qf only is_valid) is_run refl
-      (λ x y z. same Length.v512 x y z ∙ all_blocks o _ _ (grind_qf only is_valid))
-      λ _ _ _. fills-lt (V.size_given o) V.bits512 _
-
-pub blocks : (o : V.InBlocks) (to a : ℕ) (b : V.Source) → IsRight (W.blocks o to a b)
-unfolding Model.exec SimdShuffle.run OrMmx-run Packed-operands Operands-run Shape-noFaultSuppression
-    lane_val packed_val align_val
-blocks V.look_up to a b =
-    by_blocks V.look_up to a b Z.b8 Z.b8 bytes_fn (rw (xm_lanes (to_xm b))) λ length old x y.
-      IsBlockwise-shuffleBytes length old x y ∙ λ j.
-      blockwise length (λ p q. sym (shufb_law (Bits.ofNat 128 0) p q) j) (toNat x) (toNat y)
-blocks (V.align skip) to a b = λ is_valid.
-    by_blocks (V.align skip) to a b Z.b8 Z.b8 (align_fn skip)
-      (rw (xm_lanes (to_xm b), toNat-ofNat_of_lt 8 skip (grind_qf only is_valid)))
-      (same_blocks λ _. alignRight (8 * skip)) is_valid
-blocks (V.interleave false size8) to a b =
-    by_blocks (V.interleave false size8) to a b Z.b8 Z.b8 (unpack_fn Half.low 8) refl
-      (same_blocks λ _. unpackBlock Half.low 8)
-blocks (V.interleave false size) to a b =
-    by_blocks (V.interleave false size) to a b (of_size size) (of_size size)
-      (unpack_fn Half.low (bits size)) refl (same_blocks λ _. unpackBlock Half.low (bits size))
-blocks (V.interleave true size8) to a b =
-    by_blocks (V.interleave true size8) to a b Z.b8 Z.b8 (unpack_fn Half.high 8) refl
-      (same_blocks λ _. unpackBlock Half.high 8)
-blocks (V.interleave true size) to a b =
-    by_blocks (V.interleave true size) to a b (of_size size) (of_size size)
-      (unpack_fn Half.high (bits size)) refl (same_blocks λ _. unpackBlock Half.high (bits size))
-blocks (V.pack false size8) to a b =
-    by_blocks (V.pack false size8) to a b (PackSize-narrow wb) (PackSize-wide wb)
-      (pack_fn unsigned wb) refl (same_blocks λ _. packBlock unsigned wb)
-blocks (V.pack false size) to a b =
-    by_blocks (V.pack false size) to a b (PackSize-narrow dw) (PackSize-wide dw)
-      (pack_fn unsigned dw) refl (same_blocks λ _. packBlock unsigned dw)
-blocks (V.pack true size8) to a b =
-    by_blocks (V.pack true size8) to a b (PackSize-narrow wb) (PackSize-wide wb) (pack_fn signed wb)
-      refl (same_blocks λ _. packBlock signed wb)
-blocks (V.pack true size) to a b =
-    by_blocks (V.pack true size) to a b (PackSize-narrow dw) (PackSize-wide dw) (pack_fn signed dw)
-      refl (same_blocks λ _. packBlock signed dw)

@@ -1,163 +1,168 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What each way into a join gives up. A `&mut` in an enum that is partly lent or moved can end only while
-//! the variant is known, so it ends before the join that forgets that.
+//! The walk through nested bodies. A statement waits on the heap while one of its bodies is walked.
 
 ghost { from Rattle.body.specs.Ranges use HasPoint };
-ghost { from Rattle.derivation.specs.Handles.Chooser use IsFor, KeepsEdges };
+ghost {
+  from Rattle.derivation.specs.Handles.Chooser use CanWalkIn, Grows, GrowsButForSteps, IsFor
+};
+ghost { from Rattle.derivation.specs.Handles.Frames use CanEnd, kept_at_end };
 ghost { from Rattle.derivation.specs.Handles.Input use body_of };
-ghost { from Rattle.derivation.specs.Handles.Sizes use Covers };
-ghost { from Rattle.derivation.specs.Handles.Tables use HasPath };
-ghost { from Rattle.derivation.specs.Handles.Walk use HasContext };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from native.List use length as vec_len };
 
+use crate::chooser::by_hand::{
+    Attempt, Handover, begin_attempt, begin_handover, cause_at, end_attempt, leave_to_author,
+};
+use crate::chooser::control::Waiting;
+use crate::chooser::lifetimes::{end_dead_lifetimes, follow_path};
 use crate::chooser::{Chooser, Input};
-use crate::context::{Context, State};
-use crate::path::{Path, Paths};
-use body::{Point, Statement};
-use types::Access;
+use body::{Body, Point};
+use stack::{Machine, Step, run};
 
-/// An enum that loses a field and its variant is of no more use, unless this way will drop it whole.
-pub(crate) fn discard_lost_parts(chooser: &mut Chooser, input: &Input<'_>, joined: &Context)
-    requires input { IsFor input.now chooser.old }
-    requires joined { HasContext chooser.old.out joined.now }
-    ensures { KeepsEdges chooser.old chooser.new }
-{
-    for (path, state) in joined.may_be() {
-        if *state == State::Moved
-            && let Some(lost) = lost_with(chooser, joined, *path)
-        {
-            chooser.discard_part(input, lost);
-            chooser.add_state(lost, State::Moved);
+/// What is left of a body.
+#[derive(Clone, Copy)]
+pub(crate) struct Rest<'a> {
+    input: &'a Input<'a>,
+    next: Point,
+    end: Point,
+}
+
+impl<'a> Rest<'a> {
+    fn of(input: &'a Input<'a>, body: Body) -> Self
+        ensures input { result.input.now ≡ input.now }
+        ensures next { result.next.field-0 ≡ body.field-0.start }
+        ensures end { result.end.field-0 ≡ body.field-0.end }
+    {
+        Rest {
+            input,
+            next: body.start(),
+            end: body.end(),
         }
     }
 }
 
-/// What this way has to give up, since the join may lack `moved`.
-fn lost_with(chooser: &Chooser, joined: &Context, moved: Path) -> Option<Path>
-    requires { HasPath chooser.now.out.paths moved }
-    ensures { IfSome result (HasPath chooser.now.out.paths) }
-{
-    let (paths, own) = (&chooser.out.paths, &chooser.context);
-    let lost = paths.known_prefix(moved, joined.existing());
-    let was_lost_earlier = own.has_state(paths, moved, State::Moved)
-        && paths.known_prefix(moved, own.existing()) == lost;
-    if was_lost_earlier || is_left_to_a_drop(paths, own, lost) {
-        return None;
-    }
-    Some(lost)
+/// What follows a statement's rule.
+#[derive(Clone, Copy)]
+pub(crate) enum Ending {
+    /// Inside a proof by hand.
+    Nothing,
+    Attempt(Attempt),
+    Handover(Handover),
 }
 
-fn is_left_to_a_drop(paths: &Paths, context: &Context, part: Path) -> bool
-    requires context { Covers paths.now context.now }
-    requires part { HasPath paths.now part }
-{
-    for (path, state) in context.may_be() {
-        if *state == State::NeedsDrop && paths.may_contain(*path, part) {
-            return true;
-        }
-    }
-    false
-}
-
-/// Takes from the join after `point` each enum that stays lent, and that has no later use.
-pub(crate) fn lose_lent_enums(
-    chooser: &Chooser,
-    input: &Input<'_>,
+#[derive(Drop)]
+pub(crate) struct Frame<'a> {
     point: Point,
-    changed: &[Path],
-    joined: &mut Context,
-)
-    requires input { IsFor input.now chooser.now }
-    requires point { HasPoint (body_of input.now) point }
-    requires joined { HasContext chooser.now.out joined.old }
-    ensures { HasContext chooser.now.out joined.new }
-{
-    while let Some(lost) = find_lent_enum(chooser, input, point, changed, joined) {
-        joined.lose(&chooser.out.paths, lost);
+    waiting: Waiting<'a>,
+    ending: Ending,
+    /// Of the body around the statement.
+    rest: Rest<'a>,
+}
+
+impl<'a> Machine<Rest<'a>> for Chooser {
+    ghost { from Rattle.derivation.specs.Handles.Frames use walking };
+    ghost { from Rattle.stack.specs.Machine use lifted };
+
+    type Frame = Frame<'a>;
+
+    type Value = ();
+
+    ghost contract = { lifted walking };
+
+    /// Code that control can't reach gets no steps.
+    fn start(&mut self, body: Rest<'a>) -> Step<Rest<'a>, Frame<'a>, ()> {
+        let (input, mut point) = (body.input, body.next);
+        while self.is_reachable && point != body.end {
+            let (statement, next) = input.step(point, body.end);
+            self.point = point;
+            let ending = self.begin_statement(input, point);
+            if let Some((inner, waiting)) = self.apply_rule(input, point, statement) {
+                let frame = Frame {
+                    point,
+                    waiting,
+                    ending,
+                    rest: Rest { next, ..body },
+                };
+                return Step::Call(Rest::of(input, inner), frame);
+            }
+            self.end_statement(input, point, ending);
+            point = next;
+        }
+        Step::Done(())
+    }
+
+    fn resume(&mut self, frame: Frame<'a>, _: ()) -> Step<Rest<'a>, Frame<'a>, ()> {
+        let Frame {
+            point,
+            waiting,
+            ending,
+            rest,
+        } = frame;
+        if let Some((inner, again)) = self.go_on(rest.input, point, waiting) {
+            let next = Frame {
+                point,
+                waiting: again,
+                ending,
+                rest,
+            };
+            return Step::Call(Rest::of(rest.input, inner), next);
+        }
+        self.end_statement(rest.input, point, ending);
+        Step::Tail(rest)
     }
 }
 
-fn find_lent_enum(
-    chooser: &Chooser,
-    input: &Input<'_>,
-    point: Point,
-    changed: &[Path],
-    joined: &Context,
-) -> Option<Path>
-    requires input { IsFor input.now chooser.now }
-    requires point { HasPoint (body_of input.now) point }
-    requires joined { HasContext chooser.now.out joined.now }
-    ensures { IfSome result (HasPath chooser.now.out.paths) }
-{
-    let (paths, after) = (&chooser.out.paths, input.solved.after(point));
-    for (path, state) in joined.may_be() {
-        if state.is_loan()
-            && let Some(whole) = forgotten_enum(paths, changed, joined, *path)
-            && (matches!(*state, State::Lent(Access::Unique | Access::Pinned, None))
-                || !input.solved.is_used_later(paths.at(whole).root, after))
-            && !is_pointed_to(paths, joined, whole)
-            && !is_ever_dropped(chooser, input, whole)
-        {
-            return Some(whole);
+impl Chooser {
+    pub(crate) fn body(&mut self, input: &Input<'_>, body: Body)
+        requires input { IsFor input.now self.old }
+        requires body { CanWalkIn input.now self.old body }
+        ensures { Grows self.old self.new }
+    {
+        run(self, Rest::of(input, body));
+    }
+
+    #[inline]
+    fn begin_statement(&mut self, input: &Input<'_>, point: Point) -> Ending
+        requires input { IsFor input.now self.old }
+        requires point { HasPoint (body_of input.now) point }
+        ensures grows { Grows self.old self.new }
+        ensures ending {
+            CanEnd self.new.point_count (vec_len self.new.steps) self.new.changes.len result
+        }
+        ensures steps { vec_len self.old.steps ≤ kept_at_end (vec_len self.new.steps) result }
+    {
+        end_dead_lifetimes(self, input, input.solved.before(point));
+        if input.solution.depends_on_path() {
+            follow_path(self, input, input.solved.before(point));
+        }
+
+        if self.outer_lifetimes.is_some() {
+            return Ending::Nothing;
+        }
+        if self.last_uses.has_death(point) {
+            self.discard_dead_locals(input);
+        }
+        match cause_at(self, point) {
+            Some(cause) => Ending::Handover(begin_handover(self, cause)),
+            None => Ending::Attempt(begin_attempt(self)),
         }
     }
-    None
-}
 
-/// The enum whose reference leads to `lent`, if the join has it but forgets its variant or its fields.
-fn forgotten_enum(paths: &Paths, changed: &[Path], joined: &Context, lent: Path) -> Option<Path>
-    requires joined { Covers paths.now joined.now }
-    requires lent { HasPath paths.now lent }
-    ensures { IfSome result (HasPath paths.now) }
-{
-    let whole = paths.unconditional_prefix(lent);
-    if !paths.is_borrowed(lent) || paths.is_borrowed(whole) || joined.may_be_empty(paths, whole) {
-        return None;
-    }
-
-    let is_known = paths.is_borrowed(paths.known_prefix(lent, joined.existing()));
-    if is_known && !changed.contains(&whole) {
-        return None;
-    }
-    Some(whole)
-}
-
-/// Whether any of its own bytes may be lent.
-fn is_pointed_to(paths: &Paths, joined: &Context, whole: Path) -> bool
-    requires joined { Covers paths.now joined.now }
-    requires whole { HasPath paths.now whole }
-{
-    for (path, state) in joined.may_be() {
-        if state.is_loan() && !paths.is_borrowed(*path) && overlap(paths, *path, whole) {
-            return true;
+    #[inline]
+    fn end_statement(&mut self, input: &Input<'_>, point: Point, ending: Ending)
+        requires input { IsFor input.now self.old }
+        requires point { HasPoint (body_of input.now) point }
+        requires ending {
+            CanEnd self.old.point_count (vec_len self.old.steps) self.old.changes.len ending
+        }
+        ensures grows { GrowsButForSteps self.old self.new }
+        ensures steps { kept_at_end (vec_len self.old.steps) ending ≤ vec_len self.new.steps }
+    {
+        match ending {
+            Ending::Nothing => {}
+            Ending::Attempt(attempt) => end_attempt(self, input, point, attempt),
+            Ending::Handover(handover) => leave_to_author(self, point, handover),
         }
     }
-    false
-}
-
-fn is_ever_dropped(chooser: &Chooser, input: &Input<'_>, whole: Path) -> bool
-    requires input { IsFor input.now chooser.now }
-    requires whole { HasPath chooser.now.out.paths whole }
-{
-    let paths = &chooser.out.paths;
-    for index in 0..input.point_count() {
-        if let Statement::Drop(place, _) | Statement::Replace(place, ..) = *input
-            .ranged()
-            .statement(Point::from_index(index))
-            && let Some(path) = paths.of(place)
-            && overlap(paths, path, whole)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn overlap(paths: &Paths, one: Path, other: Path) -> bool
-    requires one { HasPath paths.now one }
-    requires other { HasPath paths.now other }
-{
-    paths.may_contain(one, other) || paths.may_contain(other, one)
 }

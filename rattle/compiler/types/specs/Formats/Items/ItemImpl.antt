@@ -2,36 +2,16 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
-from Rattle.encoding.specs.Formats.IdIdVec use format as format_of_IdVec
 from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
-from Rattle.encoding.specs.Formats.Name use format as format_of_Name
-from Rattle.encoding.specs.Formats.Option use format as format_of_Option
-from Rattle.encoding.specs.Formats.Pair use format as format_of_Pair
-from Rattle.encoding.specs.Formats.U32 use format as format_of_u32
-from Rattle.types.specs.Formats.Items.ItemOrigin use format as format_of_Origin
-from Rattle.types.specs.Formats.TableTy use format as format_of_Ty
-from Rattle.types.types use item-Impl as Of-Impl
+from Rattle.encoding.specs.Primitives use compact, one_of
+from Rattle.types.specs.Formats.Heads.HeadWideWideBits use format as format_of_WideBits
+from Rattle.types.types use item-Initializer as Initializer, item-Initializer as Of-Initializer
+from RattleLemmas.Widths use w32
 from std.List use [], ◌∷◌
 
-abbrev pub format : Format Of-Impl
-format = do
-  self_ty ← format_of_Ty
-  implements ← format_of_Option format_of_Ty
-  members ← format_of_IdVec {K = Unit {0}} format_of_ItemId
-  origin ← format_of_Origin
-  name ← format_of_Option format_of_Name
-  namesakes ← format_of_IdVec {K = Unit {0}} format_of_ItemId
-  witnesses ← format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_u32 format_of_Ty)
-  unsized_trait ← format_of_Option format_of_ItemId
-  wide_heads ← format_of_IdVec {K = Unit {0}} format_of_ItemId
-  return (record {
-    self_ty = self_ty;
-    implements = implements;
-    members = members;
-    origin = origin;
-    name = name;
-    namesakes = namesakes;
-    witnesses = witnesses;
-    unsized_trait = unsized_trait;
-    wide_heads = wide_heads;
-  })
+abbrev pub format : Format Of-Initializer
+format = one_of [ return Initializer.Required, return Initializer.Written,
+    do it ← format_of_WideBits; return (Initializer.Bits it),
+    do it ← compact w32; return (Initializer.Parameter it),
+    do first ← format_of_ItemId; second ← compact w32; return (Initializer.Forwarded first second),
+    do it ← format_of_WideBits; return (Initializer.Computed it), return Initializer.AtEachUse ]

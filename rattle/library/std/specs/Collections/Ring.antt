@@ -1,57 +1,99 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A ring is a list of slots that is read from `head` to its end, and then from its start.
--- An index counts from the head, and a position from the start.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.core.specs.Unsafe.Slot use IsOutside, contents
-from native.Bool use ltb
-from native.List use drop, get_elem?, length, take
-from std.Bool use cond
-from std.List use List, ◌++◌
-from std.Option use Option, none, some
+-- Unions, intersections and differences of hash sets.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.core.specs.Traits.Iterator use Lifted, Steps, YieldsFirstRef
+from Rattle.core.specs.Traits.Iterator.Drained use kept
+from Rattle.core.specs.Traits.Iterator.Ending use Remaining
+pub from Rattle.core.specs.Traits.Iterator.Ending use endless
+from Rattle.std.specs.Collections.BTree use Each
+from Rattle.std.specs.Collections.Hashed use Set, has, lookup_key
+from RattleOwnership.References use RefValue
+from native.List use length
+from std.Bool use Bool, cond, false, not, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use none, some
 from std.Path use ◌≡◌
 
-unfoldable pub position : (capacity head index : ℕ) → ℕ
-position capacity head index =
-    cond (ltb (head + index) capacity) (head + index) (head + index - capacity)
+-- Which keys an operation keeps, by the sets that have them.
+pub record Rule : Type 0 where
+  pub left : Bool
+  pub both : Bool
+  pub right : Bool
 
-mod _ {A : Type 0} where
-  unfoldable pub slot : List (Option A) → (head index : ℕ) → Option (Option A)
-  slot slots head index = get_elem? slots (position (length slots) head index)
+abbrev pub rule : (left both right : Bool) → Rule
+rule left both right = record { left = left; both = both; right = right }
 
-  unfoldable pub elements : List (Option A) → (head len : ℕ) → List A
-  elements slots head len = contents (take len (drop head slots ++ take head slots))
+abbrev pub union : Rule
+union = rule true true true
 
-  -- The elements from one index up to another.
-  abbrev pub stretch : List (Option A) → (head start end : ℕ) → List A
-  stretch slots head start end = elements slots (position (length slots) head start) (end - start)
+abbrev pub intersection : Rule
+intersection = rule false true false
 
-  -- With no slots, the head is 0.
-  abbrev pub Fits : List (Option A) → (head len : ℕ) → Type 0
-  Fits slots head len = head ≤ length slots - 1 × len ≤ length slots
+abbrev pub difference : Rule
+difference = rule true false false
 
-  abbrev pub AreFull : List (Option A) → (head start end : ℕ) → Type 0
-  AreFull slots head start end = (i : ℕ) → start ≤ i → i < end → slot slots head i ≡ some none → ⊥
+abbrev pub symmetric_difference : Rule
+symmetric_difference = rule true false true
 
-  abbrev pub IsIn : List (Option A) → (head start end index : ℕ) → A → Type 0
-  IsIn slots head start end index x = start ≤ index × index < end × (slot slots head index ≡ some (some x))
+abbrev pub keeps : Rule → (in_left in_right : Bool) → Bool
+keeps it in_left in_right = cond in_left (cond in_right it.both it.left) (cond in_right it.right false)
 
-  abbrev pub AllIn {ℓ} : List (Option A) → (head start end : ℕ) → (A → Type ℓ) → Type ℓ
-  AllIn slots head start end P = (index : ℕ) (x : A) → IsIn slots head start end index x → P x
+mod _ {K : Type 0} where
+  abbrev pub any : (test : K → Bool) → List K → Bool
+  any _ [] = false
+  any test (key ∷ rest) = test key || any test rest
 
-  abbrev pub AnyIn {ℓ} : List (Option A) → (head start end : ℕ) → (A → Type ℓ) → Type ℓ
-  AnyIn slots head start end P = (index : ℕ) × (x : A) × IsIn slots head start end index x × P x
+  mod _ (eq : K → K → Bool) where
+    abbrev pub NoneEqual : List K → Type 0
+    NoneEqual [] = Unit {0}
+    NoneEqual (key ∷ rest) = (any (eq key) rest ≡ false) × NoneEqual rest
 
-  -- `count` slots of `new`, at the index `to`, are those that `old` had at `from`.
-  abbrev pub Gains :
-      (old : List (Option A)) (old_head : ℕ) (new : List (Option A)) (head from to count : ℕ)
-      → Type 0
-  Gains old old_head new head from to count =
-      (i : ℕ) → to ≤ i → i < to + count → slot new head i ≡ slot old old_head (i - to + from)
+    abbrev pub is_kept : Rule → (left right : Set K) → K → Bool
+    is_kept it left right key = keeps it (has left (eq key)) (has right (eq key))
 
-  -- No slot changes but `count` at each of two indices.
-  abbrev pub Keeps : (old new : List (Option A)) (head from to count : ℕ) → Type 0
-  Keeps old new head from to count =
-      (i : ℕ) → i < length old → IsOutside i from count → IsOutside i to count
-      → slot new head i ≡ slot old head i
+    -- Each key that the rule keeps, once, as one of the sets stores it.
+    pub record Picks (it : Rule) (left right : Set K) (keys : List K) : Type 0 where
+      pub members : (key : K) → any (eq key) keys ≡ is_kept it left right key
+      pub distinct : NoneEqual keys
+      pub stored : Each (λ key. (lookup_key left (eq key) ≡ some key) ⊎ (lookup_key right (eq key) ≡ some key)) keys
+
+    abbrev pub Combines : Rule → (left right result : Set K) → Type 0
+    Combines it left right result = (key : K) → has result (eq key) ≡ is_kept it left right key
+
+    abbrev pub IsSubset : (part whole : Set K) → Type 0
+    IsSubset part whole = (key : K) → has part (eq key) ≡ true → has whole (eq key) ≡ true
+
+    abbrev pub AreDisjoint : (one other : Set K) → Type 0
+    AreDisjoint one other = (key : K) → has one (eq key) ≡ true → has other (eq key) ≡ false
+
+-- ---- The iterator, which tests some keys of one set, and then some of the other
+
+pub record Selecting (K : Type 0) : Type 0 where
+  pub left : Set K
+  pub right : Set K
+  pub left_keys : List K
+  pub right_keys : List K
+  pub rule : Rule
+
+mod _ {K : Type 0} where
+  abbrev pub untested : Selecting K → ℕ
+  untested it = length it.left_keys + length it.right_keys
+
+  mod _ (eq : K → K → Bool) where
+    -- What it has yet to yield.
+    abbrev pub selected : Selecting K → List K
+    selected it =
+        kept (λ key. keeps it.rule true (has it.right (eq key))) it.left_keys
+        ++ kept (λ key. cond (has it.left (eq key)) false it.rule.right) it.right_keys
+
+    -- It ends with any hasher. What it yields is known if look-ups are.
+    abbrev pub Selects : (Known : Type 0) → Steps {0} (Selecting K) (RefValue K)
+    Selects Known before (some key) after =
+        untested after < untested before × (Known → YieldsFirstRef (selected before) (some key) (selected after))
+    Selects Known before none after = Known → YieldsFirstRef (selected before) none (selected after)
+
+    abbrev pub selecting {ℓ} : (Known : Type 0) → Remaining (Lifted {ℓ} (Selects Known))
+    selecting _ = record { at_most = untested; shrinks = λ _ _ _ step _. step.lower.0 }

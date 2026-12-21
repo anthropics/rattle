@@ -1,37 +1,20 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `IndexedPartition`.
+-- What the library has under `IndiscreteTopology`.
 
-pub from mathlib.MeasureTheory.Function.Piecewise.IndexedPartition use
-    AeMeasurable-piecewise, AeStronglyMeasurable-piecewise, Measurable-piecewise,
-    StronglyMeasurable-piecewise
-unfoldable pub from mathlib.MeasureTheory.Function.Piecewise.IndexedPartition use
-    simple_func_piecewise
-pub from mathlib.Order.Setoid.Partition use IndexedPartition
-pub from mathlib.Order.Setoid.Partition.IndexedPartition use
-    class_of, coded, disjoint, eq, eq_of_mem, equiv_quotient-index, equiv_quotient-index_apply,
-    equiv_quotient_symm_proj_apply, exists_mem, i_union, index-out, index-some, inhabited,
-    mem-index, mem_iff_index-eq, out-proj, piecewise-preimage, piecewise_apply, piecewise_bij,
-    piecewise_inj, proj-eq_iff, proj-out, proj-some-index, proj_fiber, range-piecewise,
-    range-piecewise-subset, setoid, some-index, some-mem
-unfoldable pub from mathlib.Order.Setoid.Partition.IndexedPartition use
-    Quotient, coarser_partition, equiv_quotient, mk', out, piecewise, proj
-pub mod Quotient where
-  pub from mathlib.Order.Setoid.Partition.IndexedPartition.Quotient use inhabited
-  unfoldable pub from mathlib.Order.Setoid.Partition.IndexedPartition.Quotient use
-      coded, unwrap, wrap
+pub from mathlib.Analysis.Normed.Group.Basic.IndiscreteTopology use
+    iff_forall_nnnorm-eq-zero, iff_forall_nnnorm-eq-zero', iff_forall_norm-eq-zero,
+    iff_forall_norm-eq-zero', nnnorm-eq-zero, nnnorm-eq-zero', norm-eq-zero, norm-eq-zero',
+    of_forall_nnnorm-eq-zero, of_forall_nnnorm-eq-zero', of_forall_norm-eq-zero,
+    of_forall_norm-eq-zero'
+pub from mathlib.Topology.AlexandrovDiscrete.IndiscreteTopology use to_alexandrov_discrete
+pub from mathlib.Topology.Order.Defs use IndiscreteTopology
+pub from mathlib.Topology.Order.Defs.IndiscreteTopology use
+    IsClosed-iff, IsOpen-iff, encodes, eq-top, iff, intro, mere, mk, nhds-eq, of_forall_Inseparable
+pub from mathlib.Topology.UniformSpace.Separation.IndiscreteTopology use
+    eq-top-UniformSpace, eq-top_iff_indiscrete, of_uniformity-eq-top, uniform_continuous
 
 -- ── rulesets
 pub ruleset fun_prop =
-    (mathlib.MeasureTheory.Function.Piecewise.IndexedPartition.AeMeasurable-piecewise,
-      mathlib.MeasureTheory.Function.Piecewise.IndexedPartition.AeStronglyMeasurable-piecewise,
-      mathlib.MeasureTheory.Function.Piecewise.IndexedPartition.Measurable-piecewise,
-      mathlib.MeasureTheory.Function.Piecewise.IndexedPartition.StronglyMeasurable-piecewise)
-
-pub ruleset simps = (mathlib.Order.Setoid.Partition.IndexedPartition.equiv_quotient-index_apply,
-    mathlib.Order.Setoid.Partition.IndexedPartition.equiv_quotient_symm_proj_apply,
-    mathlib.Order.Setoid.Partition.IndexedPartition.index-some,
-    mathlib.Order.Setoid.Partition.IndexedPartition.out-proj,
-    mathlib.Order.Setoid.Partition.IndexedPartition.proj-out,
-    mathlib.Order.Setoid.Partition.IndexedPartition.proj-some-index)
+    (mathlib.Topology.UniformSpace.Separation.IndiscreteTopology.uniform_continuous)

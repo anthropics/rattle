@@ -1,204 +1,270 @@
 // Modified by Anthropic, 2026-12-14
 
-//! A file's methods that keep no claim, so only unconfined code can call them. `Logged` has some that do.
+//! Listing a directory. No contract describes these calls, so a program with a claim uses `Logged::read_entries`.
 
-use crate::error;
-use crate::fmt::{self, Debug, Display, Formatter};
+use crate::ffi::{OsStr, OsString};
+use crate::fmt::{self, Debug, Formatter};
+use crate::fs::extended::{self, AT_SYMLINK_NOFOLLOW};
+use crate::fs::file::{self, READING};
+use crate::fs::path::Terminated;
 use crate::fs::status::STATUS_BYTES;
-use crate::fs::system::to_unit;
-use crate::fs::{AsPath, File, Metadata, OpenOptions, Permissions};
-use crate::io::{self, Error, ErrorKind, message};
+use crate::fs::system::{start_of, to_string, to_unit};
+use crate::fs::{AsPath, FileType, Metadata};
+use crate::io::{self, Errno, Error, message};
 use crate::os::fd::checked;
 use crate::os::linux;
-use crate::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use crate::path::{PathBuf, RefPath};
+use crate::vec::Vec;
+use crate::sync::Arc;
+use crate::{intrinsics, mem};
 
-const LOCK_SH: u32 = 1;
-const LOCK_EX: u32 = 2;
-const LOCK_NB: u32 = 4;
-const LOCK_UN: u32 = 8;
+pub(super) const O_DIRECTORY: u32 = 0o200000;
 
-const NOT_PERMITTED: i32 = 1;
-const CROSSES_DEVICES: i32 = 18;
-const INVALID: i32 = 22;
-const NOT_IMPLEMENTED: i32 = 38;
-const NOT_SUPPORTED: i32 = 95;
+const BUFFER_BYTES: u32 = 4096;
 
-/// The most that one call is asked to copy.
-const STEP_BYTES: usize = 1 << 30;
+// Where a `struct linux_dirent64` has its own size, its file's kind and its name.
+const SIZE_OFFSET: usize = 16;
+const KIND_OFFSET: usize = 18;
+const NAME_OFFSET: usize = 19;
 
-impl File {
-    /// Cuts the file, or extends it with zeros. Its position stays where it is.
+/// Some file systems don't say.
+const UNKNOWN_KIND: u8 = 0;
+
+/// Linux's error for a directory that is gone, and so has no more entries.
+const REMOVED: i32 = 2;
+
+/// The entries other than `.` and `..`, in no particular order.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn read_dir<P: AsPath + Drop>(path: P) -> io::Result<ReadDir> {
+    let file = file::open(Terminated::of(path.as_ref().bytes()), READING + O_DIRECTORY, 0)?;
+    let directory = file.descriptor();
+    mem::forget(file);
+    Ok(ReadDir::new(directory, path.as_ref()))
+}
+
+/// An open directory, which its listing shares with each entry.
+struct Directory {
+    descriptor: u32,
+    path: PathBuf,
+}
+
+impl Drop for Directory {
     #[partial]
-    #[never_panics]
     #[unconfined]
-    pub fn set_len(&self, size: u64) -> io::Result<()> {
-        to_unit(linux::ftruncate(self.descriptor(), to_offset(size)?))
+    fn drop(&mut self)
+        panics_only_if { ⊥ }
+    {
+        let _ = close(self.descriptor);
+    }
+}
+
+pub struct ReadDir {
+    directory: Arc<Directory>,
+    /// The entries that haven't been given yet are from `next` up to `end`.
+    buffer: Vec<u8>,
+    next: usize,
+    end: usize,
+    /// This is set after the last entry or an error.
+    is_over: bool,
+
+    ghost sized: { length buffer ≡ 4096 },
+}
+
+impl ReadDir {
+    /// It will close the descriptor.
+    pub(super) fn new(descriptor: u32, path: RefPath<'_>) -> ReadDir {
+        let directory = Arc::new(Directory { descriptor, path: path.to_path_buf() });
+        ReadDir { directory, buffer: Vec::zeroed(BUFFER_BYTES as usize), next: 0, end: 0, is_over: false }
     }
 
     #[partial]
-    #[never_panics]
     #[unconfined]
-    pub fn set_permissions(&self, permissions: Permissions) -> io::Result<()> {
-        to_unit(linux::fchmod(self.descriptor(), permissions.mode()))
+    fn next_entry(&mut self) -> io::Result<Option<DirEntry>>
+        panics_only_if { ⊥ }
+    {
+        loop {
+            if self.next >= self.end {
+                let answer = linux::getdents64(self.directory.descriptor, self.buffer.as_mut_slice(), BUFFER_BYTES);
+                self.end = match checked(answer) {
+                    Err(error) if matches!(error.raw_os_error(), Some(REMOVED)) => return Ok(None),
+                    outcome => outcome?,
+                };
+                self.next = 0;
+            }
+
+            // There are none at the end of the directory.
+            let entries = start_of(self.buffer.as_slice(), self.end);
+            if self.next >= entries.len() {
+                return Ok(None);
+            }
+            let rest = entries.split_at(self.next).1;
+            let (Some((name, kind, size)), Some(inode)) = (first_entry(rest), rest.first_chunk()) else {
+                return Err(Error::with_message(message!(InvalidData, "a directory's entry is malformed")));
+            };
+            self.next = self.next.saturating_add(size);
+
+            if !is_dots(name) {
+                let (name, inode) = (OsStr::from_bytes(name).to_os_string(), u64::from_le_bytes(*inode));
+                return Ok(Some(DirEntry { directory: self.directory.clone(), name, kind, inode }));
+            }
+        }
+    }
+}
+
+impl Iterator for ReadDir {
+    type Item = io::Result<DirEntry>;
+
+    #[partial]
+    #[unconfined]
+    fn next(&mut self) -> Option<io::Result<DirEntry>>
+        panics_only_if { ⊥ }
+    {
+        if self.is_over {
+            return None;
+        }
+        let last = match self.next_entry() {
+            Ok(Some(entry)) => return Some(Ok(entry)),
+            Ok(None) => None,
+            Err(error) => Some(Err(error)),
+        };
+        self.is_over = true;
+        last
+    }
+}
+
+impl Drop for ReadDir {
+    #[partial]
+    #[unconfined]
+    fn drop(&mut self)
+        panics_only_if { ⊥ };
+}
+
+impl Debug for ReadDir {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ReadDir").field(&self.directory.path).finish()
+    }
+}
+
+/// It keeps its directory open.
+pub struct DirEntry {
+    directory: Arc<Directory>,
+    name: OsString,
+    kind: u8,
+    inode: u64,
+}
+
+impl DirEntry {
+    pub fn file_name(&self) -> OsString {
+        self.name.clone()
     }
 
+    /// The path that was listed, with this name after it.
+    pub fn path(&self) -> PathBuf {
+        self.directory.path.as_path().join(&self.name)
+    }
+
+    /// It looks in the directory that was listed, even if that has moved, and doesn't follow a symbolic link.
     #[partial]
     #[never_panics]
     #[unconfined]
-    pub fn sync_all(&self) -> io::Result<()> {
-        to_unit(linux::fsync(self.descriptor()))
-    }
-
-    /// Like `sync_all`, less the metadata that reading doesn't need.
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn sync_data(&self) -> io::Result<()> {
-        to_unit(linux::fdatasync(self.descriptor()))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn status(&self) -> io::Result<Metadata> {
+    pub fn metadata(&self) -> io::Result<Metadata> {
+        let name = to_string(&self.name)?;
+        if let Some(answer) = extended::status(self.directory.descriptor, name.as_slice(), AT_SYMLINK_NOFOLLOW) {
+            return extended::described(answer);
+        }
         let mut status = [0; STATUS_BYTES];
-        to_unit(linux::fstat(self.descriptor(), &mut status))?;
+        to_unit(linux::newfstatat(self.directory.descriptor, name.as_slice(), &mut status, AT_SYMLINK_NOFOLLOW))?;
         Ok(Metadata::of(&status))
     }
 
-    // ---- A lock keeps out only others who lock, and ends when the file closes.
-
     #[partial]
     #[never_panics]
     #[unconfined]
-    pub fn lock(&self) -> io::Result<()> {
-        to_unit(linux::flock(self.descriptor(), LOCK_EX))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn lock_shared(&self) -> io::Result<()> {
-        to_unit(linux::flock(self.descriptor(), LOCK_SH))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn try_lock(&self) -> Result<(), TryLockError> {
-        to_attempt(linux::flock(self.descriptor(), LOCK_EX + LOCK_NB))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn try_lock_shared(&self) -> Result<(), TryLockError> {
-        to_attempt(linux::flock(self.descriptor(), LOCK_SH + LOCK_NB))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn unlock(&self) -> io::Result<()> {
-        to_unit(linux::flock(self.descriptor(), LOCK_UN))
-    }
-}
-
-pub(super) fn to_offset(offset: u64) -> io::Result<usize> {
-    match usize::try_from(offset) {
-        Ok(word) => Ok(word),
-        Err(_) => Err(Error::from(ErrorKind::InvalidInput)),
-    }
-}
-
-/// Copies the contents and the permissions, and returns how many bytes there were.
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn copy<P: AsPath + Drop, Q: AsPath + Drop>(from: P, to: Q) -> io::Result<u64> {
-    let mut source = File::open(from.as_ref())?;
-    let status = source.status()?;
-    if !status.is_file() {
-        let message = message!(InvalidInput, "the source path is neither a regular file nor a symlink to a regular file");
-        return Err(Error::with_message(message));
-    }
-
-    let permissions = status.permissions();
-    let mode = permissions.mode();
-    let mut target = OpenOptions::new().write(true).create(true).truncate(true).mode(mode).open(to.as_ref())?;
-    if target.status()?.is_file() {
-        target.set_permissions(permissions)?;
-    }
-    match copy_in_kernel(source.descriptor(), target.descriptor())? {
-        0 => io::copy(&mut source, &mut target),
-        count => Ok(count),
-    }
-}
-
-/// Has the kernel copy up to the end of `source`, with no buffer here. It returns 0, and has changed nothing, if the
-/// kernel can't copy between these files, or takes a file that is made as it is read for an empty one.
-#[partial]
-#[never_panics]
-#[unconfined]
-fn copy_in_kernel(source: u32, target: u32) -> io::Result<u64> {
-    let mut total: u64 = 0;
-    loop {
-        match checked(linux::copy_file_range(source, None, target, None, STEP_BYTES, 0)) {
-            Ok(0) => return Ok(total),
-            Ok(count) => total = total.saturating_add(count as u64),
-            Err(error) if total == 0 && is_refusal(&error) => return Ok(0),
-            Err(error) => error.unless_interrupted()?,
+    pub fn file_type(&self) -> io::Result<FileType> {
+        if self.kind == UNKNOWN_KIND {
+            return Ok(self.metadata()?.file_type());
         }
+        Ok(FileType(self.kind as u32))
     }
 }
 
-/// The kernel, a sandbox or a file system doesn't offer the call for these files.
-fn is_refusal(error: &Error) -> bool {
-    matches!(error.raw_os_error(), Some(NOT_PERMITTED | CROSSES_DEVICES | INVALID | NOT_IMPLEMENTED | NOT_SUPPORTED))
+pub trait DirEntryExt {
+    fn ino(&self) -> u64;
 }
 
+impl DirEntryExt for DirEntry {
+    fn ino(&self) -> u64 {
+        self.inode
+    }
+}
+
+impl Drop for DirEntry {
+    #[partial]
+    #[unconfined]
+    fn drop(&mut self)
+        panics_only_if { ⊥ };
+}
+
+impl Debug for DirEntry {
+    #[partial]
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("DirEntry").field(&self.path()).finish()
+    }
+}
+
+/// The names in what `Logged::read_entries` gave, which include `.` and `..`. It ends at a malformed entry.
 #[derive(Drop)]
-pub enum TryLockError {
-    Error(Error),
-    WouldBlock,
+pub struct Names<'a> {
+    entries: &'a [u8],
 }
 
-fn to_attempt(answer: isize) -> Result<(), TryLockError> {
-    match to_unit(answer) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == ErrorKind::WouldBlock => Err(TryLockError::WouldBlock),
-        Err(error) => Err(TryLockError::Error(error)),
+impl<'a> Names<'a> {
+    pub fn new(entries: &'a [u8]) -> Names<'a> {
+        Names { entries }
     }
 }
 
-impl From<TryLockError> for Error {
-    fn from(failure: TryLockError) -> Error {
-        match failure {
-            TryLockError::Error(error) => error,
-            TryLockError::WouldBlock => Error::from(ErrorKind::WouldBlock),
+impl<'a> Iterator for Names<'a> {
+    type Item = &'a [u8];
+
+    fn next(&mut self) -> Option<&'a [u8]> {
+        let (name, _, size) = first_entry(self.entries)?;
+        self.entries = self.entries.get(size..)?;
+        Some(name)
+    }
+}
+
+/// Its name, its kind and its size. Nothing is assumed of what Linux gave.
+fn first_entry(entries: &[u8]) -> Option<(&[u8], u8, usize)> {
+    if entries.len() <= NAME_OFFSET {
+        return None;
+    }
+    let size = entries[SIZE_OFFSET] as usize + 256 * entries[SIZE_OFFSET + 1] as usize;
+    let kind = entries[KIND_OFFSET];
+
+    let mut index = NAME_OFFSET;
+    while index < size && size <= entries.len() {
+        if entries[index] == 0 {
+            return Some((entries.split_at(index).0.get(NAME_OFFSET..)?, kind, size));
         }
+        index += 1;
     }
+    None
 }
 
-impl Debug for TryLockError {
-    #[partial]
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match self {
-            TryLockError::Error(error) => Debug::fmt(error, f),
-            TryLockError::WouldBlock => Debug::fmt(&"WouldBlock", f),
-        }
-    }
+/// Whether it is `.` or `..`.
+fn is_dots(name: &[u8]) -> bool {
+    matches!(name, [b'.'] | [b'.', b'.'])
 }
 
-impl Display for TryLockError {
-    ghost shows = { λ _. Some specs.fmt.message };
-
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.pad_message(match self {
-            TryLockError::Error(_) => "lock acquisition failed due to I/O error",
-            TryLockError::WouldBlock => "lock acquisition failed because the operation would block",
-        })
-    }
+/// It is proved by hand.
+#[partial]
+#[unconfined]
+fn close(directory: u32) -> Result<usize, Errno>
+    panics_only_if { ⊥ }
+{
+    io::decode(unsafe { intrinsics::close(directory) })
 }
-
-impl error::Error for TryLockError {}

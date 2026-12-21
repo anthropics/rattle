@@ -1,48 +1,36 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! The definitions of a program's `asm fn`s, for the link. `specs/Assembly.antt` has the premise.
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
 
-#![targets("x86_64-linux")]
-#![total(derives)]
-#![never_panics]
+rattle_library(
+    name = "o3_graph",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:backend_logic",
+    threads = 4,
+    deps = [
+        "//compiler/backend/abi/layout",
+        "//compiler/backend/abi/tables/recipes",
+        "//compiler/backend/codegen/baseline/refinement:x64_refinement",
+        "//compiler/backend/codegen/baseline:x64_backend",
+        "//compiler/backend/codegen/common/interface:o3_interface",
+        "//compiler/backend/codegen/optimizing/ir/ids",
+        "//compiler/backend/codegen/optimizing/ir/mid",
+        "//compiler/backend/codegen/optimizing/run:wide_run",
+        "//compiler/backend/object",
+        "//compiler/backend/x86/machine",
+        "//compiler/base",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/mir",
+        "//library/std",
+    ],
+)
 
-ghost { from Rattle.x64_assembly.specs.Assembly use IsAssembled, IsDefinitionOf };
-ghost { from Rattle.x64_linking.specs.Foreign use HoldsForeign };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleRoutines.Verified use trees_of };
-
-use codegen::Named;
-use object::{Code, Contents, Declaration, Definition, Symbol};
-
-/// Each is the machine code of a function that has no MIR. Gives `None` if one of them has no bytes.
-pub fn define_all<level l>(all: &[Named<Vec<u8>>]) -> Option<Vec<Definition>>
-where
-    l >= 1,
-    logic l
-    ensures {
-        IfSome result λ it. (has_avx512 : _) (routines : _)
-          → IsAssembled all.now (λ own. own) has_avx512 routines
-          → HoldsForeign has_avx512 (trees_of routines) it
-    }
-{
-    let mut definitions = Vec::new();
-    for it in all {
-        let definition = define(it)?;
-        definitions.push(definition);
-    }
-    Some(definitions)
-}
-
-fn define(it: &Named<Vec<u8>>) -> Option<Definition>
-    ensures { IfSome result (IsDefinitionOf it.now.id it.now.item) }
-{
-    let bytes = it.item().as_slice();
-    if bytes.len() == 0 {
-        return None;
-    }
-
-    let code = Code::checked(bytes, Vec::new())?;
-    let declaration = Declaration::new(Symbol::Function(it.id()), it.name().clone(), Vec::new());
-    Some(Definition::new(declaration, Contents::Code(code)))
-}
+theorem_test(
+    name = "o3_graph_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":o3_graph",
+)

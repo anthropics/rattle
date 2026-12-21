@@ -2,115 +2,99 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Close {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌<◌
-from Rattle.expand_theory.specs.Lemmas.Running use lines_none
+mod Dots {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.machine.types as machine-types
+from Rattle.machine.types use Size, Width
+from Rattle.mid.types use BinOp
 use Rattle.vector.crate.needs {𝓁} as goal
-from Rattle.vector.specs.Groups use Added, out_of
-from Rattle.vector.specs.Lanes.Totals use move_line
-from Rattle.vector.specs.Lemmas.Gathering.Moving use Homed-all, Homed-more
-from Rattle.vector.specs.Lemmas.Gathering.Summing use sums_grown
-from Rattle.vector.specs.Lemmas.RowLines.Moments use set_grown, with
-from Rattle.vector.specs.Sums use Ends, SumsOk, Tipped, len_for, nsums_of, row_of
-from Rattle.vector.specs.Turns.Moment use Set, scene_of
-from Rattle.vector.types use body-Body as Body
-from Rattle.vector_theory.specs.Lemmas.Across use up_to
-from Rattle.vector_theory.specs.Lemmas.Guards use Gives-none, gives_Whole
-from native.Decide use ℕ_discrete
+from Rattle.vector.specs.Groups use words_of
+from Rattle.vector.specs.Lemmas.Emitting.Writing use Added-none, Wrote-none
+from Rattle.vector.specs.Lemmas.Gathering.Adding use pairs_took
+from Rattle.vector.specs.Lemmas.Gathering.Dots use signed_made
+from Rattle.vector.specs.Lemmas.Gathering.Taking use Within-held
+from Rattle.vector.specs.Sums use whole_of
+from RattleLemmas.Proofs.Rules use bounds as rules, comparisons
 from std.List use [], ◌∷◌
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Path use refl, sym, ◌≡◌
 
-pub sums-close-loop-nth-init : goal.sums-close-loop-nth-init-goal
-sums-close-loop-nth-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds =
-      let b = known.args.b.old in
-      (omega, refl, refl, (known.requires.0.ready, refl, refl, λ ok. ok), λ ok i l. absurd omega,
-        Gives-none _ (out_of b.e) (out_of b.e) _ (lines_none (out_of b.e))
-          λ whole area ρ. (λ i l. absurd omega, λ r above. refl));
-}
+pub sums-dots-add-returns : goal.sums-dots-add-returns-goal
+sums-dots-add-returns known =
+    let same_0 = sym (
+      bridge.element_is known.args.b.old.sums known.args.nth known.element-b-sums.value
+        (record { first = record { id = 0 }; step = 0; w = machine-types.W8 })
+        known.element-b-sums.is) in
+    let same_1 = sym (
+      bridge.element_is known.args.held.now.wholes known.args.nth known.element-held-wholes.value
+        machine-types.S32 known.element-held-wholes.is) in
+    let same_2 = sym (
+      bridge.element_is known.borrow-products.new.sums known.args.nth known.element-b-sums-2.value
+        (record { first = record { id = 0 }; step = 0; w = machine-types.W8 })
+        known.element-b-sums-2.is) in
+    let add : known.args.op ≡ BinOp.Add = search (comparisons, rules) in
+    let whole : whole_of known.args.held.now known.args.nth ≡ Size.S32 =
+      search (comparisons, rules) in
+    let P = rw known.in-Some.is at (
+      (simp (same_0, same_1, same_2, known.end-b) at
+        (bridge.beside known.element-b-sums.value known.products-words.ensures.value)).0) in
+    let b₁ = known.borrow-products.new in
+    bridge.but known.element-b-sums.value (
+      simp (same_0, same_1, same_2, known.end-b)
+        (rw add (
+            pairs_took known.args.b.old b₁ b₁.e known.borrow-taken.new known.args.held.now
+              known.args.nth known.requires.3.0 known.args.part _ _ known.taken-sums.result
+              known.requires.1 known.requires.2 (rw add at known.requires.3.1) (rw whole P.3)
+              (Wrote-none b₁.e b₁.e _ (Added-none b₁.e P.3.0.0.ready) λ fine φ ρ. refl)
+              (rw add at (
+                (simp (same_0, same_1, same_2, known.end-b) at
+                  (bridge.beside known.element-b-sums.value known.taken-sums.ensures.value.0)).0))
+              ((simp (same_0, same_1, same_2, known.end-b) at
+                (bridge.beside known.element-b-sums.value known.taken-sums.ensures.value.1)).0)
+              (rw add at (
+                (simp (same_0, same_1, same_2, known.end-b) at
+                  (bridge.beside known.element-b-sums.value known.taken-sums.ensures.value.2)).0))
+              ((simp (same_0, same_1, same_2, known.end-b) at
+                (bridge.beside known.element-b-sums.value known.taken-sums.ensures.value.3)).0)),
+          refl))
 
-pub sums-close-send_home-requires : goal.sums-close-send_home-requires-goal
-sums-close-send_home-requires known =
-    let nth-loop = known.loop-nth.invariant in
-    let nth-holds = nth-loop.holds in
-    let b₀ = known.args.b.old in
-    let h = known.args.held.now in
-    let pre = known.requires in
-    let inv = nth-holds in
-    let e = known.loop-nth.b.e in
-    let grown = gives_Whole _ (out_of b₀.e) (out_of e) _ inv.5 in
-    let set : Set known.loop-nth.b = subst Set (sym inv.2) (set_grown b₀ e inv.3 grown pre.0) in
-    let sums : SumsOk known.loop-nth.b h =
-      subst (λ (x : Body). SumsOk x h) (sym inv.2) (sums_grown b₀ e h pre.1 inv.3 grown) in
-    (set, sums, rw inv.2 (omega (known.loop-nth-test.is, inv.1)))
+pub sums-dots-add_part-returns : goal.sums-dots-add_part-returns-goal
+sums-dots-add_part-returns known = elim known.if-not-add.branch [
+  | inl way ↦ grind_qf
+  | inr way ↦ grind_qf
+]
 
-pub sums-close-loop-nth-preserved : goal.sums-close-loop-nth-preserved-goal
-sums-close-loop-nth-preserved known =
-    let nth-loop = known.loop-nth.invariant in
-    let nth-holds = nth-loop.holds in
-    loops.ranged_at (known.loop-nth.nth + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let b₀ = known.args.b.old in
-          let h = known.args.held.now in
-          let pre = known.requires in
-          let inv = nth-holds in
-          let e = known.loop-nth.b.e in
-          let grown = gives_Whole _ (out_of b₀.e) (out_of e) _ inv.5 in
-          let set : Set known.loop-nth.b =
-            subst Set (sym inv.2) (set_grown b₀ e inv.3 grown pre.0) in
-          let sums : SumsOk known.loop-nth.b h =
-            subst (λ (x : Body). SumsOk x h) (sym inv.2) (sums_grown b₀ e h pre.1 inv.3 grown) in
-          let e' = known.borrow-send_home.new.e in
-          let l : known.loop-nth.nth < nsums_of b₀ = omega (known.loop-nth-test.is, inv.1) in
-          let len : len_for known.loop-nth.b h known.loop-nth.nth
-              ≡ len_for b₀ h known.loop-nth.nth =
-            rw (inv.2, inv.3.1) refl in
-          let moved : Added e e' (
-              up_to (len_for known.loop-nth.b h known.loop-nth.nth) (
-                move_line (row_of h.lanes known.loop-nth.nth)
-                  (row_of b₀.sums known.loop-nth.nth))) =
-            rw (← ap (λ (x : Body). x.sums) inv.2) known.send_home.ensures.value.2 in
-          let st = moved.0 in
-          (omega known.loop-nth-test.is, inv.1,
-            known.send_home.ensures.value.0 ∙ ap (λ (x : Body). with x e') inv.2,
-            (st.0, st.1 ∙ inv.3.1, st.2 ∙ inv.3.2, λ ok. inv.3.3 (st.3 ok)),
-            λ ok i early. elim (ℕ_discrete i known.loop-nth.nth) [
-              | yes here ↦ rw here (
-                  subst (λ (x : Body). Ends x known.args.held.now known.loop-nth.nth) inv.2
-                    (known.send_home.ensures.value.1 ok))
-              | no there ↦ inv.4 (st.3 ok) i omega
-            ],
-            Homed-more b₀ h pre.1 e e' known.loop-nth.nth _ l len inv.5 moved);
-    })
-
-pub sums-close-returns : goal.sums-close-returns-goal
-sums-close-returns known =
-    let nth-loop = known.loop-nth.invariant in
-    let nth-holds = nth-loop.holds in
-    let b₀ = known.args.b.old in
-    let h = known.args.held.now in
-    let pre = known.requires in
-    let inv = (simp known.end-b at (bridge.beside known.args.b.new nth-holds)).0 in
-    let e = known.loop-nth.b.e in
-    let grown = gives_Whole _ (out_of b₀.e) (out_of e) _ inv.5 in
-    let set : Set known.loop-nth.b = subst Set (sym inv.2) (set_grown b₀ e inv.3 grown pre.0) in
-    let sums : SumsOk known.loop-nth.b h =
-      subst (λ (x : Body). SumsOk x h) (sym inv.2) (sums_grown b₀ e h pre.1 inv.3 grown) in
-    let all : known.loop-nth.nth ≡ nsums_of b₀ = omega (inv.0, inv.1,
-      (simp known.end-b at (bridge.beside known.args.b.new known.loop-nth-test.is)).0) in
+pub sums-dots-products-returns : goal.sums-dots-products-returns-goal
+sums-dots-products-returns known =
+    let b = known.args.b.old in
+    let two = known.in-Some.field-0 in
+    let P =
+      rw known.in-Some.is at
+        ((simp known.end-b at (bridge.beside known.args.b.new known.pair-two.ensures.value)).0) in
+    let at = known.at-of.ensures.value in
+    let count = known.words-len.ensures.value in
+    let pure =
+      signed_made b known.borrow-value.new known.borrow-value-2.new known.borrow-must_fill.new
+        known.borrow-wordwise.new known.value-x.result known.value-y.result
+        known.wordwise-sums.result
+        (record { of = known.at-of.result; len = known.words-len.result }) P.0 P.1 P.2 two.x two.y
+        known.args.part known.requires P.3 P.4 P.5 P.6 P.7
+        ((simp known.end-b at (bridge.beside known.args.b.new known.value-x.ensures.value.0)).0)
+        ((simp known.end-b at (bridge.beside known.args.b.new known.value-x.ensures.value.1)).0)
+        known.value-y.ensures.value.0 known.value-y.ensures.value.1 known.must_fill.ensures.value.0
+        known.must_fill.ensures.value.2 known.wordwise-sums.ensures.value.0.1
+        (rw known.vector.ensures.value at known.wordwise-sums.ensures.value.1) at count in
+    let e₄ = known.borrow-wordwise.new in
+    let turns_ok : known.words-len.result ≡ words_of e₄.turns known.wordwise-sums.result.w =
+      rw (known.wordwise-sums.ensures.value.0.1,
+          (simp known.end-b at (bridge.beside known.args.b.new known.value-x.ensures.value.0.1)).0)
+        count in
     bridge.but known.args.b.new (
-      simp known.end-b ((set, ap scene_of inv.2, ap (λ (x : Body). x.tips) inv.2,
-          ap (λ (x : Body). x.sums) inv.2,
-          λ ok.
-            subst (λ (x : Body). Tipped x h) (sym inv.2)
-              λ i l.
-                let ends = inv.4 ok i omega in
-                (ends.0, pre.1.most i l, ends.1, pre.1.fits (inv.3.3 ok) i l, ends.2),
-          inv.3, sums, Homed-all b₀ h pre.1 e known.loop-nth.nth all inv.5),
-        refl))
+      simp known.end-b
+        ((rw at (
+              Within-held e₄ known.wordwise-sums.result Width.W32 known.words-len.result
+                known.wordwise-sums.ensures.value.1.1.0.0 known.wordwise-sums.ensures.value.0.0
+                turns_ok),
+            λ ok. rw at refl, omega (count, known.wordwise-sums.ensures.value.1.1.0.0.2), pure),
+          refl))

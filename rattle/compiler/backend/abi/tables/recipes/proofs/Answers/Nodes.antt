@@ -2,36 +2,26 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Nodes {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Numbers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mir.contracts {𝓁} use bytes-Writer-read-Hidden
 use Rattle.recipes.crate.needs {𝓁} as goal
-from Rattle.recipes.specs.Lemmas.Nodes use one_more_call
-from Rattle.recipes.specs.Nodes use call_in
-from RattleLemmas.Proofs.Rules use common_steps
-from RattleLists.Elements use mapped_at
-from native.List use drop-take
+from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
 
-pub nodes-impl-Nodes-add-invariant_of-self : goal.nodes-impl-Nodes-add-invariant_of-self-goal
-nodes-impl-Nodes-add-invariant_of-self known = grind (usual, common_steps)
+pub numbers-unpack-loop-item-preserved :
+    ⦃hidden-0 : bytes-Writer-read-Hidden⦄ → goal.numbers-unpack-loop-item-preserved-goal
+numbers-unpack-loop-item-preserved generics known = grind (usual, common_steps)
 
-pub nodes-impl-Nodes-add-returns-clause-adds : goal.nodes-impl-Nodes-add-returns-clause-adds-goal
-nodes-impl-Nodes-add-returns-clause-adds known =
-    let own = known.fields_of-self in
-    let node = known.args.node in
-    let inputs = known.append-inputs.ensures in
-    let path = known.append-path.ensures in
-    rw known.end-self (
-      rw (known.fields_of-self.is, known.push.ensures.value, inputs.items, path.items)
-        (one_more_call own.inputs node.inputs.now own.paths node.path.now own.stored _
-          known.invariant_of-self.invariant (rw (← inputs.items) inputs.span)
-          (rw (← path.items) path.span)))
+pub numbers-unpack-returns :
+    ⦃hidden-0 : bytes-Writer-read-Hidden⦄ → goal.numbers-unpack-returns-goal
+numbers-unpack-returns generics known = search bounds
 
-pub nodes-impl-Nodes-get-returns : goal.nodes-impl-Nodes-get-returns-goal
-nodes-impl-Nodes-get-returns known =
-    let own = known.fields_of-self in
-    let it = known.element-value.value in
-    let found =
-      mapped_at (call_in own.inputs own.paths) own.stored known.args.index {a = it} grind_qf in
-    grind (usual, drop-take it.inputs.start it.inputs.end own.inputs,
-      drop-take it.path.start it.path.end own.paths)
+pub numbers-word_at-returns : goal.numbers-word_at-returns-goal
+numbers-word_at-returns known = grind (usual, common_steps)
+
+pub numbers-words_of-loop-index-preserved : goal.numbers-words_of-loop-index-preserved-goal
+numbers-words_of-loop-index-preserved known =
+    loops.ranged_at (known.loop-index.index + 1) (grind usual)
+      (record { starts = omega; stays = grind_qf; holds = grind (usual, elements) })

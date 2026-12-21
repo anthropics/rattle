@@ -1,7 +1,13 @@
-error: the argument of `stage` has to be `&raw const NAME`
- --> stage.rt:7:25
-  |
-7 |     thread_local::stage(local)
-  |                         ^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-found 1 error
+// A type can't use itself, even through a thread local.
+
+#[uses(Itself)]
+struct Itself;
+
+#[uses(LOCAL)]
+struct User;
+
+#[thread_local(uses(User))]
+static LOCAL: u8;

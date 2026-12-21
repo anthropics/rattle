@@ -1,13 +1,12 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from native.List use length
-from std.List use List
-mod Bounded {ℓ} (A : Type ℓ) (most : ℕ) where
+from Prim.Native.Nat use ℕ
+mod Levels {ℓ} where
 
-abbrev pub capacity : ℕ
-capacity = most
+-- Only a type of this level fits.
+abbrev pub Fits : Type ℓ → Type 0
+Fits _ = Unit
 
-abbrev pub IsShort : List A → Type 0
-IsShort all = length all ≤ most
+abbrev pub Count : Type 0
+Count = ℕ

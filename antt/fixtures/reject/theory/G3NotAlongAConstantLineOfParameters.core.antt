@@ -1,14 +1,19 @@
 -- expect: reject [BoundaryMismatch] claim
--- theory: G3
--- twin: accept/theory/G3CoeAtAClosedDeclaration.core.antt; broken: the declaration has a parameter, constant along the line
+-- theory: G3, 17.2
+-- twin: accept/theory/G3CoeAtAClosedDeclaration.core.antt; broken: another sort of the same declaration has an index
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory-data.md, row G3 asks that the declaration HAVE no parameters. coe along a
--- constant line of parameters is not the identity.
+-- docs/kernel/theory-data.md, 17.2: closed is a property of the WHOLE declaration. A parameterless,
+-- unindexed sort declared beside an indexed one is not closed, and coe there is not the identity.
 
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-claim : (A : Type 0) (r s : 𝕀) (l : List A) → Path (List A) (coe r s (_. List A) l) l
-claim = λ A (r s : 𝕀) l. ⟨_⟩ l
+data Tree : Type 0 | Forest : ℕ → Type 0 where
+  node : (n : ℕ) → Forest n → Tree
+  fnil : Forest zero
+  fcons : (n : ℕ) → Tree → Forest n → Forest (suc n)
+
+claim : (r s : 𝕀) (t : Tree) → Path Tree (coe r s (_. Tree) t) t
+claim = λ (r s : 𝕀) t. ⟨_⟩ t

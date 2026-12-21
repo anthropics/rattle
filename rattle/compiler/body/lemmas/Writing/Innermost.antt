@@ -1,77 +1,78 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a builder's progress says of its innermost open statement.
+-- What a coroutine's awaits keep has a field, since its plan made one.
 
-from Prim.Native.Nat use ◌-◌
-from Rattle.body.specs.Internal.Arming use starts_with_arm
-from Rattle.body.specs.Internal.Building use starts_of
-from Rattle.body.specs.Internal.Progress use CanComplete, progress
-from Rattle.body.specs.Lemmas.Writing.Arms use HasFirstArm, has_first_arm, innermost_arm
-from Rattle.body.specs.Lemmas.Writing.Below use ends_with
-from Rattle.body.specs.Lemmas.Writing.Levels use
-    innermost_level, level_is_complete, no_levels, switch_is_armed
-from Rattle.body.specs.Writer.Levels use has_otherwise, level_of
-from Rattle.body.specs.Writer.Writing use seen
+from Prim.Native.Nat use ℕ
+from Rattle.body.specs.Storage use awaits_in, slot_of, within
+from Rattle.body.specs.Structure use HasField, Keeps, is_among
+from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
+from Rattle.body.specs.Writer.Keeping use has_room, holds_kept
 from Rattle.body.types use
-    builder-Builder as Builder, builder-Open as Open, builder-Unfinished as Unfinished,
-    place-Place as Place
-from RattleLemmas.Lists use first?, last?
+    function-Node as Node, handle-Body as Body, handle-Variable as Variable,
+    statement-Await as Await, statement-Statement as Statement
+from Rattle.types.specs.Checks.Kinds use World
+from Rattle.types.types use lang-LangItem as LangItem, table-Ty as Ty
+from RattleLanguage.Options use all, any, is_some
+from RattleLemmas.Proofs.Quantifiers use All-cons, All-nil
+from RattleLemmas.Quantifiers use All
 from RattleLemmas.Tests use IsTrue
-from RattleLists.Ends use is_empty
-from native.List use get_elem?-eq-get_or, length, take
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none as None, some as Some
-from std.Path use ap, ◌≡◌
+from native.Bool use eqb
+from std.List use List, List as Vec, [], map, ◌∷◌
+from std.Option use Option
+from std.Path use refl, ◌≡◌
 
-none_is_last : (opened : List Open) → last? opened ≡ None → opened ≡ []
-none_is_last [] _ = is_empty [] omega
-none_is_last (first ∷ rest) none =
-    let found = get_elem?-eq-get_or (first ∷ rest) first {n = length (first ∷ rest) - 1} omega in
-    absurd cc
+mod _ (world : World) (lang : LangItem → Option ℕ) (it : Coroutine) where
+  either_way : (x : Variable) (variables : List Variable)
+      → any (λ (y : Variable). eqb x.field-0 y.field-0) variables
+        ≡ is_among world lang it x.field-0 variables
+  either_way _ [] = refl
+  either_way x (_ ∷ rest) = let later = either_way x rest in grind_qf
 
-mod _ (it : Builder) where
-  pub none_is_innermost : last? it.open ≡ None → first? (seen it).opened ≡ None
-  none_is_innermost none = ap first? (no_levels it.open it.arm_starts (none_is_last _ none))
+  in_a_slot : (x : Variable) (slots : List (Ty × Vec Variable))
+      → is_some (slot_of (map (λ slot. slot.1) slots) x)
+        ≡ any (λ slot. is_among world lang it x.field-0 slot.1) slots
+  in_a_slot _ [] = refl
+  in_a_slot x (first ∷ rest) =
+      let here = either_way x first.1 in let later = in_a_slot x rest in grind_qf
 
-  mod _ (inner : Open) where
-    pub switch_has_first_arm : (outer : List Open) (place : Place)
-        → it.open ≡ outer ++ [ inner ]
-        → inner.statement ≡ Unfinished.Switch place
-        → CanComplete (progress it)
-        → HasFirstArm inner (starts_of it.arm_starts)
-    switch_has_first_arm outer place opened is complete =
-        let starts = starts_of it.arm_starts in
-        has_first_arm inner starts (
-          switch_is_armed _ _ _ _ inner.statement place is (
-            rw (opened, innermost_level outer it.arm_starts inner, innermost_arm outer inner starts)
-              at complete))
+  abbrev shared : List (List Variable)
+  shared = map (λ (slot : Ty × Vec Variable). slot.1) it.shared
 
-    mod _ (last : last? it.open ≡ Some inner) where
-      abbrev outer : List Open
-      outer = take (length it.open - 1) it.open
+  have_fields : (variables : List Variable)
+      → IsTrue (all (has_room it.fields shared) variables)
+      → All (λ (x : Variable). HasField world lang it x.field-0) variables
+  have_fields [] _ = All-nil _
+  have_fields (first ∷ rest) room =
+      All-cons (λ (x : Variable). HasField world lang it x.field-0) first rest
+        (rw (← either_way first it.fields, ← in_a_slot first it.shared) grind_qf)
+        (have_fields rest grind_qf)
 
-      pub is_innermost :
-          first? (seen it).opened
-          ≡ Some (level_of inner.statement (has_otherwise inner it.arm_starts))
-      is_innermost = by_parts outer (ends_with it.open inner last)
-        where
-          by_parts : (around : List Open)
-              → it.open ≡ around ++ [ inner ]
-              → first? (seen it).opened
-                ≡ Some (level_of inner.statement (has_otherwise inner it.arm_starts))
-          by_parts around opened = rw (opened, innermost_level around it.arm_starts inner)
+  abbrev HaveRoom : List Node → Type 0
+  HaveRoom nodes = IsTrue (
+      all
+        (λ (its : Await × Body).
+          all (has_room it.fields shared) (within it.function.tables.variables its.0.kept.field-0))
+        (awaits_in nodes))
 
-      pub can_complete :
-          ((place : Place)
-            → inner.statement ≡ Unfinished.Switch place
-            → IsTrue (starts_with_arm inner (starts_of it.arm_starts)))
-          → CanComplete (progress it)
-      can_complete is_armed = by_parts outer (ends_with it.open inner last)
-        where
-          by_parts :
-              (around : List Open) → it.open ≡ around ++ [ inner ] → CanComplete (progress it)
-          by_parts around opened =
-              rw (opened, innermost_level around it.arm_starts inner,
-                  innermost_arm around inner (starts_of it.arm_starts))
-                (level_is_complete _ _ _ _ inner.statement is_armed)
+  first_keeps : (first : Node) (rest : List Node) (statement : Statement)
+      → first.statement ≡ statement
+      → HaveRoom (first ∷ rest)
+      → Keeps world lang it statement × HaveRoom rest
+  first_keeps _ _ (Statement.Await _ _) is room =
+      let both = rw is at room in (have_fields _ grind_qf, grind_qf)
+  first_keeps _ _ _ is room = (tt, rw is at room)
+
+  each_keeps : (nodes : List Node)
+      → HaveRoom nodes
+      → All (λ (node : Node). Keeps world lang it node.statement) nodes
+  each_keeps [] _ = All-nil _
+  each_keeps (first ∷ rest) room =
+      let (here, later) = first_keeps first rest first.statement refl room in
+      All-cons (λ (node : Node). Keeps world lang it node.statement) first rest here
+        (each_keeps rest later)
+
+  pub kept_have_fields :
+      All (λ (node : Node). Keeps world lang it node.statement) it.function.tables.nodes
+  unfolding holds_kept
+  kept_have_fields = each_keeps it.function.tables.nodes it.holds_kept

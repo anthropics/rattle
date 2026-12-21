@@ -1,374 +1,165 @@
--- Copyright (c) 2025 Amazon.com, Inc. or its affiliates. All Rights Reserved.
+-- Copyright (c) 2024 Amazon.com, Inc. or its affiliates. All Rights Reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
+-- Authors: Leonardo de Moura
 -- Modified by Anthropic, 2026-12-13
 --
--- Embedding theorems
+-- Normalization theorems.
 
 from mathlib.Algebra.Arithmetic.Int use
-    dec_lt as Int-dec_lt, has_add as Int-has_add, has_lt as Int-has_lt,
-    has_nat_cast as Int-has_nat_cast
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Base.Steps use in_all₂
-from mathlib.Core.Core use ite-eq_left, ite-eq_right
-use mathlib.Core.Core.Std
-from mathlib.Core.Grind.Module.Basic use
-    Grind-AddCommMonoid-to_add, Grind-AddCommMonoid-to_zero, Grind-NatModule-nsmul,
-    Grind-NatModule-to_add_comm_monoid
-from mathlib.Core.Prelude use if◌then◌else◌, （◌，◌）
-from mathlib.Core.PropLemmas use forall_exists_index, forall_exists_indexᵖ
+    dec_lt as Int-dec_lt, has_add as Int-has_add, has_le as Int-has_le, has_lt as Int-has_lt,
+    has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.Arithmetic.NatCast use #◌, -#◌
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
+from mathlib.Core.Classical use not_forall
+from mathlib.Core.Core use
+    LawfulBEq, decide-true, eq_iff_iff, eq_iff_iffᵖ, imp_selfᵖ, ite-eq_left, ite-eq_right
+use mathlib.Core.Core.BEq
+from mathlib.Core.Data.BEq use EquivBEq-to_refl_beq, equiv_beq_of_lawful_beq
+use mathlib.Core.Data.Bool.Bool
+from mathlib.Core.Prelude use
+    BEq, Bool-decidable_eq, Decidable, DecidableEq, Nat-nat_pow, cond, decide, decide-eq-false,
+    has_pow_nat, if◌then◌else◌, ◌==◌
+from mathlib.Core.PropLemmas use not_existsᵖ
+from mathlib.Core.SimpLemmas use beq-eq-false_iff_ne, not-false-eq-true, not-true-eq-false
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Mere, Quot, Quot-coded, SameCode-refl, ap, by_em, dec,
-    enc, in_all, in_all₄, in_eq, in_ex, obtain, out_eq, out_ex, prf, quot_ind, recode, refl, sym,
-    unbox, via, Π_encodes, Σ_coded, Ω, ℕ, ℤ, →_encodes, ∃, ∃_encodes, ∃ᵖ, ≡_encodes, ≡_mere, 𝟘, ◌+◌,
-    ◌<ᵖ◌, ◌<◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
+    Bool, Coded, El, El-coded, El-encodes, El-mere, by_em, dec, enc, enc_iff, in_all, in_and, in_eq,
+    in_ex, in_left, in_not, in_refl, in_right, in_true, logicᵖ, obtain, of_true, or_elim, or_inl,
+    or_inr, out_and, out_eq, out_ex, out_false, out_iff, out_not, out_or, propext, refl, subst,
+    suppose_not, sym, true, Π_encodes, Ω, Ω_coded, ℕ, ℤ, ℤ_coded, ∀ᵖ, ∀₂ᵖ, ∃ᵖ, ∥∥₁_mere, ∨_encodes,
+    ≡_encodes, ≡_mere, ⊤ᵖ, ⊥_encodes, ⊥_mere, ⊥ᵖ, ¬ᵖ◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌>ᵖ◌, ◌>◌, ◌^ₙ◌, ◌→ᵖ◌, ◌↔ᵖ◌,
+    ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝◌
 from mathlib.Solve.Int use int_arith
-from mathlib.Solve.Omega use nat_arith
-
-pub mod Grind where
-  pub from mathlib.Core.Grind.Module.Basic.Grind use IntModule, NatModule
-
-  pub mod AddCommMonoid where
-    pub from mathlib.Core.Grind.Module.Basic.Grind.AddCommMonoid use add-zero, add_assoc, add_comm
-
-  pub mod NatModule where
-    pub from mathlib.Core.Grind.Module.Basic.Grind.NatModule use
-        add-nsmul, nsmul-add, one-nsmul, zero-nsmul
-
 mod Int where
-  pub from mathlib.Base.Int.Int use nat_abs
+  pub from mathlib.Algebra.Arithmetic.IntOrder use sign-eq-neg-one_iff_neg, sign-eq-one_iff_pos
+  pub from mathlib.Base.Int.Int use sign
+  unfoldable pub from mathlib.Algebra.Arithmetic.Int use Ltᵖ
   unfoldable pub from mathlib.Base.Int.Int use computes
 
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind, lift, mk, sound
-  pub from mathlib.Core.Prelude.Quot use lift_on
-
 pub mod Grind where
-  pub mod IntModule where
-    pub mod OfNatModule where
-      mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ where
-        pub associative_add : Std.Associative λ (x₁ x₂ : α). x₁ + x₂
-        associative_add = search AddCommMonoid.add_assoc
+  pub iff_eq : (p q : Ω) → p ↔ᵖ q ≡ p ≡ᵖ q
+  iff_eq p q = propext (λ h. in_eq (propext (out_iff h)), λ h. enc_iff (eq_iff_iff.0 (out_eq h)))
 
-        pub commutative_add : Std.Commutative λ (x₁ x₂ : α). x₁ + x₂
-        commutative_add = search AddCommMonoid.add_comm
+  pub eq-true-eq : (p : Ω) → p ≡ᵖ ⊤ᵖ ≡ p
+  eq-true-eq p = of_true (simp (eq_iff_iffᵖ, logicᵖ))
 
-      mod _ {ℓ} (α : Type ℓ) ⦃modα : NatModule α⦄ where
-        unfoldable pub Rᵖ : α × α → α × α → Ω
-        Rᵖ a b = ∃ᵖ λ (k : α). a.0 + b.1 + k ≡ᵖ a.1 + b.0 + k
+  pub eq-false-eq : (p : Ω) → p ≡ᵖ ⊥ᵖ ≡ ¬ᵖ p
+  eq-false-eq p = of_true (simp (eq_iff_iffᵖ, logicᵖ))
 
-        abbrev pub R : α × α → α × α → Type 0
-        R a b = El (Rᵖ a b)
+  pub not-eq_prop : (p q : Ω) → p ≢ᵖ q ≡ p ≡ᵖ (¬ᵖ q)
+  not-eq_prop p q =
+      propext
+        (λ h.
+            let n : ¬ (p ≡ q) = λ e. out_not h (in_eq e) in
+            in_eq (
+              propext (λ hp. in_not λ hq. n (propext (λ _. hq, λ _. hp)),
+                λ hnq.
+                  suppose_not λ np. n (propext (λ x. absurd (np x), λ y. absurd (out_not hnq y))))),
+          λ e'. in_not λ e.
+            let t : q ≡ ¬ᵖ q = sym (out_eq e) ∙ out_eq e' in
+            let nq : ¬ El q = λ x. out_not (subst El t x) x in nq (subst El (sym t) (in_not nq)))
 
-        abbrev pub Q : Type ℓ
-        Q = Quot Rᵖ
+  pub forall_imp_eq-or {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) (q : Ω)
+      → ∀ᵖ (λ (a : α). p a) →ᵖ q ≡ ∃ᵖ (λ (a : α). ¬ᵖ p a) ∨ᵖ q
+  forall_imp_eq-or p q =
+      propext
+        (λ h.
+            by_em (El (∀ᵖ p)) (λ ha. in_right (h ⬝ ha))
+              λ n. obtain (not_forall.0 λ f. n (in_all f)) λ x hx. in_left (in_ex x (in_not hx)),
+          λ h. in_all λ ha.
+            or_elim (out_or h) (λ x. obtain (out_ex x) λ a na. absurd (out_not na (ha ⬝ a))) λ y. y)
 
-      pub mod R where
-        mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ {a b : α × α} where
-          pub fold : (h : ∃ λ (k : α). a.0 + b.1 + k ≡ a.1 + b.0 + k) → R α a b
-          unfolding Rᵖ
-          fold h = enc h
+  pub imp_self_eq : (p : Ω) → p →ᵖ p ≡ ⊤ᵖ
+  imp_self_eq p = of_true (simp (imp_selfᵖ, logicᵖ))
 
-          pub «unfold» : (h : R α a b) → ∃ λ (k : α). a.0 + b.1 + k ≡ a.1 + b.0 + k
-          unfolding Rᵖ
-          «unfold» h = dec h
+  pub not-true : ¬ᵖ ⊤ᵖ ≡ ⊥ᵖ
+  not-true = not-true-eq-false
 
-        pub rfl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ (a : α × α) → R α a a
-        unfolding Rᵖ
-        rfl a = in_ex 𝟘 (in_eq (ap (◌+ 𝟘) (AddCommMonoid.add_comm a.0 a.1)))
+  pub not-false : ¬ᵖ ⊥ᵖ ≡ ⊤ᵖ
+  not-false = not-false-eq-true
 
-      pub mod Q where
-        unfoldable pub mk {ℓ} : {α : Type ℓ} ⦃modα : NatModule α⦄ (p : α × α) → Q α
-        mk {α} p = Quot.mk (Rᵖ α) p
+  pub not-not : (p : Ω) → ¬ᵖ (¬ᵖ p) ≡ p
+  not-not p =
+      by_em (El p)
+        (λ hp.
+          let e : p ≡ ⊤ᵖ = propext (λ _. in_true, λ _. hp) in
+          rw (e, not-true-eq-false, not-false-eq-true))
+        λ n.
+          let e : p ≡ ⊥ᵖ = propext (λ h. absurd (n h), λ h. absurd (out_false h)) in
+          rw (e, not-false-eq-true, not-true-eq-false)
 
-        mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ where
-          pub lift_on₂-wd_right {κ} :
-              {β : Type κ} (f : α × α → α × α → β)
-              (h : (a₁ b₁ a₂ b₂ : α × α) → R α a₁ a₂ → R α b₁ b₂ → f a₁ b₁ ≐ f a₂ b₂)
-              (a₁ a b : α × α)
-              → R α a b
-              → f a₁ a ≐ f a₁ b
-          lift_on₂-wd_right f h a₁ = λ a b.
-              h a₁ a a₁ b
-                unfold Rᵖ in in_ex 𝟘 (in_eq (ap (◌+ 𝟘) (AddCommMonoid.add_comm a₁.0 a₁.1)))
+  pub not-and : (p q : Ω) → ¬ᵖ (p ∧ᵖ q) ≡ ¬ᵖ p ∨ᵖ ¬ᵖ q
+  not-and p q =
+      propext
+        (λ h.
+            by_em (El p) (λ hp. in_right (in_not λ hq. out_not h (in_and hp hq)))
+              λ n. in_left (in_not n),
+          λ h.
+            in_not
+              λ a. or_elim (out_or h) (λ x. out_not x (out_and a).0) λ y. out_not y (out_and a).1)
 
-          unfoldable pub lift_on₂ {κ} :
-              {β : Type κ} ⦃cβ : Coded β⦄ (q₁ q₂ : Q α) (f : α × α → α × α → β)
-              (h : (a₁ b₁ a₂ b₂ : α × α) → R α a₁ a₂ → R α b₁ b₂ → f a₁ b₁ ≐ f a₂ b₂)
-              → β
-          lift_on₂ q₁ q₂ f h =
-              Quot.lift
-                (λ a₁. Quot.lift (f a₁) (in_all₂ λ a b. in_all (lift_on₂-wd_right f h a₁ a b)) q₂)
-                (in_all₂ λ a b. in_all λ a'. in_eq (
-                  quot_ind
-                    {β = λ q₂.
-                      Quot.lift (f a) (in_all₂ λ a'' b. in_all (h a a'' a b (R.rfl a))) q₂
-                      ≡ Quot.lift (f b) (in_all₂ λ a b'. in_all (h b a b b' (R.rfl b))) q₂}
-                    (λ a''. dec (h a a'' b a'' a' (R.rfl a''))) q₂))
-                q₁
+  pub not-or : (p q : Ω) → ¬ᵖ (p ∨ᵖ q) ≡ ¬ᵖ p ∧ᵖ ¬ᵖ q
+  not-or p q =
+      propext (λ h. in_and (in_not λ a. out_not h (in_left a)) (in_not λ b. out_not h (in_right b)),
+        λ h.
+          in_not
+            λ o. or_elim (out_or o) (λ a. out_not (out_and h).0 a) λ b. out_not (out_and h).1 b)
 
-          pub ind {κ} :
-              {β : Q α → Type κ} ⦃mβ : (a : Q α) → Mere (β a)⦄
-              (mk : (a : α × α) → β (Grind.IntModule.OfNatModule.Q.mk a)) (q : Q α)
-              → β q
-          unfolding Grind.IntModule.OfNatModule.Q.mk
-          ind {β} mk q = unbox (Quot.ind {β = λ q. ⟪ β q ⟫} (λ a. prf (mk a)) q)
+  pub not_exists {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Ω) → ¬ᵖ ∃ᵖ (λ (x : α). p x) ≡ ∀ᵖ λ (x : α). ¬ᵖ p x
+  not_exists p = of_true (simp (not_existsᵖ, logicᵖ))
 
-      mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ where
-        unfoldable pub nsmul : (n : ℕ) (q : Q α) → Q α
-        unfolding Q.mk Rᵖ
-        nsmul n q =
-            Quot.lift_on q (λ x. Q.mk (n • x.0, n • x.1))
-              λ (a₁, b₁) (a₂, b₂). recode (
-                (forall_exists_index {p = λ x. a₁ + b₂ + x ≡ᵖ b₁ + a₂ + x}
-                    {q = λ _. Quot.mk (Rᵖ α) (n • a₁, n • b₁) ≡ Quot.mk (Rᵖ α) (n • a₂, n • b₂)}).1
-                  λ k h. Quot.sound {r = Rᵖ α} {a = (n • a₁, n • b₁)} {b = (n • a₂, n • b₂)} (
-                    in_ex (n • k)
-                      let h₃ = ap (λ (x : α). n • x) (out_eq h) in
-                        via h₃ (simp NatModule.nsmul-add)))
+  pub cond-eq-ite {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (c : Bool) (a b : α) → cond c a b ≡ (if c ≡ᵖ true then a else b)
+  cond-eq-ite c a b = Bool.cond-eq-ite c a b
 
-        pub zsmul-wd : (n : ℤ) (h b : α × α)
-            → R α h b
-            → (if n <ᵖ # 0
-                then Q.mk （ Int.nat_abs n • h.1 ， Int.nat_abs n • h.0 ）
-                else Q.mk (Int.nat_abs n • h.0, Int.nat_abs n • h.1))
-              ≐ (if n <ᵖ # 0
-                  then Q.mk (Int.nat_abs n • b.1, Int.nat_abs n • b.0)
-                  else Q.mk (Int.nat_abs n • b.0, Int.nat_abs n • b.1))
-        unfolding Q.mk Rᵖ
-        zsmul-wd n = λ (a₁, b₁) (a₂, b₂) h. in_eq (
-            obtain (out_ex h) λ k e.
-              let e' = ap (Int.nat_abs n •◌) (out_eq e) in
-              by_em (n < # 0)
-                (λ p.
-                  rw (ite-eq_left p, ite-eq_left p)
-                    (Quot.sound
-                      (in_ex (Int.nat_abs n • k) (via (sym e') (simp NatModule.nsmul-add)))))
-                λ p.
-                  rw (ite-eq_right p, ite-eq_right p)
-                    (Quot.sound (in_ex (Int.nat_abs n • k) (via e' (simp NatModule.nsmul-add)))))
+  pub Nat-lt-eq : (a b : ℕ) → a <ᵖ b ≡ a + 1 ≤ᵖ b
+  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+  Nat-lt-eq a b = refl
 
-        unfoldable pub zsmul : (n : ℤ) (q : Q α) → Q α
-        zsmul n q =
-            Quot.lift_on q
-              (λ x.
-                if n <ᵖ # 0
-                then Q.mk (Int.nat_abs n • x.1, Int.nat_abs n • x.0)
-                else Q.mk (Int.nat_abs n • x.0, Int.nat_abs n • x.1))
-              (zsmul-wd n)
+  pub Int-lt-eq : (a b : ℤ) → a <ᵖ b ≡ a + # 1 ≤ᵖ b
+  unfolding Int.Ltᵖ ◌<ᵖ◌ ◌≤ᵖ◌
+  Int-lt-eq a b = refl
 
-        unfoldable pub sub : (q₁ q₂ : Q α) → Q α
-        unfolding Q.mk Rᵖ
-        sub q₁ q₂ =
-            Q.lift_on₂ q₁ q₂ (λ x x'. Q.mk (x.0 + x'.1, x'.0 + x.1))
-              let C : (a b : α) → a + b ≡ b + a = λ a b. out_eq ((commutative_add α).comm' a b) in
-                let A : (a b c : α) → a + b + c ≡ a + (b + c) =
-                  λ a b c. out_eq ((associative_add α).assoc' a b c) in
-                let N4 : (a b c d : α) → (a + b) + (c + d) ≡ (a + c) + (b + d) = λ a b c d.
-                  A a b (c + d)
-                  ∙ ap (a +◌) (sym (A b c d) ∙ ap (◌+ d) (C b c) ∙ A c b d)
-                  ∙ sym (A a c (b + d)) in
-                let L : (x y z w u v : α)
-                    → (x + y) + (z + w) + (u + v) ≡ (x + w + u) + (y + z + v) =
-                  λ x y z w u v. rw (C z w, N4 x y w z, N4 (x + w) (y + z) u v) refl in
-                λ (a₁, b₁) (a₂, b₂) (a₃, b₃) (a₄, b₄). dec (
-                  simp forall_exists_indexᵖ (
-                    in_all₄ λ k₁ h₁ k₂ h₂. in_eq (Quot.sound (
-                        in_ex (k₁ + k₂) (
-                          in_eq (
-                            rw (L a₁ b₂ a₄ b₃ k₁ k₂, out_eq h₁, ← out_eq h₂, C a₂ b₁, C a₃ b₄,
-                                L b₁ a₂ b₄ a₃ k₁ k₂)
-                              refl))))))
+  pub beq-eq-decide-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃beα : BEq α⦄ ⦃lbeα : LawfulBEq α⦄ ⦃dα : DecidableEq α⦄ (a b : α)
+      → a == b ≡ decide (a ≡ᵖ b)
+  beq-eq-decide-eq {α} ⦃dα⦄ a b =
+      by_em (a ≡ b) (λ h. rw h (BEq.rfl {α = α} ∙ dt (dα b b) in_refl))
+        λ n. beq-eq-false_iff_ne.1 n ∙ sym (decide-eq-false λ e. n (out_eq e))
+    where
+      dt : {p : Ω} (i : Decidable p) → El p → true ≡ decide p ⦃i = i⦄
+      dt i hp =
+          subst (λ q. (j : Decidable q) → true ≡ decide q ⦃i = j⦄) (propext (λ _. hp, λ _. in_true))
+            (λ j. sym (decide-true j)) i
 
-        pub add-wd : (h b₁ a₂ b₂ : α × α)
-            → R α h a₂
-            → R α b₁ b₂
-            → Q.mk （ h.0 + b₁.0 ， h.1 + b₁.1 ） ≐ Q.mk (a₂.0 + b₂.0, a₂.1 + b₂.1)
-        unfolding Q.mk Rᵖ
-        add-wd = λ (a₁, b₁) (a₂, b₂) (a₃, b₃) (a₄, b₄). dec (
-            simp forall_exists_indexᵖ (
-              in_all₄ λ k₁ h₁ k₂ h₂. in_eq (Quot.sound (
-                  in_ex (k₁ + k₂) (
-                    in_eq (
-                      rw (N4 a₁ a₂ b₃ b₄, N4 (a₁ + b₃) (a₂ + b₄) k₁ k₂, out_eq h₁, out_eq h₂,
-                          N4 b₁ b₂ a₃ a₄, N4 (b₁ + a₃) (b₂ + a₄) k₁ k₂)
-                        refl))))))
-          where
-            C : (a b : α) → a + b ≡ b + a
-            C a b = out_eq ((commutative_add α).comm' a b)
+  pub Nat-pow-one : (a : ℕ) → a ^ₙ 1 ≡ a
+  Nat-pow-one a = Nat.pow-one _
 
-            A : (a b c : α) → a + b + c ≡ a + (b + c)
-            A a b c = out_eq ((associative_add α).assoc' a b c)
+  pub forall_forall_or {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ (p : α → Ω)
+      (q : (a : α) → β a → Ω)
+      → ∀ᵖ (λ (a : α). ∀ᵖ (λ (b : β a). q a b) ∨ᵖ p a) ≡ ∀₂ᵖ λ (a : α) (b : β a). q a b ∨ᵖ p a
+  forall_forall_or {α} {β} p q =
+      propext
+        (λ h.
+            let g : (a : α) → ((b : β a) → El (q a b)) ∨₁ El (p a) = dec h in
+            enc {P = (a : α) (b : β a) → El (q a b) ∨₁ El (p a)}
+              λ a b. or_elim (g a) (λ f. or_inl (f b)) λ x. or_inr x,
+          λ h.
+            let g : (a : α) (b : β a) → El (q a b) ∨₁ El (p a) = dec h in
+            enc {P = (a : α) → ((b : β a) → El (q a b)) ∨₁ El (p a)} λ a.
+              by_em (El (p a)) (λ hp. or_inr hp)
+                λ n. or_inl λ b. or_elim (g a b) (λ x. x) λ y. absurd (n y))
 
-            N4 : (a b c d : α) → (a + b) + (c + d) ≡ (a + c) + (b + d)
-            N4 a b c d =
-                A a b (c + d)
-                ∙ ap (a +◌) (sym (A b c d) ∙ ap (◌+ d) (C b c) ∙ A c b d)
-                ∙ sym (A a c (b + d))
-
-        unfoldable pub add : (q₁ q₂ : Q α) → Q α
-        add q₁ q₂ = Q.lift_on₂ q₁ q₂ (λ x x'. Q.mk (x.0 + x'.0, x.1 + x'.1)) add-wd
-
-        unfoldable pub neg : (q : Q α) → Q α
-        unfolding Q.mk Rᵖ
-        neg q =
-            Quot.lift_on q (λ x. Q.mk (x.1, x.0))
-              λ (a₁, b₁) (a₂, b₂). recode (
-                (forall_exists_index {p = λ x. a₁ + b₂ + x ≡ᵖ b₁ + a₂ + x}
-                    {q = λ _. Quot.mk (Rᵖ α) (b₁, a₁) ≡ Quot.mk (Rᵖ α) (b₂, a₂)}).1
-                  λ k h.
-                    Quot.sound {r = Rᵖ α} {a = (b₁, a₁)} {b = (b₂, a₂)}
-                      (in_ex k (in_eq (sym (dec h)))))
-
-      unfoldable pub zero {ℓ} : {α : Type ℓ} ⦃modα : NatModule α⦄ → OfNatModule.Q α
-      zero = OfNatModule.Q.mk (𝟘, 𝟘)
-
-      pub of_nat_module-add_comm {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ (a b : Q α) → add a b ≡ add b a
-      unfolding Q.lift_on₂ Q.mk add
-      of_nat_module-add_comm a b = out_eq (
-          Quot.ind {β = λ q. add q b ≡ᵖ add b q}
-            (λ x.
-              Quot.ind {β = λ r. add (Quot.mk _ x) r ≡ᵖ add r (Quot.mk _ x)}
-                (λ y. in_eq (rw (AddCommMonoid.add_comm x.0 y.0, AddCommMonoid.add_comm x.1 y.1)))
-                b)
-            a)
-
-      instance abbrev pub of_nat_module {ℓ} :
-          {α : Type ℓ} ⦃cα : Coded α⦄ ⦃modα : NatModule α⦄ → IntModule (Q α)
-      of_nat_module {α} = record {
-        to_add_comm_group = record {
-          to_add_comm_monoid = record {
-            to_zero = record { zero = zero };
-            to_add = record { add = add };
-            add_zero' =
-                unfold Q.lift_on₂ Q.mk add zero in
-                Quot.ind {β = λ q. add q zero ≡ᵖ q} λ x. in_eq (simp AddCommMonoid.add-zero);
-            add_comm' = λ a b. in_eq (of_nat_module-add_comm a b);
-            add_assoc' =
-                unfold Q.lift_on₂ Q.mk add in
-                λ a b c.
-                  Quot.ind {β = λ p. add (add p b) c ≡ᵖ add p (add b c)}
-                    (λ x.
-                      Quot.ind {β = λ q. add (add (Quot.mk _ x) q) c ≡ᵖ add (Quot.mk _ x) (add q c)}
-                        (λ y.
-                          Quot.ind
-                            {β = λ r.
-                              add (add (Quot.mk _ x) (Quot.mk _ y)) r
-                              ≡ᵖ add (Quot.mk _ x) (add (Quot.mk _ y) r)}
-                            (λ z. in_eq (simp AddCommMonoid.add_assoc)) c)
-                        b)
-                    a;
-          };
-          to_neg = record { neg = neg };
-          to_sub = record { sub = sub };
-          neg_add_cancel' =
-              unfold Q.lift_on₂ Q.mk Rᵖ add neg zero in
-              Quot.ind {β = λ q. add (neg q) q ≡ᵖ zero}
-                λ x. in_eq (Quot.sound (in_ex 𝟘 (in_eq (ap (λ t. t + 𝟘 + 𝟘) (ac x.1 x.0)))));
-          sub_eq_add_neg' =
-              unfold Q.lift_on₂ Q.mk add neg sub in
-              λ a b.
-                Quot.ind {β = λ q. sub q b ≡ᵖ add q (neg b)}
-                  (λ x.
-                    Quot.ind {β = λ r. sub (Quot.mk _ x) r ≡ᵖ add (Quot.mk _ x) (neg r)}
-                      (λ y. in_eq (rw (ac y.0 x.1))) b)
-                  a;
-        };
-        nsmul = record { smul = nsmul };
-        zsmul = record { smul = zsmul };
-        zero_zsmul' =
-            unfold zero zsmul Int.computes in
-            Quot.ind {β = λ q. zsmul (# 0) q ≡ᵖ zero} λ x. in_eq (simp NatModule.zero-nsmul);
-        one_zsmul' =
-            unfold Q.mk zsmul Int.computes in
-            Quot.ind {β = λ q. zsmul (# 1) q ≡ᵖ q} λ x. in_eq (simp NatModule.one-nsmul);
-        add_zsmul' =
-            unfold Q.lift_on₂ Q.mk Rᵖ add zsmul in
-            λ n m a.
-              in_eq
-                let shift : (k p : ℕ) (x y : α)
-                      → Q.mk (k • x, k • y)
-                        ≡ add (Q.mk ((k + p) • x, (k + p) • y)) (Q.mk (p • y, p • x)) =
-                    λ k p x y. Quot.sound (
-                      in_ex (k • x) (
-                        in_eq (
-                          ap (λ t. t + k • x)
-                            (simp NatModule.add-nsmul (
-                              ap (k • x +◌) (ac (k • y + p • y) _)
-                              ∙ sym (AddCommMonoid.add_assoc _ _ _)
-                              ∙ ac _ _
-                              ∙ AddCommMonoid.add_assoc _ _ _
-                              ∙ ap (k • y +◌) (ac _ _)))))) in
-                  let below : (k : ℤ) (x y : α)
-                      → k < # 0
-                      → zsmul k (Q.mk (x, y)) ≡ Q.mk (Int.nat_abs k • y, Int.nat_abs k • x) =
-                    λ k x y h. rw (ite-eq_left h) in
-                  let above : (k : ℤ) (x y : α)
-                      → ¬ k < # 0
-                      → zsmul k (Q.mk (x, y)) ≡ Q.mk (Int.nat_abs k • x, Int.nat_abs k • y) =
-                    λ k x y h. rw (ite-eq_right h) in
-                  let mixed : (a b : ℤ) (x y : α)
-                      → a < # 0
-                      → ¬ b < # 0
-                      → zsmul (a + b) (Q.mk (x, y))
-                        ≡ add (zsmul a (Q.mk (x, y))) (zsmul b (Q.mk (x, y))) =
-                    λ a b x y ha hb.
-                      by_em (a + b < # 0)
-                        (λ h.
-                          let e : Int.nat_abs a ≡ Int.nat_abs (a + b) + Int.nat_abs b =
-                            omega (nat_arith, int_arith) in
-                          rw (below _ x y h, below _ x y ha, above _ x y hb, e) (shift _ _ y x))
-                        λ h.
-                          let e : Int.nat_abs b ≡ Int.nat_abs (a + b) + Int.nat_abs a =
-                            omega (nat_arith, int_arith) in
-                          let k = Int.nat_abs (a + b) in
-                          let p = Int.nat_abs a in
-                          rw (above _ x y h, below _ x y ha, above _ x y hb, e)
-                            (shift k p x y
-                              ∙ of_nat_module-add_comm (Q.mk ((k + p) • x, (k + p) • y))
-                                  (Q.mk (p • y, p • x))) in
-                  Q.ind {β = λ q. zsmul (n + m) q ≡ add (zsmul n q) (zsmul m q)}
-                    (λ (x, y).
-                      by_em (n < # 0)
-                        (λ hn.
-                          by_em (m < # 0)
-                            (λ hm.
-                              let e : Int.nat_abs (n + m) ≡ Int.nat_abs n + Int.nat_abs m =
-                                omega (nat_arith, int_arith) in
-                              rw (below (n + m) x y (omega (nat_arith, int_arith)), below _ x y hn,
-                                  below _ x y hm, e)
-                                (simp NatModule.add-nsmul))
-                            λ hm. mixed n m x y hn hm)
-                        λ hn.
-                          by_em (m < # 0)
-                            (λ hm.
-                              let e : n + m ≡ m + n = omega (nat_arith, int_arith) in
-                              rw e (
-                                mixed m n x y hm hn
-                                ∙ of_nat_module-add_comm (zsmul m (Q.mk (x, y)))
-                                    (zsmul n (Q.mk (x, y)))))
-                            λ hm.
-                              let e : Int.nat_abs (n + m) ≡ Int.nat_abs n + Int.nat_abs m =
-                                omega (nat_arith, int_arith) in
-                              rw (above (n + m) x y (omega (nat_arith, int_arith)), above _ x y hn,
-                                  above _ x y hm, e)
-                                (simp NatModule.add-nsmul))
-                    a;
-        zsmul_nat_cast_eq_nsmul' =
-            unfold Q.mk nsmul zsmul Int.computes in
-            λ n.
-              let nn : ¬ ◌<◌ {α = ℤ} (ℕ↑ n) (# 0) = omega int_arith in
-              Quot.ind {β = λ q. zsmul (ℕ↑ n) q ≡ᵖ nsmul n q}
-                λ x. in_eq (ite-eq_right nn {t = Q.mk （ n • x.1 ， n • x.0 ）});
-      }
-        where
-          ac : (u v : α) → u + v ≡ v + u
-          ac = AddCommMonoid.add_comm
-
-    from OfNatModule use of_nat_module as OfNatModule-of_nat_module
-
-  from IntModule.OfNatModule use of_nat_module as IntModule-OfNatModule-of_nat_module
-
-pub from Grind.IntModule.OfNatModule use of_nat_module as Grind-IntModule-OfNatModule-of_nat_module
+  pub Int-sign-eq :
+      (x : ℤ) → Int.sign x ≡ (if x >ᵖ # 0 then # 1 else if x <ᵖ # 0 then -# 1 else # 0)
+  unfolding Int.computes
+  Int-sign-eq x =
+      by_em (x > # 0) (λ h. rw (ite-eq_left h) (simp Int.sign-eq-one_iff_pos h))
+        λ h. rw (ite-eq_right λ a. h (dec a)) (
+          by_em (x < # 0) (λ g. rw (ite-eq_left g) (simp Int.sign-eq-neg-one_iff_neg g))
+            λ g.
+              let e : x ≡ # 0 = omega only (int_arith, enc h, enc g) in
+              rw (ite-eq_right λ a. g (dec a), e))

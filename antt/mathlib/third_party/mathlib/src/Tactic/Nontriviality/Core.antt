@@ -1,18 +1,14 @@
--- Copyright (c) 2020 Sébastien Gouëzel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel, Mario Carneiro
--- Modified by Anthropic, 2026-12-13
---
--- # Lemmas that translated proofs rest on: Nontriviality, Core
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
-use mathlib.Basic.Nontrivial.Defs.Subsingleton
-from mathlib.Core.Core use Subsingleton
-from mathlib.Prelude.Base use Coded, Mere, or_elim
-
-pub mod Nontriviality where
-  pub Subsingleton-or-Nontrivial_elim {ℓ κ} :
-      {p : Type κ} ⦃mp : Mere p⦄ {α : Type ℓ} ⦃cα : Coded α⦄ (h₁ : Subsingleton α → p)
-      (h₂ : Nontrivial α → p)
-      → p
-  Subsingleton-or-Nontrivial_elim {α} h₁ h₂ = or_elim (Subsingleton.or-Nontrivial α) h₁ h₂
+pub mod Abs
+pub mod Basic
+pub mod BigOperators
+pub mod Eq
+pub mod Gcd
+pub mod Ineq
+pub mod Inv
+pub mod OfScientific
+pub mod Pow
+pub mod Prime
+pub mod Result

@@ -1,62 +1,73 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An array of bytes, which is written with no visit to each one's layout.
+//! The tables that a static points to. Each has a slot, which is filled before `main`.
 
-ghost { from Rattle.mir.specs.Constants use constant_of };
 ghost { use Rattle.x64_backend.specs.Statics as spec };
-ghost { from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
+ghost { from Rattle.x64_refinement.specs.Internal.Statics use IsSlotFor };
 ghost { from RattleLemmas.Results use IfOk };
+ghost { from RattleTables.Requests use callee_request, vtable_request };
 
 use crate::refusal::Refusal;
-use crate::statics::writing::is_row;
-use crate::statics::{aggregate_shape, shape_of, size_of};
-use layout::Layouts;
-use mir::{Constant, IntTy, Ty};
-use object::RopeBuilder;
+use crate::statics::small;
+use base::ItemId;
+use mir::{Constant, List, TermIndex};
+use recipes::Slots;
 
-/// Gives `None` for any other constant.
-pub(super) fn string_in(
-    layouts: &Layouts<'_>,
-    constant: &Constant<'_>,
-    size: u64,
-) -> Result<Option<RopeBuilder>, Refusal>
-    ensures {
-        IfOk result λ it. IfSome it λ bytes.
-          (length bytes ≡ size)
-          × spec.AreBytesFor (shapes_of layouts.now) (constant_of constant.now) bytes
-    }
-{
-    let Constant::Aggregate(ty, variant, fields) = constant else {
-        return Ok(None);
-    };
-    let Some(bytes) = fields.as_bytes() else {
-        return Ok(None);
-    };
-    if *variant != 0 {
-        return Ok(None);
-    }
-
-    let shape = aggregate_shape(*ty, layouts)?;
-    let own = shape_of(Ty::Int(IntTy::U8), layouts)?;
-    if bytes.len() as u64 != size
-        || size_of(own, layouts)? != 1
-        || !is_row(layouts, shape, 1, size)
-    {
-        return Ok(None);
-    }
-    Ok(Some(rope_of(bytes)))
+#[derive(Drop)]
+pub struct Tables {
+    /// The static's.
+    pub(crate) id: ItemId,
+    pub(crate) slots: Slots,
 }
 
-fn rope_of(bytes: &[u8]) -> RopeBuilder
-    ensures value { result ≡ bytes.now }
-    ensures bytes { All (λ byte. byte < 256) bytes.now }
-{
-    let mut out = RopeBuilder::with_capacity(bytes.len());
-    for &byte in bytes {
-        out.push(byte);
+impl Tables {
+    pub fn new(id: ItemId, constant: &Constant<'_>) -> Result<Tables, Refusal>
+        ensures id { IfOk result λ it. it.id ≡ id }
+        ensures slots { IfOk result λ it. spec.OnlyAsks it.slots }
+    {
+        let mut slots = Slots::new();
+        for part in constant.parts() {
+            ask(&mut slots, part)?;
+        }
+        Ok(Tables { id, slots })
     }
-    out
+
+    pub fn vtable(&self, witness: TermIndex) -> Result<u64, Refusal>
+        ensures { IfOk result (IsSlotFor (spec.holder_of self.now) (vtable_request witness)) }
+    {
+        let Some(slot) = self.slots.find_vtable(witness) else {
+            return Err(Refusal::IllTyped);
+        };
+        Ok(8 * small(slot as u64)?)
+    }
+
+    pub fn instance(&self, id: ItemId, terms: List<'_, TermIndex>) -> Result<u64, Refusal>
+        ensures {
+            IfOk result (IsSlotFor (spec.holder_of self.now) (callee_request id terms))
+        }
+    {
+        let Some(slot) = self.slots.find_instance(id, terms) else {
+            return Err(Refusal::IllTyped);
+        };
+        Ok(8 * small(slot as u64)?)
+    }
+}
+
+fn ask(slots: &mut Slots, part: Constant<'_>) -> Result<(), Refusal>
+    requires { spec.OnlyAsks slots.old }
+    ensures { spec.OnlyAsks slots.new }
+{
+    match part {
+        Constant::Table(witness) => {
+            slots.vtable(witness)?;
+        }
+        Constant::Function(id, terms) => {
+            if terms.len() > 0 {
+                slots.instance(id, terms)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }

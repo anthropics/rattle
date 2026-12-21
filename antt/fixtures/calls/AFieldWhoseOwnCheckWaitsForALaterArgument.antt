@@ -1,7 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Likewise, with the blank decided by a later argument of the call. Guards against a refusal.
+-- The first argument is a blank that text AFTER the call decides. The field `pc (suc x)` is checked at `T2 m`, which shows no form until then, so
+-- what stands for it is no constructor yet. It is what the call varies the field to, and not nothing. Guards against a refusal.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -39,4 +40,4 @@ sqq b d x p = x
 abbrev f : (c : ℕ) → M2 c → ℕ → ℕ
 f zero p w = w
 f (suc c) (mq (pc x) zero) w = w
-f (suc c) (mq (pc x) (suc k)) w = let z0 : ℕ = unfold dd in zero in let m : ℕ = _ in f m (mq (pc (suc x)) k) (let e : Eq ℕ m (suc c) = rfl in w)
+f (suc c) (mq (pc x) (suc k)) w = let z0 : ℕ = unfold dd in zero in let m : ℕ = _ in sqq m (suc c) (f m (mq (pc (suc x)) k) w) rfl

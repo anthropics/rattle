@@ -1,674 +1,727 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Facts about lists, options, binary digits and bit vectors that Lean's library provides.
-use Prim.Native.Nat.{bit_and-bitwise, bit_or-bitwise, bit_xor-bitwise, differ, digits}
-use X86.Base.Bits
+-- The fair run goes to the given state. It then serves threads, queues and the world in turn.
+use X86.Base.Address.{Bytes-loc, Contents-read, Loc, Loc-place}
 use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareNat, leb_iff, ltb_iff, ◌<ᵇ◌, ◌≤ᵇ◌}
+use X86.Base.Lts
+use X86.Base.Table
 use X86.Init.{
-  Bool, DecidableEq, List, Nat, Option, [], addBits, addNat, divNat, eqBool, eqNat, false, inl, inr,
-  max, min, modNat, mulNat, ne_of_beq_false, none, refl, some, subNat, suc, true, zero, !◌, ~~~◌,
-  ◌!=◌, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<<<◌, ◌<◌, ◌==◌, ◌>>>◌, ◌^^^◌, ◌^◌, ◌|||◌, ◌||◌, ◌↔◌,
-  ◌∈◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌,
+  Bool, List, Nat, Option, [], addNat, divNat, eqBits, eqNat, eqOption, false, inl, inr, modNat,
+  mulNat, none, refl, some, suc, true, zero, ◌#◌, ◌%◌, ◌&&&◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌, ◌==◌, ◌∷◌,
+  ◌≡◌, ◌≤◌, ◌⊎◌,
+}
+use X86.Machine.Fair.{Memory-ordered}
+use X86.Machine.Memory
+use X86.Machine.Memory.{Agent, BufferEntry, MemEvent, Memory, eqAgent}
+use X86.Machine.Memory.Agent.{processor}
+use X86.Machine.Memory.Fence.{buffered, discardPrefetch, discardRewritten, drain, lfence}
+use X86.Machine.Processor.{Isa}
+use X86.Machine.Prog.{Prog}
+use X86.Machine.Prog.Exit.{raise}
+use X86.Machine.Prog.Prog.{ask, exit, ret}
+use X86.Machine.Request.{Req, Req-Ans}
+use X86.Machine.Request.PlatformReq.{clock, random, readMsr}
+use X86.Machine.Request.Req.{
+  any, changeTlb, choice, fence, fetch, load, persist, platform, rmw, store, translate,
 }
 use X86.Proofs.Basics.{
-  and_left, and_right, beq_self, by_cases, by_option, eq_of_beq, false_of_not, or_true,
+  and_left, beq_false_of_ne, beq_self, by_cases, by_option, get_set_other, get_set_same,
 }
-use X86.Std.BitVec
+use X86.Proofs.Bytes.{
+  Contents-holds_place, Loc-oldBytes_change, Policy-admits_pick, drained_canLoad, drained_canUpdate,
+  drained_fenced, empty_drained,
+}
+use X86.Proofs.Schedule.{Reach, exists_run}
+use X86.State.Interrupt.{Exception}
+use X86.State.Mode.{Regs-inUserMode}
+use X86.State.Regs.{HiddenRegs-initial, Regs, UserRegs}
+use X86.State.Translation.{AccessKind}
+use X86.Std.Fin
 use X86.Std.List
-use X86.Std.Nat
 use X86.Std.Option
-use native.Nat.{
-  add-suc, add-zero, div-div-eq-div-mul, div-one, mod-add-div, mod-eq_of_lt, one-le-pow, pow-succ',
-  suc-add, suc-sub-suc, zero-add,
+use X86User.Exec.SystemRegs.{UserConfig-systemRegs}
+use X86User.Linux.Interface.{AllocVerdict, KernelChoice-allows}
+use X86User.Linux.Interface.KernelChoice.{
+  anyErrno, bits, bytes, chance, cpu, errno, faultCode, growth, index, retries, uid, upTo, verdict,
 }
+use X86User.Machine.AddressSpace.{Buffer, Buffer-loc}
+use X86User.Machine.Closed
+use X86User.Machine.Closed.{Closed}
+use X86User.Machine.Interface.{Event, Interface, SampleSource}
+use X86User.Machine.Kernel.{Kernel, KernelEntry}
+use X86User.Machine.KernelProg
+use X86User.Machine.KernelProg.{ForkChild-join, KernelExit, KernelProg, KernelReq-ranges}
+use X86User.Machine.KernelProg.KernelProg.{ask, exit, ret}
+use X86User.Machine.KernelProg.KernelReq.{
+  block, choose, drain, drainOther, exec, flushCode, fork, getModify, load, notify, peek, pin,
+  pinLoose, pinRead, receive, rmw, scanNonzero, send, spawn, store, unpin,
+}
+use X86User.Machine.Modelled.{Req-isEmulatedAccess, Thread-Modelled}
+use X86User.Machine.Pins.{UserMachine-accepts}
+use X86User.Machine.Properties.{Closed-blocked, Defined, Reachable, Run, Run-Fair}
+use X86User.Machine.Step.{KernelStep, SampleSource-req, UserAnswer, UserStep}
+use X86User.Machine.Step.Activity.{background, commit, progress, signal}
+use X86User.Machine.Step.KernelAnswer.{
+  choose, drain, drainOther, exec, flushCode, fork, forkOutside, getModify, load, noFork, noReply,
+  noSpawn, notify, peek, pin, pinLoose, pinRead, receive, rmw, scanNonzero, send, spawn, store,
+  unpin, wake,
+}
+use X86User.Machine.Step.KernelStep.{answer, copyOut, endAll, endThread, resume}
+use X86User.Machine.Step.Step.{act, kernel, memory, stutter, user}
+use X86User.Machine.Step.UserAnswer.{
+  any, changeTlb, choice, fence, fetch, persist, readMsr, store, translate,
+}
+use X86User.Machine.Step.UserStep.{answer, commit, delayedFault, fault, sample, signal, syscall}
+use X86User.Machine.UserConfig.{FixedBits, UserConfig, admitsMsr, xfdValue}
+use X86User.Machine.UserMachine
+use X86User.Machine.UserMachine.{
+  Pins, Pins-empty, Thread, Thread-isRunning, Threads-get, Threads-set, UserMachine,
+}
+use X86User.Machine.World
+use X86User.Machine.World.{World}
+use X86User.Proofs.Basics.{List-replicate, length_replicate}
+use X86User.Proofs.Interp.{UserConfig-threadMode}
+use X86User.Proofs.Lent.{
+  Buffer-size_loc, UserAnswer-exact, UserAnswer-update, UserMachine-next_of_accepts,
+}
+use X86User.Proofs.Threads.{Threads-get_nil, Threads-get_set_other, Threads-get_set_same}
+use X86User.Theorems
 use std.Bool.{false≢true}
-use std.List.{append_assoc}
 use std.Path.{ap, subst, sym, ◌∙◌}
 
-module _ {α : Type 0} where
-  pub get?_drop : (xs : List α) (n k : Nat) → List.get? (List.drop n xs) k ≡ List.get? xs (n + k)
-  get?_drop xs zero k = ap (List.get? xs) omega
-  get?_drop [] (suc n) k = refl
-  get?_drop (x ∷ xs) (suc n) k = let e : suc n + k ≡ suc (n + k) = omega in rw e (get?_drop xs n k)
-
-  pub get?_append_left :
-      (xs ys : List α) (k : Nat) {x : α} → List.get? xs k ≡ some x → List.get? (xs ++ ys) k ≡ some x
-  get?_append_left [] ys k h = absurd cc
-  get?_append_left (y ∷ xs) ys zero h = h
-  get?_append_left (y ∷ xs) ys (suc k) h = get?_append_left xs ys k h
-
-  pub lt_of_get? : (xs : List α) (k : Nat) {x : α} → List.get? xs k ≡ some x → k < List.length xs
-  lt_of_get? [] k h = absurd cc
-  lt_of_get? (y ∷ xs) zero h = omega
-  lt_of_get? (y ∷ xs) (suc k) h = omega (lt_of_get? xs k h)
-
-  pub get?_of_lt :
-      (xs : List α) (k : Nat) → k < List.length xs → (x : α) × (List.get? xs k ≡ some x)
-  get?_of_lt [] k h = absurd omega
-  get?_of_lt (y ∷ xs) zero h = (y, refl)
-  get?_of_lt (y ∷ xs) (suc k) h = get?_of_lt xs k omega
-
-  pub take_append_drop : (n : Nat) (xs : List α) → List.take n xs ++ List.drop n xs ≡ xs
-  take_append_drop zero xs = refl
-  take_append_drop (suc n) [] = refl
-  take_append_drop (suc n) (x ∷ xs) = ap (x ∷◌) (take_append_drop n xs)
-
-  pub length_take_of_le :
-      (n : Nat) (xs : List α) → n ≤ List.length xs → List.length (List.take n xs) ≡ n
-  length_take_of_le zero xs h = refl
-  length_take_of_le (suc n) [] h = absurd omega
-  length_take_of_le (suc n) (x ∷ xs) h = ap suc (length_take_of_le n xs omega)
-
-  pub take_of_length_le : (n : Nat) (xs : List α) → List.length xs ≤ n → List.take n xs ≡ xs
-  take_of_length_le zero [] h = refl
-  take_of_length_le zero (x ∷ xs) h = absurd omega
-  take_of_length_le (suc n) [] h = refl
-  take_of_length_le (suc n) (x ∷ xs) h = ap (x ∷◌) (take_of_length_le n xs omega)
-
-  pub mem_cons : {x y : α} {xs : List α} → x ∈ y ∷ xs → (x ≡ y) ⊎ (x ∈ xs)
-  mem_cons ◌∈◌.head = inl refl
-  mem_cons (◌∈◌.tail h) = inr h
-
-  pub mem_singleton : {x y : α} → x ∈ [ y ] → x ≡ y
-  mem_singleton ◌∈◌.head = refl
-  mem_singleton (◌∈◌.tail h) = elim h [ ]
-
-  pub mem_of_contains :
-      ⦃eq : DecidableEq α⦄ (xs : List α) (x : α) → List.contains xs x ≡ true → x ∈ xs
-  mem_of_contains [] x h = absurd cc
-  mem_of_contains (y ∷ xs) x h =
-      by_cases (x == y) (λ same. rw (← eq_of_beq x y same) ◌∈◌.head)
-        λ other. ◌∈◌.tail (mem_of_contains xs x (rw other at h))
-
-module _ {α β : Type 0} where
-  pub filterMap_map : (f : α → Option β) (xs : List α)
-      → List.filterMap (λ y. y) (List.map f xs) ≡ List.filterMap f xs
-  filterMap_map f [] = refl
-  filterMap_map f (x ∷ xs) = rw (filterMap_map f xs)
-
-  pub mem_filterMap : (f : α → Option β) (xs : List α) {y : β}
-      → y ∈ List.filterMap f xs
-      → (x : α) × (x ∈ xs) × (f x ≡ some y)
-  mem_filterMap f [] h = elim h [ ]
-  mem_filterMap f (x ∷ xs) {y} h =
-      let later : y ∈ List.filterMap f xs → (z : α) × (z ∈ x ∷ xs) × (f z ≡ some y) =
-        λ inside. let (z, member, e) = mem_filterMap f xs inside in (z, ◌∈◌.tail member, e) in
-      by_option (f x) (λ e. later (rw e at h))
-        λ b e. elim (mem_cons (rw e at h)) [
-          | inl same ↦ (x, ◌∈◌.head, cc)
-          | inr inside ↦ later inside
-        ]
-
-pub mem_range' : (start size : Nat) {x : Nat}
-    → x ∈ List.range' start size
-    → (k : Nat) × (k < size) × (x ≡ start + k)
-mem_range' start zero h = elim h [ ]
-mem_range' start (suc size) h = elim (mem_cons h) [
-  | inl same ↦ (0, omega, omega)
-  | inr inside ↦ let (k, within, e) = mem_range' (suc start) size inside in (suc k, omega, omega)
-]
-
-module _ {α : Type 0} where
-  pub mem_left : {x : α} {xs : List α} (ys : List α) → x ∈ xs → x ∈ xs ++ ys
-  mem_left ys ◌∈◌.head = ◌∈◌.head
-  mem_left ys (◌∈◌.tail m) = ◌∈◌.tail (mem_left ys m)
-
-  pub mem_right : {x : α} (xs : List α) {ys : List α} → x ∈ ys → x ∈ xs ++ ys
-  mem_right [] m = m
-  mem_right (_ ∷ xs) m = ◌∈◌.tail (mem_right xs m)
-
-  pub mem_map_of_mem : {β : Type 0} (f : α → β) {x : α} {xs : List α} → x ∈ xs → f x ∈ List.map f xs
-  mem_map_of_mem f ◌∈◌.head = ◌∈◌.head
-  mem_map_of_mem f (◌∈◌.tail m) = ◌∈◌.tail (mem_map_of_mem f m)
-
-  pub forall_mem_cons : {P : α → Type 0} {y : α} {xs : List α}
-      → P y
-      → ((x : α) → x ∈ xs → P x)
-      → (x : α) → x ∈ y ∷ xs
-      → P x
-  forall_mem_cons {P} here there x m = elim (mem_cons m) [
-    | inl e ↦ subst P (sym e) here
-    | inr k ↦ there x k
-  ]
-
-  pub forall_mem_append : {P : α → Type 0} (xs ys : List α)
-      → ((x : α) → x ∈ xs → P x)
-      → ((x : α) → x ∈ ys → P x)
-      → (x : α) → x ∈ xs ++ ys
-      → P x
-  forall_mem_append [] ys f g = g
-  forall_mem_append (y ∷ xs) ys f g =
-      forall_mem_cons (f y ◌∈◌.head) (forall_mem_append xs ys (λ x m. f x (◌∈◌.tail m)) g)
-
-  pub forall_mem_map : {β : Type 0} (P : α → Type 0) (f : β → α) (xs : List β)
-      → ((x : β) → x ∈ xs → P (f x))
-      → (y : α) → y ∈ List.map f xs
-      → P y
-  forall_mem_map P f [] h = λ y m. elim m [ ]
-  forall_mem_map P f (x ∷ xs) h =
-      forall_mem_cons (h x ◌∈◌.head) (forall_mem_map P f xs λ y m. h y (◌∈◌.tail m))
-
-  pub all_of_mem : {x : α} {xs : List α} (f : α → Bool) → x ∈ xs → List.all xs f ≡ true → f x ≡ true
-  all_of_mem f ◌∈◌.head h = and_left _ _ h
-  all_of_mem f (◌∈◌.tail m) h = all_of_mem f m (and_right _ _ h)
-
-  pub all_of_forall :
-      (f : α → Bool) (xs : List α) → ((x : α) → x ∈ xs → f x ≡ true) → List.all xs f ≡ true
-  all_of_forall f [] h = refl
-  all_of_forall f (x ∷ xs) h = rw (h x ◌∈◌.head) (all_of_forall f xs λ y m. h y (◌∈◌.tail m))
-
-  pub any_of_mem : {x : α} {xs : List α} (f : α → Bool) → x ∈ xs → f x ≡ true → List.any xs f ≡ true
-  any_of_mem f ◌∈◌.head h = rw h
-  any_of_mem f (◌∈◌.tail m) h = rw (any_of_mem f m h) (or_true _)
-
-  pub any_eq_false :
-      (f : α → Bool) (xs : List α) → ((x : α) → x ∈ xs → f x ≡ false) → List.any xs f ≡ false
-  any_eq_false f [] h = refl
-  any_eq_false f (x ∷ xs) h = rw (h x ◌∈◌.head) (any_eq_false f xs λ y m. h y (◌∈◌.tail m))
-
-  pub filter_none :
-      (f : α → Bool) (xs : List α) → ((x : α) → x ∈ xs → f x ≡ false) → List.filter f xs ≡ []
-  filter_none f [] h = refl
-  filter_none f (x ∷ xs) h = rw (h x ◌∈◌.head) (filter_none f xs λ y m. h y (◌∈◌.tail m))
-
-module _ {α : Type 0} ⦃eq : DecidableEq α⦄ where
-  pub contains_of_mem : {a : α} {xs : List α} → a ∈ xs → List.contains xs a ≡ true
-  contains_of_mem {a} m = any_of_mem (λ x. a == x) m (beq_self a)
-
-  pub not_contains : (xs : List α) (a : α) → ¬ (a ∈ xs) → List.contains xs a ≡ false
-  not_contains xs a h = false_of_not _ λ c. h (mem_of_contains xs a c)
-
-  pub by_mem : {A : Type 0} (a : α) (xs : List α) → (a ∈ xs → A) → (¬ (a ∈ xs) → A) → A
-  by_mem a xs f g =
-      by_cases (List.contains xs a) (λ c. f (mem_of_contains xs a c))
-        λ c. g λ m. false≢true (sym c ∙ contains_of_mem m)
-
-  pub by_eq : {A : Type 0} (a b : α) → (a ≡ b → A) → (a ≢ b → A) → A
-  by_eq a b f g = by_cases (a == b) (λ c. f (eq_of_beq a b c)) λ c. g (ne_of_beq_false a b c)
-
-module _ {α β : Type 0} (f : α → β) (test : β → Bool) where
-  pub any_map : (xs : List α) → List.any (List.map f xs) test ≡ List.any xs λ x. test (f x)
-  any_map [] = refl
-  any_map (x ∷ xs) = rw (any_map xs)
-
-  pub filter_map : (xs : List α)
-      → List.filter test (List.map f xs) ≡ List.map f (List.filter (λ x. test (f x)) xs)
-  filter_map [] = refl
-  filter_map (x ∷ xs) =
-      by_cases (test (f x)) (λ c. rw (c, filter_map xs)) λ c. rw (c, filter_map xs)
-
-pub filter_filter : {α : Type 0} (f g : α → Bool) (xs : List α)
-    → ((x : α) → f x ≡ true → g x ≡ true)
-    → List.filter f (List.filter g xs) ≡ List.filter f xs
-filter_filter f g [] le = refl
-filter_filter f g (x ∷ xs) le =
-    let rest = filter_filter f g xs le in
-    by_cases (g x) (λ c. rw (c, rest))
-      λ c. rw (c, false_of_not (f x) λ d. false≢true (sym c ∙ le x d)) rest
-
-pub all_append : {α : Type 0} (xs ys : List α) (f : α → Bool)
-    → List.all (xs ++ ys) f ≡ (List.all xs f && List.all ys f)
-all_append [] ys f = refl
-all_append (x ∷ xs) ys f = grind_qf (all_append xs ys f)
-
-pub any_append : {α : Type 0} (xs ys : List α) (f : α → Bool)
-    → List.any (xs ++ ys) f ≡ (List.any xs f || List.any ys f)
-any_append [] ys f = refl
-any_append (x ∷ xs) ys f = grind_qf (any_append xs ys f)
-
-pub flatMap_append : {α β : Type 0} (f : α → List β) (xs ys : List α)
-    → List.flatMap f (xs ++ ys) ≡ List.flatMap f xs ++ List.flatMap f ys
-flatMap_append f [] ys = refl
-flatMap_append f (x ∷ xs) ys = rw (flatMap_append f xs ys, append_assoc)
-
-pub ofNat_toNat : {w : Nat} (v : Bits w) → Bits.ofNat w (Bits.toNat v) ≡ v
-ofNat_toNat v = BitVec.ext _ _ (rw (BitVec.toNat_ofNat, mod-eq_of_lt (BitVec.toNat_lt v)))
-
-pub mem_filter :
-    {α : Type 0} (f : α → Bool) (xs : List α) {x : α} → x ∈ List.filter f xs → x ∈ xs × (f x ≡ true)
-mem_filter f [] h = elim h [ ]
-mem_filter f (y ∷ xs) {x} h =
-    let later : x ∈ List.filter f xs → x ∈ y ∷ xs × (f x ≡ true) =
-      λ m. let kept = mem_filter f xs m in (◌∈◌.tail kept.0, kept.1) in
-    by_cases (f y)
-      (λ c. elim (mem_cons (rw c at h)) [ inl e ↦ rw e (◌∈◌.head, c) | inr m ↦ later m ])
-      λ c. later (rw c at h)
-
-module _ {α : Type 0} where
-  pub length_map :
-      {β : Type 0} (f : α → β) (xs : List α) → List.length (List.map f xs) ≡ List.length xs
-  length_map f [] = refl
-  length_map f (_ ∷ xs) = ap suc (length_map f xs)
-
-  pub length_filterMap_of_all : (xs : List (Option α))
-      → List.all xs Option.isSome ≡ true
-      → List.length (List.filterMap (λ x. x) xs) ≡ List.length xs
-  length_filterMap_of_all [] h = refl
-  length_filterMap_of_all (none ∷ xs) h = absurd (false≢true h)
-  length_filterMap_of_all (some _ ∷ xs) h = ap suc (length_filterMap_of_all xs h)
-
-  pub of_mem_zip : {β : Type 0} (xs : List α) (ys : List β) {x : α × β}
-      → x ∈ List.zip xs ys
-      → (x.0 ∈ xs) × (x.1 ∈ ys)
-  of_mem_zip (a ∷ xs) (b ∷ ys) m = elim (mem_cons m) [
-    | inl e ↦ rw e (◌∈◌.head, ◌∈◌.head)
-    | inr k ↦ let (left, right) = of_mem_zip xs ys k in (◌∈◌.tail left, ◌∈◌.tail right)
-  ]
-  of_mem_zip _ _ m = elim m [ ]
-
-pub length_range' : (start size : Nat) → List.length (List.range' start size) ≡ size
-length_range' start zero = refl
-length_range' start (suc size) = ap suc (length_range' (suc start) size)
-
--- Lean's `List.replicate`.
-unfoldable pub List-replicate : {α : Type 0} → Nat → α → List α
-List-replicate zero x = []
-List-replicate (suc n) x = x ∷ List-replicate n x
-
-pub length_replicate : {α : Type 0} (n : Nat) (x : α) → List.length (List-replicate n x) ≡ n
-unfolding List-replicate
-length_replicate zero x = refl
-length_replicate (suc n) x = ap suc (length_replicate n x)
-
-pub get?_replicate : {α : Type 0} (n k : Nat) (x : α) {y : α}
-    → List.get? (List-replicate n x) k ≡ some y
-    → (k < n) × (x ≡ y)
-unfolding List-replicate
-get?_replicate zero k x h = absurd cc
-get?_replicate (suc n) zero x h = (omega, cc)
-get?_replicate (suc n) (suc k) x h = let (within, e) = get?_replicate n k x h in (omega within, e)
-
-pub get?_map_range' : {α : Type 0} (f : Nat → α) (start size k : Nat) {y : α}
-    → List.get? (List.map f (List.range' start size)) k ≡ some y
-    → (k < size) × (f (start + k) ≡ y)
-get?_map_range' f start zero k h = absurd cc
-get?_map_range' f start (suc size) zero h = (omega, grind_qf)
-get?_map_range' f start (suc size) (suc k) h =
-    let (within, e) = get?_map_range' f (suc start) size k h in (omega within, grind_qf e)
-
-pub mem_of_any : {α : Type 0} (f : α → Bool) (xs : List α)
-    → List.any xs f ≡ true
-    → (x : α) × (x ∈ xs) × (f x ≡ true)
-mem_of_any f [] h = absurd (false≢true h)
-mem_of_any f (x ∷ xs) h =
-    by_cases (f x) (λ c. (x, ◌∈◌.head, c))
-      λ c. let (y, m, found) = mem_of_any f xs (rw c at h) in (y, ◌∈◌.tail m, found)
-
-pub length_append :
-    {α : Type 0} (xs ys : List α) → List.length (xs ++ ys) ≡ List.length xs + List.length ys
-length_append [] ys = omega
-length_append (x ∷ xs) ys = omega (length_append xs ys)
-
-pub of_find? : {α : Type 0} (p : α → Bool) (xs : List α) {x : α}
-    → List.find? p xs ≡ some x
-    → (x ∈ xs) × (p x ≡ true)
-of_find? p [] h = absurd cc
-of_find? p (y ∷ xs) {x} h =
-    by_cases (p y) (λ c. let same : x ≡ y = grind_qf in rw same (◌∈◌.head, c))
-      λ c. let (member, holds) = of_find? p xs (rw c at h) in (◌∈◌.tail member, holds)
-
-pub not_any_eq_all_not :
-    {α : Type 0} (xs : List α) (p : α → Bool) → (! List.any xs p) ≡ List.all xs λ x. ! p x
-not_any_eq_all_not [] p = refl
-not_any_eq_all_not (x ∷ xs) p = grind_qf (not_any_eq_all_not xs p)
-
-pub between_iff : (low a high : Nat) → (low ≤ᵇ a && a <ᵇ high) ≡ true ↔ ((low ≤ a) × (a < high))
-between_iff low a high = grind_qf (leb_iff low a, ltb_iff a high)
-
-pub length_drop :
-    {α : Type 0} (n : Nat) (xs : List α) → List.length (List.drop n xs) ≡ List.length xs - n
-length_drop zero xs = omega
-length_drop (suc n) [] = omega
-length_drop (suc n) (_ ∷ xs) = omega (length_drop n xs)
-
-pub take_add : {α : Type 0} (n k : Nat) (xs : List α)
-    → List.take (n + k) xs ≡ List.take n xs ++ List.take k (List.drop n xs)
-take_add zero k xs = ap (λ j. List.take j xs) omega
-take_add (suc n) k [] = take_of_length_le (suc n + k) [] omega ∙ sym (take_of_length_le k [] omega)
-take_add (suc n) k (x ∷ xs) = let e : suc n + k ≡ suc (n + k) = omega in rw (e, take_add n k xs)
-
-pub ofNat_add : (a b : Nat) → Bits.ofNat 64 (a + b) ≡ Bits.ofNat 64 a + Bits.ofNat 64 b
-unfolding BitVec.add BitVec.ofNat BitVec.toNat
-ofNat_add a b = BitVec.ext _ _ omega
-
--- Binary digit `k`.
-abbrev pub digit : (k a : Nat) → Nat
-digit zero a = a % 2
-digit (suc k) a = digit k (a / 2)
-
-pub digit_zero : (k : Nat) → digit k 0 ≡ 0
-digit_zero zero = refl
-digit_zero (suc k) = digit_zero k
-
-digit_digits : (z : Nat → Nat) (f : Nat → Nat → Nat)
-    → ((k b : Nat) → digit k (z b) ≡ f 0 (digit k b))
-    → ((a b : Nat) → f (a % 2) (b % 2) < 2)
-    → (k n a b : Nat) → a ≤ n
-    → digit k (digits z f n a b) ≡ f (digit k a) (digit k b)
-digit_digits z f last small k zero zero b h = rw digit_zero (last k b)
-digit_digits z f last small k (suc n) zero b h = rw digit_zero (last k b)
-digit_digits z f last small k zero (suc a) b h = absurd omega
-digit_digits z f last small zero (suc n) (suc a) b h = omega (small (suc a) b)
-digit_digits z f last small (suc k) (suc n) (suc a) b h =
-    ap (digit k) (omega (small (suc a) b))
-    ∙ digit_digits z f last small k n (suc a / 2) (b / 2) omega
-
-pub digit_land : (k a b : Nat) → digit k (Nat.land a b) ≡ min (digit k a) (digit k b)
-digit_land k a b =
-    rw (bit_and-bitwise a b) (digit_digits _ min (λ j c. omega (digit_zero j)) omega k a a b omega)
-
-pub digit_lor : (k a b : Nat) → digit k (Nat.lor a b) ≡ max (digit k a) (digit k b)
-digit_lor k a b = rw (bit_or-bitwise a b) (digit_digits _ max omega omega k a a b omega)
-
-differ_lt : (x y : Nat) → x < 2 → y < 2 → differ x y < 2
-differ_lt zero zero _ _ = omega
-differ_lt zero (suc zero) _ _ = omega
-differ_lt (suc zero) zero _ _ = omega
-differ_lt (suc zero) (suc zero) _ _ = omega
-differ_lt _ _ hx hy = absurd omega
-
-pub digit_xor : (k a b : Nat) → digit k (Nat.xor a b) ≡ differ (digit k a) (digit k b)
-digit_xor k a b = rw (bit_xor-bitwise a b) (
-    digit_digits _ differ (λ j c. refl) (λ x y. differ_lt (x % 2) (y % 2) omega omega) k a a b
-      omega)
-
-pub eq_singleton :
-    {α : Type 0} (xs : List α) (d : α) → List.length xs ≡ 1 → xs ≡ [ List.headD xs d ]
-eq_singleton [ x ] d h = refl
-eq_singleton _ d h = absurd omega
-
-pub isPrefixOf_append :
-    {α : Type 0} ⦃eq : DecidableEq α⦄ (xs ys : List α) → List.isPrefixOf xs (xs ++ ys) ≡ true
-isPrefixOf_append [] ys = refl
-isPrefixOf_append (x ∷ xs) ys = rw (beq_self x) (isPrefixOf_append xs ys)
-
-pub range'_add : (start first later : Nat)
-    → List.range' start (first + later)
-      ≡ List.range' start first ++ List.range' (start + first) later
-range'_add start zero later = grind_qf
-range'_add start (suc first) later =
-    let size : suc first + later ≡ suc (first + later) = omega in
-    let next : start + suc first ≡ suc start + first = omega in
-    rw (size, next, range'_add (suc start) first later)
-
-module _ {α β : Type 0} where
-  pub filterMap_append : (f : α → Option β) (xs ys : List α)
-      → List.filterMap f (xs ++ ys) ≡ List.filterMap f xs ++ List.filterMap f ys
-  filterMap_append f [] ys = refl
-  filterMap_append f (x ∷ xs) ys = grind_qf (filterMap_append f xs ys)
-
-  pub get?_map : (f : α → β) (xs : List α) (k : Nat)
-      → List.get? (List.map f xs) k ≡ Option.map f (List.get? xs k)
-  get?_map f (x ∷ xs) (suc k) = get?_map f xs k
-  get?_map f _ _ = refl
-
-pub zipIdx_map_snd : {α : Type 0} (xs : List α) (k : Nat)
-    → List.map (λ x. x.1) (List.zipIdxFrom xs k) ≡ List.range' k (List.length xs)
-zipIdx_map_snd [] k = refl
-zipIdx_map_snd (_ ∷ xs) k = ap (k ∷◌) (zipIdx_map_snd xs (suc k))
-
-pub or_false : (a : Bool) → (a || false) ≡ a
-or_false true = refl
-or_false false = refl
-
-pub and_false : (a : Bool) → (a && false) ≡ false
-and_false true = refl
-and_false false = refl
-
-module _ {α : Type 0} where
-  pub mem_cons_mono : {x y : α} {xs ys : List α} → (x ∈ xs → x ∈ ys) → x ∈ y ∷ xs → x ∈ y ∷ ys
-  mem_cons_mono f ◌∈◌.head = ◌∈◌.head
-  mem_cons_mono f (◌∈◌.tail m) = ◌∈◌.tail (f m)
-
-  mem_swap : {x y z : α} {xs : List α} → x ∈ y ∷ z ∷ xs → x ∈ z ∷ y ∷ xs
-  mem_swap ◌∈◌.head = ◌∈◌.tail ◌∈◌.head
-  mem_swap (◌∈◌.tail m) = mem_cons_mono ◌∈◌.tail m
-
-  pub mem_middle : (xs : List α) (y : α) (ys : List α) (x : α) → x ∈ xs ++ y ∷ ys ↔ x ∈ y ∷ xs ++ ys
-  mem_middle [] y ys x = (λ m. m, λ m. m)
-  mem_middle (_ ∷ xs) y ys x =
-      let rest = mem_middle xs y ys x in
-      (λ m. mem_swap (mem_cons_mono rest.0 m), λ m. mem_cons_mono rest.1 (mem_swap m))
-
-module _ {α β : Type 0} (f : α → β) where
-  pub map_take : (n : Nat) (xs : List α) → List.map f (List.take n xs) ≡ List.take n (List.map f xs)
-  map_take (suc n) (x ∷ xs) = ap (f x ∷◌) (map_take n xs)
-  map_take _ _ = refl
-
-  pub map_drop : (n : Nat) (xs : List α) → List.map f (List.drop n xs) ≡ List.drop n (List.map f xs)
-  map_drop (suc n) (x ∷ xs) = map_drop n xs
-  map_drop _ _ = refl
-
-pub digit_lt : (k a : Nat) → digit k a < 2
-digit_lt zero a = omega
-digit_lt (suc k) a = digit_lt k (a / 2)
-
-pub digit_div : (s k a : Nat) → digit k (a / 2 ^ s) ≡ digit (s + k) a
-digit_div zero k a = rw (zero-add, div-one)
-digit_div (suc s) k a = rw (suc-add, pow-succ', ← div-div-eq-div-mul) (digit_div s k (a / 2))
-
-pub digit_low : (s k b v : Nat) → k < s → digit k (b + 2 ^ s * v) ≡ digit k b
-digit_low zero k b v h = absurd omega
-digit_low (suc s) zero b v h = omega
-digit_low (suc s) (suc k) b v h = ap (digit k) omega ∙ digit_low s k (b / 2) v omega
-
-pub digit_high : (s k b v : Nat) → b < 2 ^ s → s ≤ k → digit k (b + 2 ^ s * v) ≡ digit (k - s) v
-digit_high zero k b v small h = grind_qf
-digit_high (suc s) zero b v small h = absurd omega
-digit_high (suc s) (suc k) b v small h =
-    rw suc-sub-suc (ap (digit k) omega ∙ digit_high s k (b / 2) v omega omega)
-
-pub digit_of_lt : (n k a : Nat) → a < 2 ^ n → n ≤ k → digit k a ≡ 0
-digit_of_lt n k a small h = ap (digit k) omega ∙ digit_high n k a 0 small h ∙ digit_zero (k - n)
-
-pub digit_mod : (n k a : Nat) → k < n → digit k (a % 2 ^ n) ≡ digit k a
-digit_mod n k a h = sym (digit_low n k _ (a / 2 ^ n) h) ∙ ap (digit k) (mod-add-div a (2 ^ n))
-
-pub eq_of_digits :
-    (n a b : Nat) → a < 2 ^ n → b < 2 ^ n → ((k : Nat) → k < n → digit k a ≡ digit k b) → a ≡ b
-eq_of_digits zero a b ha hb h = omega
-eq_of_digits (suc n) a b ha hb h =
-    omega (h 0 omega, eq_of_digits n (a / 2) (b / 2) omega omega λ k low. h (suc k) omega)
-
-digit_compl : (n k a : Nat) → a < 2 ^ n → k < n → digit k (2 ^ n - 1 - a) ≡ 1 - digit k a
-digit_compl zero k a small low = absurd omega
-digit_compl (suc m) zero a small low = omega (pow-succ' 2 m)
-digit_compl (suc m) (suc k) a small low =
-    let half : (2 ^ suc m - 1 - a) / 2 ≡ 2 ^ m - 1 - a / 2 = omega (pow-succ' 2 m) in
-    ap (digit k) half ∙ digit_compl m k (a / 2) (omega (pow-succ' 2 m)) omega
-
--- Lean's `Nat.testBit`.
-abbrev pub Nat-testBit : (a k : Nat) → Bool
-Nat-testBit a k = digit k a == 1
-
-pub zero_testBit : (k : Nat) → Nat-testBit 0 k ≡ false
-zero_testBit k = rw digit_zero
-
-testBit_or : (a b k : Nat) → Nat-testBit (Nat.lor a b) k ≡ (Nat-testBit a k || Nat-testBit b k)
-testBit_or a b k = rw digit_lor (grind_qf (digit_lt k a, digit_lt k b))
-
-differ_digits : (a b : Nat) → a < 2 → b < 2 → (differ a b == 1) ≡ ((a == 1) != (b == 1))
-differ_digits zero zero _ _ = refl
-differ_digits zero (suc zero) _ _ = refl
-differ_digits (suc zero) zero _ _ = refl
-differ_digits (suc zero) (suc zero) _ _ = refl
-differ_digits _ _ ha hb = absurd omega
-
-testBit_xor : (a b k : Nat) → Nat-testBit (Nat.xor a b) k ≡ (Nat-testBit a k != Nat-testBit b k)
-testBit_xor a b k = rw digit_xor (differ_digits _ _ (digit_lt k a) (digit_lt k b))
-
-module _ {n : Nat} where
-  digit_shiftRight :
-      (x : Bits n) (s k : Nat) → digit k (Bits.toNat (x >>> s)) ≡ digit (s + k) (Bits.toNat x)
-  unfolding BitVec.◌>>>◌
-  digit_shiftRight x s k =
-      let small = BitVec.toNat_lt x in
-      let fits : Bits.toNat x / 2 ^ min s n < 2 ^ n = omega small in
-      rw (BitVec.toNat_ofNat, mod-eq_of_lt fits, digit_div)
-        (grind_qf (digit_of_lt n (s + k) _ small, digit_of_lt n (min s n + k) _ small))
-
-  pub getLsbD_eq : (x : Bits n) (k : Nat) → BitVec.getLsbD x k ≡ Nat-testBit (Bits.toNat x) k
-  unfolding BitVec.getLsbD
-  getLsbD_eq x k = rw (digit_shiftRight x k 0, add-zero)
-
-  pub getLsbD_ushiftRight :
-      (x : Bits n) (s k : Nat) → BitVec.getLsbD (x >>> s) k ≡ BitVec.getLsbD x (s + k)
-  getLsbD_ushiftRight x s k = simp (getLsbD_eq, digit_shiftRight)
-
-  pub eq_of_getLsbD_iff : (x y : Bits n)
-      → ((k : Nat) → k < n → BitVec.getLsbD x k ≡ true ↔ BitVec.getLsbD y k ≡ true)
-      → x ≡ y
-  eq_of_getLsbD_iff x y h = BitVec.ext x y (
-      eq_of_digits n _ _ (BitVec.toNat_lt x) (BitVec.toNat_lt y) λ k low.
-        grind_qf
-          (simp getLsbD_eq at (h k low), digit_lt k (Bits.toNat x), digit_lt k (Bits.toNat y)))
-
-pub getLsbD_ofNat :
-    (n a k : Nat) → BitVec.getLsbD (Bits.ofNat n a) k ≡ true ↔ ((k < n) × (Nat-testBit a k ≡ true))
-getLsbD_ofNat n a k = rw getLsbD_eq (
-    grind_qf (BitVec.toNat_ofNat n a, digit_mod n k a,
-      digit_of_lt n k _ (BitVec.toNat_lt (Bits.ofNat n a))))
-
-module _ {n : Nat} (x : Bits n) where
-  pub getLsbD_setWidth : (m k : Nat)
-      → BitVec.getLsbD (BitVec.setWidth m x) k ≡ true ↔ ((k < m) × (BitVec.getLsbD x k ≡ true))
-  unfolding BitVec.setWidth
-  getLsbD_setWidth m k = rw (getLsbD_eq x) (getLsbD_ofNat m _ k)
-
-  pub getLsbD_shiftLeft : (s k : Nat)
-      → BitVec.getLsbD (x <<< s) k ≡ true ↔ ((k < n) × (s ≤ k) × (BitVec.getLsbD x (k - s) ≡ true))
-  unfolding BitVec.◌<<<◌
-  getLsbD_shiftLeft s k =
-      let v = Bits.toNat x in
-      let e : v * 2 ^ min s n ≡ 0 + 2 ^ min s n * v = omega in
-      rw (getLsbD_eq x, e)
-        (grind_qf (getLsbD_ofNat n (0 + 2 ^ min s n * v) k, digit_zero k, digit_low (min s n) k 0 v,
-          digit_high (min s n) k 0 v (one-le-pow _ 2 omega)))
-
-  pub getLsbD_not : (k : Nat) → BitVec.getLsbD (~~~ x) k ≡ (k <ᵇ n && ! BitVec.getLsbD x k)
-  unfolding BitVec.~~~◌
-  getLsbD_not k =
-      let a = Bits.toNat x in
-      let small : 2 ^ n - 1 - a < 2 ^ n = omega (one-le-pow n 2 omega) in
-      rw (getLsbD_eq (~~~ x) k, getLsbD_eq x k, BitVec.toNat_ofNat n, mod-eq_of_lt small)
-        (by_cases (k <ᵇ n)
-          (λ low. grind_qf (ltb_iff k n, low,
-            digit_compl n k a (BitVec.toNat_lt x) ((ltb_iff k n).0 low), digit_lt k a))
-          λ high. grind_qf (ltb_iff k n, high,
-            digit_of_lt n k (2 ^ n - 1 - a) small (grind_qf (ltb_iff k n, high))))
-
-  pub getLsbD_xor : (y : Bits n) (k : Nat)
-      → BitVec.getLsbD (x ^^^ y) k ≡ (BitVec.getLsbD x k != BitVec.getLsbD y k)
-  unfolding BitVec.◌^^^◌
-  getLsbD_xor y k =
-      rw (getLsbD_eq x, getLsbD_eq y)
-        (grind_qf (getLsbD_ofNat n (Nat.xor (Bits.toNat x) (Bits.toNat y)) k,
-          testBit_xor (Bits.toNat x) (Bits.toNat y) k, digit_of_lt n k _ (BitVec.toNat_lt x),
-          digit_of_lt n k _ (BitVec.toNat_lt y)))
-
-  pub getLsbD_or : (y : Bits n) (k : Nat)
-      → BitVec.getLsbD (x ||| y) k ≡ (BitVec.getLsbD x k || BitVec.getLsbD y k)
-  unfolding BitVec.◌|||◌
-  getLsbD_or y k =
-      rw (getLsbD_eq x, getLsbD_eq y)
-        (grind_qf (getLsbD_ofNat n (Nat.lor (Bits.toNat x) (Bits.toNat y)) k,
-          testBit_or (Bits.toNat x) (Bits.toNat y) k, digit_of_lt n k _ (BitVec.toNat_lt x),
-          digit_of_lt n k _ (BitVec.toNat_lt y)))
-
-pub mem_append : {α : Type 0} {x : α} (xs ys : List α) → x ∈ xs ++ ys → (x ∈ xs) ⊎ (x ∈ ys)
-mem_append xs ys = forall_mem_append xs ys (λ _. inl) (λ _. inr) _
-
-module _ {α β : Type 0} where
-  pub mem_map :
-      (f : α → β) (xs : List α) {y : β} → y ∈ List.map f xs → (x : α) × (x ∈ xs) × (f x ≡ y)
-  mem_map f xs = forall_mem_map (λ y. (x : α) × (x ∈ xs) × (f x ≡ y)) f xs (λ x m. (x, m, refl)) _
-
-  pub mem_flatMap : (f : α → List β) (xs : List α) {y : β}
-      → y ∈ List.flatMap f xs
-      → (x : α) × (x ∈ xs) × (y ∈ f x)
-  mem_flatMap f [] m = elim m [ ]
-  mem_flatMap f (x ∷ xs) m = elim (mem_append (f x) _ m) [
-    | inl here ↦ (x, ◌∈◌.head, here)
-    | inr later ↦ let (z, member, there) = mem_flatMap f xs later in (z, ◌∈◌.tail member, there)
-  ]
-
-  pub mem_flatMap_of_mem :
-      (f : α → List β) {x : α} {xs : List α} {y : β} → x ∈ xs → y ∈ f x → y ∈ List.flatMap f xs
-  mem_flatMap_of_mem f ◌∈◌.head here = mem_left _ here
-  mem_flatMap_of_mem f (◌∈◌.tail m) here = mem_right _ (mem_flatMap_of_mem f m here)
-
-module _ {α : Type 0} where
-  of_mem_zipIdxFrom : (xs : List α) (start : Nat) {y : α × Nat}
-      → y ∈ List.zipIdxFrom xs start
-      → (k : Nat) × (y.1 ≡ start + k) × (List.get? xs k ≡ some y.0)
-  of_mem_zipIdxFrom [] start m = elim m [ ]
-  of_mem_zipIdxFrom (x ∷ xs) start m = elim (mem_cons m) [
-    | inl e ↦ rw e (0, omega, refl)
-    | inr later ↦
-        let (k, e, found) = of_mem_zipIdxFrom xs (suc start) later in (suc k, omega, found)
-  ]
-
-  mem_zipIdxFrom : (xs : List α) (start k : Nat) {x : α}
-      → List.get? xs k ≡ some x
-      → (x, start + k) ∈ List.zipIdxFrom xs start
-  mem_zipIdxFrom [] start k found = absurd cc
-  mem_zipIdxFrom (y ∷ xs) start zero {x} found = let e : x ≡ y = cc in rw (e, add-zero) ◌∈◌.head
-  mem_zipIdxFrom (y ∷ xs) start (suc k) found =
-      rw (add-suc, ← suc-add) (◌∈◌.tail (mem_zipIdxFrom xs (suc start) k found))
-
-  pub mem_zipIdx_iff_get? :
-      (xs : List α) (y : α × Nat) → y ∈ List.zipIdx xs ↔ List.get? xs y.1 ≡ some y.0
-  mem_zipIdx_iff_get? xs y =
-      (λ m. let (k, e, found) = of_mem_zipIdxFrom xs 0 m in rw (e, zero-add) found,
-        λ found. rw zero-add at (mem_zipIdxFrom xs 0 y.1 found))
-
-differ_eq : (a b : Nat) → differ a b ≡ (a - b) + (b - a)
-differ_eq (suc a) (suc b) = omega (differ_eq a b)
-differ_eq _ _ = omega
-
-abbrev xorDigits : (fuel a b : Nat) → Nat
-xorDigits = digits (λ b. b) differ
-
-xorDigits_zero : (n a : Nat) → a ≤ n → xorDigits n a 0 ≡ a
-xorDigits_zero (suc n) (suc a) h =
-    omega (xorDigits_zero n (suc a / 2) omega, differ_eq (suc a % 2) 0)
-xorDigits_zero _ _ h = omega
-
-xorDigits_lt : (n k a b : Nat) → a < 2 ^ k → b < 2 ^ k → xorDigits n a b < 2 ^ k
-xorDigits_lt (suc n) (suc k) (suc a) b p q =
-    omega (differ_eq (suc a % 2) (b % 2), xorDigits_lt n k (suc a / 2) (b / 2) omega omega)
-xorDigits_lt (suc n) zero (suc a) b p q = absurd omega
-xorDigits_lt _ _ _ b p q = q
-
-xorDigits_cancel : (n a b : Nat) → xorDigits n a (xorDigits n a b) ≡ b
-xorDigits_cancel (suc n) (suc a) b =
-    let c = xorDigits (suc n) (suc a) b in
-    let last = differ_eq (suc a % 2) (b % 2) in
-    let rest : c / 2 ≡ xorDigits n (suc a / 2) (b / 2) = omega last in
-    rw (rest, xorDigits_cancel n (suc a / 2) (b / 2)) (omega (last, differ_eq (suc a % 2) (c % 2)))
-xorDigits_cancel _ _ b = refl
-
-pub xor_zero : {n : Nat} (x y : Bits n) → Bits.toNat y ≡ 0 → x ^^^ y ≡ x
-unfolding BitVec.◌^^^◌
-xor_zero x y h = rw (h, bit_xor-bitwise, xorDigits_zero _ _ omega) (ofNat_toNat x)
-
-pub xor_cancel : {n : Nat} (x y : Bits n) → x ^^^ (x ^^^ y) ≡ y
-unfolding BitVec.◌^^^◌
-xor_cancel {n} x y =
-    let small = xorDigits_lt (Bits.toNat x) n _ _ (BitVec.toNat_lt x) (BitVec.toNat_lt y) in
-    simp (BitVec.toNat_ofNat, bit_xor-bitwise, mod-eq_of_lt small, xorDigits_cancel) (ofNat_toNat y)
-
-pub mem_filter_of_mem :
-    {α : Type 0} {x : α} {xs : List α} (f : α → Bool) → x ∈ xs → f x ≡ true → x ∈ List.filter f xs
-mem_filter_of_mem f ◌∈◌.head h = rw h ◌∈◌.head
-mem_filter_of_mem f (◌∈◌.tail {x = y} m) h =
-    let later = mem_filter_of_mem f m h in
-    by_cases (f y) (λ c. rw c (◌∈◌.tail later)) λ c. rw c later
-
-pub drop_of_length_le :
-    {α : Type 0} (n : Nat) (xs : List α) → List.length xs ≤ n → List.drop n xs ≡ []
-drop_of_length_le (suc n) (x ∷ xs) h = drop_of_length_le n xs omega
-drop_of_length_le zero (x ∷ xs) h = absurd omega
-drop_of_length_le zero [] h = refl
-drop_of_length_le (suc n) [] h = refl
+pub admits_value : (h : UserConfig) (reg : Bits 32)
+    → admitsMsr h reg (Option.map (λ (y : FixedBits). y.value) (h.fixedMsr reg)) ≡ true
+unfolding admitsMsr
+admits_value h reg = cases (h.fixedMsr reg)
+  where
+    cases : (set : Option FixedBits)
+        → Option.all
+            (λ (x : FixedBits).
+              Option.any
+                (λ w. w &&& x.mask == x.value &&& x.mask)
+                (Option.map (λ (y : FixedBits). y.value) set))
+            set
+          ≡ true
+    cases none = refl
+    cases (some x) = beq_self (x.value &&& x.mask)
+
+pub answerExists : Theorems.AnswerExists
+unfolding KernelChoice-allows
+answerExists (chance _) = (false, refl)
+answerExists (errno usual _) = (usual, grind_qf)
+answerExists anyErrno = (1, refl)
+answerExists (verdict _ _ _) = (AllocVerdict.allow 0, refl)
+answerExists (upTo _) = (0, grind_qf)
+answerExists (cpu _) = (0, grind_qf)
+answerExists (index _) = (0, grind_qf)
+answerExists uid = (0 # 32, refl)
+answerExists retries = (0, refl)
+answerExists (growth _) = ([], refl)
+answerExists (faultCode _) = (0 # 64, refl)
+answerExists (bits w) = (0 # w, refl)
+answerExists (bytes size) = (List-replicate size (0 # 8), rw length_replicate (beq_self size))
+
+pub suc_add_one : (u : Nat) → suc u + 1 ≡ suc (u + 1)
+suc_add_one u = omega
+
+abbrev pub cons : {A : Type 0} → A → (Nat → A) → Nat → A
+cons x _ zero = x
+cons _ rest (suc u) = rest u
+
+map_cons : {A : Type 0} (x : A) (rest : Nat → A) (k from : Nat)
+    → List.map (cons x rest) (List.range' (suc from) k) ≡ List.map rest (List.range' from k)
+map_cons x rest zero from = refl
+map_cons x rest (suc k) from = ap (rest from ∷◌) (map_cons x rest k (suc from))
+
+abbrev Visits :
+    {I : Interface} {κ ω : Type 0} (isa : Isa) (h : UserConfig) (K : Kernel I κ) (W : World I ω)
+    (goal s : Closed I κ ω)
+    → Type 0
+Visits isa h K W goal s = (r : Run isa h K W s) × Run-Fair r × ((k : Nat) × (r.state k ≡ goal))
+
+abbrev holding : {I : Interface} {κ ω : Type 0} (s : Closed I κ ω) (m : Memory Nat) → Closed I κ ω
+holding s m = record s { mem = m }
+
+abbrev Duty : (I : Interface) (κ ω : Type 0) → Type 1
+Duty I κ ω = Closed I κ ω → Closed.Label → Closed I κ ω → Type 0
+
+module _ {I : Interface} {κ ω : Type 0} (W : World I ω) where
+  abbrev Runs : (K : Kernel I κ) (i : Nat) → Duty I κ ω
+  Runs K i s l _ = (l.activity ≡ commit i) ⊎ (Closed-blocked K W s i ≡ true)
+
+  abbrev Drains : (a : Agent Nat) → Duty I κ ω
+  Drains a s _ t = Memory-ordered t.mem a ≡ List.drop 1 (Memory-ordered s.mem a)
+
+module _ {I : Interface} {κ ω : Type 0} (K : Kernel I κ) (W : World I ω) where
+  abbrev Alerts : (i : Nat) → Duty I κ ω
+  Alerts i s l _ =
+      (l.activity ≡ signal i)
+      ⊎ (K.signalPending (UserMachine.seenBy K s.machine i).kernel i ≡ false)
+      ⊎ (Closed-blocked K W s i ≡ true)
+
+  abbrev Pays : (task : Nat) → Duty I κ ω
+  Pays task s l _ =
+      (l.task ≡ some task) ⊎ (W.willMove s.world task ≡ false) ⊎ (Option.isSome s.status ≡ true)
+
+  abbrev Obligation : (j d : Nat) → Duty I κ ω
+  Obligation j zero s l t = Runs W K j s l t
+  Obligation j (suc zero) s l t = Drains W (processor j) s l t
+  Obligation j (suc (suc zero)) s l t = Alerts j s l t
+  Obligation j (suc (suc (suc _))) s l t = Pays j s l t
+
+module _ {I : Interface} {κ ω : Type 0} (isa : Isa) (h : UserConfig) (K : Kernel I κ)
+    (W : World I ω) (start : Closed I κ ω) where
+  abbrev Reached : Type 0
+  Reached = (s : Closed I κ ω) × Reachable isa h K W start s
+
+  abbrev Next : Reached → Closed.Label → Reached → Type 0
+  Next s l t = Closed.Step isa h K W s.0 l t.0
+
+  -- If `s` is reached, steps lead from it to a step that meets `O`.
+  record Leads (O : Duty I κ ω) (s : Closed I κ ω) : Type 0 where
+    from : (reached : Reachable isa h K W start s) → Reach Next (λ a l b. O a.0 l b.0) (s, reached)
+
+  abbrev Stays : (O : Duty I κ ω) (i : Nat) (pins : Pins) (rest : KernelProg I κ UserRegs) → Type 0
+  Stays O i pins rest =
+      (s t : Closed I κ ω) (y : Option (Event I))
+      → KernelStep h K (UserMachine.seenBy K s.machine i) i pins rest y t.machine
+      → Closed.Step isa h K W s (record { activity = progress i; task = none }) t
+      → Leads O s
+
+module _ {I : Interface} {κ ω : Type 0} {isa : Isa} {h : UserConfig} {K : Kernel I κ}
+    {W : World I ω} {start : Closed I κ ω} where
+  now : {O : Duty I κ ω} {s t : Closed I κ ω} {l : Closed.Label}
+      → Closed.Step isa h K W s l t
+      → O s l t
+      → Leads isa h K W start O s
+  now step o = record { from = λ reached. Reach.now _ (_, Lts.Reachable.step reached step) step o }
+
+  pause : {O : Duty I κ ω} {s : Closed I κ ω}
+      → O s (record { activity = background; task = none }) s
+      → Leads isa h K W start O s
+  pause o = now (Closed.Step.ofMachine stutter) o
+
+  later : {O : Duty I κ ω} {s t : Closed I κ ω} {l : Closed.Label}
+      → Closed.Step isa h K W s l t
+      → Leads isa h K W start O t
+      → Leads isa h K W start O s
+  later step go = record {
+    from = λ reached. Reach.later _ _ step (go.from (Lts.Reachable.step reached step));
+  }
+
+  covered : {O : Duty I κ ω} {s : Closed I κ ω} {x : Thread I κ}
+      → Defined isa h K W start
+      → (i : Nat) → Threads-get s.threads i ≡ x
+      → (Thread-Modelled K (UserMachine.seenBy K s.machine i).kernel i x
+          → Leads isa h K W start O s)
+      → Leads isa h K W start O s
+  covered safe i e go = record {
+    from = λ reached.
+        (go (subst (Thread-Modelled K _ _) e ((safe _ reached).machine.threads i))).from reached;
+  }
+
+  drained : {O : Duty I κ ω} (a : Nat) (q : List BufferEntry) (s : Closed I κ ω)
+      → Table.get s.mem.buffer (processor a) ≡ q
+      → ((m : Memory Nat)
+          → Table.get m.buffer (processor a) ≡ []
+          → Leads isa h K W start O (holding s m))
+      → Leads isa h K W start O s
+  unfolding Memory.setBuffer
+  drained a [] s e go = go s.mem e
+  drained a (x ∷ q) s e go =
+      later (Closed.Step.ofMachine (memory (Memory.Internal.propagate [] x q e refl)))
+        (drained a q _ (get_set_same _ (processor a) q) go)
+
+  drains : {s : Closed I κ ω} (a : Nat) → Leads isa h K W start (Drains W (processor a)) s
+  unfolding Memory-ordered
+  drains a = drained a _ _ refl λ m empty. pause (rw empty)
+
+  faults : {O : Duty I κ ω} {s : Closed I κ ω} (i : Nat) {r : Regs} (d : Bool) {x : Exception}
+      → Threads-get s.threads i ≡ Thread.running r d (exit (raise x))
+      → Leads isa h K W start O (record s {
+        machine =
+            UserMachine.setThread s.machine i
+              (Thread.inKernel Pins-empty (K.enter i r.user (KernelEntry.fault x)));
+      })
+      → Leads isa h K W start O s
+  unfolding UserMachine.setThread UserMachine.seenBy
+  faults i false e = later (Closed.Step.ofMachine (user e fault))
+  faults i true e = later (Closed.Step.ofMachine (user e delayedFault))
+
+  alerts_ready : (i : Nat) (s : Closed I κ ω) (u : UserRegs)
+      → Threads-get s.threads i ≡ Thread.ready u
+      → Leads isa h K W start (Alerts K W i) s
+  alerts_ready i s _ e =
+      by_cases (K.signalPending (UserMachine.seenBy K s.machine i).kernel i)
+        (λ due. now (Closed.Step.ofMachine (user e (signal due))) (inl refl))
+        λ calm. pause (inr (inl calm))
+
+  module _ {O : Duty I κ ω} {i : Nat} {pins : Pins} {rest : KernelProg I κ UserRegs}
+      {s : Closed I κ ω} (go : Stays isa h K W start O i pins rest)
+      (e : Threads-get s.threads i ≡ Thread.inKernel pins rest)
+      (fenced : Memory.fenced s.mem (processor i) ≡ false) {p : UserMachine I κ} where
+    silent :
+        KernelStep h K (UserMachine.seenBy K s.machine i) i pins rest none p
+        → Leads isa h K W start O s
+    silent x = go s (record s { machine = p }) _ x (Closed.Step.ofMachine (kernel e x fenced))
+
+    meet : {y : Event I} {w : ω}
+        → KernelStep h K (UserMachine.seenBy K s.machine i) i pins rest (some y) p
+        → World.Step W s.world (none, some y) w
+        → Leads isa h K W start O s
+    meet {y} {w} x heard =
+        go s (record { machine = p; world = w; trace = s.trace ++ [ y ] }) _ x
+          (Closed.Step.sync (kernel e x fenced) heard)
+
+    tells : (y : Option I.Notice)
+        → KernelStep h K
+            (UserMachine.seenBy K s.machine i)
+            i pins rest
+            (Option.map (Event.notice i) y)
+            p
+        → Leads isa h K W start O s
+    tells none x = silent x
+    tells (some _) x = meet x World.Step.notice
+
+  -- Stores queued by thread `j` reach memory, so a thread that waits for them can go on.
+  awaits :
+      {O : Duty I κ ω} {i : Nat} {pins : Pins} {k : Unit → KernelProg I κ UserRegs} (j : Nat)
+      (q : List BufferEntry) (s : Closed I κ ω)
+      → Table.get s.mem.buffer (processor j) ≡ q
+      → Table.get s.mem.buffer (processor i) ≡ []
+      → Threads-get s.threads i ≡ Thread.inKernel pins (ask (drainOther j) k)
+      → Thread-isRunning (Threads-get s.threads j) ≡ false
+      → Stays isa h K W start O i pins (ask (drainOther j) k)
+      → Leads isa h K W start O s
+  unfolding Memory.setBuffer Memory.land Memory.overwrite UserMachine.seenBy UserMachine.drained
+  awaits j [] s held empty e still go =
+      let done : UserMachine.drained s.machine j ≡ true = rw (empty_drained s.mem _ held, still) in
+      silent go e (drained_fenced _ _ (empty_drained s.mem _ empty)) (answer (drainOther done))
+  awaits {i = i} j (x ∷ q) s held empty e still go =
+      let other = beq_false_of_ne {α = Agent Nat} (processor i) (processor j) λ same. cc in
+      later (Closed.Step.ofMachine (memory (Memory.Internal.propagate [] x q held refl)))
+        (awaits j q _ (get_set_same _ _ q) (get_set_other _ _ _ q other ∙ empty) e still go)
+
+  module _ (safe : Defined isa h K W start) (s : Closed I κ ω) (i : Nat)
+      (empty : Memory.drained s.mem (processor i) ≡ true) where
+    serves_load : (loc : Loc) {w : Nat}
+        → w ≡ 8 * List.length loc
+        → (v : Bits w) × UserMachine.Serves h s.machine i (MemEvent.load (Loc-place loc v)) s.mem
+    serves_load loc size = (_,
+        Memory.Serve.load _ (drained_canLoad _ _ _ _ empty)
+          ((Contents-holds_place _ loc size _).1 refl))
+
+    abbrev Answered : (O : Duty I κ ω) (d : Bool) (q : Req) (k : Req-Ans q → Prog Regs) → Type 0
+    Answered O d q k =
+        (a : Req-Ans q) (r' : Regs) (t : Closed I κ ω)
+        → Closed.Step isa h K W s (record { activity = progress i; task = none }) t
+        → t.threads ≡ Threads-set s.threads i (Thread.running r' d (k a))
+        → Leads isa h K W start O s
+
+    module _ {O : Duty I κ ω} {r : Regs} {d : Bool} where
+      inward : {q : Req} {k : Req-Ans q → Prog Regs} {a : Req-Ans q} {r' : Regs} {m : Memory Nat}
+          → Threads-get s.threads i ≡ Thread.running r d (ask q k)
+          → Answered O d q k
+          → UserAnswer h K (UserMachine.seenBy K s.machine i) i r q a r' m
+          → Leads isa h K W start O s
+      unfolding UserMachine.setThread
+      inward e go x = go _ _ _ (Closed.Step.ofMachine (user e (answer x))) refl
+
+      samples : (x : SampleSource) {k : Req-Ans (platform (SampleSource-req x)) → Prog Regs}
+          → Threads-get s.threads i ≡ Thread.running r d (ask (platform (SampleSource-req x)) k)
+          → Answered O d (platform (SampleSource-req x)) k
+          → Leads isa h K W start O s
+      unfolding UserMachine.setThread
+      samples x e go = record {
+        from = λ reached.
+            let (a, _, replies) = (safe s reached).promises.samples i r d x _ e in
+            (go a r _ (Closed.Step.sync (user e (sample a)) (World.Step.sample replies)) refl).from
+              reached;
+      }
+
+    answers : {O : Duty I κ ω} {r : Regs} {d : Bool} (q : Req) {k : Req-Ans q → Prog Regs}
+        → Threads-get s.threads i ≡ Thread.running r d (ask q k)
+        → Answered O d q k
+        → Leads isa h K W start O s
+    unfolding Req-isEmulatedAccess UserMachine.seenBy
+    answers (any _) e go = inward e go (any {v = 0} omega)
+    answers (choice _) e go = inward e go (choice (Policy-admits_pick _ false))
+    answers (translate _ _) e go = inward e go translate
+    answers (fetch a) e go = inward e go (fetch (Memory.Serve.fetch a))
+    answers (load loc) e go =
+        inward e go (UserAnswer-exact K (UserMachine.seenBy K s.machine i) (serves_load loc refl).1)
+    answers (store _ _) e go = inward e go (store (Memory.Serve.store _ _))
+    answers (rmw who loc f) e go = inward e go (
+        UserAnswer-update h (UserMachine.seenBy K s.machine i) i loc f
+          (Contents-read s.mem.contents _ loc)
+          (Memory.Serve.rmw who _ (drained_canUpdate _ _ _ _ who empty)
+            (rw Loc-oldBytes_change ((Contents-holds_place _ loc refl _).1 refl))))
+    answers (fence (buffered x)) e go = inward e go (fence (Memory.Serve.buffered x))
+    answers (fence lfence) e go =
+        inward e go (fence (Memory.Serve.lfence (drained_fenced _ _ empty)))
+    answers (fence drain) e go = inward e go (fence (Memory.Serve.drain empty))
+    answers (fence discardPrefetch) e go = inward e go (fence Memory.Serve.discardPrefetch)
+    answers (fence discardRewritten) e go = inward e go (fence Memory.Serve.discardRewritten)
+    answers (persist _) e go = inward e go persist
+    answers (changeTlb _) e go = inward e go changeTlb
+    answers (platform (readMsr x)) e go = inward e go (readMsr (admits_value h x))
+    answers (platform random) e go = samples SampleSource.random e go
+    answers (platform clock) e go = samples SampleSource.tsc e go
+    answers _ e go =
+        covered safe i e λ x. elim x [ inl c ↦ absurd c | inr t ↦ absurd (false≢true t) ]
+
+  -- Thread `j` ends its instruction while thread `i` waits in the kernel.
+  module _ (safe : Defined isa h K W start) {O : Duty I κ ω} (i j : Nat) {pins : Pins}
+      {call : KernelProg I κ UserRegs}
+      (go : (t : Closed I κ ω)
+        → Threads-get t.threads i ≡ Thread.inKernel pins call
+        → Thread-isRunning (Threads-get t.threads j) ≡ false
+        → Leads isa h K W start O t) where
+    finishes :
+        (other : (i == j) ≡ false) (rest : Prog Regs) {r : Regs} {d : Bool} {s : Closed I κ ω}
+        → Threads-get s.threads i ≡ Thread.inKernel pins call
+        → Threads-get s.threads j ≡ Thread.running r d rest
+        → Leads isa h K W start O s
+    unfolding UserMachine.setThread Thread-isRunning
+    finishes other (ret r) {s = s} e held =
+        by_cases (Regs-inUserMode r)
+          (λ mode. later (Closed.Step.ofMachine (user held (commit mode))) (
+            go _ (Threads-get_set_other _ _ _ _ other ∙ e) (rw (Threads-get_set_same s.threads j))))
+          λ entered.
+            later (Closed.Step.ofMachine (user held (syscall entered))) (
+              go _ (Threads-get_set_other _ _ _ _ other ∙ e)
+                (rw (Threads-get_set_same s.threads j)))
+    finishes other (exit (raise _)) {s = s} e held =
+        faults j _ held
+          (go _ (Threads-get_set_other _ _ _ _ other ∙ e) (rw (Threads-get_set_same s.threads j)))
+    finishes other (exit _) e held = covered safe j held λ x. absurd x
+    finishes other (ask q k) {d = d} {s = s} e held = drained j _ s refl λ m empty.
+        answers safe (holding s m) j (empty_drained m _ empty) q held λ a u _ x y. later x (
+          finishes other (k a) {r = u} {d = d} (rw y (Threads-get_set_other _ _ _ _ other ∙ e))
+            (rw y (Threads-get_set_same _ j _)))
+
+    settles : (s : Closed I κ ω) (x : Thread I κ)
+        → Threads-get s.threads j ≡ x
+        → Threads-get s.threads i ≡ Thread.inKernel pins call
+        → Leads isa h K W start O s
+    unfolding Thread-isRunning
+    settles s (Thread.running _ _ rest) held e =
+        finishes (beq_false_of_ne i j λ same. cc) rest e held
+    settles s _ held e = go s e (rw held)
+
+  module _ (safe : Defined isa h K W start) (s : Closed I κ ω) (i : Nat)
+      (empty : Memory.drained s.mem (processor i) ≡ true) where
+    unfenced : Memory.fenced s.mem (processor i) ≡ false
+    unfenced = drained_fenced _ _ empty
+
+    stays : {O : Duty I κ ω} {pins : Pins} (rest : KernelProg I κ UserRegs)
+        → Threads-get s.threads i ≡ Thread.inKernel pins rest
+        → (Closed-blocked K W s i ≡ true → O s (record { activity = background; task = none }) s)
+        → Stays isa h K W start O i pins rest
+        → Leads isa h K W start O s
+    unfolding KernelProg.ranges KernelReq-ranges Closed-blocked UserMachine.reach UserMachine.seenBy
+        UserMachine.drained Bytes-loc
+    stays (ret _) e waits next = silent next e unfenced resume
+    stays (exit (KernelExit.thread last)) e waits next =
+        by_option (last (UserMachine.seenBy K s.machine i).kernel).status
+          (λ over. tells next e unfenced _ (endThread over empty))
+          λ _ over. tells next e unfenced _ (endAll over)
+    stays (exit (KernelExit.fail _)) e waits next = covered safe i e λ x. absurd x
+    stays (exit KernelExit.unmodelled) e waits next = covered safe i e λ x. absurd x
+    stays (ask (choose _) _) e waits next =
+        covered safe i e λ ((_, allowed), _). silent next e unfenced (answer (choose allowed))
+    stays (ask (getModify _) _) e waits next = silent next e unfenced (answer getModify)
+    stays (ask (scanNonzero _) _) e waits next = silent next e unfenced (answer scanNonzero)
+    stays (ask (pinRead _) _) e waits next = silent next e unfenced (answer pinRead)
+    stays (ask (peek _) _) e waits next = silent next e unfenced (answer peek)
+    stays (ask (pinLoose _) _) e waits next = silent next e unfenced (answer (pinLoose []))
+    stays (ask (pin _) _) e waits next = silent next e unfenced (answer pin)
+    stays (ask (unpin _) _) e waits next = silent next e unfenced (answer unpin)
+    stays (ask (load a _) _) e waits next = covered safe i e λ granted.
+        let size =
+          Buffer-size_loc (record { start = a; size = 4; kind = AccessKind.read })
+            (UserMachine.reach K (UserMachine.seenBy K s.machine i))
+            (and_left _ true (and_left _ _ granted)) in
+        silent next e unfenced
+          (answer (load (serves_load safe s i empty _ (ap (8 *◌) (sym size))).1))
+    stays (ask (store _ _) _) e waits next =
+        silent next e unfenced (answer (store (Memory.Serve.store _ _)))
+    stays (ask (rmw a _) _) e waits next = covered safe i e λ granted.
+        let x : Buffer = record { start = a; size = 4; kind = AccessKind.write } in
+        let loc = Buffer-loc x (UserMachine.reach K (UserMachine.seenBy K s.machine i)) in
+        let size =
+          Buffer-size_loc x (UserMachine.reach K (UserMachine.seenBy K s.machine i))
+            (and_left _ true (and_left _ _ granted)) in
+        silent next e unfenced (
+          answer (
+            rmw {old = Contents-read s.mem.contents 32 loc} (
+              Memory.Serve.rmw _ _ (drained_canUpdate _ _ _ _ _ empty) (
+                rw Loc-oldBytes_change
+                  ((Contents-holds_place _ loc (ap (8 *◌) (sym size)) _).1 refl)))))
+    stays (ask drain _) e waits next = silent next e unfenced (answer (drain empty))
+    stays (ask (flushCode _) _) e waits next = silent next e unfenced (answer (flushCode empty))
+    stays (ask (drainOther j) _) e waits next =
+        settles safe i j
+          (λ t e still.
+            drained i _ t refl λ m none. awaits j _ (holding t m) refl none e still next)
+          s _ refl e
+    stays (ask (block ready) _) e waits next =
+        by_cases (ready (UserMachine.seenBy K s.machine i).kernel)
+          (λ released. silent next e unfenced (answer (wake released)))
+          λ held. pause (waits (rw (e, held)))
+    stays (ask (spawn _ admit _ _) _) e waits next =
+        by_option (admit (List.length s.threads) (UserMachine.seenBy K s.machine i).kernel)
+          (λ cannot. silent next e unfenced (answer (noSpawn cannot)))
+          λ _ can.
+            meet next e unfenced (answer (spawn (record { next = refl; admitted = can })))
+              World.Step.notice
+    stays (ask (fork child) _) e waits next =
+        by_cases child.inModel
+          (λ inModel.
+            by_option
+              (ForkChild-join child (List.length s.threads)
+                (UserMachine.seenBy K s.machine i).kernel)
+              (λ cannot. silent next e unfenced (answer (noFork inModel cannot)))
+              λ _ can.
+                meet next e unfenced
+                  (answer (fork [] inModel (record { next = refl; admitted = can }) refl))
+                  World.Step.notice)
+          λ outside. meet next e unfenced (answer (forkOutside outside)) World.Step.notice
+    stays (ask (exec _ _) _) e waits next =
+        covered safe i e
+          λ ((y, loads), _). meet next e unfenced (answer (exec y loads empty)) World.Step.notice
+    stays (ask (notify _) _) e waits next = meet next e unfenced (answer notify) World.Step.notice
+    stays (ask (send _ _) _) e waits next = meet next e unfenced (answer send) World.Step.request
+    stays (ask (receive q _ ready) _) e waits next =
+        by_cases (ready (UserMachine.seenBy K s.machine i).kernel)
+          (λ released. silent next e unfenced (answer (noReply released)))
+          λ held.
+            by_cases (W.willReply s.world i q)
+              (λ due. record {
+                from = λ reached.
+                    let (_, _, _, admitted, replies) =
+                      (safe s reached).promises.replies _ _ _ _ _ _ e held due in
+                    (meet next e unfenced (answer (receive admitted))
+                        (World.Step.reply replies)).from
+                      reached;
+              })
+              λ early. pause (waits (rw (e, held, early)))
+
+  module _ (safe : Defined isa h K W start) (i : Nat) where
+    runs_running : (rest : Prog Regs) {r : Regs} {s : Closed I κ ω}
+        → Threads-get s.threads i ≡ Thread.running r false rest
+        → Leads isa h K W start (Runs W K i) s
+    runs_running (ret r) e =
+        by_cases (Regs-inUserMode r)
+          (λ mode. now (Closed.Step.ofMachine (user e (commit mode))) (inl refl))
+          λ entered. now (Closed.Step.ofMachine (user e (syscall entered))) (inl refl)
+    runs_running (exit (raise _)) e = now (Closed.Step.ofMachine (user e fault)) (inl refl)
+    runs_running (exit _) e = covered safe i e λ x. absurd x
+    runs_running (ask q k) {s = s} e = drained i _ s refl λ m empty.
+        answers safe (holding s m) i (empty_drained m _ empty) q e
+          λ a u _ x y. later x (runs_running (k a) {r = u} (rw y (Threads-get_set_same _ i _)))
+
+    runs_ready : (s : Closed I κ ω) (u : UserRegs)
+        → Threads-get s.threads i ≡ Thread.ready u
+        → Leads isa h K W start (Runs W K i) s
+    unfolding HiddenRegs-initial UserMachine.setThread
+    runs_ready s u e =
+        let tiles = K.hasTiles (UserMachine.seenBy K s.machine i).kernel i in
+        let r : Regs = record {
+          user = u;
+          system = record (UserConfig-systemRegs h 0) {
+            xfd = xfdValue h (Option.getD tiles false);
+          };
+          hidden = HiddenRegs-initial;
+        } in
+        later
+          (Closed.Step.ofMachine (
+            user e (
+              UserStep.start {r = r} (Fin.first h.lastCore) (UserConfig-threadMode h 0 tiles)
+                refl)))
+          (runs_running _ (Threads-get_set_same _ i _))
+
+    -- The thread gets blocked or ready.
+    module _ {O : Duty I κ ω}
+        (waits : (s : Closed I κ ω)
+          → Closed-blocked K W s i ≡ true
+          → O s (record { activity = background; task = none }) s)
+        (ready : (s : Closed I κ ω) (u : UserRegs)
+          → Threads-get s.threads i ≡ Thread.ready u
+          → Leads isa h K W start O s) where
+      rests_absent :
+          {s : Closed I κ ω} → Threads-get s.threads i ≡ Thread.absent → Leads isa h K W start O s
+      unfolding Closed-blocked
+      rests_absent {s} e = pause (waits s (rw e))
+
+      abbrev After : (rest : KernelProg I κ UserRegs) (pins : Pins) → Type 0
+      After rest pins =
+          (p : UserMachine I κ) (y : Option (Event I)) (q : UserMachine I κ) (w : ω)
+          (trace : List (Event I))
+          → KernelStep h K p i pins rest y q
+          → Leads isa h K W start O (record { machine = q; world = w; trace = trace })
+
+      via : {s : Closed I κ ω} {pins : Pins} {rest : KernelProg I κ UserRegs}
+          → Threads-get s.threads i ≡ Thread.inKernel pins rest
+          → After rest pins
+          → Leads isa h K W start O s
+      via {s} e after = drained i _ s refl λ m empty.
+          stays safe (holding s m) i (empty_drained m _ empty) _ e (waits _)
+            λ _ _ _ x step. later step (after _ _ _ _ _ x)
+
+      after : (rest : KernelProg I κ UserRegs) (pins : Pins) → After rest pins
+      unfolding UserMachine.setThread
+      after (ret _) _ _ _ _ _ _ resume = ready _ _ (Threads-get_set_same _ i _)
+      after (exit (KernelExit.thread _)) _ _ _ _ _ _ (endThread _ _) =
+          rests_absent (Threads-get_set_same _ i _)
+      after (exit (KernelExit.thread _)) _ _ _ _ _ _ (endAll _) = rests_absent (Threads-get_nil i)
+      after (exit (KernelExit.fail _)) _ _ _ _ _ _ x = elim x [ ]
+      after (exit KernelExit.unmodelled) _ _ _ _ _ _ x = elim x [ ]
+      after (ask _ k) _ _ _ _ _ _ (answer {a} _) = via (Threads-get_set_same _ i _) (after (k a) _)
+      after (ask _ k) _ _ _ _ _ _ (copyOut _ _ _ _) =
+          via (Threads-get_set_same _ i _) (after (k tt) _)
+
+      rests_running : (rest : Prog Regs) {r : Regs} {d : Bool} {s : Closed I κ ω}
+          → Threads-get s.threads i ≡ Thread.running r d rest
+          → Leads isa h K W start O s
+      unfolding UserMachine.setThread
+      rests_running (ret r) e =
+          by_cases (Regs-inUserMode r)
+            (λ mode.
+              later (Closed.Step.ofMachine (user e (commit mode)))
+                (ready _ _ (Threads-get_set_same _ i _)))
+            λ entered.
+              later (Closed.Step.ofMachine (user e (syscall entered)))
+                (via (Threads-get_set_same _ i _) (after _ _))
+      rests_running (exit (raise _)) e = faults i _ e (via (Threads-get_set_same _ i _) (after _ _))
+      rests_running (exit _) e = covered safe i e λ x. absurd x
+      rests_running (ask q k) {d = d} {s = s} e = drained i _ s refl λ m empty.
+          answers safe (holding s m) i (empty_drained m _ empty) q e λ a u _ x y.
+            later x (rests_running (k a) {r = u} {d = d} (rw y (Threads-get_set_same _ i _)))
+
+      rests : (x : Thread I κ) {s : Closed I κ ω}
+          → Threads-get s.threads i ≡ x
+          → Leads isa h K W start O s
+      rests Thread.absent e = rests_absent e
+      rests (Thread.ready _) e = ready _ _ e
+      rests (Thread.running _ _ rest) e = rests_running rest e
+      rests (Thread.inKernel _ _) e = via e (after _ _)
+
+  module _ (safe : Defined isa h K W start) where
+    pays : (s : Closed I κ ω) (task : Nat) → Leads isa h K W start (Pays K W task) s
+    pays s task =
+        by_cases (W.willMove s.world task) (go s.status refl) λ owed. pause (inr (inl owed))
+      where
+        pay : (alive : s.status ≡ none) (a : Option I.Act) {w : ω}
+            → W.Moves s.world task a w
+            → Option.all (UserMachine-accepts K s.machine) a ≡ true
+            → Leads isa h K W start (Pays K W task) s
+        pay alive none moves _ =
+            now (Closed.Step.ofWorld alive (World.Step.internal moves)) (inl refl)
+        pay alive (some a) moves admits =
+            now
+              (Closed.Step.sync
+                (act (UserMachine-next_of_accepts K s.machine a admits).1 alive admits [])
+                (World.Step.act moves))
+              (inl refl)
+
+        go : (x : Option I.Status)
+            → s.status ≡ x
+            → W.willMove s.world task ≡ true
+            → Leads isa h K W start (Pays K W task) s
+        go none alive owes = record {
+          from = λ reached.
+              let (a, _, moves, admits) = (safe s reached).promises.acts task alive owes in
+              (pay alive a moves admits).from reached;
+        }
+        go (some _) alive _ = pause (inr (inr (rw alive refl)))
+
+    obliges : (s : Closed I κ ω) (j d : Nat) → Leads isa h K W start (Obligation K W j d) s
+    obliges s j zero = rests safe j (λ _. inr) (runs_ready safe j) _ refl
+    obliges s j (suc zero) = drains _
+    obliges s j (suc (suc zero)) = rests safe j (λ _ w. inr (inr w)) (alerts_ready j) _ refl
+    obliges s j (suc (suc (suc _))) = pays s j
+
+module _ {I : Interface} {κ ω : Type 0} {isa : Isa} {h : UserConfig} {K : Kernel I κ}
+    {W : World I ω} where
+  abbrev Meets : {s : Closed I κ ω} (r : Run isa h K W s) → Type 0
+  Meets r =
+      (k t : Nat)
+      → (u : Nat) × (t ≤ u)
+        × Obligation K W (k / 4) (k % 4) (r.state u) (r.label u) (r.state (u + 1))
+
+  module _ {s : Closed I κ ω} (r : Run isa h K W s) (often : Meets r) where
+    meets : (j d t : Nat)
+        → d < 4
+        → (u : Nat) × (t ≤ u) × Obligation K W j d (r.state u) (r.label u) (r.state (u + 1))
+    meets j d t lt =
+        let quotient : (4 * j + d) / 4 ≡ j = omega in
+        let remainder : (4 * j + d) % 4 ≡ d = omega in
+        rw (quotient, remainder) at (often (4 * j + d) t)
+
+  visits_self : {start s : Closed I κ ω}
+      → Defined isa h K W start
+      → Reachable isa h K W start s
+      → Visits isa h K W s s
+  visits_self {start} {s} safe reached =
+      let (state, moves, first, step, often) =
+        exists_run (Next isa h K W start) (λ k a l b. Obligation K W (k / 4) (k % 4) a.0 l b.0)
+          (λ k t. (obliges safe t.0 (k / 4) (k % 4)).from t.1) (s, reached) in
+      let r : Run isa h K W s = record {
+        run = record { state = λ t. (state t).0; label = moves; step = step };
+        first = ap (λ x. x.0) first;
+      } in
+      let fair : Run-Fair r = record {
+        runs = λ i t. meets r often i 0 t omega;
+        drains = λ i t. meets r often i 1 t omega;
+        moves = λ k t. meets r often k 3 t omega;
+        delivers = λ i t. meets r often i 2 t omega;
+      } in
+      (r, fair, (0, r.first))
+
+  module _ {s t : Closed I κ ω} {l : Closed.Label} (step : Closed.Step isa h K W s l t)
+      (r : Run isa h K W t) where
+    step_cons : (u : Nat)
+        → Closed.Step isa h K W (cons s r.state u) (cons l r.label u) (cons s r.state (u + 1))
+    step_cons zero = rw (← r.first) at step
+    step_cons (suc u) = rw suc_add_one (r.step u)
+
+    abbrev Run-cons : Run isa h K W s
+    Run-cons = record {
+      run = record { state = cons s r.state; label = cons l r.label; step = step_cons };
+      first = refl;
+    }
+
+    Run-Fair-cons : Run-Fair r → Run-Fair Run-cons
+    Run-Fair-cons fair = record {
+      runs = λ i v. let (u, le, turn) = fair.runs i v in (suc u, omega, turn);
+      drains = λ a v. let (u, le, turn) = fair.drains a v in (suc u, omega, rw suc_add_one turn);
+      moves = λ k v. let (u, le, turn) = fair.moves k v in (suc u, omega, turn);
+      delivers = λ i v. let (u, le, turn) = fair.delivers i v in (suc u, omega, turn);
+    }
+
+  Visits-from_start : {start goal s : Closed I κ ω}
+      → Reachable isa h K W start s
+      → Visits isa h K W goal s
+      → Visits isa h K W goal start
+  Visits-from_start Lts.Reachable.start visits = visits
+  Visits-from_start (Lts.Reachable.step before step) (r, fair, (k, there)) =
+      Visits-from_start before (Run-cons step r, Run-Fair-cons step r fair, (suc k, there))
+
+  pub fair_extends : {start s t : Closed I κ ω} {ls : List Closed.Label}
+      → Lts.Steps (Closed.Step isa h K W) s ls t
+      → Defined isa h K W start
+      → Reachable isa h K W start s
+      → (r : Run isa h K W s) × (r.state (List.length ls) ≡ t)
+        × (List.map r.label (List.range (List.length ls)) ≡ ls)
+        × Run-Fair r
+  fair_extends Lts.Steps.nil safe reached =
+      let (r, fair, _) = visits_self safe reached in (r, r.first, refl, fair)
+  fair_extends (Lts.Steps.cons {l} {ls} step rest) safe reached =
+      let (r, last, labels, fair) = fair_extends rest safe (Lts.Reachable.step reached step) in
+      (Run-cons step r, last, ap (l ∷◌) (map_cons l r.label (List.length ls) 0 ∙ labels),
+        Run-Fair-cons step r fair)
+
+pub fairRunExists : Theorems.FairRunExists
+fairRunExists I κ ω isa h K W s t safe reached =
+    Visits-from_start reached (visits_self safe reached)

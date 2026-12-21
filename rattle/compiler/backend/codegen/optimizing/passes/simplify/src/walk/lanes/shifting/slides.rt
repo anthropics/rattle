@@ -1,138 +1,100 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! An `Or` of two shifts, or a pick, that takes eight neighboring bytes from two words.
+//! A rule that writes several lines writes each for the word in hand and for its mate, side by
+//! side, so that selection can still join them. When the walk reaches the mate, its lines are at
+//! hand.
 
-ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of, values_of };
+ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of };
 ghost {
-  from Rattle.simplify.specs.Walk.Told.Units use PicksMiddle, SameIf, Shifted as Shifted_, Slides
+  from Rattle.simplify.specs.Walk.Told.Sides use
+    Numbered, Shifts, SidesLive, Steps, StepsBoth, WithMate
 };
-ghost { from Rattle.simplify.specs.Walk.Values use InTable };
-ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::walk::lanes::choosing::masks::defined;
-use crate::walk::lanes::{Line, beside};
-use crate::walk::state::Walk;
+use crate::walk::lanes::{Line, moved, numbered};
+use crate::walk::state::{Dest, Walk};
 use machine::Width;
-use mid::{BinOp, LaneOp, Operand, Reg, VectorOp};
-use mid_func::lanes;
-use mid_func::operand::same;
+use mid::{LaneOp, Operand, VectorOp};
+use mid_func::operand::{imm, reg, same};
 
-/// The count by which the line shifts a whole word, if it is an `op`.
-fn count(line: Line, op: VectorOp) -> Option<u64>
-    ensures { Shifted_ line op result }
-{
-    match line.rhs {
-        Operand::Imm { bits }
-            if lanes::same(line.op, LaneOp::Vector { op }) && line.w == Width::W64 => Some(bits),
-        _ => None,
-    }
+#[derive(Clone, Copy)]
+pub struct Sides {
+    pub own: Operand,
+    pub mate: Operand,
 }
 
-fn of_shifts(down: Line, up: Line) -> Option<Line>
-    ensures { Slides down up result }
+/// The word beside what its mate reads, if a row above gives that.
+pub fn with_mate(w: &Walk, own: Operand, mate: Operand) -> Sides
+    requires { WalkOk w.now × Live (out_of w.now) own }
+    ensures { WithMate w.now own result }
 {
-    let Some(bits) = count(down, VectorOp::Shr) else {
-        return None;
-    };
-    let Some(rest) = count(up, VectorOp::Shl) else {
-        return None;
-    };
-    if bits == 0 || bits >= 64 || bits % 8 != 0 || rest != 64 - bits {
-        return None;
+    if w.t.table.holds(&w.analyses.dom, mate, w.block) {
+        return Sides { own, mate };
     }
-    Some(Line {
-        op: LaneOp::Slide {
-            skip: (bits / 8) as u8,
-        },
-        w: Width::W64,
-        lhs: down.lhs,
-        rhs: up.lhs,
-    })
+    Sides { own, mate: own }
 }
 
-/// Whether the pick takes the middle of its two words. Either lane serves of a word whose two lanes
-/// are one number.
-fn picks_middle(w: &Walk, line: Line) -> bool
-    requires { WalkOk w.now × InTable line.lhs }
-    ensures { T result → PicksMiddle (values_of w.now) line }
+pub fn number(w: &mut Walk, bits: u64) -> Sides
+    requires { WalkOk w.old }
+    ensures { Numbered w.old w.new bits result }
 {
-    let LaneOp::Pick { low, high: 2 } = line.op else {
-        return false;
-    };
-    if low == 1 {
-        return true;
-    }
-    let k = w.t.values.known_of(line.lhs);
-    low == 0 && k.is_exact() && k.lo >> 32 == k.lo & 0xFFFF_FFFF
+    let own = reg(moved(w, Dest::Fresh, imm(bits)));
+    Sides { own, mate: own }
 }
 
-/// The slide by 4 bytes that a pick is, where the line beside it slides over the next word.
-pub fn of_pick(w: &Walk, dst: Reg, line: Line) -> Option<Line>
-    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
-    ensures { SameIf w.now line result }
+pub fn step(w: &mut Walk, op: LaneOp, width: Width, a: Sides, b: Sides) -> Sides
+    requires { WalkOk w.old × SidesLive w.old a × SidesLive w.old b }
+    ensures { Steps w.old w.new op width a b result }
 {
-    let op = LaneOp::Slide { skip: 4 };
-    if !picks_middle(w, line) || !lanes::has(&w.t.lanes, op, Width::W64) {
-        return None;
-    }
-    let other = beside::mate(w, dst)?;
-    let follow = if beside::comes_second(w, dst) {
-        same(line.lhs, other.rhs)
-    } else {
-        same(line.rhs, other.lhs)
-    };
-    if !picks_middle(w, other) || !follow || same(line.lhs, line.rhs) {
-        return None;
-    }
-    Some(Line {
+    let line = Line {
         op,
-        w: Width::W64,
-        ..line
-    })
+        w: width,
+        lhs: a.own,
+        rhs: b.own,
+    };
+    let own = numbered(w, Dest::Fresh, line);
+    if same(a.own, a.mate) && same(b.own, b.mate) {
+        return Sides { own, mate: own };
+    }
+    let other = Line {
+        op,
+        w: width,
+        lhs: a.mate,
+        rhs: b.mate,
+    };
+    let mate = numbered(w, Dest::Fresh, other);
+    Sides { own, mate }
 }
 
-/// The slide that the line is, where the line beside it, if there is one, slides over the next word
-/// or is no slide. Two slides over other words cost more shuffles than the shifts do.
-pub fn slid_with_mate(w: &Walk, dst: Reg, line: Line) -> Option<Line>
-    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
-    ensures { SameIf w.now line result }
+/// The same where what follows reads the mate's word too: the rows name one line for like operands.
+pub fn step_both(w: &mut Walk, op: LaneOp, width: Width, a: Sides, b: Sides) -> Sides
+    requires { WalkOk w.old × SidesLive w.old a × SidesLive w.old b }
+    ensures { StepsBoth w.old w.new op width a b result }
 {
-    let found = slid(w, line)?;
-    let Some(other) = beside::mate(w, dst) else {
-        return Some(found);
+    let line = Line {
+        op,
+        w: width,
+        lhs: a.own,
+        rhs: b.own,
     };
-    let Some(theirs) = slid(w, other) else {
-        return Some(found);
+    let own = numbered(w, Dest::Fresh, line);
+    let other = Line {
+        op,
+        w: width,
+        lhs: a.mate,
+        rhs: b.mate,
     };
-    if same(found.rhs, theirs.lhs) || same(found.lhs, theirs.rhs) {
-        Some(found)
-    } else {
-        None
-    }
+    let mate = numbered(w, Dest::Fresh, other);
+    Sides { own, mate }
 }
 
-fn slid(w: &Walk, line: Line) -> Option<Line>
-    requires { WalkOk w.now × Live (out_of w.now) line.lhs × Live (out_of w.now) line.rhs }
-    ensures { SameIf w.now line result }
+pub fn shift(w: &mut Walk, op: VectorOp, width: Width, a: Sides, count: u32) -> Sides
+    requires { WalkOk w.old × SidesLive w.old a }
+    ensures { Shifts w.old w.new op width a count result }
 {
-    let is_or = lanes::same(line.op, LaneOp::Each { op: BinOp::Or });
-    // A set has one bit for all slides.
-    if !is_or || !lanes::has(&w.t.lanes, LaneOp::Slide { skip: 1 }, Width::W64) {
-        return None;
+    if count == 0 {
+        return a;
     }
-    let Some(first) = defined(w, line.lhs) else {
-        return None;
-    };
-    let Some(second) = defined(w, line.rhs) else {
-        return None;
-    };
-    // A rotation of one word stays two shifts, which work on both words of a register.
-    if same(first.lhs, second.lhs) {
-        return None;
-    }
-    if let Some(found) = of_shifts(first, second) {
-        return Some(found);
-    }
-    of_shifts(second, first)
+    let own = imm(count as u64);
+    step(w, LaneOp::Vector { op }, width, a, Sides { own, mate: own })
 }

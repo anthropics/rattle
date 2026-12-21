@@ -3,322 +3,635 @@
 -- Authors: Christian Merten
 -- Modified by Anthropic, 2026-12-13
 --
--- # Generators of a Grothendieck topology
+-- # Sheafification of subpresheafs for precoverages
 --
--- Let `K` be a precoverage and `J` a Grothendieck topology on a category `C`. We
--- say `K` generates `J` if for every presheaf `F` on `C`, it is a sheaf for `J` if and only
--- if it is a sheaf for every covering in `K`.
+-- Let `K` be a precoverage. In this file we define the `K`-sheafification of a subpresheaf.
+-- More generally, for a family of subsets `𝒮` of sections of a sheaf `F`, we construct
+-- the smallest subsheaf of `F` containing `𝒮`.
 --
--- If `K` generates `J`, then `J` is the smallest Grothendieck topology containing `K`. The converse
--- only holds if `K` is a coverage or a pretopology.
+-- ## Main declarations
 --
--- ## Implementation details
---
--- For `C : Type ℓ` and `Category {_, κ} C`, the definition of `Precoverage.Generates` quantifies
--- over presheafs `𝒞 ᵒᵖᶜ ⥤ Type (ℓ ⊔ κ)`. We then show that this implies that the condition holds
--- for all presheafs `𝒞 ᵒᵖᶜ ⥤ Type μ`.
+-- - `Precoverage.subsheafify`: `K`-sheafification of family of sets `𝒮` in a presheaf
+--   `F`. This is only a sheaf if `F` itself is a sheaf.
+-- - `Precoverage.Small.subsheafify_of_Small`: If all the sets in the family `𝒮`
+--   are small, then the `K`-sheafification is again small.
 
+from mathlib.Base.Codes.Inductive use
+    ind_apart, ind_branches, ind_branches_path, ind_field, ind_field_path, ind_fst, ind_fun_path,
+    ind_law, ind_pair, ind_refit, ind_snd, ind_tag, ind_untag
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.ExistsUnique use ExistsUniqueᵖ
 use mathlib.Basic.ExistsUnique.ExistsUnique
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.UnivLe use UnivLe-self
-from mathlib.CategoryTheory.EssentiallySmall use Quiver-Hom-small, locally_small_of_univ_le
-use mathlib.CategoryTheory.Functor.Basic.Functor
-from mathlib.CategoryTheory.ShrinkYoneda use FunctorToTypes-Small-encodes
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
 use mathlib.CategoryTheory.ShrinkYoneda.FunctorToTypes
-from mathlib.CategoryTheory.Sites.Closed use
-    classifier-IsSheaf, le-topology_of_closed_sieves-IsSheaf
-from mathlib.CategoryTheory.Sites.Coverage use Coverage
-from mathlib.CategoryTheory.Sites.Grothendieck use
-    GrothendieckTopology, GrothendieckTopology-coded, GrothendieckTopology-dfun_like-coe,
-    GrothendieckTopology-partial_order
-from mathlib.CategoryTheory.Sites.Precoverage use Precoverage, Precoverage-partial_order
-use mathlib.CategoryTheory.Sites.PrecoverageToGrothendieck.GrothendieckTopology
-use mathlib.CategoryTheory.Sites.Sheaf.Presheaf
-use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
+from mathlib.CategoryTheory.Sites.Precoverage use Precoverage
 from mathlib.CategoryTheory.Sites.Sieves.Presieve use Presieve
-from mathlib.CategoryTheory.Subfunctor.Basic use Subfunctor-mono_functor_type_ι
+from mathlib.CategoryTheory.Subfunctor.Basic use Subfunctor, Subfunctor-mono_functor_type_ι
 use mathlib.CategoryTheory.Subfunctor.Basic.Subfunctor
-from mathlib.CategoryTheory.Yoneda use coyoneda
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.Eq
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Data.Option.Basic use Option-monad
+use mathlib.Core.Prelude.PProd
+from mathlib.Instances.Parts.Base use basics
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Basic use small_subtype
+use mathlib.Logic.Small.Basic.Small
 from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small, Small-encodes, equiv_shrink
-use mathlib.Logic.Small.Defs.Small
-from mathlib.Logic.Small.Set use small_range, small_union
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, Enc, Mere, Subtype, U, U-coded, ap, by_prf, dec, enc, in_all,
-    obtain, subst, sym, Π_coded, Π_encodes, Σ_coded, Ω, Ω_coded, ∥∥₁_mere, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∪◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Coded, El, El-coded, Enc, Mere, Option, PUnit, U, V⁰, ap, by_paths, dec, enc, fun_ext, in_all,
+    in_all₃, in_all₄, in_all₆, in_eq, in_ex, in_true, none, obtain, out_all, out_eq, out_ex,
+    out_false, refl, some, subst, sym, true, Π_coded, Ω, ⇓, ∀ᵖ, ∀₂ᵖ, ∀₃ᵖ, ∀₄ᵖ, ∃ᵖ, ¬ᵖ◌, ↥◌, ◌→ᵖ◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Opposite-coded, PartialOrder-to_preorder, Preorder-to_le, Set,
-    Set-Elem-sort, Set-has_membership, Set-has_union, Subtype-coded, le_antisymm, le_refl, ◌ᵒᵖ₀
+    Equiv-equiv_like-coe, Opposite-coded, PProd-coded, Set, Set-Elem-sort, Set-has_le,
+    Set-has_membership, classical, dite-eq_left_of_eq-true, diteᶜ, set_of, ◌>>=⟨◌⟩◌, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-opposite, CategoryStruct-id, Functor-coded, Quiver-Hom-coded,
-    TypeCat-Fun-concrete_category-coe, types, types_congr_hom, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌⋙◌, ◌⟶⟨◌⟩◌,
-    ◌⥤◌, 𝟙⟨◌⟩
-pub mod Coverage where
-  pub from mathlib.CategoryTheory.Sites.Coverage.Coverage use
-      to_grothendieck, to_grothendieck-to_precoverage
-
-pub mod Precoverage where
-  pub from mathlib.CategoryTheory.Sites.Precoverage.Subsheaf.Precoverage use IsSheafFor-subsheafify
-  pub from mathlib.CategoryTheory.Sites.PrecoverageToGrothendieck.Precoverage use
-      generate-mem-to_grothendieck, to_grothendieck, to_grothendieck-le_iff_le-to_precoverage
-  unfoldable pub from mathlib.CategoryTheory.Sites.Precoverage.Subsheaf.Precoverage use subsheafify
-
-  pub mod Small where
-    pub from mathlib.CategoryTheory.Sites.Precoverage.Subsheaf.Precoverage.Small use
-        subsheafify_of_Small
-
-  pub mod SubsheafClosure where
-    pub from mathlib.CategoryTheory.Sites.Precoverage.Subsheaf.Precoverage.SubsheafClosure use base
+    Category, Category-opposite, Functor-coded, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    TypeCat-Fun-concrete_category-coe, types, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌⟶⟨◌⟩◌, ◌⥤◌
+mod Option where
+  pub from mathlib.Core.Data.Option.Basic.Option use bind, get, get-none-not-is_some, is_some, monad
+  pub from mathlib.Core.Data.Option.Lemmas.Option use bind_apply
+  pub from mathlib.Core.Prelude.Option use coded
+  pub from mathlib.Data.Option.Basic.Option use some-Injective
 
 mod Presieve where
-  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use IsSheafFor
-  pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSheaf
+  pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use FamilyOfElements, IsSheafFor
+  pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use coded
 
   pub mod FamilyOfElements where
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use
+        Compatible, Compatibleᵖ, IsAmalgamation, IsAmalgamationᵖ
     unfoldable pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use map
 
     pub mod Compatible where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use
-          of_Mono
+      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use map
 
     pub mod IsAmalgamation where
       pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
-          map, of_Mono
+          of_Mono
 
   pub mod IsSeparatedFor where
     pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSeparatedFor use
-        and_exists_IsAmalgamation_iff_IsSheafFor, fold, «unfold»
-
-  pub mod IsSheaf where
-    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use fold, «unfold»
-    pub from mathlib.CategoryTheory.Sites.Coverage.Presieve.IsSheaf use coverage
+        and_exists_IsAmalgamation_iff_IsSheafFor, of_Mono
 
   pub mod IsSheafFor where
     pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use
-        iff_generate, iff_of_nat_equiv, is_separated_for, «unfold»
+        is_separated_for, «unfold»
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-union_left, mem-union_right
-  pub from mathlib.Data.Set.Operations.Set use mem-range_self, range
-
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
 mod Root where
   pub from mathlib.Logic.Small.Defs use Small
   pub from mathlib.Prelude.Base use mere
 
   pub mod Small where
-    pub from mathlib.Logic.Small.Defs.Small use lift
+    pub from mathlib.Logic.Small.Basic.Small use of_Injective
 
 pub mod Precoverage where
-  -- A precoverage `K` generates the topology `J` if a presheaf on `C` is a sheaf
-  -- for `K` if and only if it is a sheaf for `J`.
-  pub record Generates {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (K : Precoverage 𝒞)
-      (J : GrothendieckTopology 𝒞) : Type ((ℓ + 1) ⊔ (κ + 1)) where
-    pub le_to_precoverage' : K ≤ GrothendieckTopology.to_precoverage J
-    pub is_sheaf_of_forall_max' : (F : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
-        → ((X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
-        → Presieve.IsSheaf J F
-
-  abbrev pub Generatesᵖ {ℓ κ} :
+  unfoldable pub SubsheafClosureᵖ {ℓ κ μ} :
       {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (K : Precoverage 𝒞)
-      (J : GrothendieckTopology 𝒞)
+      {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier) (Z : C)
+      → (F.obj (Z ᵒᵖ₀)).carrier
       → Ω
-  Generatesᵖ K J = ⟪ Generates K J ⟫
+  SubsheafClosureᵖ {C} ⦃𝒞⦄ K {F} 𝒮 Z a =
+      ∀ᵖ λ (P : (Z : C) → (F.obj (record { unop = Z })).carrier → Ω).
+        ∀₂ᵖ (λ (Z : C) (a : (F.obj (record { unop = Z })).carrier). a ∈ᵖ 𝒮 Z →ᵖ P Z a)
+        →ᵖ ∀₄ᵖ (λ (Z W : C) (h : Z ⟶⟨ 𝒞 ⟩ W) (a : (F.obj (record { unop = W })).carrier).
+          P W a →ᵖ P Z (⟦ F $₁ h ᵒᵖ₁ ⟧ a))
+        →ᵖ ∀₂ᵖ (λ (Z : C) (R : Presieve 𝒞 Z).
+          R ∈ᵖ K.coverings Z
+          →ᵖ ∀ᵖ λ (y : Presieve.FamilyOfElements F R).
+            Presieve.FamilyOfElements.Compatibleᵖ {P = F} y
+            →ᵖ ∀₃ᵖ (λ (W : C) (r : W ⟶⟨ 𝒞 ⟩ Z) (hr : El (R W r)). P W (y W r hr))
+            →ᵖ ∀ᵖ λ (t : (F.obj (record { unop = Z })).carrier).
+              Presieve.FamilyOfElements.IsAmalgamationᵖ {P = F} y t →ᵖ P Z t)
+        →ᵖ P Z a
 
-  pub mod Generates where
+  -- Closure of a family of elements of a presheaf under restriction and gluing of
+  -- sections over coverings in `K`.
+  pub record SubsheafClosure {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+      (K : Precoverage 𝒞) {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier)
+      (Z : C) (a : (F.obj (Z ᵒᵖ₀)).carrier) : Type 0 where
+    pub out : El (SubsheafClosureᵖ K {F = F} 𝒮 Z a)
+
+  pub mod SubsheafClosure where
     mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      mod _ {K : Precoverage 𝒞} {J : GrothendieckTopology 𝒞} where
-        instance abbrev pub encodes : Enc (Generates K J)
-        encodes = by_prf λ x _ _. x
+      instance abbrev pub encodes {μ} :
+          {K : Precoverage 𝒞} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier}
+          {Z : C} {a : (F.obj (Z ᵒᵖ₀)).carrier}
+          → Enc (SubsheafClosure K {F = F} 𝒮 Z a)
+      encodes {K} {𝒮} {Z} {a} = record {
+        code = SubsheafClosureᵖ K 𝒮 Z a;
+        enc = λ h. h.out;
+        dec = λ h. record { out = h };
+      }
 
-        instance pub mere : Mere (Generates K J)
-        mere = Root.mere λ x _ _. x
+      instance pub mere {μ} :
+          {K : Precoverage 𝒞} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} {𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier}
+          {Z : C} {a : (F.obj (Z ᵒᵖ₀)).carrier}
+          → Mere (SubsheafClosure K {F = F} 𝒮 Z a)
+      mere = Root.mere λ x _ _. x
 
-        pub generate-mem : (H : Generates K J) {X : C} {R : Presieve 𝒞 X} (h : R ∈ K.coverings X)
-            → Sieve.generate R ∈ ⟦ J ⟧ X
-        unfolding GrothendieckTopology.to_precoverage Set ◌∈ᵖ◌ ◌≤ᵖ◌
-        generate-mem H {X} {R} h = Set.Subset.unfold (H.le_to_precoverage' ⬝ X) R h
+      mod _ {μ} (K : Precoverage 𝒞) {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
+          (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier) where
+        pub fold : (Z : C) (a : (F.obj (Z ᵒᵖ₀)).carrier)
+            → ((P : (Z : C) → (F.obj (Z ᵒᵖ₀)).carrier → Ω)
+                → ((Z : C) (a : (F.obj (Z ᵒᵖ₀)).carrier) → a ∈ 𝒮 Z → El (P Z a))
+                → ((Z W : C) (h : Z ⟶⟨ 𝒞 ⟩ W) (a : (F.obj (W ᵒᵖ₀)).carrier)
+                    → El (P W a)
+                    → El (P Z (⟦ F $₁ h ᵒᵖ₁ ⟧ a)))
+                → ((Z : C) (R : Presieve 𝒞 Z)
+                    → R ∈ K.coverings Z
+                    → (y : Presieve.FamilyOfElements F R)
+                    → Presieve.FamilyOfElements.Compatible {P = F} y
+                    → El (∀₃ᵖ λ (W : C) (r : W ⟶⟨ 𝒞 ⟩ Z) (hr : El (R W r)). P W (y W r hr))
+                    → (t : (F.obj (Z ᵒᵖ₀)).carrier)
+                    → Presieve.FamilyOfElements.IsAmalgamation {P = F} y t
+                    → El (P Z t))
+                → El (P Z a))
+            → El (SubsheafClosureᵖ K {F = F} 𝒮 Z a)
+        unfolding SubsheafClosureᵖ
+        fold _ _ x = in_all₄ λ P x' x'' x₃.
+            x P (λ Z a. out_all (x' ⬝ Z ⬝ a)) (λ Z W h a. out_all (x'' ⬝ Z ⬝ W ⬝ h ⬝ a))
+              λ Z R hR y hy hmem t. out_all (x₃ ⬝ Z ⬝ R ⬝ hR ⬝ y ⬝ hy ⬝ hmem ⬝ t)
 
-        IsSheaf-of_forall_aux {μ} :
-            (h : Generates K J) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝)
-            (H : (X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
-            ⦃smallF : (Z : C) → Root.Small {μ, ℓ ⊔ κ} (F.obj (Z ᵒᵖ₀)).carrier⦄
-            → Presieve.IsSheaf J F
-        unfolding DFunLike.coe Shrink
-        IsSheaf-of_forall_aux h F H ⦃smallF⦄ =
-            let e = λ (X : C). equiv_shrink (F.obj (X ᵒᵖ₀)).carrier ⦃cα = (F.obj (X ᵒᵖ₀)).coded⦄ in
-            let sF = dec (in_all λ X. enc (smallF X.unop)) in
-            Presieve.IsSheaf.fold λ X S hS.
-              (Presieve.IsSheafFor.iff_of_nat_equiv e λ X Y f x.
-                  let instance c1 = (F.obj (X ᵒᵖ₀)).coded in
-                  let instance c2 = (F.obj (Y ᵒᵖ₀)).coded in
-                  sym (ap (λ z. ⟦ e X ⟧ (⟦ F $₁ f ᵒᵖ₁ ⟧ z)) (Equiv.symm_apply_apply (e Y) x))).1
-                (Presieve.IsSheaf.unfold
-                  (h.is_sheaf_of_forall_max' (FunctorToTypes.shrink F ⦃smallF = sF⦄) λ Y R hR.
-                    (Presieve.IsSheafFor.iff_of_nat_equiv e λ X Y f x.
-                        let instance c1 = (F.obj (X ᵒᵖ₀)).coded in
-                        let instance c2 = (F.obj (Y ᵒᵖ₀)).coded in
-                        sym
-                          (ap (λ z. ⟦ e X ⟧ (⟦ F $₁ f ᵒᵖ₁ ⟧ z)) (Equiv.symm_apply_apply (e Y) x))).0
-                      (H Y R hR))
-                  X S hS)
+        pub «unfold» : (Z : C) (a : (F.obj (Z ᵒᵖ₀)).carrier)
+            → El (SubsheafClosureᵖ K {F = F} 𝒮 Z a)
+            → (P : (Z : C) → (F.obj (Z ᵒᵖ₀)).carrier → Ω)
+            → ((Z : C) (a : (F.obj (Z ᵒᵖ₀)).carrier) → a ∈ 𝒮 Z → El (P Z a))
+            → ((Z W : C) (h : Z ⟶⟨ 𝒞 ⟩ W) (a : (F.obj (W ᵒᵖ₀)).carrier)
+                → El (P W a)
+                → El (P Z (⟦ F $₁ h ᵒᵖ₁ ⟧ a)))
+            → ((Z : C) (R : Presieve 𝒞 Z)
+                → R ∈ K.coverings Z
+                → (y : Presieve.FamilyOfElements F R)
+                → Presieve.FamilyOfElements.Compatible {P = F} y
+                → El (∀₃ᵖ λ (W : C) (r : W ⟶⟨ 𝒞 ⟩ Z) (hr : El (R W r)). P W (y W r hr))
+                → (t : (F.obj (Z ᵒᵖ₀)).carrier)
+                → Presieve.FamilyOfElements.IsAmalgamation {P = F} y t
+                → El (P Z t))
+            → El (P Z a)
+        unfolding SubsheafClosureᵖ
+        «unfold» _ _ x P x' x'' x₃ =
+            x
+            ⬝ P
+            ⬝ in_all₂ (λ Z a. in_all (x' Z a))
+            ⬝ in_all₄ (λ Z W h a. in_all (x'' Z W h a))
+            ⬝ in_all λ Z. in_all₆ λ R hR y hy hmem t. in_all (x₃ Z R hR y hy hmem t)
 
-        -- If `K` generates `J`, then any presheaf `𝒞 ᵒᵖᶜ ⥤ Type μ` that satisfies the sheaf
-        -- condition for all `K`-coverings, is a `J`-sheaf.
-        pub IsSheaf-of_forall {μ} :
-            (h : Generates K J) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝)
-            (H : (X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
-            → Presieve.IsSheaf J F
-        unfolding CategoryStruct-id DFunLike.coe Presieve.FamilyOfElements.map Subfunctor.ι
-        IsSheaf-of_forall h F H = Presieve.IsSheaf.fold λ X S hS.
-            let instance c = (F.obj (X ᵒᵖ₀)).coded in
-            (Presieve.IsSeparatedFor.and_exists_IsAmalgamation_iff_IsSheafFor).0
-              (Presieve.IsSeparatedFor.fold λ x t₁ t₂ ht₁ ht₂.
-                  let 𝒮 = λ (Z : C).
-                    (Set.range (λ (g : Subtype λ (g : Z ⟶⟨ 𝒞 ⟩ X). S.arrows Z g). x Z g.0 g.1)
-                      ∪ Set.range λ (g : Z ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ g ᵒᵖ₁ ⟧ t₁)
-                    ∪ Set.range λ (g : Z ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ g ᵒᵖ₁ ⟧ t₂ in
-                  let Q = subsheafify K {F = F} 𝒮 in
-                  ap (λ (u : ((Subfunctor.to_functor Q).obj (X ᵒᵖ₀)).carrier). u.0)
-                    (Presieve.IsSeparatedFor.unfold
-                      (Presieve.IsSheafFor.is_separated_for (
-                        Presieve.IsSheaf.unfold
-                          (hQ 𝒮 λ Z.
-                            let instance cZ = (F.obj (Z ᵒᵖ₀)).coded in
-                            small_union _ _
-                              ⦃smalls = small_union _ _
-                                ⦃smalls = small_range _
-                                  ⦃smallα = mathlib.Logic.Small.Defs.Small.lift {κ, κ, ℓ} _⦄⦄
-                                ⦃smallt = small_range _ ⦃smallα = Root.Small.lift {κ, κ, ℓ} _⦄⦄⦄
-                              ⦃smallt = small_range _ ⦃smallα = Root.Small.lift {κ, κ, ℓ} _⦄⦄)
-                          X S hS))
-                      (λ Z g hg.
-                        let instance d = (F.obj (Z ᵒᵖ₀)).coded in
-                        (x Z g hg,
-                          mem_q 𝒮 Z (
-                            Set.mem-union_left _
-                              (Set.mem-union_left _ (Set.mem-range_self (g, hg))))))
-                      (t₁, mem_q 𝒮 X (Set.mem-union_left _ (Set.mem-union_right _ (rng X t₁))))
-                      (t₂, mem_q 𝒮 X (Set.mem-union_right _ (rng X t₂)))
-                      (Presieve.FamilyOfElements.IsAmalgamation.of_Mono (Subfunctor.ι Q) ht₁)
-                      (Presieve.FamilyOfElements.IsAmalgamation.of_Mono (Subfunctor.ι Q) ht₂)),
-                λ x hx.
-                  let 𝒮 = λ (Z : C).
-                    Set.range λ (g : Subtype λ (g : Z ⟶⟨ 𝒞 ⟩ X). S.arrows Z g). x Z g.0 g.1 in
-                  let Q = subsheafify K {F = F} 𝒮 in
-                  let instance e = ((Subfunctor.to_functor Q).obj (X ᵒᵖ₀)).coded in
-                  obtain
-                    (ExistsUnique.unfold (
-                      Presieve.IsSheafFor.unfold
-                        (Presieve.IsSheaf.unfold
-                          (hQ 𝒮 λ Z.
-                            let instance cZ = (F.obj (Z ᵒᵖ₀)).coded in
-                            small_range _ ⦃smallα = Root.Small.lift {κ, κ, ℓ} _⦄)
-                          X S hS)
-                        (λ Z g hg. (x Z g hg,
-                          mem_q 𝒮 Z (Set.mem-range_self ⦃cα = (F.obj (Z ᵒᵖ₀)).coded⦄ (g, hg))))
-                        (Presieve.FamilyOfElements.Compatible.of_Mono (Subfunctor.ι Q) hx)))
-                    λ t ht. ∣ (t.0,
-                      Presieve.FamilyOfElements.IsAmalgamation.map (Subfunctor.ι Q) ht.0) ∣₁)
-          where
-            hQ : (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier)
-                → ((Z : C) → Root.Small {μ, ℓ ⊔ κ} (↥ 𝒮 Z))
-                → Presieve.IsSheaf J (Subfunctor.to_functor (subsheafify K {F = F} 𝒮))
-            hQ 𝒮 s =
-                IsSheaf-of_forall_aux h _ (λ Y R hR. IsSheafFor-subsheafify 𝒮 hR (H Y R hR))
-                  ⦃smallF = λ Z. dec ((Precoverage.Small.subsheafify_of_Small H 𝒮 s).out ⬝ (Z ᵒᵖ₀))⦄
+      mod _ {μ} {K : Precoverage 𝒞} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
+          {𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier} {Z : C} where
+        -- Element of the initial family.
+        pub base : {a : (F.obj (Z ᵒᵖ₀)).carrier} → a ∈ 𝒮 Z → SubsheafClosure K {F = F} 𝒮 Z a
+        base {a} h = dec (fold K 𝒮 Z a λ _ x _ _. x Z a h)
 
-            mem_q :
-                (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier) (Z : C) {a : (F.obj (Z ᵒᵖ₀)).carrier}
-                → a ∈ 𝒮 Z
-                → a ∈ (subsheafify K {F = F} 𝒮).obj (Z ᵒᵖ₀)
-            mem_q 𝒮 Z ha = unfold subsheafify Set ◌∈ᵖ◌ in (SubsheafClosure.base ha).out
+        -- Restriction of an element in the closure along a morphism.
+        pub restrict : {W : C} (h : Z ⟶⟨ 𝒞 ⟩ W) {a : (F.obj (W ᵒᵖ₀)).carrier}
+            → SubsheafClosure K {F = F} 𝒮 W a
+            → SubsheafClosure K {F = F} 𝒮 Z (⟦ F $₁ h ᵒᵖ₁ ⟧ a)
+        restrict {W} h {a} h' = dec (
+            fold K 𝒮 Z (⟦ F $₁ h ᵒᵖ₁ ⟧ a)
+              λ x x' x'' x₃. x'' Z W h a («unfold» K 𝒮 W a h'.out x x' x'' x₃))
 
-            rng : (X : C) (t : (F.obj (X ᵒᵖ₀)).carrier)
-                → t ∈ Set.range λ (g : X ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ g ᵒᵖ₁ ⟧ t
-            rng X t =
-                let instance c = (F.obj (X ᵒᵖ₀)).coded in
-                subst (λ y. y ∈ Set.range λ (g : X ⟶⟨ 𝒞 ⟩ X). ⟦ F $₁ g ᵒᵖ₁ ⟧ t)
-                  (types_congr_hom ⦃cX = c⦄ ⦃cY = c⦄ (Functor.map-id F (X ᵒᵖ₀)) t)
-                  (Set.mem-range_self (𝟙⟨ 𝒞 ⟩ X))
+        -- Gluing of sections in the closure.
+        pub amalgamate :
+            {R : Presieve 𝒞 Z} (hR : R ∈ K.coverings Z) {y : Presieve.FamilyOfElements F R}
+            (hy : Presieve.FamilyOfElements.Compatible {P = F} y)
+            (hmem : (W : C) (r : W ⟶⟨ 𝒞 ⟩ Z) (hr : El (R W r))
+              → SubsheafClosure K {F = F} 𝒮 W (y W r hr))
+            {t : (F.obj (Z ᵒᵖ₀)).carrier}
+            (ht : Presieve.FamilyOfElements.IsAmalgamation {P = F} y t)
+            → SubsheafClosure K {F = F} 𝒮 Z t
+        amalgamate {R} hR {y} hy hmem {t} ht = dec (
+            fold K 𝒮 Z t λ x x' x'' x₃.
+              x₃ Z R hR y hy
+                (in_all₃ λ x₄ x₅ x₆. «unfold» K 𝒮 x₄ (y x₄ x₅ x₆) (hmem x₄ x₅ x₆).out x x' x'' x₃) t
+                ht)
 
-        -- If `K` generates `J`, then any presheaf is a sheaf if and only if it is a sheaf
-        -- for all `K`-covers.
-        pub IsSheaf-type_iff {μ} : (H : Generates K J) {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
-            → Presieve.IsSheaf J F
-              ↔ ((X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
-        unfolding GrothendieckTopology.to_precoverage Set ◌∈ᵖ◌ ◌≤ᵖ◌
-        IsSheaf-type_iff H {F} =
-            (λ h X R hR. (Presieve.IsSheafFor.iff_generate _).1 (
-                Presieve.IsSheaf.unfold h X (Sieve.generate R)
-                  (Set.Subset.unfold (H.le_to_precoverage' ⬝ X) R hR)),
-              IsSheaf-of_forall H F)
+  from SubsheafClosure use encodes as SubsheafClosure-encodes, mere as SubsheafClosure-mere
 
-        -- If `K` generates `J`, then `J` is equal to the smallest Grothendieck topology containing
-        -- `K`. The converse is false, but holds if `K` is a coverage, see `Coverage.Generates-iff`.
-        pub to_grothendieck-eq : (H : Generates K J) → to_grothendieck K ≡ J
-        to_grothendieck-eq H =
-            le_antisymm (to_grothendieck-le_iff_le-to_precoverage.1 H.le_to_precoverage') (
-              le-topology_of_closed_sieves-IsSheaf (
-                (IsSheaf-type_iff H).1 λ X R hR. (Presieve.IsSheafFor.iff_generate _).1 (
-                  Presieve.IsSheaf.unfold (classifier-IsSheaf (to_grothendieck K)) X
-                    (Sieve.generate R) (generate-mem-to_grothendieck hR))))
-
-      pub IsSheaf-iff {μ ν} :
-          {A : Type μ} ⦃cA : Coded A⦄ ⦃𝒜 : Category {μ, ν} A⦄ {K : Precoverage 𝒞}
-          {J : GrothendieckTopology 𝒞} (H : Generates K J) {F : 𝒞 ᵒᵖᶜ ⥤ 𝒜}
-          → Presheaf.IsSheaf J F ↔ (
-              (X : C) (R : Presieve 𝒞 X)
-              → R ∈ K.coverings X
-              → (M : A) → Presieve.IsSheafFor (F ⋙ (coyoneda 𝒜).obj (M ᵒᵖ₀)) R)
-      IsSheaf-iff H = (λ h X R hR M. (IsSheaf-type_iff H).0 (Presheaf.IsSheaf.unfold h M) X R hR,
-          λ h. Presheaf.IsSheaf.fold λ M. (IsSheaf-type_iff H).1 λ X R hR. h X R hR M)
-
-    pub mk {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {K : Precoverage 𝒞}
-        {J : GrothendieckTopology 𝒞} (le_to_precoverage : K ≤ GrothendieckTopology.to_precoverage J)
-        (is_sheaf_of_forall_max : (F : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
-          → ((X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
-          → Presieve.IsSheaf J F)
-        → Generates K J
-    mk le_to_precoverage is_sheaf_of_forall_max = record {
-      le_to_precoverage' = le_to_precoverage;
-      is_sheaf_of_forall_max' = is_sheaf_of_forall_max;
-    }
-
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {K : Precoverage 𝒞}
-        {J : GrothendieckTopology 𝒞} (h : Generates K J) where
-      pub le-to_precoverage : K ≤ GrothendieckTopology.to_precoverage J
-      le-to_precoverage = h.le_to_precoverage'
-
-      pub IsSheaf-of_forall_max : (F : 𝒞 ᵒᵖᶜ ⥤ types {ℓ ⊔ κ})
-          → ((X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
-          → Presieve.IsSheaf J F
-      IsSheaf-of_forall_max = h.is_sheaf_of_forall_max'
-
-  from Generates use encodes as Generates-encodes, mere as Generates-mere
-
-pub from Precoverage.Generates use
-    encodes as Precoverage-Generates-encodes, mere as Precoverage-Generates-mere
-
-pub mod Coverage where
   mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    -- If `K` is a coverage, it generates the smallest Grothendieck topology containing `K`.
-    pub Generates-to_grothendieck :
-        (K : Coverage 𝒞) → Precoverage.Generates K.to_precoverage (to_grothendieck K)
-    Generates-to_grothendieck K = record {
-      le_to_precoverage' =
-          Precoverage.to_grothendieck-le_iff_le-to_precoverage.0
-            (rw (← to_grothendieck-to_precoverage) (le_refl _));
-      is_sheaf_of_forall_max' = λ _. (Presieve.IsSheaf.coverage _ _).1;
-    }
+    mod _ {μ} (K : Precoverage 𝒞) {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
+        (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier) where
+      -- The `K`-sheafification of a family of sets `𝒮` in `F`: If `F` is
+      -- a sheaf for `K`, this is the smallest subsheaf of `F` containing `𝒮`.
+      unfoldable pub subsheafify : Subfunctor F
+      subsheafify = record {
+        obj = λ U'. set_of λ x. SubsheafClosureᵖ K {F = F} 𝒮 U'.unop x;
+        map' =
+            unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
+            in_all₃ λ U' _ x.
+              Set.Subset.fold ⦃cα = (F.obj U').coded⦄
+                λ x' ht. (SubsheafClosure.restrict (⇓ x).unop (dec ht)).out;
+      }
 
-    pub Generates-iff : {J : GrothendieckTopology 𝒞} {K : Coverage 𝒞}
-        → Precoverage.Generates K.to_precoverage J ↔ to_grothendieck K ≡ J
-    Generates-iff {K} =
-        (λ h. rw (← to_grothendieck-to_precoverage) (Precoverage.Generates.to_grothendieck-eq h),
-          λ a. rw (← a) (Generates-to_grothendieck K))
+      pub subsheafify-obj :
+          (U : C ᵒᵖ) → subsheafify.obj U ≡ set_of λ x. SubsheafClosureᵖ K {F = F} 𝒮 U.unop x
+      unfolding subsheafify
+      subsheafify-obj U = refl
+
+    -- If `F` is a sheaf for `R` and `R ∈ K.coverings X`, then the `K`-sheafification of `𝒮` is a
+    -- sheaf for `R`.
+    pub IsSheafFor-subsheafify {μ} :
+        {K : Precoverage 𝒞} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier)
+        {X : C} {R : Presieve 𝒞 X} (h : R ∈ K.coverings X) (h' : Presieve.IsSheafFor F R)
+        → Presieve.IsSheafFor (Subfunctor.to_functor (subsheafify K {F = F} 𝒮)) R
+    unfolding subsheafify Presieve.FamilyOfElements.map Set Subfunctor.ι ◌∈ᵖ◌
+    IsSheafFor-subsheafify {K} {F} 𝒮 {X} h h' =
+        let ι = Subfunctor.ι (subsheafify K {F = F} 𝒮) in
+        (Presieve.IsSeparatedFor.and_exists_IsAmalgamation_iff_IsSheafFor {ℓ, κ, μ}).0
+          (Presieve.IsSeparatedFor.of_Mono ι (Presieve.IsSheafFor.is_separated_for h'),
+            λ x hx.
+              let c = Presieve.FamilyOfElements.Compatible.map ι hx in
+              obtain
+                (ExistsUnique.unfold ⦃cα = (F.obj (X ᵒᵖ₀)).coded⦄
+                  (Presieve.IsSheafFor.unfold h' _ c))
+                λ t (ht, _). ∣ ((t,
+                    (SubsheafClosure.amalgamate {K = K} {𝒮 = 𝒮} h c
+                      (λ a b r. dec unfold DFunLike.coe in (x a b r).1) ht).out),
+                  Presieve.FamilyOfElements.IsAmalgamation.of_Mono ι unfold DFunLike.coe in ht) ∣₁)
+
+  pub mod SmallConstruction where
+    -- Upper bound for the sections of `subsheafify`: If for every `X : C`, the underlying
+    -- type of `𝒮 X` embeds into `ι X`, the sections of `subsheafify K 𝒮` on `X` embed into
+    -- `Witness K ι X`.
+    pub data Witness {ℓ κ μ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (K : Precoverage 𝒞)
+        (ι : C → Type μ) : C → Type (ℓ ⊔ κ ⊔ μ) where
+      base : (X : C) → ι X → Witness K ι X
+      restrict : {X Y : C} → (X ⟶⟨ 𝒞 ⟩ Y) → Witness K ι Y → Witness K ι X
+      -- Family of elements over a covering in `K`. Note that it is not necessarily compatible.
+      amalgamate : {X : C} {R : Presieve 𝒞 X}
+          → R ∈ K.coverings X
+          → ((W : C) (r : W ⟶⟨ 𝒞 ⟩ X) → El (R W r) → Witness K ι W)
+          → Witness K ι X
+
+    pub mod Witness where
+      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {K : Precoverage 𝒞}
+          {ι : C → Type μ} ⦃cι : (a : C) → Coded (ι a)⦄ where
+        unfoldable pub code : (a : C) → Witness K ι a → V⁰ {ℓ ⊔ κ ⊔ μ}
+        code _ x = elim x as (λ _ _. V⁰) [
+          | Witness.base X a ↦
+              ind_tag 0 (
+                ind_pair (ind_field {ℓ, ℓ ⊔ κ ⊔ μ} C cC X)
+                  (ind_field {μ, ℓ ⊔ κ ⊔ μ} (ι X) (cι X) a))
+          | Witness.restrict {X} {Y} f (_ → ih) ↦ ind_tag 1 (
+              ind_pair (ind_field {ℓ, ℓ ⊔ κ ⊔ μ} C cC X) (
+                ind_pair (ind_field {ℓ, ℓ ⊔ κ ⊔ μ} C cC Y)
+                  (ind_pair (ind_field {κ, ℓ ⊔ κ ⊔ μ} (X ⟶⟨ 𝒞 ⟩ Y) Quiver.Hom-coded f) ih)))
+          | Witness.amalgamate {X} {R} _ (_ → ih) ↦ ind_tag 2 (
+              ind_pair (ind_field {ℓ, ℓ ⊔ κ ⊔ μ} C cC X) (
+                ind_pair (ind_field {ℓ ⊔ κ, ℓ ⊔ κ ⊔ μ} (Presieve 𝒞 X) Π_coded R) (
+                  ind_branches C cC λ W.
+                    ind_branches (W ⟶⟨ 𝒞 ⟩ X) Quiver.Hom-coded
+                      λ r. ind_branches (El (R W r)) El-coded λ a. ih W r a)))
+        ]
+
+        pub code_inj : (a : C) (x : Witness K ι a) (a' : C) (x' : Witness K ι a')
+            → code a x ≡ code a' x'
+            → Path ((w : C) × Witness K ι w) (a, x) (a', x')
+        unfolding code
+        code_inj _ x =
+            elim x
+              as (λ a x.
+                (a' : C) (x'' : Witness K ι a')
+                → code a x ≡ code a' x''
+                → Path ((w : C) × Witness K ι w) (a, x) (a', x'')) [
+                  | Witness.base X a ↦ λ _ x.
+                      elim x
+                        as (λ a' x.
+                          code X (Witness.base X a) ≡ code a' x
+                          → Path ((w : C) × Witness K ι w) (X, Witness.base X a) (a', x)) [
+                            | Witness.base X' a' ↦ λ p.
+                                let p' = ind_untag p in
+                                let p'' = ind_snd p' in
+                                let e = ind_field_path (λ _. C) (λ _. cC) X X' (ind_fst p') in
+                                let e' = ind_field_path (λ i. ι (e i)) (λ i. cι (e i)) a a' p'' in
+                                λ i. (e i, Witness.base (e i) (e' i))
+                            | _ ↦ λ p. ind_apart p tt
+                          ]
+                  | Witness.restrict {X} {Y} f (a → ih) ↦ λ _ x.
+                      elim x
+                        as (λ a' x.
+                          code X (Witness.restrict {X = X} {Y = Y} f a) ≡ code a' x
+                          → Path ((w : C) × Witness K ι w) (X, Witness.restrict {X = X} {Y = Y} f a)
+                              (a', x)) [
+                                | Witness.restrict {X = X'} {Y = Y'} f' a' ↦ λ p.
+                                    let p' = ind_untag p in
+                                    let p'' = ind_snd p' in
+                                    let e = ind_field_path (λ _. C) (λ _. cC) X X' (ind_fst p') in
+                                    let p₃ = ind_snd p'' in
+                                    let e' = ind_field_path (λ _. C) (λ _. cC) Y Y' (ind_fst p'') in
+                                    let p₄ = ind_snd p₃ in
+                                    let e'' =
+                                      ind_field_path {κ, ℓ ⊔ κ ⊔ μ} (λ i. e i ⟶⟨ 𝒞 ⟩ e' i)
+                                        (λ _. Quiver.Hom-coded) f f' (ind_fst p₃) in
+                                    let e₃ =
+                                      ind_refit C cC (λ w. Witness K ι w) (λ i. e' i) a a'
+                                        (ih Y' a' p₄) in
+                                    λ i. (e i, Witness.restrict {X = e i} {Y = e' i} (e'' i) (e₃ i))
+                                | _ ↦ λ p. ind_apart p tt
+                              ]
+                  | Witness.amalgamate {X} {R} hR (h → ih) ↦ λ _ x.
+                      elim x
+                        as (λ a x.
+                          code X (Witness.amalgamate {X = X} {R = R} hR h) ≡ code a x
+                          → Path ((w : C) × Witness K ι w)
+                              (X, Witness.amalgamate {X = X} {R = R} hR h) (a, x)) [
+                                | Witness.amalgamate {X = X'} {R = R'} _ h' ↦ λ p.
+                                    let p' = ind_untag p in
+                                    let p'' = ind_snd p' in
+                                    let e = ind_field_path (λ _. C) (λ _. cC) X X' (ind_fst p') in
+                                    let p₃ = ind_snd p'' in
+                                    let e' =
+                                      ind_field_path (λ i. Presieve 𝒞 (e i))
+                                        (λ _. Presieve.coded {𝒞 = 𝒞}) R R' (ind_fst p'') in
+                                    let e'' = ind_law (λ i. e' i ∈ K.coverings (e i)) hR in
+                                    let e₃ =
+                                      ind_fun_path (λ _. C)
+                                        (λ i W. (r : W ⟶⟨ 𝒞 ⟩ e i) → El (e' i W r) → Witness K ι W)
+                                        h h'
+                                        λ l.
+                                          let q = ind_branches_path (λ _. C) (λ _. cC) p₃ l in
+                                          ind_fun_path (λ i. l i ⟶⟨ 𝒞 ⟩ e i)
+                                            (λ i r. El (e' i (l i) r) → Witness K ι (l i)) (h (l 0))
+                                            (h' (l 1))
+                                            λ l'.
+                                              let q' =
+                                                ind_branches_path (λ i. l i ⟶⟨ 𝒞 ⟩ e i)
+                                                  (λ _. Quiver.Hom-coded) q l' in
+                                              ind_fun_path (λ i. El (e' i (l i) (l' i)))
+                                                (λ i _. Witness K ι (l i)) (h (l 0) (l' 0))
+                                                (h' (l 1) (l' 1))
+                                                λ l''.
+                                                  let q'' =
+                                                    ind_branches_path {0, ℓ ⊔ κ ⊔ μ}
+                                                      (λ i. El (e' i (l i) (l' i))) (λ _. El-coded)
+                                                      q' l'' in
+                                                  ind_refit C cC (λ w. Witness K ι w) (λ i. l i)
+                                                    (h (l 0) (l' 0) (l'' 0))
+                                                    (h' (l 1) (l' 1) (l'' 1))
+                                                    (ih (l 0) (l' 0) (l'' 0) (l 1)
+                                                      (h' (l 1) (l' 1) (l'' 1)) q'') in
+                                    λ i.
+                                      (e i, Witness.amalgamate {X = e i} {R = e' i} (e'' i) (e₃ i))
+                                | _ ↦ λ p. ind_apart p tt
+                              ]
+                ]
+
+        instance pub coded : {a : C} → Coded (Witness K ι a)
+        coded {a} =
+            by_paths (code a)
+              λ x y p. ind_refit C cC (λ w. Witness K ι w) (λ _. a) x y (code_inj a x a y p)
+
+    from Witness use coded as Witness-coded
+
+    abbrev pub Witness-Below {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : C → Type μ} {K : Precoverage 𝒞}
+        {motive : (a : C) → Witness K ι a → Type ν}
+        ⦃c_motive : (a : C) (t : Witness K ι a) → Coded (motive a t)⦄ {a : C} (t : Witness K ι a)
+        → Type (ℓ ⊔ ν ⊔ κ ⊔ μ)
+    Witness-Below {C} ⦃𝒞⦄ {motive} t =
+        (elim t as (λ _ _. U) [
+          | Witness.base _ _ ↦ ⟨ PUnit ⟩
+          | Witness.restrict {Y} _ (a → a_ih) ↦
+              ⟨◌⟩ (motive Y a × a_ih.carrier) ⦃c = PProd.coded ⦃cβ = a_ih.coded⦄⦄
+          | Witness.amalgamate {X} {R} _ (h → h_ih) ↦
+              ⟨◌⟩
+                ((W : C) (r : W ⟶⟨ 𝒞 ⟩ X) (a : El (R W r))
+                  → motive W (h W r a) × (h_ih W r a).carrier)
+                ⦃c = Π_coded
+                  ⦃b = λ W.
+                    Π_coded ⦃b = λ r. Π_coded ⦃b = λ a. PProd.coded ⦃cβ = (h_ih W r a).coded⦄⦄⦄⦄⦄
+        ]).carrier
+
+    pub mod Witness where
+      mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {ι : C → Type μ}
+          {K : Precoverage 𝒞} {motive : (a : C) → Witness K ι a → Type ν}
+          ⦃c_motive : (a : C) (t : Witness K ι a) → Coded (motive a t)⦄ {a : C} (t : Witness K ι a)
+          (F₁ : (a : C) (t : Witness K ι a) → Witness-Below {motive = motive} t → motive a t) where
+        abbrev pub brec_on-go : motive a t × Witness-Below {motive = motive} t
+        brec_on-go = elim t as (λ a t. motive a t × Witness-Below {motive = motive} t) [
+          | Witness.base X a ↦ (F₁ X (Witness.base X a) (record {}), record {})
+          | Witness.restrict {X} f (a → a_ih) ↦ (F₁ X (Witness.restrict f a) a_ih, a_ih)
+          | Witness.amalgamate {X} hR (h → h_ih) ↦ (F₁ X (Witness.amalgamate hR h) h_ih, h_ih)
+        ]
+
+        abbrev pub brec_on : motive a t
+        brec_on = (brec_on-go).0
+
+      abbrev pub eval-cases {ℓ κ μ} :
+          {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {K : Precoverage 𝒞} (ι : C → Type (ℓ ⊔ κ))
+          (motive : (x : C) → Witness K ι x → Type μ) (x : C) (y : Witness K ι x)
+          (h₁ : (X : C) (i : ι X) → motive X (Witness.base X i))
+          (h₂ : (x Y : C) (f : x ⟶⟨ 𝒞 ⟩ Y) (i : Witness K ι Y) → motive x (Witness.restrict f i))
+          (h₃ : (x : C) (R : Presieve 𝒞 x) (hR : R ∈ K.coverings x)
+              (h : (W : C) (r : W ⟶⟨ 𝒞 ⟩ x) → El (R W r) → Witness K ι W)
+            → motive x (Witness.amalgamate hR h))
+          → motive x y
+      eval-cases ι motive x y h₁ h₂ h₃ = elim y as motive [
+        | Witness.base X a ↦ h₁ X a
+        | Witness.restrict {X} {Y} f a ↦ h₂ X Y f a
+        | Witness.amalgamate {X} {R} hR h ↦ h₃ X R hR h
+      ]
+
+      mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {K : Precoverage 𝒞}
+          {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} where
+        mod _ (hF : (X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
+            (ι : C → Type (ℓ ⊔ κ)) where
+          pub eval-f-ExistsUnique-amalgamation :
+              (x : C) (R : Presieve 𝒞 x) (hR : R ∈ K.coverings x)
+              (h : (W : C) (r : W ⟶⟨ 𝒞 ⟩ x) → El (R W r) → Witness K ι W)
+              (x' : Witness-Below ⦃c_motive = λ x _. Option.coded ⦃cα = (F.obj (x ᵒᵖ₀)).coded⦄⦄
+                (Witness.amalgamate hR h))
+              (hall : El (
+                ∀₃ᵖ λ (W : C) (r : W ⟶⟨ 𝒞 ⟩ x) (hr : El (R W r)).
+                  Option.is_some (x' W r hr).0 ≡ᵖ true))
+              (hy : Presieve.FamilyOfElements.Compatible {P = F} {R = R}
+                λ x x'' hr. Option.get (x' x x'' hr).0 (hall ⬝ x ⬝ x'' ⬝ hr))
+              → El (
+                  ∃ᵖ λ (x'' : (F.obj (x ᵒᵖ₀)).carrier).
+                    Presieve.FamilyOfElements.IsAmalgamationᵖ {P = F} {R = R}
+                      (λ x x₃ hr. Option.get (x' x x₃ hr).0 (hall ⬝ x ⬝ x₃ ⬝ hr))
+                      x''
+                    ∧ᵖ ∀ᵖ λ (y : (F.obj (x ᵒᵖ₀)).carrier).
+                      Presieve.FamilyOfElements.IsAmalgamationᵖ {P = F} {R = R}
+                        (λ x x₃ hr. Option.get (x' x x₃ hr).0 (hall ⬝ x ⬝ x₃ ⬝ hr))
+                        y
+                      →ᵖ y ≡ᵖ x'')
+          unfolding ExistsUniqueᵖ
+          eval-f-ExistsUnique-amalgamation x R hR h x' hall hy =
+              Presieve.IsSheafFor.unfold (hF x R hR)
+                (λ x x'' hr. Option.get (x' x x'' hr).0 (hall ⬝ x ⬝ x'' ⬝ hr)) hy
+
+          abbrev pub eval-f :
+              (t : (X : C) → ι X → (F.obj (X ᵒᵖ₀)).carrier) (x : C) (y : Witness K ι x)
+              (f : Witness-Below
+                ⦃c_motive = λ x _. Option.coded ⦃cα = (F.obj (record { unop = x })).coded⦄⦄ y)
+              → Option (F.obj (record { unop = x })).carrier
+          eval-f t x y f =
+              eval-cases ι
+                (λ x.
+                  let instance cx = (F.obj (record { unop = x })).coded in
+                  λ x''.
+                    Witness-Below {motive = λ x _. Option (F.obj (record { unop = x })).carrier}
+                      ⦃c_motive = λ x.
+                        let instance cx' = (F.obj (record { unop = x })).coded in λ _. Option.coded⦄
+                      x''
+                    → Option (F.obj (record { unop = x })).carrier)
+                x y (λ X i _. some (t X i))
+                (λ x.
+                  let instance cx = (F.obj (record { unop = x })).coded in
+                  λ Y f _ x''.
+                    ◌>>=⟨◌⟩◌ ⦃cα = (F.obj (record { unop = Y })).coded⦄
+                      {β = (F.obj (record { unop = x })).carrier} x''.0 (Option.monad).to_bind
+                      λ x. some (⟦ F $₁ f ᵒᵖ₁ ⟧ x))
+                (λ x.
+                  let instance cx = (F.obj (record { unop = x })).coded in
+                  λ R hR h x''.
+                    diteᶜ
+                      (∀₃ᵖ λ (W : C) (r : W ⟶⟨ 𝒞 ⟩ x) (hr : El (R W r)).
+                        Option.is_some (x'' W r hr).0 ≡ᵖ true)
+                      (λ hall.
+                        diteᶜ
+                          (Presieve.FamilyOfElements.Compatibleᵖ {R = R}
+                            λ x x₄ hr. Option.get (x'' x x₄ hr).0 (hall ⬝ x ⬝ x₄ ⬝ hr))
+                          (λ hy. some (Exists.choose
+                              (eval-f-ExistsUnique-amalgamation x R hR h x'' hall hy)))
+                          λ _. none)
+                      λ _. none)
+                f
+
+        -- Realization of a term of `Witness K ι X` as a section of `F` over
+        -- `X`. By construction, the sections will lie in the subsheaf `subsheafify K 𝒮`. This
+        -- takes values in `Option`, because not every term constructed from the amalgamation
+        -- constructor corresponds to a compatible family.
+        unfoldable pub eval :
+            (hF : (X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
+            (ι : C → Type (ℓ ⊔ κ)) (t : (X : C) → ι X → (F.obj (X ᵒᵖ₀)).carrier) {X : C}
+            → Witness K ι X
+            → Option (F.obj (X ᵒᵖ₀)).carrier
+        eval h ι t a = brec_on ⦃c_motive = λ _ _. Option.coded ⦃cα = _⦄⦄ a (eval-f h ι t)
+
+  from SmallConstruction.Witness use coded as SmallConstruction-Witness-coded
+
+  pub mod Small where
+    -- If `𝒮 Z` is `ℓ ⊔ κ`-small for every `Z`, then the subsheaf generated by `𝒮 Z` has
+    -- `ℓ ⊔ κ`-small sections.
+    pub subsheafify_of_Small {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {K : Precoverage 𝒞}
+        {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝}
+        (hF : (X : C) (R : Presieve 𝒞 X) → R ∈ K.coverings X → Presieve.IsSheafFor F R)
+        (𝒮 : (Z : C) → Set (F.obj (Z ᵒᵖ₀)).carrier) (h : (Z : C) → Root.Small {μ, ℓ ⊔ κ} (↥ (𝒮 Z)))
+        → FunctorToTypes.Small {ℓ, κ, μ, ℓ ⊔ κ} (Subfunctor.to_functor (subsheafify K {F = F} 𝒮))
+    unfolding SmallConstruction.Witness.eval subsheafify Set ◌∈ᵖ◌
+    subsheafify_of_Small {C} ⦃𝒞⦄ {K} {F} hF 𝒮 h = record { out = in_all λ X. enc (main X.unop) }
+      where
+        ι : C → Type (ℓ ⊔ κ)
+        ι Z = let instance c = (F.obj (Z ᵒᵖ₀)).coded in Shrink (↥ 𝒮 Z) ⦃smallα = h Z⦄
+
+        ev : (Z : C) → SmallConstruction.Witness K ι Z → Option (F.obj (Z ᵒᵖ₀)).carrier
+        ev Z = SmallConstruction.Witness.eval hF ι λ Z i.
+            let instance c = (F.obj (Z ᵒᵖ₀)).coded in
+            (⟦ Equiv.symm (equiv_shrink (↥ 𝒮 Z) ⦃smallα = h Z⦄) ⟧ i).0
+
+        Q : (Z : C) → (F.obj (Z ᵒᵖ₀)).carrier → Ω
+        Q Z a = ∃ᵖ λ (i : SmallConstruction.Witness K ι Z). ev Z i ≡ᵖ some a
+
+        dt : {T : Type μ} ⦃cT : Coded T⦄ (c : Ω) (a : El c → T) (b : El (¬ᵖ c) → T) (v : T)
+            → El c
+            → ((p : El c) → a p ≡ v)
+            → diteᶜ c a b ≡ v
+        dt c a b v hc hv =
+            dite-eq_left_of_eq-true {dc = classical} {t = a} {e = b}
+              (Eq.prop_intro (λ _. in_true) λ _. hc)
+            ∙ hv _
+
+        og : {T : Type μ} ⦃cT : Coded T⦄ (o : Option T) (a : T)
+            → o ≡ some a
+            → (p : Option.is_some o ≐ true) → Option.get o p ≡ a
+        og {T} none a e p = absurd (out_false (Option.get-none-not-is_some {α = T} p))
+        og (some b) a e p = Injective.unfold (Option.some-Injective _) _ _ e
+
+        uq :
+            {T : Type μ} ⦃cT : Coded T⦄ (p : T → Ω)
+            (s : El (∃ᵖ λ (a : T). p a ∧ᵖ ∀ᵖ λ (b : T). p b →ᵖ b ≡ᵖ a)) (x : T)
+            → El (p x)
+            → Exists.choose s ≡ x
+        uq {T} p s x hx = sym (out_eq (Exists.choose_spec s ⬝₁ ⬝ x ⬝ hx))
+
+        bs : (Z : C) (a : (F.obj (Z ᵒᵖ₀)).carrier) → a ∈ 𝒮 Z → El (Q Z a)
+        bs Z a ha =
+            let instance c = (F.obj (Z ᵒᵖ₀)).coded in
+            let e = equiv_shrink (↥ 𝒮 Z) ⦃smallα = h Z⦄ in
+            in_ex (SmallConstruction.Witness.base Z (⟦ e ⟧ (a, ha)))
+              (in_eq (ap (λ s. some s.0) (Equiv.symm_apply_apply e (a, ha))))
+
+        rs : (Z W : C) (f : Z ⟶⟨ 𝒞 ⟩ W) (a : (F.obj (W ᵒᵖ₀)).carrier)
+            → El (Q W a)
+            → El (Q Z (⟦ F $₁ f ᵒᵖ₁ ⟧ a))
+        rs Z W f a hQ =
+            let instance c = (F.obj (Z ᵒᵖ₀)).coded in
+            let instance c' = (F.obj (W ᵒᵖ₀)).coded in
+            let g = λ (s : (F.obj (W ᵒᵖ₀)).carrier). some (⟦ F $₁ f ᵒᵖ₁ ⟧ s) in
+            obtain (out_ex hQ) λ i hi. in_ex (SmallConstruction.Witness.restrict f i) (
+              in_eq
+                (Option.bind_apply {x = ev W i} {f = g} ∙ ap (λ o. Option.bind o g) (out_eq hi)))
+
+        am : (Z : C) (R : Presieve 𝒞 Z)
+            → R ∈ K.coverings Z
+            → (y : Presieve.FamilyOfElements F R) → Presieve.FamilyOfElements.Compatible {P = F} y
+            → El (∀₃ᵖ λ (W : C) (r : W ⟶⟨ 𝒞 ⟩ Z) (hr : El (R W r)). Q W (y W r hr))
+            → (x : (F.obj (Z ᵒᵖ₀)).carrier) → Presieve.FamilyOfElements.IsAmalgamation {P = F} y x
+            → El (Q Z x)
+        am Z R hR y hy hQ x hx =
+            let instance cz = (F.obj (Z ᵒᵖ₀)).coded in
+            let w =
+              λ (W : C) (r : W ⟶⟨ 𝒞 ⟩ Z) (hr : El (R W r)). Classical.choose (hQ ⬝ W ⬝ r ⬝ hr) in
+            let s : (W : C) (r : W ⟶⟨ 𝒞 ⟩ Z) (hr : El (R W r)) → ev W (w W r hr) ≡ some (y W r hr) =
+              λ W r hr.
+                let instance cw = (F.obj (W ᵒᵖ₀)).coded in
+                out_eq (Classical.choose_spec (hQ ⬝ W ⬝ r ⬝ hr)) in
+            in_ex (SmallConstruction.Witness.amalgamate hR w) (
+              in_eq (
+                dt _ _ _ (some x) (in_all₃ λ W r hr. in_eq (ap Option.is_some (s W r hr))) λ H.
+                  let fam : Presieve.FamilyOfElements F R =
+                    λ W r hr. Option.get (ev W (w W r hr)) (H ⬝ W ⬝ r ⬝ hr) in
+                  let fe : fam ≡ y = fun_ext λ W.
+                    fun_ext λ r. fun_ext λ hr. og ⦃cT = (F.obj (W ᵒᵖ₀)).coded⦄ _ _ (s W r hr) _ in
+                  dt _ _ _ (some x)
+                    (subst (Presieve.FamilyOfElements.Compatible {P = F}) (sym fe) hy)
+                    λ hc. ap some (
+                      uq (Presieve.FamilyOfElements.IsAmalgamationᵖ {P = F} fam) _ x (
+                        subst (λ g. Presieve.FamilyOfElements.IsAmalgamation {P = F} g x) (sym fe)
+                          hx))))
+
+        ex : (Z : C) (x : ↥ (subsheafify K {F = F} 𝒮).obj (Z ᵒᵖ₀)) → El (Q Z x.0)
+        ex Z x = SubsheafClosure.unfold K {F = F} 𝒮 Z x.0 x.1 Q bs rs am
+
+        wt : (Z : C) → ↥ (subsheafify K {F = F} 𝒮).obj (Z ᵒᵖ₀) → SmallConstruction.Witness K ι Z
+        wt Z x = Classical.choose (ex Z x)
+
+        sp : (Z : C) (x : ↥ (subsheafify K {F = F} 𝒮).obj (Z ᵒᵖ₀)) → ev Z (wt Z x) ≡ some x.0
+        sp Z x = let instance c = (F.obj (Z ᵒᵖ₀)).coded in out_eq (Classical.choose_spec (ex Z x))
+
+        main : (Z : C) → Root.Small {μ, ℓ ⊔ κ} (↥ (subsheafify K {F = F} 𝒮).obj (Z ᵒᵖ₀))
+        main Z =
+            let instance c = (F.obj (Z ᵒᵖ₀)).coded in
+            Root.Small.of_Injective {f = wt Z} (
+              Injective.fold λ a b e. Subtype.ext (
+                Injective.unfold (Option.some-Injective _) _ _
+                  (sym (sp Z a) ∙ ap (ev Z) e ∙ sp Z b)))
+
+pub from Precoverage.SubsheafClosure use
+    encodes as Precoverage-SubsheafClosure-encodes, mere as Precoverage-SubsheafClosure-mere
+pub from Precoverage.SmallConstruction.Witness use
+    coded as Precoverage-SmallConstruction-Witness-coded
+
+-- ── rulesets
+pub ruleset simps = (Precoverage.subsheafify-obj)

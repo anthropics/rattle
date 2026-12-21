@@ -1,233 +1,354 @@
--- Copyright (c) 2025 Stefan Kebekus. All rights reserved.
+-- Copyright (c) 2026 Stefan Kebekus. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Stefan Kebekus
 -- Modified by Anthropic, 2026-12-13
 --
--- # Principles of Isolated Zeros and Identity Principles for Meromorphic Functions
---
--- In line with results in `mathlib.Analysis.Analytic.IsolatedZeros` and
--- `mathlib.Analysis.Analytic.Uniqueness`, this file establishes principles of isolated zeros and
--- identity principles for meromorphic functions.
---
--- Compared to the results for analytic functions, the principles established here are a little more
--- complicated to state. This is because meromorphic functions can be modified at will along
--- discrete subsets and still remain meromorphic.
+-- # Meromorphic API for the Logarithmic Derivative
 
-from mathlib.Analysis.Calculus.Deriv.Basic use deriv
-from mathlib.Analysis.Meromorphic.Basic use MeromorphicAt, MeromorphicOn
+from mathlib.Algebra.BigOperators.Finprod use
+    finprod-eq-prod_of_mul_support-subset, finsum-eq-sum_of_support-subset, ∏ᶠ◌, ∑ᶠ◌
+use mathlib.Algebra.Notation.Pi.Defs.Pi
+use mathlib.Algebra.Notation.Support.Function
+from mathlib.Analysis.Analytic.Basic use AnalyticAtᵖ
+from mathlib.Analysis.Calculus.LogDeriv use
+    log_deriv, log_deriv-const, log_deriv-fun-zpow, log_deriv-mul, log_deriv-prod
+from mathlib.Analysis.Meromorphic.Basic use Meromorphic, MeromorphicOn
 from mathlib.Analysis.Meromorphic.Order use meromorphic_order_at
-from mathlib.Base.Steps use in_all₂
-use mathlib.Core.Prelude.Or
-use mathlib.Data.ENat.Monoid.ENat
-from mathlib.Data.Int.Order.Basic use Int-partial_order
+use mathlib.Data.Int.Cast.Basic.Int
+from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
+from mathlib.Data.Set.Defs use Set-has_subset_sign
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
-    AddGroupWithOne-to_add_monoid_with_one, Int-add_left_mono, Int-char_zero, Int-ring,
-    Int-zero_le_one_class, NegZeroClass-to_zero, Pi-has_zero, Ring-to_add_group_with_one,
-    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionMonoid-to_sub_neg_zero_monoid, sub-eq-zero
+    AddCommGroup-to_division_add_comm_monoid, AddCommGroupWithOne-to_add_group_with_one,
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group, AddGroupWithOne-to_int_cast,
+    AddMonoidWithOne-to_one, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    CommRing-to_non_assoc_comm_ring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
+    DivInvMonoid-to_zpow, DivisionRing-to_div_inv_monoid, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, GroupWithZero-to_monoid_with_zero, Int-semiring, Monoid-to_mul_one_class,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_one, MulOneClass-to_mul_one,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class, NegZeroClass-to_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
+    NonAssocRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    Pi-add_comm_monoid, Pi-comm_monoid, Pi-div_inv_monoid, Pi-has_add, Pi-has_mul, Pi-has_pow,
+    Pi-has_zero, Pi-sub_neg_monoid, Ring-to_add_group_with_one, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid,
+    SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    ZPow-to_pow, ZSMul-to_smul, distrib_of_semiring, mul_zero_class_of_semiring, zero-mul,
+    zpow-ne-zero, zpow-zero, ℤ↑, ∏∈, ∑∈
 from mathlib.Prelude.Analysis use
     NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedCommRing-to_non_unital_normed_comm_ring, NormedField-to_metric_space,
-    NormedField-to_normed_comm_ring, NormedSpace, NormedSpace-to_module,
-    SeminormedAddCommGroup-to_pseudo_metric_space
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup-to_add_comm_group, NormedAlgebra, NormedAlgebra-to_normed_space,
+    NormedCommRing-to_non_unital_normed_comm_ring, NormedDivisionRing-to_normed_ring,
+    NormedField-to_field, NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring,
+    NormedField-to_normed_space, NormedRing-to_non_unital_normed_ring,
+    NormedRing-to_seminormed_ring, SeminormedRing-to_pseudo_metric_space
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, by_em, dec, enc, in_all, in_eq, of_true, or_elim, out_eq,
-    out_not, out_or, Π_encodes, Ω, Ω_coded, ℤ_coded, →_encodes, ≡_encodes, ⊤ᵖ, ⊥_encodes, 𝟘, ◌→ᵖ◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁
+    Coded, El-coded, El-encodes, ap, dec, in_all, in_all₄, in_eq, refl, sym, Π_coded, Π_encodes, ℤ,
+    ℤ_coded, →_encodes, ∀ᵖ, ≡_encodes, ⊥_encodes, 𝟘, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Set, Set-has_compl, Set-has_membership, Set-has_union, WithTop-coded, WithTop-top, and_impᵖ,
-    implies_true, set_of, ⊤
+    Finset, Finset-set_like, Finset-set_like-coe, Set, Set-has_le, Set-has_membership,
+    SetLike-has_membership, WithTop-top, ⊤, ◌⊆◌
 from mathlib.Prelude.Topology use
-    AccPt, EMetricSpace-metrizable_space, EventuallyEqᵖ, Eventuallyᵖ, MetricSpace-to_emetric_space,
-    PseudoMetricSpace-to_uniform_space, UniformSpace-to_topological_space, ∀ᶠ, ∃ᶠ, ◌=ᶠᵖ⟨◌⟩◌,
-    ◌=ᶠ⟨◌⟩◌, 𝓝ˢ◌, 𝓝≠◌, 𝓟◌
-from mathlib.SolverAdapter.Logic use by_tauto, prop
-from mathlib.Topology.Algebra.Module.PerfectSpace use perfect_space_nontrivially_normed_field
-use mathlib.Topology.ClusterPt.AccPt
-from mathlib.Topology.DiscreteSubset use mem-codiscrete_within_iff_forall_mem-nhds_ne
-from mathlib.Topology.GDelta.MetrizableSpace use t6_space_of_metrizable_space
-from mathlib.Topology.Perfect use PerfectSpace-not_isolated, Preperfect
-use mathlib.Topology.Perfect.Preperfect
-use mathlib.Topology.Separation.Basic.IsOpen
-from mathlib.Topology.Separation.GDelta use T6Space-to_t5_space
-from mathlib.Topology.Separation.Regular use T5Space-to_t1_space
+    EventuallyEqᵖ, Eventuallyᵖ, PseudoMetricSpace-to_uniform_space,
+    UniformSpace-to_topological_space, ◌=ᶠ⟨◌⟩◌
 from std.Logic use ◌≢◌
-use std.Logic.Iff
 mod AnalyticAt where
-  pub from mathlib.Analysis.Analytic.Order.AnalyticAt use analytic_order_at-eq-zero
-  pub from mathlib.Analysis.Meromorphic.Order.AnalyticAt use meromorphic_order_at-eq
+  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use zpow
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.AnalyticAt use differentiable_at
 mod Eventually where
-  pub from mathlib.Order.Filter.Basic.Eventually use frequently, mono
-  pub from mathlib.Topology.NhdsSet.Eventually use nhds_set_iff_exists
-mod EventuallyEq where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.EventuallyEq use nhds_ne-deriv
-  pub from mathlib.Order.Filter.Basic.EventuallyEq use iff_sub
-  pub from mathlib.Topology.DiscreteSubset.EventuallyEq use
-      codiscrete_within_iff_forall_Eventually-nhds_ne
+  pub from mathlib.Order.Filter.Basic.Eventually use mono, mp
+  pub from mathlib.Order.Filter.Finite.Eventually use all_Finset
 mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use not-Frequently
   pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
   pub from mathlib.Topology.DiscreteSubset.Filter use codiscrete_within
-mod Frequently where
-  pub from mathlib.Order.Filter.Basic.Frequently use and-Eventually, mono
-  pub from mathlib.Order.Filter.Defs.Frequently use «unfold»
-pub mod MeromorphicAt where
-  pub from mathlib.Analysis.Meromorphic.Basic.MeromorphicAt use
-      Eventually-eq-zero-or-Eventually-ne-zero, sub
+  unfoldable pub from mathlib.Topology.DiscreteSubset.Filter use codiscrete
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Pi.Finset use prod-fn, sum-fn, sum_apply
 pub mod MeromorphicOn where
-  pub from mathlib.Analysis.Meromorphic.Basic.MeromorphicOn use «unfold»
+  pub from mathlib.Analysis.Meromorphic.Basic.MeromorphicOn use univ
   pub from mathlib.Analysis.Meromorphic.Order.MeromorphicOn use
-      AnalyticAt-mem-codiscrete_within,
-      codiscrete_within-set_of_pred-meromorphic_order_at-eq-zero-or-top
+      AnalyticAt-mem-codiscrete_within, Eventually-codiscrete_within_apply_ne-zero
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-unionᵖ
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred, mem-of_pred-eq
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, to_finset
 
   pub mod Subset where
     pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
 pub mod MeromorphicOn where
-  -- Variant of the principle of isolated zeros, formulated in terms of orders: If `f` is nowhere
-  -- locally constant zero, then its zero set is discrete within its domain of meromorphicity.
-  pub codiscrete_within-set_of_pred-ne-zero {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {U : Set 𝕜} {f : 𝕜 → E}
-      (h₁f : MeromorphicOn f U) (h₂f : (u : 𝕜) → u ∈ U → meromorphic_order_at f u ≢ ⊤)
-      → ∀ᶠ (Filter.codiscrete_within U) λ x. f x ≢ᵖ 𝟘
-  unfolding Eventuallyᵖ Set ◌∈ᵖ◌
-  codiscrete_within-set_of_pred-ne-zero {U} {f} h₁f h₂f =
-      Filter.mp_mem {f = Filter.codiscrete_within U}
-        (codiscrete_within-set_of_pred-meromorphic_order_at-eq-zero-or-top h₁f h₂f)
-        (Filter.mp_mem {f = Filter.codiscrete_within U} (AnalyticAt-mem-codiscrete_within h₁f) (
-          Filter.univ-mem' {f = Filter.codiscrete_within U} λ x. dec (
-            in_all₂ λ a o.
-              or_elim (out_or (o ⬝₁))
-                (λ z. enc (
-                  (AnalyticAt.analytic_order_at-eq-zero a).0 (
-                    ENat.map-nat_cast-eq-zero.0
-                      (rw (AnalyticAt.meromorphic_order_at-eq a) at (out_eq z)))))
-                λ b. absurd (h₂f x (dec (o ⬝₀)) (out_eq b)))))
-
-pub mod MeromorphicAt where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    -- ## Principles of Isolated Zeros
-
-    -- The principle of isolated zeros: If `f` is meromorphic at `x`, then `f` vanishes eventually
-    -- in a punctured neighborhood of `x` iff it vanishes frequently in punctured neighborhoods.
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ}
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄
+      {f g : 𝕜 → 𝕜'} {U : Set 𝕜} (hf : MeromorphicOn f U) (hg : MeromorphicOn g U)
+      (h'f : (x : 𝕜) → x ∈ U → meromorphic_order_at f x ≢ ⊤)
+      (h'g : (x : 𝕜) → x ∈ U → meromorphic_order_at g x ≢ ⊤) where
+    -- ## Arithmetic on Codiscrete Sets
     --
-    -- See `AnalyticAt.Frequently-zero_iff_Eventually-zero` for a stronger result in the analytic
-    -- case.
-    pub Frequently-zero_iff_EventuallyEq-zero :
-        {x : 𝕜} {f : 𝕜 → E} (hf : MeromorphicAt f x) → ∃ᶠ (𝓝≠ x) (λ z. f z ≡ᵖ 𝟘) ↔ f =ᶠ⟨ 𝓝≠ x ⟩ 𝟘
-    unfolding EventuallyEqᵖ
-    Frequently-zero_iff_EventuallyEq-zero hf =
-        (λ h. Or.resolve_right (Eventually-eq-zero-or-Eventually-ne-zero hf) (Frequently.unfold h),
-          Eventually.frequently)
+    -- The pointwise lemma `log_deriv-mul` requires differentiability and nonvanishing of the
+    -- factors at the point in question. For meromorphic functions whose order is nowhere `⊤`, both
+    -- conditions hold away from a codiscrete set, turning the pointwise arithmetic into arithmetic
+    -- of codiscrete equivalence classes.
 
-    -- Variant of the principle of isolated zeros: Let `U` be a subset of `𝕜` and assume that
-    -- `x ∈ U` is not an isolated point of `U`. If a function `f` is meromorphic at `x` and vanishes
-    -- along a subset that is codiscrete within `U`, then `f` vanishes in a punctured neighborhood
-    -- of `f`.
-    --
-    -- For a typical application, let `U` be a path in the complex plane and let `x` be one of the
-    -- end points. If `f` is meromorphic at `x` and vanishes on `U`, then it will vanish in a
-    -- punctured neighborhood of `x`, which intersects `U` non-trivially but is not contained in
-    -- `U`.
-    --
-    -- The assumption that `x` is not an isolated point of `U` is expressed as `AccPt x (𝓟 U)`. See
-    -- `AccPt.iff_Frequently` and `AccPt.iff_Frequently-nhds_ne` for useful reformulations.
-    pub EventuallyEq-zero-nhds_ne_of_EventuallyEq-zero-codiscrete_within :
-        {U : Set 𝕜} {x : 𝕜} {f : 𝕜 → E} (hf : MeromorphicAt f x) (h₁x : x ∈ U) (h₂x : AccPt x (𝓟 U))
-        (h : f =ᶠ⟨ Filter.codiscrete_within U ⟩ 𝟘)
-        → f =ᶠ⟨ 𝓝≠ x ⟩ 𝟘
+    -- The logarithmic derivative converts products into sums: away from a codiscrete subset of `U`,
+    -- the logarithmic derivative of a product of two meromorphic functions is the sum of the
+    -- logarithmic derivatives.
+    pub log_deriv-mul-EventuallyEq :
+        log_deriv (f * g) =ᶠ⟨ Filter.codiscrete_within U ⟩ log_deriv f + log_deriv g
     unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
-    EventuallyEq-zero-nhds_ne_of_EventuallyEq-zero-codiscrete_within {U} {x} {f} hf h₁x h₂x h =
-        simp (← Frequently-zero_iff_EventuallyEq-zero hf) (
-          Frequently.mono
-            (Frequently.and-Eventually (AccPt.iff_Frequently-nhds_ne.0 h₂x)
-              (Iff.rfl.1 (mem-codiscrete_within_iff_forall_mem-nhds_ne.0 h x h₁x)))
-            λ x. of_true (
-              simp (Set.mem-unionᵖ, Set.mem-of_pred-eq, and_impᵖ,
-                out_eq {a = x ∈ᵖ U →ᵖ f x ≡ᵖ 𝟘 ∨ᵖ x ∉ᵖ U →ᵖ f x ≡ᵖ 𝟘} {b = x ∈ᵖ U →ᵖ ⊤ᵖ}
-                  (by_tauto (reify prop) tt),
-                implies_true)))
+    log_deriv-mul-EventuallyEq =
+        Filter.mp_mem {f = Filter.codiscrete_within U} (AnalyticAt-mem-codiscrete_within hf) (
+          Filter.mp_mem {f = Filter.codiscrete_within U} (AnalyticAt-mem-codiscrete_within hg) (
+            Filter.mp_mem {f = Filter.codiscrete_within U}
+              (Eventually-codiscrete_within_apply_ne-zero hf h'f)
+              (Filter.mp_mem {f = Filter.codiscrete_within U}
+                (Eventually-codiscrete_within_apply_ne-zero hg h'g)
+                (Filter.univ-mem' {f = Filter.codiscrete_within U} λ y. in_all₄ λ h4 h3 h2 h1.
+                  let e : log_deriv (f * g) y ≡ (log_deriv f + log_deriv g) y =
+                    log_deriv-mul y (dec h3) (dec h4) (AnalyticAt.differentiable_at h1)
+                      (AnalyticAt.differentiable_at h2)
+                    ∙ sym (Pi.add_apply (log_deriv f) (log_deriv g) y) in
+                  in_eq e))))
 
-    -- ## Identity Principles
+    pub log_deriv-fun-mul-EventuallyEq :
+        log_deriv (λ i. f i * g i)
+        =ᶠ⟨ Filter.codiscrete_within U ⟩ λ i. log_deriv f i + log_deriv g i
+    log_deriv-fun-mul-EventuallyEq = log_deriv-mul-EventuallyEq
 
-    -- Formulation of `Frequently-zero_iff_EventuallyEq-zero` as an identity principle:
-    -- If `f` and `g` are meromorphic at `x`, then `f` and `g` agree eventually in a punctured
-    -- neighborhood of `x` iff they agree at points arbitrarily close to (but different from) `x`.
-    pub Frequently-eq_iff_EventuallyEq :
-        {x : 𝕜} {f g : 𝕜 → E} (hf : MeromorphicAt f x) (hg : MeromorphicAt g x)
-        → ∃ᶠ (𝓝≠ x) (λ z. f z ≡ᵖ g z) ↔ f =ᶠ⟨ 𝓝≠ x ⟩ g
-    Frequently-eq_iff_EventuallyEq hf hg =
-        Iff.trans (λ h. Frequently.mono h λ z e. in_eq (sub-eq-zero.1 (out_eq e)),
-            λ h. Frequently.mono h λ z e. in_eq (sub-eq-zero.0 (out_eq e)))
-          (Iff.trans (Frequently-zero_iff_EventuallyEq-zero (sub hf hg))
-            (Iff.symm EventuallyEq.iff_sub))
+pub mod Meromorphic where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ}
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄
+      {f g : 𝕜 → 𝕜'} (hf : Meromorphic f) (hg : Meromorphic g)
+      (h'f : (x : 𝕜) → meromorphic_order_at f x ≢ ⊤)
+      (h'g : (x : 𝕜) → meromorphic_order_at g x ≢ ⊤) where
+    -- The logarithmic derivative converts products into sums: away from a codiscrete subset of `𝕜`,
+    -- the logarithmic derivative of a product of two meromorphic functions is the sum of the
+    -- logarithmic derivatives.
+    pub log_deriv-mul-EventuallyEq :
+        log_deriv (f * g) =ᶠ⟨ Filter.codiscrete 𝕜 ⟩ log_deriv f + log_deriv g
+    unfolding Filter.codiscrete
+    log_deriv-mul-EventuallyEq =
+        MeromorphicOn.log_deriv-mul-EventuallyEq (MeromorphicOn.univ.1 hf) (MeromorphicOn.univ.1 hg)
+          (λ x _. h'f x) λ x _. h'g x
 
-    -- Formulation of `EventuallyEq-zero-nhds_ne_of_EventuallyEq-zero-codiscrete_within`
-    -- as an identity principle: Let `U` be a subset of `𝕜` and assume that `x ∈ U` is not an
-    -- isolated point of `U`. If function `f` and `g` are meromorphic at `x` and agree along a
-    -- subset that is codiscrete within `U`, then `f` and `g` agree in a punctured neighborhood of
-    -- `f`.
-    pub EventuallyEq-nhds_ne_of_EventuallyEq-codiscrete_within :
-        {U : Set 𝕜} {x : 𝕜} {f g : 𝕜 → E} (hf : MeromorphicAt f x) (hg : MeromorphicAt g x)
-        (h₁x : x ∈ U) (h₂x : AccPt x (𝓟 U)) (h : f =ᶠ⟨ Filter.codiscrete_within U ⟩ g)
-        → f =ᶠ⟨ 𝓝≠ x ⟩ g
-    EventuallyEq-nhds_ne_of_EventuallyEq-codiscrete_within hf hg h₁x h₂x h =
-        EventuallyEq.iff_sub.1 (
-          EventuallyEq-zero-nhds_ne_of_EventuallyEq-zero-codiscrete_within (sub hf hg) h₁x h₂x
-            (EventuallyEq.iff_sub.0 h))
-
-    pub EventuallyEq-nhds_ne_of_EventuallyEq-codiscrete_within-Preperfect :
-        {U : Set 𝕜} {x : 𝕜} {f g : 𝕜 → E} (hf : MeromorphicAt f x) (hg : MeromorphicAt g x)
-        (hx : x ∈ U) (hU : Preperfect U) (h : f =ᶠ⟨ Filter.codiscrete_within U ⟩ g)
-        → f =ᶠ⟨ 𝓝≠ x ⟩ g
-    EventuallyEq-nhds_ne_of_EventuallyEq-codiscrete_within-Preperfect {x} hf hg hx hU h =
-        EventuallyEq-nhds_ne_of_EventuallyEq-codiscrete_within hf hg hx (Preperfect.unfold hU x hx)
-          h
-
-    pub Eventually-nhds_set-EventuallyEq-codiscrete_within :
-        {U : Set 𝕜} {f g : 𝕜 → E} (hf : MeromorphicOn f U) (hg : MeromorphicOn g U)
-        (hU : Preperfect U) (h : f =ᶠ⟨ Filter.codiscrete_within U ⟩ g)
-        → ∀ᶠ (𝓝ˢ U) λ x. f =ᶠᵖ⟨ 𝓝≠ x ⟩ g
-    unfolding EventuallyEqᵖ Set.Subsetᵖ ◌≤ᵖ◌
-    Eventually-nhds_set-EventuallyEq-codiscrete_within {f} {g} hf hg hU h =
-        let P : 𝕜 → Ω = λ x. f =ᶠᵖ⟨ 𝓝≠ x ⟩ g in
-        Eventually.nhds_set_iff_exists.1 (
-          ∣ (set_of P, (IsOpen.set_of_pred-Eventually-nhds_within,
-            (dec (
-              Set.Subset.fold λ x hx. (Set.mem-of_pred {p = P}).1 (
-                EventuallyEq-nhds_ne_of_EventuallyEq-codiscrete_within
-                  (MeromorphicOn.unfold hf x hx) (MeromorphicOn.unfold hg x hx) hx
-                  (Preperfect.unfold hU x hx) h)),
-            λ x. (Set.mem-of_pred {p = P}).0))) ∣₁)
+    pub log_deriv-fun-mul-EventuallyEq :
+        log_deriv (λ i. f i * g i) =ᶠ⟨ Filter.codiscrete 𝕜 ⟩ λ i. log_deriv f i + log_deriv g i
+    log_deriv-fun-mul-EventuallyEq = log_deriv-mul-EventuallyEq
 
 pub mod MeromorphicOn where
-  -- If meromorphic `f` and `g` agree on `Filter.codiscrete_within U`, so do their derivatives.
-  pub deriv-EventuallyEq-codiscrete_within {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {U : Set 𝕜} {f g : 𝕜 → E}
-      (hf : MeromorphicOn f U) (hg : MeromorphicOn g U) (h : f =ᶠ⟨ Filter.codiscrete_within U ⟩ g)
-      → deriv f =ᶠ⟨ Filter.codiscrete_within U ⟩ deriv g
-  unfolding EventuallyEqᵖ
-  deriv-EventuallyEq-codiscrete_within {U} hf hg h =
-      EventuallyEq.codiscrete_within_iff_forall_Eventually-nhds_ne.1 λ x hx.
-        by_em (AccPt x (𝓟 U))
-          (λ hacc.
-            Eventually.mono
-              (EventuallyEq.nhds_ne-deriv (
-                MeromorphicAt.EventuallyEq-nhds_ne_of_EventuallyEq-codiscrete_within
-                  (MeromorphicOn.unfold hf x hx) (MeromorphicOn.unfold hg x hx) hx hacc h))
-              λ a e. in_all λ _. e)
-          λ hacc.
-            Eventually.mono
-              (simp Filter.not-Frequently at (rw AccPt.iff_Frequently-nhds_neᵖ at hacc))
-              λ a n. in_all λ m. absurd (out_not n m)
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ}
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {ι : Type μ}
+      ⦃cι : Coded ι⦄ where
+    -- The logarithmic derivative converts products into sums: away from a codiscrete subset of `U`,
+    -- the logarithmic derivative of a finite product of meromorphic functions is the sum of the
+    -- logarithmic derivatives.
+    pub log_deriv-prod-EventuallyEq :
+        {U : Set 𝕜} {s : Finset ι} {F : ι → 𝕜 → 𝕜'} (h : (i : ι) → i ∈ s → MeromorphicOn (F i) U)
+        (h' : (i : ι) → i ∈ s → (x : 𝕜) → x ∈ U → meromorphic_order_at (F i) x ≢ ⊤)
+        → log_deriv (∏∈ s F) =ᶠ⟨ Filter.codiscrete_within U ⟩ ∑∈ s λ i. log_deriv (F i)
+    unfolding EventuallyEqᵖ Eventuallyᵖ
+    log_deriv-prod-EventuallyEq {U} {s} {F} h h' =
+        let hA =
+          (Eventually.all_Finset s {l = Filter.codiscrete_within U}
+              {p = λ i. AnalyticAtᵖ 𝕜 (F i)}).1
+            λ i hi. AnalyticAt-mem-codiscrete_within (h i hi) in
+        let hN =
+          (Eventually.all_Finset s {l = Filter.codiscrete_within U} {p = λ i y. F i y ≢ᵖ 𝟘}).1
+            λ i hi. Eventually-codiscrete_within_apply_ne-zero (h i hi) (h' i hi) in
+        Eventually.mp {p = λ x. ∀ᵖ λ (i : ι). i ∈ᵖ s →ᵖ F i x ≢ᵖ 𝟘}
+          {q = λ x. log_deriv (∏∈ s F) x ≡ᵖ ∑∈ s (λ i. log_deriv (F i)) x} hN
+          (Eventually.mono {p = λ x. ∀ᵖ λ (i : ι). i ∈ᵖ s →ᵖ AnalyticAtᵖ 𝕜 (F i) x}
+            {q = λ x.
+              ∀ᵖ (λ (i : ι). i ∈ᵖ s →ᵖ F i x ≢ᵖ 𝟘)
+              →ᵖ log_deriv (∏∈ s F) x ≡ᵖ ∑∈ s (λ i. log_deriv (F i)) x}
+            hA
+            λ _ h₁y. in_all λ h₂y. rw (Finset.sum_apply {ι = ι} {α = 𝕜} {M = λ _. 𝕜'} _) (
+              in_eq (log_deriv-prod (dec h₂y) λ i hi. AnalyticAt.differentiable_at (h₁y ⬝ i ⬝ hi))))
+
+    pub log_deriv-fun-prod-EventuallyEq :
+        {U : Set 𝕜} {s : Finset ι} {F : ι → 𝕜 → 𝕜'} (h : (i : ι) → i ∈ s → MeromorphicOn (F i) U)
+        (h' : (i : ι) → i ∈ s → (x : 𝕜) → x ∈ U → meromorphic_order_at (F i) x ≢ ⊤)
+        → log_deriv (λ a. ∏∈ s λ c. F c a)
+          =ᶠ⟨ Filter.codiscrete_within U ⟩ λ a. ∑∈ s λ c. log_deriv (F c) a
+    log_deriv-fun-prod-EventuallyEq {s} {F} h h' =
+        rw (← Finset.prod-fn s F, ← Finset.sum-fn s λ i. log_deriv (F i))
+          (log_deriv-prod-EventuallyEq h h')
+
+pub mod Meromorphic where
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ}
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {ι : Type μ}
+      ⦃cι : Coded ι⦄ where
+    -- The logarithmic derivative converts products into sums: away from a codiscrete subset of `𝕜`,
+    -- the logarithmic derivative of a finite product of meromorphic functions is the sum of the
+    -- logarithmic derivatives.
+    pub log_deriv-prod-EventuallyEq :
+        {s : Finset ι} {F : ι → 𝕜 → 𝕜'} (h : (i : ι) → i ∈ s → Meromorphic (F i))
+        (h' : (i : ι) → i ∈ s → (x : 𝕜) → meromorphic_order_at (F i) x ≢ ⊤)
+        → log_deriv (∏∈ s F) =ᶠ⟨ Filter.codiscrete 𝕜 ⟩ ∑∈ s λ i. log_deriv (F i)
+    unfolding Filter.codiscrete
+    log_deriv-prod-EventuallyEq h h' =
+        MeromorphicOn.log_deriv-prod-EventuallyEq (λ i hi. MeromorphicOn.univ.1 (h i hi))
+          λ i hi x _. h' i hi x
+
+    pub log_deriv-fun-prod-EventuallyEq :
+        {s : Finset ι} {F : ι → 𝕜 → 𝕜'} (h : (i : ι) → i ∈ s → Meromorphic (F i))
+        (h' : (i : ι) → i ∈ s → (x : 𝕜) → meromorphic_order_at (F i) x ≢ ⊤)
+        → log_deriv (λ a. ∏∈ s λ c. F c a)
+          =ᶠ⟨ Filter.codiscrete 𝕜 ⟩ λ a. ∑∈ s λ c. log_deriv (F c) a
+    log_deriv-fun-prod-EventuallyEq {s} {F} h h' =
+        rw (← Finset.prod-fn s F, ← Finset.sum-fn s λ i. log_deriv (F i))
+          (log_deriv-prod-EventuallyEq h h')
+
+pub mod MeromorphicOn where
+  -- The logarithmic derivative converts products into sums: away from a codiscrete subset of `U`,
+  -- the logarithmic derivative of a finite product of meromorphic functions is the sum of the
+  -- logarithmic derivatives.
+  pub log_deriv-finprod-EventuallyEq {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {U : Set 𝕜} {F : ι → 𝕜 → 𝕜'} (hF : Set.Finite (Function.mul_support F))
+      (h : (i : ι) → MeromorphicOn (F i) U)
+      (h' : (i : ι) (x : 𝕜) → x ∈ U → meromorphic_order_at (F i) x ≢ ⊤)
+      → log_deriv (∏ᶠ F) =ᶠ⟨ Filter.codiscrete_within U ⟩ ∑ᶠ λ (i : ι). log_deriv (F i)
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  log_deriv-finprod-EventuallyEq {F} hF h h' =
+      let hsub : Function.support (λ i. log_deriv (F i)) ⊆ ⟦ Set.Finite.to_finset hF ⟧ =
+        rw (Set.Finite.coe-to_finset hF) (
+          dec (
+            Set.Subset.fold λ x hx.
+              Function.mem-mul_support.1
+                λ e. Function.mem-support.0 hx (ap log_deriv e ∙ log_deriv-const _))) in
+      let h0 : Function.mul_support F ⊆ ⟦ Set.Finite.to_finset hF ⟧ =
+        rw (Set.Finite.coe-to_finset hF) (Set.Subset.fold λ x hx. hx) in
+      rw (finprod-eq-prod_of_mul_support-subset F h0, finsum-eq-sum_of_support-subset _ hsub)
+        (log_deriv-prod-EventuallyEq (λ i _. h i) λ i _. h' i)
+
+pub mod Meromorphic where
+  -- The logarithmic derivative converts products into sums: away from a codiscrete subset of `𝕜`,
+  -- the logarithmic derivative of a finite product of meromorphic functions is the sum of the
+  -- logarithmic derivatives.
+  pub log_deriv-finprod-EventuallyEq {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {F : ι → 𝕜 → 𝕜'} (hF : Set.Finite (Function.mul_support F)) (h : (i : ι) → Meromorphic (F i))
+      (h' : (i : ι) (x : 𝕜) → meromorphic_order_at (F i) x ≢ ⊤)
+      → log_deriv (∏ᶠ F) =ᶠ⟨ Filter.codiscrete 𝕜 ⟩ ∑ᶠ λ (i : ι). log_deriv (F i)
+  unfolding Filter.codiscrete
+  log_deriv-finprod-EventuallyEq hF h h' =
+      MeromorphicOn.log_deriv-finprod-EventuallyEq hF (λ i. MeromorphicOn.univ.1 (h i))
+        λ i x _. h' i x
+
+pub mod MeromorphicOn where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ}
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {f : 𝕜 → 𝕜'}
+      {U : Set 𝕜} (hf : MeromorphicOn f U) (n : ℤ) where
+    -- Away from a codiscrete subset of `U`, the logarithmic derivative of the `n`-th power of a
+    -- meromorphic function is `n` times the logarithmic derivative.
+    pub log_deriv-zpow-EventuallyEq :
+        log_deriv (f ^ n) =ᶠ⟨ Filter.codiscrete_within U ⟩ n • log_deriv f
+    unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
+    log_deriv-zpow-EventuallyEq =
+        Filter.mp_mem {f = Filter.codiscrete_within U} (AnalyticAt-mem-codiscrete_within hf) (
+          Filter.univ-mem' {f = Filter.codiscrete_within U} λ y. in_all λ hy.
+            let e : log_deriv (f ^ n) y ≡ (n • log_deriv f) y =
+              ap (λ g. log_deriv g y) (Pi.pow_def f n)
+              ∙ log_deriv-fun-zpow (AnalyticAt.differentiable_at hy) n
+              ∙ sym (zsmul-eq-mul (log_deriv f y) n)
+              ∙ sym (Pi.smul_apply n (log_deriv f) y) in
+            in_eq e)
+
+    pub log_deriv-fun-zpow-EventuallyEq :
+        log_deriv (λ i. f i ^ n) =ᶠ⟨ Filter.codiscrete_within U ⟩ λ i. n • log_deriv f i
+    log_deriv-fun-zpow-EventuallyEq = rw (← Pi.pow_def f n) log_deriv-zpow-EventuallyEq
+
+pub mod Meromorphic where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ}
+      ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {f : 𝕜 → 𝕜'}
+      (hf : Meromorphic f) (n : ℤ) where
+    -- Away from a codiscrete subset of `𝕜`, the logarithmic derivative of the `n`-th power of a
+    -- meromorphic function is `n` times the logarithmic derivative.
+    pub log_deriv-zpow-EventuallyEq : log_deriv (f ^ n) =ᶠ⟨ Filter.codiscrete 𝕜 ⟩ n • log_deriv f
+    unfolding Filter.codiscrete
+    log_deriv-zpow-EventuallyEq =
+        MeromorphicOn.log_deriv-zpow-EventuallyEq (MeromorphicOn.univ.1 hf) n
+
+    pub log_deriv-fun-zpow-EventuallyEq :
+        log_deriv (λ i. f i ^ n) =ᶠ⟨ Filter.codiscrete 𝕜 ⟩ λ i. n • log_deriv f i
+    unfolding Filter.codiscrete
+    log_deriv-fun-zpow-EventuallyEq =
+        MeromorphicOn.log_deriv-fun-zpow-EventuallyEq (MeromorphicOn.univ.1 hf) n
+
+pub mod MeromorphicOn where
+  -- The logarithmic derivative converts products into sums: away from a codiscrete subset of `U`,
+  -- the logarithmic derivative of a finite product of integer powers of meromorphic functions is
+  -- the corresponding weighted sum of logarithmic derivatives. This is the shape of statement used
+  -- in the differentiated Poisson–Jensen formula, where the exponents are given by a divisor.
+  pub log_deriv-finprod-zpow-EventuallyEq {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {U : Set 𝕜} {F : ι → 𝕜 → 𝕜'} {d : ι → ℤ} (hd : Set.Finite (Function.support d))
+      (h : (i : ι) → MeromorphicOn (F i) U)
+      (h' : (i : ι) (x : 𝕜) → x ∈ U → meromorphic_order_at (F i) x ≢ ⊤)
+      → log_deriv (∏ᶠ λ (i : ι). F i ^ d i)
+        =ᶠ⟨ Filter.codiscrete_within U ⟩ λ z. ∑ᶠ λ (i : ι). d i • log_deriv (F i) z
+  unfolding EventuallyEqᵖ Eventuallyᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  log_deriv-finprod-zpow-EventuallyEq {𝕜} {𝕜'} {ι} {U} {F} {d} hd h h' =
+      let C = Filter.codiscrete_within U in
+      Filter.mp_mem {f = C}
+        ((Eventually.all_Finset (Set.Finite.to_finset hd) {l = C}).1
+          λ i _. Eventually-codiscrete_within_apply_ne-zero (h i) (h' i))
+        (Filter.mp_mem {f = C}
+          ((Eventually.all_Finset (Set.Finite.to_finset hd) {l = C}
+              {p = λ i. AnalyticAtᵖ 𝕜 (F i)}).1
+            λ i _. AnalyticAt-mem-codiscrete_within (h i))
+          (Filter.univ-mem' {f = C} λ y. in_all λ a. in_all λ n. in_eq (
+            ap (λ g. log_deriv g y) (finprod-eq-prod_of_mul_support-subset _ S1)
+            ∙ log_deriv-prod (λ i hi. zpow-ne-zero (d i) (dec (n ⬝ i ⬝ hi)))
+                (λ i hi.
+                  AnalyticAt.differentiable_at
+                    (AnalyticAt.zpow {f = F i} (a ⬝ i ⬝ hi) (dec (n ⬝ i ⬝ hi))))
+            ∙ Finset.sum_congr refl (λ i hi.
+              ap (λ g. log_deriv g y) (Pi.pow_def (F i) (d i))
+              ∙ log_deriv-fun-zpow (AnalyticAt.differentiable_at (a ⬝ i ⬝ hi)) (d i)
+              ∙ sym (zsmul-eq-mul _ _))
+            ∙ sym (finsum-eq-sum_of_support-subset _ (S2 y)))))
+    where
+      S1 : Function.mul_support (λ (i : ι). F i ^ d i) ⊆ ⟦ Set.Finite.to_finset hd ⟧
+      S1 = dec (
+          Set.Subset.fold λ i hi. rw (Set.Finite.coe-to_finset hd) (
+            Function.mem-support.1
+              λ e. Function.mem-mul_support.0 hi (ap (λ (z : ℤ). F i ^ z) e ∙ zpow-zero (F i))))
+
+      S2 : (y : 𝕜)
+          → Function.support (λ (i : ι). d i • log_deriv (F i) y) ⊆ ⟦ Set.Finite.to_finset hd ⟧
+      S2 y = dec (
+          Set.Subset.fold λ i hi. rw (Set.Finite.coe-to_finset hd) (
+            Function.mem-support.1 λ e. Function.mem-support.0 hi (
+              zsmul-eq-mul _ (d i)
+              ∙ ap (λ (z : ℤ). ℤ↑ z * log_deriv (F i) y) e
+              ∙ ap (◌* log_deriv (F i) y) Int.cast-zero
+              ∙ zero-mul _)))
+
+pub mod Meromorphic where
+  -- The logarithmic derivative converts products into sums: away from a codiscrete subset of `𝕜`,
+  -- the logarithmic derivative of a finite product of integer powers of meromorphic functions is
+  -- the corresponding weighted sum of logarithmic derivatives. This is the shape of statement used
+  -- in the differentiated Poisson–Jensen formula, where the exponents are given by a divisor.
+  pub log_deriv-finprod-zpow-EventuallyEq {ℓ κ μ} :
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ ⦃alg𝕜𝕜' : NormedAlgebra 𝕜 𝕜'⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {F : ι → 𝕜 → 𝕜'} {d : ι → ℤ} (hd : Set.Finite (Function.support d))
+      (h : (i : ι) → Meromorphic (F i)) (h' : (i : ι) (x : 𝕜) → meromorphic_order_at (F i) x ≢ ⊤)
+      → log_deriv (∏ᶠ λ (i : ι). F i ^ d i)
+        =ᶠ⟨ Filter.codiscrete 𝕜 ⟩ λ z. ∑ᶠ λ (i : ι). d i • log_deriv (F i) z
+  unfolding Filter.codiscrete
+  log_deriv-finprod-zpow-EventuallyEq hd h h' =
+      MeromorphicOn.log_deriv-finprod-zpow-EventuallyEq hd (λ i. MeromorphicOn.univ.1 (h i))
+        λ i x _. h' i x

@@ -1,598 +1,641 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2021 Kexing Ying. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Mario Carneiro
+-- Authors: Kexing Ying, Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # The `ℝ≥0∞`-module of measures
+-- # Mutually singular measures
 --
--- This file provides an `ℝ≥0∞`-module structure on the space of measures.
+-- Two measures `μ`, `ν` are said to be mutually singular (`Measure.MutuallySingular`, notation
+-- `μ ⟂ₘ ν`) if there exists a measurable set `s` such that `μ s ≡ 𝟘` and `ν (s ᶜ) ≡ 𝟘`. The
+-- measurability of `s` is an unnecessary assumption (see `Measure.MutuallySingular.mk`) but we keep
+-- it because this way a proof of `μ ⟂ₘ ν` gives us a measurable set and usually it is easy to prove
+-- measurability.
+--
+-- In this file we define the predicate `Measure.MutuallySingular` and prove basic
+-- facts about it.
 --
 -- ## Tags
 --
--- measure, module
+-- measure, mutually singular
 
-use mathlib.Algebra.BigOperators.Pi.Finset
-use mathlib.Algebra.Group.Action.Defs.IsCentralScalar
-use mathlib.Algebra.Group.Action.Defs.IsScalarTower
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-use mathlib.Algebra.Group.Hom.Defs.ZeroHom
-use mathlib.Algebra.GroupWithZero.Action.Defs as GroupWithZeroAction
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-use mathlib.Algebra.Module.Defs as AlgebraModule
-from mathlib.Algebra.Module.Torsion.Free use smul-eq-zero
-use mathlib.Algebra.Module.Torsion.Free.Module
-from mathlib.Algebra.Module.Torsion.Pi use Pi-module_is_torsion_free
-use mathlib.Algebra.Opposites.MulOpposite
-from mathlib.Basic.EnnReal.Action use EnnReal-algebra_nn_real
-from mathlib.Basic.EnnReal.Basic use EnnReal-add_comm_monoid, EnnReal-comm_semiring, ℝ≥0∞, ∞, ↑ℝ≥0∞◌
+from mathlib.Algebra.Group.Units.Basic use add-eq-zero
+from mathlib.Base.Codes use Bool-coded
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.EnnReal.Action use EnnReal-has_smul_nn_real
+from mathlib.Basic.EnnReal.Basic use
+    EnnReal-add_comm_monoid, EnnReal-add_comm_monoid_with_one, EnnReal-canonically_ordered_add,
+    EnnReal-char_zero, EnnReal-coded, EnnReal-comm_semiring, EnnReal-complete_linear_order,
+    EnnReal-div_inv_monoid, EnnReal-has_add, EnnReal-has_inv, EnnReal-has_le, EnnReal-has_one,
+    EnnReal-has_sub, EnnReal-has_zero, EnnReal-is_ordered_add_monoid, EnnReal-is_ordered_ring,
+    EnnReal-linear_order, EnnReal-no_zero_divisors, EnnReal-nontrivial, EnnReal-order_bot,
+    EnnReal-partial_order, EnnReal-unique_add_units, ℝ≥0∞, ↑ℝ≥0∞◌
+from mathlib.Basic.EnnReal.Inv use EnnReal-involutive_inv
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use NnReal-comm_semiring, ℝ≥0
-use mathlib.Core.Core.Subsingleton
-use mathlib.Data.Set.Basic.Set
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Topology use basics, extended_real_line, sets
-from mathlib.MeasureTheory.MeasurableSpace.Defs use
-    MeasurableSet, MeasurableSpace, MeasurableSpace-has_le
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
-use mathlib.MeasureTheory.Measure as Up
-from mathlib.MeasureTheory.Measure.MeasureSpaceDef use
-    Measure, Measure-coded, Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class,
-    measure-to_measurable, subset-to_measurable, to_measurable
-from mathlib.MeasureTheory.Measure.NullMeasurable use measure-i_union
-from mathlib.MeasureTheory.Measure.OuterMeasure use le-to_measure_apply, to_measure_apply
-from mathlib.MeasureTheory.OuterMeasure.Ae use ae, ae_iff, ∀ᵐ
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty, measure_mono
-from mathlib.MeasureTheory.OuterMeasure.Defs use
-    OuterMeasure, OuterMeasure-coded, OuterMeasure-fun_like, OuterMeasure-fun_like-coe
-from mathlib.MeasureTheory.OuterMeasure.Induced use induced_outer_measure-zero
-from mathlib.MeasureTheory.OuterMeasure.Operations use
-    OuterMeasure-add_comm_monoid, OuterMeasure-distrib_mul_action, OuterMeasure-has_add,
-    OuterMeasure-has_module, OuterMeasure-has_smul, OuterMeasure-has_zero, OuterMeasure-mul_action,
-    OuterMeasure-partial_order
-from mathlib.Order.Filter.Defs use Eventuallyᵖ, Filter-partial_order
-use mathlib.Order.Filter.Defs.Filter
+from mathlib.Basic.NnReal.Basic use NnReal-floor_semiring
+from mathlib.Basic.NnReal.Defs use
+    NnReal-coded, NnReal-has_inv, NnReal-is_ordered_ring, NnReal-linear_order,
+    NnReal-linear_ordered_comm_group_with_zero, NnReal-nontrivial, NnReal-partial_order,
+    NnReal-semifield, NnReal-semiring, ℝ≥0
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Prelude.Or
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+use mathlib.Data.Set.Image.Injective
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEmbedding
+from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ◌≪◌
+from mathlib.MeasureTheory.Measure.Basic use measure-union
+from mathlib.MeasureTheory.Measure.CompleteLattice use
+    Measure-complete_lattice, Measure-partial_order
+from mathlib.MeasureTheory.Measure.Module use
+    Measure-add_comm_monoid, Measure-has_smul, Measure-mul_action
+from mathlib.MeasureTheory.OuterMeasure.Basic use
+    measure-empty, measure-i_union-le, measure-i_union_null, measure-i_union_null_iff, measure_mono,
+    measure_mono_null
+use mathlib.Order.Filter.Basic.Filter
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_comm_semigroup,
     AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
-    AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidWithOne-to_add_monoid, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra-id, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction, DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, Function-has_smul, IsCentralScalar, IsDomain,
-    IsDomain-to_is_cancel_mul_zero, IsOrderedAddMonoid-to_add_left_mono,
-    IsOrderedAddMonoid-to_add_right_mono, IsScalarTower, IsScalarTower-op_left, IsScalarTower-right,
-    Module, Monoid, Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup, MulAction,
-    MulAction-to_semigroup_action, MulOne-to_one, MulOneClass-to_mul_one, MulOpposite-coded,
-    MulZeroClass-to_zero, NSMul-to_smul, Nat-comm_semiring,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Pi-Function-has_module, Pi-add_comm_monoid,
-    SMulCommClass, Semiring, Semiring-to_monoid, Semiring-to_nat_algebra,
-    Semiring-to_non_assoc_semiring, add-le-add, add_comm, distrib_of_semiring, le-add_left, map-sum,
-    mul-eq-zero, mul_zero_class_of_semiring, op-smul-eq-smul, smul-one-smul, smul-zero, smul_assoc,
-    smul_comm, ∑∈, ◌ᵐᵒᵖ, ◌→+◌
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
+    AddUnits-coded, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
+    CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
+    DivInvMonoid-to_div, DivisionSemiring-to_group_with_zero, FloorSemiring-zero_le_one_class,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedRing-to_zero_le_one_class, IsScalarTower-right,
+    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
+    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Monoid-to_mul_action, Monoid-to_npow,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow,
+    Nat-ne_zero_succ, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Semifield-to_division_semiring, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, add-zero, bot-eq-zero',
+    distrib_of_semiring, inv-inv, inv-pos, is_bot_zero_class, is_dedekind_finite_add_monoid,
+    is_reduced_of_no_zero_divisors, le-add_left, le-add_right, mul_comm, mul_zero_class_of_semiring,
+    nonpos_iff_eq-zero, one-div, pow-eq-zero_iff', pow-pos, zero-add, #◌
 from mathlib.Prelude.Base use
-    Add, Coded, SMul, Zero, ap, eq_self, eqv, in_all, in_eq, in_refl, law, le_of_eq_of_le,
-    le_of_le_of_eq, logic, or_elim, or_inl, or_inr, out_eq, recode, refl, subst, sym, Ω, ℕ, 𝟘, ◌*◌,
-    ◌+◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌∨ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+    Coded, El, El-encodes, El-mere, El-reads, ap, ap₂, code_of, dec, enc, eqv, false, fun_ext,
+    in_all, in_and, in_eq, in_ex, in_exists, in_refl, obtain, out_and, out_eq, out_not, out_or,
+    refl, subst, sym, true, ×_encodes, ×_reads, Π_coded, Ω, Ω_coded, ℕ, ∃, ∃_encodes, ∃_reads, ∃ᵖ,
+    ∅, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, ≡_reads, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌,
+    ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    Bool-countable, BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
+    ChainCompletePartialOrder-to_partial_order,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteDistribLattice-to_frame, Disjointᵖ, Finset, HeytingAlgebra-to_order_bot, Inhabited,
-    Injective, IsEmpty, Nat-countable, Order-Frame-to_heyting_algebra, OrderBot-to_bot, Pairwise,
-    PartialOrder-to_preorder, Preorder-to_le, Set, Subsingleton, Subtype-is_empty, forall_or_left,
-    le-bot_iff, le_antisymm, le_of_eq, le_refl, le_rfl, ne-top_of_le-ne-top, smul_of_mul, ⋃◌, ◌on◌,
-    ◌•⟨◌⟩◌, ◌⊆◌
-from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-zero
+    CompleteDistribLattice-to_frame, CompleteLattice-to_bounded_order,
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_lattice,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    CompleteSemilatticeInf-to_partial_order,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrderInf-to_inf_set, Countable, Disjoint, Disjointᵖ,
+    HeytingAlgebra-to_compl, Lattice-to_semilattice_inf, Nat-at_least_two_hadd, Nat-countable,
+    Order-Frame-to_heyting_algebra, OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le,
+    Preorder-to_lt, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, Set,
+    Set-boolean_algebra, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_compl,
+    Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership, Set-has_union,
+    Unique-subsingleton, compl-compl, cond, cs_inf-eq-bot_of_bot-mem, exists_lt_of_cs_inf-lt,
+    inf-le_left, inf-le_right, le-bot_iff, le_of_lt, le_rfl, le_trans, ne_of_lt, s_inf, set_of,
+    smul_of_mul, ⊥ₒ, ⋂◌, ⋃◌, ◌''◌, ◌ᶜ, ◌⊆◌
+from mathlib.Prelude.Measure use
+    MeasurableSet, MeasurableSetᵖ, MeasurableSpace, Measure, Measure-coded, Measure-fun_like,
+    Measure-fun_like-coe, Measure-outer_measure_class, ae, measure-inter_null_of_null_left,
+    measure-inter_null_of_null_right, measure-to_measurable, mem-ae_iff, subset-to_measurable,
+    to_measurable, Measure⟬◌⟭
+from mathlib.Prelude.Topology use
+    Filter-coded, Filter-complete_lattice, Filter-has_membership,
+    OrderTopology-to_order_closed_topology
 from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
-from std.Logic use ◌≢◌
+use mathlib.Topology.Algebra.InfiniteSum.Order.Summable
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
+from mathlib.Topology.Order.Real use EnnReal-order_topology, EnnReal-topological_space
+from std.List use [], ◌∷◌
 use std.Logic.Iff
+mod Disjoint where
+  pub from mathlib.Data.Set.Disjoint.Disjoint use inter_left', inter_right'
+  pub from mathlib.Order.BooleanAlgebra.Set.Disjoint use subset-compl_left
+  pub from mathlib.Order.Disjoint.Disjoint use fold, iff_inf-le, mono, «unfold»
+  pub from mathlib.Order.Heyting.Basic.Disjoint use compl_right
 mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Action.EnnReal use has_smul_nn_real
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use add-eq-top, le_of_add-le-add_right
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use tsum-add, tsum-const-smul
-  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real
-mod Injective where
-  pub from mathlib.Algebra.Group.Action.Defs.Injective use mul_action
-  pub from mathlib.Algebra.Group.InjSurj.Injective use add_comm_monoid
-  pub from mathlib.Algebra.GroupWithZero.Action.Defs.Injective use distrib_mul_action
-  pub from mathlib.Algebra.Module.Defs.Injective use «module»
-  pub from mathlib.Algebra.Module.Torsion.Free.Injective use module_is_torsion_free
-pub mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Basic.Measure use measure-inter-eq_of_measure-eq
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use
-      ext, ext_iff', to_outer_measure-Injective, trimmed
-  unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use of_measurable
-pub mod OuterMeasure where
-  pub from mathlib.MeasureTheory.Measure.OuterMeasure.OuterMeasure use to_measure
-  pub from mathlib.MeasureTheory.OuterMeasure.Basic.OuterMeasure use ext
-  pub from mathlib.MeasureTheory.OuterMeasure.Caratheodory.OuterMeasure use caratheodory
-  pub from mathlib.MeasureTheory.OuterMeasure.Induced.OuterMeasure use
-      trim, trim-add, trim-smul, trim-zero
-  pub from mathlib.MeasureTheory.OuterMeasure.Operations.OuterMeasure use mul_action
-mod Root where
-  pub from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
+  pub from mathlib.Analysis.SpecificLimits.Basic.EnnReal use eq-zero_of_le-mul-pow, tsum_geometric
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use
+      add_comm_monoid_with_one-add-zero, coe-of_nat, coe-pow, coe-zero, coe_inj, of_nat-ne-top
+  pub from mathlib.Basic.EnnReal.Inv.EnnReal use
+      coe-inv-two, inv-eq-zero, inv-lt-one, one-sub-inv-two
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-pos
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use
+      summable, tsum-eq-zero, tsum-mul_left
+
+mod List where
+  pub from mathlib.Data.List.Tfae.List use Tfae
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
+
+  pub mod IsChain where
+    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
+
+  pub mod Tfae where
+    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
+
+pub mod MeasurableEmbedding where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEmbedding use
+      MeasurableSet-image', injective
+  pub from mathlib.MeasureTheory.Measure.Map.MeasurableEmbedding use map_apply
+
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use
+      compl, empty, i_inter, inter, univ
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.MeasurableSet use to_measurable
 
 pub mod Measure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
-    pub has_zero-m-i_union : (f : ℕ → Set α)
-        → ((i : ℕ) → MeasurableSet (f i))
-        → Pairwise (Disjointᵖ on f)
-        → ⟦ 𝟘 {α = OuterMeasure α} ⟧ (⋃ f) ≐ ∑' λ (i : ℕ). ⟦ 𝟘 {α = OuterMeasure α} ⟧ (f i)
-    unfolding DFunLike.coe
-    has_zero-m-i_union _ _ _ = in_eq (sym tsum-zero)
+  pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
+      «unfold» as AbsolutelyContinuous-unfold
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use
+      inf_apply, le_intro, measure-univ-eq-zero
+  pub from mathlib.MeasureTheory.Measure.Map.Measure use map
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use
+      restrict, restrict-add-restrict-compl, restrict-eq-zero, restrict_apply
+  pub from mathlib.MeasureTheory.Measure.Sum.Measure use le-sum, sum, sum-cond, sum_apply
+  unfoldable pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure use
+      AbsolutelyContinuousᵖ
 
-    -- Zero, the sum and the multiples have names of their own, which unfold only where `⟦ μ ⟧`
-    -- does; elsewhere `μ + ν` computes to `add μ ν`, and no further.
-    unfoldable abbrev pub zero_measure : Measure α
-    unfolding DFunLike.coe
-    zero_measure = record {
-      to_outer_measure = 𝟘;
-      m_i_union' = has_zero-m-i_union;
-      trim_le' = unfold law in le_of_eq OuterMeasure.trim-zero;
-    }
+  pub mod AbsolutelyContinuous where
+    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
+        mk, of_le, rfl, smul_left
 
-    instance abbrev pub has_zero : Zero (Measure α)
-    has_zero = record { zero = zero_measure }
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-lt-of_nat
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use of_nat-pos
 
-    pub zero-to_outer_measure : (𝟘 {α = Measure α}).to_outer_measure ≡ 𝟘
-    unfolding zero_measure
-    zero-to_outer_measure = refl
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-    pub coe-zero : ⟦ 𝟘 {α = Measure α} ⟧ ≡ 𝟘
-    unfolding DFunLike.coe
-    coe-zero = refl
+mod Set where
+  pub from mathlib.Data.Set.Basic.Set use inter-subset_left, inter-subset_right, inter-univ
+  pub from mathlib.Data.Set.Image.Set use preimage-compl
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      compl-i_inter, compl-i_union, i_inter-subset, i_inter-subset_of_subset
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use
+      compl-empty, compl-union, inter-union-compl, union-compl_self,
+      union-eq-compl-compl-inter-compl
+  unfoldable pub from mathlib.Data.Set.Defs.Set use union, univ
 
-pub from Measure use has_zero as Measure-has_zero
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-pub mod OuterMeasure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
-    pub to_measure-zero : (h : mα ≤ caratheodory 𝟘) → to_measure 𝟘 h ≡ 𝟘
-    unfolding DFunLike.coe
-    to_measure-zero h = Measure.ext λ s hs. to_measure_apply 𝟘 h hs
-
-    pub to_measure-eq-zero :
-        {μ : OuterMeasure α} (h : mα ≤ caratheodory μ) → to_measure μ h ≡ 𝟘 ↔ μ ≡ 𝟘
-    unfolding DFunLike.coe EnnReal.of_nn_real
-    to_measure-eq-zero {μ} h =
-        (λ hμ.
-            ext
-              λ s. le-bot_iff.0 (le_of_le_of_eq (le-to_measure_apply μ h s) (ap (λ ν. ⟦ ν ⟧ s) hμ)),
-          λ e.
-            subst (λ m. (h' : _ ≤ caratheodory m) → to_measure m h' ≡ 𝟘) (sym e) to_measure-zero h)
+  pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 pub mod Measure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ where
-    pub apply_eq-zero_of_IsEmpty : ⦃empα : IsEmpty α⦄ (μ : Measure α) (s : Set α) → ⟦ μ ⟧ s ≡ 𝟘
-    apply_eq-zero_of_IsEmpty μ s = rw (Set.eq-empty_of_IsEmpty s, measure-empty)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {msα : MeasurableSpace α} (μ ν : Measure⟬ msα ⟭) where
+    unfoldable pub MutuallySingularᵖ : Ω
+    MutuallySingularᵖ =
+        let instance imsα = msα in
+        code_of (∃ λ (s : Set α). MeasurableSet s × (⟦ μ ⟧ s ≡ 𝟘 × ⟦ ν ⟧ (s ᶜ) ≡ 𝟘))
 
-    instance pub subsingleton : ⦃empα : IsEmpty α⦄ → Subsingleton (Measure α)
-    subsingleton =
-        Subsingleton.intro λ μ ν.
-          in_eq (ext λ s _. apply_eq-zero_of_IsEmpty μ s ∙ sym (apply_eq-zero_of_IsEmpty ν s))
+    -- Two measures `μ`, `ν` are said to be mutually singular if there exists a measurable set `s`
+    -- such that `μ s ≡ 𝟘` and `ν (s ᶜ) ≡ 𝟘`.
+    abbrev pub MutuallySingular : Type 0
+    MutuallySingular = El MutuallySingularᵖ
 
-    pub eq-zero_of_IsEmpty : ⦃empα : IsEmpty α⦄ (μ : Measure α) → μ ≡ 𝟘
-    eq-zero_of_IsEmpty μ = out_eq (subsingleton.all_eq' μ 𝟘)
+  pub mod MutuallySingular where
+    pub fold {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {msα : MeasurableSpace α} {μ ν : Measure⟬ msα ⟭}
+        (h : let instance imsα = msα in
+          ∃ λ (s : Set α). MeasurableSet s × (⟦ μ ⟧ s ≡ 𝟘 × ⟦ ν ⟧ (s ᶜ) ≡ 𝟘))
+        → MutuallySingular μ ν
+    unfolding MutuallySingularᵖ
+    fold h = enc h
 
-    pub of_measurable-zero :
-        of_measurable {α = α}
-          (λ _ _. 𝟘)
-          in_refl
-          (unfold law in λ _. simp (tsum-zero, eq_self, logic) tt)
-        ≡ 𝟘
-    unfolding DFunLike.coe of_measurable
-    of_measurable-zero = ext λ s _.
-        ap (λ (m : OuterMeasure α). ⟦ m ⟧ s)
-          (induced_outer_measure-zero (λ _. MeasurableSet.i_union) MeasurableSet.univ)
+infix 50 ◌⟂ₘ◌
+abbrev pub ◌⟂ₘ◌ {ℓ} :
+    {α : Type ℓ} {cα : Coded α} {msα : MeasurableSpace α} (μ ν : Measure⟬◌⟭ ⦃cα = cα⦄ msα) → Type 0
+◌⟂ₘ◌ {cα} μ ν = Measure.MutuallySingular ⦃cα = cα⦄ μ ν
 
-    instance abbrev pub inhabited : Inhabited (Measure α)
-    inhabited = record { default = 𝟘 }
+pub mod Measure where
+  pub mod MutuallySingular where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ : Measure α} where
+      pub mk :
+          {ν : Measure α} {s t : Set α} (hs : ⟦ μ ⟧ s ≡ 𝟘) (ht : ⟦ ν ⟧ t ≡ 𝟘)
+          (hst : Set.univ ⊆ s ∪ t)
+          → μ ⟂ₘ ν
+      unfolding Set Set.union Set.univ ◌∈ᵖ◌ ◌≤ᵖ◌
+      mk {s} hs ht hst = fold (
+          ∣ (to_measurable μ s, (MeasurableSet.to_measurable μ s, (measure-to_measurable s ∙ hs,
+            measure_mono_null
+              (dec (
+                Set.Subset.fold λ x hx.
+                  Or.resolve_left (out_or (Set.Subset.unfold hst x (Set.mem-univ x)))
+                    λ hxs. out_not hx (Set.Subset.unfold (subset-to_measurable μ s) x hxs)))
+              ht))) ∣₁)
 
-    pub has_add-trim-le : (μ₁ μ₂ : Measure α)
-        → OuterMeasure.trim (μ₁.to_outer_measure + μ₂.to_outer_measure)
-          ≤ μ₁.to_outer_measure + μ₂.to_outer_measure
-    has_add-trim-le μ₁ μ₂ = rw (OuterMeasure.trim-add, trimmed μ₁, trimmed) (le_refl _)
+      -- A set such that `μ (null_set h) ≡ 𝟘` and
+      -- `ν (null_set h ᶜ) ≡ 𝟘`.
+      unfoldable pub null_set : {ν : Measure α} (h : μ ⟂ₘ ν) → Set α
+      unfolding MutuallySingularᵖ
+      null_set h = Exists.choose h
 
-    pub has_add-m-i_union : (μ₁ μ₂ : Measure α) (f : ℕ → Set α)
-        → ((i : ℕ) → MeasurableSet (f i))
-        → Pairwise (Disjointᵖ on f)
-        → ⟦ μ₁.to_outer_measure + μ₂.to_outer_measure ⟧ (⋃ f)
-          ≐ ∑' λ (i : ℕ). ⟦ μ₁.to_outer_measure + μ₂.to_outer_measure ⟧ (f i)
+      pub MeasurableSet-null_set : {ν : Measure α} (h : μ ⟂ₘ ν) → MeasurableSet (null_set h)
+      unfolding null_set MutuallySingularᵖ
+      MeasurableSet-null_set {ν} h =
+          (out_and (
+            Exists.choose_spec {p = λ s. MeasurableSetᵖ s ∧ᵖ ⟦ μ ⟧ s ≡ᵖ 𝟘 ∧ᵖ ⟦ ν ⟧ (s ᶜ) ≡ᵖ 𝟘}
+              (dec h))).0
+
+      pub measure-null_set : {ν : Measure α} (h : μ ⟂ₘ ν) → ⟦ μ ⟧ (null_set h) ≡ 𝟘
+      unfolding null_set MutuallySingularᵖ
+      measure-null_set {ν} h =
+          out_eq
+            (out_and
+              (out_and (
+                Exists.choose_spec {p = λ s. MeasurableSetᵖ s ∧ᵖ ⟦ μ ⟧ s ≡ᵖ 𝟘 ∧ᵖ ⟦ ν ⟧ (s ᶜ) ≡ᵖ 𝟘}
+                  (dec h))).1).0
+
+      pub measure-compl-null_set : {ν : Measure α} (h : μ ⟂ₘ ν) → ⟦ ν ⟧ ((null_set h) ᶜ) ≡ 𝟘
+      unfolding null_set MutuallySingularᵖ
+      measure-compl-null_set {ν} h =
+          out_eq
+            (out_and
+              (out_and (
+                Exists.choose_spec {p = λ s. MeasurableSetᵖ s ∧ᵖ ⟦ μ ⟧ s ≡ᵖ 𝟘 ∧ᵖ ⟦ ν ⟧ (s ᶜ) ≡ᵖ 𝟘}
+                  (dec h))).1).1
+
+      pub restrict-null_set : {ν : Measure α} (h : μ ⟂ₘ ν) → Measure.restrict μ (null_set h) ≡ 𝟘
+      restrict-null_set h = simp (measure-null_set, restrict-eq-zero)
+
+      pub restrict-compl-null_set :
+          {ν : Measure α} (h : μ ⟂ₘ ν) → Measure.restrict ν ((null_set h) ᶜ) ≡ 𝟘
+      restrict-compl-null_set h = simp (measure-compl-null_set, restrict-eq-zero)
+
+      pub restrict-null_set' : {ν : Measure α} (h : μ ⟂ₘ ν) → Measure.restrict ν (null_set h) ≡ ν
+      restrict-null_set' {ν} h =
+          sym (add-zero _)
+          ∙ ap (λ m. Measure.restrict ν (null_set h) + m) (sym (restrict-compl-null_set h))
+          ∙ restrict-add-restrict-compl (MeasurableSet-null_set h)
+
+      pub restrict-compl-null_set' :
+          {ν : Measure α} (h : μ ⟂ₘ ν) → Measure.restrict μ ((null_set h) ᶜ) ≡ μ
+      restrict-compl-null_set' h =
+          sym (zero-add _)
+          ∙ ap (λ m. m + Measure.restrict μ (null_set h ᶜ)) (sym (restrict-null_set h))
+          ∙ restrict-add-restrict-compl (MeasurableSet-null_set h)
+
+      pub zero_right : μ ⟂ₘ 𝟘
+      unfolding DFunLike.coe
+      zero_right = fold (∣ (∅, (MeasurableSet.empty, (measure-empty {α = α} {μ = μ}, refl))) ∣₁)
+
+infix 50 ◌⟂ₘᵖ◌
+abbrev pub ◌⟂ₘᵖ◌ {ℓ} :
+    {α : Type ℓ} {cα : Coded α} {msα : MeasurableSpace α} (μ ν : Measure⟬◌⟭ ⦃cα = cα⦄ msα) → Ω
+◌⟂ₘᵖ◌ {cα} μ ν = Measure.MutuallySingularᵖ ⦃cα = cα⦄ μ ν
+
+pub mod Measure where
+  pub mod MutuallySingular where
+    pub «unfold» {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {msα : MeasurableSpace α} {μ ν : Measure⟬ msα ⟭}
+        (h : MutuallySingular μ ν)
+        → let instance imsα = msα in
+          ∃ λ (s : Set α). MeasurableSet s × (⟦ μ ⟧ s ≡ 𝟘 × ⟦ ν ⟧ (s ᶜ) ≡ 𝟘)
+    unfolding MutuallySingularᵖ
+    «unfold» h = dec h
+
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ where
+      pub symm : {μ ν : Measure α} (h : ν ⟂ₘ μ) → μ ⟂ₘ ν
+      symm h = fold (
+          ∥∥₁_map («unfold» h)
+            λ (i, (hi, (his, hit))). (i ᶜ, (MeasurableSet.compl hi, (hit, rw (compl-compl i) his))))
+
+      pub comm : {μ ν : Measure α} → μ ⟂ₘ ν ↔ ν ⟂ₘ μ
+      comm = search symm
+
+      pub zero_left : {μ : Measure α} → 𝟘 ⟂ₘ μ
+      zero_left = search (zero_right, symm)
+
+      pub mono_ac :
+          {μ₁ μ₂ ν₁ ν₂ : Measure α} (h : μ₁ ⟂ₘ ν₁) (hμ : μ₂ ≪ μ₁) (hν : ν₂ ≪ ν₁) → μ₂ ⟂ₘ ν₂
+      unfolding AbsolutelyContinuousᵖ
+      mono_ac h hμ hν = fold (
+          ∥∥₁_map («unfold» h) λ (s, (hs, (h₁, h₂))).
+            (s, (hs, (out_eq (hμ ⬝ s ⬝ in_eq h₁), out_eq (hν ⬝ (s ᶜ) ⬝ in_eq h₂)))))
+
+      pub congr_ac :
+          {μ μ₂ ν ν₂ : Measure α} (hμμ₂ : μ ≪ μ₂) (hμ₂μ : μ₂ ≪ μ) (hνν₂ : ν ≪ ν₂) (hν₂ν : ν₂ ≪ ν)
+          → μ ⟂ₘ ν ↔ μ₂ ⟂ₘ ν₂
+      congr_ac hμμ₂ hμ₂μ hνν₂ hν₂ν = search mono_ac
+
+      pub mono : {μ₁ μ₂ ν₁ ν₂ : Measure α} (h : μ₁ ⟂ₘ ν₁) (hμ : μ₂ ≤ μ₁) (hν : ν₂ ≤ ν₁) → μ₂ ⟂ₘ ν₂
+      mono h hμ hν = search (mono_ac, AbsolutelyContinuous.of_le)
+
+      pub self_iff : (μ : Measure α) → μ ⟂ₘ μ ↔ μ ≡ 𝟘
+      self_iff μ =
+          (λ hm. obtain («unfold» hm) λ s hs. measure-univ-eq-zero.0 (
+              rw (← Set.union-compl_self s,
+                  measure-union Disjoint.compl_right (MeasurableSet.compl hs.0), hs.1.0, hs.1.1)
+                (out_eq (EnnReal.add_comm_monoid_with_one-add-zero 𝟘))),
+            λ e. rw e zero_left)
+
+      pub self_iffᵖ : (μ : Measure α) → μ ⟂ₘᵖ μ ≡ μ ≡ᵖ 𝟘
+      self_iffᵖ μ = eqv (self_iff μ)
+
+      pub sum_left {κ} :
+          {ι : Type κ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {ν : Measure α} {μ : ι → Measure α}
+          → sum μ ⟂ₘ ν ↔ ((i : ι) → μ i ⟂ₘ ν)
+      unfolding MutuallySingularᵖ
+      sum_left {ι} {ν} {μ} = (λ h i. mono h (le-sum μ i) le_rfl,
+          λ H.
+            let c : ι → Set α = λ i. Classical.choose (H i) in
+            let x : (i : ι) → MeasurableSet (c i) × (⟦ μ i ⟧ (c i) ≡ 𝟘 × ⟦ ν ⟧ (c i ᶜ) ≡ 𝟘) =
+              λ i. dec (Classical.choose_spec (H i)) in
+            let m : MeasurableSet (⋂ c) = MeasurableSet.i_inter λ i. (x i).0 in
+            fold (
+              ∣ (⋂ c, (m,
+                (rw (sum_apply _ m) (
+                  EnnReal.tsum-eq-zero.1 λ i. measure_mono_null (Set.i_inter-subset c i) (x i).1.0),
+                rw Set.compl-i_inter (measure-i_union_null_iff.1 λ i. (x i).1.1)))) ∣₁))
+
+      pub sum_right {κ} :
+          {ι : Type κ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {μ : Measure α} {ν : ι → Measure α}
+          → μ ⟂ₘ sum ν ↔ ((i : ι) → μ ⟂ₘ ν i)
+      sum_right = Iff.trans comm (Iff.trans sum_left (λ h i. comm.0 (h i), λ h i. comm.1 (h i)))
+
+      pub add_left_iff : {μ₁ μ₂ ν : Measure α} → μ₁ + μ₂ ⟂ₘ ν ↔ μ₁ ⟂ₘ ν × μ₂ ⟂ₘ ν
+      add_left_iff {μ₁} {μ₂} {ν} = rw (← sum-cond μ₁ μ₂) (
+          Iff.trans sum_left (λ f. (f true, f false),
+            λ p bb. elim bb as (λ z. MutuallySingular (cond z μ₁ μ₂) ν) [
+              | false ↦ p.1
+              | true ↦ p.0
+            ]))
+
+      pub add_right_iff : {μ ν₁ ν₂ : Measure α} → μ ⟂ₘ ν₁ + ν₂ ↔ μ ⟂ₘ ν₁ × μ ⟂ₘ ν₂
+      add_right_iff =
+          Iff.trans comm
+            (Iff.trans add_left_iff (λ p. (comm.0 p.0, comm.0 p.1), λ p. (comm.1 p.0, comm.1 p.1)))
+
+      pub add_left : {μ ν₁ ν₂ : Measure α} (h₁ : ν₁ ⟂ₘ μ) (h₂ : ν₂ ⟂ₘ μ) → ν₁ + ν₂ ⟂ₘ μ
+      add_left h₁ h₂ = add_left_iff.1 (h₁, h₂)
+
+      pub add_right : {μ ν₁ ν₂ : Measure α} (h₁ : μ ⟂ₘ ν₁) (h₂ : μ ⟂ₘ ν₂) → μ ⟂ₘ ν₁ + ν₂
+      add_right h₁ h₂ = grind add_right_iff
+
+      pub smul : {μ ν : Measure α} (r : ℝ≥0∞) (h : ν ⟂ₘ μ) → r • ν ⟂ₘ μ
+      smul r h = search (mono_ac, AbsolutelyContinuous.rfl, AbsolutelyContinuous.smul_left)
+
+      pub smul_nn_real : {μ ν : Measure α} (r : ℝ≥0) (h : ν ⟂ₘ μ) → r • ν ⟂ₘ μ
+      smul_nn_real r h = search smul
+
+      pub restrict : {μ ν : Measure α} (h : μ ⟂ₘ ν) (s : Set α) → Measure.restrict μ s ⟂ₘ ν
+      restrict h s = fold (
+          ∣ (null_set h, (MeasurableSet-null_set h,
+            (rw (restrict_apply (MeasurableSet-null_set h))
+              (measure_mono_null Set.inter-subset_left (measure-null_set h)),
+            measure-compl-null_set h))) ∣₁)
+
+  pub eq-zero_of_AbsolutelyContinuous_of_MutuallySingular {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ ν : Measure α} (h_ac : μ ≪ ν)
+      (h_ms : μ ⟂ₘ ν)
+      → μ ≡ 𝟘
+  eq-zero_of_AbsolutelyContinuous_of_MutuallySingular {μ} h_ac h_ms =
+      (MutuallySingular.self_iff μ).0 (MutuallySingular.mono_ac h_ms AbsolutelyContinuous.rfl h_ac)
+
+  pub mod AbsolutelyContinuous where
+    pub of_add_of_MutuallySingular {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ ν₁ ν₂ : Measure α} (h : μ ≪ ν₁ + ν₂)
+        (h_ms : μ ⟂ₘ ν₂)
+        → μ ≪ ν₁
     unfolding DFunLike.coe
-    has_add-m-i_union μ₁ μ₂ s hs hd = in_eq (
-        ⟦ μ₁ ⟧ (⋃ λ (i : ℕ). s i) + ⟦ μ₂ ⟧ (⋃ λ (i : ℕ). s i)
-        ≡⟨ _
-          ≡⟨ (λ i. measure-i_union {μ = μ₁} hd hs i + ⟦ μ₂ ⟧ (⋃ λ (i : ℕ). s i)) ⟩
-            ∑' (λ (a : ℕ). ⟦ μ₁ ⟧ (s a)) + ⟦ μ₂ ⟧ (⋃ λ (i : ℕ). s i)
-          ≡⟨ (λ i. ∑' (λ (a : ℕ). ⟦ μ₁ ⟧ (s a)) + measure-i_union {μ = μ₂} hd hs i) ⟩ ◌∎ _ ⟩
-          ∑' (λ (a : ℕ). ⟦ μ₁ ⟧ (s a)) + ∑' (λ (a : ℕ). ⟦ μ₂ ⟧ (s a))
-        ≡⟨ sym EnnReal.tsum-add ⟩ ∑' (λ (i : ℕ). ⟦ μ₁ ⟧ (s i) + ⟦ μ₂ ⟧ (s i)) ∎)
+    of_add_of_MutuallySingular {α} {μ} {ν₁} {ν₂} h h_ms = mk λ s hs hs0.
+        let N : Set α = MutuallySingular.null_set h_ms in
+        let e : ⟦ μ ⟧ s ≡ ⟦ μ ⟧ (s ∩ N ᶜ) =
+          sym (ap (λ x. ⟦ μ ⟧ x) (Set.inter-union-compl s N))
+          ∙ measure-union {μ = μ}
+              (Disjoint.inter_left' s (Disjoint.inter_right' s Disjoint.compl_right))
+              (MeasurableSet.inter hs
+                (MeasurableSet.compl (MutuallySingular.MeasurableSet-null_set h_ms)))
+          ∙ rw (measure-inter_null_of_null_right {μ = μ} s (MutuallySingular.measure-null_set h_ms))
+              (zero-add _) in
+        let q : ⟦ ν₁ ⟧ (s ∩ N ᶜ) + ⟦ ν₂ ⟧ (s ∩ N ᶜ) ≡ 𝟘 =
+          add-eq-zero.1 (measure-inter_null_of_null_left {μ = ν₁} (N ᶜ) hs0,
+            measure-inter_null_of_null_right {μ = ν₂} s
+              (MutuallySingular.measure-compl-null_set h_ms)) in
+        e ∙ AbsolutelyContinuous-unfold h _ q
 
-    unfoldable abbrev pub add : (μ₁ μ₂ : Measure α) → Measure α
-    unfolding DFunLike.coe
-    add μ₁ μ₂ = record {
-      to_outer_measure = μ₁.to_outer_measure + μ₂.to_outer_measure;
-      m_i_union' = has_add-m-i_union μ₁ μ₂;
-      trim_le' = has_add-trim-le μ₁ μ₂;
-    }
+pub mod MeasurableEmbedding where
+  pub MutuallySingular-map {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      ⦃msβ : MeasurableSpace β⦄ {μ ν : Measure α} {f : α → β} (hf : MeasurableEmbedding f)
+      (hμν : μ ⟂ₘ ν)
+      → Measure.map f μ ⟂ₘ Measure.map f ν
+  MutuallySingular-map {μ} {ν} {f} hf hμν = Measure.MutuallySingular.fold (
+      ∣ (f '' Measure.MutuallySingular.null_set hμν,
+        (MeasurableSet-image' hf (Measure.MutuallySingular.MeasurableSet-null_set hμν),
+        (rw (map_apply hf μ _, Injective.preimage-image (injective hf) _)
+          (Measure.MutuallySingular.measure-null_set hμν),
+        rw (map_apply hf ν _, Set.preimage-compl, Injective.preimage-image (injective hf) _)
+          (Measure.MutuallySingular.measure-compl-null_set hμν)))) ∣₁)
 
-    instance abbrev pub has_add : Add (Measure α)
-    has_add = record { add = add }
+pub mod Measure where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ ν : Measure α} where
+    pub exists_null_Set-measure-lt_of_Disjoint : (h : Disjoint μ ν) {ε : ℝ≥0} (hε : 𝟘 < ε)
+        → ∃ λ (s : Set α). ⟦ μ ⟧ s ≡ 𝟘 × ⟦ ν ⟧ (s ᶜ) ≤ # 2 * ↑ℝ≥0∞ ε
+    exists_null_Set-measure-lt_of_Disjoint h {ε} hε = ∣ (⋂ t, (p₁, p₂)) ∣₁
+      where
+        h₀ : μ ⊓ ν ≡ ⊥ₒ
+        h₀ =
+            le-bot_iff.0 (
+              Disjoint.unfold h (μ ⊓ ν) (inf-le_left {α = Measure α})
+                (inf-le_right {a = μ} {b = ν}))
 
-    pub add-to_outer_measure :
-        (μ₁ μ₂ : Measure α) → (μ₁ + μ₂).to_outer_measure ≡ μ₁.to_outer_measure + μ₂.to_outer_measure
-    unfolding add
-    add-to_outer_measure μ₁ μ₂ = refl
+        h₁' : ⟦ μ ⊓ ν ⟧ Set.univ ≡ 𝟘
+        h₁' = ap (λ m. ⟦ m ⟧ Set.univ) h₀ ∙ unfold DFunLike.coe in refl
 
-    pub coe-add : (μ₁ μ₂ : Measure α) → ⟦ μ₁ + μ₂ ⟧ ≡ ⟦ μ₁ ⟧ + ⟦ μ₂ ⟧
-    unfolding DFunLike.coe
-    coe-add μ₁ μ₂ = refl
+        hs :
+            set_of (λ (m : ℝ≥0∞). ∃ᵖ λ (t : Set α). m ≡ᵖ ⟦ μ ⟧ t + ⟦ ν ⟧ (t ᶜ))
+            ≡ set_of
+                λ (m : ℝ≥0∞). ∃ᵖ λ (t : Set α). m ≡ᵖ ⟦ μ ⟧ (t ∩ Set.univ) + ⟦ ν ⟧ (t ᶜ ∩ Set.univ)
+        hs =
+            ap
+              (λ (f : Set α → Set α).
+                set_of λ (m : ℝ≥0∞). ∃ᵖ λ (t : Set α). m ≡ᵖ ⟦ μ ⟧ (f t) + ⟦ ν ⟧ (f (t ᶜ)))
+              (fun_ext λ t. sym (Set.inter-univ t))
 
-    pub add_apply : (μ₁ μ₂ : Measure α) (s : Set α) → ⟦ μ₁ + μ₂ ⟧ s ≡ ⟦ μ₁ ⟧ s + ⟦ μ₂ ⟧ s
-    unfolding DFunLike.coe
-    add_apply μ₁ μ₂ s = refl
+        h₁ : s_inf (set_of λ m. ∃ᵖ λ (t : Set α). m ≡ᵖ ⟦ μ ⟧ t + ⟦ ν ⟧ (t ᶜ)) ≡ 𝟘
+        h₁ = ap s_inf hs ∙ sym (inf_apply {μ = μ} {ν = ν} MeasurableSet.univ) ∙ h₁'
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃mα : MeasurableSpace α⦄ ⦃smulR : SMul R ℝ≥0∞⦄
-        ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ where
-      pub has_smul-m-i_union : (c : R) (μ : Measure α) (s : ℕ → Set α)
-          → ((i : ℕ) → MeasurableSet (s i))
-          → Pairwise (Disjointᵖ on s)
-          → ⟦ c • μ.to_outer_measure ⟧ (⋃ s) ≐ ∑' λ (i : ℕ). ⟦ c • μ.to_outer_measure ⟧ (s i)
+        ne2 : (n : ℕ) → (𝟙 / # 2) ^ n ≢ 𝟘 {α = ℝ≥0∞}
+        ne2 n e = EnnReal.of_nat-ne-top (EnnReal.inv-eq-zero.0
+              (sym (one-div (# 2)) ∙ (pow-eq-zero_iff'.0 e).0))
+
+        ne1 : ↑ℝ≥0∞ ε ≢ 𝟘
+        ne1 e = Ne.symm (ne_of_lt hε) (EnnReal.coe_inj.0 (e ∙ sym EnnReal.coe-zero))
+
+        h₂ : (n : ℕ) → ∃ λ (t : Set α). El (⟦ μ ⟧ t + ⟦ ν ⟧ (t ᶜ) <ᵖ ↑ℝ≥0∞ ε * (𝟙 / # 2) ^ n)
+        h₂ n =
+            obtain
+              (exists_lt_of_cs_inf-lt
+                (Set.Nonempty.fold (
+                  ∣ (⟦ ν ⟧ Set.univ,
+                    unfold Set ◌∈ᵖ◌ in
+                      in_ex ∅ (
+                        in_eq (sym (
+                          ap₂ ◌+◌ (measure-empty {μ = μ}) (ap (λ s. ⟦ ν ⟧ s) Set.compl-empty)
+                          ∙ zero-add (⟦ ν ⟧ Set.univ))))) ∣₁))
+                (subst (λ x. x < ↑ℝ≥0∞ ε * (𝟙 / # 2) ^ n) (sym h₁) (EnnReal.mul-pos ne1 (ne2 n))))
+              λ m hm.
+                let e : ∃ λ (s : Set α). m ≡ ⟦ μ ⟧ s + ⟦ ν ⟧ (s ᶜ) = dec unfold Set ◌∈ᵖ◌ in hm.0 in
+                obtain e λ s hs. ∣ (s, subst (λ x. x < ↑ℝ≥0∞ ε * (𝟙 / # 2) ^ n) hs hm.1) ∣₁
+
+        t : ℕ → Set α
+        t n = Classical.choose (in_exists (h₂ n))
+
+        ht : (n : ℕ) → ⟦ μ ⟧ (t n) + ⟦ ν ⟧ (t n ᶜ) < ↑ℝ≥0∞ ε * (𝟙 / # 2) ^ n
+        ht n = Classical.choose_spec (in_exists (h₂ n))
+
+        hr : 𝟙 / # 2 < 𝟙 {α = ℝ≥0∞}
+        hr =
+            subst (λ (x : ℝ≥0∞). x < 𝟙) (sym (one-div (# 2)))
+              (EnnReal.inv-lt-one.1 Nat.one-lt-of_nat)
+
+        p₁ : ⟦ μ ⟧ (⋂ t) ≡ 𝟘
+        p₁ = EnnReal.eq-zero_of_le-mul-pow hr λ n.
+            le_trans
+              (le_trans (measure_mono (Set.i_inter-subset_of_subset {s = t} n le_rfl))
+                (le-add_right le_rfl))
+              (le_of_lt (ht n))
+
+        geo : ∑' (λ (n : ℕ). (𝟙 {α = ℝ≥0∞} / # 2) ^ n) ≡ # 2
+        geo =
+            EnnReal.tsum_geometric (𝟙 / # 2)
+            ∙ ap (λ (x : ℝ≥0∞). (𝟙 - x) ⁻¹) (one-div (# 2))
+            ∙ ap (λ (x : ℝ≥0∞). x ⁻¹) EnnReal.one-sub-inv-two
+            ∙ inv-inv (# 2)
+
+        two_eq : # 2 * ↑ℝ≥0∞ ε ≡ ∑' λ (n : ℕ). ↑ℝ≥0∞ ε * (𝟙 / # 2) ^ n
+        two_eq = sym (EnnReal.tsum-mul_left ∙ ap (↑ℝ≥0∞ ε *◌) geo ∙ mul_comm _ _)
+
+        p₂ : ⟦ ν ⟧ ((⋂ t) ᶜ) ≤ # 2 * ↑ℝ≥0∞ ε
+        p₂ =
+            subst (λ s. ⟦ ν ⟧ s ≤ # 2 * ↑ℝ≥0∞ ε) (sym (Set.compl-i_inter t))
+              (subst (λ x. ⟦ ν ⟧ (⋃ λ n. t n ᶜ) ≤ x) (sym two_eq)
+                (le_trans (measure-i_union-le λ n. t n ᶜ) (
+                  Summable.tsum-le-tsum (λ n. le_trans (le-add_left le_rfl) (le_of_lt (ht n)))
+                    EnnReal.summable EnnReal.summable)))
+
+    pub Disjoint-of_Disjoint-ae : (h : Disjoint (ae {α = α} μ) (ae ν)) → Disjoint μ ν
+    unfolding DFunLike.coe Set ◌∈ᵖ◌
+    Disjoint-of_Disjoint-ae h = obtain (Filter.Disjoint-iff.0 h) λ s p. obtain p.1 λ t q.
+        Disjoint.iff_inf-le.1 (
+          le_intro λ u' hu _.
+            let e : ⟦ μ ⟧ (t ∩ u') + ⟦ ν ⟧ (t ᶜ ∩ u') ≡ ⊥ₒ =
+              ap₂ ◌+◌
+                (measure_mono_null {μ = μ} (Set.inter-subset_left {t = u'})
+                  (measure_mono_null {μ = μ} (Disjoint.subset-compl_left q.1) (mem-ae_iff.0 p.0)))
+                (measure_mono_null {μ = ν} (Set.inter-subset_left {t = u'}) (mem-ae_iff.0 q.0))
+              ∙ add-zero 𝟘
+              ∙ sym bot-eq-zero' in
+            rw (inf_apply hu) (
+              nonpos_iff_eq-zero.1 (
+                cs_inf-eq-bot_of_bot-mem
+                  {s = set_of λ m. ∃ᵖ λ (t : Set α). m ≡ᵖ ⟦ μ ⟧ (t ∩ u') + ⟦ ν ⟧ (t ᶜ ∩ u')}
+                  (in_ex t (in_eq (sym e)))
+                ∙ bot-eq-zero')))
+
+  pub mod MutuallySingular where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m0 : MeasurableSpace α⦄ {μ ν : Measure α} where
+      pub of_Disjoint : (h : Disjoint μ ν) → μ ⟂ₘ ν
+      of_Disjoint h =
+          let S : ℕ → Set α = λ n. Classical.choose (in_exists (h' n)) in
+          let sp : (n : ℕ)
+              → El ((⟦ μ ⟧ (S n) ≡ᵖ 𝟘) ∧ᵖ (⟦ ν ⟧ (S n ᶜ) ≤ᵖ # 2 * ↑ℝ≥0∞ ((# 2) ⁻¹ ^ n))) =
+            λ n. Classical.choose_spec (in_exists (h' n)) in
+          mk {t = (⋃ S) ᶜ} (measure-i_union_null λ n. out_eq (sp n ⬝₀))
+            (rw (Set.compl-i_union S) (
+              EnnReal.eq-zero_of_le-mul-pow (EnnReal.inv-lt-one.1 Nat.one-lt-of_nat) λ n.
+                let e : # 2 * ↑ℝ≥0∞ ((# 2) ⁻¹ ^ n) ≡ ↑ℝ≥0∞ (# 2) * (# 2) ⁻¹ ^ n =
+                  rw (EnnReal.coe-of_nat 2, ← EnnReal.coe-inv-two, ← EnnReal.coe-pow ((# 2) ⁻¹) n)
+                    refl in
+                subst (λ y. ⟦ ν ⟧ (⋂ λ (i : ℕ). (S i) ᶜ) ≤ y) e
+                  (le_trans (measure_mono (Set.i_inter-subset_of_subset n Set.Subset.rfl))
+                    (sp n ⬝₁))))
+            (rw (Set.union-compl_self {α = α}) Set.Subset.rfl)
+        where
+          h' : (n : ℕ)
+              → ∃ λ (s : Set α). El ((⟦ μ ⟧ s ≡ᵖ 𝟘) ∧ᵖ (⟦ ν ⟧ (s ᶜ) ≤ᵖ # 2 * ↑ℝ≥0∞ ((# 2) ⁻¹ ^ n)))
+          h' n =
+              ∥∥₁_map
+                (exists_null_Set-measure-lt_of_Disjoint h (pow-pos (inv-pos.1 Nat.of_nat-pos) n))
+                λ (s, (a, b)). (s, in_and (in_eq a) b)
+
+      pub disjoint : (h : μ ⟂ₘ ν) → Disjoint μ ν
       unfolding DFunLike.coe
-      has_smul-m-i_union c μ s hs hd =
-          in_eq (ap (◌•◌ c) (measure-i_union {μ = μ} hd hs) ∙ sym (EnnReal.tsum-const-smul c))
+      disjoint h = Disjoint.fold λ ξ a b.
+          let N : Set α = null_set h in
+          let f : ξ ≤ ⊥ₒ ↔ ξ ≡ 𝟘 = simp le-bot_iff Iff.rfl in
+          f.1 (
+            ext λ s hs.
+              rw (← Set.inter-union-compl s N,
+                  measure-union
+                    (Disjoint.mono Set.inter-subset_right Set.inter-subset_right
+                      Disjoint.compl_right)
+                    (MeasurableSet.inter hs (MeasurableSet.compl (MeasurableSet-null_set h))))
+                (add-eq-zero.1
+                  (measure-inter_null_of_null_right {μ = ξ} s (
+                      AbsolutelyContinuous-unfold (AbsolutelyContinuous.of_le a) N
+                        (measure-null_set h)),
+                    measure-inter_null_of_null_right {μ = ξ} s (
+                      AbsolutelyContinuous-unfold (AbsolutelyContinuous.of_le b) (N ᶜ)
+                        (measure-compl-null_set h)))))
 
-      pub has_smul-trim-le : (c : R) (μ : Measure α)
-          → OuterMeasure.trim (c • μ.to_outer_measure) ≤ c • μ.to_outer_measure
-      has_smul-trim-le c μ = rw (OuterMeasure.trim-smul, trimmed) (le_refl _)
+      pub Disjoint-ae : (h : μ ⟂ₘ ν) → Disjoint (ae {α = α} μ) (ae ν)
+      unfolding Set ◌∈ᵖ◌ ◌≤ᵖ◌
+      Disjoint-ae h =
+          let N : Set α = null_set h in
+          Disjoint.iff_inf-le.1 (dec (
+            in_all₂ λ s _. in_ex (s ∪ N ᶜ) (
+              in_and
+                ((mem-ae_iff {μ = μ} {s = s ∪ N ᶜ}).1 (
+                  rw (Set.compl-union, compl-compl {α = Set α} _)
+                    (measure-inter_null_of_null_right (s ᶜ) (measure-null_set h))))
+                (in_ex (s ∪ N) (
+                  in_and
+                    ((mem-ae_iff {μ = ν} {s = s ∪ N}).1 (
+                      rw Set.compl-union
+                        (measure-inter_null_of_null_right (s ᶜ) (measure-compl-null_set h))))
+                    (rw (Set.union-eq-compl-compl-inter-compl s (N ᶜ),
+                        Set.union-eq-compl-compl-inter-compl,
+                        ← Set.compl-union (s ᶜ ∩ N ᶜ ᶜ) (s ᶜ ∩ N ᶜ), compl-compl {α = Set α} _,
+                        Set.inter-union-compl, compl-compl s)
+                      in_refl))))))
 
-    pub scale-assoc {κ} :
-        {R : Type κ} ⦃smulR : SMul R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ (c : R) (y z : ℝ≥0∞)
-        → (c • y) * z ≐ c • (y * z)
-    scale-assoc ⦃stR⦄ = stR.smul_assoc'
+      pub tfae : List.Tfae [ μ ⟂ₘᵖ ν, Disjointᵖ μ ν, Disjointᵖ (ae {α = α} μ) (ae ν) ]
+      unfolding Disjointᵖ List.get_last List.get_last_d
+      tfae =
+          List.Tfae.of_cycle
+            (List.IsChain.cons_cons e12 (List.IsChain.cons_cons e23 (List.IsChain.singleton _)))
+            λ h. of_Disjoint (Disjoint-of_Disjoint-ae h)
+        where
+          e12 : El ((μ ⟂ₘᵖ ν) →ᵖ Disjointᵖ μ ν)
+          e12 = in_all λ h. disjoint h
 
-    -- `c • μ` computes to `scale (c •◌) _ μ`, which doesn't tell the type of `c`: so it is the same
-    -- for `c : ℝ≥0` and for `↑ℝ≥0∞ c`.
-    unfoldable abbrev pub scale :
-        ⦃mα : MeasurableSpace α⦄ (g : ℝ≥0∞ → ℝ≥0∞) (hg : (y z : ℝ≥0∞) → g y * z ≐ g (y * z))
-        (μ : Measure α)
-        → Measure α
-    unfolding DFunLike.coe
-    scale g hg μ =
-        let i : SMul ℕ ℝ≥0∞ = record { smul = λ _. g } in
-        let j : IsScalarTower ℕ ℝ≥0∞ ℝ≥0∞ ⦃smulMN = i⦄ ⦃smulMα = i⦄ = record {
-          smul_assoc' = λ _. hg;
-        } in
-        record {
-          to_outer_measure = 0 •⟨ OuterMeasure-has_smul ⦃smulR = i⦄ ⦃stR = j⦄ ⟩ μ.to_outer_measure;
-          m_i_union' = has_smul-m-i_union ⦃smulR = i⦄ ⦃stR = j⦄ 0 μ;
-          trim_le' = has_smul-trim-le ⦃smulR = i⦄ ⦃stR = j⦄ 0 μ;
-        }
+          e23 : El (Disjointᵖ μ ν →ᵖ Disjointᵖ (ae {α = α} μ) (ae ν))
+          e23 = in_all λ h. Disjoint-ae (of_Disjoint h)
 
-    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃mα : MeasurableSpace α⦄ ⦃smulR : SMul R ℝ≥0∞⦄
-        ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ where
-      instance abbrev pub has_smul : SMul R (Measure α)
-      has_smul = record { smul = λ c. scale (c •◌) (scale-assoc c) }
+      pub iff_Disjoint : μ ⟂ₘ ν ↔ Disjoint μ ν
+      iff_Disjoint = (disjoint, of_Disjoint)
 
-      pub smul-to_outer_measure :
-          (c : R) (μ : Measure α) → (c • μ).to_outer_measure ≡ c • μ.to_outer_measure
-      unfolding DFunLike.coe
-      smul-to_outer_measure c μ = refl
-
-      pub coe-smul : (c : R) (μ : Measure α) → ⟦ c • μ ⟧ ≡ c • ⟦ μ ⟧
-      unfolding DFunLike.coe
-      coe-smul c μ = refl
-
-    pub coe-NnReal-smul : ⦃mα : MeasurableSpace α⦄ (c : ℝ≥0) (μ : Measure α)
-        → ↑ℝ≥0∞ c • μ ≡ c •⟨ has_smul ⦃smulR = EnnReal.has_smul_nn_real⦄ ⟩ μ
-    coe-NnReal-smul c μ = refl
-
-    pub smul_apply {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃mα : MeasurableSpace α⦄ ⦃smulR : SMul R ℝ≥0∞⦄
-        ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ (c : R) (μ : Measure α) (s : Set α)
-        → ⟦ c • μ ⟧ s ≡ c • ⟦ μ ⟧ s
-    unfolding DFunLike.coe
-    smul_apply c μ s = refl
-
-    mod _ {κ μ} {R : Type κ} ⦃cR : Coded R⦄ {R' : Type μ} ⦃cR' : Coded R'⦄ ⦃mα : MeasurableSpace α⦄
-        ⦃smulR : SMul R ℝ≥0∞⦄ ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ ⦃smulR' : SMul R' ℝ≥0∞⦄
-        ⦃stR' : IsScalarTower R' ℝ≥0∞ ℝ≥0∞⦄ where
-      instance pub smul_comm_class :
-          ⦃scR : SMulCommClass R R' ℝ≥0∞⦄ → SMulCommClass R R' (Measure α)
-      smul_comm_class = SMulCommClass.mk λ a b μ'. in_eq (
-          ext λ s _.
-            rw (smul_apply a (b • μ') s, smul_apply b μ' s, smul_apply b (a • μ') s,
-                smul_apply a μ' s)
-              (smul_comm a b (⟦ μ' ⟧ s)))
-
-      instance pub is_scalar_tower :
-          ⦃smulRR' : SMul R R'⦄ ⦃stR'' : IsScalarTower R R' ℝ≥0∞⦄ → IsScalarTower R R' (Measure α)
-      is_scalar_tower = IsScalarTower.mk λ a b μ'. in_eq (
-          ext λ s _.
-            rw (smul_apply (a • b) μ' s, smul_apply a (b • μ') s, smul_apply b μ' s)
-              (smul_assoc a b (⟦ μ' ⟧ s)))
-
-    instance pub is_central_scalar {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃mα : MeasurableSpace α⦄ ⦃smulR : SMul R ℝ≥0∞⦄
-        ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ ⦃smulR' : SMul (R ᵐᵒᵖ) ℝ≥0∞⦄
-        ⦃csR : IsCentralScalar R ℝ≥0∞⦄
-        → IsCentralScalar R (Measure α) ⦃smulMα' = has_smul⦄
-    is_central_scalar = IsCentralScalar.mk ⦃smulMα' = has_smul⦄ λ c μ. in_eq (
-        ext λ s _.
-          smul_apply (MulOpposite.op c) μ s ∙ op-smul-eq-smul c (⟦ μ ⟧ s) ∙ sym (smul_apply c μ s))
-
-    instance abbrev pub mul_action {κ} :
-        {R : Type κ} ⦃cR : Coded R⦄ ⦃mα : MeasurableSpace α⦄ ⦃mR : Monoid R⦄
-        ⦃actR : MulAction R ℝ≥0∞⦄
-        ⦃stR : let instance i = Root.SemigroupAction-to_smul {α = R} {β = ℝ≥0∞} in
-          IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄
-        → MulAction R (Measure α)
-    mul_action {R} =
-        let l = OuterMeasure.mul_action {α = α} {R = R} in
-        let instance iactR =
-          mathlib.Algebra.Group.Action.Defs.SemigroupAction-to_smul {α = R} {β = ℝ≥0∞} in
-        let m : MulAction R (Measure α) =
-          Injective.mul_action ⦃actMα = l⦄ (λ a. a.to_outer_measure) to_outer_measure-Injective
-            (recode (smul-to_outer_measure {R = R})) in
-        record {
-          to_semigroup_action = record {
-            to_smul = m.to_smul;
-            mul_smul' = unfold law in m.mul_smul';
-          };
-          one_smul' = unfold law in m.one_smul';
-        }
-
-    mod _ ⦃mα : MeasurableSpace α⦄ where
-      instance abbrev pub add_comm_monoid : AddCommMonoid (Measure α)
-      add_comm_monoid =
-          let m : AddCommMonoid (Measure α) =
-            Injective.add_comm_monoid (λ a. a.to_outer_measure) to_outer_measure-Injective
-              (in_eq zero-to_outer_measure) (recode (add-to_outer_measure {α = α}))
-              λ x x'. in_eq (smul-to_outer_measure x' x) in
-          record {
-            to_add_monoid = record {
-              to_zero = has_zero;
-              to_add = has_add;
-              add_assoc' = unfold law in m.add_assoc';
-              zero_add' = unfold law in m.zero_add';
-              add_zero' = unfold law in m.add_zero';
-              to_nsmul = m.to_nsmul;
-              nsmul_zero' = unfold law in m.nsmul_zero';
-              nsmul_succ' = unfold law in m.nsmul_succ';
-            };
-            add_comm' = unfold law in m.add_comm';
-          }
-
-      -- The map sending a measure to its underlying function, as an additive monoid homomorphism.
-      unfoldable pub coe_add_hom : Measure α →+ (Set α → ℝ≥0∞)
-      coe_add_hom = record {
-        to_zero_hom = record { to_fun = ⟦◌⟧; map_zero'' = in_eq coe-zero };
-        map_add'' = recode (coe-add {α = α});
-      }
-
-      pub coe_add_hom_apply : (μ : Measure α) → ⟦ coe_add_hom ⟧ μ ≡ ⟦ μ ⟧
-      unfolding DFunLike.coe coe_add_hom
-      coe_add_hom_apply μ = refl
-
-    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ (I : Finset ι)
-        (μ : ι → Measure α) where
-      pub coe-finset_sum : ⟦ ∑∈ I μ ⟧ ≡ ∑∈ I λ i. ⟦ μ i ⟧
-      unfolding DFunLike.coe coe_add_hom
-      coe-finset_sum = map-sum coe_add_hom μ I
-
-      pub finset_sum_apply : (s : Set α) → ⟦ ∑∈ I μ ⟧ s ≡ ∑∈ I λ i. ⟦ μ i ⟧ s
-      finset_sum_apply s = simp (Up.Module.Measure.coe-finset_sum, Finset.sum_apply)
-
-    pub distrib_mul_action-to_outer_measure-Injective {κ} : ⦃mα : MeasurableSpace α⦄
-        → Injective
-            ⟦ AddMonoidHom.mk
-              (ZeroHom.mk (λ (a : Measure α). a.to_outer_measure) (in_eq zero-to_outer_measure))
-              (recode (add-to_outer_measure {α = α})) ⟧
-    unfolding DFunLike.coe
-    distrib_mul_action-to_outer_measure-Injective = to_outer_measure-Injective
-
-    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃mα : MeasurableSpace α⦄ ⦃mR : Monoid R⦄
-        ⦃actR : DistribMulAction R ℝ≥0∞⦄
-        ⦃stR : let instance i = GroupWithZeroAction.SMulZeroClass-to_smul {M = R} {A = ℝ≥0∞} in
-          IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ where
-      pub distrib_mul_action-smul : (c : R) (x : Measure α)
-          → ⟦ AddMonoidHom.mk
-                (ZeroHom.mk (λ (a : Measure α). a.to_outer_measure) (in_eq zero-to_outer_measure))
-                (recode (add-to_outer_measure {α = α})) ⟧
-              (c •⟨ has_smul ⦃smulR = GroupWithZeroAction.SMulZeroClass-to_smul⦄ ⟩ x)
-            ≐ c
-              •⟨ GroupWithZeroAction.SMulZeroClass-to_smul ⟩
-                ⟦ AddMonoidHom.mk
-                    (ZeroHom.mk
-                      (λ (a : Measure α). a.to_outer_measure)
-                      (in_eq zero-to_outer_measure))
-                    (recode (add-to_outer_measure {α = α})) ⟧
-                  x
-      unfolding DFunLike.coe
-      distrib_mul_action-smul =
-          let instance iactR = GroupWithZeroAction.SMulZeroClass-to_smul {M = R} {A = ℝ≥0∞} in
-          recode (smul-to_outer_measure {R = R})
-
-      instance abbrev pub distrib_mul_action : DistribMulAction R (Measure α)
-      distrib_mul_action =
-          let m : DistribMulAction R (Measure α) =
-            Injective.distrib_mul_action
-              ⦃smulMB = has_smul ⦃smulR = GroupWithZeroAction.SMulZeroClass-to_smul⦄⦄
-              (record {
-                to_zero_hom = record {
-                  to_fun = λ a. a.to_outer_measure;
-                  map_zero'' = in_eq zero-to_outer_measure;
-                };
-                map_add'' = recode (add-to_outer_measure {α = α});
-              })
-              (distrib_mul_action-to_outer_measure-Injective {κ}) distrib_mul_action-smul in
-          record {
-            to_mul_action = mul_action;
-            smul_zero' = unfold law in m.smul_zero';
-            smul_add' = unfold law in m.smul_add';
-          }
-
-    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃mα : MeasurableSpace α⦄ ⦃sR : Semiring R⦄
-        ⦃modR : Module R ℝ≥0∞⦄
-        ⦃stR : let instance i = AlgebraModule.Module-to_distrib_mul_action {R = R} {M = ℝ≥0∞} in
-          let instance j = GroupWithZeroAction.SMulZeroClass-to_smul {M = R} {A = ℝ≥0∞} in
-          IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ where
-      pub has_module-smul : (c : R) (x : Measure α)
-          → ⟦ AddMonoidHom.mk
-                (ZeroHom.mk (λ (a : Measure α). a.to_outer_measure) (in_eq zero-to_outer_measure))
-                (recode (add-to_outer_measure {α = α})) ⟧
-              (c •⟨ has_smul ⦃smulR = _⦄ ⦃stR = stR⦄ ⟩ x)
-            ≐ c
-              •⟨ (DistribMulAction.to_distrib_smul
-                  ⦃actMA = AlgebraModule.Module-to_distrib_mul_action⦄).to_smul ⟩
-                ⟦ AddMonoidHom.mk
-                    (ZeroHom.mk
-                      (λ (a : Measure α). a.to_outer_measure)
-                      (in_eq zero-to_outer_measure))
-                    (recode (add-to_outer_measure {α = α})) ⟧
-                  x
-      unfolding DFunLike.coe
-      has_module-smul =
-          let instance imodR = AlgebraModule.Module-to_distrib_mul_action ⦃i = modR⦄ in
-          let instance imodR' = GroupWithZeroAction.SMulZeroClass-to_smul {M = R} {A = ℝ≥0∞} in
-          recode (smul-to_outer_measure {R = R})
-
-      instance abbrev pub has_module : Module R (Measure α)
-      has_module =
-          let instance imodR = AlgebraModule.Module-to_distrib_mul_action {R = R} {M = ℝ≥0∞} in
-          let instance imodR' = GroupWithZeroAction.SMulZeroClass-to_smul {M = R} {A = ℝ≥0∞} in
-          let m : Module R (Measure α) =
-            Injective.module R
-              (record {
-                to_zero_hom = record {
-                  to_fun = λ a. a.to_outer_measure;
-                  map_zero'' = in_eq zero-to_outer_measure;
-                };
-                map_add'' = recode (add-to_outer_measure {α = α});
-              })
-              (distrib_mul_action-to_outer_measure-Injective {κ}) has_module-smul in
-          record {
-            to_distrib_mul_action = distrib_mul_action;
-            add_smul' = unfold law in m.add_smul';
-            zero_smul' = unfold law in m.zero_smul';
-          }
-
-      instance pub is_torsion_free :
-          ⦃tfR : Module.IsTorsionFree R ℝ≥0∞⦄ → Module.IsTorsionFree R (Measure α)
-      unfolding DFunLike.coe
-      is_torsion_free =
-          Injective.module_is_torsion_free (λ m. ⟦ m ⟧) DFunLike.coe-Injective λ _ _. refl
-
-    mod _ ⦃mα : MeasurableSpace α⦄ where
-      pub EnnReal-smul-eq-zero : {μ : Measure α} {c : ℝ≥0∞} → c • μ ≡ 𝟘 ↔ c ≡ 𝟘 ∨₁ μ ≡ 𝟘
-      unfolding DFunLike.coe
-      EnnReal-smul-eq-zero = simp (ext_iff', mul-eq-zero, forall_or_left, Iff.or) Iff.rfl
-
-      pub EnnReal-smul-eq-zeroᵖ : {μ : Measure α} {c : ℝ≥0∞} → c • μ ≡ᵖ 𝟘 ≡ c ≡ᵖ 𝟘 ∨ᵖ μ ≡ᵖ 𝟘
-      EnnReal-smul-eq-zeroᵖ {μ} {c} = eqv (EnnReal-smul-eq-zero {μ = μ} {c = c})
-
-      pub coe-NnReal-smul_apply : (c : ℝ≥0) (μ : Measure α) (s : Set α)
-          → ⟦ c •⟨ EnnReal.has_smul_nn_real ⦃actM = mul_action⦄ ⟩ μ ⟧ s ≡ ↑ℝ≥0∞ c * ⟦ μ ⟧ s
-      unfolding DFunLike.coe
-      coe-NnReal-smul_apply c μ s = refl
-
-      pub NnReal-smul-coe_apply : (c : ℝ≥0) (μ : Measure α) (s : Set α)
-          → c •⟨ EnnReal.has_smul_nn_real ⟩ ⟦ μ ⟧ s ≡ ↑ℝ≥0∞ c * ⟦ μ ⟧ s
-      NnReal-smul-coe_apply c μ s = refl
-
-    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃mα : MeasurableSpace α⦄ ⦃smulR : SMul R ℝ≥0∞⦄
-        ⦃stR : IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄ {μ : Measure α} where
-      pub ae-smul-measure :
-          {p : α → Ω} (h : ∀ᵐ μ λ (x : α). p x) (c : R) → ∀ᵐ (c • μ) λ (x : α). p x
-      ae-smul-measure h c = ae_iff.1 (
-          rw (smul_apply, ae_iff.0 h, ← smul-one-smul {α = ℝ≥0∞} {M = R} ℝ≥0∞,
-            smul-zero {M = ℝ≥0∞} {A = ℝ≥0∞}))
-
-      pub ae-smul-measure-le : (c : R) → ae {α = α} (c • μ) ≤ ae μ
-      unfolding Eventuallyᵖ Set ◌≤ᵖ◌
-      ae-smul-measure-le c = in_all λ s. in_all λ h. ae-smul-measure h c
-
-    pub ae-EnnReal-smul-measure_iff :
-        ⦃mα : MeasurableSpace α⦄ {μ : Measure α} {c : ℝ≥0∞} {p : α → Ω} (hc : c ≢ 𝟘)
-        → ∀ᵐ (c • μ) (λ (x : α). p x) ↔ ∀ᵐ μ λ (x : α). p x
-    ae-EnnReal-smul-measure_iff {c} hc = Iff.trans ae_iff (
-        Iff.trans (λ e. or_elim (mul-eq-zero.0 (rw smul_apply at e)) (λ z. absurd (hc z)) λ z. z,
-            λ e. rw (smul_apply, e) (smul-zero c))
-          (Iff.symm ae_iff))
-
-    pub ae-EnnReal-smul-measure-eq :
-        ⦃mα : MeasurableSpace α⦄ {c : ℝ≥0∞} (hc : c ≢ 𝟘) (μ : Measure α) → ae {α = α} (c • μ) ≡ ae μ
-    unfolding Eventuallyᵖ Set ◌∈ᵖ◌
-    ae-EnnReal-smul-measure-eq hc μ = Filter.ext λ S. ae-EnnReal-smul-measure_iff hc
-
-    mod _ {κ} {R : Type κ} ⦃cR : Coded R⦄ ⦃mα : MeasurableSpace α⦄ ⦃sR : Semiring R⦄
-        ⦃domR : IsDomain R⦄ ⦃modR : Module R ℝ≥0∞⦄
-        ⦃stR : let instance i = AlgebraModule.Module-to_distrib_mul_action {R = R} {M = ℝ≥0∞} in
-          let instance j = GroupWithZeroAction.SMulZeroClass-to_smul {M = R} {A = ℝ≥0∞} in
-          IsScalarTower R ℝ≥0∞ ℝ≥0∞⦄
-        ⦃tfR : Module.IsTorsionFree R ℝ≥0∞⦄ where
-      pub ae-smul-measure_iff : {μ : Measure α} {c : R} {p : α → Ω} (hc : c ≢ 𝟘)
-          → ∀ᵐ (c •⟨ has_smul ⦃smulR = _⦄ ⦃stR = stR⦄ ⟩ μ) (λ (x : α). p x) ↔ ∀ᵐ μ λ (x : α). p x
-      unfolding DFunLike.coe
-      ae-smul-measure_iff hc = Iff.trans ae_iff (
-          Iff.trans smul-eq-zero
-            (Iff.trans (λ h. or_elim h (λ z. absurd (hc z)) λ z. z, or_inr) (Iff.symm ae_iff)))
-
-      pub ae-smul-measure-eq : {c : R} (hc : c ≢ 𝟘) (μ : Measure α)
-          → ae {α = α} (c •⟨ has_smul ⦃smulR = _⦄ ⦃stR = stR⦄ ⟩ μ) ≡ ae μ
-      unfolding Eventuallyᵖ Set ◌∈ᵖ◌
-      ae-smul-measure-eq hc μ = Filter.ext λ S. ae-smul-measure_iff hc
-
-    mod _ ⦃mα : MeasurableSpace α⦄ where
-      pub measure-eq_left_of_subset_of_measure-add-eq :
-          {μ ν : Measure α} {s t : Set α} (h : ⟦ μ + ν ⟧ t ≢ ∞) (h' : s ⊆ t)
-          (h'' : ⟦ μ + ν ⟧ s ≡ ⟦ μ + ν ⟧ t)
-          → ⟦ μ ⟧ s ≡ ⟦ μ ⟧ t
-      unfolding DFunLike.coe
-      measure-eq_left_of_subset_of_measure-add-eq {μ} {ν} {s} {t} h h' h'' =
-          le_antisymm (measure_mono {μ = μ} h')
-            let this : ⟦ μ ⟧ t + ⟦ ν ⟧ t ≤ ⟦ μ ⟧ s + ⟦ ν ⟧ t =
-                le_of_eq_of_le (sym h'')
-                  (add-le-add (le_refl (⟦ μ ⟧ s)) (measure_mono {μ = ν} h')) in
-              EnnReal.le_of_add-le-add_right (ne-top_of_le-ne-top h (le-add_left le_rfl)) this
-
-      pub measure-eq_right_of_subset_of_measure-add-eq :
-          {μ ν : Measure α} {s t : Set α} (h : ⟦ μ + ν ⟧ t ≢ ∞) (h' : s ⊆ t)
-          (h'' : ⟦ μ + ν ⟧ s ≡ ⟦ μ + ν ⟧ t)
-          → ⟦ ν ⟧ s ≡ ⟦ ν ⟧ t
-      measure-eq_right_of_subset_of_measure-add-eq {μ} {ν} h h' h'' =
-          measure-eq_left_of_subset_of_measure-add-eq (rw (add_comm μ ν) at h) h'
-            (rw (add_comm μ ν) at h'')
-
-      pub measure-to_measurable-add-inter_left :
-          {μ ν : Measure α} {s t : Set α} (hs : MeasurableSet s) (ht : ⟦ μ + ν ⟧ t ≢ ∞)
-          → ⟦ μ ⟧ (to_measurable (μ + ν) t ∩ s) ≡ ⟦ μ ⟧ (t ∩ s)
-      measure-to_measurable-add-inter_left {μ} {ν} {t} hs ht = sym (
-          measure-inter-eq_of_measure-eq hs
-            (measure-eq_left_of_subset_of_measure-add-eq (rw (measure-to_measurable t) ht)
-              (subset-to_measurable (μ + ν) t) (sym (measure-to_measurable t)))
-            (subset-to_measurable (μ + ν) t)
-            λ e. ht (rw (add_apply μ ν t) (EnnReal.add-eq-top.1 (or_inl e))))
-
-      pub measure-to_measurable-add-inter_right :
-          {μ ν : Measure α} {s t : Set α} (hs : MeasurableSet s) (ht : ⟦ μ + ν ⟧ t ≢ ∞)
-          → ⟦ ν ⟧ (to_measurable (μ + ν) t ∩ s) ≡ ⟦ ν ⟧ (t ∩ s)
-      measure-to_measurable-add-inter_right {μ} {ν} hs ht =
-          rw (add_comm μ ν) (measure-to_measurable-add-inter_left hs (rw (add_comm μ ν) at ht))
-
-pub from Measure use
-    subsingleton as Measure-subsingleton, inhabited as Measure-inhabited,
-    has_add as Measure-has_add, has_smul as Measure-has_smul,
-    smul_comm_class as Measure-smul_comm_class, is_scalar_tower as Measure-is_scalar_tower,
-    is_central_scalar as Measure-is_central_scalar, mul_action as Measure-mul_action,
-    add_comm_monoid as Measure-add_comm_monoid, distrib_mul_action as Measure-distrib_mul_action,
-    has_module as Measure-has_module, is_torsion_free as Measure-is_torsion_free
+      pub iff_Disjoint-ae : μ ⟂ₘ ν ↔ Disjoint (ae {α = α} μ) (ae ν)
+      iff_Disjoint-ae = (Disjoint-ae, λ h. of_Disjoint (Disjoint-of_Disjoint-ae h))
 
 -- ── rulesets
-pub ruleset simps = (Measure.coe-NnReal-smul, Measure.coe-NnReal-smul_apply, Measure.coe-zero,
-    Measure.coe-add, Measure.coe_add_hom_apply, Measure.coe-smul, Measure.coe-finset_sum,
-    OuterMeasure.to_measure-zero, OuterMeasure.to_measure-eq-zero, Measure.ae-smul-measure-eq,
-    Measure.smul_apply, Measure.of_measurable-zero, Measure.ae-EnnReal-smul-measure-eq,
-    Measure.EnnReal-smul-eq-zero, Measure.EnnReal-smul-eq-zeroᵖ)
+pub ruleset simps = (Measure.MutuallySingular.measure-null_set,
+    Measure.MutuallySingular.measure-compl-null_set, Measure.MutuallySingular.sum_left,
+    Measure.MutuallySingular.add_left_iff, Measure.MutuallySingular.zero_right,
+    Measure.MutuallySingular.zero_left, Measure.MutuallySingular.self_iff,
+    Measure.MutuallySingular.self_iffᵖ, Measure.MutuallySingular.restrict-null_set,
+    Measure.MutuallySingular.restrict-compl-null_set', Measure.MutuallySingular.sum_right,
+    Measure.MutuallySingular.restrict-compl-null_set, Measure.MutuallySingular.restrict-null_set',
+    Measure.MutuallySingular.add_right_iff)

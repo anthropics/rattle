@@ -1,16 +1,10 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:proofs.bzl", "rattle_logic")
-load("//bazel:rules.bzl", "rattle_library")
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+from Rattle.carton.crate.needs use eggs-needs
+from std.Path use refl
 
-rattle_logic(
-    name = "logic",
-    libraries = {"//tests/prover/libraries/dozens": "Dozens"},
-)
-
-rattle_library(
-    name = "carton",
-    logic = ":logic",
-    visibility = ["//tests/prover/libraries:__subpackages__"],
-)
+pub eggs {𝓁} : eggs-needs {𝓁}
+eggs = record { returns = λ _. refl }

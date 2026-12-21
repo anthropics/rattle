@@ -1,79 +1,158 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rounding checker. An estimate strings the rules of `Near` along a formula, and collects what
--- they need. `search` can build one, and `linear` can then meet all of its needs at once.
+-- What one operation on finite floats gives, in the reals.
 
-from Rattle.lemmas.specs.Near use
-    Near, Near-add, Near-add_product, Near-cast, Near-div, Near-literal, Near-mul, Near-mul_add,
-    Near-neg, Near-sqrt, Near-sub
+use Prim.Native.Nat as Nat
 from Rattle.lemmas.specs.Prelude use
-    Float, Format, false, fin, neg, rounded, ℕ, ℝ, ℝ_field, ℤ, ≤±_more, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+    Float, Format, abs-≤, ap, atom, binary32, binary64, eq, false, follows, inl, le, linear, lt,
+    max, neg, negsuc, of_int, of_≡, pos, prec, rat, rat-lt, refl, rounded, sqrt,
+    sqrt-mul-sqrt_of_nonneg, sqrt_nonneg, suc, sym, true, whole, ℚ, ℝ, ℝ_field, ℤ, ≤_of_≡, ≤_stable,
+    𝟘, 𝟙, ◌&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∙◌, ◌≡◌, ◌≤±◌, ◌≤◌, ◌≺◌, ◌✕◌
+from Rattle.lemmas.specs.Reals use bit, by_squares
+from RattleFloats.Proofs.Bounds use T_of_true, true_of_T
+from RattleFloats.Proofs.FloatOps use
+    InRange, add_val, div_val, eq_iff, le_iff, lt_iff, mul_add_val, mul_val, root_nonneg,
+    root_squares, root_to_round_near, round_gives, rounded_made, sqrt_val, sub_val
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat_mono, rat_reflects
+from RattleFloats.Proofs.Rounding use fl_error
+from RattleFloats.Proofs.Whole use int
+pub from RattleFloats.Rounds use real
+from RattleFloats.Value use HasVal, fl, largest, root, underflow_error, val
+pub from RattleFloats.Value use IsFinite
 use RattleIeee.Arithmetic as Ieee
-from RattleIeee.Float use neg as flipped
+from reals.Field.CompleteField use operations
+use reals.Field.RatField
+from reals.Field.RatField use ℚ_field
+use reals.Rational.Rat as Q
+from reals.Rational.RatLaws use mul-inv, ℚ_algebra
 
-pub record Estimate (a : Float) (x : ℝ) : Type 1 where
-  pub size : ℝ
-  pub error : ℝ
-  pub Needs : Type 0
-  pub near : Needs → Near size error a x
+pub rat-neg : (q : ℚ) → rat {R = ℝ} (Q.neg q) ≡ neg (rat q)
+rat-neg = unfold operations ℚ_field in RatField.rat-neg ℝ
 
-abbrev pub Allows : {a : Float} {x : ℝ} → Estimate a x → (size error : ℝ) → Type 0
-Allows {x} it size error = it.Needs × (x ≤± it.size → x ≤± size) × (it.error ≤ error)
+pub rat-max : (p q : ℚ) → rat {R = ℝ} (Q.max p q) ≡ max (rat p) (rat q)
+rat-max = unfold operations ℚ_field in RatField.rat-max ℝ
 
-mod _ {size error : ℝ} {c : Float} {z : ℝ} where
-  pub check : (it : Estimate c z) → Allows it size error → Near size error c z
-  check it (needs, small, close) =
-      let h = it.near needs in (h.0, (small h.1.0, ≤±_more _ _ _ h.1.1 close))
+pub ruleset rat_inward = (rat-add, rat-mul, rat-neg, rat-max)
 
-  abbrev pub rule : {Needs : Type 0} → (Needs → Near size error c z) → Estimate c z
-  rule {Needs} lemma = record { size = size; error = error; Needs = Needs; near = lemma }
+-- ---- Comparisons are exact.
 
-  abbrev pub rule₁ : {Needs : Type 0} {a : Float} {x : ℝ} (h : Estimate a x)
-      → (Near h.size h.error a x → Needs → Near size error c z)
-      → Estimate c z
-  rule₁ {Needs} h lemma = rule {Needs = h.Needs × Needs} λ met. lemma (h.near met.0) met.1
+mod _ (a b : Float) (a_finite : IsFinite a) (b_finite : IsFinite b) where
+  pub eq_true : eq a b ≡ true → real a ≡ real b
+  eq_true test = ap rat ((eq_iff a b a_finite b_finite).0 (T_of_true _ test))
 
-  abbrev pub rule₂ : {Needs : Type 0} {a b : Float} {x y : ℝ} (h : Estimate a x) (k : Estimate b y)
-      → (Near h.size h.error a x → Near k.size k.error b y → Needs → Near size error c z)
-      → Estimate c z
-  rule₂ {Needs} h k lemma =
-      rule {Needs = h.Needs × k.Needs × Needs} λ met. lemma (h.near met.0) (k.near met.1) met.2
+  pub eq_false : eq a b ≡ false → ¬ (real a ≡ real b)
+  eq_false test h = cc (
+      true_of_T (eq a b) (
+        (eq_iff a b a_finite b_finite).1 (
+          ℚ_algebra.≤_antisymm _ _ (rat_reflects _ _ (≤_of_≡ _ _ h))
+            (rat_reflects _ _ (≤_of_≡ _ _ (sym h))))))
 
-  abbrev pub given : Near size error c z → Estimate c z
-  given h = rule {Needs = Unit} λ _. h
+  pub le_true : le a b ≡ true → real a ≤ real b
+  le_true test = rat_mono _ _ ((le_iff a b a_finite b_finite).0 (T_of_true _ test))
 
-abbrev pub literal : (f : Format) {m : ℕ} {e : ℤ} (x : ℝ) → Estimate (fin false m e) x
-literal f {m} {e} x = rule (Near-literal f m e x)
+  pub le_false : le a b ≡ false → real b ≺ real a
+  le_false test h = cc (true_of_T (le a b) ((le_iff a b a_finite b_finite).1 (rat_reflects _ _ h)))
 
-mod _ (f : Format) {a : Float} {x : ℝ} (h : Estimate a x) where
-  abbrev pub cast : Estimate (rounded f a) x
-  cast = rule₁ h (Near-cast f)
+  pub lt_true : lt a b ≡ true → real a ≺ real b
+  lt_true test h = (lt_iff a b a_finite b_finite).0 (T_of_true _ test) (rat_reflects _ _ h)
 
-  abbrev pub negated : Estimate (flipped a) (neg x)
-  negated = rule λ (met : h.Needs). Near-neg f (h.near met)
+  pub lt_false : lt a b ≡ false → real b ≤ real a
+  lt_false test =
+      ≤_stable _ _
+        λ h. cc (true_of_T (lt a b) ((lt_iff a b a_finite b_finite).1 λ k. h (rat_mono _ _ k)))
 
-  abbrev pub root : (size error z : ℝ) → Estimate (Ieee.sqrt f a) z
-  root size error z = rule₁ h λ h. Near-sqrt f h size error z
+-- Floats are rationals, whose order can be decided.
+pub strictly : {p q : ℚ} → rat {R = ℝ} p ≺ rat q → rat {R = ℝ} p < rat q
+strictly h = (rat-lt ℝ _ _).0 λ k. h (rat_mono _ _ k)
 
-mod _ (f : Format) {a b : Float} {x y : ℝ} (h : Estimate a x) (k : Estimate b y) where
-  abbrev pub add : Estimate (Ieee.add f a b) (x + y)
-  add = rule₂ h k (Near-add f)
+-- ---- Arithmetic rounds once.
 
-  abbrev pub sub : Estimate (Ieee.sub f a b) (x - y)
-  sub = rule₂ h k (Near-sub f)
+-- a is the float nearest to x, unless that overflows.
+pub record Rounds (f : Format) (a : Float) (x : ℝ) : Type 1 where
+  pub 0 as q : ℚ
+  pub 1 : InRange f q → HasVal a (fl f q)
+  pub 2 : rat q ≡ x
 
-  abbrev pub mul : Estimate (Ieee.mul f a b) (x * y)
-  mul = rule₂ h k (Near-mul f)
+pub int_rounds : (f : Format) (n : ℤ) → Rounds f (of_int f n) (rat (int n))
+int_rounds f (pos n) = (_, λ fits. round_gives f false n 1 omega (inl fits), refl)
+int_rounds f (negsuc n) = (_, λ fits. round_gives f true (suc n) 1 omega (inl fits), refl)
 
-  abbrev pub mul_add :
-      {c : Float} {z : ℝ} → Estimate c z → Estimate (Ieee.mul_add f a b c) (x * y + z)
-  mul_add term = rule₂ h k λ h k (met : term.Needs × _). Near-mul_add f h k (term.near met.0) met.1
+pub cast_rounds : (f : Format) (a : Float) → IsFinite a → Rounds f (rounded f a) (real a)
+cast_rounds f a finite =
+    let (sign, n, d, positive, float, value) = rounded_made f a finite in
+    (_, λ fits. rw float (round_gives f sign n d positive (inl fits)), ap rat (sym value))
 
-  abbrev pub add_product :
-      {c : Float} {z : ℝ} → Estimate c z → Estimate (Ieee.mul_add f a b c) (z + x * y)
-  add_product term =
-      rule₂ h k λ h k (met : term.Needs × _). Near-add_product f h k (term.near met.0) met.1
+mod _ (f : Format) (a b : Float) (a_finite : IsFinite a) (b_finite : IsFinite b) where
+  pub add_rounds : Rounds f (Ieee.add f a b) (real a + real b)
+  add_rounds = (_, add_val f a b a_finite b_finite, simp rat_inward)
 
-  abbrev pub div : (size error z : ℝ) → Estimate (Ieee.div f a b) z
-  div size error z = rule₂ h k λ h k. Near-div f h k size error z
+  pub sub_rounds : Rounds f (Ieee.sub f a b) (real a - real b)
+  sub_rounds = (_, sub_val f a b a_finite b_finite, simp rat_inward)
+
+  pub mul_rounds : Rounds f (Ieee.mul f a b) (real a * real b)
+  mul_rounds = (_, mul_val f a b a_finite b_finite, simp rat_inward)
+
+  pub mul_add_rounds :
+      (c : Float) → IsFinite c → Rounds f (Ieee.mul_add f a b c) (real a * real b + real c)
+  mul_add_rounds c finite = (_, mul_add_val f a b c a_finite b_finite finite, simp rat_inward)
+
+  pub div_rounds :
+      ¬ (real b ≡ 𝟘) → (k : ℝ) × (real b * k ≡ 𝟙) × Rounds f (Ieee.div f a b) (real a * k)
+  div_rounds nonzero =
+      let divisor : ¬ (val b ≡ Q.𝟘) = λ is_zero. nonzero (ap rat is_zero) in
+      (_, sym (rat-mul _ _) ∙ ap rat (mul-inv _ divisor), (_,
+        div_val f a b a_finite b_finite divisor, rat-mul _ _))
+
+-- Sizes that both formats hold with ease.
+abbrev pub tiny : ℝ
+tiny = bit 120
+
+abbrev pub huge : ℝ
+huge = whole (2 Nat.^ 120)
+
+pub limits : (f : Format)
+    → (𝟘 ≤ bit (prec f))
+      × (whole 2 * huge ≤ rat (largest f))
+      × (rat (underflow_error f) ≤ bit (prec f) * tiny / 8)
+unfolding follows
+limits binary32 = linear tt (reify atom)
+limits binary64 = linear tt (reify atom)
+
+-- The standard model of rounding: the error is relative, unless the number is tiny.
+pub rounding_error : {f : Format} {a : Float} {x : ℝ}
+    → Rounds f a x
+    → (size : ℝ) → (x ≤± size) × (size ≤ whole 2 * huge)
+    → IsFinite a × (real a - x ≤± bit (prec f) * (size + tiny / 8))
+rounding_error {f} step size small =
+    let fits : rat {R = ℝ} step.0 ≤± rat (largest f) =
+      unfold follows in linear (small & of_≡ step.2 & limits f) (reify atom) in
+    let (finite, value) = step.1 (rat_reflects _ _ (rw rat-neg fits.0), rat_reflects _ _ fits.1) in
+    let (above, below) = fl_error f step.0 in
+    let error = simp (rat_inward, ← value, step.2) at (rat_mono _ _ above & rat_mono _ _ below) in
+    (finite,
+      unfold follows in linear (error & limits f & (limits f).0 ✕ abs-≤ _ _ small.0) (reify atom))
+
+-- A root is first worked out to 2271 binary places.
+pub sqrt_rounds : (f : Format) (a : Float)
+    → IsFinite a
+    → 𝟘 ≤ real a
+    → (x : ℝ) × (x - sqrt (real a) ≤± tiny) × Rounds f (Ieee.sqrt f a) x
+sqrt_rounds f a finite sign =
+    let digits : ℝ = rat (root (val a)) in
+    let (low, high) = root_squares (val a) (rat_reflects _ _ sign) in
+    let (cut, more) = root_to_round_near (val a) in
+    let facts = simp rat_inward at (
+      rat_mono _ _ low
+      & rat_mono _ _ high
+      & rat_mono _ _ cut
+      & rat_mono _ _ more
+      & rat_mono _ _ (root_nonneg (val a))) in
+    let exact = sqrt_nonneg (real a) & of_≡ (sqrt-mul-sqrt_of_nonneg _ sign) in
+    let rounds : Rounds f (Ieee.sqrt f a) _ =
+      (_, sqrt_val f a finite (rat_reflects _ _ sign), refl) in
+    unfold follows in
+    let below : digits ≤± sqrt (real a) = by_squares (linear (facts & exact) (reify atom)) in
+    let above : sqrt (real a) ≤± digits + bit 2271 =
+      by_squares (linear (facts & exact) (reify atom)) in
+    (_, linear (facts & below & above) (reify atom), rounds)

@@ -1,14 +1,8 @@
-{
- "functions": [
-  "tabulate"
- ],
- "verdict": "admitted",
- "rules": [
-  "11.4 ind",
-  "11.5 empty reach",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/p42b-tabulate/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤
+
+abbrev pub tabulate : {A : Type 0} {n : ℕ} → (Fin n → A) → Vec A n
+tabulate {n = zero} f = nil
+tabulate {n = suc m} f = cons (f fz) (tabulate  {n = m} (λ i. f (fs i)))

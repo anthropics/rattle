@@ -1,799 +1,690 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Branch and bound (Land and Doig) over the dual simplex method. Where the least point has fractions, the means are, in turn: rows
-//! rounded on the lattice of the equations; a few splits on variables; bounds in coordinates that suit the rows; splits on the narrow
-//! forms, which come to an end. Now and then the narrowest of these are rounded, and those with one value left are set aside.
+//! Lemke's dual simplex method in exact arithmetic, with Gomory's lexicographic rule: the least point at which rows hold over the
+//! fractions, or a clash. Points are ordered by their last variable first, so the earliest variables carry what has to be carried.
+//!
+//! A *column* is a variable, or from `vars` on the value of a row. Only basic variables have a line in the tableau: a row is looked at
+//! when one of its variables has moved, and taken in when it fails. So a row that never fails costs next to nothing.
 
-use super::front::Front;
-use super::lattice::{Is, Lattice};
-use super::narrow::{Bounds, Fact, Narrow, bounds, narrow};
-use super::tableau::{Basis, Go, Line, STEP, TURN, Tableau, Terms, Work, collected};
-use super::{Answer, Block, Constraint, Refutation, Spent};
+use super::Constraint;
 use crate::int::Int;
-use std::cmp::Ordering;
+use std::borrow::Cow;
+use std::cmp::{Ordering, Reverse};
+use std::collections::BinaryHeap;
 use std::rc::Rc;
 
-pub fn decide(all: &[Constraint], vars: usize, most: u64) -> (Answer, Spent) {
-    // (the first look at each row is paid by whoever has made it)
-    let free = FREE * all.len() as u64;
-    let whole = most.saturating_mul(STEP).saturating_add(free);
-    let mut work = Work {
-        left: whole,
-        long: 0,
-    };
-    let fails = |row: &Constraint| row.c.is_neg() || row.eq && !row.c.is_zero();
-    let asked = |work: &mut Work| {
-        work.pay(all.len() as u64)?;
-        if !all.iter().any(fails) {
-            return Ok(Answer::Values(vec![Int::ZERO; vars]));
-        }
-        let front = Front::of(all, vars, work)?;
-        let answer = answer(&front.rows, front.least.len(), work)?;
-        front.back(all, answer, work)
-    };
-    let answer = asked(&mut work).unwrap_or(Answer::Stopped);
-    let steps = (whole - work.left).saturating_sub(free).div_ceil(STEP);
-    let long = steps.min(work.long / STEP);
-    (answer, Spent { steps, long })
+/// The units of work in a step, and those of one product of short numbers.
+pub const STEP: u64 = 256;
+/// The units in which the means of the search get their shares.
+pub const TURN: u64 = 64;
+const PRODUCT: u64 = 8;
+const NONE: u32 = u32::MAX;
+/// From so many doubtful rows on, their order is looked to.
+const MANY: usize = 24;
+
+pub struct Stop;
+pub type Go<T = ()> = Result<T, Stop>;
+pub type Terms = Vec<(usize, Int)>;
+
+/// What is left of the budget, in units, and what long numbers have taken.
+pub struct Work {
+    pub left: u64,
+    pub long: u64,
 }
 
-/// A split has two sides, `2·split` and `2·split + 1`, which are also the places of their rows in `Tableau::more`.
-type Side = usize;
+impl Work {
+    #[inline]
+    pub fn pay(&mut self, units: u64) -> Go {
+        let left = self.left.checked_sub(units);
+        self.left = left.unwrap_or(0);
+        left.map(drop).ok_or(Stop)
+    }
 
-struct Split {
-    under: Option<Side>,
-    /// the proofs of its sides
-    done: [Option<usize>; 2],
-    /// what it stands under has been refuted
-    idle: bool,
-    /// how many splits it stands under
-    depth: usize,
-    /// One side has been refuted, so the other holds under this side, which may lie further up.
-    holds: Option<Option<Side>>,
-    /// of each side, the sides that so hold under it
-    known: [Vec<Side>; 2],
-    /// of a fact: the columns that refute its denial, and whether a later fact says more
-    why: Terms,
-    spare: bool,
-    /// the narrow form on which it is
-    on: Option<usize>,
-}
+    /// What `work` gives within so many units.
+    pub fn within<T>(&mut self, share: u64, work: impl FnOnce(&mut Work) -> Go<T>) -> Option<T> {
+        let kept = self.left.saturating_sub(share);
+        self.left -= kept;
+        let done = work(self).ok();
+        self.left += kept;
+        done
+    }
 
-enum Why {
-    Clash(Terms),
-    Split(usize),
-}
-
-struct Proof {
-    why: Why,
-    /// the sides on which it rests, in order
-    rests_on: Vec<Side>,
-    /// how deep its blocks nest
-    nests: u32,
-}
-
-struct Search<'a> {
-    given: usize,
-    vars: usize,
-    t: Tableau<'a>,
-    splits: Vec<Split>,
-    proofs: Vec<Proof>,
-    open: Vec<Open>,
-    /// the basis at which the given rows first held
-    root: Basis,
-    /// the sides that hold under none
-    known: Vec<Side>,
-    /// the least point at whole numbers so far
-    best: Option<Basis>,
-}
-
-/// A side to look at, or the whole.
-struct Open {
-    side: Option<Side>,
-    /// It has no point below that of this basis. If a variable is named, each of its points is greater in a later variable.
-    from: Basis,
-    past: Option<usize>,
-    /// it is split without a look at the others
-    due: bool,
-}
-
-/// The order of two such lower bounds.
-fn order(a: (&Basis, Option<usize>), b: (&Basis, Option<usize>), work: &mut Work) -> Go<Ordering> {
-    let (last, past) = (a.1.cmp(&b.1), a.1.max(b.1));
-    let counts = |it: &&(usize, Rc<Line>)| !it.1.c.is_zero() && Some(it.0) > past;
-    let [mut a, mut b] = [a, b].map(|it| it.0.iter().rev().filter(counts));
-    loop {
-        work.pay(2)?;
-        let order = match (a.next(), b.next()) {
-            (Some(a), Some(b)) if a.0 == b.0 && Rc::ptr_eq(&a.1, &b.1) => continue,
-            (Some(a), Some(b)) if a.0 == b.0 => (work
-                .times(&a.1.d, &b.1.c)?
-                .cmp(&work.times(&b.1.d, &a.1.c)?))
-            .reverse(),
-            (None, None) => return Ok(last),
-            (a, b) => a.map(|it| it.0).cmp(&b.map(|it| it.0)),
+    /// For a product, a quotient or a common divisor of the two, before it is made.
+    #[inline]
+    pub fn product(&mut self, a: &Int, b: &Int) -> Go {
+        let long = match (a.words() as u64, b.words() as u64) {
+            (1, 1) => 0,
+            (a, b) => (a + 2) * (b + 2),
         };
-        if order.is_ne() {
-            return Ok(order);
-        }
+        self.long += long.min(self.left);
+        self.pay(PRODUCT + long)
     }
-}
 
-fn values(at: &Basis, vars: usize) -> Answer {
-    let mut all = vec![Int::ZERO; vars];
-    (at.iter()).for_each(|(x, line)| all[*x] = line.c.div_floor(&line.d));
-    Answer::Values(all)
-}
-
-/// Where to branch.
-struct Forms {
-    lattice: Lattice,
-    rows: Vec<usize>,
-    /// the columns of the variables, then of the inequalities, by the first coordinates
-    items: Vec<(usize, Int, Terms)>,
-    /// a column whose value is `rest + g·form`, with `rest` below `g`
-    rounded: Vec<(usize, [Int; 2], Terms)>,
-    bounds: Option<Bounds>,
-    narrow: Option<Narrow>,
-}
-
-enum On {
-    Rounds(Fact),
-    /// the place of a narrow form, the second side, and the side on which the point lies, if it does
-    Narrow(usize, Constraint, Option<usize>),
-    Last(usize),
-}
-
-/// The work for each row that is not counted.
-const FREE: u64 = 32;
-/// How many splits on variables are tried, at most, before the bounds are looked at, and before the narrow forms are sought.
-const FIRST: [usize; 2] = [3, 12];
-/// How many splits on narrow forms, beside one for each, are made before these are chosen anew.
-const PATIENCE: usize = 24;
-/// After how many of those splits the narrowest forms are first rounded, and after how many more again.
-const PEELED: [usize; 2] = [8, 20];
-/// The steps that may go into smaller values: so many, and as many as were spent to find the first, up to so many.
-const SMALLER: [u64; 2] = [100, 400];
-
-/// The refutation by an equation whose constant is no multiple of the common divisor of its coefficients. It is sought first where
-/// these are long, and pivots dear; but not so long that the divisor is.
-fn indivisible(all: &[Constraint], work: &mut Work) -> Go<Option<Refutation>> {
-    let long = |it: &Constraint| it.a.iter().map(|it| it.1.bits()).max() >= Some(64);
-    let may_be = |it: &Constraint| {
-        it.eq && long(it) && it.a.iter().all(|it| (2..4096).contains(&it.1.bits()))
-    };
-    for (i, row) in all.iter().enumerate().filter(|it| may_be(it.1)) {
-        let g = (row.a.iter()).try_fold(Int::ZERO, |g, it| work.gcd(&g, &it.1))?;
-        work.product(&row.c, &g)?;
-        if g > Int::ONE && !row.c.rem_euclid(&g).is_zero() {
-            let a = row.a.iter().map(|(x, k)| (*x, k.div_exact(&g))).collect();
-            let (c, given) = (row.c.div_floor(&g), all.len());
-            let block = |claims, k| Block {
-                claims,
-                clash: vec![(i, Int::from(k)), (given, g.clone())],
-            };
-            let claim = Constraint { c, a, eq: false };
-            let blocks = vec![block(vec![(claim, 1)], -1), block(Vec::new(), 1)];
-            return Ok(Some(Refutation { given, blocks }));
-        }
-    }
-    Ok(None)
-}
-
-fn answer(all: &[Constraint], vars: usize, work: &mut Work) -> Go<Answer> {
-    if let Some(it) = indivisible(all, work)? {
-        return Ok(Answer::Refuted(it));
-    }
-    let (whole, t) = (work.left, Tableau::new(all, vars, work)?);
-    let (splits, proofs, open, root, known, best) = Default::default();
-    let given = all.len();
-    let mut s = Search {
-        given,
-        vars,
-        t,
-        splits,
-        proofs,
-        open,
-        root,
-        known,
-        best,
-    };
-    if let Some(clash) = s.t.settle(work)? {
-        return Ok(Answer::Refuted(
-            s.closed(None, clash, work)?.expect("the whole"),
-        ));
-    }
-    if s.fractions().next().is_none() {
-        return Ok(values(&s.t.basis, vars));
-    }
-    s.root = s.t.basis.clone();
-    let (before, mut forms) = (work.left, s.forms(work)?);
-    let soon = 2 * (before - work.left) + 40 * TURN;
-    if let Some(done) = s.search(&mut forms, soon, work)? {
-        return Ok(Answer::Refuted(done));
-    }
-    let share = (whole - work.left).min(SMALLER[1] * TURN) + SMALLER[0] * TURN;
-    work.within(share, |work| s.search(&mut forms, 0, work));
-    Ok(values(&s.best.expect("values"), vars))
-}
-
-impl Search<'_> {
-    /// Until all is refuted, or the first values are found; after that, until none can be smaller. `soon`: the work after which the
-    /// bounds are looked at.
-    fn search(&mut self, forms: &mut Forms, soon: u64, work: &mut Work) -> Go<Option<Refutation>> {
-        let first = self.best.is_none();
-        let free = forms.lattice.is.iter().filter(|it| **it == Is::Free);
-        let share = 3 * TURN * (free.count() as u64).pow(2);
-        let (mut here, mut tried, began) = (first.then_some(None), 0, work.left);
-        // (the splits on narrow forms since they were chosen, how often they were, and when they are next rounded)
-        let (mut narrowly, mut chosen, mut peel) = (0, 0, PEELED[0]);
-        loop {
-            if let Some(mut side) = here {
-                if let Some(narrow) = &mut forms.narrow
-                    && narrowly >= peel
-                {
-                    // (first for the whole, then for the side in hand)
-                    if (chosen, peel) == (0, PEELED[0]) {
-                        if let Some(clash) = self.anew(work)? {
-                            return self.closed(None, clash, work);
-                        }
-                        (side, self.open) = (None, Vec::new());
-                    }
-                    peel = narrowly + PEELED[1];
-                    if let done @ Some(_) = self.peeled(side, narrow, &forms.lattice, work)? {
-                        return Ok(done);
-                    }
-                    (self.splits.iter_mut()).for_each(|it| it.on = None);
-                    here = None;
-                    continue;
-                }
-                if let Some(narrow) = &mut forms.narrow
-                    && narrowly >= (narrow.forms.len() + PATIENCE) << chosen
-                {
-                    (narrowly, chosen, peel) = (0, chosen + 1, PEELED[0]);
-                    // (by turns for the whole, and for the side in hand)
-                    if chosen % 2 == 1 {
-                        if let Some(clash) = self.anew(work)? {
-                            return self.closed(None, clash, work);
-                        }
-                        (side, self.open) = (None, Vec::new());
-                    }
-                    let (before, it) = (work.left, &forms.lattice);
-                    let middle = narrow.sharpen(&mut self.t, it, work)?;
-                    (self.splits.iter_mut()).for_each(|it| it.on = None);
-                    let share = (before - work.left) / 8;
-                    self.best = work.within(share, |work| self.far(forms, middle, work));
-                    if self.best.is_some() {
-                        self.is_due(side);
-                        return Ok(None);
-                    }
-                }
-                let spent = began - work.left;
-                let to_bounds =
-                    forms.bounds.is_none() && (tried >= FIRST[0] || tried > 0 && spent > soon);
-                let to_narrow =
-                    forms.bounds.is_some() && (tried >= FIRST[1] || spent > share + 2 * work.long);
-                match (self.form(forms, first, work)?, &forms.narrow) {
-                    (None, _) => self.best = Some(self.t.basis.clone()),
-                    (Some(On::Last(_)), Some(_)) if first => {
-                        self.best = Some(self.far(forms, Vec::new(), work)?)
-                    }
-                    (Some(On::Last(_)), None) if first && to_bounds => {
-                        self.is_due(side);
-                        if let Some(clash) = self.bounded(forms, work)? {
-                            return self.closed(None, clash, work);
-                        }
-                    }
-                    (Some(On::Last(_)), None) if first && to_narrow => {
-                        if let Some(clash) = self.anew(work)? {
-                            return self.closed(None, clash, work);
-                        }
-                        self.open.clear();
-                        self.is_due(None);
-                        let bounds = forms.bounds.take().expect("they come first");
-                        let it = narrow(bounds, &mut self.t, &mut forms.lattice, work)?;
-                        forms.narrow = Some(it);
-                    }
-                    (Some(On::Rounds(fact)), _) => {
-                        self.knows(fact);
-                        self.is_due(side);
-                    }
-                    (Some(On::Narrow(j, row, holds)), _) => {
-                        narrowly += 1;
-                        self.split(side, row, holds.map(|it| (it, usize::MAX)));
-                        self.splits.last_mut().expect("just made").on = Some(j);
-                    }
-                    (Some(On::Last(x)), _) => {
-                        tried += 1;
-                        let row = self.above(vec![(x, Int::ONE)], work)?;
-                        self.split(side, row, Some((1, x)));
-                    }
-                }
-                if first && self.best.is_some() {
-                    return Ok(None);
-                }
-            }
-            let Some((side, due)) = self.next(first && forms.narrow.is_some(), work)? else {
-                return Ok(None);
-            };
-            here = None;
-            match self.t.settle(work)? {
-                Some(clash) if first => {
-                    if let done @ Some(_) = self.closed(side, clash, work)? {
-                        return Ok(done);
-                    }
-                }
-                Some(_) => {}
-                None if due => here = self.is_less((&self.t.basis, None), work)?.then_some(side),
-                None => self.is_due(side),
-            }
+    #[inline]
+    pub fn times(&mut self, a: &Int, b: &Int) -> Go<Int> {
+        match a.to_i128() {
+            Some(1) => self.pay(3 + b.words() as u64).map(|()| b.clone()),
+            Some(-1) => self.pay(3 + b.words() as u64).map(|()| -b),
+            _ => self.product(a, b).map(|()| a * b),
         }
     }
 
-    /// The side is to be split, from the basis in hand.
-    fn is_due(&mut self, side: Option<Side>) {
-        let (from, past, due) = (self.t.basis.clone(), None, true);
-        self.open.push(Open {
-            side,
-            from,
-            past,
-            due,
-        });
+    pub fn gcd(&mut self, a: &Int, b: &Int) -> Go<Int> {
+        if a.is_one() || b.is_one() {
+            return Ok(Int::ONE);
+        }
+        let rounds = if a.words() + b.words() > 2 { 6 } else { 2 };
+        (0..rounds).try_for_each(|_| self.product(a, b))?;
+        Ok(a.gcd(b))
     }
 
-    /// Takes in what the bounds say in good coordinates, which may be a clash.
-    fn bounded(&mut self, forms: &mut Forms, work: &mut Work) -> Go<Option<Terms>> {
-        let items = std::mem::take(&mut forms.items);
-        let mut bounds = bounds(&self.t, &forms.rows, items, &forms.lattice, work)?;
-        let (lattice, next) = (&mut forms.lattice, self.given + 2 * self.splits.len());
-        let (facts, clash) = bounds.facts(lattice, self.t.column(next), work)?;
-        facts.into_iter().for_each(|it| self.knows(it));
-        forms.bounds = Some(bounds);
-        (clash.map(|it| self.t.completed(collected(it), work))).transpose()
+    fn lcm(&mut self, a: &Int, b: &Int) -> Go<Int> {
+        let g = self.gcd(a, b)?;
+        self.times(a, &b.div_exact(&g))
     }
 
-    /// The bounds of the narrowest form on the side are rounded, and while that leaves it one value, those of the narrowest in the slice.
-    /// The side is then to be looked at again, unless it was refuted.
-    fn peeled(
+    /// `m·a + k·b`, of sorted terms, without the term at `but`.
+    pub fn mixed(
         &mut self,
-        side: Option<Side>,
-        it: &mut Narrow,
-        lattice: &Lattice,
-        work: &mut Work,
-    ) -> Go<Option<Refutation>> {
-        let (from, before) = (self.t.basis.clone(), it.held);
-        // (how many forms were held when the others were chosen)
-        let mut sliced = if side.is_none() { before } else { usize::MAX };
-        'all: while let Some(form) = it.forms.get(it.held).cloned() {
-            let (turned, mut width) = (form.iter().map(|(x, k)| (*x, -k)).collect(), Int::ZERO);
-            for a in [turned, form] {
-                if self.t.raise(&a, work)?.is_some() {
-                    break 'all;
-                }
-                let (broken, above) = (self.t.is_a_fraction(&a, work)?, self.above(a, work)?);
-                width = &(&width - &above.c) - &Int::ONE;
-                if broken {
-                    let denial = self.sides(side, above) + 1;
-                    self.t.in_force.push(self.given + denial);
-                    let Some(clash) = self.t.settle(work)? else {
-                        break 'all;
-                    };
-                    let mut done = self.closed(Some(denial), clash, work)?;
-                    let mut stands = done.is_none() && self.takes_up(side, from.clone(), work)?;
-                    if stands && let Some(clash) = self.t.settle(work)? {
-                        (done, stands) = (self.closed(side, clash, work)?, false);
-                    }
-                    if !stands {
-                        it.held = before;
-                        return Ok(done);
-                    }
-                }
+        (m, a): (&Int, &[(usize, Int)]),
+        (k, b): (&Int, &[(usize, Int)]),
+        but: usize,
+    ) -> Go<Terms> {
+        let (mut all, mut rest) = (Vec::with_capacity(a.len() + b.len()), a.iter().peekable());
+        for (x, of_b) in b {
+            while let Some(it) = rest.next_if(|it| it.0 < *x) {
+                all.extend((it.0 != but).then_some((it.0, self.times(m, &it.1)?)));
             }
-            if width.is_zero() {
-                it.held += 1;
-            } else if std::mem::replace(&mut sliced, it.held) != it.held {
-                it.slice(&mut self.t, lattice, work)?;
+            let mut sum = self.times(k, of_b)?;
+            if let Some(it) = rest.next_if(|it| it.0 == *x) {
+                sum = &sum + &self.times(m, &it.1)?;
+            }
+            all.extend((!sum.is_zero() && *x != but).then_some((*x, sum)));
+        }
+        for it in rest.filter(|it| it.0 != but) {
+            all.push((it.0, self.times(m, &it.1)?));
+        }
+        Ok(all)
+    }
+}
+
+pub fn at(terms: &[(usize, Int)], x: usize) -> Option<&Int> {
+    let place = terms.binary_search_by_key(&x, |it| it.0);
+    place.ok().map(|k| &terms[k].1)
+}
+
+/// `d` times a number is `c + Σ k·column`; `d` is above 0, and all columns stand at 0.
+#[derive(Clone)]
+pub struct Line {
+    pub d: Int,
+    pub c: Int,
+    a: Terms,
+}
+
+impl Line {
+    pub fn whole(c: Int) -> Line {
+        let (d, a) = (Int::ONE, Vec::new());
+        Line { d, c, a }
+    }
+
+    fn at(&self, column: usize) -> Option<&Int> {
+        at(&self.a, column)
+    }
+
+    /// With `by` put for the column, of which it has `k`.
+    fn with(&self, column: usize, k: &Int, by: &Line, work: &mut Work) -> Go<Line> {
+        work.pay(16)?;
+        let g = work.gcd(&by.d, k)?;
+        let (m, k) = (by.d.div_exact(&g), k.div_exact(&g));
+        let c = &work.times(&m, &self.c)? + &work.times(&k, &by.c)?;
+        let a = work.mixed((&m, &self.a), (&k, &by.a), column)?;
+        let d = work.times(&m, &self.d)?;
+        Line { d, c, a }.lowest(work)
+    }
+
+    /// In lowest terms.
+    fn lowest(mut self, work: &mut Work) -> Go<Line> {
+        let mut g = work.gcd(&self.d, &self.c)?;
+        let mut parts = Vec::with_capacity(if g.is_one() { 0 } else { self.a.len() });
+        while !g.is_one()
+            && let Some((_, k)) = self.a.get(parts.len())
+        {
+            work.product(k, &g)?;
+            let part = k.div_floor(&g);
+            if work.times(&g, &part)? == *k {
+                parts.push(part);
             } else {
-                break;
+                g = work.gcd(&g, k)?;
+                parts.clear();
             }
         }
-        if side.is_some() {
-            it.held = before;
-        }
-        let (past, due) = (None, false);
-        self.open.push(Open {
-            side,
-            from,
-            past,
-            due,
-        });
-        Ok(None)
+        (self.a.iter_mut().zip(parts)).for_each(|(it, part)| it.1 = part);
+        (self.d, self.c) = (self.d.div_exact(&g), self.c.div_exact(&g));
+        Ok(self)
     }
 
-    /// Back to the whole, with the facts.
-    fn anew(&mut self, work: &mut Work) -> Go<Option<Terms>> {
-        self.t.in_force = self.facts().map(|it| self.given + it).collect();
-        self.t.take_up(self.root.clone(), work)?;
-        self.t.settle(work)
-    }
-
-    fn is_less(&self, at: (&Basis, Option<usize>), work: &mut Work) -> Go<bool> {
-        let less = |best| Ok(order(at, (best, None), work)?.is_lt());
-        self.best.as_ref().map_or(Ok(true), less)
-    }
-
-    /// Whole numbers along the ray from the point, but for the coordinates that are `set`. It ends if the bounded ones suit.
-    fn far(&self, forms: &Forms, set: Terms, work: &mut Work) -> Go<Basis> {
-        let (lattice, ray) = (&forms.lattice, &forms.narrow.as_ref().expect("a ray").ray);
-        let (mut at, mut slopes) = (Vec::new(), Vec::new());
-        for (form, is) in lattice.forms.iter().zip(&lattice.is) {
-            let ((n, d), mut slope) = (self.t.value(&Int::ZERO, form, work)?, Int::ZERO);
-            for (x, k) in form.iter().filter(|_| *is == Is::Free) {
-                let x = (lattice.vars.binary_search(x)).expect("a variable of the lattice");
-                slope = &slope + &work.times(k, &ray[x])?;
-            }
-            work.product(&n, &d)?;
-            at.push(n.div_round(&d));
-            slopes.push(slope);
-        }
-        set.into_iter().for_each(|(y, it)| at[y] = it);
-        let mut all = vec![Int::ZERO; self.vars];
-        (self.t.basis.iter()).for_each(|(x, line)| all[*x] = line.c.div_floor(&line.d));
-        loop {
-            let sum = |c: &Int, a: &Terms, at: &[Int], work: &mut Work| {
-                (a.iter()).try_fold(c.clone(), |sum, (x, k)| Ok(&sum + &work.times(k, &at[*x])?))
-            };
-            for (&x, (c, a)) in lattice.vars.iter().zip(&lattice.of) {
-                all[x] = sum(c, a, &at, work)?;
-            }
-            let mut holds = lattice.vars.iter().all(|&x| !all[x].is_neg());
-            for row in forms.rows.iter().map(|&i| self.t.row(i)) {
-                holds = holds && !sum(&row.c, &row.a, &all, work)?.is_neg();
-            }
-            if holds {
-                let all = all.into_iter().enumerate().filter(|it| !it.1.is_zero());
-                return Ok(all.map(|(x, c)| (x, Rc::new(Line::whole(c)))).collect());
-            }
-            for (at, slope) in at.iter_mut().zip(&mut slopes) {
-                work.pay(8 + 2 * slope.words() as u64)?;
-                (*at, *slope) = (&*at + slope, &*slope + slope);
-            }
-        }
-    }
-
-    /// The variables whose values are fractions.
-    fn fractions(&self) -> impl DoubleEndedIterator<Item = usize> {
-        let broken = |it: &Line| !it.d.is_one() && !it.c.rem_euclid(&it.d).is_zero();
-        (self.t.basis.iter()).filter_map(move |it| broken(&it.1).then_some(it.0))
-    }
-
-    /// The variables and the rows that are tied to a variable whose value is a fraction.
-    fn tied(&self, work: &mut Work) -> Go<[Vec<usize>; 2]> {
-        let mut vars = antt_values::Set::from_iter(self.fractions());
-        let (mut todo, mut rows) = (vars.sorted(), vec![false; self.given]);
-        while let Some(x) = todo.pop() {
-            for i in self.t.naming(x) {
-                if !std::mem::replace(&mut rows[i], true) {
-                    work.pay(4 * self.t.row(i).a.len() as u64)?;
-                    let named = self.t.row(i).a.iter().map(|it| it.0);
-                    todo.extend(named.filter(|x| vars.insert(*x)));
+    fn add(&mut self, column: usize, k: &Int) {
+        match self.a.binary_search_by_key(&column, |it| it.0) {
+            Ok(j) => {
+                self.a[j].1 = &self.a[j].1 + k;
+                if self.a[j].1.is_zero() {
+                    self.a.remove(j);
                 }
             }
+            Err(j) => self.a.insert(j, (column, k.clone())),
         }
-        let rows = (0..self.given).filter(|i| rows[*i]);
-        Ok([vars.sorted(), rows.collect()])
     }
+}
 
-    fn forms(&mut self, work: &mut Work) -> Go<Forms> {
-        let [vars, rows] = self.tied(work)?;
-        let (items, rounded, bounds, narrow) = Default::default();
-        let lattice = Lattice::new(vars);
-        let mut it = Forms {
-            lattice,
-            rows,
-            items,
-            rounded,
-            bounds,
-            narrow,
+/// The basic variables in order, with their lines.
+pub type Basis = Vec<(usize, Rc<Line>)>;
+
+pub struct Tableau<'a> {
+    vars: usize,
+    given: &'a [Constraint],
+    /// rows that are numbered after the given ones, and those of them that are in force
+    pub more: Vec<Constraint>,
+    pub in_force: Vec<usize>,
+    pub basis: Basis,
+    /// of each variable: its place among the lines; where the list of the given rows that name it begins
+    place: Vec<u32>,
+    from: Vec<u32>,
+    named_in: Vec<u32>,
+    /// the given rows that may fail: the lightest first, and of those the one that asks most
+    doubtful: BinaryHeap<Reverse<(u32, i128, u32)>>,
+    is_doubtful: Vec<bool>,
+    /// rows that wait for one that moves a variable of theirs, and of each row whether it has waited
+    waiting: Vec<usize>,
+    has_waited: Vec<bool>,
+    /// The equations that were taken in. They have no column, since they stay at 0: a clash finds their factors from `steps`.
+    equations: Vec<usize>,
+    steps: Vec<Step>,
+}
+
+/// An equation without the leading variables of those before it: `m` times the given one, and so many times each of those.
+struct Step {
+    lead: usize,
+    a: Terms,
+    m: Int,
+    less: Terms,
+}
+
+impl<'a> Tableau<'a> {
+    pub fn new(given: &'a [Constraint], vars: usize, work: &mut Work) -> Go<Self> {
+        let mut from = vec![0; vars + 2];
+        let all = || {
+            given
+                .iter()
+                .zip(0..)
+                .flat_map(|(row, i)| row.a.iter().map(move |it| (it.0, i)))
         };
-        for &i in &it.rows {
-            if self.t.row(i).eq {
-                self.t.takes(i);
-                if let Some(form) = it.lattice.solve(&self.t.row(i).c, &self.t.row(i).a, work)? {
-                    // (the equations refute both sides of the split on it)
-                    it.rounded = vec![(self.t.column(i), [Int::ONE, Int::ZERO], form)];
-                    return Ok(it);
-                }
-            }
+        all().for_each(|(x, _)| from[x + 2] += 1);
+        (2..from.len()).for_each(|x| from[x] += from[x - 1]);
+        let mut named_in = vec![0; from[vars + 1] as usize];
+        work.pay(named_in.len() as u64 + 2 * given.len() as u64 + vars as u64 / 8)?;
+        for (x, i) in all() {
+            named_in[from[x + 1] as usize] = i;
+            from[x + 1] += 1;
         }
-        for (&x, (c, a)) in it.lattice.vars.iter().zip(&it.lattice.of) {
-            it.items.push((x, c.clone(), a.clone()));
-        }
-        for &i in it.rows.iter().filter(|&&i| !self.t.row(i).eq) {
-            let (c, a) = (it.lattice).by_coordinates(&self.t.row(i).c, &self.t.row(i).a, work)?;
-            it.items.push((self.t.column(i), c, a));
-        }
-        for (column, c, a) in &it.items {
-            let g = (a.iter()).try_fold(Int::ZERO, |g, it| work.gcd(&g, &it.1))?;
-            if g > Int::ONE
-                && let rest = c.rem_euclid(&g)
-                && !rest.is_zero()
-            {
-                let a = Vec::from_iter(a.iter().map(|(y, k)| (*y, k.div_exact(&g))));
-                let form = it.lattice.by_variables(&a, work)?;
-                it.rounded.push((*column, [rest, g], form));
+        let mut it = Tableau {
+            vars,
+            given,
+            more: Vec::new(),
+            in_force: Vec::new(),
+            basis: Vec::new(),
+            place: vec![NONE; vars],
+            from,
+            named_in,
+            doubtful: BinaryHeap::new(),
+            is_doubtful: vec![false; given.len()],
+            waiting: Vec::new(),
+            has_waited: vec![false; given.len()],
+            equations: Vec::new(),
+            steps: Vec::new(),
+        };
+        for (i, row) in given.iter().enumerate() {
+            if row.c.is_neg() || row.eq && !row.c.is_zero() {
+                it.doubt(i);
             }
         }
         Ok(it)
     }
 
-    /// A form whose value at the point is a fraction.
-    fn form(&self, forms: &Forms, first: bool, work: &mut Work) -> Go<Option<On>> {
-        work.pay(4 * self.t.basis.len() as u64)?;
-        let Some(last) = self.fractions().next_back() else {
-            return Ok(None);
-        };
-        for (column, [rest, g], form) in &forms.rounded {
-            let (n, d) = match column.checked_sub(self.vars).map(|i| self.t.row(i)) {
-                None => self.t.value(&Int::ZERO, &[(*column, Int::ONE)], work)?,
-                Some(row) => self.t.value(&row.c, &row.a, work)?,
-            };
-            if *n < work.times(rest, &d)? {
-                let denial = self.t.column(self.given + 2 * self.splits.len());
-                let why = match g.is_zero() {
-                    true => vec![(denial, Int::ONE)],
-                    false => vec![(*column, Int::ONE), (denial, g.clone())],
-                };
-                let row = self.above(form.clone(), work)?;
-                return Ok(Some(On::Rounds(Fact {
-                    row,
-                    why,
-                    spare: false,
-                })));
-            }
-        }
-        let narrow = forms
-            .narrow
-            .as_ref()
-            .filter(|_| first)
-            .map_or(&[][..], |it| &it.forms);
-        for (j, form) in narrow.iter().enumerate() {
-            if self.t.is_a_fraction(form, work)? {
-                return self.on(narrow, j, work).map(Some);
-            }
-        }
-        Ok(Some(On::Last(last)))
+    pub fn row(&self, i: usize) -> &Constraint {
+        (self.given.get(i)).unwrap_or_else(|| &self.more[i - self.given.len()])
     }
 
-    /// A split on the narrow form `j`; but if that keeps coming back, the point creeps, and an earlier form is held to its value.
-    fn on(&self, narrow: &[Terms], j: usize, work: &mut Work) -> Go<On> {
-        let sides = |j| {
-            let all = self.t.in_force.iter().map(|it| it - self.given);
-            all.filter(move |it| self.splits[it / 2].on == Some(j))
-        };
-        for k in (0..j).filter(|_| sides(j).count() > 1) {
-            work.pay(2 * self.t.in_force.len() as u64)?;
-            let mut row = self.above(narrow[k].clone(), work)?;
-            for denied in [true, false] {
-                let row_of = |it: Side| &self.t.more[it | 1];
-                if !sides(k).any(|it| (it % 2 == 0) == denied && row_of(it).c == row.c) {
-                    return Ok(On::Narrow(k, row, Some(usize::from(!denied))));
-                }
-                row.c = &row.c + &Int::ONE;
-            }
-        }
-        Ok(On::Narrow(j, self.above(narrow[j].clone(), work)?, None))
+    /// The given rows that name the variable.
+    pub fn naming(&self, x: usize) -> impl Iterator<Item = usize> {
+        let all = &self.named_in[self.from[x] as usize..self.from[x + 1] as usize];
+        all.iter().map(|&i| i as usize)
     }
 
-    /// The form is above the whole number below its value.
-    fn above(&self, a: Terms, work: &mut Work) -> Go<Constraint> {
-        let (n, d) = self.t.value(&Int::ZERO, &a, work)?;
-        work.product(&n, &d)?;
-        work.pay(8 * (a.len() + self.t.basis.len()) as u64)?;
-        let c = &-&n.div_floor(&d) - &Int::ONE;
-        Ok(Constraint { c, a, eq: false })
+    fn weight(&self, i: usize) -> u32 {
+        let row = &self.given[i];
+        let words = (row.a.iter()).fold(row.c.words(), |sum, it| sum + 4 * it.1.words() - 3);
+        words.min(NONE as usize) as u32
     }
 
-    /// A split whose second side is the row. Its first side.
-    fn sides(&mut self, under: Option<Side>, row: Constraint) -> Side {
-        let (c, a) = (&-&row.c - &Int::ONE, row.a.iter().map(|(x, k)| (*x, -k)));
-        let a = a.collect();
-        self.t.more.extend([Constraint { c, a, eq: false }, row]);
-        self.splits.push(Split {
-            under,
-            done: [None; 2],
-            idle: false,
-            depth: under.map_or(0, |it| self.splits[it / 2].depth + 1),
-            holds: None,
-            known: Default::default(),
-            why: Vec::new(),
-            spare: false,
-            on: None,
-        });
-        2 * self.splits.len() - 2
-    }
-
-    /// The sides that hold under none, but for those of which another says more.
-    fn facts(&self) -> impl Iterator<Item = Side> {
-        (self.known.iter().copied()).filter(|it| !self.splits[it / 2].spare)
-    }
-
-    /// Its denial is refuted when a proof rests on it.
-    fn knows(&mut self, fact: Fact) {
-        let first = self.sides(None, fact.row);
-        let split = &mut self.splits[first / 2];
-        (split.holds, split.why, split.spare) = (Some(None), fact.why, fact.spare);
-        self.known.push(first + 1);
-    }
-
-    /// `due`: the side that is taken up first, and a variable past which the points of the other are greater. Else both sides are looked
-    /// at before either is split, since one may fail at once.
-    fn split(&mut self, under: Option<Side>, above: Constraint, due: Option<(usize, usize)>) {
-        let (first, basis) = (self.sides(under, above), &self.t.basis);
-        let open = |side, past, due| Open {
-            side: Some(side),
-            from: basis.clone(),
-            past,
-            due,
-        };
-        self.open.extend(match due {
-            Some((k, x)) => [
-                open(first + 1 - k, Some(x), false),
-                open(first + k, None, true),
-            ],
-            None => [first + 1, first].map(|it| open(it, None, false)),
-        });
-    }
-
-    /// Takes up the open side with the least point, the newest among equals; if `deep`, a side of the newest split.
-    fn next(&mut self, deep: bool, work: &mut Work) -> Go<Option<(Option<Side>, bool)>> {
-        loop {
-            let Some(mut best) = self.open.len().checked_sub(1) else {
-                return Ok(None);
-            };
-            let split = |k: usize| self.open[k].side.map(|it| it / 2);
-            let newest = split(best);
-            for k in (0..best).rev().take_while(|&k| !deep || split(k) == newest) {
-                let [new, old] = [k, best].map(|k| &self.open[k]);
-                let order = order((&new.from, new.past), (&old.from, old.past), work)?;
-                if order.then(new.due.cmp(&old.due)).is_lt() {
-                    best = k;
-                }
-            }
-            let Open {
-                side,
-                from,
-                past,
-                due,
-            } = self.open.remove(best);
-            if !self.is_less((&from, past), work)? {
-                return Ok(None);
-            }
-            if self.takes_up(side, from, work)? {
-                return Ok(Some((side, due)));
-            }
+    fn doubt(&mut self, i: usize) {
+        if !std::mem::replace(&mut self.is_doubtful[i], true) {
+            let short = self.given[i].c.to_i128().unwrap_or(0).min(0);
+            self.doubtful
+                .push(Reverse((self.weight(i), short, i as u32)));
         }
     }
 
-    /// Unless it has been refuted, or lies under what has.
-    fn takes_up(&mut self, side: Option<Side>, from: Basis, work: &mut Work) -> Go<bool> {
-        let way = std::iter::successors(side, |it| self.splits[it / 2].under);
-        let way = Vec::from_iter(way);
-        work.pay(2 * way.len() as u64)?;
-        let gone =
-            |it: &Side| self.splits[it / 2].idle || self.splits[it / 2].done[it % 2].is_some();
-        if way.iter().any(gone) {
-            return Ok(false);
-        }
-        let known = way.iter().flat_map(|it| &self.splits[it / 2].known[it % 2]);
-        let open = way.iter().filter(|it| self.splits[*it / 2].holds.is_none());
-        let all = open.chain(known).copied().chain(self.facts());
-        self.t.in_force = all.map(|it| self.given + it).collect();
-        work.pay(self.t.in_force.len() as u64)?;
-        self.t.take_up(from, work)?;
-        Ok(true)
+    /// Goes back to a basis at which all given rows held.
+    pub fn take_up(&mut self, basis: Basis, work: &mut Work) -> Go {
+        work.pay(2 * (basis.len() + self.basis.len()) as u64)?;
+        (self.basis.iter()).for_each(|it| self.place[it.0] = NONE);
+        (basis.iter().zip(0..)).for_each(|(it, k)| self.place[it.0] = k);
+        (self.doubtful.drain()).for_each(|it| self.is_doubtful[it.0.2 as usize] = false);
+        self.waiting.clear();
+        self.basis = basis;
+        Ok(())
     }
 
-    /// The side is refuted, and so may be those above it. The refutation, if all is.
-    fn closed(
-        &mut self,
-        mut at: Option<Side>,
-        clash: Terms,
+    pub fn line(&self, x: usize) -> Option<&Line> {
+        Some(&*self.basis.get(self.place[x] as usize)?.1)
+    }
+
+    /// The value of `c + Σ k·x` at the point, as a numerator and a denominator. `c` is not copied if no variable has moved.
+    pub fn value<'c>(
+        &self,
+        c: &'c Int,
+        a: &[(usize, Int)],
         work: &mut Work,
-    ) -> Go<Option<Refutation>> {
-        let mut proof = self.clash(clash);
-        loop {
-            let known = at.map_or(&mut self.known, |it| &mut self.splits[it / 2].known[it % 2]);
-            for side in std::mem::take(known).into_iter().rev() {
-                if self.proofs[proof].rests_on.binary_search(&side).is_ok() {
-                    if self.splits[side / 2].done == [None; 2] {
-                        let why = std::mem::take(&mut self.splits[side / 2].why);
-                        let clash = self.t.completed(collected(why), work)?;
-                        self.splits[side / 2].done[1 - side % 2] = Some(self.clash(clash));
-                    }
-                    proof = self.joined(side, proof, work)?;
-                }
-            }
-            let Some(side) = at else {
-                return Ok(Some(self.written(proof)));
+    ) -> Go<(Cow<'c, Int>, Int)> {
+        self.along(c, a, None, work)
+    }
+
+    /// The same; or with the rate at which each basic variable changes along the column in place of its value.
+    fn along<'c>(
+        &self,
+        c: &'c Int,
+        a: &[(usize, Int)],
+        column: Option<usize>,
+        work: &mut Work,
+    ) -> Go<(Cow<'c, Int>, Int)> {
+        let (mut n, mut d) = (Cow::Borrowed(c), Int::ONE);
+        work.pay(2 + a.len() as u64)?;
+        for (x, k) in a {
+            let Some(line) = self.line(*x) else { continue };
+            let its = column.map_or(Some(&line.c), |it| line.at(it));
+            let Some(its) = its.filter(|it| !it.is_zero()) else {
+                continue;
             };
-            let (split, rests_on) = (&self.splits[side / 2], &self.proofs[proof].rests_on);
-            at = split.under;
-            if split.holds.is_none() && rests_on.binary_search(&side).is_ok() {
-                if split.done[1 - side % 2].is_none() {
-                    let above = rests_on.iter().filter(|it| **it != side);
-                    let above =
-                        above.filter_map(|&it| self.splits[it / 2].holds.unwrap_or(Some(it)));
-                    let under = above.max_by_key(|it| self.splits[it / 2].depth);
-                    work.pay(2 * rests_on.len() as u64)?;
-                    let split = &mut self.splits[side / 2];
-                    (split.done[side % 2], split.holds) = (Some(proof), Some(under));
-                    let known =
-                        under.map_or(&mut self.known, |it| &mut self.splits[it / 2].known[it % 2]);
-                    known.push(side ^ 1);
-                    return Ok(None);
-                }
-                proof = self.joined(side, proof, work)?;
+            let mut more = work.times(k, its)?;
+            if line.d != d {
+                let g = work.gcd(&line.d, &d)?;
+                let m = line.d.div_exact(&g);
+                more = work.times(&more, &d.div_exact(&g))?;
+                (n, d) = (Cow::Owned(work.times(&n, &m)?), work.times(&d, &m)?);
             }
-            self.splits[side / 2].idle = true;
+            work.pay(n.words() as u64)?;
+            n = Cow::Owned(&*n + &more);
         }
+        Ok((n, d))
     }
 
-    fn clash(&mut self, clash: Terms) -> usize {
-        let sides = clash.iter().filter_map(|it| it.0.checked_sub(self.given));
-        let (rests_on, why) = (sides.collect(), Why::Clash(clash));
-        self.proofs.push(Proof {
-            why,
-            rests_on,
-            nests: 0,
-        });
-        self.proofs.len() - 1
+    pub fn is_a_fraction(&self, a: &[(usize, Int)], work: &mut Work) -> Go<bool> {
+        let broken = |it: &&(usize, Int)| self.line(it.0).is_some_and(|it| !it.d.is_one());
+        work.pay(a.len() as u64)?;
+        let a = Vec::from_iter(a.iter().filter(broken).cloned());
+        let (n, d) = self.value(&Int::ZERO, &a, work)?;
+        work.product(&n, &d).map(|()| !n.rem_euclid(&d).is_zero())
     }
 
-    /// The proof by the split, whose other side is done.
-    fn joined(&mut self, side: Side, proof: usize, work: &mut Work) -> Go<usize> {
-        self.splits[side / 2].done[side % 2] = Some(proof);
-        let [a, b] = (self.splits[side / 2].done).map(|it| &self.proofs[it.expect("a proof")]);
-        let mut rests_on = [&a.rests_on[..], &b.rests_on].concat();
-        work.pay(2 * rests_on.len() as u64)?;
-        rests_on.retain(|it| it / 2 != side / 2);
-        rests_on.sort_unstable();
-        rests_on.dedup();
-        let nests = a.nests.max(b.nests) + u32::from(a.nests == b.nests);
-        let why = Why::Split(side / 2);
-        self.proofs.push(Proof {
-            why,
-            rests_on,
-            nests,
-        });
-        Ok(self.proofs.len() - 1)
+    /// If the row fails: whether its value has to rise.
+    fn fails(&self, i: usize, work: &mut Work) -> Go<Option<bool>> {
+        let row = self.row(i);
+        let n = self.value(&row.c, &row.a, work)?.0;
+        Ok((n.is_neg() || row.eq && n.is_pos()).then_some(n.is_neg()))
     }
 
-    /// Of each split the side whose proof nests less is the denial.
-    fn written(&mut self, proof: usize) -> Refutation {
-        let given = self.given;
-        let (mut blocks, mut number) = (vec![Block::default()], vec![0; self.splits.len()]);
-        let mut todo = vec![(proof, 0, given)];
-        while let Some((proof, block, next)) = todo.pop() {
-            match &mut self.proofs[proof].why {
-                Why::Clash(all) => {
-                    let sides = all.iter_mut().filter(|it| it.0 >= given);
-                    sides.for_each(|it| it.0 = number[(it.0 - given) / 2]);
-                    blocks[block].clash = std::mem::take(all);
-                }
-                &mut Why::Split(split) => {
-                    let [a, b] = self.splits[split].done.map(|it| it.expect("a proof"));
-                    let claimed = usize::from(self.proofs[a].nests <= self.proofs[b].nests);
-                    let (claim, inner) = (self.t.more[2 * split + claimed].clone(), blocks.len());
-                    blocks[block].claims.push((claim, inner));
-                    blocks.push(Block::default());
-                    number[split] = next;
-                    todo.push(([a, b][claimed], block, next + 1));
-                    todo.push(([a, b][1 - claimed], inner, next + 1));
+    /// A failing inequality that may raise a variable which works against this row. To take it first keeps the lines of a chain from being
+    /// written again at each link.
+    fn before(&mut self, i: usize, up: bool, work: &mut Work) -> Go<Option<(usize, bool)>> {
+        if self.doubtful.len() < MANY
+            || i >= self.given.len()
+            || std::mem::replace(&mut self.has_waited[i], true)
+        {
+            return Ok(None);
+        }
+        let against = self.given[i].a.iter().filter(|it| it.1.is_neg() == up);
+        for (x, _) in against.filter(|it| self.place[it.0] == NONE) {
+            for j in self.naming(*x) {
+                work.pay(2)?;
+                if self.is_doubtful[j]
+                    && !self.given[j].eq
+                    && !self.has_waited[j]
+                    && self.weight(j) <= 2 * self.weight(i)
+                    && let Some(up) = self.fails(j, work)?
+                    && at(&self.given[j].a, *x).is_some_and(|k| k.is_pos() == up)
+                {
+                    return Ok(Some((j, up)));
                 }
             }
         }
-        Refutation { given, blocks }
+        Ok(None)
     }
+
+    /// A column that is out of its bounds, with its line; that of a variable is taken out of the basis.
+    fn failing(&mut self, work: &mut Work) -> Go<Option<(usize, Line)>> {
+        work.pay(self.basis.len() as u64 / 2)?;
+        if let Some(k) = self.basis.iter().position(|it| it.1.c.is_neg()) {
+            return Ok(Some(self.taken_out(k)));
+        }
+        let mut more = 0;
+        let i = loop {
+            let next = self.waiting.pop().map(|i| Reverse((0, 0, i as u32)));
+            let mut i = match next.or_else(|| self.doubtful.pop()) {
+                Some(Reverse((.., i))) => {
+                    self.is_doubtful[i as usize] = false;
+                    i as usize
+                }
+                None if more == self.in_force.len() => return Ok(None),
+                None => {
+                    more += 1;
+                    self.in_force[more - 1]
+                }
+            };
+            if let Some(mut up) = self.fails(i, work)? {
+                while let Some(first) = self.before(i, up, work)? {
+                    self.waiting.push(i);
+                    (i, up) = first;
+                }
+                break i;
+            }
+        };
+        let line = self.line_of(&self.row(i).c, &self.row(i).a, work)?;
+        Ok(Some((self.vars + i, line)))
+    }
+
+    fn taken_out(&mut self, k: usize) -> (usize, Line) {
+        let (x, line) = self.basis.remove(k);
+        self.place[x] = NONE;
+        self.placed(k);
+        (x, Rc::unwrap_or_clone(line))
+    }
+
+    /// Moves from a point at which all rows hold to one at which the form is greatest: Dantzig's simplex method, by Bland's rule.
+    /// If there is none: a direction in which it grows. The basis is then none from which to [`Tableau::settle`].
+    pub fn raise(&mut self, a: &[(usize, Int)], work: &mut Work) -> Go<Option<Terms>> {
+        while let Some(&(into, _)) =
+            (self.line_of(&Int::ZERO, a, work)?.a.iter()).find(|it| it.1.is_pos())
+        {
+            let moves = |it: &&(usize, Rc<Line>)| it.1.at(into).is_some();
+            let moved = self.basis.iter().filter(moves).map(|it| it.0);
+            let moved = Vec::from_iter(moved.chain((into < self.vars).then_some(into)));
+            let mut rows = Vec::from_iter(moved.iter().flat_map(|&x| self.naming(x)));
+            rows.sort_unstable();
+            rows.dedup();
+            rows.extend(&self.in_force);
+            work.pay(4 * (rows.len() + self.basis.len()) as u64)?;
+            // (how far it can go, as a fraction, and the column that stops it)
+            let mut least: Option<(Int, Int, usize)> = None;
+            let mut stops = |room: Int, rate: Int, column, work: &mut Work| {
+                let sooner = match &least {
+                    Some((n, d, _)) => work.times(&room, d)? < work.times(n, &rate)?,
+                    None => true,
+                };
+                least = sooner.then_some((room, rate, column)).or(least.take());
+                Ok(())
+            };
+            for (x, line) in &self.basis {
+                if let Some(k) = line.at(into).filter(|k| k.is_neg()) {
+                    stops(line.c.clone(), -k, *x, work)?;
+                }
+            }
+            for i in rows {
+                let row = self.row(i);
+                let own = at(&row.a, into).unwrap_or(&Int::ZERO);
+                let (slope, d) = self.along(own, &row.a, Some(into), work)?;
+                if slope.is_neg() || row.eq && slope.is_pos() {
+                    let (room, e) = self.value(&row.c, &row.a, work)?;
+                    let (room, rate) = (work.times(&room, &d)?, work.times(&slope.abs(), &e)?);
+                    stops(room, rate, self.vars + i, work)?;
+                }
+            }
+            let Some((.., out)) = least else {
+                let lines = moved.iter().filter_map(|&x| self.line(x));
+                let d = lines
+                    .map(|it| &it.d)
+                    .try_fold(Int::ONE, |d, its| work.lcm(&d, its))?;
+                let rate = |&x: &usize| match self.line(x) {
+                    Some(it) => work.times(it.at(into).expect("it moves"), &d.div_exact(&it.d)),
+                    None => Ok(d.clone()),
+                };
+                let along = moved.iter().map(rate).collect::<Go<Vec<_>>>()?;
+                return Ok(Some(collected(moved.into_iter().zip(along).collect())));
+            };
+            let (out, line) = match out {
+                x if x < self.vars => self.taken_out(self.place[x] as usize),
+                out => {
+                    let row = self.row(out - self.vars);
+                    (out, self.line_of(&row.c, &row.a, work)?)
+                }
+            };
+            self.pivot(out, line, into, work)?;
+        }
+        Ok(None)
+    }
+
+    /// `c + Σ k·x` by the columns.
+    fn line_of(&self, c: &Int, all: &[(usize, Int)], work: &mut Work) -> Go<Line> {
+        work.pay((c.words() + 4 * all.len()) as u64)?;
+        let mut d = Int::ONE;
+        for by in all.iter().filter_map(|it| self.line(it.0)) {
+            if !by.d.is_one() && by.d != d {
+                d = work.lcm(&d, &by.d)?;
+            }
+        }
+        let (mut c, mut a) = (work.times(&d, c)?, Vec::new());
+        for (x, k) in all {
+            let Some(by) = self.line(*x) else {
+                a.push((*x, work.times(&d, k)?));
+                continue;
+            };
+            let k = work.times(&d.div_exact(&by.d), k)?;
+            c = &c + &work.times(&k, &by.c)?;
+            for (column, its) in &by.a {
+                a.push((*column, work.times(&k, its)?));
+            }
+        }
+        work.pay(2 * a.len() as u64)?;
+        let a = collected(a);
+        Line { d, c, a }.lowest(work)
+    }
+
+    fn is_fixed(&self, column: usize) -> bool {
+        column >= self.vars && self.row(column - self.vars).eq
+    }
+
+    /// The column by which the line is mended at the least cost: that along which the last variable that tells them apart grows least.
+    fn entering(&self, line: &Line, work: &mut Work) -> Go<Option<usize>> {
+        let mut all = Vec::from_iter(line.a.iter().filter(|it| it.1.is_pos() == line.c.is_neg()));
+        let mut own = all.partition_point(|it| it.0 < self.vars);
+        work.pay(line.a.len() as u64)?;
+        for (x, by) in self.basis.iter().rev() {
+            while all.len() > 1 && own > 0 && all[own - 1].0 > *x {
+                own -= 1;
+                all.remove(own);
+            }
+            if all.len() < 2 {
+                break;
+            }
+            work.pay(2 * all.len() as u64)?;
+            let (mut least, mut kept) = (by.at(all[0].0).unwrap_or(&Int::ZERO), 1);
+            for j in 1..all.len() {
+                let slope = by.at(all[j].0).unwrap_or(&Int::ZERO);
+                let order = match slope.signum().cmp(&least.signum()) {
+                    Ordering::Equal if !slope.is_zero() => {
+                        let [new, old] = [(slope, &all[0].1), (least, &all[j].1)];
+                        (work.times(new.0, &new.1.abs())?).cmp(&work.times(old.0, &old.1.abs())?)
+                    }
+                    order => order,
+                };
+                if order.is_lt() {
+                    (least, kept) = (slope, 0);
+                }
+                if order.is_le() {
+                    all[kept] = all[j];
+                    kept += 1;
+                }
+            }
+            all.truncate(kept);
+            own = all.partition_point(|it| it.0 < self.vars);
+        }
+        Ok(all
+            .get(if own == all.len() { 0 } else { own })
+            .map(|it| it.0))
+    }
+
+    /// Notes the places of the lines from this one on.
+    fn placed(&mut self, from: usize) {
+        (self.basis[from..].iter().zip(from as u32..)).for_each(|(it, k)| self.place[it.0] = k);
+    }
+
+    fn pivot(&mut self, out: usize, mut line: Line, into: usize, work: &mut Work) -> Go {
+        let j = line
+            .a
+            .binary_search_by_key(&into, |it| it.0)
+            .expect("a column of the line");
+        let k = line.a.remove(j).1;
+        if !self.is_fixed(out) {
+            line.add(out, &-&line.d);
+        } else {
+            self.takes(out - self.vars);
+        }
+        if k.is_pos() {
+            line.c = -line.c;
+            (line.a.iter_mut()).for_each(|it| it.1 = -&it.1);
+        }
+        line.d = k.abs();
+        work.pay((16 + 3 * line.a.len() + 2 * self.basis.len()) as u64)?;
+        let mut moved = Vec::from_iter([out, into].into_iter().filter(|x| *x < self.vars));
+        for (x, its) in &mut self.basis {
+            if let Some(k) = its.at(into) {
+                *its = Rc::new(its.with(into, k, &line, work)?);
+                moved.push(*x);
+            }
+        }
+        if into < self.vars {
+            let k = self.basis.partition_point(|it| it.0 < into);
+            self.basis.insert(k, (into, Rc::new(line)));
+            self.placed(k);
+        }
+        for x in moved {
+            let (from, to) = (self.from[x], self.from[x + 1]);
+            work.pay(u64::from(to - from))?;
+            (from..to).for_each(|k| self.doubt(self.named_in[k as usize] as usize));
+        }
+        Ok(())
+    }
+
+    /// Moves to the least point at which the given rows and those in force hold. If there is none: rows and their factors.
+    pub fn settle(&mut self, work: &mut Work) -> Go<Option<Terms>> {
+        while let Some((out, line)) = self.failing(work)? {
+            match self.entering(&line, work)? {
+                Some(into) => self.pivot(out, line, into, work)?,
+                None => return self.clash(out, line, work).map(Some),
+            }
+        }
+        Ok(None)
+    }
+
+    /// `m·a` and so many times each step, which together name no leading variable.
+    fn without_leads(&self, mut a: Terms, work: &mut Work) -> Go<(Terms, Int, Terms)> {
+        let (mut m, mut less) = (Int::ONE, Terms::new());
+        work.pay(2 * self.steps.len() as u64)?;
+        for (j, step) in self.steps.iter().enumerate() {
+            let (Some(k), Some(lead)) = (at(&a, step.lead), at(&step.a, step.lead)) else {
+                continue;
+            };
+            let g = work.gcd(k, lead)?;
+            let (times, k) = (lead.abs().div_exact(&g), k.div_exact(&g));
+            let k = if lead.is_pos() { -k } else { k };
+            a = work.mixed((&times, &a), (&k, &step.a), usize::MAX)?;
+            for it in less.iter_mut().filter(|_| !times.is_one()) {
+                it.1 = work.times(&times, &it.1)?;
+            }
+            m = work.times(&times, &m)?;
+            less.push((j, k));
+        }
+        Ok((a, m, less))
+    }
+
+    /// `d·out - Σ k·column` is the constant `c` where the equations hold.
+    fn clash(&mut self, out: usize, mut line: Line, work: &mut Work) -> Go<Terms> {
+        line.add(out, &-&line.d);
+        if line.c.is_neg() {
+            (line.a.iter_mut()).for_each(|it| it.1 = -&it.1);
+        }
+        self.completed(line.a, work)
+    }
+
+    pub fn column(&self, row: usize) -> usize {
+        self.vars + row
+    }
+
+    /// The equation may serve in a clash.
+    pub fn takes(&mut self, i: usize) {
+        if !self.equations.contains(&i) {
+            self.equations.push(i);
+        }
+    }
+
+    /// Of sorted columns with factors, whose sum is a constant below 0 where the equations hold: the rows, and the equations, with theirs.
+    pub fn completed(&mut self, mut sum: Terms, work: &mut Work) -> Go<Terms> {
+        let mut all = sum.split_off(sum.partition_point(|it| it.0 < self.vars));
+        (all.iter_mut()).for_each(|it| it.0 -= self.vars);
+        if !self.equations.is_empty() {
+            for k in self.steps.len()..self.equations.len() {
+                let (a, m, less) =
+                    self.without_leads(self.given[self.equations[k]].a.clone(), work)?;
+                let least = a.iter().rev().min_by_key(|it| it.1.bits());
+                let lead = least.map_or(usize::MAX, |it| it.0);
+                self.steps.push(Step { lead, a, m, less });
+            }
+            for (i, k) in &all {
+                for (x, its) in &self.row(*i).a {
+                    sum.push((*x, work.times(k, its)?));
+                }
+            }
+            let (_, m, less) = self.without_leads(collected(sum), work)?;
+            for it in &mut all {
+                it.1 = work.times(&m, &it.1)?;
+            }
+            let mut of_steps = vec![Int::ZERO; self.steps.len()];
+            less.into_iter().for_each(|(j, k)| of_steps[j] = k);
+            while let Some(k) = of_steps.pop() {
+                let step = &self.steps[of_steps.len()];
+                for (j, its) in step.less.iter().filter(|_| !k.is_zero()) {
+                    of_steps[*j] = &of_steps[*j] + &work.times(&k, its)?;
+                }
+                all.push((self.equations[of_steps.len()], work.times(&k, &step.m)?));
+            }
+            all = collected(all);
+        }
+        let g = (all.iter()).try_fold(Int::ZERO, |g, it| work.gcd(&g, &it.1))?;
+        (all.iter_mut()).for_each(|it| it.1 = it.1.div_exact(&g));
+        Ok(all)
+    }
+}
+
+/// Sorted, with like terms added up.
+pub fn collected(mut all: Terms) -> Terms {
+    all.sort_by_key(|it| it.0);
+    all.dedup_by(|later, first| {
+        let same = later.0 == first.0;
+        if same {
+            first.1 = &first.1 + &later.1;
+        }
+        same
+    });
+    all.retain(|it| !it.1.is_zero());
+    all
 }

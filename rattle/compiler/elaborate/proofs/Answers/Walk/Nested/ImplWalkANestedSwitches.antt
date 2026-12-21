@@ -2,28 +2,63 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplWalkANestedSwitches {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Operations {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 from Rattle.elaborate.crate.needs {𝓁} use
-    walk-nested-impl-Walk-a-nested_switches-loop-arm-preserved-goal
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from std.List use ◌∷◌
-from std.Path use ◌≡◌
+    walk-operations-impl-Walk-a-call_check-push_call-requires-clause-values-goal,
+    walk-operations-impl-Walk-a-check_rows_again-check_index-requires-clause-element-goal,
+    walk-operations-impl-Walk-a-deliver_bits-finish_call-requires-clause-values-goal,
+    walk-operations-impl-Walk-a-deliver_raw_tag-call_into_temporary-requires-clause-arguments-goal,
+    walk-operations-impl-Walk-a-operator_call-returns-clause-has-goal,
+    walk-operations-impl-Walk-a-shift_amount-call_into_temporary-narrowed-requires-clause-arguments-goal,
+    walk-operations-impl-Walk-a-shift_amount-call_into_temporary-widened-requires-clause-arguments-goal,
+    walk-operations-impl-Walk-a-slice_elements-loop-self-init-goal,
+    walk-operations-impl-Walk-a-slice_elements-loop-self-preserved-goal
+from Rattle.elaborate.specs.Lemmas.Bounds use bounds
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from std.Path use refl, sym
 
-pub walk-nested-impl-Walk-a-nested_switches-loop-arm-preserved :
-    walk-nested-impl-Walk-a-nested_switches-loop-arm-preserved-goal
-walk-nested-impl-Walk-a-nested_switches-loop-arm-preserved known =
-    let arm-same : known.into_iter.result ≡ known.args.arms.now = grind_qf in
-    let arm-loop = known.loop-arm.invariant in
-    let arm-holds = arm-loop.holds in
-    let arm-fits = loops.counted_fits arm-loop arm-same in
-    let arm-steps : known.loop-arm.arm-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let arm-test = loops.counted_inside arm-loop arm-same arm-steps in
-    let arm-item = loops.counted_item arm-loop arm-same arm-steps known.in-Some.field-0.now in
-    loops.counted_step arm-loop arm-steps (
-      first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements)))
+pub walk-operations-impl-Walk-a-call_check-push_call-requires-clause-values :
+    walk-operations-impl-Walk-a-call_check-push_call-requires-clause-values-goal
+walk-operations-impl-Walk-a-call_check-push_call-requires-clause-values known = grind bounds
+
+pub walk-operations-impl-Walk-a-check_rows_again-check_index-requires-clause-element :
+    walk-operations-impl-Walk-a-check_rows_again-check_index-requires-clause-element-goal
+walk-operations-impl-Walk-a-check_rows_again-check_index-requires-clause-element known =
+    let same_1 = sym (
+      bridge.element_is known.deref.result.now known.in-Some.field-0 known.element-value.value
+        (record { field-0 = 0 }) known.element-value.is) in
+    bridge.but known.len.result (simp (known.len.ensures.value, same_1) (grind bounds, refl))
+
+pub walk-operations-impl-Walk-a-deliver_bits-finish_call-requires-clause-values :
+    walk-operations-impl-Walk-a-deliver_bits-finish_call-requires-clause-values-goal
+walk-operations-impl-Walk-a-deliver_bits-finish_call-requires-clause-values known = grind bounds
+
+pub walk-operations-impl-Walk-a-deliver_raw_tag-call_into_temporary-requires-clause-arguments :
+    walk-operations-impl-Walk-a-deliver_raw_tag-call_into_temporary-requires-clause-arguments-goal
+walk-operations-impl-Walk-a-deliver_raw_tag-call_into_temporary-requires-clause-arguments known =
+    grind bounds
+
+pub walk-operations-impl-Walk-a-operator_call-returns-clause-has :
+    walk-operations-impl-Walk-a-operator_call-returns-clause-has-goal
+walk-operations-impl-Walk-a-operator_call-returns-clause-has known = grind bounds
+
+pub walk-operations-impl-Walk-a-shift_amount-call_into_temporary-widened-requires-clause-arguments :
+    walk-operations-impl-Walk-a-shift_amount-call_into_temporary-widened-requires-clause-arguments-goal
+walk-operations-impl-Walk-a-shift_amount-call_into_temporary-widened-requires-clause-arguments
+      known =
+    grind bounds
+
+pub walk-operations-impl-Walk-a-shift_amount-call_into_temporary-narrowed-requires-clause-arguments :
+    walk-operations-impl-Walk-a-shift_amount-call_into_temporary-narrowed-requires-clause-arguments-goal
+walk-operations-impl-Walk-a-shift_amount-call_into_temporary-narrowed-requires-clause-arguments
+      known =
+    grind bounds
+
+pub walk-operations-impl-Walk-a-slice_elements-loop-self-init :
+    walk-operations-impl-Walk-a-slice_elements-loop-self-init-goal
+walk-operations-impl-Walk-a-slice_elements-loop-self-init known = grind bounds
+
+pub walk-operations-impl-Walk-a-slice_elements-loop-self-preserved :
+    walk-operations-impl-Walk-a-slice_elements-loop-self-preserved-goal
+walk-operations-impl-Walk-a-slice_elements-loop-self-preserved known = grind bounds

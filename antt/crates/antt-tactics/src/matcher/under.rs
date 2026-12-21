@@ -1,525 +1,349 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The second reading, under binders. A variable that is applied to distinct bound variables has one solution
-//! (Dale Miller's patterns, 1991).
+//! Values taken apart.
 
-use super::bundles::{Look, Misses};
-use super::fit::{At, Fit, agree};
-use super::{Binds, Costly, Frame, Key, Noted, Spine, Var, Vars};
-use crate::tc::Tc;
-use antt_values::{Binder, Cx, FIELDS, Node, Ren, Tag, Tm, Val, View};
+use super::{Frame, Key, Spine};
+use crate::tc::{RIGID, Tc};
+use antt_values::{BlankId, DefId, Kind, Map, Node, Open, Run, Set, Tag, Tm, Val, View};
 
-/// What a second reading keeps.
-pub(super) struct Under {
-    /// the context of the match, in which all notes lie
-    base: Cx,
-    /// so many notes are the first reading's
-    firm: usize,
-    /// how many pairs of binders are around
-    inside: u32,
-    /// the variables that get no note from this reading
-    pub spoiled: Vec<Key>,
-    pub misfit: bool,
-    /// the reading only tests: a variable that has no note fits nothing
-    pub tests: bool,
-    /// the positions of the values whose parts are being read, the outermost first
-    positions: Vec<At>,
+/// What this file keeps for a call.
+#[derive(Default)]
+pub(super) struct Kept {
+    /// of values under many frames, their heads, each with [`Tc::moves_in`] at its finding
+    heads: Map<Val, (Val, u32)>,
 }
 
-impl Under {
-    fn new(base: Cx, firm: &Binds) -> Under {
-        Under {
-            base,
-            firm: firm.terms.len(),
-            inside: 0,
-            spoiled: Vec::new(),
-            misfit: false,
-            tests: false,
-            positions: Vec::new(),
-        }
+/// Under more frames than these a head is kept.
+const FEW: usize = 3;
+/// The steps in which a closed value has to show its constructor.
+const TO_SHOW: u64 = 16;
+
+impl Spine {
+    /// The arguments of all applications, in order.
+    pub fn arguments(&self) -> impl Iterator<Item = Val> {
+        self.frames.iter().filter_map(|it| match *it {
+            Frame::App(x) => Some(x),
+            _ => None,
+        })
     }
 }
 
-/// What `read` adds to the notes of a first reading, and its answer outside the binders.
-pub(super) fn beneath(
-    tc: &mut Tc,
-    cx: Cx,
-    vars: Vars,
-    firm: &Binds,
-    read: impl FnOnce(&mut Fit, &mut Tc) -> bool,
-) -> (Noted, bool) {
-    let mut b = firm.clone();
-    let mut fit = Fit::new(vars, &mut b, false, None);
-    fit.under = Some(Under::new(cx, firm));
-    let yes = read(&mut fit, tc);
-    let mut under = fit.under.take().expect("a second reading");
-    Fit::new(vars, &mut b, false, None).hold_to_their_types(tc, &mut under);
-    let mut terms = b.terms.split_off(firm.terms.len());
-    terms.retain(|it| !under.spoiled.contains(&it.0));
-    let levels = b.levels.split_off(firm.levels.len());
-    ((terms, levels, under.misfit), yes)
-}
+impl<'h> Tc<'_, 'h> {
+    /// What was found of the value holds until this changes.
+    pub(super) fn moves_in(&self, v: Val) -> u32 {
+        if v.meta() { self.m.moves() } else { 0 }
+    }
 
-impl Fit<'_> {
-    /// Each new note's type is held against its variable's by a first reading, which may settle more. A note of an impossible type is dropped.
-    fn hold_to_their_types(mut self, tc: &mut Tc, under: &mut Under) {
-        let (cx, mut k) = (under.base, under.firm);
-        while let Some(&note @ (key, _)) = self.b.terms.get(k) {
-            k += 1;
-            let live = !under.spoiled.contains(&key);
-            let Some(both) = live.then(|| self.types_of(tc, cx, note)).flatten() else {
-                continue;
-            };
-            let mark = self.mark();
-            self.b.missed = Misses::default();
-            if self.fit(tc, cx, both, At::Unknown) {
-                continue;
+    /// An application, projection, elimination or path application of part 0. The other eliminations of the cube are heads.
+    pub(super) fn is_a_frame(&self, v: Val) -> bool {
+        v.neutral()
+            && matches!(
+                self.m.kind(v),
+                Kind::App | Kind::Proj | Kind::ExtApp | Kind::Elim
+            )
+    }
+
+    /// What lies under all frames of an opened value; a call's node counts as a head. It is asked very often, also of values with thousands of frames.
+    pub fn head_of(&mut self, whole: Val) -> Val {
+        let mut v = whole;
+        for _ in 0..FEW {
+            if !self.is_a_frame(v) {
+                return v;
             }
-            self.back_to(mark);
-            let bundles =
-                self.b.missed.asks_for_bundles() && tc.is_still_paid(Costly::UnderBinders);
-            if !(bundles && self.whole(tc, cx, both, Look::default())) {
-                self.back_to(mark);
-                under.spoiled.push(key);
-            }
+            self.m.tick();
+            v = self.m.below(v);
         }
-    }
-
-    /// The first reading has noted it, so it fits anything.
-    fn is_firm(&self, key: Key) -> bool {
-        (self.under.as_ref()).is_some_and(|it| self.b.terms[..it.firm].iter().any(|it| it.0 == key))
-    }
-
-    /// `read` reads the parts of values at this position, which it may name by the number that it is handed.
-    pub fn within(&mut self, at: At, read: impl FnOnce(&mut Self, Option<usize>) -> bool) -> bool {
-        let told = !matches!(at, At::Unknown);
-        let Some(under) = self.under.as_mut().filter(|_| told) else {
-            return read(self, None);
-        };
-        let number = under.positions.len();
-        under.positions.push(at);
-        let yes = read(self, Some(number));
-        (self.under.as_mut().expect("a second reading").positions).truncate(number);
-        yes
-    }
-
-    /// The types of the two positions.
-    fn types_at(&mut self, tc: &mut Tc, at: At) -> Option<(Val, Val)> {
-        tc.m.meter.probe();
-        let of_a_constant = |tc: &mut Tc, v, k| {
-            let (ty, args) = tc.m.function(v);
-            tc.m.along(ty, args.to(k), true).some()
-        };
-        let framed = |tc: &mut Tc, mut v, mut after: usize| loop {
-            let own = match tc.m.view(v) {
-                View::App(_, all) | View::Call(.., all) | View::Rigid(.., all) => all.len(),
-                _ => 1,
-            };
-            match after.checked_sub(own) {
-                Some(left) => (v, after) = (tc.m.below(v), left),
-                None => return of_a_constant(tc, v, own - 1 - after),
-            }
-        };
-        match at {
-            At::Unknown => None,
-            At::Part(whole, (p, t), k) => {
-                let (ours, its) = self.types_at(tc, self.under.as_ref()?.positions[whole])?;
-                Some((type_of_part(tc, p, ours, k)?, type_of_part(tc, t, its, k)?))
-            }
-            At::Body(p, t) => Some((tc.m.pi_cod(p.0, p.1), tc.m.pi_cod(t.0, t.1))),
-            At::End(p, t, r) => {
-                let r = tc.m.raw([r]);
-                Some((tc.m.family(p, r), tc.m.family(t, r)))
-            }
-            At::Frame(p, t, after) => Some((framed(tc, p, after)?, framed(tc, t, after)?)),
-            At::Argument(p, t, k) => Some((of_a_constant(tc, p, k)?, of_a_constant(tc, t, k)?)),
-        }
-    }
-
-    /// A pair of binders gives all its notes or none. If an outermost pair does not fit, that is reported, and the other parts are still read.
-    pub fn enter(&mut self, tc: &mut Tc, cx: Cx, both: (Val, Val), at: At) -> bool {
-        let mark = self.mark();
-        let outermost = self.under.as_mut().is_some_and(|it| {
-            it.inside += 1;
-            it.inside == 1
-        });
-        let yes = self.inside(tc, cx, both, at);
-        if !yes {
-            self.back_to(mark);
-        }
-        if let Some(it) = &mut self.under {
-            it.inside -= 1;
-            it.misfit |= outermost && !yes;
-        }
-        yes || outermost
-    }
-
-    fn inside(&mut self, tc: &mut Tc, cx: Cx, (p, t): (Val, Val), at: At) -> bool {
-        match (tc.m.view(p), tc.m.view(t)) {
-            (View::Pi(..), _) => {
-                let doms = (tc.m.pi_dom(p), tc.m.pi_dom(t));
-                if !self.fit(tc, cx, doms, At::Unknown) {
-                    return false;
-                }
-                let (inner, x, y) = self.bind(tc, cx, doms, false);
-                let cods = (tc.m.pi_cod(p, x), tc.m.pi_cod(t, y));
-                self.fit(tc, inner, cods, At::Unknown)
-            }
-            (View::RecTy(labels, ours), View::RecTy(its_labels, its)) => {
-                let (mut cx, mut xs, mut ys) = (cx, Vec::new(), Vec::new());
-                labels == its_labels
-                    && ours.iter().zip(its).all(|(&a, &b)| {
-                        let a = tc.m.eval_with(tc.m.scope_of(p), &xs, a);
-                        let b = tc.m.eval_with(tc.m.scope_of(t), &ys, b);
-                        let yes = self.fit(tc, cx, (a, b), At::Unknown);
-                        if yes {
-                            let (inner, x, y) = self.bind(tc, cx, (a, b), false);
-                            cx = inner;
-                            xs.push(x);
-                            ys.push(y);
-                        }
-                        yes
-                    })
-            }
-            (View::Lam(ours, _), its) if matches!(its, View::Lam(..)) || t.stuck() => {
-                // (a stuck function is read as its expansion)
-                let its = match its {
-                    View::Lam(its, _) => its,
-                    _ => Binder::Term,
-                };
-                let sort = match (ours, its) {
-                    (Binder::Term, Binder::Term) => Val::NONE,
-                    (Binder::Dim, Binder::Dim) => Val::INTERVAL,
-                    (Binder::Cof, Binder::Cof) => Val::COF_SORT,
-                    _ => return true,
-                };
-                let pis = (sort == Val::NONE).then(|| self.function_types(tc, cx, at));
-                let (inner, x, y, at) = match pis.flatten() {
-                    Some((ours, its, convert)) => {
-                        let doms = (tc.m.pi_dom(ours), tc.m.pi_dom(its));
-                        let (inner, x, y) = self.bind(tc, cx, doms, convert);
-                        (inner, x, y, At::Body((ours, x), (its, y)))
-                    }
-                    None => {
-                        self.kept.untyped += u64::from(sort == Val::NONE && !self.vars.sides);
-                        let (inner, x) = tc.m.assume(cx, sort);
-                        (inner, x, x, At::Unknown)
-                    }
-                };
-                let bodies = (tc.m.app(p, x), tc.m.app(t, y));
-                self.fit(tc, inner, bodies, at)
-            }
-            _ => true,
-        }
-    }
-
-    /// The function types of two λs, if their positions tell them and their domains agree; and whether these convert as they stand.
-    fn function_types(&mut self, tc: &mut Tc, cx: Cx, at: At) -> Option<(Val, Val, bool)> {
-        let (ours, its) = self.types_at(tc, at)?;
-        let [ours, its] = [ours, its].map(|it| tc.m.force(it));
-        (ours.tag() == Tag::Pi && its.tag() == Tag::Pi).then_some(())?;
-        let doms = (tc.m.pi_dom(ours), tc.m.pi_dom(its));
-        let convert = tc.m.conv_ty(cx.depth as usize, doms.0, doms.1);
-        let guesses = self.vars.may_guess && tc.matcher.guesses.on;
-        (convert || guesses && self.types_fit(tc, cx, doms)).then_some((ours, its, convert))
-    }
-
-    /// One more variable. The context has it at the place's domain. The pattern has it at its own where the two may differ in what
-    /// the variable computes to, as the ends of a path do.
-    fn bind(
-        &mut self,
-        tc: &mut Tc,
-        cx: Cx,
-        (ours, its): (Val, Val),
-        convert: bool,
-    ) -> (Cx, Val, Val) {
-        let its = tc.m.open(its);
-        let is_a_term = !matches!(
-            tc.m.view(its),
-            View::Interval | View::CofSort | View::ProofSort(_)
-        );
-        if self.vars.sides && is_a_term {
-            let (inner, x) = tc.m.assume(cx, Val::NONE);
-            return (inner, x, x);
-        }
-        let (inner, y) = tc.m.assume(cx, its);
-        let form = tc.m.force(its);
-        let shared = !is_a_term
-            || form.tag() == Tag::Data
-            || form.as_universe().is_some()
-            || form.stuck()
-            || convert
-            || self.convert_at_the_notes(tc, cx, (ours, its));
-        match shared {
-            true => (inner, y, y),
-            false => (inner, tc.m.var(cx.depth as usize, ours), y),
-        }
-    }
-
-    /// Two types, the first with the notes put in.
-    fn convert_at_the_notes(&mut self, tc: &mut Tc, cx: Cx, (ours, its): (Val, Val)) -> bool {
-        ours == its
-            || (self.at_the_notes(tc, cx, ours))
-                .is_some_and(|ours| tc.m.conv_ty(cx.depth as usize, ours, its))
-    }
-
-    /// The type with the notes put in, if nothing is open in it then and it is well formed. It is checked as a term, before it is evaluated.
-    fn at_the_notes(&mut self, tc: &mut Tc, cx: Cx, ty: Val) -> Option<Val> {
-        let live = (self.vars.terms.iter()).filter(|it| !self.is_spoiled(it.key));
-        let (vars, notes): (Vec<_>, Vec<_>) = live
-            .filter_map(|it| Some((*it, self.b.of(it.key)?)))
-            .unzip();
-        let mut writing = tc.writing(cx, &vars, &self.b.levels);
-        for (k, var) in vars.iter().enumerate() {
-            writing.put(k, var, notes[k]);
-        }
-        let t = tc.written_over(&writing, ty)?;
-        let terms: Option<Vec<_>> = notes.iter().map(|&it| tc.reading(cx, it)).collect();
-        let t = tc.m.put_for(t, cx.depth, &terms?);
-        tc.sort(cx, t).ok()?;
-        Some(tc.m.eval_in(cx.env, t)).filter(|&it| !tc.is_open(cx, it))
-    }
-
-    /// Two types, read for what they settle; after a no the notes are as before.
-    fn types_fit(&mut self, tc: &mut Tc, cx: Cx, both: (Val, Val)) -> bool {
-        let mark = self.mark();
-        // (binders in there have to fit)
-        self.under.as_mut().expect("a second reading").inside += 1;
-        let yes = self.fit(tc, cx, both, At::Unknown);
-        self.under.as_mut().expect("a second reading").inside -= 1;
-        if !yes {
-            self.back_to(mark);
-        }
-        yes
-    }
-
-    /// The context outside all binders that a second reading has entered.
-    pub fn outside(&self, cx: Cx) -> Cx {
-        self.under.as_ref().map_or(cx, |it| it.base)
-    }
-
-    /// `read` goes by the firm notes alone, and what it notes is then held against the others.
-    pub fn apart(&mut self, tc: &mut Tc, read: impl FnOnce(&mut Self, &mut Tc) -> bool) -> bool {
-        let Some(&Under { base, firm, .. }) = self.under.as_ref() else {
-            return read(self, tc);
-        };
-        let others = self.b.terms.split_off(firm);
-        let yes = read(self, tc);
-        let new = self.b.terms.splice(firm.., others).collect::<Vec<_>>();
-        for (key, v) in new {
-            match self.b.of(key) {
-                Some(old) if differ(tc, base, old, v) => self.spoil(key),
-                Some(_) => {}
-                None => self.b.terms.push((key, v)),
-            }
-        }
-        yes
-    }
-
-    /// A pair of binders has been entered.
-    pub fn is_inside(&self) -> bool {
-        self.under.as_ref().is_some_and(|it| it.inside > 0)
-    }
-
-    fn base(&self) -> Cx {
-        self.under.as_ref().expect("a second reading").base
-    }
-
-    pub fn tests(&self) -> bool {
-        self.under.as_ref().is_some_and(|it| it.tests)
-    }
-
-    fn spoil(&mut self, key: Key) {
-        (self.under.as_mut().expect("a second reading").spoiled).push(key);
-    }
-
-    fn is_spoiled(&self, key: Key) -> bool {
-        (self.under.as_ref()).is_some_and(|it| it.spoiled.contains(&key))
-    }
-
-    /// A variable with no frame takes a place that names none of the variables which this reading has bound.
-    pub fn alone_under(&mut self, tc: &mut Tc, cx: Cx, var: Var, t: Val) -> bool {
-        if self.is_firm(var.key) || self.is_spoiled(var.key) {
-            return true;
-        }
-        let Some(t) = (!self.tests())
-            .then(|| self.closed_over(tc, cx, &[], t))
-            .flatten()
-        else {
-            return false;
-        };
-        if let Some(old) = self.b.of(var.key) {
-            if differ(tc, cx, old, t) {
-                self.spoil(var.key);
-            }
-            return true;
-        }
-        self.b.terms.push((var.key, t));
-        true
-    }
-
-    /// The value as a term of the match's context under these bound variables; none, if it names another.
-    fn read_over(&mut self, tc: &mut Tc, cx: Cx, over: &[Val], v: Val) -> Option<Tm> {
-        let (base, mut ren) = (self.base(), Ren::own(cx));
-        for (&x, to) in over.iter().zip(base.depth..) {
-            tc.m.send(&mut ren, x, to);
-        }
-        (ren.prefix, ren.dst) = (base.depth, base.depth + over.len() as u32);
-        (ren.lets, ren.stamp) = (base.lets, tc.m.stamp());
-        tc.m.read(&ren, v).ok()
-    }
-
-    /// The place as a function of these bound variables, in the context of the match.
-    fn closed_over(&mut self, tc: &mut Tc, cx: Cx, over: &[Val], t: Val) -> Option<Val> {
-        let base = self.base();
-        if cx.depth == base.depth {
-            return Some(t);
-        }
-        let (mut f, name) = (self.read_over(tc, cx, over, t)?, tc.m.name("x"));
-        for _ in over {
-            f = tc.m.out().lam(name, Binder::Term, f);
-        }
-        Some(tc.m.eval_in(base.env, f))
-    }
-
-    /// The type of such a function, whose body has the type `ty`.
-    fn type_over(&mut self, tc: &mut Tc, cx: Cx, over: &[Val], ty: Val) -> Option<Val> {
-        let mut pi = self.read_over(tc, cx, over, ty)?;
-        for k in (0..over.len()).rev() {
-            let dom = tc.m.type_of(over[k]);
-            let dom = self.read_over(tc, cx, &over[..k], dom)?;
-            pi = tc.mk(Node::Pi(dom, pi));
-        }
-        Some(tc.m.eval_in(self.base().env, pi))
-    }
-
-    /// The leading arguments that are distinct variables of this reading's binders, as the place has them.
-    fn bound_arguments(&mut self, tc: &mut Tc, cx: Cx, frames: &[Frame]) -> Vec<Val> {
-        let (base, mut all) = (self.base(), Vec::new());
-        for frame in frames {
-            let &Frame::App(x) = frame else { break };
-            let x = tc.m.force(x);
-            let View::Var(l) = tc.m.view(x) else { break };
-            if !(base.depth..cx.depth).contains(&l) {
-                break;
-            }
-            let x = tc.m.value_at(cx, l);
-            if all.contains(&x) {
-                break;
-            }
-            all.push(x);
-        }
-        all
-    }
-
-    /// A variable whose first frame is an application.
-    pub fn applied_under(&mut self, tc: &mut Tc, cx: Cx, var: Var, s: &Spine, t: Val) -> bool {
-        let own = var.own as usize;
-        let over = self.bound_arguments(tc, cx, &s.frames[own..]);
-        let from = own + over.len();
-        if from == s.frames.len() {
-            return self.a_function(tc, cx, (var, s), &over, t);
-        }
-        if self.b.in_a_type {
-            return true;
-        }
-        if self.b.by_normal_forms {
-            return self.takes_the_front(tc, cx, var, s, t);
-        }
-        let guesses = self.vars.may_guess && tc.fold(t).neutral() && tc.matcher.guesses.asked();
-        let front = guesses.then(|| self.front(tc, t, s.frames.len() - from, true));
-        let Some((its, front)) = front.flatten() else {
-            return false;
-        };
-        if !self.frames(tc, cx, (s, from), (&its, front)) {
-            return false;
-        }
-        let front = tc.cut(&its, front);
-        if !over.is_empty() {
-            return self.a_function(tc, cx, (var, s), &over, front);
-        }
-        // (a guess of another type is no fit)
-        let ty = tc.type_in(cx, front);
-        self.alone_under(tc, cx, var, front)
-            && ty.is_none_or(|ty| self.types_fit(tc, cx, (var.ty, ty)))
-    }
-
-    /// Whether `f` is a function of these bound variables into `ty`, and comes to `t` at them.
-    fn comes_to(
-        &mut self,
-        tc: &mut Tc,
-        cx: Cx,
-        (f, over): (Val, &[Val]),
-        (t, ty): (Val, Val),
-    ) -> bool {
-        let pi = self.type_over(tc, cx, over, ty);
-        pi.is_some_and(|pi| tc.is_of(self.base(), f, pi)) && {
-            let at = tc.m.apps(f, over.iter().copied());
-            tc.m.conv(cx.depth as usize, ty, at, t)
-        }
-    }
-
-    /// The variable's first arguments are these bound variables.
-    fn a_function(
-        &mut self,
-        tc: &mut Tc,
-        cx: Cx,
-        (var, s): (Var, &Spine),
-        over: &[Val],
-        t: Val,
-    ) -> bool {
-        if self.is_firm(var.key) || self.is_spoiled(var.key) {
-            return true;
-        }
-        if self.tests() {
-            return false;
-        }
-        let ty = tc.type_in(cx, t);
-        if let Some(old) = self.b.of(var.key) {
-            let typed = over.iter().all(|&x| tc.m.type_of(x) != Val::NONE);
-            if typed && ty.is_some_and(|ty| !self.comes_to(tc, cx, (old, over), (t, ty))) {
-                self.spoil(var.key);
-            }
-            return true;
-        }
-        let ours = s.arguments().skip(var.own as usize).take(over.len());
-        let ours = tc.m.run_of(&Vec::from_iter(ours));
-        // (where bundles were put into the pattern, a rigid variable has its type at them)
-        let whole = if s.head.tag() == Tag::Var {
-            tc.m.type_of(s.head)
+        if self.is_a_frame(v) {
+            self.far_head(whole, v)
         } else {
-            var.ty
-        };
-        let fits = match (tc.m.along(whole, ours, false).some(), ty) {
-            (Some(ours), Some(its)) => {
-                self.types_fit(tc, cx, (ours, its))
-                    || (self.at_the_notes(tc, cx, ours)).is_some_and(|ours| {
-                        !self.b.noted_in && tc.m.conv_ty(cx.depth as usize, ours, its)
-                    })
-            }
-            (ours, _) => ours.is_some() || !self.b.noted_in,
-        };
-        let f = fits.then(|| self.closed_over(tc, cx, over, t)).flatten();
-        self.b.terms.extend(f.map(|f| (var.key, f)));
-        f.is_some()
-    }
-}
-
-/// Two values for one variable are known not to be one, at the type that either tells.
-fn differ(tc: &mut Tc, cx: Cx, old: Val, new: Val) -> bool {
-    agree(tc, cx, old, new).or_else(|| agree(tc, cx, new, old)) == Some(false)
-}
-
-/// The type of part `k` of a constructor or record of type `ty`.
-fn type_of_part(tc: &mut Tc, v: Val, ty: Val, k: usize) -> Option<Val> {
-    let (ty, all) = (tc.m.force(ty), tc.m.parts(v));
-    let which = match (tc.m.view(v), tc.m.view(ty)) {
-        (View::Con(c, _), _) if tc.builds(c, ty) => tc.m.con_ref(c).at,
-        (View::Rec(labels, _), View::RecTy(..) | View::Record(..)) if labels == tc.m.labels(ty) => {
-            FIELDS
+            v
         }
-        _ => return None,
-    };
-    Some(tc.m.entry_type(ty, which, k, |_, j| all.get(j)))
+    }
+
+    /// The same, from the frame `v` on. It is kept until a blank is solved on which it may turn.
+    #[cold]
+    fn far_head(&mut self, whole: Val, mut v: Val) -> Val {
+        let now = self.moves_in(whole);
+        if let Some(&(head, at)) = self.matcher.values.heads.get(&whole)
+            && at == now
+        {
+            return head;
+        }
+        while self.is_a_frame(v) {
+            self.m.tick();
+            v = self.m.below(v);
+        }
+        if self.matcher.values.heads.insert(whole, (v, now)).is_none() {
+            self.m.holds_beside(size_of::<(Val, Val, u32)>());
+        }
+        v
+    }
+
+    /// Of a folded value that can still compute: the definition at its head.
+    pub fn called(&mut self, v: Val) -> Option<DefId> {
+        let head = v.waits().then(|| self.head_of(v))?;
+        (head.tag() == Tag::Call).then(|| DefId(self.m.aux(head)))
+    }
+
+    /// `Val::stuck`, but false of a stuck `hcom` with no frame on it.
+    pub fn is_stuck(&self, v: Val) -> bool {
+        v.stuck() && self.m.kind(v) != Kind::StuckHCom
+    }
+
+    /// Whether a head form stands on a blank. An operation or a form of the cube that waits for one does not count.
+    pub fn undetermined(&mut self, v: Val) -> bool {
+        v.stale() && {
+            let head = self.head_of(v);
+            self.m.kind(head) == Kind::Blank
+        }
+    }
+
+    /// `None` if the value, folded or forced, is not neutral. It takes no step: whoever goes through the frames pays for them.
+    pub fn spine(&mut self, v: Val) -> Option<Spine> {
+        v.neutral().then_some(())?;
+        let (mut head, mut frames) = (v, Vec::new());
+        loop {
+            match self.m.view(head) {
+                View::App(_, args) | View::Call(.., args) | View::Rigid(.., args) => {
+                    frames.extend(args.iter().rev().map(Frame::App));
+                }
+                View::Proj(_, label) => frames.push(Frame::Proj(label)),
+                View::ExtApp(..) => frames.push(Frame::ExtApp(head)),
+                View::Elim(..) => frames.push(Frame::Elim(head)),
+                _ => {}
+            }
+            if !self.is_a_frame(head) {
+                break;
+            }
+            head = self.m.below(head);
+        }
+        frames.reverse();
+        Some(Spine {
+            whole: v,
+            head,
+            frames,
+        })
+    }
+
+    /// The head with its first `n` frames; the whole if it has no more.
+    pub fn cut(&mut self, s: &Spine, n: usize) -> Val {
+        let Some(mut left) = s.frames.len().checked_sub(n).filter(|&it| it > 0) else {
+            return s.whole;
+        };
+        let mut v = s.whole;
+        loop {
+            match self.m.view(v) {
+                View::Call(d, lv, args) | View::Rigid(d, lv, args) => {
+                    return self.m.call(d, lv, args.to(args.len() - left));
+                }
+                View::App(f, args) if args.len() > left => {
+                    let f = self.m.open(f);
+                    return self.m.apps(f, args.to(args.len() - left).iter());
+                }
+                View::App(_, args) => left -= args.len(),
+                _ => left -= 1,
+            }
+            v = self.m.below(v);
+            if left == 0 {
+                return v;
+            }
+        }
+    }
+
+    /// The key of a blank or a rigid variable.
+    pub fn key_of(&self, head: Val) -> Option<Key> {
+        match self.m.kind_of(head)? {
+            Kind::Blank => Some(Key::Blank(BlankId(self.m.aux(head)))),
+            Kind::Var if self.m.aux(head) >= RIGID => Some(Key::Rigid(self.m.aux(head))),
+            _ => None,
+        }
+    }
+
+    /// Whether one of these variables stands in the value as it is written.
+    pub(super) fn names_one_of(&mut self, v: Val, keys: &[Key]) -> bool {
+        let (mut work, mut seen) = (
+            Vec::from_iter((!keys.is_empty()).then_some(v)),
+            Set::default(),
+        );
+        while let Some(v) = work.pop() {
+            let v = self.m.peek(v);
+            if !(self.m.open_in(v) == Open::Terms || self.names_a_rigid(v)) || !seen.insert(v) {
+                continue;
+            }
+            self.m.deeper();
+            let mut named = Vec::new();
+            match self.m.view(v) {
+                _ if self.key_of(v).is_some_and(|it| keys.contains(&it)) => return true,
+                View::Var(_) => {}
+                View::Blank(id, at) => {
+                    let own = self.m.common(self.m.row(id).cx.env.list, at.list);
+                    let moved = self.m.placed(id, at.list, self.m.count(own));
+                    work.extend(moved.iter().rev().map(|it| it.1));
+                }
+                _ if self.m.is_closure(v) && self.m.terms.hole(self.m.text_in(v)) => {
+                    self.m.open_blanks_of(self.m.text_in(v), &mut named);
+                    work.extend(self.m.parts(v).iter().rev());
+                }
+                _ => work.extend(self.m.parts(v).iter().rev()),
+            }
+            if named.iter().any(|&b| keys.contains(&Key::Blank(b))) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// A data type, eliminator, record type or path constructor with all or some of its arguments: the value that carries the levels, the arguments, and
+    /// `[kind, item, sort]` with kind 0, 1, 2, 3 in that order and sort 0 for the last two. An eliminator's cases count as the eliminator at them.
+    pub fn constant(&mut self, v: Val) -> Option<(Val, Run<'h>, [u32; 3])> {
+        let (kind, v) = match self.m.kind_of(v)? {
+            Kind::Data | Kind::DataPart => (0, v),
+            Kind::ElimPart => (1, v),
+            Kind::Cases => (1, self.m.elim_part(v, None)),
+            Kind::Record | Kind::RecordPart => (2, v),
+            Kind::PathCon | Kind::PathConPart => (3, v),
+            _ => return None,
+        };
+        let (parts, item) = (self.m.parts(v), self.m.aux(v));
+        Some(match kind {
+            0 | 1 => {
+                let sort = parts.get(1).as_nat().expect("a sort");
+                (v, parts.from(2), [kind, item, sort as u32])
+            }
+            _ => (v, parts.from(1), [kind, item, 0]),
+        })
+    }
+
+    /// A number for the former of a head form, by which two are compared. Forms of one family share it: functions of a term, dimension or cofibration;
+    /// functions of a face's proof; the forms of `hcom`; cofibrations; literals; constructors; declared types and constants short of arguments.
+    pub fn shape(&self, v: Val) -> u8 {
+        use Kind::*;
+        let of_a_proof = |t| matches!(self.m.node(t), Node::Lam(antt_values::Binder::Proof(_), _));
+        let like = match self.m.view(v) {
+            View::Nothing => return 0,
+            View::Zero | View::One | View::Dim(_) => return 1,
+            View::Top | View::Bot | View::CofVar(_) | View::Symbol(_) => CofEq,
+            View::Star => return 2,
+            View::Interval => return 3,
+            View::CofSort => return 4,
+            View::Type(_) => return 5,
+            View::Nat(_) | View::Char(_) => Big,
+            View::Con(..) => Con,
+            _ => match self.m.kind(v) {
+                Clo if of_a_proof(self.m.text_in(v)) => Delay,
+                Line | DimClo | Native => Clo,
+                HComType | StuckHCom => FHCom,
+                CofAnd | CofOr => CofEq,
+                Str => Big,
+                Cases | ElimPart | DataPart | RecordPart | PathConPart | Record => Data,
+                kind => kind,
+            },
+        };
+        6 + like as u8
+    }
+
+    /// The data declaration and the sort that a [`Frame::Elim`] eliminates.
+    pub fn eliminator(&self, frame: Val) -> (u32, u32) {
+        let mut cases = self.m.part(frame, 1);
+        while cases.tag() == Tag::Cell {
+            cases = self.m.cell(cases);
+        }
+        let data = match self.m.kind(cases) {
+            Kind::Cases => match self.m.node(self.m.terms.head_of(self.m.text_in(cases))) {
+                Node::Elim(d, ..) => d.0,
+                _ => unreachable!("cases"),
+            },
+            _ => self.m.aux(cases),
+        };
+        (data, self.m.aux(frame))
+    }
+
+    /// Whether two term nodes agree in form, name, labels and number of children; levels and children are not looked at. Leaves must be equal, literals by value.
+    pub fn same_node(&self, x: Tm, y: Tm) -> bool {
+        use Node::*;
+        let terms = self.m.terms;
+        x == y
+            || match (terms.node(x), terms.node(y)) {
+                (Def(d, _), Def(e, _)) => d == e,
+                (Data(d, s, _), Data(e, t, _)) | (Elim(d, s, ..), Elim(e, t, ..)) => {
+                    (d, s) == (e, t)
+                }
+                (Record(r, _), Record(s, _)) => r == s,
+                (PathCon(c, _), PathCon(d, _)) => c == d,
+                (Type(_), Type(_)) => true,
+                (Con(c, xs), Con(d, ys)) => c == d && xs.len() == ys.len(),
+                (Proj(_, f), Proj(_, g)) => f == g,
+                (Rec(f, _), Rec(g, _)) | (RecTy(f, _), RecTy(g, _)) => f == g,
+                (Nat(a), Nat(b)) => a == b,
+                (Char(a), Char(b)) => a == b,
+                (Big(a), Big(b)) => a == b,
+                (Str(a), Str(b)) => terms.spelling(a).eq(terms.spelling(b)),
+                (Ext(n, _, a), Ext(m, _, b)) => n == m && a.len() == b.len(),
+                (Blank(_), Blank(_)) => false,
+                _ => {
+                    let kids = terms.children(x).len();
+                    terms.tag(x) == terms.tag(y) && kids > 0 && kids == terms.children(y).len()
+                }
+            }
+    }
+
+    /// The function of which a λ is the η-expansion, going by its text, over all its binders.
+    pub fn eta_short(&mut self, v: Val) -> Option<Val> {
+        (self.m.kind_of(v) == Some(Kind::Clo)).then_some(())?;
+        let terms = self.m.terms;
+        let (n, body) = terms.lams(self.m.text_in(v));
+        let (f, args) = terms.applied(body);
+        let (front, last) = args.split_at(args.len().checked_sub(n as usize)?);
+        let bound = (last.iter().rev().zip(0..)).all(|(&x, k)| terms.var(x) == Some(k));
+        let short = bound.then(|| self.app(f, front));
+        let (at, short) = (
+            self.m.scope_of(v),
+            short.filter(|&t| !terms.mentions(t, 0, n))?,
+        );
+        Some(self.m.eval_with(at, &vec![Val::NONE; n as usize], short))
+    }
+
+    /// The value as far as it has been computed already; it takes no step of evaluation. Calls stay, so that spellings can be told apart.
+    pub fn as_known(&mut self, mut v: Val) -> Val {
+        loop {
+            v = self.m.peek(v);
+            match (v.tag() == Tag::Cell).then(|| self.m.cell(v).some()) {
+                Some(Some(known)) => v = known,
+                _ => return v,
+            }
+        }
+    }
+
+    /// Whether it is a constructor with fields, as known. A closed value, or an elimination of one, may be folded for 16 steps.
+    pub fn has_fields(&mut self, v: Val) -> bool {
+        let mut v = self.as_known(v);
+        let closed = |it: Val| it.flags() & antt_values::value::OPEN == 0;
+        if v.waits() && (closed(v) || self.m.kind(v) == Kind::Elim && closed(self.m.part(v, 0))) {
+            v = self.within(TO_SHOW, |tc| tc.fold(v)).unwrap_or(v);
+        }
+        v.tag() == Tag::Con
+    }
+
+    /// Whether a clause has fired in this call: an argument computes to a constructor with fields, and the call's head form is stuck neither on the
+    /// definition itself nor on what an argument is stuck on. Also true if that holds of an argument, down to `deep` levels. For advice.
+    pub fn has_computed(&mut self, v: Val, deep: u32) -> bool {
+        self.m.meter.probe();
+        let v = self.fold(v);
+        let Some(call) = self.spine(v).filter(|it| it.head.tag() == Tag::Call) else {
+            return false;
+        };
+        let forms = Vec::from_iter(call.arguments().map(|x| self.m.force(x)));
+        if forms.iter().any(|x| x.tag() == Tag::Con) {
+            let form = self.m.force(v);
+            let on = self.head_of(form);
+            let itself =
+                self.m.kind_of(on) == Some(Kind::Rigid) && self.m.aux(on) == self.m.aux(call.head);
+            let waits = form.stuck() && forms.iter().any(|&x| x.stuck() && self.head_of(x) == on);
+            if !(itself || waits) {
+                return true;
+            }
+        }
+        deep > 0 && call.arguments().any(|x| self.has_computed(x, deep - 1))
+    }
 }

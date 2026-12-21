@@ -1,18 +1,15 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! Generic code reads a constant that another crate holds.
 
-# The unproved one links the crates' separate objects.
-[
-    program_test(
-        name = name,
-        proved = proved,
-        status = 42,
-        deps = ["//tests/language/constants/bounds"],
-    )
-    for name, proved in [
-        ("apart", True),
-        ("apart_linked", False),
-    ]
-]
+use bounds::{Limit, Small};
+
+#[inline(never)]
+fn above<T: Limit>(by: u8) -> u8 {
+    T::MOST.wrapping_add(by)
+}
+
+fn main() -> u8 {
+    above::<Small>(2)
+}

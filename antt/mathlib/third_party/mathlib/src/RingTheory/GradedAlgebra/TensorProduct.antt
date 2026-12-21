@@ -3,521 +3,383 @@
 -- Authors: Kenny Lau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Tensor product of graded algebra
+-- # Grassmannians
 --
--- In this file we show that if `𝒜` is a graded `R`-algebra, and `S` is any `R`-algebra, then
--- `S ⊗⟨ R ⟩ 𝒜` is a graded `S`-algebra with the grading given by the base change to `S` of each
--- `𝒜 i`.
+-- ## Main definitions
+--
+-- - `Module.Grassmannian`: G(k, M; R) is the `k`ᵗʰ Grassmannian of the `R`-module `M`. It is
+--   defined to be the set of submodules of `M` whose **quotient** is locally free of rank `k`. Note
+--   that there is another convention in literature where the `k`ᵗʰ Grassmannian would instead be
+--   `k`-dimensional subspaces of a given vector space over a field. See implementation notes below.
+--
+-- - `Module.Grassmannian.functor`: The Grassmannian functor that sends an `R`-algebra `A` to the
+--   set G(k, A ⊗_R M; A).
+--
+-- ## Implementation notes
+--
+-- In the literature, two conventions exist:
+--
+-- 1. The `k`ᵗʰ Grassmannian parametrizes `k`-dimensional **subspaces** of a given
+--    finite-dimensional vector space over a field.
+-- 2. The `k`ᵗʰ Grassmannian parametrizes **quotients** that are locally free of rank `k`, of a
+--    given module over a ring.
+--
+-- For the purposes of Algebraic Geometry, the first definition here cannot be generalized to obtain
+-- a scheme to represent the functor, which is why the second definition is the one chosen by
+-- [Grothendieck, EGA I.9.7.3][grothendieck-1971] (Springer edition only), and in EGA V.11
+-- (unpublished).
+--
+-- The first definition in the stated generality (i.e. over a field `F`, and finite-dimensional
+-- vector space `V`) can be recovered from the second definition by noting that `k`-dimensional
+-- subspaces of `V` are canonically equivalent to (n - k)-dimensional quotients of `V`, and also to
+-- `k`-dimensional quotients of V*, the dual of `V`. In symbols, this means that the first
+-- definition is equivalent to G(n - k, V; F) and also to G(k, V*; F), where `n` is the dimension of
+-- `V`.
 
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-from mathlib.Algebra.GradedMonoid use
-    SetLike-GradedMonoid-to_graded_mul, SetLike-GradedMonoid-to_graded_one
-from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.Algebra.Hom.AlgHom
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+from mathlib.Algebra.Category.CommAlgCat.Basic use
+    CommAlgCat, CommAlgCat-algebra, CommAlgCat-carrier-coded, CommAlgCat-category, CommAlgCat-coded,
+    CommAlgCat-comm_ring, ↥ᶜᴬ◌
+use mathlib.Algebra.Category.CommAlgCat.Basic.CommAlgCat
+use mathlib.Algebra.Group.Monoid.Monoid
+from mathlib.Algebra.Module.Projective use
+    Module-Projective-of_free, Module-Projective-tensor_product
 use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
-from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.List
-from mathlib.Instances.Parts.Ring use
-    algebra_homs, algebras, basics, orders, semirings, submodules, tensor_products
-from mathlib.LinearAlgebra.TensorProduct.Decomposition use DirectSum-Decomposition-base_change
-use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Instances.Parts.Category use categories
+from mathlib.Instances.Parts.Ring use add_monoids, basics, linear_maps, tensor_products
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-self
+from mathlib.LinearAlgebra.Quotient.Defs use
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_module, Submodule-has_quotient
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
 from mathlib.Prelude.Algebra use
-    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddSemigroup-to_add,
-    AddZero-to_zero, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, CommMonoid-to_monoid,
-    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_comm_monoid, IsScalarTower, Monoid-to_mul_one_class, MulOne-to_mul,
-    MulOne-to_one, NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring, Ring-to_add_comm_group,
-    Semiring, Semiring-to_add_comm_monoid, Submodule, algebra_map, mul-one, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ⟦◌⟧₂
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddZero-to_zero,
+    Algebra, Algebra-to_module, Algebra-to_smul, Algebra-to_smul_comm_class, CommRing,
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring,
+    DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class, HasQuotient-Quotient-coded,
+    IsScalarTower, IsScalarTower-right, IsScalarTower-to_smul_comm_class, Module,
+    Module-to_distrib_mul_action, Ring-to_add_comm_group, Ring-to_semiring, SMulZeroClass-to_smul,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, Submodule, Submodule-coded, algebra_map, map-add, one-mul,
+    ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ◌⧸◌
 from mathlib.Prelude.Base use
-    Coded, El, ap, ap₂, enc, fun_ext, fun_ext⁻, in_all, in_eq, law, obtain, refl, subst, sym, ∀₂ᵖ,
-    𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌•◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use DecidableEq, Equiv-equiv_like-coe, Quotient, Set-has_membership
-from mathlib.RingTheory.GradedAlgebra.AlgHom use
-    GradedAlgHom, GradedAlgHom-coded, GradedAlgHom-fun_like-coe
-from mathlib.RingTheory.GradedAlgebra.Basic use
-    GradedAlgebra, GradedRing-to_decomposition, GradedRing-to_graded_monoid,
-    graded_algebra_restrict_scalars
-from mathlib.RingTheory.TensorProduct.Basic use
-    Algebra-TensorProduct-algebra, Algebra-TensorProduct-comm_ring,
-    Algebra-TensorProduct-comm_semiring, Algebra-TensorProduct-left_algebra,
-    Algebra-TensorProduct-ring, Algebra-TensorProduct-semiring
-from std.Equiv use ◌≃◌
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-to_ring_hom, to_ring_hom-eq-coe
-  pub from mathlib.RingTheory.TensorProduct.Basic.AlgHom use lift_equiv-tmul
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, of_linear_map
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
-  unfoldable pub from mathlib.RingTheory.TensorProduct.Basic.AlgHom use lift_equiv
-
-mod Algebra where
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use tmul-mul-tmul
-    unfoldable pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
-        include_left_ring_hom, include_right
-
-mod DirectSum where
-  pub mod Decomposition where
-    pub from mathlib.LinearAlgebra.TensorProduct.Decomposition.DirectSum.Decomposition use
-        base_change
-
-pub mod GradedAlgHom where
-  pub from mathlib.RingTheory.GradedAlgebra.AlgHom.GradedAlgHom use
-      coe-to_alg_hom-Injective, map-mem
-
+    Coded, El, ap, ap₂, codes, conn_and, fun_ext, fun_ext⁻, in_all, in_eq, out_eq, refl, subst, sym,
+    ℕ, ⇓, ∀ᵖ, 𝟙, ◌+◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+from mathlib.Prelude.Basic use Surjective, ◌∘◌
+from mathlib.Prelude.Category use
+    CategoryStruct-comp, CategoryStruct-id, TypeCat-Fun-concrete_category, types, ↾◌, ◌$₁◌, ◌⟶⟨◌⟩◌,
+    ◌⥤◌
+from mathlib.RingTheory.Flat.Basic use Module-Flat-of_projective
+from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum
+from mathlib.RingTheory.TensorProduct.Finite use Module-Finite-base_change
 mod LinearEquiv where
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use of_linear_map
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+      coe-coe, surjective, symm, trans, trans_apply
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearEquiv use ker-comp
+  pub from mathlib.LinearAlgebra.TensorProduct.Tower.LinearEquiv use base_change, base_change-tmul
 mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul, mul_apply_apply
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-add
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearMap use ring_lmap_equiv_self
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      of_class, restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.End.LinearMap use smul_right
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, mk₂, mk₂', mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Lift.LinearMap use lift_base_change_equiv
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use comp_apply, ext
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  pub from mathlib.LinearAlgebra.Isomorphisms.LinearMap use
+      quot_ker_equiv_of_surjective, quot_ker_equiv_of_surjective_apply_mk
+  pub from mathlib.LinearAlgebra.TensorProduct.RightExactness.LinearMap use base_change-Surjective
+  pub from mathlib.LinearAlgebra.TensorProduct.Tower.LinearMap use base_change, base_change-tmul
 
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+pub mod Module where
+  pub from mathlib.Algebra.Module.Projective.Module use Projective
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub from mathlib.RingTheory.Spectrum.Prime.FreeLocus.Module use
+      rank_at_stalk, rank_at_stalk-base_change, rank_at_stalk-eq_of_equiv
 
-mod Set where
-  pub from mathlib.Data.Set.NAry.Set use image2-subset_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use equiv
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+  pub mod Projective where
+    pub from mathlib.Algebra.Module.Projective.Module.Projective use of_equiv
 
-mod SetLike where
-  pub from mathlib.Algebra.GradedMonoid.SetLike use mul-mem_graded, one-mem_graded
-  pub from mathlib.Basic.SetLike.Basic.SetLike use coe-mem, mem-coe
-  unfoldable pub from mathlib.Basic.SetLike.Basic.SetLike use «coe»
-
-  pub mod GradeZero where
-    pub from mathlib.Algebra.DirectSum.Internal.SetLike.GradeZero use
-        algebra, algebra_subtype_mem, comm_ring, comm_semiring, ring, semiring
-    unfoldable pub from mathlib.Algebra.DirectSum.Internal.SetLike.GradeZero use
-        algebra-cast, algebra_subtype_mem-cast, algebra_subtype_mem-cast_ring_hom
-
-  pub mod GradedMul where
-    pub from mathlib.Algebra.GradedMonoid.SetLike.GradedMul use mk
-
-  pub mod GradedOne where
-    pub from mathlib.Algebra.GradedMonoid.SetLike.GradedOne use mk
+mod RingHom where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id, map-one
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Bilinear.Submodule use
-      apply_mem-map₂, map₂, map₂-span-span
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coe-add, smul-mem
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map, mem-map, mem-map_of_mem
-  pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use restrict_scalars-mem
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span-le, subset-span
-  pub from mathlib.LinearAlgebra.TensorProduct.Tower.Submodule use
-      base_change, base_change-eq-span, coe-to_base_change-tmul, tmul-mem-base_change_of_mem,
-      to_base_change, to_base_change_surjective'
-  unfoldable pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
-      restrict_scalars
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coded
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use ker-mk_q
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q, mk_q-Surjective, mk_q_apply
 
 mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use induction_on, mk_apply
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      lift, lift_add_hom, lift_aux
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use induction_on
 
   pub mod AlgebraTensorModule where
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        lift, lift-equiv, mk, uncurry
+    pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+        cancel_base_change, cancel_base_change-tmul, cancel_base_change_symm_tmul,
+        ker-base_change-comp-cancel_base_change_symm
 
-pub mod GradedAlgebra where
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ}
-      ⦃cA : Coded A⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄
-      ⦃algRS : Algebra R S⦄ ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄ ⦃sA : Semiring A⦄
-      ⦃algRA : Algebra R A⦄ where
-    pub base_change-mul-mem :
-        (𝒜 : ι → Submodule R A) ⦃alg𝒜 : GradedAlgebra 𝒜⦄ (i j : ι) {gi gj : S ⊗⟨ R ⟩ A}
-        → gi ∈ Submodule.base_change S (𝒜 i)
-        → gj ∈ Submodule.base_change S (𝒜 j)
-        → gi * gj ∈ Submodule.base_change S (𝒜 (i + j))
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    base_change-mul-mem 𝒜 i j {gi} {gj} h₁ h₂ = hle ⬝ (gi * gj) ⬝ hm
-      where
-        hm :
-            gi * gj
-            ∈ Submodule.map₂
-                (LinearMap.mul S (S ⊗⟨ R ⟩ A))
-                (Submodule.base_change S (𝒜 i))
-                (Submodule.base_change S (𝒜 j))
-        hm =
-            subst
-              (λ z.
-                z ∈ Submodule.map₂ (LinearMap.mul S (S ⊗⟨ R ⟩ A)) (Submodule.base_change S (𝒜 i))
-                  (Submodule.base_change S (𝒜 j)))
-              (LinearMap.mul_apply_apply S (S ⊗⟨ R ⟩ A) gi gj)
-              (Submodule.apply_mem-map₂ (LinearMap.mul S (S ⊗⟨ R ⟩ A)) h₁ h₂)
+pub mod Module where
+  -- G(k, M; R) is the `k`ᵗʰ Grassmannian of the `R`-module `M`. It is defined to be the set of
+  -- submodules of `M` whose quotient is locally free of rank `k`. Note that there is another
+  -- convention in literature where instead the submodule is required to have rank `k`. See the
+  -- module documentation of `mathlib.RingTheory.Grassmannian`.
+  pub record Grassmannian {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (M : Type κ)
+      ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (k : ℕ) : Type κ where
+    pub to_submodule : Submodule R M
+    pub open to_submodule use *
+    pub finite_quotient : Finite R (M ⧸ to_submodule)
+    pub projective_quotient : Projective R (M ⧸ to_submodule)
+    pub rank_at_stalk_eq' : El (∀ᵖ λ (p : PrimeSpectrum R). rank_at_stalk (M ⧸ to_submodule) p ≡ᵖ k)
 
-        q : (a b : A)
-            → ⟦ ⟦ TensorProduct.mk R S A ⟧ 𝟙 ⟧ (a * b)
-              ≡ ⟦ LinearMap.mul S (S ⊗⟨ R ⟩ A) ⟧₂
-                  (⟦ ⟦ TensorProduct.mk R S A ⟧ 𝟙 ⟧ a)
-                  (⟦ ⟦ TensorProduct.mk R S A ⟧ 𝟙 ⟧ b)
-        q a b =
-            TensorProduct.mk_apply {R = R} {M = S} 𝟙 (a * b)
-            ∙ ap (λ s. s ⊗ₜ⟨ R ⟩ (a * b)) (sym (mul-one {M = S} 𝟙))
-            ∙ sym (Algebra.TensorProduct.tmul-mul-tmul _ _ _ _)
+  pub mod Grassmannian where
+    instance pub coded {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {k : ℕ}
+        → Coded (Grassmannian R M k)
+    coded = hlevel (codes, Submodule.coded)
+
+  from Grassmannian use coded as Grassmannian-coded
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {k : ℕ} (g : Grassmannian R M k) where
+    pub Grassmannian-finite_quotient : Finite R (M ⧸ g.to_submodule)
+    Grassmannian-finite_quotient = g.finite_quotient
+
+    pub Grassmannian-projective_quotient : Projective R (M ⧸ g.to_submodule)
+    Grassmannian-projective_quotient = g.projective_quotient
+
+  pub mod Grassmannian where
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {k : ℕ} where
+      pub rank_at_stalk-eq :
+          (g : Grassmannian R M k) (p : PrimeSpectrum R) → rank_at_stalk (M ⧸ g.to_submodule) p ≡ k
+      rank_at_stalk-eq g p = out_eq (g.rank_at_stalk_eq' ⬝ p)
+
+      pub ext : {N₁ N₂ : Grassmannian R M k} (h : N₁.to_submodule ≡ N₂.to_submodule) → N₁ ≡ N₂
+      ext {N₁} h i = record {
+        to_submodule = h i;
+        finite_quotient = subst (λ s. Finite R (M ⧸ s)) (λ j. conn_and h i j) N₁.finite_quotient;
+        projective_quotient =
+            subst (λ s. Projective R (M ⧸ s)) (λ j. conn_and h i j) N₁.projective_quotient;
+        rank_at_stalk_eq' =
+            subst (λ s. El (∀ᵖ λ (p : PrimeSpectrum R). rank_at_stalk (M ⧸ s) p ≡ᵖ k))
+              (λ j. conn_and h i j) N₁.rank_at_stalk_eq';
+      }
+
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+      pub ext_iff :
+          {k : ℕ} {N₁ N₂ : Grassmannian R M k} → N₁ ≡ N₂ ↔ N₁.to_submodule ≡ N₂.to_submodule
+      ext_iff = (ap λ x. x.to_submodule, ext)
+
+      -- The surjective `B`-linear map `B ⊗⟨ R ⟩ M → B ⊗⟨ A ⟩ ((A ⊗⟨ R ⟩ M) ⧸ N)` obtained as the
+      -- base change of `Submodule.mk_q N` along `A → B`
+      unfoldable pub base_change_mk_q {μ} :
+          {A : Type μ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ (B : Type μ)
+          ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algRB : Algebra R B⦄ ⦃algAB : Algebra A B⦄
+          ⦃stR : IsScalarTower R A B⦄ (N : Submodule A (A ⊗⟨ R ⟩ M))
+          → B ⊗⟨ R ⟩ M →ₗ⟨ B ⟩ B ⊗⟨ A ⟩ (A ⊗⟨ R ⟩ M ⧸ N)
+      base_change_mk_q {A} B N =
+          LinearMap.base_change B (Submodule.mk_q N)
+          ∘ₗ (LinearEquiv.symm
+              (TensorProduct.AlgebraTensorModule.cancel_base_change R A B B M)).to_linear_map
+
+    mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
+        ⦃algRA : Algebra R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algRB : Algebra R B⦄
+        ⦃algAB : Algebra A B⦄ ⦃stR : IsScalarTower R A B⦄ (N : Submodule A (A ⊗⟨ R ⟩ M)) where
+      pub base_change_mk_q-Surjective : Surjective ⟦ base_change_mk_q B N ⟧
+      unfolding DFunLike.coe base_change_mk_q
+      base_change_mk_q-Surjective =
+          Surjective.comp (LinearMap.base_change-Surjective B (Submodule.mk_q-Surjective N)) (
+            LinearEquiv.surjective (LinearEquiv.symm
+              (TensorProduct.AlgebraTensorModule.cancel_base_change R A B B M)))
+
+      -- The `B`-linear equivalence `(B ⊗⟨ R ⟩ M) ⧸ LinearMap.ker (base_change_mk_q
+      -- B N) ≃ₗ⟨ B ⟩ B ⊗⟨ A ⟩ ((A ⊗⟨ R ⟩ M) ⧸ N)` underlying `Module.Grassmannian.map`.
+      unfoldable pub base_change_mk_q_equiv :
+          (B ⊗⟨ R ⟩ M ⧸ LinearMap.ker (base_change_mk_q B N)) ≃ₗ⟨ B ⟩ B ⊗⟨ A ⟩ (A ⊗⟨ R ⟩ M ⧸ N)
+      base_change_mk_q_equiv =
+          LinearMap.quot_ker_equiv_of_surjective (base_change_mk_q B N) base_change_mk_q-Surjective
+
+    -- The map on Grassmannians induced by base change along an algebra map `A → B`. Given a
+    -- submodule `N` of `A ⊗⟨ R ⟩ M`, the image is the kernel of the composition
+    -- `B ⊗⟨ R ⟩ M ≃ B ⊗⟨ A ⟩ (A ⊗⟨ R ⟩ M) → B ⊗⟨ A ⟩ ((A ⊗⟨ R ⟩ M) ⧸ N)`.
+    unfoldable pub map {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
+        ⦃algRA : Algebra R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algRB : Algebra R B⦄
+        {k : ℕ} (f : A →ₐ⟨ R ⟩ B) (N : Grassmannian A (A ⊗⟨ R ⟩ M) k)
+        → Grassmannian B (B ⊗⟨ R ⟩ M) k
+    map {B} f N =
+        let instance if' = RingHom.to_algebra f.to_ring_hom in
+        let instance if'' = IsScalarTower.of_alg_hom f in
+        let instance iN = Grassmannian-finite_quotient N in
+        let instance iP = Grassmannian-projective_quotient N in
+        let e = LinearEquiv.symm (base_change_mk_q_equiv {B = B} N.to_submodule) in
+        record {
+          to_submodule = LinearMap.ker (base_change_mk_q B N.to_submodule);
+          finite_quotient = Finite.equiv e;
+          projective_quotient = Projective.of_equiv e;
+          rank_at_stalk_eq' = in_all λ p. in_eq (
+              rw (rank_at_stalk-eq_of_equiv (LinearEquiv.symm e))
+                (rank_at_stalk-base_change p ∙ rank_at_stalk-eq N _));
+        }
+
+    pub map-to_submodule {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ {A : Type μ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄
+        ⦃algRA : Algebra R A⦄ {B : Type μ} ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algRB : Algebra R B⦄
+        {k : ℕ} (f : A →ₐ⟨ R ⟩ B) (N : Grassmannian A (A ⊗⟨ R ⟩ M) k)
+        → let instance i = RingHom.to_algebra f.to_ring_hom in
+          (map f N).to_submodule
+          ≡ LinearMap.ker (base_change_mk_q B ⦃stR = IsScalarTower.of_alg_hom f⦄ N.to_submodule)
+    unfolding map
+    map-to_submodule f N = refl
+
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (k : ℕ) where
+      pub map-id {μ} : (A : CommAlgCat {ℓ, μ} R) (N : Grassmannian (↥ᶜᴬ A) (↥ᶜᴬ A ⊗⟨ R ⟩ M) k)
+          → map (AlgHom.id R (↥ᶜᴬ A)) N ≡ N
+      unfolding AlgHom.id DFunLike.coe base_change_mk_q map
+      map-id A N = ext (
+          TensorProduct.AlgebraTensorModule.ker-base_change-comp-cancel_base_change_symm
+            (Submodule.mk_q N.to_submodule)
+          ∙ Submodule.ker-mk_q N.to_submodule)
+
+      pub map-comp {μ} :
+          {A : Type μ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ ⦃algRA : Algebra R A⦄ {B : Type μ}
+          ⦃cB : Coded B⦄ ⦃rB : CommRing B⦄ ⦃algRB : Algebra R B⦄ (f : A →ₐ⟨ R ⟩ B) {C : Type μ}
+          ⦃cC : Coded C⦄ ⦃rC : CommRing C⦄ ⦃algRC : Algebra R C⦄ (g : B →ₐ⟨ R ⟩ C)
+          (N : Grassmannian A (A ⊗⟨ R ⟩ M) k)
+          → map (AlgHom.comp g f) N ≡ map g (map f N)
+      map-comp {A} {B} f {C} g N =
+          let instance a1 = RingHom.to_algebra f.to_ring_hom in
+          let instance a2 = RingHom.to_algebra g.to_ring_hom in
+          let instance a3 = RingHom.to_algebra (AlgHom.comp g f).to_ring_hom in
+          let instance t1 = IsScalarTower.of_alg_hom f in
+          let instance t2 = IsScalarTower.of_alg_hom g in
+          let instance t3 = IsScalarTower.of_alg_hom (AlgHom.comp g f) in
+          let instance t4 =
+            IsScalarTower.of_algebra_map-eq' {R = A} {S = B} {A = C}
+              unfold AlgHom.comp DFunLike.coe RingHomClass.to_ring_hom in refl in
+          let S = N.to_submodule in
+          let p = base_change_mk_q B S in
+          let K = LinearMap.ker p in
+          let q = base_change_mk_q C S in
+          let r = base_change_mk_q C K in
+          let n = Submodule.mk_q S in
+          let w = Submodule.mk_q K in
+          let u1 =
+            LinearEquiv.symm (TensorProduct.AlgebraTensorModule.cancel_base_change R A B B M) in
+          let u2 =
+            LinearEquiv.symm (TensorProduct.AlgebraTensorModule.cancel_base_change R A C C M) in
+          let u3 =
+            LinearEquiv.symm (TensorProduct.AlgebraTensorModule.cancel_base_change R B C C M) in
+          let j1 = LinearMap.base_change B n in
+          let j2 = LinearMap.base_change C n in
+          let j3 = LinearMap.base_change C w in
+          let D : ⟦ p ⟧ ≡ ⟦ j1 ⟧ ∘ ⟦ u1.to_linear_map ⟧
+              × q ≡ j2 ∘ₗ u2.to_linear_map
+              × r ≡ j3 ∘ₗ u3.to_linear_map =
+            unfold base_change_mk_q in
+            (fun_ext λ a. LinearMap.comp_apply j1 u1.to_linear_map a, refl, refl) in
+          let hs = subst Surjective (sym D.0) (
+            Surjective.comp (LinearMap.base_change-Surjective B (Submodule.mk_q-Surjective S))
+              (subst Surjective (sym (LinearEquiv.coe-coe u1)) (LinearEquiv.surjective u1))) in
+          let h = LinearMap.quot_ker_equiv_of_surjective p hs in
+          let be = LinearEquiv.base_change B C _ _ h in
+          let ca = TensorProduct.AlgebraTensorModule.cancel_base_change A B C C (A ⊗⟨ R ⟩ M ⧸ S) in
+          let o = RingHom.id C in
+          let e =
+            LinearEquiv.trans {σ₁₂ = o} {σ₂₁ = o} {σ₁₃ = o} {σ₃₁ = o} {σ₂₃ = o} {σ₃₂ = o} be ca in
+          let E = e.to_linear_map ∘ₗ r in
+          let hc = LinearMap.ext λ z.
+            TensorProduct.induction_on {motive = λ z. ⟦ q ⟧ z ≡ ⟦ E ⟧ z} z
+              (λ c m.
+                let b : B = 𝟙 ⦃i = _⦄ in
+                let x : A ⊗⟨ R ⟩ M = 𝟙 ⦃i = _⦄ ⊗ₜ⟨ R ⟩ m in
+                let y : B ⊗⟨ R ⟩ M = b ⊗ₜ⟨ R ⟩ m in
+                let t = c ⊗ₜ⟨ R ⟩ m in
+                let os : b • c ≡ c =
+                  rw (Algebra.smul_def b c, RingHom.map-one (algebra_map B C))
+                    (one-mul
+                      ⦃moM = Monoid.to_mul_one_class
+                        ⦃i = mathlib.Algebra.Ring.Defs.Semiring-to_monoid⦄⦄
+                      c) in
+                ap (λ F. ⟦ F ⟧ t) D.1
+                ∙ LinearMap.comp_apply _ _ t
+                ∙ ap ⟦ j2 ⟧ (
+                    fun_ext⁻ (LinearEquiv.coe-coe u2) t
+                    ∙ TensorProduct.AlgebraTensorModule.cancel_base_change_symm_tmul R A C c m)
+                ∙ LinearMap.base_change-tmul n c x
+                ∙ sym (
+                    LinearMap.comp_apply e.to_linear_map r t
+                    ∙ fun_ext⁻ (LinearEquiv.coe-coe e) (⟦ r ⟧ t)
+                    ∙ LinearEquiv.trans_apply (⟦ r ⟧ t)
+                    ∙ ap ⟦ ca ⟧ (
+                        ap ⟦ be ⟧ (
+                          ap (λ F. ⟦ F ⟧ t) D.2
+                          ∙ LinearMap.comp_apply _ _ t
+                          ∙ ap ⟦ j3 ⟧ (
+                              fun_ext⁻ (LinearEquiv.coe-coe u3) t
+                              ∙ TensorProduct.AlgebraTensorModule.cancel_base_change_symm_tmul R B C
+                                  c m)
+                          ∙ LinearMap.base_change-tmul w c y))
+                    ∙ ap ⟦ ca ⟧ (
+                        LinearEquiv.base_change-tmul B C _ _ c (⟦ w ⟧ y)
+                        ∙ ap (λ v. c ⊗ₜ⟨ B ⟩ v)
+                            (ap ⟦ h ⟧ (Submodule.mk_q_apply K y)
+                              ∙ LinearMap.quot_ker_equiv_of_surjective_apply_mk p hs y
+                              ∙ fun_ext⁻ D.0 y
+                              ∙ ap ⟦ j1 ⟧ (
+                                  fun_ext⁻ (LinearEquiv.coe-coe u1) y
+                                  ∙ TensorProduct.AlgebraTensorModule.cancel_base_change_symm_tmul R
+                                      A B b m)
+                              ∙ LinearMap.base_change-tmul n b x))
+                    ∙ TensorProduct.AlgebraTensorModule.cancel_base_change-tmul A B C c (⟦ n ⟧ x) b
+                    ∙ ap (λ v. v ⊗ₜ⟨ A ⟩ ⟦ n ⟧ x) os))
+              λ x y hx hy. map-add q x y ∙ ap₂ ◌+◌ hx hy ∙ sym (map-add E x y) in
+          ext (
+            map-to_submodule (AlgHom.comp g f) N
+            ∙ ap LinearMap.ker hc
+            ∙ LinearEquiv.ker-comp e r
             ∙ sym (
-                ap₂ ◌*◌ (TensorProduct.mk_apply {R = R} {M = S} 𝟙 a)
-                  (TensorProduct.mk_apply {R = R} {M = S} 𝟙 b))
-            ∙ sym (LinearMap.mul_apply_apply S (S ⊗⟨ R ⟩ A) _ _)
+                map-to_submodule g (map f N)
+                ∙ ap (λ P. LinearMap.ker (base_change_mk_q C P)) (map-to_submodule f N)))
 
-        key : (a b : A)
-            → a ∈ 𝒜 i
-            → b ∈ 𝒜 j
-            → ⟦ LinearMap.mul S (S ⊗⟨ R ⟩ A) ⟧₂
-                (⟦ ⟦ TensorProduct.mk R S A ⟧ 𝟙 ⟧ a)
-                (⟦ ⟦ TensorProduct.mk R S A ⟧ 𝟙 ⟧ b)
-              ∈ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 (i + j))
-        key a b ha hb =
-            subst (λ z. z ∈ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 (i + j))) (q a b)
-              (Submodule.mem-map_of_mem {f = ⟦ TensorProduct.mk R S A ⟧ 𝟙}
-                (SetLike.mul-mem_graded {ι = ι} {A = 𝒜} ha hb))
-
-        hs :
-            Submodule.map₂
-              (LinearMap.mul S (S ⊗⟨ R ⟩ A))
-              (Submodule.span S ⟦ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 i) ⟧)
-              (Submodule.span S ⟦ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 j) ⟧)
-            ≤ Submodule.span S ⟦ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 (i + j)) ⟧
-        hs =
-            subst
-              (λ W.
-                W ≤ Submodule.span S ⟦ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 (i + j)) ⟧)
-              (sym (
-                Submodule.map₂-span-span S (LinearMap.mul S (S ⊗⟨ R ⟩ A))
-                  ⟦ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 i) ⟧
-                  ⟦ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 j) ⟧))
-              (Submodule.span-le.1 (
-                Set.image2-subset_iff.1 λ x hx y hy.
-                  obtain (Submodule.mem-map.0 (SetLike.mem-coe.0 hx)) λ a ha.
-                    obtain (Submodule.mem-map.0 (SetLike.mem-coe.0 hy)) λ b hb.
-                      subst
-                        (λ x'.
-                          ⟦ LinearMap.mul S (S ⊗⟨ R ⟩ A) ⟧₂ x' y
-                          ∈ ⟦ Submodule.span S
-                              ⟦ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 (i + j)) ⟧ ⟧)
-                        ha.1
-                        (subst
-                          (λ y'.
-                            ⟦ LinearMap.mul S (S ⊗⟨ R ⟩ A) ⟧₂ (⟦ ⟦ TensorProduct.mk R S A ⟧ 𝟙 ⟧ a)
-                              y'
-                            ∈ ⟦ Submodule.span S
-                                ⟦ Submodule.map (⟦ TensorProduct.mk R S A ⟧ 𝟙) (𝒜 (i + j)) ⟧ ⟧)
-                          hb.1
-                          (Set.Subset.unfold Submodule.subset-span _
-                            (SetLike.mem-coe.1 (key a b ha.0 hb.0))))))
-
-        hle :
-            Submodule.map₂
-              (LinearMap.mul S (S ⊗⟨ R ⟩ A))
-              (Submodule.base_change S (𝒜 i))
-              (Submodule.base_change S (𝒜 j))
-            ≤ Submodule.base_change S (𝒜 (i + j))
-        hle =
-            subst (λ b. Submodule.map₂ (LinearMap.mul S (S ⊗⟨ R ⟩ A)) (b i) (b j) ≤ b (i + j))
-              (sym (fun_ext λ k. Submodule.base_change-eq-span S (𝒜 k))) hs
-
-    instance abbrev pub base_change : (𝒜 : ι → Submodule R A) ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-        → GradedAlgebra λ (i : ι). Submodule.base_change S (𝒜 i)
-    base_change 𝒜 = record {
-      to_graded_monoid =
-          unfold law in
-          record {
-            to_graded_one =
-                SetLike.GradedOne.mk
-                  (Submodule.tmul-mem-base_change_of_mem 𝟙 (SetLike.one-mem_graded 𝒜));
-            to_graded_mul = SetLike.GradedMul.mk λ i j gi gj hi hj. base_change-mul-mem 𝒜 i j hi hj;
-          };
-      to_decomposition = DirectSum.Decomposition.base_change 𝒜;
+    -- The Grassmannian functor sends an `R`-algebra `A` to G(k, A ⊗_R M; A).
+    abbrev pub functor {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (M : Type κ) ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (k : ℕ)
+        → CommAlgCat.category {ℓ, μ} {R = R} ⥤ types {κ ⊔ μ}
+    functor {R} M k = record {
+      obj = λ A. ⟨ Grassmannian (↥ᶜᴬ A) (↥ᶜᴬ A ⊗⟨ R ⟩ M) k ⟩;
+      map = λ _ _ f. ↾ map (CommAlgCat.Hom.hom (⇓ f));
+      map_id' =
+          unfold CategoryStruct-comp CategoryStruct-id in
+          λ A. in_eq (ap (λ h. ↾ h) (fun_ext λ N. map-id {M = M} k A N));
+      map_comp' =
+          unfold CategoryStruct-comp CategoryStruct-id in
+          λ _ _ _ f g. in_eq (
+            ap (λ h. ↾ h)
+              (fun_ext
+                λ N. map-comp {M = M} k (CommAlgCat.Hom.hom (⇓ f)) (CommAlgCat.Hom.hom (⇓ g)) N));
     }
 
-    abbrev pub semiring_subtype_tensor : (𝒜 : ι → Submodule R A) ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-        → Semiring (↥ (Submodule.base_change S (𝒜 𝟘)))
-    semiring_subtype_tensor 𝒜 = SetLike.GradeZero.semiring λ (i : ι). Submodule.base_change S (𝒜 i)
+    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M : Type κ} ⦃cM : Coded M⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (k : ℕ) where
+      pub functor-map {μ} : {X Y : CommAlgCat {ℓ, μ} R} (f : X ⟶⟨ CommAlgCat.category ⟩ Y)
+          → functor M k $₁ f ≡ ↾ (map (CommAlgCat.Hom.hom (⇓ f)))
+      functor-map f = refl
 
-    abbrev pub algebra_base_change_zero : (𝒜 : ι → Submodule R A) ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-        → Algebra S (↥ (Submodule.base_change S (𝒜 𝟘))) ⦃sA = semiring_subtype_tensor 𝒜⦄
-    algebra_base_change_zero 𝒜 = SetLike.GradeZero.algebra λ i. Submodule.base_change S (𝒜 i)
+      pub functor-obj {μ} : (A : CommAlgCat {ℓ, μ} R)
+          → (functor M k).obj A ≡ ⟨ Grassmannian (↥ᶜᴬ A) (↥ᶜᴬ A ⊗⟨ R ⟩ M) k ⟩
+      functor-obj A = refl
 
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ {A : Type μ}
-      ⦃cA : Coded A⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃sR : CommSemiring R⦄ where
-    mod _ ⦃sS : CommSemiring S⦄ ⦃algRS : Algebra R S⦄ ⦃dι : DecidableEq ι⦄ where
-      pub coe-algebra_map_apply :
-          ⦃mι : AddMonoid ι⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ (𝒜 : ι → Submodule R A)
-          ⦃alg𝒜 : GradedAlgebra 𝒜⦄ (s : S)
-          → let instance j = semiring_subtype_tensor {S = S} 𝒜 in
-            (⟦ algebra_map S (↥ (Submodule.base_change S (𝒜 𝟘))) ⦃i = algebra_base_change_zero 𝒜⦄ ⟧
-              s).0
-            ≡ s ⊗ₜ⟨ R ⟩ 𝟙
-      unfolding Algebra.TensorProduct.include_left_ring_hom DFunLike.coe LinearMap.flip
-          LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom
-          SetLike.GradeZero.algebra-cast TensorProduct.AlgebraTensorModule.mk TensorProduct.mk
-      coe-algebra_map_apply 𝒜 s = refl
-
-      abbrev pub comm_semiring_subtype_tensor :
-          ⦃mι : AddMonoid ι⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ (𝒜 : ι → Submodule R A)
-          ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-          → CommSemiring (↥ (Submodule.base_change S (𝒜 𝟘)))
-      comm_semiring_subtype_tensor 𝒜 =
-          SetLike.GradeZero.comm_semiring λ (i : ι). Submodule.base_change S (𝒜 i)
-
-      abbrev pub algebra_tensor_of_base_change_zero :
-          ⦃mι : AddCommMonoid ι⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ (𝒜 : ι → Submodule R A)
-          ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-          → Algebra
-              (↥ (Submodule.base_change S (𝒜 𝟘)))
-              (S ⊗⟨ R ⟩ A)
-              ⦃sR = comm_semiring_subtype_tensor 𝒜⦄
-      algebra_tensor_of_base_change_zero 𝒜 =
-          SetLike.GradeZero.algebra_subtype_mem λ (i : ι). Submodule.base_change S (𝒜 i)
-
-      pub algebra_map_apply :
-          ⦃mι : AddCommMonoid ι⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ (𝒜 : ι → Submodule R A)
-          ⦃alg𝒜 : GradedAlgebra 𝒜⦄ (x : ↥ (Submodule.base_change S (𝒜 𝟘)))
-          → let instance j = comm_semiring_subtype_tensor 𝒜 in
-            ⟦ algebra_map
-                (↥ (Submodule.base_change S (𝒜 𝟘)))
-                (S ⊗⟨ R ⟩ A)
-                ⦃i = algebra_tensor_of_base_change_zero 𝒜⦄ ⟧
-              x
-            ≡ x.0
-      unfolding DFunLike.coe SetLike.GradeZero.algebra_subtype_mem-cast
-          SetLike.GradeZero.algebra_subtype_mem-cast_ring_hom Subsemiring.subtype
-      algebra_map_apply 𝒜 x = refl
-
-    mod _ ⦃rS : CommRing S⦄ ⦃algRS : Algebra R S⦄ ⦃dι : DecidableEq ι⦄ where
-      abbrev pub ring_subtype_tensor :
-          ⦃mι : AddMonoid ι⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ (𝒜 : ι → Submodule R A)
-          ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-          → Ring (↥ (Submodule.base_change S (𝒜 𝟘)))
-      ring_subtype_tensor 𝒜 = SetLike.GradeZero.ring λ (i : ι). Submodule.base_change S (𝒜 i)
-
-      abbrev pub comm_ring_subtype_tensor :
-          ⦃mι : AddCommMonoid ι⦄ ⦃sA : CommSemiring A⦄ ⦃algRA : Algebra R A⦄ (𝒜 : ι → Submodule R A)
-          ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-          → CommRing (↥ (Submodule.base_change S (𝒜 𝟘)))
-      comm_ring_subtype_tensor 𝒜 =
-          SetLike.GradeZero.comm_ring λ (i : ι). Submodule.base_change S (𝒜 i)
-
-pub from GradedAlgebra use base_change as GradedAlgebra-base_change
-
-pub mod GradedAlgHom where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι : Type ℓ₁} ⦃cι : Coded ι⦄ {R : Type ℓ₂} ⦃cR : Coded R⦄ {S : Type ℓ₃}
-      ⦃cS : Coded S⦄ {A : Type ℓ₄} ⦃cA : Coded A⦄ {B : Type ℓ₅} ⦃cB : Coded B⦄ ⦃dι : DecidableEq ι⦄
-      ⦃mι : AddMonoid ι⦄ ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄
-      ⦃sB : Semiring B⦄ ⦃algRA : Algebra R A⦄ ⦃algSB : Algebra S B⦄ where
-    lift_equiv-map-mem :
-        (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule S B) ⦃algRS : Algebra R S⦄
-        ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
-        (f : GradedAlgHom S (λ x. Submodule.base_change S (𝒜 x)) ℬ) (i : ι) (x : A)
-        → x ∈ 𝒜 i
-        → ⟦ f.to_ring_hom ⟧ (
-            ⟦ RingHomClass.to_ring_hom {α = A} {β = S ⊗⟨ R ⟩ A}
-                (Algebra.TensorProduct.include_right {R = R} {A = S} {B = A}) ⟧
-              x)
-          ∈ ℬ i
-    unfolding Algebra.TensorProduct.include_right DFunLike.coe LinearMap.mk₂ LinearMap.mk₂'
-        LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom RingHomClass.to_ring_hom
-        TensorProduct.AlgebraTensorModule.mk TensorProduct.mk
-    lift_equiv-map-mem 𝒜 ℬ f i _ hx = map-mem f (Submodule.tmul-mem-base_change_of_mem 𝟙 hx)
-
-    pub lift_equiv-map-mem' :
-        (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule S B) ⦃algRS : Algebra R S⦄ ⦃algRB : Algebra R B⦄
-        ⦃stR : IsScalarTower R S B⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
-        (f : GradedAlgHom S (λ x. Submodule.base_change S (𝒜 x)) ℬ)
-        → El (
-            ∀₂ᵖ λ (i : ι) (x : A).
-              x ∈ᵖ 𝒜 i
-              →ᵖ ⟦ (⟦ Equiv.symm (AlgHom.lift_equiv R S A B) ⟧ f.to_alg_hom).to_ring_hom ⟧ x
-                ∈ᵖ Submodule.restrict_scalars R (ℬ i))
-    unfolding AlgHom.comp AlgHom.lift_equiv AlgHom.restrict_scalars RingHomClass.to_ring_hom
-        Submodule.restrict_scalars
-    lift_equiv-map-mem' 𝒜 ℬ ⦃alg𝒜⦄ ⦃algℬ⦄ f =
-        unfold DFunLike.coe SetLike.coe in
-        enc (lift_equiv-map-mem 𝒜 ℬ ⦃alg𝒜 = alg𝒜⦄ ⦃algℬ = algℬ⦄ f)
-
-    -- A map from the base change of a graded algebra is the same as a map to the scalar
-    -- restriction.
-    --
-    -- In category-theoretical terms, this is an adjunction between:
-    -- 1. `λ 𝒜 i. Submodule.base_change S (𝒜 i)`, a functor from Graded `R`-Algebra to Graded
-    --    `S`-Algebra; and:
-    -- 2. `λ ℬ i. Submodule.restrict_scalars R (ℬ i)`, a functor from Graded `S`-Algebra to Graded
-    --    `R`-Algebra.
-    unfoldable pub lift_equiv :
-        (𝒜 : ι → Submodule R A) (ℬ : ι → Submodule S B) ⦃algRS : Algebra R S⦄ ⦃algRB : Algebra R B⦄
-        ⦃stR : IsScalarTower R S B⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄ ⦃algℬ : GradedAlgebra ℬ⦄
-        → GradedAlgHom R 𝒜 (λ x. Submodule.restrict_scalars R (ℬ x))
-          ≃ GradedAlgHom S (λ x. Submodule.base_change S (𝒜 x)) ℬ
-    lift_equiv 𝒜 ℬ =
-        Equiv.mk
-          (λ f. record {
-            to_alg_hom = ⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom;
-            map_mem' =
-                enc
-                  {P = (i : ι) (x : S ⊗⟨ R ⟩ A)
-                    → x ∈ Submodule.base_change S (𝒜 i)
-                    → ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧ x ∈ ℬ i}
-                  λ i x hx.
-                    let c : (y : S ⊗⟨ R ⟩ A)
-                        → ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧ y
-                          ≡ ⟦ ⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom ⟧ y =
-                      λ y.
-                        ap (λ g. ⟦ g ⟧ y)
-                          (AlgHom.to_ring_hom-eq-coe (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom))
-                        ∙ fun_ext⁻
-                            (AlgHom.coe-to_ring_hom (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom))
-                            y in
-                    let d : (y : A) → ⟦ f.to_ring_hom ⟧ y ≡ ⟦ f.to_alg_hom ⟧ y = λ y.
-                      ap (λ g. ⟦ g ⟧ y) (AlgHom.to_ring_hom-eq-coe f.to_alg_hom)
-                      ∙ fun_ext⁻ (AlgHom.coe-to_ring_hom f.to_alg_hom) y in
-                    let m : (a : ↥ (𝒜 i)) → ⟦ f.to_alg_hom ⟧ a.0 ∈ ℬ i = λ a.
-                      subst (λ z. z ∈ ℬ i) (d a.0)
-                        ((Submodule.restrict_scalars-mem R (ℬ i) _).0
-                          (map-mem f (SetLike.coe-mem a))) in
-                    let t : (r : S) (a : ↥ (𝒜 i))
-                        → ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧
-                            (⟦ Submodule.to_base_change S (𝒜 i) ⟧ (r ⊗ₜ⟨ R ⟩ a)).0
-                          ∈ ℬ i =
-                      λ r a.
-                        subst (λ z. z ∈ ℬ i)
-                          (sym (
-                            ap (λ w. ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧ w)
-                              (Submodule.coe-to_base_change-tmul S (𝒜 i) r a)
-                            ∙ c (r ⊗ₜ⟨ R ⟩ a.0)
-                            ∙ AlgHom.lift_equiv-tmul f.to_alg_hom r a.0))
-                          (Submodule.smul-mem (ℬ i) r (m a)) in
-                    let ad : (u v : S ⊗⟨ R ⟩ ↥ (𝒜 i))
-                        → ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧
-                            (⟦ Submodule.to_base_change S (𝒜 i) ⟧ u).0
-                          ∈ ℬ i
-                        → ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧
-                            (⟦ Submodule.to_base_change S (𝒜 i) ⟧ v).0
-                          ∈ ℬ i
-                        → ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧
-                            (⟦ Submodule.to_base_change S (𝒜 i) ⟧ (u + v)).0
-                          ∈ ℬ i =
-                      λ u v hu hv.
-                        subst (λ z. z ∈ ℬ i)
-                          (sym (
-                            ap
-                              (λ w.
-                                ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧ w.0)
-                              (LinearMap.map-add (Submodule.to_base_change S (𝒜 i)) u v)
-                            ∙ ap
-                                (λ w.
-                                  ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧ w)
-                                (Submodule.coe-add (⟦ Submodule.to_base_change S (𝒜 i) ⟧ u)
-                                  (⟦ Submodule.to_base_change S (𝒜 i) ⟧ v))
-                            ∙ RingHom.map-add
-                                (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom _ _))
-                          (add-mem hu hv) in
-                    let h : (z : S ⊗⟨ R ⟩ ↥ (𝒜 i))
-                        → ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧
-                            (⟦ Submodule.to_base_change S (𝒜 i) ⟧ z).0
-                          ∈ ℬ i =
-                      λ z.
-                        TensorProduct.induction_on
-                          {motive = λ z.
-                            ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧
-                              (⟦ Submodule.to_base_change S (𝒜 i) ⟧ z).0
-                            ∈ ℬ i}
-                          z t ad in
-                    obtain (Submodule.to_base_change_surjective' S (𝒜 i) hx) λ y e.
-                      subst
-                        (λ z. ⟦ (⟦ AlgHom.lift_equiv R S A B ⟧ f.to_alg_hom).to_ring_hom ⟧ z ∈ ℬ i)
-                        e (h y);
-          })
-          (λ f. record {
-            to_alg_hom = ⟦ Equiv.symm (AlgHom.lift_equiv R S A B) ⟧ f.to_alg_hom;
-            map_mem' = lift_equiv-map-mem' 𝒜 ℬ f;
-          })
-          (in_all λ f. in_eq (
-            Injective.unfold coe-to_alg_hom-Injective _ _
-              (Equiv.symm_apply_apply (AlgHom.lift_equiv R S A B) f.to_alg_hom)))
-          (in_all λ f. in_eq (
-            Injective.unfold coe-to_alg_hom-Injective _ _
-              (Equiv.apply_symm_apply (AlgHom.lift_equiv R S A B) f.to_alg_hom)))
-
-    pub lift_equiv-tmul :
-        ⦃algRS : Algebra R S⦄ ⦃algRB : Algebra R B⦄ ⦃stR : IsScalarTower R S B⦄
-        {𝒜 : ι → Submodule R A} {ℬ : ι → Submodule S B} ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-        ⦃algℬ : GradedAlgebra ℬ⦄ (f : GradedAlgHom R 𝒜 λ x. Submodule.restrict_scalars R (ℬ x))
-        (r : S) (x : A)
-        → ⟦ ⟦ lift_equiv 𝒜 ℬ ⟧ f ⟧ (r ⊗ₜ⟨ R ⟩ x) ≡ r • ⟦ f ⟧ x
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' AlgHom.lift_equiv AlgHom.of_linear_map
-        DFunLike.coe Equiv.refl FreeAddMonoid.lift FreeAddMonoid.of FreeAddMonoid.of_list
-        FreeAddMonoid.sum_aux FreeAddMonoid.to_list lift_equiv LinearEquiv.of_linear_map
-        LinearEquiv.trans LinearMap.lift_base_change_equiv LinearMap.of_class
-        LinearMap.restrict_scalars LinearMap.ring_lmap_equiv_self LinearMap.smul_right
-        LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl Quotient
-        Quotient.lift_on' Quotient.mk TensorProduct.AlgebraTensorModule.lift
-        TensorProduct.AlgebraTensorModule.lift-equiv TensorProduct.AlgebraTensorModule.uncurry
-        TensorProduct.lift TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.tmul
-    lift_equiv-tmul f r x = refl
-
-    pub lift_equiv_symm_apply :
-        ⦃algRS : Algebra R S⦄ ⦃algRB : Algebra R B⦄ ⦃stR : IsScalarTower R S B⦄
-        {𝒜 : ι → Submodule R A} {ℬ : ι → Submodule S B} ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-        ⦃algℬ : GradedAlgebra ℬ⦄ (f : GradedAlgHom S (λ x. Submodule.base_change S (𝒜 x)) ℬ) (x : A)
-        → ⟦ ⟦ Equiv.symm (lift_equiv 𝒜 ℬ) ⟧ f ⟧ x ≡ ⟦ f ⟧ (𝟙 ⊗ₜ⟨ R ⟩ x)
-    unfolding AlgHom.comp AlgHom.lift_equiv AlgHom.restrict_scalars
-        Algebra.TensorProduct.include_right DFunLike.coe lift_equiv LinearMap.mk₂ LinearMap.mk₂'
-        LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom RingHomClass.to_ring_hom
-        TensorProduct.AlgebraTensorModule.mk TensorProduct.mk
-    lift_equiv_symm_apply f x = refl
-
-  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ (S : Type μ)
-      ⦃cS : Coded S⦄ {A : Type ν} ⦃cA : Coded A⦄ ⦃dι : DecidableEq ι⦄ ⦃mι : AddMonoid ι⦄
-      ⦃sR : CommSemiring R⦄ ⦃sS : CommSemiring S⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄ where
-    -- Graded version of `Algebra.TensorProduct.include_right`, i.e. the inclusion from a graded
-    -- `R`-algebra `𝒜` to its base change to `S` and then restricted back to `R`. (The restriction
-    -- does not change the actual sets).
-    --
-    -- In categorical terms, this is the unit of the adjunction `lift_equiv`.
-    unfoldable pub include_right :
-        (𝒜 : ι → Submodule R A) ⦃algRS : Algebra R S⦄ ⦃alg𝒜 : GradedAlgebra 𝒜⦄
-        → GradedAlgHom R 𝒜
-            (λ x. Submodule.restrict_scalars R (Submodule.base_change S (𝒜 x)))
-            ⦃algℬ = graded_algebra_restrict_scalars (λ x. Submodule.base_change S (𝒜 x)) R⦄
-    include_right 𝒜 = record {
-      to_alg_hom = Algebra.TensorProduct.include_right;
-      map_mem' =
-          unfold Algebra.TensorProduct.include_right DFunLike.coe LinearMap.mk₂ LinearMap.mk₂'
-            LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom SetLike.coe Submodule.restrict_scalars
-            TensorProduct.AlgebraTensorModule.mk TensorProduct.mk ◌∈ᵖ◌ in
-          in_all₂ λ i x. in_all (Submodule.tmul-mem-base_change_of_mem 𝟙);
-    }
-
-    pub include_right_apply :
-        ⦃algRS : Algebra R S⦄ {𝒜 : ι → Submodule R A} ⦃alg𝒜 : GradedAlgebra 𝒜⦄ (x : A)
-        → ⟦ include_right 𝒜 ⟧ x ≡ 𝟙 ⊗ₜ⟨ R ⟩ x
-    unfolding Algebra.TensorProduct.include_right DFunLike.coe include_right LinearMap.mk₂
-        LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.to_add_monoid_hom
-        TensorProduct.AlgebraTensorModule.mk TensorProduct.mk
-    include_right_apply x = refl
+pub from Module.Grassmannian use coded as Module-Grassmannian-coded
 
 -- ── rulesets
-pub ruleset unmarked = (GradedAlgebra.ring_subtype_tensor,
-    GradedAlgebra.comm_semiring_subtype_tensor, GradedAlgebra.algebra_tensor_of_base_change_zero,
-    GradedAlgebra.semiring_subtype_tensor, GradedAlgebra.algebra_base_change_zero,
-    GradedAlgebra.comm_ring_subtype_tensor)
+pub ruleset unmarked =
+    (Module.Grassmannian-finite_quotient, Module.Grassmannian-projective_quotient)
 
-pub ruleset simps = (GradedAlgebra.algebra_map_apply, GradedAlgHom.include_right_apply,
-    GradedAlgHom.lift_equiv_symm_apply, GradedAlgebra.coe-algebra_map_apply,
-    GradedAlgHom.lift_equiv-tmul)
+pub ruleset simps = (Module.Grassmannian.map-id)

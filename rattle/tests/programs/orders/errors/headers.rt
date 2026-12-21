@@ -1,22 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: an inherent or negative impl can't have a name
+ --> headers.rt:8:15
+  |
+8 | impl Plain as Inherent {}
+  |               ^^^^^^^^
 
-use sorted::{Key, Point};
+error: a type has only one impl of this trait, so it can't have a name
+  --> headers.rt:10:24
+   |
+10 | impl Drop for Plain as Quietly {
+   |                        ^^^^^^^
 
-struct Plain;
+error: impls that share a name need the same parameters, type and visibility
+  --> headers.rt:18:14
+   |
+18 | impl Key for u8 as Shared {
+   |              ^^
 
-impl Plain as Inherent {}
-
-impl Drop for Plain as Quietly {
-    fn drop(&mut self);
-}
-
-trait Empty {}
-
-impl Empty for Point as Shared {}
-
-impl Key for u8 as Shared {
-    fn key(&self) -> u8 {
-        0
-    }
-}
+found 3 errors

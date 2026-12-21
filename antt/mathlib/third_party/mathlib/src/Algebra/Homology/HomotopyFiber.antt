@@ -1,566 +1,362 @@
--- Copyright (c) 2023 Joël Riou. All rights reserved.
+-- Copyright (c) 2021 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # The homotopy fiber of a morphism of homological complexes
+-- # Image-to-kernel comparison maps
 --
--- In this file, we construct the homotopy fiber of a morphism `φ : F ⟶ G`
--- between homological complexes. Moreover, we dualize the definition
--- of the cylinder (which is a particular case of a homotopy cofiber)
--- in order to define the path object of a homological complex.
+-- Whenever `f : A ⟶ B` and `g : B ⟶ C` satisfy `w : f ≫ g ≡ 𝟘`,
+-- we have `image-le-kernel f g w : image_subobject f ≤ kernel_subobject g`
+-- (assuming the appropriate images and kernels exist).
+--
+-- `image_to_kernel f g w` is the corresponding morphism between objects in `C`.
 
-from mathlib.Algebra.Homology.Additive use HomologicalComplex-has_neg_hom
-from mathlib.Algebra.Homology.ComplexShape use ComplexShape, ComplexShape-Rel
-use mathlib.Algebra.Homology.ComplexShape.ComplexShape
-from mathlib.Algebra.Homology.HomologicalComplex use
-    HomologicalComplex, HomologicalComplex-category, HomologicalComplex-coded,
-    HomologicalComplex-has_zero_morphisms, HomologicalComplexᶜ
-from mathlib.Algebra.Homology.HomologicalComplexBiprod use HomologicalComplex-has_binary_biproduct
-from mathlib.Algebra.Homology.Homotopy use Homotopy, HomotopyEquiv
-from mathlib.Algebra.Homology.Opposite use
-    HomologicalComplex-is_equivalence_opposite_symm_op_functor
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    HasBinaryBiproduct, HasBinaryBiproduct-encodes, HasBinaryBiproducts, biprod-IsZero_iff,
-    biprod-desc, biprod-lift, biprod-op_iso, has_binary_biproduct_opposite_op
-use mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.HasBinaryBiproduct
-from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use IsZero
-use mathlib.CategoryTheory.Limits.Shapes.ZeroObjects.IsZero
-use mathlib.CategoryTheory.Opposites.Quiver
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-preserves_zero_morphisms_of_additive
-from mathlib.CategoryTheory.Preadditive.Opposite use Opposite-preadditive
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Category use categories, encodings
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Shapes.Equalizers use
+    HasEqualizer-encodes, HasEqualizers, WalkingParallelPair-coded, equalizer-hom_ext,
+    equalizer-ι_mono, has_equalizer_of_self, walking_parallel_pair_hom_category
+from mathlib.CategoryTheory.Limits.Shapes.Images use
+    HasImage, HasImages, HasImages-has_image, has_image_comp_iso, image-ext, image-fac_assoc,
+    image-ι
+use mathlib.CategoryTheory.Limits.Shapes.Images.Limits
+from mathlib.CategoryTheory.Limits.Shapes.Kernels use
+    HasKernel, HasKernel-encodes, HasKernel-of, HasKernels, HasKernels-has_limit,
+    has_kernel_comp_mono, has_kernel_iso_comp, kernel, kernel-lift, kernel-lift-ι, kernel-of_mono,
+    kernel-ι
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongEpi-epi, strong_epi_of_is_iso
+from mathlib.CategoryTheory.Limits.Shapes.ZeroObjects use HasZeroObject
+from mathlib.CategoryTheory.Subobject.Basic use Subobject-mono, Subobject-partial_order
+from mathlib.CategoryTheory.Subobject.Limits use
+    factor_thru_image_subobject, factor_thru_kernel_subobject,
+    factor_thru_kernel_subobject-comp-arrow, image_subobject, image_subobject-arrow,
+    image_subobject-arrow', image_subobject-arrow-comp, image_subobject-comp-le,
+    image_subobject-le-mk, image_subobject-zero-arrow, image_subobject_comp_iso,
+    image_subobject_comp_iso-hom-arrow_assoc, image_subobject_iso,
+    is_iso_kernel_subobject_zero_arrow, kernel_subobject, kernel_subobject-Iso-comp,
+    kernel_subobject-Iso-comp-inv-arrow, kernel_subobject-arrow, kernel_subobject-arrow',
+    kernel_subobject-comp-Mono, kernel_subobject-comp-le, kernel_subobject_iso
+from mathlib.Instances.Parts.Order use encodings, orders
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, Enc, Mere, by_prf, dec, enc, in_all₃, in_eq, law, refl, sym, Ω, ∃ᵖ, -◌,
-    ◌-◌, ◌∙◌, ◌≡◌, ◌⬝◌, ⟪◌⟫
-from mathlib.Prelude.Basic use DecidableRel, ◌ᵒᵖ, ◌ᵒᵖ₀
+    Coded, ap, ap₂, dec, in_eq, law, out_eq, refl, subst, sym, via, 𝟘, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌
+from mathlib.Prelude.Basic use FunLike, PUnit-coded, Quotient-coded, ⟦◌⟧⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Functor-IsEquivalence-faithful, Preadditive,
-    Preadditive-preadditive_has_zero_morphisms, has_zero_morphisms_opposite, 𝟙ᶜ, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
-    ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, Comma-coded, ConcreteCategory, Discrete-coded, Epi,
+    HasLimit-encodes, HasZeroMorphisms, HasZeroMorphisms-zero, IsIso-inv_is_iso, Mono,
+    ObjectProperty-FullSubcategory-coded, Quiver-Hom-coded, cancel_Epi, cancel_Mono, comp-zero,
+    discrete_category, epi_comp, has_image_zero, has_limit_of_has_limits_of_shape, zero-comp,
+    hom⟨◌⟩, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌
+use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod Functor where
-  pub from mathlib.Algebra.Homology.Additive.Functor use map_homological_complex
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use map-Injective
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Biproducts.Functor use map_biprod
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use PreservesZeroMorphisms
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use
-      Additive, preserves_zero_morphisms_of_additive
-  pub from mathlib.CategoryTheory.Preadditive.Opposite.Functor use op_additive
+mod CategoryTheory where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+mod Epi where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Images.Epi use image_of_Epi
+  pub from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms.Epi use of_target-iso-zero
+mod IsIso where
+  pub from mathlib.CategoryTheory.Iso.IsIso use Iso-inv-hom, Iso-inv-inv, eq-comp-inv
+pub mod Subobject where
+  pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use
+      arrow, eq_of_comp-arrow-eq, iso_of_eq, iso_of_eq-inv, mono, of_le-arrow, underlying
+  unfoldable pub from mathlib.CategoryTheory.Subobject.Basic.Subobject use of_le
 
-pub mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use
-      eval, preserves_zero_morphisms_eval
-  pub from mathlib.Algebra.Homology.HomologicalComplexBiprod.HomologicalComplex use
-      preserves_binary_biproduct_eval
-  pub from mathlib.Algebra.Homology.HomotopyCofiber.HomologicalComplex use
-      HasHomotopyCofiber, cylinder, cylinder-desc, cylinder-homotopy₀₁,
-      cylinder-map-ι₀-map_homological_complex_obj_iso-hom,
-      cylinder-map-ι₁-map_homological_complex_obj_iso-hom, cylinder-map_homological_complex_obj_iso,
-      cylinder-ι₀, cylinder-ι₀-desc, cylinder-ι₀-π, cylinder-ι₁, cylinder-ι₁-desc, cylinder-ι₁-π,
-      cylinder-π, cylinder-π_comp_ι₀_homotopy, homotopy_cofiber, homotopy_cofiber-IsZero-X
-  pub from mathlib.Algebra.Homology.Opposite.HomologicalComplex use op, op_functor, unop_functor
-  unfoldable pub from mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex use comp, id
+mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄
+    {A B C : V} where
+  pub image-le-kernel :
+      (f : A ⟶⟨ 𝒱 ⟩ B) ⦃imagef : HasImage f⦄ (g : B ⟶⟨ 𝒱 ⟩ C) ⦃kerg : HasKernel g⦄ (w : f ≫ g ≡ 𝟘)
+      → image_subobject f ≤ kernel_subobject g
+  image-le-kernel f g w =
+      image_subobject-le-mk (kernel-ι g) ⦃monog = _⦄ f (kernel-lift g f (in_eq w))
+        (kernel-lift-ι g f (in_eq w))
 
-  pub mod HasHomotopyCofiber where
-    pub from mathlib.Algebra.Homology.HomotopyCofiber.HomologicalComplex.HasHomotopyCofiber use mk
+  -- The canonical morphism `image_subobject f ⟶ kernel_subobject g` when `f ≫ g ≡ 𝟘`.
+  unfoldable pub image_to_kernel :
+      (f : A ⟶⟨ 𝒱 ⟩ B) ⦃imagef : HasImage f⦄ (g : B ⟶⟨ 𝒱 ⟩ C) ⦃kerg : HasKernel g⦄ (w : f ≫ g ≐ 𝟘)
+      → (Subobject.underlying 𝒱).obj (image_subobject f)
+        ⟶⟨ 𝒱 ⟩ (Subobject.underlying 𝒱).obj (kernel_subobject g)
+  image_to_kernel f g w =
+      Subobject.of_le (image_subobject f) (kernel_subobject g) (image-le-kernel f g (dec w))
 
-mod Homotopy where
-  pub from mathlib.Algebra.Homology.Homotopy.Homotopy use of_eq
-  pub from mathlib.Algebra.Homology.Opposite.Homotopy use op, unop
+  instance pub mono_image_to_kernel :
+      (f : A ⟶⟨ 𝒱 ⟩ B) ⦃imagef : HasImage f⦄ (g : B ⟶⟨ 𝒱 ⟩ C) ⦃kerg : HasKernel g⦄ (w : f ≫ g ≐ 𝟘)
+      → Mono (image_to_kernel f g w)
+  unfolding image_to_kernel
+  mono_image_to_kernel f g w = Subobject.mono _ _ _
 
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use refl, symm
-  unfoldable pub from mathlib.CategoryTheory.Opposites.Iso use op
+pub mod Subobject where
+  pub of_le_as_image_to_kernel {ℓ κ} :
+      {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ {A B C : V}
+      (f : A ⟶⟨ 𝒱 ⟩ B) ⦃imagef : HasImage f⦄ (g : B ⟶⟨ 𝒱 ⟩ C) ⦃kerg : HasKernel g⦄ (w : f ≫ g ≐ 𝟘)
+      (h : image_subobject f ≤ kernel_subobject g)
+      → of_le (image_subobject f) (kernel_subobject g) h ≡ image_to_kernel f g w
+  unfolding of_le image_to_kernel
+  of_le_as_image_to_kernel f g w h = refl
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+mod _ {ℓ κ} {V : Type ℓ} ⦃cV : Coded V⦄ ⦃𝒱 : Category {ℓ, κ} V⦄ ⦃zmV : HasZeroMorphisms 𝒱⦄ where
+  mod _ {A B C : V} (f : A ⟶⟨ 𝒱 ⟩ B) ⦃imagef : HasImage f⦄ (g : B ⟶⟨ 𝒱 ⟩ C) ⦃kerg : HasKernel g⦄
+      (w : f ≫ g ≐ 𝟘) where
+    pub image_to_kernel-arrow :
+        image_to_kernel f g w ≫ Subobject.arrow (kernel_subobject g)
+        ≡ Subobject.arrow (image_subobject f)
+    unfolding image_to_kernel
+    image_to_kernel-arrow = Subobject.of_le-arrow _
 
-pub mod HomologicalComplex where
-  -- A morphism of homological complexes `φ : F ⟶ G` has a homotopy fiber if for all indices `i` and
-  -- `j` such that `c.Rel i j`, the binary biproduct `G.X i ⊞⟨ 𝒞 ⟩ F.X j` exists.
-  pub record HasHomotopyFiber {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃paC : Preadditive 𝒞⦄ {α : Type μ} ⦃cα : Coded α⦄ {c : ComplexShape α}
-      {F G : HomologicalComplex 𝒞 c} (φ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ G) : Type μ where
-    pub has_binary_biproduct' :
-        (i j : α) → ComplexShape-Rel c i j → HasBinaryBiproduct 𝒞 (G.X i) (F.X j)
+    pub image_to_kernel-arrow_apply {μ ν} :
+        {F : V → V → Type μ} ⦃cF : (X Y : V) → Coded (F X Y)⦄ {carrier : V → Type ν}
+        ⦃c_carrier : (X : V) → Coded (carrier X)⦄
+        ⦃a : (X Y : V) → FunLike (F X Y) (carrier X) (carrier Y)⦄
+        ⦃conVF : ConcreteCategory 𝒱 F carrier⦄
+        (x : carrier ((Subobject.underlying 𝒱).obj (image_subobject f)))
+        → ⟦ hom⟨ conVF ⟩ (Subobject.arrow (kernel_subobject g)) ⟧⟨ a
+              ((Subobject.underlying 𝒱).obj (kernel_subobject g))
+              B ⟩
+            (⟦ hom⟨ conVF ⟩ (image_to_kernel f g w) ⟧⟨ a
+                ((Subobject.underlying 𝒱).obj (image_subobject f))
+                ((Subobject.underlying 𝒱).obj (kernel_subobject g)) ⟩
+              x)
+          ≡ ⟦ hom⟨ conVF ⟩ (Subobject.arrow (image_subobject f)) ⟧⟨ a
+                ((Subobject.underlying 𝒱).obj (image_subobject f))
+                B ⟩
+              x
+    image_to_kernel-arrow_apply {F} {carrier} x =
+        sym (
+          CategoryTheory.comp_apply {FC = F} {CC = carrier} (image_to_kernel f g w)
+            (Subobject.arrow (kernel_subobject g)) x)
+        ∙ Elementwise.hom_elementwise {FC = F} {CC = carrier} image_to_kernel-arrow x
 
-  abbrev pub HasHomotopyFiberᵖ {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {α : Type μ}
-      ⦃cα : Coded α⦄ {c : ComplexShape α} {F G : HomologicalComplex 𝒞 c}
-      (φ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ G)
-      → Ω
-  HasHomotopyFiberᵖ φ = ⟪ HasHomotopyFiber φ ⟫
+    pub image_to_kernel-arrow_assoc : {Z : V} (h : B ⟶⟨ 𝒱 ⟩ Z)
+        → image_to_kernel f g w ≫ Subobject.arrow (kernel_subobject g) ≫ h
+          ≡ Subobject.arrow (image_subobject f) ≫ h
+    image_to_kernel-arrow_assoc h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' image_to_kernel-arrow h
 
-  pub mod HasHomotopyFiber where
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        {α : Type μ} ⦃cα : Coded α⦄ {c : ComplexShape α} {F G : HomologicalComplex 𝒞 c} where
-      instance abbrev pub encodes :
-          {φ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ G} → Enc (HasHomotopyFiber φ)
-      encodes = by_prf λ x _ _. x
+    pub factor_thru_image_subobject-comp-image_to_kernel :
+        factor_thru_image_subobject f ≫ image_to_kernel f g w ≡ factor_thru_kernel_subobject g f w
+    factor_thru_image_subobject-comp-image_to_kernel = Subobject.eq_of_comp-arrow-eq (
+        rw (Category.assoc, image_to_kernel-arrow, image_subobject-arrow-comp f,
+          factor_thru_kernel_subobject-comp-arrow g f w))
 
-      instance pub mere : {φ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ G} → Mere (HasHomotopyFiber φ)
-      mere = Root.mere λ x _ _. x
+  pub image_to_kernel-zero_left :
+      {A B C : V} (g : B ⟶⟨ 𝒱 ⟩ C) ⦃kerV : HasKernels 𝒱⦄ ⦃zoV : HasZeroObject 𝒱⦄
+      {w : 𝟘 {α = A ⟶⟨ 𝒱 ⟩ B} ≫ g ≐ 𝟘}
+      → let instance i = has_image_zero ⦃𝒞 = 𝒱⦄ {X = A} {Y = B} in image_to_kernel 𝟘 g w ≡ 𝟘
+  image_to_kernel-zero_left g {w} =
+      Subobject.eq_of_comp-arrow-eq
+        (rw (image_to_kernel-arrow 𝟘 ⦃imagef = _⦄ g w, image_subobject-zero-arrow, zero-comp))
 
-      pub mk :
-          {φ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ G}
-          (has_binary_biproduct : (i j : α)
-            → ComplexShape-Rel c i j
-            → HasBinaryBiproduct 𝒞 (G.X i) (F.X j))
-          → HasHomotopyFiber φ
-      mk has_binary_biproduct = record { has_binary_biproduct' = has_binary_biproduct }
+  pub image_to_kernel-zero_right-has_kernel : (B C : V) → HasKernel (𝟘 {α = B ⟶⟨ 𝒱 ⟩ C})
+  image_to_kernel-zero_right-has_kernel B C = dec (has_equalizer_of_self 𝟘).out
 
-      pub has_binary_biproduct :
-          (φ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ G) ⦃hfφ : HasHomotopyFiber φ⦄ (i j : α)
-          (hij : ComplexShape-Rel c i j)
-          → HasBinaryBiproduct 𝒞 (G.X i) (F.X j)
-      has_binary_biproduct φ ⦃hfφ⦄ i j hij = dec (enc hfφ.has_binary_biproduct' ⬝ i ⬝ j ⬝ hij)
+  pub image_to_kernel-zero_right :
+      {A B C : V} (f : A ⟶⟨ 𝒱 ⟩ B) ⦃imaV : HasImages 𝒱⦄ {w : f ≫ 𝟘 {α = B ⟶⟨ 𝒱 ⟩ C} ≐ 𝟘}
+      → let instance iC = image_to_kernel-zero_right-has_kernel B C in
+        image_to_kernel f 𝟘 w
+        ≡ Subobject.arrow (image_subobject f)
+          ≫ CategoryTheory.inv
+              (Subobject.arrow (kernel_subobject 𝟘))
+              ⦃I = is_iso_kernel_subobject_zero_arrow⦄
+  image_to_kernel-zero_right f {w} =
+      (IsIso.eq-comp-inv _ ⦃isoα = is_iso_kernel_subobject_zero_arrow⦄).1
+        (image_to_kernel-arrow f 𝟘 ⦃kerg = _⦄ w)
 
-  from HasHomotopyFiber use encodes as HasHomotopyFiber-encodes, mere as HasHomotopyFiber-mere
+  mod _ {A B C : V} (f : A ⟶⟨ 𝒱 ⟩ B) (g : B ⟶⟨ 𝒱 ⟩ C) ⦃kerV : HasKernels 𝒱⦄
+      ⦃imaV : HasImages 𝒱⦄ where
+    pub image_to_kernel-comp_right : {D : V} (h : C ⟶⟨ 𝒱 ⟩ D) (w : f ≫ g ≐ 𝟘)
+        → image_to_kernel f (g ≫ h) (
+            unfold law in
+            in_eq (rw (rw Category.assoc at (Reassoc.eq-whisker' (out_eq w) h), zero-comp)))
+          ≡ image_to_kernel f g w
+            ≫ Subobject.of_le
+                (kernel_subobject g)
+                (kernel_subobject (g ≫ h))
+                (kernel_subobject-comp-le g h)
+    image_to_kernel-comp_right h w =
+        let w' : f ≫ g ≫ h ≡ 𝟘 = rw (← Category.assoc f g h, out_eq w, zero-comp) in
+        Subobject.eq_of_comp-arrow-eq (
+          image_to_kernel-arrow f (g ≫ h) (in_eq w')
+          ∙ sym (
+              Category.assoc _ _ _
+              ∙ ap (image_to_kernel f g w ≫◌) (Subobject.of_le-arrow (kernel_subobject-comp-le g h))
+              ∙ image_to_kernel-arrow f g w))
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      {α : Type μ} ⦃cα : Coded α⦄ {c : ComplexShape α} where
-    mod _ {F G : HomologicalComplex 𝒞 c} where
-      instance pub has_homotopy_fiber :
-          (φ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ G) ⦃bbC : HasBinaryBiproducts 𝒞⦄ → HasHomotopyFiber φ
-      has_homotopy_fiber φ = HasHomotopyFiber.mk (dec (
-            in_all₃ λ i j h. enc (
-              mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts.HasBinaryBiproducts-has_binary_biproduct
-                {ℓ, κ} (G.X i) (F.X j))))
+    pub image_to_kernel-comp_left : {Z : V} (h : Z ⟶⟨ 𝒱 ⟩ A) (w : f ≫ g ≐ 𝟘)
+        → image_to_kernel (h ≫ f) g (unfold law in in_eq (rw (Category.assoc, out_eq w, comp-zero)))
+          ≡ Subobject.of_le
+              (image_subobject (h ≫ f))
+              (image_subobject f)
+              (image_subobject-comp-le h f)
+            ≫ image_to_kernel f g w
+    image_to_kernel-comp_left h w =
+        let w' : (h ≫ f) ≫ g ≡ 𝟘 = rw (Category.assoc, out_eq w, comp-zero) in
+        Subobject.eq_of_comp-arrow-eq (
+          image_to_kernel-arrow (h ≫ f) g (in_eq w')
+          ∙ sym (
+              Category.assoc _ _ _
+              ∙ ap (Subobject.of_le _ _ (image_subobject-comp-le h f) ≫◌)
+                  (image_to_kernel-arrow f g w)
+              ∙ Subobject.of_le-arrow (image_subobject-comp-le h f)))
 
-      pub has_homotopy_cofiber_op_functor :
-          (φ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ G) ⦃hfφ : HasHomotopyFiber φ⦄
-          → HasHomotopyCofiber (op_functor 𝒞 c $₁ φ ᵒᵖ₁)
-      has_homotopy_cofiber_op_functor φ = HasHomotopyCofiber.mk λ i j hij.
-          let this = HasHomotopyFiber.has_binary_biproduct φ j i hij in
-          has_binary_biproduct_opposite_op ⦃bbPQ = this⦄
+    pub image_to_kernel-comp-Mono : {D : V} (h : C ⟶⟨ 𝒱 ⟩ D) ⦃monoh : Mono h⦄ (w : f ≫ g ≫ h ≐ 𝟘)
+        → image_to_kernel f (g ≫ h) w
+          ≡ image_to_kernel f g
+              (unfold law in in_eq ((cancel_Mono h).0 (rw (Category.assoc, zero-comp) (dec w))))
+            ≫ (Subobject.iso_of_eq
+                (kernel_subobject (g ≫ h))
+                (kernel_subobject g)
+                (in_eq (kernel_subobject-comp-Mono g h))).inv
+    image_to_kernel-comp-Mono h w =
+        let w2 : f ≫ g ≡ 𝟘 = (cancel_Mono h).0 (rw (Category.assoc, zero-comp) (out_eq w)) in
+        Subobject.eq_of_comp-arrow-eq (
+          image_to_kernel-arrow f (g ≫ h) w
+          ∙ sym (
+              Category.assoc _ _ _
+              ∙ ap (image_to_kernel f g (in_eq w2) ≫◌) (
+                  ap (◌≫ Subobject.arrow (kernel_subobject (g ≫ h)))
+                    (Subobject.iso_of_eq-inv _ _ (in_eq (kernel_subobject-comp-Mono g h)))
+                  ∙ Subobject.of_le-arrow _)
+              ∙ image_to_kernel-arrow f g (in_eq w2)))
 
-      -- The homotopy fiber of a morphism between homological complexes.
-      unfoldable pub homotopy_fiber :
-          (φ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ G) ⦃dc : DecidableRel c.Rel⦄
-          ⦃hfφ : HasHomotopyFiber φ⦄
-          → HomologicalComplex 𝒞 c
-      homotopy_fiber φ = (unop_functor 𝒞 (ComplexShape.symm c)).obj (record {
-        unop = homotopy_cofiber (op_functor 𝒞 c $₁ φ ᵒᵖ₁) ⦃hcφ = has_homotopy_cofiber_op_functor φ⦄;
-      })
+    pub image_to_kernel-Epi-comp : {Z : V} (h : Z ⟶⟨ 𝒱 ⟩ A) ⦃epih : Epi h⦄ (w : (h ≫ f) ≫ g ≐ 𝟘)
+        → image_to_kernel (h ≫ f) g w
+          ≡ Subobject.of_le
+              (image_subobject (h ≫ f))
+              (image_subobject f)
+              (image_subobject-comp-le h f)
+            ≫ image_to_kernel f g
+                unfold law in in_eq ((cancel_Epi h).0 (via w (simp (comp-zero, Category.assoc))))
+    image_to_kernel-Epi-comp h w =
+        let w2 : f ≫ g ≡ 𝟘 = (cancel_Epi h).0 (via (out_eq w) (simp (comp-zero, Category.assoc))) in
+        Subobject.eq_of_comp-arrow-eq (
+          image_to_kernel-arrow (h ≫ f) g w
+          ∙ sym (
+              Category.assoc _ _ _
+              ∙ ap (Subobject.of_le _ _ (image_subobject-comp-le h f) ≫◌)
+                  (image_to_kernel-arrow f g (in_eq w2))
+              ∙ Subobject.of_le-arrow (image_subobject-comp-le h f)))
 
-    mod _ (K : HomologicalComplex 𝒞 c) ⦃bbK : (i : α) → HasBinaryBiproduct 𝒞 (K.X i) (K.X i)⦄ where
-      pub has_binary_biproduct_opposite_x_op :
-          (i : α) → HasBinaryBiproduct (𝒞 ᵒᵖᶜ) ((op K).X i) ((op K).X i)
-      has_binary_biproduct_opposite_x_op i = has_binary_biproduct_opposite_op
+  mod _ {A B C : V} where
+    image_to_kernel-comp-hom-inv-comp-comp-eq-zero :
+        (f : A ⟶⟨ 𝒱 ⟩ B) (g : B ⟶⟨ 𝒱 ⟩ C) {Z : V} {i : B ≅⟨ 𝒱 ⟩ Z} (w : (f ≫ i.hom) ≫ i.inv ≫ g ≐ 𝟘)
+        → f ≫ g ≐ 𝟘
+    image_to_kernel-comp-hom-inv-comp-comp-eq-zero f g w =
+        rw (Category.assoc, Iso.hom-inv-id_assoc) at w
 
-      abbrev pub HasPathObjectᵖ : Ω
-      HasPathObjectᵖ =
-          HasHomotopyFiberᵖ
-            (biprod-desc (𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ K) (- 𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ K))
+    pub image_to_kernel-comp-hom-inv-comp :
+        (f : A ⟶⟨ 𝒱 ⟩ B) (g : B ⟶⟨ 𝒱 ⟩ C) ⦃equV : HasEqualizers 𝒱⦄ ⦃imaV : HasImages 𝒱⦄ {Z : V}
+        {i : B ≅⟨ 𝒱 ⟩ Z} (w : (f ≫ i.hom) ≫ i.inv ≫ g ≐ 𝟘)
+        → let instance ii = Iso.is_iso_hom i in
+          let instance j = has_kernel_iso_comp i.inv g ⦃isof = Iso.is_iso_inv i⦄ in
+          image_to_kernel (f ≫ i.hom) (i.inv ≫ g) w
+          ≡ (image_subobject_comp_iso f i.hom).hom
+            ≫ image_to_kernel f g (unfold law in rw (Category.assoc, Iso.hom-inv-id_assoc) at w)
+            ≫ (kernel_subobject-Iso-comp i.inv ⦃isof = Iso.is_iso_inv i⦄ g).inv
+    image_to_kernel-comp-hom-inv-comp f g {i} w = Subobject.eq_of_comp-arrow-eq (
+        image_to_kernel-arrow _ _ w
+        ∙ sym (
+            Category.assoc _ _ _
+            ∙ ap ((image_subobject_comp_iso f i.hom ⦃isoh = _⦄).hom ≫◌) (
+                Category.assoc _ _ _
+                ∙ ap
+                    (image_to_kernel f g
+                      (image_to_kernel-comp-hom-inv-comp-comp-eq-zero f g {i = i} w) ≫◌)
+                    (kernel_subobject-Iso-comp-inv-arrow i.inv ⦃isof = _⦄ g)
+                ∙ image_to_kernel-arrow_assoc f g
+                    (image_to_kernel-comp-hom-inv-comp-comp-eq-zero f g {i = i} w) _)
+            ∙ image_subobject_comp_iso-hom-arrow_assoc f i.hom ⦃isoh₁ = _⦄ _
+            ∙ ap (Subobject.arrow (image_subobject (f ≫ i.hom)) ≫◌)
+                (ap₂ ◌≫◌ (IsIso.Iso-inv-hom i) (IsIso.Iso-inv-inv i) ∙ Iso.inv-hom-id i)
+            ∙ Category.comp-id _))
 
-      -- The property that a homological complex `K` has a path object, i.e. that the morphism
-      -- `K ⊞⟨ HomologicalComplexᶜ 𝒞 c ⟩ K ⟶ K` induced by `𝟙ᶜ K` and `- 𝟙ᶜ K` has a homotopy fiber.
-      abbrev pub HasPathObject : Type μ
-      HasPathObject =
-          HasHomotopyFiber
-            (biprod-desc (𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ K) (- 𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ K))
+    -- `image_to_kernel` for the sequence A ⟶ B ⟶ C of 0 and `g`, where `g` is a mono, is itself an
+    -- epi (i.e. the sequence is exact at `B`).
+    instance pub image_to_kernel_epi_of_zero_of_mono :
+        (g : B ⟶⟨ 𝒱 ⟩ C) ⦃kerV : HasKernels 𝒱⦄ ⦃zoV : HasZeroObject 𝒱⦄ ⦃monog : Mono g⦄
+        → let instance i = has_image_zero ⦃𝒞 = 𝒱⦄ {X = A} {Y = B} in
+          Epi (image_to_kernel {A = A} 𝟘 g unfold law in in_eq (rw zero-comp))
+    image_to_kernel_epi_of_zero_of_mono g =
+        Epi.of_target-iso-zero _ (Iso.trans (kernel_subobject_iso g) (kernel-of_mono g))
 
-      pub has_homotopy_cofiber_biprod_lift_op : ⦃poK : HasPathObject⦄
-          → HasHomotopyCofiber (
-              biprod-lift
-                (𝟙⟨ HomologicalComplexᶜ (𝒞 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ (op K))
-                (- 𝟙⟨ HomologicalComplexᶜ (𝒞 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ (op K)))
-      has_homotopy_cofiber_biprod_lift_op = HasHomotopyCofiber.mk λ i.
-          let instance ii = preserves_zero_morphisms_eval C ⦃𝒱 = 𝒞⦄ c i in
-          let instance ii' = preserves_binary_biproduct_eval K K i in
-          let instance ii₃ =
-            preserves_zero_morphisms_eval (C ᵒᵖ) ⦃𝒱 = 𝒞 ᵒᵖᶜ⦄ (ComplexShape.symm c) i in
-          let instance ii₄ = preserves_binary_biproduct_eval (op K) (op K) i in
-          λ j hij.
-            HasBinaryBiproduct.of_iso
-              ⦃bbPQ = has_binary_biproduct_opposite_op
-                ⦃bbPQ = HasHomotopyFiber.has_binary_biproduct
-                  (biprod-desc (𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ K) (- 𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ K))
-                  j i hij⦄⦄
-              (Iso.refl _ _)
-              (Iso.symm (Iso.op (Functor.map_biprod (eval 𝒞 c i) K K))
-                ≪≫ biprod-op_iso 𝒞 _ _
-                ≪≫ Iso.symm
-                    (Functor.map_biprod (eval (𝒞 ᵒᵖᶜ) (ComplexShape.symm c) i) (op K) (op K)))
+    -- `image_to_kernel` for the sequence A ⟶ B ⟶ C of `f` and 0, where `f` is an epi, is itself an
+    -- epi (i.e. the sequence is exact at `B`).
+    instance pub image_to_kernel_epi_of_epi_of_zero :
+        (f : A ⟶⟨ 𝒱 ⟩ B) ⦃imaV : HasImages 𝒱⦄ ⦃epif : Epi f⦄
+        → let instance iC = image_to_kernel-zero_right-has_kernel B C in
+          Epi (image_to_kernel {C = C} f 𝟘 unfold law in in_eq (rw comp-zero))
+    unfolding law
+    image_to_kernel_epi_of_epi_of_zero f =
+        let e : image_to_kernel f 𝟘 ⦃kerg = _⦄ (in_eq (rw comp-zero)) ≡ _ =
+          image_to_kernel-zero_right {C = C} f {w = in_eq (rw comp-zero)} in
+        rw e (
+          epi_comp _
+            ⦃epif = subst Epi (image_subobject-arrow f) (
+              epi_comp _
+                ⦃epif = StrongEpi-epi
+                  ⦃i = strong_epi_of_is_iso _ ⦃isof = Iso.is_iso_hom (image_subobject_iso f)⦄⦄⦄
+                _ ⦃epig = Epi.image_of_Epi f⦄)⦄
+            _)
 
-    mod _ (K : HomologicalComplex 𝒞 c) ⦃dc : DecidableRel c.Rel⦄
-        ⦃bbK : (i : α) → HasBinaryBiproduct 𝒞 (K.X i) (K.X i)⦄ ⦃poK : HasPathObject K⦄ where
-      -- The path object of a homological complex is defined here by dualizing
-      -- the cylinder object of `HomologicalComplex.op K`.
-      unfoldable pub path_object : HomologicalComplex 𝒞 (ComplexShape.symm (ComplexShape.symm c))
-      path_object =
-          (unop_functor 𝒞 (ComplexShape.symm c)).obj
-            (record { unop = cylinder (op K) ⦃cylK = has_homotopy_cofiber_biprod_lift_op K⦄ })
+  mod _ {A B C : V} (f : A ⟶⟨ 𝒱 ⟩ B) (g : B ⟶⟨ 𝒱 ⟩ C) ⦃kerV : HasKernels 𝒱⦄ ⦃imaV : HasImages 𝒱⦄
+      (w : f ≫ g ≐ 𝟘) where
+    -- We provide a variant `image_to_kernel' : image f ⟶ kernel g`, and use this to give
+    -- alternative formulas for the homology of `f` and `g`.
 
-      pub path_object-IsZero-X :
-          (i : α) (h₁ : IsZero 𝒞 (K.X i)) (h₂ : (j : α) → ComplexShape-Rel c j i → IsZero 𝒞 (K.X j))
-          → IsZero 𝒞 (path_object.X i)
-      unfolding path_object
-      path_object-IsZero-X i h₁ h₂ =
-          let instance ii =
-            preserves_zero_morphisms_eval (C ᵒᵖ) ⦃𝒱 = 𝒞 ᵒᵖᶜ⦄ (ComplexShape.symm c) i in
-          let instance ii' = preserves_binary_biproduct_eval (op K) (op K) i in
-          IsZero.unop (
-            homotopy_cofiber-IsZero-X
-              (biprod-lift (𝟙⟨ HomologicalComplexᶜ (𝒞 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ (op K))
-                (- 𝟙⟨ HomologicalComplexᶜ (𝒞 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ (op K)))
-              ⦃hcφ = has_homotopy_cofiber_biprod_lift_op K⦄ i
-              (IsZero.of_iso
-                ((biprod-IsZero_iff (K.X i ᵒᵖ₀) (K.X i ᵒᵖ₀)).1 (IsZero.op h₁, IsZero.op h₁))
-                (Functor.map_biprod (eval (𝒞 ᵒᵖᶜ) (ComplexShape.symm c) i) (op K) (op K)))
-              λ j hj. IsZero.op (h₂ j hj))
+    pub image_to_kernel'-image-ι-comp-eq-zero : image-ι f ≫ g ≐ 𝟘
+    image_to_kernel'-image-ι-comp-eq-zero = in_eq (
+        image-ext f ⦃limitgh = dec (kerV.has_limit (Limits.image f) C (image-ι f ≫ g)).out⦄
+          (rw (image-fac_assoc, comp-zero) (dec w)))
 
-      -- The first projection `path_object K ⟶ K`.
-      unfoldable pub path_object-π₀ :
-          path_object ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.symm (ComplexShape.symm c)) ⟩ K
-      unfolding path_object
-      path_object-π₀ =
-          let instance ipoK = has_homotopy_cofiber_biprod_lift_op K in
-          unop_functor 𝒞 (ComplexShape.symm c) $₁ (cylinder-ι₀ (op K)) ᵒᵖ₁
+    -- While `image_to_kernel f g w` provides a morphism
+    -- `image_subobject f ⟶ kernel_subobject g`
+    -- in terms of the subobject API,
+    -- this variant provides a morphism
+    -- `image f ⟶ kernel g`,
+    -- which is sometimes more convenient.
+    unfoldable pub image_to_kernel' : Limits.image f ⟶⟨ 𝒱 ⟩ kernel g
+    image_to_kernel' = kernel-lift g (image-ι f) image_to_kernel'-image-ι-comp-eq-zero
 
-      -- The second projection `path_object K ⟶ K`.
-      unfoldable pub path_object-π₁ :
-          path_object ⟶⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.symm (ComplexShape.symm c)) ⟩ K
-      unfolding path_object
-      path_object-π₁ =
-          let instance ipoK = has_homotopy_cofiber_biprod_lift_op K in
-          unop_functor 𝒞 (ComplexShape.symm c) $₁ (cylinder-ι₁ (op K)) ᵒᵖ₁
+    pub image_subobject_iso-image_to_kernel' :
+        (image_subobject_iso f).hom ≫ image_to_kernel'
+        ≡ image_to_kernel f g w ≫ (kernel_subobject_iso g).hom
+    unfolding image_to_kernel'
+    image_subobject_iso-image_to_kernel' =
+        let e : kernel-lift g (image-ι f) image_to_kernel'-image-ι-comp-eq-zero ≫ kernel-ι g
+            ≡ image-ι f =
+          kernel-lift-ι g _ image_to_kernel'-image-ι-comp-eq-zero in
+        let a : image_to_kernel f g w ≫ Subobject.arrow (kernel_subobject g)
+            ≡ Subobject.arrow (image_subobject f) =
+          image_to_kernel-arrow f g w in
+        equalizer-hom_ext ⦃equfg = _⦄ (
+          Category.assoc _ _ _
+          ∙ ap (λ x. (image_subobject_iso f).hom ≫ x) e
+          ∙ image_subobject-arrow f
+          ∙ sym (
+              Category.assoc _ _ _
+              ∙ ap (λ x. image_to_kernel f g w ≫ x) (kernel_subobject-arrow g)
+              ∙ a))
 
-      -- The inclusion `K ⟶ path_object K`.
-      unfoldable pub path_object-ι : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ path_object
-      unfolding path_object
-      path_object-ι =
-          let instance ipoK = has_homotopy_cofiber_biprod_lift_op K in
-          unop_functor 𝒞 (ComplexShape.symm c) $₁ (cylinder-π (op K)) ᵒᵖ₁
-
-      pub path_object-π₀-ι : path_object-ι ≫ path_object-π₀ ≡ 𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ K
-      unfolding CategoryStruct-comp CategoryStruct-id path_object-ι path_object-π₀ comp id
-      path_object-π₀-ι = Injective.unfold Quiver.Hom-op_inj _ _ (
-          Injective.unfold (Functor.map-Injective (op_functor 𝒞 c)) _ _
-            (cylinder-ι₀-π (op K) ⦃cylK = has_homotopy_cofiber_biprod_lift_op K⦄))
-
-      pub path_object-π₀-ι_assoc :
-          {Z : HomologicalComplex 𝒞 c} (h : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ Z)
-          → path_object-ι ≫ path_object-π₀ ≫ h ≡ h
-      path_object-π₀-ι_assoc h =
-          sym (Category.assoc path_object-ι path_object-π₀ h)
-          ∙ Reassoc.eq-whisker' path_object-π₀-ι h
-          ∙ Category.id-comp h
-
-      pub path_object-π₁-ι : path_object-ι ≫ path_object-π₁ ≡ 𝟙⟨ HomologicalComplexᶜ 𝒞 c ⟩ K
-      unfolding CategoryStruct-comp CategoryStruct-id path_object-ι path_object-π₁ comp id
-      path_object-π₁-ι = Injective.unfold Quiver.Hom-op_inj _ _ (
-          Injective.unfold (Functor.map-Injective (op_functor 𝒞 c)) _ _
-            (cylinder-ι₁-π (op K) ⦃cylK = has_homotopy_cofiber_biprod_lift_op K⦄))
-
-      pub path_object-π₁-ι_assoc :
-          {Z : HomologicalComplex 𝒞 c} (h : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ Z)
-          → path_object-ι ≫ path_object-π₁ ≫ h ≡ h
-      path_object-π₁-ι_assoc h =
-          sym (Category.assoc path_object-ι path_object-π₁ h)
-          ∙ Reassoc.eq-whisker' path_object-π₁-ι h
-          ∙ Category.id-comp h
-
-  unfoldable abbrev pub path_object-π₀_comp_ι_homotopy-cast {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃paα₁ : Preadditive catα₁⦄
-      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ {a : ComplexShape α₂} {b : HomologicalComplex catα₁ a}
-      {c : DecidableRel a.Rel} ⦃bbb : (i : α₂) → HasBinaryBiproduct catα₁ (b.X i) (b.X i)⦄
-      ⦃h : HasPathObject b⦄
-      (x : let instance ih = has_homotopy_cofiber_biprod_lift_op b in
-        Homotopy
-          (unop_functor catα₁ (ComplexShape.symm a)
-            $₁ (cylinder-π (op b) ⦃dc = λ a b. c b a⦄ ≫ cylinder-ι₀ (op b) ⦃dc = λ a b. c b a⦄) ᵒᵖ₁)
-          (unop_functor catα₁ (ComplexShape.symm a)
-            $₁ (𝟙⟨ HomologicalComplexᶜ (catα₁ ᵒᵖᶜ) (ComplexShape.symm a) ⟩
-                (cylinder (op b) ⦃dc = λ a b. c b a⦄)) ᵒᵖ₁))
-      → let instance ic = c in
-        Homotopy
-          (path_object-π₀ b ≫ path_object-ι b)
-          (𝟙⟨ HomologicalComplexᶜ catα₁ (ComplexShape.symm (ComplexShape.symm a)) ⟩ (path_object b))
-  unfolding CategoryStruct-comp CategoryStruct-id path_object-ι path_object-π₀ comp id
-  path_object-π₀_comp_ι_homotopy-cast x = x
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      {α : Type μ} ⦃cα : Coded α⦄ {c : ComplexShape α} where
-    mod _ (K : HomologicalComplex 𝒞 c) ⦃dc : DecidableRel c.Rel⦄
-        ⦃bbK : (i : α) → HasBinaryBiproduct 𝒞 (K.X i) (K.X i)⦄ ⦃poK : HasPathObject K⦄
-        (hc : (i : α) → El (∃ᵖ λ (j : α). c.Rel i j)) where
-      -- The homotopy between `π₀ K ≫ ι K` and `𝟙ᶜ (path_object K)`.
-      unfoldable pub path_object-π₀_comp_ι_homotopy :
-          Homotopy
-            (path_object-π₀ K ≫ path_object-ι K)
-            (𝟙⟨ HomologicalComplexᶜ 𝒞 (ComplexShape.symm (ComplexShape.symm c)) ⟩ (path_object K))
-      path_object-π₀_comp_ι_homotopy = path_object-π₀_comp_ι_homotopy-cast (Homotopy.unop
-            (cylinder-π_comp_ι₀_homotopy (op K) ⦃cylK = _⦄ hc))
-
-      -- The homotopy equivalence between `K` and `path_object K`.
-      abbrev pub path_object-homotopy_equiv : HomotopyEquiv K (path_object K)
-      path_object-homotopy_equiv = record {
-        hom = path_object-ι K;
-        inv = path_object-π₀ K;
-        homotopy_hom_inv_id = Homotopy.of_eq (in_eq (simp path_object-π₀-ι));
-        homotopy_inv_hom_id = path_object-π₀_comp_ι_homotopy;
-      }
-
-      pub path_object-homotopy_equiv-hom : path_object-homotopy_equiv.hom ≡ path_object-ι K
-      path_object-homotopy_equiv-hom = refl
-
-      pub path_object-homotopy_equiv-homotopy_hom_inv_id :
-          path_object-homotopy_equiv.homotopy_hom_inv_id ≡ Homotopy.of_eq
-            unfold law in in_eq (simp path_object-π₀-ι)
-      path_object-homotopy_equiv-homotopy_hom_inv_id = refl
-
-      pub path_object-homotopy_equiv-inv : path_object-homotopy_equiv.inv ≡ path_object-π₀ K
-      path_object-homotopy_equiv-inv = refl
-
-      pub path_object-homotopy_equiv-homotopy_inv_hom_id :
-          path_object-homotopy_equiv.homotopy_inv_hom_id ≡ path_object-π₀_comp_ι_homotopy
-      path_object-homotopy_equiv-homotopy_inv_hom_id = refl
-
-      -- The homotopy between `path_object-π₀ K` and
-      -- `path_object-π₁ K`.
-      unfoldable pub path_object-homotopy₀₁ : Homotopy (path_object-π₀ K) (path_object-π₁ K)
-      unfolding path_object-π₀ path_object-π₁
-      path_object-homotopy₀₁ =
-          let instance ipoK = has_homotopy_cofiber_biprod_lift_op K in
-          Homotopy.unop (cylinder-homotopy₀₁ (op K) hc)
-
-    mod _ {F K : HomologicalComplex 𝒞 c} ⦃dc : DecidableRel c.Rel⦄
-        ⦃bbK : (i : α) → HasBinaryBiproduct 𝒞 (K.X i) (K.X i)⦄ ⦃poK : HasPathObject K⦄
-        (φ₀ φ₁ : F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ K) where
-      -- The morphism `F ⟶ path_object K` that is induced by two morphisms
-      -- `φ₀ φ₁ : F ⟶ K` and a homotopy `h : Homotopy φ₀ φ₁`.
-      unfoldable pub path_object-lift :
-          (h : Homotopy φ₀ φ₁) → F ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ path_object K
-      unfolding path_object
-      path_object-lift h =
-          let instance ipoK = has_homotopy_cofiber_biprod_lift_op K in
-          unop_functor 𝒞 (ComplexShape.symm c)
-          $₁ (cylinder-desc (op_functor 𝒞 c $₁ φ₀ ᵒᵖ₁) (op_functor 𝒞 c $₁ φ₁ ᵒᵖ₁)
-              (Homotopy.op h)) ᵒᵖ₁
-
-      pub path_object-lift-π₀ : (h : Homotopy φ₀ φ₁) → path_object-lift h ≫ path_object-π₀ K ≡ φ₀
-      unfolding path_object-lift path_object-π₀ comp
-      path_object-lift-π₀ h = Injective.unfold Quiver.Hom-op_inj _ _ (
-          Injective.unfold (Functor.map-Injective (op_functor 𝒞 c)) _ _
-            unfold CategoryStruct-comp in
-              cylinder-ι₀-desc ⦃bbK = λ _. has_binary_biproduct_opposite_op⦄
-                ⦃cylK = has_homotopy_cofiber_biprod_lift_op K⦄ _ _ (Homotopy.op h))
-
-      pub path_object-lift-π₀_assoc :
-          (h₁ : Homotopy φ₀ φ₁) {Z : HomologicalComplex 𝒞 c} (h₂ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ Z)
-          → path_object-lift h₁ ≫ path_object-π₀ K ≫ h₂ ≡ φ₀ ≫ h₂
-      path_object-lift-π₀_assoc h₁ h₂ =
-          sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (path_object-lift-π₀ h₁) h₂
-
-      pub path_object-lift-π₁ : (h : Homotopy φ₀ φ₁) → path_object-lift h ≫ path_object-π₁ K ≡ φ₁
-      unfolding path_object-lift path_object-π₁ comp
-      path_object-lift-π₁ h = Injective.unfold Quiver.Hom-op_inj _ _ (
-          Injective.unfold (Functor.map-Injective (op_functor 𝒞 c)) _ _
-            unfold CategoryStruct-comp in
-              cylinder-ι₁-desc ⦃bbK = λ _. has_binary_biproduct_opposite_op⦄
-                ⦃cylK = has_homotopy_cofiber_biprod_lift_op K⦄ _ _ (Homotopy.op h))
-
-      pub path_object-lift-π₁_assoc :
-          (h₁ : Homotopy φ₀ φ₁) {Z : HomologicalComplex 𝒞 c} (h₂ : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ Z)
-          → path_object-lift h₁ ≫ path_object-π₁ K ≫ h₂ ≡ φ₁ ≫ h₂
-      path_object-lift-π₁_assoc h₁ h₂ =
-          sym (Category.assoc _ _ h₂) ∙ Reassoc.eq-whisker' (path_object-lift-π₁ h₁) h₂
-
-  mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-    pub path_object-map_homological_complex_obj_iso-preserves_zero_morphisms {ℓ₄ ℓ₅} :
-        {D : Type ℓ₄} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄, ℓ₅} D⦄ ⦃paD : Preadditive 𝒟⦄ (H : 𝒞 ⥤ 𝒟)
-        ⦃addH : Functor.Additive H⦄
-        → Functor.PreservesZeroMorphisms (Functor.op H)
-    path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H =
-        Functor.preserves_zero_morphisms_of_additive (Functor.op H) ⦃addF = Functor.op_additive H⦄
-
-    mod _ {ℓ₃ ℓ₄ ℓ₅} {α : Type ℓ₃} ⦃cα : Coded α⦄ {c : ComplexShape α} (K : HomologicalComplex 𝒞 c)
-        {D : Type ℓ₄} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₄, ℓ₅} D⦄ ⦃paD : Preadditive 𝒟⦄
-        ⦃dc : DecidableRel c.Rel⦄ ⦃bbK : (i : α) → HasBinaryBiproduct 𝒞 (K.X i) (K.X i)⦄
-        ⦃poK : HasPathObject K⦄ (H : 𝒞 ⥤ 𝒟) ⦃addH : Functor.Additive H⦄
-        ⦃bbHc : (i : α)
-          → HasBinaryBiproduct 𝒟
-              (((Functor.map_homological_complex H c).obj K).X i)
-              (((Functor.map_homological_complex H c).obj K).X i)⦄
-        ⦃poHc : HasPathObject ((Functor.map_homological_complex H c).obj K)⦄
-        ⦃bbHc' : let instance k =
-            path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-          (i : α)
-          → HasBinaryBiproduct
-              (𝒟 ᵒᵖᶜ)
-              (((Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj (op K)).X
-                i)
-              (((Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj (op K)).X
-                i)⦄ where
-      -- The isomorphism expressing the commutation between taking
-      -- the path object of a homological complex and applying an additive functor.
-      unfoldable pub path_object-map_homological_complex_obj_iso :
-          ⦃hcHc : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              biprod-lift
-                (𝟙ᶜ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K)))
-                (- 𝟙ᶜ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K))))⦄
-          ⦃hcHc' : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)
-              $₁ biprod-lift (𝟙ᶜ (op K)) (- 𝟙ᶜ (op K)))⦄
-          ⦃bbK' : (i : α) → HasBinaryBiproduct (𝒞 ᵒᵖᶜ) ((op K).X i) ((op K).X i)⦄
-          (hc : (i : α) → El (∃ᵖ λ (j : α). c.Rel i j))
-          → (Functor.map_homological_complex H c).obj (path_object K)
-            ≅⟨ HomologicalComplexᶜ 𝒟 c ⟩ path_object ((Functor.map_homological_complex H c).obj K)
-      unfolding path_object
-      path_object-map_homological_complex_obj_iso hc =
-          let instance ipoK = has_homotopy_cofiber_biprod_lift_op K in
-          Functor.map_iso (unop_functor 𝒟 (ComplexShape.symm c)) (
-            Iso.symm (Iso.op (
-              cylinder-map_homological_complex_obj_iso (op K) (Functor.op H)
-                ⦃addH = Functor.op_additive H⦄ hc)))
-
-      pub path_object-map_homological_complex_obj_iso-inv-map-π₀ :
-          ⦃hcHc : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              biprod-lift
-                (𝟙ᶜ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K)))
-                (- 𝟙ᶜ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K))))⦄
-          ⦃hcHc' : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)
-              $₁ biprod-lift (𝟙ᶜ (op K)) (- 𝟙ᶜ (op K)))⦄
-          ⦃bbK' : (i : α) → HasBinaryBiproduct (𝒞 ᵒᵖᶜ) ((op K).X i) ((op K).X i)⦄
-          (hc : (i : α) → El (∃ᵖ λ (j : α). c.Rel i j))
-          → (path_object-map_homological_complex_obj_iso hc).inv
-              ≫ Functor.map_homological_complex H c $₁ path_object-π₀ K
-            ≡ path_object-π₀ ((Functor.map_homological_complex H c).obj K)
-      unfolding path_object-map_homological_complex_obj_iso path_object-π₀ comp Iso.op
-      path_object-map_homological_complex_obj_iso-inv-map-π₀ ⦃hcHc'⦄ ⦃bbK'⦄ hc =
-          Injective.unfold Quiver.Hom-op_inj _ _ (
-            Injective.unfold (Functor.map-Injective (op_functor 𝒟 c)) _ _
-              unfold CategoryStruct-comp in
-                let instance iaddH = Functor.op_additive H in
-                let instance ipoK = has_homotopy_cofiber_biprod_lift_op K in
-                cylinder-map-ι₀-map_homological_complex_obj_iso-hom (op K) (Functor.op H) hc)
-
-      pub path_object-map_homological_complex_obj_iso-inv-map-π₀_assoc :
-          ⦃hcHc : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              biprod-lift
-                (𝟙⟨ HomologicalComplexᶜ (𝒟 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K)))
-                (- 𝟙⟨ HomologicalComplexᶜ (𝒟 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K))))⦄
-          ⦃hcHc' : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)
-              $₁ biprod-lift
-                  (𝟙⟨ HomologicalComplexᶜ (𝒞 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ (op K))
-                  (- 𝟙⟨ HomologicalComplexᶜ (𝒞 ᵒᵖᶜ) (ComplexShape.symm c) ⟩ (op K)))⦄
-          ⦃bbK' : (i : α) → HasBinaryBiproduct (𝒞 ᵒᵖᶜ) ((op K).X i) ((op K).X i)⦄
-          (hc : (i : α) → El (∃ᵖ λ (j : α). c.Rel i j)) {Z : HomologicalComplex 𝒟 c}
-          (h : (Functor.map_homological_complex H c).obj K ⟶⟨ HomologicalComplexᶜ 𝒟 c ⟩ Z)
-          → (path_object-map_homological_complex_obj_iso hc).inv
-              ≫ Functor.map_homological_complex H c $₁ path_object-π₀ K
-              ≫ h
-            ≡ path_object-π₀ ((Functor.map_homological_complex H c).obj K) ≫ h
-      path_object-map_homological_complex_obj_iso-inv-map-π₀_assoc hc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (path_object-map_homological_complex_obj_iso-inv-map-π₀ hc) h
-
-      pub path_object-map_homological_complex_obj_iso-inv-map-π₁ :
-          ⦃hcHc : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              biprod-lift
-                (𝟙ᶜ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K)))
-                (- 𝟙ᶜ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K))))⦄
-          ⦃hcHc' : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)
-              $₁ biprod-lift (𝟙ᶜ (op K)) (- 𝟙ᶜ (op K)))⦄
-          ⦃bbK' : (i : α) → HasBinaryBiproduct (𝒞 ᵒᵖᶜ) ((op K).X i) ((op K).X i)⦄
-          (hc : (i : α) → El (∃ᵖ λ (j : α). c.Rel i j))
-          → (path_object-map_homological_complex_obj_iso hc).inv
-              ≫ Functor.map_homological_complex H c $₁ path_object-π₁ K
-            ≡ path_object-π₁ ((Functor.map_homological_complex H c).obj K)
-      unfolding path_object-map_homological_complex_obj_iso path_object-π₁ comp Iso.op
-      path_object-map_homological_complex_obj_iso-inv-map-π₁ ⦃hcHc'⦄ ⦃bbK'⦄ hc =
-          Injective.unfold Quiver.Hom-op_inj _ _ (
-            Injective.unfold (Functor.map-Injective (op_functor 𝒟 c)) _ _
-              unfold CategoryStruct-comp in
-                let instance iaddH = Functor.op_additive H in
-                let instance ipoK = has_homotopy_cofiber_biprod_lift_op K in
-                cylinder-map-ι₁-map_homological_complex_obj_iso-hom (op K) (Functor.op H) hc)
-
-      pub path_object-map_homological_complex_obj_iso-inv-map-π₁_assoc :
-          ⦃hcHc : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              biprod-lift
-                (𝟙ᶜ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K)))
-                (- 𝟙ᶜ (
-                  (Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)).obj
-                    (op K))))⦄
-          ⦃hcHc' : let instance k =
-              path_object-map_homological_complex_obj_iso-preserves_zero_morphisms H in
-            HasHomotopyCofiber (
-              Functor.map_homological_complex (Functor.op H) (ComplexShape.symm c)
-              $₁ biprod-lift (𝟙ᶜ (op K)) (- 𝟙ᶜ (op K)))⦄
-          ⦃bbK' : (i : α) → HasBinaryBiproduct (𝒞 ᵒᵖᶜ) ((op K).X i) ((op K).X i)⦄
-          (hc : (i : α) → El (∃ᵖ λ (j : α). c.Rel i j)) {Z : HomologicalComplex 𝒟 c}
-          (h : (Functor.map_homological_complex H c).obj K ⟶⟨ HomologicalComplexᶜ 𝒟 c ⟩ Z)
-          → (path_object-map_homological_complex_obj_iso hc).inv
-              ≫ Functor.map_homological_complex H c $₁ path_object-π₁ K
-              ≫ h
-            ≡ path_object-π₁ ((Functor.map_homological_complex H c).obj K) ≫ h
-      path_object-map_homological_complex_obj_iso-inv-map-π₁_assoc hc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' (path_object-map_homological_complex_obj_iso-inv-map-π₁ hc) h
-
-pub from HomologicalComplex.HasHomotopyFiber use
-    encodes as HomologicalComplex-HasHomotopyFiber-encodes,
-    mere as HomologicalComplex-HasHomotopyFiber-mere
-pub from HomologicalComplex use has_homotopy_fiber as HomologicalComplex-has_homotopy_fiber
+    pub image_to_kernel'-kernel_subobject_iso :
+        image_to_kernel' ≫ (kernel_subobject_iso g).inv
+        ≡ (image_subobject_iso f).inv ≫ image_to_kernel f g w
+    unfolding image_to_kernel'
+    image_to_kernel'-kernel_subobject_iso =
+        let e : kernel-lift g (image-ι f) image_to_kernel'-image-ι-comp-eq-zero ≫ kernel-ι g
+            ≡ image-ι f =
+          kernel-lift-ι g _ image_to_kernel'-image-ι-comp-eq-zero in
+        let a : image_to_kernel f g w ≫ Subobject.arrow (kernel_subobject g)
+            ≡ Subobject.arrow (image_subobject f) =
+          image_to_kernel-arrow f g w in
+        Subobject.eq_of_comp-arrow-eq (
+          Category.assoc _ _ _
+          ∙ ap (λ x. image_to_kernel' ≫ x) (kernel_subobject-arrow' g)
+          ∙ e
+          ∙ sym (
+              Category.assoc _ _ _
+              ∙ ap (λ x. (image_subobject_iso f).inv ≫ x) a
+              ∙ image_subobject-arrow' f))
 
 -- ── rulesets
-pub ruleset unmarked = (HomologicalComplex.has_binary_biproduct_opposite_x_op,
-    HomologicalComplex.has_homotopy_cofiber_biprod_lift_op,
-    HomologicalComplex.has_homotopy_cofiber_op_functor)
-
-pub ruleset simps = (HomologicalComplex.path_object-lift-π₁, HomologicalComplex.path_object-π₀-ι,
-    HomologicalComplex.path_object-map_homological_complex_obj_iso-inv-map-π₀,
-    HomologicalComplex.path_object-lift-π₀, HomologicalComplex.path_object-lift-π₀_assoc,
-    HomologicalComplex.path_object-π₀-ι_assoc, HomologicalComplex.path_object-π₁-ι,
-    HomologicalComplex.path_object-map_homological_complex_obj_iso-inv-map-π₁,
-    HomologicalComplex.path_object-lift-π₁_assoc,
-    HomologicalComplex.path_object-map_homological_complex_obj_iso-inv-map-π₁_assoc,
-    HomologicalComplex.path_object-π₁-ι_assoc,
-    HomologicalComplex.path_object-map_homological_complex_obj_iso-inv-map-π₀_assoc)
+pub ruleset simps = (image_to_kernel-arrow, image_to_kernel-Epi-comp, image_to_kernel-arrow_apply,
+    image_to_kernel-comp-Mono, image_to_kernel-arrow_assoc, image_to_kernel-comp-hom-inv-comp,
+    image_subobject_iso-image_to_kernel', image_to_kernel'-kernel_subobject_iso,
+    image_to_kernel-zero_left, Subobject.of_le_as_image_to_kernel)

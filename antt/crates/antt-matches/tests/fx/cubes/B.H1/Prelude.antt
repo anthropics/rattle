@@ -1,10 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data L : Type 0 where
-  nl : L
-  cons : ℕ → L → L
-  sw : (a : ℕ) (l : L) (i : 𝕀) → L [ i = 0 ↦ cons a l | i = 1 ↦ cons a l ]
+from Prelude use ℕ, zero, suc, L, nl, cons, sw
+from src use r1
+from hand use r1·hand
+agree : (acc : ℕ) (x : L) → Id ℕ (r1 acc x) (r1·hand acc x)
+agree acc x = refl

@@ -1,384 +1,459 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Numbers as bytes in memory, for the proofs of `slice/loading.rt`.
+-- The proofs of `slice/patterns.rt`.
 from RattleGenerated.Prelude use ThisTarget
-mod Loading {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.core.specs.Numbers.Bits as bits
-from Rattle.core.specs.Text.Bytes use from_digits
-from RattleAssertions.Assertion {𝓁} use Resources, ◌-∗◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use truth
-from RattleAssertions.Shares use Share, half
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes, byte_number, from_offset, read_digits, read_number
-from RattleLanguage.Layout.Scalars use int_layout, is_byte
-from RattleLanguage.Layout.Shapes use aggregate_layout, array_shape, decode_fields, elements
-from RattleLanguage.Options use bind
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use IntTy, Ty, u16, u8
-from RattleLanguage.Target use Endianness, Target, big_endian, little_endian
-from RattleLanguage.Types use Concrete, array_of
-from RattleLanguage.Value use
-    Byte, Pointer, Value, Values, byte, fits, from_bits, next_value, no_values, uninit, width
-from RattleOwnership.Builtin {𝓁} use HasBuiltins, ffields
-from RattleOwnership.Meaning {𝓁} use mean, own
-from RattleOwnership.Model use Model, listed, number, number_of, pair, unlisted
-from RattleOwnership.References use scalar_model
+mod Matching {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.core.contracts {𝓁} as contracts
+use Rattle.core.crate.goals {𝓁} as goals
+from Rattle.core.crate.proofs.Sequences.Slice.Cutting {𝓁} use
+    halves, is_cut, is_middle, joined, left_alone, only_one
+use Rattle.core.crate.src
+from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use latest_local, naming_size
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use
+    arguments_of, decoded_drop, decoded_length, decoded_take, from_fields, id_of, open_slice,
+    slice_facts, slice_parts, slices_used
+from Rattle.core.specs.Lemmas.Steps.Wrappers {𝓁} use as_tuple
+from Rattle.core.specs.Lemmas.Written use with_clause
+use Rattle.core.types {𝓁} as types
+from RattleAssertions.Assertion {𝓁} use Resources
+from RattleContracts.Steps use implementing
+from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleDescriptions.DataType {𝓁} use fields_use
+from RattleDescriptions.Tuple {𝓁} use tuple_type
+use RattleGenerated.Logic.Types.Forms {𝓁} as Forms
+from RattleLanguage.Syntax use Ty
+from RattleLanguage.Target use address_space, unsigned_word
+from RattleLanguage.Types use instance_of, to_args
+from RattleLanguage.Value use Pointer, ptr
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Model use left_of, listed, number_of, right_of, unlisted
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Proofs.Lifetime use ⊑_trans
+from RattleOwnership.References use mut, mut_name, mut_now, variant
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Slice {𝓁} use Array, U8, array_arguments, as_struct, element_names
+from RattleOwnership.Slice {𝓁} use element_at
 from RattleOwnership.Values use
-    AreBytes, HasType, first_value, int_type, layout_for, other_values, type_size, values_in
-from RattleSep.Ghost {𝓁} use each_mono
-from RattleSep.Places.Arrays {𝓁} use array_size
-from RattleSep.Places.Laws {𝓁} use run_join, run_split
-from RattleSep.Places.Offsets {𝓁} use array_is
-from RattleSep.Places.Runs {𝓁} use each_append, each_cut, offset_twice, same_bytes
-from RattleSep.Places.Typing use array_variants, int_typed, layout_is, structure_of
-from RattleSep.Statements.Conversions {𝓁} use TransmutesTo
-from RattleSep.Statements.Unaligned {𝓁} use points_unaligned
+    a_usize, first_value, non_null_type, pointer_of, slice_length, slice_start, slice_value,
+    type_size
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Arrays {𝓁} use multiples_grow
+from RattleSep.Places.Typing use declared_variants, is_non_null
+from RattleSep.Statements.Control {𝓁} use Activation, Position, executing
+from RattleSep.Statements.Copies {𝓁} use converting, past_copies
+from RattleSep.Statements.Scalars use as_non_null, as_raw, usize_difference, usize_result
+from RattleSep.Statements.Steps {𝓁} use assigning, computing, returning, rewriting, sizing, typing
+from RattleSep.Statements.Symbolic use Assigned, local_value
 from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    along, assoc, assuming, comm, forget, itself, mono, rotate, second, ◌⨾◌
+from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, first, itself, mono, second, ◌⨾◌
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, ◌>>=◌, ◌>>◌
-from RattleTriples.Locations use offset_by
-from RattleTriples.Memory {𝓁} use byte_at, bytes_at
-from RattleTypes.Builtin.Owned {𝓁} use data_out, scalar_out
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, Proof, have, update, ◌>>=◌, ◌>>◌
+from RattleStatements.Proofs.Calls {𝓁} use goal_contract, known_by
+from RattleTypes.Lifetime use meet_left
+from RattleTypes.Observing use observed_both, observed_from_both, observed_possible
 from RattleTypes.Slice {𝓁} use HasSlices
-from RattleTypes.Slice.Arrays {𝓁} use array_unpack
-from RattleTypes.Slice.Buffers {𝓁} use AreNumbers, IsNumber, byte_models, byte_value
-from native.Bool use ltb
-from native.List use get_or, length
-from std.Bool use cond, false, true
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
-abbrev bytes_of : (count n : ℕ) → List ℕ
-bytes_of = bits.little_endian
-
--- ---- Numbers in either order
-
-abbrev pub digit_at : Endianness → (size : ℕ) → (ℕ → ℕ) → ℕ → ℕ
-digit_at little_endian _ digit i = digit i
-digit_at big_endian size digit i = digit (size - 1 - i)
-
-digits_read : (digit : ℕ → ℕ) (first count : ℕ) (xs : Bytes)
-    → ((i : ℕ) → i < count → byte_number (xs i) ≡ some (digit (first + i)))
-    → read_digits count xs ≡ some (from_digits digit first count)
-digits_read _ _ zero _ _ = refl
-digits_read digit first (suc count) xs each =
-    let at = λ (i : ℕ). some (digit i) in
-    let low : byte_number (xs 0) ≡ at first = each 0 omega ∙ ap at omega in
-    let high = digits_read digit (suc first) count (λ i. xs (suc i))
-        λ i below. each (suc i) (omega only below) ∙ ap at omega in
-    grind only (low, high)
-
-pub number_read : (order : Endianness) (digit : ℕ → ℕ) (count : ℕ) (xs : Bytes)
-    → ((i : ℕ) → i < count → byte_number (xs i) ≡ some (digit i))
-    → read_number order count xs ≡ some (from_digits (digit_at order count digit) 0 count)
-number_read little_endian digit count xs each =
-    digits_read digit 0 count xs λ i below. each i below ∙ ap (λ k. some (digit k)) omega
-number_read big_endian digit count xs each =
-    digits_read (digit_at big_endian count digit) 0 count (λ i. xs (count - 1 - i)) λ i below.
-      each (count - 1 - i) (omega only below) ∙ ap (λ k. some (digit k)) omega
-
-pub number_fits : (digit : ℕ → ℕ) (first count : ℕ)
-    → ((i : ℕ) → digit i < 256) → from_digits digit first count < 256 ^ count
-number_fits _ _ zero _ = omega
-number_fits digit first (suc count) small =
-    let rest = number_fits digit (suc first) count small in
-    let low = small first in
-    grind only (rest, low)
-
-pub digits_fit : (order : Endianness) (size : ℕ) (digit : ℕ → ℕ)
-    → ((i : ℕ) → digit i < 256) → (i : ℕ) → digit_at order size digit i < 256
-digits_fit little_endian _ _ small i = small i
-digits_fit big_endian size _ small i = small (size - 1 - i)
-
-is_small : (x : Byte) (n : ℕ) → byte_number x ≡ some n → n < 256 → is_byte x ≡ true
-is_small uninit _ _ _ = refl
-is_small (byte _ _) _ is small = grind only (is, small)
-
-small_number : (x : Byte) (n : ℕ) → is_byte x ≡ true → byte_number x ≡ some n → IsNumber x × (byte_value x ≡ n)
-small_number uninit _ _ never = absurd (cc only never)
-small_number (byte _ _) _ small is = ((refl, grind only small), cc only is)
-
-digits_found : (count : ℕ) (xs : Bytes) (n : ℕ)
-    → AreBytes xs
-    → read_digits count xs ≡ some n
-    → AreNumbers count xs × (map number_of (byte_models count xs) ≡ bytes_of count n) × n < 256 ^ count
-digits_found zero _ _ _ is = (λ _ never. absurd (omega only never), refl, grind only is)
-digits_found (suc count) xs n good is =
-    let later = λ (i : ℕ). xs (suc i) in
-    let (low, is_low, rest) = bind_found (byte_number (xs 0)) _ is in
-    let (high, is_high, sum) = bind_found (read_digits count later) _ rest in
-    let (numbers, spelled, below) = digits_found count later high (λ i. good (suc i)) is_high in
-    let (is_number, value) = small_number (xs 0) low (good 0) is_low in
-    let small = is_number.1 in
-    let parts : (low ≡ n % 256) × (high ≡ n / 256) = grind only (sum, small, value) in
-    (elim [ zero ↦ λ _. is_number | suc i ↦ λ inside. numbers i (omega only inside) ],
-      λ j. (value ∙ parts.0) j ∷ (spelled ∙ ap (bytes_of count) parts.1) j,
-      grind only (sum, small, value, below))
-
-pub number_found : (order : Endianness) (count : ℕ) (xs : Bytes) (n : ℕ)
-    → AreBytes xs
-    → read_number order count xs ≡ some n
-    → AreNumbers count xs
-      × (order ≡ little_endian → map number_of (byte_models count xs) ≡ bytes_of count n)
-      × n < 256 ^ count
-number_found little_endian count xs n good is =
-    let (numbers, spelled, below) = digits_found count xs n good is in (numbers, λ _. spelled, below)
-number_found big_endian count xs n good is =
-    let (numbers, _, below) =
-      digits_found count (λ i. xs (count - 1 - i)) n (λ i. good (count - 1 - i)) is in
-    (λ i inside.
-        subst (λ k. IsNumber (xs k)) (omega only inside) (numbers (count - 1 - i) (omega only inside)),
-      λ never. absurd (cc only never), below)
-
--- ---- An array's elements as bytes
-
-abbrev pub as_int : IntTy → Option ℕ → Option Value
-as_int ty found = bind found λ bits. some (Value.int ty (from_bits ty bits))
-
-abbrev pub AreModels : List Model → Values → Type 0
-AreModels [] _ = Unit {0}
-AreModels (m ∷ ms) values = (scalar_model (first_value values) ≡ m) × AreModels ms (other_values values)
-
-abbrev pub digits_in : List Model → ℕ → ℕ
-digits_in ms i = get_or (map number_of ms) i 0
-
-byte_read : (x : Byte) (v : Value)
-    → is_byte x ≡ true
-    → as_int u8 (read_digits 1 λ _. x) ≡ some v
-    → let n = number_of (scalar_model v) in (byte_number x ≡ some n) × n < 256
-byte_read uninit _ _ never = absurd (cc only never)
-byte_read (byte n _) v small is =
-    let value : Value.int u8 (pos n) ≡ v = grind only (small, is) in
-    subst (λ w. let k = number_of (scalar_model w) in (some n ≡ some k) × k < 256) value
-      (refl, grind only small)
-
-one_byte : (order : Endianness) (xs : Bytes) → read_number order 1 xs ≡ read_digits 1 λ _. xs 0
-one_byte little_endian _ = refl
-one_byte big_endian _ = refl
-
-elements_read : (target : Target) (ms : List Model) (start : ℕ) (xs : Bytes) (values : Values)
-    → AreBytes xs
-    → decode_fields (elements (int_layout target u8) start (length ms)) xs ≡ some values
-    → AreModels ms values
-    → ((i : ℕ) → i < length ms → byte_number (xs (start + i)) ≡ some (digits_in ms i))
-      × ((i : ℕ) → digits_in ms i < 256)
-elements_read _ [] _ _ _ _ _ _ = (λ _ never. absurd (omega only never), λ _. omega)
-elements_read target (m ∷ ms) start xs values good is models =
-    let each = int_layout target u8 in
-    let (v, is_v, rest) = bind_found (each.decode (from_offset start xs)) _ is in
-    let (vs, is_vs, all) = bind_found (decode_fields (elements each (start + 1) (length ms)) xs) _ rest in
-    let (model, others) =
-      subst (AreModels (m ∷ ms)) (sym (some-injective (next_value v vs) values all)) models in
-    let (low, small) =
-      byte_read (xs (start + 0)) v (good _)
-        (ap (as_int u8) (sym (one_byte target.endianness (from_offset start xs))) ∙ is_v) in
-    let (later, smalls) = elements_read target ms (start + 1) xs vs good is_vs others in
-    (elim [
-        | zero ↦ λ _. low ∙ ap (λ it. some (number_of it)) model
-        | suc i ↦ λ inside. ap (λ k. byte_number (xs k)) omega ∙ later i (omega only inside)
-      ],
-      elim [ zero ↦ subst (λ it. number_of it < 256) model small | suc i ↦ smalls i ])
-
--- ---- The bytes 1 and 0
-
-abbrev pub Tells : Endianness → Value → Type 0
-Tells order w = (n : ℕ) × (w ≡ Value.int u16 (pos n)) × (n ≡ 1 → order ≡ little_endian)
-
-abbrev one_zero : List Model
-one_zero = [ number 1, number 0 ]
-
-order_told : (order : Endianness)
-    → from_digits (digit_at order 2 (digits_in one_zero)) 0 2 ≡ 1
-    → order ≡ little_endian
-order_told little_endian _ = refl
-order_told big_endian never = absurd (grind only never)
+from RattleTypes.Slice.Arrays {𝓁} use array_end
+from RattleTypes.Slice.References {𝓁} use mut_slice_in, ref_slice_in, ref_slice_out, shared_split
+from RattleTyping.Givens {𝓁} use use_among
+from native.List use drop, take
+from std.List use [], ◌∷◌
+from std.Option use none, some
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub order : Endianness
-  order = S.declarations.target.endianness
+  abbrev word : Ty
+  word = Ty.int (unsigned_word S.declarations.target)
 
-  pub int_size : (ty : IntTy) → type_size (int_type ty) ≡ width ty / 8
-  int_size ty = λ i. (layout_is (int_type ty) (int_layout S.declarations.target ty) refl i).size
+  has_address : (T : Name) (p : Pointer) (i count : ℕ)
+      → (element_at T p count).address < address_space S.declarations.target
+      → i ≤ count
+      → (element_at T p i).address < address_space S.declarations.target
+  has_address T p i count has_end inside =
+      omega only (has_end, multiples_grow (type_size (concrete_of T)) i count inside)
 
-  -- ---- Part of a run
+  -- Of the local that was just set.
+  above_null : {X : Activation} {Γ : Hypotheses} {A : Assigned} {position : Position} {p : Pointer}
+      → local_value A (latest_local A) ≡ some (non_null_type, ptr p)
+      → (0 < p.address → Proof (executing X) Γ (A, position))
+      → Proof (executing X) Γ (A, position)
+  above_null {X} {Γ} {A} found rest = typing (latest_local A) found λ typed.
+      let it = is_non_null typed in rest (subst (λ y. 0 < (pointer_of y).address) it.1 it.2)
 
-  pub middle_of : {len : ℕ} (q : Share) (p : Pointer) (at count : ℕ) (xs : Bytes)
-      → at + count ≤ len
-      → let part = bytes_at q (offset_by p at) count λ i. xs (at + i) in
-        bytes_at q p len xs ⊢ part ∗ (part -∗ bytes_at q p len xs)
-  unfolding bytes_at
-  middle_of {len} q p at count xs fits =
-      let each = λ (i : ℕ). byte_at q (offset_by p i) (xs i) in
-      let later = λ (i : ℕ). each (at + i) in
-      let moved = λ (i : ℕ). byte_at q (offset_by (offset_by p at) i) (xs (at + i)) in
-      let rest = len - at - count in
-      let in_three : len ≡ at + (count + rest) = omega only fits in
-      along (λ n. bytes_at q p n xs) in_three
-      ⨾ each_cut at (count + rest) each
-      ⨾ mono itself (each_cut count rest later)
-      ⨾ rotate _ _ _
-      ⨾ mono
-          (each_mono count later moved
-            λ j _. along (λ x. byte_at q x (xs (at + j))) (sym (offset_twice p at j)))
-          (assuming _ _ _ (
-            mono itself (
-              each_mono count moved later
-                λ j _. along (λ x. byte_at q x (xs (at + j))) (offset_twice p at j))
-            ⨾ assoc _ _ _
-            ⨾ mono itself (comm _ _ ⨾ each_append count rest later)
-            ⨾ each_append at (count + rest) each
-            ⨾ along (λ n. bytes_at q p n xs) (sym in_three)))
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ ⦃slices : HasSlices⦄ where
+  middle_holds : goals.slice-patterns-middle
+  middle_holds G B x uses _ _ =
+      let own_contract = contracts.slice-patterns-middle-contract in
+      let used = goals.slice-patterns-middle-uses in
+      let K = known_by G B.callees used uses in
+      implementing src.slice-patterns-middle [ concrete_of x.T.name ]
+        (goal_contract own_contract none B x) K refl refl
+        λ g τ t lasts suits. do
+          let a = g.0
+          let T = x.T.name
+          let κ = a.ghost.0 0
+          let id = types.slice-RefSlice-head.id
+          let c = instance_of id (to_args [ concrete_of T ])
+          let v = first_value a.values
+          let m = left_of a.models
+          let p = pointer_of (slice_start v)
+          let n = slice_length v
+          typed ← typing 0 refl
+          let parts =
+              slice_parts
+                (declared_variants (K.has_types id _ refl) (to_args [ concrete_of T ]) refl) typed
+          rewriting 0 refl parts.0
+          let front = number_of (left_of (right_of a.models))
+          let back = number_of (left_of (right_of (right_of a.models)))
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "slice", "numbers" ] itself
+          _ ← naming_size word (left_of (right_of a.models)) G 1 "numbers" refl
+          _ ← naming_size word (left_of (right_of (right_of a.models))) G 2 "numbers" refl
+          is ← learn [ "slice" ] (slice_facts c κ T m v)
+          z ← learn [ "requires" ] (observed_possible _)
+          let fits : front + back ≤ n = omega only ((z.1).0, decoded_length (x.T.decode z.0) m is.0)
+          let r = element_at T p front
+          let in_space = has_address T p front n is.1 (omega only fits)
+          let kept = n - front - back
+          let rest = listed (drop front (unlisted m))
+          let result = listed (take kept (unlisted rest))
+          have [ "slice" ] [ "result" ] (
+              ref_slice_out c κ T m v
+              ⨾ shared_split T κ p n m front (omega only fits)
+              ⨾ second _
+              ⨾ shared_split T κ r (n - front) rest kept (omega only fits)
+              ⨾ first _
+              ⨾ ref_slice_in c κ T result (slice_value c (ptr r) (a_usize kept)))
+          past_copies refl
+          assigning refl
+          not_null ← above_null refl
+          assigning refl
+          past_copies refl
+          converting refl as_raw refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          _ ← sizing refl
+          computing refl (usize_result (front * type_size (concrete_of T)) (omega only in_space))
+          computing refl (usize_result r.address in_space)
+          assigning refl
+          converting refl (as_non_null {v = ptr r} (omega only not_null)) refl
+          past_copies refl
+          computing refl (usize_difference n front (omega only fits) parts.1)
+          past_copies refl
+          computing refl (usize_difference (n - front) back (omega only fits) (omega only parts.1))
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [ "result" ] refl (
+              choosing _ result (
+                with_clause λ π.
+                  let f = x.T.decode π in
+                  let outer =
+                    is_cut front (decoded_length f m is.0) (omega only fits) refl
+                      (decoded_drop f front (unlisted m)) in
+                  let inner =
+                    is_cut kept outer.2 (omega only fits) (decoded_take f kept (unlisted rest))
+                      refl in
+                  let it = is_middle n front back fits outer inner in
+                  record { count = it.count; rest = it.is_rest }))
 
-  -- ---- A run as a number. Half of the share remembers the bytes.
+  middle_mut_holds : goals.slice-patterns-middle_mut
+  middle_mut_holds G B x uses _ _ =
+      let own_contract = contracts.slice-patterns-middle_mut-contract in
+      let used = goals.slice-patterns-middle_mut-uses in
+      let K = known_by G B.callees used uses in
+      implementing src.slice-patterns-middle_mut [ concrete_of x.T.name ]
+        (goal_contract own_contract none B x) K refl refl
+        λ g τ t lasts suits. do
+          let a = g.0
+          let T = x.T.name
+          let κ = a.ghost.0 0
+          let id = types.slice-MutSlice-head.id
+          let c = instance_of id (to_args [ concrete_of T ])
+          let v = first_value a.values
+          let m = left_of a.models
+          let p = pointer_of (slice_start v)
+          let n = slice_length v
+          typed ← typing 0 refl
+          let parts =
+              slice_parts
+                (declared_variants (K.has_types id _ refl) (to_args [ concrete_of T ]) refl) typed
+          rewriting 0 refl parts.0
+          let front = number_of (left_of (right_of a.models))
+          let back = number_of (left_of (right_of (right_of a.models)))
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "slice", "numbers" ] itself
+          _ ← naming_size word (left_of (right_of a.models)) G 1 "numbers" refl
+          _ ← naming_size word (left_of (right_of (right_of a.models))) G 2 "numbers" refl
+          let in_use = ⊑_trans lasts (meet_left κ B.witnesses.during)
+          update [ "slice", "alive" ] [ "both" ] (open_slice c τ T m v in_use)
+          is ← obtain "both" itself
+          let has_end = array_end T is.1
+          z ← learn [ "requires" ] (observed_possible _)
+          let fits : front + back ≤ n =
+              omega only ((z.1).0, decoded_length (x.T.decode z.0) (mut_now m) is.0)
+          let r = element_at T p front
+          let in_space = has_address T p front n has_end (omega only fits)
+          let kept = n - front - back
+          update [ "both" ] [ "all" ]
+              (halves x.T κ τ p n (mut_name m, mut_now m) in_use front (omega only fits))
+          outer ← obtain "all" itself
+          have [ "all" ] [ "first", "rest", "outer", "alive" ] itself
+          update [ "rest", "alive" ] [ "all" ]
+              (halves x.T κ τ r (n - front) outer.1 in_use kept (omega only fits))
+          inner ← obtain "all" itself
+          have [ "all" ] [ "result", "last", "inner", "alive" ] itself
+          let result = mut (inner.0).0 (inner.0).1
+          have [ "result" ] [ "result" ]
+              (mut_slice_in c κ T result (slice_value c (ptr r) (a_usize kept)))
+          have [ "first", "last" ] [ "ends" ] (
+              mono (left_alone x.T κ p front outer.0)
+                (left_alone x.T κ (element_at T r kept) (n - front - kept) inner.1)
+              ⨾ observed_both _ _)
+          have [ "outer", "inner" ] [ "cuts" ] (observed_both _ _)
+          past_copies refl
+          assigning refl
+          not_null ← above_null refl
+          assigning refl
+          past_copies refl
+          converting refl as_raw refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          _ ← sizing refl
+          computing refl (usize_result (front * type_size (concrete_of T)) (omega only in_space))
+          computing refl (usize_result r.address in_space)
+          assigning refl
+          converting refl (as_non_null {v = ptr r} (omega only not_null)) refl
+          past_copies refl
+          computing refl (usize_difference n front (omega only fits) parts.1)
+          past_copies refl
+          computing refl (usize_difference (n - front) back (omega only fits) (omega only parts.1))
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [ "result", "cuts", "ends" ] refl (
+              choosing _ result (
+                mono itself (
+                  observed_from_both _ _ λ π cuts ends.
+                    let it = is_middle n front back fits (cuts.0).0 (cuts.1).0 in
+                    record {
+                      lower = record {
+                        count = it.count;
+                        before = it.is_rest;
+                        after =
+                            (cuts.0).1
+                            ∙ joined (ends.0 ∙ it.is_first)
+                                ((cuts.1).1 ∙ joined refl ends.1 ∙ it.is_last _);
+                      };
+                    })))
 
-  mod _ (ty : IntTy) (q : Share) (p : Pointer) (xs : Bytes) where
-    abbrev size : ℕ
-    size = width ty / 8
+  split_first_mut_holds : goals.slice-patterns-split_first_mut
+  split_first_mut_holds G B x uses _ _ =
+      let own_contract = contracts.slice-patterns-split_first_mut-contract in
+      let used = goals.slice-patterns-split_first_mut-uses in
+      let K = known_by G B.callees used uses in
+      implementing src.slice-patterns-split_first_mut [ concrete_of x.T.name ]
+        (goal_contract own_contract none B x) K refl refl
+        λ g τ t lasts suits. do
+          let a = g.0
+          let T = x.T.name
+          let κ = a.ghost.0 0
+          let id = types.slice-MutSlice-head.id
+          let c = instance_of id (to_args [ concrete_of T ])
+          let v = first_value a.values
+          let m = left_of a.models
+          let p = pointer_of (slice_start v)
+          let n = slice_length v
+          typed ← typing 0 refl
+          let parts =
+              slice_parts
+                (declared_variants (K.has_types id _ refl) (to_args [ concrete_of T ]) refl) typed
+          rewriting 0 refl parts.0
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "slice", "_" ] itself
+          let in_use = ⊑_trans lasts (meet_left κ B.witnesses.during)
+          update [ "slice", "alive" ] [ "both" ] (open_slice c τ T m v in_use)
+          is ← obtain "both" itself
+          let has_end = array_end T is.1
+          z ← learn [ "requires" ] (observed_possible _)
+          let fits : 1 ≤ n = omega only ((z.1).0, decoded_length (x.T.decode z.0) (mut_now m) is.0)
+          let r = element_at T p 1
+          let in_space = has_address T p 1 n has_end fits
+          let next = p.address + type_size (concrete_of T)
+          let is_next : next ≡ r.address = omega
+          update [ "both" ] [ "all" ] (halves x.T κ τ p n (mut_name m, mut_now m) in_use 1 fits)
+          both ← obtain "all" itself
+          have [ "all" ] [ "one", "rest", "cut", "alive" ] itself
+          update [ "one", "alive" ] [ "all" ] (only_one x.T κ τ p 1 both.0 in_use refl)
+          one ← obtain "all" itself
+          have [ "all" ] [ "one", "only", "alive" ] itself
+          let rest = mut (both.1).0 (both.1).1
+          let w = slice_value c (ptr (element_at T p 1)) (a_usize (n - 1))
+          let Pair = ((own_contract.at_generics S.declarations x).callable.stated a.ghost).result
+          have [ "one", "rest" ] [ "result" ] (
+              mono itself (mut_slice_in c κ T rest w ⨾ alone)
+              ⨾ from_fields (tuple_type (id_of Pair) 2 Forms.no_layout)
+                  (use_among G B.callees used uses (fields_use (as_tuple Pair 2)) refl)
+                  (arguments_of Pair) 0 [ one, rest ] [ ptr p, w ] refl λ _. tt)
+          past_copies refl
+          assigning refl
+          not_null ← above_null refl
+          assigning refl
+          past_copies refl
+          converting refl as_raw refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          _ ← sizing refl
+          computing refl (
+              usize_result next (omega only (in_space, is_next))
+              ∙ ap (λ k. some (a_usize k)) is_next)
+          assigning refl
+          converting refl (as_non_null {v = ptr r} (omega only not_null)) refl
+          past_copies refl
+          computing refl (usize_difference n 1 fits parts.1)
+          assigning refl
+          converting refl (as_non_null {v = ptr p} not_null) refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [ "result", "cut", "only" ] refl (
+              choosing _ (variant 0 [ one, rest ]) (
+                mono itself (
+                  observed_from_both _ _ λ π cut single. record {
+                    lower = record {
+                      count =
+                          omega only
+                            (fits, (cut.0).2, decoded_length (x.T.decode π) (mut_now m) is.0);
+                      before = (cut.0).0 ∙ joined single.0 refl;
+                      after = cut.1 ∙ joined single.1 refl;
+                    };
+                  })))
 
-    pub as_number : (digit : ℕ → ℕ) (n : ℕ)
-        → ((i : ℕ) → i < size → byte_number (xs i) ≡ some (digit i))
-        → ((i : ℕ) → digit i < 256)
-        → from_digits (digit_at order size digit) 0 size ≡ n
-        → fits ty (pos n) ≡ true
-        → bytes_at q p size xs
-          ⊢ bytes_at (half q) p size xs
-            ∗ points_unaligned (int_type ty) (half q) p (Value.int ty (pos n))
-    unfolding bytes_at
-    as_number digit n each small is fitting =
-        let kept = λ (i : ℕ). cond (ltb i size) (xs i) uninit in
-        let same : (i : ℕ) → i < size → xs i ≡ kept i = λ i below.
-          let inside : true ≡ ltb i size = grind only below in
-          ap (λ b. cond b (xs i) uninit) inside in
-        let are_bytes : AreBytes kept = λ i.
-          (elim (ltb i size) as (λ b. ltb i size ≡ b → is_byte (cond b (xs i) uninit) ≡ true) [
-            | true ↦ λ below. is_small (xs i) _ (each i (grind only below)) (small i)
-            | false ↦ λ _. refl
-          ]) refl in
-        let reads : read_number order size kept ≡ some n =
-          number_read order digit size kept
-            (λ i below. ap byte_number (sym (same i below)) ∙ each i below)
-          ∙ ap some is in
-        let decodes : (layout_for (int_type ty)).decode kept ≡ some (Value.int ty (pos n)) =
-          (λ i. (layout_is (int_type ty) (int_layout S.declarations.target ty) refl i).decode kept)
-          ∙ ap (λ found. bind found λ bits. some (Value.int ty (from_bits ty bits))) reads
-          ∙ grind only fitting in
-        run_split q p size xs
-        ⨾ mono itself (
-            same_bytes (λ _. half q) (λ _. half q) p size xs kept (λ i below. (refl, same i below))
-            ⨾ along (λ k. bytes_at (half q) p k kept) (sym (int_size ty))
-            ⨾ choosing _ (kept, decodes, int_typed ty (pos n) fitting, are_bytes) itself)
+  split_last_mut_holds : goals.slice-patterns-split_last_mut
+  split_last_mut_holds G B x uses _ _ =
+      let own_contract = contracts.slice-patterns-split_last_mut-contract in
+      let used = goals.slice-patterns-split_last_mut-uses in
+      let K = known_by G B.callees used uses in
+      implementing src.slice-patterns-split_last_mut [ concrete_of x.T.name ]
+        (goal_contract own_contract none B x) K refl refl
+        λ g τ t lasts suits. do
+          let a = g.0
+          let T = x.T.name
+          let κ = a.ghost.0 0
+          let id = types.slice-MutSlice-head.id
+          let c = instance_of id (to_args [ concrete_of T ])
+          let v = first_value a.values
+          let m = left_of a.models
+          let p = pointer_of (slice_start v)
+          let n = slice_length v
+          typed ← typing 0 refl
+          let parts =
+              slice_parts
+                (declared_variants (K.has_types id _ refl) (to_args [ concrete_of T ]) refl) typed
+          rewriting 0 refl parts.0
+          have [ "pre" ] [ "arguments", "requires" ] itself
+          have [ "arguments" ] [ "slice", "_" ] itself
+          let in_use = ⊑_trans lasts (meet_left κ B.witnesses.during)
+          update [ "slice", "alive" ] [ "both" ] (open_slice c τ T m v in_use)
+          is ← obtain "both" itself
+          let has_end = array_end T is.1
+          z ← learn [ "requires" ] (observed_possible _)
+          let fits : 1 ≤ n = omega only ((z.1).0, decoded_length (x.T.decode z.0) (mut_now m) is.0)
+          let kept = n - 1
+          let r = element_at T p kept
+          let in_space = has_address T p kept n has_end (omega only fits)
+          update [ "both" ] [ "all" ]
+              (halves x.T κ τ p n (mut_name m, mut_now m) in_use kept (omega only fits))
+          both ← obtain "all" itself
+          have [ "all" ] [ "rest", "one", "cut", "alive" ] itself
+          update [ "one", "alive" ] [ "all" ]
+              (only_one x.T κ τ r (n - kept) both.1 in_use (omega only fits))
+          one ← obtain "all" itself
+          have [ "all" ] [ "one", "only", "alive" ] itself
+          let rest = mut (both.0).0 (both.0).1
+          let w = slice_value c (ptr p) (a_usize kept)
+          let Pair = ((own_contract.at_generics S.declarations x).callable.stated a.ghost).result
+          have [ "one", "rest" ] [ "result" ] (
+              mono itself (mut_slice_in c κ T rest w ⨾ alone)
+              ⨾ from_fields (tuple_type (id_of Pair) 2 Forms.no_layout)
+                  (use_among G B.callees used uses (fields_use (as_tuple Pair 2)) refl)
+                  (arguments_of Pair) 0 [ one, rest ] [ ptr r, w ] refl λ _. tt)
+          past_copies refl
+          assigning refl
+          not_null ← above_null refl
+          assigning refl
+          past_copies refl
+          computing refl (usize_difference n 1 fits parts.1)
+          past_copies refl
+          converting refl as_raw refl
+          past_copies refl
+          assigning refl
+          past_copies refl
+          _ ← sizing refl
+          computing refl (usize_result (kept * type_size (concrete_of T)) (omega only in_space))
+          computing refl (usize_result r.address in_space)
+          assigning refl
+          past_copies refl
+          converting refl (as_non_null {v = ptr r} (omega only not_null)) refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          assigning refl
+          past_copies refl
+          returning refl
+          leaving [ "result", "cut", "only" ] refl (
+              choosing _ (variant 0 [ one, rest ]) (
+                mono itself (
+                  observed_from_both _ _ λ π cut single. record {
+                    lower = record {
+                      count =
+                          omega only
+                            (fits, (cut.0).1, decoded_length (x.T.decode π) (mut_now m) is.0);
+                      before = (cut.0).0 ∙ joined refl single.0;
+                      after = cut.1 ∙ joined refl single.1;
+                    };
+                  })))
 
-    pub as_run : (v : Value)
-        → points_unaligned (int_type ty) (half q) p v ∗ bytes_at (half q) p size xs
-          ⊢ bytes_at q p size xs
-    as_run v = by do
-      from [ "number", "run" ]
-      z ← obtain "number" itself
-      exact [ "run", "number" ] (
-          mono itself (along (λ k. bytes_at (half q) p k z.0) (int_size ty))
-          ⨾ run_join q p size xs z.0)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  pub slice-patterns-middle-by_hand : goals.slice-patterns-middle
+  slice-patterns-middle-by_hand G B x uses =
+      middle_holds ⦃builtins = G.runtime.builtins⦄
+        ⦃slices = slices_used G B.callees goals.slice-patterns-middle-uses uses refl⦄ G B x uses
 
-  -- ---- An array as a number
+  pub slice-patterns-middle_mut-by_hand : goals.slice-patterns-middle_mut
+  slice-patterns-middle_mut-by_hand G B x uses =
+      middle_mut_holds ⦃builtins = G.runtime.builtins⦄
+        ⦃slices = slices_used G B.callees goals.slice-patterns-middle_mut-uses uses refl⦄ G B x uses
 
-  mod _ (ty : IntTy) where
-    abbrev count : ℕ
-    count = width ty / 8
+  pub slice-patterns-split_first_mut-by_hand : goals.slice-patterns-split_first_mut
+  slice-patterns-split_first_mut-by_hand G B x uses =
+      split_first_mut_holds ⦃builtins = G.runtime.builtins⦄
+        ⦃slices = slices_used G B.callees goals.slice-patterns-split_first_mut-uses uses refl⦄ G B x
+        uses
 
-    abbrev array : Concrete
-    array = array_of (int_type u8) count
-
-    pub same_size : {v : Value} → HasType array v → type_size array ≡ type_size (int_type ty)
-    same_size typed =
-        (array_size S.valid_target typed.has_layout).0
-        ∙ ap (λ n. count * n) (int_size u8)
-        ∙ omega
-        ∙ sym (int_size ty)
-
-    abbrev pub joined : List Model → ℕ
-    joined ms = from_digits (digit_at order count (digits_in ms)) 0 count
-
-    abbrev pub Joins : List Model → Value → Type 0
-    Joins ms w = (w ≡ Value.int ty (pos (joined ms))) × ((i : ℕ) → digits_in ms i < 256)
-
-    pub joins : {v : Value} (ms : List Model)
-        → HasType array v
-        → (length ms ≡ count) × AreModels ms (values_in v)
-        → ((n : ℕ) → n < 256 ^ count → fits ty (pos n) ≡ true)
-        → TransmutesTo array (int_type ty) v (Joins ms)
-    joins {v} ms typed (long, models) fit _ it =
-        let target = S.declarations.target in
-        let laid = typed.has_layout in
-        let b = it.bytes in
-        let each = int_layout target u8 in
-        let of_array : aggregate_layout target array (array_shape each count) ≡ layout_for array =
-          ap (λ l. aggregate_layout target array (array_shape l count))
-            (sym (layout_is (int_type u8) each refl))
-          ∙ ap (aggregate_layout target array) (array_is laid).1
-          ∙ (structure_of laid (array_variants (int_type u8) count)).is in
-        let (values, is, whole) =
-          bind_found (decode_fields (elements each 0 count) b) _ ((λ j. (of_array j).decode b) ∙ it.decodes) in
-        let (spelled, small) =
-          elements_read target ms 0 b values it.are_bytes
-            (ap (λ n. decode_fields (elements each 0 n) b) long ∙ is)
-            (subst (λ w. AreModels ms (values_in w))
-              (sym (some-injective (Value.aggregate array 0 values) v whole)) models) in
-        let digits = λ (i : ℕ) (inside : i < count).
-          ap (λ k. byte_number (b k)) omega ∙ spelled i (omega only (inside, long)) in
-        let fitting = fit _ (number_fits _ 0 count (digits_fit order count (digits_in ms) small)) in
-        (Value.int ty (pos (joined ms)),
-          (λ i. (layout_is (int_type ty) (int_layout target ty) refl i).decode b)
-            ∙ ap (as_int ty) (number_read order (digits_in ms) count b digits)
-            ∙ grind only fitting,
-          int_typed ty (pos (joined ms)) fitting,
-          (refl, small))
-
-  mod _ ⦃B : HasBuiltins⦄ ⦃A : HasSlices⦄ where
-    fields_modeled : (ms : List Model) (values : Values)
-        → mean (ffields (element_names U8 (length ms)) (listed ms) values) ⊢ truth (AreModels ms values)
-    unfolding element_names
-    fields_modeled [] _ = forget ⨾ give tt
-    fields_modeled (m ∷ ms) values =
-        mono (scalar_out (Ty.int u8) m _) (fields_modeled ms (other_values values))
-        ⨾ for_each_beside _ _ λ model. second _ ⨾ for_each λ others. give (model, others)
-
-    pub array_modeled : (count : ℕ) (m : Model) (v : Value)
-        → own (Array U8 count) m v
-          ⊢ truth ((length (unlisted m) ≡ count) × AreModels (unlisted m) (values_in v))
-    array_modeled count m v =
-        let ms = unlisted m in
-        let values = values_in v in
-        array_unpack U8 count m v
-        ⨾ for_each λ z.
-          let (long, is) = z.1 in
-          along (λ r. own (as_struct (array_arguments U8 count)) r v) (sym is)
-          ⨾ data_out _ _ (pair (number 0) m) v
-          ⨾ along (λ n. mean (ffields (element_names U8 n) m values)) (sym long.1)
-          ⨾ along (λ x. mean (ffields (element_names U8 (length ms)) x values)) (sym long.0)
-          ⨾ fields_modeled ms values
-          ⨾ for_each λ models. give (long.1, models)
-
-  -- ---- The probe
-
-  abbrev two_bytes : Concrete
-  two_bytes = array_of (int_type u8) 2
-
-  abbrev pub one_and_zero : Value
-  one_and_zero =
-      Value.aggregate two_bytes 0
-        (next_value (Value.int u8 (pos 1)) (next_value (Value.int u8 (pos 0)) no_values))
-
-  pub probes :
-      HasType two_bytes one_and_zero → TransmutesTo two_bytes (int_type u16) one_and_zero (Tells order)
-  probes typed nans it =
-      let (w, decodes, is_typed, is) =
-        joins u16 one_zero typed (refl, (refl, (refl, tt))) (λ _ below. grind only below) nans it in
-      (w, decodes, is_typed, (joined u16 one_zero, is.0, order_told order))
+  pub slice-patterns-split_last_mut-by_hand : goals.slice-patterns-split_last_mut
+  slice-patterns-split_last_mut-by_hand G B x uses =
+      split_last_mut_holds ⦃builtins = G.runtime.builtins⦄
+        ⦃slices = slices_used G B.callees goals.slice-patterns-split_last_mut-uses uses refl⦄ G B x
+        uses

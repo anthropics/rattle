@@ -1,264 +1,124 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Writes types and their definitions as the compiler resolved them, with no alias and each name in full.
+//! Checks that a crate's statics and thread locals start as they are described.
+//!
+//! Its theorem assumes that, so with a wrong description it could claim anything. The verdict checks it
+//! again, but a library has no verdict.
 
-use types::{
-    Access, DataRef, Definition, Field, FloatTy, Generics, Head, HeadRef, IntTy, Lifetime,
-    Parameter, Scalar, TypeRef,
-};
+ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
 
-#[derive(Drop)]
-enum Piece<'a> {
-    Text(&'static str),
-    Type(TypeRef<'a>),
+use crate::Theorem;
+use crate::hiding::Hiding;
+use crate::select::Selected;
+use crate::verdict::staged::{quote_limits, target};
+use antt::{Location, Module, Project, Term};
+use base::{ItemId, ItemPath, Name, Span};
+use goals::{Library, Plan, linking};
+use limits::CompilationConfig;
+use mir::Declaration;
+use quote::quote_id;
+
+#[never_panics]
+fn start_name(id: ItemId) -> String {
+    format!("start-{:016x}", id.to_bits())
 }
 
 #[never_panics]
-pub(super) fn spell(whole: TypeRef<'_>) -> String {
-    let (mut text, mut pending) = (String::new(), vec![Piece::Type(whole)]);
-    while let Some(piece) = pending.pop() {
-        match piece {
-            Piece::Text(it) => text.push_str(it),
-            Piece::Type(ty) => {
-                let mut rest = start(ty, &mut text);
-                rest.reverse();
-                pending.append(&mut rest);
-            }
-        }
-    }
-    text
+fn claims_path(krate: &str) -> ItemPath {
+    Library::Link.path(krate).child("claims")
 }
 
-/// With each variant's discriminant, and each field's name or number.
-#[never_panics]
-pub(super) fn spell_definition(data: DataRef<'_>) -> String {
-    let (repr, generics) = (repr_of(data.get()), generics_of(data.item().generics()));
-    let (path, mut variants) = (data.item().path().as_str(), Vec::new());
-    let mut discriminants = statements::discriminants(data).into_iter();
-    for (variant, fields) in data.variants_with_fields() {
-        let fields = fields_of(&fields);
-        variants.push(match discriminants.next() {
-            Some(value) if data.get().is_enum() => format!("{}{fields} = {value}", variant.name()),
-            _ => fields,
-        });
+/// Exports an `OfStart` for each one, since the type check can't supply a hidden part.
+pub fn add_starts(
+    plan: &Plan<'_>,
+    selected: &Selected<'_, '_>,
+    hiding: &mut Hiding,
+    project: &mut Project,
+)
+    panics_only_if { AnttMayPanic }
+{
+    let (mut starts, mut ids) = (statements::module_for_any_target(), Vec::new());
+    for it in &selected.statics {
+        let start = guards("static_start").apply(plan.static_item(it));
+        starts.define(&start_name(it.id()), guards("Start"), start, None);
+        ids.push(it.id());
+    }
+    for it in &selected.thread_locals {
+        let start = guards("local_start")
+            .apply(quote_id(it.id()))
+            .apply(it.mir())
+            .apply(plan.local_item(it.id(), it.name()));
+        starts.define(&start_name(it.id()), guards("Start"), start, None);
+        ids.push(it.id());
     }
 
-    let variants = variants.join(", ");
-    if data.get().is_enum() {
-        format!("{repr}enum {path}{generics} {{ {variants} }}")
-    } else {
-        format!("{repr}struct {path}{generics}{variants}")
+    let library = Library::Link.path(plan.krate()).child("starts");
+    hiding.add(project, library.clone(), starts);
+
+    let mut claims = statements::module_for_any_target();
+    for id in &ids {
+        let name = start_name(*id);
+        let holds = Term::Local(0).apply(Term::global(&library, &name));
+        let claim = hiding.for_any_parts(&library, &name, guards("Large"), holds);
+        claims.define(&name, guards("OfStart"), Term::lambda("Holds", claim), None);
     }
+    project.add_module(claims_path(plan.krate()), claims);
+    project.export(&claims_path(plan.krate()));
 }
 
+/// These checks take layouts, so they go with the crate's type check. A failed one has the crate's
+/// `number` for its file, and one more than its declaration's index for its offset.
 #[never_panics]
-fn repr_of(definition: &Definition) -> String {
-    let mut all = Vec::new();
-    match definition.tag() {
-        Some(tag) => all.push(String::from(scalar_name(Scalar::Int(tag)))),
-        None if definition.is_transparent() => all.push(String::from("transparent")),
-        None if definition.has_repr() => all.push(String::from("C")),
-        None => {}
-    }
-    if definition.align() > 1 {
-        all.push(format!("align({})", definition.align()));
-    }
-    unless_empty("#[repr(", &all, ")] ")
-}
+pub fn check_starts(
+    theorem: &Theorem,
+    number: u32,
+    limits: CompilationConfig,
+    typing: &mut Module,
+) {
+    let (place, mut offset) = (theorem.place(), 0u32);
 
-#[never_panics]
-fn generics_of(generics: &Generics) -> String {
-    let mut all = Vec::new();
-    for lifetime in 0..generics.lifetime_count() {
-        all.push(lifetime_name(generics, Lifetime::Declared(lifetime)));
-    }
-    for parameter in generics.parameters() {
-        if let Parameter::Type(name) | Parameter::Const(name) = parameter {
-            all.push(String::from(name.as_str()));
-        }
-    }
-    unless_empty("<", &all, ">")
-}
-
-#[never_panics]
-fn fields_of(fields: &[(&Field, TypeRef<'_>)]) -> String {
-    let mut all = Vec::new();
-    for &(field, ty) in fields {
-        let pinning = if field.is_pinned() { "pin " } else { "" };
-        all.push(format!("{pinning}{}: {}", field.name(), spell(ty)));
-    }
-    unless_empty(" { ", &all, " }")
-}
-
-#[never_panics]
-fn unless_empty(opening: &str, all: &[String], closing: &str) -> String {
-    if all.is_empty() {
-        return String::new();
-    }
-    format!("{opening}{}{closing}", all.join(", "))
-}
-
-/// Writes what comes before the first child, and gives what follows.
-#[never_panics]
-fn start<'a>(ty: TypeRef<'a>, text: &mut String) -> Vec<Piece<'a>> {
-    let (lifetimes, mut children) = (lifetimes_of(ty), shown_children(ty));
-    match ty.head_ref() {
-        HeadRef::Plain(Head::Scalar(scalar)) => around(scalar_name(scalar), &[], "", "", text),
-        HeadRef::Plain(Head::Never) => around("!", &[], "", "", text),
-        HeadRef::Plain(Head::Number(number)) => around(&format!("{number}"), &[], "", "", text),
-        HeadRef::Plain(Head::Parameter(index)) => {
-            let name = parameter_name(ty.item().generics(), index);
-            around(name, &[], "", "", text)
-        }
-        HeadRef::Plain(Head::Reference(access)) => {
-            let opening = format!("&{lifetimes} {}", access_name(access));
-            around(&opening, &children, "", "", text)
-        }
-        HeadRef::Plain(Head::Pointer { is_mutable: true }) => around(
-            "*mut ", &children, "", "", text,
-        ),
-        HeadRef::Plain(Head::Pointer { .. }) => around("*const ", &children, "", "", text),
-        HeadRef::Plain(Head::Array) => around("[", &children, "; ", "]", text),
-        HeadRef::Plain(Head::Tuple) => around("(", &children, ", ", ",)", text),
-        HeadRef::Plain(Head::MaybeUninit) => around("MaybeUninit<", &children, "", ">", text),
-        HeadRef::Plain(Head::Dyn) => around(
-            &format!("dyn {lifetimes} + "),
-            &children,
-            " + ",
-            "",
-            text,
-        ),
-        HeadRef::Plain(Head::Function { .. }) => {
-            let parameters = children.split_off(children.len().min(1));
-            let mut rest = around("fn(", &parameters, ", ", ") -> ", text);
-            rest.append(&mut around("", &children, "", "", text));
-            rest
-        }
-        HeadRef::Named(it) => applied(it.item().path().as_str(), &lifetimes, &children, text),
-        HeadRef::Bound { of, .. } => applied(
-            of.item().path().as_str(),
-            &lifetimes,
-            &children,
-            text,
-        ),
-        // The verdict refuses the others, but where nothing owns them.
-        _ => around("_", &[], "", "", text),
-    }
-}
-
-#[never_panics]
-fn applied<'a>(
-    path: &str,
-    lifetimes: &str,
-    children: &[TypeRef<'a>],
-    text: &mut String,
-) -> Vec<Piece<'a>> {
-    match (lifetimes.is_empty(), children.is_empty()) {
-        (true, true) => around(path, children, "", "", text),
-        (false, false) => around(&format!("{path}<{lifetimes}, "), children, ", ", ">", text),
-        _ => around(&format!("{path}<{lifetimes}"), children, ", ", ">", text),
-    }
-}
-
-#[never_panics]
-fn around<'a>(
-    opening: &str,
-    children: &[TypeRef<'a>],
-    between: &'static str,
-    closing: &'static str,
-    text: &mut String,
-) -> Vec<Piece<'a>> {
-    text.push_str(opening);
-    let mut rest = Vec::new();
-    for &child in children {
-        if !rest.is_empty() {
-            rest.push(Piece::Text(between));
-        }
-        rest.push(Piece::Type(child));
-    }
-    rest.push(Piece::Text(closing));
-    rest
-}
-
-/// Source doesn't write a witness.
-#[never_panics]
-fn shown_children<'a>(ty: TypeRef<'a>) -> Vec<TypeRef<'a>> {
-    let mut shown = Vec::new();
-    for child in ty.children() {
+    for it in theorem.mir.declarations() {
+        offset = offset.saturating_add(1);
         if !matches!(
-            child.head(),
-            Head::Impl(_) | Head::BuiltIn(_) | Head::DynTable
+            it.item().get(),
+            Declaration::Static(_) | Declaration::ThreadLocal(_)
         ) {
-            shown.push(child);
+            continue;
         }
-    }
-    shown
-}
 
-#[never_panics]
-fn lifetimes_of(ty: TypeRef<'_>) -> String {
-    let mut all = Vec::new();
-    for &lifetime in ty.lifetimes() {
-        all.push(lifetime_name(ty.item().generics(), lifetime));
-    }
-    all.join(", ")
-}
-
-/// An elided one gets its number.
-#[never_panics]
-fn lifetime_name(generics: &Generics, lifetime: Lifetime) -> String {
-    match lifetime {
-        Lifetime::Static => String::from("'static"),
-        Lifetime::Declared(index) => match generics.lifetimes().get(index as usize) {
-            Some(name) if name.as_str() != "_" =>
-                format!("'{}", name.as_str().trim_start_matches('\'')),
-            _ => format!("'{index}"),
-        },
-        _ => String::from("'_"),
+        let name = start_name(it.id());
+        let is_right = guards("IsAsDescribed")
+            .apply(target())
+            .apply(quote_limits(limits))
+            .apply(place.cite(theorem.code_library(), "code"))
+            .apply(place.cite(Library::Typing, "headers"));
+        let statement = Term::global(&claims_path(place.krate), &name).apply(is_right);
+        let location = Location::new(number, Span::new(offset, 0));
+        typing.define_opaque(
+            &name,
+            crate::target::for_the_build(statement),
+            Term::lambda("_", linking("refl")),
+            Some(location),
+        );
     }
 }
 
+/// The item whose check failed at this location, if it is one of those.
 #[never_panics]
-fn parameter_name(generics: &Generics, index: u32) -> &str {
-    match generics.parameters().get(index as usize) {
-        Some(Parameter::Type(name) | Parameter::Const(name)) => name.as_str(),
-        _ => "_",
-    }
+pub fn misdescribed(theorem: &Theorem, location: Location) -> Option<Name> {
+    let index = location.span().start().checked_sub(1)?;
+    Some(
+        theorem
+            .mir
+            .declarations()
+            .get(index as usize)?
+            .name()
+            .clone(),
+    )
 }
 
 #[never_panics]
-fn access_name(access: Access) -> &'static str {
-    match access {
-        Access::Shared => "",
-        Access::Unique => "mut ",
-        Access::Pinned => "pin mut ",
-        Access::Owning => "own ",
-        Access::OwningPinned => "own pin ",
-    }
-}
-
-#[never_panics]
-fn scalar_name(scalar: Scalar) -> &'static str {
-    match scalar {
-        Scalar::Unit => "()",
-        Scalar::Bool => "bool",
-        Scalar::Char => "char",
-        Scalar::Int(IntTy::U8) => "u8",
-        Scalar::Int(IntTy::U16) => "u16",
-        Scalar::Int(IntTy::U32) => "u32",
-        Scalar::Int(IntTy::U64) => "u64",
-        Scalar::Int(IntTy::U128) => "u128",
-        Scalar::Int(IntTy::Usize) => "usize",
-        Scalar::Int(IntTy::I8) => "i8",
-        Scalar::Int(IntTy::I16) => "i16",
-        Scalar::Int(IntTy::I32) => "i32",
-        Scalar::Int(IntTy::I64) => "i64",
-        Scalar::Int(IntTy::I128) => "i128",
-        Scalar::Int(IntTy::Isize) => "isize",
-        Scalar::Float(FloatTy::Binary32) => "f32",
-        Scalar::Float(FloatTy::Binary64) => "f64",
-        Scalar::MaybeNan(FloatTy::Binary32) => "MaybeNan<f32>",
-        Scalar::MaybeNan(FloatTy::Binary64) => "MaybeNan<f64>",
-    }
+fn guards(name: &str) -> Term {
+    quote::cite("RattleGenerated", "Guards", name)
 }

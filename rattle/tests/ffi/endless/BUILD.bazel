@@ -1,18 +1,11 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("//tests:defs.bzl", "OVERFLOWED", "program_test")
+int descend(void);
 
-cc_library(
-    name = "callers",
-    srcs = ["callers.c"],
-)
-
-program_test(
-    name = "endless",
-    cc_deps = [":callers"],
-    interpret = False,
-    proved = False,
-    status = OVERFLOWED,
-)
+// Its frame is large, so that it is C which passes the stack's limit.
+int descend_in_c(void) {
+    volatile char frame[20000];
+    frame[0] = 1;
+    return descend() + frame[0];
+}

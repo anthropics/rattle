@@ -1,26 +1,37 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Says why a scene was refused.
+//! Writes a picture to standard output. With `save`, it writes the scene instead.
 
-use optics::{Point, Shape};
-use ordinary::Flaw;
+#![dialect(Rust)]
 
-pub fn explain(flaw: Flaw) -> String {
-    match flaw {
-        Flaw::ZFighting(a, b) => format!("z-fighting between {} and {}", name(a), name(b)),
-        Flaw::TooWhite(it) => format!("{} has a color of 255, and the limit is 254", name(it)),
-        Flaw::HoldsTheEye(it) => format!("the camera is in or on {}", name(it)),
-        Flaw::FlatBlock(it) => format!("{} has no volume", name(it)),
-        Flaw::FlatView => "the camera's view has no area".to_string(),
-        Flaw::PointSun => "the sun's radius is 0".to_string(),
+mod flaws;
+mod save;
+
+use std::io::Write;
+
+const USAGE: &str = "usage: demo plain|fast|save stairs|town|room|hall|desk WIDTH HEIGHT > FILE";
+
+fn main() {
+    let word = |at| std::env::args().nth(at).expect(USAGE);
+    let width: u16 = word(3).parse().expect(USAGE);
+    let height: u16 = word(4).parse().expect(USAGE);
+    let scene = scenes::named(&word(2), width, height).expect(USAGE);
+    if let Err(flaw) = ordinary::check(&scene) {
+        eprintln!("the scene is refused: {}", flaws::explain(flaw));
+        std::process::exit(1);
     }
-}
 
-fn name(shape: Shape) -> String {
-    let at = |Point { x, y, z }: Point| format!("({x}, {y}, {z})");
-    match shape {
-        Shape::Ball { center, radius } => format!("the ball of radius {radius} at {}", at(center)),
-        Shape::Block { low, high } => format!("the block from {} to {}", at(low), at(high)),
+    let pixels = match word(1).as_str() {
+        "plain" => plain::render(&scene),
+        "fast" => fast::render(&scene),
+        "save" => return std::io::stdout().write_all(&save::file(&scene)).unwrap(),
+        _ => panic!("{USAGE}"),
+    };
+
+    let mut file = format!("P6 {width} {height} 255\n").into_bytes();
+    for pixel in pixels {
+        file.extend_from_slice(&[pixel.red, pixel.green, pixel.blue]);
     }
+    std::io::stdout().write_all(&file).unwrap();
 }

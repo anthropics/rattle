@@ -3,83 +3,97 @@
 -- Authors: Johannes Hölzl, Jens Wagemaker, Aaron Anderson
 -- Modified by Anthropic, 2026-12-13
 --
--- # Finiteness of divisors
+-- # Factors as finsupp
 --
--- ## Main results
--- * `UniqueFactorizationMonoid.fintype_subtype_dvd`: elements of a UFM with finitely many units
---   have finitely many divisors.
+-- ## Main definitions
+-- * `factorization`: the multiset of irreducible factors as a `Finsupp`.
 
-from mathlib.Algebra.Divisibility.Basic use dvd_trans, semigroup_dvd
-use mathlib.Algebra.Divisibility.Units.Units
-from mathlib.Algebra.GcdMonoid.Basic use
-    StrongNormalizationMonoid, StrongNormalizationMonoid-to_normalization_monoid
+from mathlib.Algebra.GcdMonoid.Basic use NormalizationMonoid
+from mathlib.Algebra.Group.Equiv.Defs use AddEquivClass-to_add_hom_class
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+from mathlib.Algebra.Group.Finsupp use
+    Finsupp-add_monoid, Finsupp-add_zero_class, Finsupp-has_add, Finsupp-nat_smul
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-add, map-nsmul
 from mathlib.Algebra.Group.Monoid use
-    CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul_one_class,
-    MulOneClass-to_mul_one
-from mathlib.Algebra.Group.Semigroup use CommSemigroup-to_comm_magma, mul_comm
-from mathlib.Algebra.Group.Units.Defs use Units-coded, ◌ˣ
-use mathlib.Algebra.GroupWithZero.Associated.Associated
+    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid-to_add_monoid, MulOne-to_one
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_monoid
+from mathlib.Algebra.GroupWithZero.Associated use ◌~ᵤ◌
 from mathlib.Algebra.GroupWithZero.Defs use
-    CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
-    MonoidWithZero-to_mul_zero_one_class, MonoidWithZero-to_semigroup_with_zero,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class,
-    SemigroupWithZero-to_semigroup
-from mathlib.Algebra.GroupWithZero.Divisibility use ne-zero_of_dvd-ne-zero
-from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Core.Classical use classical_eq
-from mathlib.Core.Prelude use DecidableEq
-from mathlib.Data.Finset.Defs use Finset-set_like
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Data.Fintype.Defs use Fintype
-use mathlib.Data.Fintype.Defs.Fintype
-from mathlib.Data.Multiset.Defs use
-    Multiset, Multiset-coded, Multiset-decidable_eq, Multiset-has_membership, Multiset-partial_order
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le
-from mathlib.Prelude.Base use
-    Coded, El-coded, El-mere, Subtype, logic, obtain, Π_coded, Σ_coded, ∃_encodes, ∥∥₁_mere,
-    ≡_encodes, 𝟘, ◌*◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌
+    CommMonoidWithZero, CommMonoidWithZero-to_monoid_with_zero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class
+from mathlib.Algebra.GroupWithZero.Nat use Nat-mul_zero_class
+from mathlib.Algebra.Order.Group.Multiset use Multiset-add_cancel_comm_monoid
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Data.Finsupp.Defs.Finsupp
+from mathlib.Data.Multiset.AddSub use Multiset-has_add
+from mathlib.Instances.Parts.Algebra use basics, class_codes, monoid_homs, semirings
+from mathlib.Prelude.Base use Coded, ap, refl, ℕ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌^◌, ◌•◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DecidableEq, Finsupp-coded, Finsupp-fun_like-coe, Finsupp-has_zero, Multiset-coded,
+    Multiset-has_zero, ◌→₀◌
 from mathlib.RingTheory.UniqueFactorizationDomain.Defs use UniqueFactorizationMonoid
+use mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid
 from std.Logic use ◌≢◌
-mod Finset where
-  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
-  pub from mathlib.Data.Finset.Prod.Finset use mem-product
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
 mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Basic.Multiset use prod-dvd-prod_of_le
-  pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
-  pub from mathlib.Data.Finset.Dedup.Multiset use mem-to_finset, to_finset
-  pub from mathlib.Data.Multiset.Powerset.Multiset use mem-powerset, powerset
-pub mod UniqueFactorizationMonoid where
-  pub from mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors.UniqueFactorizationMonoid use
-      dvd_iff_normalized_factors-le-normalized_factors, normalized_factors, prod-normalized_factors,
-      strong_normalization_monoid
+  unfoldable pub from mathlib.Data.Finset.Dedup.Multiset use to_finset
+  unfoldable pub from mathlib.Data.Finsupp.Multiset.Multiset use to_finsupp
+  unfoldable pub from mathlib.Data.Multiset.Count.Multiset use count, count_p
 
-pub mod UniqueFactorizationMonoid where
-  -- If `y` is a nonzero element of a unique factorization monoid with finitely many units (e.g.
-  -- `ℤ`, the ideals of the ring of integers of K), it has finitely many divisors.
-  abbrev pub fintype_subtype_dvd {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃ufmM : UniqueFactorizationMonoid M⦄
-      ⦃ftM : Fintype (M ˣ)⦄ (y : M) (hy : y ≢ 𝟘)
-      → Fintype (Subtype λ (x : M). x ∣ᵖ y)
-  fintype_subtype_dvd {M} y hy =
-      Fintype.subtype _ (p ⦃n = strong_normalization_monoid⦄ ⦃d = classical_eq⦄)
-    where
-      p : ⦃n : StrongNormalizationMonoid M⦄ ⦃d : DecidableEq M⦄ (x : M)
-          → x ∈ Finset.image
-                (λ (s : Multiset M × M ˣ). s.1.val * Multiset.prod s.0)
-                (Multiset.to_finset (Multiset.powerset (normalized_factors y)) ×ˢᶠ Finset.univ)
-            ↔ x ∣ y
-      p x =
-          simp (Finset.mem-image, Finset.mem-product, Multiset.mem-to_finset, Multiset.mem-powerset,
-              Finset.mem-univ, logic)
-            (λ a. obtain a λ s (hs, e). rw (← e) (
-                (Units.mul_left_dvd {u = s.1}).1 (
-                  dvd_trans (Multiset.prod-dvd-prod_of_le hs)
-                    (Associated.dvd (prod-normalized_factors hy)))),
-              λ h.
-                let hx = ne-zero_of_dvd-ne-zero hy h in
-                obtain (Associated.unfold (prod-normalized_factors hx)) λ u hu.
-                  ∣ ((normalized_factors x, u),
-                    ((dvd_iff_normalized_factors-le-normalized_factors hx hy).0 h,
-                    mul_comm _ _ ∙ hu)) ∣₁)
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoidWithZero α⦄
+    ⦃ufmα : UniqueFactorizationMonoid α⦄ ⦃mα' : NormalizationMonoid α⦄ ⦃dα : DecidableEq α⦄ where
+  -- This returns the multiset of irreducible factors as a `Finsupp`.
+  unfoldable pub factorization : (n : α) → α →₀ ℕ
+  factorization n = ⟦ Multiset.to_finsupp {α = α} ⟧ (UniqueFactorizationMonoid.normalized_factors n)
+
+  pub factorization-eq-count : {n p : α}
+      → ⟦ factorization n ⟧ p ≡ Multiset.count p (UniqueFactorizationMonoid.normalized_factors n)
+  unfolding DFunLike.coe Multiset.count Multiset.count_p Multiset.to_finsupp factorization
+  factorization-eq-count = refl
+
+  pub factorization-zero : factorization 𝟘 ≡ 𝟘
+  unfolding factorization
+  factorization-zero = rw (UniqueFactorizationMonoid.normalized_factors-zero,
+      AddEquiv.map-zero (Multiset.to_finsupp {α = α}))
+
+  pub factorization-one : factorization 𝟙 ≡ 𝟘
+  unfolding factorization
+  factorization-one = rw (UniqueFactorizationMonoid.normalized_factors-one,
+      AddEquiv.map-zero (Multiset.to_finsupp {α = α}))
+
+  -- The support of `factorization n` is exactly the Finset of normalized factors
+  pub support-factorization : {n : α}
+      → (factorization n).support
+        ≡ Multiset.to_finset (UniqueFactorizationMonoid.normalized_factors n)
+  unfolding DFunLike.coe Multiset.to_finset Multiset.to_finsupp factorization
+  support-factorization = refl
+
+  -- For nonzero `a` and `b`, the power of `p` in `a * b` is the sum of the powers in `a` and `b`
+  pub factorization-mul : {a b : α} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘)
+      → factorization (a * b) ≡ factorization a + factorization b
+  unfolding factorization
+  factorization-mul ha hb =
+      rw (UniqueFactorizationMonoid.normalized_factors-mul ha hb, map-add Multiset.to_finsupp)
+
+  -- For any `p`, the power of `p` in `x ^ n` is `n` times the power in `x`
+  pub factorization-pow : {x : α} {n : ℕ} → factorization (x ^ n) ≡ n • factorization x
+  unfolding DFunLike.coe factorization
+  factorization-pow {x} {n} = Finsupp.ext λ a.
+      simp (UniqueFactorizationMonoid.normalized_factors-pow n) (
+        ap (λ f. ⟦ f ⟧ a)
+          (map-nsmul {H = α →₀ ℕ} (Multiset.to_finsupp {α = α}) n
+            (UniqueFactorizationMonoid.normalized_factors x)))
+
+pub mod Associated where
+  pub of_factorization-eq {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoidWithZero α⦄ ⦃ufmα : UniqueFactorizationMonoid α⦄
+      ⦃mα' : NormalizationMonoid α⦄ ⦃dα : DecidableEq α⦄ (a b : α) (ha : a ≢ 𝟘) (hb : b ≢ 𝟘)
+      (h : factorization a ≡ factorization b)
+      → a ~ᵤ b
+  unfolding factorization
+  of_factorization-eq a b ha hb h =
+      (UniqueFactorizationMonoid.Associated-iff_normalized_factors-eq-normalized_factors ha hb).1
+        ((AddEquiv.apply_eq_iff_eq Multiset.to_finsupp).0 h)
+
+-- ── rulesets
+pub ruleset simps =
+    (factorization-zero, factorization-mul, factorization-one, support-factorization)

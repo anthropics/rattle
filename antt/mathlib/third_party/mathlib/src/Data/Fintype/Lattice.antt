@@ -1,116 +1,116 @@
--- Copyright (c) 2017 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2021 Yakov Pechersky. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro
+-- Authors: Yakov Pechersky
 -- Modified by Anthropic, 2026-12-13
 --
--- # Lemmas relating fintypes and order/lattice structure.
+-- # Fintype instance for nodup lists
+--
+-- The subtype of `Subtype λ (l : List α). List.Nodupᵖ l` over a `Fintype α`
+-- admits a `Fintype` instance.
+--
+-- ## Implementation details
+-- To construct the `Fintype` instance, a function lifting a `Multiset α`
+-- to the `Multiset (List α)` is provided.
+-- This function is applied to the `Finset.powerset` of `Finset.univ`.
 
-from mathlib.Basic.Finite.Defs use Finite
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-from mathlib.Core.Prelude use DecidableEq
-from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
+from mathlib.Core.Core use HasEquiv-Equivˢ⁰-encodes, has_equiv_of_setoid
+use mathlib.Core.Core.Quotient
+from mathlib.Core.Data.List.Basic use ◌~◌
+from mathlib.Core.Data.List.Perm use List-is_setoid
 from mathlib.Data.Finset.Defs use Finset, Finset-coded, Finset-set_like
-from mathlib.Data.Finset.Lattice.Basic use Finset-lattice
-use mathlib.Data.Fintype.Basic.Nonempty
 from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Set.Defs use Set
-use mathlib.Data.Set.Operations.Set
-from mathlib.Instances.Parts.Order use lattices, mere_types
-from mathlib.Order.BooleanAlgebra.Basic use BooleanAlgebra-to_biheyting_algebra
-from mathlib.Order.BoundedOrder.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot, OrderBot-to_bot,
-    OrderDual-order_bot, OrderTop, OrderTop-to_top, eq-bot_iff
-from mathlib.Order.CompleteLattice.Basic use i_sup-pos
-from mathlib.Order.CompleteLattice.Defs use
-    CompleteLattice, CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_lattice,
-    CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeSup-to_sup_set, OrderDual-complete_lattice
-from mathlib.Order.Defs.Lattice use
-    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup,
-    associative_max', associative_min', commutative_max', commutative_min', le-inf_iff
-from mathlib.Order.Defs.LinearOrder use LinearOrder
-from mathlib.Order.Defs.PartialOrder use le_rfl
-from mathlib.Order.Heyting.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, CoheytingAlgebra-to_order_top
-from mathlib.Order.Lattice use OrderDual-semilattice_inf
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.OrderDual use OrderDual
-from mathlib.Order.SetNotation use i_inf, i_sup, ⨅◌, ⨆◌
+use mathlib.Data.Fintype.Defs.Fintype
+from mathlib.Data.Multiset.Defs use
+    Multiset, Multiset-coded, Multiset-has_membership, Multiset-partial_order, Multiset-wrap-cast
+from mathlib.Data.Multiset.ZeroCons use Multiset-order_bot
+from mathlib.Instances.Parts.Base use basics, lists as lists_instances
 from mathlib.Prelude.Base use
-    Coded, El, Nonempty, ap, fun_ext, nonempty_elim, or_elim, or_inl, or_inr, refl, ∃, ∅, ∥∥₁_map,
-    ◌↔◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌
+    Coded, El, List, Subtype, in_eq, obtain, recode, refl, subst, sym, ⇑, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌
 use std.Logic.Iff
-pub mod Finset where
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
-  pub from mathlib.Data.Finset.Empty.Finset use not_mem-empty
-  pub from mathlib.Data.Finset.Fold.Finset use fold, fold-op-rel_iff_and
-  pub from mathlib.Data.Finset.Insert.Finset use cons, cons_induction, mem-cons
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-inter
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf-cons, inf-empty, sup-eq-i_sup
-  pub from mathlib.Data.Finset.Max.Finset use exists_max-image, exists_min-image
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf, sup
-mod OrderDual where
-  pub from mathlib.Order.BoundedOrder.Basic.OrderDual use order_bot
-  pub from mathlib.Order.CompleteLattice.Defs.OrderDual use complete_lattice
+mod Finset where
+  pub from mathlib.Data.Finset.Dedup.Finset use coe-to_list
+  pub from mathlib.Data.Finset.Defs.Finset use mem-mk, mem-val, mk, nodup, val_inj
+  pub from mathlib.Data.Finset.Powerset.Finset use mem-powerset, powerset
+  pub from mathlib.Data.Fintype.Defs.Finset use subset-univ, univ
 
-pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- A special case of `Finset.sup-eq-i_sup` that omits the useless `x ∈ univ` binder.
-    pub sup-univ-eq-i_sup {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄ ⦃lβ : CompleteLattice β⦄ (f : α → β)
-        → sup univ f ≡ ⨆ f
-    sup-univ-eq-i_sup f = sup-eq-i_sup univ f ∙ ap i_sup (fun_ext λ a. i_sup-pos (mem-univ a))
+mod List where
+  pub from mathlib.Core.Data.List.Basic.List use Nodupᵖ
+  pub from mathlib.Core.Data.List.Perm.List use is_setoid, perm_comm
+  pub from mathlib.Data.List.Defs.List use permutations
+  pub from mathlib.Data.List.Permutation.List use mem-permutations
 
-    -- A special case of `Finset.inf-eq-i_inf` that omits the useless `x ∈ univ` binder.
-    pub inf-univ-eq-i_inf {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃ftα : Fintype α⦄ ⦃lβ : CompleteLattice β⦄ (f : α → β)
-        → inf univ f ≡ ⨅ f
-    unfolding inf sup OrderDual Set Set.range i_inf i_sup
-    inf-univ-eq-i_inf ⦃lβ⦄ f = sup-univ-eq-i_sup ⦃lβ = OrderDual.complete_lattice ⦃lα = lβ⦄⦄ f
+  pub mod Nodup where
+    pub from mathlib.Data.List.Permutation.List.Nodup use permutations
 
-    pub fold-inf-univ : ⦃ftα : Fintype α⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderBot α⦄ (a : α)
-        → fold ◌⊓◌ a (λ (x : α). x) univ ≡ ⊥ₒ
-    fold-inf-univ a = eq-bot_iff.1 (
-        ((fold-op-rel_iff_and {r = λ x y. El (x ≤ᵖ y)} λ x y z. le-inf_iff).0 le_rfl).1 ⊥ₒ
-          (mem-univ _))
+  pub mod Perm where
+    pub from mathlib.Data.List.Permutation.List.Perm use permutations
 
-  pub fold-sup-univ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ ⦃lα : SemilatticeSup α⦄ ⦃oα : OrderTop α⦄
-      (a : α)
-      → fold ◌⊔◌ ⦃ha = associative_max'⦄ a (λ x. x) univ ≡ ⊤
-  fold-sup-univ {α} a = unfold OrderDual in fold-inf-univ ⦃oα = OrderDual.order_bot α ⦃leα = _⦄⦄ a
+pub mod Multiset where
+  pub from mathlib.Data.Multiset.Bind.Multiset use bind, mem-bind
+  pub from mathlib.Data.Multiset.Defs.Multiset use
+      Nodup, coe-Nodup, coe-eq-coe, mem-coe, quot-mk_to_coe
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
 
-  pub mem-inf {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ ⦃dα : DecidableEq α⦄
-      {s : Finset ι} {f : ι → Finset α} {a : α}
-      → a ∈ inf s f ↔ ((i : ι) → i ∈ s → a ∈ f i)
-  mem-inf {ι} {s} {f} {a} = cons_induction e0 step s
-    where
-      e0 :
-          a ∈ inf (∅ {α = Finset ι} ⦃i = mathlib.Data.Finset.Empty.Finset.has_empty_collection⦄) f
-          ↔ ((i : ι)
-              → i ∈ ∅ {α = Finset ι} ⦃i = mathlib.Data.Finset.Empty.Finset.has_empty_collection⦄
-              → a ∈ f i)
-      e0 = rw inf-empty (λ _ i hi. absurd (not_mem-empty i hi), λ _. mem-univ a)
+  pub mod Disjoint where
+    pub from mathlib.Data.Multiset.UnionInter.Multiset.Disjoint use left
 
-      step : (b : ι) (t : Finset ι) (hb : b ∉ t) (ih : a ∈ inf t f ↔ ((i : ι) → i ∈ t → a ∈ f i))
-          → a ∈ inf (cons b t hb) f ↔ ((i : ι) → i ∈ cons b t hb → a ∈ f i)
-      step b t hb ih = rw (inf-cons hb) (
-          Iff.trans mem-inter (λ h i hi. or_elim (mem-cons.0 hi) (λ e. rw e h.0) (ih.0 h.1 i),
-            λ h. (h b (mem-cons.1 (or_inl refl)), ih.1 λ i hi. h i (mem-cons.1 (or_inr hi)))))
+  pub mod Nodup where
+    pub from mathlib.Data.Multiset.Bind.Multiset.Nodup use bind
+    pub from mathlib.Data.Multiset.Replicate.Multiset.Nodup use pairwise
 
-pub mod Finite {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃finα : Finite α⦄
-    ⦃neα : Nonempty α⦄ ⦃oβ : LinearOrder β⦄ (f : α → β) where
-  pub exists_max : ∃ λ (x₀ : α). (x : α) → f x ≤ f x₀
-  exists_max = nonempty_elim (Nonempty.fintype α) λ ft.
-      ∥∥₁_map (Finset.exists_max-image (Finset.univ ⦃ftα = ft⦄) f (Finset.univ-Nonempty ⦃ftα = ft⦄))
-        λ (x, (_, h)). (x, λ y. h y (Finset.mem-univ ⦃ftα = ft⦄ y))
+pub mod Multiset where
+  pub lists-perm-wd {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l l' : List α)
+      → l ~ l'
+      → of_list (List.permutations l) ≐ of_list (List.permutations l')
+  lists-perm-wd _ _ h = in_eq (coe-eq-coe.1 (List.Perm.permutations h))
 
-  pub exists_min : ∃ λ (x₀ : α). (x : α) → f x₀ ≤ f x
-  exists_min = nonempty_elim (Nonempty.fintype α) λ ft.
-      ∥∥₁_map (Finset.exists_min-image (Finset.univ ⦃ftα = ft⦄) f (Finset.univ-Nonempty ⦃ftα = ft⦄))
-        λ (x, (_, h)). (x, λ y. h y (Finset.mem-univ ⦃ftα = ft⦄ y))
+  -- Given a `m : Multiset α`, we form the `Multiset` of `l : List α` with the property
+  -- `Multiset.of_list l ≡ m`.
+  unfoldable pub lists {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Multiset α → Multiset (List α)
+  unfolding Multiset
+  lists {α} s =
+      Quotient.lift_on s (λ l. of_list (List.permutations l)) (recode (lists-perm-wd {α = α}))
+
+  pub lists-coe {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ (l : List α) → lists (of_list l) ≡ of_list (List.permutations l)
+  unfolding lists of_list
+  lists-coe l = refl
+
+  pub lists-Nodup-Finset {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (l : Finset α) → Nodup (lists l.val)
+  unfolding lists of_list
+  lists-Nodup-Finset l = rw (← Finset.coe-to_list l) (
+      coe-Nodup.1
+        (List.Nodup.permutations _ (coe-Nodup.0 (rw (← Finset.coe-to_list l) at (Finset.nodup l)))))
+
+  pub mem-lists_iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (s : Multiset α) (l : List α)
+      → l ∈ lists s ↔ s ≡ ⇑ (Quotient.mk (List.is_setoid α) l)
+  unfolding lists of_list Quotient.mk
+  mem-lists_iff {α} s l =
+      Quotient.induction_on {s = List.is_setoid α}
+        {motive = λ s. l ∈ lists s ↔ s ≡ Quotient.mk (List.is_setoid α) l} s
+        λ (_ : List α). simp (mem-coe, List.mem-permutations, coe-eq-coe) List.perm_comm
+
+instance abbrev pub fintype_nodup_list {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃ftα : Fintype α⦄ → Fintype (Subtype λ (l : List α). List.Nodupᵖ l)
+fintype_nodup_list {α} =
+    Fintype.subtype
+      (record {
+        val = Multiset.bind (Finset.powerset (Finset.univ {α = α})).val λ s. Multiset.lists s.val;
+        nodup' = Multiset.Nodup.bind.1 (λ s _. Multiset.lists-Nodup-Finset s,
+            Multiset.Nodup.pairwise
+              (λ m _ n _ ne. Multiset.Disjoint.left.1 λ l h1 h2. ne (Finset.val_inj.0
+                  ((Multiset.mem-lists_iff _ l).0 h1 ∙ sym ((Multiset.mem-lists_iff _ l).0 h2))))
+              (Finset.powerset (Finset.univ {α = α})).nodup');
+      })
+      λ l. Iff.trans Finset.mem-mk (
+        Iff.trans Multiset.mem-bind
+          (λ h. obtain h λ s (_, hl).
+              Multiset.coe-Nodup.0
+                (rw ((Multiset.mem-lists_iff _ l).0 hl ∙ Multiset.quot-mk_to_coe l) at s.nodup'),
+            λ h. ∣ (Finset.mk (Multiset.of_list l) (Multiset.coe-Nodup.1 h),
+              (subst El (sym Finset.mem-val) (Finset.mem-powerset.1 (Finset.subset-univ _)),
+              (Multiset.mem-lists_iff _ l).1 (sym (Multiset.quot-mk_to_coe l)))) ∣₁))
 
 -- ── rulesets
-pub ruleset simps = (Finset.fold-inf-univ, Finset.fold-sup-univ)
+pub ruleset simps = (Multiset.lists-Nodup-Finset, Multiset.lists-coe, Multiset.mem-lists_iff)

@@ -1,710 +1,660 @@
 -- Copyright (c) 2023 Antoine Chambert-Loir and María Inés de Frutos-Fernández. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Antoine Chambert-Loir, María Inés de Frutos-Fernández, Eric Wieser, Bhavik Mehta,
---   Yaël Dillies
+-- Authors: Antoine Chambert-Loir, María Inés de Frutos-Fernández, Bhavik Mehta, Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Antidiagonal of functions as finsets
+-- # Antidiagonal with values in general types
 --
--- This file provides the finset of functions summing to a specific value on a finset. Such finsets
--- should be thought of as the "antidiagonals" in the space of functions.
+-- We define a class `HasAntidiagonal A` which contains a function
+-- `antidiagonal : A → Finset (A × A)` such that `antidiagonal n`
+-- is the finset of all pairs adding to `n`, as witnessed by `HasAntidiagonal.mem-antidiagonal`.
 --
--- Precisely, for a commutative monoid `μ` with antidiagonals (see `HasAntidiagonal`),
--- `Finset.pi_antidiag s n` is the finset of all functions `f : ι → μ` with support contained in `s`
--- and such that the sum of its values equals `n : μ`.
+-- Analogously, the class `HasMulAntidiagonal A` contains a function
+-- `mul_antidiagonal : A → Finset (A × A)` such that `mul_antidiagonal n` is the finset of all pairs
+-- multiplying to `n`, as witnessed by `HasMulAntidiagonal.mem-mul_antidiagonal`.
 --
--- We define it recursively on `s` using `antidiagonal : μ → Finset (μ × μ)`. Technically, we
--- non-canonically identify `s` with `Fin n` where `n ≡ Finset.card s`, recurse on `n` using that
--- `(Fin (n + 1) → μ) ≃ (Fin n → μ) × μ`, and show the end result doesn't depend on our
--- identification.
+-- When `A` is a canonically ordered additive monoid with locally finite order this class can be
+-- instantiated with `HasAntidiagonal.antidiagonal_of_locally_finite`. This applies in particular
+-- when `A` is `ℕ`, more generally or `σ →₀ ℕ`, or even `ι →₀ A` under the additional assumption
+-- `OrderedSub A` that make it a canonically ordered additive monoid. (In fact, we would just need
+-- an `AddMonoid` with a compatible order, finite `Finset.Iic`, such that if `a + b ≡ n`, then a, b
+-- ≤ n, and any finiteness condition would be OK.)
 --
--- ## Main declarations
---
--- * `Finset.pi_antidiag s n`: Finset of all functions `f : ι → μ` with support contained in `s` and
---   such that the sum of its values equals `n : μ`.
--- * `Finset.fin_antidiagonal d n`: Special case of `Finset.pi_antidiag` when ι is `Fin d`.
---
--- ## See also
---
--- `Finset.finsupp_antidiag` for the `Finset (ι →₀ μ)`-valued version of `Finset.pi_antidiag`.
+-- This definition does not exactly match with that of `Multiset.antidiagonal` defined in
+-- `mathlib.Data.Multiset.Antidiagonal`, because of the multiplicities. Indeed, by counting
+-- multiplicities, `Multiset α` is equivalent to `α →₀ ℕ`, but `Finset.antidiagonal` and
+-- `Multiset.antidiagonal` will return different objects. For example, for the multiset s = {0, 0,
+-- 0} of natural numbers, `Multiset.antidiagonal s` has 8 elements but `Finset.antidiagonal s` has
+-- only 4.
 
-from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
-from mathlib.Algebra.Arithmetic.NatDvd use decidable_dvd
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_div as Nat-has_div, has_le as Nat-has_le, has_lt as Nat-has_lt,
-    has_mul as Nat-has_mul
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈, ∑◌
-from mathlib.Algebra.Divisibility.Basic use dvd-mul_right
-from mathlib.Algebra.Group.Embedding use add_right_embedding, add_right_embedding_apply
+from mathlib.Algebra.Arithmetic.NatPrelude use has_mul as Nat-has_mul
 from mathlib.Algebra.Group.Monoid use
     AddCancelCommMonoid, AddCancelCommMonoid-to_add_cancel_monoid,
-    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, NSMul-to_smul, add-zero, nsmul_right_Injective, zero-add
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-has_unique_div, Nat-semigroup
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_monoid, Pi-is_right_cancel_add
-from mathlib.Algebra.Group.Pi.Torsion use Pi-insthas_unique_div_forall
-from mathlib.Algebra.Group.Pointwise.Finset.Scalar use Finset-smul_finset
+    AddCancelCommMonoid-to_add_comm_monoid, AddCancelMonoid,
+    AddCancelMonoid-to_add_left_cancel_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
+    AddMonoid, AddRightCancelMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, AddZeroClass,
+    CancelCommMonoid, CancelCommMonoid-to_cancel_monoid, CancelCommMonoid-to_comm_monoid,
+    CancelMonoid, CancelMonoid-to_left_cancel_monoid, CancelMonoid-to_right_cancel_monoid,
+    CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
+    LeftCancelMonoid-to_left_cancel_semigroup, Monoid, Monoid-to_mul_one_class, MulOne-to_mul,
+    MulOne-to_one, MulOneClass, MulOneClass-to_mul_one, RightCancelMonoid-to_monoid,
+    is_dedekind_finite_add_monoid, is_dedekind_finite_monoid, one-mul, zero-add
 from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddRightCancelSemigroup-to_is_right_cancel_add, add_comm
-from mathlib.Algebra.Group.Units.Defs use AddUnits-coded
-from mathlib.Algebra.GroupWithZero.Defs use mul-div_cancel_left₀, mul-eq-zero
-from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
-from mathlib.Algebra.GroupWithZero.Nat use
-    Nat-comm_monoid_with_zero, Nat-mul_div_cancel_class, Nat-mul_zero_class, Nat-semigroup_with_zero
-from mathlib.Algebra.Notation.Defs use mul-ite
-from mathlib.Algebra.Order.Antidiag.Prod use HasAntidiagonal, antidiagonal
-use mathlib.Algebra.Order.Antidiag.Prod.HasAntidiagonal
-from mathlib.Algebra.Order.Group.Multiset use Multiset-add_cancel_comm_monoid
+    AddCommMagma, AddCommMagma-to_add, CommMagma, CommMagma-to_mul, CommSemigroup-to_comm_magma,
+    LeftCancelSemigroup-to_is_left_cancel_mul, add_comm, add_right_inj, mul_comm, mul_right_inj
+from mathlib.Algebra.Group.TypeTags.Basic use
+    Multiplicative, Multiplicative-coded, Multiplicative-mul, to_add-mul, to_add-of_add
+use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
+from mathlib.Algebra.Group.Units.Basic use add-eq-zero, mul-eq-one
+from mathlib.Algebra.Group.Units.Defs use AddUnits-coded, Units-coded
+from mathlib.Algebra.Notation.Prod use Prod-has_add, Prod-has_mul
 from mathlib.Algebra.Order.Monoid.Canonical.Defs use
-    CanonicallyOrderedAdd, CanonicallyOrderedCommMonoid-to_unique_add_units
-from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
-from mathlib.Algebra.Ring.Defs use
-    Distrib-to_mul, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib
-from mathlib.Algebra.Ring.Nat use Nat-is_domain, Nat-non_unital_non_assoc_semiring, Nat-semiring
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Solve use atomₛ, by_cases_on, ◌&◌
-from mathlib.Base.Steps use in_all₂
+    CanonicallyOrderedAdd, CanonicallyOrderedAdd-to_add_left_mono,
+    CanonicallyOrderedAdd-to_exists_add_of_le, CanonicallyOrderedCommMonoid-to_unique_add_units,
+    CanonicallyOrderedCommMonoid-to_unique_units, CanonicallyOrderedMul, le-add_right,
+    le_iff_exists_add, le_iff_exists_mul, self_le-add_left, self_le-add_right, self_le-mul_left,
+    self_le-mul_right
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use AddLeftReflectLe
+from mathlib.Algebra.Order.Sub.Defs use OrderedSub, add-tsub_cancel_left
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Basic.Unique use Unique-subsingleton
+from mathlib.Core.ByCases use apply_ite
+from mathlib.Core.Core use Sigma, Subsingleton
 use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Core.Subtype
 use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.List.Basic.List
-use mathlib.Core.Grind.Lemmas.Grind
-from mathlib.Data.Fin.VecNotation use []ᵥ
-from mathlib.Data.Finset.NatAntidiagonal use Finset-Nat-has_antidiagonal
-use mathlib.Data.Quot.Trunc
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
-use mathlib.Data.Subtype.Subtype
-from mathlib.Data.Sym.Basic use Sym, Sym-coded, Sym-unwrap-cast
-use mathlib.Data.Sym.Basic.Sym
-from mathlib.Instances.Parts.Algebra use add_monoids, basics, orders
+from mathlib.Core.Prelude use
+    Decidable, DecidableEq, DecidablePred, infer_instance, if◌then◌else◌, （◌，◌）
+from mathlib.Core.SimpLemmas use
+    and_iff_right_iff_imp, ite-eq_left_of_eq-true, ite-eq_right_of_eq-false
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use Finset, Finset-coded, Finset-set_like, Finset-set_like-sort
+from mathlib.Data.Finset.Empty use Finset-has_empty_collection
+from mathlib.Data.Finset.Insert use ｛◌｝ᶠ
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+from mathlib.Instances.Parts.Algebra use add_monoids, basics, hom_classes, orders
 use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Logic.Function.Basic.Function
-use mathlib.Logic.Pairwise.Set
+from mathlib.Logic.Equiv.Defs use Equiv-coded, Equiv-equiv_like, Equiv-equiv_like-coe
+from mathlib.Order.Defs.PartialOrder use PartialOrder, le_rfl
+from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrderBot
 from mathlib.Prelude.Base use
-    #', Bool, Coded, El, Fin, Subtype, ap, ap₂, by_em, dec, dec_iff, decode, enc, enc_iff, eq_self,
-    false, false-∨, fun_ext, fun_ext⁻, funext_iff, in_all, in_eq, in_refl, in_true, insert, logic,
-    obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_false, out_iff, propext, refl, subst, suc,
-    suppose_not, sym, true, witness₂, zero, Ω, ℕ, ↔-false, ⇓, ∀ᵖ, ∅, ∥∥₁_congr, 𝟘, ¬ᵖ◌, ↥◌, ◌*◌,
-    ◌+◌, ◌/◌, ◌•◌, ◌→ᵖ◌, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∣ᵖ◌, ◌∣◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧,
-    ｛◌｝
-from mathlib.Prelude.Basic use
-    Bool-decidable_eq, Bool-fintype, Decidable, DecidableEq, Embedding-fun_like-coe, Equiv-coded,
-    Equiv-equiv_like-coe, Fin-decidable_eq, Fin-fintype, Fin-is_empty', Finset,
-    Finset-Subtype-fintype, Finset-coded, Finset-decidable_dforall_finset, Finset-decidable_mem,
-    Finset-has_empty_collection, Finset-has_insert, Finset-order_bot, Finset-partial_order,
-    Finset-set_like, Finset-set_like-coe, Finset-set_like-sort, Fintype,
-    Fintype-decidable_forall_fintype, Fintype-decidable_pi_fintype, Injective, Multiset,
-    Multiset-coded, Multiset-has_membership, Multiset-has_singleton, Nat-decidable_eq,
-    Nat-linear_order, PartialOrder, Pi-unique_of_is_empty, SetLike-has_membership,
-    Subtype-decidable_eq, Unique-subsingleton, and_assoc, classical, dite, dite-eq_left,
-    dite-eq_left_of_eq-true, dite_congr, forall_and, imp_and-neg_imp_iff, ite-eq_left, ite-eq_right,
-    ite_congr, not-lt, not_imp_comm, if◌then◌else◌, ◌↪◌, ◌∘◌, ♯◌, ｛◌｝ᶠ
-from mathlib.Solve.Omega use nat_arith
+    Add, Coded, El, Mul, Sub, ap, ap₂, by_em, codes, dec, decode, enc, fun_ext, in_all, in_eq,
+    in_refl, in_true, law, logic, obtain, out_and, out_eq, out_false, propext, refl, subst, sym, ∅,
+    𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from std.Equiv use ◌≃◌
-from std.Logic use ◌≢◌
 use std.Logic.Iff
 mod Equiv where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Equiv use sum-comp
-  pub from mathlib.Logic.Equiv.Defs.Equiv use apply_symm_apply, symm, symm_apply_apply, trans_apply
-  unfoldable pub from mathlib.Data.Finset.Image.Equiv use finset_congr
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use bool_arrow_equiv_prod
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use succ
-  pub from mathlib.Algebra.BigOperators.Fin.Fin use sum-univ-succ
-  pub from mathlib.Data.Fin.Tuple.Basic.Fin use
-      cons, cons-Injective2, cons-succ, cons-zero, cons_right_Injective, cons_self_tail
-  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use tail
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
+  pub from mathlib.Logic.Equiv.Prod.Equiv use
+      prod_prod_prod_comm, prod_prod_prod_comm_apply, prod_prod_prod_comm_symm
+  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm
 
-pub mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-attach, sum-cons, sum-eq-zero_iff, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-empty
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
-      sum-dite_of_true, sum-ite-eq, sum-ite-eq', sum-update_of_not_mem
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Algebra.Group.Pointwise.Finset.Scalar.Finset use mem-smul-Finset
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-eq-empty
-  pub from mathlib.Data.Finset.Defs.Finset use decidable_mem, ext, mem-coe
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
-  pub from mathlib.Data.Finset.Empty.Finset use eq-empty_of_forall_not_mem, not_mem-empty
-  pub from mathlib.Data.Finset.Filter.Finset use filter, filter_congr, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use image, map, map-eq-image, mem-map
-  pub from mathlib.Data.Finset.Insert.Finset use cons, cons-eq-insert, mem-cons, mem-singleton
-  pub from mathlib.Data.Finset.Sym.Finset use mem-sym_iff, sym
-  pub from mathlib.Data.Finset.Union.Finset use
-      bi_union, disji_union, disji_union-eq-bi_union, mem-disji_union
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use card-map
+  pub from mathlib.Data.Finset.Defs.Finset use coded, ext
+  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, not_mem-empty
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use filter-map, map-singleton, mem-map, mem-map-equiv
+  pub from mathlib.Data.Finset.Insert.Finset use mem-singleton
+  pub from mathlib.Data.Finset.Prod.Finset use card-product, mem-product
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, mem-Iic
   unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
-  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+  unfoldable pub from mathlib.Data.Finset.Image.Finset use map
 
-  pub mod Nat where
-    pub from mathlib.Data.Fin.Tuple.NatAntidiagonal.Finset.Nat use
-        antidiagonal_tuple, mem-antidiagonal_tuple
-
-mod Fintype where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Fintype use sum-equiv
-  pub from mathlib.Data.Fintype.BigOperators.Fintype use sum-Bool
-  pub from mathlib.Data.Fintype.Card.Fintype use card-coe
-  pub from mathlib.Data.Fintype.EquivFin.Fintype use trunc_equiv_fin_of_card_eq
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
 
 mod Multiset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Multiset use mem-sum, sum-count-eq-card
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Multiset use card-sum, count-sum'
-  pub from mathlib.Algebra.Order.Group.Multiset.Multiset use card-nsmul, count-nsmul, mem-nsmul
-  pub from mathlib.Data.Multiset.Count.Multiset use
-      count, count-Injective, count-eq-zero, count-singleton
-  pub from mathlib.Data.Multiset.Defs.Multiset use card
-  pub from mathlib.Data.Multiset.ZeroCons.Multiset use card-singleton, mem-singleton
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use map
   unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatDvd use mul-div_cancel'
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use div-eq-zero_iff
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_mul
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use sum-div
-  pub from mathlib.Core.Prelude.Nat use Below, brec_on
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
 mod Prod where
-  pub from mathlib.Core.Data.Prod.Prod use exists
+  pub from mathlib.Core.Core.Prod use mk-inj_eq
+  pub from mathlib.Core.Data.Prod.Prod use swap, swap_inj
   pub from mathlib.Core.Ext.Prod use ext
+  pub from mathlib.Data.Prod.Basic.Prod use mk_inj, swap-Injective
 
-mod Root where
-  pub from mathlib.Prelude.Base use sym
+mod Sigma where
+  pub from mathlib.Core.Core.Sigma use mk
+  pub from mathlib.Data.Sigma.Basic.Sigma use Subtype-ext
 
-  pub mod Nat where
-    pub from mathlib.Core.Prelude.Nat use Below, brec_on
-    pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use sum-div
-    pub from mathlib.Algebra.Arithmetic.NatLemmas use div-eq-zero_iff
-    pub from mathlib.Algebra.Arithmetic.NatDvd use mul-div_cancel'
+-- The class of additive types with an antidiagonal.
+pub record HasAntidiagonal {ℓ} (A : Type ℓ) ⦃addA : Add A⦄ : Type ℓ where
+  -- The antidiagonal of an element `n` is the finset of pairs `(i, j)` such that
+  -- `i + j ≡ n`.
+  pub antidiagonal : A → Finset (A × A)
+  -- A pair belongs to `antidiagonal n` iff the sum of its components is equal to `n`.
+  pub mem_antidiagonal' : (n : A) (a : A × A) → a ∈ antidiagonal n ↔ a.0 + a.1 ≐ n
 
-pub mod Finset where
-  mod _ {ℓ} {μ : Type ℓ} ⦃cμ : Coded μ⦄ ⦃mμ : AddCommMonoid μ⦄ where
-    -- ### `Fin d → μ`
-    --
-    -- In this section, we define the antidiagonals in `Fin d → μ` by recursion on `d`.
+pub mod HasAntidiagonal where
+  instance pub coded {ℓ} : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃addA : Add A⦄ → Coded (HasAntidiagonal A)
+  coded = hlevel (codes, Finset.coded)
 
-    pub fin_antidiagonal-aux-mem-singleton_iff :
-        (n : μ) (h : n ≐ 𝟘) (f : Fin 0 → μ) → f ∈ ｛ 𝟘 {α = Fin 0 → μ} ｝ᶠ ↔ ∑ f ≐ n
-    fin_antidiagonal-aux-mem-singleton_iff n h f =
-        simp (Subsingleton.elim (𝟘 {α = Fin 0 → μ}) []ᵥ, Subsingleton.elim f []ᵥ, mem-singleton,
-            univ-eq-empty, sum-empty, out_eq h, eq_self, logic)
-          tt
+pub from HasAntidiagonal use coded as HasAntidiagonal-coded
 
-    pub fin_antidiagonal-aux-mem-empty_iff :
-        (n : μ) (h : n ≢ 𝟘) (f : Fin 0 → μ) → f ∈ ∅ {α = Finset (Fin 0 → μ)} ↔ ∑ f ≐ n
-    fin_antidiagonal-aux-mem-empty_iff n h f =
-        simp (↔-false (not_mem-empty f), univ-eq-empty, sum-empty, ↔-false λ x. Ne.symm h (dec x))
-          Iff.rfl
+abbrev pub antidiagonal {ℓ} :
+    {A : Type ℓ} ⦃addA : Add A⦄ ⦃i : HasAntidiagonal A⦄ → A → Finset (A × A)
+antidiagonal ⦃i⦄ a = i.antidiagonal a
 
-    mod _ ⦃antμ : HasAntidiagonal μ⦄ (n : μ) (d : ℕ)
-        (x : Root.Nat.Below
-          {motive = λ d.
-            (n : μ) → Subtype λ (s : Finset (Fin d → μ)). ∀ᵖ λ (f : Fin d → μ). f ∈ᵖ s ↔ᵖ ∑ f ≡ᵖ n}
-          (suc d)) where
-      pub fin_antidiagonal-aux-f-Pairwise-Disjoint :
-          PairwiseDisjoint {α = Finset (Fin (d + 1) → μ)}
-            ⟦ antidiagonal n ⟧
-            λ ab. map (Embedding.mk (Fin.cons ab.0) (Fin.cons_right_Injective ab.0)) (x.0 ab.1).0
-      unfolding Function.Injective2ᵖ PairwiseDisjointᵖ Set.Pairwiseᵖ ∀ᵖ
-      fin_antidiagonal-aux-f-Pairwise-Disjoint = Set.Pairwise.fold λ a ha b hb hab.
-          Disjoint-left.1 λ f hf hf'. obtain (mem-map.0 hf) λ p (hp, ep).
-            obtain (mem-map.0 hf') λ q (hq, eq').
-              let e : Fin.cons a.0 p ≡ Fin.cons b.0 q =
-                unfold DFunLike.coe in ep ∙ mathlib.Prelude.Base.sym eq' in
-              let h = inj a.0 b.0 p q e in
-              hab
-                (Prod.ext h.0 (mathlib.Prelude.Base.sym (s a p hp) ∙ ap (λ g. ∑ g) h.1 ∙ s b q hq))
-        where
-          inj : (a₁ a₂ : μ) (b₁ b₂ : Fin d → μ)
-              → Fin.cons {α = λ _. μ} a₁ b₁ ≡ Fin.cons a₂ b₂
-              → (a₁ ≡ a₂) × (b₁ ≡ b₂)
-          inj a₁ a₂ b₁ b₂ e = dec (Fin.cons-Injective2 ⬝ a₁ ⬝ a₂ ⬝ b₁ ⬝ b₂ ⬝ enc e)
+pub mod HasAntidiagonal where
+  pub mem-antidiagonal {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃addA : Add A⦄ ⦃i : HasAntidiagonal A⦄ {n : A} {a : A × A}
+      → a ∈ antidiagonal n ↔ a.0 + a.1 ≡ n
+  mem-antidiagonal ⦃i⦄ {n} {a} =
+      (λ m. out_eq ((i.mem_antidiagonal' n a).0 m), λ e. (i.mem_antidiagonal' n a).1 (in_eq e))
 
-          s : (c : μ × μ) (r : Fin d → μ) → r ∈ (x.0 c.1).0 → ∑ r ≡ c.1
-          s c r hr = out_eq ((out_iff ((x.0 c.1).1 ⬝ r)).0 hr)
+-- The class of multiplicative types with a multiplicative antidiagonal.
+pub record HasMulAntidiagonal {ℓ} (A : Type ℓ) ⦃mulA : Mul A⦄ : Type ℓ where
+  -- The `mul_antidiagonal` of an element `n` is the finset of pairs `(i, j)` such that `i * j ≡ n`.
+  pub mul_antidiagonal : A → Finset (A × A)
+  -- A pair belongs to `mul_antidiagonal n` iff the product of its components is equal to `n`.
+  pub mem_mul_antidiagonal' : (n : A) (a : A × A) → a ∈ mul_antidiagonal n ↔ a.0 * a.1 ≐ n
 
-      pub fin_antidiagonal-aux-f-mem_iff : El (
-          ∀ᵖ λ (f : Fin (d + 1) → μ).
-            f ∈ᵖ disji_union
-                (antidiagonal n)
-                (λ ab.
-                  map (Embedding.mk (Fin.cons ab.0) (Fin.cons_right_Injective ab.0)) (x.0 ab.1).0)
-                fin_antidiagonal-aux-f-Pairwise-Disjoint
-            ↔ᵖ ∑ f ≡ᵖ n)
-      unfolding DFunLike.coe Fin.tail
-      fin_antidiagonal-aux-f-mem_iff = in_all λ f.
-          simp (mem-disji_union, decode)
-            (simp (HasAntidiagonal.mem-antidiagonal, ∥∥₁_congr)
-              (simp (mem-map, ∥∥₁_congr)
-                (simp Prod.exists (
-                  simp (λ (b : μ) (a : Fin d → μ). propext (out_iff ((x.0 b).1 ⬝ a)))
-                    (rw Fin.sum-univ-succ
-                      (λ a. obtain₂ a λ _ _ (left, right). rw (← left) (
-                          obtain right λ _ (left', right').
-                            rw (← out_eq left', ← right') (simp (Fin.cons-zero, Fin.cons-succ))),
-                        λ hf.
-                          witness₂ (f (#' 0)) (∑ λ (i : Fin d). f (Fin.succ i))
-                            (hf, ∣ (λ i. f (Fin.succ i), (in_refl, Fin.cons_self_tail f)) ∣₁)))))))
+pub mod HasMulAntidiagonal where
+  instance pub coded {ℓ} : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mulA : Mul A⦄ → Coded (HasMulAntidiagonal A)
+  coded = hlevel (codes, Finset.coded)
 
-    mod _ ⦃antμ : HasAntidiagonal μ⦄ ⦃dμ : DecidableEq μ⦄ where
-      abbrev pub fin_antidiagonal-aux-f :
-          (d : ℕ)
-          (f : Root.Nat.Below
-            {motive = λ d. (n : μ)
-              → Subtype λ (s : Finset (Fin d → μ)). ∀ᵖ λ (f : Fin d → μ). f ∈ᵖ s ↔ᵖ ∑ f ≡ᵖ n}
-            d)
-          (n : μ)
-          → Subtype λ (s : Finset (Fin d → μ)). ∀ᵖ λ (f : Fin d → μ). f ∈ᵖ s ↔ᵖ ∑ f ≡ᵖ n
-      fin_antidiagonal-aux-f d f n =
-          (elim d
-              as (λ d.
-                Root.Nat.Below
-                  {motive = λ d.
-                    (n : μ)
-                    → Subtype λ (s : Finset (Fin d → μ)). ∀ᵖ λ (f : Fin d → μ). f ∈ᵖ s ↔ᵖ ∑ f ≡ᵖ n}
-                  d
-                → Subtype λ (s : Finset (Fin d → μ)). ∀ᵖ λ (f : Fin d → μ). f ∈ᵖ s ↔ᵖ ∑ f ≡ᵖ n) [
-                  | zero ↦ λ _.
-                      dite (n ≡ᵖ 𝟘)
-                        (λ h. (｛ 𝟘 ｝ᶠ,
-                          in_all λ f. enc_iff (fin_antidiagonal-aux-mem-singleton_iff n h f)))
-                        λ h.
-                          (∅, in_all λ f. enc_iff (fin_antidiagonal-aux-mem-empty_iff n (dec h) f))
-                  | suc d ↦ λ x.
-                      (disji_union (antidiagonal n)
-                          (λ ab.
-                            map
-                              (record {
-                                to_fun = Fin.cons {α = λ _. μ} ab.0;
-                                inj'' = Fin.cons_right_Injective ab.0;
-                              })
-                              (x.0 ab.1).0)
-                          (fin_antidiagonal-aux-f-Pairwise-Disjoint n d x),
-                        fin_antidiagonal-aux-f-mem_iff n d x)
-                ])
-            f
+pub from HasMulAntidiagonal use coded as HasMulAntidiagonal-coded
 
-      -- Auxiliary construction for `Finset.fin_antidiagonal` that bundles a proof of lawfulness
-      -- (`Finset.mem-fin_antidiagonal`), as this is needed to invoke `Finset.disji_union`.
-      unfoldable pub fin_antidiagonal-aux : (d : ℕ) (n : μ)
-          → Subtype λ (s : Finset (Fin d → μ)). ∀ᵖ λ (f : Fin d → μ). f ∈ᵖ s ↔ᵖ ∑ f ≡ᵖ n
-      fin_antidiagonal-aux d = Root.Nat.brec_on d fin_antidiagonal-aux-f
+abbrev pub HasMulAntidiagonal-mul_antidiagonal {ℓ} :
+    {A : Type ℓ} ⦃mulA : Mul A⦄ ⦃i : HasMulAntidiagonal A⦄ → A → Finset (A × A)
+HasMulAntidiagonal-mul_antidiagonal ⦃i⦄ a = i.mul_antidiagonal a
 
-      -- `fin_antidiagonal d n` is the type of `d`-tuples with sum `n`.
-      unfoldable pub fin_antidiagonal : (d : ℕ) (n : μ) → Finset (Fin d → μ)
-      fin_antidiagonal d n = (fin_antidiagonal-aux d n).0
+pub mod HasMulAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mulA : Mul A⦄ where
+    pub mem-mul_antidiagonal : ⦃i : HasMulAntidiagonal A⦄ {n : A} {a : A × A}
+        → a ∈ HasMulAntidiagonal-mul_antidiagonal n ↔ a.0 * a.1 ≡ n
+    mem-mul_antidiagonal ⦃i⦄ {n} {a} = (λ h. out_eq ((i.mem_mul_antidiagonal' n a).0 h),
+        λ e. (i.mem_mul_antidiagonal' n a).1 (in_eq e))
 
-      pub mem-fin_antidiagonal :
-          {n : μ} {d : ℕ} {f : Fin d → μ} → f ∈ fin_antidiagonal d n ↔ ∑ f ≡ n
-      unfolding fin_antidiagonal
-      mem-fin_antidiagonal {n} {d} {f} =
-          (λ h. out_eq ((out_iff (Subtype.prop (fin_antidiagonal-aux d n) ⬝ f)).0 h),
-            λ e. (out_iff (Subtype.prop (fin_antidiagonal-aux d n) ⬝ f)).1 (in_eq e))
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {μ : Type κ} ⦃cμ : Coded μ⦄ ⦃dι : DecidableEq ι⦄
-      ⦃mμ : AddCommMonoid μ⦄ where
-    -- ### `ι → μ`
-    --
-    -- In this section, we transfer the antidiagonals in `Fin (Finset.card s) → μ` to antidiagonals
-    -- in `ι → s` by choosing an identification `s ≃ Fin (Finset.card s)` and proving that the end
-    -- result does not depend on that choice.
-
-    pi_antidiag-inj' : (s : Finset ι) (e : ↥ s ≃ Fin (♯ s))
-        → Injective {β = ι → μ}
-            λ (f : Fin (♯ s) → μ) i. dite (i ∈ᵖ s) (λ hi. f (⟦ e ⟧ (i, hi))) λ _. 𝟘
-    pi_antidiag-inj' s e = Injective.fold λ f g hfg. fun_ext λ i.
-        let j = ⟦ Equiv.symm e ⟧ i in
-        let h : f (⟦ e ⟧ (j.0, j.1)) ≡ g (⟦ e ⟧ (j.0, j.1)) =
-          Root.sym (dite-eq_left {h = decidable_mem (⟦ Equiv.symm e ⟧ i).0 s} j.1)
-          ∙ fun_ext⁻ hfg j.0
-          ∙ dite-eq_left j.1 {t = λ x. g (⟦ e ⟧ (j.0, x))} {e = λ x. 𝟘} in
-        rw (← Equiv.apply_symm_apply e i) h
-
-    mod _ ⦃antμ : HasAntidiagonal μ⦄ ⦃dμ : DecidableEq μ⦄ where
-      pi_antidiag-map-eq_of_equiv : (s : Finset ι) (n : μ) (e₁ e₂ : ↥ s ≃ Fin (♯ s))
-          → map
-              (record {
-                to_fun = λ f i. dite (i ∈ᵖ s) (λ hi. f (⟦ e₁ ⟧ (i, hi))) λ _. 𝟘;
-                inj'' = pi_antidiag-inj' s e₁;
-              })
-              (fin_antidiagonal (♯ s) n)
-            ≐ map
-                (record {
-                  to_fun = λ f i. dite (i ∈ᵖ s) (λ hi. f (⟦ e₂ ⟧ (i, hi))) λ _. 𝟘;
-                  inj'' = pi_antidiag-inj' s e₂;
-                })
-                (fin_antidiagonal (♯ s) n)
-      unfolding DFunLike.coe Equiv.refl Equiv.trans
-      pi_antidiag-map-eq_of_equiv s n e₁ e₂ = in_eq (ext λ f. (go e₁ e₂ f, go e₂ e₁ f))
-        where
-          go : (a b : ↥ s ≃ Fin (♯ s)) (f : ι → μ)
-              → f ∈ map {β = ι → μ}
-                  (record {
-                    to_fun = λ k i. dite (i ∈ᵖ s) (λ hi. k (⟦ a ⟧ (i, hi))) λ _. 𝟘;
-                    inj'' = pi_antidiag-inj' s a;
-                  })
-                  (fin_antidiagonal (♯ s) n)
-              → f ∈ map {β = ι → μ}
-                  (record {
-                    to_fun = λ k i. dite (i ∈ᵖ s) (λ hi. k (⟦ b ⟧ (i, hi))) λ _. 𝟘;
-                    inj'' = pi_antidiag-inj' s b;
-                  })
-                  (fin_antidiagonal (♯ s) n)
-          go a b f h = mem-map.1 (
-              obtain (mem-map.0 h) λ g hg. ∣ (λ k. g (⟦ a ⟧ (⟦ Equiv.symm b ⟧ k)),
-                (mem-fin_antidiagonal.1 (
-                  Fintype.sum-equiv (Equiv.trans (Equiv.symm b) a)
-                    (λ k. g (⟦ a ⟧ (⟦ Equiv.symm b ⟧ k))) g (λ k. refl)
-                  ∙ mem-fin_antidiagonal.0 hg.0),
-                fun_ext (λ i.
-                    dite_congr {x = λ x. g (⟦ a ⟧ (⟦ Equiv.symm b ⟧ (⟦ b ⟧ (i, x))))} {y = λ x. 𝟘}
-                      refl (λ hh. ap (λ z. g (⟦ a ⟧ z)) (Equiv.symm_apply_apply b (i, hh)))
-                      λ hh. refl)
-                  ∙ hg.1)) ∣₁)
-
-      -- The finset of functions `ι → μ` with support contained in `s` and sum `n`.
-      unfoldable pub pi_antidiag : (s : Finset ι) (n : μ) → Finset (ι → μ)
-      unfolding DFunLike.coe
-      pi_antidiag s n =
-          Trunc.lift (λ e. map (emb e) T) (λ e₁ e₂. in_eq (ext λ f. (go e₁ e₂, go e₂ e₁)))
-            (Fintype.trunc_equiv_fin_of_card_eq (in_eq (Fintype.card-coe s)))
-        where
-          T : Finset (Fin (♯ s) → μ)
-          T = fin_antidiagonal (♯ s) n
-
-          ev : (e : ↥ s ≃ Fin (♯ s)) (f : Fin (♯ s) → μ) (x : ↥ s)
-              → dite (x.0 ∈ᵖ s) (λ hi. f (⟦ e ⟧ (x.0, hi))) (λ _. 𝟘) ≡ f (⟦ e ⟧ x)
-          ev e f x = dite-eq_left {h = decidable_mem x.0 s} x.1
-
-          emb : ↥ s ≃ Fin (♯ s) → (Fin (♯ s) → μ) ↪ (ι → μ)
-          emb e = record {
-            to_fun = λ f i. dite (i ∈ᵖ s) (λ hi. f (⟦ e ⟧ (i, hi))) λ _. 𝟘;
-            inj'' = Injective.fold λ f g h. fun_ext λ j.
-                let a = Equiv.apply_symm_apply e j in
-                let x = ⟦ Equiv.symm e ⟧ j in
-                ap f (mathlib.Prelude.Base.sym a)
-                ∙ mathlib.Prelude.Base.sym (ev e f x)
-                ∙ fun_ext⁻ h x.0
-                ∙ ev e g x
-                ∙ ap g a;
-          }
-
-          go : {f : ι → μ} (e₁ e₂ : ↥ s ≃ Fin (♯ s)) → f ∈ map (emb e₁) T → f ∈ map (emb e₂) T
-          go e₁ e₂ hf = obtain (mem-map.0 hf) λ a (ha, hfa).
-              let σ = Equiv.trans (Equiv.symm e₂) e₁ in
-              let b : Fin (♯ s) → μ = λ k. a (⟦ σ ⟧ k) in
-              let eq : ⟦ emb e₂ ⟧ b ≡ ⟦ emb e₁ ⟧ a = fun_ext λ i.
-                ap (λ t. dite (i ∈ᵖ s) t λ _. 𝟘)
-                  (fun_ext λ hi.
-                    ap a (
-                      Equiv.trans_apply _ _ _
-                      ∙ ap (λ y. ⟦ e₁ ⟧ y) (Equiv.symm_apply_apply e₂ _))) in
-              mem-map.1 (
-                ∣ (b, (mem-fin_antidiagonal.1 (Equiv.sum-comp σ a ∙ mem-fin_antidiagonal.0 ha),
-                  eq ∙ hfa)) ∣₁)
-
-      pub mem-pi_antidiag : {s : Finset ι} {n : μ} {f : ι → μ}
-          → f ∈ pi_antidiag s n ↔ ∑∈ s f ≡ n × ((i : ι) → f i ≢ 𝟘 → i ∈ s)
-      unfolding DFunLike.coe pi_antidiag univ Trunc.lift Trunc.mk
-      mem-pi_antidiag {s} {n} {f} = dec_iff (
-          Trunc.ind
-            {β = λ q.
-              (f ∈ᵖ Trunc.lift
-                  (λ e.
-                    map
-                      (record {
-                        to_fun = λ g i. dite (i ∈ᵖ s) (λ hi. g (⟦ e ⟧ (i, hi))) λ _. 𝟘;
-                        inj'' = pi_antidiag-inj' s e;
-                      })
-                      (fin_antidiagonal (♯ s) n))
-                  (pi_antidiag-map-eq_of_equiv s n) q)
-              ↔ᵖ (∑∈ s f ≡ᵖ n ∧ᵖ ∀ᵖ λ i. ¬ᵖ (f i ≡ᵖ 𝟘) →ᵖ i ∈ᵖ s)}
-            (λ e. enc_iff (key e))
-            (Fintype.trunc_equiv_fin_of_card_eq (in_eq (Fintype.card-coe s))))
-        where
-          dr : {c : Ω} ⦃d : Decidable c⦄ {t : El c → μ} → ¬ El c → dite c t (λ _. 𝟘) ≡ 𝟘
-          dr ⦃d⦄ m =
-              Grind.dite-cond-eq-false' {dc = d}
-                (propext (λ x. absurd (m x), λ x. absurd (out_false x))) refl
-
-          dl : {c : Ω} ⦃d : Decidable c⦄ {t : El c → μ} {e : El (¬ᵖ c) → μ} (h : El c)
-              → dite c t e ≡ t h
-          dl ⦃d⦄ h = dite-eq_left_of_eq-true {dc = d} (propext (λ _. in_true, λ _. h))
-
-          key : (e : ↥ s ≃ Fin (♯ s))
-              → f ∈ map
-                    (record {
-                      to_fun = λ g i. dite (i ∈ᵖ s) (λ hi. g (⟦ e ⟧ (i, hi))) λ _. 𝟘;
-                      inj'' = pi_antidiag-inj' s e;
-                    })
-                    (fin_antidiagonal (♯ s) n)
-                ↔ (∑∈ s f ≡ n × ((i : ι) → f i ≢ 𝟘 → i ∈ s))
-          key e =
-              Iff.trans mem-map
-                (λ h. obtain h λ a hp.
-                    let (ha, hfa) = hp in
-                    rw (← hfa)
-                      (sum-dite_of_true (λ i hi. hi) (λ i hi. a (⟦ e ⟧ (i, hi))) (λ _ _. 𝟘)
-                          ∙ Fintype.sum-equiv e (λ x. a (⟦ e ⟧ x)) a (λ x. refl)
-                          ∙ mem-fin_antidiagonal.0 ha,
-                        λ i hne. by_em (i ∈ s) (λ h. h) λ hn. absurd (hne (dr hn))),
-                  λ hp.
-                    let (hs, hf) = hp in
-                    ∣ (f ∘ (λ x. x.0) ∘ ⟦ Equiv.symm e ⟧,
-                      (mem-fin_antidiagonal.1 (
-                        Root.sym (
-                          Fintype.sum-equiv e (λ x. f x.0) _
-                            λ x. ap (λ y. f y.0) (Root.sym (Equiv.symm_apply_apply e x)))
-                        ∙ sum-attach s f
-                        ∙ hs),
-                      fun_ext λ i.
-                        by_em (i ∈ s)
-                          (λ hi. dl hi ∙ ap (λ y. f y.0) (Equiv.symm_apply_apply e (i, hi)))
-                          λ hn.
-                            dr hn
-                            ∙ Root.sym (by_em (f i ≡ 𝟘) (λ z. z) λ nz. absurd (hn (hf i nz))))) ∣₁)
-
-      pub pi_antidiag-empty-zero : pi_antidiag ∅ 𝟘 ≡ ｛ 𝟘 ｝ᶠ
-      pi_antidiag-empty-zero = ext λ f.
-          (λ m.
-              mem-singleton.1
-                (fun_ext λ x. suppose_not λ ne. not_mem-empty x ((mem-pi_antidiag.0 m).1 x ne)),
-            λ m.
-              mem-pi_antidiag.1 (rw (mem-singleton.0 m) sum-empty,
-                λ x ne. absurd (ne (rw (mem-singleton.0 m) refl))))
-
-      pub pi_antidiag-empty_of_ne-zero : {n : μ} (hn : n ≢ 𝟘) → pi_antidiag ∅ n ≡ ∅
-      unfolding empty sum List.foldr Multiset.foldr Multiset.map Multiset.sum Multiset.zero
-      pi_antidiag-empty_of_ne-zero hn =
-          eq-empty_of_forall_not_mem λ f h. hn (mathlib.Prelude.Base.sym (mem-pi_antidiag.0 h).0)
-
-      pub pi_antidiag-empty : (n : μ) → pi_antidiag ∅ n ≡ (if n ≡ᵖ 𝟘 then ｛ 𝟘 ｝ᶠ else ∅)
-      pi_antidiag-empty n =
-          by_em (El (n ≡ᵖ 𝟘)) (λ h. rw (ite-eq_left h) (rw (out_eq h) pi_antidiag-empty-zero))
-            λ h. rw (ite-eq_right h) (pi_antidiag-empty_of_ne-zero λ e. h (in_eq e))
-
-  pub Finset-congr_pi_antidiag-eq-antidiag {ℓ} :
-      {μ : Type ℓ} ⦃cμ : Coded μ⦄ ⦃mμ : AddCommMonoid μ⦄ ⦃antμ : HasAntidiagonal μ⦄
-      ⦃dμ : DecidableEq μ⦄ (n : μ)
-      → ⟦ Equiv.finset_congr (Equiv.bool_arrow_equiv_prod μ) ⟧ (pi_antidiag univ n) ≡ antidiagonal n
-  unfolding DFunLike.coe Equiv.bool_arrow_equiv_prod Equiv.finset_congr
-  Finset-congr_pi_antidiag-eq-antidiag {μ} n = ext λ p.
-      (λ h. obtain (mem-map.0 h) λ f (hf, ef).
-          HasAntidiagonal.mem-antidiagonal.1
-            (subst (λ q. q.0 + q.1 ≡ n) ef (Root.sym (sb f) ∙ (mem-pi_antidiag.0 hf).0)),
-        λ h. mem-map.1 (
-          ∣ (⟦ Equiv.symm (Equiv.bool_arrow_equiv_prod μ) ⟧ p,
-            (mem-pi_antidiag.1 (sb _ ∙ HasAntidiagonal.mem-antidiagonal.0 h, λ b _. mem-univ b),
-            Equiv.apply_symm_apply (Equiv.bool_arrow_equiv_prod μ) p)) ∣₁))
-    where
-      sb : (f : Bool → μ) → ∑∈ univ f ≡ f false + f true
-      sb f = Fintype.sum-Bool f ∙ add_comm _ _
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {μ : Type κ} ⦃cμ : Coded μ⦄ ⦃dι : DecidableEq ι⦄ where
-    mod _ ⦃mμ : AddCancelCommMonoid μ⦄ ⦃antμ : HasAntidiagonal μ⦄ ⦃dμ : DecidableEq μ⦄ where
-      pub PairwiseDisjoint-pi_antidiag-map-add_right_embedding :
-          {i : ι} {s : Finset ι} (hi : i ∉ s) (n : μ)
-          → PairwiseDisjoint
-              ⟦ antidiagonal n ⟧
-              λ p. map (add_right_embedding λ j. if j ≡ᵖ i then p.0 else 𝟘) (pi_antidiag s p.1)
-      unfolding PairwiseDisjointᵖ
-      PairwiseDisjoint-pi_antidiag-map-add_right_embedding {i} {s} hi n =
-          Set.Pairwise.fold λ x hx y hy hxy. Disjoint-left.1 λ f hf hf'.
-            obtain (mem-map.0 hf) λ g (hg, eg). obtain (mem-map.0 hf') λ h (hh, eh). hxy (
-              (HasAntidiagonal.antidiagonal_congr' (mem-coe.0 hx) (mem-coe.0 hy)).1 (
-                mathlib.Prelude.Base.sym (mem-pi_antidiag.0 hg).0
-                ∙ mathlib.Prelude.Base.sym (key x.0 g)
-                ∙ ap (∑∈ s) (
-                    mathlib.Prelude.Base.sym (add_right_embedding_apply _ g)
-                    ∙ eg
-                    ∙ mathlib.Prelude.Base.sym eh
-                    ∙ add_right_embedding_apply _ h)
-                ∙ key y.0 h
-                ∙ (mem-pi_antidiag.0 hh).0))
-        where
-          key : (a : μ) (g : ι → μ) → ∑∈ s (λ j. g j + (if j ≡ᵖ i then a else 𝟘)) ≡ ∑∈ s g
-          key a g =
-              rw (sum-add_distrib, sum-ite-eq' s i λ _. a, ite-eq_right λ m. hi m, add-zero {M = μ})
-                refl
-
-      pub pi_antidiag-cons : {i : ι} {s : Finset ι} (hi : i ∉ s) (n : μ)
-          → pi_antidiag (cons i s hi) n
-            ≡ disji_union
-                (antidiagonal n)
-                (λ p. map (add_right_embedding λ t. if t ≡ᵖ i then p.0 else 𝟘) (pi_antidiag s p.1))
-                (PairwiseDisjoint-pi_antidiag-map-add_right_embedding hi n)
-      pi_antidiag-cons {i} {s} hi n = ext λ f.
-          (λ hf0. mem-disji_union.1 (
-              ∣ ((f i, ∑∈ s f),
-                (HasAntidiagonal.mem-antidiagonal.1
-                  (Root.sym (sum-cons hi) ∙ (mem-pi_antidiag.0 hf0).0),
-                mem-map.1 (
-                  ∣ (Function.update f i 𝟘,
-                    (mem-pi_antidiag.1 (sum-update_of_not_mem hi f 𝟘,
-                      λ j hj.
-                        by_em (j ≡ i) (λ e. absurd (hj (rw e (Function.update_self i 𝟘 f))))
-                          λ ne.
-                            or_elim
-                              (mem-cons.0 (
-                                (mem-pi_antidiag.0 hf0).1 j
-                                  λ h0. hj (rw (Function.update_of_ne ne 𝟘 f) h0)))
-                              (λ e. absurd (ne e)) λ m. m),
-                    rw add_right_embedding_apply (
-                      fun_ext λ j.
-                        by_em (j ≡ i)
-                          (λ e.
-                            rw e
-                              (rw (Function.update_self i 𝟘 f, ite-eq_left in_refl, zero-add) refl))
-                          λ ne.
-                            rw (Function.update_of_ne ne 𝟘 f, ite-eq_right λ c. ne (out_eq c),
-                                add-zero)
-                              refl))) ∣₁))) ∣₁),
-            λ h0. obtain (mem-disji_union.0 h0) λ p hp. obtain (mem-map.0 hp.1) λ g hg.
-              let gi : g i ≡ 𝟘 = suppose_not λ ne. hi ((mem-pi_antidiag.0 hg.0).1 i ne) in
-              let Fi : g i + (if i ≡ᵖ i then p.0 else 𝟘) ≡ p.0 =
-                rw (gi, ite-eq_left in_refl, zero-add) refl in
-              let Fs : ∑∈ s (λ x. g x + (if x ≡ᵖ i then p.0 else 𝟘)) ≡ p.1 =
-                rw (sum-add_distrib, sum-ite-eq' s i λ _. p.0, ite-eq_right λ c. hi c, add-zero)
-                  (mem-pi_antidiag.0 hg.0).0 in
-              rw (← hg.1) (
-                mem-pi_antidiag.1
-                  (rw add_right_embedding_apply
-                      (sum-cons hi ∙ ap₂ ◌+◌ Fi Fs ∙ HasAntidiagonal.mem-antidiagonal.0 hp.0),
-                    λ j hj.
-                      by_em (j ≡ i) (λ e. mem-cons.1 (or_inl e))
-                        λ ne. mem-cons.1 (or_inr (
-                            (mem-pi_antidiag.0 hg.0).1 j λ g0. hj (
-                              rw add_right_embedding_apply
-                                (rw (g0, ite-eq_right λ c. ne (out_eq c), add-zero) refl)))))))
-
-      pub pi_antidiag-insert :
-          ⦃dιμ : DecidableEq (ι → μ)⦄ {i : ι} {s : Finset ι} (hi : i ∉ s) (n : μ)
-          → pi_antidiag (insert i s) n
-            ≡ bi_union
-                (antidiagonal n)
-                λ p. image (λ f j. f j + (if j ≡ᵖ i then p.0 else 𝟘)) (pi_antidiag s p.1)
-      unfolding DFunLike.coe add_right_embedding
-      pi_antidiag-insert {i} {s} hi n =
-          rw (← cons-eq-insert i s hi, pi_antidiag-cons hi n, disji_union-eq-bi_union)
-            (simp map-eq-image refl)
-
-    pub pi_antidiag-zero :
-        ⦃mμ : AddCommMonoid μ⦄ ⦃oμ : PartialOrder μ⦄ ⦃coaμ : CanonicallyOrderedAdd μ⦄
-        ⦃antμ : HasAntidiagonal μ⦄ ⦃dμ : DecidableEq μ⦄ (s : Finset ι)
-        → pi_antidiag s (𝟘 {α = μ}) ≡ ｛ 𝟘 ｝ᶠ
-    pi_antidiag-zero s = ext λ _.
-        simp (mem-pi_antidiag, sum-eq-zero_iff, not_imp_comm, ← forall_and, imp_and-neg_imp_iff,
-            mem-singleton, funext_iff)
-          Iff.rfl
-
-  pub pi_antidiag-univ-Fin-eq-antidiagonal_tuple :
-      (n k : ℕ) → pi_antidiag univ n ≡ Nat.antidiagonal_tuple k n
-  pi_antidiag-univ-Fin-eq-antidiagonal_tuple n k = ext λ x.
-      (λ m. Nat.mem-antidiagonal_tuple.1 (mem-pi_antidiag.0 m).0,
-        λ m. mem-pi_antidiag.1 (Nat.mem-antidiagonal_tuple.0 m, λ i _. mem-univ i))
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ where
-    pub nsmul-pi_antidiag : ⦃dι' : DecidableEq (ι → ℕ)⦄ (s : Finset ι) (m : ℕ) {n : ℕ} (hn : n ≢ 0)
-        → n • pi_antidiag s m
-          ≡ filter (λ f. ∀ᵖ λ (i : ι). i ∈ᵖ s →ᵖ n ∣ᵖ f i) (pi_antidiag s (n * m))
-    nsmul-pi_antidiag s m {n} hn = ext λ f. Iff.trans (mem-smul-Finset ⦃cα = ℕ_coded⦄) (
-        simp (mem-pi_antidiag, and_assoc, mem-filter, decode, ∥∥₁_congr)
-          (λ a. obtain a λ _ (left, right).
-              rw (← left)
-                let (hf, right) = right in
-                  rw (← right) (
-                    simp (← mul-sum _, mul-eq-zero, ↔-false hn, false-∨, dvd-mul_right _, logic)
-                      hf),
-            λ (hfsum, (hfsup, hfdvd)).
-              let this : (i : ι) → n ∣ f i =
-                λ i. by_em (i ∈ s) (hfdvd i) λ hi. rw (not_imp_comm.0 (hfsup i) hi) (dvd-zero n) in
-              ∣ (λ i. f i / n,
-                simp (← Root.Nat.sum-div hfdvd, hfsum,
-                    mul-div_cancel_left₀ _ {a = n} (simp (↔-false hn, logic) tt),
-                    Root.Nat.div-eq-zero_iff, ↔-false hn, false-∨, not-lt {α = ℕ} {a = _},
-                    funext_iff, λ (x : ι). Root.Nat.mul-div_cancel' (this x), logic)
-                  λ i a.
-                    by_cases_on (enc hn & a & enc (hfsup i)) (reify atomₛ)
-                      (omega only nat_arith)) ∣₁))
-
-    pub map-nsmul-pi_antidiag : (s : Finset ι) (m : ℕ) {n : ℕ} (hn : n ≢ 0)
-        → map (Embedding.mk (n •◌) (nsmul_right_Injective hn)) (pi_antidiag s m)
-          ≡ filter (λ f. ∀ᵖ λ (i : ι). i ∈ᵖ s →ᵖ n ∣ᵖ f i) (pi_antidiag s (n * m))
-    unfolding DFunLike.coe
-    map-nsmul-pi_antidiag s m hn =
-        rw (map-eq-image ⦃dβ = λ a b. classical⦄)
-          (nsmul-pi_antidiag ⦃dι' = λ a b. classical⦄ s m hn)
-
-    pub nsmul-pi_antidiag-univ : ⦃ftι : Fintype ι⦄ (m : ℕ) {n : ℕ} (hn : n ≢ 0)
-        → n • pi_antidiag univ m ≡ filter (λ f. ∀ᵖ λ (i : ι). n ∣ᵖ f i) (pi_antidiag univ (n * m))
-    nsmul-pi_antidiag-univ m hn =
-        nsmul-pi_antidiag univ m hn
-        ∙ filter_congr
-            λ x _. (λ h. in_all λ i. (h ⬝ i) ⬝ enc (mem-univ i), λ h. in_all₂ λ i _. h ⬝ i)
-
-    pub map-nsmul-pi_antidiag-univ : ⦃ftι : Fintype ι⦄ (m : ℕ) {n : ℕ} (hn : n ≢ 0)
-        → map (Embedding.mk (λ (x : ι → ℕ). n • x) (nsmul_right_Injective hn)) (pi_antidiag univ m)
-          ≡ filter (λ f. ∀ᵖ λ (i : ι). n ∣ᵖ f i) (pi_antidiag univ (n * m))
-    map-nsmul-pi_antidiag-univ m hn =
-        map-nsmul-pi_antidiag univ m hn
-        ∙ filter_congr
-            λ x _. (λ h. in_all λ i. (h ⬝ i) ⬝ enc (mem-univ i), λ h. in_all λ i. in_all λ _. h ⬝ i)
-
-    pub map-sym-eq-pi_antidiag : (s : Finset ι) (n : ℕ)
-        → map
-            (Embedding.mk
-              (λ m a. Multiset.count a (⇓ m).0)
-              unfold Sym.to_multiset in Injective.comp Multiset.count-Injective Sym.coe-Injective)
-            (sym s n)
-          ≡ pi_antidiag s n
-    unfolding DFunLike.coe Sym Sym.to_multiset
-    map-sym-eq-pi_antidiag s n = ext λ f. Iff.trans mem-map (
-        Iff.trans
-          (λ h. obtain h λ m (hm, hf).
-              rw (← hf)
-                (Multiset.sum-count-eq-card (λ a ha. mem-sym_iff.0 hm a (Sym.mem-coe.0 ha))
-                    ∙ out_eq (⇓ m).1,
-                  λ i hne.
-                    mem-sym_iff.0 hm i
-                      (Sym.mem-coe.0 (suppose_not λ hn. hne (Multiset.count-eq-zero.1 hn)))),
-            λ (hs, hf). ∣ (Sym.mk _ (in_eq (card f hs)),
-              (mem-sym_iff.1 λ a ha.
-                obtain (Multiset.mem-sum.0 ((Sym.mem-mk a _ (in_eq (card f hs))).0 ha))
-                  λ i (hi, hai). rw (Multiset.mem-singleton.0 (Multiset.mem-nsmul.0 hai).1) hi,
-              fun_ext λ a.
-                Multiset.count-sum'
-                ∙ sum_congr refl (λ x _.
-                  Multiset.count-nsmul a (f x) _
-                  ∙ ap (f x *◌) (Multiset.count-singleton a x)
-                  ∙ mul-ite (a ≡ᵖ x) (f x) 1 0
-                  ∙ ite_congr {x = ◌*◌ ⦃i = mathlib.Algebra.Arithmetic.NatPrelude.has_mul⦄ (f x) 1}
-                      {y = ◌*◌ ⦃i = mathlib.Algebra.Arithmetic.NatPrelude.has_mul⦄ (f x) 0} refl
-                      (λ _. omega nat_arith) λ _. omega nat_arith)
-                ∙ sum-ite-eq s a f
-                ∙ by_em (a ∈ s) (λ h. ite-eq_left h {e = 𝟘})
-                    λ hn.
-                      ite-eq_right hn {t = f a} ∙ Root.sym (suppose_not λ nz. hn (hf a nz)))) ∣₁)
-          (Iff.symm mem-pi_antidiag))
+    -- All `HasMulAntidiagonal` instances are equal
+    instance pub subsingleton : Subsingleton (HasMulAntidiagonal A)
+    subsingleton = Subsingleton.intro λ a b. in_eq (e a b)
       where
-        card : (f : ι → ℕ) → ∑∈ s f ≡ n → Multiset.card (∑∈ s λ a. f a • ｛◌｝ {β = Multiset ι} a) ≡ n
-        card f hs =
-            Multiset.card-sum s _
-            ∙ sum_congr refl (λ x _.
-              Multiset.card-nsmul _ (f x)
-              ∙ ap (f x *◌) (Multiset.card-singleton x)
-              ∙ omega nat_arith)
-            ∙ hs
+        e : (a b : HasMulAntidiagonal A) → a ≡ b
+        e a b =
+            subst
+              (λ f.
+                (h : (n : A) (x : A × A) → x ∈ f n ↔ El (x.0 * x.1 ≡ᵖ n))
+                → a ≡ record { mul_antidiagonal = f; mem_mul_antidiagonal' = h })
+              (fun_ext λ n. Finset.ext λ xy.
+                Iff.trans (mem-mul_antidiagonal ⦃i = a⦄) (Iff.symm (mem-mul_antidiagonal ⦃i = b⦄)))
+              (λ h. refl) b.mem_mul_antidiagonal'
+
+pub from HasMulAntidiagonal use subsingleton as HasMulAntidiagonal-subsingleton
+
+pub mod HasAntidiagonal where
+  -- All `HasAntidiagonal` instances are equal
+  instance pub subsingleton {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃addA : Add A⦄ → Subsingleton (HasAntidiagonal A)
+  subsingleton {A} = Subsingleton.intro λ a b. in_eq (e a b)
+    where
+      e : (a b : HasAntidiagonal A) → a ≡ b
+      e a b =
+          subst
+            (λ f.
+              (h : (n : A) (x : A × A) → x ∈ f n ↔ El (x.0 + x.1 ≡ᵖ n))
+              → a ≡ record { antidiagonal = f; mem_antidiagonal' = h })
+            (fun_ext λ n.
+              Finset.ext
+                λ xy. Iff.trans (mem-antidiagonal ⦃i = a⦄) (Iff.symm (mem-antidiagonal ⦃i = b⦄)))
+            (λ h. refl) b.mem_antidiagonal'
+
+pub from HasAntidiagonal use subsingleton as HasAntidiagonal-subsingleton
+
+pub mod HasMulAntidiagonal where
+  pub Nonempty-antidiagonal {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃moM : MulOneClass M⦄ ⦃maM : HasMulAntidiagonal M⦄ (a : M)
+      → Finset.Nonempty (HasMulAntidiagonal-mul_antidiagonal a)
+  Nonempty-antidiagonal a = Finset.Nonempty.fold (∣ ((𝟙, a), mem-mul_antidiagonal.1 (one-mul a)) ∣₁)
+
+pub mod HasAntidiagonal where
+  pub Nonempty-antidiagonal {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃azM : AddZeroClass M⦄ ⦃antM : HasAntidiagonal M⦄ (a : M)
+      → Finset.Nonempty (antidiagonal a)
+  Nonempty-antidiagonal a = Finset.Nonempty.fold (∣ ((𝟘, a), mem-antidiagonal.1 (zero-add a)) ∣₁)
+
+  pub congr {ℓ} : (A : Type ℓ) ⦃cA : Coded A⦄ ⦃addA : Add A⦄ ⦃H1 H2 : HasAntidiagonal A⦄
+      → antidiagonal ⦃i = H1⦄ ≡ antidiagonal ⦃i = H2⦄
+  congr A ⦃H1⦄ ⦃H2⦄ = ap (λ H. antidiagonal ⦃i = H⦄) (Subsingleton.elim H1 H2)
+
+pub mod HasMulAntidiagonal where
+  pub congr {ℓ} : (A : Type ℓ) ⦃cA : Coded A⦄ ⦃mulA : Mul A⦄ ⦃H1 H2 : HasMulAntidiagonal A⦄
+      → H1.mul_antidiagonal ≡ H2.mul_antidiagonal
+  congr A ⦃H1⦄ ⦃H2⦄ =
+      ap (λ H. HasMulAntidiagonal-mul_antidiagonal ⦃i = H⦄) (Subsingleton.elim H1 H2)
+
+  pub swap-mem-mul_antidiagonal {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃cmA : CommMagma A⦄ ⦃maA : HasMulAntidiagonal A⦄ {n : A}
+      {xy : A × A}
+      → Prod.swap xy ∈ HasMulAntidiagonal-mul_antidiagonal n
+        ↔ xy ∈ HasMulAntidiagonal-mul_antidiagonal n
+  swap-mem-mul_antidiagonal {n} {xy} =
+      let m : (xy.1 * xy.0 ≡ n) ↔ (xy.0 * xy.1 ≡ n) =
+        (λ h. mul_comm xy.0 xy.1 ∙ h, λ h. mul_comm xy.1 xy.0 ∙ h) in
+      Iff.trans mem-mul_antidiagonal (Iff.trans m (Iff.symm mem-mul_antidiagonal))
+
+pub mod HasAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃acmA : AddCommMagma A⦄ ⦃antA : HasAntidiagonal A⦄
+      {n : A} where
+    pub swap-mem-antidiagonal : {xy : A × A} → Prod.swap xy ∈ antidiagonal n ↔ xy ∈ antidiagonal n
+    swap-mem-antidiagonal {xy} =
+        Iff.trans mem-antidiagonal
+          (Iff.trans (rw (add_comm xy.1 xy.0) Iff.rfl) (Iff.symm mem-antidiagonal))
+
+    pub map-prod_comm-antidiagonal :
+        Finset.map (Equiv.to_embedding (Equiv.prod_comm A A)) (antidiagonal n) ≡ antidiagonal n
+    unfolding DFunLike.coe Equiv.prod_comm
+    map-prod_comm-antidiagonal = Finset.ext λ a.
+        Iff.trans (Finset.mem-map-equiv {f = Equiv.prod_comm A A}) (
+          Iff.trans mem-antidiagonal
+            (Iff.trans (rw (add_comm a.1 a.0) Iff.rfl) (Iff.symm mem-antidiagonal)))
+
+pub mod HasMulAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃cmA : CommMagma A⦄ ⦃maA : HasMulAntidiagonal A⦄
+      {n : A} where
+    pub map-prod_comm-mul_antidiagonal :
+        Finset.map
+          (Equiv.to_embedding (Equiv.prod_comm A A))
+          (HasMulAntidiagonal-mul_antidiagonal n)
+        ≡ HasMulAntidiagonal-mul_antidiagonal n
+    unfolding DFunLike.coe Equiv.prod_comm
+    map-prod_comm-mul_antidiagonal = Finset.ext λ a.
+        Iff.trans (Finset.mem-map-equiv {f = Equiv.prod_comm A A}) (
+          Iff.trans mem-mul_antidiagonal (
+            Iff.symm (
+              Iff.trans mem-mul_antidiagonal
+                (λ e. rw (mul_comm a.1 a.0) e, λ e. rw (mul_comm a.0 a.1) e))))
+
+    pub map-swap-mul_antidiagonal :
+        Finset.map
+          (Embedding.mk Prod.swap Prod.swap-Injective)
+          (HasMulAntidiagonal-mul_antidiagonal n)
+        ≡ HasMulAntidiagonal-mul_antidiagonal n
+    unfolding DFunLike.coe Equiv.prod_comm Finset.map
+    map-swap-mul_antidiagonal = map-prod_comm-mul_antidiagonal
+
+pub mod HasAntidiagonal where
+  pub map-swap-antidiagonal {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃acmA : AddCommMagma A⦄ ⦃antA : HasAntidiagonal A⦄ {n : A}
+      → Finset.map (Embedding.mk Prod.swap Prod.swap-Injective) (antidiagonal n) ≡ antidiagonal n
+  unfolding DFunLike.coe Equiv.prod_comm Finset.map
+  map-swap-antidiagonal = map-prod_comm-antidiagonal
+
+pub mod HasMulAntidiagonal where
+  -- A point in the multiplicative antidiagonal is determined by its first coordinate.
+  pub mul_antidiagonal_congr {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : CancelMonoid A⦄ ⦃maA : HasMulAntidiagonal A⦄ {p q : A × A}
+      {n : A} (hp : p ∈ HasMulAntidiagonal-mul_antidiagonal n)
+      (hq : q ∈ HasMulAntidiagonal-mul_antidiagonal n)
+      → p ≡ q ↔ p.0 ≡ q.0
+  mul_antidiagonal_congr {p} {q} hp hq = (ap λ x. x.0,
+      λ h. Prod.ext h (
+        (mul_right_inj q.0).0 (
+          sym (ap (λ x. x * p.1) h) ∙ mem-mul_antidiagonal.0 hp ∙ sym (mem-mul_antidiagonal.0 hq))))
+
+pub mod HasAntidiagonal where
+  -- A point in the antidiagonal is determined by its first coordinate.
+  pub antidiagonal_congr {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : AddCancelMonoid A⦄ ⦃antA : HasAntidiagonal A⦄ {p q : A × A}
+      {n : A} (hp : p ∈ antidiagonal n) (hq : q ∈ antidiagonal n)
+      → p ≡ q ↔ p.0 ≡ q.0
+  antidiagonal_congr {q} hp hq = (ap λ z. z.0,
+      λ h.
+        Prod.ext h
+          ((add_right_inj q.0).0 (rw (mem-antidiagonal.0 hq, ← h, mem-antidiagonal.0 hp) refl)))
+
+pub mod HasMulAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : CancelMonoid A⦄ ⦃maA : HasMulAntidiagonal A⦄ {n : A}
+      {p q : ↥ (HasMulAntidiagonal-mul_antidiagonal n)} where
+    -- A point in the multiplicative antidiagonal is determined by its first co-ordinate (subtype
+    -- version of `mul_antidiagonal_congr`).
+    pub mul_antidiagonal-Subtype_ext : (h : p.0.0 ≡ q.0.0) → p ≡ q
+    mul_antidiagonal-Subtype_ext h = Subtype.ext ((mul_antidiagonal_congr p.1 q.1).1 h)
+
+    pub mul_antidiagonal-Subtype_ext_iff : p ≡ q ↔ p.0.0 ≡ q.0.0
+    mul_antidiagonal-Subtype_ext_iff = (ap λ r. r.0.0, mul_antidiagonal-Subtype_ext)
+
+pub mod HasAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : AddCancelMonoid A⦄ ⦃antA : HasAntidiagonal A⦄ {n : A}
+      {p q : ↥ (antidiagonal n)} where
+    -- A point in the antidiagonal is determined by its first co-ordinate (subtype version of
+    -- `antidiagonal_congr`).
+    pub antidiagonal-Subtype_ext : (h : p.0.0 ≡ q.0.0) → p ≡ q
+    antidiagonal-Subtype_ext h = Subtype.ext ((antidiagonal_congr p.1 q.1).1 h)
+
+    pub antidiagonal-Subtype_ext_iff : p ≡ q ↔ p.0.0 ≡ q.0.0
+    antidiagonal-Subtype_ext_iff = (ap λ r. r.0.0, antidiagonal-Subtype_ext)
+
+pub mod HasMulAntidiagonal where
+  -- A point in the multiplicative antidiagonal is determined by its second coordinate.
+  pub mul_antidiagonal_congr' {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : CancelCommMonoid A⦄ ⦃maA : HasMulAntidiagonal A⦄
+      {p q : A × A} {n : A} (hp : p ∈ HasMulAntidiagonal-mul_antidiagonal n)
+      (hq : q ∈ HasMulAntidiagonal-mul_antidiagonal n)
+      → p ≡ q ↔ p.1 ≡ q.1
+  mul_antidiagonal_congr' hp hq =
+      Iff.trans (Iff.symm Prod.swap_inj)
+        (mul_antidiagonal_congr (swap-mem-mul_antidiagonal.1 hp) (swap-mem-mul_antidiagonal.1 hq))
+
+pub mod HasAntidiagonal where
+  -- A point in the antidiagonal is determined by its second coordinate.
+  pub antidiagonal_congr' {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : AddCancelCommMonoid A⦄ ⦃antA : HasAntidiagonal A⦄
+      {p q : A × A} {n : A} (hp : p ∈ antidiagonal n) (hq : q ∈ antidiagonal n)
+      → p ≡ q ↔ p.1 ≡ q.1
+  antidiagonal_congr' hp hq =
+      Iff.trans (Iff.symm Prod.swap_inj)
+        (antidiagonal_congr (swap-mem-antidiagonal.1 hp) (swap-mem-antidiagonal.1 hq))
+
+pub mod HasMulAntidiagonal where
+  pub mul_antidiagonal-one {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : CommMonoid A⦄ ⦃oA : PartialOrder A⦄
+      ⦃comA : CanonicallyOrderedMul A⦄ ⦃maA : HasMulAntidiagonal A⦄
+      → HasMulAntidiagonal-mul_antidiagonal {A = A} 𝟙 ≡ ｛ (𝟙, 𝟙) ｝ᶠ
+  mul_antidiagonal-one = Finset.ext λ x. Iff.trans mem-mul_antidiagonal (
+      Iff.trans mul-eq-one (
+        Iff.symm (
+          Iff.trans Finset.mem-singleton
+            (λ e. (ap (λ z. z.0) e, ap (λ z. z.1) e), λ (a, b) i. (a i, b i)))))
+
+pub mod HasAntidiagonal where
+  pub mem-antidiagonalᵖ {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃addA : Add A⦄ ⦃i : HasAntidiagonal A⦄ {n : A} {a : A × A}
+      → a ∈ᵖ antidiagonal n ≡ a.0 + a.1 ≡ᵖ n
+  mem-antidiagonalᵖ ⦃i⦄ {n} {a} = propext (i.mem_antidiagonal' n a)
+
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : AddCommMonoid A⦄ ⦃oA : PartialOrder A⦄
+      ⦃coaA : CanonicallyOrderedAdd A⦄ ⦃antA : HasAntidiagonal A⦄ where
+    pub antidiagonal-zero : antidiagonal {A = A} 𝟘 ≡ ｛ (𝟘, 𝟘) ｝ᶠ
+    antidiagonal-zero = Finset.ext λ a. Iff.trans mem-antidiagonal (
+        Iff.trans add-eq-zero (
+          Iff.symm (
+            Iff.trans Finset.mem-singleton
+              (λ e. (ap (λ z. z.0) e, ap (λ z. z.1) e), λ (x, y). Prod.ext x y))))
+
+    pub antidiagonal-fst-le : {n : A} {kl : A × A} (hlk : kl ∈ antidiagonal n) → kl.0 ≤ n
+    antidiagonal-fst-le {kl} hlk = le_iff_exists_add.1 (∣ (kl.1, sym (mem-antidiagonal.0 hlk)) ∣₁)
+
+pub mod HasMulAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : CommMonoid A⦄ ⦃oA : PartialOrder A⦄
+      ⦃comA : CanonicallyOrderedMul A⦄ ⦃maA : HasMulAntidiagonal A⦄ {n : A} {kl : A × A}
+      (hlk : kl ∈ HasMulAntidiagonal-mul_antidiagonal n) where
+    pub mul_antidiagonal-fst-le : kl.0 ≤ n
+    mul_antidiagonal-fst-le = le_iff_exists_mul.1 (∣ (kl.1, sym (mem-mul_antidiagonal.0 hlk)) ∣₁)
+
+    pub mul_antidiagonal-snd-le : kl.1 ≤ n
+    mul_antidiagonal-snd-le =
+        le_iff_exists_mul.1 (∣ (kl.0, sym (mem-mul_antidiagonal.0 hlk) ∙ mul_comm kl.0 kl.1) ∣₁)
+
+pub mod HasAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mA : AddCommMonoid A⦄ ⦃oA : PartialOrder A⦄
+      ⦃coaA : CanonicallyOrderedAdd A⦄ where
+    pub antidiagonal-snd-le :
+        ⦃antA : HasAntidiagonal A⦄ {n : A} {kl : A × A} (hlk : kl ∈ antidiagonal n) → kl.1 ≤ n
+    antidiagonal-snd-le {kl} hlk =
+        le_iff_exists_add.1 (∣ (kl.0, sym (add_comm kl.1 kl.0 ∙ mem-antidiagonal.0 hlk)) ∣₁)
+
+    mod _ ⦃subA : Sub A⦄ ⦃osA : OrderedSub A⦄ ⦃alrlA : AddLeftReflectLe A⦄
+        ⦃antA : HasAntidiagonal A⦄ (n m : A) ⦃dAm : DecidablePred λ (x : A). x ≡ᵖ m⦄
+        ⦃dmn : Decidable (m ≤ᵖ n)⦄ where
+      pub filter-fst-eq-antidiagonal :
+          Finset.filter (λ x. x.0 ≡ᵖ m) (antidiagonal n) ≡ (if m ≤ᵖ n then ｛ (m, n - m) ｝ᶠ else ∅)
+      filter-fst-eq-antidiagonal =
+          by_em (El (m ≤ᵖ n))
+            (λ h.
+              let e2 : (if m ≤ᵖ n then ｛ (m, n - m) ｝ᶠ else ∅ {α = Finset (A × A)})
+                  ≡ ｛ (m, n - m) ｝ᶠ =
+                ite-eq_left_of_eq-true {dc = infer_instance} _ _ (propext (λ _. in_true, λ _. h)) in
+              rw e2 (
+                Finset.ext λ x.
+                  (λ hx.
+                      let p = Finset.mem-filter.0 hx in
+                      let hs : x.0 + x.1 ≡ n = mem-antidiagonal.0 p.0 in
+                      let e : x.0 ≡ m = out_eq p.1 in
+                      Finset.mem-singleton.1
+                        (Prod.mk_inj.1 (e, sym (rw (← hs, e) (add-tsub_cancel_left m x.1)))),
+                    λ hx.
+                      let p : x ≡ (m, n - m) = Finset.mem-singleton.0 hx in
+                      Finset.mem-filter.1
+                        (mem-antidiagonal.1 (rw p (add-tsub_cancel_of_le h)), in_eq (rw p refl)))))
+            λ nh.
+              let e2 : (if m ≤ᵖ n then ｛ (m, n - m) ｝ᶠ else ∅) ≡ ∅ {α = Finset (A × A)} =
+                ite-eq_right_of_eq-false {dc = infer_instance} _ _
+                  (propext (λ x. absurd (nh x), λ f. absurd (out_false f))) in
+              rw e2 (
+                Finset.ext λ x.
+                  (λ hx.
+                      let p = Finset.mem-filter.0 hx in
+                      let hs : x.0 + x.1 ≡ n = mem-antidiagonal.0 p.0 in
+                      let e : x.0 ≡ m = out_eq p.1 in
+                      let hle : m ≤ n = rw (← hs, e) (le-add_right le_rfl) in absurd (nh hle),
+                    λ hx. absurd (Finset.not_mem-empty x hx)))
+
+      pub filter-snd-eq-antidiagonal :
+          Finset.filter (λ x. x.1 ≡ᵖ m) (antidiagonal n) ≡ (if m ≤ᵖ n then ｛ (n - m, m) ｝ᶠ else ∅)
+      unfolding DFunLike.coe Finset.empty Finset.map Multiset.map Multiset.zero
+      filter-snd-eq-antidiagonal =
+          rw (← map-swap-antidiagonal {A = A}, Finset.filter-map)
+            (simp (filter-fst-eq-antidiagonal,
+                apply_ite (Finset.map (record { to_fun = Prod.swap; inj'' = Prod.swap-Injective }))
+                  (m ≤ᵖ n) ｛ (m, n - m) ｝ᶠ ∅,
+                Finset.map-singleton (record { to_fun = Prod.swap; inj'' = Prod.swap-Injective })
+                  （ m ， n - m ）)
+              refl)
+
+pub mod HasMulAntidiagonal where
+  -- The disjoint union of the multiplicative antidiagonals
+  -- `Sigma λ (n : A). ↥ (HasMulAntidiagonal-mul_antidiagonal n)` is equivalent to the product
+  -- `A × A`. This is such an equivalence, obtained by mapping `(n, (k, l))` to `(k, l)`.
+  unfoldable pub sigma_mul_antidiagonal_equiv_prod {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mulA : Mul A⦄ ⦃maA : HasMulAntidiagonal A⦄
+      → Sigma (λ (n : A). ↥ (HasMulAntidiagonal-mul_antidiagonal n)) ≃ A × A
+  sigma_mul_antidiagonal_equiv_prod ⦃maA⦄ =
+      Equiv.mk (λ x. x.snd.0)
+        (λ x. Sigma.mk (x.0 * x.1) (x, (maA.mem_mul_antidiagonal' (x.0 * x.1) x).1 in_refl))
+        (in_all λ x. in_eq (Sigma.Subtype-ext (simp mem-mul_antidiagonal at x.snd.1) refl))
+        (in_all λ _. in_refl)
+
+pub mod HasAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃addA : Add A⦄ ⦃antA : HasAntidiagonal A⦄ where
+    -- The disjoint union of antidiagonals `Sigma λ (n : A). antidiagonal n` is equivalent to the
+    -- product `A × A`. This is such an equivalence, obtained by mapping `(n, (k, l))` to `(k, l)`.
+    unfoldable pub sigma_antidiagonal_equiv_prod : Sigma (λ (n : A). ↥ (antidiagonal n)) ≃ A × A
+    sigma_antidiagonal_equiv_prod =
+        Equiv.mk (λ x. x.snd.0)
+          (λ x. Sigma.mk (x.0 + x.1) (x, (antA.mem_antidiagonal' (x.0 + x.1) x).1 in_refl))
+          (in_all λ x. in_eq (Sigma.Subtype-ext (mem-antidiagonal.0 x.snd.1) refl))
+          (in_all λ x. in_eq refl)
+
+    pub sigma_antidiagonal_equiv_prod_apply :
+        (x : Sigma λ (n : A). ↥ (antidiagonal n)) → ⟦ sigma_antidiagonal_equiv_prod ⟧ x ≡ x.snd.0
+    unfolding DFunLike.coe sigma_antidiagonal_equiv_prod
+    sigma_antidiagonal_equiv_prod_apply x = refl
+
+    pub sigma_antidiagonal_equiv_prod_symm_apply_fst :
+        (x : A × A) → (⟦ Equiv.symm sigma_antidiagonal_equiv_prod ⟧ x).fst ≡ x.0 + x.1
+    unfolding DFunLike.coe sigma_antidiagonal_equiv_prod
+    sigma_antidiagonal_equiv_prod_symm_apply_fst x = refl
+
+    pub sigma_antidiagonal_equiv_prod_symm_apply_snd-coe :
+        (x : A × A) → (⟦ Equiv.symm sigma_antidiagonal_equiv_prod ⟧ x).snd.0 ≡ x
+    unfolding DFunLike.coe sigma_antidiagonal_equiv_prod
+    sigma_antidiagonal_equiv_prod_symm_apply_snd-coe x = refl
+
+pub mod HasMulAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃mulA : Mul A⦄ ⦃maA : HasMulAntidiagonal A⦄ where
+    pub sigma_mul_antidiagonal_equiv_prod_apply :
+        (x : Sigma λ (n : A). ↥ (HasMulAntidiagonal-mul_antidiagonal n))
+        → ⟦ sigma_mul_antidiagonal_equiv_prod {A = A} ⟧ x ≡ x.snd.0
+    unfolding DFunLike.coe sigma_mul_antidiagonal_equiv_prod
+    sigma_mul_antidiagonal_equiv_prod_apply x = refl
+
+    pub sigma_mul_antidiagonal_equiv_prod_symm_apply_fst :
+        (x : A × A) → (⟦ Equiv.symm (sigma_mul_antidiagonal_equiv_prod {A = A}) ⟧ x).fst ≡ x.0 * x.1
+    unfolding DFunLike.coe sigma_mul_antidiagonal_equiv_prod
+    sigma_mul_antidiagonal_equiv_prod_symm_apply_fst x = refl
+
+    pub sigma_mul_antidiagonal_equiv_prod_symm_apply_snd-coe :
+        (x : A × A) → (⟦ Equiv.symm (sigma_mul_antidiagonal_equiv_prod {A = A}) ⟧ x).snd.0 ≡ x
+    unfolding DFunLike.coe sigma_mul_antidiagonal_equiv_prod
+    sigma_mul_antidiagonal_equiv_prod_symm_apply_snd-coe x = refl
+
+  -- In a canonically ordered multiplicative type, the multiplicative antidiagonal can be
+  -- constructed by filtering.
+  abbrev pub mul_antidiagonal_of_locally_finite {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃cmA : CommMagma A⦄ ⦃oA : PartialOrder A⦄
+      ⦃comA : CanonicallyOrderedMul A⦄ ⦃oA' : LocallyFiniteOrderBot A⦄ ⦃dA : DecidableEq A⦄
+      → HasMulAntidiagonal A
+  mul_antidiagonal_of_locally_finite = record {
+    mul_antidiagonal = λ n. Finset.filter (λ uv. uv.0 * uv.1 ≡ᵖ n) (Finset.Iic n ×ˢᶠ Finset.Iic n);
+    mem_mul_antidiagonal' =
+        unfold law in
+        λ _ _.
+          simp (Finset.mem-filter, and_iff_right_iff_imp, decode)
+            λ h.
+              simp (← h, Finset.mem-product, Finset.mem-Iic, self_le-mul_right, self_le-mul_left,
+                  logic)
+                tt;
+  }
+
+pub mod HasAntidiagonal where
+  -- In a canonically ordered additive type, the antidiagonal can be constructed by filtering.
+  abbrev pub antidiagonal_of_locally_finite {ℓ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ ⦃acmA : AddCommMagma A⦄ ⦃oA : PartialOrder A⦄
+      ⦃coaA : CanonicallyOrderedAdd A⦄ ⦃oA' : LocallyFiniteOrderBot A⦄ ⦃dA : DecidableEq A⦄
+      → HasAntidiagonal A
+  antidiagonal_of_locally_finite = record {
+    antidiagonal = λ n. Finset.filter (λ uv. uv.0 + uv.1 ≡ᵖ n) (Finset.Iic n ×ˢᶠ Finset.Iic n);
+    mem_antidiagonal' =
+        unfold law in
+        λ _ _.
+          simp (Finset.mem-filter, and_iff_right_iff_imp, decode)
+            λ h.
+              simp (← h, Finset.mem-product, Finset.mem-Iic, self_le-add_right, self_le-add_left,
+                  logic)
+                tt;
+  }
+
+pub mod HasMulAntidiagonal where
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃addA : Add A⦄ ⦃antA : HasAntidiagonal A⦄ where
+    instance abbrev pub has_multiplicative : HasMulAntidiagonal (Multiplicative A)
+    has_multiplicative = record {
+      mul_antidiagonal = λ a.
+          Finset.map
+            (record {
+              to_fun = λ p. (Multiplicative.of_add· p.0, Multiplicative.of_add· p.1);
+              inj'' = Injective.fold λ x x' h.
+                  let (left, right) =
+                    out_and (simp (Prod.mk-inj_eq, EmbeddingLike.apply_eq_iff_eqᵖ) at (enc h)) in
+                  let e : x.0 ≡ x'.0 = dec left in
+                  let e' : x.1 ≡ x'.1 = dec right in λ i. (e i, e' i);
+            })
+            (antidiagonal (Multiplicative.to_add· a));
+      mem_mul_antidiagonal' =
+          unfold DFunLike.coe Multiplicative in
+          λ a p.
+            (λ h.
+                obtain (Finset.mem-map.0 h)
+                  λ q (hq, e). rw (← e) (in_eq (HasAntidiagonal.mem-antidiagonal.0 hq)),
+              λ h.
+                Finset.mem-map.1
+                  (∣ ((p.0, p.1), (HasAntidiagonal.mem-antidiagonal.1 (out_eq h), refl)) ∣₁));
+    }
+
+    pub mem-mul_antidiagonal-of_add_iff_to_add-mem-antidiagonal :
+        {a : A} {p : Multiplicative A × Multiplicative A}
+        → p ∈ HasMulAntidiagonal-mul_antidiagonal (Multiplicative.of_add· a)
+          ↔ （ Multiplicative.to_add· p.0 ， Multiplicative.to_add· p.1 ） ∈ antidiagonal a
+    mem-mul_antidiagonal-of_add_iff_to_add-mem-antidiagonal = Iff.trans mem-mul_antidiagonal (
+        Iff.trans Multiplicative.ext_iff
+          (rw (to_add-mul, to_add-of_add) (Iff.symm HasAntidiagonal.mem-antidiagonal)))
+
+  instance abbrev pub has_prod {ℓ κ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mA : Monoid A⦄ ⦃mB : Monoid B⦄
+      ⦃maA : HasMulAntidiagonal A⦄ ⦃maB : HasMulAntidiagonal B⦄
+      → HasMulAntidiagonal (A × B)
+  has_prod {A} {B} = record {
+    mul_antidiagonal = λ a.
+        Finset.map (Equiv.to_embedding (Equiv.prod_prod_prod_comm A A B B))
+          (HasMulAntidiagonal-mul_antidiagonal a.0 ×ˢᶠ HasMulAntidiagonal-mul_antidiagonal a.1);
+    mem_mul_antidiagonal' =
+        unfold law in
+        λ n a.
+          simp (Finset.mem-map-equiv, Finset.mem-product, mem-mul_antidiagonal,
+              Equiv.prod_prod_prod_comm_symm, Equiv.prod_prod_prod_comm_apply)
+            (λ (e, f). in_eq (ap₂ (λ x y. (x, y)) e f),
+              λ h. let e = out_eq h in (ap (λ p. p.0) e, ap (λ p. p.1) e));
+  }
+
+pub from HasMulAntidiagonal use
+    has_multiplicative as HasMulAntidiagonal-has_multiplicative,
+    has_prod as HasMulAntidiagonal-has_prod
+
+pub mod HasAntidiagonal where
+  instance abbrev pub has_sum {ℓ κ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mA : AddMonoid A⦄ ⦃mB : AddMonoid B⦄
+      ⦃antA : HasAntidiagonal A⦄ ⦃antB : HasAntidiagonal B⦄
+      → HasAntidiagonal (A × B)
+  has_sum {A} {B} ⦃antA⦄ ⦃antB⦄ = record {
+    antidiagonal = λ a.
+        Finset.map (Equiv.to_embedding (Equiv.prod_prod_prod_comm A A B B))
+          (antidiagonal a.0 ×ˢᶠ antidiagonal a.1);
+    mem_antidiagonal' =
+        unfold law in
+        λ n a. Iff.trans Finset.mem-map-equiv (
+          Iff.trans Finset.mem-product (
+            rw (Equiv.prod_prod_prod_comm_symm A A B B, Equiv.prod_prod_prod_comm_apply A B A B)
+              (Iff.trans (Iff.and (antA.mem_antidiagonal' _ _) (antB.mem_antidiagonal' _ _))
+                (λ h. in_eq (ap₂ (λ x y. (x, y)) (out_eq h.0) (out_eq h.1)),
+                  λ h. (in_eq (ap (λ p. p.0) (out_eq h)), in_eq (ap (λ p. p.1) (out_eq h)))))));
+  }
+
+pub from HasAntidiagonal use has_sum as HasAntidiagonal-has_sum
+
+pub mod HasMulAntidiagonal where
+  pub mul_antidiagonal-prod {ℓ κ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mA : Monoid A⦄ ⦃mB : Monoid B⦄
+      ⦃maA : HasMulAntidiagonal A⦄ ⦃maB : HasMulAntidiagonal B⦄ (a : A × B)
+      → HasMulAntidiagonal-mul_antidiagonal a
+        ≡ Finset.map
+            (Equiv.to_embedding (Equiv.prod_prod_prod_comm A A B B))
+            (HasMulAntidiagonal-mul_antidiagonal a.0 ×ˢᶠ HasMulAntidiagonal-mul_antidiagonal a.1)
+  mul_antidiagonal-prod a = refl
+
+pub mod HasAntidiagonal where
+  mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mA : AddMonoid A⦄
+      ⦃mB : AddMonoid B⦄ ⦃antA : HasAntidiagonal A⦄ ⦃antB : HasAntidiagonal B⦄ (a : A × B) where
+    pub antidiagonal-sum :
+        antidiagonal a
+        ≡ Finset.map
+            (Equiv.to_embedding (Equiv.prod_prod_prod_comm A A B B))
+            (antidiagonal a.0 ×ˢᶠ antidiagonal a.1)
+    antidiagonal-sum = refl
+
+    pub card-antidiagonal-sum : ♯ (antidiagonal a) ≡ ♯ (antidiagonal a.0) * ♯ (antidiagonal a.1)
+    card-antidiagonal-sum = Finset.card-map _ ∙ Finset.card-product _ _
+
+pub mod HasMulAntidiagonal where
+  pub card-mul_antidiagonal-prod {ℓ κ} :
+      {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mA : Monoid A⦄ ⦃mB : Monoid B⦄
+      ⦃maA : HasMulAntidiagonal A⦄ ⦃maB : HasMulAntidiagonal B⦄ (a : A × B)
+      → ♯ (HasMulAntidiagonal-mul_antidiagonal a)
+        ≡ ♯ (HasMulAntidiagonal-mul_antidiagonal a.0) * ♯ (HasMulAntidiagonal-mul_antidiagonal a.1)
+  card-mul_antidiagonal-prod a = Finset.card-map _ ∙ Finset.card-product _ _
 
 -- ── rulesets
-pub ruleset simps = (Finset.mem-fin_antidiagonal, Finset.mem-pi_antidiag,
-    Finset.pi_antidiag-empty-zero, Finset.pi_antidiag-empty_of_ne-zero, Finset.pi_antidiag-zero)
+pub ruleset simps = (HasAntidiagonal.mem-antidiagonal, HasAntidiagonal.mem-antidiagonalᵖ,
+    HasMulAntidiagonal.mem-mul_antidiagonal, HasAntidiagonal.card-antidiagonal-sum,
+    HasMulAntidiagonal.mul_antidiagonal-one, HasAntidiagonal.map-prod_comm-antidiagonal,
+    HasAntidiagonal.map-swap-antidiagonal, HasAntidiagonal.sigma_antidiagonal_equiv_prod_apply,
+    HasAntidiagonal.sigma_antidiagonal_equiv_prod_symm_apply_fst,
+    HasMulAntidiagonal.card-mul_antidiagonal-prod,
+    HasMulAntidiagonal.map-prod_comm-mul_antidiagonal,
+    HasMulAntidiagonal.sigma_mul_antidiagonal_equiv_prod_apply,
+    HasMulAntidiagonal.sigma_mul_antidiagonal_equiv_prod_symm_apply_fst,
+    HasAntidiagonal.antidiagonal-zero, HasMulAntidiagonal.map-swap-mul_antidiagonal)

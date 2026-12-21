@@ -1,640 +1,480 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The instructions after which the next one runs.
+-- Switches, which go if nothing in them is kept.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.specializer_passes.specs.Compacts use IsStep, is_removable, is_storage, rank
-from Rattle.specializer_passes.specs.Lemmas.Alike use
-    Writes, by_alike_assign, by_alike_call, by_alike_store, each_reads_alike, is_plain
-from Rattle.specializer_passes.specs.Lemmas.Refilling use
-    Filling, mention, refilled, refilled_keeps_to, refilled_leaf, refilled_parts
-from Rattle.specializer_passes.specs.Lemmas.Selecting use rank_grows
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.Computing use
-    computes_again, computes_purely, step_is_laid_out, type_is_laid_out
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.Moving use
-    moved_list, moved_operand, moved_pointer, moved_step, renamed, renamed_place, still_reaches
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.Scopes use Lands
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.specializer_passes.specs.Lemmas.Alike use reads_same
+from Rattle.specializer_passes.specs.Lemmas.Selecting use
+    by_cases, rank_mono, rank_skips, rank_steps
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.Enclosing use ends_later, old_later
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.Moving use IsTracked, moved_operand, renamed
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.Scopes use
+    Covers, Lands, base, covers_base, covers_image, find, image, image_among, kept_around, lands_as
 from Rattle.specializer_passes.specs.Lemmas.Sweeping.Setup use
-    Sweep, at_new, is_blank, is_inside, is_named, is_tracked, kept, kept_is_used, local_is_named,
-    local_is_tracked, name, names_local, names_variable, new, number, of_variable, renaming,
-    still_tracked, suits, used_is_kept
-from Rattle.specializer_passes.specs.Lemmas.Sweeping.State use
-    InStep, IsHidden, IsOpen, both_write, later_on, local_injective, local_is_no_variable,
-    old_writes, stores_hidden, tracking_more, widened
+    Sweep, closes_again, ends_as_start, is_inside, kept, kept_is_used, new, number, renaming, suits
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.State use InStep, later_on
 from Rattle.specializer_passes.specs.Lemmas.Sweeping.Steps use
-    Drops, IsPlainStep, as_moved, by_use, dropped_step, kept_step
+    as_based, as_moved, from_nowhere, goes_as, goes_nowhere, is_counted, lands_nowhere, says_next
 from Rattle.specializer_passes.specs.Lemmas.Sweeping.Swept use
-    Ends, Swept, Waits, both_go_on, side_of
-from Rattle.specializer_rules.specs.Following use Side, run
-from Rattle.specializer_rules.specs.Lemmas.Alike.Rows use operand_is_known
-from Rattle.specializer_rules.specs.Lemmas.Memory use by_dropping_store, same_way
-from Rattle.specializer_rules.specs.Lemmas.Values use by_dropping_seen, by_same_leaf
-from Rattle.specializer_rules.specs.Lemmas.Values.Numbered use mentioned
+    Continues, Ends, Idle, IsShown, Swept, Waits, append-skip, new_falls, side_of
+from Rattle.specializer_rules.specs.Following use Follows
+from Rattle.specializer_rules.specs.Lemmas.Control use
+    by_new_cond, by_new_switch, by_old_cond, by_old_switch, by_unreachable, by_weakening
 from Rattle.specializer_rules.specs.Source use closes
-from RattleDenotation.Context use Context, concrete, type_layout
-from RattleDenotation.Denotation use Flow, normally, run_action
-from RattleDenotation.Expressions use Locals, holds_of, read, read_known, store_action, update
-from RattleLanguage.Options use bind, is_some, traverse
+from RattleDenotation.Context use as_bits, as_bool
+from RattleDenotation.Coroutine use append
+from RattleDenotation.Denotation use Flow, normally
+from RattleDenotation.Expressions use Locals, read
+from RattleLanguage.Options use bind, is_some
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use
-    FunctionRef, GenericArg, Local, Operand, Place, Rvalue, Statement, Ty, skip, ◌⨾◌
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Callee, Value, has_nan
-from RattleMirOptimizer.Copying use is_pure, local_type
-use RattleMirOptimizer.Matching as M
-from RattleMirOptimizer.Matching use Matching, SamePlace, SameRvalue, same_unaligned
-from RattleMirOptimizer.Proofs.Hiding.Known use joined, joined_left, value_within
-from RattleMirOptimizer.Proofs.Hiding.Laws use drop_choice, hides_at, hides_fault
-from RattleMirOptimizer.Proofs.Hiding.Relation use Hides, Relation, Secrets
-from RattleMirOptimizer.Proofs.Locals.Simulation use Fits, run_single
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Setting
-from RattleMirOptimizer.Renaming use known_callee, matching
-from RattleMirOptimizer.Sleeping use body_keeps_to
-from RattleSpecializer.Code use Instruction, Op, reads_a, reads_b, slice
-from RattleSpecializer.Leaves use
-    Mention, Parts, inside, leaf_parts, of_term, of_type, target_of, vector_parts
+from RattleLanguage.Syntax use Arms, Body, Operand, Statement, skip, ◌⨾◌
+from RattleMirOptimizer.Operands use arm_for
+from RattleMirOptimizer.Proofs.Hiding.Relation use Relation, Secrets
+from RattleMirOptimizer.Proofs.Refinement.Relation use Setting
+from RattleMirOptimizer.Sleeping use arms_keep_to, body_keeps_to
+from RattleSpecializer.Code use Op, Span, reads_a, slice
 from RattleSpecializer.Meaning use
-    Acts, AreOperands, CanRun, Computes, Copies, Each, Frame, HasType, IsArgument, IsMention,
-    IsOperand, Names, PointsTo, Reaches, Ready, Steps, Target, aligned_as, also, an_instance, at,
-    by_folding, by_pointer, calls, computes, copies, local_of, of_constant, of_position, sets,
-    steps, stored_to, stores, the_function, to_element, to_field, to_further, variable
-from RattleTrees.Node use choose, fault, ω
-from RattleTrees.Proofs.Tree use fault-bind, node-bind, pure-bind
-from RattleTrees.Tree use node, pure, ◌>>=◌
-from native.Bool use ltb
-from native.List use get_elem?, get_or, length, length-map
-from std.Bool use Bool, cond, false, false≢true, true, true≢false
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, none-ne-some, some
-from std.Path use ap, fun_ext, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+    CanRun, Closes, IsOperand, Ready, Says, Spells, SpellsArms, Target, at, ends, last_arm,
+    next_arm, switches, tests
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, true, true≢false
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, some
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-plain_keeps_to : (may : Bool) (x : Local) (e : Rvalue)
-    → is_plain e ≡ true
-    → body_keeps_to may (Mir.assign x e ⨾ skip) ≡ true
-plain_keeps_to _ _ (Mir.intrinsic Mir.addr _) _ = refl
-plain_keeps_to _ _ (Mir.intrinsic Mir.with_addr _) _ = refl
-plain_keeps_to _ _ (Mir.intrinsic _ _) never = absurd (false≢true never)
-plain_keeps_to _ _ (Mir.function_pointer _) never = absurd (false≢true never)
-plain_keeps_to _ _ _ _ = refl
+mod _ (s : Sweep) (around : List Target) (before after : Ready) (start end : ℕ)
+    (is : (at s.old start).op ≡ Op.switch) (closed : Closes s.old Op.end_switch start end)
+    (lands : Lands s around (s.plan.next (suc end)) after) where
+  abbrev needed : Ready
+  needed = base s around (s.plan.next (suc end)) after
 
-store_faults :
-    (setting : Setting) (old : Side) (After : Relation Flow Flow) (now : Secrets) (t : Code Flow)
-    (m : Locals) (kind : Bool) (pointer : Local) (ty : Ty) (b : Operand)
-    → m pointer ≡ none
-    → Hides setting After now t
-        (run old (Mir.store (aligned_as kind (Mir.deref (Mir.copy pointer) ty)) b ⨾ skip) m)
-store_faults setting old After now t m kind pointer ty b unset =
-    let base = Mir.deref (Mir.copy pointer) ty in
-    let statement = Mir.store (aligned_as kind base) b in
-    let stuck = λ (_ : ℕ). run_action none >>= λ _. pure (normally m) in
-    let never : (run_action none >>= λ _. pure (normally m)) ≡ node fault = fault-bind _ in
-    let by_choice : (chooses : Bool)
-        → Hides setting After now t (cond chooses (node (choose ω pure)) (pure 0) >>= stuck) =
-      elim [
-        | true ↦
-            hides_at refl (node-bind _ stuck)
-              (drop_choice ω _ 0 (hides_at refl (pure-bind 0 stuck ∙ never) hides_fault))
-        | false ↦ hides_at refl (pure-bind 0 stuck ∙ never) hides_fault
-      ] in
-    let stops = λ (nans : ℕ).
-      let stopped : store_action old.context m (aligned_as kind base) b nans ≡ none =
-        same_way old.context m kind base _ ∙ rw unset in
-      ap (λ found. run_action found >>= λ _. pure (normally m)) stopped in
-    let chooses = holds_of (read old.context m b) has_nan in
-    hides_at refl
-      (run_single old.context old.types statement m
-        ∙ ap (λ next. cond chooses (node (choose ω pure)) (pure 0) >>= next) (fun_ext stops))
-      (by_choice chooses)
+  abbrev Runs : Relation Locals Locals → (new_body old : Body) → Relation Flow Flow → Type 1
+  Runs Before new_body old After =
+      (setting : Setting)
+      → Follows setting (side_of (new s)) (side_of s.old) Before new_body old After
 
-same_either : {r : Matching} {p q : Place} (kind : Bool)
-    → SamePlace r p q
-    → SamePlace r (aligned_as kind p) (aligned_as kind q)
-same_either true same = same
-same_either false same = same_unaligned same
+  ending :
+      ((s.plan.next end ≡ none) ⊎ (s.plan.next end ≡ s.plan.leads start))
+      × (s.plan.leads start ≡ s.plan.next (suc end))
+      × cond (s.plan.is_used start) Unit (number s end ≡ number s start)
+  ending = rw closed.1 at (suits s end closed.0 refl)
 
-abbrev removable_parts : Option (Parts Statement) → Bool
-removable_parts (some it) = is_removable it.left
-removable_parts none = false
+  same_use : kept s start ≡ s.plan.is_used start
+  same_use = kept_is_used s start is (refl, refl)
 
-removable_left : (it : Statement) → removable_parts (leaf_parts it) ≡ is_removable it
-removable_left (Mir.assign _ (Mir.intrinsic (Mir.repeat _) _)) = refl
-removable_left (Mir.assign _ (Mir.intrinsic _ _)) = refl
-removable_left (Mir.assign _ (Mir.load (Mir.unaligned (Mir.deref _ _)))) = refl
-removable_left (Mir.assign _ _) = refl
-removable_left (Mir.vector _ op) =
-    elim (vector_parts op) as (λ it. removable_parts (inside (Mir.vector 0) it) ≡ false) [
-      | some _ ↦ refl
-      | none ↦ refl
-    ]
-removable_left _ = refl
+  entry : cond (s.plan.is_used start) (s.plan.next start ≡ none) (
+      ((s.plan.next start ≡ none) ⊎ (s.plan.next start ≡ s.plan.leads start))
+      × 1 < (at s.old start).b)
+  entry = suits s start is refl
 
-removable_is_pure : (context : Context) (it : Statement)
-    → is_removable it ≡ true
-    → (e : Rvalue) × (it ≡ Mir.assign (target_of it) e) × (is_pure context e ≡ true)
-removable_is_pure _ (Mir.assign _ (Mir.intrinsic (Mir.repeat _) _)) _ = (_, refl, refl)
-removable_is_pure _ (Mir.assign _ (Mir.intrinsic (Mir.transmute _ _) _)) _ = (_, refl, refl)
-removable_is_pure _ (Mir.assign _ (Mir.bit_cast _ _ _)) _ = (_, refl, refl)
-removable_is_pure _ (Mir.assign _ (Mir.table_pointer _)) _ = (_, refl, refl)
-removable_is_pure _ (Mir.assign _ (Mir.static_pointer _)) _ = (_, refl, refl)
-removable_is_pure _ (Mir.assign _ (Mir.intrinsic _ _)) never = absurd (false≢true never)
-removable_is_pure _ (Mir.assign _ _) never = absurd (false≢true never)
-removable_is_pure _ _ never = absurd (false≢true never)
+  end_goes : s.plan.is_used start ≡ false → number s (suc end) ≡ number s start
+  end_goes unused =
+      rank_skips (kept s) end
+        (ends_as_start s start end closed refl (ap closes is) ∙ same_use ∙ unused)
+      ∙ rw unused at ending.2
 
-mod _ (it : Frame) where
-  known_arguments : (values : List Concrete) (arguments : List GenericArg)
-      → Each (IsArgument it) values arguments
-      → traverse (read_known it.context λ _. none) arguments ≡ some values
-  known_arguments [] [] _ = refl
-  known_arguments (value ∷ values) (Mir.known _ ∷ rest) (found, more) =
-      rw (found, known_arguments values rest more)
-  known_arguments (_ ∷ _) (_ ∷ _) (never, _) = absurd never
-  known_arguments _ _ never = absurd never
+  -- With the switch gone, what follows it starts where the switch did.
+  abbrev Through : Type 0
+  Through =
+      Lands s around (s.plan.next start) before
+      × Continues s around before start skip after (suc end)
 
-  pub names_callee : {term : ℕ} {named : FunctionRef}
-      → Names it term named
-      → (callee : Callee) × (known_callee it.context named ≡ some callee)
-  names_callee (an_instance _ _ _ _) = (_, refl)
-  names_callee (the_function callee arguments _ _ each) =
-      (callee, rw (known_arguments callee.generic_args arguments each))
+  -- The end of an arm.
+  abbrev pub EndsArm : (position : ℕ) → Type 0
+  EndsArm position = Closes s.old Op.case start position ⊎ (position ≡ end)
 
-  pub named_keeps_to :
-      (may : Bool) (x : Local) (operands : List Operand) {term : ℕ} {named : FunctionRef}
-      → Names it term named
-      → body_keeps_to may (Mir.call x named operands ⨾ skip) ≡ true
-  named_keeps_to _ _ _ (an_instance _ _ _ _) = refl
-  named_keeps_to _ _ _ (the_function _ _ _ _ _) = refl
+  arm_passes :
+      (to : ℕ) → EndsArm to → (s.plan.next to ≡ none) ⊎ (s.plan.next to ≡ s.plan.next (suc end))
+  arm_passes to (inl case) = elim (suits s to case.0 refl).0 [
+    | inl p ↦ inl p
+    | inr p ↦ inr (p ∙ ap s.plan.leads case.1 ∙ ending.1)
+  ]
+  arm_passes _ (inr last) = elim ending.0 [
+    | inl p ↦ inl (ap s.plan.next last ∙ p)
+    | inr p ↦ inr (ap s.plan.next last ∙ p ∙ ending.1)
+  ]
 
-mod _ (s : Sweep) where
-  abbrev filling : Filling
-  filling = record { operand = renamed s; type = λ ty. ty; term = λ index. index }
+  pub arm_lands : (to : ℕ) → EndsArm to → Lands s around (s.plan.next to) after
+  arm_lands to ends_it = lands_as s after (arm_passes to ends_it) (λ _ _ p. p) lands
 
-  names_again : {term : ℕ} {named : FunctionRef} → Names s.old term named → Names (new s) term named
-  names_again (an_instance id callee p q) = an_instance id callee p q
-  names_again (the_function callee arguments p q each) = the_function callee arguments p q each
+  arm_is_shown : (to : ℕ) → EndsArm to → s.plan.is_used start ≡ true → IsShown s to
+  arm_is_shown _ (inl case) _ never = cc only (never.0, case.0)
+  arm_is_shown _ (inr last) used never =
+      true≢false
+        (sym used ∙ ap s.plan.is_used (sym (ap (λ n. (at s.old n).c) last ∙ closed.1)) ∙ never.1)
 
-  same_mentioned : (all_of : List Mention)
-      → map (mentioned s.old.context) (map (mention filling) all_of)
-        ≡ map (mentioned s.old.context) all_of
-  same_mentioned [] = refl
-  same_mentioned (of_type ty ∷ rest) =
-      λ i. mentioned s.old.context (of_type ty) ∷ same_mentioned rest i
-  same_mentioned (of_term index ∷ rest) =
-      λ i. mentioned s.old.context (of_term index) ∷ same_mentioned rest i
+  pub record Arm (here to : ℕ) (old : Body) : Type 1 where
+    pub body : Body
+    pub spells :
+        s.plan.is_used start ≡ true
+        → (wider : Ready) → Covers s before wider
+        → Spells
+            (new s)
+            (kept_around s around)
+            wider
+            (suc (number s here))
+            (number s to)
+            body
+            (image s needed)
+    pub follows : Runs (InStep s start) body old (Ends s around (suc end))
+    pub idles :
+        s.plan.is_used start ≡ false
+        → (target : ℕ) (l : Locals) → s.plan.leads start ≡ some target
+        → Runs (Waits s start l) skip old (Idle s around (suc end) target l)
+    pub is_empty : s.plan.is_used start ≡ false → body ≡ skip
+    pub through :
+        s.plan.is_used start ≡ false → here ≡ suc start → Closes s.old Op.case start to → Through
+    pub keeps_to : (may : Bool) → body_keeps_to may old ≡ true → body_keeps_to may body ≡ true
 
-  mentions_again : (count start : ℕ) (all_of : List Mention)
-      → ((index : ℕ)
-          → start ≤ index
-          → index < start + count
-          → get_or s.lists index 0 ≡ get_or s.old.store.lists index 0)
-      → Each (IsMention s.old) (slice s.old.store.lists start count) all_of
-      → Each (IsMention (new s)) (slice s.lists start count) (map (mention filling) all_of)
-  mentions_again zero _ [] _ _ = tt
-  mentions_again (suc count) start (of_type _ ∷ rest) same (first, more) =
-      (rw (same start omega omega) first,
-        mentions_again count (suc start) rest (λ i p q. same i (omega p) (omega q)) more)
-  mentions_again (suc count) start (of_term _ ∷ rest) same (first, more) =
-      (rw (same start omega omega) first,
-        mentions_again count (suc start) rest (λ i p q. same i (omega p) (omega q)) more)
-  mentions_again _ _ _ _ never = absurd never
+  case_stays : (here : ℕ)
+      → Closes s.old Op.case start here
+      → s.plan.is_used start ≡ true
+      → kept s here ≡ true
+  case_stays here case used = ends_as_start s start here case refl (ap closes is) ∙ same_use ∙ used
 
-  pub fits_named : (x : Local)
-      → is_named s.old s.plan x ≡ true
-      → (value : Value) → Fits s.old.context s.old.types x value
-      → Fits s.old.context s.types (name s x) value
-  fits_named x named _ fit = record {
-    ty = fit.ty;
-    found = s.same_types x fit.ty named fit.found;
-    typed = fit.typed;
+  pub swept_arm : (here to : ℕ) {old : Body}
+      → Closes s.old Op.case start here
+      → EndsArm to
+      → start < here × here < to × to ≤ end
+      → ((at s.old (suc here)).op ≡ Op.unreachable → (rest : Body) × (old ≡ Mir.unreachable ⨾ rest))
+      → Swept s around before (suc here) to old after
+      → Arm here to old
+  swept_arm here to {old} case ends_it order dead inner =
+      let passes = arm_passes to ends_it in
+      let counts : s.plan.is_used start ≡ false
+          → (number s end ≡ number s start)
+            × number s start ≤ number s (suc here)
+            × number s (suc here) ≤ number s to
+            × number s to ≤ number s end =
+        λ unused. (rw unused at ending.2, rank_mono (kept s) (suc here) start (omega order.0),
+          rank_mono (kept s) to (suc here) order.1, rank_mono (kept s) end to order.2) in
+      let enters = λ (unused : s.plan.is_used start ≡ false).
+        rw unused at (rw case.1 at (suits s here case.0 refl).1) in
+      record {
+        body = inner.body;
+        spells = λ used wider covers.
+            subst₂
+              (λ n it.
+                Spells (new s) (kept_around s around) wider n (number s to) it (image s needed))
+              (rank_steps (kept s) here (case_stays here case used)) (append-skip inner.body)
+              (inner.spells (arm_is_shown to ends_it used) wider (image s needed) (number s to) skip
+                (as_based s wider inner.lands covers)
+                λ middle has. ends (
+                  image_among s needed needed middle (λ _ _ p. p)
+                    (covers_base s after middle passes (λ _ _ p. p) lands has)));
+        follows = λ setting.
+            by_weakening setting _ _ _ _ (λ _ _ _. later_on s (omega order.0))
+              (ends_later s around to (suc end) (omega order.2) passes) (inner.follows setting);
+        idles = λ unused target l leads setting. elim (enters unused) [
+          | inl same ↦
+              by_weakening setting _ _ _ _ (λ _ _ _ h. (h.0, later_on s (omega order.0) h.1))
+                (λ _ _ _ (p, m, heads, h). (p, m,
+                  old_later s around to (suc end) (omega order.2) passes heads,
+                  later_on s (omega order.2) h))
+                (inner.old_idles setting target l (same ∙ leads))
+          | inr faulty ↦
+              let (rest, shape) = dead faulty.0 in
+              subst
+                (λ it.
+                  Follows setting (side_of (new s)) (side_of s.old) (Waits s start l) skip it
+                    (Idle s around (suc end) target l))
+                (sym shape) (by_unreachable setting _ _ _ _)
+        ];
+        is_empty = λ unused. inner.is_empty (omega (counts unused));
+        through = λ unused first next. elim (enters unused) [
+          | inl same ↦
+              let arrives = subst (λ goal. Lands s around goal before) same inner.lands in
+              let goes : (s.plan.next start ≡ none) ⊎ (s.plan.next start ≡ s.plan.leads start) =
+                (rw unused at entry).0 in
+              let outer = kept_around s around in
+              let opening : number s (suc here) ≡ number s start = omega (counts unused) in
+              let closing : number s (suc end) ≡ number s to =
+                omega (counts unused, end_goes unused) in
+              (lands_as s before goes (λ _ _ p. p) arrives,
+                λ wider last final rest covers later.
+                  subst₂ (λ n it. Spells (new s) outer wider n final (append it rest) last) opening
+                    (inner.is_empty (omega (counts unused)))
+                    (inner.spells (λ never. cc only (never.0, next.0)) wider last final rest
+                      (subst (λ goal. Covers s (base s around goal before) wider) (sym same)
+                        (covers_base s before wider goes (λ _ _ p. p) arrives covers))
+                      λ middle has.
+                        subst (λ n. Spells (new s) outer middle n final rest last) closing
+                          (later middle
+                            (covers_base s after middle passes (λ _ _ p. p) lands has))))
+          | inr faulty ↦ absurd (faulty.1 first)
+        ];
+        keeps_to = inner.keeps_to;
+      }
+
+  pub record SweptArms (first count here : ℕ) (old : Arms) : Type 1 where
+    pub arms : Arms
+    pub spells :
+        s.plan.is_used start ≡ true
+        → (wider : Ready) → Covers s before wider
+        → SpellsArms
+            (new s)
+            (number s start)
+            (kept_around s around)
+            wider first count
+            (number s here)
+            (number s end)
+            arms
+            (image s needed)
+    pub follows : (bits : ℕ)
+        → Runs (InStep s start) (arm_for arms bits) (arm_for old bits) (Ends s around (suc end))
+    pub idles :
+        s.plan.is_used start ≡ false
+        → (target : ℕ) (l : Locals) → s.plan.leads start ≡ some target
+        → (bits : ℕ)
+        → Runs (Waits s start l) skip (arm_for old bits) (Idle s around (suc end) target l)
+    pub is_empty : s.plan.is_used start ≡ false → (bits : ℕ) → arm_for arms bits ≡ skip
+    pub through : s.plan.is_used start ≡ false → here ≡ suc start → 1 < count → Through
+    pub keeps_to : (may : Bool) → arms_keep_to may old ≡ true → arms_keep_to may arms ≡ true
+
+  case_again : (here : ℕ)
+      → Closes s.old Op.case start here
+      → s.plan.is_used start ≡ true
+      → Closes (new s) Op.case (number s start) (number s here)
+  case_again here case used =
+      closes_again s start here case (refl, refl) refl (case_stays here case used)
+
+  end_stays : s.plan.is_used start ≡ true → kept s end ≡ true
+  end_stays used = ends_as_start s start end closed refl (ap closes is) ∙ same_use ∙ used
+
+  end_again :
+      s.plan.is_used start ≡ true → Closes (new s) Op.end_switch (number s start) (number s end)
+  end_again used = closes_again s start end closed (refl, refl) refl (end_stays used)
+
+  pub only_arm : (first here : ℕ) {old : Body}
+      → Closes s.old Op.case start here
+      → ((keys : Span) × (get_elem? s.old.store.arms first ≡ some keys) × (keys.len ≡ 0))
+      → Arm here end old
+      → SweptArms first 1 here (Mir.otherwise old)
+  only_arm _ here case empty it = record {
+    arms = Mir.otherwise it.body;
+    spells = λ used wider covers.
+        last_arm (case_again here case used) empty (it.spells used wider covers) (end_again used);
+    follows = λ _. it.follows;
+    idles = λ unused target l leads _. it.idles unused target l leads;
+    is_empty = λ unused _. it.is_empty unused;
+    through = λ _ _ never. absurd (omega never);
+    keeps_to = it.keeps_to;
   }
 
-  mod _ (here : ℕ) (stays : kept s here ≡ true) where
-    pub typed_again : (term : ℕ)
-        → HasType s.old (local_of s.old here) term
-        → HasType (new s) (name s (local_of s.old here)) term
-    typed_again _ (ty, found, typed) =
-        (ty, s.same_types _ ty (local_is_named s here ∙ stays) found, typed)
-
-    pub same_local_type : (term : ℕ)
-        → HasType s.old (local_of s.old here) term
-        → local_type s.old.context s.types (name s (local_of s.old here))
-          ≡ local_type s.old.context s.old.types (local_of s.old here)
-    unfolding typed_again
-    same_local_type term typed =
-        λ i. bind (((typed_again term typed).1 ∙ sym typed.1) i) (concrete s.old.context)
-
-  pub is_open : (here : ℕ) {op : Op}
-      → (at s.old here).op ≡ op
-      → is_storage op ≡ false
-      → IsOpen s (local_of s.old here)
-  is_open here is other position hidden same =
-      let p : (at s.old here).op ≡ Op.storage =
-        ap (λ n. (at s.old n).op) (sym (local_injective s.old position here same)) ∙ hidden.0 in
-      true≢false (ap is_storage (sym p ∙ is) ∙ other)
-
-  mod _ (around : List Target) (here : ℕ) where
-    writes_both : (setting : Setting) (x : Local)
-        → is_named s.old s.plan x ≡ true
-        → IsOpen s x
-        → Writes setting
-            (renaming s here)
-            s.types s.old.types
-            (InStep s here)
-            (Ends s around (suc here))
-            (λ _ _ _ h. h.1.agree)
-            (name s x)
-            x
-    writes_both _ x named opens _ more _ _ value (seen, h) widens known _ = both_go_on (
-        later_on s omega (joined more seen,
-          both_write s x value (widened s more widens.keeps h) named opens
-            (known, value_within more (joined more seen) (joined_left more seen) value known)))
-
-    drops_value : (x : Local) (e : Rvalue)
-        → is_pure s.old.context e ≡ true
-        → is_tracked s (suc here) x ≡ false
-        → IsOpen s x
-        → Drops s here (suc here) (Mir.assign x e ⨾ skip)
-    drops_value x e quiet untracked opens setting _ =
-        by_dropping_seen setting _ _ _ _ x e (λ m. m) quiet
-          λ _ _ m (same, (seen, h)). (seen, h.sees, h.knows, refl,
-            λ more value widens _ known _. (ap normally same, update m x value, refl,
-              (joined more seen,
-              old_writes s x value
-                (widened s more widens.keeps (tracking_more s (still_tracked s here) h)) untracked
-                opens known)))
-
-    plainly : {op : Op}
-        → (at s.old here).op ≡ op
-        → is_blank op ≡ false
-        → closes op ≡ false
-        → is_storage op ≡ false
-        → IsStep s.old.store s.old.listing s.plan here
-        → IsPlainStep s here × (is_storage op ≡ false) × here < length s.old.listing
-    plainly is real opens other step =
-        ((kept_is_used s here is (opens, other), step), other, is_inside s here is real)
-
-    computing_is_step : (op : Op) (e : Rvalue)
-        → Computes s.old (at s.old here) op e
-        → (at s.old here).op ≡ op
-        → IsPlainStep s here × (is_storage op ≡ false) × here < length s.old.listing
-    computing_is_step Op.literal _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.size_of _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.align_of _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.const_value _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.get _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step (Op.unary _) _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step (Op.binary _) _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.cast _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.truncating_cast _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.addr _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.with_addr _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.construct _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.extract _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.variant_of _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.load _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step Op.variant_at _ _ is = plainly is refl refl refl (suits s here is refl)
-    computing_is_step _ _ never _ = absurd never
-
-    stepping_is_step : {place : Place}
-        → Steps s.old (at s.old here) place
-        → IsPlainStep s here × (is_storage (at s.old here).op ≡ false) × here < length s.old.listing
-    stepping_is_step (to_field is _) =
-        let it = plainly is refl refl refl (suits s here is refl) in (it.0, ap is_storage is, it.2)
-    stepping_is_step (to_element is _ _) =
-        let it = plainly is refl refl refl (suits s here is refl) in (it.0, ap is_storage is, it.2)
-    stepping_is_step (to_further is _ _) =
-        let it = plainly is refl refl refl (suits s here is refl) in (it.0, ap is_storage is, it.2)
-
-    mod _ {before : Ready} (plain : (at s.old here).folds ≡ false) (can : CanRun s.old before here)
-        (lands : Lands s around (s.plan.next (suc here)) (also here before)) where
-      abbrev x : Local
-      x = local_of s.old here
-
-      abbrev Done : Statement → Type 1
-      Done first = Swept s around before here (suc here) (first ⨾ skip) (also here before)
-
-      assigns : (y : Local) (e value : Rvalue)
-          → kept s here ≡ true
-          → here < length s.old.listing
-          → s.plan.next here ≡ none
-          → is_named s.old s.plan y ≡ true
-          → IsOpen s y
-          → SameRvalue (matching (renaming s here)) e value
-          → (is_plain value ≡ true) × (is_plain e ≡ true)
-          → Acts (new s) (number s here) (Mir.assign (name s y) value)
-          → Done (Mir.assign y e)
-      assigns y _ value stays inside nowhere named opens alike are_plain act =
-          kept_step s around here stays inside can _ _ plain nowhere lands act
-            (λ setting.
-              by_alike_assign setting (renaming s here) s.types s.old.types _ _
-                (λ _ _ _ h. h.1.agree) (name s y) y alike are_plain (fits_named y named)
-                (writes_both setting y named opens))
-            λ may _. plain_keeps_to may (name s y) value are_plain.0
-
-      in_own_name : (make : Local → Statement)
-          → Acts (new s) (number s here) (make (local_of (new s) (number s here)))
-          → Acts (new s) (number s here) (make (name s x))
-      in_own_name make =
-          subst (λ y. Acts (new s) (number s here) (make y)) (sym (names_local s here))
-
-      typed_here :
-          kept s here ≡ true
-          → here < length s.old.listing
-          → HasType s.old x (at s.old here).ty
-          → HasType (new s) (local_of (new s) (number s here)) (at (new s) (number s here)).ty
-      typed_here stays inside typed =
-          subst₂ (HasType (new s)) (names_local s here)
-            (ap (λ (it : Instruction). it.ty) (sym (at_new s here stays inside)))
-            (typed_again here stays _ typed)
-
-      swept_value : (e : Rvalue)
-          → Computes s.old (at s.old here) (at s.old here).op e
-          → HasType s.old x (at s.old here).ty
-          → Done (Mir.assign x e)
-      swept_value e computed typed =
-          let (step, other, inside) = computing_is_step _ e computed refl in
-          let opens = is_open here refl other in
-          by_use s here step
-            (λ used stays nowhere.
-              let it = computes_again s here inside used computed in
-              assigns x e it.value stays inside nowhere (local_is_named s here ∙ stays) opens
-                it.is_alike (it.is_plain_now, it.was_plain)
-                (in_own_name (λ y. Mir.assign y it.value)
-                  (computes
-                    (subst (λ (i : Instruction). Computes (new s) i i.op it.value)
-                      (sym (at_new s here stays inside)) it.is_computed)
-                    (typed_here stays inside typed))))
-            λ unused dropped passes. dropped_step s around here _ dropped passes lands (
-              drops_value x e (computes_purely s.old (at s.old here) (at s.old here).op e computed)
-                (local_is_tracked s (suc here) here ∙ unused) opens)
-
-      swept_address : (place : Place)
-          → Steps s.old (at s.old here) place
-          → Reaches s.old place (at s.old here).ty
-          → get_elem? s.old.types x ≡ some Mir.raw_pointer
-          → Done (Mir.assign x (Mir.address_of place))
-      swept_address place step reaches typed =
-          let (plain_step, other, inside) = stepping_is_step step in
-          let opens = is_open here refl other in
-          by_use s here plain_step
-            (λ _ stays nowhere.
-              let there = at_new s here stays inside in
-              let named = local_is_named s here ∙ stays in
-              let (again, tracked) =
-                moved_step s inside ((s.checked here inside).moves stays) step in
-              let value = Mir.address_of (renamed_place s place) in
-              assigns x _ value stays inside nowhere named opens (M.same_address_of (tracked here))
-                (refl, refl)
-                (in_own_name (λ y. Mir.assign y value)
-                  (steps (subst (λ i. Steps (new s) i (renamed_place s place)) (sym there) again)
-                    (subst (λ (i : Instruction). Reaches (new s) (renamed_place s place) i.ty)
-                      (sym there) (still_reaches s place (at s.old here).ty reaches))
-                    (ap (get_elem? s.types) (sym (names_local s here))
-                      ∙ s.same_types x _ named typed))))
-            λ unused dropped passes. dropped_step s around here _ dropped passes lands (
-              drops_value x _ (step_is_laid_out s.old step)
-                (local_is_tracked s (suc here) here ∙ unused) opens)
-
-      swept_set : (a : Operand)
-          → (at s.old here).op ≡ Op.set
-          → (at s.old here).c < s.old.variable_count
-          → IsOperand s.old (at s.old here).a a
-          → Done (Mir.assign (variable s.old (at s.old here).c) (Mir.operand a))
-      swept_set a is within given =
-          let c = (at s.old here).c in
-          let (step, reads) = suits s here is refl in
-          let inside = is_inside s here is refl in
-          let opens : IsOpen s (variable s.old c) =
-            λ position _. local_is_no_variable s.old position c within in
-          by_use s here (kept_is_used s here is (refl, refl), step)
-            (λ used stays nowhere.
-              let is_read : s.plan.is_read c ≡ true = rw used at reads in
-              let has = (s.checked here inside).moves stays in
-              let (again, tracked) = moved_operand s inside (has.first (ap reads_a is)) given in
-              let value = Mir.operand (renamed s a) in
-              let there : (at (new s) (number s here)).c ≡ rank s.plan.is_read c =
-                as_moved s (λ i. i.c ≡ rank s.plan.is_read c) stays inside is refl in
-              assigns _ _ value stays inside nowhere
-                (of_variable s.old s.plan.is_read (kept s) c within ∙ is_read) opens
-                (M.same_operand (tracked here)) (refl, refl)
-                (subst (λ y. Acts (new s) (number s here) (Mir.assign y value))
-                  (ap (variable (new s)) there ∙ sym (names_variable s c within))
-                  (sets (as_moved s (λ i. i.op ≡ Op.set) stays inside is refl)
-                    (omega (there, rank_grows s.plan.is_read c _ is_read within))
-                    (as_moved s (λ i. IsOperand (new s) i.a (renamed s a)) stays inside is again))))
-            λ unused dropped passes. dropped_step s around here _ dropped passes lands (
-              drops_value _ _ refl
-                (of_variable s.old (s.liveness.is_live (suc here)) s.plan.is_used c within
-                  ∙ s.liveness.sets here is unused)
-                opens)
-
-      drops_store : (kind : Bool) (ty : Ty) (position : ℕ) (b : Operand)
-          → IsHidden s position
-          → is_some (type_layout s.old.context ty) ≡ true
-          → Drops s here (suc here) (
-              Mir.store (aligned_as kind (Mir.deref (Mir.copy (local_of s.old position)) ty)) b
-              ⨾ skip)
-      drops_store kind ty position b hidden laid_out setting l = record {
-        runs = λ now own m h. by_value now own m h (m pointer) refl;
+  pub one_more_arm : (first count here next : ℕ) (keys : Span) {old : Body} {others : Arms}
+      → Closes s.old Op.case start here × Closes s.old Op.case start next
+      → (get_elem? s.old.store.arms first ≡ some keys)
+        × keys.start + keys.len ≤ length s.old.store.keys
+      → Arm here next old
+      → SweptArms (suc first) count next others
+      → SweptArms first
+          (suc count)
+          here
+          (Mir.arm (slice s.old.store.keys keys.start keys.len) old others)
+  one_more_arm _ _ here _ keys (case, following) listed it rest =
+      let numbers = slice s.old.store.keys keys.start keys.len in
+      let is_taken = λ (bits : ℕ). is_some (RattleLanguage.Options.find (eqb bits) numbers) in
+      record {
+        arms = Mir.arm numbers it.body rest.arms;
+        spells = λ used wider covers.
+            next_arm (case_again here case used) listed (it.spells used wider covers)
+              (rest.spells used wider covers);
+        follows =
+            λ bits. by_cases (is_taken bits) (λ p. rw p it.follows) λ p. rw p (rest.follows bits);
+        idles = λ unused target l leads bits.
+            by_cases (is_taken bits) (λ p. rw p (it.idles unused target l leads))
+              λ p. rw p (rest.idles unused target l leads bits);
+        is_empty = λ unused bits.
+            by_cases (is_taken bits) (λ p. rw p (it.is_empty unused))
+              λ p. rw p (rest.is_empty unused bits);
+        through = λ unused first _. it.through unused first following;
+        keeps_to = λ may p.
+            grind_qf only (it.keeps_to may (grind_qf only p), rest.keeps_to may (grind_qf only p));
       }
-        where
-          pointer : Local
-          pointer = local_of s.old position
 
-          After : Relation Flow Flow
-          After now u v =
-              (u ≡ normally l) × (m : Locals) × (v ≡ normally m) × InStep s (suc here) now l m
+  mod _ (a : Operand) (given : IsOperand s.old (at s.old start).a a)
+      (plain : (at s.old start).folds ≡ false) (can : CanRun s.old before start)
+      (order : start < end) where
+    abbrev Done : Statement → Type 1
+    Done old = Swept s around before start (suc end) (old ⨾ skip) after
 
-          by_value : (now : Secrets) (own m : Locals)
-              → Waits s here l now own m
-              → (found : Option Value) → m pointer ≡ found
-              → Hides setting After now (run (side_of (new s)) skip own) (
-                  run
-                    (side_of s.old)
-                    (Mir.store (aligned_as kind (Mir.deref (Mir.copy pointer) ty)) b ⨾ skip)
-                    m)
-          by_value now own m _ none unset =
-              store_faults setting (side_of s.old) After now _ m kind pointer ty b unset
-          by_value now own m (same, (seen, h)) (some value) found =
-              let (id, address, contents, points, holds, known) =
-                h.hidden position value hidden found in
-              let rule =
-                by_dropping_store setting (side_of (new s)) (side_of s.old)
-                  (λ w a c. (w ≡ now) × (a ≡ own) × (c ≡ m)) After kind (Mir.copy pointer) b ty
-                  laid_out
-                  λ _ _ _ (p, q, r).
-                    rw (p, q, r) (id, address, contents, holds, found ∙ ap some points,
-                        λ later sees. (ap normally same, m, refl,
-                          later_on s omega (seen,
-                            stores_hidden s id later
-                              (sees seen known
-                                λ value. operand_is_known seen s.old.context m b value h.knows)
-                              h))) in
-              rule.runs now own m (refl, refl, refl)
+    inside : start < length s.old.listing
+    inside = is_inside s start is refl
 
-      hidden_place : {value term : ℕ} {place : Place} {kind : Bool} (b : Operand)
-          → PointsTo s.old value term place
-          → value < 2 ^ 31
-          → IsHidden s value
-          → Drops s here (suc here) (Mir.store (aligned_as kind place) b ⨾ skip)
-      hidden_place {value} {term} {kind = kind} b (by_pointer {ty} (of_position _ _) typed) _
-            hidden =
-          drops_store kind ty value b hidden (type_is_laid_out s.old term ty typed)
-      hidden_place {value} _ (by_pointer (of_constant own _ found _) _) small _ =
-          let p : ltb value (2 ^ 31) ≡ true = grind_qf only small in
-          absurd (none-ne-some own (rw p at found))
-      hidden_place _ (by_folding _ _ (to_field is _) _) _ hidden = absurd (cc only (is, hidden.0))
-      hidden_place _ (by_folding _ _ (to_element is _ _) _) _ hidden =
-          absurd (cc only (is, hidden.0))
-      hidden_place _ (by_folding _ _ (to_further is _ _) _) _ hidden =
-          absurd (cc only (is, hidden.0))
+    test_again :
+        s.plan.is_used start ≡ true
+        → IsOperand (new s) (at (new s) (number s start)).a (renamed s a) × IsTracked s a
+    test_again used =
+        let stays = same_use ∙ used in
+        let has = (s.checked start inside).moves stays in
+        let (again, tracked) = moved_operand s inside (has.first (ap reads_a is)) given in
+        (as_moved s (λ i. IsOperand (new s) i.a (renamed s a)) stays inside is again, tracked)
 
-      swept_store : (place : Place) (b : Operand)
-          → (at s.old here).op ≡ Op.store
-          → PointsTo s.old (at s.old here).a (at s.old here).c place
-          → IsOperand s.old (at s.old here).b b
-          → Done (Mir.store (stored_to (at s.old here) place) b)
-      swept_store place b is points given =
-          let (step, hides) = suits s here is refl in
-          let inside = is_inside s here is refl in
-          by_use s here (kept_is_used s here is (refl, refl), step)
-            (λ _ stays nowhere.
-              let has = (s.checked here inside).moves stays in
-              let (target, tracked) = moved_pointer s inside (has.first (ap reads_a is)) points in
-              let (again, known) = moved_operand s inside (has.second (ap reads_b is)) given in
-              let same : (at (new s) (number s here)).ty ≡ (at s.old here).ty =
-                as_moved s (λ i. i.ty ≡ (at s.old here).ty) stays inside is refl in
-              kept_step s around here stays inside can _
-                (Mir.store (stored_to (at s.old here) (renamed_place s place)) (renamed s b)) plain
-                nowhere lands
-                (rw (← same) (
-                  stores (as_moved s (λ i. i.op ≡ Op.store) stays inside is refl)
-                    (as_moved s (λ i. PointsTo (new s) i.a i.c (renamed_place s place)) stays inside
-                      is target)
-                    (as_moved s (λ i. IsOperand (new s) i.b (renamed s b)) stays inside is again)))
-                (λ setting.
-                  by_alike_store setting (renaming s here) s.types s.old.types _ _
-                    (λ _ _ _ h. h.1.agree) (same_either _ (tracked here)) (known here)
-                    λ _ more _ _ (seen, h) widens.
-                      both_go_on
-                        (later_on s omega (joined more seen, widened s more widens.keeps h)))
-                λ _ _. refl)
-            λ unused dropped passes.
-              let (small, storage, idle) = rw unused at hides in
-              dropped_step s around here _ dropped passes lands
-                (hidden_place b points small (storage, idle))
+    same_test :
+        s.plan.is_used start ≡ true
+        → (now : Secrets) (l m : Locals) → InStep s start now l m
+        → read s.old.context l (renamed s a) ≡ read s.old.context m a
+    same_test used now l m h =
+        reads_same (renaming s start) now l m h.1.agree ((test_again used).1 start)
 
-      swept_call : (named : FunctionRef) (operands : List Operand)
-          → (at s.old here).op ≡ Op.call
-          → Names s.old (at s.old here).c named
-          → AreOperands s.old (at s.old here).a (at s.old here).b operands
-          → HasType s.old x (at s.old here).ty
-          → Done (Mir.call x named operands)
-      swept_call named operands is names given typed =
-          let (used, nowhere) = suits s here is refl in
-          let inside = is_inside s here is refl in
-          let stays = used_is_kept s here used in
-          let (again, tracked) =
-            moved_list s inside is ((s.checked here inside).moves stays) refl given in
-          let news = map (renamed s) operands in
-          let (callee, known) = names_callee s.old names in
-          kept_step s around here stays inside can _ (Mir.call (name s x) named news) plain nowhere
-            lands
-            (in_own_name (λ y. Mir.call y named news)
-              (calls (as_moved s (λ i. i.op ≡ Op.call) stays inside is refl)
-                (as_moved s (λ i. Names (new s) i.c named) stays inside is (names_again names))
-                (as_moved s (λ i. AreOperands (new s) i.a i.b news) stays inside is again)
-                (typed_here stays inside typed)))
-            (λ setting.
-              by_alike_call setting (renaming s here) s.types s.old.types _ _ (λ _ _ _ h. h.1.agree)
-                (name s x) x named named callee (known, known) (tracked here)
-                (same_local_type here stays _ typed)
-                (writes_both setting x (local_is_named s here ∙ stays) (is_open here is refl)))
-            λ may _. named_keeps_to s.old may (name s x) news names
+    kept_branch : (old first : Statement)
+        → s.plan.is_used start ≡ true
+        → ((wider : Ready)
+            → Covers s before wider
+            → Says
+                (new s)
+                (kept_around s around)
+                wider
+                (number s start)
+                (suc (number s end))
+                first
+                (image s needed))
+        → Runs (InStep s start) (first ⨾ skip) (old ⨾ skip) (Ends s around (suc end))
+        → ((may : Bool)
+            → body_keeps_to may (old ⨾ skip) ≡ true
+            → body_keeps_to may (first ⨾ skip) ≡ true)
+        → Done old
+    kept_branch _ first used says follows keeps_to =
+        let nowhere : s.plan.next start ≡ none = rw used at entry in
+        let stays = same_use ∙ used in
+        record {
+          body = first ⨾ skip;
+          lands = lands_nowhere s around _ before nowhere;
+          spells = λ _ wider last final rest based later.
+              let covers = from_nowhere s around _ before wider nowhere based in
+              says_next s around start stays inside can plain covers (says wider covers) (
+                subst
+                  (λ n. Spells (new s) (kept_around s around) (image s needed) n final rest last)
+                  (rank_steps (kept s) end (end_stays used))
+                  (later (image s needed) (covers_image s needed)));
+          follows = follows;
+          new_idles = λ _ _ p. goes_nowhere s nowhere p;
+          old_idles = λ _ _ _ p. goes_nowhere s nowhere p;
+          is_empty = is_counted s start (suc end) stays (omega order);
+          keeps_to = keeps_to;
+        }
 
-      swept_other : (first : Statement)
-          → (at s.old here).op ≡ Op.other
-          → Copies s.old here first
-          → HasType s.old x (at s.old here).ty
-          → Done first
-      swept_other first is it typed =
-          let (step, removable) = suits s here is refl in
-          let inside = is_inside s here is refl in
-          by_use s here (kept_is_used s here is (refl, refl), step)
-            (λ _ stays nowhere.
-              let has = (s.checked here inside).moves stays in
-              let (again, tracked) = moved_list s inside is has refl it.operands in
-              let next = refilled filling (name s x) first in
-              let after = refilled_parts filling it.new_parts in
-              let (parted, target) =
-                refilled_leaf filling (name s x) first it.new_parts it.are_parts.1 in
-              let count = it.source.term_count in
-              let i = at s.old here in
-              let copied : Copies (new s) (number s here) next = record {
-                source = it.source;
-                old_parts = it.old_parts;
-                new_parts = after;
-                is_listed =
-                    as_moved s (λ j. get_elem? s.old.store.others j.c ≡ some it.source) stays inside
-                      is it.is_listed;
-                are_parts = (it.are_parts.0, parted);
-                same_form = it.same_form;
-                same_counts = (length-map it.new_parts.operands _ ∙ it.same_counts.0,
-                    length-map it.new_parts.mentions _ ∙ it.same_counts.1);
-                operands =
-                    as_moved s (λ j. AreOperands (new s) j.a j.b after.operands) stays inside is
-                      again;
-                is_inside =
-                    as_moved s (λ j. j.a + j.b + count ≤ length s.lists) stays inside is
-                      (omega (it.is_inside, s.more_lists));
-                mentions =
-                    as_moved s
-                      (λ j.
-                        Each (IsMention (new s)) (slice s.lists (j.a + j.b) count) after.mentions)
-                      stays inside is
-                      (mentions_again count (i.a + i.b) it.new_parts.mentions
-                        (λ index. has.terms it.source index is it.is_listed) it.mentions);
-                target = target ∙ names_local s here;
-              } in
-              kept_step s around here stays inside can _ next plain nowhere lands
-                (copies (as_moved s (λ j. j.op ≡ Op.other) stays inside is refl) copied
-                  (typed_here stays inside typed))
-                (λ setting.
-                  by_same_leaf setting _ _ _ _ next first after it.new_parts
-                    (parted, it.are_parts.1, refl)
-                    (λ now l m h. record {
-                      operands =
-                          each_reads_alike (renaming s here) now l m h.1.agree s.types s.old.types
-                            (tracked here);
-                      mentions = same_mentioned it.new_parts.mentions;
-                      targets = rw (target, it.target) (same_local_type here stays _ typed);
-                      same_program = refl;
-                    })
-                    (rw (target, it.target)
-                      (writes_both setting x (local_is_named s here ∙ stays)
-                        (is_open here is refl))))
-                λ may p. refilled_keeps_to filling may (name s x) first ∙ p)
-            λ unused dropped passes.
-              let was : is_removable it.source.statement ≡ true =
-                (rw unused at removable) it.source it.is_listed in
-              let is_so : is_removable first ≡ true =
-                sym (removable_left first)
-                ∙ ap removable_parts it.are_parts.1
-                ∙ ap is_removable it.same_form
-                ∙ ap removable_parts (sym it.are_parts.0)
-                ∙ removable_left it.source.statement
-                ∙ was in
-              let (e, shape, quiet) = removable_is_pure s.old.context first is_so in
-              subst Done (sym (shape ∙ ap (λ y. Mir.assign y e) it.target)) (
-                dropped_step s around here _ dropped passes lands (
-                  drops_value x e quiet (local_is_tracked s (suc here) here ∙ unused)
-                    (is_open here is refl)))
+    dropped_branch : (old : Statement)
+        → s.plan.is_used start ≡ false
+        → Through
+        → Runs (InStep s start) skip (old ⨾ skip) (Ends s around (suc end))
+        → ((target : ℕ) (l : Locals)
+            → s.plan.leads start ≡ some target
+            → Runs (Waits s start l) skip (old ⨾ skip) (Idle s around (suc end) target l))
+        → Done old
+    dropped_branch _ unused through follows idles =
+        let passes : (s.plan.next start ≡ none) ⊎ (s.plan.next start ≡ s.plan.leads start) =
+          (rw unused at entry).0 in
+        record {
+          body = skip;
+          lands = through.0;
+          spells = λ _. through.1;
+          follows = follows;
+          new_idles = λ _ l p. (normally l, refl, new_falls (sym ending.1 ∙ goes_as s passes p));
+          old_idles = λ setting target l p. idles target l (goes_as s passes p) setting;
+          is_empty = λ _. refl;
+          keeps_to = λ _ _. refl;
+        }
 
-      pub swept_act : {first : Statement} → Acts s.old here first → Done first
-      swept_act (computes {e} computed typed) = swept_value e computed typed
-      swept_act (steps {place} step reached typed) = swept_address place step reached typed
-      swept_act (sets {a} is within given) = swept_set a is within given
-      swept_act (stores {place} {b} is points given) = swept_store place b is points given
-      swept_act (calls {name = named} {arguments} is names given typed) =
-          swept_call named arguments is names given typed
-      swept_act (copies {new = first} is it typed) = swept_other first is it typed
+    pub swept_cond : (middle : ℕ) {on_true on_false : Body}
+        → ((at s.old start).c ≡ 0) × ((at s.old start).b ≡ 2)
+        → Closes s.old Op.case start (suc start) × Closes s.old Op.case start middle
+        → Arm (suc start) middle on_true
+        → Arm middle end on_false
+        → Done (Statement.cond a on_true on_false)
+    swept_cond middle {on_true} {on_false} kind cases first second =
+        let either : (holds : Bool)
+            → Runs (InStep s start) (cond holds first.body second.body)
+                (cond holds on_true on_false) (Ends s around (suc end)) =
+          elim [ true ↦ first.follows | false ↦ second.follows ] in
+        by_cases (s.plan.is_used start)
+          (λ used.
+            let stays = same_use ∙ used in
+            let next = rank_steps (kept s) start stays in
+            kept_branch _ (Statement.cond (renamed s a) first.body second.body) used
+              (λ wider covers.
+                tests
+                  (as_moved s (λ i. (i.op ≡ Op.switch) × (i.c ≡ 0) × (i.b ≡ 2)) stays inside is
+                    (refl, kind.0, kind.1))
+                  (test_again used).0
+                  (subst (Closes (new s) Op.case (number s start)) next
+                      (case_again (suc start) cases.0 used),
+                    case_again middle cases.1 used)
+                  (subst
+                    (λ n.
+                      Spells (new s) (kept_around s around) wider (suc n) (number s middle)
+                        first.body (image s needed))
+                    next (first.spells used wider covers))
+                  (second.spells used wider covers) (end_again used))
+              (λ setting. by_old_cond setting _ _ _ _ a λ holds.
+                by_new_cond setting _ _ _ _ (renamed s a) holds
+                  (λ now l m h. ap (λ it. bind it as_bool) (same_test used now l m h.0) ∙ h.1)
+                  (by_weakening setting _ _ _ _ (λ _ _ _ h. h.0) (λ _ _ _ h. h)
+                    (either holds setting)))
+              λ may p.
+                grind_qf only
+                  (first.keeps_to may (grind_qf only p), second.keeps_to may (grind_qf only p)))
+          λ unused.
+            let empty : (holds : Bool) → cond holds first.body second.body ≡ skip = elim [
+              | true ↦ first.is_empty unused
+              | false ↦ second.is_empty unused
+            ] in
+            dropped_branch _ unused (first.through unused refl cases.1)
+              (λ setting. by_old_cond setting _ _ _ _ a λ holds.
+                by_weakening setting _ _ _ _ (λ _ _ _ h. h.0) (λ _ _ _ h. h)
+                  (subst
+                    (λ it.
+                      Runs (InStep s start) it (cond holds on_true on_false)
+                        (Ends s around (suc end)))
+                    (empty holds) (either holds) setting))
+              λ target l leads setting. by_old_cond setting _ _ _ _ a (elim [
+                | true ↦
+                    by_weakening setting _ _ _ _ (λ _ _ _ h. h.0) (λ _ _ _ h. h)
+                      (first.idles unused target l leads setting)
+                | false ↦
+                    by_weakening setting _ _ _ _ (λ _ _ _ h. h.0) (λ _ _ _ h. h)
+                      (second.idles unused target l leads setting)
+              ])
+
+    pub swept_switch : {old : Arms}
+        → 0 < (at s.old start).c
+        → SweptArms (at s.old start).c (at s.old start).b (suc start) old
+        → Done (Mir.switch a old)
+    swept_switch {old} keyed it =
+        by_cases (s.plan.is_used start)
+          (λ used.
+            let stays = same_use ∙ used in
+            let outer = kept_around s around in
+            kept_branch _ (Mir.switch (renamed s a) it.arms) used
+              (λ wider covers.
+                switches
+                  (as_moved s (λ i. (i.op ≡ Op.switch) × 0 < i.c) stays inside is (refl, keyed))
+                  (test_again used).0
+                  (as_moved s
+                    (λ i.
+                      SpellsArms (new s) (number s start) outer wider i.c i.b (suc (number s start))
+                        (number s end) it.arms (image s needed))
+                    stays inside is
+                    (subst
+                      (λ n.
+                        SpellsArms (new s) (number s start) outer wider (at s.old start).c
+                          (at s.old start).b n (number s end) it.arms (image s needed))
+                      (rank_steps (kept s) start stays) (it.spells used wider covers))))
+              (λ setting. by_old_switch setting _ _ _ _ a old λ bits.
+                by_new_switch setting _ _ _ _ (renamed s a) it.arms bits
+                  (λ now l m h. ap (λ v. bind v as_bits) (same_test used now l m h.0) ∙ h.1)
+                  (by_weakening setting _ _ _ _ (λ _ _ _ h. h.0) (λ _ _ _ h. h)
+                    (it.follows bits setting)))
+              λ may p. grind_qf only (it.keeps_to may (grind_qf only p)))
+          λ unused.
+            dropped_branch _ unused (it.through unused refl (rw unused at entry).1)
+              (λ setting. by_old_switch setting _ _ _ _ a old λ bits.
+                by_weakening setting _ _ _ _ (λ _ _ _ h. h.0) (λ _ _ _ h. h)
+                  (subst (λ b. Runs (InStep s start) b (arm_for old bits) (Ends s around (suc end)))
+                    (it.is_empty unused bits) (it.follows bits) setting))
+              λ target l leads setting. by_old_switch setting _ _ _ _ a old λ bits.
+                by_weakening setting _ _ _ _ (λ _ _ _ h. h.0) (λ _ _ _ h. h)
+                  (it.idles unused target l leads bits setting)

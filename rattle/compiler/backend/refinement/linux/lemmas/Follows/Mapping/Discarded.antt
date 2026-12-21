@@ -1,258 +1,127 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a discard does to the table of pages.
+-- A window stays until its thread leaves the kernel.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.linux.specs.Lemmas.Follows.Mapping.Layouts use Rewrites, by_cases, contains_is
-from Rattle.linux.specs.Lemmas.Follows.Mapping.Updates use
-    edited_page, page_updates, rest_of, updated_page
-from Rattle.linux.specs.Lemmas.Follows.Space use
-    IsPlainPage, StackIsFixed, frame_for, is_fixed, layout_with
+from Prim.Native.Nat use ℕ, ◌/◌
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Layouts use by_cases
+from Rattle.linux.specs.Lemmas.Follows.Mapping.Windows use InWindow, Opens, in_window
+from Rattle.linux.specs.Lemmas.Follows.Relation use IsThread, RealThread, Tied, paging, working
+from Rattle.linux.specs.Lemmas.Follows.Scene use
+    IsScene, Knows, Local, Moves, Scene, Setup, processor_of, sleeps_on
+from Rattle.linux.specs.Lemmas.Follows.Space use frame_for, layout_of
+from RattleFunction.Processor use Processor
 from RattleLanguage.Options use is_some
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Kernel use waits
+from RattleThreads.Machine use Task, asleep, in_kernel, woken_up
 use X86.Base.Table
-from X86.Init use eqBits, eqNat, !◌, ◌!=◌, ◌==◌
+from X86.Machine.Memory use Memory
 from X86.State.Translation use AccessKind
-use X86.Std.List
-use X86.Std.Option
-from X86User.Linux.Mm.FileMap use MmState-showsFile
-from X86User.Linux.Mm.Freed use MmState-unsealedStack, zeroPages
-from X86User.Linux.Mm.Madvise use MmState-discardable, startDiscard
-use X86User.Linux.Mm.PageRange
-from X86User.Linux.Mm.Pages use
-    MmState-anonymousAt, MmState-asLoaded, MmState-isImmovable, MmState-isStack,
-    MmState-loadedOrGained, MmState-stackOrFree, MmState-surelyFree, MmState-surelyUnmapped,
-    PageState-settled, editPages, endDiscard, updatePages, updateTotals
-from X86User.Linux.State use
-    MmState, PageRange, PageState, UserPage, UserPage-promised, VdsoMap, eqPageState
-from X86User.Machine.AddressSpace use Mapping-allows
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌∷◌
+from X86User.Linux.State use UserPage
+from X86User.Machine.UserMachine use Thread, Threads-get
+from std.Bool use Bool, false, false≢true, true
+from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none-ne-some, some
+from std.Option use Option, none, none-ne-some, some, some-injective
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-all_in_range : (test : ℕ → Bool) (count first : ℕ)
-    → ((page : ℕ) → first ≤ page × page < first + count → test page ≡ true)
-    → List.all (List.range' first count) test ≡ true
-all_in_range _ zero _ _ = refl
-all_in_range test (suc count) first holds =
-    rw (holds first omega, all_in_range test count (suc first) λ page inside. holds page omega)
+sleeper_has_none : {processor : Processor} (task : Task processor) (address : ℕ)
+    → is_some (sleeps_on task) ≡ true
+    → (in_window task address ≡ false) × (in_window (woken_up task) address ≡ false)
+sleeper_has_none (in_kernel _ (waits _ _ _) (asleep _)) _ _ = (refl, refl)
+sleeper_has_none _ _ never = absurd (false≢true never)
 
-none_in_range : (test : ℕ → Bool) (count first : ℕ)
-    → ((index : ℕ) → index < first + count → test index ≡ false)
-    → List.filter test (List.range' first count) ≡ []
-none_in_range _ zero _ _ = refl
-none_in_range test (suc count) first fails =
-    rw (fails first omega) (none_in_range test count (suc first) λ index below. fails index omega)
+has_entry : (kind : AccessKind) (found : Option UserPage) (frame : ℕ)
+    → frame_for kind found ≡ some frame
+    → is_some found ≡ true
+unfolding frame_for
+has_entry _ (some _) _ _ = refl
+has_entry _ none frame never = absurd (none-ne-some frame never)
 
-fails_at_first : (test : ℕ → Bool) (count first : ℕ)
-    → 0 < count
-    → test first ≡ false
-    → List.all (List.range' first count) test ≡ false
-fails_at_first _ zero _ never _ = absurd omega
-fails_at_first _ (suc _) _ _ fails = rw fails
+mod _ {setup : Setup} where
+  abbrev pub HasWindow : Scene setup → (slot page : ℕ) → Type 0
+  HasWindow now = InWindow setup.loading now.seats now.process.tasks
 
-pub entry_behind : (found : Option UserPage) {frame : ℕ}
-    → frame_for AccessKind.write found ≡ some frame
-    → (entry : UserPage) × (found ≡ some entry)
-      × (entry.writable ≡ true)
-      × ¬ (entry.state ≡ PageState.guarding)
-      × (entry.frame ≡ frame)
-unfolding frame_for UserPage-promised Mapping-allows
-entry_behind none never = absurd (none-ne-some _ never)
-entry_behind (some entry) granted = (entry, refl, grind_qf only granted,
-    λ guarded. grind_qf only (rw guarded at granted), grind_qf only granted)
+  -- Each page that has opened is in this slot's window.
+  abbrev pub OpensFor : (slot : ℕ) (now later : Scene setup) → Type 0
+  OpensFor slot now later =
+      (kind : AccessKind) (page frame : ℕ)
+      → frame_for kind (Table.get later.kernel.pages page) ≡ some frame
+      → (frame_for kind (Table.get now.kernel.pages page) ≡ some frame) ⊎ HasWindow later slot page
 
-is_no_guard :
-    (state : PageState) → ¬ (state ≡ PageState.guarding) → state != PageState.guarding ≡ true
-is_no_guard PageState.guarding other = absurd (other refl)
-is_no_guard _ _ = refl
+  known_window : {slot : ℕ} {local : Local setup} {now : Scene setup}
+      → Knows slot local now
+      → (address : ℕ)
+      → in_window (now.process.tasks local.id) address ≡ in_window local.task address
+  known_window {local} knows address =
+      let at = λ (task : Task (processor_of setup)). in_window task address in
+      elim knows.task [
+        | inl same ↦ ap at same
+        | inr woken ↦
+            let closed = sleeper_has_none local.task address woken.0 in
+            ap at woken.1 ∙ closed.1 ∙ sym closed.0
+      ]
 
-settles_no_guard : (state : PageState)
-    → ¬ (state ≡ PageState.guarding)
-    → ¬ (PageState-settled state ≡ PageState.guarding)
-unfolding PageState-settled
-settles_no_guard PageState.guarding other = absurd (other refl)
-settles_no_guard _ _ = λ never. cc only never
+  pub window_moves : {slot : ℕ} {old new : Local setup} {now later : Scene setup}
+      → Knows slot old now
+      → Knows slot new later
+      → ((address : ℕ) → in_window old.task address ≡ true → in_window new.task address ≡ true)
+      → (page : ℕ) → HasWindow now slot page
+      → HasWindow later slot page
+  window_moves {old} {new} {now} before after keeps _ (id, seated, is_low, inside) = (new.id,
+      after.seat, is_low,
+      λ address within.
+        let same = some-injective old.id id (sym before.seat ∙ seated) in
+        let (unloaded, no_entry, was) = inside address within in
+        (unloaded, no_entry,
+          known_window after address
+            ∙ keeps address (
+                sym (known_window before address)
+                ∙ ap (λ who. in_window (now.process.tasks who) address) same
+                ∙ was)))
 
--- Plain pages get other states, and perhaps fresh frames.
-pub record Refills (vdso : VdsoMap) (part : PageRange) (old new : MmState) : Type 0 where
-  pub entry : ℕ → Option UserPage
-  pub rewrites : Rewrites part entry (layout_with vdso old) (layout_with vdso new)
-  pub none_new :
-      (page : ℕ) → is_some (entry page) ≡ true → is_some (Table.get old.pages page) ≡ true
-  pub are_plain :
-      (page : ℕ) → PageRange.contains part page ≡ true → IsPlainPage (layout_with vdso new) page
-  pub same_fixed :
-      (new.immovable ≡ old.immovable)
-      × (new.initialFrames ∷ new.stack.frames ≡ old.initialFrames ∷ old.stack.frames)
-  pub no_fewer : old.nextFrame ≤ new.nextFrame
-  pub same_rest : (rest_of new ≡ rest_of old) × (new.allocHistory ≡ old.allocHistory)
+  pub opens_for : {slot : ℕ} {local : Local setup} (now : Scene setup) {later : Scene setup}
+      → IsScene later
+      → Knows slot local later
+      → Opens setup.loading (layout_of now.kernel) (layout_of later.kernel) (in_window local.task)
+      → OpensFor slot now later
+  opens_for {local = local} _ scene knows opens kind page frame found =
+      elim (opens kind page frame found) [
+        | inl old ↦ inl old
+        | inr (not_read_only, new) ↦ inr (local.id, knows.seat,
+            (scene.layout.is_low page (has_entry kind _ frame found)).1,
+            λ address within.
+              let (unloaded, inside) = new address within in
+              let vdso = scene.layout.has_vdso in
+              (unloaded,
+                by_cases (setup.loading.clock.is_entry address)
+                  (λ is_entry. absurd (false≢true (
+                      sym not_read_only
+                      ∙ (vdso.has_pages page
+                          (rw within at (vdso.has_clock address is_entry).0)).0)))
+                  λ not_entry. not_entry,
+                known_window knows address ∙ inside))
+      ]
 
-mod _ (vdso : VdsoMap) (part : PageRange) (mm : MmState)
-    (plain : (page : ℕ)
-      → PageRange.contains part page ≡ true
-      → IsPlainPage (layout_with vdso mm) page) where
-  mod _ (unshared : mm.shared ≡ Table.const false) where
-    is_anonymous :
-        (page : ℕ) → PageRange.contains part page ≡ true → MmState-anonymousAt mm page ≡ true
-    unfolding MmState-anonymousAt MmState-isImmovable Table.get Table.const
-    is_anonymous page inside =
-        let it = plain page inside in rw (it.is_there, unshared, it.is_loose.0)
+  thread_knows :
+      {now : Scene setup} {slot : ℕ} (thread : RealThread) (has_retired : Bool) (id : ThreadId)
+      → IsThread now slot thread has_retired
+      → now.seats slot ≡ some id
+      → (local : Local setup) × Knows slot local now
+  thread_knows Thread.absent _ id it seated = absurd (none-ne-some id (sym it.1 ∙ seated))
+  thread_knows (Thread.inKernel _ _) _ _ (_, working _ stay inside _) _ = (stay.local, inside.knows)
+  thread_knows (Thread.inKernel _ _) _ _ (_, paging _ _ _ _ _ inside _ _) _ = (_, inside.knows)
+  thread_knows (Thread.ready _) _ _ it _ = (_, it.2)
+  thread_knows (Thread.running _ _ _) _ _ it _ = (_, it.2)
 
-    pub may_discard : MmState-discardable mm part ≡ true
-    unfolding MmState-discardable
-    may_discard = all_in_range _ part.count part.first λ page bounds.
-        let inside : PageRange.contains part page ≡ true =
-          grind_qf only (contains_is part page, bounds) in
-        let it = plain page inside in
-        rw (it.is_there, is_no_guard _ it.has_no_guard, is_anonymous page inside) (grind_qf only)
-
-  pub edits : (f : ℕ → UserPage → PageState)
-      → ((page : ℕ) (it : UserPage)
-          → ¬ (it.state ≡ PageState.guarding)
-          → ¬ (f page it ≡ PageState.guarding))
-      → Refills vdso part mm (editPages part (λ page it. record it { state = f page it }) mm)
-  edits f no_guard =
-      let pages = edited_page part (λ page (it : UserPage). record it { state = f page it }) mm in
-      record {
-        entry = λ page.
-            Option.map (λ (it : UserPage). record it { state = f page it })
-              (Table.get mm.pages page);
-        rewrites = record {
-          same_vdso = unfold page_updates in refl;
-          pages = pages;
-          exact = λ _ _. unfold page_updates in refl;
-        };
-        none_new = λ _ found. grind_qf only found;
-        are_plain = λ page inside.
-            let it = plain page inside in
-            record {
-              entry = record it.entry { state = f page it.entry };
-              is_there = rw (pages page, inside, it.is_there);
-              is_writable = it.is_writable;
-              has_no_guard = no_guard page it.entry it.has_no_guard;
-              is_loose = unfold page_updates in it.is_loose;
-            };
-        same_fixed = unfold page_updates in (refl, refl);
-        no_fewer = unfold page_updates in omega;
-        same_rest = unfold page_updates in (refl, refl);
-      }
-
-  pub ends_discard : Refills vdso part mm (endDiscard part mm)
-  unfolding endDiscard
-  ends_discard = edits (λ _ it. PageState-settled it.state) λ _ it. settles_no_guard it.state
-
-  mod _ (alone : (mm.shared ≡ Table.const false) × (mm.files ≡ [])) (some_page : 0 < part.count)
-      (stack_is_fixed : StackIsFixed (layout_with vdso mm))
-      (are_early : (frame : ℕ)
-        → is_fixed (layout_with vdso mm) frame ≡ true
-        → frame < mm.nextFrame) where
-    is_no_stack : MmState-stackOrFree mm part ≡ false
-    unfolding MmState-stackOrFree MmState-isStack MmState-loadedOrGained MmState-surelyFree
-        MmState-surelyUnmapped
-    is_no_stack =
-        fails_at_first _ part.count part.first some_page
-          let it = plain part.first (grind_qf only (contains_is part part.first, some_page)) in
-            rw it.is_there (grind_qf only (it.is_loose.0, stack_is_fixed it.entry.frame))
-
-    abbrev fresh : (page : ℕ) → Option UserPage
-    fresh page =
-        Option.map
-          (λ (it : UserPage).
-            cond (MmState-asLoaded mm page) it
-              (record it { frame = mm.nextFrame + page - part.first }))
-          (Table.get mm.pages page)
-
-    zeroed_page : (page : ℕ)
-        → Table.get (zeroPages part mm).pages page
-          ≡ cond (PageRange.contains part page) (fresh page) (Table.get mm.pages page)
-    unfolding zeroPages MmState-asLoaded updatePages updateTotals
-    zeroed_page page = rw alone.1 (updated_page part (λ at _. fresh at) mm page)
-
-    fixes_no_more :
-        ((zeroPages part mm).immovable ≡ mm.immovable)
-        × ((zeroPages part mm).stack.frames ≡ mm.stack.frames)
-    unfolding zeroPages page_updates
-    fixes_no_more =
-        rw is_no_stack
-          (rw (
-              none_in_range _ part.count 0 λ index below.
-                let inside : PageRange.contains part (part.first + index) ≡ true =
-                  grind_qf only (contains_is part (part.first + index), below) in
-                grind_qf only (is_anonymous alone.0 (part.first + index) inside)),
-            refl)
-
-    zeroes : Refills vdso part mm (zeroPages part mm)
-    zeroes =
-        let next : (zeroPages part mm).nextFrame ≡ mm.nextFrame + part.count =
-          unfold zeroPages in refl in
-        record {
-          entry = fresh;
-          rewrites = record {
-            same_vdso = unfold zeroPages page_updates in refl;
-            pages = zeroed_page;
-            exact = λ _ _. unfold zeroPages page_updates in refl;
-          };
-          none_new = λ _ found. grind_qf only found;
-          are_plain = λ page inside.
-              let it = plain page inside in
-              let frame = mm.nextFrame + page - part.first in
-              let bounds : part.first ≤ page × page < part.first + part.count =
-                grind_qf only (contains_is part page, inside) in
-              by_cases (MmState-asLoaded mm page)
-                (λ loaded. record {
-                  entry = it.entry;
-                  is_there = rw (zeroed_page page, inside, it.is_there, loaded);
-                  is_writable = it.is_writable;
-                  has_no_guard = it.has_no_guard;
-                  is_loose = rw (fixes_no_more.0, next) (it.is_loose.0, omega only it.is_loose.1);
-                })
-                λ other. record {
-                  entry = record it.entry { frame = frame };
-                  is_there = rw (zeroed_page page, inside, it.is_there, other);
-                  is_writable = it.is_writable;
-                  has_no_guard = it.has_no_guard;
-                  is_loose =
-                      rw (fixes_no_more.0, next)
-                        (grind_qf only (are_early frame, bounds), omega only bounds);
-                };
-          same_fixed = (fixes_no_more.0, rw fixes_no_more.1 unfold zeroPages page_updates in refl);
-          no_fewer = omega only next;
-          same_rest = unfold zeroPages page_updates in (refl, refl);
-        }
-
-refills_twice : {vdso : VdsoMap} {part : PageRange} {first second third : MmState}
-    → Refills vdso part first second
-    → Refills vdso part second third
-    → Refills vdso part first third
-refills_twice {part} {first} {third} one two = record {
-  entry = λ page.
-      cond (PageRange.contains part page) (Table.get third.pages page) (Table.get first.pages page);
-  rewrites = record {
-    same_vdso = two.rewrites.same_vdso ∙ one.rewrites.same_vdso;
-    pages = λ page. grind_qf only (one.rewrites.pages page, two.rewrites.pages page);
-    exact = λ page outside. two.rewrites.exact page outside ∙ one.rewrites.exact page outside;
-  };
-  none_new = λ page found. grind_qf only (found, one.rewrites.pages page, two.rewrites.pages page,
-      one.none_new page, two.none_new page);
-  are_plain = two.are_plain;
-  same_fixed = (two.same_fixed.0 ∙ one.same_fixed.0, two.same_fixed.1 ∙ one.same_fixed.1);
-  no_fewer = omega only (one.no_fewer, two.no_fewer);
-  same_rest = (two.same_rest.0 ∙ one.same_rest.0, two.same_rest.1 ∙ one.same_rest.1);
-}
-
-pub starts_to_discard : (vdso : VdsoMap) (part : PageRange) (mm : MmState)
-    → ((page : ℕ) → PageRange.contains part page ≡ true → IsPlainPage (layout_with vdso mm) page)
-    → (mm.shared ≡ Table.const false) × (mm.files ≡ [])
-    → 0 < part.count
-    → StackIsFixed (layout_with vdso mm)
-    → ((frame : ℕ) → is_fixed (layout_with vdso mm) frame ≡ true → frame < mm.nextFrame)
-    → Refills vdso part mm (startDiscard part mm)
-unfolding startDiscard
-starts_to_discard vdso part mm plain alone some_page stack_is_fixed are_early =
-    let marked = edits vdso part mm plain _ λ _ _ other. grind_qf only other in
-    refills_twice marked (
-      zeroes vdso part _ marked.are_plain (unfold page_updates in alone) some_page
-        (unfold page_updates in stack_is_fixed) unfold page_updates in are_early)
+  pub other_window_stays :
+      {threads : List RealThread} {memory : Memory ℕ} {now later : Scene setup} {retired : ℕ → Bool}
+      → Tied threads memory now retired
+      → (other : ℕ) → ((local : Local setup) → Knows other local now → Knows other local later)
+      → (page : ℕ) → HasWindow now other page
+      → HasWindow later other page
+  other_window_stays {threads} {retired} tied other keeps page has =
+      let (local, knows) =
+        thread_knows (Threads-get threads other) (retired other) has.0 (tied.each other) has.1 in
+      window_moves knows (keeps local knows) (λ _ it. it) page has

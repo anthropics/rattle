@@ -1,9 +1,9 @@
 -- expect: accept
--- theory: J0.6a, J0.6b, C7.1, C7.2
+-- theory: J0.1, J0.p, J5.e
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, J0's sixth rule with row C7: φ ∨ ψ is true where φ is. (χ is not used: it
--- is there for the refused fixture beside this one.)
+-- docs/kernel/theory.md, J0's first rule: a hypothesis [φ] of the context is true. So under it *
+-- proves φ, and a partial element on φ is applied to it.
 
-row : (φ ψ χ : 𝔽) (A : Type 0) → ([φ ∨ ψ] → A) → [φ] → A
-row = λ (φ ψ χ : 𝔽) A u. λ [φ]. u *
+row : (φ : 𝔽) (A : Type 0) → ([φ] → A) → [φ] → A
+row = λ (φ : 𝔽) A u. λ [φ]. u *

@@ -1,279 +1,376 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Comparisons of two words.
+-- Between an integer of 128 bits and the two words that a program works on.
 
-from Prim.Native.Nat use bit_or, bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
-from Rattle.flat.specs.Internal.Operating.Halves use one_word
-from Rattle.flat.specs.Internal.Operating.Halves.Programs use equality, order, ordering
-from Rattle.flat.specs.Internal.Operating.Programs use applied, last_result, tested
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Internal.Composed use AreAllWords
+from Rattle.flat.specs.Internal.Data use
+    Goes, Holds, IsFit, IsNumber, IsThere, IsWord, KeepsLists, NoVariable, Runs, word_at
+from Rattle.flat.specs.Internal.Fine use Refines
+from Rattle.flat.specs.Internal.Operating use HoldsNumber, datum
+from Rattle.flat.specs.Internal.Operating.Halves use Ends, Lists, Pairs, one_word
+from Rattle.flat.specs.Internal.Operating.Numbers use Gives
+from Rattle.flat.specs.Internal.Operating.Programs use
+    AreNumbers, AreSo, Knows, Learns, Works, known, last_result, low_result
+from Rattle.flat.specs.Internal.Operating.Vectors use two_words
 from Rattle.flat.specs.Internal.Operating.Wide use IsResult
-from Rattle.flat.specs.Internal.Scalars use condition_of, ordering_type, type_for
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Halves.Arithmetic use
-    is_word, uncut
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Halves.Results use
-    GivesWord, four, of_one_type
-from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Picking use or_is, xor_is
-from Rattle.flat.types use scalars-steps-Step as Step
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use BinOp
-from Rattle.mir.types use operator-BinaryOp as BinaryOp
-from Rattle.x64_refinement.specs.Internal.Frame use a_bool, an_int
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Wide.Fitting use both_equal, joined, long, word
-from RattleIntegers.Integer use
-    eqb_ℤ, leb_ℤ, ltb_ℤ, modulo, negative_part, negsuc, pos, positive_part, ℤ
-from RattleLanguage.Syntax use i8
-from RattleLanguage.Value use Value, bool, fits
-from RattleLemmas.Widths use of_bool
-from native.Bits use bit_or-lt-two-pow, bit_xor-lt-two-pow
-from native.Bool use eqb, leb, ltb
-from native.Nat use mod-eq_of_lt
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
-from std.List use List
-from std.Option use some, some-injective
-from std.Path use refl, subst, ◌∙◌, ◌≡◌
+from Rattle.flat.specs.Internal.Scalars use Fact, Grows, word_is
+from Rattle.flat.specs.Internal.Types use is_float, is_scalar
+from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, has_value
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use goes_less, moves_here
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use
+    holds_words, scalar_is_there, words_are_there
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use runs_as, runs_listing, same_lists
+from Rattle.flat.specs.Lemmas.Readers.Operating.Answering use scene
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Chaining use has_worked
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Going use
+    goes_knowing, goes_learning, holds_scalar
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Halves.Results use both_of
+from Rattle.flat.specs.Lemmas.Readers.Operating.Composed.Programs.Running use learns_less
+use Rattle.flat.specs.Lemmas.Readers.Operating.Facts
+from Rattle.flat.specs.Lemmas.Readers.Operating.Facts use AllHold, is_fact, was_fact
+from Rattle.flat.specs.Lemmas.Readers.Operating.Holding use spells_low
+from Rattle.flat.specs.Lemmas.Readers.Values.Vectors use half_is_there, spells_half
+from Rattle.flat.specs.Open use count
+from Rattle.flat.specs.View use program_of
+from Rattle.flat.types use
+    builder-Builder as Builder, data-Datum as Datum, data-Lowerer as Lowerer,
+    data-Type as Data-Type, scalars-steps-Step as Step
+from Rattle.flat_ir.specs.Meaning use State, word
+from Rattle.flat_ir.specs.Words use number_in
+from Rattle.flat_rules.specs.Lemmas.Giving use At, Scene
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself
+from Rattle.flat_rules.specs.Lemmas.Words use number_spelled, spells_number
+from Rattle.flat_rules.specs.Reading.Data use Regs
+from Rattle.flat_rules.specs.Reading.Known use IsHere, Run
+from Rattle.flat_rules.specs.Reading.Moving use Facts as Needed, nothing
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Numbers use IsNumberOf, Spells, provenance_of
+from Rattle.wide_run.specs.Run use Bytes
+from Rattle.x64_refinement.specs.Convention use word_bytes
+from Rattle.x64_refinement.specs.Lemmas.Places.Digits use word_bytes-shift
+from Rattle.x64_refinement.specs.Lemmas.Values use bytes_of_low_part, digits-word_bytes
+use RattleLanguage.Bytes as Mir
+from RattleLanguage.Options use ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Value use Value, no_provenance
+from RattleLists.Elements use still_at
+from native.List use get_or, length
+from native.Nat use mod-mod
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
--- In the order of unsigned numbers.
-abbrev biased : (signed : Bool) (high : ℕ) → ℕ
-biased signed high = cond signed ((high + 2 ^ 63) % 2 ^ 64) high
+abbrev pub half : (n index : ℕ) → ℕ
+half n index = n / 256 ^ (8 * index)
 
-abbrev is_less : (signed : Bool) (a b : ℤ) → Bool
-is_less signed a b = ltb (biased signed (word a 1)) (biased signed (word b 1))
+-- ## From the integer
 
-abbrev are_level : (a b : ℤ) → Bool
-are_level a b = eqb (word a 1) (word b 1)
+pub shows_half :
+    (it : Run) (now : MirState) (l : Lowerer) (regs : Regs) (bytes : Bytes) (held : Datum)
+    (value : Value) (n address : ℕ) (image : Mir.Bytes) (index : ℕ)
+    → (held.ty ≡ two_words) × IsThere l held × IsFit l.b
+    → Spells n value 16 image
+    → index < 2
+    → IsHere it (count l.b) regs.state × Holds it now l held address image regs bytes
+    → Facts.Holds
+        (scene it now l regs bytes)
+        regs.state
+        (word_is (word_at l held index) (half n index))
+shows_half it now l regs bytes held _ n address image index (pair, there, fit) spells few
+      (here, holds) =
+    let (own, found, each) =
+      spells_half l held there pair it now address image regs bytes index few holds in
+    is_fact (scene it now l regs bytes) regs.state _
+      (rw here.position (half_is_there l held there pair index few fit.1).is_there.0)
+      (ap (λ read. read >>= number_in 8) found
+        ∙ number_spelled 8 (half n index) own λ i inside.
+          let is_byte = spells.each (8 * index + i) (omega only (few, inside)) in
+          rw (word_bytes-shift n (8 * index) i) (rw is_byte at (each i (inside, inside))).0)
 
-abbrev Fit : (signed : Bool) (a b : ℤ) → Type 0
-Fit signed a b = (fits (long signed) a ≡ true) × (fits (long signed) b ≡ true)
+-- ## To the integer
 
--- A number less the least of its type.
-abbrev from_least : (signed : Bool) (high low : ℕ) → ℕ
-from_least signed high low = biased signed high * 2 ^ 64 + low
+pub same_low : (it : Scene) (now : State) (at x y : ℕ)
+    → x % 256 ^ 8 ≡ y % 256 ^ 8
+    → Facts.Holds it now (word_is at x)
+    → Facts.Holds it now (word_is at y)
+same_low it now at x y same held =
+    let (early, shows) = was_fact it now (word_is at x) held in
+    is_fact it now (word_is at y) early (shows ∙ ap some same)
 
-offset : (signed : Bool) (a : ℤ) (high low : ℕ)
-    → fits (long signed) a ≡ true
-    → (high < 2 ^ 64) × (low < 2 ^ 64)
-    → high * 2 ^ 64 + low ≡ modulo a (2 ^ 128)
-    → from_least signed high low + negative_part a ≡ positive_part a + cond signed (2 ^ 127) 0
-offset true (pos _) _ _ valid small same = grind_qf only (valid, small, same)
-offset true (negsuc _) _ _ valid small same = grind_qf only (valid, small, same)
-offset false (pos _) _ _ valid small same = grind_qf only (valid, small, same)
-offset false (negsuc _) _ _ valid _ _ = absurd (grind_qf only valid)
+holds_pair : (it : Run) (now : MirState) (l : Lowerer) (regs : Regs) (bytes : Bytes) (at n : ℕ)
+    → ¬ (at ≡ 2 ^ 32 - 1)
+    → ((index : ℕ)
+        → index < 2
+        → IsNumber it now (get_or l.words (at + index) 0) (half n index % 256 ^ 8) regs bytes)
+    → HoldsNumber it now l (datum two_words at) n regs bytes
+holds_pair it now l regs bytes at n is_set each address =
+    holds_words l (datum two_words at) it now address _ regs bytes (refl, is_set)
+      λ index inside.
+        let (own, found, shows) =
+          bind_found (word it.program it.placement regs.state (get_or l.words (at + index) 0))
+            (number_in 8) (each index (omega only inside)) in
+        let (spells, _) = spells_number 8 _ own shows in
+        (own, found,
+          λ i within.
+            rw (digits-word_bytes n no_provenance (8 * index + i),
+                ← word_bytes-shift n (8 * index) i,
+                ← bytes_of_low_part 8 _ (half n index) (mod-mod _ _) i within.1)
+              (spells i within.1, inl tt))
 
-by_offsets : (a b : ℤ) (x y least : ℕ)
-    → x + negative_part a ≡ positive_part a + least
-    → y + negative_part b ≡ positive_part b + least
-    → (ltb_ℤ a b ≡ ltb x y) × (leb_ℤ a b ≡ leb x y) × (eqb_ℤ a b ≡ eqb x y)
-by_offsets (pos _) (pos _) _ _ _ first second = grind_qf only (first, second)
-by_offsets _ _ _ _ _ first second = grind_qf only (first, second)
+pushed_twice : (words : List ℕ) (low high : ℕ)
+    → let all = (words ++ [ low ]) ++ [ high ] in
+      (get_or all (length words + 0) 0 ≡ low)
+      × (get_or all (length words + 1) 0 ≡ high)
+      × (length all ≡ length words + 2)
+pushed_twice [] _ _ = (refl, refl, refl)
+pushed_twice (first ∷ rest) low high =
+    let (one, other, size) = pushed_twice rest low high in
+    let at : (k : ℕ) → suc (length rest) + k ≡ suc (length rest + k) = λ _. omega only in
+    rw (at 0, at 1, at 2) (one, other, ap suc size)
 
-in_halves : (signed : Bool) (a b c d : ℕ)
-    → (a < 2 ^ 64) × (b < 2 ^ 64)
-    → (c < 2 ^ 64) × (d < 2 ^ 64)
-    → let x = from_least signed b a in
-      let y = from_least signed d c in
-      let below = ltb (biased signed b) (biased signed d) in
-      (ltb x y ≡ below || eqb b d && ltb a c)
-      × (leb x y ≡ below || eqb b d && leb a c)
-      × (eqb x y ≡ eqb a c && eqb b d)
-in_halves true _ _ _ _ first second = grind_qf only (first, second)
-in_halves false _ _ _ _ first second = grind_qf only (first, second)
+-- The first two values become the result, and the others stay as they are.
+record IsPaired (old new : Lowerer) (b : Builder) (result : Datum) (low high : ℕ) (more : List ℕ)
+    : Type 1 where
+  lists : KeepsLists old new
+  is_there : IsThere new result × AreAllWords new.b more
+  is_pair : result.ty ≡ two_words
+  runs : Runs old new NoVariable λ it state now. (facts : List Fact) (n : ℕ) (rest : List ℕ)
+      → Learns old.b b facts (known (low ∷ high ∷ more) (half n 0 ∷ half n 1 ∷ rest))
+      → Goes old new it state now nothing (AreSo it facts) λ regs bytes.
+        HoldsNumber it now new result n regs bytes × AreNumbers it now more rest regs bytes
 
-ordered : (signed : Bool) (a b : ℤ)
-    → Fit signed a b
-    → (ltb_ℤ a b ≡ is_less signed a b || are_level a b && ltb (word a 0) (word b 0))
-      × (leb_ℤ a b ≡ is_less signed a b || are_level a b && leb (word a 0) (word b 0))
-      × (eqb_ℤ a b ≡ eqb (word a 0) (word b 0) && are_level a b)
-ordered signed a b fit =
-    let (less, at_most, same) =
-      by_offsets a b _ _ _ (offset signed a _ _ fit.0 (is_word a 1, is_word a 0) (joined a))
-        (offset signed b _ _ fit.1 (is_word b 1, is_word b 0) (joined b)) in
-    let (by_less, by_at_most, by_same) =
-      in_halves signed _ _ _ _ (is_word a 0, is_word a 1) (is_word b 0, is_word b 1) in
-    (less ∙ by_less, at_most ∙ by_at_most, same ∙ by_same)
+is_paired : (old new : Lowerer) (result : Datum) (b : Builder) (low high : ℕ) (more : List ℕ)
+    → Grows old.b b 0 × Refines old.b b × AreAllWords b (low ∷ high ∷ more)
+    → Lists (record old { b = b }) new low high result
+    → IsPaired old new b result low high more
+is_paired old _ _ b low high more (grown, refines, made) (keeps, is_next, few) =
+    let all = (old.words ++ [ low ]) ++ [ high ] in
+    let last = record old { b = b; words = all } in
+    let (is_low, is_high, size) = pushed_twice old.words low high in
+    let at = length old.words in
+    let is_set : ¬ (at ≡ 2 ^ 32 - 1) = λ never. omega only (never, few) in
+    let by_half : (P : (index value : ℕ) → Type 0)
+        → P 0 low
+        → P 1 high
+        → (index : ℕ) → index < 2
+        → P index (get_or all (at + index) 0) =
+      λ _ one other. elim [
+        | zero ↦ λ _. rw is_low one
+        | suc zero ↦ λ _. rw is_high other
+        | suc (suc _) ↦ λ never. absurd (omega only never)
+      ] in
+    rw (keeps, is_next)
+      (record {
+        lists = same_lists old b all;
+        is_there =
+            (words_are_there last (datum two_words at) refl λ _ index inside.
+                (omega only (inside, size), omega only (inside, few),
+                  by_half (λ _ value. IsWord last value) (made 0 low refl) (made 1 high refl) index
+                    (omega only inside)),
+              λ index. made (suc (suc index)));
+        is_pair = refl;
+        runs =
+            runs_as
+              (runs_listing last refl
+                (λ index own found.
+                    still_at _ [ high ] index (still_at old.words [ low ] index found),
+                  omega only size)
+                (goes_knowing old b (low ∷ high ∷ more) (grown, refines, made)))
+              λ it _ now _ going facts n rest learned.
+                goes_less it (covers_itself it _ nothing) (λ _ _ _ held. held)
+                  (going facts (half n 0 ∷ half n 1 ∷ rest) learned)
+                  λ regs bytes _ (has_low, (has_high, has_more)).
+                    (holds_pair it now last regs bytes at n is_set (
+                        by_half
+                          (λ index own. IsNumber it now own (half n index % 256 ^ 8) regs bytes)
+                          has_low has_high),
+                      has_more);
+      })
 
-mod _ (x y : ℕ) (first : x < 2 ^ 64) (second : y < 2 ^ 64) where
-  unfolding compare
+pub learns_halves :
+    {old new : Builder} {facts : List Fact} {low high x y : ℕ} (more rest : List ℕ) (n : ℕ)
+    → Learns old new facts (known (low ∷ high ∷ more) (x ∷ y ∷ rest))
+    → ((there : Scene) (state : State)
+        → At there (program_of old) state
+        → AllHold there state facts
+        → x % 2 ^ 64 + 2 ^ 64 * (y % 2 ^ 64) ≡ n)
+    → Learns old new facts (known (low ∷ high ∷ more) (half n 0 ∷ half n 1 ∷ rest))
+learns_halves {low = low} {high} {x} {y} more rest n learned same =
+    learns_less learned λ there state here held later many.
+      let parts : Facts.Holds there later (word_is low x)
+          × Facts.Holds there later (word_is high y)
+          × AllHold there later (known more rest) =
+        grind_qf only many in
+      let is_n = same there state here held in
+      rw (same_low there later low x (half n 0) (omega only is_n) parts.0,
+        same_low there later high y (half n 1) (omega only is_n) parts.1, parts.2)
 
-  unsigned_tests :
-      (tested 2 x y ≡ of_bool (ltb x y))
-      × (tested 3 x y ≡ of_bool (leb y x))
-      × (tested 4 x y ≡ of_bool (eqb x y))
-      × (tested 5 x y ≡ of_bool (not (eqb x y)))
-      × (tested 6 x y ≡ of_bool (leb x y))
-      × (tested 7 x y ≡ of_bool (ltb y x))
-  unsigned_tests = grind_qf only (first, second)
+-- The same, of values that the code knows from words.
+pub record Joins (old new : Lowerer) (operands : List ℕ) (result : Datum) (more : List ℕ)
+    (first second : List ℕ → ℕ) (others : List ℕ → List ℕ) : Type 1 where
+  pub lists : KeepsLists old new
+  pub is_there : IsThere new result × AreAllWords new.b more
+  pub is_pair : result.ty ≡ two_words
+  pub runs : Runs old new NoVariable λ it state now. (numbers : List ℕ) (n : ℕ)
+      → length numbers ≡ length operands
+      → ((there : Scene) (before : State)
+          → At there (program_of old.b) before
+          → AllHold there before (known operands numbers)
+          → first numbers % 2 ^ 64 + 2 ^ 64 * (second numbers % 2 ^ 64) ≡ n)
+      → Goes old new it state now nothing (AreSo it (known operands numbers)) λ regs bytes.
+        HoldsNumber it now new result n regs bytes
+        × AreNumbers it now more (others numbers) regs bytes
 
-  high_tests : (signed : Bool)
-      → (tested (condition_of BinaryOp.Lt signed) x y
-          ≡ of_bool (ltb (biased signed x) (biased signed y)))
-        × (tested (condition_of BinaryOp.Gt signed) x y
-            ≡ of_bool (ltb (biased signed y) (biased signed x)))
-  high_tests true = grind_qf only (first, second)
-  high_tests false = grind_qf only (first, second)
+pub joins :
+    (old new : Lowerer) (operands : List ℕ) (result : Datum) (b : Builder) (low high : ℕ)
+    (more : List ℕ) (first second : List ℕ → ℕ) (others : List ℕ → List ℕ)
+    → IsFit old.b × AreAllWords old.b operands
+    → Knows old.b b operands (low ∷ high ∷ more) (λ it. first it ∷ second it ∷ others it)
+    → Lists (record old { b = b }) new low high result
+    → Joins old new operands result more first second others
+joins old new operands result b low high more _ _ others (fit, are_words) knows lists =
+    let (builds, learns) = knows.does fit.1 are_words in
+    let paired = is_paired old new result b low high more builds lists in
+    record {
+      lists = paired.lists;
+      is_there = paired.is_there;
+      is_pair = paired.is_pair;
+      runs = runs_as paired.runs λ _ _ _ _ going numbers n counted same.
+          going _ n _ (learns_halves more (others numbers) n (learns numbers counted).1 same);
+    }
 
-either : (high level low : Bool)
-    → applied BinOp.Or (of_bool high) (applied BinOp.And (of_bool level) (of_bool low)) % 2 ^ 64
-      ≡ of_bool (high || level && low)
-unfolding bin
-either true true true = refl
-either true true false = refl
-either true false true = refl
-either true false false = refl
-either false true true = refl
-either false true false = refl
-either false false true = refl
-either false false false = refl
+pub gives_learned :
+    (old new : Lowerer) (result : Datum) {Asked : Type 0}
+    (Needs : (it : Run) → MirState → Asked → Needed) (Means : Asked → Value → Type 0)
+    (IsExact : (n : ℕ) → Type 0) (b : Builder) (low high : ℕ)
+    → Grows old.b b 0 × Refines old.b b × AreAllWords b [ low, high ]
+    → Lists (record old { b = b }) new low high result
+    → ((it : Run) (now : MirState) (asked : Asked) (value : Value)
+        → Means asked value
+        → (n : ℕ) × IsExact n
+          × (IsNumberOf n value × (n < 256 ^ 16) × (provenance_of value ≡ no_provenance))
+          × (facts : List Fact) × Learns old.b b facts
+              [ word_is low (half n 0), word_is high (half n 1) ]
+          × ((regs : Regs) (bytes : Bytes)
+              → IsHere it (count old.b) regs.state × Needs it now asked regs bytes
+              → AreSo it facts regs bytes))
+    → Gives old new result Asked Needs Means IsExact
+gives_learned old new result _ _ _ b low high builds lists each =
+    let paired = is_paired old new result b low high [] builds lists in
+    record {
+      lists = paired.lists;
+      is_there = paired.is_there.0;
+      is_number = inr paired.is_pair;
+      runs = runs_as paired.runs λ it _ now _ going asked value means.
+          let (n, exact, (is_it, small, plain), facts, learned, found) =
+            each it now asked value means in
+          (n, exact,
+            record {
+              is_number = is_it;
+              is_small = rw paired.is_pair small;
+              each = λ i _. rw plain (digits-word_bytes n no_provenance i);
+            },
+            moves_here it (
+              goes_less it (covers_itself it _ nothing) (λ regs bytes _. found regs bytes)
+                (going facts n [] learned) λ _ _ _ held. held.0));
+    }
 
-abbrev Ends : List Step → List ℕ → Value → Type 0
-Ends steps words = IsResult (type_for a_bool) (last_result one_word steps words)
+mod _ (old new : Lowerer) (operands : List ℕ) (result : Datum) (fit : IsFit old.b)
+    (are_words : AreAllWords old.b operands) {Asked : Type 0}
+    (Needs : (it : Run) → MirState → Asked → Needed) (Means : Asked → Value → Type 0)
+    (IsExact : (n : ℕ) → Type 0) where
+  -- The code that has what it needs finds these numbers in the operands.
+  abbrev pub Finds : Run → MirState → Asked → (numbers : List ℕ) → Type 0
+  Finds it now asked numbers =
+      (length numbers ≡ length operands)
+      × ((regs : Regs) (bytes : Bytes)
+          → IsHere it (count old.b) regs.state × Needs it now asked regs bytes
+          → AreSo it (known operands numbers) regs bytes)
 
-is_bool : (number : ℕ) (holds : Bool) (value : Value)
-    → some (bool holds) ≡ some value
-    → number % 2 ^ 64 ≡ of_bool holds
-    → IsResult (type_for a_bool) number value
-is_bool number true value gives same =
-    subst (IsResult (type_for a_bool) number) (some-injective _ value gives)
-      (((a_bool, refl, refl), refl), same)
-is_bool number false value gives same =
-    subst (IsResult (type_for a_bool) number) (some-injective _ value gives)
-      (((a_bool, refl, refl), refl), same)
+  pub gives_joined : (b : Builder) (low high : ℕ) (first second : List ℕ → ℕ)
+      → Works old.b b operands low high first second
+      → Lists (record old { b = b }) new low high result
+      → ((it : Run) (now : MirState) (asked : Asked) (value : Value)
+          → Means asked value
+          → (n : ℕ) × IsExact n
+            × (IsNumberOf n value × (n < 256 ^ 16) × (provenance_of value ≡ no_provenance))
+            × (numbers : List ℕ) × Finds it now asked numbers
+            × ((there : Scene) (state : State)
+                → At there (program_of old.b) state
+                → AllHold there state (known operands numbers)
+                → first numbers % 2 ^ 64 + 2 ^ 64 * (second numbers % 2 ^ 64) ≡ n))
+      → Gives old new result Asked Needs Means IsExact
+  gives_joined b low high _ _ works lists each =
+      let (builds, learns) = works.does fit.1 are_words in
+      gives_learned old new result Needs Means IsExact b low high builds lists
+        λ it now asked value means.
+          let (n, exact, plain, numbers, (counted, found), same) = each it now asked value means in
+          (n, exact, plain, known operands numbers,
+            learns_halves [] [] n (learns numbers counted).1 same, found)
 
-level_either_way : (x y : ℕ) → eqb x y ≡ eqb y x
-level_either_way _ _ = grind_qf only tt
+mod _ (old new : Lowerer) (steps : List Step) (operands : List ℕ) (result : Datum)
+    (fit : IsFit old.b) (are_words : AreAllWords old.b operands) {Asked : Type 0}
+    (Needs : (it : Run) → MirState → Asked → Needed) (Means : Asked → Value → Type 0)
+    (IsExact : (n : ℕ) → Type 0) where
+  abbrev pub AreFound : Run → MirState → Asked → (numbers : List ℕ) → Type 0
+  AreFound = Finds old new operands result fit are_words Needs Means IsExact
 
-mod _ (a b : ℤ) where
-  abbrev mixed : ℕ
-  mixed =
-      applied BinOp.Or (applied BinOp.Xor (word a 0) (word b 0))
-        (applied BinOp.Xor (word a 1) (word b 1))
+  pub gives_pair :
+      Pairs old new steps operands result
+      → ((it : Run) (now : MirState) (asked : Asked) (value : Value)
+          → Means asked value
+          → (n : ℕ) × IsExact n
+            × (IsNumberOf n value × (n < 256 ^ 16) × (provenance_of value ≡ no_provenance))
+            × (numbers : List ℕ) × AreFound it now asked numbers
+            × ((there : Scene) (state : State)
+                → At there (program_of old.b) state
+                → AllHold there state (known operands numbers)
+                → both_of steps numbers ≡ n))
+      → Gives old new result Asked Needs Means IsExact
+  gives_pair pairs =
+      gives_joined old new operands result fit are_words Needs Means IsExact new.b pairs.low
+        pairs.high (low_result one_word steps) (last_result one_word steps)
+        (has_worked pairs.has_run) (pairs.keeps, pairs.is_next.0, pairs.is_next.1)
 
-  is_mixed : (mixed < 2 ^ 64) × (eqb mixed 0 ≡ eqb (word a 0) (word b 0) && are_level a b)
-  is_mixed =
-      let each = λ (i : ℕ). xor_is (word a i) (word b i) ∙ uncut bit_xor a i b i in
-      let small = λ (i : ℕ). bit_xor-lt-two-pow 64 _ _ (is_word a i) (is_word b i) in
-      let same : mixed ≡ bit_or (bit_xor (word a 0) (word b 0)) (bit_xor (word a 1) (word b 1)) =
-        or_is _ _ ∙ rw (each 0, each 1, mod-eq_of_lt (small 0), mod-eq_of_lt (small 1)) in
-      rw same (bit_or-lt-two-pow 64 _ _ (small 0) (small 1), both_equal _ _ _ _)
-
-small_byte : (holds : Bool) → of_bool holds % 2 ^ 64 ≡ of_bool holds
-small_byte true = refl
-small_byte false = refl
-
-mod _ (signed : Bool) where
-  pub tests_equal : GivesWord (type_for a_bool) (equality 4) BinaryOp.Eq signed
-  tests_equal it value are =
-      of_one_type BinaryOp.Eq signed (Ends (equality 4)) it value refl are λ a b fit gives.
-        let (_, _, is, _, _, _) = unsigned_tests (mixed a b) 0 (is_mixed a b).0 (omega only) in
-        is_bool _ _ value gives
-          (rw (is, (is_mixed a b).1, (ordered signed a b fit).2) (small_byte _))
-
-  pub tests_unequal : GivesWord (type_for a_bool) (equality 5) BinaryOp.Ne signed
-  tests_unequal it value are =
-      of_one_type BinaryOp.Ne signed (Ends (equality 5)) it value refl are λ a b fit gives.
-        let (_, _, _, is, _, _) = unsigned_tests (mixed a b) 0 (is_mixed a b).0 (omega only) in
-        is_bool _ _ value gives
-          (rw (is, (is_mixed a b).1, (ordered signed a b fit).2) (small_byte _))
-
-  abbrev less : ℕ
-  less = condition_of BinaryOp.Lt signed
-
-  abbrev greater : ℕ
-  greater = condition_of BinaryOp.Gt signed
-
-  in_order : (on_high on_low : ℕ) (a b : ℤ) (high low : Bool)
-      → tested on_high (word a 1) (word b 1) ≡ of_bool high
-      → tested on_low (word a 0) (word b 0) ≡ of_bool low
-      → last_result one_word (order on_high on_low) (four a b) % 2 ^ 64
-        ≡ of_bool (high || are_level a b && low)
-  in_order _ _ a b high low is_high is_low =
-      let (_, _, level, _, _, _) = unsigned_tests _ _ (is_word a 1) (is_word b 1) in
-      rw (is_high, is_low, level) (either high _ low)
-
-  pub tests_less : GivesWord (type_for a_bool) (order less 2) BinaryOp.Lt signed
-  tests_less it value are =
-      of_one_type BinaryOp.Lt signed (Ends (order less 2)) it value refl are λ a b fit gives.
-        is_bool _ _ value gives (
-          in_order less 2 a b _ _ (high_tests _ _ (is_word a 1) (is_word b 1) signed).0
-            (unsigned_tests _ _ (is_word a 0) (is_word b 0)).0
-          ∙ rw (ordered signed a b fit).0)
-
-  pub tests_at_most : GivesWord (type_for a_bool) (order less 6) BinaryOp.Le signed
-  tests_at_most it value are =
-      of_one_type BinaryOp.Le signed (Ends (order less 6)) it value refl are λ a b fit gives.
-        is_bool _ _ value gives (
-          in_order less 6 a b _ _ (high_tests _ _ (is_word a 1) (is_word b 1) signed).0
-            (unsigned_tests _ _ (is_word a 0) (is_word b 0)).4
-          ∙ rw (ordered signed a b fit).1)
-
-  pub tests_greater : GivesWord (type_for a_bool) (order greater 7) BinaryOp.Gt signed
-  tests_greater it value are =
-      of_one_type BinaryOp.Gt signed (Ends (order greater 7)) it value refl are λ a b fit gives.
-        is_bool _ _ value gives (
-          in_order greater 7 a b _ _ (high_tests _ _ (is_word a 1) (is_word b 1) signed).1
-            (unsigned_tests _ _ (is_word a 0) (is_word b 0)).5
-          ∙ rw ((ordered signed b a (fit.1, fit.0)).0, level_either_way (word a 1) (word b 1)))
-
-  pub tests_at_least : GivesWord (type_for a_bool) (order greater 3) BinaryOp.Ge signed
-  tests_at_least it value are =
-      of_one_type BinaryOp.Ge signed (Ends (order greater 3)) it value refl are λ a b fit gives.
-        is_bool _ _ value gives (
-          in_order greater 3 a b _ _ (high_tests _ _ (is_word a 1) (is_word b 1) signed).1
-            (unsigned_tests _ _ (is_word a 0) (is_word b 0)).1
-          ∙ rw ((ordered signed b a (fit.1, fit.0)).1, level_either_way (word a 1) (word b 1)))
-
-three_ways : (above below level over under : Bool)
-    → (above && below ≡ false) × (over && under ≡ false) × (level && (above || below) ≡ false)
-    → applied BinOp.Add
-          (applied BinOp.Mul (applied BinOp.Sub (of_bool over) (of_bool under)) (of_bool level))
-          (applied BinOp.Sub (of_bool above) (of_bool below))
-        % 2 ^ 64
-      ≡ modulo
-          (cond (below || level && under) (negsuc 0) (pos (cond (above || level && over) 1 0)))
-          (2 ^ 64)
-unfolding bin
-three_ways false false true true false _ = refl
-three_ways false false true false true _ = refl
-three_ways false false true false false _ = refl
-three_ways true false false true false _ = refl
-three_ways true false false false true _ = refl
-three_ways true false false false false _ = refl
-three_ways false true false true false _ = refl
-three_ways false true false false true _ = refl
-three_ways false true false false false _ = refl
-three_ways false false false true false _ = refl
-three_ways false false false false true _ = refl
-three_ways false false false false false _ = refl
-three_ways _ _ _ _ _ never = absurd (grind_qf only never)
-
-is_ordering : (less greater : Bool) → fits i8 (cond less (negsuc 0) (pos (cond greater 1 0))) ≡ true
-is_ordering true _ = refl
-is_ordering false true = refl
-is_ordering false false = refl
-
-apart : (signed : Bool) (a b c d : ℕ)
-    → (ltb (biased signed d) (biased signed b) && ltb (biased signed b) (biased signed d) ≡ false)
-      × (ltb c a && ltb a c ≡ false)
-      × (eqb b d
-            && (ltb (biased signed d) (biased signed b) || ltb (biased signed b) (biased signed d))
-          ≡ false)
-apart true _ _ _ _ = grind_qf only tt
-apart false _ _ _ _ = grind_qf only tt
-
-pub orders : (signed : Bool)
-    → GivesWord ordering_type
-        (ordering (condition_of BinaryOp.Gt signed) (condition_of BinaryOp.Lt signed))
-        BinaryOp.ThreeWay signed
-orders signed it value are =
-    let steps = ordering (condition_of BinaryOp.Gt signed) (condition_of BinaryOp.Lt signed) in
-    let Orders = λ (words : List ℕ). IsResult ordering_type (last_result one_word steps words) in
-    of_one_type BinaryOp.ThreeWay signed Orders it value refl are λ a b fit gives.
-      let (below, above) = high_tests _ _ (is_word a 1) (is_word b 1) signed in
-      let (_, _, level, _, _, _) = unsigned_tests _ _ (is_word a 1) (is_word b 1) in
-      let (under, _, _, _, _, over) = unsigned_tests _ _ (is_word a 0) (is_word b 0) in
-      subst (Orders (four a b)) (some-injective _ value gives) (((an_int i8, refl, refl), refl),
-        (is_ordering (ltb_ℤ a b) (ltb_ℤ b a),
-        rw (below, above, level, under, over, (ordered signed a b fit).0,
-            (ordered signed b a (fit.1, fit.0)).0, level_either_way (word b 1) (word a 1))
-          (three_ways _ _ _ _ _ (apart signed (word a 0) (word a 1) (word b 0) (word b 1))),
-        tt))
+  pub gives_last : (ty : Data-Type)
+      → Ends old new ty steps operands result
+      → (is_scalar ty.form ≡ true) × (is_float ty.form ≡ false)
+      → ((it : Run) (now : MirState) (asked : Asked) (value : Value)
+          → Means asked value
+          → (numbers : List ℕ) × AreFound it now asked numbers
+            × IsResult ty (last_result one_word steps numbers) value
+            × ((n : ℕ) → IsExact n))
+      → Gives old new result Asked Needs Means IsExact
+  gives_last ty ends (scalar, plain) each =
+      let b = new.b in
+      let (grown, learns) =
+        ends.has_run.meaning (has_value old.b 0 (any_side old.b fit.1 false).is_there,
+          λ index at is_at. has_value old.b at (are_words index at is_at).is_there) in
+      let (makes, side) = ends.has_run.fine fit.1 are_words in
+      let last = record old { b = b } in
+      rw ends.keeps (record {
+        lists = same_lists old b old.words;
+        is_there =
+            scalar_is_there last result (rw ends.has_type scalar)
+              (rw (ends.has_type, plain) makes.1);
+        is_number = inl (rw ends.has_type scalar);
+        runs =
+            runs_as (goes_learning old b ends.low result.at (grown, makes, side))
+              λ it _ now _ going asked value means.
+                let (numbers, (counted, found), (is_new, is_word), exact) =
+                  each it now asked value means in
+                let y = last_result one_word steps numbers in
+                (y % 2 ^ 64 % 256 ^ result.ty.size, exact _,
+                  rw ends.has_type (spells_low ty value (y % 2 ^ 64) is_new is_word),
+                  moves_here it (
+                    goes_less it (covers_itself it _ nothing) (λ regs bytes _. found regs bytes)
+                      (going _ _ y (learns numbers counted))
+                      λ regs bytes _ (_, has).
+                        holds_scalar it now last regs bytes result (y % 2 ^ 64) value
+                          (rw ends.has_type (is_new.0, plain, is_word))
+                          (has ∙ ap some (sym (mod-mod y (2 ^ 64))))));
+      })

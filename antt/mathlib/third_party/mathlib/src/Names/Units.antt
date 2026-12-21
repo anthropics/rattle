@@ -1,264 +1,201 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Units`.
+-- What the library has under `UpperHalfPlane`.
 
-pub from mathlib.Algebra.Algebra.Spectrum.Basic.Units use zero-not_mem-spectrum
-pub from mathlib.Algebra.Algebra.StrictPositivity.Units use
-    IsStrictlyPositive-iff, IsStrictlyPositive-of_le
-pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Units use coe-prod
-pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Units use mk0-prod
-pub from mathlib.Algebra.Divisibility.Units.Units use
-    coe-dvd, dvd-mul_left, dvd-mul_right, mul_left_dvd, mul_right_dvd
-pub from mathlib.Algebra.Group.Action.Units.Units use
-    coe-inv-smul, coe-smul, faithful_smul, has_smul, is_scalar_tower, is_scalar_tower',
-    is_scalar_tower'_left, mul_action, mul_action', mul_distrib_mul_action_right, smul-IsUnit,
-    smul-eq-mul, smul-inv, smul-mk_apply, smul_comm_class', smul_comm_class_left,
-    smul_comm_class_right, smul_def, val-smul
-pub from mathlib.Algebra.Group.Commute.Units.Units use
-    Commute-iff_inv-mul_cancel, Commute-iff_inv-mul_cancel_assoc, Commute-iff_mul-inv_cancel,
-    Commute-iff_mul-inv_cancel_assoc, pow-of_pow_eq_one, val-inv-of_pow_eq_one, val-of_pow_eq_one
-unfoldable pub from mathlib.Algebra.Group.Commute.Units.Units use
-    left_of_mul, of_pow, of_pow_eq_one, right_of_mul
-pub from mathlib.Algebra.Group.Invertible.Basic.Units use invertible
-pub from mathlib.Algebra.Group.Prod.Units use embed_product-Injective, embed_product_apply
-unfoldable pub from mathlib.Algebra.Group.Prod.Units use embed_product
-pub from mathlib.Algebra.Group.Semiconj.Units.Units use conj-pow, conj-pow', mk-SemiconjBy
-pub from mathlib.Algebra.Group.Units.Basic.Units use
-    can_lift, eq-inv-mul_iff_mul-eq, eq-inv_of_mul-eq-one_left, eq-inv_of_mul-eq-one_right,
-    eq-mul-inv_iff_mul-eq, eq-mul-inv_iff_mul-eqᵖ, inv-eq_of_mul-eq-one_left,
-    inv-eq_of_mul-eq-one_right, inv-mul-eq-inv-mul_iff, inv-mul-eq-one, inv-mul_cancel_right,
-    inv_unique, mul-eq-one_iff_eq-inv, mul-eq-one_iff_inv-eq, mul-inv-eq-mul-inv_iff,
-    mul-inv-eq-one, mul-inv-eq_iff_eq-mul, mul-inv-eq_iff_eq-mulᵖ, mul-inv_cancel_right,
-    mul_left_inj, mul_right_inj, mul_right_injᵖ, unique, val-inv_inj
-pub from mathlib.Algebra.Group.Units.Defs use Units
-pub from mathlib.Algebra.Group.Units.Defs.Units use
-    Commute-coe-inv, Commute-inv-coe, IsUnit-Units-mul, IsUnit-mul-Units, coded, comm_group,
-    copy-eq, decidable_eq, div_inv_monoid, eq-one, ext, ext_iff, ext_iffᵖ, group, has_div, has_inv,
-    has_mul, has_one, inhabited, inv-eq-val-inv, inv-mk, inv-mul, inv-mul-eq_iff_eq-mul,
-    inv-mul-eq_iff_eq-mulᵖ, inv-mul_cancel_left, inv-mul_of_eq, inv-pow-eq-pow-inv, inv-val,
-    is_unit, is_unitᵖ, mk, mk-val, monoid, mul-inv, mul-inv_cancel_left, mul-inv_of_eq,
-    mul_one_class, val-Injective, val-copy, val-div-eq-div-val, val-eq-one, val-eq-oneᵖ, val-inv,
-    val-inv-copy, val-inv-eq-inv-val, val-mk, val-mk_of_mul_eq_one, val-mul, val-one,
-    val-pow-eq-pow-val, val_inj, val_injᵖ
-unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use
-    computes, copy, div, mk_of_mul_eq_one, mul, npow
-pub from mathlib.Algebra.Group.Units.Equiv.Units use
-    coe-map_equiv, map_equiv_symm, mul_left-Bijective, mul_left_apply, mul_left_symm,
-    mul_right-Bijective, mul_right_apply, mul_right_symm
-unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Units use map_equiv, mul_left, mul_right
-pub from mathlib.Algebra.Group.Units.Hom.Units use
-    coe-lift_right, coe-map, coe-map-inv, coe_hom-Injective, coe_hom_apply, lift_right-inv-mul,
-    map-Bijective, map-Injective, map-comp, map-id, map-mk, mul-lift_right-inv, val-zpow-eq-zpow-val
-unfoldable pub from mathlib.Algebra.Group.Units.Hom.Units use coe_hom, lift_right, map
-pub from mathlib.Algebra.Group.Units.Opposite.Units use coe-op_equiv_symm, coe-unop-op_equiv
-unfoldable pub from mathlib.Algebra.Group.Units.Opposite.Units use op_equiv
-pub from mathlib.Algebra.GroupWithZero.Action.Units.Units use
-    distrib_mul_action, distrib_smul_units, mul_distrib_mul_action, smul-mk0, smul_zero_class
-pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use
-    exists0, exists0', exists_iff_ne-zero, inv-mul', mk0-mul, mk0-one, mk0-val, mk0_inj, mul-inv',
-    mul_left_eq-zero, mul_left_eq-zeroᵖ, mul_right_eq-zero, ne-zero, ne-zeroᵖ, val-mk0
-unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
-pub from mathlib.Algebra.GroupWithZero.Units.Equiv.Units use
-    Equiv-NeZero_apply_coe, Equiv-NeZero_symm_apply
-unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Equiv.Units use Equiv-NeZero
-pub from mathlib.Algebra.GroupWithZero.Units.Fintype.Units use finite, fintype
-pub from mathlib.Algebra.Module.Basic.Units use neg-smul
-pub from mathlib.Algebra.Module.Equiv.Basic.Units use
-    mul_left_linear_equiv-mul_apply, mul_left_linear_equiv_apply,
-    mul_left_linear_equiv_trans_mul_left_linear_equiv, mul_right_linear_equiv-mul_apply,
-    mul_right_linear_equiv_apply, mul_right_linear_equiv_trans_mul_right_linear_equiv,
-    symm_mul_left_linear_equiv, symm_mul_left_linear_equiv_apply, symm_mul_right_linear_equiv,
-    symm_mul_right_linear_equiv_apply, to_equiv-mul_left_linear_equiv,
-    to_equiv-mul_right_linear_equiv, to_linear_map-mul_left_linear_equiv,
-    to_linear_map-mul_right_linear_equiv
-unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.Units use
-    mul_left_linear_equiv, mul_right_linear_equiv
-pub from mathlib.Algebra.Order.Archimedean.Basic.Units use mul_archimedean
-pub from mathlib.Algebra.Order.Group.Units.Units use is_ordered_monoid
-pub from mathlib.Algebra.Order.GroupWithZero.Canonical.Units use
-    densely_ordered, nontrivial, zero-lt
-pub from mathlib.Algebra.Order.Monoid.Unbundled.Units.Units use
-    MulLeCancellable-val, inv-le-one, inv-le-one_of_le, inv-mul-le-one, inv-mul-le-one_of_le,
-    inv-mul-le_iff, inv-mul-le_of_le-mul, le-inv-mul_iff, le-inv-mul_of_mul-le, le-mul-inv_iff,
-    le-mul-inv_of_mul-le, le-mul_of_inv-mul-le, le-mul_of_mul-inv-le, le_of_inv-le-one,
-    le_of_inv-mul-le-one, le_of_mul-inv-le-one, le_of_one-le-inv, le_of_one-le-inv-mul,
-    le_of_one-le-mul-inv, mul-inv-le-one, mul-inv-le-one_of_le, mul-inv-le_iff,
-    mul-inv-le_of_le-mul, mul-le-mul_iff_left, mul-le-mul_iff_right, mul-le_of_le-inv-mul,
-    mul-le_of_le-mul-inv, one-le-inv, one-le-inv-mul, one-le-inv-mul_of_le, one-le-inv_of_le,
-    one-le-mul-inv, one-le-mul-inv_of_le
-pub from mathlib.Algebra.Order.Monoid.Units.Units use
-    compare-val, has_max, has_min, has_ord, linear_order, max-val, min-val,
-    order_embedding_val_apply, partial_order, preorder, val-le-val, val-lt-val
-unfoldable pub from mathlib.Algebra.Order.Monoid.Units.Units use order_embedding_val
-pub from mathlib.Algebra.Order.Ring.Unbundled.Basic.Units use inv-neg, inv-pos
-pub from mathlib.Algebra.Order.Ring.Units.Units use index-pos_subgroup
-pub from mathlib.Algebra.Regular.Basic.Units use is_regular
-pub from mathlib.Algebra.Regular.SMul.Units use is_smul_regular
-pub from mathlib.Algebra.Ring.CharZero.Units use ne-neg_self
-pub from mathlib.Algebra.Ring.Commute.Units use
-    eq-or-eq-neg_of_sq-eq-sq, inv-eq_self_iff, sq-eq-sq_iff_eq-or-eq-neg
-pub from mathlib.Algebra.Ring.Subring.Units.Units use mem-pos_subgroup
-unfoldable pub from mathlib.Algebra.Ring.Subring.Units.Units use pos_subgroup
-pub from mathlib.Algebra.Ring.Units.Units use
-    add-divp, add-eq-mul-one-add-div, coe-neg-one, divp-add, divp-add-divp, divp-add-divp_same,
-    divp-sub, divp-sub-divp, divp-sub-divp_same, has_distrib_neg, has_neg, map-neg, map-neg-one,
-    neg-divp, sub-divp, val-eq-neg-one, val-neg
-pub from mathlib.Algebra.Star.Basic.Units use coe-star, coe-star-inv, star_module, star_mul
-pub from mathlib.Algebra.Star.Prod.Units use embed_product-star
-pub from mathlib.Algebra.Star.Unitary.Units use inv-mul-mem-unitary, mul-inv-mem-unitary, unitary-eq
-pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital.Units use
-    ContinuousOn-inv₀-spectrum, ContinuousOn-zpow₀-spectrum
-pub from mathlib.Analysis.Normed.Ring.Basic.Units use nnnorm-pos, norm-pos
-pub from mathlib.Analysis.Normed.Ring.Units.Units use
-    IsOpenEmbedding-val, IsOpenMap-val, is_open, nhds, val-add, val-of_nearby
-unfoldable pub from mathlib.Analysis.Normed.Ring.Units.Units use add, of_nearby
-pub from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic.Units use
-    val-cfc_rpow, val-inv-cfc_rpow
-unfoldable pub from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic.Units use
-    cfc_rpow
-pub from mathlib.Analysis.SpecificLimits.Normed.Units use val-one_sub
-unfoldable pub from mathlib.Analysis.SpecificLimits.Normed.Units use one_sub
-pub from mathlib.CategoryTheory.SingleObj.Units use
-    to_aut, to_aut_apply_as_iso-hom, to_aut_apply_as_iso-inv, val-inv-to_aut_symm_apply,
-    val-to_aut_symm_apply
-pub from mathlib.Geometry.Manifold.Instances.UnitsOfNormedAlgebra.Units use
-    ContMDiff-val, chart_at-source, chart_at_apply, charted_space, cont_mdiff_smul, is_manifold,
-    lie_group
-pub from mathlib.GroupTheory.ArchimedeanDensely.Units use
-    MulArchimedean-iff, base_locally_finite_order, locally_finite_order
-pub from mathlib.GroupTheory.GroupAction.SubMulAction.Units use
-    mul_action_subtype_ne, orbit_rel-non_zero_iff, smul-coe
-unfoldable pub from mathlib.GroupTheory.GroupAction.SubMulAction.Units use non_zero_sub_mul
-pub from mathlib.GroupTheory.OrderOfElement.Units use IsOfFinOrder-val
-pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.Units use is_cyclic_with_zero
-pub from mathlib.Instances.Decidable.Algebra.Units use decidable_eq'
-pub from mathlib.Instances.Decidable.Listed.Units use listed
-pub from mathlib.LinearAlgebra.Ray.Units use
-    inv-smul, smul-eq-neg_iff, smul-eq_self_iff, smul-eq_self_iffᵖ
-pub from mathlib.MeasureTheory.Group.Arithmetic.Units use
-    measurable_const_smul, measurable_smul, measurable_space
-pub from mathlib.RingTheory.FractionalIdeal.Operations.Units use Submodule-IsFractional
-pub from mathlib.RingTheory.IntegralDomain.Units use is_cyclic_of_finite
-pub from mathlib.RingTheory.PicardGroup.Units use small, small_module_cat
-pub from mathlib.RingTheory.RootsOfUnity.Basic.Units use
-    val-Set-image-roots_of_unity, val-Set-image-roots_of_unity-one, val-Set-image-roots_of_unity-two
-pub from mathlib.Topology.Algebra.ConstMulAction.Units use continuous_const_smul
-pub from mathlib.Topology.Algebra.Constructions.Units use
-    Continuous-coe-inv, Continuous-embed_product, Continuous-iff, Continuous-map, Continuous-val,
-    IsEmbedding-embed_product, IsEmbedding-val-mk', IsInducing-embed_product, IsOpenMap-map,
-    discrete_topology, embedding-val-mk, t2_space, topological_space, topology-eq-inf
-pub from mathlib.Topology.Algebra.Group.Units.Units use
-    IsClosedEmbedding-embed_product, IsEmbedding-val, compact_space, is_topological_group,
-    locally_compact_space, map_continuous_mul_equiv_apply, range-embed_product,
-    symm_map_continuous_mul_equiv, to_mul_equiv-map_continuous_mul_equiv,
-    weakly_locally_compact_space
-unfoldable pub from mathlib.Topology.Algebra.Group.Units.Units use map_continuous_mul_equiv
-pub from mathlib.Topology.Algebra.GroupWithZero.Units use IsEmbedding-val₀
-pub from mathlib.Topology.Algebra.Monoid.Units use continuous_mul
-pub from mathlib.Topology.Algebra.MulAction.Units use continuous_smul
-pub from mathlib.Topology.Algebra.Star.Units use continuous_star
-pub from mathlib.Topology.MetricSpace.IsometricSMul.Units use is_isometric_smul
+pub from mathlib.Analysis.Complex.IntegerCompl.UpperHalfPlane use
+    Int-div-mem-integer_complement, coe-mem-integer_complement
+pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic use UpperHalfPlane
+pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use
+    I-im, I-re, IsOpen-upper_half_plane_set, add_action, can_lift, coded, coe-I, coe-Injective,
+    coe-im, coe-im-pos, coe-mk, coe-pos-Real-smul, coe-re, coe-vadd, coe_inj, coe_injᵖ,
+    eq_of_re_of_norm, exists, ext, ext_iff, ext_re-im, forall, im-inv-neg-coe-pos, im-ne-zero,
+    im-ne-zeroᵖ, im-pos, im_pnat_div-pos, infinite, inhabited, mem-slit_plane, mk, mk-coe, mk-im,
+    mk-re, ne-int_cast, ne-nat_cast, ne-of_real, ne-zero, ne-zeroᵖ, nontrivial, norm-ρ,
+    norm_sq-ne-zero, norm_sq-pos, pos-Real-im, pos-Real-re, pos-Real-smul-Injective,
+    pos_real_action, range-coe, re-add-im, upper_half_plane_set, vadd-im, vadd-re,
+    vadd_left_Injective, vadd_right_cancel_iff, ρ-sq
+unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane use I, im, re, ρ
+pub from mathlib.Analysis.Complex.UpperHalfPlane.Exp.UpperHalfPlane use
+    norm-exp-two-pi-I-lt-one, norm-q_param-lt-one
+pub from mathlib.Analysis.Complex.UpperHalfPlane.FixedPoints.UpperHalfPlane use
+    IsElliptic-of_exists_smul-eq_self, exists_gl-smul-eq_self_iff_trace-eq-zero, faithful_smul,
+    fixed_pt-neg, forall_smul-eq_self_iff_mem-center, gl-smul-I-eq-I_iff_of_neg,
+    gl-smul-I-eq-I_iff_of_pos, gl-smul-eq_iff_num-eq, gl-smul-eq_self_iff_dist-eq,
+    gl-smul-eq_self_iff_dist-sq-eq, gl-smul-eq_self_iff_eq-fixed_pt, gl-smul-eq_self_iff_quadratic,
+    gl-smul-eq_self_iff_re-eq
+unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.FixedPoints.UpperHalfPlane use fixed_pt
+pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane use
+    IsBoundedAtImInfty, IsZeroAtImInfty, Tendsto-coe-at_im_infty, Tendsto-comap-im-of_complex,
+    Tendsto-smul-at_im_infty, at_im_infty-basis, at_im_infty-mem, ne_bot_at_im_infty,
+    zero-form-IsBoundedAtImInfty
+unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane use
+    IsBoundedAtImInftyᵖ, IsZeroAtImInftyᵖ, at_im_infty, bounded_at_im_infty_subalgebra,
+    zero_at_im_infty_submodule
+pub from mathlib.Analysis.Complex.UpperHalfPlane.Manifold.UpperHalfPlane use
+    AnalyticAt-smul, ContMDiff-coe, ContMDiff-denom, ContMDiff-denom-zpow, ContMDiff-inv-denom,
+    ContMDiff-num, ContMDiff-smul, ContMDiffAt-iff, ContMDiffAt-of_complex, HasDerivAt-denom-zpow,
+    HasStrictDerivAt-smul, HasStrictFDerivAt-smul, MDifferentiable-coe, MDifferentiable-denom,
+    MDifferentiable-denom-zpow, MDifferentiable-iff, MDifferentiable-inv-denom, MDifferentiable-num,
+    MDifferentiable-smul, MDifferentiableAt-iff, MDifferentiableAt-of_complex,
+    charted_space_complex, deriv-denom-zpow, deriv-smul, deriv-smul-ne-zero, det-smul_fderiv,
+    eq-zero_of_Frequently, is_manifold, meromorphic_order_at-comp-smul, mul-eq-zero_iff,
+    prod-eq-zero_iff, smul_fderiv-J-mul
+unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.Manifold.UpperHalfPlane use smul_fderiv
+pub from mathlib.Analysis.Complex.UpperHalfPlane.Measure.UpperHalfPlane use
+    Measurable-coe, MeasurableEmbedding-coe, borel_space, is_finite_measure_on_compacts_comap,
+    is_finite_measure_on_compacts_volume, is_locally_finite_measure_comap,
+    is_locally_finite_measure_volume, measurable_space, measure_space,
+    sfinite_comap_complex_coe_volume, sfinite_volume, sigma_finite_comap_complex_coe_volume,
+    sigma_finite_volume, smul_invariant_measure_gl, volume-eq-lintegral, volume_def
+pub from mathlib.Analysis.Complex.UpperHalfPlane.Metric.UpperHalfPlane use
+    Isometry-Real-vadd, Isometry-pos-mul, Isometry-vertical_line, center-im, center-re, center-zero,
+    cmp-dist-eq-cmp-dist-coe-center, cosh-dist, cosh-dist', cosh-half-dist, dist-center-dist,
+    dist-coe-center, dist-coe-center-sq, dist-coe-le, dist-eq, dist-eq_iff_dist-coe-center-eq,
+    dist-eq_iff_eq-sinh, dist-eq_iff_eq-sq-sinh, dist-le-dist-coe-div-sqrt,
+    dist-le_iff_dist-coe-center-le, dist-le_iff_le-sinh, dist-log-im-le,
+    dist-lt_iff_dist-coe-center-lt, dist_comm, dist_of_re-eq, dist_self_center, dist_triangle,
+    exp-half-dist, has_dist, im-div-exp-dist-le, im-le-im-mul-exp-dist, im-pos_of_dist-center-le,
+    image-coe-ball, image-coe-closed_ball, image-coe-sphere,
+    is_isometric_smul_special_linear_group_fin, le-dist-coe, le-dist_iff_le-dist-coe-center,
+    lt-dist_iff_lt-dist-coe-center, metric_space, metric_space_aux, proper_space, sinh-half-dist,
+    sinh-half-dist-add-dist, tanh-half-dist
+unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.Metric.UpperHalfPlane use center
+pub from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane use
+    J-sq, SpecialLinearGroup-apply, c-mul-im-sq-le-norm_sq-denom, coe-J-smul,
+    coe-SpecialLinearGroup_apply, coe-smul, coe-smul_of_det-pos, coe-to_sl2_r, denom-J, denom-J-mul,
+    denom-cocycle, denom-cocycle', denom-cocycle-σ, denom-ne-zero, denom-ne-zero_of_im, denom-neg,
+    denom-one, denom-scalar, det-J, exists_Sl2-smul-eq_of_apply_zero-one-eq-zero,
+    exists_Sl2-smul-eq_of_apply_zero-one-ne-zero, gl_action, gl_pos-smul_def, gl_scalar-smul,
+    im-smul, im-smul-eq-div-norm_sq, is_pretransitive_general_linear_group_fin,
+    is_pretransitive_gl2_r, is_pretransitive_proj_gen_lin_group_fin, is_pretransitive_sl2_r,
+    linear_ne-zero, linear_ne-zero_of_im, modular_S-smul, modular_T-smul, modular_T-zpow-smul,
+    moebius-im, mul-smul', mul_action, neg-smul, norm-σ, norm_sq-denom-ne-zero, norm_sq-denom-pos,
+    num-neg, num-one, num-scalar, pgl_mk-smul, re-smul, sigma-J, sl_action, smul_aux'-im,
+    to_sl2_r-smul-I, to_sl2_r_apply, val-J, σ-conj, σ-denom, σ-im-ne-zero, σ-mul, σ-mul_comm, σ-neg,
+    σ-num, σ-of_real, σ-sq
+unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane use
+    J, denom, num, smul_aux, smul_aux', to_sl2_r, σ
+pub from mathlib.Analysis.Complex.UpperHalfPlane.ProperAction.UpperHalfPlane use
+    Continuous-to_sl2_r, IsProperMap-smul-I, continuous_smul, continuous_smul_gl, denom-Continuous,
+    num-Continuous, proper_smul, properly_discontinuous_sl2_r_subgroup, σ-EventuallyEq
+pub from mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane use
+    Continuous-coe, Continuous-im, Continuous-re, ContinuousOn-of_complex-I-mul,
+    EventuallyEq-coe-comp-of_complex, IsEmbedding-coe, IsOpenEmbedding-coe, IsOpenMap-im,
+    IsOpenMap-norm, IsOpenMap-re, J-smul, ModularGroup-T-zpow-mem-vertical_strip,
+    Periodic-comp-of_complex, comp-of_complex, comp-of_complex_of_im-le-zero,
+    comp-of_complex_of_im-pos, continuous_gl_smul, contractible_space, locally_compact_space,
+    locally_path_connected_space, mem-vertical_strip_iff, noncompact_space, of_complex_apply,
+    of_complex_apply_eq-ite, of_complex_apply_eq_of_im_nonpos, of_complex_apply_of_im-pos,
+    of_complex_apply_of_im_nonpos, second_countable_topology, subset-vertical_strip_of_IsCompact,
+    t3_space, t4_space, topological_space, vertical_strip_anti_right, vertical_strip_mono,
+    vertical_strip_mono_left
+unfoldable pub from mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane use
+    of_complex, vertical_strip
+pub from mathlib.NumberTheory.ModularForms.Bounds.UpperHalfPlane use
+    HasSum-norm-sq-q_expansion-coeff-mul-exp, fourier_coeff_on-neg-eq-zero,
+    q_expansion-coeff-eq-exp-mul-fourier_coeff_on, sum-range-norm-sq-q_expansion-coeff-le,
+    sum-range-norm-sq-q_expansion-coeff-mul-exp-le
+pub from mathlib.NumberTheory.ModularForms.Petersson.UpperHalfPlane use
+    petersson-Continuous, petersson-norm_symm, petersson-slash, petersson-slash-Sl, petersson_symm
+unfoldable pub from mathlib.NumberTheory.ModularForms.Petersson.UpperHalfPlane use petersson
+pub from mathlib.NumberTheory.ModularForms.QExpansion.UpperHalfPlane use
+    AnalyticAt-cusp_function-zero, DifferentiableAt-cusp_function,
+    DifferentiableOn-cusp_function-ball, HasFPowerSeriesOnBall-cusp_function, HasSum-q_expansion,
+    HasSum-q_expansion_of_norm-lt, Tendsto-at_im_infty_of_HasSum-q_expansion, cusp_function-add,
+    cusp_function-mul, cusp_function-mul-zero, cusp_function-neg, cusp_function-smul,
+    cusp_function-sub, cusp_function_apply_zero, eq-cusp_function, exp_decay_sub-at_im_infty,
+    has_fpower_series-cusp_function, q_expansion-add, q_expansion-coeff,
+    q_expansion-coeff-eq-circle_integral, q_expansion-coeff-eq-interval_integral,
+    q_expansion-coeff-zero, q_expansion-coeff_unique, q_expansion-eq-zero_iff, q_expansion-mul,
+    q_expansion-mul-coeff-zero, q_expansion-neg, q_expansion-one, q_expansion-smul, q_expansion-sub,
+    q_expansion-zero, q_expansion_formal_multilinear_series-coeff,
+    q_expansion_formal_multilinear_series-radius, q_expansion_formal_multilinear_series_apply_norm,
+    q_param-Tendsto-at_im_infty
+unfoldable pub from mathlib.NumberTheory.ModularForms.QExpansion.UpperHalfPlane use
+    cusp_function, q_expansion, q_expansion_formal_multilinear_series, value_at_infty
+pub mod IsBoundedAtImInfty where
+  pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane.IsBoundedAtImInfty use
+      fold, iff, «unfold»
+  pub from mathlib.NumberTheory.ModularForms.BoundedAtCusp.UpperHalfPlane.IsBoundedAtImInfty use
+      slash
+  pub from mathlib.NumberTheory.ModularForms.QExpansion.UpperHalfPlane.IsBoundedAtImInfty use
+      of_HasSum-q_expansion
+pub mod IsZeroAtImInfty where
+  pub from mathlib.Analysis.Complex.UpperHalfPlane.FunctionsBoundedAtInfty.UpperHalfPlane.IsZeroAtImInfty use
+      fold, iff, is_bounded_at_im_infty, «unfold»
+  pub from mathlib.NumberTheory.ModularForms.BoundedAtCusp.UpperHalfPlane.IsZeroAtImInfty use slash
+  pub from mathlib.NumberTheory.ModularForms.Petersson.UpperHalfPlane.IsZeroAtImInfty use
+      of_exp_decay, petersson-IsZeroAtImInfty_left, petersson-IsZeroAtImInfty_right,
+      petersson-exp_decay_left, petersson-exp_decay_right
+  pub from mathlib.NumberTheory.ModularForms.QExpansion.UpperHalfPlane.IsZeroAtImInfty use
+      cusp_function_apply_zero, exp_decay_at_im_infty, value_at_infty-eq-zero,
+      zero_at_infty-comp-of_complex
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Algebra.Spectrum.Basic.Units.zero-not_mem-spectrum,
-    mathlib.Algebra.BigOperators.Group.Finset.Defs.Units.coe-prod,
-    mathlib.Algebra.Group.Action.Units.Units.smul-IsUnit,
-    mathlib.Algebra.Group.Action.Units.Units.smul-inv,
-    mathlib.Algebra.Group.Commute.Units.Units.pow-of_pow_eq_one,
-    mathlib.Algebra.Group.Commute.Units.Units.val-inv-of_pow_eq_one,
-    mathlib.Algebra.Group.Prod.Units.embed_product_apply,
-    mathlib.Algebra.Group.Units.Basic.Units.inv-mul-eq-one,
-    mathlib.Algebra.Group.Units.Basic.Units.inv-mul_cancel_right,
-    mathlib.Algebra.Group.Units.Basic.Units.mul-inv-eq-one,
-    mathlib.Algebra.Group.Units.Basic.Units.mul-inv_cancel_right,
-    mathlib.Algebra.Group.Units.Basic.Units.mul_left_inj,
-    mathlib.Algebra.Group.Units.Basic.Units.mul_right_inj,
-    mathlib.Algebra.Group.Units.Basic.Units.mul_right_injᵖ,
-    mathlib.Algebra.Group.Units.Basic.Units.val-inv_inj,
-    mathlib.Algebra.Group.Units.Defs.Units.IsUnit-Units-mul,
-    mathlib.Algebra.Group.Units.Defs.Units.IsUnit-mul-Units,
-    mathlib.Algebra.Group.Units.Defs.Units.inv-mul,
-    mathlib.Algebra.Group.Units.Defs.Units.inv-mul_cancel_left,
-    mathlib.Algebra.Group.Units.Defs.Units.is_unit, mathlib.Algebra.Group.Units.Defs.Units.is_unitᵖ,
-    mathlib.Algebra.Group.Units.Defs.Units.mk-val, mathlib.Algebra.Group.Units.Defs.Units.mul-inv,
-    mathlib.Algebra.Group.Units.Defs.Units.mul-inv_cancel_left,
-    mathlib.Algebra.Group.Units.Defs.Units.val-div-eq-div-val,
-    mathlib.Algebra.Group.Units.Defs.Units.val-eq-one,
-    mathlib.Algebra.Group.Units.Defs.Units.val-eq-oneᵖ,
-    mathlib.Algebra.Group.Units.Defs.Units.val-inv-eq-inv-val,
-    mathlib.Algebra.Group.Units.Equiv.Units.coe-map_equiv,
-    mathlib.Algebra.Group.Units.Equiv.Units.map_equiv_symm,
-    mathlib.Algebra.Group.Units.Equiv.Units.mul_left_apply,
-    mathlib.Algebra.Group.Units.Equiv.Units.mul_left_symm,
-    mathlib.Algebra.Group.Units.Equiv.Units.mul_right_apply,
-    mathlib.Algebra.Group.Units.Equiv.Units.mul_right_symm,
-    mathlib.Algebra.Group.Units.Hom.Units.coe-lift_right,
-    mathlib.Algebra.Group.Units.Hom.Units.coe-map,
-    mathlib.Algebra.Group.Units.Hom.Units.coe-map-inv,
-    mathlib.Algebra.Group.Units.Hom.Units.coe_hom_apply,
-    mathlib.Algebra.Group.Units.Hom.Units.lift_right-inv-mul,
-    mathlib.Algebra.Group.Units.Hom.Units.map-comp, mathlib.Algebra.Group.Units.Hom.Units.map-id,
-    mathlib.Algebra.Group.Units.Hom.Units.map-mk,
-    mathlib.Algebra.Group.Units.Hom.Units.mul-lift_right-inv,
-    mathlib.Algebra.Group.Units.Hom.Units.val-zpow-eq-zpow-val,
-    mathlib.Algebra.Group.Units.Opposite.Units.coe-op_equiv_symm,
-    mathlib.Algebra.Group.Units.Opposite.Units.coe-unop-op_equiv,
-    mathlib.Algebra.GroupWithZero.Action.Units.Units.smul-mk0,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.exists_iff_ne-zero,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.mk0-mul,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.mk0-one,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.mk0-val,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.mk0_inj,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.mul_left_eq-zero,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.mul_left_eq-zeroᵖ,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.mul_right_eq-zero,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.ne-zero,
-    mathlib.Algebra.GroupWithZero.Units.Basic.Units.ne-zeroᵖ,
-    mathlib.Algebra.GroupWithZero.Units.Equiv.Units.Equiv-NeZero_apply_coe,
-    mathlib.Algebra.GroupWithZero.Units.Equiv.Units.Equiv-NeZero_symm_apply,
-    mathlib.Algebra.Module.Basic.Units.neg-smul,
-    mathlib.Algebra.Module.Equiv.Basic.Units.mul_left_linear_equiv_apply,
-    mathlib.Algebra.Module.Equiv.Basic.Units.mul_right_linear_equiv_apply,
-    mathlib.Algebra.Module.Equiv.Basic.Units.symm_mul_left_linear_equiv,
-    mathlib.Algebra.Module.Equiv.Basic.Units.symm_mul_right_linear_equiv,
-    mathlib.Algebra.Module.Equiv.Basic.Units.to_equiv-mul_left_linear_equiv,
-    mathlib.Algebra.Module.Equiv.Basic.Units.to_equiv-mul_right_linear_equiv,
-    mathlib.Algebra.Module.Equiv.Basic.Units.to_linear_map-mul_left_linear_equiv,
-    mathlib.Algebra.Module.Equiv.Basic.Units.to_linear_map-mul_right_linear_equiv,
-    mathlib.Algebra.Order.GroupWithZero.Canonical.Units.zero-lt,
-    mathlib.Algebra.Order.Monoid.Unbundled.Units.Units.inv-le-one,
-    mathlib.Algebra.Order.Monoid.Unbundled.Units.Units.one-le-inv,
-    mathlib.Algebra.Order.Monoid.Units.Units.max-val,
-    mathlib.Algebra.Order.Monoid.Units.Units.min-val,
-    mathlib.Algebra.Order.Monoid.Units.Units.order_embedding_val_apply,
-    mathlib.Algebra.Order.Monoid.Units.Units.val-le-val,
-    mathlib.Algebra.Order.Monoid.Units.Units.val-lt-val,
-    mathlib.Algebra.Order.Ring.Unbundled.Basic.Units.inv-neg,
-    mathlib.Algebra.Order.Ring.Unbundled.Basic.Units.inv-pos,
-    mathlib.Algebra.Ring.CharZero.Units.ne-neg_self,
-    mathlib.Algebra.Ring.Subring.Units.Units.mem-pos_subgroup,
-    mathlib.Algebra.Ring.Units.Units.map-neg, mathlib.Algebra.Ring.Units.Units.val-eq-neg-one,
-    mathlib.Analysis.Normed.Ring.Units.Units.val-add,
-    mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic.Units.val-cfc_rpow,
-    mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic.Units.val-inv-cfc_rpow,
-    mathlib.Analysis.SpecificLimits.Normed.Units.val-one_sub,
-    mathlib.CategoryTheory.SingleObj.Units.to_aut_apply_as_iso-hom,
-    mathlib.CategoryTheory.SingleObj.Units.to_aut_apply_as_iso-inv,
-    mathlib.CategoryTheory.SingleObj.Units.val-inv-to_aut_symm_apply,
-    mathlib.CategoryTheory.SingleObj.Units.val-to_aut_symm_apply,
-    mathlib.LinearAlgebra.Ray.Units.inv-smul, mathlib.LinearAlgebra.Ray.Units.smul-eq-neg_iff,
-    mathlib.LinearAlgebra.Ray.Units.smul-eq_self_iff,
-    mathlib.LinearAlgebra.Ray.Units.smul-eq_self_iffᵖ,
-    mathlib.RingTheory.RootsOfUnity.Basic.Units.val-Set-image-roots_of_unity,
-    mathlib.Topology.Algebra.Group.Units.Units.map_continuous_mul_equiv_apply,
-    mathlib.Topology.Algebra.Group.Units.Units.symm_map_continuous_mul_equiv,
-    mathlib.Topology.Algebra.Group.Units.Units.to_mul_equiv-map_continuous_mul_equiv)
-
-pub ruleset unmarked = (mathlib.Algebra.Group.Invertible.Basic.Units.invertible)
+pub ruleset simps =
+    (mathlib.Analysis.Complex.IntegerCompl.UpperHalfPlane.coe-mem-integer_complement,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.I-im,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.I-re,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.coe-I,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.coe-im,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.coe-re,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.coe-vadd,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.coe_inj,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.coe_injᵖ,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.mk-im,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.mk-re,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.pos-Real-im,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.pos-Real-re,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.range-coe,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.vadd-im,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.vadd-re,
+      mathlib.Analysis.Complex.UpperHalfPlane.Basic.UpperHalfPlane.vadd_right_cancel_iff,
+      mathlib.Analysis.Complex.UpperHalfPlane.FixedPoints.UpperHalfPlane.fixed_pt-neg,
+      mathlib.Analysis.Complex.UpperHalfPlane.Manifold.UpperHalfPlane.smul_fderiv-J-mul,
+      mathlib.Analysis.Complex.UpperHalfPlane.Metric.UpperHalfPlane.center-im,
+      mathlib.Analysis.Complex.UpperHalfPlane.Metric.UpperHalfPlane.center-re,
+      mathlib.Analysis.Complex.UpperHalfPlane.Metric.UpperHalfPlane.center-zero,
+      mathlib.Analysis.Complex.UpperHalfPlane.Metric.UpperHalfPlane.dist-center-dist,
+      mathlib.Analysis.Complex.UpperHalfPlane.Metric.UpperHalfPlane.dist_self_center,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.J-sq,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.coe-to_sl2_r,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.denom-J,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.denom-J-mul,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.denom-ne-zero,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.denom-neg,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.denom-one,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.denom-scalar,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.det-J,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.gl_scalar-smul,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.neg-smul,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.norm-σ,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.num-neg,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.num-one,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.num-scalar,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.pgl_mk-smul,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.sigma-J,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.to_sl2_r-smul-I,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.val-J,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.σ-neg,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.σ-of_real,
+      mathlib.Analysis.Complex.UpperHalfPlane.MoebiusAction.UpperHalfPlane.σ-sq,
+      mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane.of_complex_apply,
+      mathlib.NumberTheory.ModularForms.QExpansion.UpperHalfPlane.q_expansion_formal_multilinear_series-coeff)
 
 pub ruleset fun_prop =
-    (mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital.Units.ContinuousOn-inv₀-spectrum,
-      mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital.Units.ContinuousOn-zpow₀-spectrum,
-      mathlib.Topology.Algebra.Constructions.Units.Continuous-coe-inv,
-      mathlib.Topology.Algebra.Constructions.Units.Continuous-val)
+    (mathlib.Analysis.Complex.UpperHalfPlane.Measure.UpperHalfPlane.Measurable-coe,
+      mathlib.Analysis.Complex.UpperHalfPlane.ProperAction.UpperHalfPlane.denom-Continuous,
+      mathlib.Analysis.Complex.UpperHalfPlane.ProperAction.UpperHalfPlane.num-Continuous,
+      mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane.Continuous-coe,
+      mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane.Continuous-im,
+      mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane.Continuous-re,
+      mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane.ContinuousOn-of_complex-I-mul,
+      mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane.IsEmbedding-coe,
+      mathlib.NumberTheory.ModularForms.Petersson.UpperHalfPlane.petersson-Continuous)
+
+pub ruleset gcongr =
+    (mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane.vertical_strip_mono)
+
+pub ruleset grw_rules =
+    (mathlib.Analysis.Complex.UpperHalfPlane.Topology.UpperHalfPlane.vertical_strip_mono)

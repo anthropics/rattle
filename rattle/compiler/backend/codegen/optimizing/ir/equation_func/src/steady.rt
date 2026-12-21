@@ -1,88 +1,85 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Equations of two general registers that hold where every block starts. No block lists them.
+//! What each location of one function holds, at a point of a block, by name.
 
 ghost {
-  from Rattle.equation_func.specs.Keeping use
-    FindsAfter, FindsBefore, Found, steady_regs, steady_rows
+  from Rattle.equation_func.specs.Views use
+    Cleared, SetValue, Slotted, has_row, number_of, slots, value_at
 };
 
-use crate::locs::SLOTS;
+use crate::locs::{SLOTS, slot};
+use equation::Val;
+use wide_low::Loc;
 
-/// A register of each function.
 #[derive(Clone, Copy)]
-pub struct Both {
-    pub before: u32,
-    pub after: u32,
+pub struct Row {
+    pub slot: u32,
+    pub val: Val,
 }
 
-const ROWS: usize = wide_limits::STEADY_EQUATIONS;
+const ROWS: usize = wide_low::INSTS;
 
-const REGS: usize = SLOTS / 2;
-
-/// The equations are `rows[..len]`. `of_before` and `of_after` give the row of a register, where
-/// that row is in use and names it.
+/// A location has the row that `index` gives for its slot, where that row is in use and names the
+/// slot. A location with no row holds what it held at the start.
 #[derive(Drop)]
-pub struct Steady {
-    pub rows: [Both; ROWS],
+pub struct Values {
+    pub index: [u32; SLOTS],
+    pub rows: [Row; ROWS],
     pub len: usize,
-    pub of_before: [u32; REGS],
-    pub of_after: [u32; REGS],
+    pub full: bool,
 }
 
-impl Steady {
-    pub fn fits(&self) -> bool
-        ensures { result ≡ true → self.now.len ≤ steady_rows }
+impl Values {
+    /// Leaves no row in use. Also points each slot that was used past the rows, so that `has_row`
+    /// answers from `index` alone.
+    pub fn clear(&mut self)
+        requires { Slotted self.old }
+        ensures { Cleared self.old self.new }
     {
-        self.len <= ROWS
+        for k in 0..self.len {
+            self.index[self.rows[k].slot as usize] = ROWS as u32;
+        }
+        self.len = 0;
+        self.full = false;
     }
 
-    pub fn with_before(&self, n: usize) -> Option<Both>
-        requires { (self.now.len ≤ steady_rows) × (n < steady_regs) }
-        ensures { FindsBefore self.now n result }
+    pub fn has_row(&self, slot: usize) -> bool
+        requires { Slotted self.now × (slot < slots) }
+        ensures { result ≡ has_row self.now slot }
     {
-        let row = self.of_before[n] as usize;
-        if row < self.len && self.rows[row].before as usize == n {
-            Some(self.rows[row])
+        let row = self.index[slot] as usize;
+        row < self.len && self.rows[row].slot as usize == slot
+    }
+
+    pub fn get(&self, loc: Loc) -> Val
+        requires { Slotted self.now × (number_of loc < slots) }
+        ensures { result ≡ value_at self.now loc }
+    {
+        let at = slot(loc);
+        if self.has_row(at) {
+            self.rows[self.index[at] as usize].val
         } else {
-            None
+            Val::Entry { loc }
         }
     }
 
-    pub fn with_after(&self, n: usize) -> Option<Both>
-        requires { (self.now.len ≤ steady_rows) × (n < steady_regs) }
-        ensures { FindsAfter self.now n result }
+    pub fn set(&mut self, loc: Loc, val: Val)
+        requires { Slotted self.old × (number_of loc < slots) }
+        ensures { SetValue self.old self.new loc val }
     {
-        let row = self.of_after[n] as usize;
-        if row < self.len && self.rows[row].after as usize == n {
-            Some(self.rows[row])
+        let at = slot(loc);
+        if self.has_row(at) {
+            self.rows[self.index[at] as usize].val = val;
+        } else if self.len < ROWS {
+            self.rows[self.len] = Row {
+                slot: at as u32,
+                val,
+            };
+            self.index[at] = self.len as u32;
+            self.len += 1;
         } else {
-            None
+            self.full = true;
         }
-    }
-
-    /// Returns whether it took the equation, which it does if there is room and neither register
-    /// has one.
-    pub fn add(&mut self, both: Both) -> bool {
-        let (x, l) = (both.before as usize % REGS, both.after as usize % REGS);
-        if self.len >= ROWS || self.with_before(x).is_some() || self.with_after(l).is_some() {
-            return false;
-        }
-        self.rows[self.len] = both;
-        self.of_before[x] = self.len as u32;
-        self.of_after[l] = self.len as u32;
-        self.len += 1;
-        true
-    }
-
-    /// Whether both registers of the row lead back to it.
-    pub fn is_found(&self, row: usize) -> bool
-        requires { row < steady_rows }
-        ensures { result ≡ true → Found self.now row }
-    {
-        let Both { before, after } = self.rows[row];
-        self.of_before[before as usize % REGS] as usize == row
-            && self.of_after[after as usize % REGS] as usize == row
     }
 }

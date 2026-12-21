@@ -1,18 +1,34 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-//! Turns x86-64 instructions and labels into code.
+load("//bazel:rules.bzl", "rattle_library")
+load("//bazel:rules.bzl", "rattle_test")
+load("//tests:defs.bzl", "theorem_test")
 
-#![targets("x86_64-linux")]
-#![total]
+rattle_library(
+    name = "assembler_tests",
+    proves_on_build = False,
+    const_eval = True,
+    logic = "//compiler:front_logic",
+    deps = [
+        "//compiler/backend/object",
+        "//compiler/backend/x86/assembler",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//library/std",
+    ],
+)
 
-mod assembler;
-mod encode;
-mod fields;
-mod instruction;
+theorem_test(
+    name = "assembler_tests_test",
+    tags = ["manual"],
+    size = "small",
+    crate = ":assembler_tests.tests",
+)
 
-pub use assembler::{Assembler, Label, TooLarge, Unbound};
-pub use instruction::{
-    Address, AluOp, BitsOp, Condition, FloatOp, Instruction, LockedOp, Precision, Register,
-    RelativeOp, Rounding, ShiftOp, Source, Width, Xmm,
-};
+rattle_test(
+    name = "assembler_tests_run",
+    args = ["600"],
+    const_eval = True,
+    crate = ":assembler_tests",
+    proved = False,
+)

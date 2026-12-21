@@ -2,66 +2,63 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.Sem
-public import X86.State.Mode
+public import X86.Machine.Prog
 
-/-! Common faults and checks. Privilege level 0 is the kernel and 3 is user code. -/
+/-! Orders and interleavings of requests. -/
 
 @[expose] public section
-namespace X86.Sem
+namespace X86
 
-abbrev ud {α : Type} : Sem α := raise .invalidOpcode
+namespace Prog
+variable {α β γ : Type}
 
-abbrev udIf (b : Bool) : Sem Unit := raiseIf b .invalidOpcode
+/-- Whether to reorder `xs`, asked only if it has two elements or more. -/
+def reorders (d : Choice) (xs : List α) : Prog Bool :=
+  if xs.length ≤ᵇ 1 then pure false else shows d
 
-abbrev nmIf (disabled : Bool) : Sem Unit := raiseIf disabled .deviceNotAvailable
+/-- Any order in which an element moves ahead of an earlier one only if it `passes` it. -/
+def reorder (passes : (later earlier : α) → Bool) : List α → Prog (List α)
+  | [] => pure []
+  | a :: rest => do
+    let later ← reorder passes rest
+    let i ← anyUpTo (later.takeWhile (passes · a)).length
+    pure (later.take i ++ a :: later.drop i)
 
-abbrev alignmentFault {α : Type} : Sem α := raise (.alignmentCheck false)
+def permute (xs : List α) : Prog (List α) := reorder (fun _ _ => true) xs
 
-abbrev gp {α : Type} : Sem α := raise (.generalProtection .zero)
+/-- Any permutation under `d`, otherwise the list itself. -/
+def shuffle (d : Choice) (xs : List α) : Prog (List α) := do
+  if ← reorders d xs then permute xs else pure xs
 
-def gpIf (violated : Bool) : Sem Unit := raiseIf violated (.generalProtection .zero)
+/-- Issue any number of the given tree's requests, then hand the rest to `resume`. An exit may
+instead end the result at once. -/
+def overtake (resume : Prog β → Prog γ) : Prog β → Prog γ
+  | .ask q k => do
+    match ← anyBool with
+    | false => resume (.ask q k)
+    | true => .ask q fun a => overtake resume (k a)
+  | .ret b => resume (.ret b)
+  | .exit x => do if ← anyBool then .exit x else resume (.exit x)
 
-/-- For values the manuals neither clearly allow nor clearly refuse. -/
-def mayGpIf (doubtful : Bool) : Sem Unit := when doubtful (maybe gp)
+/-- Every interleaving of two trees' requests. -/
+def interleave : Prog α → Prog β → Prog (α × β)
+  | .ask q k, u => overtake (fun rest => .ask q fun a => interleave (k a) rest) u
+  | .ret a, u => do return (a, ← u)
+  | .exit x, u => overtake (fun _ => .exit x) u
 
-def requireCpl0 : Sem Unit := do gpIf ((← regs).cpl != ring0)
+def interleaveAll : List (Prog α) → Prog (List α)
+  | [] => pure []
+  | t :: rest => do
+    let x ← interleave t (interleaveAll rest)
+    pure (x.1 :: x.2)
 
-def requireTsc : Sem Unit := do when (← regs).cr4.tsd requireCpl0
+/-- Any interleaving under `d`, otherwise in sequence. -/
+def parAll (d : Choice) (ts : List (Prog α)) : Prog (List α) := do
+  if ← reorders d ts then interleaveAll ts else mapM (fun t => t) ts
 
-abbrev stuckIf (b : Bool) : Sem Unit := when b (stuck .system)
+def par (d : Choice) (t : Prog α) (u : Prog β) : Prog (α × β) := do
+  if ← shows d then interleave t u else do pure (← t, ← u)
 
-def stuckUnless (b : Bool) : Sem Unit := stuckIf !b
+end Prog
 
-def udIn8086Mode : Sem Unit := do udIf (← regs).in8086Mode
-
-/-- Under a hypervisor outside the model, user code may fault on privilege before #UD. -/
-def mayRequireCpl0 : Sem Unit := do when ((← cpu).has .hypervisor) (maybe requireCpl0)
-
-def udWithoutVm : Sem Unit := do
-  mayRequireCpl0
-  ud
-
-/-- A hypervisor may pass on the exit of an instruction that it hides. -/
-def udUnlessHidden : Sem Unit := do if (← cpu).has .hypervisor then maybe udWithoutVm else ud
-
-/-- Under a hypervisor the real EFER.SVME is set, so a kernel need not fault where SVM is off.
-What it does instead is not modelled. -/
-def checkHiddenSvm : Sem Unit := do
-  let r ← regs
-  when ((← cpu).has .hypervisor && r.cpl == ring0 && !r.efer.svme) (maybe (stuck .system))
-
-def orStuck {α : Type} : Option α → Sem α
-  | some a => pure a
-  | none => stuck .system
-
-def requireCanonical (v : Bits 64) : Sem (Bits 64) := do
-  gpIf (!(← cpu).canonical v)
-  pure v
-
-/-- Fault if XFD disables one of the state components `needed`. SDM 1 13.14. -/
-def checkXfd (needed : Bits 64) : Sem Unit := do
-  let disabled := needed &&& (← regs).xfd
-  raiseIf (disabled != 0#64) (.xfd disabled)
-
-end X86.Sem
+end X86

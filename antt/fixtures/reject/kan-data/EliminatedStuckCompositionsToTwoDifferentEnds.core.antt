@@ -1,14 +1,14 @@
 -- expect: reject [TypeMismatch] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- "an `hcom` with an empty tube is a well-typed value distinct from its cap" (docs/kernel/cubical.md). On a neutral cap at a
--- plain sort it is stuck and elim blocks on it (docs/kernel/kan-data.md, "Composition"). Two such differ if their ends do.
--- Twin: accept/kan-data/EliminatedStuckCompositionsToTwoDifferentEndsTwin.
+-- At a plain sort hcom on a neutral cap is stuck, and an eliminator applied to it is a neutral whose head is that composite
+-- (docs/kernel/kan-data.md "Composition"). Two such are equal when the composites are, tubes too: p, q differ.
+-- Twin: accept/kan-data/EliminatedStuckCompositionsWithDifferentTubesTwin.
 
-data Two : Type 0 where
-  a : Two
-  b : Two
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
 
-bad : (x : Two) (Q : Two → Type 0) (i j : 𝕀)
-  → Q (elim Two {0} (λ u. Two) a b (hcom 0 i Two [] x)) → Q (elim Two {0} (λ u. Two) a b (hcom 0 j Two [] x))
-bad = λ x Q (i j : 𝕀) q. q
+bad : (n m : ℕ) (p q : Path ℕ n m) (Q : ℕ → Type 0) (l : 𝕀)
+  → Q (elim ℕ {0} (λ u. ℕ) zero (λ k ih. k) (hcom 0 1 ℕ [l = 0 ↦ z. p @ z] n)) → Q (elim ℕ {0} (λ u. ℕ) zero (λ k ih. k) (hcom 0 1 ℕ [l = 0 ↦ z. q @ z] n))
+bad = λ n m p q Q (l : 𝕀) u. u

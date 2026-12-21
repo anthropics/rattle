@@ -1,12 +1,10 @@
--- expect: reject [Parse]
+-- expect: reject [DuplicateDefinition] υa
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- crates/antt-text/src/lib.rs: Υ c ends the application that it begins, as Type ℓ does.
+-- docs/kernel/sealed.md, "The symbol": a symbol's name is a name of the table, like a definition's. So a symbol has one declaration and one bound.
+
+symbol υb
 
 symbol υa
 
-δa : Type 1
-δa = Type 0
-
-claim : [Υ υa δa] → Type 1
-claim = λ [Υ υa δa]. Type 0
+symbol υa ≤ Υ υb

@@ -1,194 +1,154 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Where stubs and their relocations lie.
+-- One more block, and one more target.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.object.specs.Code use AreInside, Code, has_near, is_near, little_endian, width
-from Rattle.object.specs.Lemmas.Relocate use has_near-append, inside_both, inside_larger
-from Rattle.object.specs.Stubs use
-    extended, in_stub, in_stubs, jump_end, or_stub, stub, stub_size, stubs, suit_stubs, suits_stub,
-    takes_stubs, to_stub, to_stubs, way_back, with_stubs
-from Rattle.object.types use
-    Address, Near, relocation-Field as Field, relocation-Relocation as Relocation,
-    symbol-Symbol as Symbol
-from native.List use length, length-append
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.base.specs.ItemIndex use IsUpdated, positions
+from Rattle.base.specs.Types.ItemIndexSlot use Slot
+from Rattle.object.specs.Symbol use startup_id
+from Rattle.object.specs.Waiting use
+    AreApart, Described, Extends, Holds, Opens, gathered, has_static, is_for, names_copy, static_of,
+    targets_of, waiting_among, waits
+from RattleLemmas.Options use ForSome, map_or, option_to_list
+from RattleLemmas.Proofs.Lists.Appending use get_or-push
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from RattleLemmas.Proofs.Lists.Maps use flat_map-append
+from RattleLemmas.Tests use if◌then◌else◌, ◌==◌
+from RattleLists.Cases use by_test
+from native.List use get_or, get_or-append, get_or-set_same, length, set
+from std.Bool use false, true, ◌||◌
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Option use Option, none as None, some as Some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-pub length-stub :
-    (field : Field) (low high back : ℕ) → length (stub field low high back) ≡ stub_size field
-unfolding little_endian
-length-stub Near _ _ _ = refl
-length-stub _ _ _ _ = refl
+pub names_copy-push : (id : ℕ) (done : List ℕ) (next : ℕ)
+    → names_copy id (done ++ [ next ]) ≡ (names_copy id done || startup_id next == id)
+names_copy-push _ [] _ = grind_qf only
+names_copy-push id (_ ∷ rest) next = rw (names_copy-push id rest next) (grind_qf only)
 
-pub sizes :
-    (field : Field) → (stub_size field ≤ 32) × (0 < jump_end field) × (jump_end field ≤ width field)
-sizes Near = omega
-sizes _ = omega
+has_static-push : (id : ℕ) (done : List Described) (next : Described)
+    → has_static id (done ++ [ next ]) ≡ (has_static id done || is_for id (static_of next.0))
+has_static-push _ [] _ = grind_qf only
+has_static-push id (_ ∷ rest) next = rw (has_static-push id rest next) (grind_qf only)
 
-or_stub_is : (gap : ℕ) (field : Field)
-    → (width (or_stub gap field) ≡ width field) × (is_near (or_stub gap field) ≡ false)
-or_stub_is _ Near = (refl, refl)
-or_stub_is _ _ = (refl, refl)
+pub has_static-at : (id : ℕ) (done : List Described) (next : Described) (rest : List Described)
+    → static_of next.0 ≡ Some id
+    → has_static id (done ++ next ∷ rest) ≡ true
+has_static-at _ [] _ _ is = rw is (grind_qf only)
+has_static-at id (_ ∷ done) next rest is = rw (has_static-at id done next rest is) (grind_qf only)
 
-pub are_in_order : (from : ℕ) (relocations : List (Relocation Symbol)) (to : ℕ)
-    → suit_stubs from relocations to ≡ true
-    → from ≤ to
-are_in_order _ [] _ suit = grind_qf only suit
-are_in_order _ (r ∷ rest) to suit =
-    grind_qf only (suit, are_in_order (r.offset + width r.field) rest to (grind_qf only suit))
+targets_of-push : (id : ℕ) (done : List Described) (next : Described)
+    → targets_of id (done ++ [ next ])
+      ≡ targets_of id done ++ (if is_for id next.0.item then next.1 else [])
+targets_of-push id done next =
+    flat_map-append _ done [ next ] ∙ ap (λ it. targets_of id done ++ it) (append-nil _)
 
-pub first_suits : (from : ℕ) (r : Relocation Symbol) (rest : List (Relocation Symbol)) (to : ℕ)
-    → suit_stubs from (r ∷ rest) to ≡ true
-    → ((from ≤ r.offset) × (r.offset + width r.field ≤ to))
-      × (suits_stub r.field ≡ true)
-      × (suit_stubs (r.offset + width r.field) rest to ≡ true)
-first_suits _ r rest to suit =
-    let later : suit_stubs (r.offset + width r.field) rest to ≡ true = grind_qf only suit in
-    ((grind_qf only suit, are_in_order _ rest to later), grind_qf only suit, later)
+pub waiting_among-push : (all done : List Described) (next : Described)
+    → waiting_among all (done ++ [ next ])
+      ≡ waiting_among all done ++ option_to_list (waits all next)
+waiting_among-push all done next =
+    flat_map-append _ done [ next ] ∙ ap (λ it. waiting_among all done ++ it) (append-nil _)
 
-pub inside_to_stubs : (start from : ℕ) (relocations : List (Relocation Symbol)) (to : ℕ)
-    → suit_stubs from relocations to ≡ true
-    → AreInside (to_stubs start relocations) to
-inside_to_stubs _ _ [] _ _ _ _ is_index = absurd omega
-inside_to_stubs _ from (r ∷ rest) to suit zero _ _ =
-    rw (or_stub_is _ r.field).0 (first_suits from r rest to suit).0.1
-inside_to_stubs start from (r ∷ rest) to suit (suc k) default is_index =
-    inside_to_stubs (start + stub_size r.field) (r.offset + width r.field) rest to
-      (first_suits from r rest to suit).2 k default omega
+mod _ (old new : ℕ → Option (List ℕ)) (done : List Described) (next : Described) where
+  pub opens_more : (id : ℕ)
+      → static_of next.0 ≡ Some id
+      → Holds old done [] × Opens old new id
+      → Holds new (done ++ [ next ]) []
+  opens_more id is (holds, opens) other =
+      rw (opens other, has_static-push other done next, is)
+        (by_test (other == id)
+          (λ same.
+            by_test (has_static id done) (λ has. rw (same, holds id, has) (grind_qf only))
+              λ not_yet. rw (same, holds id, not_yet) (grind_qf only))
+          λ differs. rw (differs, holds other) (grind_qf only))
 
-inside_in_stub :
-    (start : ℕ) (r : Relocation Symbol) → AreInside (in_stub start r) (start + stub_size r.field)
-inside_in_stub _ record { field = Near; .. } zero _ _ = omega
-inside_in_stub _ record { field = Near; .. } (suc zero) _ _ = omega
-inside_in_stub _ record { field = Address _; .. } zero _ _ = omega
-inside_in_stub _ record { field = Address _; .. } (suc zero) _ _ = omega
-inside_in_stub _ _ _ _ is_index = absurd omega
+  pub opens_none : static_of next.0 ≡ None → Holds old done [] → Holds old (done ++ [ next ]) []
+  opens_none is holds other = rw (holds other, has_static-push other done next, is) (grind_qf only)
 
-inside_in_stubs : (start : ℕ) (relocations : List (Relocation Symbol))
-    → AreInside (in_stubs start relocations) (start + length (stubs start relocations))
-inside_in_stubs _ [] = λ _ _ is_index. absurd omega
-inside_in_stubs start (r ∷ rest) =
-    let next = start + stub_size r.field in
-    let size : start + length (stubs start (r ∷ rest)) ≡ next + length (stubs next rest) =
-      omega only (length-stub r.field 0 0 (way_back start r.offset),
-        length-append (stub r.field 0 0 (way_back start r.offset)) (stubs next rest)) in
-    inside_both (in_stub start r) (in_stubs next rest) _
-      (inside_larger (in_stub start r) _ _ (inside_in_stub start r) (omega only size))
-      (inside_larger (in_stubs next rest) _ _ (inside_in_stubs next rest) (omega only size))
+  pub extends_more : (all : List Described) (id : ℕ)
+      → next.0.item ≡ Some id
+      → Holds old all done × Extends old new id next.1
+      → Holds new all (done ++ [ next ])
+  extends_more all id is (holds, extends) other =
+      rw (extends other, targets_of-push other done next, is)
+        (by_test (other == id)
+          (λ same.
+            let equal : other ≡ id = grind_qf only same in
+            by_test (has_static id all) (λ has. rw (same, equal, holds id, has) refl)
+              λ no. rw (same, equal, holds id, no) refl)
+          λ differs. rw (differs, holds other, append-nil (targets_of other done)) refl)
 
-pub inside_extended : (code : Code)
-    → takes_stubs code ≡ true
-    → AreInside (extended code).relocations (length (extended code).bytes)
-inside_extended code takes =
-    let start = length code.bytes in
-    let size = length-append code.bytes (stubs start code.relocations) in
-    inside_both (to_stubs start code.relocations) (in_stubs start code.relocations) _
-      (inside_larger (to_stubs start code.relocations) _ _
-        (inside_to_stubs start 0 code.relocations start (grind_qf only takes)) (omega only size))
-      (inside_larger (in_stubs start code.relocations) _ _ (inside_in_stubs start code.relocations)
-        (omega only size))
+  pub extends_none : (all : List Described)
+      → next.0.item ≡ None
+      → Holds old all done
+      → Holds old all (done ++ [ next ])
+  extends_none all is holds other =
+      rw (targets_of-push other done next, is, append-nil (targets_of other done)) (holds other)
 
-to_stubs_reach : (start : ℕ) (relocations : List (Relocation Symbol))
-    → has_near (to_stubs start relocations) ≡ false
-to_stubs_reach _ [] = refl
-to_stubs_reach start (r ∷ rest) =
-    rw (or_stub_is _ r.field).1 (to_stubs_reach (start + stub_size r.field) rest)
+mod _ (index : List Slot) (lists : List (List ℕ)) (id : ℕ)
+    (in_range : (other : ℕ) → ForSome (positions index other) λ at. at < length lists) where
+  pub opens_new : (later : List Slot)
+      → positions index id ≡ None
+      → IsUpdated index later id (Some (length lists))
+      → Opens (gathered index lists) (gathered later (lists ++ [ [] ])) id
+  opens_new _ absent updated other = rw (updated other) (
+      by_test (other == id) (λ same. rw (same, absent) (ap Some (get_or-push lists [] [] _ refl)))
+        λ differs. rw differs (kept (positions index other) refl))
+    where
+      kept : (found : Option ℕ)
+          → positions index other ≡ found
+          → gathered index (lists ++ [ [] ]) other ≡ gathered index lists other
+      kept None is = rw is refl
+      kept (Some at) is = rw is (ap Some (get_or-append lists [ [] ] [] at (in_range other at is)))
 
-in_stub_reaches : (start : ℕ) (r : Relocation Symbol) → has_near (in_stub start r) ≡ false
-in_stub_reaches _ record { field = Near; .. } = refl
-in_stub_reaches _ _ = refl
+  pub opens_old : (later : List Slot)
+      → ¬ (positions index id ≡ None)
+      → ((other : ℕ) → positions later other ≡ positions index other)
+      → Opens (gathered index lists) (gathered later lists) id
+  opens_old _ present same_places other = rw (same_places other) (
+      by_test (other == id)
+        (λ same.
+          let equal : other ≡ id = grind_qf only same in
+          rw (same, equal) (found (positions index id) refl))
+        λ differs. rw differs refl)
+    where
+      found : (it : Option ℕ)
+          → positions index id ≡ it
+          → gathered index lists id ≡ Some (map_or (λ own. own) (gathered index lists id) [])
+      found None is = absurd (present is)
+      found (Some _) is = rw is refl
 
-in_stubs_reach : (start : ℕ) (relocations : List (Relocation Symbol))
-    → has_near (in_stubs start relocations) ≡ false
-in_stubs_reach _ [] = refl
-in_stubs_reach start (r ∷ rest) =
-    rw (has_near-append (in_stub start r) (in_stubs (start + stub_size r.field) rest),
-        in_stub_reaches start r)
-      (in_stubs_reach (start + stub_size r.field) rest)
+  pub extends_at : (at : ℕ) (targets : List ℕ)
+      → AreApart index
+      → positions index id ≡ Some at
+      → Extends
+          (gathered index lists)
+          (gathered index (set lists at (get_or lists at [] ++ targets)))
+          id targets
+  extends_at at targets apart present other =
+      by_test (other == id)
+        (λ same.
+          let equal : other ≡ id = grind_qf only same in
+          rw (same, equal, present)
+            (ap Some (get_or-set_same lists at _ [] (in_range id at present))))
+        λ differs. rw differs (kept (positions index other) refl (grind_qf only differs))
+    where
+      kept : (found : Option ℕ)
+          → positions index other ≡ found
+          → ¬ (other ≡ id)
+          → gathered index (set lists at (get_or lists at [] ++ targets)) other
+            ≡ gathered index lists other
+      kept None is _ = rw is refl
+      kept (Some own) is differs = rw is (
+          ap Some (
+            get_or-set_other lists at own _ []
+              λ same. differs (apart other id at (is ∙ ap Some same) present)))
 
-pub extended_reaches : (code : Code) → has_near (extended code).relocations ≡ false
-extended_reaches code =
-    let start = length code.bytes in
-    rw (has_near-append (to_stubs start code.relocations) (in_stubs start code.relocations),
-        to_stubs_reach start code.relocations)
-      (in_stubs_reach start code.relocations)
-
-pub by_stubs {ℓ} : (P : Code → Type ℓ) (code : Code)
-    → (takes_stubs code ≡ true → P (extended code))
-    → P code
-    → P (with_stubs code)
-unfolding with_stubs
-by_stubs P code longer same = by _ refl
-  where
-    by : (takes : Bool) → takes_stubs code ≡ takes → P (cond takes (extended code) code)
-    by true takes = longer takes
-    by false _ = same
-
-pub needs_no_stubs : (code : Code) → has_near code.relocations ≡ false → with_stubs code ≡ code
-needs_no_stubs code far =
-    by_stubs (◌≡ code) code (λ takes. absurd (grind_qf only (takes, far))) refl
-
-pub only_grows : (code : Code) → length code.bytes ≤ length (with_stubs code).bytes
-only_grows code =
-    by_stubs (λ it. length code.bytes ≤ length it.bytes) code
-      (λ _. omega only (length-append code.bytes (stubs (length code.bytes) code.relocations)))
-      (omega only)
-
-has_room : (relocations : List (Relocation Symbol)) (size : ℕ)
-    → has_near relocations ≡ true
-    → suit_stubs 0 relocations size ≡ true
-    → 0 < size
-has_room [] _ never _ = absurd (cc only never)
-has_room (r ∷ rest) size _ suit = omega only ((first_suits 0 r rest size suit).0, sizes r.field)
-
-pub stays_empty : (code : Code) → length code.bytes ≡ 0 → with_stubs code ≡ code
-stays_empty code is_empty =
-    by_stubs (◌≡ code) code
-      (λ takes. absurd (
-        omega only (is_empty,
-          has_room code.relocations (length code.bytes) (grind_qf only takes)
-            (grind_qf only takes))))
-      refl
-
--- ## Adding them one at a time
-
-pub record IsPartly (code : Code) (left : List (Relocation Symbol)) (bytes : List ℕ)
-    (ways parts : List (Relocation Symbol)) : Type 0 where
-  pub from : ℕ
-  pub suit : suit_stubs from left (length code.bytes) ≡ true
-  pub fit : (length code.bytes ≤ length bytes) × (length bytes + 32 * length left < 2 ^ 31)
-  pub has_bytes : bytes ++ stubs (length bytes) left ≡ (extended code).bytes
-  pub has_ways :
-      ways ++ to_stubs (length bytes) left ≡ to_stubs (length code.bytes) code.relocations
-  pub has_parts :
-      parts ++ in_stubs (length bytes) left ≡ in_stubs (length code.bytes) code.relocations
-
-mod _ {code : Code} {bytes : List ℕ} {ways parts : List (Relocation Symbol)} where
-  pub one_more : {r : Relocation Symbol} {rest : List (Relocation Symbol)}
-      → IsPartly code (r ∷ rest) bytes ways parts
-      → let start = length bytes in
-        IsPartly code rest
-          (bytes ++ stub r.field 0 0 (way_back start r.offset))
-          (ways ++ [ to_stub start r ])
-          (parts ++ in_stub start r)
-  one_more {r} {rest} was =
-      let own = stub r.field 0 0 (way_back (length bytes) r.offset) in
-      let size : length (bytes ++ own) ≡ length bytes + stub_size r.field =
-        length-append bytes own ∙ ap (length bytes +◌) (length-stub r.field _ _ _) in
-      record {
-        from = r.offset + width r.field;
-        suit = (first_suits was.from r rest _ was.suit).2;
-        fit = omega only (was.fit, size, sizes r.field);
-        has_bytes = rw size (append_assoc bytes own _ ∙ was.has_bytes);
-        has_ways = rw size (append_assoc ways _ _ ∙ was.has_ways);
-        has_parts = rw size (append_assoc parts _ _ ∙ was.has_parts);
-      }
-
-  pub all_added :
-      IsPartly code [] bytes ways parts
-      → (bytes ≡ (extended code).bytes) × (ways ++ parts ≡ (extended code).relocations)
-  all_added was = (sym (append-nil bytes) ∙ was.has_bytes,
-      rw (← was.has_ways, ← was.has_parts, append-nil ways, append-nil parts))
+  pub extends_nothing : (targets : List ℕ)
+      → positions index id ≡ None
+      → Extends (gathered index lists) (gathered index lists) id targets
+  extends_nothing _ absent other =
+      by_test (other == id)
+        (λ same. let equal : other ≡ id = grind_qf only same in rw (same, equal, absent) refl)
+        λ differs. rw differs refl

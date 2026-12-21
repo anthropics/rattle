@@ -1,21 +1,31 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A right text. `d` is `λ z. _`, and the text before the `elim` decides the blank to be `K1 z n`, which computes to `z`: so `n`, the variable of the `elim`, is not carried by what the call
--- hands over. Guards against a refusal with ScrutineeInCase by a pass that does not compute beneath a binder.
+-- fixtures/surface/accept/clauses/ACallAtAFunctionValuedFieldThatAMatchBelowMadeOneWithAnotherVariable with the data type's argument implicit, and written in the patterns and in the call. Right, and
+-- admitted; guards against a failure of antt's own. It stands here and not beside that fixture because the
+-- written `{t = …}` decide which argument is matched first: with them deleted the function is compiled by a match on `D` alone, so the test that deletes written implicit arguments
+-- rightly finds another term.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq {A : Type 0} (x : A) : (x' : A) → Type 0 where
-  rfl : Eq {A = A} x x
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-dd : ℕ → ℕ
-dd n = n
+data T : Type 0 where
+  lf : T
+  nd : (ℕ → T) → T
 
-abbrev K1 : ℕ → ℕ → ℕ
-K1 a b = a
+data D : T → Type 0 where
+  dz : D lf
+  dn : {g : ℕ → T} → ((k : ℕ) → D (g k)) → D (nd g)
 
-abbrev hh : ℕ → (ℕ → ℕ) → ℕ
-hh zero g = g zero
-hh (suc n) g = let d : ℕ → ℕ = λ z. _ in let e : Eq {A = ℕ → ℕ} d (λ z. K1 z n) = rfl in elim n [ zero ↦ (let z0 : ℕ = unfold dd in zero in hh n d) | suc k ↦ zero ]
+abbrev dsize4 : {t : T} → D t → ℕ
+dsize4 {t = lf} dz = zero
+dsize4 {t = nd g} (dn d) = suc (dsize4 {t = g zero} (d zero))
+
+abbrev dtwo : D (nd (λ k. nd (λ j. lf)))
+dtwo = dn (λ k. dn (λ j. dz))
+
+chk4 : Eq ℕ (dsize4 dtwo) (suc (suc zero))
+chk4 = rfl

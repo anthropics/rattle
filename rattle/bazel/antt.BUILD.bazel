@@ -1,199 +1,112 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-"""antt's crates, as the one package of @antt_src. Adapted from the earlier Rattle's build."""
+"""Libraries that are written in antt alone."""
 
-load("%{rust.bzl}", "RUSTC_FLAGS")
-load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+AnttLibraryInfo = provider(
+    doc = "An antt library.",
+    fields = {
+        "checked": "A depset of the folders of checked modules, its own and those of all the libraries below it.",
+        "folder": "Where its project file is, from the top of this workspace.",
+        "layout": "A depset of words for lay_out.sh, which place it and all the libraries below it.",
+        "sources": "A depset of the Files that those words name.",
+        "srcs": "The Files of its own src/.",
+    },
+)
 
-package(default_visibility = ["//visibility:public"])
+def _library_impl(ctx):
+    deps = [dep[AnttLibraryInfo] for dep in ctx.attr.deps]
+    folder = ctx.attr.folder
+    layout = depset(["%s=%s" % (folder, ctx.file.project.path)], transitive = [dep.layout for dep in deps])
+    sources = depset([ctx.file.project] + ctx.files.srcs, transitive = [dep.sources for dep in deps])
+    below = depset(transitive = [dep.checked for dep in deps])
 
-# The checks of antt's release profile.
-FLAGS = RUSTC_FLAGS + [
-    "-Cdebug-assertions=off",
-    "-Coverflow-checks=on",
-    # As in MODULE.bazel, whose flags count only where this module is the root.
-    "-Copt-level=3",
-    "-Clink-arg=-fuse-ld=bfd",
-    "-Clink-arg=-Wl,--build-id=sha1",
-]
+    checked = ctx.actions.declare_directory(ctx.label.name + ".checked")
+    arguments = ctx.actions.args()
+    arguments.add_all([ctx.executable._antt, str(ctx.attr.jobs), folder, checked.path, ",".join(ctx.attr.axioms)])
+    arguments.add_all(layout)
+    arguments.add("--")
+    arguments.add_all(below, expand_directories = False)
+    ctx.actions.run(
+        executable = ctx.executable._check,
+        arguments = [arguments],
+        inputs = depset(transitive = [sources, below]),
+        tools = [ctx.executable._antt, ctx.file._lay_out],
+        outputs = [checked],
+        execution_requirements = {"cpu:%d" % ctx.attr.jobs: ""},
+        use_default_shell_env = True,
+        mnemonic = "AnttCheck",
+        progress_message = "Checking the antt library %{label}",
+    )
 
-LIBRARIES = {
-    "appendvec": ["//third_party/libc"],
-    "bytes": [":antt_appendvec"],
-    "cli": [
-        ":antt_elab",
-        ":antt_ide",
-        ":antt_lsp",
-        ":antt_meter",
-        ":antt_native",
-        ":antt_process_sys",
-        ":antt_terms",
-        ":antt_text",
-        "//third_party/serde_json",
-    ],
-    "elab": [
-        ":antt_bytes",
-        ":antt_elab_build_script",
-        ":antt_formats",
-        ":antt_ide",
-        ":antt_judge",
-        ":antt_matches",
-        # Only a build with --cfg=antt_recheck uses this one.
-        ":antt_proved",
-        ":antt_refiner",
-        ":antt_tactics",
-        ":antt_terms",
-        ":antt_text",
-        ":antt_tree",
-        ":antt_values",
-        "//third_party/serde_json",
-    ],
-    "formats": [
-        ":antt_bytes",
-        "//third_party/serde_json",
-    ],
-    "ide": [":antt_bytes"],
-    "judge": [
-        "//third_party/libc",
-        "//third_party/num-bigint",
-    ],
-    "lsp": [
-        ":antt_ide",
-        "//third_party/serde_json",
-    ],
-    "matches": [],
-    "meter": [],
-    "native": [
-        ":antt_terms",
-        ":antt_text",
-        "//third_party/num-bigint",
-    ],
-    "process-sys": ["//third_party/libc"],
-    "proved": [
-        ":antt_proved_kernel",
-        ":antt_proved_store",
-        ":antt_proved_wide",
-    ],
-    "proved-kernel": [
-        ":antt_proved_store",
-        ":antt_proved_wide",
-    ],
-    "proved-store": [],
-    "proved-wide": ["//third_party/num-bigint"],
-    "refiner": [
-        ":antt_matches",
-        ":antt_tree",
-        ":antt_values",
-    ],
-    "tactics": [
-        ":antt_refiner",
-        ":antt_tree",
-        ":antt_values",
-        "//third_party/num-bigint",
-    ],
-    "terms": [":antt_appendvec"],
-    "text": [
-        ":antt_bytes",
-        ":antt_ide",
-        ":antt_terms",
-    ],
-    "tree": [":antt_matches"],
-    "values": [
-        "//third_party/libc",
-        "//third_party/num-bigint",
-    ],
-}
+    info = AnttLibraryInfo(checked = depset([checked], transitive = [below]), folder = folder, layout = layout, sources = sources, srcs = ctx.files.srcs)
+    return [DefaultInfo(files = depset([checked])), info]
 
-FOLDERS = {crate: "crates/antt-" + crate for crate in LIBRARIES} | {
-    "judge": "kernels/judge",
-    "proved": "kernels/proved",
-    "proved-kernel": "kernels/proved/kernel",
-    "proved-store": "kernels/proved/store",
-    "proved-wide": "kernels/proved/wide",
-}
+_library = rule(
+    implementation = _library_impl,
+    attrs = {
+        "axioms": attr.string_list(),
+        "deps": attr.label_list(providers = [AnttLibraryInfo]),
+        "folder": attr.string(mandatory = True),
+        "jobs": attr.int(default = 1),
+        "project": attr.label(allow_single_file = [".json"], mandatory = True),
+        "srcs": attr.label_list(allow_files = [".antt"], mandatory = True),
+        # With cfg = "exec", Bazel would build antt's crates a second time.
+        "_antt": attr.label(default = "@antt_src//:antt", executable = True, cfg = "target"),
+        "_check": attr.label(default = "//bazel:check_antt.sh", allow_single_file = True, executable = True, cfg = "exec"),
+        "_lay_out": attr.label(default = "//bazel:lay_out.sh", allow_single_file = True),
+    },
+)
 
-# What a crate compiles from another's folder.
-SHARED_FILES = {
-    "tree": ["crates/antt-bytes/src/made.rs"],
-}
+def _checked_test_impl(ctx):
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(script, "#!/bin/sh\n", is_executable = True)
+    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(ctx.files.library))]
 
-[
-    rust_library(
-        name = "antt_" + crate.replace("-", "_"),
-        srcs = glob(["%s/src/**/*.rs" % FOLDERS[crate]]),
-        compile_data = glob(
-            [
-                "%s/modules/**" % FOLDERS[crate],
-                "%s/prelude/**" % FOLDERS[crate],
-            ],
-            allow_empty = True,
-        ) + SHARED_FILES.get(crate, []),
-        crate_root = "%s/src/lib.rs" % FOLDERS[crate],
-        edition = "2024",
-        # The last flag wins.
-        rustc_flags = FLAGS + (["-Cdebug-assertions=on"] if crate == "appendvec" else []),
-        version = "0.0.0",
+_checked_test = rule(
+    doc = "Passes if the library builds, which is to say that antt accepts it.",
+    implementation = _checked_test_impl,
+    test = True,
+    attrs = {"library": attr.label()},
+)
+
+def antt_own_library(name, folder, deps = [], tags = []):
+    """One of the libraries that come with antt, in `folder` below this package."""
+    _library(
+        name = name,
+        srcs = native.glob([folder + "/src/**/*.antt"]),
+        folder = "%s/%s" % (native.package_name(), folder),
+        jobs = 8,
+        project = folder + "/antt-project.json",
+        tags = tags,
+        visibility = ["//visibility:public"],
         deps = deps,
     )
-    for crate, deps in LIBRARIES.items()
-]
 
-# The script hashes these files into the stamp of antt's cache. It fails if a crate is missing.
-cargo_build_script(
-    name = "antt_elab_build_script",
-    srcs = [
-        "crates/antt-bytes/src/hash.rs",
-        "crates/antt-elab/build.rs",
-    ],
-    build_script_env = {
-        # rules_rust puts the action's folder in it, which differs on every run.
-        "CARGO_ENCODED_RUSTFLAGS": "",
-        "CARGO_MANIFEST_DIR": "external/%s/crates/antt-elab" % repo_name(),
-    },
-    crate_root = "crates/antt-elab/build.rs",
-    data = glob(
-        ["Cargo.*"] + [
-            FOLDERS[crate] + "/" + part
-            for crate in [
-                "appendvec",
-                "bytes",
-                "elab",
-                "formats",
-                "ide",
-                "judge",
-                "matches",
-                "refiner",
-                "tactics",
-                "terms",
-                "text",
-                "tree",
-                "values",
-            ]
-            for part in [
-                "Cargo.toml",
-                "build.rs",
-                "prelude/**",
-                "src/**",
-            ]
-        ],
-        allow_empty = True,
-    ),
-    edition = "2024",
-    pkg_name = "antt-elab",
-    rundir = ".",
-    version = "0.0.0",
-)
+_ALWAYS = [Label("//antt:" + it) for it in ["collections", "native", "seplogic", "std", "text"]]
 
-rust_binary(
-    name = "antt",
-    srcs = glob(["crates/antt/src/**/*.rs"]),
-    crate_root = "crates/antt/src/main.rs",
-    edition = "2024",
-    rustc_flags = FLAGS,
-    deps = [
-        ":antt_cli",
-        "//third_party/mimalloc",
-    ],
-)
+def antt_library(name, deps = [], axioms = [], jobs = 1, folder = None, project = "antt-project.json", tags = [], visibility = ["//visibility:public"]):
+    """The package's project file and src/. Building it checks every module, and NAME_test passes if that does.
+
+    Args:
+      name: the target's name, which need not be the library's.
+      deps: the libraries that the project file mounts, but for antt's std, native, text, collections and seplogic.
+      axioms: those that its project file or one below it lists, but for excluded middle and choice.
+      jobs: how many modules antt checks at a time.
+      folder: where other projects mount it, if it's in another repository.
+      project: the project file.
+      tags: Bazel's tags.
+      visibility: Bazel's visibility.
+    """
+    _library(
+        name = name,
+        srcs = native.glob(["src/**/*.antt"]),
+        axioms = axioms,
+        folder = folder or native.package_name(),
+        jobs = jobs,
+        project = project,
+        tags = tags,
+        visibility = visibility,
+        deps = _ALWAYS + deps,
+    )
+    _checked_test(name = name + "_test", size = "small", library = name, tags = tags)

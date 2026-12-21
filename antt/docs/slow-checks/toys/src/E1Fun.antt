@@ -1,158 +1,108 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/1-lets.md: chained lets of FUNCTIONS. written… and helper… write the arguments out; partly12 writes one argument of three.
+-- Toy of docs/slow-checks/1-lets.md, the form that antt cures itself: n chained lets of values, each using the one before twice, then one use of trans with its implicit arguments left out.
 trans : {A : Type 0} {a b c : A} → Id A a b → Id A b c → Id A a c
 trans {A} {a} {b} {c} p q = J A b (λ y e. Id A a y) p c q
 
-go : (A : Type 0) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (x : A → A) → A
-go A h k x = k x (trans (h x) (h x))
+slow2 : (A B : Type 0) (f : A → A → A) (a : A) (h : (x : A) → Id A x x) (k : (x : A) → Id A x x → B) → B
+slow2 A B f a h k =
+  let x1 : A = f a a in
+  let x2 : A = f x1 x1 in
+  k x2 (trans (h x2) (h x2))
 
-fun6 : (A : Type 0) (f : A → A → A) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (a : A) → A
-fun6 A f h k a =
-  let x0 : A → A = λ z. z in
-  let x1 : A → A = λ z. f (x0 z) (x0 (f a z)) in
-  let x2 : A → A = λ z. f (x1 z) (x1 (f a z)) in
-  let x3 : A → A = λ z. f (x2 z) (x2 (f a z)) in
-  let x4 : A → A = λ z. f (x3 z) (x3 (f a z)) in
-  let x5 : A → A = λ z. f (x4 z) (x4 (f a z)) in
-  let x6 : A → A = λ z. f (x5 z) (x5 (f a z)) in
-  k x6 (trans (h x6) (h x6))
+slow4 : (A B : Type 0) (f : A → A → A) (a : A) (h : (x : A) → Id A x x) (k : (x : A) → Id A x x → B) → B
+slow4 A B f a h k =
+  let x1 : A = f a a in
+  let x2 : A = f x1 x1 in
+  let x3 : A = f x2 x2 in
+  let x4 : A = f x3 x3 in
+  k x4 (trans (h x4) (h x4))
 
-fun8 : (A : Type 0) (f : A → A → A) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (a : A) → A
-fun8 A f h k a =
-  let x0 : A → A = λ z. z in
-  let x1 : A → A = λ z. f (x0 z) (x0 (f a z)) in
-  let x2 : A → A = λ z. f (x1 z) (x1 (f a z)) in
-  let x3 : A → A = λ z. f (x2 z) (x2 (f a z)) in
-  let x4 : A → A = λ z. f (x3 z) (x3 (f a z)) in
-  let x5 : A → A = λ z. f (x4 z) (x4 (f a z)) in
-  let x6 : A → A = λ z. f (x5 z) (x5 (f a z)) in
-  let x7 : A → A = λ z. f (x6 z) (x6 (f a z)) in
-  let x8 : A → A = λ z. f (x7 z) (x7 (f a z)) in
+slow8 : (A B : Type 0) (f : A → A → A) (a : A) (h : (x : A) → Id A x x) (k : (x : A) → Id A x x → B) → B
+slow8 A B f a h k =
+  let x1 : A = f a a in
+  let x2 : A = f x1 x1 in
+  let x3 : A = f x2 x2 in
+  let x4 : A = f x3 x3 in
+  let x5 : A = f x4 x4 in
+  let x6 : A = f x5 x5 in
+  let x7 : A = f x6 x6 in
+  let x8 : A = f x7 x7 in
   k x8 (trans (h x8) (h x8))
 
-fun10 : (A : Type 0) (f : A → A → A) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (a : A) → A
-fun10 A f h k a =
-  let x0 : A → A = λ z. z in
-  let x1 : A → A = λ z. f (x0 z) (x0 (f a z)) in
-  let x2 : A → A = λ z. f (x1 z) (x1 (f a z)) in
-  let x3 : A → A = λ z. f (x2 z) (x2 (f a z)) in
-  let x4 : A → A = λ z. f (x3 z) (x3 (f a z)) in
-  let x5 : A → A = λ z. f (x4 z) (x4 (f a z)) in
-  let x6 : A → A = λ z. f (x5 z) (x5 (f a z)) in
-  let x7 : A → A = λ z. f (x6 z) (x6 (f a z)) in
-  let x8 : A → A = λ z. f (x7 z) (x7 (f a z)) in
-  let x9 : A → A = λ z. f (x8 z) (x8 (f a z)) in
-  let x10 : A → A = λ z. f (x9 z) (x9 (f a z)) in
-  k x10 (trans (h x10) (h x10))
-
-fun12 : (A : Type 0) (f : A → A → A) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (a : A) → A
-fun12 A f h k a =
-  let x0 : A → A = λ z. z in
-  let x1 : A → A = λ z. f (x0 z) (x0 (f a z)) in
-  let x2 : A → A = λ z. f (x1 z) (x1 (f a z)) in
-  let x3 : A → A = λ z. f (x2 z) (x2 (f a z)) in
-  let x4 : A → A = λ z. f (x3 z) (x3 (f a z)) in
-  let x5 : A → A = λ z. f (x4 z) (x4 (f a z)) in
-  let x6 : A → A = λ z. f (x5 z) (x5 (f a z)) in
-  let x7 : A → A = λ z. f (x6 z) (x6 (f a z)) in
-  let x8 : A → A = λ z. f (x7 z) (x7 (f a z)) in
-  let x9 : A → A = λ z. f (x8 z) (x8 (f a z)) in
-  let x10 : A → A = λ z. f (x9 z) (x9 (f a z)) in
-  let x11 : A → A = λ z. f (x10 z) (x10 (f a z)) in
-  let x12 : A → A = λ z. f (x11 z) (x11 (f a z)) in
+slow12 : (A B : Type 0) (f : A → A → A) (a : A) (h : (x : A) → Id A x x) (k : (x : A) → Id A x x → B) → B
+slow12 A B f a h k =
+  let x1 : A = f a a in
+  let x2 : A = f x1 x1 in
+  let x3 : A = f x2 x2 in
+  let x4 : A = f x3 x3 in
+  let x5 : A = f x4 x4 in
+  let x6 : A = f x5 x5 in
+  let x7 : A = f x6 x6 in
+  let x8 : A = f x7 x7 in
+  let x9 : A = f x8 x8 in
+  let x10 : A = f x9 x9 in
+  let x11 : A = f x10 x10 in
+  let x12 : A = f x11 x11 in
   k x12 (trans (h x12) (h x12))
 
-fun16 : (A : Type 0) (f : A → A → A) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (a : A) → A
-fun16 A f h k a =
-  let x0 : A → A = λ z. z in
-  let x1 : A → A = λ z. f (x0 z) (x0 (f a z)) in
-  let x2 : A → A = λ z. f (x1 z) (x1 (f a z)) in
-  let x3 : A → A = λ z. f (x2 z) (x2 (f a z)) in
-  let x4 : A → A = λ z. f (x3 z) (x3 (f a z)) in
-  let x5 : A → A = λ z. f (x4 z) (x4 (f a z)) in
-  let x6 : A → A = λ z. f (x5 z) (x5 (f a z)) in
-  let x7 : A → A = λ z. f (x6 z) (x6 (f a z)) in
-  let x8 : A → A = λ z. f (x7 z) (x7 (f a z)) in
-  let x9 : A → A = λ z. f (x8 z) (x8 (f a z)) in
-  let x10 : A → A = λ z. f (x9 z) (x9 (f a z)) in
-  let x11 : A → A = λ z. f (x10 z) (x10 (f a z)) in
-  let x12 : A → A = λ z. f (x11 z) (x11 (f a z)) in
-  let x13 : A → A = λ z. f (x12 z) (x12 (f a z)) in
-  let x14 : A → A = λ z. f (x13 z) (x13 (f a z)) in
-  let x15 : A → A = λ z. f (x14 z) (x14 (f a z)) in
-  let x16 : A → A = λ z. f (x15 z) (x15 (f a z)) in
+slow14 : (A B : Type 0) (f : A → A → A) (a : A) (h : (x : A) → Id A x x) (k : (x : A) → Id A x x → B) → B
+slow14 A B f a h k =
+  let x1 : A = f a a in
+  let x2 : A = f x1 x1 in
+  let x3 : A = f x2 x2 in
+  let x4 : A = f x3 x3 in
+  let x5 : A = f x4 x4 in
+  let x6 : A = f x5 x5 in
+  let x7 : A = f x6 x6 in
+  let x8 : A = f x7 x7 in
+  let x9 : A = f x8 x8 in
+  let x10 : A = f x9 x9 in
+  let x11 : A = f x10 x10 in
+  let x12 : A = f x11 x11 in
+  let x13 : A = f x12 x12 in
+  let x14 : A = f x13 x13 in
+  k x14 (trans (h x14) (h x14))
+
+slow16 : (A B : Type 0) (f : A → A → A) (a : A) (h : (x : A) → Id A x x) (k : (x : A) → Id A x x → B) → B
+slow16 A B f a h k =
+  let x1 : A = f a a in
+  let x2 : A = f x1 x1 in
+  let x3 : A = f x2 x2 in
+  let x4 : A = f x3 x3 in
+  let x5 : A = f x4 x4 in
+  let x6 : A = f x5 x5 in
+  let x7 : A = f x6 x6 in
+  let x8 : A = f x7 x7 in
+  let x9 : A = f x8 x8 in
+  let x10 : A = f x9 x9 in
+  let x11 : A = f x10 x10 in
+  let x12 : A = f x11 x11 in
+  let x13 : A = f x12 x12 in
+  let x14 : A = f x13 x13 in
+  let x15 : A = f x14 x14 in
+  let x16 : A = f x15 x15 in
   k x16 (trans (h x16) (h x16))
 
-written12 : (A : Type 0) (f : A → A → A) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (a : A) → A
-written12 A f h k a =
-  let x0 : A → A = λ z. z in
-  let x1 : A → A = λ z. f (x0 z) (x0 (f a z)) in
-  let x2 : A → A = λ z. f (x1 z) (x1 (f a z)) in
-  let x3 : A → A = λ z. f (x2 z) (x2 (f a z)) in
-  let x4 : A → A = λ z. f (x3 z) (x3 (f a z)) in
-  let x5 : A → A = λ z. f (x4 z) (x4 (f a z)) in
-  let x6 : A → A = λ z. f (x5 z) (x5 (f a z)) in
-  let x7 : A → A = λ z. f (x6 z) (x6 (f a z)) in
-  let x8 : A → A = λ z. f (x7 z) (x7 (f a z)) in
-  let x9 : A → A = λ z. f (x8 z) (x8 (f a z)) in
-  let x10 : A → A = λ z. f (x9 z) (x9 (f a z)) in
-  let x11 : A → A = λ z. f (x10 z) (x10 (f a z)) in
-  let x12 : A → A = λ z. f (x11 z) (x11 (f a z)) in
-  k x12 (trans {a = x12} {b = x12} {c = x12} (h x12) (h x12))
-
-written16 : (A : Type 0) (f : A → A → A) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (a : A) → A
-written16 A f h k a =
-  let x0 : A → A = λ z. z in
-  let x1 : A → A = λ z. f (x0 z) (x0 (f a z)) in
-  let x2 : A → A = λ z. f (x1 z) (x1 (f a z)) in
-  let x3 : A → A = λ z. f (x2 z) (x2 (f a z)) in
-  let x4 : A → A = λ z. f (x3 z) (x3 (f a z)) in
-  let x5 : A → A = λ z. f (x4 z) (x4 (f a z)) in
-  let x6 : A → A = λ z. f (x5 z) (x5 (f a z)) in
-  let x7 : A → A = λ z. f (x6 z) (x6 (f a z)) in
-  let x8 : A → A = λ z. f (x7 z) (x7 (f a z)) in
-  let x9 : A → A = λ z. f (x8 z) (x8 (f a z)) in
-  let x10 : A → A = λ z. f (x9 z) (x9 (f a z)) in
-  let x11 : A → A = λ z. f (x10 z) (x10 (f a z)) in
-  let x12 : A → A = λ z. f (x11 z) (x11 (f a z)) in
-  let x13 : A → A = λ z. f (x12 z) (x12 (f a z)) in
-  let x14 : A → A = λ z. f (x13 z) (x13 (f a z)) in
-  let x15 : A → A = λ z. f (x14 z) (x14 (f a z)) in
-  let x16 : A → A = λ z. f (x15 z) (x15 (f a z)) in
-  k x16 (trans {a = x16} {b = x16} {c = x16} (h x16) (h x16))
-
-helper12 : (A : Type 0) (f : A → A → A) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (a : A) → A
-helper12 A f h k a =
-  let x0 : A → A = λ z. z in
-  let x1 : A → A = λ z. f (x0 z) (x0 (f a z)) in
-  let x2 : A → A = λ z. f (x1 z) (x1 (f a z)) in
-  let x3 : A → A = λ z. f (x2 z) (x2 (f a z)) in
-  let x4 : A → A = λ z. f (x3 z) (x3 (f a z)) in
-  let x5 : A → A = λ z. f (x4 z) (x4 (f a z)) in
-  let x6 : A → A = λ z. f (x5 z) (x5 (f a z)) in
-  let x7 : A → A = λ z. f (x6 z) (x6 (f a z)) in
-  let x8 : A → A = λ z. f (x7 z) (x7 (f a z)) in
-  let x9 : A → A = λ z. f (x8 z) (x8 (f a z)) in
-  let x10 : A → A = λ z. f (x9 z) (x9 (f a z)) in
-  let x11 : A → A = λ z. f (x10 z) (x10 (f a z)) in
-  let x12 : A → A = λ z. f (x11 z) (x11 (f a z)) in
-  go A h k x12
-
-partly12 : (A : Type 0) (f : A → A → A) (h : (x : A → A) → Id (A → A) x x) (k : (x : A → A) → Id (A → A) x x → A) (a : A) → A
-partly12 A f h k a =
-  let x0 : A → A = λ z. z in
-  let x1 : A → A = λ z. f (x0 z) (x0 (f a z)) in
-  let x2 : A → A = λ z. f (x1 z) (x1 (f a z)) in
-  let x3 : A → A = λ z. f (x2 z) (x2 (f a z)) in
-  let x4 : A → A = λ z. f (x3 z) (x3 (f a z)) in
-  let x5 : A → A = λ z. f (x4 z) (x4 (f a z)) in
-  let x6 : A → A = λ z. f (x5 z) (x5 (f a z)) in
-  let x7 : A → A = λ z. f (x6 z) (x6 (f a z)) in
-  let x8 : A → A = λ z. f (x7 z) (x7 (f a z)) in
-  let x9 : A → A = λ z. f (x8 z) (x8 (f a z)) in
-  let x10 : A → A = λ z. f (x9 z) (x9 (f a z)) in
-  let x11 : A → A = λ z. f (x10 z) (x10 (f a z)) in
-  let x12 : A → A = λ z. f (x11 z) (x11 (f a z)) in
-  k x12 (trans {b = x12} (h x12) (h x12))
+slow18 : (A B : Type 0) (f : A → A → A) (a : A) (h : (x : A) → Id A x x) (k : (x : A) → Id A x x → B) → B
+slow18 A B f a h k =
+  let x1 : A = f a a in
+  let x2 : A = f x1 x1 in
+  let x3 : A = f x2 x2 in
+  let x4 : A = f x3 x3 in
+  let x5 : A = f x4 x4 in
+  let x6 : A = f x5 x5 in
+  let x7 : A = f x6 x6 in
+  let x8 : A = f x7 x7 in
+  let x9 : A = f x8 x8 in
+  let x10 : A = f x9 x9 in
+  let x11 : A = f x10 x10 in
+  let x12 : A = f x11 x11 in
+  let x13 : A = f x12 x12 in
+  let x14 : A = f x13 x13 in
+  let x15 : A = f x14 x14 in
+  let x16 : A = f x15 x15 in
+  let x17 : A = f x16 x16 in
+  let x18 : A = f x17 x17 in
+  k x18 (trans (h x18) (h x18))

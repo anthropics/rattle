@@ -1,14 +1,16 @@
--- expect: reject [RewriteUndetermined] t
--- message: not yet determined
+-- expect: reject [CannotInfer] never
+-- message: whether `X` is a type is not yet determined here — its sort depends on ?0 (the implicit argument {A} of `app`)
+-- message: give that argument, or annotate
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Nothing in the text decides the blank, so the call is refused at the text's end, at its own place.
+-- docs/elaborator/s4 §4.5 "A check waits for its type", "What is left". The check around `X → X` waits
+-- (accept/core/WhetherAVariableIsATypeWaits). Nothing in the call decides {A}, so at the outermost spine's end it is refused at its own place, in the
+-- words that it was refused in at first.
 data ℕ : Type 0 where
   zero : ℕ
-  suc : ℕ → ℕ
 
-data Small : ℕ → Type 0 where
-  none : Small zero
+abbrev app : {A B : Type 1} → (A → B) → A → B
+app f a = f a
 
-t : (n : ℕ) × Small n
-t = (_, search none)
+abbrev never : Type 0
+never = app (λ X. let f : X → X = λ x. x in ℕ) _

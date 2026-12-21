@@ -1,7 +1,16 @@
--- expect: reject [NestedRecursion] Mu
--- message: There is no way round here: `F (Mu F)` is headed by a variable, and whether the occurrence is strictly positive depends on what that stands for
+-- expect: reject [NestedRecursion] T
+-- message: write the copy for `List T`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Here the occurrence is strictly positive for some `F` and not for others.
-data Mu (F : Type 0 → Type 0) : Type 0 where
-  roll : F (Mu F) → Mu F
+-- The end of an infinitary field's type is held to the same form: `ℕ → List T` ends in `List T`.
+data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+data List (A : Type 0) : Type 0 where
+  nil : List A
+  cons : A → List A → List A
+
+data T : Type 0 where
+  leaf : T
+  node : (ℕ → List T) → T

@@ -1,143 +1,137 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The entries and runs that `fill` writes.
-from Rattle.common.specs.Codes use Listed, lengths_of
-from Rattle.common.specs.Lemmas.Stream use from_distance, from_length, from_literal, within_both
-from Rattle.common.types use code-Code
-from Rattle.format.specs.Deflate use copy_back
-from Rattle.format.specs.Tables use
-    distance_base, distance_bases, distance_extra, distance_extras, length_base, length_bases,
-    length_extra, length_extras
-from Rattle.inflate.crate.proofs.Lemmas.Entries use number_is
-from Rattle.inflate.specs.Entries use AreRuns, Counts, IsRun, Number, Whole, literals, number
-from Rattle.inflate.types use table-Step as Step, tables-Run as Run
+-- A header's fields, read from a buffer.
+
+from Rattle.common.specs.Runs use run_bases, run_extras
+from Rattle.format.specs.Bits use lsb
+from Rattle.format.specs.Bytes use little_endian
 from Rattle.lemmas.specs.Base use
-    List, add_assoc, add_comm, ap, append-nil, append_assoc, field_of, get_elem?, inl, inr,
-    joined_lt, mod-eq_of_lt, mod-mod-pow, mod_low, ne_eqb, refl, set, shr-shr, shr_high, some, suc,
-    sym, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∙◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    List, and_mask, ap, bit_and, elements, eq_of_all_below, ext_get_or, get_or, leb, length,
+    lengths, mod-lt, none, pow_pos, refl, replicate, split, take, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌,
+    ◌/◌, ◌<◌, ◌==◌, ◌^◌, ◌∙◌, ◌≡◌, ◌≤◌
+from Rattle.lemmas.specs.Buffer use Buffered, buffer-drop, buffer-peek
 from Rattle.lemmas.specs.Chained.Bits use pick
+from Rattle.lemmas.specs.Chained.Deflate use header, run_extra, run_least, run_value, with_triples
+from Rattle.lemmas.specs.Chained.Huffman use words
+from Rattle.lemmas.specs.Header use after_triples, header_head
 from Rattle.lemmas.specs.HuffmanLaws use Code
-from Rattle.lemmas.specs.Look use At, At-mod
-from Rattle.lemmas.specs.Num use num, num-add
-from Rattle.lemmas.specs.Ops use read
-from Rattle.lemmas.specs.TableLaws use distance_bounds, length_bounds
+from Rattle.lemmas.specs.Look use At, At-short, look_end, look_hit, look_none
+from Rattle.lemmas.specs.Num use ahead, ahead-split, num, num-with, num-with_end
+from Rattle.lemmas.specs.Paste use paste
+from Rattle.lemmas.specs.Steps use
+    if_within, lengths_after, lengths_symbol, with_code-none, with_code-some, with_run_is
 
-pub listed_at : {c : code-Code} {l k : ℕ} (v w x : ℕ)
-    → Listed c l k
-    → get_elem? c.sorted k ≡ some v
-    → get_elem? c.words k ≡ some w
-    → x % 2 ^ l ≡ w
-    → At (lengths_of c) v l x
-listed_at {c} {k} v w x listed symbol word e =
-    rw (← (read c.sorted k v symbol).1)
-      (At-mod _ _ _ _ x listed.at (e ∙ sym (mod-eq_of_lt listed.fits ∙ (read c.words k w word).1)))
+mod _ {input : List ℕ} {at w n : ℕ} (buffered : Buffered input at w n) where
+  pub peeked : (k : ℕ)
+      → k ≤ n
+      → at + k ≤ length input * 8
+      → ahead input at ≡ lsb k (w % 2 ^ k) ++ ahead input (at + k)
+  peeked k few inside = rw (buffer-peek buffered k few) (ahead-split input at k inside)
 
-pub two_fields : (x low a high b : ℕ)
-    → low < 2 ^ a
-    → x % 2 ^ (b + a) ≡ high * 2 ^ a + low
-    → (x % 2 ^ a ≡ low) × (x / 2 ^ a % 2 ^ b ≡ high)
-two_fields x low a high b h e = (rw (← mod-mod-pow x a (b + a) omega, e) (mod_low high a low h),
-    rw (← field_of, e) (shr_high high a low h))
+  pub counts_read : (literals distances count : ℕ)
+      → (14 ≤ n) × (at + 14 ≤ length input * 8)
+      → (literals ≡ w % 32 + 257) × (distances ≡ w / 32 % 32 + 1) × (count ≡ w / 1024 % 16 + 4)
+      → header (ahead input at)
+        ≡ pick
+            (leb literals 286 && leb distances 30)
+            (with_triples count
+              (ahead input (at + 14))
+              (after_triples literals (literals + distances)))
+            none
+  counts_read literals distances count there are =
+      let x = w % 2 ^ 14 in
+      let low : (literals ≡ x % 32 + 257)
+          × (distances ≡ x / 32 % 32 + 1)
+          × (count ≡ x / 1024 % 16 + 4) =
+        omega are in
+      ap header (peeked 14 there.0 there.1)
+      ∙ rw (low.0, low.1, low.2) (header_head x (ahead input (at + 14)))
 
-pub whole_pair : (ls ds : List ℕ) (u a v b x : ℕ)
-    → Code ls
-    → At ls u a x
-    → At ls v b (x / 2 ^ a)
-    → u < 256
-    → v < 256
-    → a + b ≤ 25
-    → Whole ls ds x (literals (v * 256 + u) 2) (a + b)
-unfolding pick copy_back
-whole_pair ls ds u a v b x c first second hu hv few = record {
-  bits = omega first.some;
-  shape = inl (refl, omega, omega);
-  goes = λ s at out e.
-      let low : (v * 256 + u) % 256 ≡ u = omega in
-      let high : (v * 256 + u) / 256 % 256 ≡ v = omega in
-      rw (low, high, ← add_assoc at a b, from_literal ls ds s out at c u a (rw e first) hu,
-          from_literal ls ds s _ (at + a) c v b (rw (num-add, e) second) hv, append_assoc)
-        (within_both (at + a) (at + a + b) _ _ omega);
-}
+-- ---- runs of lengths
 
-pub whole_match : (ls ds : List ℕ) (run : Run) (k n x : ℕ) (step : Step) (total : ℕ)
-    → IsRun ls run
-    → x % 2 ^ run.bits ≡ run.word
-    → Code ds
-    → At ds k n (x / 2 ^ run.bits)
-    → k ≤ 29
-    → Counts distance_bases distance_extras k step total
-    → step.before ≡ run.bits + n
-    → step.before ≤ 12
-    → run.bytes ≤ step.base
-    → Whole ls ds x (record step { count = 0; run = run.bytes }) total
-whole_match ls ds run k n x step total r word c back known counts before few apart =
-    let all : total ≡ step.before + distance_extra k = unfold distance_extra in counts.all in
-    let mask : step.low ≡ 2 ^ distance_extra k - 1 = unfold distance_extra in counts.mask in
-    let base : step.base ≡ distance_base k = unfold distance_base in counts.base in
-    let copies : 1 ≤ run.bytes = omega (r.bytes, length_bounds r.k r.known) in
-    record {
-      bits = omega (back.some, distance_bounds k known);
-      shape = inr (refl, copies, r.short, apart, omega, mask ∙ ap (λ e. 2 ^ e - 1) omega);
-      goes = λ s at out e.
-          let long : At ls (257 + r.k) r.n (num s at) =
-            At-mod ls _ r.n run.word _ r.at
-              (rw (e, ← word) (sym (mod-mod-pow x r.n run.bits (omega r.bits)))) in
-          let bytes : length_base r.k + x / 2 ^ r.n % 2 ^ length_extra r.k ≡ run.bytes =
-            rw (r.bytes, ← word, r.bits, add_comm r.n (length_extra r.k), field_of) in
-          let far : distance_base k + x / 2 ^ run.bits / 2 ^ n % 2 ^ distance_extra k
-              ≡ number step x =
-            rw (number_is step (distance_extra k) x x mask refl, base, before, shr-shr) in
-          let end : at + run.bits + (n + distance_extra k) ≡ at + total = omega in
-          rw (from_length ls ds s out at r.code r.k r.n long r.known, ← r.bits, e, bytes,
-              from_distance ls ds s out (at + run.bits) c run.bytes k n (rw (num-add, e) back)
-                known,
-              num-add, e, far, end, ne_eqb run.bytes 0 omega, append-nil)
-            (within_both _ _ _ _ omega);
-    }
+mod _ where
+  unfolding run_bases run_extras run_least run_extra
 
-mod _ {ls : List ℕ} {x total : ℕ} {step : Step}
-    (long : Number length_bases length_extras ls 257 x step total) where
-  unfolding length_base length_extra
+  pub length-run_bases : length run_bases ≡ 19
+  length-run_bases = refl
 
-  pub length_small : step.base + step.low ≤ 258 × total ≤ step.before + 5
-  length_small = omega (long.counts, length_bounds step.count (omega long.known))
+  base_is : (s : ℕ) → s < 19 → get_or run_bases s 0 ≡ run_least s
+  base_is = eq_of_all_below 19 _ run_least refl
 
-  pub is_run : (extra word : ℕ)
-      → Code ls
-      → x < 2 ^ step.before
-      → extra ≤ step.low
-      → step.base + extra ≤ 32
-      → word ≡ extra * 2 ^ step.before + x
-      → IsRun ls (record { word = word; bits = total; bytes = step.base + extra })
-  is_run extra word c fits few short e = record {
-    code = c;
-    k = step.count;
-    n = step.before;
-    known = omega long.known;
-    at = At-mod _ _ _ x word long.at (rw e (mod_low extra _ x fits ∙ sym (mod-eq_of_lt fits)));
-    bits = long.counts.all;
-    fits =
-        rw (e, long.counts.all, add_comm step.before)
-          (joined_lt x extra _ (length_extra step.count) fits (omega long.counts.mask));
-    bytes = rw (e, shr_high extra _ x fits, long.counts.base);
-    short = short;
-  }
+  extra_is : (s : ℕ) → s < 19 → get_or run_extras s 0 ≡ run_extra s
+  extra_is = eq_of_all_below 19 _ run_extra refl
 
-found_in_set : (runs : List Run) (at i : ℕ) (new run : Run)
-    → get_elem? (set runs at new) i ≡ some run
-    → (new ≡ run) ⊎ (i ≢ at × (get_elem? runs i ≡ some run))
-found_in_set (r ∷ runs) (suc at) (suc i) new run e = grind_qf (found_in_set runs at i new run e)
-found_in_set (r ∷ runs) zero zero new run e = grind_qf
-found_in_set runs at i new run e = grind_qf
+  sizes : (s e : ℕ)
+      → e < 2 ^ run_extra s
+      → (1 ≤ run_least s + e) × (8 < run_least s + e → 17 ≤ s) × (run_extra s ≤ 7)
+  sizes s e h = grind_qf
 
-pub one_more_run : (ls : List ℕ) (runs : List Run) (count : ℕ) (new : Run)
-    → count < 32
-    → IsRun ls new
-    → AreRuns ls runs count
-    → AreRuns ls (set runs count new) (count + 1)
-one_more_run ls runs count new room is old = (omega,
-    λ i run h e. elim (found_in_set runs count i new run e) [
-      | inl same ↦ rw (← same) is
-      | inr other ↦ old.1 i run omega other.1
-    ])
+pub record Run (ls input : List ℕ) (at total : ℕ) (done : List ℕ) (s taken run : ℕ) : Type 0 where
+  pub size : (1 ≤ run) × (8 < run → 17 ≤ s) × (taken ≤ 22)
+  pub cut :
+      length input * 8 < at + taken → lengths_after (words ls) total done (ahead input at) ≡ none
+  pub read :
+      at + taken ≤ length input * 8
+      → lengths_after (words ls) total done (ahead input at)
+        ≡ pick (s == 16 && length done == 0) none (
+            if_within
+              (words ls)
+              total
+              (done ++ replicate run (run_value s done))
+              (ahead input (at + taken)))
+
+mod _ {ls : List ℕ} (code : Code ls) (input : List ℕ) (at total : ℕ) (done : List ℕ)
+    (more : length done < total) where
+  pub no_run :
+      ((v n : ℕ) → ¬ (At ls v n (num input at)))
+      → lengths_after (words ls) total done (ahead input at) ≡ none
+  no_run nothing =
+      lengths_symbol (words ls) total done _ more
+      ∙ with_code-none (words ls) _ _ (look_none input ls at code nothing)
+
+  pub a_run : {w m : ℕ} (s n taken run : ℕ)
+      → Buffered input at w m
+      → (22 ≤ m) × (s < 19)
+      → At ls s n (num input at)
+      → taken ≡ n + get_or run_extras s 0
+      → run ≡ get_or run_bases s 0 + bit_and (w / 2 ^ n) (2 ^ get_or run_extras s 0 - 1)
+      → Run ls input at total done s taken run
+  a_run {w} s n taken run buffered known found all long =
+      let k = run_extra s in
+      let e = num input (at + n) % 2 ^ k in
+      let short = At-short ls s n _ code found in
+      let size = sizes s e (mod-lt _ (pow_pos k)) in
+      let extra : w / 2 ^ n % 2 ^ k ≡ e =
+        buffer-peek (buffer-drop buffered n (omega known)) k (omega (known, size)) in
+      let is : run ≡ run_least s + e =
+        rw (base_is s known.1, extra_is s known.1, and_mask (w / 2 ^ n) k, extra) at long in
+      let next : at + taken ≡ at + n + k = omega (extra_is s known.1) in
+      let symbol = lengths_symbol (words ls) total done (ahead input at) more in
+      let hit = λ (h : at + n ≤ length input * 8).
+        symbol
+        ∙ with_code-some (words ls) _ _ s _ (look_hit input ls at code s n found h)
+        ∙ with_run_is (words ls) total s done _ in
+      record {
+        size = omega size;
+        cut = λ h.
+            split (at + n) (length input * 8) (λ l. hit l ∙ num-with_end input (at + n) k _ l omega)
+              λ l. symbol ∙ with_code-none (words ls) _ _ (look_end input ls at code s n found l);
+        read = λ h. rw (is, next) (hit omega ∙ num-with input (at + n) k _ omega);
+      }
+
+eight : (v : ℕ) → v < 256 → little_endian 8 (v * 0x0101_0101_0101_0101) ≡ replicate 8 v
+unfolding replicate
+eight v h = grind_qf
+
+pub run_stored : (old new : List ℕ) (filled run v : ℕ)
+    → new ≡ paste filled old (little_endian 8 (v * 0x0101_0101_0101_0101))
+    → (v < 256) × (8 < run → v ≡ 0) × (filled + run + 8 ≤ length old)
+    → ((k : ℕ) → filled + 8 ≤ k → get_or old k 0 ≡ 0)
+    → (take (filled + run) new ≡ take filled old ++ replicate run v)
+      × ((k : ℕ) → filled + run + 8 ≤ k → get_or new k 0 ≡ 0)
+run_stored old new filled run v is fits zeros =
+    rw (is ∙ ap (paste filled old) (eight v fits.0))
+      (ext_get_or 0 _ _ (omega only (lengths, fits))
+          λ i h. grind only (lengths, elements, fits, zeros, h),
+        λ k h. grind only (lengths, elements, fits, zeros, h))

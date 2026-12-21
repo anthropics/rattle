@@ -1,52 +1,44 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What 16 lanes of 32 bits hold after an instruction that works on each alone.
+-- The machine's count of leading zeros.
 
-from Rattle.lemmas.specs.Base use cond, ltb, max, mod-eq_of_lt, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌∙◌, ◌≡◌
-from RattleAssembly.Proofs.Lanes use lane-joined, lane-lt
-from RattleAssembly.State use joined, lane, size32
-from RattleAssembly.Wide use lane_of_two
+from Prim.Native.Nat use log2
+from Rattle.lemmas.specs.Base use
+    pow-suc, pow_pos, refl, split, suc, zero, ℕ, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from RattleAssembly.Scalar use leading_zeros
+from native.Bits use log2_self-le, lt-log2_self
 
-pub record Are (v : ℕ) (f : ℕ → ℕ) : Type 0 where
-  pub at : (k : ℕ) → k < 16 → lane size32 k v ≡ f k
+pub zeros-le : (width n : ℕ) → leading_zeros width n ≤ width
+unfolding leading_zeros
+zeros-le zero n = omega
+zeros-le (suc width) n = grind_qf (zeros-le width (n / 2))
 
-abbrev pub one : (op : ℕ → ℕ) (a : ℕ) → ℕ
-one op a = joined size32 16 λ k. op (lane size32 k a)
+all_zeros : (width : ℕ) → leading_zeros width 0 ≡ width
+unfolding leading_zeros
+all_zeros zero = refl
+all_zeros (suc width) = refl
 
-abbrev pub two : (op : ℕ → ℕ → ℕ) (a b : ℕ) → ℕ
-two op a b = joined size32 16 λ k. op (lane size32 k a) (lane size32 k b)
+above : (width n top : ℕ)
+    → 2 ^ top ≤ n
+    → n < 2 ^ suc top
+    → top < width
+    → top + 1 + leading_zeros width n ≡ width
+unfolding leading_zeros
+above zero n top _ _ never = absurd omega
+above (suc width) n zero low high _ = let half : n / 2 ≡ 0 = omega in rw (half, all_zeros) grind_qf
+above (suc width) n (suc top) low high h =
+    let rest =
+      above width (n / 2) top (omega (pow-suc 2 top)) (omega (pow-suc 2 (suc top))) omega in
+    grind_qf (pow_pos (suc top))
 
-abbrev pub greater : ℕ → ℕ → ℕ
-greater x y = cond (ltb y x) x y
-
-pub given : {f g : ℕ → ℕ} → ((k : ℕ) → k < 16 → f k % 2 ^ 32 ≡ g k) → Are (joined size32 16 f) g
-given same = record { at = λ k h. lane-joined size32 k 16 _ h ∙ same k h }
-
-mod _ {a : ℕ} {f : ℕ → ℕ} (p : Are a f) where
-  pub fits : (k : ℕ) → k < 16 → f k < 2 ^ 32
-  fits k h = rw (← p.at k h) (lane-lt size32 k a)
-
-  pub each :
-      (op : ℕ → ℕ) {g : ℕ → ℕ} → ((k : ℕ) → k < 16 → op (f k) % 2 ^ 32 ≡ g k) → Are (one op a) g
-  each op same = given λ k h. rw (p.at k h) (same k h)
-
-mod _ {a b : ℕ} {f g : ℕ → ℕ} (p : Are a f) (q : Are b g) where
-  pub both : (op : ℕ → ℕ → ℕ) {r : ℕ → ℕ}
-      → ((k : ℕ) → k < 16 → op (f k) (g k) % 2 ^ 32 ≡ r k)
-      → Are (two op a b) r
-  both op same = given λ k h. rw (p.at k h, q.at k h) (same k h)
-
-  pub greatest : Are (two greater a b) λ k. max (f k) (g k)
-  greatest = both greater λ k h. grind_qf (fits p k h, fits q k h)
-
-  -- The first holds indices into the second.
-  pub looked_up : Are (one (λ x. lane size32 (x % 16) b) a) λ k. g (f k % 16)
-  looked_up =
-      each p (λ x. lane size32 (x % 16) b) λ k h. mod-eq_of_lt (lane-lt size32 _ b) ∙ q.at _ omega
-
-  pub in_first : (k : ℕ) → k < 16 → lane_of_two size32 k a b % 2 ^ 32 ≡ f k
-  in_first k h = grind_qf (p.at k h, fits p k h)
-
-  pub in_second : (k : ℕ) → k < 16 → lane_of_two size32 (16 + k) a b % 2 ^ 32 ≡ g k
-  in_second k h = grind_qf (q.at k h, fits q k h)
+-- The premises are the fields of the library's `LeadingZeros`.
+pub is_zeros : {width n count : ℕ}
+    → (n ≡ 0 → count ≡ width)
+    → (0 < n → log2 n + 1 + count ≡ width)
+    → count ≡ leading_zeros width n
+is_zeros {width} {n} of_zero above_one =
+    split n 0 (λ none. let same : n ≡ 0 = omega in rw (same, all_zeros) (of_zero same))
+      λ some.
+        let sum = above_one some in
+        omega (above width n (log2 n) (log2_self-le n some) (lt-log2_self n) omega)

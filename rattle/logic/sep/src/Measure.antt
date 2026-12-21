@@ -1,133 +1,166 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `triples/src/Measure.antt`.
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
-from RattleTriples.Measure use
-    Below, ByDepth, Depth, IsNoDeeper, IsShallower, Measure, above_all, above_both, at_depth,
-    bounded, by_step, first_below, no_calls, none_below, one_below, same_depth, second_below,
-    shallower, unbounded, ≺_trans, ◌≺◌, ◌⊏◌
-from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+-- What proofs need about `triples/src/Memory.antt`.
+mod Memory {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌, ◌⊢◌
+from RattleAssertions.Ghost {𝓁} use variable
+from RattleAssertions.Quantifiers use truth
+from RattleAssertions.Shares use Piece, Share, Splits, half, in_halves, to_first, to_second
+from RattleAssertions.Views use ◌⊆◌
+from RattleLanguage.Value use BlockId, Byte, Pointer
+from RattleMachine.History use Location, View, join
+from RattleMemory.Memory use block_id
+from RattleSep.Derived {𝓁} use seen_twice
+from RattleSep.Ghost {𝓁} use agree, halve, rejoin
+from RattleSep.Obtaining use learn
+from RattleSep.Outside use Exchange
+from RattleSep.State.Cells {𝓁} use over_agree, over_join, over_split
+from RattleSpecs.Proofs.SepAssertion {𝓁} use
+    along, assoc, assoc', first, itself, mono, rotate, ⊆_left, ⊆_right, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use seen_both
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
+from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, have, ◌>>=◌, ◌>>◌
+from RattleTriples.Locations use covers, located
+from RattleTriples.Memory {𝓁} use
+    Machine, Protocol, address_at, byte_at, span_at, unseen_pieces, untouched, value_piece
+from RattleTriples.Permissions use Permissions
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use none, some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub as_deep : {it : Depth} → IsNoDeeper it it
-as_deep = record { keeps = λ _ less. less }
+abbrev pub every_call : (Allowed : List Exchange → Type 𝓁) → Protocol
+every_call Allowed = record { covers = λ _. true; Allowed = Allowed }
 
-pub no_deeper_trans : {a b c : Depth} → IsNoDeeper a b → IsNoDeeper b c → IsNoDeeper a c
-no_deeper_trans first second = record { keeps = λ it less. second.keeps it (first.keeps it less) }
+abbrev pub no_permissions : Permissions
+no_permissions = record { exits = false; calls = λ _. false; detaches = false }
 
-pub least_depth : {high : Depth} → IsNoDeeper (bounded 0 0) high
-least_depth = record {
-  keeps = elim [
-    | unbounded ↦ λ never. never
-    | bounded _ _ ↦ elim [
-      | inl never ↦ absurd (omega only never)
-      | inr (_, never) ↦ absurd (omega only never)
-    ]
-  ];
-}
+mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
+  -- ---- Shares of memory
 
-pub greatest_depth : {low : Depth} → IsNoDeeper low unbounded
-greatest_depth = record { keeps = elim [ unbounded ↦ λ never. never | bounded _ _ ↦ λ _. tt ] }
+  once_seen : (c : Piece Bool) (a b : Bool)
+      → (a ≡ true → b ≡ true)
+      → Splits (cond a none c) (cond b none c) (cond a none (cond b c none))
+  once_seen c false false h = to_first
+  once_seen c false true h = to_second
+  once_seen c true true h = to_first
+  once_seen c true false h = let clash = h refl in absurd cc
 
--- Every descent from this measure is finite.
-pub data Descends (Step : Measure → Measure → Type 0) : Measure → Type 0 where
-  all_smaller : {m : Measure} → ((n : Measure) → Below Step n m → Descends Step n) → Descends Step m
+  pub untouched_later :
+      {V W : View} (q : Share) (l : Location) → V ⊆ W → untouched q l V ⊢ untouched q l W
+  untouched_later {V} {W} q l later =
+      over_split _ _ (unseen_pieces q V) (unseen_pieces q W)
+        (λ _ k. cond (V k) none (cond (W k) (some (q, false)) none))
+        (λ _ k. once_seen (some (q, false)) (V k) (W k) (later.each k))
+      ⨾ first _
 
-abbrev pub Finite : Measure → Type 0
-Finite = Descends ByDepth
+  value_halves : (q : Share) (x : Byte) (k : ℕ)
+      → Splits (value_piece q x k) (value_piece (half q) x k) (value_piece (half q) x k)
+  value_halves q x zero = in_halves
+  value_halves q x (suc k) = in_halves
 
-mod _ {Step : Measure → Measure → Type 0} where
-  smaller : {m n : Measure} → Descends Step m → Below Step n m → Descends Step n
-  smaller (all_smaller each) = each _
+  unseen_halves : (q : Share) (b : Bool)
+      → Splits {X = Bool}
+          (cond b none (some (q, false)))
+          (cond b none (some (half q, false)))
+          (cond b none (some (half q, false)))
+  unseen_halves q true = to_first
+  unseen_halves q false = in_halves
 
-  abbrev PartsFinite : Measure → Type 0
-  PartsFinite no_calls = Unit {0}
-  PartsFinite (above_both m n) = Descends Step m × Descends Step n
-  PartsFinite (above_all each) = (i : ℕ) → Descends Step (each i)
-  PartsFinite (at_depth _ _) = Descends Step no_calls
+  pub span_split : (q : Share) (l : Location) (f : ℕ → Byte)
+      → span_at q l f ⊢ span_at (half q) l f ∗ span_at (half q) l f
+  unfolding span_at
+  span_split q l f = by do
+    from [ "values", "rest" ]
+    V ← obtain "rest" itself
+    have [ "rest" ] [ "rights", "seen", "copy" ] (mono itself (seen_twice _))
+    have [ "values" ] [ "a", "b" ] (
+        over_split _ _ (λ a. value_piece q (f a)) (λ a. value_piece (half q) (f a))
+          (λ a. value_piece (half q) (f a)) λ a. value_halves q (f a))
+    have [ "rights" ] [ "c", "d" ] (
+        over_split _ _ (unseen_pieces q V) (unseen_pieces (half q) V) (unseen_pieces (half q) V)
+          λ _ k. unseen_halves q (V k))
+    have [ "a", "c", "seen" ] [ "one" ] itself
+    exact [ "one", "b", "d", "copy" ]
+        (mono (mono itself (choosing _ V itself)) (mono itself (choosing _ V itself)))
 
-  abbrev StepsFinite : Measure → Type 0
-  StepsFinite m = (n : Measure) → Step n m → Descends Step n
+  pub span_join : (q : Share) (l : Location) (f : ℕ → Byte)
+      → span_at (half q) l f ∗ span_at (half q) l f ⊢ span_at q l f
+  unfolding span_at
+  span_join q l f =
+      assoc _ _ _
+      ⨾ by do
+        from [ "a", "c", "b", "d" ]
+        U ← obtain "c" itself
+        V ← obtain "d" itself
+        let W = join U V
+        have [ "c" ] [ "c", "seen" ] (mono (untouched_later (half q) l (⊆_left U V)) itself)
+        have [ "d" ] [ "d", "more" ] (mono (untouched_later (half q) l (⊆_right U V)) itself)
+        have [ "a", "b" ] [ "values" ] (
+            over_join _ _ (λ a. value_piece q (f a)) (λ a. value_piece (half q) (f a))
+              (λ a. value_piece (half q) (f a)) λ a. value_halves q (f a))
+        have [ "c", "d" ] [ "rights" ] (
+            over_join _ _ (unseen_pieces q W) (unseen_pieces (half q) W) (unseen_pieces (half q) W)
+              λ _ k. unseen_halves q (W k))
+        exact [ "values", "rights", "seen", "more" ]
+            (mono itself (choosing _ W (mono itself (seen_both _ _))))
 
-  below_finite : (n m : Measure) → Below Step n m → PartsFinite m → StepsFinite m → Descends Step n
-  below_finite _ _ first_below parts _ = parts.0
-  below_finite _ _ second_below parts _ = parts.1
-  below_finite _ _ (one_below i) parts _ = parts i
-  below_finite _ _ none_below parts _ = parts
-  below_finite n _ (by_step step) _ steps = steps n step
-  below_finite n m (≺_trans {m = middle} low high) parts steps =
-      smaller (below_finite middle m high parts steps) low
+  address_halves :
+      (q : Share) (a : ℕ) → address_at q a ⊢ address_at (half q) a ∗ address_at (half q) a
+  unfolding address_at
+  address_halves q a =
+      for_each λ f. halve _ _ _ _ ⨾ mono (choosing _ f itself) (choosing _ f itself)
 
-  by_parts : (m : Measure) → PartsFinite m → StepsFinite m → Descends Step m
-  by_parts m parts steps = all_smaller λ n h. below_finite n m h parts steps
+  address_whole :
+      (q : Share) (a : ℕ) → address_at (half q) a ∗ address_at (half q) a ⊢ address_at q a
+  unfolding address_at
+  address_whole q a = by do
+    from [ "a", "b" ]
+    f ← obtain "a" itself
+    g ← obtain "b" itself
+    e ← learn [ "a", "b" ] (agree _ _ _ _ _ _)
+    exact [ "a", "b" ]
+        (mono (along (variable M.addresses a (half q)) e) itself ⨾ choosing _ g (rejoin _ _ _ _))
 
-  by_leaves : ((m : Measure) → StepsFinite m) → (m : Measure) → Descends Step m
-  by_leaves steps no_calls = by_parts no_calls tt (steps _)
-  by_leaves steps (above_both a b) =
-      by_parts (above_both a b) (by_leaves steps a, by_leaves steps b) (steps _)
-  by_leaves steps (above_all each) =
-      by_parts (above_all each) (λ i. by_leaves steps (each i)) (steps _)
-  by_leaves steps (at_depth d m) =
-      by_parts (at_depth d m) (by_parts no_calls tt (steps _)) (steps _)
+  pub byte_split : (q : Share) (p : Pointer) (x : Byte)
+      → byte_at q p x ⊢ byte_at (half q) p x ∗ byte_at (half q) p x
+  unfolding byte_at
+  byte_split q p x = for_each λ z.
+      mono (span_split _ _ _) (address_halves q p.address)
+      ⨾ assoc _ _ _
+      ⨾ mono itself (rotate _ _ _)
+      ⨾ assoc' _ _ _
+      ⨾ mono (choosing _ z itself) (choosing _ z itself)
 
-abbrev FiniteBelow : Depth → Type 0
-FiniteBelow e = (d : Depth) → IsShallower d e → (m : Measure) → Finite (at_depth d m)
+  pub byte_span : {id : BlockId} (q : Share) (p : Pointer) (x : Byte)
+      → block_id p ≡ some id
+      → byte_at q p x ⊢ span_at q (located id p.address 1) (λ _. x) ∗ address_at q p.address
+  unfolding byte_at
+  byte_span {id} q p x e = for_each λ z.
+      let both = sym z.1 ∙ e in
+      let same_block : z.0 ≡ id = cc in
+      mono (along (λ b. span_at q (located b p.address 1) λ _. x) same_block) itself
 
-no_step_to_none : (n : Measure) → ByDepth n no_calls → Finite n
-no_step_to_none _ step = elim step [ ]
+  pub byte_join : (q : Share) (p : Pointer) (x : Byte)
+      → byte_at (half q) p x ∗ byte_at (half q) p x ⊢ byte_at q p x
+  unfolding byte_at
+  byte_join q p x = for_each_beside _ _ λ z.
+      mono itself (byte_span (half q) p x z.1)
+      ⨾ assoc _ _ _
+      ⨾ mono itself (rotate _ _ _)
+      ⨾ assoc' _ _ _
+      ⨾ choosing _ z (mono (span_join _ _ _) (address_whole q p.address))
 
-step_finite : (e : Depth) (m n : Measure)
-    → ByDepth n (at_depth e m)
-    → FiniteBelow e
-    → ((l : Measure) → l ⊏ m → Finite (at_depth e l))
-    → Finite n
-step_finite _ _ _ (same_depth less) _ within = within _ less
-step_finite _ _ _ (shallower less) below _ = below _ less _
-
-within_depth :
-    (e : Depth) → FiniteBelow e → (m : Measure) → Descends (λ _ _. ⊥) m → Finite (at_depth e m)
-within_depth e below m (all_smaller each) =
-    by_parts (at_depth e m) (by_parts no_calls tt no_step_to_none)
-      λ n step. step_finite e m n step below λ l less. within_depth e below l (each l less)
-
-depth_finite : (e : Depth) → FiniteBelow e → (m : Measure) → Finite (at_depth e m)
-depth_finite e below m = within_depth e below m (by_leaves (λ _ _ never. absurd never) m)
-
-by_calls : (chains : ℕ)
-    → ((a n : ℕ) → a < chains → (m : Measure) → Finite (at_depth (bounded a n) m))
-    → (limit a n : ℕ) → a ≡ chains
-    → n < limit
-    → (m : Measure) → Finite (at_depth (bounded a n) m)
-by_calls _ _ zero _ _ _ never = absurd (omega only never)
-by_calls chains lower (suc limit) a n same few = depth_finite (bounded a n) (elim [
-  | unbounded ↦ λ never. absurd never
-  | bounded b k ↦ elim [
-    | inl less ↦ lower b k (omega only (less, same))
-    | inr (equal, fewer) ↦
-        by_calls chains lower limit b k (omega only (equal, same)) (omega only (fewer, few))
-  ]
-])
-
-by_chains : (limit a n : ℕ) → a < limit → (m : Measure) → Finite (at_depth (bounded a n) m)
-by_chains zero _ _ never = absurd (omega only never)
-by_chains (suc limit) a n few =
-    by_calls a (λ b k less. by_chains limit b k (omega only (less, few))) (suc n) a n refl omega
-
-any_depth_finite : (it : Depth) (m : Measure) → Finite (at_depth it m)
-any_depth_finite it =
-    depth_finite it
-      (elim [ unbounded ↦ λ never. absurd never | bounded a n ↦ λ _. by_chains (suc a) a n omega ])
-
-steps_finite : (m n : Measure) → ByDepth n m → Finite n
-steps_finite _ _ (same_depth {d = d} _) = any_depth_finite d _
-steps_finite _ _ (shallower {d = d} _) = any_depth_finite d _
-
-pub measure_finite : (m : Measure) → Finite m
-measure_finite = by_leaves steps_finite
-
-no_cycle : (m : Measure) → Finite m → ¬ (m ≺ m)
-no_cycle m (all_smaller each) h = no_cycle m (each m h) h
-
-pub ≺_irreflexive : {m : Measure} → ¬ (m ≺ m)
-≺_irreflexive {m} = no_cycle m (measure_finite m)
+  pub byte_agree :
+      (q r : Share) (p : Pointer) (x y : Byte) → byte_at q p x ∗ byte_at r p y ⊢ truth (x ≡ y)
+  unfolding byte_at span_at
+  byte_agree q r p x y = for_each_beside _ _ λ z.
+      let l = located z.0 p.address 1 in
+      let here : covers l z.0 p.address ≡ true = grind in
+      mono (first _ ⨾ first _) (byte_span r p y z.1 ⨾ first _ ⨾ first _)
+      ⨾ over_agree _ l l (λ _. value_piece q x) (λ _. value_piece r y) z.0 p.address 0 here here
+          refl refl
+      ⨾ for_each λ h. let e = h.0 in give cc

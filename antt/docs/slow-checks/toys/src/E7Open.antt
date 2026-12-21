@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Toy of docs/slow-checks/7-function.md: E7Value with a variable function for the count's step; both recursive calls are handed to what picks one.
+-- Toy of docs/slow-checks/7-function.md, the form that antt cures itself: both recursive calls are handed as values to a helper that picks one, and the count's step is a constructor.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -18,22 +18,35 @@ is_zero zero = true
 is_zero (suc n) = false
 
 -- both recursive calls are handed to the helper as values
-abbrev count : (ℕ → ℕ) → ℕ → L → ℕ
-count s acc nil = acc
-count s acc (cons x xs) = w (count s (s acc) xs) (count s acc xs) (is_zero x)
+abbrev count : ℕ → L → ℕ
+count acc nil = acc
+count acc (cons x xs) = w (count (suc acc) xs) (count acc xs) (is_zero x)
   where
     w : ℕ → ℕ → Bool → ℕ
     w a b true = a
     w a b false = b
 
-o8 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))) (s (s (s (s (a)))))
-o8 s a = refl
+c8 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))) 4
+c8 = refl
 
-o12 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))) (s (s (s (s (s (s (a)))))))
-o12 s a = refl
+c12 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))) 6
+c12 = refl
 
-o16 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))) (s (s (s (s (s (s (s (s (a)))))))))
-o16 s a = refl
+c16 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))) 8
+c16 = refl
 
-o24 : (s : ℕ → ℕ) (a : ℕ) → Id ℕ (count s a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))))))))))) (s (s (s (s (s (s (s (s (s (s (s (s (a)))))))))))))
-o24 s a = refl
+c24 : Id ℕ (count zero (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))))))))))) 12
+c24 = refl
+
+-- the count begun at a variable
+o8 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))) (suc (suc (suc (suc (a)))))
+o8 a = refl
+
+o12 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))) (suc (suc (suc (suc (suc (suc (a)))))))
+o12 a = refl
+
+o16 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (a)))))))))
+o16 a = refl
+
+o24 : (a : ℕ) → Id ℕ (count a (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (cons zero (cons (suc zero) (nil)))))))))))))))))))))))))) (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (a)))))))))))))
+o24 a = refl

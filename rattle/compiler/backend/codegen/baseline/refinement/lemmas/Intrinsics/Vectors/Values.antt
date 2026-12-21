@@ -1,260 +1,191 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An expression on scalars, in one lane.
+-- The words that a loop keeps in the frame, and how they outlast the code for a lane.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
-from Rattle.assembler.specs.Assembler use Is, Placement, ◌▹◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong, stored_writes
 from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use Core
+from Rattle.assembler.specs.Machine use Core, effective, load, set_bytes
 from Rattle.x64_refinement.specs.Convention use word_bytes
-from Rattle.x64_refinement.specs.Instructions use Mov, Rax, Rdx
-from Rattle.x64_refinement.specs.Internal.Assign use LongValue, ValueCode, needs_long
-from Rattle.x64_refinement.specs.Internal.Codegen use small
-from Rattle.x64_refinement.specs.Internal.Intrinsic use LoadOperands, Operate
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use in_lane
-from Rattle.x64_refinement.specs.Internal.Intrinsic.Vector use
-    InLane, ScalarValue, operands_of, renamed
+from Rattle.x64_refinement.specs.Instructions use Rax, Rbp, Rdx, Register
+from Rattle.x64_refinement.specs.Internal.Codegen use StoreWord
+from Rattle.x64_refinement.specs.Internal.Frame use below
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, HoldsIn, PublicIn, assuming, go, the_context
-from Rattle.x64_refinement.specs.Lemmas.Changes use CanAfford, IsInside
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Arguments use
-    giving, if_available, if_found, no_action
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Assignment use loads_and_operates
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Funnels use funnel_computes
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Bytes use holds_of_pair, holds_of_word
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Fetching use
-    AreFetched, AtLane, HaveLanes, Yields, no_lanes_yet, run_fetch_all, with_fewer
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Reading use lane_read, run_load_plain
-from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Vectors.Renaming use
-    LackOne, ReadAlike, needs_operands, same_action, still_works
-from Rattle.x64_refinement.specs.Lemmas.Invariant use Ready, Scope, kept
-from Rattle.x64_refinement.specs.Lemmas.Operands use constant_cases
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Rvalues use ComputesPair, long_value_computes
-from Rattle.x64_refinement.specs.Lemmas.Scalars.MulAdd use mul_add_computes
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Pairs use by_choice
-from Rattle.x64_refinement.specs.Lemmas.Scalars.Rvalues use
-    binary_computes, bit_cast_computes, cast_computes, choose_bits_computes, rounding_cast_computes,
-    truncating_cast_computes, unary_computes
-from Rattle.x64_refinement.specs.Lemmas.Values use Represents
-from RattleDenotation.Context use Action, gives, has_type
-from RattleDenotation.Denotation use run_action
-from RattleDenotation.Expressions use Locals, evaluate, read, scalar_value
-from RattleDenotation.Intrinsics use intrinsic_action
-from RattleDenotation.Vectors use lane_of
-from RattleLanguage.Operators use constant_value
-from RattleLanguage.Options use bind, traverse
-from RattleLanguage.Proofs.Options use only_if_found
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Intrinsic, Operand, Rvalue, Ty, works_on_lanes
-from RattleLanguage.Target use has_intrinsic
-from RattleLanguage.Types use Concrete
-from RattleLanguage.Value use Value, Values, aggregate
-from RattleTrees.Tree use ◌>>=◌
-from native.List use length
-from std.Bool use cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+    Activation, Advances, Aim, At, Heap, HoldsIn, Shared, assuming, frame_base, go
+from Rattle.x64_refinement.specs.Lemmas.Changes use is_unreachable, with_scratch
+from Rattle.x64_refinement.specs.Lemmas.Control.Scopes use
+    can_deepen, holding, pinned_byte, pinning, watching, with_hold, with_pins, with_watch,
+    without_hold, without_pins, without_watch
+from Rattle.x64_refinement.specs.Lemmas.Invariant use
+    IsFrame, IsInRoom, IsScratch, Kept, Ready, Scope, bounds, kept
+from Rattle.x64_refinement.specs.Lemmas.Operands use
+    can_read_private, can_write_private, effective-below
+from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use ReadsAs, reads_at
+from RattleDenotation.Expressions use Locals
+from RattleFunction.Agreement use IsWellFormed
+from RattleFunction.Proofs.Blocks use by_test
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Value use Value
+from RattleMachine.Thread use Computation
+from std.Bool use true
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst⁻¹, ◌≡◌
 
-mod _ (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
-    (locals : Locals) (from to : ℕ) (is_running : IsInside this aim.frames) where
-  abbrev Gives : Rvalue → Type 0
-  Gives rvalue = Yields aim scope locals from to (evaluate (the_context this) locals rvalue)
+abbrev pub in_pair : Core → ℕ
+in_pair s = s.register Rax + 2 ^ 64 * s.register Rdx
 
-  can_afford : (h : Heap) → CanAfford this aim.frames none h
-  can_afford _ = (is_running, record { may_build = λ never. absurd (cc only never) })
+mod _ {linked : Linked} (this : Activation linked) where
+  -- The value's bytes are the first of `rdx:rax`.
+  abbrev pub InRegisters : Shared → Core → Value → Type 0
+  InRegisters shared s value = HoldsIn this shared value (word_bytes (in_pair s))
 
-  of_pair : (rvalue : Rvalue) → ComputesPair at aim scope from to rvalue → Gives rvalue
-  of_pair _ computes h s next ready rest =
-      computes locals h s next ready λ value after t still in_pair. assuming λ _ words.
-        rest value after t still λ _ _.
-          holds_of_pair this after.shared value _ _ (words.register Rax, words.register Rdx) in_pair
+  abbrev pub word_at_depth : (depth : ℕ) (bytes : ℕ → ℕ) → ℕ
+  word_at_depth depth = load 8 (frame_base this - depth)
 
-  of_word : (rvalue : Rvalue)
-      → works_on_lanes rvalue ≡ true
-      → ValueCode this.plan scope.depth rvalue at from to
-      → Gives rvalue
-  of_word rvalue works code h s next ready rest = by_form rvalue works code
-    where
-      then_rest : (value : Value) (after : Heap) (t : Core)
-          → Ready scope scope.bottom locals after.shared (kept t)
-          → ((ty : Ty)
-              → has_type (the_context this) value ty ≡ true
-              → Represents (PublicIn this after.shared) (t.register Rax) value)
-          → At aim (next value) after to t
-      then_rest value after t still represents = rest value after t still λ ty is_typed.
-          holds_of_word this after.shared value _ (t.register Rdx) (represents ty is_typed)
+mod _ {linked : Linked} {this : Activation linked} (scope : Scope this) where
+  -- The word is there as long as the scope lasts.
+  abbrev pub HasWord : (depth word : ℕ) → Type 0
+  HasWord depth word =
+      (locals : Locals) (h : Heap) (s : Core) (rsp : ℕ)
+      → Ready scope rsp locals h.shared (kept s)
+      → IsWellFormed this.host.setting h.shared.memory s.bytes
+      → ReadsAs this h s (below Rbp depth) word
 
-      by_form : (own : Rvalue)
-          → works_on_lanes own ≡ true
-          → ValueCode this.plan scope.depth own at from to
-          → At aim (run_action (evaluate (the_context this) locals own) >>= next) h from s
-      by_form (Mir.unary operator ty source) _ it =
-          unary_computes at aim scope from to operator ty source it locals h s next (can_afford h)
-            ready then_rest
-      by_form (Mir.binary operator ty left right) _ it =
-          binary_computes at aim scope from to operator ty left right it locals h s next
-            (can_afford h) ready then_rest
-      by_form (Mir.mul_add mode ty left right addend) _ it =
-          mul_add_computes at aim scope from to mode ty left right addend it locals h s next
-            (can_afford h) ready then_rest
-      by_form (Mir.cast old new source) _ it =
-          cast_computes at aim scope from to old new source it locals h s next (can_afford h) ready
-            then_rest
-      by_form (Mir.rounding_cast mode old new source) _ it =
-          rounding_cast_computes at aim scope from to mode old new source it locals h s next
-            (can_afford h) ready then_rest
-      by_form (Mir.truncating_cast old new source) _ it =
-          truncating_cast_computes at aim scope from to old new source it locals h s next
-            (can_afford h) ready then_rest
-      by_form (Mir.bit_cast old new source) _ it =
-          bit_cast_computes at aim scope from to old new source it locals h s next (can_afford h)
-            ready then_rest
-      by_form (Mir.choose_bits format source) _ it =
-          choose_bits_computes at aim scope from to format source it locals h s next (can_afford h)
-            ready then_rest
-      by_form (Mir.operand _) _ never = absurd never
-      by_form (Mir.saturating_cast _ _ _) _ never = absurd never
-      by_form (Mir.intrinsic _ _) _ never = absurd never
-      by_form _ never _ = absurd (cc only never)
+  -- A statement may use the word at this depth.
+  abbrev pub IsFree : (depth : ℕ) → Type 0
+  IsFree depth = (scope.depth + 8 ≤ depth) × (depth ≤ this.plan.greatest_depth)
 
-  of_intrinsic : (name : Intrinsic) (operands : List Operand)
-      → (LoadOperands this.plan 0 operands
-            ▹ Operate this.plan name (length operands)
-            ▹ Is (Mov Rdx (small 0)))
-          at from to
-      → Gives (Mir.intrinsic name operands)
-  of_intrinsic name operands code h s next ready rest =
-      if_available next (has_intrinsic (the_context this).declarations.target name) _ (
-        if_found next (traverse (read (the_context this) locals) operands)
-          (intrinsic_action (the_context this) name)
-          λ values found.
-            loads_and_operates at aim scope locals next code.middle code.rest.middle
-              (λ value after t still holds.
-                let alone : t.register Rax ≡ t.register Rax + 2 ^ 64 * 0 = omega only in
-                go code.rest.rest tt tt refl (
-                  rest value after _ still λ _ _.
-                    subst (λ word. HoldsIn this after.shared value (word_bytes word)) alone holds))
-              is_running h from s ready name operands values code.first code.rest.first found)
+  -- The address is in the part of the frame from the scope's depth to this one.
+  abbrev pub IsPast : (depth address : ℕ) → Type 0
+  IsPast depth address =
+      (frame_base this ≤ address + depth) × (address + scope.depth < frame_base this)
 
-  of_arithmetic : (rvalue : Rvalue)
-      → works_on_lanes rvalue ≡ true
-      → cond
-          (needs_long this.plan rvalue)
-          (LongValue this.plan scope.depth rvalue)
-          (ValueCode this.plan scope.depth rvalue)
-          at from to
-      → Gives rvalue
-  of_arithmetic rvalue works code =
-      by_choice (needs_long this.plan rvalue) _ _ at from to code
-        (λ is long. of_pair rvalue (long_value_computes at aim scope from to rvalue is long))
-        λ _ short. of_word rvalue works short
+  -- The scope in which that part and the rooms keep these bytes.
+  abbrev pub guarded : (depth : ℕ) → Shared → (bytes : ℕ → ℕ) → Scope this
+  guarded depth shared bytes =
+      holding (watching (pinning scope depth scope.bottom bytes) shared) bytes
 
-  scalar_value_yields : (rvalue : Rvalue)
-      → works_on_lanes rvalue ≡ true
-      → ScalarValue this.plan scope.depth rvalue at from to
-      → Gives rvalue
-  scalar_value_yields (Mir.operand source) _ code = λ h s next ready rest.
-      if_found next (read (the_context this) locals source) gives λ value is_read.
-        giving next value (
-          run_load_plain at to ready source value code is_read
-            λ t near holds. rest value h t (rw near.keeps ready) λ _ _. holds)
-  scalar_value_yields (Mir.intrinsic Intrinsic.funnel_shl operands) _ code =
-      of_pair (Mir.intrinsic Intrinsic.funnel_shl operands)
-        (funnel_computes at aim scope from to true operands code)
-  scalar_value_yields (Mir.intrinsic Intrinsic.funnel_shr operands) _ code =
-      of_pair (Mir.intrinsic Intrinsic.funnel_shr operands)
-        (funnel_computes at aim scope from to false operands code)
-  scalar_value_yields (Mir.intrinsic name operands) _ code = of_intrinsic name operands code
-  scalar_value_yields rvalue works code = of_arithmetic rvalue works code
+mod _ {linked : Linked} {this : Activation linked} {scope : Scope this} {locals : Locals} {rsp : ℕ}
+    (h : Heap) (s : Core) (ready : Ready scope rsp locals h.shared (kept s)) (depth : ℕ)
+    (has_room : depth ≤ this.plan.greatest_depth) where
+  pub effective-depth :
+      (effective (below Rbp depth) s ≡ frame_base this - depth) × (depth ≤ frame_base this)
+  effective-depth =
+      let is_inside : depth ≤ frame_base this = omega only (has_room, scope.places.is_ordered) in
+      (omega only (ready.has_rbp,
+          effective-below Rbp depth s (omega only (is_inside, ready.has_rbp, bounds this))),
+        is_inside)
 
--- ## From the vectors to their lanes
+  pub reads_free :
+      IsWellFormed this.host.setting h.shared.memory s.bytes
+      → scope.depth + 8 ≤ depth
+      → ReadsAs this h s (below Rbp depth) (word_at_depth this depth s.bytes)
+  reads_free well_formed is_past =
+      reads_at this h s _ (frame_base this - depth) _ effective-depth.0
+        (can_read_private this h _ 8 λ a low high.
+          is_unreachable ready.frame well_formed a
+            (inr (inr (omega only (low, high, is_past, has_room, effective-depth.1)))))
+        refl
 
-no_constant : (ty : Ty) (bits : ℕ) (own : Concrete) (variant : ℕ) (fields : Values)
-    → ¬ (constant_value ty bits ≡ some (aggregate own variant fields))
-no_constant Ty.unit _ _ _ _ found = cc only (only_if_found _ _ found).1
-no_constant Ty.bool _ _ _ _ found = cc only (only_if_found _ _ found).1
-no_constant (Ty.int _) _ _ _ _ found = cc only (only_if_found _ _ found).1
-no_constant (Ty.float _) _ _ _ _ found = cc only (only_if_found _ _ found).1
-no_constant (Ty.maybe_nan _) _ _ _ _ found = cc only (only_if_found _ _ found).1
-no_constant _ _ _ _ _ found = cc only found
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation} {h : Heap}
+    {from : ℕ} (to : ℕ) {s : Core} {scope : Scope this} {locals : Locals} {rsp : ℕ}
+    (ready : Ready scope rsp locals h.shared (kept s)) where
+  pub run_store_free : (depth : ℕ) (r : Register)
+      → StoreWord (below Rbp depth) r at from to
+      → IsFree scope depth
+      → (let t = set_bytes 8 (frame_base this - depth) (s.register r) s in
+          Ready scope rsp locals h.shared (kept t) → At aim tree h to t)
+      → At aim tree h from s
+  run_store_free depth r code is_free rest = assuming λ well_formed _.
+      let slot = frame_base this - depth in
+      let (is_slot, is_inside) = effective-depth h s ready depth is_free.1 in
+      let is_scratch : (a : ℕ) → (slot ≤ a) × (a < slot + 8) → IsScratch scope a =
+        λ a inside. inr (omega only (inside, is_inside, is_free)) in
+      go code tt
+        (can_write_private this h _ 8 λ a low high.
+          is_unreachable ready.frame well_formed a
+            (inr (is_scratch a (omega only (low, high, is_slot)))))
+        refl
+        (subst⁻¹ (λ a. At aim tree h to (set_bytes 8 a (s.register r) s)) is_slot
+          (rest (record {
+            frame = with_scratch ready.frame well_formed _ λ a.
+                by_test (in_range (range slot 8) a)
+                  (λ inside. inr (is_scratch a (grind_qf only inside)))
+                  λ outside.
+                    inl (
+                      (stored_writes 8 slot (s.register r) s.bytes).keeps a
+                        (grind_qf only outside));
+            has_rsp = ready.has_rsp;
+            has_rbp = ready.has_rbp;
+            keeps_others = ready.keeps_others;
+          })))
 
-mod _ {linked : Linked} (this : Activation linked) (locals : Locals) (count lane : ℕ) where
-  abbrev pub lane_view : Locals
-  lane_view local = bind (locals local) (lane_of count lane)
+mod _ {linked : Linked} {this : Activation linked} {scope : Scope this} (depth : ℕ)
+    (has_room : (scope.depth ≤ depth) × (depth ≤ this.plan.greatest_depth)) where
+  mod _ {locals : Locals} {old : Shared} {first : Kept}
+      (before : Ready scope scope.bottom locals old first) where
+    first_pinned : IsFrame (pinning scope depth scope.bottom first.bytes) locals old first.bytes
+    first_pinned =
+        with_pins before.frame depth scope.bottom
+          (can_deepen before.frame.is_scope depth has_room.0 has_room.1)
 
-  view_read : (source : Operand)
-      → read (the_context this) lane_view source ≡ lane_read this locals count lane source
-  view_read (Mir.copy _) = refl
-  view_read (Mir.constant ty bits) = by_value (scalar_value (the_context this) ty bits) refl
-    where
-      by_value : (found : Option Value)
-          → scalar_value (the_context this) ty bits ≡ found
-          → found ≡ bind found (lane_of count lane)
-      by_value none _ = refl
-      by_value (some (aggregate _ _ _)) is_value =
-          absurd (elim (constant_cases (the_context this) ty bits _ is_value).1 [
-            | inl (own, makes) ↦ no_constant own bits _ _ _ makes
-            | inr (_, (_, same)) ↦ cc only same
-          ])
-      by_value (some _) _ = refl
+    still_pinned : {others : Locals} {shared : Shared} {bytes : ℕ → ℕ}
+        → IsFrame (guarded scope depth old first.bytes) others shared bytes
+        → IsFrame (pinning scope depth scope.bottom first.bytes) others shared bytes
+          × Advances this old shared
+    still_pinned inner = without_watch first_pinned (without_hold (with_watch first_pinned) inner)
 
-  have_or_lack : (sources : List Operand)
-      → HaveLanes this locals count lane sources ⊎ LackOne (the_context this) lane_view sources
-  have_or_lack [] = inl tt
-  have_or_lack (first ∷ rest) =
-      by_value (lane_read this locals count lane first) refl (have_or_lack rest)
-    where
-      by_value : (found : Option Value)
-          → lane_read this locals count lane first ≡ found
-          → HaveLanes this locals count lane rest ⊎ LackOne (the_context this) lane_view rest
-          → HaveLanes this locals count lane (first ∷ rest)
-            ⊎ LackOne (the_context this) lane_view (first ∷ rest)
-      by_value none lacks _ = inr (inl (view_read first ∙ lacks))
-      by_value (some value) has (inl have) = inl ((value, has), have)
-      by_value (some _) _ (inr lack) = inr (inr lack)
+    pub guards : Ready (guarded scope depth old first.bytes) scope.bottom locals old first
+    guards = record {
+      frame = with_hold (with_watch first_pinned);
+      has_rsp = before.has_rsp;
+      has_rbp = before.has_rbp;
+      keeps_others = before.keeps_others;
+    }
 
-  read_alike : (later : Locals) (sources : List Operand)
-      → AreFetched this locals count lane sources later
-      → ReadAlike (the_context this) lane_view later (in_lane this.plan) sources
-  read_alike _ [] _ = tt
-  read_alike later (first ∷ rest) are = (are.0 ∙ sym (view_read first), read_alike later rest are.1)
+    pub record HasGuarded (others : Locals) (shared : Shared) (k : Kept) : Type 0 where
+      pub ready : Ready scope scope.bottom others shared k
+      pub advances : Advances this old shared
+      pub keeps : (address : ℕ) → IsPast scope depth address → k.bytes address ≡ first.bytes address
+      pub keeps_rooms :
+          this.lends ≡ true
+          → (address : ℕ) → IsInRoom this scope.places address
+          → k.bytes address ≡ first.bytes address
 
-pub in_lane_yields :
-    (at : Placement) {this : Activation at.image} (aim : Aim this) (scope : Scope this)
-    (locals : Locals) (loop count lane from to : ℕ) (rvalue : Rvalue)
-    → AtLane aim scope locals loop count lane
-    → InLane this.plan loop scope.depth rvalue at from to
-    → Yields aim scope locals from to (
-        cond
-          (works_on_lanes rvalue)
-          (evaluate (the_context this) (lane_view this locals count lane) rvalue)
-          none)
-in_lane_yields at {this} aim scope locals loop count lane from to rvalue here code h s next ready
-      rest =
-    let works = code.fact in
-    let sources = operands_of rvalue in
-    let view = lane_view this locals count lane in
-    let Runs =
-      λ (action : Option Action) (pc : ℕ) (t : Core). At aim (run_action action >>= next) h pc t in
-    if_available next (works_on_lanes rvalue) _
-      (elim (have_or_lack this locals count lane sources) [
-        | inr lack ↦
-            subst (λ action. Runs action from s)
-              (sym (needs_operands (the_context this) view rvalue lack)) (no_action next)
-        | inl have ↦
-            run_fetch_all at code.code.middle here sources from s locals code.code.first have
-              (no_lanes_yet here) ready
-              λ later t _ has is_ready are_fetched.
-                subst (λ action. Runs action code.code.middle t)
-                  (same_action (the_context this) view later (in_lane this.plan) rvalue works
-                    (read_alike this locals count lane later sources are_fetched))
-                  (scalar_value_yields at aim scope later code.code.middle to here.is_running
-                    (renamed (in_lane this.plan) rvalue)
-                    (still_works (in_lane this.plan) rvalue ∙ works) code.code.rest h t next
-                    is_ready
-                    λ value after u still holds.
-                      rest value after u (with_fewer has.grows still) holds)
-      ])
+    pub has_guarded : {others : Locals} {shared : Shared} {k : Kept}
+        → Ready (guarded scope depth old first.bytes) scope.bottom others shared k
+        → HasGuarded others shared k
+    has_guarded inner =
+        let can = can_deepen before.frame.is_scope depth has_room.0 has_room.1 in
+        let (pinned, advances) = still_pinned inner.frame in
+        record {
+          ready = record {
+            frame = without_pins before.frame.is_scope depth scope.bottom first.bytes can pinned;
+            has_rsp = inner.has_rsp;
+            has_rbp = inner.has_rbp;
+            keeps_others = inner.keeps_others;
+          };
+          advances = advances;
+          keeps = λ address is_past.
+              (pinned_byte before.frame.is_scope depth scope.bottom first.bytes pinned address
+                (grind_qf only is_past)).0;
+          keeps_rooms = λ lends. inner.frame.keeps_rooms lends first.bytes refl;
+        }
+
+    pub guarded_word : (own : ℕ)
+        → (scope.depth + 8 ≤ own) × (own ≤ depth)
+        → HasWord (guarded scope depth old first.bytes) own (word_at_depth this own first.bytes)
+    guarded_word own is_inside others h s rsp inner well_formed =
+        let slot = frame_base this - own in
+        let (is_slot, is_low) = effective-depth h s inner own (omega only (is_inside, has_room)) in
+        let (pinned, _) = still_pinned inner.frame in
+        let each = λ (a : ℕ) (inside : (slot ≤ a) × (a < slot + 8)).
+          pinned_byte before.frame.is_scope depth scope.bottom first.bytes pinned a
+            (grind_qf only (inside, is_inside, is_low)) in
+        reads_at this h s _ slot _ is_slot
+          (can_read_private this h _ 8
+            λ a low high. is_unreachable pinned well_formed a (inl (each a (low, high)).1))
+          (load_cong 8 slot slot _ _
+            λ i is_early. ap (◌% 256) (each (slot + i) (omega only is_early)).0)

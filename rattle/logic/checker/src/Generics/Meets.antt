@@ -1,116 +1,289 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An impl's hidden lifetime may be the meet of several, so a callee may ask that a meet outlive one
--- of its lifetimes. The checker tests each part.
-mod Meets {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
+-- What the body of an opening needs, for one type that its `dyn` may hide.
+mod Openings {𝓁} where
+from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Meaning {𝓁} use BoundsHold, lifetime_for
-from RattleChecker.Tables {𝓁} use CalleeInfo
-from RattleDescriptions.Callable {𝓁} use AllOutlive, Regions
-from RattleDescriptions.Calls use Floor
-from RattleDescriptions.Function {𝓁} use Constraint, lasts_the_call
-from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
+from RattleChecker.Checking {𝓁} use Exit, check, without_openings
+from RattleChecker.Goals {𝓁} use
+    CallClauses, Claims, Cut, EveryCut, Goals, GoesOn, Models, argument_model, with_model
+from RattleChecker.Meaning {𝓁} use
+    ForEachBelow, GhostDropLaws, GhostLaws, HandLaw, Laws, ListedLaws, LoopLaw, Moment, Scene,
+    TypeLaws, TypeMeaning, atom_for, concrete_for, constant_at, context_at, meaning_of, mir_locals,
+    name_of
+from RattleChecker.Proofs.Function.Exits {𝓁} use AreSafe, OpeningsAreSound, Outside, with_openings
+from RattleChecker.Steps {𝓁} use
+    Boxing, Opening, State, Steps, Variable, opened_variable, tables_inside
+from RattleChecker.Tables {𝓁} use Starring, TypeInfo, bool_id, info
+from RattleChecker.Tests use Table, find, one_item, split_at
+from RattleDenotation.Denotation use of_trait, with_terms
+from RattleDenotation.Expressions use as_witness
+from RattleDescriptions.Callable {𝓁} use Regions
+from RattleDescriptions.Calls use panic
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Types use Concrete, Environment
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, Scalar
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Model use Model, pair, right_of
+from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.Setting {𝓁} use
     Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleTypes.Lifetime use ⊑_append
-from RattleTyping.Givens {𝓁} use Givens, Shown, floor_at
-from RattleTyping.Relaxed {𝓁} use
-    IsForTheCall, during_in, floor_is, met_inside, relaxed_as, relaxed_lasts, unrelaxed
-from native.Bool use eqb, eqb-eq-true_iff
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Path use refl, subst, sym, ◌≡◌
+from RattleOwnership.Values use non_null_type
+from RattleSep.Statements.Control {𝓁} use Position, Stack, Started, context_for, in_scope
+from RattleSep.Statements.Scopes {𝓁} use IfAllExist
+from RattleSep.Statements.Symbolic use Assigned
+from RattleSpecs.Objects {𝓁} use wide_pointer
+from RattleTyping.Context {𝓁} use
+    Before, Context, Derivation, Evaluated, Shows, with_operand, with_operands
+from RattleTyping.Entry {𝓁} use EachStated, IsOrIsMissing, with_stated
+from RattleTyping.Facts use with_fact
+from RattleTyping.Givens {𝓁} use Givens
+from RattleTyping.Holders.Data {𝓁} use plain_variants
+from RattleTyping.Loans {𝓁} use Key
+from RattleTyping.Rules.Openings {𝓁} use typing_inside
+from RattleTyping.Values {𝓁} use Later
+from native.List use length
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
 
--- Each is a position, and a lifetime that outlives the one there.
-abbrev pub Outliving : Type 0
-Outliving = List (ℕ × Lifetime)
+abbrev pub all_measured : Table Cut → Table (List Variable)
+all_measured (one_item it) = one_item it.measured
+all_measured (split_at middle low high) = split_at middle (all_measured low) (all_measured high)
 
-abbrev pub unmerged : Regions → List (ℕ × ℕ) → Outliving
-unmerged _ [] = []
-unmerged κ (it ∷ rest) = (it.0, lifetime_for κ it.1) ∷ unmerged κ rest
+abbrev pub HasTag : (tag : Model) → Model → Type 0
+HasTag tag m = pair tag (right_of m) ≡ m
 
--- Makes one bound of that at an index and the next, if they are on the same position.
-abbrev pub merged_at : (index : ℕ) → Outliving → Outliving
-merged_at _ [] = []
-merged_at zero [ it ] = [ it ]
-merged_at zero (it ∷ next ∷ rest) =
-    cond (eqb it.0 next.0) ((it.0, it.1 ++ next.1) ∷ rest) (it ∷ next ∷ rest)
-merged_at (suc index) (it ∷ rest) = it ∷ merged_at index rest
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  pub record InnerCalls : Type (𝓁 + 1) where
+    pub ordinary : (account : Model) → List CallClauses
+    pub hands : List CallClauses
+    pub ghost_calls : List (ℕ × CallClauses)
+    pub ghost_drops : List (ℕ × CallClauses)
 
-abbrev pub merged : List ℕ → Outliving → Outliving
-merged [] all = all
-merged (index ∷ rest) all = merged rest (merged_at index all)
+  abbrev pub claims_under : Givens → InnerCalls → Claims → Claims
+  claims_under G it claims = record claims {
+    calls = it.ordinary;
+    hands = it.hands;
+    ghost_calls = it.ghost_calls;
+    ghost_drops = it.ghost_drops;
+    MayPanic = λ π. G.Allows π panic;
+    IsTotal = G.IsTotal;
+  }
 
-abbrev pub as_pairs : Regions → Outliving → List (Lifetime × Lifetime)
-as_pairs _ [] = []
-as_pairs κ (it ∷ rest) = (lifetime_for κ it.0, it.1) ∷ as_pairs κ rest
+  -- The parts of a scene that an opening changes.
+  pub record InnerParts : Type (𝓁 + 1) where
+    pub types : List TypeMeaning
+    pub calls : InnerCalls
+    pub environment : Environment
 
--- A callee's bounds, as its contract has them.
-abbrev pub stated_bounds : Regions → CalleeInfo → List (Lifetime × Lifetime)
-stated_bounds κ listed = as_pairs κ (merged listed.merges (unmerged κ listed.bounds))
+  abbrev pub scene_inside : Scene → Opening → (atoms : Key → ℕ) → InnerParts → Scene
+  scene_inside Z it atoms parts =
+      let X = typing_inside Z.typing parts.environment it.variables in
+      record Z {
+        tables = tables_inside Z.tables it;
+        fixed_atoms = atom_for Z atoms;
+        types = parts.types;
+        typing = X;
+        stack = in_scope Z.typing.frame.environment Z.typing.frame.locals Z.stack;
+        claims = record Z.claims {
+          Invariant = λ type. (meaning_of parts.types type).IsValid;
+          Facts = λ type. (meaning_of parts.types type).Facts;
+          Released = λ type. (meaning_of parts.types type).Released;
+          calls = parts.calls.ordinary;
+          constants = constant_at X.frame;
+          hands = parts.calls.hands;
+          slots = it.tables.hands;
+          ghost_calls = parts.calls.ghost_calls;
+          ghost_drops = parts.calls.ghost_drops;
+        };
+      }
 
-pub within_both : {κ : Lifetime} (α β : Lifetime) → κ ⊑ α → κ ⊑ β → κ ⊑ (α ++ β)
-within_both α β = ⊑_append {α = α} {β = β}
+  abbrev pub type_row : Scene → (type : ℕ) → TypeInfo × TypeMeaning
+  type_row Z type = (info Z.tables type, meaning_of Z.types type)
 
-unmerged_hold : (κ : Regions) (all : List (ℕ × ℕ))
-    → BoundsHold (lifetime_for κ) all
-    → AllOutlive (as_pairs κ (unmerged κ all))
-unmerged_hold _ [] _ = tt
-unmerged_hold κ (_ ∷ rest) hold = (hold.0, unmerged_hold κ rest hold.1)
+  abbrev pub shared_by :
+      (types : List ℕ) → Scene → List (TypeInfo × TypeMeaning) × (Regions × ℕ × List Key × Key × ℕ)
+  shared_by types Z = (map (type_row Z) types, (Z.parameters, Z.tables.lifetime_count,
+      Z.tables.dangling, Z.tables.first_retired_key, Z.tables.longest_path))
 
-one_merge_holds : (κ : Regions) (index : ℕ) (all : Outliving)
-    → AllOutlive (as_pairs κ all)
-    → AllOutlive (as_pairs κ (merged_at index all))
-one_merge_holds _ _ [] hold = hold
-one_merge_holds _ zero [ _ ] hold = hold
-one_merge_holds κ zero (it ∷ next ∷ rest) hold =
-    let after =
-      λ (b : Bool). cond {A = Outliving} b ((it.0, it.1 ++ next.1) ∷ rest) (it ∷ next ∷ rest) in
-    (elim (eqb it.0 next.0) as (λ b. eqb it.0 next.0 ≡ b → AllOutlive (as_pairs κ (after b))) [
-      | true ↦ λ e.
-          let same = sym ((eqb-eq-true_iff it.0 next.0).0 e) in
-          let second = subst (λ at. lifetime_for κ at ⊑ next.1) same (hold.1).0 in
-          (within_both it.1 next.1 hold.0 second, (hold.1).1)
-      | false ↦ λ _. hold
-    ])
-      refl
-one_merge_holds κ (suc index) (_ ∷ rest) hold = (hold.0, one_merge_holds κ index rest hold.1)
+  -- Those in these steps, but not those inside another.
+  abbrev pub AllOpeningsAreSound : Scene → Table Cut → Steps → Type (𝓁 + 2)
+  AllOpeningsAreSound Z cuts steps =
+      (laws : Laws Z) (s : State)
+      → OpeningsAreSound laws cuts
+          (check Z.tables (λ label. (find cuts label).measured) steps s).exits
 
-merges_hold : (κ : Regions) (merges : List ℕ) (all : Outliving)
-    → AllOutlive (as_pairs κ all)
-    → AllOutlive (as_pairs κ (merged merges all))
-merges_hold _ [] _ hold = hold
-merges_hold κ (index ∷ rest) all hold =
-    merges_hold κ rest (merged_at index all) (one_merge_holds κ index all hold)
+  abbrev pub MayKeep : Scene → Table Cut → Steps → (keep : List Exit → List Exit) → Type (𝓁 + 2)
+  MayKeep Z cuts steps keep =
+      (laws : Laws Z) (s : State) (outside : Outside)
+      → let all = (check Z.tables (λ label. (find cuts label).measured) steps s).exits in
+        AreSafe laws cuts outside (keep all) → AreSafe laws cuts outside all
 
-pub merged_bounds_hold : (κ : Regions) (merges : List ℕ) (bounds : List (ℕ × ℕ))
-    → AllOutlive (as_pairs κ (unmerged κ bounds))
-    → AllOutlive (as_pairs κ (merged merges (unmerged κ bounds)))
-merged_bounds_hold κ merges bounds = merges_hold κ merges (unmerged κ bounds)
+  -- Which of a body's exits are left for its function's certificate.
+  pub record Keeping (Z : Scene) (cuts : Table Cut) (steps : Steps) : Type (𝓁 + 2) where
+    pub keep : List Exit → List Exit
+    pub is_safe : MayKeep Z cuts steps keep
 
-pub stated_bounds_hold : (κ : Regions) (listed : CalleeInfo)
-    → BoundsHold (lifetime_for κ) listed.bounds
-    → AllOutlive (stated_bounds κ listed)
-stated_bounds_hold κ listed hold =
-    merges_hold κ listed.merges (unmerged κ listed.bounds) (unmerged_hold κ listed.bounds hold)
+  abbrev pub no_openings : {Z : Scene} {cuts : Table Cut} {steps : Steps} → Keeping Z cuts steps
+  no_openings = record { keep = λ all. all; is_safe = λ _ _ _ safe. safe }
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {G : Givens} {α : Lifetime} where
-  pub shown_to_last : (c : Constraint) (κ : Lifetime)
-      → Shown G α [ relaxed_as c (lasts_the_call κ) ]
-      → during_in c (meet α G.budget.witnesses.during) ⊑ κ
-  shown_to_last c κ shown =
-      let is_total = G.budget.wanted.is_total in
-      let floor = floor_at G α shown.height in
-      subst (λ (inner : Floor). inner.during ⊑ κ) (floor_is c floor)
-        (met_inside G.basics is_total c (lasts_the_call κ) floor shown.met.0).satisfied.fact.lower
+  abbrev pub past_openings : (Z : Scene) (cuts : Table Cut) (steps : Steps)
+      → AllOpeningsAreSound Z cuts steps
+      → Keeping Z cuts steps
+  past_openings Z cuts steps each = record {
+    keep = without_openings;
+    is_safe = λ laws s outside.
+        with_openings laws cuts outside
+          (check Z.tables (λ label. (find cuts label).measured) steps s).exits (each laws s);
+  }
 
-  -- Here and below, the equations are `refl`.
-  abbrev pub both_last : {c : Constraint} (β κ : Lifetime)
-      → lasts_the_call (β ++ κ) ≡ unrelaxed c
-      → Shown G α [ relaxed_as c (lasts_the_call β) ]
-      → Shown G α [ relaxed_as c (lasts_the_call κ) ]
-      → Shown G α [ c ]
-  both_last {c} β κ e first second =
-      relaxed_lasts e (within_both β κ (shown_to_last c β first) (shown_to_last c κ second))
+  pub record Revealed : Type (𝓁 + 1) where
+    pub tag : Model
+    pub witness : Concrete
+    pub pointer : Name
+
+  abbrev pub FitsPointer : (outer inner : Scene) → Concrete → Option Boxing → Type 0
+  FitsPointer _ _ c none = non_null_type ≡ c
+  FitsPointer Z Y c (some box) =
+      plain_variants Y.typing.frame.known c
+      ≡ some [ [ non_null_type, concrete_for Z.types box.allocator_kind.type ] ]
+
+  -- What is known of the pointer's model as it is opened.
+  abbrev pub IsAtStart : (outer_cuts : Table Cut) → Opening → Ends → Model → Type 𝓁
+  IsAtStart outer_cuts it π m =
+      (sizes : List ℕ) × (all : Models) × (find outer_cuts it.start).Known sizes π all
+      × (argument_model it.source all ≡ m)
+
+  abbrev pub StartsInside :
+      (outer_cuts : Table Cut) → Opening → Steps → (tag : Model) → Claims → Table Cut → Type 𝓁
+  StartsInside outer_cuts it body tag C cuts =
+      (sizes : List ℕ) (π : Ends) (all : Models)
+      → (find outer_cuts it.start).Known sizes π all
+      → HasTag tag (argument_model it.source all)
+      → Goals C cuts body sizes π
+          (with_model (opened_variable it) (right_of (argument_model it.source all)) all)
+
+  mod _ (Z : Scene) (outer_cuts : Table Cut) (it : Opening) (body : Steps) (atoms : Key → ℕ) where
+    -- The three equations are `refl`.
+    pub record Inside : Type (𝓁 + 2) where
+      pub parts : InnerParts
+      pub cuts : Table Cut
+      pub same_types : shared_by it.types Z ≡ shared_by it.types (scene_inside Z it atoms parts)
+      pub same_cuts : map (find outer_cuts) it.labels ≡ map (find cuts) it.labels
+      pub same_measures : all_measured outer_cuts ≡ all_measured cuts
+      pub answers : EveryCut (GoesOn (scene_inside Z it atoms parts).claims cuts) body
+      pub openings : AllOpeningsAreSound (scene_inside Z it atoms parts) cuts body
+
+    pub record Entered (hidden : Revealed) : Type (𝓁 + 2) where
+      pub inside : Inside
+      pub laws : Laws Z → Started Z.typing.frame → Laws (scene_inside Z it atoms inside.parts)
+      pub has_trait : of_trait S.declarations it.trait hidden.witness ≡ some hidden.witness
+      pub has_terms :
+          IfAllExist
+            (with_terms (context_for Z.typing.frame) hidden.witness it.terms).environment
+            inside.parts.environment
+      pub is_pointer :
+          hidden.pointer ≡ name_of (scene_inside Z it atoms inside.parts) (atom_for Z atoms) it.kind
+      pub fits_pointer :
+          FitsPointer Z
+            (scene_inside Z it atoms inside.parts)
+            (concrete_for inside.parts.types it.kind.type)
+            it.boxing
+      pub start :
+          StartsInside outer_cuts it body hidden.tag
+            (scene_inside Z it atoms inside.parts).claims
+            inside.cuts
+
+    -- How the pointer to a `dyn`, and any other operands, become a pointer to its hidden type.
+    abbrev pub Opens : (others : List Evaluated) (value : Name → Pointer → Value) → Type (𝓁 + 2)
+    Opens others value =
+        (Γ : Context) (r : Value) (v : Later) (g : Assigned × Position)
+        → ((π : Ends) → Γ.Facts π → IsAtStart outer_cuts it π (v π))
+        → ((hidden : Revealed)
+            → Entered hidden
+            → (p : Pointer) (table : Value)
+            → r ≡ wide_pointer (concrete_for Z.types it.source_kind.type) p table
+            → as_witness table ≡ some hidden.witness
+            → Derivation Z.typing
+                (with_fact (λ π. HasTag hidden.tag (v π))
+                  (with_operand hidden.pointer (value hidden.pointer p) (λ π. right_of (v π))
+                    (with_operands [] Γ)))
+                g)
+        → Derivation Z.typing
+            (with_operand (name_of Z atoms it.source_kind) r v (with_operands others Γ)) g
+
+  -- ---- What a generated proof gives
+
+  -- `terms` has the values of those that don't compute.
+  abbrev pub inner_parts :
+      Scene
+      → Opening
+      → (witness : Concrete) (terms : List (Option Concrete)) → List TypeMeaning
+      → InnerCalls
+      → InnerParts
+  inner_parts Z it witness terms types calls = record {
+    types = types;
+    calls = calls;
+    environment = with_stated terms it.terms (Z.typing.frame.environment ++ [ some witness ]);
+  }
+
+  abbrev pub returned_type : Option Starring → ℕ
+  returned_type none = bool_id
+  returned_type (some it) = it.on_return
+
+  -- This is `refl`.
+  abbrev pub FitsInside : (outer inner : Scene) → Type (𝓁 + 1)
+  FitsInside Z Y =
+      let returned : List TypeMeaning → TypeMeaning × TypeMeaning = λ types.
+        (meaning_of types Z.tables.result.type,
+          meaning_of types (returned_type Z.tables.starring)) in
+      ◌≡◌ {A = (ℕ × (Regions → Name) × List Mir.Ty) × (TypeMeaning × TypeMeaning)} ((length Y.types,
+            (meaning_of Y.types bool_id).name, Y.typing.frame.locals),
+          returned Z.types)
+        ((length Y.tables.types, λ _. Scalar Mir.Ty.bool,
+            mir_locals Y.tables 0 Y.tables.local_count),
+          returned Y.types)
+
+  -- The laws that differ between kinds of function, such as one that takes locks.
+  pub record CallLaws (Y : Scene) : Type (𝓁 + 2) where
+    pub callees :
+        (account : Model) → ForEachBelow (length (Y.claims.calls account)) (ListedLaws Y account)
+    pub panics : (now : Moment) (A : Assigned) (s : Stack)
+        → Shows (context_at Y now) Y.claims.MayPanic
+        → Before Y.typing (context_at Y now) A (Mir.abort Mir.user_abort) s
+    pub hands : ForEachBelow (length Y.claims.hands) (HandLaw Y)
+    pub ghost_calls : GhostLaws Y Y.claims.ghost_calls
+    pub ghost_drops : GhostDropLaws Y Y.claims.ghost_drops
+    pub AlwaysEnds : Type 0
+    pub may_loop : LoopLaw Y AlwaysEnds
+    pub is_total : (now : Moment) (g : Assigned × Position)
+        → Derivation Y.typing
+            (with_fact (λ π. AlwaysEnds → Y.claims.IsTotal π) (context_at Y now))
+            g
+        → Derivation Y.typing (context_at Y now) g
+
+  pub record BodyCertificate (Z : Scene) (outer_cuts : Table Cut) (it : Opening) (body : Steps)
+      (hidden : Revealed) (terms : List (Option Concrete)) (Y : Scene) : Type (𝓁 + 2) where
+    pub cuts : Table Cut
+    pub are_stated :
+        EachStated IsOrIsMissing terms it.terms
+          (Z.typing.frame.environment ++ [ some hidden.witness ])
+    pub has_trait : of_trait S.declarations it.trait hidden.witness ≡ some hidden.witness
+    pub type_laws :
+        ForEachBelow
+          (length Y.tables.types)
+          λ i. TypeLaws Y (info Y.tables i) (meaning_of Y.types i)
+    pub calls : CallLaws Y
+    -- These five are `refl`.
+    pub fits : FitsInside Z Y
+    pub same_types : shared_by it.types Z ≡ shared_by it.types Y
+    pub same_cuts : map (find outer_cuts) it.labels ≡ map (find cuts) it.labels
+    pub same_measures : all_measured outer_cuts ≡ all_measured cuts
+    pub is_pointer : hidden.pointer ≡ name_of Y Y.fixed_atoms it.kind
+    pub fits_pointer : FitsPointer Z Y (concrete_for Y.types it.kind.type) it.boxing
+    pub start : StartsInside outer_cuts it body hidden.tag Y.claims cuts
+    pub answers : EveryCut (GoesOn Y.claims cuts) body
+    pub openings : AllOpeningsAreSound Y cuts body

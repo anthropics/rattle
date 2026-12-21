@@ -3,1337 +3,723 @@
 -- Authors: Markus Himmel
 -- Modified by Anthropic, 2026-12-13
 --
--- # The free monoidal category over a type
+-- # The monoidal coherence theorem
 --
--- Given a type `C`, the free monoidal category over `C` has as objects formal expressions built
--- from (formal) tensor products of terms of `C` and a formal unit. Its morphisms are compositions
--- and tensor products of identities, unitors and associators.
+-- In this file, we prove the monoidal coherence theorem, stated in the following form: the free
+-- monoidal category over any type `C` is thin.
 --
--- In this file, we construct the free monoidal category and prove that it is a monoidal category.
--- If `D` is a monoidal category, we construct the functor `FreeMonoidalCategory C ⥤ 𝒟` associated
--- to a function `C → D`.
+-- We follow a proof described by Ilya Beylin and Peter Dybjer, which has been previously formalized
+-- in the proof assistant ALF. The idea is to declare a normal form (with regard to association and
+-- adding units) on objects of the free monoidal category and consider the discrete subcategory of
+-- objects that are in normal form. A normalization procedure is then just a functor
+-- `FreeMonoidalCategory.full_normalize C : FreeMonoidalCategory C ⥤ Discrete
+-- (FreeMonoidalCategory.NormalMonoidalObject C)`, where functoriality says that two objects which
+-- are related by associators and unitors have the same normal form. Another desirable property of a
+-- normalization procedure is that an object is isomorphic (i.e., related via associators and
+-- unitors) to its normal form. In the case of the specific normalization procedure we use we not
+-- only get these isomorphisms, but also that they assemble into a natural isomorphism `𝟭 ⌜
+-- FreeMonoidalCategory C ⌝ₛ ≅ᶠ FreeMonoidalCategory.full_normalize C ⋙
+-- FreeMonoidalCategory.inclusion`. But this means that any two parallel morphisms in the free
+-- monoidal category factor through a discrete category in the same way, so they must be equal, and
+-- hence the free monoidal category is thin.
 --
--- The free monoidal category has two important properties: it is a groupoid and it is thin. The
--- former is obvious from the construction, and the latter is what is commonly known as the monoidal
--- coherence theorem. Both of these properties are proved in the file
--- `mathlib.CategoryTheory.Monoidal.Free.Coherence`.
+-- ## References
+--
+-- * [Ilya Beylin and Peter Dybjer, Extracting a proof of coherence for monoidal categories from a
+--   proof of normalization for monoids][beylin1996]
 
 from mathlib.Base.Codes.Inductive use
-    first_of, ind_field, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, same_refit,
-    tags_apart, untag
-use mathlib.CategoryTheory.Iso.Iso
+    first_of, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, tags_apart, untag
+from mathlib.Base.Steps use in_all₂
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.EqToHom use eq_to_hom
+from mathlib.CategoryTheory.Groupoid.Defs use Groupoid
 from mathlib.CategoryTheory.Monoidal.Category use
     MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, α_, λ_, ρ_, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌,
-    ◌⊗ₘ◌, ◌▷◌, ◌◁◌
-use mathlib.CategoryTheory.Monoidal.Free as Up
-use mathlib.CategoryTheory.Monoidal.Functor.Functor
-use mathlib.Core.Core.Setoid
+    ◌▷ᵢ◌, ◌▷◌, ◌◁◌
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+from mathlib.CategoryTheory.Monoidal.Free.Basic use
+    FreeMonoidalCategory, FreeMonoidalCategory-category_free_monoidal_category,
+    FreeMonoidalCategory-coded, FreeMonoidalCategory-monoidal_category,
+    FreeMonoidalCategory-setoid_hom
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Core.Quotient
+use mathlib.Core.Core.Subsingleton
 from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Coded, El, Mere, Prf, V⁰, ap, dec, in_all, in_all₃, in_eq, in_refl, law, out_eq, prf, quot_ind,
-    refl, subst, sym, Σ_coded, Ω, ⇑, ⇓, ◌→ᵖ◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
+    Coded, Prf, V⁰, ap, dec, enc, fun_ext, fun_ext⁻, in_eq, in_refl, law, refl, subst, sym, ⇑, ⇓,
+    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    HasEquiv-Equivˢ⁰-encodes, Inhabited, Quotient, Quotient-coded, Quotient-unwrap-cast,
-    Quotient-wrap-cast, Setoid, has_equiv_of_setoid
+    HasEquiv-Equivˢ⁰-encodes, Subsingleton, Subsingleton-encodes, has_equiv_of_setoid, ◌∘◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, 𝟙ₛ, ⌜◌⌝ₛ, ◌$₁◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌,
-    𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Discrete,
+    Discrete-coded, Discrete-subsingleton_discrete_hom, Functor-category, Functor-coded,
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, Quiver-IsThin-encodes,
+    discrete_category, 𝟙ₛ, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌ᵠ, ◌≅ᶠ◌, ◌≅ₛ◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⟹◌,
+    ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 
-mod Lean where
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk
+mod CategoryTheory where
+  pub mod Pi where
+    pub from mathlib.CategoryTheory.Pi.Basic.CategoryTheory.Pi use category_comp
 
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use bind
-  pub from mathlib.Base.Mere.Prf use «open»
-  pub from mathlib.Base.Prop.Prf use map
+mod Eq where
+  pub from mathlib.Base.Primitives.Eq use rec⁰
 
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use ind, mk
-  unfoldable pub from mathlib.Data.Quot.Quot use map
+pub mod FreeMonoidalCategory where
+  pub from mathlib.CategoryTheory.Monoidal.Free.Basic.FreeMonoidalCategory use
+      Hom, category_free_monoidal_category, setoid_hom
 
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use ind, induction_on, lift, rec_on, sound
-  pub from mathlib.Data.Quot.Quotient use map₂-mk
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use map₂
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Monoidal.Free.Basic.FreeMonoidalCategory.Hom use induction_on
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use id-map, map-comp
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whiskering_right
+
+mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use
+      hom-inv-id_assoc, inv-hom-id, inv-hom-id_assoc, refl, symm, symm_hom, trans_hom
+  pub from mathlib.CategoryTheory.NatIso.Iso use app
+
+mod NatTrans where
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use comp-app, ext'
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
 
 mod Root where
   pub mod Id where
-    pub from mathlib.Base.Codes.Inductive.Id use cong, cong₂
-
--- Given a type `C`, the free monoidal category over `C` has as objects formal expressions built
--- from (formal) tensor products of terms of `C` and a formal unit. Its morphisms are compositions
--- and tensor products of identities, unitors and associators.
-pub data FreeMonoidalCategory {ℓ} (C : Type ℓ) : Type ℓ where
-  of : C → FreeMonoidalCategory C
-  unit : FreeMonoidalCategory C
-  tensor : FreeMonoidalCategory C → FreeMonoidalCategory C → FreeMonoidalCategory C
+    pub from mathlib.Base.Codes.Inductive.Id use cong₂
 
 pub mod FreeMonoidalCategory where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    abbrev pub code : FreeMonoidalCategory C → V⁰ {ℓ}
-    code (FreeMonoidalCategory.of a) = ind_tag 0 (leaf a)
-    code FreeMonoidalCategory.unit = ind_tag 1 ind_nil
-    code (FreeMonoidalCategory.tensor a a') = ind_tag 2 (ind_pair (code a) (code a'))
+  -- We say an object in the free monoidal category is in normal form if it is of the form
+  -- (((𝟙_ C) ⊗ X₁) ⊗ X₂) ⊗ ⋯.
+  pub data NormalMonoidalObject {ℓ} (C : Type ℓ) : Type ℓ where
+    unit : NormalMonoidalObject C
+    tensor : NormalMonoidalObject C → C → NormalMonoidalObject C
 
-    abbrev pub code_inj :
-        (x y : FreeMonoidalCategory C) → Prf (code x ≡ code y) → Id {ℓ} (FreeMonoidalCategory C) x y
-    code_inj (FreeMonoidalCategory.of _) (FreeMonoidalCategory.of _) p =
-        Root.Id.cong FreeMonoidalCategory.of (leaf_inj (untag p))
-    code_inj FreeMonoidalCategory.unit FreeMonoidalCategory.unit _ = Id.refl
-    code_inj (FreeMonoidalCategory.tensor a a') (FreeMonoidalCategory.tensor a'' a''') p =
-        Root.Id.cong₂ FreeMonoidalCategory.tensor (code_inj a a'' (first_of (untag p)))
-          (code_inj a' a''' (rest_of (untag p)))
-    code_inj _ _ p = tags_apart p tt
-
-    instance abbrev pub coded : Coded (FreeMonoidalCategory C)
-    coded = record { code = code; inj = code_inj }
-
-  abbrev pub tensor-at {ℓ} :
-      {C : Type ℓ} → FreeMonoidalCategory C → FreeMonoidalCategory C → FreeMonoidalCategory C
-  tensor-at a b = FreeMonoidalCategory.tensor a b
-
-  instance abbrev pub inhabited {ℓ} : {a : Type ℓ} → Inhabited (FreeMonoidalCategory a)
-  inhabited = record { default = FreeMonoidalCategory.unit }
-
-pub from FreeMonoidalCategory use
-    coded as FreeMonoidalCategory-coded, inhabited as FreeMonoidalCategory-inhabited
-
-pub mod FreeMonoidalCategory where
-  pub mod Hom where
-    -- Formal compositions and tensor products of identities, unitors and associators. The morphisms
-    -- of the free monoidal category are obtained as a quotient of these formal morphisms by the
-    -- relations defining a monoidal category.
-    pub data Hom {ℓ} {C : Type ℓ} : FreeMonoidalCategory C → FreeMonoidalCategory C → Type ℓ where
-      id : (X : FreeMonoidalCategory C) → Hom X X
-      α_hom : (X Y Z : FreeMonoidalCategory C)
-          → Hom
-              (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X Y) Z)
-              (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z))
-      α_inv : (X Y Z : FreeMonoidalCategory C)
-          → Hom
-              (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z))
-              (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X Y) Z)
-      l_hom : (X : FreeMonoidalCategory C)
-          → Hom (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X) X
-      l_inv : (X : FreeMonoidalCategory C)
-          → Hom X (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X)
-      ρ_hom : (X : FreeMonoidalCategory C)
-          → Hom (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit) X
-      ρ_inv : (X : FreeMonoidalCategory C)
-          → Hom X (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit)
-      comp : {X Y Z : FreeMonoidalCategory C} → Hom X Y → Hom Y Z → Hom X Z
-      whisker_left : (X : FreeMonoidalCategory C) {Y₁ Y₂ : FreeMonoidalCategory C}
-          → Hom Y₁ Y₂
-          → Hom (FreeMonoidalCategory.tensor X Y₁) (FreeMonoidalCategory.tensor X Y₂)
-      whisker_right : {X₁ X₂ : FreeMonoidalCategory C}
-          → Hom X₁ X₂
-          → (Y : FreeMonoidalCategory C)
-          → Hom (FreeMonoidalCategory.tensor X₁ Y) (FreeMonoidalCategory.tensor X₂ Y)
-      tensor : {W X Y Z : FreeMonoidalCategory C}
-          → Hom W Y
-          → Hom X Z
-          → Hom (FreeMonoidalCategory.tensor W X) (FreeMonoidalCategory.tensor Y Z)
-
-  pub from Hom use Hom
-
-  pub mod Hom where
+  pub mod NormalMonoidalObject where
     mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-      abbrev pub code : (a a' : FreeMonoidalCategory C) → Hom a a' → V⁰ {ℓ}
-      code _ _ (Hom.id X) =
-          ind_tag 0 (ind_field {ℓ, ℓ} (FreeMonoidalCategory C) FreeMonoidalCategory.coded X)
-      code _ _ (Hom.α_hom X Y Z) = ind_tag 1 (
-          ind_field {ℓ, ℓ}
-            (FreeMonoidalCategory C × (FreeMonoidalCategory C × FreeMonoidalCategory C)) Σ_coded
-            (X, (Y, Z)))
-      code _ _ (Hom.α_inv X Y Z) = ind_tag 2 (
-          ind_field {ℓ, ℓ}
-            (FreeMonoidalCategory C × (FreeMonoidalCategory C × FreeMonoidalCategory C)) Σ_coded
-            (X, (Y, Z)))
-      code _ _ (Hom.l_hom X) =
-          ind_tag 3 (ind_field {ℓ, ℓ} (FreeMonoidalCategory C) FreeMonoidalCategory.coded X)
-      code _ _ (Hom.l_inv X) =
-          ind_tag 4 (ind_field {ℓ, ℓ} (FreeMonoidalCategory C) FreeMonoidalCategory.coded X)
-      code _ _ (Hom.ρ_hom X) =
-          ind_tag 5 (ind_field {ℓ, ℓ} (FreeMonoidalCategory C) FreeMonoidalCategory.coded X)
-      code _ _ (Hom.ρ_inv X) =
-          ind_tag 6 (ind_field {ℓ, ℓ} (FreeMonoidalCategory C) FreeMonoidalCategory.coded X)
-      code _ _ (Hom.comp {X} {Y} {Z} f g) = ind_tag 7 (
-          ind_pair
-            (ind_field {ℓ, ℓ}
-              (FreeMonoidalCategory C × (FreeMonoidalCategory C × FreeMonoidalCategory C)) Σ_coded
-              (X, (Y, Z)))
-            (ind_pair (code X Y f) (code Y Z g)))
-      code _ _ (Hom.whisker_left X {Y₁} {Y₂} f) = ind_tag 8 (
-          ind_pair
-            (ind_field {ℓ, ℓ}
-              (FreeMonoidalCategory C × (FreeMonoidalCategory C × FreeMonoidalCategory C)) Σ_coded
-              (X, (Y₁, Y₂)))
-            (code Y₁ Y₂ f))
-      code _ _ (Hom.whisker_right {X₁} {X₂} f Y) = ind_tag 9 (
-          ind_pair
-            (ind_field {ℓ, ℓ}
-              (FreeMonoidalCategory C × (FreeMonoidalCategory C × FreeMonoidalCategory C)) Σ_coded
-              (X₁, (X₂, Y)))
-            (code X₁ X₂ f))
-      code _ _ (Hom.tensor {W} {X} {Y} {Z} f g) = ind_tag 10 (
-          ind_pair
-            (ind_field {ℓ, ℓ}
-              (FreeMonoidalCategory C
-                × (FreeMonoidalCategory C × (FreeMonoidalCategory C × FreeMonoidalCategory C)))
-              Σ_coded (W, (X, (Y, Z))))
-            (ind_pair (code W Y f) (code X Z g)))
+      abbrev pub code : NormalMonoidalObject C → V⁰ {ℓ}
+      code NormalMonoidalObject.unit = ind_tag 0 ind_nil
+      code (NormalMonoidalObject.tensor a a') = ind_tag 1 (ind_pair (code a) (leaf a'))
 
-      abbrev pub code_inj :
-          (a a' : FreeMonoidalCategory C) (x : Hom a a') (a'' a₃ : FreeMonoidalCategory C)
-          (x' : Hom a'' a₃)
-          → Prf (code a a' x ≡ code a'' a₃ x')
-          → Id {ℓ}
-              ((w : FreeMonoidalCategory C × FreeMonoidalCategory C) × Hom w.0 w.1)
-              ((a, a'), x)
-              ((a'', a₃), x')
-      code_inj _ _ (Hom.id X) _ _ (Hom.id X') p =
-          let F = FreeMonoidalCategory C in
-          let m : F → (w : F × F) × Hom w.0 w.1 = λ w. ((w, w), Hom.id w) in
-          Root.Id.cong m (leaf_inj (untag p))
-      code_inj _ _ (Hom.α_hom X Y Z) _ _ (Hom.α_hom X' Y' Z') p =
-          let F = FreeMonoidalCategory C in
-          let t : F → F → F = FreeMonoidalCategory.tensor in
-          let m : F × (F × F) → (w : F × F) × Hom w.0 w.1 =
-            λ w. ((t (t w.0 w.1.0) w.1.1, t w.0 (t w.1.0 w.1.1)), Hom.α_hom w.0 w.1.0 w.1.1) in
-          Root.Id.cong m (leaf_inj (untag p))
-      code_inj _ _ (Hom.α_inv X Y Z) _ _ (Hom.α_inv X' Y' Z') p =
-          let F = FreeMonoidalCategory C in
-          let t : F → F → F = FreeMonoidalCategory.tensor in
-          let m : F × (F × F) → (w : F × F) × Hom w.0 w.1 =
-            λ w. ((t w.0 (t w.1.0 w.1.1), t (t w.0 w.1.0) w.1.1), Hom.α_inv w.0 w.1.0 w.1.1) in
-          Root.Id.cong m (leaf_inj (untag p))
-      code_inj _ _ (Hom.l_hom X) _ _ (Hom.l_hom X') p =
-          let F = FreeMonoidalCategory C in
-          let m : F → (w : F × F) × Hom w.0 w.1 =
-            λ w. ((FreeMonoidalCategory.tensor FreeMonoidalCategory.unit w, w), Hom.l_hom w) in
-          Root.Id.cong m (leaf_inj (untag p))
-      code_inj _ _ (Hom.l_inv X) _ _ (Hom.l_inv X') p =
-          let F = FreeMonoidalCategory C in
-          let m : F → (w : F × F) × Hom w.0 w.1 =
-            λ w. ((w, FreeMonoidalCategory.tensor FreeMonoidalCategory.unit w), Hom.l_inv w) in
-          Root.Id.cong m (leaf_inj (untag p))
-      code_inj _ _ (Hom.ρ_hom X) _ _ (Hom.ρ_hom X') p =
-          let F = FreeMonoidalCategory C in
-          let m : F → (w : F × F) × Hom w.0 w.1 =
-            λ w. ((FreeMonoidalCategory.tensor w FreeMonoidalCategory.unit, w), Hom.ρ_hom w) in
-          Root.Id.cong m (leaf_inj (untag p))
-      code_inj _ _ (Hom.ρ_inv X) _ _ (Hom.ρ_inv X') p =
-          let F = FreeMonoidalCategory C in
-          let m : F → (w : F × F) × Hom w.0 w.1 =
-            λ w. ((w, FreeMonoidalCategory.tensor w FreeMonoidalCategory.unit), Hom.ρ_inv w) in
-          Root.Id.cong m (leaf_inj (untag p))
-      code_inj _ _ (Hom.comp {X} {Y} {Z} f g) _ _ (Hom.comp {X = X'} {Y = Y'} {Z = Z'} f' g') p =
-          let p' = untag p in
-          let F = FreeMonoidalCategory C in
-          let H = Hom {C = C} in
-          let T = (w : F × F) × H w.0 w.1 in
-          let fiber = same_refit (F × F) Σ_coded λ w. H w.0 w.1 in
-          -- the middle object must agree before the two arrows can be composed
-          J (F × (F × F)) (X, (Y, Z))
-            (λ w _.
-              (h : H w.0 w.1.0)
-              → Id T ((X, Y), f) ((w.0, w.1.0), h)
-              → (h' : H w.1.0 w.1.1) → Id T ((Y, Z), g) ((w.1.0, w.1.1), h')
-              → Id T ((X, Z), Hom.comp f g) ((w.0, w.1.1), Hom.comp h h'))
-            (λ h e h' e'.
-              Root.Id.cong₂ (λ (u : H X Y) (v : H Y Z). ((X, Z), Hom.comp u v)) (fiber (X, Y) f h e)
-                (fiber (Y, Z) g h' e'))
-            (X', (Y', Z')) (leaf_inj (first_of p')) f'
-            (code_inj X Y f X' Y' f' (first_of (rest_of p'))) g'
-            (code_inj Y Z g Y' Z' g' (rest_of (rest_of p')))
-      code_inj _ _ (Hom.whisker_left X {Y₁} {Y₂} f) _ _
-            (Hom.whisker_left X' {Y₁ = Y₁'} {Y₂ = Y₂'} f') p =
-          let F = FreeMonoidalCategory C in
-          let T = (w : F × F) × Hom w.0 w.1 in
-          let t : F → F → F = FreeMonoidalCategory.tensor in
-          let m : F → T → T = λ x u. ((t x u.0.0, t x u.0.1), Hom.whisker_left x u.1) in
-          Root.Id.cong₂ m (Root.Id.cong (λ (w : F × (F × F)). w.0) (leaf_inj (first_of (untag p))))
-            (code_inj Y₁ Y₂ f Y₁' Y₂' f' (rest_of (untag p)))
-      code_inj _ _ (Hom.whisker_right {X₁} {X₂} f Y) _ _
-            (Hom.whisker_right {X₁ = X₁'} {X₂ = X₂'} f' Y') p =
-          let F = FreeMonoidalCategory C in
-          let T = (w : F × F) × Hom w.0 w.1 in
-          let t : F → F → F = FreeMonoidalCategory.tensor in
-          let m : T → F → T = λ u y. ((t u.0.0 y, t u.0.1 y), Hom.whisker_right u.1 y) in
-          Root.Id.cong₂ m (code_inj X₁ X₂ f X₁' X₂' f' (rest_of (untag p)))
-            (Root.Id.cong (λ (w : F × (F × F)). w.1.1) (leaf_inj (first_of (untag p))))
-      code_inj _ _ (Hom.tensor {W} {X} {Y} {Z} f g) _ _
-            (Hom.tensor {W = W'} {X = X'} {Y = Y'} {Z = Z'} f' g') p =
-          let p' = untag p in
-          let F = FreeMonoidalCategory C in
-          let T = (w : F × F) × Hom w.0 w.1 in
-          let t : F → F → F = FreeMonoidalCategory.tensor in
-          let m : T → T → T = λ u v. ((t u.0.0 v.0.0, t u.0.1 v.0.1), Hom.tensor u.1 v.1) in
-          Root.Id.cong₂ m (code_inj W Y f W' Y' f' (first_of (rest_of p')))
-            (code_inj X Z g X' Z' g' (rest_of (rest_of p')))
-      code_inj _ _ _ _ _ _ p = tags_apart p tt
+      abbrev pub code_inj : (x y : NormalMonoidalObject C)
+          → Prf (code x ≡ code y)
+          → Id {ℓ} (NormalMonoidalObject C) x y
+      code_inj NormalMonoidalObject.unit NormalMonoidalObject.unit _ = Id.refl
+      code_inj (NormalMonoidalObject.tensor a _) (NormalMonoidalObject.tensor a' _) p =
+          Root.Id.cong₂ NormalMonoidalObject.tensor (code_inj a a' (first_of (untag p)))
+            (leaf_inj (rest_of (untag p)))
+      code_inj _ _ p = tags_apart p tt
 
-      instance abbrev pub coded : {a b : FreeMonoidalCategory C} → Coded (Hom a b)
-      coded {a} {b} = record {
-        code = code a b;
-        inj = λ x y p.
-            same_refit (FreeMonoidalCategory C × FreeMonoidalCategory C) Σ_coded (λ w. Hom w.0 w.1)
-              (a, b) x y (code_inj a b x a b y p);
-      }
+      instance abbrev pub coded : Coded (NormalMonoidalObject C)
+      coded = record { code = code; inj = code_inj }
 
-    abbrev pub whisker_left-at {ℓ} :
-        {C : Type ℓ} (X : FreeMonoidalCategory C) {Y₁ Y₂ : FreeMonoidalCategory C} (f : Hom Y₁ Y₂)
-        → Hom (FreeMonoidalCategory.tensor X Y₁) (FreeMonoidalCategory.tensor X Y₂)
-    whisker_left-at X f = Hom.whisker_left X f
+  from NormalMonoidalObject use coded as NormalMonoidalObject-coded
 
-    abbrev pub tensor-at {ℓ} :
-        {C : Type ℓ} {W X Y Z : FreeMonoidalCategory C} (f : Hom W Y) (g : Hom X Z)
-        → Hom (FreeMonoidalCategory.tensor W X) (FreeMonoidalCategory.tensor Y Z)
-    tensor-at f g = Hom.tensor f g
+  instance pub subsingleton_hom_comp {ℓ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (x y : Discrete (NormalMonoidalObject C)) → Subsingleton (x ⟶ₛ y)
+  subsingleton_hom_comp x y = Discrete.subsingleton_discrete_hom x y
 
-  from Hom use coded as Hom-coded
-
-pub from FreeMonoidalCategory.Hom use coded as FreeMonoidalCategory-Hom-coded
-
-pub mod FreeMonoidalCategory where
-  pub mod HomEquiv where
-    pub data HomEquivᴰ {ℓ} {C : Type ℓ}
-        : (X Y : FreeMonoidalCategory C) → Hom X Y → Hom X Y → Type ℓ where
-      reflᴰ : (X Y : FreeMonoidalCategory C) (f : Hom X Y) → HomEquivᴰ X Y f f
-      symmᴰ : (X Y : FreeMonoidalCategory C) (f g : Hom X Y) → HomEquivᴰ X Y f g → HomEquivᴰ X Y g f
-      transᴰ : (X Y : FreeMonoidalCategory C) (f g h : Hom X Y)
-          → HomEquivᴰ X Y f g
-          → HomEquivᴰ X Y g h
-          → HomEquivᴰ X Y f h
-      compᴰ : (X Y Z : FreeMonoidalCategory C) (f f' : Hom X Y) (g g' : Hom Y Z)
-          → HomEquivᴰ X Y f f'
-          → HomEquivᴰ Y Z g g'
-          → HomEquivᴰ X Z (Hom.comp f g) (Hom.comp f' g')
-      whisker_leftᴰ : (X Y Z : FreeMonoidalCategory C) (f f' : Hom Y Z)
-          → HomEquivᴰ Y Z f f'
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor X Y)
-              (FreeMonoidalCategory.tensor X Z)
-              (Hom.whisker_left X f)
-              (Hom.whisker_left X f')
-      whisker_rightᴰ : (Y Z : FreeMonoidalCategory C) (f f' : Hom Y Z) (X : FreeMonoidalCategory C)
-          → HomEquivᴰ Y Z f f'
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor Y X)
-              (FreeMonoidalCategory.tensor Z X)
-              (Hom.whisker_right f X)
-              (Hom.whisker_right f' X)
-      tensorᴰ : (W X Y Z : FreeMonoidalCategory C) (f f' : Hom W X) (g g' : Hom Y Z)
-          → HomEquivᴰ W X f f'
-          → HomEquivᴰ Y Z g g'
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor W Y)
-              (FreeMonoidalCategory.tensor X Z)
-              (Hom.tensor f g)
-              (Hom.tensor f' g')
-      tensor_hom_defᴰ : (X₁ Y₁ X₂ Y₂ : FreeMonoidalCategory C) (f : Hom X₁ Y₁) (g : Hom X₂ Y₂)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor X₁ X₂)
-              (FreeMonoidalCategory.tensor Y₁ Y₂)
-              (Hom.tensor f g)
-              (Hom.comp (Hom.whisker_right f X₂) (Hom.whisker_left Y₁ g))
-      comp_idᴰ :
-          (X Y : FreeMonoidalCategory C) (f : Hom X Y) → HomEquivᴰ X Y (Hom.comp f (Hom.id Y)) f
-      id_compᴰ :
-          (X Y : FreeMonoidalCategory C) (f : Hom X Y) → HomEquivᴰ X Y (Hom.comp (Hom.id X) f) f
-      assocᴰ : (X Y U V : FreeMonoidalCategory C) (f : Hom X U) (g : Hom U V) (h : Hom V Y)
-          → HomEquivᴰ X Y (Hom.comp (Hom.comp f g) h) (Hom.comp f (Hom.comp g h))
-      id_tensor_hom_idᴰ : (X Y : FreeMonoidalCategory C)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor X Y)
-              (FreeMonoidalCategory.tensor X Y)
-              (Hom.tensor (Hom.id X) (Hom.id Y))
-              (Hom.id (FreeMonoidalCategory.tensor X Y))
-      tensor_hom_comp_tensor_homᴰ :
-          (X₁ Y₁ Z₁ X₂ Y₂ Z₂ : FreeMonoidalCategory C) (f₁ : Hom X₁ Y₁) (f₂ : Hom X₂ Y₂)
-          (g₁ : Hom Y₁ Z₁) (g₂ : Hom Y₂ Z₂)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor X₁ X₂)
-              (FreeMonoidalCategory.tensor Z₁ Z₂)
-              (Hom.comp (Hom.tensor f₁ f₂) (Hom.tensor g₁ g₂))
-              (Hom.tensor (Hom.comp f₁ g₁) (Hom.comp f₂ g₂))
-      whisker_left_idᴰ : (X Y : FreeMonoidalCategory C)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor X Y)
-              (FreeMonoidalCategory.tensor X Y)
-              (Hom.whisker_left X (Hom.id Y))
-              (Hom.id (FreeMonoidalCategory.tensor X Y))
-      id_whisker_rightᴰ : (X Y : FreeMonoidalCategory C)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor X Y)
-              (FreeMonoidalCategory.tensor X Y)
-              (Hom.whisker_right (Hom.id X) Y)
-              (Hom.id (FreeMonoidalCategory.tensor X Y))
-      α_hom_invᴰ : (X Y Z : FreeMonoidalCategory C)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X Y) Z)
-              (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X Y) Z)
-              (Hom.comp (Hom.α_hom X Y Z) (Hom.α_inv X Y Z))
-              (Hom.id (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X Y) Z))
-      α_inv_homᴰ : (X Y Z : FreeMonoidalCategory C)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z))
-              (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z))
-              (Hom.comp (Hom.α_inv X Y Z) (Hom.α_hom X Y Z))
-              (Hom.id (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z)))
-      associator_naturalityᴰ :
-          (X₁ X₂ X₃ Y₁ Y₂ Y₃ : FreeMonoidalCategory C) (f₁ : Hom X₁ Y₁) (f₂ : Hom X₂ Y₂)
-          (f₃ : Hom X₃ Y₃)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X₁ X₂) X₃)
-              (FreeMonoidalCategory.tensor Y₁ (FreeMonoidalCategory.tensor Y₂ Y₃))
-              (Hom.comp (Hom.tensor (Hom.tensor f₁ f₂) f₃) (Hom.α_hom Y₁ Y₂ Y₃))
-              (Hom.comp (Hom.α_hom X₁ X₂ X₃) (Hom.tensor f₁ (Hom.tensor f₂ f₃)))
-      ρ_hom_invᴰ : (X : FreeMonoidalCategory C)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit)
-              (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit)
-              (Hom.comp (Hom.ρ_hom X) (Hom.ρ_inv X))
-              (Hom.id (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit))
-      ρ_inv_homᴰ : (X : FreeMonoidalCategory C)
-          → HomEquivᴰ X X (Hom.comp (Hom.ρ_inv X) (Hom.ρ_hom X)) (Hom.id X)
-      ρ_naturalityᴰ : (X Y : FreeMonoidalCategory C) (f : Hom X Y)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit)
-              Y
-              (Hom.comp (Hom.whisker_right f FreeMonoidalCategory.unit) (Hom.ρ_hom Y))
-              (Hom.comp (Hom.ρ_hom X) f)
-      l_hom_invᴰ : (X : FreeMonoidalCategory C)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X)
-              (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X)
-              (Hom.comp (Hom.l_hom X) (Hom.l_inv X))
-              (Hom.id (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X))
-      l_inv_homᴰ : (X : FreeMonoidalCategory C)
-          → HomEquivᴰ X X (Hom.comp (Hom.l_inv X) (Hom.l_hom X)) (Hom.id X)
-      l_naturalityᴰ : (X Y : FreeMonoidalCategory C) (f : Hom X Y)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X)
-              Y
-              (Hom.comp (Hom.whisker_left FreeMonoidalCategory.unit f) (Hom.l_hom Y))
-              (Hom.comp (Hom.l_hom X) f)
-      pentagonᴰ : (W X Y Z : FreeMonoidalCategory C)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor
-                (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor W X) Y)
-                Z)
-              (FreeMonoidalCategory.tensor W
-                (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z)))
-              (Hom.comp (Hom.whisker_right (Hom.α_hom W X Y) Z) (
-                Hom.comp
-                  (Hom.α_hom W (FreeMonoidalCategory.tensor X Y) Z)
-                  (Hom.whisker_left W (Hom.α_hom X Y Z))))
-              (Hom.comp
-                (Hom.α_hom (FreeMonoidalCategory.tensor W X) Y Z)
-                (Hom.α_hom W X (FreeMonoidalCategory.tensor Y Z)))
-      triangleᴰ : (X Y : FreeMonoidalCategory C)
-          → HomEquivᴰ
-              (FreeMonoidalCategory.tensor
-                (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit)
-                Y)
-              (FreeMonoidalCategory.tensor X Y)
-              (Hom.comp
-                (Hom.α_hom X FreeMonoidalCategory.unit Y)
-                (Hom.whisker_left X (Hom.l_hom Y)))
-              (Hom.whisker_right (Hom.ρ_hom X) Y)
-
-  pub from HomEquiv use HomEquivᴰ
-
-  unfoldable pub HomEquivᵖ {ℓ} : {C : Type ℓ} (X Y : FreeMonoidalCategory C) → Hom X Y → Hom X Y → Ω
-  HomEquivᵖ X Y a b = ⟪ HomEquivᴰ X Y a b ⟫
-
-  pub mod HomEquiv where
-    pub «open» {ℓ κ} :
-        {C : Type ℓ} {X Y : FreeMonoidalCategory C} {a b : Hom X Y} {Goal : Type κ}
-        ⦃mGoal : Mere Goal⦄
-        → El (HomEquivᵖ X Y a b)
-        → (HomEquivᴰ X Y a b → Goal)
-        → Goal
-    unfolding HomEquivᵖ
-    «open» = Prf.open
-
-  -- The morphisms of the free monoidal category satisfy 21 relations ensuring that the resulting
-  -- category is in fact a category and that it is monoidal.
-  abbrev pub HomEquiv {ℓ} : {C : Type ℓ} (X Y : FreeMonoidalCategory C) → Hom X Y → Hom X Y → Type 0
-  HomEquiv X Y a b = El (HomEquivᵖ X Y a b)
-
-  pub mod HomEquiv where
-    pub close {ℓ} : {C : Type ℓ} {X Y : FreeMonoidalCategory C} {a b : Hom X Y}
-        → HomEquivᴰ X Y a b
-        → HomEquiv X Y a b
-    unfolding HomEquivᵖ
-    close = prf
-
-    mod _ {ℓ} {C : Type ℓ} {X Y : FreeMonoidalCategory C} where
-      pub refl : (f : Hom X Y) → HomEquiv X Y f f
-      unfolding HomEquivᵖ
-      refl f = prf (reflᴰ X Y f)
-
-      pub symm : (f g : Hom X Y) → HomEquiv X Y f g → HomEquiv X Y g f
-      unfolding HomEquivᵖ
-      symm f g h = Prf.map (symmᴰ X Y f g) h
-
-      pub trans : {f g h : Hom X Y} → HomEquiv X Y f g → HomEquiv X Y g h → HomEquiv X Y f h
-      unfolding HomEquivᵖ
-      trans {f} {g} {h} h₁ h₂ = Prf.bind (λ h₁'. Prf.map (transᴰ X Y f g h h₁') h₂) h₁
-
-      pub comp : {Z : FreeMonoidalCategory C} {f f' : Hom X Y} {g g' : Hom Y Z}
-          → HomEquiv X Y f f'
-          → HomEquiv Y Z g g'
-          → HomEquiv X Z (Hom.comp f g) (Hom.comp f' g')
-      unfolding HomEquivᵖ
-      comp {Z} {f} {f'} {g} {g'} h₁ h₂ = Prf.bind (λ h₁'. Prf.map (compᴰ X Y Z f f' g g' h₁') h₂) h₁
-
-    pub whisker_left {ℓ} :
-        {C : Type ℓ} (X : FreeMonoidalCategory C) {Y Z : FreeMonoidalCategory C} (f f' : Hom Y Z)
-        → HomEquiv Y Z f f'
-        → HomEquiv
-            (FreeMonoidalCategory.tensor X Y)
-            (FreeMonoidalCategory.tensor X Z)
-            (Hom.whisker_left X f)
-            (Hom.whisker_left X f')
-    unfolding HomEquivᵖ
-    whisker_left X {Y} {Z} f f' h = Prf.map (whisker_leftᴰ X Y Z f f') h
-
-    pub whisker_right {ℓ} :
-        {C : Type ℓ} {Y Z : FreeMonoidalCategory C} (f f' : Hom Y Z) (X : FreeMonoidalCategory C)
-        → HomEquiv Y Z f f'
-        → HomEquiv
-            (FreeMonoidalCategory.tensor Y X)
-            (FreeMonoidalCategory.tensor Z X)
-            (Hom.whisker_right f X)
-            (Hom.whisker_right f' X)
-    unfolding HomEquivᵖ
-    whisker_right {Y} {Z} f f' X h = Prf.map (whisker_rightᴰ Y Z f f' X) h
-
-    pub tensor {ℓ} :
-        {C : Type ℓ} {W X Y Z : FreeMonoidalCategory C} {f f' : Hom W X} {g g' : Hom Y Z}
-        → HomEquiv W X f f'
-        → HomEquiv Y Z g g'
-        → HomEquiv
-            (FreeMonoidalCategory.tensor W Y)
-            (FreeMonoidalCategory.tensor X Z)
-            (Hom.tensor f g)
-            (Hom.tensor f' g')
-    unfolding HomEquivᵖ
-    tensor {W} {X} {Y} {Z} {f} {f'} {g} {g'} h₁ h₂ =
-        Prf.bind (λ h₁'. Prf.map (tensorᴰ W X Y Z f f' g g' h₁') h₂) h₁
-
-    pub tensor_hom_def {ℓ} :
-        {C : Type ℓ} {X₁ Y₁ X₂ Y₂ : FreeMonoidalCategory C} (f : Hom X₁ Y₁) (g : Hom X₂ Y₂)
-        → HomEquiv
-            (FreeMonoidalCategory.tensor X₁ X₂)
-            (FreeMonoidalCategory.tensor Y₁ Y₂)
-            (Hom.tensor f g)
-            (Hom.comp (Hom.whisker_right f X₂) (Hom.whisker_left Y₁ g))
-    unfolding HomEquivᵖ
-    tensor_hom_def {X₁} {Y₁} {X₂} {Y₂} f g = prf (tensor_hom_defᴰ X₁ Y₁ X₂ Y₂ f g)
-
-    mod _ {ℓ} {C : Type ℓ} {X Y : FreeMonoidalCategory C} where
-      pub comp_id : (f : Hom X Y) → HomEquiv X Y (Hom.comp f (Hom.id Y)) f
-      unfolding HomEquivᵖ
-      comp_id f = prf (comp_idᴰ X Y f)
-
-      pub id_comp : (f : Hom X Y) → HomEquiv X Y (Hom.comp (Hom.id X) f) f
-      unfolding HomEquivᵖ
-      id_comp f = prf (id_compᴰ X Y f)
-
-      pub assoc : {U V : FreeMonoidalCategory C} (f : Hom X U) (g : Hom U V) (h : Hom V Y)
-          → HomEquiv X Y (Hom.comp (Hom.comp f g) h) (Hom.comp f (Hom.comp g h))
-      unfolding HomEquivᵖ
-      assoc {U} {V} f g h = prf (assocᴰ X Y U V f g h)
-
-      pub id_tensor_hom_id :
-          HomEquiv
-            (FreeMonoidalCategory.tensor X Y)
-            (FreeMonoidalCategory.tensor X Y)
-            (Hom.tensor (Hom.id X) (Hom.id Y))
-            (Hom.id (FreeMonoidalCategory.tensor X Y))
-      unfolding HomEquivᵖ
-      id_tensor_hom_id = prf (id_tensor_hom_idᴰ X Y)
-
-    pub tensor_hom_comp_tensor_hom {ℓ} :
-        {C : Type ℓ} {X₁ Y₁ Z₁ X₂ Y₂ Z₂ : FreeMonoidalCategory C} (f₁ : Hom X₁ Y₁) (f₂ : Hom X₂ Y₂)
-        (g₁ : Hom Y₁ Z₁) (g₂ : Hom Y₂ Z₂)
-        → HomEquiv
-            (FreeMonoidalCategory.tensor X₁ X₂)
-            (FreeMonoidalCategory.tensor Z₁ Z₂)
-            (Hom.comp (Hom.tensor f₁ f₂) (Hom.tensor g₁ g₂))
-            (Hom.tensor (Hom.comp f₁ g₁) (Hom.comp f₂ g₂))
-    unfolding HomEquivᵖ
-    tensor_hom_comp_tensor_hom {X₁} {Y₁} {Z₁} {X₂} {Y₂} {Z₂} f₁ f₂ g₁ g₂ =
-        prf (tensor_hom_comp_tensor_homᴰ X₁ Y₁ Z₁ X₂ Y₂ Z₂ f₁ f₂ g₁ g₂)
-
-    mod _ {ℓ} {C : Type ℓ} (X Y : FreeMonoidalCategory C) where
-      pub whisker_left_id :
-          HomEquiv
-            (FreeMonoidalCategory.tensor X Y)
-            (FreeMonoidalCategory.tensor X Y)
-            (Hom.whisker_left X (Hom.id Y))
-            (Hom.id (FreeMonoidalCategory.tensor X Y))
-      unfolding HomEquivᵖ
-      whisker_left_id = prf (whisker_left_idᴰ X Y)
-
-      pub id_whisker_right :
-          HomEquiv
-            (FreeMonoidalCategory.tensor X Y)
-            (FreeMonoidalCategory.tensor X Y)
-            (Hom.whisker_right (Hom.id X) Y)
-            (Hom.id (FreeMonoidalCategory.tensor X Y))
-      unfolding HomEquivᵖ
-      id_whisker_right = prf (id_whisker_rightᴰ X Y)
-
-    mod _ {ℓ} {C : Type ℓ} {X Y Z : FreeMonoidalCategory C} where
-      pub α_hom_inv :
-          HomEquiv
-            (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X Y) Z)
-            (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X Y) Z)
-            (Hom.comp (Hom.α_hom X Y Z) (Hom.α_inv X Y Z))
-            (Hom.id (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X Y) Z))
-      unfolding HomEquivᵖ
-      α_hom_inv = prf (α_hom_invᴰ X Y Z)
-
-      pub α_inv_hom :
-          HomEquiv
-            (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z))
-            (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z))
-            (Hom.comp (Hom.α_inv X Y Z) (Hom.α_hom X Y Z))
-            (Hom.id (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z)))
-      unfolding HomEquivᵖ
-      α_inv_hom = prf (α_inv_homᴰ X Y Z)
-
-    pub associator_naturality {ℓ} :
-        {C : Type ℓ} {X₁ X₂ X₃ Y₁ Y₂ Y₃ : FreeMonoidalCategory C} (f₁ : Hom X₁ Y₁) (f₂ : Hom X₂ Y₂)
-        (f₃ : Hom X₃ Y₃)
-        → HomEquiv
-            (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X₁ X₂) X₃)
-            (FreeMonoidalCategory.tensor Y₁ (FreeMonoidalCategory.tensor Y₂ Y₃))
-            (Hom.comp (Hom.tensor (Hom.tensor f₁ f₂) f₃) (Hom.α_hom Y₁ Y₂ Y₃))
-            (Hom.comp (Hom.α_hom X₁ X₂ X₃) (Hom.tensor f₁ (Hom.tensor f₂ f₃)))
-    unfolding HomEquivᵖ
-    associator_naturality {X₁} {X₂} {X₃} {Y₁} {Y₂} {Y₃} f₁ f₂ f₃ =
-        prf (associator_naturalityᴰ X₁ X₂ X₃ Y₁ Y₂ Y₃ f₁ f₂ f₃)
-
-    mod _ {ℓ} {C : Type ℓ} {X : FreeMonoidalCategory C} where
-      pub ρ_hom_inv :
-          HomEquiv
-            (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit)
-            (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit)
-            (Hom.comp (Hom.ρ_hom X) (Hom.ρ_inv X))
-            (Hom.id (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit))
-      unfolding HomEquivᵖ
-      ρ_hom_inv = prf (ρ_hom_invᴰ X)
-
-      pub ρ_inv_hom : HomEquiv X X (Hom.comp (Hom.ρ_inv X) (Hom.ρ_hom X)) (Hom.id X)
-      unfolding HomEquivᵖ
-      ρ_inv_hom = prf (ρ_inv_homᴰ X)
-
-      pub ρ_naturality : {Y : FreeMonoidalCategory C} (f : Hom X Y)
-          → HomEquiv
-              (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit)
-              Y
-              (Hom.comp (Hom.whisker_right f FreeMonoidalCategory.unit) (Hom.ρ_hom Y))
-              (Hom.comp (Hom.ρ_hom X) f)
-      unfolding HomEquivᵖ
-      ρ_naturality {Y} f = prf (ρ_naturalityᴰ X Y f)
-
-      pub l_hom_inv :
-          HomEquiv
-            (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X)
-            (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X)
-            (Hom.comp (Hom.l_hom X) (Hom.l_inv X))
-            (Hom.id (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X))
-      unfolding HomEquivᵖ
-      l_hom_inv = prf (l_hom_invᴰ X)
-
-      pub l_inv_hom : HomEquiv X X (Hom.comp (Hom.l_inv X) (Hom.l_hom X)) (Hom.id X)
-      unfolding HomEquivᵖ
-      l_inv_hom = prf (l_inv_homᴰ X)
-
-      pub l_naturality : {Y : FreeMonoidalCategory C} (f : Hom X Y)
-          → HomEquiv
-              (FreeMonoidalCategory.tensor FreeMonoidalCategory.unit X)
-              Y
-              (Hom.comp (Hom.whisker_left FreeMonoidalCategory.unit f) (Hom.l_hom Y))
-              (Hom.comp (Hom.l_hom X) f)
-      unfolding HomEquivᵖ
-      l_naturality {Y} f = prf (l_naturalityᴰ X Y f)
-
-    pub pentagon {ℓ} : {C : Type ℓ} {W X Y Z : FreeMonoidalCategory C}
-        → HomEquiv
-            (FreeMonoidalCategory.tensor
-              (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor W X) Y)
-              Z)
-            (FreeMonoidalCategory.tensor W
-              (FreeMonoidalCategory.tensor X (FreeMonoidalCategory.tensor Y Z)))
-            (Hom.comp (Hom.whisker_right (Hom.α_hom W X Y) Z) (
-              Hom.comp
-                (Hom.α_hom W (FreeMonoidalCategory.tensor X Y) Z)
-                (Hom.whisker_left W (Hom.α_hom X Y Z))))
-            (Hom.comp
-              (Hom.α_hom (FreeMonoidalCategory.tensor W X) Y Z)
-              (Hom.α_hom W X (FreeMonoidalCategory.tensor Y Z)))
-    unfolding HomEquivᵖ
-    pentagon {W} {X} {Y} {Z} = prf (pentagonᴰ W X Y Z)
-
-    pub triangle {ℓ} : {C : Type ℓ} {X Y : FreeMonoidalCategory C}
-        → HomEquiv
-            (FreeMonoidalCategory.tensor
-              (FreeMonoidalCategory.tensor X FreeMonoidalCategory.unit)
-              Y)
-            (FreeMonoidalCategory.tensor X Y)
-            (Hom.comp (Hom.α_hom X FreeMonoidalCategory.unit Y) (Hom.whisker_left X (Hom.l_hom Y)))
-            (Hom.whisker_right (Hom.ρ_hom X) Y)
-    unfolding HomEquivᵖ
-    triangle {X} {Y} = prf (triangleᴰ X Y)
-
-  -- We say that two formal morphisms in the free monoidal category are equivalent if they become
-  -- equal if we apply the relations that are true in a monoidal category. Note that we will prove
-  -- that there is only one equivalence class -- this is the monoidal coherence theorem.
-  instance abbrev pub setoid_hom {ℓ} :
-      {C : Type ℓ} (X Y : FreeMonoidalCategory C) → Setoid (Hom X Y)
-  setoid_hom X Y = record {
-    r = HomEquivᵖ X Y;
-    iseqv' = unfold law in Lean.Equivalence.mk HomEquiv.refl HomEquiv.symm λ _ _ _. HomEquiv.trans;
-  }
-
-  instance abbrev pub category_free_monoidal_category {ℓ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ → Category {ℓ, ℓ} (FreeMonoidalCategory C)
-  category_free_monoidal_category {C} = record {
-    to_category_struct = record {
-      to_quiver = record { Hom = λ X Y. ⟨ Quotient (setoid_hom X Y) ⟩ };
-      id = λ X. ⇑ (Quotient.mk (setoid_hom X X) (Hom.id X));
-      comp = λ _ _ _ a a'. ⇑ (c (⇓ a) (⇓ a'));
-    };
-    id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        λ X Y f. in_eq (
-          ap ⇑ (
-            Quotient.ind {motive = λ q. c (Quotient.mk _ (Hom.id X)) q ≡ q}
-              (λ a. simp Quotient.map₂-mk (Quotient.sound (dec (HomEquiv.id_comp a)))) f.out));
-    comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        λ X Y f. in_eq (
-          ap ⇑ (
-            Quotient.ind {motive = λ q. c q (Quotient.mk _ (Hom.id Y)) ≡ q}
-              (λ a. simp Quotient.map₂-mk (Quotient.sound (dec (HomEquiv.comp_id a)))) f.out));
-    assoc' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        λ W X Y Z f g h. in_eq (
-          ap ⇑ (
-            Quotient.ind {motive = λ p. c (c p g.out) h.out ≡ c p (c g.out h.out)}
-              (λ a.
-                Quotient.ind
-                  {motive = λ q. c (c (Quotient.mk _ a) q) h.out ≡ c (Quotient.mk _ a) (c q h.out)}
-                  (λ b.
-                    Quotient.ind
-                      {motive = λ r.
-                        c (c (Quotient.mk _ a) (Quotient.mk _ b)) r
-                        ≡ c (Quotient.mk _ a) (c (Quotient.mk _ b) r)}
-                      (λ r. simp Quotient.map₂-mk (Quotient.sound (dec (HomEquiv.assoc a b r))))
-                      h.out)
-                  g.out)
-              f.out));
-  }
-    where
-      c : {X Y Z : FreeMonoidalCategory C}
-          → Quotient (setoid_hom X Y)
-          → Quotient (setoid_hom Y Z)
-          → Quotient (setoid_hom X Z)
-      c = Quotient.map₂ Hom.comp λ _ _ hf _ _ hg. dec (HomEquiv.comp hf.out hg.out)
+  -- Auxiliary definition for `FreeMonoidalCategory.inclusion`.
+  abbrev pub inclusion_obj {ℓ} : {C : Type ℓ} → NormalMonoidalObject C → FreeMonoidalCategory C
+  inclusion_obj NormalMonoidalObject.unit = FreeMonoidalCategory.unit
+  inclusion_obj (NormalMonoidalObject.tensor n a') =
+      FreeMonoidalCategory.tensor (inclusion_obj n) (FreeMonoidalCategory.of a')
 
   mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub monoidal_category-associator_naturality :
-        (X₁ X₂ X₃ Y₁ Y₂ Y₃ : FreeMonoidalCategory C) (f₁ : X₁ ⟶ₛ Y₁) (f₂ : X₂ ⟶ₛ Y₂) (f₃ : X₃ ⟶ₛ Y₃)
-        → ⇑
-              {F = FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X₁ X₂) X₃
-                ⟶ₛ FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor Y₁ Y₂) Y₃}
-              (Quotient.map₂ Hom.tensor
-                (λ (_ _ : Hom
-                      (FreeMonoidalCategory.tensor X₁ X₂)
-                      (FreeMonoidalCategory.tensor Y₁ Y₂))
-                    hf (_ _ : Hom X₃ Y₃) hg.
-                  dec (HomEquiv.tensor hf.out hg.out))
-                (Quotient.map₂ Hom.tensor
-                  (λ _ _ hf _ _ hg. dec (HomEquiv.tensor hf.out hg.out))
-                  (⇓ f₁)
-                  (⇓ f₂))
-                (⇓ f₃))
-            ≫ ⇑
-                {F = FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor Y₁ Y₂) Y₃
-                  ⟶ₛ FreeMonoidalCategory.tensor Y₁ (FreeMonoidalCategory.tensor Y₂ Y₃)}
-                (Quotient.mk
-                  (setoid_hom
-                    (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor Y₁ Y₂) Y₃)
-                    (FreeMonoidalCategory.tensor Y₁ (FreeMonoidalCategory.tensor Y₂ Y₃)))
-                  (Hom.α_hom Y₁ Y₂ Y₃))
-          ≐ ⇑
-              {F = FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X₁ X₂) X₃
-                ⟶ₛ FreeMonoidalCategory.tensor X₁ (FreeMonoidalCategory.tensor X₂ X₃)}
-              (Quotient.mk
-                (setoid_hom
-                  (FreeMonoidalCategory.tensor (FreeMonoidalCategory.tensor X₁ X₂) X₃)
-                  (FreeMonoidalCategory.tensor X₁ (FreeMonoidalCategory.tensor X₂ X₃)))
-                (Hom.α_hom X₁ X₂ X₃))
-            ≫ ⇑ (
-                Quotient.map₂ Hom.tensor
-                  (λ (_ _ : Hom X₁ Y₁) hf
-                      (_ _ : Hom
-                        (FreeMonoidalCategory.tensor X₂ X₃)
-                        (FreeMonoidalCategory.tensor Y₂ Y₃))
-                      hg.
-                    dec (HomEquiv.tensor hf.out hg.out))
-                  (⇓ f₁)
-                  (Quotient.map₂ Hom.tensor
-                    (λ _ _ hf _ _ hg. dec (HomEquiv.tensor hf.out hg.out))
-                    (⇓ f₂)
-                    (⇓ f₃)))
-    unfolding CategoryStruct-comp CategoryStruct-id Quotient.map₂
-    monoidal_category-associator_naturality X₁ X₂ X₃ Y₁ Y₂ Y₃ record { out = q₁ }
-          record { out = q₂ } record { out = q₃ } =
-        let T : FreeMonoidalCategory C → FreeMonoidalCategory C → FreeMonoidalCategory C =
-          FreeMonoidalCategory.tensor in
-        let S = setoid_hom in
-        let E : Quotient (S X₁ Y₁) → Quotient (S X₂ Y₂) → Quotient (S X₃ Y₃) → Ω = λ a b c.
-          ◌≫◌ {Y = T (T Y₁ Y₂) Y₃}
-            (⇑ (
-              Quotient.map₂ Hom.tensor
-                (λ (_ _ : Hom (T X₁ X₂) (T Y₁ Y₂)) hf (_ _ : Hom X₃ Y₃) hg.
-                  dec (HomEquiv.tensor hf.out hg.out))
-                (Quotient.map₂ Hom.tensor (λ _ _ hf _ _ hg. dec (HomEquiv.tensor hf.out hg.out)) a
-                  b)
-                c))
-            (⇑ (Quotient.mk (S (T (T Y₁ Y₂) Y₃) (T Y₁ (T Y₂ Y₃))) (Hom.α_hom Y₁ Y₂ Y₃)))
-          ≡ᵖ ◌≫◌ {Y = T X₁ (T X₂ X₃)}
-              (⇑ (Quotient.mk (S (T (T X₁ X₂) X₃) (T X₁ (T X₂ X₃))) (Hom.α_hom X₁ X₂ X₃)))
-              (⇑ (
-                Quotient.map₂ Hom.tensor
-                  (λ (_ _ : Hom X₁ Y₁) hf (_ _ : Hom (T X₂ X₃) (T Y₂ Y₃)) hg.
-                    dec (HomEquiv.tensor hf.out hg.out))
-                  a
-                  (Quotient.map₂ Hom.tensor (λ _ _ hf _ _ hg. dec (HomEquiv.tensor hf.out hg.out)) b
-                    c))) in
-        Quot.ind {β = λ q. E q q₂ q₃}
-          (λ g₁.
-            Quot.ind {β = λ q. E (Quot.mk _ g₁) q q₃}
-              (λ g₂.
-                Quot.ind {β = E (Quot.mk _ g₁) (Quot.mk _ g₂)}
-                  (λ g₃.
-                    in_eq (ap ⇑ (Quotient.sound (dec (HomEquiv.associator_naturality g₁ g₂ g₃)))))
-                  q₃)
-              q₂)
-          q₁
+    -- The discrete subcategory of objects in normal form includes into the free monoidal category.
+    abbrev pub inclusion :
+        CategoryTheory.Pi.category_comp
+          (λ a. Discrete a.carrier)
+          ⦃cC = λ a. let instance ca = a.coded in Discrete.coded⦄
+          ⦃𝒞 = λ α. discrete_category α.carrier ⦃cα = α.coded⦄⦄
+          (λ a. let instance ca = a.coded in ⟨ NormalMonoidalObject a.carrier ⟩)
+          ⟨ C ⟩
+        ⥤ ⌜ FreeMonoidalCategory C ⌝ₛ
+    inclusion = Discrete.functor ⌜ FreeMonoidalCategory C ⌝ₛ inclusion_obj
 
-    pub monoidal_category-hom_cases : {X Y : FreeMonoidalCategory C} {G : Ω} (f : X ⟶ₛ Y)
-        → ((a : Hom X Y) → ⇑ (Quotient.mk _ a) ≡ f → El G)
-        → El G
-    unfolding Quotient Quotient.mk
-    monoidal_category-hom_cases {G = G} f h =
-        Quot.ind {β = λ q. (⇑ q ≡ᵖ f) →ᵖ G} (λ a. in_all λ e. h a (out_eq e)) (⇓ f) ⬝ in_refl
+    pub inclusion-obj :
+        (X : (((λ a. let instance ca = a.coded in ⟨ Discrete a.carrier ⟩) ∘ λ a.
+        let instance ca = a.coded in ⟨ NormalMonoidalObject a.carrier ⟩)
+          ⟨ C ⟩).carrier)
+        → inclusion.obj X ≡ inclusion_obj X.as'
+    inclusion-obj X = refl
 
-    instance abbrev pub monoidal_category : MonoidalCategory ⌜ FreeMonoidalCategory C ⌝ₛ
-    monoidal_category = record {
-      to_monoidal_category_struct = record {
-        tensor_obj = tensor-at {C = C};
-        whisker_left = λ X x x' f.
-            ⇑ (⇑ (Quot.map (Hom.whisker_left-at X {Y₁ = x}) (HomEquiv.whisker_left X) (⇓ (⇓ f))));
-        whisker_right = λ _ _ f Y. ⇑ (⇑ (
-              Quot.map (λ f. Hom.whisker_right f Y) (λ f f'. HomEquiv.whisker_right f f' Y)
-                (⇓ (⇓ f))));
-        tensor_hom = λ _ _ _ _ f g. ⇑ (
-            Quotient.map₂ Hom.tensor (λ _ _ hf _ _ hg. dec (HomEquiv.tensor hf.out hg.out)) (⇓ f)
-              (⇓ g));
-        tensor_unit = FreeMonoidalCategory.unit;
-        associator = λ X Y Z. record {
-          hom = ⇑ (Quotient.mk _ (Hom.α_hom X Y Z));
-          inv = ⇑ (Quotient.mk _ (Hom.α_inv X Y Z));
-          hom_inv_id' =
-              unfold CategoryStruct-comp CategoryStruct-id Quotient.map₂ Quotient.mk in
-              in_eq (ap ⇑ (Quotient.sound (dec HomEquiv.α_hom_inv)));
-          inv_hom_id' =
-              unfold CategoryStruct-comp CategoryStruct-id Quotient.map₂ Quotient.mk in
-              in_eq (ap ⇑ (Quotient.sound (dec HomEquiv.α_inv_hom)));
-        };
-        left_unitor = λ X. record {
-          hom = ⇑ (Quotient.mk _ (Hom.l_hom X));
-          inv = ⇑ (Quotient.mk _ (Hom.l_inv X));
-          hom_inv_id' =
-              unfold CategoryStruct-comp CategoryStruct-id Quotient.map₂ Quotient.mk in
-              in_eq (ap ⇑ (Quotient.sound (dec HomEquiv.l_hom_inv)));
-          inv_hom_id' =
-              unfold CategoryStruct-comp CategoryStruct-id Quotient.map₂ Quotient.mk in
-              in_eq (ap ⇑ (Quotient.sound (dec HomEquiv.l_inv_hom)));
-        };
-        right_unitor = λ X. record {
-          hom = ⇑ (Quotient.mk _ (Hom.ρ_hom X));
-          inv = ⇑ (Quotient.mk _ (Hom.ρ_inv X));
-          hom_inv_id' =
-              unfold CategoryStruct-comp CategoryStruct-id Quotient.map₂ Quotient.mk in
-              in_eq (ap ⇑ (Quotient.sound (dec HomEquiv.ρ_hom_inv)));
-          inv_hom_id' =
-              unfold CategoryStruct-comp CategoryStruct-id Quotient.map₂ Quotient.mk in
-              in_eq (ap ⇑ (Quotient.sound (dec HomEquiv.ρ_inv_hom)));
-        };
-      };
-      tensor_hom_def' =
-          unfold CategoryStruct-comp Quot.map Quotient Quotient.map₂ Quotient.mk in
-          λ _ _ _ _ f g. monoidal_category-hom_cases f λ a ha. monoidal_category-hom_cases g λ b hb.
-            rw (← ha, ← hb) (in_eq (ap ⇑ (Quotient.sound (dec (HomEquiv.tensor_hom_def a b)))));
-      id_tensor_hom_id' =
-          unfold CategoryStruct-id Quotient.map₂ Quotient.mk in
-          λ X₁ X₂. in_eq (ap ⇑ (Quotient.sound (dec HomEquiv.id_tensor_hom_id)));
-      tensor_hom_comp_tensor_hom' =
-          unfold CategoryStruct-comp Quotient Quotient.map₂ Quotient.mk in
-          λ _ _ _ _ _ _ f₁ f₂ g₁ g₂. monoidal_category-hom_cases f₁ λ p hp.
-            monoidal_category-hom_cases f₂ λ q hq. monoidal_category-hom_cases g₁ λ r hr.
-              monoidal_category-hom_cases g₂ λ s hs.
-                rw (← hp, ← hq, ← hr, ← hs)
-                  (in_eq
-                    (ap ⇑ (Quotient.sound (dec (HomEquiv.tensor_hom_comp_tensor_hom p q r s)))));
-      whisker_left_id' =
-          unfold CategoryStruct-id Quot.map Quotient.mk in
-          λ X Y. in_eq (ap ⇑ (Quotient.sound (dec (HomEquiv.whisker_left_id X Y))));
-      id_whisker_right' =
-          unfold CategoryStruct-id Quot.map Quotient.mk in
-          λ X Y. in_eq (ap ⇑ (Quotient.sound (dec (HomEquiv.id_whisker_right X Y))));
-      associator_naturality' = monoidal_category-associator_naturality;
-      left_unitor_naturality' =
-          unfold CategoryStruct-comp Quot.map Quotient Quotient.map₂ Quotient.mk in
-          λ X Y f.
-            monoidal_category-hom_cases f
-              λ a ha. rw (← ha) (in_eq (ap ⇑ (Quotient.sound (dec (HomEquiv.l_naturality a)))));
-      right_unitor_naturality' =
-          unfold CategoryStruct-comp Quot.map Quotient Quotient.map₂ Quotient.mk in
-          λ X Y f.
-            monoidal_category-hom_cases f
-              λ a ha. rw (← ha) (in_eq (ap ⇑ (Quotient.sound (dec (HomEquiv.ρ_naturality a)))));
-      pentagon' =
-          unfold CategoryStruct-comp CategoryStruct-id Quot.map Quotient.map₂ Quotient.mk in
-          λ W X Y Z. in_eq (ap ⇑ (Quotient.sound (dec HomEquiv.pentagon)));
-      triangle' =
-          unfold CategoryStruct-comp CategoryStruct-id Quot.map Quotient.map₂ Quotient.mk in
-          λ X Y. in_eq (ap ⇑ (Quotient.sound (dec HomEquiv.triangle)));
+    pub inclusion-map : {X Y : Discrete (NormalMonoidalObject C)} (f : X ⟶ₛ Y)
+        → inclusion $₁ f
+          ≡ eq_to_hom
+              (category_free_monoidal_category ˢᵗ)
+              (in_eq (ap inclusion.obj (Discrete.ext (Discrete.eq_of_hom f))))
+    inclusion-map f = refl
+
+  -- Auxiliary definition for `normalize`.
+  abbrev pub normalize_obj {ℓ} :
+      {C : Type ℓ} → FreeMonoidalCategory C → NormalMonoidalObject C → NormalMonoidalObject C
+  normalize_obj (FreeMonoidalCategory.of X) n = NormalMonoidalObject.tensor n X
+  normalize_obj FreeMonoidalCategory.unit n = n
+  normalize_obj (FreeMonoidalCategory.tensor X Y) n = normalize_obj Y (normalize_obj X n)
+
+  pub normalize_obj_unitor {ℓ} : {C : Type ℓ} ⦃cC : Coded C⦄ (n : NormalMonoidalObject C)
+      → normalize_obj (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ) n ≡ n
+  normalize_obj_unitor n = refl
+
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ (X : FreeMonoidalCategory C) where
+    pub normalize_obj-tensor : (Y : FreeMonoidalCategory C) (n : NormalMonoidalObject C)
+        → normalize_obj (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y) n
+          ≡ normalize_obj Y (normalize_obj X n)
+    normalize_obj-tensor Y n = refl
+
+    -- Auxiliary definition for `normalize`.
+    abbrev pub normalize_obj' :
+        ⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ⥤ ⌜ Discrete (NormalMonoidalObject C) ⌝ₛ
+    normalize_obj' =
+        Discrete.functor
+          ⦃cC = (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+              let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+            ⟨ C ⟩).coded⦄
+          (CategoryTheory.Pi.category_comp (λ C. let instance cC' = C.coded in Discrete C.carrier)
+            ⦃cC = λ C. let instance cC' = C.coded in Discrete.coded⦄
+            ⦃𝒞 = λ α. discrete_category α.carrier ⦃cα = α.coded⦄⦄
+            (λ C. let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩) ⟨ C ⟩)
+          λ n. Discrete.mk (normalize_obj X n)
+
+    pub as_obj-normalize_obj' :
+        (n : (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+        let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+          ⟨ C ⟩).carrier)
+        → (normalize_obj'.obj n).as' ≡ normalize_obj X n.as'
+    as_obj-normalize_obj' n = refl
+
+  -- Auxiliary definition for `FreeMonoidalCategory.normalize`. Here we prove that objects that are
+  -- related by associators and unitors map to the same normal form.
+  unfoldable pub normalize_map_aux {ℓ} : {C : Type ℓ} ⦃cC : Coded C⦄ {X Y : FreeMonoidalCategory C}
+      → Hom X Y
+      → normalize_obj' X ⟹ normalize_obj' Y
+  normalize_map_aux (Hom.id x) = 𝟙ₛ (normalize_obj' x)
+  normalize_map_aux (Hom.α_hom x Y' Z) = Discrete.nat_trans λ _. 𝟙ₛ _
+  normalize_map_aux (Hom.α_inv x Y' Z) = Discrete.nat_trans λ _. 𝟙ₛ _
+  normalize_map_aux (Hom.l_hom x) = Discrete.nat_trans λ _. 𝟙ₛ _
+  normalize_map_aux (Hom.l_inv x) = Discrete.nat_trans λ _. 𝟙ₛ _
+  normalize_map_aux (Hom.ρ_hom x) = Discrete.nat_trans λ _. 𝟙ₛ _
+  normalize_map_aux (Hom.ρ_inv x) = Discrete.nat_trans λ _. 𝟙ₛ _
+  normalize_map_aux (Hom.comp f g) = normalize_map_aux f ≫ normalize_map_aux g
+  normalize_map_aux (Hom.whisker_left x f) =
+      Discrete.nat_trans
+        λ x'. (⇓ (normalize_map_aux f)).app (record { as' = normalize_obj x x'.as' })
+  normalize_map_aux {X} (Hom.whisker_right f W) =
+      Discrete.nat_trans λ X. normalize_obj' W $₁ (⇓ (normalize_map_aux f)).app X
+  normalize_map_aux (Hom.tensor {W = T} {Z = W} f g) = Discrete.nat_trans λ x.
+      (⇓ (normalize_map_aux g)).app (record { as' = normalize_obj T x.as' })
+      ≫ normalize_obj' W $₁ (⇓ (normalize_map_aux f)).app (record { as' = x.as' })
+
+  mod _ {ℓ} (C : Type ℓ) ⦃cC : Coded C⦄ where
+    -- Our normalization procedure works by first defining a functor `F C ⥤ (N C ⥤ N C)` (which
+    -- turns out to be very easy), and then obtain a functor `F C ⥤ N C` by plugging in the normal
+    -- object `𝟙ᵗ C`.
+    abbrev pub normalize :
+        ⌜ FreeMonoidalCategory C ⌝ₛ
+        ⥤ ⌜ Discrete (NormalMonoidalObject C) ⌝ₛ
+        ⥤ᶜ ⌜ Discrete (NormalMonoidalObject C) ⌝ₛ
+    normalize = record {
+      obj = normalize_obj';
+      map = λ _ _ a. Quotient.lift normalize_map_aux (λ _ _ _. in_eq refl) (⇓ a);
+      map_id' = λ _. in_eq refl;
+      map_comp' = λ _ _ _ _ _. in_eq refl;
     }
 
-    pub mk-comp : {X Y Z : FreeMonoidalCategory C} (f : Hom X Y) (g : Hom Y Z)
-        → Quotient.mk (setoid_hom X Z) (Hom.comp f g)
-          ≡ ⇓ (
-              ⇑ {F = X ⟶ₛ Y} (Quotient.mk (setoid_hom X Y) f)
-              ≫ ⇑ {F = Y ⟶ₛ Z} (Quotient.mk (setoid_hom Y Z) g))
-    unfolding CategoryStruct-comp Quotient.map₂ Quotient.mk
-    mk-comp f g = refl
+    -- A variant of the normalization functor where we consider the result as an object in the free
+    -- monoidal category (rather than an object of the discrete subcategory of objects in normal
+    -- form).
+    abbrev pub normalize' :
+        ⌜ FreeMonoidalCategory C ⌝ₛ
+        ⥤ ◌⥤ᶜ◌
+            ⌜ (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+                let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+              ⟨ C ⟩).carrier ⌝ₛ
+            ⌜ FreeMonoidalCategory C ⌝ₛ
+    normalize' = normalize ⋙ (Functor.whiskering_right _ _ _).obj inclusion
 
-    pub mk-tensor : {X₁ Y₁ X₂ Y₂ : FreeMonoidalCategory C} (f : Hom X₁ Y₁) (g : Hom X₂ Y₂)
-        → Quotient.mk
-            (setoid_hom
-              (X₁ ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ X₂)
-              (Y₁ ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y₂))
-            (Hom.tensor f g)
-          ≡ ⇓ (
-              ⇑ {F = X₁ ⟶ₛ Y₁} (Quotient.mk (setoid_hom X₁ Y₁) f)
-              ⊗ₘ ⇑ {F = X₂ ⟶ₛ Y₂} (Quotient.mk (setoid_hom X₂ Y₂) g))
-    unfolding Quotient.map₂ Quotient.mk
-    mk-tensor f g = refl
+    -- The normalization functor for the free monoidal category over `C`.
+    abbrev pub full_normalize :
+        ⌜ FreeMonoidalCategory C ⌝ₛ
+        ⥤ CategoryTheory.Pi.category_comp
+            (λ C. Discrete C.carrier)
+            ⦃cC = λ C. let instance cC' = C.coded in Discrete.coded⦄
+            ⦃𝒞 = λ α. discrete_category α.carrier ⦃cα = α.coded⦄⦄
+            (λ C. let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+            ⟨ C ⟩
+    full_normalize =
+        let instance ccC =
+          (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+          let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+            ⟨ C ⟩).coded in
+        record {
+          obj = λ X. ((normalize).obj X).obj (record { as' = NormalMonoidalObject.unit });
+          map = λ _ _ f. (⇓ (normalize $₁ f)).app (record { as' = NormalMonoidalObject.unit });
+          map_id' = λ _. in_refl;
+          map_comp' = λ _ _ _ _ _. in_refl;
+        }
 
-    pub mk-whisker_left :
-        (X : FreeMonoidalCategory C) {Y₁ Y₂ : FreeMonoidalCategory C} (f : Hom Y₁ Y₂)
-        → Quotient.mk
-            (setoid_hom
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y₁)
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y₂))
-            (Hom.whisker_left X f)
-          ≡ ⇓ (X ◁ ⇑ {F = Y₁ ⟶ₛ Y₂} (Quotient.mk (setoid_hom Y₁ Y₂) f))
-    unfolding Quot.map Quotient.mk
-    mk-whisker_left X f = refl
+    -- Given an object `X` of the free monoidal category and an object `n` in normal form, taking
+    -- the tensor product n ⊗ X in the free monoidal category is functorial in both `X` and `n`.
+    abbrev pub tensor_func :
+        ⌜ FreeMonoidalCategory C ⌝ₛ
+        ⥤ ◌⥤ᶜ◌
+            ⌜ (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+                let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+              ⟨ C ⟩).carrier ⌝ₛ
+            ⌜ FreeMonoidalCategory C ⌝ₛ
+    tensor_func = record {
+      obj = λ X. Discrete.functor ⌜ FreeMonoidalCategory C ⌝ₛ λ n.
+          (inclusion {C = C}).obj (record { as' = n }) ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ X;
+      map = λ _ _ f. Discrete.nat_trans λ x. (inclusion {C = C}).obj (record { as' = x.as' }) ◁ f;
+      map_id' =
+          unfold CategoryStruct-id in
+          λ X.
+            in_eq
+              (ap (λ h. Discrete.nat_trans h) (fun_ext λ x. MonoidalCategory.whisker_left-id _ X));
+      map_comp' =
+          unfold CategoryStruct-comp in
+          λ X Y Z f g. in_eq (
+            ap (λ h. Discrete.nat_trans h) (fun_ext λ x. MonoidalCategory.whisker_left-comp _ f g));
+    }
 
-    pub mk-whisker_right :
-        {X₁ X₂ : FreeMonoidalCategory C} (f : Hom X₁ X₂) (Y : FreeMonoidalCategory C)
-        → Quotient.mk
-            (setoid_hom
-              (X₁ ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y)
-              (X₂ ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y))
-            (Hom.whisker_right f Y)
-          ≡ ⇓ (⇑ {F = X₁ ⟶ₛ X₂} (Quotient.mk (setoid_hom X₁ X₂) f) ▷ Y)
-    unfolding Quot.map Quotient.mk
-    mk-whisker_right f Y = refl
+    pub tensor_func-map-app :
+        {X Y : FreeMonoidalCategory C} (f : X ⟶ₛ Y)
+        (n : (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+            let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+          ⟨ C ⟩).carrier)
+        → (⇓ (tensor_func $₁ f)).app n ≡ inclusion.obj (Discrete.mk n.as') ◁ f
+    tensor_func-map-app f n = refl
 
-    mod _ {X : FreeMonoidalCategory C} where
-      pub mk-id : Quotient.mk (setoid_hom X X) (Hom.id X) ≡ ⇓ (𝟙ₛ X)
-      unfolding CategoryStruct-id
-      mk-id = refl
+    pub tensor_func-obj-map :
+        (Z : FreeMonoidalCategory C) {n n' : Discrete (NormalMonoidalObject C)} (f : n ⟶ₛ n')
+        → tensor_func.obj Z $₁ f ≡ inclusion $₁ f ▷ Z
+    tensor_func-obj-map Z {n} f =
+        let instance c =
+          (((λ C. let instance c = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+          let instance c = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+            ⟨ C ⟩).coded in
+        dec (
+          Eq.rec⁰
+            {motive = λ a h.
+              (tensor_func).obj Z $₁ ⇑ {F = Discrete.mk n.as' ⟶ₛ Discrete.mk a} (Discrete.Hom.mk h)
+              ≡ᵖ inclusion $₁ ⇑ {F = Discrete.mk n.as' ⟶ₛ Discrete.mk a} (Discrete.Hom.mk h) ▷ Z}
+            (in_eq (
+              Discrete.Functor-map-id ((tensor_func).obj Z)
+                (⇑ {F = Discrete.mk n.as' ⟶ₛ Discrete.mk n.as'} (Discrete.Hom.mk in_refl))
+              ∙ sym (
+                  ap (◌▷ Z) (
+                    Discrete.Functor-map-id inclusion
+                      (⇑ {F = Discrete.mk n.as' ⟶ₛ Discrete.mk n.as'} (Discrete.Hom.mk in_refl)))
+                  ∙ MonoidalCategory.id-whisker_right _ Z)))
+            (Discrete.Hom.eq (⇓ f)))
 
-      pub mk-α-hom : {Y Z : FreeMonoidalCategory C}
-          → Quotient.mk
-              (setoid_hom
-                ((X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y)
-                  ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z)
-                (X
-                  ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y
-                  ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z))
-              (Hom.α_hom X Y Z)
-            ≡ ⇓ (α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X Y Z).hom
-      mk-α-hom = refl
+    -- Auxiliary definition for `FreeMonoidalCategory.normalize_iso`. Here we construct the
+    -- isomorphism between `n ⊗ X` and `normalize X n`.
+    unfoldable pub normalize_iso_app :
+        (X : FreeMonoidalCategory C)
+        (n : (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+            let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+          ⟨ C ⟩).carrier)
+        → (tensor_func.obj X).obj n ≅ₛ (normalize'.obj X).obj n
+    normalize_iso_app (FreeMonoidalCategory.of a) x =
+        Iso.refl ⌜ FreeMonoidalCategory C ⌝ₛ (((tensor_func).obj (FreeMonoidalCategory.of a)).obj x)
+    normalize_iso_app FreeMonoidalCategory.unit x =
+        ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ((inclusion {C = C}).obj (record { as' = x.as' }))
+    normalize_iso_app (FreeMonoidalCategory.tensor X' a) n' =
+        Iso.symm (
+          α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ((inclusion {C = C}).obj (record { as' = n'.as' })) X'
+            a)
+        ≪≫ normalize_iso_app X' n' ▷ᵢ a
+        ≪≫ normalize_iso_app a (Discrete.mk (normalize_obj X' n'.as'))
 
-      pub mk-α-inv : {Y Z : FreeMonoidalCategory C}
-          → Quotient.mk
-              (setoid_hom
-                (X
-                  ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y
-                  ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z)
-                ((X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y)
-                  ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z))
-              (Hom.α_inv X Y Z)
-            ≡ ⇓ (α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X Y Z).inv
-      mk-α-inv = refl
+    unfoldable pub normalize_iso_app' : (X : FreeMonoidalCategory C) (n : NormalMonoidalObject C)
+        → inclusion_obj n ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ X
+          ≅ₛ inclusion_obj (normalize_obj X n)
+    normalize_iso_app' (FreeMonoidalCategory.of a) x =
+        Iso.refl ⌜ FreeMonoidalCategory C ⌝ₛ
+          (inclusion_obj x ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ FreeMonoidalCategory.of a)
+    normalize_iso_app' FreeMonoidalCategory.unit x =
+        ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ (inclusion_obj x)
+    normalize_iso_app' (FreeMonoidalCategory.tensor X' Y) n' =
+        Iso.symm (α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ (inclusion_obj n') X' Y)
+        ≪≫ normalize_iso_app' X' n' ▷ᵢ Y
+        ≪≫ normalize_iso_app' Y (normalize_obj X' n')
 
-      pub mk-ρ-hom :
-          Quotient.mk
-            (setoid_hom
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ 𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ)
-              X)
-            (Hom.ρ_hom X)
-          ≡ ⇓ (ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).hom
-      mk-ρ-hom = refl
+    pub normalize_iso_app'-tensor : (X Y : FreeMonoidalCategory C) (n : NormalMonoidalObject C)
+        → normalize_iso_app' (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y) n
+          ≡ Iso.symm (α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ (inclusion_obj n) X Y)
+            ≪≫ normalize_iso_app' X n ▷ᵢ Y
+            ≪≫ normalize_iso_app' Y (normalize_obj X n)
+    unfolding normalize_iso_app'
+    normalize_iso_app'-tensor X Y n = refl
 
-      pub mk-ρ-inv :
-          Quotient.mk
-            (setoid_hom X
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ 𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ))
-            (Hom.ρ_inv X)
-          ≡ ⇓ (ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).inv
-      mk-ρ-inv = refl
+    pub normalize_iso_app'-unit : (n : NormalMonoidalObject C)
+        → normalize_iso_app' (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ) n
+          ≡ ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ (inclusion_obj n)
+    unfolding normalize_iso_app'
+    normalize_iso_app'-unit n = refl
 
-      pub mk-l-hom :
-          Quotient.mk
-            (setoid_hom
-              (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ X)
-              X)
-            (Hom.l_hom X)
-          ≡ ⇓ (λ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).hom
-      mk-l-hom = refl
+    pub normalize_iso_app-tensor :
+        (X Y : FreeMonoidalCategory C)
+        (n : (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+            let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+          ⟨ C ⟩).carrier)
+        → normalize_iso_app (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y) n
+          ≡ Iso.symm (α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ (inclusion.obj (Discrete.mk n.as')) X Y)
+            ≪≫ normalize_iso_app X n ▷ᵢ Y
+            ≪≫ normalize_iso_app Y (Discrete.mk (normalize_obj X n.as'))
+    unfolding normalize_iso_app
+    normalize_iso_app-tensor X Y n = refl
 
-      pub mk-l-inv :
-          Quotient.mk
-            (setoid_hom X
-              (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ X))
-            (Hom.l_inv X)
-          ≡ ⇓ (λ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).inv
-      mk-l-inv = refl
+    pub normalize_iso_app_unitor :
+        (n : (((λ a. let instance ca = a.coded in ⟨ Discrete a.carrier ⟩) ∘ λ a.
+        let instance ca = a.coded in ⟨ NormalMonoidalObject a.carrier ⟩)
+          ⟨ C ⟩).carrier)
+        → normalize_iso_app (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ) n
+          ≡ ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ (inclusion.obj (Discrete.mk n.as'))
+    unfolding normalize_iso_app
+    normalize_iso_app_unitor n = refl
 
-      pub tensor-eq-tensor : {Y : FreeMonoidalCategory C}
-          → FreeMonoidalCategory.tensor X Y ≡ X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y
-      tensor-eq-tensor = refl
+    -- Auxiliary definition for `FreeMonoidalCategory.normalize_iso`.
+    unfoldable pub normalize_iso_aux :
+        (X : FreeMonoidalCategory C) → tensor_func.obj X ≅ᶠ normalize'.obj X
+    unfolding Discrete.nat_iso
+    normalize_iso_aux X = Discrete.nat_iso (normalize_iso_app X)
 
-    pub unit-eq-unit : FreeMonoidalCategory.unit ≡ 𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ
-    unit-eq-unit = refl
+  mod _ {ℓ} (C : Type ℓ) ⦃cC : Coded C⦄ (X₁ : FreeMonoidalCategory C)
+      (X₂ : (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+          let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+        ⟨ C ⟩).carrier) where
+    pub normalize_iso_aux-inv-app :
+        (⇓ (normalize_iso_aux C X₁).inv).app X₂ ≡ (normalize_iso_app C X₁ X₂).inv
+    unfolding normalize_iso_aux
+    normalize_iso_aux-inv-app = refl
 
-    -- The abbreviation for the class of f in the quotient.
-    abbrev pub hom_mk : {X Y : FreeMonoidalCategory C} (f : Hom X Y) → X ⟶ₛ Y
-    hom_mk {X} {Y} f = ⇑ (Quotient.mk (setoid_hom X Y) f)
+    pub normalize_iso_aux-hom-app :
+        (⇓ (normalize_iso_aux C X₁).hom).app X₂ ≡ (normalize_iso_app C X₁ X₂).hom
+    unfolding normalize_iso_aux
+    normalize_iso_aux-hom-app = refl
 
-  pub mod Hom where
-    pub induction_on {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {motive : (X Y : FreeMonoidalCategory C) → (X ⟶ₛ Y) → Type κ}
-        ⦃m_motive : (X Y : FreeMonoidalCategory C) (a : X ⟶ₛ Y) → Mere (motive X Y a)⦄
-        {X Y : FreeMonoidalCategory C} (t : X ⟶ₛ Y)
-        (id : (X : FreeMonoidalCategory C) → motive X X (𝟙ₛ X))
-        (α_hom : (X Y Z : FreeMonoidalCategory C)
-          → motive
-              ((X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y)
-                ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z)
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z)
-              (α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X Y Z).hom)
-        (α_inv : (X Y Z : FreeMonoidalCategory C)
-          → motive
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z)
-              ((X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y)
-                ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z)
-              (α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X Y Z).inv)
-        (l_hom : (X : FreeMonoidalCategory C)
-          → motive
-              (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ X)
-              X
-              (λ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).hom)
-        (l_inv : (X : FreeMonoidalCategory C)
-          → motive X
-              (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ X)
-              (λ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).inv)
-        (ρ_hom : (X : FreeMonoidalCategory C)
-          → motive
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ 𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ)
-              X
-              (ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).hom)
-        (ρ_inv : (X : FreeMonoidalCategory C)
-          → motive X
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ 𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ)
-              (ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).inv)
-        (comp : (X Y Z : FreeMonoidalCategory C) (f : X ⟶ₛ Y) (g : Y ⟶ₛ Z)
-          → motive X Y f
-          → motive Y Z g
-          → motive X Z (f ≫ g))
-        (whisker_left : (X Y Z : FreeMonoidalCategory C) (f : Y ⟶ₛ Z)
-          → motive Y Z f
-          → motive
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y)
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z)
-              (X ◁ f))
-        (whisker_right : (X Y : FreeMonoidalCategory C) (f : X ⟶ₛ Y) (Z : FreeMonoidalCategory C)
-          → motive X Y f
-          → motive
-              (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z)
-              (Y ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z)
-              (f ▷ Z))
-        → motive X Y t
-    unfolding CategoryStruct-id Quot.map Quotient.map₂ Quotient.mk
-    induction_on {motive} {X} {Y} t id' α_hom' α_inv' l_hom' l_inv' ρ_hom' ρ_inv' comp'
-          whisker_left' whisker_right' =
-        Quotient.induction_on {s = setoid_hom X Y} {motive = λ q. motive X Y (⇑ q)} (⇓ t) λ f.
-          elim f as (λ X Y f. motive X Y (hom_mk f)) [
-            | Hom.id X ↦ id' X
-            | Hom.α_hom X Y Z ↦ α_hom' X Y Z
-            | Hom.α_inv X Y Z ↦ α_inv' X Y Z
-            | Hom.l_hom X ↦ l_hom' X
-            | Hom.l_inv X ↦ l_inv' X
-            | Hom.ρ_hom X ↦ ρ_hom' X
-            | Hom.ρ_inv X ↦ ρ_inv' X
-            | Hom.comp {X} {Y} {Z} (f → hf) (g → hg) ↦
-                unfold CategoryStruct-comp in comp' X Y Z (hom_mk f) (hom_mk g) hf hg
-            | Hom.whisker_left X {Y₁} {Y₂} (f → hf) ↦ whisker_left' X Y₁ Y₂ (hom_mk f) hf
-            | Hom.whisker_right {X₁} {X₂} (f → hf) X ↦ whisker_right' X₁ X₂ (hom_mk f) X hf
-            | Hom.tensor {W} {X} {Y} {Z} (f → hf) (g → hg) ↦
-                unfold CategoryStruct-comp in
-                subst
-                  (λ q.
-                    motive (FreeMonoidalCategory.tensor W X) (FreeMonoidalCategory.tensor Y Z)
-                      (⇑ q))
-                  (sym (Quotient.sound (dec (HomEquiv.tensor_hom_def f g))))
-                  (comp' _ _ _ _ _ (whisker_right' W Y (hom_mk f) X hf)
-                    (whisker_left' Y X Z (hom_mk g) hg))
-          ]
+  pub normalize_iso_app-eq {ℓ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ (X : FreeMonoidalCategory C)
+      (n : (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+          let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+        ⟨ C ⟩).carrier)
+      → normalize_iso_app C X n ≡ normalize_iso_app' C X n.as'
+  unfolding normalize_iso_app normalize_iso_app'
+  normalize_iso_app-eq C (FreeMonoidalCategory.of _) _ = refl
+  normalize_iso_app-eq C FreeMonoidalCategory.unit _ = refl
+  normalize_iso_app-eq C (FreeMonoidalCategory.tensor a a') x =
+      rw (normalize_iso_app-eq C a x,
+          normalize_iso_app-eq C a' (Discrete.mk (normalize_obj a x.as')))
+        refl
 
-  -- Auxiliary definition for `FreeMonoidalCategory.project`.
-  abbrev pub project_obj {ℓ κ μ} :
-      {C : Type ℓ} {D : Type κ} (𝒟 : Category {κ, μ} D) ⦃monD : MonoidalCategory 𝒟⦄ (f : C → D)
-      → FreeMonoidalCategory C
-      → D
-  project_obj 𝒟 f (FreeMonoidalCategory.of X) = f X
-  project_obj 𝒟 ⦃monD⦄ f FreeMonoidalCategory.unit = 𝟙ᵗ monD
-  project_obj 𝒟 ⦃monD⦄ f (FreeMonoidalCategory.tensor X Y) =
-      project_obj 𝒟 f X ⊗ᶜ⟨ monD ⟩ project_obj 𝒟 f Y
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    pub normalize_obj_congr :
+        (n : NormalMonoidalObject C) {X Y : FreeMonoidalCategory C} (f : X ⟶ₛ Y)
+        → normalize_obj X n ≡ normalize_obj Y n
+    normalize_obj_congr n f =
+        fun_ext⁻
+          (Hom.induction_on {motive = λ A B _. normalize_obj A ≡ normalize_obj B} f (λ _. refl)
+            (λ _ _ _. refl) (λ _ _ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl)
+            (λ _ _ _ _ _ p q. p ∙ q) (λ W _ _ _ ih. fun_ext λ x. fun_ext⁻ ih (normalize_obj W x))
+            λ _ _ _ W ih. fun_ext λ x. ap (normalize_obj W) (fun_ext⁻ ih x))
+          n
 
-  -- Auxiliary definition for `FreeMonoidalCategory.project`.
-  unfoldable pub project_map_aux {ℓ κ μ} :
-      {C : Type ℓ} {D : Type κ} (𝒟 : Category {κ, μ} D) ⦃monD : MonoidalCategory 𝒟⦄ (f : C → D)
-      {X Y : FreeMonoidalCategory C}
-      → Hom X Y
-      → project_obj 𝒟 f X ⟶⟨ 𝒟 ⟩ project_obj 𝒟 f Y
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.id _) = 𝟙⟨ 𝒟 ⟩ _
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.α_hom _ _ _) = (α_ monD _ _ _).hom
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.α_inv _ _ _) = (α_ monD _ _ _).inv
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.l_hom _) = (λ_ monD _).hom
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.l_inv _) = (λ_ monD _).inv
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.ρ_hom _) = (ρ_ monD _).hom
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.ρ_inv _) = (ρ_ monD _).inv
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.comp p q) =
-      project_map_aux 𝒟 f p ≫⟨ 𝒟 ⟩ project_map_aux 𝒟 f q
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.whisker_left _ p) =
-      ◌◁◌ ⦃𝒞 = 𝒟⦄ _ (project_map_aux 𝒟 f p)
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.whisker_right p _) =
-      ◌▷◌ ⦃𝒞 = 𝒟⦄ (project_map_aux 𝒟 f p) _
-  project_map_aux {C} {D} 𝒟 ⦃monD⦄ f {X} {Y} (Hom.tensor p q) =
-      ◌⊗ₘ◌ ⦃𝒞 = 𝒟⦄ (project_map_aux 𝒟 f p) (project_map_aux 𝒟 f q)
+    pub normalize_naturality :
+        (n : NormalMonoidalObject C) {X Y : FreeMonoidalCategory C} (f : X ⟶ₛ Y)
+        → inclusion_obj n ◁ f ≫ (normalize_iso_app' C Y n).hom
+          ≡ (normalize_iso_app' C X n).hom
+            ≫ inclusion
+              $₁ eq_to_hom
+                  ((CategoryTheory.Pi.category_comp
+                    (λ C. Discrete C.carrier)
+                    ⦃cC = λ C. let instance cC' = C.coded in Discrete.coded⦄
+                    ⦃𝒞 = λ α. discrete_category α.carrier ⦃cα = α.coded⦄⦄
+                    (λ C. let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+                    ⟨ C ⟩) ˢᵗ)
+                  (in_eq (Discrete.ext (normalize_obj_congr n f)))
+    normalize_naturality n {X} {Y} f =
+        Hom.induction_on
+          {motive = λ X Y f.
+            (m : NormalMonoidalObject C)
+            → inclusion_obj m ◁ f ≫ (normalize_iso_app' C Y m).hom
+              ≡ (normalize_iso_app' C X m).hom
+                ≫ inclusion
+                  $₁ eq_to_hom (⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ˢᵗ)
+                      (in_eq (Discrete.ext (normalize_obj_congr m f)))}
+          f
+          (λ _ _.
+            simp (MonoidalCategory.whisker_left-id, Category.id-comp, map_endo, Category.comp-id))
+          (λ _ _ _ _. endo_right (KE refl) (rw (NT, NT, NT, NT) (PA _ _ _)))
+          (λ _ _ _ _. endo_right (KE refl) (rw (NT, NT, NT, NT) (PI _ _ _)))
+          (λ _ _. endo_right (KE refl) (
+            rw (NT, normalize_iso_app'-unit C)
+              (sym (MonoidalCategory.triangle_assoc_comp_right_assoc _ _ _))))
+          (λ _ _. endo_right (KE refl) (rw (NT, normalize_iso_app'-unit C) (LI _)))
+          (λ _ _. endo_right (KE refl) (rw (NT, normalize_iso_app'-unit C) (RH _)))
+          (λ _ _. endo_right (KE refl) (rw (NT, normalize_iso_app'-unit C) (RI _)))
+          (λ _ _ _ f' g hf hg m. COMP f' g _ _ _ _ _ _ (hf m) (hg m) (
+            sym (
+              Functor.map-comp inclusion
+                (eq_to_hom (⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ˢᵗ)
+                  (in_eq (Discrete.ext (normalize_obj_congr m f'))))
+                (eq_to_hom (⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ˢᵗ)
+                  (in_eq (Discrete.ext (normalize_obj_congr m g)))))))
+          (λ X' _ _ _ ih m. rw (NT, NT) (WL _ _ _ _ _ (ih (normalize_obj X' m))))
+          (λ _ _ f' Z ih m. rw (NT, NT) (WR _ _ _ _ _ _ _ (ih m) (H (normalize_obj_congr m f') Z)))
+          n
+      where
+        PA :
+            {Dt : Type ℓ} ⦃cD : Coded Dt⦄ ⦃𝒞 : Category {ℓ, ℓ} Dt⦄ ⦃monC : MonoidalCategory 𝒞⦄
+            {W A B E A' B' Q : Dt} (f : W ⊗ᶜ⟨ monC ⟩ A ⟶⟨ 𝒞 ⟩ A') (g : A' ⊗ᶜ⟨ monC ⟩ B ⟶⟨ 𝒞 ⟩ B')
+            (h : B' ⊗ᶜ⟨ monC ⟩ E ⟶⟨ 𝒞 ⟩ Q)
+            → W ◁ (α_ monC A B E).hom
+                ≫ (α_ monC W A (B ⊗ᶜ⟨ monC ⟩ E)).inv
+                ≫ f ▷ (B ⊗ᶜ⟨ monC ⟩ E)
+                ≫ (α_ monC A' B E).inv
+                ≫ g ▷ E
+                ≫ h
+              ≡ (α_ monC W (A ⊗ᶜ⟨ monC ⟩ B) E).inv ≫ ((α_ monC W A B).inv ≫ f ▷ B ≫ g) ▷ E ≫ h
+        PA f g h =
+            simp (MonoidalCategory.whisker_right-tensor, MonoidalCategory.comp-whisker_right,
+                Category.assoc, Iso.hom-inv-id_assoc,
+                MonoidalCategory.pentagon_hom-inv-inv-inv-inv_assoc)
+              refl
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} where
-    mod _ {μ} (𝒟 : Category {κ, μ} D) ⦃monD : MonoidalCategory 𝒟⦄ (f : C → D) where
-      -- Auxiliary definition for `FreeMonoidalCategory.project`.
-      unfoldable pub project_map :
-          (X Y : FreeMonoidalCategory C) → (X ⟶ₛ Y) → project_obj 𝒟 f X ⟶⟨ 𝒟 ⟩ project_obj 𝒟 f Y
-      unfolding project_map_aux
-      project_map X Y a =
-          Quotient.lift (project_map_aux 𝒟 f) (λ _ _ h. in_eq (HomEquiv.open h.out go)) (⇓ a)
-        where
-          go : {P Q : FreeMonoidalCategory C} {u v : Hom P Q}
-              → HomEquivᴰ P Q u v
-              → project_map_aux 𝒟 f u ≡ project_map_aux 𝒟 f v
-          go (HomEquiv.reflᴰ _ _ _) = refl
-          go (HomEquiv.symmᴰ _ _ _ _ h) = sym (go h)
-          go (HomEquiv.transᴰ _ _ _ _ _ h k) = go h ∙ go k
-          go (HomEquiv.compᴰ _ _ _ _ _ _ _ h k) = rw (go h, go k)
-          go (HomEquiv.whisker_leftᴰ _ _ _ _ _ h) = rw (go h)
-          go (HomEquiv.whisker_rightᴰ _ _ _ _ _ h) = rw (go h)
-          go (HomEquiv.tensorᴰ _ _ _ _ _ _ _ _ h k) = rw (go h, go k)
-          go (HomEquiv.tensor_hom_defᴰ _ _ _ _ _ _) = out_eq (monD.tensor_hom_def' _ _ _ _ _ _)
-          go (HomEquiv.comp_idᴰ _ _ _) = out_eq (𝒟.comp_id' _ _ _)
-          go (HomEquiv.id_compᴰ _ _ _) = out_eq (𝒟.id_comp' _ _ _)
-          go (HomEquiv.assocᴰ _ _ _ _ _ _ _) = out_eq (𝒟.assoc' _ _ _ _ _ _ _)
-          go (HomEquiv.id_tensor_hom_idᴰ _ _) = out_eq (monD.id_tensor_hom_id' _ _)
-          go (HomEquiv.tensor_hom_comp_tensor_homᴰ _ _ _ _ _ _ _ _ _ _) =
-              out_eq (monD.tensor_hom_comp_tensor_hom' _ _ _ _ _ _ _ _ _ _)
-          go (HomEquiv.whisker_left_idᴰ _ _) = out_eq (monD.whisker_left_id' _ _)
-          go (HomEquiv.id_whisker_rightᴰ _ _) = out_eq (monD.id_whisker_right' _ _)
-          go (HomEquiv.α_hom_invᴰ _ _ _) = out_eq (α_ monD _ _ _).hom_inv_id'
-          go (HomEquiv.α_inv_homᴰ _ _ _) = out_eq (α_ monD _ _ _).inv_hom_id'
-          go (HomEquiv.associator_naturalityᴰ _ _ _ _ _ _ _ _ _) =
-              out_eq (monD.associator_naturality' _ _ _ _ _ _ _ _ _)
-          go (HomEquiv.ρ_hom_invᴰ _) = out_eq (ρ_ monD _).hom_inv_id'
-          go (HomEquiv.ρ_inv_homᴰ _) = out_eq (ρ_ monD _).inv_hom_id'
-          go (HomEquiv.ρ_naturalityᴰ _ _ _) = out_eq (monD.right_unitor_naturality' _ _ _)
-          go (HomEquiv.l_hom_invᴰ _) = out_eq (λ_ monD _).hom_inv_id'
-          go (HomEquiv.l_inv_homᴰ _) = out_eq (λ_ monD _).inv_hom_id'
-          go (HomEquiv.l_naturalityᴰ _ _ _) = out_eq (monD.left_unitor_naturality' _ _ _)
-          go (HomEquiv.pentagonᴰ _ _ _ _) = out_eq (monD.pentagon' _ _ _ _)
-          go (HomEquiv.triangleᴰ _ _) = out_eq (monD.triangle' _ _)
+        PI :
+            {Dt : Type ℓ} ⦃cD : Coded Dt⦄ ⦃𝒞 : Category {ℓ, ℓ} Dt⦄ ⦃monC : MonoidalCategory 𝒞⦄
+            {W A B E A' B' Q : Dt} (f : W ⊗ᶜ⟨ monC ⟩ A ⟶⟨ 𝒞 ⟩ A') (g : A' ⊗ᶜ⟨ monC ⟩ B ⟶⟨ 𝒞 ⟩ B')
+            (h : B' ⊗ᶜ⟨ monC ⟩ E ⟶⟨ 𝒞 ⟩ Q)
+            → W ◁ (α_ monC A B E).inv
+                ≫ (α_ monC W (A ⊗ᶜ⟨ monC ⟩ B) E).inv
+                ≫ ((α_ monC W A B).inv ≫ f ▷ B ≫ g) ▷ E
+                ≫ h
+              ≡ (α_ monC W A (B ⊗ᶜ⟨ monC ⟩ E)).inv
+                ≫ f ▷ (B ⊗ᶜ⟨ monC ⟩ E)
+                ≫ (α_ monC A' B E).inv
+                ≫ g ▷ E
+                ≫ h
+        PI f g h =
+            simp (MonoidalCategory.whisker_right-tensor, MonoidalCategory.comp-whisker_right,
+                Category.assoc, Iso.hom-inv-id_assoc, MonoidalCategory.pentagon_inv_assoc)
+              refl
 
-      -- If `D` is a monoidal category and we have a function `C → D`, then we have a
-      -- monoidal functor from the free monoidal category over `C` to the category `D`.
-      abbrev pub project : ⌜ FreeMonoidalCategory C ⌝ₛ ⥤ 𝒟
-      project = record {
-        obj = project_obj 𝒟 f;
-        map = λ X Y. project_map X Y;
-        map_id' =
-            unfold CategoryStruct-id project_map_aux Quotient.mk
-              Up.Basic.FreeMonoidalCategory.project_map in
-            λ _. in_refl;
-        map_comp' =
-            unfold CategoryStruct-comp project_map_aux Quotient.map₂ Quotient.mk
-              Up.Basic.FreeMonoidalCategory.project_map in
-            let instance c = 𝒟 in
-            λ X Y Z f' g. in_eq (
-              quot_ind
-                {β = λ u. project_map X Z (⇑ u ≫ g) ≡ project_map X Y (⇑ u) ≫ project_map Y Z g}
-                (λ a.
-                  quot_ind
-                    {β = λ v.
-                      project_map X Z (⇑ {F = X ⟶ₛ Y} (Quot.mk Setoid.rᵖ a) ≫ ⇑ v)
-                      ≡ project_map X Y (⇑ (Quot.mk Setoid.rᵖ a)) ≫ project_map Y Z (⇑ v)}
-                    (λ _. refl) (⇓ g))
-                (⇓ f'));
-      }
+        LI :
+            {Dt : Type ℓ} ⦃cD : Coded Dt⦄ ⦃𝒞 : Category {ℓ, ℓ} Dt⦄ ⦃monC : MonoidalCategory 𝒞⦄
+            {A B Z : Dt} (h : A ⊗ᶜ⟨ monC ⟩ B ⟶⟨ 𝒞 ⟩ Z)
+            → A ◁ (λ_ monC B).inv ≫ (α_ monC A (𝟙ᵗ monC) B).inv ≫ (ρ_ monC A).hom ▷ B ≫ h ≡ h
+        LI h = rw (MonoidalCategory.triangle_assoc_comp_right_assoc,
+            MonoidalCategory.whisker_left-inv-hom_assoc)
 
-    mod _ {μ} ⦃𝒟 : Category {κ, μ} D⦄ ⦃monD : MonoidalCategory 𝒟⦄ (f : C → D) where
-      pub monoidal_project-right_unitality : (X : FreeMonoidalCategory C)
-          → (ρ_ monD ((project 𝒟 f).obj X)).hom
-            ≐ (project 𝒟 f).obj X ◁ (Iso.refl 𝒟 (𝟙ᵗ monD)).hom
-              ≫ (Iso.refl 𝒟 (
-                  (project 𝒟 f).obj X
-                  ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ))).hom
-              ≫ project 𝒟 f $₁ (ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).hom
-      unfolding project_map project_map_aux Quotient.mk
-      monoidal_project-right_unitality X =
-          let P = (project 𝒟 f).obj in
-          let m = project 𝒟 f $₁ (ρ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).hom in
-          simp (out_eq (monD.whisker_left_id' (P X) (𝟙ᵗ monD)),
-              out_eq (𝒟.id_comp' (P X ⊗ᶜ⟨ monD ⟩ P (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ)) (P X) m),
-              out_eq (𝒟.id_comp' (P X ⊗ᶜ⟨ monD ⟩ 𝟙ᵗ monD) (P X) m))
-            in_refl
+        RH :
+            {Dt : Type ℓ} ⦃cD : Coded Dt⦄ ⦃𝒞 : Category {ℓ, ℓ} Dt⦄ ⦃monC : MonoidalCategory 𝒞⦄
+            {A B Z : Dt} (h : A ⊗ᶜ⟨ monC ⟩ B ⟶⟨ 𝒞 ⟩ Z)
+            → A ◁ (ρ_ monC B).hom ≫ h ≡ (α_ monC A B (𝟙ᵗ monC)).inv ≫ h ▷ 𝟙ᵗ monC ≫ (ρ_ monC Z).hom
+        RH h =
+            simp (MonoidalCategory.whisker_left-right_unitor, MonoidalCategory.whisker_right-id,
+                Category.assoc, Iso.inv-hom-id, Category.comp-id)
+              refl
 
-      pub monoidal_project-μ_iso-hom_natural_left :
-          (X Y : FreeMonoidalCategory C) (f' : X ⟶ₛ Y) (x : FreeMonoidalCategory C)
-          → project 𝒟 f $₁ f' ▷ (project 𝒟 f).obj x
-              ≫ (Iso.refl 𝒟 ((project 𝒟 f).obj Y ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj x)).hom
-            ≐ (Iso.refl 𝒟 ((project 𝒟 f).obj X ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj x)).hom
-              ≫ project 𝒟 f $₁ (f' ▷ x)
-      unfolding project_map project_map_aux Quot.map Quotient.mk
-      monoidal_project-μ_iso-hom_natural_left X Y f' x =
-          let P = project 𝒟 f in
-          in_eq (
-            out_eq (𝒟.comp_id' _ _ _)
-            ∙ out_eq (
-                Quotient.rec_on {motive = λ q. P $₁ ⇑ q ▷ P.obj x ≐ P $₁ (⇑ q ▷ x)} (⇓ f')
-                  (λ (a : Hom X Y). in_refl) λ _ _ _. in_refl)
-            ∙ sym (out_eq (𝒟.id_comp' _ _ _)))
+        RI :
+            {Dt : Type ℓ} ⦃cD : Coded Dt⦄ ⦃𝒞 : Category {ℓ, ℓ} Dt⦄ ⦃monC : MonoidalCategory 𝒞⦄
+            {A B Z : Dt} (h : A ⊗ᶜ⟨ monC ⟩ B ⟶⟨ 𝒞 ⟩ Z)
+            → A ◁ (ρ_ monC B).inv ≫ (α_ monC A B (𝟙ᵗ monC)).inv ≫ h ▷ 𝟙ᵗ monC ≫ (ρ_ monC Z).hom ≡ h
+        RI h =
+            simp (MonoidalCategory.whisker_left-right_unitor-inv, MonoidalCategory.whisker_right-id,
+                Category.assoc, Iso.hom-inv-id_assoc, Iso.inv-hom-id_assoc, Iso.inv-hom-id,
+                Category.comp-id)
+              refl
 
-      pub monoidal_project-left_unitality : (X : FreeMonoidalCategory C)
-          → (λ_ monD ((project 𝒟 f).obj X)).hom
-            ≐ (Iso.refl 𝒟 (𝟙ᵗ monD)).hom ▷ (project 𝒟 f).obj X
-              ≫ (Iso.refl 𝒟 (
-                  (project 𝒟 f).obj (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ)
-                  ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj X)).hom
-              ≫ project 𝒟 f $₁ (λ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).hom
-      unfolding project_map project_map_aux Quotient.mk
-      monoidal_project-left_unitality X =
-          let P = (project 𝒟 f).obj in
-          let m = project 𝒟 f $₁ (λ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).hom in
-          simp (out_eq (monD.id_whisker_right' (𝟙ᵗ monD) (P X)),
-              out_eq (𝒟.id_comp' (P (𝟙ᵗ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ) ⊗ᶜ⟨ monD ⟩ P X) (P X) m),
-              out_eq (𝒟.id_comp' (𝟙ᵗ monD ⊗ᶜ⟨ monD ⟩ P X) (P X) m))
-            in_refl
+        COMP :
+            {Dt : Type ℓ} ⦃cD : Coded Dt⦄ ⦃𝒞 : Category {ℓ, ℓ} Dt⦄ ⦃monC : MonoidalCategory 𝒞⦄
+            {W A B E P Q R : Dt} (f : A ⟶⟨ 𝒞 ⟩ B) (g : B ⟶⟨ 𝒞 ⟩ E) (n1 : W ⊗ᶜ⟨ monC ⟩ A ⟶⟨ 𝒞 ⟩ P)
+            (n2 : W ⊗ᶜ⟨ monC ⟩ B ⟶⟨ 𝒞 ⟩ Q) (n3 : W ⊗ᶜ⟨ monC ⟩ E ⟶⟨ 𝒞 ⟩ R) (e12 : P ⟶⟨ 𝒞 ⟩ Q)
+            (e23 : Q ⟶⟨ 𝒞 ⟩ R) (e13 : P ⟶⟨ 𝒞 ⟩ R) (hf : W ◁ f ≫ n2 ≡ n1 ≫ e12)
+            (hg : W ◁ g ≫ n3 ≡ n2 ≫ e23) (he : e12 ≫ e23 ≡ e13)
+            → W ◁ (f ≫ g) ≫ n3 ≡ n1 ≫ e13
+        COMP f g n1 n2 n3 e12 e23 e13 hf hg he = rw (MonoidalCategory.whisker_left-comp,
+            Category.assoc, hg, ← Category.assoc, hf, Category.assoc, he)
 
-      pub monoidal_project-μ_iso-hom_natural_right : (X Y x : FreeMonoidalCategory C) (f' : X ⟶ₛ Y)
-          → (project 𝒟 f).obj x ◁ project 𝒟 f $₁ f'
-              ≫ (Iso.refl 𝒟 ((project 𝒟 f).obj x ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj Y)).hom
-            ≐ (Iso.refl 𝒟 ((project 𝒟 f).obj x ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj X)).hom
-              ≫ project 𝒟 f $₁ (x ◁ f')
-      unfolding project_map project_map_aux Quot.map Quotient.mk
-      monoidal_project-μ_iso-hom_natural_right X Y x f' =
-          let P = project 𝒟 f in
-          in_eq (
-            out_eq (𝒟.comp_id' _ _ _)
-            ∙ out_eq (
-                Quotient.rec_on {motive = λ q. P.obj x ◁ P $₁ ⇑ q ≐ P $₁ (x ◁ ⇑ q)} (⇓ f')
-                  (λ (a : Hom X Y). in_refl) λ _ _ _. in_refl)
-            ∙ sym (out_eq (𝒟.id_comp' _ _ _)))
+        WL :
+            {Dt : Type ℓ} ⦃cD : Coded Dt⦄ ⦃𝒞 : Category {ℓ, ℓ} Dt⦄ ⦃monC : MonoidalCategory 𝒞⦄
+            {W A0 A B P Q R : Dt} (f : A ⟶⟨ 𝒞 ⟩ B) (n : W ⊗ᶜ⟨ monC ⟩ A0 ⟶⟨ 𝒞 ⟩ P)
+            (nA : P ⊗ᶜ⟨ monC ⟩ A ⟶⟨ 𝒞 ⟩ Q) (nB : P ⊗ᶜ⟨ monC ⟩ B ⟶⟨ 𝒞 ⟩ R) (e : Q ⟶⟨ 𝒞 ⟩ R)
+            (ih : P ◁ f ≫ nB ≡ nA ≫ e)
+            → W ◁ (A0 ◁ f) ≫ (α_ monC W A0 B).inv ≫ n ▷ B ≫ nB
+              ≡ ((α_ monC W A0 A).inv ≫ n ▷ A ≫ nA) ≫ e
+        WL f n nA nB e ih = rw (MonoidalCategory.associator-inv_naturality_right_assoc,
+            MonoidalCategory.whisker_exchange_assoc, ih, Category.assoc, Category.assoc)
 
-      pub monoidal_project-associativity : (X Y Z : FreeMonoidalCategory C)
-          → (Iso.refl 𝒟 ((project 𝒟 f).obj X ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj Y)).hom
-                ▷ (project 𝒟 f).obj Z
-              ≫ (Iso.refl 𝒟 (
-                  (project 𝒟 f).obj (X ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y)
-                  ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj Z)).hom
-              ≫ project 𝒟 f $₁ (α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X Y Z).hom
-            ≐ (α_ monD ((project 𝒟 f).obj X) ((project 𝒟 f).obj Y) ((project 𝒟 f).obj Z)).hom
-              ≫ (project 𝒟 f).obj X
-                ◁ (Iso.refl 𝒟 ((project 𝒟 f).obj Y ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj Z)).hom
-              ≫ (Iso.refl 𝒟 (
-                  (project 𝒟 f).obj X
-                  ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj (Y ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Z))).hom
-      unfolding project_map project_map_aux Quotient.mk
-      monoidal_project-associativity X Y Z =
-          let P = (project 𝒟 f).obj in
-          let F = ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ in
-          let m = project 𝒟 f $₁ (α_ F X Y Z).hom in
-          let a = P X ⊗ᶜ⟨ monD ⟩ P Y in
-          let u = a ⊗ᶜ⟨ monD ⟩ P Z in
-          let b = P Y ⊗ᶜ⟨ monD ⟩ P Z in
-          let s = P X ⊗ᶜ⟨ monD ⟩ b in
-          simp (out_eq (monD.id_whisker_right' a (P Z)),
-              out_eq (𝒟.id_comp' (P (X ⊗ᶜ⟨ F ⟩ Y) ⊗ᶜ⟨ monD ⟩ P Z) (P (X ⊗ᶜ⟨ F ⟩ (Y ⊗ᶜ⟨ F ⟩ Z))) m),
-              out_eq (𝒟.id_comp' u (P (X ⊗ᶜ⟨ F ⟩ (Y ⊗ᶜ⟨ F ⟩ Z))) m),
-              out_eq (monD.whisker_left_id' (P X) b),
-              out_eq (𝒟.comp_id' s (P X ⊗ᶜ⟨ monD ⟩ P (Y ⊗ᶜ⟨ F ⟩ Z)) (𝟙⟨ 𝒟 ⟩ s)),
-              out_eq (𝒟.comp_id' u s (α_ monD (P X) (P Y) (P Z)).hom))
-            in_refl
+        WR :
+            {Dt : Type ℓ} ⦃cD : Coded Dt⦄ ⦃𝒞 : Category {ℓ, ℓ} Dt⦄ ⦃monC : MonoidalCategory 𝒞⦄
+            {W A B E P P' Q Q' : Dt} (f : A ⟶⟨ 𝒞 ⟩ B) (nA : W ⊗ᶜ⟨ monC ⟩ A ⟶⟨ 𝒞 ⟩ P)
+            (nB : W ⊗ᶜ⟨ monC ⟩ B ⟶⟨ 𝒞 ⟩ P') (e1 : P ⟶⟨ 𝒞 ⟩ P') (mA : P ⊗ᶜ⟨ monC ⟩ E ⟶⟨ 𝒞 ⟩ Q)
+            (mB : P' ⊗ᶜ⟨ monC ⟩ E ⟶⟨ 𝒞 ⟩ Q') (e2 : Q ⟶⟨ 𝒞 ⟩ Q') (ih : W ◁ f ≫ nB ≡ nA ≫ e1)
+            (hH : e1 ▷ E ≫ mB ≡ mA ≫ e2)
+            → W ◁ (f ▷ E) ≫ (α_ monC W B E).inv ≫ nB ▷ E ≫ mB
+              ≡ ((α_ monC W A E).inv ≫ nA ▷ E ≫ mA) ≫ e2
+        WR f nA nB e1 mA mB e2 ih hH = rw (MonoidalCategory.associator-inv_naturality_middle_assoc,
+            ← MonoidalCategory.comp-whisker_right_assoc, ih,
+            MonoidalCategory.comp-whisker_right_assoc, hH, Category.assoc, Category.assoc)
 
-    instance abbrev pub monoidal_project {μ} :
-        ⦃cD : Coded D⦄ ⦃𝒟 : Category {κ, μ} D⦄ ⦃monD : MonoidalCategory 𝒟⦄ (f : C → D)
-        → Functor.Monoidal (project 𝒟 f)
-    monoidal_project ⦃𝒟⦄ ⦃monD⦄ f = Functor.CoreMonoidal.to_monoidal (record {
-      εiso = Iso.refl 𝒟 (𝟙ᵗ monD);
-      μiso = λ x x'. Iso.refl 𝒟 ((project 𝒟 f).obj x ⊗ᶜ⟨ monD ⟩ (project 𝒟 f).obj x');
-      μiso_hom_natural_left' =
-          in_all₃ λ X Y f'. in_all (monoidal_project-μ_iso-hom_natural_left f X Y f');
-      μiso_hom_natural_right' =
-          in_all₃ λ X Y X'. in_all (monoidal_project-μ_iso-hom_natural_right f X Y X');
-      associativity' = monoidal_project-associativity f;
-      left_unitality' = monoidal_project-left_unitality f;
-      right_unitality' = monoidal_project-right_unitality f;
-    })
+        HB :
+            {Dt : Type ℓ} ⦃cD : Coded Dt⦄ ⦃𝒞 : Category {ℓ, ℓ} Dt⦄ ⦃monC : MonoidalCategory 𝒞⦄
+            {A B E : Dt} (i : A ⟶⟨ 𝒞 ⟩ A) (hi : i ≡ 𝟙⟨ 𝒞 ⟩ A) (j : B ⟶⟨ 𝒞 ⟩ B) (hj : j ≡ 𝟙⟨ 𝒞 ⟩ B)
+            (k : A ⊗ᶜ⟨ monC ⟩ E ⟶⟨ 𝒞 ⟩ B)
+            → i ▷ E ≫ k ≡ k ≫ j
+        HB i hi j hj k =
+            rw (hi, hj, MonoidalCategory.id-whisker_right, Category.id-comp, Category.comp-id)
 
+        NT : (X' Y' : FreeMonoidalCategory C) (m : NormalMonoidalObject C)
+            → (normalize_iso_app' C (X' ⊗ᶜ⟨ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ ⟩ Y') m).hom
+              ≡ (α_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ (inclusion_obj m) X' Y').inv
+                ≫ (normalize_iso_app' C X' m).hom ▷ Y'
+                ≫ (normalize_iso_app' C Y' (normalize_obj X' m)).hom
+        NT X' Y' m =
+            rw (normalize_iso_app'-tensor C X' Y' m, MonoidalCategory.whisker_right_iso-hom)
+
+        map_endo :
+            {j : Discrete (NormalMonoidalObject C)}
+            (g : j ⟶⟨ ⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ⟩ j)
+            → inclusion $₁ g ≡ 𝟙ₛ (inclusion_obj j.as')
+        map_endo g = Discrete.Functor-map-id inclusion g
+
+        KE : {x : NormalMonoidalObject C} (q : x ≡ x)
+            → inclusion
+                $₁ eq_to_hom (⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ˢᵗ) (in_eq (Discrete.ext q))
+              ≡ 𝟙ₛ (inclusion_obj x)
+        KE q = map_endo _
+
+        endo_right : {A B : FreeMonoidalCategory C} {L R : A ⟶ₛ B} {G : B ⟶ₛ B}
+            → G ≡ 𝟙ₛ B
+            → L ≡ R
+            → L ≡ R ≫ G
+        endo_right hG e = rw (hG, Category.comp-id) e
+
+        -- naturality of normalize_iso_app' in n (Lean's dcongr_arg step)
+        H : {x y : NormalMonoidalObject C} (p : x ≡ y) (Z : FreeMonoidalCategory C)
+            → (inclusion
+                    $₁ eq_to_hom
+                        (⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ˢᵗ)
+                        (in_eq (Discrete.ext p)))
+                  ▷ Z
+                ≫ (normalize_iso_app' C Z y).hom
+              ≡ (normalize_iso_app' C Z x).hom
+                ≫ inclusion
+                  $₁ eq_to_hom
+                      (⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ˢᵗ)
+                      (in_eq (Discrete.ext (ap (normalize_obj Z) p)))
+        H {x} p Z =
+            subst
+              (λ (y : NormalMonoidalObject C).
+                (q : x ≡ y)
+                → (inclusion
+                        $₁ eq_to_hom (⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ˢᵗ)
+                            (in_eq (Discrete.ext q)))
+                      ▷ Z
+                    ≫ (normalize_iso_app' C Z y).hom
+                  ≡ (normalize_iso_app' C Z x).hom
+                    ≫ inclusion
+                      $₁ eq_to_hom (⌜ Discrete (NormalMonoidalObject C) ⌝ₛ ˢᵗ)
+                          (in_eq (Discrete.ext (ap (normalize_obj Z) q))))
+              p (λ q. HB _ (KE q) _ (KE (ap (normalize_obj Z) q)) _) p
+
+  mod _ {ℓ} (C : Type ℓ) ⦃cC : Coded C⦄ where
+    -- The isomorphism between `n ⊗ X` and `normalize X n` is natural (in both `X` and `n`, but
+    -- naturality in `n` is trivial and was "proved" in `normalize_iso_aux`).
+    -- This is the real heart of our proof of the coherence theorem.
+    unfoldable pub normalize_iso : tensor_func C ≅ᶠ normalize' C
+    unfolding CategoryStruct-comp normalize_iso_aux
+    normalize_iso =
+        let instance ccC =
+          (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+          let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+            ⟨ C ⟩).coded in
+        NatIso.of_components (normalize_iso_aux C) λ X Y f. in_eq (NatTrans.ext' (
+            fun_ext λ x.
+              rw (normalize_iso_app-eq C Y x, normalize_iso_app-eq C X x)
+                (normalize_naturality x.as' f)))
+
+    -- The isomorphism between an object and its normal form is natural.
+    unfoldable pub full_normalize_iso :
+        𝟭 ⌜ FreeMonoidalCategory C ⌝ₛ ≅ᶠ full_normalize C ⋙ inclusion
+    full_normalize_iso =
+        let instance ccC =
+          (((λ C. let instance cC' = C.coded in ⟨ Discrete C.carrier ⟩) ∘ λ C.
+          let instance cC' = C.coded in ⟨ NormalMonoidalObject C.carrier ⟩)
+            ⟨ C ⟩).coded in
+        NatIso.of_components
+          (λ X.
+            Iso.symm (λ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X)
+            ≪≫ Iso.app (Iso.app normalize_iso X) (Discrete.mk NormalMonoidalObject.unit))
+          λ X Y f. in_eq (
+            rw (Functor.id-map, Iso.trans_hom, Iso.trans_hom, Iso.symm_hom, Iso.symm_hom,
+                MonoidalCategory.left_unitor-inv_naturality_assoc, Category.assoc)
+              (ap ((λ_ ⌜ ⌜ FreeMonoidalCategory C ⌝ₛ ⌝ᵐ X).inv ≫◌) (
+                simp NatTrans.comp-app at (
+                  ap (λ g. (⇓ g).app (Discrete.mk NormalMonoidalObject.unit))
+                    (NatTrans.naturality (⇓ (normalize_iso).hom) f)))))
+
+  -- The monoidal coherence theorem.
+  instance pub subsingleton_hom {ℓ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ → Quiver.IsThin ((category_free_monoidal_category {C = C}) ᵠ)
+  subsingleton_hom {C} = dec (
+      in_all₂ λ X Y. enc (
+        Subsingleton.intro' {α = X ⟶ₛ Y} λ f g.
+          sym (NatIso.naturality_2 (full_normalize_iso C) f)
+          ∙ NatIso.naturality_2 (full_normalize_iso C) g))
+
+  -- Auxiliary construction for showing that the free monoidal category is a groupoid. Do not use
+  -- this, use `Iso.is_iso_inv` instead.
+  unfoldable pub inverse_aux {ℓ} : {C : Type ℓ} {X Y : FreeMonoidalCategory C} → Hom X Y → Hom Y X
+  inverse_aux {C} {X} {Y} f = go f
+    where
+      go : {X Y : FreeMonoidalCategory C} → Hom X Y → Hom Y X
+      go (Hom.id X) = Hom.id X
+      go (Hom.α_hom X Y Z) = Hom.α_inv X Y Z
+      go (Hom.α_inv X Y Z) = Hom.α_hom X Y Z
+      go (Hom.l_hom X) = Hom.l_inv X
+      go (Hom.l_inv X) = Hom.l_hom X
+      go (Hom.ρ_hom X) = Hom.ρ_inv X
+      go (Hom.ρ_inv X) = Hom.ρ_hom X
+      go (Hom.comp f g) = Hom.comp (go g) (go f)
+      go (Hom.whisker_left X f) = Hom.whisker_left X (go f)
+      go (Hom.whisker_right f X) = Hom.whisker_right (go f) X
+      go (Hom.tensor f g) = Hom.tensor (go f) (go g)
+
+  instance abbrev pub groupoid {ℓ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ → Groupoid {ℓ, ℓ} (FreeMonoidalCategory C)
+  groupoid {C} = record {
+    to_category = category_free_monoidal_category;
+    inv = i;
+    inv_comp' = unfold law in λ X Y f. in_eq (s Y Y _ _);
+    comp_inv' = unfold law in λ X Y f. in_eq (s X X _ _);
+  }
+    where
+      s : (X Y : FreeMonoidalCategory C) (f g : X ⟶⟨ category_free_monoidal_category ⟩ Y) → f ≡ g
+      s X Y = Subsingleton.elim ⦃h = dec (subsingleton_hom.out ⬝ X ⬝ Y)⦄
+
+      i : (X Y : FreeMonoidalCategory C)
+          → (X ⟶⟨ category_free_monoidal_category ⟩ Y)
+          → Y ⟶⟨ category_free_monoidal_category ⟩ X
+      i X Y a =
+          Quotient.lift (λ f. ⇑ (Quotient.mk (setoid_hom Y X) (inverse_aux f)))
+            (λ a b _. in_eq (s Y X _ _)) (⇓ a)
+
+pub from FreeMonoidalCategory.NormalMonoidalObject use
+    coded as FreeMonoidalCategory-NormalMonoidalObject-coded
 pub from FreeMonoidalCategory use
-    setoid_hom as FreeMonoidalCategory-setoid_hom,
-    category_free_monoidal_category as FreeMonoidalCategory-category_free_monoidal_category,
-    monoidal_category as FreeMonoidalCategory-monoidal_category,
-    monoidal_project as FreeMonoidalCategory-monoidal_project
+    subsingleton_hom_comp as FreeMonoidalCategory-subsingleton_hom_comp,
+    subsingleton_hom as FreeMonoidalCategory-subsingleton_hom,
+    groupoid as FreeMonoidalCategory-groupoid
 
 -- ── rulesets
-pub ruleset simps = (FreeMonoidalCategory.mk-comp, FreeMonoidalCategory.mk-id,
-    FreeMonoidalCategory.mk-tensor, FreeMonoidalCategory.mk-whisker_left,
-    FreeMonoidalCategory.mk-whisker_right)
+pub ruleset simps = (FreeMonoidalCategory.normalize_iso_app'-tensor,
+    FreeMonoidalCategory.normalize_iso_app-tensor, FreeMonoidalCategory.normalize_iso_aux-inv-app,
+    FreeMonoidalCategory.inclusion-map, FreeMonoidalCategory.normalize_iso_app'-unit,
+    FreeMonoidalCategory.normalize_iso_aux-hom-app, FreeMonoidalCategory.normalize_iso_app_unitor)

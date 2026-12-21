@@ -2,38 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Measure {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
+mod Moves {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.simplify.crate.given {𝓁} as goal
 
-abbrev pub unroll-measure-is_written_in : goal.unroll-measure-is_written_in-given {0}
-unroll-measure-is_written_in = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit {0};
-}
-
-abbrev pub unroll-measure-measure_block : goal.unroll-measure-measure_block-given {0}
-unroll-measure-measure_block = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit {0};
-}
-
-abbrev pub unroll-measure-measure_loops : goal.unroll-measure-measure_loops-given {0}
-unroll-measure-measure_loops = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. Unit {0};
-  loop-i-2 = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-2-at. Unit {0};
-}
-
-abbrev pub unroll-measure-note_writers : goal.unroll-measure-note_writers-given {0}
-unroll-measure-note_writers = record {
+abbrev pub unroll-moves-copies_or_fills : goal.unroll-moves-copies_or_fills-given {0}
+unroll-moves-copies_or_fills = record {
   loop-row = λ now.
       loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. Unit {0};
+        λ row-at. now.row-end ≤ now.f.now.ninsts;
+}
+
+abbrev pub unroll-moves-gathers_bits : goal.unroll-moves-gathers_bits-given {0}
+unroll-moves-gathers_bits = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. Unit;
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. Unit;
+}
+
+abbrev pub unroll-moves-only_copies : goal.unroll-moves-only_copies-given {0}
+unroll-moves-only_copies = record {
+  loop-row = λ now.
+      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
+        λ row-at. now.row-end ≤ now.f.now.ninsts;
 }

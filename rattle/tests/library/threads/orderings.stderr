@@ -1,49 +1,41 @@
-error: a store can't acquire; use `Release` or `SeqCst`, or call `swap`
- --> orderings.rt:8:23
-  |
-8 |     flag.store(false, AcqRel);
-  |                       ^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a store can't acquire; use `Release` or `SeqCst`, or call `swap`
- --> orderings.rt:9:32
-  |
-9 |     AtomicU32::store(count, 1, Ordering::Acquire);
-  |                                ^^^^^^^^^^^^^^^^^
+//! A scoped thread's result is dropped once before the scope ends, whether its handle or its thread goes first.
 
-error: this orders a load, which can't release; use `Acquire` or `SeqCst`
-  --> orderings.rt:13:15
-   |
-13 |     flag.load(Release);
-   |               ^^^^^^^
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
-error: this orders a load, which can't release; use `Acquire` or `SeqCst`
-  --> orderings.rt:14:57
-   |
-14 |     let _ = flag.compare_exchange(true, false, Release, Release);
-   |                                                         ^^^^^^^
+struct Counted<'a>(&'a AtomicUsize);
 
-error: this orders a load, which can't release; use `Acquire` or `SeqCst`
-  --> orderings.rt:15:61
-   |
-15 |     let _ = flag.compare_exchange_weak(true, false, AcqRel, AcqRel);
-   |                                                             ^^^^^^
+impl Drop for Counted<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
 
-error: this orders a load, which can't release; use `Acquire` or `SeqCst`
-  --> orderings.rt:16:39
-   |
-16 |     let _ = flag.fetch_update(AcqRel, Release, |old| Some(!old));
-   |                                       ^^^^^^^
+#[partial]
+fn main() {
+    let (drops, may_finish) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    thread::scope(|scope| {
+        let early = scope.spawn(|| {
+            while may_finish.load(Ordering::SeqCst) == 0 {}
+            Counted(&drops)
+        });
+        assert!(!early.is_finished());
+        drop(early);
 
-error: a fence can't be `Relaxed`
-  --> orderings.rt:20:11
-   |
-20 |     fence(Relaxed);
-   |           ^^^^^^^
+        let late = scope.spawn(|| Counted(&drops));
+        while !late.is_finished() {}
+        assert!(drops.load(Ordering::SeqCst) == 0);
+        drop(late);
+        drop(scope.spawn(|| Counted(&drops)).join());
+        assert!(drops.load(Ordering::SeqCst) == 2);
 
-error: a fence can't be `Relaxed`
-  --> orderings.rt:21:20
-   |
-21 |     compiler_fence(Relaxed);
-   |                    ^^^^^^^
-
-found 8 errors
+        may_finish.store(1, Ordering::SeqCst);
+        for _ in 0..500 {
+            scope.spawn(|| Counted(&drops));
+        }
+    });
+    assert!(drops.load(Ordering::SeqCst) == 503);
+}

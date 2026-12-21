@@ -3,321 +3,771 @@
 -- Authors: Kim Morrison
 -- Modified by Anthropic, 2026-12-13
 --
--- # The concrete products in the category of modules are products in the categorical sense.
+-- Casts for `mathlib.Algebra.Category.ModuleCat.Products`.
 
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-coded,
-    ModuleCat-concrete_category, ModuleCat-concrete_category-coe, ModuleCat-is_add_comm_group,
-    ModuleCat-is_module, ModuleCat-module_category, ↟◌, ↥ᴹ◌
-use mathlib.Algebra.Category.ModuleCat.ProductsCasts.Quiver
-from mathlib.Algebra.DirectSum.Basic use ⨁◌
-use mathlib.Algebra.DirectSum.Module.DirectSum
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid
-from mathlib.Algebra.Group.Monoid use AddCommMonoid-to_add_monoid, AddZero-to_zero
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-carrier-unwrap-cast,
+    ModuleCat-carrier-wrap-cast, ModuleCat-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module,
+    ModuleCat-module_category, ↥ᴹ◌
+from mathlib.Algebra.DirectSum.Basic use DirectSum-add_comm_group, DirectSum-add_comm_monoid, ⨁◌
+from mathlib.Algebra.DirectSum.Module use DirectSum-has_module
+from mathlib.Algebra.Group.Action.Defs use MulAction, SemigroupAction
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid
+use mathlib.Algebra.Group.Defs.AddCommGroup
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add_semigroup,
+    AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
+    MulOneClass-to_mul_one, NSMul, NSMul-to_smul
 from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add, Semigroup-to_mul
+from mathlib.Algebra.GroupWithZero.Action.Defs use DistribMulAction, DistribMulAction-to_mul_action
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
 from mathlib.Algebra.Module.Pi use Pi-has_module
-from mathlib.Algebra.Ring.Defs use Ring, Ring-to_semiring
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
-use mathlib.CategoryTheory.Limits.HasLimits.ColimitCocone
-use mathlib.CategoryTheory.Limits.HasLimits.LimitCone
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    Cofan, Fan, HasCoproduct, HasProduct, ∏ᶜ⟨◌⟩, ∐⟨◌⟩
-use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-use mathlib.CategoryTheory.Limits.Shapes.Products.Fan
-from mathlib.Instances.Parts.Category use categories
-from mathlib.Instances.Parts.Ring use direct_sums, semirings
-from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, dec, fun_ext, in_eq, in_refl, refl, sym, Π_coded, Π_encodes, ⇓, ◌∙◌, ◌≡◌,
-    ⟦◌⟧
-from mathlib.Prelude.Basic use DecidableEq, ⟦◌⟧⟨◌⟩
-from mathlib.Prelude.Category use
-    CategoryStruct-comp, Cocone, Cone, HasColimit-encodes, HasLimit-encodes, IsColimit, IsLimit,
-    colimit-is_colimit, colimit-iso_colimit_cocone, colimit-iso_colimit_cocone-ι-hom,
-    limit-is_limit, limit-iso_limit_cone, limit-iso_limit_cone-inv-π, hom⟨◌⟩, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌
-use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
-mod DFunLike where
-  pub from mathlib.Algebra.Category.ModuleCat.ProductsCasts.DFunLike use
-      via_coprod_summand, via_coprod_to_direct_sum, via_direct_sum_coprod, via_direct_sum_lof,
-      via_direct_sum_of, via_pi_iso_pi_hom, via_pi_projection, via_pi_to_product
-  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+from mathlib.Algebra.Ring.Defs use
+    CommRing-to_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
+    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_mul_zero_one_class,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring, Ring-to_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    Semiring-to_non_unital_semiring, distrib_of_semiring
+from mathlib.Basic.FunLike.Basic use DFunLike, FunLike
+from mathlib.CategoryTheory.Limits.Shapes.Products use HasCoproduct, HasProduct, ∏ᶜ⟨◌⟩, ∐⟨◌⟩
+from mathlib.Data.DFinsupp.Defs use DFinsupp-coded
+from mathlib.Data.Nat.Cast.Defs use AddCommMonoidWithOne-to_add_monoid_with_one
+from mathlib.Prelude.Base use Add, Coded, SMul, Zero, Π_coded, ⇑, ⇓, 𝟘, ◌+⟬◌⟭◌, ◌•⟬◌⟭◌
+from mathlib.Prelude.Category use Discrete-coded, Quiver-Hom-unwrap-cast, discrete_category, ◌⟶⟨◌⟩◌
+pub mod ModuleCat where
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use module_category, of
 
-mod Limits where
-  pub mod Pi where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Pi use π
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_pi_eval {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i))
+        ⟶⟨ ModuleCat.module_category α₁ ⟩ ModuleCat.of α₁ (↥ᴹ (a b)))
+      → ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)) ⟶⟨ ModuleCat.module_category α₁ ⟩ a b
+  unfolding ModuleCat-carrier
+  Hom-cast_pi_eval x = x
 
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use ι
+pub mod Add where
+  abbrev pub via_pi_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} (x : Add (↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))))
+      → Add ((i : α₂) → ↥ᴹ (a i))
+  via_pi_of x = record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, fun_like, fun_like-coe
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
-  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use pi, proj
+pub mod NSMul where
+  abbrev pub via_pi_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} (x : NSMul (↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))))
+      → NSMul ((i : α₂) → ↥ᴹ (a i))
+  via_pi_of x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
+
+pub mod Zero where
+  abbrev pub via_pi_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} (x : Zero (↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))))
+      → Zero ((i : α₂) → ↥ᴹ (a i))
+  via_pi_of x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
+
+pub mod AddMonoid where
+  abbrev pub via_pi_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : AddMonoid (↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))))
+      → AddMonoid ((i : α₂) → ↥ᴹ (a i))
+  via_pi_of x = record {
+    to_zero = Zero.via_pi_of {ℓ, κ, μ} x.to_zero;
+    to_add = Add.via_pi_of {ℓ, κ, μ} x.to_add;
+    add_assoc' = unfold ModuleCat-carrier in x.add_assoc';
+    zero_add' = unfold ModuleCat-carrier in x.zero_add';
+    add_zero' = unfold ModuleCat-carrier in x.add_zero';
+    to_nsmul = NSMul.via_pi_of {ℓ, κ, μ} x.to_nsmul;
+    nsmul_zero' = unfold ModuleCat-carrier in x.nsmul_zero';
+    nsmul_succ' = unfold ModuleCat-carrier in x.nsmul_succ';
+  }
+
+pub mod AddCommMonoid where
+  abbrev pub via_pi_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : AddCommMonoid (↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))))
+      → AddCommMonoid ((i : α₂) → ↥ᴹ (a i))
+  via_pi_of x = record {
+    to_add_monoid = AddMonoid.via_pi_of {ℓ, κ, μ} x.to_add_monoid;
+    add_comm' = unfold ModuleCat-carrier in x.add_comm';
+  }
+
+pub mod Module where
+  abbrev pub via_module_cat_of_pi {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : Module α₁ (↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))))
+      → Module α₁
+          ((i : α₂) → ↥ᴹ (a i))
+          ⦃mM = AddCommMonoid.via_pi_of {ℓ, κ, μ} AddCommGroup.to_add_comm_monoid⦄
+  via_module_cat_of_pi x = record {
+    to_distrib_mul_action = record {
+      to_mul_action = record {
+        to_semigroup_action = record {
+          to_smul = record {
+            smul = λ a a''.
+                ⇓ (a •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭ ⇑ a'');
+          };
+          mul_smul' =
+              unfold ModuleCat-carrier in
+              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
+        };
+        one_smul' = unfold ModuleCat-carrier in x.to_distrib_mul_action.to_mul_action.one_smul';
+      };
+      smul_zero' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_zero';
+      smul_add' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_add';
+    };
+    add_smul' = unfold ModuleCat-carrier in x.add_smul';
+    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
+  }
 
 pub mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      carrier-coded, carrier_coded, coded, concrete_category, hom_coded, hom_ext, module_category,
-      of
-  pub from mathlib.Algebra.Category.ModuleCat.ProductsCasts.ModuleCat use
-      lof-coprod_iso_direct_sum-inv-cast, lof-coprod_iso_direct_sum-inv_apply-cast,
-      lof-coprod_iso_direct_sum-inv_apply-cast_inj_hom,
-      lof-coprod_iso_direct_sum-inv_apply-cast_inv_hom, pi_iso_pi-inv-kernel-ι_apply-cast,
-      ι-coprod_iso_direct_sum-hom_apply-cast, ι-coprod_iso_direct_sum-hom_apply-cast_linear_map
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.ProductsCasts.ModuleCat use
-      pi_iso_pi-hom-ker-subtype-cast, pi_iso_pi-hom-ker-subtype_apply-cast,
-      pi_iso_pi-hom-ker-subtype_apply-cast_linear_map
+  unfoldable abbrev pub pi_iso_pi-inv-kernel-ι_apply-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (module_category α₁) a⦄
+      (x : ↥ᴹ (of α₁ ((i : α₂) → ↥ᴹ (a i))) →ₗ⟨ α₁ ⟩ ↥ᴹ (∏ᶜ⟨ module_category α₁ ⟩ a))
+      → ◌→ₗ⟨◌⟩◌
+          ((i : α₂) → ↥ᴹ (a i))
+          ⦃mM = _⦄
+          α₁
+          ⦃modRM = Module.via_module_cat_of_pi {ℓ, κ, μ}
+            (ModuleCat-is_module (of α₁ ((i : α₂) → ↥ᴹ (a i))))⦄
+          (↥ᴹ (∏ᶜ⟨ module_category α₁ ⟩ a))
+  unfolding ModuleCat-carrier
+  pi_iso_pi-inv-kernel-ι_apply-cast x = x
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
+pub mod DFunLike where
+  unfoldable abbrev pub cast_pi_to_product_hom {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (ModuleCat.module_category α₁) a⦄
+      (x : ◌→ₗ⟨◌⟩◌
+        ((i : α₂) → ↥ᴹ (a i))
+        ⦃mM = _⦄
+        α₁
+        ⦃modRM = Module.via_module_cat_of_pi {ℓ, κ, μ}
+          (ModuleCat-is_module (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i))))⦄
+        (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a)))
+      → ↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))
+        →ₗ⟨ α₁ ⟩ ↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a)
+  unfolding ModuleCat-carrier
+  cast_pi_to_product_hom x = x
+
+  abbrev pub via_pi_to_product {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (ModuleCat.module_category α₁) a⦄
+      (x : FunLike
+        (↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))
+          →ₗ⟨ α₁ ⟩ ↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a))
+        (↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i))))
+        (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a)))
+      → DFunLike
+          (◌→ₗ⟨◌⟩◌
+            ((i : α₂) → ↥ᴹ (a i))
+            ⦃mM = _⦄
+            α₁
+            ⦃modRM = Module.via_module_cat_of_pi {ℓ, κ, μ}
+              (ModuleCat-is_module (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i))))⦄
+            (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a)))
+          ((i : α₂) → ↥ᴹ (a i))
+          λ _. ↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a)
+  via_pi_to_product x = record {
+    coe' = λ a i. x.coe' (cast_pi_to_product_hom {ℓ, κ, μ} a) (⇑ i);
+    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
+  }
 
 pub mod ModuleCat where
-  -- The product cone induced by the concrete product.
-  abbrev pub product_cone {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      (Z : ι → ModuleCat {ℓ, κ ⊔ μ} R)
-      → Fan (module_category R) Z
-  product_cone {R} {ι} Z =
-      Fan.mk {f = Z} (of R ((i : ι) → ↥ᴹ (Z i)))
-        λ i. Quiver.Hom-cast_pi_eval {ℓ, κ, μ} (↟ (LinearMap.proj i))
-
-  unfoldable abbrev pub product_cone_is_limit-cast {ℓ κ μ} :
+  unfoldable abbrev pub pi_iso_pi-hom-ker-subtype-cast {ℓ κ μ} :
       {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : Cone (Discrete.functor (module_category α₁) a)}
-      (x : of α₁ (↥ᴹ b.pt) ⟶⟨ module_category α₁ ⟩ of α₁ ((i : α₂) → ↥ᴹ (a i)))
-      → b.pt ⟶⟨ module_category α₁ ⟩ (product_cone {ℓ, κ, μ} a).pt
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (module_category α₁) a⦄ {b : α₂}
+      (x : ∏ᶜ⟨ module_category α₁ ⟩ a ⟶⟨ module_category α₁ ⟩ a b)
+      → ∏ᶜ⟨ module_category α₁ ⟩ a ⟶⟨ module_category α₁ ⟩ of α₁ (↥ᴹ (a b))
   unfolding ModuleCat-carrier
-  product_cone_is_limit-cast x = x
+  pi_iso_pi-hom-ker-subtype-cast x = x
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      (Z : ι → ModuleCat {ℓ, κ ⊔ μ} R) where
-    -- The concrete product cone is limiting.
-    unfoldable pub product_cone_is_limit : IsLimit (product_cone {ℓ, κ, μ} Z)
-    product_cone_is_limit = record {
-      lift = λ s.
-          product_cone_is_limit-cast {ℓ, κ, μ} {b = s}
-            (↟ LinearMap.pi λ j. Hom.hom (⇓ ((⇓ s.π).app (Discrete.mk j))));
-      fac' =
-          unfold CategoryStruct-comp DFunLike.coe LinearMap.pi LinearMap.proj ModuleCat-carrier in
-          λ _ _. in_refl;
-      uniq' =
-          unfold CategoryStruct-comp DFunLike.coe LinearMap.pi LinearMap.proj ModuleCat-carrier in
-          λ s m w. in_eq (
-            hom_ext ⦃cR = cR⦄ (
-              LinearMap.ext ⦃cR = cR⦄ ⦃cS = cR⦄ ⦃cM = carrier-coded {s = s.pt}⦄
-                ⦃cM₃ = carrier-coded {s = (product_cone {ℓ, κ, μ} ⦃cR = cR⦄ ⦃cι = cι⦄ Z).pt}⦄
-                ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄
-                λ x. fun_ext λ i j.
-                  ⟦◌⟧ ⦃d = LinearMap.fun_like-coe ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄⦄
-                    ((concrete_category R ⦃cR = cR⦄).hom s.pt (Z i) (w (Discrete.mk i) j)) x));
-    }
-
-    mod _ ⦃proZ : HasProduct (module_category R) Z⦄ where
-      -- The categorical product of a family of objects in `ModuleCat`
-      -- agrees with the usual module-theoretical product.
-      unfoldable pub pi_iso_pi :
-          ∏ᶜ⟨ module_category R ⟩ Z ≅⟨ module_category R ⟩ of R ((i : ι) → ↥ᴹ (Z i))
-      pi_iso_pi =
-          limit-iso_limit_cone ⦃limitF = dec proZ.out⦄
-            (LimitCone.mk (product_cone {ℓ, κ, μ} Z) product_cone_is_limit)
-
-      pub pi_iso_pi-inv-kernel-ι : (i : ι)
-          → pi_iso_pi.inv ≫ Limits.Pi.π (module_category R) Z i
-            ≡ Quiver.Hom-cast_pi_eval {ℓ, κ, μ} (↟ (LinearMap.proj i))
-      unfolding pi_iso_pi
-      pi_iso_pi-inv-kernel-ι i =
-          limit-iso_limit_cone-inv-π ⦃limitF = dec proZ.out⦄
-            (LimitCone.mk (product_cone {ℓ, κ, μ} Z) product_cone_is_limit) (Discrete.mk i)
-
-      pub pi_iso_pi-inv-kernel-ι_apply : (i : ι) (x : (i : ι) → ↥ᴹ (Z i))
-          → ⟦ Limits.Pi.π (module_category R) Z i ⟧ (
-              ⟦ pi_iso_pi-inv-kernel-ι_apply-cast {ℓ, κ, μ}
-                  (hom⟨ concrete_category R ⟩ pi_iso_pi.inv) ⟧⟨ DFunLike.via_pi_to_product {ℓ, κ, μ}
-                    LinearMap.fun_like ⟩
-                x)
-            ≡ x i
-      unfolding DFunLike.coe LinearMap.proj ModuleCat-carrier
-      pi_iso_pi-inv-kernel-ι_apply i x =
-          let c = coded {ℓ, κ ⊔ μ} ⦃cR = cR⦄ ⦃rR = rR⦄ in
-          let f = hom_coded ⦃cR = cR⦄ ⦃rR = rR⦄ in
-          let k = carrier_coded ⦃cR = cR⦄ ⦃rR = rR⦄ in
-          let s = concrete_category {ℓ, κ ⊔ μ} R ⦃cR = cR⦄ ⦃rR = rR⦄ in
-          sym (
-            CategoryTheory.comp_apply ⦃cC = c⦄ ⦃𝒞 = _⦄ ⦃cFC = f⦄ ⦃cCC = k⦄ ⦃flFC = _⦄ ⦃conCFC = s⦄ _
-              _ x)
-          ∙ Elementwise.hom_elementwise ⦃cC = c⦄ ⦃𝒞 = _⦄ ⦃cFC = f⦄ ⦃cCC = k⦄ ⦃x = _⦄ ⦃conCFC = s⦄
-              (pi_iso_pi-inv-kernel-ι i) x
-
-      pub pi_iso_pi-hom-ker-subtype : (i : ι)
-          → pi_iso_pi.hom ≫ ↟ (LinearMap.proj i)
-            ≡ pi_iso_pi-hom-ker-subtype-cast {ℓ, κ, μ} (Limits.Pi.π (module_category R) Z i)
-      unfolding IsLimit.cone_point_unique_up_to_iso IsLimit.unique_up_to_iso pi_iso_pi
-          limit-iso_limit_cone
-      pi_iso_pi-hom-ker-subtype i =
-          unfold ModuleCat-carrier in
-          IsLimit.cone_point_unique_up_to_iso-inv-comp ⦃cJ = _⦄ ⦃𝒥 = _⦄ ⦃cC = _⦄ ⦃𝒞 = _⦄
-            (LimitCone.mk ⦃cJ = _⦄ ⦃𝒥 = _⦄ ⦃cC = _⦄ ⦃𝒞 = _⦄
-              (product_cone {ℓ, κ, μ} ⦃cR = cR⦄ ⦃cι = cι⦄ Z) product_cone_is_limit).is_limit
-            (limit-is_limit ⦃cJ = Discrete.coded ⦃cα = cι⦄⦄ ⦃𝒥 = _⦄
-              ⦃cC = coded {ℓ, κ ⊔ μ} ⦃cR = cR⦄⦄ ⦃𝒞 = _⦄
-              (Discrete.functor ⦃cC = coded {ℓ, κ ⊔ μ} ⦃cR = cR⦄⦄ (module_category R ⦃cR = cR⦄)
-                ⦃cI = cι⦄ Z)
-              ⦃limitF = dec proZ.out⦄)
-            (Discrete.mk i)
-
-      pub pi_iso_pi-hom-ker-subtype_apply : (i : ι) (x : ↥ᴹ (∏ᶜ⟨ module_category R ⟩ Z))
-          → ⟦ pi_iso_pi-hom-ker-subtype_apply-cast {ℓ, κ, μ}
-                (hom⟨ concrete_category R ⟩ pi_iso_pi.hom) ⟧⟨ DFunLike.via_pi_iso_pi_hom {ℓ, κ, μ}
-                  LinearMap.fun_like ⟩
-              x i
-            ≡ ⟦ pi_iso_pi-hom-ker-subtype_apply-cast_linear_map {ℓ, κ, μ} (
-                  hom⟨ concrete_category R ⟩
-                    (Limits.Pi.π (module_category R) Z i)) ⟧⟨ DFunLike.via_pi_projection {ℓ, κ, μ}
-                      LinearMap.fun_like ⟩
-                x
-      unfolding DFunLike.coe IsLimit.cone_point_unique_up_to_iso IsLimit.lift_cone_morphism
-          IsLimit.unique_up_to_iso LinearMap.pi ModuleCat-carrier pi_iso_pi product_cone_is_limit
-          pi_iso_pi-hom-ker-subtype-cast pi_iso_pi-hom-ker-subtype_apply-cast
-          pi_iso_pi-hom-ker-subtype_apply-cast_linear_map limit-iso_limit_cone
-      pi_iso_pi-hom-ker-subtype_apply i x = refl
-
-    -- The coproduct cone induced by the concrete coproduct.
-    abbrev pub coproduct_cocone : ⦃dι : DecidableEq ι⦄ → Cofan (module_category R) Z
-    coproduct_cocone =
-        Cofan.mk (of R (⨁ λ (i : ι). ↥ᴹ (Z i)))
-          λ i. Quiver.Hom-cast_coproduct_incl {ℓ, κ, μ} (↟ (DirectSum.lof R ι (λ i. ↥ᴹ (Z i)) i))
-
-  unfoldable abbrev pub coproduct_cocone_is_colimit-cast {ℓ κ μ} :
+  unfoldable abbrev pub pi_iso_pi-hom-ker-subtype_apply-cast {ℓ κ μ} :
       {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
-      {b : DecidableEq α₂} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
-      {c : Cocone (Discrete.functor (module_category α₁) a)}
-      (x : of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)) ⟶⟨ module_category α₁ ⟩ of α₁ (↥ᴹ c.pt))
-      → (coproduct_cocone {ℓ, κ, μ} a ⦃dι = b⦄).pt ⟶⟨ module_category α₁ ⟩ c.pt
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (module_category α₁) a⦄
+      (x : ↥ᴹ (∏ᶜ⟨ module_category α₁ ⟩ a) →ₗ⟨ α₁ ⟩ ↥ᴹ (of α₁ ((i : α₂) → ↥ᴹ (a i))))
+      → ((↥ᴹ (∏ᶜ⟨ module_category α₁ ⟩ a)) →ₗ⟨ α₁ ⟩ ((i : α₂) → ↥ᴹ (a i))) ⦃mN = _⦄
+          ⦃modRN = Module.via_module_cat_of_pi {ℓ, κ, μ}
+            (ModuleCat-is_module (of α₁ ((i : α₂) → ↥ᴹ (a i))))⦄
   unfolding ModuleCat-carrier
-  coproduct_cocone_is_colimit-cast x = x
+  pi_iso_pi-hom-ker-subtype_apply-cast x = x
 
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      (Z : ι → ModuleCat {ℓ, κ ⊔ μ} R) ⦃dι : DecidableEq ι⦄ where
-    pub coproduct_cocone_is_colimit-to_module-comp-lof :
-        (N : ModuleCat {ℓ, κ ⊔ μ} R) (φ : (i : ι) → ↥ᴹ (Z i) →ₗ⟨ R ⟩ ↥ᴹ N) (i : ι)
-        → DirectSum.to_module R ι (↥ᴹ N) φ ∘ₗ DirectSum.lof R ι (λ i. ↥ᴹ (Z i)) i ≡ φ i
-    unfolding DFunLike.coe
-    coproduct_cocone_is_colimit-to_module-comp-lof N φ i =
-        LinearMap.ext λ x. DirectSum.to_module-lof R {M = λ (k : ι). ↥ᴹ (Z k)} {φ = φ} i x
+pub mod Add where
+  abbrev pub via_module_cat_app_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : Add (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → Add (↥ᴹ (a b))
+  via_module_cat_app_of x = record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
 
-    pub coproduct_cocone_is_colimit-uniq :
-        (N : ModuleCat {ℓ, κ ⊔ μ} R) (ψ : (⨁ λ (i : ι). ↥ᴹ (Z i)) →ₗ⟨ R ⟩ ↥ᴹ N)
-        (φ : (i : ι) → ↥ᴹ (Z i) →ₗ⟨ R ⟩ ↥ᴹ N)
-        → ((i : ι) → ψ ∘ₗ DirectSum.lof R ι (λ i. ↥ᴹ (Z i)) i ≡ φ i)
-        → ψ ≡ DirectSum.to_module R ι (↥ᴹ N) φ
-    coproduct_cocone_is_colimit-uniq N ψ φ h =
-        DirectSum.LinearMap-ext R
-          λ i. h i ∙ sym (coproduct_cocone_is_colimit-to_module-comp-lof N φ i)
+pub mod NSMul where
+  abbrev pub via_module_cat_app_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : NSMul (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → NSMul (↥ᴹ (a b))
+  via_module_cat_app_of x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
 
-    -- The concrete coproduct cone is colimiting.
-    unfoldable pub coproduct_cocone_is_colimit : IsColimit (coproduct_cocone {ℓ, κ, μ} Z)
-    coproduct_cocone_is_colimit = record {
-      desc = λ s.
-          coproduct_cocone_is_colimit-cast {ℓ, κ, μ} {b = dι} {c = s} (
-            ↟ DirectSum.to_module R ι (↥ᴹ s.pt)
-              λ i. Hom.hom (⇓ ((⇓ s.ι).app (record { as' = i }))));
-      fac' =
-          unfold CategoryStruct-comp ModuleCat-carrier in
-          λ s j.
-            in_eq (hom_ext ⦃cR = cR⦄ (coproduct_cocone_is_colimit-to_module-comp-lof s.pt _ j.as'));
-      uniq' =
-          unfold CategoryStruct-comp ModuleCat-carrier in
-          λ s m h. in_eq (
-            hom_ext ⦃cR = cR⦄ (
-              coproduct_cocone_is_colimit-uniq s.pt _ _
-                λ i. ap (λ g. Hom.hom ⦃cR = cR⦄ g.out) (h (record { as' = i }))));
-    }
+pub mod Zero where
+  abbrev pub via_module_cat_app_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : Zero (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → Zero (↥ᴹ (a b))
+  via_module_cat_app_of x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
 
-    mod _ ⦃copZ : HasCoproduct (module_category R) Z⦄ where
-      -- The categorical coproduct of a family of objects in `ModuleCat`
-      -- agrees with direct sum.
-      unfoldable pub coprod_iso_direct_sum :
-          ∐⟨ module_category R ⟩ Z ≅⟨ module_category R ⟩ of R (⨁ λ (i : ι). ↥ᴹ (Z i))
-      coprod_iso_direct_sum =
-          colimit-iso_colimit_cocone ⦃colF = dec copZ.out⦄
-            (ColimitCocone.mk (coproduct_cocone {ℓ, κ, μ} Z) coproduct_cocone_is_colimit)
+pub mod AddMonoid where
+  abbrev pub via_module_cat_app_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : AddMonoid (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → AddMonoid (↥ᴹ (a b))
+  via_module_cat_app_of {a} x = record {
+    to_zero = Zero.via_module_cat_app_of {ℓ, κ, μ} {a = a} x.to_zero;
+    to_add = Add.via_module_cat_app_of {ℓ, κ, μ} {a = a} x.to_add;
+    add_assoc' = unfold ModuleCat-carrier in x.add_assoc';
+    zero_add' = unfold ModuleCat-carrier in x.zero_add';
+    add_zero' = unfold ModuleCat-carrier in x.add_zero';
+    to_nsmul = NSMul.via_module_cat_app_of {ℓ, κ, μ} {a = a} x.to_nsmul;
+    nsmul_zero' = unfold ModuleCat-carrier in x.nsmul_zero';
+    nsmul_succ' = unfold ModuleCat-carrier in x.nsmul_succ';
+  }
 
-      pub ι-coprod_iso_direct_sum-hom : (i : ι)
-          → Limits.Sigma.ι (module_category R) Z i ≫ coprod_iso_direct_sum.hom
-            ≡ Quiver.Hom-cast_coproduct_incl {ℓ, κ, μ} (↟ (DirectSum.lof R ι (λ i. ↥ᴹ (Z i)) i))
-      unfolding coprod_iso_direct_sum
-      ι-coprod_iso_direct_sum-hom i =
-          colimit-iso_colimit_cocone-ι-hom ⦃colF = dec copZ.out⦄
-            (ColimitCocone.mk (coproduct_cocone {ℓ, κ, μ} Z) coproduct_cocone_is_colimit)
-            (Discrete.mk i)
+pub mod AddCommMonoid where
+  abbrev pub via_module_cat_app_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : AddCommMonoid (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → AddCommMonoid (↥ᴹ (a b))
+  via_module_cat_app_of {a} x = record {
+    to_add_monoid = AddMonoid.via_module_cat_app_of {ℓ, κ, μ} {a = a} x.to_add_monoid;
+    add_comm' = unfold ModuleCat-carrier in x.add_comm';
+  }
 
-      pub ι-coprod_iso_direct_sum-hom_apply : (i : ι) (x : ↥ᴹ (Z i))
-          → ⟦ ι-coprod_iso_direct_sum-hom_apply-cast_linear_map {ℓ, κ, μ} (
-                hom⟨ concrete_category R ⟩
-                  coprod_iso_direct_sum.hom) ⟧⟨ DFunLike.via_coprod_to_direct_sum {ℓ, κ, μ}
-                    LinearMap.fun_like ⟩
-              (⟦ Limits.Sigma.ι (module_category R) Z i ⟧ x)
-            ≡ ⟦ ι-coprod_iso_direct_sum-hom_apply-cast {ℓ, κ, μ}
-                  (DirectSum.lof R ι (λ i. ↥ᴹ (Z i)) i) ⟧⟨ DFunLike.via_direct_sum_of {ℓ, κ, μ}
-                    LinearMap.fun_like ⟩
-                x
-      ι-coprod_iso_direct_sum-hom_apply i x =
-          let c = coded {ℓ, κ ⊔ μ} ⦃cR = cR⦄ in
-          let f = hom_coded ⦃cR = cR⦄ in
-          let k = carrier_coded ⦃cR = cR⦄ in
-          let s = concrete_category {ℓ, κ ⊔ μ} R in
-          let h =
-            sym (
-              CategoryTheory.comp_apply ⦃cC = c⦄ ⦃𝒞 = _⦄ ⦃cFC = f⦄ ⦃cCC = k⦄ ⦃flFC = _⦄ ⦃conCFC = s⦄
-                _ _ x)
-            ∙ Elementwise.hom_elementwise ⦃cC = c⦄ ⦃𝒞 = _⦄ ⦃cFC = f⦄ ⦃cCC = k⦄ ⦃x = _⦄ ⦃conCFC = s⦄
-                (ι-coprod_iso_direct_sum-hom i) x in
-          unfold LinearMap.cast_to_module_cat_of in h
+pub mod SMul where
+  abbrev pub via_module_cat_app_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : SMul α₁ (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → SMul α₁ (↥ᴹ (a b))
+  via_module_cat_app_of x = record { smul = λ a a''. ⇓ (a •⟬ x ⟭ ⇑ a'') }
 
-      pub lof-coprod_iso_direct_sum-inv : (i : ι)
-          → ↟ (DirectSum.lof R ι (λ i. ↥ᴹ (Z i)) i) ≫ coprod_iso_direct_sum.inv
-            ≡ lof-coprod_iso_direct_sum-inv-cast {ℓ, κ, μ} (Limits.Sigma.ι (module_category R) Z i)
-      unfolding IsColimit.cocone_point_unique_up_to_iso IsColimit.unique_up_to_iso
-          coprod_iso_direct_sum colimit-iso_colimit_cocone
-      lof-coprod_iso_direct_sum-inv i =
-          unfold ModuleCat-carrier in
-          IsColimit.comp-cocone_point_unique_up_to_iso-hom ⦃cJ = _⦄ ⦃𝒥 = _⦄ ⦃cC = _⦄ ⦃𝒞 = _⦄
-            coproduct_cocone_is_colimit
-            (colimit-is_colimit ⦃cJ = Discrete.coded ⦃cα = cι⦄⦄ ⦃𝒥 = _⦄
-              ⦃cC = coded {ℓ, κ ⊔ μ} ⦃cR = cR⦄⦄ ⦃𝒞 = _⦄
-              (Discrete.functor ⦃cC = coded {ℓ, κ ⊔ μ} ⦃cR = cR⦄⦄ (module_category R ⦃cR = cR⦄)
-                ⦃cI = cι⦄ Z)
-              ⦃colF = dec copZ.out⦄)
-            (Discrete.mk i)
+pub mod SemigroupAction where
+  abbrev pub via_module_cat_app_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : SemigroupAction α₁ (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → SemigroupAction α₁ (↥ᴹ (a b))
+  via_module_cat_app_of {a} x = record {
+    to_smul = SMul.via_module_cat_app_of {ℓ, κ, μ} {a = a} x.to_smul;
+    mul_smul' = unfold ModuleCat-carrier in x.mul_smul';
+  }
 
-      pub lof-coprod_iso_direct_sum-inv_apply : (i : ι) (x : ↥ᴹ (Z i))
-          → ⟦ lof-coprod_iso_direct_sum-inv_apply-cast_inv_hom {ℓ, κ, μ} (
-                hom⟨ concrete_category R ⟩
-                  coprod_iso_direct_sum.inv) ⟧⟨ DFunLike.via_direct_sum_coprod {ℓ, κ, μ}
-                    LinearMap.fun_like ⟩
-              (⟦ lof-coprod_iso_direct_sum-inv_apply-cast {ℓ, κ, μ}
-                  (DirectSum.lof R ι (λ i. ↥ᴹ (Z i)) i) ⟧⟨ DFunLike.via_direct_sum_lof {ℓ, κ, μ}
-                    LinearMap.fun_like ⟩
-                x)
-            ≡ ⟦ lof-coprod_iso_direct_sum-inv_apply-cast_inj_hom {ℓ, κ, μ} (
-                  hom⟨ concrete_category R ⟩
-                    (Limits.Sigma.ι (module_category R) Z i)) ⟧⟨ DFunLike.via_coprod_summand
-                      {ℓ, κ, μ} LinearMap.fun_like ⟩
-                x
-      unfolding ModuleCat-carrier
-      lof-coprod_iso_direct_sum-inv_apply i x =
-          let c = coded {ℓ, κ ⊔ μ} ⦃cR = cR⦄ ⦃rR = rR⦄ in
-          let f = hom_coded ⦃cR = cR⦄ ⦃rR = rR⦄ in
-          let k = carrier_coded ⦃cR = cR⦄ ⦃rR = rR⦄ in
-          let s = concrete_category {ℓ, κ ⊔ μ} R ⦃cR = cR⦄ ⦃rR = rR⦄ in
-          sym (
-            CategoryTheory.comp_apply ⦃cC = c⦄ ⦃𝒞 = _⦄ ⦃cFC = f⦄ ⦃cCC = k⦄ ⦃flFC = _⦄ ⦃conCFC = s⦄ _
-              _ x)
-          ∙ Elementwise.hom_elementwise ⦃cC = c⦄ ⦃𝒞 = _⦄ ⦃cFC = f⦄ ⦃cCC = k⦄ ⦃x = _⦄ ⦃conCFC = s⦄
-              (lof-coprod_iso_direct_sum-inv i) x
+pub mod MulAction where
+  abbrev pub via_module_cat_app_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : MulAction α₁ (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → MulAction α₁ (↥ᴹ (a b))
+  via_module_cat_app_of {a} x = record {
+    to_semigroup_action =
+        SemigroupAction.via_module_cat_app_of {ℓ, κ, μ} {a = a} x.to_semigroup_action;
+    one_smul' = unfold ModuleCat-carrier in x.one_smul';
+  }
 
--- ── rulesets
-pub ruleset simps = (ModuleCat.pi_iso_pi-inv-kernel-ι, ModuleCat.lof-coprod_iso_direct_sum-inv,
-    ModuleCat.ι-coprod_iso_direct_sum-hom, ModuleCat.pi_iso_pi-hom-ker-subtype)
+pub mod DistribMulAction where
+  abbrev pub via_of_module_cat_app {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : DistribMulAction α₁ (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → DistribMulAction α₁
+          (↥ᴹ (a b))
+          ⦃mA = (AddCommMonoid.via_module_cat_app_of {ℓ, κ, μ} {a = a}
+            AddCommGroup.to_add_comm_monoid).to_add_monoid⦄
+  via_of_module_cat_app {a} x = record {
+    to_mul_action = MulAction.via_module_cat_app_of {ℓ, κ, μ} {a = a} x.to_mul_action;
+    smul_zero' = unfold ModuleCat-carrier in x.smul_zero';
+    smul_add' = unfold ModuleCat-carrier in x.smul_add';
+  }
+
+pub mod Module where
+  abbrev pub via_of_module_cat_app {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : Module α₁ (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → Module α₁
+          (↥ᴹ (a b))
+          ⦃mM = AddCommMonoid.via_module_cat_app_of {ℓ, κ, μ} {a = a}
+            AddCommGroup.to_add_comm_monoid⦄
+  via_of_module_cat_app {a} x = record {
+    to_distrib_mul_action =
+        DistribMulAction.via_of_module_cat_app {ℓ, κ, μ} {a = a} x.to_distrib_mul_action;
+    add_smul' = unfold ModuleCat-carrier in x.add_smul';
+    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
+  }
+
+pub mod ModuleCat where
+  unfoldable abbrev pub pi_iso_pi-hom-ker-subtype_apply-cast_linear_map {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (module_category α₁) a⦄ {b : α₂}
+      (x : ↥ᴹ (∏ᶜ⟨ module_category α₁ ⟩ a) →ₗ⟨ α₁ ⟩ ↥ᴹ (a b))
+      → ◌→ₗ⟨◌⟩◌
+          (↥ᴹ (∏ᶜ⟨ module_category α₁ ⟩ a))
+          α₁
+          (↥ᴹ (a b))
+          ⦃mN = _⦄
+          ⦃modRN = Module.via_of_module_cat_app {ℓ, κ, μ} {a = a}
+            (ModuleCat-is_module (of α₁ (↥ᴹ (a b))))⦄
+  unfolding ModuleCat-carrier
+  pi_iso_pi-hom-ker-subtype_apply-cast_linear_map x = x
+
+pub mod DFunLike where
+  unfoldable abbrev pub cast_limit_prod_to_pi {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (ModuleCat.module_category α₁) a⦄
+      (x : ◌→ₗ⟨◌⟩◌
+        (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a))
+        α₁
+        ((i : α₂) → ↥ᴹ (a i))
+        ⦃mN = _⦄
+        ⦃modRN = Module.via_module_cat_of_pi {ℓ, κ, μ}
+          (ModuleCat-is_module (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i))))⦄)
+      → ↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a)
+        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))
+  unfolding ModuleCat-carrier
+  cast_limit_prod_to_pi x = x
+
+  abbrev pub via_pi_iso_pi_hom {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (ModuleCat.module_category α₁) a⦄
+      (x : FunLike
+        (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a)
+          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i))))
+        (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a))
+        (↥ᴹ (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i)))))
+      → DFunLike
+          (((↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a)) →ₗ⟨ α₁ ⟩ ((i : α₂) → ↥ᴹ (a i))) ⦃mN = _⦄
+            ⦃modRN = Module.via_module_cat_of_pi {ℓ, κ, μ}
+              (ModuleCat-is_module (ModuleCat.of α₁ ((i : α₂) → ↥ᴹ (a i))))⦄)
+          (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a))
+          λ _. (i : α₂) → ↥ᴹ (a i)
+  via_pi_iso_pi_hom x = record {
+    coe' = λ a i. ⇓ (x.coe' (cast_limit_prod_to_pi {ℓ, κ, μ} a) i);
+    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
+  }
+
+  unfoldable abbrev pub cast_pi_proj_hom {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (ModuleCat.module_category α₁) a⦄ {b : α₂}
+      (x : ◌→ₗ⟨◌⟩◌
+        (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a))
+        α₁
+        (↥ᴹ (a b))
+        ⦃mN = _⦄
+        ⦃modRN = Module.via_of_module_cat_app {ℓ, κ, μ} {a = a}
+          (ModuleCat-is_module (ModuleCat.of α₁ (↥ᴹ (a b))))⦄)
+      → ↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))
+  unfolding ModuleCat-carrier
+  cast_pi_proj_hom x = x
+
+  abbrev pub via_pi_projection {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasProduct (ModuleCat.module_category α₁) a⦄ {b : α₂}
+      (x : FunLike
+        (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b))))
+        (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a))
+        (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b)))))
+      → DFunLike
+          (◌→ₗ⟨◌⟩◌
+            (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a))
+            α₁
+            (↥ᴹ (a b))
+            ⦃mN = _⦄
+            ⦃modRN = Module.via_of_module_cat_app {ℓ, κ, μ} {a = a}
+              (ModuleCat-is_module (ModuleCat.of α₁ (↥ᴹ (a b))))⦄)
+          (↥ᴹ (∏ᶜ⟨ ModuleCat.module_category α₁ ⟩ a))
+          λ _. ↥ᴹ (a b)
+  via_pi_projection ⦃h⦄ x = record {
+    coe' = λ a i. ⇓ (x.coe' (cast_pi_proj_hom {ℓ, κ, μ} ⦃h = h⦄ a) i);
+    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
+  }
+
+pub mod Quiver where
+  unfoldable abbrev pub Hom-cast_coproduct_incl {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : ModuleCat.of α₁ (↥ᴹ (a b))
+        ⟶⟨ ModuleCat.module_category α₁ ⟩ ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))
+      → a b ⟶⟨ ModuleCat.module_category α₁ ⟩ ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))
+  unfolding ModuleCat-carrier
+  Hom-cast_coproduct_incl x = x
+
+pub mod Add where
+  abbrev pub via_direct_sum_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} (x : Add (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → Add (⨁ λ (i : α₂). ↥ᴹ (a i))
+  via_direct_sum_of x = record { add = λ a a''. ⇓ (⇑ a +⟬ x ⟭ ⇑ a'') }
+
+pub mod NSMul where
+  abbrev pub via_direct_sum_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} (x : NSMul (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → NSMul (⨁ λ (i : α₂). ↥ᴹ (a i))
+  via_direct_sum_of x = record { nsmul = λ a a''. ⇓ (x.nsmul a (⇑ a'')) }
+
+pub mod Zero where
+  abbrev pub via_direct_sum_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} (x : Zero (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → Zero (⨁ λ (i : α₂). ↥ᴹ (a i))
+  via_direct_sum_of x = record { zero = ⇓ (𝟘 ⦃i = x⦄) }
+
+pub mod AddMonoid where
+  abbrev pub via_direct_sum_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : AddMonoid (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → AddMonoid (⨁ λ (i : α₂). ↥ᴹ (a i))
+  via_direct_sum_of x = record {
+    to_zero = Zero.via_direct_sum_of {ℓ, κ, μ} x.to_zero;
+    to_add = Add.via_direct_sum_of {ℓ, κ, μ} x.to_add;
+    add_assoc' = unfold ModuleCat-carrier in x.add_assoc';
+    zero_add' = unfold ModuleCat-carrier in x.zero_add';
+    add_zero' = unfold ModuleCat-carrier in x.add_zero';
+    to_nsmul = NSMul.via_direct_sum_of {ℓ, κ, μ} x.to_nsmul;
+    nsmul_zero' = unfold ModuleCat-carrier in x.nsmul_zero';
+    nsmul_succ' = unfold ModuleCat-carrier in x.nsmul_succ';
+  }
+
+pub mod AddCommMonoid where
+  abbrev pub via_direct_sum_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : AddCommMonoid (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → AddCommMonoid (⨁ λ (i : α₂). ↥ᴹ (a i))
+  via_direct_sum_of x = record {
+    to_add_monoid = AddMonoid.via_direct_sum_of {ℓ, κ, μ} x.to_add_monoid;
+    add_comm' = unfold ModuleCat-carrier in x.add_comm';
+  }
+
+pub mod SMul where
+  abbrev pub via_direct_sum_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : SMul α₁ (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → SMul α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))
+  via_direct_sum_of x = record { smul = λ a a''. ⇓ (a •⟬ x ⟭ ⇑ a'') }
+
+pub mod SemigroupAction where
+  abbrev pub via_direct_sum_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : SemigroupAction α₁ (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → SemigroupAction α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))
+  via_direct_sum_of x = record {
+    to_smul = SMul.via_direct_sum_of {ℓ, κ, μ} x.to_smul;
+    mul_smul' = unfold ModuleCat-carrier in x.mul_smul';
+  }
+
+pub mod MulAction where
+  abbrev pub via_direct_sum_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : MulAction α₁ (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → MulAction α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))
+  via_direct_sum_of x = record {
+    to_semigroup_action = SemigroupAction.via_direct_sum_of {ℓ, κ, μ} x.to_semigroup_action;
+    one_smul' = unfold ModuleCat-carrier in x.one_smul';
+  }
+
+pub mod DistribMulAction where
+  abbrev pub via_of_direct_sum {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : DistribMulAction α₁ (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → DistribMulAction α₁
+          (⨁ λ (i : α₂). ↥ᴹ (a i))
+          ⦃mA = (AddCommMonoid.via_direct_sum_of {ℓ, κ, μ} {a = a}
+            AddCommGroup.to_add_comm_monoid).to_add_monoid⦄
+  via_of_direct_sum x = record {
+    to_mul_action = MulAction.via_direct_sum_of {ℓ, κ, μ} x.to_mul_action;
+    smul_zero' = unfold ModuleCat-carrier in x.smul_zero';
+    smul_add' = unfold ModuleCat-carrier in x.smul_add';
+  }
+
+pub mod Module where
+  abbrev pub via_of_direct_sum {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁}
+      (x : Module α₁ (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → Module α₁
+          (⨁ λ (i : α₂). ↥ᴹ (a i))
+          ⦃mM = AddCommMonoid.via_direct_sum_of {ℓ, κ, μ} AddCommGroup.to_add_comm_monoid⦄
+  via_of_direct_sum x = record {
+    to_distrib_mul_action = DistribMulAction.via_of_direct_sum {ℓ, κ, μ} x.to_distrib_mul_action;
+    add_smul' = unfold ModuleCat-carrier in x.add_smul';
+    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
+  }
+
+pub mod ModuleCat where
+  unfoldable abbrev pub ι-coprod_iso_direct_sum-hom_apply-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂} (x : ↥ᴹ (a b) →ₗ⟨ α₁ ⟩ ⨁ λ (i : α₂). ↥ᴹ (a i))
+      → ((↥ᴹ (a b)) →ₗ⟨ α₁ ⟩ (⨁ λ (i : α₂). ↥ᴹ (a i))) ⦃mN = _⦄
+          ⦃modRN = Module.via_of_direct_sum {ℓ, κ, μ}
+            (ModuleCat-is_module (of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄
+  unfolding ModuleCat-carrier
+  ι-coprod_iso_direct_sum-hom_apply-cast x = x
+
+  unfoldable abbrev pub ι-coprod_iso_direct_sum-hom_apply-cast_linear_map {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (module_category α₁) a⦄
+      (x : ↥ᴹ (∐⟨ module_category α₁ ⟩ a) →ₗ⟨ α₁ ⟩ ↥ᴹ (of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))
+      → ((↥ᴹ (∐⟨ module_category α₁ ⟩ a)) →ₗ⟨ α₁ ⟩ (⨁ λ (i : α₂). ↥ᴹ (a i))) ⦃mN = _⦄
+          ⦃modRN = Module.via_of_direct_sum {ℓ, κ, μ}
+            (ModuleCat-is_module (of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄
+  unfolding ModuleCat-carrier
+  ι-coprod_iso_direct_sum-hom_apply-cast_linear_map x = x
+
+pub mod DFunLike where
+  unfoldable abbrev pub cast_to_direct_sum {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : ◌→ₗ⟨◌⟩◌
+        (↥ᴹ (a b))
+        α₁
+        (⨁ λ (i : α₂). ↥ᴹ (a i))
+        ⦃mN = _⦄
+        ⦃modRN = Module.via_of_direct_sum {ℓ, κ, μ}
+          (ModuleCat-is_module (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄)
+      → ↥ᴹ (a b) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))
+  unfolding ModuleCat-carrier
+  cast_to_direct_sum x = x
+
+  abbrev pub via_direct_sum_of {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : FunLike
+        (↥ᴹ (a b) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))
+        (↥ᴹ (a b))
+        (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → DFunLike
+          (((↥ᴹ (a b)) →ₗ⟨ α₁ ⟩ (⨁ λ (i : α₂). ↥ᴹ (a i))) ⦃mN = _⦄
+            ⦃modRN = Module.via_of_direct_sum {ℓ, κ, μ}
+              (ModuleCat-is_module (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄)
+          (↥ᴹ (a b))
+          λ _. ⨁ λ (i : α₂). ↥ᴹ (a i)
+  via_direct_sum_of x = record {
+    coe' = λ a i. ⇓ (x.coe' (cast_to_direct_sum {ℓ, κ, μ} a) i);
+    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
+  }
+
+  unfoldable abbrev pub cast_coprod_to_direct_sum {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (ModuleCat.module_category α₁) a⦄
+      (x : ◌→ₗ⟨◌⟩◌
+        (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a))
+        α₁
+        (⨁ λ (i : α₂). ↥ᴹ (a i))
+        ⦃mN = _⦄
+        ⦃modRN = Module.via_of_direct_sum {ℓ, κ, μ}
+          (ModuleCat-is_module (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄)
+      → ↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)
+        →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))
+  unfolding ModuleCat-carrier
+  cast_coprod_to_direct_sum x = x
+
+  abbrev pub via_coprod_to_direct_sum {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (ModuleCat.module_category α₁) a⦄
+      (x : FunLike
+        (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)
+          →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))
+        (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a))
+        (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → DFunLike
+          (((↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)) →ₗ⟨ α₁ ⟩ (⨁ λ (i : α₂). ↥ᴹ (a i))) ⦃mN = _⦄
+            ⦃modRN = Module.via_of_direct_sum {ℓ, κ, μ}
+              (ModuleCat-is_module (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄)
+          (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a))
+          λ _. ⨁ λ (i : α₂). ↥ᴹ (a i)
+  via_coprod_to_direct_sum x = record {
+    coe' = λ a i. ⇓ (x.coe' (cast_coprod_to_direct_sum {ℓ, κ, μ} a) i);
+    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
+  }
+
+pub mod ModuleCat where
+  unfoldable abbrev pub lof-coprod_iso_direct_sum-inv-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (module_category α₁) a⦄ {b : α₂}
+      (x : a b ⟶⟨ module_category α₁ ⟩ ∐⟨ module_category α₁ ⟩ a)
+      → of α₁ (↥ᴹ (a b)) ⟶⟨ module_category α₁ ⟩ ∐⟨ module_category α₁ ⟩ a
+  unfolding ModuleCat-carrier
+  lof-coprod_iso_direct_sum-inv-cast x = x
+
+  unfoldable abbrev pub lof-coprod_iso_direct_sum-inv_apply-cast {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂} (x : ↥ᴹ (a b) →ₗ⟨ α₁ ⟩ ⨁ λ (i : α₂). ↥ᴹ (a i))
+      → ◌→ₗ⟨◌⟩◌
+          (↥ᴹ (a b))
+          ⦃mM = _⦄
+          α₁
+          ⦃modRM = Module.via_of_module_cat_app {ℓ, κ, μ} {a = a}
+            (ModuleCat-is_module (of α₁ (↥ᴹ (a b))))⦄
+          (⨁ λ (i : α₂). ↥ᴹ (a i))
+          ⦃mN = _⦄
+          ⦃modRN = Module.via_of_direct_sum {ℓ, κ, μ}
+            (ModuleCat-is_module (of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄
+  unfolding ModuleCat-carrier
+  lof-coprod_iso_direct_sum-inv_apply-cast x = x
+
+  unfoldable abbrev pub lof-coprod_iso_direct_sum-inv_apply-cast_inv_hom {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (module_category α₁) a⦄
+      (x : ↥ᴹ (of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))) →ₗ⟨ α₁ ⟩ ↥ᴹ (∐⟨ module_category α₁ ⟩ a))
+      → ◌→ₗ⟨◌⟩◌
+          (⨁ λ (i : α₂). ↥ᴹ (a i))
+          ⦃mM = _⦄
+          α₁
+          ⦃modRM = Module.via_of_direct_sum {ℓ, κ, μ}
+            (ModuleCat-is_module (of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄
+          (↥ᴹ (∐⟨ module_category α₁ ⟩ a))
+  unfolding ModuleCat-carrier
+  lof-coprod_iso_direct_sum-inv_apply-cast_inv_hom x = x
+
+  unfoldable abbrev pub lof-coprod_iso_direct_sum-inv_apply-cast_inj_hom {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (module_category α₁) a⦄ {b : α₂}
+      (x : ↥ᴹ (a b) →ₗ⟨ α₁ ⟩ ↥ᴹ (∐⟨ module_category α₁ ⟩ a))
+      → ◌→ₗ⟨◌⟩◌
+          (↥ᴹ (a b))
+          ⦃mM = _⦄
+          α₁
+          ⦃modRM = Module.via_of_module_cat_app {ℓ, κ, μ} {a = a}
+            (ModuleCat-is_module (of α₁ (↥ᴹ (a b))))⦄
+          (↥ᴹ (∐⟨ module_category α₁ ⟩ a))
+  unfolding ModuleCat-carrier
+  lof-coprod_iso_direct_sum-inv_apply-cast_inj_hom x = x
+
+pub mod DFunLike where
+  unfoldable abbrev pub cast_component_to_direct_sum {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : ◌→ₗ⟨◌⟩◌
+        (↥ᴹ (a b))
+        ⦃mM = _⦄
+        α₁
+        ⦃modRM = Module.via_of_module_cat_app {ℓ, κ, μ} {a = a}
+          (ModuleCat-is_module (ModuleCat.of α₁ (↥ᴹ (a b))))⦄
+        (⨁ λ (i : α₂). ↥ᴹ (a i))
+        ⦃mN = _⦄
+        ⦃modRN = Module.via_of_direct_sum {ℓ, κ, μ}
+          (ModuleCat-is_module (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄)
+      → ↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b))) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))
+  unfolding ModuleCat-carrier
+  cast_component_to_direct_sum x = x
+
+  abbrev pub via_direct_sum_lof {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} {b : α₂}
+      (x : FunLike
+        (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b))) →ₗ⟨ α₁ ⟩ ↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))
+        (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b))))
+        (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))))
+      → DFunLike
+          (◌→ₗ⟨◌⟩◌
+            (↥ᴹ (a b))
+            ⦃mM = _⦄
+            α₁
+            ⦃modRM = Module.via_of_module_cat_app {ℓ, κ, μ} {a = a}
+              (ModuleCat-is_module (ModuleCat.of α₁ (↥ᴹ (a b))))⦄
+            (⨁ λ (i : α₂). ↥ᴹ (a i))
+            ⦃mN = _⦄
+            ⦃modRN = Module.via_of_direct_sum {ℓ, κ, μ}
+              (ModuleCat-is_module (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄)
+          (↥ᴹ (a b))
+          λ _. ⨁ λ (i : α₂). ↥ᴹ (a i)
+  via_direct_sum_lof x = record {
+    coe' = λ a i. ⇓ (x.coe' (cast_component_to_direct_sum {ℓ, κ, μ} a) (⇑ i));
+    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
+  }
+
+  unfoldable abbrev pub cast_to_coproduct {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (ModuleCat.module_category α₁) a⦄
+      {b : α₂}
+      (x : ◌→ₗ⟨◌⟩◌
+        (↥ᴹ (a b))
+        ⦃mM = _⦄
+        α₁
+        ⦃modRM = Module.via_of_module_cat_app {ℓ, κ, μ} {a = a}
+          (ModuleCat-is_module (ModuleCat.of α₁ (↥ᴹ (a b))))⦄
+        (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)))
+      → ↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b))) →ₗ⟨ α₁ ⟩ ↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)
+  unfolding ModuleCat-carrier
+  cast_to_coproduct x = x
+
+  abbrev pub via_coprod_summand {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (ModuleCat.module_category α₁) a⦄
+      {b : α₂}
+      (x : FunLike
+        (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b))) →ₗ⟨ α₁ ⟩ ↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a))
+        (↥ᴹ (ModuleCat.of α₁ (↥ᴹ (a b))))
+        (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)))
+      → DFunLike
+          (◌→ₗ⟨◌⟩◌
+            (↥ᴹ (a b))
+            ⦃mM = _⦄
+            α₁
+            ⦃modRM = Module.via_of_module_cat_app {ℓ, κ, μ} {a = a}
+              (ModuleCat-is_module (ModuleCat.of α₁ (↥ᴹ (a b))))⦄
+            (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)))
+          (↥ᴹ (a b))
+          λ _. ↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)
+  via_coprod_summand ⦃h⦄ x = record {
+    coe' = λ a i. x.coe' (cast_to_coproduct {ℓ, κ, μ} ⦃h = h⦄ a) (⇑ i);
+    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
+  }
+
+  unfoldable abbrev pub cast_direct_sum_to_coprod {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (ModuleCat.module_category α₁) a⦄
+      (x : ◌→ₗ⟨◌⟩◌
+        (⨁ λ (i : α₂). ↥ᴹ (a i))
+        ⦃mM = _⦄
+        α₁
+        ⦃modRM = Module.via_of_direct_sum {ℓ, κ, μ}
+          (ModuleCat-is_module (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄
+        (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)))
+      → ↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))
+        →ₗ⟨ α₁ ⟩ ↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)
+  unfolding ModuleCat-carrier
+  cast_direct_sum_to_coprod x = x
+
+  abbrev pub via_direct_sum_coprod {ℓ κ μ} :
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃rα₁ : Ring α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄
+      {a : α₂ → ModuleCat {ℓ, κ ⊔ μ} α₁} ⦃h : HasCoproduct (ModuleCat.module_category α₁) a⦄
+      (x : FunLike
+        (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i)))
+          →ₗ⟨ α₁ ⟩ ↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a))
+        (↥ᴹ (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))
+        (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)))
+      → DFunLike
+          (◌→ₗ⟨◌⟩◌
+            (⨁ λ (i : α₂). ↥ᴹ (a i))
+            ⦃mM = _⦄
+            α₁
+            ⦃modRM = Module.via_of_direct_sum {ℓ, κ, μ}
+              (ModuleCat-is_module (ModuleCat.of α₁ (⨁ λ (i : α₂). ↥ᴹ (a i))))⦄
+            (↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)))
+          (⨁ λ (i : α₂). ↥ᴹ (a i))
+          λ _. ↥ᴹ (∐⟨ ModuleCat.module_category α₁ ⟩ a)
+  via_direct_sum_coprod x = record {
+    coe' = λ a i. x.coe' (cast_direct_sum_to_coprod {ℓ, κ, μ} a) (⇑ i);
+    coe_injective' = unfold ModuleCat-carrier in x.coe_injective';
+  }

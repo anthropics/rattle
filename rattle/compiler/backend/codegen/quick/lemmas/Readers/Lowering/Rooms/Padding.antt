@@ -1,281 +1,411 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A pointer goes further by what it lacks to a multiple of an alignment.
+-- The ways in which the builder goes on, as code that runs straight through.
 
-from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Adding use Finds, always, ideal, the_word
-from Rattle.flat.specs.Aware use IsStart
-from Rattle.flat.specs.Internal.Data use IsNumber, Points
-from Rattle.flat.specs.Internal.Fine use AreFine, IsSide, Makes
-from Rattle.flat.specs.Internal.Operating.Storage use Raises, alignments
-from Rattle.flat.specs.Lemmas.Fine.Adding use any_side, has_value, refines_then, side_stays
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use
-    Folds, finds_value, folds_bounded, folds_constant, folds_masked, is_value, points_on
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
-    both_last, fact_lasts, number_lasts, points_lasts
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use pushed_or_none
-from Rattle.flat.specs.Lemmas.Readers.Values.Learning use
-    Family, Learns, Outlasts, learns_as, learns_both
-from Rattle.flat.specs.Open use count
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌
+use Rattle.flat.specs.Adding
+from Rattle.flat.specs.Internal.Data use
+    Appends, IsEndOf, IsFit, KeepsLists, NoVariable, Runs, WritesAiming, made_of
+from Rattle.flat.specs.Internal.Fine use AimsFrom, AreFine, IsIdle, IsSide, MovesNoWord, Refines
+from Rattle.flat.specs.Lemmas.Fine.Adding use refines_itself
+from Rattle.flat.specs.Lemmas.Fine.Words use idle_after_one, idle_after_quiet, stays_idle
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use writes_less, writes_then
+from Rattle.flat.specs.Lemmas.Tables.Building use
+    adds_plain, builds, builds_extension, follows_itself, has_later
+from Rattle.flat.specs.Open use
+    Adds, Builds, Follows, IsEnd, IsOpen, IsStart, KeepsHeader, Pushes, count, is_plain
 from Rattle.flat.specs.View use program_of
 from Rattle.flat.types use builder-Builder as Builder, data-Lowerer as Lowerer
-from Rattle.flat_ir.specs.Lemmas.Equations use alu_result
-from Rattle.flat_ir.specs.Lemmas.Numbers use among_cases
 from Rattle.flat_ir.specs.Lemmas.Positions use listed_at, op_found
-from Rattle.flat_ir.specs.Program use is_among, op_at
-from Rattle.flat_ir.specs.Words use plain, pointing, target_of
+from Rattle.flat_ir.specs.Meaning use State, is_as
+from Rattle.flat_ir.specs.Program use
+    Placement, Program, is_jump_to, is_loop, nothing as no_op, op_at
+from Rattle.flat_ir.specs.Words use Word
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use symbol
-from Rattle.flat_stages.specs.Building use Extends, is_quiet, result_of
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.types use BinOp
-from RattleLemmas.Widths use w64
+from Rattle.flat_rules.specs.Knowing use is_set_of
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use Gets, ReadsBelow, Wants, moves_giving, symbol
+from Rattle.flat_rules.specs.Reading.Known use Run
+from Rattle.flat_rules.specs.Reading.Moving use Moves, nothing
+from Rattle.flat_stages.specs.Building use Reading, is_quiet
+from Rattle.o3_interface.specs.Lowered use MirState
+from Rattle.o3_tracking.specs.Known use Known
 from RattleLists.Cases use by_test
-from RattleLists.Elements use passes_at, still_at
-from native.Bits use bit_and-two-pow-sub-one
+from RattleLists.Elements use at_back, at_end, passes_at, still_at
 from native.Bool use ltb
-from std.Bool use false, true
-from std.Option use Option
-from std.Path use refl, ◌∙◌, ◌≡◌
+from native.List use get_elem?, get_or-eq_default, length, length-append
+from std.Bool use Bool, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, some, some-injective
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-is_sum : (x y : ℕ) → x + y < 2 ^ 64 → bin BinOp.Add w64 x y ≡ x + y
-unfolding bin
-is_sum _ _ small = omega only small
+-- ## What the finished program has
 
-abbrev pub lack : (align x : ℕ) → ℕ
-lack align x = bit_and (bin BinOp.Sub w64 0 (x % 2 ^ 64)) (align - 1)
+pub has_op : {b : Builder} {whole : Program} (position : ℕ) (op : Op)
+    → IsEnd b whole
+    → get_elem? b.ops position ≡ some op
+    → ¬ (op.kind ≡ Kind.Jump)
+    → get_elem? whole.ops position ≡ some op
+has_op position op ends found other = elim (ends.begins.ops position op found) [
+  | inl there ↦ there
+  | inr (_, is_jump, _) ↦ absurd (other is_jump)
+]
 
-is_difference : (x y : ℕ) → y < 2 ^ 64 → bin BinOp.Sub w64 x y < 2 ^ 64
-unfolding bin
-is_difference _ _ _ = omega only
+pub has_side : {b : Builder} {whole : Program} {is_float : Bool} {value : ℕ} (placement : Placement)
+    → IsEnd b whole
+    → IsSide b is_float value
+    → is_as whole placement is_float value ≡ true
+has_side {b} {whole} {value = value} _ ends side =
+    let other : ¬ ((op_at (program_of b) value).kind ≡ Kind.Jump) = λ is_jump.
+      elim side.is_there.1 [
+        | inl gives ↦ cc only (rw is_jump at gives)
+        | inr (inl kind) ↦ cc only (kind, is_jump)
+        | inr (inr kind) ↦ cc only (kind, is_jump)
+      ] in
+    let found = has_op value _ ends (listed_at (program_of b) value side.is_there.0) other in
+    rw (op_found whole value _ found) side.side
 
-abbrev pub IsLack : (align x : ℕ) → Type 0
-IsLack align x =
-    (lack align x + 16 ≤ align)
-    × ((x + lack align x) % align ≡ 0)
-    × (x % 4096 ≡ 0 → lack align x ≡ 0)
+mod _ (old new : Builder) (more : List Op) (pushes : Pushes old new more) where
+  pub pushed_or_none : (P : Op → Type 0)
+      → P no_op
+      → ((index : ℕ) (op : Op) → get_elem? more index ≡ some op → P op)
+      → (position : ℕ) → count old ≤ position
+      → P (op_at (program_of new) position)
+  pushed_or_none _ past each position is_new =
+      by_test (ltb position (count new))
+        (λ inside.
+          let (index, same) : (index : ℕ) × (count old + index ≡ position) =
+            (position - count old, omega only is_new) in
+          each index _ (
+            sym (at_back old.ops more index)
+            ∙ rw (same, ← pushes) (listed_at (program_of new) position (grind_qf only inside))))
+        λ outside. rw (get_or-eq_default new.ops no_op (grind_qf only outside)) past
 
-pub is_lack :
-    (align x : ℕ) → is_among alignments align ≡ true → 32 ≤ align → x % 16 ≡ 0 → IsLack align x
-unfolding bin
-is_lack align x listed wide fits =
-    let back = bin BinOp.Sub w64 0 (x % 2 ^ 64) in
-    let is_back : back ≡ (2 ^ 64 - x % 2 ^ 64) % 2 ^ 64 = omega only in
-    let by = λ (k : ℕ). bit_and-two-pow-sub-one k back in
-    among_cases (λ n. 32 ≤ n → IsLack n x) alignments (λ no. absurd (omega only no),
-        (λ no. absurd (omega only no), (λ no. absurd (omega only no), (λ no. absurd (omega only no),
-        (λ no. absurd (omega only no),
-        (λ _. rw (by 5, is_back) (omega only fits, omega only fits, λ z. omega only (fits, z)),
-        (λ _. rw (by 6, is_back) (omega only fits, omega only fits, λ z. omega only (fits, z)),
-        (λ _. rw (by 7, is_back) (omega only fits, omega only fits, λ z. omega only (fits, z)),
-        (λ _. rw (by 8, is_back) (omega only fits, omega only fits, λ z. omega only (fits, z)),
-        (λ _. rw (by 9, is_back) (omega only fits, omega only fits, λ z. omega only (fits, z)),
-        (λ _. rw (by 10, is_back) (omega only fits, omega only fits, λ z. omega only (fits, z)),
-        (λ _. rw (by 11, is_back) (omega only fits, omega only fits, λ z. omega only (fits, z)),
-        (λ _. rw (by 12, is_back) (omega only fits, omega only fits, λ z. omega only (fits, z)),
-        tt)))))))))))))
-      align listed wide
+  pub appends_by : {MaySet : ℕ → Type 0} {least : ℕ}
+      → ((index : ℕ) (op : Op)
+          → get_elem? more index ≡ some op
+          → (¬ (op.kind ≡ Kind.Loop) × ((label : ℕ) → is_jump_to label op ≡ true → least ≤ label))
+            × ((variable : ℕ)
+                → is_set_of variable op ≡ true
+                → MaySet variable ⊎ (length old.variables ≤ variable)))
+      → Appends old new MaySet × AimsFrom old new least
+  appends_by {MaySet} {least} each =
+      (record {
+        ops = λ index op found. rw pushes (still_at old.ops more index found);
+        sets = λ variable.
+            pushed_or_none
+              (λ op.
+                is_set_of variable op ≡ true → MaySet variable ⊎ (length old.variables ≤ variable))
+              (λ never. absurd (cc only never)) λ index op found. (each index op found).1 variable;
+        loops_close = λ label start is_new starts. absurd (
+            pushed_or_none (λ op. ¬ (is_loop label op ≡ true)) (λ never. cc only never)
+              (λ index op found is_it. (each index op found).0.0 (grind_qf only is_it)) start is_new
+              starts);
+      },
+        λ label.
+          pushed_or_none (λ op. is_jump_to label op ≡ true → least ≤ label)
+            (λ never. absurd (cc only never)) λ index op found. (each index op found).0.1 label)
 
-folds_sum : (l : Lowerer) (b : Builder) (left right result : ℕ)
-    → Finds l.b b (the_word result) (result_of (ideal Kind.Alu 8 0 left right 0))
-    → Makes l.b b false result
-    → Folds l b
-        (Option ℕ × ℕ × ℕ)
-        (λ it now asked regs held.
-          Points it now left asked.0 asked.1 regs held
-          × IsNumber it now right asked.2 regs held
-          × (asked.1 + asked.2 < 2 ^ 64))
-        λ it now asked. Points it now result asked.0 (asked.1 + asked.2)
-folds_sum l b left right result finds fine =
-    let op = ideal Kind.Alu 8 0 left right 0 in
-    finds_value l b _ _ false result (result_of op) finds fine
-      λ it now (mark, address, more) regs _ ((own, has, reads, marks), is_number, small).
-        let is_address : IsNumber it now left address regs (λ _. 0) = rw has reads in
-        (pointing (target_of own) (address + more),
-          alu_result it.program it.placement regs.state (symbol it) op refl
-            ∙ rw (is_address, is_number, is_sum address more small,
-                (is_value it regs.state false left own has).1),
-          λ _ _ found _ given is_more.
-            let (at, marked) = points_on mark (address + more) own found small marks is_more in
-            (found, given, at, marked))
+  pub idles_by :
+      Follows old new
+      → ((index : ℕ) (op : Op) → get_elem? more index ≡ some op → MovesNoWord op.kind)
+      → IsIdle old
+      → IsIdle new
+  idles_by follows each =
+      stays_idle follows (
+        pushed_or_none (λ op. MovesNoWord op.kind) (λ kind. cc only kind, λ kind. cc only kind)
+          each)
 
-abbrev pub IsStraight : Op → Type 0
-IsStraight op = ¬ (op.kind ≡ Kind.Loop) × ¬ (op.kind ≡ Kind.Set)
+pub idles_in_place :
+    {old new : Builder} → Follows old new → Pushes old new [] → IsIdle old → IsIdle new
+idles_in_place {old} {new} follows pushes =
+    idles_by old new [] pushes follows λ _ _ never. absurd (cc only never)
 
--- The new operations start no loop and set no variable.
-abbrev pub AreStraight : (old new : Builder) → Type 0
-AreStraight old new =
-    (position : ℕ) → count old ≤ position → IsStraight (op_at (program_of new) position)
+abbrev pub HasNoLess : (old new : Builder) → Type 0
+HasNoLess old new =
+    (length old.variables ≤ length new.variables)
+    × (length old.targets ≤ length new.targets)
+    × (length old.objects ≤ length new.objects)
 
-pub straight_then : (first second third : Builder)
-    → IsStart second.ops third.ops
-    → AreStraight first second
-    → AreStraight second third
-    → AreStraight first third
-straight_then _ second third stays early late position is_new =
-    by_test (ltb position (count second))
-      (λ before.
-        let there = listed_at (program_of second) position (grind_qf only before) in
-        rw (op_found (program_of third) position _ (stays position _ there))
-          (early position is_new))
-      λ after. late position (grind_qf only after)
+pub no_less : {old new : Builder} → KeepsHeader old new → HasNoLess old new
+no_less header =
+    (omega only header.counts.0, omega only header.counts.1, omega only (ap length header.objects))
 
-mod _ (old new : Builder) (extends : Extends (program_of old) (program_of new)) where
-  quiet_is_straight : AreStraight old new
-  quiet_is_straight =
-      pushed_or_none old new extends.more extends.has_more IsStraight
-        (λ never. cc only never, λ never. cc only never)
-        λ index op found.
-          let quiet = passes_at is_quiet extends.more index extends.are_quiet found in
-          (λ kind. cc only (rw kind at quiet), λ kind. cc only (rw kind at quiet))
+-- ## Writing
 
-  ops_stay : IsStart old.ops new.ops
-  ops_stay index _ found = rw extends.has_more (still_at old.ops _ index found)
+pub writes_by : (l : Lowerer) (b : Builder) {MaySet : ℕ → Type 0} {Deed : Run → Type 1} {least : ℕ}
+    → Builds l.b b (λ _. Unit) (λ _. Unit)
+    → (AreFine l.b → Refines l.b b) × (IsIdle l.b → IsIdle b)
+    → Appends l.b b MaySet × AimsFrom l.b b least
+    → HasNoLess l.b b × (b.scope ≡ l.b.scope) × (b.stack_parameters ≡ l.b.stack_parameters)
+    → ((it : Run) → IsEndOf (record l { b = b }) it.program → IsOpen l.b it.program → Deed it)
+    → WritesAiming l (record l { b = b }) MaySet Deed (length l.b.targets) least
+writes_by _ _ built (refines, idles) (appends, aims) (more, scope, stack) does = record {
+  extends = record {
+    words = λ _ _ found. found;
+    values = λ index. has_later index built.follows;
+    refines = refines;
+    idles = idles;
+    ops = built.follows.is_longer;
+    variables = more.0;
+    targets = more.1;
+    objects = more.2;
+    numbers = (scope, stack);
+    result = (refl, refl);
+    rooms = built.follows.objects;
+    inner = inl refl;
+  };
+  appends = appends;
+  aims = aims;
+  builds = built;
+  does = does;
+}
 
-abbrev pub CanRise : (start align : ℕ) → Family (Option ℕ × ℕ)
-CanRise start align it now asked regs bytes =
-    Points it now start asked.0 asked.1 regs bytes × (asked.1 + lack align asked.1 < 2 ^ 64)
+pub still_fit : {old new : Lowerer} {MaySet : ℕ → Type 0} {Deed : Run → Type 1} {fresh least : ℕ}
+    → WritesAiming old new MaySet Deed fresh least
+    → IsFit old.b
+    → IsFit new.b
+still_fit writes (values, fine) =
+    (writes.builds.values values, (writes.extends.refines fine).are_fine)
 
-abbrev pub HasRisen : (result align : ℕ) → Family (Option ℕ × ℕ)
-HasRisen result align it now asked = Points it now result asked.0 (asked.1 + lack align asked.1)
+pub same_lists :
+    (l : Lowerer) (b : Builder) (words : List ℕ) → KeepsLists l (record l { b = b; words = words })
+same_lists _ _ _ = record { fields = refl; arguments = refl; outgoing = refl }
 
-can_still_rise :
-    (l : Lowerer) (start align : ℕ) → IsSide l.b false start → Outlasts l (CanRise start align)
-can_still_rise _ start _ there it now asked =
-    both_last it (points_lasts it now start asked.0 asked.1 there.is_there.0) (fact_lasts it _)
+pub lists_then : {first second third : Lowerer}
+    → KeepsLists first second
+    → KeepsLists second third
+    → KeepsLists first third
+lists_then early late = record {
+  fields = late.fields ∙ early.fields;
+  arguments = late.arguments ∙ early.arguments;
+  outgoing = late.outgoing ∙ early.outgoing;
+}
 
-mod _ (l : Lowerer) (new : Builder) (start align result : ℕ)
-    (raises : Raises l.b new start align result) (fine : AreFine l.b)
-    (is_word : IsSide l.b false start) where
-  zero_made : Makes l.b raises.first false raises.zero
-  zero_made = raises.has_zero.1 fine
+abbrev pub Deed : Type 2
+Deed = (it : Run) → Known → MirState → Type 1
 
-  word_first : IsSide raises.first false start
-  word_first = side_stays zero_made.0 is_word
+pub runs_then : {first second third : Lowerer} {MaySet Later : ℕ → Type 0} {Early Late Both : Deed}
+    → Runs first second MaySet Early
+    → Runs second third Later Late
+    → ((variable : ℕ) → Later variable → MaySet variable ⊎ (length first.b.variables ≤ variable))
+    → ((it : Run) (known : Known) (now : MirState)
+        → IsEndOf third it.program
+        → Early it known now
+        → Late it known now
+        → Both it known now)
+    → Runs first third MaySet Both
+runs_then early late among both = record {
+  writes =
+      writes_then early.writes late.writes among
+        λ it ends _ one other known now. both it known now ends (one known now) (other known now);
+  same_reach = late.same_reach ∙ early.same_reach;
+}
 
-  back_made : Makes raises.first raises.second false raises.back
-  back_made = raises.negates.1 zero_made.0.are_fine ((zero_made.1, word_first), (refl, refl))
+-- The second part sets no variable.
+pub runs_on : {first second third : Lowerer} {MaySet : ℕ → Type 0} {Early Late Both : Deed}
+    → Runs first second MaySet Early
+    → Runs second third NoVariable Late
+    → ((it : Run) (known : Known) (now : MirState)
+        → IsEndOf third it.program
+        → Early it known now
+        → Late it known now
+        → Both it known now)
+    → Runs first third MaySet Both
+runs_on early late = runs_then early late λ _ never. absurd never
 
-  word_second : IsSide raises.second false start
-  word_second = side_stays back_made.0 word_first
+pub runs_less : {old new : Lowerer} {MaySet More : ℕ → Type 0} {Did Does : Deed}
+    → Runs old new MaySet Did
+    → ((variable : ℕ) → MaySet variable → More variable)
+    → ((it : Run) (known : Known) (now : MirState)
+        → IsEndOf new it.program
+        → Did it known now
+        → Does it known now)
+    → Runs old new More Does
+runs_less runs among implies = record {
+  writes =
+      writes_less runs.writes among
+        λ it ends _ did known now. implies it known now ends (did known now);
+  same_reach = runs.same_reach;
+}
 
-  mask_made : Makes raises.second raises.third false raises.mask
-  mask_made = raises.has_mask.1 back_made.0.are_fine
+pub runs_as : {old new : Lowerer} {MaySet : ℕ → Type 0} {Did Does : Deed}
+    → Runs old new MaySet Did
+    → ((it : Run) (known : Known) (now : MirState)
+        → IsEndOf new it.program
+        → Did it known now
+        → Does it known now)
+    → Runs old new MaySet Does
+runs_as runs = runs_less runs λ _ may. may
 
-  word_third : IsSide raises.third false start
-  word_third = side_stays mask_made.0 word_second
+pub runs_nowhere : (l : Lowerer) {MaySet : ℕ → Type 0} {Does : Deed}
+    → ((it : Run) (known : Known) (now : MirState) → IsEndOf l it.program → Does it known now)
+    → Runs l l MaySet Does
+runs_nowhere l does = record {
+  writes =
+      writes_by l l.b (builds (follows_itself l.b) (λ values. values) λ _ _ was _. (was, tt))
+        (refines_itself l.b, λ idle. idle)
+        (appends_by l.b l.b [] (sym (append-nil l.b.ops)) λ _ _ never. absurd (cc only never))
+        ((omega only, omega only, omega only), refl, refl)
+        λ it ends _ known now. does it known now ends;
+  same_reach = refl;
+}
 
-  back_third : IsSide raises.third false raises.back
-  back_third = side_stays mask_made.0 back_made.1
+-- The lists that the code doesn't depend on may change.
+pub runs_listing : {old new : Lowerer} {MaySet : ℕ → Type 0} {Does : Deed} (last : Lowerer)
+    → last ≡ record new {
+      words = last.words;
+      fields = last.fields;
+      arguments = last.arguments;
+      outgoing = last.outgoing;
+      is_supported = last.is_supported;
+    }
+    → IsStart old.words last.words × (length new.words ≤ length last.words)
+    → Runs old new MaySet Does
+    → Runs old last MaySet Does
+runs_listing _ keeps (starts, longer) runs =
+    let was = runs.writes.extends in
+    rw keeps (record {
+      writes = record {
+        extends = record {
+          words = starts;
+          values = was.values;
+          refines = was.refines;
+          idles = was.idles;
+          ops = was.ops;
+          variables = was.variables;
+          targets = was.targets;
+          objects = was.objects;
+          numbers = was.numbers;
+          result = was.result;
+          rooms = was.rooms;
+          inner = was.inner;
+        };
+        appends = runs.writes.appends;
+        aims = runs.writes.aims;
+        builds = runs.writes.builds;
+        does = λ it ends. runs.writes.does it (record {
+          is_end = ends.is_end;
+          few_words = omega only (ends.few_words, longer);
+          few_variables = ends.few_variables;
+        });
+      };
+      same_reach = runs.same_reach;
+    })
 
-  pad_made : Makes raises.third raises.fourth false raises.pad
-  pad_made = raises.masks.1 mask_made.0.are_fine ((back_third, mask_made.1), (refl, refl))
+abbrev pub IsNoJump : Op → Type 0
+IsNoJump op = ¬ (op.kind ≡ Kind.Jump) × ¬ (op.kind ≡ Kind.Branch)
 
-  word_fourth : IsSide raises.fourth false start
-  word_fourth = side_stays pad_made.0 word_third
+pub never_jumps : (op : Op) (label : ℕ) → IsNoJump op → ¬ (is_jump_to label op ≡ true)
+never_jumps record { kind = Kind.Jump; .. } _ other _ = other.0 refl
+never_jumps record { kind = Kind.Branch; .. } _ other _ = other.1 refl
+never_jumps _ _ _ never = cc only never
 
-  sum_made : Makes raises.fourth new false result
-  sum_made = raises.adds.1 pad_made.0.are_fine ((word_fourth, pad_made.1), (refl, refl))
+abbrev pub in_run : Reading → (it : Run) → State → Option Word
+in_run reading it = reading it.program it.placement (symbol it)
 
-  pub makes_raised : Makes l.b new false result
-  makes_raised =
-      (refines_then zero_made.0 (
-          refines_then back_made.0 (refines_then mask_made.0 (refines_then pad_made.0 sum_made.0))),
-        sum_made.1)
+mod _ (l : Lowerer) (b : Builder) where
+  pub runs_adding : (op : Op) {Promise : Program → Type 0} {MaySet : ℕ → Type 0} {Does : Deed}
+      → Adds l.b b op Promise × (b.is_reached ≡ l.b.is_reached)
+      → ((whole : Program) → Promise whole)
+      → (AreFine l.b → Refines l.b b)
+      → ¬ (op.kind ≡ Kind.Loop) × IsNoJump op × MovesNoWord op.kind
+      → ((variable : ℕ) → is_set_of variable op ≡ true → MaySet variable)
+      → ((it : Run) (known : Known) (now : MirState)
+          → IsEndOf (record l { b = b }) it.program
+          → (get_elem? it.program.ops (count l.b) ≡ some op) × (count b ≡ suc (count l.b))
+          → Does it known now)
+      → Runs l (record l { b = b }) MaySet Does
+  runs_adding op (added, same_reach) promise refines (no_loop, no_jump, no_word) sets does =
+      record {
+        writes =
+            writes_by l b
+              (builds added.builds.follows added.builds.values
+                λ whole ends was _. added.builds.on whole ends was (promise whole))
+              (refines, idle_after_one l.b b op added.pushes no_word)
+              (appends_by l.b b [ op ] added.pushes (elim [
+                | zero ↦ λ own found. rw (← some-injective op own found) ((no_loop,
+                      λ label is_jump. absurd (never_jumps op label no_jump is_jump)),
+                    λ variable is_set. inl (sets variable is_set))
+                | suc _ ↦ λ _ never. absurd (cc only never)
+              ]))
+              (no_less added.header, added.header.numbers.0, added.header.numbers.1)
+              λ it ends _ known now.
+                does it known now ends
+                  (has_op (count l.b) op ends.is_end (rw added.pushes (at_end l.b.ops op))
+                      no_jump.0,
+                    omega only (ap length added.pushes, length-append l.b.ops [ op ]));
+        same_reach = same_reach;
+      }
 
-  finds_zero : Finds l.b raises.first (the_word raises.zero) (always (plain 0))
-  finds_zero = (raises.has_zero.0 (has_value l.b 0 (any_side l.b fine false).is_there)).0
+  -- An operation that the tables don't record.
+  pub runs_pushing : (op : Op) {Does : Deed}
+      → b ≡ record l.b { ops = l.b.ops ++ [ op ] }
+      → (is_plain op.kind ≡ true) × MovesNoWord op.kind
+      → (AreFine l.b → Refines l.b b)
+      → ((it : Run) (known : Known) (now : MirState)
+          → IsEndOf (record l { b = b }) it.program
+          → (get_elem? it.program.ops (count l.b) ≡ some op) × (count b ≡ suc (count l.b))
+          → Does it known now)
+      → Runs l (record l { b = b }) NoVariable Does
+  runs_pushing op same (plain, no_word) refines =
+      runs_adding op (adds_plain l.b b op (rw same refl) plain (rw same refl), rw same refl)
+        (λ _. tt) refines (λ kind. cc only (rw kind at plain),
+          (λ kind. cc only (rw kind at plain), λ kind. cc only (rw kind at plain)), no_word)
+        λ _ is_set. grind_qf only (is_set, plain)
 
-  finds_back :
-      Finds raises.first raises.second
-        (the_word raises.back)
-        (result_of (ideal Kind.Alu 8 5 raises.zero start 0))
-  finds_back =
-      (raises.negates.0 (has_value _ _ zero_made.1.is_there)
-        (has_value _ start word_first.is_there)).0
+  quiet_is_straight : (op : Op)
+      → is_quiet op ≡ true
+      → ¬ (op.kind ≡ Kind.Loop) × IsNoJump op × ¬ (op.kind ≡ Kind.Set)
+  quiet_is_straight _ quiet = (λ kind. cc only (rw kind at quiet),
+      (λ kind. cc only (rw kind at quiet), λ kind. cc only (rw kind at quiet)),
+      λ kind. cc only (rw kind at quiet))
 
-  finds_mask : Finds raises.second raises.third (the_word raises.mask) (always (plain (align - 1)))
-  finds_mask =
-      (raises.has_mask.0
-        (has_value _ 0 (any_side raises.second back_made.0.are_fine false).is_there)).0
-
-  finds_pad :
-      Finds raises.third raises.fourth
-        (the_word raises.pad)
-        (result_of (ideal Kind.Alu 8 4 raises.back raises.mask 0))
-  finds_pad =
-      (raises.masks.0 (has_value _ _ back_third.is_there) (has_value _ _ mask_made.1.is_there)).0
-
-  finds_sum :
-      Finds raises.fourth new (the_word result) (result_of (ideal Kind.Alu 8 0 start raises.pad 0))
-  finds_sum =
-      (raises.adds.0 (has_value _ start word_fourth.is_there) (has_value _ _ pad_made.1.is_there)).0
-
-  pub only_adds : new ≡ record l.b { ops = new.ops }
-  only_adds = rw (finds_sum.0, finds_pad.0, finds_mask.0, finds_back.0, finds_zero.0)
-
-  pub adds_straight : AreStraight l.b new
-  adds_straight =
-      let more =
-        λ (middle last : Builder) (extends : Extends (program_of middle) (program_of last))
-            (early : AreStraight l.b middle).
-          straight_then l.b middle last (ops_stay middle last extends) early
-            (quiet_is_straight middle last extends) in
-      more raises.fourth new finds_sum.1.extends (
-        more raises.third raises.fourth finds_pad.1.extends (
-          more raises.second raises.third finds_mask.1.extends (
-            more raises.first raises.second finds_back.1.extends
-              (quiet_is_straight l.b raises.first finds_zero.1.extends))))
-
-  abbrev With : (value : ℕ) (number : ℕ → ℕ) → Family (Option ℕ × ℕ)
-  With value number it now asked regs bytes =
-      IsNumber it now value (number asked.1) regs bytes
-      × CanRise start align it now asked regs bytes
-
-  abbrev at : Builder → Lowerer
-  at b = record l { b = b }
-
-  pub rises :
-      align < 2 ^ 64
-      → Learns l (at new) (Option ℕ × ℕ) (CanRise start align) (HasRisen result align)
-  rises small =
-      let back = λ (x : ℕ). bin BinOp.Sub w64 0 (x % 2 ^ 64) in
-      learns_both {Between = With raises.zero λ _. 0}
-        (learns_as (λ _. tt) (CanRise start align)
-          (folds_constant l raises.first 0 raises.zero finds_zero zero_made (omega only))
-          (can_still_rise l start align is_word) (λ _ _ _ _ _ can. (tt, can))
-          λ _ _ _ _ _ both. both)
-        (learns_both {Between = With raises.back back}
-          (learns_as (λ asked. (0, asked.1 % 2 ^ 64)) (CanRise start align)
-            (folds_bounded (at raises.first) raises.second 5 raises.zero start raises.back BinOp.Sub
-              refl is_difference finds_back back_made)
-            (can_still_rise (at raises.first) start align word_first)
-            (λ _ _ asked _ _ (is_zero, can).
-              let (_, has, reads, _) = can.0 in
-              let whole : asked.1 % 2 ^ 64 ≡ asked.1 = omega only can.1 in
-              ((is_zero, rw (has, whole) reads), can))
-            λ _ _ _ _ _ both. both)
-          (learns_both
-            {Between = λ it now asked regs bytes.
-              IsNumber it now raises.mask (align - 1) regs bytes
-              × With raises.back back it now asked regs bytes}
-            (learns_as (λ _. tt) (With raises.back back)
-              (folds_constant (at raises.second) raises.third (align - 1) raises.mask finds_mask
-                mask_made (omega only small))
-              (λ it now asked.
-                both_last it (number_lasts it now raises.back (back asked.1) back_made.1.is_there.0)
-                  (can_still_rise (at raises.second) start align word_second it now asked))
-              (λ _ _ _ _ _ was. (tt, was)) λ _ _ _ _ _ both. both)
-            (learns_both {Between = With raises.pad (lack align)}
-              (learns_as (λ asked. back asked.1) (CanRise start align)
-                (folds_masked (at raises.third) raises.fourth raises.back raises.mask raises.pad
-                  (align - 1) (omega only small) finds_pad pad_made)
-                (can_still_rise (at raises.third) start align word_third)
-                (λ _ _ _ _ _ (is_mask, (is_back, can)). ((is_back, is_mask), can))
-                λ _ _ _ _ _ both. both)
-              (learns_as (λ asked. (asked.0, asked.1, lack align asked.1)) (λ _ _ _ _ _. Unit)
-                (folds_sum (at raises.fourth) new start raises.pad result finds_sum sum_made)
-                (λ it _ _. fact_lasts it _)
-                (λ _ _ _ _ _ (is_pad, can). ((can.0, is_pad, can.1), tt))
-                λ _ _ _ _ _ (points, _). points))))
+  -- As the functions of `fold` do.
+  pub runs_folding : (given wanted : Reading)
+      → Adding.Finds l.b b given wanted
+      → (AreFine l.b → Refines l.b b)
+      → ((it : Run) → IsEnd b it.program → ReadsBelow it (count b) (in_run given it))
+      → Runs l
+          (record l { b = b })
+          NoVariable
+          λ it known now.
+            Moves it
+              (made_of l)
+              (some (count b))
+              known now nothing
+              (Wants it (in_run wanted it))
+              (Gets it (in_run given it) (in_run wanted it))
+  runs_folding given wanted (keeps, yields) refines reads =
+      let more = yields.extends.more in
+      let quiet = λ (index : ℕ) (op : Op) (found : get_elem? more index ≡ some op).
+        passes_at is_quiet more index yields.extends.are_quiet found in
+      let built = builds_extension l.b b keeps yields.extends in
+      record {
+        writes =
+            writes_by l b built (refines, idle_after_quiet built.follows yields.extends)
+              (appends_by l.b b more yields.extends.has_more λ index op found.
+                let straight = quiet_is_straight op (quiet index op found) in
+                ((straight.0, λ label is_jump. absurd (never_jumps op label straight.1 is_jump)),
+                  λ _ is_set. absurd (grind_qf only (is_set, straight.2))))
+              (rw keeps ((omega only, omega only, omega only), refl, refl))
+              λ it ends _ _ _.
+                moves_giving it (count b) (in_run given it) (in_run wanted it)
+                  (yields.gives it.program it.placement (symbol it) ends.is_end.is_shaped
+                    ends.is_end.begins)
+                  (built.follows.is_longer,
+                    λ position is_new inside.
+                      let (index, same) : (index : ℕ) × (count l.b + index ≡ position) =
+                        (position - count l.b, omega only is_new) in
+                      let found = listed_at (program_of b) position inside in
+                      let is_it = quiet index (op_at (program_of b) position) (
+                        sym (at_back l.b.ops more index)
+                        ∙ rw (same, ← yields.extends.has_more) found) in
+                      let there =
+                        has_op position _ ends.is_end found
+                          (quiet_is_straight (op_at (program_of b) position) is_it).1.0 in
+                      rw (op_found it.program position _ there) is_it)
+                  (reads it ends.is_end);
+        same_reach = rw keeps refl;
+      }

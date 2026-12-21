@@ -1,53 +1,126 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2021 Yury G. Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Yury Kudryashov
+-- Authors: Yury G. Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Least upper bound and the greatest lower bound in linear ordered additive commutative groups
+-- # Distributivity of group operations over supremum/infimum
 
+from mathlib.Algebra.Group.Units.Equiv use to_add_units, to_units
+use mathlib.Algebra.Group.Units.Equiv.AddUnits
+use mathlib.Algebra.Group.Units.Equiv.Equiv
+use mathlib.Algebra.Group.Units.Equiv.Units
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Data.Set.Operations.Set
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-add_left_reflect_le_of_add_left_mono,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddZero-to_add,
-    AddZeroClass-to_add_zero, IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono,
-    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, NegZeroClass-to_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    is_left_cancel_add_of_add_left_reflect_le, lt-add_of_pos_right, sub-lt_self
-from mathlib.Prelude.Base use Coded, ∃, 𝟘, ◌+◌, ◌-◌, ◌<◌, ◌∈◌, ◌∉◌, ◌≤◌
+    AddGroup, AddGroup-to_sub_neg_monoid, AddLeftMono, AddMonoid-to_add_zero_class, AddRightMono,
+    AddZero-to_add, AddZeroClass-to_add_zero, DivInvMonoid-to_div, DivInvMonoid-to_monoid, Group,
+    Group-to_div_inv_monoid, Monoid-to_mul_one_class, MulLeftMono, MulOne-to_mul,
+    MulOneClass-to_mul_one, MulRightMono, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    div-eq-mul-inv, sub-eq-add-neg
+from mathlib.Prelude.Base use Coded, Nonempty, ap, fun_ext, sym, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, IsGlb, IsLub, Lattice-to_semilattice_inf, LinearOrder,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, Set,
-    Set-has_membership, distrib_lattice_of_linear_order
-pub mod IsGlb where
-  pub from mathlib.Order.Bounds.Basic.IsGlb use exists_between, exists_between'
-pub mod IsLub where
-  pub from mathlib.Order.Bounds.Basic.IsLub use exists_between, exists_between'
+    BddAbove, BddBelow, ConditionallyCompleteLattice,
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderInf-to_inf_set,
+    ConditionallyCompletePartialOrderSup-to_partial_order,
+    ConditionallyCompletePartialOrderSup-to_sup_set, PartialOrder-to_preorder, Preorder-to_le,
+    i_inf, i_sup, ⨅◌, ⨆◌
+mod OrderIso where
+  pub from mathlib.Order.ConditionallyCompleteLattice.Indexed.OrderIso use map-ci_inf, map-ci_sup
+  unfoldable pub from mathlib.Algebra.Order.Group.OrderIso.OrderIso use
+      add_left, add_right, mul_left, mul_right
 
-pub mod IsGlb where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄
-      ⦃oamα : IsOrderedAddMonoid α⦄ {s : Set α} {a ε : α} (h : IsGlb s a) where
-    pub exists_between_self_add : (hε : 𝟘 < ε) → ∃ λ (b : α). b ∈ s × (a ≤ b × b < a + ε)
-    exists_between_self_add hε =
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = α} in
-        exists_between h (lt-add_of_pos_right a hε)
+mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ where
+  pub ci_sup-add :
+      ⦃gG : AddGroup G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃armG : AddRightMono G⦄ {f : ι → G} (hf : BddAbove (Set.range f)) (a : G)
+      → ⨆ f + a ≡ ⨆ λ (i : ι). f i + a
+  unfolding AddUnits.add_right DFunLike.coe Equiv.add_right OrderIso.add_right to_add_units
+  ci_sup-add hf a = OrderIso.map-ci_sup (OrderIso.add_right a) hf
 
-    pub exists_between_self_add' :
-        (h₂ : a ∉ s) (hε : 𝟘 < ε) → ∃ λ (b : α). b ∈ s × (a < b × b < a + ε)
-    exists_between_self_add' h₂ hε =
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = α} in
-        exists_between' h h₂ (lt-add_of_pos_right a hε)
+  pub ci_sup-mul :
+      ⦃gG : Group G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃mrmG : MulRightMono G⦄ {f : ι → G} (hf : BddAbove (Set.range f)) (a : G)
+      → ⨆ f * a ≡ ⨆ λ (i : ι). f i * a
+  unfolding DFunLike.coe Equiv.mul_right OrderIso.mul_right Units.mul_right to_units
+  ci_sup-mul hf a = OrderIso.map-ci_sup (OrderIso.mul_right a) hf
 
-pub mod IsLub where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddCommGroup α⦄ ⦃oα : LinearOrder α⦄
-      ⦃oamα : IsOrderedAddMonoid α⦄ {s : Set α} {a ε : α} (h : IsLub s a) where
-    pub exists_between_sub_self : (hε : 𝟘 < ε) → ∃ λ (b : α). b ∈ s × (a - ε < b × b ≤ a)
-    exists_between_sub_self hε =
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = α} in
-        exists_between h (sub-lt_self a hε)
+  pub ci_sup-div :
+      ⦃gG : Group G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃mrmG : MulRightMono G⦄ {f : ι → G} (hf : BddAbove (Set.range f)) (a : G)
+      → ⨆ f / a ≡ ⨆ λ (i : ι). f i / a
+  ci_sup-div {f} hf a =
+      div-eq-mul-inv (⨆ f) a
+      ∙ ci_sup-mul hf _
+      ∙ ap i_sup (fun_ext λ i. sym (div-eq-mul-inv (f i) a))
 
-    pub exists_between_sub_self' :
-        (h₂ : a ∉ s) (hε : 𝟘 < ε) → ∃ λ (b : α). b ∈ s × (a - ε < b × b < a)
-    exists_between_sub_self' h₂ hε =
-        let instance i = is_left_cancel_add_of_add_left_reflect_le {α = α} in
-        exists_between' h h₂ (sub-lt_self a hε)
+  pub ci_sup-sub :
+      ⦃gG : AddGroup G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃armG : AddRightMono G⦄ {f : ι → G} (hf : BddAbove (Set.range f)) (a : G)
+      → ⨆ f - a ≡ ⨆ λ (i : ι). f i - a
+  ci_sup-sub {f} hf a =
+      sub-eq-add-neg (⨆ f) a
+      ∙ ci_sup-add hf _
+      ∙ ap i_sup (fun_ext λ i. sym (sub-eq-add-neg (f i) a))
+
+  pub ci_inf-add :
+      ⦃gG : AddGroup G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃armG : AddRightMono G⦄ {f : ι → G} (hf : BddBelow (Set.range f)) (a : G)
+      → ⨅ f + a ≡ ⨅ λ (i : ι). f i + a
+  unfolding AddUnits.add_right DFunLike.coe Equiv.add_right OrderIso.add_right to_add_units
+  ci_inf-add hf a = OrderIso.map-ci_inf (OrderIso.add_right a) hf
+
+  pub ci_inf-mul :
+      ⦃gG : Group G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃mrmG : MulRightMono G⦄ {f : ι → G} (hf : BddBelow (Set.range f)) (a : G)
+      → ⨅ f * a ≡ ⨅ λ (i : ι). f i * a
+  unfolding DFunLike.coe Equiv.mul_right OrderIso.mul_right Units.mul_right to_units
+  ci_inf-mul hf a = OrderIso.map-ci_inf (OrderIso.mul_right a) hf
+
+  pub ci_inf-sub :
+      ⦃gG : AddGroup G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃armG : AddRightMono G⦄ {f : ι → G} (hf : BddBelow (Set.range f)) (a : G)
+      → ⨅ f - a ≡ ⨅ λ (i : ι). f i - a
+  ci_inf-sub {f} hf a =
+      sub-eq-add-neg (⨅ f) a
+      ∙ ci_inf-add hf _
+      ∙ ap i_inf (fun_ext λ i. sym (sub-eq-add-neg (f i) a))
+
+  pub ci_inf-div :
+      ⦃gG : Group G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃mrmG : MulRightMono G⦄ {f : ι → G} (hf : BddBelow (Set.range f)) (a : G)
+      → ⨅ f / a ≡ ⨅ λ (i : ι). f i / a
+  ci_inf-div {f} hf a =
+      div-eq-mul-inv (⨅ f) a
+      ∙ ci_inf-mul hf _
+      ∙ ap i_inf (fun_ext λ i. sym (div-eq-mul-inv (f i) a))
+
+  pub mul-ci_sup :
+      ⦃gG : Group G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄ ⦃mlmG : MulLeftMono G⦄
+      {f : ι → G} (hf : BddAbove (Set.range f)) (a : G)
+      → a * ⨆ f ≡ ⨆ λ (i : ι). a * f i
+  unfolding DFunLike.coe Equiv.mul_left OrderIso.mul_left Units.mul_left to_units
+  mul-ci_sup hf a = OrderIso.map-ci_sup (OrderIso.mul_left a) hf
+
+  pub add-ci_sup :
+      ⦃gG : AddGroup G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃almG : AddLeftMono G⦄ {f : ι → G} (hf : BddAbove (Set.range f)) (a : G)
+      → a + ⨆ f ≡ ⨆ λ (i : ι). a + f i
+  unfolding AddUnits.add_left DFunLike.coe Equiv.add_left OrderIso.add_left to_add_units
+  add-ci_sup hf a = OrderIso.map-ci_sup (OrderIso.add_left a) hf
+
+  pub mul-ci_inf :
+      ⦃gG : Group G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄ ⦃mlmG : MulLeftMono G⦄
+      {f : ι → G} (hf : BddBelow (Set.range f)) (a : G)
+      → a * ⨅ f ≡ ⨅ λ (i : ι). a * f i
+  unfolding DFunLike.coe Equiv.mul_left OrderIso.mul_left Units.mul_left to_units
+  mul-ci_inf hf a = OrderIso.map-ci_inf (OrderIso.mul_left a) hf
+
+  pub add-ci_inf :
+      ⦃gG : AddGroup G⦄ ⦃lG : ConditionallyCompleteLattice G⦄ ⦃neι : Nonempty ι⦄
+      ⦃almG : AddLeftMono G⦄ {f : ι → G} (hf : BddBelow (Set.range f)) (a : G)
+      → a + ⨅ f ≡ ⨅ λ (i : ι). a + f i
+  unfolding AddUnits.add_left DFunLike.coe Equiv.add_left OrderIso.add_left to_add_units
+  add-ci_inf hf a = OrderIso.map-ci_inf (OrderIso.add_left a) hf

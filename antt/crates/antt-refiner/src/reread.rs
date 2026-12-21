@@ -1,224 +1,357 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A printed type, read again where it was printed, to find which of its implicit arguments have to be written (s7 §7.2).
+//! The judgments, and which rule each form has (s4 §4.1).
 
-use crate::solver::NoCalls;
-use crate::wait::{Ends, On};
-use crate::{Called, Cx, El, Res};
-use antt_tree::finding::ImplicitRequired::InstanceIsNotFilled;
-use antt_tree::finding::{BlankOrigin, Kind, Matter, Thing};
-use antt_tree::looks::Looks;
-use antt_tree::made::{Ask, Mode};
-use antt_tree::syntax::{DeclKind, Var};
-use antt_tree::{Place, Tree};
-use antt_values::hash::Set;
-use antt_values::{BlankId, Machine, Name, Node, Tm};
+use crate::wait::{Late, Site};
+use crate::{Cx, El, Out, Res};
+use antt_tree::finding::parts::CheckedOnly;
+use antt_tree::finding::{
+    CannotInfer, Matter, NotYetSupported, RewriteNeedsPath, Shown, TypeMismatch, Why,
+};
+use antt_tree::made::Shows;
+use antt_tree::syntax::{Tm as Text, TmId};
+use antt_tree::{Finding, Place};
+use antt_values::{Level, Node, Tm, Val};
 
-/// Where the text is read. The tree's first variables are the entries, in order, and the text is the type of its root.
-pub struct There {
-    /// the type and the value of each, over those before it
-    pub entries: Vec<(Tm, Option<Tm>)>,
-    /// each is assumed after so many entries
-    pub faces: Vec<(Tm, u32)>,
-    pub symbols: Vec<u32>,
-    /// how many entries are the blocks' parameters
-    pub params: u32,
-    /// the entries that an `elim` around takes apart
-    pub matched: Vec<u32>,
-    /// what was printed
-    pub printed: Tm,
+/// What a term is checked against.
+#[derive(Clone, Copy)]
+pub struct Goal {
+    pub ty: Val,
+    /// The value is wanted: the caller evaluates the term, or types go on from it.
+    pub want: bool,
+    /// the faces that a hole here reports (face.rs); 0: none
+    pub faces: u32,
+    /// the implicit places of the signature that lie ahead (decl.rs); 0: none
+    pub ahead: u32,
 }
 
-pub enum Reread {
-    /// whether it is the type that was printed
-    Read(bool),
-    /// `true`: the reading ended at a refusal
-    Open(Vec<LeftOut>, bool),
-    Untold,
-}
-
-/// An implicit argument that the text leaves out.
-pub struct LeftOut {
-    /// the application
-    pub at: Place,
-    pub name: String,
-    /// the open blanks in what was found for it, and whether it is more than one of them
-    pub open: Vec<u32>,
-    pub within: bool,
-    /// the definition at the head of an instance that was found in its place
-    pub found: Option<u32>,
-}
-
-pub fn reread(m: &mut Machine, tree: &Tree, looks: &dyn Looks, there: &There) -> Reread {
-    let mode = Mode {
-        ask: Ask::Whole,
-        allow_holes: false,
-        hovers: true,
-        asked: Default::default(),
-        advice: true,
-        probe: None,
-        steps: u64::MAX,
-        bytes: 0,
-        floor: 0,
-    };
-    let mut el = El::new(m, tree, looks, &NoCalls, &mode, Default::default());
-    (el.wording, el.sketch) = (true, true);
-    looks.passes(antt_tree::looks::Door::Reread);
-    el.begin_group();
-    el.set_block_parameters((0..there.params as usize).map(Var::new).collect());
-    let Some(cx) = el.rebuilt(there) else {
-        return Reread::Untold;
-    };
-    el.looked.not_filled = Some(Vec::new());
-    let read = el.read_again_in(cx);
-    let mut lacks = el.looked.not_filled.take().unwrap_or_default();
-    if let Err(no) = &read
-        && let Matter::ImplicitRequired(InstanceIsNotFilled { binder, .. }) = no.matter
-    {
-        lacks.push((no.at, binder));
+impl Goal {
+    /// A part that is only built into the term around it.
+    pub fn part(ty: Val) -> Goal {
+        Goal {
+            ty,
+            want: false,
+            faces: 0,
+            ahead: 0,
+        }
     }
-    let named = |(at, it)| match it {
-        Thing::Instance(name) => Some((at, Name(name.0), None)),
-        _ => None,
-    };
-    match read {
-        _ if !lacks.is_empty() => {
-            Reread::Open(el.wanted(lacks.into_iter().filter_map(named)), false)
+
+    pub fn wanted(ty: Val) -> Goal {
+        Goal {
+            want: true,
+            ..Goal::part(ty)
         }
-        Ok(Some(read)) => {
-            let [a, b] = [read, there.printed].map(|t| el.eval(cx, t));
-            let same = el.m.conv_ty(cx.depth() as usize, a, b);
-            let others = (!same).then(|| el.found_otherwise(read, there.printed));
-            match others.filter(|it| !it.is_empty()) {
-                Some(others) => Reread::Open(others, false),
-                None => Reread::Read(same),
-            }
-        }
-        Ok(None) => Reread::Open(el.left_out(), false),
-        Err(no) if no.is_declined() || no.kind() == Kind::DependsOnUnadmitted => Reread::Untold,
-        Err(no) => {
-            assert!(no.kind() != Kind::Internal, "{}", no.code());
-            Reread::Open(el.left_out(), true)
-        }
+    }
+}
+
+/// What stands where a type stands.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Sort {
+    Kan(Level),
+    Pre,
+    Interval,
+    Cof,
+    Proof,
+}
+
+pub fn of_a_term(expected: Shown, actual: Shown, reason: Why) -> TypeMismatch {
+    TypeMismatch::OfATerm {
+        expected,
+        actual,
+        reason,
     }
 }
 
 impl El<'_, '_> {
-    fn rebuilt(&mut self, there: &There) -> Option<Cx> {
-        let symbols = Vec::from_iter(there.symbols.iter().map(|&p| self.m.symbol_id(p)));
-        let (empty, mut faces) = (self.empty_cx(), there.faces.iter().peekable());
-        let mut cx = self.unfolding(empty, &symbols);
-        for l in 0.. {
-            while let Some(&(face, _)) = faces.next_if(|it| it.1 == l) {
-                let face = self.eval(cx, face);
-                let [clause] = self.branches(face)[..] else {
-                    return None;
-                };
-                cx = self.assume(cx, clause, [0, 1, 0]);
-            }
-            let Some(&(ty, value)) = there.entries.get(l as usize) else {
-                break;
-            };
-            let (called, ty) = (Called::Var(Var::new(l as usize)), self.eval(cx, ty));
-            cx = match value.map(|it| self.later(cx, it)) {
-                Some(value) => self.define(cx, called, ty, value),
-                None => self.bind(cx, called, ty).0,
-            };
-        }
-        Some((there.matched.iter()).fold(cx, |cx, &l| self.is_taken_apart(cx, l)))
-    }
-
-    /// None: something is left open.
-    fn read_again_in(&mut self, cx: Cx) -> Res<Option<Tm>> {
-        let DeclKind::Function { ty, .. } = self.tree[self.tree.root()].kind else {
-            unreachable!("a signature")
+    /// `e ⇐ goal`. Returns the term, with its value if that is wanted, or a stand-in if a comparison waits.
+    pub fn check(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
+        self.m.a_rule();
+        let cx = self.arrived(cx, e);
+        let outer = self.told.in_hand.replace(e);
+        let (began, inside) = (self.check_begins(), self.now.inside);
+        self.now.inside |= self.now.in_a_type;
+        let out = if goal.want || self.each_part_is_read() {
+            let at = self.tree.at(e);
+            self.guarded_part(cx, goal.ty, at, |el| el.check_entered(cx, e, goal))
+        } else {
+            self.check_entered(cx, e, goal)
         };
-        let mark = self.mark();
-        let read = self.ty(cx, ty, false)?.0.tm;
-        // (it may be pasted where a text goes on)
-        self.horizon(mark, Ends::TheText)?;
-        self.levels_hold(mark)?;
-        let whole = self.nothing_open() && self.nothing_waits();
-        Ok(whole.then(|| self.m.zonk(cx.k, read)))
+        (self.told.in_hand, self.now.inside) = (outer, inside);
+        self.check_ends(began);
+        if self.mode.asked.goals {
+            self.note_the_goal(cx, e, goal.ty);
+        }
+        let out = out.map_err(|no| no.in_text(Some(e)))?;
+        self.mark_read(e);
+        self.stands_at(out.tm, self.tree.at(e));
+        if self.mode.hovers && !self.inserts_before(e, goal) {
+            self.hover_node(cx, e, Shows::Checked, out.tm, goal.ty);
+        }
+        Ok(if goal.want { self.valued(cx, out) } else { out })
     }
 
-    /// Instances that have to be written, each as if for a blank of its own.
-    fn wanted(&self, all: impl Iterator<Item = (Place, Name, Option<u32>)>) -> Vec<LeftOut> {
-        let each = |((at, name, found), k)| LeftOut {
-            found,
-            at,
-            name: self.m.text_of(name),
-            open: vec![k],
-            within: false,
+    /// The term alone, of a part that is only built in.
+    pub fn check_part(&mut self, cx: Cx, e: TmId, ty: Val) -> Res<Tm> {
+        Ok(self.check(cx, e, Goal::part(ty))?.tm)
+    }
+
+    fn check_entered(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
+        if goal.ahead != 0
+            && let Some(next) = self.place(goal.ahead).0
+        {
+            return self.check_ahead(cx, e, next, goal);
+        }
+        if let Text::Unfold(names, body) = self.tree[e] {
+            let ty = self.m.open(goal.ty);
+            // (a hypothesis before an implicit place is entered first)
+            if goal.ahead == 0 || self.partial(ty).is_none() {
+                return self.check_unfold(cx, e, names, body, goal);
+            }
+        }
+        match self.enter_goal(cx, e, goal)? {
+            Some(out) => Ok(out),
+            None => self.check_form(cx, e, goal),
+        }
+    }
+
+    /// Checks by the form of the text, with the run open and the goal entered; only a hole meets a subtype here.
+    pub fn check_form(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
+        self.m.meter.probe();
+        if !self.now.in_a_type && goal.ty.as_universe().is_some() {
+            self.now.in_a_type = true;
+            let read = match self.now.around {
+                0 => self.until_it_ends(|el| el.check_form(cx, e, goal)),
+                _ => self.check_form(cx, e, goal),
+            };
+            self.now.in_a_type = false;
+            return read;
+        }
+        let cx = match self.tree[e] {
+            Text::Tuple(_) | Text::RecordLit(_) | Text::RecordUpdate(..) => self.at_a_value(cx, e),
+            _ => cx,
         };
-        all.zip(0..).map(each).collect()
+        match self.tree[e] {
+            Text::Lam(binders, body) => self.check_lam(cx, e, binders, body, goal),
+            Text::Let { .. } => self.check_let(cx, e, goal),
+            Text::Tuple(parts) => self.check_tuple(cx, e, parts, goal),
+            Text::RecordLit(fields) => self.check_record(cx, e, fields, goal),
+            Text::RecordUpdate(r, fields) => self.check_update(cx, e, r, fields, goal),
+            Text::End(_) | Text::Numeral(_) | Text::Text(_) => self.check_literal(cx, e, goal),
+            Text::Hole { .. } => self.check_hole(cx, e, goal),
+            Text::Blank => self.check_blank(cx, e, goal),
+            Text::Sys(_) | Text::Hcom { .. } | Text::Com { .. } | Text::Vin(_) => {
+                self.check_cube(cx, e, goal)
+            }
+            Text::Elim { .. } => self.check_elim(cx, e, goal),
+            Text::Call(call) => self.check_call(cx, e, call, goal),
+            Text::Section(..) => self.check_section(cx, e, goal),
+            text if text.is_spine() => self.check_spine(cx, e, goal),
+            _ => self.switch_modes(cx, e, goal),
+        }
     }
 
-    /// The instances that were looked up where the printed type has another term.
-    fn found_otherwise(&mut self, read: Tm, printed: Tm) -> Vec<LeftOut> {
-        let (mut found, terms) = (self.omitted_in_calls(false), self.m.terms);
-        let (mut work, mut seen, mut all) = (vec![(read, printed, None)], Set::default(), vec![]);
-        while let Some((a, b, inside)) = work.pop() {
-            let inside = inside.or(found.iter().any(|it| it.2 == Ok(a)).then_some(a));
-            let [xs, ys] = [a, b].map(|t| terms.children(t));
-            if a == b || !seen.insert((a, b, inside)) {
-                continue;
-            } else if inside.is_some() && !(terms.alike_but_children(a, b) && xs.len() == ys.len())
-            {
-                all.extend(found.extract_if(.., |it| it.2.ok() == inside));
-            } else if terms.tag(a) == terms.tag(b) {
-                work.extend(xs.iter().zip(ys).map(|(&x, &y)| (x, y, inside)));
-            }
-        }
-        let calls = |t| Some(self.m.outer_id(terms.def(terms.head_of(t))?.0.0).1);
-        self.wanted(
-            all.into_iter()
-                .map(|it| (it.0, it.1, it.2.ok().and_then(calls))),
-        )
+    /// `e ⇒ A'`, and `A'` meets the goal.
+    pub fn switch_modes(&mut self, cx: Cx, e: TmId, goal: Goal) -> Res<Out> {
+        let (out, ty) = self.synth_form(cx, e, goal.want)?;
+        self.meet(cx, e, out, ty, goal)
     }
 
-    fn left_out(&mut self) -> Vec<LeftOut> {
-        let mut all = self.omitted_in_calls(true);
-        for b in (0..self.m.blanks_made()[0]).map(BlankId) {
-            let (BlankOrigin::Implicit { binder, .. } | BlankOrigin::Field { field: binder, .. }) =
-                self.origin(b).what
-            else {
-                continue;
-            };
-            let Thing::Implicit(name) = binder else {
-                continue;
-            };
-            if self.m.is_given_up(b) {
-                continue;
-            }
-            let t = (!self.is_open(b)).then(|| self.m.own_term(b).tm);
-            all.push((self.origin(b).at, Name(name.0), t.ok_or(b)));
-        }
-        let each = |(at, name, found): (_, _, Result<Tm, BlankId>)| {
-            let (mut open, mut head) = (Vec::new(), found.ok());
-            while let Some(Node::Lam(_, it) | Node::App(it, _)) = head.map(|t| self.m.node(t)) {
-                head = Some(it);
-            }
-            match found {
-                Ok(t) => self.all_open(t, &mut open),
-                Err(b) => open.push(On::Blank(b)),
-            }
-            let blank = |it| {
-                if let On::Blank(b) = it {
-                    Some(b.0)
-                } else {
-                    None
+    /// A term in hand, of type `ty`, meets the goal: the forms that no text writes are put in, and the types are compared (s4 §4.1).
+    pub fn meet(&mut self, cx: Cx, e: TmId, out: Out, ty: Val, goal: Goal) -> Res<Out> {
+        let site = Site::new(cx, self.tree.at(e), Late::Result);
+        self.meet_at(site, (out, ty), goal.ty, of_a_term)
+    }
+
+    /// The kernel infers the term's type, and so repeats its comparison with the type that is wanted.
+    pub fn states_its_type(&self, cx: Cx, mut t: Tm) -> bool {
+        let mut depth = Some(cx.depth());
+        loop {
+            t = match self.m.node(t) {
+                Node::Let(_, _, on) => (on, depth = depth.map(|it| it + 1)).0,
+                Node::Moved(on, _) => (on, depth = None).0,
+                Node::App(on, _) | Node::Proj(on, _) | Node::ExtApp(on, _) => on,
+                Node::OutS(on) | Node::Both(on, _) => on,
+                // (what is put in for a blank or a recursive call may be a form that is checked)
+                Node::Blank(_) => return false,
+                Node::Var(x) => {
+                    return !depth
+                        .is_some_and(|it| self.is_to_be_served(cx, it.wrapping_sub(x + 1)));
                 }
-            };
-            LeftOut {
-                at,
-                found: None,
-                name: self.m.text_of(name),
-                open: open.into_iter().filter_map(blank).collect(),
-                within: head.is_some_and(|t| !matches!(self.m.node(t), Node::Blank(_))),
+                _ => return self.m.infers(t),
             }
+        }
+    }
+
+    /// Two types are compared; `refuse` is given the wanted one first.
+    pub fn same_types(
+        &mut self,
+        cx: Cx,
+        at: Place,
+        [found, wanted]: [Val; 2],
+        repeated: bool,
+        refuse: impl FnOnce(Shown, Shown, Why) -> TypeMismatch,
+    ) -> Res {
+        let site = Site::new(cx, at, Late::Types);
+        self.same(site, None, [found, wanted], repeated, |el, reason| {
+            refuse(el.show(cx, wanted), el.show(cx, found), reason).at(at)
+        })
+        .map(drop)
+    }
+
+    /// `meet`, where `refuse` is given the two types, the wanted one first.
+    pub fn meet_or(
+        &mut self,
+        cx: Cx,
+        at: Place,
+        it: (Out, Val),
+        wanted: Val,
+        refuse: impl FnOnce(Shown, Shown, Why) -> TypeMismatch,
+    ) -> Res<Out> {
+        self.meet_at(Site::new(cx, at, Late::Types), it, wanted, refuse)
+    }
+
+    fn meet_at(
+        &mut self,
+        site: Site,
+        (out, ty): (Out, Val),
+        wanted: Val,
+        refuse: impl FnOnce(Shown, Shown, Why) -> TypeMismatch,
+    ) -> Res<Out> {
+        if ty == wanted {
+            return Ok(out);
+        }
+        let (cx, at) = (site.cx, site.at);
+        let (out, found) = self.coerced_for(cx, at, out, ty, wanted)?;
+        self.same(
+            site,
+            None,
+            [found, wanted],
+            self.states_its_type(cx, out.tm),
+            |el, reason| {
+                let ty = el.past_its_proofs(ty);
+                refuse(el.show(cx, wanted), el.show(cx, ty), reason).at(at)
+            },
+        )?;
+        Ok(out)
+    }
+
+    /// `e ⇒ A`. Returns the term, with its value if that is wanted, or a stand-in if a comparison waits.
+    pub fn synth(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Val)> {
+        let cx = self.arrived(cx, e);
+        self.synth_by(cx, e, want, |el| el.synth_form(cx, e, want))
+    }
+
+    fn synth_by(
+        &mut self,
+        cx: Cx,
+        e: TmId,
+        want: bool,
+        rule: impl FnOnce(&mut Self) -> Res<(Out, Val)>,
+    ) -> Res<(Out, Val)> {
+        self.m.a_rule();
+        let outer = self.told.in_hand.replace(e);
+        let found = if want || self.each_part_is_read() {
+            self.guarded_synth(cx, self.tree.at(e), rule)
+        } else {
+            rule(self)
         };
-        all.into_iter().map(each).collect()
+        self.told.in_hand = outer;
+        let found = found.map_err(|no| no.in_text(Some(e)))?;
+        self.mark_read(e);
+        self.stands_at(found.0.tm, self.tree.at(e));
+        self.hover_node(cx, e, Shows::Synthesized, found.0.tm, found.1);
+        Ok((
+            if want {
+                self.valued(cx, found.0)
+            } else {
+                found.0
+            },
+            found.1,
+        ))
+    }
+
+    /// `synth`, as the first half of a check.
+    pub fn synth_to_check(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Val)> {
+        let cx = self.arrived(cx, e);
+        let began = self.check_begins();
+        let found = self.synth_by(cx, e, want, |el| match el.tree[e] {
+            Text::RecordUpdate(r, fields) => el.synth_update(cx, e, r, fields, false),
+            _ => el.synth_form(cx, e, want),
+        });
+        self.check_ends(began);
+        found
+    }
+
+    /// Synthesizes by the form of the text, with the run open.
+    pub fn synth_form(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Val)> {
+        self.m.meter.probe();
+        let at = self.tree.at(e);
+        let only = |of| Err(CannotInfer::NoTypeIsKnownHere { of }.at(at));
+        match self.tree[e] {
+            text if text.is_spine() => self.synth_spine(cx, e, want),
+            Text::Section(..) => self.synth_section(cx, e),
+            Text::Lam(binders, body) => self.synth_lam(cx, e, binders, body),
+            Text::Let { .. } => self.synth_let(cx, e, want),
+            Text::RecordUpdate(r, fields) => self.synth_update(cx, e, r, fields, true),
+            Text::Hole { .. } => self.synth_hole(cx, e),
+            Text::Blank => Err(CannotInfer::BlankWhereNoTypeIsKnown.at(at)),
+            Text::Type(_)
+            | Text::Pi(..)
+            | Text::Ext(..)
+            | Text::Sub(..)
+            | Text::Times(_)
+            | Text::RecTy(_)
+            | Text::I
+            | Text::F
+            | Text::Prf(_)
+            | Text::Cof(_) => self.synth_former(cx, e),
+            Text::Coe { .. } | Text::Com { .. } | Text::V(_) | Text::Vproj(_) => {
+                self.synth_cube(cx, e)
+            }
+            Text::Elim { .. } => self.synth_elim(cx, e),
+            Text::Call(call) => self.synth_call(cx, e, call),
+            Text::InS(_) => Err(NotYetSupported::InSOrOutSWritten { ins: true }.at(at)),
+            Text::OutS(_) => Err(NotYetSupported::InSOrOutSWritten { ins: false }.at(at)),
+            Text::Refused(k) => Err(Finding::new(at, Matter::BySession(k))),
+            Text::Tuple(_) => only(CheckedOnly::Tuple),
+            Text::RecordLit(fields) if fields.is_empty() => only(CheckedOnly::EmptyRecord),
+            Text::RecordLit(_) => only(CheckedOnly::RecordValue),
+            Text::End(_) => only(CheckedOnly::Endpoint),
+            Text::Numeral(_) => only(CheckedOnly::Numeral),
+            Text::Text(_) => only(CheckedOnly::QuotedText),
+            Text::Sys(_) => only(CheckedOnly::System),
+            Text::Hcom { .. } => only(CheckedOnly::Hcom),
+            Text::Vin(_) => only(CheckedOnly::Vin),
+            Text::Unfold(..) => only(CheckedOnly::Unfold),
+            Text::Back(_) => Err(RewriteNeedsPath::BackOutsideAList.at(at)),
+            Text::Brought(..) => Err(RewriteNeedsPath::NameOfASetAsATerm.at(at)),
+            _ => unreachable!("a name or an application"),
+        }
+    }
+
+    /// `e type`. A type is evaluated as it stands, so each check in it is guarded by itself.
+    pub fn ty(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Sort)> {
+        if std::mem::take(&mut self.now.annotates) {
+            return self.type_of_a_value(cx, e, want);
+        }
+        let (from, since) = (self.lifts.end_with_their_type.len(), self.mark());
+        let read = match self.now.around {
+            0 if self.now.inside => (self.type_of_a_value(cx, e, want))
+                .and_then(|it| self.these_end(from, false).map(|()| it)),
+            0 => self.until_it_ends(|el| el.type_of_a_value(cx, e, want)),
+            _ => self.type_of_a_value(cx, e, want),
+        }?;
+        self.still_unsaid(since).map(|()| read)
+    }
+
+    /// The value that follows may decide what waits in it.
+    pub fn type_of_a_value(&mut self, cx: Cx, e: TmId, want: bool) -> Res<(Out, Sort)> {
+        self.m.a_rule();
+        let outer = std::mem::replace(&mut self.now.in_a_type, true);
+        let read = self.part_by_part(|el| el.type_form(cx, e));
+        self.now.in_a_type = outer;
+        let (out, sort) = read?;
+        Ok((if want { self.valued(cx, out) } else { out }, sort))
     }
 }

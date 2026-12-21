@@ -3,737 +3,299 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The left lifting property is stable under transfinite composition
+-- # The transfinite iteration of a successor structure
 --
--- In this file, we show that if `W : MorphismProperty C`, then
--- `MorphismProperty.IsStableUnderTransfiniteCompositionOfShape (MorphismProperty.llp W) J`, i.e.
--- the class of morphisms which have the left lifting property with respect to `W` is stable under
--- transfinite composition.
---
--- The main technical lemma is
--- `HasLiftingProperty.transfinite_composition-HasLiftingProperty-ι-app-bot`.
--- It corresponds to the particular case `W` contains only one morphism `p : X ⟶ Y`:
--- it shows that a transfinite composition of morphisms that have the left
--- lifting property with respect to `p` also has the left lifting property
--- with respect to `p`.
---
--- About the proof, given a colimit cocone `c` for a well-order-continuous functor `F : 𝒥 ⥤ 𝒞` from
--- a well-ordered type `J`, we introduce a projective system
--- `HasLiftingProperty.transfinite_composition-sq_functor c p f g : 𝒥 ᵒᵖᶜ ⥤ Type ℓ` which associates
--- to any `j : J` the structure `HasLiftingProperty.transfinite_composition-SqStruct c p f g j`
--- which consists of those morphisms `f'` which makes the diagram below commute. The data of such
--- compatible `f'` for all `j` shall give the expected lifting `c.pt ⟶ X` for the outer square.
---
--- ```
---          f
--- F.obj ⊥ --> X
---    |      Λ |
---    |   f'╱  |
---    v    ╱   |
--- F.obj j     | p
---    |        |
---    |        |
---    v    g   v
---   c.pt ---> Y
--- ```
--- This is constructed by transfinite induction on `j`:
--- * When `j ≡ ⊥ₒ`, this is `f`;
--- * In order to pass from `j` to `Order.succ j`, we use the assumption that
---   `F.obj j ⟶ F.obj (Order.succ j)` has the left lifting property with respect to `p`;
--- * When `j` is a limit element, we use the "continuity" of `F`.
+-- Given a successor structure `Φ : SmallObject.SuccStruct C` (see the file
+-- `mathlib.CategoryTheory.SmallObject.Iteration.Basic`) and a well-ordered type `J`, we define the
+-- iteration `SmallObject.SuccStruct.iteration Φ J : C`. It is defined as the colimit of a functor
+-- `SmallObject.SuccStruct.iteration_functor Φ J : 𝒥 ⥤ 𝒞`.
 
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Nonempty.Classical
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le
-use mathlib.CategoryTheory.Category.Preorder.Monotone
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, hom_of_le, le_of_hom
 use mathlib.CategoryTheory.Category.Preorder.Preorder
-from mathlib.CategoryTheory.CommSq use CommSq, CommSq-HasLift-mere
-use mathlib.CategoryTheory.CommSq.CommSq
 use mathlib.CategoryTheory.Comma.Arrow.Arrow
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.LiftingProperties.Basic use
-    HasLiftingProperty, HasLiftingProperty-encodes, HasLiftingPropertyFixedBot,
-    sq_has_lift_of_has_lifting_property
+from mathlib.CategoryTheory.EqToHom use eq_to_iso
 use mathlib.CategoryTheory.Limits.Cones.Cocone
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.Limits.Shapes.Preorder.TransfiniteCompositionOfShape.TransfiniteCompositionOfShape
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-from mathlib.CategoryTheory.MorphismProperty.LiftingProperty use
-    MorphismProperty-llp_is_stable_under_retracts
-from mathlib.CategoryTheory.MorphismProperty.Retract use MorphismProperty-respects_iso
-use mathlib.CategoryTheory.NatTrans.NatTrans
+from mathlib.CategoryTheory.Limits.Shapes.Preorder.HasIterationOfShape use
+    HasIterationOfShape, HasIterationOfShape-has_colimits_of_shape
+use mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty
+use mathlib.CategoryTheory.NatIso.NatIso
 use mathlib.CategoryTheory.SmallObject as Up
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Category use
-    basics, categories, complete_lattices, sets, subtypes, type_categories
-use mathlib.Order.BoundedOrder.Basic.Ne
-use mathlib.Order.Hom.Basic.OrderHom
+from mathlib.CategoryTheory.SmallObject.Iteration.Basic use SmallObject-SuccStruct-Iteration-coded
+from mathlib.CategoryTheory.SmallObject.Iteration.Nonempty use
+    SmallObject-SuccStruct-Iteration-nonempty
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Order.Basic.Subtype
 from mathlib.Order.Max use IsMax
 from mathlib.Order.SuccPred.Basic use SuccOrder
-from mathlib.Order.SuccPred.Limit use Order-IsSuccLimit-encodes
+use mathlib.Order.SuccPred.Basic.Order
 from mathlib.Prelude.Base use
-    Coded, U, ap, ap₂, back, by_fields, dec, enc, fun_ext, in_all₃, in_all₄, in_eq, nonempty_elim,
-    obtain, out_eq, out_not, refl, subst, sym, ⇑, ⇓, ↥◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌≐◌, ◌≡◌,
-    ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Coded, El, El-coded, El-encodes, El-mere, enc, in_eq, in_refl, refl, sym, Π_encodes, Σ_coded,
+    →_encodes, ⇑, ≡_encodes, ↥◌, ◌∈ᵖ◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    ConditionallyCompletePartialOrderSup-to_partial_order, LinearOrder, Monotoneᵖ, OrderBot,
-    OrderBot-to_bot, OrderHom-fun_like-coe, RelEmbedding-fun_like-coe,
-    SemilatticeInf-to_partial_order, Set, Surjectiveᵖ, WellFoundedLt, bot-le, le_of_lt, le_trans,
-    ⊥ₒ, ◌ᵒᵖ, ◌ᵒᵖ₀
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Le-le-refl, LinearOrder, OrderBot,
+    OrderBot-to_bot, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
+    SemilatticeInf-to_partial_order, Set, Set-Elem-sort, Set-has_membership, Subtype-partial_order,
+    Subtype-preorder, WellFoundedLt, bot-le, distrib_lattice_of_linear_order, le_of_lt, le_trans, ⊥ₒ
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Cocone, IsColimit, ↾◌, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ,
-    ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+    Category, Category-to_category_struct, CategoryStruct-comp, Cocone, Comma-coded, Functor-coded,
+    IsColimit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, colimit,
+    colimit-cocone, colimit-is_colimit, colimit-ι, has_colimit_of_has_colimits_of_shape, 𝟙ₛ, ⌜◌⌝ₛ,
+    ◌$₁◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶ₛ◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌
 
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc, map-id
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
   pub from mathlib.CategoryTheory.Functor.Const.Functor use const
   pub from mathlib.CategoryTheory.Limits.Shapes.Preorder.WellOrderContinuous.Functor use
-      IsWellOrderContinuous, is_colimit_of_is_well_order_continuous
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.SmallObject.WellOrderInductionData.Functor use
-      WellOrderInductionData
-  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Functor use sections
+      IsWellOrderContinuous
 
-  pub mod WellOrderInductionData where
-    pub from mathlib.CategoryTheory.SmallObject.WellOrderInductionData.Functor.WellOrderInductionData use
-        surjective
-
-mod HasLiftingPropertyFixedBot where
-  pub from mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingPropertyFixedBot use
-      fold, «unfold»
-
-pub mod HasLiftingProperty where
-  pub from mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty use mk
-
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-
-pub mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
-      le-llp-rlp, le-llp_iff_le-rlp, rlp, rlp-coproducts, rlp-pushouts, rlp-retracts
-  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use coproducts, pushouts
-  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use retracts
-  pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty use
-      IsStableUnderTransfiniteComposition, IsStableUnderTransfiniteCompositionOfShape,
-      transfinite_compositions, transfinite_compositions-le_iff,
-      transfinite_compositions_of_shape-Monotone
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
-      llp
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty use
-      transfinite_compositions_of_shape
-
-  pub mod Arrow where
-    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
-
-  pub mod IsStableUnderTransfiniteComposition where
-    pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty.IsStableUnderTransfiniteComposition use
+  pub mod IsWellOrderContinuous where
+    pub from mathlib.CategoryTheory.Limits.Shapes.Preorder.WellOrderContinuous.Functor.IsWellOrderContinuous use
         mk
-
-  pub mod IsStableUnderTransfiniteCompositionOfShape where
-    pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty.IsStableUnderTransfiniteCompositionOfShape use
-        iff
 
 mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
 
-mod Order where
-  pub from mathlib.Order.SuccPred.Basic.Order use le-succ, succ
-  pub from mathlib.Order.SuccPred.Limit.Order use IsSuccLimit, not-IsSuccLimit-bot
-
 mod PrincipalSeg where
   pub from mathlib.CategoryTheory.Limits.Shapes.Preorder.PrincipalSeg.PrincipalSeg use cocone
-  pub from mathlib.Order.InitialSeg.PrincipalSeg use monotone
-
-pub mod Quiver where
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-op
+  pub from mathlib.Order.InitialSeg.PrincipalSeg use lt-top
 
 mod Set where
+  pub from mathlib.Order.Interval.Set.Defs.Set use Iio, mem-Iic
   pub from mathlib.Order.Interval.Set.InitialSeg.Set use principal_seg_iio
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iio
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Iic
 
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        concrete_category, concrete_category-carrier_coded, concrete_category-hom_coded, ext
+pub mod SmallObject where
+  pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject use SuccStruct
 
-pub mod HasLiftingProperty where
-  -- Given a cocone `c` for a functor `F : 𝒥 ⥤ 𝒞` from a well-ordered type,
-  -- and maps `p : X ⟶ Y`, `f : F.obj ⊥ₒ ⟶ X`, `g : c.pt ⟶ Y`, this structure
-  -- contains the data of a map `F.obj j ⟶ X` such that `F $₁ (hom_of_le bot-le) ≫ f' ≡ f`
-  -- and `f' ≫ p ≡ c.ι.app j ≫ g`. (This implies that the outer square below
-  -- commutes, see `HasLiftingProperty.transfinite_composition-SqStruct-w`.)
-  --
-  -- ```
-  --          f
-  -- F.obj ⊥ --> X
-  --    |      Λ |
-  --    |   f'╱  |
-  --    v    ╱   |
-  -- F.obj j     | p
-  --    |        |
-  --    |        |
-  --    v    g   v
-  --   c.pt ---> Y
-  -- ```
-  pub record transfinite_composition-SqStruct {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄
-      {F : ⌜ J ⌝ₛ ⥤ 𝒞} (c : Cocone F) {X Y : C} (p : X ⟶⟨ 𝒞 ⟩ Y) (f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X)
-      (g : c.pt ⟶⟨ 𝒞 ⟩ Y) (j : J) : Type κ where
-    -- a morphism `F.obj j ⟶ X`
-    pub f' : F.obj j ⟶⟨ 𝒞 ⟩ X
-    pub w₁' : F $₁ hom_of_le (bot-le {a = j}) ≫ f' ≐ f
-    pub w₂' : f' ≫ p ≐ (⇓ c.ι).app j ≫ g
+  pub mod SuccStruct where
+    pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject.SuccStruct use
+        Iteration, prop, prop-fac, prop-succ-eq, prop_iff
+    unfoldable pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject.SuccStruct use
+        arrow_map
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-      ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ {F : ⌜ J ⌝ₛ ⥤ 𝒞} where
-    mod _ {c : Cocone F} {X Y : C} {p : X ⟶⟨ 𝒞 ⟩ Y} {f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X} {g : c.pt ⟶⟨ 𝒞 ⟩ Y}
-        {j : J} where
-      instance abbrev pub transfinite_composition-SqStruct-coded :
-          Coded (transfinite_composition-SqStruct c p f g j)
-      transfinite_composition-SqStruct-coded =
-          by_fields (_ × (_ × _)) (λ s. (s.f', (s.w₁', s.w₂')))
-            (λ t. record { f' = t.0; w₁' = t.1.0; w₂' = t.1.1 }) λ _. Id.refl
+    pub mod Iteration where
+      pub from mathlib.CategoryTheory.SmallObject.Iteration.Basic.SmallObject.SuccStruct.Iteration use
+          Arrow-mk-map_obj, congr_arrow_map, congr_obj, is_colimit, map_obj, map_obj_refl,
+          map_obj_trans, obj-bot, prop_map-succ
 
-      pub transfinite_composition-SqStruct-w₁ :
-          (s : transfinite_composition-SqStruct c p f g j) → F $₁ hom_of_le bot-le ≫ s.f' ≡ f
-      transfinite_composition-SqStruct-w₁ s = dec s.w₁'
+pub mod SmallObject where
+  pub mod SuccStruct where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (Φ : SuccStruct 𝒞) where
+      -- Given `Φ : SuccStruct C` and an element `j : J` in a well-ordered type,
+      -- this is the unique element in `SmallObject.SuccStruct.Iteration Φ j`.
+      unfoldable pub iter {μ} :
+          {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄
+          ⦃wflJ : WellFoundedLt J⦄ ⦃iosJC : HasIterationOfShape J 𝒞⦄ (j : J)
+          → Iteration Φ j
+      iter j = Classical.arbitrary (Iteration Φ j)
 
-      pub transfinite_composition-SqStruct-w₂ :
-          (s : transfinite_composition-SqStruct c p f g j) → s.f' ≫ p ≡ (⇓ c.ι).app j ≫ g
-      transfinite_composition-SqStruct-w₂ s = dec s.w₂'
+      mod _ {μ} (J : Type μ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄
+          ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄ ⦃iosJC : HasIterationOfShape J 𝒞⦄ where
+        -- Given `Φ : SuccStruct C` and a well-ordered type `J`, this
+        -- is the functor `𝒥 ⥤ 𝒞` which gives the iterations of `Φ` indexed by `J`.
+        unfoldable pub iteration_functor : ⌜ J ⌝ₛ ⥤ 𝒞
+        iteration_functor = record {
+          obj = λ j. (iter j).F.obj (j, simp Set.mem-Iic (Std.le_refl j));
+          map = λ X Y f.
+              Iteration.map_obj (iter X) (iter Y) (le_of_hom f) (Std.le_refl X) (Std.le_refl Y)
+                (le_of_hom f);
+          map_id' = λ X.
+              in_eq (
+                Iteration.map_obj_refl (iter X) (le_of_hom (𝟙ₛ X)) _ ∙ Functor.map-id (iter X).F _);
+          map_comp' =
+              unfold Set Set.Iic ◌∈ᵖ◌ in
+              λ X Y Z f g. in_eq (sym (
+                  Iteration.map_obj_trans (iter X) (iter Y) (iter Z) (le_of_hom f) (le_of_hom g)
+                    (Std.le_refl X) (Std.le_refl Y) (Std.le_refl Z) (le_of_hom f) (le_of_hom g)));
+        }
 
-      -- Auxiliary definition for `HasLiftingProperty.transfinite_composition-sq_functor`.
-      unfoldable pub transfinite_composition-SqStruct-map :
-          (sq' : transfinite_composition-SqStruct c p f g j) {j' : J} (α : j' ⟶ₛ j)
-          → transfinite_composition-SqStruct c p f g j'
-      transfinite_composition-SqStruct-map sq' α = record {
-        f' = F $₁ α ≫ sq'.f';
-        w₁' = rw (← Functor.map-comp_assoc ⦃𝒞 = Preorder.small_category J⦄ _) (in_eq (dec sq'.w₁'));
-        w₂' = in_eq (
-            simp (Category.assoc, transfinite_composition-SqStruct-w₂,
-              NatTrans.naturality_assoc ⦃𝒞 = Preorder.small_category J⦄
-                {G = (Functor.const ⌜ J ⌝ₛ 𝒞).obj c.pt},
-              Category.id-comp));
-      }
+        -- Given `Φ : SuccStruct C` and a well-ordered type `J`, this is an object of `C`
+        -- which is the iteration of `Φ` to the power `J`: it is defined as the colimit of the
+        -- functor `iteration_functor Φ J : 𝒥 ⥤ 𝒞`.
+        abbrev pub iteration : C
+        iteration = colimit iteration_functor
 
-      pub transfinite_composition-SqStruct-ext :
-          {x y : transfinite_composition-SqStruct c p f g j} (f' : x.f' ≡ y.f') → x ≡ y
-      transfinite_composition-SqStruct-ext {x} f' i = record {
-        f' = f' i;
-        w₁' = rw (back f' i) x.w₁';
-        w₂' = rw (back f' i) x.w₂';
-      }
+        -- The colimit cocone expressing that `iteration Φ J` is the colimit
+        -- of `iteration_functor Φ J`.
+        abbrev pub iteration_cocone : Cocone iteration_functor
+        iteration_cocone = colimit-cocone iteration_functor
 
-      pub transfinite_composition-SqStruct-map-f' :
-          (sq' : transfinite_composition-SqStruct c p f g j) {j' : J} (α : j' ⟶ₛ j)
-          → (transfinite_composition-SqStruct-map sq' α).f' ≡ F $₁ α ≫ sq'.f'
-      unfolding CategoryStruct-comp transfinite_composition-SqStruct-map
-      transfinite_composition-SqStruct-map-f' sq' α = refl
+        pub iteration_cocone-pt : iteration_cocone.pt ≡ iteration
+        iteration_cocone-pt = refl
 
-    -- The projective system
-    -- `λ j. transfinite_composition-SqStruct c p f g j.unop`.
-    abbrev pub transfinite_composition-sq_functor :
-        (c : Cocone F) {X Y : C} (p : X ⟶⟨ 𝒞 ⟩ Y) (f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X) (g : c.pt ⟶⟨ 𝒞 ⟩ Y)
-        → ⌜ J ⌝ₛ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝
-    transfinite_composition-sq_functor c p f g = record {
-      obj = λ j. ⟨ transfinite_composition-SqStruct c p f g j.unop ⟩;
-      map = λ _ _ α. ↾ λ sq'. transfinite_composition-SqStruct-map sq' (◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ α);
-      map_id' =
-          unfold CategoryStruct-id in
-          λ _. in_eq (
-            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-              ⦃conCFC = TypeCat.Fun.concrete_category⦄
-              (TypeCat.Fun.ext (
-                fun_ext λ _. transfinite_composition-SqStruct-ext (
-                  simp (transfinite_composition-SqStruct-map-f', Functor.map-id _,
-                    Category.id-comp)))));
-      map_comp' =
-          unfold CategoryStruct-comp in
-          λ _ _ _ _ _. in_eq (
-            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-              ⦃conCFC = TypeCat.Fun.concrete_category⦄
-              (TypeCat.Fun.ext (
-                fun_ext λ _. transfinite_composition-SqStruct-ext (
-                  simp (transfinite_composition-SqStruct-map-f', Functor.map-comp _,
-                    Category.assoc)))));
-    }
+        -- `iteration Φ J` identifies to the colimit of
+        -- `iteration_functor Φ J`.
+        unfoldable pub is_colimit_iteration_cocone : IsColimit iteration_cocone
+        is_colimit_iteration_cocone = colimit-is_colimit iteration_functor
 
-  pub transfinite_composition-well_order_induction_data-map-lift-cast-mem-Iio {ℓ κ μ} :
-      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃oα₂ : LinearOrder α₂⦄ {a₈ a₉ : α₂} {h : a₉ < a₈}
-      → a₉ ∈ Set.Iio a₈
-  unfolding Set Set.Iio ◌∈ᵖ◌
-  transfinite_composition-well_order_induction_data-map-lift-cast-mem-Iio {h} = h
+      mod _ {μ} {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄
+          ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄ ⦃iosJC : HasIterationOfShape J 𝒞⦄ where
+        pub iteration_functor-obj : (i : J) {j : J} (iter : Iteration Φ j) (hi : i ≤ j)
+            → (iteration_functor J).obj i ≡ iter.F.obj (i, unfold Set Set.Iic ◌∈ᵖ◌ in hi)
+        unfolding iteration_functor
+        iteration_functor-obj i iter hi =
+            Iteration.congr_obj (SmallObject.SuccStruct.iter i) iter i (Std.le_refl i) hi
 
-  unfoldable abbrev pub transfinite_composition-well_order_induction_data-map-lift-cast {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
-      ⦃oα₂ : LinearOrder α₂⦄ ⦃oα₂' : OrderBot α₂⦄ {a₁ : ⌜ α₂ ⌝ₛ ⥤ catα₁} {a₂ : Cocone a₁}
-      {a₃ a₄ : α₁} {a₅ : a₃ ⟶⟨ catα₁ ⟩ a₄} {a₆ : a₁.obj ⊥ₒ ⟶⟨ catα₁ ⟩ a₃} {a₇ : a₂.pt ⟶⟨ catα₁ ⟩ a₄}
-      {a₈ a₉ : α₂} {h : a₉ < a₈}
-      (x : ((Functor.op (Monotone.functor (OrderHom.monotone
-              (OrderHom.Subtype-val λ (x : α₂). x ∈ᵖ Set.Iio a₈)))
-          ⋙ transfinite_composition-sq_functor a₂ a₅ a₆ a₇).obj
-        ((a₉,
-          transfinite_composition-well_order_induction_data-map-lift-cast-mem-Iio {ℓ, κ, μ}
-            {h = h}) ᵒᵖ₀)).carrier)
-      → transfinite_composition-SqStruct a₂ a₅ a₆ a₇ a₉
-  unfolding DFunLike.coe OrderHom.Subtype-val
-  transfinite_composition-well_order_induction_data-map-lift-cast x = x
+        pub arrow_mk-iteration_functor-map :
+            (i₁ i₂ : J) (h₁₂ : i₁ ≤ i₂) {j : J} (iter : Iteration Φ j) (hj : i₂ ≤ j)
+            → Arrow.mk (iteration_functor J $₁ hom_of_le h₁₂)
+              ≡ Arrow.mk (
+                  iter.F
+                  $₁ hom_of_le {x = (i₁, unfold Set Set.Iic ◌∈ᵖ◌ in le_trans h₁₂ hj)}
+                      {y = (i₂, unfold Set Set.Iic ◌∈ᵖ◌ in hj)}
+                      unfold ◌≤ᵖ◌ in h₁₂)
+        unfolding iteration_functor arrow_map
+        arrow_mk-iteration_functor-map i₁ i₂ h₁₂ iter hj =
+            Iteration.Arrow-mk-map_obj (SmallObject.SuccStruct.iter i₁)
+              (SmallObject.SuccStruct.iter i₂) h₁₂ (Std.le_refl i₁) (Std.le_refl i₂) h₁₂
+            ∙ Iteration.congr_arrow_map (SmallObject.SuccStruct.iter i₂) iter h₁₂ (Std.le_refl i₂)
+                hj
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-      ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ {F : ⌜ J ⌝ₛ ⥤ 𝒞} where
-    mod _ {c : Cocone F} {X Y : C} {p : X ⟶⟨ 𝒞 ⟩ Y} {f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X} {g : c.pt ⟶⟨ 𝒞 ⟩ Y}
-        {j : J} where
-      pub transfinite_composition-SqStruct-ext_iff :
-          {x y : transfinite_composition-SqStruct c p f g j} → x ≡ y ↔ x.f' ≡ y.f'
-      transfinite_composition-SqStruct-ext_iff =
-          (ap λ s. s.f', transfinite_composition-SqStruct-ext)
+    instance pub is_well_order_continuous_iteration_functor {ℓ κ μ} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (Φ : SuccStruct 𝒞) (J : Type μ)
+        ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ ⦃oJ'' : SuccOrder J⦄
+        ⦃wflJ : WellFoundedLt J⦄ ⦃iosJC : HasIterationOfShape J 𝒞⦄
+        → Functor.IsWellOrderContinuous (iteration_functor Φ J)
+    unfolding CategoryStruct-comp DFunLike.coe eq_to_iso
+    is_well_order_continuous_iteration_functor Φ J = Functor.IsWellOrderContinuous.mk λ i hi.
+        let lt = λ (k : ↥ Set.Iio i). le_of_lt (PrincipalSeg.lt-top (Set.principal_seg_iio i) k) in
+        let ob = λ (k : ↥ Set.Iio i). iteration_functor-obj Φ k.0 (iter Φ i) (lt k) in
+        let oi = iteration_functor-obj Φ i (iter Φ i) (Std.le_refl i) in
+        let e =
+          NatIso.of_components (λ k. eq_to_iso _ (in_eq (ob k)))
+            λ k₁ k₂ f. in_eq (
+              Injective.unfold (Arrow.mk-Injective _ _) _ _ (
+                Arrow.Arrow-mk-comp-eq_to_hom _ (in_eq (ob k₂))
+                ∙ arrow_mk-iteration_functor-map Φ k₁.0 k₂.0 (Subtype.mk-le-mk.0 (le_of_hom f))
+                    (iter Φ i) (lt k₂)
+                ∙ sym (Arrow.Arrow-mk-eq_to_hom-comp _ (in_eq (ob k₁))))) in
+        Nonempty.intro (
+          (IsColimit.precompose_inv_equiv e
+              (PrincipalSeg.cocone (Set.principal_seg_iio i) (iteration_functor Φ J))).0
+            (IsColimit.of_iso_colimit (Iteration.is_colimit (iter Φ i) i hi (Std.le_refl i)) (
+              Cocone.ext (eq_to_iso _ (in_eq (sym oi))) λ k. in_eq (
+                Injective.unfold (Arrow.mk-Injective _ _) _ _ (
+                  Arrow.Arrow-mk-comp-eq_to_hom _ (in_eq (sym oi))
+                  ∙ sym (arrow_mk-iteration_functor-map Φ k.0 i (lt k) (iter Φ i) (Std.le_refl i))
+                  ∙ sym (Arrow.Arrow-mk-eq_to_hom-comp _ (in_eq (sym (ob k)))))))))
 
-      pub transfinite_composition-SqStruct-w₂_assoc :
-          (s : transfinite_composition-SqStruct c p f g j) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
-          → s.f' ≫ p ≫ h ≡ (⇓ c.ι).app j ≫ g ≫ h
-      transfinite_composition-SqStruct-w₂_assoc s h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (dec s.w₂') h ∙ Category.assoc _ _ _
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (Φ : SuccStruct 𝒞) where
+      mod _ {μ} (J : Type μ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄
+          ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄ ⦃iosJC : HasIterationOfShape J 𝒞⦄ where
+        -- The isomorphism `(iteration_functor Φ J).obj ⊥ₒ ≅ Φ.X₀`.
+        unfoldable pub iteration_functor_obj_bot_iso : (iteration_functor Φ J).obj ⊥ₒ ≅⟨ 𝒞 ⟩ Φ.X₀
+        unfolding Set Set.Iic iteration_functor ◌∈ᵖ◌
+        iteration_functor_obj_bot_iso = eq_to_iso 𝒞 (in_eq (Iteration.obj-bot (iter Φ ⊥ₒ)))
 
-      pub transfinite_composition-SqStruct-w₁_assoc :
-          (s : transfinite_composition-SqStruct c p f g j) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
-          → F $₁ hom_of_le bot-le ≫ s.f' ≫ h ≡ f ≫ h
-      transfinite_composition-SqStruct-w₁_assoc s h =
-          sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (dec s.w₁') h
-
-      pub transfinite_composition-SqStruct-w :
-          (sq' : transfinite_composition-SqStruct c p f g j) → f ≫ p ≡ (⇓ c.ι).app ⊥ₒ ≫ g
-      transfinite_composition-SqStruct-w sq' =
-          sym (Reassoc.eq-whisker' (transfinite_composition-SqStruct-w₁ sq') p)
-          ∙ Category.assoc _ _ _
-          ∙ ap (F $₁ hom_of_le bot-le ≫◌) (dec sq'.w₂')
-          ∙ Cocone.w_assoc c _ g
-
-      pub transfinite_composition-SqStruct-w_assoc :
-          (sq' : transfinite_composition-SqStruct c p f g j) {Z : C} (h : Y ⟶⟨ 𝒞 ⟩ Z)
-          → f ≫ p ≫ h ≡ (⇓ c.ι).app ⊥ₒ ≫ g ≫ h
-      transfinite_composition-SqStruct-w_assoc sq' h =
-          sym (Category.assoc _ _ _)
-          ∙ Reassoc.eq-whisker' (transfinite_composition-SqStruct-w sq') h
-          ∙ Category.assoc _ _ _
-
-      -- Given `sq' : transfinite_composition-SqStruct c p f g j`, this is the
-      -- commutative square
-      -- ```
-      --                sq'.f'
-      -- F.obj j --------------------> X
-      --    |                          |
-      --    |                          |p
-      --    v                      g   v
-      -- F.obj (succ j) ---> c.pt ---> Y
-      -- ```
-      --
-      -- (Using the lifting property for this square is the key ingredient
-      -- in the proof that the left lifting property with respect to `p`
-      -- is stable under transfinite composition.)
-      pub transfinite_composition-SqStruct-sq :
-          (sq' : transfinite_composition-SqStruct c p f g j) ⦃oJ'' : SuccOrder J⦄
-          → CommSq sq'.f' (F $₁ hom_of_le (Order.le-succ j)) p ((⇓ c.ι).app (Order.succ j) ≫ g)
-      transfinite_composition-SqStruct-sq sq' = CommSq.intro (
-          transfinite_composition-SqStruct-w₂ sq'
-          ∙ rw (NatTrans.naturality_assoc (⇓ c.ι) (hom_of_le (Order.le-succ j)) g,
-              Category.id-comp g))
-
-    mod _ (c : Cocone F) where
-      pub transfinite_composition-sq_functor-map :
-          {X₁ Y₁ : C} (p : X₁ ⟶⟨ 𝒞 ⟩ Y₁) (f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X₁) (g : c.pt ⟶⟨ 𝒞 ⟩ Y₁)
-          {X₂ Y₂ : J ᵒᵖ} (α : X₂ ⟶ₛ Y₂)
-          → transfinite_composition-sq_functor c p f g $₁ α
-            ≡ ↾ λ sq'. transfinite_composition-SqStruct-map sq' (α ᵘⁿᵒᵖ₁)
-      transfinite_composition-sq_functor-map p f g α = refl
-
-      pub transfinite_composition-sq_functor-obj :
-          {X Y : C} (p : X ⟶⟨ 𝒞 ⟩ Y) (f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X) (g : c.pt ⟶⟨ 𝒞 ⟩ Y) (j : J ᵒᵖ)
-          → (transfinite_composition-sq_functor c p f g).obj j
-            ≡ ⟨ transfinite_composition-SqStruct c p f g j.unop ⟩
-      transfinite_composition-sq_functor-obj p f g j = refl
-
-  unfoldable abbrev pub transfinite_composition-well_order_induction_data-lift_hom-cast_to_const
-        {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
-      ⦃oα₂ : LinearOrder α₂⦄ {a : ⌜ α₂ ⌝ₛ ⥤ catα₁} {b : α₁} {c : α₂} {d : ↥ (Set.Iio c)}
-      (x : a.obj
-          ((Functor.op (
-              Monotone.functor {f = ⟦ OrderHom.Subtype-val (λ (x : α₂). x ∈ᵖ Set.Iio c) ⟧}
-                (OrderHom.monotone (OrderHom.Subtype-val (◌∈ᵖ Set.Iio c))))).obj
-            (d ᵒᵖ₀)).unop
-        ⟶⟨ catα₁ ⟩ b)
-      → (Monotone.functor (PrincipalSeg.monotone (Set.principal_seg_iio c)) ⋙ a).obj d
-        ⟶⟨ catα₁ ⟩ ((Functor.const ⌜ ↥ (Set.Iio c) ⌝ₛ catα₁).obj b).obj d
-  unfolding DFunLike.coe OrderHom.Subtype-val
-  transfinite_composition-well_order_induction_data-lift_hom-cast_to_const x = x
-
-  -- Auxiliary definition for
-  -- `HasLiftingProperty.transfinite_composition-well_order_induction_data`.
-  unfoldable pub transfinite_composition-well_order_induction_data-lift_hom {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-      ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ {F : ⌜ J ⌝ₛ ⥤ 𝒞} {c : Cocone F} {X Y : C}
-      {p : X ⟶⟨ 𝒞 ⟩ Y} {f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X} {g : c.pt ⟶⟨ 𝒞 ⟩ Y}
-      ⦃wocF : Functor.IsWellOrderContinuous F⦄ {j : J} (hj : Order.IsSuccLimit j)
-      (s : ↥ (
-        Functor.sections (
-          Functor.op (Monotone.functor (OrderHom.monotone
-            (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio j)))
-          ⋙ transfinite_composition-sq_functor c p f g)))
-      → F.obj j ⟶⟨ 𝒞 ⟩ X
-  unfolding DFunLike.coe Functor.sections transfinite_composition-SqStruct-map OrderHom.Subtype-val
-      Set ◌∈ᵖ◌
-  transfinite_composition-well_order_induction_data-lift_hom {F} {X} {j} hj s =
-      (Functor.is_colimit_of_is_well_order_continuous F j hj).desc (record {
-        pt = X;
-        ι = ⇑ (record {
-          app = λ i.
-              transfinite_composition-well_order_induction_data-lift_hom-cast_to_const {a = F}
-                {d = i} (s.0 (record { unop = i })).f';
-          naturality' = in_all₃ λ i i' g'.
-              in_eq (ap (λ t. t.f') (out_eq (s.1 ⬝ _ ⬝ _ ⬝ (g' ᵒᵖ₁))) ∙ sym (Category.comp-id _));
-        });
-      })
-
-pub from HasLiftingProperty use
-    transfinite_composition-SqStruct-coded as HasLiftingProperty-transfinite_composition-SqStruct-coded
-
-pub mod Quiver where
-  pub Hom-cast_subtype_iio_obj-mem-Iio {ℓ κ μ} :
-      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃oα₂ : LinearOrder α₂⦄ {c d : α₂} {h : d < c} → d ∈ Set.Iio c
-  unfolding Set Set.Iio ◌∈ᵖ◌
-  Hom-cast_subtype_iio_obj-mem-Iio {h} = h
-
-  unfoldable abbrev pub Hom-cast_subtype_iio_obj {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
-      ⦃oα₂ : LinearOrder α₂⦄ {a : ⌜ α₂ ⌝ₛ ⥤ catα₁} {b : α₁} {c d : α₂} {h : d < c}
-      (x : a.obj
-          ((Functor.op (Monotone.functor (OrderHom.monotone
-                (OrderHom.Subtype-val λ (x : α₂). x ∈ᵖ Set.Iio c)))).obj
-            ((d, Hom-cast_subtype_iio_obj-mem-Iio {ℓ, κ, μ} {h = h}) ᵒᵖ₀)).unop
-        ⟶⟨ catα₁ ⟩ b)
-      → a.obj d ⟶⟨ catα₁ ⟩ b
-  unfolding DFunLike.coe OrderHom.Subtype-val
-  Hom-cast_subtype_iio_obj x = x
-
-pub mod HasLiftingProperty where
-  pub transfinite_composition-well_order_induction_data-lift_hom_fac {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-      ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ {F : ⌜ J ⌝ₛ ⥤ 𝒞} {c : Cocone F} {X Y : C}
-      {p : X ⟶⟨ 𝒞 ⟩ Y} {f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X} {g : c.pt ⟶⟨ 𝒞 ⟩ Y}
-      ⦃wocF : Functor.IsWellOrderContinuous F⦄ {j : J} (hj : Order.IsSuccLimit j)
-      (s : ↥ (
-        Functor.sections (
-          Functor.op (Monotone.functor (OrderHom.monotone
-            (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio j)))
-          ⋙ transfinite_composition-sq_functor c p f g)))
-      (i : J) (hi : i < j)
-      → F $₁ hom_of_le (le_of_lt hi)
-          ≫ transfinite_composition-well_order_induction_data-lift_hom hj s
-        ≡ Quiver.Hom-cast_subtype_iio_obj {a = F} {h = hi}
-            (s.0 ((i, unfold Set Set.Iio ◌∈ᵖ◌ in hi) ᵒᵖ₀)).f'
-  unfolding DFunLike.coe transfinite_composition-well_order_induction_data-lift_hom
-      OrderHom.Subtype-val Set Set.Iio ◌∈ᵖ◌
-  transfinite_composition-well_order_induction_data-lift_hom_fac ⦃𝒞⦄ {J} {F} {c} {X} {p} {f} {g} {j}
-        hj s i hi =
-      unfold DFunLike.coe OrderHom.Subtype-val in
-      IsColimit.fac (Functor.is_colimit_of_is_well_order_continuous F j hj)
-        (record {
-          pt = X;
-          ι = ⇑ (record {
-            app = λ i. (s.0 (i ᵒᵖ₀)).f';
-            naturality' = in_all₃ λ i i' g'.
-                unfold Functor.sections transfinite_composition-SqStruct-map in
-                let this =
-                  ap
-                    (λ (s : transfinite_composition-SqStruct c p f g
-                        ((Functor.op (Monotone.functor (OrderHom.monotone
-                              (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio j)))).obj
-                          (i ᵒᵖ₀)).unop).
-                      s.f')
-                    (out_eq (s.1 ⬝ i' ᵒᵖ₀ ⬝ i ᵒᵖ₀ ⬝ g' ᵒᵖ₁)) in
-                in_eq (
-                  (⟦ (Functor.op (Monotone.functor (OrderHom.monotone (OrderHom.Subtype-val
-                            (Membership.memᵖ {α = J} (Set.Iio j)))))
-                        ⋙ transfinite_composition-sq_functor c p f g)
-                      $₁ g' ᵒᵖ₁ ⟧
-                    (s.0 (i' ᵒᵖ₀))).f'
-                  ≡⟨ this ⟩ (s.0 (i ᵒᵖ₀)).f'
-                  ≡⟨ sym (Category.comp-id _) ⟩ (s.0 (i ᵒᵖ₀)).f' ≫ 𝟙⟨ 𝒞 ⟩ X ∎);
-          });
+        -- The natural map `Φ.X₀ ⟶ (iteration_functor Φ J).obj j`.
+        unfoldable pub ι_iteration_functor :
+            (Functor.const ⌜ J ⌝ₛ 𝒞).obj Φ.X₀ ⟹ iteration_functor Φ J
+        ι_iteration_functor = ⇑ (record {
+          app = λ j.
+              (iteration_functor_obj_bot_iso).inv
+              ≫ iteration_functor Φ J $₁ hom_of_le {y = j} bot-le;
+          naturality' =
+              enc
+                {P = (x x' : J) (f : x ⟶ₛ x')
+                  → (Functor.const ⌜ J ⌝ₛ 𝒞).obj Φ.X₀ $₁ f
+                      ≫ (iteration_functor_obj_bot_iso).inv
+                      ≫ iteration_functor Φ J $₁ hom_of_le (bot-le {a = x'})
+                    ≐ ((iteration_functor_obj_bot_iso).inv
+                        ≫ iteration_functor Φ J $₁ hom_of_le (bot-le {a = x}))
+                      ≫ iteration_functor Φ J $₁ f}
+                λ _ _ _.
+                  rw (Category.id-comp, Category.assoc,
+                      ← Functor.map-comp ⦃𝒞 = Preorder.small_category J⦄ _)
+                    in_refl;
         })
-        (i, hi)
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-      ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ {F : ⌜ J ⌝ₛ ⥤ 𝒞} {c : Cocone F} {X Y : C}
-      {p : X ⟶⟨ 𝒞 ⟩ Y} {f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X} {g : c.pt ⟶⟨ 𝒞 ⟩ Y}
-      ⦃wocF : Functor.IsWellOrderContinuous F⦄ {j : J} (hj : Order.IsSuccLimit j)
-      (s : ↥ (
-        Functor.sections (
-          Functor.op (Monotone.functor (OrderHom.monotone
-            (OrderHom.Subtype-val λ (x : J). x ∈ᵖ Set.Iio j)))
-          ⋙ transfinite_composition-sq_functor c p f g))) where
-    pub transfinite_composition-well_order_induction_data-lift_hom_fac_assoc :
-        (i : J) (hi : i < j) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
-        → F $₁ hom_of_le (le_of_lt hi)
-            ≫ transfinite_composition-well_order_induction_data-lift_hom hj s
-            ≫ h
-          ≡ Quiver.Hom-cast_subtype_iio_obj {a = F} {h = hi}
-              (s.0 ((i, unfold Set Set.Iio ◌∈ᵖ◌ in hi) ᵒᵖ₀)).f'
-            ≫ h
-    transfinite_composition-well_order_induction_data-lift_hom_fac_assoc i hi h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker'
-            (transfinite_composition-well_order_induction_data-lift_hom_fac hj s i hi) h
+        -- The canonical map `Φ.X₀ ⟶ iteration Φ J` which is the
+        -- `J`th-transfinite composition of maps `Φ.to_succ`.
+        unfoldable pub ι_iteration : Φ.X₀ ⟶⟨ 𝒞 ⟩ iteration Φ J
+        ι_iteration = (iteration_functor_obj_bot_iso).inv ≫ colimit-ι (iteration_functor Φ J) ⊥ₒ
 
-    pub transfinite_composition-well_order_induction_data-lift-lift_hom-comp_fac :
-        (i : J) (hij : i ∈ Set.Iio j)
-        → (⇓ (PrincipalSeg.cocone (Set.principal_seg_iio j) F).ι).app (i, hij)
-            ≫ transfinite_composition-well_order_induction_data-lift_hom hj s
-            ≫ p
-          ≐ (⇓ (PrincipalSeg.cocone (Set.principal_seg_iio j) F).ι).app (i, hij) ≫ (⇓ c.ι).app j ≫ g
-    unfolding DFunLike.coe OrderHom.Subtype-val Quiver.Hom-cast_subtype_iio_obj Set Set.Iio ◌∈ᵖ◌
-    transfinite_composition-well_order_induction_data-lift-lift_hom-comp_fac i hij = in_eq (
-        Up.TransfiniteCompositionLifting.HasLiftingProperty.transfinite_composition-well_order_induction_data-lift_hom_fac_assoc
-          hj s i hij {Z = Y} p
-        ∙ rw (transfinite_composition-SqStruct-w₂ _, Cocone.w_assoc c) refl)
-
-    -- Auxiliary definition for
-    -- `HasLiftingProperty.transfinite_composition-well_order_induction_data`.
-    unfoldable pub transfinite_composition-well_order_induction_data-lift :
-        ((transfinite_composition-sq_functor c p f g).obj (j ᵒᵖ₀)).carrier
-    unfolding DFunLike.coe OrderHom.Subtype-val Set Set.Iio ◌∈ᵖ◌
-    transfinite_composition-well_order_induction_data-lift = record {
-      f' = transfinite_composition-well_order_induction_data-lift_hom hj s;
-      w₁' =
-          unfold CategoryStruct-id Quiver.Hom-cast_subtype_iio_obj in
-          let h = Ne.bot-lt' λ a. Order.not-IsSuccLimit-bot (rw (← a) at hj) in
-          let e : F $₁ hom_of_le bot-le
-                ≫ transfinite_composition-well_order_induction_data-lift_hom hj s
-              ≡ _ =
-            transfinite_composition-well_order_induction_data-lift_hom_fac hj s ⊥ₒ h in
-          in_eq (
-            e
-            ∙ sym (Category.id-comp _)
-            ∙ ap₂ ◌≫◌ (sym (Functor.map-id F ⊥ₒ)) refl
-            ∙ transfinite_composition-SqStruct-w₁ (s.0 ((⊥ₒ, h) ᵒᵖ₀)));
-      w₂' = in_eq (
-          IsColimit.hom_ext (Functor.is_colimit_of_is_well_order_continuous F j hj) λ (i, hij).
-            dec (transfinite_composition-well_order_induction_data-lift-lift_hom-comp_fac i hij));
-    }
-
-    pub transfinite_composition-well_order_induction_data-lift-f' :
-        transfinite_composition-well_order_induction_data-lift.f'
-        ≡ transfinite_composition-well_order_induction_data-lift_hom hj s
-    unfolding transfinite_composition-well_order_induction_data-lift
-    transfinite_composition-well_order_induction_data-lift-f' = refl
-
-    pub transfinite_composition-well_order_induction_data-map-lift : {i : J} (hij : i < j)
-        → transfinite_composition-SqStruct-map
-            transfinite_composition-well_order_induction_data-lift
-            (hom_of_le (le_of_lt hij))
-          ≡ transfinite_composition-well_order_induction_data-map-lift-cast {h = hij}
-              (s.0 ((i, unfold Set Set.Iio ◌∈ᵖ◌ in hij) ᵒᵖ₀))
-    unfolding transfinite_composition-SqStruct-map
-        transfinite_composition-well_order_induction_data-lift Quiver.Hom-cast_subtype_iio_obj
-    transfinite_composition-well_order_induction_data-map-lift {i} hij =
-        transfinite_composition-SqStruct-ext
-          (transfinite_composition-well_order_induction_data-lift_hom_fac hj s i hij)
-
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
-      ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄ {F : ⌜ J ⌝ₛ ⥤ 𝒞} where
-    -- The projective system `transfinite_composition-sq_functor c p f g` has a
-    -- `Functor.WellOrderInductionData` structure.
-    unfoldable pub transfinite_composition-well_order_induction_data :
-        (c : Cocone F) {X Y : C} {p : X ⟶⟨ 𝒞 ⟩ Y} (f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X) (g : c.pt ⟶⟨ 𝒞 ⟩ Y)
-        ⦃oJ'' : SuccOrder J⦄ ⦃wocF : Functor.IsWellOrderContinuous F⦄
-        (hF : (j : J)
-          → ¬ IsMax j
-          → HasLiftingPropertyFixedBot
-              (F $₁ hom_of_le (Order.le-succ j))
-              p
-              ((⇓ c.ι).app (Order.succ j) ≫ g))
-        → Functor.WellOrderInductionData (transfinite_composition-sq_functor c p f g)
-    transfinite_composition-well_order_induction_data c f g hF = record {
-      succ = λ j hj sq'.
-          let s = transfinite_composition-SqStruct-sq sq' in
-          let h = HasLiftingPropertyFixedBot.unfold (hF j (out_not hj)) sq'.f' in
-          record {
-            f' = CommSq.lift s ⦃hsq = h s⦄;
-            w₁' =
-                unfold CategoryStruct-comp in
-                let instance i = h (transfinite_composition-SqStruct-sq sq') in
-                in_eq (
-                  Functor.map-comp_assoc F (hom_of_le bot-le) (hom_of_le (Order.le-succ j)) _
-                  ∙ ap (F $₁ hom_of_le bot-le ≫◌)
-                      (CommSq.fac_left (transfinite_composition-SqStruct-sq sq'))
-                  ∙ transfinite_composition-SqStruct-w₁ sq');
-            w₂' = in_eq (CommSq.fac_right s ⦃hsq = h s⦄);
+        -- The inclusion `ι_iteration Φ J` is a transfinite composition of
+        -- shape `J` of morphisms in `SmallObject.SuccStruct.prop Φ`.
+        abbrev pub transfinite_composition_of_shape_ι_iteration :
+            MorphismProperty.TransfiniteCompositionOfShape (prop Φ) J ι_iteration
+        transfinite_composition_of_shape_ι_iteration = record {
+          to_transfinite_composition_of_shape = record {
+            F = iteration_functor Φ J;
+            iso_bot = iteration_functor_obj_bot_iso;
+            is_well_order_continuous = is_well_order_continuous_iteration_functor Φ J;
+            incl = (iteration_cocone Φ J).ι;
+            is_colimit = is_colimit_iteration_cocone Φ J;
+            fac' = unfold Up.TransfiniteIteration.SmallObject.SuccStruct.ι_iteration in in_refl;
           };
-      map_succ' =
-          unfold DFunLike.coe transfinite_composition-SqStruct-map in
-          λ _ _ _. in_eq (transfinite_composition-SqStruct-ext (simp CommSq.fac_left));
-      lift = λ _ hj s. transfinite_composition-well_order_induction_data-lift (dec hj) s;
-      map_lift' =
-          unfold DFunLike.coe OrderHom.Subtype-val Set Set.Iio ◌∈ᵖ◌ in
-          λ _ hj s _ hij.
-            in_eq (transfinite_composition-well_order_induction_data-map-lift hj s hij);
-    }
+          map_mem' =
+              unfold Order.succ Set Set.Iic iter ◌∈ᵖ◌ ◌≤ᵖ◌ in
+              λ j hj.
+                let I = iter Φ (Order.succ j) in
+                (prop_iff _ _).1 (
+                  simp
+                    (arrow_mk-iteration_functor-map _ _ _ (Order.le-succ j) I
+                        (Std.le_refl {α = J} _),
+                      iteration_functor-obj _ _ I (Order.le-succ j))
+                    ((prop_iff _ _).0
+                      (Iteration.prop_map-succ I j (Order.lt-succ_of_not-IsMax hj))));
+        }
 
-    mod _ {c : Cocone F} (hc : IsColimit c) ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄ {X Y : C}
-        {p : X ⟶⟨ 𝒞 ⟩ Y} where
-      pub transfinite_composition-has_lift :
-          {f : F.obj ⊥ₒ ⟶⟨ 𝒞 ⟩ X} {g : c.pt ⟶⟨ 𝒞 ⟩ Y} ⦃wocF : Functor.IsWellOrderContinuous F⦄
-          (hF : (j : J)
-            → ¬ IsMax j
-            → HasLiftingPropertyFixedBot
-                (F $₁ hom_of_le (Order.le-succ j))
-                p
-                ((⇓ c.ι).app (Order.succ j) ≫ g))
-          (sq : CommSq f ((⇓ c.ι).app ⊥ₒ) p g)
-          → CommSq.HasLift sq
-      unfolding CategoryStruct-id DFunLike.coe Functor.sections transfinite_composition-SqStruct-map
-          Set Surjectiveᵖ ◌∈ᵖ◌
-      transfinite_composition-has_lift {f} {g} hF sq =
-          obtain
-            (Surjective.unfold
-              (Functor.WellOrderInductionData.surjective
-                (transfinite_composition-well_order_induction_data c f g hF))
-              (record {
-                f' = f;
-                w₁' = in_eq (ap (◌≫ f) (Functor.map-id F ⊥ₒ) ∙ Category.id-comp f);
-                w₂' = in_eq (CommSq.w sq);
-              }))
-            λ s hs.
-              let t : Cocone F = record {
-                pt = X;
-                ι = ⇑ (record {
-                  app = λ j. (s.0 (j ᵒᵖ₀)).f';
-                  naturality' = in_all₃ λ j j' g'. in_eq (
-                      ap (λ u. u.f')
-                        (out_eq (s.1 ⬝ (j' ᵒᵖ₀) ⬝ (j ᵒᵖ₀) ⬝ Quiver.Hom-op ⦃quiV = _⦄ g'))
-                      ∙ sym (Category.comp-id _));
-                });
-              } in
-              let l = hc.desc t in
-              CommSq.HasLift.mk (Nonempty.intro (record {
-                l = l;
-                fac_left' = in_eq (IsColimit.fac hc t ⊥ₒ ∙ ap (λ u. u.f') hs);
-                fac_right' = in_eq (
-                    IsColimit.hom_ext hc λ j.
-                      sym (Category.assoc _ _ _)
-                      ∙ ap (◌≫ p) (IsColimit.fac hc t j)
-                      ∙ transfinite_composition-SqStruct-w₂ (s.0 (j ᵒᵖ₀)));
-              }))
+        pub transfinite_composition_of_shape_ι_iteration-F :
+            transfinite_composition_of_shape_ι_iteration.F ≡ iteration_functor Φ J
+        transfinite_composition_of_shape_ι_iteration-F = refl
 
-      pub transfinite_composition-HasLiftingPropertyFixedBot-ι-app-bot :
-          {g : c.pt ⟶⟨ 𝒞 ⟩ Y} ⦃wocF : Functor.IsWellOrderContinuous F⦄
-          (hF : (j : J)
-            → ¬ IsMax j
-            → HasLiftingPropertyFixedBot
-                (F $₁ hom_of_le (Order.le-succ j))
-                p
-                ((⇓ c.ι).app (Order.succ j) ≫ g))
-          → HasLiftingPropertyFixedBot ((⇓ c.ι).app ⊥ₒ) p g
-      transfinite_composition-HasLiftingPropertyFixedBot-ι-app-bot hF =
-          HasLiftingPropertyFixedBot.fold λ _. transfinite_composition-has_lift hF
+        pub transfinite_composition_of_shape_ι_iteration-is_colimit :
+            transfinite_composition_of_shape_ι_iteration.is_colimit ≡ is_colimit_iteration_cocone Φ
+              J
+        transfinite_composition_of_shape_ι_iteration-is_colimit = refl
 
-      pub transfinite_composition-HasLiftingProperty-ι-app-bot :
-          ⦃wocF : Functor.IsWellOrderContinuous F⦄
-          (hF : (j : J) → ¬ IsMax j → HasLiftingProperty (F $₁ hom_of_le (Order.le-succ j)) p)
-          → HasLiftingProperty ((⇓ c.ι).app ⊥ₒ) p
-      transfinite_composition-HasLiftingProperty-ι-app-bot hF = mk λ f' g'.
-          transfinite_composition-has_lift λ j hj.
-            HasLiftingPropertyFixedBot.fold
-              λ b' sq2. sq_has_lift_of_has_lifting_property _ p sq2 ⦃hip = hF j hj⦄
+        pub transfinite_composition_of_shape_ι_iteration-iso_bot :
+            transfinite_composition_of_shape_ι_iteration.iso_bot ≡ iteration_functor_obj_bot_iso
+        transfinite_composition_of_shape_ι_iteration-iso_bot = refl
 
-pub mod MorphismProperty where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    instance pub is_stable_under_transfinite_composition_of_shape_llp {μ} :
-        (W : MorphismProperty (𝒞 ˢᵗ)) (J : Type μ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
-        ⦃oJ' : SuccOrder J⦄ ⦃oJ'' : OrderBot J⦄ ⦃wflJ : WellFoundedLt J⦄
-        → IsStableUnderTransfiniteCompositionOfShape (llp W) J
-    unfolding llp transfinite_compositions_of_shape ◌≤ᵖ◌
-    is_stable_under_transfinite_composition_of_shape_llp W J =
-        (IsStableUnderTransfiniteCompositionOfShape.iff _ _).1 (
-          in_all₄ λ _ Y f a. nonempty_elim a λ h.
-            (MorphismProperty.Arrow.mk-iso_iff (llp W) (
-                mathlib.CategoryTheory.Comma.Arrow.Arrow.iso_mk (Iso.symm h.iso_bot) (Iso.refl 𝒞 Y)
-                  (in_eq (simp (TransfiniteCompositionOfShape.fac, Category.comp-id))))).1
-              (in_all₄ λ x x' p hp. enc (
-                HasLiftingProperty.transfinite_composition-HasLiftingProperty-ι-app-bot h.is_colimit
-                  {p = p} ⦃wocF = h.is_well_order_continuous⦄
-                  λ j hj. dec (h.map_mem' j hj ⬝ x ⬝ x' ⬝ p ⬝ hp))))
+        pub transfinite_composition_of_shape_ι_iteration-incl :
+            transfinite_composition_of_shape_ι_iteration.incl ≡ (iteration_cocone Φ J).ι
+        transfinite_composition_of_shape_ι_iteration-incl = refl
 
-    instance pub is_stable_under_transfinite_composition_llp {μ} :
-        (W : MorphismProperty (𝒞 ˢᵗ)) → IsStableUnderTransfiniteComposition {ℓ, κ, μ} (llp W)
-    is_stable_under_transfinite_composition_llp W =
-        IsStableUnderTransfiniteComposition.mk λ K i i2 i3 i4.
-          is_stable_under_transfinite_composition_of_shape_llp W K.carrier ⦃cJ = K.coded⦄ ⦃oJ = i⦄
-            ⦃oJ' = i2⦄ ⦃oJ'' = i3⦄ ⦃wflJ = i4⦄
+      mod _ {μ} {J : Type μ} ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄ ⦃oJ' : OrderBot J⦄
+          ⦃oJ'' : SuccOrder J⦄ ⦃wflJ : WellFoundedLt J⦄ ⦃iosJC : HasIterationOfShape J 𝒞⦄ (j : J)
+          (hj : ¬ IsMax j) where
+        pub prop_iteration_functor-map-succ : El (
+            prop Φ
+              ((iteration_functor Φ J).obj j)
+              ((iteration_functor Φ J).obj (Order.succ j))
+              (iteration_functor Φ J $₁ hom_of_le (Order.le-succ j)))
+        prop_iteration_functor-map-succ =
+            MorphismProperty.TransfiniteCompositionOfShape.map-mem
+              (transfinite_composition_of_shape_ι_iteration J) j hj
 
-    pub transfinite_compositions_of_shape-le-llp-rlp {μ} :
-        (W : MorphismProperty (𝒞 ˢᵗ)) (J : Type μ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
-        ⦃oJ' : SuccOrder J⦄ ⦃oJ'' : OrderBot J⦄ ⦃wflJ : WellFoundedLt J⦄
-        → transfinite_compositions_of_shape W J ≤ llp (rlp W)
-    unfolding Monotoneᵖ
-    transfinite_compositions_of_shape-le-llp-rlp W J =
-        let st : IsStableUnderTransfiniteCompositionOfShape (llp (rlp W)) J =
-          is_stable_under_transfinite_composition_of_shape_llp (rlp W) J in
-        let mono : transfinite_compositions_of_shape W J
-            ≤ transfinite_compositions_of_shape (llp (rlp W)) J =
-          transfinite_compositions_of_shape-Monotone J ⬝ W ⬝ llp (rlp W) ⬝ le-llp-rlp W in
-        le_trans mono ((IsStableUnderTransfiniteCompositionOfShape.iff (llp (rlp W)) J).0 st)
+        -- When `j` is not a maximal element, then
+        -- `(iteration_functor Φ J).obj (Order.succ j)` is isomorphic to
+        -- `Φ.succ ((iteration_functor Φ J).obj j)`.
+        unfoldable pub iteration_functor_obj_succ_iso :
+            (iteration_functor Φ J).obj (Order.succ j) ≅⟨ 𝒞 ⟩ Φ.succ ((iteration_functor Φ J).obj j)
+        iteration_functor_obj_succ_iso =
+            eq_to_iso 𝒞 (in_eq (sym (prop-succ-eq prop_iteration_functor-map-succ)))
 
-    pub transfinite_compositions_of_shape-pushouts-coproducts-le-llp-rlp {μ ν} :
-        (W : MorphismProperty (𝒞 ˢᵗ)) (J : Type μ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
-        ⦃oJ' : SuccOrder J⦄ ⦃oJ'' : OrderBot J⦄ ⦃wflJ : WellFoundedLt J⦄
-        → transfinite_compositions_of_shape (pushouts (coproducts {ℓ, κ, ν} W)) J ≤ llp (rlp W)
-    transfinite_compositions_of_shape-pushouts-coproducts-le-llp-rlp W J =
-        rw (rlp-pushouts, rlp-coproducts) at
-          (transfinite_compositions_of_shape-le-llp-rlp (pushouts (coproducts {ℓ, κ, ν} W)) J)
+        pub iteration_functor-map-succ :
+            iteration_functor Φ J $₁ hom_of_le (Order.le-succ j)
+            ≡ Φ.to_succ ((iteration_functor Φ J).obj j) ≫ iteration_functor_obj_succ_iso.inv
+        unfolding iteration_functor_obj_succ_iso eq_to_iso
+        iteration_functor-map-succ = prop-fac prop_iteration_functor-map-succ
 
-    pub retracts-transfinite_compositions_of_shape-pushouts-coproducts-le-llp-rlp {μ ν} :
-        (W : MorphismProperty (𝒞 ˢᵗ)) (J : Type μ) ⦃cJ : Coded J⦄ ⦃oJ : LinearOrder J⦄
-        ⦃oJ' : SuccOrder J⦄ ⦃oJ'' : OrderBot J⦄ ⦃wflJ : WellFoundedLt J⦄
-        → retracts (transfinite_compositions_of_shape (pushouts (coproducts {ℓ, κ, ν} W)) J)
-          ≤ llp (rlp W)
-    retracts-transfinite_compositions_of_shape-pushouts-coproducts-le-llp-rlp W J =
-        (le-llp_iff_le-rlp _ _).1 (
-          rw rlp-retracts (
-            (le-llp_iff_le-rlp _ _).0
-              (transfinite_compositions_of_shape-pushouts-coproducts-le-llp-rlp W J)))
+        pub iteration_functor-map-succ_assoc :
+            {Z : C} (h : (iteration_functor Φ J).obj (Order.succ j) ⟶⟨ 𝒞 ⟩ Z)
+            → iteration_functor Φ J $₁ hom_of_le (Order.le-succ j) ≫ h
+              ≡ Φ.to_succ ((iteration_functor Φ J).obj j) ≫ iteration_functor_obj_succ_iso.inv ≫ h
+        iteration_functor-map-succ_assoc h = rw iteration_functor-map-succ (Category.assoc _ _ h)
 
-    pub transfinite_compositions-le-llp-rlp {μ} :
-        (W : MorphismProperty (𝒞 ˢᵗ)) → transfinite_compositions {ℓ, κ, μ} W ≤ llp (rlp W)
-    transfinite_compositions-le-llp-rlp W = transfinite_compositions-le_iff.1 (le-llp-rlp W)
+  from SuccStruct use
+      is_well_order_continuous_iteration_functor as SuccStruct-is_well_order_continuous_iteration_functor
 
-    pub transfinite_compositions-pushouts-coproducts-le-llp-rlp {μ} : (W : MorphismProperty (𝒞 ˢᵗ))
-        → transfinite_compositions {ℓ, κ, μ} (pushouts (coproducts {ℓ, κ, μ} W)) ≤ llp (rlp W)
-    transfinite_compositions-pushouts-coproducts-le-llp-rlp W =
-        subst (λ R. transfinite_compositions (pushouts (coproducts W)) ≤ llp R)
-          (rlp-pushouts (coproducts W) ∙ rlp-coproducts W)
-          (transfinite_compositions-le-llp-rlp (pushouts (coproducts W)))
-
-    pub retracts-transfinite_composition-pushouts-coproducts-le-llp-rlp {μ} :
-        (W : MorphismProperty (𝒞 ˢᵗ))
-        → retracts (transfinite_compositions {ℓ, κ, μ} (pushouts (coproducts {ℓ, κ, μ} W)))
-          ≤ llp (rlp W)
-    retracts-transfinite_composition-pushouts-coproducts-le-llp-rlp W = (le-llp_iff_le-rlp _ _).1 (
-        rw rlp-retracts
-          ((le-llp_iff_le-rlp _ _).0 (transfinite_compositions-pushouts-coproducts-le-llp-rlp W)))
-
-pub from MorphismProperty use
-    is_stable_under_transfinite_composition_of_shape_llp as MorphismProperty-is_stable_under_transfinite_composition_of_shape_llp,
-    is_stable_under_transfinite_composition_llp as MorphismProperty-is_stable_under_transfinite_composition_llp
-
--- ── rulesets
-pub ruleset simps = (HasLiftingProperty.transfinite_composition-SqStruct-w₁,
-    HasLiftingProperty.transfinite_composition-SqStruct-w₂,
-    HasLiftingProperty.transfinite_composition-SqStruct-map-f',
-    HasLiftingProperty.transfinite_composition-SqStruct-w₂_assoc,
-    HasLiftingProperty.transfinite_composition-SqStruct-w₁_assoc,
-    HasLiftingProperty.transfinite_composition-well_order_induction_data-lift-f')
+pub from SmallObject.SuccStruct use
+    is_well_order_continuous_iteration_functor as SmallObject-SuccStruct-is_well_order_continuous_iteration_functor

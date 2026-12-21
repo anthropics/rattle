@@ -1,71 +1,67 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `ruleset S = L` (docs/surface-syntax.md §2.5, docs/elaborator/s4 §4.13 "Named sets") names a list of lemmas. As an
--- entry of `simp`'s list the name stands for its members, in its place and in their order. The kernel never hears
--- of a set: each use below is admitted only if the kernel checks the coercions that `simp` makes of the members.
+-- A fact of a record type that is listed by its name, or that a set brings, narrows a lemma to itself (docs/elaborator/s4 §4.13).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
+abbrev double : ℕ → ℕ
+double zero = zero
+double (suc n) = suc (suc (double n))
 
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+record Pos (n : ℕ) : Type 0 where
+  out : ℕ
 
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
+pos-one : Pos 1
+pos-one = record { out = zero }
 
-abbrev ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
-ap f p = λ i. f (p i)
+g : ℕ → ℕ
+g n = n
 
-abbrev +-zero : (n : ℕ) → n + zero ≡ n
-+-zero zero = refl
-+-zero (suc n) = ap suc (+-zero n)
+g-eq : {n : ℕ} → Pos n → Path ℕ (g n) n
+unfolding g
+g-eq {n} _ = λ _. n
 
-abbrev +-suc : (n k : ℕ) → n + suc k ≡ suc (n + k)
-+-suc zero k = refl
-+-suc (suc n) k = ap suc (+-suc n k)
+g-double : {n : ℕ} → Pos n → Path ℕ (g (double n)) (double n)
+unfolding g
+g-double {n} _ = λ _. double n
 
-abbrev suc-+ : (n k : ℕ) → suc (n + k) ≡ n + suc k
-suc-+ zero k = refl
-suc-+ (suc n) k = ap suc (suc-+ n k)
+ruleset laws = (g-eq, pos-one)
 
--- a tuple of lemmas; one entry, which needs no parentheses; a member marked `←`; a set in a set; a private one
-ruleset Nat·simp = (+-zero, +-suc)
+ruleset facts = (pos-one)
 
-ruleset One = +-zero
+at-a-hypothesis : (n : ℕ) → Pos n → Path ℕ (g n) n
+at-a-hypothesis n h = simp (laws, h)
 
-ruleset Turned = (+-zero, ← suc-+)
+at-the-fact : Path ℕ (g 1) 1
+at-the-fact = simp laws
 
-ruleset Both = (One, +-suc)
+where-only-the-fact-tells : Path ℕ (g 2) 2
+where-only-the-fact-tells = simp (g-double, facts)
 
-ruleset Hidden = (+-zero, +-suc)
+by-the-list-of-the-set : (n : ℕ) → Pos n → Path ℕ (g n) n
+by-the-list-of-the-set n h = simp (g-eq, pos-one, h)
 
-abbrev a1 : (f : ℕ → ℕ) (k : ℕ) → f (k + suc zero) ≡ f (suc k)
-a1 f k = simp Nat·simp refl
+only-at-the-fact : (n : ℕ) → Pos n → Path ℕ (g n) 1 → Path ℕ (g n) (g 1)
+only-at-the-fact n h e = simp laws e
 
-abbrev a2 : (f : ℕ → ℕ) (k : ℕ) → f (k + suc zero) ≡ f (suc k)
-a2 f k = simp Turned refl
+record Comm (a b : ℕ) : Type 0 where
+  out : ℕ
 
-abbrev a3 : (f : ℕ → ℕ) (k : ℕ) → f (k + suc zero) ≡ f (suc k)
-a3 f k = simp Both refl
+op : ℕ → ℕ → ℕ
+op a b = zero
 
-abbrev a4 : (f : ℕ → ℕ) (k : ℕ) → f (k + suc zero) ≡ f (suc k)
-a4 f k = simp Hidden refl
+comm : {a b : ℕ} → Comm a b → Path ℕ (op a b) (op b a)
+unfolding op
+comm _ = λ _. zero
 
--- beside entries of one's own
-abbrev a5 : (f g : ℕ → ℕ) (e : (n : ℕ) → g n ≡ n) (k : ℕ) → f (g k + zero) ≡ f k
-a5 f g e k = simp (One, e) refl
+symm : {a b : ℕ} → Comm a b → Comm b a
+symm c = record { out = c.out }
 
--- a name may be met twice
-abbrev a6 : (f : ℕ → ℕ) (k : ℕ) → f (k + suc zero) ≡ f (suc k)
-a6 f k = simp (Nat·simp, Both, +-zero) refl
+c12 : Comm 1 2
+c12 = record { out = zero }
 
--- on a hypothesis
-abbrev a7 : (P : ℕ → Type 0) (k : ℕ) → P (k + suc zero) → P (suc k)
-a7 P k h = simp Nat·simp at h
+-- A permutation stays at the fact, where it is not ordered.
+a-permutation : Path ℕ (op 1 2) (op 2 1)
+a-permutation = simp (comm, symm, c12)

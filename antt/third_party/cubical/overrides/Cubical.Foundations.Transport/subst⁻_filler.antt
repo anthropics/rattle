@@ -5,16 +5,9 @@ from cubical.Cubical.Foundations.Prelude use
     J, ◌∙◌, cong, sym, refl, subst, subst_refl, transport, transport_refl
 from cubical.Cubical.Foundations.GroupoidLaws use r_unit, l_unit, sym_refl
 
--- a dependent path over B ∘ rev p from b to coe 1 0 (B ∘ p) b: a com over B applied to rev's own
--- filler (x at m = 0, rev p at m = 1, p m along i = 0), whose i = 0 tube is the backward coercion
--- filler of b along B ∘ p and whose cap and i = 1 tube sit at its end.
-abbrev pub subst⁻_filler {ℓ ℓ'} :
+-- directly: a ↦ coe i 1 along p
+abbrev pub transport-filler_ext⁻ {ℓ} :
     {A : Type ℓ}
-    → {x : A} → {y : A} → (B : A → Type ℓ') → (p : ◌≡◌ {ℓ} {A = A} x y) → (b : B y)
-    → PathP {ℓ'}
-        (λ i. B (rev {A = A} (λ k. p k) i))
-        b
-        (subst⁻ {ℓ, ℓ'} {A = A} {x = x} {y = y} B p b)
-subst⁻_filler {A = A} {x = x} {y = y} B p b = λ i.
-    com 0 1 (m. B (hcom 0 m x [ i = 0 ↦ k. p k | i = 1 ↦ _. x ])) (coe 1 0 (k. B (p k)) b)
-      [ i = 0 ↦ m. coe 1 m (k. B (p k)) b | i = 1 ↦ _. coe 1 0 (k. B (p k)) b ]
+    → {B : Type ℓ} → (p : ◌≡◌ {ℓ + 1} {A = Type ℓ} A B)
+    → PathP {ℓ} (λ i. p i → B) (transport {ℓ} {A = p 0} {B = B} p) (λ x. x)
+transport-filler_ext⁻ {A = A} {B = B} p = λ i a. coe i 1 (j. p j) a

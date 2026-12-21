@@ -1,52 +1,60 @@
--- Copyright (c) 2024 Yakov Pechersky. All rights reserved.
+-- Copyright (c) 2024 Yaël Dillies, Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yakov Pechersky
+-- Authors: Yaël Dillies, Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- Casts for `mathlib.Algebra.Order.SuccPred.TypeTags`.
+-- # Algebraic properties of the successor function on `WithBot`
 
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Additive, Additive-unwrap-cast, Additive-wrap-cast, Multiplicative, Multiplicative-unwrap-cast,
-    Multiplicative-wrap-cast
-from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use Additive-preorder, Multiplicative-preorder
-from mathlib.Base.Notation use ⇑, ⇓
-from mathlib.Order.Defs.PartialOrder use Preorder, Preorder-to_le, Preorder-to_lt
-from mathlib.Order.SuccPred.Basic use PredOrder, SuccOrder
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #⟨◌⟩
+from mathlib.Algebra.Group.Monoid use AddZero-to_zero, zero-add
+from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
+    WithBot-add_monoid_with_one, WithBot-has_nat_cast, WithBot-one, WithBot-zero
+from mathlib.Algebra.Order.SuccPred.Basic use SuccAddOrder, SuccAddOrder-to_succ_order
+use mathlib.Algebra.Order.SuccPred.Basic.Order
+from mathlib.Algebra.Order.ZeroLeOne use ZeroLeOneClass
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Data.Nat.Cast.Defs use
+    AddMonoidWithOne, AddMonoidWithOne-to_add_monoid, one-add-one-eq-two
+use mathlib.Data.Nat.Cast.Defs.Nat
+from mathlib.Data.Nat.Init use AtLeastTwo
+from mathlib.Instances.Parts.Algebra use orders, semirings
+from mathlib.Order.BoundedOrder.Basic use OrderBot, le-bot_iff, not-lt-bot
+from mathlib.Order.Defs.PartialOrder use PartialOrder, Preorder
+from mathlib.Order.TypeTags use WithBot, WithBot-bot, WithBot-coded
+from mathlib.Order.WithBot use WithBot-order_bot, WithBot-partial_order
+from mathlib.Prelude.Base use Coded, refl, ℕ, 𝟘, 𝟙, ◌+◌, ◌<◌, ◌↔◌, ◌≡◌, ◌≤◌
+use std.Logic.Iff
+pub mod WithBot where
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use
+      coe-nat_cast, coe-pos, one-le-coe, one-ne-bot
+  pub from mathlib.Order.SuccPred.WithBot.WithBot use succ, succ-coe
+  pub from mathlib.Order.TypeTags.WithBot use rec_bot_coe
 
-pub mod SuccOrder where
-  abbrev pub via_multiplicative {ℓ} :
-      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : SuccOrder α) → SuccOrder (Multiplicative α)
-  via_multiplicative x = record {
-    succ = λ a. ⇑ (x.succ (⇓ a));
-    le_succ' = unfold Multiplicative in x.le_succ';
-    max_of_succ_le' = unfold Multiplicative in x.max_of_succ_le';
-    succ_le_of_lt' = unfold Multiplicative in x.succ_le_of_lt';
-  }
+pub mod WithBot where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃oα' : OrderBot α⦄
+      ⦃mα : AddMonoidWithOne α⦄ ⦃oα'' : SuccAddOrder α⦄ where
+    pub succ-nat_cast : (n : ℕ) → succ {α = α} (ℕ↑ n) ≡ ℕ↑ n + 𝟙
+    succ-nat_cast n = rw (← coe-nat_cast n, succ-coe, Order.succ-eq-add-one) refl
 
-  abbrev pub via_additive {ℓ} :
-      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : SuccOrder α) → SuccOrder (Additive α)
-  via_additive x = record {
-    succ = λ a. ⇑ (x.succ (⇓ a));
-    le_succ' = unfold Additive in x.le_succ';
-    max_of_succ_le' = unfold Additive in x.max_of_succ_le';
-    succ_le_of_lt' = unfold Additive in x.succ_le_of_lt';
-  }
+    pub succ-zero : succ {α = α} 𝟘 ≡ 𝟙
+    succ-zero = rw (← Nat.cast-zero {R = WithBot α}, succ-nat_cast 0, Nat.cast-zero, zero-add) refl
 
-pub mod PredOrder where
-  abbrev pub via_multiplicative {ℓ} :
-      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : PredOrder α) → PredOrder (Multiplicative α)
-  via_multiplicative x = record {
-    pred = λ a. ⇑ (x.pred (⇓ a));
-    pred_le' = unfold Multiplicative in x.pred_le';
-    min_of_le_pred' = unfold Multiplicative in x.min_of_le_pred';
-    le_pred_of_lt' = unfold Multiplicative in x.le_pred_of_lt';
-  }
+    pub succ-one : succ 𝟙 ≡ #⟨ α ⟩ 2
+    succ-one = rw (← Nat.cast-one {R = WithBot α}, succ-nat_cast 1, Nat.cast-one {R = α},
+        one-add-one-eq-two {R = α})
 
-  abbrev pub via_additive {ℓ} :
-      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : PredOrder α) → PredOrder (Additive α)
-  via_additive x = record {
-    pred = λ a. ⇑ (x.pred (⇓ a));
-    pred_le' = unfold Additive in x.pred_le';
-    min_of_le_pred' = unfold Additive in x.min_of_le_pred';
-    le_pred_of_lt' = unfold Additive in x.le_pred_of_lt';
-  }
+    pub succ-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → succ (ℕ↑ {R = WithBot α} n) ≡ ℕ↑ n + 𝟙
+    succ-of_nat n = succ-nat_cast _
+
+  pub one-le_iff_pos {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃mα : AddMonoidWithOne α⦄
+      ⦃zloα : ZeroLeOneClass α⦄ ⦃h : NeZero {R = α} 𝟙⦄ ⦃oα' : SuccAddOrder α⦄ (a : WithBot α)
+      → 𝟙 ≤ a ↔ 𝟘 < a
+  one-le_iff_pos ⦃h⦄ a =
+      rec_bot_coe {C = λ x. 𝟙 ≤ x ↔ 𝟘 < x}
+        (λ h. absurd (one-ne-bot (le-bot_iff.0 h)), λ h. absurd (not-lt-bot h))
+        (λ y. Iff.trans one-le-coe (Iff.trans Order.one-le_iff_pos (Iff.symm coe-pos))) a
+
+-- ── rulesets
+pub ruleset simps = (WithBot.succ-zero, WithBot.succ-one, WithBot.succ-of_nat)

@@ -1,414 +1,536 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Folds over lanes, and tasks on the arguments.
+-- Finding the variant that a tag stands for.
 
-from Prim.Native.Nat use min, suc, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Internal.Calls use ForEach
+from Prim.Native.Nat use max, min, suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Adding use Appends, Finds, Has, always, ideal, the_word
+from Rattle.flat.specs.Internal.Aggregates use
+    HasPart, IsCounted, IsDecodable, MapsBelow, TakesPart, tag_at, variant_for
 from Rattle.flat.specs.Internal.Data use
-    Goes, Holds, IsThere, KeepsLists, Lowers, NoVariable, Runs, made_of
-from Rattle.flat.specs.Internal.Operating use
-    AreContents, Content, HoldsNumber, IsContent, WritesBinary
-from Rattle.flat.specs.Internal.Operating.Sides use HasLaneAt, IsReadable, TakesLane, lane_start
-from Rattle.flat.specs.Internal.Operating.Slow use
-    AreReadable, AreReady, BuildsScalar, BuildsVector, Built, CanStart, DoesScalar, DoesTask, Fair,
-    HoldViews, Inputs, IsFull, Right, Sees, SeesAll, View, WorkedSlowly, WorksSlowly, content_at,
-    fair_for, first, folded, is_whole, lanes_made, no_side, operand_count, right_for, second,
-    size_made, third
-from Rattle.flat.specs.Internal.Types use HasWidth, IsType, is_scalar
+    Goes, IsNumber, IsThere, IsWord, KeepsLists, Lowers, NoVariable, Runs
+from Rattle.flat.specs.Internal.Fine use AreFine, IsSide, Makes
+from Rattle.flat.specs.Lemmas.Fine.Adding use refines_then, side_stays
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Folding use
+    folds_compare, folds_constant, folds_select
 from Rattle.flat.specs.Lemmas.Readers.Lowering.Going use
-    both_last, each_lasts, goes_keeping, goes_less, goes_next, goes_then, holds_lasts, is_further,
-    nothing_avoids
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use
-    kept_alone, scalar_is_there, still_held, still_there
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Numbers use holds_alike
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use
-    Deed, lists_then, runs_as, runs_on, same_lists, still_fit
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Writing use extends_then
-from Rattle.flat.specs.Lemmas.Readers.Values.Lanes use
-    built_fewer, built_one, still_readable, still_viewed, views_last
+    both_last, fact_lasts, goes_less, number_lasts
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Rooms use links_refine, runs_linking
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use runs_as
+from Rattle.flat.specs.Lemmas.Readers.Values.Digits use holds_number, read_is_whole
+from Rattle.flat.specs.Lemmas.Readers.Values.Keys use tests_equality
+from Rattle.flat.specs.Lemmas.Readers.Values.Learning use
+    Both, Family, Learns, Outlasts, learns_as, learns_both, learns_nothing
+from Rattle.flat.specs.Lemmas.Readers.Values.Parts use FindsField
+from Rattle.flat.specs.Open use count
 from Rattle.flat.types use
-    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Written-Type,
-    lanes-sides-Side as Side, lanes-sides-Sides as Sides, lanes-tasks-Each as Each,
-    lanes-tasks-Task as Task
-from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself
-from Rattle.flat_rules.specs.Reading.Data use Regs
-from Rattle.flat_rules.specs.Reading.Known use Run
+    builder-Builder as Builder, builder-Link as Link, data-Datum as Datum, data-Form as Form,
+    data-Lowerer as Lowerer, data-Type as Kept
+from Rattle.flat_ir.specs.Operators use is_wide, is_width
+from Rattle.flat_ir.specs.Words use plain
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_rules.specs.Lemmas.Reading.Moving use covers_itself, moves_nothing
 from Rattle.flat_rules.specs.Reading.Moving use nothing
-from Rattle.mir.specs.Meaning use binary_op_of
-from Rattle.mir.types use operator-BinaryOp as BinaryOp
-from Rattle.o3_interface.specs.Lowered use MirState
-use Rattle.wide_run.specs.Run as Machine
-from Rattle.x64_backend.types use signature-Passing as Passing
-from Rattle.x64_refinement.specs.Lemmas.Places.Digits use digit_is_byte
-from RattleLanguage.Bytes use Bytes, digits
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Value use Value, no_provenance
+from Rattle.flat_stages.specs.Building use result_of
+from Rattle.layout.specs.Errors use to_maybe
+from Rattle.layout.specs.Shape use offsets_in, tags_in
+from Rattle.layout.specs.Types.Shape use Shape
+from Rattle.layout.specs.Types.ShapeParts use Parts
+from Rattle.layout.types use shape-Parts as Parts-variants
+from Rattle.x64_refinement.specs.Internal.Place use IsRun, Run
+from Rattle.x64_refinement.specs.Lemmas.Places.Counting use picks_variant
+from RattleLanguage.Bytes use Bytes, from_offset, read_digits
+from RattleLanguage.Layout.Shapes use index_of_tag
+from RattleLemmas.Widths use of_bool
 from RattleLists.Cases use by_test
-from native.List use length
-from std.Bool use false, true
+from RattleLists.Elements use is_below
+from native.Bool use eqb, ltb
+from native.List use get_elem?, length, length-map
+from native.Nat use mod-eq_of_lt, pow-le-pow_right
+from std.Bool use Bool, cond, false, not, true
 from std.List use List, [], ◌∷◌
-from std.Option use some, some-injective
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use
+    Option, Option as prelude-Option, get_or, none, none as None, some, some as Some, some-injective
 from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
-runs_both : {first second third : Lowerer} {Early Late : Deed}
-    → Runs first second NoVariable Early
-    → Runs second third NoVariable Late
-    → Runs first third NoVariable λ it known now. Early it known now × Late it known now
-runs_both early late = runs_on early late λ _ _ _ _ one other. (one, other)
+abbrev IsFound : (n first variant : ℕ) (tags : List (Option ℕ)) (otherwise : Option ℕ) → Type 0
+IsFound n first variant tags otherwise =
+    ((index : ℕ) × (first + index ≡ variant) × (get_elem? tags index ≡ some (some n)))
+    ⊎ (otherwise ≡ some variant)
 
-abbrev as_number : Value → (n : ℕ) → Content
-as_number value n = record {
-  value = value;
-  number = n;
-  address = 0;
-  image = digits n no_provenance;
-}
+tagged_or_not : (n first variant : ℕ) (tags : List (Option ℕ)) (otherwise : Option ℕ)
+    → index_of_tag n first tags otherwise ≡ some variant
+    → IsFound n first variant tags otherwise
+tagged_or_not _ _ _ [] _ found = inr found
+tagged_or_not n first variant (tag ∷ rest) otherwise found =
+    let Found = IsFound n first variant (tag ∷ rest) otherwise in
+    let later : index_of_tag n (first + 1) rest otherwise ≡ some variant → Found = λ is_later.
+      elim (tagged_or_not n (first + 1) variant rest otherwise is_later) [
+        | inl (index, same, has) ↦ inl (suc index, omega only same, has)
+        | inr other ↦ inr other
+      ] in
+    elim tag as (λ own. tag ≡ own → Found) [
+      | none ↦ λ is_none. later (rw is_none at found)
+      | some own ↦ λ is_own.
+          by_test (eqb own n)
+            (λ same.
+              let is_it : own ≡ n = grind_qf only same in
+              inl (0, omega only (some-injective first variant (rw (is_own, same) at found)),
+                rw (is_own, is_it)))
+            λ differs. later (rw (is_own, differs) at found)
+    ]
+      refl
 
-mod _ (it : Run) (now : MirState) (l : Lowerer) (regs : Regs) (bytes : Machine.Bytes) (side : Side)
-    (view : View) (index : ℕ) (sees : Sees side view index) where
-  pub has_lane :
-      Holds it now l side.value view.address view.image regs bytes
-      → HasLaneAt it now l side (lane_start side index) view.address view.image regs bytes
-  has_lane holds = (holds, sees.is_inside,
-      λ i inside unset. cc only (sym (sees.is_content.spells.each i inside) ∙ unset))
+unwraps : (it : prelude-Option ℕ) (n default : ℕ) → to_maybe it ≡ some n → get_or it default ≡ n
+unwraps (Some own) n _ same = some-injective own n same
+unwraps None _ _ never = absurd (cc only never)
 
-  pub lane_is_number : (held : Datum)
-      → (is_scalar held.ty.form ≡ true) × (held.ty.size ≡ side.lane.size)
-      → Holds it now l held 0 (content_at side view index).image regs bytes
-      → HoldsNumber it now l held (view.bits index) regs bytes
-  lane_is_number held (is_so, sized) holds _ =
-      let alike =
-        holds_alike it now l held 0 _ (digits (view.bits index) no_provenance) regs bytes is_so
-          (λ i inside.
-            digit_is_byte (view.bits index) no_provenance i
-            ∙ rw (← sees.is_plain) (sym (sees.is_content.spells.each i (rw (← sized) inside))))
-          holds in
-      rw (kept_alone l held is_so) (rw (kept_alone l held is_so) at alike)
+pub compared_width : (size low width most : ℕ)
+    → is_width size ≡ true
+    → (low ≡ size % 2 ^ 32) × (width ≡ min low 8) × (most ≡ max width 4)
+    → (is_wide most ≡ true) × (size ≤ most)
+compared_width _ _ _ _ fits how = grind_qf only (fits, how)
 
-seen_as_number : (side : Side) (view : View) (index : ℕ)
-    → Sees side view index
-    → IsContent side.lane (as_number (view.values index) (view.bits index))
-seen_as_number _ view index sees = record {
-  is_type = sees.is_content.is_type;
-  is_valid = sees.is_content.is_valid;
-  spells = record {
-    is_number = sees.is_content.spells.is_number;
-    is_small = sees.is_content.spells.is_small;
-    each = λ i _. rw sees.is_plain (digit_is_byte (view.bits index) no_provenance i);
-  };
-}
+are_counted : (parts : Parts) → length (tags_in parts) ≤ length (offsets_in parts)
+are_counted (Parts-variants.Elements _) = omega only
+are_counted (Parts-variants.Variants variants) =
+    rw (length-map variants _, length-map variants _) (omega only)
 
--- ## Folds
+mod _ (shape : Shape) where
+  abbrev pub variant_count : ℕ
+  variant_count = length (offsets_in shape.parts)
 
-mod _ (old : Lowerer) (operator : BinaryOp) (a b : Side) where
-  pub record Folded (new : Lowerer) (done : ℕ) (total : Datum) : Type 1 where
-    pub lists : KeepsLists old new
-    pub is_there : IsThere new total × IsType total.ty × (is_scalar total.ty.form ≡ true)
-    pub runs : Runs old new NoVariable λ it known now. (inputs : Inputs) (value : Value)
-        → Sees a inputs.x 0 × SeesAll b inputs.y
-        → folded (binary_op_of operator) (inputs.x.values 0) inputs.y.values done ≡ some value
-        → (n : ℕ) × IsContent total.ty (as_number value n)
-          × Goes old new it known now nothing (HoldViews it now old a b b inputs) λ regs bytes.
-            HoldViews it now old a b b inputs regs bytes × HoldsNumber it now new total n regs bytes
+  abbrev pub untagged : ℕ
+  untagged = get_or shape.untagged 0
 
-  abbrev pub Folds : (new : Lowerer) (done : ℕ) (total : Datum) → Type 1
-  Folds new done total = Lowers old new (AreReadable old a b b → Folded new done total)
+  -- What the code has until it finds the tag.
+  abbrev pub otherwise : ℕ
+  otherwise = get_or shape.untagged variant_count
 
-  pub folds_none :
-      (new : Lowerer) (total : Datum) → TakesLane old new a 0 a.lane.form total → Folds new 0 total
-  folds_none new total takes = record {
-    was_supported = takes.was_supported;
-    claim = λ is fit readable.
-        let has_width = readable.0.2 in
-        let (lists, typed, _, finds) = takes.claim is fit (readable.0, has_width) in
-        record {
-          lists = lists;
-          is_there = (finds.is_there, rw typed has_width.1, rw typed has_width.0);
-          runs = runs_as finds.runs λ it _ now _ did inputs value (sees, _) found. (inputs.x.bits 0,
-              rw (typed, ← some-injective _ value found) (seen_as_number a inputs.x 0 sees),
-              goes_less it (covers_itself it _ nothing)
-                (λ regs bytes _ views.
-                  (has_lane it now old regs bytes a inputs.x 0 sees views.0, views))
-                (goes_keeping it (views_last a b b it now inputs old readable (omega only))
-                  (did (inputs.x.address, inputs.x.image)))
-                λ regs bytes _ (holds, views). (views,
-                  lane_is_number it now new regs bytes a inputs.x 0 sees total
-                    (rw typed has_width.0, rw typed) holds));
-        };
-  }
+  abbrev pub tag_type : Kept
+  tag_type = record { form = Form.Unsigned; size = shape.tag.size }
 
-  pub folds_next : (l middle new : Lowerer) (done : ℕ) (total next result : Datum)
-      → done < b.count
-      → Folds l done total
-      → TakesLane l middle b done b.lane.form next
-      → WritesBinary middle new operator total next result
-      → Folds new (done + 1) result
-  folds_next l middle new done total next result inside folds takes writes = record {
-    was_supported = λ is. folds.was_supported (takes.was_supported (writes.was_supported is));
-    claim = λ is fit readable.
-        let was = writes.was_supported is in
-        let so_far = folds.claim (takes.was_supported was) fit readable in
-        let early = so_far.runs.writes.extends in
-        let later = still_fit so_far.runs.writes fit in
-        let has_width = readable.1.2 in
-        let (lists, typed, _, finds) =
-          takes.claim was later ((still_readable a b b early fit.1 readable).1, has_width) in
-        let late = finds.runs.writes.extends in
-        let (_, answers) =
-          writes.claim is (still_fit finds.runs.writes later)
-            ((still_there late later.1 total so_far.is_there.0, so_far.is_there.1), (finds.is_there,
-              rw typed has_width.1)) in
-        let operand = answers.is_operand in
-        let counted : done + 1 ≡ suc done = omega only in
-        record {
-          lists =
-              lists_then so_far.lists
-                (lists_then lists (rw answers.keeps (same_lists middle _ middle.words)));
-          is_there = (scalar_is_there new result operand.is_scalar operand.side, operand.is_type,
-              operand.is_scalar);
-          runs =
-              runs_on so_far.runs (runs_both finds.runs answers.runs)
-                λ it _ now _ did (takes_it, computes) inputs value (sees, all) found.
-                  let (before, is_before, is_value) = bind_found _ _ (rw counted at found) in
-                  let (x, has_x, gathers) = did inputs before (sees, all) is_before in
-                  let seen = all done inside in
-                  let asked : Content × Content =
-                    (as_number before x, content_at b inputs.y done) in
-                  let contents : AreContents [ (total, asked.0), (next, asked.1) ] =
-                    (has_x, (rw typed seen.is_content, tt)) in
-                  let (n, _, is_type, spells, goes) = computes asked value contents is_value in
-                  let Views = HoldViews it now old a b b inputs in
-                  (n,
-                    record {
-                      is_type = is_type;
-                      is_valid = answers.is_valid asked value contents is_value;
-                      spells = spells;
-                    },
-                    goes_next it (made_of l) (is_further it early)
-                      (covers_itself it _ nothing, covers_itself it _ nothing) gathers
-                      (goes_then it (made_of middle)
-                        (λ regs bytes. Views regs bytes × HoldsNumber it now l total x regs bytes)
-                        (is_further it late)
-                        (covers_itself it _ nothing, covers_itself it _ nothing)
-                        (both_last it (views_last a b b it now inputs old readable early.ops) (
-                          each_lasts it ℕ _ λ address.
-                            holds_lasts it now l total address _ (so_far.is_there.0, omega only)
-                              λ _. nothing_avoids it _ _))
-                        (λ regs bytes _ both.
-                          (has_lane it now l regs bytes b inputs.y done seen
-                              (still_viewed a b b it now inputs regs bytes early readable both.0).1,
-                            both))
-                        (takes_it (inputs.y.address, inputs.y.image))
-                        (λ regs bytes _ (lane, (views, held)).
-                          ((still_held late it now total 0 _ regs bytes so_far.is_there.0 (held 0),
-                              (lane, tt)),
-                            views))
-                        (goes_less it (covers_itself it _ nothing) (λ _ _ _ both. both)
-                          (goes_keeping it
-                            (views_last a b b it now inputs old readable
-                              (extends_then early late).ops)
-                            goes)
-                          λ _ _ _ (holds, views). (views, holds))));
-        };
-  }
+  -- A value, the number in its tag, and its variant.
+  pub record Tagged : Type 0 where
+    pub address : ℕ
+    pub image : Bytes
+    pub number : ℕ
+    pub variant : ℕ
+    pub reads : read_digits shape.tag.size (from_offset shape.tag.offset image) ≡ some number
+    pub is_inside : variant < variant_count
+    pub how :
+        (tag_at shape variant ≡ some number)
+        ⊎ ((variant ≡ untagged) × (tag_at shape variant ≡ none))
+    pub is_untagged : tag_at shape variant ≡ none → to_maybe shape.untagged ≡ some variant
+    pub is_alone : (other n : ℕ)
+        → tag_at shape other ≡ some n
+        → (n < 256 ^ shape.tag.size) × (eqb number n ≡ eqb variant other)
 
-  pub folds_all : (new : Lowerer) (total : Datum)
-      → Folds new b.count total
-      → DoesScalar old new (Task.Folds operator) a b total
-  folds_all new total folds = record {
-    was_supported = folds.was_supported;
-    claim = λ is fit (readable, _, _).
-        let so_far = folds.claim is fit readable in
-        (so_far.is_there.2,
-          built_one a b b _ _ total (record {
-            lists = so_far.lists;
-            is_there = (so_far.is_there.0, so_far.is_there.1);
-            runs = runs_as so_far.runs λ it _ _ _ did inputs (sees, all, found).
-                let (n, has, goes) = did inputs (inputs.lanes 0) (sees, all) found in
-                (n, has.spells.is_number,
-                  goes_less it (covers_itself it _ nothing) (λ _ _ _ views. views) goes
-                    λ _ _ _ (_, holds). holds);
-          }));
-  }
-
--- ## Fewer operands
-
-mod _ (old new : Lowerer) (a b c : Side) (IsFair Asks : Fair) (IsRight Tells : Right)
-    (result : Datum)
-    (asks : (it : Inputs) (index : ℕ) → IsFair it index → Asks (record it { z = it.y }) index)
-    (tells : (it : Inputs) (index n : ℕ)
-      → Tells (record it { z = it.y }) index n
-      → IsRight it index n) where
-  pub vector_on_two : (ty : Written-Type) (made : Side)
-      → BuildsVector old new a b b Asks Tells ty made result
-      → BuildsVector old new a b c IsFair IsRight ty made result
-  vector_on_two _ _ builds = record {
-    was_supported = builds.was_supported;
-    claim = λ is fit (((x, y, _), empty, (one, other, _)), kind, sized).
-        let (typed, built) =
-          builds.claim is fit (((x, y, y), empty, (one, other, other)), kind, sized) in
-        (typed, built_fewer a b c IsFair Asks IsRight Tells _ _ result asks tells built);
-  }
-
-  pub scalar_on_two :
-      BuildsScalar old new a b b Asks Tells result
-      → BuildsScalar old new a b c IsFair IsRight result
-  scalar_on_two builds = record {
-    was_supported = builds.was_supported;
-    claim = λ is fit ((x, y, _), empty, (one, other, _)).
-        let (is_so, built) = builds.claim is fit ((x, y, y), empty, (one, other, other)) in
-        (is_so, built_fewer a b c IsFair Asks IsRight Tells _ _ result asks tells built);
-  }
-
-pub signs_of_one : (old new : Lowerer) (ty : Written-Type) (a b c : Side) (result : Datum)
-    → DoesScalar old new Task.TakesSigns a a result
-    → BuildsScalar old new a b c
-        (fair_for ty a b c Task.TakesSigns)
-        (right_for ty a b c Task.TakesSigns)
-        result
-signs_of_one _ _ _ _ _ _ _ builds = record {
-  was_supported = builds.was_supported;
-  claim = λ is fit ((x, _, _), empty, (one, _, _)).
-      let (is_so, built) = builds.claim is fit ((x, x, x), empty, (one, one, one)) in
-      (is_so,
-        record {
-          lists = built.lists;
-          is_there = built.is_there;
-          runs = runs_as built.runs λ it _ _ _ did inputs fair.
-              let (bits, right, goes) = did (record inputs { y = inputs.x; z = inputs.x }) fair in
-              (bits, right,
-                goes_less it (covers_itself it _ _) (λ _ _ _ (own, _, _). (own, own, own)) goes
-                  λ _ _ _ holds. holds);
-        });
-}
-
--- ## The arguments
-
-is_full : (task : Task) (ty : Written-Type) (sides : Sides)
-    → CanStart task ty sides
-    → is_whole task ≡ true
-    → IsFull ty sides.made
-is_full (Task.Builds Each.Follows) _ _ can _ = can.0
-is_full (Task.Builds Each.Sets) _ _ can _ = can.0
-is_full (Task.Folds _) _ _ _ never = absurd (cc only never)
-is_full _ _ _ can whole = can whole
-
-mod _ (l : Lowerer) (sides : Sides) where
-  abbrev x : Side
-  x = first l.arguments sides
-
-  abbrev y : Side
-  y = second l.arguments sides
-
-  abbrev z : Side
-  z = third l.arguments sides
-
-  are_readable : (arguments : List (Datum × Passing))
-      → ForEach arguments (λ _ own _. IsType own.ty × IsThere l own)
-      → HasWidth sides.a.lane × HasWidth sides.b.lane × HasWidth sides.c.lane
-      → AreReadable l (first arguments sides) (second arguments sides) (third arguments sides)
-  are_readable [] _ _ =
-      let nowhere : IsReadable l no_side = (tt, λ _. refl, (refl, refl)) in
-      (nowhere, nowhere, nowhere)
-  are_readable [ p ] each (one, _, _) =
-      let (is_type, there) = each 0 p.0 p.1 refl in
-      let own : IsReadable l (first [ p ] sides) = (there, λ _. is_type, one) in (own, own, own)
-  are_readable [ p, q ] each (one, other, _) =
-      let (is_type, there) = each 0 p.0 p.1 refl in
-      let (also, too) = each 1 q.0 q.1 refl in
-      ((there, λ _. is_type, one), (too, λ _. also, other), (too, λ _. also, other))
-  are_readable (p ∷ q ∷ r ∷ _) each (one, other, last) =
-      let (is_type, there) = each 0 p.0 p.1 refl in
-      let (also, too) = each 1 q.0 q.1 refl in
-      let (typed, is_there) = each 2 r.0 r.1 refl in
-      ((there, λ _. is_type, one), (too, λ _. also, other), (is_there, λ _. typed, last))
-
-  mod _ (it : Run) (now : MirState) (address : ℕ → ℕ) (image : ℕ → Bytes) (inputs : Inputs)
-      (regs : Regs) (bytes : Machine.Bytes) where
-    abbrev IsAt : View → (index : ℕ) → Type 0
-    IsAt view index = (view.address ≡ address index) × (view.image ≡ image index)
-
-    are_viewed : (arguments : List (Datum × Passing))
-        → let last = length arguments - 1 in
-          IsAt inputs.x (min 0 last) × IsAt inputs.y (min 1 last) × IsAt inputs.z (min 2 last)
-          → ForEach arguments
-              (λ index own _. Holds it now l own (address index) (image index) regs bytes)
-          → HoldViews it now l
-              (first arguments sides)
-              (second arguments sides)
-              (third arguments sides)
-              inputs regs bytes
-    are_viewed [] _ _ = (λ _ never. absurd (omega only never), λ _ never. absurd (omega only never),
-        λ _ never. absurd (omega only never))
-    are_viewed [ p ] (one, other, last) each =
-        let held = each 0 p.0 p.1 refl in
-        (rw (one.0, one.1) held, rw (other.0, other.1) held, rw (last.0, last.1) held)
-    are_viewed [ p, q ] (one, other, last) each =
-        let held = each 1 q.0 q.1 refl in
-        (rw (one.0, one.1) (each 0 p.0 p.1 refl), rw (other.0, other.1) held,
-          rw (last.0, last.1) held)
-    are_viewed (p ∷ q ∷ r ∷ rest) (one, other, last) each =
-        let most = length (p ∷ q ∷ r ∷ rest) - 1 in
-        let (zeroth, next, final) : (min 0 most ≡ 0) × (min 1 most ≡ 1) × (min 2 most ≡ 2) =
-          grind_qf only in
-        (rw (one.0, one.1, zeroth) (each 0 p.0 p.1 refl),
-          rw (other.0, other.1, next) (each 1 q.0 q.1 refl),
-          rw (last.0, last.1, final) (each 2 r.0 r.1 refl))
-
-  pub works_slowly : (new last : Lowerer) (task : Task) (ty : Written-Type) (result : Datum)
-      → (length l.arguments ≡ operand_count task) × CanStart task ty sides
-      → ¬ (x.value.ty.form ≡ Form.Memory)
-        × ¬ (y.value.ty.form ≡ Form.Memory)
-        × ¬ (z.value.ty.form ≡ Form.Memory)
-      → DoesTask (record l { arguments = [] }) new task ty sides.made x y z result
-      → (last.is_supported ≡ true → (last ≡ new) × (result.ty ≡ ty))
-      → WorksSlowly l last task ty sides result
-  works_slowly new last task ty result (has_count, can) small (whole, alone) checked =
-      let idle = record l { arguments = [] } in
+  tagged : (address number variant : ℕ) (image : Bytes)
+      → IsDecodable shape
+      → read_digits shape.tag.size (from_offset shape.tag.offset image) ≡ some number
+      → variant_for shape number ≡ some variant
+      → Tagged
+  tagged address number variant image decodable reads found =
+      let (inside, how) : (variant < variant_count)
+          × ((tag_at shape variant ≡ some number)
+              ⊎ ((variant ≡ untagged) × (tag_at shape variant ≡ none))) =
+        elim (tagged_or_not number 0 variant (tags_in shape.parts) (to_maybe shape.untagged)
+          found) [
+            | inl (index, same, has) ↦
+                let is_it : index ≡ variant = omega only same in
+                (omega only (is_below _ index has, are_counted shape.parts, same),
+                  inl (rw (← is_it, has)))
+            | inr other ↦
+                let (inside, no_tag) = decodable.untagged variant other in
+                (inside, inr (sym (unwraps shape.untagged variant 0 other), no_tag))
+          ] in
       record {
-        was_supported = λ is.
-            let was : new.is_supported ≡ true = rw (← (checked is).0) is in
-            by_test (is_whole task) (λ test. (whole test).was_supported was)
-              λ test. (alone test).was_supported was;
-        claim = λ is fit (each, empty, is_type, (has_width, of_x, of_y, of_z)).
-            let (same, typed) = checked is in
-            let was : new.is_supported ≡ true = rw (← same) is in
-            let ready : AreReady idle new x y z (λ _ _. Unit) (λ _ _ _. Unit) =
-              (are_readable l.arguments each (of_x, of_y, of_z), empty, small) in
-            let Done = λ (count size : ℕ).
-              Built idle new x y z (fair_for sides.made.lane x y z task)
-                (right_for sides.made.lane x y z task) count size result in
-            let (built, (other, scalar, total)) : Done (lanes_made task sides)
-                  (size_made task ty sides)
-                × (¬ (ty.form ≡ Form.Memory)
-                    × (is_whole task ≡ false → is_scalar ty.form ≡ true)
-                    × (lanes_made task sides * size_made task ty sides ≡ ty.size)) =
-              by_test (is_whole task)
+        address = address;
+        image = image;
+        number = number;
+        variant = variant;
+        reads = reads;
+        is_inside = inside;
+        how = how;
+        is_untagged = λ no_tag.
+            elim (tagged_or_not number 0 variant (tags_in shape.parts) (to_maybe shape.untagged)
+              found) [
+                | inl (index, same, has) ↦
+                    let is_it : index ≡ variant = omega only same in
+                    absurd (cc only (rw (← is_it, has) at no_tag))
+                | inr other ↦ other
+              ];
+        is_alone = λ other n has.
+            let (small, back) = decodable.tagged other n has in
+            (small,
+              by_test (eqb number n)
                 (λ test.
-                  let (form, _, sized) = is_full task ty sides can test in
-                  rw test
-                    (((whole test).claim was fit (ready, (is_type, form), (has_width, sized))).1,
-                      (λ never. cc only (form, never), λ never. absurd (cc only never), sym sized)))
+                  let same : number ≡ n = grind_qf only test in
+                  grind_qf only (test, some-injective variant other (sym found ∙ rw same back)))
                 λ test.
-                  let (is_so, made) = (alone test).claim was fit ready in
-                  let form : is_scalar ty.form ≡ true = rw (← typed) is_so in
-                  rw test (rw (← typed) made, (λ never. cc only (rw never at form), λ _. form,
-                    omega only)) in
-            subst (λ own. WorkedSlowly l own task ty sides result) (sym same)
-              (record {
-                lists = built.lists;
-                is_there = (built.is_there, typed, other);
-                has_count = has_count;
-                suits = (can, scalar);
-                is_full = total;
-                runs = runs_as built.runs λ it _ now _ did given inputs are_of fair.
-                    let (bits, right, goes) = did inputs fair in
-                    (bits, right,
-                      goes_less it (covers_itself it _ _)
-                        (λ regs bytes _.
-                          are_viewed it now given.address given.image inputs regs bytes l.arguments
-                            are_of)
-                        goes λ _ _ _ holds. holds);
-              });
+                  by_test (eqb variant other)
+                    (λ also.
+                      let same : variant ≡ other = grind_qf only also in
+                      absurd (elim how [
+                        | inl own ↦
+                            grind_qf only (test, some-injective number n (sym own ∙ rw same has))
+                        | inr (_, no_tag) ↦ cc only (rw same at no_tag, has)
+                      ]))
+                    λ neither. test ∙ sym neither);
       }
+
+  mod _ (old : Lowerer) (whole : Datum) where
+    abbrev pub HasTag : Family Tagged
+    HasTag it now asked regs bytes =
+        0 < shape.tag.size
+        → HasPart it now old whole asked.address shape.tag.offset shape.tag.size asked.image regs
+            bytes
+
+    abbrev pub IsVariant : (result : ℕ) → Family Tagged
+    IsVariant result it now asked = IsNumber it now result asked.variant
+
+    abbrev pub FindsVariant : (new : Lowerer) (result : ℕ) → Type 1
+    FindsVariant new result = Runs old new NoVariable λ it known now.
+        (address number variant : ℕ) (image : Bytes)
+        → IsDecodable shape
+        → read_digits shape.tag.size (from_offset shape.tag.offset image) ≡ some number
+        → variant_for shape number ≡ some variant
+        → Goes old new it known now nothing
+            (λ regs bytes.
+              0 < shape.tag.size
+              → HasPart it now old whole address shape.tag.offset shape.tag.size image regs bytes)
+            (IsNumber it now result variant)
+
+    finds_variant : {new : Lowerer} (result : ℕ)
+        → Learns old new Tagged HasTag (IsVariant result)
+        → FindsVariant new result
+    unfolding tagged
+    finds_variant _ learns =
+        runs_as learns λ _ _ _ _ moving address number variant image decodable reads found.
+          moving (tagged address number variant image decodable reads found)
+
+    pub has_one_variant : (b : Builder) (only result : ℕ)
+        → (shape.tag.size ≡ 0) × (only < 2 ^ 32)
+        → ((variant : ℕ) → variant_for shape 0 ≡ some variant → only ≡ variant)
+        → Finds old.b b (the_word result) (always (plain only)) × Makes old.b b false result
+        → FindsVariant (record old { b = b }) result
+    has_one_variant b only result (no_tag, small) is_only (finds, makes) =
+        runs_as
+          (learns_as {Needs = λ _ _ _ _ _. Unit} {Gives = λ it now _. IsNumber it now result only}
+            (λ (_ : Unit). tt) (λ _ _ _ _ _. Unit)
+            (folds_constant old b only result finds makes (omega only small))
+            (λ it _ _. fact_lasts it Unit) (λ _ _ _ _ _ _. (tt, tt)) λ _ _ _ _ _ both. both.0)
+          λ it _ _ _ moving _ number variant _ _ reads found.
+            let is_zero : number ≡ 0 = sym (some-injective 0 number (rw no_tag at reads)) in
+            rw (← is_only variant (rw is_zero at found))
+              (goes_less it (covers_itself it _ _) (λ _ _ _ _. tt) (moving tt) λ _ _ _ has. has)
+
+    -- ## With a tag
+
+    mod _ (word : ℕ) where
+      abbrev pub IsRead : Family Tagged
+      IsRead it now asked regs bytes =
+          IsNumber it now word asked.number regs bytes × (asked.number < 256 ^ shape.tag.size)
+
+      pub record ReadsTag (new : Lowerer) : Type 1 where
+        pub is_word : IsWord new word
+        pub runs : Learns old new Tagged HasTag IsRead
+
+      tag_is_read : {new : Lowerer}
+          → is_width shape.tag.size ≡ true
+          → FindsField old whole shape.tag.offset tag_type new (record { ty = tag_type; at = word })
+          → ReadsTag new
+      tag_is_read {new} fits finds = record {
+        is_word = finds.is_there;
+        runs =
+            learns_as (λ asked. (asked.address, asked.image)) (λ _ _ _ _ _. Unit) finds.runs
+              (λ it _ _. fact_lasts it Unit)
+              (λ _ _ asked _ _ has. ((has (grind_qf only fits),
+                  read_is_whole shape.tag.size asked.number _ asked.reads),
+                tt))
+              λ it now asked regs bytes (holds, _).
+                let (small, has) =
+                  holds_number it now regs bytes new (record { ty = tag_type; at = word }) 0
+                    asked.number _ (refl, refl, fits) asked.reads holds in
+                (rw (mod-eq_of_lt small) at has, small);
+      }
+
+      counted_is_variant : (asked : Tagged) (run : Run) (limit found : ℕ)
+          → (256 ^ shape.tag.size ≤ limit) × (asked.number < 256 ^ shape.tag.size)
+          → IsRun (tag_at shape) (to_maybe shape.untagged) limit run variant_count
+          → IsCounted run (to_maybe shape.untagged) limit asked.number found
+          → found ≡ asked.variant
+      counted_is_variant asked run limit found (enough, small) is_run (steps, fits, after, picked) =
+          picks_variant _ _ limit run variant_count is_run
+            (λ other n _ has. omega only ((asked.is_alone other n has).0, enough)) asked.number
+            steps (omega only (small, enough), fits) after asked.variant found
+            (elim asked.how [
+              | inl own ↦ inl (asked.is_inside, own)
+              | inr (_, no_tag) ↦ inr (asked.is_untagged no_tag,
+                  λ other _ has. grind_qf only (asked.is_alone other asked.number has).1)
+            ])
+            picked
+
+      pub counts_tags : {l : Lowerer} (b : Builder) (result : ℕ) (run : Run) (limit : ℕ)
+          → AreFine l.b × ReadsTag l
+          → 256 ^ shape.tag.size ≤ limit
+          → IsRun (tag_at shape) (to_maybe shape.untagged) limit run variant_count
+          → MapsBelow l.b b word result limit (IsCounted run (to_maybe shape.untagged) limit)
+          → IsSide b false result × FindsVariant (record l { b = b }) result
+      counts_tags {l} b result run limit (fine, reads) enough is_run counts =
+          let (made, runs) = counts.maps (fine, reads.is_word) in
+          let Small : Family Tagged = λ _ _ asked _ _. asked.number < 256 ^ shape.tag.size in
+          (made.1,
+            finds_variant result (
+              learns_both reads.runs (
+                learns_as {Asks = λ it now x. IsNumber it now word x}
+                  {Offers = λ it now x. IsNumber it now result (counts.function x)}
+                  (λ asked. asked.number) Small (runs l) (λ it _ _. fact_lasts it _)
+                  (λ _ _ _ _ _ read. read)
+                  λ _ _ asked _ _ (has, small).
+                    let same =
+                      counted_is_variant asked run limit _ (enough, small) is_run
+                        (counts.relates asked.number (omega only (small, enough))) in
+                    rw same at has)))
+
+      read_lasts : (l : Lowerer) → word < count l.b → Outlasts l IsRead
+      read_lasts _ early it now asked =
+          both_last it (number_lasts it now word asked.number early) (fact_lasts it _)
+
+      abbrev IsMatch : (variant result : ℕ) (is_negated : Bool) → Family Tagged
+      IsMatch variant result is_negated it now asked =
+          IsNumber it now result (
+            of_bool (cond is_negated (not (eqb asked.variant variant)) (eqb asked.variant variant)))
+
+      -- The code compares the tag with that of one variant.
+      mod _ {l : Lowerer} (first second : Builder) (variant number key width result : ℕ)
+          (is_negated : Bool) (Kept : Family Tagged) where
+        compares :
+            (tag_at shape variant ≡ some number) × (number < 2 ^ 64)
+            → (is_wide width ≡ true) × (shape.tag.size ≤ width)
+            → (word < count l.b)
+              × ((b : Builder) → count l.b ≤ count b → Outlasts (record l { b = b }) Kept)
+            → Finds l.b first (the_word key) (always (plain number)) × Makes l.b first false key
+            → Finds first second
+                (the_word result)
+                (result_of (ideal Kind.Compare width (cond is_negated 5 4) word key 0))
+              × Makes first second false result
+            → Learns l
+                (record l { b = second })
+                Tagged
+                (Both IsRead Kept)
+                (Both (IsMatch variant result is_negated) (Both IsRead Kept))
+        compares (has_tag, small) (wide, enough) (early, lasts) (finds, makes) (tests, made) =
+            let one = folds_constant l first number key finds makes small in
+            let more = one.writes.extends.ops in
+            learns_both {Between = Both (λ it now _. IsNumber it now key number) (Both IsRead Kept)}
+              (learns_as (λ _. tt) (Both IsRead Kept) one
+                (λ it now asked.
+                  both_last it (read_lasts l early it now asked)
+                    (lasts l.b (omega only) it now asked))
+                (λ _ _ _ _ _ kept. (tt, kept)) λ _ _ _ _ _ both. both)
+              (learns_as (λ asked. (asked.number, number)) (Both IsRead Kept)
+                (folds_compare (record l { b = first }) second (cond is_negated 5 4) width word key
+                  result (λ x y. cond is_negated (not (eqb x y)) (eqb x y)) tests made wide
+                  (tests_equality is_negated width))
+                (λ it now asked.
+                  both_last it
+                    (read_lasts (record l { b = first }) (omega only (early, more)) it now asked)
+                    (lasts first more it now asked))
+                (λ _ _ _ _ _ (is_key, kept). ((kept.0.0, is_key), kept))
+                λ _ _ asked _ _ (answer, kept).
+                  let (few, same) = asked.is_alone variant number has_tag in
+                  let room = pow-le-pow_right {n = 256} (omega only) enough in
+                  let (low, high) : (asked.number < 256 ^ width) × (number < 256 ^ width) =
+                    omega only (few, kept.0.1, room) in
+                  (rw (mod-eq_of_lt low, mod-eq_of_lt high, same) at answer, kept))
+
+      pub tells_two_apart :
+          {l : Lowerer} (first second : Builder) (variant number key width result : ℕ)
+          (is_negated : Bool)
+          → (variant_count ≡ 2) × (variant < 2) × (is_negated ≡ not (eqb variant 1))
+          → (tag_at shape variant ≡ some number) × (number < 2 ^ 64)
+          → (is_wide width ≡ true) × (shape.tag.size ≤ width)
+          → ReadsTag l
+          → Finds l.b first (the_word key) (always (plain number)) × Makes l.b first false key
+          → Finds first second
+              (the_word result)
+              (result_of (ideal Kind.Compare width (cond is_negated 5 4) word key 0))
+            × Makes first second false result
+          → FindsVariant (record l { b = second }) result
+      tells_two_apart {l} first second variant number key width result is_negated (two, inside, how)
+            tag fits reads constant test =
+          finds_variant result (
+            learns_both
+              (learns_both (learns_both reads.runs (learns_nothing l λ _ _ _ _ _ read. (read, tt)))
+                (compares first second variant number key width result is_negated
+                  (λ _ _ _ _ _. Unit) tag fits
+                  (reads.is_word.is_there.0, λ _ _ it _ _. fact_lasts it Unit) constant test))
+              (learns_nothing _ λ _ _ asked _ _ (answer, _).
+                let same : of_bool (
+                      cond is_negated (not (eqb asked.variant variant)) (eqb asked.variant variant))
+                    ≡ asked.variant =
+                  grind_qf only (two, inside, how, asked.is_inside) in
+                rw same at answer))
+
+      -- ## One variant after another
+
+      abbrev pub found_below : Tagged → (done : ℕ) → ℕ
+      found_below asked done = cond (ltb asked.variant done) asked.variant otherwise
+
+      abbrev pub HasSum : (sum done : ℕ) → Family Tagged
+      HasSum sum done it now asked = IsNumber it now sum (found_below asked done)
+
+      pub record Sums (new : Lowerer) (sum done : ℕ) : Type 1 where
+        pub are_words : IsWord new word × IsWord new sum
+        pub runs : Learns old new Tagged HasTag (Both IsRead (HasSum sum done))
+
+      pub sums_none : {l : Lowerer} (b : Builder) (sum : ℕ)
+          → otherwise < 2 ^ 32
+          → ReadsTag l
+          → Finds l.b b (the_word sum) (always (plain otherwise)) × Makes l.b b false sum
+          → Sums (record l { b = b }) sum 0
+      sums_none {l} b sum small reads (finds, makes) = record {
+        are_words = (side_stays makes.0 reads.is_word, makes.1);
+        runs = learns_both reads.runs (
+            learns_as (λ _. tt) IsRead
+              (folds_constant l b otherwise sum finds makes (omega only small))
+              (read_lasts l reads.is_word.is_there.0) (λ _ _ _ _ _ read. (tt, read))
+              λ _ _ asked _ _ (has, read).
+                let same : found_below asked 0 ≡ otherwise = grind_qf only in (read, rw same has));
+      }
+
+      pub still_read : {l : Lowerer} {sum done : ℕ} → Sums l sum done → ReadsTag l
+      still_read {l} sums = record {
+        is_word = sums.are_words.0;
+        runs = learns_both sums.runs (learns_nothing l λ _ _ _ _ _ both. both.0);
+      }
+
+      pub skips_untagged : {l : Lowerer} {sum : ℕ} (done : ℕ)
+          → tag_at shape done ≡ none
+          → Sums l sum done
+          → Sums l sum (done + 1)
+      skips_untagged {l} done no_tag sums = record {
+        are_words = sums.are_words;
+        runs = learns_both sums.runs (
+            learns_nothing l λ _ _ asked _ _ (read, has).
+              let same : found_below asked (done + 1) ≡ found_below asked done =
+                by_test (eqb asked.variant done)
+                  (λ test.
+                    let is_it : asked.variant ≡ done = grind_qf only test in
+                    elim asked.how [
+                      | inl own ↦ absurd (cc only (rw is_it at own, no_tag))
+                      | inr (_, own) ↦
+                          let same =
+                            unwraps shape.untagged _ variant_count (asked.is_untagged own) in
+                          grind_qf only (same, is_it)
+                    ])
+                  λ test. grind_qf only test in
+              (read, rw same has));
+      }
+
+      pub sums_more :
+          {l : Lowerer} (first second third last : Builder)
+          (sum done number key width matches own result : ℕ)
+          → done < 2 ^ 32
+          → (tag_at shape done ≡ some number) × (number < 2 ^ 64)
+          → (is_wide width ≡ true) × (shape.tag.size ≤ width)
+          → Sums l sum done
+          → Finds l.b first (the_word key) (always (plain number)) × Makes l.b first false key
+          → Finds first second
+              (the_word matches)
+              (result_of (ideal Kind.Compare width 4 word key 0))
+            × Makes first second false matches
+          → Finds second third (the_word own) (always (plain done)) × Makes second third false own
+          → Appends third last (record (ideal Kind.Select 8 0 own sum 0) { c = matches }) result
+            × Has third 0
+            × Makes third last false result
+          → Sums (record l { b = last }) result (done + 1)
+      sums_more {l} first second third last sum done number key width matches own result small tag
+            fits sums constant test (is_own, made_own) (picks, starts, made) =
+          let hit = λ (asked : Tagged). eqb asked.variant done in
+          let (tag_side, sum_side) = sums.are_words in
+          let Kept = Both IsRead (HasSum sum done) in
+          let onward = refines_then constant.1.0 test.1.0 in
+          let tag_later = side_stays onward tag_side in
+          let sum_later = side_stays onward sum_side in
+          let tag_last = side_stays made_own.0 tag_later in
+          let Matched : Family Tagged =
+            λ it now asked. IsNumber it now matches (of_bool (hit asked)) in
+          record {
+            are_words = (side_stays made.0 tag_last, made.1);
+            runs =
+                learns_both
+                  {Between = Both (λ it now _. IsNumber it now own done) (Both Matched Kept)}
+                  (learns_both {Between = Both Matched Kept}
+                    (learns_both sums.runs (
+                      compares first second done number key width matches false (HasSum sum done)
+                        tag fits (tag_side.is_there.0,
+                          λ _ later it now _.
+                            number_lasts it now sum _ (omega only (sum_side.is_there.0, later)))
+                        constant test))
+                    (learns_as (λ _. tt) (Both Matched Kept)
+                      (folds_constant (record l { b = second }) third done own is_own made_own
+                        (omega only small))
+                      (λ it now asked.
+                        both_last it (number_lasts it now matches _ test.1.1.is_there.0) (
+                          both_last it
+                            (read_lasts (record l { b = second }) tag_later.is_there.0 it now asked)
+                            (number_lasts it now sum _ sum_later.is_there.0)))
+                      (λ _ _ _ _ _ known. (tt, known)) λ _ _ _ _ _ both. both))
+                  (learns_as (λ asked. (hit asked, done, found_below asked done)) IsRead
+                    (folds_select (record l { b = third }) last matches own sum result picks starts
+                      made)
+                    (read_lasts (record l { b = third }) tag_last.is_there.0)
+                    (λ _ _ _ _ _ (is_done, (is_hit, (read, has))). ((is_hit, (is_done, has)), read))
+                    λ _ _ asked _ _ (total, read).
+                      let same : cond (hit asked) done (found_below asked done)
+                          ≡ found_below asked (done + 1) =
+                        by_test (hit asked) (λ here. rw here (grind_qf only here))
+                          λ other. rw other (grind_qf only other) in
+                      (read, rw same at total));
+          }
+
+      pub sums_noted : {l : Lowerer} {sum done : ℕ} (links : List Link)
+          → AreFine l.b
+          → Sums l sum done
+          → Sums (record l { b.links = links }) sum done
+      sums_noted {l} links fine sums =
+          let refines = links_refine l.b links fine in
+          record {
+            are_words = (side_stays refines sums.are_words.0, side_stays refines sums.are_words.1);
+            runs =
+                learns_both sums.runs
+                  (runs_linking l links λ it _ _ _. moves_nothing it λ _ _ _ (_, known). known);
+          }
+
+      pub sums_all : {l : Lowerer} {sum : ℕ} (done : ℕ)
+          → variant_count ≤ done
+          → Sums l sum done
+          → FindsVariant l sum
+      sums_all {l} {sum} done all sums = finds_variant sum (
+          learns_both sums.runs (
+            learns_nothing l λ _ _ asked _ _ (_, has).
+              let same : found_below asked done ≡ asked.variant =
+                grind_qf only (all, asked.is_inside) in
+              rw same at has))
+
+    pub reads_tag : {new : Lowerer} (result : Datum)
+        → is_width shape.tag.size ≡ true
+        → TakesPart old new whole shape.tag.offset tag_type result
+        → Lowers old new (IsThere old whole → KeepsLists old new × ReadsTag result.at new)
+    reads_tag {new} result fits takes = record {
+      was_supported = takes.was_supported;
+      claim = λ is_so fit there.
+          let (lists, same, _, finds) =
+            takes.claim is_so fit (there, fits, λ never. absurd (cc only never)) in
+          (lists,
+            tag_is_read result.at fits (
+              subst
+                (λ ty.
+                  FindsField old whole shape.tag.offset tag_type new
+                    (record { ty = ty; at = result.at }))
+                same finds));
+    }

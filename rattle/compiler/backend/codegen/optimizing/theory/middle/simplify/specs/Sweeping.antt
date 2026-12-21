@@ -1,31 +1,34 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What dead::sweep keeps as it goes: rows up to k have their fate, the rest are as they were, and
--- all else of the function stands.
+-- Dead code. Some registers are needed: what stays reads no others, and what goes writes another. A
+-- register that takes any value may take 0.
 from Prim.Native.Nat use ℕ
-from Rattle.mid.specs.Graph use line_of
-from Rattle.mid.types use Func, Inst
-from Rattle.simplify_theory.specs.Swept use Fate
-from native.List use get_or, length
-from std.Bool use Bool
+from Rattle.mid.specs.Graph use Code, Graph, Line, plain
+from Rattle.mid.types use Inst, Operand, Reg-Type as Reg
+from Rattle.simplify_theory.specs.Uses use All, Each, OfReg, end_inputs, line_inputs, output
+from RattleLemmas.Tests use Passes
+from std.Bool use Bool, false
+from std.List use List
+from std.Option use some
 from std.Path use ◌≡◌
 
--- all but the rows
-pub record Frame (f f' : Func) : Type 0 where
-  pub blocks : f'.blocks ≡ f.blocks
-  pub nblocks : f'.nblocks ≡ f.nblocks
-  pub full : f'.full ≡ f.full
-  pub operands : f'.operands ≡ f.operands
-  pub results : f'.results ≡ f.results
-  pub cases : f'.cases ≡ f.cases
-  pub params : f'.params ≡ f.params
-  pub area : f'.area ≡ f.area
-  pub rows : length f'.insts ≡ length f.insts
+mod _ (needed : ℕ → Bool) where
+  abbrev pub Needed : List Operand → Type 0
+  Needed = All (OfReg λ r. Passes (needed r))
 
-mod _ (needed : ℕ → Bool) (f : Func) where
-  mod _ (f' : Func) where
-    abbrev pub RowFate : ℕ → Type 0
-    RowFate row =
-        Fate needed (line_of f (get_or f.insts row Inst.Nop))
-          (line_of f' (get_or f'.insts row Inst.Nop))
+  pub data Fate : Line → Line → Type 0 where
+    stays : (x : Line) → Needed (line_inputs x) → Fate x x
+    goes :
+        (i : Inst) (d : ℕ) → output i ≡ some d → needed d ≡ false → Fate (plain i) (plain Inst.Nop)
+    -- any value may be 0
+    settles : (d : Reg) → Fate (plain (Inst.Havoc d)) (plain (Inst.Move d (Operand.Imm 0)))
+
+  abbrev pub SweptCode : Code → Code → Type 0
+  SweptCode c c' = Each Fate c.0 c'.0 × (c'.1 ≡ c.1) × Needed (end_inputs c.1)
+
+pub record Swept (G G' : Graph) : Type 0 where
+  pub needed : ℕ → Bool
+  pub params : G'.params ≡ G.params
+  pub area : G'.area ≡ G.area
+  pub blocks : Each (SweptCode needed) G.blocks G'.blocks

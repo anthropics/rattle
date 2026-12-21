@@ -3,5 +3,5 @@
 
 //= invalid: a pattern misses some values
 
-fn f(Some(_): Option<u8>) {}
+fn f(x: usize) { match x { 0..=18446744073709551615 => {} } }
 fn main() -> u8 { 0 }

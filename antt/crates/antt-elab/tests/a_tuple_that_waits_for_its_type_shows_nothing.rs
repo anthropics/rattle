@@ -1,55 +1,34 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A tuple whose type is not yet determined is put off until the rest of the call is read, and tried again. The refusal
-//! of such a try shows no type, so none is read in order to be shown.
+//! `hcom`, `com`, `cap` and a pair at a composite type carry their type into the term. Under `let`s that double a type the term names them.
 
-use antt_elab::session::{CheckOptions, Status, check_file_with};
+use antt_elab::session::{Status, check_file};
 
-/// The elaboration steps of `f`, which is admitted. Under twelve doublings it calls `memd x₁₂ ARGUMENT (λ z (p : ℕ × ℕ). zero)`. The argument is checked
-/// against `?A x₁₂`, which only the last argument determines, and `x₁₂`, written out, is a tree of 2¹² leaves.
-fn steps_with(before: &str, argument: &str) -> u64 {
-    let doublings: Vec<String> = (1..=12)
-        .map(|k| format!("  let x{k} = dup x{} in\n", k - 1))
-        .collect();
-    let text = format!(
-        "\
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-abbrev dup : {{A : Type 0}} → A → A × A
-dup x = (x , x)
-
-abbrev memd : {{Y : Type 0}} {{A : Y → Type 0}} (y : Y) → A y → ((z : Y) → A z → ℕ) → ℕ
-memd y x s = zero
-
-f : ℕ → ℕ
-f a =
-{before}  let x0 = a in
-{}  memd x12 {argument} (λ z (p : ℕ × ℕ). zero)
-",
-        doublings.concat()
-    );
-    antt_terms::with_large_stack(move |stack| {
-        let checked = check_file_with(&text, CheckOptions::on(stack));
-        let f = (checked.decls.iter())
-            .find(|d| d.name == "f")
-            .expect("the text declares it");
-        assert_eq!(f.status, Status::Admitted, "{:?}", f.errors);
-        f.steps.elaboration
-    })
-}
-
-/// The tuple costs little more than a variable of its type in its place. A variable's check is not put off, so no try of it is refused. To read
-/// `?A x₁₂` in order to show it is to walk `x₁₂` written out, a tree of 2¹³ − 1 nodes, at each try. So what the tuple costs more than the variable
-/// is held under that number. Measured when set: 5,298 steps with the tuple and 2,200 with a variable; with the reading put back, 46,259.
+/// Written out, `T24` has about 2 ^ 26 nodes.
 #[test]
-fn a_tuple_that_waits_for_its_type_has_no_type_read_to_be_shown() {
-    let a_variable = steps_with("  let pair : ℕ × ℕ = (a , a) in\n", "pair");
-    let a_tuple = steps_with("", "(a , a)");
-    assert!(
-        a_tuple < a_variable + (1 << 13),
-        "{a_tuple} steps with the tuple, {a_variable} with a variable"
-    );
+fn each_form_is_cheap_under_24_lets() {
+    let lets: String = (1..=24)
+        .map(|k| format!("let T{k} = T{0} → T{0} in ", k - 1))
+        .collect();
+    for form in [
+        "let x : T24 → T24 = λ u. hcom 0 1 u [ i = 0 ↦ _. u ]",
+        "let x : T24 → T24 = λ u. com 0 1 (_. T24) u [ ]",
+        "let x : T24 → hcom 0 1 T24 [ ] = λ u. ([ ], u)",
+        "let x : (L : 𝕀 → Type 0) → hcom 0 1 (L 0 × T24) [ i = 0 ↦ j. L j × T24 ] → L 0 × T24 = λ L u. cap u",
+        // (the composite type is a `let` too, and these two need its parts)
+        "let C : Type 0 = hcom 0 1 T24 [ i = 0 ↦ _. T24 ] in let x : C → T24 = λ u. cap u",
+        "let C : Type 0 = hcom 0 1 T24 [ ] in let x : T24 → C = λ u. ([ ], u)",
+    ] {
+        let text = format!(
+            "data N : Type 0 where\n  zero : N\n\nt : 𝕀 → N\nt i = let T0 = N → N in {lets}{form} in zero\n"
+        );
+        antt_terms::with_large_stack(move |stack| {
+            let checked = check_file(&text, stack);
+            let t = checked.decls.last().expect("t");
+            assert_eq!(t.status, Status::Admitted, "{form}: {:?}", t.errors);
+            let steps = t.steps.elaboration + t.steps.kernel;
+            assert!(steps < 20_000, "{form}: {steps} steps");
+        });
+    }
 }

@@ -1,9 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The check of a written clause runs the left-hand side only through the compiler's own definitions, never a `where`-bound
--- function (oracle.rs `state`). Both sides name the one lifted `go`, so
--- conversion compares its arguments and need not run `slow twenty`. Running the left-hand side until it met the body's head, which it never does here, would be refused at the step limit.
+-- As CostlyCallInAHelperAtTheBodysHead, in a `mutual` function block, where the compiled side's helper has already computed and
+-- the left-hand side's head is the user's own `hv`, a costly identity. The check runs nothing the user wrote
+-- (matches §13; oracle.rs `state`). Running the left-hand side through any definition but the
+-- body's head would run `hv`: refused at the step limit.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -37,9 +38,25 @@ twenty = plus four (plus four (plus four (plus four four)))
 abbrev slow : ℕ → Bool
 slow k = drain (pow k)
 
-abbrev v : Bool → ℕ → Bool
-v true k = go k
-  where
-  go : ℕ → Bool
-  go j = slow twenty
-v false k = false
+abbrev hv {ℓ} : {A : Type ℓ} → A → A
+hv a = elim (slow twenty) [ true ↦ a | false ↦ a ]
+
+mutual
+  data T : Type 0 where
+    lf : ℕ → T
+    nd : F → T
+  data F : Type 0 where
+    fn : F
+    fc : T → F → F
+
+abbrev mutual
+  fF : F → ℕ → ℕ
+  fF fn y = go (suc zero)
+    where
+    go : ℕ → ℕ
+    go zero = hv y
+    go (suc j) = hv (suc j)
+  fF (fc t g) y = fT t y
+  fT : T → ℕ → ℕ
+  fT (lf k) y = k
+  fT (nd g) y = fF g y

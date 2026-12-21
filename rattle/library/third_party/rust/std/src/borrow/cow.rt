@@ -1,456 +1,350 @@
 // Modified by Anthropic, 2026-12-14
 
-//! A value that is borrowed until it has to change.
+//! A priority queue.
 
-use core::cmp::Ordering;
-use core::hash::{Hash, Hasher};
-use core::ops::{Add, AddAssign, Deref, DerefSlice, DerefStr};
-use core::option::ToTarget;
-use crate::borrow::IntoOwned;
-use crate::boxed::{BoxSlice, BoxStr};
-use crate::fmt::{self, Debug, Display, Formatter};
-use crate::string::String;
-use crate::vec::Vec;
+mod drain;
+mod methods;
+pub(crate) mod sifting;
 
-/// This lets a reference decide its owner. It has no associated type, so a `Cow` holds no witness.
-pub trait OwnedAs<O> {}
+use crate::fmt::{self, Debug, Formatter};
+use crate::vec::{self, Vec};
+use core::clone::ExactClone;
+use core::marker::Model;
+use core::mem;
+use core::slice;
+use core::slice::sort::{ByOrd, sift_down, sort_heap};
+use sifting::{is_cheaper_to_rebuild, lower_root, raise};
 
-impl<R: IntoOwned<Owned = O>, O> OwnedAs<O> for R {}
+pub use drain::Drain;
+pub use methods::PeekMut;
 
-/// Its parameters are the reference and the owner, since the text or the slice itself isn't a type.
-///
-/// A bound of `IntoOwned` would make a type that holds it invariant in the reference's lifetime.
-#[derive(Clone, Drop)]
-#[str_form(CowStr)]
-#[slice_form(CowSlice)]
-#[sized_form(CowSized)]
-pub enum Cow<R: OwnedAs<O>, O> {
-    Borrowed(R),
-    Owned(O),
+pub type Iter<'a, T> = slice::Iter<'a, T>;
+pub type IntoIter<T> = vec::IntoIter<T>;
+
+/// The greatest element comes out first. Equal ones may not come out in the order that they went in.
+#[keyed_by(Ord)]
+pub struct BinaryHeap<T: Ord> {
+    elements: Vec<T>,
+
+    ghost order: { specs.binary_heap.IsHeap T-Ord.cmp elements },
 }
 
-pub type CowSized<'a, T> = Cow<&'a T, T>;
+impl<T: Ord> Model for BinaryHeap<T> {
+    ghost Value = { List T };
+    ghost BinaryHeap = { λ elements. elements };
+    ghost facts = { λ items. 2 * length items < specs.vec.address_space target × specs.vec.All {0} items T-facts };
+}
 
-pub type CowStr<'a> = Cow<&'a str, String>;
+unsafe impl<#[may_dangle] T: Drop + Ord> Drop for BinaryHeap<T> {
+    ghost dropped = { λ elements. specs.vec.All elements T-Drop.dropped };
 
-pub type CowSlice<'a, T> = Cow<&'a [T], Vec<T>>;
+    #[inline]
+    fn drop(&mut self)
+        total_if { specs.vec.All self (T-Drop.drop-total_if this-call) }
+        panics_only_if { specs.vec.Any self (λ value. T-Drop.drop-allows this-call value panic) }
+        spec defaults {
+            record { ends = λ bounds _ x _. (bounds.0).0 x; panics = λ cause. inl (inl (cause.1, cause.3)) }
+        };
+}
 
-impl<R: IntoOwned<Owned = O>, O> Cow<R, O> {
-    pub fn into_owned(self) -> O
-        ensures { specs.IsOwnerOf R-IntoOwned.into_owned_gives self result }
+impl<T: Ord> BinaryHeap<T> {
+    pub const fn new() -> BinaryHeap<T>
+        ensures { result ≡ [] }
     {
-        match self {
-            Cow::Borrowed(reference) => reference.into_owned(),
-            Cow::Owned(owned) => owned,
-        }
+        BinaryHeap { elements: Vec::new() }
     }
 
-    pub fn to_mut(&mut self) -> &mut O
+    pub fn with_capacity(capacity: usize) -> BinaryHeap<T>
+        ensures { result ≡ [] }
+    {
+        BinaryHeap { elements: Vec::with_capacity(capacity) }
+    }
+
+    /// The least element is first.
+    pub fn into_sorted_vec(self) -> Vec<T>
+        ensures { specs.cmp.Perm self result × specs.cmp.IsSorted T-Ord.cmp result }
+    {
+        let BinaryHeap { mut elements } = self;
+        sort_heap(elements.as_mut_slice(), ByOrd);
+        elements
+    }
+
+    pub fn clear(&mut self)
     where
-        O: Drop,
-        ensures before { specs.IsOwnerOf R-IntoOwned.into_owned_gives self.old result.old }
-        ensures after { self.new ≡ specs.owned result.new }
+        T: Drop,
+        ensures { self.new ≡ [] }
     {
-        if let Cow::Borrowed(reference) = *self {
-            *self = Cow::Owned(reference.into_owned());
-        }
-        match self {
-            Cow::Owned(owned) => owned,
-            Cow::Borrowed(_) => abort(),
-        }
+        self.elements.clear();
     }
-}
 
-impl<R: IntoOwned<Owned = O>, O: Default> Default for Cow<R, O> {
-    ghost is_default = { specs.IsOwned O-Default.is_default };
-
-    fn default() -> Self {
-        Cow::Owned(O::default())
-    }
-}
-
-impl<R: IntoOwned<Owned = O> + Debug, O: Debug> Debug for Cow<R, O> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match self {
-            Cow::Borrowed(reference) => R::fmt(reference, f),
-            Cow::Owned(owned) => O::fmt(owned, f),
-        }
-    }
-}
-
-impl<R: IntoOwned<Owned = O> + Display, O: Display> Display for Cow<R, O> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match self {
-            Cow::Borrowed(reference) => R::fmt(reference, f),
-            Cow::Owned(owned) => O::fmt(owned, f),
-        }
-    }
-}
-
-// ---- A plain reference
-
-impl<T: Clone> AsRef<T> for Cow<&T, T> {
-    fn as_ref(&self) -> &T {
-        &**self
-    }
-}
-
-impl<T: Clone> Deref for Cow<&T, T> {
-    type Target = T;
-
-    ghost deref_gives = { λ it target. target ≡ specs.contents it };
-
-    fn deref(&self) -> &T {
-        match self {
-            Cow::Borrowed(reference) => *reference,
-            Cow::Owned(value) => value,
-        }
-    }
-}
-
-core::lang::rust::loose_like!([+ Clone] Cow<&T, T>, |it| &**it);
-
-// ---- Text
-
-impl CowStr<'_> {
-    pub fn as_ref(&self) -> &str
-        ensures { result.now ≡ specs.contents self.now }
+    pub fn push(&mut self, value: T)
+        ensures { specs.cmp.Perm self.new (value ∷ self.old) }
     {
-        match self {
-            Cow::Borrowed(text) => *text,
-            Cow::Owned(text) => text.as_str(),
+        push_on(&mut self.elements, value);
+    }
+
+    pub fn pop(&mut self) -> Option<T>
+        ensures contents { specs.binary_heap.Takes self.old result self.new }
+        ensures greatest { specs.binary_heap.IsGreatest T-Ord.cmp self.old result }
+    {
+        pop_from(&mut self.elements)
+    }
+
+    pub fn len(&self) -> usize
+        ensures { result ≡ length self.now }
+    {
+        self.elements.len()
+    }
+
+    pub fn is_empty(&self) -> bool
+        ensures { result ≡ eqb (length self.now) 0 }
+    {
+        self.elements.is_empty()
+    }
+
+    pub fn peek(&self) -> Option<&T>
+        ensures found { specs.slice.Gets (0 < length self.now) (λ it. specs.slice.HasAt self.now 0 it.now) result }
+        ensures greatest {
+            specs.binary_heap.IsGreatest T-Ord.cmp self.now (elim result [ Some top ↦ Some top.now | None ↦ None ])
         }
+    {
+        self.elements.as_slice().first()
+    }
+
+    /// These two give the elements in no promised order.
+    pub fn iter(&self) -> Iter<'_, T>
+        ensures { result ≡ self.now }
+    {
+        self.elements.as_slice().iter()
+    }
+
+    pub fn into_vec(self) -> Vec<T>
+        ensures { result ≡ self }
+    {
+        let BinaryHeap { elements } = self;
+        elements
     }
 }
 
-impl AsStr for CowStr<'_> {
-    ghost as_ref_gives = { λ it text. text ≡ specs.contents it };
+impl<T: Ord> IntoIterator for BinaryHeap<T> {
+    type Item = T;
+    type IntoIter = IntoIter<T>;
 
-    #[inline]
-    fn as_ref(&self) -> &str {
-        self.as_ref()
+    ghost into_iter_gives = { λ it made. made ≡ it };
+
+    fn into_iter(self) -> IntoIter<T> {
+        self.into_vec().into_iter()
     }
 }
 
-impl DerefStr for CowStr<'_> {
-    ghost has_text = { λ it text. text ≡ specs.contents it };
+impl<'a, T: Ord> IntoIterator for &'a BinaryHeap<T> {
+    type Item = &'a T;
+    type IntoIter = Iter<'a, T>;
 
-    #[inline]
-    fn deref(&self) -> &str {
-        self.as_ref()
+    ghost into_iter_gives = { λ it made. made ≡ it.now };
+
+    fn into_iter(self) -> Iter<'a, T> {
+        self.iter()
     }
 }
 
-impl<'a, 'b: 'a> ToTarget for &'a CowStr<'b> {
-    type Target = &'a str;
-
-    ghost to_target_gives = { λ it target. target.now ≡ specs.contents it.now };
-
-    fn to_target(it: &'a CowStr<'b>) -> &'a str {
-        it.as_ref()
-    }
-}
-
-impl<'a> From<&'a str> for CowStr<'a> {
-    ghost from_gives = { λ text cow. specs.contents cow ≡ text.now };
-
-    #[inline]
-    fn from(text: &'a str) -> Self {
-        Cow::Borrowed(text)
-    }
-}
-
-impl<'a> From<&'a String> for CowStr<'a> {
-    ghost from_gives = { λ text cow. specs.contents cow ≡ text.now };
-
-    #[inline]
-    fn from(text: &'a String) -> Self {
-        Cow::Borrowed(text.as_str())
-    }
-}
-
-impl From<String> for CowStr<'_> {
-    ghost from_gives = { λ text cow. specs.contents cow ≡ text };
-
-    #[inline]
-    fn from(text: String) -> Self {
-        Cow::Owned(text)
-    }
-}
-
-impl<'a> From<CowStr<'a>> for String {
-    ghost from_gives = { λ cow text. text ≡ specs.contents cow };
-
-    #[inline]
-    fn from(text: CowStr<'a>) -> String {
-        text.into_owned()
-    }
-}
-
-impl<'a> From<CowStr<'a>> for BoxStr {
-    ghost from_gives = { λ cow text. text ≡ specs.contents cow };
-
-    #[inline]
-    fn from(text: CowStr<'a>) -> BoxStr {
-        text.into_owned().into_boxed_str()
-    }
-}
-
-impl PartialEq for CowStr<'_> {
-    ghost eq = { λ x y. specs.cmp.text_eq (specs.contents x) (specs.contents y) };
-
-    #[inline]
-    fn eq(&self, other: &Self) -> bool {
-        self.as_ref() == other.as_ref()
-    }
-}
-
-impl Eq for CowStr<'_> {}
-
-impl PartialOrd for CowStr<'_> {
-    ghost partial_cmp = { λ x y. Some (specs.cmp.text_cmp (specs.contents x) (specs.contents y)) };
-
-    #[inline]
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        self.as_ref().partial_cmp(&other.as_ref())
-    }
-}
-
-impl Ord for CowStr<'_> {
-    ghost cmp = { λ x y. specs.cmp.text_cmp (specs.contents x) (specs.contents y) };
-
-    #[inline]
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.as_ref().cmp(other.as_ref())
-    }
-}
-
-impl Hash for CowStr<'_> {
-    ghost hash = { λ x. specs.hash.text (specs.contents x) };
-
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.as_ref().hash(state);
-    }
-}
-
-impl<'a> Add<&'a str> for CowStr<'a> {
-    type Output = Self;
-
-    ghost gives = { λ start text result. specs.contents result ≡ specs.contents start ++ text.now };
-
-    #[inline]
+impl<T: Ord + Debug> Debug for BinaryHeap<T> {
     #[partial]
-    #[never_panics]
-    fn add(mut self, text: &'a str) -> Self {
-        self += text;
-        self
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
     }
 }
 
-impl<'a> AddAssign<&'a str> for CowStr<'a> {
-    ghost gives = { λ start text after. specs.contents after ≡ specs.contents start ++ text.now };
+impl<T: Ord + Clone + ExactClone> Clone for BinaryHeap<T> {
+    ghost is_clone = { λ original clone. specs.clone.IsEquality T-Clone.is_clone → clone ≡ original };
+    ghost exact = { specs.clone.given T-Clone.exact λ keys _ _ it. it keys };
 
-    #[partial]
-    #[never_panics]
-    fn add_assign(&mut self, text: &'a str) {
-        if self.is_empty() {
-            *self = Cow::Borrowed(text);
-        } else if !text.is_empty() {
-            self.to_mut().push_str(text);
-        }
+    fn clone(&self) -> BinaryHeap<T> {
+        BinaryHeap { elements: self.elements.clone() }
     }
 }
 
-impl<'a> Extend<CowStr<'a>> for String {
-    ghost extend_one_gives = { λ before item after. after ≡ before ++ specs.contents item };
+impl<T: Ord> Default for BinaryHeap<T> {
+    ghost is_default = { λ it. it ≡ [] };
+
+    fn default() -> BinaryHeap<T> {
+        BinaryHeap::new()
+    }
+}
+
+impl<'a, T: Ord + Copy + 'a> Extend<&'a T> for BinaryHeap<T> {
+    ghost extend_one_gives = { λ before item after. specs.cmp.Perm after (item.now ∷ before) };
 
     #[partial]
     #[never_panics]
     fn extend<I>(&mut self, items: I)
     where
-        I: IntoIterator<Item = CowStr<'a>> + Drop,
+        I: IntoIterator<Item = &'a T> + Drop,
         I::IntoIter: Drop,
     {
-        for item in items {
-            self.push_str(item.as_ref());
-        }
+        self.extend(items.into_iter().copied());
     }
 
-    #[inline]
-    fn extend_one(collection: &mut String, item: CowStr<'a>) {
-        collection.push_str(item.as_ref());
+    fn extend_one(collection: &mut BinaryHeap<T>, item: &'a T) {
+        collection.push(*item);
     }
 }
 
-impl<'a> FromIterator<CowStr<'a>> for String {
-    ghost start_gives = { λ it. it ≡ Some [] };
-    ghost collect_one_gives = { λ before item. specs.str.Appends before (specs.contents item) };
+impl<T: Ord + Drop> Extend<T> for BinaryHeap<T> {
+    ghost extend_one_gives = { λ before item after. specs.cmp.Perm after (item ∷ before) };
 
     #[partial]
     #[never_panics]
-    fn from_iter<I>(items: I) -> String
-    where
-        I: IntoIterator<Item = CowStr<'a>> + Drop,
-        I::IntoIter: Drop,
-    {
-        let mut collected = String::new();
-        collected.extend(items);
-        collected
-    }
-
-    #[inline]
-    fn start_collecting() -> Option<String> {
-        Some(String::new())
-    }
-
-    #[inline]
-    fn collect_one(collected: &mut String, item: CowStr<'a>, _more: usize) -> bool {
-        collected.push_str(item.as_ref());
-        true
-    }
-}
-
-macro_rules! collected_from {
-    ($($Item:ty),*) => {$(
-        impl<'a> FromIterator<$Item> for CowStr<'_> {
-            #[partial]
-            fn from_iter<I>(items: I) -> Self
-            where
-                I: IntoIterator<Item = $Item> + Drop,
-                I::IntoIter: Drop,
-            {
-                CowStr::from(String::from_iter(items))
-            }
-        }
-    )*};
-}
-
-collected_from!(char, &'a str, String);
-
-// ---- Slices
-
-impl<T: Clone> CowSlice<'_, T> {
-    pub fn as_ref(&self) -> &[T]
-        ensures { result.now ≡ specs.contents self.now }
-    {
-        match self {
-            Cow::Borrowed(elements) => *elements,
-            Cow::Owned(elements) => elements.as_slice(),
-        }
-    }
-}
-
-impl<T: Clone> AsSlice<T> for CowSlice<'_, T> {
-    ghost as_ref_gives = { λ it items. items ≡ specs.contents it };
-
-    fn as_ref(&self) -> &[T] {
-        self.as_ref()
-    }
-}
-
-impl<T: Clone> DerefSlice for CowSlice<'_, T> {
-    type Elem = T;
-
-    ghost has_elements = { λ it elements. elements ≡ specs.contents it };
-
-    fn deref(&self) -> &[T] {
-        self.as_ref()
-    }
-}
-
-impl<'a, T: Clone> From<&'a [T]> for CowSlice<'a, T> {
-    ghost from_gives = { λ elements cow. specs.contents cow ≡ elements.now };
-
-    fn from(elements: &'a [T]) -> Self {
-        Cow::Borrowed(elements)
-    }
-}
-
-impl<'a, T: Clone> From<&'a Vec<T>> for CowSlice<'a, T> {
-    ghost from_gives = { λ elements cow. specs.contents cow ≡ elements.now };
-
-    fn from(elements: &'a Vec<T>) -> Self {
-        Cow::Borrowed(elements.as_slice())
-    }
-}
-
-impl<T: Clone> From<Vec<T>> for CowSlice<'_, T> {
-    ghost from_gives = { λ elements cow. specs.contents cow ≡ elements };
-
-    fn from(elements: Vec<T>) -> Self {
-        Cow::Owned(elements)
-    }
-}
-
-impl<'a, T: Clone, const N: usize> From<&'a [T; N]> for CowSlice<'a, T> {
-    ghost from_gives = { λ array cow. specs.contents cow ≡ array.now };
-
-    fn from(array: &'a [T; N]) -> Self {
-        Cow::Borrowed(array.as_slice())
-    }
-}
-
-impl<T: Clone> FromIterator<T> for CowSlice<'_, T> {
-    #[partial]
-    fn from_iter<I>(items: I) -> Self
+    fn extend<I>(&mut self, items: I)
     where
         I: IntoIterator<Item = T> + Drop,
         I::IntoIter: Drop,
     {
-        Cow::Owned(Vec::from_iter(items))
+        let start = self.len();
+        push_each(&mut self.elements, items.into_iter());
+        mend_from(self.elements.as_mut_slice(), start);
+    }
+
+    fn extend_one(collection: &mut BinaryHeap<T>, item: T) {
+        collection.push(item);
     }
 }
 
-impl<'a, T: Clone> From<CowSlice<'a, T>> for BoxSlice<T> {
-    fn from(elements: CowSlice<'a, T>) -> BoxSlice<T> {
-        elements.into_owned().into_boxed_slice()
+impl<T: Ord> FromIterator<T> for BinaryHeap<T> {
+    #[partial]
+    #[never_panics]
+    fn from_iter<I>(items: I) -> BinaryHeap<T>
+    where
+        I: IntoIterator<Item = T> + Drop,
+        I::IntoIter: Drop,
+    {
+        let mut elements: Vec<T> = Vec::new();
+        elements.extend(items);
+        Self::from(elements)
     }
 }
 
-impl<'a, T: Clone> From<CowSlice<'a, T>> for Vec<T> {
-    ghost from_gives = {
-        λ cow elements. specs.clone.or_itself (specs.clone.AreClones T-Clone.is_clone) (specs.contents cow) elements
-    };
+impl<T: Ord + Drop, const N: usize> From<[T; N]> for BinaryHeap<T> {
+    ghost from_gives = { λ elements heap. specs.cmp.Perm heap elements };
 
-    fn from(elements: CowSlice<'a, T>) -> Vec<T> {
-        elements.into_owned()
+    fn from(elements: [T; N]) -> BinaryHeap<T> {
+        Self::from(vec::from_array(elements))
     }
 }
 
-impl<T: Clone + PartialEq> PartialEq for CowSlice<'_, T> {
-    ghost eq = { λ x y. specs.cmp.list_eq T-PartialEq.eq (specs.contents x) (specs.contents y) };
+impl<T: Ord> From<Vec<T>> for BinaryHeap<T> {
+    ghost from_gives = { λ elements heap. specs.cmp.Perm heap elements };
 
-    fn eq(&self, other: &Self) -> bool {
-        self.as_ref() == other.as_ref()
+    fn from(mut elements: Vec<T>) -> BinaryHeap<T> {
+        make_heap(elements.as_mut_slice());
+        BinaryHeap { elements }
     }
 }
 
-impl<T: Clone + Eq> Eq for CowSlice<'_, T> {}
+impl<T: Ord> From<BinaryHeap<T>> for Vec<T> {
+    ghost from_gives = { λ heap elements. elements ≡ heap };
 
-impl<T: Clone + PartialOrd> PartialOrd for CowSlice<'_, T> {
-    ghost partial_cmp = {
-        λ x y. specs.cmp.list_partial_cmp T-PartialOrd.partial_cmp (specs.contents x) (specs.contents y)
-    };
-
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        self.as_ref().partial_cmp(&other.as_ref())
+    fn from(heap: BinaryHeap<T>) -> Vec<T> {
+        heap.into_vec()
     }
 }
 
-impl<T: Clone + Ord> Ord for CowSlice<'_, T> {
-    ghost cmp = { λ x y. specs.cmp.list_cmp T-Ord.cmp (specs.contents x) (specs.contents y) };
+// ---- The steps, on a vector whose order may be broken
 
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.as_ref().cmp(&other.as_ref())
+#[inline]
+fn push_on<T: Ord>(heap: &mut Vec<T>, value: T)
+    ensures contents { specs.cmp.Perm heap.new (value ∷ heap.old) }
+    ensures order {
+        specs.binary_heap.IsHeap T-Ord.cmp heap.old → specs.binary_heap.IsHeap T-Ord.cmp heap.new
+    }
+{
+    let place = heap.len();
+    heap.push(value);
+    raise(heap.as_mut_slice(), place, &mut ByOrd);
+}
+
+#[inline]
+fn pop_from<T: Ord>(heap: &mut Vec<T>) -> Option<T>
+    ensures contents { specs.binary_heap.Takes heap.old result heap.new }
+    ensures order {
+        specs.binary_heap.IsHeap T-Ord.cmp heap.old
+        → specs.binary_heap.IsHeap T-Ord.cmp heap.new × specs.binary_heap.IsGreatest T-Ord.cmp heap.old result
+    }
+{
+    let last = heap.pop()?;
+    if heap.is_empty() {
+        return Some(last);
+    }
+
+    let elements = heap.as_mut_slice();
+    let greatest = mem::replace(&mut elements[0], last);
+    let place = lower_root(elements, &mut ByOrd);
+    raise(elements, place, &mut ByOrd);
+    Some(greatest)
+}
+
+fn make_heap<T: Ord>(elements: &mut [T])
+    ensures contents { specs.cmp.Perm elements.new elements.old }
+    ensures order { specs.binary_heap.IsHeap T-Ord.cmp elements.new }
+{
+    let mut place = elements.len() / 2;
+    while place > 0 {
+        place -= 1;
+        lower(elements, place);
     }
 }
 
-impl<T: Clone + Hash> Hash for CowSlice<'_, T> {
-    ghost hash = { λ x. specs.hash.slice T-Hash.is_byte T-Hash.hash (specs.contents x) };
-
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.as_ref().hash(state);
+/// It puts the elements from `start` on in their places.
+fn mend_from<T: Ord>(elements: &mut [T], start: usize)
+    requires { start ≤ length elements.old }
+    ensures contents { specs.cmp.Perm elements.new elements.old }
+    ensures order {
+        specs.binary_heap.IsHeap T-Ord.cmp (take start elements.old) → specs.binary_heap.IsHeap T-Ord.cmp elements.new
+    }
+{
+    let len = elements.len();
+    if is_cheaper_to_rebuild(start, len) {
+        return make_heap(elements);
+    }
+    let mut place = start;
+    while place < len {
+        raise_in_front(elements, place);
+        place += 1;
     }
 }
 
-core::lang::rust::loose_like!([+ Clone] CowSlice<'_, T>, |it| &it.as_ref());
+#[inline]
+fn raise_in_front<T: Ord>(elements: &mut [T], place: usize)
+    requires { place < length elements.old }
+    ensures contents { specs.cmp.Perm elements.new elements.old }
+    ensures order {
+        specs.binary_heap.IsHeap T-Ord.cmp (take place elements.old)
+        → specs.binary_heap.IsHeap T-Ord.cmp (take (place + 1) elements.new)
+    }
+{
+    raise(elements.split_at_mut(place + 1).0, place, &mut ByOrd);
+}
+
+#[partial]
+#[never_panics]
+pub(crate) fn push_each<T, I: Iterator<Item = T> + Drop>(elements: &mut Vec<T>, items: I)
+    ensures { length elements.old ≤ length elements.new × (take (length elements.old) elements.new ≡ elements.old) }
+{
+    elements.reserve(items.size_hint().0);
+    for value in items {
+        elements.push(value);
+    }
+}
+
+fn lower<T: Ord>(elements: &mut [T], start: usize)
+    ensures contents { specs.cmp.Perm elements.new elements.old }
+    ensures order {
+        specs.sorting.IsHeapFrom T-Ord.cmp elements.old (start + 1)
+        → specs.sorting.IsHeapFrom T-Ord.cmp elements.new start
+    }
+{
+    if start >= elements.len() {
+        return;
+    }
+    sift_down(elements, start, &mut ByOrd);
+}

@@ -1,968 +1,948 @@
--- Copyright (c) 2025 Peter Nelson. All rights reserved.
+-- Copyright (c) 2021 David Wärn. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Peter Nelson, Jun Kwon
+-- Authors: David Wärn
 -- Modified by Anthropic, 2026-12-13
 --
--- # Subgraphs of multigraphs
+-- # The Hales-Jewett theorem
 --
--- This file develops the basic theory of subgraphs for multigraphs `Graph α β`:
--- the subgraph relation, standard classes of subgraphs (spanning, induced, closed),
--- and the bottom element `⊥ₒ`.
+-- We prove the Hales-Jewett theorem. We deduce Van der Waerden's theorem and the multidimensional
+-- Hales-Jewett theorem as corollaries.
 --
--- ## Main definitions
+-- The Hales-Jewett theorem is a result in Ramsey theory dealing with *combinatorial lines*. Given
+-- an 'alphabet' `α : Type ℓ` and `a b : α`, an example of a combinatorial line in α^5 is { (a, x,
+-- x, b, x) | x ∈ α }. See `Line` for a precise general definition. The Hales-Jewett theorem states
+-- that for any fixed finite types `α` and `κ`, there exists a (potentially huge) finite type `ι`
+-- such that whenever `ι → α` is `κ`-colored (i.e. for any coloring `C : (ι → α) → κ`), there exists
+-- a monochromatic line. We prove the Hales-Jewett theorem using the idea of *color focusing* and a
+-- *product argument*.
 --
--- - `H ≤ G`: the subgraph relation as a partial order on graphs. This is the preferred spelling
---   over `Graph.IsSubgraph H G`.
--- - `Graph.IsSpanningSubgraph H G`: `H` has the same vertex set as `G`.
--- - `Graph.IsInducedSubgraph H G`: `H` contains every ambient link between its vertices.
--- - `Graph.IsClosedSubgraph H G`: `H` is a union of components of `G`.
--- - `⊥ₒ`: empty graph with no vertices or edges as its bottom element.
+-- *Combinatorial subspaces* are higher-dimensional analogs of combinatorial lines. See
+-- `Combinatorics.Subspace`. The multidimensional Hales-Jewett theorem generalizes the statement
+-- above from combinatorial lines to combinatorial subspaces of a fixed dimension.
 --
--- ## Implementation notes
+-- The version of Van der Waerden's theorem in this file states that whenever a commutative monoid
+-- `M` is finitely colored and `S` is a finite subset, there exists a monochromatic homothetic copy
+-- of `S`. This follows from the Hales-Jewett theorem by considering the map `(ι → S) → M` sending
+-- `v` to `∑ λ (i : ι). v i`, which sends a combinatorial line to a homothetic copy of `S`.
 --
--- Following the overall design of `Graph`, subgraphs are terms of the same type `Graph α β` rather
--- than a separate structure of subgraphs. This allows us to reuse notation and lemmas uniformly and
--- to express the subgraph order directly as a partial order on `Graph α β`.
+-- ## Main results
 --
--- `G ≤ H` is the canonical spelling for "G is a subgraph of H". The explicit `Graph.IsSubgraph`
--- structure is defined so that stronger subgraph notions (such as `Graph.IsSpanningSubgraph`,
--- `Graph.IsInducedSubgraph`, and `Graph.IsClosedSubgraph`) can extend it. This allows them to
--- inherit fundamental fields and lemmas like `Graph.IsSubgraph.vertex_set_mono` and
--- `Graph.IsSubgraph.edge_set_mono` without lemma duplication. However, in statements and proofs,
--- `G ≤ H` is used instead, and the API is developed entirely in terms of it.
+-- - `Line.exists_mono_in_high_dimension`: The Hales-Jewett theorem.
+-- - `Combinatorics.Subspace.exists_mono_in_high_dimension`: The multidimensional Hales-Jewett
+--   theorem.
+-- - `exists_mono_homothetic_copy`: A generalization of Van der Waerden's theorem.
+--
+-- ## Implementation details
+--
+-- For convenience, we work directly with finite types instead of natural numbers. That is, we write
+-- `α, ι, κ` for (finite) types where one might traditionally use natural numbers `n, H, c`. This
+-- allows us to work directly with `α`, `Option α`, `(ι → α) → κ`, and `ι ⊎ ι'` instead of `Fin n`,
+-- `Fin (n + 1)`, `Fin (c ^ (n ^ H))`, and `Fin (H + H')`.
 --
 -- ## Tags
 --
--- graphs, subgraph, induced subgraph, spanning subgraph, closed subgraph
+-- combinatorial line, Ramsey theory, arithmetic progression
+--
+-- ### References
+--
+-- * https://en.wikipedia.org/wiki/Hales%E2%80%93Jewett_theorem
 
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Std.Lifts use ULift
+from mathlib.Basic.Countable.Small use Countable-to_small
+from mathlib.Basic.Finite.Prod use Pi-finite
+use mathlib.Basic.Finite.Prod.Pi
+use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.IsEmpty.Defs.IsEmpty
-from mathlib.Combinatorics.Graph.Basic use Graph, Graph-IsLink, Graph-coded
-use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Order.Defs.Unbundled.IsPartialOrder
-use mathlib.Order.Defs.Unbundled.IsPreorder
-use mathlib.Order.Defs.Unbundled.IsTrans
-use mathlib.Order.Disjoint.Disjoint
+use mathlib.Core.Classical.Exists
+use mathlib.Core.Core.PEmpty
+use mathlib.Core.Data.Function.Injective
+from mathlib.Core.Data.Option.Basic use Option-decidable_eq_none
+use mathlib.Core.Prelude.Or
+use mathlib.Core.Prelude.ULift
+from mathlib.Data.Fintype.Option use Option-finite
+from mathlib.Data.Fintype.Prod use Prod-fintype
+use mathlib.Data.Fintype.Prod.Prod
+from mathlib.Data.Fintype.Shrink use Shrink-finite, Shrink-fintype
+use mathlib.Data.Fintype.Shrink.Shrink
+from mathlib.Data.Fintype.Sum use Sum-fintype
+from mathlib.Instances.Parts.Data use add_monoids, basics, finsets, multisets, readings
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Function
+from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, equiv_shrink
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
+from mathlib.Prelude.Algebra use
+    AddCommMagma-to_add, AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, NSMul-to_smul,
+    Nat-has_add, Nat-has_lt, ∑∈, ∑◌
 from mathlib.Prelude.Base use
-    Coded, Enc, Mere, by_em, by_prf, dec, enc, fun_ext, iff_by, in_and, in_eq, in_ex,
-    le_of_le_of_eq, logic, mere, obtain, obtain₂, of_eq-true, of_true, or_elim, or_inl, or_inr,
-    out_eq, out_ex, propext, refl, subst, sym, Ω, ∃₂, ∃₃, ∅, ∥∥₁_map, ¬ᵖ◌, ◌<ᵖ◌, ◌<◌, ◌<⟬◌⟭◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌≤⟬◌⟭◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+    Coded, El, Fin, Nonempty, Option, PEmpty, PUnit, U, absurd', any_proof, ap, ap₂, back, by_em,
+    code_of, codes, dec, enc, enc_iff, fun_ext, fun_ext⁻, in_eq, in_ex, in_refl, law, none,
+    nonempty_elim, obtain, obtain₂, of_true, or_elim, or_inl, or_inr, out_eq, out_ex, out_iff, refl,
+    some, subst, suc, sym, witness₂, zero, Ω, ℕ, ∃, ∃_congr, ∃_imp, ∃ᵖ, ∃₂, ∥∥₁_map, 𝟘, ↥◌, ◌+◌,
+    ◌>◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    BiheytingAlgebra-to_coheyting_algebra, BooleanAlgebra-to_biheyting_algebra,
-    CoheytingAlgebra-to_generalized_coheyting_algebra, Disjoint, EqOn, False-is_empty,
-    GeneralizedCoheytingAlgebra-to_lattice, Inhabited, IsPartialOrder,
-    IsPartialOrder-to_is_preorder, IsPreorder-to_refl, OrderBot, OrderBot-to_bot, PartialOrder,
-    SemilatticeInf-to_partial_order, Set, Set-boolean_algebra, Set-has_empty_collection, Set-has_le,
-    Set-has_membership, antisymm, bot-le, ge_antisymm, ge_of_eq, has_antisymm_le, implies_true,
-    le-bot_iff, le_antisymm, le_of_eq, le_refl, le_rfl, le_trans, lt_iff_le-and-ne, not-and,
-    not-not, not_exists, refl', ssubset_iff_subset-ne, ⊥ₒ, ◌⊂◌, ◌⊆ᵖ◌, ◌⊆◌, ｛◌｝ˢ
-use mathlib.Tactic.Contrapose.Contrapose
-from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
+    DecidableEq, Equiv-equiv_like-coe, False-is_empty, Finite, Finite-of_fintype,
+    Finite-to_countable, Finset, Fintype, Inhabited, Injective, Multiset, Nontrivial, PEmpty-coded,
+    PUnit-fintype, ULift-finite, Unit', classical_eq, default, dite, exists_ne, exists_pair-ne, id,
+    ◌::ₘ◌, ◌ᶜ, ◌∘◌, ♯◌
+from std.Equiv use ◌≃◌
 use std.Logic.Iff
+mod Classical where
+  pub from mathlib.Basic.Nonempty.Classical use arbitrary
+  pub from mathlib.Core.Classical.Classical use prop_decidable
+mod Finite where
+  pub from mathlib.Data.Fintype.EquivFin.Finite use of_fintype
+  pub from mathlib.Data.Fintype.Option.Finite use induction_empty-Option
 
-pub mod Graph where
-  pub from mathlib.Combinatorics.Graph.Basic.Graph use
-      Adj, Compatible, Inc, IsLink-Inc-left, IsLink-adj, IsLink-comm, IsLink-edge-mem,
-      IsLink-eq-and-eq-or-eq-and-eq, IsLink-left_mem, IsLink-right_mem, IsLink-symm, IsLoopAt,
-      IsNonloopAt, IsNonloopAtᵖ, edge_set-no_edge, exists_IsLink_of_mem-edge_set, ext,
-      not-IsLink_of_not_mem-edge_set, not-IsLink_of_not_mem-edge_setᵖ, vertex_set-no_edge
-  pub from mathlib.Combinatorics.Graph.Basic.Graph.Adj use «unfold» as Adj-unfold
-  pub from mathlib.Combinatorics.Graph.Basic.Graph.Compatible use «unfold» as Compatible-unfold
-  pub from mathlib.Combinatorics.Graph.Basic.Graph.Inc use «unfold» as Inc-unfold
-  pub from mathlib.Combinatorics.Graph.Basic.Graph.IsNonloopAt use «unfold» as IsNonloopAt-unfold
-  unfoldable pub from mathlib.Combinatorics.Graph.Basic.Graph use
-      Adjᵖ, Incᵖ, IsLoopAtᵖ, banana, no_edge
-
-  pub mod Adj where
-    pub from mathlib.Combinatorics.Graph.Basic.Graph.Adj use fold
-
-  pub mod Compatible where
-    pub from mathlib.Combinatorics.Graph.Basic.Graph.Compatible use fold, symm
-
-  pub mod Inc where
-    pub from mathlib.Combinatorics.Graph.Basic.Graph.Inc use edge-mem, fold, of_Compatible
-
-  pub mod IsNonloopAt where
-    pub from mathlib.Combinatorics.Graph.Basic.Graph.IsNonloopAt use fold
-
-mod Le where
-  pub from mathlib.Base.Notation.Classes.Le use mk
-
-mod List where
-  pub from mathlib.Data.List.Tfae.List use Tfae
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use get_last, get_last_d
-
-  pub mod IsChain where
-    pub from mathlib.Batteries.Data.List.Basic.List.IsChain use cons_cons, singleton
-
-  pub mod Tfae where
-    pub from mathlib.Data.List.Pairwise.List.Tfae use of_cycle
-
-mod Lt where
-  pub from mathlib.Base.Notation.Classes.Lt use mk
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      empty-subsetᵖ, mem-empty_iff_false, not-Nonempty_iff_eq-empty, subset-empty_iff
-  pub from mathlib.Data.Set.Defs.Set use Nonempty
-  pub from mathlib.Data.Set.Insert.Set use singleton-Nonempty, singleton-subset_iff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+      sum-add-sum-compl, sum-const, sum_congr
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use compl-filter
+  pub from mathlib.Data.Finset.Card.Finset use card-mk, card-pos
+  pub from mathlib.Data.Finset.Defs.Finset use mk
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Fintype.Card.Finset use card-le-univ
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
 
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+mod Fintype where
+  pub from mathlib.Data.Fintype.Card.Fintype use card
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_fin
+  pub from mathlib.Data.Fintype.OfMap.Fintype use has_pempty
 
-mod Std where
-  pub from mathlib.Core.Data.Order.Lemmas.Std use le_refl
+mod Multiset where
+  pub from mathlib.Data.Multiset.Defs.Multiset use Nodup, card, coded
+  pub from mathlib.Data.Multiset.MapFold.Multiset use card-map, map-cons, map-map, mem-map
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use
+      card-cons, card-zero, mem-cons, nodup-cons, not_mem-zeroᵖ
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
-  pub mod Antisymm where
-    pub from mathlib.Core.Core.Std.Antisymm use mk
+  pub mod Nodup where
+    pub from mathlib.Data.Multiset.ZeroCons.Multiset.Nodup use zero
 
-  pub mod Refl where
-    pub from mathlib.Core.Core.Std.Refl use mk
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use not-succ-le_self
+
+mod Nonempty where
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Data.Fintype.Basic.Nonempty use fintype
+
+mod Option where
+  pub from mathlib.Core.Data.Option.Basic.Option use get_d-none
+  pub from mathlib.Core.Data.Option.Lemmas.Option use elim_none, get_d-map
+  pub from mathlib.Core.Prelude.Option use coded, get_d, map
+  pub from mathlib.Data.Fintype.Option.Option use finite
+  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
+
+mod PUnit where
+  pub from mathlib.Core.Prelude.PUnit use unit
+  pub from mathlib.Data.Fintype.Basic.PUnit use fintype
+
+mod Sum where
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use coded, inr-at
+  pub from mathlib.Core.Data.Sum.Basic.Sum use map-inr
+  pub from mathlib.Data.Fintype.Sum.Sum use fintype
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim», map
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-pub mod Graph where
-  -- `IsSubgraph H G` is the subgraph relation `H ≤ G`.
-  pub record IsSubgraph {ℓ κ} {α : Type ℓ} {β : Type κ} (H G : Graph α β) : Type (ℓ ⊔ κ) where
-    pub vertex_set_mono' : H.vertex_set ⊆ G.vertex_set
-    pub is_link_mono' : (e : β) (x y : α) → Graph-IsLink H e x y → Graph-IsLink G e x y
-
-  abbrev pub IsSubgraphᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (H G : Graph α β) → Ω
-  IsSubgraphᵖ H G = ⟪ IsSubgraph H G ⟫
-
-  pub mod IsSubgraph where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {H G : Graph α β} where
-      instance abbrev pub encodes : Enc (IsSubgraph H G)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsSubgraph H G)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (vertex_set_mono : H.vertex_set ⊆ G.vertex_set)
-          (is_link_mono : (e : β) (x y : α) → Graph-IsLink H e x y → Graph-IsLink G e x y)
-          → IsSubgraph H G
-      mk vertex_set_mono is_link_mono = record {
-        vertex_set_mono' = vertex_set_mono;
-        is_link_mono' = is_link_mono;
-      }
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub iff : (H G : Graph α β)
-          → IsSubgraph H G
-            ↔ H.vertex_set ⊆ G.vertex_set
-              × ((e : β) (x y : α) → Graph-IsLink H e x y → Graph-IsLink G e x y)
-      iff H G = (λ h. (h.vertex_set_mono', h.is_link_mono'), λ p. mk p.0 p.1)
-
-      pub vertex_set_mono : {H G : Graph α β} (h : IsSubgraph H G) → H.vertex_set ⊆ G.vertex_set
-      vertex_set_mono h = h.vertex_set_mono'
-
-      pub IsLink-mono : {H G : Graph α β} (h₁ : IsSubgraph H G) {e : β} {x y : α}
-          → Graph-IsLink H e x y
-          → Graph-IsLink G e x y
-      IsLink-mono h₁ {e} {x} {y} = h₁.is_link_mono' e x y
-
-      pub trans :
-          {G G₁ H : Graph α β} (h₁ : IsSubgraph H G) (h₂ : IsSubgraph G G₁) → IsSubgraph H G₁
-      trans h₁ h₂ =
-          mk (le_trans h₁.vertex_set_mono' h₂.vertex_set_mono')
-            λ e x y h. h₂.is_link_mono' e x y (h₁.is_link_mono' e x y h)
-
-      pub antisymm : {G H : Graph α β} (h₁ : IsSubgraph H G) (h₂ : IsSubgraph G H) → H ≡ G
-      antisymm h₁ h₂ =
-          ext (le_antisymm h₁.vertex_set_mono' h₂.vertex_set_mono')
-            λ e x y. (h₁.is_link_mono' e x y, h₂.is_link_mono' e x y)
-
-  from IsSubgraph use encodes as IsSubgraph-encodes, mere as IsSubgraph-mere
-
-  pub partial_order-le_refl {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} (a : Graph α β) → a ≤⟬ Le.mk IsSubgraphᵖ ⟭ a
-  unfolding ◌≤ᵖ◌
-  partial_order-le_refl x =
-      enc {P = IsSubgraph x x} (IsSubgraph.mk (le_rfl {a = x.vertex_set}) λ _ _ _ h. h)
-
-  pub partial_order-lt_iff_le-not-ge {ℓ κ} : {α : Type ℓ} {β : Type κ}
-      → let instance iβ = Le.mk (IsSubgraphᵖ {α = α} {β = β}) in
-        (a b : Graph α β)
-        → a <⟬ Lt.mk (λ (a b : Graph α β). IsSubgraphᵖ a b ∧ᵖ ¬ᵖ IsSubgraphᵖ b a) ⟭ b
-          ↔ a ≤ b × ¬ b ≤ a
-  unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-  partial_order-lt_iff_le-not-ge _ _ = iff_by refl
-
-  -- `H ≤ G` means `H` is a subgraph of `G`. It is defined as `H.vertex_set ⊆ G.vertex_set` and
-  -- every link of `H` being a link of `G`.
-  instance abbrev pub partial_order {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ → PartialOrder (Graph α β)
-  partial_order = record {
-    to_preorder = record {
-      to_le = record { le = IsSubgraphᵖ };
-      to_lt = record { lt = λ a b. IsSubgraphᵖ a b ∧ᵖ ¬ᵖ IsSubgraphᵖ b a };
-      le_refl' = partial_order-le_refl;
-      le_trans' =
-          unfold ◌≤ᵖ◌ in
-          λ x x' x'' h₁ h₂.
-            enc {P = IsSubgraph x x''} (IsSubgraph.trans {G = x'} (dec h₁) (dec h₂));
-      lt_iff_le_not_ge' = partial_order-lt_iff_le-not-ge;
-    };
-    le_antisymm' = unfold ◌≤ᵖ◌ in λ _ _ h₁ h₂. in_eq (IsSubgraph.antisymm (dec h₁) (dec h₂));
-  }
-
-  pub mod IsSubgraph where
-    pub iff_le {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β}
-        → IsSubgraph H G ↔ H ≤ G
-    unfolding ◌≤ᵖ◌
-    iff_le = (enc, dec)
-
-  pub IsLink-mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x y : α} {e : β} {G H : Graph α β}
-      (hHG : H ≤ G) (h : Graph-IsLink H e x y)
-      → Graph-IsLink G e x y
-  IsLink-mono hHG h = IsSubgraph.IsLink-mono (IsSubgraph.iff_le.1 hHG) h
-
-  pub mod IsSubgraph where
-    pub edge_set_mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β} (h : H ≤ G)
-        → H.edge_set ⊆ G.edge_set
-    unfolding ◌≤ᵖ◌
-    edge_set_mono {G} {H} h = dec (
-        Set.Subset.fold λ e he.
-          obtain₂ (exists_IsLink_of_mem-edge_set {G = H} he)
-            λ x y h'. IsLink-edge-mem {G = G} (Graph.IsLink-mono h h'))
-
-  IsLink-anti_of_mem {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x y : α} {e : β} {G H : Graph α β}
-      (h : Graph-IsLink G e x y) (hHG : H ≤ G) (he : e ∈ H.edge_set)
-      → Graph-IsLink H e x y
-  IsLink-anti_of_mem {G} {H} h hHG he =
-      obtain₂ (exists_IsLink_of_mem-edge_set {G = H} he) λ u' v' huv.
-        or_elim (IsLink-eq-and-eq-or-eq-and-eq {G = G} (IsLink-mono hHG huv) h)
-          (λ p. rw (← p.0, ← p.1) huv) λ p. rw (← p.0, ← p.1) (IsLink-symm {G = H} huv)
-
-  pub mod IsSubgraph where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub IsLink-iff : {x y : α} {e : β} {G H : Graph α β} (hHG : H ≤ G) (he : e ∈ H.edge_set)
-          → Graph-IsLink H e x y ↔ Graph-IsLink G e x y
-      IsLink-iff hHG he = (Graph.IsLink-mono hHG, λ h. IsLink-anti_of_mem h hHG he)
-
-      pub IsLink-EqOn : {G H : Graph α β} (hHG : H ≤ G) → EqOn H.IsLink G.IsLink H.edge_set
-      IsLink-EqOn hHG = EqOn.fold λ e he. fun_ext λ x. fun_ext λ y.
-          let i = IsLink-iff {x = x} {y = y} hHG he in
-          propext (λ h. enc (i.0 (dec h)), λ h. enc (i.1 (dec h)))
-
-      pub IsLink-iff' : {x y : α} {e : β} {G H : Graph α β} (hHG : H ≤ G)
-          → Graph-IsLink H e x y ↔ Graph-IsLink G e x y × e ∈ H.edge_set
-      IsLink-iff' {H} hHG = (λ h. (Graph.IsLink-mono hHG h, IsLink-edge-mem {G = H} h),
-          λ p. IsLink-anti_of_mem p.0 hHG p.1)
-
-  pub mod Compatible where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      -- Two subgraphs of the same graph are compatible.
-      pub of_le-le : {G H₁ H₂ : Graph α β} (hH₁G : H₁ ≤ G) (hH₂G : H₂ ≤ G) → Compatible H₁ H₂
-      of_le-le hH₁G hH₂G = fold λ e he₁ he₂ x y.
-          Iff.trans (IsSubgraph.IsLink-iff hH₁G he₁) (Iff.symm (IsSubgraph.IsLink-iff hH₂G he₂))
-
-      pub of_le : {G H : Graph α β} (hHG : H ≤ G) → Compatible H G
-      of_le hHG = of_le-le hHG le_rfl
-
-      pub of_ge : {G H : Graph α β} (hHG : G ≤ H) → Compatible H G
-      of_ge hHG = of_le-le le_rfl hHG
-
-      pub anti_left : {G G₁ H : Graph α β} (hG₁G : G₁ ≤ G) (h : Compatible G H) → Compatible G₁ H
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      anti_left hG₁G h = fold λ e he₁ he₂ x y.
-          Iff.trans (IsSubgraph.IsLink-iff hG₁G he₁) (
-            Compatible-unfold h e (Set.Subset.unfold (IsSubgraph.edge_set_mono hG₁G) e he₁) he₂ x y)
-
-      pub anti_right : {G H H₁ : Graph α β} (hH₁H : H₁ ≤ H) (h : Compatible G H) → Compatible G H₁
-      anti_right hH₁H h = symm (anti_left hH₁H (symm h))
-
-      pub anti : {G G₁ H H₁ : Graph α β} (hG₁G : G₁ ≤ G) (hH₁H : H₁ ≤ H) (h : Compatible G H)
-          → Compatible G₁ H₁
-      anti hG₁G hH₁H h = anti_right hH₁H (anti_left hG₁G h)
-
-  pub mod IsSubgraph where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β} where
-      pub compatible : (hHG : H ≤ G) → Compatible H G
-      compatible hHG = Compatible.of_le hHG
-
-      pub compatible' : (hHG : G ≤ H) → Compatible H G
-      compatible' hHG = Compatible.of_ge hHG
-
-  pub mod Inc where
-    pub mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x : α} {e : β} {G H : Graph α β}
-        (hHG : H ≤ G) (h : Inc H e x)
-        → Inc G e x
-    mono hHG h = fold (∥∥₁_map (Inc-unfold h) λ (y, hy). (y, IsLink-mono hHG hy))
-
-  pub mod IsLoopAt where
-    pub mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x : α} {e : β} {G H : Graph α β}
-        (hHG : H ≤ G) (h : IsLoopAt H e x)
-        → IsLoopAt G e x
-    unfolding IsLoopAtᵖ
-    mono hHG h = IsLink-mono hHG h
-
-  pub mod IsNonloopAt where
-    pub mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x : α} {e : β} {G H : Graph α β}
-        (hHG : H ≤ G) (h : IsNonloopAt H e x)
-        → IsNonloopAt G e x
-    mono hHG h = fold (∥∥₁_map (IsNonloopAt-unfold h) λ p. (p.0, (p.1.0, IsLink-mono hHG p.1.1)))
-
-  pub mod IsSubgraph where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub Inc-congr : {x : α} {e : β} {G H : Graph α β} (hHG : H ≤ G) (he : e ∈ H.edge_set)
-          → Inc H e x ↔ Inc G e x
-      Inc-congr hHG he = (Inc.mono hHG,
-          λ h. Inc.fold (∥∥₁_map (Inc-unfold h) λ (y, hy). (y, (IsLink-iff hHG he).1 hy)))
-
-      pub Inc-EqOn : {G H : Graph α β} (hHG : H ≤ G) → EqOn (Incᵖ H) (Incᵖ G) H.edge_set
-      Inc-EqOn hHG = EqOn.fold λ e he. fun_ext λ x. propext (Inc-congr hHG he)
-
-      pub IsLoopAt-congr : {x : α} {e : β} {G H : Graph α β} (hHG : H ≤ G) (he : e ∈ H.edge_set)
-          → IsLoopAt H e x ↔ IsLoopAt G e x
-      unfolding IsLoopAtᵖ
-      IsLoopAt-congr hHG he = IsLink-iff hHG he
-
-      pub IsLoopAt-EqOn :
-          {G H : Graph α β} (hHG : H ≤ G) → EqOn (IsLoopAtᵖ H) (IsLoopAtᵖ G) H.edge_set
-      IsLoopAt-EqOn hHG = EqOn.fold λ e he. fun_ext λ x. propext (IsLoopAt-congr hHG he)
-
-      pub IsNonloopAt-congr : {x : α} {e : β} {G H : Graph α β} (hHG : H ≤ G) (he : e ∈ H.edge_set)
-          → IsNonloopAt H e x ↔ IsNonloopAt G e x
-      IsNonloopAt-congr hHG he =
-          (λ h.
-              IsNonloopAt.fold
-                (∥∥₁_map (IsNonloopAt-unfold h) λ p. (p.0, (p.1.0, (IsLink-iff hHG he).0 p.1.1))),
-            λ h.
-              IsNonloopAt.fold
-                (∥∥₁_map (IsNonloopAt-unfold h) λ p. (p.0, (p.1.0, (IsLink-iff hHG he).1 p.1.1))))
-
-      pub IsNonloopAt-EqOn :
-          {G H : Graph α β} (hHG : H ≤ G) → EqOn (IsNonloopAtᵖ H) (IsNonloopAtᵖ G) H.edge_set
-      IsNonloopAt-EqOn hHG = EqOn.fold λ e he. fun_ext λ x. propext (IsNonloopAt-congr hHG he)
-
-  pub mod Adj where
-    pub mono {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x y : α} {G H : Graph α β}
-        (hHG : H ≤ G) (h : Adj H x y)
-        → Adj G x y
-    mono hHG h = fold (∥∥₁_map (Adj-unfold h) λ p. (p.0, IsLink-mono hHG p.1))
-
-  pub le_iff_Compatible-subset-subset {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β}
-      → G ≤ H ↔ Compatible G H × (G.vertex_set ⊆ H.vertex_set × G.edge_set ⊆ H.edge_set)
-  unfolding ◌≤ᵖ◌
-  le_iff_Compatible-subset-subset {G} {H} =
-      (λ h. (Compatible.of_le h, (IsSubgraph.vertex_set_mono {H = G} {G = H} (dec h),
-          IsSubgraph.edge_set_mono h)),
-        λ p. enc (
-          IsSubgraph.mk {H = G} {G = H} p.1.0 λ e x y hxy.
-            (Compatible-unfold p.0 e (IsLink-edge-mem {G = G} hxy)
-                (Set.Subset.unfold p.1.1 e (IsLink-edge-mem {G = G} hxy)) x y).0
-              hxy))
-
-  pub mod Compatible where
-    pub le_iff {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {H₁ H₂ : Graph α β}
-        (hH : Compatible H₁ H₂)
-        → H₁ ≤ H₂ ↔ H₁.vertex_set ⊆ H₂.vertex_set × H₁.edge_set ⊆ H₂.edge_set
-    le_iff hH = Iff.trans le_iff_Compatible-subset-subset (λ p. p.1, λ p. (hH, p))
-
-    pub ext {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {H₁ H₂ : Graph α β}
-        (hV : H₁.vertex_set ≡ H₂.vertex_set) (hE : H₁.edge_set ≡ H₂.edge_set) (h : Compatible H₁ H₂)
-        → H₁ ≡ H₂
-    ext hV hE h =
-        le_antisymm ((le_iff h).1 (le_of_eq hV, le_of_eq hE))
-          ((le_iff (symm h)).1 (ge_of_eq hV, ge_of_eq hE))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Graph α β} where
-    pub vertex_set-ssubset-or-edge_set-ssubset_of_lt :
-        {H : Graph α β} (hGH : G < H) → G.vertex_set ⊂ H.vertex_set ∨₁ G.edge_set ⊂ H.edge_set
-    unfolding ◌≤ᵖ◌
-    vertex_set-ssubset-or-edge_set-ssubset_of_lt {H} hGH =
-        let h2 = lt_iff_le-and-ne.0 hGH in
-        by_em (G.vertex_set ≡ H.vertex_set)
-          (λ ev.
-            by_em (G.edge_set ≡ H.edge_set)
-              (λ ee. absurd (h2.1 (Compatible.ext ev ee (IsSubgraph.compatible h2.0))))
-              λ ne. or_inr (ssubset_iff_subset-ne.1 (IsSubgraph.edge_set_mono h2.0, ne)))
-          λ nv.
-            or_inl
-              (ssubset_iff_subset-ne.1 (IsSubgraph.vertex_set_mono {H = G} {G = H} (dec h2.0), nv))
-
-    pub no_edge-le_iff : {X : Set α} → no_edge X β ≤ G ↔ X ⊆ G.vertex_set
-    unfolding no_edge ◌≤ᵖ◌
-    no_edge-le_iff {X} = (λ h. IsSubgraph.vertex_set_mono {H = no_edge X β} {G = G} (dec h),
-        λ h. enc (
-          IsSubgraph.mk {H = no_edge X β} {G = G} h λ e x y l. absurd (
-            not-IsLink_of_not_mem-edge_set {x = x} {y = y} {e = e} {G = no_edge X β}
-              (λ m. (Set.mem-empty_iff_false e).0 (rw (edge_set-no_edge X β) at m)) l)))
-
-    pub le-no_edge_iff : {X : Set α} → G ≤ no_edge X β ↔ G.vertex_set ⊆ X × G.edge_set ≡ ∅
-    unfolding no_edge ◌≤ᵖ◌
-    le-no_edge_iff {X} =
-        (λ h. (IsSubgraph.vertex_set_mono {H = G} {G = no_edge X β} (dec h),
-            Set.subset-empty_iff.0 (IsSubgraph.edge_set_mono h)),
-          λ h. enc (
-            IsSubgraph.mk {H = G} {G = no_edge X β} h.0 λ e x y l.
-              absurd ((Set.mem-empty_iff_false e).0 (rw h.1 at (IsLink-edge-mem {G = G} l)))))
-
-  -- ### Spanning Subgraphs
-
-  -- `IsSpanningSubgraph H G` means that `H` is a subgraph of `G` with the same vertex set.
-  pub record IsSpanningSubgraph {ℓ κ} {α : Type ℓ} {β : Type κ} (H G : Graph α β)
-      : Type (ℓ ⊔ κ) where
-    pub le' : IsSubgraph H G
-    pub vertex_set_eq' : H.vertex_set ≐ G.vertex_set
-
-  abbrev pub IsSpanningSubgraphᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (H G : Graph α β) → Ω
-  IsSpanningSubgraphᵖ H G = ⟪ IsSpanningSubgraph H G ⟫
-
-  pub mod IsSpanningSubgraph where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {H G : Graph α β} where
-      instance abbrev pub encodes : Enc (IsSpanningSubgraph H G)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsSpanningSubgraph H G)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (le : IsSubgraph H G) (vertex_set_eq : H.vertex_set ≐ G.vertex_set)
-          → IsSpanningSubgraph H G
-      mk le vertex_set_eq = record { le' = le; vertex_set_eq' = vertex_set_eq }
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub vertex_set-eq :
-          {H G : Graph α β} (h : IsSpanningSubgraph H G) → H.vertex_set ≡ G.vertex_set
-      vertex_set-eq h = dec h.vertex_set_eq'
-
-      pub iff :
-          (H G : Graph α β) → IsSpanningSubgraph H G ↔ IsSubgraph H G × H.vertex_set ≡ G.vertex_set
-      iff H G = (λ h. (h.le', out_eq h.vertex_set_eq'), λ h. mk h.0 (in_eq h.1))
-
-      pub intro :
-          {H G : Graph α β} (le : IsSubgraph H G) (vertex_set_eq : H.vertex_set ≡ G.vertex_set)
-          → IsSpanningSubgraph H G
-      intro le vertex_set_eq = record { le' = le; vertex_set_eq' = in_eq vertex_set_eq }
-
-      pub le : {H G : Graph α β} (h : IsSpanningSubgraph H G) → IsSubgraph H G
-      le h = h.le'
-
-      pub trans :
-          {G G₁ G₂ : Graph α β} (h₁ : IsSpanningSubgraph G G₁) (h₂ : IsSpanningSubgraph G₁ G₂)
-          → IsSpanningSubgraph G G₂
-      trans h₁ h₂ = intro (IsSubgraph.trans h₁.le' h₂.le') (vertex_set-eq h₁ ∙ vertex_set-eq h₂)
-
-      instance pub is_partial_order : IsPartialOrder (Graph α β) IsSpanningSubgraphᵖ
-      unfolding ◌≤ᵖ◌
-      is_partial_order =
-          IsPartialOrder.mk
-            ⦃to_is_preorder = IsPreorder.mk
-              ⦃to_refl = Std.Refl.mk λ a. enc (intro {H = a} {G = a} (dec (le_refl a)) refl)⦄
-              ⦃to_is_trans = IsTrans.mk
-                λ a b c h₁ h₂. enc (trans {G = a} {G₁ = b} {G₂ = c} (dec h₁) (dec h₂))⦄⦄
-            ⦃to_antisymm = Std.Antisymm.mk λ a b h₁ h₂. in_eq (
-              IsSubgraph.antisymm (dec {P = IsSpanningSubgraph a b} h₁).le'
-                (dec {P = IsSpanningSubgraph b a} h₂).le')⦄
-
-      pub rfl : {G : Graph α β} → IsSpanningSubgraph G G
-      rfl {G} = dec (refl' {r = IsSpanningSubgraphᵖ} G)
-
-      pub anti_right : {G H K : Graph α β} (hHK : H ≤ K) (hKG : K ≤ G) (h : IsSpanningSubgraph H G)
-          → IsSpanningSubgraph H K
-      unfolding ◌≤ᵖ◌
-      anti_right {G} {H} {K} hHK hKG h = intro (dec hHK) (
-          le_antisymm (IsSubgraph.vertex_set_mono {H = H} {G = K} (dec hHK)) (
-            le_of_le_of_eq (IsSubgraph.vertex_set_mono {H = K} {G = G} (dec hKG))
-              (sym (vertex_set-eq h))))
-
-      pub mono_left : {G H K : Graph α β} (hHK : H ≤ K) (hKG : K ≤ G) (h : IsSpanningSubgraph H G)
-          → IsSpanningSubgraph K G
-      unfolding ◌≤ᵖ◌
-      mono_left {G} {H} {K} hHK hKG h = intro (dec hKG) (
-          le_antisymm (IsSubgraph.vertex_set_mono {H = K} {G = G} (dec hKG)) (
-            le_trans {α = Set α} (le_of_eq (sym (vertex_set-eq h)))
-              (IsSubgraph.vertex_set_mono {H = H} {G = K} (dec hHK))))
-
-      pub ext_of_edge_set :
-          {G H : Graph α β} (hE : H.edge_set ≡ G.edge_set) (h : IsSpanningSubgraph H G) → H ≡ G
-      unfolding ◌≤ᵖ◌
-      ext_of_edge_set hE h =
-          Compatible.ext (dec h.vertex_set_eq') hE (IsSubgraph.compatible (enc h.le'))
-
-      pub banana_mono : {u v : α} {F₁ F₂ : Set β} (hF : F₁ ⊆ F₂)
-          → IsSpanningSubgraph (banana u v F₁) (banana u v F₂)
-      unfolding banana Set.Subsetᵖ ◌≤ᵖ◌
-      banana_mono hF =
-          intro
-            (IsSubgraph.mk (Std.le_refl {α = Set α} _) λ e _ _ a. in_and (hF ⬝ e ⬝ (a ⬝₀)) (a ⬝₁))
-            refl
-
-  from IsSpanningSubgraph use
-      encodes as IsSpanningSubgraph-encodes,
-      is_partial_order as IsSpanningSubgraph-is_partial_order, mere as IsSpanningSubgraph-mere
-
-  -- ### Induced Subgraphs
-
-  -- `IsInducedSubgraph H G` means that `H` is a subgraph of `G` such that every link of `G`
-  -- involving two vertices of `H` is also a link of `H`.
-  pub record IsInducedSubgraph {ℓ κ} {α : Type ℓ} {β : Type κ} (H G : Graph α β)
-      : Type (ℓ ⊔ κ) where
-    pub le' : IsSubgraph H G
-    pub is_link_of_mem_mem' : (e : β) (x y : α)
-        → Graph-IsLink G e x y
-        → x ∈ H.vertex_set
-        → y ∈ H.vertex_set
-        → Graph-IsLink H e x y
-
-  abbrev pub IsInducedSubgraphᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (H G : Graph α β) → Ω
-  IsInducedSubgraphᵖ H G = ⟪ IsInducedSubgraph H G ⟫
-
-  pub mod IsInducedSubgraph where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {H G : Graph α β} where
-      instance abbrev pub encodes : Enc (IsInducedSubgraph H G)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsInducedSubgraph H G)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (le : IsSubgraph H G)
-          (is_link_of_mem_mem : (e : β) (x y : α)
-            → Graph-IsLink G e x y
-            → x ∈ H.vertex_set
-            → y ∈ H.vertex_set
-            → Graph-IsLink H e x y)
-          → IsInducedSubgraph H G
-      mk le is_link_of_mem_mem = record { le' = le; is_link_of_mem_mem' = is_link_of_mem_mem }
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub iff : (H G : Graph α β)
-          → IsInducedSubgraph H G
-            ↔ IsSubgraph H G
-              × ((e : β) (x y : α)
-                  → Graph-IsLink G e x y
-                  → x ∈ H.vertex_set
-                  → y ∈ H.vertex_set
-                  → Graph-IsLink H e x y)
-      iff H G = (λ h. (h.le', h.is_link_of_mem_mem'), λ p. mk p.0 p.1)
-
-      pub le : {H G : Graph α β} (h : IsInducedSubgraph H G) → IsSubgraph H G
-      le h = h.le'
-
-      pub IsLink-of_mem-mem : {H G : Graph α β} (h₁ : IsInducedSubgraph H G) {e : β} {x y : α}
-          → Graph-IsLink G e x y
-          → x ∈ H.vertex_set
-          → y ∈ H.vertex_set
-          → Graph-IsLink H e x y
-      IsLink-of_mem-mem h₁ {e} {x} {y} = h₁.is_link_of_mem_mem' e x y
-
-      pub trans : {G G₁ G₂ : Graph α β} (h₁ : IsInducedSubgraph G G₁) (h₂ : IsInducedSubgraph G₁ G₂)
-          → IsInducedSubgraph G G₂
-      unfolding Set.Subsetᵖ ◌≤ᵖ◌
-      trans h₁ h₂ = mk (IsSubgraph.trans (le h₁) (le h₂)) λ e x y h hx hy.
-          IsLink-of_mem-mem h₁
-            (IsLink-of_mem-mem h₂ h (Set.Subset.unfold (IsSubgraph.vertex_set_mono (le h₁)) x hx)
-              (Set.Subset.unfold (IsSubgraph.vertex_set_mono (le h₁)) y hy))
-            hx hy
-
-      instance pub is_partial_order : IsPartialOrder (Graph α β) IsInducedSubgraphᵖ
-      is_partial_order =
-          IsPartialOrder.mk
-            ⦃to_is_preorder = IsPreorder.mk
-              ⦃to_refl = Std.Refl.mk λ G. enc (
-                mk {H = G} {G = G} (IsSubgraph.mk {H = G} {G = G} (le_refl _) λ e x y h. h)
-                  λ e x y h _ _. h)⦄
-              ⦃to_is_trans = IsTrans.mk
-                λ a b c h₁ h₂. enc (trans {G = a} {G₁ = b} {G₂ = c} (dec h₁) (dec h₂))⦄⦄
-            ⦃to_antisymm = Std.Antisymm.mk
-              λ a b h₁ h₂. in_eq (IsSubgraph.antisymm (le (dec h₁)) (le (dec h₂)))⦄
-
-      pub rfl : {G : Graph α β} → IsInducedSubgraph G G
-      rfl {G} = dec (refl' {r = IsInducedSubgraphᵖ} G)
-
-      pub IsLink-congr :
-          {x y : α} {e : β} {G H : Graph α β} (hx : x ∈ H.vertex_set) (hy : y ∈ H.vertex_set)
-          (h : IsInducedSubgraph H G)
-          → Graph-IsLink H e x y ↔ Graph-IsLink G e x y
-      unfolding ◌≤ᵖ◌
-      IsLink-congr hx hy h = (λ p. IsLink-mono (enc (le h)) p, λ p. IsLink-of_mem-mem h p hx hy)
-
-      pub Adj-congr :
-          {x y : α} {G H : Graph α β} (hx : x ∈ H.vertex_set) (hy : y ∈ H.vertex_set)
-          (h : IsInducedSubgraph H G)
-          → Adj H x y ↔ Adj G x y
-      unfolding ◌≤ᵖ◌
-      Adj-congr hx hy h = (λ p. Adj.mono (enc (le h)) p,
-          λ p. obtain (Adj-unfold p) λ e q. IsLink-adj (IsLink-of_mem-mem h q hx hy))
-
-      pub anti_right : {G H K : Graph α β} (hHK : H ≤ K) (hKG : K ≤ G) (h : IsInducedSubgraph H G)
-          → IsInducedSubgraph H K
-      unfolding ◌≤ᵖ◌
-      anti_right hHK hKG h =
-          mk (dec hHK) λ e x y q hx hy. IsLink-of_mem-mem h (IsLink-mono hKG q) hx hy
-
-      pub le_of_le-subset :
-          {G H K : Graph α β} (h' : K ≤ G) (hsu : K.vertex_set ⊆ H.vertex_set)
-          (h : IsInducedSubgraph H G)
-          → K ≤ H
-      unfolding ◌≤ᵖ◌
-      le_of_le-subset {G} {H} {K} h' hsu h =
-          (Compatible.le_iff (Compatible.of_le-le h' (enc (le h)))).1 (hsu,
-            Set.Subset.fold λ e he. obtain₂ (exists_IsLink_of_mem-edge_set {G = K} he) λ a b q.
-              IsLink-edge-mem {G = H} (
-                IsLink-of_mem-mem h (IsLink-mono h' q)
-                  (Set.Subset.unfold hsu a (IsLink-left_mem {G = K} q))
-                  (Set.Subset.unfold hsu b (IsLink-right_mem {G = K} q))))
-
-      pub ext_of_vertex_set :
-          {G H : Graph α β} (hV : H.vertex_set ≡ G.vertex_set) (h : IsInducedSubgraph H G) → H ≡ G
-      unfolding ◌≤ᵖ◌
-      ext_of_vertex_set {G} {H} hV h =
-          let le : H ≤ G = enc (Graph.IsInducedSubgraph.le h) in
-          Compatible.ext hV
-            (antisymm {r = λ s t. s ⊆ᵖ t} (IsSubgraph.edge_set_mono le) (
-              Set.Subset.fold λ e he. obtain₂ (exists_IsLink_of_mem-edge_set {G = G} he) λ x y hxy.
-                IsLink-edge-mem {G = H} (
-                  IsLink-of_mem-mem h hxy
-                    (subst (λ S. x ∈ S) (sym hV) (IsLink-left_mem {G = G} hxy))
-                    (subst (λ S. y ∈ S) (sym hV) (IsLink-right_mem {G = G} hxy)))))
-            (IsSubgraph.compatible le)
-
-  from IsInducedSubgraph use
-      encodes as IsInducedSubgraph-encodes, mere as IsInducedSubgraph-mere,
-      is_partial_order as IsInducedSubgraph-is_partial_order
-
-  pub mod IsSubgraph where
-    pub not-IsInducedSubgraph_iff {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β} (hHG : H ≤ G)
-        → ¬ IsInducedSubgraph H G
-          ↔ ∃₃ λ (e : β) (x y : α).
-            Graph-IsLink G e x y × (x ∈ H.vertex_set × (y ∈ H.vertex_set × e ∉ H.edge_set))
-    unfolding ◌≤ᵖ◌
-    not-IsInducedSubgraph_iff {G} {H} hHG = Contrapose.contrapose_iff₂ (
-        simp (not_exists, not-and, not-not)
-          (Iff.symm
-            (λ hnind.
-                IsInducedSubgraph.mk (dec hHG)
-                  λ e x y hxy hx hy. IsLink-anti_of_mem hxy hHG (hnind e x y hxy hx hy),
-              λ hind x x' x'' hexy hx hy.
-                IsLink-edge-mem {G = H} (hind.is_link_of_mem_mem' x x' x'' hexy hx hy))))
-
-  -- ### Closed Subgraphs
-
-  -- `IsClosedSubgraph H G` means that `H` is a union of components of `G`.
-  pub record IsClosedSubgraph {ℓ κ} {α : Type ℓ} {β : Type κ} (H G : Graph α β) : Type (ℓ ⊔ κ) where
-    pub is_induced_subgraph' : IsInducedSubgraph H G
-    pub closed' : (e : β) (x : α) → Inc G e x → x ∈ H.vertex_set → e ∈ H.edge_set
-
-  abbrev pub IsClosedSubgraphᵖ {ℓ κ} : {α : Type ℓ} {β : Type κ} (H G : Graph α β) → Ω
-  IsClosedSubgraphᵖ H G = ⟪ IsClosedSubgraph H G ⟫
-
-  pub mod IsClosedSubgraph where
-    mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} {H G : Graph α β} where
-      instance abbrev pub encodes : Enc (IsClosedSubgraph H G)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (IsClosedSubgraph H G)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          (is_induced_subgraph : IsInducedSubgraph H G)
-          (closed : (e : β) (x : α) → Inc G e x → x ∈ H.vertex_set → e ∈ H.edge_set)
-          → IsClosedSubgraph H G
-      mk is_induced_subgraph closed = record {
-        is_induced_subgraph' = is_induced_subgraph;
-        closed' = closed;
-      }
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub iff : (H G : Graph α β)
-          → IsClosedSubgraph H G
-            ↔ IsInducedSubgraph H G
-              × ((e : β) (x : α) → Inc G e x → x ∈ H.vertex_set → e ∈ H.edge_set)
-      iff H G = (λ h. (h.is_induced_subgraph', h.closed'), λ p. mk p.0 p.1)
-
-      pub is_induced_subgraph : {H G : Graph α β} (h : IsClosedSubgraph H G) → IsInducedSubgraph H G
-      is_induced_subgraph h = h.is_induced_subgraph'
-
-      pub closed : {H G : Graph α β} (h₁ : IsClosedSubgraph H G) {e : β} {x : α}
-          → Inc G e x
-          → x ∈ H.vertex_set
-          → e ∈ H.edge_set
-      closed h₁ {e} {x} = h₁.closed' e x
-
-      pub mk' :
-          {G H : Graph α β} (hHG : H ≤ G)
-          (hclosed : (e : β) (x : α) → Inc G e x → x ∈ H.vertex_set → e ∈ H.edge_set)
-          → IsClosedSubgraph H G
-      unfolding ◌≤ᵖ◌
-      mk' hHG hclosed =
-          mk
-            (IsInducedSubgraph.mk (dec hHG)
-              λ e x y he hx _. IsLink-anti_of_mem he hHG (hclosed e x (IsLink-Inc-left he) hx))
-            hclosed
-
-      pub trans : {G G₁ G₂ : Graph α β} (h₁ : IsClosedSubgraph G G₁) (h₂ : IsClosedSubgraph G₁ G₂)
-          → IsClosedSubgraph G G₂
-      unfolding ◌≤ᵖ◌
-      trans {G} {G₁} {G₂} h₁ h₂ =
-          let a = IsInducedSubgraph.le (is_induced_subgraph h₁) in
-          let b = IsInducedSubgraph.le (is_induced_subgraph h₂) in
-          let le : G ≤ G₂ = enc (IsSubgraph.trans a b) in
-          let le₂ : G₁ ≤ G₂ = enc b in
-          mk' le λ e x h hx.
-            closed h₁
-              (Inc.of_Compatible (IsSubgraph.compatible' le₂)
-                (closed h₂ h (Set.Subset.unfold (IsSubgraph.vertex_set_mono a) x hx)) h)
-              hx
-
-      instance pub is_partial_order : IsPartialOrder (Graph α β) IsClosedSubgraphᵖ
-      is_partial_order = record {
-        to_is_preorder = record {
-          to_refl =
-              Std.Refl.mk λ x. enc (mk' (le_rfl {a = x}) λ (_ : β) (_ : α) h _. Inc.edge-mem h);
-          to_is_trans = IsTrans.mk λ x x' x'' h₁ h₂.
-              enc (trans {G₂ = x''} (dec {P = IsClosedSubgraph x x'} h₁) (dec h₂));
-        };
-        to_antisymm = Std.Antisymm.mk λ x x' h₁ h₂. in_eq (
-            IsSubgraph.antisymm (dec {P = IsClosedSubgraph x x'} h₁).is_induced_subgraph'.le'
-              (dec {P = IsClosedSubgraph x' x} h₂).is_induced_subgraph'.le');
-      }
-
-      pub rfl : {G : Graph α β} → IsClosedSubgraph G G
-      unfolding ◌≤ᵖ◌
-      rfl {G} = record {
-        is_induced_subgraph' = record {
-          le' = dec (le_refl G);
-          is_link_of_mem_mem' = λ e x y h _ _. h;
-        };
-        closed' = λ e x h _. Inc.edge-mem h;
-      }
-
-      pub Inc-congr :
-          {x : α} {e : β} {G H : Graph α β} (hx : x ∈ H.vertex_set) (hHG : IsClosedSubgraph H G)
-          → Inc H e x ↔ Inc G e x
-      unfolding ◌≤ᵖ◌
-      Inc-congr {G} {H} hx hHG =
-          (Inc.mono le', λ he. Inc.of_Compatible (IsSubgraph.compatible' le') (closed hHG he hx) he)
+  pub mod Unit where
+    pub from mathlib.Core.Prelude.Unit use unit
+
+pub mod Combinatorics where
+  -- The type of combinatorial subspaces. A subspace `l : Subspace η α ι` in the hypercube `ι → α`
+  -- defines a function `(η → α) → ι → α` from `η → α` to the hypercube, such that for each
+  -- coordinate `i : ι` and direction `e : η`, the function `λ x. l x i` is either `λ x. x e` for
+  -- some direction `e : η` or constant. We require subspaces to be non-degenerate in the sense
+  -- that, for every `e : η`, `λ x. l x i` is `λ x. x e` for at least one `i`.
+  --
+  -- Formally, a subspace is represented by a word `l.idx_fun : ι → α ⊎ η` which says whether
+  -- `λ x. l x i` is `λ x. x e` (corresponding to `l.idx_fun i ≡ Sum.inr e`) or constantly `a`
+  -- (corresponding to `l.idx_fun i ≡ Sum.inl a`).
+  --
+  -- When `α` has size `1` there can be many elements of `Subspace η α ι` defining the same
+  -- function.
+  pub record Subspace {ℓ κ μ} (η : Type ℓ) (α : Type κ) (ι : Type μ) : Type (ℓ ⊔ κ ⊔ μ) where
+    -- The word representing a combinatorial subspace. `l.idx_fun i ≡ Sum.inr e` means that
+    -- `l x i ≡ x e` for all `x` and `l.idx_fun i ≡ some a` means that `l x i ≡ a` for all `x`.
+    pub idx_fun : ι → α ⊎ η
+    -- We require combinatorial subspaces to be nontrivial in the sense that `λ x. l x i` is
+    -- `λ x. x e` for at least one coordinate `i`.
+    pub proper' : (e : η) → El (∃ᵖ λ (i : ι). idx_fun i ≡ᵖ Sum.inr e)
+
+  pub mod Subspace where
+    mod _ {ℓ κ μ} {η : Type ℓ} ⦃cη : Coded η⦄ {α : Type κ} ⦃cα : Coded α⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ where
+      instance pub coded : Coded (Subspace η α ι)
+      coded = hlevel (codes, Sum.coded)
+
+      pub ext : {x y : Subspace η α ι} (idx_fun : x.idx_fun ≡ y.idx_fun) → x ≡ y
+      ext {x} idx_fun i = record { idx_fun = idx_fun i; proper' = rw (back idx_fun i) x.proper' }
+
+      pub ext_iff : {x y : Subspace η α ι} → x ≡ y ↔ x.idx_fun ≡ y.idx_fun
+      ext_iff = (ap λ s. s.idx_fun, ext)
+
+    pub proper {ℓ κ μ} :
+        {η : Type ℓ} ⦃cη : Coded η⦄ {α : Type κ} ⦃cα : Coded α⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+        (s : Subspace η α ι) (e : η)
+        → ∃ λ (i : ι). s.idx_fun i ≡ Sum.inr e
+    proper s e = dec (s.proper' e)
+
+    -- The combinatorial subspace corresponding to the identity embedding `(ι → α) → (ι → α)`.
+    instance abbrev pub inhabited {ℓ κ} : {α : Type ℓ} {ι : Type κ} → Inhabited (Subspace ι α ι)
+    inhabited = record { default = record { idx_fun = Sum.inr; proper' = λ i. in_ex i in_refl } }
+
+    -- Consider a subspace `l : Subspace η α ι` as a function `(η → α) → ι → α`.
+    unfoldable pub to_fun {ℓ κ μ} :
+        {η : Type ℓ} {α : Type κ} {ι : Type μ} (l : Subspace η α ι) (x : η → α) (i : ι) → α
+    to_fun l x i = Sum.elim id x (l.idx_fun i)
+
+    mod _ {ℓ κ μ} {η : Type ℓ} ⦃cη : Coded η⦄ {α : Type κ} ⦃cα : Coded α⦄ {ι : Type μ}
+        ⦃cι : Coded ι⦄ where
+      pub coe_apply :
+          (l : Subspace η α ι) (x : η → α) (i : ι) → to_fun l x i ≡ Sum.elim id x (l.idx_fun i)
+      unfolding to_fun
+      coe_apply l x i = refl
+
+      pub coe-Injective : ⦃ntα : Nontrivial α⦄ → Injective (to_fun {η = η} {α = α} {ι = ι})
+      unfolding to_fun Sum.elim
+      coe-Injective = Injective.fold λ l m hlm.
+          ext (fun_ext λ i. go (l.idx_fun i) (m.idx_fun i) λ x. fun_ext⁻ (fun_ext⁻ hlm x) i)
         where
-          le' : H ≤ G
-          le' = enc hHG.is_induced_subgraph'.le'
+          go : (p q : α ⊎ η) → ((x : η → α) → Sum.elim id x p ≡ Sum.elim id x q) → p ≡ q
+          go (Sum.inl a) (Sum.inl b) h = ap Sum.inl (h λ _. a)
+          go (Sum.inl a) (Sum.inr f) h = absurd (obtain (exists_ne a) λ b hb. hb (sym (h λ _. b)))
+          go (Sum.inr e) (Sum.inl a) h = absurd (obtain (exists_ne a) λ b hb. hb (h λ _. b))
+          go (Sum.inr e) (Sum.inr f) h =
+              dite (e ≡ᵖ f) ⦃h = Classical.prop_decidable (e ≡ᵖ f)⦄ (λ t. ap Sum.inr (dec t))
+                λ n. absurd (
+                  obtain₂ (exists_pair-ne α) λ a b hab.
+                    let ne : e ≢ f = dec n in
+                    hab (
+                      sym (Function.update_of_ne ⦃dα = classical_eq⦄ ne b λ _. a)
+                      ∙ h (Function.update ⦃dα = classical_eq⦄ (λ _. a) f b)
+                      ∙ Function.update_self ⦃dα = classical_eq⦄ f b λ _. a))
 
-      pub IsLink-congr :
-          {x y : α} {e : β} {G H : Graph α β} (hx : x ∈ H.vertex_set) (hHG : IsClosedSubgraph H G)
-          → Graph-IsLink H e x y ↔ Graph-IsLink G e x y
-      unfolding ◌≤ᵖ◌
-      IsLink-congr {G} {H} hx hHG = (IsLink-mono le',
-          λ h. IsLink-anti_of_mem h le' (Inc.edge-mem ((Inc-congr hx hHG).1 (IsLink-Inc-left h))))
+      pub apply_def :
+          (l : Subspace η α ι) (x : η → α) (i : ι) → to_fun l x i ≡ Sum.elim id x (l.idx_fun i)
+      unfolding to_fun
+      apply_def l x i = refl
+
+      pub apply_inl : {l : Subspace η α ι} {x : η → α} {i : ι} {a : α} (h : l.idx_fun i ≡ Sum.inl a)
+          → to_fun l x i ≡ a
+      unfolding to_fun Sum.elim
+      apply_inl h = rw h refl
+
+      pub apply_inr : {l : Subspace η α ι} {x : η → α} {i : ι} {e : η} (h : l.idx_fun i ≡ Sum.inr e)
+          → to_fun l x i ≡ x e
+      unfolding to_fun Sum.elim
+      apply_inr h = rw h refl
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {η : Type ℓ₁} {α : Type ℓ₂} {ι : Type ℓ₃} {κ : Type ℓ₄} (C : (ι → α) → κ)
+        (l : Subspace η α ι) where
+      unfoldable pub IsMonoᵖ : Ω
+      IsMonoᵖ = code_of (∃ λ (c : κ). (x : η → α) → C (to_fun l x) ≡ c)
+
+      -- Given a coloring `C` of `ι → α` and a combinatorial subspace `l` of `ι → α`,
+      -- `IsMono C l` means that `l` is monochromatic with regard to `C`.
+      abbrev pub IsMono : Type 0
+      IsMono = El IsMonoᵖ
+
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {η : Type ℓ₁} ⦃cη : Coded η⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {ι : Type ℓ₃}
+        ⦃cι : Coded ι⦄ where
+      mod _ {ℓ₄ ℓ₅ ℓ₆} {η' : Type ℓ₄} ⦃cη' : Coded η'⦄ {α' : Type ℓ₅} ⦃cα' : Coded α'⦄
+          {ι' : Type ℓ₆} ⦃cι' : Coded ι'⦄ (l : Subspace η α ι) (eη : η ≃ η') (eα : α ≃ α')
+          (eι : ι ≃ ι') where
+        -- Change the index types of a subspace.
+        unfoldable pub reindex : Subspace η' α' ι'
+        reindex = record {
+          idx_fun = λ i. Sum.map ⟦ eα ⟧ ⟦ eη ⟧ (l.idx_fun (⟦ Equiv.symm eι ⟧ i));
+          proper' = λ e. obtain (out_ex (l.proper' (⟦ Equiv.symm eη ⟧ e))) λ i hi.
+              in_ex (⟦ eι ⟧ i) (
+                in_eq (
+                  rw (Equiv.symm_apply_apply eι i, out_eq hi, Sum.map-inr)
+                    (ap Sum.inr (Equiv.apply_symm_apply eη e))));
+        }
+
+        pub reindex_apply : (x : η' → α') (i : ι')
+            → to_fun reindex x i
+              ≡ ⟦ eα ⟧ (to_fun l (⟦ Equiv.symm eα ⟧ ∘ x ∘ ⟦ eη ⟧) (⟦ Equiv.symm eι ⟧ i))
+        unfolding reindex to_fun Sum.elim Sum.map
+        reindex_apply x i = g (l.idx_fun (⟦ Equiv.symm eι ⟧ i))
+          where
+            g : (s : α ⊎ η)
+                → Sum.elim id x (Sum.map ⟦ eα ⟧ ⟦ eη ⟧ s)
+                  ≡ ⟦ eα ⟧ (Sum.elim id (⟦ Equiv.symm eα ⟧ ∘ x ∘ ⟦ eη ⟧) s)
+            g (Sum.inl a) = refl
+            g (Sum.inr e) = sym (Equiv.apply_symm_apply eα (x (⟦ eη ⟧ e)))
+
+      pub reindex-IsMono {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+          {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ {η' : Type ℓ₅} ⦃cη' : Coded η'⦄ {α' : Type ℓ₆}
+          ⦃cα' : Coded α'⦄ {ι' : Type ℓ₇} ⦃cι' : Coded ι'⦄ {l : Subspace η α ι} {eη : η ≃ η'}
+          {eα : α ≃ α'} {eι : ι ≃ ι'} {C : (ι' → α') → κ}
+          → IsMono C (reindex l eη eα eι) ↔ IsMono (λ x. C (⟦ eα ⟧ ∘ x ∘ ⟦ Equiv.symm eι ⟧)) l
+      unfolding IsMonoᵖ to_fun DFunLike.coe Equiv.arrow_congr
+      reindex-IsMono {κ} {l} {eη} {eα} {eι} {C} = simp reindex_apply (
+          out_iff (enc_iff (
+            ∃_congr {q = λ c. (x : η → α) → C (⟦ eα ⟧ ∘ to_fun l x ∘ ⟦ Equiv.symm eι ⟧) ≡ c}
+              λ (_ : κ). Equiv.forall_congr (Equiv.symm (Equiv.arrow_congr eη eα)) λ _. Iff.rfl)))
+
+    pub mod IsMono where
+      pub reindex {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+          {η : Type ℓ₁} ⦃cη : Coded η⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+          {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ {η' : Type ℓ₅} ⦃cη' : Coded η'⦄ {α' : Type ℓ₆}
+          ⦃cα' : Coded α'⦄ {ι' : Type ℓ₇} ⦃cι' : Coded ι'⦄ {l : Subspace η α ι} {eη : η ≃ η'}
+          {eα : α ≃ α'} {eι : ι ≃ ι'} {C : (ι → α) → κ} (hl : IsMono C l)
+          → IsMono
+              (λ x. C (⟦ Equiv.symm eα ⟧ ∘ x ∘ ⟦ eι ⟧))
+              (Combinatorics.Subspace.reindex l eη eα eι)
+      reindex {α} {ι} {l} {eα} {eι} {C} hl = reindex-IsMono.1 (subst (λ D. IsMono D l) (sym p) hl)
         where
-          le' : H ≤ G
-          le' = enc hHG.is_induced_subgraph'.le'
+          p : (λ (x : ι → α). C (⟦ Equiv.symm eα ⟧ ∘ (⟦ eα ⟧ ∘ x ∘ ⟦ Equiv.symm eι ⟧) ∘ ⟦ eι ⟧)) ≡ C
+          p = fun_ext λ x.
+              ap C (fun_ext λ i. Equiv.symm_apply_apply eα _ ∙ ap x (Equiv.symm_apply_apply eι i))
 
-    pub mem_iff_of_IsLink {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x y : α} {e : β} {G H : Graph α β}
-        (he : Graph-IsLink G e x y) (hHG : IsClosedSubgraph H G)
-        → x ∈ H.vertex_set ↔ y ∈ H.vertex_set
-    mem_iff_of_IsLink {G} {H} he hHG =
-        (λ hin. IsLink-right_mem {G = H} ((IsLink-congr hin hHG).1 he),
-          λ hin. IsLink-right_mem {G = H} ((IsLink-congr hin hHG).1 ((IsLink-comm {G = G}).0 he)))
+  from Subspace use coded as Subspace-coded, inhabited as Subspace-inhabited
 
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub mem-Tfae_of_IsLink :
-          {x y : α} {e : β} {G H : Graph α β} (he : Graph-IsLink G e x y)
-          (hHG : IsClosedSubgraph H G)
-          → List.Tfae [ x ∈ᵖ H.vertex_set, y ∈ᵖ H.vertex_set, e ∈ᵖ H.edge_set ]
-      unfolding List.get_last List.get_last_d ◌≤ᵖ◌
-      mem-Tfae_of_IsLink {x} {y} {e} {G} {H} he hHG =
-          List.Tfae.of_cycle
-            (List.IsChain.cons_cons (enc h12)
-              (List.IsChain.cons_cons (enc h23) (List.IsChain.singleton _)))
-            λ h. IsLink-left_mem {G = H} (IsLink-anti_of_mem he le' h)
-        where
-          le' : H ≤ G
-          le' = enc hHG.is_induced_subgraph'.le'
+pub from Combinatorics.Subspace use
+    coded as Combinatorics-Subspace-coded, inhabited as Combinatorics-Subspace-inhabited
 
-          h12 : x ∈ H.vertex_set → y ∈ H.vertex_set
-          h12 = (mem_iff_of_IsLink he hHG).0
+-- The type of combinatorial lines. A line `l : Line α ι` in the hypercube `ι → α` defines a
+-- function `α → ι → α` from `α` to the hypercube, such that for each coordinate `i : ι`, the
+-- function `λ x. l x i` is either `id` or constant. We require lines to be nontrivial in the sense
+-- that `λ x. l x i` is `id` for at least one `i`.
+--
+-- Formally, a line is represented by a word `l.idx_fun : ι → Option α` which says whether
+-- `λ x. l x i` is `id` (corresponding to `l.idx_fun i ≡ none`) or constantly `y` (corresponding to
+-- `l.idx_fun i ≡ some y`).
+--
+-- When `α` has size `1` there can be many elements of `Line α ι` defining the same function.
+pub record Line {ℓ κ} (α : Type ℓ) (ι : Type κ) : Type (ℓ ⊔ κ) where
+  -- The word representing a combinatorial line. `l.idx_fun i ≡ none` means that
+  -- `l x i ≡ x` for all `x` and `l.idx_fun i ≡ some y` means that `l x i ≡ y`.
+  pub idx_fun : ι → Option α
+  -- We require combinatorial lines to be nontrivial in the sense that `λ x. l x i` is `id` for
+  -- at least one coordinate `i`.
+  pub proper' : El (∃ᵖ λ (i : ι). idx_fun i ≡ᵖ none)
 
-          h23 : y ∈ H.vertex_set → e ∈ H.edge_set
-          h23 hy = IsLink-edge-mem {G = H} ((IsLink-congr hy hHG).1 (IsLink-symm {G = G} he))
+pub mod Line where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
+    instance pub coded : Coded (Line α ι)
+    coded = hlevel (codes, Option.coded)
 
-      pub Adj-congr :
-          {x y : α} {G H : Graph α β} (hx : x ∈ H.vertex_set) (hHG : IsClosedSubgraph H G)
-          → Adj H x y ↔ Adj G x y
-      unfolding ◌≤ᵖ◌
-      Adj-congr {G} {H} hx hHG = (Adj.mono le',
-          λ h. obtain (Adj-unfold h) λ e' hxy. IsLink-adj ((IsLink-congr hx hHG).1 hxy))
-        where
-          le' : H ≤ G
-          le' = enc hHG.is_induced_subgraph'.le'
+    pub proper : (l : Line α ι) → ∃ λ (i : ι). l.idx_fun i ≡ none
+    proper l = dec l.proper'
 
-      pub mem_iff_of_Adj :
-          {x y : α} {G H : Graph α β} (hxy : Adj G x y) (hHG : IsClosedSubgraph H G)
-          → x ∈ H.vertex_set ↔ y ∈ H.vertex_set
-      mem_iff_of_Adj hxy hHG = obtain (Adj-unfold hxy) λ e h. mem_iff_of_IsLink h hHG
+    pub ext : {x y : Line α ι} (idx_fun : x.idx_fun ≡ y.idx_fun) → x ≡ y
+    ext {x} idx_fun i = record { idx_fun = idx_fun i; proper' = rw (back idx_fun i) x.proper' }
 
-      pub anti_right :
-          {G G₁ H : Graph α β} (hHG₁ : H ≤ G₁) (hG₁ : G₁ ≤ G) (hHG : IsClosedSubgraph H G)
-          → IsClosedSubgraph H G₁
-      anti_right hHG₁ hG₁ hHG =
-          mk' hHG₁ λ _ _ he hx. Inc.edge-mem ((Inc-congr hx hHG).1 (Inc.mono hG₁ he))
+    pub ext_iff : {x y : Line α ι} → x ≡ y ↔ x.idx_fun ≡ y.idx_fun
+    ext_iff = (ap λ s. s.idx_fun, ext)
 
-  from IsClosedSubgraph use
-      encodes as IsClosedSubgraph-encodes, mere as IsClosedSubgraph-mere,
-      is_partial_order as IsClosedSubgraph-is_partial_order
+  -- Consider a line `l : Line α ι` as a function `α → ι → α`.
+  unfoldable pub to_fun {ℓ κ} : {α : Type ℓ} {ι : Type κ} (l : Line α ι) (x : α) (i : ι) → α
+  to_fun l x i = Option.get_d (l.idx_fun i) x
 
-  pub mod IsInducedSubgraph where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G H : Graph α β}
-        (hHG : IsInducedSubgraph H G) where
-      pub not-IsClosedSubgraph_iff_exists_Adj :
-          ¬ IsClosedSubgraph H G ↔ ∃₂ λ (x y : α). Adj G x y × (x ∈ H.vertex_set × y ∉ H.vertex_set)
-      unfolding Adjᵖ Incᵖ
-      not-IsClosedSubgraph_iff_exists_Adj = Contrapose.contrapose_iff₂ (
-          simp (not_exists, not-and, not-not)
-            (Iff.symm
-              (λ hncl. IsClosedSubgraph.mk hHG λ e x x' hxH. obtain (out_ex x') λ y hexy.
-                  IsLink-edge-mem {G = H}
-                    (hHG.is_link_of_mem_mem' e x y hexy hxH (hncl x y (in_ex e hexy) hxH)),
-                λ hcl x x' hexy. (IsClosedSubgraph.mem_iff_of_Adj hexy hcl).0)))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
+    pub coe_apply : (l : Line α ι) (x : α) (i : ι) → to_fun l x i ≡ Option.get_d (l.idx_fun i) x
+    unfolding to_fun
+    coe_apply l x i = refl
 
-      pub not-IsClosedSubgraph_iff_exists_IsLink :
-          ¬ IsClosedSubgraph H G
-          ↔ ∃₃ λ (e : β) (x y : α). Graph-IsLink G e x y × (x ∈ H.vertex_set × y ∉ H.vertex_set)
-      not-IsClosedSubgraph_iff_exists_IsLink =
-          let L = not-IsClosedSubgraph_iff_exists_Adj in
-          (λ n. obtain (L.0 n) λ x r.
-              obtain r λ y p. obtain (Adj-unfold p.0) λ e l. ∣ (e, ∣ (x, ∣ (y, (l, p.1)) ∣₁) ∣₁) ∣₁,
-            λ ex. L.1 (
-              obtain ex
-                λ e r. obtain r λ x r2. obtain r2 λ y p. ∣ (x, ∣ (y, (IsLink-adj p.0, p.1)) ∣₁) ∣₁))
+    pub coe-Injective : ⦃ntα : Nontrivial α⦄ → Injective (to_fun {α = α} {ι = ι})
+    unfolding to_fun
+    coe-Injective = Injective.fold λ l m hlm.
+        ext (fun_ext λ i. key (l.idx_fun i) (m.idx_fun i) λ x. fun_ext⁻ (fun_ext⁻ hlm x) i)
+      where
+        key : (o p : Option α) → ((x : α) → Option.get_d o x ≡ Option.get_d p x) → o ≡ p
+        key none none e = refl
+        key (some x) (some y) e = ap some (e x)
+        key none (some y) e = absurd (obtain (exists_ne y) λ b hb. hb (e b))
+        key (some x) none e = absurd (obtain (exists_ne x) λ b hb. hb (sym (e b)))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    instance abbrev pub order_bot : OrderBot (Graph α β)
-    order_bot = record {
-      to_bot = record { bot = no_edge ∅ β };
-      bot_le' =
-          unfold ◌≤ᵖ◌ in
-          λ G. enc (
-            IsSubgraph.mk {H = no_edge ∅ β} {G = G}
-              (of_eq-true (simp (vertex_set-no_edge, Set.empty-subsetᵖ G.vertex_set)))
-              (of_true (
-                simp
-                  (λ (e : β) (x y : α).
-                      not-IsLink_of_not_mem-edge_setᵖ {x = x} {y = y} {e = e} {G = no_edge ∅ β}
-                        (simp (edge_set-no_edge, Set.mem-empty_iff_false, logic) tt),
-                    IsEmpty.forall_iffᵖ, implies_true))));
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} {ι : Type ℓ₂} {κ : Type ℓ₃} (C : (ι → α) → κ) (l : Line α ι) where
+    unfoldable pub IsMonoᵖ : Ω
+    IsMonoᵖ = code_of (∃ λ (c : κ). (x : α) → C (to_fun l x) ≡ c)
+
+    -- A line is monochromatic if all its points are the same color.
+    abbrev pub IsMono : Type 0
+    IsMono = El IsMonoᵖ
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} where
+    -- Consider a line as a one-dimensional subspace.
+    unfoldable pub to_subspace_unit : (l : Line α ι) → Combinatorics.Subspace (Unit {0}) α ι
+    to_subspace_unit l = record {
+      idx_fun = λ i. Option.elim (l.idx_fun i) (Sum.inr tt) Sum.inl;
+      proper' = λ x. enc (
+          ∃_imp {p = λ i. l.idx_fun i ≡ none}
+            {q = λ a. Option.elim (l.idx_fun a) (Sum.inr-at tt) Sum.inl ≡ Sum.inr x}
+            (λ (_ : ι) hi. simp (hi, Option.elim_none)) (dec l.proper'));
     }
 
-    instance abbrev pub inhabited : Inhabited (Graph α β)
-    inhabited = record { default = ⊥ₒ }
+    pub to_subspace_unit_apply : ⦃cι : Coded ι⦄ (l : Line α ι) (a : Unit → α)
+        → Combinatorics.Subspace.to_fun (to_subspace_unit l) a ≡ to_fun l (a tt)
+    unfolding Combinatorics.Subspace.to_fun to_fun to_subspace_unit Option.elim Sum.elim
+    to_subspace_unit_apply l a = fun_ext λ i.
+        elim (l.idx_fun i)
+          as (λ z.
+            Sum.elim id a (Option.elim z (Sum.inr mathlib.Core.Prelude.Unit.unit) Sum.inl)
+            ≡ Option.get_d z (a mathlib.Core.Prelude.Unit.unit)) [ none ↦ refl | some x ↦ refl ]
 
-    pub no_edge-empty : no_edge {α = α} ∅ β ≡ ⊥ₒ
-    no_edge-empty = refl
+  pub to_subspace_unit-IsMono {ℓ₁ ℓ₂ ℓ₃} :
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃} ⦃cκ : Coded κ⦄
+      {l : Line α ι} {C : (ι → α) → κ}
+      → Combinatorics.Subspace.IsMono C (to_subspace_unit l) ↔ IsMono C l
+  unfolding Combinatorics.Subspace.IsMonoᵖ IsMonoᵖ
+  to_subspace_unit-IsMono {α} {l} {C} =
+      (λ h. enc {P = ∃ λ c. (x : α) → C (to_fun l x) ≡ c} (
+          ∥∥₁_map
+            (dec
+              {P = ∃
+                λ c. (x : Unit' → α) → C (Combinatorics.Subspace.to_fun (to_subspace_unit l) x) ≡ c}
+              h)
+            λ (c, hc). (c, λ x. sym (ap C (to_subspace_unit_apply l λ _. x)) ∙ hc λ _. x)),
+        λ h.
+          enc
+            {P = ∃
+              λ c. (x : Unit' → α) → C (Combinatorics.Subspace.to_fun (to_subspace_unit l) x) ≡ c}
+            (∥∥₁_map (dec {P = ∃ λ c. (x : α) → C (to_fun l x) ≡ c} h)
+              λ (c, hc). (c, λ x. ap C (to_subspace_unit_apply l x) ∙ hc (x Root.Unit.unit))))
 
-    pub vertex_set-bot : (⊥ₒ {α = Graph α β}).vertex_set ≡ ∅
-    unfolding no_edge
-    vertex_set-bot = refl
+  pub mod IsMono where
+    pub to_subspace_unit {ℓ₁ ℓ₂ ℓ₃} :
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃} ⦃cκ : Coded κ⦄
+        {l : Line α ι} {C : (ι → α) → κ}
+        → IsMono C l
+        → Combinatorics.Subspace.IsMono C (Line.to_subspace_unit l)
+    to_subspace_unit h = to_subspace_unit-IsMono.1 h
 
-    pub edge_set-bot : (⊥ₒ {α = Graph α β}).edge_set ≡ ∅
-    unfolding no_edge
-    edge_set-bot = refl
+  mod _ {ℓ κ μ} {η : Type ℓ} ⦃cη : Coded η⦄ {α : Type κ} ⦃cα : Coded α⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      (l : Line (η → α) ι) where
+    -- Consider a line in `ι → η → α` as a `η`-dimensional subspace in `ι × η → α`.
+    unfoldable pub to_subspace : Combinatorics.Subspace η α (ι × η)
+    to_subspace = record {
+      idx_fun = λ ie. Option.elim (l.idx_fun ie.0) (Sum.inr ie.1) λ f. Sum.inl (f ie.1);
+      proper' = λ e. obtain (proper l) λ i hi. in_ex (i, e) (in_eq (simp (hi, Option.elim_none)));
+    }
 
-    pub bot-IsClosedSubgraph : (G : Graph α β) → IsClosedSubgraph ⊥ₒ G
-    unfolding no_edge
-    bot-IsClosedSubgraph G =
-        IsClosedSubgraph.mk' bot-le λ e x i hx. absurd ((Set.mem-empty_iff_false x).0 hx)
+    pub to_subspace_apply : (a : η → α) (ie : ι × η)
+        → Combinatorics.Subspace.to_fun to_subspace a ie ≡ to_fun l a ie.0 ie.1
+    unfolding Combinatorics.Subspace.to_fun to_fun to_subspace Option.elim Sum.elim
+    to_subspace_apply a ie =
+        elim (l.idx_fun ie.0)
+          as (λ z.
+            Sum.elim id a (Option.elim z (Sum.inr ie.1) λ f. Sum.inl (f ie.1))
+            ≡ Option.get_d z a ie.1) [ none ↦ refl | some f ↦ refl ]
 
-    pub eq-bot-or-vertex_set-Nonempty : (G : Graph α β) → G ≡ ⊥ₒ ∨₁ Set.Nonempty G.vertex_set
-    unfolding no_edge
-    eq-bot-or-vertex_set-Nonempty G =
-        by_em (G.vertex_set ≡ ∅)
-          (λ he. or_inl (
-            ext he λ e x y.
-              simp logic λ h. simp (he, Set.mem-empty_iff_false) at (IsLink-left_mem {G = G} h)))
-          λ h. or_inr (Set.Nonempty.iff_ne-empty.1 h)
+  pub to_subspace-IsMono {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+      {η : Type ℓ₁} ⦃cη : Coded η⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+      {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ {l : Line (η → α) ι} {C : (ι × η → α) → κ}
+      → Combinatorics.Subspace.IsMono C (to_subspace l) ↔ IsMono (λ x. C λ x'. x x'.0 x'.1) l
+  unfolding Combinatorics.Subspace.IsMonoᵖ IsMonoᵖ
+  to_subspace-IsMono {η} {α} {l} {C} =
+      (λ h. enc {P = ∃ λ c. (x : η → α) → C (λ x'. to_fun l x x'.0 x'.1) ≡ c} (
+          ∥∥₁_map
+            (dec {P = ∃ λ c. (x : η → α) → C (Combinatorics.Subspace.to_fun (to_subspace l) x) ≡ c}
+              h)
+            λ (c, hc). (c, λ x. sym (ap C (fun_ext (to_subspace_apply l x))) ∙ hc x)),
+        λ h.
+          enc {P = ∃ λ c. (x : η → α) → C (Combinatorics.Subspace.to_fun (to_subspace l) x) ≡ c} (
+            ∥∥₁_map (dec {P = ∃ λ c. (x : η → α) → C (λ x'. to_fun l x x'.0 x'.1) ≡ c} h)
+              λ (c, hc). (c, λ x. ap C (fun_ext (to_subspace_apply l x)) ∙ hc x)))
 
-    pub vertex_set-eq-empty_iff : {G : Graph α β} → G.vertex_set ≡ ∅ ↔ G ≡ ⊥ₒ
-    unfolding no_edge ◌≤ᵖ◌
-    vertex_set-eq-empty_iff {G} =
-        (λ h. ge_antisymm (bot-le {α = Graph α β}) (
-            enc (
-              IsSubgraph.mk {H = G} {G = ⊥ₒ} (rw h (Std.le_refl {α = Set α} ∅)) λ e x y l.
-                absurd ((Set.mem-empty_iff_false x).0 (rw h at (IsLink-left_mem {G = G} l))))),
-          λ h. rw h refl)
+  pub mod IsMono where
+    pub to_subspace {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+        {η : Type ℓ₁} ⦃cη : Coded η⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {ι : Type ℓ₃} ⦃cι : Coded ι⦄
+        {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ {l : Line (η → α) ι} {C : (ι × η → α) → κ}
+        → IsMono (λ x. C λ x'. x x'.0 x'.1) l
+        → Combinatorics.Subspace.IsMono C (Line.to_subspace l)
+    to_subspace h = to_subspace-IsMono.1 h
 
-    pub ne-bot_iff : {G : Graph α β} → G ≢ ⊥ₒ ↔ Set.Nonempty G.vertex_set
-    ne-bot_iff =
-        Iff.trans (Iff.not (Iff.symm vertex_set-eq-empty_iff)) (Iff.symm Set.Nonempty.iff_ne-empty)
+  -- The diagonal line. It is the identity at every coordinate.
+  unfoldable pub diagonal {ℓ κ} :
+      (α : Type ℓ) (ι : Type κ) ⦃cι : Coded ι⦄ ⦃neι : Nonempty ι⦄ → Line α ι
+  diagonal α ι = record { idx_fun = λ _. none; proper' = in_ex (Classical.arbitrary ι) in_refl }
 
-    pub vertex_set-not-Nonempty_iff : {G : Graph α β} → ¬ Set.Nonempty G.vertex_set ↔ G ≡ ⊥ₒ
-    vertex_set-not-Nonempty_iff = Iff.trans Set.not-Nonempty_iff_eq-empty vertex_set-eq-empty_iff
+  instance abbrev pub inhabited {ℓ κ} :
+      (α : Type ℓ) (ι : Type κ) ⦃cι : Coded ι⦄ ⦃neι : Nonempty ι⦄ → Inhabited (Line α ι)
+  inhabited α ι = record { default = diagonal α ι }
 
-    pub ne-bot_of_mem-vertex_set : {x : α} {G : Graph α β} (h : x ∈ G.vertex_set) → G ≢ ⊥ₒ
-    ne-bot_of_mem-vertex_set {x} h = ne-bot_iff.1 (Set.Nonempty.fold (∣ (x, h) ∣₁))
+  -- The type of lines that are only one color except possibly at their endpoints.
+  pub record AlmostMono {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} {ι : Type ℓ₂} {κ : Type ℓ₃}
+      (C : (ι → Option α) → κ) : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃) where
+    -- The underlying line of an almost monochromatic line, where the coordinate dimension `α` is
+    -- extended by an additional symbol `none`, thought to be marking the endpoint of the line.
+    pub line : Line (Option α) ι
+    -- The main color of an almost monochromatic line.
+    pub color : κ
+    -- The proposition that the underlying line of an almost monochromatic line assumes its main
+    -- color except possibly at the endpoints.
+    pub has_color' : (x : α) → C (to_fun line (some x)) ≐ color
 
-  pub mod IsSpanningSubgraph where
-    pub bot_iff {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Graph α β}
-        → IsSpanningSubgraph G ⊥ₒ ↔ G ≡ ⊥ₒ
-    unfolding ◌≤ᵖ◌
-    bot_iff = (λ h. le-bot_iff.0 (enc (le h)), λ h. rw h rfl)
+  pub mod AlmostMono where
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃}
+        ⦃cκ : Coded κ⦄ {C : (ι → Option α) → κ} where
+      instance pub coded : Coded (AlmostMono C)
+      coded = hlevel (codes, Option.coded, Line.coded)
 
-  pub mod IsInducedSubgraph where
-    pub bot_iff {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Graph α β}
-        → IsInducedSubgraph G ⊥ₒ ↔ G ≡ ⊥ₒ
-    unfolding ◌≤ᵖ◌
-    bot_iff = (λ h. le-bot_iff.0 (enc (le h)), λ h. rw h rfl)
+      pub has_color : (s : AlmostMono C) (x : α) → C (to_fun s.line (some x)) ≡ s.color
+      has_color s x = out_eq (s.has_color' x)
 
-  pub mod IsClosedSubgraph where
-    pub bot_iff {ℓ κ} : {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Graph α β}
-        → IsClosedSubgraph G ⊥ₒ ↔ G ≡ ⊥ₒ
-    unfolding ◌≤ᵖ◌
-    bot_iff {α} {β} {G} =
-        (λ h. le-bot_iff.0 (enc (IsInducedSubgraph.le h.is_induced_subgraph')), λ h. rw h rfl)
+    instance abbrev pub inhabited {ℓ₁ ℓ₂ ℓ₃} :
+        {α : Type ℓ₁} {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃} ⦃neι : Nonempty ι⦄
+        ⦃inhκ : Inhabited κ⦄
+        → Inhabited (AlmostMono {α = α} {ι = ι} {κ = κ} λ _. default)
+    inhabited = record {
+      default = record { line = default; color = default; has_color' = unfold law in λ _. in_refl };
+    }
 
-  pub not-Disjoint_of_mem-mem {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {x : α} {G H : Graph α β}
-      (h : x ∈ G.vertex_set) (h' : x ∈ H.vertex_set)
-      → ¬ Disjoint G H
-  not-Disjoint_of_mem-mem {β} {x} h h' d =
-      ne-bot_iff.1 (rw vertex_set-no_edge (Set.singleton-Nonempty x)) (
-        le-bot_iff.0 (
-          Disjoint.unfold d (no_edge ｛ x ｝ˢ β) (no_edge-le_iff.1 (Set.singleton-subset_iff.1 h))
-            (no_edge-le_iff.1 (Set.singleton-subset_iff.1 h'))))
+  from AlmostMono use coded as AlmostMono-coded, inhabited as AlmostMono-inhabited
 
-pub from Graph.IsSubgraph use encodes as Graph-IsSubgraph-encodes, mere as Graph-IsSubgraph-mere
-pub from Graph use
-    partial_order as Graph-partial_order, order_bot as Graph-order_bot, inhabited as Graph-inhabited
-pub from Graph.IsSpanningSubgraph use
-    encodes as Graph-IsSpanningSubgraph-encodes,
-    is_partial_order as Graph-IsSpanningSubgraph-is_partial_order,
-    mere as Graph-IsSpanningSubgraph-mere
-pub from Graph.IsInducedSubgraph use
-    encodes as Graph-IsInducedSubgraph-encodes, mere as Graph-IsInducedSubgraph-mere,
-    is_partial_order as Graph-IsInducedSubgraph-is_partial_order
-pub from Graph.IsClosedSubgraph use
-    encodes as Graph-IsClosedSubgraph-encodes, mere as Graph-IsClosedSubgraph-mere,
-    is_partial_order as Graph-IsClosedSubgraph-is_partial_order
+  -- The type of collections of lines such that
+  -- - each line is only one color except possibly at its endpoint
+  -- - the lines all have the same endpoint
+  -- - the colors of the lines are distinct.
+  --
+  -- Used in the proof `Line.exists_mono_in_high_dimension`.
+  pub record ColorFocused {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} {ι : Type ℓ₂} {κ : Type ℓ₃} ⦃cκ : Coded κ⦄
+      (C : (ι → Option α) → κ) : Type (ℓ₁ ⊔ ℓ₂ ⊔ ℓ₃) where
+    -- The underlying multiset of almost monochromatic lines of a color-focused collection.
+    pub lines : Multiset (AlmostMono C)
+    -- The common endpoint of the lines in the color-focused collection.
+    pub focus : ι → Option α
+    -- The proposition that all lines in a color-focused collection have the same endpoint.
+    pub is_focused' : (p : AlmostMono C) → p ∈ lines → to_fun p.line none ≐ focus
+    -- The proposition that all lines in a color-focused collection of lines have distinct colors.
+    pub distinct_colors' : Multiset.Nodup (Multiset.map (λ a. a.color) lines)
+
+  pub mod ColorFocused where
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃}
+        ⦃cκ : Coded κ⦄ where
+      instance pub coded : {C : (ι → Option α) → κ} → Coded (ColorFocused C)
+      coded = hlevel (codes, AlmostMono.coded, Multiset.coded, Option.coded)
+
+      pub is_focused : {C : (ι → Option α) → κ} (f : ColorFocused C) (p : AlmostMono C)
+          → p ∈ f.lines
+          → to_fun p.line none ≡ f.focus
+      is_focused f p h = out_eq (f.is_focused' p h)
+
+      pub distinct_colors : {C : (ι → Option α) → κ} (f : ColorFocused C)
+          → Multiset.Nodup (Multiset.map (λ a. a.color) f.lines)
+      distinct_colors f = dec f.distinct_colors'
+
+      instance abbrev pub inhabited : (C : (ι → Option α) → κ) → Inhabited (ColorFocused C)
+      inhabited C = record {
+        default = record {
+          lines = 𝟘;
+          focus = λ _. none;
+          is_focused' =
+              unfold law in λ h. of_true (simp (Multiset.not_mem-zeroᵖ h, IsEmpty.forall_iffᵖ));
+          distinct_colors' =
+              unfold Multiset.map Multiset.of_list Multiset.zero in Multiset.Nodup.zero;
+        };
+      }
+
+  from ColorFocused use coded as ColorFocused-coded, inhabited as ColorFocused-inhabited
+
+  -- A function `f : α → α'` determines a function `Line α ι → Line α' ι`. For a coordinate `i`
+  -- `map f l` is the identity at `i` if `l` is, and constantly `f y` if `l` is constantly `y` at
+  -- `i`.
+  unfoldable pub map {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {α' : Type κ} {ι : Type μ} ⦃cι : Coded ι⦄ (f : α → α')
+      (l : Line α ι)
+      → Line α' ι
+  map f l = record {
+    idx_fun = λ i. Option.map f (l.idx_fun i);
+    proper' = in_ex (Exists.choose (enc (proper l))) (
+        in_eq (simp (
+          any_proof (λ x. l.idx_fun (Exists.choose x))
+            (out_eq (Exists.choose_spec (enc (proper l)))))));
+  }
+
+  -- A point in `ι → α` and a line in `ι' → α` determine a line in `ι ⊎ ι' → α`.
+  unfoldable pub vertical {ℓ κ μ} :
+      {α : Type ℓ} {ι : Type κ} {ι' : Type μ} ⦃cι' : Coded ι'⦄ (v : ι → α) (l : Line α ι')
+      → Line α (ι ⊎ ι')
+  vertical v l = record {
+    idx_fun = Sum.elim (some ∘ v) l.idx_fun;
+    proper' =
+        unfold Sum.elim in in_ex (Sum.inr (Exists.choose l.proper')) (Exists.choose_spec l.proper');
+  }
+
+  mod _ {ℓ κ μ} {α : Type ℓ} {ι : Type κ} ⦃cι : Coded ι⦄ {ι' : Type μ} (l : Line α ι) where
+    -- A line in `ι → α` and a point in `ι' → α` determine a line in `ι ⊎ ι' → α`.
+    unfoldable pub horizontal : (v : ι' → α) → Line α (ι ⊎ ι')
+    horizontal v = record {
+      idx_fun = Sum.elim l.idx_fun (some ∘ v);
+      proper' =
+          unfold Sum.elim in
+          in_ex (Sum.inl (Exists.choose l.proper')) (Exists.choose_spec l.proper');
+    }
+
+    -- One line in `ι → α` and one in `ι' → α` together determine a line in `ι ⊎ ι' → α`.
+    unfoldable pub prod : (l' : Line α ι') → Line α (ι ⊎ ι')
+    prod l' = record {
+      idx_fun = Sum.elim l.idx_fun l'.idx_fun;
+      proper' =
+          unfold Sum.elim in
+          in_ex (Sum.inl (Exists.choose l.proper')) (Exists.choose_spec l.proper');
+    }
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ where
+      pub apply_def : (l : Line α ι) (x : α) → to_fun l x ≡ λ i. Option.get_d (l.idx_fun i) x
+      unfolding to_fun
+      apply_def l x = refl
+
+      pub apply_none : (l : Line α ι) (x : α) (i : ι) (h : l.idx_fun i ≡ none) → to_fun l x i ≡ x
+      unfolding to_fun
+      apply_none l x i h = ap (λ z. Option.get_d z x) h
+
+      pub apply_some :
+          {l : Line α ι} {i : ι} {a x : α} (h : l.idx_fun i ≡ some a) → to_fun l x i ≡ a
+      unfolding to_fun
+      apply_some h = rw h refl
+
+    pub map_apply {κ μ} :
+        {α' : Type κ} ⦃cα' : Coded α'⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (f : α → α') (l : Line α ι)
+        (x : α)
+        → to_fun (map f l) (f x) ≡ f ∘ to_fun l x
+    unfolding map to_fun
+    map_apply f l x = fun_ext λ i. Option.get_d-map f x (l.idx_fun i)
+
+    mod _ {κ μ} {ι : Type κ} ⦃cι : Coded ι⦄ {ι' : Type μ} ⦃cι' : Coded ι'⦄ where
+      pub vertical_apply :
+          (v : ι → α) (l : Line α ι') (x : α) → to_fun (vertical v l) x ≡ Sum.elim v (to_fun l x)
+      unfolding to_fun vertical Sum.elim
+      vertical_apply v l x = fun_ext λ i.
+          elim i as (λ k. to_fun (vertical v l) x k ≡ Sum.elim v (to_fun l x) k) [
+            | Sum.inl a ↦ refl
+            | Sum.inr b ↦ refl
+          ]
+
+      pub horizontal_apply :
+          (l : Line α ι) (v : ι' → α) (x : α) → to_fun (horizontal l v) x ≡ Sum.elim (to_fun l x) v
+      unfolding horizontal to_fun Sum.elim
+      horizontal_apply l v x = fun_ext λ i.
+          elim i as (λ k. to_fun (horizontal l v) x k ≡ Sum.elim (to_fun l x) v k) [
+            | Sum.inl a ↦ refl
+            | Sum.inr b ↦ refl
+          ]
+
+      pub prod_apply : (l : Line α ι) (l' : Line α ι') (x : α)
+          → to_fun (prod l l') x ≡ Sum.elim (to_fun l x) (to_fun l' x)
+      unfolding prod to_fun Sum.elim
+      prod_apply l l' x = fun_ext λ i.
+          elim i as (λ k. to_fun (prod l l') x k ≡ Sum.elim (to_fun l x) (to_fun l' x) k) [
+            | Sum.inl a ↦ refl
+            | Sum.inr b ↦ refl
+          ]
+
+    pub diagonal_apply {κ} :
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃neι : Nonempty ι⦄ (x : α) → to_fun (diagonal α ι) x ≡ λ _. x
+    unfolding diagonal to_fun
+    diagonal_apply x = refl
+
+  pub mod IsMono where
+    mod _ {ℓ₁ ℓ₂ ℓ₃} {α : Type ℓ₁} ⦃cα : Coded α⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {κ : Type ℓ₃}
+        ⦃cκ : Coded κ⦄ {C : (ι → α) → κ} {l : Line α ι} where
+      pub fold : (h : ∃ λ (c : κ). (x : α) → C (to_fun l x) ≡ c) → IsMono C l
+      unfolding IsMonoᵖ
+      fold h = enc h
+
+      pub «unfold» : (h : IsMono C l) → ∃ λ (c : κ). (x : α) → C (to_fun l x) ≡ c
+      unfolding IsMonoᵖ
+      «unfold» h = dec h
+
+  mod _ {ℓ₁} (α : Type ℓ₁) ⦃cα : Coded α⦄ ⦃finα : Finite α⦄ where
+    horizontal-mono {μ ν ρ σ} :
+        {A : Type μ} ⦃cA : Coded A⦄ {K : Type ν} ⦃cK : Coded K⦄ {ι : Type ρ} ⦃cι : Coded ι⦄
+        {ι' : Type σ} ⦃cι' : Coded ι'⦄
+        → Nonempty A
+        → (C : (ι ⊎ ι' → Option A) → K) (l' : Line A ι') (C' : (ι → Option A) → K)
+        → ((x : A) → (λ v. C (Sum.elim v (some ∘ to_fun l' x))) ≡ C')
+        → (∃ λ (l : Line (Option A) ι). IsMono C' l)
+        → ∃ λ (l : Line (Option A) (ι ⊎ ι')). IsMono C l
+    horizontal-mono {A} h C l' C' hC' hm = obtain hm λ l hl. obtain (IsMono.unfold hl) λ c hc.
+        let a = Classical.arbitrary A ⦃h = h⦄ in
+        ∣ (horizontal l (some ∘ to_fun l' a),
+          IsMono.fold
+            (∣ (c, λ x. rw horizontal_apply (fun_ext⁻ (hC' a) (to_fun l x) ∙ hc x)) ∣₁)) ∣₁
+
+    -- The **Hales-Jewett theorem**. This version has a restriction on universe levels which is
+    -- necessary for the proof.
+    exists_mono_in_high-dimension' {ℓ₂} : (κ : Type (ℓ₁ ⊔ ℓ₂)) ⦃cκ : Coded κ⦄ ⦃finκ : Finite κ⦄
+        → ∃₂ λ (ι : U {0}) (_ : Fintype ι.carrier).
+          (C : (ι.carrier → α) → κ) → ∃ λ (l : Line α ι.carrier). IsMono C l
+    unfolding diagonal to_fun
+    exists_mono_in_high-dimension' κ ⦃finκ⦄ = Finite.induction_empty-Option eqv emp opt α ⟨ κ ⟩ finκ
+      where
+        P : U {ℓ₁} → Type ((ℓ₁ ⊔ ℓ₂) + 1)
+        P A =
+            (K : U {ℓ₁ ⊔ ℓ₂})
+            → let instance cA = A.coded in
+              let instance cK = K.coded in
+              Finite K.carrier
+              → ∃₂ λ (ι : U {0}) (_ : Fintype ι.carrier).
+                let instance cι = ι.coded in
+                (C : (ι.carrier → A.carrier) → K.carrier)
+                → ∃ λ (l : Line A.carrier ι.carrier). IsMono C l
+
+        eqv : (A B : U {ℓ₁}) → A.carrier ≃ B.carrier → P A → P B
+        eqv A B e h K fK =
+            let instance cA = A.coded in
+            let instance cB = B.coded in
+            let instance cK = K.coded in
+            obtain₂ (h K fK) λ ι ft hι.
+              let instance cι = ι.coded in
+              witness₂ ι ft λ C. obtain (hι λ v. C (⟦ e ⟧ ∘ v)) λ l hl.
+                obtain (IsMono.unfold hl) λ c lc. ∣ (map ⟦ e ⟧ l,
+                  IsMono.fold (
+                    ∣ (c,
+                      (Equiv.forall_congr_right {q = λ b. C (to_fun (map ⟦ e ⟧ l) b) ≡ c} e).0
+                        λ x. rw (map_apply ⟦ e ⟧ l x) (lc x)) ∣₁)) ∣₁
+
+        emp : P ⟨ PEmpty ⟩
+        emp K fK =
+            let instance cK = K.coded in
+            by_em (Nonempty K.carrier)
+              (λ h. witness₂ ⟨ PUnit ⟩ PUnit.fintype λ C.
+                ∣ (diagonal _ _ ⦃neι = Nonempty.intro PUnit.unit⦄,
+                  IsMono.fold
+                    (∣ (Classical.arbitrary K.carrier ⦃h = h⦄, λ x. PEmpty.elim x) ∣₁)) ∣₁)
+              λ n.
+                witness₂ ⟨ PEmpty ⟩ Fintype.has_pempty
+                  λ C. absurd' (Nonempty.intro (C PEmpty.elim)) (enc n)
+
+        key : (A : U {ℓ₁})
+            → let instance cA = A.coded in
+              Fintype A.carrier
+              → Nonempty A.carrier
+              → P A
+              → (K : U {ℓ₁ ⊔ ℓ₂})
+              → let instance cK = K.coded in
+                Finite K.carrier
+                → (r : ℕ)
+                → ∃₂ λ (ι : U {0}) (_ : Fintype ι.carrier).
+                  let instance cι = ι.coded in
+                  (C : (ι.carrier → Option A.carrier) → K.carrier)
+                  → (∃ λ (s : ColorFocused C). Multiset.card s.lines ≡ r)
+                    ∨₁ ∃ λ (l : Line (Option A.carrier) ι.carrier). IsMono C l
+        key A fA h ih K fK zero =
+            let instance cA = A.coded in
+            let instance cK = K.coded in
+            witness₂ ⟨ PEmpty ⟩ Fintype.has_pempty λ C. or_inl (∣ (default, Multiset.card-zero) ∣₁)
+        key A fA h ih K fK (suc r) =
+            let instance cA = A.coded in
+            let instance cK = K.coded in
+            let instance fk = fK in
+            obtain₂ (key A fA h ih K fK r) λ ι ft hι.
+              let instance cι = ι.coded in
+              let instance fι = ft in
+              let instance fa = fA in
+              obtain₂ (ih ⟨ ((ι.carrier → Option A.carrier) → K.carrier) ⟩ Pi.finite) λ ι' ft' hι'.
+                let instance cι' = ι'.coded in
+                let instance fι' = ft' in
+                witness₂ ⟨ ι.carrier ⊎ ι'.carrier ⟩ (Sum.fintype ι.carrier ι'.carrier) λ C.
+                  obtain (hι' λ v' v. C (Sum.elim v (some ∘ v'))) λ l' hl'.
+                    obtain (IsMono.unfold hl') λ C' hC'.
+                      let m = horizontal-mono h C l' C' hC' in
+                      or_elim (hι C')
+                        (λ hs. obtain hs λ s sr.
+                          by_em (∃ λ (p : AlmostMono C'). p ∈ s.lines × p.color ≡ C' s.focus)
+                            (λ hp. obtain hp λ p (pm, pc). or_inr (m (
+                                ∣ (p.line,
+                                  IsMono.fold (
+                                    ∣ (p.color,
+                                      λ x. elim x as (λ z. C' (to_fun p.line z) ≡ p.color) [
+                                        | none ↦ ap C' (ColorFocused.is_focused s p pm) ∙ sym pc
+                                        | some a ↦ AlmostMono.has_color p a
+                                      ]) ∣₁)) ∣₁)))
+                            λ n.
+                              or_inl
+                                let L = map some l' in
+                                  let vert : AlmostMono C = record {
+                                    line = vertical s.focus L;
+                                    color = C' s.focus;
+                                    has_color' = λ x. in_eq (
+                                        rw (vertical_apply, map_apply some l' x)
+                                          (fun_ext⁻ (hC' x) s.focus));
+                                  } in
+                                  let f : AlmostMono C' → AlmostMono C = λ p. record {
+                                    line = prod p.line L;
+                                    color = p.color;
+                                    has_color' = λ x. in_eq (
+                                        rw (prod_apply, map_apply some l' x)
+                                          (fun_ext⁻ (hC' x) (to_fun p.line (some x))
+                                            ∙ AlmostMono.has_color p x));
+                                  } in
+                                  let fc = Sum.elim s.focus (to_fun L none) in
+                                  let cf : ColorFocused C = record {
+                                    lines = vert ::ₘ Multiset.map f s.lines;
+                                    focus = fc;
+                                    is_focused' = λ p pm.
+                                        or_elim (Multiset.mem-cons.0 pm)
+                                          (λ e. in_eq (rw e (vertical_apply s.focus L none)))
+                                          λ hm. obtain (Multiset.mem-map.0 hm) λ q (hq, e).
+                                            in_eq (
+                                              rw (← e, prod_apply, ColorFocused.is_focused s q hq));
+                                    distinct_colors' =
+                                        rw (Multiset.map-cons, Multiset.map-map)
+                                          (Multiset.nodup-cons.1 (λ hm. n (Multiset.mem-map.0 hm),
+                                            ColorFocused.distinct_colors s));
+                                  } in
+                                  ∣ (cf, rw (Multiset.card-cons, Multiset.card-map, sr)) ∣₁)
+                        λ hm. or_inr (m hm)
+
+        opt : (A : U {ℓ₁})
+            → let instance cA = A.coded in Fintype A.carrier → P A → P ⟨ Option A.carrier ⟩
+        opt A fA ih K fK =
+            let instance cA = A.coded in
+            let instance cK = K.coded in
+            by_em (Nonempty A.carrier)
+              (λ h. nonempty_elim (Nonempty.fintype K.carrier ⦃finα = fK⦄) λ ftK.
+                let instance iK = ftK in
+                obtain₂ (key A fA h ih K fK (Fintype.card K.carrier + 1)) λ ι ft hι.
+                  let instance cι = ι.coded in
+                  witness₂ ι ft λ C. Or.resolve_left (hι C) λ hs. obtain hs λ s sr.
+                    Nat.not-succ-le_self (Fintype.card K.carrier) (
+                      rw (Finset.card-mk, Multiset.card-map, sr) at
+                        (Finset.card-le-univ (Finset.mk _ (ColorFocused.distinct_colors s)))))
+              λ n. witness₂ ⟨ PUnit ⟩ PUnit.fintype λ C.
+                ∣ (diagonal _ _ ⦃neι = Nonempty.intro PUnit.unit⦄,
+                  IsMono.fold (
+                    ∣ (C λ _. none,
+                      λ x. elim x as (λ z. C (λ _. Option.get_d none z) ≡ C λ _. none) [
+                        | none ↦ ap C (fun_ext λ _. Option.get_d-none)
+                        | some a ↦ absurd' (Nonempty.intro a) (enc n)
+                      ]) ∣₁)) ∣₁
+
+    -- The **Hales-Jewett theorem**: For any finite types `α` and `κ`, there exists a finite type
+    -- `ι` such that whenever the hypercube `ι → α` is `κ`-colored, there is a monochromatic
+    -- combinatorial line.
+    pub exists_mono_in_high_dimension {ℓ₂} : (κ : Type ℓ₂) ⦃cκ : Coded κ⦄ ⦃finκ : Finite κ⦄
+        → ∃₂ λ (ι : U {0}) (_ : Fintype ι.carrier).
+          (C : (ι.carrier → α) → κ) → ∃ λ (l : Line α ι.carrier). IsMono C l
+    exists_mono_in_high_dimension κ =
+        obtain₂ (exists_mono_in_high-dimension' {ℓ₂} (ULift {ℓ₁, ℓ₂} κ)) λ ι.
+          let instance cι = ι.coded in
+          λ ιfin hι. witness₂ ι ιfin λ C. obtain (hι (ULift.up ∘ C)) λ l h.
+            obtain (IsMono.unfold h)
+              λ c hc. ∣ (l, IsMono.fold (∣ (c.lower, λ x. rw (← hc x)) ∣₁)) ∣₁
+
+pub from Line use coded as Line-coded, inhabited as Line-inhabited
+pub from Line.AlmostMono use coded as Line-AlmostMono-coded, inhabited as Line-AlmostMono-inhabited
+pub from Line.ColorFocused use
+    coded as Line-ColorFocused-coded, inhabited as Line-ColorFocused-inhabited
+
+-- A generalization of Van der Waerden's theorem: if `M` is a finitely colored commutative
+-- monoid, and `S` is a finite subset, then there exists a monochromatic homothetic copy of `S`.
+pub exists_mono_homothetic_copy {ℓ₁ ℓ₂} :
+    {M : Type ℓ₁} ⦃cM : Coded M⦄ {κ : Type ℓ₂} ⦃cκ : Coded κ⦄ ⦃mM : AddCommMonoid M⦄ (S : Finset M)
+    ⦃finκ : Finite κ⦄ (C : M → κ)
+    → ∃ λ (a : ℕ). a > 0 × ∃₂ λ (b : M) (c : κ). (s : M) → s ∈ S → C (a • s + b) ≡ c
+unfolding Line.to_fun
+exists_mono_homothetic_copy {M} {κ} S C =
+    obtain₂ (Line.exists_mono_in_high_dimension (↥ S) κ) λ ι inst hι.
+      let instance cι = ι.coded in
+      let instance fι = inst in
+      let instance dι : DecidableEq ι.carrier = λ a b. Classical.prop_decidable _ in
+      obtain (hι λ v'. C (∑ λ i. (v' i).0)) λ l hl. obtain (Line.IsMono.unfold hl) λ c hc.
+        obtain (dec l.proper') λ i₀ hi₀.
+          let s : Finset ι.carrier = Finset.filter (λ j. l.idx_fun j ≡ᵖ none) Finset.univ in
+          let b : M = ∑∈ (s ᶜ) λ i. elim (l.idx_fun i) [ none ↦ 𝟘 | some y ↦ y.0 ] in
+          ∣ (♯ s,
+            (Finset.card-pos.1 (Finset.Nonempty.fold
+                (∣ (i₀, Finset.mem-filter.1 (Finset.mem-univ i₀, in_eq hi₀)) ∣₁)),
+            witness₂ b c λ x xs.
+              ap C (
+                ap₂ ◌+◌
+                  (sym (Finset.sum-const x)
+                    ∙ Finset.sum_congr refl λ i hi. sym (
+                        ap (λ z. z.0)
+                          (Line.apply_none l (x, xs) i (out_eq (Finset.mem-filter.0 hi).1))))
+                  (Finset.sum_congr refl λ i hi.
+                    let hi' : i ∈ Finset.filter (λ j. l.idx_fun j ≡ᵖ none) Finset.univ ᶜ = hi in
+                    let hne : l.idx_fun i ≢ none =
+                      dec
+                        ((Finset.mem-filter ⦃dp = _⦄).0 (
+                          rw
+                            (Finset.compl-filter (λ j. l.idx_fun j ≡ᵖ none)
+                              ⦃dp' = λ z. Classical.prop_decidable _⦄)
+                            at hi')).1 in
+                    (elim (l.idx_fun i)
+                        as (λ o.
+                          o ≢ none
+                          → (elim o [ none ↦ 𝟘 | some y ↦ y.0 ]) ≡ (Option.get_d o (x, xs)).0) [
+                            | none ↦ λ h. absurd (h refl)
+                            | some y ↦ λ _. refl
+                          ])
+                      hne)
+                ∙ Finset.sum-add-sum-compl s λ i. (Line.to_fun l (x, xs) i).0)
+              ∙ hc (x, xs))) ∣₁
+
+pub mod Combinatorics where
+  pub mod Subspace where
+    -- The **multidimensional Hales-Jewett theorem**, aka **extended Hales-Jewett theorem**: For any
+    -- finite types `η`, `α` and `κ`, there exists a finite type `ι` such that whenever the
+    -- hypercube `ι → α` is `κ`-colored, there is a monochromatic combinatorial subspace of
+    -- dimension `η`.
+    pub exists_mono_in_high_dimension {ℓ₁ ℓ₂ ℓ₃} :
+        (α : Type ℓ₁) ⦃cα : Coded α⦄ (κ : Type ℓ₂) ⦃cκ : Coded κ⦄ (η : Type ℓ₃) ⦃cη : Coded η⦄
+        ⦃finα : Finite α⦄ ⦃finκ : Finite κ⦄ ⦃finη : Finite η⦄
+        → ∃₂ λ (ι : U {0}) (_ : Fintype ι.carrier).
+          (C : (ι.carrier → α) → κ) → ∃ λ (l : Subspace η α ι.carrier). IsMono C l
+    unfolding DFunLike.coe Equiv.refl
+    exists_mono_in_high_dimension α κ η = nonempty_elim (Nonempty.fintype η) λ val.
+        obtain₂ (Line.exists_mono_in_high_dimension (Shrink η → α) κ) λ ι.
+          let instance cι = ι.coded in
+          λ w' hι.
+            witness₂ ⟨ ι.carrier × Shrink η ⟩
+              (Prod.fintype ι.carrier (Shrink η) ⦃ftα = w'⦄ ⦃ftβ = Shrink.fintype ⦃ftα = val⦄⦄)
+              λ C. obtain (hι λ x. C λ x'. x x'.0 x'.1) λ l hl.
+                ∣ (reindex (Line.to_subspace l) (Equiv.symm (equiv_shrink η)) (Equiv.refl α)
+                    (Equiv.refl _),
+                  IsMono.reindex (Line.IsMono.to_subspace {C = C} hl)) ∣₁
+
+    pub mod IsMono where
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {η : Type ℓ₁} ⦃cη : Coded η⦄ {α : Type ℓ₂} ⦃cα : Coded α⦄ {ι : Type ℓ₃}
+          ⦃cι : Coded ι⦄ {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ {C : (ι → α) → κ} {l : Subspace η α ι} where
+        pub fold : (h : ∃ λ (c : κ). (x : η → α) → C (to_fun l x) ≡ c) → IsMono C l
+        unfolding IsMonoᵖ
+        fold h = enc h
+
+        pub «unfold» : (h : IsMono C l) → ∃ λ (c : κ). (x : η → α) → C (to_fun l x) ≡ c
+        unfolding IsMonoᵖ
+        «unfold» h = dec h
+
+    -- A variant of the **extended Hales-Jewett theorem**
+    -- `exists_mono_in_high_dimension` where the returned type is some `Fin n`
+    -- instead of a general fintype.
+    pub exists_mono_in_high_dimension_Fin {ℓ₁ ℓ₂ ℓ₃} :
+        (α : Type ℓ₁) ⦃cα : Coded α⦄ (κ : Type ℓ₂) ⦃cκ : Coded κ⦄ (η : Type ℓ₃) ⦃cη : Coded η⦄
+        ⦃finα : Finite α⦄ ⦃finκ : Finite κ⦄ ⦃finη : Finite η⦄
+        → ∃ λ (n : ℕ). (C : (Fin n → α) → κ) → ∃ λ (l : Subspace η α (Fin n)). IsMono C l
+    unfolding to_fun
+    exists_mono_in_high_dimension_Fin α κ η = obtain₂ (exists_mono_in_high_dimension α κ η) λ ι.
+        let instance cι = ι.coded in
+        λ ιfin hι.
+          let instance fι = ιfin in
+          ∣ (Fintype.card ι.carrier,
+            λ C. obtain (hι λ v'. C (v' ∘ ⟦ Equiv.symm (Fintype.equiv_fin ι.carrier) ⟧)) λ l h.
+              obtain (IsMono.unfold h) λ c cl.
+                ∣ (record {
+                  idx_fun = l.idx_fun ∘ ⟦ Equiv.symm (Fintype.equiv_fin ι.carrier) ⟧;
+                  proper' = λ e. obtain (dec (l.proper' e)) λ i hi.
+                      in_ex (⟦ Fintype.equiv_fin ι.carrier ⟧ i)
+                        (simp Equiv.symm_apply_apply (in_eq hi));
+                },
+                  IsMono.fold (∣ (c, cl) ∣₁)) ∣₁) ∣₁
 
 -- ── rulesets
-pub ruleset gcongr = (Graph.IsSubgraph.vertex_set_mono, Graph.IsLink-mono,
-    Graph.IsSubgraph.edge_set_mono, Graph.Inc.mono, Graph.Adj.mono,
-    Graph.IsSpanningSubgraph.banana_mono)
-
-pub ruleset simps = (Graph.ne-bot_iff, Graph.IsSpanningSubgraph.rfl, Graph.IsClosedSubgraph.rfl,
-    Graph.IsSpanningSubgraph.bot_iff, Graph.IsClosedSubgraph.bot_iff, Graph.IsSubgraph.iff_le,
-    Graph.le-no_edge_iff, Graph.IsInducedSubgraph.rfl, Graph.bot-IsClosedSubgraph,
-    Graph.no_edge-le_iff, Graph.vertex_set-not-Nonempty_iff, Graph.IsInducedSubgraph.bot_iff,
-    Graph.edge_set-bot, Graph.vertex_set-bot)
+pub ruleset simps = (Line.map_apply, Line.horizontal_apply, Line.vertical_apply, Line.prod_apply,
+    Combinatorics.Subspace.reindex_apply, Combinatorics.Subspace.reindex-IsMono,
+    Line.to_subspace_apply, Line.to_subspace-IsMono, Line.to_subspace_unit_apply, Line.coe_apply,
+    Line.to_subspace_unit-IsMono, Line.diagonal_apply)

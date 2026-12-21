@@ -1,334 +1,423 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where a function's words lie on the stack, and the code that makes and unmakes the frame.
+//! A block as code: its instructions, and the jumps that take the place of its edges.
 
-ghost { from Rattle.wide_low.specs.Grown use Sized };
-ghost { from Rattle.x64.types use Mem-Type as Mem };
-ghost { from Rattle.x64_layout.specs.View use AlignedFor, FitOf, LongsAt };
-ghost { from Rattle.x64_layout_theory.specs.Laid use rsp_reg };
+ghost { from Rattle.block_order.specs.Shape use link_of, row_of };
+ghost { from Rattle.ids.specs.Rows use rows };
+ghost { from Rattle.wide_low.specs.Graph use end_of, jcc };
+ghost { from Rattle.wide_low.specs.Quiet use Lands };
+ghost { from Rattle.wide_run.specs.Places use Places };
+ghost { from Rattle.wide_x64_low.specs.Low use graph };
+ghost { from Rattle.x64_asm.specs.TheConstants use LABELS };
+ghost {
+  from Rattle.x64_layout.specs.View use
+    BlockAt, Fresh, Reaches, Ready as Ready_, Sits, Stands, TableWrote, TailOf, code_of
+};
+ghost { from Rattle.x64_layout_theory.specs.Agrees use Layout };
 ghost {
   from Rattle.x64_layout_theory.specs.Running use
-    Cleared, Entered, Hands, NoCalls, Room, RspLowered, RspMoved, Unmakes
+    Did, Dispatches, Hands, Leaves, Plain, Room, Runs, Unmakes
 };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from std.Option use some };
 
-use crate::emit;
-use crate::emit::push_op;
+use crate::emit::{push, push_inst, push_op};
+use crate::frame::Frame;
+use crate::{lower_inst, steps};
 use block_order::graph;
-use ids::FnId;
-use machine::{Reg, Size, Vreg, Width};
-use support::run;
-use wide_low::INSTS;
-use wide_x64_low::{FIRST_VIRTUAL, Func, Inst};
-use x64::{AluOp, Imm, Long, Mem, Op, RAX, RSP, Rm};
+use block_order::graph::jump_target;
+use block_order::order::Link;
+use ids::{FnId, Label, Run, Signatures};
+use ids_func::stack_words;
+use machine::{Reg, Scale, Width};
+use wide_low::BLOCKS;
+use wide_x64_low::{Func, Term};
+use x64::{AluOp, Cond, Inst, Mem, Op, Rm};
 use x64_asm::{Code, Item};
+use x64_support::negated;
 
-/// Distances from `rsp` as it is in the body.
-#[derive(Clone, Copy)]
-pub struct Frame {
-    pub vectors: u32,
-    /// The bytes of a vector register that the function uses.
-    pub span: u32,
-    pub cells: u32,
-    /// Where the return address is, or in a lowered frame where `rsp` as it came is kept.
-    pub top: u32,
-    /// The function lowers `rsp` to a multiple of 64 first, and `top` holds `rsp` as it came.
-    pub lowered: bool,
-}
-
+/// What emitting a block needs.
 #[derive(Drop)]
-pub enum Fitted {
-    Frame { frame: Frame },
-    TooLarge,
+pub struct LayoutCx<'a> {
+    pub f: &'a Func,
+    pub sigs: &'a Signatures,
+    pub frame: Frame,
+    /// How hot each block is, by `order::rank`.
+    pub ranks: &'a [u32; BLOCKS],
+    /// For a block that ends in a table, the table's label.
+    pub tables: &'a [Label; BLOCKS],
+    /// The rows of the calls that need no `vzeroupper`.
+    pub clean: &'a [bool; wide_low::INSTS],
+    /// The blocks whose return needs none.
+    pub ends_clean: &'a [bool; BLOCKS],
 }
 
-/// Every distance from `rsp` fits 31 bits, with the 64 bytes that lowering may add.
-const MAX_FRAME: u64 = i32::MAX as u64 - 64;
+/// How many blocks may be copied, one after another, in place of a jump.
+const MAX_DUPLICATION_DEPTH: u32 = 2;
 
-fn calls(f: &Func) -> bool
-    requires { Sized f.now }
-    ensures { ¬ (T result) → NoCalls f.now }
-{
-    for i in 0..f.ninsts {
-        if let Inst::Call { .. } = f.insts[i] {
-            return true;
-        }
-    }
-    false
-}
+/// The same on the way to a jump through a table, which is predicted better where it has copies.
+const DEPTH_TO_TABLE: u32 = 4;
 
-fn span_of(f: &Func) -> u32
-    requires { Sized f.now }
-    ensures { ((result ≡ 16) ⊎ (result ≡ 32)) × LongsAt f.now result }
-{
-    let mut span = 16;
-    for i in 0..f.ninsts {
-        if let Inst::Op { op } = f.insts[i] {
-            match op {
-                Op::Long { .. } => span = 32,
-                _ => {}
+/// How many blocks may be copied after this one. A branch leaves its colder way to be reached.
+fn duplication_depth(cx: &LayoutCx, block: Label) -> u32 {
+    let mut at = block;
+    for step in 0..DEPTH_TO_TABLE + 2 {
+        at = match cx.f.blocks[at.id as usize % BLOCKS].term {
+            Term::Jmp { to } => to,
+            Term::Jcc { yes, no, .. } => {
+                let rank = |b: Label| cx.ranks[b.id as usize % BLOCKS];
+                if rank(yes) < rank(no) { yes } else { no }
             }
-        }
+            Term::Table { .. } => return DEPTH_TO_TABLE,
+            _ => break,
+        };
     }
-    span
+    MAX_DUPLICATION_DEPTH
 }
 
-fn is_in_frame(mem: Mem) -> bool {
-    match mem {
-        Mem::Base { base, .. } | Mem::Indexed { base, .. } => base.n == RSP.n,
-        Mem::Scaled { .. } => false,
-    }
-}
-
-/// The heat of a block that is in no loop.
-const OUTSIDE_LOOPS: u8 = 1;
-
-fn is_wide_in_frame(inst: Inst) -> bool {
-    match inst {
-        Inst::Op {
-            op: Op::Long {
-                op: Long::Load { src: mem, .. } | Long::Store { dst: mem, .. },
-            },
-        } => is_in_frame(mem),
-        _ => false,
-    }
-}
-
-/// Whether a line in a loop loads or stores 32 bytes at a distance from `rsp`.
-fn moves_wide_in_frame(f: &Func) -> bool
-    requires { Sized f.now }
+fn falls_into(next: Link, to: Label) -> bool
+    ensures { T result → link_of next ≡ some to.id }
 {
-    for b in 0..f.nblocks {
-        let rows = f.blocks[b].insts;
-        if graph::heat(f.blocks[b].depth) > OUTSIDE_LOOPS && run::within(rows, INSTS) {
-            for k in 0..rows.len {
-                if is_wide_in_frame(f.insts[(rows.first + k) as usize]) {
-                    return true;
-                }
-            }
-        }
+    match next {
+        Link::End => false,
+        Link::To { block } => block.id == to.id,
     }
-    false
 }
 
-/// The function has something wide in its frame, and lowering `rsp` leaves it a multiple of 16 at a
-/// call. A function with incoming words on the stack reads them from `rsp`, so it stays where it is.
-fn lowers(f: &Func, span: u32, incoming: u32) -> bool
-    requires { Sized f.now }
-    ensures { result ≡ true → (incoming ≡ 0) × ((8 * f.now.outgoing) % 16 ≡ 0) }
-{
-    span > 16
-        && incoming == 0
-        && f.outgoing % 2 == 0
-        && (f.nxmms > FIRST_VIRTUAL || moves_wide_in_frame(f))
-}
-
-/// `top`, or 8 more where `rsp` would not be a multiple of 16 in the body and a callee, the area
-/// or the vector cells rely on it.
-fn aligned_top(f: &Func, top: u64) -> u64
-    requires { Sized f.now × (top % 8 ≡ 0) × (top < 2 ^ 63) }
+/// Writes a conditional jump if the targets differ, and gives the target that is still to reach.
+/// Where neither falls through, that is the colder one.
+fn branch(cx: &LayoutCx, cond: Cond, yes: Label, no: Label, next: Link, out: &mut Code) -> Label
+    requires {
+        Sits cx.now.sigs.now cx.now.f.now cx.now.frame
+        × (yes.id < cx.now.f.now.nblocks)
+        × (no.id < cx.now.f.now.nblocks)
+        × Room out.old
+        × Fresh cx.now.f.now cx.now.tables.now out.old
+    }
     ensures {
-        (top ≤ result)
-        × (result ≤ top + 8)
-        × AlignedFor f.now result
-        × (32 < f.now.nxmms → (result + 8) % 16 ≡ 0)
+        Plain LABELS out.old out.new
+        × Room out.new
+        × (result.id < cx.now.f.now.nblocks)
+        × ((π : ℕ → Places) (F : Layout) (last : _)
+            → Reaches π cx.now.f.now F cx.now.tables.now out.new last (link_of next) (Some result)
+            → (a b : ℕ) → Lands (graph cx.now.f.now) a yes.id
+            → Lands (graph cx.now.f.now) b no.id
+            → Leaves π
+                (graph cx.now.f.now)
+                F cx.now.f.now.nblocks out.old last
+                (Stands π cx.now.f.now F cx.now.tables.now)
+                (link_of next)
+                (jcc cond a b))
     }
 {
-    if top % 16 != 0 {
-        return top;
-    }
-    if f.area == 0 && f.nxmms <= FIRST_VIRTUAL && !calls(f) {
-        return top;
-    }
-    top + 8
-}
-
-/// Where the vector cells start: in a lowered frame at a line of the cache, and else, if there are
-/// any, at a multiple of 16, so that no cell of 16 bytes lies over two lines or two pages.
-fn vectors_at(f: &Func, below: u64, lowered: bool) -> u64
-    requires { (below < 2 ^ 40) × (lowered ≡ true → below % 16 ≡ 0) }
-    ensures {
-        (below + f.now.area ≤ result)
-        × (result ≤ below + f.now.area + 63)
-        × (32 < f.now.nxmms → result % 16 ≡ 0)
-    }
-{
-    if lowered {
-        below + (f.area as u64 + 63) / 64 * 64
-    } else if f.nxmms > FIRST_VIRTUAL {
-        (below + f.area as u64 + 15) / 16 * 16
+    let yes_is_colder = cx.ranks[yes.id as usize] < cx.ranks[no.id as usize];
+    if yes.id == no.id {
+        yes
+    } else if falls_into(next, yes) || (!falls_into(next, no) && yes_is_colder) {
+        let cond = negated(cond);
+        push(out, Item::Jcc { cond, to: no });
+        yes
     } else {
-        below + f.area as u64
+        push(out, Item::Jcc { cond, to: yes });
+        no
     }
 }
 
-/// In a lowered frame the area and the vector cells start at multiples of 64, so the frame above
-/// the outgoing words is whole lines of the cache.
-pub fn fit(f: &Func, incoming: u32) -> Fitted
-    requires { Sized f.now × (32 ≤ f.now.nregs) × (32 ≤ f.now.nxmms) }
-    ensures { FitOf f.now incoming result }
-{
-    let span = span_of(f);
-    let below = 8 * f.outgoing as u64;
-    let lowered = lowers(f, span, incoming);
-    let vectors = vectors_at(f, below, lowered);
-    let cells = (vectors + span as u64 * (f.nxmms - FIRST_VIRTUAL) as u64 + 7) / 8 * 8;
-    let mut top = aligned_top(f, cells + 8 * (f.nregs - FIRST_VIRTUAL) as u64);
-    if lowered {
-        top = (top + 8 - below + 63) / 64 * 64 + below - 8;
-    }
-    if top + 8 + 8 * incoming as u64 > MAX_FRAME {
-        return Fitted::TooLarge;
-    }
-    Fitted::Frame {
-        frame: Frame {
-            vectors: vectors as u32,
-            span,
-            cells: cells as u32,
-            top: top as u32,
-            lowered,
-        },
-    }
-}
-
-fn at(disp: u32) -> Mem
-    requires { disp < 2 ^ 31 }
-    ensures { result ≡ Mem.Base rsp_reg (pos disp) }
-{
-    Mem::Base {
-        base: RSP,
-        disp: disp as i32,
-    }
-}
-
-impl Frame {
-    pub fn cell(self, reg: Reg) -> Mem
-        requires { (32 ≤ reg.n) × (self.cells + 8 * (reg.n - 32) < 2 ^ 31) }
-        ensures { result ≡ Mem.Base rsp_reg (pos (self.cells + 8 * (reg.n - 32))) }
-    {
-        at(self.cells + 8 * (reg.n - FIRST_VIRTUAL))
-    }
-
-    pub fn xmm_cell(self, xmm: Vreg) -> Mem
-        requires { (32 ≤ xmm.n) × (self.vectors + self.span * (xmm.n - 32) < 2 ^ 31) }
-        ensures { result ≡ Mem.Base rsp_reg (pos (self.vectors + self.span * (xmm.n - 32))) }
-    {
-        at(self.vectors + self.span * (xmm.n - FIRST_VIRTUAL))
-    }
-
-    pub fn incoming(self, nth: u32) -> Mem
-        requires { self.top + 8 + 8 * nth < 2 ^ 31 }
-        ensures { result ≡ Mem.Base rsp_reg (pos (self.top + 8 + 8 * nth)) }
-    {
-        at(self.top + 8 + 8 * nth)
-    }
-
-    /// How far below `rsp` as it came a call from the body finds `rsp`: lowering takes up to 56
-    /// bytes, as `rsp` comes 8 past a multiple of 16, and the word that keeps `rsp` 8 more.
-    pub fn extent(self) -> u32
-        requires { self.top < 2 ^ 31 }
-        ensures { result ≡ self.top + 8 + cond self.lowered 64 0 }
-    {
-        if self.lowered {
-            self.top + 72
-        } else {
-            self.top + 8
-        }
-    }
-
-    /// Nothing touches the frame's pages in order, since the frame is compared with the stack's limit.
-    pub fn enter(self, out: &mut Code)
-        requires { Room out.old × (out.old.nitems ≡ 0) × (self.top < 2 ^ 31) }
-        ensures { Entered out.old out.new self.lowered self.top × Room out.new }
-    {
-        if self.lowered {
-            lower(out);
-        }
-        move_rsp(out, AluOp::Sub, self.top);
-    }
-
-    /// Clears the upper halves before a call or return: code without VEX runs slowly while they hold
-    /// anything.
-    pub fn clear_upper(self, out: &mut Code)
-        requires { Room out.old }
-        ensures { Cleared out.old out.new × Room out.new }
-    {
-        if self.span > 16 {
-            emit::push_inst(out, x64::Inst::Vzeroupper);
-        }
-    }
-
-    pub fn leave(self, out: &mut Code)
-        requires { Room out.old × (self.top < 2 ^ 31) }
-        ensures { Unmakes out.old out.new self.lowered self.top × Room out.new }
-    {
-        self.clear_upper(out);
-        if self.lowered {
-            let op = Op::Mov {
-                s: Size::S64,
-                dst: RSP,
-                src: Rm::Mem { mem: at(self.top) },
-            };
-            push_op(out, op);
-        } else {
-            move_rsp(out, AluOp::Add, self.top);
-        }
-        emit::push_inst(out, x64::Inst::Ret);
-    }
-
-    /// Leaves by a jump to `callee`, which finds the stack as this function found it.
-    pub fn leave_for(self, callee: FnId, out: &mut Code)
-        requires { Room out.old × (self.top < 2 ^ 31) }
-        ensures { Hands out.old out.new self.top callee × Room out.new }
-    {
-        self.clear_upper(out);
-        move_rsp(out, AluOp::Add, self.top);
-        emit::push(out, Item::Tail { callee });
-    }
-}
-
-pub fn outgoing(nth: u32) -> Mem
-    requires { 8 * nth < 2 ^ 31 }
-    ensures { result ≡ Mem.Base rsp_reg (pos (8 * nth)) }
-{
-    at(8 * nth)
-}
-
-fn move_rsp(out: &mut Code, op: AluOp, by: u32)
-    requires { Room out.old × (by < 2 ^ 31) }
-    ensures { RspMoved out.old out.new op by × Room out.new }
-{
-    if by > 0 {
-        let dst = Rm::Reg { reg: RSP };
-        let imm = Imm::I64 { value: by as i32 };
-        push_op(out, Op::AluImm { op, dst, imm });
-    }
-}
-
-/// Lowers `rsp` to a multiple of 64, and leaves what it was where `rsp` then points, as a call leaves
-/// a return address.
-fn lower(out: &mut Code)
+fn dispatch(label: Label, index: Reg, base: Reg, target: Reg, out: &mut Code)
     requires { Room out.old }
-    ensures { RspLowered out.old out.new × Room out.new }
+    ensures { Dispatches out.old out.new label index base target × Room out.new }
 {
-    let op = Op::Mov {
-        s: Size::S64,
-        dst: RAX,
-        src: Rm::Reg { reg: RSP },
+    let mem = Mem::Indexed {
+        base,
+        index,
+        scale: Scale::X4,
+        disp: 0,
     };
-    push_op(out, op);
-    let op = Op::AluImm {
-        op: AluOp::And,
-        dst: Rm::Reg { reg: RSP },
-        imm: Imm::I64 { value: -64 },
+    push(out, Item::AddrOf { dst: base, label });
+    push_op(
+        out,
+        Op::Movsxd {
+            dst: target,
+            src: Rm::Mem { mem },
+        },
+    );
+    push_op(
+        out,
+        Op::Alu {
+            op: AluOp::Add,
+            w: Width::W64,
+            dst: target,
+            src: Rm::Reg { reg: base },
+        },
+    );
+    push_inst(out, Inst::JmpTo { target });
+}
+
+/// The callee of a call that ends the block and the function, if it needs nothing of the frame.
+fn tail_call(cx: &LayoutCx, block: Label) -> Option<FnId>
+    requires { Sits cx.now.sigs.now cx.now.f.now cx.now.frame × (block.id < cx.now.f.now.nblocks) }
+    ensures { TailOf cx.now.sigs.now cx.now.f.now cx.now.frame block.id result }
+{
+    let row = cx.f.blocks[block.id as usize];
+    let Term::Ret = row.term else {
+        return None;
     };
-    push_op(out, op);
-    move_rsp(out, AluOp::Sub, 8);
-    let op = Op::Store {
-        w: Width::W64,
-        dst: at(0),
-        src: RAX,
+    if cx.frame.lowered || row.insts.len == 0 {
+        return None;
+    }
+    let last = cx.f.insts[(row.insts.first + row.insts.len - 1) as usize];
+    let wide_low::Inst::Call { callee } = last else {
+        return None;
     };
-    push_op(out, op);
+    if cx.f.area > 0 && !cx.sigs.leaves[callee.id as usize] {
+        return None;
+    }
+    // What stands in line has no function to jump to.
+    let sig = cx.sigs.of[callee.id as usize];
+    if sig.in_line || steps::suits(cx.sigs, sig) {
+        return None;
+    }
+    let words = stack_words(cx.sigs, sig.params);
+    if words == 0 { Some(callee) } else { None }
+}
+
+/// The frame as code that leaves sees it: where the upper halves are clean, it has none to clear.
+fn leaving(frame: Frame, is_clean: bool) -> Frame
+    ensures { (result.top ≡ frame.top) × (result.lowered ≡ frame.lowered) }
+{
+    let span = if is_clean { 16 } else { frame.span };
+    Frame { span, ..frame }
+}
+
+fn hands_on(frame: Frame, callee: FnId, is_clean: bool, out: &mut Code)
+    requires { Room out.old × (frame.top < 2 ^ 31) }
+    ensures { Hands out.old out.new frame.top callee × Room out.new }
+{
+    leaving(frame, is_clean).leave_for(callee, out);
+}
+
+fn returns(frame: Frame, is_clean: bool, out: &mut Code)
+    requires { Room out.old × (frame.top < 2 ^ 31) }
+    ensures { Unmakes out.old out.new frame.lowered frame.top × Room out.new }
+{
+    leaving(frame, is_clean).leave(out);
+}
+
+/// Writes the block, and reaches its last target by falling through, a jump or a copy.
+fn body_and_copies(cx: &LayoutCx, block: Label, next: Link, out: &mut Code)
+    requires {
+        Sits cx.now.sigs.now cx.now.f.now cx.now.frame
+        × (block.id < cx.now.f.now.nblocks)
+        × Room out.old
+        × Fresh cx.now.f.now cx.now.tables.now out.old
+    }
+    ensures {
+        Plain LABELS out.old out.new
+        × Room out.new
+        × ((π : ℕ → Places) (F : Layout)
+            → Ready_ π cx.now.sigs.now cx.now.f.now cx.now.frame F
+            → Runs π
+                (graph cx.now.f.now)
+                F cx.now.f.now.nblocks out.old out.new
+                (Stands π cx.now.f.now F cx.now.tables.now)
+                (link_of next)
+                (code_of cx.now.f.now block.id))
+    }
+{
+    let (mut at, mut copies) = (block, duplication_depth(cx, block));
+    while let Some(to) = body(cx, at, next, out) {
+        if falls_into(next, to) {
+            return;
+        }
+        if copies == 0 || !graph::can_duplicate(cx.f, to) {
+            push(out, Item::Jmp { to });
+            return;
+        }
+        at = to;
+        copies -= 1;
+    }
+}
+
+/// Writes the kth line of the run, perhaps with the next, and returns how many it wrote.
+fn lines_at(cx: &LayoutCx, insts: Run, k: u32, before: u32, out: &mut Code) -> u32
+    requires {
+        Sits cx.now.sigs.now cx.now.f.now cx.now.frame
+        × (insts.first + insts.len ≤ cx.now.f.now.ninsts)
+        × (k < before)
+        × (before ≤ insts.len)
+        × Room out.old
+    }
+    ensures {
+        (0 < result)
+        × (k + result ≤ before)
+        × Room out.new
+        × Plain LABELS out.old out.new
+        × ((π : ℕ → Places) (F : Layout)
+            → Ready_ π cx.now.sigs.now cx.now.f.now cx.now.frame F
+            → (first : _)
+            → Did π
+                (graph cx.now.f.now)
+                F cx.now.f.now.nblocks first out.old
+                (take k (rows cx.now.f.now.insts insts))
+            → Did π
+                (graph cx.now.f.now)
+                F cx.now.f.now.nblocks first out.new
+                (take (k + result) (rows cx.now.f.now.insts insts)))
+    }
+{
+    let row = (insts.first + k) as usize;
+    let inst = &cx.f.insts[row];
+    if k + 1 < before && steps::aimed(cx.sigs, inst, &cx.f.insts[row + 1], out) {
+        return 2;
+    }
+    lower_inst::inst(cx.frame, cx.sigs, inst, cx.clean[row], out);
+    1
+}
+
+/// Writes the block, and gives the target that is still to reach.
+fn body(cx: &LayoutCx, block: Label, next: Link, out: &mut Code) -> Option<Label>
+    requires {
+        Sits cx.now.sigs.now cx.now.f.now cx.now.frame
+        × (block.id < cx.now.f.now.nblocks)
+        × Room out.old
+        × Fresh cx.now.f.now cx.now.tables.now out.old
+    }
+    ensures {
+        Plain LABELS out.old out.new
+        × Room out.new
+        × IfSome result (λ to. to.id < cx.now.f.now.nblocks)
+        × ((π : ℕ → Places) (F : Layout) (last : _)
+            → Ready_ π cx.now.sigs.now cx.now.f.now cx.now.frame F
+            → Reaches π cx.now.f.now F cx.now.tables.now out.new last (link_of next) result
+            → Runs π
+                (graph cx.now.f.now)
+                F cx.now.f.now.nblocks out.old last
+                (Stands π cx.now.f.now F cx.now.tables.now)
+                (link_of next)
+                (code_of cx.now.f.now block.id))
+    }
+{
+    let insts = cx.f.blocks[block.id as usize].insts;
+    let tail = tail_call(cx, block);
+    let before = if tail.is_some() {
+        insts.len - 1
+    } else {
+        insts.len
+    };
+    let mut k = 0;
+    while k < before {
+        k += lines_at(cx, insts, k, before, out);
+    }
+    let Some(callee) = tail else {
+        return end(cx, block, next, out);
+    };
+    let is_clean = cx.clean[(insts.first + before) as usize];
+    hands_on(cx.frame, callee, is_clean, out);
+    None
+}
+
+fn end(cx: &LayoutCx, block: Label, next: Link, out: &mut Code) -> Option<Label>
+    requires {
+        Sits cx.now.sigs.now cx.now.f.now cx.now.frame
+        × (block.id < cx.now.f.now.nblocks)
+        × Room out.old
+        × Fresh cx.now.f.now cx.now.tables.now out.old
+    }
+    ensures {
+        Plain LABELS out.old out.new
+        × Room out.new
+        × IfSome result (λ to. to.id < cx.now.f.now.nblocks)
+        × ((π : ℕ → Places) (F : Layout) (last : _)
+            → Ready_ π cx.now.sigs.now cx.now.f.now cx.now.frame F
+            → Reaches π cx.now.f.now F cx.now.tables.now out.new last (link_of next) result
+            → Leaves π
+                (graph cx.now.f.now)
+                F cx.now.f.now.nblocks out.old last
+                (Stands π cx.now.f.now F cx.now.tables.now)
+                (link_of next)
+                (end_of cx.now.f.now (row_of cx.now.f.now block.id).term))
+    }
+{
+    let f = cx.f;
+    match f.blocks[block.id as usize].term {
+        Term::Jmp { to } => Some(jump_target(f, to)),
+        Term::Jcc { cond, yes, no } => {
+            let (yes, no) = (jump_target(f, yes), jump_target(f, no));
+            Some(branch(cx, cond, yes, no, next, out))
+        }
+        Term::JccEither {
+            first,
+            second,
+            yes,
+            no,
+        } => {
+            let to = jump_target(f, yes);
+            push(out, Item::Jcc { cond: first, to });
+            Some(branch(cx, second, to, jump_target(f, no), next, out))
+        }
+        Term::Table {
+            index,
+            base,
+            target,
+            ..
+        } => {
+            dispatch(cx.tables[block.id as usize], index, base, target, out);
+            None
+        }
+        Term::Ret => {
+            returns(cx.frame, cx.ends_clean[block.id as usize], out);
+            None
+        }
+        // The theorem asks nothing of what runs here.
+        Term::Trap => {
+            push_inst(out, Inst::Ud2);
+            None
+        }
+    }
+}
+
+impl LayoutCx<'_> {
+    pub fn block(&self, block: Label, next: Link, out: &mut Code)
+        requires {
+            Sits self.now.sigs.now self.now.f.now self.now.frame
+            × (block.id < self.now.f.now.nblocks)
+            × Room out.old
+            × Fresh self.now.f.now self.now.tables.now out.old
+        }
+        ensures {
+            BlockAt self.now.sigs.now self.now.f.now self.now.frame self.now.tables.now out.old
+              out.new block
+              (link_of next)
+            × Room out.new
+        }
+    {
+        push(out, Item::Here { label: block });
+        body_and_copies(self, block, next, out);
+    }
+
+    /// The block's table, where it ends in one.
+    pub fn table(&self, block: Label, out: &mut Code)
+        requires {
+            Sits self.now.sigs.now self.now.f.now self.now.frame
+            × (block.id < self.now.f.now.nblocks)
+            × Room out.old
+            × Fresh self.now.f.now self.now.tables.now out.old
+        }
+        ensures {
+            TableWrote self.now.f.now self.now.tables.now out.old out.new block.id × Room out.new
+        }
+    {
+        let term = &self.f.blocks[block.id as usize].term;
+        let Term::Table { cases, .. } = *term else {
+            return;
+        };
+        let table = self.tables[block.id as usize];
+        push(out, Item::Here { label: table });
+        for k in 0..cases.len {
+            let to = graph::edge(self.f, term, k);
+            push(out, Item::Entry { table, to });
+        }
+    }
 }

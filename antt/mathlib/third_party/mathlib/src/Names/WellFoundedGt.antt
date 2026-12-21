@@ -1,21 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `WellFoundedGt`.
+-- What the library has under `WidePullbackCone`.
 
-pub from mathlib.Order.Antisymmetrization.WellFoundedGt use Antisymmetrization_iff
-pub from mathlib.Order.BoundedOrder.Lattice.WellFoundedGt use induction_top
-pub from mathlib.Order.CompactlyGenerated.Basic.WellFoundedGt use
-    Finite-ne-bot_of_ISupIndep, Finite-of_ISupIndep, Finite-of_SSupIndep, characterizations,
-    iff_IsSupFiniteCompact, is_sup_closed_compact, is_sup_finite_compact
-pub from mathlib.Order.OrderIsoNat.WellFoundedGt use
-    ci_sup-eq-monotonic_sequence_limit, i_sup-eq-monotonic_sequence_limit,
-    iff_monotone_chain_condition, iff_monotone_chain_condition', iff_monotone_chain_conditionᵖ,
-    monotone_chain_condition, monotone_chain_condition'
-pub from mathlib.Order.RelClasses use WellFoundedGt
-pub from mathlib.Order.RelClasses.WellFoundedGt use
-    apply, dual_iff, fix-eq, induction, to_well_founded_relation
-unfoldable pub from mathlib.Order.RelClasses.WellFoundedGt use fix
-pub from mathlib.Order.SuccPred.Archimedean.WellFoundedGt use to_is_succ_archimedean
-pub from mathlib.Order.WellFounded.WellFoundedGt use exists_Maximal, le-max, max, to_order_top
-pub from mathlib.SetTheory.Ordinal.Rank.WellFoundedGt use rank-StrictAnti
+pub from mathlib.CategoryTheory.Limits.Constructions.WidePullbackOfTerminal.WidePullbackCone use
+    of_fan, to_fan
+unfoldable pub from mathlib.CategoryTheory.Limits.Constructions.WidePullbackOfTerminal.WidePullbackCone use
+    is_limit_of_fan
+pub from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackCone
+pub from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone use
+    coded, condition, condition_assoc, mk, mk-base, mk-pt, mk-π, reindex, reindex-base, reindex-pt,
+    reindex-π
+unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone use
+    base, ext, reindex_is_limit_equiv, π
+pub mod IsLimit where
+  pub from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.IsLimit use
+      hom_ext, lift-base, lift-base_assoc, lift-π, lift-π_assoc
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.IsLimit use
+      lift, mk
+
+-- ── rulesets
+pub ruleset simps =
+    (mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.IsLimit.lift-base,
+      mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.IsLimit.lift-base_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.IsLimit.lift-π,
+      mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.IsLimit.lift-π_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.condition,
+      mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.condition_assoc,
+      mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.mk-base,
+      mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.mk-π,
+      mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.reindex-base,
+      mathlib.CategoryTheory.Limits.Shapes.WidePullbacks.WidePullbackCone.reindex-π)

@@ -1,1964 +1,1122 @@
--- Copyright (c) 2022 Floris van Doorn, Heather Macbeth. All rights reserved.
+-- Copyright (c) 2023 Heather Macbeth. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Floris van Doorn, Heather Macbeth
+-- Authors: Heather Macbeth, Floris van Doorn, Michael Rothgang
 -- Modified by Anthropic, 2026-12-13
 --
--- # C^n vector bundles
+-- # C^n sections
 --
--- This file defines C^n vector bundles over a manifold.
+-- In this file we define the type `ContMDiffSection` of `n` times continuously differentiable
+-- sections of a vector bundle over a manifold `M` and prove that it's a module over the base field.
 --
--- Let `E` be a topological vector bundle, with model fiber `F` and base space `B`. We consider `E`
--- as carrying a charted space structure given by its trivializations -- these are charts to
--- `B × F`. Then, by "composition", if `B` is itself a charted space over `H` (e.g. a smooth
--- manifold), then `E` is also a charted space over `H × F`.
---
--- Now, we define `ContMDiffVectorBundle` as the proposition of having C^n transition functions.
--- Recall the structure groupoid `cont_mdiff_fiberwise_linear` on `B × F` consisting of C^n,
--- fiberwise linear open partial homeomorphisms. We show that our definition of "C^n vector bundle"
--- implies `HasGroupoid` for this groupoid, and show (by a "composition" of `HasGroupoid` instances)
--- that this means that a C^n vector bundle is a C^n manifold.
---
--- Since `ContMDiffVectorBundle` is a mixin, it should be easy to make variants and for many such
--- variants to coexist -- vector bundles can be C^n vector bundles over several different base
--- fields, etc.
---
--- ## Main definitions and constructions
---
--- * `FiberBundle.charted_space`: A fiber bundle `E` over a base `B` with model fiber `F` is
---   naturally a charted space modeled on `B × F`.
---
--- * `FiberBundle.charted_space'`: Let `B` be a charted space modeled on `HB`. Then a fiber bundle
---   `E` over a base `B` with model fiber `F` is naturally a charted space modeled on the product HB
---   × F.
---
--- * `ContMDiffVectorBundle`: Mixin class stating that a (topological) `VectorBundle` is C^n, in the
---   sense of having C^n transition functions, where the smoothness index `n` belongs to
---   `WithTop ℕ∞`.
---
--- * `ContMDiffFiberwiseLinear.has_groupoid`: For a C^n vector bundle `E` over `B` with fiber
---   modeled on `F`, the change-of-co-ordinates between two trivializations `e`, `e'` for `E`,
---   considered as charts to `B × F`, is C^n and fiberwise linear, in the sense of belonging to the
---   structure groupoid `cont_mdiff_fiberwise_linear`.
---
--- * `Bundle.TotalSpace.is_manifold`: A C^n vector bundle is naturally a C^n manifold.
---
--- * `VectorBundleCore.Fiber.cont_mdiff_vector_bundle`: If a (topological) `VectorBundleCore` is
---   C^n, in the sense of having C^n transition functions (cf. `VectorBundleCore.IsContMDiff`), then
---   the vector bundle constructed from it is a C^n vector bundle.
---
--- * `VectorPrebundle.cont_mdiff_vector_bundle`: If a `VectorPrebundle` is C^n,
---   in the sense of having C^n transition functions (cf. `VectorPrebundle.IsContMDiff`),
---   then the vector bundle constructed from it is a C^n vector bundle.
---
--- * `Bundle.Prod-cont_mdiff_vector_bundle`: The direct sum of two C^n vector bundles is a C^n
---   vector bundle.
+-- In passing, we prove that binary and finite sums, differences and scalar products of C^n
+-- sections are C^n.
 
-use mathlib.Algebra.Notation.Defs.Zero
-from mathlib.Algebra.Order.Monoid.NatCast use one-le-two
+from mathlib.Algebra.BigOperators.Finprod use ∑ᶠ◌
+from mathlib.Algebra.FiniteSupport.Defs use HasFiniteSupportᵖ
+use mathlib.Algebra.Module.LinearMap.Defs.IsLinearMap
+use mathlib.Algebra.Notation.Support.Function
+use mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop
+from mathlib.Analysis.Normed.Group.Constructions use Prod-normed_add_comm_group
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Core.Classical.Classical
-use mathlib.Core.Core.Setoid
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Ext.Prod
+use mathlib.Core.Data.List.Basic.List
+from mathlib.Core.Data.Zero use nsmul_rec
 from mathlib.Data.Bundle use Bundle-TotalSpace-coded, T%
-use mathlib.Data.Bundle.Bundle.TotalSpace
+use mathlib.Data.ENat.Basic.ENat
 from mathlib.Data.ENat.Defs use ℕ∞
-use mathlib.Data.Set.Operations.EqOn
+from mathlib.Geometry.Manifold.Algebra.LieGroup use normed_space_lie_add_group
+from mathlib.Geometry.Manifold.Algebra.Monoid use cont_mdiff_add_self
+from mathlib.Geometry.Manifold.Algebra.SMul use cont_mdiff_smul_model_with_corners_self
 from mathlib.Geometry.Manifold.ChartedSpace use
-    ChartedSpace, ModelProd, ModelProd-topological_space, chart_at, charted_space_self,
-    charted_space_self-prod, prod_charted_space
-use mathlib.Geometry.Manifold.ChartedSpace.ChartedSpace
-from mathlib.Geometry.Manifold.ContMDiff.Atlas use is_local_structomorph_on-cont_diff_groupoid_iff
+    ChartedSpace, ModelProd-topological_space, charted_space_self
 from mathlib.Geometry.Manifold.ContMDiff.Defs use
-    ContMDiff, ContMDiffAt, ContMDiffAtᵖ, ContMDiffOn, ContMDiffOnᵖ, ContMDiffWithinAt,
-    ContMDiffWithinAtᵖ
-use mathlib.Geometry.Manifold.ContMDiff.Defs.EventuallyEq
-from mathlib.Geometry.Manifold.HasGroupoid use HasGroupoid
-use mathlib.Geometry.Manifold.HasGroupoid.HasGroupoid
-from mathlib.Geometry.Manifold.IsManifold.Basic use
-    IsManifold, IsManifold-prod, IsManifold-to_has_groupoid, ModelWithCorners,
-    closed_under_restriction_cont_diff_groupoid, cont_diff_groupoid, is_manifold_model_space,
-    model_with_corners_self, model_with_corners_self-prod, 𝓘
-use mathlib.Geometry.Manifold.IsManifold.Basic.ENat
-use mathlib.Geometry.Manifold.IsManifold.Basic.IsManifold
+    ContMDiff, ContMDiffAt, ContMDiffAtᵖ, ContMDiffOn, ContMDiffWithinAt, ContMDiffWithinAtᵖ
+from mathlib.Geometry.Manifold.IsManifold.Basic use ModelWithCorners, 𝓘
 use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
-from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use
-    ext_chart_at, written_in_ext_chart_at, written_in_ext_chart_at-chart_at-comp,
-    written_in_ext_chart_at-chart_at_symm_comp
-use mathlib.Geometry.Manifold.LocalInvariantProperties.StructureGroupoid
+from mathlib.Geometry.Manifold.MFDeriv.Defs use MDifferentiable, MDifferentiableAt
+use mathlib.Geometry.Manifold.MFDeriv.Defs.MDifferentiable
 use mathlib.Geometry.Manifold.VectorBundle as Up
-from mathlib.Geometry.Manifold.VectorBundle.FiberwiseLinear use
-    cont_mdiff_fiberwise_linear, mem-cont_mdiff_fiberwise_linear_iff
-use mathlib.Geometry.Manifold.VectorBundle.FiberwiseLinear.FiberwiseLinear
+from mathlib.Geometry.Manifold.VectorBundle.Basic use FiberBundle-charted_space
 from mathlib.Instances.Parts.Analysis use
-    basics, continuous_linear_maps, extended_naturals, fields, linear_ordered_monoids, modules,
-    normed_products, normed_spaces, orders, pairs, sets, with_ends
-from mathlib.Logic.Equiv.PartialEquiv use ◌≫ₚ◌
-use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
+    add_groups, basics, extended_naturals, modules, normed_spaces, sets, with_ends
 use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Filter.Defs.Filter
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommMonoid, AddCommMonoid-to_add_monoid,
-    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_zero, CommMonoid-to_monoid,
-    CommRing-to_comm_monoid, Field-to_comm_ring, IsOrderedAddMonoid-to_add_left_mono, Module,
-    NegZeroClass-to_zero, Semifield-to_comm_semiring, Zero-nonempty, #◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddMonoidHom-fun_like-coe, AddZero-to_add, AddZero-to_zero,
+    CommSemiring-to_semiring, Field-to_semifield, Module, MulZeroClass-to_zero, NSMul-to_smul,
+    Nat-has_add, Nat-mul_zero_class, NegZeroClass-to_neg, NegZeroClass-to_zero, Pi-add_comm_group,
+    Pi-has_module, Pi-smul', SMulZeroClass-to_smul, Semifield-to_comm_semiring, Semiring-to_monoid,
+    Semiring-to_monoid_with_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, ZSMul-to_smul, nat_cast-zsmul, neg_succ-zsmul, smul_with_zero_nat,
+    sub-eq-add-neg, succ-nsmul, zero-smul, zsmul_rec, ∑∈, ◌→+◌
 from mathlib.Prelude.Analysis use
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
     NontriviallyNormedField, NormedAddCommGroup, NormedField-to_field, NormedSpace,
-    SeminormedAddCommGroup-to_pseudo_metric_space
+    Prod-normed_space, SeminormedAddCommGroup-to_pseudo_metric_space
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, ap, ap₂, by_prf, dec, decode, in_all, in_and, in_eq, law, obtain, obtain₂,
-    out_eq, out_ex, recode, refl, subst, sym, witness₂, witness₃, Ω, ∀ᵖ, ∃, ∃ᵖ, 𝟘, 𝟙, ◌→ᵖ◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    Add, Coded, CoeFun, El, Neg, SMul, Sub, Zero, ap, back, codes, dec, enc, fun_ext, in_all, in_eq,
+    in_ex, in_true, obtain, out_not, recode, refl, subst, suc, sym, zero, Ω, ℕ, ℤ, ∀ᵖ, 𝟘, -◌, ◌+◌,
+    ◌-◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, EqOnᵖ, HasEquiv-Equivˢ⁰-encodes, MapsTo, MapsToᵖ,
-    OrderTop-to_top, Set, Subsingleton, WithTop, and_congr, and_congr_right, forall_and,
-    forall₂_congr, has_equiv_of_setoid, le-top, subset_rfl, ⊤, ↑⊤◌, ◌''◌, ◌×ˢ◌, ◌⁻¹'◌, ◌∘◌, ◌≈◌, ◌⊆◌
-from mathlib.Prelude.Topology use
-    ContinuousWithinAt, ContinuousWithinAtᵖ, EventuallyEqᵖ, Eventuallyᵖ, Filter-has_membership,
-    IsOpen, PseudoEMetricSpace-to_uniform_space, Tendstoᵖ, TopologicalSpace, nhds, ◌→L⟨◌⟩◌, 𝓝⟨◌⟩
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-use mathlib.Topology.ContinuousOn.ContinuousWithinAt
+    DFunLike, Finset, Finset-set_like, Inhabited, Injective, OrderTop-to_top, Preorder-to_le, Set,
+    WithTop, classical_eq, le-top, set_of, ⊤, ↑⊤◌, ◌⊆◌
+from mathlib.Prelude.Topology use EventuallyEqᵖ, IsOpen, TopologicalSpace, mem_of_mem-nhds
+from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum-eq-finsum, tsum-eq-sum'
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+from mathlib.Topology.Algebra.Support use image-eq-zero_of_not_mem-tsupport, tsupport
 from mathlib.Topology.FiberBundle.Basic use
-    FiberBundle, FiberBundleCore-Fiber-coded, FiberBundleCore-to_topological_space,
-    MemTrivializationAtlas, MemTrivializationAtlas-encodes, Trivialization-mem-atlas,
-    mem-base_set-trivialization_at, mem_trivialization_atlas_trivialization_at, trivialization_at,
-    trivialization_atlas
-use mathlib.Topology.FiberBundle.Basic.FiberBundleCore
-use mathlib.Topology.FiberBundle.Basic.FiberPrebundle
-use mathlib.Topology.FiberBundle.Basic.MemTrivializationAtlas
-from mathlib.Topology.FiberBundle.Constructions use
-    Bundle-Trivial-topological_space, FiberBundle-Prod-topological_space, FiberBundle-prod
-from mathlib.Topology.FiberBundle.Trivialization use
-    Bundle-Pretrivialization-coded, Bundle-Trivialization-coded
-from mathlib.Topology.OpenPartialHomeomorph.Composition use ◌≫ₕ◌
-from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph-coded, ⟦◌⟧ʰ
-from mathlib.Topology.OpenPartialHomeomorph.IsImage use OpenPartialHomeomorph-eq_on_source_setoid
-use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
-from mathlib.Topology.VectorBundle.Basic use
-    VectorBundle, VectorBundleCore, VectorBundleCore-Fiber-coded,
-    VectorBundleCore-add_comm_group_fiber, VectorBundleCore-fiber_bundle,
-    VectorBundleCore-module_fiber, VectorBundleCore-to_topological_space,
-    VectorBundleCore-topological_space_fiber, VectorBundleCore-vector_bundle, VectorPrebundle,
-    trivialization_linear
-use mathlib.Topology.VectorBundle.Basic.VectorBundle
-from mathlib.Topology.VectorBundle.Constructions use VectorBundle-prod
-use std.Logic.Iff
+    FiberBundle, mem-base_set-trivialization_at, mem_trivialization_atlas_trivialization_at,
+    trivialization_at
+use mathlib.Topology.FiberBundle.Basic.FiberBundle
+from mathlib.Topology.LocallyFinite use LocallyFinite
+use mathlib.Topology.LocallyFinite.LocallyFinite
+from mathlib.Topology.NhdsWithin use mem-nhds_within_of_mem-nhds
+from mathlib.Topology.VectorBundle.Basic use VectorBundle, trivialization_linear
+from std.Logic use ◌≢◌
 
-pub mod Bundle where
-  pub from mathlib.Data.Bundle.Bundle use TotalSpace, Trivial
-  pub from mathlib.Topology.FiberBundle.Trivialization.Bundle use Pretrivialization, Trivialization
+mod Bundle where
+  pub from mathlib.Data.Bundle.Bundle use TotalSpace
+  pub from mathlib.Geometry.Manifold.VectorBundle.Basic.Bundle use
+      ContMDiff-zero_section, ContMDiffWithinAt-section, ContMDiffWithinAt-zero_section
   unfoldable pub from mathlib.Topology.VectorBundle.Basic.Bundle use zero_section
 
-  pub mod Pretrivialization where
-    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Pretrivialization use coe-fst', symm
-    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Pretrivialization use
-        to_fun'
-
   pub mod TotalSpace where
-    pub from mathlib.Data.Bundle.Bundle.TotalSpace use mk'
-
-  pub mod Trivial where
-    pub from mathlib.Topology.FiberBundle.Constructions.Bundle.Trivial use
-        eq-trivialization, fiber_bundle, trivialization
-    pub from mathlib.Topology.VectorBundle.Constructions.Bundle.Trivial use
-        trivialization-coord_change_l, vector_bundle
+    pub from mathlib.Data.Bundle.Bundle.TotalSpace use mk', mk_inj
 
   pub mod Trivialization where
-    pub from mathlib.Topology.FiberBundle.Constructions.Bundle.Trivialization use
-        prod, prod-base_set
-    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
-        IsOpen-base_set, apply_symm_apply, coe-coe, coe-fst', coord_change_apply_snd, mem-source,
-        mem-target, mk-proj-snd, proj_symm_apply, symm_trans_source-eq, target-eq
-    pub from mathlib.Topology.VectorBundle.Basic.Bundle.Trivialization use
-        apply_symm_apply_eq-coord_change_l, coord_change_l, coord_change_l_apply,
-        coord_change_l_apply', symm_coord_change_l, zero_section
-    pub from mathlib.Topology.VectorBundle.Constructions.Bundle.Trivialization use
-        coord_change_l-prod
-    unfoldable pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use
-        coord_change, symm, to_fun', to_pretrivialization
+    pub from mathlib.Topology.FiberBundle.Trivialization.Bundle.Trivialization use IsOpen-base_set
+    pub from mathlib.Topology.VectorBundle.Basic.Bundle.Trivialization use linear
 
 pub mod ContMDiff where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiff use const
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiff use of_ContMDiffOn-union_of_IsOpen
   pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiff use
-      cont_mdiff_at, cont_mdiff_on, fold, «unfold»
+      cont_mdiff_on, fold, of_le, «unfold»
+  pub from mathlib.Geometry.Manifold.MFDeriv.Basic.ContMDiff use mdifferentiable
 
 pub mod ContMDiffAt where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt use
-      comp-ContMDiffWithinAt, const, id
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffAt use
-      congr_of_EventuallyEq, cont_mdiff_within_at
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffAt use const
 
 pub mod ContMDiffOn where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffOn use comp, id
-  pub from mathlib.Geometry.Manifold.ContMDiff.Constructions.ContMDiffOn use fst, prod_mk, snd
-  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffOn use
-      congr, cont_mdiff_at, continuous_on, fold, mono, of_le, «unfold», zero_iff
-  pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContMDiffOn use clm-prod_map, clm_apply
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffOn use const
+  pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffOn use congr, fold, «unfold»
 
 pub mod ContMDiffWithinAt where
-  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffWithinAt use const, id
-  pub from mathlib.Geometry.Manifold.ContMDiff.Constructions.ContMDiffWithinAt use prod_iff
+  pub from mathlib.Geometry.Manifold.Algebra.LieGroup.ContMDiffWithinAt use neg
+  pub from mathlib.Geometry.Manifold.Algebra.Monoid.ContMDiffWithinAt use add
+  pub from mathlib.Geometry.Manifold.Algebra.SMul.ContMDiffWithinAt use smul
+  pub from mathlib.Geometry.Manifold.ContMDiff.Basic.ContMDiffWithinAt use const
   pub from mathlib.Geometry.Manifold.ContMDiff.Defs.ContMDiffWithinAt use
-      congr, congr_of_EventuallyEq, cont_mdiff_at, continuous_within_at, iff_target, univ
-  pub from mathlib.Geometry.Manifold.ContMDiff.NormedSpace.ContMDiffWithinAt use clm_apply
+      congr, congr', congr_of_EventuallyEq, inter, mono
 
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-insert
+  pub from mathlib.Data.Finset.Insert.Finset use induction_on, mem-insert_of_mem, mem-insert_self
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Finset.Empty.Finset use empty
 
-mod Equiv where
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
-  unfoldable pub from mathlib.Logic.Equiv.PartialEquiv.Equiv use
-      to_partial_equiv, to_partial_equiv_of_image_eq
+mod Injective where
+  pub from mathlib.Algebra.Group.InjSurj.Injective use add_comm_group
+  pub from mathlib.Algebra.Module.Defs.Injective use «module»
+  pub from mathlib.Core.Data.Function.Injective use fold, «unfold»
 
-pub mod FiberBundle where
-  pub from mathlib.Topology.FiberBundle.Basic.FiberBundle use
-      ContinuousWithinAt-TotalSpace, mem-trivialization_at-proj-source
-  pub from mathlib.Topology.FiberBundle.Constructions.FiberBundle use Prod-topological_space
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.Int use cases_on
+  unfoldable pub from mathlib.Base.Int.Int use computes
 
-mod Homeomorph where
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use refl
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.Homeomorph use
-      to_open_partial_homeomorph, to_open_partial_homeomorph_of_image_eq
-  unfoldable pub from mathlib.Topology.PartialHomeomorph.Defs.Homeomorph use
-      to_partial_homeomorph_of_image_eq
+mod IsClosed where
+  pub from mathlib.Topology.Algebra.Support.IsClosed use tsupport
 
 mod IsOpen where
-  pub from mathlib.Topology.Defs.Basic.IsOpen use inter
+  pub from mathlib.Topology.Basic.IsOpen use compl_iff
   pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
 
-mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use id
-  pub from mathlib.Data.Set.Operations.MapsTo use fold, «unfold»
-
-mod OpenPartialHomeomorph where
-  pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
-      prod-to_partial_homeomorph
-  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use MapsTo-symm
-  unfoldable pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
-      extend
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use refl
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph use
-      trans, trans'
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
-      prod
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-      symm, to_fun'
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph use
-      restr_open
-
-  pub mod EqOnSource where
-    pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.EqOnSource use
-        eq_on, fold, source-eq, symm', target-eq
-
-  pub mod IsImage where
-    unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage use
-        restr
+mod Multiset where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use zero
 
 mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter_comm, mem-inter_iff
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
-  pub from mathlib.Data.Set.Prod.Set use inter-prod, prod-subset-preimage-fst
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, inter
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod, range
+  pub from mathlib.Data.Fintype.Sets.Set use mem-to_finset, to_finset
+  pub from mathlib.Data.Set.Basic.Set use
+      inter-subset_left, mem-inter_iff, mem_of_mem-inter_right, subset-univ
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-subset-compl, compl-subset_iff_union
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, univ
+
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use fintype, subset
+
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
   pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-pub mod VectorBundleCore where
-  pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore use
-      Fiber, local_triv-coord_change-eq
-  unfoldable pub from mathlib.Topology.VectorBundle.Basic.VectorBundleCore use
-      fiber_bundle-cast_trivialization, local_triv, to_fiber_bundle_core
-
-pub mod VectorPrebundle where
-  pub from mathlib.Topology.VectorBundle.Basic.VectorPrebundle use
-      to_fiber_bundle, to_vector_bundle, total_space_topology
-  unfoldable pub from mathlib.Topology.VectorBundle.Basic.VectorPrebundle use to_fiber_prebundle
-
-mod Root where
-  pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use ext_chart_at
-  pub from mathlib.Prelude.Base use mere
-
-pub mod FiberBundle where
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ {F : Type κ} ⦃cF : Coded F⦄ {E : B → Type μ}
-      ⦃cE : (a : B) → Coded (E a)⦄ ⦃tF : TopologicalSpace F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄ where
-    mod _ ⦃tB : TopologicalSpace B⦄ ⦃fbFE : FiberBundle F E⦄ where
-      -- ### Charted space structure on a fiber bundle
-
-      pub charted_space'-mem_chart_source :
-          (x : Bundle.TotalSpace F E) → x ∈ (trivialization_at F E x.proj).source
-      charted_space'-mem_chart_source x =
-          (Bundle.Trivialization.mem-source (trivialization_at F E x.proj)).1
-            (mem-base_set-trivialization_at F E x.proj)
-
-      -- A fiber bundle `E` over a base `B` with model fiber `F` is naturally a charted space
-      -- modeled on `B × F`.
-      instance abbrev pub charted_space' : ChartedSpace (B × F) (Bundle.TotalSpace F E)
-      charted_space' = record {
-        atlas = (λ e. e.to_open_partial_homeomorph) '' trivialization_atlas F E;
-        chart_at = λ x. (trivialization_at F E x.proj).to_open_partial_homeomorph;
-        mem_chart_source' = charted_space'-mem_chart_source;
-        chart_mem_atlas' =
-            unfold law in
-            λ x.
-              Set.mem-image_of_mem (λ e. e.to_open_partial_homeomorph)
-                (Trivialization-mem-atlas F E x.proj);
-      }
-
-      pub charted_space'-chart_at : (x : Bundle.TotalSpace F E)
-          → chart_at (B × F) x ≡ (trivialization_at F E x.proj).to_open_partial_homeomorph
-      charted_space'-chart_at x = refl
-
-    mod _ {ν} {HB : Type ν} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-        ⦃chaHBB : ChartedSpace HB B⦄ ⦃fbFE : FiberBundle F E⦄ where
-      -- Let `B` be a charted space modeled on `HB`. Then a fiber bundle `E` over a base `B` with
-      -- model fiber `F` is naturally a charted space modeled on `ModelProd HB F`.
-      instance abbrev pub charted_space : ChartedSpace (ModelProd HB F) (Bundle.TotalSpace F E)
-      charted_space = ChartedSpace.comp (ModelProd HB F) (B × F) (Bundle.TotalSpace F E)
-
-      pub charted_space-chart_at : (x : Bundle.TotalSpace F E)
-          → chart_at (ModelProd HB F) x
-            ≡ (trivialization_at F E x.proj).to_open_partial_homeomorph
-              ≫ₕ OpenPartialHomeomorph.prod (chart_at HB x.proj) (OpenPartialHomeomorph.refl F)
-      charted_space-chart_at x = rw (Bundle.Trivialization.coe-coe (trivialization_at F E x.proj),
-          Bundle.Trivialization.coe-fst' _ (mem-base_set-trivialization_at F E x.proj))
-
-      pub charted_space-chart_at_symm_fst :
-          (x : Bundle.TotalSpace F E) (y : ModelProd HB F)
-          (hy : y ∈ (chart_at (ModelProd HB F) x).target)
-          → (⟦ OpenPartialHomeomorph.symm (chart_at (ModelProd HB F) x) ⟧ʰ y).proj
-            ≡ ⟦ OpenPartialHomeomorph.symm (chart_at HB x.proj) ⟧ʰ y.0
-      unfolding Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq Homeomorph.refl
-          Homeomorph.to_open_partial_homeomorph Homeomorph.to_open_partial_homeomorph_of_image_eq
-          Homeomorph.to_partial_homeomorph_of_image_eq OpenPartialHomeomorph.IsImage.restr
-          OpenPartialHomeomorph.prod OpenPartialHomeomorph.refl OpenPartialHomeomorph.restr_open
-          OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
-          OpenPartialHomeomorph.trans' PartialEquiv.IsImage.restr PartialEquiv.prod
-          PartialEquiv.refl PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans
-          PartialEquiv.trans' PartialHomeomorph.symm Set Set.Unwrapᵖ ◌∈ᵖ◌
-      charted_space-chart_at_symm_fst x y hy =
-          let p = charted_space-chart_at x in
-          subst
-            (λ c.
-              (⟦ OpenPartialHomeomorph.symm c ⟧ʰ y).proj
-              ≡ ⟦ OpenPartialHomeomorph.symm (chart_at HB x.proj) ⟧ʰ y.0)
-            (sym p)
-            (Bundle.Trivialization.proj_symm_apply (trivialization_at F E x.proj)
-              (dec ((Set.mem-inter_iff _ _ _).0 (subst (λ c. y ∈ c.target) p hy)).1))
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-      {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-      ⦃chaHBB : ChartedSpace HB B⦄ ⦃fbFE : FiberBundle F E⦄ {IB : ModelWithCorners 𝕜 EB HB} where
-    pub ext_chart_at : (x : Bundle.TotalSpace F E)
-        → Root.ext_chart_at (ModelWithCorners.prod IB (𝓘 𝕜 F)) x
-          ≡ (trivialization_at F E x.proj).to_partial_equiv
-            ≫ₚ PartialEquiv.prod (Root.ext_chart_at IB x.proj) (PartialEquiv.refl F)
-    unfolding mathlib.Geometry.Manifold.IsManifold.ExtChartAt.ext_chart_at Homeomorph.refl
-        Homeomorph.to_open_partial_homeomorph Homeomorph.to_open_partial_homeomorph_of_image_eq
-        ModelWithCorners.of_target_univ ModelWithCorners.prod ModelWithCorners.symm
-        ModelWithCorners.to_fun' OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.extend
-        OpenPartialHomeomorph.refl OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm
-        OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans'
-        PartialEquiv.prod PartialEquiv.trans PartialHomeomorph.symm Set.prod model_with_corners_self
-    ext_chart_at x =
-        let s = (trivialization_at F E x.proj).to_partial_equiv in
-        let c = chart_at HB x.proj in
-        let P2 = PartialEquiv.prod IB.to_partial_equiv (PartialEquiv.refl F) in
-        let R =
-          s
-          ≫ₚ PartialEquiv.prod
-              (mathlib.Geometry.Manifold.IsManifold.ExtChartAt.ext_chart_at IB x.proj)
-              (PartialEquiv.refl F) in
-        let h : (s
-                ≫ₚ (OpenPartialHomeomorph.prod c (OpenPartialHomeomorph.refl F)
-                    ).to_partial_homeomorph.to_partial_equiv)
-              ≫ₚ P2
-            ≡ R =
-          ap (λ q. (s ≫ₚ q.to_partial_equiv) ≫ₚ P2)
-            (OpenPartialHomeomorph.prod-to_partial_homeomorph c (OpenPartialHomeomorph.refl F))
-          ∙ PartialEquiv.trans_assoc s
-              (PartialEquiv.prod c.to_partial_equiv (OpenPartialHomeomorph.refl F).to_partial_equiv)
-              P2
-          ∙ ap (λ q. s ≫ₚ q)
-              (PartialEquiv.prod_trans c.to_partial_equiv IB.to_partial_equiv
-                (OpenPartialHomeomorph.refl F).to_partial_equiv (PartialEquiv.refl F))
-          ∙ ap (λ q. s ≫ₚ PartialEquiv.prod (Root.ext_chart_at IB x.proj) q)
-              (PartialEquiv.refl_trans (PartialEquiv.refl F)) in
-        subst (λ c. OpenPartialHomeomorph.extend c (ModelWithCorners.prod IB (𝓘 𝕜 F)) ≡ R)
-          (sym (charted_space-chart_at x)) h
-
-    pub ext_chart_at-target : (x : Bundle.TotalSpace F E)
-        → (Root.ext_chart_at (ModelWithCorners.prod IB (𝓘 𝕜 F)) x).target
-          ≡ ((Root.ext_chart_at IB x.proj).target
-              ∩ (PartialEquiv.symm (Root.ext_chart_at IB x.proj)).to_fun
-                ⁻¹' (trivialization_at F E x.proj).base_set)
-            ×ˢ Set.univ
-    unfolding DFunLike.coe Equiv.refl Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
-        PartialEquiv.prod PartialEquiv.refl PartialEquiv.symm Set Set.prod ◌∈ᵖ◌
-    ext_chart_at-target x =
-        rw (ext_chart_at x, PartialEquiv.trans_target, Bundle.Trivialization.target-eq,
-            Set.inter-prod)
-          refl
-
-    pub written_in_ext_chart_at-trivialization_at :
-        {x : Bundle.TotalSpace F E} {y : EB × F}
-        (hy : y ∈ (Root.ext_chart_at (ModelWithCorners.prod IB (𝓘 𝕜 F)) x).target)
-        → written_in_ext_chart_at
-            (ModelWithCorners.prod IB (𝓘 𝕜 F))
-            (ModelWithCorners.prod IB (𝓘 𝕜 F))
-            x
-            (Bundle.Trivialization.to_fun' (trivialization_at F E x.proj))
-            y
-          ≡ y
-    unfolding Bundle.Trivialization.to_fun' OpenPartialHomeomorph.to_fun'
-    written_in_ext_chart_at-trivialization_at {x} hy =
-        written_in_ext_chart_at-chart_at-comp ⦃chaH'M' = charted_space'⦄ x hy
-
-    pub written_in_ext_chart_at-trivialization_at_symm :
-        {x : Bundle.TotalSpace F E} {y : EB × F}
-        (hy : y ∈ (Root.ext_chart_at (ModelWithCorners.prod IB (𝓘 𝕜 F)) x).target)
-        → written_in_ext_chart_at
-            (ModelWithCorners.prod IB (𝓘 𝕜 F))
-            (ModelWithCorners.prod IB (𝓘 𝕜 F))
-            (Bundle.Trivialization.to_fun' (trivialization_at F E x.proj) x)
-            ⟦ OpenPartialHomeomorph.symm
-              (trivialization_at F E x.proj).to_open_partial_homeomorph ⟧ʰ
-            y
-          ≡ y
-    unfolding Bundle.Trivialization.to_fun' OpenPartialHomeomorph.to_fun'
-    written_in_ext_chart_at-trivialization_at_symm {x} hy =
-        written_in_ext_chart_at-chart_at_symm_comp ⦃chaH'M' = charted_space'⦄ x hy
-
-pub from FiberBundle use
-    charted_space' as FiberBundle-charted_space', charted_space as FiberBundle-charted_space
-
-pub mod Bundle where
-  mod _ {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ where
-    mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅}
-        ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃tFE : TopologicalSpace (TotalSpace F E)⦄
-        ⦃tE : (x : B) → TopologicalSpace (E x)⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄
-        ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄
-        ⦃tHB : TopologicalSpace HB⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄ ⦃gEM : NormedAddCommGroup EM⦄
-        ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄ ⦃tHM : TopologicalSpace HM⦄
-        ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄ ⦃tB : TopologicalSpace B⦄
-        ⦃chaHBB : ChartedSpace HB B⦄ ⦃fbFE : FiberBundle F E⦄ {n : WithTop ℕ∞}
-        {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-        {f : M → TotalSpace F E} where
-      -- ### Regularity of maps in/out fiber bundles
-      --
-      -- Note: For these results we don't need that the bundle is a C^n vector bundle, or even a
-      -- vector bundle at all, just that it is a fiber bundle over a charted base space.
-
-      -- Characterization of C^n functions into a vector bundle.
-      -- Version at a point within a set.
-      pub ContMDiffWithinAt-TotalSpace : {s : Set M} {x₀ : M}
-          → ContMDiffWithinAt IM (ModelWithCorners.prod IB (𝓘 𝕜 F)) n f s x₀
-            ↔ ContMDiffWithinAt IM IB n (λ x. (f x).proj) s x₀
-              × ContMDiffWithinAt IM
-                  (𝓘 𝕜 F)
-                  n
-                  (λ x. (Trivialization.to_fun' (trivialization_at F E (f x₀).proj) (f x)).1)
-                  s x₀
-      unfolding Trivialization.to_fun' DFunLike.coe Equiv.refl Equiv.to_partial_equiv EventuallyEqᵖ
-          OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr PartialEquiv.prod
-          PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans' ext_chart_at
-      ContMDiffWithinAt-TotalSpace {s} {x₀} =
-          let hc = FiberBundle.ContinuousWithinAt-TotalSpace F f in
-          (λ h.
-              let (hf, hX) = ContMDiffWithinAt.iff_target.0 h in
-              let (hp, ht) = hc.0 hf in
-              let (kB, kF) = (key hf).0 hX in
-              (ContMDiffWithinAt.iff_target.1 (hp, kB), ContMDiffWithinAt.iff_target.1 (ht, kF)),
-            λ (hA, hB).
-              let (hp, kB) = ContMDiffWithinAt.iff_target.0 hA in
-              let (ht, kF) = ContMDiffWithinAt.iff_target.0 hB in
-              ContMDiffWithinAt.iff_target.1 (hc.1 (hp, ht), (key (hc.1 (hp, ht))).1 (kB, kF)))
-        where
-          key :
-              ContinuousWithinAt f s x₀
-              → ContMDiffWithinAt IM
-                  (𝓘 𝕜 (EB × F))
-                  ⦃chaH'M' = charted_space_self (EB × F)⦄
-                  n
-                  ((ext_chart_at (ModelWithCorners.prod IB (𝓘 𝕜 F)) (f x₀)).to_fun ∘ f)
-                  s x₀
-                ↔ ContMDiffWithinAt IM
-                    (𝓘 𝕜 EB)
-                    n
-                    ((ext_chart_at IB (f x₀).proj).to_fun ∘ λ x. (f x).proj)
-                    s x₀
-                  × ContMDiffWithinAt IM
-                      (𝓘 𝕜 F)
-                      n
-                      ((ext_chart_at
-                          (𝓘 𝕜 F)
-                          (Trivialization.to_fun'
-                            (trivialization_at F E (f x₀).proj)
-                            (f x₀)).1).to_fun
-                        ∘ λ x. (Trivialization.to_fun' (trivialization_at F E (f x₀).proj) (f x)).1)
-                      s x₀
-          key hf =
-              let T = trivialization_at F E (f x₀).proj in
-              let m = mem-base_set-trivialization_at F E (f x₀).proj in
-              rw (model_with_corners_self-prod, ← charted_space_self-prod {H = EB} {H' = F},
-                  FiberBundle.ext_chart_at {IB = IB} (f x₀))
-                (Iff.trans (ContMDiffWithinAt.prod_iff _) (
-                  and_congr
-                    (EventuallyEq.ContMDiffWithinAt-iff
-                      (Eventually.of_mem
-                        (ContinuousWithinAt.preimage-mem-nhds_within
-                          ((FiberBundle.ContinuousWithinAt-TotalSpace F f).0 hf).0
-                          (IsOpen.mem-nhds (Trivialization.IsOpen-base_set T) m))
-                        λ x hx. in_eq (
-                          ap (ext_chart_at IB (f x₀).proj).to_fun
-                            (Trivialization.coe-fst' T unfold Set ◌∈ᵖ◌ in hx)))
-                      (ap (ext_chart_at IB (f x₀).proj).to_fun (Trivialization.coe-fst' T m)))
-                    unfold Homeomorph.refl Homeomorph.to_open_partial_homeomorph
-                        Homeomorph.to_open_partial_homeomorph_of_image_eq
-                        ModelWithCorners.of_target_univ OpenPartialHomeomorph.extend
-                        OpenPartialHomeomorph.refl model_with_corners_self in
-                      Iff.rfl))
-
-      -- Characterization of C^n functions into a vector bundle. Version at a point.
-      pub ContMDiffAt-TotalSpace : {x₀ : M}
-          → ContMDiffAt IM (ModelWithCorners.prod IB (𝓘 𝕜 F)) n f x₀
-            ↔ ContMDiffAt IM IB n (λ x. (f x).proj) x₀
-              × ContMDiffAt IM
-                  (𝓘 𝕜 F)
-                  n
-                  (λ x. (Trivialization.to_fun' (trivialization_at F E (f x₀).proj) (f x)).1)
-                  x₀
-      unfolding ContMDiffAtᵖ ContMDiffWithinAtᵖ
-      ContMDiffAt-TotalSpace = ContMDiffWithinAt-TotalSpace
-
-    mod _ {ℓ₄ ℓ₅ ℓ₆} {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃tFE : TopologicalSpace (TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-        {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-        {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-        ⦃chaHBB : ChartedSpace HB B⦄ ⦃fbFE : FiberBundle F E⦄ {n : WithTop ℕ∞}
-        {IB : ModelWithCorners 𝕜 EB HB} {s : (x : B) → E x} where
-      -- Characterization of C^n sections within a set at a point of a vector bundle.
-      pub ContMDiffWithinAt-section : {a : Set B} {x₀ : B}
-          → ContMDiffWithinAt IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s) a x₀
-            ↔ ContMDiffWithinAt IB
-                (𝓘 𝕜 F)
-                n
-                (λ x.
-                  (Trivialization.to_fun'
-                    (trivialization_at F E x₀)
-                    (record { proj = x; snd = s x })).1)
-                a x₀
-      ContMDiffWithinAt-section =
-          Iff.trans ContMDiffWithinAt-TotalSpace (λ h. h.1, λ h. (ContMDiffWithinAt.id, h))
-
-      -- Characterization of C^n sections of a vector bundle.
-      pub ContMDiffAt-section : (x₀ : B)
-          → ContMDiffAt IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s) x₀
-            ↔ ContMDiffAt IB
-                (𝓘 𝕜 F)
-                n
-                (λ x.
-                  (Trivialization.to_fun'
-                    (trivialization_at F E x₀)
-                    (record { proj = x; snd = s x })).1)
-                x₀
-      ContMDiffAt-section x₀ = Iff.trans ContMDiffAt-TotalSpace (λ h. h.1, λ h. (ContMDiffAt.id, h))
-
-    mod _ {ℓ₄ ℓ₅ ℓ₆} {n : WithTop ℕ∞} (E : B → Type ℓ₄) ⦃cE : (a : B) → Coded (E a)⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃tFE : TopologicalSpace (TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-        {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-        {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-        ⦃chaHBB : ChartedSpace HB B⦄ ⦃fbFE : FiberBundle F E⦄ {IB : ModelWithCorners 𝕜 EB HB} where
-      pub ContMDiff-proj :
-          ContMDiff (ModelWithCorners.prod IB (𝓘 𝕜 F)) IB n λ (a : TotalSpace F E). a.proj
-      ContMDiff-proj = ContMDiff.fold λ x. (ContMDiffAt-TotalSpace.0 ContMDiffAt.id).0
-
-      pub ContMDiffOn-proj : {s : Set (TotalSpace F E)}
-          → ContMDiffOn (ModelWithCorners.prod IB (𝓘 𝕜 F)) IB n (λ a. a.proj) s
-      ContMDiffOn-proj = ContMDiff.cont_mdiff_on ContMDiff-proj
-
-      pub ContMDiffAt-proj :
-          {p : TotalSpace F E} → ContMDiffAt (ModelWithCorners.prod IB (𝓘 𝕜 F)) IB n (λ a. a.proj) p
-      ContMDiffAt-proj = ContMDiff.cont_mdiff_at ContMDiff-proj
-
-      pub ContMDiffWithinAt-proj : {s : Set (TotalSpace F E)} {p : TotalSpace F E}
-          → ContMDiffWithinAt (ModelWithCorners.prod IB (𝓘 𝕜 F)) IB n (λ a. a.proj) s p
-      ContMDiffWithinAt-proj = ContMDiffAt.cont_mdiff_within_at ContMDiffAt-proj
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {n : WithTop ℕ∞} (𝕜 : Type ℓ₁) ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂}
-      ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ (E : B → Type ℓ₄) ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-      {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-      ⦃chaHBB : ChartedSpace HB B⦄ ⦃fbFE : FiberBundle F E⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄
-      {IB : ModelWithCorners 𝕜 EB HB} where
-    pub ContMDiff-zero_section :
-        ContMDiff IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (zero_section F E)
-    unfolding zero_section EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
-    ContMDiff-zero_section = ContMDiff.fold λ x. (ContMDiffAt-section x).1 (
-        ContMDiffAt.congr_of_EventuallyEq ContMDiffAt.const (
-          Filter.mp_mem {f = nhds x}
-            (IsOpen.mem-nhds (Trivialization.IsOpen-base_set (trivialization_at F E x))
-              (mem-base_set-trivialization_at F E x))
-            (Filter.univ-mem' {f = nhds x} λ y. in_all λ hy.
-              in_eq (ap (λ p. p.1) (Trivialization.zero_section 𝕜 (trivialization_at F E x) hy)))))
-
-    pub ContMDiffOn-zero_section :
-        {t : Set B} → ContMDiffOn IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (zero_section F E) t
-    ContMDiffOn-zero_section = ContMDiff.cont_mdiff_on ContMDiff-zero_section
-
-    pub ContMDiffAt-zero_section :
-        {x : B} → ContMDiffAt IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (zero_section F E) x
-    ContMDiffAt-zero_section = ContMDiff.cont_mdiff_at ContMDiff-zero_section
-
-    pub ContMDiffWithinAt-zero_section : {t : Set B} {x : B}
-        → ContMDiffWithinAt IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (zero_section F E) t x
-    ContMDiffWithinAt-zero_section =
-        ContMDiffAt.cont_mdiff_within_at (ContMDiff.cont_mdiff_at ContMDiff-zero_section)
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ {n : WithTop ℕ∞} (E : B → Type ℓ₄) ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-      {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-      ⦃chaHBB : ChartedSpace HB B⦄ ⦃fbFE : FiberBundle F E⦄ ⦃ssF : Subsingleton F⦄ where
-    pub ContMDiffWithinAt-section_of_Subsingleton :
-        {IB : ModelWithCorners 𝕜 EB HB} {s : (x : B) → E x} {u : Set B} {x : B}
-        → ContMDiffWithinAt IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s) u x
-    ContMDiffWithinAt-section_of_Subsingleton = ContMDiffWithinAt-section.1 (
-        ContMDiffWithinAt.congr (ContMDiffWithinAt.const {c = 𝟘}) (λ y _. Subsingleton.elim _ _)
-          (Subsingleton.elim _ _))
-
-    pub ContMDiffAt-section_of_Subsingleton :
-        {IB : ModelWithCorners 𝕜 EB HB} {s : (x : B) → E x} {x : B}
-        → ContMDiffAt IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s) x
-    ContMDiffAt-section_of_Subsingleton =
-        ContMDiffWithinAt.univ.0 ContMDiffWithinAt-section_of_Subsingleton
-
-    pub ContMDiffOn-section_of_Subsingleton :
-        {IB : ModelWithCorners 𝕜 EB HB} {s : (x : B) → E x} {u : Set B}
-        → ContMDiffOn IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s) u
-    ContMDiffOn-section_of_Subsingleton =
-        ContMDiffOn.fold λ _ _. ContMDiffWithinAt-section_of_Subsingleton
-
-    pub ContMDiff-section_of_Subsingleton : {IB : ModelWithCorners 𝕜 EB HB} {s : (x : B) → E x}
-        → ContMDiff IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s)
-    ContMDiff-section_of_Subsingleton = ContMDiff.fold λ _. ContMDiffAt-section_of_Subsingleton
-
--- ### C^n vector bundles
-
--- When `B` is a manifold with respect to a model `IB` and `E` is a
--- topological vector bundle over `B` with fibers isomorphic to `F`,
--- then `ContMDiffVectorBundle n F E IB` registers that the bundle is C^n, in the sense of having
--- C^n transition functions. This is a mixin, not carrying any new data.
-pub record ContMDiffVectorBundle {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} (n : WithTop ℕ∞) {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-    {B : Type ℓ₂} ⦃cB : Coded B⦄ (F : Type ℓ₃) ⦃cF : Coded F⦄ (E : B → Type ℓ₄)
-    ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅} ⦃cEB : Coded EB⦄
-    ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆}
-    ⦃tHB : TopologicalSpace HB⦄ (IB : ModelWithCorners 𝕜 EB HB) ⦃tB : TopologicalSpace B⦄
-    ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-    ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-    ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-    ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ : Type (ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄) where
-  pub cont_mdiff_on_coord_change_l' :
-      (e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-      (i : MemTrivializationAtlas e)
-      → let instance i' = i in
-        (i : MemTrivializationAtlas e')
-        → let instance i'' = i in
-          ContMDiffOn IB
-            (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-            n
-            (λ b.
-              ContinuousLinearEquiv.to_continuous_linear_map
-                (Bundle.Trivialization.coord_change_l 𝕜 e e' b))
-            (e.base_set ∩ e'.base_set)
-
-abbrev pub ContMDiffVectorBundleᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    (n : WithTop ℕ∞) {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ (F : Type ℓ₃)
-    ⦃cF : Coded F⦄ (E : B → Type ℓ₄) ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-    {HB : Type ℓ₆} ⦃tHB : TopologicalSpace HB⦄ (IB : ModelWithCorners 𝕜 EB HB)
-    ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-    ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-    ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-    ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄
-    → Ω
-ContMDiffVectorBundleᵖ n F E IB = ⟪ ContMDiffVectorBundle n F E IB ⟫
-
-pub mod ContMDiffVectorBundle where
-  instance abbrev pub encodes {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {n : WithTop ℕ∞} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-      {HB : Type ℓ₆} ⦃tHB : TopologicalSpace HB⦄ {IB : ModelWithCorners 𝕜 EB HB}
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄
-      → Enc (ContMDiffVectorBundle n F E IB)
-  encodes = by_prf λ x _ _. x
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-      {HB : Type ℓ₆} where
-    pub mk :
-        ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-        ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-        ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-        {IB : ModelWithCorners 𝕜 EB HB}
-        (cont_mdiff_on_coord_change_l : (e e' : Bundle.Trivialization F
-              λ (a : Bundle.TotalSpace F E). a.proj)
-            (i : MemTrivializationAtlas e)
-          → let instance i' = i in
-            (i : MemTrivializationAtlas e')
-            → let instance j = i in
-              ContMDiffOn IB
-                (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-                n
-                (λ b.
-                  ContinuousLinearEquiv.to_continuous_linear_map
-                    (Bundle.Trivialization.coord_change_l 𝕜 e e' b))
-                (e.base_set ∩ e'.base_set))
-        → ContMDiffVectorBundle n F E IB
-    mk cont_mdiff_on_coord_change_l = record {
-      cont_mdiff_on_coord_change_l' = cont_mdiff_on_coord_change_l;
-    }
-
-    mod _ ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-        ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-        ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-        ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ where
-      pub ContMDiffOn-coord_change_l :
-          {n : WithTop ℕ∞} {IB : ModelWithCorners 𝕜 EB HB} ⦃i : ContMDiffVectorBundle n F E IB⦄
-          (e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-          ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄
-          → ContMDiffOn IB
-              (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-              n
-              (λ b.
-                ContinuousLinearEquiv.to_continuous_linear_map
-                  (Bundle.Trivialization.coord_change_l 𝕜 e e' b))
-              (e.base_set ∩ e'.base_set)
-      ContMDiffOn-coord_change_l ⦃i⦄ e e' ⦃mtae⦄ ⦃mtae'⦄ =
-          i.cont_mdiff_on_coord_change_l' e e' mtae mtae'
-
-      pub of_le :
-          {IB : ModelWithCorners 𝕜 EB HB} {m n : WithTop ℕ∞} (hmn : m ≤ n)
-          ⦃h : ContMDiffVectorBundle n F E IB⦄
-          → ContMDiffVectorBundle m F E IB
-      of_le hmn =
-          mk λ e e' a b.
-            ContMDiffOn.of_le (ContMDiffOn-coord_change_l e e' ⦃mtae = a⦄ ⦃mtae' = b⦄) hmn
-
-pub from ContMDiffVectorBundle use encodes as ContMDiffVectorBundle-encodes
-
-mod _ {ℓ₁ ℓ₂} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ where
-  mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} (F : Type ℓ₃) ⦃cF : Coded F⦄ (E : B → Type ℓ₄) ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {IB : ModelWithCorners 𝕜 EB HB}
-      {a : WithTop ℕ∞} where
-    pub cont_mdiff_vector_bundle_of_le_infty :
-        ⦃cmdvbF : ContMDiffVectorBundle (↑⊤ ⊤) F E IB⦄ ⦃h : ENat.LeInfty a⦄
-        → ContMDiffVectorBundle a F E IB
-    cont_mdiff_vector_bundle_of_le_infty = ContMDiffVectorBundle.of_le ENat.LeInfty.out
-
-    pub cont_mdiff_vector_bundle_of_top :
-        ⦃cmdvbF : ContMDiffVectorBundle ⊤ F E IB⦄ → ContMDiffVectorBundle a F E IB
-    cont_mdiff_vector_bundle_of_top = ContMDiffVectorBundle.of_le le-top
-
-  instance pub cont_mdiff_vector_bundle_one {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      (F : Type ℓ₃) ⦃cF : Coded F⦄ (E : B → Type ℓ₄) ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {IB : ModelWithCorners 𝕜 EB HB}
-      ⦃cmdvbF : ContMDiffVectorBundle (# 2) F E IB⦄
-      → ContMDiffVectorBundle 𝟙 F E IB
-  cont_mdiff_vector_bundle_one F E = ContMDiffVectorBundle.of_le one-le-two
-
-  instance pub cont_mdiff_vector_bundle_zero {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      (F : Type ℓ₃) ⦃cF : Coded F⦄ (E : B → Type ℓ₄) ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {IB : ModelWithCorners 𝕜 EB HB}
-      → ContMDiffVectorBundle 𝟘 F E IB
-  cont_mdiff_vector_bundle_zero F E = ContMDiffVectorBundle.mk λ e e' a b.
-      ContMDiffOn.zero_iff.1 (VectorBundle.ContinuousOn-coord_change' e e' ⦃mtae = a⦄ ⦃mtae' = b⦄)
-
-  pub cont_mdiff_on-coord_change_l {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {F : Type ℓ₃} ⦃cF : Coded F⦄ {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      (e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄
-      → ContMDiffOn IB
-          (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-          n
-          (λ b.
-            ContinuousLinearEquiv.to_continuous_linear_map
-              (Bundle.Trivialization.coord_change_l 𝕜 e e' b))
-          (e.base_set ∩ e'.base_set)
-  cont_mdiff_on-coord_change_l e e' = ContMDiffVectorBundle.ContMDiffOn-coord_change_l _ _
-
-pub mod ContMDiffOn where
-  pub symm_coord_change_l {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅}
-      ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆}
-      ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-      ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      (e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄
-      → ContMDiffOn IB
-          (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-          n
-          (λ b. ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-              (Bundle.Trivialization.coord_change_l 𝕜 e e' b)))
-          (e.base_set ∩ e'.base_set)
-  symm_coord_change_l {n} {IB} e e' = Eq.mpr⁰ (ap (ContMDiffOnᵖ IB _ n _) (Set.inter_comm _ _)) (
-      congr (ContMDiffVectorBundle.ContMDiffOn-coord_change_l e' e)
-        λ _ hb. rw (Bundle.Trivialization.symm_coord_change_l _ _ hb))
-
-pub cont_mdiff_at-coord_change_l {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-    {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅}
-    ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆}
-    ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-    ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-    ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-    ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-    ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-    {IB : ModelWithCorners 𝕜 EB HB} ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-    {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-    ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {x : B}
-    (h : x ∈ e.base_set) (h' : x ∈ e'.base_set)
-    → ContMDiffAt IB
-        (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-        n
-        (λ b.
-          ContinuousLinearEquiv.to_continuous_linear_map
-            (Bundle.Trivialization.coord_change_l 𝕜 e e' b))
-        x
-unfolding Set.Unwrapᵖ Set.inter ◌∈ᵖ◌
-cont_mdiff_at-coord_change_l {e} {e'} h h' =
-    ContMDiffOn.cont_mdiff_at (cont_mdiff_on-coord_change_l e e') (
-      IsOpen.mem-nhds
-        (IsOpen.inter (Bundle.Trivialization.IsOpen-base_set e)
-          (Bundle.Trivialization.IsOpen-base_set e'))
-        (in_and h h'))
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
 pub mod ContMDiffWithinAt where
-  pub coord_change_l {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄
-      ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄
-      ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {s : Set M} {f : M → B}
-      {x : M} (hf : ContMDiffWithinAt IM IB n f s x) (he : f x ∈ e.base_set)
-      (he' : f x ∈ e'.base_set)
-      → ContMDiffWithinAt IM
-          (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-          n
-          (λ y.
-            ContinuousLinearEquiv.to_continuous_linear_map
-              (Bundle.Trivialization.coord_change_l 𝕜 e e' (f y)))
-          s x
-  coord_change_l {x} hf he he' =
-      ContMDiffAt.comp-ContMDiffWithinAt x (cont_mdiff_at-coord_change_l he he') hf
+  pub add_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s t : (x : M) → V x} {u : Set M} {x₀ : M}
+      (hs : ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u x₀)
+      (ht : ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) u x₀)
+      → ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s + t)) u x₀
+  unfolding EventuallyEqᵖ
+  add_section {𝕜} {F} {V} ⦃fbFV⦄ {s} {t} {u} {x₀} hs ht =
+      let instance ix₀ = mem_trivialization_atlas_trivialization_at ⦃fbFE = fbFV⦄ x₀ in
+      let e = trivialization_at F V x₀ in
+      simp Bundle.ContMDiffWithinAt-section (
+        congr_of_EventuallyEq
+          (add (simp Bundle.ContMDiffWithinAt-section at hs)
+            (simp Bundle.ContMDiffWithinAt-section at ht))
+          (Eventually.of_mem
+            (mem-nhds_within_of_mem-nhds
+              (IsOpen.mem-nhds e.open_base_set' (mem-base_set-trivialization_at F V x₀)))
+            λ x hx. in_eq (IsLinearMap.map-add (Bundle.Trivialization.linear 𝕜 e hx) (s x) (t x)))
+          (IsLinearMap.map-add
+            (Bundle.Trivialization.linear 𝕜 e
+              (FiberBundle.mem-base_set-trivialization_at' ⦃i = fbFV⦄ x₀))
+            (s x₀) (t x₀)))
 
 pub mod ContMDiffAt where
-  pub coord_change_l {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄
-      ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄
-      ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {f : M → B} {x : M}
-      (hf : ContMDiffAt IM IB n f x) (he : f x ∈ e.base_set) (he' : f x ∈ e'.base_set)
-      → ContMDiffAt IM
-          (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-          n
-          (λ y.
-            ContinuousLinearEquiv.to_continuous_linear_map
-              (Bundle.Trivialization.coord_change_l 𝕜 e e' (f y)))
-          x
+  pub add_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s t : (x : M) → V x} {x₀ : M}
+      (hs : ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) x₀)
+      (ht : ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) x₀)
+      → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s + t)) x₀
   unfolding ContMDiffAtᵖ
-  coord_change_l hf he he' = ContMDiffWithinAt.coord_change_l hf he he'
+  add_section hs ht = ContMDiffWithinAt.add_section hs ht
 
 pub mod ContMDiffOn where
-  pub coord_change_l {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄
-      ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄
-      ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {s : Set M} {f : M → B}
-      (hf : ContMDiffOn IM IB n f s) (he : MapsTo f s e.base_set) (he' : MapsTo f s e'.base_set)
-      → ContMDiffOn IM
-          (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-          n
-          (λ y.
-            ContinuousLinearEquiv.to_continuous_linear_map
-              (Bundle.Trivialization.coord_change_l 𝕜 e e' (f y)))
-          s
-  coord_change_l hf he he' = fold λ x hx.
-      ContMDiffWithinAt.coord_change_l (ContMDiffOn.unfold hf x hx) (MapsTo.unfold he x hx)
-        (MapsTo.unfold he' x hx)
+  pub add_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s t : (x : M) → V x} {u : Set M}
+      (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u)
+      (ht : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) u)
+      → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s + t)) u
+  add_section hs ht = fold λ x hx.
+      ContMDiffWithinAt.add_section (ContMDiffOn.unfold hs x hx) (ContMDiffOn.unfold ht x hx)
 
 pub mod ContMDiff where
-  pub coord_change_l {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄
-      ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄
-      ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {f : M → B}
-      (hf : ContMDiff IM IB n f) (he : (x : M) → f x ∈ e.base_set)
-      (he' : (x : M) → f x ∈ e'.base_set)
-      → ContMDiff IM (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n λ (y : M).
-        ContinuousLinearEquiv.to_continuous_linear_map
-          (Bundle.Trivialization.coord_change_l 𝕜 e e' (f y))
-  coord_change_l hf he he' =
-      fold λ x. ContMDiffAt.coord_change_l (ContMDiff.unfold hf x) (he x) (he' x)
+  pub add_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s t : (x : M) → V x}
+      (hs : ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s))
+      (ht : ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t))
+      → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s + t))
+  add_section hs ht =
+      fold λ x. ContMDiffAt.add_section (ContMDiff.unfold hs x) (ContMDiff.unfold ht x)
 
 pub mod ContMDiffWithinAt where
-  pub coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄
-      ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄
-      ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {s : Set M} {f : M → B}
-      {g : M → F} {x : M} (hf : ContMDiffWithinAt IM IB n f s x)
-      (hg : ContMDiffWithinAt IM (𝓘 𝕜 F) n g s x) (he : f x ∈ e.base_set) (he' : f x ∈ e'.base_set)
-      → ContMDiffWithinAt IM
-          (𝓘 𝕜 F)
-          n
-          (λ y. Bundle.Trivialization.coord_change e e' (f y) (g y))
-          s x
-  unfolding Bundle.Trivialization.coord_change ContinuousLinearEquiv.to_continuous_linear_map
-      ContinuousWithinAtᵖ DFunLike.coe EventuallyEqᵖ Eventuallyᵖ Filter.map Set Set.inter Tendstoᵖ
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  coord_change {e} {e'} {s} {f} {g} {x} hf hg he he' =
-      let b : f x ∈ e.base_set ∩ e'.base_set = dec (in_and he he') in
-      congr_of_EventuallyEq (clm_apply (coord_change_l hf he he') hg)
-        (Filter.mp_mem {f = 𝓝⟨ s ⟩ x} {s = f ⁻¹' (e.base_set ∩ e'.base_set)}
-          (dec (
-            continuous_within_at hf
-            ⬝ (e.base_set ∩ e'.base_set)
-            ⬝ IsOpen.mem-nhds (IsOpen.inter e.open_base_set' e'.open_base_set') b))
-          (Filter.univ-mem' {f = 𝓝⟨◌⟩ s x} λ y. dec (
-            in_all
-              λ hy. in_eq (sym (Bundle.Trivialization.coord_change_l_apply' e e' (dec hy) (g y))))))
-        (sym (Bundle.Trivialization.coord_change_l_apply' e e' b (g x)))
+  pub neg_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s : (x : M) → V x} {u : Set M} {x₀ : M}
+      (hs : ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u x₀)
+      → ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (- s)) u x₀
+  unfolding EventuallyEqᵖ
+  neg_section {𝕜} {F} {V} ⦃fbFV⦄ {s} {u} {x₀} hs =
+      let instance ix₀ = mem_trivialization_atlas_trivialization_at ⦃fbFE = fbFV⦄ x₀ in
+      let e = trivialization_at F V x₀ in
+      simp Bundle.ContMDiffWithinAt-section (
+        congr_of_EventuallyEq (neg (simp Bundle.ContMDiffWithinAt-section at hs))
+          (Eventually.of_mem
+            (mem-nhds_within_of_mem-nhds
+              (IsOpen.mem-nhds e.open_base_set' (mem-base_set-trivialization_at F V x₀)))
+            λ x hx. in_eq (IsLinearMap.map-neg (Bundle.Trivialization.linear 𝕜 e hx) (s x)))
+          (IsLinearMap.map-neg
+            (Bundle.Trivialization.linear 𝕜 e
+              (FiberBundle.mem-base_set-trivialization_at' ⦃i = fbFV⦄ x₀))
+            (s x₀)))
 
 pub mod ContMDiffAt where
-  pub coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄
-      ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄
-      ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {f : M → B} {g : M → F}
-      {x : M} (hf : ContMDiffAt IM IB n f x) (hg : ContMDiffAt IM (𝓘 𝕜 F) n g x)
-      (he : f x ∈ e.base_set) (he' : f x ∈ e'.base_set)
-      → ContMDiffAt IM (𝓘 𝕜 F) n (λ y. Bundle.Trivialization.coord_change e e' (f y) (g y)) x
-  unfolding ContMDiffAtᵖ ContMDiffWithinAtᵖ
-  coord_change hf hg he he' = ContMDiffWithinAt.coord_change hf hg he he'
+  pub neg_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s : (x : M) → V x} {x₀ : M}
+      (hs : ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) x₀)
+      → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (- s)) x₀
+  unfolding ContMDiffAtᵖ
+  neg_section hs = ContMDiffWithinAt.neg_section hs
 
 pub mod ContMDiffOn where
-  pub coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄
-      ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄
-      ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {s : Set M} {f : M → B}
-      {g : M → F} (hf : ContMDiffOn IM IB n f s) (hg : ContMDiffOn IM (𝓘 𝕜 F) n g s)
-      (he : MapsTo f s e.base_set) (he' : MapsTo f s e'.base_set)
-      → ContMDiffOn IM (𝓘 𝕜 F) n (λ y. Bundle.Trivialization.coord_change e e' (f y) (g y)) s
-  coord_change hf hg he he' = fold λ x hx.
-      ContMDiffWithinAt.coord_change (ContMDiffOn.unfold hf x hx) (ContMDiffOn.unfold hg x hx)
-        (MapsTo.unfold he x hx) (MapsTo.unfold he' x hx)
+  pub neg_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s : (x : M) → V x} {u : Set M}
+      (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u)
+      → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (- s)) u
+  neg_section hs = fold λ x hx. ContMDiffWithinAt.neg_section (ContMDiffOn.unfold hs x hx)
 
 pub mod ContMDiff where
-  pub coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄
-      ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄
-      ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {f : M → B} {g : M → F}
-      (hf : ContMDiff IM IB n f) (hg : ContMDiff IM (𝓘 𝕜 F) n g) (he : (x : M) → f x ∈ e.base_set)
-      (he' : (x : M) → f x ∈ e'.base_set)
-      → ContMDiff IM (𝓘 𝕜 F) n λ (y : M). Bundle.Trivialization.coord_change e e' (f y) (g y)
-  coord_change hf hg he he' =
-      fold
-        λ x. ContMDiffAt.coord_change (ContMDiff.unfold hf x) (ContMDiff.unfold hg x) (he x) (he' x)
-
-pub mod Bundle where
-  pub mod Trivialization where
-    pub ContMDiffOn-symm_trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-        {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-        {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ {n : WithTop ℕ∞}
-        (IB : ModelWithCorners 𝕜 EB HB) ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-        ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃tFE : TopologicalSpace (TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-        ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄
-        ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-        (e e' : Trivialization F λ (a : TotalSpace F E). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
-        ⦃mtae' : MemTrivializationAtlas e'⦄
-        → ContMDiffOn
-            (ModelWithCorners.prod IB (𝓘 𝕜 F))
-            (ModelWithCorners.prod IB (𝓘 𝕜 F))
-            n
-            ⟦ OpenPartialHomeomorph.symm e.to_open_partial_homeomorph
-              ≫ₕ e'.to_open_partial_homeomorph ⟧ʰ
-            (e.target ∩ e'.target)
-    unfolding coord_change to_fun' MapsToᵖ OpenPartialHomeomorph.IsImage.restr
-        OpenPartialHomeomorph.restr_open OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun'
-        OpenPartialHomeomorph.trans OpenPartialHomeomorph.trans' PartialEquiv.IsImage.restr
-        PartialEquiv.symm PartialEquiv.trans' PartialHomeomorph.symm Set Set.inter ◌∈ᵖ◌
-    ContMDiffOn-symm_trans IB e e' =
-        ContMDiffOn.congr
-          (ContMDiffOn.prod_mk ContMDiffOn.fst (
-            ContMDiffOn.coord_change {e = e} {e' = e'} ContMDiffOn.fst ContMDiffOn.snd
-              (MapsTo.fold {f = λ x. x.0} λ p hp. (mem-target e).0 (hp ⬝₀))
-              (MapsTo.fold {f = λ x. x.0} λ p hp. (mem-target e').0 (hp ⬝₁))))
-          λ p hp.
-            Prod.ext
-              (coe-fst' e' (rw (proj_symm_apply e (hp ⬝₀)) ((mem-target e').0 (hp ⬝₁)))
-                ∙ proj_symm_apply e (hp ⬝₀))
-              refl
+  pub neg_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s : (x : M) → V x}
+      (hs : ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s))
+      → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (- s))
+  neg_section hs = fold λ x. ContMDiffAt.neg_section (ContMDiff.unfold hs x)
 
 pub mod ContMDiffWithinAt where
-  pub change_section_Trivialization {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄
-      ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄
-      ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-      {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      {e e' : Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      ⦃mtae : MemTrivializationAtlas e⦄ ⦃mtae' : MemTrivializationAtlas e'⦄ {s : Set M} {x : M}
-      {f : M → Bundle.TotalSpace F E} (hp : ContMDiffWithinAt IM IB n ((λ a. a.proj) ∘ f) s x)
-      (hf : ContMDiffWithinAt IM (𝓘 𝕜 F) n (λ y. (Bundle.Trivialization.to_fun' e (f y)).1) s x)
-      (he : f x ∈ e.source) (he' : f x ∈ e'.source)
-      → ContMDiffWithinAt IM (𝓘 𝕜 F) n (λ y. (Bundle.Trivialization.to_fun' e' (f y)).1) s x
-  unfolding ContinuousWithinAtᵖ EventuallyEqᵖ Eventuallyᵖ Filter.map Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  change_section_Trivialization {e} {e'} {s} {x} {f} hp hf he he' =
-      let h = simp Bundle.Trivialization.mem-source at he in
-      congr_of_EventuallyEq (coord_change hp hf h (simp Bundle.Trivialization.mem-source at he'))
-        (Filter.mp_mem {f = 𝓝⟨ s ⟩ x}
-          (continuous_within_at hp ⬝ e.base_set ⬝ IsOpen.mem-nhds e.open_base_set' h)
-          (Filter.univ-mem' {f = 𝓝⟨ s ⟩ x}
-            λ y. in_all λ hy. in_eq (sym (Bundle.Trivialization.coord_change_apply_snd e e' hy))))
-        (sym (Bundle.Trivialization.coord_change_apply_snd e e' h))
+  pub sub_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s t : (x : M) → V x} {u : Set M} {x₀ : M}
+      (hs : ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u x₀)
+      (ht : ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) u x₀)
+      → ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s - t)) u x₀
+  sub_section {𝕜} {F} {I} {n} {s} {t} {u} {x₀} hs ht =
+      subst
+        (λ f.
+          ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n
+            (λ x. Bundle.TotalSpace.mk' F x (f x)) u x₀)
+        (sym (sub-eq-add-neg s t)) (add_section hs (neg_section ht))
 
-pub mod Bundle where
-  pub mod Trivialization where
-    pub ContMDiffWithinAt-snd-comp_iff₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-        {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅} ⦃cE : (a : B) → Coded (E a)⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆} ⦃cEB : Coded EB⦄
-        ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇} ⦃cHB : Coded HB⦄
-        ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-        {EM : Type ℓ₈} ⦃cEM : Coded EM⦄ ⦃gEM : NormedAddCommGroup EM⦄ ⦃n𝕜EM : NormedSpace 𝕜 EM⦄
-        {HM : Type ℓ₉} ⦃cHM : Coded HM⦄ ⦃tHM : TopologicalSpace HM⦄ ⦃tM : TopologicalSpace M⦄
-        ⦃chaHMM : ChartedSpace HM M⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-        ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃tFE : TopologicalSpace (TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-        ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-        {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-        ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-        {e e' : Trivialization F λ (a : TotalSpace F E). a.proj} ⦃mtae : MemTrivializationAtlas e⦄
-        ⦃mtae' : MemTrivializationAtlas e'⦄ {s : Set M} {x : M} {f : M → TotalSpace F E}
-        (hp : ContMDiffWithinAt IM IB n ((λ a. a.proj) ∘ f) s x) (he : f x ∈ e.source)
-        (he' : f x ∈ e'.source)
-        → ContMDiffWithinAt IM (𝓘 𝕜 F) n (λ y. (to_fun' e (f y)).1) s x
-          ↔ ContMDiffWithinAt IM (𝓘 𝕜 F) n (λ y. (to_fun' e' (f y)).1) s x
-    ContMDiffWithinAt-snd-comp_iff₂ hp he he' =
-        (λ h. ContMDiffWithinAt.change_section_Trivialization hp h he he',
-          λ h. ContMDiffWithinAt.change_section_Trivialization hp h he' he)
+pub mod ContMDiffAt where
+  pub sub_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s t : (x : M) → V x} {x₀ : M}
+      (hs : ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) x₀)
+      (ht : ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) x₀)
+      → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s - t)) x₀
+  sub_section {𝕜} {F} {I} {n} {s} {t} {x₀} hs ht =
+      subst
+        (λ f.
+          ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (λ x. Bundle.TotalSpace.mk' F x (f x))
+            x₀)
+        (sym (sub-eq-add-neg s t)) (add_section hs (neg_section ht))
 
-pub mod ContMDiffFiberwiseLinear where
-  -- For a C^n vector bundle `E` over `B` with fiber modeled on `F`, the change-of-co-ordinates
-  -- between two trivializations `e`, `e'` for `E`, considered as charts to `B × F`, is C^n and
-  -- fiberwise linear.
-  instance pub has_groupoid {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {n : WithTop ℕ∞} (F : Type ℓ₃)
-      ⦃cF : Coded F⦄ (E : B → Type ℓ₄) ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-      {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-      ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tFE : TopologicalSpace (Bundle.TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {IB : ModelWithCorners 𝕜 EB HB}
-      ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-      → HasGroupoid
-          (Bundle.TotalSpace F E)
-          ⦃chaHM = FiberBundle.charted_space'⦄
-          (cont_mdiff_fiberwise_linear B F IB n)
-  unfolding Bundle.Trivialization.to_fun' FiberwiseLinear.open_partial_homeomorph
-      OpenPartialHomeomorph.IsImage.restr OpenPartialHomeomorph.restr_open
-      OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' OpenPartialHomeomorph.trans
-      OpenPartialHomeomorph.trans' PartialEquiv.IsImage.restr PartialEquiv.restr PartialEquiv.symm
-      PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm Set Set.image Set.prod ◌∈ᵖ◌
-  has_groupoid {𝕜} {n} F E =
-      let Triv = Bundle.Trivialization F λ (a : Bundle.TotalSpace F E). a.proj in
-      HasGroupoid.mk ⦃chaHM = _⦄ λ e e' a.
-        obtain {P = λ x. x ∈ trivialization_atlas F E × x.to_open_partial_homeomorph ≡ e} (dec a)
-          λ (e : Triv) (he, r). rw (← r) λ a.
-            obtain {P = λ x. x ∈ trivialization_atlas F E × x.to_open_partial_homeomorph ≡ e'}
-              (dec a)
-              λ (e' : Triv) (he', r').
-                rw (← r')
-                  let h = MemTrivializationAtlas.mk he in
-                    let h' = MemTrivializationAtlas.mk he' in
-                    let instance i = trivialization_linear 𝕜 e ⦃mtae = h⦄ in
-                    let instance i' = trivialization_linear 𝕜 e' ⦃mtae = h'⦄ in
-                    (mem-cont_mdiff_fiberwise_linear_iff _ _ _ _).1 (
-                      witness₂ (Bundle.Trivialization.coord_change_l 𝕜 e e')
-                        (e.base_set ∩ e'.base_set)
-                        (witness₃ (IsOpen.inter e.open_base_set' e'.open_base_set')
-                          (cont_mdiff_on-coord_change_l e e' ⦃mtae = h⦄ ⦃mtae' = h'⦄)
-                          (ContMDiffOn.symm_coord_change_l e e' ⦃mtae = h⦄ ⦃mtae' = h'⦄)
-                          (Setoid.symm
-                            {b = OpenPartialHomeomorph.symm e.to_open_partial_homeomorph
-                              ≫ₕ e'.to_open_partial_homeomorph}
-                            (dec (
-                              OpenPartialHomeomorph.EqOnSource.fold
-                                (sym (Bundle.Trivialization.symm_trans_source-eq e e'),
-                                  EqOn.fold λ (_, v) hb. sym (
-                                    Bundle.Trivialization.apply_symm_apply_eq-coord_change_l e e'
-                                      (dec (hb ⬝₀)) v))))).out))
+pub mod ContMDiffOn where
+  pub sub_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s t : (x : M) → V x} {u : Set M}
+      (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u)
+      (ht : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t) u)
+      → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s - t)) u
+  sub_section hs ht = fold λ x hx.
+      ContMDiffWithinAt.sub_section (ContMDiffOn.unfold hs x hx) (ContMDiffOn.unfold ht x hx)
 
-pub from ContMDiffFiberwiseLinear use has_groupoid as ContMDiffFiberwiseLinear-has_groupoid
+pub mod ContMDiff where
+  pub sub_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {s t : (x : M) → V x}
+      (hs : ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s))
+      (ht : ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F t))
+      → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (s - t))
+  sub_section hs ht =
+      fold λ x. ContMDiffAt.sub_section (ContMDiff.unfold hs x) (ContMDiff.unfold ht x)
 
-pub mod Bundle where
-  pub mod TotalSpace where
-    -- A C^n vector bundle `E` is naturally a C^n manifold.
-    instance pub is_manifold {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {n : WithTop ℕ∞} (F : Type ℓ₃)
-        ⦃cF : Coded F⦄ (E : B → Type ℓ₄) ⦃cE : (a : B) → Coded (E a)⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅} ⦃cEB : Coded EB⦄
-        ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆} ⦃cHB : Coded HB⦄
-        ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-        ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃tFE : TopologicalSpace (TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-        ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {IB : ModelWithCorners 𝕜 EB HB}
-        ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄ ⦃manIB : IsManifold IB n B⦄
-        → IsManifold (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (TotalSpace F E)
-    unfolding ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe EqOnᵖ
-        FiberwiseLinear.open_partial_homeomorph OpenPartialHomeomorph.symm
-        OpenPartialHomeomorph.to_fun' PartialEquiv.symm PartialHomeomorph.symm
-    is_manifold {𝕜} {B} {n} F E {IB} ⦃manIB⦄ =
-        let P : IsManifold (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (B × F) =
-          IsManifold.prod {n = n} B ⦃manI = manIB⦄ F ⦃manI' = is_manifold_model_space⦄ in
-        IsManifold.mk
-          ⦃to_has_groupoid = StructureGroupoid.HasGroupoid-comp
-            ⦃chaH₂H₃ = FiberBundle.charted_space'⦄
-            {G₁ = cont_diff_groupoid n (ModelWithCorners.prod IB (𝓘 𝕜 F))}
-            ⦃groH₂G₁ = IsManifold-to_has_groupoid ⦃i = P⦄⦄ (cont_mdiff_fiberwise_linear B F IB n)
-            λ e he. (is_local_structomorph_on-cont_diff_groupoid_iff ⦃manI = P⦄ ⦃manI' = P⦄ e).1 (
-              obtain₂ ((mem-cont_mdiff_fiberwise_linear_iff B F IB e).0 he) λ φ U r1.
-                obtain₂ r1 λ hU hφ r3. obtain r3 λ h2φ heφ.
-                  let I = ModelWithCorners.prod IB (𝓘 𝕜 F) in
-                  let e' =
-                    FiberwiseLinear.open_partial_homeomorph φ hU (ContMDiffOn.continuous_on hφ)
-                      (ContMDiffOn.continuous_on h2φ) in
-                  let h' : e ≈ e' = recode heφ in
-                  (ContMDiffOn.congr
-                      (subst (λ (s : Set (B × F)). ContMDiffOn I I n ⟦ e' ⟧ʰ s)
-                        (sym (OpenPartialHomeomorph.EqOnSource.source-eq h'))
-                        (ContMDiffOn.prod_mk (ContMDiffOn.fst {J = 𝓘 𝕜 F}) (
-                          ContMDiffOn.clm_apply
-                            (ContMDiffOn.comp hφ (ContMDiffOn.fst {J = 𝓘 𝕜 F})
-                              (Set.prod-subset-preimage-fst U Set.univ))
-                            (ContMDiffOn.snd {I = IB} {J = 𝓘 𝕜 F}))))
-                      (EqOn.unfold (OpenPartialHomeomorph.EqOnSource.eq_on h')),
-                    ContMDiffOn.congr
-                      (subst
-                        (λ (s : Set (B × F)).
-                          ContMDiffOn I I n ⟦ OpenPartialHomeomorph.symm e' ⟧ʰ s)
-                        (sym (OpenPartialHomeomorph.EqOnSource.target-eq h'))
-                        (ContMDiffOn.prod_mk (ContMDiffOn.fst {J = 𝓘 𝕜 F}) (
-                          ContMDiffOn.clm_apply
-                            (ContMDiffOn.comp h2φ (ContMDiffOn.fst {J = 𝓘 𝕜 F})
-                              (Set.prod-subset-preimage-fst U Set.univ))
-                            (ContMDiffOn.snd {I = IB} {J = 𝓘 𝕜 F}))))
-                      (EqOn.unfold (OpenPartialHomeomorph.EqOnSource.eq_on
-                          (OpenPartialHomeomorph.EqOnSource.symm' h')))))⦄
+pub mod ContMDiffWithinAt where
+  pub smul_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {f : M → 𝕜} {s : (x : M) → V x} {u : Set M} {x₀ : M}
+      (hf : ContMDiffWithinAt I (𝓘 𝕜 𝕜) n f u x₀)
+      (hs : ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u x₀)
+      → ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (f • s)) u x₀
+  unfolding EventuallyEqᵖ
+  smul_section {𝕜} {F} {V} {f} {s} {x₀} hf hs =
+      let e = trivialization_at F V x₀ in
+      Bundle.ContMDiffWithinAt-section.1 (
+        congr_of_EventuallyEq (smul hf (Bundle.ContMDiffWithinAt-section.0 hs))
+          (Eventually.of_mem
+            (mem-nhds_within_of_mem-nhds (
+              IsOpen.mem-nhds (Bundle.Trivialization.IsOpen-base_set e)
+                (mem-base_set-trivialization_at F V x₀)))
+            λ x hx. in_eq (IsLinearMap.map-smul (Bundle.Trivialization.linear 𝕜 e hx) (f x) (s x)))
+          (IsLinearMap.map-smul
+            (Bundle.Trivialization.linear 𝕜 e (mem-base_set-trivialization_at F V x₀)) (f x₀)
+            (s x₀)))
 
-  from TotalSpace use is_manifold as TotalSpace-is_manifold
+pub mod ContMDiffAt where
+  pub smul_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {f : M → 𝕜} {s : (x : M) → V x} {x₀ : M} (hf : ContMDiffAt I (𝓘 𝕜 𝕜) n f x₀)
+      (hs : ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) x₀)
+      → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (f • s)) x₀
+  unfolding ContMDiffAtᵖ
+  smul_section hf hs = ContMDiffWithinAt.smul_section hf hs
 
-  pub mod Trivialization where
-    mod _ {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃}
-        ⦃cF : Coded F⦄ where
-      mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉} {M : Type ℓ₄} ⦃cM : Coded M⦄ {E : B → Type ℓ₅}
-          ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₆}
-          ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₇}
-          ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-          ⦃chaHBB : ChartedSpace HB B⦄ {EM : Type ℓ₈} ⦃cEM : Coded EM⦄ ⦃gEM : NormedAddCommGroup EM⦄
-          ⦃n𝕜EM : NormedSpace 𝕜 EM⦄ {HM : Type ℓ₉} ⦃cHM : Coded HM⦄ ⦃tHM : TopologicalSpace HM⦄
-          ⦃tM : TopologicalSpace M⦄ ⦃chaHMM : ChartedSpace HM M⦄
-          ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-          ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          ⦃tFE : TopologicalSpace (TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-          ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-          {IB : ModelWithCorners 𝕜 EB HB} {IM : ModelWithCorners 𝕜 EM HM}
-          ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄
-          {e : Trivialization F λ (a : TotalSpace F E). a.proj} ⦃mtae : MemTrivializationAtlas e⦄
-          {f : M → TotalSpace F E} where
-        pub ContMDiffWithinAt-iff : {s : Set M} {x₀ : M} (he : f x₀ ∈ e.source)
-            → ContMDiffWithinAt IM (ModelWithCorners.prod IB (𝓘 𝕜 F)) n f s x₀
-              ↔ ContMDiffWithinAt IM IB n (λ x. (f x).proj) s x₀
-                × ContMDiffWithinAt IM (𝓘 𝕜 F) n (λ x. (to_fun' e (f x)).1) s x₀
-        ContMDiffWithinAt-iff he = Iff.trans ContMDiffWithinAt-TotalSpace (
-            and_congr_right λ h.
-              ContMDiffWithinAt-snd-comp_iff₂ ⦃cmdvbn = cmdvbn⦄
-                ⦃mtae = mem_trivialization_atlas_trivialization_at _⦄ h
-                FiberBundle.mem-trivialization_at-proj-source he)
+pub mod ContMDiffOn where
+  pub smul_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {f : M → 𝕜} {s : (x : M) → V x} {u : Set M}
+      (hf : ContMDiffOn I (𝓘 𝕜 𝕜) n f u)
+      (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u)
+      → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (f • s)) u
+  smul_section hf hs = fold λ x hx.
+      ContMDiffWithinAt.smul_section (ContMDiffOn.unfold hf x hx) (ContMDiffOn.unfold hs x hx)
 
-        pub ContMDiffAt-iff : {x₀ : M} (he : f x₀ ∈ e.source)
-            → ContMDiffAt IM (ModelWithCorners.prod IB (𝓘 𝕜 F)) n f x₀
-              ↔ ContMDiffAt IM IB n (λ x. (f x).proj) x₀
-                × ContMDiffAt IM (𝓘 𝕜 F) n (λ x. (to_fun' e (f x)).1) x₀
-        unfolding ContMDiffAtᵖ
-        ContMDiffAt-iff he = ContMDiffWithinAt-iff he
+pub mod ContMDiff where
+  pub smul_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {f : M → 𝕜} {s : (x : M) → V x} (hf : ContMDiff I (𝓘 𝕜 𝕜) n f)
+      (hs : ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s))
+      → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (f • s))
+  smul_section hf hs =
+      fold λ x. ContMDiffAt.smul_section (ContMDiff.unfold hf x) (ContMDiff.unfold hs x)
 
-        pub ContMDiffOn-iff : {s : Set M} (he : MapsTo f s e.source)
-            → ContMDiffOn IM (ModelWithCorners.prod IB (𝓘 𝕜 F)) n f s
-              ↔ ContMDiffOn IM IB n (λ x. (f x).proj) s
-                × ContMDiffOn IM (𝓘 𝕜 F) n (λ x. (to_fun' e (f x)).1) s
-        unfolding ContMDiffOnᵖ
-        ContMDiffOn-iff he =
-            simp (← forall_and, decode)
-              (forall₂_congr λ x hx. ContMDiffWithinAt-iff (MapsTo.unfold he x hx))
+pub mod ContMDiffWithinAt where
+  pub const-smul_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {a : 𝕜} {s : (x : M) → V x} {u : Set M} {x₀ : M}
+      (hs : ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u x₀)
+      → ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (a • s)) u x₀
+  const-smul_section hs = smul_section const hs
 
-        pub ContMDiff-iff : (he : (x : M) → f x ∈ e.source)
-            → ContMDiff IM (ModelWithCorners.prod IB (𝓘 𝕜 F)) n f
-              ↔ ContMDiff IM IB n (λ (x : M). (f x).proj)
-                × ContMDiff IM (𝓘 𝕜 F) n λ (x : M). (to_fun' e (f x)).1
-        ContMDiff-iff he =
-            (λ h. (ContMDiff.fold λ x. ((k x).0 (ContMDiff.unfold h x)).0,
-                ContMDiff.fold λ x. ((k x).0 (ContMDiff.unfold h x)).1),
-              λ h. ContMDiff.fold λ x. (k x).1 (ContMDiff.unfold h.0 x, ContMDiff.unfold h.1 x))
-          where
-            k : (x : M)
-                → ContMDiffAt IM (ModelWithCorners.prod IB (𝓘 𝕜 F)) n f x
-                  ↔ ContMDiffAt IM IB n (λ x. (f x).proj) x
-                    × ContMDiffAt IM (𝓘 𝕜 F) n (λ x. (to_fun' e (f x)).1) x
-            k x = Up.Basic.Bundle.Trivialization.ContMDiffAt-iff (he x)
+pub mod ContMDiffAt where
+  pub const-smul_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {a : 𝕜} {s : (x : M) → V x} {x₀ : M}
+      (hs : ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) x₀)
+      → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (a • s)) x₀
+  const-smul_section hs = smul_section const hs
 
-      mod _ {ℓ₄ ℓ₅ ℓ₆} {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄
-          ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅} ⦃cEB : Coded EB⦄
-          ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆} ⦃cHB : Coded HB⦄
-          ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-          ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-          ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          ⦃tFE : TopologicalSpace (TotalSpace F E)⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-          ⦃fbFE : FiberBundle F E⦄ ⦃vb𝕜 : VectorBundle 𝕜 F E⦄ {n : WithTop ℕ∞}
-          {IB : ModelWithCorners 𝕜 EB HB} ⦃cmdvbn : ContMDiffVectorBundle n F E IB⦄ where
-        pub cont_mdiff_on :
-            (e : Trivialization F λ (a : TotalSpace F E). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
-            → ContMDiffOn
-                (ModelWithCorners.prod IB (𝓘 𝕜 F))
-                (ModelWithCorners.prod IB (𝓘 𝕜 F))
-                n
-                (to_fun' e)
-                e.source
-        cont_mdiff_on e =
-            let h = (ContMDiffOn-iff ⦃cmdvbn = cmdvbn⦄ (MapsTo.id _)).0 ContMDiffOn.id in
-            ContMDiffOn.congr (ContMDiffOn.prod_mk h.0 h.1) λ x hx. sym (mk-proj-snd e hx)
+pub mod ContMDiffOn where
+  pub const-smul_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {a : 𝕜} {s : (x : M) → V x} {u : Set M}
+      (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u)
+      → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (a • s)) u
+  const-smul_section hs = smul_section const hs
 
-        pub ContMDiffOn-symm :
-            (e : Trivialization F λ (a : TotalSpace F E). a.proj) ⦃mtae : MemTrivializationAtlas e⦄
-            → ContMDiffOn
-                (ModelWithCorners.prod IB (𝓘 𝕜 F))
-                (ModelWithCorners.prod IB (𝓘 𝕜 F))
-                n
-                ⟦ OpenPartialHomeomorph.symm e.to_open_partial_homeomorph ⟧ʰ
-                e.target
-        ContMDiffOn-symm e =
-            (ContMDiffOn-iff ⦃cmdvbn = cmdvbn⦄ {e = e}
-                (OpenPartialHomeomorph.MapsTo-symm e.to_open_partial_homeomorph)).1
-              (ContMDiffOn.congr ContMDiffOn.fst λ x. proj_symm_apply e,
-                ContMDiffOn.congr ContMDiffOn.snd λ x hx. ap (λ p. p.1) (apply_symm_apply e hx))
+pub mod ContMDiff where
+  pub const-smul_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {a : 𝕜} {s : (x : M) → V x}
+      (hs : ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s))
+      → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (a • s))
+  const-smul_section hs = fold λ x. ContMDiffAt.const-smul_section (ContMDiff.unfold hs x)
 
-        -- Smoothness of a C^n section at `x₀` within a set `a` can be determined
-        -- using any trivialization whose `base_set` contains `x₀`.
-        pub ContMDiffWithinAt-section :
-            {s : (x : B) → E x} (a : Set B) {x₀ : B}
-            {e : Trivialization F λ (a : TotalSpace F E). a.proj} ⦃mtae : MemTrivializationAtlas e⦄
-            (hx₀ : x₀ ∈ e.base_set)
-            → ContMDiffWithinAt IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s) a x₀
-              ↔ ContMDiffWithinAt IB
-                  (𝓘 𝕜 F)
-                  n
-                  (λ x. (to_fun' e (record { proj = x; snd = s x })).1)
-                  a x₀
-        ContMDiffWithinAt-section a {e} hx₀ =
-            Iff.trans (ContMDiffWithinAt-iff ((mem-source e).1 hx₀))
-              (λ h. h.1, λ h. (ContMDiffWithinAt.id, h))
+pub mod ContMDiffWithinAt where
+  pub sum_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {u : Set M} {x₀ : M} {t : ι → (x : M) → V x}
+      {s : Finset ι}
+      (hs : (i : ι)
+        → i ∈ s
+        → ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)) u x₀)
+      → ContMDiffWithinAt I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          (λ x. Bundle.TotalSpace.mk' F x (∑∈ s λ i. t i x))
+          u x₀
+  unfolding Bundle.zero_section Finset.empty Finset.sum List.foldr Multiset.foldr Multiset.map
+      Multiset.sum Multiset.zero
+  sum_section {𝕜} {M} {F} {V} ⦃tFV⦄ {ι} {I} {n} {u} {x₀} {t} {s} hs =
+      let instance iι = classical_eq {α = ι} in
+      Finset.induction_on
+        {motive = λ s. El (∀ᵖ (λ (i : ι). i ∈ᵖ s →ᵖ D (t i)) →ᵖ D λ x. ∑∈ s λ i. t i x)} s
+        (in_all λ _. Bundle.ContMDiffWithinAt-zero_section 𝕜 V)
+        (λ i s hi h. in_all λ hs.
+          subst (λ g. El (D g)) (sym (fun_ext λ (x : M). Finset.sum-insert hi))
+            (add_section (hs ⬝ i ⬝ Finset.mem-insert_self i s)
+              (h ⬝ in_all₂ λ j a. hs ⬝ j ⬝ Finset.mem-insert_of_mem (dec a))))
+      ⬝ enc hs
+    where
+      D : ((x : M) → V x) → Ω
+      D f =
+          ContMDiffWithinAtᵖ I (ModelWithCorners.prod I (𝓘 𝕜 F)) n
+            (λ x. Bundle.TotalSpace.mk' F x (f x)) u x₀
 
-        -- Smoothness of a C^n section at `x₀` can be determined
-        -- using any trivialization whose `base_set` contains `x₀`.
-        pub ContMDiffAt-section_iff :
-            {s : (x : B) → E x} {x₀ : B} (e : Trivialization F λ (a : TotalSpace F E). a.proj)
-            ⦃mtae : MemTrivializationAtlas e⦄ (hx₀ : x₀ ∈ e.base_set)
-            → ContMDiffAt IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s) x₀
-              ↔ ContMDiffAt IB (𝓘 𝕜 F) n (λ x. (to_fun' e (record { proj = x; snd = s x })).1) x₀
-        unfolding ContMDiffAtᵖ
-        ContMDiffAt-section_iff e hx₀ =
-            Up.Basic.Bundle.Trivialization.ContMDiffWithinAt-section Set.univ hx₀
+pub mod ContMDiffAt where
+  pub sum_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {x₀ : M} {t : ι → (x : M) → V x} {s : Finset ι}
+      (hs : (i : ι) → i ∈ s → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)) x₀)
+      → ContMDiffAt I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          (λ x. Bundle.TotalSpace.mk' F x (∑∈ s λ i. t i x))
+          x₀
+  unfolding ContMDiffAtᵖ
+  sum_section hs = ContMDiffWithinAt.sum_section hs
 
-        -- Smoothness of a C^n section on `s` can be determined
-        -- using any trivialization whose `base_set` contains `s`.
-        pub ContMDiffOn-section_iff :
-            {s : (x : B) → E x} {a : Set B} (e : Trivialization F λ (a : TotalSpace F E). a.proj)
-            ⦃mtae : MemTrivializationAtlas e⦄ (ha : IsOpen a) (ha' : a ⊆ e.base_set)
-            → ContMDiffOn IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s) a
-              ↔ ContMDiffOn IB (𝓘 𝕜 F) n (λ x. (to_fun' e (record { proj = x; snd = s x })).1) a
-        unfolding ◌≤ᵖ◌
-        ContMDiffOn-section_iff e ha ha' =
-            (λ h. ContMDiffOn.fold λ x hx.
-                let this =
-                  ContMDiffWithinAt.cont_mdiff_at (ContMDiffOn.unfold h x hx)
-                    (IsOpen.mem-nhds ha hx) in
-                ContMDiffAt.cont_mdiff_within_at
-                  ((ContMDiffAt-section_iff _ (Set.Subset.unfold ha' x hx)).0 this),
-              λ h. ContMDiffOn.fold λ x hx.
-                let this =
-                  ContMDiffWithinAt.cont_mdiff_at (ContMDiffOn.unfold h x hx)
-                    (IsOpen.mem-nhds ha hx) in
-                ContMDiffAt.cont_mdiff_within_at
-                  ((ContMDiffAt-section_iff _ (Set.Subset.unfold ha' x hx)).1 this))
+pub mod ContMDiffOn where
+  pub sum_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {u : Set M} {t : ι → (x : M) → V x}
+      {s : Finset ι}
+      (hs : (i : ι) → i ∈ s → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)) u)
+      → ContMDiffOn I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          (λ x. Bundle.TotalSpace.mk' F x (∑∈ s λ i. t i x))
+          u
+  sum_section hs =
+      fold λ x hx. ContMDiffWithinAt.sum_section λ i hi. ContMDiffOn.unfold (hs i hi) x hx
 
-        -- For any trivialization `e`, the smoothness of a C^n section on `e.base_set`
-        -- can be determined using `e`.
-        pub ContMDiffOn-section_base_set_iff :
-            {s : (x : B) → E x} (e : Trivialization F λ (a : TotalSpace F E). a.proj)
-            ⦃mtae : MemTrivializationAtlas e⦄
-            → ContMDiffOn IB (ModelWithCorners.prod IB (𝓘 𝕜 F)) n (T% F s) e.base_set
-              ↔ ContMDiffOn IB
-                  (𝓘 𝕜 F)
-                  n
-                  (λ x. (to_fun' e (record { proj = x; snd = s x })).1)
-                  e.base_set
-        ContMDiffOn-section_base_set_iff e =
-            ContMDiffOn-section_iff e (IsOpen-base_set e) subset_rfl
+pub mod ContMDiff where
+  pub sum_section {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {t : ι → (x : M) → V x} {s : Finset ι}
+      (hs : (i : ι) → i ∈ s → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)))
+      → ContMDiff I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          λ (x : M). Bundle.TotalSpace.mk' F x (∑∈ s λ i. t i x)
+  sum_section hs = fold λ x. ContMDiffAt.sum_section λ i hi. ContMDiff.unfold (hs i hi) x
 
-pub from Bundle.TotalSpace use is_manifold as Bundle-TotalSpace-is_manifold
+pub mod ContMDiffOn where
+  -- The scalar product `ψ • s` of a C^k function `ψ : M → 𝕜` and a section `s` of a vector
+  -- bundle `V → M` is C^k once `s` is C^k on an open set containing `tsupport ψ`.
+  --
+  -- This is a vector bundle analog of `ContMDiff.of_tsupport`.
+  pub smul_section_of_tsupport {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+      {n : WithTop ℕ∞} {u : Set M} {s : (x : M) → V x} {ψ : M → 𝕜}
+      (hψ : ContMDiffOn I (𝓘 𝕜 𝕜) n ψ u) (ht : IsOpen u) (ht' : tsupport ψ ⊆ u)
+      (hs : ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s) u)
+      → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (ψ • s))
+  unfolding Bundle.zero_section Set ◌∈ᵖ◌
+  smul_section_of_tsupport {𝕜} {F} {V} {ψ} hψ ht ht' hs =
+      ContMDiff.of_ContMDiffOn-union_of_IsOpen (smul_section hψ hs)
+        (congr {f = Bundle.zero_section F V}
+          (ContMDiff.cont_mdiff_on (Bundle.ContMDiff-zero_section 𝕜 V))
+          λ y hy. simp (image-eq-zero_of_not_mem-tsupport {f = ψ} {x = y} (out_not hy),
+            zero-smul 𝕜 {A = V y} _, Bundle.TotalSpace.mk_inj))
+        (Set.compl-subset_iff_union.0 (Set.compl-subset-compl.1 ht')) ht
+        (IsOpen.compl_iff.1 (IsClosed.tsupport ψ))
 
--- ### Core construction for C^n vector bundles
+pub mod ContMDiffWithinAt where
+  -- The sum of a locally finite collection of sections is C^k iff each section is.
+  -- Version at a point within a set.
+  pub sum_section_of_LocallyFinite {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {u : Set M} {x₀ : M} {t : ι → (x : M) → V x}
+      (ht : LocallyFinite λ (i : ι). set_of λ x. t i x ≢ᵖ 𝟘)
+      (ht' : (i : ι) → ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)) u x₀)
+      → ContMDiffWithinAt I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          (λ x. Bundle.TotalSpace.mk' F x (∑' λ (i : ι). t i x))
+          u x₀
+  unfolding Set Set.Nonemptyᵖ ◌∈ᵖ◌
+  sum_section_of_LocallyFinite {F} ⦃vb𝕜⦄ {ι} {I} {n} {u} {x₀} {t} ht ht' =
+      obtain (LocallyFinite.unfold ht x₀) λ u' (hu', hfin).
+        let instance ihfin = Set.Finite.fintype hfin in
+        let this =
+          sum_section ⦃vb𝕜 = vb𝕜⦄ {I = I} {n = n} {u = u ∩ u'} {x₀ = x₀} {t = t}
+            {s = Set.to_finset (set_of λ i. Set.Nonemptyᵖ (set_of (λ x. t i x ≢ᵖ 𝟘) ∩ u'))}
+            λ (i : ι) _. mono (ht' i) (Set.inter-subset_left {t = u'}) in
+        (inter hu').0 (
+          congr {f₁ = λ x. Bundle.TotalSpace.mk' F x (∑' λ (i : ι). t i x)} this
+            (λ y hy. Bundle.TotalSpace.mk_inj.1 (tsum-eq-sum' (
+                Function.support-subset_iff'.1 λ i hi. Classical.by_contradiction λ h. hi (
+                  (Set.mem-to_finset {a = i}).1 (
+                    in_ex y (
+                      (Set.mem-inter_iff _ _ _).1
+                        (enc h, Set.mem_of_mem-inter_right {x = y} {a = u} {b = u'} hy)))))))
+            (Bundle.TotalSpace.mk_inj.1 (tsum-eq-sum' (
+                Function.support-subset_iff'.1 λ i hi. Classical.by_contradiction λ h. hi (
+                  (Set.mem-to_finset {a = i}).1 (
+                    in_ex x₀ (
+                      (Set.mem-inter_iff _ _ _).1
+                        (enc h, mem_of_mem-nhds {x = x₀} {s = u'} hu'))))))))
 
-pub mod VectorBundleCore where
-  -- Mixin for a `VectorBundleCore` stating that transition functions are C^n.
-  pub record IsContMDiff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂}
-      {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₄} ⦃cEB : Coded EB⦄
-      ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₅}
-      ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ℓ₆}
-      (Z : VectorBundleCore 𝕜 B F ι) (IB : ModelWithCorners 𝕜 EB HB) (n : WithTop ℕ∞)
-      : Type ℓ₆ where
-    pub cont_mdiff_on_coord_change' : (i j : ι)
-        → ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n (Z.coord_change i j) (Z.base_set i ∩ Z.base_set j)
+pub mod ContMDiffAt where
+  -- The sum of a locally finite collection of sections is C^k at `x` iff each section is.
+  pub sum_section_of_LocallyFinite {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {x₀ : M} {t : ι → (x : M) → V x}
+      (ht : LocallyFinite λ (i : ι). set_of λ x. t i x ≢ᵖ 𝟘)
+      (ht' : (i : ι) → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)) x₀)
+      → ContMDiffAt I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          (λ x. Bundle.TotalSpace.mk' F x (∑' λ (i : ι). t i x))
+          x₀
+  unfolding ContMDiffAtᵖ
+  sum_section_of_LocallyFinite ht ht' = ContMDiffWithinAt.sum_section_of_LocallyFinite ht ht'
 
-  abbrev pub IsContMDiffᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} {F : Type ℓ₃} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₄} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₅} ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-      ⦃chaHBB : ChartedSpace HB B⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ℓ₆}
-      (Z : VectorBundleCore 𝕜 B F ι) (IB : ModelWithCorners 𝕜 EB HB) (n : WithTop ℕ∞)
-      → Ω
-  IsContMDiffᵖ Z IB n = ⟪ IsContMDiff Z IB n ⟫
+pub mod ContMDiffOn where
+  -- The sum of a locally finite collection of sections is C^k on a set `u` iff each section is.
+  pub sum_section_of_LocallyFinite {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {u : Set M} {t : ι → (x : M) → V x}
+      (ht : LocallyFinite λ (i : ι). set_of λ x. t i x ≢ᵖ 𝟘)
+      (ht' : (i : ι) → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)) u)
+      → ContMDiffOn I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          (λ x. Bundle.TotalSpace.mk' F x (∑' λ (i : ι). t i x))
+          u
+  sum_section_of_LocallyFinite ht ht' =
+      fold λ x hx.
+        ContMDiffWithinAt.sum_section_of_LocallyFinite ht λ i. ContMDiffOn.unfold (ht' i) x hx
 
-  pub mod IsContMDiff where
-    mod _ {ℓ₁ ℓ₂} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} where
-      mod _ {ℓ₃ ℓ₄ ℓ₅ ℓ₆} {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-          {EB : Type ℓ₄} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-          {HB : Type ℓ₅} ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-          ⦃chaHBB : ChartedSpace HB B⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          {ι : Type ℓ₆} {Z : VectorBundleCore 𝕜 B F ι} {IB : ModelWithCorners 𝕜 EB HB}
-          {n : WithTop ℕ∞} where
-        instance abbrev pub encodes : Enc (IsContMDiff Z IB n)
-        encodes = by_prf λ x _ _. x
+pub mod ContMDiff where
+  -- The sum of a locally finite collection of sections is C^k iff each section is.
+  pub sum_section_of_LocallyFinite {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {t : ι → (x : M) → V x}
+      (ht : LocallyFinite λ (i : ι). set_of λ x. t i x ≢ᵖ 𝟘)
+      (ht' : (i : ι) → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)))
+      → ContMDiff I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          λ (x : M). Bundle.TotalSpace.mk' F x (∑' λ (i : ι). t i x)
+  sum_section_of_LocallyFinite ht ht' =
+      fold λ x. ContMDiffAt.sum_section_of_LocallyFinite ht λ i. ContMDiff.unfold (ht' i) x
 
-        instance pub mere : Mere (IsContMDiff Z IB n)
-        mere = Root.mere λ x _ _. x
+pub mod ContMDiffWithinAt where
+  pub finsum_section_of_LocallyFinite {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {u : Set M} {x₀ : M} {t : ι → (x : M) → V x}
+      (ht : LocallyFinite λ (i : ι). set_of λ x. t i x ≢ᵖ 𝟘)
+      (ht' : (i : ι) → ContMDiffWithinAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)) u x₀)
+      → ContMDiffWithinAt I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          (λ x. Bundle.TotalSpace.mk' F x (∑ᶠ λ (i : ι). t i x))
+          u x₀
+  unfolding Function.support HasFiniteSupportᵖ Set Set.Subsetᵖ Set.univ ◌∈ᵖ◌ ◌≤ᵖ◌
+  finsum_section_of_LocallyFinite {ι} {u} ht ht' =
+      congr' (sum_section_of_LocallyFinite ht ht')
+        (λ y _.
+          rw
+            (← tsum-eq-finsum {L = SummationFilter.unconditional ι} (
+              obtain (LocallyFinite.unfold ht y) λ U h. Set.Finite.subset h.1 (
+                dec (
+                  Set.Subset.fold λ i hx. dec (Set.Nonempty.fold
+                      (∣ (y, (Set.mem-inter_iff _ _ _).1 (dec hx, mem_of_mem-nhds h.0)) ∣₁)))))))
+        (Set.subset-univ u) (dec in_true)
 
-        pub mk :
-            (cont_mdiff_on_coord_change : (i j : ι)
-              → ContMDiffOn IB
-                  (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-                  n
-                  (Z.coord_change i j)
-                  (Z.base_set i ∩ Z.base_set j))
-            → IsContMDiff Z IB n
-        mk cont_mdiff_on_coord_change = record {
-          cont_mdiff_on_coord_change' = cont_mdiff_on_coord_change;
+pub mod ContMDiffAt where
+  pub finsum_section_of_LocallyFinite {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {x₀ : M} {t : ι → (x : M) → V x}
+      (ht : LocallyFinite λ (i : ι). set_of λ x. t i x ≢ᵖ 𝟘)
+      (ht' : (i : ι) → ContMDiffAt I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)) x₀)
+      → ContMDiffAt I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          (λ x. Bundle.TotalSpace.mk' F x (∑ᶠ λ (i : ι). t i x))
+          x₀
+  unfolding ContMDiffAtᵖ
+  finsum_section_of_LocallyFinite ht ht' = ContMDiffWithinAt.finsum_section_of_LocallyFinite ht ht'
+
+pub mod ContMDiffOn where
+  pub finsum_section_of_LocallyFinite {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {u : Set M} {t : ι → (x : M) → V x}
+      (ht : LocallyFinite λ (i : ι). set_of λ x. t i x ≢ᵖ 𝟘)
+      (ht' : (i : ι) → ContMDiffOn I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)) u)
+      → ContMDiffOn I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          (λ x. Bundle.TotalSpace.mk' F x (∑ᶠ λ (i : ι). t i x))
+          u
+  finsum_section_of_LocallyFinite ht ht' = fold λ x hx.
+      ContMDiffWithinAt.finsum_section_of_LocallyFinite ht λ i. ContMDiffOn.unfold (ht' i) x hx
+
+pub mod ContMDiff where
+  pub finsum_section_of_LocallyFinite {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+      ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+      ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+      ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {ι : Type ℓ₇} ⦃cι : Coded ι⦄
+      {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} {t : ι → (x : M) → V x}
+      (ht : LocallyFinite λ (i : ι). set_of λ x. t i x ≢ᵖ 𝟘)
+      (ht' : (i : ι) → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F (t i)))
+      → ContMDiff I
+          (ModelWithCorners.prod I (𝓘 𝕜 F))
+          n
+          λ (x : M). Bundle.TotalSpace.mk' F x (∑ᶠ λ (i : ι). t i x)
+  finsum_section_of_LocallyFinite ht ht' =
+      fold λ x. ContMDiffAt.finsum_section_of_LocallyFinite ht λ i. ContMDiff.unfold (ht' i) x
+
+-- Bundled `n` times continuously differentiable sections of a vector bundle.
+pub record ContMDiffSection {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
+    (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    ⦃chaHM : ChartedSpace H M⦄ (F : Type ℓ₅) ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    ⦃n𝕜F : NormedSpace 𝕜 F⦄ (n : WithTop ℕ∞) (V : M → Type ℓ₆) ⦃cV : (a : M) → Coded (V a)⦄
+    ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+    ⦃fbFV : FiberBundle F V⦄ : Type (ℓ₄ ⊔ ℓ₆) where
+  -- the underlying function of this section
+  pub to_fun : (x : M) → V x
+  -- proof that this section is C^n
+  pub cont_mdiff_to_fun' : ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) ⦃tM' = tFV⦄ n (T% F to_fun)
+
+pub mod ContMDiffSection where
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
+    instance pub coded {ℓ₄ ℓ₅ ℓ₆} :
+        {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : WithTop ℕ∞} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃fbFV : FiberBundle F V⦄
+        → Coded (ContMDiffSection I F n V)
+    coded = hlevel codes
+
+    mod _ {ℓ₄ ℓ₅} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+        {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ where
+      mod _ {ℓ₆} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+          ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+          ⦃fbFV : FiberBundle F V⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} where
+        abbrev pub mk :
+            (to_fun : (x : M) → V x)
+            (cont_mdiff_to_fun : ContMDiff I
+              (ModelWithCorners.prod I (𝓘 𝕜 F))
+              ⦃tM' = tFV⦄
+              n
+              λ (x : M). Bundle.TotalSpace.mk' F x (to_fun x))
+            → ContMDiffSection I F n V
+        mk to_fun cont_mdiff_to_fun = record {
+          to_fun = to_fun;
+          cont_mdiff_to_fun' = cont_mdiff_to_fun;
         }
 
-      pub ContMDiffOn-coord_change {ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-          ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-          {EB : Type ℓ₄} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-          {HB : Type ℓ₅} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-          ⦃chaHBB : ChartedSpace HB B⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          {ι : Type ℓ₆} ⦃cι : Coded ι⦄ {Z : VectorBundleCore 𝕜 B F ι}
-          {IB : ModelWithCorners 𝕜 EB HB} {n : WithTop ℕ∞} ⦃cmdZ : IsContMDiff Z IB n⦄ (i j : ι)
-          → ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n (Z.coord_change i j) (Z.base_set i ∩ Z.base_set j)
-      ContMDiffOn-coord_change ⦃cmdZ⦄ i j = cmdZ.cont_mdiff_on_coord_change' i j
+        pub dfun_like-coe-Injective : Injective λ (a : ContMDiffSection I F n V). a.to_fun
+        dfun_like-coe-Injective = Injective.fold λ a₁ _ h i. record {
+          to_fun = h i;
+          cont_mdiff_to_fun' = grind only (back h i, a₁.cont_mdiff_to_fun');
+        }
 
-  from IsContMDiff use encodes as IsContMDiff-encodes, mere as IsContMDiff-mere
+        instance abbrev pub dfun_like : DFunLike (ContMDiffSection I F n V) M V
+        dfun_like = record { coe' = λ a. a.to_fun; coe_injective' = dfun_like-coe-Injective }
 
-  pub ContMDiffOn-coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₄} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₅} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ℓ₆} ⦃cι : Coded ι⦄ {n : WithTop ℕ∞}
-      (Z : VectorBundleCore 𝕜 B F ι) (IB : ModelWithCorners 𝕜 EB HB) ⦃h : IsContMDiff Z IB n⦄
-      (i j : ι)
-      → ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n (Z.coord_change i j) (Z.base_set i ∩ Z.base_set j)
-  ContMDiffOn-coord_change Z IB ⦃h⦄ i j = h.cont_mdiff_on_coord_change' i j
+        instance abbrev pub dfun_like-coe : CoeFun (ContMDiffSection I F n V)
+        dfun_like-coe = record { Arrow = (a : M) → V a; fn = DFunLike.coe {β = V} }
 
-  pub mod Fiber where
-    -- If a `VectorBundleCore` has the `IsContMDiff` mixin, then the vector bundle
-    -- constructed from it is a C^n vector bundle.
-    instance pub cont_mdiff_vector_bundle {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₄} ⦃cEB : Coded EB⦄
-        ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₅} ⦃cHB : Coded HB⦄
-        ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {ι : Type ℓ₆} ⦃cι : Coded ι⦄
-        {n : WithTop ℕ∞} {IB : ModelWithCorners 𝕜 EB HB} (Z : VectorBundleCore 𝕜 B F ι)
-        ⦃cmdZ : IsContMDiff Z IB n⦄
-        → ContMDiffVectorBundle n F (λ (a : B). Fiber Z a) IB
-    unfolding ContinuousLinearEquiv.to_continuous_linear_map DFunLike.coe FiberBundleCore.local_triv
-        Set Set.inter Set.range fiber_bundle-cast_trivialization local_triv ◌∈ᵖ◌
-    cont_mdiff_vector_bundle {𝕜} {F} {n} {IB} Z = ContMDiffVectorBundle.mk λ e e' he he'.
-        obtain (out_ex he.out') λ i hi. obtain (out_ex he'.out') λ j hj.
-          subst
-            (λ t.
-              (h : MemTrivializationAtlas t)
-              → let instance p = h in
-                let instance q = he' in
-                ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n
-                  (λ b.
-                    ContinuousLinearEquiv.to_continuous_linear_map
-                      (Bundle.Trivialization.coord_change_l 𝕜 t e' b))
-                  (t.base_set ∩ e'.base_set))
-            (out_eq hi)
-            (λ h.
-              subst
-                (λ t.
-                  (k : MemTrivializationAtlas t)
-                  → let instance p = h in
-                    let instance q = k in
-                    ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n
-                      (λ b.
-                        ContinuousLinearEquiv.to_continuous_linear_map
-                          (Bundle.Trivialization.coord_change_l 𝕜 (local_triv Z i) t b))
-                      ((local_triv Z i).base_set ∩ t.base_set))
-                (out_eq hj)
-                (λ _.
-                  unfold FiberBundleCore.local_triv local_triv to_fiber_bundle_core in
-                  ContMDiffOn.congr (ContMDiffOn-coord_change Z IB i j) λ b hb.
-                    ContinuousLinearMap.ext (local_triv-coord_change-eq Z i j (hb ⬝₀, hb ⬝₁)))
-                he')
-            he
+        pub coe_fn-mk :
+            (s : (x : M) → V x) (hs : ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) n (T% F s))
+            → ⟦ mk s hs ⟧ ≡ s
+        unfolding DFunLike.coe
+        coe_fn-mk s hs = refl
 
-  from Fiber use cont_mdiff_vector_bundle as Fiber-cont_mdiff_vector_bundle
+        pub cont_mdiff : (s : ContMDiffSection I F n V)
+            → ContMDiff I
+                (ModelWithCorners.prod I (𝓘 𝕜 F))
+                n
+                λ (x : M). Bundle.TotalSpace.mk' F x (⟦ s ⟧ x)
+        unfolding DFunLike.coe
+        cont_mdiff s = s.cont_mdiff_to_fun'
 
-pub from VectorBundleCore.IsContMDiff use
-    encodes as VectorBundleCore-IsContMDiff-encodes, mere as VectorBundleCore-IsContMDiff-mere
-pub from VectorBundleCore.Fiber use
-    cont_mdiff_vector_bundle as VectorBundleCore-Fiber-cont_mdiff_vector_bundle
+        pub coe_inj : {s t : ContMDiffSection I F n V} (h : ⟦ s ⟧ ≡ ⟦ t ⟧) → s ≡ t
+        coe_inj h = DFunLike.ext' h
 
--- ### The trivial C^n vector bundle
+        pub coe-Injective : Injective (⟦◌⟧ {F = ContMDiffSection I F n V})
+        coe-Injective = Injective.fold λ a b. Up.ContMDiffSection.ContMDiffSection.coe_inj
 
-pub mod Bundle where
-  pub mod Trivial where
-    -- A trivial vector bundle over a manifold is a C^n vector bundle.
-    instance pub cont_mdiff_vector_bundle {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {n : WithTop ℕ∞} (F : Type ℓ₃)
-        ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₄} ⦃cEB : Coded EB⦄
-        ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₅} ⦃cHB : Coded HB⦄
-        ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {IB : ModelWithCorners 𝕜 EB HB}
-        → ContMDiffVectorBundle n F (Trivial B F) IB ⦃fbFE = _⦄ ⦃vb𝕜 = vector_bundle 𝕜 B F⦄
-    cont_mdiff_vector_bundle {𝕜} {B} {n} F {IB} =
-        let instance fb = fiber_bundle B F in
-        let instance vb = vector_bundle 𝕜 B F in
-        ContMDiffVectorBundle.mk ⦃fbFE = fb⦄ ⦃vb𝕜 = vb⦄ λ e e' he he'.
-          subst
-            (λ t.
-              (h : MemTrivializationAtlas t)
-              → let instance p = h in
-                let instance q = he' in
-                ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n
-                  (λ b.
-                    ContinuousLinearEquiv.to_continuous_linear_map
-                      (Trivialization.coord_change_l 𝕜 t e' ⦃linRe = trivialization_linear 𝕜 t⦄ b))
-                  (t.base_set ∩ e'.base_set))
-            (sym (eq-trivialization B F e ⦃i = he⦄))
-            (λ h.
-              subst
-                (λ t.
-                  (k : MemTrivializationAtlas t)
-                  → let instance p = h in
-                    let instance q = k in
-                    ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n
-                      (λ b. ContinuousLinearEquiv.to_continuous_linear_map (
-                        Trivialization.coord_change_l 𝕜 (trivialization B F) t
-                          ⦃linRe = trivialization_linear 𝕜 (trivialization B F) ⦃mtae = _⦄⦄ b))
-                      ((trivialization B F).base_set ∩ t.base_set))
-                (sym (eq-trivialization B F e' ⦃i = he'⦄))
-                (λ _. ContMDiffOn.congr (ContMDiff.cont_mdiff_on ContMDiff.const) λ b hb.
-                  ap ContinuousLinearEquiv.to_continuous_linear_map
-                    (trivialization-coord_change_l {𝕜 = 𝕜} B F b))
-                he')
-            he
+        pub ext : {s t : ContMDiffSection I F n V} (h : (x : M) → ⟦ s ⟧ x ≡ ⟦ t ⟧ x) → s ≡ t
+        ext {s} {t} h = DFunLike.ext s t h
 
-  from Trivial use cont_mdiff_vector_bundle as Trivial-cont_mdiff_vector_bundle
+        pub ext_iff : {s t : ContMDiffSection I F n V} → s ≡ t ↔ ((x : M) → ⟦ s ⟧ x ≡ ⟦ t ⟧ x)
+        ext_iff = (λ p x. ap (λ z. ⟦ z ⟧ x) p, ext)
 
-  -- ### Direct sums of C^n vector bundles
+      mod _ {ℓ₆} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+          ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+          ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+          ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+          {n : WithTop ℕ∞} where
+        instance abbrev pub has_add : Add (ContMDiffSection I F n V)
+        has_add = record {
+          add = λ s t. record {
+            to_fun = ⟦ s ⟧ + ⟦ t ⟧;
+            cont_mdiff_to_fun' = ContMDiff.add_section (cont_mdiff s) (cont_mdiff t);
+          };
+        }
 
-  -- The direct sum of two C^n vector bundles over the same base is a C^n vector bundle.
-  instance pub Prod-cont_mdiff_vector_bundle {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {EB : Type ℓ₃} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-      {HB : Type ℓ₄} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-      ⦃chaHBB : ChartedSpace HB B⦄ {n : WithTop ℕ∞} {IB : ModelWithCorners 𝕜 EB HB} (F₁ : Type ℓ₅)
-      ⦃cF₁ : Coded F₁⦄ ⦃gF₁ : NormedAddCommGroup F₁⦄ ⦃n𝕜F₁ : NormedSpace 𝕜 F₁⦄ (E₁ : B → Type ℓ₆)
-      ⦃cE₁ : (a : B) → Coded (E₁ a)⦄ ⦃tF₁E₁ : TopologicalSpace (TotalSpace F₁ E₁)⦄
-      ⦃mE₁ : (x : B) → AddCommMonoid (E₁ x)⦄ ⦃mod𝕜E₁ : (x : B) → Module 𝕜 (E₁ x)⦄ (F₂ : Type ℓ₇)
-      ⦃cF₂ : Coded F₂⦄ ⦃gF₂ : NormedAddCommGroup F₂⦄ ⦃n𝕜F₂ : NormedSpace 𝕜 F₂⦄ (E₂ : B → Type ℓ₈)
-      ⦃cE₂ : (a : B) → Coded (E₂ a)⦄ ⦃tF₂E₂ : TopologicalSpace (TotalSpace F₂ E₂)⦄
-      ⦃mE₂ : (x : B) → AddCommMonoid (E₂ x)⦄ ⦃mod𝕜E₂ : (x : B) → Module 𝕜 (E₂ x)⦄
-      ⦃tE₁ : (x : B) → TopologicalSpace (E₁ x)⦄ ⦃tE₂ : (x : B) → TopologicalSpace (E₂ x)⦄
-      ⦃fbF₁E₁ : FiberBundle F₁ E₁⦄ ⦃fbF₂E₂ : FiberBundle F₂ E₂⦄ ⦃vb𝕜 : VectorBundle 𝕜 F₁ E₁⦄
-      ⦃vb𝕜' : VectorBundle 𝕜 F₂ E₂⦄ ⦃cmdvbn : ContMDiffVectorBundle n F₁ E₁ IB⦄
-      ⦃cmdvbn' : ContMDiffVectorBundle n F₂ E₂ IB⦄
-      → ContMDiffVectorBundle n
-          (F₁ × F₂)
-          (λ x. E₁ x × E₂ x)
-          IB
-          ⦃tFE = FiberBundle.Prod-topological_space F₁ E₁ F₂ E₂⦄
-  Prod-cont_mdiff_vector_bundle {𝕜} {B} {n} {IB} F₁ E₁ F₂ E₂ =
-      let P = FiberBundle.Prod-topological_space F₁ E₁ F₂ E₂ in
-      let T =
-        Trivialization (F₁ × F₂) ⦃tZ = P⦄ λ (a : TotalSpace (F₁ × F₂) λ b. E₁ b × E₂ b). a.proj in
-      ContMDiffVectorBundle.mk ⦃tFE = P⦄ λ e e' he he'.
-        obtain (out_ex unfold Set Set.Unwrapᵖ ◌∈ᵖ◌ in he.out') λ a k. obtain (out_ex k) λ c k.
-          obtain (out_ex k) λ u k. obtain (out_ex k) λ v k.
-            obtain (out_ex unfold Set Set.Unwrapᵖ ◌∈ᵖ◌ in he'.out') λ b l. obtain (out_ex l) λ d l.
-              obtain (out_ex l) λ u' l. obtain (out_ex l) λ v' l.
-                let instance x₁ : MemTrivializationAtlas {F = F₁} {E = E₁} a = dec u in
-                let instance x₂ : MemTrivializationAtlas {F = F₁} {E = E₁} b = dec u' in
-                let instance x₃ : MemTrivializationAtlas {E = E₂} c = dec v in
-                let instance x₄ : MemTrivializationAtlas {F = F₂} {E = E₂} d = dec v' in
-                let I = Set.mem-inter_iff in
-                let m : (y : B)
-                    → y ∈ (Trivialization.prod a c).base_set ∩ (Trivialization.prod b d).base_set
-                    → (y ∈ a.base_set × y ∈ c.base_set) × (y ∈ b.base_set × y ∈ d.base_set) =
-                  λ y hy.
-                    let h = (I y _ _).0 (
-                      subst (λ s. y ∈ s)
-                        (ap₂ (λ s t. s ∩ t) (Trivialization.prod-base_set a c)
-                          (Trivialization.prod-base_set b d))
-                        hy) in
-                    ((I y _ _).0 h.0, (I y _ _).0 h.1) in
-                let p : Path (T × T) (Trivialization.prod a c, Trivialization.prod b d) (e, e') =
-                  ap₂ (λ (s t : T). (s, t)) (sym (out_eq k)) (sym (out_eq l)) in
-                subst
-                  (λ (z : T × T).
-                    (i : MemTrivializationAtlas ⦃tFE = P⦄ z.0)
-                    (j : MemTrivializationAtlas ⦃tFE = P⦄ z.1)
-                    → let instance i' = i in
-                      let instance j' = j in
-                      ContMDiffOn IB (𝓘 𝕜 ((F₁ × F₂) →L⟨ 𝕜 ⟩ (F₁ × F₂))) n
-                        (λ b.
-                          ContinuousLinearEquiv.to_continuous_linear_map
-                            (Trivialization.coord_change_l 𝕜 ⦃tFE = P⦄ z.0 z.1 b))
-                        (z.0.base_set ∩ z.1.base_set))
-                  p
-                  (λ i j.
-                    let instance i' = i in
-                    let instance j' = j in
-                    ContMDiffOn.congr
-                      (ContMDiffOn.clm-prod_map
-                        (ContMDiffOn.mono (cont_mdiff_on-coord_change_l a b)
-                          unfold Set.Subsetᵖ ◌≤ᵖ◌ in
-                            dec (Set.Subset.fold λ y hy. (I y _ _).1 ((m y hy).0.0, (m y hy).1.0)))
-                        (ContMDiffOn.mono (cont_mdiff_on-coord_change_l c d)
-                          unfold Set.Subsetᵖ ◌≤ᵖ◌ in
-                            dec (Set.Subset.fold λ y hy. (I y _ _).1 ((m y hy).0.1, (m y hy).1.1))))
-                      λ y hy. Trivialization.coord_change_l-prod 𝕜 a b c d (m y hy))
-                  he he'
+        pub coe-add : (s t : ContMDiffSection I F n V) → ⟦ s + t ⟧ ≡ ⟦ s ⟧ + ⟦ t ⟧
+        unfolding DFunLike.coe
+        coe-add s t = refl
 
-pub from Bundle.Trivial use cont_mdiff_vector_bundle as Bundle-Trivial-cont_mdiff_vector_bundle
-pub from Bundle use Prod-cont_mdiff_vector_bundle as Bundle-Prod-cont_mdiff_vector_bundle
+        instance abbrev pub has_sub : Sub (ContMDiffSection I F n V)
+        has_sub = record {
+          sub = λ s t. record {
+            to_fun = ⟦ s ⟧ - ⟦ t ⟧;
+            cont_mdiff_to_fun' = ContMDiff.sub_section (cont_mdiff s) (cont_mdiff t);
+          };
+        }
 
--- ### Prebundle construction for C^n vector bundles
+        pub coe-sub : (s t : ContMDiffSection I F n V) → ⟦ s - t ⟧ ≡ ⟦ s ⟧ - ⟦ t ⟧
+        unfolding DFunLike.coe
+        coe-sub s t = refl
 
-pub mod VectorPrebundle where
-  -- Mixin for a `VectorPrebundle` stating that coordinate changes are C^n.
-  pub record IsContMDiff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂}
-      ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄ {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄
-      ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆} ⦃tHB : TopologicalSpace HB⦄
-      (IB : ModelWithCorners 𝕜 EB HB) ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-      ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      (a : VectorPrebundle 𝕜 F E) (n : WithTop ℕ∞) : Type (ℓ₂ ⊔ ℓ₃ ⊔ ℓ₄) where
-    pub exists_cont_mdiff_coord_change' :
-        (e : Bundle.Pretrivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-        → e ∈ a.pretrivialization_atlas
-        → (e' : Bundle.Pretrivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-        → e' ∈ a.pretrivialization_atlas
-        → El (
-            ∃ᵖ λ (f : B → F →L⟨ 𝕜 ⟩ F).
-              ContMDiffOnᵖ IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n f (e.base_set ∩ e'.base_set)
-              ∧ᵖ ∀ᵖ λ (b : B).
-                b ∈ᵖ e.base_set ∩ e'.base_set
-                →ᵖ ∀ᵖ λ (v : F).
-                  ⟦ f b ⟧ v
-                  ≡ᵖ (Bundle.Pretrivialization.to_fun' e' (record {
-                    proj = b;
-                    snd = Bundle.Pretrivialization.symm ⦃neE = in_all λ _. Zero.nonempty⦄ e b v;
-                  })).1)
+        instance abbrev pub has_zero : Zero (ContMDiffSection I F n V)
+        has_zero = record {
+          zero = record {
+            to_fun = λ _. 𝟘;
+            cont_mdiff_to_fun' =
+                unfold Bundle.zero_section in
+                ContMDiff.of_le (Bundle.ContMDiff-zero_section {n = ⊤} 𝕜 {F = F} V {IB = I}) le-top;
+          };
+        }
 
-  abbrev pub IsContMDiffᵖ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃} ⦃cF : Coded F⦄
-      {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅}
-      ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆}
-      ⦃tHB : TopologicalSpace HB⦄ (IB : ModelWithCorners 𝕜 EB HB) ⦃tB : TopologicalSpace B⦄
-      ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-      → VectorPrebundle 𝕜 F E
-      → (n : WithTop ℕ∞) → Ω
-  IsContMDiffᵖ IB a n = ⟪ IsContMDiff IB a n ⟫
+        instance abbrev pub inhabited : Inhabited (ContMDiffSection I F n V)
+        inhabited = record { default = 𝟘 }
 
-  pub mod IsContMDiff where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄
-        {F : Type ℓ₃} ⦃cF : Coded F⦄ {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {EB : Type ℓ₅} ⦃cEB : Coded EB⦄
-        ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄ {HB : Type ℓ₆} where
-      instance abbrev pub encodes :
-          ⦃tHB : TopologicalSpace HB⦄ {IB : ModelWithCorners 𝕜 EB HB} ⦃tB : TopologicalSpace B⦄
-          ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-          ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          ⦃tE : (x : B) → TopologicalSpace (E x)⦄ {a : VectorPrebundle 𝕜 F E} {n : WithTop ℕ∞}
-          → Enc (IsContMDiff IB a n)
-      encodes = by_prf λ x _ _. x
+        pub coe-zero : ⟦ 𝟘 {α = ContMDiffSection I F n V} ⟧ ≡ 𝟘
+        unfolding DFunLike.coe
+        coe-zero = refl
 
-      instance pub mere :
-          ⦃tHB : TopologicalSpace HB⦄ {IB : ModelWithCorners 𝕜 EB HB} ⦃tB : TopologicalSpace B⦄
-          ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-          ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          ⦃tE : (x : B) → TopologicalSpace (E x)⦄ {a : VectorPrebundle 𝕜 F E} {n : WithTop ℕ∞}
-          → Mere (IsContMDiff IB a n)
-      mere = Root.mere λ x _ _. x
+        instance abbrev pub has_neg : Neg (ContMDiffSection I F n V)
+        has_neg = record {
+          neg = λ s. record {
+            to_fun = - ⟦ s ⟧;
+            cont_mdiff_to_fun' = ContMDiff.neg_section (cont_mdiff s);
+          };
+        }
 
-      pub mk :
-          ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-          ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-          ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          ⦃tE : (x : B) → TopologicalSpace (E x)⦄ {IB : ModelWithCorners 𝕜 EB HB}
-          {a : VectorPrebundle 𝕜 F E} {n : WithTop ℕ∞}
-          (exists_cont_mdiff_coord_change : (e : Bundle.Pretrivialization F
-              λ (a : Bundle.TotalSpace F E). a.proj)
-            → e ∈ a.pretrivialization_atlas
-            → (e' : Bundle.Pretrivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-            → e' ∈ a.pretrivialization_atlas
-            → El (
-                ∃ᵖ λ (f : B → F →L⟨ 𝕜 ⟩ F).
-                  ContMDiffOnᵖ IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n f (e.base_set ∩ e'.base_set)
-                  ∧ᵖ ∀ᵖ λ (b : B).
-                    b ∈ᵖ e.base_set ∩ e'.base_set
-                    →ᵖ ∀ᵖ λ (v : F).
-                      ⟦ f b ⟧ v
-                      ≡ᵖ (Bundle.Pretrivialization.to_fun' e' (
-                          TotalSpace.mk b (
-                            Bundle.Pretrivialization.symm ⦃neE = in_all λ _. Zero.nonempty⦄ e b
-                              v))).1))
-          → IsContMDiff IB a n
-      mk exists_cont_mdiff_coord_change = record {
-        exists_cont_mdiff_coord_change' = exists_cont_mdiff_coord_change;
-      }
+        pub coe-neg : (s : ContMDiffSection I F n V) → ⟦ - s ⟧ ≡ - ⟦ s ⟧
+        unfolding DFunLike.coe
+        coe-neg s = refl
 
-      pub intro :
-          ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ {IB : ModelWithCorners 𝕜 EB HB}
-          ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-          ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-          ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          ⦃tE : (x : B) → TopologicalSpace (E x)⦄ {a : VectorPrebundle 𝕜 F E} {n : WithTop ℕ∞}
-          (exists_cont_mdiff_coord_change : (e : Bundle.Pretrivialization F
-              λ (a : Bundle.TotalSpace F E). a.proj)
-            → e ∈ a.pretrivialization_atlas
-            → (e' : Bundle.Pretrivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-            → e' ∈ a.pretrivialization_atlas
-            → ∃ λ (f : B → F →L⟨ 𝕜 ⟩ F).
-              ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n f (e.base_set ∩ e'.base_set)
-              × ((b : B)
-                  → b ∈ e.base_set ∩ e'.base_set
-                  → (v : F)
-                  → ⟦ f b ⟧ v
-                    ≡ (Bundle.Pretrivialization.to_fun' e' (
-                        TotalSpace.mk b (
-                          Bundle.Pretrivialization.symm ⦃neE = in_all λ _. Zero.nonempty⦄ e b
-                            v))).1))
-          → IsContMDiff IB a n
-      intro exists_cont_mdiff_coord_change = mk (recode exists_cont_mdiff_coord_change)
+        instance abbrev pub has_nsmul : SMul ℕ (ContMDiffSection I F n V)
+        has_nsmul = record { smul = nsmul_rec }
 
-      pub exists_cont_mdiff_coord_change :
-          ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ ⦃tB : TopologicalSpace B⦄
-          ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-          ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-          ⦃tE : (x : B) → TopologicalSpace (E x)⦄ {IB : ModelWithCorners 𝕜 EB HB}
-          {a : VectorPrebundle 𝕜 F E} {n : WithTop ℕ∞} ⦃i : IsContMDiff IB a n⦄
-          (e : Bundle.Pretrivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-          → e ∈ a.pretrivialization_atlas
-          → (e' : Bundle.Pretrivialization F λ (a : Bundle.TotalSpace F E). a.proj)
-          → e' ∈ a.pretrivialization_atlas
-          → ∃ λ (f : B → F →L⟨ 𝕜 ⟩ F).
-            ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n f (e.base_set ∩ e'.base_set)
-            × ((b : B)
-                → b ∈ e.base_set ∩ e'.base_set
-                → (v : F)
-                → ⟦ f b ⟧ v
-                  ≡ (Bundle.Pretrivialization.to_fun' e' (
-                      TotalSpace.mk b
-                        (Bundle.Pretrivialization.symm ⦃neE = in_all λ _. Zero.nonempty⦄ e b v))).1)
-      exists_cont_mdiff_coord_change ⦃i⦄ e h₁ e' h₂ =
-          dec (i.exists_cont_mdiff_coord_change' e h₁ e' h₂)
+        pub coe-nsmul : (s : ContMDiffSection I F n V) (k : ℕ) → ⟦ k • s ⟧ ≡ k • ⟦ s ⟧
+        unfolding DFunLike.coe nsmul_rec
+        coe-nsmul s zero = simp (zero-smul ℕ {A = (a : M) → V a} _)
+        coe-nsmul s (suc k') = rw (succ-nsmul ⟦ s ⟧ k', ← coe-nsmul s k')
 
-  from IsContMDiff use encodes as IsContMDiff-encodes, mere as IsContMDiff-mere
+        instance abbrev pub has_zsmul : SMul ℤ (ContMDiffSection I F n V)
+        has_zsmul = record { smul = zsmul_rec nsmul_rec }
 
-  -- A randomly chosen coordinate change on a `VectorPrebundle` satisfying
-  -- `IsContMDiff`, given by the field `exists_coord_change'`. Note that
-  -- `cont_mdiff_coord_change` need not be the same as `a.coord_change`.
-  unfoldable pub cont_mdiff_coord_change {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      (n : WithTop ℕ∞) {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-      {HB : Type ℓ₆} ⦃tHB : TopologicalSpace HB⦄ (IB : ModelWithCorners 𝕜 EB HB)
-      ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-      ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃tE : (x : B) → TopologicalSpace (E x)⦄ (a : VectorPrebundle 𝕜 F E) ⦃ha : IsContMDiff IB a n⦄
-      {e e' : Bundle.Pretrivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-      (he : e ∈ a.pretrivialization_atlas) (he' : e' ∈ a.pretrivialization_atlas) (b : B)
-      → F →L⟨ 𝕜 ⟩ F
-  cont_mdiff_coord_change n IB a ⦃ha⦄ {e} {e'} he he' b =
-      Classical.choose (ha.exists_cont_mdiff_coord_change' e he e' he') b
+        pub coe-zsmul : (s : ContMDiffSection I F n V) (z : ℤ) → ⟦ z • s ⟧ ≡ z • ⟦ s ⟧
+        unfolding DFunLike.coe Int.computes zsmul_rec
+        coe-zsmul s z =
+            Int.cases_on {motive = λ z. ⟦ z • s ⟧ ≡ z • ⟦ s ⟧} z
+              (λ a. coe-nsmul s a ∙ sym (nat_cast-zsmul ⟦ s ⟧ a))
+              λ a. ap (λ f. - f) (coe-nsmul s (a + 1)) ∙ sym (neg_succ-zsmul ⟦ s ⟧ a)
 
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {B : Type ℓ₂} ⦃cB : Coded B⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ {E : B → Type ℓ₄} ⦃cE : (a : B) → Coded (E a)⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {EB : Type ℓ₅} ⦃cEB : Coded EB⦄ ⦃gEB : NormedAddCommGroup EB⦄ ⦃n𝕜EB : NormedSpace 𝕜 EB⦄
-      {HB : Type ℓ₆} ⦃cHB : Coded HB⦄ ⦃tHB : TopologicalSpace HB⦄ where
-    mod _ ⦃tB : TopologicalSpace B⦄ ⦃chaHBB : ChartedSpace HB B⦄
-        ⦃mE : (x : B) → AddCommMonoid (E x)⦄ ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃tE : (x : B) → TopologicalSpace (E x)⦄
-        {n : WithTop ℕ∞} {IB : ModelWithCorners 𝕜 EB HB} (a : VectorPrebundle 𝕜 F E)
-        ⦃ha : IsContMDiff IB a n⦄
-        {e e' : Bundle.Pretrivialization F λ (a : Bundle.TotalSpace F E). a.proj}
-        (he : e ∈ a.pretrivialization_atlas) (he' : e' ∈ a.pretrivialization_atlas) where
-      pub ContMDiffOn-cont_mdiff_coord_change :
-          ContMDiffOn IB
-            (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F))
-            n
-            (cont_mdiff_coord_change n IB a he he')
-            (e.base_set ∩ e'.base_set)
-      unfolding cont_mdiff_coord_change
-      ContMDiffOn-cont_mdiff_coord_change =
-          (Classical.choose_spec (ha.exists_cont_mdiff_coord_change' e he e' he')) ⬝₀
+      mod _ {ℓ₆} {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+          ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+          ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+          ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H}
+          {n : WithTop ℕ∞} where
+        instance abbrev pub add_comm_group : AddCommGroup (ContMDiffSection I F n V)
+        add_comm_group =
+            Injective.add_comm_group {M₂ = (a : M) → V a} ⟦◌⟧ coe-Injective (in_eq coe-zero)
+              (recode (coe-add ⦃vb𝕜 = vb𝕜⦄ {I = I} {n = n}))
+              (recode (coe-neg ⦃vb𝕜 = vb𝕜⦄ {I = I} {n = n}))
+              (recode (coe-sub ⦃vb𝕜 = vb𝕜⦄ {I = I} {n = n}))
+              (recode (coe-nsmul ⦃vb𝕜 = vb𝕜⦄ {I = I} {n = n}))
+              (recode (coe-zsmul ⦃vb𝕜 = vb𝕜⦄ {I = I} {n = n}))
 
-      pub cont_mdiff_coord_change_apply : {b : B} (hb : b ∈ e.base_set ∩ e'.base_set) (v : F)
-          → ⟦ cont_mdiff_coord_change n IB a he he' b ⟧ v
-            ≡ (Bundle.Pretrivialization.to_fun' e' (
-                TotalSpace.mk b
-                  (Bundle.Pretrivialization.symm ⦃neE = in_all λ _. Zero.nonempty⦄ e b v))).1
-      unfolding cont_mdiff_coord_change
-      cont_mdiff_coord_change_apply {b} hb v =
-          out_eq (
-            (Classical.choose_spec (ha.exists_cont_mdiff_coord_change' e he e' he')) ⬝₁
-            ⬝ b
-            ⬝ hb
-            ⬝ v)
+        instance abbrev pub has_smul : SMul 𝕜 (ContMDiffSection I F n V)
+        has_smul = record {
+          smul = λ c s. record {
+            to_fun = c • ⟦ s ⟧;
+            cont_mdiff_to_fun' = ContMDiff.const-smul_section (cont_mdiff s);
+          };
+        }
 
-      pub mk-cont_mdiff_coord_change : {b : B} (hb : b ∈ e.base_set ∩ e'.base_set) (v : F)
-          → (b, ⟦ cont_mdiff_coord_change n IB a he he' b ⟧ v)
-            ≡ Bundle.Pretrivialization.to_fun' e' (
-                TotalSpace.mk b
-                  (Bundle.Pretrivialization.symm ⦃neE = in_all λ _. Zero.nonempty⦄ e b v))
-      mk-cont_mdiff_coord_change {b} hb v =
-          Prod.ext (sym (Bundle.Pretrivialization.coe-fst' e' ((Set.mem-inter_iff b _ _).0 hb).1))
-            (cont_mdiff_coord_change_apply hb v)
+        pub coe-smul : (r : 𝕜) (s : ContMDiffSection I F n V) → ⟦ r • s ⟧ ≡ r • ⟦ s ⟧
+        unfolding DFunLike.coe
+        coe-smul r s = refl
 
-    -- Make a `ContMDiffVectorBundle` from a `VectorPrebundle` satisfying
-    -- `IsContMDiff`.
-    pub cont_mdiff_vector_bundle :
-        {n : WithTop ℕ∞} (IB : ModelWithCorners 𝕜 EB HB) ⦃tB : TopologicalSpace B⦄
-        ⦃chaHBB : ChartedSpace HB B⦄ ⦃mE : (x : B) → AddCommMonoid (E x)⦄
-        ⦃mod𝕜E : (x : B) → Module 𝕜 (E x)⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃tE : (x : B) → TopologicalSpace (E x)⦄ (a : VectorPrebundle 𝕜 F E)
-        ⦃ha : IsContMDiff IB a n⦄
-        → ContMDiffVectorBundle n F E IB ⦃tFE = _⦄ ⦃fbFE = _⦄ ⦃vb𝕜 = to_vector_bundle a⦄
-    unfolding Bundle.Pretrivialization.to_fun' Bundle.Trivialization.symm
-        Bundle.Trivialization.to_fun' Bundle.Trivialization.to_pretrivialization
-        FiberPrebundle.trivialization_of_mem_pretrivialization_atlas Set to_fiber_prebundle ◌∈ᵖ◌
-    cont_mdiff_vector_bundle {n} IB a =
-        let instance tt' = total_space_topology a in
-        let instance fb = to_fiber_bundle a in
-        let instance vb = to_vector_bundle a in
-        ContMDiffVectorBundle.mk λ e e' i j.
-          let instance ii = i in
-          let instance jj = j in
-          obtain (out_ex i.out') λ e₀ h. obtain (out_ex h) λ he₀ p. obtain (out_ex j.out') λ e₁ k.
-            obtain (out_ex k) λ he₁ q.
-              let hs : e.base_set ∩ e'.base_set ≡ e₀.base_set ∩ e₁.base_set =
-                rw (out_eq p, out_eq q) in
-              subst
-                (ContMDiffOn IB (𝓘 𝕜 (F →L⟨ 𝕜 ⟩ F)) n λ b.
-                  ContinuousLinearEquiv.to_continuous_linear_map
-                    (Bundle.Trivialization.coord_change_l 𝕜 e e' b))
-                (sym hs)
-                (ContMDiffOn.congr (ContMDiffOn-cont_mdiff_coord_change a he₀ he₁) λ y hy.
-                  ContinuousLinearMap.ext λ v.
-                    rw (ContinuousLinearEquiv.coe-coe,
-                        Bundle.Trivialization.coord_change_l_apply e e'
-                          (subst (λ S. y ∈ S) (sym hs) hy) v,
-                        out_eq p, out_eq q)
-                      (sym (cont_mdiff_coord_change_apply a he₀ he₁ hy v)))
+  pub ContMDiff-to_fun {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ {n : WithTop ℕ∞} {V : M → Type ℓ₆}
+      ⦃cV : (a : M) → Coded (V a)⦄ ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄
+      ⦃tV : (x : M) → TopologicalSpace (V x)⦄ ⦃fbFV : FiberBundle F V⦄
+      (s : ContMDiffSection I F n V)
+      → ContMDiff I (ModelWithCorners.prod I (𝓘 𝕜 F)) ⦃tM' = tFV⦄ n (T% F s.to_fun)
+  ContMDiff-to_fun s = s.cont_mdiff_to_fun'
 
-pub from VectorPrebundle.IsContMDiff use
-    encodes as VectorPrebundle-IsContMDiff-encodes, mere as VectorPrebundle-IsContMDiff-mere
+  mod _ {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
+    -- The additive morphism from C^n sections to dependent maps.
+    unfoldable pub coe_add_hom {ℓ₄ ℓ₅ ℓ₆} :
+        (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ (F : Type ℓ₅) ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃n𝕜F : NormedSpace 𝕜 F⦄ (n : WithTop ℕ∞) (V : M → Type ℓ₆) ⦃cV : (a : M) → Coded (V a)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃fbFV : FiberBundle F V⦄ ⦃gV : (x : M) → AddCommGroup (V x)⦄
+        ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄ ⦃vb𝕜 : VectorBundle 𝕜 F V⦄
+        → ContMDiffSection I F n V →+ ((x : M) → V x)
+    coe_add_hom I F n V ⦃vb𝕜⦄ = record {
+      to_zero_hom = record { to_fun = ⟦◌⟧; map_zero'' = in_eq coe-zero };
+      map_add'' = recode (coe-add ⦃vb𝕜 = vb𝕜⦄ {I = I} {n = n});
+    }
+
+    mod _ {ℓ₄ ℓ₅ ℓ₆} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+        ⦃chaHM : ChartedSpace H M⦄ {F : Type ℓ₅} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃n𝕜F : NormedSpace 𝕜 F⦄ {V : M → Type ℓ₆} ⦃cV : (a : M) → Coded (V a)⦄
+        ⦃tFV : TopologicalSpace (Bundle.TotalSpace F V)⦄ ⦃tV : (x : M) → TopologicalSpace (V x)⦄
+        ⦃fbFV : FiberBundle F V⦄ where
+      pub coe_add_hom_apply :
+          ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
+          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+          (s : ContMDiffSection I F n V)
+          → ⟦ coe_add_hom I F n V ⟧ s ≡ ⟦ s ⟧
+      unfolding coe_add_hom DFunLike.coe
+      coe_add_hom_apply s = refl
+
+      instance abbrev pub has_module :
+          ⦃gV : (x : M) → AddCommGroup (V x)⦄ ⦃mod𝕜V : (x : M) → Module 𝕜 (V x)⦄
+          ⦃vb𝕜 : VectorBundle 𝕜 F V⦄ {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞}
+          → Module 𝕜 (ContMDiffSection I F n V)
+      has_module {I} {n} =
+          Injective.module 𝕜 (coe_add_hom I F n V)
+            (Injective.fold λ a b e.
+              Injective.unfold coe-Injective a b (rw (coe_add_hom_apply, coe_add_hom_apply) at e))
+            λ c x. in_eq (rw (coe_add_hom_apply, coe_add_hom_apply) (dec (enc (coe-smul c x))))
+
+      pub mdifferentiable' :
+          {I : ModelWithCorners 𝕜 E H} {n : WithTop ℕ∞} (s : ContMDiffSection I F n V) (hn : n ≢ 𝟘)
+          → MDifferentiable I
+              (ModelWithCorners.prod I (𝓘 𝕜 F))
+              λ (x : M). Bundle.TotalSpace.mk' F x (⟦ s ⟧ x)
+      mdifferentiable' s hn = ContMDiff.mdifferentiable (cont_mdiff s) hn
+
+      pub mdifferentiable : {I : ModelWithCorners 𝕜 E H} (s : ContMDiffSection I F (↑⊤ ⊤) V)
+          → MDifferentiable I
+              (ModelWithCorners.prod I (𝓘 𝕜 F))
+              λ (x : M). Bundle.TotalSpace.mk' F x (⟦ s ⟧ x)
+      mdifferentiable s =
+          ContMDiff.mdifferentiable (cont_mdiff s) λ e. ENat.top-ne-zero (WithTop.coe-eq-zero.0 e)
+
+      pub mdifferentiable_at :
+          {I : ModelWithCorners 𝕜 E H} (s : ContMDiffSection I F (↑⊤ ⊤) V) {x : M}
+          → MDifferentiableAt I
+              (ModelWithCorners.prod I (𝓘 𝕜 F))
+              (λ x. Bundle.TotalSpace.mk' F x (⟦ s ⟧ x))
+              x
+      mdifferentiable_at s {x} = MDifferentiable.unfold (mdifferentiable s) x
+
+pub from ContMDiffSection use
+    coded as ContMDiffSection-coded, dfun_like as ContMDiffSection-dfun_like,
+    dfun_like-coe as ContMDiffSection-dfun_like-coe, has_add as ContMDiffSection-has_add,
+    has_sub as ContMDiffSection-has_sub, has_zero as ContMDiffSection-has_zero,
+    inhabited as ContMDiffSection-inhabited, has_neg as ContMDiffSection-has_neg,
+    has_nsmul as ContMDiffSection-has_nsmul, has_zsmul as ContMDiffSection-has_zsmul,
+    add_comm_group as ContMDiffSection-add_comm_group, has_smul as ContMDiffSection-has_smul,
+    has_module as ContMDiffSection-has_module
 
 -- ── rulesets
-pub ruleset unmarked = (cont_mdiff_vector_bundle_of_top, cont_mdiff_vector_bundle_of_le_infty)
+pub ruleset simps = (ContMDiffSection.coe-add, ContMDiffSection.coe-zero, ContMDiffSection.coe-neg,
+    ContMDiffSection.coe-sub, ContMDiffSection.coe-nsmul, ContMDiffSection.coe-zsmul,
+    ContMDiffSection.coe-smul, ContMDiffSection.coe_fn-mk, ContMDiffSection.coe_add_hom_apply)

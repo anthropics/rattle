@@ -2,245 +2,234 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Decisions over a finite type, for the `all_` sets. Through `Fintype` they would close a cycle of
--- instances.
-from mathlib.Algebra.Group.Even use IsSquareᵖ
-from mathlib.Algebra.Group.Monoid use Monoid
-from mathlib.Algebra.Group.TypeTags.Basic use Additive, Multiplicative
-from mathlib.Algebra.Group.Units.Defs use ◌ˣ
-from mathlib.Core.Core use Sigma
-from mathlib.Core.Data.Function use Injectiveᵖ, Surjectiveᵖ
-from mathlib.Core.Prelude use Decidable, DecidableEq, DecidableLe, DecidablePred
-from mathlib.Data.Finset.Defs use Finset, Finset-coded
-from mathlib.Data.Fintype.Basic use Fin-fintype, PUnit-fintype
-from mathlib.Data.Fintype.Defs use Bool-fintype, Fintype
-from mathlib.Data.Fintype.Perm use Equiv-fintype
-from mathlib.Data.Fintype.Powerset use Finset-fintype
-from mathlib.Data.Fintype.Prod use Prod-fintype
-from mathlib.Data.Fintype.Sets use Subtype-fintype
-from mathlib.Data.Fintype.Sum use Sum-fintype
-from mathlib.Data.Set.Defs use Set-has_membership
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Logic.Equiv.Defs use Equiv-coded
-from mathlib.Logic.Function.Defs use Bijectiveᵖ
-from mathlib.Order.Defs.Prop use Pi-has_le
-from mathlib.Order.TypeTags use WithBot, WithTop
-from mathlib.Prelude.Base use
-    Bool, Coded, Fin, Le, Mul, Option, PUnit, Subtype, Ω, ℕ, ∀ᵖ, ∃ᵖ, ◌∈ᵖ◌, ◌⊎◌
-from std.Equiv use ◌≃◌
-pub mod Additive where
-  pub from mathlib.Algebra.Group.TypeTags.Finite.Additive use fintype
-pub mod Fintype where
-  pub from mathlib.Data.Fintype.Defs.Fintype use
-      decidable_bijective_fintype, decidable_eq_equiv_fintype, decidable_exists_fintype,
-      decidable_forall_fintype, decidable_injective_fintype, decidable_le_forall,
-      decidable_mem_range_fintype, decidable_pi_fintype, decidable_surjective_fintype
-  pub from mathlib.Data.Fintype.Parity.Fintype use IsSquare-decidable_pred
-pub mod Multiplicative where
-  pub from mathlib.Algebra.Group.TypeTags.Finite.Multiplicative use fintype
-pub mod Option where
-  pub from mathlib.Data.Fintype.Option.Option use fintype
-pub mod Pi where
-  pub from mathlib.Data.Fintype.Pi.Pi use fintype
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use range
-pub mod Sigma where
-  pub from mathlib.Data.Fintype.Sigma.Sigma use fintype
-pub mod Units where
-  pub from mathlib.Algebra.GroupWithZero.Units.Fintype.Units use fintype
-pub mod WithBot where
-  pub from mathlib.Data.Fintype.WithTopBot.WithBot use fintype
-pub mod WithTop where
-  pub from mathlib.Data.Fintype.WithTopBot.WithTop use fintype
+-- `Decidable` for the `all_` sets; `Decidable.antt` says why.
+from mathlib.Algebra.Algebra.Defs use Algebra-id
+from mathlib.Algebra.Algebra.Operations use Submodule-idem_comm_semiring
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add, has_lt as Nat-has_lt
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
+from mathlib.Algebra.Group.Defs use AddGroup, Group
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducibleᵖ
+from mathlib.Algebra.Group.Monoid use
+    AddCancelCommMonoid-to_add_comm_monoid, AddCommMonoid, CommMonoid-to_monoid
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_cancel_comm_monoid
+from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroup-set_like, Subgroup-set_like
+from mathlib.Algebra.GroupWithZero.Associated use Associates, Associates-comm_monoid
+from mathlib.Algebra.GroupWithZero.Defs use CommMonoidWithZero-to_comm_monoid
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-coded
+from mathlib.Algebra.MonoidAlgebra.Defs use AddMonoidAlgebra, MonoidAlgebra
+from mathlib.Algebra.Order.Kleene use IdemCommSemiring-to_comm_semiring
+from mathlib.Algebra.Polynomial.Basic use ◌[X]
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring, Semiring
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Basic.Sign.Defs use SignType, SignType-fintype
+from mathlib.Basic.Sign.Defs.SignType use decidable_le as SignType-decidable_le
+from mathlib.Combinatorics.SimpleGraph.Dart.SimpleGraph.Dart use
+    decidable_eq as SimpleGraph-Dart-decidable_eq
+from mathlib.Core.Prelude use Decidable, DecidableEq, DecidablePred, Nat-dec_lt, Nat-decidable_eq
+from mathlib.Core.Prelude.And use decidable as And-decidable
+from mathlib.Data.Int.Range.Int use
+    decidable_lele as Int-decidable_lele, decidable_lelt as Int-decidable_lelt,
+    decidable_ltle as Int-decidable_ltle, decidable_ltlt as Int-decidable_ltlt
+from mathlib.Data.Sym.Sym2 use Sym2
+from mathlib.Data.ZMod.Defs use ZMod, ZMod-coded, ZMod-fintype
+from mathlib.GroupTheory.SpecificGroups.Dihedral use DihedralGroup, DihedralGroup-fintype
+from mathlib.GroupTheory.SpecificGroups.Dihedral.DihedralGroup use
+    decidable_eq as DihedralGroup-decidable_eq
+from mathlib.Instances.Decidable.Listed use Listed, listed_of_fintype
+from mathlib.Instances.Parts.Data use basics, set_like
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix
+from mathlib.NumberTheory.Zsqrtd.Basic.Zsqrtd use decidable_eq as Zsqrtd-decidable_eq
+from mathlib.Prelude.Base use Coded, ℕ, ◌+◌, ◌<ᵖ◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌≡ᵖ◌
+from mathlib.RingTheory.Coprime.Lemmas.IsCoprime use decidable_rel as IsCoprime-decidable_rel
+from mathlib.RingTheory.Ideal.Defs use Ideal
+from mathlib.RingTheory.Int.Basic.Int use
+    decidable_pred_irreducible as Int-decidable_pred_irreducible,
+    decidable_pred_prime as Int-decidable_pred_prime
+pub mod AddMonoidAlgebra where
+  pub from mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra use decidable_eq
+pub mod AddSubgroup where
+  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup use
+      decidable_mem_zmultiples, zmultiples
+pub mod Ideal where
+  pub from mathlib.RingTheory.Ideal.Operations.Ideal use
+      decidable_eq_associates, decidable_irreducible_associates
+pub mod Matrix where
+  pub from mathlib.Data.Matrix.Basic.Matrix use decidable_eq, fintype
 
--- A finite type over which a look-up decides `∀`, `∃` and equality of functions.
-pub record Listed {ℓ} (α : Type ℓ) : Type ℓ where
-  pub fintype : Fintype α
+pub mod Module where
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
 
--- For a type of your own, or a variable: `let instance l = listed_of_fintype {α = ι} in`.
-abbrev pub listed_of_fintype {ℓ} : {α : Type ℓ} ⦃ftα : Fintype α⦄ → Listed α
-listed_of_fintype ⦃ftα⦄ = record { fintype = ftα }
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use ChooseBasisIndex
 
-pub mod Fin where
-  instance abbrev pub listed : {n : ℕ} → Listed (Fin n)
+    pub mod ChooseBasisIndex where
+      pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free.ChooseBasisIndex use decidable_eq
+
+pub mod MonoidAlgebra where
+  pub from mathlib.Algebra.MonoidAlgebra.Defs.MonoidAlgebra use decidable_eq
+
+pub mod Nat where
+  pub from mathlib.NumberTheory.Divisors.Nat use proper_divisors
+  unfoldable pub from mathlib.NumberTheory.Divisors.Nat use Perfectᵖ
+
+pub mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use decidable_eq
+
+pub mod Subgroup where
+  pub from mathlib.Algebra.Group.Subgroup.ZPowers.Basic.Subgroup use decidable_mem_zpowers, zpowers
+
+pub mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use decidable_eq
+
+pub mod Sym2 where
+  pub from mathlib.Data.Finset.Sym.Sym2 use fintype
+
+pub mod Submodule where
+  instance abbrev pub decidable_eq' {ℓ κ} :
+      {R : Type ℓ} {M : Type κ} {sR : Semiring R} {mM : AddCommMonoid M}
+      {modRM : let instance isR = sR in let instance imM = mM in Module R M}
+      → let instance isR = sR in
+        let instance imM = mM in let instance imodRM = modRM in DecidableEq (Submodule R M)
+  decidable_eq' {sR} {mM} {modRM} = Submodule.decidable_eq ⦃sR = sR⦄ ⦃mM = mM⦄ ⦃modRM = modRM⦄
+
+pub from Submodule use decidable_eq' as Submodule-decidable_eq'
+
+pub mod MonoidAlgebra where
+  instance abbrev pub decidable_eq' {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {sR : Semiring R} ⦃dR : DecidableEq R⦄
+      ⦃dM : DecidableEq M⦄
+      → let instance isR = sR in DecidableEq (MonoidAlgebra R M)
+  decidable_eq' {sR} = MonoidAlgebra.decidable_eq ⦃sR = sR⦄
+
+pub from MonoidAlgebra use decidable_eq' as MonoidAlgebra-decidable_eq'
+
+pub mod AddMonoidAlgebra where
+  instance abbrev pub decidable_eq' {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {sR : Semiring R} ⦃dR : DecidableEq R⦄
+      ⦃dM : DecidableEq M⦄
+      → let instance isR = sR in DecidableEq (AddMonoidAlgebra R M)
+  decidable_eq' {sR} = AddMonoidAlgebra.decidable_eq ⦃sR = sR⦄
+
+pub from AddMonoidAlgebra use decidable_eq' as AddMonoidAlgebra-decidable_eq'
+
+pub mod Polynomial where
+  instance abbrev pub decidable_eq' {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ {sR : Semiring R} ⦃dR : DecidableEq R⦄
+      → let instance isR = sR in DecidableEq (R [X])
+  decidable_eq' R {sR} = Polynomial.decidable_eq R ⦃sR = sR⦄
+
+pub from Polynomial use decidable_eq' as Polynomial-decidable_eq'
+
+pub mod AddSubgroup where
+  instance abbrev pub decidable_mem_zmultiples' {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {gG : AddGroup G} {a : G}
+      → let instance igG = gG in DecidablePred λ (x : G). x ∈ᵖ AddSubgroup.zmultiples a
+  decidable_mem_zmultiples' {gG} = AddSubgroup.decidable_mem_zmultiples ⦃gG = gG⦄
+
+pub from AddSubgroup use decidable_mem_zmultiples' as AddSubgroup-decidable_mem_zmultiples'
+
+pub mod Subgroup where
+  instance abbrev pub decidable_mem_zpowers' {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ {gG : Group G} {a : G}
+      → let instance igG = gG in DecidablePred λ (x : G). x ∈ᵖ Subgroup.zpowers a
+  decidable_mem_zpowers' {gG} = Subgroup.decidable_mem_zpowers ⦃gG = gG⦄
+
+pub from Subgroup use decidable_mem_zpowers' as Subgroup-decidable_mem_zpowers'
+
+pub mod Ideal where
+  instance abbrev pub decidable_eq_associates' {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {sR : CommSemiring R}
+      → let instance isR = sR in DecidableEq (Associates (Ideal R))
+  decidable_eq_associates' {sR} = Ideal.decidable_eq_associates ⦃sR = sR⦄
+
+  instance abbrev pub decidable_irreducible_associates' {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {sR : CommSemiring R}
+      (I : let instance isR = sR in Associates (Ideal R))
+      → let instance isR = sR in Decidable (Irreducibleᵖ I)
+  decidable_irreducible_associates' {sR} I = Ideal.decidable_irreducible_associates ⦃sR = sR⦄ I
+
+pub from Ideal use decidable_eq_associates' as Ideal-decidable_eq_associates'
+pub from Ideal use decidable_irreducible_associates' as Ideal-decidable_irreducible_associates'
+
+pub mod Module where
+  pub mod Free where
+    pub mod ChooseBasisIndex where
+      instance abbrev pub decidable_eq' {ℓ κ} :
+          (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ {sR : Semiring R}
+          {mM : AddCommMonoid M}
+          {modRM : let instance isR = sR in let instance imM = mM in Module R M}
+          {freeRM : let instance isR = sR in
+            let instance imM = mM in let instance imodRM = modRM in Module.Free R M}
+          → let instance isR = sR in
+            let instance imM = mM in
+            let instance imodRM = modRM in
+            let instance ifreeRM = freeRM in DecidableEq (Module.Free.ChooseBasisIndex R M)
+      decidable_eq' R M {sR} {mM} {modRM} {freeRM} =
+          Module.Free.ChooseBasisIndex.decidable_eq R M ⦃sR = sR⦄ ⦃mM = mM⦄ ⦃modRM = modRM⦄
+            ⦃freeRM = freeRM⦄
+
+pub from Module.Free.ChooseBasisIndex use
+    decidable_eq' as Module-Free-ChooseBasisIndex-decidable_eq'
+
+pub mod ZMod where
+  instance abbrev pub listed : {n : ℕ} → Listed (ZMod (n + 1))
   listed = listed_of_fintype
 
-pub from Fin use listed as Fin-listed
+pub from ZMod use listed as ZMod-listed
 
-pub mod Bool where
-  instance abbrev pub listed : Listed Bool
+pub mod Matrix where
+  instance abbrev pub decidable_eq' {ℓ κ μ} :
+      {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃dα : DecidableEq α⦄ ⦃lm : Listed m⦄ ⦃ln : Listed n⦄
+      → DecidableEq (Matrix m n α)
+  decidable_eq' ⦃lm⦄ ⦃ln⦄ = Matrix.decidable_eq ⦃ftm = lm.fintype⦄ ⦃ftn = ln.fintype⦄
+
+pub from Matrix use decidable_eq' as Matrix-decidable_eq'
+
+pub mod SignType where
+  instance abbrev pub listed : Listed SignType
   listed = listed_of_fintype
 
-pub from Bool use listed as Bool-listed
+pub from SignType use listed as SignType-listed
 
-pub mod PUnit where
-  instance abbrev pub listed {ℓ} : Listed (PUnit {ℓ})
+pub mod DihedralGroup where
+  instance abbrev pub listed : {n : ℕ} → Listed (DihedralGroup (n + 1))
   listed = listed_of_fintype
 
-pub from PUnit use listed as PUnit-listed
+pub from DihedralGroup use listed as DihedralGroup-listed
 
-pub mod Option where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    instance abbrev pub listed : Listed (Option α)
-    listed = listed_of_fintype ⦃ftα = Option.fintype ⦃ftα = lα.fintype⦄⦄
+pub mod Matrix where
+  instance abbrev pub listed {ℓ κ μ} :
+      {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {α : Type μ} ⦃cα : Coded α⦄
+      ⦃dm : DecidableEq m⦄ ⦃dn : DecidableEq n⦄ ⦃lm : Listed m⦄ ⦃ln : Listed n⦄ ⦃lα : Listed α⦄
+      → Listed (Matrix m n α)
+  listed {α} ⦃lm⦄ ⦃ln⦄ ⦃lα⦄ =
+      listed_of_fintype
+        ⦃ftα = Matrix.fintype ⦃ftm = lm.fintype⦄ ⦃ftn = ln.fintype⦄ α ⦃ftα = lα.fintype⦄⦄
 
-pub from Option use listed as Option-listed
+pub from Matrix use listed as Matrix-listed
 
-pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    instance abbrev pub listed : Listed (Finset α)
-    listed = let instance a = lα.fintype in listed_of_fintype
+pub mod Sym2 where
+  instance abbrev pub listed {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ → Listed (Sym2 α)
+  listed ⦃lα⦄ = listed_of_fintype ⦃ftα = Sym2.fintype ⦃ftα = lα.fintype⦄⦄
 
-pub from Finset use listed as Finset-listed
+pub from Sym2 use listed as Sym2-listed
 
-pub mod Subtype where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    instance abbrev pub listed : {p : α → Ω} ⦃dp : DecidablePred p⦄ → Listed (Subtype p)
-    listed = let instance a = lα.fintype in listed_of_fintype
+pub mod Nat where
+  pub mod Perfect where
+    instance abbrev pub decidable : DecidablePred Nat.Perfectᵖ
+    decidable n =
+        let d : Decidable (∑∈ (Nat.proper_divisors n) (λ i. i) ≡ᵖ n ∧ᵖ 0 <ᵖ n) = And-decidable in
+        record { decide = d.decide; reflects_decide' = unfold Nat.Perfectᵖ in d.reflects_decide' }
 
-pub from Subtype use listed as Subtype-listed
+pub from Nat.Perfect use decidable as Nat-Perfect-decidable
 
-pub mod Multiplicative where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    instance abbrev pub listed : Listed (Multiplicative α)
-    listed = listed_of_fintype ⦃ftα = Multiplicative.fintype ⦃ftα = lα.fintype⦄⦄
-
-pub from Multiplicative use listed as Multiplicative-listed
-
-pub mod Additive where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    instance abbrev pub listed : Listed (Additive α)
-    listed = listed_of_fintype ⦃ftα = Additive.fintype ⦃ftα = lα.fintype⦄⦄
-
-pub from Additive use listed as Additive-listed
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    instance abbrev pub listed : Listed (WithBot α)
-    listed = listed_of_fintype ⦃ftα = WithBot.fintype ⦃ftα = lα.fintype⦄⦄
-
-pub from WithBot use listed as WithBot-listed
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    instance abbrev pub listed : Listed (WithTop α)
-    listed = listed_of_fintype ⦃ftα = WithTop.fintype ⦃ftα = lα.fintype⦄⦄
-
-pub from WithTop use listed as WithTop-listed
-
-pub mod Units where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ ⦃dα : DecidableEq α⦄ where
-      instance abbrev pub listed : {m : Monoid α} → let instance i = m in Listed (α ˣ)
-      listed {m} = listed_of_fintype ⦃ftα = Units.fintype ⦃mα = m⦄ ⦃ftα = lα.fintype⦄⦄
-
-pub from Units use listed as Units-listed
-
-pub mod IsSquare where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ ⦃dα : DecidableEq α⦄ where
-      instance abbrev pub decidable' : {m : Mul α} → DecidablePred (IsSquareᵖ ⦃mulα = m⦄)
-      decidable' {m} = Fintype.IsSquare-decidable_pred ⦃mulα = m⦄ ⦃ftα = lα.fintype⦄
-
-pub from IsSquare use decidable' as IsSquare-decidable'
-
-pub mod Prod where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ where
-      instance abbrev pub listed : Listed (α × β)
-      listed = let instance a = lα.fintype in let instance b = lβ.fintype in listed_of_fintype
-
-pub from Prod use listed as Prod-listed
-
-pub mod Sum where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ where
-      instance abbrev pub listed : Listed (α ⊎ β)
-      listed = let instance a = lα.fintype in let instance b = lβ.fintype in listed_of_fintype
-
-pub from Sum use listed as Sum-listed
-
-pub mod Equiv where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ where
-      instance abbrev pub listed : ⦃dα : DecidableEq α⦄ ⦃dβ : DecidableEq β⦄ → Listed (α ≃ β)
-      listed = let instance a = lα.fintype in let instance b = lβ.fintype in listed_of_fintype
-
-pub from Equiv use listed as Equiv-listed
-
-pub mod Pi where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
-      instance abbrev pub listed :
-          ⦃dα : DecidableEq α⦄ ⦃lβ : (a : α) → Listed (β a)⦄ → Listed ((a : α) → β a)
-      listed ⦃lβ⦄ =
-          listed_of_fintype ⦃ftα = Pi.fintype ⦃ftα = lα.fintype⦄ ⦃ftβ = λ a. (lβ a).fintype⦄⦄
-
-pub from Pi use listed as Pi-listed
-
-pub mod Sigma where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
-      instance abbrev pub listed : ⦃lβ : (a : α) → Listed (β a)⦄ → Listed (Sigma β)
-      listed ⦃lβ⦄ =
-          listed_of_fintype ⦃ftα = Sigma.fintype ⦃ftκ = λ a. (lβ a).fintype⦄ ⦃ftι = lα.fintype⦄⦄
-
-pub from Sigma use listed as Sigma-listed
-
-pub mod Pi where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
-      instance abbrev pub decidable_le' :
-          {i : (a : α) → Le (β a)} ⦃d : (a : α) → DecidableLe (β a) ⦃leα = i a⦄⦄
-          → let instance j = i in DecidableLe ((a : α) → β a)
-      decidable_le' {i} = Fintype.decidable_le_forall ⦃leβ = i⦄ ⦃ftα = lα.fintype⦄
-
-pub from Pi use decidable_le' as Pi-decidable_le'
-
-pub mod Fintype where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ {κ} {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ where
-      instance abbrev pub decidable_pi_fintype' :
-          ⦃dβ : (a : α) → DecidableEq (β a)⦄ → DecidableEq ((a : α) → β a)
-      decidable_pi_fintype' = Fintype.decidable_pi_fintype ⦃ftα = lα.fintype⦄
-
-    mod _ {p : α → Ω} ⦃dp : DecidablePred p⦄ where
-      instance abbrev pub decidable_forall_fintype' : Decidable (∀ᵖ λ (a : α). p a)
-      decidable_forall_fintype' = Fintype.decidable_forall_fintype ⦃ftα = lα.fintype⦄
-
-      instance abbrev pub decidable_exists_fintype' : Decidable (∃ᵖ λ (a : α). p a)
-      decidable_exists_fintype' = Fintype.decidable_exists_fintype ⦃ftα = lα.fintype⦄
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ where
-      instance abbrev pub decidable_eq_equiv_fintype' : DecidableEq (α ≃ β)
-      decidable_eq_equiv_fintype' = Fintype.decidable_eq_equiv_fintype ⦃ftα = lα.fintype⦄
-
-      instance abbrev pub decidable_injective_fintype' : DecidablePred {α = α → β} Injectiveᵖ
-      decidable_injective_fintype' = Fintype.decidable_injective_fintype ⦃ftα = lα.fintype⦄
-
-      instance abbrev pub decidable_mem_range_fintype' :
-          (f : α → β) → DecidablePred λ (x : β). x ∈ᵖ Set.range f
-      decidable_mem_range_fintype' = Fintype.decidable_mem_range_fintype ⦃ftα = lα.fintype⦄
-
-pub from Fintype use decidable_pi_fintype' as Fintype-decidable_pi_fintype'
-pub from Fintype use decidable_forall_fintype' as Fintype-decidable_forall_fintype'
-pub from Fintype use decidable_exists_fintype' as Fintype-decidable_exists_fintype'
-pub from Fintype use decidable_eq_equiv_fintype' as Fintype-decidable_eq_equiv_fintype'
-pub from Fintype use decidable_injective_fintype' as Fintype-decidable_injective_fintype'
-pub from Fintype use decidable_mem_range_fintype' as Fintype-decidable_mem_range_fintype'
-
-pub mod Surjective where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ ⦃dβ : DecidableEq β⦄ where
-      instance abbrev pub decidable' : DecidablePred {α = α → β} Surjectiveᵖ
-      decidable' = Fintype.decidable_surjective_fintype ⦃ftα = lα.fintype⦄ ⦃ftβ = lβ.fintype⦄
-
-pub from Surjective use decidable' as Surjective-decidable'
-
-pub mod Bijective where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Listed α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : Listed β⦄ ⦃dβ : DecidableEq β⦄ where
-      instance abbrev pub decidable' : DecidablePred {α = α → β} Bijectiveᵖ
-      decidable' = Fintype.decidable_bijective_fintype ⦃ftα = lα.fintype⦄ ⦃ftβ = lβ.fintype⦄
-
-pub from Bijective use decidable' as Bijective-decidable'
+-- Decisions and `Listed` for the types of `all_rings`.
+pub instances deciding_rings = (DihedralGroup-decidable_eq, DihedralGroup-listed,
+    Int-decidable_lele, Int-decidable_lelt, Int-decidable_ltle, Int-decidable_ltlt,
+    Int-decidable_pred_irreducible, Int-decidable_pred_prime, IsCoprime-decidable_rel,
+    Matrix-listed, Nat-Perfect-decidable, SignType-decidable_le, SignType-listed,
+    SimpleGraph-Dart-decidable_eq, Sym2-listed, Zsqrtd-decidable_eq)

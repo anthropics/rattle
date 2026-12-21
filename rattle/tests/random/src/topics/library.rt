@@ -1,249 +1,253 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The methods of `core` and `std`, on values that log, and against a trait's methods of the same names.
+//! Borrows that escape or conflict, through signatures, `std`, `impl Trait` and generic associated types.
 //!
-//! A case has one kind of value, `x`. Each kind lists calls, where `$call2-insert` names a
-//! method of two arguments. A checked step repeats its call with no rival, so a method that we lack is pruned.
+//! Most cases are wrong, and what matters is that we refuse them too.
 
 pub const RULES: &str = "
 part:
-    pub use std::cell::{OnceCell, RefCell}; $nothing*0 pub use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque}; $nothing*0 pub use std::{cell::Cell, cmp::Reverse, ops::Bound, sync::Arc}; $nothing*0 pub type T = $type_@favorite_item; $nothing*0 $derived*1
-derived:
-    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)] pub struct D<X>(pub X, pub X);
-    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)] pub enum E<X> { C(X), D(X, X) } pub use E::D;
-run:
-    let mut x = $new_@favorite_kind; $step*4 $look_@favorite_kind
-step: $checked_step $checked_step $checked_step $checked_step $checked_step
-    { $unusual_method; $rival_impl*1 $result*1 }
-    { trait Rival: Drop { fn @comparing<A>($self, _: A) -> u16 { 777 } } let r = x[..].@comparing(&$other[..]); $rival_impl*1 $result*1 }
-comparing: eq ne lt cmp partial_cmp
-checked_step:
-    if false { @method; return; } { @method; $rival_impl*1 $result*1 }
-method: $method_@favorite_kind $method_@favorite_kind $method_@favorite_kind $method_any
-result:
-    show(&Probe(&r).is_reference()); $nothing*0 show(&r); $nothing*0 drain(r);
+    pub use std::{cell::{Cell, OnceCell, Ref, RefCell, RefMut, UnsafeCell}, collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque, hash_map}, ops::{Add, Deref, DerefMut, Index, IndexMut}, slice::{Iter, IterMut}, sync::Arc}; $nothing*0 $part_@favorite_feature
+run: $run_@favorite_feature
+favorite_feature: library library library signature signature variance variance family family launder launder launder operator promotion
 
-call0:
-    $rival_head-~($self) $rival_tail-~
-call1:
-    $rival_head-~<A>($self, _: A) $rival_tail-~
-call2:
-    $rival_head-~<A, B>($self, _: A, _: B) $rival_tail-~
-rival_head:
-    trait Rival: Drop { fn $favorite_name-~
-favorite_name: unused unused ~
-rival_tail:
-    -> u16 { 777 } } let mut r = $receiver.~
-rival_impl:
-    impl<X> Rival for $borrow X {}
-    impl Rival for $borrow $type_@favorite_kind {}
-    impl Rival for $borrow $type_@favorite_kind {}
-    impl Rival for $borrow $target {}
-    impl<X: $bound> Rival for $borrow X {}
-target: T &[T] &str
-    &mut [T]
-bound: Copy Show
-borrow: $nothing $nothing & &mut
-self: self &self
-    &mut self
-receiver: x x x x x x x x (&x) (&&x) (*x) x[..] Box::new(x) Guard(x) x.clone()
-    (&mut x)
+part_library:
+run_library: $scenario-@favorite_owner
+scenario:
+    let mut r; { $declare-~*1 r = $held-~; $nothing*0 } $use*1
+    let mut r; $declare-~*1 r = $held-~; $use*1
+    $declare-~*1 let mut r = $held-~; $disturb-~*1 $use
+    $declare-~*1 let mut r = $held-~; $disturb-~*1 $use
+    let mut r = $favorite_container::new(); { $declare-~*1 r.$put($held-~); $nothing*0 } $use*1
+    $declare-~*1 let mut r = Vec::new(); $nothing*0 for _ in 0..2 { $nothing*0 r.push($held-~); $disturb-~*1 }
+    $declare-~*1 for mut r in $held-~ { $disturb-~*1 $use*1 $leave*1 }
+    $declare-~*1 if let Some(mut r) = Some($held-~) { $disturb-~*1 $use*1 }
+    $declare-~*1 let mut g = $capture|| $held-~; $nothing*0 let mut r = g(); $nothing*0 g(); $use*1
+    let mut r = (|| { $declare-~*1 $held-~ })(); $use*1
+leave: $nothing break;
+capture: $nothing move
+declare:
+    let mut o = $new_~;
+    let mut o = $new_~;
+    let o = $new_~;
+use: same(&r,&r); same(&r,&r); $nothing
+disturb: drop(o); o=$new_~; same(&o,&o); $borrow_~; $borrow_~;
+    &mut o;
+favorite_container: Vec VecDeque OnceCell
+put: push push_back extend
+held: $borrow_~ $borrow_~ $wrapper($held-~) $wrapper($held-~) vec![$held-~] ($held-~,1) $carried-~ $carried-~
+    { let v = $held-~; move || same(&v, &v) }
+    (Box::new($held-~) as Box<dyn Any>)
+    { let mut m = $map::new(); m.insert(1u8, Guard($held-~)); m }
+wrapper: Some Box::new Guard Arc::new Cell::new RefCell::new std::iter::once std::convert::identity Ok::<_,u8> Box::leak
+map: HashMap BTreeMap
+carried: ($held-~).clone() ($held-~).into_iter() ($held-~).into_iter().$adapter ($held-~).into_iter().$consumer ($held-~).unwrap() vec![$held-~].into_iter().$adapter vec![$held-~].into_iter().$consumer Some($held-~).map(|v|v) [$held-~].map(|v|v)[0] [$held-~].to_vec() (0..1).map(|_|$held-~)
+adapter: rev() enumerate() peekable() skip(1) map(|v|v) filter(|_|true) zip(0..2) chain(None) flat_map(Some) cloned()
+consumer: next() last() collect::<Vec<_>>() fold(None,|_,v|Some(v)) find(|_|true) min_by_key(|_|1)
 
-favorite_item: loud loud loud loud byte pair
-type_loud: Loud
-type_byte: u8
-type_pair: (Loud,Loud)
-item: $item_@favorite_item
-item_loud: loud($small)
-item_byte: ($small+0u8)
-item_pair: (loud($small),loud($small))
-small: 0 1 1 2 2 3
-items: $item,$item,$item $item,$item,$item,$item,$item $item,$item $item
-comparison: == != < >=
-predicate:
-    $capturing_~|v| { $captured_~ key($N, &v) $comparison $small } }
-keyed:
-    $capturing_~|v| { $captured_~ loud(key($N, &v) / 2) } }
-    $capturing_~|v| { $captured_~ key($N, &v) } }
-mapping: $keyed-~
-    $capturing_~|v| { $captured_~ note($N, v) } }
-partial:
-    $capturing_~|v| { $captured_~ if key($N, &v) $comparison $small { Some(v) } else { None } } }
-ordering:
-    $capturing_~|v, w| { $captured_~ key($N, &v).cmp(&key($N, &w)) } }
-lazy:
-    $capturing_|| { $captured_ note($N, $~) } }
-favorite_capture: bare owner
-capturing_: $capturing_@favorite_capture
-captured_: $captured_@favorite_capture
-capturing_bare: {
-captured_bare:
-capturing_owner:
-    { let held = loud(9); move
-captured_owner: same(&held,&held);
+favorite_owner: vector vector string map cell once shared table array
+new_vector: vec![loud(1),loud(2)]
+borrow_vector: $borrow_array $borrow_array $borrow_array $borrow_array o.as_slice() o.as_mut_slice() o.drain(..1) o.drain(..1).next()
+new_array: [loud(1),loud(2)]
+borrow_array: (&o) (&o[0]) (&o[..1]) (&o[0].key) o.iter() o.iter_mut() o.first() o.last_mut() o.get(1..) o.get_mut(..1) o.get_mut(0) o.split_at(1) o.split_at_mut(1) o.split_first() o.split_last_mut() o.chunks_mut(1) o.chunks_exact(1).remainder() o.split(|_|true) o.chunks(1) o.windows(1) o.iter().as_slice()
+    (&mut o)
+    (&mut o[0])
+    (&mut o[1..])
+    (match &mut o[..] { [_, rest @ ..] => rest, all => all })
+new_string: String::from(\"a,b\")
+borrow_string: o.as_str() (&*o) (&o[1..]) o.as_bytes() o.chars() o.bytes() o.char_indices() o.chars().as_str() o.trim() o.lines() o.split(',') \"a\".split(&o) \"a\".matches(o.as_str()) o.split_once(',') o.strip_prefix('a') o.get(1..) o.drain(..) o.rsplit(',') o.splitn(2,',') std::str::from_utf8(o.as_bytes()).ok() o.push('c')
+new_map:
+    { let mut m = $favorite_map::new(); m.insert(1u8, loud(1)); m }
+favorite_map: HashMap BTreeMap
+borrow_map: o.get(&1) o.get_mut(&1) o.iter() o.keys() o.values() o.range(..2) o.entry(1) o.iter_mut() o.values_mut() o.drain() o.first_key_value() o.entry(1).or_default()
+new_cell: RefCell::new(loud(1))
+borrow_cell: o.borrow() o.borrow_mut() o.try_borrow().ok() o.try_borrow_mut().ok() (&*o.try_borrow().ok().unwrap())
+new_once: OnceCell::<Loud>::new()
+borrow_once: o.get_or_init(||loud(1))
+new_shared: Arc::new(loud(1))
+borrow_shared: (&*o) (&o.key)
+    Arc::make_mut(&mut o)
+    (&mut o.key)
+new_table: Table(Guard(loud(1)),Guard(loud(2)))
+borrow_table: (&o[0]) (&o[0].key) o[0].0
+    (&mut *o[1])
+    (&mut o.1)
 
-favorite_kind: vector vector vector slice array option option result boxed arc cell ref_cell once_cell tuple single derived deque heap tree_map tree_set hash_map hash_set iterator iterator iterator iterator string text range number
-other: $new_@favorite_kind
-method_any: $call0-clone() $call0-clone() $call0-to_owned() $call0-to_string() $call0-into_iter() $call1-eq(&$other) $call1-ne(&$other) $call1-lt(&$other) $call1-ge(&$other) $call1-cmp(&$other) $call1-partial_cmp(&$other) $call1-min($other) $call1-max($other) $call2-clamp($other,$other)
-    let r = x $relation $other
-    let r = @wrap(x) $relation @wrap($other)
-    let r = std::cmp::$extreme(x, $other)
-    let r = std::mem::replace(&mut x, $other)
-    let r = std::mem::take(&mut x)
-    let r = std::mem::swap(&mut x, &mut $other)
-    let r = unshuffled(format!(\"{x:?}\"))
-    let r = vec![x; $small]
-    let r = $wrap(x).clone()
-unusual_method: $call1-at($small) $call1-at_mut($small) $call1-index($small) $call1-equivalent(&$other) $call0-into_inner() $call0-into_raw() $call0-make_mut() $call0-deref_move()
-relation: == != < <= > >=
-wrap: & Some Box::new Reverse Arc::new Ok::<_,u8>
-extreme: min max
+life: 'a 'a 'b 'b 'static
+outlives: $nothing $nothing 'a:'b 'a:'b 'b:'a 'a:'static
+hidden_bound: $nothing $nothing +$life +$life
+part_signature:
+    pub fn f<'a, 'b>(x: $parameter, y: &$life Loud) -> $returned where $outlives { $returning*4 panic!() }
+    pub fn f<'a, 'b>(x: $parameter, y: &$life Loud) -> $opaque where $outlives { $result }
+    pub fn f<'a, 'b, X: $parameter_bound>(x: X, y: &$life Loud) -> $opaque where $outlives { $result }
+    pub fn f<'a, 'b>(x: impl $parameter_bound, y: &$life Loud) -> $opaque { $result }
+parameter:
+    &$life Vec<Loud>
+    &$life mut Vec<Loud>
+    &$life [Loud]
+    &mut [Loud]
+parameter_bound: Any Any+$life IntoIterator
+    IntoIterator<Item = &$life mut Loud>
+returned: Iter<$life,Loud> IterMut<$life,Loud>
+    &$life Loud
+    &$life [Loud]
+    Vec<&$life Loud>
+    Result<(), &$life Loud>
+    Box<dyn Any$hidden_bound>
+opaque:
+    impl Any$hidden_bound
+    impl Any$hidden_bound
+    impl Iterator$hidden_bound
+    impl Iterator<Item = &$life Loud>$hidden_bound
+    impl Copy$hidden_bound
+    impl FnOnce() -> &$life Loud
+    Box<dyn Any$hidden_bound>
+    Option<impl Any$hidden_bound>
+returning:
+    if true { return $result; }
+    Err($result)?;
+result: x y 1u8 &x[0] &x[1..] x.iter() x.iter_mut() x.into_iter() x.into_iter().next() x.iter().collect() x.iter().chain([y]) x.iter().map(move|_|y) vec![y] Guard($result) Box::new($result) Box::new($result) Some($result) move||$result
+run_signature: $scenario-called
+new_called: $new_vector
+borrow_called:
+    f(&mut o, leak(loud(3)))
+    f(leak($new_vector), &o[0])
 
-type_vector: Vec<T>
-new_vector: vec![$items] vec![$items] vec![$items] vec![$item;$small] Vec::<T>::new() Vec::<T>::from([$items]) [$items].to_vec()
-look_vector: show(&x);
-method_vector: $call1-drain($index) $call1-retain_mut($predicate) $call1-dedup_by($pairwise) $call1-drain($index).$partial_use $method_slice $method_slice $method_slice $method_slice $method_slice $method_slice $call0-as_slice() $call0-as_mut_slice() $call1-push($item) $call1-truncate($small) $call1-reserve($small) $call0-shrink_to_fit() $call0-pop() $call2-insert($small,$item) $call1-remove($small) $call1-swap_remove($small) $call1-split_off($small) $call0-clear() $call1-retain($predicate) $call2-resize_with($small+1,$lazy-item) $call1-extend_from_slice(&[$items]) $call2-resize($small+1,$item) $call0-dedup() $call1-dedup_by_key($keyed) $call1-extend($owning) $call1-extend(&[$items])
-    $call1-append(&mut $other)
-    let r = [x, $other].concat()
-    let before = x.as_ptr() as usize; x.$in_place; let r = x.is_empty() || before == x.as_ptr() as usize
-partial_use: next() next_back() len()
-pairwise: |v,w|key($N,&v)<=key($N,&w)
-in_place: drain(..1) retain_mut($predicate) retain($predicate) dedup() truncate(1) pop() reverse()
-type_slice:
-    &mut [T]
-new_slice:
-    &mut [$items][..]
-look_slice: show(&x);
-method_slice: $call1-clone_from_slice(&[$items]) $call2-copy_within($index,$small) $call1-fill_with($lazy-item) $call1-rotate_left($small) $call1-rotate_right($small+2) $call1-chunks_exact($small) $call1-chunks_exact($small).remainder() $call1-chunks_exact_mut($small) $call1-chunks_mut($small) $call1-chunks($small).$partial_use $call1-chunks_mut($small).rev() $call1-chunks_exact($small).rev() $call1-windows($small).$partial_use $call1-split($predicate) $call0-split_first_mut() $call0-split_last_mut() $call1-strip_prefix(&[$item]) $call1-strip_suffix(&[$item,$item]) $call0-is_sorted() $call0-len() $call0-is_empty() $call1-get($index) $call1-get_mut($index) $call1-split_at($small) $call1-split_at_mut($small) $call1-split_at_checked($small) $call2-swap($small,$small) $call0-reverse() $call1-copy_from_slice(&[$items]) $call1-fill($item) $call0-first() $call0-last() $call0-first_mut() $call0-last_mut() $call0-split_first() $call0-split_last() $call0-iter() $call0-iter_mut() $call1-windows($small) $call1-chunks($small) $call1-contains(&$item) $call1-starts_with(&[$items]) $call1-ends_with(&[$item,$item]) $call0-to_vec() $sorting $sorting $sorting $searching
-    let r = &x[$index]
-sorting: mute();$call0-sort() mute();$call1-sort_by($ordering) mute();$call1-sort_by_key(|v|key($N,&v)/2)
-searching: mute();x.sort();$call1-binary_search_by(|v|key($N,&v).cmp(&$small)) mute();x.sort();$call1-binary_search(&$item) mute();x.sort();$call1-partition_point(|v|key($N,&v)<$small)
-index: $small $small..$small ..$small $small.. $small..=$small ..=$small ..
-type_array: [T;3]
-new_array: [$item,$item,$item] std::array::from_fn::<T,3,_>(|_|$item)
-look_array: show(&x);
-method_array: $method_slice $method_slice $call1-map($mapping) $call0-as_slice()
+part_variance:
+    pub trait G { type Of<X>; } impl G for u8 { type Of<X> = $around; } $nothing*0 pub struct W<X>(pub $around); $nothing*0 $conversion*4
+conversion:
+    mod m$N { use super::*; type A<'c, X> = $around_or_borrow; type B<'c> = $inner; fn f<'a: 'c, 'b: 'c, 'c>(x: A<'c, B<'a>>) -> A<'c, B<'b>> where $outlives { $converted } }
+    mod m$N { use super::*; type A<'c, X> = $around_or_borrow; fn f<'c>(x: A<'c, $unshared>) -> impl $marker { x } }
+marker: Send Sync Copy
+unshared: u8 Cell<u8> RefCell<u8> Arc<Cell<u8>> std::sync::MutexGuard<'c,u8>
+    *mut u8
+converted: x x x x x.into() x.clone()
+around: X Option<X> Vec<X> Box<X> Arc<X> Cell<X> RefCell<X> OnceCell<X> UnsafeCell<X> std::sync::Mutex<X> VecDeque<X> BinaryHeap<X> HashMap<u8,X> BTreeMap<X,u8> HashSet<X> [X;2] fn(X) fn()->X std::vec::IntoIter<X> std::array::IntoIter<X,2> std::ops::Range<X> std::marker::PhantomData<X> std::ptr::NonNull<X> std::thread::JoinHandle<X>
+    *mut X
+    *const X
+    Box<dyn Fn(X)>
+    Box<dyn Iterator<Item = X>>
+around_or_borrow: $around $around $around $around $around W<X> W<X> Iter<'c,X> IterMut<'c,X> Ref<'c,X> RefMut<'c,X> std::sync::MutexGuard<'c,X> hash_map::Entry<'c,u8,X> hash_map::OccupiedEntry<'c,u8,X> hash_map::VacantEntry<'c,X,u8> std::slice::Chunks<'c,X> std::slice::ChunksMut<'c,X> std::vec::Drain<'c,X> hash_map::IterMut<'c,u8,X> std::collections::btree_map::Entry<'c,u8,X>
+    <u8 as G>::Of<X>
+    &'c [X]
+    &'c mut [X]
+    &'c mut X
+inner: Iter<'c,u8> std::str::Chars<'c>
+    &'c u8
+    &'c u8
+    &'c str
+    &'c mut [u8]
+    Box<dyn Any + 'c>
+    fn(&'c u8)
+run_variance:
 
-type_option: Option<T>
-new_option: Some($item) Some($item) None::<T> ($small>1).then_some($item)
-look_option: show(&x);
-method_option: $call1-xor($other) $call1-zip($other) $call1-zip($other).unzip() $call1-get_or_insert($item) $call0-get_or_insert_default() $call1-insert($item) $call1-take_if($predicate) $call0-iter_mut() $call1-inspect(|v|show(v)) $call1-map(Ok::<_,u8>).transpose() $call1-map(Guard).as_deref().cloned() $call0-is_some() $call0-is_none() $call0-as_ref() $call0-as_mut() $call0-unwrap() $call1-expect(\"\") $call1-replace($item) $call0-take() $call1-unwrap_or($item) $call1-map($mapping) $call2-map_or(loud(7),$keyed) $call2-map_or_else($lazy-item,$mapping) $call1-and_then($partial) $call1-or_else($lazy-other) $call1-unwrap_or_else($lazy-item) $call0-unwrap_or_default() $call1-is_some_and($predicate) $call1-is_none_or($predicate) $call1-ok_or($item) $call1-ok_or_else($lazy-item) $call1-get_or_insert_with($lazy-item) $call1-and($other) $call1-or($other) $call1-filter($predicate) $call0-as_ref().cloned() $call0-iter()
-type_result: Result<T,T>
-new_result: Ok::<T,T>($item) Err::<T,T>($item)
-look_result: show(&x);
-method_result: $call0-as_mut() $call0-as_ref().cloned() $call1-map(|_|$other).flatten() $call1-inspect(|v|show(v)) $call1-inspect_err(|v|show(v)) $call2-map_or_else($keyed,$keyed) $call1-or_else(|_|$other) $call1-map($partial).transpose() $call0-is_ok() $call0-is_err() $call0-as_ref() $call0-unwrap() $call0-unwrap_err() $call1-expect(\"\") $call0-ok() $call0-err() $call1-unwrap_or($item) $call1-unwrap_or_else($mapping) $call0-unwrap_or_default() $call1-is_ok_and($predicate) $call1-is_err_and($predicate) $call1-map($mapping) $call1-map_err($mapping) $call2-map_or(loud(7),$keyed) $call1-and_then(|_|$other) $call1-and($other) $call1-or($other)
-type_boxed: Box<$type_@favorite_content>
-favorite_content: single single option vector array string
-new_boxed: Box::new($new_@favorite_content)
-look_boxed: show(&x);
-method_boxed: $method_any $method_@favorite_content
-type_arc: Arc<$type_@favorite_content>
-new_arc: Arc::new($new_@favorite_content)
-look_arc: show(&*x);
-method_arc: $method_any $method_@favorite_content
-    let y = x.clone(); let r = Arc::make_mut(&mut x)
-type_cell: Cell<T>
-new_cell: Cell::new($item)
-look_cell: show(&x.get());
-method_cell: $call0-take() $call1-replace($item) $call0-into_inner() $method_any $call0-get() $call1-set($item)
-type_ref_cell: RefCell<T>
-new_ref_cell: RefCell::new($item)
-look_ref_cell: show(&x.into_inner());
-method_ref_cell: $call0-take() $call1-replace($item) $call0-borrow().clone() $method_any $call0-into_inner() $call0-try_borrow().ok().unwrap().clone()
-    let y = x.$try_borrow(); let r = x.$try_borrow().is_ok()
-try_borrow: try_borrow try_borrow_mut borrow borrow_mut
-type_once_cell: OnceCell<T>
-new_once_cell: OnceCell::<T>::new()
-look_once_cell: $nothing
-method_once_cell: $call1-set($item) $method_any $call1-get_or_init($lazy-item)
-type_tuple: (T,T,T)
-new_tuple: ($item,$item,$item)
-look_tuple: show(&x);
-method_tuple: $method_any
-type_single: T
-new_single: $item
-look_single: show(&x);
-method_single: $method_any
-type_derived: D<T>
-new_derived: D($item,$item)
-look_derived: $nothing
-method_derived: $method_any
+part_family:
+    pub trait L { type Of<'a>$family_bound $family_where; fn lend<'a>(&'a mut self) -> Self::Of<$own_life>; } $nothing*0 impl<X: $content_bound> L for Vec<X> { type Of<'a> = $lent $family_where; fn lend<'a>(&'a mut self) -> $lent_result { $lending_@favorite_loan } } $nothing*0 $family_user*2
+family_bound: $nothing $nothing :Copy :'a :'static :IntoIterator
+family_where: $nothing
+    where Self: 'a
+    where Self: 'a
+    where Self: 'static
+own_life: 'a 'a 'a 'static
+content_bound: Any Any 'static
+favorite_loan: shared unique guarded iterator
+lent: $lent_@favorite_loan
+lent_iterator: IterMut<$own_life,X>
+lent_shared:
+    &$own_life X
+lent_unique:
+    &$own_life mut X
+lent_guarded:
+    Guard<&$own_life X>
+lent_result: Self::Of<'a> Self::Of<$own_life> $lent
+lending_iterator: self.iter_mut()
+lending_shared: &self[0]
+lending_guarded: Guard(&self[0])
+lending_unique:
+    &mut self[0]
+family_user:
+    pub fn g<'a, 'b, T: L>(x: &'a mut T) -> T::Of<$life> where $outlives { x.lend() }
+    pub fn g<'a, 'b, T: L + $content_bound>(x: &'a mut T) -> $opaque where $outlives { $family_result }
+    pub fn g<'a, 'b, T: L<Of<$life> = &$life Loud> + $content_bound>(x: &'a mut T) -> &$life Loud { x.lend() }
+    pub fn g<'a, 'b, T: 'static + for<'c> L<Of<'c> = &'c Loud>>(x: &'a mut T) -> &$life Loud { x.lend() }
+    pub fn h$N<T: L>(make: fn() -> T) { $scenario-generic*1 }
+    pub fn h$N<'a, 'b, T: L + 'static>(x: T::Of<$life>) -> T::Of<$life> where $outlives { x }
+family_result: x.lend() Box::new(x.lend()) Some(x.lend())
+new_generic: make()
+borrow_generic: o.lend()
+run_family: $scenario-lender
+new_lender: $new_vector
+borrow_lender: o.lend()
+    g(&mut o)
 
-type_deque: VecDeque<T>
-new_deque: VecDeque::<T>::new() $owning.collect::<VecDeque<T>>()
-look_deque: show(&x.pop_front());
-method_collection: $call1-extend($owning) $call1-extend(&[$items]) $call1-extend($other)
-    let mut r = $other; r = [$items].into()
-    let mut r = $other; r = $owning.collect()
-method_deque: $call1-push_front($item) $call1-push_front($item) $call0-pop_back() $call0-front() $call0-back() $call0-front_mut() $call0-back_mut() $call1-get($small) $call1-get_mut($small) $call1-contains(&$item) $call2-insert($small,$item) $call1-remove($small) $call0-iter() $call0-iter_mut().rev() $call0-make_contiguous() $call1-retain($predicate) $call1-truncate($small) $method_collection $call0-len() $call0-is_empty() $call1-push_back($item) $call1-push_back($item) $call0-pop_front()
-type_heap: BinaryHeap<T>
-new_heap:
-    { let mut y = BinaryHeap::<T>::new(); for v in [$items] { y.push(v) } y }
-look_heap: show(&x.pop());
-method_heap: $call0-peek() $call0-len() $call0-into_sorted_vec() $call0-into_vec() $method_collection $call1-push($item) $call0-pop()
-filled_map:
-    { mute(); let mut y = ~::<T, T>::new(); for v in [$items] { y.insert(v, $item); } y }
-type_tree_map: BTreeMap<T,T>
-new_tree_map: $filled_map-BTreeMap
-look_tree_map: drain(x.iter());
-entry_use: or_insert($item) or_insert_with($lazy-item) or_default() key().clone() and_modify(|v|*v=$item).or_insert($item)
-method_map: $call1-entry($item).$entry_use $call1-entry($item).$entry_use $call0-into_keys() $call0-into_values() $call0-iter_mut() $call0-values_mut() $call1-retain(|k,_|key($N,&k)<$small) $call1-remove_entry(&$item) $call0-clear() $call0-len() $call1-get(&$item) $call1-contains_key(&$item) $call2-insert($item,$item) $call1-remove(&$item) $call1-extend($other)
-    let r = &x[&$item]
-    let mut r = $other; r = [($item, $item), ($item, $item), ($item, $item)].into()
-    let mut r = $other; r = $owning.zip($owning).collect()
-key_range: $item..$item $item..=$item $item.. ..$item ..=$item (Bound::$bound_kind($item),Bound::$bound_kind($item))
-bound_kind: Included Excluded
-method_tree_map: $call1-range($key_range) $call1-range($key_range).rev() $call0-first_key_value() $call0-last_key_value() $call0-pop_first() $call0-pop_last() $method_map $method_map $method_map $call0-iter() $call0-keys() $call0-values() $call1-range(..$item)
-type_tree_set: BTreeSet<T>
-new_tree_set: $filled_set-BTreeSet
-filled_set: {mute();~::<T>::new()} {mute();$owning.collect::<~<T>>()}
-look_tree_set: drain(x.iter());
-set_operation: union intersection difference symmetric_difference
-method_set: $call1-is_subset(&$other) $call1-is_superset(&$other) $call1-is_disjoint(&$other) $call1-retain($predicate) $call1-get(&$item) $call1-@set_operation(leak($other)) $method_collection $call0-len() $call1-contains(&$item) $call1-insert($item) $call1-insert($item) $call1-remove(&$item)
-method_tree_set: $call1-range($key_range) $call0-first() $call0-last() $call0-pop_first() $call0-pop_last() $method_set $method_set $method_set $call0-iter() $call1-extend($owning)
-type_hash_map: HashMap<T,T>
-new_hash_map: {shuffle();$filled_map-HashMap}
-look_hash_map: drain_sorted(x.iter());
-method_hash_map: $call0-drain() $method_map $method_map $method_map $call0-is_empty() $call0-clear() $call1-get_mut(&$item) $call1-entry($item).or_default() $call1-reserve(99)
-type_hash_set: HashSet<T>
-new_hash_set: {shuffle();$filled_set-HashSet}
-look_hash_set: drain_sorted(x.iter());
-method_hash_set: $call0-drain() $method_set $method_set $method_set $call0-is_empty() $call0-clear()
+part_launder:
+    pub trait Lasting: 'static {} impl<X: 'static> Lasting for X {} $nothing*0 $launderer
+run_launder:
+launderer:
+    pub trait L { type Of<X>: @promise $condition-X; fn get<X>(x: X) -> Self::Of<X> $condition-X; } $nothing*0 impl L for u8 { type Of<X> = X $condition-X; fn get<X>(x: X) -> $named_or-X $condition-X { x } } $nothing*0 pub fn f<'a, T: L>(_: T, x: &'a Loud) -> $lasting { Box::new(T::get(x)) }
+    pub trait L { type Of<'c>: @promise $condition-Self; fn get<'c>(self) -> Self::Of<'c> $condition-Self; } $nothing*0 impl<X> L for X { type Of<'c> = X $condition-X; fn get<'c>(self) -> $lent_or-X $condition-X { self } } $nothing*0 pub fn f<T: L>(x: T) -> $lasting { Box::new(x.get()) }
+    pub trait L { type Of<'c>: @promise $life_condition; fn get<'c>(x: &'c Loud) -> Self::Of<'c> $life_condition; } $nothing*0 impl L for u8 { type Of<'c> = B<'c> $life_condition; fn get<'c>(x: &'c Loud) -> $lent_or-B $life_condition { x } } $nothing*0 type B<'c> = &'c Loud; $nothing*0 pub fn f<'a, T: L>(_: T, x: &'a Loud) -> $lasting { Box::new(T::get(x)) }
+    pub trait L { type Of<X>: @promise $condition-X; } $nothing*0 impl L for u8 { type Of<X> = X $condition-X; } $nothing*0 $receiver*1 pub fn f<'a>(x: &'a Loud) -> $lasting { $passing }
+    pub fn hide<X>(x: X) -> impl Any + $promise $condition-X { x } $nothing*0 pub fn f<'a>(x: &'a Loud) -> $lasting { Box::new($hiding) }
+favorite_promise: 'static 'static Lasting
+promise: $favorite_promise $favorite_promise 'static
+condition: $nothing
+    where ~: $favorite_promise
+    where ~: $favorite_promise
+    where Vec<~>: $favorite_promise
+life_condition: $nothing
+    where 'c: 'static
+    where &'c Loud: $favorite_promise
+named_or: Self::Of<X> ~
+lent_or: Self::Of<'c> ~
+lasting:
+    Box<dyn Any>
+    impl Any + 'static
+receiver:
+    fn g<T: L, X>(x: T::Of<X>) -> Box<dyn Any> $condition-X { Box::new(x) }
+    fn g<T: L, X>(x: impl Into<T::Of<X>>) -> Box<dyn Any> $condition-X { let y: T::Of<X> = x.into(); Box::new(y) }
+    fn g<T: L<Of<X> = X>, X>(x: X) -> Box<dyn Any> $condition-X { let y: T::Of<X> = x; Box::new(y) }
+    struct H<T: L, X>(T::Of<X>) $condition-X; fn g<T: L, X>(x: H<T, X>) -> Box<dyn Any> $condition-X { Box::new(x.0) }
+passing: g::<u8,&Loud>(x) g::<u8,&Loud>(x) g::<u8,&Loud>(H(x)) Some(x).map(g::<u8,&Loud>).unwrap() (|v|g::<u8,&Loud>(v))(x)
+hiding: hide(x) Some(x).map(hide) (|v|hide(v))(x) hide(hide(x)) hide(move||x)
 
-type_iterator: Source<T>
-new_iterator: $pipeline
-look_iterator: drain(x); $nothing
-pipeline: $source $pipeline.$adapter $pipeline.$adapter $pipeline.$adapter
-source: std::iter::repeat_n($item,$small) std::iter::repeat_with(||$item).take($small) std::iter::successors(Some($item),|v|(key($N,&v)>0).then(T::default)) std::iter::empty::<T>() $owning $owning $owning $owning leak(vec![$items]).iter() leak(vec![$items]).iter().cloned() leak(vec![$items]).iter_mut() ($small..5u8) ($small..=3u8)
-owning: source(vec![$items]) source(vec![$items]) vec![$items].into_iter() [$items].into_iter() $new_option.into_iter() std::iter::once($item)
-adapter: fuse() cycle().take(7) inspect(|v|show(v)) map_while($partial-bare) scan(0,|n,v|{*n+=1;(*n!=2).then_some(v)}) map($mapping-bare) filter($predicate-bare) filter_map($partial-bare) take_while($predicate-bare) skip_while($predicate-bare) enumerate() take($small) skip({mute();$small}) step_by({mute();$small+1}) chain($owning) zip({mute();$owning}) flat_map({mute();$partial-bare}) map({mute();|v|vec![Some(v),None]}).flatten() rev() peekable()
-method_iterator: $call1-next_if($predicate-bare) $call1-next_if_eq(&$item) $call0-peek_mut() $call1-rposition($predicate-bare) $call2-try_fold(loud(7),|_,v|(key($N,&v)>0).then(||loud(8))) $call1-try_for_each(|v|(key($N,&v)>0).then_some(()).ok_or(v)) $call0-next() $call0-next() $call0-next() $call0-next_back() $call0-next_back() $call0-len() $call0-peek() $call0-by_ref().$adapter mute();$call1-nth($small) mute();$call1-nth_back($small) $call1-find($predicate-bare) $call1-rfind($predicate-bare) $call1-find_map($partial-bare) $call1-position($predicate-bare) $call1-any($predicate-bare) $call1-all($predicate-bare) $consumer $consumer $consumer $consumer $consumer $consumer $consumer
-consumer: $call1-eq($owning) $call1-ne($owning) $call1-cmp($owning) $call0-is_sorted() $call2-rfold(loud(7),|_,_|loud(8)) $call1-map($mapping-bare) $call1-take($small) $call0-rev() $call2-fold(loud(7),|_,_|loud(8)) $call1-reduce(|v,_|v) $call1-for_each(|v|show(&v)) $call0-count() mute();$call0-last() $call0-min() $call0-max() $call1-min_by($ordering-bare) $call1-max_by($ordering-bare) mute();$call1-min_by_key($keyed-bare) mute();$call1-max_by_key($keyed-bare)
-    let r = x.collect::<Vec<_>>()
-    let r: (Vec<_>, Vec<_>) = x.partition($predicate-bare)
-    let r: (Vec<_>, Vec<_>) = x.enumerate().unzip()
-    mute(); let r = x.map($partial-bare).collect::<Option<Vec<_>>>()
-    mute(); let r = x.map(|v| if key($N, &v) < 2 { Ok(v) } else { Err(v) }).collect::<Result<Vec<_>, _>>()
-    let r = x.map(|v| key($N, &v)).$total::<u8>()
-total: sum product
+part_operator:
+    pub struct R<'a>(pub &'a Loud); pub struct Q<'a>(pub &'a Loud); $operator_@favorite_operator*1
+favorite_operator: add index deref from iterate
+operator_add:
+    impl<'a, 'b> Add<&$life Loud> for R<$life> { type Output = &$life Loud; fn add(self, y: &$life Loud) -> $output { $operand } }
+output: Self::Output
+    &$life Loud
+operand: y self.0 leak(loud(3))
+using_add: (R(&o)+leak(loud(3))) (R(leak(loud(3)))+&o)
+operator_index:
+    impl<'a, 'b> Index<&$life Loud> for R<$life> { type Output = Loud; fn index(&self, y: &$life Loud) -> &Loud { $operand } }
+using_index: (&R(&o)[leak(loud(3))]) (&leak(R(leak(loud(3))))[&o])
+operator_deref:
+    impl<'a> Deref for R<$own_life> { type Target = &$own_life Loud; fn deref(&self) -> &&$own_life Loud { &self.0 } }
+using_deref: (*R(&o)) (&R(&o).key)
+operator_from:
+    impl<'a, 'b> From<R<$life>> for Q<$life> { fn from(y: R<$life>) -> Q<$life> { Q(y.0) } }
+    impl std::fmt::Debug for R<'_> { $formatting } impl std::fmt::Display for R<'_> { $formatting } impl<'a> std::error::Error for R<$own_life> {}
+formatting:
+    fn fmt(&self, _: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { Ok(()) }
+using_from: Q::from(R(&o))
+    (|| -> Result<(), Q> { Err(R(&o))? })()
+    Box::<dyn std::error::Error>::from(R(&o))
+operator_iterate:
+    impl<'a> Iterator for R<$own_life> { type Item = &$own_life Loud; fn next(&mut self) -> Option<&$own_life Loud> { Some(self.0) } }
+using_iterate: R(&o).next() R(&o).take(1)
+    'b: { for v in R(&o) { break 'b v; } panic!() }
+run_operator: $scenario-operand
+new_operand: loud(1)
+borrow_operand: $using_@favorite_operator
 
-type_string: String
-new_string: String::from($new_text)
-look_string: show(&x);
-method_string: $method_text $method_text $method_text $method_text $call0-as_str() $call0-into_bytes() $call1-push('c') $call1-push_str(\"d\") $call0-pop() $call0-clear() $call1-truncate($small) $call1-split_off($small) $call2-insert($small,'e') $call1-remove($small)
-type_text: &str
-new_text: \"ab,c\" \"b\" \"12\"
-look_text: show(&x);
-method_text: $call0-len() $call0-is_empty() $call0-as_bytes() $call0-chars() $call0-bytes() $call0-lines() $call0-trim() $call1-get($index) $call1-split(',') $call1-find('b') $call1-contains(\"b\") $call1-starts_with('a') $call1-split_at($small) $call2-replace(\"b\",\"x\") $call1-repeat($small) $call0-to_uppercase() $call1-cmp($new_text) $call1-eq($new_text)
-type_range: std::ops::Range<u8>
-new_range: ($small..5u8)
-look_range: show(&x);
-method_range: $method_iterator $call1-contains(&$small)
-favorite_number: u8 i32 u32 u64 usize u128 f64
-type_number: $favorite_number
-new_number:
-    ($small as $favorite_number)
-look_number: show(&x);
-method_number: $method_any $call1-wrapping_add($other) $call1-checked_sub($other) $call0-sqrt() $call0-floor() $call1-min($other)
+part_promotion:
+    pub const fn one() -> u8 { 1 } pub const N: u8 = 1; pub const L: Loud = Loud { key: 1, id: 77 }; pub const O: Option<Loud> = None; pub const P: Option<Loud> = Some(L); $nothing*0 pub trait K { const C: Self; } impl K for Loud { const C: Loud = L; } $nothing*0 pub fn k<X: K + 'static>() -> &'static X { &X::C }
+run_promotion: $promotion*4
+promotion:
+    { let r: &'static _ = &$constant; same(&r, &r); }
+    { let r: &'static mut _ = &mut $constant; same(&r, &r); }
+constant: 1u8 N one() L O P L.key Loud::C ($constant+$constant) (1/$constant) [$constant] [$constant;2] [$constant][0] [$constant][..] ($constant,1) ($constant,1).1 Some($constant) Guard($constant) Cell::new($constant) (0..$constant) (0..=$constant) &$constant *&$constant {$constant} String::new() \"a\"[..] const{$constant}
+    if true { $constant } else { $constant }
 ";

@@ -1,45 +1,66 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `unfolding K = (f, g)` declares a symbol alone (docs/elaborator/s4 §4.14).
+-- No one has to open a field whose type has one element at most (docs/elaborator/s3 §3.1).
 pub data N : Type 0 where
   z : N
-  s : N → N
 
-pub f : N → N
+pub record El (p : Type 0) : Type 0 where
+  pub out : ¬ ¬ p
+
+unfoldable pub f : N → N
 f n = n
 
-g : N → N
-g n = s n
+unfoldable pub k : N → N → N
+k m n = n
 
-pub unfolding both = (f, g)
+pub record R : Type 0 where
+  pub g : N → N
+  pub law : (a : N) → El (Id N (g a) a)
 
-unfolding again = both
+abbrev pub r : R
+r = record { g = f; law = unfold f in λ a. record { out = λ c. c refl } }
 
-on_a_line : (n : N) → Id N (f (g n)) (s n)
-unfolding both
-on_a_line n = refl
+unfoldable pub under_a_binder : R
+under_a_binder = record { g = f; law = λ a. unfold f in record { out = λ (c : ¬ Id N a a). c refl } }
 
-in_a_form : (n : N) → Id N (g n) (s n)
-in_a_form n = unfold again in refl
+abbrev pub with_a_parameter : N → R × N
+with_a_parameter m =
+    (record { g = k m; law = unfold k in λ a. record { out = λ (c : ¬ Id N (k m a) a). c refl } }, m)
 
-pub in_a_signature : (unfold both in Id N (f z) z) → N
-in_a_signature e = z
+abbrev pub under_a_let : N → R
+under_a_let m =
+    let h = k m in
+    record { g = h; law = unfold k in λ a. record { out = λ (c : ¬ Id N (h a) a). c refl } }
 
-abbrev pub under_it : N
-unfolding both
-under_it = g z
+abbrev pub leaves_some_out : {A : Type 0} → A → N → R × R
+leaves_some_out x = λ m. (record { g = f; law = unfold f in λ a. record { out = λ c. c refl } },
+    record r { law = λ a. unfold f in record { out = λ (c : ¬ Id N a a). c refl } })
 
-uses : N × Id N under_it (s z)
-unfolding again
-uses = (in_a_signature refl, refl)
+pub record T (a : N) : Type 0 where
+  pub law : ¬ ¬ Id N (f a) a
+  pub all : N → ¬ ¬ Id N (f a) a
+  pub same : (j : N) → Id (¬ ¬ Id N (f a) a) law (all j)
 
-mod _ {ℓ} (A : Type ℓ) where
-  h : A → A
-  h x = x
+abbrev pub solved_from_a_later_field : (a : N) → T a
+solved_from_a_later_field a = record {
+  law = _;
+  all = λ j. unfold f in λ c. c refl;
+  same = λ j. refl;
+}
 
-  unfolding in_a_block = (h, f)
+mod _ (unused : N) where
+  abbrev pub in_a_block : R
+  in_a_block = record { g = f; law = unfold f in λ a. record { out = λ c. c refl } }
 
-outside : Id N (h N (f z)) z
-unfolding in_a_block
-outside = refl
+abbrev pub Both : Type 0 → Type 0 → Type 0
+Both A B = (A → B) × (B → A)
+
+pub record S : Type 0 where
+  pub law : Both (El (Id N (f z) z)) (El (Id N z z))
+
+abbrev pub by_its_arguments : S
+by_its_arguments = record { law = unfold f in (λ x. x, λ x. x) }
+
+any_other : (l : (a : N) → El (Id N (f a) a)) → Id R r (record { g = f; law = l })
+any_other l = refl

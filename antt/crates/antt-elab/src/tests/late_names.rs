@@ -1,1414 +1,604 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! One name, one variable, in all that a refusal prints. The name that a binder without a name of its own is
-//! given while a term that mentions it is printed hangs on the context, and not on which such binders the term mentions: printed
-//! one by one, the two sides of a refusal called two such binders `x`, or `h`. And the two sides are printed by one assignment of
-//! names, so that a name which only one of them shows moves the variables in both or in neither.
+//! Layout tests (spec §2.2, docs/elaborator/s2-lexing-layout-mixfix.md).
 
-use crate::elab::error::ElabErrorKind as EK;
-use crate::session::{CheckOptions, Checked, MemoryModules, check_file, check_with};
+use crate::error::SyntaxErrorKind;
+use crate::layout::layout;
+use crate::token::{TokKind, lex};
 
-fn with<R: Send + 'static>(src: &str, f: impl FnOnce(&Checked) -> R + Send + 'static) -> R {
-    let src = src.to_string();
-    super::with_large_stack(move |_| f(&check_file(&src, antt_terms::StackBudget::UNLIMITED)))
-}
-
-const PRE: &str = "\
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data Tg (n : ℕ) : Type 0 where
-  tg : Tg n
-
-G : (n : ℕ) (y : Tg n) → Type 0
-G n y = ℕ
-";
-
-/// After [`PRE`]: a way to a term that mentions a variable which is bound as `_`. With `f (mk _ p) = let t : Tg n = _ in let a : W n t = p in …`
-/// the blank is solved by the first field.
-const UNNAMED: &str = "
-data W (n : ℕ) (y : Tg n) : Type 0 where
-  w : W n y
-
-data P (n : ℕ) : Type 0 where
-  mk : (x : Tg n) → W n x → P n
-";
-
-/// `app` checked as `lib.App` beside `low` as `lib.Low`; the first refusal of `name`.
-fn beside(low: &str, app: &str, name: &'static str) -> String {
-    let (low, app) = (low.to_string(), app.to_string());
-    antt_terms::with_large_stack(move |stack| {
-        let mut low = MemoryModules([("lib.Low".to_string(), low)].into_iter().collect());
-        let c = check_with(&app, "lib.App", &mut low, CheckOptions::on(stack));
-        assert!(c.stopped.is_none(), "{:?}", c.stopped);
-        let d = c.decls.iter().find(|d| d.name == name).expect(name);
-        d.errors.first().expect("a refusal").message.finding()
-    })
-}
-
-fn mismatch(c: &Checked, name: &str) -> String {
-    let d = c.decls.iter().find(|d| d.name == name).expect(name);
-    let e = (d.errors.iter().find(|e| e.kind == EK::TypeMismatch)).expect("a mismatch");
-    e.message.finding()
-}
-
-/// Two unnamed induction hypotheses of a recursion, one on each side of a refusal: each is shown as its call, also where no text writes that call.
-#[test]
-fn two_unnamed_induction_hypotheses_are_two_calls_in_one_message() {
-    let src = format!(
-        "{PRE}
-data Tree : Type 0 where
-  leaf : Tree
-  node : Tree → Tree → Tree
-
-abbrev sz : Tree → ℕ
-sz leaf = zero
-sz (node l r) = suc (sz l)
-
-data Wide : Type 0 where
-  tip : Wide
-  fork : (ℕ → Wide) → (ℕ → Wide) → Wide
-
-f : Wide → (m : ℕ) → Tg m
-f tip m = tg
-f (fork l r) m = let p : (ℕ → ℕ) → Tg m = λ k. f (l (k m)) m in let q : (ℕ → ℕ) → Tg m = λ k. f (r (k m)) m in let a : G m (p (λ z. z)) = ? in let b : G m (q (λ z. z)) = a in tg
-
-plain : (t : Tree) → Tg (sz t)
-plain leaf = tg
-plain (node l r) = let a : G (sz l) (plain l) = ? in let b : G (sz r) (plain r) = a in tg
-"
-    );
-    with(&src, |c| {
-        let said = mismatch(c, "f");
-        assert!(
-            said.contains("expected type `G m (f (r m) m)`, but this has type `G m (f (l m) m)`"),
-            "{said}"
-        );
-        let said = mismatch(c, "plain");
-        assert!(
-            said.contains(
-                "expected type `G (sz r) (plain r)`, but this has type `G (sz l) (plain l)`"
-            ),
-            "{said}"
-        );
-    });
-}
-
-/// Two `_` patterns. Nobody can write their variables, but a blank is solved by one where a later field's type names it.
-#[test]
-fn two_unnamed_arguments_have_two_names_in_one_message() {
-    let src = format!(
-        "{PRE}{UNNAMED}
-n2 : P zero → P (suc zero) → ℕ
-n2 (mk _ p) (mk _ q) = let t : Tg zero = _ in let a : W zero t = p in let s : Tg (suc zero) = _ in let b : W (suc zero) s = q in let u : G zero t = ? in let v : G (suc zero) s = u in zero
-"
-    );
-    with(&src, |c| {
-        let said = mismatch(c, "n2");
-        assert!(
-            said.contains("expected type `G 1 x'`, but this has type `G 0 x`"),
-            "{said}"
-        );
-    });
-}
-
-/// An item `hl`, which the header brings and only the found type shows, is kept from the variables: the field `hl`, which
-/// the pattern leaves as `_`, gives way.
-#[test]
-fn a_name_that_one_side_alone_shows_moves_the_variables_in_both_sides() {
-    let low = format!(
-        "{}
-pub G2 : (k n : ℕ) (y : Tg n) → Type 0
-G2 k n y = ℕ
-
-pub data W (n : ℕ) (y : Tg n) : Type 0 where
-  w : W n y
-
-pub data P (n : ℕ) : Type 0 where
-  mk : (hl : Tg n) → W n hl → (hr : Tg n) → W n hr → P n
-
-pub hl : ℕ
-hl = zero
-",
-        PRE.replace("data ", "pub data ")
-            .replace("\nG : ", "\npub G : ")
-    );
-    let app = "from lib.Low use ℕ, zero, suc, Tg, tg, G, G2, W, P, mk, hl
-
-f : (m : ℕ) → P m → Tg m
-f m (mk _ u _ v) = let p : Tg m = _ in let x : W m p = u in let q : Tg m = _ in let y : W m q = v in let a : G2 hl m p = ? in let b : G m q = a in tg
-";
-    let said = beside(&low, app, "f");
-    assert!(
-        said.contains("expected type `G m hr`, but this has type `G2 hl m hl'`"),
-        "{said}"
-    );
-}
-
-/// A binder of a printed term itself keeps off the names that the other side gives to variables of the context. Printed by itself,
-/// the found type, which does not mention the second argument, called its own binder `x'`.
-#[test]
-fn a_binder_of_one_side_keeps_off_the_variables_that_the_other_side_names() {
-    let src = format!(
-        "{PRE}{UNNAMED}
-n2 : P zero → P (suc zero) → ℕ
-n2 (mk _ p) (mk _ q) = let t : Tg zero = _ in let a : W zero t = p in let s : Tg (suc zero) = _ in let b : W (suc zero) s = q in let u : (k : ℕ) × Tg k × G zero t = ? in let v : G (suc zero) s = u in zero
-"
-    );
-    with(&src, |c| {
-        let said = mismatch(c, "n2");
-        assert!(
-            said.contains("expected type `G 1 x'`, but this has type `(x'' : ℕ) × Tg x'' × G 0 x`"),
-            "{said}"
-        );
-    });
-}
-
-/// The same at a refusal that is no type mismatch. `vin`'s last premise: the item `x` in one value, the `_` argument
-/// in the other.
-#[test]
-fn an_item_and_an_unnamed_variable_of_one_spelling_are_told_apart_in_another_refusal_too() {
-    let nat = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n";
-    let said = beside(
-        &format!("{nat}\npub data Tg (n : ℕ) : Type 0 where\n  tg : Tg n\n\npub x : ℕ\nx = zero\n"),
-        "from lib.Low use ℕ, zero, suc, Tg, tg, x
-
-abbrev Path : (A : Type 0) → A → A → Type 0
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-abbrev Fib : (A B : Type 0) (f : A → B) (b : B) → Type 0
-Fib A B f b = (a : A) × Path B (f a) b
-abbrev Contr : (C : Type 0) → Type 0
-Contr C = (c : C) × ((y : C) → Path C y c)
-abbrev Eqv : (A B : Type 0) → Type 0
-Eqv A B = (f : A → B) × ((b : B) → Contr (Fib A B f b))
-
-k : ((e : Eqv ℕ (Tg zero)) (j : 𝕀) → V j ℕ (Tg zero) e) → ℕ
-k _ = zero
-
-data W (y : Tg zero) : Type 0 where
-  w : W y
-
-data P : Type 0 where
-  mk : (x : Tg zero) → W x → P
-
-bad : P → ℕ
-bad (mk _ p) = let t : Tg zero = _ in let a : W t = p in k (λ e j. vin j x t)
-",
-        "bad",
-    );
-    assert!(said.contains("`e.0 x`, but it is `x'`"), "{said}");
-}
-
-/// A binder that only got the name of an `open` line as a hint does not show it: the variable of `λ _. ?` against `(𝟙 : A) → …` is
-/// printed `𝟙'`, because `𝟙` would be read as the opened name. A binder that the source writes `𝟙` hides the opened name, and
-/// keeps it.
-#[test]
-fn a_binder_without_a_name_does_not_take_a_name_that_an_open_line_brought() {
-    let src = format!(
-        "{PRE}
-Same : {{A : Type 0}} → A → A → Type 0
-Same {{A = A}} a b = A
-
-record Mag (A : Type 0) : Type 0 where
-  mul : A → A → A
-  one : A
-
-abbrev Fam : {{A : Type 0}} → Mag A → Type 0
-Fam {{A = A}} M = (𝟙 : A) → Same 𝟙 M.one
-
-mod _ (M : Mag ℕ) where
-  open M use one as 𝟙
-  unnamed : Fam M
-  unnamed = λ _. ?
-  written : Fam M
-  written = λ 𝟙. ?
-  other : Fam M
-  other = λ w. ?
-  both : Fam M × Fam M
-  both = (λ _. ? , λ 𝟙. ?)
-
-mod _ (M : Mag ℕ) where
-  no-open-line : Fam M
-  no-open-line = λ _. ?
-"
-    );
-    with(&src, |c| {
-        let goals = |name: &str| -> Vec<String> {
-            let d = c.decls.iter().find(|d| d.name == name).expect(name);
-            assert!(d.errors.is_empty(), "{name}: {:?}", d.errors);
-            // (whether `Same`'s implicit argument is shown is another rule's matter)
-            let shown = |g: &crate::report::Goal| {
-                g.goal
-                    .as_ref()
-                    .expect("a goal")
-                    .glued
-                    .replace("{A = ℕ} ", "")
-            };
-            d.goals.iter().map(shown).collect()
-        };
-        let goal = |name: &str| goals(name).remove(0);
-        assert_eq!(
-            ["unnamed", "written", "other", "no-open-line"].map(goal),
-            ["Same 𝟙' 𝟙", "Same 𝟙 M.one", "Same w 𝟙", "Same 𝟙 M.one"]
-        );
-        // (a text that binds the spelling somewhere writes the field by the name nowhere; the name is kept from its `_` all the same)
-        assert_eq!(goals("both"), ["Same 𝟙' M.one", "Same 𝟙 M.one"]);
-    });
-}
-
-/// A sentence of a refusal, and a pattern that a refusal proposes, write an item the way a term printed at that place would: in the best way that
-/// nothing hides there, and whole only where each is hidden. It is a
-/// `where` function that hides a way at one place: a variable of the declaration's own text removes the way for the whole declaration. The clause
-/// that is proposed is pasted in, and read.
-#[test]
-fn a_sentence_and_a_proposed_pattern_take_the_next_way_that_is_free() {
-    // (the first refusal of `t`, if it has one)
-    let checked = |app: &str| -> Option<String> {
-        let files = [
-            (
-                "lib.Low",
-                "pub record R : Type 1 where\n  pub f : Type 0\n\npub data Two : Type 0 where\n  ff tt : Two\n",
-            ),
-            ("lib.Zed", "pub from lib.Low use R, Two, ff, tt\n"),
-        ];
-        let app = app.to_string();
-        antt_terms::with_large_stack(move |stack| {
-            let files = files.map(|(name, text)| (name.to_string(), text.to_string()));
-            let mut modules = MemoryModules(files.into_iter().collect());
-            let c = check_with(&app, "lib.App", &mut modules, CheckOptions::on(stack));
-            assert!(c.stopped.is_none(), "{:?}", c.stopped);
-            let d = c.decls.iter().find(|d| d.name == "t").expect("t");
-            d.errors.first().map(|e| e.words().into_owned())
+/// The laid-out stream rendered with `⟨ ;; ⟩` for the virtual tokens.
+fn lay(src: &str) -> String {
+    let toks = layout(src, lex(src).unwrap()).unwrap_or_else(|e| panic!("{}", e.render(src)));
+    toks.toks
+        .iter()
+        .map(|t| match t.kind {
+            TokKind::VOpen => "⟨".to_string(),
+            TokKind::VSep => ";;".to_string(),
+            TokKind::VClose => "⟩".to_string(),
+            TokKind::Eof => "$".to_string(),
+            _ => t.span.text(src).to_string(),
         })
-    };
-    let block = |wheres: &str| -> String {
-        let bound: String = (wheres.split_whitespace())
-            .map(|name| format!("\n    {name} : Type 1\n    {name} = Type 0"))
-            .collect();
-        match bound.is_empty() {
-            true => bound,
-            false => format!("\n  where{bound}"),
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn lay_err(src: &str) -> String {
+    match layout(src, lex(src).unwrap()) {
+        Ok(_) => panic!("expected a layout error for:\n{src}"),
+        Err(e) => {
+            assert_eq!(e.kind, SyntaxErrorKind::Layout, "{}", e.render(src));
+            e.render(src)
         }
-    };
-    // the record's name in a sentence
-    for (wheres, said) in [
-        ("", "record `R` has no field"),
-        ("R", "record `Z.R` has no field"),
-        ("R Z", "record `lib.Low.R` has no field"),
-    ] {
-        let words = checked(&format!(
-            "from lib.Low use R\nuse lib.Zed as Z\n\nabbrev t : (r : lib.Low.R) → Type 0\nt r = r.nope{}\n",
-            block(wheres)
-        ))
-        .expect("a refusal");
-        assert!(words.contains(said), "{wheres}: {words}");
-    }
-    // the constructor in the clause that is proposed for a case which is missing
-    for (wheres, proposed, not) in [("", "L.tt", "Zed.tt"), ("L", "Zed.tt", "L.tt")] {
-        let text = |more: &str| {
-            format!(
-                "use lib.Low as L\nuse lib.Zed as Zed\n\nabbrev t : lib.Low.Two → Type 1\nt lib.Low.ff = Type 0{more}{}\n",
-                block(wheres)
-            )
-        };
-        let words = checked(&text("")).expect("a refusal");
-        assert!(
-            super::told_to_write_whole(&words) == [format!("t {proposed} = …")]
-                && !words.contains(not),
-            "{wheres}: {words}"
-        );
-        assert_eq!(
-            checked(&text(&format!("\nt {proposed} = Type 0"))),
-            None,
-            "{wheres}"
-        );
     }
 }
 
-/// A binder whose name antt picks is not spelled like a part of the name of an operator that is in scope where the text is shown: no binder can be
-/// written so. Each print is pasted back and read. An operator that is declared below is not in
-/// scope yet, one behind a qualifier is never written in operator form, and `count_0` is no operator's name.
 #[test]
-fn a_printed_binder_is_not_spelled_like_a_part_of_an_operators_name() {
-    const IS: &str = "
-data Is : ℕ → Type 0 where
-  is : (n : ℕ) → Is n
-
-record Ops : Type 0 where
-  ◌x◌ : ℕ → ℕ → ℕ
-";
-    const OPERATOR: &str = "
-infixl 6 ◌x◌
-abbrev pub ◌x◌ : ℕ → ℕ → ℕ
-n x m = n
-";
-    const ELIM: &str = "Is (elim n as (λ m. ℕ) [ zero ↦ zero | suc _ ↦ zero ])";
-    // (the goal of `t`, if it has one, the lines of its context, and `t`'s refusals)
-    let checked = |low: String, app: String| {
-        antt_terms::with_large_stack(move |stack| {
-            let mut low = MemoryModules([("lib.Low".to_string(), low)].into_iter().collect());
-            let c = check_with(&app, "lib.App", &mut low, CheckOptions::on(stack));
-            assert!(c.stopped.is_none(), "{:?}", c.stopped);
-            let d = c.decls.iter().find(|d| d.name == "t").expect("t");
-            let errors: Vec<String> = d.errors.iter().map(|e| e.words().into_owned()).collect();
-            let goal = d.goals.first();
-            let context: Vec<String> = (goal.iter().flat_map(|g| &g.context))
-                .map(|line| line.name.clone())
-                .collect();
-            let shown = goal.and_then(|g| g.goal.as_ref()).map(|g| g.glued.clone());
-            (shown, context, errors)
-        })
-    };
-    // (the binders named `x` stand above the operator, where `x` is no part yet)
-    let low = format!(
-        "{}\nabbrev pub count_0 : ℕ\ncount_0 = zero\n\nabbrev pub F : Type 0\nF = (x : ℕ) → ℕ\n\n\
-         pub data T : Type 0 where\n  mk : (x : ℕ) → T\n{OPERATOR}",
-        PRE.replace("data ℕ", "pub data ℕ")
-    );
-    let (plain, primed) = ("suc x ↦ 0", "suc x' ↦ 0");
-    let names = "from lib.Low use ℕ, zero, suc";
-    let simple = format!("t : (n : ℕ) → {ELIM}\nt n = ");
-    for (what, header, above, clause, after, case) in [
-        ("no operator", names, "", &*simple, "", plain),
-        ("declared above", names, OPERATOR, &simple, "", primed),
-        ("declared below", names, "", &simple, OPERATOR, plain),
-        (
-            "brought",
-            "from lib.Low use ℕ, zero, suc, ◌x◌",
-            "",
-            &simple,
-            "",
-            primed,
-        ),
-        (
-            "behind a qualifier",
-            "from lib.Low use ℕ, zero, suc\nuse lib.Low as Q",
-            "",
-            &simple,
-            "",
-            plain,
-        ),
-        (
-            "a where function",
-            names,
-            "",
-            &simple,
-            "  where\n    infixl 6 ◌x◌\n    ◌x◌ : ℕ → ℕ → ℕ\n    a x b = a\n",
-            primed,
-        ),
-        (
-            "a variable",
-            names,
-            "",
-            &format!("t : (ℕ → ℕ → ℕ) → (n : ℕ) → {ELIM}\nt ◌x◌ n = "),
-            "",
-            primed,
-        ),
-        (
-            "an open line",
-            names,
-            "abbrev ops : Ops\nops = record { ◌x◌ = λ a b. a }\n\nopen ops use ◌x◌\n",
-            &simple,
-            "",
-            primed,
-        ),
-    ] {
-        let text = |body: &str| format!("{header}\n{IS}{above}\n{clause}{body}\n{after}");
-        let (shown, _, errors) = checked(low.clone(), text("?"));
-        let shown = shown.unwrap_or_else(|| panic!("{what}: a goal: {errors:?}"));
-        assert!(shown.contains(case), "{what}: {shown}");
-        let (_, _, errors) = checked(
-            low.clone(),
-            text(&format!("let pasted : {shown} = ? in pasted")),
-        );
-        assert!(errors.is_empty(), "{what}: {shown}: {errors:?}");
-    }
-    // `count_0` is no operator's name, so `count` is no part: a binder of another module's keeps its name
-    let text = format!(
-        "from lib.Low use ℕ, zero, suc, count_0\n{IS}\ndata Of (A : Type 0) : Type 0 where\n  of : Of A\n\n\
-         t : Of ((count : ℕ) → Is count)\nt = ?\n"
-    );
-    let (shown, _, errors) = checked(low.clone(), text);
+fn blocks_items_continuations() {
+    let src = "\
+data N : T where
+  z : N
+  s : N
+    → N
+f : N
+f = s
+  z";
     assert_eq!(
-        shown.as_deref(),
-        Some("Of ((count : ℕ) → Is count)"),
-        "{errors:?}"
+        lay(src),
+        "⟨ data N : T where ⟨ z : N ;; s : N → N ⟩ ;; f : N ;; f = s z ⟩ $"
     );
-    // a variable of the context whose name is only a hint, from another module's binder
-    for (header, name) in [
-        ("from lib.Low use ℕ, zero, suc, F", "x"),
-        ("from lib.Low use ℕ, zero, suc, F, ◌x◌", "x'"),
-    ] {
-        let (_, context, errors) = checked(low.clone(), format!("{header}\n\nt : F\nt _ = ?\n"));
-        assert_eq!(context, [name], "{header}: {errors:?}");
-    }
-    // the variable in a case that a refusal proposes, named after the constructor's field, or left unnamed
-    for (header, proposed) in [
-        ("from lib.Low use ℕ, zero, suc, T, mk", "mk x"),
-        ("from lib.Low use ℕ, zero, suc, T, mk, ◌x◌", "mk _"),
-    ] {
-        let text = format!("{header}\n\nt : T → ℕ\nt u = elim u as (λ _. ℕ) [ ]\n");
-        let (_, _, errors) = checked(low.clone(), text);
-        assert!(
-            errors.iter().any(|e| e.contains(&format!("{proposed} ↦"))),
-            "{header}: {errors:?}"
+}
+
+#[test]
+fn empty_and_one_line_blocks() {
+    // empty at end of file, empty before a less-indented line, one-line block
+    assert_eq!(lay("data E : T where"), "⟨ data E : T where ⟨ ⟩ ⟩ $");
+    assert_eq!(
+        lay("data E : T where\nf : E"),
+        "⟨ data E : T where ⟨ ⟩ ;; f : E ⟩ $"
+    );
+    assert_eq!(
+        lay("data B : T where tt ff : B\nx : B"),
+        "⟨ data B : T where ⟨ tt ff : B ⟩ ;; x : B ⟩ $"
+    );
+    // a same-line block continues on later lines at its own column
+    assert_eq!(
+        lay("data B : T where tt : B\n                 ff : B"),
+        "⟨ data B : T where ⟨ tt : B ;; ff : B ⟩ ⟩ $"
+    );
+}
+
+#[test]
+fn nested_where_and_mutual_close_together() {
+    let src = "\
+mutual
+  f : A
+  f = g where
+    g : A
+    g = a
+h : B";
+    assert_eq!(
+        lay(src),
+        "⟨ mutual ⟨ f : A ;; f = g where ⟨ g : A ;; g = a ⟩ ⟩ ;; h : B ⟩ $"
+    );
+    // `where` on its own continuation line opens the block at the next line's column
+    let src = "f = g\n  where\n  g : A\n  g = a";
+    assert_eq!(lay(src), "⟨ f = g where ⟨ g : A ;; g = a ⟩ ⟩ $");
+}
+
+#[test]
+fn brackets_suspend_layout() {
+    // inside a bracket, lines emit nothing — even at a column that would otherwise close or
+    // separate — and the matching closer may return to the block column exactly
+    let src = "\
+f = elim [
+  | z ↦ a
+  | s n ↦ b
+]
+g = c";
+    assert_eq!(lay(src), "⟨ f = elim [ | z ↦ a | s n ↦ b ] ;; g = c ⟩ $");
+    let src = "\
+r = record {
+  x = a;
+}";
+    assert_eq!(lay(src), "⟨ r = record { x = a ; } ⟩ $");
+    // nested groups close innermost-first, so each closer on its own line at the block column
+    // closes the group that is innermost at that point
+    let src = "f = g (h [\n  | z ↦ (k\n  x)\n  ]\n)";
+    assert_eq!(lay(src), "⟨ f = g ( h [ | z ↦ ( k x ) ] ) ⟩ $");
+}
+
+/// §2.2 rule (5): a `do` block.
+#[test]
+fn do_blocks() {
+    // on the next line, right of the block around it; on `do`'s own line; nested
+    assert_eq!(
+        lay("f = do\n  x ← a\n  b\ng = c"),
+        "⟨ f = do ⟨ x ← a ;; b ⟩ ;; g = c ⟩ $"
+    );
+    assert_eq!(
+        lay("f = do x ← a\n       b\n         c\ng = c"),
+        "⟨ f = do ⟨ x ← a ;; b c ⟩ ;; g = c ⟩ $"
+    );
+    assert_eq!(
+        lay("f = do\n  x ← a\n  k λ _. do\n    y ← b\n    c\n  d"),
+        "⟨ f = do ⟨ x ← a ;; k λ _ . do ⟨ y ← b ;; c ⟩ ;; d ⟩ ⟩ $"
+    );
+    // empty: nothing right of the block around it follows
+    assert_eq!(lay("f = do\ng = c"), "⟨ f = do ⟨ ⟩ ;; g = c ⟩ $");
+    assert_eq!(lay("f = do"), "⟨ f = do ⟨ ⟩ ⟩ $");
+    // inside a bracket: it opens there, and the closer ends it, wherever the closer stands
+    assert_eq!(
+        lay("f = g (do\n  x ← a\n  b) c"),
+        "⟨ f = g ( do ⟨ x ← a ;; b ⟩ ) c ⟩ $"
+    );
+    assert_eq!(
+        lay("f = g (do\n    x ← a\n    b\n    ) c"),
+        "⟨ f = g ( do ⟨ x ← a ;; b ⟩ ) c ⟩ $"
+    );
+    assert_eq!(lay("f = g (do\n    b\n  ) c"), "⟨ f = g ( do ⟨ b ⟩ ) c ⟩ $");
+    assert_eq!(lay("f = (do)"), "⟨ f = ( do ⟨ ⟩ ) ⟩ $");
+    // …and so does a separator of that bracket, but not one of a bracket inside the block
+    assert_eq!(
+        lay("f = elim [ z ↦ do a | s n ↦ do b ]"),
+        "⟨ f = elim [ z ↦ do ⟨ a ⟩ | s n ↦ do ⟨ b ⟩ ]  ⟩ $".replace("  ", " ")
+    );
+    assert_eq!(
+        lay("f = (do\n  a\n  b , c)"),
+        "⟨ f = ( do ⟨ a ;; b ⟩ , c ) ⟩ $"
+    );
+    assert_eq!(
+        lay("r = record {\n  x = do\n    a\n    b;\n  y = c;\n}"),
+        "⟨ r = record { x = do ⟨ a ;; b ⟩ ; y = c ; } ⟩ $"
+    );
+    assert_eq!(
+        lay("f = (do\n  g (a , b)\n  [ φ ↦ c | ψ ↦ d ])"),
+        "⟨ f = ( do ⟨ g ( a , b ) ;; [ φ ↦ c | ψ ↦ d ] ⟩ ) ⟩ $"
+    );
+    // a bracket opened inside the block suspends the block's layout, as any bracket does
+    assert_eq!(
+        lay("f = do\n  g (a\n    b)\n  c"),
+        "⟨ f = do ⟨ g ( a b ) ;; c ⟩ ⟩ $"
+    );
+    assert!(lay_err("f = do\n  g (a\n  b)\n  c").contains("still open"));
+    // the line that ends it may go on with the item around it
+    assert_eq!(
+        lay("f = do\n    a\n    b\n  where\n    a = c"),
+        "⟨ f = do ⟨ a ;; b ⟩ where ⟨ a = c ⟩ ⟩ $"
+    );
+    assert_eq!(
+        lay("f = let x = do\n          a\n          b\n    in x"),
+        "⟨ f = let x = do ⟨ a ;; b ⟩ in x ⟩ $"
+    );
+    // `where`, `in` and `=` begin no statement: at the block's own column they end it
+    assert_eq!(
+        lay("f = do\n  a\n  b\n  where\n    a = c"),
+        "⟨ f = do ⟨ a ;; b ⟩ where ⟨ a = c ⟩ ⟩ $"
+    );
+    assert_eq!(
+        lay("f = let x = do\n  a\n  b\n  in x"),
+        "⟨ f = let x = do ⟨ a ;; b ⟩ in x ⟩ $"
+    );
+    assert_eq!(
+        lay("f = let x : do\n  a\n  = b in x"),
+        "⟨ f = let x : do ⟨ a ⟩ = b in x ⟩ $"
+    );
+    // …right of it they are the statement's
+    assert_eq!(
+        lay("f = do\n  let x = a\n    in x\n  b"),
+        "⟨ f = do ⟨ let x = a in x ;; b ⟩ ⟩ $"
+    );
+    // after a block of DECLARATIONS a line between two columns is the error it was
+    assert!(lay_err("f = a where\n    a = do\n      b\n  c").contains("left of those items"));
+}
+
+/// §2.2 rule (6): a `;` ends a `do` block only where it is a record's; every other is left in the
+/// block that it stands in.
+#[test]
+fn a_semicolon_ends_a_do_block_only_in_a_records_braces() {
+    assert_eq!(lay("f = do a ; b"), "⟨ f = do ⟨ a ; b ⟩ ⟩ $");
+    // beside new lines: the block's column is its first statement's
+    assert_eq!(
+        lay("f = do a ; b\n       c ; d\n         e\ng = h"),
+        "⟨ f = do ⟨ a ; b ;; c ; d e ⟩ ;; g = h ⟩ $"
+    );
+    // the innermost open block holds it, so an inner block on one line takes the rest
+    assert_eq!(
+        lay("f = do a ; k λ r. do b ; c"),
+        "⟨ f = do ⟨ a ; k λ r . do ⟨ b ; c ⟩ ⟩ ⟩ $"
+    );
+    assert_eq!(
+        lay("f = do a ; k (λ r. do b ; c) ; d"),
+        "⟨ f = do ⟨ a ; k ( λ r . do ⟨ b ; c ⟩ ) ; d ⟩ ⟩ $"
+    );
+    assert_eq!(
+        lay("f = do a ; k do b\n                c\n         ; d"),
+        "⟨ f = do ⟨ a ; k do ⟨ b ;; c ⟩ ; d ⟩ ⟩ $"
+    );
+    // no other bracket has a `;` of its own
+    assert_eq!(lay("f = (do a ; b)"), "⟨ f = ( do ⟨ a ; b ⟩ ) ⟩ $");
+    assert_eq!(lay("f = (do a ; b , c)"), "⟨ f = ( do ⟨ a ; b ⟩ , c ) ⟩ $");
+    assert_eq!(
+        lay("f = g {x = do a ; b}"),
+        "⟨ f = g { x = do ⟨ a ; b ⟩ } ⟩ $"
+    );
+    assert_eq!(lay("f = {! do a ; b !}"), "⟨ f = {! do ⟨ a ; b ⟩ !} ⟩ $");
+    assert_eq!(
+        lay("f = elim [ z ↦ do a ; b | s n ↦ do c ; d ]"),
+        "⟨ f = elim [ z ↦ do ⟨ a ; b ⟩ | s n ↦ do ⟨ c ; d ⟩ ] ⟩ $"
+    );
+    // a record's: it ends every block opened in the braces, and none opened in a bracket inside them
+    assert_eq!(
+        lay("r = record { x = do a ; y = b }"),
+        "⟨ r = record { x = do ⟨ a ⟩ ; y = b } ⟩ $"
+    );
+    assert_eq!(
+        lay("r = record { x = k λ r. do a ; y = do k do b ; }"),
+        "⟨ r = record { x = k λ r . do ⟨ a ⟩ ; y = do ⟨ k do ⟨ b ⟩ ⟩ ; } ⟩ $"
+    );
+    assert_eq!(
+        lay("r = record\n  { x = do a ; y = b }"),
+        "⟨ r = record { x = do ⟨ a ⟩ ; y = b } ⟩ $"
+    );
+    assert_eq!(
+        lay("r = record { x = (do a ; b) ; y = c }"),
+        "⟨ r = record { x = ( do ⟨ a ; b ⟩ ) ; y = c } ⟩ $"
+    );
+    // (an update's braces are a record's; those that follow a record's value are not)
+    assert_eq!(
+        lay("r = record p { x = do a ; y = b }"),
+        "⟨ r = record p { x = do ⟨ a ⟩ ; y = b } ⟩ $"
+    );
+    assert_eq!(
+        lay("r = record (do a ; b) { x = do a ; y = b }"),
+        "⟨ r = record ( do ⟨ a ; b ⟩ ) { x = do ⟨ a ⟩ ; y = b } ⟩ $"
+    );
+    assert_eq!(
+        lay("r = f record { x = a } { y = do a ; b }"),
+        "⟨ r = f record { x = a } { y = do ⟨ a ; b ⟩ } ⟩ $"
+    );
+    // (nor are a declaration's; a statement may begin with an update)
+    for mark in ["", "pub "] {
+        assert_eq!(
+            lay(&format!("x = y\n{mark}record R {{x : do a ; b}} : T where")),
+            format!("⟨ x = y ;; {mark}record R {{ x : do ⟨ a ; b ⟩ }} : T where ⟨ ⟩ ⟩ $")
         );
     }
-}
-
-/// An operator comes into scope, and a saved text follows: the group's own text is the same, and its record is held to the question whether `x` is a
-/// part of an operator's name. Over the cache as from scratch: for an operator that a `use` line comes to bring, and for
-/// one that comes to be declared above.
-#[test]
-fn an_operator_that_comes_into_scope_moves_a_saved_binder() {
-    let dir = std::env::temp_dir().join(format!("antt-an-operator-comes-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("src")).unwrap();
-    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
-    write("antt-project.json", r#"{"name":"lib"}"#);
-    write("src/Lib.antt", "pub mod Low\npub mod App\n");
-    const OPERATOR: &str = "infixl 6 ◌x◌\nabbrev pub ◌x◌ : ℕ → ℕ → ℕ\nn x m = n\n";
-    write(
-        "src/Low.antt",
-        &format!("pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n{OPERATOR}"),
+    assert_eq!(
+        lay("r = record (f a).p.0 { x = do a ; y = b }"),
+        "⟨ r = record ( f a ) .p .0 { x = do ⟨ a ⟩ ; y = b } ⟩ $"
     );
-    let app = |names: &str, above: &str| {
-        let text = format!(
-            "from lib.Low use {names}\n\ndata Is : ℕ → Type 0 where\n  is : (n : ℕ) → Is n\n\n{above}\n\
-             t : (n : ℕ) → Is (elim n as (λ m. ℕ) [ zero ↦ zero | suc _ ↦ zero ])\nt n = ?\n"
-        );
-        write("src/App.antt", &text);
-    };
-    let case = |cache: bool| {
-        let (path, cache_dir) = (dir.join("src/App.antt"), dir.join("cache"));
-        antt_terms::with_large_stack(move |stack| {
-            let src = std::fs::read_to_string(&path).unwrap();
-            let cache = cache.then_some(crate::session::Cache {
-                dir: cache_dir,
-                threads: 0,
-            });
-            // (with holes allowed `t` is admitted by its signature, so that its group has a record, which holds the goal's text)
-            let opts = CheckOptions {
-                cache,
-                allow_holes: true,
-                ..CheckOptions::on(stack)
-            };
-            let c = crate::session::check_path(&path, &src, opts);
-            assert!(c.stopped.is_none(), "{:?}", c.stopped);
-            let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-            let goal = &t.goals[0].goal.as_ref().expect("a goal").glued;
-            let from = goal.find("suc ").expect("the case");
-            goal[from..]
-                .split(" ↦")
-                .next()
-                .expect("a pattern")
-                .to_string()
-        })
-    };
-    for (names, above, pattern) in [
-        ("ℕ, zero, suc", "", "suc x"),
-        ("ℕ, zero, suc, ◌x◌", "", "suc x'"),
-        ("ℕ, zero, suc", "", "suc x"),
-        ("ℕ, zero, suc", OPERATOR, "suc x'"),
-        ("ℕ, zero, suc", "", "suc x"),
-    ] {
-        app(names, above);
-        assert_eq!(case(false), pattern, "{names}, {above:?}, from scratch");
-        for _ in 0..2 {
-            assert_eq!(case(true), pattern, "{names}, {above:?}, over the cache");
-        }
-    }
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        lay("r = record ({ x = do a ; b })"),
+        "⟨ r = record ( { x = do ⟨ a ; b ⟩ } ) ⟩ $"
+    );
+    assert_eq!(
+        lay("r = do record p { x = do a ; y = b }"),
+        "⟨ r = do ⟨ record p { x = do ⟨ a ⟩ ; y = b } ⟩ ⟩ $"
+    );
+    // …nor the block that the record stands in
+    assert_eq!(
+        lay("f = do x ← record { y = do a ; z = b } ; c"),
+        "⟨ f = do ⟨ x ← record { y = do ⟨ a ⟩ ; z = b } ; c ⟩ ⟩ $"
+    );
+    // where no `do` block is open, or a bracket was opened since, it is the parser's to refuse
+    assert_eq!(lay("f = a ; b"), "⟨ f = a ; b ⟩ $");
+    assert_eq!(lay("f = do g (a ; b)"), "⟨ f = do ⟨ g ( a ; b ) ⟩ ⟩ $");
 }
 
-/// An item cannot be renamed. Where its one bare word is a part of the name of an operator in scope, `x` under a later `_x_`, the word would be
-/// read as the part: antt writes `(x)`, which is always the name, and the print reads back.
+/// A term by itself stands in no block: only its own `do`s open any, a line may begin anywhere, and
+/// a term with no `do` comes back token for token.
 #[test]
-fn a_printed_item_that_is_spelled_like_a_part_of_an_operators_name_stands_in_parentheses() {
-    let text = |operator: &str, ty: &str| {
-        format!(
-            "data N : Type 0 where\n  z : N\n\nx : N\nx = z\n\ndata P : N → Type 0 where\n  mk : (n : N) → P n\n\n\
-             {operator}u : {ty}\nu = mk (x)\n\nt : {ty}\nt = ?h\n"
-        )
-    };
-    let shown = |operator: &str, ty: &str| {
-        with(&text(operator, ty), |c| {
-            let said: Vec<String> = (c.stopped.iter())
-                .chain(c.decls.iter().flat_map(|d| &d.errors))
-                .map(|e| e.message.finding().to_string())
-                .collect();
-            assert_eq!(said, [""; 0]);
-            let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-            let stack = antt_terms::StackBudget::UNLIMITED;
-            (
-                t.goals[0].goal_text(),
-                c.type_of("u", stack).expect("admitted"),
-            )
-        })
-    };
-    let operator = "infixl 6 ◌x◌\n◌x◌ : N → N → N\na x b = a\n\n";
-    let (goal, ty) = shown(operator, "P (x)");
-    assert_eq!((&*goal, &*ty), ("P (x)", "P (x)"));
-    // (pasted in the type's place, it gives itself)
-    assert_eq!(shown(operator, &goal).0, goal);
-    // (with no such operator the word stands bare)
-    let (goal, ty) = shown("", "P (x)");
-    assert_eq!((&*goal, &*ty), ("P x", "P x"));
-    // (a variable in view that is an operator counts too)
-    let under = "f : (◌x◌ : N → N → N) → P (x)\nf ◌x◌ = ?g\n\n";
-    let goal = with(&text(under, "P (x)"), |c| {
-        let f = c.decls.iter().find(|d| d.name == "f").expect("f");
-        f.goals[0].goal_text()
-    });
-    assert_eq!(goal, "P (x)");
-    // (a constructor at the head of an `elim`'s case: the print is a term that antt takes, and gives itself)
-    let cases = |body: &str| {
-        format!(
-            "data N : Type 0 where\n  z : N\n\ndata D : Type 0 where\n  x : N → D\n\nabbrev f : D → N\nf (x n) = n\n\n\
-             {operator}abbrev g : D → N\ng = {body}\n"
-        )
-    };
-    let nf = |body: &str| {
-        with(&cases(body), |c| {
-            let said: Vec<String> = (c.stopped.iter())
-                .chain(c.decls.iter().flat_map(|d| &d.errors))
-                .map(|e| e.message.finding().to_string())
-                .collect();
-            assert_eq!(said, [""; 0]);
-            c.normal_form("g").expect("admitted")
-        })
-    };
-    let printed = nf("f");
-    assert!(printed.contains("(x) n ↦"), "{printed}");
-    assert_eq!(nf(&printed), printed);
-}
-
-/// So does a variable. It was bound before the operator came into view, so it keeps its name, and under the operator that name is read as the part: `λ x _x_. (x)`.
-/// The operator is a later binder of the printed term, a later variable of the context, an item of the block whose parameter the variable is, a `where` function, or a later
-/// field of the variable's own record. Each goal is pasted as the type of a `let` at its hole, and shows itself again.
-#[test]
-fn a_printed_variable_that_is_spelled_like_a_part_of_a_later_operators_name_stands_in_parentheses()
-{
-    const PRE: &str = "data N : Type 0 where\n  z : N\n\ndata P : N → Type 0 where\n  mk : (n : N) → P n\n\n\
-                       G : (n : N) → P n → Type 0\nG n p = N\n\n";
-    let checked = |text: &str, ask: fn(&Checked) -> String| {
-        with(&format!("{PRE}{text}"), move |c| {
-            let said: Vec<String> = (c.stopped.iter())
-                .chain(c.decls.iter().flat_map(|d| &d.errors))
-                .map(|e| e.message.finding().to_string())
-                .collect();
-            assert_eq!(said, [""; 0]);
-            ask(c)
-        })
-    };
-    let nf = |body: &str| {
-        let text = format!("abbrev u : (x : N) → (◌x◌ : N → N → N) → N\nu = {body}\n");
-        checked(&text, |c| c.normal_form("u").expect("admitted"))
-    };
-    assert_eq!(nf("λ x ◌x◌. (x)"), "λ x ◌x◌. (x)");
-    assert_eq!(nf("λ x ◌y◌. x"), "λ x ◌y◌. x");
-    // the text, with `#` for the body that has the hole
-    for text in [
-        "t : (x : N) → (◌x◌ : N → N → N) → P (x)\nt x ◌x◌ = #\n",
-        "mod _ (x : N) where\n  infixl 6 ◌x◌\n  ◌x◌ : N → N → N\n  a x b = a\n\n  t : P (x)\n  t = #\n",
-        "t : (x : N) → P x\nt x = #\n  where\n    infixl 6 ◌x◌\n    ◌x◌ : N → N → N\n    a x b = a\n",
-    ] {
-        let goal = |body: &str| {
-            checked(&text.replace('#', body), |c| {
-                let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-                t.goals[0].goal_text()
+fn a_term_by_itself() {
+    use crate::layout::layout_term;
+    use crate::span::{LineMap, Span};
+    use crate::token::lex_stretch;
+    let lay = |src: &str, from: usize| {
+        let at = Span {
+            start: from as u32,
+            end: src.len() as u32,
+        };
+        let raw =
+            lex_stretch(src, at, &[], &LineMap::new(src), crate::token::Guests::NONE).unwrap();
+        let before = raw.toks.len();
+        let toks = layout_term(src, raw).unwrap_or_else(|e| panic!("{}", e.render(src)));
+        let shown = (toks.toks.iter())
+            .map(|t| match t.kind {
+                TokKind::VOpen => "⟨".to_string(),
+                TokKind::VSep => ";;".to_string(),
+                TokKind::VClose => "⟩".to_string(),
+                TokKind::Eof => "$".to_string(),
+                _ => t.span.text(src).to_string(),
             })
-        };
-        assert_eq!(goal("?h"), "P (x)", "{text}");
-        assert_eq!(goal("let it : P (x) = ?h in it"), "P (x)", "{text}");
+            .collect::<Vec<_>>()
+            .join(" ");
+        (shown, toks.toks.len() - before)
+    };
+    for src in [
+        "f x",
+        "  f\nx\n      (y\nz)\n [ φ ↦ a\n| ψ ↦ b ]",
+        "f where\n  x",
+        "mutual\n  x\ny",
+        "(f\n",
+    ] {
+        assert_eq!(lay(src, 0).1, 0, "{src}");
     }
-    // (In a formula antt reads a name and no term: there a dimension stands bare, and `(x) = 1` is refused.)
-    let in_a_face = |body: &str| {
-        format!(
-            "mod _ (x y : 𝕀) where\n  infixl 6 ◌x◌\n  ◌x◌ : N → N → N\n  a x b = a\n\n  \
-             t : (B : Type 0) (b : B) (Z : B → Type 0) → Z (hcom 0 1 b [ x = 1 ∧ y = 0 ↦ j. b ])\n  t B b Z = {body}\n"
-        )
-    };
-    let goal = |body: &str| {
-        checked(&in_a_face(body), |c| {
-            let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-            t.goals[0].goal_text()
-        })
-    };
-    let shown = goal("?h");
-    assert!(shown.contains("[ x = 1 ∧ y = 0 ↦ j. b ]"), "{shown}");
-    assert_eq!(goal(&format!("let it : {shown} = ?h in it")), shown);
-    // (so does a cofibration variable that is a face by itself)
-    let a_variable = |body: &str| {
-        format!(
-            "mod _ (φ : 𝔽) where\n  infixl 6 ◌φ◌\n  ◌φ◌ : N → N → N\n  a φ b = a\n\n  \
-             t : (B : Type 0) (b : B) (Z : B → Type 0) → Z (hcom 0 1 b [ φ ↦ j. b ])\n  t B b Z = {body}\n"
-        )
-    };
-    let goal = |body: &str| {
-        checked(&a_variable(body), |c| {
-            let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-            t.goals[0].goal_text()
-        })
-    };
-    let shown = goal("?h");
-    assert!(shown.contains("[ φ ↦ j. b ]"), "{shown}");
-    assert_eq!(goal(&format!("let it : {shown} = ?h in it")), shown);
-    let in_a_record =
-        "record Q (x : N) : Type 0 where\n  infixl 6 ◌x◌\n  ◌x◌ : N → N → N\n  k : G (x) ?h\n";
-    let goal = checked(in_a_record, |c| {
-        let q = c.decls.iter().find(|d| d.name == "Q").expect("Q");
-        q.goals[0].goal_text()
-    });
-    assert_eq!(goal, "P (x)");
-}
-
-/// A label of a record type cannot be renamed either: it is part of the type. So it may be spelled like a part of the name of an operator in scope, where any other binder is refused
-/// (spec §2.4). Below `_x_` a goal shows `record {x : N}`, and that text is read there as the same type. A later field's type writes the label `(x)`.
-#[test]
-fn a_record_types_label_may_be_spelled_like_a_part_of_an_operators_name() {
-    let text = |ty: &str| {
-        format!(
-            "data N : Type 0 where\n  z : N\n\ndata P : N → Type 0 where\n  mk : (n : N) → P n\n\nabbrev T : Type 0\nT = record {{ x : N }}\n\n\
-             abbrev D : Type 0\nD = record {{ x : N ; y : P x }}\n\ninfixl 6 ◌x◌\n◌x◌ : N → N → N\na x b = a\n\n\
-             t : {ty}\nt = ?h\n\nsame : T → record {{ x : N }}\nsame r = r\n\nsame-too : D → record {{ x : N ; y : P (x) }}\nsame-too r = r\n\n\
-             made : record {{ x : N ; y : P (x) }}\nmade = record {{ x = z ; y = mk z }}\n"
-        )
-    };
-    let shown = |ty: &str| {
-        with(&text(ty), |c| {
-            let said: Vec<String> = (c.stopped.iter())
-                .chain(c.decls.iter().flat_map(|d| &d.errors))
-                .map(|e| e.message.finding().to_string())
-                .collect();
-            assert_eq!(said, [""; 0]);
-            let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-            let goal = t.goals[0].goal.as_ref().expect("a type");
-            (goal.normal.clone()).unwrap_or_else(|| t.goals[0].goal_text())
-        })
-    };
-    assert_eq!(shown("T"), "record {x : N}");
-    assert_eq!(shown("record {x : N}"), "record {x : N}");
-    // (a later field's type shows the label in parentheses, as any variable under the operator, and that text is read as the same type)
-    assert_eq!(shown("D"), "record {x : N; y : P (x)}");
+    // the request's shape: the term begins in the middle of a line of another language's text
+    let src = "ensures { do d ← p\n             a ← q\n             after λ _. do\n               e ← p\n               claim e a d";
     assert_eq!(
-        shown("record {x : N; y : P (x)}"),
-        "record {x : N; y : P (x)}"
+        lay(src, "ensures { ".len()).0,
+        "do ⟨ d ← p ;; a ← q ;; after λ _ . do ⟨ e ← p ;; claim e a d ⟩ ⟩ $"
     );
-    // (any other binder so spelled is refused as before)
-    let refused = with(
-        "data N : Type 0 where\n  z : N\n\ninfixl 6 ◌x◌\n◌x◌ : N → N → N\na x b = a\n\nf : N → N\nf = λ x. z\n",
-        |c| {
-            format!(
-                "{:?}",
-                c.decls
-                    .iter()
-                    .flat_map(|d| &d.errors)
-                    .map(|e| e.message.finding().to_string())
-                    .collect::<Vec<_>>()
-            )
+    // …and the formatter joins it, since it fits
+    let formatted = crate::fmt::format_term(
+        src,
+        Span {
+            start: "ensures { ".len() as u32,
+            end: src.len() as u32,
         },
+        &[],
+        &crate::plugin::Plugins::default(),
+        crate::fmt::Place {
+            column: 10,
+            indent: 0,
+        },
+        antt_terms::StackBudget::UNLIMITED,
     );
-    assert!(refused.contains("cannot be bound here"), "{refused}");
+    assert_eq!(
+        formatted.map_err(|e| e.message).as_deref(),
+        Ok("do d ← p; a ← q; after λ _. do e ← p; claim e a d")
+    );
+    // the same where the term stands further down in the host's text
+    let place = crate::fmt::Place {
+        column: 10,
+        indent: 0,
+    };
+    let further_down = |src: &str| {
+        let lower = format!("one\ntwo\n{src}");
+        let at = Span::new("one\ntwo\nensures { ".len(), lower.len());
+        let (none, stack) = (
+            crate::plugin::Plugins::default(),
+            antt_terms::StackBudget::UNLIMITED,
+        );
+        crate::fmt::format_term(&lower, at, &[], &none, place, stack)
+            .map_err(|e| e.message.to_string())
+    };
+    assert_eq!(
+        further_down(src).as_deref(),
+        Ok("do d ← p; a ← q; after λ _. do e ← p; claim e a d")
+    );
+    // a block that a comment holds open is laid out from the indentation that the host names
+    assert_eq!(
+        further_down(&src.replace("e ← p", "e ← p -- c")).as_deref(),
+        Ok("do\n  d ← p\n  a ← q\n  after λ _. do\n    e ← p  -- c\n    claim e a d")
+    );
+    // a refusal names a line of the host's text, and not one counted from the term
+    let words = further_down("ensures { f (a").expect_err("refused");
+    assert!(words.contains("3:13"), "{words}");
+    // on one line, where no bracket of the host's is seen: the `;` are the blocks', and stay
+    let src = "ensures { do p ← q ; v ← regain p ;  after λ r. do claim r v ; hold p";
+    assert_eq!(
+        lay(src, "ensures { ".len()).0,
+        "do ⟨ p ← q ; v ← regain p ; after λ r . do ⟨ claim r v ; hold p ⟩ ⟩ $"
+    );
+    let formatted = crate::fmt::format_term(
+        src,
+        Span {
+            start: "ensures { ".len() as u32,
+            end: src.len() as u32,
+        },
+        &[],
+        &crate::plugin::Plugins::default(),
+        crate::fmt::Place {
+            column: 10,
+            indent: 0,
+        },
+        antt_terms::StackBudget::UNLIMITED,
+    );
+    assert_eq!(
+        formatted.map_err(|e| e.message).as_deref(),
+        Ok("do p ← q; v ← regain p; after λ r. do claim r v; hold p")
+    );
+    // left of every block there is nothing to be left of
+    assert_eq!(lay("  f do\n    a\n    b\n", 2).0, "f do ⟨ a ;; b ⟩ $");
+    assert_eq!(
+        lay("    g (do\n  a\n  b\n) c", 4).0,
+        "g ( do ⟨ a ;; b ⟩ ) c $"
+    );
 }
 
-/// So too in three places more: a clause or a case that a refusal proposes, which is there to be pasted; a constructor whose spelling two data
-/// types share, which its own module writes by the bare word; and an item that is spelled like a part of one of the prelude's operators.
 #[test]
-fn an_item_spelled_like_a_part_stands_in_parentheses_in_a_proposal_and_where_it_is_shared() {
-    const N: &str = "data N : Type 0 where\n  z : N\n\n";
-    const OPERATOR: &str = "infixl 6 ◌x◌\n◌x◌ : N → N → N\na x b = a\n\n";
-    let said = |text: &str| {
-        with(text, |c| {
-            (c.stopped
-                .iter()
-                .chain(c.decls.iter().flat_map(|d| &d.errors)))
-            .map(|e| e.message.to_string())
-            .collect::<Vec<String>>()
-        })
-    };
-    // the data type's first constructor; the clause and the case that are proposed for it, under the operator and with none
-    for (x, [clause, case], [bare_clause, bare_case]) in [
-        (
-            "x : N → D",
-            ["f ((x) _) = …", "(x) _ ↦ …"],
-            ["f (x _) = …", "x _ ↦ …"],
+fn errors() {
+    // strictly between two block columns
+    let e = lay_err("data N : T where\n    z : N\n  s : N");
+    assert!(
+        e.starts_with("3:3: Layout:") && e.contains("left of those items"),
+        "{e}"
+    );
+    // left of the file's first column
+    let e = lay_err("  f : A\nx : B");
+    assert!(e.contains("left of the file's first declaration"), "{e}");
+    // a non-closer at the block column while a bracket is open
+    let e = lay_err("f = g (h\nx)");
+    assert!(
+        e.starts_with("2:1: Layout:") && e.contains("is still open"),
+        "{e}"
+    );
+    // a closer left of the block column
+    let e = lay_err("mutual\n  f = g (h\n)");
+    assert!(e.contains("is still open"), "{e}");
+    // a closer at the block column that is not the innermost group's
+    let e = lay_err("f = g (h [ z ↦ k\n) ]");
+    assert!(e.contains("the `[` opened at 1:10 is still open"), "{e}");
+    // a system written tight: the closer is inside a name, and the note says so
+    let e = lay_err("f = g [ i = 0 ↦ a]\nx = b");
+    assert!(e.contains("`a]` was read as one name"), "{e}");
+    // `where` inside brackets opens no block
+    assert_eq!(lay("f = (x where\n  y)"), "⟨ f = ( x where y ) ⟩ $");
+}
+
+/// A `mod _ (…)` header without its `where`: the members indented under it would be read as
+/// continuation lines of the header and a LATER line reported as misplaced
+/// (with a member carrying its own `where` block, the error landed on the member after that
+/// block). The first such line is reported instead, naming the header and the missing `where` —
+/// while a header whose telescope goes on over several lines, or whose `where` stands on the
+/// next line, is laid out as before.
+#[test]
+fn a_module_header_without_where_is_reported_at_its_first_member() {
+    let e =
+        lay_err("mod _ (A : T)\n  f : A → A\n  f x = x where\n    go : A\n    go = x\n  k : A\n");
+    assert!(
+        e.starts_with(
+            "2:3: Layout: this line is indented under the header at 1:1 as a member \
+             would be, but that header does not end in `where`; write `mod _ (…) where` and \
+             put the members under it"
         ),
-        ("x : D", ["f (x) = …", "(x) ↦ …"], ["f x = …", "x ↦ …"]),
-    ] {
-        let text = |operator: &str, body: &str| {
-            format!("{N}data D : Type 0 where\n  {x}\n  y : D\n\n{operator}f : D → N\n{body}\n")
-        };
-        for (operator, clause, case) in [(OPERATOR, clause, case), ("", bare_clause, bare_case)] {
-            let refused = said(&text(operator, "f y = z"));
-            assert!(
-                refused.len() == 1 && super::told_to_write_whole(&refused[0]) == [clause],
-                "{refused:?}"
-            );
-            let pasted = format!("f y = z\n{}", clause.replace('…', "z"));
-            assert_eq!(said(&text(operator, &pasted)), [""; 0], "{pasted}");
-            // (a body that is nothing but `elim d [ ]` is a split of the function's own: what is missing is told as a clause)
-            for (cases, told) in [("y ↦ z", case), ("", clause)] {
-                let refused = said(&text(operator, &format!("f d = elim d [ {cases} ]")));
-                assert!(
-                    refused.len() == 1
-                        && (super::told_to_write_whole(&refused[0]).iter()).any(|t| t == told),
-                    "{refused:?}"
-                );
-            }
-            let pasted = format!("f d = elim d [ y ↦ z | {} ]", case.replace('…', "z"));
-            assert_eq!(said(&text(operator, &pasted)), [""; 0], "{pasted}");
-        }
-    }
-    // what stands above `t`; the type of `t` as it is written, which is what the goal and `antt type` show
-    let shown = |above: &str, ty: &str| {
-        let text = format!("{N}{above}u : {ty}\nu = mk _\n\nt : {ty}\nt = ?h\n");
-        with(&text, |c| {
-            let refused: Vec<_> = c.decls.iter().flat_map(|d| &d.errors).collect();
-            assert!(c.stopped.is_none() && refused.is_empty(), "{refused:?}");
-            let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-            let stack = antt_terms::StackBudget::UNLIMITED;
-            (
-                t.goals[0].goal_text(),
-                c.type_of("u", stack).expect("admitted"),
-            )
-        })
-    };
-    let both = |text: &str| (text.to_string(), text.to_string());
-    let shared = "data D : Type 0 where\n  x : D\n\ndata E : Type 0 where\n  x : E\n\n\
-                  data P : D → Type 0 where\n  mk : (d : D) → P d\n\n";
+        "{e}"
+    );
+    // no inner `where`: the same report (before, a parse error at the member)
+    let e = lay_err("mod _ (A : T)\n  k : A\n");
+    assert!(
+        e.starts_with("2:3: Layout:") && e.contains("does not end in `where`"),
+        "{e}"
+    );
+    // the telescope continued, and `where` on its own line: fine
     assert_eq!(
-        shown(&format!("{shared}{OPERATOR}"), "P (x)"),
-        both("P (x)")
+        lay("mod _ (A : T)\n  (B : T) where\n  f : A"),
+        "⟨ mod _ ( A : T ) ( B : T ) where ⟨ f : A ⟩ ⟩ $"
     );
-    assert_eq!(shown(shared, "P (x)"), both("P x"));
-    let not = "data P : N → Type 0 where\n  mk : (n : N) → P n\n\n¬ : N\n¬ = z\n\n";
-    assert_eq!(shown(not, "P (¬)"), both("P (¬)"));
+    assert_eq!(
+        lay("mod _ (A : T)\n  where\n  f : A"),
+        "⟨ mod _ ( A : T ) where ⟨ f : A ⟩ ⟩ $"
+    );
+    // and a bare `mod` whose `_ (…) where` follows on the next line
+    assert_eq!(
+        lay("mod\n  _ (A : T) where\n  f : A"),
+        "⟨ mod _ ( A : T ) where ⟨ f : A ⟩ ⟩ $"
+    );
 }
 
-/// An operator one of whose parts is also a name of the file is printed prefix, and so is a proposed clause: in operator form the word would be refused (spec §2.4, R1).
+/// `LineHeads::last_at` must find what a search back through the tokens finds: the nearest
+/// earlier token that is first on its line and stands at the given column. Lines start at a few
+/// shared columns so that "nearest" matters; mid-line tokens land on them too and must not count.
 #[test]
-fn an_operator_whose_part_is_a_name_of_the_file_is_printed_prefix() {
-    let text = "data N : Type 0 where\n  z : N\n\ninfix 5 big◌\ndata D : Type 0 where\n  big◌ : N → D\n  big : N → D\n\n\
-                data P : D → Type 0 where\n  p : (d : D) → P d\n\nu : P (big◌ z)\nu = p (big◌ z)\n\nf : D → N\nf ((big) n) = n\n";
-    let (ty, refused) = antt_terms::with_large_stack(move |stack| {
-        let c = crate::session::check_file(text, stack);
-        let f = c.decls.iter().find(|d| d.name == "f").expect("f");
-        (
-            c.type_of("u", stack).expect("admitted"),
-            f.errors[0].message.to_string(),
-        )
-    });
-    assert_eq!(ty, "P (big◌ z)");
-    assert!(refused.contains("f (big◌ _) = "), "{refused}");
-}
-
-/// What a refusal proposes is there to be pasted. A function that is spelled like a part of an operator's name stands in parentheses at the head
-/// of a proposed clause. No proposed variable takes a field's name that is such a part, also where an `open` line or a `where` block brings the operator. The
-/// constructor stands in parentheses there too. And an `elim` with no case is told a path constructor's case with its dimension.
-#[test]
-fn what_a_refusal_proposes_under_an_operator_is_read_when_pasted() {
-    const N: &str = "data N : Type 0 where\n  z : N\n\n";
-    const DECLARED: &str = "infixl 6 ◌x◌\n◌x◌ : N → N → N\na x b = a\n\n";
-    const OPENED: &str = "record Ops : Type 0 where\n  infixl 6 ◌x◌\n  ◌x◌ : N → N → N\n\nops : Ops\nops = record { ◌x◌ = λ p q. p }\n\n\
-                          open ops use ◌x◌\n\n";
-    const WHERE: &str = "\n  where\n    infixl 6 ◌x◌\n    ◌x◌ : N → N → N\n    a x b = a";
-    let said = |text: &str| {
-        with(text, |c| {
-            (c.stopped
-                .iter()
-                .chain(c.decls.iter().flat_map(|d| &d.errors)))
-            .map(|e| e.message.to_string())
-            .collect::<Vec<String>>()
-        })
+fn line_heads_agree_with_the_backward_search() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut rnd = move |n: usize| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((seed >> 33) as usize) % n
     };
-    // `text` is refused with one message, which says to write `proposed`; `pasted`, the same text with the proposal filled in, is admitted
-    let holds = |text: &str, proposed: &str, pasted: &str| {
-        let refused = said(text);
-        assert!(
-            refused.len() == 1
-                && (super::told_to_write_whole(&refused[0]).iter()).any(|told| told == proposed),
-            "{proposed}: {refused:?}"
-        );
-        assert_eq!(said(pasted), [""; 0], "{pasted}");
-    };
-    // (the function's own name)
-    let d = "data D : Type 0 where\n  w : D\n  y : D\n\n";
-    for (f, head) in [("x", "(x)"), ("¬", "(¬)"), ("g", "g")] {
-        // (the operator is declared above, brought by an `open` line, or declared in the first clause's `where` block)
-        for (above, block) in [(DECLARED, ""), (OPENED, ""), ("", WHERE)] {
-            let text =
-                |more: &str| format!("{N}{d}{above}{f} : D → N\n{head} y = z{block}\n{more}");
-            holds(
-                &text(""),
-                &format!("{head} w = …"),
-                &text(&format!("{head} w = z\n")),
-            );
+    // (line, column) of each token so far
+    let mut toks: Vec<(u32, u32)> = Vec::new();
+    let mut heads = crate::layout::LineHeads::default();
+    let mut line = 0u32;
+    for i in 0..4000 {
+        let first_on_line = i == 0 || rnd(3) == 0;
+        let col = if first_on_line {
+            line += u32::from(i > 0);
+            [0, 2, 4, 4, 6, 9][rnd(6)]
+        } else {
+            toks[i - 1].1 + 1 + rnd(3) as u32
+        };
+        // looked up before token `i` is recorded, the order `layout` uses at a line's first token
+        for c in [0, 2, 4, 6, 9, 11] {
+            let search = (0..i)
+                .rev()
+                .find(|&k| (k == 0 || toks[k].0 > toks[k - 1].0) && toks[k].1 == c);
+            assert_eq!(heads.last_at(c), search, "token {i}, column {c}");
+        }
+        toks.push((line, col));
+        if first_on_line {
+            heads.record(col, i);
         }
     }
-    // (a field named `x`, and a constructor `x`, below an `open` line that brings `_x_`)
-    let fields = "data D : Type 0 where\n  c : (x : N) → D\n  y : D\n\n";
-    let cons = "data D : Type 0 where\n  x : N → D\n  y : D\n\n";
-    for (data, clause, case) in [
-        (fields, "f (c _) = …", "c _ ↦ …"),
-        (cons, "f ((x) _) = …", "(x) _ ↦ …"),
-    ] {
-        let text = |body: &str| format!("{N}{data}{OPENED}f : D → N\n{body}\n");
-        let filled = |proposed: &str| proposed.replace('…', "z");
-        holds(
-            &text("f y = z"),
-            clause,
-            &text(&format!("f y = z\n{}", filled(clause))),
-        );
-        let cases = |more: &str| text(&format!("f d = elim d [ y ↦ z{more} ]"));
-        holds(&cases(""), case, &cases(&format!(" | {}", filled(case))));
-        // (the operator is a `where` block's)
-        let text =
-            |more: &str| format!("{N}{data}f : D → N\nf d = elim d [ y ↦ z{more} ]{WHERE}\n");
-        holds(&text(""), case, &text(&format!(" | {}", filled(case))));
-    }
-    // (no operator is needed for this one)
-    let circle = "data S : Type 0 where\n  b : S\n  l : (i : 𝕀) → S [ i = 0 ↦ b | i = 1 ↦ b ]\n\n";
-    let text = |cases: &str| format!("{N}{circle}f : S → N\nf s = elim s [ {cases} ]\n");
-    holds(&text("b ↦ z"), "l _ ↦ …", &text("b ↦ z | l _ ↦ z"));
-    // (fields come before dimensions, and each dimension has its `_`)
-    let square = "data T : Type 0 where\n  b : T\n  \
-                  sq : (n : N) (i j : 𝕀) → T [ i = 0 ↦ b | i = 1 ↦ b | j = 0 ↦ b | j = 1 ↦ b ]\n\n";
-    let text = |cases: &str| format!("{N}{square}f : T → N\nf t = elim t [ {cases} ]\n");
-    holds(
-        &text("b ↦ z"),
-        "sq n _ _ ↦ …",
-        &text("b ↦ z | sq n _ _ ↦ z"),
-    );
 }
 
-/// A constructor whose spelling two data types of ANOTHER module share is written behind its type, also under an operator that has the word for a part: the bare word
-/// that the header brings may be the other type's.
+/// The head a continuation line finds is the last token that STARTS a line at the block's
+/// column: one anywhere in the file, not only its first token, and never a token in mid-line.
 #[test]
-fn a_shared_constructor_of_another_module_stays_behind_its_type_under_an_operator() {
-    let low = "pub data D : Type 0 where\n  x : D\n\npub data E : Type 0 where\n  x : E\n";
-    let app = "from lib.Low use D, E, E.x\n\ndata N : Type 0 where\n  z : N\n\ninfixl 6 ◌x◌\n◌x◌ : N → N → N\na x b = a\n\n\
-               data P : D → Type 0 where\n  mk : (d : D) → P d\n\nt : P D.x\nt = ?h\n";
-    let goal = antt_terms::with_large_stack(move |stack| {
-        let files = [("lib.Low".to_string(), low.to_string())];
-        let mut resolve = crate::session::MemoryModules(files.into_iter().collect());
-        let options = crate::session::CheckOptions::on(stack);
-        let c = crate::session::check_with(app, "lib.App", &mut resolve, options);
-        let t = c.decls.iter().find(|d| d.name == "t").expect("t");
-        assert!(c.stopped.is_none() && t.errors.is_empty(), "{:?}", t.errors);
-        t.goals[0].goal_text()
-    });
-    assert_eq!(goal, "P D.x");
-}
-
-/// What a refusal proposes writes an operator in operator form only where that form is read: a fixity for it is in scope, or it is closed and needs none. With no fixity
-/// `w + b = ?` is refused when pasted ("no fixity for it is in scope"), and the prefix form is read. So for the function that the clauses define, and for a
-/// constructor in a pattern. Met in real text: `◌≟◌`, `_choose_` and three more of the cubical port have no fixity line.
-#[test]
-fn an_operator_with_no_fixity_in_scope_is_proposed_in_prefix_form() {
-    const PRE: &str =
-        "data N : Type 0 where\n  z : N\n\ndata D : Type 0 where\n  w : D\n  y : D\n\n";
-    let said = |text: &str| {
-        with(text, |c| {
-            (c.stopped
-                .iter()
-                .chain(c.decls.iter().flat_map(|d| &d.errors)))
-            .map(|e| e.message.to_string())
-            .collect::<Vec<String>>()
-        })
-    };
-    // `text("")` is refused with one message, whose proposed clauses are `proposed`; with them filled in after it, the text is admitted
-    let holds = |text: &dyn Fn(&str) -> String, proposed: &[&str]| {
-        let refused = said(&text(""));
-        assert_eq!(refused.len(), 1, "{refused:?}");
-        let lines = super::told_to_write_whole(&refused[0]);
-        assert_eq!(lines, proposed, "{refused:?}");
-        let filled: String = lines.iter().map(|l| l.replace('…', "z") + "\n").collect();
-        assert_eq!(said(&text(&filled)), [""; 0], "{filled}");
-    };
-    // (the function)
-    for (fixity, first, proposed) in [
-        ("", "◌+◌ y b = z", "◌+◌ w b = …"),
-        ("infixl 6 ◌+◌\n", "y + b = z", "w + b = …"),
-    ] {
-        holds(
-            &|more| format!("{PRE}{fixity}◌+◌ : D → D → N\n{first}\n{more}"),
-            &[proposed],
-        );
-    }
-    // (a closed operator needs no fixity)
-    holds(
-        &|more| format!("{PRE}⟦◌⟧ : D → N\n⟦ y ⟧ = z\n{more}"),
-        &["⟦ w ⟧ = …"],
-    );
-    // (a constructor)
-    for (fixity, proposed) in [
-        ("", "f (◌+´◌ _ _) = …"),
-        ("infixl 6 ◌+´◌\n", "f (_ +´ _) = …"),
-    ] {
-        let data = "data E : Type 0 where\n  ◌+´◌ : D → D → E\n  e : E\n\n";
-        holds(
-            &|more| format!("{PRE}{fixity}{data}f : E → N\nf e = z\n{more}"),
-            &[proposed],
-        );
-    }
-    // (a case of an `elim`)
-    let data = "data E : Type 0 where\n  ◌+´◌ : D → D → E\n  e : E\n\n";
-    let cases = |more: &str| format!("{PRE}{data}f : E → N\nf x = elim x [ e ↦ z{more} ]\n");
-    let refused = said(&cases(""));
+fn the_head_of_an_item_starts_its_line() {
+    // the header is not the file's first token
+    let e = lay_err("x : T\nmod _ (A : T)\n  k : A\n");
     assert!(
-        refused.len() == 1 && super::told_to_write_whole(&refused[0]) == ["◌+´◌ _ _ ↦ …"],
-        "{refused:?}"
+        e.starts_with("3:3: Layout:") && e.contains("under the header at 2:1"),
+        "{e}"
     );
-    assert_eq!(said(&cases(" | ◌+´◌ _ _ ↦ z")), [""; 0]);
-    // A function of a `mod _` block, a member of a `mutual` block and a `where`-bound function are proposed in prefix form whatever fixity lines there are: the
-    // module's list of operators holds none of them. The last is spelled like a top-level operator that has a fixity, which is not its own.
-    holds(
-        &|more| {
-            let more = more.replace('\n', "\n  ");
-            format!(
-                "{PRE}mod _ (A : Type 0) where\n  infixl 6 ◌+◌\n  ◌+◌ : D → D → N\n  y + b = z\n  {more}\n"
-            )
-        },
-        &["◌+◌ w b = …"],
-    );
-    holds(
-        &|more| {
-            let more = more.replace('\n', "\n  ");
-            format!(
-                "{PRE}mutual\n  data Ev : Type 0 where\n    ez : Ev\n    es : Od → Ev\n  data Od : Type 0 where\n    os : Ev → Od\n\n\
-                 infixl 6 ◌+◌\nmutual\n  ◌+◌ : Ev → D → N\n  ez + b = z\n  {more}\n  g : Od → N\n  g (os e) = e + w\n"
-            )
-        },
-        &["◌+◌ (es _) b = …"],
-    );
-    holds(
-        &|more| {
-            let more = more.replace('\n', "\n    ");
-            format!(
-                "{PRE}infixl 6 ◌+◌\n◌+◌ : D → D → N\na + b = z\n\nh : D → N\nh d = z\n  where\n    ◌+◌ : D → D → N\n    ◌+◌ y b = z\n    {more}\n"
-            )
-        },
-        &["◌+◌ w b = …"],
-    );
-}
-
-/// In a pattern too, something nearer can hide a constructor of its spelling: a parameter of the `mod _` block around a declaration, and, in a case of an `elim`, a
-/// `where`-bound function or a `let` around it. `f (c _) = ?` is then refused when pasted ("a constructor was expected"). So a refusal proposes such a constructor of the module's own behind its data type, `D.c`, as a printed term has it.
-/// An operator goes the same way, in prefix form. (A constructor that a `use` line brings is written whole, as before:
-/// `tests::implicits`, `a_proposed_pattern_names_no_variable_like_a_constructor_that_the_declaration_binds_anew`.)
-#[test]
-fn a_constructor_that_the_declaration_hides_is_proposed_behind_its_type() {
-    const PRE: &str = "data N : Type 0 where\n  z : N\n\ninfixl 6 ◌+´◌\ndata D : Type 0 where\n  c : N → D\n  ◌+´◌ : N → N → D\n  y : D\n\n";
-    let said = |text: &str| {
-        let text = text.to_string();
-        antt_terms::with_large_stack(move |stack| {
-            let mut none = MemoryModules(Default::default());
-            let c = check_with(&text, "lib.App", &mut none, CheckOptions::on(stack));
-            (c.stopped
-                .iter()
-                .chain(c.decls.iter().flat_map(|d| &d.errors)))
-            .map(|e| e.message.to_string())
-            .collect::<Vec<String>>()
-        })
-    };
-    // `text(&[])` is refused with one message, which says to write `proposed`, each ending as `ends`; `text` of them, with `with` for each `…`, is admitted
-    let filled_with =
-        |with: &str, text: &dyn Fn(&[String]) -> String, ends: &str, proposed: &[&str]| {
-            let refused = said(&text(&[]));
-            assert_eq!(refused.len(), 1, "{refused:?}");
-            let lines = super::told_to_write_whole(&refused[0]);
-            assert!(lines.iter().all(|l| l.ends_with(ends)), "{refused:?}");
-            assert_eq!(lines, proposed, "{refused:?}");
-            let filled: Vec<String> = lines.iter().map(|l| l.replace('…', with)).collect();
-            assert_eq!(said(&text(&filled)), [""; 0], "{filled:?}");
-        };
-    let holds = |text: &dyn Fn(&[String]) -> String, ends: &str, proposed: &[&str]| {
-        filled_with("z", text, ends, proposed)
-    };
-    let clauses = |more: &[String]| more.iter().map(|l| format!("  {l}\n")).collect::<String>();
-    let cases = |more: &[String]| more.iter().map(|l| format!(" | {l}")).collect::<String>();
-    let in_a_block = |block: &'static str| {
-        move |more: &[String]| format!("{PRE}{block}\n  f : D → N\n  f y = z\n{}", clauses(more))
-    };
-    let beside = |block: &'static str| {
-        move |more: &[String]| {
-            format!(
-                "{PRE}f : D → N\nf d = elim d [ y ↦ z{} ]\n{block}",
-                cases(more)
-            )
-        }
-    };
-    // (nothing hides them)
-    let plain = in_a_block("mod _ (k : N) where");
-    holds(&plain, " = …", &["f (c _) = …", "f (_ +´ _) = …"]);
-    // (parameters of the block)
-    let parameters = in_a_block("mod _ (c : N) (◌+´◌ : N → N → N) where");
-    holds(
-        &parameters,
-        " = …",
-        &["f (D.c _) = …", "f (D.◌+´◌ _ _) = …"],
-    );
-    // (a `where`-bound function, in a case of an `elim`)
-    let function = beside("  where\n    c : N\n    c = z\n");
-    holds(&function, " ↦ …", &["D.c _ ↦ …", "_ +´ _ ↦ …"]);
-    // (a `let` around the `elim`: this is why a variable that the declaration binds counts)
-    let under_a_let = |more: &[String]| {
-        format!(
-            "{PRE}f : D → N\nf d = let c : N = z in elim d [ y ↦ z{} ]\n",
-            cases(more)
-        )
-    };
-    holds(&under_a_let, " ↦ …", &["D.c _ ↦ …", "_ +´ _ ↦ …"]);
-    // (an operator of a `where` block that shares a part with the constructor: the two would be read together)
-    let sharer = beside("  where\n    ◌+´◌+´◌ : N → N → N → N\n    ◌+´◌+´◌ p q r = p\n");
-    holds(&sharer, " ↦ …", &["c _ ↦ …", "◌+´◌ _ _ ↦ …"]);
-    // (so would such an operator that a `let` or a clause's pattern binds around the `elim`)
-    for (takes, left, around) in [
-        ("", "", "let ◌+´◌+´◌ : N = z in "),
-        ("N → ", "◌+´◌+´◌ ", ""),
-    ] {
-        let under_it = |more: &[String]| {
-            let more = cases(more);
-            format!("{PRE}f : {takes}D → N\nf {left}d = {around}elim d [ y ↦ z{more} ]\n")
-        };
-        holds(&under_it, " ↦ …", &["c _ ↦ …", "◌+´◌ _ _ ↦ …"]);
-    }
-    // (or an earlier pattern of the proposed clause)
-    let after_it =
-        |more: &[String]| format!("{PRE}f : N → D → N\nf ◌+´◌+´◌ y = z\n{}\n", more.join("\n"));
-    holds(
-        &after_it,
-        " = …",
-        &["f ◌+´◌+´◌ (c _) = …", "f ◌+´◌+´◌ (◌+´◌ _ _) = …"],
-    );
-    // (the function's own operator goes the same way)
-    let own = |more: &[String]| {
-        format!(
-            "{PRE}infixl 6 ◌+◌\n◌+◌ : N → D → N\n◌+◌ ◌+◌+◌ y = z\n{}\n",
-            more.join("\n")
-        )
-    };
-    holds(
-        &own,
-        " = …",
-        &["◌+◌ ◌+◌+◌ (c _) = …", "◌+◌ ◌+◌+◌ (_ +´ _) = …"],
-    );
-    // (A variable that would take an operator's name from a field of another declaration is written `_`: the declaration binds no such operator, so nothing else that is
-    // proposed reckons with it. After `◌+´◌+´◌` the pattern `(_ +´ _)` is refused, and after `_c_` the word `c` is read as the part.)
-    for field in ["◌+´◌+´◌", "◌c◌"] {
-        let after_a_field = |more: &[String]| {
-            format!(
-                "{PRE}data G : Type 0 where\n  g : ({field} : N) → D → G\n\nf : G → N\nf (g _ y) = z\n{}\n",
-                more.join("\n")
-            )
-        };
-        holds(
-            &after_a_field,
-            " = …",
-            &["f (g _ (c _)) = …", "f (g _ (_ +´ _)) = …"],
-        );
-    }
-    // (a constructor of the data type in hand hides another type's)
-    let in_a_data_type = |more: &[String]| {
-        format!(
-            "data N : Type 0 where\n  z : N\n\ndata E : Type 0 where\n  c : E\n  g : N → E\n\n\
-             data D (x : E) : Type 0 where\n  c : D x\n  h : elim x as (λ _. Type 0) [ g _ ↦ N{} ] → D x\n",
-            cases(more)
-        )
-    };
-    filled_with("N", &in_a_data_type, " ↦ …", &["E.c ↦ …"]);
-}
-
-/// The list of the parts of the prelude's operators is what the prelude's text declares.
-#[test]
-fn the_parts_of_the_preludes_operators_are_those_of_its_text() {
-    let code = (crate::session::PRIM_SRC.lines()).map(|l| l.split("--").next().unwrap_or(l));
-    let mut parts: Vec<&str> = (code.flat_map(str::split_whitespace))
-        .flat_map(crate::elab::parts_of)
-        .collect();
-    parts.sort_unstable();
-    parts.dedup();
-    let mut listed = crate::elab::PARTS_OF_THE_PRELUDES_OPERATORS;
-    listed.sort_unstable();
-    assert_eq!(parts, listed);
-}
-
-/// A name that a goal's type shows is reserved before the context's binders are named, and a shadowed binder keeps off it. So it does where the names stand in marks, in
-/// which a suffix stands inside the marks: beside a definition `a_b3` the outer `a_b` is shown as its like `x` is beside `x3`.
-#[test]
-fn a_shadowed_binder_in_marks_keeps_off_a_name_that_the_goal_shows() {
-    let shown = |x: &str, x3: &str| {
-        let src = format!(
-            "data ℕ : Type 0 where\n  zero : ℕ\n\ndata Vc : ℕ → Type 0 where\n  vc : (n : ℕ) → Vc n\n\n\
-             abbrev {x3} : ℕ\n{x3} = zero\n\n\
-             abbrev g : ({x} : ℕ) → Vc {x} → ({x} : ℕ) → Vc {x3} → ℕ\ng = λ {x}. λ q. λ {x}. λ r. ?\n"
-        );
-        with(&src, |c| {
-            assert!(c.stopped.is_none(), "{:?}", c.stopped);
-            let d = c.decls.iter().find(|d| d.name == "g").expect("declared");
-            crate::report::context_lines(&d.goals[0])
-        })
-    };
-    let plain = shown("x", "x3");
-    assert!(plain.iter().any(|l| l == "q : Vc x4"), "{plain:#?}");
-    let in_marks = shown("a_b", "a_b3");
-    assert!(in_marks.iter().any(|l| l == "q : Vc a_b4"), "{in_marks:#?}");
-    assert!(in_marks.iter().any(|l| l == "r : Vc a_b3"), "{in_marks:#?}");
-}
-
-/// The fourth binder `x_` of a nest is not shown as `x_3`, which is how a text writes another name: not among a goal's variables, and not
-/// in a term, where the binder took that variable's place when the print was pasted.
-#[test]
-fn a_shadowed_binder_that_ends_with_a_hole_keeps_off_the_atom_of_its_characters() {
-    let src = format!(
-        "{PRE}
-data P : ℕ → ℕ → ℕ → ℕ → ℕ → Type 0 where
-
-data Q : (ℕ → ℕ → ℕ → ℕ → Type 0) → Type 1 where
-
-outermost : (a b c d e : ℕ) → P a b c d e
-outermost x_3 = λ x◌. λ x◌. λ x◌. λ x◌. ?
-
-innermost : (a b c d e : ℕ) → P a b c d e
-innermost = λ x◌. λ x◌. λ x◌. λ x◌. λ x_3. ?
-
-written : (x_3 : ℕ) → Q (λ x◌. λ x◌. λ x◌. λ x◌. P x_3 x◌ 0 0 0)
-written x_3 = ?
-
-pasted : (x_3 : ℕ) → Q (λ a b c d. P x_3 d 0 0 0) → Q (λ x◌ x◌' x◌'' x◌'3. P x_3 x◌'3 0 0 0)
-pasted x_3 q = q
-"
-    );
-    with(&src, |c| {
-        let decl = |name: &str| {
-            let d = c.decls.iter().find(|d| d.name == name).expect("declared");
-            assert!(d.errors.is_empty(), "{name}: {}", d.errors[0].message);
-            d
-        };
-        let goal = |name: &str| &decl(name).goals[0].goal.as_ref().expect("a type").glued;
-        assert_eq!(goal("outermost"), "P x_3 x◌' x◌'' x◌'3 x◌");
-        assert_eq!(goal("innermost"), "P x◌' x◌'' x◌'3 x◌ x_3");
-        assert_eq!(goal("written"), "Q (λ x◌ x◌' x◌'' x◌'3. P x_3 x◌'3 0 0 0)");
-        decl("pasted");
-    });
-}
-
-/// A comparison that waited names a variable `x` as the text does, also where the components of a pair that the match has opened stand before it.
-#[test]
-fn a_written_x_keeps_its_name_behind_the_components_of_a_pair() {
-    let src = include_str!(
-        "../../../../fixtures/surface/reject/clauses/AProjectionReadOffACallWaitsForItsColumn.antt"
-    );
-    with(src, |c| {
-        let said = mismatch(c, "f");
-        assert!(said.contains("`fstP (mk (suc a) (x, y))`"), "{said}");
-    });
-}
-
-/// A recursive call that names a `let` is shown only where that `let` stands: not at another binder of its level, name and type, and not at another term in its stead.
-/// One that was read under a face is shown only where the face holds.
-#[test]
-fn a_call_is_shown_only_where_its_lets_and_its_face_stand() {
-    let src = format!(
-        "{PRE}
-g : ℕ → (ℕ → ℕ) → ℕ
-g a b = a
-
-beside : ℕ → ℕ → ℕ
-beside k zero = k
-beside k (suc n) = let r : ℕ = beside k n in g (let j : ℕ = k in beside j n) (λ j. let h : Tg r = j in k)
-
-past : ℕ → ℕ → ℕ → ℕ
-past a zero = λ k. k
-past a (suc n) = λ k. let r : ℕ → ℕ = λ y. past a n y in g (let j : ℕ = a in past j n j) (let h : Tg (r k) = k in r)
-
-under : ℕ → ℕ → ℕ
-under k zero = k
-under k (suc n) = let j : ℕ = k in let h : Tg (under j n) = k in k
-
-faced : 𝕀 → ℕ → ℕ
-faced a zero = zero
-faced a (suc n) = let r : ℕ = faced 0 n in hcom 0 1 r [ a = 0 ↦ j. faced a n | a = 1 ↦ j. let h : Tg r = n in r ]
-"
-    );
-    with(&src, |c| {
-        for (name, call) in [
-            ("beside", "`Tg (beside k n)`"),
-            ("past", "`Tg (past a n k)`"),
-            ("under", "`Tg (under j n)`"),
-            ("faced", "`Tg (faced 0 n)`"),
-        ] {
-            let said = mismatch(c, name);
-            assert!(said.contains(call), "{said}");
-        }
-    });
-}
-
-/// A refusal in lines shows a term whole, also behind a name that ends in a backtick.
-#[test]
-fn a_backtick_in_a_name_costs_a_refusal_no_comma() {
-    let long = "a".repeat(90);
-    let tuple = format!("({long}, b`, {long}, {long})");
-    let src = format!(
-        "{PRE}
-data Q (t : ℕ × ℕ × ℕ × ℕ) : Type 0 where
-
-f : ({long} b` : ℕ) → Q {tuple} → ℕ
-f {long} b` q = q
-"
-    );
-    with(&src, move |c| {
-        let lines = c.decls.last().expect("f").errors[0].lines(0);
-        assert!(lines.iter().any(|it| it.contains(&tuple)), "{lines:#?}");
-    });
-}
-
-/// A binder that is primed off an item does not take the name of another binder that no text can write.
-#[test]
-fn a_prime_does_not_take_another_binders_name() {
-    let src = format!(
-        "{PRE}
-x : ℕ
-x = zero
-
-w : {{x x' : ℕ}} → Tg x → Tg x' → Tg x'
-w p q = p
-"
-    );
-    let c = beside("", &src, "w");
+    // `j` stands at the second `mutual` block's column but in mid-line. The lookup is by column
+    // over the whole file, so the line under it is blamed on a header in a block already closed
+    let e = lay_err("mutual\n       mod _ (A : T)\nmutual j = a\n         z\n");
     assert!(
-        c.contains("expected type `Tg x'`, but this has type `Tg x''`"),
-        "{c}"
+        e.starts_with("4:10: Layout:") && e.contains("under the header at 2:8"),
+        "{e}"
     );
-    // (nor the signature's name of one that the clause renames, at once or in a refusal that comes late)
-    let renamed = src.replace("w p q", "w {x' = b} p q");
-    let c = beside("", &renamed, "w");
-    assert!(c.contains("this has type `Tg x''`"), "{c}");
-    let field = format!(
-        "{src}\ndata V : Type 0 where\n  v : {{x x' : ℕ}} → Tg x → Tg x' → V\n\nu : V → ℕ\nu (v {{x' = b}} p q) = p\n"
+    // a `where` earlier in the file than the header does not count as the header's own
+    let e = lay_err("data N : T where\n  z : N\nmod _ (A : T)\n  k : A\n");
+    assert!(
+        e.starts_with("4:3: Layout:") && e.contains("under the header at 3:1"),
+        "{e}"
     );
-    let c = beside("", &field, "u");
-    assert!(c.contains("this has type `Tg x''`"), "{c}");
-    let late = renamed.replace("= p\n", "= let r : Tg _ = p in (λ (s : Tg b). s) r\n");
-    let c = beside("", &late, "w");
-    assert!(c.contains("x''") && !c.contains("x'`"), "{c}");
 }
 
-/// A variable that no text can write is not shown by the name that a signature gives to another argument: pasted, that name is told to be the argument.
+/// A declaration written over very many lines must be laid out in time linear in its length.
+/// No clock is read: a layout that walked back over the earlier lines from each line would visit
+/// n²/2 tokens here, which would make this test stand out as very slow.
 #[test]
-fn an_unnamed_variable_keeps_off_the_name_of_another_argument() {
-    const V: &str = "
-data V : ℕ → Type 0 where
-  nil : V zero
-  cons : {n : ℕ} → V n → V (suc n)
-  same : {n : ℕ} → Tg n → V n
+fn a_declaration_of_very_many_lines_is_laid_out() {
+    let n = 400_000;
+    let src = format!("f : N\nf = g\n{}", "  z\n".repeat(n));
+    let toks = layout(&src, lex(&src).unwrap()).unwrap_or_else(|e| panic!("{}", e.render(&src)));
+    // ⟨ f : N ;; f = g z … z ⟩ $
+    assert_eq!(toks.toks.len(), n + 10);
+    // under a `module` header whose only `where` is far away and, inside brackets, opens no block
+    let src = format!(
+        "mod _\n{}  ( where )\n{}",
+        "  (a)\n".repeat(n),
+        "  a\n".repeat(n)
+    );
+    assert!(layout(&src, lex(&src).unwrap()).is_ok());
+}
 
-ap : ((n : ℕ) → Tg n → ℕ) → ℕ
-ap g = zero
-";
-    let unnamed = |text: &str| {
-        with(&format!("{PRE}{V}\n{text}"), |c| {
-            let goal = &c.decls.last().expect("a declaration").goals[0];
-            let out = goal.context.iter().filter(|e| !e.in_scope);
-            out.map(|e| &*e.name).collect::<Vec<_>>().join(" ")
-        })
+/// Behind a body of imported syntax that ends far left, a block can open at or left of the one around it (rule (7)). Only a line that could belong to either is refused.
+#[test]
+fn a_line_that_could_go_on_either_of_two_blocks_is_refused() {
+    let refused = |text: &str| {
+        let src = format!("from M use syntax ⟦◌⟧\n\n{text}");
+        let read = crate::parse_file(&src, antt_terms::StackBudget::UNLIMITED);
+        read.err().map(|e| e.message.to_string())
     };
-    let rest = "f _ = zero\n";
-    for (text, shown) in [
-        // (the argument is matched, is the field itself, is renamed, or is bound after the field)
-        (format!("f : {{n : ℕ}} → V n → ℕ\nf (cons v) = ?\n{rest}"), "n'"),
-        (format!("f : {{n : ℕ}} → V n → ℕ\nf (same t) = ?\n{rest}"), "n"),
-        ("f : (n : ℕ) → V zero → V n → ℕ\nf b nil (same t) = ?\nf _ _ _ = zero\n".into(), ""),
-        ("f : (n m : ℕ) → V m → ℕ\nf b _ (cons v) = ?\nf _ _ _ = zero\n".into(), "n'"),
-        ("f : {n : ℕ} → Tg n → ℕ\nf {n = b} t = ap (λ _ e. ?)\n".into(), "n'"),
-        ("f : {n : ℕ} → Tg n → ℕ\nf = λ {n = b} t. ap (λ _ e. ?)\n".into(), "n'"),
-        ("f : (m : ℕ) → V m → {n : ℕ} → Tg n → ℕ\nf _ (cons v) t = ?\nf _ _ _ = zero\n".into(), "n' n"),
-        ("f : (m : ℕ) → V m → {n : ℕ} → Tg n → ℕ\nf _ (cons v) = λ t. ?\nf _ _ = λ t. zero\n".into(), "n' n"),
-        // (a record field's binder, and one of a type that unfolds, is no argument)
-        ("record M : Type 0 where\n  map : {n : ℕ} → Tg n → ℕ\n\nf : {n : ℕ} → Tg n → M\nf t = record { map = λ e. ? }\n".into(), "n n'"),
-        ("abbrev T : ℕ → Type 0\nT k = (n : ℕ) → Tg n → Tg k → ℕ\n\nf : {n : ℕ} → Tg n → T n\nf t _ a b = ?\n".into(), "n n'"),
-        // (of two signatures the inner one's)
-        ("f : {n : ℕ} → Tg n → ℕ\nf t = g t\n  where\n    g : {n : ℕ} → Tg n → ℕ\n    g u = ?\n".into(), "n' n"),
-        ("f : {n : ℕ} → V n → ℕ\nf t = g t\n  where\n    g : {n : ℕ} → V n → ℕ\n    g (same u) = ?\n    g _ = zero\n".into(), "n' n"),
-        // (nor by a name that a `*` would bring, from the opened record or from one that it opens)
-        ("record A : Type 0 where\n  n : ℕ\n\nrecord B : Type 0 where\n  a : A\n  open a use *\n  t : Tg (ap (λ _ e. ?))\n".into(), "n'"),
-        ("record A : Type 0 where\n  n : ℕ\n\nrecord B : Type 0 where\n  a : A\n  open a use *\n\nrecord C : Type 0 where\n  b : B\n  open b use *\n  t : Tg (ap (λ _ e. ?))\n".into(), "n'"),
+    for text in [
+        "a = do\n        ⟦p\nq⟧ → do w\n        x\n",
+        "a = do\n          ⟦p\nq⟧ → do w\n          x\n",
+        "a = do\n          ⟦p\nq⟧ → do w\n         x\n",
+        "a = do\n            ⟦p\nq⟧ → do do w\n            x\n",
+        "a = do\n          ⟦p\nq⟧ → do w do\n          x\n",
+        "mod _ where\n          a = ⟦p\nq⟧ where b = c\n          d = e\n",
     ] {
-        assert_eq!(unnamed(&text), shown, "{text}");
-    }
-    // (so too in a refusal, at once or late, and at a blank)
-    let f = "f : {n : ℕ} → V n → V n\nf (cons v) = BODY\nf w = w\n";
-    for body in ["v", "let r : V _ = v in (λ (s : V (suc _)). s) r"] {
-        let c = beside("", &format!("{PRE}{V}\n{}", f.replace("BODY", body)), "f");
+        let said = refused(text).unwrap_or_else(|| panic!("read: {text}"));
         assert!(
-            c.contains("n'") && !c.contains(" n`") && !c.contains(" n)"),
-            "{c}"
+            said.contains("would be read as part of the inner block above"),
+            "{text}{said}"
         );
     }
-    // (a clause of names that the compiler of matches takes, and does not split)
-    let g = "f : {n : ℕ} → Tg n → ℕ\nf t = zero\n  where\n    g : {n : ℕ} → Tg n → ℕ\n    g u = let r : Tg zero = u in g u\n";
-    let c = beside("", &format!("{PRE}{V}\n{g}"), "f");
-    assert!(c.contains("this has type `Tg n`"), "{c}");
-    let blank = format!(
-        "{PRE}{V}\n{}",
-        f.replace("BODY", "(λ (s : Tg _). cons v) _")
-    );
-    with(&blank, |c| {
-        let o = &c.decls.last().expect("f").obligations[0];
-        assert!(o.ty.glued.starts_with("(n' : ℕ)"), "{}", o.ty.glued);
-    });
-}
-
-/// A projection from a variable that no text can write is not written as a path, and the variable is primed off a tactic of the prelude: the print would be read as that path or call.
-#[test]
-fn an_unnamed_variable_keeps_off_a_paths_beginning_and_a_tactic() {
-    const LOW: &str =
-        "pub record Pt : Type 1 where\n  pub x : Type 0\n\npub data B (p : Pt) : Type 0 where\n";
-    for (name, shown) in [
-        ("lib", "`(lib).x`"),
-        ("Low", "`(Low).x`"),
-        ("search", "`search'.x`"),
-        ("p", "`p.x`"),
+    for text in [
+        "a = do\n  ⟦p\nq⟧ → do w\n  x\n",
+        "a = do\n          ⟦p q⟧ → do w\n          x\n",
+        "a = do\n          ⟦p\nq⟧ → (do w)\n          x\n",
+        "a = do\n          (⟦p\nq⟧ → do w\n        x)\n          y\n",
+        "a = do\n          ⟦p\nq⟧ → do w\n            x\n",
+        "a = do\n          ⟦p\nq⟧ → do w\nb = c\n",
     ] {
-        let app = format!(
-            "use lib.Low\nfrom lib.Low use Pt, B\n\nf : {{{name} : Pt}} → B {name} → {name}.x\nf v = v\n"
-        );
-        let said = beside(LOW, &app, "f");
-        assert!(said.contains(shown), "{said}");
+        assert_eq!(refused(text), None, "{text}");
     }
-    // (a library with which a `use` line begins)
-    for root in ["", "package."] {
-        let said = antt_terms::with_large_stack(move |stack| {
-            let mut low = MemoryModules([("far.Low".into(), LOW.into())].into_iter().collect());
-            let app = format!(
-                "from {root}far.Low use Pt, B\n\nf : {{far : Pt}} → B far → far.x\nf v = v\n"
-            );
-            let c = check_with(&app, "lib.App", &mut low, CheckOptions::on(stack));
-            c.decls[0].errors[0].message.finding()
-        });
-        assert!(said.contains("`(far).x`"), "{said}");
-    }
-    let blank = "record Pt : Type 1 where\n  x : Type 0\n\ndata B (p : Pt) : Type 0 where\n\n\
-                 k : (p : Pt) → B p → p.x → Pt\nk p b a = p\n\nf : {Prim : Pt} → B Prim → Pt\nf v = k _ v _\n";
-    with(blank, |c| {
-        let open = &c.decls.last().expect("f").obligations[0];
-        assert_eq!(open.decided_by[0].slot_type.glued, "(Prim).x");
-    });
-}
-
-#[test]
-fn the_let_of_a_pattern_under_a_lambda_is_printed_and_reads_back() {
-    let decl =
-        "\nt : (Q : (ℕ × ℕ → ℕ) → Type 0) → Q (λ p. let (a, b) = p in b) → ℕ\nt Q x = zero\n";
-    let shown = with(&format!("{PRE}{decl}"), |c| {
-        (c.type_of("t", antt_terms::StackBudget::UNLIMITED)).expect("admitted")
-    });
-    let back = format!("{PRE}{decl}\nback : {shown}\nback = t\n");
-    with(&back, move |c| {
-        let refused = c.decls.iter().flat_map(|d| &d.errors).next();
-        assert!(c.stopped.is_none() && refused.is_none(), "{shown}");
-    });
+    let src = "from M use syntax ⟦◌⟧\n\na = do\n          ⟦p\nq⟧ → do w\n          x\n";
+    let e = crate::parse_file(src, antt_terms::StackBudget::UNLIMITED).expect_err("refused");
+    assert_eq!(
+        super::matter_syntax::of_a_syntax_error(&e, src).to_string(),
+        r#"{"code":"line-in-a-block-opened-too-far-left","column":11,"enclosing_column":11,"items_column":9}"#
+    );
+    super::matter_syntax::says(
+        &e,
+        "this line, at column 11, would be read as part of the inner block above, which begins at column 9 behind a bracket of several lines, and not of the block around it. Begin the inner block on a line of its own, indented past column 11; a `do` block may also stand in parentheses",
+    );
 }

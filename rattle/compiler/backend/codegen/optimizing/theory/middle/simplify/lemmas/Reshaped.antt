@@ -1,123 +1,201 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Reshaping the graph keeps what a function does.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
-from Rattle.mid.specs.Graph use Code, End, Graph, Line, call, jump, plain, stuck
-from Rattle.mid.specs.Meaning use Regs, assign, effect, meaning, nothing
-from Rattle.mid.types use Inst
-from Rattle.simplify_theory.specs.Blocks use Assert, From, Leaves, next
-from Rattle.simplify_theory.specs.Lemmas.Blocks use
-    Simulates-refines, end_returns, go_both, go_left, go_right, source_does, source_goes, step_both,
-    step_call, step_left
-from Rattle.simplify_theory.specs.Match use now
+-- The steps of check_reshape: each kind of end, and the walk of a block.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.machine.types use Width
+from Rattle.mid.specs.Graph use Code, End, Graph, Line, branch, jump, return, stuck, switch
+from Rattle.mid.specs.Meaning use Regs, target, test
+from Rattle.mid.specs.Ops use compare
+from Rattle.mid.types use Cond, Operand, Test-Type as Test
+from Rattle.simplify_theory.specs.Blocks use next
 from Rattle.simplify_theory.specs.Reshaped use
-    Comes, Follows, Leads, Reshaped, Unrolls, arrived, arrives, enters, leaves, line, narrows,
-    onward, passes, returns, skip, stops, through
-from Rattle.simplify_theory.specs.Uses use All
-from Rattle.wide_run.specs.Run use Mem, ◌⊑◌
-from native.List use get_elem?
+    Follows, Leads, Unrolls, arrives, leaves, line, returns
+from Rattle.simplify_theory.specs.Uses use Each, done, more
+from RattleLemmas.Proofs.Tests use
+    Passes-eqb_self, eq_of_Passes-eqb, false_unless_Passes, true_of_Passes
+from RattleLemmas.Tests use Passes
+from native.Bool use eqb
+from native.List use get_elem?, length
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none-ne-some, some, some-injective
-from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (G G' : Graph) (H : Reshaped G G') where
-  abbrev At : ℕ → ℕ → Assert
-  At b b' area ρ ρ' m = (H.origin b' ≡ some b) × (ρ' ≡ ρ)
+found_inside : (xs : List Code) (i : ℕ) {a : Code} → get_elem? xs i ≡ some a → i < length xs
+found_inside [] i e = absurd (none-ne-some _ e)
+found_inside (x ∷ xs) zero e = omega
+found_inside (x ∷ xs) (suc i) e = let l = found_inside xs i e in omega
 
-  mod _ (area : ℕ) where
-    nops : (xs : List Line) (e : End) (c' : Code) (ρ : Regs) (m : Mem)
-        → All (λ x. x ≡ plain Inst.Nop) xs
-        → From G G' At ([], e) c' area ρ ρ m
-        → From G G' At (xs, e) c' area ρ ρ m
-    unfolding effect
-    nops [] e c' ρ m h k = k
-    nops (x ∷ xs) e c' ρ m h k = rw h.0 (
-        step_left G G' At area ρ ρ m Inst.Nop (xs, e) c' nothing 0 refl refl
-          (nops xs e c' ρ m h.1 k))
+inside_found : (xs : List Code) (i : ℕ) → i < length xs → (a : Code) × (get_elem? xs i ≡ some a)
+inside_found [] i h = absurd omega
+inside_found (x ∷ xs) zero h = (x, refl)
+inside_found (x ∷ xs) (suc i) h = inside_found xs i omega
 
-    led : (ρ : Regs) (e' : End) (m : Mem) {l : ℕ} {o : Option ℕ}
-        → Leads G G' H.origin ρ l o
-        → next e' ρ ≡ o
-        → (e : End) (c : Code) → next e ρ ≡ some l
-        → get_elem? G.blocks l ≡ some c
-        → From G G' At ([], e) ([], e') area ρ ρ m
-    led ρ e' m {l} (arrives l' c' from there) p' e c p q =
-        go_both G G' At area ρ ρ m e e' l l' c c' p q p' there (from, refl)
-    led ρ e' m {l} (enters l' l'' there on) p' e c p q =
-        go_right G G' At area ρ ρ m e' l' ([], e) ([], jump l'') p' there
-          (led ρ (jump l'') m on refl e c p q)
-    led ρ e' m {l} (passes xs e₁ there empty leaving on) p' e c p q =
-        go_left G G' At area ρ ρ m e l (xs, e₁) _ p there
-          (nops xs e₁ _ ρ m empty (
-            source_goes G G' At area ρ ρ m e₁ _ leaving
-              λ l₁ c₁ p₁ q₁. led ρ e' m (on l₁ c₁ p₁ q₁) p' e₁ c₁ p₁ q₁))
+mod _ (G G' : Graph) (o : ℕ → Option ℕ) (own : (l : ℕ) → l < length G.blocks → o l ≡ some l)
+    (size : length G.blocks ≤ length G'.blocks) where
+  -- a block of the source is there in the target, with itself for its origin
+  pub arrives_at :
+      (ρ : Regs) (l : ℕ) (c : Code) → get_elem? G.blocks l ≡ some c → Leads G G' o ρ l (some l)
+  arrives_at ρ l c q =
+      let inside = found_inside G.blocks l q in
+      let (c', there) = inside_found G'.blocks l omega in arrives l c' (own l inside) there
 
-    follows : (e e' : End) (ρ : Regs) (m : Mem)
-        → Leaves e
-        → Follows G G' H.origin e e'
-        → From G G' At ([], e) ([], e') area ρ ρ m
-    follows e e' ρ m leaving h =
-        source_goes G G' At area ρ ρ m e _ leaving λ l c p q. led ρ e' m (h ρ l c p q) refl e c p q
+  -- an end that stays goes where it went
+  pub Follows-same : (e : End) → Follows G G' o e e
+  Follows-same e ρ l c p q = rw p (arrives_at ρ l c q)
 
-    -- from l₁ the source comes to the code that follows, or stops
-    reach : (l : ℕ) (x c' : Code) (ρ : Regs) (m : Mem) (l₁ : ℕ) (c : Code)
-        → get_elem? G.blocks l ≡ some x
-        → get_elem? G.blocks l₁ ≡ some c
-        → Comes G G' H.origin l l₁
-        → From G G' At x c' area ρ ρ m
-        → From G G' At c c' area ρ ρ m
-    reach l x c' ρ m l₁ c there q arrived k = rw (← some-injective x c (sym there ∙ q)) k
-    reach l x c' ρ m l₁ c there q (onward {l₂ = l₂} xs jumps quiet on) k =
-        let same : (xs, jump l₂) ≡ c = some-injective _ c (sym jumps ∙ q) in
-        let later : (c₃ : Code) → get_elem? G.blocks l₂ ≡ some c₃ → From G G' At c₃ c' area ρ ρ m =
-          λ c₃ q₃. reach l x c' ρ m l₂ c₃ there q₃ on k in
-        rw (← same) (
-          nops xs (jump l₂) c' ρ m quiet (
-            source_goes G G' At area ρ ρ m (jump l₂) c' tt λ l₃ c₃ p q₃.
-              go_left G G' At area ρ ρ m (jump l₂) l₃ c₃ c' p q₃
-                (later c₃ (rw (some-injective l₂ l₃ p) q₃))))
-    reach l x c' ρ m l₁ c there q (stops xs at_stuck quiet) k =
-        let same : (xs, stuck) ≡ c = some-injective _ c (sym at_stuck ∙ q) in
-        rw (← same) (
-          nops xs stuck c' ρ m quiet
-            (source_goes G G' At area ρ ρ m stuck c' tt λ l₃ c₃ p q₃. absurd (none-ne-some l₃ p)))
+  pub ends_same : (e : End) → Unrolls G G' o e [] e []
+  ends_same (jump l) = leaves tt (Follows-same (jump l))
+  ends_same (branch t a b) = leaves tt (Follows-same (branch t a b))
+  ends_same (switch r cases k) = leaves tt (Follows-same (switch r cases k))
+  ends_same (return vs) = returns vs refl
+  ends_same stuck = leaves tt (Follows-same stuck)
 
-    unrolled : (e' : End) {xs ys : List Line} {e : End}
-        → Unrolls G G' H.origin e' xs e ys
-        → (ρ : Regs) (m : Mem) → From G G' At (xs, e) (ys, e') area ρ ρ m
-    unfolding effect
-    unrolled e' (line {xs} {ys} {e} (plain i) rest) ρ m =
-        source_does G G' At area ρ ρ m i (xs, e) _
-          λ x p.
-            step_both G G' At area ρ ρ m i i (xs, e) (ys, e') x x p p refl
-              λ n. (n, unrolled e' rest _ _)
-    unrolled e' (line {xs} {ys} {e} (call g args results) rest) ρ m =
-        step_call G G' At area ρ ρ m g args args results results (xs, e) (ys, e') refl
-          λ ws at w words bytes. unrolled e' rest _ _
-    unrolled e' (skip {xs} {ys} {e} rest) ρ m =
-        step_left G G' At area ρ ρ m Inst.Nop (xs, e) (ys, e') nothing 0 refl refl
-          (unrolled e' rest ρ m)
-    unrolled e' (through {xs} {ys} {e} l there rest) ρ m =
-        go_left G G' At area ρ ρ m (jump l) l (xs, e) (ys, e') refl there (unrolled e' rest ρ m)
-    unrolled e' (narrows {xs} {ys} {e₁} {e} l there leaving comes rest) ρ m =
-        source_goes G G' At area ρ ρ m e (ys, e') leaving
-          λ l₁ c p q.
-            go_left G G' At area ρ ρ m e l₁ c (ys, e') p q
-              (reach l (xs, e₁) (ys, e') ρ m l₁ c there q (comes ρ l₁ c p q) (unrolled e' rest ρ m))
-    unrolled e' (leaves {e} leaving h) ρ m = follows e e' ρ m leaving h
-    unrolled e' (returns vs is) ρ m = rw is (end_returns G G' At area ρ ρ m vs vs refl)
+  -- the lines stand as they are
+  pub lines_same :
+      (e e' : End) (xs : List Line) → Unrolls G G' o e' [] e [] → Unrolls G G' o e' xs e xs
+  lines_same e e' [] u = u
+  lines_same e e' (x ∷ xs) u = line x (lines_same e e' xs u)
 
-  pub reshaped_refines : meaning G ⊑ meaning G'
-  reshaped_refines = Simulates-refines G G' At record {
-    area = H.area;
-    entry = λ base ws m z words bytes. now z (
-        subst
-          (λ ps.
-            From G G' At ([], jump 0) ([], jump 0) base (assign (λ q. z q % 2 ^ 64) G.params ws)
-              (assign (λ q. z q % 2 ^ 64) ps ws) m)
-          (sym H.params) (follows base (jump 0) (jump 0) _ m tt H.entry));
-    blocks = λ b b' c c' p p'. record {
-      run = λ area ρ ρ' m at. rw at.1 (unrolled area c'.1 (H.blocks b b' c c' at.0 p' p) ρ m);
-    };
-  }
+-- ---- the ends that tidy shortens
+mod _ (G G' : Graph) (o : ℕ → Option ℕ) where
+  pub Follows-branch : (t : Test) (a b : ℕ) (e' : End)
+      → ((ρ : Regs) → Leads G G' o ρ (cond (test ρ t) a b) (next e' ρ))
+      → Follows G G' o (branch t a b) e'
+  Follows-branch t a b e' h ρ l c p q = rw (← some-injective _ l p) (h ρ)
+
+  pub Follows-switch : (r : ℕ) (cases : List (ℕ × ℕ)) (k : Option ℕ) (e' : End)
+      → ((ρ : Regs) (l : ℕ) → target cases k (ρ r % 2 ^ 64) ≡ some l → Leads G G' o ρ l (next e' ρ))
+      → Follows G G' o (switch r cases k) e'
+  Follows-switch r cases k e' h ρ l c p q = h ρ l p
+
+  abbrev Always : ℕ → Option ℕ → Type 0
+  Always l k = (ρ : Regs) → Leads G G' o ρ l k
+
+  pub Follows-stuck : (e' : End) → Follows G G' o stuck e'
+  Follows-stuck e' ρ l c p q = absurd (none-ne-some l p)
+
+  pub branch-branch : (t : Test) (a b y n : ℕ)
+      → Always a (some y)
+      → Always b (some n)
+      → Follows G G' o (branch t a b) (branch t y n)
+  branch-branch t a b y n first second = Follows-branch t a b (branch t y n) λ ρ. by (test ρ t) ρ
+    where
+      by : (r : Bool) (ρ : Regs) → Leads G G' o ρ (cond r a b) (some (cond r y n))
+      by true ρ = first ρ
+      by false ρ = second ρ
+
+  -- keys in turn, each case leading to its fellow
+  abbrev pub Fellows : List (ℕ × ℕ) → List (ℕ × ℕ) → Type 0
+  Fellows = Each λ c d. (c.0 ≡ d.0) × Always c.1 (some d.1)
+
+  fellow : (ρ : Regs) (cs ds : List (ℕ × ℕ)) (k k' : Option ℕ) (x l : ℕ)
+      → Fellows cs ds
+      → ((l' : ℕ) → k ≡ some l' → Leads G G' o ρ l' k')
+      → target cs k x ≡ some l
+      → Leads G G' o ρ l (target ds k' x)
+  fellow ρ [] [] k k' x l done other p = other l p
+  fellow ρ [] (d ∷ ds) k k' x l none other p = elim none [ ]
+  fellow ρ (c ∷ cs) [] k k' x l none other p = elim none [ ]
+  fellow ρ (c ∷ cs) (d ∷ ds) k k' x l (more pair rest) other p =
+      by (eqb c.0 x) refl (fellow ρ cs ds k k' x l rest other)
+    where
+      by : (r : Bool)
+          → eqb c.0 x ≡ r
+          → (target cs k x ≡ some l → Leads G G' o ρ l (target ds k' x))
+          → Leads G G' o ρ l (target (d ∷ ds) k' x)
+      by true is on = rw (← pair.0, is, ← some-injective c.1 l (rw is at p)) (pair.1 ρ)
+      by false is on = rw (← pair.0, is) (on (rw is at p))
+
+  pub switch-switch : (r : ℕ) (cs ds : List (ℕ × ℕ)) (k k' : Option ℕ)
+      → Fellows cs ds
+      → ((ρ : Regs) (l' : ℕ) → k ≡ some l' → Leads G G' o ρ l' k')
+      → Follows G G' o (switch r cs k) (switch r ds k')
+  switch-switch r cs ds k k' fellows other =
+      Follows-switch r cs k (switch r ds k')
+        λ ρ l p. fellow ρ cs ds k k' (ρ r % 2 ^ 64) l fellows (other ρ) p
+
+  -- A switch on one key: its first case goes to y, and all else to n.
+  abbrev pub Rest : ℕ → ℕ → List (ℕ × ℕ) → Type 0
+  Rest key n [] = Unit {0}
+  Rest key n (c ∷ cs) = ((c.0 ≡ key) ⊎ Always c.1 (some n)) × Rest key n cs
+
+  abbrev pub Split : ℕ → ℕ → ℕ → List (ℕ × ℕ) → Type 0
+  Split key y n [] = ⊥
+  Split key y n (c ∷ cs) =
+      ((c.0 ≡ key) × Always c.1 (some y) × Rest key n cs)
+      ⊎ (¬ (c.0 ≡ key) × Always c.1 (some n) × Split key y n cs)
+
+  Rest-goes : (ρ : Regs) (key n x l : ℕ) (k : Option ℕ) (cs : List (ℕ × ℕ))
+      → Rest key n cs
+      → ¬ (x ≡ key)
+      → ((l' : ℕ) → k ≡ some l' → Leads G G' o ρ l' (some n))
+      → target cs k x ≡ some l
+      → Leads G G' o ρ l (some n)
+  Rest-goes ρ key n x l k [] rest other elsewhere p = elsewhere l p
+  Rest-goes ρ key n x l k (c ∷ cs) rest other elsewhere p =
+      by (eqb c.0 x) refl (Rest-goes ρ key n x l k cs rest.1 other elsewhere)
+    where
+      by : (r : Bool)
+          → eqb c.0 x ≡ r
+          → (target cs k x ≡ some l → Leads G G' o ρ l (some n))
+          → Leads G G' o ρ l (some n)
+      by false is on = on (rw is at p)
+      by true is on =
+          let same : c.0 ≡ x = eq_of_Passes-eqb c.0 x (rw is tt) in
+          elim rest.0 [
+            | inl hit ↦ absurd (other (sym same ∙ hit))
+            | inr goes_on ↦ rw (← some-injective c.1 l (rw is at p)) (goes_on ρ)
+          ]
+
+  Split-goes : (ρ : Regs) (key y n x l : ℕ) (k : Option ℕ) (cs : List (ℕ × ℕ))
+      → Split key y n cs
+      → ((l' : ℕ) → k ≡ some l' → Leads G G' o ρ l' (some n))
+      → target cs k x ≡ some l
+      → Leads G G' o ρ l (some (cond (eqb x key) y n))
+  Split-goes ρ key y n x l k [] split elsewhere p = elim split [ ]
+  Split-goes ρ key y n x l k (c ∷ cs) split elsewhere p =
+      by (eqb c.0 x) refl λ s. Split-goes ρ key y n x l k cs s elsewhere
+    where
+      by : (r : Bool)
+          → eqb c.0 x ≡ r
+          → (Split key y n cs
+              → target cs k x ≡ some l
+              → Leads G G' o ρ l (some (cond (eqb x key) y n)))
+          → Leads G G' o ρ l (some (cond (eqb x key) y n))
+      by true is on =
+          let same : c.0 ≡ x = eq_of_Passes-eqb c.0 x (rw is tt) in
+          let at_c = some-injective c.1 l (rw is at p) in
+          elim split [
+            | inl hit ↦
+                rw (← at_c, ← same, hit.0, true_of_Passes (eqb key key) (Passes-eqb_self key))
+                  (hit.1 ρ)
+            | inr miss ↦
+                rw (← at_c, ← same,
+                    false_unless_Passes (eqb c.0 key) λ t. miss.0 (eq_of_Passes-eqb c.0 key t))
+                  (miss.1 ρ)
+          ]
+      by false is on = elim split [
+        | inl hit ↦
+            let away : ¬ (x ≡ key) =
+              λ e. let t : Passes (eqb c.0 x) = rw (hit.0, e) (Passes-eqb_self key) in rw is at t in
+            rw (false_unless_Passes (eqb x key) λ t. away (eq_of_Passes-eqb x key t))
+              (Rest-goes ρ key n x l k cs hit.2 away elsewhere (rw is at p))
+        | inr miss ↦ on miss.2 (rw is at p)
+      ]
+
+  pub switch-branch : (r key y n : ℕ) (cs : List (ℕ × ℕ)) (k : Option ℕ)
+      → key < 2 ^ 64
+      → Split key y n cs
+      → ((ρ : Regs) (l' : ℕ) → k ≡ some l' → Leads G G' o ρ l' (some n))
+      → Follows G G' o (switch r cs k) (
+          branch (Test.Int Cond.Eq Width.W64 (Operand.Reg record { id = r }) (Operand.Imm key)) y n)
+  unfolding compare
+  switch-branch r key y n cs k small split elsewhere =
+      Follows-switch r cs k
+        (branch (Test.Int Cond.Eq Width.W64 (Operand.Reg record { id = r }) (Operand.Imm key)) y n)
+        λ ρ l p.
+          rw (mod-eq_of_lt small) (Split-goes ρ key y n (ρ r % 2 ^ 64) l k cs split (elsewhere ρ) p)

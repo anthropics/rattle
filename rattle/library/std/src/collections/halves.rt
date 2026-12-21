@@ -1,109 +1,134 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The keys or the values of an iterator over a map's entries. The other half of each is dropped.
+//! Finding a hash map's key by a reference that it borrows as.
 
-use core::iter::FusedIterator;
-use core::marker::Model;
+use core::hash::Hash;
+use crate::borrow::{Borrow, CowSlice, CowStr, Reference};
+use crate::boxed::{Box, BoxStr};
+use crate::path::{ArcPath, BoxPath, CowPath, PathBuf, RcPath, RefPath};
+use crate::rc::{Rc, RcStr};
+use crate::string::String;
+use crate::sync::{Arc, ArcStr};
+use crate::vec::Vec;
 
-#[derive(Drop)]
-pub struct Firsts<I>(pub(super) I);
-
-impl<I> Model for Firsts<I> {
-    ghost Value = { I };
-    ghost Firsts = { λ pairs. pairs };
+/// A reference whose `==` works across lifetimes.
+pub trait HashQuery: Reference + Hash {
+    fn eq_at<'a>(self, other: Self::At<'a>) -> bool
+    where
+        Self: 'a,
+        ensures { result ≡ Self-PartialEq.eq self (Self-At-Like.longer other) };
 }
 
-impl<K, V: Drop, I: Iterator<Item = (K, V)>> Iterator for Firsts<I> {
-    type Item = K;
-
-    ghost next_gives = { specs.counted.GivesPart (λ (pair : K × V). pair.0) I-Iterator.next_gives };
-    ghost remaining = { specs.counted.of_wholes (λ (pair : K × V). pair.0) I-Iterator.remaining };
-
-    #[inline]
-    fn next(&mut self) -> Option<K> {
-        Some(self.0.next()?.0)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.0.size_hint()
-    }
-}
-
-impl<K, V: Drop, I: Iterator<Item = (K, V)> + DoubleEndedIterator> DoubleEndedIterator for Firsts<I> {
-    ghost next_back_gives = {
-        specs.counted.GivesPart (λ (pair : K × V). pair.0) I-DoubleEndedIterator.next_back_gives
+/// A key that compares and hashes as its borrow does.
+pub trait HashKey<R: HashQuery>: Borrow<R> + Hash {
+    ghost keeps_eq: {
+        (x y : Self) → R-PartialEq.eq (Self-Borrow.borrowed x) (Self-Borrow.borrowed y) ≡ Self-PartialEq.eq x y
     };
-    ghost remaining_back = {
-        specs.counted.of_wholes (λ (pair : K × V). pair.0) I-DoubleEndedIterator.remaining_back
+    ghost keeps_hash: {
+        (x : Self) (state : specs.hash.State)
+        → R-Hash.hash (Self-Borrow.borrowed x) state ≡ Self-Hash.hash x state
     };
+}
 
+#[inline]
+pub(crate) fn is_match<K: HashKey<Q>, Q: HashQuery>(query: Q, key: &K) -> bool
+    ensures { result ≡ specs.against Q-PartialEq.eq K-Borrow.borrowed query key.now }
+{
+    query.eq_at(<K as Borrow<Q>>::borrow(key))
+}
+
+// ---- A plain reference
+
+impl<'q, T: Hash> HashQuery for &'q T {
     #[inline]
-    fn next_back(&mut self) -> Option<K> {
-        Some(self.0.next_back()?.0)
+    fn eq_at<'a>(self, other: &'a T) -> bool
+    where
+        Self: 'a,
+    {
+        T::eq(self, other)
     }
 }
 
-impl<K, V: Drop, I: Iterator<Item = (K, V)> + ExactSizeIterator> ExactSizeIterator for Firsts<I> {
-    ghost len_gives = { I-ExactSizeIterator.len_gives };
+impl<'q, T: Hash + Eq> HashKey<&'q T> for T {}
 
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-}
+impl<'q, T: Hash + Eq> HashKey<&'q T> for &T {}
 
-impl<K, V: Drop, I: Iterator<Item = (K, V)> + FusedIterator> FusedIterator for Firsts<I> {}
+impl<'q, T: Hash + Eq> HashKey<&'q T> for &mut T {}
 
-pub struct Seconds<I>(pub(super) I);
+impl<'q, T: Hash + Eq> HashKey<&'q T> for Arc<T> {}
 
-impl<I> Model for Seconds<I> {
-    ghost Value = { I };
-    ghost Seconds = { λ pairs. pairs };
-}
+impl<'q, T: Hash + Eq> HashKey<&'q T> for Box<T> {}
 
-unsafe impl<#[may_dangle] I: Drop> Drop for Seconds<I> {
-    ghost dropped = { I-Drop.dropped };
+impl<'q, T: Hash + Eq> HashKey<&'q T> for Rc<T> {}
 
+// ---- Text
+
+impl<'q> HashQuery for &'q str {
     #[inline]
-    fn drop(&mut self);
+    fn eq_at<'a>(self, other: &'a str) -> bool
+    where
+        Self: 'a,
+    {
+        let query: &'a str = self;
+        PartialEq::eq(&query, &other)
+    }
 }
 
-impl<K: Drop, V, I: Iterator<Item = (K, V)>> Iterator for Seconds<I> {
-    type Item = V;
+impl<'q> HashKey<&'q str> for &str {}
 
-    ghost next_gives = { specs.counted.GivesPart (λ (pair : K × V). pair.1) I-Iterator.next_gives };
-    ghost remaining = { specs.counted.of_wholes (λ (pair : K × V). pair.1) I-Iterator.remaining };
+impl<'q> HashKey<&'q str> for String {}
 
+impl<'q> HashKey<&'q str> for BoxStr {}
+
+impl<'q> HashKey<&'q str> for ArcStr {}
+
+impl<'q> HashKey<&'q str> for RcStr {}
+
+impl<'q> HashKey<&'q str> for CowStr<'_> {}
+
+// ---- Slices
+
+impl<'q, T: Hash> HashQuery for &'q [T] {
     #[inline]
-    fn next(&mut self) -> Option<V> {
-        Some(self.0.next()?.1)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.0.size_hint()
+    fn eq_at<'a>(self, other: &'a [T]) -> bool
+    where
+        Self: 'a,
+    {
+        let query: &'a [T] = self;
+        PartialEq::eq(&query, &other)
     }
 }
 
-impl<K: Drop, V, I: Iterator<Item = (K, V)> + DoubleEndedIterator> DoubleEndedIterator for Seconds<I> {
-    ghost next_back_gives = {
-        specs.counted.GivesPart (λ (pair : K × V). pair.1) I-DoubleEndedIterator.next_back_gives
-    };
-    ghost remaining_back = {
-        specs.counted.of_wholes (λ (pair : K × V). pair.1) I-DoubleEndedIterator.remaining_back
-    };
+impl<'q, T: Hash + Eq> HashKey<&'q [T]> for &[T] {}
 
+impl<'q, T: Hash + Eq, const N: usize> HashKey<&'q [T]> for [T; N] {}
+
+impl<'q, T: Hash + Eq> HashKey<&'q [T]> for Vec<T> {}
+
+impl<'q, T: Clone + Hash + Eq> HashKey<&'q [T]> for CowSlice<'_, T> {}
+
+// ---- Paths
+
+impl<'q> HashQuery for RefPath<'q> {
     #[inline]
-    fn next_back(&mut self) -> Option<V> {
-        Some(self.0.next_back()?.1)
+    fn eq_at<'a>(self, other: RefPath<'a>) -> bool
+    where
+        Self: 'a,
+    {
+        let query: RefPath<'a> = self;
+        PartialEq::eq(&query, &other)
     }
 }
 
-impl<K: Drop, V, I: Iterator<Item = (K, V)> + ExactSizeIterator> ExactSizeIterator for Seconds<I> {
-    ghost len_gives = { I-ExactSizeIterator.len_gives };
+impl<'q> HashKey<RefPath<'q>> for RefPath<'_> {}
 
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-}
+impl<'q> HashKey<RefPath<'q>> for PathBuf {}
 
-impl<K: Drop, V, I: Iterator<Item = (K, V)> + FusedIterator> FusedIterator for Seconds<I> {}
+impl<'q> HashKey<RefPath<'q>> for BoxPath {}
+
+impl<'q> HashKey<RefPath<'q>> for CowPath<'_> {}
+
+impl<'q> HashKey<RefPath<'q>> for ArcPath {}
+
+impl<'q> HashKey<RefPath<'q>> for RcPath {}

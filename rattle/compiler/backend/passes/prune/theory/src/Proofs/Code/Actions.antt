@@ -1,178 +1,237 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Running what an expression does.
+-- A body runs alike in both programs.
 
-from Prim.Native.Nat use ℕ
-from RattleDenotation.Bulk use Transfer, finally, loading
-from RattleDenotation.Constants use Held, by_static, by_table
-from RattleDenotation.Context use Action
+from Prim.Native.Nat use zero, ℕ
+from RattleDenotation.Context use Context, as_bits, as_bool
 from RattleDenotation.Denotation use
-    by_tries, choose_nans, load_constant, or_fault, run_action, run_actions, run_fetch, run_rvalue,
-    run_transfer
-from RattleDenotation.Expressions use holds_of
-from RattleDenotation.Operations use AtomicOp, atomic, atomic_load, on_memory, on_world, update_if
-from RattleLanguage.Bytes use Bytes, read_number
-from RattleLanguage.MemoryOp use find_static, load
-from RattleLanguage.Syntax use BinaryOp, Ordering, Rvalue, Ty, add, fetch, intrinsic, sub
-from RattleLanguage.Target use Target
+    Flow, aborting, after_block, after_iteration, after_scope, and_then, can_enter, exiting,
+    normally, only_first, reserving, returning, run_arms, run_body, run_statement, total_size
+from RattleDenotation.Expressions use Locals
+from RattleDenotation.Operations use end_of_scope, for_scope, for_tables
+from RattleDenotation.Tables use late_method
+from RattleLanguage.Options use find, is_some
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use Arms, Body, Statement, Term, Ty, type_overflow, ◌⨾◌
 from RattleLanguage.Types use Environment
-from RattleLanguage.Value use Pointer, Value, has_nan
 from RattleMirOptimizer.Proofs.Refinement.Relation use Code
-from RattlePruning.Names use in_type
+from RattlePruning.Names use in_arms, in_body, in_statement, in_type
 from RattlePruning.Proofs.Alike use Alike
-from RattlePruning.Proofs.Code.Intrinsics use LiveTransfer
-from RattlePruning.Proofs.Code.Places use loads_agree
+from RattlePruning.Proofs.Code.Actions use alike_action
+from RattlePruning.Proofs.Code.Contexts use same_can_enter, same_total_size
+from RattlePruning.Proofs.Code.Operands use reads_agree, witnesses_agree
+from RattlePruning.Proofs.Code.Places use beginnings_agree, ends_agree
+from RattlePruning.Proofs.Code.Simple use LiveFlow, alike_simple, writes_agree
 from RattlePruning.Proofs.Code.Trees use
-    Either, alike_at, alike_bind, alike_choose, alike_cond, alike_fault, alike_iterate, alike_op,
-    alike_or_fault, alike_pure, alike_trigger
+    Either, alike_abort, alike_at, alike_bind, alike_cond, alike_iterate, alike_or_fault,
+    alike_pure, alike_reserving
+from RattlePruning.Proofs.Code.Types use added_terms_agree, traits_agree
 from RattlePruning.Proofs.Live use
-    Agree, Anything, Every, IfSome, LiveAction, LiveBytes, LiveChange, LiveHeld, LiveNames,
-    LivePointer, LiveTerms, LiveValue, Scene, new_context, old, old_context
+    Chosen, LiveLocals, LiveNames, LiveTerms, LiveValue, Scene, new_context, old_context
 from RattlePruning.Proofs.Options use
-    agree_itself, every_cons, every_head, every_tail, no_element, whatever
-from RattleTrees.Node use choose, fault, op, ret, ω
-from RattleTrees.Tree use pure, trigger, ◌>>=◌
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
+    agree_bind, cond_holds, every_both, every_cons, every_gathered, every_left, every_right,
+    gathered_every, no_element, whatever
+from RattlePruning.Selections use by_arms, by_body, by_statement
+from RattleTables.Table use gather
+from RattleTrees.Tree use pure, ◌>>=◌
+from native.Bool use eqb, ltb
+from native.List use length
+from std.Bool use cond, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use none, some
 from std.Path use ap, refl
 
+-- What a `with_witness` does once it has its witness.
+abbrev in_scope : Context → List Term → (types variables : List Ty) → Body → Locals → Code Flow
+in_scope inner more types variables body locals = reserving true for_tables (
+    cond (can_enter inner (types ++ variables))
+      (reserving true (for_scope (total_size inner variables)) (
+        run_body inner (types ++ variables) body locals >>= λ flow.
+        reserving true end_of_scope (pure (after_scope (length types) flow))))
+      (aborting type_overflow))
+
 mod _ (scene : Scene) where
-  or_fault_itself : (found : Option Value)
-      → IfSome (LiveValue scene) found
-      → Alike scene (LiveValue scene) (or_fault found) (or_fault found)
-  or_fault_itself found live = alike_or_fault found found (agree_itself found live)
+  after_block_is_live : (flow : Flow) → LiveFlow scene flow → LiveFlow scene (after_block flow)
+  after_block_is_live (exiting zero _) live = live
+  after_block_is_live _ live = live
 
-  action_itself : (action : Option Action)
-      → IfSome (LiveAction scene) action
-      → Alike scene (LiveValue scene) (run_action action) (run_action action)
-  action_itself none _ = alike_fault
-  action_itself (some (ret value)) live = alike_pure value live
-  action_itself (some fault) _ = alike_fault
-  action_itself (some (choose arity next)) live =
-      alike_choose arity (λ choice. or_fault (next choice)) (λ choice. or_fault (next choice))
-        λ choice. or_fault_itself (next choice) (live choice)
-  action_itself (some (op o next)) live =
-      alike_op o (λ answer. or_fault (next answer)) (λ answer. or_fault (next answer)) live.0
-        λ answer it. or_fault_itself (next answer) (live.1 answer it)
+  after_iteration_is_live : (flow : Flow)
+      → LiveFlow scene flow
+      → Either (LiveLocals scene) (LiveFlow scene) (after_iteration flow)
+  after_iteration_is_live (exiting zero _) live = live
+  after_iteration_is_live _ live = live
 
-  pub alike_action : (t s : Option Action)
-      → Agree (LiveAction scene) t s
-      → Alike scene (LiveValue scene) (run_action t) (run_action s)
-  alike_action _ s it = alike_at (ap run_action it.same) refl (action_itself s it.holds)
+  only_first_is_live : (count : ℕ) (locals : Locals)
+      → LiveLocals scene locals
+      → LiveLocals scene (only_first count locals)
+  only_first_is_live count locals live local =
+      cond_holds (LiveValue scene) (ltb local count) (locals local) none (live local) tt
 
-  mod _ (target : Target) (order : Ordering) (change : Bytes → Bytes) (pointer : Pointer) (size : ℕ)
-      (at : LivePointer scene pointer) (live : LiveChange scene change) where
-    abbrev try : Bytes → Code (Bytes ⊎ Bytes)
-    try guess = do
-      expected ← or_fault (read_number target.endianness size guess)
-      found ← trigger (inl (on_world (atomic order (update_if expected change) pointer size)))
-      n ← or_fault (read_number target.endianness size found)
-      pure (cond (eqb n expected) (inr found) (inl found))
+  after_scope_is_live :
+      (count : ℕ) (flow : Flow) → LiveFlow scene flow → LiveFlow scene (after_scope count flow)
+  after_scope_is_live count (normally locals) live = only_first_is_live count locals live
+  after_scope_is_live count (exiting _ locals) live = only_first_is_live count locals live
+  after_scope_is_live _ (returning _) live = live
 
-    either_way : (test : Bool) (found : Bytes)
-        → LiveBytes scene found
-        → Either (LiveBytes scene) (LiveBytes scene) (cond test (inr found) (inl found))
-    either_way true _ it = it
-    either_way false _ it = it
+  alike_rest : (f g : Locals → Code Flow)
+      → ((locals : Locals)
+          → LiveLocals scene locals
+          → Alike scene (LiveFlow scene) (f locals) (g locals))
+      → (flow : Flow) → LiveFlow scene flow
+      → Alike scene (LiveFlow scene) (and_then f flow) (and_then g flow)
+  alike_rest _ _ rest (normally locals) live = rest locals live
+  alike_rest _ _ _ flow live = alike_pure flow live
 
-    number : (bytes : Bytes)
-        → let found = or_fault (read_number target.endianness size bytes) in
-          Alike scene Anything found found
-    number bytes = alike_or_fault _ _ (whatever (read_number target.endianness size bytes))
+  both_types : (types more : List Ty)
+      → LiveNames scene (gather in_type types)
+      → LiveNames scene (gather in_type more)
+      → LiveNames scene (gather in_type (types ++ more))
+  both_types types more first second = gathered_every in_type (types ++ more) (
+      every_both types more (every_gathered in_type types first)
+        (every_gathered in_type more second))
 
-    alike_try : (guess : Bytes)
-        → Alike scene (Either (LiveBytes scene) (LiveBytes scene)) (try guess) (try guess)
-    alike_try guess = alike_bind _ _ _ _ (number guess) λ expected _.
-        alike_bind _ _ _ _
-          (alike_trigger (inl (on_world (atomic order (update_if expected change) pointer size)))
-            (at, live))
-          λ found it.
-            alike_bind _ _ _ _ (number found)
-              λ n _. alike_pure _ (either_way (eqb n expected) found it)
-
-    alike_tries :
-        Alike scene
-          (LiveBytes scene)
-          (by_tries target order change pointer size)
-          (by_tries target order change pointer size)
-    alike_tries =
-        alike_bind _ _ _ _
-          (alike_trigger (inl (on_world (atomic order atomic_load pointer size))) (at, tt))
-          (alike_iterate try try λ guess _. alike_try guess)
-
-  fetch_itself : (target : Target) (how : BinaryOp) (action : Option Action)
-      → IfSome (LiveAction scene) action
-      → Alike scene (LiveValue scene) (run_fetch target how action) (run_fetch target how action)
-  fetch_itself target how
-        (some (op (inl (on_world (atomic order (AtomicOp.update change) pointer size))) result))
-        live =
-      alike_bind {Q = LiveBytes scene} _ _ _ _
-        (alike_cond (target.has_fetch how size) _ _ _ _ _ refl
-          (alike_trigger (inl (on_world (atomic order (AtomicOp.update change) pointer size)))
-            live.0)
-          (alike_tries target order change pointer size live.0.0 live.0.1))
-        λ bytes it. or_fault_itself (result bytes) (live.1 bytes it)
-  fetch_itself _ _ _ _ = alike_fault
-
-  rvalue_itself : (target : Target) (rvalue : Rvalue) (action : Option Action)
-      → IfSome (LiveAction scene) action
-      → Alike scene
-          (LiveValue scene)
-          (run_rvalue target rvalue action)
-          (run_rvalue target rvalue action)
-  rvalue_itself _ (intrinsic (fetch (add _) _ _) _) action live = action_itself action live
-  rvalue_itself _ (intrinsic (fetch (sub _) _ _) _) action live = action_itself action live
-  rvalue_itself target (intrinsic (fetch how _ _) _) action live =
-      fetch_itself target how action live
-  rvalue_itself _ _ action live = action_itself action live
-
-  pub alike_rvalue : (rvalue : Rvalue) (t s : Option Action)
-      → Agree (LiveAction scene) t s
-      → Alike scene
-          (LiveValue scene)
-          (run_rvalue (old scene).target rvalue t)
-          (run_rvalue (old scene).target rvalue s)
-  alike_rvalue rvalue _ s it =
-      alike_at (ap (run_rvalue (old scene).target rvalue) it.same) refl
-        (rvalue_itself (old scene).target rvalue s it.holds)
-
-  pub alike_nans :
-      (value : Option Value) → Alike scene Anything (choose_nans value) (choose_nans value)
-  alike_nans value =
-      alike_cond (holds_of value has_nan) _ _ _ _ _ refl
-        (alike_choose ω pure pure λ choice. alike_pure choice tt) (alike_pure 0 tt)
-
-  pub alike_transfer : (transfer : Transfer)
-      → LiveTransfer scene transfer
-      → Alike scene (LiveValue scene) (run_transfer transfer) (run_transfer transfer)
-  alike_transfer (loading from size next) live =
-      alike_op (inl (on_memory (load from size 1))) (λ bytes. run_transfer (next bytes))
-        (λ bytes. run_transfer (next bytes)) live.0
-        λ bytes it. alike_transfer (next bytes) (live.1 bytes it)
-  alike_transfer (finally action) live = action_itself action live
-
-  pub alike_actions : (actions : List (Option Action))
-      → Every (IfSome (LiveAction scene)) actions
-      → Alike scene (Every (LiveValue scene)) (run_actions actions) (run_actions actions)
-  alike_actions [] _ = alike_pure [] no_element
-  alike_actions (first ∷ rest) live =
-      let later = alike_actions rest (every_tail live) in
-      alike_bind _ _ _ _ (action_itself first (every_head live)) λ value it.
-        alike_bind _ _ _ _ later λ values all. alike_pure (value ∷ values) (every_cons it all)
-
-  pub alike_constant : (terms : Environment) (ty : Ty) (held : Held)
-      → LiveHeld scene held
+  abbrev RunsAlike : (Context → List Ty → Locals → Code Flow) → Type 1
+  RunsAlike run =
+      (terms : Environment) (types : List Ty) (locals : Locals)
       → LiveTerms scene terms
-      → LiveNames scene (in_type ty)
-      → Alike scene
-          (LiveValue scene)
-          (load_constant (new_context scene terms) ty held)
-          (load_constant (old_context scene terms) ty held)
-  alike_constant _ _ (by_table _) _ _ _ = alike_pure _ tt
-  alike_constant terms ty (by_static id) shown live names =
-      alike_bind _ _ _ _ (alike_trigger (inl (on_memory (find_static id))) shown)
-        λ pointer at. alike_action _ _ (loads_agree scene terms live ty pointer at names)
+      → LiveNames scene (gather in_type types)
+      → LiveLocals scene locals
+      → Alike scene (LiveFlow scene) (run (new_context scene terms) types locals)
+          (run (old_context scene terms) types locals)
+
+  alike_scope : (more : List Term) (variables : List Ty) (body : Body)
+      → LiveNames scene (gather in_type variables)
+      → LiveNames scene (in_body body)
+      → RunsAlike (λ context types. run_body context types body)
+      → RunsAlike λ context types. in_scope context more types variables body
+  alike_scope more variables body declared names inner terms types locals live typed held =
+      let all = both_types types variables typed declared in
+      alike_reserving true for_tables for_tables _ _ refl tt (
+        alike_cond _ _ _ _ _ _ (same_can_enter scene terms live (types ++ variables) all)
+          (alike_reserving true _ _ _ _
+            (ap for_scope (same_total_size scene terms live variables declared)) tt
+            (alike_bind _ _ _ _ (inner terms (types ++ variables) locals live all held) λ flow it.
+              alike_reserving true end_of_scope end_of_scope _ _ refl tt
+                (alike_pure _ (after_scope_is_live (length types) flow it))))
+          (alike_abort type_overflow))
+
+  mutual
+    statement_alike : (statement : Statement)
+        → Chosen scene (by_statement statement)
+        → LiveNames scene (in_statement statement)
+        → RunsAlike λ context types. run_statement context types statement
+    statement_alike (Mir.with_storage local ty body) chosen names terms types locals live typed
+          held =
+        let own = every_left _ _ names in
+        alike_bind _ _ _ _ (alike_action scene _ _ (beginnings_agree scene terms live ty own))
+          λ pointer at.
+            alike_bind _ _ _ _
+              (alike_or_fault _ _
+                (writes_agree scene terms live types typed locals held local pointer at))
+              λ inner inside.
+                alike_bind _ _ _ _
+                  (body_alike body chosen (every_right _ _ names) terms types inner live typed
+                    inside)
+                  λ flow it.
+                    alike_bind _ _ _ _
+                      (alike_action scene _ _ (ends_agree scene terms live ty pointer at own))
+                      λ _ _. alike_pure flow it
+    statement_alike (Mir.with_witness table trait more variables body) chosen names terms types
+          locals live typed held =
+        let outer = every_left _ _ names in
+        let first = every_left _ _ outer in
+        let scope =
+          alike_scope more variables body (every_right _ _ outer) (every_right _ _ names)
+            (body_alike body chosen (every_right _ _ names)) in
+        alike_bind _ _ _ _
+          (alike_or_fault _ _ (
+            agree_bind _ _ _ _
+              (witnesses_agree scene terms live locals held table (every_left _ _ first))
+              (traits_agree scene trait)))
+          λ witness own.
+            let added =
+              added_terms_agree scene more (terms ++ [ some witness ]) (every_right _ _ first)
+                (every_both terms [ some witness ] live (every_cons own no_element)) in
+            alike_at
+              (ap (λ it. in_scope (new_context scene it) more types variables body locals) added.0)
+              refl (scope _ types locals added.1 typed held)
+    statement_alike (Mir.cond test on_true on_false) chosen names terms types locals live typed
+          held =
+        let first = every_left _ _ names in
+        let a =
+          body_alike on_true (every_left _ _ chosen) (every_right _ _ first) terms types locals live
+            typed held in
+        let b =
+          body_alike on_false (every_right _ _ chosen) (every_right _ _ names) terms types locals
+            live typed held in
+        alike_bind _ _ _ _
+          (alike_or_fault _ _ (
+            agree_bind _ _ _ _
+              (reads_agree scene terms live locals held test (every_left _ _ first))
+              λ value _. whatever (as_bool value)))
+          λ holds _. alike_cond holds holds _ _ _ _ refl a b
+    statement_alike (Mir.switch source arms) chosen names terms types locals live typed held =
+        alike_bind _ _ _ _
+          (alike_or_fault _ _ (
+            agree_bind _ _ _ _
+              (reads_agree scene terms live locals held source (every_left _ _ names))
+              λ value _. whatever (as_bits value)))
+          λ bits _.
+            arms_alike arms bits chosen (every_right _ _ names) terms types locals live typed held
+    statement_alike (Mir.block body) chosen names terms types locals live typed held =
+        alike_bind _ _ _ _ (body_alike body chosen names terms types locals live typed held)
+          λ flow it. alike_pure _ (after_block_is_live flow it)
+    statement_alike (Mir.loop body) chosen names terms types locals live typed held =
+        alike_iterate {Q = LiveLocals scene}
+          (λ current. run_body (new_context scene terms) types body current >>= λ flow.
+            pure (after_iteration flow))
+          (λ current. run_body (old_context scene terms) types body current >>= λ flow.
+            pure (after_iteration flow))
+          (λ current now.
+            alike_bind _ _ _ _ (body_alike body chosen names terms types current live typed now)
+              λ flow it. alike_pure _ (after_iteration_is_live flow it))
+          locals held
+    statement_alike statement chosen names terms types locals live typed held =
+        alike_simple scene terms live types typed locals held statement refl chosen names
+
+    body_alike : (body : Body)
+        → Chosen scene (by_body body)
+        → LiveNames scene (in_body body)
+        → RunsAlike λ context types. run_body context types body
+    body_alike Mir.skip _ _ _ _ locals _ _ held = alike_pure (normally locals) held
+    body_alike (first ⨾ rest) chosen names terms types locals live typed held =
+        let own = every_left _ _ names in
+        alike_bind _ _ _ _
+          (alike_reserving (is_some (late_method first)) for_tables for_tables _ _ refl tt
+            (statement_alike first (every_left _ _ chosen) own terms types locals live typed held))
+          (alike_rest _ _ λ later now.
+            body_alike rest (every_right _ _ chosen) (every_right _ _ names) terms types later live
+              typed now)
+
+    arms_alike : (arms : Arms) (bits : ℕ)
+        → Chosen scene (by_arms arms)
+        → LiveNames scene (in_arms arms)
+        → RunsAlike λ context types. run_arms context types arms bits
+    arms_alike (Mir.arm keys body rest) bits chosen names terms types locals live typed held =
+        alike_cond (is_some (find (eqb bits) keys)) _ _ _ _ _ refl
+          (body_alike body (every_left _ _ chosen) (every_left _ _ names) terms types locals live
+            typed held)
+          (arms_alike rest bits (every_right _ _ chosen) (every_right _ _ names) terms types locals
+            live typed held)
+    arms_alike (Mir.otherwise body) _ chosen names terms types locals live typed held =
+        body_alike body chosen names terms types locals live typed held
+
+pub alike_body :
+    (scene : Scene) (body : Body) (terms : Environment) (types : List Ty) (locals : Locals)
+    → LiveTerms scene terms
+    → LiveNames scene (gather in_type types)
+    → LiveLocals scene locals
+    → Chosen scene (by_body body)
+    → LiveNames scene (in_body body)
+    → Alike scene
+        (LiveFlow scene)
+        (run_body (new_context scene terms) types body locals)
+        (run_body (old_context scene terms) types body locals)
+alike_body scene body terms types locals live typed held chosen names =
+    body_alike scene body chosen names terms types locals live typed held

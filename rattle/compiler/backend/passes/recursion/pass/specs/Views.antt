@@ -1,123 +1,80 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How the pass's data stands for the theory's.
+-- What the steps of the walk compute.
 
-from Prim.Native.Nat use suc, zero, ℕ
+from Prim.Native.Nat use ℕ, ◌≤◌
 from Rattle.mir.specs.Bodies use body_of
-from Rattle.mir.specs.Meaning use int_ty_of, operand_of, option_of, ty_of
-from Rattle.mir.types use rvalue-Operand as Operand
+from Rattle.mir.specs.Meaning use ty_of
+from Rattle.recursion.specs.Views use
+    Finds, SameWalk, around, ending_at, held_of, holds_of, maybe_join, owed_of
 from Rattle.recursion.types use
-    owed-Held as Held, owed-Holds as Holds, owed-Join as Join, owed-Level as Level,
-    owed-Operation as Operation, owed-Owed as Owed, owed-Walk as Walk, owed-Word as Word,
-    plan-Header as Header, turn-Turned as Turned, turn-Turner as Turner
+    owed-Frame as Frame, owed-Held as Held, owed-Level as Level, owed-Owed as Owed,
+    owed-Task as Task, owed-Walk as Walk
+from Rattle.stack.specs.Machine use Contract
 from RattleGenerated.Prelude use ⊤
-use RattleLanguage.Syntax
-from RattleLanguage.Syntax use local_types
-from RattleRecursion.Moves use Move
+from RattleLanguage.Syntax use Body, Rvalue, binary, operand
 use RattleRecursion.Owed as Theory
-from RattleRecursion.Owed use Ending, elsewhere, ending, push
-from RattleRecursion.Turning use Scope, Turns, can_join, outermost
-from native.Bool use eqb
-from native.List use get_elem?, length
-from std.Bool use cond, true
-from std.List use List, [], map, reverse, ◌∷◌
+from RattleRecursion.Owed use Ending, Holds, Join, ending, held_by, in_both, join_of, joins, push
+from native.List use length, take
+from std.Bool use Bool, cond
+from std.List use List, ◌++◌
 use std.Option as maybe
-from std.Option use Option, map as option_map, none as None, some as Some
+from std.Option use Option, none as None, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub operation_of : Operation → Theory.Operation
-operation_of Operation.Sum = Theory.sum
-operation_of Operation.Product = Theory.product
-operation_of Operation.ExclusiveOr = Theory.exclusive_or
+-- What an assignment leaves in its target, if the walk can pass it.
+abbrev pub held_after : maybe.Option Join → Holds → Rvalue → maybe.Option Theory.Held
+held_after _ holds (operand source) = maybe.some (held_by holds source)
+held_after join holds (binary operator ty left right) =
+    cond (joins join operator ty) (join_of (held_by holds left) (held_by holds right)) maybe.none
+held_after _ _ _ = maybe.none
 
-abbrev pub word_of : Word → Theory.Word
-word_of (Word.Sized ty) = Theory.sized (int_ty_of ty)
-word_of Word.Usize = Theory.usize
-word_of Word.Isize = Theory.isize
+abbrev pub Gives : Option Held → maybe.Option Theory.Held → Type 0
+Gives (Some it) found = found ≡ maybe.some (held_of it)
+Gives None _ = ⊤
 
-abbrev pub join_of : Join → Theory.Join
-join_of it = record {
-  operation = operation_of it.operation;
-  word = word_of it.word;
-  gatherer = it.gatherer;
+-- A block's body, or an arm of a branch, with `rest` after it.
+abbrev pub ending_inside : Walk → (depth : ℕ) (rest : Body) (is_block : Bool) → Body → Ending
+ending_inside walk depth rest is_block =
+    let after = ending_at walk depth rest in
+    let exits = (around walk depth).1 in
+    ending (maybe_join walk.join) (ty_of walk.result) after (cond is_block (push after exits) exits)
+
+-- What the code returns from where the task starts.
+abbrev pub wanted : Walk → Task → maybe.Option Theory.Owed
+wanted walk (Task.Body depth body holds) = ending_at walk depth (body_of body) (holds_of holds)
+wanted walk (Task.End depth holds) = (around walk depth).0 (holds_of holds)
+wanted walk (Task.Exit depth count holds) = (around walk depth).1 count (holds_of holds)
+wanted walk (Task.Nested it) =
+    ending_inside walk it.depth (body_of it.rest) it.is_block (body_of it.inner) (holds_of it.holds)
+
+abbrev pub depth_of : Task → ℕ
+depth_of (Task.Body depth _ _) = depth
+depth_of (Task.End depth _) = depth
+depth_of (Task.Exit depth _ _) = depth
+depth_of (Task.Nested it) = it.depth
+
+abbrev pub PutsBack : (old : Walk) (depth : ℕ) (above : List Level) (new : Walk) → Type 0
+PutsBack old depth above new =
+    (new.join ≡ old.join)
+    × (new.result ≡ old.result)
+    × (new.levels ≡ take depth old.levels ++ above)
+
+abbrev pub Awaits : Frame → (old : Walk) (task : Task) (middle : Walk) (inner : Task) → Type 0
+Awaits (Frame.Inside depth above) old task middle inner =
+    PutsBack middle depth above old × (wanted old task ≡ wanted middle inner)
+Awaits (Frame.OnTrue on_false) old task middle inner =
+    SameWalk old middle
+    × (on_false.depth ≤ length middle.levels)
+    × (wanted old task ≡ in_both (wanted middle inner) (wanted middle (Task.Nested on_false)))
+Awaits (Frame.OnFalse if_true) old task middle inner =
+    SameWalk old middle
+    × (wanted old task ≡ in_both (maybe.some (owed_of if_true)) (wanted middle inner))
+
+abbrev pub following : Contract {0} Walk Task Frame (Option Owed)
+following = record {
+  Pre = λ now task. depth_of task ≤ length now.levels;
+  Post = λ old task new found. SameWalk old new × Finds found (wanted old task);
+  Awaits = Awaits;
 }
-
-abbrev pub maybe_join : Option Join → maybe.Option Theory.Join
-maybe_join it = option_of (option_map join_of it)
-
-abbrev pub owed_of : Owed → Theory.Owed
-owed_of Owed.JustResult = Theory.just_result
-owed_of (Owed.JoinedWith other) = Theory.joined_with (operand_of other)
-
-abbrev pub held_of : Held → Theory.Held
-held_of (Held.Earlier it) = Theory.earlier (operand_of it)
-held_of Held.Result = Theory.result
-held_of (Held.Joined it) = Theory.joined (operand_of it)
-
--- The last entry for a local counts.
-abbrev pub last_entry : {A : Type 0} → List (ℕ × A) → (otherwise : A) (local : ℕ) → A
-last_entry [] otherwise _ = otherwise
-last_entry (first ∷ rest) otherwise local =
-    last_entry rest (cond (eqb local first.0) first.1 otherwise) local
-
-abbrev pub holds_of : Holds → Theory.Holds
-holds_of it = record {
-  at = λ local. held_of (last_entry it.written (Held.Earlier (Operand.Copy local)) local);
-  tested = option_of it.tested;
-}
-
-abbrev pub move_of : ℕ × Operand → Move
-move_of it = (it.0, operand_of it.1)
-
-pub record Describes (header : Header) (f : Syntax.Function) : Type 0 where
-  pub generics : header.generic_count ≡ f.generics.parameter_count
-  pub parameters : header.parameter_count ≡ length f.parameters
-  pub result : ty_of header.result ≡ f.result
-  pub types : map ty_of header.tys ≡ local_types f
-
--- Where the end and the exits of a body lead, if the first `depth` levels are around it.
-mod _ (walk : Walk) where
-  abbrev pub around : (depth : ℕ) → Ending × (ℕ → Ending)
-  around zero = (elsewhere, λ _. elsewhere)
-  around (suc depth) =
-      let (next, exits) = around depth in
-      elim (get_elem? walk.levels depth) [
-        | maybe.some (Level.Rest rest) ↦
-            (ending (maybe_join walk.join) (ty_of walk.result) next exits (body_of rest), exits)
-        | maybe.some Level.Block ↦ (next, push next exits)
-        | maybe.some Level.Loop ↦ (elsewhere, push elsewhere exits)
-        | maybe.none ↦ (elsewhere, λ _. elsewhere)
-      ]
-
-  abbrev pub ending_at : (depth : ℕ) → Syntax.Body → Ending
-  ending_at depth =
-      ending (maybe_join walk.join) (ty_of walk.result) (around depth).0 (around depth).1
-
-abbrev pub Finds : Option Owed → maybe.Option Theory.Owed → Type 0
-Finds (Some it) found = found ≡ maybe.some (owed_of it)
-Finds None _ = ⊤
-
-abbrev pub SameWalk : (old new : Walk) → Type 0
-SameWalk old new = (new.join ≡ old.join) × (new.result ≡ old.result) × (new.levels ≡ old.levels)
-
-abbrev pub scope_of : Turner → (depth : ℕ) → Scope
-scope_of it depth = record {
-  depth = depth;
-  next = (around it.walk (length it.walk.levels)).0;
-  exits = (around it.walk (length it.walk.levels)).1;
-  assigned = reverse it.assigned;
-}
-
--- It holds of the function that the turner is working on.
-abbrev pub OfFunction : Turner → (Syntax.Function → Type 0) → Type 0
-OfFunction it P =
-    (f : Syntax.Function) → Describes it.header.now f → it.walk.result ≡ it.header.now.result → P f
-
-abbrev pub IsRound : Header → Syntax.Body → Option Turned → Type 0
-IsRound header body (Some it) =
-    (f : Syntax.Function)
-    → Describes header f
-    → Turns (maybe_join it.join) header.id f outermost body (body_of it.round)
-      × (can_join f (maybe_join it.join) ≡ true)
-IsRound _ _ None = ⊤

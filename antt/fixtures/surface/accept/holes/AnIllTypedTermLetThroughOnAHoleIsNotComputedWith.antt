@@ -2,20 +2,34 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The hole would have to be a type that holds `suc zero` and is `ℕ → ℕ`. Both comparisons wait for it, and the term is stood for until they have held
--- (docs/elaborator/s5 §5.3, "A term waits for its type"), so `b zero` does not compute.
--- NO FILLING COMPLETES THIS TEXT, and antt does not see that: a hole is never solved, so the comparisons wait for ever. It is accepted with its hole, which proves nothing, and is checked again when the hole is filled.
--- Until that rule antt applied `suc zero` as a function, a check of the evaluator's own failed, and the text was refused at the first comparison that waits.
+-- As ACompositionOnAHoleWaitsForTheHoleInALaterRunToo. The hole is the body of a `where`-bound `g` at a cubical subtype, so `h1`'s `s1p` case is an `out_s` of it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+mutual
+  data S1 (A : Type 0) : Type 0 where
+    s1 : A → S1 A
+    s1p : (k : A) (i : 𝕀) → S1 A [ i = 0 ↦ s1 k | i = 1 ↦ s1 k ]
 
-abbrev idf : {A : Type 0} → A → A
-idf x = x
+  data S2 (A : Type 0) : Type 0 where
+    s2 : S1 A → S2 A
 
-abbrev f : ℕ
-f = let b : ℕ → ℕ = idf {A = ?} (suc zero) in let v : Vec ℕ (b zero) = nil in zero
+  data S3 (A : Type 0) : Type 0 where
+    s3 : S2 A → S3 A
+    s3p : (k : A) (i j : 𝕀) → S3 A [ i = 0 ↦ s3 (s2 (s1p k j)) | i = 1 ↦ s3 (s2 (s1p k j)) | j = 0 ↦ s3 (s2 (s1 k)) | j = 1 ↦ s3 (s2 (s1 k)) ]
+
+abbrev mutual
+  h1 : (m : ℕ) → (A : Type 0) → S1 A → ℕ → ℕ
+  h1 m A (s1 k) y = suc zero
+  h1 m A (s1p k i) y = g i
+    where
+      g : (i : 𝕀) → (ℕ [ i = 0 ↦ suc zero | i = 1 ↦ suc zero ])
+      g i = ?
+
+  h3 : (m : ℕ) → (A : Type 0) → S3 A → ℕ → ℕ
+  h3 m A (s3 x) y = h2 m A x y
+  h3 m A (s3p k i j) y = suc zero
+
+  h2 : (m : ℕ) → (A : Type 0) → S2 A → ℕ → ℕ
+  h2 m A (s2 x) y = h1 m A x y

@@ -1,223 +1,397 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `#[derive(Debug)]`
+//! `format_args!`. For `"a{}b{y:>4?}", x` it writes:
+//!
+//! ```text
+//! match (&(x),) {
+//!     (__argument_0,) => fmt::Arguments::new("a")
+//!         .display(__argument_0, "b")
+//!         .align(' ', fmt::Alignment::Right).width(4).debug(&y, "")
+//! }
+//! ```
+//!
+//! Every argument is evaluated before any is shown. Where nothing could tell, each is written at its hole,
+//! which is less to check and compile.
 
-use super::BuiltIn;
+use super::template::{self, Argument, Count, Hole};
+use super::{BuiltIn, push_string};
 use crate::Error;
-use crate::derive::{Projection, projections_in};
 use crate::fragment::Value;
-use crate::token::Tokens;
-use base::Span;
-use syntax::{
-    FieldKind, Fields, File, Generic, GenericKind, Ident, Item, ItemKind, List, TokenBuf, TokenKind,
-};
+use crate::token::push_one;
+use crate::trace::Traces;
+use syntax::{Kind, Origin, Token, TokenBuf, TokenKind, Trace, escapes};
 
-pub(super) fn write(built_in: BuiltIn<'_>, item: Value<'_>) -> Result<TokenBuf, Error> {
-    let mut tokens = TokenBuf::new();
-    item.write(&mut tokens)?;
-    let parsed = syntax::parse_expansion(tokens).map_err(Error::Syntax)?;
-    let items = parsed.file().items();
-    if items.is_empty() {
-        return Err(Error::NoRuleMatches);
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Plain,
+    /// With a line break at the end.
+    Line,
+    /// With no hole it calls nothing, so that a borrow of it can last for the whole program.
+    Value,
+    /// The calls pass along a reference to a temporary, so they have to end inside the `match`.
+    Print,
+    /// The same, with a line break at the end.
+    PrintLine,
+    /// It only evaluates the arguments.
+    Silent,
+}
+
+impl Mode {
+    pub(super) fn named(built_in: &str) -> Option<Mode> {
+        match built_in {
+            "format_args" => Some(Mode::Plain),
+            "format_value" => Some(Mode::Value),
+            "format_args_nl" => Some(Mode::Line),
+            "print" => Some(Mode::Print),
+            "print_nl" => Some(Mode::PrintLine),
+            "check_format" => Some(Mode::Silent),
+            _ => None,
+        }
     }
+}
 
-    let mut arms = String::new();
-    let (name, generics) = match items.element(0).kind() {
-        ItemKind::Struct(it) => {
-            arms.push_str(&arm("Self", it.name(), it.fields()));
-            (it.name(), it.generics())
-        }
-        ItemKind::Enum(it) => {
-            let variants = it.variants();
-            for index in 0..variants.len() {
-                let variant = variants.element(index);
-                let path = format!("Self::{}", variant.name().as_str());
-                arms.push_str(&arm(&path, variant.name(), variant.fields()));
-            }
-            (it.name(), it.generics())
-        }
-        _ => return Err(Error::NoRuleMatches),
-    };
+pub(super) fn write(
+    built_in: BuiltIn<'_>,
+    mode: Mode,
+    literal: Value<'_>,
+    values: &[Value<'_>],
+    mark: u32,
+    is_in_rs: bool,
+    traces: &mut Traces,
+) -> Result<TokenBuf, Error> {
+    let mut text = text_of(literal).ok_or(Error::FormatIsNoLiteral)?;
+    if mode == Mode::Line || mode == Mode::PrintLine {
+        text.push('\n');
+    }
+    let template = template::read(&text, is_in_rs)?;
 
-    let mut out = header(
+    let mut writer = Writer {
         built_in,
-        &Tokens::of(parsed.file().input())?,
-        name,
-        generics,
-        &associated_bounds(built_in, parsed.file(), items.element(0))?,
-    )?;
-    let signature = "fn fmt(&self, __formatter: &mut $::Formatter<'_>) -> $::Result";
-    let subject = if arms.is_empty() { "*self" } else { "self" };
-    built_in.quote(
-        &format!("{{ {signature} {{ match {subject} {{ {arms} }} }} }}"),
-        &mut out,
-    )?;
-    Ok(out)
-}
-
-/// Each arm returns by itself, and its proof goes by these calls.
-fn arm(path: &str, name: Ident<'_>, fields: Fields<'_>) -> String {
-    let name = name.bare();
-    let alone = format!("return __formatter.write_str({name:?})");
-    let (open, close, fields) = match fields {
-        Fields::Unit => return format!("{path} {{}} => {alone},"),
-        Fields::Tuple(fields) => ('(', ')', fields),
-        Fields::Named(fields) => ('{', '}', fields),
+        mark,
+        captured: literal.tokens.origin(literal.first.index),
+        literal: literal.trace(traces),
+        given: given(values, traces)?,
+        written: values.len(),
+        repeats_name: template.repeats_name(),
+        is_in_place: false,
+        out: TokenBuf::new(),
     };
+    // A proof names the steps of its function, so those stay as they are.
+    writer.is_in_place = is_in_rs
+        && mode != Mode::Silent
+        && writer.may_be_in_place(&template.holes);
+    let is_print = mode == Mode::Print || mode == Mode::PrintLine;
+    if is_print {
+        writer.start("$::Arguments::begin(&mut $::Option::None,", &template.start)?;
+    } else if mode == Mode::Value && template.holes.is_empty() {
+        writer.whole(&template.start)?;
+    } else {
+        writer.start("$::Arguments::new(", &template.start)?;
+    }
+    for (hole, after) in &template.holes {
+        writer.hole(hole, after)?;
+    }
+    if is_print {
+        writer.quote(".print()")?;
+    }
+    if mode == Mode::Silent {
+        writer.silence()?;
+    }
+    writer.finish()
+}
 
-    // Each call is the first argument of the next.
-    let room = || String::with_capacity(fields.len().saturating_mul(32));
-    let (mut patterns, mut calls, mut rest) = (room(), room(), room());
-    for index in 0..fields.len() {
-        let (field, label) = match fields.element(index).kind() {
-            FieldKind::Real { name: Some(it), .. } => (format!("{}:", it.as_str()), it.bare()),
-            FieldKind::Real { name: None, .. } => (String::new(), ""),
-            FieldKind::Ghost { .. } => continue,
-        };
-        if rest.is_empty() {
-            rest.push_str(&format!("$::derived::first(__formatter, {name:?}"));
+fn text_of(literal: Value<'_>) -> Option<String> {
+    if !literal.is_one_token() {
+        return None;
+    }
+    escapes::string_of(literal.tokens.spelling(literal.first.index))
+}
+
+/// An argument that follows the format string.
+#[derive(Drop)]
+struct Given {
+    /// It is empty for a positional one.
+    name: String,
+    expression: TokenBuf,
+    trace: Trace,
+    /// A name or a literal, so that borrowing it runs nothing.
+    is_inert: bool,
+    is_used: bool,
+}
+
+impl Given {
+    fn new(value: Value<'_>, trace: Trace) -> Result<Given, Error> {
+        let (tokens, first) = (value.tokens, value.first.index);
+        let is_named = !value.is_passed_on
+            && tokens.is(first, TokenKind::Identifier)
+            && tokens.is(first + 1, TokenKind::Eq);
+        let (name, first) = if is_named {
+            (tokens.spelling(first), tokens.at(first + 2))
         } else {
-            calls.push_str("$::derived::next(");
-            rest.push_str(", __formatter");
-        }
-        patterns.push_str(&format!("{field} __field_{index},"));
-        rest.push_str(&format!(", {label:?}, __field_{index})"));
-    }
+            ("", value.first)
+        };
 
-    if rest.is_empty() {
-        return format!("{path}{open}{close} => {alone},");
+        let mut expression = TokenBuf::new();
+        value.starting_at(first).write(&mut expression)?;
+        Ok(Given {
+            name: String::from(name),
+            expression,
+            trace,
+            is_inert: is_name_or_literal(value.starting_at(first)),
+            is_used: false,
+        })
     }
-    let is_named = open == '{';
-    format!(
-        "{path}{open}{patterns}{close} => return $::derived::last({calls}{rest}, __formatter, {is_named}),"
-    )
 }
 
-/// `T::Item: Debug,` for each `T::Item` in a field.
-fn associated_bounds(
-    built_in: BuiltIn<'_>,
-    file: &File<'_>,
-    item: Item<'_>,
-) -> Result<TokenBuf, Error> {
-    let mut out = TokenBuf::new();
-    for projection in &projections_in(item) {
-        push_bound(built_in, file, projection, &mut out)?;
-    }
-    Ok(out)
+fn is_name_or_literal(value: Value<'_>) -> bool {
+    value.is_one_token()
+        && matches!(
+            value.first.kind,
+            Kind::Plain(
+                TokenKind::Identifier
+                    | TokenKind::SelfValue
+                    | TokenKind::Number
+                    | TokenKind::Quoted
+                    | TokenKind::True
+                    | TokenKind::False
+            )
+        )
 }
 
-fn push_bound(
-    built_in: BuiltIn<'_>,
-    file: &File<'_>,
-    projection: &Projection<'_>,
-    out: &mut TokenBuf,
-) -> Result<(), Error> {
-    let input = file.input();
-    built_in.quote("for<", out)?;
-    for name in &projection.lifetimes {
-        out.append(input.part(name.span()).ok_or(Error::NoRuleMatches)?);
-        built_in.quote(",", out)?;
+impl Given {
+    /// The holes before it would be held meanwhile. A macro may write the word.
+    fn may_await(&self) -> bool {
+        let text = self.expression.input().as_str();
+        text.contains("await") || text.contains('!')
     }
-    built_in.quote(">", out)?;
-    out.append(
-        input
-            .part(projection.ty.span())
-            .ok_or(Error::NoRuleMatches)?,
-    );
-    built_in.quote(": $::Debug,", out)
 }
 
-/// It has the type's own bounds and the `associated` ones, and asks that each type parameter be `Debug`.
-fn header<'a>(
-    built_in: BuiltIn<'_>,
-    tokens: &Tokens,
-    name: Ident<'a>,
-    generics: List<'a, Generic<'a>>,
-    associated: &TokenBuf,
-) -> Result<TokenBuf, Error> {
-    let (mut arguments, mut bounds) = (String::new(), String::new());
-    for index in 0..generics.len() {
-        let generic = generics.element(index);
-        let parameter = tokens.spelling(index_of(tokens, generic.name().span()));
-        arguments.push_str(&format!("{parameter},"));
-        if matches!(generic.kind(), GenericKind::Type { .. }) {
-            bounds.push_str(&format!("{parameter}: $::Debug,"));
-        }
-    }
-
-    let (mut out, after_name) = (
-        TokenBuf::new(),
-        index_of(tokens, name.span()).saturating_add(1),
-    );
-    built_in.mark_derived(&mut out)?;
-    built_in.quote("impl", &mut out)?;
-    parameters(built_in, tokens, after_name, &mut out)?;
-    built_in.quote(
-        &format!("$::Debug for {}<{arguments}> where {bounds}", name.as_str()),
-        &mut out,
-    )?;
-    out.append(associated.input());
-    predicates(tokens, after_name, &mut out);
-    Ok(out)
-}
-
-/// The list of parameters that starts at `index`, if one does, without their defaults.
-fn parameters(
-    built_in: BuiltIn<'_>,
-    tokens: &Tokens,
-    mut index: usize,
-    out: &mut TokenBuf,
-) -> Result<(), Error> {
-    let (mut depth, mut is_default) = (0usize, false);
-    while index < tokens.len() && (depth > 0 || tokens.is(index, TokenKind::Lt)) {
-        let (token, was_default) = (tokens.at(index), is_default);
-        match tokens.spelling(index) {
-            brackets @ ("<" | "<<") => depth = depth.saturating_add(brackets.len()),
-            brackets @ (">" | ">>") => depth = depth.saturating_sub(brackets.len()),
-            joined @ (">=" | ">>=") => {
-                let brackets = joined.strip_suffix("=").unwrap_or(joined);
-                depth = depth.saturating_sub(brackets.len());
-                if depth == 1 {
-                    built_in.quote(brackets, out)?;
-                    is_default = true;
-                }
+fn given(values: &[Value<'_>], traces: &mut Traces) -> Result<Vec<Given>, Error> {
+    let mut all: Vec<Given> = Vec::new();
+    for value in values {
+        let next = Given::new(*value, value.trace(traces))?;
+        for earlier in &all {
+            if !earlier.name.is_empty() && (next.name.is_empty() || earlier.name == next.name) {
+                return Err(Error::MisplacedFormatArgument);
             }
-            separator @ ("=" | ",") if depth == 1 => is_default = separator == "=",
-            _ => {}
         }
-
-        if !is_default {
-            tokens.copy(index, token.after, out);
-        } else if was_default && depth == 0 {
-            built_in.quote(">", out)?;
-        }
-        index = token.after;
+        all.push(next);
     }
-    Ok(())
+    Ok(all)
 }
 
-/// What follows the type's `where`, and its `logic l`.
-fn predicates(tokens: &Tokens, mut index: usize, out: &mut TokenBuf) {
-    let mut is_inside = false;
+#[derive(Drop)]
+struct Writer<'a> {
+    built_in: BuiltIn<'a>,
+    mark: u32,
+    /// A name in the format string means what it would where that string was written.
+    captured: Origin,
+    literal: Trace,
+    given: Vec<Given>,
+    /// How many of those the call wrote. The others are captured, and have no position.
+    written: usize,
+    repeats_name: bool,
+    is_in_place: bool,
+    out: TokenBuf,
+}
 
-    // The last tree is the fields, the variants or a semicolon.
-    while tokens.at(index).after < tokens.len() {
-        let after = tokens.at(index).after;
-        is_inside = is_inside
-            || (tokens.spelling(index) == "logic" && tokens.is(after, TokenKind::Identifier));
-        if is_inside {
-            tokens.copy(index, after, out);
+impl Writer<'_> {
+    fn quote(&mut self, code: &str) -> Result<(), Error> {
+        self.built_in.quote(code, &mut self.out)
+    }
+
+    /// The holes have to take the arguments in order, each once, and captured names last, since a constant's
+    /// temporary may have a drop. One that runs code has to run before anything is shown or read. All are
+    /// borrowed at once, which forms that show one hole at a time wouldn't check.
+    fn may_be_in_place(&self, holes: &[(Hole, String)]) -> bool {
+        let module = self.built_in.module();
+        let only_borrows = module == "pieces" || module == "eager";
+        if module != "pieces" && holes.len() > 1 {
+            return false;
         }
-        is_inside = is_inside || tokens.is(index, TokenKind::Where);
-        index = after;
+        let mut next = 0;
+        for (hole, _) in holes {
+            if hole.reads_count() {
+                return false;
+            }
+            let position = match &hole.argument {
+                Argument::Position(position) => Some(*position),
+                Argument::Name(name) => self.position_of(name),
+            };
+            match (position, self.given.get(next)) {
+                (None, None) => {}
+                (Some(it), Some(given))
+                    if it == next && (given.is_inert || (only_borrows && !given.may_await())) => {
+                    next += 1
+                }
+                _ => return false,
+            }
+        }
+        next == self.given.len() && !self.repeats_name
+    }
+
+    fn start(&mut self, call: &str, text: &str) -> Result<(), Error> {
+        self.quote(call)?;
+        push_string(text, &mut self.out)?;
+        self.quote(")")
+    }
+
+    fn whole(&mut self, text: &str) -> Result<(), Error> {
+        self.quote("$::Arguments { pieces: $::Start { text:")?;
+        push_string(text, &mut self.out)?;
+        self.quote("}, options: () }")
+    }
+
+    fn silence(&mut self) -> Result<(), Error> {
+        self.out = TokenBuf::new();
+        self.quote("()")
+    }
+
+    fn hole(&mut self, hole: &Hole, after: &str) -> Result<(), Error> {
+        if let Some((fill, side)) = hole.alignment {
+            self.quote(&format!(".align({fill:?}, $::Alignment::{side})"))?;
+        }
+        if hole.has_plus || hole.is_alternate || hole.has_zero {
+            self.quote(&format!(
+                ".flags({}, {}, {})",
+                hole.has_plus, hole.is_alternate, hole.has_zero
+            ))?;
+        }
+        self.count("width", &hole.width)?;
+        self.count("precision", &hole.precision)?;
+
+        // An argument that can't be shown is an error at the method, so that stands for the argument.
+        let showing = BuiltIn {
+            trace: self.trace_of(&hole.argument),
+            ..self.built_in
+        };
+        showing.quote(&format!(".{}(", hole.method), &mut self.out)?;
+        self.reference(&hole.argument)?;
+        self.quote(",")?;
+        push_string(after, &mut self.out)?;
+        self.quote(")")
+    }
+
+    fn count(&mut self, method: &str, count: &Option<Count>) -> Result<(), Error> {
+        match count {
+            Some(Count::Written(count)) => self.quote(&format!(".{method}({count})")),
+            Some(Count::From(argument)) => {
+                self.quote(&format!(".{method}_from("))?;
+                self.reference(argument)?;
+                self.quote(")")
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Writes an expression for a reference to the argument.
+    fn reference(&mut self, argument: &Argument) -> Result<(), Error> {
+        let position = match argument {
+            Argument::Position(position) if *position < self.written => *position,
+            Argument::Position(_) => return Err(Error::MissingFormatArgument),
+            Argument::Name(name) => match self.position_of(name) {
+                Some(position) => position,
+                None => return self.capture(name),
+            },
+        };
+        let given = self
+            .given
+            .get_mut(position)
+            .ok_or(Error::MissingFormatArgument)?;
+        given.is_used = true;
+        if !self.is_in_place {
+            return push_variable(position, self.mark, &mut self.out);
+        }
+        self.built_in.quote("&(", &mut self.out)?;
+        self.out.append(given.expression.input());
+        self.built_in.quote(")", &mut self.out)
+    }
+
+    fn position_of(&self, name: &str) -> Option<usize> {
+        self.given.iter().position(|it| it.name.as_str() == name)
+    }
+
+    fn trace_of(&self, argument: &Argument) -> Trace {
+        let position = match argument {
+            Argument::Position(position) => *position,
+            Argument::Name(name) => self.position_of(name).unwrap_or(self.given.len()),
+        };
+        match self.given.get(position) {
+            Some(given) => given.trace,
+            None => self.literal,
+        }
+    }
+
+    fn capture(&mut self, name: &str) -> Result<(), Error> {
+        let token = Token::first(name)
+            .ok_or(Error::MalformedFormat)?
+            .into_name();
+        if !matches!(
+            token.kind(),
+            Kind::Plain(TokenKind::Identifier | TokenKind::SelfValue)
+        ) || token.spelling() != name
+        {
+            return Err(Error::MalformedFormat);
+        }
+
+        let mut expression = TokenBuf::new();
+        expression.push_with(&token.with_trace(self.literal), self.captured, false);
+        if self.is_in_place || (self.given.is_empty() && !self.repeats_name) {
+            self.quote("&")?;
+            self.out.append(expression.input());
+            return Ok(());
+        }
+
+        // A constant needs a temporary, which in the arm would end too early. Its uses share one.
+        let position = self.given.len();
+        self.given.push(Given {
+            name: String::from(name),
+            expression,
+            trace: self.literal,
+            is_inert: true,
+            is_used: true,
+        });
+        push_variable(position, self.mark, &mut self.out)
+    }
+
+    fn finish(self) -> Result<TokenBuf, Error> {
+        let Writer {
+            built_in,
+            mark,
+            given,
+            is_in_place,
+            out: arguments,
+            ..
+        } = self;
+        if given.is_empty() || is_in_place {
+            return Ok(arguments);
+        }
+
+        let mut out = TokenBuf::new();
+        built_in.quote("(match (", &mut out)?;
+        for argument in &given {
+            if !argument.is_used {
+                return Err(Error::UnusedFormatArgument);
+            }
+            built_in.quote("&(", &mut out)?;
+            out.append(argument.expression.input());
+            built_in.quote("),", &mut out)?;
+        }
+
+        built_in.quote(") { (", &mut out)?;
+        for position in 0..given.len() {
+            push_variable(position, mark, &mut out)?;
+            built_in.quote(",", &mut out)?;
+        }
+
+        built_in.quote(") =>", &mut out)?;
+        out.append(arguments.input());
+        built_in.quote("})", &mut out)?;
+        Ok(out)
     }
 }
 
-fn index_of(tokens: &Tokens, span: Span) -> usize {
-    let mut index = 0;
-    while index < tokens.len() && tokens.at(index).start < span.start() as usize {
-        index += 1;
-    }
-    index
+fn push_variable(position: usize, mark: u32, out: &mut TokenBuf) -> Result<(), Error> {
+    push_one(&format!("__argument_{position}"), Origin::Mark(mark), out)
 }

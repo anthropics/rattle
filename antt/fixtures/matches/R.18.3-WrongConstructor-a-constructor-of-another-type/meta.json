@@ -1,24 +1,8 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "refused",
- "derivation": "Column 1 qualifies; at the sorting into cases true is no constructor of ℕ: refused at once, before any equation.",
- "term_by": "none",
- "refusal": {
-  "variant": "WrongConstructor",
-  "rule": "4.6; 18.7",
-  "premise": "the pattern's constructor is one of X's",
-  "fields": {
-   "c": "true",
-   "X": "ℕ",
-   "clause": 1
-  },
-  "kind": "ConstructorOfWrongType",
-  "code": "match-wrong-constructor"
- },
- "remedy": {
-  "what": "a constructor of ℕ",
-  "argument_to_move": null
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, Bool, true
+
+abbrev pub f : ℕ → ℕ
+f true = zero
+f (suc n) = n

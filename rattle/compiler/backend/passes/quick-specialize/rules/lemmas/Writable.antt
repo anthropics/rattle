@@ -1,195 +1,191 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What is made from values that can be written can be written.
+-- A function with no generic parameters can name any types and witnesses.
 
 from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.specializer_rules.specs.Writable use CanWrite, CanWriteAll
-from RattleLanguage.Options use bind, traverse
-from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Options use all, bind, is_some, only_if, traverse
 from RattleLanguage.Syntax use
-    Generics, Term, Ty, apply_term, array, array_term, const_term, generic, impl_term, isize,
-    maybe_uninit, named, named_term, part_term, simd, simd_term, type_term, usize
-from RattleLanguage.Target use Target
+    Term, TermIndex, array, const_term, generic, impl_term, maybe_uninit, named_term, simd,
+    type_term
 from RattleLanguage.Types use
-    Concrete, Declarations, Environment, GenericArgs, add_terms, apply_witness, as_const,
-    concrete_term, concrete_type, environment_by, fits_usize, from_args, lookup, next_arg, no_args,
-    part_of, to_args, witness_of
-from RattleLists.Cases use same_some
-from RattleLists.Elements use front_or_end, mapped_from
-from RattleLists.Members use in_at, in_parts
+    Concrete, Declarations, Environment, GenericArgs, a_const, add_terms, array_of, concrete_term,
+    instance_of, instantiate, lookup, maybe_uninit_of, next_arg, no_args, part_of, scalar, simd_of,
+    to_args, witness_of
+from RattleMirOptimizer.Proofs.Locals.Framing use same_concrete
 from RattleTables.Table use IsIn
-from native.Bool use eqb
-from native.List use get_elem?, length
+from native.List use length
+from std.Bool use false≢true, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, none-ne-some, some
-from std.Path use refl, subst, ◌≡◌
+from std.Option use Option, none, none-ne-some, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (target : Target) where
-  abbrev pub AreWritable : List Concrete → Type 0
-  AreWritable values = (it : Concrete) → IsIn it values → CanWrite target it
+abbrev Keeps : (fewer more : Environment) → Type 0
+Keeps fewer more =
+    (index : TermIndex) (it : Concrete) → lookup fewer index ≡ some it → lookup more index ≡ some it
 
-  abbrev HasWritable : Environment → Type 0
-  HasWritable environment =
-      (index : ℕ) (it : Concrete)
-      → get_elem? environment index ≡ some (some it)
-      → CanWrite target it
+keeps_before :
+    (earlier : Environment) (last : Option Concrete) → Keeps earlier (earlier ++ [ last ])
+keeps_before [] _ _ it p = absurd (none-ne-some it p)
+keeps_before (_ ∷ _) _ zero _ p = p
+keeps_before (_ ∷ rest) last (suc index) it p = keeps_before rest last index it p
 
-  pub as_arguments :
-      (values : List Concrete) → AreWritable values → CanWriteAll target (to_args values)
-  as_arguments [] _ = tt
-  as_arguments (first ∷ rest) each =
-      (each first (inl refl), as_arguments rest λ it p. each it (inr p))
+finds_last : (earlier : Environment) (last : Option Concrete)
+    → lookup (earlier ++ [ last ]) (length earlier) ≡ last
+finds_last [] _ = refl
+finds_last (_ ∷ rest) last = finds_last rest last
 
-  pub as_list :
-      (arguments : GenericArgs) → CanWriteAll target arguments → AreWritable (from_args arguments)
-  as_list no_args _ _ never = absurd never
-  as_list (next_arg _ _) can _ (inl is) = rw is can.0
-  as_list (next_arg _ rest) can it (inr later) = as_list rest can.1 it later
-
-  pub both_writable : (first second : List Concrete)
-      → AreWritable first
-      → AreWritable second
-      → AreWritable (first ++ second)
-  both_writable first second p q it listed = elim (in_parts first second it listed) [
-    | inl a ↦ p it a
-    | inr b ↦ q it b
-  ]
-
-  pub applied_writes : (more : List Concrete) (witness it : Concrete)
-      → AreWritable more
-      → CanWrite target witness
-      → apply_witness more witness ≡ some it
-      → CanWrite target it
-  applied_writes more (witness_of _ arguments) _ each can is =
-      rw (← same_some is) (as_arguments _ (both_writable _ more (as_list arguments can) each))
-  applied_writes _ _ it _ _ never = absurd (none-ne-some it never)
-
-  mod _ (environment : Environment) (has : HasWritable environment) where
-    looked_up :
-        (index : ℕ) (it : Concrete) → lookup environment index ≡ some it → CanWrite target it
-    looked_up index it found =
-        let (entry, there, is) = bind_found (get_elem? environment index) (λ own. own) found in
-        has index it (rw (← is) there)
-
-    all_looked_up : (indices : List ℕ) (values : List Concrete)
-        → traverse (lookup environment) indices ≡ some values
-        → AreWritable values
-    all_looked_up [] _ is = rw (← same_some is) λ _ never. absurd never
-    all_looked_up (index ∷ rest) _ found =
-        let (first, has_first, more) = bind_found (lookup environment index) _ found in
-        let (others, has_others, is) = bind_found (traverse (lookup environment) rest) _ more in
-        rw (← same_some is) λ it. elim [
-          | inl same ↦ rw same (looked_up index first has_first)
-          | inr later ↦ all_looked_up rest others has_others it later
-        ]
-
-    type_writes : (ty : Ty) (it : Concrete)
-        → concrete_type target environment ty ≡ some it
-        → CanWrite target it
-    type_writes (generic index) it found = looked_up index it found
-    type_writes (array ty _) _ found =
-        let (inner, has_inner, is) = bind_found (concrete_type target environment ty) _ found in
-        rw (← same_some is) (type_writes ty inner has_inner)
-    type_writes (simd ty _) _ found =
-        let (inner, has_inner, is) = bind_found (concrete_type target environment ty) _ found in
-        rw (← same_some is) (type_writes ty inner has_inner)
-    type_writes (maybe_uninit ty) _ found =
-        let (inner, has_inner, is) = bind_found (concrete_type target environment ty) _ found in
-        rw (← same_some is) (type_writes ty inner has_inner)
-    type_writes (named _) _ is = rw (← same_some is) tt
-    type_writes usize _ is = rw (← same_some is) (refl, refl)
-    type_writes isize _ is = rw (← same_some is) (refl, refl)
-    type_writes _ _ is = rw (← same_some is) (refl, refl)
-
-  mod _ (part : (witness : Concrete) (index : ℕ) → Option Concrete)
-      (parts : (witness : Concrete) (index : ℕ) (it : Concrete)
-        → CanWrite target witness
-        → part witness index ≡ some it
-        → CanWrite target it) where
-    term_writes : (environment : Environment) (term : Term) (it : Concrete)
-        → HasWritable environment
-        → concrete_term target part environment term ≡ some it
-        → CanWrite target it
-    term_writes environment (type_term ty) it has found = type_writes environment has ty it found
-    term_writes environment (named_term _ indices) _ has found =
-        let (values, are, is) = bind_found (traverse (lookup environment) indices) _ found in
-        rw (← same_some is) (as_arguments values (all_looked_up environment has indices values are))
-    term_writes _ (const_term n) _ _ found =
-        let (fits, is) = only_if_found (fits_usize target n) _ found in rw (← is) fits
-    term_writes environment (array_term element count) _ has found =
-        let (ty, has_type, more) = bind_found (lookup environment element) _ found in
-        let (_, _, is) = bind_found (bind (lookup environment count) as_const) _ more in
-        rw (← same_some is) (looked_up environment has element ty has_type)
-    term_writes environment (simd_term lane count) _ has found =
-        let (ty, has_type, more) = bind_found (lookup environment lane) _ found in
-        let (_, _, is) = bind_found (bind (lookup environment count) as_const) _ more in
-        rw (← same_some is) (looked_up environment has lane ty has_type)
-    term_writes environment (impl_term _ indices) _ has found =
-        let (values, are, is) = bind_found (traverse (lookup environment) indices) _ found in
-        rw (← same_some is) (as_arguments values (all_looked_up environment has indices values are))
-    term_writes environment (apply_term witness indices) it has found =
-        let (values, are, more) = bind_found (traverse (lookup environment) indices) _ found in
-        let (own, has_own, is) = bind_found (lookup environment witness) _ more in
-        applied_writes values own it (all_looked_up environment has indices values are)
-          (looked_up environment has witness own has_own) is
-    term_writes environment (part_term witness index) it has found =
-        let (own, has_own, is) = bind_found (lookup environment witness) _ found in
-        parts own index it (looked_up environment has witness own has_own) is
-
-    terms_write : (terms : List Term) (earlier : Environment)
-        → HasWritable earlier
-        → HasWritable (add_terms target part terms earlier)
-    terms_write [] _ has = has
-    terms_write (term ∷ rest) earlier has = terms_write rest _ λ index it found.
-        elim (front_or_end earlier (concrete_term target part earlier term) index found) [
-          | inl was ↦ has index it was
-          | inr (_, is) ↦ term_writes earlier term it has is
-        ]
-
-    environment_writes :
-        (generics : Generics) (arguments : List Concrete) (environment : Environment)
-        → AreWritable arguments
-        → environment_by target part generics arguments ≡ some environment
-        → HasWritable environment
-    environment_writes generics arguments _ each found =
-        let (_, is) = only_if_found (eqb (length arguments) generics.parameter_count) _ found in
-        rw (← is) (
-          terms_write generics.terms _ λ index it there.
-            let (own, listed, same) = mapped_from some arguments index there in
-            subst (CanWrite target) (same_some same) (each own (in_at arguments index listed)))
+all_with_last : (earlier : Environment) (last : Concrete)
+    → all is_some earlier ≡ true
+    → all is_some (earlier ++ [ some last ]) ≡ true
+all_with_last [] _ _ = refl
+all_with_last (some _ ∷ rest) last p = all_with_last rest last p
+all_with_last (none ∷ _) _ p = absurd (false≢true p)
 
 mod _ (declarations : Declarations) where
-  pub part_writes : (depth : ℕ) (witness : Concrete) (index : ℕ) (it : Concrete)
-      → CanWrite declarations.target witness
-      → part_of declarations depth witness index ≡ some it
-      → CanWrite declarations.target it
-  part_writes (suc depth) (witness_of id arguments) index it can found =
-      let (impl, _, more) = bind_found (declarations.impls id) _ found in
-      let (environment, has, last) =
-        bind_found
-          (environment_by declarations.target (λ w i. part_of declarations depth w i) impl.generics
-            (from_args arguments))
-          _ more in
-      let (position, _, is) = bind_found (get_elem? impl.parts index) _ last in
-      looked_up declarations.target environment
-        (environment_writes declarations.target _ (part_writes depth) impl.generics _ environment
-          (as_list declarations.target arguments can) has)
-        position it is
-  part_writes zero _ _ it _ never = absurd (none-ne-some it never)
-  part_writes _ _ _ it _ never = absurd (none-ne-some it never)
+  abbrev value_of : Environment → Term → Option Concrete
+  value_of =
+      concrete_term declarations.target (part_of declarations declarations.limits.max_type_depth)
 
-  pub listed_write :
-      (depth : ℕ) (generics : Generics) (arguments values : List Concrete)
-      (environment : Environment) (indices : List ℕ)
-      → AreWritable declarations.target arguments
-      → environment_by declarations.target (part_of declarations depth) generics arguments
-        ≡ some environment
-      → traverse (lookup environment) indices ≡ some values
-      → AreWritable declarations.target values
-  listed_write depth generics arguments values environment indices each has =
-      all_looked_up declarations.target environment
-        (environment_writes declarations.target _ (part_writes depth) generics arguments environment
-          each has)
-        indices values
+  abbrev adding : List Term → Environment → Environment
+  adding = add_terms declarations.target (part_of declarations declarations.limits.max_type_depth)
+
+  adding_last : (terms : List Term) (last : Term) (start : Environment)
+      → adding (terms ++ [ last ]) start
+        ≡ adding terms start ++ [ value_of (adding terms start) last ]
+  adding_last [] _ _ = refl
+  adding_last (first ∷ rest) last start = adding_last rest last (start ++ [ value_of start first ])
+
+  record Written : Type 0 where
+    terms : List Term
+    values : Environment
+    are_values : adding terms [] ≡ values
+    exist : all is_some values ≡ true
+
+  abbrev Writes : Written → Concrete → Type 0
+  Writes earlier it =
+      (later : Written) × Keeps earlier.values later.values
+      × (index : TermIndex) × (lookup later.values index ≡ some it)
+
+  one_more : (earlier : Written) (term : Term) (it : Concrete)
+      → value_of earlier.values term ≡ some it
+      → Writes earlier it
+  one_more earlier term it is =
+      (record {
+        terms = earlier.terms ++ [ term ];
+        values = earlier.values ++ [ some it ];
+        are_values =
+            adding_last earlier.terms term []
+            ∙ ap (λ values. values ++ [ value_of values term ]) earlier.are_values
+            ∙ ap (λ last. earlier.values ++ [ last ]) is;
+        exist = all_with_last earlier.values it earlier.exist;
+      },
+        keeps_before earlier.values (some it), length earlier.values,
+        finds_last earlier.values (some it))
+
+  after : (earlier later : Written) (it : Concrete)
+      → Keeps earlier.values later.values
+      → Writes later it
+      → Writes earlier it
+  after _ _ _ first (last, keeps, index, found) =
+      (last, λ i own p. keeps i own (first i own p), index, found)
+
+  abbrev WritesAll : Written → GenericArgs → Type 0
+  WritesAll earlier arguments =
+      (later : Written) × Keeps earlier.values later.values
+      × (indices : List TermIndex) × (values : List Concrete) × (traverse (lookup later.values)
+            indices
+          ≡ some values)
+      × (to_args values ≡ arguments)
+
+  -- A declared type or a witness.
+  applied :
+      (make : List TermIndex → Term) (made : GenericArgs → Concrete) (earlier : Written)
+      (arguments : GenericArgs)
+      → ((values : Environment) (indices : List TermIndex)
+          → value_of values (make indices)
+            ≡ bind (traverse (lookup values) indices) λ those. some (made (to_args those)))
+      → WritesAll earlier arguments
+      → Writes earlier (made arguments)
+  applied make made earlier arguments means (later, keeps, indices, values, found, same) =
+      after earlier later _ keeps (
+        one_more later (make indices) (made arguments) (
+          means later.values indices
+          ∙ ap (λ it. bind it λ those. some (made (to_args those))) found
+          ∙ ap (λ it. some (made it)) same))
+
+  mutual
+    write :
+        (it : Concrete) (earlier : Written) → CanWrite declarations.target it → Writes earlier it
+    write (scalar ty) earlier can = one_more earlier (type_term ty) (scalar ty) (
+        same_concrete declarations.target [] earlier.values
+          (λ _ it never. absurd (none-ne-some it never)) ty (scalar ty) can.1)
+    write (array_of element count) earlier can =
+        let (later, keeps, index, found) = write element earlier can in
+        after earlier later _ keeps (
+          one_more later (type_term (array (generic index) count)) (array_of element count)
+            (ap (λ it. bind it λ own. some (array_of own count)) found))
+    write (simd_of lane count) earlier can =
+        let (later, keeps, index, found) = write lane earlier can in
+        after earlier later _ keeps (
+          one_more later (type_term (simd (generic index) count)) (simd_of lane count)
+            (ap (λ it. bind it λ own. some (simd_of own count)) found))
+    write (maybe_uninit_of inner) earlier can =
+        let (later, keeps, index, found) = write inner earlier can in
+        after earlier later _ keeps (
+          one_more later (type_term (maybe_uninit (generic index))) (maybe_uninit_of inner)
+            (ap (λ it. bind it λ own. some (maybe_uninit_of own)) found))
+    write (instance_of id arguments) earlier can =
+        applied (named_term id) (instance_of id) earlier arguments (λ _ _. refl)
+          (write_all arguments earlier can)
+    write (a_const n) earlier can =
+        one_more earlier (const_term n) (a_const n) (ap (λ it. only_if it (a_const n)) can)
+    write (witness_of id arguments) earlier can =
+        applied (impl_term id) (witness_of id) earlier arguments (λ _ _. refl)
+          (write_all arguments earlier can)
+
+    write_all : (arguments : GenericArgs) (earlier : Written)
+        → CanWriteAll declarations.target arguments
+        → WritesAll earlier arguments
+    write_all no_args earlier _ = (earlier, λ _ _ p. p, [], [], refl, refl)
+    write_all (next_arg first rest) earlier can =
+        let (middle, keeps, index, found) = write first earlier can.0 in
+        let (later, keeps_middle, indices, values, all_found, same) = write_all rest middle can.1 in
+        (later, λ i own p. keeps_middle i own (keeps i own p), index ∷ indices, first ∷ values,
+          λ i.
+            bind (keeps_middle index first found i)
+              λ a. bind (all_found i) λ others. some (a ∷ others),
+          ap (next_arg first) same)
+
+  write_each : (wanted : List Concrete)
+      → ((it : Concrete) → IsIn it wanted → CanWrite declarations.target it)
+      → (all_of : Written) × ((it : Concrete)
+          → IsIn it wanted
+          → (index : ℕ) × (lookup all_of.values index ≡ some it))
+        × (wanted ≡ [] → all_of.terms ≡ [])
+  write_each [] _ = (record { terms = []; values = []; are_values = refl; exist = refl },
+      λ _ never. absurd never, λ _. refl)
+  write_each (first ∷ rest) can =
+      let (earlier, each, _) = write_each rest λ it listed. can it (inr listed) in
+      let (later, keeps, index, found) = write first earlier (can first (inl refl)) in
+      (later,
+        λ it. elim [
+          | inl same ↦ (index, found ∙ ap some (sym same))
+          | inr listed ↦ ((each it listed).0, keeps _ it (each it listed).1)
+        ],
+        λ never. cc)
+
+pub has_terms_for : (declarations : Declarations) (wanted : List Concrete)
+    → ((it : Concrete) → IsIn it wanted → CanWrite declarations.target it)
+    → (terms : List Term) × (environment : Environment) × (instantiate declarations
+          (record { parameter_count = 0; terms = terms })
+          []
+        ≡ some environment)
+      × (all is_some environment ≡ true)
+      × ((it : Concrete) → IsIn it wanted → (index : ℕ) × (lookup environment index ≡ some it))
+      × (wanted ≡ [] → terms ≡ [])
+has_terms_for declarations wanted can =
+    let (it, each, none_for_none) = write_each declarations wanted can in
+    (it.terms, it.values, ap some it.are_values, it.exist, each, none_for_none)

@@ -1,284 +1,156 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The rationals that rounding leaves alone, the steps that they are multiples of, and that rounding finds the nearest one.
-use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
-from RattleFloats.Ieee use Format, binary32, binary64, low, prec
-from RattleFloats.Proofs.Exact use
-    Multiple, Multiple-add, Multiple-fl, Multiple-neg, Short, fl-fl, fl_of_Multiple, step-add,
-    step_pos, zero_or_step
-from RattleFloats.Proofs.Rounding use
-    fl-neg, fl_error_in_binade, fl_mono, fl_of_abs, fl_of_nonneg, fl_of_steps, nat-mul-//
-pub from RattleFloats.Proofs.Rounding use abs-fl, step-suc
-from RattleFloats.Solve.Rat use alike, atom, follows, lin, multiple, ring, ◌&◌, ◌✕◌
-from RattleFloats.Support.Numbers use pow-add, pow_mono, pow_pos
-from RattleFloats.Value use fl, grid_of, step
-from RattleSep.Proofs.Ieee.Class use two-le-prec
-from RattleSep.Proofs.Ieee.Digits use size-lt
-from RattleSep.Proofs.Ieee.Kept use kept-le
-use native.Nat as NatL
-from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatFacts use steps_pass
-from reals.Rational.RatLaws use
-    //_nonneg, ind₁, nat-mul, nat_mono, nat_reflects, ℚ_algebra, ≤_antisymm, ≤_dec, ≤_trans
-from reals.Solver.Order use
-    abs-neg, abs-≤, abs_of_nonneg, abs_of_nonpos, mul_cancel, neg-neg, neg-≤-abs, ≤-abs
-from std.HLevel use →_prop
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+-- Casts between the two formats: narrowing what was already rounded, and widening.
+from Prim.Native.Nat use ℕ
+use RattleFloats.Ieee as F
+from RattleFloats.Ieee use
+    Float, Format, binary32, binary64, canonicalize, fin, fits, inf, nan, rounded
+from RattleFloats.Proofs.Real use rat_reflects, ℝ_algebra
+from RattleFloats.Proofs.Results use Close-of_Within, Close-step, RoundsWithin-of_Close
+from RattleFloats.Proofs.RoundRat use
+    HasVal-round_rat, bit_pos, neg_of_negative, round_rat-//, round_rat-neg, round_rat_between,
+    round_rat_of_negative, round_rat_over, round_rat_size, val-round_rat
+from RattleFloats.Proofs.Rounding use fl-neg, fl_error, fl_error_normal, fl_mono, fl_nonneg
+from RattleFloats.Proofs.Rounds use bounds_of_Within
+from RattleFloats.Proofs.Shapes use neg-round, round_snaps
+from RattleFloats.Rounds use RoundsWithin, bit, round_rat
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+use RattleFloats.Solve.Real as Real
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use IsFinite, fl, grid_of, largest, least_normal, val
+from RattleSep.Proofs.Ieee.Fits use down_pos, fits_widens
+from RattleSep.Proofs.Ieee.Signs use IsSize, huge, sized
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+use reals.Field.CompleteField as R
+from reals.Field.CompleteField use rat
+from reals.Rational.Rat use abs, computes, neg, ℚ, 𝟘, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use //_nonneg, total, ℚ_algebra, ≤_dec
+from reals.Solver.Order use abs-≤, abs_of_nonneg, abs_of_nonpos, neg-neg, neg-≤-abs, ≤-abs, ≤_refl
+from std.Bool use false
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub Held : Format → ℚ → Type 0
-Held f q = fl f q ≡ q
+abbrev twice : ℚ → Float
+twice q = rounded binary32 (round_rat binary64 q)
 
--- 2 ^ prec, and half of it
-abbrev pub full : Format → ℚ
-full f = nat (2 ^ prec f)
+rounded-neg : (f : Format) {x : Float} → IsSize x → rounded f (F.neg x) ≡ F.neg (rounded f x)
+rounded-neg _ huge = refl
+rounded-neg f (sized _ _) = sym (neg-round f false _ _)
 
-abbrev pub half : Format → ℚ
-half f = nat (2 ^ N.◌-◌ (prec f) 1)
+twice_of_negative : (q : ℚ) → q < 𝟘 → twice q ≡ F.neg (twice (neg q))
+twice_of_negative q negative =
+    ap (rounded binary32) (round_rat_of_negative binary64 q negative)
+    ∙ rounded-neg binary32 (round_rat_size binary64 _ (neg_of_negative q negative).0)
 
-pub full_is : (f : Format) → full f ≡ nat 2 * half f
-full_is binary32 = nat-mul 2 (2 ^ 23)
-full_is binary64 = nat-mul 2 (2 ^ 52)
+-- The ends of the 64-bit range are far beyond those of 32 bits.
+overflows : round_rat binary32 (fl binary64 (largest binary64)) ≡ inf false
+unfolding round_rat fl grid_of computes
+overflows = refl
 
-pub half_large : (f : Format) → nat 1024 ≤ half f
-half_large binary32 = nat_mono _ _ omega
-half_large binary64 = nat_mono _ _ omega
+underflows : round_rat binary32 𝟘 ≡ round_rat binary32 (bit 1000)
+unfolding round_rat computes
+underflows = refl
 
-pub Held-neg : (f : Format) (q : ℚ) → Held f q → Held f (neg q)
-Held-neg f q h = fl-neg f q ∙ ap neg h
-
-pub abs_cases : (x : ℚ) → ((𝟘 ≤ x) × (abs x ≡ x)) ⊎ ((x ≤ 𝟘) × (abs x ≡ neg x))
-abs_cases x = elim (≤_dec 𝟘 x) [
-  | inl h ↦ inl (h, abs_of_nonneg ℚ_algebra x h)
-  | inr n ↦
-      let h : x ≤ 𝟘 = lin n (reify atom) unfold follows in tt in
-      inr (h, abs_of_nonpos ℚ_algebra x h)
-]
-
-pub Held-abs : (f : Format) (x : ℚ) → Held f x → Held f (abs x)
-Held-abs f x h = sym (abs-fl f x) ∙ ap abs h
-
-pub Held-of_abs : (f : Format) (x : ℚ) → Held f (abs x) → Held f x
-Held-of_abs = fl_of_abs
-
-pub Multiple-abs : (f : Format) (k : ℕ) (x : ℚ) → Multiple f k x → Multiple f k (abs x)
-Multiple-abs f k x m = elim (abs_cases x) [
-  | inl (_, e) ↦ subst (Multiple f k) (sym e) m
-  | inr (_, e) ↦ subst (Multiple f k) (sym e) (Multiple-neg f k x m)
-]
-
-pub Multiple-of_abs : (f : Format) (k : ℕ) (x : ℚ) → Multiple f k (abs x) → Multiple f k x
-Multiple-of_abs f k x m = elim (abs_cases x) [
-  | inl (_, e) ↦ subst (Multiple f k) e m
-  | inr (_, e) ↦
-      subst (Multiple f k) (neg-neg ℚ_algebra x) (Multiple-neg f k _ (subst (Multiple f k) e m))
-]
-
-pub Multiple-sub :
-    (f : Format) (k : ℕ) (x y : ℚ) → Multiple f k x → Multiple f k y → Multiple f k (x - y)
-Multiple-sub f k x y m n = Multiple-add f k x (neg y) m (Multiple-neg f k y n)
-
-pub Multiple-nat : (f : Format) (k n : ℕ) → Multiple f k (nat n * step f k)
-Multiple-nat f k n = (n, 0, go _ _)
+-- The second rounding sees `fl` of q, also where the first gives an infinity.
+twice_nonneg : (q : ℚ) → 𝟘 ≤ q → twice q ≡ round_rat binary32 (fl binary64 q)
+unfolding val
+twice_nonneg q nonneg = by_size (round_rat_size binary64 q nonneg) refl
   where
-    go : (a s : ℚ) → a * s ≡ (a - 𝟘) * s
-    go a s = ring (reify atom) unfold alike in tt
+    by_size : {r : Float}
+        → IsSize r
+        → round_rat binary64 q ≡ r
+        → rounded binary32 r ≡ round_rat binary32 (fl binary64 q)
+    by_size huge first =
+        let beyond =
+          total q _ λ within. subst IsFinite first (HasVal-round_rat binary64 q nonneg within).0 in
+        sym (
+          round_rat_over binary32 _ _ (fl_nonneg binary64 _ (//_nonneg _ 1))
+            (fl_mono binary64 _ q beyond) overflows)
+    by_size (sized _ e) first =
+        sym (round_rat-// binary32 _ _ (down_pos e))
+        ∙ ap (round_rat binary32) (sym (ap val first) ∙ val-round_rat binary64 q (rw first tt))
 
-pub Held-power : (f : Format) (t k : ℕ) → Held f (nat (2 ^ t) * step f k)
-Held-power f t k =
-    subst (Held f) (go _ ∙ step-add f t k)
-      (fl_of_steps f 1 (N.◌+◌ t k) (NatL.lt_of_lt_of_le omega (pow_mono {i = 2} (two-le-prec f))))
-  where
-    go : (s : ℚ) → 𝟙 * s ≡ s
-    go s = ring (reify atom) unfold alike in tt
-
--- up to 2 ^ prec steps, the end included
-pub Held-of_Multiple :
-    (f : Format) (k : ℕ) (x : ℚ) → Multiple f k x → abs x ≤ full f * step f k → Held f x
-Held-of_Multiple f k x m h = elim (≤_dec (full f * step f k) (abs x)) [
-  | inl g ↦ Held-of_abs f x (subst (Held f) (≤_antisymm _ _ g h) (Held-power f (prec f) k))
-  | inr n ↦ fl_of_Multiple f k x m n
+twice_normal :
+    (q : ℚ) → least_normal binary64 ≤ abs q → twice q ≡ round_rat binary32 (fl binary64 q)
+twice_normal q normal = elim (≤_dec 𝟘 q) [
+  | inl nonneg ↦ twice_nonneg q nonneg
+  | inr negative ↦
+      let size = abs_of_nonpos ℚ_algebra q (total _ q negative) in
+      let some : ¬ (neg (fl binary64 q) ≡ 𝟘) =
+        lin (negative & size & fl_error_normal binary64 q normal) (reify atom)
+          unfold follows in tt in
+      rw (twice_of_negative q negative, twice_nonneg _ (neg_of_negative q negative).0, fl-neg,
+        ← round_rat-neg binary32 _ some, neg-neg ℚ_algebra)
 ]
 
--- ---- binades
--- x has prec digits in steps of k, unless it is subnormal
-abbrev pub InBinade : Format → ℕ → ℚ → Type 0
-InBinade f k x = Short f k x × ((k ≡ 0) ⊎ (half f * step f k ≤ abs x))
+vanishes : (q : ℚ) → 𝟘 ≤ q → q ≤ bit 1000 → round_rat binary32 q ≡ round_rat binary32 𝟘
+vanishes q nonneg small = round_rat_between binary32 _ q _ nonneg small underflows
 
-lowest : (f : Format) (x : ℚ) (k : ℕ) → Short f k x → (j : ℕ) × InBinade f j x
-lowest f x zero s = (0, (s, inl refl))
-lowest f x (suc k) s = elim (≤_dec (full f * step f k) (abs x)) [
-  | inl g ↦ (suc k, (s, inr (go _ _ _ _ _ (full_is f) (step-suc f k) g)))
-  | inr n ↦ lowest f x k n
-]
-  where
-    go : (p h s t a : ℚ) → p ≡ nat 2 * h → t ≡ nat 2 * s → p * s ≤ a → h * t ≤ a
-    go p h s t a e d g = lin (multiple s e & multiple h d & g) (reify atom) unfold follows in tt
+tiny_nonneg : (q : ℚ) → 𝟘 ≤ q → q ≤ bit 1001 → twice q ≡ round_rat binary32 q
+tiny_nonneg q nonneg small =
+    let size = abs_of_nonneg ℚ_algebra q nonneg in
+    twice_nonneg q nonneg
+    ∙ vanishes _ (fl_nonneg binary64 q nonneg)
+        (lin (small & size & fl_error binary64 q) (reify atom) unfold follows in tt)
+    ∙ sym (vanishes q nonneg (lin small (reify atom) unfold follows in tt))
 
-pub binade : (f : Format) (x : ℚ) → (k : ℕ) × InBinade f k x
-binade f x =
-    let (n, h) = steps_pass 𝟘 (abs x) (step f 0) (step_pos f 0) in
-    let k = RattleFloats.Ieee.size n in
-    lowest f x k (
-      go _ _ _ _ _ _ _ h (nat_mono _ _ (NatL.le_of_lt (size-lt n)))
-        (ap (step f) {y = N.◌+◌ k 0} omega ∙ step-add f k 0) (step_pos f 0) (full_is f)
-        (half_large f) (//_nonneg _ _))
-  where
-    go : (a n s t u p h : ℚ)
-        → a < 𝟘 + n * s
-        → n ≤ t
-        → u ≡ t * s
-        → 𝟘 < s
-        → p ≡ nat 2 * h
-        → nat 1024 ≤ h
-        → 𝟘 ≤ t
-        → a < p * u
-    go a n s t u p h A l e S d H P =
-        lin (A & S ✕ l & multiple p e & multiple (t * s) d & P ✕ S ✕ H & P ✕ S) (reify atom)
-          unfold follows in tt
-
-whole_steps : (p q d k : ℕ)
-    → N.◌<◌ 0 p
-    → N.◌≤◌ q (2 ^ p)
-    → N.◌≤◌ (N.◌*◌ (2 ^ N.◌-◌ p 1) (2 ^ k)) (N.◌*◌ q (2 ^ d))
-    → N.◌*◌ (N.◌/◌ (N.◌*◌ q (2 ^ d)) (2 ^ k)) (2 ^ k) ≡ N.◌*◌ q (2 ^ d)
-whole_steps p q d k P Q h =
-    let cases : N.◌≤◌ k d ⊎ N.◌<◌ d k = omega in
-    elim cases [
-      | inl c ↦ by (N.◌*◌ q (2 ^ N.◌-◌ d k)) (
-          NatL.mul_assoc q _ _
-          ∙ ap (N.◌*◌ q) (sym (pow-add 2 _ k) ∙ ap (λ (z : ℕ). 2 ^ z) (NatL.sub-add_cancel c)))
-      | inr c ↦ by (2 ^ N.◌-◌ p 1) (
-          NatL.le_antisymm h (
-            NatL.le_trans (NatL.mul-le-mul_right (2 ^ d) Q) (
-              NatL.le_trans (NatL.le_of_eq (sym (pow-add 2 p d))) (
-                NatL.le_trans (pow_mono {j = N.◌+◌ (N.◌-◌ p 1) k} omega)
-                  (NatL.le_of_eq (pow-add 2 _ k))))))
-    ]
-  where
-    by : (r : ℕ)
-        → N.◌*◌ r (2 ^ k) ≡ N.◌*◌ q (2 ^ d)
-        → N.◌*◌ (N.◌/◌ (N.◌*◌ q (2 ^ d)) (2 ^ k)) (2 ^ k) ≡ N.◌*◌ q (2 ^ d)
-    by r e =
-        ap (λ (z : ℕ). N.◌*◌ (N.◌/◌ z (2 ^ k)) (2 ^ k)) (sym e)
-        ∙ ap (λ (z : ℕ). N.◌*◌ z (2 ^ k)) (NatL.mul-div_cancel r (pow_pos k))
-        ∙ e
-
-grid_steps : (f : Format) (k : ℕ) (x : ℚ)
-    → N.◌≤◌ (N.◌*◌ (2 ^ N.◌-◌ (prec f) 1) (2 ^ k)) (grid_of f x)
-    → N.◌*◌ (N.◌/◌ (grid_of f x) (2 ^ k)) (2 ^ k) ≡ grid_of f x
-unfolding grid_of
-grid_steps f k =
-    ind₁ (λ x. →_prop (NatL.ℕ_set _ _))
-      λ a.
-        whole_steps (prec f) _ _ k (NatL.lt_of_lt_of_le omega (two-le-prec f))
-          (kept-le (prec f) (N.◌*◌ (N.◌-◌ a.plus a.minus) (2 ^ low f)) a.den)
-
-in_units : (f : Format) (g : ℕ) → g // (2 ^ low f) ≡ nat g * step f 0
-in_units f g = sym (nat-mul-// g 1 _ ∙ ap (λ (z : ℕ). z // (2 ^ low f)) (NatL.mul-one g))
-
--- from half of 2 ^ prec steps on, a value is a whole number of them
-pub Multiple_above :
-    (f : Format) (k : ℕ) (q : ℚ) → Held f q → half f * step f k ≤ abs q → Multiple f k q
-Multiple_above f k q h l =
-    let a = abs q in
-    let is : a ≡ grid_of f a // (2 ^ low f) =
-      sym (Held-abs f q h) ∙ fl_of_nonneg f a (reals.Solver.Order.abs_nonneg ℚ_algebra q) in
-    let many : N.◌≤◌ (N.◌*◌ (2 ^ N.◌-◌ (prec f) 1) (2 ^ k)) (grid_of f a) = nat_reflects _ _ (
-      mul_cancel ℚ_algebra _ _ _ (step_pos f 0)
-        (subst₂ ◌≤◌ (nat-mul-// _ _ _ ∙ in_units f _) (is ∙ in_units f _) l)) in
-    Multiple-of_abs f k q (
-      subst (Multiple f k)
-        (nat-mul-// _ _ _ ∙ ap (λ (z : ℕ). z // (2 ^ low f)) (grid_steps f k a many) ∙ sym is)
-        (Multiple-nat f k (N.◌/◌ (grid_of f a) (2 ^ k))))
-
-pub Multiple-zero_step : (f : Format) (q : ℚ) → Held f q → Multiple f 0 q
-Multiple-zero_step f q h = subst (Multiple f 0) h (Multiple-fl f q)
-
--- a value as large as x is a whole number of x's steps
-pub Multiple_of_larger :
-    (f : Format) (k : ℕ) (x q : ℚ) → InBinade f k x → Held f q → abs x ≤ abs q → Multiple f k q
-Multiple_of_larger f k x q b h l = elim b.1 [
-  | inl e ↦ subst (λ (j : ℕ). Multiple f j q) (sym e) (Multiple-zero_step f q h)
-  | inr g ↦ Multiple_above f k q h (≤_trans _ _ _ g l)
+-- So near to 0, both ways give the zero of q's sign.
+twice_tiny : (q : ℚ) → neg (bit 1001) ≤ q → q ≤ bit 1001 → twice q ≡ round_rat binary32 q
+twice_tiny q lower upper = elim (≤_dec 𝟘 q) [
+  | inl nonneg ↦ tiny_nonneg q nonneg upper
+  | inr negative ↦
+      twice_of_negative q negative
+      ∙ ap F.neg (
+          tiny_nonneg _ (neg_of_negative q negative).0
+            (lin lower (reify atom) unfold follows in tt))
+      ∙ sym (round_rat_of_negative binary32 q negative)
 ]
 
-pub fl_reaches : (f : Format) (c x : ℚ) → Held f c → c ≤ abs x → c ≤ abs (fl f x)
-fl_reaches f c x h l = subst₂ ◌≤◌ h (sym (abs-fl f x)) (fl_mono f _ _ l)
-
-pub fl_stays : (f : Format) (c x : ℚ) → Held f c → abs x ≤ c → abs (fl f x) ≤ c
-fl_stays f c x h l = subst₂ ◌≤◌ (sym (abs-fl f x)) h (fl_mono f _ _ l)
-
-pub Multiple-fl_at : (f : Format) (k : ℕ) (x : ℚ) → Multiple f k x → Multiple f k (fl f x)
-Multiple-fl_at f k x m = elim (≤_dec (half f * step f k) (abs x)) [
-  | inl g ↦ Multiple_above f k _ (fl-fl f x) (fl_reaches f _ x (Held-power f _ k) g)
-  | inr n ↦
-      subst (Multiple f k)
-        (sym (fl_of_Multiple f k x m (go _ _ _ _ (full_is f) (half_large f) (step_pos f k) n))) m
-]
-  where
-    go : (p h s a : ℚ) → p ≡ nat 2 * h → nat 1024 ≤ h → 𝟘 < s → a < h * s → a < p * s
-    go p h s a e H S l = lin (multiple s e & H ✕ S & S & l) (reify atom) unfold follows in tt
-
--- ---- no value is nearer
-on_steps : (f : Format) (k : ℕ) (x h : ℚ)
-    → Short f k x
-    → Multiple f k (fl f x)
-    → Multiple f k h
-    → abs (fl f x - x) ≤ abs (h - x)
-on_steps f k x h s m n =
-    let (p, q) = fl_error_in_binade f k x s in
-    let u = ≤-abs ℚ_algebra (h - x) in
-    let v = neg-≤-abs ℚ_algebra (h - x) in
-    elim (zero_or_step f k _ (Multiple-sub f k h _ n m)) [
-      | inl e ↦
-          abs-≤ ℚ_algebra _ _ (lin (e & u) (reify atom) unfold follows in tt)
-            (lin (e & v) (reify atom) unfold follows in tt)
-      | inr g ↦ elim (abs_cases (h - fl f x)) [
-        | inl (_, e) ↦
-            abs-≤ ℚ_algebra _ _ (lin (e & g & u & p & q) (reify atom) unfold follows in tt)
-              (lin (e & g & u & p & q) (reify atom) unfold follows in tt)
-        | inr (_, e) ↦
-            abs-≤ ℚ_algebra _ _ (lin (e & g & v & p & q) (reify atom) unfold follows in tt)
-              (lin (e & g & v & p & q) (reify atom) unfold follows in tt)
-      ]
+-- A normal q is replaced by `fl` of it, at the cost of a part in 2 ^ 53. A smaller q is kept.
+pub rounded_twice : (e : ℕ) (y : ℝ) (r : Float)
+    → bit e + bit 53 + bit e * bit 53 ≤ bit 52
+    → RoundsWithin binary64 e y r
+    → RoundsWithin binary32 52 y (rounded binary32 r)
+unfolding RoundsWithin
+rounded_twice e y r room first = λ none. first λ (q, within, rounds).
+    let close = Close-of_Within e y q within in
+    let second = sym (ap (rounded binary32) rounds) in
+    elim (≤_dec (least_normal binary64) (abs q)) [
+      | inl normal ↦
+          let error = fl_error_normal binary64 q normal in
+          RoundsWithin-of_Close binary32 52 (bit 52) y _ _ (second ∙ twice_normal q normal)
+            (Close-step _ (bit 53) _ y q _ close
+              (abs-≤ ℚ_algebra _ _ (lin error (reify atom) unfold follows in tt)
+                (lin error (reify atom) unfold follows in tt))
+              (//_nonneg _ _) room)
+            (≤_refl ℚ_algebra _) none
+      | inr small ↦
+          RoundsWithin-of_Close binary32 52 (bit e) y q _
+            (second
+              ∙ twice_tiny q (lin (small & neg-≤-abs ℚ_algebra q) (reify atom) unfold follows in tt)
+                  (lin (small & ≤-abs ℚ_algebra q) (reify atom) unfold follows in tt))
+            close (lin (room & bit_pos e) (reify atom) unfold follows in tt) none
     ]
 
-nearest_nonneg : (f : Format) (x h : ℚ) → 𝟘 ≤ x → Held f h → abs (fl f x - x) ≤ abs (h - x)
-nearest_nonneg f x h X H =
-    let (k, b) = binade f x in
-    elim b.1 [
-      | inl e ↦
-          on_steps f k x h b.0 (subst (λ (j : ℕ). Multiple f j (fl f x)) (sym e) (Multiple-fl f x))
-            (subst (λ (j : ℕ). Multiple f j h) (sym e) (Multiple-zero_step f h H))
-      | inr g ↦
-          let c = half f * step f k in
-          let m = Multiple_above f k _ (fl-fl f x) (fl_reaches f c x (Held-power f _ k) g) in
-          elim (≤_dec c (abs h)) [
-            | inl l ↦ on_steps f k x h b.0 m (Multiple_above f k h H l)
-            | inr n ↦
-                let near = on_steps f k x c b.0 m (Multiple-nat f k _) in
-                let e = abs_of_nonneg ℚ_algebra x X in
-                let below : c - x ≤ 𝟘 = lin (g & e) (reify atom) unfold follows in tt in
-                lin
-                  (near
-                    & abs_of_nonpos ℚ_algebra _ below
-                    & n
-                    & ≤-abs ℚ_algebra h
-                    & neg-≤-abs ℚ_algebra (h - x))
-                  (reify atom) unfold follows in tt
-          ]
-    ]
+pub rounded_tiny : (y : ℝ) (r : Float)
+    → R.◌≤◌ (R.abs y) (rat (least_normal binary64))
+    → RoundsWithin binary64 52 y r
+    → RoundsWithin binary32 52 y (rounded binary32 r)
+unfolding RoundsWithin
+rounded_tiny y r small first = λ none. first λ (q, within, rounds).
+    let (lower, upper) = bounds_of_Within 52 y q within in
+    let same =
+      twice_tiny q
+        (rat_reflects _ _
+          (Real.lin (small & lower & neg-≤-abs ℝ_algebra y) (reify atom) unfold follows in tt))
+        (rat_reflects _ _
+          (Real.lin (small & upper & ≤-abs ℝ_algebra y) (reify atom) unfold follows in tt)) in
+    none (q, within, sym same ∙ ap (rounded binary32) rounds)
 
-pub fl_nearest : (f : Format) (x h : ℚ) → Held f h → abs (fl f x - x) ≤ abs (h - x)
-fl_nearest f x h H = elim (abs_cases x) [
-  | inl (X, _) ↦ nearest_nonneg f x h X H
-  | inr (X, _) ↦
-      subst₂ ◌≤◌ (ap (λ z. abs (z - neg x)) (fl-neg f x) ∙ turn _ _) (turn _ _) (
-        nearest_nonneg f (neg x) (neg h) (lin X (reify atom) unfold follows in tt) (Held-neg f h H))
-]
-  where
-    turn : (a b : ℚ) → abs (neg a - neg b) ≡ abs (a - b)
-    turn a b = ap abs {y = neg (a - b)} (ring (reify atom) unfold alike in tt) ∙ abs-neg ℚ_algebra _
+-- A 32-bit number is a 64-bit number too, and nothing is nearer to it than itself.
+pub widened : (x : Float) → T (fits binary32 x) → rounded binary64 x ≡ canonicalize x
+widened (fin s m e) held = round_snaps binary64 s m e _ _ (fits_widens _ held) (down_pos e) omega
+widened (inf _) _ = refl
+widened (nan _ _ _) _ = refl

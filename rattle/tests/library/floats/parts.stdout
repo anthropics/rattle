@@ -1,42 +1,51 @@
-Zero false false 1 8000000000000001
-Zero false false 1 8000000000000001
-Subnormal false true 2 0
-Normal true false 800fffffffffffff 8010000000000001
-Normal true false 4000000000000001 3fffffffffffffff
-Normal true false 7ff0000000000000 7feffffffffffffe
-Infinite false false ffefffffffffffff fff0000000000000
-Nan false false 7ff8000000000000 7ff8000000000000
-3.0 1.0 4.5 5.0
--4.0 0.5 -2.75 0.0
-4.0 0.5 -4.75 0.0
-inf NaN 0.5 1.0
--1.0 inf inf 0.0
-[4614256656552045848, 4618760256179416344, 4609965796441453736, 4603374316052002329, 4609753056924675352, 4607394977673999206, 4605249457297304856, 4602891378046628710, 4600745857669934360]
-[4599405781057128579, 4603909380684499075, 4607760587169110893, 4609047870845172685, 4604544271217802189, 4613303445314885481, 4609176140021203710, 4614662735865160561]
-[4601495173785380110, 4599094494223104511, 4604418534313441775, 4612367379483415830]
-[2, 53, 15] [-1021, 1024, -307, 308]
-[2, 53, 15] [-1021, 1024, -307, 308]
-[18442240474082181119, 9218868437227405311, 4503599627370496, 4372995238176751616, 9221120237041090560, 9218868437227405312, 18442240474082181120]
-Zero false false 1 80000001
-Zero false false 1 80000001
-Subnormal false true 2 0
-Normal true false 807fffff 80800001
-Normal true false 40000001 3fffffff
-Normal true false 7f800000 7f7ffffe
-Infinite false false ff7fffff ff800000
-Nan false false 7fc00000 7fc00000
-3.0 1.0 4.5 5.0
--4.0 0.5 -2.75 0.0
-4.0 0.5 -4.75 0.0
-inf NaN 0.5 1.0
--1.0 inf inf 0.0
-[1078530011, 1086918619, 1070537661, 1058260072, 1070141403, 1065749138, 1061752795, 1057360530, 1053364187]
-[1050868099, 1059256707, 1066430139, 1068827891, 1060439283, 1076754516, 1069066811, 1079286392]
-[1054759897, 1050288283, 1060205080, 1075010958]
-[2, 24, 6] [-125, 128, -37, 38]
-[2, 24, 6] [-125, 128, -37, 38]
-[4286578687, 2139095039, 8388608, 872415232, 2143289344, 2139095040, 4286578688]
-[63, 248, 0, 0, 0, 0, 0, 0] 2 true
-1 0 NaN
-[63, 192, 0, 0] -2
-9 5 14 3.5 1
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+#![dialect(Rust)]
+
+macro_rules! check {
+    ($T:ident $Bits:ident $name:ident) => {
+        fn $name() {
+            let least = $T::from_bits(1);
+            let edges = [
+                0.0, -0.0, least, -least, 3.0 * least, $T::MIN_POSITIVE - least, $T::MIN_POSITIVE, 0.1, 1.0, -1.0, 1.5,
+                -7.0, 7.0, 1e10, $T::MAX / 3.0, $T::MAX.next_down(), $T::MAX, $T::MIN,
+                $T::INFINITY, $T::NEG_INFINITY, $T::NAN, -$T::NAN,
+            ];
+            for x in edges {
+                print!("{x:e} {:e} {:?} ", x.signum(), x.classify());
+                print!("{:e} {:e} {:e}:", x.next_up(), x.next_down(), x.clamp(-1.0, 1.5));
+                for y in edges {
+                    print!(" {:e}|{:e}|{:e}|", x % y, x.rem_euclid(y), x.div_euclid(y));
+                    print!("{:e}|{}", x.midpoint(y), x.total_cmp(&y) as i8);
+                }
+                println!();
+            }
+
+            // Any two patterns, and two whose exponents are near.
+            let (mut state, mut sum) = (0x2545_f491_4f6c_dd1du64, 0u64);
+            for turn in 0..600 {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let first = (state >> (64 - $Bits::BITS)) as $Bits;
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let other = (state >> (64 - $Bits::BITS)) as $Bits;
+                let second = if turn % 2 == 0 { other } else { first ^ other >> 7 };
+                let (x, y) = ($T::from_bits(first), $T::from_bits(second));
+                for result in [x % y, x.rem_euclid(y), x.div_euclid(y), x.midpoint(y), x.next_up(), x.next_down()] {
+                    let bits = if result.is_nan() { 1 } else { result.to_bits() as u64 };
+                    sum = sum.rotate_left(5) ^ bits;
+                }
+                sum = sum.wrapping_add(x.total_cmp(&y) as i8 as u64);
+            }
+            println!("{sum:x}");
+        }
+    };
+}
+
+check!(f32 u32 singles);
+check!(f64 u64 doubles);
+
+fn main() {
+    singles();
+    doubles();
+}

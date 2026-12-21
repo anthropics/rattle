@@ -1,83 +1,34 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `MonotoneOn`.
+-- What the library has under `Monovary`.
 
-pub from mathlib.Algebra.Order.BigOperators.Group.Finset.MonotoneOn use finset_prod', finset_sum
-pub from mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset.MonotoneOn use finset_prod
-pub from mathlib.Algebra.Order.Group.Unbundled.Basic.MonotoneOn use inv, neg
-pub from mathlib.Algebra.Order.GroupWithZero.Basic.MonotoneOn use mul
-pub from mathlib.Algebra.Order.Monoid.Unbundled.Basic.MonotoneOn use
-    add, add-StrictMono, add-const, const-add, const-mul', mul', mul-StrictMono', mul-const'
-pub from mathlib.Algebra.Order.SuccPred.Basic.MonotoneOn use of_le-add-one, of_sub-one-le
-pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Isometric.MonotoneOn use
-    nnnorm-cfc, nnnorm-cfcₙ
-pub from mathlib.Analysis.Calculus.Deriv.MeanValue.MonotoneOn use
-    of_HasDerivWithinAt_nonneg, of_deriv_nonneg
-pub from mathlib.Analysis.Calculus.Deriv.Slope.MonotoneOn use deriv_within_nonneg
-pub from mathlib.Analysis.Calculus.Monotone.MonotoneOn use
-    ae-DifferentiableWithinAt, ae-DifferentiableWithinAt_of_mem
-pub from mathlib.Analysis.Convex.Basic.MonotoneOn use Convex-ge, Convex-gt, Convex-le, Convex-lt
-pub from mathlib.Analysis.Convex.Deriv.MonotoneOn use ConvexOn-of_deriv
-pub from mathlib.Analysis.Convex.Quasiconvex.MonotoneOn use
-    quasiconcave_on, quasiconvex_on, quasilinear_on
-pub from mathlib.Analysis.SpecialFunctions.Pochhammer.MonotoneOn use deriv-desc_pochhammer-eval
-pub from mathlib.Analysis.SumIntegralComparisons.MonotoneOn use
-    integral-le-sum, integral-le-sum-Ico, integral-le-sum_of_IntegrableOn, sum-le-integral,
-    sum-le-integral-Ico, sum-le-integral_of_IntegrableOn
-pub from mathlib.Data.Set.Monotone.MonotoneOn use congr, mono, monotone
-pub from mathlib.Data.Set.Order.MonotoneOn use inter, union
-pub from mathlib.Data.Set.Prod.MonotoneOn use Set-prod
-pub from mathlib.LinearAlgebra.AffineSpace.Slope.MonotoneOn use slope_nonneg
-pub from mathlib.MeasureTheory.Function.BorelGrowth.MonotoneOn use Eventually-le-two-mul
-pub from mathlib.MeasureTheory.Function.LocallyIntegrable.MonotoneOn use
-    IntegrableOn-IsCompact, IntegrableOn-of_measure-ne-top, MemLp-IsCompact,
-    MemLp-of_measure-ne-top, MemLp-top
-pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.MonotoneOn use interval_integrable
-pub from mathlib.MeasureTheory.Integral.IntervalIntegral.DerivIntegrable.MonotoneOn use
-    IntervalIntegrable-deriv, exists_Tendsto-deriv-liminf-lintegral-enorm-le,
-    interval_integral-deriv-mem-u_icc
-pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Slope.MonotoneOn use
-    IntervalIntegrable-slope, interval_integral-slope-le
-pub from mathlib.Order.Bounds.Image.MonotoneOn use
-    image-lower_bounds-subset-lower_bounds-image, image-upper_bounds-subset-upper_bounds-image,
-    map-BddAbove, map-BddBelow, map-IsGreatest, map-IsLeast, mem-lower_bounds-image,
-    mem-lower_bounds-image_self, mem-upper_bounds-image, mem-upper_bounds-image_self
-pub from mathlib.Order.ConditionallyCompleteLattice.Basic.MonotoneOn use
-    cs_inf-eq_of_subset_of_forall_exists_le, cs_sup-eq_of_subset_of_forall_exists_le, map-cs_inf,
-    map-cs_sup, s_inf-image-Icc, s_sup-image-Icc
-pub from mathlib.Order.Interval.Set.Image.MonotoneOn use
-    MapsTo-Icc, MapsTo-Ici, MapsTo-Iic, image-Icc-subset, image-Ici-subset, image-Iic-subset
-pub from mathlib.Order.Interval.Set.Monotone.MonotoneOn use icc, ici, ico, iic, iio, ioc, ioi, ioo
-pub from mathlib.Order.Interval.Set.UnorderedInterval.MonotoneOn use
-    MapsTo-u_icc, image-u_icc-subset
-pub from mathlib.Order.Lattice.MonotoneOn use
-    inf, map-inf, map-sup, max, min, of_map-inf, of_map-sup, sup
-pub from mathlib.Order.MinMax.MonotoneOn use map-max, map-min
-pub from mathlib.Order.Monotone.Basic.MonotoneOn use
-    Nat-Ici_of_le-succ, StrictMonoOn-iff_InjOn, StrictMonoOn-of_InjOn, comp-of_dual_iff, dual,
-    dual_iff, dual_left, dual_right, to_dual-comp_iff
-pub from mathlib.Order.Monotone.Defs use MonotoneOn
-pub from mathlib.Order.Monotone.Defs.MonotoneOn use
-    comp, comp-AntitoneOn, const, decidable, fold, id, iff_forall_lt, iff_forall_ltᵖ, reflect_lt,
-    «unfold», univ
-pub from mathlib.Order.Monotone.Extension.MonotoneOn use exists_Monotone_extension
-pub from mathlib.Order.Monotone.Monovary.MonotoneOn use antivary_on, monovary_on
-pub from mathlib.Order.Monotone.Union.MonotoneOn use Iic-union-Ici, union_right
-pub from mathlib.Order.SuccPred.Archimedean.MonotoneOn use of_le-succ, of_pred-le
-pub from mathlib.RingTheory.Polynomial.Pochhammer.MonotoneOn use desc_pochhammer-eval
-pub from mathlib.Topology.EMetricSpace.BoundedVariation.MonotoneOn use
-    bounded_variation_on, e_variation_on-eq, locally_bounded_variation_on
-pub from mathlib.Topology.Order.Monotone.MonotoneOn use
-    Countable-not-ContinuousWithinAt, Countable-not-ContinuousWithinAt-Iio,
-    Countable-not-ContinuousWithinAt-Ioi, Countable-set_of_pred-two_preimages, Tendsto-nhds_gt,
-    Tendsto-nhds_lt, Tendsto-nhds_within-Ioo_left, Tendsto-nhds_within-Ioo_right,
-    insert_of_ContinuousWithinAt, map-cs_inf_of_ContinuousWithinAt,
-    map-cs_sup_of_ContinuousWithinAt, map-s_inf_of_ContinuousWithinAt,
-    map-s_sup_of_ContinuousWithinAt
-pub from mathlib.Topology.Order.OrderClosed.MonotoneOn use of_Frequently-MonotoneOn_of_Tendsto
+pub from mathlib.Algebra.Order.Chebyshev.Monovary use
+    sum-mul-sum-le-card-mul-sum, sum-smul-sum-le-card-smul-sum
+pub from mathlib.Algebra.Order.Monovary.Monovary use
+    add_left, add_right, div_left, div_left₀, div_right, div_right₀, iff_forall_mul_nonneg,
+    iff_forall_smul_nonneg, iff_mul_rearrangement, iff_smul_rearrangement, inv, inv_left, inv_left₀,
+    inv_right, inv_right₀, inv₀, mul-add-mul-le-mul-add-mul, mul_left, mul_left₀, mul_right,
+    mul_right₀, neg, neg_left, neg_right, nsmul_left, nsmul_right, of_inv, of_inv_left,
+    of_inv_left₀, of_inv_right, of_inv_right₀, of_inv₀, of_neg, of_neg_left, of_neg_right, pow_left,
+    pow_left₀, pow_right, pow_right₀, smul-add-smul-le-smul-add-smul, sub-mul-sub_nonneg,
+    sub-smul-sub_nonneg, sub_left, sub_right
+pub from mathlib.Algebra.Order.Rearrangement.Monovary use
+    sum-comp-Perm-mul-eq-sum-mul_iff, sum-comp-Perm-mul-le-sum-mul,
+    sum-comp-Perm-mul-lt-sum-mul_iff, sum-comp-Perm-smul-eq-sum-smul_iff,
+    sum-comp-Perm-smul-le-sum-smul, sum-comp-Perm-smul-lt-sum-smul_iff,
+    sum-mul-comp-Perm-eq-sum-mul_iff, sum-mul-comp-Perm-le-sum-mul,
+    sum-mul-comp-Perm-lt-sum-mul_iff, sum-smul-comp-Perm-eq-sum-smul_iff,
+    sum-smul-comp-Perm-le-sum-smul, sum-smul-comp-Perm-lt-sum-smul_iff
+pub from mathlib.Order.Monotone.Monovary use Monovary
+pub from mathlib.Order.Monotone.Monovary.Monovary use
+    comm, comp-Antitone_left, comp-Monotone_left, comp_right, const_left, const_right, dual,
+    dual_left, dual_right, fold, id_iff, monovary_on, self, symm, to_dual_left, to_dual_right,
+    «unfold»
+pub from mathlib.Order.Monotone.MonovaryOrder.Monovary use
+    exists_Antitone, exists_Monotone, iff_exists_Antitone, iff_exists_Monotone
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Monotone.Basic.MonotoneOn.comp-of_dual_iff,
-    mathlib.Order.Monotone.Basic.MonotoneOn.to_dual-comp_iff,
-    mathlib.Order.Monotone.Defs.MonotoneOn.univ)
+pub ruleset simps = (mathlib.Order.Monotone.Monovary.Monovary.id_iff,
+    mathlib.Order.Monotone.Monovary.Monovary.to_dual_left,
+    mathlib.Order.Monotone.Monovary.Monovary.to_dual_right)

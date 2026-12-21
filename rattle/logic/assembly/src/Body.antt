@@ -1,208 +1,144 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the code of an `asm fn` has to do, in terms of its arguments' values.
+-- The layout of an instruction: its prefixes, opcode, operands and constant.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from RattleAssembly.Calls use Computes, Passed, Scalar, float, pointer, scalar, word
-from RattleAssembly.Machine use Instruction
-from RattleAssembly.State use Size, bits, bytes, lane, size32, size64, size8
-from RattleIeee.Bits use of_bits, to_bits
-from RattleIeee.Float use Float, Format, binary32, binary64, canonical_nan
-from RattleIntegers.Integer use modulo, negative, pos, ℤ, ◌<ℤ◌, ◌≤ℤ◌
-from native.Bool use ltb
-from native.List use get_or, length
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from RattleAssembly.Operands use Address
+from RattleAssembly.State use Register, Size, number, size16, size32, size64, size8
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, not, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
-from std.Path use ◌≡◌
 
-pub record Body : Type 1 where
-  pub code : List Instruction
-  -- Anything else that the crate has to prove.
-  pub Claims : Type 0
+abbrev pub low_bytes : (count n : ℕ) → List ℕ
+low_bytes zero _ = []
+low_bytes (suc count) n = n % 256 ∷ low_bytes count (n / 256)
 
--- ## Values
+-- Whether a signed number of `width` bits keeps its value in the fewer bits of `room`.
+abbrev pub fits : (room width n : ℕ) → Bool
+fits room width n = ltb n (2 ^ (room - 1)) || leb (2 ^ width - 2 ^ (room - 1)) n
 
--- A `Simd` is an array. A struct is its fields, which lie in order with no padding.
-pub data Kind : Type 0 where
-  unsigned : Size → Kind
-  signed : Size → Kind
-  boolean : Kind
-  float32 : Kind
-  float64 : Kind
-  array : Kind → ℕ → Kind
-  field : Kind → (rest : Kind) → Kind
-  last_field : Kind → Kind
+abbrev pub bit : Bool → ℕ
+bit it = cond it 1 0
 
-abbrev pub Value : Kind → Type 0
-Value (unsigned _) = ℕ
-Value (signed _) = ℤ
-Value boolean = Bool
-Value float32 = Float
-Value float64 = Float
-Value (array kind _) = List (Value kind)
-Value (field kind rest) = Value kind × Value rest
-Value (last_field kind) = Value kind
+-- ## Operands
 
-abbrev pub default : (kind : Kind) → Value kind
-default (unsigned _) = 0
-default (signed _) = pos 0
-default boolean = false
-default float32 = canonical_nan
-default float64 = canonical_nan
-default (array _ _) = []
-default (field kind rest) = (default kind, default rest)
-default (last_field kind) = default kind
+pub data Place : Type 0 where
+  direct : (register : ℕ) → Place
+  indirect : Address → Place
 
-abbrev pub IsFloat : Format → Size → Float → Type 0
-IsFloat format size x = to_bits format x < 2 ^ bits size × (of_bits format (to_bits format x) ≡ x)
+abbrev pub three_fields : ℕ → ℕ → ℕ → ℕ
+three_fields a b c = a * 64 + b % 8 * 8 + c % 8
 
-abbrev pub IsValid : (kind : Kind) → Value kind → Type 0
-IsValid (unsigned size) n = n < 2 ^ bits size
-IsValid (signed size) n = negative (2 ^ (bits size - 1)) ≤ℤ n × n <ℤ pos (2 ^ (bits size - 1))
-IsValid boolean _ = Unit
-IsValid float32 x = IsFloat binary32 size32 x
-IsValid float64 x = IsFloat binary64 size64 x
-IsValid (array kind n) all =
-    (length all ≡ n) × ((i : ℕ) → i < n → IsValid kind (get_or all i (default kind)))
-IsValid (field kind rest) it = IsValid kind it.0 × IsValid rest it.1
-IsValid (last_field kind) it = IsValid kind it
+abbrev pub scale_code : Size → ℕ
+scale_code size8 = 0
+scale_code size16 = 1
+scale_code size32 = 2
+scale_code size64 = 3
 
-abbrev pub narrower : Size → Size → Size
-narrower one other = cond (ltb (bytes one) (bytes other)) one other
+-- A base of 5 with no offset would mean another kind of address.
+abbrev pub mode : Address → ℕ
+mode a = cond (eqb a.offset 0 && not (eqb (number a.base % 8) 5)) 0 (cond (fits 8 64 a.offset) 1 2)
 
-abbrev pub pieces : (small large : Size) → ℕ
-pieces small large = bytes large / bytes small
+abbrev pub offset_bytes : Address → List ℕ
+offset_bytes a = low_bytes (mode a * mode a) a.offset
 
--- A struct's numbers are all cut to the size of its narrowest.
-abbrev pub cut : (small large : Size) (numbers : ℕ → ℕ) (index : ℕ) → ℕ
-cut small large numbers i =
-    let n = pieces small large in cond (ltb 1 n) (lane small (i % n) (numbers (i / n))) (numbers i)
+-- A base of 4 says that a byte for the index follows, where an index of 4 is none.
+abbrev pub address_bytes : (mode register base : ℕ) → Option (Register × Size) → List ℕ
+address_bytes m r base (some index) =
+    [ three_fields m r 4, three_fields (scale_code index.1) (number index.0) base ]
+address_bytes m r base none =
+    three_fields m r base ∷ cond (eqb (base % 8) 4) [ three_fields 0 4 base ] []
 
--- A value lies in memory as `count_of` numbers of `size_of`.
-abbrev pub size_of : Kind → Size
-size_of (unsigned size) = size
-size_of (signed size) = size
-size_of boolean = size8
-size_of float32 = size32
-size_of float64 = size64
-size_of (array kind _) = size_of kind
-size_of (field kind rest) = narrower (size_of kind) (size_of rest)
-size_of (last_field kind) = size_of kind
+abbrev pub operand_bytes : (register : ℕ) → Place → List ℕ
+operand_bytes r (direct other) = [ three_fields 3 r other ]
+operand_bytes r (indirect a) = address_bytes (mode a) r (number a.base) a.index ++ offset_bytes a
 
-abbrev pub has_parts : Kind → Bool
-has_parts (array _ _) = true
-has_parts (field _ _) = true
-has_parts (last_field _) = true
-has_parts _ = false
+-- EVEX scales an offset of one byte, so we use four.
+abbrev pub far_operand_bytes : (register : ℕ) → Place → List ℕ
+far_operand_bytes r (direct other) = [ three_fields 3 r other ]
+far_operand_bytes r (indirect a) =
+    let m = cond (eqb (mode a) 0) 0 2 in
+    address_bytes m r (number a.base) a.index ++ low_bytes (m * m) a.offset
 
-abbrev pub count_of : Kind → ℕ
-count_of (array kind n) = cond (has_parts kind) (n * count_of kind) n
-count_of (field kind rest) =
-    let size = size_of (field kind rest) in
-    pieces size (size_of kind) * count_of kind + pieces size (size_of rest) * count_of rest
-count_of (last_field kind) = count_of kind
-count_of _ = 1
+abbrev pub index_number : Option (Register × Size) → ℕ
+index_number (some index) = number index.0
+index_number none = 0
 
-abbrev pub number_at : (kind : Kind) → Value kind → (index : ℕ) → ℕ
-number_at (unsigned _) n _ = n
-number_at (signed size) n _ = modulo n (2 ^ bits size)
-number_at boolean b _ = cond b 1 0
-number_at float32 x _ = to_bits binary32 x
-number_at float64 x _ = to_bits binary64 x
-number_at (array kind _) all i =
-    number_at kind (get_or all (cond (has_parts kind) (i / count_of kind) i) (default kind))
-      (i % count_of kind)
-number_at (field kind rest) it i =
-    let size = size_of (field kind rest) in
-    let first = pieces size (size_of kind) * count_of kind in
-    cond (ltb i first) (cut size (size_of kind) (number_at kind it.0) i)
-      (cut size (size_of rest) (number_at rest it.1) (i - first))
-number_at (last_field kind) it i = number_at kind it i
+-- The fourth bits of the register, the index and the base, which go in a prefix.
+abbrev pub extensions : (register : ℕ) → Place → ℕ
+extensions r (direct other) = r / 8 * 4 + other / 8
+extensions r (indirect a) = r / 8 * 4 + index_number a.index / 8 * 2 + number a.base / 8
 
--- Only a scalar is passed or returned by value: the compiler refuses others, and a routine would fault.
-abbrev pub scalar_of : (kind : Kind) → Value kind → Scalar
-scalar_of float32 x = float size32 (to_bits binary32 x)
-scalar_of float64 x = float size64 (to_bits binary64 x)
-scalar_of kind it = word (size_of kind) (number_at kind it 0)
+-- A vector's fifth bit takes the index's place.
+abbrev pub far_extensions : (register : ℕ) → Place → ℕ
+far_extensions r (direct other) = r % 16 / 8 * 4 + other / 16 * 2 + other % 16 / 8
+far_extensions r place = extensions (r % 16) place
 
--- ## Calls
+-- ## Forms
 
-pub data Argument : Type 0 where
-  by_value : (kind : Kind) → Value kind → Argument
-  shared : (kind : Kind) → Value kind → Argument
-  unique : (kind : Kind) → Value kind → Argument
-  shared_slice : (kind : Kind) → List (Value kind) → Argument
-  unique_slice : (kind : Kind) → List (Value kind) → Argument
+pub data Prefix : Type 0 where
+  no_prefix : Prefix
+  prefix_66 : Prefix
+  prefix_f3 : Prefix
+  prefix_f2 : Prefix
 
-abbrev pub IsShort : (kind : Kind) → List (Value kind) → Type 0
-IsShort kind all = bytes (size_of kind) * count_of (array kind (length all)) < 2 ^ 63
+pub data Form : Type 0 where
+  -- An opcode of two bytes starts with 0x0f. A register's lowest byte may need a REX prefix.
+  legacy :
+      Prefix → (needs_rex is_wide : Bool) (opcode register : ℕ) → Place → (constant : List ℕ) → Form
+  -- The opcode's high byte is its table: 1 for 0x0f, 2 for 0x0f38 and 3 for 0x0f3a.
+  vex :
+      Prefix
+      → (is_long is_wide : Bool) (opcode register second : ℕ) → Place
+      → (constant : List ℕ) → Form
+  -- The same for 512 bits. A mask of 0 is none, and 8 more than a mask's number clears the lanes
+  -- that it leaves out.
+  evex :
+      Prefix
+      → (is_wide : Bool) (opcode register second mask : ℕ) → Place
+      → (constant : List ℕ) → Form
+  load_constant : (is_wide : Bool) (register : ℕ) (constant : List ℕ) → Form
+  exactly : List ℕ → Form
 
-abbrev pub AreValid : List Argument → Type 0
-AreValid [] = Unit
-AreValid (by_value kind it ∷ rest) = IsValid kind it × AreValid rest
-AreValid (shared kind it ∷ rest) = IsValid kind it × AreValid rest
-AreValid (unique kind it ∷ rest) = IsValid kind it × AreValid rest
-AreValid (shared_slice kind all ∷ rest) =
-    IsValid (array kind (length all)) all × AreValid rest × IsShort kind all
-AreValid (unique_slice kind all ∷ rest) =
-    IsValid (array kind (length all)) all × AreValid rest × IsShort kind all
+abbrev pub prefix_bytes : Prefix → List ℕ
+prefix_bytes no_prefix = []
+prefix_bytes prefix_66 = [ 0x66 ]
+prefix_bytes prefix_f3 = [ 0xf3 ]
+prefix_bytes prefix_f2 = [ 0xf2 ]
 
--- The last value of each `&mut`.
-abbrev pub Left : List Argument → Type 0
-Left [] = Unit
-Left (unique kind _ ∷ rest) = Value kind × Left rest
-Left (unique_slice kind _ ∷ rest) = List (Value kind) × Left rest
-Left (_ ∷ rest) = Left rest
+abbrev pub prefix_code : Prefix → ℕ
+prefix_code no_prefix = 0
+prefix_code prefix_66 = 1
+prefix_code prefix_f3 = 2
+prefix_code prefix_f2 = 3
 
-abbrev pub IsValidLeft : (arguments : List Argument) → Left arguments → Type 0
-IsValidLeft [] _ = Unit
-IsValidLeft (unique kind _ ∷ rest) left = IsValid kind left.0 × IsValidLeft rest left.1
-IsValidLeft (unique_slice kind all ∷ rest) left =
-    IsValid (array kind (length all)) left.0 × IsValidLeft rest left.1
-IsValidLeft (_ ∷ rest) left = IsValidLeft rest left
+abbrev pub rex_bytes : (is_needed : Bool) (bits : ℕ) → List ℕ
+rex_bytes is_needed bits = cond (is_needed || ltb 0 bits) [ 0x40 + bits ] []
 
-abbrev pub Result : Option Kind → Type 0
-Result none = Unit
-Result (some kind) = Value kind
+abbrev pub vex_bytes : (is_wide : Bool) (table extended last : ℕ) → List ℕ
+vex_bytes is_wide table extended last =
+    cond (eqb table 1 && eqb (extended % 4) 0 && not is_wide)
+      [ 0xc5, (1 - extended / 4) * 128 + last ]
+      [ 0xc4, (7 - extended) * 32 + table, bit is_wide * 128 + last ]
 
-abbrev pub IsValidResult : (result : Option Kind) → Result result → Type 0
-IsValidResult none _ = Unit
-IsValidResult (some kind) it = IsValid kind it
-
-abbrev pub pointer_to : (kind : Kind) → Value kind → Option (ℕ → ℕ) → Passed
-pointer_to kind it = pointer (size_of kind) (count_of kind) (number_at kind it)
-
--- A slice is its address and then its length.
-abbrev pub passed : (arguments : List Argument) → Left arguments → List Passed
-passed [] _ = []
-passed (by_value kind it ∷ rest) left = scalar (scalar_of kind it) ∷ passed rest left
-passed (shared kind it ∷ rest) left = pointer_to kind it none ∷ passed rest left
-passed (unique kind it ∷ rest) left =
-    pointer_to kind it (some (number_at kind left.0)) ∷ passed rest left.1
-passed (shared_slice kind all ∷ rest) left =
-    pointer_to (array kind (length all)) all none
-    ∷ scalar (word size64 (length all))
-    ∷ passed rest left
-passed (unique_slice kind all ∷ rest) left =
-    pointer_to (array kind (length all)) all (some (number_at (array kind (length all)) left.0))
-    ∷ scalar (word size64 (length all))
-    ∷ passed rest left.1
-
-abbrev pub returned : (result : Option Kind) → Result result → Option Scalar
-returned none _ = none
-returned (some kind) it = some (scalar_of kind it)
-
--- The contract allows just one answer, so it is the reference's, and the code gives it.
-pub record Implements {ℓ} (body : Body) (arguments : List Argument) (kind : Option Kind)
-    (Allows : Result kind → Left arguments → Type ℓ) : Type ℓ where
-  pub result : Result kind
-  pub left : Left arguments
-  pub is_valid : IsValidResult kind result × IsValidLeft arguments left
-  pub is_allowed : Allows result left
-  pub is_only : (other : Result kind) (others : Left arguments)
-      → IsValidResult kind other × IsValidLeft arguments others
-      → Allows other others
-      → (other ≡ result) × (others ≡ left)
-  pub computes : Computes body.code (passed arguments left) (returned kind result)
+abbrev pub bytes_of : Form → List ℕ
+bytes_of (legacy prefix needs_rex is_wide opcode r place constant) =
+    prefix_bytes prefix
+    ++ rex_bytes needs_rex (bit is_wide * 8 + extensions r place)
+    ++ cond (ltb 255 opcode) [ 0x0f ] []
+    ++ opcode % 256 ∷ (operand_bytes r place ++ constant)
+bytes_of (vex prefix is_long is_wide opcode r second place constant) =
+    vex_bytes is_wide (opcode / 256) (extensions r place)
+      ((15 - second) * 8 + bit is_long * 4 + prefix_code prefix)
+    ++ opcode % 256 ∷ (operand_bytes r place ++ constant)
+bytes_of (evex prefix is_wide opcode r second mask place constant) =
+    [ 0x62, (7 - far_extensions r place) * 32 + (1 - r / 16) * 16 + opcode / 256,
+      bit is_wide * 128 + (15 - second % 16) * 8 + 4 + prefix_code prefix,
+      mask / 8 * 128 + 64 + (1 - second / 16) * 8 + mask % 8, opcode % 256 ]
+    ++ far_operand_bytes r place
+    ++ constant
+bytes_of (load_constant is_wide r constant) =
+    rex_bytes false (bit is_wide * 8 + r / 8) ++ (0xb8 + r % 8) ∷ constant
+bytes_of (exactly all) = all

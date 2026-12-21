@@ -1,120 +1,141 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The steps that only the source's thread takes, and where a thread may sleep.
+-- Similar states look alike from outside.
 
-from Prim.Native.Nat use ℕ
-from RattleDenotation.Operations use
-    Builtin, BuiltinAnswer, Invocation, call, for_frame, for_tables, on_memory, on_world, plain,
-    reserve
-from RattleInstances.Program use Program, or_instance, own_tree
-from RattleInstances.Thread use ThreadStep, calls, chooses, reserves
-from RattleLanguage.MemoryOp use MemoryAnswer, MemoryOp, free_stack
-from RattleLanguage.Syntax use FunctionId
-from RattleLanguage.Value use Pointer, Value
-from RattleMachine.Thread use Caller, Thread, at_node
-from RattleMirOptimizer.Proofs.Discipline.Sleepers use is_calm
-from RattleMirOptimizer.Proofs.Discipline.Trees use NeatRoot
-from RattleMirOptimizer.Proofs.Refinement use then
-from RattleMirOptimizer.Proofs.Refinement.Relation use
-    Code, IsDoomed, Root, faults_later, faults_now, is_optional
-from RattleTrees.Node use fault, op, ω
-from RattleTrees.Proofs.Tree use bind-pure, root-bind, root-node
-from RattleTrees.Tree use pure, root
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use ℕ, ◌≤◌
+from RattleBehavior.Behavior use HangingCalls, MayAsk, Shows, Status
+from RattleBehavior.Budget use Resource, RuntimeConfig, Usage
+from RattleDenotation.Platform use Event, calls_in
+from RattleInstances.Program use Program
+from RattleLanguage.Proofs.Options use index_in_bounds
+from RattleLanguage.Syntax use AbortKind
+from RattleMachine.Fairness use access_count, in_calls, is_runnable
+from RattleMachine.History use History
+from RattleMachine.Machine use
+    Deadlocked, Outcome, State, aborted, halted, has_ended, is_asleep, is_blocked, running, trace_of
+from RattleMachine.Thread use Thread
+from RattleMachine.World use World
+from RattleMirOptimizer.Proofs.Declaring use Change, ProgramSetting, after_change
+from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
+from RattleMirOptimizer.Proofs.Lists use found_below
+from RattleMirOptimizer.Proofs.Programs.Asking use Resembles
+from RattleMirOptimizer.Proofs.Programs.Basics use IsAsleep, if_awake
+from RattleMirOptimizer.Proofs.Programs.Histories use Agree
+from RattleMirOptimizer.Proofs.Programs.Resembling use next_steps, resembles
+from RattleMirOptimizer.Proofs.Programs.States use
+    Matched, Similar, both_halted, both_ran_out, both_running
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub running_in : Code Value → List Caller → Thread
-running_in code callers = at_node (root code) callers
+mod _ {setting : ProgramSetting} {Excused : Type 0} {target : Program} {Behind : World → ℕ → Type 0}
+    {e : ℕ → ℕ} {ut us : Usage} where
+  pub same_trace :
+      {a b : State} → Similar setting Excused target Behind e ut us a b → trace_of a ≡ trace_of b
+  same_trace (both_halted _ _) = refl
+  same_trace _ = refl
 
--- A thread gets to `P` or faults, and meanwhile changes nothing that the target can see. With
--- `false`, it is sure to fault.
-pub data Leads (program : Program) (P : Thread → Type 1)
-    : (may_arrive : Bool) → Thread → Type 1 where
-  arrived : (thread : Thread) → P thread → Leads program P true thread
-  faulting : {may_arrive : Bool} (callers : List Caller)
-      → Leads program P may_arrive (at_node fault callers)
-  silently : {may_arrive : Bool} {before after : Thread}
-      → ThreadStep program before after
-      → Leads program P may_arrive after
-      → Leads program P may_arrive before
-  reading :
-      {may_arrive : Bool} (o : MemoryOp) (next : MemoryAnswer o → Code Value)
-      (callers : List Caller)
-      → is_optional (on_memory o) ≡ true
-      → ((answer : MemoryAnswer o) → Leads program P may_arrive (running_in (next answer) callers))
-      → Leads program P may_arrive (at_node (op (inl (on_memory o)) next) callers)
-  freeing :
-      {may_arrive : Bool} (pointer : Pointer) (size : ℕ) (next : Unit {0} → Code Value)
-      (callers : List Caller)
-      → Leads program P false (running_in (next tt) callers)
-      → Leads program P may_arrive
-          (at_node (op (inl (on_memory (free_stack pointer size))) next) callers)
+  -- The target's next accesses are numbered after all that the source has made.
+  pub numbers_later : {a b : State}
+      → Similar setting Excused target Behind e ut us a b
+      → (i : ℕ) → access_count a ≤ i
+      → access_count b ≤ e i
+  numbers_later (both_halted _ _) _ late = omega only late
+  numbers_later (both_ran_out _ _ _ _) _ late = omega only late
+  numbers_later (both_running _ _ _ _ _ _ _ _ agree _) i late =
+      omega only (late, agree.embeds.future i late)
 
-mod _ {program : Program} {P : Thread → Type 1} where
-  pub never_arrives : {Q : Thread → Type 1} {may_arrive : Bool} {thread : Thread}
-      → Leads program Q may_arrive thread
-      → ((thread : Thread) → Q thread → ⊥)
-      → Leads program P false thread
-  never_arrives (arrived thread q) never = absurd (never thread q)
-  never_arrives (faulting callers) _ = faulting callers
-  never_arrives (silently step later) never = silently step (never_arrives later never)
-  never_arrives (reading o own callers optional later) never =
-      reading o own callers optional λ answer. never_arrives (later answer) never
-  never_arrives (freeing pointer size own callers later) never =
-      freeing pointer size own callers (never_arrives later never)
+  pub ends_alike : {outcome : Outcome} {trace : List Event} {b : State}
+      → Similar setting Excused target Behind e ut us (halted outcome trace) b
+      → ((kind : AbortKind) × (outcome ≡ aborted kind)) ⊎ (b ≡ halted outcome trace)
+  ends_alike (both_halted _ _) = inr refl
+  ends_alike (both_ran_out kind _ _ _) = inl (kind, refl)
 
-  pub to_its_fault : {n : Root Value}
-      → IsDoomed n
-      → (callers : List Caller) → Leads program P true (at_node n callers)
-  to_its_fault faults_now callers = faulting callers
-  to_its_fault (faults_later room next later) callers =
-      silently (reserves room next callers) (to_its_fault later callers)
+mod _ (setting : ProgramSetting) (Excused : Type 0) (change : Change) (config : RuntimeConfig)
+    {e : ℕ → ℕ} {ut us : Usage} where
+  partner : {secrets : ℕ → Secrets} {ts ss : List Thread} (w : World) (k : History)
+      → Matched setting Excused
+          (after_change setting.source change)
+          secrets
+          (IsAsleep w)
+          (is_asleep w)
+          ts ss ut us
+      → Agree e 0 w.history k
+      → (id : ℕ) (s : Thread) → get_elem? ss id ≡ some s
+      → (t : Thread) × (get_elem? ts id ≡ some t) × (is_asleep w id ≡ false → Resembles config t s)
+  partner {secrets} {ts} {ss} _ _ matched _ id s found =
+      let (t, has_t) =
+        found_below ts id (omega only (index_in_bounds ss id s found, matched.same_count)) in
+      (t, has_t,
+        λ awake. elim (matched.paired id t s has_t found) [
+          | inl it ↦ resembles setting change config Excused (secrets id) t s it.aligned
+          | inr never ↦ absurd (false≢true (sym awake ∙ never.0))
+        ])
 
-  pub optionally : (o : Builtin) (next : BuiltinAnswer o → Code Value) (callers : List Caller)
-      → is_optional o ≡ true
-      → ((answer : BuiltinAnswer o) → Leads program P true (running_in (next answer) callers))
-      → Leads program P true (at_node (op (inl o) next) callers)
-  optionally (reserve for_frame) next callers _ later =
-      silently (reserves for_frame next callers) (later tt)
-  optionally (reserve for_tables) next callers _ later =
-      silently (reserves for_tables next callers) (later tt)
-  optionally (on_world (plain o)) next callers optional later =
-      reading o next callers optional later
-  optionally _ _ _ never _ = absurd (false≢true never)
+  pub runs_too : {a b : State}
+      → Similar setting Excused (after_change setting.source change) IsAsleep e ut us a b
+      → (test : HangingCalls) (id : ℕ) → is_runnable (in_calls test) b id ≡ true
+      → is_runnable (in_calls test) a id ≡ true
+  runs_too (both_halted _ _) _ _ never = never
+  runs_too (both_ran_out _ _ _ _) _ _ never = never
+  runs_too (both_running ts ss w m k known secrets matched agree shadow) test id runs =
+      by_thread (get_elem? ss id) refl
+    where
+      by_thread : (found : Option Thread)
+          → get_elem? ss id ≡ found
+          → is_runnable (in_calls test) (running ts w) id ≡ true
+      by_thread none found = absurd (false≢true (rw (found, is_runnable) at runs))
+      by_thread (some s) found =
+          let (t, has_t, alike) = partner w k matched agree id s found in
+          let was : not
+                (cond (is_asleep w id) (is_blocked w id) (in_calls test s || has_ended id s))
+              ≡ true =
+            rw (found, is_runnable) at runs in
+          rw (has_t, is_runnable)
+            (ap not (
+                if_awake (is_asleep w id) (is_blocked w id) (in_calls test t || has_ended id t)
+                  (in_calls test s || has_ended id s)
+                  λ awake i. (alike awake).hangs test i || (alike awake).ended i && not (eqb id 0))
+              ∙ was)
 
-abbrev pub Balanced : (depth : ℕ) → Root Value → Type 1
-Balanced depth n = (mode : Bool) × NeatRoot true depth mode n
+  same_deadlock : {a b : State}
+      → Similar setting Excused (after_change setting.source change) IsAsleep e ut us a b
+      → Deadlocked a
+      → Deadlocked b
+  same_deadlock (both_halted _ _) never = never
+  same_deadlock (both_ran_out _ _ _ _) never = never
+  same_deadlock (both_running _ _ w _ k _ _ matched agree _) stuck = λ id s found.
+      let (t, has_t, alike) = partner w k matched agree id s found in
+      sym (
+        if_awake (is_asleep w id) (is_blocked w id) (has_ended id t) (has_ended id s)
+          λ awake i. (alike awake).ended i && not (eqb id 0))
+      ∙ stuck id t has_t
 
-pub calls_its_own :
-    (program : Program) {P : Thread → Type 1} (it : Invocation) (next : Caller)
-    (callers : List Caller)
-    → Leads program P true (running_in (own_tree program it) (next ∷ callers))
-    → Leads program P true (at_node (op (inr it) next) callers)
-calls_its_own program {P} (call callee values result) next callers later =
-    silently (calls (call callee values result) next callers)
-      (by_instance (program.instance callee))
-  where
-    by_instance : (declared : List FunctionId)
-        → Leads program P true
-            (running_in (or_instance program declared (call callee values result)) (next ∷ callers))
-    by_instance [] = later
-    by_instance (_ ∷ _) =
-        subst (λ n. Leads program P true (at_node n (next ∷ callers))) (sym (root-node _))
-          (silently (chooses ω _ (next ∷ callers) 0) later)
+  pub shows_too : {a b : State}
+      → Similar setting Excused (after_change setting.source change) IsAsleep e ut us a b
+      → {status : Status} {trace : List Event} → Shows a status trace
+      → Shows b status trace
+  shows_too (both_halted _ _) it = it
+  shows_too (both_ran_out _ other trace same) Shows.has_aborted =
+      subst (λ status. Shows (halted (aborted other) trace) status (calls_in trace)) (sym same)
+        Shows.has_aborted
+  shows_too (both_ran_out _ _ _ _) (Shows.is_deadlocked never) = absurd never
+  shows_too (both_running _ _ _ _ _ _ _ _ _ _) Shows.is_running = Shows.is_running
+  shows_too (both_running ts ss w m k known secrets matched agree shadow)
+        (Shows.is_deadlocked stuck) =
+      Shows.is_deadlocked
+        (same_deadlock (both_running ts ss w m k known secrets matched agree shadow) stuck)
 
--- The target's function keeps its waits apart, unless nothing is claimed of sleepers.
-abbrev pub Moody : (Excused : Type 0) → Root Value → Type 1
-Moody Excused n = (Excused × Unit {1}) ⊎ ((depth : ℕ) × (mode : Bool) × NeatRoot false depth mode n)
-
-abbrev pub SameNode : (t s : Thread) → Type 0
-SameNode (at_node n _) (at_node m _) = n ≡ m
-
--- The target's thread may sleep here: its next step asks for nothing, or is the source's.
-abbrev pub Rests : (Excused : Type 0) (t s : Thread) → Type 0
-Rests Excused t s = Excused ⊎ ((is_calm t ≡ true) ⊎ SameNode t s)
-
-pub then-pure : (code : Code Value) → then (root code) pure ≡ root code
-then-pure code = sym (root-bind code pure) ∙ ap root (bind-pure code)
+  pub asks_too : {a b : State}
+      → Similar setting Excused (after_change setting.source change) IsAsleep e ut us a b
+      → (asked : Resource → ℕ) → MayAsk config a ut asked
+      → MayAsk config b us asked
+  asks_too (both_halted _ _) _ _ = tt
+  asks_too (both_ran_out _ _ _ _) _ _ = tt
+  asks_too (both_running _ _ w _ _ _ _ matched _ _) _ may = λ resource. omega only (may resource,
+      matched.uses_less.asked resource, next_steps setting change config w matched resource)

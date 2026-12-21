@@ -1,175 +1,141 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a search has marked is a good set, so whatever is accepted had to be.
+-- What the loops over a table's entries keep.
 
-from Prim.Native.Nat use ℕ
-from Rattle.types.specs.Checks.Kinds use
-    HasArguments, HasItsParts, IsPart, IsScope, World, family_in
-from Rattle.types.specs.Checks.Locals use AreLocals
-from Rattle.types.specs.Checks.Reachable use
-    AreGoodLocals, HasLibrary, IsGood, IsGoodItem, has_passed, or_local
-from Rattle.types.specs.Checks.Tested use AreTested, NamesSeen, Passes, is_marked, is_seen
-from Rattle.types.specs.Closure.Closed use IsClosed, sort_at
-from Rattle.types.specs.Closure.Mentions use id_in, parts_of
-from Rattle.types.specs.Internal.Library use MarksLibrary
-from Rattle.types.specs.Items use lang_id
-from Rattle.types.specs.Layout.Lookup use Items, item_at
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.types.specs.Checks.Kinds use UsesBelow, World
+from Rattle.types.specs.Internal.Viewing use
+    AreNeeded, IsEarly, IsPath, Leads, UsesAtAll, UsesAtSome
 from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Lemmas.Checks.Growing.Views use world_of-nil
-from Rattle.types.specs.Lemmas.Checks.Reals use real_or_added
-from Rattle.types.specs.Lemmas.Closure.Changes use option_cases
+from Rattle.types.specs.Lemmas.Numbers use same_or_not
 from Rattle.types.specs.Table use node_at
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Views use world_of
-from Rattle.types.types use
-    head-Head as Head, head-Lifetime as Lifetime, item-Generics as Generics,
-    item-ItemKind as ItemKind, item-Part as Part, lang-LangItem as LangItem, table-Ty as Ty
-from RattleLemmas.Options use IfSome, IsSome, IsSomeAnd
-from RattleLemmas.Proofs.Options use IfSome_weaken
-from RattleLemmas.Proofs.Quantifiers use All-nil
+from Rattle.types.types use item-Generics as Generics, table-Ty as Ty
+from RattleLemmas.Proofs.Lists.Appending use get_elem?-push, get_elem?-push_other, length-push
+from RattleLemmas.Proofs.Lists.Hints use lookups
 from RattleLemmas.Quantifiers use All
-from RattleLemmas.Tests use IsTrue
-from std.Bool use Bool
-from std.List use List, [], ◌∷◌
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-eq_default, get_or_irrel, length
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
-from std.Option use Option, none as None, some as Some
+from std.Option use some as Some
 from std.Path use refl, ◌≡◌
 
-is_there : (it : Option Header) (P : Header → Type 0) → IsSomeAnd it P → IsSome it
-is_there (Some _) _ _ = refl
-is_there None _ never = absurd never
+mod _ (world : World) (table : Table) (generics : Generics) (limit : ℕ) where
+  pub uses_from : (ty : Ty)
+      → IsEarly table generics limit ty
+      → All (UsesAtAll world table generics limit) (node_at table ty).children
+      → UsesAtAll world table generics limit ty
+  unfolding UsesAtAll
+  uses_from _ _ _ zero = tt
+  uses_from _ early parts (suc fuel) = (early, λ k other within. parts k other within fuel)
 
-both : (it : Option ℕ) (P Q R : ℕ → Type 0)
-    → ((id : ℕ) → P id → Q id → R id)
-    → IfSome it P
-    → IfSome it Q
-    → IfSome it R
-both (Some id) _ _ _ join first second = join id first second
-both None _ _ _ _ _ _ = tt
+  pub uses_below :
+      (ty : Ty) → UsesAtAll world table generics limit ty → UsesBelow world table generics limit ty
+  unfolding UsesAtAll UsesBelow
+  uses_below ty uses = uses (suc ty.index)
 
-mod _ (world : World) where
-  named_is_found :
-      (table : Table) (generics : Generics) (head : Head) (lifetimes : List Lifetime)
-      (children : List Ty)
-      → HasArguments world table generics head lifetimes children
-      → IfSome (id_in head) λ id. IsSome (world id)
-  named_is_found _ _ (Head.Named id) _ _ has = is_there (world id) _ has
-  named_is_found _ _ (Head.Bound _ _ id) _ _ has = is_there (world id) _ has
-  named_is_found _ _ (Head.BuiltIn id) _ _ has = is_there (world id) _ has.0
-  named_is_found _ _ (Head.Impl id) _ _ has = is_there (world id) _ has
-  named_is_found _ _ _ _ _ _ = tt
+  pub uses_at_some :
+      (ty : Ty) → UsesBelow world table generics limit ty → UsesAtSome world table generics limit ty
+  unfolding UsesAtSome UsesBelow
+  uses_at_some ty uses = (suc ty.index, omega, uses)
 
-  names_more : (seen more : ℕ → Bool) (table : Table) (generics : Generics)
-      → ((id : ℕ) → IsTrue (seen id) → IsSome (world id) → IsTrue (more id))
-      → IsScope world table generics
-      → NamesSeen seen table
-      → NamesSeen more table
-  unfolding NamesSeen
-  names_more seen more table generics join scope names ty has =
-      let node = node_at table ty in
-      both (id_in node.head) (λ id. IsTrue (seen id)) (λ id. IsSome (world id))
-        (λ id. IsTrue (more id)) join (names ty has)
-        (named_is_found table generics node.head node.lifetimes node.children
-          (scope.entries ty has).arguments)
+  pub uses_in : (ty : Ty)
+      → All (λ (it : Ty). it.index < ty.index) (node_at table ty).children
+      → UsesAtSome world table generics limit ty
+      → All (UsesAtSome world table generics limit) (node_at table ty).children
+  unfolding UsesAtSome
+  uses_in _ _ (zero, never, _) = absurd omega
+  uses_in _ earlier (suc fuel, enough, uses) =
+      λ k other within. let before = earlier k other within in (fuel, omega, uses.1 k other within)
 
-  family_is_found : (trait : Header) (part : Part)
-      → IsPart world trait part
-      → IfSome (family_in part) λ id. IsSome (world id)
-  family_is_found _ (Part.Family id) is = is_there (world id) _ is
-  family_is_found _ _ _ = tt
+  pub early_in :
+      (ty : Ty) → UsesAtSome world table generics limit ty → IsEarly table generics limit ty
+  unfolding UsesAtSome
+  early_in _ (zero, never, _) = absurd omega
+  early_in _ (suc _, _, uses) = uses.0
 
-  families_are_found : (item : Header) (kind : ItemKind)
-      → HasItsParts world item kind
-      → All (λ part. IfSome (family_in part) λ id. IsSome (world id)) (parts_of kind)
-  families_are_found item (ItemKind.Trait _) (_, _, _, _, parts, _, _) =
-      λ k default within. family_is_found item _ (parts k default within)
-  families_are_found _ _ _ = All-nil λ part. IfSome (family_in part) λ id. IsSome (world id)
+mod _ (world : World) (table : Table) (generics : Generics) where
+  pub none_needed : AreNeeded world table generics []
+  unfolding AreNeeded
+  none_needed _ _ _ found = absurd cc
 
-mod _ (items : Items) (marks : List Bool) where
-  found_has_passed : (id : ℕ)
-      → IsTrue (is_marked items marks id)
-      → IsSome (item_at items id)
-      → IsTrue (has_passed items marks id)
-  found_has_passed id marked found = grind_qf only (marked, found)
+  pub next_needed : (needs : List ℕ) (next : ℕ) (ty : Ty)
+      → ty.index ≡ length needs
+      → AreNeeded world table generics needs
+      → ((limit : ℕ) → next ≤ limit → UsesAtAll world table generics limit ty)
+      → ((limit : ℕ) → UsesAtSome world table generics limit ty → next ≤ limit)
+      → AreNeeded world table generics (needs ++ next ∷ [])
+  unfolding AreNeeded
+  next_needed needs next _ at earlier enough least index need limit found =
+      elim (same_or_not index (length needs)) [
+        | inl same ↦
+            let is = get_elem?-push needs next index (rw same refl) in
+            let equal : need ≡ next = cc in rw (equal, same, ← at) (enough limit, least limit)
+        | inr differs ↦
+            earlier index need limit (rw (← get_elem?-push_other needs next index differs) found)
+      ]
 
-  seen_in_crate : (id : ℕ)
-      → IsTrue (is_marked items marks id)
-      → IsSome (world_of items [] id)
-      → IsTrue (has_passed items marks id)
-  seen_in_crate id marked found = found_has_passed id marked (rw (world_of-nil items id) at found)
+  pub is_needed : (needs : List ℕ) (terms : List Ty) (at limit : ℕ) (any : Ty)
+      → AreNeeded world table generics needs
+      → All (λ (it : Ty). it.index < length needs) terms
+      → at < length terms
+      → get_or needs (get_or terms at any).index 0 ≤ limit
+      → (other : Ty) → UsesAtAll world table generics limit (get_or terms at other)
+  unfolding AreNeeded
+  is_needed needs terms at limit any needed within inside enough other =
+      let index = (get_or terms at any).index in
+      rw (get_or_irrel terms other any {n = at} inside) (
+        (needed index _ limit (get_elem?-eq-get_or needs 0 {n = index} (within at any inside))).0
+          enough)
 
-  pub seen_has_passed : (local : List Header) (id : ℕ)
-      → IsTrue (is_seen items marks local id)
-      → IsSome (world_of items local id)
-      → IsTrue (or_local (has_passed items marks) local id)
-  unfolding world_of
-  seen_has_passed local id seen found = grind_qf only (seen, found, real_or_added local id)
+  pub is_least : (needs : List ℕ) (ty : Ty) (limit : ℕ)
+      → AreNeeded world table generics needs
+      → ty.index < length needs
+      → UsesAtSome world table generics limit ty
+      → get_or needs ty.index 0 ≤ limit
+  unfolding AreNeeded
+  is_least needs ty limit needed within =
+      (needed ty.index _ limit (get_elem?-eq-get_or needs 0 {n = ty.index} within)).1
 
-  pub names_passed : (local : List Header) (table : Table) (generics : Generics)
-      → IsScope (world_of items local) table generics
-      → NamesSeen (is_seen items marks local) table
-      → NamesSeen (or_local (has_passed items marks) local) table
-  names_passed local table generics =
-      names_more (world_of items local) _ _ table generics (seen_has_passed local)
+pub path_goes_on : (table : Table) (ty : Ty) (path : List Ty) (root outer : Ty)
+    → IsPath table ty path root
+    → Leads table root outer
+    → IsPath table ty (path ++ root ∷ []) outer
+path_goes_on table ty path root outer earlier leads = record {
+  first = rw (pushed_at path root outer 0 omega) earlier.first;
+  each = λ index it found. elim (same_or_not index (length path)) [
+    | inl same ↦
+        let is = get_elem?-push path root index (rw same refl) in
+        let past : get_or (path ++ root ∷ []) (index + 1) outer ≡ outer =
+          rw same (pushed_past path root outer) in
+        let own : it ≡ root = cc in rw (past, own) leads
+    | inr differs ↦
+        let old : get_elem? path index ≡ Some it =
+          rw (← get_elem?-push_other path root index differs) found in
+        let within : index < length path = grind lookups in
+        rw (pushed_at path root outer (index + 1) omega) (earlier.each index it old)
+  ];
+}
+  where
+    pushed_past : (path : List Ty) (root outer : Ty)
+        → get_or (path ++ root ∷ []) (length path + 1) outer ≡ outer
+    pushed_past path root outer =
+        let long = length-push path root in
+        get_or-eq_default (path ++ root ∷ []) outer {n = length path + 1} omega
 
-  passes_is_good :
-      (item : Header) → Passes items marks item → IsGoodItem items (has_passed items marks) item
-  passes_is_good item passes = record {
-    kinded = passes.kinded;
-    follows = record {
-      table =
-          names_more (world_of items []) _ _ item.table item.generics seen_in_crate
-            passes.kinded.scope passes.follows.table;
-      families = λ k default within.
-          both _ (λ id. IsTrue (is_marked items marks id)) (λ id. IsSome (world_of items [] id))
-            (λ id. IsTrue (has_passed items marks id)) seen_in_crate
-            (passes.follows.families k default within)
-            (families_are_found _ item item.kind passes.kinded.parts k default within);
-      hidden = λ trait index id family header listed found there.
-          seen_in_crate _ (passes.follows.hidden trait index id family header listed found there)
-            there;
-    };
-  }
+    pushed_at : (path : List Ty) (root outer : Ty) (index : ℕ)
+        → index < length path + 1
+        → get_or (path ++ root ∷ []) index outer ≡ get_or path index root
+    pushed_at [] _ _ zero _ = refl
+    pushed_at [] _ _ (suc _) within = absurd omega
+    pushed_at (_ ∷ _) _ _ zero _ = refl
+    pushed_at (_ ∷ rest) root outer (suc index) within = pushed_at rest root outer index omega
 
-  pub passed_are_good : AreTested items marks → IsGood items (has_passed items marks)
-  unfolding AreTested IsGood
-  passed_are_good tested id passed = elim (option_cases (item_at items id)) [
-    | inl none ↦ absurd (grind_qf only (passed, none))
-    | inr (item, found) ↦
-        rw found (passes_is_good item (tested id item found (grind_qf only passed)))
-  ]
-
-  pub locals_are_good : (local : List Header)
-      → AreLocals items marks local
-      → AreGoodLocals items (has_passed items marks) local
-  locals_are_good local are = record {
-    first = are.first;
-    each = are.each;
-    tables = λ k default within.
-        names_passed local _ _ (are.each k default within).kinded.scope
-          (are.reached k default within).table;
-    shared = λ k default within found.
-        found_has_passed _ ((are.reached k default within).shared found) found;
-  }
-
-  lang_has_passed : (lang : LangItem)
-      → IsClosed items
-      → IfSome (lang_id items lang) (λ id. IsTrue (is_marked items marks id))
-      → IfSome (lang_id items lang) λ id. IsTrue (has_passed items marks id)
-  unfolding IsClosed sort_at
-  lang_has_passed lang closed marked = elim (option_cases (lang_id items lang)) [
-    | inl none ↦ rw none tt
-    | inr (id, named) ↦
-        let known = closed.1 lang id named in
-        rw named (found_has_passed id (rw named at marked) (grind_qf only known))
-  ]
-
-  pub library_has_passed :
-      IsClosed items → MarksLibrary items marks → HasLibrary items (has_passed items marks)
-  library_has_passed closed marked = record {
-    drop = lang_has_passed LangItem.Drop closed marked.drop;
-    future = lang_has_passed LangItem.Future closed marked.future;
-    impls =
-        λ k default within found. found_has_passed _ (marked.impls k default within found) found;
-  }
+pub leads_before : (table : Table) (ty : Ty) (path : List Ty) (root other : Ty) (left : ℕ)
+    → IsPath table ty path root
+    → 0 < left
+    → left ≤ length path
+    → Leads table (get_or path (left - 1) other) (get_or path left root)
+leads_before table ty path root other left is some within =
+    let next : left - 1 + 1 ≡ left = omega in
+    rw next at (is.each (left - 1) _ (get_elem?-eq-get_or path other {n = left - 1} omega))

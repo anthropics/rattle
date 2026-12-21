@@ -1,10 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The match on `r` solves `w`, a part of the pattern of argument 2, by `suc q`, a term over `q`, a part of the pattern of argument 1: both are bound by the match, `q` after `w`: a
--- crossing. `suc q` hangs on `q` through a constructor, so `q` is left alone where it stands (matches §6.3, the third left-out; §7.6, premise 4); the call `f p p r` is then served at what `p` has
--- become. Guards against a refusal as `match-equation-solves-a-variable-by-what-stands-after-it` or `NotStructural`, at the call, which writes the other
--- pattern's name, and against an internal error. Beside it: TheConstructorsStandAtTheArgumentThatTheCallDescendsOn's `h` and `j`.
+-- As ACallThroughAHypothesisWritesWhatAnotherPatternMatches, with a call two constructors down: `p` stands two constructors deep in the second
+-- argument's pattern `suc (suc p)`, so the node there is a `rec` through `ℕ.Below` (matches §11.2, §11.4). Guards against a refusal as
+-- `NotStructural` and an internal error.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -15,7 +14,7 @@ data R : ℕ → ℕ → Type 0 where
 
 abbrev f : (v w : ℕ) → R v w → ℕ
 f zero w x = zero
-f (suc zero) w x = zero
-f (suc (suc q)) zero x = zero
-f (suc (suc q)) (suc w) r2 = suc (suc (suc zero))
-f (suc (suc q)) (suc (suc p)) r = suc (f p p r)
+f (suc u) zero x = zero
+f (suc u) (suc w) r2 = suc (suc (suc zero))
+f (suc u) (suc zero) r = suc zero
+f (suc u) (suc (suc p)) r = suc (f p p r)

@@ -1,7 +1,7 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A buffer of 1 MB in three loops that await fits the stack.
+//! A recursion 700 deep fits the stack, with a buffer of 4 KB in a loop that awaits.
 
 use core::future::Future;
 use core::task::{Context, Poll, Waker};
@@ -33,75 +33,25 @@ fn run<F: Future + Drop>(mut future: F) -> F::Output {
     }
 }
 
-async fn fill<T: Copy>(_seed: T) -> u64 {
-    let (mut sum, mut outer) = (0u64, 0u8);
-    while outer < 2 {
+async fn produce<T: Copy>(seed: T, left: u32) -> u64 {
+    let (mut sum, mut round) = (0u64, 0u8);
+    while round < 2 {
         Pause(false).await;
-        let mut middle = 0u8;
-        while middle < 2 {
-            Pause(false).await;
-            let mut inner = 0u8;
-            while inner < 2 {
-                Pause(false).await;
-                let mut buffer = [outer; 1048576];
-                buffer[sum as usize % 1048576] = 3;
-                sum ^= buffer[9] as u64;
-                inner += 1;
-            }
-            middle += 1;
+        let mut buffer = [round; 4096];
+        buffer[sum as usize % 4096] = 3;
+        sum ^= buffer[9] as u64;
+        if round == 1 && left > 0 {
+            sum ^= descend(seed, left - 1);
         }
-        outer += 1;
+        round += 1;
     }
     sum
 }
 
-/// It is not generic.
-async fn fill_plain() -> u64 {
-    let (mut sum, mut outer) = (0u64, 0u8);
-    while outer < 2 {
-        Pause(false).await;
-        let mut middle = 0u8;
-        while middle < 2 {
-            Pause(false).await;
-            let mut inner = 0u8;
-            while inner < 2 {
-                Pause(false).await;
-                let mut buffer = [outer; 1048576];
-                buffer[sum as usize % 1048576] = 3;
-                sum ^= buffer[9] as u64;
-                inner += 1;
-            }
-            middle += 1;
-        }
-        outer += 1;
-    }
-    sum
-}
-
-/// Only its argument makes the buffer large.
-async fn fill_with<T: Copy + Into<u64>>(seed: T) -> u64 {
-    let (mut sum, mut outer) = (0u64, 0u8);
-    while outer < 2 {
-        Pause(false).await;
-        let mut middle = 0u8;
-        while middle < 2 {
-            Pause(false).await;
-            let mut inner = 0u8;
-            while inner < 2 {
-                Pause(false).await;
-                let mut buffer = [seed; 131072];
-                buffer[sum as usize % 131072] = seed;
-                sum ^= buffer[9].into();
-                inner += 1;
-            }
-            middle += 1;
-        }
-        outer += 1;
-    }
-    sum
+fn descend<T: Copy>(seed: T, left: u32) -> u64 {
+    run(produce(seed, left))
 }
 
 fn main() -> u8 {
-    let sum = run(fill(7u64)) ^ run(fill_plain()) ^ run(fill_with(7u64));
-    (sum > 255) as u8
+    (descend(7u64, 700) > 255) as u8
 }

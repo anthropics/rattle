@@ -3,268 +3,290 @@
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # The distinguished triangle attached to a short exact sequence of cochain complexes
+-- # The distinguished triangle of a short exact sequence in an abelian category
 --
--- Given a short exact short complex `S` in the category `CochainComplex C ℤ`, we construct a
--- distinguished triangle Q(S.X₁) ⟶ Q(S.X₂) ⟶ Q(S.X₃) ⟶ Q(S.X₃)⟦1⟧ in the derived category of `C`.
--- (See `DerivedCategory.triangle_of_ses` and `DerivedCategory.triangle_of_ses-distinguished`.)
+-- Given a short exact short complex `S` in an abelian category, we construct the associated
+-- distinguished triangle in the derived category, formed by the images of S.X₁ ⟶ S.X₂ ⟶ S.X₃ under
+-- the functor `DerivedCategory.single_functor` in degree 0.
 
-from mathlib.Algebra.Arithmetic.Int use ℤ#
-from mathlib.Algebra.Group.Defs use AddGroup-to_add_cancel_monoid
-from mathlib.Algebra.Group.Int.Defs use Int-add_group, Int-add_monoid
-from mathlib.Algebra.Group.Monoid use
-    AddCancelMonoid-to_add_right_cancel_monoid, AddRightCancelMonoid-to_add_right_cancel_semigroup
-from mathlib.Algebra.Group.Semigroup use
-    AddRightCancelSemigroup-to_add_semigroup, AddRightCancelSemigroup-to_is_right_cancel_add,
-    AddSemigroup-to_add
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, ℤ#
+from mathlib.Algebra.Arithmetic.NatCast use #◌
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
 use mathlib.Algebra.Homology.ComplexShape.ComplexShape
 from mathlib.Algebra.Homology.DerivedCategory.Basic use
-    DerivedCategory, DerivedCategory-category, DerivedCategory-coded,
-    DerivedCategory-comm_shift_cochain_complex_int_q, DerivedCategory-has_shift,
-    DerivedCategory-has_zero_object, DerivedCategory-is_iso_map_cochain_complex_int_q,
-    DerivedCategory-preadditive, DerivedCategory-pretriangulated, DerivedCategoryᶜ,
-    HasDerivedCategory
-from mathlib.Algebra.Homology.HomologicalComplex use CochainComplexᶜ, HomologicalComplexᶜ
-from mathlib.Algebra.Homology.HomotopyCategory.MappingCone use CochainComplex-has_homotopy_cofiber
+    DerivedCategory-category, DerivedCategory-coded, DerivedCategory-has_shift,
+    DerivedCategory-has_zero_object, DerivedCategory-preadditive, DerivedCategory-pretriangulated,
+    DerivedCategoryᶜ, HasDerivedCategory
 from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex, ShortComplexᶜ
-from mathlib.Algebra.Ring.Defs use Ring-to_add_group_with_one
-from mathlib.Algebra.Ring.Int.Defs use Int-ring
+from mathlib.Algebra.Homology.Single use HomologicalComplex-preserves_zero_morphisms_single
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use is_right_cancel_add_of_add_right_reflect_le
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
+    AddLeftMono-to_add_left_reflect_lt, add_right_reflect_le_of_add_left_reflect_le
 from mathlib.CategoryTheory.Abelian.Basic use Abelian
 use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use
-    HasBinaryBiproducts-has_binary_biproduct
 from mathlib.CategoryTheory.Shift.Basic use shift_functor, ◌⇧⟨◌⟩◌
-from mathlib.CategoryTheory.Triangulated.Basic use
-    Pretriangulated-Triangle-coded, Pretriangulated-triangle_category, Triangleᶜ
-use mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated
+from mathlib.CategoryTheory.Triangulated.Basic use Pretriangulated-Triangle-coded, Triangleᶜ
 from mathlib.CategoryTheory.Triangulated.Pretriangulated use Pretriangulated-distinguished_triangles
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.Data.Set.Defs use Set-has_membership
-from mathlib.Instances.Parts.Commutative use
-    additive_categories, basics, categories, class_codes, complexes
-from mathlib.Prelude.Base use Coded, ap, in_eq, refl, sym, ℤ, ⇑, ⇓, ◌∈◌, ◌∙◌, ◌≡◌
-from mathlib.Prelude.Category use Category, CategoryStruct-comp, as_iso, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-mod CochainComplex where
-  pub from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated.CochainComplex use
-      mapping_cone-triangle
-  pub from mathlib.Algebra.Homology.HomotopyCategory.ShortExact.CochainComplex use
-      mapping_cone-QuasiIso-desc_short_complex, mapping_cone-desc_short_complex,
-      mapping_cone-inr-desc_short_complex, mapping_cone-map-desc_short_complex-map_assoc
-  unfoldable pub from mathlib.Algebra.Homology.HomotopyCategory.Pretriangulated.CochainComplex use
-      mapping_cone-triangle_map
-pub mod DerivedCategory where
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+from mathlib.Instances.Parts.Limits use
+    additive_categories, basics, cancel_orders, categories, integers, orders, rings
+from mathlib.Prelude.Base use Coded, ap, in_eq, refl, sym, ℤ, ⇓, ◌∈◌, ◌∙◌, ◌≡◌
+from mathlib.Prelude.Basic use Set-has_membership
+from mathlib.Prelude.Category use Category, ◌$₁◌, ◌≅⟨◌⟩◌, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+mod DerivedCategory where
   pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use
-      additive_shift_functor_int, category, has_shift, is_iso_map_cochain_complex_int_q,
-      mem-dist_triang_iff
-  unfoldable pub from mathlib.Algebra.Homology.DerivedCategory.Basic.DerivedCategory use Q
+      additive_shift_functor_int, category, has_shift, single_functor
+  pub from mathlib.Algebra.Homology.DerivedCategory.ShortExact.DerivedCategory use
+      triangle_of_ses, triangle_of_ses-distinguished, triangle_of_ses-map, triangle_of_ses-map-hom₁,
+      triangle_of_ses-map-hom₃, triangle_of_ses_δ
 mod Functor where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.Functor use map_short_complex
   pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use
-      comm_shift_iso, comm_shift_iso-hom_naturality
-  pub from mathlib.CategoryTheory.Triangulated.Functor.Functor use map_triangle
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
+mod HomologicalComplex where
+  pub from mathlib.Algebra.Homology.HomologicalComplexLimits.HomologicalComplex use
+      preserves_finite_colimits_single, preserves_finite_limits_single
+  pub from mathlib.Algebra.Homology.Single.HomologicalComplex use
+      preserves_zero_morphisms_single, single
 
-mod ShortComplex where
+mod Pretriangulated where
+  pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated use Triangle
+  pub from mathlib.CategoryTheory.Triangulated.Pretriangulated.Pretriangulated use
+      isomorphic_distinguished
+
+  pub mod Triangle where
+    pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated.Triangle use mk
+    unfoldable pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated.Triangle use
+        hom_mk, iso_mk
+
+  pub mod TriangleMorphism where
+    pub from mathlib.CategoryTheory.Triangulated.Basic.Pretriangulated.TriangleMorphism use comm₃
+
+pub mod ShortComplex where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map
   pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
 
   pub mod Hom where
-    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use
-        comm₁₂, comm₁₂_map, comm₂₃_map
+    pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex.Hom use comm₁₂, comm₂₃
 
-pub mod DerivedCategory where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ where
-    mod _ {S : ShortComplex (CochainComplexᶜ 𝒞 ℤ)} (hS : ShortComplex.ShortExact S) where
-      -- The connecting homomorphism Q(S.X₃) ⟶ Q(S.X₁)⟦1⟧ in the derived category when `S` is a
-      -- short exact short complex of cochain complexes in an abelian category.
-      unfoldable pub triangle_of_ses_δ :
-          (Q {ℓ, κ, μ} 𝒞).obj S.X₃
-          ⟶⟨ DerivedCategoryᶜ 𝒞 ⟩ (Q {ℓ, κ, μ} 𝒞).obj S.X₁ ⇧⟨ has_shift ⟩ ℤ# 1
-      triangle_of_ses_δ =
-          let instance ihS = CochainComplex.mapping_cone-QuasiIso-desc_short_complex hS in
-          CategoryTheory.inv (Q 𝒞 $₁ CochainComplex.mapping_cone-desc_short_complex S)
-          ≫ Q 𝒞 $₁ (CochainComplex.mapping_cone-triangle S.f).mor₃
-          ≫ (⇓ (Functor.comm_shift_iso (Q {ℓ, κ, μ} 𝒞) (ℤ# 1)).hom).app S.X₁
+  pub mod ShortExact where
+    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
+        map_of_exact
 
-      pub desc_short_complex-triangle_of_ses_δ :
-          Q {ℓ, κ, μ} 𝒞 $₁ CochainComplex.mapping_cone-desc_short_complex S ≫ triangle_of_ses_δ
-          ≡ Q {ℓ, κ, μ} 𝒞 $₁ (CochainComplex.mapping_cone-triangle S.f).mor₃
-            ≫ (⇓ (Functor.comm_shift_iso (Q {ℓ, κ, μ} 𝒞) (ℤ# 1)).hom).app S.X₁
-      unfolding triangle_of_ses_δ
-      desc_short_complex-triangle_of_ses_δ =
-          IsIso.hom-inv-id_assoc _
-            ⦃I = is_iso_map_cochain_complex_int_q _
-              ⦃qif = CochainComplex.mapping_cone-QuasiIso-desc_short_complex hS⦄⦄
-            _
+pub mod ShortComplex where
+  pub mod ShortExact where
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄ where
+      pub single_δ-map-single-ShortExact : {S : ShortComplex 𝒞} (hS : ShortExact S)
+          → ShortExact (map S (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) (# 0)))
+      single_δ-map-single-ShortExact hS =
+          map_of_exact hS (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) (# 0))
+            ⦃pflF = HomologicalComplex.preserves_finite_limits_single (# 0)⦄
+            ⦃pfcF = HomologicalComplex.preserves_finite_colimits_single (# 0)⦄
 
-      pub desc_short_complex-triangle_of_ses_δ_assoc :
-          {Z : DerivedCategory {ℓ, κ, μ} 𝒞}
-          (h : (Q {ℓ, κ, μ} 𝒞).obj S.X₁ ⇧⟨ has_shift ⟩ ℤ# 1 ⟶⟨ DerivedCategoryᶜ 𝒞 ⟩ Z)
-          → Q {ℓ, κ, μ} 𝒞 $₁ CochainComplex.mapping_cone-desc_short_complex S
-              ≫ triangle_of_ses_δ
-              ≫ h
-            ≡ Q {ℓ, κ, μ} 𝒞 $₁ (CochainComplex.mapping_cone-triangle S.f).mor₃
-              ≫ (⇓ (Functor.comm_shift_iso (Q {ℓ, κ, μ} 𝒞) (ℤ# 1)).hom).app S.X₁
-              ≫ h
-      desc_short_complex-triangle_of_ses_δ_assoc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' desc_short_complex-triangle_of_ses_δ h
-          ∙ Category.assoc _ _ h
+      mod _ {μ} ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ {S : ShortComplex 𝒞}
+          (hS : ShortExact S) where
+        -- The connecting homomorphism F(S.X₃) ⟶ F(S.X₁)⟦1⟧, where F is the functor
+        -- `DerivedCategory.single_functor` in degree 0, in the derived category of `C` when `S` is
+        -- a short exact short complex in `C`.
+        unfoldable pub single_δ :
+            (DerivedCategory.single_functor {ℓ, κ, μ} 𝒞 (# 0)).obj S.X₃
+            ⟶⟨ DerivedCategoryᶜ 𝒞 ⟩
+              (DerivedCategory.single_functor {ℓ, κ, μ} 𝒞 (# 0)).obj S.X₁
+              ⇧⟨ DerivedCategory.has_shift ⟩ ℤ# 1
+        single_δ = DerivedCategory.triangle_of_ses_δ (single_δ-map-single-ShortExact hS)
 
-    mod _ {S₁ S₂ : ShortComplex (CochainComplexᶜ 𝒞 ℤ)} (hS₁ : ShortComplex.ShortExact S₁)
-        (hS₂ : ShortComplex.ShortExact S₂)
-        (f : S₁ ⟶⟨ ShortComplexᶜ (CochainComplexᶜ 𝒞 ℤ) ⟩ S₂) where
-      pub triangle_of_ses_δ_naturality :
-          triangle_of_ses_δ hS₁ ≫ shift_functor (DerivedCategoryᶜ 𝒞) (ℤ# 1) $₁ Q 𝒞 $₁ (⇓ f).τ₁
-          ≡ Q 𝒞 $₁ (⇓ f).τ₃ ≫ triangle_of_ses_δ hS₂
-      unfolding CochainComplex.mapping_cone-triangle_map triangle_of_ses_δ
-      triangle_of_ses_δ_naturality =
-          Category.assoc _ _ _
-          ∙ (IsIso.inv-comp-eq _
-                ⦃isoα = is_iso_map_cochain_complex_int_q
-                  (CochainComplex.mapping_cone-desc_short_complex S₁)
-                  ⦃qif = CochainComplex.mapping_cone-QuasiIso-desc_short_complex hS₁⦄⦄).1
-              (Category.assoc _ _ _
-                ∙ ap (CategoryStruct-comp _) (
-                    sym (Functor.comm_shift_iso-hom_naturality (Q 𝒞 ⦃derC = derC⦄) (⇓ f).τ₁ (ℤ# 1)))
-                ∙ Pretriangulated.TriangleMorphism.comm₃_map_assoc
-                    (⇓ (
-                      CochainComplex.mapping_cone-triangle_map S₁.f S₂.f (⇓ f).τ₁ (⇓ f).τ₂
-                        (in_eq (sym (ShortComplex.Hom.comm₁₂ (⇓ f))))))
-                    (Q 𝒞) ((⇓ (Functor.comm_shift_iso (Q 𝒞 ⦃derC = derC⦄) (ℤ# 1)).hom).app S₂.X₁)
-                ∙ ap (CategoryStruct-comp _) (
-                    sym (
-                      IsIso.hom-inv-id_assoc
-                        (Q 𝒞 $₁ CochainComplex.mapping_cone-desc_short_complex S₂)
-                        ⦃I = is_iso_map_cochain_complex_int_q
-                          (CochainComplex.mapping_cone-desc_short_complex S₂)
-                          ⦃qif = CochainComplex.mapping_cone-QuasiIso-desc_short_complex hS₂⦄⦄
-                        _))
-                ∙ CochainComplex.mapping_cone-map-desc_short_complex-map_assoc _ _ f (Q 𝒞) _)
+        -- The (distinguished) triangle in the derived category of `C` given by a
+        -- short exact short complex in `C`.
+        abbrev pub single_triangle : Pretriangulated.Triangle (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
+        single_triangle =
+            Pretriangulated.Triangle.mk (DerivedCategory.single_functor 𝒞 (# 0) $₁ S.f)
+              (DerivedCategory.single_functor {ℓ, κ, μ} 𝒞 (# 0) $₁ S.g) single_δ
 
-      pub triangle_of_ses_δ_naturality_assoc :
-          {Z : DerivedCategory 𝒞}
-          (h : (Q 𝒞).obj S₂.X₁ ⇧⟨ has_shift ⟩ ℤ# 1 ⟶⟨ DerivedCategoryᶜ 𝒞 ⟩ Z)
-          → triangle_of_ses_δ hS₁ ≫ shift_functor (DerivedCategoryᶜ 𝒞) (ℤ# 1) $₁ Q 𝒞 $₁ (⇓ f).τ₁ ≫ h
-            ≡ Q 𝒞 $₁ (⇓ f).τ₃ ≫ triangle_of_ses_δ hS₂ ≫ h
-      triangle_of_ses_δ_naturality_assoc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' triangle_of_ses_δ_naturality h
-          ∙ Category.assoc _ _ h
+        pub single_triangle-obj₁ :
+            single_triangle.obj₁ ≡ (DerivedCategory.single_functor 𝒞 (# 0)).obj S.X₁
+        single_triangle-obj₁ = refl
 
-    mod _ {S : ShortComplex (CochainComplexᶜ 𝒞 ℤ)} (hS : ShortComplex.ShortExact S) where
-      -- The distinguished triangle in the derived category associated to a short
-      -- exact sequence of cochain complexes.
-      abbrev pub triangle_of_ses : Pretriangulated.Triangle (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-      triangle_of_ses =
-          Pretriangulated.Triangle.mk (Q 𝒞 $₁ S.f) (Q {ℓ, κ, μ} 𝒞 $₁ S.g) (triangle_of_ses_δ hS)
+        pub single_triangle-obj₃ :
+            single_triangle.obj₃ ≡ (DerivedCategory.single_functor 𝒞 (# 0)).obj S.X₃
+        single_triangle-obj₃ = refl
 
-      pub triangle_of_ses-obj₁ : triangle_of_ses.obj₁ ≡ (Q 𝒞).obj S.X₁
-      triangle_of_ses-obj₁ = refl
+        pub single_triangle-mor₁ :
+            single_triangle.mor₁ ≡ DerivedCategory.single_functor 𝒞 (# 0) $₁ S.f
+        single_triangle-mor₁ = refl
 
-      pub triangle_of_ses-mor₁ : triangle_of_ses.mor₁ ≡ Q 𝒞 $₁ S.f
-      triangle_of_ses-mor₁ = refl
+        pub single_triangle-obj₂ :
+            single_triangle.obj₂ ≡ (DerivedCategory.single_functor 𝒞 (# 0)).obj S.X₂
+        single_triangle-obj₂ = refl
 
-      pub triangle_of_ses-mor₃ : triangle_of_ses.mor₃ ≡ triangle_of_ses_δ hS
-      triangle_of_ses-mor₃ = refl
+        pub single_triangle-mor₃ : single_triangle.mor₃ ≡ single_δ
+        single_triangle-mor₃ = refl
 
-      pub triangle_of_ses-obj₂ : triangle_of_ses.obj₂ ≡ (Q 𝒞).obj S.X₂
-      triangle_of_ses-obj₂ = refl
+        pub single_triangle-mor₂ :
+            single_triangle.mor₂ ≡ DerivedCategory.single_functor 𝒞 (# 0) $₁ S.g
+        single_triangle-mor₂ = refl
 
-      pub triangle_of_ses-mor₂ : triangle_of_ses.mor₂ ≡ Q 𝒞 $₁ S.g
-      triangle_of_ses-mor₂ = refl
+        -- Given a short exact complex `S` in `C` that is short exact (`hS`), this is the canonical
+        -- isomorphism between the triangle `single_triangle hS` in the derived
+        -- category and the triangle attached to the corresponding short exact sequence of cochain
+        -- complexes after the application of the single functor.
+        unfoldable pub single_triangle_iso :
+            single_triangle
+            ≅⟨ Triangleᶜ (DerivedCategoryᶜ 𝒞) ⟩
+              DerivedCategory.triangle_of_ses (
+                map_of_exact hS
+                  (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) (# 0))
+                  ⦃pflF = HomologicalComplex.preserves_finite_limits_single (# 0)⦄
+                  ⦃pfcF = HomologicalComplex.preserves_finite_colimits_single (# 0)⦄)
+        unfolding single_δ
+        single_triangle_iso =
+            Pretriangulated.Triangle.iso_mk _ _ (Iso.refl _ _) (Iso.refl _ _) (Iso.refl _ _)
+              (in_eq (
+                Category.comp-id ⦃i = DerivedCategory.category C ⦃𝒞 = 𝒞⦄ {derC = derC}⦄ _
+                ∙ sym (Category.id-comp ⦃i = DerivedCategory.category C ⦃𝒞 = 𝒞⦄ {derC = derC}⦄ _)))
+              (in_eq (
+                Category.comp-id ⦃i = DerivedCategory.category C ⦃𝒞 = 𝒞⦄ {derC = derC}⦄ _
+                ∙ sym (Category.id-comp ⦃i = DerivedCategory.category C ⦃𝒞 = 𝒞⦄ {derC = derC}⦄ _)))
+              (in_eq (
+                ap (λ h. ◌≫◌ (single_triangle).mor₃ h)
+                  (Functor.map-id
+                    (shift_functor (DerivedCategory.category C ⦃𝒞 = 𝒞⦄ {derC = derC}) (ℤ# 1))
+                    (single_triangle).obj₁)
+                ∙ Category.comp-id ⦃i = DerivedCategory.category C ⦃𝒞 = 𝒞⦄ {derC = derC}⦄ _
+                ∙ sym (Category.id-comp ⦃i = DerivedCategory.category C ⦃𝒞 = 𝒞⦄ {derC = derC}⦄ _)))
 
-      pub triangle_of_ses-obj₃ : triangle_of_ses.obj₃ ≡ (Q 𝒞).obj S.X₃
-      triangle_of_ses-obj₃ = refl
+        pub single_triangle_iso-hom-hom₂ :
+            (⇓ single_triangle_iso.hom).hom₂
+            ≡ 𝟙⟨ DerivedCategoryᶜ 𝒞 ⟩ ((DerivedCategory.single_functor 𝒞 (# 0)).obj S.X₂)
+        unfolding Pretriangulated.Triangle.hom_mk Pretriangulated.Triangle.iso_mk
+            single_triangle_iso
+        single_triangle_iso-hom-hom₂ = refl
 
-  -- The triangle `triangle_of_ses` attached to a short exact sequence `S` of cochain
-  -- complexes is isomorphic to the standard distinguished triangle associated to
-  -- the morphism `S.f`.
-  unfoldable pub triangle_of_ses_iso {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ {S : ShortComplex (CochainComplexᶜ 𝒞 ℤ)}
-      (hS : ShortComplex.ShortExact S)
-      → triangle_of_ses hS
-        ≅⟨ Triangleᶜ (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞) ⟩
-          (Functor.map_triangle (Q {ℓ, κ, μ} 𝒞)).obj (CochainComplex.mapping_cone-triangle S.f)
-  unfolding triangle_of_ses_δ
-  triangle_of_ses_iso {C} ⦃𝒞⦄ ⦃derC⦄ {S} hS =
-      let q = CochainComplex.mapping_cone-QuasiIso-desc_short_complex hS in
-      Iso.symm (
-        Pretriangulated.Triangle.iso_mk _ _ (Iso.refl _ _) (Iso.refl _ _)
-          (as_iso (Q 𝒞 $₁ CochainComplex.mapping_cone-desc_short_complex S)
-            ⦃isof = is_iso_map_cochain_complex_int_q _ ⦃qif = q⦄⦄)
-          (in_eq (
-            grind only (Category.comp-id ⦃i = category C {derC = derC}⦄ {X = _},
-              Category.id-comp ⦃i = category C {derC = derC}⦄ {X = _})))
-          (in_eq (
-            sym (
-              Functor.map-comp ⦃𝒞 = HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)⦄ ⦃𝒟 = category C⦄
-                (Q 𝒞) _ _)
-            ∙ ap (λ g. Q 𝒞 $₁ g) (CochainComplex.mapping_cone-inr-desc_short_complex S)
-            ∙ sym (Category.id-comp ⦃i = category C⦄ _)))
-          (in_eq (
-            ap (CategoryStruct-comp _)
-              (Functor.map-id (shift_functor (category C {derC = derC}) (ℤ# 1)) ((Q 𝒞).obj S.X₁))
-            ∙ Category.comp-id _
-            ∙ sym (
-                IsIso.hom-inv-id_assoc (Q 𝒞 $₁ CochainComplex.mapping_cone-desc_short_complex S)
-                  ⦃I = is_iso_map_cochain_complex_int_q _ ⦃qif = q⦄⦄ _))))
+        pub single_triangle_iso-inv-hom₂ :
+            (⇓ single_triangle_iso.inv).hom₂
+            ≡ 𝟙⟨ DerivedCategoryᶜ 𝒞 ⟩ ((DerivedCategory.single_functor 𝒞 (# 0)).obj S.X₂)
+        unfolding Pretriangulated.Triangle.hom_mk Pretriangulated.Triangle.iso_mk
+            single_triangle_iso
+        single_triangle_iso-inv-hom₂ = refl
 
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-      ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ where
-    pub triangle_of_ses-distinguished :
-        {S : ShortComplex (CochainComplexᶜ 𝒞 ℤ)} (hS : ShortComplex.ShortExact S)
-        → triangle_of_ses {ℓ, κ, μ} hS
-          ∈ Pretriangulated-distinguished_triangles
+        pub single_triangle_iso-hom-hom₃ :
+            (⇓ single_triangle_iso.hom).hom₃
+            ≡ 𝟙⟨ DerivedCategoryᶜ 𝒞 ⟩ ((DerivedCategory.single_functor 𝒞 (# 0)).obj S.X₃)
+        unfolding Pretriangulated.Triangle.hom_mk Pretriangulated.Triangle.iso_mk
+            single_triangle_iso
+        single_triangle_iso-hom-hom₃ = refl
+
+        pub single_triangle_iso-inv-hom₁ :
+            (⇓ single_triangle_iso.inv).hom₁
+            ≡ 𝟙⟨ DerivedCategoryᶜ 𝒞 ⟩ ((DerivedCategory.single_functor 𝒞 (# 0)).obj S.X₁)
+        unfolding Pretriangulated.Triangle.hom_mk Pretriangulated.Triangle.iso_mk
+            single_triangle_iso
+        single_triangle_iso-inv-hom₁ = refl
+
+        pub single_triangle_iso-hom-hom₁ :
+            (⇓ single_triangle_iso.hom).hom₁
+            ≡ 𝟙⟨ DerivedCategoryᶜ 𝒞 ⟩ ((DerivedCategory.single_functor 𝒞 (# 0)).obj S.X₁)
+        unfolding Pretriangulated.Triangle.hom_mk Pretriangulated.Triangle.iso_mk
+            single_triangle_iso
+        single_triangle_iso-hom-hom₁ = refl
+
+        pub single_triangle_iso-inv-hom₃ :
+            (⇓ single_triangle_iso.inv).hom₃
+            ≡ 𝟙⟨ DerivedCategoryᶜ 𝒞 ⟩ ((DerivedCategory.single_functor 𝒞 (# 0)).obj S.X₃)
+        unfolding Pretriangulated.Triangle.hom_mk Pretriangulated.Triangle.iso_mk
+            single_triangle_iso
+        single_triangle_iso-inv-hom₃ = refl
+
+        -- The distinguished triangle in the derived category of `C` given by a
+        -- short exact short complex in `C`.
+        pub single_triangle-distinguished :
+            single_triangle ∈ Pretriangulated-distinguished_triangles
               (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞)
-              ⦃addC = additive_shift_functor_int⦄
-    triangle_of_ses-distinguished {S} hS =
-        (mem-dist_triang_iff (triangle_of_ses hS)).1
-          (∣ (S.X₁, ∣ (S.X₂, ∣ (S.f, Nonempty.intro (triangle_of_ses_iso hS)) ∣₁) ∣₁) ∣₁)
+              ⦃addC = DerivedCategory.additive_shift_functor_int⦄
+        single_triangle-distinguished =
+            let instance a =
+              HomologicalComplex.preserves_zero_morphisms_single ⦃𝒱 = 𝒞⦄ {c = ComplexShape.up ℤ}
+                (ℤ# 0) in
+            let instance b =
+              HomologicalComplex.preserves_finite_limits_single ⦃𝒞 = 𝒞⦄ {c = ComplexShape.up ℤ}
+                (ℤ# 0) in
+            let instance d =
+              HomologicalComplex.preserves_finite_colimits_single ⦃𝒞 = 𝒞⦄ {c = ComplexShape.up ℤ}
+                (ℤ# 0) in
+            Pretriangulated.isomorphic_distinguished
+              ⦃addC = DerivedCategory.additive_shift_functor_int⦄ _
+              (DerivedCategory.triangle_of_ses-distinguished
+                (map_of_exact hS (HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) (# 0))))
+              _ single_triangle_iso
 
-    -- The morphism `triangle_of_ses h₁ ⟶ triangle_of_ses h₂` that is
-    -- induced by a morphism of short exact sequences of cochain complexes.
-    unfoldable pub triangle_of_ses-map :
-        {S₁ S₂ : ShortComplex (CochainComplexᶜ 𝒞 ℤ)} (h₁ : ShortComplex.ShortExact S₁)
-        (h₂ : ShortComplex.ShortExact S₂) (f : S₁ ⟶⟨ ShortComplexᶜ (CochainComplexᶜ 𝒞 ℤ) ⟩ S₂)
-        → triangle_of_ses {ℓ, κ, μ} h₁
-          ⟶⟨ Triangleᶜ (DerivedCategoryᶜ {ℓ, κ, μ} 𝒞) ⟩ triangle_of_ses h₂
-    triangle_of_ses-map h₁ h₂ f = ⇑ (record {
-      hom₁ = Q 𝒞 $₁ (⇓ f).τ₁;
-      hom₂ = Q 𝒞 $₁ (⇓ f).τ₂;
-      hom₃ = Q 𝒞 $₁ (⇓ f).τ₃;
-      comm₁' = in_eq (simp (
-            ShortComplex.Hom.comm₁₂_map ⦃𝒞 = HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)⦄ _
-              ⦃𝒟 = category C {derC = derC}⦄ _));
-      comm₂' = in_eq (simp (
-            ShortComplex.Hom.comm₂₃_map ⦃𝒞 = HomologicalComplexᶜ 𝒞 (ComplexShape.up ℤ)⦄ _
-              ⦃𝒟 = category C {derC = derC}⦄ _));
-      comm₃' = in_eq (triangle_of_ses_δ_naturality h₁ h₂ f);
-    })
+      mod _ {μ} ⦃derC : HasDerivedCategory {ℓ, κ, μ} 𝒞⦄ {S₁ S₂ : ShortComplex 𝒞}
+          (h₁ : ShortExact S₁) (h₂ : ShortExact S₂) (f : S₁ ⟶⟨ ShortComplexᶜ 𝒞 ⟩ S₂) where
+        -- The morphism `single_triangle h₁ ⟶
+        -- single_triangle h₂` that is induced by a map of short exact sequences
+        -- of objects of `C`.
+        unfoldable pub single_triangle-map :
+            single_triangle {μ} h₁ ⟶⟨ Triangleᶜ (DerivedCategoryᶜ 𝒞) ⟩ single_triangle h₂
+        single_triangle-map = record {
+          out = record {
+            hom₁ = DerivedCategory.single_functor 𝒞 ⦃derC = derC⦄ (# 0) $₁ (⇓ f).τ₁;
+            hom₂ = DerivedCategory.single_functor 𝒞 ⦃derC = derC⦄ (# 0) $₁ (⇓ f).τ₂;
+            hom₃ = DerivedCategory.single_functor 𝒞 ⦃derC = derC⦄ (# 0) $₁ (⇓ f).τ₃;
+            comm₁' = in_eq (
+                grind only (Functor.map-comp (DerivedCategory.single_functor 𝒞 ⦃derC = derC⦄ (# 0)),
+                  Hom.comm₁₂ ⦃𝒞 = 𝒞⦄ {S₁ = _}));
+            comm₂' = in_eq (
+                grind only (Functor.map-comp (DerivedCategory.single_functor 𝒞 ⦃derC = derC⦄ (# 0)),
+                  Hom.comm₂₃ ⦃𝒞 = 𝒞⦄ {S₁ = _}));
+            comm₃' =
+                unfold single_δ in
+                let instance a =
+                  HomologicalComplex.preserves_zero_morphisms_single ⦃𝒱 = 𝒞⦄ {c = ComplexShape.up ℤ}
+                    (ℤ# 0) in
+                let instance b =
+                  HomologicalComplex.preserves_finite_limits_single ⦃𝒞 = 𝒞⦄ {c = ComplexShape.up ℤ}
+                    (ℤ# 0) in
+                let instance d =
+                  HomologicalComplex.preserves_finite_colimits_single ⦃𝒞 = 𝒞⦄
+                    {c = ComplexShape.up ℤ} (ℤ# 0) in
+                let single = HomologicalComplex.single 𝒞 (ComplexShape.up ℤ) (# 0) in
+                let ses_one = map_of_exact h₁ single in
+                let ses_two = map_of_exact h₂ single in
+                let g = Functor.map_short_complex single $₁ f in
+                let m = DerivedCategory.triangle_of_ses-map ⦃derC = derC⦄ ses_one ses_two g in
+                in_eq (
+                  ap
+                    (λ x.
+                      (DerivedCategory.triangle_of_ses ses_one).mor₃
+                      ≫ shift_functor (DerivedCategory.category C) (ℤ# 1) $₁ x)
+                    (sym (DerivedCategory.triangle_of_ses-map-hom₁ ses_one ses_two g))
+                  ∙ Pretriangulated.TriangleMorphism.comm₃ (⇓ m)
+                  ∙ ap (λ x. x ≫ (DerivedCategory.triangle_of_ses ses_two).mor₃)
+                      (DerivedCategory.triangle_of_ses-map-hom₃ ses_one ses_two g));
+          };
+        }
 
-    mod _ {S₁ S₂ : ShortComplex (CochainComplexᶜ 𝒞 ℤ)} (h₁ : ShortComplex.ShortExact S₁)
-        (h₂ : ShortComplex.ShortExact S₂) (f : S₁ ⟶⟨ ShortComplexᶜ (CochainComplexᶜ 𝒞 ℤ) ⟩ S₂) where
-      pub triangle_of_ses-map-hom₁ : (⇓ (triangle_of_ses-map h₁ h₂ f)).hom₁ ≡ Q 𝒞 $₁ (⇓ f).τ₁
-      unfolding triangle_of_ses-map Q
-      triangle_of_ses-map-hom₁ = refl
+        pub single_triangle-map-hom₂ :
+            (⇓ single_triangle-map).hom₂ ≡ DerivedCategory.single_functor 𝒞 (# 0) $₁ (⇓ f).τ₂
+        unfolding single_triangle-map
+        single_triangle-map-hom₂ = refl
 
-      pub triangle_of_ses-map-hom₂ : (⇓ (triangle_of_ses-map h₁ h₂ f)).hom₂ ≡ Q 𝒞 $₁ (⇓ f).τ₂
-      unfolding triangle_of_ses-map Q
-      triangle_of_ses-map-hom₂ = refl
+        pub single_triangle-map-hom₁ :
+            (⇓ single_triangle-map).hom₁ ≡ DerivedCategory.single_functor 𝒞 (# 0) $₁ (⇓ f).τ₁
+        unfolding single_triangle-map
+        single_triangle-map-hom₁ = refl
 
-      pub triangle_of_ses-map-hom₃ : (⇓ (triangle_of_ses-map h₁ h₂ f)).hom₃ ≡ Q 𝒞 $₁ (⇓ f).τ₃
-      unfolding triangle_of_ses-map Q
-      triangle_of_ses-map-hom₃ = refl
+        pub single_triangle-map-hom₃ :
+            (⇓ single_triangle-map).hom₃ ≡ DerivedCategory.single_functor 𝒞 (# 0) $₁ (⇓ f).τ₃
+        unfolding single_triangle-map
+        single_triangle-map-hom₃ = refl
 
 -- ── rulesets
-pub ruleset simps = (DerivedCategory.triangle_of_ses-map-hom₁,
-    DerivedCategory.desc_short_complex-triangle_of_ses_δ,
-    DerivedCategory.desc_short_complex-triangle_of_ses_δ_assoc,
-    DerivedCategory.triangle_of_ses-map-hom₂, DerivedCategory.triangle_of_ses-map-hom₃)
+pub ruleset simps = (ShortComplex.ShortExact.single_triangle_iso-hom-hom₂,
+    ShortComplex.ShortExact.single_triangle_iso-inv-hom₂,
+    ShortComplex.ShortExact.single_triangle_iso-hom-hom₃,
+    ShortComplex.ShortExact.single_triangle_iso-inv-hom₁,
+    ShortComplex.ShortExact.single_triangle-map-hom₂,
+    ShortComplex.ShortExact.single_triangle_iso-hom-hom₁,
+    ShortComplex.ShortExact.single_triangle-map-hom₁,
+    ShortComplex.ShortExact.single_triangle_iso-inv-hom₃,
+    ShortComplex.ShortExact.single_triangle-map-hom₃)

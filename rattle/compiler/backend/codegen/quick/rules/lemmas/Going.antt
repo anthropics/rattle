@@ -1,257 +1,104 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Runs that go on by themselves, and know what their variables hold.
+-- MIR takes steps that change no memory.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
-from Rattle.flat_ir.specs.Lemmas.Equations use
-    computing_step, get_result, move_of_step, only_computes, set_step
-from Rattle.flat_ir.specs.Lemmas.Positions use is_inside
-from Rattle.flat_ir.specs.Meaning use
-    State, changed, computed, giving, goes, has_class, is_as, move, next, onward, step, value
-from Rattle.flat_ir.specs.Program use Program, gives_value, nothing, op_at
-from Rattle.flat_ir.specs.Words use Word, unknown
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Cells use GoesTo, IsReady
-from Rattle.flat_rules.specs.Knowing use IsInformed
-from Rattle.flat_rules.specs.Lemmas.Giving use Adds, HasMore, Scene, found_at, read, slides_then
-from Rattle.flat_rules.specs.Lemmas.Knowing use AreQuiet, adds_informed, falls_informed
-from Rattle.flat_rules.specs.Lemmas.Sound use After, given_value, stays_sound
-from Rattle.flat_stages.specs.Building use
-    Begins, Extends, IsSound, Reading, Yields, falls_through, is_quiet, stays, steps
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Options use all
-from native.Bool use eqb
-from native.List use get_elem?-eq-get_or, get_or, get_or-append_right, length, length-append
-from std.Bool use cond, false, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr
-from std.Option use some
-from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+from Rattle.o3_interface.specs.Held use ◌≼◌
+from Rattle.o3_interface.specs.Lowered use MirState, Points, beside, held_at
+from Rattle.o3_rules.specs.Lemmas.Calls use or_true
+from Rattle.o3_rules.specs.Lemmas.Following use moved_to
+from Rattle.o3_rules.specs.Lemmas.Machine.Accesses use by_step
+from Rattle.o3_rules.specs.Lemmas.Machine.Entering use past_prologue
+from Rattle.o3_tracking.specs.Activation use Activation, Agrees, Goes, IsLaidOut
+from Rattle.o3_tracking.specs.Tracks use Tracks
+from Rattle.wide_run.specs.Run use Bytes
+from RattleDenotation.Denotation use prologue
+from RattleFunction.Operations use resumed
+from RattleFunction.Proofs.Frame use Slots
+from RattleFunction.Simulation use Reaches
+from RattleInstances.Thread use chooses
+from RattleLanguage.Syntax use Function
+from RattleMachine.Thread use Caller, Computation, Thread
+from RattleTrees.Node use choose, fin
+from RattleTrees.Proofs.Tree use root-node
+from RattleTrees.Tree use step
+from std.Bool use Bool, true
+from std.List use List
+from std.Path use refl, subst⁻¹, ◌∙◌, ◌≡◌
 
-each_is_quiet : (ops : List Op) (index : ℕ)
-    → all is_quiet ops ≡ true
-    → index < length ops
-    → is_quiet (get_or ops index nothing) ≡ true
-each_is_quiet [] _ _ never = absurd (omega only never)
-each_is_quiet (_ ∷ _) zero quiet _ = grind_qf only quiet
-each_is_quiet (_ ∷ rest) (suc index) quiet inside =
-    each_is_quiet rest index (grind_qf only quiet) (omega only inside)
+-- These follow `still_agrees` and `still_laid_out` in `o3_rules`' `Following`, for any function.
+mod _ (this : Activation) (now later : MirState) (memory : later.memory ≡ now.memory)
+    (tables : later.tables ≡ now.tables) where
+  pub still_agrees : {bytes : Bytes} → Agrees this now bytes → Agrees this later bytes
+  still_agrees {bytes} agrees =
+      let same = moved_to now later memory tables (λ s. Agrees this s bytes) agrees in
+      record {
+        agree = same.agree;
+        keeps_callers = same.keeps_callers;
+        are_bytes = same.are_bytes;
+        has_image = same.has_image;
+        has_tables = same.has_tables;
+      }
 
-are_quiet : {old new whole : Program}
-    → Extends old new
-    → Begins new whole
-    → AreQuiet whole (length old.ops) (length new.ops)
-are_quiet {old} {new} {whole} extends begins position late early =
-    let longer = ap length extends.has_more ∙ length-append old.ops extends.more in
-    let quiet : is_quiet (op_at new position) ≡ true =
-      rw (extends.has_more, get_or-append_right old.ops extends.more nothing position late)
-        (each_is_quiet extends.more _ extends.are_quiet (omega only (late, early, longer))) in
-    elim (begins.ops position _ (get_elem?-eq-get_or new.ops nothing early)) [
-      | inl there ↦ rw (found_at whole position _ there) quiet
-      | inr (_, is_jump, _) ↦ absurd (cc only (rw is_jump at quiet))
-    ]
+  pub still_laid_out : {slots : Slots} → IsLaidOut this slots now → IsLaidOut this slots later
+  still_laid_out {slots} laid_out =
+      let same = moved_to now later memory tables (IsLaidOut this slots) laid_out in
+      record {
+        grows = same.grows;
+        blocks = same.blocks;
+        are_new = same.are_new;
+        tables = same.tables;
+        spills_are_private = same.spills_are_private;
+      }
 
-mod _ (it : Scene) where
-  abbrev pub Ready : (position : ℕ) → State → Type 0
-  Ready = IsReady it.whole it.placement it.symbol
+pub record HasIdled (this : Activation) (now later : MirState) (next : Thread) : Type 0 where
+  pub thread : later.thread ≡ next
+  pub holds_more : held_at this.frame now ≼ held_at this.frame later
+  pub memory : later.memory ≡ now.memory
+  pub frames : later.frames ≡ now.frames
+  pub tables : later.tables ≡ now.tables
 
-  abbrev pub Goes : (to : ℕ) → State → (State → Type 0) → Type 0
-  Goes = GoesTo it.whole it.placement it.symbol
+mod _ (this : Activation) {points : Points this.mid} {mir mid : Bool} {now : MirState}
+    {Holds : this.mid.S → Bytes → Type 0} {slots : Slots} (tree : Computation)
+    (callers : List Caller) (laid_out : IsLaidOut this slots now) where
+  -- The code builds no table here.
+  pub by_prologue : (f : Function)
+      → now.thread ≡ resumed (prologue f tree) callers
+      → ((later : MirState)
+          → HasIdled this now later (resumed tree callers)
+          → Goes this points true mid later Holds)
+      → Goes this points mir mid now Holds
+  by_prologue f is_waiting rest =
+      Tracks.by_mir true (λ later. HasIdled this now later (resumed tree callers))
+        (λ cpu count.
+          past_prologue (beside this.scene now cpu count) f tree callers is_waiting λ _ grown.
+            Reaches.arrives (refl,
+              (record {
+                thread = refl;
+                holds_more = λ _. omega only;
+                memory = refl;
+                frames = refl;
+                tables = refl;
+              },
+              λ _. grown, λ _. omega only, laid_out.spills_are_private)))
+        λ later idled.
+          subst⁻¹ (λ it. Goes this points it mid later Holds) (or_true mir) (rest later idled)
 
-  pub goes_then : {middle to : ℕ} {now : State} {Early Late : State → Type 0}
-      → Goes middle now Early
-      → ((later : State) → Ready middle later → Early later → Goes to later Late)
-      → Goes to now Late
-  goes_then (later, slides, ready, early) rest =
-      let (last, more, done, late) = rest later ready early in
-      (last, slides_then it slides more, done, late)
-
-  pub goes_so : {to : ℕ} {now : State} {Early Late : State → Type 0}
-      → Goes to now Early
-      → ((later : State) → Ready to later → Early later → Late later)
-      → Goes to now Late
-  goes_so (later, slides, ready, early) so = (later, slides, ready, so later ready early)
-
-  pub by_yielding : {old new : Program} {given wanted : Reading} (now : State) (less : Word)
-      → Yields old new given wanted
-      → Begins new it.whole
-      → Ready (length old.ops) now
-      → read it now wanted ≡ some less
-      → Goes (length new.ops) now λ later. Adds it now later × HasMore less (read it later given)
-  by_yielding {old} now less yields begins ready is_wanted =
-      let (later, slides, is_at, adds, sound, found, is_found, more) =
-        yields.gives it.whole it.placement it.symbol it.is_shaped begins now less
-          (ready.is_at, ready.is_quiet, ready.is_sound) is_wanted in
-      let longer = ap length yields.extends.has_more ∙ length-append old.ops yields.extends.more in
-      (later, slides,
-        record {
-          is_at = is_at;
-          is_quiet = adds.is_quiet;
-          is_sound = sound;
-          is_informed =
-              adds_informed it.whole it.placement it.symbol it.is_shaped now later ready.is_informed
-                adds (omega only (ready.is_at, is_at, longer),
-                  rw (ready.is_at, is_at) (are_quiet yields.extends begins));
-        },
-        (adds, (found, is_found, more)))
-
-  -- One step that falls to the next position.
-  pub falls : (now later : State)
-      → move it.whole it.placement now it.symbol ≡ goes (λ _. later)
-      → (later.position ≡ suc now.position) × (falls_through (op_at it.whole now.position) ≡ true)
-      → IsSound it.whole it.placement it.symbol now × IsInformed it.whole it.placement now
-      → IsSound it.whole it.placement it.symbol later × IsInformed it.whole it.placement later
-  falls now later moves next_one (sound, informed) =
-      (subst (λ own. After own (IsSound it.whole it.placement it.symbol)) moves
-          (stays_sound it.whole it.placement it.symbol it.is_shaped now sound) λ _. 0,
-        (rw moves at
-            (falls_informed it.whole it.placement it.symbol it.is_shaped now sound informed))
-          (λ _. 0) (inr next_one))
-
-  mod _ (now : State) (position : ℕ) (ready : Ready position now) where
-    abbrev op : Op
-    op = op_at it.whole now.position
-
-    steps_to : (later : State) {Late : State → Type 0}
-        → step it.whole it.placement now it.symbol op ≡ some (goes λ _. later)
-        → ¬ (op.kind ≡ Kind.Nothing) × (falls_through op ≡ true)
-        → (later.position ≡ suc now.position)
-          × (later.gives_up ≡ now.gives_up)
-          × (later.outgoing ≡ now.outgoing)
-          × (later.sent ≡ now.sent)
-        → Late later
-        → Goes (suc position) now Late
-    steps_to later stepped (is_one, goes_on) (is_next, same, none_out, none_sent) late =
-        let quiet = ready.is_quiet in
-        let moves =
-          move_of_step it.whole it.placement now it.symbol _
-            (is_inside it.whole now.position is_one) quiet.goes_on (rw quiet.has_nothing.0 refl)
-            stepped in
-        let (sound, informed) =
-          falls now later moves (is_next, goes_on) (ready.is_sound, ready.is_informed) in
-        (later, steps moves stays,
-          record {
-            is_at = is_next ∙ ap suc ready.is_at;
-            is_quiet = record {
-              goes_on = same ∙ quiet.goes_on;
-              has_nothing = (none_out ∙ quiet.has_nothing.0, none_sent ∙ quiet.has_nothing.1);
-            };
-            is_sound = sound;
-            is_informed = informed;
-          },
-          late)
-
-    pub by_getting : op.kind ≡ Kind.Get → Goes (suc position) now (Adds it now)
-    by_getting is_get =
-        let held = now.variables op.c in
-        let later = giving it.whole it.placement now (onward it.whole it.placement now) held in
-        let side : eqb op.class (cond (it.whole.is_float op.c) 16 8) ≡ true =
-          rw is_get at (it.is_shaped.sides_are_right now.position) in
-        let classed : has_class it.whole it.placement now op held ≡ true =
-          rw is_get (grind_qf only side) in
-        steps_to later
-          (computing_step it.whole it.placement now it.symbol op (rw is_get refl)
-            ∙ rw (get_result it.whole it.placement now it.symbol op is_get, side, classed) refl)
-          (λ never. cc only (never, is_get), rw is_get refl) (refl, refl, refl, refl)
-          (record {
-            values = λ index early.
-                let differs : eqb index now.position ≡ false = grind_qf only early in
-                rw differs refl;
-            variables = (refl, refl);
-            frame = (refl, refl);
-            is_quiet = record {
-              goes_on = ready.is_quiet.goes_on;
-              has_nothing = ready.is_quiet.has_nothing;
-            };
-          })
-
-    pub by_computing : (found : Word)
-        → (only_computes op.kind ≡ true) × (falls_through op ≡ true)
-        → (computed it.whole it.placement now it.symbol op ≡ some found)
-          × (has_class it.whole it.placement now op found ≡ true)
-        → Goes (suc position) now λ later.
-          Adds it now later × (value it.whole it.placement later now.position ≡ some found)
-    by_computing found (only, goes_on) (is_found, classed) =
-        let later = giving it.whole it.placement now (onward it.whole it.placement now) found in
-        let same : eqb now.position now.position ≡ true = grind_qf only in
-        steps_to later
-          (computing_step it.whole it.placement now it.symbol op only ∙ rw (is_found, classed) refl)
-          (λ never. cc only (rw never at only), goes_on) (refl, refl, refl, refl)
-          (record {
-            values = λ index early.
-                let differs : eqb index now.position ≡ false = grind_qf only early in
-                rw differs refl;
-            variables = (refl, refl);
-            frame = (refl, refl);
-            is_quiet = record {
-              goes_on = ready.is_quiet.goes_on;
-              has_nothing = ready.is_quiet.has_nothing;
-            };
-          },
-            given_value it.whole it.placement it.symbol it.is_shaped later now.position
-                (gives op.kind only)
-              ∙ rw same refl)
-      where
-        gives : (kind : Kind) → only_computes kind ≡ true → gives_value kind ≡ true
-        gives Kind.Incoming _ = refl
-        gives Kind.Load _ = refl
-        gives Kind.Atomic _ = refl
-        gives _ only = only
-
-    pub by_setting : (found : Word)
-        → op.kind ≡ Kind.Set
-        → value it.whole it.placement now op.a ≡ some found
-        → Goes (suc position) now λ later.
-          (later.variables ≡ changed now.variables op.c found)
-          × Adds it now (record later { variables = now.variables })
-    by_setting found is_set is_found =
-        let base =
-          cond (eqb op.a 0) (next it.whole it.placement now) (onward it.whole it.placement now) in
-        let later = record base { variables = changed now.variables op.c found } in
-        let side : is_as it.whole it.placement (it.whole.is_float op.c) op.a ≡ true =
-          rw is_set at (it.is_shaped.sides_are_right now.position) in
-        let stepped : step it.whole it.placement now it.symbol op ≡ some (goes λ _. later) =
-          set_step it.whole it.placement now it.symbol op is_set ∙ rw (side, is_found) refl in
-        let kept : Adds it now (record now { position = suc now.position }) = record {
-          values = λ _ _. refl;
-          variables = (refl, refl);
-          frame = (refl, refl);
-          is_quiet = record {
-            goes_on = ready.is_quiet.goes_on;
-            has_nothing = ready.is_quiet.has_nothing;
-          };
-        } in
-        by_test (eqb op.a 0)
-          (λ any.
-            steps_to _ (rw any at stepped) (λ never. cc only (never, is_set), rw is_set refl)
-              (refl, refl, refl, refl) (refl, kept))
-          λ other.
-            steps_to _ (rw other at stepped) (λ never. cc only (never, is_set), rw is_set refl)
-              (refl, refl, refl, refl) (refl,
-                record {
-                  values = kept.values;
-                  variables = kept.variables;
-                  frame = kept.frame;
-                  is_quiet = record {
-                    goes_on = ready.is_quiet.goes_on;
-                    has_nothing = ready.is_quiet.has_nothing;
-                  };
-                })
-
-  -- It leaves the words that are on their way alone.
-  pub sets_any : (now : State)
-      → let op = op_at it.whole now.position in
-        (op.kind ≡ Kind.Set) × (op.a ≡ 0)
-        → now.gives_up ≡ false
-        → move it.whole it.placement now it.symbol
-          ≡ goes λ _. record now {
-            position = suc now.position;
-            variables = changed now.variables op.c unknown;
-          }
-  sets_any now (is_set, is_any) goes_on =
-      let op = op_at it.whole now.position in
-      move_of_step it.whole it.placement now it.symbol _
-        (is_inside it.whole now.position λ never. cc only (never, is_set)) goes_on
-        (rw (is_set, is_any) (grind_qf only))
-        (set_step it.whole it.placement now it.symbol op is_set ∙ rw is_any refl)
+  -- A loop goes round again.
+  pub by_turning :
+      now.thread ≡ resumed (step tree) callers
+      → ((later : MirState)
+          → HasIdled this now later (resumed tree callers)
+          → Goes this points true mid later Holds)
+      → Goes this points mir mid now Holds
+  by_turning is_turning rest =
+      let ticking = choose (fin 0) λ _. tree in
+      by_step this (resumed tree callers) laid_out
+        (rw (is_turning, root-node ticking) (chooses (fin 0) (λ _. tree) callers (0, omega)))
+        λ later stepped. rest later (record {
+          thread = stepped.thread;
+          holds_more = stepped.holds_more;
+          memory = stepped.memory;
+          frames = stepped.frames ∙ rw (is_turning, root-node ticking) refl;
+          tables = stepped.tables;
+        })

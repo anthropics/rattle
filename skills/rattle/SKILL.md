@@ -1,248 +1,42 @@
----
-name: rattle
-description: Write, prove and speed up Rattle programs (.rt files, with specs/ and proofs/ in AnTT). Use for contracts, loop invariants, open goals, proof errors and fast code under a fixed spec.
-license: Apache-2.0
----
+# Messages and open goals
 
-# Writing and proving Rattle
+Search this page for a few plain words of what you see, since names that a message quotes have no marks here. "Open" means a goal that the default tactic leaves. The most common come first.
 
-Rattle looks like Rust, but contracts and proofs are written in AnTT, a proof assistant like Agda. Paths here start at the root of Rattle's repository, which holds `rattle/` and `antt/`. From another Bazel module, the `local_path_override` in `MODULE.bazel` names the `rattle/` folder.
-
-Read `rattle/docs/GUIDE.md` once (5,000 tokens). This page adds what the guide leaves you to find out. For AnTT's syntax and tactics, use the `antt` skill. Search the long documents by heading, and don't read them whole.
-
-## The loop
-
-1. Write the spec, the code and its contracts. Put the default tactic's line in `proofs/Lib.antt`.
-2. From your Bazel module's root, run `bazel run //PACKAGE:NAME.dev`, adding `-- --only PREFIX` for some functions. A small crate takes seconds, so run it after each edit.
-3. The output names each open goal, the facts that it may use, and the text to paste. Never guess a name: copy it. For long output, first filter with `grep -E '^error|^    goal'`.
-4. Give every loop its invariant first. Then see what the tactic leaves.
-5. For each goal that is left, ask whether it is true from the printed facts. If not, strengthen an invariant or a callee's `ensures`, since a caller never sees a body. If so, add a lemma to the tactic's rule set, or answer that one goal.
-6. You are done when `bazel build` exits with 0. `.dev` gives no verdict, and leaves tests to `NAME.tests.dev`.
-
-Open goals are normal, and most proofs come to a few short lemmas by induction. A missing library lemma is no dead end: state it and prove it. Close goals one at a time, and expect twenty runs or more. Under a time limit, read the clock with `date` instead of guessing, and use the time that is left.
-
-Never get a pass by weakening a contract, strengthening a `requires`, or adding `proved = False`, `unproved` or `axioms`, unless you were asked to. If a claim can't be proved, say which goal is open and why.
-
-## A whole crate
-
-`BUILD.bazel`. `Vec` and `Box` come with `std`.
-
-```
-load("@rattle//bazel:rules.bzl", "rattle_library")
-
-rattle_library(name = "sift", deps = ["@rattle//library/std"])
-```
-
-`src/lib.rt`. Without the first line, each goal also has to hold for a 32-bit `usize`.
-
-```rattle
-#![targets("x86_64-linux")]
-
-ghost { from native.List use get_elem? as item_at };
-
-#[total]
-pub fn small(items: &[u32], limit: u32) -> Vec<u32>
-    ensures { result ≡ specs.below limit items.now }
-{
-    let mut kept = Vec::new();
-    for &x in items {
-        if x < limit {
-            kept.push(x);
-        }
-    }
-    kept
-}
-
-#[total]
-pub fn find(items: &[u32], key: u32) -> Option<usize>
-    ensures hit { (i : ℕ) → result ≡ Some i → item_at items.now i ≡ Some key }
-    ensures miss { result ≡ None → (i : ℕ) → item_at items.now i ≢ Some key }
-{
-    let mut i = 0;
-    while i < items.len() {
-        if items[i] == key {
-            return Some(i);
-        }
-        i += 1;
-    }
-    None
-}
-```
-
-An AnTT file imports nothing by itself, not even `ℕ`, `≡` or `<`. Missing imports are the most common error and unused ones are harmless, so paste this whole block into each file below, above all definitions. Drop or rename (`as`) a name that clashes with yours. `×`, `→`, `⊥`, `¬`, `tt` and `absurd` are built in.
-
-```antt
-from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
-    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
-    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use
-    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
-    swap_permutes, take_next
-from native.List use
-    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
-from std.List use Perm, append-nil, append_assoc, map, reverse
-use std.List.Perm
-from std.Path use ap, subst, sym, ◌∙◌
-```
-
-`specs/Lib.antt`. Write `abbrev pub`, also for recursive definitions, so that clauses can name it and tactics see inside. A predicate's type ends in `Type 0`.
-
-```antt
--- the imports above
-
-abbrev pub below : ℕ → List ℕ → List ℕ
-below _ [] = []
-below limit (x ∷ rest) = cond (ltb x limit) [ x ] [] ++ below limit rest
-```
-
-`proofs/Invariants.antt`
-
-```antt
-from RattleGenerated.Prelude use ThisTarget
-mod invariants ⦃this_target : ThisTarget⦄ where
-
-from Rattle.sift.crate.given use find-given, small-given
-from Rattle.sift.specs use below
--- the imports above
-
-abbrev pub small {𝓁} : small-given {𝓁, _}
-small = record {
-  loop-x = λ now. now.kept ++ below now.limit now.x-iterator ≡ below now.limit now.items.now;
-}
-
-abbrev pub find {𝓁} : find-given {𝓁, _}
-find = record {
-  loop-i = λ now. (j : ℕ) → j < now.i → get_elem? now.items.now j ≢ Some now.key;
-  loop-i-measure = λ now. length now.items - now.i;
-}
-```
-
-`proofs/Lib.antt`
-
-```antt
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-
-from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.sift.crate.needs use find-returns-clause-miss-goal
--- the imports above
-
-pub ruleset default_tactic = (auto, append-nil, append_assoc)
-
-pub find-returns-clause-miss {𝓁} : find-returns-clause-miss-goal {𝓁}
-find-returns-clause-miss known _ i found = grind (elements, known.loop-i.invariant i)
-```
-
-The guide's `pub from .. use auto as default_tactic` is the same as a rule set of just `auto`. A clause in `.rt` sees only the names of `RattleGenerated.Prelude`, `specs.NAME`, `types.NAME` and what a `ghost { from .. use .. };` brings.
-
-## How clauses see values
-
-| Code | In a clause or spec |
-|---|---|
-| `u8` to `u64`, `usize` | `ℕ`, where `-` stops at 0 |
-| `i32` | `ℤ`: `x <ℤ pos 100`, `x +ℤ pos 1` |
-| `bool` | `Bool`, which isn't a proposition: write `b ≡ true` or `result ≡ ltb a 3` |
-| `Vec<T>`, `[T; N]` | `List T`. `xs[i]` gives `get_elem? xs i ≡ Some v`, and a write gives `set xs i v`. On a `Vec`, these go through the step `deref` or `deref_mut`, whose `ensures` says that the slice is the same list. |
-| `f64` | `Float`, which the default tactic doesn't know |
-| `&str`, `String`, `char` | The list of its bytes, and `ℕ` |
-| `x: &T` | `x.now` |
-| `x: &mut T` | `x.old` and `x.new` |
-| `(A, B)`, `P × Q × R` | Flat, with `.0`, `.1` and `.2` |
-| `Box<T>` | Just `T` |
-| `enum E` or a constant `K` | `types.Variant`, `types.K`. Specs import `from Rattle.CRATE.types use E, Variant`, and `m-E` if it is in module `m`. |
-| `a & b`, `x << k`, `x >> k`, `!x` on `u32` | `bit_and a b`, `x * 2 ^ k % 2 ^ 32`, `x / 2 ^ k`, `2 ^ 32 - 1 - x` |
-| `f(a, b)`, `xs.len()` | `f a b`, `length xs.now`. Put spaces around every operator. |
-
-## Invariants
-
-- A loop is named after its `for` variable, or the first variable in its condition. A label names it instead: `'scan: while` gives the field `scan`.
-- Over a slice or a `Vec`, `now.x-iterator` is the list of what `for x in` has left. Such loops are the easiest to prove, with a spec that recurs on the list. Over `a..b` there are `now.i` and `now.i-end`. For loops over indices, a spec in terms of `get_or` or `take i` fits better.
-- In total code, a `while` or a `loop` also needs `loop-i-measure`. A `for` usually doesn't.
-- A `&` variable is `now.xs.now` in an invariant, but `now.xs` in a measure. For a `&mut`, `now.v.old` is its current value, `now.args.v.old` its value on entry to the function, and a measure sees `now.v`.
-- A loop keeps only what its invariant says. Include bounds such as `now.low ≤ now.high`, lengths that stay the same, and a changed struct's own invariant.
-- If `self`'s type has a `Model`, its fields are `now.fields_of-self.n`. The model's `λ` names every field, in order. A method's names start with `impl-TYPE-`.
-- A total recursive `f` needs `abbrev pub f-size` here. To drop a recursive type in total code, mark it `#[derive(Drop)] #[total]` and give `T-impl-Drop-drop-size`. Copy `rattle/tests/programs/separate/c`.
-- A generic function takes its generics first: `abbrev pub f {𝓁} : (g : _) → f-given {𝓁, _} g`.
-
-## Answering goals
-
-- Answer only what the tactic leaves, one `f-GOAL` at a time. A record for `f-needs` has to fill every field.
-- Facts are `known.STEP.FIELD`, as printed: `known.requires` (with several clauses, `.NAME` or `.unnamed-2`), `known.loop-i.invariant`, `known.push.ensures.value` (or the clause's name), `known.element-xs.is`, `known.i.is`.
-- In the output, a goal may use the facts that are printed above it. A wrong field, such as `known.zzz`, lists them all.
-- The modules `needs`, `given`, `goals`, `contracts` and `types` are generated, and no file has their text, so don't search for it. Errors show their names: `record { zzz = tt }` lists a record's fields, and importing `f-zzz` lists names that begin alike.
-- A `pub` lemma with a function's name counts as its answer, so name lemmas apart.
-- After an `if` or a `match` joins, split on it: `elim known.if-x-y.branch [ inl way ↦ .. | inr way ↦ .. ]`, or `known.match-e.branch`. An arm's own facts are `way.STEP.FIELD`. Indent the arms if they take several lines.
-- Tactics do no induction. Prove the fact about your spec as a lemma, by cases and a recursive call, and add it to `default_tactic`. It has to be `pub`, and above that line:
-
-```antt
-pub below-append : (limit : ℕ) (xs ys : List ℕ) → below limit (xs ++ ys) ≡ below limit xs ++ below limit ys
-below-append _ [] _ = refl
-below-append limit (x ∷ xs) ys = grind (append_assoc, below-append limit xs ys)
-```
-
-- If `grind` stops at its own limit, that says nothing of the goal. Cut it into typed steps, each with just its facts: `let step : a ≡ b = grind_qf only (known.push.ensures.value) in grind only (step, ..)`. Give lemmas and quantified facts their arguments yourself.
-- If `grind_qf` or `omega` prints values that break the goal, read them (`grind_qf` prints none under `only`). Real values mean a bug or a weak invariant, and impossible ones mean that a fact is missing.
-- `suc i` and `i + 1` aren't equal by `refl`. `grind` joins them, and so does `let next : i + 1 ≡ suc i = omega in ap (λ n. take n xs) next ∙ ..`.
-- To split on numbers, let `omega` prove the cases: `let cases : (i < k) ⊎ (k ≤ i) = omega in elim cases [ inl lt ↦ .. | inr ge ↦ .. ]`.
-- State a fact that many goals need once, by `prove! { .. };` in the body.
-- Longer lemmas go in `proofs/NAME.antt`, with `pub mod NAME` in `proofs/Lib.antt` (not for `Invariants`). Import them `from Rattle.CRATE.crate.proofs.NAME`. Such a file needs the two header lines, with `mod NAME`, only if it cites a goal.
-
-| For | Add to the rule set, or to a call of `grind` | From |
+| Seen | Cause | Write |
 |---|---|---|
-| `get_or`, push and pop, `==` on slices | `with_elements`, `with_lists` | `Rattle.core.specs.Lemmas.Auto` |
-| `1 << k` | `with_powers` | The same |
-| `get_or` of `++`, `take`, `drop`, `set` | `elements`, `lengths` | `native.List` |
-| `get_elem?` of those, loops over indices, swaps | `at_front`, `at_back`, `at_take`, `at_set_same`, `at_set_other`, `take_next`, `drop_next`, `swap_permutes` | The imports above |
-| One bit of a word (`test_bit`), masks | `digit_laws`, `bit_laws` | `native.Bits` |
-| Iterator adapters and `collect` | `with_iterators` | `Rattle.alloc.specs.Lemmas.Collecting` |
-| Hash maps | `with_maps` | `Rattle.std.specs.Lemmas.Lookups` |
-| SIMD lanes | `lanes` | `Rattle.core.specs.Lemmas.Numbers.Simd` |
-| Signed division | `signed` | `Rattle.core.specs.Lemmas.Numbers.Integers.Signed` |
-
-Look for a lemma before you prove one. [references/lemmas.md](references/lemmas.md) lists those on lists, bits and floats, and this finds others:
-
-```sh
-grep -RnE -A2 '^ *((abbrev|unfoldable) )?pub [^ ]*WORD' antt/lib/native/src antt/lib/src/List* rattle/library/*/specs rattle/logic/{floats,sep}/src/Proofs
-```
-
-A library function's contract is in its source, as in `grep -Rn -A6 'fn swap' rattle/library/core/src/slice`. Many rarer methods have none yet. `Rattle.core.specs.X` is `rattle/library/core/specs/X.antt`, `native` is `antt/lib/native/src`, `std` is `antt/lib/src`, and a name like `RattleSep` is a folder of `rattle/logic`, with `RattleIeee` and `RattleIntegers` under `semantics`. Search only there, and with `grep -R` or `rg -L`, since many files are links.
-
-## Rust habits that fail
-
-- A struct, an enum, a type parameter, a closure parameter or a `dyn` can't go out of scope unless it is `Drop` or `Copy`. Write `#[derive(Drop)]`, `T: Drop`, `impl Fn(u8) + Drop` and `Box<dyn S + Drop>`.
-- `+`, `[i]`, `as` and float operators are goals, and nothing checks them at run time.
-- Iterator chains, closures that capture `&mut`, `dyn`, `Cell` and match guards are hard to prove things about. Use `for` loops, generics, `&mut` and plain arms.
-- Raw pointers need a proof by hand, which is much more work. Where you can choose, use indices, `split_at_mut`, `Simd`, `std::slot` (`Slot`, and `Slots` on the heap) or the library's collections. Where you can't, label one block and give `f-LABEL` in `Invariants.antt`, since a label alone does nothing.
-- An impl can't add clauses. Put them on the trait, over a `ghost` member.
-- `println!` needs `#[unconfined]`, and then `main` can promise nothing. Put the contract on a function that it calls, or copy `cat` below.
-- A name in a clause's pattern binds a variable, so `Some LIMIT ↦ ..` matches anything. Write `result ≡ Some types.LIMIT`.
-
-A contract can be too weak and still prove. Cover each case of the result and the new state, then break the body on purpose and check that the build refuses it.
-
-## What to copy
-
-| Task | Start from |
-|---|---|
-| Claims about standard input and output | `rattle/tests/programs/cat`, and `cp` or `save` beside it for files |
-| Recursive enums, parsers, compilers | `rattle/examples/exprc`, `rattle/tests/programs/set` |
-| A type with an invariant and a model | `rattle/tests/programs/set`, `rattle/tests/programs/by_hand/slots` |
-| Searching and sorting in place | `rattle/library/core/src/slice` and `rattle/library/core/proofs/Sequences` |
-| Floats | `rattle/tests/programs/quadratic/roots`, and Floats in [references/lemmas.md](references/lemmas.md) |
-| SIMD | `rattle/tests/prover/vectors`, `rattle/tests/library/simd` |
-| Threads and locks | `rattle/tests/programs/counter`, `rattle/tests/programs/forks` |
-| Trait laws | `rattle/tests/programs/orders`, `rattle/tests/dialect/earliest` |
-| Raw pointers | `rattle/docs/BY_HAND.md`, then the nearest folder of `rattle/tests/programs/by_hand`. For writes through a `&mut [T]`, `rattle/library/core/proofs/Sequences/Sort/Swapping.antt`. |
-| Existing Rust code | `rattle/tests/dialect/README.md` |
-
-## Where to read more
-
-| For | Read |
-|---|---|
-| A message that you don't understand | [references/errors.md](references/errors.md) |
-| A large program, or fast code under a simple spec | [references/large.md](references/large.md), before you write code |
-| How goals and facts are named | `rattle/compiler/proving/derivation/README.md`: Goals, Answers, What a goal knows |
-| Each clause, traits, hidden parts, levels | `rattle/docs/REFERENCE.md`, then `rattle/compiler/proving/statements/README.md` |
-| "no proof can be generated yet" | `rattle/compiler/proving/proof-terms/README.md`: What is unsupported |
-| What a verdict claims, and contracts that mislead | `rattle/docs/THREAT_MODEL.md`, `rattle/docs/THREAT_MODEL_DETAILS.md` |
+| open `loop-i-preserved` and `returns` on an index loop over `drop i xs`; open `v.new ≡ v.old ++ [ a, b ]` after two pushes | `auto` has only lengths, integers and bit bounds. It has no `drop`, `++` or `get_or` laws. | `pub ruleset default_tactic = (auto, drop_next, drop_of_length-le, append_assoc)`, with `from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next`, `from native.List use drop_of_length-le`, `from std.List use append_assoc`. Or loop `for &x in xs` and state the invariant on `now.x-iterator`, which `auto` closes alone. |
+| `is for whatever some types hide, so a definition that cites it has to take those too`, then `which nothing here can pass to it, so remove that binder` | An answer that cites a goal mentioning `String`, `HashMap` or another hidden type binds exactly the listed instances. A `-given` that sees only values takes none. | Paste the listed imports. Put the binder before the generics: `pub f {𝓁} : ⦃h : string-String-read-Hidden {𝓁}⦄ → (g : _) → needs.f-needs {𝓁} g`. Leave it out of Invariants.antt unless the message asks for it. |
+| open `returns` whose `args` shows only `self : RefValue S-Value` | A modeled type's invariant is known only after the body uses a field. `let _ = self.n;` doesn't count. | `let _ = &self.n;` or `let _n = self.n;` |
+| open goal in a caller that needs another module's or crate's invariant | An invariant behind a `Model` reaches callers only through an `ensures`. | Repeat it on the accessor: `ensures value { result ≡ self.now } ensures small { result < 10 }` |
+| `loop-i is not a field of record count-given`; `record needs.f-known-0 has no field g` | Names come from the code's shape. `n > i` makes `loop-n`, `let b = g(a)` makes `g-b`, and repeats get `-2` or the arm's name. | Label loops (`'scan: while` gives the field `scan`) and name clauses. `f = record { zzz = tt }` lists all of f's goals. `?` prints the goal without its facts, so remove the answer to see them. |
+| open `s-ends`/`s-allowed` with `CallsEnd this-call`; `no proof can be generated yet for a dyn whose ghost members nothing gives` | A `dyn` loses totality, and a `dyn` in a field loses its trait's ghost members. | Make it generic, `fn g<B: S>(b: &mut B)` or `struct H<B: S>`, and cite `B-S.v h.now.b`. Or use an enum of the impls. |
+| open `returns` after `.filter(..).count()`; open `sum-allowed` under `#![total]` | An adapter's contract is a relation that the tactic can't fold. | A `for` loop with an invariant, such as `loop-x = λ now. now.n + length now.x-iterator ≤ length now.xs.now` |
+| open `returns : ⟦result ≡ specs.f a⟧` for an obviously true spec | A plain `pub f` is opaque outside its file, and no default tactic opens an `unfoldable` one. | `abbrev pub f`. For `unfoldable`: put the line `unfolding f` under the answer's signature, or prove `f_eq : (x : ℕ) → f x ≡ x` once (`unfolding f`, `refl`) and add it to the ruleset. |
+| `cannot be unfolded here: take it out of this unfolding` | The name was imported through `specs/Lib.antt`'s `pub from A use *`. | Import from the defining file: `from Rattle.CRATE.specs.A use f` |
+| open `result ≡ get_or xs.now i 0`, `a == b` on slices, or `1 << k ≡ 2 ^ k` | An index gives `get_elem? xs i ≡ Some v`. The bridging lemmas are in bigger sets. | `pub from Rattle.core.specs.Lemmas.Auto use with_elements as default_tactic` (it includes `with_lists`, for slice and `str` `==`). Use `with_powers` for shifts. |
+| `.n projects from a record, but this has type M-Value` | Clauses, invariants and measures see a modeled `self` as its model, even in private methods. | In Invariants.antt: `now.fields_of-self.n`. In a clause: move the step to a free function on the field, `fn bump(n: &mut u8) requires { n.old < 24 }`. |
+| `loop-i-init`, `-preserved` and `returns` all open for a loop that writes through `v: &mut` | In an invariant, `now.v.old` is the current value and `now.v.new` the final one. | `length now.v.old ≡ length now.args.v.old + now.i` |
+| open `invariant_of-self` after a loop that sets a field | A loop keeps only what its own invariant says, not the type's. | Restate it: `loop-i = λ now. now.self.old.lo ≤ now.self.old.hi` |
+| `record …f-plain_parameters has no field b` | A call's ghost arguments see only the caller's parameters, not its locals. | Wrap the call in a helper whose parameter is that value: `fn via(b: u8) { below(b) }`, with `via = record { below-ghosts = λ args. record { limit = args.b + 1 } }` |
+| `mark the function #[unconfined]`, then `an unconfined main may exit with any status, so it can't promise anything` | `println!` needs `#[unconfined]`, which rules out an `ensures` or `#[total]` on `main`. | `#[unconfined] #[partial] fn main()` with no clause, and the contract on a function that it calls. For claims about output, copy `rattle/tests/programs/cat`. |
+| no error, and a verdict for wrong code | A name in a pattern binds a fresh variable, so `Some K ↦ ⊤` matches any `Some`. `a - b` on ℕ stops at 0. An impossible `requires` proves anything. | `result ≡ Some types.K`, or `Some k ↦ k ≡ types.K`. Break the body on purpose and check that the build refuses it. |
+| open `overflow_…` in `f-closure-1-FnMut-call_mut`; open `returns` after `o.map(\|x\| v.push(*x))` | Closures for `map` and `filter` must hold at any argument, and a captured `&mut` is lost. A `for x in xs` also lacks per-index facts without an invariant. | `for i in 0..xs.len() { … xs[i] … }`, or `if let Some(x) = o { … }` |
+| `omega`: `the goal does not follow from what it read`, at `address_space known.target * ((known.loop-i.i + 1) / …` | The next counter of `for i in a..b` is `(i + 1) % address_space target`. | `grind_qf` or the default tactic, not `omega` |
+| `expected a type, but f-given {𝓁, ?ℓ0} has type (f-contract {𝓁}).Generics → Type` | A generic function's `-needs` and `-given` take its generics. | `pub f {𝓁} : (g : _) → needs.f-needs {𝓁} g`, `f _ = …`; `abbrev pub f {𝓁} : (g : _) → f-given {𝓁, _} g`. A single `-goal` has no such binder in its type: `f-GOAL generics known = …` |
+| `rw`: `no part of the goal f-ensures-as-written …` `is an instance of` | The goal speaks of `v.new`, and the lemma of `old ++ [ x ]`. | Rewrite by the call's fact first: `rw known.push.ensures.value (sum-snoc _ _)` |
+| `list a lemma about the terms that it did not look into — grind found no proof` | `grind` does no induction. The same message appears when the code is wrong. | Cases and a recursive call: `lem [] x = grind_qf`, `lem (y ∷ l) x = grind_qf (lem l x)` |
+| `(expected) and record {value : Path …} (found)` | A call's first unnamed `ensures` is a record field. | `known.g-b.ensures.value`. A lone unnamed `requires` is just `known.requires`. |
+| `computed as far as they go, the two types are List … (expected) and RattleOwnership.References.RefValue (List ℕ) (found)` | A `&` parameter was used without `.now`. | `length xs.now`. A measure takes `length now.xs`, with no `.now`. |
+| `omega`: `the goal is not yet determined`; `replace the _ at …` | `length`, `take`, `drop`, `get_or` and your own `abbrev`s compute away, so `_` isn't solved. | Write the argument: `weaken l omega` |
+| open `drop-value-field-0-ends` after giving `T-impl-Drop-drop-size`; `the call size t is not structural` | A type that recurs through `Vec<Self>` gets no total derived drop from the tactic, and `types` sees the field as `T-list`, not `List T`. | `#[derive(Drop)] #[partial] #[never_panics]` on the type and on functions that drop it. Recur in specs with `abbrev mutual` over `T-list-nil` and `T-list-cons`. Recursion through `Box` just needs the size. |
+| `module Rattle.app.types has no E that can be named from here`; `E.A: no module, record or data type E is in scope` | Types are named by module path with dashes, and clauses reach them through `types`. | In specs: `from Rattle.CRATE.types use m-E as E`. In a clause: `types.A a` or `types.m-E.A`. |
+| `module Rattle.app.specs has no Sizes that can be named from here` | `pub mod Sizes` doesn't export to clauses. | In specs/Lib.antt: `pub from Sizes use *` for `specs.id`, or `pub use Rattle.CRATE.specs.Sizes as sizes` for `specs.sizes.id` |
+| `expected type ℕ, but this has type ℤ`; `expected type Type ?ℓ0, but this has type Bool`; `expected type Bool, but this has type Type 0`; `List std.Nat.ℕ` | Signed integers have their own operators, `Bool` isn't a proposition, and specs must use the prelude's ℕ and `length`. An untyped `let mut i = 0` may be an `i32`. | `x <ℤ pos 100`, `pos 0 -ℤ pos 5`; `result ≡ true ↔ a < 3` or `result ≡ ltb a 3`; `from RattleGenerated.Prelude use List, length, ℕ` |
+| `a value that can't be dropped is lost here` on `Box<dyn S>`, `impl Fn` or `Some(_) => unreachable!()`; open `g-requires : pre self.now arguments` | These are linear too, and calling a closure parameter owes its `requires`. | `Box<dyn S + Drop>`; `impl Fn(u8) -> u8 + Drop + Unconditional` (`use std::marker::Unconditional`); `Some(_x) => unreachable!()` |
+| `an impl's method takes its ghost, requires and ensures clauses from its trait`; open `is_clone self.now result` | Impls can't add clauses, and a written `Clone` says nothing by default. | In the trait: `ghost v: { Self → ℕ };` and `ensures { result ≡ v self.now }`. In the impl: `ghost v = { λ it. .. };`. For clones: `ghost is_clone = { λ a b. b ≡ a };`, and in generic code `requires { IsEquality T-Clone.is_clone }` (from `Rattle.core.specs.Traits.Clone`). |
+| `no proof can be generated yet for a function whose proof exceeds antt's step or memory limit` | A very large function, such as a `match` of 200 arms that join | `=> return x` in each arm, or split the function. |
+| open `assert_eq!abort-…-allowed`, in `build` only | Tests are proved and inherit `#![total]`, and `dev` skips them. | `#[partial]` on the test. |
+| `this impl owes PartialEq's laws` | The message names the files but not the forms. | specs/Impls.antt: `abbrev pub impl-PartialEq-for-A-eq : A → A → Bool` as `eqb x.field-0 y.field-0`. proofs/Impls.antt: `pub impl-PartialEq-for-A-laws : cmp.IsPartialEquivalence impl-PartialEq-for-A-eq` by `grind`, with `use Rattle.core.specs.Traits.Cmp as cmp`. |
+| `can't infer a level that is written as a blank` at `f-given {𝓁, _}`; `expected type Type 0, but this has type Type 𝓁` | Invariants must be `abbrev pub`. The arms of an `elim` mix levels when one cites a bound's member. | `abbrev pub f {𝓁} : …`; `None ↦ Lift ⊤` |
+| Rust habits in a clause: `a tuple is checked against ℕ` (`max(a, b)`), `has no field now[0]`, `expected an expression, found )` (`xs.len()`), `the text "ab" is checked against List ℕ`, `this is applied to an argument but has type ℕ` | A clause is AnTT. The last one is a parameter called `length` hiding the prelude's. | `max a b`; `get_elem? xs.now 0 ≡ Some result` after `ghost { from native.List use get_elem? };`; `length xs.now`; `bytes "ab"` after `ghost { from text.TextBytes use bytes };`; rename the parameter |
+| open `keep-allowed` although `keep` calls no bound method; open `result ≡ 3` after `c.set(3); c.get()`; open `not_nan_mul-result`; open `a.len() + b.len()` on `&[T]` | `#[never_panics]` on a generic function assumes every bound method, contracts don't see inside a `Cell`, a float argument may be a NaN, and generic slices may be of zero-sized items. | `panics_only_if { ⊥ }` in place of the mark; pass `&mut`; `MaybeNan<f64>`; `requires { length a.now + length b.now < 2 ^ 32 }` |

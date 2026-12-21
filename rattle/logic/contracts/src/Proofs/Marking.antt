@@ -1,325 +1,377 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What proofs need about `specs/src/Marking.antt`.
-
-mod Marking {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleLanguage.Types use Declarations
-from RattleLanguage.Value use Pointer, Value
-from RattleOwnership.Builtin {𝓁} use data_type, mut_type, ref_type, scalar_type
-from RattleOwnership.Formula {𝓁} use Definition, Formula, Interface, by_value, pinned_at
-from RattleOwnership.Lifetime use Lifetime
-from RattleOwnership.Marking {𝓁} use
-    Asks, Follows, Given, GivenEach, IsEarned, Known, LendsThreadless, Marker, OwnsThreadless, Rule,
-    Rules, SyncSends, Threadless, Turn, both_markers, by_rule, has_marker, inside, leaf, mark_by,
-    marks_in, meets, meets_each, of_args, of_item, of_marked, part_at, rule_for, send, sync,
-    to_left, to_right, unfixing, unmarking
-from RattleOwnership.Model use Model
-from RattleOwnership.Name {𝓁} use
-    Name, Subtype, a_mark, args, contra, datum, elastic, fixed, item, may_be_pinned, nothing,
-    sub_args, sub_bound, sub_contra, sub_datum, sub_elastic, sub_every, sub_fixed, sub_item,
-    sub_nothing, sub_region
-from RattleOwnership.Needs use Mark
-from RattleOwnership.Setting {𝓁} use IsMarked, Setting, the_base
-from RattleOwnership.Shift {𝓁} use Alike, IsAsFree
-from RattleOwnership.Stored.Meaning {𝓁} use defined_in, or_false, or_no_type
-from RattleOwnership.Stored.Setting {𝓁} use pinned_states_in, states_at
-from RattleOwnership.Values use pointer_of
-from RattleSpecs.Markers {𝓁} use HasMarker, Markers, MarkersHold
-from RattleSpecs.Marking {𝓁} use always, if_part_is_sync, like_part
-from RattleSpecs.Objects {𝓁} use fn_pointer_type
-from RattleTypes.Marking {𝓁} use FollowsEach, is_threadless
-from RattleTypes.Rules.Threadless {𝓁} use
-    alike, by_shape, each_granted, has_in, keeps_markers, read_alike
+-- A witness's parts at any depth: what they are for an impl, and for a function that names them.
+mod Parts {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌≤◌
+from RattleAssertions.Assertion {𝓁} use Resources, emp
+from RattleAssertions.Quantifiers use given
+from RattleContracts.Crate {𝓁} use Implements
+from RattleDenotation.Context use Context
+from RattleDenotation.Denotation use
+    aborting, check_result, denotation, goes_on, or_fault, run_function
+from RattleDenotation.Operations use Builtin, for_frame, for_tables
+from RattleDenotation.Tables use builds_tables
+from RattleLanguage.Options use all, bind, find, is_some, only_if
+from RattleLanguage.Syntax use Function, Impl, Term, part_term, type_overflow
+from RattleLanguage.Types use
+    Concrete, Declarations, Environment, add_terms, concrete_term, environment_by, from_args,
+    instantiate, lookup, part_of, witness_of
+from RattleLanguage.Value use Value
+from RattleOwnership.Formula {𝓁} use Row
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Values use HasType
+from RattleSep.Statements.Control {𝓁} use past_reserve, same_code
+from RattleSep.Statements.Known use
+    Extends, Fuller, Known, fuller_append, fuller_refl, known_part, known_parts, lookup_extends,
+    parts_within, term_extends
+from RattleSep.Statements.Rules {𝓁} use after_value
+from RattleSep.Triple {𝓁} use op_rule
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use forget, ◌⨾◌
+from RattleSpecs.Proofs.SepQuantifiers use give
+from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen
+from RattleSpecs.Tables use PartIs
+from RattleSpecs.Witness {𝓁} use HasPart
+from RattleTrees.Tree use ◌>>=◌
+from RattleTriples.Triple {𝓁} use Triple
 from native.Bool use eqb
+from native.List use get_elem?, get_or, length
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl
+from std.Option use Option, none, none-ne-some, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (rules : ℕ → Rule) where
-  of_nothing : (way : List Turn) → both_markers ≡ mark_by rules (part_at way nothing)
-  of_nothing [] = refl
-  of_nothing (to_left ∷ rest) = of_nothing rest
-  of_nothing (to_right ∷ rest) = of_nothing rest
-  of_nothing (unmarking ∷ rest) = of_nothing rest
-  of_nothing (unfixing ∷ rest) = of_nothing rest
-  of_nothing (inside ∷ rest) = of_nothing rest
+-- How an impl names a part of one of its own bounds: a parameter, and then the index of each part.
+abbrev pub Trail : Type 0
+Trail = List ℕ
 
-  of_part : (way : List Turn) (a : Name) → marks_in rules a way ≡ mark_by rules (part_at way a)
-  of_part [] _ = refl
-  of_part (inside ∷ rest) (item _ _ a) = of_part rest a
-  of_part (to_left ∷ rest) (args a _) = of_part rest a
-  of_part (to_right ∷ rest) (args _ b) = of_part rest b
-  of_part (unmarking ∷ rest) (fixed a) = of_part rest a
-  of_part (unfixing ∷ rest) (fixed a) = of_part rest a
-  of_part (unmarking ∷ rest) (contra a) = of_part rest a
-  of_part (_ ∷ rest) (datum (a_mark _)) = of_nothing rest
-  of_part (_ ∷ rest) _ = of_nothing rest
+abbrev pub is_same_trail : Trail → Trail → Bool
+is_same_trail [] [] = true
+is_same_trail (a ∷ one) (b ∷ other) = eqb a b && is_same_trail one other
+is_same_trail _ _ = false
 
-  by_subtype : (U T : Name) → Subtype U T → marks_in rules U ≡ marks_in rules T
-  by_subtype _ _ (sub_item {id} {a} {b} s) =
-      ap (λ it. of_item (by_rule it (rules id)) it) (by_subtype a b s)
-  by_subtype _ _ (sub_elastic {id} {a} {b} s) =
-      ap (λ it. leaf (by_rule it (rules id))) (by_subtype a b s)
-  by_subtype _ _ (sub_args {a} {b} {c} {d} s t) =
-      λ i. of_args (by_subtype a c s i) (by_subtype b d t i)
-  by_subtype _ _ (sub_contra {a} {b} s) = ap of_marked (sym (by_subtype b a s))
-  by_subtype _ _ sub_nothing = refl
-  by_subtype _ _ (sub_region _) = refl
-  by_subtype _ _ sub_fixed = refl
-  by_subtype _ _ sub_datum = refl
-  by_subtype _ _ (sub_bound _) = refl
-  by_subtype _ _ (sub_every _ _) = refl
+abbrev pub parameter_trails : (first count : ℕ) → List Trail
+parameter_trails _ zero = []
+parameter_trails first (suc count) = [ first ] ∷ parameter_trails (suc first) count
 
-  pub sync_sends : (T : Name) → (mark_by rules T).is_sync ≡ true → (mark_by rules T).is_send ≡ true
-  sync_sends (item _ id a) is = ap (λ b. b || meets (marks_in rules a) (rules id).for_send) is
-  sync_sends (elastic _ id a) is = ap (λ b. b || meets (marks_in rules a) (rules id).for_send) is
-  sync_sends (args a b) is =
-      let left : (mark_by rules a).is_sync ≡ true = grind only is in
-      let right : (mark_by rules b).is_sync ≡ true = grind only is in
-      λ i. sync_sends a left i && sync_sends b right i
-  sync_sends (fixed a) is = sync_sends a is
-  sync_sends (contra a) is = sync_sends a is
-  sync_sends (datum (a_mark own)) is = ap (λ b. b || own.is_send) is
-  sync_sends _ _ = refl
+-- Any other term's is empty.
+abbrev pub trail_of : (earlier : List Trail) → Term → Trail
+trail_of earlier (part_term witness index) = elim (get_or earlier witness []) [
+  | [] ↦ []
+  | first ∷ rest ↦ first ∷ (rest ++ [ index ])
+]
+trail_of _ _ = []
 
-  pub follows : (id : ℕ) → Follows (mark_by rules) id (rules id)
-  follows id = record {
-    as_item = λ _ a i. by_rule (λ way. of_part way a i) (rules id);
-    as_elastic = λ _ a i. by_rule (λ way. of_part way a i) (rules id);
+abbrev pub part_asked : Environment → Term → Option (Concrete × ℕ)
+part_asked earlier (part_term witness index) = bind (lookup earlier witness) λ w. some (w, index)
+part_asked _ _ = none
+
+abbrev pub impl_arguments : Concrete → List Concrete
+impl_arguments (witness_of _ arguments) = from_args arguments
+impl_arguments _ = []
+
+last_is_some : (earlier : Environment) (last : Option Concrete)
+    → all is_some (earlier ++ [ last ]) ≡ true
+    → (all is_some earlier ≡ true) × (is_some last ≡ true)
+last_is_some [] none h = (refl, h)
+last_is_some [] (some _) _ = (refl, refl)
+last_is_some (none ∷ _) _ h = let clash : false ≡ true = h in absurd (cc only clash)
+last_is_some (some _ ∷ rest) last h = last_is_some rest last h
+
+each_is_some : (environment : Environment) (index : ℕ) (it : Option Concrete)
+    → all is_some environment ≡ true
+    → get_elem? environment index ≡ some it
+    → is_some it ≡ true
+each_is_some [] _ it _ e = absurd (none-ne-some it e)
+each_is_some (none ∷ _) _ _ h _ = let clash : false ≡ true = h in absurd (cc only clash)
+each_is_some (some _ ∷ _) zero _ _ e =
+    sym (ap (λ (o : Option (Option Concrete)). is_some (bind o λ it. it)) e)
+each_is_some (some _ ∷ rest) (suc index) it h e = each_is_some rest index it h e
+
+mod _ ⦃D : Declarations⦄ where
+  abbrev all_known : Known
+  all_known = record {
+    types = D.types;
+    impls = D.impls;
+    has_types = λ _ _ e. e;
+    has_impls = λ _ _ e. e;
+    depth = D.limits.max_type_depth;
+    has_depth = omega;
   }
 
-  -- The link's check that each of these rules is the program's.
-  abbrev pub as_linked : Rules → Rules
-  as_linked [] = []
-  as_linked (first ∷ rest) = (first.0, rules first.0) ∷ as_linked rest
+  pub deeper : (less more : ℕ)
+      → less ≤ more
+      → (w : Concrete) (index : ℕ) → Extends (part_of D less w index) (part_of D more w index)
+  deeper = parts_within all_known
 
-  pub each_linked : (some_rules : Rules) → FollowsEach (mark_by rules) (as_linked some_rules)
-  each_linked [] = tt
-  each_linked (first ∷ rest) = (follows first.0, each_linked rest)
+  pub within_depth :
+      {part : Concrete} (w : Concrete) (index : ℕ) → HasPart w index part → PartIs w index part
+  within_depth _ _ h = (D.limits.max_type_depth, h)
 
-  abbrev pub known : (relied_on : Rules) → as_linked relied_on ≡ relied_on → Known relied_on
-  known relied_on are = record {
-    mark = mark_by rules;
-    grants =
-        each_granted relied_on (subst (FollowsEach (mark_by rules)) are (each_linked relied_on));
-    as_listed = keeps_markers;
-    of_args = λ _ _. refl;
-    of_fixed = λ _. refl;
-    of_nothing = refl;
-  }
+  -- For an impl that is in view. The equation is `refl`.
+  pub known_part_is : (K : Known) (w : Concrete) (index : ℕ) (part : Concrete)
+      → part_of (known_part K) K.depth w index ≡ some part
+      → PartIs w index part
+  known_part_is K w index part e = within_depth w index (known_parts K w index part e)
 
-mod _ {relied_on : Rules} (K : Known relied_on) (a : Name) (Goal : Type (𝓁 + 1)) where
-  given_each : (each : List (Marker × List Turn))
-      → GivenEach K a each Goal
-      → meets_each (λ way. K.mark (part_at way a)) each ≡ true
-      → Goal
-  given_each [] it _ = it
-  given_each (first ∷ rest) it is =
-      let own = has_marker first.0 (K.mark (part_at first.1 a)) in
-      let others = meets_each (λ way. K.mark (part_at way a)) rest in
-      let both : own && others ≡ true = is in
-      given_each rest (it (has_in first.0 (part_at first.1 a) (grind only both))) (grind only both)
-
-  given :
-      (asks : Asks) → Given K a asks Goal → meets (λ way. K.mark (part_at way a)) asks ≡ true → Goal
-  given none _ is = absurd cc
-  given (some each) it is = given_each each it is
-
--- The definition is read as a type with this mark has to be.
-pub record Fits (mark : Name → Mark) (d : Definition) (own : Mark) : Type (𝓁 + 1) where
-  pub owned : own.is_send ≡ true → (m : Model) (v : Value) → Alike mark (d.owned m v)
-  pub pinned : own.is_send ≡ true → (m : Model) (p : Pointer) → Alike mark (or_false m p d.pinned)
-  pub lent :
-      own.is_sync ≡ true → (κ : Lifetime) (m : Model) (p : Pointer) → Alike mark (d.lent κ m p)
-
-pub earned_fits : {relied_on : Rules} (K : Known relied_on) (d : Name → Definition) (rule : Rule)
-    → SyncSends K
-    → IsEarned relied_on d rule
-    → (a : Name) → Fits K.mark (d a) (by_rule (λ way. K.mark (part_at way a)) rule)
-earned_fits K d rule sends earned a =
-    let met = meets λ way. K.mark (part_at way a) in
-    let owns : met rule.for_sync || met rule.for_send ≡ true → OwnsThreadless K (d a) =
-      (elim (met rule.for_sync)
-          as (λ b. met rule.for_sync ≡ b → b || met rule.for_send ≡ true → OwnsThreadless K (d a)) [
-            | true ↦ λ is _. given K a _ rule.for_sync (earned K a).2 is sends
-            | false ↦ λ _. given K a _ rule.for_send (earned K a).0
+  -- If the build finds the part at all, it finds that one.
+  pub if_part_found : {part : Concrete} (w : Concrete) (index : ℕ)
+      → PartIs w index part
+      → is_some (part_of D D.limits.max_type_depth w index) ≡ true
+      → HasPart w index part
+  if_part_found {part} w index it =
+      let limit = D.limits.max_type_depth in
+      let (depth, leads) = it in
+      (elim (part_of D limit w index)
+          as (λ o. part_of D limit w index ≡ o → is_some o ≡ true → HasPart w index part) [
+            | none ↦ λ _ h. let clash : false ≡ true = h in absurd (cc only clash)
+            | some found ↦ λ e _.
+                e
+                ∙ sym (deeper limit (limit + depth) omega w index found e)
+                ∙ deeper depth (limit + depth) omega w index part leads
           ])
-        refl in
-    record {
-      owned =
-          λ is m v. read_alike ((d a).owned m v) (is_threadless K _ (owns is m v (pointer_of v))).0;
-      pinned = λ is m p.
-          read_alike (or_false m p (d a).pinned) (is_threadless K _ (owns is m Value.unit p)).1;
-      lent = λ is κ m p.
-          alike (given K a (LendsThreadless K (d a)) rule.for_sync (earned K a).1 is κ m p);
-    }
+        refl
 
--- One type's rule is right in a program with these rules.
-abbrev pub RuleFits : (rules : ℕ → Rule) → (Name → Definition) → Rule → Type (𝓁 + 1)
-RuleFits rules d rule = (a : Name) → Fits (mark_by rules) (d a) (by_rule (marks_in rules a) rule)
+  -- ---- An impl's parts, from those of its own bounds
 
-pub rule_fits : (rules : ℕ → Rule) (relied_on : Rules) (d : Name → Definition) (rule : Rule)
-    → as_linked rules relied_on ≡ relied_on
-    → IsEarned relied_on d rule
-    → RuleFits rules d rule
-rule_fits rules relied_on d rule are earned a =
-    subst (λ it. Fits (mark_by rules) (d a) (by_rule it rule))
-      (λ i way. sym (of_part rules way a) i)
-      (earned_fits (known rules relied_on are) d rule
-        (record { each = λ T has. record { is = sync_sends rules T has.is } }) earned a)
+  pub record GivenPart : Type 0 where
+    pub trail : Trail
+    pub witness : Concrete
+    pub index : ℕ
+    pub part : Concrete
+    pub is_part : PartIs witness index part
 
-abbrev pub EachFits : (rules : ℕ → Rule) → Interface → Rules → Type (𝓁 + 1)
-EachFits _ _ [] = Unit {𝓁 + 1}
-EachFits rules it (first ∷ rest) =
-    RuleFits rules (λ a. or_no_type a (it.types first.0)) first.1 × EachFits rules it rest
+  mod _ (K : Known) where
+    -- For each term, the given part that it is.
+    abbrev pub given_terms : List GivenPart → List Term → List Trail → List (Option GivenPart)
+    given_terms _ [] _ = []
+    given_terms given (term ∷ rest) earlier =
+        let trail = trail_of earlier term in
+        find (λ (it : GivenPart). is_same_trail it.trail trail) given
+        ∷ given_terms given rest (earlier ++ [ trail ])
 
-one_fits : (rules : ℕ → Rule) (it : Interface) (listed : Rules)
-    → EachFits rules it listed
-    → (id : ℕ) → RuleFits rules (λ a. or_no_type a (it.types id)) (rule_for listed id)
-one_fits _ _ [] _ _ = λ _.
-    let never : false ≡ true → ⊥ = λ is. cc only is in
-    record {
-      owned = λ is. absurd (never is);
-      pinned = λ is. absurd (never is);
-      lent = λ is. absurd (never is);
-    }
-one_fits rules it (first ∷ rest) each id = pick (one_fits rules it rest each.1 id) _ refl
-  where
-    pick :
-        RuleFits rules (λ a. or_no_type a (it.types id)) (rule_for rest id)
-        → (b : Bool) → eqb first.0 id ≡ b
-        → RuleFits rules (λ a. or_no_type a (it.types id)) (cond b first.1 (rule_for rest id))
-    pick later false _ = later
-    pick _ true is =
-        let same : first.0 ≡ id = grind only is in
-        subst (λ own. RuleFits rules (λ a. or_no_type a (it.types own)) first.1) same each.0
+    abbrev pub given_value : Environment → Term → Option GivenPart → Option Concrete
+    given_value _ _ (some it) = some it.part
+    given_value earlier term none =
+        concrete_term D.target (part_of (known_part K) K.depth) earlier term
 
-mod _ {mark : Name → Mark} where
-  states_alike :
-      (is_allowed : Bool) (a : Name) (found : Option (Name → Definition)) (m : Model) (p : Pointer)
-      → Alike mark (or_false m p (or_no_type a found).pinned)
-      → Alike mark (or_false m p (cond is_allowed (states_at a found) none))
-  states_alike true _ (some _) _ _ alike = alike
-  states_alike true _ none _ _ alike = alike
-  states_alike false _ _ _ _ _ = λ _. refl
+    abbrev pub with_given : List Term → List (Option GivenPart) → Environment → Environment
+    with_given (term ∷ rest) (one ∷ others) earlier =
+        with_given rest others (earlier ++ [ given_value earlier term one ])
+    with_given _ _ earlier = earlier
 
-  if_allowed : (it : Interface) (T : Name) (m : Model) (p : Pointer)
-      → Alike mark (or_false m p (defined_in it T).pinned)
-      → Alike mark (or_false m p (pinned_states_in it T))
-  if_allowed it (item _ id a) m p alike = states_alike (may_be_pinned a) a (it.types id) m p alike
-  if_allowed it (elastic _ id a) m p alike =
-      states_alike (may_be_pinned a) a (it.types id) m p alike
-  if_allowed _ _ _ _ alike = alike
+    -- Which part of which witness each given term is, by the impl or else by the proof.
+    abbrev pub parts_asked : (by_impl : Bool)
+        → List Term
+        → List (Option GivenPart)
+        → Environment
+        → List (Option (Concrete × ℕ))
+    parts_asked by_impl (term ∷ rest) (one ∷ others) earlier =
+        bind one (λ it. cond by_impl (part_asked earlier term) (some (it.witness, it.index)))
+        ∷ parts_asked by_impl rest others (earlier ++ [ given_value earlier term one ])
+    parts_asked _ _ _ _ = []
 
-pub linked_marks : (it : Interface) (listed : Rules)
-    → EachFits (rule_for listed) it listed
-    → IsMarked it (mark_by (rule_for listed))
-linked_marks it listed each = record {
-  by_subtype = λ U T s i. by_subtype (rule_for listed) U T s i [];
-  owned = λ T is m. elim [
-    | by_value v ↦ (fits T).owned is m v
-    | pinned_at p ↦ if_allowed it T m p ((fits T).pinned is m p)
-  ];
-  lent = λ T. (fits T).lent;
-  as_listed = λ _. refl;
-  of_args = λ _ _. refl;
-  of_fixed = λ _. refl;
-  of_nothing = refl;
-  sync_sends = sync_sends (rule_for listed);
-}
-  where
-    fits : (T : Name)
-        → Fits (mark_by (rule_for listed)) (defined_in it T) (mark_by (rule_for listed) T)
-    fits (item _ id a) = one_fits (rule_for listed) it listed each id a
-    fits (elastic _ id a) = one_fits (rule_for listed) it listed each id a
-    fits _ = record { owned = λ _ _ _ _. refl; pinned = λ _ _ _ _. refl; lent = λ _ _ _ _ _. refl }
+    abbrev pub depth_of : Option GivenPart → ℕ
+    depth_of none = K.depth
+    depth_of (some it) = it.is_part.0
 
--- With no impls, every type stays on its thread.
-abbrev pub no_marks : Name → Mark
-no_marks = mark_by (rule_for [])
+    abbrev pub all_depths : List (Option GivenPart) → ℕ
+    all_depths [] = 0
+    all_depths (one ∷ others) = depth_of one + all_depths others
 
-pub all_tied : (it : Interface) → IsMarked it no_marks
-all_tied it = linked_marks it [] tt
+    as_asked : (depth : ℕ) (earlier : Environment) (term : Term)
+        → Extends
+            (bind (part_asked earlier term) λ it. part_of D depth it.0 it.1)
+            (concrete_term D.target (part_of D depth) earlier term)
+    as_asked depth earlier (part_term witness index) =
+        elim (lookup earlier witness)
+          as (λ o.
+            Extends
+              (bind (bind {B = Concrete × ℕ} o λ w. some (w, index))
+                λ it. part_of D depth it.0 it.1)
+              (bind o λ w. part_of D depth w index)) [ none ↦ λ _ e. e | some _ ↦ λ _ e. e ]
+    as_asked _ _ _ = λ x e. absurd (none-ne-some x e)
 
--- ---- In a function's proof
+    given_extends : {e f : Environment} (depth : ℕ) (term : Term) (one : Option GivenPart)
+        → Fuller e f
+        → depth_of one ≤ depth
+        → bind one (λ _. part_asked e term) ≡ bind one (λ it. some (it.witness, it.index))
+        → Extends (given_value e term one) (concrete_term D.target (part_of D depth) f term)
+    given_extends depth term none fuller enough _ =
+        term_extends D.target (part_of (known_part K) K.depth) (part_of D depth)
+          (parts_within K K.depth depth enough) fuller term
+    given_extends {e} depth term (some it) fuller enough same = λ x is_it.
+        let leads = it.is_part in
+        term_extends D.target (part_of D depth) (part_of D depth) (λ _ _ _ h. h) fuller term x
+          (as_asked depth e term x (
+            (λ i. bind (same i) λ asked. part_of D depth asked.0 asked.1)
+            ∙ deeper leads.0 depth enough it.witness it.index x (leads.1 ∙ is_it)))
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (rules : Rules) (each : FollowsEach S.mark rules) where
-  abbrev pub known_by_rules : Known rules
-  known_by_rules = record {
-    mark = S.mark;
-    grants = each_granted rules each;
-    as_listed = λ marker own is.
-        ap (has_marker marker) (S.marked.as_listed own) ∙ keeps_markers marker own is;
-    of_args = S.marked.of_args;
-    of_fixed = S.marked.of_fixed;
-    of_nothing = S.marked.of_nothing;
-  }
+    pub given_fuller :
+        (given : List GivenPart) (depth : ℕ) (terms : List Term) (trails : List Trail)
+        (e f : Environment)
+        → let each = given_terms given terms trails in
+          Fuller e f
+          → all_depths each ≤ depth
+          → parts_asked true terms each e ≡ parts_asked false terms each e
+          → Fuller (with_given terms each e) (add_terms D.target (part_of D depth) terms f)
+    given_fuller _ _ [] _ _ _ fuller _ _ = fuller
+    given_fuller given depth (term ∷ rest) trails e f fuller enough same =
+        let trail = trail_of trails term in
+        let one = find (λ (it : GivenPart). is_same_trail it.trail trail) given in
+        let later = trails ++ [ trail ] in
+        let both : (a b : ℕ) → a + b ≤ depth → (a ≤ depth) × (b ≤ depth) =
+          λ a b h. (omega only h, omega only h) in
+        let (here, there) =
+          both (depth_of one) (all_depths (given_terms given rest later)) enough in
+        given_fuller given depth rest later _ _
+          (fuller_append (given_value e term one) (concrete_term D.target (part_of D depth) f term)
+            fuller (given_extends depth term one fuller here λ i. get_or (same i) 0 none))
+          there
+          λ i. elim (same i) as (λ _. List (Option (Concrete × ℕ))) [ [] ↦ [] | _ ∷ more ↦ more ]
 
-  -- `hlevel by_shape` proves the premise. A formula that names no type needs no rule.
-  pub alike_by : (P : Formula) → Threadless known_by_rules P → Alike S.mark P
-  alike_by _ it = alike it
+    abbrev pub impl_for : Concrete → Option Impl
+    impl_for (witness_of id _) = K.impls id
+    impl_for _ = none
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {markers : Markers} (laws : MarkersHold markers) where
-  abbrev the_marks : Name → Mark
-  the_marks = mark_by (rule_for markers.rules)
+    mod _ (given : List GivenPart) (arguments : List Concrete) (index : ℕ) (part : Concrete) where
+      abbrev pub ImplGives : Option Impl → Type 0
+      ImplGives none = ⊥
+      ImplGives (some impl) =
+          let terms = impl.generics.terms in
+          let each = given_terms given terms (parameter_trails 0 (length arguments)) in
+          let start = map some arguments in
+          ◌≡◌ {A = Bool × List (Option (Concrete × ℕ)) × Option Concrete}
+            (eqb (length arguments) impl.generics.parameter_count,
+              parts_asked true terms each start,
+              bind (get_elem? impl.parts index) (lookup (with_given terms each start)))
+            (true, parts_asked false terms each start, some part)
 
-  -- `hlevel by_shape` shows `IsSend` or `IsSync` of a type at this, and its field `is` meets the bound.
-  abbrev pub known_here : (rules : Rules) → FollowsEach S.mark rules → Known rules
-  known_here rules each = record {
-    mark = the_marks;
-    grants =
-        each_granted rules
-          (subst (λ (mark : Name → Mark). FollowsEach mark rules) (sym laws.marks) each);
-    as_listed = keeps_markers;
-    of_args = λ _ _. refl;
-    of_fixed = λ _. refl;
-    of_nothing = refl;
-  }
+      abbrev part_in : (depth : ℕ) → Impl → Option Concrete
+      part_in depth impl =
+          bind (environment_by D.target (part_of D depth) impl.generics arguments)
+            λ environment. bind (get_elem? impl.parts index) (lookup environment)
 
-  -- What `spawn` and `join` ask of all that they pass.
-  pub passes : {rules : Rules} (each : FollowsEach S.mark rules) (P : Formula)
-      → Threadless (known_here rules each) P
-      → Alike S.mark P
-  passes _ P it = subst (λ (mark : Name → Mark). Alike mark P) laws.marks (alike it)
+      impl_leads :
+          (impl : Impl) → ImplGives (some impl) → (depth : ℕ) × (part_in depth impl ≡ some part)
+      impl_leads impl h =
+          let terms = impl.generics.terms in
+          let trails = parameter_trails 0 (length arguments) in
+          let each = given_terms given terms trails in
+          let start = map some arguments in
+          let depth = all_depths each in
+          let known = with_given terms each start in
+          let real = add_terms D.target (part_of D depth) terms start in
+          let fuller : Fuller known real =
+            given_fuller given depth terms trails start start (fuller_refl start) omega
+              λ i. (h i).1 in
+          let extends =
+            elim (get_elem? impl.parts index)
+              as (λ o. Extends (bind o (lookup known)) (bind o (lookup real))) [
+                | none ↦ λ _ e. e
+                | some term ↦ lookup_extends fuller term
+              ] in
+          (depth,
+            (λ i.
+                bind (only_if (h i).0 real)
+                  λ environment. bind (get_elem? impl.parts index) (lookup environment))
+              ∙ extends part λ i. (h i).2)
 
-  -- What a coercion to a `dyn` owes, or anything else that hides a type.
-  pub has_listed : (listed : Mark) (T : Name)
-      → (listed.is_send ≡ true → HasMarker markers send T)
-      → (listed.is_sync ≡ true → HasMarker markers sync T)
-      → IsAsFree (S.mark (datum (a_mark listed))) (S.mark T)
-  has_listed listed T sends syncs =
-      subst (λ (mark : Name → Mark). IsAsFree (mark (datum (a_mark listed))) (mark T)) laws.marks
-        (record {
-          send =
-              (elim listed.is_sync
-                  as (λ b.
-                    (b ≡ true → HasMarker markers sync T)
-                    → b || listed.is_send ≡ true
-                    → HasMarker markers send T) [
-                      | true ↦ λ is _. sync_sends (rule_for markers.rules) T (is refl)
-                      | false ↦ λ _. sends
-                    ])
-                syncs;
-          sync = syncs;
-        })
+    -- The last premise is `refl`.
+    pub leads_through : (given : List GivenPart) (w : Concrete) (index : ℕ) (part : Concrete)
+        → ImplGives given (impl_arguments w) index part (impl_for w)
+        → PartIs w index part
+    leads_through given (witness_of id arguments) index part =
+        let passed = from_args arguments in
+        (elim (K.impls id)
+            as (λ o.
+              K.impls id ≡ o
+              → ImplGives given passed index part o
+              → PartIs (witness_of id arguments) index part) [
+                | none ↦ λ _ never. absurd never
+                | some impl ↦ λ e h.
+                    let (depth, leads) = impl_leads given passed index part impl h in
+                    (suc depth,
+                      (λ i. bind (K.has_impls id impl e i) (part_in given passed index part depth))
+                        ∙ leads)
+              ])
+          refl
+    leads_through _ _ _ _ = λ never. absurd never
 
--- ---- The built-in types
+  -- ---- A function's terms
 
-pub scalar_earns : IsEarned [] scalar_type always
-scalar_earns = λ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape)
+  pub earlier_exist :
+      (part : Concrete → ℕ → Option Concrete) (terms : List Term) (earlier : Environment)
+      → all is_some (add_terms D.target part terms earlier) ≡ true
+      → all is_some earlier ≡ true
+  earlier_exist _ [] _ h = h
+  earlier_exist part (term ∷ rest) earlier h =
+      let last = concrete_term D.target part earlier term in
+      (last_is_some earlier last (earlier_exist part rest (earlier ++ [ last ]) h)).0
 
-pub mut_earns : IsEarned [] mut_type (like_part [ to_right, unfixing ])
-mut_earns = λ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape)
+  pub first_exists :
+      (part : Concrete → ℕ → Option Concrete) (term : Term) (rest : List Term)
+      (earlier : Environment)
+      → all is_some (add_terms D.target part (term ∷ rest) earlier) ≡ true
+      → is_some (concrete_term D.target part earlier term) ≡ true
+  first_exists part term rest earlier h =
+      let last = concrete_term D.target part earlier term in
+      (last_is_some earlier last (earlier_exist part rest (earlier ++ [ last ]) h)).1
 
-pub ref_earns : IsEarned [] ref_type (if_part_is_sync [ to_right ])
-ref_earns = λ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape)
+neither : (a b c : Bool) → a ≡ false → (a && b || a && c) ≡ false
+neither a b c = grind_qf
 
-pub data_earns : ⦃D : Declarations⦄ → IsEarned [] data_type (like_part [ to_right ])
-data_earns = λ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {environment : Environment} (f : Function)
+    (generic_args : List Concrete) (s : Row)
+    (found : instantiate S.declarations f.generics generic_args ≡ some environment) where
+  pub aborts_at_start : (z : s.Ghost) (arguments : List Value)
+      → goes_on
+          (record { declarations = S.declarations; environment = environment })
+          f arguments s.result
+        ≡ false
+      → Triple
+          (s.claim z)
+          (mean (s.pre z arguments))
+          (denotation S.declarations f generic_args arguments s.result)
+          λ v. given (HasType s.result v) (mean (s.post z v))
+  aborts_at_start _ arguments stops =
+      let context : Context = record { declarations = S.declarations; environment = environment } in
+      let inside =
+        λ (c : Context). or_fault (check_result c f s.result) >>= λ _. run_function c f arguments in
+      past_reserve true for_frame _ (
+        past_reserve (builds_tables f) for_tables _ (
+          after_value
+            (λ c. cond (goes_on c f arguments s.result) (inside c) (aborting type_overflow))
+            (λ i. bind {B = Context} (found i) λ it. some (record context { environment = it }))
+            (same_code (λ i. cond (stops i) (inside context) (aborting type_overflow))
+              (strengthen (forget ⨾ give tt)
+                (op_rule (inl (Builtin.abort type_overflow)) absurd (λ _. emp) λ a. absurd a)))))
 
-pub fn_pointer_earns : IsEarned [ (10, always) ] fn_pointer_type always
-fn_pointer_earns = λ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape)
+  overflows : all is_some environment ≡ false → Implements f generic_args s
+  overflows missing z arguments _ =
+      aborts_at_start z arguments (neither (all is_some environment) _ _ missing)
+
+  -- A function aborts on entry unless each of its terms has a value.
+  pub if_terms_exist :
+      (all is_some environment ≡ true → Implements f generic_args s) → Implements f generic_args s
+  if_terms_exist proof =
+      (elim (all is_some environment)
+          as (λ b. all is_some environment ≡ b → Implements f generic_args s) [
+            | true ↦ proof
+            | false ↦ overflows
+          ])
+        refl
+
+  -- For a proof by hand, where the part is the term at this position. The equations are `refl`.
+  pub if_part_is_named : {part : Concrete} (w : Concrete) (index position : ℕ)
+      → get_elem? environment position
+        ≡ some (part_of S.declarations S.declarations.limits.max_type_depth w index)
+      → PartIs w index part
+      → (HasPart w index part → Implements f generic_args s)
+      → Implements f generic_args s
+  if_part_is_named w index position e it proof =
+      if_terms_exist λ h. proof (if_part_found w index it (each_is_some environment position _ h e))

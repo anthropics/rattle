@@ -1,479 +1,384 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The clauses of the walk's functions.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.ids.specs.Rows use rows
-from Rattle.ids.types use Case, Label, Run
-from Rattle.mid.specs.Edges use EdgeIn, EdgesFit, edge_at, edge_count
-from Rattle.mid.specs.Graph use Code, End, branch, end_of, graph, jump, plain, return, stuck, switch
-from Rattle.mid.specs.Grown use Sized, block_row
-from Rattle.mid.specs.Shape use TestWords, end_regs
-from Rattle.mid.specs.TheConstants use BLOCKS, INSTS, LISTS, REGS
-from Rattle.mid.types use Func, Inst, Operand, Reg-Type as Reg, Term
-from Rattle.simplify.specs.Checks.Forming use count_to, nth
-from Rattle.simplify.specs.Kept use Good
-from Rattle.simplify.specs.TheConstants use walk-threading-COPIES as COPIES
+-- What holds between two blocks and inside one.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.mid.specs.Graph use Line, plain
+from Rattle.mid.specs.Grown use block_row
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.specs.Shape use end_regs
+from Rattle.mid.types use Inst, Operand, Reg-Type as Reg, Term
+from Rattle.simplify.specs.Checks.Forming use Earlier, Listed, depth_of, edges_into, place
 from Rattle.simplify.specs.Walk.Between.Block use
-    NthOf, Point, Ready, Setting, Works, block_at, entered_at, input_at, order_in, source_of
-from Rattle.simplify.specs.Walk.Between.Inside use At, Gone, Opened, Rewound
-from Rattle.simplify.specs.Walk.Between.Moves use
-    Closing, Left, LineIs, Owing, OwingInputs, Whole, left_row, passed_row
+    At_source, Books, Ended, IsMemory, Keeping, NamesBelow, NoMore, NthOf, Opens, Paying, Point,
+    Setting, Speaking, Stands, Stays, StrictOk, Works, block_at, bound_at, claimed_in, code_in,
+    entered_at, facts_of, input_at, join_of, open_lines, opens_at, order_in, parent_in, parent_raw,
+    said_of, source_end, source_of
+from Rattle.simplify.specs.Walk.Table use row
 from Rattle.simplify.specs.Walk.Told use
-    Gave, Has, HeldIn, Open, Placed, TablesOk, Taught, TermRead, ToldAt, Valued, WalkOk, dom_of,
-    inst_word, out_of, roles_of, table_of, tables_of, values_of
-from Rattle.simplify.specs.Walk.Values use Named, any_known, home_at, known_at, name_at, writer_at
+    Has, Placed, TermRead, TermWords, ToldAt, out_of, roles_of, table_of, tables_of, values_of
+from Rattle.simplify.specs.Walk.Values use
+    History, any_known, home_at, known_at, log_at, name_at, writer_at
 from Rattle.simplify.types use
-    link-Link as Link, ssa-roles-Role as Role, walk-state-Dest as Dest, walk-state-Walk as Walker,
-    walk-tables-edges-Entered as Entered, walk-tables-phis-Inputs as Inputs,
-    walk-tables-value_table-OnFloats as OnFloats
-from Rattle.simplify_theory.specs.Blocks use next
-from Rattle.simplify_theory.specs.Uses use All, inputs
-from Rattle.walk_theory.specs.Defined use block_lines, has
-from Rattle.walk_theory.specs.Facts use Fact, never
-from Rattle.walk_theory.specs.Walked use Walked, Wordy, ◌∈◌
+    link-Link as Link, ssa-roles-Role as Role, values-known-Known as Known,
+    walk-state-Walk as Walker, walk-tables-phis-Inputs as Inputs
+from Rattle.simplify_theory.specs.Uses use All
+from Rattle.walk_theory.specs.Defined use Before, block_lines, has, sames
+from Rattle.walk_theory.specs.Facts use AllHold, Fact, Names, Sound, Stable, current, never, same
+from Rattle.walk_theory.specs.Formed use Ends as FormedEnds, skeleton
+from Rattle.walk_theory.specs.Leaves use Arrives
+from Rattle.walk_theory.specs.Running use Due, Log, Settled
+from Rattle.walk_theory.specs.Walked use Above, NameFree, SourceClear, Strict, TargetClear, ◌∈◌
+from Rattle.wide_run.specs.Run use Mem
 from RattleLemmas.Tests use Passes
 from native.List use get_elem?, get_or, length
 from std.Bool use Bool, false, true
-from std.List use List, [], map, ◌∷◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Option use Option, some
 from std.Path use ◌≡◌
 
--- ---- the clauses, in the order of walk_block. Each is for any setting that the walk works on, and
--- says what holds where no table ran out by its end.
+-- ---- between two blocks, and inside one
+-- What the blocks settled so far left. None of it turns on the tables of the moment.
+pub record Ledger (S : Setting) (i : ℕ) (L : Log) (E : ℕ → Ended) : Type 0 where
+  pub settled : (j : ℕ) → j < i → Passes (L.settled (block_at S j))
+  pub settled_only :
+      (x : ℕ) → Passes (L.settled x) → (has (order_in S) x ≡ false) ⊎ (place S.a.dom x < i)
+  pub entered : (x : ℕ) → Passes (L.settled x) → Passes (L.entered x)
+  pub outside : (x : ℕ)
+      → has (order_in S) x ≡ false
+      → (Passes (L.settled x)) × (L.entry x ≡ never ∷ []) × (L.facts x ≡ [])
+  pub blank : (x : ℕ) → ¬ Passes (L.settled x) → L.facts x ≡ []
+  pub never-entered : (x : ℕ) → has (order_in S) x ≡ true → never ∈ L.entry x → Passes (L.entered x)
+  pub paid :
+      All (λ (d : Due). Passes (L.entered d.to) → Arrives d.facts d.end d.to (L.entry d.to)) L.due
+  pub dues_in : All (λ (d : Due). (has (order_in S) d.to ≡ true) × ¬ (d.to ≡ 0)) L.due
+  pub dues_under :
+      All
+        (λ (d : Due). (p : ℕ)
+          → parent_raw S d.to ≡ some p
+          → (c : ℕ) × Passes (L.settled c)
+            × (has (order_in S) c ≡ true)
+            × Above (skeleton (parent_raw S)) p c)
+        L.due
+  pub first :
+      Passes (L.entered 0)
+      → (area : ℕ) (ρ : Regs) (m : Mem) → Sound area ρ m
+      → (ε : Names) × AllHold area ρ ρ ε m (L.entry 0)
+  pub paying : (l : ℕ) → ¬ (l ≡ 0) → Passes (L.entered l) → has (order_in S) l ≡ true → Paying S L l
+  -- below a block that is cut off all is cut off, and no edge goes there
+  pub cut_below : (x c : ℕ)
+      → has (order_in S) c ≡ true
+      → never ∈ L.entry x
+      → Above (skeleton (parent_raw S)) x c
+      → Passes (L.entered c)
+      → never ∈ L.entry c
+  pub cut_dues : (x : ℕ)
+      → has (order_in S) x ≡ true
+      → never ∈ L.entry x
+      → All (λ (d : Due). ¬ Above (skeleton (parent_raw S)) x d.to) L.due
+  -- what a block reached left of the names of the source
+  pub naming : (a : ℕ)
+      → Passes (L.settled a)
+      → has (order_in S) a ≡ true
+      → ¬ (never ∈ L.entry a)
+      → (r : ℕ)
+      → Before
+          (source_of S)
+          (join_of S)
+          (order_in S)
+          (parent_raw S)
+          a
+          (length (block_lines (source_of S) a))
+          r
+      → same r (Operand.Reg (name_at (E a).values r)) ∈ (E a).facts
+  pub walked : (b : ℕ)
+      → Passes (L.settled b)
+      → Settled
+          (parent_in S)
+          (source_of S)
+          L b
+          (E b).code.1
+          (source_end S b)
+          (block_lines (source_of S) b)
+          (E b).code.0
+  pub stable : (x : ℕ) → All Stable (L.facts x)
+  pub clear : (a b : ℕ)
+      → Passes (L.settled b)
+      → Strict (skeleton (parent_in S)) a b
+      → All
+          (λ f. SourceClear (block_lines (source_of S) b) f × TargetClear (E b).code.0 f)
+          (L.facts a)
+  pub unnamed : (a b : ℕ)
+      → Passes (L.settled b)
+      → Strict (skeleton (parent_in S)) a b
+      → All (λ f. All (λ x. NameFree x f) (L.names b)) (L.facts a)
+  pub speaking : (a : ℕ) → Passes (L.settled a) → has (order_in S) a ≡ true → Speaking S a (E a)
+  -- what a block spoke of is what it lists, and what its parent spoke of
+  pub lists : (a p : ℕ)
+      → Passes (L.settled a)
+      → parent_in S a ≡ some p
+      → (E a).facts ≡ L.facts a ++ (E p).facts
+  pub root_lists : Passes (L.settled 0) → (E 0).facts ≡ L.facts 0
+  pub ends : (a : ℕ) → Passes (L.settled a) → (E a).end ≡ (E a).code.1
+  pub spoke : (a : ℕ) → Passes (L.settled a) → All (λ f. f ∈ (E a).all) (E a).facts
+  pub sourced : (a : ℕ)
+      → Passes (L.settled a)
+      → has (order_in S) a ≡ true
+      → All (StrictOk S a (length (block_lines (source_of S) a))) (E a).facts
+  pub ends_read : (a : ℕ)
+      → Passes (L.settled a)
+      → has (order_in S) a ≡ true
+      → (r : ℕ) → r ∈ end_regs (E a).end
+      → Passes ((E a).sc r)
+  pub widens : (a c x : ℕ)
+      → has (order_in S) c ≡ true
+      → Passes (L.settled c)
+      → Above (skeleton (parent_raw S)) a c
+      → Passes ((E a).sc x)
+      → Passes ((E c).sc x)
+  pub rising : (a c : ℕ)
+      → has (order_in S) c ≡ true
+      → Passes (L.settled c)
+      → Above (skeleton (parent_raw S)) a c
+      → (E a).values.nlog ≤ (E c).values.nlog
 
--- what Walk::reset, phis::reset, edges::reset and the literal in walk leave
-pub record Started (S : Setting) (w : Walker) : Type 0 where
+-- What ties the tables of the moment to the ledger: the walk stands at line k of the ith block, and
+-- live says which blocks above it have not ended for good.
+pub record Tied (S : Setting) (i k : ℕ) (live marked : ℕ → Type 0) (w : Walker) (L : Log)
+    (E : ℕ → Ended) (h : ℕ → ℕ → Known) (ever : ℕ → Bool) : Type 0 where
   pub works : Works S w
-  pub known : (r : ℕ) → r < S.f.nregs → known_at (values_of w) r ≡ any_known
-  pub writer : (r : ℕ) → r < S.f.nregs → writer_at (values_of w) r ≡ Link.End
-  pub home : (r : ℕ) → r < S.f.nregs → (home_at (values_of w) r).id ≡ 0
-  pub names : (r : ℕ) → r < S.f.nregs → (name_at (values_of w) r).id ≡ r
-  pub nlog : (values_of w).nlog ≡ 0
-  pub rows : (table_of w).nentries ≡ 0
-  pub version : w.version.nth ≡ 0
-  pub blocks : (x : ℕ)
-      → x < S.f.nblocks
-      → ((block_row (out_of w) x).term ≡ Term.Stuck) × ((block_row (out_of w) x).insts.len ≡ 0)
-  pub entered : (l : ℕ)
+  pub codes : (b : ℕ) → b < S.f.nblocks → Passes (L.settled b) → code_in (out_of w) b ≡ (E b).code
+  pub runs : (b j : ℕ)
+      → b < S.f.nblocks
+      → Passes (L.settled b)
+      → j < (block_row (out_of w) b).insts.len
+      → (block_row (out_of w) b).insts.first + j < (out_of w).ninsts
+  pub history : History (values_of w) h
+  pub logged : (j : ℕ) → j < (values_of w).nlog → Passes (ever (log_at (values_of w) j).reg.id)
+  pub ever_below : (x : ℕ) → Passes (ever x) → x < (out_of w).nregs
+  pub stays : (a : ℕ) → live a → Stays S (E a) a w h
+  pub marks : (a : ℕ)
+      → marked a
+      → get_or (values_of w).log_at_depth (depth_of S.a.dom a) 0 ≡ (E a).values.nlog
+  pub names_fresh : (x : ℕ)
+      → All (NamesBelow (w.versions + 1)) (L.facts x)
+        × All (NamesBelow (w.versions + 1)) (L.entry x)
+  pub version_now : w.version.nth ≤ w.versions
+  pub version_below : (l : ℕ) → l < S.f.nblocks → (entered_at w l).version.nth ≤ w.versions
+  pub keeping : (l v : ℕ)
       → l < S.f.nblocks
-      → ((entered_at w l).kept ≡ 0)
-        × ((entered_at w l).passed ≡ 0)
-        × ((entered_at w l).version.nth ≡ 0)
-        × ((entered_at w l).version.home.id ≡ 0)
-        × ((entered_at w l).from.id ≡ 0)
-  pub root : Placed S.a (record { id = 0 })
-  pub some : 0 < S.f.nblocks
-  pub inputs : (r n : ℕ) → NthOf S r n → input_at w n ≡ Inputs.None
+      → ¬ (l ≡ 0)
+      → Passes (L.entered l)
+      → ¬ NoMore S l
+      → current v ∈ L.entry l
+      → Keeping S (entered_at w l) l v
+  pub entered_home : (l : ℕ) → l < S.f.nblocks → Placed S.a (entered_at w l).version.home
+  pub entered_from : (l : ℕ) → l < S.f.nblocks → (entered_at w l).from.id < S.f.nblocks
+  pub ends_read : (b : ℕ) → b < S.f.nblocks → TermRead (out_of w) (block_row (out_of w) b).term
+  pub ends_words : (b : ℕ) → b < S.f.nblocks → TermWords (block_row (out_of w) b).term
+  pub sc-ever : (a x : ℕ)
+      → Passes (L.settled a)
+      → has (order_in S) a ≡ true
+      → Passes ((E a).sc x)
+      → Passes (ever x)
+  pub unclosed : (x : ℕ)
+      → x < S.f.nblocks
+      → ¬ Passes (L.settled x)
+      → ((block_row (out_of w) x).term ≡ Term.Stuck) × ((block_row (out_of w) x).insts.len ≡ 0)
+  pub from_settled : (l : ℕ)
+      → l < S.f.nblocks
+      → 0 < (entered_at w l).kept
+      → Passes (L.settled (entered_at w l).from.id)
+  pub unwalked : (x : ℕ)
+      → has (order_in S) x ≡ true
+      → get_or (tables_of w).edges.walked x false ≡ false
+      → i ≤ place S.a.dom x
+  pub join_names :
+      (x : ℕ) (a : ℕ × ℕ) → x < S.f.nregs → join_of S x ≡ some a → (name_at (values_of w) x).id ≡ x
+  pub inputs_in : (r n : ℕ)
+      → NthOf S r n
+      → (v : Operand) (k : Known) → input_at w n ≡ Inputs.Same v k
+      → Has ever v
+  pub homes_in : (x : ℕ) → Passes (ever x) → has (order_in S) (home_at (values_of w) x).id ≡ true
+  pub books : Books S (tables_of w).phis (tables_of w).edges.entered L.due E
+  pub fresh : (x : ℕ)
+      → x < S.f.nregs
+      → ¬ Passes (ever x)
+      → (known_at (values_of w) x ≡ any_known)
+        × (writer_at (values_of w) x ≡ Link.End)
+        × ((home_at (values_of w) x).id ≡ 0)
+  pub unborn : (x : ℕ)
+      → x < S.f.nregs
+      → ((a : ℕ) (j : Option ℕ) → At_source S x a j → ¬ Earlier S.a.dom i k a j)
+      → (name_at (values_of w) x).id ≡ x
+  pub value_role : (x : ℕ) → Passes (ever x) → get_or (roles_of w).of x Role.Value ≡ Role.Value
+  pub written : (x : ℕ)
+      → Passes (ever x)
+      → x < S.f.nregs
+      → (a : ℕ) × (j : Option ℕ) × At_source S x a j × Earlier S.a.dom i k a j
+  pub home_says : (x : ℕ)
+      → Passes (ever x)
+      → Passes (L.settled (home_at (values_of w) x).id)
+      → Passes ((E (home_at (values_of w) x).id).sc x)
 
-abbrev pub Begun : Walker → Type 0
-Begun w = (S : Setting) → Ready S → Started S w → Gone S 0 w
+abbrev pub live_after : Setting → ℕ → ℕ → Type 0
+live_after S i a = (0 < i) × Above (skeleton (parent_raw S)) a (block_at S (i - 1))
 
--- walk_block
-abbrev pub BlockStep : Walker → Walker → Type 0
-BlockStep w w' =
-    (S : Setting) (i : ℕ)
-    → Ready S
-    → i < S.a.graph.norder
-    → w.block.id ≡ block_at S i
-    → Gone S i w
-    → Whole w'
-    → Gone S (i + 1) w'
+abbrev pub live_in : Setting → ℕ → ℕ → Type 0
+live_in S b a = Strict (skeleton (parent_raw S)) a b
 
--- the undo at the head of walk_block
-abbrev pub Rewinds : Walker → Walker → Type 0
-Rewinds w w' =
-    (S : Setting) (i : ℕ)
-    → Ready S
-    → i < S.a.graph.norder
-    → w.block.id ≡ block_at S i
-    → Gone S i w
-    → Rewound S i w'
+abbrev pub live_above : Setting → ℕ → ℕ → Type 0
+live_above S b a = Above (skeleton (parent_raw S)) a b
 
--- edges::enter: the block is entered, or it is settled as cut off
-abbrev pub EntersBlock : Walker → Walker → Bool → Type 0
-EntersBlock w w' r =
-    (S : Setting) (i : ℕ)
-    → Ready S
-    → i < S.a.graph.norder
-    → Rewound S i w
-    → Whole w'
-    → ((r ≡ true)
-        → (g : Point) × Opened S i 0 w' g × (g.out ≡ []) × ¬ (never ∈ g.log.entry (block_at S i)))
-      × ((r ≡ false) → Left S i w')
+abbrev pub CountedTo : Setting → ℕ → Walker → Type 0
+CountedTo S i w = (l : ℕ) → l < S.f.nblocks → (entered_at w l).passed ≡ edges_into S.f S.a.dom i l
 
--- build::start
-abbrev pub StartsRows : Walker → Walker → Type 0
-StartsRows w w' =
-    (S : Setting) (i : ℕ) (g : Point)
-    → Ready S
-    → Opened S i 0 w g
-    → g.out ≡ []
-    → ¬ (never ∈ g.log.entry (block_at S i))
-    → Whole w'
-    → At S i 0 w' g
+-- The first i blocks are walked, and their edges counted. The log has the mark of each block that a
+-- later block can hang under.
+pub record Gone (S : Setting) (i : ℕ) (w : Walker) : Type 0 where
+  pub log : Log
+  pub ended : ℕ → Ended
+  pub history : ℕ → ℕ → Known
+  pub ever : ℕ → Bool
+  pub ledger : Ledger S i log ended
+  pub tied : Tied S i 0 (live_after S i) (live_after S i) w log ended history ever
+  pub entered_only : (x : ℕ) → Passes (log.entered x) → Passes (log.settled x)
+  pub homes_settled : (x : ℕ) → Passes (ever x) → Passes (log.settled (home_at (values_of w) x).id)
+  pub empty : i ≡ 0 → (x : ℕ) → ¬ Passes (ever x)
+  pub root_names_lem : i ≡ 0 → (x : ℕ) → x < S.f.nregs → (name_at (values_of w) x).id ≡ x
+  pub root_inputs : i ≡ 0 → (r n : ℕ) → NthOf S r n → input_at w n ≡ Inputs.None
+  pub root_kept : i ≡ 0 → (l : ℕ) → l < S.f.nblocks → (entered_at w l).kept ≡ 0
+  pub rows_walked :
+      (j : ℕ) → j < (table_of w).nentries → Listed S.a.dom i (row (table_of w) j).block.id
+  pub counted : CountedTo S i w
 
--- rewrite: one line
-abbrev pub Rewrites : Walker → Walker → Inst → Type 0
-Rewrites w w' x =
-    (S : Setting) (i k : ℕ) (g : Point)
-    → Ready S
-    → i < S.a.graph.norder
-    → At S i k w g
-    → LineIs S (block_at S i) k x
-    → Whole w'
-    → (g' : Point) × At S i (k + 1) w' g'
+-- what a point of block i holds, but for the rows of the open block
+pub record Opened (S : Setting) (i k : ℕ) (w : Walker) (g : Point) : Type 0 where
+  pub block : w.block.id ≡ block_at S i
+  pub stands : Stands S (block_at S i) k g
+  pub ended : ℕ → Ended
+  pub history : ℕ → ℕ → Known
+  pub ledger : Ledger S i g.log ended
+  pub tied :
+      Tied S i k (live_in S (block_at S i)) (live_in S (block_at S i)) w g.log ended history g.ever
+  pub rows_walked :
+      (j : ℕ) → j < (table_of w).nentries → Listed S.a.dom (i + 1) (row (table_of w) j).block.id
+  pub counted : CountedTo S i w
+  pub told : ToldAt (facts_of g) g.sc w
+  pub memory : current w.version.nth ∈ g.local
+  pub names :
+      ¬ (never ∈ g.log.entry (block_at S i))
+      → (r : ℕ) → Before (source_of S) (join_of S) (order_in S) (parent_raw S) (block_at S i) k r
+      → same r (Operand.Reg (name_at (values_of w) r)) ∈ facts_of g
+  pub names-below : All (NamesBelow (w.versions + 1)) (g.local ++ g.up)
+  pub homes_now : (x : ℕ)
+      → Passes (g.ever x)
+      → Passes (g.log.settled (home_at (values_of w) x).id)
+        ⊎ ((home_at (values_of w) x).id ≡ block_at S i)
+  pub home_here :
+      (x : ℕ) → Passes (g.ever x) → (home_at (values_of w) x).id ≡ block_at S i → Passes (g.sc x)
+  pub above_in : (a x : ℕ)
+      → Strict (skeleton (parent_in S)) a (block_at S i)
+      → Passes ((ended a).sc x)
+      → Passes (g.sc x)
+  pub opening :
+      ((j : ℕ) → j < k → Opens S (block_at S i) j)
+      → All (λ f. f ∈ g.local) (g.log.entry (block_at S i))
+  pub inputs_are :
+      ((j : ℕ) → j < k → Opens S (block_at S i) j) → (n : ℕ) → input_at w n ≡ g.inputs n
+  pub sames_in :
+      ¬ (never ∈ g.log.entry (block_at S i))
+      → All
+          (λ r. same r (Operand.Reg record { id = r }) ∈ g.log.entry (block_at S i))
+          (opens_at S (block_at S i))
+  pub closed_in :
+      ¬ (never ∈ g.log.entry (block_at S i))
+      → (tables_of w).edges.open ≡ false
+      → NoMore S (block_at S i)
+        × ((r n : ℕ)
+            → NthOf S r n
+            → r ∈ opens_at S (block_at S i)
+            → All (λ f. f ∈ g.log.entry (block_at S i)) (said_of r (g.inputs n)))
+  pub open_told :
+      ¬ (block_at S i ≡ 0)
+      → ¬ NoMore S (block_at S i)
+      → (gs : List Fact)
+      → g.log.entry (block_at S i)
+        ≡ sames (opens_at S (block_at S i)) ++ (bound_at S (block_at S i) ++ gs)
+      → (f : Fact) → f ∈ gs
+      → (f ∈ g.tell) ⊎ IsMemory f
+  pub open_in :
+      ¬ (never ∈ g.log.entry (block_at S i))
+      → ¬ (block_at S i ≡ 0)
+      → (tables_of w).edges.open ≡ true
+      → (r n : ℕ) → NthOf S r n
+      → r ∈ opens_at S (block_at S i)
+      → All (λ f. f ∈ g.log.entry (block_at S i)) (said_of r (claimed_in S n))
+  pub entered : Passes (g.log.entered (block_at S i))
+  pub unsettled : ¬ Passes (g.log.settled (block_at S i))
+  pub entered_only :
+      (x : ℕ) → Passes (g.log.entered x) → Passes (g.log.settled x) ⊎ (x ≡ block_at S i)
+  pub no_cut :
+      ¬ (never ∈ g.log.entry (block_at S i))
+      → (x : ℕ) → has (order_in S) x ≡ true
+      → never ∈ g.log.entry x
+      → ¬ Above (skeleton (parent_raw S)) x (block_at S i)
+  pub up_is : (p : ℕ) → parent_in S (block_at S i) ≡ some p → g.up ≡ (ended p).facts
+  pub up_root : block_at S i ≡ 0 → g.up ≡ []
+  pub walked_here : get_or (tables_of w).edges.walked (block_at S i) false ≡ true
 
--- rewrite_term
-abbrev pub RewritesEnd : Walker → Walker → Term → Type 0
-RewritesEnd w w' term =
-    (S : Setting) (i : ℕ) (g : Point)
-    → Ready S
-    → i < S.a.graph.norder
-    → At S i (length (block_lines (source_of S) (block_at S i))) w g
-    → Whole w'
-    → (g' : Point) × Closing S i w' g' term
+-- what stands of an operand of the source at a point: a register that a fact names, or a number
+abbrev pub SaidSame : List Fact → Operand → Operand → Type 0
+SaidSame fs (Operand.Reg s) o = same s.id o ∈ fs
+SaidSame fs (Operand.Imm c) o = o ≡ Operand.Imm c
 
--- phis::write_inputs
-abbrev pub WritesInputs : Walker → Walker → Term → Type 0
-WritesInputs w w' term =
-    (S : Setting) (i : ℕ) (g : Point)
-    → Ready S
-    → i < S.a.graph.norder
-    → Closing S i w g term
-    → Whole w'
-    → (g' : Point) × Closing S i w' g' term
-      × OwingInputs S w' g' (block_at S i) (end_of (out_of w') term)
+-- the last move to each join register so far: the target has not yet written it, and a fact says
+-- what it is to hold
+abbrev pub EndedAt : Setting → ℕ → ℕ → Point → Type 0
+EndedAt S b k g =
+    (r j : ℕ) (d : Reg) (s : Operand) (a : ℕ × ℕ)
+    → j < k
+    → get_elem? (block_lines (source_of S) b) j ≡ some (plain (Inst.Move d s))
+    → d.id ≡ r
+    → join_of S r ≡ some a
+    → ((j' : ℕ) (y : Line)
+        → j < j'
+        → j' < k
+        → get_elem? (block_lines (source_of S) b) j' ≡ some y
+        → ¬ FormedEnds (source_of S) (join_of S) y r)
+    → (o : Operand) × (same r o ∈ g.local) × SaidSame (facts_of g) s o × Has g.sc o
 
--- phis::write_all
-abbrev pub WritesPhis : Walker → Walker → Term → Type 0
-WritesPhis w w' term =
-    (S : Setting) (i : ℕ) (g : Point)
-    → Ready S
-    → i < S.a.graph.norder
-    → Closing S i w g term
-    → Whole w'
-    → (g' : Point) × Closing S i w' g' term × Owing S w' g' (block_at S i) (end_of (out_of w') term)
+-- where the rows of the open block are the lines so far
+pub record At (S : Setting) (i k : ℕ) (w : Walker) (g : Point) : Type 0 where
+  pub opened : Opened S i k w g
+  pub lines : g.out ≡ open_lines (out_of w) (block_at S i)
+  pub live : ¬ (never ∈ g.log.entry (block_at S i))
+  pub low : (block_row (out_of w) (block_at S i)).insts.first ≤ (out_of w).ninsts
+  pub ended : EndedAt S (block_at S i) k g
 
--- build::end and edges::leave
-abbrev pub Leaves' : Walker → Walker → Term → Type 0
-Leaves' w w' term =
-    (S : Setting) (i : ℕ) (g : Point)
-    → Ready S
-    → i < S.a.graph.norder
-    → Closing S i w g term
-    → Owing S w g (block_at S i) (end_of (out_of w) term)
-    → Whole w'
-    → Left S i w'
-
--- threading::try_edges: only Copies changes, and what is tried is taken back
-abbrev pub Tries : Walker → Walker → Term → Type 0
-Tries w w' term =
-    (S : Setting) (i : ℕ)
-    → Ready S
-    → ((k : ℕ) → k < edge_count term → has (order_in S) (edge_at (out_of w) term k) ≡ true)
-    → Left S i w
-    → Whole w'
-    → Left S i w'
-
--- edges::pass and the store of the mark
-abbrev pub Passes' : Walker → Walker → Type 0
-Passes' w w' =
-    (S : Setting) (i : ℕ) → Ready S → i < S.a.graph.norder → Left S i w → Gone S (i + 1) w'
-
--- the end of walk
-abbrev pub Finishes : Walker → Type 0
-Finishes w =
-    (S : Setting)
-    → Ready S
-    → Good (out_of w)
-    → ((b : ℕ) (c' : Code) → get_elem? (graph (out_of w)).blocks b ≡ some c' → All Wordy c'.0)
-    → Gone S S.a.graph.norder w
-    → Walked (source_of S) (graph (out_of w))
-
--- ---- the clauses of walk.rt
--- what a step leaves of the walk's references and its settings, full or not
-pub record Framed (w w' : Walker) : Type 0 where
-  pub source : w'.f ≡ w.f
-  pub analyses : w'.analyses ≡ w.analyses
-  pub stage : w'.stage ≡ w.stage
-  pub out_name : w'.out.new ≡ w.out.new
-  pub roles_name : w'.roles.new ≡ w.roles.new
-  pub t_name : w'.t.new ≡ w.t.new
-  pub whole : (out_of w').full ≡ false → (out_of w).full ≡ false
-
--- only names[dst] changed
-pub record NamedOnly (w w' : Walker) (dst holder : Reg) : Type 0 where
-  pub named : Named (values_of w) (values_of w') dst holder
-  pub out : out_of w' ≡ out_of w
-  pub roles : roles_of w' ≡ roles_of w
-  pub table : table_of w' ≡ table_of w
-  pub phis : (tables_of w').phis ≡ (tables_of w).phis
-  pub edges : (tables_of w').edges ≡ (tables_of w).edges
-  pub threading : (tables_of w').threading ≡ (tables_of w).threading
-  pub frame : Framed w w'
-  pub block : w'.block ≡ w.block
-  pub version : w'.version ≡ w.version
-  pub versions : w'.versions ≡ w.versions
-
--- bind: the value goes in a register, which stands for dst from here on
-abbrev pub Binds : Walker → Walker → Reg → Operand → Type 0
-Binds w w' dst value =
-    (w₁ : Walker) × (holder : Reg) × HeldIn w w₁ (Dest.Reg dst) value (Operand.Reg holder)
-    × ((x : Reg) → value ≡ Operand.Reg x → (w₁ ≡ w) × (holder ≡ x))
-    × NamedOnly w₁ w' dst holder
-
--- the instructions that computed answers for, each writing dst, and each read by the walk's rules
--- as a word but for a havoc
-abbrev pub InScope : Inst → List Fact → (ℕ → Bool) → Type 0
-InScope x fs sc = All (Has sc) (inputs x)
-
--- computed: the word of the instruction, with its reads renamed, stands in the operand
-abbrev pub Computed : Walker → Walker → Reg → Inst → Operand → Type 0
-Computed w w' dst x r = Valued w w' (Dest.Reg dst) (InScope x) (inst_word x) r
-
--- the operation's word in r, or no step taken
-abbrev pub Rounded : Walker → Walker → Reg → OnFloats → Option Operand → Type 0
-Rounded w w' dst x Option.none = w' ≡ w
-Rounded w w' dst x (Option.some r) =
-    WalkOk w' × ((d : Reg) → Computed w w' dst (Inst.FloatBin x.op x.f d x.lhs x.rhs) r)
-
--- a havoc has no value to state, so this says what computed does for it: one line and no facts
-abbrev pub Havocks : Walker → Walker → Reg → Inst → Operand → Type 0
-Havocks w w' dst x r =
-    (d : Reg)
-    → x ≡ Inst.Havoc d
-    → (r ≡ Operand.Reg dst)
-      × ((out_of w').full ≡ false
-          → (fs : List Fact) (sc : ℕ → Bool) → ToldAt fs sc w
-          → Open sc (out_of w) (Dest.Reg dst)
-          → (G : Gave fs sc w w' (Dest.Reg dst) (inst_word x) (Operand.Reg dst)) × (G.lines ≡ plain
-                  x
-                ∷ [])
-            × (G.facts ≡ []))
-
--- the instructions that computed has an arm for
-abbrev pub Answered : Inst → Type 0
-Answered Inst.Nop = ⊥
-Answered (Inst.Move d a) = ⊥
-Answered (Inst.Bin op s d a b) = Unit {0}
-Answered (Inst.Div op s d a b) = Unit {0}
-Answered (Inst.Un op s d a) = Unit {0}
-Answered (Inst.Zext w d a) = Unit {0}
-Answered (Inst.Sext w s d a) = Unit {0}
-Answered (Inst.AssumeFits w d a) = ⊥
-Answered (Inst.AssumeIs d a w) = ⊥
-Answered (Inst.Set t d) = Unit {0}
-Answered (Inst.Select t d a b) = Unit {0}
-Answered (Inst.Lea d a) = Unit {0}
-Answered (Inst.Load w d a) = Unit {0}
-Answered (Inst.Store w a v) = ⊥
-Answered (Inst.Copy d a n apart) = ⊥
-Answered (Inst.Bulk d a n most) = ⊥
-Answered (Inst.FloatBin op f d a b) = Unit {0}
-Answered (Inst.Three op d a b f) = Unit {0}
-Answered (Inst.Block op hi d a b f) = Unit {0}
-Answered (Inst.Lanes op f d a b) = Unit {0}
-Answered (Inst.Address d f) = Unit {0}
-Answered (Inst.FloatNeg f d a) = Unit {0}
-Answered (Inst.IntToFloat f s d a) = Unit {0}
-Answered (Inst.FloatToInt f s d a) = Unit {0}
-Answered (Inst.FloatToFloat f d a) = Unit {0}
-Answered (Inst.Call g args results) = ⊥
-Answered (Inst.Havoc d) = Unit {0}
-
--- rewrite and the functions that it calls keep what every step keeps
-abbrev pub Rewrote : Walker → Walker → Inst → Type 0
-Rewrote w w' x = WalkOk w' × Framed w w' × Rewrites w w' x
-
--- the counts of a row have room for the edges of one more block
-abbrev pub Roomy : Walker → Type 0
-Roomy w =
-    (l : ℕ)
-    → l < w.f.now.nblocks
-    → ((entered_at w l).passed + (LISTS + 1) < 2 ^ 64)
-      × ((entered_at w l).kept + (LISTS + 1) < 2 ^ 64)
-
--- what edges::pass asks of the rows
-abbrev pub PassRoomy : Walker → Type 0
-PassRoomy w = (l : ℕ) → l < w.f.now.nblocks → (entered_at w l).passed + (LISTS + 1) < 2 ^ 64
-
--- what enter reads of the rows and of the table
-pub record EnterReady (w : Walker) : Type 0 where
-  pub homes : (l : ℕ) → l < w.f.now.nblocks → Placed w.analyses.now (entered_at w l).version.home
-  pub froms : (l : ℕ) → l < w.f.now.nblocks → (entered_at w l).from.id < w.f.now.nblocks
-  pub nths : (l : ℕ) → l < w.f.now.nblocks → (entered_at w l).version.nth ≤ w.versions
-  pub reads : (b : ℕ) → b < w.f.now.nblocks → TermRead (out_of w) (block_row (out_of w) b).term
-
--- what walk_block asks of the walk where it starts a block
-pub record BlockReady (w : Walker) : Type 0 where
-  pub copies : length (tables_of w).threading.list ≡ COPIES
-  pub enters : EnterReady w
-  pub whole : Whole w
-  pub good : Good w.f.now
-  pub room : Roomy w
-  pub depth : get_or (dom_of w).depth w.block.id 0 < BLOCKS
-  pub mark :
-      0 < get_or (dom_of w).depth w.block.id 0
-      → get_or (values_of w).log_at_depth (get_or (dom_of w).depth w.block.id 0 - 1) 0
-        ≤ (values_of w).nlog
-
--- a block adds to each row at most the edges of its end
-abbrev pub CountsGrew : Walker → Walker → Type 0
-CountsGrew w w' =
-    (l : ℕ)
-    → l < w.f.now.nblocks
-    → ((entered_at w' l).passed ≤ (entered_at w l).passed + (LISTS + 1))
-      × ((entered_at w' l).kept ≤ (entered_at w l).kept + (LISTS + 1))
-
--- steps of a block keep to the block, and leave what threading holds and the rows of the edges
-abbrev pub Staying : Walker → Walker → Type 0
-Staying w w' =
-    (w'.block ≡ w.block)
-    × ((tables_of w').threading ≡ (tables_of w).threading)
-    × ((tables_of w').edges.entered ≡ (tables_of w).edges.entered)
-
--- so does this step, which gives memory no new name
-abbrev pub Steady : Walker → Walker → Type 0
-Steady w w' =
-    (w'.block ≡ w.block)
-    × ((tables_of w').threading ≡ (tables_of w).threading)
-    × ((tables_of w').edges.entered ≡ (tables_of w).edges.entered)
-    × (w'.versions ≡ w.versions)
-
--- and this one, which gives it at most one
-abbrev pub Onward : Walker → Walker → Type 0
-Onward w w' =
-    (w'.block ≡ w.block)
-    × ((tables_of w').threading ≡ (tables_of w).threading)
-    × ((tables_of w').edges.entered ≡ (tables_of w).edges.entered)
-    × (w'.versions ≤ w.versions + 1)
-
--- so many more names of memory fit a word
-abbrev pub CanName : Walker → ℕ → Type 0
-CanName w n = w.versions + n < 2 ^ 64
-
--- the most names that a block gives memory: one where it starts, and one for each row
-abbrev pub block_names : ℕ
-block_names = INSTS + 1
-
--- what stands at the end of a block however it went: a full output stops the walk
-abbrev pub BlockLeft : Walker → Walker → Type 0
-BlockLeft w w' =
-    Framed w w' × Sized (out_of w') × TablesOk (tables_of w') × (length (roles_of w').of ≡ REGS)
-
--- what stands at the end of a block where the output is whole
-abbrev pub BlockWalked : Walker → Walker → Type 0
-BlockWalked w w' = WalkOk w' × (w'.block ≡ w.block) × BlockStep w w'
-
--- ---- the table of a phi's inputs alone changes
-pub record PhiFrame (w w' : Walker) : Type 0 where
-  pub source : w'.f.now ≡ w.f.now
-  pub analyses : w'.analyses.now ≡ w.analyses.now
-  pub frame : Framed w w'
-  pub block : w'.block ≡ w.block
-  pub version : w'.version ≡ w.version
-  pub versions : w'.versions ≡ w.versions
-  pub out : out_of w' ≡ out_of w
-  pub roles : roles_of w' ≡ roles_of w
-  pub values : values_of w' ≡ values_of w
-  pub table : table_of w' ≡ table_of w
-  pub edges : (tables_of w').edges ≡ (tables_of w).edges
-  pub threading : (tables_of w').threading ≡ (tables_of w).threading
-
--- phis::reset: each phi has no input yet
-abbrev pub PhisCleared : Walker → Walker → Type 0
-PhisCleared w w' =
-    PhiFrame w w'
-    × ((r : ℕ) (b : Label) (h : Reg) (n : ℕ)
-        → r < w.f.now.nregs
-        → get_or (roles_of w).of r Role.Value ≡ Role.Phi b h n
-        → input_at w' n ≡ Inputs.None)
-
--- ---- the clauses of edges.rt
-abbrev pub never_row : Entered
-never_row = record {
-  passed = 0;
-  kept = 0;
-  from = record { id = 0 };
-  version = record { home = record { id = 0 }; nth = 0; rows = 0 };
-  mixed = false;
-}
-
--- only the tables of edges changed
-pub record EdgesOnly (w w' : Walker) : Type 0 where
-  pub source : w'.f.now ≡ w.f.now
-  pub analyses : w'.analyses.now ≡ w.analyses.now
-  pub frame : Framed w w'
-  pub block : w'.block ≡ w.block
-  pub version : w'.version ≡ w.version
-  pub versions : w'.versions ≡ w.versions
-  pub out : out_of w' ≡ out_of w
-  pub roles : roles_of w' ≡ roles_of w
-  pub values : values_of w' ≡ values_of w
-  pub table : table_of w' ≡ table_of w
-  pub phis : (tables_of w').phis ≡ (tables_of w).phis
-  pub threading : (tables_of w').threading ≡ (tables_of w).threading
-
--- edges::reset: each block of the function has no edge yet
-abbrev pub EdgesReset : Walker → Walker → Type 0
-EdgesReset w w' =
-    EdgesOnly w w'
-    × ((l : ℕ)
-        → l < w.f.now.nblocks
-        → (entered_at w' l ≡ never_row) × (get_or (tables_of w').edges.walked l false ≡ false))
-
--- edges::leave: each block has a row for the edges that the term kept
-abbrev pub LeftRows : Walker → Walker → Term → Type 0
-LeftRows w w' term =
-    EdgesOnly w w'
-    × ((tables_of w').edges.walked ≡ (tables_of w).edges.walked)
-    × ((l : ℕ)
-        → l < w.f.now.nblocks
-        → entered_at w' l
-          ≡ left_row (entered_at w l) (count_to (out_of w) term l (edge_count term)) w.block
-              w.version)
-
--- edges::pass: each block has counted the edges of the source's block
-abbrev pub PassedRows : Walker → Walker → Type 0
-PassedRows w w' =
-    EdgesOnly w w'
-    × ((tables_of w').edges.walked ≡ (tables_of w).edges.walked)
-    × ((l : ℕ)
-        → l < BLOCKS
-        → entered_at w' l
-          ≡ passed_row (entered_at w l) (
-              count_to w.f.now (block_row w.f.now w.block.id).term l
-                (edge_count (block_row w.f.now w.block.id).term)))
-
--- ---- the small clauses of edges, phis and memory
--- the pairs of a switch, as the end has them
-abbrev pub cases_of : Func → Run → List (ℕ × ℕ)
-cases_of f cases = map (λ (c : Case). (c.key, c.to.id)) (rows f.cases cases)
-
--- the numbers that a branch's test compares are words
-abbrev pub EndWords : End → Type 0
-EndWords (jump l) = Unit {0}
-EndWords (branch t a b) = TestWords t
-EndWords (switch r cases o) = Unit {0}
-EndWords (return vs) = Unit {0}
-EndWords stuck = Unit {0}
-
--- what the tables learn on the way from an end to the block l
-abbrev pub Towards : Walker → Walker → End → ℕ → Type 0
-Towards w w' e l =
-    (fs : List Fact) (sc : ℕ → Bool)
-    → ToldAt fs sc w
-    → ((r : ℕ) → r ∈ end_regs e → Passes (sc r))
-    → EndWords e
-    → Taught fs sc w w' λ ρ. next e ρ ≡ some l
-
--- the edges of a term may be asked for
-abbrev pub EdgesRead : Term → Type 0
-EdgesRead t = EdgesFit t × ((k : ℕ) → k < edge_count t → EdgeIn t k)
-
--- whether one of the term's edges goes to the block
-abbrev pub GoesTo : Func → Term → Label → Bool → Type 0
-GoesTo f t to r =
-    (r ≡ true → (k : ℕ) × (k < edge_count t) × (edge_at f t k ≡ to.id))
-    × (r ≡ false → (k : ℕ) → k < edge_count t → ¬ (edge_at f t k ≡ to.id))
+-- the tables are as the parent left them, and the block is not entered yet
+pub record Rewound (S : Setting) (i : ℕ) (w : Walker) : Type 0 where
+  pub log : Log
+  pub ended : ℕ → Ended
+  pub history : ℕ → ℕ → Known
+  pub ever : ℕ → Bool
+  pub block : w.block.id ≡ block_at S i
+  pub ledger : Ledger S i log ended
+  pub tied :
+      Tied S i 0 (live_in S (block_at S i)) (live_in S (block_at S i)) w log ended history ever
+  pub entered_only : (x : ℕ) → Passes (log.entered x) → Passes (log.settled x)
+  pub homes_settled : (x : ℕ) → Passes (ever x) → Passes (log.settled (home_at (values_of w) x).id)
+  pub empty : i ≡ 0 → (x : ℕ) → ¬ Passes (ever x)
+  pub root_names_lem : i ≡ 0 → (x : ℕ) → x < S.f.nregs → (name_at (values_of w) x).id ≡ x
+  pub root_inputs : i ≡ 0 → (r n : ℕ) → NthOf S r n → input_at w n ≡ Inputs.None
+  pub root_kept : i ≡ 0 → (l : ℕ) → l < S.f.nblocks → (entered_at w l).kept ≡ 0
+  pub rows_walked :
+      (j : ℕ) → j < (table_of w).nentries → Listed S.a.dom i (row (table_of w) j).block.id
+  pub counted : CountedTo S i w
+  pub back : (p : ℕ)
+      → parent_raw S (block_at S i) ≡ some p
+      → ((values_of w).nlog ≡ (ended p).values.nlog)
+        × ((r : ℕ)
+            → Passes ((ended p).sc r)
+            → known_at (values_of w) r ≡ known_at (ended p).values r)

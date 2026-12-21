@@ -1,9 +1,9 @@
 -- expect: accept
--- theory: P3.e
+-- theory: P3.f, J8.b
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/theory.md, row P3: the k-th projection of t is in Aₖ at t's own earlier fields, each
--- in its own place. The third field's type names the second field, so r.c is a path at r.b.
+-- docs/kernel/theory.md, row P3: the field names and their order are part of the former, and the
+-- fields' types count up to equality. On the right both types are respelled.
 
-row : (A : Type 0) (r : {a : A; b : A; c : Path A b b}) → Path A r.b r.b
-row = λ A r. r.c
+row : (A : Type 0) → {a : A; b : A} → {a : the (Type 0) A; b : the (Type 0) A}
+row = λ A r. r

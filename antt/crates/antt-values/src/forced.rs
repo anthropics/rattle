@@ -1,436 +1,445 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The places at which two calls of one definition are equal if the calls are: where its body holds a parameter rigidly.
+//! The table of items, which all threads share. An item's id here is its place in the table; `outer` is the wire's.
+//! What an item is can be seen only here and in the modules below, which load items and hand them out: see [`reads`].
 
-use crate::bitset::BitSet;
-use crate::globals::DefId;
-use crate::hash::Set;
-use crate::held::Held;
-use crate::kept::{WALKS, of_item};
-use crate::level::FIRST_BLANK;
-use crate::machine::Machine;
-use crate::term::{self, Binder, Level, Levels, List, Node, Tm};
-use crate::value::Val;
+pub mod data;
+pub mod held;
+pub(crate) mod load;
+pub mod need;
+pub mod reads;
+mod round;
+pub mod shape;
+pub(crate) mod text;
 
-#[derive(Clone, Default)]
-pub struct Forced {
-    pub places: BitSet,
-    /// those that the body holds applied, where they are first met
-    pub applied: BitSet,
-    /// over the definition's level parameters
-    pub levels: Levels,
-    /// the body shows its form, so that the call's type need not be looked at
-    pub former: bool,
+use crate::hash::Map;
+use crate::raw::Apart;
+use crate::term::{Builder, Level, Levels, List, Name, Node, SYM, Terms, Tm, ids};
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, AtomicUsize};
+use std::sync::{Mutex, OnceLock, RwLock};
+
+ids!(
+    ItemId,
+    DefId,
+    DataId,
+    RecId,
+    SymId,
+    /// Below 2²⁴.
+    ConId
+);
+
+const MAX_CONS: usize = 1 << 24;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Body {
+    Defined(Tm),
+    Axiom,
+    /// the declared type is to be `Sub A φ u`
+    Sealed,
+    /// it may come later
+    Late,
+    /// it is there, and is loaded when it is opened: from the item's part, or else as one that came late
+    Withheld(bool),
 }
 
-struct Walk {
-    held: Held,
-    params: u32,
-    /// arguments beyond those that the body binds
-    more: u32,
-    places: BitSet,
-    applied: BitSet,
-    /// the parameters not yet in `places`, by index
-    left: BitSet,
-    /// the text goes to a place that is held applied
-    handed: bool,
-    levels: Vec<Level>,
-    /// the level parameters that have not been found by themselves
-    unmet: BitSet,
-    seen: Set<(Tm, Under, bool)>,
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Given {
+    Not,
+    /// an axiom from now on
+    Never,
+    Body(Tm),
 }
 
-impl Walk {
-    /// A text under so many of the parameters is next.
-    fn begins(&mut self, params: u32) {
-        let left = |&x: &usize| !self.places.has(params as usize - 1 - x);
-        (self.left, self.params) = ((0..params as usize).filter(left).collect(), params);
-        self.seen.clear();
+struct Def {
+    levels: u32,
+    ty: Tm,
+    body: Body,
+    /// the higher unfolds first
+    rank: u128,
+    /// a late body, with the items that it mentions
+    gift: AtomicU64,
+    /// 0, or one more than the number of the native operation that is bound to it (native.rs)
+    native: AtomicU8,
+    /// of a sealed constant: the symbols under which it opens
+    face: crate::held::Held,
+}
+
+impl Def {
+    fn given(&self) -> Option<(Tm, List)> {
+        let both = self.gift.load(Acquire);
+        (both != 0).then_some((Tm((both >> 32) as u32), List(both as u32)))
     }
 }
 
-/// The binders between the parameters and the place, and those of them that are no generic variables, the outermost first.
-#[derive(Clone, Default, PartialEq, Eq, Hash)]
-struct Under(u32, BitSet);
+pub type Tele = Box<[Tm]>;
 
-impl Under {
-    /// `opaque`: an index under them all.
-    fn more(&self, n: u32, opaque: Option<u32>) -> Under {
-        let mut it = Under(self.0 + n, self.1.clone());
-        if let Some(level) = opaque.and_then(|x| it.0.checked_sub(x + 1)) {
-            it.1.add(level as usize);
+pub struct Record {
+    pub levels: u32,
+    pub universe: Level,
+    pub params: Tele,
+    /// of the parameters
+    pub names: Box<[Name]>,
+    pub labels: crate::term::Labels,
+    /// under the parameters and the earlier fields
+    pub fields: Tele,
+    pub derived: OnceLock<crate::data::RecordInfo>,
+}
+
+pub enum Field {
+    /// its type, under the parameters and the earlier external fields
+    Ext(Tm),
+    /// under those, and the earlier domains
+    Rec {
+        doms: Tele,
+        names: Box<[Name]>,
+        sort: u32,
+        indices: Tele,
+    },
+}
+
+pub struct Con {
+    pub fields: Box<[Field]>,
+    pub sort: u32,
+    /// under the parameters and the external fields
+    pub indices: Tele,
+    pub dims: u32,
+    /// of the fields, then of the dimensions
+    pub names: Box<[Name]>,
+    /// [face, term], under the parameters, all fields and the dimensions
+    pub boundary: Box<[[Tm; 2]]>,
+}
+
+pub struct Sort {
+    pub indices: Tele,
+    pub names: Box<[Name]>,
+}
+
+pub struct Data {
+    pub levels: u32,
+    pub universe: Level,
+    pub params: Tele,
+    /// of the parameters
+    pub names: Box<[Name]>,
+    pub sorts: Box<[Sort]>,
+    pub cons: Box<[Con]>,
+    /// constructor k is `ConId(first_con.0 + k)`
+    pub first_con: ConId,
+    pub derived: OnceLock<crate::data::DataInfo>,
+}
+
+impl Data {
+    pub fn info(&self) -> &crate::data::DataInfo {
+        self.derived.get().expect("an installed declaration")
+    }
+}
+
+enum Decl {
+    Def(Def),
+    Symbol(Box<held::SymbolInfo>),
+    Record(Box<Record>),
+    Data(Box<Data>),
+}
+
+struct Item {
+    /// its id on the wire
+    outer: AtomicU32,
+    /// the items that its type (of a declaration: any of its terms) and its body mention
+    mentions: [List; 2],
+    /// of all its terms
+    flags: u8,
+    decl: Decl,
+}
+
+/// What is asked most of an item lies in its row.
+#[derive(Clone, Copy)]
+struct Brief {
+    /// `u32::MAX` of a built-in definition, which is named later
+    outer: u32,
+    /// its table on the wire, or 3 of a symbol
+    kind: u8,
+    flags: u8,
+    /// it came without a body
+    owed: bool,
+    mentions: [List; 2],
+    /// of a definition: the type of a reference to it
+    ty: Tm,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Extension {
+    Nat,
+    Char,
+    String,
+}
+
+#[derive(Clone, Copy)]
+pub struct ConRef {
+    pub data: DataId,
+    /// its place in the declaration
+    pub at: u32,
+    pub fields: u32,
+}
+
+/// A table that grows by parts, so that no row moves: of 2¹¹ rows each, in lists of as many.
+pub(crate) struct Rows<T> {
+    parts: Box<[Part<Part<OnceLock<T>>>]>,
+    next: Apart<AtomicU32>,
+}
+
+impl<T> Rows<T> {
+    pub(crate) fn new() -> Self {
+        Rows {
+            parts: (0..1 << 9).map(|_| OnceLock::new()).collect(),
+            next: Apart::default(),
         }
+    }
+
+    /// The first of so many new ids, all below `most`.
+    fn ids(&self, count: usize, most: usize) -> u32 {
+        let more = |next: u32| (next as usize + count <= most).then(|| next + count as u32);
+        self.next
+            .0
+            .try_update(Relaxed, Relaxed, more)
+            .unwrap_or_else(|_| crate::limit::limit(crate::limit::Limit::Ids))
+    }
+
+    pub(crate) fn put(&self, id: u32, it: T) {
+        // (two threads may load one item: they are alike)
+        _ = open(open(&self.parts[(id >> 22) as usize], id >> 11), id).set(it);
+    }
+
+    #[inline]
+    pub(crate) fn find(&self, id: u32) -> Option<&T> {
+        let part = self.parts[(id >> 22) as usize].get()?[(id >> 11) as usize % 2048].get()?;
+        part[id as usize % 2048].get()
+    }
+
+    #[inline]
+    fn get(&self, id: u32) -> &T {
+        self.find(id)
+            .unwrap_or_else(|| panic!("item {id} has not been loaded"))
+    }
+}
+
+/// 2¹¹ rows, once one of them is written.
+type Part<T> = OnceLock<Box<[T]>>;
+
+fn open<T: Default>(part: &Part<T>, at: u32) -> &T {
+    &part.get_or_init(|| (0..2048).map(|_| T::default()).collect())[at as usize % 2048]
+}
+
+pub struct Globals {
+    pub terms: Terms,
+    items: Rows<(Brief, Box<Item>)>,
+    cons: Rows<ConRef>,
+    /// of a definition that was named before it was loaded: its id on the wire
+    named: Rows<u32>,
+    /// the operations that are bound, by the id on the wire; how many bindings have been taken in
+    natives: Apart<RwLock<Map<u32, u8>>>,
+    bindings: Apart<Mutex<usize>>,
+    /// how many late bodies have been taken back
+    withdrawn: AtomicUsize,
+    /// with the number of bindings under which it holds
+    lasted: Mutex<(usize, crate::kept::Lasted)>,
+    /// the items that stand, each as its id plus one, by table and id on the wire, in a tree of three levels
+    standing: Box<[Part<Part<AtomicU32>>]>,
+    next_symbol: Apart<AtomicU32>,
+    /// the sort of each extension, once it is bound
+    bound: [OnceLock<DataId>; 3],
+    pub(crate) rules: OnceLock<crate::kan::Rules>,
+}
+
+impl Globals {
+    /// With room for so many words of terms.
+    pub(crate) fn new(words: usize) -> Globals {
+        Globals {
+            terms: Terms::new(words),
+            items: Rows::new(),
+            cons: Rows::new(),
+            named: Rows::new(),
+            natives: Apart::default(),
+            bindings: Apart::default(),
+            withdrawn: AtomicUsize::new(0),
+            lasted: Mutex::new((0, Rows::new().into())),
+            standing: (0..3 << 9).map(|_| OnceLock::new()).collect(),
+            next_symbol: Apart::default(),
+            bound: Default::default(),
+            rules: OnceLock::new(),
+        }
+    }
+
+    fn new_id(&self) -> ItemId {
+        ItemId(self.items.ids(1, 1 << 30))
+    }
+
+    fn put(&self, id: ItemId, item: Item) {
+        let brief = Brief {
+            outer: item.outer.load(Relaxed),
+            kind: match item.decl {
+                Decl::Def(_) => 0,
+                Decl::Data(_) => 1,
+                Decl::Record(_) => 2,
+                Decl::Symbol(_) => 3,
+            },
+            flags: item.flags,
+            owed: matches!(&item.decl, Decl::Def(it) if !matches!(it.body, Body::Defined(_) | Body::Sealed)),
+            mentions: item.mentions,
+            ty: match &item.decl {
+                Decl::Def(it) => it.reference_type(&self.terms),
+                _ => Tm(0),
+            },
+        };
+        self.items.put(id.0, (brief, Box::new(item)));
+    }
+
+    #[inline]
+    fn item(&self, id: u32) -> &Item {
+        &self.items.get(id).1
+    }
+
+    /// The type of a reference to a definition, if that is loaded.
+    #[inline]
+    fn type_of_def(&self, d: DefId) -> Option<Tm> {
+        self.items.find(d.0).map(|it| it.0.ty)
+    }
+
+    /// With the id on the wire.
+    #[inline]
+    fn brief(&self, id: u32) -> (Brief, u32) {
+        match self.items.get(id) {
+            (it, item) if it.outer == u32::MAX => (*it, item.outer.load(Relaxed)),
+            (it, _) => (*it, it.outer),
+        }
+    }
+
+    /// None: a definition that has been named and not loaded.
+    #[inline]
+    fn loaded(&self, id: u32) -> Option<&Item> {
+        self.items.find(id).map(|it| &*it.1)
+    }
+
+    /// An id that stands for nothing but this one of the wire.
+    fn new_named(&self, outer: u32) -> ItemId {
+        let id = self.new_id();
+        self.named.put(id.0, outer);
+        id
+    }
+
+    /// The id of a definition, which need not have been loaded.
+    fn name_def(&self, outer: u32) -> DefId {
+        let new = || {
+            self.stand(self.new_named(outer));
+            self.standing(0, outer).expect("it stands")
+        };
+        DefId(self.standing(0, outer).unwrap_or_else(new).0)
+    }
+
+    #[inline]
+    fn standing(&self, table: u8, outer: u32) -> Option<ItemId> {
+        let top = self
+            .standing
+            .get(usize::from(table) << 9 | (outer >> 22).min(1 << 11) as usize);
+        let part = top.filter(|_| outer < 1 << 31)?.get()?[(outer >> 11) as usize % 2048].get()?;
+        part[outer as usize % 2048]
+            .load(Acquire)
+            .checked_sub(1)
+            .map(ItemId)
+    }
+
+    /// From now on the item stands, unless another has its id on the wire.
+    fn stand(&self, id: ItemId) -> bool {
+        let (table, outer) = self.outer(id);
+        let top = &self.standing[usize::from(table) << 9 | (outer >> 22) as usize];
+        let row = open(open(top, outer >> 11), outer);
+        row.compare_exchange(0, id.0 + 1, Release, Relaxed).is_ok()
+    }
+
+    /// The flag that a value of this item takes.
+    #[inline]
+    fn sym(&self, id: u32) -> u8 {
+        self.items.get(id).0.flags & SYM
+    }
+
+    #[inline]
+    fn def(&self, d: DefId) -> &Def {
+        let Decl::Def(it) = &self.item(d.0).decl else {
+            unreachable!()
+        };
         it
     }
 
-    fn generic(&self, x: u32) -> bool {
-        x < self.0 && !self.1.has((self.0 - 1 - x) as usize)
-    }
-}
-
-/// The question of `dropped_by`; below it, those of `forced_of`.
-const DROPPED: u64 = u64::MAX;
-/// Marks an answer whose sets are too wide for its words, and stand in a list.
-const LISTED: u64 = 1 << 62;
-
-impl<'h> Machine<'h> {
-    /// Of a definition at so many arguments, where these symbols hold.
-    pub fn forced_of(&mut self, d: DefId, held: Held, args: usize) -> Forced {
-        let row = self.shaped(d, held);
-        if row.op != 0 {
-            return Forced::default();
-        }
-        let Some(body) = self.open_body(row, held) else {
-            if self.lacks_its_body(d) {
-                return Forced::default();
-            }
-            let (count, ty) = (self.levels_of(d), self.type_text(d));
-            let levels = self.out().identity(count);
-            return Forced {
-                places: BitSet::first(args),
-                applied: BitSet::NONE,
-                levels,
-                former: self.shows_read(ty),
-            };
+    #[inline]
+    fn symbol(&self, p: SymId) -> &held::SymbolInfo {
+        let Decl::Symbol(it) = &self.item(p.0).decl else {
+            unreachable!()
         };
-        let (params, mut rest) = (self.terms.lams(body).0, body);
-        // (short of a proof, the calls are compared under its face alone)
-        for k in 0..params as usize * usize::from(args < params as usize) {
-            match self.terms.node(rest) {
-                Node::Lam(Binder::Proof(_), _) if k >= args => return Forced::default(),
-                Node::Lam(_, body) => rest = body,
-                _ => unreachable!(),
-            }
-        }
-        self.walked(WALKS + (args as u64).saturating_sub(params.into()), d, held)
+        it
     }
 
-    fn walked(&mut self, what: u64, d: DefId, held: Held) -> Forced {
-        let key = [u64::from(d.0) << 31 | what & 0x7fff_ffff, held.0.into()].map(Val::nat);
-        let known = self.conv.forced.get(key[0], key[1]).unwrap_or_else(|| {
-            let find = |m: &mut Self, held| m.walk(what, d, held);
-            let found = of_item(self, |m| m, (what, d, held), find).unwrap_or_default();
-            let known = match what {
-                DROPPED => Val::nat(found[0]),
-                _ => self.mk_tuple(found.map(Val::nat)),
-            };
-            self.conv.forced.put(key[0], key[1], known);
-            known
-        });
-        let [places, rest] = match what {
-            DROPPED => [known.0 >> 1, 0],
-            _ => [0, 1].map(|k| self.part(known, k).0 >> 1),
+    #[inline]
+    fn record(&self, r: RecId) -> &Record {
+        let Decl::Record(it) = &self.item(r.0).decl else {
+            unreachable!()
         };
-        let [places, applied] = match places.checked_sub(LISTED) {
-            None => [places, rest >> 33].map(BitSet::word),
-            Some(list) => {
-                let mut both = self.terms.list(List(list as u32)).split(|&k| k == u32::MAX);
-                [0; 2].map(|_| {
-                    both.next()
-                        .into_iter()
-                        .flatten()
-                        .map(|&k| k as usize)
-                        .collect()
-                })
-            }
+        it
+    }
+
+    #[inline]
+    fn data(&self, d: DataId) -> &Data {
+        let Decl::Data(it) = &self.item(d.0).decl else {
+            unreachable!()
         };
-        Forced {
-            places,
-            applied,
-            levels: Levels((rest >> 1) as u32),
-            former: rest & 1 == 1,
-        }
+        it
     }
 
-    /// The answer to a question from `WALKS` on (kept.rs): the places; those that are held applied, the levels and `former`.
-    pub(crate) fn walk(&mut self, what: u64, d: DefId, held: Held) -> [u64; 2] {
-        let it = match what {
-            DROPPED => self.dropped_anew(d, held),
-            _ => self.forced_anew(d, held, (what - WALKS) as u32),
+    #[inline]
+    fn con(&self, c: ConId) -> ConRef {
+        *self.cons.get(c.0)
+    }
+
+    /// Ids for the constructors of `data`, which have these numbers of fields; the first is returned.
+    fn new_cons(&self, data: DataId, fields: impl ExactSizeIterator<Item = u32>) -> ConId {
+        let first = self.cons.ids(fields.len(), MAX_CONS);
+        for (at, fields) in (0..).zip(fields) {
+            self.cons.put(first + at, ConRef { data, at, fields });
+        }
+        ConId(first)
+    }
+
+    /// The node of a `Def`, `Data`, `Elim`, `Record` or `PathCon`. (That of a definition may be made before it is loaded.)
+    fn reference(&self, b: &mut Builder, node: Node) -> Tm {
+        let sym = match node {
+            Node::Def(d, _) if (d.0 as usize) < crate::text::BUILT_IN.len() => 0,
+            _ => SYM,
         };
-        let rest = u64::from(it.levels.0) << 1 | u64::from(it.former);
-        if let (Some(places @ ..LISTED), Some(applied @ ..0x4000_0000)) =
-            (it.places.as_word(), it.applied.as_word())
-        {
-            return [places, applied << 33 | rest];
-        }
-        let both = (it.places.iter().chain([u32::MAX as usize])).chain(it.applied.iter());
-        let both = self.out().list(&Vec::from_iter(both.map(|k| k as u32)));
-        [LISTED + u64::from(both.0), rest]
+        b.mk_flagged(node, sym)
     }
 
-    fn forced_anew(&mut self, d: DefId, held: Held, more: u32) -> Forced {
-        let row = self.def_row(d);
-        let Some(body) = self.open_body(row, held) else {
-            return Forced::default();
-        };
-        let (params, inner) = self.terms.lams(body);
-        self.meter.probe();
-        let mut walk = Walk {
-            held,
-            params,
-            more,
-            places: BitSet::NONE,
-            applied: BitSet::NONE,
-            left: BitSet::first(params as usize),
-            handed: false,
-            levels: Vec::new(),
-            unmet: BitSet::first(self.levels_of(d) as usize),
-            seen: Set::default(),
-        };
-        let former = self.rigid(&mut walk, inner, &Under::default(), true);
-        let applied = walk.applied.clone();
-        // equal arguments have equal types
-        let (mut ty, mut doms) = (self.type_text(d), Vec::new());
-        while let Node::Pi(dom, cod) = self.terms.node(ty) {
-            doms.push((dom, cod));
-            ty = cod;
-        }
-        // and equal calls too
-        if let Some(&(_, end)) = doms.get(((params + more) as usize).wrapping_sub(1)) {
-            walk.begins(params + more);
-            self.rigid(&mut walk, end, &Under::default(), true);
-        }
-        for (k, &(dom, _)) in doms.iter().enumerate().rev() {
-            if walk.places.has(k) {
-                walk.begins(k as u32);
-                self.rigid(&mut walk, dom, &Under::default(), true);
-            }
-        }
-        Forced {
-            places: walk.places,
-            applied,
-            levels: self.levels(&walk.levels),
-            former,
+    fn elim_node(&self, b: &mut Builder, d: DataId, sort: u32, ls: Levels) -> Tm {
+        let data = self.data(d);
+        let shared = data.params.len() + data.sorts.len() + data.cons.len();
+        let indices = data.sorts[sort as usize].indices.len();
+        self.reference(b, Node::Elim(d, sort, ls, shared as u32, indices as u32))
+    }
+
+    /// A late body; another thread may have given it.
+    fn give(&self, d: DefId, body: Tm, mentions: List) {
+        let both = u64::from(body.0) << 32 | u64::from(mentions.0);
+        _ = (self.def(d).gift).compare_exchange(0, both, Release, Relaxed);
+    }
+
+    /// The table and the id that the item has on the wire.
+    fn outer(&self, id: ItemId) -> (u8, u32) {
+        match self.items.find(id.0) {
+            None => (0, *self.named.get(id.0)),
+            Some((it, item)) if it.outer == u32::MAX => (0, item.outer.load(Relaxed)),
+            Some((it, _)) => (it.kind % 3, it.outer),
         }
     }
 
-    /// The level parameters that stand by themselves among these levels.
-    pub fn lone_parameters(&self, ls: Levels) -> BitSet {
-        let lone = (self.terms.levels(ls).iter()).filter_map(|&l| self.terms.atom(l));
-        (lone.filter(|it| it.0 < FIRST_BLANK))
-            .map(|it| it.0 as usize)
-            .collect()
-    }
-
-    /// For each of the first `n` domains of a written function type, the earlier places on which it may rest: those that it names,
-    /// and those on which they rest. All, where the text does not show that domain. They go behind what the list holds.
-    pub fn places_named(&mut self, mut ty: Tm, n: usize, into: &mut Vec<BitSet>) {
-        let (from, mut k) = (into.len(), 0);
-        while let (true, Node::Pi(dom, cod)) = (k < n, self.terms.node(ty)) {
-            let named = self.places_in(dom, k);
-            self.meter.walk((k / 64 * named.len() / 8) as u64);
-            into.push((named.iter()).fold(named.clone(), |all, i| all.or(&into[from + i])));
-            (ty, k) = (cod, k + 1);
-        }
-        into.extend((k..n).map(BitSet::first));
-    }
-
-    /// Of the innermost `k` variables those that the text names, the outermost first.
-    pub fn places_in(&mut self, t: Tm, k: usize) -> BitSet {
-        self.variables_below(t, k).turned(k)
-    }
-
-    /// The arguments at which its body does not look, however deep it hands them on.
-    pub(crate) fn dropped_by(&mut self, d: DefId, held: Held) -> BitSet {
-        self.walked(DROPPED, d, held).places
-    }
-
-    fn dropped_anew(&mut self, d: DefId, held: Held) -> Forced {
-        let row = self.shaped(d, held);
-        let body = self.open_body(row, held).filter(|_| row.op == 0);
-        let (params, inner) = body.map_or((0, Tm(0)), |body| self.terms.lams(body));
-        let mut left = BitSet::first(params as usize);
-        let (mut work, mut seen) = (vec![(inner, 0)], Set::default());
-        while let Some((t, under)) = work.pop().filter(|_| !left.is_empty())
-            && !self.of_items.is_given_up()
-        {
-            if !self.names_among_from(t, under, &left, 0) || !seen.insert((t, under)) {
-                continue;
-            }
-            self.deeper();
-            let (head, args) = self.terms.applied(t);
-            match (self.terms.node(t), self.terms.def(head)) {
-                (Node::Var(x), _) => left.remove((x - under) as usize),
-                (Node::App(..), Some((other, _))) => {
-                    let dropped = self.dropped_by(other, held);
-                    let read = |it: &(&Tm, usize)| !dropped.has(it.1);
-                    work.extend(args.iter().zip(0..).filter(read).map(|it| (*it.0, under)));
-                }
-                _ => work.extend(self.terms.kids(t).map(|(kid, more)| (kid, under + more))),
-            }
-        }
-        Forced {
-            places: left.iter().map(|x| params as usize - 1 - x).collect(),
-            ..Forced::default()
-        }
-    }
-
-    fn rigid_levels(&self, walk: &mut Walk, ls: &[Level]) {
-        for &l in ls {
-            if self.terms.level_scope(l) > 0 && !walk.levels.contains(&l) {
-                walk.levels.push(l);
-                if let Some((p, _)) = self.terms.atom(l) {
-                    walk.unmet.remove(p as usize);
-                }
-            }
-        }
-    }
-
-    /// Does the text of a type show that its elements are told apart?
-    pub fn shows_read(&mut self, mut ty: Tm) -> bool {
-        loop {
-            ty = match self.terms.node(ty) {
-                Node::Pi(a, b) if !matches!(self.terms.node(a), Node::PrfSort(_)) => b,
-                Node::App(f, _) => f,
-                Node::Data(d, ..) => return !self.is_empty(d.0),
-                node => return matches!(node, Node::Type(_)),
-            }
-        }
-    }
-
-    /// Arguments along the text of a function type: all, or those that the head forces.
-    fn rigid_along(
-        &mut self,
-        walk: &mut Walk,
-        ty: Tm,
-        (args, of): (&[Tm], Option<&Forced>),
-        under: &Under,
-    ) {
-        let mut ty = Some(ty);
-        for (k, &a) in args.iter().enumerate() {
-            let read;
-            (read, ty) = match ty.map(|t| self.terms.node(t)) {
-                Some(Node::Pi(dom, cod)) => (self.shows_read(dom), Some(cod)),
-                _ => (false, None),
-            };
-            if of.is_none_or(|it| it.places.has(k)) {
-                walk.handed = of.is_some_and(|it| it.applied.has(k));
-                self.rigid(walk, a, under, read);
-            }
-        }
-    }
-
-    /// Notes what `t` holds rigidly. `read`: elements of its type are told apart. Yes: `t` shows that itself.
-    fn rigid(&mut self, walk: &mut Walk, t: Tm, under: &Under, read: bool) -> bool {
-        if self.of_items.is_given_up() {
-            return false;
-        }
-        let terms = self.terms;
-        let (head, ref args) = terms.applied(t);
-        let node = terms.node(head);
-        let new = self.names_among_from(t, under.0, &walk.left, 0)
-            || !walk.unmet.is_empty() && terms.flags(t) & term::LEVEL != 0;
-        let (more, handed) = (
-            std::mem::take(&mut walk.more),
-            std::mem::take(&mut walk.handed),
-        );
-        let former = matches!(
-            node,
-            Node::Data(..)
-                | Node::Rec(..)
-                | Node::Record(..)
-                | Node::Con(..)
-                | Node::Pi(..)
-                | Node::RecTy(..)
-                | Node::Type(_)
-                | Node::Ext(..)
-        );
-        let constant = matches!(node, Node::Data(..) | Node::Record(..));
-        if constant && more > 0 {
-            let beyond = BitSet::first(more as usize).up(walk.params as usize);
-            walk.places = walk.places.or(&beyond);
-        }
-        if !new && more == 0
-            || !walk.seen.insert((t, under.clone(), read))
-            || more > 0 && !constant && !matches!(node, Node::Def(..))
-        {
-            return former;
-        }
-        self.deeper();
-        match node {
-            Node::Var(x) if under.generic(x) && read => {
-                args.iter()
-                    .for_each(|&a| _ = self.rigid(walk, a, under, false));
-            }
-            Node::Var(x) if x >= under.0 => {
-                let generic = |&a| Some(terms.var(a).filter(|&y| under.generic(y))? as usize);
-                let all = args.iter().map(generic).collect::<Option<BitSet>>();
-                if all.is_some_and(|all| all.len() == args.len()) {
-                    let place = (walk.params - 1 - (x - under.0)) as usize;
-                    if (handed || !args.is_empty()) && !walk.places.has(place) {
-                        walk.applied.add(place);
-                    }
-                    walk.places.add(place);
-                    walk.left.remove((x - under.0) as usize);
-                    return true;
-                }
-            }
-            Node::Data(d, sort, ls) => {
-                self.rigid_levels(walk, terms.levels(ls));
-                let ty = self.data(d).info().sorts[sort as usize].former_ty;
-                self.rigid_along(walk, ty, (args, None), under);
-            }
-            Node::Record(r, ls) => {
-                self.rigid_levels(walk, terms.levels(ls));
-                let ty = self.record(r).derived.get().expect("installed").former_ty;
-                self.rigid_along(walk, ty, (args, None), under);
-            }
-            Node::Def(d, ls) => {
-                let inner = self.forced_of(d, walk.held, args.len() + more as usize);
-                if read || inner.former {
-                    let (ty, levels) = (self.type_text(d), self.inst_levels(inner.levels, ls));
-                    let beyond = (inner.places.down(args.len())).and(&BitSet::first(more as usize));
-                    walk.places = walk.places.or(&beyond.up(walk.params as usize));
-                    self.rigid_levels(walk, terms.levels(levels));
-                    self.rigid_along(walk, ty, (args, Some(&inner)), under);
-                }
-                return inner.former;
-            }
-            _ if !args.is_empty() => {}
-            Node::Con(c, fields) => {
-                let con = self.con_ref(c);
-                let types = &self.data(con.data).info().cons[con.at as usize].fields;
-                for (&field, &ty) in fields.iter().zip(types) {
-                    let read = self.shows_read(ty);
-                    self.rigid(walk, field, under, read);
-                }
-            }
-            Node::Rec(_, fields) => {
-                fields
-                    .iter()
-                    .for_each(|&x| _ = self.rigid(walk, x, under, false));
-            }
-            Node::Lam(Binder::Term | Binder::Dim, body) => {
-                return self.rigid(walk, body, &under.more(1, None), read);
-            }
-            Node::Let(_, _, body) => return self.rigid(walk, body, &under.more(1, Some(0)), read),
-            Node::The(_, x) => return self.rigid(walk, x, under, read),
-            Node::Type(l) => self.rigid_levels(walk, &[l]),
-            Node::Pi(a, b) if !matches!(terms.node(a), Node::PrfSort(_)) => {
-                self.rigid(walk, a, under, true);
-                self.rigid(walk, b, &under.more(1, None), true);
-            }
-            Node::RecTy(_, fields) => {
-                for (&field, k) in fields.iter().zip(0..) {
-                    self.rigid(walk, field, &under.more(k, None), true);
-                }
-            }
-            Node::Ext(n, family, faces) => {
-                self.rigid(walk, family, &under.more(n, None), true);
-                for &[face, u] in faces {
-                    if let Node::Eq(r, s) = terms.node(face)
-                        && let (Node::Var(x), Node::Zero | Node::One) =
-                            (terms.node(r), terms.node(s))
-                    {
-                        let read = self.shows_read(family);
-                        self.rigid(walk, u, &under.more(n, Some(x)), read);
-                    }
-                }
-            }
-            _ => {}
-        }
-        former
+    fn sort_of(&self, x: Extension) -> Option<DataId> {
+        self.bound[x as usize].get().copied()
     }
 }

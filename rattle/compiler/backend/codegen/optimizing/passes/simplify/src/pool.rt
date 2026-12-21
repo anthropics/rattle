@@ -1,343 +1,285 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A move of a constant to a vector register becomes a load, where the constant is among the words
-//! that the caller lays at symbol 0.
+//! Chooses the blocks that start with the image's address in a register, so that a way through the
+//! function forms it once. It is a search, whose plan is checked. A block that ends without the
+//! address sets it for those after it.
 
-ghost { from Rattle.mid.specs.Graph use graph };
-ghost { from Rattle.mid.specs.Grown use Sized, push_row };
-ghost { from Rattle.mid.specs.Shape use Within as Within_ };
-ghost { from Rattle.mid.specs.TheConstants use INSTS };
-ghost { from Rattle.simplify.specs.Kept use Good };
-ghost { from Rattle.simplify.specs.Bounds.Marks use row_at };
-ghost { from Rattle.simplify.specs.Bounds.Lent use ScratchSized };
-ghost {
-  from Rattle.simplify.specs.Pooling use
-    Agrees, Closed, Grows, Handed, High, Imaged, Loaded, Open, Takes, Wrote
-};
-ghost { from Rattle.simplify_theory.specs.Pooled use Pooled, load_of };
+ghost { from Rattle.mid.specs.Edges use Edged, edge_at, edge_count };
+ghost { from Rattle.mid.specs.Grown use Sized, block_row };
+ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
+ghost { from Rattle.simplify.specs.Pooling use Agrees, HandsOn, High, named };
+ghost { from Rattle.simplify.specs.View use Analyzed };
+ghost { from Rattle.simplify_theory.specs.Pooled use Serves };
+ghost { from RattleLemmas.Tests use Passes as T };
 
-pub mod carry;
-
-use crate::Scratch;
 use crate::analyses::Analyses;
-use crate::edit;
-use carry::{Tables, Use};
-use ids::{Class, Label, Run};
-use machine::Width;
-use mid::{Addr, Base, Func, INSTS, Index, Inst, Operand, REGS, Reg};
-use mid_func::build;
+use ids::Label;
+use mid::{BLOCKS, Func, Reg, Term};
+use mid_flow::graph::EDGES;
+use mid_func::regs::{edge, edges};
 
-/// The most numbers that are looked through.
-pub const WORDS: usize = 8192;
+/// Each sweep goes once more round the loops.
+const SWEEPS: u32 = 3;
 
-/// Where the first number lies past the symbol.
-pub const FIRST: u64 = 16;
+/// The start of block b is node 2b, and its end is the next.
+const NODES: usize = 2 * BLOCKS;
 
-/// The number that the row moves to a register of this class.
-fn moved(f: &Func, row: u32, class: Class) -> Option<u64>
-    requires { Sized f.now }
-{
-    let inst = f.insts[row as usize % INSTS];
-    match inst {
-        Inst::Move {
-            dst,
-            src: Operand::Imm { bits },
-        } if f.classes[dst.id as usize % REGS] == class => Some(bits),
-        _ => None,
-    }
-}
-
-/// What a row, alone or with a neighbor, gives a vector register. A register is cleared with no
-/// load.
+/// What a block does with the address, and what the search finds of it.
 #[derive(Clone, Copy)]
-pub enum Wanted {
-    Nothing,
-    One { word: u64 },
-    /// Both words, of which the row moves the low one or the high one.
-    Two { low: u64, high: u64, is_high: bool },
+pub struct Use {
+    /// It loads a number before its first call.
+    pub early: bool,
+    /// It loads one after its last call.
+    pub late: bool,
+    pub calls: bool,
+    /// Some way on from its start loads one before a call, in the same loop or a deeper one.
+    may: bool,
+    /// Each way does, but for those that leave the loop or get stuck.
+    must: bool,
+    enters: bool,
+    hands_on: bool,
 }
 
-fn two(low: Option<u64>, high: Option<u64>, is_high: bool) -> Wanted {
-    match (low, high) {
-        (Some(low), Some(high)) if low | high != 0 => Wanted::Two { low, high, is_high },
-        _ => Wanted::Nothing,
-    }
+pub const UNUSED: Use = Use {
+    early: false,
+    late: false,
+    calls: false,
+    may: false,
+    must: false,
+    enters: false,
+    hands_on: false,
+};
+
+#[derive(Drop)]
+pub struct Tables {
+    pub uses: [Use; BLOCKS],
+    /// The register that holds the address where each block starts, and where it ends.
+    pub enters: [Option<Reg>; BLOCKS],
+    pub leaves: [Option<Reg>; BLOCKS],
+    /// Trees of the nodes that share a register, and the register of each root.
+    parents: [u32; NODES],
+    registers: [Option<Reg>; NODES],
 }
 
-/// What the nth row of the run needs from those words.
-pub fn wants(f: &Func, insts: Run, nth: u32) -> Wanted
-    requires { Sized f.now }
+fn ways(f: &Func, block: usize) -> u32
+    requires { Sized f.now × Edged f.now × (block < f.now.nblocks) }
+    ensures { result ≡ edge_count (block_row f.now block).term }
 {
-    let row = insts.first.saturating_add(nth);
-    if let Some(word) = moved(f, row, Class::Float) {
-        return if word == 0 {
-            Wanted::Nothing
-        } else {
-            Wanted::One { word }
-        };
-    }
-    let low = moved(f, row, Class::Low);
-    if low.is_some() && nth.saturating_add(1) < insts.len {
-        return two(low, moved(f, row.saturating_add(1), Class::High), false);
-    }
-    let high = moved(f, row, Class::High);
-    if high.is_some() && nth > 0 {
-        return two(moved(f, row.saturating_sub(1), Class::Low), high, true);
-    }
-    Wanted::Nothing
+    edges(&f.blocks[block].term)
 }
 
-pub fn find_one(numbers: &[u64], word: u64) -> Option<usize> {
-    for k in 0..numbers.len().min(WORDS) {
-        if numbers[k] == word {
-            return Some(k);
-        }
-    }
-    None
-}
-
-/// Two words start at an even row, which is a multiple of 16 bytes into the image.
-pub fn find_two(numbers: &[u64], low: u64, high: u64) -> Option<usize>
-    ensures { (k : ℕ) → result ≡ Option.some k → k + 1 < 8192 }
-{
-    for k in 0..numbers.len().min(WORDS) / 2 {
-        if numbers[2 * k] == low && numbers[2 * k + 1] == high {
-            return Some(2 * k);
-        }
-    }
-    None
-}
-
-/// The row of the numbers that is thought to hold what the nth row moves.
-fn place(f: &Func, numbers: &[u64], insts: Run, nth: u32) -> Option<usize>
-    requires { Sized f.now }
-{
-    match wants(f, insts, nth) {
-        Wanted::Nothing => None,
-        Wanted::One { word } => find_one(numbers, word),
-        Wanted::Two { low, high, is_high } => {
-            Some(find_two(numbers, low, high)? + is_high as usize)
-        }
-    }
-}
-
-/// The register that the line gives the number in row k, if it does.
-fn takes(numbers: &[u64], inst: Inst, k: usize) -> Option<Reg>
-    ensures { Takes numbers.now inst k result }
-{
-    match inst {
-        Inst::Move {
-            dst,
-            src: Operand::Imm { bits },
-        } if k < numbers.len() && k < WORDS && numbers[k] == bits => Some(dst),
-        _ => None,
-    }
-}
-
-/// A register that holds the start of the image. It is `last` where that has to at the block's end.
-fn image_in(out: &mut Func, held: Option<Reg>, last: Option<Reg>) -> Reg
-    requires { Sized out.old }
-    ensures { Sized out.new × (out.new.full ≡ false → Imaged held last out.old out.new result) }
-{
-    if let Some(image) = held {
-        return image;
-    }
-    let dst = match last {
-        Some(reg) => reg,
-        None => build::fresh(out, Class::Int),
-    };
-    build::push(out, Inst::Address { dst, at: 0 });
-    dst
-}
-
-fn load(out: &mut Func, image: Reg, dst: Reg, k: usize)
-    requires { Sized out.old × (k < 8192) }
-    ensures {
-        Sized out.new
-        × (out.new.full ≡ false
-            → (out.new ≡ push_row out.old (load_of image dst k)) × (out.old.ninsts < INSTS))
-    }
-{
-    let addr = Addr {
-        base: Base::Reg { reg: image },
-        index: Index::None,
-        disp: (FIRST as usize + 8 * k) as i32,
-    };
-    let w = Width::W64;
-    build::push(out, Inst::Load { w, dst, addr });
-}
-
-/// Gives dst the number in row k, and returns the register that holds the start of the image.
-fn load_row(out: &mut Func, held: Option<Reg>, last: Option<Reg>, dst: Reg, k: usize) -> Reg
-    requires { Sized out.old × (k < 8192) }
-    ensures {
-        Sized out.new × (out.new.full ≡ false → Loaded held last dst k out.old out.new result)
-    }
-{
-    let image = image_in(out, held, last);
-    load(out, image, dst, k);
-    image
-}
-
-/// Copies the row, and returns the register that holds the start of the image after it.
-fn copy_line(f: &Func, out: &mut Func, row: u32, held: Option<Reg>) -> Option<Reg>
-    requires { Good f.now × (row < f.now.ninsts) × Sized out.old × Open f.now out.old }
-    ensures {
-        Sized out.new
-        × (out.new.full ≡ false
-            → (ns : List ℕ) → Wrote ns f.now out.old out.new (row_at f.now row) held result)
-    }
-{
-    let inst = f.insts[row as usize];
-    edit::copy_row(f, out, inst);
-    match inst {
-        Inst::Call { .. } => None,
-        _ => held,
-    }
-}
-
-/// Writes the nth row, and returns the register that holds the start of the image after it.
-fn line(
-    f: &Func,
-    out: &mut Func,
-    numbers: &[u64],
-    insts: Run,
-    nth: u32,
-    held: Option<Reg>,
-    last: Option<Reg>,
-) -> Option<Reg>
+/// The block that the nth edge goes to.
+fn way(f: &Func, block: usize, nth: u32) -> usize
     requires {
-        Good f.now
-        × Within_ insts f.now.ninsts
-        × (nth < insts.len)
-        × Sized out.old
-        × Open f.now out.old
-        × High f.now last
+        Sized f.now
+        × Edged f.now
+        × (block < f.now.nblocks)
+        × (nth < edge_count (block_row f.now block).term)
     }
-    ensures {
-        Sized out.new
-        × (out.new.full ≡ false
-            → Wrote numbers.now f.now out.old out.new
-                (row_at f.now (insts.first + nth))
-                held result)
-    }
+    ensures { result ≡ edge_at f.now (block_row f.now block).term nth }
 {
-    let row = insts.first + nth;
-    if let Some(k) = place(f, numbers, insts, nth) {
-        if let Some(dst) = takes(numbers, f.insts[row as usize], k) {
-            return Some(load_row(out, held, last, dst, k));
-        }
-    }
-    copy_line(f, out, row, held)
+    edge(f, &f.blocks[block].term, nth).id as usize
 }
 
-/// Has `last` hold the start of the image.
-fn hand_on(out: &mut Func, held: Option<Reg>, last: Option<Reg>)
-    requires { Sized out.old }
-    ensures { Sized out.new × (out.new.full ≡ false → Handed held last out.old out.new) }
+/// A block past the list's end has none.
+pub fn at(registers: &[Option<Reg>], block: usize) -> Option<Reg>
+    ensures { result ≡ named registers.now block }
 {
-    let Some(dst) = last else {
-        return;
+    if block < registers.len() {
+        registers[block]
+    } else {
+        None
+    }
+}
+
+pub fn serves(held: Option<Reg>, wanted: Option<Reg>) -> bool
+    ensures { T result → Serves held wanted }
+{
+    let Some(wanted) = wanted else {
+        return true;
     };
-    if !carry::serves(held, last) {
-        build::push(out, Inst::Address { dst, at: 0 });
+    match held {
+        Some(held) => held.id == wanted.id,
+        None => false,
     }
 }
 
-/// `first` holds the start of the image where the block starts, and `last` has to where it ends.
-fn block(f: &Func, out: &mut Func, numbers: &[u64], b: Label, first: Option<Reg>, last: Option<Reg>)
-    requires {
-        Good f.now × (b.id < f.now.nblocks) × Sized out.old × Open f.now out.old × High f.now last
-    }
-    ensures {
-        Sized out.new
-        × (out.new.full ≡ false → Closed numbers.now f.now first last out.old out.new b.id)
-    }
+fn is_new(f: &Func, register: Option<Reg>) -> bool
+    ensures { T result → High f.now register }
 {
-    let insts = f.blocks[b.id as usize].insts;
-    let mut held = first;
-    build::start(out, b);
-    for nth in 0..insts.len {
-        held = line(f, out, numbers, insts, nth, held, last);
+    match register {
+        Some(reg) => f.nregs <= reg.id as usize,
+        None => true,
     }
-    hand_on(out, held, last);
-    let term = edit::copy_term(f, out, f.blocks[b.id as usize].term);
-    build::end(out, b, term);
 }
 
-fn use_in(f: &Func, insts: Run) -> Use
-    requires { Sized f.now }
+fn hands_on(f: &Func, enters: &[Option<Reg>], leaves: &[Option<Reg>], block: usize) -> bool
+    requires { Sized f.now × Edged f.now × (block < f.now.nblocks) }
+    ensures { T result → HandsOn f.now enters.now leaves.now block }
 {
-    let mut own = carry::UNUSED;
-    for nth in 0..insts.len {
-        let row = insts.first.saturating_add(nth) as usize;
-        if let Inst::Call { .. } = f.insts[row % INSTS] {
-            own.calls = true;
-            own.late = false;
-        } else if !matches!(wants(f, insts, nth), Wanted::Nothing) {
-            own.early |= !own.calls;
-            own.late = true;
+    let last = at(leaves, block);
+    for k in 0..ways(f, block) {
+        if !serves(last, at(enters, way(f, block, k))) {
+            return false;
         }
     }
-    own
+    is_new(f, last)
 }
 
-fn add_registers(out: &mut Func, count: u32)
-    requires { Sized out.old }
-    ensures { Sized out.new × (out.new.full ≡ false → Grows out.old out.new) }
+/// Whether each block ends with what those after it start with.
+pub fn agrees(f: &Func, enters: &[Option<Reg>], leaves: &[Option<Reg>]) -> bool
+    requires { Sized f.now × Edged f.now }
+    ensures { T result → Agrees f.now enters.now leaves.now }
 {
-    for nth in 0..count {
-        build::fresh(out, Class::Int);
+    for block in 0..f.nblocks {
+        if !hands_on(f, enters, leaves, block) {
+            return false;
+        }
     }
+    serves(None, at(enters, 0))
 }
 
-/// The two lists say what holds the start of the image where each block starts and ends.
-fn write_by(
-    f: &Func,
-    out: &mut Func,
-    numbers: &[u64],
-    enters: &[Option<Reg>],
-    leaves: &[Option<Reg>],
-    registers: u32,
-)
-    requires { Good f.now × Sized out.old × Agrees f.now enters.now leaves.now }
-    ensures {
-        Sized out.new × (out.new.full ≡ false → Pooled numbers.now (graph f.now) (graph out.new))
-    }
+fn row(block: Label) -> usize
+    ensures { result < BLOCKS }
 {
-    edit::begin(f, out);
-    edit::name_blocks(f, out);
-    add_registers(out, registers);
-    for b in 0..f.nblocks {
-        let (first, last) = (carry::at(enters, b), carry::at(leaves, b));
-        block(f, out, numbers, Label { id: b as u32 }, first, last);
-    }
+    block.id as usize % BLOCKS
 }
 
-/// Returns how many registers the plan names.
-fn plan(f: &Func, a: &mut Analyses, t: &mut Tables) -> u32
-    requires { Good f.now }
-    ensures { a.new.live ≡ a.old.live }
+/// The source of the nth edge into the block.
+fn source(a: &Analyses, block: usize, nth: u32) -> usize
+    ensures { result < BLOCKS }
 {
-    for b in 0..f.nblocks {
-        t.uses[b] = use_in(f, f.blocks[b].insts);
-    }
-    a.update(f);
-    t.search(f, a)
+    let first = a.graph.preds[block % BLOCKS].first;
+    row(a.graph.sources[first.saturating_add(nth) as usize % EDGES])
 }
 
-/// Builds in `out` the function with those moves as loads.
-pub fn write(f: &Func, out: &mut Func, numbers: &[u64], s: &mut Scratch)
-    requires { Good f.now × Sized out.old × ScratchSized s.old }
-    ensures pooled {
-        Sized out.new × (out.new.full ≡ false → Pooled numbers.now (graph f.now) (graph out.new))
+impl Tables {
+    fn look_ahead(&mut self, f: &Func, a: &Analyses, block: usize)
+        requires { Sized f.now × Edged f.now × (block < f.now.nblocks) }
+    {
+        let (mut may, mut must) = (false, true);
+        for k in 0..ways(f, block) {
+            let to = way(f, block, k) % BLOCKS;
+            let is_stuck = matches!(f.blocks[to].term, Term::Stuck);
+            if a.loops.depth[to] >= a.loops.depth[block] && !is_stuck {
+                may |= self.uses[to].may;
+                must &= self.uses[to].must;
+            }
+        }
+        let own = &mut self.uses[block];
+        own.may = own.early || (may && !own.calls);
+        own.must = own.early || (may && must && !own.calls);
     }
-    ensures sized { ScratchSized s.new }
-{
-    let registers = plan(f, &mut s.analyses, &mut s.pool);
-    if carry::agrees(f, &s.pool.enters, &s.pool.leaves) {
-        return write_by(f, out, numbers, &s.pool.enters, &s.pool.leaves, registers);
+
+    /// Whether one way in brings the address, and each other does too or loses nothing by setting
+    /// it.
+    fn is_brought(&self, f: &Func, a: &Analyses, block: Label) -> bool {
+        let must = self.uses[row(block)].must;
+        let mut brings = false;
+        for k in 0..a.graph.preds[row(block)].len {
+            let from = source(a, row(block), k);
+            let before = self.uses[from];
+            if before.late || (before.enters && !before.calls) {
+                brings = true;
+            } else if !must || !matches!(f.blocks[from].term, Term::Jump { .. }) {
+                return false;
+            }
+        }
+        brings
     }
-    write_by(f, out, numbers, &[], &[], 0);
+
+    fn root(&mut self, node: usize) -> usize
+        ensures { result < 2 * BLOCKS }
+    {
+        let mut at = node % NODES;
+        for step in 0..NODES {
+            let parent = self.parents[at] as usize % NODES;
+            if parent == at {
+                break;
+            }
+            self.parents[at] = self.parents[parent];
+            at = parent;
+        }
+        at
+    }
+
+    fn unite(&mut self, one: usize, other: usize) {
+        let (one, other) = (self.root(one), self.root(other));
+        self.parents[one.max(other)] = one.min(other) as u32;
+    }
+
+    /// Puts the block's start with the ends that lead to it, and with its own if it keeps the
+    /// address.
+    fn join(&mut self, a: &Analyses, block: Label) {
+        let start = 2 * row(block);
+        if !self.uses[row(block)].calls {
+            self.unite(start, start + 1);
+        }
+        for k in 0..a.graph.preds[row(block)].len {
+            let from = source(a, row(block), k);
+            self.unite(start, 2 * from + 1);
+            self.uses[from].hands_on = true;
+        }
+    }
+
+    /// The register of the node's tree, if it is wanted. The first to ask gets the next one.
+    fn register(&mut self, is_wanted: bool, node: usize, next: &mut u32) -> Option<Reg> {
+        if !is_wanted {
+            return None;
+        }
+        let root = self.root(node);
+        if self.registers[root].is_none() {
+            self.registers[root] = Some(Reg { id: *next });
+            *next = next.saturating_add(1);
+        }
+        self.registers[root]
+    }
+
+    /// Returns how many registers it names, after the function's own.
+    fn name(&mut self, f: &Func, a: &Analyses) -> u32
+        requires { Sized f.now }
+    {
+        for node in 0..2 * f.nblocks {
+            self.parents[node] = node as u32;
+            self.registers[node] = None;
+        }
+        for b in 0..f.nblocks {
+            if self.uses[b].enters {
+                self.join(a, Label { id: b as u32 });
+            }
+        }
+        let mut next = f.nregs as u32;
+        for b in 0..f.nblocks {
+            self.enters[b] = self.register(self.uses[b].enters, 2 * b, &mut next);
+            self.leaves[b] = self.register(self.uses[b].hands_on, 2 * b + 1, &mut next);
+        }
+        next.saturating_sub(f.nregs as u32)
+    }
+
+    /// Goes from `uses` to `enters` and `leaves`, and returns how many registers they name. A loop
+    /// keeps the address only if each turn needs it.
+    pub fn search(&mut self, f: &Func, a: &Analyses) -> u32
+        requires { Sized f.now × Edged f.now × Analyzed a.now f.now }
+    {
+        let reached = a.graph.norder;
+        for sweep in 0..SWEEPS {
+            for i in 0..reached {
+                self.look_ahead(f, a, a.graph.order[reached - 1 - i].id as usize);
+            }
+        }
+        for i in 1..reached {
+            let b = row(a.graph.order[i]);
+            let own = &mut self.uses[b];
+            own.enters = own.must || (own.may && !a.loops.is_head[b]);
+        }
+        for sweep in 0..SWEEPS {
+            for i in 1..reached {
+                let block = a.graph.order[i];
+                let stays = self.uses[row(block)].enters && self.is_brought(f, a, block);
+                self.uses[row(block)].enters = stays;
+            }
+        }
+        self.name(f, a)
+    }
 }

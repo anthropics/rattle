@@ -1,32 +1,45 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A method may lend from `self` for as long as the `dyn` lasts.
+//! The types that a `dyn` can hide.
 
-pub trait Named {
-    fn name(&self) -> &u8;
+pub mod lending;
+
+pub trait Size {
+    fn size(&self) -> u8;
 }
 
-pub struct Borrowed<'a>(&'a mut u8);
+pub fn of_any(it: &dyn Size) -> u8 {
+    it.size()
+}
 
-impl Named for Borrowed<'_> {
-    fn name(&self) -> &u8 {
-        &*self.0
+pub fn of_lasting<'a, T: Size + 'a>(it: &'a T) -> u8 {
+    it.size()
+}
+
+/// `T` outlives any lifetime within the call.
+pub fn of_generic<const N: usize, T: Size + Send>(it: &T) -> u8 {
+    of_any(it) ^ of_lasting(it)
+}
+
+pub trait One {
+    fn get(&self) -> u8
+        ensures { result ≡ 1 };
+}
+
+/// Its value depends on the target.
+pub struct Offset(isize);
+
+impl One for Offset {
+    fn get(&self) -> u8 {
+        1
     }
 }
 
-pub fn name_of<'r, 'a>(it: &'r (dyn Named + 'a)) -> &'r u8 {
-    it.name()
+pub fn get_any(it: &dyn One) -> u8 {
+    it.get()
 }
 
-pub fn of_borrowed<'r>(it: &'r Borrowed<'_>) -> &'r u8 {
-    name_of(it)
-}
-
-pub fn as_named<'a, T: Named + 'a>(it: &'a T) -> &'a dyn Named {
-    it
-}
-
-pub fn of_generic<T: Named + Send>(it: &T) -> u8 {
-    *name_of(it)
+pub fn get_offset(it: &Offset) -> u8 {
+    get_any(it)
 }

@@ -1,191 +1,115 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Any code may start a thread that never returns. A spawn leaves a share of `running` in the
--- child's name, and the child takes it out only by binding itself to end. `main` starts with the
--- whole and hands it in. So every thread returns once `main` has, unless the program may detach.
-mod Tour {𝓁} where
-from Prim.Native.Nat use ℕ, ◌<◌
-from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update, never
-from RattleAssertions.Quantifiers use exists
-from RattleAssertions.Shares use half, whole
+-- The programs with handles, and a child that retires and then runs on.
+mod Whole {𝓁} where
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Resources
 from RattleContracts.AtomicSteps {𝓁} use HasAtomics
 from RattleContracts.Crate {𝓁} use Implements, Sees, declares
-from RattleContracts.Forms.Header {0, 𝓁} use MeetsSpec, confined, signature_of
-from RattleContracts.Main {𝓁} use IsAdequate, main_call, program_for
-from RattleContracts.Proofs.Spec {0, 𝓁} use by_conjuncts
-from RattleContracts.Threads.Joining {𝓁} use may_detach
-from RattleContractsTests.Memory.Heap.Closing {𝓁} use with_heap
-from RattleContractsTests.Support.Claims {𝓁} use ensures_silently, if_retries_end
+from RattleContracts.Main {𝓁} use
+    Executable, ExecutableProof, InExecutable, IsAdequate, guarantee_for, incorrect, main_call,
+    program_for
+from RattleContracts.Theorem {𝓁} use apart, no_more, ◌&◌
+from RattleContractsTests.Memory.Heap.Interface {𝓁} use plain_callee
+from RattleContractsTests.Memory.Heap.Pages {𝓁} use pages_crate, pages_proved
+from RattleContractsTests.Support.Endless.Control use entry_of
+from RattleContractsTests.Support.Harness {𝓁} use
+    HasARun, IsPlain, chip_has_atomics, executable, passes, plain_main, plain_proof
+from RattleContractsTests.Support.Hosted {𝓁} use hosted, hosted_where, is_hosted
+from RattleContractsTests.Support.Lingering use is_left_spinning
+from RattleContractsTests.Support.Stalling use Spins, content, going_round, with_a_frame
 from RattleContractsTests.Support.Targets use Chip, little64
-from RattleContractsTests.Threads.Joining.Detaching {𝓁} use
-    detaches_directly, detaches_through_a_bound, detaches_through_a_dyn, leaving_program,
-    needs_to_detach
 from RattleContractsTests.Threads.Joining.Handles {𝓁} use
-    child, child_declared, halved, handle_exports, join, join_contract, join_meets, one_id, start,
-    start_contract, start_meets, two_id
-from RattleContractsTests.Threads.Joining.Whole {𝓁} use
-    IsChild, child_is_accepted, joining, joins_one, joins_two, straggler, straggler_is_left,
-    straggler_would_link
-from RattleContractsTests.Threads.Sync.Borrowing {𝓁} use borrowing
-from RattleContractsTests.Threads.Sync.Claims {𝓁} use joined_by, sees_the_write
-from RattleContractsTests.Threads.Sync.JoinProof {𝓁} use join_crate
-from RattleGuarantees.Guarantee use ThreadsReturn
+    HandlesDeclare, IsZeroOrOne, child, child_meets, child_spec, child_that, handle_crate,
+    handle_exports, handles_proved, main_contract, main_fold, one_declared, one_id, two_declared,
+    two_id
+from RattleContractsTests.Threads.Joining.Spin {𝓁} use
+    spin_call, spin_crate, spin_exports, spin_id, spin_proved
+from RattleLanguage.Syntax use Function, call, constant, function, raw_pointer, u8
 from RattleLanguage.Types use Declarations
-from RattleMachine.Machine use Starts, State
-from RattleOwnership.Formula {𝓁} use ftrue
-from RattleOwnership.Formula.Binders use ftruth
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-use RattleOwnership.Stage
-from RattleSep.Conclusion use OthersReturn
-from RattleSep.Memory {𝓁} use no_permissions
-from RattleSep.Operations.Ledger.Joining {𝓁} use not_retired
-from RattleSep.Script {𝓁} use ◌▸◌
-from RattleSep.State.Roll {𝓁} use none_beside_whole, running_halve
+from RattleOwnership.Setting {𝓁} use Setting, the_base, the_declarations
+from RattleOwnership.Values use int_type
 from RattleSep.Statements.Features use HasThreads
-from RattleSpecs.Accounts use Account, account_of
-from RattleSpecs.Contract {𝓁} use the_logic
-from RattleSpecs.Forms.Header {0, 𝓁} use Header, a_change, header
-from RattleSpecs.Forms.Picking {0, 𝓁} use Caller
-from RattleSpecs.Owing {0, 𝓁} use changing_spec
-from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, assoc', first, itself, mono, ◌⨾◌
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give, there_is
-from RattleSpecs.Proofs.SepScript {𝓁} use entailed
-from RattleSpecs.Proofs.SepTriple {𝓁} use strengthen, weaken
-from RattleSpecs.Termination use returns
-from RattleTriples.Measure use no_calls
-from RattleTriples.Memory {𝓁} use Machine, has_retired, running
-from RattleTriples.Milestones {𝓁} use free
-from RattleTriples.State.Ledger {𝓁} use ledger
-from std.Bool use false, true
+from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use itself
 from std.List use [], ◌∷◌
-from std.Option use some
-from std.Path use refl, sym, ◌≡◌
+from std.Path use refl
 
--- ---- fn child(done) partial { done.store(1); wake_all(done) }
+abbrev pub joining : (its_child : Function) (main : ℕ) → Chip → Executable
+joining its_child main chip =
+    executable chip [ pages_crate, spin_crate, handle_crate its_child ] main (int_type u8) main_fold
+      IsZeroOrOne
 
--- It retires just before the store, which carries its share to whoever joins it.
-a_partial_child : IsChild child
-a_partial_child = child_is_accepted
+-- A proof of the child, from all that its crate sees.
+pub record IsChild (its_child : Function) : Type (𝓁 + 3) where
+  pub meets : ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃A : HasAtomics⦄ ⦃has_threads : HasThreads⦄
+      → Sees spin_exports
+      → Sees handle_exports
+      → Implements its_child [] child_spec
 
--- ---- fn start(done) -> bool { spawn(child, done) }, and fn join(done: Handle)
+links : (its_child : Function) (main : ℕ) (chip : Chip)
+    → IsPlain (joining its_child main chip)
+    → ((D : Declarations)
+        → HandlesDeclare ⦃D = D⦄ (plain_callee main) (row_of (main_contract ⦃D = D⦄)))
+    → IsChild its_child
+    → IsAdequate (joining its_child main chip)
+links its_child main chip checks declared is_child =
+    passes e (record { checks = checks; proof = proof })
+  where
+    e : Executable
+    e = joining its_child main chip
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃A : HasAtomics⦄ ⦃has_threads : HasThreads⦄
-    (handles : Sees handle_exports) where
-  -- It returns with the child still running, so its contract shows a smaller share.
-  start_lends : Implements start [] (changing_spec start_contract)
-  start_lends = start_meets (handles.defines {id = 1900} refl) (declares handles child_declared)
+    proof : ⦃R : Resources⦄ ⦃S : Setting⦄ → InExecutable e → ExecutableProof e
+    proof inside =
+        let (maps, (spins, (me, _))) = inside.sees in
+        plain_proof inside refl
+          (hosted (is_hosted inside refl) no_more
+              λ R S os _. let instance mapping = os.mapping in pages_proved ⦃R = R⦄ ⦃S = S⦄,
+            (apart no_more λ R S _. spin_proved ⦃R = R⦄ ⦃S = S⦄,
+            (hosted_where (is_hosted inside refl) (λ D. HasAtomics ⦃D = D⦄)
+              (chip_has_atomics inside chip refl) (maps & spins & me & no_more)
+              λ R S os _ met maps spins me.
+                let instance threads = os.threads in
+                handles_proved ⦃R = R⦄ ⦃S = S⦄ ⦃A = met.0⦄ (me.defines {id = 1900} refl) me maps
+                  its_child (is_child.meets ⦃R = R⦄ ⦃S = S⦄ ⦃A = met.0⦄ spins me),
+            tt)))
+          (plain_main {c = main_contract} (declares me (declared _)) (λ _. tt) (λ _. refl)
+            (λ _. ((tt, refl), itself)) λ _ _. itself)
 
-  -- It gives back the share that the handle's model names.
-  join_gives_back : Implements join [] (changing_spec join_contract)
-  join_gives_back = join_meets (handles.defines {id = 1900} refl)
+pub child_is_accepted : IsChild child
+child_is_accepted = record { meets = λ _ me. child_meets (me.defines {id = 1900} refl) }
 
-  -- The same as a spec, whose triple names the account before the call and after it.
-  abbrev join_header : Header
-  join_header =
-      let c = join_contract.contract in
-      header
-        (confined
-          (signature_of c.parameters c.result c.Ghost (Unit {0}) c.arguments c.pre λ _ _ _. ftrue))
-        [ a_change (Unit {0})
-            (λ _ _. record { fold = returns no_calls; waits_below = 1; alive = Stage.below 0 })
-            (λ _ _ _. ftrue)
-            λ a _ before _ after. ftruth (join_contract.after a tt before ≡ after) ]
+pub joins_one : (chip : Chip) → IsAdequate (joining child one_id chip)
+joins_one chip = links child one_id chip refl (λ _. one_declared) child_is_accepted
 
-  join_meets_its_spec : MeetsSpec join [] join_header
-  join_meets_its_spec =
-      by_conjuncts join [] join_header
-        (λ _ z arguments typed.
-            let a = z.picked.0 in
-            let caller : Caller join_contract.contract = record {
-              picked = a;
-              token = z.token;
-              thread = z.thread;
-              lasts = z.lasts;
-              suits = z.suits.0;
-            } in
-            strengthen (for_each λ e. mono itself (mono itself (first _)) ⨾ give e) (
-              weaken (join_gives_back caller arguments typed) λ _. for_each λ has_type.
-                mono itself (
-                  for_each λ _. choosing _ (join_contract.after a tt (account_of z.thread)) (
-                    mono itself (
-                      mono itself (
-                        choosing _ tt (
-                          alone
-                          ⨾ mono itself (give λ i. join_contract.after a tt (sym z.suits.1 i)))))))
-                ⨾ give has_type),
-          tt)
+pub joins_two : (chip : Chip) → IsAdequate (joining child two_id chip)
+joins_two chip = links child two_id chip refl (λ _. two_declared) child_is_accepted
 
-mod _ ⦃D : Declarations⦄ (g : start_contract.contract.Ghost) (before : Account) where
-  half_is_lent : (start_contract.after g true before).running ≡ some (half (halved g.0))
-  half_is_lent = refl
+both_run : HasARun (joining child one_id) × HasARun (joining child two_id)
+both_run = (refl, refl)
 
-  a_failed_spawn_lends_nothing : (start_contract.after g false before).running ≡ some (halved g.0)
-  a_failed_spawn_lends_nothing = refl
+-- ---- fn child(done) { done.store(1); wake_all(done); spin() }
 
--- ---- A total main { start(a); start(b); join(a); join(b) }, which joins the older child first
+abbrev pub straggler : Function
+straggler = child_that λ done. call done (function spin_id []) [ constant raw_pointer 0 ]
 
-every_thread_returns : (chip : Chip)
-    → let e = joining child two_id chip in
-      ThreadsReturn (program_for e) (main_call e) if_retries_end
-every_thread_returns chip =
-    let correct =
-      ensures_silently (joining child two_id chip) (λ n. n < 2) (λ _ _ h. h.lower)
-        (joins_two chip) in
-    correct.threads_return _ refl refl
+pub straggler_would_link : IsChild straggler → IsAdequate (joining straggler one_id little64)
+straggler_would_link = links straggler one_id little64 refl λ _. one_declared
 
--- ---- A partial main that calls join(a, b) on partial closures
-
--- That `join` has an ordinary contract (`Together/Join.antt`), so its caller keeps its share. If
--- `main` returns, so does every other thread.
-others_return : (chip : Chip) (initial : State)
-    → let e = with_heap (joined_by chip borrowing join_crate) in
-      Starts (program_for e) (main_call e) initial → OthersReturn (program_for e) e.outside initial
-others_return chip initial starts = ((sees_the_write chip).keeps initial starts).others_return refl
-
--- ---- A total main { spawn(spin) }, where spin is loop {}
-
--- With the permission, shares are free and the process still ends.
-may_leave_a_thread : (chip : Chip) → IsAdequate (leaving_program may_detach 1911 chip)
-may_leave_a_thread = detaches_directly
-
--- Without it, a run refutes the claim.
-must_say_so : ¬ (IsAdequate (leaving_program no_permissions 1911 little64))
-must_say_so = needs_to_detach
-
--- A closure that detaches goes through generic code and a `dyn` as any permission does.
-through_a_bound : (chip : Chip) → IsAdequate (leaving_program may_detach 1912 chip)
-through_a_bound = detaches_through_a_bound
-
-through_a_dyn : (chip : Chip) → IsAdequate (leaving_program may_detach 1913 chip)
-through_a_dyn = detaches_through_a_dyn
-
--- ---- fn child(done) partial { done.store(1); wake_all(done); spin() }
-
--- If it had a proof then main { start(a); join(a) } would link, as it does with the first child.
-links_with_the_first : (chip : Chip) → IsAdequate (joining child one_id chip)
-links_with_the_first = joins_one
-
-straggler_is_refused : ¬ (IsChild straggler)
-straggler_is_refused proof = straggler_is_left (straggler_would_link proof)
-
-mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  -- The reason: a partial loop or call needs `free`.
-  retired_is_not_free : (me : ℕ) (P : Assertion) → Update ledger (has_retired me ∗ free me P) never
-  retired_is_not_free me P = entailed (mono itself (first _)) ▸ not_retired me
-
-  -- ---- A type that forgets which share it holds, as a `dyn` does with its value's model
-
-  -- An unknown share can't stand in for the missing half, or `running whole` would be false.
-  forgotten_is_lost :
-      M.joins_all ≡ true
-      → running (half whole) ∗ exists running ⊢ running whole
-      → running whole ⊢ never
-  forgotten_is_lost joins mends =
-      running_halve whole
-      ⨾ mono itself (running_halve (half whole))
-      ⨾ assoc' _ _ _
-      ⨾ mono (mono itself (there_is running (half (half whole))) ⨾ mends) itself
-      ⨾ none_beside_whole _ joins
+pub straggler_is_left : ¬ (IsAdequate (joining straggler one_id little64))
+straggler_is_left =
+    let e = joining straggler one_id little64 in
+    let entry = entry_of (program_for e) spin_call in
+    let spins : Spins (program_for e) spin_call = record {
+      entry = content entry tt;
+      framed = content (with_a_frame entry) tt;
+      top = content (going_round (with_a_frame entry)) tt;
+      enters = refl;
+      reserves_first = refl;
+      first_round = refl;
+      next_round = refl;
+    } in
+    incorrect e (
+      is_left_spinning (program_for e) (main_call e) [ (0, 80), (1, 4), (0, 4) ] (guarantee_for e)
+        spin_call spins (refl, refl) refl)

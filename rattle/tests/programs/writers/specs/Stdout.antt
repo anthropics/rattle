@@ -1,42 +1,68 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from Rattle.writers.specs.Bytes use Greets, Taken, output
-from RattleDenotation.Platform use Exchange
-from RattleDescriptions.Io.Sessions use OwnStep, Step
-from RattleDescriptions.Io.Tokens use fown_calls
-from RattleOwnership.Ends use Ends
-from RattleOwnership.Formula use Definition, Formula, ftrue
-from RattleOwnership.Formula.Binders use fsome
-from RattleOwnership.Model use Model, left_of, number_of, right_of, unlisted
-from native.Bool use eqb
-from std.List use List, map
-from std.Logic use Lift
-from std.Option use none
-from std.Path use ◌≡◌
+//! Greets a buffer and a file through one trait, both generically and through a `dyn`.
 
-abbrev pub taken_in : Model → Taken
-taken_in model = record {
-  bytes = map number_of (unlisted (left_of model));
-  failed = eqb (number_of (right_of model)) 1;
+mod stdout;
+mod write;
+
+use core::mem;
+use std::io::Errno;
+use stdout::Stdout;
+use vec::Vec;
+use write::{Write, write_all};
+
+fn greet<W: Write>(writer: &mut W) -> Result<(), Errno>
+    requires { W-Write.Allows ((W-Write.written writer.old).bytes ++ specs.greeting) }
+    ensures takes { specs.Took (W-Write.written writer.old) specs.greeting (W-Write.written writer.new) result }
+    ensures stays { W-Write.finally writer.new ≡ W-Write.finally writer.old }
+{
+    write_all(writer, &[104, 105, 10])
 }
 
-abbrev pub decode_taken : Ends → Model → Taken
-decode_taken _ = taken_in
+fn greet_any(mut writer: &mut (dyn Write + Send + 'static)) -> Result<(), Errno>
+    requires { dyn-Write.Allows ((dyn-Write.written writer.old).bytes ++ specs.greeting) }
+    ensures { specs.Took (dyn-Write.written writer.old) specs.greeting (dyn-Write.written writer.new) result }
+{
+    let outcome = greet(&mut writer);
+    mem::drop(writer);
+    outcome
+}
 
--- What `main` allows, at the logic's level.
-abbrev pub MayGreet {𝓁} : Step → Type 𝓁
-MayGreet step = Lift {0, 𝓁} (OwnStep Greets step)
+fn greet_twice<W: Write + Send + 'static>(writer: &mut W) -> Result<(), Errno>
+    requires once { W-Write.Allows ((W-Write.written writer.old).bytes ++ specs.greeting) }
+    requires twice { W-Write.Allows ((W-Write.written writer.old).bytes ++ specs.greetings) }
+    ensures { specs.Took (W-Write.written writer.old) specs.greetings (W-Write.written writer.new) result }
+{
+    greet(writer)?;
+    greet_any(writer)
+}
 
-abbrev pub log_after {𝓁} : (written : Taken) → Formula {𝓁}
-log_after written =
-    fsome ((calls : List Exchange) × Greets calls × (output calls ≡ written))
-      λ it. fown_calls MayGreet it.0
+struct Finished {
+    out: Stdout,
+    status: u8,
+}
 
--- A `&` to it can do nothing.
-abbrev pub stdout_definition {𝓁} : Definition {𝓁}
-stdout_definition = record {
-  owned = λ model _. log_after (taken_in model);
-  lent = λ _ _ _. ftrue;
-  pinned = none;
+fn run(mut out: Stdout) -> Finished
+    requires { out.bytes ≡ [] }
+    ensures { specs.Ends result.status result.out }
+{
+    let mut buffer: Vec<u8> = Vec::new();
+    if let Ok(()) = greet_twice(&mut buffer) && buffer.len() != 6 {
+        return Finished { out, status: 2 };
+    }
+
+    let status = match greet_twice(&mut out) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    };
+    Finished { out, status }
+}
+
+fn main() -> u8
+    always io { specs.Own specs.Greets io.log }
+    ensures io { specs.Ends result (specs.output (specs.all_calls io.log)) }
+{
+    let Finished { out: Stdout {}, status } = run(Stdout {});
+    status
 }

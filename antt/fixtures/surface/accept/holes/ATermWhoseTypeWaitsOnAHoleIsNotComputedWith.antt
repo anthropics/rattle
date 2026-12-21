@@ -2,40 +2,34 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A hole that a type hangs on lets a comparison of types wait for ever. The term so let through is not computed with
--- (s5 §5.3 "A term waits for its type"). Guards against applying `suc zero` as a function,
--- which ended in "internal error in antt". No filling fits any of them, which antt does not see: a hole is never solved.
+-- As ACompositionOnAHoleWaitsForTheHoleInALaterRunToo, in one function. The wait: `f q0` is a `_` that the last clause's face decides. The hole is a tube of
+-- the composition in the `lq` case, through a `where`-bound `g`. Filled, the text also needs its `_` written out (`f q0 = zero`): the face of the last clause
+-- decides it only while a hole stands.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+abbrev sel : ℕ → ℕ → ℕ
+sel zero x = x
+sel (suc n) x = suc x
 
-abbrev idf : (A : Type 0) → A → A
-idf A x = x
+data T : Type 0 where
+  q0 : T
+  q1 : T
+  pt : T
+  nd : T → T → T
+  lq : (i : 𝕀) → T [ i = 0 ↦ pt | i = 1 ↦ pt ]
+  sq : (i j : 𝕀) → T [ i = 0 ↦ nd q0 (lq j) | i = 1 ↦ nd q0 (lq j) | j = 0 ↦ nd q0 pt | j = 1 ↦ nd q0 pt ]
+  lr : (i : 𝕀) → T [ i = 0 ↦ q0 | i = 1 ↦ q1 ]
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev G : ℕ → Type 0
-G zero = ℕ → ℕ
-G (suc n) = ℕ
-
-abbrev pick : (n : ℕ) → Vec ℕ n → G n
-pick _ nil = λ x. x
-pick _ (cons a v) = a
-
-abbrev atATypeArgument : ℕ
-atATypeArgument = let b : ℕ → ℕ = idf ? (suc zero) in let v : Vec ℕ (b zero) = nil in zero
-
-abbrev atALetBoundType : ℕ
-atALetBoundType = let T : Type 0 = ? in let z : T = suc zero in let b : ℕ → ℕ = z in let v : Vec ℕ (b zero) = nil in zero
-
-abbrev underAFunctionIntoType : ℕ
-underAFunctionIntoType = let n : ℕ = ? in let z : F n = suc zero in let b : ℕ → ℕ = z in let v : Vec ℕ (b zero) = nil in zero
-
-abbrev atAnIndex : ℕ
-atAnIndex = let n : ℕ = ? in let v : Vec ℕ n = cons zero nil in let w : Vec ℕ zero = v in let u : Vec ℕ (pick zero w zero) = nil in zero
+abbrev f : T → ℕ
+f q0 = _
+f q1 = zero
+f pt = suc zero
+f (nd x y) = sel (f x) (f y)
+f (lq i) = hcom 0 1 (suc zero) [ i = 0 ↦ _. suc zero | i = 1 ↦ k. g k ]
+  where
+    g : (k : 𝕀) → ℕ [ k = 0 ↦ suc zero | k = 1 ↦ suc zero ]
+    g = ?
+f (sq i j) = suc zero
+f (lr i) = zero

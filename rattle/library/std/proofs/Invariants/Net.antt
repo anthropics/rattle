@@ -1,63 +1,93 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The loops that parse and show an address.
+-- The loops and recursions of `BTreeMap`.
 from RattleGenerated.Prelude use ThisTarget
-mod Net {𝓁} ⦃this_target : ThisTarget⦄ where
-
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+mod Ordered {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 use Rattle.std.crate.given {𝓁} as asked_for
-from Rattle.std.specs.System.Net use after_colons, joined, leading_zeros, longest_zeros
-use Rattle.std.specs.System.NetReading as reading
+from Rattle.std.crate.proofs.Collections.Ordered.Walks.Reading {𝓁} use read_shape
+from Rattle.std.specs.Collections.Nodes.Balance use IsBalanced, IsTree, shape, total
+from Rattle.std.specs.Collections.Nodes use Node, shape_of
+from RattleOwnership.Model use left_of, right_of
 from RattleOwnership.References use MutValue
-from native.Bool use eqb
-from native.List use drop, length
-from std.Bool use cond
-from std.List use List, ◌++◌
-from std.Option use some
-from std.Path use ◌≡◌
+from native.List use length
+from std.List use List
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub net-parse-take_number : asked_for.net-parse-take_number-given
-net-parse-take_number = record {
-  loop-number = λ now. 
-      reading.number_from now.most now.number now.rest.now ≡ reading.take_number now.args.text.now now.most;
-  loop-number-measure = λ now. length now.rest;
+abbrev pub collections-btree_map-position-impl-Node-K-V-first_leaf :
+    (g : _) → asked_for.collections-btree_map-position-impl-Node-K-V-first_leaf-given g
+collections-btree_map-position-impl-Node-K-V-first_leaf _ = record {
+  loop-node = λ it.
+      (height : ℕ) → IsBalanced height (shape_of it.args.self.now)
+      → (lower : ℕ) × (it.path.shift + 6 * height ≡ 57 + 6 * lower) × IsBalanced lower (shape_of it.node.now);
+  loop-node-measure = λ it. it.path.shift;
 }
 
-abbrev pub net-parse-take_segment : asked_for.net-parse-take_segment-given
-net-parse-take_segment = record {
-  loop-room = λ now. now.room ≤ 3 × now.segment < 2 ^ (4 * (4 - now.room))
-      × (some (reading.segment_from now.room now.segment now.rest.now) ≡ reading.take_segment now.args.text.now);
-  loop-room-measure = λ now. now.room;
+pub collections-btree_map-raw-RawMap-is_parametric : asked_for.collections-btree_map-raw-RawMap-is_parametric-goal
+unfolding shape total
+collections-btree_map-raw-RawMap-is_parametric _ _ _ π key value m =
+    let same = read_shape π π key value (left_of (right_of m)) in
+    let count = ap total same in
+    (λ it. record {
+        lower = record { is_tree = subst IsTree (sym same) it.lower.is_tree; counts = it.lower.counts ∙ sym count };
+      },
+      λ it. record {
+        lower = record { is_tree = subst IsTree same it.lower.is_tree; counts = it.lower.counts ∙ count };
+      })
+
+abbrev pub collections-btree_map-fallible-impl-Node-K-V-is_blocked :
+    (g : _) → asked_for.collections-btree_map-fallible-impl-Node-K-V-is_blocked-given g
+collections-btree_map-fallible-impl-Node-K-V-is_blocked _ = record {
+  loop-digit = λ _. Unit {0};
+  loop-digit-measure = λ it. it.node.size;
 }
 
-abbrev pub net-parse-take_segments : asked_for.net-parse-take_segments-given
-net-parse-take_segments = record {
-  loop-room = λ now. now.room ≤ now.args.most × now.bits < 2 ^ (16 * (now.args.most - now.room))
-      × (reading.segments_from now.room now.bits now.next.now now.rest.now
-        ≡ reading.take_segments now.args.text.now now.args.most);
-  loop-room-measure = λ now. now.room;
+abbrev pub collections-btree_map-fallible-try_blanks :
+    (g : _) → asked_for.collections-btree_map-fallible-try_blanks-given g
+collections-btree_map-fallible-try_blanks _ = record {
+  loop-all = λ it. length it.all ≤ it.args.count;
+  loop-all-measure = λ it. it.args.count - length it.all;
 }
 
-abbrev pub net-show-longest_zeros : asked_for.net-show-longest_zeros-given
-net-show-longest_zeros = record {
-  loop-index = λ now.
-      let later = drop now.index now.segments.now in
-      now.index ≤ length now.segments.now × now.run + now.index ≤ length now.segments.now
-      × (now.run ≡ leading_zeros later) × (now.start ≡ now.index + (longest_zeros later).0)
-      × (now.count ≡ (longest_zeros later).1);
-  loop-index-measure = λ now. now.index;
-}
+-- A split changes how many nodes there are, so this counts entries.
+abbrev pub collections-btree_map-fallible-impl-Node-K-V-2-try_spread-size {ℓ} :
+    (K V : Type 0) {B₁ B₂ : Type ℓ} → B₁ → B₂
+    → {Gap : Type 0} → MutValue (Node K V) → Gap → ℕ
+collections-btree_map-fallible-impl-Node-K-V-2-try_spread-size _ _ _ _ it _ = length it.old.all
 
-abbrev pub net-show-impl-Text-push_number-size : MutValue (List ℕ) → ℕ → ℕ
-net-show-impl-Text-push_number-size _ number = number
+-- ---- Each recursion goes to a child. A size is also given each of its function's bounds.
 
-abbrev pub net-show-impl-Text-push_segments : asked_for.net-show-impl-Text-push_segments-given
-net-show-impl-Text-push_segments = record {
-  loop-index = λ now.
-      let later = drop now.index now.segments.now in
-      now.index ≤ length now.segments.now × length now.self.old ≤ length now.args.self.old + 5 * now.index
-      × (now.self.old ++ cond (eqb now.index 0) (joined later) (after_colons later)
-        ≡ now.args.self.old ++ joined now.segments.now);
-  loop-index-measure = λ now. length now.segments - now.index;
-}
+abbrev pub collections-btree_map-node-impl-Drop-for-Node-K-V-drop-size {ℓ} :
+    (K V : Type 0) {B₁ B₂ : Type ℓ} → B₁ → B₂
+    → Node K V → ℕ
+collections-btree_map-node-impl-Drop-for-Node-K-V-drop-size _ _ _ _ it = it.size
+
+abbrev pub collections-btree_map-node-impl-Node-K-V-2-pop_last-size {ℓ} :
+    (K V : Type 0) {B₁ B₂ : Type ℓ} → B₁ → B₂
+    → MutValue (Node K V) → ℕ
+collections-btree_map-node-impl-Node-K-V-2-pop_last-size _ _ _ _ it = it.old.size
+
+abbrev pub collections-btree_map-editing-impl-Node-K-V-3-pop_first-size {ℓ} :
+    (K V : Type 0) {B₁ B₂ : Type ℓ} → B₁ → B₂
+    → MutValue (Node K V) → ℕ
+collections-btree_map-editing-impl-Node-K-V-3-pop_first-size _ _ _ _ it = it.old.size
+
+abbrev pub collections-btree_map-walks-take_first-size {ℓ} :
+    (K V : Type 0) {B₁ B₂ : Type ℓ} → B₁ → B₂
+    → MutValue (Node K V) → MutValue (List (K × V)) → ℕ
+collections-btree_map-walks-take_first-size _ _ _ _ it _ = it.old.size
+
+abbrev pub collections-btree_map-walks-take_last-size {ℓ} :
+    (K V : Type 0) {B₁ B₂ : Type ℓ} → B₁ → B₂
+    → MutValue (Node K V) → MutValue (List (K × V)) → ℕ
+collections-btree_map-walks-take_last-size _ _ _ _ it _ = it.old.size
+
+abbrev pub collections-btree_map-editing-impl-Node-K-V-2-insert_at-size {ℓ} :
+    (K V : Type 0) {Gap : Type ℓ} → MutValue (Node K V) → Gap → K × V → ℕ
+collections-btree_map-editing-impl-Node-K-V-2-insert_at-size _ _ it _ _ = it.old.size
+
+abbrev pub collections-btree_map-editing-impl-Node-K-V-remove_at-size {ℓ} :
+    (K V : Type 0) {B₁ B₂ : Type ℓ} → B₁ → B₂
+    → {Position : Type 0} → MutValue (Node K V) → Position → ℕ
+collections-btree_map-editing-impl-Node-K-V-remove_at-size _ _ _ _ it _ = it.old.size

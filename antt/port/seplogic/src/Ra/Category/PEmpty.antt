@@ -1,22 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Ra.Category's `PEmpty`: the names of that namespace, written `PEmpty.op`, `PEmpty.inst_pcs`.
-from collections.Part use Part
-from seplogic.Ra.Basic use IsRa, of_no_idem
-from seplogic.Ra.Category use PEmpty
+-- seplogic.Ra.Category's `PUnit`: the names of that namespace, written `PUnit.op`, `PUnit.inst_pcs`.
+use collections.Part
+from collections.Part use Part, bind-some
+from seplogic.Ra.Basic use IsRa, of_core_id
 from seplogic.Ra.Pcs use IsPcs
-mod PEmpty {ℓ} where
+from std.HLevel use Unit-prop, prop→set
+from std.Path use refl, sym, ◌∙◌
+mod PUnit {ℓ} where
 
-pub op : PEmpty {ℓ} → PEmpty {ℓ} → Part {ℓ, ℓ} PEmpty
-op x y = absurd x.lower
+unfoldable pub op : Unit {ℓ} → Unit {ℓ} → Part {ℓ, ℓ} Unit
+op u v = Part.some tt
 
-pub inst_pcs : IsPcs (PEmpty {ℓ}) op
+pub inst_pcs : IsPcs (Unit {ℓ}) op
+unfolding op
 inst_pcs = record {
-  is_set = λ x. absurd x.lower;
-  op_comm = λ x. absurd x.lower;
-  op_assoc = λ x. absurd x.lower;
+  is_set = prop→set Unit-prop;
+  op_comm = λ a b. refl;
+  op_assoc = λ a b c.
+      bind-some {α = Unit} tt (λ (ab : Unit). op ab c)
+      ∙ sym (bind-some {α = Unit} tt λ (bc : Unit). op a bc);
 }
 
-pub inst_ra : IsRa (PEmpty {ℓ}) op
-inst_ra = of_no_idem op inst_pcs λ x. absurd x.lower
+pub inst_ra : IsRa (Unit {ℓ}) op
+unfolding op
+inst_ra = of_core_id op inst_pcs λ u. (tt, Unit-prop tt u)

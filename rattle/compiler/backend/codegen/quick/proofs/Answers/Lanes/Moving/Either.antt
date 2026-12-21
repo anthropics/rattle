@@ -2,87 +2,49 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Either {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+mod Fetch {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use of_scalar
-from Rattle.flat.specs.Lemmas.Readers.Values.Moving use moved_lane
-from Rattle.flat.types use data-Form as Form
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from native.Bool use ltb
-from std.Bool use false, true
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Keeping use scalar_side, still_there
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Running use still_fit
+from Rattle.flat.specs.Lemmas.Readers.Mir.Straight use same_lowerer
+from Rattle.flat.specs.Lemmas.Readers.Values.Moving use fetches
 
-pub lanes-moving-either-lane-requires : goal.lanes-moving-either-lane-requires-goal
-lanes-moving-either-lane-requires known = grind_qf only (known.requires, known.if-from-count.is)
+pub lanes-moving-fetch-own_lane-index-requires :
+    goal.lanes-moving-fetch-own_lane-index-requires-goal
+lanes-moving-fetch-own_lane-index-requires known = grind_qf
 
-pub lanes-moving-either-lane-then-from-count-requires :
-    goal.lanes-moving-either-lane-then-from-count-requires-goal
-lanes-moving-either-lane-then-from-count-requires known =
-    grind_qf only (known.requires, known.if-from-count.is, known.if-from-count-else-from-count.is)
+pub lanes-moving-fetch-word_of-index-requires : goal.lanes-moving-fetch-word_of-index-requires-goal
+lanes-moving-fetch-word_of-index-requires known = grind_qf
 
-pub lanes-moving-either-returns-clause-meaning :
-    goal.lanes-moving-either-returns-clause-meaning-goal
-lanes-moving-either-returns-clause-meaning known = elim known.if-from-count.branch [
-  | inl way ↦
-      let takes = way.lane.ensures.meaning in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (record {
-            was_supported = takes.was_supported;
-            claim = λ is fit (readable, _, _).
-                let a = known.args.a in
-                let width = (of_scalar a.lane.form a.lane.size readable.2.0).width readable.2.1 in
-                let early : ltb known.args.from a.count ≡ true =
-                  grind_qf only way.if-from-count.is in
-                let (lists, same, _, finds) =
-                  takes.claim is fit (readable, (refl, grind_qf only width)) in
-                moved_lane _ _ a known.args.b known.args.b a known.args.from 0 Form.Unsigned _ _ _
-                  (λ it. it.x) (refl, grind_qf only width) (λ _ _ _ _ _ views. views.0)
-                  (λ _ (all, _). (all _ way.if-from-count.is, rw early)) (lists, same, finds);
-          },
-            refl))
-  | inr way ↦ elim way.if-from-count-else-from-count.branch [
-    | inl way_2 ↦
-        let takes = way_2.lane-then-from-count.ensures.meaning in
-        bridge.but (way.value-is 0) (
-          simp (way.value-is, way_2.value-is)
-            (record {
-              was_supported = takes.was_supported;
-              claim = λ is fit (_, readable, _).
-                  let b = known.args.b in
-                  let width = (of_scalar b.lane.form b.lane.size readable.2.0).width readable.2.1 in
-                  let late : ltb known.args.from known.args.a.count ≡ false =
-                    grind (usual, way_2.if-from-count-else-from-count.is) in
-                  let (lists, same, _, finds) =
-                    takes.claim is fit (readable, (refl, grind_qf only width)) in
-                  moved_lane _ _ known.args.a b b b _ 0 Form.Unsigned _ _ _ (λ it. it.y)
-                    (refl, grind_qf only width) (λ _ _ _ _ _ views. views.1)
-                    (λ _ (_, all). (all _ way_2.if-from-count-else-from-count.is, rw late))
-                    (lists, same, finds);
-            },
-              refl))
-    | inr way_2 ↦ grind_qf
-  ]
-]
+pub lanes-moving-fetch-element-requires : goal.lanes-moving-fetch-element-requires-goal
+lanes-moving-fetch-element-requires known = grind_qf
 
-pub lanes-moving-either-returns-clause-exists : goal.lanes-moving-either-returns-clause-exists-goal
-lanes-moving-either-returns-clause-exists known = elim known.if-from-count.branch [
-  | inl way ↦
-      rw way.value-is
-        (grind_qf only (known.requires, way.if-from-count.is, way.lane.ensures.exists))
-  | inr way ↦ elim way.if-from-count-else-from-count.branch [
-    | inl way_2 ↦
-        rw (way.value-is, way_2.value-is)
-          (grind_qf only (known.requires, way.if-from-count.is,
-            way_2.if-from-count-else-from-count.is, way_2.lane-then-from-count.ensures.exists))
-    | inr way_2 ↦
-        rw (way.value-is, way_2.value-is)
-          (grind_qf only (known.requires, way.if-from-count.is,
-            way_2.if-from-count-else-from-count.is, way_2.decline.ensures.declines,
-            way_2.decline.ensures.any, way_2.at.ensures.value))
-  ]
-]
+pub lanes-moving-fetch-returns-clause-meaning : goal.lanes-moving-fetch-returns-clause-meaning-goal
+lanes-moving-fetch-returns-clause-meaning known =
+    let takes = known.own_lane-index.ensures.meaning in
+    let checks = known.word_of-index.ensures.meaning in
+    let finds = known.element.ensures.meaning in
+    record {
+      was_supported = λ is. takes.was_supported (checks.was_supported (finds.was_supported is));
+      claim = λ is fit ((there, _, is_lane), readable, _).
+          let checked = finds.was_supported is in
+          let was = checks.was_supported checked in
+          let middle = known.borrow-own_lane.new in
+          let wanted = known.own_lane-index.result in
+          let (lists, same, _, found) = takes.claim was fit (readable, readable.2) in
+          let (is_own, other) = checks.claim checked in
+          let side =
+            rw other at (scalar_side middle wanted (rw same readable.2.0) found.is_there) in
+          fetches known.args.l.old known.args.table known.args.b 0 middle known.args.l.new wanted
+            known.element.result there is_lane (lists, same, found) (readable.2, rw same at other)
+            ((rw (same_lowerer _ _ checks.keeps (checked, was), is_own) at finds).claim is
+              (still_fit found.runs.writes fit)
+              (still_there found.runs.writes.extends fit.1 known.args.table.value there, side,
+                is_lane));
+    }
+
+pub lanes-moving-fetch-returns-clause-exists : goal.lanes-moving-fetch-returns-clause-exists-goal
+lanes-moving-fetch-returns-clause-exists known = grind_qf only (known.requires,
+    known.own_lane-index.ensures.exists, known.word_of-index.ensures.exists,
+    known.element.ensures.exists)

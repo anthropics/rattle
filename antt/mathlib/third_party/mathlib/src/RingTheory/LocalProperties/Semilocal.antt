@@ -1,377 +1,459 @@
--- Copyright (c) 2025 Yiming Fu. All rights reserved.
+-- Copyright (c) 2024 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yiming Fu
+-- Authors: Andrew Yang, David Swinarski
 -- Modified by Anthropic, 2026-12-13
 --
--- # Local properties for semilocal rings
+-- # Local properties of modules and submodules
 --
--- This file proves some local properties for a semilocal ring `R` (a ring with
--- finitely many maximal ideals).
---
--- ## Main results
---
--- * `Module.Finite.of_is_localized-IsMaximal`: A module `M` over a semilocal ring `R` is finite if
---   its localization at every maximal ideal is finite.
--- * `IsNoetherianRing.of_IsLocalization-IsMaximal`: A semilocal ring `R` is Noetherian if its
---   localization at every maximal ideal is a Noetherian ring.
--- * `IsPrincipalIdealRing.of_IsPrincipalIdealRing-IsLocalization-IsMaximal`: A semilocal
---   integral domain `A` is a PID if its localization at every maximal ideal is a PID.
+-- In this file, we show that several conditions on submodules can be checked on stalks.
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-from mathlib.Algebra.Group.Submonoid.MulAction use Submonoid-smul
-from mathlib.Algebra.Module.LocalizedModule.Basic use
-    IsLocalizedModule, LocalizedModule, localized_module_is_localized_module
-use mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule
-from mathlib.Algebra.Module.LocalizedModule.IsLocalization use is_localized_module_linear_map
-from mathlib.Algebra.Module.LocalizedModule.Submodule use Submodule-is_localized_module
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Data.Fintype.EquivFin.Fintype
-from mathlib.GroupTheory.MonoidLocalization.Basic use Localization
-from mathlib.GroupTheory.OreLocalization.Basic use
-    OreLocalization-coded, OreLocalization-is_scalar_tower
-from mathlib.GroupTheory.OreLocalization.OreSet use OreLocalization-ore_set_comm
-from mathlib.Prelude.Algebra use
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_smul
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, one-smul, smul-smul
+from mathlib.Algebra.Group.Monoid use
     AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, CommRing,
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring, CommSemiring-to_comm_monoid,
-    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_distrib_smul,
-    DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, Ideal, IsDomain,
-    IsDomain-to_no_zero_divisors, IsScalarTower, IsScalarTower-left, IsScalarTower-right,
-    LinearMap-fun_like-coe, Module, Module-Finite-encodes, Module-to_distrib_mul_action,
-    MulZeroOneClass-to_mul_one_class, Ring-to_add_comm_group, Ring-to_semiring,
-    SMulZeroClass-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Submodule, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module, Submodule-has_top,
-    Submodule-is_scalar_tower', Submodule-module', Submodule-order_top, Submodule-partial_order,
-    Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort, Submonoid-set_like-sort,
-    distrib_of_semiring, mul_zero_one_class_of_semiring, ◌→ₗ⟨◌⟩◌
+    AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_mul_one_class, MulOne-to_mul,
+    MulOneClass-to_mul_one
+from mathlib.Algebra.Group.Submonoid.Defs use
+    Submonoid-coded, Submonoid-one, Submonoid-set_like, Submonoid-set_like-coe,
+    Submonoid-set_like-sort, Submonoid-to_monoid
+from mathlib.Algebra.Group.Submonoid.MulAction use Submonoid-mul_action, Submonoid-smul
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, SMulZeroClass-to_smul
+from mathlib.Algebra.GroupWithZero.Defs use MulZeroOneClass-to_mul_one_class
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMap-add_comm_monoid, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
+    LinearMap-has_module, LinearMap-semilinear_map_class, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.LocalizedModule.Basic use IsLocalizedModule
+use mathlib.Algebra.Module.LocalizedModule.Basic.IsLocalizedModule
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule, Submodule-coded, Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe
+from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_bot, Submodule-has_top
+from mathlib.Algebra.Ring.Defs use
+    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
+    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
+    mul_zero_one_class_of_semiring
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Batteries.Logic.Subsingleton
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Prelude.Subtype
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded,
-    One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere,
-    VAdd-coded, Zero-coded, dec, enc, in_eq, in_ex, out_eq, refl, ×_encodes, ×_mere, Π_coded,
-    Π_encodes, Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere,
-    ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, ↥◌, ◌•◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+    Coded, El, El-coded, El-encodes, El-mere, ap, dec, enc, in_and, in_eq, in_ex, obtain, out_eq,
+    out_false, suppose_not, sym, ×_encodes, Σ_coded, ∀ᵖ, ∃, ∃_encodes, ≡_encodes, ⊥_mere, 𝟘, 𝟙, ↥◌,
+    ◌*◌, ◌•◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DecidableEq, Finite, Finset, Finset-FinsetCoe-can_lift, Finset-coded, Finset-set_like,
-    Finset-set_like-coe, Finset-set_like-sort, Set-has_membership, SetLike-has_membership,
-    Subtype-coded, eq-top_iff, smul_of_mul, ⊤, ◌''◌
-use mathlib.RingTheory.DedekindDomain.Basic.IsDedekindDomain
-use mathlib.RingTheory.DedekindDomain.Basic.IsDedekindRing
-from mathlib.RingTheory.Finiteness.Basic use Module-Finite-self
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
+    CompleteDistribLattice-to_frame, Disjoint, HeytingAlgebra-to_order_bot,
+    Order-Frame-to_heyting_algebra, PartialOrder-to_preorder, Preorder-to_le, Set, Set-Elem-sort,
+    Set-coded, Set-complete_atomic_boolean_algebra, Set-has_membership, SetLike-has_membership,
+    Subsingleton, ge_of_eq, le_antisymm, le_of_eq, ⊤, ⊥ₒ
+from mathlib.RingTheory.Ideal.Defs use Ideal
 from mathlib.RingTheory.Ideal.Maximal use Ideal-IsMaximal-encodes, Ideal-IsMaximal-is_prime'
-from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing
-from mathlib.RingTheory.KrullDimension.Pid use IsPrincipalIdealRing-krull_dim_le_one
-use mathlib.RingTheory.LocalProperties.IntegrallyClosed.IsIntegrallyClosed
-from mathlib.RingTheory.Localization.Defs use Localization-is_localization
-from mathlib.RingTheory.Noetherian.Basic use is_noetherian_of_is_noetherian_ring_of_finite
-from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
-use mathlib.RingTheory.Noetherian.Defs.IsNoetherian
-from mathlib.RingTheory.OreLocalization.Basic use OreLocalization-add_comm_monoid
-from mathlib.RingTheory.OreLocalization.Ring use
-    OreLocalization-algebra, OreLocalization-comm_semiring, OreLocalization-has_module,
-    OreLocalization-module_of_is_scalar_tower, OreLocalization-semiring
-from mathlib.RingTheory.PrincipalIdealDomain use PrincipalIdealRing-is_noetherian_ring
-use mathlib.RingTheory.PrincipalIdealDomain.PrincipalIdealRing
-use mathlib.RingTheory.Spectrum.Maximal.Basic.MaximalSpectrum
-from mathlib.RingTheory.Spectrum.Maximal.Defs use MaximalSpectrum, MaximalSpectrum-coded
-mod Finset where
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image
-  pub from mathlib.Data.Finset.Union.Finset use bi_union, coe-bi_union
-  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, univ
 
 mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal, IsMaximalᵖ
-  pub from mathlib.RingTheory.Ideal.Prime.Ideal use prime_compl
+  pub from mathlib.RingTheory.Ideal.Lattice.Ideal use eq-top_iff_one, ne-top_iff_one
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use
+      IsMaximal, IsMaximalᵖ, exists_Disjoint-powers_of_span-eq-top, exists_le-IsMaximal
+  pub from mathlib.RingTheory.Ideal.Prime.Ideal use mem-prime_compl_iff
+  pub from mathlib.RingTheory.Ideal.Span.Ideal use span
+  unfoldable pub from mathlib.RingTheory.Ideal.Prime.Ideal use prime_compl
 
   pub mod IsMaximal where
-    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use is_prime'
+    pub from mathlib.RingTheory.Ideal.Maximal.Ideal.IsMaximal use enc
 
 mod IsLocalization where
-  pub from mathlib.RingTheory.Localization.AtPrime.Basic.IsLocalization use
-      AtPrime, IsDomain-of_AtPrime
-  pub from mathlib.RingTheory.Localization.Basic.IsLocalization use smul-mem_iff
+  pub from mathlib.RingTheory.Localization.AtPrime.Basic.IsLocalization use AtPrime
+  pub from mathlib.RingTheory.Localization.Away.Basic.IsLocalization use Away
 
-pub mod IsPrincipalIdealRing where
-  pub from mathlib.RingTheory.DedekindDomain.Basic.IsPrincipalIdealRing use is_dedekind_domain
-  pub from mathlib.RingTheory.DedekindDomain.Pid.IsPrincipalIdealRing use of_Finite_maximals
-  pub from mathlib.RingTheory.KrullDimension.Pid.IsPrincipalIdealRing use krull_dim_le_one
+pub mod LinearMap where
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, map-zero
+  pub from mathlib.LinearAlgebra.Span.Basic.LinearMap use to_span_singleton, to_span_singleton_apply
 
 pub mod Module where
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-
-  pub mod Finite where
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use iff_Fg
-    pub from mathlib.RingTheory.Finiteness.Defs.Module.Finite use of_fg_top
-
-mod Ring where
-  pub mod DimensionLeOne where
-    pub from mathlib.RingTheory.DedekindDomain.Basic.Ring.DimensionLeOne use mk
-
-  pub mod KrullDimLe where
-    pub from mathlib.RingTheory.Ideal.Height.Ring.KrullDimLe use of_IsLocalization-IsMaximal
-    pub from mathlib.RingTheory.KrullDimension.Basic.Ring.KrullDimLe use one_iff_of_NoZeroDivisors
+  unfoldable pub from mathlib.RingTheory.Ideal.Defs.Module use eq_ideal
 
 mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-univ
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Range.Set.Finite use range
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+  pub mod Disjoint where
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left, right
 
 pub mod Submodule where
   pub from mathlib.Algebra.Module.LocalizedModule.Submodule.Submodule use
-      localized, localized', localized'-span, to_localized'
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use has_module, is_scalar_tower', module'
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span-le, subset-span
-  pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg
-  pub from mathlib.RingTheory.LocalProperties.Submodule.Submodule use
-      eq-top_of_localization-IsMaximal
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fgᵖ
+      localized'-bot, localized'-top, localized₀-bot, localized₀-top, mem-localized₀
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul-mem
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, mem-comap
+  unfoldable pub from mathlib.Algebra.Module.LocalizedModule.Submodule.Submodule use
+      localized', localized₀
+  unfoldable pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
+      restrict_scalars
 
-mod Root where
-  pub from mathlib.Prelude.Basic use Finite
+mod Submonoid where
+  pub from mathlib.Algebra.Group.Submonoid.Defs.Submonoid use mul-mem
+  pub from mathlib.Algebra.Group.Submonoid.MulAction.Submonoid use smul_def
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Membership.Submonoid use powers
 
-pub mod Module where
-  pub mod Finite where
-    -- A module `M` over a semilocal ring `R` is finite if
-    -- its localization at every maximal ideal is finite.
-    pub of_is_localized-IsMaximal {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃finR : Root.Finite (MaximalSpectrum R)⦄
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        (Rₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type μ)
-        ⦃cRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Rₚ P i)⦄
-        ⦃sRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → CommSemiring (Rₚ P i)⦄
-        ⦃algRRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Algebra R (Rₚ P i)⦄
-        ⦃apRₚ : (P : Ideal R) (i : Ideal.IsMaximal P)
-          → let instance i' = i in IsLocalization.AtPrime (Rₚ P (enc i)) P⦄
-        (Mₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type ν)
-        ⦃cMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Mₚ P i)⦄
-        ⦃mMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → AddCommMonoid (Mₚ P i)⦄
-        ⦃modRMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module R (Mₚ P i)⦄
-        ⦃modRₚMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module (Rₚ P i) (Mₚ P i)⦄
-        ⦃stR : (P : Ideal R) (i : Ideal.IsMaximal P)
-          → IsScalarTower R (Rₚ P (enc i)) (Mₚ P (enc i))⦄
-        (f : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → M →ₗ⟨ R ⟩ Mₚ P i)
-        ⦃lmf : (P : Ideal R) (i : Ideal.IsMaximal P)
-          → let instance i' = i in IsLocalizedModule (Ideal.prime_compl P) (f P (enc i))⦄
-        (H : (P : Ideal R) (i : Ideal.IsMaximal P) → Finite (Rₚ P (enc i)) (Mₚ P (enc i)))
-        → Finite R M
-    unfolding Submodule.Fgᵖ ◌≤ᵖ◌
-    of_is_localized-IsMaximal {R} M Rₚ Mₚ f ⦃lmf⦄ H = of_fg_top (
-        in_ex T
-          (in_eq (Submodule.eq-top_of_localization-IsMaximal Rₚ Mₚ f (Submodule.span R ⟦ T ⟧) loc)))
+pub mod Submodule where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      (Mₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type μ)
+      ⦃cMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Mₚ P i)⦄
+      ⦃mMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → AddCommMonoid (Mₚ P i)⦄
+      ⦃modRMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module R (Mₚ P i)⦄
+      (f : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → M →ₗ⟨ R ⟩ Mₚ P i)
+      ⦃lmf : (P : Ideal R) (i : Ideal.IsMaximal P)
+        → let instance i' = i in IsLocalizedModule (Ideal.prime_compl P) (f P (enc i))⦄ where
+    pub mem_of_localization-IsMaximal :
+        (m : M) (N : Submodule R M)
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P)
+          → let instance i' = i in
+            ⟦ f P (enc i) ⟧ m ∈ localized₀ (Ideal.prime_compl P) (f P (enc i)) N)
+        → m ∈ N
+    mem_of_localization-IsMaximal m N h = suppose_not λ nm.
+        obtain
+          (Ideal.exists_le-IsMaximal (comap (LinearMap.to_span_singleton R M m) N)
+            λ e. nm (rw (one-smul R m) at (mem (𝟙 ⦃i = _⦄) ((Ideal.eq-top_iff_one _).0 e))))
+          λ P (hP, le). go P hP le
       where
-        dq : DecidableEq M
-        dq a b = Classical.prop_decidable (a ≡ᵖ b)
+        mem : (r : R) → r ∈ comap (LinearMap.to_span_singleton R M m) N → r • m ∈ N
+        mem r hr =
+            rw (LinearMap.to_span_singleton_apply R M m r) at
+              ((mem-comap {f = LinearMap.to_span_singleton R M m} {p = N}).0 hr)
 
-        sP : (P : Ideal R) (i : Ideal.IsMaximal P) → Finset (Mₚ P (enc i))
-        sP P i = Classical.choose (H P i).fg_top'
+        ex : (P : Ideal R) (hP : Ideal.IsMaximal P)
+            → let instance i' = hP in
+              ∃ λ (a : M).
+                (a ∈ N)
+                × ∃ λ (s : ↥ (Ideal.prime_compl P)).
+                  IsLocalizedModule.mk' (f P (enc hP)) a s ≡ ⟦ f P (enc hP) ⟧ m
+        ex P hP = let instance i' = hP in dec unfold Set SetLike.coe localized₀ ◌∈ᵖ◌ in h P hP
 
-        frac : (P : Ideal R) (i : Ideal.IsMaximal P)
-            → let instance i' = i in Mₚ P (enc i) → M × ↥ Ideal.prime_compl P
-        frac P i y = let instance i' = i in Classical.choose ((lmf P i).surj' y)
+        go : (P : Ideal R) → Ideal.IsMaximal P → comap (LinearMap.to_span_singleton R M m) N ≤ P → ⊥
+        go P hP le =
+            let instance i' = hP in
+            let u = 𝟙 {α = ↥ (Ideal.prime_compl P)} in
+            let le' : El
+                (∀ᵖ λ (x : R). x ∈ᵖ comap (LinearMap.to_span_singleton R M m) N →ᵖ x ∈ᵖ P) =
+              unfold ◌≤ᵖ◌ in le in
+            obtain (ex P hP) λ a (ha, es). obtain es λ s e.
+              obtain
+                ((IsLocalizedModule.mk'-eq-mk'_iff (f P (enc hP)) a m s u).0
+                  (e ∙ sym (IsLocalizedModule.mk'-one (Ideal.prime_compl P) _ m)))
+                λ t ht.
+                  Ideal.mem-prime_compl_iff.0
+                    (Submonoid.mul-mem _ (Subtype.property t) (Subtype.property s))
+                    (le'
+                      ⬝ (t.0 * s.0)
+                      ⬝ (mem-comap {x = t.0 * s.0} {f = LinearMap.to_span_singleton R M m}
+                            {p = N}).1
+                          (rw (LinearMap.to_span_singleton_apply R M m _, ← smul-smul t.0 s.0 m,
+                              ← Submonoid.smul_def s m, ← Submonoid.smul_def t (s • m), ht,
+                              Submonoid.smul_def t (u • a), Submonoid.smul_def u a)
+                            (smul-mem N t.0 (smul-mem N u.0 ha))))
 
-        hq : (P : Ideal R) (i : Ideal.IsMaximal P) (y : Mₚ P (enc i))
-            → let instance i' = i in (frac P i y).1 • y ≡ ⟦ f P (enc i) ⟧ (frac P i y).0
-        hq P i y =
-            let instance i' = i in
-            out_eq (
-              Classical.choose_spec
-                {p = λ (z : M × ↥ (Ideal.prime_compl P)). z.1 • y ≡ᵖ ⟦ f P (enc i) ⟧ z.0}
-                (dec ((lmf P i).surj' y)))
-
-        T : Finset M
-        T =
-            Finset.bi_union ⦃dβ = dq⦄ (Finset.univ ⦃ftα = Fintype.of_finite (MaximalSpectrum R)⦄)
-              λ m.
-                Finset.image ⦃dβ = dq⦄ (λ x. (frac m.as_ideal m.is_maximal x).0)
-                  (sP m.as_ideal m.is_maximal)
-
-        loc : (P : Ideal R) (i : Ideal.IsMaximal P)
-            → let instance i' = i in
-              Submodule.localized'
-                (Rₚ P (enc i))
-                (Ideal.prime_compl P)
-                (f P (enc i))
-                (Submodule.span R ⟦ T ⟧)
-              ≡ ⊤
-        loc P i =
-            let instance i' = i in
-            let F = f P (enc i) in
-            let Q = Rₚ P (enc i) in
-            let S = Submodule.span Q (⟦ F ⟧ '' ⟦ T ⟧) in
-            eq-top_iff.1 (
-              rw
-                (← out_eq (
-                    Classical.choose_spec
-                      {p = λ (U : Finset (Mₚ P (enc i))). Submodule.span Q ⟦ U ⟧ ≡ᵖ ⊤}
-                      (dec (H P i).fg_top')),
-                  Submodule.localized'-span Q (Ideal.prime_compl P) F ⟦ T ⟧)
-                (Submodule.span-le.1 (dec (
-                    Set.Subset.fold λ x hx. (SetLike.mem-coe {p = S}).1 (
-                      (IsLocalization.smul-mem_iff {s = (frac P i x).1}).0 (
-                        rw (hq P i x) (
-                          (SetLike.mem-coe {p = S}).0 (
-                            Set.Subset.unfold Submodule.subset-span _ (
-                              (Set.mem-image _ _ _).1 (
-                                ∣ ((frac P i x).0,
-                                  (rw (Finset.coe-bi_union ⦃dβ = dq⦄, Finset.coe-univ)
-                                    (Set.mem-i_union.1 (
-                                      ∣ (record { as_ideal = P; is_maximal = i },
-                                        Set.mem-i_union.1 (
-                                          ∣ (Set.mem-univ _,
-                                            rw Finset.coe-image (
-                                              (Set.mem-image _ _ _).1
-                                                (∣ (x, (hx, refl)) ∣₁))) ∣₁)) ∣₁)),
-                                  refl)) ∣₁))))))))))
-
-pub mod Submodule where
-  pub mod Fg where
-    -- A submodule `N` of a module `M` over a semilocal ring `R` is finitely generated if
-    -- its localization at every maximal ideal is finitely generated.
-    pub of_is_localized-IsMaximal {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃finR : Finite (MaximalSpectrum R)⦄
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        (Rₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type μ)
-        ⦃cRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Rₚ P i)⦄
-        ⦃sRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → CommSemiring (Rₚ P i)⦄
-        ⦃algRRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Algebra R (Rₚ P i)⦄
-        ⦃apRₚ : (P : Ideal R) (i : Ideal.IsMaximal P)
-          → let instance i' = i in IsLocalization.AtPrime (Rₚ P (enc i)) P⦄
-        (Mₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type ν)
-        ⦃cMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Mₚ P i)⦄
-        ⦃mMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → AddCommMonoid (Mₚ P i)⦄
-        ⦃modRMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module R (Mₚ P i)⦄
-        ⦃modRₚMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module (Rₚ P i) (Mₚ P i)⦄
-        ⦃stR : (P : Ideal R) (i : Ideal.IsMaximal P)
-          → IsScalarTower R (Rₚ P (enc i)) (Mₚ P (enc i))⦄
-        (f : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → M →ₗ⟨ R ⟩ Mₚ P i)
-        ⦃lmf : (P : Ideal R) (i : Ideal.IsMaximal P)
-          → let instance i' = i in IsLocalizedModule (Ideal.prime_compl P) (f P (enc i))⦄
-        (N : Submodule R M)
-        (H : (P : Ideal R) (i : Ideal.IsMaximal P)
+    -- Let `N₁ N₂ : Submodule R M`. If the localization of `N₁` at each maximal ideal `P` is
+    -- included in the localization of `N₂` at `P`, then `N₁ ≤ N₂`.
+    pub le_of_localization-IsMaximal :
+        {N₁ N₂ : Submodule R M}
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P)
           → let instance i' = i in
-            Fg (localized' (Rₚ P (enc i)) (Ideal.prime_compl P) (f P (enc i)) N))
-        → Fg N
-    of_is_localized-IsMaximal Rₚ Mₚ ⦃stR⦄ f N H = Module.Finite.iff_Fg.0 (
-        Module.Finite.of_is_localized-IsMaximal (↥ N) Rₚ
-          (λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            ↥ (localized' (Rₚ P i) ⦃stR = stR P (dec i)⦄ (Ideal.prime_compl P) (f P i) N))
-          ⦃modRMₚ = λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            module' (localized' (Rₚ P i) ⦃stR = stR P (dec i)⦄ (Ideal.prime_compl P) (f P i) N)⦄
-          ⦃modRₚMₚ = λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            has_module (localized' (Rₚ P i) ⦃stR = stR P (dec i)⦄ (Ideal.prime_compl P) (f P i) N)⦄
-          ⦃stR = λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = i⦄ in
-            is_scalar_tower' (localized' (Rₚ P (enc i)) (Ideal.prime_compl P) (f P (enc i)) N)⦄
-          (λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            to_localized' (Rₚ P i) ⦃stR = _⦄ (Ideal.prime_compl P) (f P i) N)
-          λ P i. Module.Finite.iff_Fg.1 (H P i))
+            localized₀ (Ideal.prime_compl P) (f P (enc i)) N₁
+            ≤ localized₀ (Ideal.prime_compl P) (f P (enc i)) N₂)
+        → N₁ ≤ N₂
+    unfolding SetLike.coe localized₀ ◌∈ᵖ◌ ◌≤ᵖ◌
+    le_of_localization-IsMaximal {N₂} h = in_all₂ λ m hm. mem_of_localization-IsMaximal m N₂ λ P i.
+        let instance i' = i in
+        let e = IsLocalizedModule.mk'-one (Ideal.prime_compl P) (f P (enc i)) m in
+        h P i ⬝ _ ⬝ unfold Ideal.prime_compl Set in in_ex m (in_and hm (in_ex _ (in_eq e)))
+
+    -- Let `N₁ N₂ : Submodule R M`. If the localization of `N₁` at each maximal ideal `P` is equal
+    -- to the localization of `N₂` at `P`, then `N₁ ≡ N₂`.
+    pub eq_of_localization₀-IsMaximal :
+        {N₁ N₂ : Submodule R M}
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P)
+          → let instance i' = i in
+            localized₀ (Ideal.prime_compl P) (f P (enc i)) N₁
+            ≡ localized₀ (Ideal.prime_compl P) (f P (enc i)) N₂)
+        → N₁ ≡ N₂
+    eq_of_localization₀-IsMaximal h =
+        le_antisymm (le_of_localization-IsMaximal λ P i. let instance i' = i in le_of_eq (h P i))
+          (le_of_localization-IsMaximal λ P i. let instance i' = i in ge_of_eq (h P i))
+
+    -- A submodule is trivial if its localization at every maximal ideal is trivial.
+    pub eq-bot_of_localization₀-IsMaximal :
+        (N : Submodule R M)
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P)
+          → let instance i' = i in localized₀ (Ideal.prime_compl P) (f P (enc i)) N ≡ ⊥ₒ)
+        → N ≡ ⊥ₒ
+    eq-bot_of_localization₀-IsMaximal N h =
+        eq_of_localization₀-IsMaximal λ P i. h P i ∙ sym (localized₀-bot _ _)
+
+    pub eq-top_of_localization₀-IsMaximal :
+        (N : Submodule R M)
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P)
+          → let instance i' = i in localized₀ (Ideal.prime_compl P) (f P (enc i)) N ≡ ⊤)
+        → N ≡ ⊤
+    eq-top_of_localization₀-IsMaximal N h =
+        eq_of_localization₀-IsMaximal λ P i. h P i ∙ sym (localized₀-top _ _)
 
 pub mod Module where
-  pub mod Finite where
-    pub of_localized-IsMaximal {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃finR : Root.Finite (MaximalSpectrum R)⦄
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        (H : (P : Ideal R) (i : Ideal.IsMaximal P)
-          → let instance i' = i in
-            Finite (Localization (Ideal.prime_compl P)) (LocalizedModule (Ideal.prime_compl P) M))
-        → Finite R M
-    of_localized-IsMaximal M H =
-        of_is_localized-IsMaximal M
-          (λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            Localization (Ideal.prime_compl P))
-          (λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            LocalizedModule (Ideal.prime_compl P) M)
-          (λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            LocalizedModule.mk_linear_map (Ideal.prime_compl P) M)
-          H
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      (Mₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type μ)
+      ⦃cMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Mₚ P i)⦄
+      ⦃mMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → AddCommMonoid (Mₚ P i)⦄
+      ⦃modRMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module R (Mₚ P i)⦄
+      (f : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → M →ₗ⟨ R ⟩ Mₚ P i)
+      ⦃lmf : (P : Ideal R) (i : Ideal.IsMaximal P)
+        → let instance i' = i in IsLocalizedModule (Ideal.prime_compl P) (f P (enc i))⦄
+      (m : M) where
+    pub eq_of_localization-IsMaximal :
+        (m' : M)
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P) → ⟦ f P (enc i) ⟧ m ≡ ⟦ f P (enc i) ⟧ m')
+        → m ≡ m'
+    unfolding Ideal.prime_compl eq_ideal Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    eq_of_localization-IsMaximal m' h = out_eq (
+        Classical.by_contradiction λ ne.
+          obtain
+            (Ideal.exists_le-IsMaximal (eq_ideal R m m') (
+              (Ideal.ne-top_iff_one _).1
+                λ one. ne (in_eq (rw (one-smul R m, one-smul R m') at (out_eq one)))))
+            λ P (mP, le).
+              let instance i' = mP in
+              obtain
+                ((IsLocalizedModule.eq_iff_exists (Ideal.prime_compl P) (f P (enc mP))).0 (h P mP))
+                λ c hc. out_false (c.1 ⬝ (le ⬝ c.0 ⬝ in_eq hc)))
+
+    pub eq-zero_of_localization-IsMaximal :
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P) → ⟦ f P (enc i) ⟧ m ≡ 𝟘) → m ≡ 𝟘
+    eq-zero_of_localization-IsMaximal h =
+        eq_of_localization-IsMaximal 𝟘
+          λ P i. h P i ∙ sym (LinearMap.map-zero (f P (Ideal.IsMaximal.enc P i)))
+
+pub mod LinearMap where
+  pub eq_of_localization-IsMaximal {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄ {M₁ : Type ℓ₃} ⦃cM₁ : Coded M₁⦄
+      ⦃sR : CommSemiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mM₁ : AddCommMonoid M₁⦄
+      ⦃modRM₁ : Module R M₁⦄ (Mₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type ℓ₄)
+      ⦃cMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Mₚ P i)⦄
+      ⦃mMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → AddCommMonoid (Mₚ P i)⦄
+      ⦃modRMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module R (Mₚ P i)⦄
+      (f : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → M →ₗ⟨ R ⟩ Mₚ P i)
+      ⦃lmf : (P : Ideal R) (i : Ideal.IsMaximal P)
+        → let instance i' = i in IsLocalizedModule (Ideal.prime_compl P) (f P (enc i))⦄
+      (M₁ₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type ℓ₅)
+      ⦃cM₁ₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (M₁ₚ P i)⦄
+      ⦃mM₁ₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → AddCommMonoid (M₁ₚ P i)⦄
+      ⦃modRM₁ₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module R (M₁ₚ P i)⦄
+      (f₁ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → M₁ →ₗ⟨ R ⟩ M₁ₚ P i)
+      ⦃lmf₁ : (P : Ideal R) (i : Ideal.IsMaximal P)
+        → let instance i' = i in IsLocalizedModule (Ideal.prime_compl P) (f₁ P (enc i))⦄
+      (g g' : M →ₗ⟨ R ⟩ M₁)
+      (h : (P : Ideal R) (i : Ideal.IsMaximal P)
+        → let instance i' = i in
+          ⟦ IsLocalizedModule.map (Ideal.prime_compl P) (f P (enc i)) (f₁ P (enc i)) ⟧ g
+          ≡ ⟦ IsLocalizedModule.map (Ideal.prime_compl P) (f P (enc i)) (f₁ P (enc i)) ⟧ g')
+      → g ≡ g'
+  eq_of_localization-IsMaximal Mₚ f M₁ₚ f₁ g g' h = ext λ x.
+      Module.eq_of_localization-IsMaximal M₁ₚ f₁ (⟦ g ⟧ x) (⟦ g' ⟧ x) λ P i.
+        let instance i' = i in
+        simp (IsLocalizedModule.map_apply (Ideal.prime_compl P) (f P (enc i)) (f₁ P (enc i))) at
+          (ap (λ k. ⟦ k ⟧ (⟦ f P (enc i) ⟧ x)) (h P i))
+
+pub mod Module where
+  pub Subsingleton-of_localization-IsMaximal {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      (Mₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type μ)
+      ⦃cMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Mₚ P i)⦄
+      ⦃mMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → AddCommMonoid (Mₚ P i)⦄
+      ⦃modRMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module R (Mₚ P i)⦄
+      (f : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → M →ₗ⟨ R ⟩ Mₚ P i)
+      ⦃lmf : (P : Ideal R) (i : Ideal.IsMaximal P)
+        → let instance i' = i in IsLocalizedModule (Ideal.prime_compl P) (f P (enc i))⦄
+      (h : (P : Ideal R) (i : Ideal.IsMaximal P) → Subsingleton (Mₚ P (enc i)))
+      → Subsingleton M
+  Subsingleton-of_localization-IsMaximal Mₚ f h =
+      (Subsingleton.iff_forall_eq 𝟘).1
+        λ x. eq_of_localization-IsMaximal Mₚ f x 𝟘 λ P i. out_eq ((h P i).all_eq' _ _)
 
 pub mod Submodule where
-  pub mod Fg where
-    pub of_localized-IsMaximal {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃finR : Finite (MaximalSpectrum R)⦄
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (N : Submodule R M)
-        (H : (P : Ideal R) (i : Ideal.IsMaximal P)
-          → let instance i' = i in Fg (localized (Ideal.prime_compl P) N))
-        → Fg N
-    of_localized-IsMaximal {M} N H =
-        of_is_localized-IsMaximal
-          (λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            Localization (Ideal.prime_compl P))
-          (λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            LocalizedModule (Ideal.prime_compl P) M)
-          (λ P i.
-            let instance j = Ideal.IsMaximal.is_prime' P ⦃H = dec i⦄ in
-            LocalizedModule.mk_linear_map (Ideal.prime_compl P) M)
-          N H
-
-pub mod IsNoetherianRing where
-  -- A semilocal ring `R` is Noetherian if
-  -- its localization at every maximal ideal is a Noetherian ring.
-  pub of_IsLocalization-IsMaximal {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : CommSemiring R⦄ ⦃finR : Finite (MaximalSpectrum R)⦄
-      (Rₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type κ)
+  mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      (Rₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type μ)
       ⦃cRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Rₚ P i)⦄
       ⦃sRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → CommSemiring (Rₚ P i)⦄
       ⦃algRRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Algebra R (Rₚ P i)⦄
       ⦃apRₚ : (P : Ideal R) (i : Ideal.IsMaximal P)
         → let instance i' = i in IsLocalization.AtPrime (Rₚ P (enc i)) P⦄
-      (H : (P : Ideal R) (i : Ideal.IsMaximal P) → IsNoetherianRing (Rₚ P (enc i)))
-      → IsNoetherianRing R
-  of_IsLocalization-IsMaximal {R} Rₚ H = IsNoetherian.mk λ N.
-      Submodule.Fg.of_is_localized-IsMaximal Rₚ Rₚ ⦃modRMₚ = λ _ _. Algebra.to_module⦄
-        (λ P x. Algebra.linear_map R (Rₚ P x)) N λ x x'. IsNoetherian.noetherian ⦃i = H x x'⦄ _
+      (Mₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type ν)
+      ⦃cMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Mₚ P i)⦄
+      ⦃mMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → AddCommMonoid (Mₚ P i)⦄
+      ⦃modRMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module R (Mₚ P i)⦄
+      ⦃modRₚMₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Module (Rₚ P i) (Mₚ P i)⦄
+      ⦃stR : (P : Ideal R) (i : Ideal.IsMaximal P) → IsScalarTower R (Rₚ P (enc i)) (Mₚ P (enc i))⦄
+      (f : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → M →ₗ⟨ R ⟩ Mₚ P i)
+      ⦃lmf : (P : Ideal R) (i : Ideal.IsMaximal P)
+        → let instance i' = i in IsLocalizedModule (Ideal.prime_compl P) (f P (enc i))⦄ where
+    pub eq_of_localization-IsMaximal :
+        {N₁ N₂ : Submodule R M}
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P)
+          → let instance i' = i in
+            localized' (Rₚ P (enc i)) (Ideal.prime_compl P) (f P (enc i)) N₁
+            ≡ localized' (Rₚ P (enc i)) (Ideal.prime_compl P) (f P (enc i)) N₂)
+        → N₁ ≡ N₂
+    unfolding Ideal.prime_compl SetLike.coe localized' restrict_scalars
+    eq_of_localization-IsMaximal h =
+        eq_of_localization₀-IsMaximal Mₚ f λ P i. ap (restrict_scalars R) (h P i)
 
-pub mod IsPrincipalIdealRing where
-  -- A semilocal integral domain `A` is a PID if its localization at every maximal ideal is a PID.
-  pub of_IsPrincipalIdealRing-IsLocalization-IsMaximal {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃finR : Finite (MaximalSpectrum R)⦄
-      (Rₚ : (P : Ideal R) → El (Ideal.IsMaximalᵖ P) → Type κ)
-      ⦃cRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Coded (Rₚ P i)⦄
-      ⦃rRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → CommRing (Rₚ P i)⦄
-      ⦃algRRₚ : (P : Ideal R) (i : El (Ideal.IsMaximalᵖ P)) → Algebra R (Rₚ P i)⦄
-      ⦃domR : IsDomain R⦄
-      ⦃apRₚ : (P : Ideal R) (i : Ideal.IsMaximal P)
-        → let instance i' = i in IsLocalization.AtPrime (Rₚ P (enc i)) P⦄
-      (hpid : (P : Ideal R) (i : Ideal.IsMaximal P) → IsPrincipalIdealRing (Rₚ P (enc i)))
-      → IsPrincipalIdealRing R
-  of_IsPrincipalIdealRing-IsLocalization-IsMaximal {R} Rₚ ⦃apRₚ⦄ hpid =
-      let this = IsNoetherianRing.of_IsLocalization-IsMaximal Rₚ λ P x.
-        is_noetherian_of_is_noetherian_ring_of_finite (Rₚ P (enc x)) (Rₚ P (enc x))
-          ⦃nrR = PrincipalIdealRing.is_noetherian_ring ⦃pirR = hpid P x⦄⦄ in
-      let c = IsIntegrallyClosed.of_IsLocalization-IsMaximal Rₚ λ P hP.
-        (is_dedekind_domain (Rₚ P (enc hP))
-          ⦃domA = IsLocalization.IsDomain-of_AtPrime (Rₚ P (enc hP)) P ⦃primeP = _⦄
-            ⦃apSP = apRₚ P hP⦄⦄
-          ⦃pirA = hpid P hP⦄).to_is_integral_closure in
-      let k =
-        Ring.KrullDimLe.of_IsLocalization-IsMaximal Rₚ
-          λ P x. krull_dim_le_one (Rₚ P (enc x)) ⦃pirR = hpid P x⦄ in
-      of_Finite_maximals
-        ⦃ddR = IsDedekindDomain.mk
-          ⦃to_is_dedekind_ring = IsDedekindRing.mk ⦃to_is_noetherian = this⦄
-            ⦃to_dimension_le_one = Ring.DimensionLeOne.mk
-              (Ring.KrullDimLe.one_iff_of_NoZeroDivisors.0 k)⦄
-            ⦃to_is_integral_closure = c⦄⦄⦄
-        (rw (← MaximalSpectrum.range-as_ideal R) (Set.Finite.range λ a. a.as_ideal))
+    pub eq-bot_of_localization-IsMaximal :
+        (N : Submodule R M)
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P)
+          → let instance i' = i in
+            localized' (Rₚ P (enc i)) (Ideal.prime_compl P) (f P (enc i)) N ≡ ⊥ₒ)
+        → N ≡ ⊥ₒ
+    eq-bot_of_localization-IsMaximal N h =
+        eq_of_localization-IsMaximal λ P i. h P i ∙ sym (localized'-bot _ _ _)
+
+    pub eq-top_of_localization-IsMaximal :
+        (N : Submodule R M)
+        (h : (P : Ideal R) (i : Ideal.IsMaximal P)
+          → let instance i' = i in
+            localized' (Rₚ P (enc i)) (Ideal.prime_compl P) (f P (enc i)) N ≡ ⊤)
+        → N ≡ ⊤
+    eq-top_of_localization-IsMaximal N h =
+        eq_of_localization-IsMaximal λ P i. h P i ∙ sym (localized'-top _ _ _)
+
+pub mod Module where
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (s : Set R) (span_eq : Ideal.span s ≡ ⊤)
+      (Mₚ : ↥ s → Type μ) ⦃cMₚ : (x : ↥ s) → Coded (Mₚ x)⦄ ⦃mMₚ : (r : ↥ s) → AddCommMonoid (Mₚ r)⦄
+      ⦃modRMₚ : (r : ↥ s) → Module R (Mₚ r)⦄ (f : (r : ↥ s) → M →ₗ⟨ R ⟩ Mₚ r)
+      ⦃awayf : (r : ↥ s) → IsLocalizedModule.Away r.0 (f r)⦄ (x : M) where
+    pub eq_of_is_localized-span : (y : M) (h : (r : ↥ s) → ⟦ f r ⟧ x ≡ ⟦ f r ⟧ y) → x ≡ y
+    unfolding eq_ideal Set SetLike.coe ◌∈ᵖ◌
+    eq_of_is_localized-span y h = out_eq (
+        Classical.by_contradiction λ ne.
+          obtain
+            (Ideal.exists_Disjoint-powers_of_span-eq-top s span_eq (eq_ideal R x y) λ e. ne (in_eq
+                (rw (one-smul R x, one-smul R y) at (out_eq ((Ideal.eq-top_iff_one _).0 e)))))
+            λ r (hrs, disj).
+              obtain
+                ((IsLocalizedModule.eq_iff_exists (Submonoid.powers r) (f (r, hrs))).0 (h (r, hrs)))
+                λ c hc. Set.Disjoint.left.0 disj c.0 (in_eq hc) c.1)
+
+    pub eq-zero_of_is_localized-span : (h : (r : ↥ s) → ⟦ f r ⟧ x ≡ 𝟘) → x ≡ 𝟘
+    eq-zero_of_is_localized-span h =
+        eq_of_is_localized-span 𝟘 λ r. h r ∙ sym (LinearMap.map-zero (f r))
+
+pub mod Submodule where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ (s : Set R) (span_eq : Ideal.span s ≡ ⊤) where
+    mod _ {μ} (Mₚ : ↥ s → Type μ) ⦃cMₚ : (x : ↥ s) → Coded (Mₚ x)⦄
+        ⦃mMₚ : (r : ↥ s) → AddCommMonoid (Mₚ r)⦄ ⦃modRMₚ : (r : ↥ s) → Module R (Mₚ r)⦄
+        (f : (r : ↥ s) → M →ₗ⟨ R ⟩ Mₚ r)
+        ⦃awayf : (r : ↥ s) → IsLocalizedModule.Away r.0 (f r)⦄ where
+      pub mem_of_is_localized-span :
+          {m : M} {N : Submodule R M}
+          (h : (r : ↥ s) → ⟦ f r ⟧ m ∈ localized₀ (Submonoid.powers r.0) (f r) N)
+          → m ∈ N
+      mem_of_is_localized-span {m} {N} h = suppose_not λ nm.
+          obtain
+            (Ideal.exists_Disjoint-powers_of_span-eq-top s span_eq
+              (comap (LinearMap.to_span_singleton R M m) N) (ne nm))
+            λ r (hrs, disj). go r hrs disj
+        where
+          mem_i : (r : R) → r • m ∈ N → r ∈ comap (LinearMap.to_span_singleton R M m) N
+          mem_i r hr = mem-comap.1 (rw (LinearMap.to_span_singleton_apply R M m r) hr)
+
+          Imem : (r : R) → r ∈ comap (LinearMap.to_span_singleton R M m) N → r • m ∈ N
+          Imem r hr = rw (LinearMap.to_span_singleton_apply R M m r) at (mem-comap.0 hr)
+
+          ne : ¬ (m ∈ N) → comap (LinearMap.to_span_singleton R M m) N ≢ ⊤
+          ne nm e = nm (
+              rw (one-smul R m) at (
+                Imem (𝟙 ⦃i = _⦄)
+                  ((Ideal.eq-top_iff_one (comap (LinearMap.to_span_singleton R M m) N)).0 e)))
+
+          go : (r : R)
+              → r ∈ s
+              → Disjoint ⟦ comap (LinearMap.to_span_singleton R M m) N ⟧ ⟦ Submonoid.powers r ⟧
+              → ⊥
+          go r hrs disj =
+              obtain
+                ((mem-localized₀ (Submonoid.powers r) (f (r, hrs)) N (⟦ f (r, hrs) ⟧ m)).0
+                  (h (r, hrs)))
+                λ a (ha, e). obtain e λ t e'.
+                  obtain
+                    ((IsLocalizedModule.mk'-eq-mk'_iff (f (r, hrs)) a m t 𝟙).0
+                      (rw (← IsLocalizedModule.mk'-one (Submonoid.powers r) (f (r, hrs)) m) at e'))
+                    λ u hu.
+                      Set.Disjoint.right.0 disj (u * t).0
+                        (SetLike.mem-coe.1 (Subtype.property (u * t)))
+                        (SetLike.mem-coe.1 (
+                          mem_i _ (
+                            rw (← Submonoid.smul_def (u * t) m, ← smul-smul u t m, hu,
+                                smul-smul u 𝟙 a, Submonoid.smul_def (u * 𝟙) a)
+                              (smul-mem N _ ha))))
+
+      pub le_of_is_localized-span :
+          {N P : Submodule R M}
+          (h : (r : ↥ s)
+            → localized₀ (Submonoid.powers r.0) (f r) N ≤ localized₀ (Submonoid.powers r.0) (f r) P)
+          → N ≤ P
+      unfolding SetLike.coe localized₀ ◌∈ᵖ◌ ◌≤ᵖ◌
+      le_of_is_localized-span {P} h = in_all₂ λ m hm. mem_of_is_localized-span {N = P} λ r.
+          let e = IsLocalizedModule.mk'-one (Submonoid.powers r.0) (f r) m in
+          h r ⬝ _ ⬝ unfold Set Submonoid.powers in in_ex m (in_and hm (in_ex _ (in_eq e)))
+
+      pub eq_of_is_localized₀-span :
+          {N P : Submodule R M}
+          (h : (r : ↥ s)
+            → localized₀ (Submonoid.powers r.0) (f r) N ≡ localized₀ (Submonoid.powers r.0) (f r) P)
+          → N ≡ P
+      eq_of_is_localized₀-span h =
+          le_antisymm (le_of_is_localized-span λ r. le_of_eq (h r))
+            (le_of_is_localized-span λ r. ge_of_eq (h r))
+
+      pub eq-bot_of_is_localized₀-span :
+          {N : Submodule R M} (h : (r : ↥ s) → localized₀ (Submonoid.powers r.0) (f r) N ≡ ⊥ₒ)
+          → N ≡ ⊥ₒ
+      eq-bot_of_is_localized₀-span h =
+          eq_of_is_localized₀-span λ r. h r ∙ sym (localized₀-bot (Submonoid.powers r.0) (f r))
+
+      pub eq-top_of_is_localized₀-span :
+          {N : Submodule R M} (h : (r : ↥ s) → localized₀ (Submonoid.powers r.0) (f r) N ≡ ⊤)
+          → N ≡ ⊤
+      eq-top_of_is_localized₀-span h =
+          eq_of_is_localized₀-span λ r. h r ∙ sym (localized₀-top (Submonoid.powers r.0) (f r))
+
+    mod _ {μ ν} (Rₚ : ↥ s → Type μ) ⦃cRₚ : (x : ↥ s) → Coded (Rₚ x)⦄
+        ⦃sRₚ : (r : ↥ s) → CommSemiring (Rₚ r)⦄ ⦃algRRₚ : (r : ↥ s) → Algebra R (Rₚ r)⦄
+        ⦃awayRₚ : (r : ↥ s) → IsLocalization.Away r.0 (Rₚ r)⦄ (Mₚ : ↥ s → Type ν)
+        ⦃cMₚ : (x : ↥ s) → Coded (Mₚ x)⦄ ⦃mMₚ : (r : ↥ s) → AddCommMonoid (Mₚ r)⦄
+        ⦃modRMₚ : (r : ↥ s) → Module R (Mₚ r)⦄ ⦃modRₚMₚ : (r : ↥ s) → Module (Rₚ r) (Mₚ r)⦄
+        ⦃stR : (r : ↥ s) → IsScalarTower R (Rₚ r) (Mₚ r)⦄ (f : (r : ↥ s) → M →ₗ⟨ R ⟩ Mₚ r)
+        ⦃awayf : (r : ↥ s) → IsLocalizedModule.Away r.0 (f r)⦄ {N : Submodule R M} where
+      pub eq_of_is_localized'-span :
+          {P : Submodule R M}
+          (h : (r : ↥ s)
+            → localized' (Rₚ r) (Submonoid.powers r.0) (f r) N
+              ≡ localized' (Rₚ r) (Submonoid.powers r.0) (f r) P)
+          → N ≡ P
+      unfolding SetLike.coe localized' restrict_scalars Submonoid.powers
+      eq_of_is_localized'-span h = eq_of_is_localized₀-span Mₚ f λ r. ap (restrict_scalars R) (h r)
+
+      pub eq-bot_of_is_localized'-span :
+          (h : (r : ↥ s) → localized' (Rₚ r) (Submonoid.powers r.0) (f r) N ≡ ⊥ₒ) → N ≡ ⊥ₒ
+      eq-bot_of_is_localized'-span h =
+          eq_of_is_localized'-span
+            λ r. h r ∙ sym (localized'-bot (Rₚ r) (Submonoid.powers r.0) (f r))
+
+      pub eq-top_of_is_localized'-span :
+          (h : (r : ↥ s) → localized' (Rₚ r) (Submonoid.powers r.0) (f r) N ≡ ⊤) → N ≡ ⊤
+      eq-top_of_is_localized'-span h =
+          eq_of_is_localized'-span
+            λ r. h r ∙ sym (localized'-top (Rₚ r) (Submonoid.powers r.0) (f r))

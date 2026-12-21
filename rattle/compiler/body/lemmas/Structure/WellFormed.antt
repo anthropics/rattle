@@ -1,54 +1,69 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A body that is well formed has the structure that lowering needs, if its types have terms.
+-- Following supertraits from the far end.
 
-from Prim.Native.Nat use ℕ
-from Rattle.body.specs.Checking use is_well_formed, is_well_formed_coroutine
-from Rattle.body.specs.Erasure use LangItems
-from Rattle.body.specs.Internal.Locating use IsErasable, IsFramed, KeepsSlices
-from Rattle.body.specs.Lemmas.Structure.Checked use
-    coroutine_is_located, function_is_located, structured_from_parts
-from Rattle.body.specs.Lemmas.Structure.CheckedFrames use frame_keeps
-from Rattle.body.specs.Meaning use coroutine_of, function_of
-from Rattle.body.specs.Storage use after, stored, within
-from Rattle.body.specs.Structure use IsPlanned, IsStructured
-use Rattle.body.specs.Types
-from Rattle.body.specs.Types.Function use Function
-from Rattle.body.specs.Types.FunctionCoroutine use Coroutine
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.body.specs.Internal.Testing use HasSupertraits, IsFound, KeepsFound
+from Rattle.body.specs.Typing use Includes, supertrait_at
 from Rattle.types.specs.Checks.Kinds use World
-from Rattle.types.types use lang-LangItem as LangItem, table-Ty as Ty
-from RattleLemmas.Tests use IsTrue
-from std.Bool use false, true
-from std.List use []
-from std.Option use Option
-from std.Path use ◌≡◌
+from Rattle.types.specs.Closure.Mentions use parts_of
+from Rattle.types.specs.Types.ItemHeader use Header
+from RattleLemmas.Proofs.Lists.Hints use lookups
+from RattleLemmas.Proofs.Rules use elements
+from native.List use get_elem?, get_or, length
+from std.List use List
+from std.Option use none as None, some as Some
+from std.Path use refl, ◌≡◌
 
-mod _ (world : World) (lang : LangItem → Option ℕ) (known : LangItems) (table : Types.Table)
-    (number : Ty → Types.Ty) where
-  -- Only a coroutine has statements after its body.
-  pub function_is_structured : (it : Function)
-      → IsTrue (is_well_formed known (function_of table number it) false)
-      → within it.tables.nodes (after (stored it.tables) it.body) ≡ []
-      → KeepsSlices world lang it known table number
-      → IsErasable world lang it false
-      → IsStructured world lang it false
-  function_is_structured it passes ends slices =
-      structured_from_parts world lang it false
-        (function_is_located world lang known table number it slices ends passes)
+pub includes_next : (world : World) (first last next : ℕ) (item : Header) (index : ℕ)
+    → world last ≡ Some item
+    → supertrait_at world item index ≡ Some next
+    → Includes world first last
+    → Includes world first next
+includes_next _ _ _ _ item index found is_next Includes.itself =
+    Includes.by_supertrait item index found is_next Includes.itself
+includes_next world _ last next item index found is_next
+      (Includes.by_supertrait own at has step rest) =
+    Includes.by_supertrait own at has step
+      (includes_next world _ last next item index found is_next rest)
 
-  pub coroutine_is_planned : (it : Coroutine)
-      → IsTrue (is_well_formed_coroutine known (coroutine_of table number it))
-      → KeepsSlices world lang it.function known table number
-      → IsFramed world lang it
-      → IsPlanned world lang it
-  coroutine_is_planned it passes slices rest = record {
-    function =
-        structured_from_parts world lang it.function true
-          (coroutine_is_located world lang known table number it slices passes) rest.function;
-    frame = rest.frame;
-    poll = rest.poll;
-    shared = rest.shared;
-    kept = frame_keeps world lang known table number it passes;
-    fields = rest.fields;
-  }
+pub still_has : (world : World) (old new : List ℕ) (trait : ℕ)
+    → KeepsFound old new
+    → HasSupertraits world old trait
+    → HasSupertraits world new trait
+still_has _ _ _ _ keeps has = record {
+  each = λ item index next found is_next.
+      let (at, there) = has.each item index next found is_next in (at, keeps.each at next there);
+}
+
+-- A list that has the supertraits of all that it has also has all that these include.
+pub finds_included : (world : World) (found : List ℕ) (trait wanted : ℕ)
+    → ((index id : ℕ) → get_elem? found index ≡ Some id → HasSupertraits world found id)
+    → IsFound found trait
+    → Includes world trait wanted
+    → IsFound found wanted
+finds_included _ _ _ _ _ there Includes.itself = there
+finds_included world found trait wanted closed (at, there)
+      (Includes.by_supertrait item index has step rest) =
+    finds_included world found _ wanted closed ((closed at trait there).each item index _ has step)
+      rest
+
+pub still_found : (old new : List ℕ) (id : ℕ) → KeepsFound old new → IsFound old id → IsFound new id
+still_found _ _ id keeps (at, there) = (at, keeps.each at id there)
+
+-- An entry of the longer list, at an index that the shorter one has, is the shorter one's.
+pub was_there : (old new : List ℕ) (index id : ℕ)
+    → KeepsFound old new
+    → index < length old
+    → get_elem? new index ≡ Some id
+    → get_elem? old index ≡ Some id
+was_there old new index id keeps inside there =
+    let before : get_elem? old index ≡ Some (get_or old index 0) = grind elements in
+    let after = keeps.each index _ before in grind_qf only (before, after, there)
+
+pub none_past : (world : World) (item : Header) (index : ℕ)
+    → length (parts_of item.kind) ≤ index
+    → supertrait_at world item index ≡ None
+none_past _ item index past =
+    let none : get_elem? (parts_of item.kind) index ≡ None = grind lookups in rw none refl

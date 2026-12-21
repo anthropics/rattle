@@ -1,219 +1,183 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A group's text with each pattern that a definition heads written out, as the compiler of matches reads it.
+//! Reads a printed type back, to find which of its implicit arguments have to be written (`antt_text::copy::Copier::asking`; spec §7.2).
+//!
+//! The print goes through the parser, the scope checker and the elaborator, in a small task of its own, as the type of a `let` at the place would.
 
-use super::error::EResult;
-use super::kcx::Reader;
-use super::written_out::{Part, StandsFor, WrittenOut};
-use super::{Cx, Elab};
-use crate::ast::{ArgPat, Case, GlobalId, Pat, PatHead, Tm};
-use crate::matter::scope::NoPattern;
-use crate::scope::{ClauseLhs, Scoped, ScopedKind, Toks};
-use crate::session::instances::name_the_fields;
-use crate::span::Span;
-use std::collections::BTreeMap;
-use std::collections::btree_map::Entry;
+use super::{Cx, Elab, LevelKind};
+use crate::ast::{Ast, Head, Tm, TmRef};
+pub(crate) use crate::elab::read_again::*;
+use crate::elab::shows::kcx::*;
+use antt_terms::syntax::TmId;
+
+/// The steps that it may take to read a type or a value of a hover's context, and all of them for one declaration's hovers.
+const AN_ENTRY: u64 = 4096;
+
+const ALL_ENTRIES: u64 = 200_000;
 
 impl Elab<'_> {
-    /// `group` with each pattern that a definition heads written out. `line`: what it unfolds.
-    pub(crate) fn with_patterns_written_out(
-        mut self,
-        cx: &Cx,
-        st: &mut Reader<'_, '_>,
-        group: &Scoped,
-        line: &[(Span, GlobalId)],
-    ) -> EResult<WrittenOut> {
-        let guard = |&(_, g)| match self.seen.row(g).opens_by() {
-            Some(c) => self.guard_of(c),
-            None => Vec::new(),
+    pub(super) fn ambient_at(&self, cx: &Cx) -> Ambient {
+        let aside = (cx.display.guest.as_ref()).is_some_and(|it| it.instances_aside);
+        let barred = !self.barred_instances().is_empty();
+        // (one that comes to be admitted may fit, so each is looked at)
+        let missing = self
+            .instances_here()
+            .into_iter()
+            .flat_map(|it| &it.not_admitted);
+        let missing = !Vec::from_iter(missing.map(|it| self.head_name(*it))).is_empty();
+        let global = |name: &TmRef| match self.ast.get(*name) {
+            Tm::Head(Head::Global(g, passes)) => Some((*g, passes.clone())),
+            _ => None,
         };
-        let mut guard = Vec::from_iter(line.iter().flat_map(guard));
-        let cx = self.under_symbols(cx, st, &mut guard).unwrap_or(cx.clone());
-        let mut known: BTreeMap<GlobalId, StandsFor> = BTreeMap::new();
-        let mut write_out = |g: GlobalId, at: Span, pats: &mut Vec<ArgPat>| -> EResult<Pat> {
-            if let Entry::Vacant(unknown) = known.entry(g) {
-                unknown.insert(self.what_it_stands_for(&cx, st, g, at)?);
-            }
-            self.at_its_arguments((g, &known[&g]), at, pats)
-        };
-        let mut whole = group.clone();
-        let (mut groups, mut todo) = (vec![&mut whole], Vec::new());
-        while let Some(Scoped { ast, kind, .. }) = groups.pop() {
-            for tm in ast.terms_mut() {
-                let Tm::Elim { cases, .. } = tm else { continue };
-                for Case {
-                    con,
-                    con_span,
-                    pats,
-                    ..
-                } in cases
-                {
-                    if let PatHead::Def(g) = *con {
-                        let mut whole = write_out(g, *con_span, pats)?;
-                        if let Pat::Con {
-                            con: its,
-                            pats: under,
-                            ..
-                        } = &mut whole
-                        {
-                            (*con, *pats) = (its.clone(), std::mem::take(under));
-                        }
-                    }
-                    todo.extend(pats.iter_mut().map(pattern_of));
-                }
-            }
-            match kind {
-                ScopedKind::Function { clauses, .. } => {
-                    for clause in clauses {
-                        if let ClauseLhs::Patterns { pats, .. } = &mut clause.lhs {
-                            todo.extend(pats.iter_mut().map(pattern_of));
-                        }
-                        groups.extend(&mut clause.where_);
-                    }
-                }
-                ScopedKind::Mutual(members) => groups.extend(members),
-                _ => {}
-            }
+        let named: Option<Vec<_>> = self.names_in_scope().iter().map(global).collect();
+        let variables = || self.instances_that_count(cx).iter().map(|l| l.0).collect();
+        let named = named.filter(|_| !aside && !barred && !missing);
+        let names = self.instances_here().map_or(&[][..], |it| &it.names);
+        let mut all = self.instance_variables_hidden_or_not(cx).into_iter();
+        Ambient {
+            public: self.is_seen_outside(),
+            are_all: !self.of_a_line
+                && !self.look_ups.stopped_in_a_copy
+                && self.patterns.is_empty()
+                && names.iter().all(|it| global(it).is_some())
+                && !all.any(|l| cx.display.hidden.has(l)),
+            candidates: named.map(|named| (variables(), named)),
+            instances: self.what_a_look_up_reads(),
+            matched: cx.matched_levels(),
         }
-        while let Some(p) = todo.pop() {
-            if let Pat::Con {
-                con: PatHead::Def(g),
-                span,
-                pats,
-            } = p
-            {
-                *p = write_out(*g, *span, pats)?;
-            }
-            match p {
-                Pat::Con { pats, .. } => todo.extend(pats.iter_mut().map(pattern_of)),
-                Pat::Tuple(parts) | Pat::Record(.., parts) => todo.extend(parts),
-                Pat::Var(_) | Pat::Anon(_) | Pat::Hyp(..) => {}
-            }
-        }
-        // (the longer first, and else by name: ids go by the order in which modules came in)
-        let mut known: Vec<StandsFor> = known.into_values().collect();
-        let name = |it: &StandsFor| self.def_read(it.def).map(|def| def.name.to_string());
-        known.sort_by_cached_key(|it| (std::cmp::Reverse(it.parts.len()), name(it)));
-        Ok((whole, known.into()))
+    }
+}
+
+/// What is kept of a hover's place until the declaration ends, for [`Elab::around_a_hover`].
+pub(super) struct AtAHover<'a> {
+    /// [`Cx::identity`]
+    context: (usize, super::Held),
+    assumed: Vec<(TmId, u32)>,
+    /// the symbols, which the body's beginning sets
+    pub(super) symbols: super::LineSymbols,
+    arena: (&'a Ast, Option<(usize, crate::scope::ModuleId)>),
+    /// as [`Ambient`]'s
+    matched: Vec<u32>,
+    public: bool,
+}
+
+impl AtAHover<'_> {
+    fn has_no_face(&self) -> bool {
+        self.assumed.len() <= usize::from(!self.symbols.is_empty())
     }
 
-    /// Notes the variables that the patterns of `group`, as written, bind for arguments of definitions.
-    pub(crate) fn note_the_arguments_in(&mut self, group: &Scoped) {
-        let (mut groups, mut todo) = (vec![group], Vec::new());
-        while let Some(Scoped { ast, kind, .. }) = groups.pop() {
-            for tm in ast.terms() {
-                let Tm::Elim { cases, .. } = tm else { continue };
-                todo.extend(cases.iter().map(|it| (Some(&it.con), &it.pats[..])));
-            }
-            match kind {
-                ScopedKind::Function { clauses, .. } => {
-                    for clause in clauses {
-                        if let ClauseLhs::Patterns { pats, .. } = &clause.lhs {
-                            todo.push((None, pats));
-                        }
-                        groups.extend(&clause.where_);
-                    }
-                }
-                ScopedKind::Mutual(members) => groups.extend(members),
-                _ => {}
-            }
-        }
-        while let Some((head, pats)) = todo.pop() {
-            if let Some(&PatHead::Def(g)) = head
-                && let Some(it) = self.known(g).cloned()
-            {
-                let places = it.given.iter().enumerate().filter(|it| *it.1);
-                for ((place, _), arg) in places.zip(pats) {
-                    if let Pat::Var(x) | Pat::Hyp(x, _) = arg.pattern() {
-                        (self.arguments_of_patterns).push((self.binder_id(*x), it.def, place));
-                    }
-                }
-            }
-            let mut within = Vec::from_iter(pats.iter().map(ArgPat::pattern));
-            while let Some(p) = within.pop() {
-                match p {
-                    Pat::Con { con, pats, .. } => todo.push((Some(con), pats)),
-                    Pat::Tuple(parts) | Pat::Record(.., parts) => within.extend(parts),
-                    Pat::Var(_) | Pat::Anon(_) | Pat::Hyp(..) => {}
-                }
-            }
+    /// It stands under no `elim` and no face.
+    pub(super) fn is_in_one_case(&self) -> bool {
+        self.matched.is_empty() && self.has_no_face()
+    }
+
+    /// Equal for two places at which a print is read alike.
+    pub(super) fn key(&self) -> (usize, u32, Vec<u32>, bool) {
+        let (context, arena) = (self.context.0, self.arena.0.tree());
+        (context, arena, self.matched.clone(), self.public)
+    }
+}
+
+impl<'a> Elab<'a> {
+    pub(super) fn at_a_hover(&self, cx: &Cx) -> AtAHover<'a> {
+        AtAHover {
+            context: cx.identity(),
+            assumed: cx.assumed.clone(),
+            symbols: self.body_symbols.borrow().clone(),
+            arena: (self.ast, self.block_in_hand),
+            matched: cx.matched_levels(),
+            public: self.is_seen_outside(),
         }
     }
 
-    fn at_its_arguments(
+    /// The context `cx` of the hover's type `t`. It reads the entries that `t` names, the blocks' variables, the proofs and the instances. `None`: there are no steps left for that.
+    pub(super) fn around_a_hover(
+        &mut self,
+        (cx, st): (&Cx, &mut Reader<'_, '_>),
+        (there, shared): (&AtAHover<'a>, &Shared),
+        t: TmId,
+    ) -> Option<Around> {
+        let here = (self.ast, self.block_in_hand);
+        (self.ast, self.block_in_hand) = there.arena;
+        // (which `where` functions were in scope is no longer known)
+        let bound = |it: &TmRef| matches!(self.ast.get(*it), Tm::Head(Head::Where(_)));
+        let bound = (self.instances_here()).is_some_and(|it| it.names.iter().any(bound));
+        let Ambient {
+            candidates,
+            are_all,
+            instances,
+            ..
+        } = self.ambient_at(cx);
+        (self.ast, self.block_in_hand) = here;
+        let ambient = Ambient {
+            candidates: candidates.filter(|_| there.matched.is_empty() && !bound),
+            are_all,
+            public: there.public,
+            instances,
+            matched: there.matched.clone(),
+        };
+        self.around((cx, st), (there, shared), ambient, &[t])
+    }
+
+    /// The same of these types, with what the elaborator goes by there.
+    pub(super) fn around(
         &self,
-        (g, it): (GlobalId, &StandsFor),
-        at: Span,
-        pats: &mut Vec<ArgPat>,
-    ) -> EResult<Pat> {
-        let explicit = |p: ArgPat| match &mut { p } {
-            ArgPat::Explicit(p) => Some(Some(std::mem::replace(p, Pat::Tuple(Vec::new())))),
-            ArgPat::Named(..) => None,
-        };
-        let args: Option<Vec<_>> = pats.drain(..).map(explicit).collect();
-        (args.filter(|args| args.len() == it.takes()))
-            .and_then(|args| at_these(&it.parts, args, (at, Some(self))))
-            .map(|whole| written_from(g, whole, at))
-            .ok_or_else(|| {
-                let arguments = it.takes() as u32;
-                self.no_pattern(g, at, NoPattern::Takes { arguments })
-            })
-    }
-}
-
-/// `parts` at `args`, with its constructors at `span`; `None` if an `(x → h)` would stand in a tuple. `read_by`: who will read a clause's body under it. Then an empty record in the value is matched as one,
-/// and the fields in `⦃ ⦄` are named; else they are blanks.
-pub(super) fn at_these(
-    parts: &[Part],
-    mut args: Vec<Option<Pat>>,
-    (span, read_by): (Span, Option<&Elab<'_>>),
-) -> Option<Pat> {
-    let (mut done, opens): (Vec<Pat>, _) = (Vec::new(), read_by.is_some());
-    for part in parts.iter().rev() {
-        let mut last = |n: usize| done.drain(done.len() - n..).rev().collect::<Vec<_>>();
-        let made = match part {
-            Part::Argument(k) => args[*k].take().expect("each once"),
-            Part::Again(_) => Pat::Tuple(Vec::new()),
-            Part::Tuple(0) if opens => Pat::Con {
-                con: PatHead::Con(Vec::new()),
-                span,
-                pats: Vec::new(),
-            },
-            Part::Tuple(n) => {
-                let no_hypothesis = |ps: &Vec<Pat>| !ps.iter().any(|p| matches!(p, Pat::Hyp(..)));
-                Pat::Tuple(Some(last(*n)).filter(no_hypothesis)?)
+        (cx, st): (&Cx, &mut Reader<'_, '_>),
+        (there, shared): (&AtAHover<'a>, &Shared),
+        ambient: Ambient,
+        types: &[TmId],
+    ) -> Option<Around> {
+        let left = st.steps_left();
+        (shared.spent.get() < ALL_ENTRIES && left > 2 * ALL_ENTRIES).then_some(())?;
+        let (ts, k, n) = (self.terms(), &cx.k, cx.lvl().0);
+        let kinds = Vec::from_iter((0..n).rev().map(|i| kind_of(st, k.value(st, i))));
+        let mut todo = Vec::from_iter((0..n).filter(|l| kinds[*l as usize] == LevelKind::Prf));
+        todo.extend(ambient.candidates.iter().flat_map(|it| &it.0));
+        let parameters = self.modules.params().min(n);
+        todo.extend(0..parameters);
+        for &t in types {
+            super::derived::free_levels(ts, t, n, &mut |l| todo.push(l));
+        }
+        let (mut entries, mut met) = (vec![(None, None); n as usize], vec![false; n as usize]);
+        while let Some(l) = todo.pop() {
+            let cubical = matches!(kinds[l as usize], LevelKind::Dim | LevelKind::Cof);
+            if cubical || std::mem::replace(&mut met[l as usize], true) {
+                continue;
             }
-            Part::Con(_, con, fields) => {
-                let (con, under) = (PatHead::Con(vec![*con]), last(fields.len()));
-                let mut pats = under.into_iter().map(ArgPat::Explicit).collect();
-                if let Some(el) = read_by {
-                    let fields = |c| &el.seen.row(c).telescope[..];
-                    let tk = Toks::new(el.src, el.toks);
-                    name_the_fields((&con, span), &mut pats, tk, &fields);
-                }
-                Pat::Con { con, span, pats }
+            // (they lead every context of the declaration, and read alike where no face is assumed)
+            let kept = (l < parameters && there.has_no_face())
+                .then(|| shared.parameters.borrow().get(&l).copied());
+            let entry = kept.flatten().unwrap_or_else(|| {
+                let (began, ty) = (st.steps(), k.lookup(st, n - 1 - l).expect("in range").ty);
+                let value = super::definition_in(st, k.env(), n, l);
+                let mut read = |of, v| {
+                    let t = super::read_back_to_show_in_steps(k, st, of, v, &[], AN_ENTRY)?;
+                    let t = self.metas.zonk_to_show(ts, st, t);
+                    let closed = !self.metas.holds_any_metavariable(ts, t);
+                    super::moved_down(ts, closed.then_some(t)?, n - l)
+                };
+                let (ty, value) = (read(None, ty), value.map(|v| read(Some(ty), v)));
+                shared.spent.update(|it| it + st.steps() - began);
+                (ty.filter(|_| value != Some(None)), value.flatten())
+            });
+            (shared.parameters.borrow_mut()).extend(kept.map(|_| (l, entry)));
+            (shared.spent.get() < ALL_ENTRIES).then_some(())?;
+            for t in entry.0.into_iter().chain(entry.1) {
+                super::derived::free_levels(ts, t, l, &mut |named| todo.push(named));
             }
-        };
-        done.push(made);
+            entries[l as usize] = entry;
+        }
+        Some(Around {
+            kinds,
+            assumed: there.assumed.clone(),
+            entries,
+            ambient,
+        })
     }
-    done.pop()
 }
 
-/// `whole`, marked as what `g` was written out to: at its constructor, or, if it has none, by a node round it at `span`.
-pub(crate) fn written_from(g: GlobalId, mut whole: Pat, span: Span) -> Pat {
-    if let Pat::Con { con, .. } = &mut whole
-        && let PatHead::Con(its) = con
-        && !its.is_empty()
-    {
-        *con = PatHead::As(g, std::mem::take(its));
-        return whole;
-    }
-    let (con, pats) = (PatHead::As(g, Vec::new()), vec![ArgPat::Explicit(whole)]);
-    Pat::Con { con, span, pats }
-}
-
-fn pattern_of(p: &mut ArgPat) -> &mut Pat {
-    let (ArgPat::Explicit(p) | ArgPat::Named(_, p)) = p;
-    p
+/// Whether `t` is small enough, as a tree, to be read back or to stand in the context of a reading.
+pub(super) fn is_small(ts: &antt_terms::syntax::Terms, t: TmId) -> bool {
+    super::termmap::size_at_most(ts, t, 4096).is_some()
 }

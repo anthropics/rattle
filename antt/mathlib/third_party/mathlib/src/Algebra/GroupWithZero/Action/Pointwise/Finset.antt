@@ -1,357 +1,369 @@
--- Copyright (c) 2021 Yaël Dillies, Bhavik Mehta. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Bhavik Mehta
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pointwise operations of finsets in a group with zero
+-- # Pointwise operations of sets in a group with zero
 --
--- This file proves properties of pointwise operations of finsets in a group with zero.
+-- This file proves properties of pointwise operations of sets in a group with zero.
+--
+-- ## Tags
+--
+-- set multiplication, set addition, pointwise addition, pointwise multiplication,
+-- pointwise subtraction
 
-from mathlib.Algebra.Arithmetic.NatDiv use has_dvd as Nat-has_dvd
 from mathlib.Algebra.Group.Action.Defs use
-    MulAction, MulDistribMulAction, MulDistribMulAction-to_mul_action, SemigroupAction-to_smul,
-    is_left_cancel_smul
+    Monoid-to_mul_action, MulAction, MulDistribMulAction, MulDistribMulAction-to_mul_action,
+    SemigroupAction-to_smul, is_left_cancel_smul, smul-mul'
 from mathlib.Algebra.Group.Action.Opposite use Monoid-to_opposite_mul_action
-from mathlib.Algebra.Group.Defs use AddGroup, AddGroup-to_subtraction_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    InvOneClass-to_inv, InvolutiveInv-to_inv, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid,
-    mul-inv_rev
-use mathlib.Algebra.Group.Hom.Defs.ZeroHom
+from mathlib.Algebra.Group.Action.Pointwise.Set.Basic use Set-mul_action_set
+from mathlib.Algebra.Group.DivInvMonoid use InvOneClass-to_inv, inv-inv, mul-inv_rev
 from mathlib.Algebra.Group.Monoid use
-    AddMonoid, AddZero-to_zero, AddZeroClass, Monoid, Monoid-to_mul_one_class, Monoid-to_semigroup
-from mathlib.Algebra.Group.Pointwise.Finset.Basic use
-    Finset-add_monoid, Finset-add_zero_class, Finset-inv, Finset-monoid, Finset-mul, Finset-neg,
-    Finset-zero
-from mathlib.Algebra.Group.Pointwise.Finset.Scalar use Finset-smul, Finset-smul_finset
+    AddMonoid, AddZero-to_add, AddZero-to_zero, AddZeroClass, Monoid, Monoid-to_mul_one_class,
+    Monoid-to_semigroup, MulOne-to_one
 from mathlib.Algebra.Group.Pointwise.Set.Basic use
-    Set-add_monoid, Set-add_zero_class, Set-monoid, Set-mul, Set-zero
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set
+    Set-add_monoid, Set-add_zero_class, Set-inv, Set-monoid, Set-mul, Set-zero
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul, Set-smul_set
+from mathlib.Algebra.Group.Semigroup use Semigroup-to_mul
 from mathlib.Algebra.Group.Units.Defs use Units-group
 use mathlib.Algebra.GroupWithZero.Action.Basic.MulAction
 from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction, DistribSMul, SMulWithZero, SMulWithZero-to_smul_zero_class, SMulZeroClass,
-    SMulZeroClass-to_smul, smul-neg, smul-zero, zero-smul
-from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set use
-    Set-distrib_mul_action_set, Set-distrib_smul_set, Set-mul_distrib_mul_action_set,
-    Set-no_zero_divisors, Set-smul_zero_class_set
-use mathlib.Algebra.GroupWithZero.Action.Pointwise.Set.Set
+    DistribMulAction, DistribSMul, MulZeroClass-to_opposite_smul_with_zero,
+    MulZeroClass-to_smul_with_zero, SMulWithZero, SMulWithZero-to_smul_zero_class, SMulZeroClass,
+    SMulZeroClass-to_smul, smul-add, smul-zero, zero-smul
+from mathlib.Algebra.GroupWithZero.Action.Units use smul-inv-smul₀
+from mathlib.Algebra.GroupWithZero.Basic use inv-eq-zero
 from mathlib.Algebra.GroupWithZero.Defs use
     GroupWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NoZeroDivisors
+    MonoidWithZero-to_semigroup_with_zero, MulZeroOneClass-to_mul_zero_class, NoZeroDivisors,
+    eq-zero-or-eq-zero_of_mul-eq-zero, inv-zero
+use mathlib.Algebra.GroupWithZero.Defs.NoZeroDivisors
 from mathlib.Algebra.GroupWithZero.Opposite use MulOpposite-group_with_zero
+use mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit
 use mathlib.Algebra.GroupWithZero.Units.Basic.Units
-from mathlib.Algebra.Opposites use MulOpposite, ◌<•◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter, Finset-lattice
-from mathlib.Data.Finset.SDiff use Finset-has_sdiff
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint
-use mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint
-from mathlib.Instances.Parts.Algebra use actions, encodings, fields, lattices, monoid_homs, units
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_smul
+from mathlib.Algebra.Opposites use MulOpposite, MulOpposite-coded, ◌<•◌, ◌ᵐᵒᵖ
+use mathlib.Algebra.Opposites.MulOpposite
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Logic.Basic use eq-or-ne
+from mathlib.Core.Prelude use ◌⊆◌
+from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
+from mathlib.Data.Set.Defs use
+    Set, Set-has_inter, Set-has_le, Set-has_membership, Set-has_sdiff, ◌''◌, ｛◌｝ˢ
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.Instances.Parts.Algebra use actions, basics, fields, lattices, units
+from mathlib.Order.CompleteBooleanAlgebra use
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice
+from mathlib.Order.CompleteLattice.Defs use
+    CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_lattice,
+    CompleteSemilatticeInf-to_partial_order
+from mathlib.Order.Defs.PartialOrder use le_antisymm
 from mathlib.Order.SymmDiff use ◌∆◌
 from mathlib.Prelude.Base use
-    Coded, El-mere, Mul, Zero, ap, fun_ext, in_eq, logicᵖ, obtain, of_true, out_eq, recode, refl,
-    sym, 𝟘, -◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∣◌, ◌∩◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Finset, Finset-coded, Finset-order_bot, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe, Fintype, InjOn, Injective, Injectiveᵖ, SemilatticeInf-to_partial_order,
-    Set, Set-coded, Set-has_membership, SetLike-has_membership, id, le_antisymm, ◌''◌, ◌×ˢ◌, ◌⊆◌, ♯◌
-from std.Logic use ◌≢◌
+    Coded, Mul, Zero, ap, by_em, in_and, in_eq, in_ex, law, logic, obtain, or_elim, or_inl, or_inr,
+    out_eq, recode, refl, subst, sym, ↔-false, ∀ᵖ, ∃ᵖ, 𝟘, 𝟙, ◌*◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∖◌,
+    ◌∙◌, ◌∨₁◌, ◌∩◌, ◌≐◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌
 use std.Logic.Iff
 
-pub mod Finset where
-  pub from mathlib.Algebra.Group.Action.Pointwise.Finset.Finset use
-      inv-smul-mem_iff, mem-inv-smul-Finset_iff, smul-Finset-eq-univ,
-      smul-Finset-subset-smul-Finset_iff, smul-Finset-subset_iff, smul-mem-smul-Finset_iff,
-      subset-smul-Finset_iff
-  pub from mathlib.Algebra.Group.Pointwise.Finset.Basic.Finset use
-      coe-mul, coe-zero, mem-zero, mem-zeroᵖ, zero-subset
-  pub from mathlib.Algebra.Group.Pointwise.Finset.Scalar.Finset use
-      coe-smul, coe-smul-Finset, mem-smul, mem-smul-Finset
-  pub from mathlib.Data.Finset.Card.Finset use card-image_of_Injective
-  pub from mathlib.Data.Finset.Defs.Finset use coe-Injective, coe-subset, subset_iff
-  pub from mathlib.Data.Finset.Disjoint.Finset use PairwiseDisjoint-coe
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty
-  pub from mathlib.Data.Finset.Image.Finset use
-      image, image-image, image-inter, image-sdiff, image-subset_iffᵖ
-  pub from mathlib.Data.Finset.Insert.Finset use Nontrivial
-  pub from mathlib.Data.Finset.NAry.Finset use card-dvd-card-image₂_right, image-image₂_right_comm
-  pub from mathlib.Data.Finset.SymmDiff.Finset use image-symm_diff
-  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, univ
-  unfoldable pub from mathlib.Algebra.Group.Pointwise.Finset.Basic.Finset use
-      coe_add_monoid_hom, coe_monoid_hom
+pub mod Set where
+  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use
+      mem-inv-smul-Set_iff, mem-smul-Set_iff_inv-smul-mem, mul_action_set, preimage-smul,
+      smul-Set-inter, smul-Set-pi_of_IsUnit, smul-Set-subset-smul-Set_iff,
+      smul-Set-subset_iff_subset-inv-smul-Set, smul-mem-smul-Set_iff, subset-smul-Set_iff
+  pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set use
+      inv-empty, mem-inv, mem-zero, mul-mem-mul, nonempty-inv, singleton-one, singleton-zero,
+      zero-Nonempty, zero-subset
+  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use
+      mem-smul, smul-Set-empty, smul-Set-univ-pi, smul_set
+  pub from mathlib.Algebra.GroupWithZero.Pointwise.Set.Basic.Set use inv-zero
+  pub from mathlib.Data.Set.Basic.Set use
+      eq-empty-or-Nonempty, eq-univ_of_forall, not-subset, subset_def
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, univ
+  pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold» as Nonempty-unfold
+  pub from mathlib.Data.Set.Image.Set use
+      image-sdiff, image-singleton, image-subset_iff, image-symm_diff, image-univ_of_Surjective,
+      image_congr
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff, mem-singleton_of_eq
+  pub from mathlib.Data.Set.NAry.Set use image-image2_distrib
+  pub from mathlib.Data.Set.Operations.Set use mem-image2, mem-univ, pi
+  pub from mathlib.Data.Set.Subsingleton.Set use Nontrivial, Subsingleton
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image
 
   pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use to_set, «unfold»
+    pub from mathlib.Algebra.Group.Pointwise.Set.Basic.Set.Nonempty use subset-zero_iff
+    pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set.Nonempty use of_smul_left, of_smul_right
+    pub from mathlib.Data.Set.Image.Set.Nonempty use image-const
 
-mod Injective where
-  pub from mathlib.Algebra.Group.Action.Basic.Injective use mul_distrib_mul_action
-  pub from mathlib.Algebra.GroupWithZero.Action.Defs.Injective use
-      distrib_mul_action, distrib_smul, smul_zero_class
-  pub from mathlib.Algebra.GroupWithZero.InjSurj.Injective use no_zero_divisors
+  pub mod Nontrivial where
+    pub from mathlib.Data.Set.Subsingleton.Set.Nontrivial use not-subset-singleton
+
+  pub mod Subsingleton where
+    pub from mathlib.Data.Set.Subsingleton.Set.Subsingleton use anti, singleton
 
 mod Root where
-  pub from mathlib.Algebra.GroupWithZero.Action.Defs use smul-zero, zero-smul, smul-neg
+  pub from mathlib.Algebra.GroupWithZero.Action.Defs use smul-zero, zero-smul
 
-pub mod Finset where
-  pub smul_zero_class-coe-Injective {ℓ κ} : {β : Type κ} ⦃cβ : Coded β⦄ ⦃zeroβ : Zero β⦄
-      → Injective ⟦ ZeroHom.mk (⟦◌⟧ {F = Finset β}) (in_eq coe-zero) ⟧
-  unfolding DFunLike.coe
-  smul_zero_class-coe-Injective = coe-Injective
+pub mod Set where
+  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {α : ι → Type μ}
+      ⦃cα : (a : ι) → Coded (α a)⦄ ⦃gM : GroupWithZero M⦄ ⦃actMα : (i : ι) → MulAction M (α i)⦄
+      {c : M} where
+    pub smul-Set-pi₀ :
+        (hc : c ≢ 𝟘) (I : Set ι) (s : (i : ι) → Set (α i)) → c • pi I s ≡ pi I (c • s)
+    smul-Set-pi₀ hc I s = grind (smul-Set-pi_of_IsUnit, IsUnit.mk0)
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-      ⦃zeroβ : Zero β⦄ ⦃smzαβ : SMulZeroClass α β⦄ where
-    pub smul_zero_class-smul : (c : α) (x : Finset β)
-        → ⟦ ZeroHom.mk (⟦◌⟧ {F = Finset β}) (in_eq coe-zero) ⟧ (c • x)
-          ≐ c • ⟦ ZeroHom.mk (⟦◌⟧ {F = Finset β}) (in_eq coe-zero) ⟧ x
-    unfolding DFunLike.coe
-    smul_zero_class-smul = recode (coe-smul-Finset {α = α} {β = β})
+    -- A slightly more general version of `smul-Set-pi₀`.
+    pub smul-Set-pi₀' :
+        {I : Set ι} (h : c ≢ 𝟘 ∨₁ I ≡ univ) (s : (i : ι) → Set (α i)) → c • pi I s ≡ pi I (c • s)
+    smul-Set-pi₀' {I} h s =
+        or_elim h (λ hc. smul-Set-pi_of_IsUnit (IsUnit.mk0 c hc) I s)
+          λ hI. rw hI (smul-Set-univ-pi ⦃smulMπ = λ i. record { smul = λ a b. a • b }⦄ c s)
 
-    -- If scalar multiplication by elements of `α` sends `𝟘 {α = β}` to zero, then the same is true
-    -- for `𝟘 {α = Finset β}`.
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃zeroβ : Zero β⦄
+      ⦃smzαβ : SMulZeroClass α β⦄ where
+    pub smul_zero_class_set-smul-zero : (x : α) → (λ (x' : β). x • x') '' ｛ 𝟘 ｝ˢ ≐ 𝟘
+    smul_zero_class_set-smul-zero x = in_eq (
+        (λ (x' : β). x • x') '' ｛ 𝟘 ｝ˢ
+        ≡⟨ image-singleton ⟩ ｛ x • 𝟘 ｝ˢ
+        ≡⟨ rw (smul-zero, singleton-zero) ⟩ 𝟘 ∎)
+
+    -- If scalar multiplication by elements of `α` sends the zero `𝟘` of `β` to zero, then the same
+    -- is true for the zero `𝟘` of `Set β`.
     -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub smul_zero_class : SMulZeroClass α (Finset β)
-    smul_zero_class =
-        Injective.smul_zero_class (record { to_fun = ⟦◌⟧; map_zero'' = in_eq coe-zero })
-          (smul_zero_class-coe-Injective {ℓ, κ}) smul_zero_class-smul
+    instance abbrev pub smul_zero_class_set : SMulZeroClass α (Set β)
+    smul_zero_class_set = record { to_smul = smul_set; smul_zero' = smul_zero_class_set-smul-zero }
 
-  pub distrib_smul-coe-Injective {ℓ κ} :
-      {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ ⦃azβ : AddZeroClass β⦄
-      → Injective ⟦ coe_add_monoid_hom {α = β} ⟧
-  unfolding DFunLike.coe coe_add_monoid_hom
-  distrib_smul-coe-Injective = coe-Injective
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-      ⦃azβ : AddZeroClass β⦄ ⦃dsmαβ : DistribSMul α β⦄ where
-    pub distrib_smul-smul : (c : α) (x : Finset β)
-        → ⟦ coe_add_monoid_hom {α = β} ⟧ (c • x) ≐ c • ⟦ coe_add_monoid_hom {α = β} ⟧ x
-    unfolding DFunLike.coe coe_add_monoid_hom
-    distrib_smul-smul = recode (coe-smul-Finset {α = α} {β = β})
-
-    -- If the scalar multiplication `◌•◌ : α → β → β` is distributive,
-    -- then so is `◌•◌ : α → Finset β → Finset β`.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub distrib_smul : DistribSMul α (Finset β)
-    distrib_smul =
-        Injective.distrib_smul coe_add_monoid_hom (distrib_smul-coe-Injective {ℓ, κ})
-          distrib_smul-smul
-
-  pub distrib_mul_action-coe-Injective {ℓ κ} :
-      {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ ⦃mβ : AddMonoid β⦄
-      → Injective ⟦ coe_add_monoid_hom {α = β} ⟧
-  unfolding DFunLike.coe coe_add_monoid_hom
-  distrib_mul_action-coe-Injective = coe-Injective
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-      ⦃mα : Monoid α⦄ ⦃mβ : AddMonoid β⦄ ⦃actαβ : DistribMulAction α β⦄ where
-    pub distrib_mul_action-smul : (c : α) (x : Finset β)
-        → ⟦ coe_add_monoid_hom {α = β} ⟧ (c • x) ≐ c • ⟦ coe_add_monoid_hom {α = β} ⟧ x
-    unfolding DFunLike.coe coe_add_monoid_hom
-    distrib_mul_action-smul = recode (coe-smul-Finset {α = α} {β = β})
-
-    -- A distributive multiplicative action of a monoid on an additive monoid `β` gives a
-    -- distributive multiplicative action on `Finset β`.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub distrib_mul_action : DistribMulAction α (Finset β)
-    distrib_mul_action =
-        Injective.distrib_mul_action coe_add_monoid_hom (distrib_mul_action-coe-Injective {ℓ, κ})
-          distrib_mul_action-smul
-
-  pub mul_distrib_mul_action-coe-Injective {ℓ κ} :
-      {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ ⦃mβ : Monoid β⦄
-      → Injective ⟦ coe_monoid_hom {α = β} ⟧
-  unfolding DFunLike.coe coe_monoid_hom
-  mul_distrib_mul_action-coe-Injective = coe-Injective
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄
-        ⦃actαβ : MulDistribMulAction α β⦄ where
-      pub mul_distrib_mul_action-smul : (c : α) (x : Finset β)
-          → ⟦ coe_monoid_hom {α = β} ⟧ (c • x) ≐ c • ⟦ coe_monoid_hom {α = β} ⟧ x
-      unfolding DFunLike.coe coe_monoid_hom
-      mul_distrib_mul_action-smul = recode (coe-smul-Finset {α = α} {β = β})
-
-      -- A multiplicative action of a monoid on a monoid `β` gives a multiplicative action on
-      -- `Finset β`.
-      -- This instance is in no set of instances: bring it in by name.
-      instance abbrev pub mul_distrib_mul_action : MulDistribMulAction α (Finset β)
-      mul_distrib_mul_action =
-          Injective.mul_distrib_mul_action coe_monoid_hom
-            (mul_distrib_mul_action-coe-Injective {ℓ, κ}) mul_distrib_mul_action-smul
-
-    instance pub no_zero_divisors :
-        ⦃dα : DecidableEq α⦄ ⦃zeroα : Zero α⦄ ⦃mulα : Mul α⦄ ⦃nzdα : NoZeroDivisors α⦄
-        → NoZeroDivisors (Finset α)
-    no_zero_divisors = Injective.no_zero_divisors SetLike.coe coe-Injective coe-zero coe-mul
-
-    pub smul-zero-subset {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ ⦃zeroβ : Zero β⦄
-        ⦃smzαβ : SMulZeroClass α β⦄ (s : Finset α)
-        → s • 𝟘 {α = Finset β} ⊆ 𝟘
-    smul-zero-subset s = subset_iff.1 λ x h.
+    pub smul-zero-subset : (s : Set α) → s • 𝟘 {α = Set β} ⊆ 𝟘
+    unfolding Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+    smul-zero-subset s = in_all₂ λ b h. mem-zero.1 (
         obtain (mem-smul.0 h)
-          λ y p. obtain p.1 λ z q. mem-zero.1 (sym q.1 ∙ ap (y •◌) (mem-zero.0 q.0) ∙ smul-zero y)
+          λ x p. obtain p.1 λ y q. sym q.1 ∙ ap (x •◌) (mem-zero.0 q.0) ∙ smul-zero x)
 
   pub mod Nonempty where
     pub smul-zero {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-        ⦃zeroβ : Zero β⦄ ⦃smzαβ : SMulZeroClass α β⦄ {s : Finset α} (hs : Nonempty s)
-        → s • 𝟘 {α = Finset β} ≡ 𝟘
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃zeroβ : Zero β⦄
+        ⦃smzαβ : SMulZeroClass α β⦄ {s : Set α} (hs : Nonempty s)
+        → s • 𝟘 {α = Set β} ≡ 𝟘
     smul-zero {s} hs = le_antisymm (smul-zero-subset s) (
         zero-subset.1 (
-          obtain (Finset.Nonempty.unfold hs)
+          obtain (Nonempty-unfold hs)
             λ x hx. mem-smul.1 (∣ (x, (hx, ∣ (𝟘, (mem-zero.1 refl, Root.smul-zero x)) ∣₁)) ∣₁)))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄ where
-    pub zero-mem-smul-Finset :
-        ⦃zeroβ : Zero β⦄ ⦃smzαβ : SMulZeroClass α β⦄ {t : Finset β} {a : α} (h : 𝟘 {α = β} ∈ t)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    pub zero-mem-smul-Set :
+        ⦃zeroβ : Zero β⦄ ⦃smzαβ : SMulZeroClass α β⦄ {t : Set β} {a : α} (h : 𝟘 {α = β} ∈ t)
         → 𝟘 {α = β} ∈ a • t
-    zero-mem-smul-Finset h = grind (mem-smul-Finset, smul-zero)
+    unfolding Unwrapᵖ image ∃ᵖ ◌∈ᵖ◌
+    zero-mem-smul-Set {a} h = in_ex 𝟘 (in_and h (in_eq (smul-zero a)))
 
-    mod _ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smαβ : SMulWithZero α β⦄ where
-      -- Note that we have neither `SMulWithZero α (Finset β)` nor
-      -- `SMulWithZero (Finset α) (Finset β)` because `𝟘 • ∅ ≢ 𝟘`.
+    -- Note that we have neither `SMulWithZero α (Set β)` nor `SMulWithZero (Set α) (Set β)`
+    -- because `𝟘 * ∅ ≢ 𝟘`.
 
-      pub zero-smul-subset : (t : Finset β) → 𝟘 {α = Finset α} • t ⊆ 𝟘
-      zero-smul-subset t = subset_iff.1 λ x h.
-          obtain (mem-smul.0 h) λ y p.
-            obtain p.1 λ z q. mem-zero.1 (sym q.1 ∙ ap (◌• z) (mem-zero.0 p.0) ∙ zero-smul α z)
-
-      -- A nonempty set is scaled by zero to the singleton set containing zero.
-      pub zero-smul-Finset : {s : Finset β} (h : Nonempty s) → 𝟘 {α = α} • s ≡ 𝟘
-      unfolding Injectiveᵖ
-      zero-smul-Finset {s} h = out_eq (
-          coe-Injective
-          ⬝ _
-          ⬝ _
-          ⬝ in_eq (
-              coe-smul-Finset {α = α} 𝟘 s
-              ∙ Set.zero-smul-Set {α = α} (Nonempty.to_set h)
-              ∙ sym coe-zero))
-
-      pub zero-smul-Finset-subset : (s : Finset β) → 𝟘 {α = α} • s ⊆ 𝟘
-      zero-smul-Finset-subset s = of_true (simp (mem-zeroᵖ, image-subset_iffᵖ, zero-smul, logicᵖ))
-
-    mod _ ⦃gα : GroupWithZero α⦄ ⦃actαβ : MulAction α β⦄ where
-      pub smul-mem-smul-Finset_iff₀ :
-          {s : Finset β} {a : α} {b : β} (ha : a ≢ 𝟘) → a • b ∈ a • s ↔ b ∈ s
-      unfolding Units.mk0
-      smul-mem-smul-Finset_iff₀ {a} ha = smul-mem-smul-Finset_iff (Units.mk0 a ha)
-
-      pub inv-smul-mem_iff₀ : {s : Finset β} {a : α} {b : β} (ha : a ≢ 𝟘) → a ⁻¹ • b ∈ s ↔ b ∈ a • s
-      unfolding Units.mk0
-      inv-smul-mem_iff₀ {a} ha = inv-smul-mem_iff {a = Units.mk0 a ha}
-
-      pub mem-inv-smul-Finset_iff₀ :
-          {s : Finset β} {a : α} {b : β} (ha : a ≢ 𝟘) → b ∈ a ⁻¹ • s ↔ a • b ∈ s
-      unfolding Units.mk0
-      mem-inv-smul-Finset_iff₀ {a} ha = mem-inv-smul-Finset_iff {a = Units.mk0 a ha}
-
-      pub smul-Finset-subset-smul-Finset_iff₀ :
-          {s t : Finset β} {a : α} (ha : a ≢ 𝟘) → a • s ⊆ a • t ↔ s ⊆ t
-      unfolding Units.mk0
-      smul-Finset-subset-smul-Finset_iff₀ {a} ha =
-          smul-Finset-subset-smul-Finset_iff {a = Units.mk0 a ha}
-
-      pub PairwiseDisjoint-smul_iff₀ : {s : Set α} {t : Finset β} (hs : (a : α) → a ∈ s → a ≢ 𝟘)
-          → PairwiseDisjoint s (◌• t) ↔ InjOn (λ p. p.0 • p.1) (s ×ˢ ⟦ t ⟧)
-      PairwiseDisjoint-smul_iff₀ hs = Iff.trans (Iff.symm PairwiseDisjoint-coe) (
-          simp coe-smul-Finset
-            (PairwiseDisjoint.image_right_iff λ a ha. MulAction.injective₀ (hs a ha)))
-
-      pub smul-Finset-subset_iff₀ : {s t : Finset β} {a : α} (ha : a ≢ 𝟘) → a • s ⊆ t ↔ s ⊆ a ⁻¹ • t
-      unfolding Units.mk0
-      smul-Finset-subset_iff₀ {a} ha = smul-Finset-subset_iff {a = Units.mk0 a ha}
-
-      pub subset-smul-Finset_iff₀ : {s t : Finset β} {a : α} (ha : a ≢ 𝟘) → s ⊆ a • t ↔ a ⁻¹ • s ⊆ t
-      unfolding Units.mk0
-      subset-smul-Finset_iff₀ {a} ha = subset-smul-Finset_iff {a = Units.mk0 a ha}
-
-      pub smul-Finset-inter₀ : {s t : Finset β} {a : α} (ha : a ≢ 𝟘) → a • (s ∩ t) ≡ a • s ∩ a • t
-      smul-Finset-inter₀ ha = grind (MulAction.injective₀, image-inter)
-
-      pub smul-Finset-sdiff₀ : {s t : Finset β} {a : α} (ha : a ≢ 𝟘) → a • (s ∖ t) ≡ a • s ∖ a • t
-      smul-Finset-sdiff₀ ha = grind (MulAction.injective₀, image-sdiff)
-
-      pub smul-Finset-symm_diff₀ :
-          {s t : Finset β} {a : α} (ha : a ≢ 𝟘) → a • s ∆ t ≡ (a • s) ∆ (a • t)
-      smul-Finset-symm_diff₀ {s} {t} ha = image-symm_diff s t (MulAction.injective₀ ha)
-
-      pub smul-Finset-univ₀ : ⦃ftβ : Fintype β⦄ {a : α} (ha : a ≢ 𝟘) → a • univ {α = β} ≡ univ
-      unfolding Injectiveᵖ
-      smul-Finset-univ₀ ha =
-          out_eq
-            (coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (rw (coe-smul-Finset, coe-univ) (Set.smul-Set-univ₀ ha)))
-
-      pub smul-Finset-eq-univ₀ :
-          ⦃ftβ : Fintype β⦄ {s : Finset β} {a : α} (ha : a ≢ 𝟘) → a • s ≡ univ ↔ s ≡ univ
-      unfolding Units.mk0
-      smul-Finset-eq-univ₀ {a} ha = smul-Finset-eq-univ {a = Units.mk0 a ha}
-
-      pub smul-univ₀ : ⦃ftβ : Fintype β⦄ {s : Finset α} (hs : ¬ s ⊆ 𝟘) → s • univ {α = β} ≡ univ
-      unfolding Injectiveᵖ
-      smul-univ₀ hs = out_eq (
-          coe-Injective
-          ⬝ _
-          ⬝ _
-          ⬝ in_eq (rw (coe-smul, coe-univ) (Set.smul-univ₀ λ h. hs (coe-subset.0 (rw coe-zero h)))))
-
-      pub smul-univ₀' :
-          ⦃ftβ : Fintype β⦄ {s : Finset α} (hs : Nontrivial s) → s • univ {α = β} ≡ univ
-      unfolding Injectiveᵖ
-      smul-univ₀' hs =
-          out_eq (coe-Injective ⬝ _ ⬝ _ ⬝ in_eq (rw (coe-smul, coe-univ) (Set.smul-univ₀' hs)))
-
-      pub card-smul-Finset₀ : {a : α} (ha : a ≢ 𝟘) (s : Finset β) → ♯ (a • s) ≡ ♯ s
-      card-smul-Finset₀ ha s = grind (MulAction.injective₀, card-image_of_Injective)
-
-      -- If the left cosets of `t` by elements of `s` are disjoint (but not necessarily distinct!),
-      -- then the size of `t` divides the size of `s • t`.
-      pub card-dvd-card-smul_right₀ : {t : Finset β} {s : Finset α} (hs : (a : α) → a ∈ s → a ≢ 𝟘)
-          → PairwiseDisjoint ((◌• t) '' ⟦ s ⟧) id
-          → ♯ t ∣ ♯ (s • t)
-      card-dvd-card-smul_right₀ hs h = grind (MulAction.injective₀, card-dvd-card-image₂_right)
+    pub zero-smul-subset : ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smαβ : SMulWithZero α β⦄ (t : Set β)
+        → 𝟘 {α = Set α} • t ⊆ 𝟘
+    unfolding Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+    zero-smul-subset t = in_all₂ λ b h. mem-zero.1 (
+        obtain (mem-smul.0 h)
+          λ x p. obtain p.1 λ y q. sym q.1 ∙ ap (◌• y) (mem-zero.0 p.0) ∙ zero-smul α y)
 
   pub mod Nonempty where
     pub zero-smul {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-        ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄ ⦃smαβ : SMulWithZero α β⦄ {t : Finset β} (ht : Nonempty t)
-        → 𝟘 {α = Finset α} • t ≡ 𝟘
-    zero-smul {α} {t} ht = le_antisymm (zero-smul-subset t) (
-        zero-subset.1 (
-          obtain (Finset.Nonempty.unfold ht)
-            λ x hx. mem-smul.1 (∣ (𝟘, (mem-zero.1 refl, ∣ (x, (hx, Root.zero-smul α x)) ∣₁)) ∣₁)))
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄
+        ⦃smαβ : SMulWithZero α β⦄ {t : Set β} (ht : Nonempty t)
+        → 𝟘 {α = Set α} • t ≡ 𝟘
+    zero-smul {α} {t} ht = obtain (Nonempty-unfold ht) λ x hx. le_antisymm (zero-smul-subset t) (
+        zero-subset.1 (mem-smul.1
+          (∣ (𝟘, (mem-zero.1 refl, ∣ (x, (hx, Root.zero-smul α x)) ∣₁)) ∣₁)))
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : GroupWithZero α⦄ ⦃dα : DecidableEq α⦄ (a : α)
-      (s : Finset α) where
-    pub inv-smul-Finset_distrib₀ : (a • s) ⁻¹ ≡ s ⁻¹ <• a ⁻¹
-    unfolding MulOpposite
-    inv-smul-Finset_distrib₀ =
-        rw (image-image, image-image) (ap (λ f. image f s) (fun_ext (mul-inv_rev a)))
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃zeroα : Zero α⦄
+      ⦃zeroβ : Zero β⦄ ⦃smαβ : SMulWithZero α β⦄ where
+    -- A nonempty set is scaled by zero to the singleton set containing 0.
+    pub zero-smul-Set : {s : Set β} (h : Nonempty s) → 𝟘 {α = α} • s ≡ 𝟘
+    zero-smul-Set h = image_congr (λ b _. zero-smul α b) ∙ Nonempty.image-const h 𝟘
 
-    pub inv-op-smul-Finset_distrib₀ : (s <• a) ⁻¹ ≡ a ⁻¹ • s ⁻¹
-    unfolding MulOpposite
-    inv-op-smul-Finset_distrib₀ =
-        rw (image-image, image-image) (ap (λ f. image f s) (fun_ext λ x. mul-inv_rev x a))
+    pub zero-smul-Set-subset : (s : Set β) → 𝟘 {α = α} • s ⊆ 𝟘
+    unfolding Set ∀ᵖ ◌∈ᵖ◌
+    zero-smul-Set-subset s =
+        image-subset_iff.1 (rw subset_def (in_all₂ λ x hx. mem-singleton_iff.1 (zero-smul α x)))
 
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃dβ : DecidableEq β⦄
-      ⦃mα : Monoid α⦄ ⦃gβ : AddGroup β⦄ ⦃actαβ : DistribMulAction α β⦄ where
-    pub smul-Finset-neg : (a : α) (t : Finset β) → a • - t ≡ - (a • t)
-    smul-Finset-neg a t =
-        rw (image-image, image-image) (ap (λ f. image f t) (fun_ext (Root.smul-neg a)))
+  pub mod Subsingleton where
+    pub zero-smul-Set {ℓ κ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃zeroα : Zero α⦄ ⦃zeroβ : Zero β⦄
+        ⦃smαβ : SMulWithZero α β⦄ (s : Set β)
+        → Subsingleton (𝟘 {α = α} • s)
+    zero-smul-Set s = grind (zero-smul-Set-subset, anti, singleton)
 
-    pub smul-neg : (s : Finset α) (t : Finset β) → s • - t ≡ - (s • t)
-    smul-neg s t = image-image₂_right_comm Root.smul-neg
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    -- If the scalar multiplication `◌•◌ : α → β → β` is distributive,
+    -- then so is `◌•◌ : α → Set β → Set β`.
+    -- This instance is in no set of instances: bring it in by name.
+    instance abbrev pub distrib_smul_set :
+        ⦃azβ : AddZeroClass β⦄ ⦃dsmαβ : DistribSMul α β⦄ → DistribSMul α (Set β)
+    distrib_smul_set = record {
+      to_smul_zero_class = smul_zero_class_set;
+      smul_add' = unfold law in λ x _ _. in_eq (image-image2_distrib (smul-add x));
+    }
 
-pub from Finset use
-    smul_zero_class as Finset-smul_zero_class, distrib_smul as Finset-distrib_smul,
-    distrib_mul_action as Finset-distrib_mul_action,
-    mul_distrib_mul_action as Finset-mul_distrib_mul_action,
-    no_zero_divisors as Finset-no_zero_divisors
+    -- A distributive multiplicative action of a monoid on an additive monoid `β` gives a
+    -- distributive multiplicative action on `Set β`.
+    -- This instance is in no set of instances: bring it in by name.
+    instance abbrev pub distrib_mul_action_set :
+        ⦃mα : Monoid α⦄ ⦃mβ : AddMonoid β⦄ ⦃actαβ : DistribMulAction α β⦄
+        → DistribMulAction α (Set β)
+    distrib_mul_action_set = record {
+      to_mul_action = mul_action_set;
+      smul_zero' = smul_zero_class_set.smul_zero';
+      smul_add' = distrib_smul_set.smul_add';
+    }
+
+    -- A multiplicative action of a monoid on a monoid `β` gives a multiplicative action on `Set β`.
+    -- This instance is in no set of instances: bring it in by name.
+    instance abbrev pub mul_distrib_mul_action_set :
+        ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄ ⦃actαβ : MulDistribMulAction α β⦄
+        → MulDistribMulAction α (Set β)
+    mul_distrib_mul_action_set ⦃actαβ⦄ = record {
+      to_mul_action = mul_action_set;
+      smul_one' =
+          unfold law in
+          λ x. in_eq (
+            (λ (x' : β). x • x') '' ｛ 𝟙 ｝ˢ
+            ≡⟨ image-singleton ⟩ ｛ x • 𝟙 ｝ˢ
+            ≡⟨ rw (out_eq (actαβ.smul_one' x), singleton-one) ⟩ 𝟙 ∎);
+      smul_mul' = unfold law in λ x _ _. in_eq (image-image2_distrib (smul-mul' x));
+    }
+
+  instance pub no_zero_divisors {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃zeroα : Zero α⦄ ⦃mulα : Mul α⦄ ⦃nzdα : NoZeroDivisors α⦄
+      → NoZeroDivisors (Set α)
+  no_zero_divisors {α} = NoZeroDivisors.mk (recode go)
+    where
+      go : (s t : Set α) → s * t ≡ 𝟘 → s ≡ 𝟘 ∨₁ t ≡ 𝟘
+      go s t h =
+          let hst = subst Nonempty (sym h) zero-Nonempty in
+          by_em (s ≡ 𝟘) or_inl λ ns. by_em (t ≡ 𝟘) or_inr λ nt.
+            let ns' : ¬ s ⊆ 𝟘 =
+              λ sub. ns ((Nonempty.subset-zero_iff (Nonempty.of_smul_left hst)).0 sub) in
+            let nt' : ¬ t ⊆ 𝟘 =
+              λ sub. nt ((Nonempty.subset-zero_iff (Nonempty.of_smul_right hst)).0 sub) in
+            obtain (not-subset.0 ns') λ a p. obtain (not-subset.0 nt') λ b q.
+              let m : a * b ∈ 𝟘 = subst (λ X. a * b ∈ X) h (mul-mem-mul p.0 q.0) in
+              or_elim (eq-zero-or-eq-zero_of_mul-eq-zero (mem-zero.0 m))
+                (λ e. absurd (p.1 (mem-zero.1 e))) λ e. absurd (q.1 (mem-zero.1 e))
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gα : GroupWithZero α⦄
+      ⦃actαβ : MulAction α β⦄ where
+    pub smul-mem-smul-Set_iff₀ : {a : α} (ha : a ≢ 𝟘) (A : Set β) (x : β) → a • x ∈ a • A ↔ x ∈ A
+    unfolding Units.mk0
+    smul-mem-smul-Set_iff₀ {a} ha A x = smul-mem-smul-Set_iff {a = Units.mk0 a ha}
+
+    pub mem-smul-Set_iff_inv-smul-mem₀ :
+        {a : α} (ha : a ≢ 𝟘) (A : Set β) (x : β) → x ∈ a • A ↔ a ⁻¹ • x ∈ A
+    unfolding Units.mk0
+    mem-smul-Set_iff_inv-smul-mem₀ {a} ha A x = mem-smul-Set_iff_inv-smul-mem {a = Units.mk0 a ha}
+
+    pub mem-inv-smul-Set_iff₀ : {a : α} (ha : a ≢ 𝟘) (A : Set β) (x : β) → x ∈ a ⁻¹ • A ↔ a • x ∈ A
+    unfolding Units.mk0
+    mem-inv-smul-Set_iff₀ {a} ha A x = mem-inv-smul-Set_iff {a = Units.mk0 a ha}
+
+    pub preimage-smul₀ : {a : α} (ha : a ≢ 𝟘) (t : Set β) → (a •◌) ⁻¹' t ≡ a ⁻¹ • t
+    unfolding Units.mk0
+    preimage-smul₀ {a} ha t = preimage-smul (Units.mk0 a ha) t
+
+    pub preimage-smul-inv₀ : {a : α} (ha : a ≢ 𝟘) (t : Set β) → (a ⁻¹ •◌) ⁻¹' t ≡ a • t
+    unfolding Units.mk0
+    preimage-smul-inv₀ {a} ha t = preimage-smul ((Units.mk0 a ha) ⁻¹) t
+
+    pub smul-Set-subset-smul-Set_iff₀ : {a : α} (ha : a ≢ 𝟘) {A B : Set β} → a • A ⊆ a • B ↔ A ⊆ B
+    unfolding Units.mk0
+    smul-Set-subset-smul-Set_iff₀ {a} ha = smul-Set-subset-smul-Set_iff {a = Units.mk0 a ha}
+
+    pub smul-Set-subset_iff₀ : {a : α} (ha : a ≢ 𝟘) {A B : Set β} → a • A ⊆ B ↔ A ⊆ a ⁻¹ • B
+    unfolding Units.mk0
+    smul-Set-subset_iff₀ {a} ha = smul-Set-subset_iff_subset-inv-smul-Set {a = Units.mk0 a ha}
+
+    pub subset-smul-Set_iff₀ : {a : α} (ha : a ≢ 𝟘) {A B : Set β} → A ⊆ a • B ↔ a ⁻¹ • A ⊆ B
+    unfolding Units.mk0
+    subset-smul-Set_iff₀ {a} ha = subset-smul-Set_iff {a = Units.mk0 a ha}
+
+    pub smul-Set-inter₀ : {s t : Set β} {a : α} (ha : a ≢ 𝟘) → a • (s ∩ t) ≡ a • s ∩ a • t
+    unfolding Units.mk0
+    smul-Set-inter₀ {a} ha = smul-Set-inter {a = Units.mk0 a ha}
+
+    pub smul-Set-sdiff₀ : {s t : Set β} {a : α} (ha : a ≢ 𝟘) → a • (s ∖ t) ≡ a • s ∖ a • t
+    smul-Set-sdiff₀ ha = grind (MulAction.injective₀, image-sdiff)
+
+    pub smul-Set-symm_diff₀ : {s t : Set β} {a : α} (ha : a ≢ 𝟘) → a • s ∆ t ≡ (a • s) ∆ (a • t)
+    smul-Set-symm_diff₀ ha = grind (MulAction.injective₀, image-symm_diff)
+
+    pub smul-Set-univ₀ : {a : α} (ha : a ≢ 𝟘) → a • univ {α = β} ≡ univ
+    smul-Set-univ₀ ha = grind (MulAction.surjective₀, image-univ_of_Surjective)
+
+    pub smul-univ₀ : {s : Set α} (hs : ¬ s ⊆ 𝟘) → s • univ {α = β} ≡ univ
+    smul-univ₀ hs = obtain (not-subset.0 hs) λ a p. eq-univ_of_forall λ b. mem-image2.1 (
+        ∣ (a, (p.0,
+          ∣ (a ⁻¹ • b, (mem-univ (a ⁻¹ • b),
+            smul-inv-smul₀ (λ e. p.1 (mem-singleton_of_eq e)) b)) ∣₁)) ∣₁)
+
+    pub smul-univ₀' : {s : Set α} (hs : Nontrivial s) → s • univ {α = β} ≡ univ
+    smul-univ₀' hs = search (smul-univ₀, Nontrivial.not-subset-singleton)
+
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : GroupWithZero α⦄ (a : α) (s : Set α) where
+    pub inv-smul-Set_distrib₀ : (a • s) ⁻¹ ≡ s ⁻¹ <• a ⁻¹
+    unfolding MulOpposite Set ◌∈ᵖ◌
+    inv-smul-Set_distrib₀ =
+        or_elim (eq-or-ne a 𝟘)
+          (λ h.
+            or_elim (eq-empty-or-Nonempty s)
+              (λ e. rw (e, smul-Set-empty {α = α} {β = α}, inv-empty {α = α},
+                smul-Set-empty {α = MulOpposite α} {β = α}))
+              λ hs.
+                let z : MulOpposite.op (𝟘 {α = α}) ≡ 𝟘 =
+                  (MulOpposite.op-eq-zero_iff {α = α} 𝟘).1 refl in
+                rw (h, zero-smul-Set {α = α} hs, inv-zero {α = α},
+                    mathlib.Algebra.GroupWithZero.Defs.inv-zero {G₀ = α})
+                  (sym (
+                    ap (◌• s ⁻¹) z
+                    ∙ zero-smul-Set {α = MulOpposite α} ((nonempty-inv {α = α}).1 hs))))
+          λ ha. ext λ x.
+            let hb : MulOpposite.op (a ⁻¹) ≢ 𝟘 =
+              λ z. ha (inv-eq-zero.0 ((MulOpposite.op-eq-zero_iff (a ⁻¹)).0 z)) in
+            let e : (MulOpposite.op (a ⁻¹) ⁻¹ • x) ⁻¹ ≡ a ⁻¹ • x ⁻¹ =
+              mul-inv_rev x (a ⁻¹ ⁻¹) ∙ ap (◌* x ⁻¹) (inv-inv (a ⁻¹)) in
+            Iff.trans (mem-inv {α = α} {s = a • s} {a = x}) (
+              Iff.trans (mem-smul-Set_iff_inv-smul-mem₀ ha s (x ⁻¹)) (
+                Iff.symm (
+                  Iff.trans (mem-smul-Set_iff_inv-smul-mem₀ hb (s ⁻¹) x)
+                    (rw (← e) (mem-inv {α = α} {s = s} {a = MulOpposite.op (a ⁻¹) ⁻¹ • x})))))
+
+    pub inv-op-smul-Set_distrib₀ : (s <• a) ⁻¹ ≡ a ⁻¹ • s ⁻¹
+    unfolding MulOpposite Set ◌∈ᵖ◌
+    inv-op-smul-Set_distrib₀ =
+        or_elim (eq-or-ne a 𝟘)
+          (λ h. rw h (
+            or_elim (eq-empty-or-Nonempty s)
+              (λ h. rw h (
+                simp (smul-Set-empty {α = α ᵐᵒᵖ} {β = α} {a = _},
+                  mathlib.Algebra.GroupWithZero.Defs.inv-zero {G₀ = α},
+                  smul-Set-empty {α = α} {β = α} {a = _})))
+              λ hs. simp (zero-smul-Set {α = α ᵐᵒᵖ} hs, inv-zero,
+                mathlib.Algebra.GroupWithZero.Defs.inv-zero {G₀ = α},
+                zero-smul-Set {α = α} {β = α} {s = s ⁻¹} (simp nonempty-inv hs))))
+          λ ha. ext λ _.
+            simp
+              (mem-smul-Set_iff_inv-smul-mem₀ {α = α ᵐᵒᵖ} {β = α} {a = MulOpposite.op a}
+                  (simp (MulOpposite.op-eq-zero_iff, ↔-false ha, logic) tt),
+                mem-smul-Set_iff_inv-smul-mem₀ {α = α} {β = α} {a = a ⁻¹}
+                  (simp (inv-eq-zero, ↔-false ha, logic) tt),
+                inv-inv {G = α} _, mul-inv_rev {G = α} _)
+              Iff.rfl
+
+pub from Set use
+    smul_zero_class_set as Set-smul_zero_class_set, distrib_smul_set as Set-distrib_smul_set,
+    distrib_mul_action_set as Set-distrib_mul_action_set,
+    mul_distrib_mul_action_set as Set-mul_distrib_mul_action_set,
+    no_zero_divisors as Set-no_zero_divisors
 
 -- ── rulesets
-pub ruleset simps = (Finset.zero-smul-Finset, Finset.smul-mem-smul-Finset_iff₀,
-    Finset.smul-Finset-eq-univ₀, Finset.inv-smul-Finset_distrib₀,
-    Finset.smul-Finset-subset-smul-Finset_iff₀, Finset.card-smul-Finset₀, Finset.smul-neg,
-    Finset.smul-Finset-neg)
+pub ruleset simps = (Set.smul-Set-subset-smul-Set_iff₀, Set.zero-smul-Set,
+    Set.smul-mem-smul-Set_iff₀, Set.inv-smul-Set_distrib₀, Set.inv-op-smul-Set_distrib₀)

@@ -1,136 +1,134 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `{:e}` and `{:E}` for integers.
+//! The same for 128 bits.
 
-use super::wide::spell_decimal;
-use crate::fmt::{Formatter, LowerExp, Result, UpperExp};
-use crate::string::String;
-use crate::third_party::digits::decimal::ROOM;
+use super::Radix;
+use crate::fmt::{Formatter, Result, Write};
+use crate::third_party::digits::decimal::{self, ROOM};
 use core::str;
 
-macro_rules! with_exponent {
-    ($($unsigned:ident $signed:ident),*) => {
-        with_exponent!(LowerExp "e": $($unsigned $signed),*);
-        with_exponent!(UpperExp "E": $($unsigned $signed),*);
+const HALF: u128 = 0x1_0000_0000_0000_0000;
+const QUARTER: u64 = 0x1_0000_0000;
+const EIGHT_TENS: u64 = 100_000_000;
+
+pub(crate) fn show_signed<W: Write>(f: &mut Formatter<'_, W>, value: i128, mask: u128, radix: Radix) -> Result
+    ensures passes { specs.fmt.Passes W-Write.failed f.old f.new result }
+    ensures decimal {
+        radix ≡ types.fmt-integer-Radix.Decimal
+          → specs.fmt.Writes W-Write.written W-Write.failed (specs.decimal.of_integer value) f.old f.new result
+    }
+    ensures bits {
+        let writes = λ (is_upper : Bool) (bits : ℕ).
+          specs.fmt.WritesSome W-Write.written W-Write.failed
+            (specs.fmt.signed (specs.writing.in_bits is_upper bits) value) f.old f.new result in
+        elim radix [
+          | types.fmt-integer-Radix.Binary ↦ writes false 1
+          | types.fmt-integer-Radix.Octal ↦ writes false 3
+          | types.fmt-integer-Radix.Decimal ↦ ⊤
+          | types.fmt-integer-Radix.LowerHex ↦ writes false 4
+          | types.fmt-integer-Radix.UpperHex ↦ writes true 4
+        ]
+    }
+{
+    if value >= 0 {
+        return show(f, true, value as u128, radix);
+    }
+    let complement = (-1 - value) as u128;
+    match radix {
+        Radix::Decimal => show(f, false, complement + 1, radix),
+        _ => show(f, true, mask ^ complement, radix),
+    }
+}
+
+pub(crate) fn show<W: Write>(f: &mut Formatter<'_, W>, is_nonnegative: bool, magnitude: u128, radix: Radix) -> Result
+    ensures passes { specs.fmt.Passes W-Write.failed f.old f.new result }
+    ensures decimal {
+        let digits = specs.decimal.of_natural magnitude in
+        radix ≡ types.fmt-integer-Radix.Decimal
+          → specs.fmt.Writes W-Write.written W-Write.failed
+              (cond is_nonnegative digits (specs.decimal.minus ∷ digits)) f.old f.new result
+    }
+    ensures bits {
+        let writes = λ (is_upper : Bool) (bits : ℕ). is_nonnegative ≡ true
+          → specs.fmt.Writes W-Write.written W-Write.failed (specs.writing.in_bits is_upper bits magnitude)
+              f.old f.new result in
+        elim radix [
+          | types.fmt-integer-Radix.Binary ↦ writes false 1
+          | types.fmt-integer-Radix.Octal ↦ writes false 3
+          | types.fmt-integer-Radix.Decimal ↦ ⊤
+          | types.fmt-integer-Radix.LowerHex ↦ writes false 4
+          | types.fmt-integer-Radix.UpperHex ↦ writes true 4
+        ]
+    }
+{
+    if magnitude <= 0xffff_ffff_ffff_ffff {
+        return super::show(f, is_nonnegative, magnitude as u64, radix);
+    }
+    let Some(bits) = radix.digit_bits() else {
+        let mut buffer = [0; ROOM];
+        let start = spell_decimal(&mut buffer, magnitude);
+        let whole: &[u8] = &buffer;
+        return f.pad_integral(is_nonnegative, "", unsafe { str::from_utf8_unchecked(whole.split_at(start).1) });
     };
-    ($name:ident $marker:literal: $($unsigned:ident $signed:ident),*) => {$(
-        impl $name for $unsigned {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                show(f, true, *self as u128, $marker)
-            }
+    let mut buffer = [0; 128];
+    let start = match bits {
+        1 => spell_all(&mut buffer, radix, 1, magnitude),
+        3 => spell_all(&mut buffer, radix, 3, magnitude),
+        _ => spell_all(&mut buffer, radix, 4, magnitude),
+    };
+    let whole: &[u8] = &buffer;
+    f.pad_integral(is_nonnegative, radix.prefix(), unsafe { str::from_utf8_unchecked(whole.split_at(start).1) })
+}
+
+/// Eight digits a step, until the rest fits 64 bits.
+pub(super) fn spell_decimal(buffer: &mut [u8; ROOM], magnitude: u128) -> usize
+    ensures fits { result < 48 }
+    ensures spells { drop result buffer.new ≡ specs.decimal.of_natural magnitude }
+{
+    let (mut end, mut rest) = (ROOM, magnitude);
+    while rest > 0xffff_ffff_ffff_ffff {
+        let (quotient, digits) = divide_by_eight_tens(rest);
+        decimal::put_four(buffer, end, digits % 10_000);
+        decimal::put_four(buffer, end - 4, digits / 10_000);
+        rest = quotient;
+        end -= 8;
+    }
+    decimal::spell(buffer, end, rest as u64)
+}
+
+/// Long division, of a half and then of two quarters. It avoids dividing 128 bits, which is slow.
+#[inline]
+fn divide_by_eight_tens(value: u128) -> (u128, u64)
+    ensures { (result.0 ≡ value / 10 ^ 8) × (result.1 ≡ value % 10 ^ 8) }
+{
+    let high = (value >> 64) as u64;
+    let low = (value - high as u128 * HALF) as u64;
+    let middle = high % EIGHT_TENS * QUARTER + low / QUARTER;
+    let last = middle % EIGHT_TENS * QUARTER + low % QUARTER;
+    let quotient = (high / EIGHT_TENS) as u128 * HALF + (middle / EIGHT_TENS * QUARTER + last / EIGHT_TENS) as u128;
+    (quotient, last % EIGHT_TENS)
+}
+
+#[inline(always)]
+fn spell_all(buffer: &mut [u8; 128], radix: Radix, bits: u32, magnitude: u128) -> usize
+    requires { (bits ≡ 1) ⊎ (bits ≡ 3) ⊎ (bits ≡ 4) }
+    ensures fits { result < 128 }
+    ensures is_utf8 { specs.str.is_utf8 (drop result buffer.new) ≡ true }
+    ensures spells {
+        let is_upper : Bool = elim radix [ types.fmt-integer-Radix.UpperHex ↦ true | _ ↦ false ] in
+        drop result buffer.new ≡ specs.writing.in_bits is_upper bits magnitude
+    }
+{
+    let (mut start, mut rest) = (127, magnitude);
+    loop {
+        let quotient = rest >> bits;
+        let digit = (rest & 15) as u8 % (1 << bits);
+        buffer[start] = radix.spell(digit);
+        if quotient == 0 {
+            return start;
         }
-
-        impl $name for $signed {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                show(f, *self >= 0, self.unsigned_abs() as u128, $marker)
-            }
-        }
-    )*};
-}
-
-with_exponent!(u8 i8, u16 i16, u32 i32, u64 i64, usize isize, u128 i128);
-
-fn show(f: &mut Formatter<'_>, is_nonnegative: bool, magnitude: u128, marker: &str) -> Result {
-    let (kept, dropped) = match f.precision() {
-        Some(places) => rounded(magnitude, places),
-        None => without_zeros(magnitude),
-    };
-    let mut buffer = [0; ROOM];
-    let digits = spelled(&mut buffer, kept);
-    let mut text = significand(digits, f.precision());
-    text.push_str(marker);
-    let exponent = (dropped + digits.len() - 1) as u8;
-    if exponent >= 10 {
-        text.push((b'0' + exponent / 10) as char);
+        rest = quotient;
+        start -= 1;
     }
-    text.push((b'0' + exponent % 10) as char);
-
-    let sign = f.sign(is_nonnegative);
-    f.pad_number(sign, "", text.as_str())
-}
-
-/// The digits with a point after the first. A precision cuts them short, or adds zeros.
-pub(crate) fn significand(digits: &[u8], precision: Option<usize>) -> String
-    requires { 0 < length digits.now × specs.decimal.AreDigits digits.now }
-{
-    let (first, rest) = digits.split_at(1);
-    let places = precision.unwrap_or(rest.len());
-    let mut text = String::with_capacity(ROOM);
-    push_digits(&mut text, first);
-    if places > 0 {
-        text.push('.');
-    }
-
-    // A carry gives one digit more, which is a zero.
-    let shown = if places < rest.len() {
-        places
-    } else {
-        rest.len()
-    };
-    push_digits(&mut text, rest.split_at(shown).0);
-    push_zeros(&mut text, places - shown);
-    text
-}
-
-fn spelled(buffer: &mut [u8; ROOM], number: u128) -> &[u8]
-    ensures digits { result.now ≡ specs.decimal.of_natural number }
-    ensures length { 0 < length result.now × length result.now ≤ 48 }
-{
-    let start = spell_decimal(buffer, number);
-    let whole: &[u8] = buffer;
-    whole.split_at(start).1
-}
-
-pub(crate) fn push_digits(text: &mut String, digits: &[u8])
-    requires { specs.decimal.AreDigits digits.now }
-    ensures { text.new ≡ text.old ++ digits.now }
-{
-    text.push_str(unsafe { str::from_utf8_unchecked(digits) });
-}
-
-pub(crate) fn push_zeros(text: &mut String, mut count: usize)
-    ensures { text.new ≡ text.old ++ specs.str.repeated count [ specs.decimal.digit 0 ] }
-{
-    while count > 0 {
-        text.push('0');
-        count -= 1;
-    }
-}
-
-/// Without the zeros at its end, and how many there were.
-fn without_zeros(number: u128) -> (u128, usize)
-    ensures same { result.0 * 10 ^ result.1 ≡ number }
-    ensures all { (number ≡ 0) ⊎ ¬ (result.0 % 10 ≡ 0) }
-    ensures few { result.1 ≤ 38 }
-{
-    let (mut kept, mut dropped) = (number, 0);
-    while kept > 0 && kept % 10 == 0 {
-        kept /= 10;
-        dropped += 1;
-    }
-    (kept, dropped)
-}
-
-/// Rounds to this many digits after the first, and says how many went. A tie goes to the even digit.
-fn rounded(number: u128, places: usize) -> (u128, usize)
-    ensures rounds { specs.exponents.IsRounded number places result.0 result.1 }
-    ensures few { result.1 ≤ 38 }
-{
-    // The digits in front of those that are kept show how many are too many.
-    let (mut front, mut left) = (number / 10, places);
-    while front > 0 && left > 0 {
-        front /= 10;
-        left -= 1;
-    }
-    let (mut unit, mut dropped) = (1, 0);
-    while front > 0 {
-        front /= 10;
-        unit *= 10;
-        dropped += 1;
-    }
-
-    let (kept, rest) = (number / unit, number % unit);
-    let goes_up = rest > unit - rest || (rest == unit - rest && kept % 2 == 1);
-    (if goes_up { kept + 1 } else { kept }, dropped)
 }

@@ -1,39 +1,83 @@
--- Copyright (c) 2025 Christian Merten. All rights reserved.
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Object properties transported along morphisms
+-- # Accessibly embedded full subcategories
 --
--- In this file we define the predicates `ObjectProperty.InheritedFromSource` and
--- `ObjectProperty.InheritedFromTarget` for an object property `P` along a morphism property `Q`.
--- `P` is inherited from the source (resp. target) along `Q` if for every morphism `f : X ⟶ Y` with
--- `Q f`, `P X` implies `P Y` (resp. `P Y` implies `P X`).
+-- Given `P : ObjectProperty C` and a regular cardinal `κ`, we introduce a
+-- class `ObjectProperty.IsClosedUnderCardinalFilteredColimits P κ` saying that
+-- `P` is stable under colimits of shape `J` when `J` is any small
+-- `κ`-filtered category. If this holds and `C` has `κ`-filtered colimits,
+-- the full subcategory `ObjectProperty.FullSubcategory P` also has `κ`-filtered colimits,
+-- and the inclusion functor `ObjectProperty.ι P` commutes with them (i.e. `ObjectProperty.ι P` is
+-- a `κ`-accessible functor).
+--
+-- In the terminology of the book by Adámek and Rosický,
+-- the condition `ObjectProperty.IsClosedUnderCardinalFilteredColimits P κ` means
+-- that the subcategory `ObjectProperty.FullSubcategory P` is accessibly embedded in `C`.
+--
+-- ## References
+-- * [Adámek, J. and Rosický, J., *Locally presentable and accessible
+--   categories*][Adamek_Rosicky_1994]
 
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
+use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category, Preorder-subsingleton_hom
+use mathlib.CategoryTheory.Category.Preorder.Preorder
+from mathlib.CategoryTheory.EssentiallySmall use
+    EssentiallySmall, SmallModel-coded, equiv_small_model,
+    essentially_small_of_small_of_locally_small, locally_small_of_univ_le,
+    small_category_small_model
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.MorphismProperty.Basic use
-    MorphismProperty, MorphismProperty-complete_boolean_algebra
+from mathlib.CategoryTheory.Limits.Creates use
+    preserves_colimit_of_shape_of_creates_colimits_of_shape_and_has_colimits_of_shape
+from mathlib.CategoryTheory.Limits.FullSubcategory use
+    creates_colimits_of_shape_full_subcategory_inclusion,
+    has_colimits_of_shape_of_closed_under_colimits
 from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.Instances.Parts.Order use lattices
+from mathlib.CategoryTheory.Presentable.Basic use HasCardinalFilteredColimits
+use mathlib.CategoryTheory.Presentable.Basic.HasCardinalFilteredColimits
+from mathlib.CategoryTheory.Presentable.IsCardinalFiltered use
+    IsCardinalFiltered, IsCardinalFiltered-of_subsingleton_of_nonempty_of_is_thin
+use mathlib.CategoryTheory.Presentable.IsCardinalFiltered.IsCardinalFiltered
+use mathlib.Core.Prelude.PUnit
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, by_prf, dec, in_and, Ω, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+    Coded, El-encodes, Enc, Mere, PUnit, SameCode-refl, U, by_prf, in_all₃, in_eq, recode,
+    Π_encodes, Ω, ⇑, ⇓, ⟨◌⟩, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
-    CompleteLattice-to_lattice, CompleteSemilatticeInf-to_partial_order, Pi-has_min,
-    Prop-complete_lattice, SemilatticeInf-to_min
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
+    CompleteBooleanAlgebra-to_complete_lattice, Fact, PUnit-coded, PUnit-complete_boolean_algebra,
+    PUnit-subsingleton_punit, PartialOrder-to_preorder, Subsingleton-encodes, nonempty_of_inhabited
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-to_quiver,
-    IsIso-encodes, as_iso, ◌ˢᵗ, ◌ᵘⁿᵒᵖ₁, ◌⟶⟨◌⟩◌
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      RespectsIso, isomorphisms, op
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      ContainsIdentities, of_IsIso
+    Category, Category-to_category_struct, FullSubcategoryᶜ, Functor-coded,
+    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, Quiver-IsThin-encodes, SmallCategory, ⌜◌⌝ₛ, ◌ˢᵗ,
+    ◌≫◌
+from mathlib.SetTheory.Cardinal.Defs use Cardinal
+use mathlib.SetTheory.Cardinal.Regular.Cardinal
+
+mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Presentable.Basic.Functor use IsCardinalAccessible
+
+  pub mod IsCardinalAccessible where
+    pub from mathlib.CategoryTheory.Presentable.Basic.Functor.IsCardinalAccessible use mk
 
 pub mod ObjectProperty where
   pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      IsClosedUnderIsomorphisms, prop_of_iso
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.Opposite.ObjectProperty use op
+      IsClosedUnderIsomorphisms
+  pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
+      IsClosedUnderColimitsOfShape
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
+
+  pub mod ColimitOfShape where
+    pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.ColimitOfShape use
+        prop
+
+  pub mod IsClosedUnderColimitsOfShape where
+    pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.IsClosedUnderColimitsOfShape use
+        iff_of_Equivalence
 
   pub mod IsClosedUnderIsomorphisms where
     pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty.IsClosedUnderIsomorphisms use
@@ -43,174 +87,132 @@ mod Root where
   pub from mathlib.Prelude.Base use mere
 
 pub mod ObjectProperty where
-  -- A property of objects `P` is inherited from the source of morphisms satisfying `Q` if
-  -- whenever `P` holds for `X` and `f : X ⟶ Y` is a `Q`-morphism, then `P` holds for `Y`.
-  pub record InheritedFromSource {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
-      (P : ObjectProperty (𝒞 ˢᵗ)) (Q : MorphismProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
-    pub of_hom_of_source' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → El (Q X Y f) → El (P X) → El (P Y)
+  -- For a property of object `P : ObjectProperty C` and a regular cardinal `κ`,
+  -- the class `IsClosedUnderCardinalFilteredColimits P κ` means that
+  -- `P` is stable under colimits of shape `J` for any `κ`-filtered category `J`.
+  pub record IsClosedUnderCardinalFilteredColimits {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄
+      (𝒞 : Category {ℓ₁, ℓ₂} C) (P : ObjectProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃})
+      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ : Type (ℓ₃ + 1) where
+    pub is_cardinal_closed_under_colimits_of_shape'' : (J : U {ℓ₃})
+        → let instance cJ = J.coded in
+          (i : SmallCategory J.carrier)
+          → IsCardinalFiltered i κ
+          → IsClosedUnderColimitsOfShape 𝒞 P i
 
-  abbrev pub InheritedFromSourceᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ)) (Q : MorphismProperty (𝒞 ˢᵗ))
+  abbrev pub IsClosedUnderCardinalFilteredColimitsᵖ {ℓ₁ ℓ₂ ℓ₃} :
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C) (P : ObjectProperty (𝒞 ˢᵗ))
+      (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
       → Ω
-  InheritedFromSourceᵖ P Q = ⟪ InheritedFromSource P Q ⟫
+  IsClosedUnderCardinalFilteredColimitsᵖ 𝒞 P κ = ⟪ IsClosedUnderCardinalFilteredColimits 𝒞 P κ ⟫
 
-  pub mod InheritedFromSource where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-        {Q : MorphismProperty (𝒞 ˢᵗ)} where
-      instance abbrev pub encodes : Enc (InheritedFromSource P Q)
-      encodes = by_prf λ x _ _. x
+  pub mod IsClosedUnderCardinalFilteredColimits where
+    instance abbrev pub encodes {ℓ₁ ℓ₂ ℓ₃} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ₁, ℓ₂} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+        {κ : Cardinal {ℓ₃}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+        → Enc (IsClosedUnderCardinalFilteredColimits 𝒞 P κ)
+    encodes = by_prf λ x _ _. x
 
-      instance pub mere : Mere (InheritedFromSource P Q)
-      mere = Root.mere λ x _ _. x
+    instance pub mere {ℓ₁ ℓ₂ ℓ₃} :
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ₁, ℓ₂} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+        {κ : Cardinal {ℓ₃}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+        → Mere (IsClosedUnderCardinalFilteredColimits 𝒞 P κ)
+    mere = Root.mere λ x _ _. x
 
-      pub mk : (of_hom_of_source : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → El (Q X Y f) → El (P X) → El (P Y))
-          → InheritedFromSource P Q
-      mk of_hom_of_source = record { of_hom_of_source' = of_hom_of_source }
+    mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ where
+      pub mk {ℓ₃} :
+          {P : ObjectProperty (𝒞 ˢᵗ)} {κ : Cardinal {ℓ₃}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          (is_cardinal_closed_under_colimits_of_shape' : (J : U {ℓ₃})
+            → let instance cJ = J.coded in
+              (i : SmallCategory J.carrier)
+              → IsCardinalFiltered i κ
+              → IsClosedUnderColimitsOfShape 𝒞 P i)
+          → IsClosedUnderCardinalFilteredColimits 𝒞 P κ
+      mk is_cardinal_closed_under_colimits_of_shape' = record {
+        is_cardinal_closed_under_colimits_of_shape'' = is_cardinal_closed_under_colimits_of_shape';
+      }
 
-  from InheritedFromSource use
-      encodes as InheritedFromSource-encodes, mere as InheritedFromSource-mere
+      pub is_cardinal_closed_under_colimits_of_shape' {ℓ₃} :
+          (P : ObjectProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          ⦃i : IsClosedUnderCardinalFilteredColimits 𝒞 P κ⦄ (J : Type ℓ₃) ⦃cJ : Coded J⦄
+          ⦃𝒥 : SmallCategory J⦄ ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
+          → IsClosedUnderColimitsOfShape 𝒞 P 𝒥
+      is_cardinal_closed_under_colimits_of_shape' P κ ⦃i⦄ J ⦃𝒥⦄ ⦃cfJκ⦄ =
+          i.is_cardinal_closed_under_colimits_of_shape'' ⟨ J ⟩ 𝒥 cfJκ
 
-  pub of_hom_of_source {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-      {Q : MorphismProperty (𝒞 ˢᵗ)} ⦃i : InheritedFromSource P Q⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-      (hf : El (Q X Y f))
-      → El (P X)
-      → El (P Y)
-  of_hom_of_source ⦃i⦄ {X} {Y} f hf = i.of_hom_of_source' X Y f hf
+      pub is_cardinal_closed_under_colimits_of_shape {ℓ₃ ℓ₄ ℓ₅} :
+          (P : ObjectProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          ⦃cucfcPκ : IsClosedUnderCardinalFilteredColimits 𝒞 P κ⦄ (J : Type ℓ₄) ⦃cJ : Coded J⦄
+          ⦃𝒥 : Category {ℓ₄, ℓ₅} J⦄ ⦃esJ : EssentiallySmall {ℓ₄, ℓ₅, ℓ₃} 𝒥⦄
+          ⦃cfJκ : IsCardinalFiltered 𝒥 κ⦄
+          → IsClosedUnderColimitsOfShape 𝒞 P 𝒥
+      is_cardinal_closed_under_colimits_of_shape P κ J ⦃𝒥⦄ =
+          (IsClosedUnderColimitsOfShape.iff_of_Equivalence P (equiv_small_model 𝒥)).1 (
+            is_cardinal_closed_under_colimits_of_shape' P κ _
+              ⦃cfJκ = IsCardinalFiltered.of_Equivalence κ (equiv_small_model 𝒥)⦄)
 
-  -- A property of objects `P` is inherited from the target of morphisms satisfying `Q` if
-  -- whenever `P` holds for `Y` and `f : X ⟶ Y` is a `Q`-morphism, then `P` holds for `X`.
-  pub record InheritedFromTarget {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄
-      (P : ObjectProperty (𝒞 ˢᵗ)) (Q : MorphismProperty (𝒞 ˢᵗ)) : Type (ℓ ⊔ κ) where
-    pub of_hom_of_target' : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → El (Q X Y f) → El (P Y) → El (P X)
+      instance pub has_cardinal_filtered_colimits {ℓ₃} :
+          (P : ObjectProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          ⦃cucfcPκ : IsClosedUnderCardinalFilteredColimits 𝒞 P κ⦄
+          ⦃cfcCκ : HasCardinalFilteredColimits 𝒞 κ⦄
+          → HasCardinalFilteredColimits (FullSubcategoryᶜ 𝒞 P) κ
+      has_cardinal_filtered_colimits P κ = HasCardinalFilteredColimits.mk λ K.
+          let instance code₁ = K.coded in
+          λ i h.
+            has_colimits_of_shape_of_closed_under_colimits K.carrier ⦃𝒥 = _⦄ P
+              ⦃cosJC = HasCardinalFilteredColimits.has_colimits_of_shape C κ K.carrier ⦃𝒥 = i⦄
+                ⦃cfJκ = h⦄⦄
+              ⦃cucosPJ = is_cardinal_closed_under_colimits_of_shape P κ K.carrier ⦃𝒥 = _⦄
+                ⦃cfJκ = h⦄⦄
 
-  abbrev pub InheritedFromTargetᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ)) (Q : MorphismProperty (𝒞 ˢᵗ))
-      → Ω
-  InheritedFromTargetᵖ P Q = ⟪ InheritedFromTarget P Q ⟫
+      instance pub is_cardinal_accessible_full_subcategory_ι {ℓ₃} :
+          (P : ObjectProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          ⦃cucfcPκ : IsClosedUnderCardinalFilteredColimits 𝒞 P κ⦄
+          ⦃cfcCκ : HasCardinalFilteredColimits 𝒞 κ⦄
+          → Functor.IsCardinalAccessible (ι 𝒞 P) κ
+      is_cardinal_accessible_full_subcategory_ι P κ = Functor.IsCardinalAccessible.mk λ J.
+          let instance cJ = J.coded in
+          λ x y.
+            let instance a =
+              HasCardinalFilteredColimits.has_colimits_of_shape C ⦃𝒞 = 𝒞⦄ κ J.carrier ⦃𝒥 = x⦄
+                ⦃cfJκ = y⦄ in
+            let instance b =
+              is_cardinal_closed_under_colimits_of_shape P κ J.carrier ⦃𝒥 = x⦄ ⦃cfJκ = y⦄ in
+            preserves_colimit_of_shape_of_creates_colimits_of_shape_and_has_colimits_of_shape
+              ⦃𝒥 = x⦄ (ι 𝒞 P)
 
-  pub mod InheritedFromTarget where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-        {Q : MorphismProperty (𝒞 ˢᵗ)} where
-      instance abbrev pub encodes : Enc (InheritedFromTarget P Q)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (InheritedFromTarget P Q)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (of_hom_of_target : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → El (Q X Y f) → El (P Y) → El (P X))
-          → InheritedFromTarget P Q
-      mk of_hom_of_target = record { of_hom_of_target' = of_hom_of_target }
-
-  from InheritedFromTarget use
-      encodes as InheritedFromTarget-encodes, mere as InheritedFromTarget-mere
-
-  pub of_hom_of_target {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-      {Q : MorphismProperty (𝒞 ˢᵗ)} ⦃i : InheritedFromTarget P Q⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-      (hf : El (Q X Y f))
-      → El (P Y)
-      → El (P X)
-  of_hom_of_target ⦃i⦄ {X} {Y} f hf = i.of_hom_of_target' X Y f hf
-
-  pub mod InheritedFromSource where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      instance pub isomorphisms_of_is_closed_under_isomorphisms :
-          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
-          → InheritedFromSource P (MorphismProperty.isomorphisms 𝒞)
-      isomorphisms_of_is_closed_under_isomorphisms P =
-          mk λ _ _ f x. prop_of_iso P (as_iso f ⦃isof = dec x⦄)
-
-      pub op :
-          (P : ObjectProperty (𝒞 ˢᵗ)) (Q : MorphismProperty (𝒞 ˢᵗ))
-          ⦃ifsPQ : InheritedFromSource P Q⦄
-          → InheritedFromTarget (ObjectProperty.op (𝒞 ˢᵗ) P) (MorphismProperty.op Q)
-      unfolding ObjectProperty.op
-      op P Q = InheritedFromTarget.mk λ X Y f. of_hom_of_source {P = P} {Q = Q} (f ᵘⁿᵒᵖ₁)
-
-    instance pub has_min {ℓ κ} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P P' : ObjectProperty (𝒞 ˢᵗ))
-        (Q : MorphismProperty (𝒞 ˢᵗ)) ⦃ifsPQ : InheritedFromSource P Q⦄
-        ⦃ifsP'Q : InheritedFromSource P' Q⦄
-        → InheritedFromSource (P ⊓ P') Q
-    has_min P P' Q ⦃ifsPQ⦄ ⦃ifsP'Q⦄ = mk λ X Y f hf h.
-        in_and (ifsPQ.of_hom_of_source' X Y f hf (h ⬝₀)) (ifsP'Q.of_hom_of_source' X Y f hf (h ⬝₁))
-
-    pub of_le {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-        (Q Q' : MorphismProperty (𝒞 ˢᵗ)) (hQ : Q ≤ Q') ⦃ifsPQ' : InheritedFromSource P Q'⦄
-        → InheritedFromSource P Q
-    unfolding ◌≤ᵖ◌
-    of_le P Q Q' hQ ⦃ifsPQ'⦄ = mk λ X Y f h. of_hom_of_source ⦃i = ifsPQ'⦄ f (hQ ⬝ X ⬝ Y ⬝ f ⬝ h)
-
-  from InheritedFromSource use
-      isomorphisms_of_is_closed_under_isomorphisms as InheritedFromSource-isomorphisms_of_is_closed_under_isomorphisms,
-      has_min as InheritedFromSource-has_min
-
-  pub mod InheritedFromTarget where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      instance pub isomorphisms_of_is_closed_under_isomorphisms :
-          (P : ObjectProperty (𝒞 ˢᵗ)) ⦃cuiP : IsClosedUnderIsomorphisms 𝒞 P⦄
-          → InheritedFromTarget P (MorphismProperty.isomorphisms 𝒞)
-      isomorphisms_of_is_closed_under_isomorphisms P =
-          mk λ _ _ f x. prop_of_iso P (Iso.symm (as_iso f ⦃isof = dec x⦄))
-
-      pub op :
-          (P : ObjectProperty (𝒞 ˢᵗ)) (Q : MorphismProperty (𝒞 ˢᵗ))
-          ⦃iftPQ : InheritedFromTarget P Q⦄
-          → InheritedFromSource (ObjectProperty.op (𝒞 ˢᵗ) P) (MorphismProperty.op Q)
-      unfolding ObjectProperty.op
-      op P Q = InheritedFromSource.mk λ X Y f. of_hom_of_target {P = P} {Q = Q} (f ᵘⁿᵒᵖ₁)
-
-    instance pub has_min {ℓ κ} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (P P' : ObjectProperty (𝒞 ˢᵗ))
-        (Q : MorphismProperty (𝒞 ˢᵗ)) ⦃iftPQ : InheritedFromTarget P Q⦄
-        ⦃iftP'Q : InheritedFromTarget P' Q⦄
-        → InheritedFromTarget (P ⊓ P') Q
-    has_min P P' Q ⦃iftPQ⦄ ⦃iftP'Q⦄ = mk λ X Y f hf h.
-        in_and (iftPQ.of_hom_of_target' X Y f hf (h ⬝₀)) (iftP'Q.of_hom_of_target' X Y f hf (h ⬝₁))
-
-    pub of_le {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-        (Q Q' : MorphismProperty (𝒞 ˢᵗ)) (hQ : Q ≤ Q') ⦃iftPQ' : InheritedFromTarget P Q'⦄
-        → InheritedFromTarget P Q
-    unfolding ◌≤ᵖ◌
-    of_le P Q Q' hQ ⦃iftPQ'⦄ = mk λ X Y f h. of_hom_of_target ⦃i = iftPQ'⦄ f (hQ ⬝ X ⬝ Y ⬝ f ⬝ h)
-
-  from InheritedFromTarget use
-      isomorphisms_of_is_closed_under_isomorphisms as InheritedFromTarget-isomorphisms_of_is_closed_under_isomorphisms,
-      has_min as InheritedFromTarget-has_min
-
-  pub mod IsClosedUnderIsomorphisms where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-        (Q : MorphismProperty (𝒞 ˢᵗ)) where
-      pub of_InheritedFromSource :
-          ⦃ifsPQ : InheritedFromSource P Q⦄ ⦃riQ : MorphismProperty.RespectsIso Q⦄
-          ⦃ciQ : MorphismProperty.ContainsIdentities Q⦄
+      pub is_closed_under_isomorphisms {ℓ₃} :
+          (P : ObjectProperty (𝒞 ˢᵗ)) (κ : Cardinal {ℓ₃}) ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄
+          ⦃cucfcPκ : IsClosedUnderCardinalFilteredColimits 𝒞 P κ⦄
           → IsClosedUnderIsomorphisms 𝒞 P
-      of_InheritedFromSource ⦃ifsPQ⦄ = mk λ _ _ e.
-          of_hom_of_source ⦃i = ifsPQ⦄ e.hom
-            (MorphismProperty.of_IsIso Q e.hom ⦃isof = Iso.is_iso_hom e⦄)
+      is_closed_under_isomorphisms P κ = IsClosedUnderIsomorphisms.mk λ X Y e hX.
+          let T = recode (Preorder.subsingleton_hom {α = PUnit {ℓ₃}}) in
+          ColimitOfShape.prop
+            ⦃cucosPJ = is_cardinal_closed_under_colimits_of_shape P κ PUnit
+              ⦃cfJκ = IsCardinalFiltered.of_subsingleton_of_nonempty_of_is_thin κ _ ⦃thinJ = T⦄⦄⦄
+            (record {
+              to_colimit_presentation = record {
+                diag = (Functor.const ⌜ PUnit {ℓ₃} ⌝ₛ 𝒞).obj X;
+                ι = ⇑ (record {
+                  app = λ _. e.hom;
+                  naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.id-comp, Category.comp-id));
+                });
+                is_colimit = record {
+                  desc = λ s. e.inv ≫ (⇓ s.ι).app PUnit.unit;
+                  fac' = λ _ _. in_eq (simp Iso.hom-inv-id_assoc);
+                  uniq' = λ _ _ hm. in_eq (simp (← hm, Iso.inv-hom-id_assoc));
+                };
+              };
+              prop_diag_obj' = λ _. hX;
+            })
 
-      pub of_InheritedFromTarget :
-          ⦃iftPQ : InheritedFromTarget P Q⦄ ⦃riQ : MorphismProperty.RespectsIso Q⦄
-          ⦃ciQ : MorphismProperty.ContainsIdentities Q⦄
-          → IsClosedUnderIsomorphisms 𝒞 P
-      of_InheritedFromTarget ⦃iftPQ⦄ = mk λ _ _ e.
-          of_hom_of_target ⦃i = iftPQ⦄ e.inv
-            (MorphismProperty.of_IsIso Q e.inv ⦃isof = Iso.is_iso_inv e⦄)
+  from IsClosedUnderCardinalFilteredColimits use
+      encodes as IsClosedUnderCardinalFilteredColimits-encodes,
+      has_cardinal_filtered_colimits as IsClosedUnderCardinalFilteredColimits-has_cardinal_filtered_colimits,
+      is_cardinal_accessible_full_subcategory_ι as IsClosedUnderCardinalFilteredColimits-is_cardinal_accessible_full_subcategory_ι,
+      mere as IsClosedUnderCardinalFilteredColimits-mere
 
-pub from ObjectProperty.InheritedFromSource use
-    encodes as ObjectProperty-InheritedFromSource-encodes,
-    isomorphisms_of_is_closed_under_isomorphisms as ObjectProperty-InheritedFromSource-isomorphisms_of_is_closed_under_isomorphisms,
-    has_min as ObjectProperty-InheritedFromSource-has_min,
-    mere as ObjectProperty-InheritedFromSource-mere
-pub from ObjectProperty.InheritedFromTarget use
-    encodes as ObjectProperty-InheritedFromTarget-encodes,
-    isomorphisms_of_is_closed_under_isomorphisms as ObjectProperty-InheritedFromTarget-isomorphisms_of_is_closed_under_isomorphisms,
-    has_min as ObjectProperty-InheritedFromTarget-has_min,
-    mere as ObjectProperty-InheritedFromTarget-mere
-
--- ── rulesets
-pub ruleset unmarked =
-    (ObjectProperty.InheritedFromSource.op, ObjectProperty.InheritedFromTarget.op)
+pub from ObjectProperty.IsClosedUnderCardinalFilteredColimits use
+    encodes as ObjectProperty-IsClosedUnderCardinalFilteredColimits-encodes,
+    has_cardinal_filtered_colimits as ObjectProperty-IsClosedUnderCardinalFilteredColimits-has_cardinal_filtered_colimits,
+    is_cardinal_accessible_full_subcategory_ι as ObjectProperty-IsClosedUnderCardinalFilteredColimits-is_cardinal_accessible_full_subcategory_ι,
+    mere as ObjectProperty-IsClosedUnderCardinalFilteredColimits-mere

@@ -1,319 +1,418 @@
--- Copyright (c) 2021 Eric Wieser. All rights reserved.
+-- Copyright (c) 2022 Eric Wieser. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Results about the grading structure of the exterior algebra
+-- # Extending an alternating map to the exterior algebra
 --
--- Many of these results are copied with minimal modification from the tensor algebra.
+-- ## Main definitions
 --
--- The main result is `ExteriorAlgebra.graded_algebra`, which says that the exterior algebra is a
--- ℕ-graded algebra.
+-- * `ExteriorAlgebra.lift_alternating`: construct a linear map out of the exterior algebra
+--   given alternating maps (corresponding to maps out of the exterior powers).
+-- * `ExteriorAlgebra.lift_alternating_equiv`: the above as a linear equivalence
+--
+-- ## Main results
+--
+-- * `ExteriorAlgebra.lhom_ext`: linear maps from the exterior algebra agree if they agree on the
+--   exterior powers.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
-from mathlib.Algebra.Algebra.Operations use Submodule-idem_semiring
-from mathlib.Algebra.DirectSum.Algebra use DirectSum-algebra
-from mathlib.Algebra.DirectSum.Basic use DirectSum-add_comm_monoid, ⨁◌
-from mathlib.Algebra.DirectSum.Internal use
-    SetLike-gnon_unital_non_assoc_semiring, SetLike-gsemiring, Submodule-galgebra
-from mathlib.Algebra.DirectSum.Module use DirectSum-has_module
-from mathlib.Algebra.DirectSum.Ring use
-    DirectSum-GNonUnitalNonAssocSemiring-to_g_mul, DirectSum-has_mul,
-    DirectSum-non_unital_non_assoc_semiring, DirectSum-semiring
-from mathlib.Algebra.GradedMonoid use GradedMonoid, SetLike-GradedMonoid-to_graded_mul
-use mathlib.Algebra.GradedMonoid.GradedMonoid
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-from mathlib.Algebra.Order.Kleene use IdemSemiring-to_semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Data use ℕ_coded
+from mathlib.Algebra.Algebra.Defs use Algebra-to_module, algebra_map
+use mathlib.Algebra.Algebra.Defs.Algebra
+from mathlib.Algebra.Arithmetic.Fin use elim0 as Fin-elim0, succ as Fin-succ
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Hom.Defs use map-add
+from mathlib.Algebra.Group.IsApply use zero_apply
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid, Monoid-to_semigroup
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add
+from mathlib.Algebra.GroupWithZero.Action.Defs use zero-smul
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.LinearMap.Defs use
+    SemilinearMapClass-to_mul_action_semi_hom_class, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ⟦◌⟧₂
+from mathlib.Algebra.Module.Pi use Pi-has_module
+use mathlib.Algebra.Ring.Basic.AddMonoidHom
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommSemiring-to_comm_monoid,
+    Ring-to_add_comm_group, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Subtype
-from mathlib.Data.DFinsupp.Defs use DFinsupp-coded
-from mathlib.LinearAlgebra.Alternating.Basic use AlternatingMap-fun_like-coe
+from mathlib.Data.Fin.VecNotation use !⟨◌⟩, ◌::ᵥ◌
+use mathlib.Data.Fin.VecNotation.Matrix
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Data use basics, fins, linear_maps, modules, rings
+from mathlib.LinearAlgebra.Alternating.Basic use
+    AlternatingMap, AlternatingMap-add_comm_group, AlternatingMap-add_comm_monoid,
+    AlternatingMap-coded, AlternatingMap-fun_like-coe, AlternatingMap-has_module
 from mathlib.LinearAlgebra.CliffordAlgebra.Basic use
-    CliffordAlgebra-algebra, CliffordAlgebra-coded, CliffordAlgebra-ring
-use mathlib.LinearAlgebra.CliffordAlgebra.Basic.CliffordAlgebra
-from mathlib.LinearAlgebra.ExteriorAlgebra.Basic use ExteriorAlgebra, ⋀
-from mathlib.LinearAlgebra.QuadraticForm.Basic use QuadraticMap-has_zero
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddMonoid-to_add_zero_class, AddMonoidHom-fun_like-coe,
-    AddMonoidHomClass-to_add_hom_class, AddZero-to_zero, AddZeroClass-to_add_zero, AlgHom-coded,
-    AlgHom-fun_like, AlgHom-fun_like-coe, Algebra, Algebra-to_module, CommRing,
-    CommRing-to_comm_semiring, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
-    IsScalarTower-right, LinearMap-coded, LinearMap-fun_like-coe, Module, Monoid-to_npow,
-    NPow-to_pow, Nat-add_comm_semigroup, Nat-add_monoid, Nat-has_add,
-    NonAssocRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Ring-to_non_assoc_ring,
-    Ring-to_semiring, RingHomSurjective-ids, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, Submodule, Submodule-add_comm_monoid,
-    Submodule-add_submonoid_class, Submodule-coded, Submodule-has_module, Submodule-has_top,
-    Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort, add_comm,
-    distrib_of_semiring, map-add, map-mul, mul_zero_class_of_semiring, pow-one, ◌→ₐ⟨◌⟩◌, ◌→ₗ⟨◌⟩◌,
-    ◌∘ₗ◌
+    CliffordAlgebra, CliffordAlgebra-algebra, CliffordAlgebra-coded, CliffordAlgebra-ring
+use mathlib.LinearAlgebra.CliffordAlgebra.Fold.CliffordAlgebra
+from mathlib.LinearAlgebra.ExteriorAlgebra.Basic use ExteriorAlgebra
+from mathlib.LinearAlgebra.QuadraticForm.Basic use
+    QuadraticForm, QuadraticMap, QuadraticMap-coded, QuadraticMap-fun_like,
+    QuadraticMap-fun_like-coe, QuadraticMap-has_zero
+use mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, Fin, SameCode-refl, ap, ap₂, dec, enc, in_eq, in_ex,
-    in_refl, obtain, out_eq, out_ex, recode, refl, subst, suc, sym, Π_encodes, Σ_coded, ℕ,
-    ≡_encodes, ≡_mere, 𝟘, ↥◌, ◌*◌, ◌+◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Fin-coded, Nat-decidable_eq, Set, SetLike-has_membership, Sigma, ⊤, ◌*⟨◌⟩◌
-from mathlib.RingTheory.GradedAlgebra.Basic use GradedAlgebra, GradedRing-to_decomposition
-use mathlib.RingTheory.GradedAlgebra.Basic.GradedAlgebra
-mod DFinsupp where
-  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single-eq-zero
-  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use single_add_hom
-  unfoldable pub from mathlib.LinearAlgebra.DFinsupp.DFinsupp use lsingle
-
-mod DirectSum where
-  pub from mathlib.Algebra.DirectSum.Algebra.DirectSum use algebra, algebra_map_apply
-  pub from mathlib.Algebra.DirectSum.Internal.DirectSum use coe_alg_hom, coe_alg_hom_of
-  pub from mathlib.Algebra.DirectSum.Ring.DirectSum use
-      has_mul, of_eq_of_GradedMonoid-eq, of_mul_of, semiring
-  unfoldable pub from mathlib.Algebra.DirectSum.Basic.DirectSum use of
-  unfoldable pub from mathlib.Algebra.DirectSum.Module.DirectSum use lof
-
-  pub mod Decomposition where
-    pub from mathlib.Algebra.DirectSum.Decomposition.DirectSum.Decomposition use induction_on
-
+    #', Coded, Fin, ap, ap₂, dec, enc, fun_ext, in_all, in_eq, in_refl, out_eq, recode, refl, suc,
+    sym, zero, ℕ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Injectiveᵖ
+pub mod AlternatingMap where
+  pub from mathlib.LinearAlgebra.Alternating.Basic.AlternatingMap use ext, has_module
+  pub from mathlib.LinearAlgebra.Alternating.Curry.AlternatingMap use
+      curry_left_apply_apply, curry_left_same
+  unfoldable pub from mathlib.LinearAlgebra.Alternating.Basic.AlternatingMap use
+      const_linear_equiv_of_is_empty
+  unfoldable pub from mathlib.LinearAlgebra.Alternating.Curry.AlternatingMap use curry_left
 pub mod ExteriorAlgebra where
   pub from mathlib.LinearAlgebra.ExteriorAlgebra.Basic.ExteriorAlgebra use
-      lift, lift-ι_apply, ι, ι-sq-zero, ι_multi, ι_multi-span-fixed_degree
-
+      ι, ι_multi, ι_multi-succ-curry_left, ι_multi-zero_apply, ι_multi_apply
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use mem-range, mem-range_self, range
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+      comp-id, ext, id, semilinear_map_class
+  pub from mathlib.LinearAlgebra.Alternating.Basic.LinearMap use comp_alternating_map_apply
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use mul_left, restrict_scalars
+  unfoldable pub from mathlib.LinearAlgebra.Alternating.Basic.LinearMap use comp_alternating_map
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compr₂, mk₂, mk₂', mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.LinearMap use comp_multilinear_map
+  unfoldable pub from mathlib.LinearAlgebra.Pi.LinearMap use proj
+mod List where
+  pub from mathlib.Core.Data.List.Basic.List use prod, prod-cons, prod-nil
+  pub from mathlib.Core.Data.List.OfFn.List use of_fn-succ, of_fn-zero
+mod MultilinearMap where
+  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap use mk'
+  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Curry.MultilinearMap use curry_left
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem_of_mem_of_subset
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+pub mod AlternatingMap where
+  instance abbrev pub module_add_comm_group {ℓ κ μ ν} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
+      ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄
+      ⦃modRN : Module R N⦄ {ι : Type ν} ⦃cι : Coded ι⦄
+      → Module R (AlternatingMap R M N ι)
+  module_add_comm_group = has_module
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-mod SetLike where
-  pub from mathlib.Algebra.DirectSum.Internal.SetLike use gsemiring
-  pub from mathlib.Algebra.GradedMonoid.SetLike use GradedMonoid, coe-g_mul
-
-mod Sigma where
-  pub from mathlib.Core.Core.Sigma use mk
-  pub from mathlib.Data.Sigma.Basic.Sigma use Subtype-ext
-
-mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use pow_induction_on_left'
-  pub from mathlib.Algebra.DirectSum.Internal.Submodule use
-      galgebra, nat_power_graded_monoid, set_like-coe-galgebra-to_fun
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use
-      add-mem, add_comm_monoid, coe-add, zero-mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use eq-top_iff'
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span_mono
-
-mod Root where
-  pub from mathlib.RingTheory.GradedAlgebra.Basic use GradedAlgebra
-
-  pub mod GradedAlgebra where
-    pub from mathlib.RingTheory.GradedAlgebra.Basic.GradedAlgebra use of_alg_hom
+pub from AlternatingMap use module_add_comm_group as AlternatingMap-module_add_comm_group
 
 pub mod ExteriorAlgebra where
-  pub mod GradedAlgebra where
-    -- A version of `ExteriorAlgebra.ι` that maps directly into the graded structure. This is
-    -- primarily an auxiliary construction used to provide `ExteriorAlgebra.graded_algebra`.
-    unfoldable pub ι {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-        → M →ₗ⟨ R ⟩ ⨁ λ (i : ℕ). ↥ (⋀ R i M)
-    ι R M =
-        DirectSum.lof R ℕ (λ i. ↥ (⋀ R i M)) 1
-        ∘ₗ LinearMap.cod_restrict (⋀ R 1 M) (ExteriorAlgebra.ι R) λ m.
-          simp (pow-one {M = Submodule R (ExteriorAlgebra R M)} _)
-            (LinearMap.mem-range_self (ExteriorAlgebra.ι R) m)
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
+      ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄
+      ⦃modRN : Module R N⦄ where
+    pub lift_alternating-map-add_left : (m₁ m₂ : M) (f : (i : ℕ) → AlternatingMap R M N (Fin i))
+        → (λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ (m₁ + m₂))
+          ≐ ◌+◌ {α = (i : ℕ) → AlternatingMap R M N (Fin i)}
+              (λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m₁)
+              λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m₂
+    lift_alternating-map-add_left m₁ m₂ f =
+        in_eq (fun_ext λ i. simp (map-add (AlternatingMap.curry_left (f (suc i))) m₁ m₂))
 
-    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (m : M) where
-      pub ι_apply-ι-mem-one : ⟦ ExteriorAlgebra.ι R {M = M} ⟧ m ∈ ⋀ R 1 M
-      ι_apply-ι-mem-one =
-          simp (pow-one {M = Submodule R (ExteriorAlgebra R M)} _)
-            (LinearMap.mem-range_self (ExteriorAlgebra.ι R) m)
+    pub lift_alternating-map-smul_left :
+        (c : R) (m : M) (f : (i : ℕ) → AlternatingMap R M N (Fin i))
+        → (λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ (c • m))
+          ≐ ◌•◌ {α = (i : ℕ) → AlternatingMap R M N (Fin i)} c
+              λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m
+    lift_alternating-map-smul_left c m f = in_eq (
+        fun_ext λ i. grind only (
+          map-smul {Y = AlternatingMap R M N (Fin i)}
+            ⦃mahF = unfold DFunLike.coe in
+              LinearMap.semilinear_map_class.to_mul_action_semi_hom_class⦄
+            (AlternatingMap.curry_left (f (suc i))) c m))
 
-      pub ι_apply :
-          ⟦ ι R M ⟧ m
-          ≡ ⟦ DirectSum.of (λ (i : ℕ). ↥ (⋀ R i M)) 1 ⟧
-              (⟦ ExteriorAlgebra.ι R {M = M} ⟧ m, ι_apply-ι-mem-one)
-      unfolding CliffordAlgebra.ι DFinsupp.lsingle DFunLike.coe DirectSum.lof DirectSum.of ι
-          LinearMap.cod_restrict
-      ι_apply = refl
+    pub lift_alternating-map-add_right : (m : M) (f₁ f₂ : (i : ℕ) → AlternatingMap R M N (Fin i))
+        → (λ i. ⟦ AlternatingMap.curry_left ((f₁ + f₂) (suc i)) ⟧ m)
+          ≐ ◌+◌ {α = (i : ℕ) → AlternatingMap R M N (Fin i)}
+              (λ i. ⟦ AlternatingMap.curry_left (f₁ (suc i)) ⟧ m)
+              λ i. ⟦ AlternatingMap.curry_left (f₂ (suc i)) ⟧ m
+    unfolding AlternatingMap.curry_left DFunLike.coe MultilinearMap.curry_left MultilinearMap.mk'
+    lift_alternating-map-add_right _ _ _ = in_refl
 
-  instance pub graded_monoid_nat_submodule_exterior_power {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → SetLike.GradedMonoid (ExteriorAlgebra R M) λ (i : ℕ). ⋀ R i M
-  graded_monoid_nat_submodule_exterior_power R M = Submodule.nat_power_graded_monoid _
+    pub lift_alternating-map-smul_right :
+        (c : R) (m : M) (f : (i : ℕ) → AlternatingMap R M N (Fin i))
+        → (λ i. ⟦ AlternatingMap.curry_left ((c • f) (suc i)) ⟧ m)
+          ≐ ◌•◌ {α = (i : ℕ) → AlternatingMap R M N (Fin i)} c
+              λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m
+    unfolding AlternatingMap.curry_left DFunLike.coe MultilinearMap.curry_left MultilinearMap.mk'
+    lift_alternating-map-smul_right _ _ _ = in_refl
 
-  pub mod GradedAlgebra where
-    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-      pub ι-sq-zero : (m : M)
-          → ⟦ ι R M ⟧ m *⟨ DirectSum.has_mul (λ (i : ℕ). ↥ (⋀ R i M)) ⟩ ⟦ ι R M ⟧ m
-            ≡ 𝟘
-                ⦃i = (mul_zero_class_of_semiring
-                  ⦃sα = DirectSum.semiring
-                    (λ (i : ℕ). ↥ (⋀ R i M))
-                    ⦃sA = SetLike.gsemiring λ (i : ℕ). ⋀ R i M⦄⦄).to_zero⦄
-      unfolding DFinsupp.single_add_hom DFunLike.coe DirectSum.of
-      ι-sq-zero m =
-          let x : ↥ (⋀ R 1 M) = (⟦ ExteriorAlgebra.ι R {M = M} ⟧ m,
-            simp (pow-one {M = Submodule R (ExteriorAlgebra R M)} _)
-              (LinearMap.mem-range_self (ExteriorAlgebra.ι R) m)) in
-          ap (λ y. y *⟨ DirectSum.has_mul (λ i. ↥◌ (⋀ R i M)) ⟩ y) (ι_apply R M m)
-          ∙ (DirectSum.of_mul_of {A = λ i. ↥ (⋀ R i M)}
-                ⦃mA = λ i. Submodule.add_comm_monoid (⋀ R i M)⦄ x x
-              ∙ (DFinsupp.single-eq-zero ⦃zeroβ = _⦄).1
-                  (Subtype.ext (ExteriorAlgebra.ι-sq-zero {R = R} m)))
+    pub lift_alternating-curry_self_eq-zero : (m : M) (x : (i : ℕ) → AlternatingMap R M N (Fin i))
+        → ⟦ LinearMap.mk₂ R
+              (λ (m : M) (f : (i : ℕ) → AlternatingMap R M N (Fin i)) i.
+                ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m)
+              lift_alternating-map-add_left lift_alternating-map-smul_left
+              lift_alternating-map-add_right lift_alternating-map-smul_right ⟧₂
+            m
+            (⟦ LinearMap.mk₂ R
+                (λ (m : M) (f : (i : ℕ) → AlternatingMap R M N (Fin i)) i.
+                  ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m)
+                lift_alternating-map-add_left lift_alternating-map-smul_left
+                lift_alternating-map-add_right lift_alternating-map-smul_right ⟧₂
+              m x)
+          ≐ ⟦ 𝟘 {α = QuadraticForm R M} ⟧ m • x
+    unfolding DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
+    lift_alternating-curry_self_eq-zero m x = in_eq (
+        fun_ext (λ i. AlternatingMap.curry_left_same (x (suc (suc i))) m)
+        ∙ sym (
+            ap (λ z. z • x) (zero_apply {F = QuadraticMap R M R} ⦃i = QuadraticMap.is_zero_apply⦄ m)
+            ∙ zero-smul R x))
 
-      -- `ι` lifted to exterior algebra. This is
-      -- primarily an auxiliary construction used to provide `ExteriorAlgebra.graded_algebra`.
-      unfoldable pub lift_ι :
-          ◌→ₐ⟨◌⟩◌
-            (ExteriorAlgebra R M)
-            R
-            (⨁ λ (i : ℕ). ↥ (⋀ R i M))
-            ⦃sB = _⦄
-            ⦃algRB = DirectSum.algebra R
-              (λ i. ↥ (⋀ R i M))
-              ⦃sA = SetLike.gsemiring λ i. ⋀ R i M⦄
-              ⦃algRA = Submodule.galgebra λ i. ⋀ R i M⦄⦄
-      lift_ι =
-          let l = Submodule.galgebra λ (i : ℕ). ⋀ R i M in
-          ⟦ lift R {M = M} {A = ⨁ λ (i : ℕ). ↥ (⋀ R i M)}
-              ⦃sA = DirectSum.semiring (λ i. ↥ (⋀ R i M)) ⦃sA = SetLike.gsemiring λ i. ⋀ R i M⦄⦄
-              ⦃algRA = DirectSum.algebra R (λ i. ↥ (⋀ R i M)) ⦃sA = SetLike.gsemiring λ i. ⋀ R i M⦄
-                ⦃algRA = l⦄⦄ ⟧
-            (ι R M, enc ι-sq-zero)
+    -- Build a map out of the exterior algebra given a collection of alternating maps acting on each
+    -- exterior power
+    unfoldable pub lift_alternating :
+        ((i : ℕ) → AlternatingMap R M N (Fin i)) →ₗ⟨ R ⟩ ExteriorAlgebra R M →ₗ⟨ R ⟩ N
+    lift_alternating =
+        let this : ((i : ℕ) → AlternatingMap R M N (Fin i))
+            →ₗ⟨ R ⟩ ExteriorAlgebra R M
+            →ₗ⟨ R ⟩ ((i : ℕ) → AlternatingMap R M N (Fin i)) =
+          CliffordAlgebra.foldl 𝟘
+            (LinearMap.mk₂ R (λ m f i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m)
+              (λ m₁ m₂ f.
+                in_eq (fun_ext λ i. simp (map-add (AlternatingMap.curry_left (f (suc i))) m₁ m₂)))
+              lift_alternating-map-smul_left lift_alternating-map-add_right
+              lift_alternating-map-smul_right)
+            lift_alternating-curry_self_eq-zero in
+        LinearMap.compr₂ this (
+          (LinearEquiv.symm AlternatingMap.const_linear_equiv_of_is_empty).to_linear_map
+          ∘ₗ LinearMap.proj 0)
 
-    pub lift_ι-eq {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (i : ℕ) (x : ↥ (⋀ R i M))
-        → ⟦ lift_ι R M ⟧ x.0 ≡ ⟦ DirectSum.of (λ i. ↥ (⋀ R i M)) i ⟧ x
-    lift_ι-eq R M i x =
-        Submodule.pow_induction_on_left' (LinearMap.range (ExteriorAlgebra.ι R {M = M}))
-          (λ r.
-            let instance gm = graded_monoid_nat_submodule_exterior_power R M in
-            let instance gs = SetLike.gsemiring {R = ExteriorAlgebra R M} λ j. ⋀ R j M in
-            let instance ga = Submodule.galgebra λ j. ⋀ R j M in
-            let instance sd = DirectSum.semiring (λ j. ↥ ⋀ R j M) ⦃sA = gs⦄ in
-            let instance dalg = DirectSum.algebra R (λ j. ↥ ⋀ R j M) ⦃sA = gs⦄ ⦃algRA = ga⦄ in
-            AlgHom.commutes ⦃sB = sd⦄ ⦃algRB = dalg⦄ (lift_ι R M) r
-            ∙ DirectSum.algebra_map_apply R (λ j. ↥ ⋀ R j M) ⦃sA = gs⦄ ⦃algRA = ga⦄ r
-            ∙ ap ⟦ DirectSum.of (λ i. ↥ ⋀ R i M) 0 ⟧
-                (Subtype.ext (Submodule.set_like-coe-galgebra-to_fun (λ j. ⋀ R j M) r)))
-          (λ y z n hy hz ihy ihz.
-            aadd ⦃sA = _⦄ ⦃sB = _⦄ ⦃algRB = _⦄ (lift_ι R M) y z _ _ ihy ihz
-            ∙ sym (AddMonoidHom.map-add ⦃azN = _⦄ (DirectSum.of (λ i. ↥ ⋀ R i M) n) (y, hy) (z, hz))
-            ∙ ap ⟦ DirectSum.of (λ i. ↥ ⋀ R i M) n ⟧
-                (Subtype.ext (Submodule.coe-add (y, hy) (z, hz))))
-          (λ m hm n y hy ih. obtain (LinearMap.mem-range.0 hm) λ v e.
-            subst
-              (λ t.
-                (p : t * y ∈ ⋀ R (suc n) M)
-                → ⟦ lift_ι R M ⟧ (t * y) ≡ ⟦ DirectSum.of (λ i. ↥ ⋀ R i M) (suc n) ⟧ (t * y, p))
-              e
-              (λ p.
-                let instance gm = graded_monoid_nat_submodule_exterior_power R M in
-                let instance gs = SetLike.gsemiring {R = ExteriorAlgebra R M} λ j. ⋀ R j M in
-                amul ⦃sA = _⦄ ⦃sB = _⦄ ⦃algRB = _⦄ (lift_ι R M) (⟦ ExteriorAlgebra.ι R {M = M} ⟧ v)
-                  y _ _ (li v (h1 v)) ih
-                ∙ DirectSum.of_mul_of (⟦ ExteriorAlgebra.ι R {M = M} ⟧ v, h1 v) (y, hy)
-                ∙ DirectSum.of_eq_of_GradedMonoid-eq
-                    unfold GradedMonoid GradedMonoid.mk in
-                      Sigma.Subtype-ext (add_comm 1 n) (
-                        SetLike.coe-g_mul (λ j. ⋀ R j M) (⟦ ExteriorAlgebra.ι R {M = M} ⟧ v, h1 v)
-                          (y, hy)))
-              _)
-          x.1
-      where
-        aadd :
-            {A : Type (ℓ ⊔ κ)} ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
-            {B : Type (ℓ ⊔ κ)} ⦃cB : Coded B⦄ ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄
-            (φ : A →ₐ⟨ R ⟩ B) (a b : A) (c d : B)
-            → ⟦ φ ⟧ a ≡ c
-            → ⟦ φ ⟧ b ≡ d
-            → ⟦ φ ⟧ (a + b) ≡ c + d
-        aadd φ a b c d p q = map-add φ a b ∙ ap₂ ◌+◌ p q
+    pub lift_alternating-ι : (f : (i : ℕ) → AlternatingMap R M N (Fin i)) (m : M)
+        → ⟦ lift_alternating ⟧₂ f (⟦ ι R {M = M} ⟧ m) ≡ ⟦ f 1 ⟧ !⟨ m ⟩
+    unfolding AlternatingMap.const_linear_equiv_of_is_empty DFunLike.coe lift_alternating
+        LinearMap.compr₂ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.proj
+        LinearMap.restrict_scalars
+    lift_alternating-ι f m =
+        let F : M
+            →ₗ⟨ R ⟩ ((i : ℕ) → AlternatingMap R M N (Fin i))
+            →ₗ⟨ R ⟩ ((i : ℕ) → AlternatingMap R M N (Fin i)) =
+          LinearMap.mk₂ R (λ m f i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m)
+            lift_alternating-map-add_left lift_alternating-map-smul_left
+            lift_alternating-map-add_right lift_alternating-map-smul_right in
+        let L : ((i : ℕ) → AlternatingMap R M N (Fin i)) →ₗ⟨ R ⟩ N =
+          (LinearEquiv.symm
+            (AlternatingMap.const_linear_equiv_of_is_empty {ι = Fin 0} {M'' = M})).to_linear_map
+          ∘ₗ LinearMap.proj 0 in
+        ap (λ y. ⟦ L ⟧ y)
+          (CliffordAlgebra.foldl-ι 𝟘 F (λ m x. lift_alternating-curry_self_eq-zero m x) f m)
+        ∙ AlternatingMap.curry_left_apply_apply (f 1) m 𝟘
+        ∙ ap (λ v'. ⟦ f 1 ⟧ (m ::ᵥ v')) (fun_ext λ i. Fin-elim0 i)
 
-        amul :
-            {A : Type (ℓ ⊔ κ)} ⦃cA : Coded A⦄ ⦃sA : Semiring A⦄ ⦃algRA : Algebra R A⦄
-            {B : Type (ℓ ⊔ κ)} ⦃cB : Coded B⦄ ⦃sB : Semiring B⦄ ⦃algRB : Algebra R B⦄
-            (φ : A →ₐ⟨ R ⟩ B) (a b : A) (c d : B)
-            → ⟦ φ ⟧ a ≡ c
-            → ⟦ φ ⟧ b ≡ d
-            → ⟦ φ ⟧ (a * b) ≡ c * d
-        amul φ a b c d p q = map-mul φ a b ∙ ap₂ ◌*◌ p q
+    pub lift_alternating-ι-mul :
+        (f : (i : ℕ) → AlternatingMap R M N (Fin i)) (m : M) (x : ExteriorAlgebra R M)
+        → ⟦ lift_alternating ⟧₂ f (⟦ ι R {M = M} ⟧ m * x)
+          ≡ ⟦ lift_alternating ⟧₂ (λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m) x
+    unfolding DFunLike.coe lift_alternating LinearMap.compr₂ LinearMap.mk₂ LinearMap.mk₂'
+        LinearMap.mk₂'ₛₗ LinearMap.proj LinearMap.restrict_scalars
+    lift_alternating-ι-mul f m x =
+        let F : M
+            →ₗ⟨ R ⟩ ((i : ℕ) → AlternatingMap R M N (Fin i))
+            →ₗ⟨ R ⟩ ((i : ℕ) → AlternatingMap R M N (Fin i)) =
+          LinearMap.mk₂ R (λ m f i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m)
+            lift_alternating-map-add_left lift_alternating-map-smul_left
+            lift_alternating-map-add_right lift_alternating-map-smul_right in
+        let L : ((i : ℕ) → AlternatingMap R M N (Fin i)) →ₗ⟨ R ⟩ N =
+          (LinearEquiv.symm
+            (AlternatingMap.const_linear_equiv_of_is_empty {ι = Fin 0} {M'' = M})).to_linear_map
+          ∘ₗ LinearMap.proj 0 in
+        let H : (m : M) (x : (i : ℕ) → AlternatingMap R M N (Fin i))
+            → ⟦ F ⟧₂ m (⟦ F ⟧₂ m x) ≡ ⟦ 𝟘 {α = QuadraticForm R M} ⟧ m • x =
+          λ m x. out_eq (lift_alternating-curry_self_eq-zero m x) in
+        ap (λ y. ⟦ L ⟧ y)
+          (CliffordAlgebra.foldl-mul 𝟘 F (recode H) f (⟦ ι R {M = M} ⟧ m) x
+            ∙ ap (λ n. ⟦ CliffordAlgebra.foldl 𝟘 F (dec (enc H)) ⟧₂ n x)
+                (CliffordAlgebra.foldl-ι 𝟘 F (recode H) f m))
 
-        h1 : (v : M) → ⟦ ExteriorAlgebra.ι R {M = M} ⟧ v ∈ ⋀ R 1 M
-        h1 v =
-            subst (λ S. ⟦ ExteriorAlgebra.ι R {M = M} ⟧ v ∈ S)
-              (sym (pow-one (LinearMap.range (ExteriorAlgebra.ι R {M = M}))))
-              (LinearMap.mem-range_self (ExteriorAlgebra.ι R {M = M}) v)
+    pub lift_alternating-one :
+        (f : (i : ℕ) → AlternatingMap R M N (Fin i)) → ⟦ lift_alternating ⟧₂ f 𝟙 ≡ ⟦ f 0 ⟧ 𝟘
+    unfolding AlternatingMap.const_linear_equiv_of_is_empty DFunLike.coe lift_alternating
+        LinearMap.compr₂ LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.proj
+        LinearMap.restrict_scalars
+    lift_alternating-one f =
+        let F : M
+            →ₗ⟨ R ⟩ ((i : ℕ) → AlternatingMap R M N (Fin i))
+            →ₗ⟨ R ⟩ ((i : ℕ) → AlternatingMap R M N (Fin i)) =
+          LinearMap.mk₂ R (λ m f i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m)
+            lift_alternating-map-add_left lift_alternating-map-smul_left
+            lift_alternating-map-add_right lift_alternating-map-smul_right in
+        let L : ((i : ℕ) → AlternatingMap R M N (Fin i)) →ₗ⟨ R ⟩ N =
+          (LinearEquiv.symm
+            (AlternatingMap.const_linear_equiv_of_is_empty {ι = Fin 0} {M'' = M})).to_linear_map
+          ∘ₗ LinearMap.proj 0 in
+        ap (λ y. ⟦ L ⟧ y)
+          (CliffordAlgebra.foldl-one 𝟘 F (λ m x. lift_alternating-curry_self_eq-zero m x) f)
 
-        li : (v : M) (h : ⟦ ExteriorAlgebra.ι R {M = M} ⟧ v ∈ ⋀ R 1 M)
-            → ⟦ lift_ι R M ⟧ (⟦ ExteriorAlgebra.ι R {M = M} ⟧ v)
-              ≡ ⟦ DirectSum.of (λ i. ↥ ⋀ R i M) 1 ⟧ (⟦ ExteriorAlgebra.ι R {M = M} ⟧ v, h)
-        li v h =
-            unfold lift_ι in
-            lift-ι_apply R ⦃sA = _⦄ ⦃algRA = _⦄ (ι R M) (enc (ι-sq-zero R M)) v ∙ ι_apply R M v
+    pub lift_alternating-algebra_map : (f : (i : ℕ) → AlternatingMap R M N (Fin i)) (r : R)
+        → ⟦ lift_alternating ⟧₂ f (⟦ algebra_map R (ExteriorAlgebra R M) ⟧ r) ≡ r • ⟦ f 0 ⟧ 𝟘
+    unfolding DFunLike.coe
+    lift_alternating-algebra_map f r =
+        ap (λ y. ⟦ lift_alternating ⟧₂ f y)
+          (Algebra.algebra_map-eq-smul-one {R = R} {A = ExteriorAlgebra R M} r)
+        ∙ map-smul {X = ExteriorAlgebra R M} {Y = N}
+            ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+            (⟦ lift_alternating ⟧ f) r 𝟙
+        ∙ ap (r •◌) (lift_alternating-one f)
 
-  pub graded_algebra-right_inv {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → AlgHom.comp ⦃sB = _⦄ ⦃algRB = _⦄
-          (DirectSum.coe_alg_hom λ i. ⋀ R i M)
-          (GradedAlgebra.lift_ι R M)
-        ≐ AlgHom.id R (ExteriorAlgebra R M)
-  unfolding AlgHom.comp AlgHom.id AlgHom.to_linear_map DFunLike.coe GradedAlgebra.lift_ι
-      RingHomClass.to_ring_hom
-  graded_algebra-right_inv R M = in_eq (CliffordAlgebra.hom_ext (
-        LinearMap.ext λ m.
-          ap (λ z. ⟦ DirectSum.coe_alg_hom (λ i. ⋀ R i M) ⟧ z)
-            (lift-ι_apply R ⦃sA = _⦄ ⦃algRA = _⦄ (GradedAlgebra.ι R M)
-                (enc (GradedAlgebra.ι-sq-zero R M)) m
-              ∙ GradedAlgebra.ι_apply R M m)
-          ∙ DirectSum.coe_alg_hom_of (λ i. ⋀ R i M) 1 _))
+  pub lift_alternating_apply_ι_multi {ℓ κ μ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄
+      ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄
+      ⦃modRN : Module R N⦄ {n : ℕ} (f : (i : ℕ) → AlternatingMap R M N (Fin i)) (v : Fin n → M)
+      → ⟦ lift_alternating ⟧₂ f (⟦ ι_multi R {M = M} n ⟧ v) ≡ ⟦ f n ⟧ v
+  unfolding Matrix.vec_head Matrix.vec_tail
+  lift_alternating_apply_ι_multi {n = zero} f v =
+      ap (λ z. ⟦ lift_alternating ⟧₂ f z)
+        (ι_multi_apply v ∙ ap List.prod List.of_fn-zero ∙ List.prod-nil)
+      ∙ lift_alternating-one f
+      ∙ ap ⟦ f 0 ⟧ (fun_ext λ i. Fin-elim0 i)
+  lift_alternating_apply_ι_multi {n = suc k} f v =
+      ap (λ z. ⟦ lift_alternating ⟧₂ f z)
+        (ι_multi_apply v ∙ ap List.prod List.of_fn-succ ∙ List.prod-cons)
+      ∙ lift_alternating-ι-mul f _ _
+      ∙ ap
+          (λ z. ⟦ lift_alternating ⟧₂ (λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ (v (#' 0))) z)
+          (sym (ι_multi_apply λ i. v (Fin-succ i)))
+      ∙ lift_alternating_apply_ι_multi {n = k}
+          (λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ (v (#' 0))) (λ i. v (Fin-succ i))
+      ∙ AlternatingMap.curry_left_apply_apply (f (suc k)) _ _
+      ∙ ap ⟦ f (suc k) ⟧ (Matrix.cons-head-tail v)
 
-  -- The exterior algebra is graded by the powers of the submodule
-  -- `LinearMap.range (ι R)`.
-  instance abbrev pub graded_algebra {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → Root.GradedAlgebra λ (i : ℕ). ⋀ R i M
-  graded_algebra R M =
-      Root.GradedAlgebra.of_alg_hom (λ i. ⋀ R i M) (ExteriorAlgebra.GradedAlgebra.lift_ι R M)
-        (graded_algebra-right_inv R M) (recode (ExteriorAlgebra.GradedAlgebra.lift_ι-eq R M))
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    pub lift_alternating-comp-ι_multi {μ} :
+        {N : Type μ} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄
+        ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄ {n : ℕ}
+        (f : (i : ℕ) → AlternatingMap R M N (Fin i))
+        → LinearMap.comp_alternating_map
+            (⟦ lift_alternating {R = R} {M = M} {N = N} ⟧ f)
+            (ι_multi R n)
+          ≡ f n
+    lift_alternating-comp-ι_multi f =
+        AlternatingMap.ext
+          λ v'. LinearMap.comp_alternating_map_apply _ _ v' ∙ lift_alternating_apply_ι_multi f v'
 
-  -- The union of the images of the maps `ExteriorAlgebra.ι_multi R n` for `n` running through
-  -- all natural numbers spans the exterior algebra.
-  pub ι_multi-span {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      → Submodule.span R
-          (Set.range λ (x : Sigma λ (n : ℕ). Fin n → M). ⟦ ι_multi R {M = M} x.fst ⟧ x.snd)
-        ≡ ⊤
-  unfolding Set Set.Subsetᵖ Set.range ◌∈ᵖ◌ ◌≤ᵖ◌
-  ι_multi-span R M = Submodule.eq-top_iff'.1 λ x.
-      dec
-        let ιfam = λ (x : Sigma λ (n : ℕ). Fin n → M). ⟦ ι_multi R {M = M} x.fst ⟧ x.snd in
-          let span_range = Submodule.span R (Set.range ιfam) in
-          DirectSum.Decomposition.induction_on (λ (i : ℕ). ⋀ R i M) (Submodule.zero-mem span_range)
-            (λ i (m, hm').
-              Set.mem_of_mem_of_subset {s = ⟦ ⋀ R i M ⟧} {t = ⟦ span_range ⟧} (dec hm') (
-                rw (← ι_multi-span-fixed_degree _) (
-                  dec (Submodule.span_mono (dec (
-                    Set.Subset.fold λ (_ : ExteriorAlgebra R M) hx.
-                      obtain (out_ex hx)
-                        λ y h. rw (← out_eq h) (dec (in_ex (Sigma.mk i y) in_refl))))))))
-            (λ m m' hm hm'. Submodule.add-mem span_range {y = m'} (dec hm) (dec hm')) x
+    pub lift_alternating-comp {μ ν} :
+        {N : Type μ} ⦃cN : Coded N⦄ {N' : Type ν} ⦃cN' : Coded N'⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃gN' : AddCommGroup N'⦄ ⦃modRM : Module R M⦄
+        ⦃modRN : Module R N⦄ ⦃modRN' : Module R N'⦄ (g : N →ₗ⟨ R ⟩ N')
+        (f : (i : ℕ) → AlternatingMap R M N (Fin i))
+        → ⟦ lift_alternating {R = R} {M = M} {N = N'} ⟧
+            (λ i. LinearMap.comp_alternating_map g (f i))
+          ≡ g ∘ₗ ⟦ lift_alternating {R = R} {M = M} {N = N} ⟧ f
+    unfolding AlternatingMap.curry_left DFunLike.coe LinearMap.comp_alternating_map
+        LinearMap.comp_multilinear_map MultilinearMap.curry_left MultilinearMap.mk'
+    lift_alternating-comp {N} {N'} g f = LinearMap.ext λ v.
+        CliffordAlgebra.left_induction 𝟘
+          {P = λ v.
+            (f : (i : ℕ) → AlternatingMap R M N (Fin i))
+            → ⟦ lift_alternating {R = R} {M = M} {N = N'} ⟧₂
+                (λ i. LinearMap.comp_alternating_map g (f i)) v
+              ≡ ⟦ g ⟧ (⟦ lift_alternating {R = R} {M = M} {N = N} ⟧₂ f v)}
+          (λ r f.
+            lift_alternating-algebra_map _ r
+            ∙ ap (λ z. r • z) (LinearMap.comp_alternating_map_apply g (f 0) 𝟘)
+            ∙ sym (
+                map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                  g r (⟦ f 0 ⟧ 𝟘))
+            ∙ sym (ap (λ z. ⟦ g ⟧ z) (lift_alternating-algebra_map f r)))
+          (λ x y hx hy f.
+            let L' : ExteriorAlgebra R M →ₗ⟨ R ⟩ N' =
+              ⟦ lift_alternating {R = R} {M = M} {N = N'} ⟧
+                λ i. LinearMap.comp_alternating_map g (f i) in
+            let L : ExteriorAlgebra R M →ₗ⟨ R ⟩ N =
+              ⟦ lift_alternating {R = R} {M = M} {N = N} ⟧ f in
+            map-add L' x y
+            ∙ ap₂ (λ a b. a + b) (hx f) (hy f)
+            ∙ sym (ap (λ z. ⟦ g ⟧ z) (map-add L x y) ∙ map-add g (⟦ L ⟧ x) (⟦ L ⟧ y)))
+          (λ x m hx f.
+            lift_alternating-ι-mul _ m x
+            ∙ hx (λ i. ⟦ AlternatingMap.curry_left (f (suc i)) ⟧ m)
+            ∙ sym (ap (λ z. ⟦ g ⟧ z) (lift_alternating-ι-mul f m x)))
+          v f
 
-pub from ExteriorAlgebra use
-    graded_monoid_nat_submodule_exterior_power as ExteriorAlgebra-graded_monoid_nat_submodule_exterior_power,
-    graded_algebra as ExteriorAlgebra-graded_algebra
+    pub lift_alternating-ι_multi : ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        → ⟦ lift_alternating {R = R} {M = M} {N = ExteriorAlgebra R M} ⟧ (ι_multi R) ≡ LinearMap.id
+    unfolding AddMonoidHom.mul_left DFunLike.coe LinearMap.mul_left
+    lift_alternating-ι_multi ⦃modRM⦄ = LinearMap.ext (
+        CliffordAlgebra.left_induction 𝟘
+          (λ r. rw (lift_alternating-algebra_map (ι_multi R {M = M}) r, ι_multi-zero_apply,
+            Algebra.algebra_map-eq-smul-one {A = CliffordAlgebra ⦃modRM = modRM⦄ 𝟘} r))
+          (λ x y hx hy.
+            map-add (⟦ lift_alternating {N = ExteriorAlgebra R M} ⦃modRM = modRM⦄ ⟧ (ι_multi R)) x y
+            ∙ ap₂ (λ p q. p + q) hx hy)
+          λ x m hx.
+            lift_alternating-ι-mul (ι_multi R) m x
+            ∙ ap (λ F. ⟦ lift_alternating {N = ExteriorAlgebra R M} ⦃modRM = modRM⦄ ⟧₂ F x)
+                (fun_ext λ i. ι_multi-succ-curry_left m)
+            ∙ ap (λ L. ⟦ L ⟧ x)
+                (lift_alternating-comp {N' = ExteriorAlgebra R M} ⦃modRM = modRM⦄ _ _)
+            ∙ ap (λ z. ⟦ ι R {M = M} ⟧ m * z) hx)
+
+    mod _ {μ} {N : Type μ} ⦃cN : Coded N⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+        ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄ where
+      -- `lift_alternating` is an equivalence.
+      unfoldable pub lift_alternating_equiv :
+          ((i : ℕ) → AlternatingMap R M N (Fin i)) ≃ₗ⟨ R ⟩ (ExteriorAlgebra R M →ₗ⟨ R ⟩ N)
+      lift_alternating_equiv = record {
+        to_linear_map = record {
+          to_add_hom = record {
+            to_fun = ⟦ lift_alternating {M = M} ⦃modRN = modRN⦄ ⟧;
+            map_add'' = recode (
+                map-add {M = (i : ℕ) → AlternatingMap R M N (Fin i)}
+                  {N = ExteriorAlgebra R M →ₗ⟨ R ⟩ N} (lift_alternating {M = M} ⦃modRN = modRN⦄));
+          };
+          map_smul'' =
+              unfold DFunLike.coe in
+              enc (
+                map-smul {X = (i : ℕ) → AlternatingMap R M N (Fin i)}
+                  {Y = ExteriorAlgebra R M →ₗ⟨ R ⟩ N}
+                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+                  (lift_alternating {M = M} ⦃modRN = modRN⦄));
+        };
+        inv_fun = λ F i. LinearMap.comp_alternating_map F (ι_multi R i);
+        left_inv' = in_all λ x. in_eq (fun_ext λ _. lift_alternating-comp-ι_multi x);
+        right_inv' = in_all λ F. in_eq (
+            lift_alternating-comp F (ι_multi R)
+            ∙ rw (lift_alternating-ι_multi, LinearMap.comp-id F));
+      }
+
+      pub lift_alternating_equiv_symm_apply : (F : ExteriorAlgebra R M →ₗ⟨ R ⟩ N) (i : ℕ)
+          → ⟦ LinearEquiv.symm lift_alternating_equiv ⟧ F i
+            ≡ LinearMap.comp_alternating_map F (ι_multi R i)
+      unfolding DFunLike.coe lift_alternating_equiv
+      lift_alternating_equiv_symm_apply F i = refl
+
+      pub lift_alternating_equiv_apply : (a : (i : ℕ) → AlternatingMap R M N (Fin i))
+          → ⟦ lift_alternating_equiv ⟧ a ≡ ⟦ lift_alternating {R = R} {M = M} {N = N} ⟧ a
+      unfolding DFunLike.coe lift_alternating lift_alternating_equiv
+      lift_alternating_equiv_apply a = refl
+
+      -- To show that two linear maps from the exterior algebra agree, it suffices to show they
+      -- agree on the exterior powers.
+      pub lhom_ext :
+          {f g : ExteriorAlgebra R M →ₗ⟨ R ⟩ N}
+          (h : (i : ℕ)
+            → LinearMap.comp_alternating_map f (ι_multi R i)
+              ≡ LinearMap.comp_alternating_map g (ι_multi R i))
+          → f ≡ g
+      unfolding DFunLike.coe lift_alternating_equiv Injectiveᵖ
+      lhom_ext {f} {g} h = out_eq (
+          LinearEquiv.injective (LinearEquiv.symm lift_alternating_equiv)
+          ⬝ f
+          ⬝ g
+          ⬝ in_eq (fun_ext h))
+
+      pub lhom_ext_iff : {f g : ExteriorAlgebra R M →ₗ⟨ R ⟩ N}
+          → f ≡ g ↔ (
+              (i : ℕ)
+              → LinearMap.comp_alternating_map f (ι_multi R i)
+                ≡ LinearMap.comp_alternating_map g (ι_multi R i))
+      lhom_ext_iff = (λ e _. rw e refl, lhom_ext)
+
+-- ── rulesets
+pub ruleset simps = (ExteriorAlgebra.lift_alternating-one,
+    ExteriorAlgebra.lift_alternating-algebra_map, ExteriorAlgebra.lift_alternating-comp,
+    ExteriorAlgebra.lift_alternating-ι_multi, ExteriorAlgebra.lift_alternating_apply_ι_multi,
+    ExteriorAlgebra.lift_alternating-comp-ι_multi,
+    ExteriorAlgebra.lift_alternating_equiv_symm_apply, ExteriorAlgebra.lift_alternating_equiv_apply,
+    ExteriorAlgebra.lift_alternating-ι)

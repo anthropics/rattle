@@ -2,97 +2,30 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Shared {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
+from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
 use Rattle.encoding.crate.needs {𝓁} as goal
+from Rattle.encoding.specs.Format use fail, return, ◌>>=◌
 from Rattle.encoding.specs.Lemmas.Rules use formats
-from Rattle.encoding.specs.Primitives use little_endian
+from Rattle.encoding.specs.Primitives use text
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from RattleLemmas.Proofs.Rules use common_steps, elements
 
-pub impl-Encode-for-A-B-decode-returns-in_err-decode :
-    goal.impl-Encode-for-A-B-decode-returns-in_err-decode-goal
-impl-Encode-for-A-B-decode-returns-in_err-decode generics known = grind formats
+pub shared-impl-Encode-for-SharedText-decode-returns-in_err-bytes :
+    goal.shared-impl-Encode-for-SharedText-decode-returns-in_err-bytes-goal
+unfolding text
+shared-impl-Encode-for-SharedText-decode-returns-in_err-bytes known = grind formats
 
-pub impl-Encode-for-A-B-decode-returns-in_err-decode-2 :
-    goal.impl-Encode-for-A-B-decode-returns-in_err-decode-2-goal
-impl-Encode-for-A-B-decode-returns-in_err-decode-2 generics known = grind formats
+pub shared-impl-Encode-for-SharedText-decode-returns :
+    goal.shared-impl-Encode-for-SharedText-decode-returns-goal
+unfolding text fail return ◌>>=◌
+shared-impl-Encode-for-SharedText-decode-returns known =
+    let bytes = known.in_ok-bytes.field-0 in
+    record { agrees = grind (test_out bytes, test_in {bytes = bytes}) }
 
-pub impl-Encode-for-A-B-decode-returns : goal.impl-Encode-for-A-B-decode-returns-goal
-impl-Encode-for-A-B-decode-returns generics known = grind formats
+pub shared-impl-SharedBytes-as_slice-returns : goal.shared-impl-SharedBytes-as_slice-returns-goal
+shared-impl-SharedBytes-as_slice-returns known = grind (usual, elements)
 
-pub impl-Encode-for-A-B-encode-returns : goal.impl-Encode-for-A-B-encode-returns-goal
-impl-Encode-for-A-B-encode-returns generics known = grind formats
-
-pub impl-Encode-for-CompilationConfig-decode-returns-in_err-depth :
-    goal.impl-Encode-for-CompilationConfig-decode-returns-in_err-depth-goal
-impl-Encode-for-CompilationConfig-decode-returns-in_err-depth known = grind formats
-
-pub impl-Encode-for-CompilationConfig-decode-returns :
-    goal.impl-Encode-for-CompilationConfig-decode-returns-goal
-impl-Encode-for-CompilationConfig-decode-returns known = grind formats
-
-pub impl-Encode-for-CompilationConfig-encode-returns :
-    goal.impl-Encode-for-CompilationConfig-encode-returns-goal
-impl-Encode-for-CompilationConfig-encode-returns known = grind formats
-
-pub impl-Encode-for-Option-T-decode-returns-in_err-decode :
-    goal.impl-Encode-for-Option-T-decode-returns-in_err-decode-goal
-impl-Encode-for-Option-T-decode-returns-in_err-decode generics known = grind formats
-
-pub impl-Encode-for-Option-T-decode-returns-in_err-decode-2 :
-    goal.impl-Encode-for-Option-T-decode-returns-in_err-decode-2-goal
-impl-Encode-for-Option-T-decode-returns-in_err-decode-2 generics known = grind formats
-
-pub impl-Encode-for-Option-T-decode-returns : goal.impl-Encode-for-Option-T-decode-returns-goal
-impl-Encode-for-Option-T-decode-returns generics known = grind formats
-
-pub impl-Encode-for-Option-T-encode-returns : goal.impl-Encode-for-Option-T-encode-returns-goal
-impl-Encode-for-Option-T-encode-returns generics known = grind formats
-
-pub impl-Encode-for-bool-decode-returns-in_err-decode :
-    goal.impl-Encode-for-bool-decode-returns-in_err-decode-goal
-impl-Encode-for-bool-decode-returns-in_err-decode known = grind formats
-
-pub impl-Encode-for-bool-decode-returns : goal.impl-Encode-for-bool-decode-returns-goal
-impl-Encode-for-bool-decode-returns known = grind formats
-
-pub impl-Encode-for-bool-encode-returns : goal.impl-Encode-for-bool-encode-returns-goal
-impl-Encode-for-bool-encode-returns known = grind formats
-
-pub impl-Encode-for-u32-decode-returns-in_err-read_array :
-    goal.impl-Encode-for-u32-decode-returns-in_err-read_array-goal
-unfolding little_endian
-impl-Encode-for-u32-decode-returns-in_err-read_array known = grind formats
-
-pub impl-Encode-for-u32-decode-returns : goal.impl-Encode-for-u32-decode-returns-goal
-unfolding little_endian
-impl-Encode-for-u32-decode-returns known = grind formats
-
-pub impl-Encode-for-u32-encode-returns : goal.impl-Encode-for-u32-encode-returns-goal
-unfolding little_endian
-impl-Encode-for-u32-encode-returns known = grind formats
-
-pub impl-Encode-for-u64-decode-returns-in_err-read_array :
-    goal.impl-Encode-for-u64-decode-returns-in_err-read_array-goal
-unfolding little_endian
-impl-Encode-for-u64-decode-returns-in_err-read_array known = grind formats
-
-pub impl-Encode-for-u64-decode-returns : goal.impl-Encode-for-u64-decode-returns-goal
-unfolding little_endian
-impl-Encode-for-u64-decode-returns known = grind formats
-
-pub impl-Encode-for-u64-encode-returns : goal.impl-Encode-for-u64-encode-returns-goal
-unfolding little_endian
-impl-Encode-for-u64-encode-returns known = grind formats
-
-pub impl-Encode-for-u8-decode-returns-in_err-read_array :
-    goal.impl-Encode-for-u8-decode-returns-in_err-read_array-goal
-unfolding little_endian
-impl-Encode-for-u8-decode-returns-in_err-read_array known = grind formats
-
-pub impl-Encode-for-u8-decode-returns : goal.impl-Encode-for-u8-decode-returns-goal
-unfolding little_endian
-impl-Encode-for-u8-decode-returns known = grind formats
-
-pub impl-Encode-for-u8-encode-returns : goal.impl-Encode-for-u8-encode-returns-goal
-unfolding little_endian
-impl-Encode-for-u8-encode-returns known = grind formats
+pub shared-impl-SharedBytes-from_vec-returns : goal.shared-impl-SharedBytes-from_vec-returns-goal
+shared-impl-SharedBytes-from_vec-returns known = grind (usual, common_steps)

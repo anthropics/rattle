@@ -1,1333 +1,1859 @@
--- Copyright (c) 2020 Mario Carneiro. All rights reserved.
+-- Copyright (c) 2018 Mario Carneiro. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # Modeling partial recursive functions using Turing machines
+-- # Turing machines
 --
--- The files `mathlib.Computability.TuringMachine.Config` and
--- `mathlib.Computability.TuringMachine.ToPartrec` define a simplified basis for partial recursive
--- functions, and a TM2 model Turing machine for evaluating these functions. This amounts to a
--- constructive proof that every `Partrec` function can be evaluated by a Turing machine.
+-- The files `mathlib.Computability.TuringMachine.PostTuringMachine` and
+-- `mathlib.Computability.TuringMachine.StackTuringMachine` define a sequence of simple machine
+-- languages, starting with Turing machines and working up to more complex languages based on Wang
+-- B-machines.
 --
--- ## Main definitions
+-- `mathlib.Computability.TuringMachine.PostTuringMachine` covers the TM0 model and TM1 model;
+-- `mathlib.Computability.TuringMachine.StackTuringMachine` adds the TM2 model.
 --
--- * `Turing.ToPartrec.Code`: a simplified basis for partial recursive functions, valued in
---   `List ℕ →∙ List ℕ`.
---   * `Turing.ToPartrec.Code.eval`: semantics for a `Turing.ToPartrec.Code` program
+-- ## Naming conventions
+--
+-- Each model of computation in this file shares a naming convention for the elements of a model of
+-- computation. These are the parameters for the language:
+--
+-- * `Γ` is the alphabet on the tape.
+-- * `Λ` is the set of labels, or internal machine states.
+-- * `σ` is the type of internal memory, not on the tape. This does not exist in the TM0 model, and
+--   later models achieve this by mixing it into `Λ`.
+-- * `K` is used in the TM2 model, which has multiple stacks, and denotes the number of such stacks.
+--
+-- All of these variables denote "essentially finite" types, but for technical reasons it is
+-- convenient to allow them to be infinite anyway. When using an infinite type, we will be
+-- interested in proving that only finitely many values of the type are ever interacted with.
+--
+-- Given these parameters, there are a few common structures for the model that arise:
+--
+-- * `Turing.Tm0.Stmt` is the set of all actions that can be performed in one step. For the TM0
+--   model this set is finite, and for later models it is an infinite inductive type representing
+--   "possible program texts".
+-- * `Turing.Tm0.Cfg` is the set of instantaneous configurations, that is, the state of the machine
+--   together with its environment.
+-- * `Turing.Tm0.Machine` is the set of all machines in the model. Usually this is approximately a
+--   function `Λ → Turing.Tm0.Stmt`, although different models have different ways of halting and
+--   other actions.
+-- * `step : Turing.Tm0.Cfg → Option Turing.Tm0.Cfg` is the function that describes how the state
+--   evolves over one step. If `step c ≡ none`, then `c` is a terminal state, and the result of the
+--   computation is read off from `c`. Because of the type of `step`, these models are all
+--   deterministic by construction.
+-- * init, a function from inputs to configurations, sets up the initial state. The type of inputs
+--   depends on the model; in most cases it is `List Γ`.
+-- * eval : Turing.Tm0.Machine → Input → Part Output, given a machine `M` and input `i`, starts from
+--   `init i`, runs `step` until it reaches an output, and then applies a function Turing.Tm0.Cfg →
+--   Output to the final state to obtain the result. The type Output depends on the model.
+-- * `Supports : Turing.Tm0.Machine → Finset Λ → Ω` asserts that a machine `M` starts in
+--   `S : Finset Λ`, and can only ever jump to other states inside `S`. This implies that the
+--   behavior of `M` on any input cannot depend on its values outside `S`. We use this to allow `Λ`
+--   to be an infinite set when convenient, and prove that only finitely many of these states are
+--   actually accessible. This formalizes "essentially finite" mentioned above.
 
 from mathlib.Base.Codes.Inductive use
     first_of, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, tags_apart, untag
-use mathlib.Computability.Partrec.Vector
+from mathlib.Base.Notation use Unwrap, Wrap
+from mathlib.Base.Steps use in_all₂
+use mathlib.Basic.Finite.Defs.Finite
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
 use mathlib.Computability.StateTransition.StateTransition
-from mathlib.Core.Control.Lawful.Basic use bind-map_left, map-bind
-use mathlib.Core.Control.Lawful.Basic.LawfulMonad
-from mathlib.Core.Data.Bool use false-eq-decide_iff, true-eq-decide_iff
+from mathlib.Computability.TuringMachine.Tape use
+    Turing-Dir-coded, Turing-ListBlank-coded, Turing-Tape-coded, Turing-Tape-inhabited
+use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Data.Option.Instances use Option-has_membership
-from mathlib.Data.List.Monad use List-alternative_monad
-from mathlib.Data.PFun use ◌→∙◌
-use mathlib.Data.PFun.PFun
-from mathlib.Data.Part use Part, Part-coded, Part-has_membership, Part-lawful_monad, Part-monad
+use mathlib.Data.Bool.Basic.Bool
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+from mathlib.Data.Part use Part, Part-monad
 use mathlib.Data.Part.Part
-from mathlib.Data.Vector.Defs use List-Vector-coded, List-Vector-unwrap-cast
-from mathlib.Instances.Parts.Data use basics, naturals
-from mathlib.Prelude.Algebra use Fin-has_of_nat
+from mathlib.Data.Vector.Defs use List-Vector-coded, List-Vector-decidable_eq
+from mathlib.Instances.Parts.Data use
+    add_monoids, basics, class_codes, equivs, finsets, orders, readings
+use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Logic.Function.Basic.LeftInverse
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Order.Hom.Basic.OrderEmbedding
+use mathlib.Order.RelIso.Basic.RelEmbedding
+from mathlib.Prelude.Algebra use
+    CommMagma-to_mul, CommSemigroup-to_comm_magma, Nat-add_comm_semigroup, Nat-comm_semigroup,
+    Nat-has_add, Nat-has_mul
 from mathlib.Prelude.Base use
-    #', Coded, El, Fin, List, Option, Prf, U, V⁰, ap, by_em, code_of, dec, enc, fun_ext, in_eq,
-    in_refl, no_confusion_of_nat, none, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_false,
-    refl, some, subst, suc, sym, witness₂, zero, Π_reads, Ω, ℕ, ℕ#, ⇓, ∃, ∃₂, ∥∥₁_map, ≡_reads, ◌+◌,
-    ◌<◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⊎◌, ◌⬝◌
+    Bool, Coded, El, List, Option, Prf, V⁰, ap, ap₂, code_of, codes, dec, enc, false, fun_ext⁻,
+    in_all₆, in_and, in_eq, in_ex, in_refl, in_true, insert, no_confusion_of_nat, none,
+    nonempty_elim, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_ex, out_false, refl, some,
+    subst, suc, sym, true, witness₃, zero, Π_coded, Ω, ℕ, ∀₂ᵖ, ∃, ∃ᵖ, ∃₃, ∅, ∥∥₁_map, ⊤ᵖ, ◌∈ᵖ◌, ◌∈◌,
+    ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Decidable, DecidableEq, Inhabited, List-inhabited, Monad-to_applicative, Monad-to_bind, decide,
-    default, ite, ite-eq_left, ite-eq_right, pure, if◌then◌else◌, pure⟨◌⟩, ◌<$>⟨◌⟩◌, ◌>>=◌, ◌>>=⟨◌⟩◌
-from mathlib.Solve.Omega use nat_arith
+    Bool-decidable_eq, Bool-inhabited, Fin-decidable_eq, Finite, Finset, Fintype, Inhabited,
+    List-has_append, Option-inhabited, Pi-inhabited, RightInverse, Set, Set-has_membership,
+    classical_eq, cond, decide, default, has_trans_eq, nonempty_of_inhabited, ◌⊆◌, （◌，◌）, ｛◌｝ᶠ
 from std.List use [], ◌∷◌
-mod DecidableEq where
-  pub from mathlib.Core.Prelude.DecidableEq use of_discrete
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.Fin use succ
-  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use succ_rec
+mod Equiv where
+  pub from mathlib.Data.Vector.Basic.Equiv use vector-Equiv-fin
+  pub from mathlib.Logic.Embedding.Basic.Equiv use to_embedding
+  pub from mathlib.Logic.Equiv.Defs.Equiv use decidable_eq, symm
+mod Finset where
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Empty.Finset use not_mem-empty
+  pub from mathlib.Data.Finset.Image.Finset use image, mem-image
+  pub from mathlib.Data.Finset.Insert.Finset use
+      has_insert, mem-insert, mem-insert_of_mem, mem-insert_self, mem-singleton, mem-singleton_self
+  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union, mem-union_left, mem-union_right
+  pub from mathlib.Data.Finset.Option.Finset use
+      mem-insert_none, none-mem-insert_none, some-mem-insert_none
+  pub from mathlib.Data.Finset.Prod.Finset use mem-product
+  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  unfoldable pub from mathlib.Data.Finset.Insert.Finset use cons
+  unfoldable pub from mathlib.Data.Finset.Option.Finset use insert_none
+mod Function where
+  pub from mathlib.Logic.Function.Basic.Function use inv_fun
+  pub from mathlib.Logic.Function.Iterate.Function use
+      iterate-succ, iterate-succ', iterate-succ_apply, iterate-succ_apply'
 
 mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use eq-nil_of_length-eq-zero
-  pub from mathlib.Core.Prelude.List use nil-at
-  pub from mathlib.Data.List.Monad.List use alternative_monad
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use tail
-  unfoldable pub from mathlib.Data.List.Defs.List use head_i
+  pub from mathlib.Core.Data.List.Basic.List use replicate
+  pub from mathlib.Core.Data.List.Lemmas.List use length-reverse, reverse-replicate, reverse-reverse
+  pub from mathlib.Core.Prelude.List use length, map
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use reverse, reverse_aux
   unfoldable pub from mathlib.Data.Vector.Defs.List use Vector
 
   pub mod Vector where
-    pub from mathlib.Data.Vector.Basic.List.Vector use cons-val, get-tail-succ, get-zero, tail-val
-    pub from mathlib.Data.Vector.Defs.List.Vector use cons-head-tail, head-cons, unwrap-cast
-    unfoldable pub from mathlib.Data.Vector.Basic.List.Vector use m_of_fn
-    unfoldable pub from mathlib.Data.Vector.Defs.List.Vector use
-        cons, head, nil, unwrap, get, tail, of_fn
+    pub from mathlib.Data.Vector.Defs.List.Vector use to_list-length
+    unfoldable pub from mathlib.Data.Vector.Defs.List.Vector use cons, nil, replicate, to_list
+
+mod Multiset where
+  pub from mathlib.Data.Multiset.ZeroCons.Multiset use mem-cons_self
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ
 
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use lt-succ_iff_lt-or-eq, succ-ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat
-  pub from mathlib.Base.Data.Nat use rec
-  pub from mathlib.Computability.Partrec.Nat use mem-rfind, rfind
-  pub from mathlib.Computability.PartrecBasis.Nat use Partrec'
-  pub from mathlib.Computability.Primrec.List.Nat use Primrec'ᵖ
-  pub from mathlib.Core.Prelude.Nat use decidable_eq, inhabited
-  unfoldable pub from mathlib.Base.Nat.Nat use pred, sub
+  pub from mathlib.Algebra.Arithmetic.Nat use succ_inj
+  unfoldable pub from mathlib.Base.Nat.Nat use pred, shift_right, sub
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
 
-  pub mod Partrec' where
-    pub from mathlib.Computability.PartrecBasis.Nat.Partrec' use «unfold»
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-  pub mod Primrec' where
-    pub from mathlib.Computability.Primrec.List.Nat.Primrec' use «unfold»
+mod Option where
+  pub from mathlib.Core.Data.Option.Basic.Option use is_none, is_some
+  pub from mathlib.Core.Data.Option.Instances.Option use mem_def, some_inj
+  pub from mathlib.Core.Data.Option.Lemmas.Option use map-eq-some_iff, some-ne-none
+  pub from mathlib.Core.Prelude.Option use coded, map
+
+mod Prod where
+  pub from mathlib.Core.Core.Prod use map
+  pub from mathlib.Base.Data.Prod use coded
 
 mod Relation where
-  pub mod ReflTransGen where
-    pub from mathlib.Logic.Relation.Relation.ReflTransGen use refl, single, tail
+  pub from mathlib.Logic.Relation.Relation use ReflTransGen, ReflTransGenᵖ
 
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inl-at, inr-at
-  unfoldable pub from mathlib.Core.Core.Sum use ctor_idx
+  pub mod ReflTransGen where
+    pub from mathlib.Logic.Relation.Relation.ReflTransGen use head, refl
+
+  pub mod TransGen where
+    pub from mathlib.Core.Core.Relation.TransGen use single
+    pub from mathlib.Logic.Relation.Relation.TransGen use head, head'
+
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.Set use mem-univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+
+pub mod Turing where
+  pub from mathlib.Computability.TuringMachine.Tape.Turing use Dir, ListBlank, PointedMap, Tape
+
+  pub mod ListBlank where
+    pub from mathlib.Computability.TuringMachine.Tape.Turing.ListBlank use
+        cons, cons-flat_map, cons-head-tail, exists_cons, flat_map, head, head-cons, tail, tail-cons
+    unfoldable pub from mathlib.Computability.TuringMachine.Tape.Turing.ListBlank use append
+
+  pub mod PointedMap where
+    pub from mathlib.Computability.TuringMachine.Tape.Turing.PointedMap use map-pt
+
+  pub mod Tape where
+    pub from mathlib.Computability.TuringMachine.Tape.Turing.Tape use
+        coded, exists_mk', map-fst, map-mk₁, map-move, map-write, mk'-head, mk'_right₀, mk₁,
+        move_left_mk', move_left_right, move_right_mk', right₀, write, write-mk', write_self
+    unfoldable pub from mathlib.Computability.TuringMachine.Tape.Turing.Tape use map, mk', move
 
 mod Root where
   pub mod Id where
     pub from mathlib.Base.Codes.Inductive.Id use cong, cong₂, cong₃
 
--- ## A simplified basis for partrec
+  pub mod Unit where
+    pub from mathlib.Core.Prelude.Unit use unit
+
+-- ## The TM0 model
 --
--- This section constructs the type `Turing.ToPartrec.Code`, which is a data type of programs with
--- `List ℕ` input and output, with enough expressivity to write any partial recursive function. The
--- primitives are:
+-- A TM0 Turing machine is essentially a Post-Turing machine, adapted for type theory.
 --
--- * `Turing.ToPartrec.Code.zero'` appends a `0` to the input. That is,
---   `Turing.ToPartrec.Code.zero' v ≡ 0 ∷ v`.
--- * `succ` returns the successor of the head of the input, defaulting to zero if there is no head:
---   * `succ [] ≡ 1 ∷ []`
---   * `Turing.ToPartrec.Code.succ (n ∷ v) ≡ n + 1 ∷ []`
--- * `tail` returns the tail of the input
---   * `tail [] ≡ []`
---   * `Turing.ToPartrec.Code.tail (n ∷ v) ≡ v`
--- * `cons f fs` calls `f` and `fs` on the input and conses the results:
---   * `Turing.ToPartrec.Code.cons f fs v ≡ List.head_i (f v) ∷ fs v`
--- * `comp f g` calls `f` on the output of `g`:
---   * `comp f g v ≡ f (g v)`
--- * `case f g` cases on the head of the input, calling `f` or `g` depending on whether it is zero
---   or a successor (similar to `Nat.cases_on`).
---   * `case f g [] ≡ f []`
---   * `Turing.ToPartrec.Code.case f g (0 ∷ v) ≡ f v`
---   * `Turing.ToPartrec.Code.case f g (n + 1 ∷ v) ≡ g (n ∷ v)`
--- * `fix f` calls `f` repeatedly, using the head of the result of `f` to decide whether to call `f`
---   again or finish:
---   * `fix f v ≡ []` if `f v ≡ []`
---   * `Turing.ToPartrec.Cont.fix f v ≡ w` if `f v ≡ 0 ∷ w`
---   * `Turing.ToPartrec.Cont.fix f v ≡ Turing.ToPartrec.Cont.fix f w` if `f v ≡ n + 1 ∷ w` (the
---     exact value of `n` is discarded)
+-- A Post-Turing machine with symbol type `Γ` and label type `Λ` is a function
+-- `Λ → Γ → Option (Λ × Turing.Tm0.Stmt)`, where a `Turing.Tm0.Stmt` can be either `move left`,
+-- `move right` or `write a` for `a : Γ`. The machine works over a "tape", a doubly-infinite
+-- sequence of elements of `Γ`, and an instantaneous configuration, `Turing.Tm0.Cfg`, is a label
+-- `q : Λ` indicating the current internal state of the machine, and a `Tape Γ` (which is
+-- essentially `ℤ →₀ Γ`). The evolution is described by the `step` function:
 --
--- This basis is convenient because it is closer to the Turing machine model - the key operations
--- are splitting and merging of lists of unknown length, while the messy `n`-ary composition
--- operation from the traditional basis for partial recursive functions is absent - but it retains a
--- compositional semantics. The first step in transitioning to Turing machines is to make a
--- sequential evaluator for this basis, which we take up in the next section.
+-- * If `M q T.head ≡ none`, then the machine halts.
+-- * If `M q T.head ≡ some (q', s)`, then the machine performs action `s : Turing.Tm0.Stmt` and then
+--   transitions to state `q'`.
+--
+-- The initial state takes a `List Γ` and produces a `Tape Γ` where the head of the list is the head
+-- of the tape and the rest of the list extends to the right, with the left side all blank. The
+-- final state takes the entire right side of the tape right or equal to the current position of the
+-- machine. (This is actually a `Turing.ListBlank Γ`, not a `List Γ`, because we don't know, at this
+-- level of generality, where the output ends. If equality to the default element of `Γ` is
+-- decidable we can trim the list to remove the infinite tail of blanks.)
 
 pub mod Turing where
-  pub mod ToPartrec where
-    -- The type of codes for primitive recursive functions. Unlike `Nat.Partrec.Code`, this uses a
-    -- set of operations on `List ℕ`. See `Turing.ToPartrec.Code.eval` for a description of the
-    -- behavior of the primitives.
-    pub data Code : Type 0 where
-      zero' : Code
-      succ : Code
-      tail : Code
-      cons : Code → Code → Code
-      comp : Code → Code → Code
-      case : Code → Code → Code
-      fix : Code → Code
+  pub mod Tm0 where
+    -- A Turing machine "statement" is just a command to either move
+    -- left or right, or write a symbol on the tape.
+    pub data Stmt {ℓ} (Γ : Type ℓ) : Type ℓ where
+      move : Dir → Stmt Γ
+      write : Γ → Stmt Γ
 
-    pub mod Code where
-      abbrev pub code : Code → V⁰ {0}
-      code Code.zero' = ind_tag 0 ind_nil
-      code Code.succ = ind_tag 1 ind_nil
-      code Code.tail = ind_tag 2 ind_nil
-      code (Code.cons a a') = ind_tag 3 (ind_pair (code a) (code a'))
-      code (Code.comp a a') = ind_tag 4 (ind_pair (code a) (code a'))
-      code (Code.case a a') = ind_tag 5 (ind_pair (code a) (code a'))
-      code (Code.fix a) = ind_tag 6 (code a)
+    pub mod Stmt where
+      mod _ {ℓ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ where
+        abbrev pub code : Stmt Γ → V⁰ {ℓ}
+        code (Stmt.move a) = ind_tag 0 (leaf a)
+        code (Stmt.write a) = ind_tag 1 (leaf a)
 
-      abbrev pub code_inj : (x y : Code) → Prf (code x ≡ code y) → Id {0} Code x y
-      code_inj Code.zero' Code.zero' _ = Id.refl
-      code_inj Code.succ Code.succ _ = Id.refl
-      code_inj Code.tail Code.tail _ = Id.refl
-      code_inj (Code.cons a a') (Code.cons a'' a''') p =
-          Root.Id.cong₂ Code.cons (code_inj a a'' (first_of (untag p)))
-            (code_inj a' a''' (rest_of (untag p)))
-      code_inj (Code.comp a a') (Code.comp a'' a''') p =
-          Root.Id.cong₂ Code.comp (code_inj a a'' (first_of (untag p)))
-            (code_inj a' a''' (rest_of (untag p)))
-      code_inj (Code.case a a') (Code.case a'' a''') p =
-          Root.Id.cong₂ Code.case (code_inj a a'' (first_of (untag p)))
-            (code_inj a' a''' (rest_of (untag p)))
-      code_inj (Code.fix a) (Code.fix a') p = Root.Id.cong Code.fix (code_inj a a' (untag p))
-      code_inj _ _ p = tags_apart p tt
+        abbrev pub code_inj : (x y : Stmt Γ) → Prf (code x ≡ code y) → Id {ℓ} (Stmt Γ) x y
+        code_inj (Stmt.move _) (Stmt.move _) p = Root.Id.cong Stmt.move (leaf_inj (untag p))
+        code_inj (Stmt.write _) (Stmt.write _) p = Root.Id.cong Stmt.write (leaf_inj (untag p))
+        code_inj _ _ p = tags_apart p tt
 
-      instance abbrev pub coded : Coded Code
-      coded = record { code = code; inj = code_inj }
+        instance abbrev pub coded : Coded (Stmt Γ)
+        coded = record { code = code; inj = code_inj }
 
-      unfoldable pub decidable_eq-dec_eq : (x y : Code) → Decidable (x ≡ᵖ y)
-      decidable_eq-dec_eq x y = DecidableEq.of_discrete hlevel x y
+      instance abbrev pub inhabited {ℓ} : (Γ : Type ℓ) ⦃inhΓ : Inhabited Γ⦄ → Inhabited (Stmt Γ)
+      inhabited Γ = record { default = Stmt.write default }
 
-      instance abbrev pub decidable_eq : DecidableEq Code
-      decidable_eq = decidable_eq-dec_eq
+    from Stmt use coded as Stmt-coded, inhabited as Stmt-inhabited
 
-      instance abbrev pub inhabited : Inhabited Code
-      inhabited = record { default = Code.zero' }
-
-      -- The semantics of the `Code` primitives, as partial functions `List ℕ →∙ List ℕ`.
-      -- By convention, functions that return a single result return a singleton `n ∷ []`, or in
-      -- some cases `n ∷ v` where `v` will be ignored by a subsequent function.
-      --
-      -- * `Code.zero'` appends a `0` to the input. That is,
-      --   `Code.zero' v ≡ 0 ∷ v`.
-      -- * `succ` returns the successor of the head of the input, defaulting to zero if there is no
-      --   head:
-      --   * `succ [] ≡ 1 ∷ []`
-      --   * `Code.succ (n ∷ v) ≡ n + 1 ∷ []`
-      -- * `tail` returns the tail of the input
-      --   * `tail [] ≡ []`
-      --   * `Code.tail (n ∷ v) ≡ v`
-      -- * `cons f fs` calls `f` and `fs` on the input and conses the results:
-      --   * `Code.cons f fs v ≡ List.head_i (f v) ∷ fs v`
-      -- * `comp f g` calls `f` on the output of `g`:
-      --   * `comp f g v ≡ f (g v)`
-      -- * `case f g` cases on the head of the input, calling `f` or `g` depending on whether it is
-      --   zero or a successor (similar to `Nat.cases_on`).
-      --   * `case f g [] ≡ f []`
-      --   * `Code.case f g (0 ∷ v) ≡ f v`
-      --   * `Code.case f g (n + 1 ∷ v) ≡ g (n ∷ v)`
-      -- * `fix f` calls `f` repeatedly, using the head of the result of `f` to decide whether to
-      --   call `f` again or finish:
-      --   * `fix f v ≡ []` if `f v ≡ []`
-      --   * `Turing.ToPartrec.Cont.fix f v ≡ w` if `f v ≡ 0 ∷ w`
-      --   * `Turing.ToPartrec.Cont.fix f v ≡ Turing.ToPartrec.Cont.fix f w` if `f v ≡ n + 1 ∷ w`
-      --     (the exact value of `n` is discarded)
-      unfoldable pub eval : Code → List ℕ →∙ List ℕ
-      eval Code.zero' = λ v. Part.some (0 ∷ v)
-      eval Code.succ = λ v. Part.some [ suc (List.head_i v) ]
-      eval Code.tail = λ v. Part.some (List.tail v)
-      eval (Code.cons f fs) =
-          λ v. Part.bind (eval f v) λ n. Part.bind (eval fs v) λ ns. Part.some (List.head_i n ∷ ns)
-      eval (Code.comp f fs) = λ v. Part.bind (eval fs v) (eval f)
-      eval (Code.case f fs) = λ v. elim (List.head_i v) [
-        | ℕ.zero ↦ eval f (List.tail v)
-        | suc y ↦ eval fs (y ∷ List.tail v)
-      ]
-      eval (Code.fix f) = PFun.fix λ v.
-          Part.map
-            (λ v. if List.head_i v ≡ᵖ 0 then Sum.inl (List.tail v) else Sum.inr (List.tail v))
-            (eval f v)
-
-      pub zero'-eval : eval Code.zero' ≡ λ v. pure⟨ Part.monad.to_pure ⟩ (0 ∷ v)
-      unfolding eval
-      zero'-eval = refl
-
-      pub succ-eval : eval Code.succ ≡ λ v. pure⟨ Part.monad.to_pure ⟩ [ suc (List.head_i v) ]
-      unfolding eval
-      succ-eval = refl
-
-      pub tail-eval : eval Code.tail ≡ λ v. pure⟨ Part.monad.to_pure ⟩ (List.tail v)
-      unfolding eval
-      tail-eval = refl
-
-      pub cons-eval : (f fs : Code)
-          → eval (Code.cons f fs) ≡ λ v. eval f v >>=⟨ Part.monad.to_bind ⟩ λ (n : List ℕ).
-              eval fs v >>=⟨ Part.monad.to_bind ⟩ λ (ns : List ℕ).
-              pure⟨ Part.monad.to_pure ⟩ (List.head_i n ∷ ns)
-      unfolding eval
-      cons-eval f fs = refl
-
-      pub comp-eval :
-          (f g : Code) → eval (Code.comp f g) ≡ λ v. eval g v >>=⟨ Part.monad.to_bind ⟩ eval f
-      unfolding eval
-      comp-eval f g = refl
-
-      pub case-eval : (f g : Code)
-          → eval (Code.case f g) ≡ λ v. elim (List.head_i v) as (λ _. Part (List ℕ)) [
-            | ℕ.zero ↦ eval f (List.tail v)
-            | suc y ↦ eval g (y ∷ List.tail v)
-          ]
-      unfolding eval
-      case-eval f g = refl
-
-      pub fix-eval : (f : Code)
-          → eval (Code.fix f)
-            ≡ PFun.fix λ v.
-              Part.map
-                (λ v. if List.head_i v ≡ᵖ 0 then Sum.inl (List.tail v) else Sum.inr (List.tail v))
-                (eval f v)
-      unfolding eval
-      fix-eval f = refl
-
-      -- `nil` is the constant nil function: `nil v ≡ []`.
-      unfoldable pub nil : Code
-      nil = Code.comp Code.tail Code.succ
-
-      pub nil-eval : (v : List ℕ) → eval nil v ≡ pure⟨ Part.monad.to_pure ⟩ List.nil-at
-      unfolding List.tail eval nil
-      nil-eval v = Part.bind-some _ _
-
-      -- `id` is the identity function: `id v ≡ v`.
-      unfoldable pub id : Code
-      id = Code.comp Code.tail Code.zero'
-
-      pub id-eval : (v : List ℕ) → eval id v ≡ pure⟨ Part.monad.to_pure ⟩ v
-      unfolding List.tail eval id
-      id-eval v = Part.bind-some _ _
-
-      -- `head` gets the head of the input list: `head [] ≡ 0 ∷ []`, `head (n ∷ v) ≡ n ∷ []`.
-      unfoldable pub head : Code
-      head = Code.cons id nil
-
-      pub head-eval : (v : List ℕ) → eval head v ≡ pure⟨ Part.monad.to_pure ⟩ (List.head_i v ∷ [])
-      unfolding eval head
-      head-eval v = rw (id-eval v, nil-eval v, Part.bind-some, Part.bind-some)
-
-    from Code use
-        coded as Code-coded, decidable_eq as Code-decidable_eq, inhabited as Code-inhabited
-
-    pub mod Code where
-      -- `zero` is the constant zero function: `zero v ≡ 0 ∷ []`.
-      unfoldable pub zero : Code
-      zero = Code.cons Code.zero' Code.nil
-
-      pub zero-eval : (v : List ℕ) → eval Code.zero v ≡ pure⟨ Part.monad.to_pure ⟩ [ ℕ# 0 ]
-      unfolding List.head_i Code.zero
-      zero-eval v =
-          simp (cons-eval, zero'-eval, nil-eval) (rw (Part.bind-some, Part.bind-some) refl)
-
-      -- `pred` returns the predecessor of the head of the input: `pred [] ≡ 0 ∷ []`,
-      -- `pred (0 ∷ v) ≡ 0 ∷ []`, `pred (n + 1 ∷ v) ≡ n ∷ []`.
-      unfoldable pub pred : Code
-      pred = Code.case Code.zero head
-
-      pub pred-eval :
-          (v : List ℕ) → eval pred v ≡ pure⟨ Part.monad.to_pure ⟩ (Nat.pred (List.head_i v) ∷ [])
-      unfolding List.head_i Nat.pred pred
-      pred-eval v =
-          rw (case-eval Code.zero head)
-            (elim (List.head_i v)
-              as (λ a.
-                elim a as (λ _. Part (List ℕ)) [
-                  | ℕ.zero ↦ eval Code.zero (List.tail v)
-                  | suc y ↦ eval head (y ∷ List.tail v)
-                ]
-                ≡ pure {f = λ α. Part α.carrier} ⦃i = mathlib.Core.Prelude.Applicative-to_pure⦄
-                    (Nat.pred a ∷ [])) [ ℕ.zero ↦ zero-eval _ | suc y ↦ head-eval _ ])
-
-      -- `rfind f` performs the function of the rfind primitive of partial recursive
-      -- functions. `rfind f v` returns the smallest `n` such that the head of f (n
-      -- ∷ v) is 0.
-      --
-      -- The idea is that the initial state is `0 ∷ v`, and the `Code.fix` keeps `n ∷ v`
-      -- as its internal state; it calls `f (n ∷ v)` as the exit test and `n + 1 ∷ v` as the next
-      -- state. At the end we get `n + 1 ∷ v` where `n` is the desired output, and
-      -- `pred (n + 1 ∷ v) ≡ n ∷ []` returns the result.
-      unfoldable pub rfind : (f : Code) → Code
-      rfind f =
-          Code.comp pred
-            (Code.comp (Code.fix (Code.cons f (Code.cons Code.succ Code.tail))) Code.zero')
-
-      -- `prec f g` implements the `prec` (primitive recursion) operation of partial recursive
-      -- functions. `prec f g` evaluates as:
-      --
-      -- * `prec f g [] ≡ f [] ∷ []`
-      -- * `prec f g (0 ∷ v) ≡ f v ∷ []`
-      -- * `prec f g (n + 1 ∷ v) ≡ g (n ∷ prec f g (n ∷ v) ∷ v) ∷ []`
-      --
-      -- It is implemented as:
-      --
-      --     G (a ∷ b ∷ IH ∷ v) = (b ∷ a + 1 ∷ b - 1 ∷ g (a ∷ IH ∷ v) ∷ v), F (0 ∷ f_v ∷ v) = (f_v ∷ v), F
-      --     (n + 1 ∷ f_v ∷ v) = tail (tail (fix G (0 ∷ n ∷ f_v ∷ v))), prec f g (a ∷ v) = head (F (a ∷ f
-      --     v ∷ v)) ∷ []
-      --
-      -- Because `Turing.ToPartrec.Cont.fix` always evaluates its body at least once, we must
-      -- special case the `0` case to avoid calling `g` more times than necessary (which could be
-      -- bad if `g` diverges). If the input is `0 ∷ v`, then `F (0 ∷ f v ∷ v) ≡ (f v ∷ v)` so we
-      -- return `f v ∷ []`. If the input is `n + 1 ∷ v`, we evaluate the function from the bottom
-      -- up, with initial state `0 ∷ n ∷ f v ∷ v`. The first number counts up, providing arguments
-      -- for the applications to `g`, while the second number counts down, providing the exit
-      -- condition (this is the initial `b` in the return value of `G`, which is stripped by
-      -- `Turing.ToPartrec.Cont.fix`). After the `Turing.ToPartrec.Cont.fix` is complete, the final
-      -- state is `n ∷ 0 ∷ res ∷ v` where `res` is the desired result, and the rest reduces this to
-      -- `res ∷ []`.
-      unfoldable pub prec : (f g : Code) → Code
-      prec f g =
-          let G : Code = Code.cons Code.tail (
-            Code.cons Code.succ (
-              Code.cons (Code.comp pred Code.tail) (
-                Code.cons (Code.comp g (Code.cons id (Code.comp Code.tail Code.tail)))
-                  (Code.comp Code.tail (Code.comp Code.tail Code.tail))))) in
-          let F : Code =
-            Code.case id
-              (Code.comp (Code.comp (Code.comp Code.tail Code.tail) (Code.fix G)) Code.zero') in
-          Code.cons (Code.comp F (Code.cons head (Code.cons (Code.comp f Code.tail) Code.tail))) nil
-
-      pub exists_Code-comp :
-          {m n : ℕ} {f : List.Vector ℕ n →∙ ℕ} {g : Fin n → List.Vector ℕ m →∙ ℕ}
-          (hf : ∃ λ (c : Code). (v : List.Vector ℕ n)
-            → eval c (⇓ v).0
-              ≡ pure⟨ List.alternative_monad.to_pure ⟩ <$>⟨ Part.monad.to_functor ⟩ f v)
-          (hg : (i : Fin n)
-            → ∃ λ (c : Code). (v : List.Vector ℕ m)
-                → eval c (⇓ v).0
-                  ≡ pure⟨ List.alternative_monad.to_pure ⟩ <$>⟨ Part.monad.to_functor ⟩ g i v)
-          → ∃ λ (c : Code). (v : List.Vector ℕ m)
-              → eval c (⇓ v).0
-                ≡ pure⟨ List.alternative_monad.to_pure ⟩
-                  <$>⟨ Part.monad.to_functor ⟩
-                    ((List.Vector.m_of_fn {m = λ β. Part β.carrier} λ i. g i v)
-                      >>=⟨ Part.monad.to_bind ⟩ f)
-      unfolding List.Vector.cons List.Vector.m_of_fn List.Vector.nil List.head_i Part.map Part.some
-          eval
-      exists_Code-comp {m} {n} {g} hf hg =
-          let M : U → Type 0 = λ β. Part β.carrier in
-          let k : (β : U) → Coded (M β) = λ β. let instance cβ = β.coded in Part.coded in
-          let P = pure⟨◌⟩ List.alternative_monad.to_pure in
-          let V : (j : ℕ) → List.Vector ℕ j → List ℕ = λ _ a. (⇓ a).0 in
-          obtain
-            ((elim n
-                as (λ n.
-                  (g : Fin n → List.Vector ℕ m →∙ ℕ)
-                  → ((i : Fin n)
-                      → ∃ λ (c : Code).
-                        (v : List.Vector ℕ m)
-                        → eval c (⇓ v).0 ≡ ◌<$>⟨◌⟩◌ P Part.monad.to_functor (g i v))
-                  → ∃ λ (c : Code).
-                    (v : List.Vector ℕ m)
-                    → eval c (⇓ v).0
-                      ≡ ◌<$>⟨◌⟩◌ (V n) Part.monad.to_functor
-                          (List.Vector.m_of_fn {m = M} λ i. g i v)) [
-                            | ℕ.zero ↦ λ _ _. ∣ (nil, λ _. simp nil-eval) ∣₁
-                            | suc (n → IH) ↦ λ g hg. obtain (hg (#' 0)) λ cg hg₁.
-                                obtain (IH (λ i. g (Fin.succ i)) λ i. hg (Fin.succ i)) λ cl hl.
-                                  ∣ (Code.cons cg cl,
-                                    λ _.
-                                      simp (hg₁, hl, bind-map_left ⦃cm = k⦄ {γ = List ℕ} (V n),
-                                          bind-map_left ⦃cm = k⦄ {γ = List ℕ} P,
-                                          map-bind ⦃cm = k⦄ {α = ℕ} (V (n + 1)),
-                                          map-bind ⦃cm = k⦄ (V (n + 1)))
-                                        refl) ∣₁
-                          ])
-              g hg)
-            λ cg hg. obtain hf λ cf hf. ∣ (Code.comp cf cg,
-              λ _. simp (hg, bind-map_left ⦃cm = k⦄ {γ = List ℕ} (V n), hf, map-bind ⦃cm = k⦄ P)) ∣₁
-
-      pub exists_Code : {n : ℕ} {f : List.Vector ℕ n →∙ ℕ} (hf : Nat.Partrec' n f)
-          → ∃ λ (c : Code). (v : List.Vector ℕ n)
-              → eval c (⇓ v).0
-                ≡ pure⟨ List.alternative_monad.to_pure ⟩ <$>⟨ Part.monad.to_functor ⟩ f v
-      unfolding List.Vector.head List.Vector.unwrap List.head_i List.tail Nat.sub PFun.lift prec
-          rfind
-      exists_Code {n} {f} hf = dec (
-          Nat.Partrec'.unfold n f hf.out (λ k g. code_of (Lifts k g) ⦃r = _⦄)
-            (λ k g h. enc (to_p k g (prim_q k g h)))
-            (λ m k f' g hf' hg.
-              enc (exists_Code-comp {m = m} {n = k} {f = f'} {g = g} (dec hf') λ i. dec (hg ⬝ i)))
-            λ k f' h. enc (rfind_case k f' (dec h)))
-        where
-          Lifts : (k : ℕ) → (List.Vector ℕ k →∙ ℕ) → Type 0
-          Lifts k g = ∃ λ (c : Code).
-              (v : List.Vector ℕ k)
-              → eval c (⇓ v).0
-                ≡ pure⟨ (List.alternative_monad {0}).to_pure ⟩
-                  <$>⟨ (Part.monad {0}).to_functor ⟩ g v
-
-          Good : (k : ℕ) → (List.Vector ℕ k → ℕ) → Type 0
-          Good k g = ∃ λ (c : Code). (v : List.Vector ℕ k) → eval c (⇓ v).0 ≡ Part.some [ g v ]
-
-          nr : (k : ℕ)
-              → (List.Vector ℕ k → ℕ)
-              → (List.Vector ℕ (k + 2) → ℕ)
-              → List.Vector ℕ k
-              → ℕ
-              → ℕ
-          nr k f' g tv =
-              Nat.rec {motive = λ _. ℕ} (f' tv)
-                λ j IH. g (List.Vector.cons j (List.Vector.cons IH tv))
-
-          map_pure_some : (x : ℕ)
-              → pure⟨ (List.alternative_monad {0}).to_pure ⟩
-                  <$>⟨ (Part.monad {0}).to_functor ⟩ Part.some x
-                ≡ Part.some [ x ]
-          map_pure_some x = Part.map-some (pure⟨◌⟩ List.alternative_monad.to_pure) x
-
-          bind_pure : (l : List ℕ) (g : List ℕ → Part (List ℕ))
-              → ◌>>=⟨◌⟩◌ {β = List ℕ} (pure⟨◌⟩ Part.monad.to_pure l) Part.monad.to_bind g ≡ g l
-          bind_pure l g = Part.bind-some l g
-
-          hd : {k : ℕ} (v : List.Vector ℕ (suc k)) → List.head_i (⇓ v).0 ≡ List.Vector.head v
-          hd v = rw (← List.Vector.cons-head-tail v, List.Vector.cons-val, List.Vector.head-cons)
-
-          to_p : (k : ℕ) (g : List.Vector ℕ k → ℕ) → Good k g → Lifts k (PFun.lift g)
-          to_p k g h = ∥∥₁_map h λ (c, hc). (c, λ v. hc v ∙ sym (map_pure_some (g v)))
-
-          pZero : Good 0 λ _. 0
-          pZero = ∣ (Code.zero',
-              λ v. rw (zero'-eval, List.eq-nil_of_length-eq-zero (out_eq (⇓ v).1))) ∣₁
-
-          pSucc : Good 1 λ v. suc (List.Vector.head v)
-          pSucc = ∣ (Code.succ, λ v. rw (succ-eval, hd v)) ∣₁
-
-          pGet : (k : ℕ) (i : Fin k) → Good k λ v. List.Vector.get v i
-          pGet k i =
-              Fin.succ_rec {motive = λ k i. Good k λ v. List.Vector.get v i}
-                (λ n. ∣ (head, λ v. rw (head-eval, hd v, List.Vector.get-zero v)) ∣₁)
-                (λ n i ih. ∥∥₁_map ih λ (c, hc). (Code.comp c Code.tail,
-                  λ v. rw (comp-eval, tail-eval, bind_pure, ← List.Vector.tail-val v,
-                    hc (List.Vector.tail v), List.Vector.get-tail-succ v i)))
-                i
-
-          pComp : (m k : ℕ) (f' : List.Vector ℕ k → ℕ) (g : Fin k → List.Vector ℕ m → ℕ)
-              → Good k f'
-              → ((i : Fin k) → Good m (g i))
-              → Good m λ v. f' (List.Vector.of_fn λ i. g i v)
-          pComp m k f' g hf' hg =
-              ∥∥₁_map
-                (exists_Code-comp {f = PFun.lift f'} {g = λ i. PFun.lift (g i)} (to_p k f' hf')
-                  λ i. to_p m (g i) (hg i))
-                λ (c, hc). (c,
-                  λ v.
-                    rw (hc v, Vector.m_of_fn-Part-some λ i. g i v, Part.bind-some, map_pure_some))
-
-          fix_mem :
-              (k : ℕ) (f' : List.Vector ℕ k → ℕ) (g : List.Vector ℕ (k + 2) → ℕ) (cg : Code)
-              (tv : List.Vector ℕ k)
-              → ((a b : ℕ)
-                  → eval cg (a ∷ b ∷ (⇓ tv).0)
-                    ≡ Part.some [ g (List.Vector.cons a (List.Vector.cons b tv)) ])
-              → (b a : ℕ)
-              → (suc (a + b) ∷ 0 ∷ nr k f' g tv (suc (a + b)) ∷ (⇓ tv).0)
-                ∈ eval
-                    (Code.fix (
-                      Code.cons Code.tail (
-                        Code.cons Code.succ (
-                          Code.cons (Code.comp pred Code.tail) (
-                            Code.cons
-                              (Code.comp cg (Code.cons id (Code.comp Code.tail Code.tail)))
-                              (Code.comp Code.tail (Code.comp Code.tail Code.tail)))))))
-                    (a ∷ b ∷ nr k f' g tv a ∷ (⇓ tv).0)
-          fix_mem k f' g cg tv hg ℕ.zero a = rw fix-eval (
-              PFun.mem-fix_iff.1 (or_inl (
-                simp (cons-eval, comp-eval, tail-eval, succ-eval, pred-eval, id-eval, bind_pure, hg,
-                    Part.map-some)
-                  (Part.mem-some_iff.1 (sym (
-                      ite-eq_left {h = Nat.decidable_eq 0 (Nat.has_of_nat 0).of_nat}
-                        (in_refl {A = ℕ} {a = 0})
-                        {e = Sum.inr-at {α = List ℕ} (
-                          suc a
-                          ∷ Nat.pred 0
-                          ∷ g (List.Vector.cons a (List.Vector.cons (nr k f' g tv a) tv))
-                          ∷ (⇓ tv).0)}))))))
-          fix_mem k f' g cg tv hg (suc b) a =
-              let q : suc a + b ≡ a + suc b = omega nat_arith in
-              rw fix-eval (
-                PFun.mem-fix_iff.1 (or_inr (
-                  ∣ (suc a ∷ b ∷ nr k f' g tv (suc a) ∷ (⇓ tv).0,
-                    (simp (cons-eval, comp-eval, tail-eval, succ-eval, pred-eval, id-eval,
-                        bind_pure, hg, Part.map-some)
-                      (Part.mem-some_iff.1 (sym (
-                          ite-eq_right {h = Nat.decidable_eq (suc b) (Nat.has_of_nat 0).of_nat}
-                            (λ e. Nat.succ-ne-zero b (dec e))
-                            {t = Sum.inl-at {β = List ℕ} (
-                              suc a
-                              ∷ Nat.pred (suc b)
-                              ∷ g (List.Vector.cons a (List.Vector.cons (nr k f' g tv a) tv))
-                              ∷ (⇓ tv).0)}))),
-                    rw fix-eval at (rw q at (fix_mem k f' g cg tv hg b (suc a))))) ∣₁)))
-
-          prec_main :
-              (k : ℕ) (f' : List.Vector ℕ k → ℕ) (g : List.Vector ℕ (k + 2) → ℕ) (cf cg : Code)
-              (tv : List.Vector ℕ k)
-              → eval cf (⇓ tv).0 ≡ Part.some [ f' tv ]
-              → ((a b : ℕ)
-                  → eval cg (a ∷ b ∷ (⇓ tv).0)
-                    ≡ Part.some [ g (List.Vector.cons a (List.Vector.cons b tv)) ])
-              → (h : ℕ) → eval (prec cf cg) (h ∷ (⇓ tv).0) ≡ Part.some [ nr k f' g tv h ]
-          prec_main k f' g cf cg tv hf hg ℕ.zero =
-              simp (cons-eval, comp-eval, case-eval, tail-eval, head-eval, nil-eval, id-eval,
-                  bind_pure, hf)
-                refl
-          prec_main k f' g cf cg tv hf hg (suc y) =
-              let q : 0 + y ≡ y = omega nat_arith in
-              simp (cons-eval, comp-eval, case-eval, tail-eval, head-eval, nil-eval, zero'-eval,
-                  bind_pure, hf, Part.eq-some_iff.1 (rw q at (fix_mem k f' g cg tv hg y 0)))
-                refl
-
-          pPrec : (k : ℕ) (f' : List.Vector ℕ k → ℕ) (g : List.Vector ℕ (k + 2) → ℕ)
-              → Good k f'
-              → Good (k + 2) g
-              → Good (k + 1) λ v. nr k f' g (List.Vector.tail v) (List.Vector.head v)
-          pPrec k f' g hf' hg = obtain hf' λ cf hf. obtain hg λ cg hg'. ∣ (prec cf cg,
-              λ v.
-                rw
-                  (sym (ap (λ w. (⇓ w).0) (List.Vector.cons-head-tail v))
-                    ∙ List.Vector.cons-val _ _)
-                  (prec_main k f' g cf cg (List.Vector.tail v) (hf (List.Vector.tail v))
-                    (λ a b.
-                      rw (List.Vector.cons-val, List.Vector.cons-val) at
-                        (hg' (List.Vector.cons a (List.Vector.cons b (List.Vector.tail v)))))
-                    (List.Vector.head v))) ∣₁
-
-          prim_q : (k : ℕ) (g : List.Vector ℕ k → ℕ) → El (Nat.Primrec'ᵖ k g) → Good k g
-          prim_q k g h = dec (
-              Nat.Primrec'.unfold k g h (λ k g. code_of (Good k g) ⦃r = _⦄) (enc pZero) (enc pSucc)
-                (λ k i. enc (pGet k i))
-                (λ m k f' g hf' hg. enc (pComp m k f' g (dec hf') λ i. dec (hg ⬝ i)))
-                λ k f' g hf' hg. enc (pPrec k f' g (dec hf') (dec hg)))
-
-          step_f : (cf : Code) (l : List ℕ) (a x : ℕ)
-              → eval cf (a ∷ l) ≡ Part.some [ x ]
-              → Part.map
-                  (λ (w : List ℕ).
-                    if List.head_i w ≡ᵖ 0 then Sum.inl (List.tail w) else Sum.inr (List.tail w))
-                  (eval (Code.cons cf (Code.cons Code.succ Code.tail)) (a ∷ l))
-                ≡ Part.some (if x ≡ᵖ 0 then Sum.inl (suc a ∷ l) else Sum.inr (suc a ∷ l))
-          step_f cf l a x e =
-              simp (cons-eval, succ-eval, tail-eval, e, Part.bind-some, Part.map-some) refl
-
-          gen_down : (cf : Code) (l : List ℕ) (p : ℕ → ℕ)
-              → ((a : ℕ) → eval cf (a ∷ l) ≡ Part.some [ p a ])
-              → (n : ℕ) → p n ≡ 0
-              → ((m : ℕ) → m < n → ¬ (p m ≡ 0))
-              → (d a : ℕ) → a + d ≡ n
-              → (suc n ∷ l) ∈ eval (Code.fix (Code.cons cf (Code.cons Code.succ Code.tail))) (a ∷ l)
-          gen_down cf l p hp n hz hnz ℕ.zero a e =
-              let e' : a ≡ n = e in
-              rw (e', fix-eval)
-                (PFun.mem-fix_iff.1 (or_inl (
-                    rw (step_f cf l n (p n) (hp n)) (
-                      Part.mem-some_iff.1 (sym
-                        (ite-eq_left (in_eq hz) {e = Sum.inr (suc n ∷ l)}))))))
-          gen_down cf l p hp n hz hnz (suc d) a e = rw fix-eval (
-              PFun.mem-fix_iff.1 (or_inr (
-                ∣ (suc a ∷ l,
-                  (rw (step_f cf l a (p a) (hp a)) (
-                    Part.mem-some_iff.1 (sym (
-                      ite-eq_right (λ c. hnz a (omega nat_arith) (dec c))
-                        {t = Sum.inl (suc a ∷ l)}))),
-                  rw fix-eval at (gen_down cf l p hp n hz hnz d (suc a) (omega nat_arith)))) ∣₁)))
-
-          sum_val : (List ℕ ⊎ List ℕ) → List ℕ
-          sum_val (Sum.inl x) = x
-          sum_val (Sum.inr x) = x
-
-          -- a family that tells Sum.inl from Sum.inr: anything at inr, a list at inl
-          TagT : (G : Type 0) → (List ℕ ⊎ List ℕ) → Type 0
-          TagT G (Sum.inl x) = List ℕ
-          TagT G (Sum.inr x) = G
-
-          rf_eval : (cf : Code) (l : List ℕ)
-              → eval (rfind cf) l
-                ≡ Part.bind
-                    (eval (Code.fix (Code.cons cf (Code.cons Code.succ Code.tail))) (0 ∷ l))
-                    (eval pred)
-          rf_eval cf l = simp (comp-eval, zero'-eval, bind_pure) refl
-
-          fix_inv : (cf : Code) (l : List ℕ) (p : ℕ → ℕ)
-              → ((a : ℕ) → eval cf (a ∷ l) ≡ Part.some [ p a ])
-              → (r : List ℕ)
-              → r ∈ eval (Code.fix (Code.cons cf (Code.cons Code.succ Code.tail))) (0 ∷ l)
-              → ∃ λ (n : ℕ).
-                (p n ≡ 0 × ((m : ℕ) → m < n → ¬ (p m ≡ 0))) × (n ≡ Nat.pred (List.head_i r))
-          fix_inv cf l p hp r h =
-              PFun.fix_induction
-                {C = λ w.
-                  (a : ℕ)
-                  → w ≡ a ∷ l
-                  → ((m : ℕ) → m < a → ¬ (p m ≡ 0))
-                  → ∃ λ (n : ℕ).
-                    (p n ≡ 0 × ((m : ℕ) → m < n → ¬ (p m ≡ 0))) × (n ≡ Nat.pred (List.head_i r))}
-                (rw fix-eval at h)
-                (λ w' h2 IH a ew hm.
-                  or_elim (PFun.mem-fix_iff.0 h2)
-                    (λ hl.
-                      let el =
-                        Part.mem-some_iff.0 (rw (step_f cf l a (p a) (hp a)) at (rw ew at hl)) in
-                      by_em (El (p a ≡ᵖ 0))
-                        (λ hc.
-                          let e2 : r ≡ suc a ∷ l =
-                            ap sum_val {y = Sum.inl (suc a ∷ l)}
-                              (el ∙ ite-eq_left hc {e = Sum.inr (suc a ∷ l)}) in
-                          ∣ (a, ((dec hc, hm), rw e2)) ∣₁)
-                        λ hn.
-                          subst (TagT _) {y = Sum.inr (suc a ∷ l)}
-                            (el ∙ ite-eq_right hn {t = Sum.inl (suc a ∷ l)}) [])
-                    λ hr. obtain hr λ a' q.
-                      let er =
-                        Part.mem-some_iff.0 (rw (step_f cf l a (p a) (hp a)) at (rw ew at q.0)) in
-                      by_em (El (p a ≡ᵖ 0))
-                        (λ hc.
-                          subst (TagT _) {x = Sum.inl (suc a ∷ l)}
-                            (sym (er ∙ ite-eq_left hc {e = Sum.inr (suc a ∷ l)})) [])
-                        λ hn.
-                          IH a' q.0 (suc a)
-                            (ap sum_val {y = Sum.inr (suc a ∷ l)}
-                              (er ∙ ite-eq_right hn {t = Sum.inl (suc a ∷ l)}))
-                            λ m lt.
-                              or_elim (Nat.lt-succ_iff_lt-or-eq.0 lt) (hm m)
-                                λ eq. rw eq λ z. hn (in_eq z))
-                0 refl λ m lt _. omega nat_arith
-
-          rfind_case : (k : ℕ) (f' : List.Vector ℕ (k + 1) → ℕ)
-              → Lifts (k + 1) (PFun.lift f')
-              → Lifts k λ v. Nat.rfind λ a. Part.some (decide (f' (List.Vector.cons a v) ≡ᵖ 0))
-          rfind_case k f' h = obtain h λ cf hf. ∣ (rfind cf,
-              λ v.
-                let hp : (a : ℕ) → eval cf (a ∷ (⇓ v).0) ≡ Part.some [ f' (List.Vector.cons a v) ] =
-                  λ a. (rw List.Vector.cons-val at (hf (List.Vector.cons a v))) ∙ map_pure_some _ in
-                Part.ext λ x.
-                  (λ hx. obtain (Part.mem-bind_iff.0 (rw (rf_eval cf (⇓ v).0) at hx)) λ r q.
-                      obtain (fix_inv cf (⇓ v).0 (λ m. f' (List.Vector.cons m v)) hp r q.0) λ n hn.
-                        (Part.mem-map_iff _).1 (
-                          ∣ (n,
-                            (Nat.mem-rfind.1
-                              (Part.mem-some_iff.1 (true-eq-decide_iff.1 (in_eq hn.0.0)),
-                                λ m lt.
-                                  Part.mem-some_iff.1
-                                    (false-eq-decide_iff.1 λ c. hn.0.1 m lt (dec c))),
-                            ap (λ z. [ z ]) hn.1
-                              ∙ sym (
-                                  (Part.mem-some_iff {a = Nat.pred (List.head_i r) ∷ []}).0
-                                    (rw pred-eval at q.1)))) ∣₁),
-                    λ hx. obtain ((Part.mem-map_iff _).0 hx) λ n q.
-                      let mr = Nat.mem-rfind.0 q.0 in
-                      rw (rf_eval cf (⇓ v).0) (
-                        Part.mem-bind_iff.1 (
-                          ∣ (suc n ∷ (⇓ v).0,
-                            (gen_down cf (⇓ v).0 (λ m. f' (List.Vector.cons m v)) hp n
-                              (dec (true-eq-decide_iff.0 (Part.mem-some_iff.0 mr.0)))
-                              (λ m lt e.
-                                false-eq-decide_iff.0 (Part.mem-some_iff.0 (mr.1 m lt)) (in_eq e))
-                              n 0 (omega nat_arith),
-                            rw pred-eval ((Part.mem-some_iff {a = [ n ]}).1 (sym q.1)))) ∣₁)))) ∣₁
-
-    -- ## From compositional semantics to sequential semantics
+    -- A Post-Turing machine with symbol type `Γ` and label type `Λ`
+    -- is a function which, given the current state `q : Λ` and
+    -- the tape head `a : Γ`, either halts (returns `none`) or returns
+    -- a new state `q' : Λ` and a `Stmt` describing what to do,
+    -- either a move left or right, or a write command.
     --
-    -- Our initial sequential model is designed to be as similar as possible to the compositional
-    -- semantics in terms of its primitives, but it is a sequential semantics, meaning that rather
-    -- than defining an `eval c : List ℕ →∙ List ℕ` function for each program, defined by recursion
-    -- on programs, we have a type `Turing.ToPartrec.Cfg` with a step function from
-    -- `Turing.ToPartrec.Cfg` to optional configurations that provides a deterministic evaluation
-    -- order. In order to do this, we introduce the notion of a *continuation*, which can be viewed
-    -- as a `Code` with a hole in it where evaluation is currently taking place. Continuations can
-    -- be assigned a `List ℕ →∙ List ℕ` semantics as well, with the interpretation being that given
-    -- a `List ℕ` result returned from the code in the hole, the remainder of the program will
-    -- evaluate to a `List ℕ` final value.
-    --
-    -- The continuations are:
-    --
-    -- * `Turing.ToPartrec.Cfg.halt`: the empty continuation: the hole is the whole program,
-    --   whatever is returned is the final result. In our notation this is just the hole _.
-    -- * `Turing.ToPartrec.Cont.cons₁ fs v k`: evaluating the first part of a
-    --   `Code.cons`, that is k (□ ∷ fs v), where `k` is the outer continuation.
-    -- * `Turing.ToPartrec.Cont.cons₂ ns k`: evaluating the second part of a
-    --   `Code.cons`: `k (List.head_i ns ∷ _)`. (Technically we don't need to hold on
-    --   to all of `ns` here since we are already committed to taking the head, but this is more
-    --   regular.)
-    -- * `comp f k`: evaluating the first part of a composition: `k (f _)`.
-    -- * `Turing.ToPartrec.Cont.fix f k`: waiting for the result of `f` in a
-    --   `Turing.ToPartrec.Cont.fix f` expression: k applied to the tail of the result if its head
-    --   is 0, and to fix f of that tail otherwise
-    --
-    -- The type `Turing.ToPartrec.Cfg` of evaluation states is:
-    --
-    -- * `ret k v`: we have received a result, and are now evaluating the continuation `k` with
-    --   result `v`; that is, `k v` where `k` is ready to evaluate.
-    -- * `halt v`: we are done and the result is `v`.
-    --
-    -- The main theorem of this section is that for each code `c`, the state
-    -- `Turing.ToPartrec.step_normal c halt v` steps to `v'` in finitely many steps if and only if
-    -- `Code.eval c v ≡ some v'`.
+    -- Both `Λ` and `Γ` are required to be inhabited; the default value
+    -- for `Γ` is the "blank" tape value, and the default value of `Λ` is
+    -- the initial state.
+    unfoldable pub Machine {ℓ κ} : (Γ : Type ℓ) (Λ : Type κ) ⦃inhΛ : Inhabited Λ⦄ → Type (ℓ ⊔ κ)
+    Machine Γ Λ = Λ → Γ → Option (Λ × Stmt Γ)
 
-    -- The type of continuations, built up during evaluation of a `Code` expression.
-    pub data Cont : Type 0 where
-      halt : Cont
-      cons₁ : Code → List ℕ → Cont → Cont
-      cons₂ : List ℕ → Cont → Cont
-      comp : Code → Cont → Cont
-      fix : Code → Cont → Cont
+    pub mod Machine where
+      instance unfoldable abbrev pub coded {ℓ κ} :
+          {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {inhΛ : Inhabited Λ}
+          → Coded (Machine Γ Λ ⦃inhΛ = inhΛ⦄)
+      unfolding Machine
+      coded = Π_coded
 
-    pub mod Cont where
-      abbrev pub code : Cont → V⁰ {0}
-      code Cont.halt = ind_tag 0 ind_nil
-      code (Cont.cons₁ a a' a'') = ind_tag 1 (ind_pair (leaf a) (ind_pair (leaf a') (code a'')))
-      code (Cont.cons₂ a a') = ind_tag 2 (ind_pair (leaf a) (code a'))
-      code (Cont.comp a a') = ind_tag 3 (ind_pair (leaf a) (code a'))
-      code (Cont.fix a a') = ind_tag 4 (ind_pair (leaf a) (code a'))
+      unfoldable abbrev pub wrap {ℓ κ} :
+          {Γ : Type ℓ} {Λ : Type κ} {inhΛ : Inhabited Λ} (x : Λ → Γ → Option (Λ × Stmt Γ))
+          → Machine Γ Λ ⦃inhΛ = inhΛ⦄
+      unfolding Machine
+      wrap x = x
 
-      abbrev pub code_inj : (x y : Cont) → Prf (code x ≡ code y) → Id {0} Cont x y
-      code_inj Cont.halt Cont.halt _ = Id.refl
-      code_inj (Cont.cons₁ _ _ a) (Cont.cons₁ _ _ a') p =
-          Root.Id.cong₃ Cont.cons₁ (leaf_inj (first_of (untag p)))
-            (leaf_inj (first_of (rest_of (untag p)))) (code_inj a a' (rest_of (rest_of (untag p))))
-      code_inj (Cont.cons₂ _ a) (Cont.cons₂ _ a') p =
-          Root.Id.cong₂ Cont.cons₂ (leaf_inj (first_of (untag p)))
-            (code_inj a a' (rest_of (untag p)))
-      code_inj (Cont.comp _ a) (Cont.comp _ a') p =
-          Root.Id.cong₂ Cont.comp (leaf_inj (first_of (untag p)))
-            (code_inj a a' (rest_of (untag p)))
-      code_inj (Cont.fix _ a) (Cont.fix _ a') p =
-          Root.Id.cong₂ Cont.fix (leaf_inj (first_of (untag p))) (code_inj a a' (rest_of (untag p)))
-      code_inj _ _ p = tags_apart p tt
+      mod _ {ℓ κ} {Γ : Type ℓ} {Λ : Type κ} ⦃inhΛ : Inhabited Λ⦄ where
+        unfoldable abbrev pub unwrap : (x : Machine Γ Λ) → Λ → Γ → Option (Λ × Stmt Γ)
+        unfolding Machine
+        unwrap x = x
 
-      instance abbrev pub coded : Coded Cont
-      coded = record { code = code; inj = code_inj }
+        instance abbrev pub wrap-cast : Wrap (Machine Γ Λ)
+        wrap-cast = record { Inner = Λ → Γ → Option (Λ × Stmt Γ); fn = wrap }
 
-      instance abbrev pub inhabited : Inhabited Cont
-      inhabited = record { default = Cont.halt }
+        instance abbrev pub unwrap-cast : Unwrap (Machine Γ Λ)
+        unwrap-cast = record { Inner = Λ → Γ → Option (Λ × Stmt Γ); fn = unwrap }
 
-      -- The semantics of a continuation.
-      unfoldable pub eval : Cont → List ℕ →∙ List ℕ
-      eval Cont.halt = pure⟨ (Part.monad {0}).to_pure ⟩
-      eval (Cont.cons₁ fs as' k) = λ v.
-          ◌>>=⟨◌⟩◌ {β = List ℕ} (Code.eval fs as') (Part.monad {0}).to_bind
-            λ (ns : List ℕ). eval k (List.head_i v ∷ ns)
-      eval (Cont.cons₂ ns k) = λ v. eval k (List.head_i ns ∷ v)
-      eval (Cont.comp fs k) =
-          λ v. ◌>>=⟨◌⟩◌ {β = List ℕ} (Code.eval fs v) (Part.monad {0}).to_bind (eval k)
-      eval (Cont.fix fs k) = λ v.
-          if List.head_i v ≡ᵖ 0
-          then eval k (List.tail v)
-          else ◌>>=⟨◌⟩◌ {β = List ℕ} (Code.eval (Code.fix fs) (List.tail v))
-              (Part.monad {0}).to_bind (eval k)
+      instance abbrev pub inhabited {ℓ κ} :
+          (Γ : Type ℓ) (Λ : Type κ) ⦃inhΛ : Inhabited Λ⦄ → Inhabited (Machine Γ Λ)
+      inhabited Γ Λ = record { default = wrap default }
 
-    from Cont use coded as Cont-coded, inhabited as Cont-inhabited
+    from Machine use coded as Machine-coded, inhabited as Machine-inhabited
 
-    -- The set of configurations of the machine:
-    --
-    -- * `halt v`: The machine is about to stop and `v : List ℕ` is the result.
-    -- * `ret k v`: The machine is about to pass `v : List ℕ` to continuation `k : Cont`.
-    --
-    -- We don't have a state corresponding to normal evaluation because these are evaluated
-    -- immediately to a `ret` "in zero steps" using the `Turing.ToPartrec.step_normal` function.
-    pub data Cfg : Type 0 where
-      halt : List ℕ → Cfg
-      ret : Cont → List ℕ → Cfg
+    -- The configuration state of a Turing machine during operation consists of a label
+    -- (machine state), and a tape. The tape is represented in the form `(a, L, R)`, meaning the
+    -- tape looks like the reverse of L, followed by a, followed by R, with the machine currently
+    -- reading the `a`. The lists are automatically extended with blanks as the machine moves
+    -- around.
+    pub record Cfg {ℓ κ} (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (Λ : Type κ) ⦃inhΓ : Inhabited Γ⦄
+        : Type (ℓ ⊔ κ) where
+      -- The current machine state.
+      pub q : Λ
+      -- The current state of the tape: current symbol, left and right parts.
+      pub Tape : Turing.Tape Γ
 
     pub mod Cfg where
-      abbrev pub code : Cfg → V⁰ {0}
-      code (Cfg.halt a) = ind_tag 0 (leaf a)
-      code (Cfg.ret a a') = ind_tag 1 (ind_pair (leaf a) (leaf a'))
+      mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} where
+        instance pub coded : ⦃cΛ : Coded Λ⦄ ⦃inhΓ : Inhabited Γ⦄ → Coded (Cfg Γ Λ)
+        coded = hlevel (codes, Tape.coded)
 
-      abbrev pub code_inj : (x y : Cfg) → Prf (code x ≡ code y) → Id {0} Cfg x y
-      code_inj (Cfg.halt _) (Cfg.halt _) p = Root.Id.cong Cfg.halt (leaf_inj (untag p))
-      code_inj (Cfg.ret _ _) (Cfg.ret _ _) p =
-          Root.Id.cong₂ Cfg.ret (leaf_inj (first_of (untag p))) (leaf_inj (rest_of (untag p)))
-      code_inj _ _ p = tags_apart p tt
-
-      instance abbrev pub coded : Coded Cfg
-      coded = record { code = code; inj = code_inj }
-
-      instance abbrev pub inhabited : Inhabited Cfg
-      inhabited = record { default = Cfg.halt default }
+        instance abbrev pub inhabited :
+            ⦃inhΛ : Inhabited Λ⦄ ⦃inhΓ : Inhabited Γ⦄ → Inhabited (Cfg Γ Λ)
+        inhabited = record { default = record { q = default; Tape = default } }
 
     from Cfg use coded as Cfg-coded, inhabited as Cfg-inhabited
 
-    -- Evaluating `c : Code` in a continuation `k : Cont` and input `v : List ℕ`. This
-    -- goes by recursion on `c`, building an augmented continuation and a value to pass to it.
-    --
-    -- * `Code.zero' v ≡ 0 ∷ v` evaluates immediately, so we return it to the parent
-    --   continuation
-    -- * `Code.succ v ≡ suc (List.head_i v) ∷ []` evaluates immediately, so we return
-    --   it to the parent continuation
-    -- * `tail v ≡ List.tail v` evaluates immediately, so we return it to the parent continuation
-    -- * `Code.cons f fs v ≡ List.head_i (f v) ∷ fs v` requires two sub-evaluations, so
-    --   we evaluate `f v` in the continuation k (h ∷ fs v), where h is the head of the result
-    --   (called `Cont.cons₁ fs v k`)
-    -- * `comp f g v ≡ f (g v)` requires two sub-evaluations, so we evaluate
-    --   `g v` in the continuation `k (f _)` (called `Cont.comp f k`)
-    -- * case f g v, which is f (tail v) if the head of v is 0 and g (n ∷ tail v) if it is n + 1,
-    --   has the information needed to evaluate the case statement, so we do that and transition to
-    --   either `f v` or `g (n ∷ List.tail v)`.
-    -- * fix f v = k (tail v') if the head of v' is 0, and fix f (tail v') otherwise, where v' = f
-    --   v, needs to first evaluate `f v`, so we do that and leave the rest for the continuation
-    --   (called `Cont.fix f k`)
-    unfoldable pub step_normal : Code → Cont → List ℕ → Cfg
-    step_normal Code.zero' k v = Cfg.ret k (0 ∷ v)
-    step_normal Code.succ k v = Cfg.ret k [ suc (List.head_i v) ]
-    step_normal Code.tail k v = Cfg.ret k (List.tail v)
-    step_normal (Code.cons f fs) k v = step_normal f (Cont.cons₁ fs v k) v
-    step_normal (Code.comp f fs) k v = step_normal fs (Cont.comp f k) v
-    step_normal (Code.case f fs) k v = elim (List.head_i v) [
-      | zero ↦ step_normal f k (List.tail v)
-      | suc y ↦ step_normal fs k (y ∷ List.tail v)
-    ]
-    step_normal (Code.fix f) k v = step_normal f (Cont.fix f k) v
+    mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃inhΛ : Inhabited Λ⦄
+        ⦃inhΓ : Inhabited Γ⦄ where
+      -- Execution semantics of the Turing machine.
+      unfoldable pub step : (M : Machine Γ Λ) → Cfg Γ Λ → Option (Cfg Γ Λ)
+      unfolding Machine
+      step M a =
+          Option.map
+            (λ x. record {
+              q = x.0;
+              Tape = elim x.1 as (λ _. Tape Γ) [
+                | Stmt.move d ↦ Tape.move d a.Tape
+                | Stmt.write a' ↦ Tape.write a' a.Tape
+              ];
+            })
+            (M a.q a.Tape.head)
 
-    -- Evaluating a continuation `k : Cont` on input `v : List ℕ`. This is the second part of
-    -- evaluation, when we receive results from continuations built by `step_normal`.
-    --
-    -- * `Cont.halt v ≡ v`, so we are done and transition to the
-    --   `Cfg.halt v` state
-    -- * `Cont.cons₁ fs as k v ≡ k (List.head_i v ∷ fs as)`, so we evaluate `fs as` now
-    --   with the continuation `k (List.head_i v ∷ _)` (called `Cont.cons₂ v k`).
-    -- * `Cont.cons₂ ns k v ≡ k (List.head_i ns ∷ v)`, where we now have everything we
-    --   need to evaluate `List.head_i ns ∷ v`, so we return it to `k`.
-    -- * `Cont.comp f k v ≡ k (f v)`, so we call `f v` with `k` as the continuation.
-    -- * `Cont.fix f k v ≡ k (if List.head_i v ≡ᵖ 0 then k (List.tail v) else
-    --   Cont.fix f (List.tail v))`, where `v` is a value, so we evaluate the if
-    --   statement and either call `k` with `List.tail v`, or call `Cont.fix f v` with
-    --   `k` as the continuation (which immediately calls `f` with `Cont.fix f k` as
-    --   the continuation).
-    unfoldable pub step_ret : Cont → List ℕ → Cfg
-    step_ret Cont.halt v = Cfg.halt v
-    step_ret (Cont.cons₁ fs as' k) v = step_normal fs (Cont.cons₂ v k) as'
-    step_ret (Cont.cons₂ ns k) v = step_ret k (List.head_i ns ∷ v)
-    step_ret (Cont.comp fs k) v = step_normal fs k v
-    step_ret (Cont.fix fs k) v =
-        if List.head_i v ≡ᵖ 0
-        then step_ret k (List.tail v)
-        else step_normal fs (Cont.fix fs k) (List.tail v)
+      unfoldable pub Reachesᵖ : (M : Machine Γ Λ) → Cfg Γ Λ → Cfg Γ Λ → Ω
+      Reachesᵖ M a b = Relation.ReflTransGenᵖ (λ a b. b ∈ᵖ step M a) a b
 
-    -- If we are not done (in `Cfg.halt` state), then we must be still stuck on a
-    -- continuation, so this main loop calls `step_ret` with the new continuation. The
-    -- overall `step` function transitions from one `Cfg` to another, only halting at
-    -- the `Cfg.halt` state.
-    unfoldable pub step : Cfg → Option Cfg
-    step a = elim a [ Cfg.halt _ ↦ none | Cfg.ret k v ↦ some (step_ret k v) ]
+      -- The statement `Reaches M s₁ s₂` means that `s₂` is obtained
+      -- starting from `s₁` after a finite number of steps.
+      abbrev pub Reaches : (M : Machine Γ Λ) → Cfg Γ Λ → Cfg Γ Λ → Type 0
+      Reaches M a b = El (Reachesᵖ M a b)
 
-    -- In order to extract a compositional semantics from the sequential execution behavior of
-    -- configurations, we observe that continuations have a monoid structure, with
-    -- `Cont.halt` as the unit and `Cont-then` as the multiplication.
-    -- `Cont-then k₁ k₂` runs `k₁` until it halts, and then takes the result of `k₁`
-    -- and passes it to `k₂`.
-    --
-    -- We will not prove it is associative (although it is), but we are instead interested in the
-    -- associativity law k₂ (eval c k₁) = eval c (Cont-then k₁ k₂). This holds at both
-    -- the sequential and compositional levels, and allows us to express running a machine without
-    -- the ambient continuation and relate it to the original machine's evaluation steps. In the
-    -- literature this is usually where one uses Turing machines embedded inside other Turing
-    -- machines, but this approach allows us to avoid changing the ambient type `Cfg` in the middle
-    -- of the recursion.
-    unfoldable pub Cont-then : Cont → Cont → Cont
-    Cont-then Cont.halt k' = k'
-    Cont-then (Cont.cons₁ fs as' k) k' = Cont.cons₁ fs as' (Cont-then k k')
-    Cont-then (Cont.cons₂ ns k) k' = Cont.cons₂ ns (Cont-then k k')
-    Cont-then (Cont.comp fs k) k' = Cont.comp fs (Cont-then k k')
-    Cont-then (Cont.fix fs k) k' = Cont.fix fs (Cont-then k k')
+      -- The initial configuration.
+      unfoldable pub init : (l : List Γ) → Cfg Γ Λ
+      init l = record { q = default; Tape = Tape.mk₁ l }
 
-    pub mod Cont where
-      pub then_eval : {k k' : Cont} {v : List ℕ}
-          → eval (Cont-then k k') v ≡ (eval k v >>=⟨ Part.monad.to_bind ⟩ eval k')
-      unfolding eval Cont-then
-      then_eval {k} {k'} {v} = go k v
+      -- Evaluate a Turing machine on initial input to a final state,
+      -- if it terminates.
+      unfoldable pub eval : (M : Machine Γ Λ) (l : List Γ) → Part (ListBlank Γ)
+      eval M l = Part.map (λ c. Tape.right₀ c.Tape) (StateTransition.eval (step M) (init l))
+
+    pub mod Reaches where
+      mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃inhΛ : Inhabited Λ⦄ ⦃inhΓ : Inhabited Γ⦄
+          {M : Machine Γ Λ} {a b : Cfg Γ Λ} where
+        pub fold : (h : Relation.ReflTransGen (λ a b. b ∈ᵖ step M a) a b) → Reaches M a b
+        unfolding Reachesᵖ
+        fold h = h
+
+        pub «unfold» : (h : Reaches M a b) → Relation.ReflTransGen (λ a b. b ∈ᵖ step M a) a b
+        unfolding Reachesᵖ
+        «unfold» h = h
+
+    mod _ {ℓ κ} {Γ : Type ℓ} {Λ : Type κ} ⦃inhΛ : Inhabited Λ⦄ (M : Machine Γ Λ) (S : Set Λ) where
+      unfoldable pub Supportsᵖ : Ω
+      unfolding Machine
+      Supportsᵖ = code_of (
+          default {α = Λ} ∈ S
+          × ((q : Λ) (a : Γ) (q' : Λ) (s : Stmt Γ) → （ q' ， s ） ∈ M q a → q ∈ S → q' ∈ S))
+
+      -- The raw definition of a Turing machine does not require that
+      -- `Γ` and `Λ` are finite, and in practice we will be interested
+      -- in the infinite `Λ` case. We recover instead a notion of
+      -- "effectively finite" Turing machines, which only make use of a
+      -- finite subset of their states. We say that a set `S ⊆ Λ`
+      -- supports a Turing machine `M` if `S` is closed under the
+      -- transition function and contains the initial state.
+      abbrev pub Supports : Type 0
+      Supports = El Supportsᵖ
+
+    mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ ⦃inhΛ : Inhabited Λ⦄ where
+      pub step-Supports :
+          ⦃inhΓ : Inhabited Γ⦄ (M : Machine Γ Λ) {S : Set Λ} (ss : Supports M S) {c c' : Cfg Γ Λ}
+          → c' ∈ step M c
+          → c.q ∈ S
+          → c'.q ∈ S
+      unfolding Supportsᵖ step ◌∈ᵖ◌
+      step-Supports M ss {c} h₁ h₂ =
+          obtain (Option.map-eq-some_iff.0 (out_eq h₁))
+            λ p (h, e). rw (← e) (ss ⬝₁ ⬝ c.q ⬝ c.Tape.head ⬝ p.0 ⬝ p.1 ⬝ in_eq h ⬝ h₂)
+
+      pub univ-Supports : (M : Machine Γ Λ) → Supports M Set.univ
+      unfolding Nat.Subtype.denumerable Nat.pred Nat.shift_right Nat.sub Supportsᵖ
+      univ-Supports M = in_and (Set.mem-univ default) (in_all₆ λ q a q' s _ _. Set.mem-univ q')
+
+    pub mod Stmt where
+      -- Map a TM statement across a function. This does nothing to move statements and maps the
+      -- write values.
+      unfoldable pub map {ℓ κ} :
+          {Γ : Type ℓ} ⦃inhΓ : Inhabited Γ⦄ {Γ' : Type κ} ⦃inhΓ' : Inhabited Γ'⦄
+          (f : PointedMap Γ Γ')
+          → Stmt Γ
+          → Stmt Γ'
+      map f a = elim a [ Stmt.move d ↦ Stmt.move d | Stmt.write a ↦ Stmt.write (f.f a) ]
+
+    pub mod Cfg where
+      -- Map a configuration across a function, given `f : Γ → Γ'` a map of the alphabets and
+      -- `g : Λ → Λ'` a map of the machine states.
+      unfoldable pub map {ℓ κ μ ν} :
+          {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ ⦃inhΓ : Inhabited Γ⦄ {Γ' : Type κ} ⦃cΓ' : Coded Γ'⦄
+          ⦃inhΓ' : Inhabited Γ'⦄ {Λ : Type μ} {Λ' : Type ν} (f : PointedMap Γ Γ') (g : Λ → Λ')
+          → Cfg Γ Λ
+          → Cfg Γ' Λ'
+      map f g a = record { q = g a.q; Tape = Tape.map f a.Tape }
+
+    pub mod Machine where
+      -- Because the state transition function uses the alphabet and machine states in both the
+      -- input and output, to map a machine from one alphabet and machine state space to another we
+      -- need functions in both directions, essentially an equivalence without the laws.
+      unfoldable pub map {ℓ κ μ ν} :
+          {Γ : Type ℓ} ⦃inhΓ : Inhabited Γ⦄ {Γ' : Type κ} ⦃inhΓ' : Inhabited Γ'⦄ {Λ : Type μ}
+          ⦃inhΛ : Inhabited Λ⦄ {Λ' : Type ν} ⦃inhΛ' : Inhabited Λ'⦄ (M : Machine Γ Λ)
+          (f₁ : PointedMap Γ Γ') (f₂ : PointedMap Γ' Γ) (g₁ : Λ → Λ') (g₂ : Λ' → Λ)
+          → Machine Γ' Λ'
+      unfolding Machine
+      map M f₁ f₂ g₁ g₂ x x' = Option.map (Prod.map g₁ (Stmt.map f₁)) (M (g₂ x) (f₂.f x'))
+
+      pub map-step {ℓ κ μ ν} :
+          {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ ⦃inhΓ : Inhabited Γ⦄ {Γ' : Type κ} ⦃cΓ' : Coded Γ'⦄
+          ⦃inhΓ' : Inhabited Γ'⦄ {Λ : Type μ} ⦃cΛ : Coded Λ⦄ ⦃inhΛ : Inhabited Λ⦄ {Λ' : Type ν}
+          ⦃cΛ' : Coded Λ'⦄ ⦃inhΛ' : Inhabited Λ'⦄ (M : Machine Γ Λ) (f₁ : PointedMap Γ Γ')
+          (f₂ : PointedMap Γ' Γ) (g₁ : Λ → Λ') (g₂ : Λ' → Λ) {S : Set Λ}
+          (f₂₁ : RightInverse f₁.f f₂.f) (g₂₁ : (q : Λ) → q ∈ S → g₂ (g₁ q) ≡ q) (c : Cfg Γ Λ)
+          → c.q ∈ S
+          → Option.map (Cfg.map f₁ g₁) (step M c) ≡ step (map M f₁ f₂ g₁ g₂) (Cfg.map f₁ g₁ c)
+      unfolding Cfg.map Machine map Stmt.map step Tape.map
+      map-step {Γ} {Λ} M f₁ f₂ g₁ g₂ f₂₁ g₂₁ c h = go (M c.q c.Tape.head) refl
         where
-          B : {x : Part (List ℕ)} {f g : List ℕ → Part (List ℕ)}
-              → ((a : List ℕ) → f a ≡ g a)
-              → ◌>>=◌ {m = λ α. Part α.carrier} x f ≡ ◌>>=◌ {m = λ α. Part α.carrier} x g
-          B {x} h = ap (◌>>=◌ {m = λ α. Part α.carrier} x) (fun_ext h)
+          go : (o : Option (Λ × Stmt Γ))
+              → M c.q c.Tape.head ≡ o
+              → Option.map (Cfg.map f₁ g₁) (step M c) ≡ step (map M f₁ f₂ g₁ g₂) (Cfg.map f₁ g₁ c)
+          go none e = rw (g₂₁ c.q h, Tape.map-fst f₁ c.Tape, out_eq (enc f₂₁ ⬝ c.Tape.head), e) refl
+          go (some (q', Stmt.move d)) e =
+              rw (g₂₁ c.q h, Tape.map-fst f₁ c.Tape, out_eq (enc f₂₁ ⬝ c.Tape.head), e,
+                  Tape.map-move)
+                refl
+          go (some (q', Stmt.write a)) e =
+              rw (g₂₁ c.q h, Tape.map-fst f₁ c.Tape, out_eq (enc f₂₁ ⬝ c.Tape.head), e,
+                  Tape.map-write)
+                refl
 
-          A : (x : Part (List ℕ)) (f g : List ℕ → Part (List ℕ))
-              → ◌>>=◌ {m = λ α. Part α.carrier} x (λ y. ◌>>=◌ {m = λ α. Part α.carrier} (f y) g)
-                ≡ ◌>>=◌ {m = λ α. Part α.carrier} (◌>>=◌ {m = λ α. Part α.carrier} x f) g
-          A x f g = sym (
-              LawfulMonad.bind_assoc {m = λ α. Part α.carrier}
-                ⦃cm = λ β. let instance cβ = β.coded in Part.coded⦄ x f g)
+    pub map-init {ℓ κ μ ν} :
+        {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ ⦃inhΓ : Inhabited Γ⦄ {Γ' : Type κ} ⦃cΓ' : Coded Γ'⦄
+        ⦃inhΓ' : Inhabited Γ'⦄ {Λ : Type μ} ⦃cΛ : Coded Λ⦄ ⦃inhΛ : Inhabited Λ⦄ {Λ' : Type ν}
+        ⦃cΛ' : Coded Λ'⦄ ⦃inhΛ' : Inhabited Λ'⦄ (f₁ : PointedMap Γ Γ') (g₁ : PointedMap Λ Λ')
+        (l : List Γ)
+        → Cfg.map f₁ g₁.f (init l) ≡ init (List.map f₁.f l)
+    unfolding Cfg.map init
+    map-init f₁ g₁ l =
+        ap₂ (λ a t. record { q = a; Tape = t }) (PointedMap.map-pt g₁) (Tape.map-mk₁ f₁ l)
 
-          go : (j : Cont) (w : List ℕ)
-              → eval (Cont-then j k') w ≡ ◌>>=◌ {m = λ α. Part α.carrier} (eval j w) (eval k')
-          go Cont.halt w = sym (
-              LawfulMonad.pure-bind {m = λ α. Part α.carrier}
-                ⦃cm = λ β. let instance cβ = β.coded in Part.coded⦄ w (eval k'))
-          go (Cont.cons₁ fs a j) w =
-              B (λ ns. go j (List.head_i w ∷ ns))
-              ∙ A (Code.eval fs a) (λ ns. eval j (List.head_i w ∷ ns)) (eval k')
-          go (Cont.cons₂ ns j) w = go j (List.head_i ns ∷ w)
-          go (Cont.comp f j) w = B (go j) ∙ A (Code.eval f w) (eval j) (eval k')
-          go (Cont.fix f j) w =
-              by_em (El (List.head_i w ≡ᵖ 0))
-                (λ h. rw (ite-eq_left h, ite-eq_left h) (go j (List.tail w)))
-                λ n.
-                  rw (ite-eq_right n, ite-eq_right n)
-                    (B (go j) ∙ A (Code.eval (Code.fix f) (List.tail w)) (eval j) (eval k'))
+    pub mod Machine where
+      pub map-Respects {ℓ κ μ ν} :
+          {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ ⦃inhΓ : Inhabited Γ⦄ {Γ' : Type κ} ⦃cΓ' : Coded Γ'⦄
+          ⦃inhΓ' : Inhabited Γ'⦄ {Λ : Type μ} ⦃cΛ : Coded Λ⦄ ⦃inhΛ : Inhabited Λ⦄ {Λ' : Type ν}
+          ⦃cΛ' : Coded Λ'⦄ ⦃inhΛ' : Inhabited Λ'⦄ (M : Machine Γ Λ) (f₁ : PointedMap Γ Γ')
+          (f₂ : PointedMap Γ' Γ) (g₁ : PointedMap Λ Λ') (g₂ : Λ' → Λ) {S : Set Λ}
+          (ss : Supports M S) (f₂₁ : RightInverse f₁.f f₂.f)
+          (g₂₁ : (q : Λ) → q ∈ S → g₂ (g₁.f q) ≡ q)
+          → StateTransition.Respects
+              (step M)
+              (step (map M f₁ f₂ g₁.f g₂))
+              λ a b. a.q ∈ᵖ S ∧ᵖ Cfg.map f₁ g₁.f a ≡ᵖ b
+      unfolding StateTransition.Reaches₁ᵖ
+      map-Respects {Γ} {Γ'} {Λ} {Λ'} M f₁ f₂ g₁ g₂ {S} ss f₂₁ g₂₁ =
+          StateTransition.Respects.fold λ c b hc. go c b (hc ⬝₀) (out_eq (hc ⬝₁)) (step M c) refl
+        where
+          go : (c : Cfg Γ Λ) (b : Cfg Γ' Λ')
+              → c.q ∈ S
+              → Cfg.map f₁ g₁.f c ≡ b
+              → (o : Option (Cfg Γ Λ)) → step M c ≡ o
+              → El (elim o as (λ _. Ω) [
+                | none ↦ step (map M f₁ f₂ g₁.f g₂) b ≡ᵖ none
+                | some b₁ ↦ ∃ᵖ λ (b₂ : Cfg Γ' Λ').
+                    (b₁.q ∈ᵖ S ∧ᵖ Cfg.map f₁ g₁.f b₁ ≡ᵖ b₂)
+                    ∧ᵖ StateTransition.Reaches₁ᵖ (step (map M f₁ f₂ g₁.f g₂)) b b₂
+              ])
+          go c b cs hb none e = in_eq (
+              ap (step (map M f₁ f₂ g₁.f g₂)) (sym hb)
+              ∙ sym (map-step M f₁ f₂ g₁.f g₂ f₂₁ g₂₁ c cs)
+              ∙ ap (Option.map (Cfg.map f₁ g₁.f)) e)
+          go c b cs hb (some c') e = in_ex (Cfg.map f₁ g₁.f c') (
+              in_and (in_and (step-Supports M ss (Option.mem_def.1 e) cs) in_refl) (
+                Relation.TransGen.single (Option.mem_def.1 (
+                  ap (step (map M f₁ f₂ g₁.f g₂)) (sym hb)
+                  ∙ sym (map-step M f₁ f₂ g₁.f g₂ f₂₁ g₂₁ c cs)
+                  ∙ ap (Option.map (Cfg.map f₁ g₁.f)) e))))
 
-    -- The `then k` function is a "configuration homomorphism". Its operation on states is to append
-    -- `k` to the continuation of a `Cfg.ret` state, and to run `k` on `v` if we are in the
-    -- `Cfg.halt v` state.
-    unfoldable pub Cfg-then : Cfg → Cont → Cfg
-    Cfg-then a = elim a [
-      | Cfg.halt v ↦ λ k'. step_ret k' v
-      | Cfg.ret k v ↦ λ k'. Cfg.ret (Cont-then k k') v
-    ]
+  from Tm0.Stmt use coded as Tm0-Stmt-coded, inhabited as Tm0-Stmt-inhabited
+  from Tm0.Machine use coded as Tm0-Machine-coded, inhabited as Tm0-Machine-inhabited
+  from Tm0.Cfg use coded as Tm0-Cfg-coded, inhabited as Tm0-Cfg-inhabited
 
-    -- The `step_normal` function respects the `then k'` homomorphism. Note that this
-    -- is an exact equality, not a simulation; the original and embedded machines move in lock-step
-    -- until the embedded machine reaches the halt state.
-    pub step_normal_then : (c : Code) (k k' : Cont) (v : List ℕ)
-        → step_normal c (Cont-then k k') v ≡ Cfg-then (step_normal c k v) k'
-    unfolding Cfg-then Cont-then step_normal
-    step_normal_then Code.zero' k k' v = refl
-    step_normal_then Code.succ k k' v = refl
-    step_normal_then Code.tail k k' v = refl
-    step_normal_then (Code.cons f fs) k k' v = step_normal_then f (Cont.cons₁ fs v k) k' v
-    step_normal_then (Code.comp f g) k k' v = step_normal_then g (Cont.comp f k) k' v
-    step_normal_then (Code.case f g) k k' v =
-        elim (List.head_i v)
-          as (λ n.
-            Nat.rec (step_normal f (Cont-then k k') (List.tail v))
-              (λ y _. step_normal g (Cont-then k k') (y ∷ List.tail v)) n
-            ≡ Cfg-then
-                (Nat.rec (step_normal f k (List.tail v)) (λ y _. step_normal g k (y ∷ List.tail v))
-                  n)
-                k') [
-                  | zero ↦ step_normal_then f k k' (List.tail v)
-                  | suc y ↦ step_normal_then g k k' (y ∷ List.tail v)
+  -- ## The TM1 model
+  --
+  -- The TM1 model is a simplification and extension of TM0 (Post-Turing model) in the direction of
+  -- Wang B-machines. The machine's internal state is extended with a (finite) store `σ` of
+  -- variables that may be accessed and updated at any time.
+  --
+  -- A machine is given by a `Λ` indexed set of procedures or functions. Each function has a body
+  -- which is a statement. Most of the regular commands are allowed to use the current value `a` of
+  -- the local variables and the value `T.head` on the tape to calculate what to write or how to
+  -- change local state, but the statements themselves have a fixed structure. The statements can be
+  -- as follows:
+  --
+  -- * `move d q`: move left or right, and then do `q`
+  -- * write f q, with f : Γ → σ → Γ: write f a h to the tape, where h is the head of T, then do `q`
+  -- * `Turing.Tm1.Stmt.load f q` with `f : Γ → σ → σ`: change the internal state to `f a T.head`
+  -- * `Turing.Tm1.Stmt.branch f qtrue qfalse` with `f : Γ → σ → Bool`: If `f a T.head` is true, do
+  --   `qtrue`, else `qfalse`
+  -- * `Turing.Tm1.Stmt.goto f` with `f : Γ → σ → Λ`: Go to label `f a T.head`
+  -- * `halt`: Transition to the halting state, which halts on the following step
+  --
+  -- Note that here most statements do not have labels; `Turing.Tm1.Stmt.goto` commands can only go
+  -- to a new function. Only the `Turing.Tm1.Stmt.goto` and `Turing.Tm1.Stmt.halt` statements
+  -- actually take a step; the rest is done by recursion on statements and so take 0 steps. (There
+  -- is a uniform bound on how many statements can be executed before the next
+  -- `Turing.Tm1.Stmt.goto`, so this is an O(1) speedup with the constant depending on the machine.)
+  --
+  -- The `Turing.Tm1.Stmt.halt` command has a one step stutter before actually halting so that any
+  -- changes made before the halt have a chance to be "committed", since the evaluation relation
+  -- uses the final configuration before the halt as the output, and `Turing.Tm1.Stmt.move` and
+  -- `Turing.Tm1to1.Λ'.write` etc. take 0 steps in this model.
+
+  pub mod Tm1 where
+    -- The TM1 model is a simplification and extension of TM0
+    -- (Post-Turing model) in the direction of Wang B-machines. The machine's
+    -- internal state is extended with a (finite) store `σ` of variables
+    -- that may be accessed and updated at any time.
+    -- A machine is given by a `Λ` indexed set of procedures or functions.
+    -- Each function has a body which is a `Stmt`, which can either be a
+    -- `move` or `write` command, a `branch` (if statement based on the
+    -- current tape value), a `load` (set the variable value),
+    -- a `goto` (call another function), or `halt`. Note that here
+    -- most statements do not have labels; `goto` commands can only
+    -- go to a new function. All commands have access to the variable value
+    -- and current tape value.
+    pub data Stmt {ℓ κ μ} (Γ : Type ℓ) (Λ : Type κ) (σ : Type μ) : Type (ℓ ⊔ κ ⊔ μ) where
+      move : Dir → Stmt Γ Λ σ → Stmt Γ Λ σ
+      write : (Γ → σ → Γ) → Stmt Γ Λ σ → Stmt Γ Λ σ
+      load : (Γ → σ → σ) → Stmt Γ Λ σ → Stmt Γ Λ σ
+      branch : (Γ → σ → Bool) → Stmt Γ Λ σ → Stmt Γ Λ σ → Stmt Γ Λ σ
+      goto : (Γ → σ → Λ) → Stmt Γ Λ σ
+      halt : Stmt Γ Λ σ
+
+    pub mod Stmt where
+      mod _ {ℓ κ μ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ}
+          ⦃cσ : Coded σ⦄ where
+        abbrev pub code : Stmt Γ Λ σ → V⁰ {ℓ ⊔ κ ⊔ μ}
+        code (Stmt.move a a') = ind_tag 0 (ind_pair (leaf a) (code a'))
+        code (Stmt.write a a') = ind_tag 1 (ind_pair (leaf a) (code a'))
+        code (Stmt.load a a') = ind_tag 2 (ind_pair (leaf a) (code a'))
+        code (Stmt.branch a a' a'') = ind_tag 3 (ind_pair (leaf a) (ind_pair (code a') (code a'')))
+        code (Stmt.goto a) = ind_tag 4 (leaf a)
+        code Stmt.halt = ind_tag 5 ind_nil
+
+        abbrev pub code_inj :
+            (x y : Stmt Γ Λ σ) → Prf (code x ≡ code y) → Id {ℓ ⊔ κ ⊔ μ} (Stmt Γ Λ σ) x y
+        code_inj (Stmt.move _ a) (Stmt.move _ a') p =
+            Root.Id.cong₂ Stmt.move (leaf_inj (first_of (untag p)))
+              (code_inj a a' (rest_of (untag p)))
+        code_inj (Stmt.write _ a) (Stmt.write _ a') p =
+            Root.Id.cong₂ Stmt.write (leaf_inj (first_of (untag p)))
+              (code_inj a a' (rest_of (untag p)))
+        code_inj (Stmt.load _ a) (Stmt.load _ a') p =
+            Root.Id.cong₂ Stmt.load (leaf_inj (first_of (untag p)))
+              (code_inj a a' (rest_of (untag p)))
+        code_inj (Stmt.branch _ a a') (Stmt.branch _ a'' a''') p =
+            Root.Id.cong₃ Stmt.branch (leaf_inj (first_of (untag p)))
+              (code_inj a a'' (first_of (rest_of (untag p))))
+              (code_inj a' a''' (rest_of (rest_of (untag p))))
+        code_inj (Stmt.goto _) (Stmt.goto _) p = Root.Id.cong Stmt.goto (leaf_inj (untag p))
+        code_inj Stmt.halt Stmt.halt _ = Id.refl
+        code_inj _ _ p = tags_apart p tt
+
+        instance abbrev pub coded : Coded (Stmt Γ Λ σ)
+        coded = record { code = code; inj = code_inj }
+
+      instance abbrev pub inhabited {ℓ κ μ} :
+          (Γ : Type ℓ) (Λ : Type κ) (σ : Type μ) → Inhabited (Stmt Γ Λ σ)
+      inhabited Γ Λ σ = record { default = Stmt.halt }
+
+    from Stmt use coded as Stmt-coded, inhabited as Stmt-inhabited
+
+    -- The configuration of a TM1 machine is given by the currently
+    -- evaluating statement, the variable store value, and the tape.
+    pub record Cfg {ℓ κ μ} (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (Λ : Type κ) (σ : Type μ)
+        ⦃inhΓ : Inhabited Γ⦄ : Type (ℓ ⊔ κ ⊔ μ) where
+      -- The statement (if any) which is currently evaluated
+      pub l : Option Λ
+      -- The current value of the variable store
+      pub var : σ
+      -- The current state of the tape
+      pub Tape : Turing.Tape Γ
+
+    pub mod Cfg where
+      instance pub coded {ℓ κ μ} :
+          {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+          ⦃inhΓ : Inhabited Γ⦄
+          → Coded (Cfg Γ Λ σ)
+      coded = hlevel (codes, Option.coded, Tape.coded)
+
+      instance abbrev pub inhabited {ℓ κ μ} :
+          (Γ : Type ℓ) ⦃cΓ : Coded Γ⦄ (Λ : Type κ) (σ : Type μ) ⦃inhΓ : Inhabited Γ⦄
+          ⦃inhσ : Inhabited σ⦄
+          → Inhabited (Cfg Γ Λ σ)
+      inhabited Γ Λ σ = record { default = record { l = default; var = default; Tape = default } }
+
+    from Cfg use coded as Cfg-coded, inhabited as Cfg-inhabited
+
+    mod _ {ℓ κ μ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} {σ : Type μ} ⦃inhΓ : Inhabited Γ⦄ where
+      -- The semantics of TM1 evaluation.
+      unfoldable pub step_aux : Stmt Γ Λ σ → σ → Tape Γ → Cfg Γ Λ σ
+      step_aux (Stmt.move d q) v T = step_aux q v (Tape.move d T)
+      step_aux (Stmt.write a' q) v T = step_aux q v (Tape.write (a' T.head v) T)
+      step_aux (Stmt.load s q) v T = step_aux q (s T.head v) T
+      step_aux (Stmt.branch p q q₂) v T = cond (p T.head v) (step_aux q v T) (step_aux q₂ v T)
+      step_aux (Stmt.goto l) v T = record { l = some (l T.head v); var = v; Tape = T }
+      step_aux Stmt.halt v T = record { l = none; var = v; Tape = T }
+
+      -- The state transition function.
+      unfoldable pub step : (M : Λ → Stmt Γ Λ σ) → Cfg Γ Λ σ → Option (Cfg Γ Λ σ)
+      step M a = elim a.l [ none ↦ none | some l ↦ some (step_aux (M l) a.var a.Tape) ]
+
+    mod _ {ℓ κ μ} {Γ : Type ℓ} {Λ : Type κ} {σ : Type μ} (S : Finset Λ) where
+      unfoldable pub SupportsStmtᵖ : Stmt Γ Λ σ → Ω
+      SupportsStmtᵖ (Stmt.move _ q) = SupportsStmtᵖ q
+      SupportsStmtᵖ (Stmt.write _ q) = SupportsStmtᵖ q
+      SupportsStmtᵖ (Stmt.load _ q) = SupportsStmtᵖ q
+      SupportsStmtᵖ (Stmt.branch _ q q₂) = SupportsStmtᵖ q ∧ᵖ SupportsStmtᵖ q₂
+      SupportsStmtᵖ (Stmt.goto l) = ∀₂ᵖ λ (a : Γ) (v : σ). l a v ∈ᵖ S
+      SupportsStmtᵖ Stmt.halt = ⊤ᵖ
+
+      -- A set `S` of labels supports the statement `q` if all the `goto`
+      -- statements in `q` refer only to other functions in `S`.
+      abbrev pub SupportsStmt : Stmt Γ Λ σ → Type 0
+      SupportsStmt a = El (SupportsStmtᵖ a)
+
+    mod _ {ℓ κ μ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ}
+        ⦃cσ : Coded σ⦄ where
+      -- The subterm closure of a statement.
+      unfoldable pub stmts₁ : Stmt Γ Λ σ → Finset (Stmt Γ Λ σ)
+      stmts₁ (Stmt.move a' q) =
+          insert ⦃i = Finset.has_insert ⦃dα = classical_eq⦄⦄ (Stmt.move a' q) (stmts₁ q)
+      stmts₁ (Stmt.write a' q) =
+          insert ⦃i = Finset.has_insert ⦃dα = classical_eq⦄⦄ (Stmt.write a' q) (stmts₁ q)
+      stmts₁ (Stmt.load a' q) =
+          insert ⦃i = Finset.has_insert ⦃dα = classical_eq⦄⦄ (Stmt.load a' q) (stmts₁ q)
+      stmts₁ (Stmt.branch a' q q₂) =
+          let instance iσ = classical_eq {α = Stmt Γ Λ σ} in
+          insert (Stmt.branch a' q q₂) (stmts₁ q ∪ stmts₁ q₂)
+      stmts₁ (Stmt.goto a') = ｛ Stmt.goto a' ｝ᶠ
+      stmts₁ Stmt.halt = ｛ Stmt.halt ｝ᶠ
+
+      pub stmts₁_self : {q : Stmt Γ Λ σ} → q ∈ stmts₁ q
+      unfolding stmts₁
+      stmts₁_self {q = Stmt.move d q} = Finset.mem-insert_self ⦃dα = _⦄ _ _
+      stmts₁_self {q = Stmt.write b q} = Finset.mem-insert_self ⦃dα = _⦄ _ _
+      stmts₁_self {q = Stmt.load b q} = Finset.mem-insert_self ⦃dα = _⦄ _ _
+      stmts₁_self {q = Stmt.branch b q r} = Finset.mem-insert_self ⦃dα = _⦄ _ _
+      stmts₁_self {q = Stmt.goto b} = Finset.mem-singleton_self _
+      stmts₁_self {q = Stmt.halt} = Finset.mem-singleton_self _
+
+      pub stmts₁_trans : {q₁ q₂ : Stmt Γ Λ σ} → q₁ ∈ stmts₁ q₂ → stmts₁ q₁ ⊆ stmts₁ q₂
+      unfolding stmts₁ ◌≤ᵖ◌
+      stmts₁_trans {q₁} {q₂} h = enc (go q₂ h)
+        where
+          go : (q : Stmt Γ Λ σ) → q₁ ∈ stmts₁ q → (a : Stmt Γ Λ σ) → a ∈ stmts₁ q₁ → a ∈ stmts₁ q
+          go (Stmt.move d q) hq a ha =
+              or_elim ((Finset.mem-insert ⦃dα = _⦄).0 hq) (λ e. rw e at ha)
+                λ h'. Finset.mem-insert_of_mem ⦃dα = _⦄ (go q h' a ha)
+          go (Stmt.write f q) hq a ha =
+              or_elim ((Finset.mem-insert ⦃dα = _⦄).0 hq) (λ e. rw e at ha)
+                λ h'. Finset.mem-insert_of_mem ⦃dα = _⦄ (go q h' a ha)
+          go (Stmt.load f q) hq a ha =
+              or_elim ((Finset.mem-insert ⦃dα = _⦄).0 hq) (λ e. rw e at ha)
+                λ h'. Finset.mem-insert_of_mem ⦃dα = _⦄ (go q h' a ha)
+          go (Stmt.branch p r s) hq a ha =
+              or_elim ((Finset.mem-insert ⦃dα = _⦄).0 hq) (λ e. rw e at ha)
+                λ h'.
+                  or_elim ((Finset.mem-union ⦃dα = _⦄).0 h')
+                    (λ h₁.
+                      Finset.mem-insert_of_mem ⦃dα = _⦄
+                        (Finset.mem-union_left ⦃dα = _⦄ (stmts₁ s) (go r h₁ a ha)))
+                    λ h₂.
+                      Finset.mem-insert_of_mem ⦃dα = _⦄
+                        (Finset.mem-union_right ⦃dα = _⦄ (stmts₁ r) (go s h₂ a ha))
+          go (Stmt.goto l) hq a ha = rw (Finset.mem-singleton.0 hq) at ha
+          go Stmt.halt hq a ha = rw (Finset.mem-singleton.0 hq) at ha
+
+      pub stmts₁-SupportsStmt_mono :
+          {S : Finset Λ} {q₁ q₂ : Stmt Γ Λ σ} (h : q₁ ∈ stmts₁ q₂) (hs : SupportsStmt S q₂)
+          → SupportsStmt S q₁
+      unfolding SupportsStmtᵖ stmts₁
+      stmts₁-SupportsStmt_mono {S} {q₁} {q₂} h hs = go q₂ h hs
+        where
+          go : (q : Stmt Γ Λ σ) → q₁ ∈ stmts₁ q → SupportsStmt S q → SupportsStmt S q₁
+          go (Stmt.move a q) h hs =
+              or_elim ((Finset.mem-insert ⦃dα = classical_eq⦄).0 h) (λ e. rw e hs) λ h'. go q h' hs
+          go (Stmt.write a q) h hs =
+              or_elim ((Finset.mem-insert ⦃dα = classical_eq⦄).0 h) (λ e. rw e hs) λ h'. go q h' hs
+          go (Stmt.load a q) h hs =
+              or_elim ((Finset.mem-insert ⦃dα = classical_eq⦄).0 h) (λ e. rw e hs) λ h'. go q h' hs
+          go (Stmt.branch a q q') h hs =
+              or_elim ((Finset.mem-insert ⦃dα = classical_eq⦄).0 h) (λ e. rw e hs)
+                λ h'.
+                  or_elim ((Finset.mem-union ⦃dα = classical_eq⦄).0 h') (λ h''. go q h'' (hs ⬝₀))
+                    λ h''. go q' h'' (hs ⬝₁)
+          go (Stmt.goto a) h hs = rw (Finset.mem-singleton.0 h) hs
+          go Stmt.halt h hs = rw (Finset.mem-singleton.0 h) hs
+
+      -- The set of all statements in a Turing machine, plus one extra value `none` representing the
+      -- halt state. This is used in the TM1 to TM0 reduction.
+      unfoldable pub stmts : (M : Λ → Stmt Γ Λ σ) (S : Finset Λ) → Finset (Option (Stmt Γ Λ σ))
+      stmts M S =
+          ⟦ Finset.insert_none {α = Stmt Γ Λ σ} ⟧
+            (Finset.bi_union ⦃dβ = classical_eq⦄ S λ q. stmts₁ (M q))
+
+      pub stmts_trans :
+          {M : Λ → Stmt Γ Λ σ} {S : Finset Λ} {q₁ q₂ : Stmt Γ Λ σ} (h₁ : q₁ ∈ stmts₁ q₂)
+          → some q₂ ∈ stmts M S
+          → some q₁ ∈ stmts M S
+      unfolding stmts ◌≤ᵖ◌
+      stmts_trans {q₁} {q₂} h₁ h = Finset.mem-insert_none.1 λ a ha.
+          let e : q₁ ≡ a = ap (λ o. elim o [ none ↦ q₁ | some x ↦ x ]) (Option.mem_def.0 ha) in
+          rw (← e) (
+            obtain
+              ((Finset.mem-bi_union ⦃dβ = _⦄).0
+                (Finset.mem-insert_none.0 h q₂ (Option.mem_def.1 refl)))
+              λ l p. (Finset.mem-bi_union ⦃dβ = _⦄).1 (∣ (l, (p.0, stmts₁_trans p.1 ⬝ q₁ ⬝ h₁)) ∣₁))
+
+    mod _ {ℓ κ μ} {Γ : Type ℓ} {Λ : Type κ} {σ : Type μ} ⦃inhΛ : Inhabited Λ⦄ (M : Λ → Stmt Γ Λ σ)
+        (S : Finset Λ) where
+      unfoldable pub Supportsᵖ : Ω
+      Supportsᵖ = code_of (default {α = Λ} ∈ S × ((q : Λ) → q ∈ S → SupportsStmt S (M q)))
+
+      -- A set `S` of labels supports machine `M` if all the `goto`
+      -- statements in the functions in `S` refer only to other functions
+      -- in `S`.
+      abbrev pub Supports : Type 0
+      Supports = El Supportsᵖ
+
+    pub mod Supports where
+      mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} where
+        mod _ {μ} ⦃cΛ : Coded Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃inhΛ : Inhabited Λ⦄ where
+          pub «unfold» : {M : Λ → Stmt Γ Λ σ} {S : Finset Λ} (h : Supports M S)
+              → default {α = Λ} ∈ S × ((q : Λ) → q ∈ S → SupportsStmt S (M q))
+          unfolding Supportsᵖ
+          «unfold» h = dec h
+
+    mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} where
+      mod _ {μ} ⦃cΛ : Coded Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃inhΛ : Inhabited Λ⦄ where
+        pub stmts-SupportsStmt :
+            {M : Λ → Stmt Γ Λ σ} {S : Finset Λ} {q : Stmt Γ Λ σ} (ss : Supports M S)
+            → some q ∈ stmts M S
+            → SupportsStmt S q
+        unfolding stmts
+        stmts-SupportsStmt {q} ss h =
+            obtain
+              ((Finset.mem-bi_union ⦃dβ = _⦄).0
+                (Finset.mem-insert_none.0 h q (Option.mem_def.1 refl)))
+              λ l p. stmts₁-SupportsStmt_mono p.1 ((Supports.unfold ss).1 l p.0)
+
+        pub step-Supports :
+            ⦃inhΓ : Inhabited Γ⦄ (M : Λ → Stmt Γ Λ σ) {S : Finset Λ} (ss : Supports M S)
+            {c c' : Cfg Γ Λ σ}
+            → c' ∈ step M c
+            → c.l ∈ ⟦ Finset.insert_none {α = Λ} ⟧ S
+            → c'.l ∈ ⟦ Finset.insert_none {α = Λ} ⟧ S
+        unfolding DFunLike.coe Finset.cons Finset.insert_none Multiset.Memᵖ
+            OrderEmbedding.of_map_le_iff RelEmbedding.of_map_rel_iff Set.Unwrapᵖ SetLike.coe
+            SupportsStmtᵖ step step_aux ◌∈ᵖ◌
+        step-Supports M {S} ss {c} {c'} h₁ h₂ = g c h₁ h₂
+          where
+            f : (q : Stmt Γ Λ σ) (v : σ) (T : Turing.Tape Γ)
+                → SupportsStmt S q
+                → (step_aux q v T).l ∈ ⟦ Finset.insert_none {α = Λ} ⟧ S
+            f (Stmt.move d q) v T h = f q _ _ h
+            f (Stmt.write a q) v T h = f q _ _ h
+            f (Stmt.load s q) v T h = f q _ _ h
+            f (Stmt.branch p q₁ q₂) v T h =
+                elim (p T.head v)
+                  as (λ b.
+                    (cond b (step_aux q₁ v T) (step_aux q₂ v T)).l
+                    ∈ ⟦ Finset.insert_none {α = Λ} ⟧ S) [
+                      | false ↦ f q₂ _ _ (h ⬝₁)
+                      | true ↦ f q₁ _ _ (h ⬝₀)
+                    ]
+            f (Stmt.goto l) v T h = Finset.some-mem-insert_none.1 (h ⬝ T.head ⬝ v)
+            f Stmt.halt v T h = Multiset.mem-cons_self none _
+
+            g : (e : Cfg Γ Λ σ)
+                → c' ∈ step M e
+                → e.l ∈ ⟦ Finset.insert_none {α = Λ} ⟧ S
+                → c'.l ∈ ⟦ Finset.insert_none {α = Λ} ⟧ S
+            g (record { l = none; var = v; Tape = T }) h _ = absurd (out_false (
+                  no_confusion_of_nat (λ (o : Option _). elim o [ none ↦ 0 | some _ ↦ 1 ])
+                    (Option.mem_def.0 h)))
+            g (record { l = some k; var = v; Tape = T }) h h' =
+                subst (λ (x : Cfg Γ Λ σ). x.l ∈ ⟦ Finset.insert_none {α = Λ} ⟧ S)
+                  (ap
+                    (λ (o : Option (Cfg Γ Λ σ)). elim o as (λ _. Cfg Γ Λ σ) [
+                      | none ↦ c'
+                      | some x ↦ x
+                    ])
+                    (Option.mem_def.0 h))
+                  (f (M k) v T ((Supports.unfold ss).1 k (Finset.some-mem-insert_none.0 h')))
+
+      mod _ {μ} {σ : Type μ} ⦃inhΛ : Inhabited Λ⦄ ⦃inhΓ : Inhabited Γ⦄ ⦃inhσ : Inhabited σ⦄ where
+        -- The initial state, given a finite input that is placed on the tape starting at the TM
+        -- head and going to the right.
+        unfoldable pub init : (l : List Γ) → Cfg Γ Λ σ
+        init l = record { l = some default; var = default; Tape = Tape.mk₁ l }
+
+        -- Evaluate a TM to completion, resulting in an output list on the tape (with an
+        -- indeterminate number of blanks on the end).
+        unfoldable pub eval : (M : Λ → Stmt Γ Λ σ) (l : List Γ) → Part (ListBlank Γ)
+        eval M l = Part.map (λ c. Tape.right₀ c.Tape) (StateTransition.eval (step M) (init l))
+
+  from Tm1.Stmt use coded as Tm1-Stmt-coded, inhabited as Tm1-Stmt-inhabited
+  from Tm1.Cfg use coded as Tm1-Cfg-coded, inhabited as Tm1-Cfg-inhabited
+
+  -- ## TM1 emulator in TM0
+  --
+  -- To prove that TM1 computable functions are TM0 computable, we need to reduce each TM1 program
+  -- to a TM0 program. So suppose a TM1 program is given. We take the following:
+  --
+  -- * The alphabet `Γ` is the same for both TM1 and TM0
+  -- * The set of states `Λ'` is defined to be Option Stmt₁ × σ, that is, a TM1 statement or `none`
+  --   representing halt, and the possible settings of the internal variables.
+  --   Note that this is an infinite set, because Stmt₁ is infinite. This is okay because we assume
+  --   that from the initial TM1 state, only finitely many other labels are reachable, and there are
+  --   only finitely many statements that appear in all of these functions.
+  --
+  -- Even though Stmt₁ contains a statement called `halt`, we must separate it from `none`
+  -- (`some halt` steps to `none` and `none` actually halts) because there is a one step stutter in
+  -- the TM1 semantics.
+
+  pub mod Tm1to0 where
+    -- The base machine state space is a pair of an `Option (Tm1.Stmt Γ Λ σ)` representing the
+    -- current program to be executed, or `none` for the halt state, and a `σ` which is the local
+    -- state (stored in the TM, not the tape). Because there are an infinite number of programs,
+    -- this state space is infinite, but for a finitely supported TM1 machine and a finite type `σ`,
+    -- only finitely many of these states are reachable.
+    unfoldable pub Λ' {ℓ κ μ} :
+        {Γ : Type ℓ} {Λ : Type κ} {σ : Type μ} (M : Λ → Tm1.Stmt Γ Λ σ) → Type (ℓ ⊔ κ ⊔ μ)
+    Λ' {Γ} {Λ} {σ} M = Option (Tm1.Stmt Γ Λ σ) × σ
+
+    instance unfoldable abbrev pub Λ'-coded {ℓ κ μ} :
+        {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+        {M : Λ → Tm1.Stmt Γ Λ σ}
+        → Coded (Λ' M)
+    unfolding Λ'
+    Λ'-coded {Γ} {Λ} {σ} = Prod.coded (Option (Tm1.Stmt Γ Λ σ)) σ
+
+    mod _ {ℓ κ} {Γ : Type ℓ} {Λ : Type κ} where
+      unfoldable abbrev pub Λ'-wrap {μ} :
+          {σ : Type μ} {M : Λ → Tm1.Stmt Γ Λ σ} (x : Option (Tm1.Stmt Γ Λ σ) × σ) → Λ' M
+      unfolding Λ'
+      Λ'-wrap x = x
+
+      instance abbrev pub Λ'-inhabited {μ} :
+          ⦃inhΛ : Inhabited Λ⦄ {σ : Type μ} ⦃inhσ : Inhabited σ⦄ (M : Λ → Tm1.Stmt Γ Λ σ)
+          → Inhabited (Λ' M)
+      Λ'-inhabited M = record { default = Λ'-wrap (some (M default), default) }
+
+      -- The core TM1 → TM0 translation function. Here `s` is the current value on the tape, and the
+      -- argument of type `Tm1.Stmt Γ Λ σ` is the TM1 statement to translate, with local state
+      -- `v : σ`. We evaluate all regular instructions recursively until we reach either a
+      -- `Tm1.Stmt.move` or `Turing.Tm1to1.Λ'.write` command, or a `Tm1.Stmt.goto`; in the
+      -- latter case we emit a dummy `Turing.Tm1to1.Λ'.write s` step and transition to the new
+      -- target location.
+      unfoldable pub tr_aux {μ} :
+          {σ : Type μ} (M : Λ → Tm1.Stmt Γ Λ σ) (s : Γ) → Tm1.Stmt Γ Λ σ → σ → Λ' M × Tm0.Stmt Γ
+      tr_aux M s (Tm1.Stmt.move d q) v = (Λ'-wrap (some q, v), Tm0.Stmt.move d)
+      tr_aux M s (Tm1.Stmt.write a' q) v = (Λ'-wrap (some q, v), Tm0.Stmt.write (a' s v))
+      tr_aux M s (Tm1.Stmt.load a' q) v = tr_aux M s q (a' s v)
+      tr_aux M s (Tm1.Stmt.branch p q q₂) v = cond (p s v) (tr_aux M s q v) (tr_aux M s q₂ v)
+      tr_aux M s (Tm1.Stmt.goto l) v = (Λ'-wrap (some (M (l s v)), v), Tm0.Stmt.write s)
+      tr_aux M s Tm1.Stmt.halt v = (Λ'-wrap (none, v), Tm0.Stmt.write s)
+
+    mod _ {ℓ κ μ} {Γ : Type ℓ} {Λ : Type κ} {σ : Type μ} {M : Λ → Tm1.Stmt Γ Λ σ} where
+      unfoldable abbrev pub Λ'-unwrap : (x : Λ' M) → Option (Tm1.Stmt Γ Λ σ) × σ
+      unfolding Λ'
+      Λ'-unwrap x = x
+
+      instance abbrev pub Λ'-wrap-cast : Wrap (Λ' M)
+      Λ'-wrap-cast = record { Inner = Option (Tm1.Stmt Γ Λ σ) × σ; fn = Λ'-wrap }
+
+      instance abbrev pub Λ'-unwrap-cast : Unwrap (Λ' M)
+      Λ'-unwrap-cast = record { Inner = Option (Tm1.Stmt Γ Λ σ) × σ; fn = Λ'-unwrap }
+
+  from Tm1to0 use Λ'-coded as Tm1to0-Λ'-coded, Λ'-inhabited as Tm1to0-Λ'-inhabited
+
+  pub mod Tm1to0 where
+    -- The translated TM0 machine (given the TM1 machine input).
+    unfoldable pub tr {ℓ κ μ} :
+        {Γ : Type ℓ} {Λ : Type κ} ⦃inhΛ : Inhabited Λ⦄ {σ : Type μ} ⦃inhσ : Inhabited σ⦄
+        (M : Λ → Tm1.Stmt Γ Λ σ)
+        → Tm0.Machine Γ (Tm1to0.Λ' M)
+    unfolding Tm0.Machine Tm1to0.Λ'
+    tr M x x' = elim x.0 [ none ↦ none | some q ↦ some (Tm1to0.tr_aux M x' q x.1) ]
+
+    mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} where
+      -- Translate configurations from TM1 to TM0.
+      unfoldable pub tr_cfg {μ} : {σ : Type μ} (M : Λ → Tm1.Stmt Γ Λ σ) ⦃inhΓ : Inhabited Γ⦄
+          → Tm1.Cfg Γ Λ σ
+          → Tm0.Cfg Γ (Λ' M)
+      unfolding Λ'
+      tr_cfg M a = record { q = (Option.map M a.l, a.var); Tape = a.Tape }
+
+      mod _ {μ} ⦃cΛ : Coded Λ⦄ ⦃inhΛ : Inhabited Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃inhσ : Inhabited σ⦄
+          (M : Λ → Tm1.Stmt Γ Λ σ) ⦃inhΓ : Inhabited Γ⦄ where
+        pub tr-Respects :
+            StateTransition.Respects (Tm1.step M) (Tm0.step (tr M)) λ c₁ c₂. tr_cfg M c₁ ≡ᵖ c₂
+        unfolding StateTransition.FRespectsᵖ StateTransition.Reaches₁ᵖ Tm0.step Tm1.step
+            Tm1.step_aux tr tr_aux tr_cfg ◌∈ᵖ◌
+        tr-Respects =
+            (StateTransition.fun-Respects
+                ⦃cσ₂ = Tm0.Cfg.coded {Γ = Γ} {Λ = Λ' M} ⦃cΛ = Λ'-coded {M = M}⦄⦄ {tr = tr_cfg M}).1
+              λ c. fr c.l c.var c.Tape
+          where
+            br : (p : Γ → σ → Bool) (q₁ q₂ : Tm1.Stmt Γ Λ σ) (v : σ) (T : Tape Γ) (b : Bool)
+                → p T.head v ≡ b
+                → StateTransition.Reaches₁
+                    (Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M))
+                    (record { q = Λ'-wrap {M = M} (some q₁, v); Tape = T })
+                    (tr_cfg M (Tm1.step_aux q₁ v T))
+                → StateTransition.Reaches₁
+                    (Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M))
+                    (record { q = Λ'-wrap {M = M} (some q₂, v); Tape = T })
+                    (tr_cfg M (Tm1.step_aux q₂ v T))
+                → StateTransition.Reaches₁
+                    (Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M))
+                    (record { q = Λ'-wrap {M = M} (some (Tm1.Stmt.branch p q₁ q₂), v); Tape = T })
+                    (tr_cfg M (cond b (Tm1.step_aux q₁ v T) (Tm1.step_aux q₂ v T)))
+            br p q₁ q₂ v T false e i₁ i₂ =
+                let instance cq = Λ'-coded {M = M} in
+                let instance cc = Tm0.Cfg.coded {Γ = Γ} {Λ = Λ' M} ⦃cΛ = cq⦄ in
+                let k : Bool → Option (Tm0.Cfg Γ (Λ' M)) = λ c.
+                  Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M) (record {
+                    q = Λ'-wrap {M = M} (some (Tm1.Stmt.branch (λ _ _. c) q₁ q₂), v);
+                    Tape = T;
+                  }) in
+                let h : Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M)
+                      (record { q = Λ'-wrap {M = M} (some (Tm1.Stmt.branch p q₁ q₂), v); Tape = T })
+                    ≡ Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M)
+                        (record { q = Λ'-wrap {M = M} (some q₂, v); Tape = T }) =
+                  ap k e in
+                (StateTransition.Reaches₁.eq ⦃cσ = cc⦄ h).1 i₂
+            br p q₁ q₂ v T true e i₁ i₂ =
+                let instance cq = Λ'-coded {M = M} in
+                let instance cc = Tm0.Cfg.coded {Γ = Γ} {Λ = Λ' M} ⦃cΛ = cq⦄ in
+                let k : Bool → Option (Tm0.Cfg Γ (Λ' M)) = λ c.
+                  Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M) (record {
+                    q = Λ'-wrap {M = M} (some (Tm1.Stmt.branch (λ _ _. c) q₁ q₂), v);
+                    Tape = T;
+                  }) in
+                let h : Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M)
+                      (record { q = Λ'-wrap {M = M} (some (Tm1.Stmt.branch p q₁ q₂), v); Tape = T })
+                    ≡ Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M)
+                        (record { q = Λ'-wrap {M = M} (some q₁, v); Tape = T }) =
+                  ap k e in
+                (StateTransition.Reaches₁.eq ⦃cσ = cc⦄ h).1 i₁
+
+            go : (s : Tm1.Stmt Γ Λ σ) (v : σ) (T : Tape Γ)
+                → StateTransition.Reaches₁
+                    (Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M))
+                    (record { q = Λ'-wrap {M = M} (some s, v); Tape = T })
+                    (tr_cfg M (Tm1.step_aux s v T))
+            go (Tm1.Stmt.move d q) v T =
+                let instance cq = Λ'-coded {M = M} in
+                let instance cc = Tm0.Cfg.coded {Γ = Γ} {Λ = Λ' M} ⦃cΛ = cq⦄ in
+                Relation.TransGen.head ⦃cα = cc⦄ (in_eq refl) (go q v (Tape.move d T))
+            go (Tm1.Stmt.write f' q) v T =
+                let instance cq = Λ'-coded {M = M} in
+                let instance cc = Tm0.Cfg.coded {Γ = Γ} {Λ = Λ' M} ⦃cΛ = cq⦄ in
+                Relation.TransGen.head ⦃cα = cc⦄ (in_eq refl) (go q v (Tape.write (f' T.head v) T))
+            go (Tm1.Stmt.load f' q) v T =
+                let instance cq = Λ'-coded {M = M} in
+                let instance cc = Tm0.Cfg.coded {Γ = Γ} {Λ = Λ' M} ⦃cΛ = cq⦄ in
+                let h : Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M)
+                      (record { q = Λ'-wrap {M = M} (some (Tm1.Stmt.load f' q), v); Tape = T })
+                    ≡ Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M)
+                        (record { q = Λ'-wrap {M = M} (some q, f' T.head v); Tape = T }) =
+                  refl in
+                (StateTransition.Reaches₁.eq ⦃cσ = cc⦄ h).1 (go q (f' T.head v) T)
+            go (Tm1.Stmt.branch p q₁ q₂) v T =
+                br p q₁ q₂ v T (p T.head v) refl (go q₁ v T) (go q₂ v T)
+            go (Tm1.Stmt.goto g) v T =
+                let instance cq = Λ'-coded {M = M} in
+                let instance cc = Tm0.Cfg.coded {Γ = Γ} {Λ = Λ' M} ⦃cΛ = cq⦄ in
+                let k : Tape Γ → Option (Tm0.Cfg Γ (Λ' M)) =
+                  λ t. some (record { q = Λ'-wrap {M = M} (some (M (g T.head v)), v); Tape = t }) in
+                Relation.TransGen.single (in_eq (ap k (Tape.write_self T)))
+            go Tm1.Stmt.halt v T =
+                let instance cq = Λ'-coded {M = M} in
+                let instance cc = Tm0.Cfg.coded {Γ = Γ} {Λ = Λ' M} ⦃cΛ = cq⦄ in
+                let k : Tape Γ → Option (Tm0.Cfg Γ (Λ' M)) =
+                  λ t. some (record { q = Λ'-wrap {M = M} (none, v); Tape = t }) in
+                Relation.TransGen.single (in_eq (ap k (Tape.write_self T)))
+
+            fr : (l : Option Λ) (v : σ) (T : Tape Γ)
+                → StateTransition.FRespects
+                    (Tm0.step ⦃inhΛ = Λ'-inhabited M⦄ (tr M))
+                    (tr_cfg M)
+                    (tr_cfg M (record { l = l; var = v; Tape = T }))
+                    (Tm1.step M (record { l = l; var = v; Tape = T }))
+            fr none v T = let instance cq = Λ'-coded {M = M} in in_eq refl
+            fr (some l) v T = go (M l) v T
+
+        pub tr-eval : (l : List Γ) → Tm0.eval (tr M) l ≡ Tm1.eval M l
+        unfolding Tm0.eval Tm0.init Tm1.eval Tm1.init tr_cfg
+        tr-eval l =
+            let instance c = Tm0.Cfg.coded ⦃cΛ = Λ'-coded {M = M}⦄ in
+            ap (Part.map λ c. Tape.right₀ c.Tape) (
+              StateTransition.tr-eval' ⦃cσ₂ = c⦄ (Tm1.step M) (Tm0.step ⦃inhΛ = _⦄ (tr M))
+                (tr_cfg M) tr-Respects (Tm1.init l))
+            ∙ ap (Part.map λ c. Tape.right₀ c.Tape) (Part.map-eq-map ⦃cβ = c⦄ _ _)
+            ∙ Part.map-map ⦃cβ = c⦄ _ _ _
+
+      -- Given a finite set of accessible `Λ` machine states, there is a finite set of accessible
+      -- machine states in the target (even though the type `Λ'` is infinite).
+      unfoldable pub tr_stmts {μ} :
+          ⦃cΛ : Coded Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ (M : Λ → Tm1.Stmt Γ Λ σ) ⦃ftσ : Fintype σ⦄
+          (S : Finset Λ)
+          → Finset (Λ' M)
+      unfolding Λ'
+      tr_stmts M S = Tm1.stmts M S ×ˢᶠ Finset.univ
+
+      pub tr-Supports {μ} :
+          ⦃cΛ : Coded Λ⦄ ⦃inhΛ : Inhabited Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ ⦃inhσ : Inhabited σ⦄
+          (M : Λ → Tm1.Stmt Γ Λ σ) ⦃ftσ : Fintype σ⦄ {S : Finset Λ} (ss : Tm1.Supports M S)
+          → Tm0.Supports (tr M) ⟦ tr_stmts M S ⟧
+      unfolding Tm0.Machine Tm0.Supportsᵖ Tm1.SupportsStmtᵖ Tm1.stmts Tm1.stmts₁ tr tr_aux tr_stmts
+          Λ'
+      tr-Supports {σ} M {S} ss =
+          in_and
+            ((Finset.mem-coe ⦃cα = Λ'-coded {M = M}⦄).1
+              (Finset.mem-product.1 (g (Tm1.Supports.unfold ss).0, Finset.mem-univ _)))
+            (in_all₆ h1)
+        where
+          z : {q : Tm1.Stmt Γ Λ σ} → q ∈ Tm1.stmts₁ q
+          z = Tm1.stmts₁_self
+
+          g : {l : Λ} → l ∈ S → some (M l) ∈ Tm1.stmts M S
+          g {l} h =
+              Finset.some-mem-insert_none.1 ((Finset.mem-bi_union ⦃dβ = _⦄).1 (∣ (l, (h, z)) ∣₁))
+
+          ci : Coded (Λ' M × Tm0.Stmt Γ)
+          ci = Prod.coded _ ⦃cα = Prod.coded _ _⦄ _
+
+          md : {p : Λ' M × Tm0.Stmt Γ} {o : Option (Λ' M × Tm0.Stmt Γ)} → p ∈ o → o ≡ some p
+          md = (Option.mem_def ⦃cα = ci⦄).0
+
+          go : (a : Γ) (q : Tm1.Stmt Γ Λ σ) (v : σ)
+              → some q ∈ Tm1.stmts M S
+              → Tm1.SupportsStmt S q
+              → (tr_aux M a q v).0.0 ∈ Tm1.stmts M S
+          go a (Tm1.Stmt.move d q) v h hs = Tm1.stmts_trans (Finset.mem-insert_of_mem ⦃dα = _⦄ z) h
+          go a (Tm1.Stmt.write b q) v h hs = Tm1.stmts_trans (Finset.mem-insert_of_mem ⦃dα = _⦄ z) h
+          go a (Tm1.Stmt.load b q) v h hs =
+              go a q (b a v) (Tm1.stmts_trans (Finset.mem-insert_of_mem ⦃dα = _⦄ z) h) hs
+          go a (Tm1.Stmt.branch p q₁ q₂) v h hs =
+              elim (p a v)
+                as (λ b. (cond b (tr_aux M a q₁ v) (tr_aux M a q₂ v)).0.0 ∈ Tm1.stmts M S) [
+                  | false ↦
+                      go a q₂ v
+                        (Tm1.stmts_trans
+                          (Finset.mem-insert_of_mem ⦃dα = _⦄
+                            (Finset.mem-union_right ⦃dα = _⦄ (Tm1.stmts₁ q₁) z))
+                          h)
+                        (hs ⬝₁)
+                  | true ↦
+                      go a q₁ v
+                        (Tm1.stmts_trans
+                          (Finset.mem-insert_of_mem ⦃dα = _⦄
+                            (Finset.mem-union_left ⦃dα = _⦄ (Tm1.stmts₁ q₂) z))
+                          h)
+                        (hs ⬝₀)
                 ]
-    step_normal_then (Code.fix f) k k' v = step_normal_then f (Cont.fix f k) k' v
+          go a (Tm1.Stmt.goto l) v h hs = g (hs ⬝ a ⬝ v)
+          go a Tm1.Stmt.halt v h hs = Finset.none-mem-insert_none
 
-    -- The `step_ret` function respects the `then k'` homomorphism. Note that this is
-    -- an exact equality, not a simulation; the original and embedded machines move in lock-step
-    -- until the embedded machine reaches the halt state.
-    pub step_ret_then :
-        {k k' : Cont} {v : List ℕ} → step_ret (Cont-then k k') v ≡ Cfg-then (step_ret k v) k'
-    unfolding Cfg-then Cont-then step_ret
-    step_ret_then {k = Cont.halt} = refl
-    step_ret_then {k = Cont.cons₁ fs a j} {k'} {v} = step_normal_then fs (Cont.cons₂ v j) k' a
-    step_ret_then {k = Cont.cons₂ ns j} = step_ret_then {k = j}
-    step_ret_then {k = Cont.comp f j} {k'} {v} = step_normal_then f j k' v
-    step_ret_then {k = Cont.fix f j} {k'} {v} =
-        by_em (List.head_i v ≡ 0)
-          (λ h. rw (ite-eq_left (in_eq h), ite-eq_left (in_eq h)) (step_ret_then {k = j}))
-          λ n.
-            rw (ite-eq_right λ x. n (dec x), ite-eq_right λ x. n (dec x))
-              (step_normal_then f (Cont.fix f j) k' (List.tail v))
+          h1 : (q : Λ' M) (a : Γ) (q' : Λ' M) (s : Tm0.Stmt Γ)
+              → （ q' ， s ） ∈ tr M q a
+              → q ∈ ⟦ tr_stmts M S ⟧
+              → q' ∈ ⟦ tr_stmts M S ⟧
+          h1 (none, v) a q' s h₁ h₂ = absurd (Option.some-ne-none ⦃cα = ci⦄ _ (sym (md h₁)))
+          h1 (some x, v) a q' s h₁ h₂ =
+              let h₃ = Finset.mem-product.0 ((Finset.mem-coe ⦃cα = Λ'-coded {M = M}⦄).0 h₂) in
+              (Finset.mem-coe ⦃cα = Λ'-coded {M = M}⦄).1 (
+                Finset.mem-product.1
+                  (subst (λ (t : Λ' M × Tm0.Stmt Γ). t.0.0 ∈ Tm1.stmts M S)
+                      ((Option.some_inj ⦃cα = ci⦄).0 (md h₁))
+                      (go a x v h₃.0 (Tm1.stmts-SupportsStmt ss h₃.0)),
+                    Finset.mem-univ _))
 
-    pub mod Code where
-      unfoldable pub Okᵖ : (c : Code) → Ω
-      Okᵖ c = code_of (
-          (k : Cont) (v : List ℕ)
-          → StateTransition.eval step (step_normal c k v)
-            ≡ ◌>>=⟨◌⟩◌ (eval c v) Part.monad.to_bind
-                λ (v : List ℕ). StateTransition.eval step (Cfg.ret k v))
+  -- ## TM1(Γ) emulator in TM1(Bool)
+  --
+  -- The most parsimonious Turing machine model that is still Turing complete is TM0 with
+  -- `Γ ≡ Bool`. Because our construction in the previous section reducing TM1 to TM0 doesn't change
+  -- the alphabet, we can do the alphabet reduction on TM1 instead of TM0 directly.
+  --
+  -- The basic idea is to use a bijection between `Γ` and a subset of `List.Vector Bool n`, where
+  -- `n` is a fixed constant. Each tape element is represented as a block of `n` `Bool`s. Whenever
+  -- the machine wants to read a symbol from the tape, it traverses over the block, performing `n`
+  -- `branch` instructions to reach any of the 2^n results.
+  --
+  -- For the `write` instruction, we have to use a `goto` because we need to follow a different code
+  -- path depending on the local state, which is not available in the TM1 model, so instead we jump
+  -- to a label computed using the read value and the local state, which performs the writing and
+  -- returns to normal execution.
+  --
+  -- Emulation overhead is O(1). If not for the above `Turing.Tm1to1.Λ'.write` behavior it would be
+  -- 1-1 because we are exploiting the 0-step behavior of regular commands to avoid taking steps,
+  -- but there are nevertheless a bounded number of `Turing.Tm1to1.Λ'.write` calls between
+  -- `Tm1.Stmt.goto` statements because TM1 statements are finitely long.
 
-      -- This is a temporary definition, because we will prove in `Turing.ToPartrec.Code.is_Ok` that
-      -- it always holds. It asserts that `c` is semantically correct; that is, for any `k` and `v`,
-      -- the machine evaluation of `step_normal c k v` equals the machine evaluation of
-      -- `Cfg.ret k (eval c v)`, as an equality of partial values
-      -- (so one diverges iff the other does).
-      --
-      -- In particular, we can let `k ≡ Cont.halt`, and then this asserts that
-      -- `step_normal c Cont.halt v` evaluates to
-      -- `Cfg.halt (eval c v)`.
-      abbrev pub Ok : (c : Code) → Type 0
-      Ok c = El (Okᵖ c)
+  pub mod Tm1to1 where
+    pub exists_enc-dec {ℓ} : {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ ⦃inhΓ : Inhabited Γ⦄ ⦃finΓ : Finite Γ⦄
+        → ∃₃ λ (n : ℕ) (enc : Γ → List.Vector Bool n) (dec : List.Vector Bool n → Γ).
+          enc default ≡ List.Vector.replicate n false × ((a : Γ) → dec (enc a) ≡ a)
+    unfolding DFunLike.coe
+    exists_enc-dec {Γ} = obtain (Finite.exists_equiv-Fin Γ) λ n h. nonempty_elim h λ e.
+        let instance d = Equiv.decidable_eq e in
+        let t =
+          Embedding.set_value
+            (Embedding.trans
+              (Embedding.trans (Equiv.to_embedding e) (record {
+                to_fun = λ a b. decide (a ≡ᵖ b);
+                inj'' = Injective.fold λ _ b h.
+                    dec (Bool.of_decide-true (fun_ext⁻ h b ∙ Bool.decide-true (in_refl {a = b})));
+              }))
+              (Equiv.to_embedding (Equiv.symm (Equiv.vector-Equiv-fin _ _))))
+            default (List.Vector.replicate n false) in
+        witness₃ n ⟦ t ⟧ (Function.inv_fun ⟦ t ⟧)
+          (Embedding.set_value-eq _ _ _, dec (LeftInverse.inv_fun t.inj''))
 
-      pub mod Ok where
-        pub «unfold» : {c : Code} (h : Ok c) (k : Cont) (v : List ℕ)
-            → StateTransition.eval step (step_normal c k v)
-              ≡ eval c v >>=⟨ (Part.monad {0}).to_bind ⟩ λ (v : List ℕ).
-                  StateTransition.eval step (Cfg.ret k v)
-        unfolding Okᵖ
-        «unfold» h = dec h
+    -- The configuration state of the TM.
+    pub data Λ' {ℓ κ μ} (Γ : Type ℓ) (Λ : Type κ) (σ : Type μ) : Type (ℓ ⊔ κ ⊔ μ) where
+      normal : Λ → Λ' Γ Λ σ
+      write : Γ → Tm1.Stmt Γ Λ σ → Λ' Γ Λ σ
 
-        pub zero : {c : Code} (h : Ok c) {v : List ℕ}
-            → StateTransition.eval step (step_normal c Cont.halt v)
-              ≡ Cfg.halt <$>⟨ Part.monad.to_functor ⟩ eval c v
-        unfolding StateTransition.Reachesᵖ step step_ret ◌∈ᵖ◌
-        zero {c} h {v} =
-            rw (Ok.unfold h Cont.halt v,
-                ← LawfulMonad.bind-pure-comp ⦃cm = λ a. Part.coded ⦃cα = a.coded⦄⦄ _)
-              (ap (◌>>=◌ {m = λ a. Part a.carrier} (eval c v)) (
-                fun_ext λ _.
-                  Part.eq-some_iff.1
-                    (StateTransition.mem-eval.1 (Relation.ReflTransGen.single in_refl, refl))))
+    mod _ {ℓ κ μ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ}
+        ⦃cσ : Coded σ⦄ where
+      abbrev pub Λ'-code : Λ' Γ Λ σ → V⁰ {ℓ ⊔ κ ⊔ μ}
+      Λ'-code (Λ'.normal a) = ind_tag 0 (leaf a)
+      Λ'-code (Λ'.write a a') = ind_tag 1 (ind_pair (leaf a) (leaf a'))
 
-    pub step_normal-is_ret : (c : Code) (k : Cont) (v : List ℕ)
-        → ∃₂ λ (k' : Cont) (v' : List ℕ). step_normal c k v ≡ Cfg.ret k' v'
-    unfolding step_normal
-    step_normal-is_ret = elim [
-      | Code.zero' ↦ λ k v. witness₂ k (0 ∷ v) refl
-      | Code.succ ↦ λ k v. witness₂ k [ suc (List.head_i v) ] refl
-      | Code.tail ↦ λ k v. witness₂ k (List.tail v) refl
-      | Code.cons (_ → IHf) fs ↦ λ k v. IHf (Cont.cons₁ fs v k) v
-      | Code.comp f (_ → IHg) ↦ λ k. IHg (Cont.comp f k)
-      | Code.case (f → IHf) (g → IHg) ↦ λ k v.
-          elim (List.head_i v)
-            as (λ a. ∃₂ λ (k' : Cont) (v' : List ℕ).
-              Nat.rec (step_normal f k (List.tail v)) (λ y _. step_normal g k (y ∷ List.tail v)) a
-              ≡ Cfg.ret k' v') [ zero ↦ IHf k (List.tail v) | suc n ↦ IHg k (n ∷ List.tail v) ]
-      | Code.fix (f → IHf) ↦ λ k. IHf (Cont.fix f k)
+      abbrev pub Λ'-code_inj :
+          (x y : Λ' Γ Λ σ) → Prf (Λ'-code x ≡ Λ'-code y) → Id {ℓ ⊔ κ ⊔ μ} (Λ' Γ Λ σ) x y
+      Λ'-code_inj (Λ'.normal _) (Λ'.normal _) p = Root.Id.cong Λ'.normal (leaf_inj (untag p))
+      Λ'-code_inj (Λ'.write _ _) (Λ'.write _ _) p =
+          Root.Id.cong₂ Λ'.write (leaf_inj (first_of (untag p))) (leaf_inj (rest_of (untag p)))
+      Λ'-code_inj _ _ p = tags_apart p tt
+
+      instance abbrev pub Λ'-coded : Coded (Λ' Γ Λ σ)
+      Λ'-coded = record { code = Λ'-code; inj = Λ'-code_inj }
+
+    mod _ {ℓ κ μ} {Γ : Type ℓ} {Λ : Type κ} {σ : Type μ} where
+      abbrev pub Λ'-normal-at : Λ → Λ' Γ Λ σ
+      Λ'-normal-at a = Λ'.normal a
+
+      instance abbrev pub Λ'-inhabited : ⦃inhΛ : Inhabited Λ⦄ → Inhabited (Λ' Γ Λ σ)
+      Λ'-inhabited = record { default = Λ'.normal default }
+
+      -- Read a vector of length `n` from the tape.
+      unfoldable pub read_aux :
+          (n : ℕ) → (List.Vector Bool n → Tm1.Stmt Bool (Λ' Γ Λ σ) σ) → Tm1.Stmt Bool (Λ' Γ Λ σ) σ
+      read_aux zero f' = f' List.Vector.nil
+      read_aux (suc i) f' =
+          Tm1.Stmt.branch (λ a _. a)
+            (Tm1.Stmt.move Dir.right (read_aux i λ v. f' (List.Vector.cons true v)))
+            (Tm1.Stmt.move Dir.right (read_aux i λ v. f' (List.Vector.cons false v)))
+
+      -- A move left or right corresponds to `n` moves across the super-cell.
+      unfoldable pub move :
+          (n : ℕ) (d : Dir) (q : Tm1.Stmt Bool (Λ' Γ Λ σ) σ) → Tm1.Stmt Bool (Λ' Γ Λ σ) σ
+      move n d q = (Tm1.Stmt.move d ^⟨ n ⟩) q
+
+      -- To read a symbol from the tape, we use `read_aux` to traverse the symbol,
+      -- then return to the original position with `n` moves to the left.
+      unfoldable pub read :
+          {n : ℕ} (dec : List.Vector Bool n → Γ) (f : Γ → Tm1.Stmt Bool (Λ' Γ Λ σ) σ)
+          → Tm1.Stmt Bool (Λ' Γ Λ σ) σ
+      read {n} dec f = read_aux n λ v. move n Dir.left (f (dec v))
+
+  from Tm1to1 use Λ'-coded as Tm1to1-Λ'-coded, Λ'-inhabited as Tm1to1-Λ'-inhabited
+
+pub from Turing.Tm0.Machine use
+    wrap-cast as Turing-Tm0-Machine-wrap-cast, unwrap-cast as Turing-Tm0-Machine-unwrap-cast
+pub from Turing.Tm1to0 use
+    Λ'-wrap-cast as Turing-Tm1to0-Λ'-wrap-cast, Λ'-unwrap-cast as Turing-Tm1to0-Λ'-unwrap-cast
+pub from Turing.Tm0.Stmt use coded as Turing-Tm0-Stmt-coded, inhabited as Turing-Tm0-Stmt-inhabited
+unfoldable pub from Turing.Tm0.Machine use coded as Turing-Tm0-Machine-coded
+pub from Turing.Tm0.Machine use inhabited as Turing-Tm0-Machine-inhabited
+pub from Turing.Tm0.Cfg use coded as Turing-Tm0-Cfg-coded, inhabited as Turing-Tm0-Cfg-inhabited
+pub from Turing.Tm1.Stmt use coded as Turing-Tm1-Stmt-coded, inhabited as Turing-Tm1-Stmt-inhabited
+pub from Turing.Tm1.Cfg use coded as Turing-Tm1-Cfg-coded, inhabited as Turing-Tm1-Cfg-inhabited
+unfoldable pub from Turing.Tm1to0 use Λ'-coded as Turing-Tm1to0-Λ'-coded
+pub from Turing.Tm1to0 use Λ'-inhabited as Turing-Tm1to0-Λ'-inhabited
+pub from Turing.Tm1to1 use
+    Λ'-coded as Turing-Tm1to1-Λ'-coded, Λ'-inhabited as Turing-Tm1to1-Λ'-inhabited
+
+-- Write a list of `Bool`s on the tape.
+unfoldable pub Turing-Tm1to1-write {ℓ κ μ} : {Γ : Type ℓ} {Λ : Type κ} {σ : Type μ}
+    → List Bool
+    → Turing.Tm1.Stmt Bool (Turing.Tm1to1.Λ' Γ Λ σ) σ
+    → Turing.Tm1.Stmt Bool (Turing.Tm1to1.Λ' Γ Λ σ) σ
+Turing-Tm1to1-write [] q = q
+Turing-Tm1to1-write (a' ∷ l') q =
+    Turing.Tm1.Stmt.write (λ _ _. a')
+      (Turing.Tm1.Stmt.move Turing.Dir.right (Turing-Tm1to1-write l' q))
+
+pub mod Turing where
+  pub mod Tm1to1 where
+    -- Translate a normal instruction. For the `write` command, we use a `goto` indirection so that
+    -- we can access the current value of the tape.
+    unfoldable pub tr_normal {ℓ κ μ} :
+        {Γ : Type ℓ} {Λ : Type κ} {σ : Type μ} {n : ℕ} (dec : List.Vector Bool n → Γ)
+        → Tm1.Stmt Γ Λ σ
+        → Tm1.Stmt Bool (Λ' Γ Λ σ) σ
+    tr_normal {n} dec (Tm1.Stmt.move d q) = move n d (tr_normal dec q)
+    tr_normal dec (Tm1.Stmt.write f q) = read dec λ a. Tm1.Stmt.goto λ _ s. Λ'.write (f a s) q
+    tr_normal dec (Tm1.Stmt.load f q) = read dec λ a. Tm1.Stmt.load (λ _ s. f a s) (tr_normal dec q)
+    tr_normal dec (Tm1.Stmt.branch p q q₂) =
+        read dec λ a. Tm1.Stmt.branch (λ _ s. p a s) (tr_normal dec q) (tr_normal dec q₂)
+    tr_normal dec (Tm1.Stmt.goto l) = read dec λ a. Tm1.Stmt.goto λ _ s. Λ'.normal (l a s)
+    tr_normal dec Tm1.Stmt.halt = Tm1.Stmt.halt
+
+    mod _ {ℓ κ μ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ}
+        ⦃cσ : Coded σ⦄ where
+      pub step_aux-move : {n : ℕ} (d : Dir) (q : Tm1.Stmt Bool (Λ' Γ Λ σ) σ) (v : σ) (T : Tape Bool)
+          → Tm1.step_aux (move n d q) v T ≡ Tm1.step_aux q v ((Tape.move d ^⟨ n ⟩) T)
+      unfolding Nat.iterate Tm1.step_aux move
+      step_aux-move {n} d q v T = go n q T
+        where
+          go : (k : ℕ) (q' : Tm1.Stmt Bool (Λ' Γ Λ σ) σ) (T' : Tape Bool)
+              → Tm1.step_aux (Nat.iterate (Tm1.Stmt.move d) k q') v T'
+                ≡ Tm1.step_aux q' v (Nat.iterate (Tape.move d) k T')
+          go zero q' T' = refl
+          go (suc k) q' T' =
+              go k (Tm1.Stmt.move d q') T'
+              ∙ ap (Tm1.step_aux q' v) (
+                  fun_ext⁻
+                    (sym (Function.iterate-succ' (Tape.move d) k)
+                      ∙ Function.iterate-succ (Tape.move d) k)
+                    T')
+
+      pub SupportsStmt-move :
+          {n : ℕ} {S : Finset (Λ' Γ Λ σ)} {d : Dir} {q : Tm1.Stmt Bool (Λ' Γ Λ σ) σ}
+          → Tm1.SupportsStmtᵖ S (move n d q) ≡ Tm1.SupportsStmtᵖ S q
+      unfolding Nat.iterate Tm1.SupportsStmtᵖ move
+      SupportsStmt-move {n} {S} {d} {q} = go n q
+        where
+          go : (i : ℕ) (r : Tm1.Stmt Bool (Λ' Γ Λ σ) σ)
+              → Tm1.SupportsStmtᵖ S ((Tm1.Stmt.move d ^⟨ i ⟩) r) ≡ Tm1.SupportsStmtᵖ S r
+          go zero r = refl
+          go (suc i) r = go i (Tm1.Stmt.move d r)
+
+      pub SupportsStmt-write :
+          {S : Finset (Λ' Γ Λ σ)} {l : List Bool} {q : Tm1.Stmt Bool (Λ' Γ Λ σ) σ}
+          → Tm1.SupportsStmtᵖ S (Turing-Tm1to1-write l q) ≡ Tm1.SupportsStmtᵖ S q
+      unfolding Tm1.SupportsStmtᵖ Turing-Tm1to1-write
+      SupportsStmt-write {S} {l} {q} = go l
+        where
+          go : (k : List Bool)
+              → Tm1.SupportsStmtᵖ S (Turing-Tm1to1-write k q) ≡ Tm1.SupportsStmtᵖ S q
+          go [] = refl
+          go (a ∷ k) = go k
+
+      pub SupportsStmt-read :
+          {n : ℕ} (dec : List.Vector Bool n → Γ) {S : Finset (Λ' Γ Λ σ)}
+          {f : Γ → Tm1.Stmt Bool (Λ' Γ Λ σ) σ}
+          → ((a : Γ) → Tm1.SupportsStmt S (f a))
+          → Tm1.SupportsStmt S (read dec f)
+      unfolding Tm1.SupportsStmtᵖ read read_aux
+      SupportsStmt-read {n} dec {S} h = go n _ λ v'. rw SupportsStmt-move (h _)
+        where
+          go : (i : ℕ) (g : List.Vector Bool i → Tm1.Stmt Bool (Λ' Γ Λ σ) σ)
+              → ((v' : _) → Tm1.SupportsStmt S (g v'))
+              → Tm1.SupportsStmt S (read_aux i g)
+          go zero g k = k List.Vector.nil
+          go (suc i) g k =
+              in_and (go i _ λ v'. k (List.Vector.cons true v'))
+                (go i _ λ v'. k (List.Vector.cons false v'))
+
+    mod _ {ℓ} {Γ : Type ℓ} ⦃inhΓ : Inhabited Γ⦄ {n : ℕ} {enc : Γ → List.Vector Bool n}
+        (enc0 : enc default ≐ List.Vector.replicate n false) where
+      pub tr_tape'-enc_default :
+          El (∃ᵖ λ (n : ℕ). List.Vector.to_list (enc default) ≡ᵖ List.replicate n default)
+      unfolding List.Vector.replicate List.Vector.to_list
+      tr_tape'-enc_default = in_ex n (in_eq (simp (out_eq enc0)))
+
+      pub tr_tape'-reverse-enc_default : El (
+          ∃ᵖ
+            λ (n : ℕ). List.reverse (List.Vector.to_list (enc default)) ≡ᵖ List.replicate n default)
+      unfolding List.Vector.replicate List.Vector.to_list
+      tr_tape'-reverse-enc_default = in_ex n (in_eq (simp (out_eq enc0, List.reverse-replicate)))
+
+    mod _ {ℓ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ ⦃inhΓ : Inhabited Γ⦄ {n : ℕ}
+        {enc : Γ → List.Vector Bool n} (enc0 : enc default ≐ List.Vector.replicate n false) where
+      -- The low level tape corresponding to the given tape over alphabet `Γ`.
+      unfoldable pub tr_tape' : (L R : ListBlank Γ) → Tape Bool
+      tr_tape' L R =
+          Tape.mk'
+            (ListBlank.flat_map L (λ x. List.reverse (List.Vector.to_list (enc x)))
+              (tr_tape'-reverse-enc_default {enc = enc} enc0))
+            (ListBlank.flat_map R (λ x. List.Vector.to_list (enc x))
+              (tr_tape'-enc_default {enc = enc} enc0))
+
+      -- The low level tape corresponding to the given tape over alphabet `Γ`.
+      unfoldable pub tr_tape : (T : Tape Γ) → Tape Bool
+      tr_tape T = tr_tape' T.left (Tape.right₀ T)
+
+      pub tr_tape-mk' : (L R : ListBlank Γ) → tr_tape (Tape.mk' L R) ≡ tr_tape' L R
+      unfolding tr_tape Tape.mk'
+      tr_tape-mk' L R = rw (Tape.mk'_right₀ L R)
+
+    -- The top level program.
+    unfoldable pub tr {ℓ κ μ} :
+        {Γ : Type ℓ} {Λ : Type κ} {σ : Type μ} {n : ℕ} (enc : Γ → List.Vector Bool n)
+        (dec : List.Vector Bool n → Γ) (M : Λ → Tm1.Stmt Γ Λ σ)
+        → Tm1to1.Λ' Γ Λ σ
+        → Tm1.Stmt Bool (Tm1to1.Λ' Γ Λ σ) σ
+    tr {n} enc dec M a = elim a [
+      | Tm1to1.Λ'.normal l ↦ Tm1to1.tr_normal dec (M l)
+      | Tm1to1.Λ'.write a q ↦
+          Turing-Tm1to1-write (List.Vector.to_list (enc a))
+            (Tm1to1.move n Dir.left (Tm1to1.tr_normal dec q))
     ]
 
-    pub mod Cont where
-      pub eval-fix : {f : Code} {k : Cont} {v : List ℕ} (fok : Code.Ok f)
-          → StateTransition.eval step (step_normal f (Cont.fix f k) v)
-            ≡ Code.eval (Code.fix f) v
-              >>=⟨ Part.monad.to_bind ⟩ λ (v : List ℕ). StateTransition.eval step (Cfg.ret k v)
-      unfolding StateTransition.Reachesᵖ Sum.ctor_idx Cfg-then Code.eval Cont-then step step_ret
-      eval-fix {f} {k} {v} fok = rw Part.bind-eq-bind (
-          Part.ext λ x.
-            (λ h. Part.mem-bind_iff.1 (
-                StateTransition.eval_induction
-                  {C = λ c.
-                    (u : List ℕ) (c' : Cfg)
-                    → c ≡ Cfg-then c' (Cont.fix f k)
-                    → StateTransition.Reaches step (step_normal f Cont.halt u) c'
-                    → ∃ λ (w : List ℕ).
-                      w ∈ Code.eval (Code.fix f) u × x ∈ StateTransition.eval step (Cfg.ret k w)}
-                  h (go x) v _ (step_normal_then f Cont.halt (Cont.fix f k) v)
-                  Relation.ReflTransGen.refl),
-              λ h. obtain (Part.mem-bind_iff.0 h) λ w (hw, hr).
-                PFun.fix_induction
-                  {C = λ u. x ∈ StateTransition.eval step (step_normal f (Cont.fix f k) u)} hw
-                  λ u' hw' IH. obtain (fixc u' w hw') λ v₁ (h₁, hc).
-                    rw (Code.Ok.unfold fok (Cont.fix f k) u', Part.bind-eq-bind)
-                      (Part.mem-bind_iff.1 (
-                        ∣ (v₁, (h₁,
-                          rw (step_e (Cont.fix f k) v₁) (
-                            by_em (List.head_i v₁ ≡ 0)
-                              (λ h0. rw (ret0 v₁ h0, ← hc h0, ← step_e k w) hr)
-                              λ hn. rw (ret1 v₁ hn) (
-                                IH (List.tail v₁) (
-                                  (Part.mem-map_iff _).1 (
-                                    ∣ (v₁, (h₁,
-                                      ite_r (List.head_i v₁ ≡ᵖ 0) _ _
-                                        λ e. hn (out_eq e))) ∣₁)))))) ∣₁))))
+    mod _ {ℓ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ where
+      -- The machine configuration translation.
+      unfoldable pub tr_cfg {κ μ} :
+          {Λ : Type κ} {σ : Type μ} {n : ℕ} (enc : Γ → List.Vector Bool n) ⦃inhΓ : Inhabited Γ⦄
+          (enc0 : enc default ≐ List.Vector.replicate n false)
+          → Tm1.Cfg Γ Λ σ
+          → Tm1.Cfg Bool (Λ' Γ Λ σ) σ
+      tr_cfg enc enc0 a = record {
+        l = Option.map Λ'.normal a.l;
+        var = a.var;
+        Tape = tr_tape {enc = enc} enc0 a.Tape;
+      }
+
+      pub tr_tape'-move_left :
+          ⦃inhΓ : Inhabited Γ⦄ {n : ℕ} {enc : Γ → List.Vector Bool n}
+          (enc0 : enc default ≐ List.Vector.replicate n false) (L R : ListBlank Γ)
+          → (Tape.move Dir.left ^⟨ n ⟩) (tr_tape' {enc = enc} enc0 L R)
+            ≡ tr_tape' {enc = enc} enc0 (ListBlank.tail L) (ListBlank.cons (ListBlank.head L) R)
+      unfolding List.reverse List.reverse_aux Nat.iterate tr_tape' ListBlank.append
+      tr_tape'-move_left {n} {enc} enc0 L R =
+          obtain₂ (ListBlank.exists_cons L)
+            λ a L' e. rw (e, ListBlank.tail-cons a L', ListBlank.head-cons a L') (mn a L')
         where
-          ite_l :
-              {A : Type 0} ⦃cA : Coded A⦄ (c : Ω) ⦃d : Decidable c⦄ (a b : A) → El c → ite c a b ≡ a
-          ite_l c ⦃d⦄ a b hc = ite-eq_left {h = d} hc
+          go : (x : List Bool) (A B : ListBlank Bool) (l₁ l₂ : List Bool)
+              → x ≡ List.reverse_aux l₁ l₂
+              → (Tape.move Dir.left ^⟨ List.length l₁ ⟩)
+                  (Tape.mk' (ListBlank.append l₁ A) (ListBlank.append l₂ B))
+                ≡ Tape.mk' A (ListBlank.append x B)
+          go x A B [] l₂ e = ap (λ y. Tape.mk' A (ListBlank.append y B)) (sym e)
+          go x A B (b ∷ l₁) l₂ e =
+              rw (Tape.move_left_mk', ListBlank.tail-cons, ListBlank.head-cons)
+                (go x A B l₁ (b ∷ l₂) e)
 
-          ite_r : {A : Type 0} ⦃cA : Coded A⦄ (c : Ω) ⦃d : Decidable c⦄ (a b : A)
-              → ¬ El c
-              → ite c a b ≡ b
-          ite_r c ⦃d⦄ a b hc = ite-eq_right {h = d} hc
+          mn : (a : Γ) (L' : ListBlank Γ)
+              → (Tape.move Dir.left ^⟨ n ⟩) (tr_tape' {enc = enc} enc0 (ListBlank.cons a L') R)
+                ≡ tr_tape' {enc = enc} enc0 L' (ListBlank.cons a R)
+          mn a L' =
+              let p₁ = tr_tape'-reverse-enc_default {enc = enc} enc0 in
+              let p₂ = tr_tape'-enc_default {enc = enc} enc0 in
+              let M = ListBlank.flat_map L' (λ x. List.reverse (List.Vector.to_list (enc x))) p₁ in
+              let N = ListBlank.flat_map R (λ x. List.Vector.to_list (enc x)) p₂ in
+              let v = List.Vector.to_list (enc a) in
+              ap (λ t. (Tape.move Dir.left ^⟨ n ⟩) (Tape.mk' t N))
+                (ListBlank.cons-flat_map a L' (λ x. List.reverse (List.Vector.to_list (enc x)))
+                  (dec p₁))
+              ∙ (rw (List.length-reverse, List.Vector.to_list-length (enc a)) at
+                  (go v M N (List.reverse v) [] (sym (List.reverse-reverse v))))
+              ∙ ap (Tape.mk' M)
+                  (sym (ListBlank.cons-flat_map a R (λ x. List.Vector.to_list (enc x)) (dec p₂)))
 
-          getl : List ℕ ⊎ List ℕ → List ℕ
-          getl (Sum.inl a) = a
-          getl (Sum.inr a) = a
+      pub tr_tape'-move_right :
+          ⦃inhΓ : Inhabited Γ⦄ {n : ℕ} {enc : Γ → List.Vector Bool n}
+          (enc0 : enc default ≐ List.Vector.replicate n false) (L R : ListBlank Γ)
+          → (Tape.move Dir.right ^⟨ n ⟩) (tr_tape' {enc = enc} enc0 L R)
+            ≡ tr_tape' {enc = enc} enc0 (ListBlank.cons (ListBlank.head R) L) (ListBlank.tail R)
+      unfolding Nat.iterate
+      tr_tape'-move_right {n} enc0 L R =
+          sym (
+            ap (Tape.move Dir.right ^⟨ n ⟩) (
+              tr_tape'-move_left enc0 (ListBlank.cons (ListBlank.head R) L) (ListBlank.tail R)
+              ∙ ap₂ (tr_tape' enc0) (ListBlank.tail-cons _ L) (
+                  ap (λ a. ListBlank.cons a (ListBlank.tail R)) (ListBlank.head-cons _ L)
+                  ∙ ListBlank.cons-head-tail R)))
+          ∙ go n _
+        where
+          go : (i : ℕ) (T : Tape Bool)
+              → (Tape.move Dir.right ^⟨ i ⟩) ((Tape.move Dir.left ^⟨ i ⟩) T) ≡ T
+          go zero T = refl
+          go (suc i) T = rw (Function.iterate-succ_apply (Tape.move Dir.right) i,
+              Function.iterate-succ_apply' (Tape.move Dir.left) i, Tape.move_left_right, go i T)
 
-          getc : Cfg → List ℕ
-          getc (Cfg.halt l) = l
-          getc (Cfg.ret _ l) = l
+      mod _ {κ μ} {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ where
+        pub step_aux-write :
+            ⦃inhΓ : Inhabited Γ⦄ {n : ℕ} {enc : Γ → List.Vector Bool n}
+            (enc0 : enc default ≐ List.Vector.replicate n false) (q : Tm1.Stmt Bool (Λ' Γ Λ σ) σ)
+            (v : σ) (a b : Γ) (L R : ListBlank Γ)
+            → Tm1.step_aux
+                (Turing-Tm1to1-write (List.Vector.to_list (enc a)) q)
+                v
+                (tr_tape' {enc = enc} enc0 L (ListBlank.cons b R))
+              ≡ Tm1.step_aux q v (tr_tape' {enc = enc} enc0 (ListBlank.cons a L) R)
+        unfolding List.Vector List.Vector.to_list List.reverse List.reverse_aux Tm1.step_aux
+            tr_tape' Turing-Tm1to1-write ListBlank.append
+        step_aux-write ⦃inhΓ⦄ {n} {enc} enc0 q v a b L R =
+            ap
+              (λ Rr. Tm1.step_aux (Turing-Tm1to1-write (enc a).0 q) v (
+                Tape.mk'
+                  (ListBlank.flat_map {Γ = Γ} ⦃cΓ = cΓ⦄ {Γ' = Bool} ⦃inhΓ = inhΓ⦄ L
+                    (λ x. List.reverse (List.Vector.to_list (enc x)))
+                    (mathlib.Base.Encode.enc (
+                      dec
+                        {P = mathlib.Base.Logic.∃ {α = ℕ} λ n'.
+                          List.reverse (List.Vector.to_list (enc default))
+                          ≡ List.replicate n' default}
+                        (tr_tape'-reverse-enc_default {Γ = Γ} ⦃inhΓ = inhΓ⦄ {n = n} {enc = enc}
+                          enc0))))
+                  Rr))
+              (ListBlank.cons-flat_map b R (λ x. List.Vector.to_list (enc x))
+                (dec (tr_tape'-enc_default {enc = enc} enc0)))
+            ∙ go _ _ [] _ _ (out_eq (enc b).1 ∙ sym (out_eq (enc a).1))
+            ∙ ap
+                (λ Ll. Tm1.step_aux q v (
+                  Tape.mk' Ll (
+                    ListBlank.flat_map {Γ = Γ} ⦃cΓ = cΓ⦄ {Γ' = Bool} ⦃inhΓ = inhΓ⦄ R
+                      (λ x. List.Vector.to_list (enc x))
+                      (tr_tape'-enc_default {Γ = Γ} ⦃inhΓ = inhΓ⦄ {n = n} {enc = enc} enc0))))
+                (sym (
+                  ListBlank.cons-flat_map a L (λ x. List.reverse (List.Vector.to_list (enc x)))
+                    (dec (tr_tape'-reverse-enc_default {enc = enc} enc0))))
+          where
+            go : (L' R' : ListBlank Bool) (l₁ l₂ l₂' : List Bool)
+                → List.length l₂' ≡ List.length l₂
+                → Tm1.step_aux
+                    (Turing-Tm1to1-write l₂ q)
+                    v
+                    (Tape.mk' (ListBlank.append l₁ L') (ListBlank.append l₂' R'))
+                  ≡ Tm1.step_aux q v (Tape.mk' (ListBlank.append (List.reverse_aux l₂ l₁) L') R')
+            go L' R' l₁ [] [] e = refl
+            go L' R' l₁ [] (d ∷ l) e = absurd (out_false (no_confusion_of_nat (λ x. x) e))
+            go L' R' l₁ (c ∷ l₂) [] e = absurd (out_false (no_confusion_of_nat (λ x. x) e))
+            go L' R' l₁ (c ∷ l₂) (d ∷ l₂') e =
+                rw (Tape.write-mk', ListBlank.tail-cons, Tape.move_right_mk', ListBlank.head-cons,
+                    ListBlank.tail-cons)
+                  (go L' R' (c ∷ l₁) l₂ l₂' (Nat.succ_inj.0 e))
 
-          mem_s : (k' : Cont) (u : List ℕ) → El (step_ret k' u ∈ᵖ step (Cfg.ret k' u))
-          mem_s k' u = unfold ◌∈ᵖ◌ in in_refl
+        pub step_aux-read :
+            {n : ℕ} {enc : Γ → List.Vector Bool n} (dec : List.Vector Bool n → Γ)
+            ⦃inhΓ : Inhabited Γ⦄ (enc0 : enc default ≐ List.Vector.replicate n false)
+            (encdec : (a : Γ) → dec (enc a) ≡ a) (f : Γ → Tm1.Stmt Bool (Λ' Γ Λ σ) σ) (v : σ)
+            (L R : ListBlank Γ)
+            → Tm1.step_aux (read dec f) v (tr_tape' {enc = enc} enc0 L R)
+              ≡ Tm1.step_aux (f (ListBlank.head R)) v (tr_tape' {enc = enc} enc0 L R)
+        unfolding List.Vector List.Vector.cons List.Vector.nil List.Vector.to_list List.reverse
+            List.reverse_aux Tm1.step_aux read read_aux tr_tape' ListBlank.append Tape.mk'
+        step_aux-read {n} {enc} dec enc0 encdec f v L R =
+            subst
+              (λ X.
+                Tm1.step_aux (read dec f) v (tr_tape' {enc = enc} enc0 L X)
+                ≡ Tm1.step_aux (f (ListBlank.head R)) v (tr_tape' {enc = enc} enc0 L X))
+              (ListBlank.cons-head-tail R) (M (ListBlank.head R) (ListBlank.tail R))
+          where
+            hx : (h : Γ → List Bool)
+                → El (∃ᵖ λ (m : ℕ). h default ≡ᵖ List.replicate m default)
+                → ∃ λ (m : ℕ). h default ≡ List.replicate m default
+            hx h p = ∥∥₁_map (out_ex p) λ (m, e). (m, out_eq e)
 
-          step_e : (k' : Cont) (u : List ℕ)
-              → StateTransition.eval step (Cfg.ret k' u) ≡ StateTransition.eval step (step_ret k' u)
-          step_e k' u = StateTransition.Reaches.eval (Relation.ReflTransGen.single (mem_s k' u))
+            cd : (b : Bool) (x : Bool → Tm1.Cfg Bool (Λ' Γ Λ σ) σ) → cond b (x true) (x false) ≡ x b
+            cd true x = refl
+            cd false x = refl
 
-          ret0 : (u : List ℕ)
-              → List.head_i u ≡ 0
-              → step_ret (Cont.fix f k) u ≡ step_ret k (List.tail u)
-          ret0 u h0 = ite_l (List.head_i u ≡ᵖ 0) _ _ (in_eq h0)
+            S :
+                (b : Bool) (k : ℕ) (h : List.Vector Bool (suc k) → Tm1.Stmt Bool (Λ' Γ Λ σ) σ)
+                (A B : ListBlank Bool)
+                → Tm1.step_aux (read_aux (suc k) h) v (Tape.mk' A (ListBlank.cons b B))
+                  ≡ Tm1.step_aux
+                      (read_aux k λ w. h (List.Vector.cons b w))
+                      v
+                      (Tape.mk' (ListBlank.cons b A) B)
+            S b k h A B =
+                let G : Bool → Tape Bool → Tm1.Cfg Bool (Λ' Γ Λ σ) σ =
+                  λ c. Tm1.step_aux (read_aux k λ w. h (List.Vector.cons c w)) v in
+                let T = Tape.move Dir.right (Tape.mk' A (ListBlank.cons b B)) in
+                ap (λ x. cond x (G true T) (G false T)) (ListBlank.head-cons b B)
+                ∙ cd b (λ c. G c T)
+                ∙ ap (G b) (
+                    Tape.move_right_mk' A (ListBlank.cons b B)
+                    ∙ ap₂ (λ x. Tape.mk' (ListBlank.cons x A)) (ListBlank.head-cons b B)
+                        (ListBlank.tail-cons b B))
 
-          ret1 : (u : List ℕ)
-              → ¬ (List.head_i u ≡ 0)
-              → step_ret (Cont.fix f k) u ≡ step_normal f (Cont.fix f k) (List.tail u)
-          ret1 u hn = ite_r (List.head_i u ≡ᵖ 0) _ _ λ e. hn (out_eq e)
+            K :
+                (l₂ l₁ : List Bool) (L' R' : ListBlank Bool)
+                (g : List.Vector Bool (List.length l₂) → Tm1.Stmt Bool (Λ' Γ Λ σ) σ)
+                → Tm1.step_aux
+                    (read_aux (List.length l₂) g)
+                    v
+                    (Tape.mk' (ListBlank.append l₁ L') (ListBlank.append l₂ R'))
+                  ≡ Tm1.step_aux
+                      (g (l₂, in_refl))
+                      v
+                      (Tape.mk' (ListBlank.append (List.reverse_aux l₂ l₁) L') R')
+            K [] l₁ L' R' g = refl
+            K (b ∷ l₂) l₁ L' R' g =
+                S b (List.length l₂) g (ListBlank.append l₁ L') (ListBlank.append l₂ R')
+                ∙ K l₂ (b ∷ l₁) L' R' λ w. g (List.Vector.cons b w)
 
-          haltm : (u v' : List ℕ)
-              → StateTransition.Reaches step (step_normal f Cont.halt u) (Cfg.halt v')
-              → v' ∈ Code.eval f u
-          haltm u v' hr =
-              obtain
-                (Part.mem-bind_iff.0 (
-                  rw (Code.Ok.unfold fok Cont.halt u, Part.bind-eq-bind) at
-                    (StateTransition.mem-eval.1 (hr, refl))))
-                λ v'' (h₁, h₂).
-                  let h₃ : Cfg.halt v'' ∈ StateTransition.eval step (Cfg.ret Cont.halt v'') =
-                    rw (step_e Cont.halt v'')
-                      (StateTransition.mem-eval.1 (Relation.ReflTransGen.refl, refl)) in
-                  rw (ap getc (Part.mem_unique h₂ h₃)) h₁
+            K1 :
+                (i : ℕ) (l₂ l₁ : List Bool) (L' R' : ListBlank Bool) (hh : El (List.length l₂ ≡ᵖ i))
+                (g : List.Vector Bool i → Tm1.Stmt Bool (Λ' Γ Λ σ) σ)
+                → Tm1.step_aux
+                    (read_aux i g)
+                    v
+                    (Tape.mk' (ListBlank.append l₁ L') (ListBlank.append l₂ R'))
+                  ≡ Tm1.step_aux
+                      (g (l₂, hh))
+                      v
+                      (Tape.mk' (ListBlank.append (List.reverse_aux l₂ l₁) L') R')
+            K1 i l₂ l₁ L' R' hh =
+                subst
+                  (λ j.
+                    (hh' : El (List.length l₂ ≡ᵖ j))
+                    (g : List.Vector Bool j → Tm1.Stmt Bool (Λ' Γ Λ σ) σ)
+                    → Tm1.step_aux (read_aux j g) v
+                        (Tape.mk' (ListBlank.append l₁ L') (ListBlank.append l₂ R'))
+                      ≡ Tm1.step_aux (g (l₂, hh')) v
+                          (Tape.mk' (ListBlank.append (List.reverse_aux l₂ l₁) L') R'))
+                  (out_eq hh) (λ hh'. K l₂ l₁ L' R') hh
 
-          fixc : (u w : List ℕ)
-              → w ∈ Code.eval (Code.fix f) u
-              → ∃ λ (v₁ : List ℕ). v₁ ∈ Code.eval f u × (List.head_i v₁ ≡ 0 → w ≡ List.tail v₁)
-          fixc u w hw =
-              or_elim (PFun.mem-fix_iff.0 hw)
-                (λ hl. ∥∥₁_map ((Part.mem-map_iff _).0 hl) λ (v₁, (h₁, he)). (v₁, (h₁,
-                  λ h0. sym (
-                    ap getl (
+            M : (a : Γ) (R0 : ListBlank Γ)
+                → Tm1.step_aux (read dec f) v (tr_tape' {enc = enc} enc0 L (ListBlank.cons a R0))
+                  ≡ Tm1.step_aux (f a) v (tr_tape' {enc = enc} enc0 L (ListBlank.cons a R0))
+            M a R0 =
+                let Lb =
+                  ListBlank.flat_map L (λ x. List.reverse (List.Vector.to_list (enc x)))
+                    (tr_tape'-reverse-enc_default {enc = enc} enc0) in
+                let Y =
+                  ListBlank.flat_map R0 (λ x. List.Vector.to_list (enc x))
+                    (tr_tape'-enc_default {enc = enc} enc0) in
+                ap (λ z. Tm1.step_aux (read dec f) v (Tape.mk' Lb z))
+                  (ListBlank.cons-flat_map a R0 (λ x. List.Vector.to_list (enc x))
+                    (tr_tape'-enc_default {enc = enc} enc0))
+                ∙ K1 n (enc a).0 [] Lb Y (enc a).1 (λ w. move n Dir.left (f (dec w)))
+                ∙ step_aux-move {n = n} Dir.left (f (dec (enc a))) v _
+                ∙ ap (Tm1.step_aux (f (dec (enc a))) v) (
+                    ap (Tape.move Dir.left ^⟨ n ⟩) (
                       sym (
-                        ite_l (List.head_i v₁ ≡ᵖ 0) (Sum.inl (List.tail v₁))
-                          (Sum.inr (List.tail v₁)) (in_eq h0))
-                      ∙ he)))))
-                λ hr. obtain hr λ a' (ha', _).
-                  ∥∥₁_map ((Part.mem-map_iff _).0 ha') λ (v₁, (h₁, he)). (v₁, (h₁,
-                    λ h0. absurd (out_false (
-                        no_confusion_of_nat Sum.ctor_idx (
-                          sym (
-                            ite_l (List.head_i v₁ ≡ᵖ 0) (Sum.inl (List.tail v₁))
-                              (Sum.inr (List.tail v₁)) (in_eq h0))
-                          ∙ he)))))
+                        ap (λ z. Tape.mk' z Y)
+                          (ListBlank.cons-flat_map a L
+                            (λ x. List.reverse (List.Vector.to_list (enc x)))
+                            (tr_tape'-reverse-enc_default {enc = enc} enc0))))
+                    ∙ tr_tape'-move_left {enc = enc} enc0 (ListBlank.cons a L) R0)
+                ∙ rw (encdec a, ListBlank.tail-cons a L, ListBlank.head-cons a L)
 
-          go : (x a : Cfg)
-              → x ∈ StateTransition.eval step a
-              → ((a' : Cfg)
-                  → step a ≐ some a'
-                  → (u : List ℕ) (c' : Cfg) → a' ≡ Cfg-then c' (Cont.fix f k)
-                  → StateTransition.Reaches step (step_normal f Cont.halt u) c'
-                  → ∃ λ (w : List ℕ).
-                    w ∈ Code.eval (Code.fix f) u × x ∈ StateTransition.eval step (Cfg.ret k w))
-              → (u : List ℕ) (c' : Cfg) → a ≡ Cfg-then c' (Cont.fix f k)
-              → StateTransition.Reaches step (step_normal f Cont.halt u) c'
-              → ∃ λ (w : List ℕ).
-                w ∈ Code.eval (Code.fix f) u × x ∈ StateTransition.eval step (Cfg.ret k w)
-          go x a ha IH u (Cfg.halt v') e hr =
-              let e' : a ≡ step_ret (Cont.fix f k) v' = e in
-              by_em (List.head_i v' ≡ 0)
-                (λ h0. ∣ (List.tail v',
-                  (PFun.mem-fix_iff.1 (or_inl (
-                      (Part.mem-map_iff _).1
-                        (∣ (v', (haltm u v' hr, ite_l (List.head_i v' ≡ᵖ 0) _ _ (in_eq h0))) ∣₁))),
-                  rw (step_e k (List.tail v'), ← ret0 v' h0, ← e') ha)) ∣₁)
-                λ hn. obtain₂ (step_normal-is_ret f Cont.halt (List.tail v')) λ k₀ v₀ e₀.
-                  let e₁ : step_normal f (Cont.fix f k) (List.tail v')
-                      ≡ Cfg-then (Cfg.ret k₀ v₀) (Cont.fix f k) =
-                    step_normal_then f Cont.halt (Cont.fix f k) (List.tail v')
-                    ∙ ap (λ c. Cfg-then c (Cont.fix f k)) e₀ in
-                  ∥∥₁_map
-                    (IH (step_ret (Cont-then k₀ (Cont.fix f k)) v₀)
-                      (rw (e', ret1 v' hn, e₁) (in_eq refl)) (List.tail v') (step_ret k₀ v₀)
-                      (step_ret_then {k = k₀} {k' = Cont.fix f k} {v = v₀})
-                      (Relation.ReflTransGen.single
-                        (subst (λ c. El (step_ret k₀ v₀ ∈ᵖ step c)) (sym e₀) (mem_s k₀ v₀))))
-                    λ (w, (hw, hx)). (w,
-                      (PFun.mem-fix_iff.1 (or_inr (
-                          ∣ (List.tail v',
-                            ((Part.mem-map_iff _).1 (
-                              ∣ (v', (haltm u v' hr,
-                                ite_r (List.head_i v' ≡ᵖ 0) _ _ λ e. hn (out_eq e))) ∣₁),
-                            hw)) ∣₁)),
-                      hx))
-          go x a ha IH u (Cfg.ret k' v') e hr =
-              IH (step_ret (Cont-then k' (Cont.fix f k)) v') (rw e (in_eq refl)) u (step_ret k' v')
-                (step_ret_then {k = k'} {k' = Cont.fix f k} {v = v'})
-                (Relation.ReflTransGen.tail hr (mem_s k' v'))
+        -- The set of accessible `Λ'.write` machine states.
+        unfoldable pub writes : ⦃ftΓ : Fintype Γ⦄ → Tm1.Stmt Γ Λ σ → Finset (Λ' Γ Λ σ)
+        writes (Tm1.Stmt.move _ q) = writes q
+        writes (Tm1.Stmt.write _ q) =
+            let instance iσ = classical_eq {α = Λ' Γ Λ σ} in
+            Finset.image (λ (a : Γ). Λ'.write a q) Finset.univ ∪ writes q
+        writes (Tm1.Stmt.load _ q) = writes q
+        writes (Tm1.Stmt.branch _ q q₂) =
+            let instance iσ = classical_eq {α = Λ' Γ Λ σ} in writes q ∪ writes q₂
+        writes (Tm1.Stmt.goto _) = ∅
+        writes Tm1.Stmt.halt = ∅
 
-    pub mod Code where
-      pub mod Ok where
-        pub fold :
-            {c : Code}
-            (h : (k : Cont) (v : List ℕ)
-              → StateTransition.eval step (step_normal c k v)
-                ≡ eval c v >>=⟨ (Part.monad {0}).to_bind ⟩ λ (v : List ℕ).
-                    StateTransition.eval step (Cfg.ret k v))
-            → Ok c
-        unfolding Okᵖ
-        fold h = enc h
+        -- The set of accessible machine states, assuming that the input machine is supported on
+        -- `S`, are the normal states embedded from `S`, plus all write states accessible from these
+        -- states.
+        unfoldable pub tr_supp :
+            (M : Λ → Tm1.Stmt Γ Λ σ) ⦃ftΓ : Fintype Γ⦄ (S : Finset Λ) → Finset (Λ' Γ Λ σ)
+        tr_supp M S =
+            let instance iσ = classical_eq {α = Λ' Γ Λ σ} in
+            Finset.bi_union S λ l. insert (Λ'-normal-at {Γ = Γ} {σ = σ} l) (writes (M l))
 
-      pub is_Ok : (c : Code) → Ok c
-      unfolding List.head_i List.tail StateTransition.Reachesᵖ eval step step_normal step_ret
-      is_Ok c = Ok.fold (go c)
-        where
-          CM : (a : U {0}) → Coded (Part a.carrier)
-          CM a = let instance ca = a.coded in Part.coded
-
-          R : (k : Cont) (w : List ℕ)
-              → StateTransition.eval step (Cfg.ret k w) ≡ StateTransition.eval step (step_ret k w)
-          R k w = StateTransition.Reaches.eval (Relation.ReflTransGen.single unfold ◌∈ᵖ◌ in in_refl)
-
-          go : (d : Code) (k : Cont) (v : List ℕ)
-              → StateTransition.eval step (step_normal d k v)
-                ≡ ◌>>=⟨◌⟩◌
-                    (eval d v)
-                    Part.monad.to_bind
-                    λ (v : List ℕ). StateTransition.eval step (Cfg.ret k v)
-          go (Code.cons f fs) k v =
-              go f (Cont.cons₁ fs v k) v
-              ∙ ap (◌>>=⟨◌⟩◌ (eval f v) Part.monad.to_bind) (
-                  fun_ext λ w.
-                    R (Cont.cons₁ fs v k) w
-                    ∙ go fs (Cont.cons₂ w k) v
-                    ∙ ap (◌>>=⟨◌⟩◌ (eval fs v) Part.monad.to_bind) (
-                        fun_ext λ w'.
-                          R (Cont.cons₂ w k) w'
-                          ∙ sym (R k (List.head_i w ∷ w'))
-                          ∙ sym (
-                              LawfulMonad.pure-bind {m = λ α. Part α.carrier} ⦃cm = CM⦄
-                                (List.head_i w ∷ w')
-                                λ (u : List ℕ). StateTransition.eval step (Cfg.ret k u)))
-                    ∙ sym (LawfulMonad.bind_assoc {m = λ α. Part α.carrier} ⦃cm = CM⦄ _ _ _))
-              ∙ sym (LawfulMonad.bind_assoc {m = λ α. Part α.carrier} ⦃cm = CM⦄ _ _ _)
-          go (Code.comp f g) k v =
-              go g (Cont.comp f k) v
-              ∙ ap (◌>>=⟨◌⟩◌ (eval g v) Part.monad.to_bind)
-                  (fun_ext λ w. R (Cont.comp f k) w ∙ go f k w)
-              ∙ sym (LawfulMonad.bind_assoc {m = λ α. Part α.carrier} ⦃cm = CM⦄ _ _ _)
-          go (Code.case f g) k [] = go f k []
-          go (Code.case f g) k (ℕ.zero ∷ l) = go f k l
-          go (Code.case f g) k (suc n ∷ l) = go g k (n ∷ l)
-          go (Code.fix f) k v = Cont.eval-fix (Ok.fold (go f))
-          go _ k v = sym (
-              LawfulMonad.pure-bind {m = λ α. Part α.carrier} ⦃cm = CM⦄ _
-                λ (u : List ℕ). StateTransition.eval step (Cfg.ret k u))
-
-    pub step_normal-eval : (c : Code) (v : List ℕ)
-        → StateTransition.eval step (step_normal c Cont.halt v)
-          ≡ Cfg.halt <$>⟨ Part.monad.to_functor ⟩ Code.eval c v
-    step_normal-eval c v = Code.Ok.zero (Code.is_Ok c)
-
-    pub step_ret-eval : {k : Cont} {v : List ℕ}
-        → StateTransition.eval step (step_ret k v)
-          ≡ Cfg.halt <$>⟨ Part.monad.to_functor ⟩ Cont.eval k v
-    unfolding StateTransition.Reachesᵖ Code.Okᵖ Cont.eval step step_ret ◌∈ᵖ◌
-    step_ret-eval {k} {v} = go k v
+    pub tr-Respects {ℓ κ μ} :
+        {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ {n : ℕ}
+        {enc : Γ → List.Vector Bool n} (dec : List.Vector Bool n → Γ) (M : Λ → Tm1.Stmt Γ Λ σ)
+        ⦃inhΓ : Inhabited Γ⦄ {enc0 : enc default ≐ List.Vector.replicate n false}
+        (encdec : (a : Γ) → dec (enc a) ≡ a)
+        → StateTransition.Respects
+            (Tm1.step M)
+            (Tm1.step (tr enc dec M))
+            λ c₁ c₂. tr_cfg enc enc0 c₁ ≡ᵖ c₂
+    unfolding StateTransition.FRespectsᵖ StateTransition.Reachesᵖ StateTransition.Reaches₁ᵖ Tm1.step
+        Tm1.step_aux tr tr_cfg tr_normal
+    tr-Respects {Γ} {Λ} {σ} {n} {enc} dec M {enc0} encdec =
+        StateTransition.fun-Respects.1 λ c. top c.l c.var c.Tape
       where
-        OK : (c : Code) (j : Cont) (w : List ℕ)
-            → StateTransition.eval step (step_normal c j w)
-              ≡ ◌>>=⟨◌⟩◌ {β = Cfg}
-                  (Code.eval c w)
-                  Part.monad.to_bind
-                  λ y. StateTransition.eval step (Cfg.ret j y)
-        OK c = dec (Code.is_Ok c)
+        br : (c : Bool) {X₁ X₂ : Tm1.Cfg Bool (Λ' Γ Λ σ) σ} {Y₁ Y₂ : Tm1.Cfg Γ Λ σ}
+            → StateTransition.Reaches (Tm1.step (tr enc dec M)) X₁ (tr_cfg enc enc0 Y₁)
+            → StateTransition.Reaches (Tm1.step (tr enc dec M)) X₂ (tr_cfg enc enc0 Y₂)
+            → StateTransition.Reaches
+                (Tm1.step (tr enc dec M))
+                (cond c X₁ X₂)
+                (tr_cfg enc enc0 (cond c Y₁ Y₂))
+        br true h₁ h₂ = h₁
+        br false h₁ h₂ = h₂
 
-        B : {x : Part (List ℕ)} {g : List ℕ → Part (List ℕ)} (j : Cont)
-            → ((y : List ℕ)
-                → StateTransition.eval step (step_ret j y)
-                  ≡ Cfg.halt <$>⟨ Part.monad.to_functor ⟩ g y)
-            → ◌>>=⟨◌⟩◌ {β = Cfg} x Part.monad.to_bind (λ y. StateTransition.eval step (Cfg.ret j y))
-              ≡ Cfg.halt <$>⟨ Part.monad.to_functor ⟩ ◌>>=⟨◌⟩◌ {β = List ℕ} x Part.monad.to_bind g
-        B {x} j h =
-            ap (◌>>=⟨◌⟩◌ {β = Cfg} x Part.monad.to_bind) (
-              fun_ext λ y.
-                StateTransition.Reaches.eval (Relation.ReflTransGen.single unfold ◌∈ᵖ◌ in in_refl)
-                ∙ h y)
-            ∙ unfold Part.assert Part.bind Part.map in refl
+        wr :
+            (A : Γ) (q : Tm1.Stmt Γ Λ σ) (v' : σ) (L : ListBlank Γ) (b : Γ) (R' : ListBlank Γ)
+            (IH : (L R : ListBlank Γ)
+              → StateTransition.Reaches
+                  (Tm1.step (tr enc dec M))
+                  (Tm1.step_aux (tr_normal dec q) v' (tr_tape' {enc = enc} enc0 L R))
+                  (tr_cfg enc enc0 (Tm1.step_aux q v' (Tape.mk' L R))))
+            → StateTransition.Reaches
+                (Tm1.step (tr enc dec M))
+                (Tm1.step_aux
+                  (Turing-Tm1to1-write
+                    (List.Vector.to_list (enc A))
+                    (move n Dir.left (tr_normal dec q)))
+                  v'
+                  (tr_tape' {enc = enc} enc0 L (ListBlank.cons b R')))
+                (tr_cfg enc enc0
+                  (Tm1.step_aux q v' (Tape.write A (Tape.mk' L (ListBlank.cons b R')))))
+        wr A q v' L b R' IH =
+            simp (Tape.write-mk' A L (ListBlank.cons b R'), ListBlank.tail-cons b R',
+                step_aux-write {enc = enc} enc0 (move n Dir.left (tr_normal dec q)) v' A b L R',
+                step_aux-move {n = n} Dir.left (tr_normal dec q) v'
+                  (tr_tape' {enc = enc} enc0 (ListBlank.cons A L) R'),
+                tr_tape'-move_left {enc = enc} enc0 (ListBlank.cons A L) R',
+                ListBlank.tail-cons A L, ListBlank.head-cons A L)
+              (IH L (ListBlank.cons A R'))
 
-        go : (j : Cont) (w : List ℕ)
-            → StateTransition.eval step (step_ret j w)
-              ≡ Cfg.halt <$>⟨ Part.monad.to_functor ⟩ Cont.eval j w
-        go Cont.halt w =
-            let e : StateTransition.eval step (Cfg.halt w) ≡ Part.some (Cfg.halt w) =
-              Part.eq-some_iff.1 (StateTransition.mem-eval.1 (Relation.ReflTransGen.refl, refl)) in
-            e ∙ unfold Part.map Part.some in refl
-        go (Cont.cons₁ fs xs j) w =
-            OK fs (Cont.cons₂ w j) xs ∙ B (Cont.cons₂ w j) λ y. go j (List.head_i w ∷ y)
-        go (Cont.cons₂ ns j) w = go j (List.head_i ns ∷ w)
-        go (Cont.comp f j) w = OK f j w ∙ B j (go j)
-        go (Cont.fix f j) w =
-            by_em (El (List.head_i w ≡ᵖ 0))
-              (λ h. rw (ite-eq_left h, ite-eq_left h) (go j (List.tail w)))
-              λ n. rw (ite-eq_right n, ite-eq_right n) (Cont.eval-fix (Code.is_Ok f) ∙ B j (go j))
+        go : (q : Tm1.Stmt Γ Λ σ) (v' : σ) (L R : ListBlank Γ)
+            → StateTransition.Reaches
+                (Tm1.step (tr enc dec M))
+                (Tm1.step_aux (tr_normal dec q) v' (tr_tape' {enc = enc} enc0 L R))
+                (tr_cfg enc enc0 (Tm1.step_aux q v' (Tape.mk' L R)))
+        go (Tm1.Stmt.move Dir.left q) v' L R =
+            rw (← tr_tape'-move_left {enc = enc} enc0 L R,
+                ← step_aux-move {n = n} Dir.left (tr_normal dec q) v'
+                  (tr_tape' {enc = enc} enc0 L R),
+                ← Tape.move_left_mk' L R)
+              at (go q v' (ListBlank.tail L) (ListBlank.cons (ListBlank.head L) R))
+        go (Tm1.Stmt.move Dir.right q) v' L R =
+            let mr : Tape.move Dir.right (Tape.mk' L R)
+                ≡ Tape.mk' (ListBlank.cons (ListBlank.head R) L) (ListBlank.tail R) =
+              unfold Tape.mk' Tape.move in refl in
+            rw (← tr_tape'-move_right {enc = enc} enc0 L R,
+                ← step_aux-move {n = n} Dir.right (tr_normal dec q) v'
+                  (tr_tape' {enc = enc} enc0 L R),
+                ← mr)
+              at (go q v' (ListBlank.cons (ListBlank.head R) L) (ListBlank.tail R))
+        go (Tm1.Stmt.write f q) v' L R = obtain₂ (ListBlank.exists_cons R) λ b R' e. rw e (
+            rw (step_aux-read {enc = enc} dec enc0 encdec _ v' L (ListBlank.cons b R')) (
+              simp (Tape.mk'-head L (ListBlank.cons b R')) (
+                Relation.ReflTransGen.head (Option.mem_def.1 refl)
+                  (wr (f (ListBlank.head (ListBlank.cons b R')) v') q v' L b R' (go q v')))))
+        go (Tm1.Stmt.load f q) v' L R =
+            rw (step_aux-read {enc = enc} dec enc0 encdec _ v' L R)
+              (simp (Tape.mk'-head L R) (go q (f (ListBlank.head R) v') L R))
+        go (Tm1.Stmt.branch p q₁ q₂) v' L R =
+            rw (step_aux-read {enc = enc} dec enc0 encdec _ v' L R) (
+              simp (Tape.mk'-head L R) (br (p (ListBlank.head R) v') (go q₁ v' L R) (go q₂ v' L R)))
+        go (Tm1.Stmt.goto l) v' L R = rw (step_aux-read {enc = enc} dec enc0 encdec _ v' L R) (
+            simp (Tape.mk'-head L R, ← tr_tape-mk' {enc = enc} enc0 L R) Relation.ReflTransGen.refl)
+        go Tm1.Stmt.halt v' L R = rw (← tr_tape-mk' {enc = enc} enc0 L R) Relation.ReflTransGen.refl
 
-  from ToPartrec.Code use
-      coded as ToPartrec-Code-coded, decidable_eq as ToPartrec-Code-decidable_eq,
-      inhabited as ToPartrec-Code-inhabited
-  from ToPartrec.Cont use coded as ToPartrec-Cont-coded, inhabited as ToPartrec-Cont-inhabited
-  from ToPartrec.Cfg use coded as ToPartrec-Cfg-coded, inhabited as ToPartrec-Cfg-inhabited
+        top : (l : Option Λ) (v' : σ) (T : Tape Γ)
+            → StateTransition.FRespects
+                (Tm1.step (tr enc dec M))
+                (tr_cfg enc enc0)
+                (tr_cfg enc enc0 (record { l = l; var = v'; Tape = T }))
+                (Tm1.step M (record { l = l; var = v'; Tape = T }))
+        top none v' T = in_refl
+        top (some l) v' T = obtain₂ (Tape.exists_mk' T) λ L R e. rw e (
+            Relation.TransGen.head' (Option.mem_def.1 refl)
+              (rw (← tr_tape-mk' {enc = enc} enc0 L R) at (go (M l) v' L R)))
 
-pub from Turing.ToPartrec.Code use
-    coded as Turing-ToPartrec-Code-coded, decidable_eq as Turing-ToPartrec-Code-decidable_eq,
-    inhabited as Turing-ToPartrec-Code-inhabited
-pub from Turing.ToPartrec.Cont use
-    coded as Turing-ToPartrec-Cont-coded, inhabited as Turing-ToPartrec-Cont-inhabited
-pub from Turing.ToPartrec.Cfg use
-    coded as Turing-ToPartrec-Cfg-coded, inhabited as Turing-ToPartrec-Cfg-inhabited
+  pub mod Tm1 where
+    pub mod Supports where
+      pub fold {ℓ κ μ} :
+          {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄
+          ⦃inhΛ : Inhabited Λ⦄ {M : Λ → Stmt Γ Λ σ} {S : Finset Λ}
+          (h : default {α = Λ} ∈ S × ((q : Λ) → q ∈ S → SupportsStmt S (M q)))
+          → Supports M S
+      unfolding Supportsᵖ
+      fold h = enc h
 
--- ── rulesets
-pub ruleset simps = (Turing.ToPartrec.Code.cons-eval, Turing.ToPartrec.Code.case-eval,
-    Turing.ToPartrec.Code.zero'-eval, Turing.ToPartrec.Code.comp-eval,
-    Turing.ToPartrec.Code.succ-eval, Turing.ToPartrec.Code.tail-eval,
-    Turing.ToPartrec.Code.nil-eval, Turing.ToPartrec.Code.zero-eval, Turing.ToPartrec.Code.id-eval,
-    Turing.ToPartrec.Code.head-eval, Turing.ToPartrec.Code.pred-eval,
-    Turing.ToPartrec.Code.fix-eval)
+  pub mod Tm1to1 where
+    pub tr-Supports {ℓ κ μ} :
+        {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ {σ : Type μ} ⦃cσ : Coded σ⦄ {n : ℕ}
+        (enc : Γ → List.Vector Bool n) (dec : List.Vector Bool n → Γ) (M : Λ → Tm1.Stmt Γ Λ σ)
+        ⦃ftΓ : Fintype Γ⦄ ⦃inhΛ : Inhabited Λ⦄ {S : Finset Λ} (ss : Tm1.Supports M S)
+        → Tm1.Supports (tr enc dec M) (tr_supp M S)
+    unfolding Tm1.SupportsStmtᵖ tr tr_normal tr_supp writes
+    tr-Supports {Γ} {Λ} {σ} enc dec M {S} ss =
+        let U = Tm1.Supports.unfold ss in
+        Tm1.Supports.fold (m _ U.0 _ (or_inl refl),
+          λ q h. obtain ((Finset.mem-bi_union ⦃dβ = _⦄).0 h) λ l hl.
+            let H = go (M l) (U.1 l hl.0) λ q' hq. m l hl.0 q' (or_inr hq) in
+            or_elim ((Finset.mem-insert ⦃dα = _⦄).0 hl.1) (λ e. rw e H.0) (H.1 q))
+      where
+        m : (l : Λ) → l ∈ S → (x : Λ' Γ Λ σ) → x ≡ Λ'.normal l ∨₁ x ∈ writes (M l) → x ∈ tr_supp M S
+        m l hl x h =
+            (Finset.mem-bi_union ⦃dβ = _⦄).1 (∣ (l, (hl, (Finset.mem-insert ⦃dα = _⦄).1 h)) ∣₁)
+
+        go : (q : Tm1.Stmt Γ Λ σ)
+            → Tm1.SupportsStmt S q
+            → ((q' : Λ' Γ Λ σ) → q' ∈ writes q → q' ∈ tr_supp M S)
+            → Tm1.SupportsStmt (tr_supp M S) (tr_normal dec q)
+              × ((q' : Λ' Γ Λ σ) → q' ∈ writes q → Tm1.SupportsStmt (tr_supp M S) (tr enc dec M q'))
+        go (Tm1.Stmt.move d q) hs hw = let I = go q hs hw in (rw SupportsStmt-move I.0, I.1)
+        go (Tm1.Stmt.write f q) hs hw =
+            let u = λ (x : Λ' Γ Λ σ).
+              Finset.mem-union ⦃dα = _⦄
+                {s = Finset.image ⦃dβ = classical_eq⦄ (λ (a : Γ). Λ'.write a q) Finset.univ}
+                {t = writes q} {a = x} in
+            let I = go q hs λ q' hq. hw q' ((u q').1 (or_inr hq)) in
+            (SupportsStmt-read dec λ a. in_all₂ λ _ s. hw _ (
+                (u _).1 (
+                  or_inl
+                    ((Finset.mem-image ⦃dβ = _⦄).1 (∣ (f a s, (Finset.mem-univ _, refl)) ∣₁)))),
+              λ q' hq.
+                or_elim ((u q').0 hq)
+                  (λ h. obtain ((Finset.mem-image ⦃dβ = _⦄).0 h) λ a ha.
+                    rw (← ha.1) (subst El (sym (SupportsStmt-write ∙ SupportsStmt-move)) I.0))
+                  (I.1 q'))
+        go (Tm1.Stmt.load f q) hs hw = let I = go q hs hw in (SupportsStmt-read dec λ _. I.0, I.1)
+        go (Tm1.Stmt.branch p q₁ q₂) hs hw =
+            let u =
+              λ (x : Λ' Γ Λ σ). Finset.mem-union ⦃dα = _⦄ {s = writes q₁} {t = writes q₂} {a = x} in
+            let A = go q₁ (hs ⬝₀) λ q' hq. hw q' ((u q').1 (or_inl hq)) in
+            let B = go q₂ (hs ⬝₁) λ q' hq. hw q' ((u q').1 (or_inr hq)) in
+            (SupportsStmt-read dec λ _. in_and A.0 B.0,
+              λ q' hq. or_elim ((u q').0 hq) (A.1 q') (B.1 q'))
+        go (Tm1.Stmt.goto l) hs hw =
+            (SupportsStmt-read dec λ a. in_all₂ λ _ s. m _ (hs ⬝ a ⬝ s) _ (or_inl refl),
+              λ q' hq. absurd (Finset.not_mem-empty q' hq))
+        go Tm1.Stmt.halt hs hw = (in_true, λ q' hq. absurd (Finset.not_mem-empty q' hq))
+
+  -- ## TM0 emulator in TM1
+  --
+  -- To establish that TM0 and TM1 are equivalent computational models, we must also have a TM0
+  -- emulator in TM1. The main complication here is that TM0 allows an action to depend on the value
+  -- at the head and local state, while TM1 does not (in order to have more programming
+  -- language-like semantics). So we use a computed `goto` to go to a state that performs the
+  -- desired action and then returns to normal execution.
+  --
+  -- One issue with this is that the `halt` instruction is supposed to halt immediately, not take a
+  -- step to a halting state. To resolve this we do a check for `halt` first, then `goto` (with an
+  -- unreachable branch).
+
+  pub mod Tm0to1 where
+    -- The machine states for a TM1 emulating a TM0 machine. States of the TM0 machine are embedded
+    -- as `normal q` states, but the actual operation is split into two parts, a jump to `act s q`
+    -- followed by the action and a jump to the next `normal` state.
+    pub data Λ' {ℓ κ} (Γ : Type ℓ) (Λ : Type κ) : Type (ℓ ⊔ κ) where
+      normal : Λ → Λ' Γ Λ
+      act : Tm0.Stmt Γ → Λ → Λ' Γ Λ
+
+    mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ {Λ : Type κ} ⦃cΛ : Coded Λ⦄ where
+      abbrev pub Λ'-code : Λ' Γ Λ → V⁰ {ℓ ⊔ κ}
+      Λ'-code (Λ'.normal a) = ind_tag 0 (leaf a)
+      Λ'-code (Λ'.act a a') = ind_tag 1 (ind_pair (leaf a) (leaf a'))
+
+      abbrev pub Λ'-code_inj :
+          (x y : Λ' Γ Λ) → Prf (Λ'-code x ≡ Λ'-code y) → Id {ℓ ⊔ κ} (Λ' Γ Λ) x y
+      Λ'-code_inj (Λ'.normal _) (Λ'.normal _) p = Root.Id.cong Λ'.normal (leaf_inj (untag p))
+      Λ'-code_inj (Λ'.act _ _) (Λ'.act _ _) p =
+          Root.Id.cong₂ Λ'.act (leaf_inj (first_of (untag p))) (leaf_inj (rest_of (untag p)))
+      Λ'-code_inj _ _ p = tags_apart p tt
+
+      instance abbrev pub Λ'-coded : Coded (Λ' Γ Λ)
+      Λ'-coded = record { code = Λ'-code; inj = Λ'-code_inj }
+
+    instance abbrev pub Λ'-inhabited {ℓ κ} :
+        {Γ : Type ℓ} {Λ : Type κ} ⦃inhΛ : Inhabited Λ⦄ → Inhabited (Λ' Γ Λ)
+    Λ'-inhabited = record { default = Λ'.normal default }
+
+  from Tm0to1 use Λ'-coded as Tm0to1-Λ'-coded, Λ'-inhabited as Tm0to1-Λ'-inhabited
+
+  pub mod Tm0to1 where
+    -- The program.
+    unfoldable pub tr {ℓ κ} : {Γ : Type ℓ} {Λ : Type κ} ⦃inhΛ : Inhabited Λ⦄ (M : Tm0.Machine Γ Λ)
+        → Tm0to1.Λ' Γ Λ
+        → Tm1.Stmt Γ (Tm0to1.Λ' Γ Λ) (Unit {0})
+    unfolding Tm0.Machine
+    tr {Γ} {Λ} M a = elim a [
+      | Tm0to1.Λ'.normal q ↦
+          Tm1.Stmt.branch (λ a _. Option.is_none (M q a)) Tm1.Stmt.halt
+            (Tm1.Stmt.goto λ a _. elim (M q a) as (λ _. Tm0to1.Λ' Γ Λ) [
+              | none ↦ default
+              | some val ↦ Tm0to1.Λ'.act val.1 val.0
+            ])
+      | Tm0to1.Λ'.act a q ↦ elim a [
+        | Tm0.Stmt.move d ↦ Tm1.Stmt.move d (Tm1.Stmt.goto λ _ _. Tm0to1.Λ'.normal q)
+        | Tm0.Stmt.write a ↦ Tm1.Stmt.write (λ _ _. a) (Tm1.Stmt.goto λ _ _. Tm0to1.Λ'.normal q)
+      ]
+    ]
+
+    mod _ {ℓ κ} {Γ : Type ℓ} ⦃cΓ : Coded Γ⦄ ⦃inhΓ : Inhabited Γ⦄ {Λ : Type κ} where
+      -- The configuration translation.
+      unfoldable pub tr_cfg :
+          ⦃inhΛ : Inhabited Λ⦄ (M : Tm0.Machine Γ Λ) → Tm0.Cfg Γ Λ → Tm1.Cfg Γ (Λ' Γ Λ) (Unit {0})
+      unfolding Tm0.Machine
+      tr_cfg M a = record {
+        l = cond (Option.is_some (M a.q a.Tape.head)) (some (Λ'.normal a.q)) none;
+        var = tt;
+        Tape = a.Tape;
+      }
+
+      pub tr-Respects : ⦃cΛ : Coded Λ⦄ ⦃inhΛ : Inhabited Λ⦄ (M : Tm0.Machine Γ Λ)
+          → StateTransition.Respects (Tm0.step M) (Tm1.step (tr M)) λ a b. tr_cfg M a ≡ᵖ b
+      unfolding StateTransition.FRespectsᵖ StateTransition.Reaches₁ᵖ Tm0.Machine Tm0.step tr tr_cfg
+          Tm1.step Tm1.step_aux
+      tr-Respects M = StateTransition.fun-Respects.1 λ c. go c _ refl
+        where
+          fin : (q' : Λ) (T' : Tape Γ) (o : Option (Λ × Tm0.Stmt Γ))
+              → M q' T'.head ≡ o
+              → Relation.ReflTransGen
+                  (λ a b. b ∈ᵖ Tm1.step (tr M) a)
+                  (record {
+                    l = some (Λ'.normal q');
+                    var = mathlib.Core.Prelude.Unit.unit;
+                    Tape = T';
+                  })
+                  (tr_cfg M (record { q = q'; Tape = T' }))
+          fin q' T' none e =
+              rw e (
+                Relation.ReflTransGen.head (Option.mem_def.1 (rw e refl))
+                  Relation.ReflTransGen.refl)
+          fin q' T' (some x) e = rw e Relation.ReflTransGen.refl
+
+          go : (c : Tm0.Cfg Γ Λ) (o : Option (Λ × Tm0.Stmt Γ))
+              → M c.q c.Tape.head ≡ o
+              → El (
+                  StateTransition.FRespectsᵖ
+                    (Tm1.step (tr M))
+                    (tr_cfg M)
+                    (tr_cfg M c)
+                    (Tm0.step M c))
+          go c none e = rw e in_refl
+          go c (some (q', Tm0.Stmt.move d)) e = rw e (
+              Relation.TransGen.head'
+                {b = record {
+                  l = some (Λ'.act (Tm0.Stmt.move d) q');
+                  var = Root.Unit.unit;
+                  Tape = c.Tape;
+                }}
+                (Option.mem_def.1 (rw e refl))
+                (Relation.ReflTransGen.head (Option.mem_def.1 refl) (fin q' _ _ refl)))
+          go c (some (q', Tm0.Stmt.write a)) e = rw e (
+              Relation.TransGen.head'
+                {b = record {
+                  l = some (Λ'.act (Tm0.Stmt.write a) q');
+                  var = Root.Unit.unit;
+                  Tape = c.Tape;
+                }}
+                (Option.mem_def.1 (rw e refl))
+                (Relation.ReflTransGen.head (Option.mem_def.1 refl) (fin q' _ _ refl)))
+
+pub from Turing.Tm0to1 use
+    Λ'-coded as Turing-Tm0to1-Λ'-coded, Λ'-inhabited as Turing-Tm0to1-Λ'-inhabited

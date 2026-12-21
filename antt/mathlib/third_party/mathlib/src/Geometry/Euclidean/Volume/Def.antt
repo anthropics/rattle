@@ -3,48 +3,30 @@
 -- Authors: Weiyi Wang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Volume of a simplex
---
--- This file defines the volume of a simplex as `Affine.Simplex.volume`. It is kept thin and all
--- lemmas are put to `mathlib.Geometry.Euclidean.Volume.MeasureSimplex` (for connection to the
--- volume measure) and `mathlib.Geometry.Euclidean.Volume.Basic` (for lemmas outside of measure
--- theory).
+-- Casts for `mathlib.Geometry.Euclidean.Volume.Def`.
 
 from mathlib.Analysis.Normed.Group.AddTorsor use NormedAddTorsor, NormedAddTorsor-to_add_torsor
 from mathlib.Base.Real use Real-coded
-from mathlib.Prelude.Algebra use Fin-has_of_nat, Nat-has_add, Nat-ne_zero_succ, ℕ↑
+from mathlib.Prelude.Algebra use
+    DivisionRing-to_ring, Field-to_division_ring, Nat-has_add, Nat-has_sub
 from mathlib.Prelude.Analysis use
-    InnerProductSpace, InnerProductSpace-to_normed_space, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedSpace-to_module, Real-has_inv, Real-has_mul, Real-has_nat_cast, Real-has_one,
-    Real-normed_field, Real-rc_like, Real-ring, ℝ
-from mathlib.Prelude.Base use #', Coded, suc, zero, ℕ, ℚ_coded, 𝟙, ◌*◌, ◌+◌, ◌⁻¹
+    DenselyNormedField-to_normed_field, InnerProductSpace, InnerProductSpace-to_normed_space,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedField-to_field, NormedSpace-to_module,
+    RcLike-to_densely_normed_field, Real-rc_like, ℝ
+from mathlib.Prelude.Base use Coded, ℕ, ℚ_coded, ◌+◌, ◌-◌
 from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-
 pub mod Affine where
   pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine use Simplex
-
-  pub mod Simplex where
-    pub from mathlib.Geometry.Euclidean.Altitude.Affine.Simplex use height
-    pub from mathlib.Geometry.Euclidean.Volume.DefCasts.Affine.Simplex use volume-cast
-    pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use face_opposite
+mod Nat where
+  unfoldable pub from mathlib.Base.Nat.Nat use pred, sub
 
 pub mod Affine where
   pub mod Simplex where
-    -- The volume of a `n`-dimensional simplex, internally defined using base-and-height formula
-    -- from the 0-th vertex.
-    --
-    -- See also:
-    -- * `Affine.Simplex.volume-eq-euclidean_hausdorff_measure-real-closed_interior` for connection
-    --   between the definition and the Euclidean Hausdorff measure.
-    -- * `Affine.Simplex.volume-eq` for the base-and-height formula from any vertex.
-    unfoldable pub volume {ℓ κ} :
-        {V : Type ℓ} ⦃cV : Coded V⦄ {P : Type κ} ⦃cP : Coded P⦄ ⦃gV : NormedAddCommGroup V⦄
-        ⦃ipV : InnerProductSpace ℝ V⦄ ⦃metP : MetricSpace P⦄ ⦃natVP : NormedAddTorsor V P⦄ {n : ℕ}
-        (s : Simplex ℝ V P n)
-        → ℝ
-    volume {n = zero} _ = 𝟙
-    volume {n = suc n'} s' =
-        (ℕ↑ (n' + 1)) ⁻¹
-        * height s' (#' 0)
-        * volume {n = n'} (volume-cast {a = n'} (face_opposite s' (#' 0)))
+    unfoldable abbrev pub volume-cast {ℓ κ} :
+        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃gα₁ : NormedAddCommGroup α₁⦄
+        ⦃ipα₁ : InnerProductSpace ℝ α₁⦄ ⦃metα₂ : MetricSpace α₂⦄ ⦃natα₁α₂ : NormedAddTorsor α₁ α₂⦄
+        {a : ℕ} (x : Simplex ℝ α₁ α₂ (a + 1 - 1))
+        → Simplex ℝ α₁ α₂ a
+    unfolding Nat.pred Nat.sub
+    volume-cast x = x

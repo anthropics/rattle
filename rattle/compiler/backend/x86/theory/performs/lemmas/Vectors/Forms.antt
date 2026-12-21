@@ -1,195 +1,110 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A vector row at each encoding and length.
-from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
-from Rattle.machine.types use FloatUn, Vreg
-from Rattle.x64.specs.Exec use Micro, Src, exec, longer, meaning, xm_of, ym
-from Rattle.x64.specs.Instr use instr, mix, op_instr, whole
-from Rattle.x64.specs.Operand use
-    Form, addr, at128, at256, encoding, lanes, packed, shifted, unary, unmasked, vreg, xm
-from Rattle.x64.specs.Packed use whole_val
-from Rattle.x64.specs.State use isa
-from Rattle.x64.types use
-    Coding, FloatOp, Inst, Op-Type as Op, Xm, vector-FloatLaneOp as FloatLaneOp,
-    vector-Long as Long, vector-Mix as Mix, vector-PackedOp as PackedOp, vector-Whole as Whole
-from Rattle.x64_performs.specs.Lemmas.General.Scalar use addr_is_64_bit
-from Rattle.x64_performs.specs.Lemmas.Performs use view as x64_performs-specs-Lemmas-Performs-view
-from RattleLemmas.Instructions use gives, mem, move, reading2
-from RattleLemmas.Widths use w128
-from RattleX86Arithmetic.Blocks use blockwise
-from RattleX86Execution.Proofs.Representation use Executes_restartably
-from RattleX86Execution.Representation use ExecutesRestartably, View
-from RattleX86Instructions.Operands use IsAddress
-from RattleX86Instructions.Proofs.Vectors.Operations use Executes_of_PerformsVector
-from RattleX86Instructions.Proofs.Vectors.Shapes use
-    IsAccessSize-Length, IsRegisterSource-vector_source, IsVectorDestination-vector_destination
-from RattleX86Instructions.Vectors use
-    IsRegisterSource, IsVector, IsVectorDestination, IsVectorSource, MayBeUnaligned, PerformsVector,
-    max_bits, unmasked_operands, vector_destination, vector_source
-from X86.Base.Bits use ofNat
+-- The model's functions on whole registers give the values of the rows on lanes.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌/◌, ◌^◌, ◌≤◌
+from Rattle.x64.specs.Packed use binary_fn, grown, lane_shift, on128, shift_by, sign, widened
+use Rattle.x64.specs.Syntax as X
+from Rattle.x64.types use ShiftOp
+from RattleLemmas.Lanes use lanewise, map_lanes
+from RattleLemmas.Widths use Width, bits, bytes
+from RattleX86Arithmetic.Blocks use IsBlockwise
+from RattleX86Arithmetic.Proofs.Blocks use
+    IsBlockwise-lanewise, IsBlockwise-zipLanes, IsBlockwise_of_blocks
+from RattleX86Arithmetic.Proofs.Lanes use as_truncated, toNat-mapLanes_register
+from RattleX86Words.Conversions use from_Size
+from RattleX86Words.Proofs.Lanes use lane-zext, lane-zipLanes, lane_whole, ofLanes_congr
+from RattleX86Words.Proofs.Numbers use mod-two-pow-mod_of_le
+from RattleX86Words.Proofs.Words use field_value, ofNat-toNat, toNat-zext
+from X86.Arith.Lanes use blockBits, mapLanes, zipLanes
+from X86.Arith.Packed use PackedOp-apply
+from X86.Arith.Scalar use ShiftOp-apply, Sign-extend
+from X86.Base.Bits use Bits, field, lane, ofNat, toNat, zext
+use X86.Base.Size
 from X86.Base.Size use Size
-use X86.Insn.Instr
-from X86.Sem.Sem use Sem
-use X86.Syntax.Operand as O
-from X86.Syntax.Operand use Encoding, Length, VecSource
-from X86.Syntax.VecShape use
-    Length-bits, Packed-operands, Shifted-embed, Unary-operands, Unmasked-operands, VecMem-source,
-    VexLength-length
-from std.Bool use Bool, false, false≢true, true
-from std.List use [], ◌∷◌
-from std.Logic use inr, ◌≢◌
-from std.Path use ap, refl, ◌≡◌
+from X86.Std.BitVec use ext, toNat_ofNat
+from X86.Syntax.Operand use Length
+from X86.Syntax.VecShape use Length-bits
+from native.Nat use div-one, mul-le-mul_left
+from std.Bool use Bool
+from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
 
-abbrev pub view : View
-view = x64_performs-specs-Lemmas-Performs-view
+back : (h : Bits 128 → Bits 128 → Bits 128) (x y : Bits 128)
+    → toNat (h x y) ≡ toNat (h (ofNat 128 (toNat x)) (ofNat 128 (toNat y)))
+back h x y = ap toNat (sym (ap₂ h (ofNat-toNat x) (ofNat-toNat y)))
 
-abbrev pub Row : Coding → Op → Type 1
-Row k op = PerformsVector view (encoding k) (meaning op) (Instr.exec (op_instr k op))
+pub same_pairs : (s : Size) (f : Bits (Size.bits s) → Bits (Size.bits s) → Bits (Size.bits s))
+    → IsBlockwise (λ _ _. zipLanes (Size.bits s) f) (on128 λ _ _. zipLanes (Size.bits s) f)
+same_pairs s f =
+    IsBlockwise-zipLanes s f (on128 λ _ _. zipLanes (Size.bits s) f)
+      (back (zipLanes (Size.bits s) f))
 
-pub row_runs : (k : Coding) (op : Op)
-    → Row k op
-    → ExecutesRestartably view (encoding k) (exec (Inst.Op k op)) (instr (Inst.Op k op))
-unfolding exec
-row_runs Coding.Plain op h = Executes_restartably (Executes_of_PerformsVector _ h)
-row_runs k op h = Executes_restartably (Executes_of_PerformsVector _ h)
+pub same_ones : (s : Size) (f : Bits (Size.bits s) → Bits (Size.bits s))
+    → IsBlockwise (λ _ _ _. mapLanes (Size.bits s) f) (on128 λ _ _ _. mapLanes (Size.bits s) f)
+unfolding mapLanes zipLanes
+same_ones s f = same_pairs s λ _ y. f y
 
-abbrev pub enc : Form → Encoding
-enc Form.legacy = Encoding.legacy
-enc (Form.vex _) = Encoding.vex
+pub same_blocks : (h : (n : ℕ) → Bits n → Bits n → Bits n)
+    → IsBlockwise
+        (λ n _. zipLanes (blockBits n) (h (blockBits n)))
+        (on128 λ n _. zipLanes (blockBits n) (h (blockBits n)))
+same_blocks h =
+    IsBlockwise_of_blocks h (on128 λ n _. zipLanes (blockBits n) (h (blockBits n))) λ x y.
+      ap toNat (
+        sym (
+          sym (lane_whole (zipLanes 128 (h 128) x y))
+          ∙ lane-zipLanes 128 (h 128) x y 0 omega
+          ∙ ap₂ (h 128) (lane_whole x) (lane_whole y)))
+      ∙ back (zipLanes 128 (h 128)) x y
 
-abbrev pub len : Form → Length
-len Form.legacy = Length.v128
-len (Form.vex O.v128) = Length.v128
-len (Form.vex O.v256) = Length.v256
+one_shift : (o : ShiftOp) (s : Size) (x : Bits (Size.bits s)) (k : ℕ)
+    → toNat (ShiftOp-apply x k (lane_shift o))
+      ≡ shift_by o (from_Size s) (toNat x) k % 2 ^ Size.bits s
+unfolding shift_by
+one_shift o Size.b8 x k = as_truncated _ _ (rw (ofNat-toNat x))
+one_shift o s x k = as_truncated _ _ (rw (ofNat-toNat x))
 
-pub fits : (f : Form) → Length-bits (len f) ≤ max_bits (enc f)
-fits (Form.vex O.v128) = omega
-fits _ = omega
+pub same_shift_by : (o : ShiftOp) (s : Size)
+    → IsBlockwise
+        (binary_fn (X.PackedOp.shiftv (lane_shift o)) (Size.bits s))
+        (lanewise 16 (from_Size s) (shift_by o (from_Size s)))
+unfolding PackedOp-apply
+same_shift_by o s =
+    IsBlockwise-lanewise s _ (shift_by o (from_Size s)) λ x y. one_shift o s x (toNat y)
 
-mod _ (P : Encoding → Length → Type 1) where
-  pub at_128 : (k : Coding) → P (enc (at128 k)) (len (at128 k)) → P (encoding k) Length.v128
-  at_128 Coding.Plain h = h
-  at_128 _ h = h
+pub shift_each : (L : Length) (o : ShiftOp) (s : Size) (k : ℕ) (x : Bits (Length-bits L))
+    → toNat (mapLanes (Size.bits s) (λ a. ShiftOp-apply a k (lane_shift o)) x)
+      ≡ map_lanes (Length-bits L / 8) (from_Size s) (λ a. shift_by o (from_Size s) a k) (toNat x)
+shift_each L o s k =
+    toNat-mapLanes_register s L _ (λ a. shift_by o (from_Size s) a k) λ a. one_shift o s a k
 
-  pub at_256 :
-      (k : Coding) → k ≢ Coding.Plain → P (enc at256) (len at256) → P (encoding k) Length.v256
-  at_256 Coding.Plain n h = absurd (n refl)
-  at_256 _ n h = h
+pub shift_all : (o : ShiftOp) (s : Size) (x y : Bits 128)
+    → toNat (mapLanes (Size.bits s) (λ a. ShiftOp-apply a (field y 0 64) (lane_shift o)) x)
+      ≡ map_lanes 16 (from_Size s) (λ a. shift_by o (from_Size s) a (toNat y % 2 ^ 64)) (toNat x)
+shift_all o s x y =
+    shift_each Length.v128 o s (field y 0 64) x
+    ∙ ap (λ (k : ℕ). map_lanes 16 (from_Size s) (λ a. shift_by o (from_Size s) a k) (toNat x))
+        (field_value y 0 64 ∙ ap (λ (v : ℕ). v % 2 ^ 64) (div-one (toNat y)))
 
--- The usual `P` for those three.
-abbrev pub At : (Length → Micro) → Sem Unit → Encoding → Length → Type 1
-At μ t e l = PerformsVector view e (μ l) t
+-- A word holds the low bits of a number.
+pub cut_word : (k a : ℕ) (x : Bits k) → toNat x ≡ a % 2 ^ k → x ≡ ofNat k a
+cut_word k a x e = ext _ _ (e ∙ sym (toNat_ofNat k a))
 
--- No form has 512 bits; the model's `Length` does.
-abbrev pub xmL : Length → Xm → Src
-xmL Length.v128 p = xm_of w128 p
-xmL Length.v256 p = ym p
-xmL Length.v512 (Xm.Xmm x) = vector_source Length.v512 x.n
-xmL Length.v512 (Xm.Mem a) = mem a 64
+pub grown_is : (n : ℕ) (s : Bool) (u v : Width) (a : ℕ) (x : Bits (8 * n))
+    → toNat x ≡ a % 2 ^ (8 * n)
+    → toNat (widened (n / bytes u * bits v) (sign s) (bits u) (bits v) x) ≡ grown n s u v a
+unfolding grown
+grown_is n s u v a x e = rw (cut_word (8 * n) a x e)
 
--- Under SSE a source is a register; only VEX takes one from memory here.
-abbrev pub RealAt : Encoding → Xm → Type 0
-RealAt e (Xm.Xmm x) = x.n < 16
-RealAt e (Xm.Mem a) = IsAddress isa a (addr a) × (e ≢ Encoding.legacy)
-
--- SSE's first source is its destination.
-abbrev pub Tied : Encoding → Vreg → Vreg → Type 0
-Tied e d x = e ≡ Encoding.legacy → d.n ≡ x.n
-
-pub tv : (x : Vreg) → x.n < 16 → IsVector x.n (vreg x)
-tv x h = record { exists = omega; same = refl }
-
-pub reads : (l : Length) (x : Vreg)
-    → x.n < 16
-    → IsRegisterSource isa (Length-bits l) (vector_source l x.n) (vreg x)
-reads l x h = IsRegisterSource-vector_source l (tv x h)
-
-pub takes : (l : Length) (x : Vreg)
-    → x.n < 16
-    → IsVectorDestination isa (Length-bits l) (vector_destination l x.n) (vreg x)
-takes l x h = IsVectorDestination-vector_destination l (tv x h)
-
-loose : (e : Encoding) (l : Length) → e ≢ Encoding.legacy → MayBeUnaligned e (Length-bits l)
-loose Encoding.legacy l h = absurd (h refl)
-loose Encoding.vex l h = tt
-loose Encoding.evex l h = tt
-
-pub source : (e : Encoding) (l : Length) (p : Xm)
-    → RealAt e p
-    → IsVectorSource isa e (Length-bits l) (xmL l p) (lanes p)
-source e Length.v128 (Xm.Xmm x) h = IsVectorSource.reg (reads Length.v128 x h)
-source e l (Xm.Xmm x) h = IsVectorSource.reg (reads l x h)
-source e Length.v128 (Xm.Mem a) h =
-    IsVectorSource.mem h.0 (λ _. addr_is_64_bit a) refl (loose e Length.v128 h.1)
-source e l (Xm.Mem a) h = IsVectorSource.mem h.0 (λ _. addr_is_64_bit a) refl (loose e l h.1)
-
-pub xm_lanes : (p : Xm) → VecMem-source (xm p) ≡ lanes p
-unfolding VecMem-source
-xm_lanes (Xm.Xmm x) = refl
-xm_lanes (Xm.Mem a) = refl
-
-mod _ {L : Type 0} (from : L → VecSource) (s : Size) where
-  pub packed_ops : (f : Form) (d x : Vreg) (p : Xm)
-      → Tied (enc f) d x
-      → Packed-operands from s (packed f d x p)
-        ≡ unmasked_operands (enc f) (len f) s (vreg d) (vreg x) (lanes p)
-  unfolding Packed-operands VexLength-length
-  packed_ops Form.legacy d x p t = λ i.
-      unmasked_operands Encoding.legacy Length.v128 s (vreg d) (ofNat 5 (t refl i)) (xm_lanes p i)
-  packed_ops (Form.vex O.v128) d x p t =
-      ap (unmasked_operands Encoding.vex Length.v128 s _ _) (xm_lanes p)
-  packed_ops (Form.vex O.v256) d x p t =
-      ap (unmasked_operands Encoding.vex Length.v256 s _ _) (xm_lanes p)
-
-  pub unary_ops : (f : Form) (d : Vreg) (p : Xm)
-      → Unary-operands from s (unary f d p)
-        ≡ unmasked_operands (enc f) (len f) s (vreg d) (vreg d) (lanes p)
-  unfolding Unary-operands VexLength-length
-  unary_ops (Form.vex O.v128) d p =
-      ap (unmasked_operands Encoding.vex Length.v128 s _ _) (xm_lanes p)
-  unary_ops f d p = ap (unmasked_operands (enc f) (len f) s _ _) (xm_lanes p)
-
-pub unmasked_ops : (f : Form) (d x : Vreg) (p : Xm)
-    → Tied (enc f) d x
-    → Unmasked-operands (unmasked f d x p)
-      ≡ unmasked_operands (enc f) (len f) Size.b64 (vreg d) (vreg x) (lanes p)
-unfolding Unmasked-operands VexLength-length
-unmasked_ops Form.legacy d x p t = λ i.
-    unmasked_operands Encoding.legacy Length.v128 Size.b64 (vreg d) (ofNat 5 (t refl i))
-      (xm_lanes p i)
-unmasked_ops (Form.vex O.v128) d x p t =
-    ap (unmasked_operands Encoding.vex Length.v128 Size.b64 _ _) (xm_lanes p)
-unmasked_ops f d x p t = ap (unmasked_operands (enc f) (len f) Size.b64 _ _) (xm_lanes p)
-
-pub shifted_unary : (f : Form) (d x : Vreg)
-    → Tied (enc f) d x
-    → Shifted-embed (shifted f d x) ≡ O.vec (unary f d (Xm.Xmm x))
-unfolding Shifted-embed
-shifted_unary Form.legacy d x t = rw (t refl)
-shifted_unary f d x t = refl
-
-abbrev pub one_at : Length → (ℕ → ℕ) → Vreg → Vreg → Micro
-one_at l g d x = move (vector_source l x.n) (vector_destination l d.n) g
-
-abbrev pub two_at : Length → (ℕ → ℕ → ℕ) → Vreg → Vreg → Xm → Micro
-two_at l g d x p =
-    reading2 (vector_source l x.n) (xmL l p) [ vector_destination l d.n ] λ a b f. gives (g a b) f
-
--- What a family owes for `Vector`, in the form `f`.
-abbrev pub WholeAt : Form → Whole → Vreg → Vreg → Xm → Type 1
-WholeAt f by d x p =
-    PerformsVector view (enc f) (two_at (len f) (blockwise (len f) (whole_val by)) d x p)
-      (Instr.exec (whole by f d x p))
-
-mod _ (k : Coding) (by : Whole) (d x : Vreg) (p : Xm) where
-  abbrev Spread : Sem Unit → Encoding → Length → Type 1
-  Spread t e l = PerformsVector view e (two_at l (blockwise l (whole_val by)) d x p) t
-
-  pub whole_128 : WholeAt (at128 k) by d x p → Row k (Op.Vector by d x p)
-  unfolding meaning
-  whole_128 h = at_128 (Spread _) k h
-
-  pub whole_256 : k ≢ Coding.Plain → WholeAt at256 by d x p → Row k (Op.Long (Long.Vector by d x p))
-  unfolding meaning longer
-  whole_256 n h = at_256 (Spread _) k n h
+-- Only the low 64 bits are read.
+pub extended_is : (u v a : ℕ)
+    → u * (128 / v) ≤ 64
+    → (x : Bits 64) → toNat x ≡ a % 2 ^ 64
+    → widened 128 X.Sign.signed u v x ≡ widened 128 X.Sign.signed u v (ofNat 128 a)
+extended_is u v a h x e =
+    let low : x ≡ zext 64 (ofNat 128 a) =
+      ext _ _ (rw (toNat-zext, toNat_ofNat, e) (sym (mod-two-pow-mod_of_le a 128 64 omega))) in
+    ofLanes_congr 128 v _ _ λ i l.
+      ap (λ (y : Bits u). Sign-extend v y X.Sign.signed)
+        (ap (λ (y : Bits 64). lane y u i) low
+          ∙ lane-zext 64 u i (ofNat 128 a) (omega (mul-le-mul_left u l)))

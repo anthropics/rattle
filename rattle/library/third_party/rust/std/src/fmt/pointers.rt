@@ -1,118 +1,50 @@
 // Modified by Anthropic, 2026-12-14
 
-//! `{:p}`, which shows an address.
+//! Showing text as a literal.
 
-use crate::alloc::Allocator;
-use crate::boxed::Box;
-use crate::fmt::integer::{Radix, show};
-use crate::fmt::packed::Count;
-use crate::fmt::{Debug, Formatter, Result};
-use crate::pin::PinBox;
-use crate::rc::Rc;
-use crate::sync::Arc;
-use core::ptr::{self, FnPtr, NonNull};
-use core::sync::atomic::{AtomicPtr, Ordering};
+use crate::fmt::{Formatter, Result, escape};
 
-/// `{:p}`
-pub trait Pointer {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result;
+pub(super) fn show(f: &mut Formatter<'_>, text: &str) -> Result
+    ensures { specs.fmt.Shows (specs.debug.quoted text.now) f.old f.new result }
+{
+    f.write_str("\"")?;
+    show_inside(f, text)?;
+    f.write_str("\"")
 }
 
-/// It always has its prefix. `{:#p}` also fills it with zeros, by default to the width of the largest address.
-fn show_address(f: &mut Formatter<'_>, address: usize) -> Result {
-    let outer = f.options();
-    let mut options = outer;
-    if outer.is_alternate {
-        options.placing = outer.placing.with_zero(true);
-        options.width = Count::of(outer.width.get().unwrap_or(2 + usize::BITS as usize / 4));
+/// What goes between the quotes.
+pub(crate) fn show_inside(f: &mut Formatter<'_>, mut rest: &str) -> Result
+    ensures {
+        specs.fmt.Shows
+            (λ bytes. (characters : List ℕ) × specs.utf8.Encodes characters rest.now
+                × specs.debug.all_escaped characters bytes)
+            f.old f.new result
     }
-    options.is_alternate = true;
-
-    f.replace_options(options);
-    let outcome = show(f, true, address as u64, Radix::LowerHex);
-    f.replace_options(outer);
-    outcome
-}
-
-macro_rules! raw_pointers {
-    ($($name:ident)*) => {$(
-        impl<T> $name for *const T {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                show_address(f, self.addr())
-            }
-        }
-
-        impl<T> $name for *mut T {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                show_address(f, self.addr())
-            }
-        }
-
-        impl<T> $name for NonNull<T> {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                show_address(f, self.as_ptr().addr())
-            }
-        }
-
-        impl<T> $name for AtomicPtr<T> {
-            #[partial]
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                show_address(f, self.load(Ordering::Relaxed).addr())
-            }
-        }
-    )*};
-}
-
-raw_pointers!(Debug Pointer);
-
-macro_rules! to_their_value {
-    ($([$($generics:tt)*] $type:ty),*) => {$(
-        impl<$($generics)*> Pointer for $type {
-            fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-                show_address(f, ptr::from_ref(&**self).addr())
-            }
-        }
-    )*};
-}
-
-to_their_value!([T] &T, [T] &mut T, [T, A: Allocator] Box<T, A>, [T] PinBox<T>, [T] Rc<T>, [T] Arc<T>);
-
-#[lang = "pointer_for_fn_ptr"]
-impl<F: FnPtr + Copy> Pointer for F {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        show_address(f, ptr::fn_addr(*self))
+{
+    loop {
+        let (plain, others) = rest.split_at_checked(plain_len(rest.as_bytes())).unwrap_or(("", rest));
+        let mut characters = others.chars();
+        let Some(character) = characters.next() else { return f.write_str(plain) };
+        f.write_str(plain)?;
+        escape(f, character, '"')?;
+        rest = characters.as_str();
     }
 }
 
-#[lang = "debug_for_fn_ptr"]
-impl<F: FnPtr + Copy> Debug for F {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        show_address(f, ptr::fn_addr(*self))
+/// How many of the first bytes are ASCII that needs no escape.
+fn plain_len(bytes: &[u8]) -> usize
+    ensures { specs.debug.ArePlain (take result bytes.now) }
+{
+    let (mut len, whole) = (0, bytes.len());
+    while len < whole && is_plain(bytes[len]) {
+        len += 1;
     }
+    len
 }
 
-/// A pointer to a slice or a text shows its length too.
-fn show_with_length(f: &mut Formatter<'_>, start: *const u8, len: usize) -> Result {
-    f.debug_struct("Pointer")
-        .field("addr", &start)
-        .field("metadata", &len)
-        .finish()
-}
-
-impl<T> Pointer for &[T] {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        show_with_length(f, self.as_ptr().cast(), self.len())
-    }
-}
-
-impl<T> Pointer for &mut [T] {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        show_with_length(f, self.as_ptr().cast(), self.len())
-    }
-}
-
-impl Pointer for &str {
-    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        show_with_length(f, self.as_ptr(), self.len())
-    }
+#[inline]
+fn is_plain(byte: u8) -> bool
+    ensures { result ≡ true → specs.debug.IsPlain byte }
+{
+    (byte >= b' ') & (byte <= b'~') & (byte != b'"') & (byte != b'\\')
 }

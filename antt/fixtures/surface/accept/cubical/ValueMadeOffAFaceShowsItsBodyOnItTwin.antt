@@ -1,43 +1,37 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A call made off a face is computed where it was made, and a reader on the face gets that, restricted.
--- `y` hides the defined path `lem h z i` inside `wrap`, and is made where `i` is free. On `i = 0`
--- it is therefore `lem`'s BODY there, not the end as `lem`'s type spells it. The two are convertible. The elaborator
--- solves `{m}` from the spelling it is shown, so the spelling decides. (This pins a consequence of the strategy, which no
--- document promises: a solver that prunes at one-element types would accept both this text and its twin.)
--- Here the body is `w (k (record {}))`, in `m`'s scope, so `{m}` is `k (record {})`, though the ends as spelled mention `z`.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- The verdict of a conversion is a property of the JUDGMENT `Γ; θ ⊢ a ≡ b : T`, not of the pair
+-- (a, b): `λ x y. mk x y ≡ λ x y. mk y x` HOLDS at `S → S → P S` (under x y : S the fields are
+-- compared at S, an extension type whose face holds outright, where nothing is compared) and
+-- FAILS at `Bool → Bool → P Bool` (two distinct variables). antt's λ carries no domain and its
+-- constructor cells no parameters, so the two value shapes are the same; this is why the record
+-- of decided judgments names the type.
+-- The three fixtures of this name pin both verdicts, apart and in one
+-- declaration; they do not reach the record today (the two judgments share no rows, and each
+-- costs less than its threshold) — the direct check that the type is part of the key is the
+-- store test `a_decided_judgment_is_found_only_as_the_whole_judgment`.
+data Bool : Type 0 where
+  true false : Bool
 
-record ⊤ : Type 0 where
+data P (X : Type 0) : Type 0 where
+  mk : X → X → P X
 
-abbrev wrap : {A : Type 0} → A → A
-wrap a = a
+-- a definitional singleton: conversion at S reads neither side (the extension type's face holds)
+abbrev S : Type 0
+S = (i : 𝕀) → Bool [ 0 = 0 ↦ true ]
 
-data D : Type 0 where
-  k : ⊤ → D
+abbrev fS : S → S → P S
+fS = λ x y. mk x y
 
-data E : Type 0 where
-  w : D → E
+abbrev gS : S → S → P S
+gS = λ x y. mk y x
 
-data Q : E → Type 0 where
-  v : (c : E) → Q c
+abbrev fB : Bool → Bool → P Bool
+fB = λ x y. mk x y
 
-data U : Type 0 where
-  uu : U
+abbrev gB : Bool → Bool → P Bool
+gB = λ x y. mk y x
 
-abbrev ign : {A : Type 0} → A → U
-ign _ = uu
-
--- `m` is bound outside `z`, so a solution that mentions `z` is out of its scope
-abbrev bar : {m : D} → ((z : ℕ) → (Q (w m) → U) → 𝕀 → U) → U
-bar _ = uu
-
--- the ends mention `z`, the body does not (they are equal by η at ⊤)
-abbrev lem : (h : ℕ → ⊤) (z : ℕ) → (i : 𝕀) → E [ i = 0 ↦ w (k (h z)) | i = 1 ↦ w (k (h z)) ]
-lem h z = λ i. w (k (record {}))
-
-abbrev flip : (h : ℕ → ⊤) → U
-flip h = bar (λ z chk i. let y : E = wrap (lem h z i) in hcom 0 1 uu [ i = 0 ↦ _. ign (chk (v y)) ])
+abbrev okS : Id (S → S → P S) fS gS
+okS = refl

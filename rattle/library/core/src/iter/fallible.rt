@@ -1,57 +1,81 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a step of `try_fold` may return.
+//! Which iterators stay ended.
 
-#[default_in_dyn]
-pub trait Fallible {
-    type Success;
+use crate::iter::{
+    Chain, Cloned, Copied, Cycle, Empty, Enumerate, Filter, FilterMap, Flatten, Fuse, Inspect, Map, OnceWith, Peeking,
+    Repeat, RepeatN, RepeatWith, Rev, Skip, SkipWhile, Step, Successors, Take, TakeWhile, Zip,
+};
+use crate::ops::{Range, RangeFrom, RangeInclusive};
+use crate::option;
 
-    ghost succeed_gives: { Self-Success → Self → Type 0 } = { λ _ _. ⊤ };
-    ghost success_of_gives: { Self → Result Self-Success Self → Type 0 } = { λ _ _. ⊤ };
+/// Once it has given `None`, it always does. Nothing's safety may rest on that.
+pub trait FusedIterator: Iterator {}
 
-    fn succeed(value: Self::Success) -> Self
-        ensures { succeed_gives value result };
+impl<T> FusedIterator for Empty<T> {}
+impl<T> FusedIterator for option::IntoIter<T> {}
+impl<T: Clone> FusedIterator for Repeat<T> {}
+impl<T: Clone> FusedIterator for RepeatN<T> {}
+impl<T: Step> FusedIterator for Range<T> {}
+impl<T: Step> FusedIterator for RangeFrom<T> {}
+impl<T: Step> FusedIterator for RangeInclusive<T> {}
+impl<T, F: FnOnce() -> T + Unconditional> FusedIterator for OnceWith<F> {}
+impl<T, F: FnMut() -> T + Unconditional> FusedIterator for RepeatWith<F> {}
+impl<T: Drop, F: FnMut(&T) -> Option<T> + Unconditional> FusedIterator for Successors<T, F> {}
 
-    /// A failure is given back whole.
-    fn success_of(outcome: Self) -> Result<Self::Success, Self>
-        ensures { success_of_gives outcome result };
+impl<T, I: Iterator<Item = T> + Drop> FusedIterator for Fuse<I> {}
+impl<T, I: Iterator<Item = T> + Clone + Drop> FusedIterator for Cycle<I> {}
+
+impl<T, I: Iterator<Item = T> + FusedIterator> FusedIterator for &mut I {}
+impl<T, I: Iterator<Item = T> + FusedIterator> FusedIterator for Enumerate<I> {}
+impl<T, I: Iterator<Item = T> + FusedIterator> FusedIterator for Peeking<I, T> {}
+impl<T, I: Iterator<Item = T> + FusedIterator> FusedIterator for Take<I> {}
+impl<T, I: Iterator<Item = T> + DoubleEndedIterator + FusedIterator> FusedIterator for Rev<I> {}
+impl<T: Drop, I: Iterator<Item = T> + FusedIterator> FusedIterator for Skip<I> {}
+impl<'a, T: Clone + 'a, I: Iterator<Item = &'a T> + FusedIterator> FusedIterator for Cloned<I> {}
+impl<'a, T: Copy + 'a, I: Iterator<Item = &'a T> + FusedIterator> FusedIterator for Copied<I> {}
+impl<B, I: Iterator + FusedIterator, F: FnMut(I::Item) -> B + Unconditional> FusedIterator for Map<I, F> {}
+impl<T, I: Iterator<Item = T> + FusedIterator, F: FnMut(&T) + Unconditional> FusedIterator for Inspect<I, F> {}
+
+impl<B, I, F> FusedIterator for FilterMap<I, F>
+where
+    I: Iterator + FusedIterator,
+    F: FnMut(I::Item) -> Option<B> + Unconditional,
+{
 }
 
-impl<T> Fallible for Option<T> {
-    type Success = T;
-
-    ghost succeed_gives = { λ value it. it ≡ Some value };
-    ghost success_of_gives = { λ it parts. parts ≡ elim it [ Some value ↦ Ok value | None ↦ Err None ] };
-
-    fn succeed(value: T) -> Self {
-        Some(value)
-    }
-
-    fn success_of(outcome: Self) -> Result<T, Self> {
-        match outcome {
-            Some(value) => Ok(value),
-            None => Err(None),
+macro_rules! with_predicate {
+    ($($adapter:ident)*) => {$(
+        impl<T: Drop, I, P> FusedIterator for $adapter<I, P>
+        where
+            I: Iterator<Item = T> + FusedIterator,
+            P: FnMut(&T) -> bool + Unconditional,
+        {
         }
-    }
+    )*};
 }
 
-impl<T, E> Fallible for Result<T, E> {
-    type Success = T;
+with_predicate!(Filter SkipWhile TakeWhile);
 
-    ghost succeed_gives = { λ value it. it ≡ Ok value };
-    ghost success_of_gives = {
-        λ it parts. parts ≡ elim it [ Ok value ↦ Ok value | Err error ↦ Err (Err error) ]
-    };
+impl<T, A, B> FusedIterator for Chain<A, B>
+where
+    A: Iterator<Item = T> + FusedIterator + Drop,
+    B: Iterator<Item = T> + FusedIterator,
+{
+}
 
-    fn succeed(value: T) -> Self {
-        Ok(value)
-    }
+impl<T: Drop, U, A, B> FusedIterator for Zip<A, B>
+where
+    A: Iterator<Item = T> + FusedIterator,
+    B: Iterator<Item = U> + FusedIterator,
+{
+}
 
-    fn success_of(outcome: Self) -> Result<T, Self> {
-        match outcome {
-            Ok(value) => Ok(value),
-            Err(error) => Err(Err(error)),
-        }
-    }
+impl<C, T, I, U> FusedIterator for Flatten<I, U>
+where
+    C: IntoIterator<IntoIter = U, Item = T>,
+    I: Iterator<Item = C> + Drop,
+    U: Iterator<Item = T> + Drop,
+{
 }

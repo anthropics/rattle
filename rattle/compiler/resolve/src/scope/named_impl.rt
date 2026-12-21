@@ -1,629 +1,550 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The names of impls in types and paths, as in `Set<ByX>` and `ByX::cmp`.
-//!
-//! A name may stand for impls of several traits, so it isn't a witness until it meets a bound.
+//! The arguments that a name gives one of its impls. Names nest, so finding them is a [`Machine`].
 
-mod arguments;
-
-ghost { from Rattle.resolve.specs.Scopes use Continues, IsOver, IsReady, Stays, items_of };
-ghost { from Rattle.resolve.specs.Steps.Written use IsTask };
-ghost {
-  from Rattle.resolve.specs.Terms use Adds, HasImpl, HasNames, HasTrait, IsBound, IsFact, IsOneOf
-};
-ghost { from Rattle.types.specs.Fits use FitsKind };
-ghost { from Rattle.types.specs.Known use AddsNothing };
-ghost { from Rattle.types.specs.Closure.Mentions use header_of, sort_of };
+ghost { from Rattle.resolve.specs.Scopes use Continues, IsOver, IsReady, items_of };
+ghost { from Rattle.resolve.specs.Terms use HasNames, HasTrait, IsBound, IsFact, IsOneOf };
+ghost { from Rattle.stack.types use step-Step as Step };
+ghost { from Rattle.types.specs.Closure.Closed use HasItsTraits };
+ghost { from Rattle.types.specs.Known use AreEnough };
 ghost { from Rattle.types.specs.Ranges use HasAll };
 ghost { from Rattle.types.specs.Table use Has };
-ghost { from Rattle.types.types use closed-Sort as Sort };
-ghost { from RattleLemmas.Options use IfSome, OnSome };
+ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Results use IfOk, OnOk };
 
-use super::witness::{has_lifetimes_of, is_same_bound};
-use super::written::Task;
+use super::{ImplName, NamedArgument, add_name, holds_witness};
 use crate::error::{Outcome, at};
-use crate::names::Namespace;
-use crate::scope::{Fact, Generic, Omitted, Scope, last_segment};
-use crate::terms::{Arguments, TraitBound, trait_arguments, trait_of};
+use crate::scope::witness::is_same_bound;
+use crate::scope::{Fact, Resolving, Scope};
+use crate::terms::{Arguments, TraitBound};
 use crate::{Error, ImplError};
 use base::{ItemId, SmallVec, Span};
-use syntax::{Path, Segment, Type, TypeKind};
-use traits::may_match;
+use stack::{Machine, Step};
 use types::proved::Inference;
-use types::{Head, Item, ItemKind, Items, Sort, Table, Ty};
-use walk::Preorder;
+use types::{Goal, Head, Item, ItemKind, Table, Ty};
 
-/// A name with its arguments, as a [`Head::ImplName`].
 #[derive(Clone, Copy)]
-pub(crate) struct ImplName {
-    first: ItemId,
-    term: Ty,
-    /// `Self` is a type as well, so it needn't meet a bound.
-    is_self: bool,
+struct Task<'a> {
+    name: ImplName,
+    item: &'a Item,
+    /// The impl's type, if only the arguments that it needs are wanted.
+    only_for: Option<Ty>,
 }
 
-impl ImplName {
-    pub(super) fn written(first: ItemId, term: Ty) -> Self
-        ensures { result.term ≡ term }
+/// A task with the arguments found so far.
+#[derive(Drop)]
+struct Started<'a> {
+    task: Task<'a>,
+    arguments: Arguments,
+    named: Vec<NamedArgument>,
+}
+
+/// The impl of a written name that has to meet a bound.
+#[derive(Clone, Copy)]
+struct ByName<'a> {
+    parameter: u32,
+    name: ImplName,
+    item: &'a Item,
+    bound: TraitBound,
+}
+
+impl<'a> ByName<'a> {
+    fn task(&self) -> Task<'a>
+        ensures {
+            (result.name ≡ self.now.name)
+            × (result.item.now ≡ self.now.item.now)
+            × (result.only_for ≡ None)
+        }
     {
-        ImplName {
-            first,
-            term,
-            is_self: false,
+        Task {
+            name: self.name,
+            item: self.item,
+            only_for: None,
         }
     }
+}
 
-    pub(crate) fn is_self(self) -> bool {
-        self.is_self
+/// What waits for an inner name's arguments.
+#[derive(Drop)]
+enum Frame<'a> {
+    /// With the name's first impl, and the type that it declares.
+    InnerType(Box<Started<'a>>, &'a Item, Ty),
+    /// With the parameter that follows.
+    Witness(Box<Started<'a>>, ByName<'a>, usize),
+}
+
+type Found = Result<Arguments, Error>;
+
+type Next<'a> = Step<Task<'a>, Frame<'a>, Found>;
+
+impl<'a> Machine<Task<'a>> for Resolving<'_, 'a> {
+    ghost { from Rattle.resolve.specs.Steps.Names use arguments_of };
+
+    type Frame = Frame<'a>;
+
+    type Value = Found;
+
+    ghost contract = { arguments_of };
+
+    fn start(&mut self, task: Task<'a>) -> Next<'a> {
+        Step::or_error(self.scope.start_arguments_of(self.types, task))
     }
-}
 
-/// A name that is written for one of an item's type parameters.
-#[derive(Clone, Copy)]
-pub(crate) struct NamedArgument {
-    pub(crate) parameter: u32,
-    pub(crate) name: ImplName,
-    pub(crate) span: Span,
-}
-
-/// How to read what may be a type or an impl's name. A type is tried first.
-#[derive(Clone, Copy)]
-pub(crate) enum Reading {
-    AsType,
-    /// With the name's first impl, and where the name is written.
-    AsName(ItemId, Span),
+    fn resume(&mut self, frame: Frame<'a>, found: Found) -> Next<'a> {
+        Step::or_error(self.scope.resume_arguments_of(self.types, frame, found))
+    }
 }
 
 impl<'a> Scope<'a> {
-    /// Makes `Self::` go by the name that is bound to `first`. The scope has the impl's parameters, and
-    /// perhaps a member's after them.
-    pub(crate) fn set_own_name(&mut self, types: &mut Inference, first: ItemId, own: &Arguments)
-        requires ready { IsReady self.old types.old }
-        requires own { HasAll types.old.table own.now.terms }
-        ensures keeps { IsOver (items_of self.old) self.new types.new }
-        ensures known { AddsNothing types.old.table types.new.table }
-    {
-        let mut terms = SmallVec::new();
-        let (parameters, all) = (self.parameters.as_slice(), own.terms.as_slice());
-        for index in 0..parameters.len().min(all.len()) {
-            if !matches!(parameters[index], Generic::Witness(..)) {
-                terms.push(all[index]);
-            }
-        }
-        let term = types.make_with_levels(
-            Head::ImplName(first),
-            own.lifetimes.as_slice(),
-            own.levels.as_slice(),
-            terms.as_slice(),
-        );
-        self.cover(types);
-        self.own_name = Some(ImplName {
-            first,
-            term,
-            is_self: true,
-        });
-    }
+    ghost {
+      from Rattle.resolve.specs.Steps.Names use
+        DeclaresType, IsByName, IsFound, IsFrame, IsNext, IsStarted, IsTask
+    };
 
-    /// A type, or a name and the type that its impls are for.
-    pub(super) fn type_or_name(
-        &mut self,
-        types: &mut Inference,
-        written: Type<'a>,
-    ) -> Outcome<(Ty, Option<ImplName>)>
-        requires { IsReady self.old types.old }
-        ensures keeps { Continues self.old self.new types.old types.new }
-        ensures has {
-            IfOk result
-              (λ it. Has types.new.table it.0 × IfSome it.1 (λ name. Has types.new.table name.term))
-        }
-    {
-        match self.ty(types, written) {
-            Ok(ty) => self.with_name(types, written, Reading::AsType, ty),
-            Err(error) => {
-                let (name, reading) = self.as_name(written, error)?;
-                let term = self.resolve(types, name)?;
-                self.with_name(types, written, reading, term)
-            }
-        }
-    }
-
-    /// Reads `written` as an impl's name, after it failed as a type. It has to be just the name.
-    pub(super) fn as_name(
-        &mut self,
-        written: Type<'a>,
-        error: (Span, Error),
-    ) -> Outcome<(Task<'a>, Reading)>
-        ensures keeps { Stays self.old self.new }
-        ensures task { IfOk result (λ it. (table : _) → IsTask (items_of self.old) table it.0) }
-    {
-        let ((span, Error::Impl(ImplError::ImplAsType)), TypeKind::Path(path)) = (
-            error,
-            written.kind(),
-        ) else {
-            return Err(error);
-        };
-        let first = self.impl_named(path).ok_or(error)?;
-        Ok((
-            Task::ImplName(first, last_segment(path), Omitted::Defaults),
-            Reading::AsName(first.id(), span),
-        ))
-    }
-
-    /// `found` is the type, or the name's term.
-    #[inline]
-    pub(super) fn with_name(
-        &mut self,
-        types: &mut Inference,
-        written: Type<'a>,
-        reading: Reading,
-        found: Ty,
-    ) -> Outcome<(Ty, Option<ImplName>)>
-        requires ready { IsReady self.old types.old }
-        requires has { Has types.old.table found }
-        ensures keeps { Continues self.old self.new types.old types.new }
-        ensures has {
-            IfOk result
-              (λ it. Has types.new.table it.0 × IfSome it.1 (λ name. Has types.new.table name.term))
-        }
-    {
-        match reading {
-            Reading::AsType if self.own_name.is_some() && is_self(written) => Ok((
-                found,
-                self.own_name,
-            )),
-            Reading::AsType => Ok((found, None)),
-            Reading::AsName(first, span) => {
-                let name = ImplName::written(first, found);
-                Ok((at(span, self.type_of_name(types, name))?, Some(name)))
-            }
-        }
-    }
-
-    fn impl_named(&mut self, path: Path<'a>) -> Option<&'a Item>
-        ensures keeps { Stays self.old self.new }
-        ensures has { IfSome result (λ it. IsOneOf (items_of self.old) it.now) }
-        ensures is_impl { IfSome result (λ it. HasImpl (items_of self.old) it.now.path.id) }
-    {
-        let id = self.whole_path(path, Namespace::Types).ok()?.id();
-        let item = self.items().find_known(id)?;
-        if item.is_named_impl() {
-            Some(item)
-        } else {
-            None
-        }
-    }
-
-    pub(crate) fn is_impl_name(&mut self, written: Type<'a>) -> bool
-        ensures { Stays self.old self.new }
-    {
-        match written.kind() {
-            _ if is_self(written) => self.own_name.is_some(),
-            TypeKind::Path(path) => self.impl_named(path).is_some(),
-            _ => false,
-        }
-    }
-
-    /// `segment` names `first`, and has its arguments.
-    pub(crate) fn impl_name(
-        &mut self,
-        types: &mut Inference,
-        first: &'a Item,
-        segment: Segment<'a>,
-        omitted: Omitted,
-    ) -> Outcome<ImplName>
-        requires ready { IsReady self.old types.old }
-        requires first { IsOneOf (items_of self.old) first.now }
-        requires is_impl { HasImpl (items_of self.old) first.now.path.id }
-        ensures keeps { Continues self.old self.new types.old types.new }
-        ensures has { IfOk result (λ it. Has types.new.table it.term) }
-    {
-        let term = self.resolve(types, Task::ImplName(first, segment, omitted))?;
-        Ok(ImplName::written(first.id(), term))
-    }
-
-    #[inline(never)]
-    pub(super) fn term_of_name(
-        &self,
-        types: &mut Inference,
-        first: &Item,
-        named: &[NamedArgument],
-        arguments: &Arguments,
-    ) -> Outcome<Ty>
-        requires ready { IsReady self.now types.old }
-        requires is_impl { HasImpl (items_of self.now) first.now.path.id }
-        requires named { HasNames types.old.table named.now }
-        requires arguments { HasAll types.old.table arguments.now.terms }
-        ensures keeps { Adds (items_of self.now) types.old types.new }
-        ensures has { IfOk result (Has types.new.table) }
-    {
-        let mut terms = arguments.terms.as_slice().to_vec();
-        for &inner in named {
-            if !at(
-                inner.span,
-                self.any_has_use_for(types, first.namesakes(), arguments, inner),
-            )? {
-                if inner.name.is_self {
-                    continue;
-                }
-                return Err((inner.span, Error::Impl(ImplError::UnusedImplName)));
-            }
-            if (inner.parameter as usize) < terms.len() {
-                terms[inner.parameter as usize] = inner.name.term;
-            }
-        }
-
-        Ok(types.make_with_levels(
-            Head::ImplName(first.id()),
-            arguments.lifetimes.as_slice(),
-            arguments.levels.as_slice(),
-            &terms,
-        ))
-    }
-
-    /// Whether one of these impls, at these arguments, has a bound that the inner name may meet.
-    fn any_has_use_for(
-        &self,
-        types: &mut Inference,
-        impls: &[ItemId],
-        arguments: &Arguments,
-        inner: NamedArgument,
-    ) -> Result<bool, Error>
-        requires ready { IsReady self.now types.old }
-        requires arguments { HasAll types.old.table arguments.now.terms }
-        requires inner { Has types.old.table inner.name.term }
-        ensures { Adds (items_of self.now) types.old types.new }
-    {
-        for &id in impls {
-            if self.has_use_for(types, self.item(id)?, arguments, inner)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    fn has_use_for(
-        &self,
-        types: &mut Inference,
-        item: &Item,
-        arguments: &Arguments,
-        inner: NamedArgument,
-    ) -> Result<bool, Error>
-        requires ready { IsReady self.now types.old }
-        requires arguments { HasAll types.old.table arguments.now.terms }
-        requires inner { Has types.old.table inner.name.term }
-        requires item { IsOneOf (items_of self.now) item.now }
-        ensures { Adds (items_of self.now) types.old types.new }
-    {
-        for index in 0..item.generics().parameters().len() {
-            if let Some(declared) = self.items().parameter_bound(item, index)
-                && self.may_meet(types, item, declared, arguments, inner)?
-            {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    /// The item's witnesses aren't known yet, so a bound that mentions one goes by its trait alone.
-    fn may_meet(
-        &self,
-        types: &mut Inference,
-        item: &Item,
-        declared: (ItemId, Ty),
-        arguments: &Arguments,
-        inner: NamedArgument,
-    ) -> Result<bool, Error>
-        requires ready { IsReady self.now types.old }
-        requires arguments { HasAll types.old.table arguments.now.terms }
-        requires inner { Has types.old.table inner.name.term }
-        requires item { IsOneOf (items_of self.now) item.now × Has item.now.table declared.1 }
-        ensures { Adds (items_of self.now) types.old types.new }
-    {
-        let table = item.own_table();
-        if !matches!(table.children_at(declared.1).first(), Some(&subject) if table.head_at(subject) == Head::Parameter(inner.parameter))
-        {
-            return Ok(false);
-        }
-        if holds_witness(table, declared.1, arguments.terms.len()) {
-            return Ok(
-                self.traits_of_name(inner.name)?
-                    .as_slice()
-                    .contains(&declared.0),
-            );
-        }
-        let bound = arguments.apply_bound(types, table, declared);
-        Ok(!matches!(self.namesake_for(types, inner.name, bound.ty), Ok(None)))
-    }
-
-    pub(crate) fn traits_of_name(&self, name: ImplName) -> Result<SmallVec<ItemId>, Error> {
-        let mut traits = SmallVec::new();
-        for &id in self.definitions.namesakes(name.first) {
-            traits.push(self.trait_of_impl(id)?);
-        }
-        Ok(traits)
-    }
-
-    pub(crate) fn trait_of_impl(&self, id: ItemId) -> Result<ItemId, Error>
-        ensures is_impl { OnOk result (HasImpl (items_of self.now) id) }
-        ensures is_trait { IfOk result (HasTrait (items_of self.now)) }
-    {
-        let item = self.item(id)?;
-        match self.items().header_bound(item) {
-            Some(bound) => Ok(bound.0),
-            None => Err(Error::Unavailable),
-        }
-    }
-
-    /// The name's impl whose trait has this function, constant or associated type.
-    #[inline(never)]
-    pub(crate) fn fact_with_member(
+    /// The type that a name's impls are for.
+    pub(super) fn type_of_name(
         &mut self,
         types: &mut Inference,
         name: ImplName,
-        member: &str,
-        namespace: Namespace,
-    ) -> Result<Option<Fact>, Error>
+    ) -> Result<Ty, Error>
         requires ready { IsReady self.old types.old }
         requires name { Has types.old.table name.term }
         ensures keeps { Continues self.old self.new types.old types.new }
-        ensures has { IfOk result (λ it. IfSome it (IsFact (items_of self.old) types.new.table)) }
+        ensures has { IfOk result (Has types.new.table) }
     {
-        let mut found = None;
-        for &id in self.definitions.namesakes(name.first) {
-            let trait_id = self.trait_of_impl(id)?;
-            let has_member = match namespace {
-                Namespace::Types => self.definitions.part_named(trait_id, member).is_some(),
-                _ => self.items().find_child(trait_id, member).is_some(),
-            };
-            if has_member && found.replace(id).is_some() {
-                return Err(Error::AmbiguousName);
-            }
-        }
-
-        let Some(id) = found else {
-            return Ok(None);
-        };
-        let item = self.item(id)?;
-        Ok(Some(self.fact_of(types, name, item)?))
+        let (item, declared) = self.first_impl(name)?;
+        let arguments = self.arguments_of(
+            types,
+            Task {
+                name,
+                item,
+                only_for: Some(declared),
+            },
+        )?;
+        Ok(self.type_at(types, item, declared, &arguments))
     }
 
-    /// The bound of `<Subject as Trait>`, and its fact if the subject is a name that has the trait.
-    pub(crate) fn qualifier(
+    /// What one of a name's impls shows.
+    pub(super) fn fact_of(
         &mut self,
         types: &mut Inference,
-        subject: Type<'a>,
-        as_trait: Path<'a>,
-    ) -> Outcome<(TraitBound, Option<Fact>)>
-        requires { IsReady self.old types.old }
-        ensures keeps { Continues self.old self.new types.old types.new }
-        ensures has {
-            IfOk result (λ it.
-              IsBound (items_of self.old) types.new.table it.0
-              × IfSome it.1 (IsFact (items_of self.old) types.new.table))
-        }
-    {
-        let (ty, name) = self.type_or_name(types, subject)?;
-        let bound = self.trait_bound(types, super::Subject::Known(ty), as_trait, None)?;
-        Ok((bound, self.fact_of_subject(types, subject, name, bound)?))
-    }
-
-    pub(super) fn fact_of_subject(
-        &mut self,
-        types: &mut Inference,
-        subject: Type<'a>,
-        name: Option<ImplName>,
-        bound: TraitBound,
-    ) -> Outcome<Option<Fact>>
+        name: ImplName,
+        item: &'a Item,
+    ) -> Result<Fact, Error>
         requires ready { IsReady self.old types.old }
-        requires name { IfSome name (λ it. Has types.old.table it.term) }
+        requires name { Has types.old.table name.term }
+        requires item { IsOneOf (items_of self.old) item.now }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (IsFact (items_of self.old) types.new.table) }
+    {
+        let arguments = self.arguments_of(
+            types,
+            Task {
+                name,
+                item,
+                only_for: None,
+            },
+        )?;
+        self.fact_at(types, item, &arguments)
+    }
+
+    /// How a name meets a bound, if it has an impl of that trait at those arguments.
+    pub(super) fn fact_by_name(
+        &mut self,
+        types: &mut Inference,
+        name: ImplName,
+        bound: TraitBound,
+    ) -> Result<Option<Fact>, Error>
+        requires ready { IsReady self.old types.old }
+        requires name { Has types.old.table name.term }
         requires bound { IsBound (items_of self.old) types.old.table bound }
         ensures keeps { Continues self.old self.new types.old types.new }
         ensures has { IfOk result (λ it. IfSome it (IsFact (items_of self.old) types.new.table)) }
     {
-        if let Some(own) = self.undefined_impl(types, name, bound) {
-            return Ok(Some(own));
-        }
-        let Some(name) = name else {
+        let Some(item) = self.namesake_for(types, name, bound.ty)? else {
             return Ok(None);
         };
+        let fact = self.fact_of(types, name, item)?;
+        self.check_meets(types, fact, bound)?;
+        Ok(Some(fact))
+    }
 
-        let is_self = name.is_self;
-        let fact = at(subject.span(), self.fact_by_name(types, name, bound))?;
-        if fact.is_none() && !is_self {
-            return Err((subject.span(), Error::Impl(ImplError::UnusedImplName)));
+    /// Completes the arguments of the item at `span` with its witnesses. Each name has to give one.
+    #[inline]
+    pub(crate) fn complete_arguments(
+        &mut self,
+        types: &mut Inference,
+        span: Span,
+        item: &Item,
+        named: &[NamedArgument],
+        arguments: &mut Arguments,
+    ) -> Outcome<()>
+        requires ready { IsReady self.old types.old }
+        requires item { IsOneOf (items_of self.old) item.now }
+        requires named { HasNames types.old.table named.now }
+        requires arguments { HasAll types.old.table arguments.old.terms }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures arguments { HasAll types.new.table arguments.new.terms }
+        ensures enough { OnOk result (AreEnough item.now arguments.new.terms) }
+    {
+        let used = at(span, self.push_witnesses(types, item, named, arguments))?;
+        for it in named {
+            if !it.name.is_self && !used.contains(&it.parameter) {
+                return Err((it.span, Error::Impl(ImplError::UnusedImplName)));
+            }
         }
-        Ok(fact)
+        Ok(())
     }
 
-    /// The impl whose header this is, if that is the one meant. No search finds it yet.
-    fn undefined_impl(
-        &self,
-        types: &Inference,
-        name: Option<ImplName>,
-        bound: TraitBound,
-    ) -> Option<Fact>
-        requires ready { IsReady self.now types.now }
-        requires bound { IsBound (items_of self.now) types.now.table bound }
-        ensures { IfSome result (IsFact (items_of self.now) types.now.table) }
+    /// Returns the parameters whose names gave a witness.
+    fn push_witnesses(
+        &mut self,
+        types: &mut Inference,
+        item: &Item,
+        named: &[NamedArgument],
+        arguments: &mut Arguments,
+    ) -> Result<Vec<u32>, Error>
+        requires ready { IsReady self.old types.old }
+        requires item { IsOneOf (items_of self.old) item.now }
+        requires named { HasNames types.old.table named.now }
+        requires arguments { HasAll types.old.table arguments.old.terms }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures arguments { HasAll types.new.table arguments.new.terms }
+        ensures enough { OnOk result (AreEnough item.now arguments.new.terms) }
     {
-        let (id, _) = self.site?;
-        let &own = self.facts().first()?;
-        let has_its_name = match name {
-            Some(it) => it.is_self,
-            None => self.own_name.is_none(),
+        let (mut used, mut first) = (Vec::new(), arguments.terms.len());
+        while let Some((by_name, next)) = self.push_until_name(
+            types, item, named, arguments, first,
+        )? {
+            let fact = self.fact_of(types, by_name.name, by_name.item)?;
+            self.check_meets(types, fact, by_name.bound)?;
+            used.push(by_name.parameter);
+            arguments.terms.push(fact.witness);
+            first = next;
+        }
+        Ok(used)
+    }
+
+    /// The arguments have each inner name's type in its place, and then the witnesses.
+    fn arguments_of(&mut self, types: &mut Inference, task: Task<'a>) -> Found
+        requires ready { IsReady self.old types.old }
+        requires task { IsTask (items_of self.old) types.old.table task }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IsFound (items_of self.old) types.new.table result }
+    {
+        stack::run(&mut Resolving { scope: self, types }, task)
+    }
+
+    fn start_arguments_of(
+        &mut self,
+        types: &mut Inference,
+        task: Task<'a>,
+    ) -> Result<Next<'a>, Error>
+        requires ready { IsReady self.old types.old }
+        requires task { IsTask (items_of self.old) types.old.table task }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (IsNext (items_of self.old) types.new.table) }
+    {
+        let arguments = Arguments {
+            lifetimes: SmallVec::from_slice(types.lifetimes(task.name.term)),
+            levels: SmallVec::from_slice(types.levels(task.name.term)),
+            terms: SmallVec::new(),
         };
-        let is_own = has_its_name
-            && types.head(own.witness) == Head::Impl(id)
-            && is_same_bound(types, own.shown(), bound)
-            && has_lifetimes_of(types, own.bound, bound.ty)
-            && has_lifetimes_of(types, bound.ty, own.bound);
-        if is_own { Some(own) } else { None }
-    }
-
-    pub(super) fn namesake_for(
-        &self,
-        types: &Inference,
-        name: ImplName,
-        bound: Ty,
-    ) -> Result<Option<&'a Item>, Error>
-        requires ready { IsReady self.now types.now }
-        requires name { Has types.now.table name.term }
-        requires has { Has types.now.table bound }
-        ensures { IfOk result (λ it. IfSome it (λ found. IsOneOf (items_of self.now) found.now)) }
-    {
-        self.sole_impl(types, self.definitions.namesakes(name.first), false, bound)
-    }
-
-    pub(super) fn import_for(&self, types: &Inference, bound: Ty) -> Result<Option<&'a Item>, Error>
-        requires ready { IsReady self.now types.now }
-        requires has { Has types.now.table bound }
-        ensures { IfOk result (λ it. IfSome it (λ found. IsOneOf (items_of self.now) found.now)) }
-    {
-        self.sole_impl(
+        self.next_written(
             types,
-            self.definitions.imported_impls(self.module),
-            true,
-            bound,
+            Started {
+                task,
+                arguments,
+                named: Vec::new(),
+            },
         )
     }
 
-    /// The one of these impls whose header fits a bound.
-    fn sole_impl(
+    fn resume_arguments_of(
+        &mut self,
+        types: &mut Inference,
+        frame: Frame<'a>,
+        found: Found,
+    ) -> Result<Next<'a>, Error>
+        requires ready { IsReady self.old types.old }
+        requires frame { IsFrame (items_of self.old) types.old.table frame }
+        requires found { IsFound (items_of self.old) types.old.table found }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (IsNext (items_of self.old) types.new.table) }
+    {
+        let inner = found?;
+        match frame {
+            Frame::InnerType(outer, item, declared) => {
+                let mut started = Box::into_inner(outer);
+                let ty = self.type_at(types, item, declared, &inner);
+                started.arguments.push(ty);
+                self.next_written(types, started)
+            }
+            Frame::Witness(outer, by_name, next) => {
+                let mut started = Box::into_inner(outer);
+                let fact = self.fact_at(types, by_name.item, &inner)?;
+                self.check_meets(types, fact, by_name.bound)?;
+                started.arguments.push(fact.witness);
+                self.next_witness(types, started, next)
+            }
+        }
+    }
+
+    fn next_written(
+        &mut self,
+        types: &mut Inference,
+        mut started: Started<'a>,
+    ) -> Result<Next<'a>, Error>
+        requires ready { IsReady self.old types.old }
+        requires started { IsStarted (items_of self.old) types.old.table started }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (IsNext (items_of self.old) types.new.table) }
+    {
+        let written = types.children(started.task.name.term);
+        for index in started.arguments.terms.len()..written.len() {
+            let term = written[index];
+            let Head::ImplName(first) = types.head(term) else {
+                started.arguments.push(term);
+                continue;
+            };
+
+            add_name(
+                &mut started.named,
+                NamedArgument {
+                    parameter: u32::try_from(index).unwrap_or(u32::MAX),
+                    name: ImplName::written(first, term),
+                    span: Span::new(0, 0),
+                },
+            );
+            let name = ImplName::written(first, term);
+            let (item, declared) = self.first_impl(name)?;
+            let inner = Task {
+                name,
+                item,
+                only_for: Some(declared),
+            };
+            return Ok(Step::Call(inner, Frame::InnerType(Box::new(started), item, declared)));
+        }
+
+        let (table, count) = (started.task.item.own_table(), started.arguments.terms.len());
+        match started.task.only_for {
+            Some(ty) if !holds_witness(table, ty, count) => Ok(started.done()),
+            _ => self.next_witness(types, started, count),
+        }
+    }
+
+    fn next_witness(
+        &mut self,
+        types: &mut Inference,
+        mut started: Started<'a>,
+        first: usize,
+    ) -> Result<Next<'a>, Error>
+        requires ready { IsReady self.old types.old }
+        requires started { IsStarted (items_of self.old) types.old.table started }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (IsNext (items_of self.old) types.new.table) }
+    {
+        let (item, named) = (started.task.item, &started.named);
+        match self.push_until_name(types, item, named, &mut started.arguments, first)? {
+            Some((by_name, next)) => Ok(Step::Call(
+                by_name.task(),
+                Frame::Witness(Box::new(started), by_name, next),
+            )),
+            None => Ok(started.done()),
+        }
+    }
+
+    /// Pushes the witnesses from the parameter `first` up to one that a name has to give. Returns
+    /// that name, and the parameter that follows.
+    fn push_until_name(
+        &mut self,
+        types: &mut Inference,
+        item: &Item,
+        named: &[NamedArgument],
+        arguments: &mut Arguments,
+        first: usize,
+    ) -> Result<Option<(ByName<'a>, usize)>, Error>
+        requires ready { IsReady self.old types.old }
+        requires item { IsOneOf (items_of self.old) item.now }
+        requires named { HasNames types.old.table named.now }
+        requires arguments { HasAll types.old.table arguments.old.terms }
+        requires names { HasItsTraits (items_of self.old) item.now }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures arguments { HasAll types.new.table arguments.new.terms }
+        ensures has {
+            IfOk result
+              (λ found. IfSome found (λ it. IsByName (items_of self.old) types.new.table it.0))
+        }
+        ensures count {
+            first ≤ length arguments.old.terms
+            → IfOk result (λ found.
+              IfSome found (λ it. it.1 ≤ length arguments.new.terms + 1)
+              × (found ≡ None → AreEnough item.now arguments.new.terms))
+        }
+    {
+        let parameters = item.generics().parameters();
+        for index in first..parameters.len() {
+            let declared = self
+                .items()
+                .parameter_bound(item, index)
+                .ok_or(Error::Internal)?;
+            let applied = arguments.apply_bound(types, item.table(), declared);
+            let bound = self.normalize_bound(types, applied);
+            if let Some(name) = self.name_for(types, named, item.table(), declared.1, bound)? {
+                return Ok(Some((name, index + 1)));
+            }
+            arguments
+                .terms
+                .push(self.require_for(types, item, bound)?.witness);
+        }
+        Ok(None)
+    }
+
+    /// The name that is written for a bound's subject, if it has an impl for the bound.
+    fn name_for(
         &self,
         types: &Inference,
-        impls: &[ItemId],
-        are_imported: bool,
-        bound: Ty,
-    ) -> Result<Option<&'a Item>, Error>
+        named: &[NamedArgument],
+        table: &Table,
+        declared: Ty,
+        bound: TraitBound,
+    ) -> Result<Option<ByName<'a>>, Error>
         requires ready { IsReady self.now types.now }
-        requires has { Has types.now.table bound }
-        ensures { IfOk result (λ it. IfSome it (λ found. IsOneOf (items_of self.now) found.now)) }
+        requires named { HasNames types.now.table named.now }
+        requires bound { IsBound (items_of self.now) types.now.table bound }
+        requires own { Has table.now declared }
+        ensures { IfOk result (λ it. IfSome it (IsByName (items_of self.now) types.now.table)) }
     {
-        if impls.is_empty() || !takes_named_impls(self.items(), types.head(bound)) {
-            return Ok(None);
-        }
-
-        let mut found = None;
-        for &id in impls {
-            if matches!(self.trait_of_own_impl(types, id), Some(own) if Some(own) != trait_of(types.head(bound)))
+        let subject = *table
+            .children_at(declared)
+            .first()
+            .ok_or(Error::UnmetBound)?;
+        for &argument in named {
+            let (name, parameter) = (argument.name, Head::Parameter(argument.parameter));
+            let is_on_parameter = table.head_at(subject) == parameter;
+            if is_on_parameter
+                && let Some(item) = self.namesake_for(types, name, bound.ty)?
             {
-                continue;
+                return Ok(Some(ByName {
+                    parameter: argument.parameter,
+                    name,
+                    item,
+                    bound,
+                }));
             }
-            let item = self.item(id)?;
-            let fits = (!are_imported || item.overrides_default(self.own_default_head(types)))
-                && may_fit(item, types, bound);
-            if fits && found.replace(id).is_some() {
-                return Err(Error::Impl(ImplError::AmbiguousImpl));
+            if !name.is_self && table.contains_at(subject, parameter) {
+                self.check_independent(name, bound.trait_id, is_on_parameter)?;
             }
         }
-        match found {
-            Some(id) => Ok(Some(self.item(id)?)),
-            None => Ok(None),
-        }
+        Ok(None)
     }
 
-    /// In a default impl of a trait, the head of its type.
-    fn own_default_head(&self, types: &Inference) -> Option<Head>
-        requires { IsReady self.now types.now }
+    /// A default impl would bypass the name in a subtrait of its traits, or for a larger type.
+    fn check_independent(
+        &self,
+        name: ImplName,
+        wanted: ItemId,
+        is_on_parameter: bool,
+    ) -> Result<(), Error>
+        requires { HasTrait (items_of self.now) wanted }
     {
-        for fact in self.facts() {
-            if self.own_name.is_none() && matches!(types.head(fact.witness), Head::Impl(_)) {
-                return Some(types.head(self.self_ty?));
+        let traits = self.traits_of_name(name)?;
+        for &implemented in traits.as_slice() {
+            if self.definitions.implies(wanted, implemented)
+                && (wanted != implemented || !is_on_parameter)
+            {
+                return Err(Error::Impl(ImplError::BypassedImplName));
             }
         }
-        None
+        Ok(())
     }
 
-    /// An impl isn't defined while its own header resolves, but is among the facts.
-    pub(super) fn trait_of_own_impl(&self, types: &Inference, id: ItemId) -> Option<ItemId>
-        requires { IsReady self.now types.now }
+    /// With the type that it declares.
+    fn first_impl(&self, name: ImplName) -> Result<(&'a Item, Ty), Error>
+        ensures {
+            IfOk result (λ it. IsOneOf (items_of self.now) it.0.now × DeclaresType it.0.now it.1)
+        }
     {
-        for fact in self.facts() {
-            if types.head(fact.witness) == Head::Impl(id) {
-                return Some(fact.trait_id);
-            }
-        }
-        None
-    }
-}
-
-pub(super) fn add_name(named: &mut Vec<NamedArgument>, argument: NamedArgument)
-    ensures {
-        (table : _)
-        → HasNames table named.old
-        → Has table argument.name.term
-        → HasNames table named.new
-    }
-{
-    named.push(argument);
-}
-
-pub(crate) fn is_self(written: Type<'_>) -> bool {
-    match written.kind() {
-        TypeKind::Path(path) => matches!(path.as_ident(), Some(name) if name.as_str() == "Self"),
-        _ => false,
-    }
-}
-
-fn takes_named_impls(items: &Items, bound: Head) -> bool {
-    match trait_of(bound) {
-        Some(id) => matches!(items.find(id), Some(item) if item.takes_named_impls()),
-        None => false,
-    }
-}
-
-pub(crate) fn bounds_of(item: &Item) -> &[Ty]
-    ensures { FitsKind item.now.table item.now.kind → HasAll item.now.table result.now }
-{
-    match item.kind() {
-        ItemKind::Type(it) => it.bounds(),
-        _ => &[],
-    }
-}
-
-pub(super) fn header_of(item: &Item) -> Option<Ty>
-    ensures is_impl { OnSome result (sort_of item.now.kind ≡ Sort.Impl) }
-    ensures has { result ≡ header_of item.now.kind }
-{
-    match item.kind() {
-        ItemKind::Impl(it) => it.implements(),
-        _ => None,
-    }
-}
-
-fn may_fit(item: &Item, types: &Inference, bound: Ty) -> bool
-    requires { Has types.now.table bound }
-{
-    let Some(header) = header_of(item) else {
-        return false;
-    };
-    if trait_of(item.own_table().head_at(header)) != trait_of(types.head(bound)) {
-        return false;
-    }
-    let (patterns, wanted) = (
-        item.own_table().children_at(header),
-        trait_arguments(types, bound),
-    );
-    for index in 0..patterns.len().min(wanted.len()) {
-        if !may_match(item.own_table(), patterns[index], types, wanted[index]) {
-            return false;
+        let first = self.item(name.first)?;
+        match first.kind() {
+            ItemKind::Impl(it) => Ok((first, it.self_ty())),
+            _ => Err(Error::ExpectedType),
         }
     }
-    true
+
+    fn type_at(
+        &mut self,
+        types: &mut Inference,
+        item: &Item,
+        declared: Ty,
+        arguments: &Arguments,
+    ) -> Ty
+        requires ready { IsReady self.old types.old }
+        requires item { IsOneOf (items_of self.old) item.now }
+        requires declared { DeclaresType item.now declared }
+        requires arguments { HasAll types.old.table arguments.now.terms }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { Has types.new.table result }
+    {
+        let ty = arguments.apply(types, item.own_table(), declared);
+        self.normalize(types, ty)
+    }
+
+    fn fact_at(
+        &mut self,
+        types: &mut Inference,
+        item: &Item,
+        arguments: &Arguments,
+    ) -> Result<Fact, Error>
+        requires ready { IsReady self.old types.old }
+        requires item { IsOneOf (items_of self.old) item.now }
+        requires arguments { HasAll types.old.table arguments.now.terms }
+        requires names { HasItsTraits (items_of self.old) item.now }
+        ensures keeps { Continues self.old self.new types.old types.new }
+        ensures has { IfOk result (IsFact (items_of self.old) types.new.table) }
+    {
+        let Some(declared) = self.items().header_bound(item) else {
+            return Err(Error::ExpectedTrait);
+        };
+        if arguments.terms.len() < item.generics().parameters().len() {
+            return Err(Error::Internal);
+        }
+
+        let shown = arguments.apply_bound(types, item.table(), declared);
+        Ok(Fact::new(
+            self.normalize_bound(types, shown),
+            arguments.make(types, Head::Impl(item.id())),
+        ))
+    }
+
+    /// In a body, this check is left to the trait solver.
+    fn check_meets(&mut self, types: &Inference, fact: Fact, bound: TraitBound) -> Result<(), Error>
+        requires ready { IsReady self.old types.now }
+        requires fact { IsFact (items_of self.old) types.now.table fact }
+        requires bound { IsBound (items_of self.old) types.now.table bound }
+        ensures { IsOver (items_of self.old) self.new types.now }
+    {
+        if self.is_body {
+            self.push_goal(
+                types,
+                Goal::Holds {
+                    bound: bound.ty,
+                    witness: fact.witness,
+                },
+            );
+        } else if !is_same_bound(types, fact.shown(), bound) {
+            return Err(Error::UnmetBound);
+        }
+        Ok(())
+    }
 }
 
-/// Whether a type mentions a parameter past the first `count`.
-pub(super) fn holds_witness(table: &Table, ty: Ty, count: usize) -> bool
-    requires { Has table.now ty }
-{
-    let mut walk = Preorder::new(ty);
-    while let Some(part) = walk.next() {
-        if matches!(table.head_at(part), Head::Parameter(index) if index as usize >= count) {
-            return true;
-        }
-        walk.enter(table.children_at(part));
+impl<'a> Started<'a> {
+    fn done(self) -> Next<'a>
+        ensures { result ≡ Step.Done (Ok self.arguments) }
+    {
+        let Started { arguments, .. } = self;
+        Step::Done(Ok(arguments))
     }
-    false
 }

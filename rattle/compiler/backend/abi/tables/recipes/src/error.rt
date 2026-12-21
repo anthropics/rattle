@@ -1,33 +1,120 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Why an item has no recipe, or a function's table has no place for a call.
+//! Short lists, and steps on vectors that are reused.
 
-#[derive(Clone, Copy, Debug)]
-pub enum Error {
-    /// The item has more than `MAX_TERMS` generic parameters and terms.
-    TooManyTerms,
-    /// A function has more than `MAX_TERMS` slots.
-    TooManySites,
-    /// The recipe is over `MAX_OFFSET` bytes, a number in it doesn't fit in a unit, or scopes nest
-    /// deeper than `MAX_NESTED_OPENINGS`.
-    TooLarge,
-    /// A type has more than `MAX_VARIANTS` variants, or `MAX_FIELDS` fields.
-    TooManyMembers,
-    /// A type with no parameters is too large, or nests too deeply.
-    NoLayout,
-    /// The item names a term that it lacks, or a term uses a later one.
-    TermOutOfScope,
-    /// A generic call or a method takes a table as a generic argument.
-    TableArgument,
-    /// One of this crate's own checks failed, which is a bug here or in a backend.
-    Inconsistent,
-    /// A type's tag, discriminants or alignment aren't supported.
-    UnsupportedRepr,
-    /// Only a struct of one integer has a range of valid values.
-    MisplacedRange,
-    /// A variant's order doesn't have each field once.
-    BadOrder,
-    /// Two variants have the same discriminant.
-    RepeatedDiscriminant,
+ghost { from Rattle.recipes.specs.Short use Short };
+ghost { from native.List use replicate };
+
+use std::marker::Model;
+
+/// How many items to make room for in a `Few` that spills. The allocator still counts the block as small.
+const SPILLED_ROOM: usize = 40;
+
+/// A list that allocates only once it has more than `INLINE` items.
+#[derive(Drop)]
+pub struct Few<T: Copy, const INLINE: usize> {
+    inline: [T; INLINE],
+    /// How many of those are in use, which is none once it has spilled.
+    count: usize,
+    spilled: Vec<T>,
+    ghost invariant: {
+        count ≤ INLINE
+          × (length inline ≡ INLINE)
+          × (0 < length spilled → count ≡ 0)
+    },
+}
+
+impl<T: Copy, const INLINE: usize> Model for Few<T, INLINE> {
+    ghost Value = { Short T };
+
+    ghost Few = {
+        λ inline count spilled. record { items = take count inline ++ spilled }
+    };
+}
+
+impl<T: Copy, const INLINE: usize> Few<T, INLINE> {
+    /// Nothing reads `filler`.
+    #[inline(always)]
+    pub fn new(filler: T) -> Self
+        ensures items { result.items ≡ [] }
+    {
+        Few {
+            inline: [filler; INLINE],
+            count: 0,
+            spilled: Vec::new(),
+        }
+    }
+
+    #[inline(always)]
+    pub fn as_slice(&self) -> &[T]
+        ensures value { result.now ≡ self.now.items }
+    {
+        if self.spilled.len() == 0 {
+            &self.inline[..self.count]
+        } else {
+            self.spilled.as_slice()
+        }
+    }
+
+    #[inline(always)]
+    pub fn push(&mut self, item: T)
+        ensures items { self.new.items ≡ self.old.items ++ [ item ] }
+    {
+        let count = self.count;
+        if self.spilled.len() > 0 {
+            self.spilled.push(item);
+        } else if count < INLINE {
+            self.inline[count] = item;
+            self.count = count + 1;
+        } else {
+            spill(&mut self.spilled, &self.inline[..count], item);
+            self.count = 0;
+        }
+    }
+}
+
+fn spill<T: Copy>(spilled: &mut Vec<T>, inline: &[T], item: T)
+    ensures { spilled.new ≡ spilled.old ++ inline.now ++ [ item ] }
+{
+    make_room(spilled, SPILLED_ROOM);
+    spilled.extend_from_copies(inline);
+    spilled.push(item);
+}
+
+#[inline(always)]
+pub fn push_all<T: Copy>(items: &mut Vec<T>, more: &[T])
+    ensures { items.new ≡ items.old ++ more.now }
+{
+    for item in more {
+        items.push(*item);
+    }
+}
+
+/// Replaces the items by `count` of this one.
+#[inline]
+pub fn fill<T: Copy>(items: &mut Vec<T>, item: T, count: usize)
+    ensures { items.new ≡ replicate count item }
+{
+    items.clear();
+    items.resize_with_copies(count, item);
+}
+
+/// Does nothing if it has already allocated.
+#[inline]
+pub fn make_room<T: Drop>(items: &mut Vec<T>, count: usize)
+    ensures { items.new ≡ items.old }
+{
+    if items.capacity() == 0 {
+        items.reserve(count);
+    }
+}
+
+#[inline]
+pub fn with_room<T: Drop>(count: usize) -> Vec<T>
+    ensures { result ≡ [] }
+{
+    let mut items = Vec::new();
+    items.reserve(count);
+    items
 }

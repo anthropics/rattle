@@ -1,42 +1,37 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `f` could mean more than one thing
+  --> misuses.rs:21:8
+   |
+21 |     it.f()
+   |        ^
 
-trait A {
-    fn f(&self) -> u8;
-}
+error: `&dyn A + Drop + Send` has no method `shared` in scope
+  --> misuses.rs:25:8
+   |
+25 |     it.shared()
+   |        ^^^^^^
 
-trait Wider: A {}
+error: `&dyn A + Wider + Drop` has no method `shared` in scope
+  --> misuses.rs:29:8
+   |
+29 |     it.shared()
+   |        ^^^^^^
 
-impl dyn A {
-    fn f(&self) -> u8 {
-        1
-    }
+error: `&dyn A + Drop` has no method `unique` in scope
+  --> misuses.rs:33:8
+   |
+33 |     it.unique()
+   |        ^^^^^^
 
-    fn shared(&self) {}
+error: a lifetime may not live long enough
+  --> misuses.rs:37:5
+   |
+37 |     it.shared()
+   |     ^^^^^^^^^^^
 
-    fn unique(&mut self) {}
-}
+error: this type or trait has no member `fewest`
+  --> misuses.rs:41:26
+   |
+41 |     <dyn shapes::Shape>::fewest()
+   |                          ^^^^^^
 
-fn clashes(it: &(dyn A + 'static)) -> u8 {
-    it.f()
-}
-
-fn with_marker(it: &(dyn A + Send + 'static)) {
-    it.shared()
-}
-
-fn of_subtrait(it: &(dyn Wider + 'static)) {
-    it.shared()
-}
-
-fn only_shared(it: &(dyn A + 'static)) {
-    it.unique()
-}
-
-fn borrows<'a>(it: &(dyn A + 'a)) {
-    it.shared()
-}
-
-fn private() -> u32 {
-    <dyn shapes::Shape>::fewest()
-}
+found 6 errors

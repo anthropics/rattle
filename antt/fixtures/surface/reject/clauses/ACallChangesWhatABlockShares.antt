@@ -1,21 +1,22 @@
--- expect: reject [NotStructural] f
--- message: changes what the outer one holds fixed in argument 1
+-- expect: reject [ScrutineeInCase] f
+-- message: a case of this `elim` names its induction hypothesis
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The block binds `p` once, so its hypotheses hold at that `p` alone, and a call beneath them may not change it (matches §11.8, 6).
+-- Inside the block `f m` is `f` at the block's `x`, which the call does not write. Through `(k → hk)` the cases also run at smaller values, where the
+-- call still uses the `x` from outside. Admitted, `f 2 1` would be 6, where the text, with `suc k` read for `x`, says 5.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data D (n : ℕ) : Type 0 where
-  tip : ℕ → D n
-  node : D n → D n
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-abbrev mutual
-  f : (p : ℕ × ℕ) → D p.0 → ℕ → ℕ
-  f p (tip x) m = p.1
-  f p (node t) zero = g p t
-  f p (node t) (suc m) = f (p.0 , suc p.1) (node t) m
-  g : (p : ℕ × ℕ) → D p.0 → ℕ
-  g p (tip x) = p.1
-  g p (node t) = f p t zero
+infixl 20 ◌+◌
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc n + m = suc (n + m)
+
+mod _ (x : ℕ) where
+  abbrev f : ℕ → ℕ
+  f zero = x
+  f (suc m) = elim x [ zero ↦ zero | suc (k → hk) ↦ suc (hk + f m) ]

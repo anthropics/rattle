@@ -1,10 +1,7 @@
--- expect: reject [NestedRecursion] T
--- message: `Same` is a definition, which antt does not look through here: if it unfolds to a type of that form, write that type out
+-- expect: reject [NestedRecursion] Mu
+-- message: There is no way round here: `F (Mu F)` is headed by a variable, and whether the occurrence is strictly positive depends on what that stands for
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-abbrev Same : Type 0 → Type 0
-Same A = A
-
-data T : Type 0 where
-  leaf : T
-  node : Same T → T
+-- Here the occurrence is strictly positive for some `F` and not for others.
+data Mu (F : Type 0 → Type 0) : Type 0 where
+  roll : F (Mu F) → Mu F

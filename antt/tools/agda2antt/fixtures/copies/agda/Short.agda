@@ -1,14 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A copied type used short of its parameters: passed as a function.
-module Short where
+-- Re-exports Param's contents from a module with a parameter of its own: applying Through
+-- copies the copies.
+module Through (A : Set) where
 
-open import Base
-import Through
-
-ListOf : Set → Set
-ListOf = Through.List
-
-n1 : ListOf ℕ
-n1 = Through._∷_ zero Through.[]
+open import Param A public

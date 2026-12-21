@@ -1,11 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Two spellings of one level: 1 and 1 ⊔ 0.
+-- The two parameters are equal once the identity function is applied.
 
-record R {α} : Type (α + 1 ⊔ 9) where
-  f : Type α
-  g : Type 8
+record R (A : Type 0) : Type 0 where
+  f : A
 
-ok : (P : Type 9 → Type 0) → P (R {1}) → P (R {1 ⊔ 0})
-ok = λ P p. p
+ok : (A : Type 0) → R A → R ((the (Type 0 → Type 0) (λ X. X)) A)
+ok = λ A r. r

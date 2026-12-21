@@ -1,1422 +1,2599 @@
--- Copyright (c) 2020 Kyle Miller. All rights reserved.
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kyle Miller
+-- Authors: Yury Kudryashov
 -- Modified by Anthropic, 2026-12-13
 --
--- # Racks and Quandles
+-- # Quaternions
 --
--- This file defines racks and quandles, algebraic structures for sets
--- that bijectively act on themselves with a self-distributivity
--- property.  If `R` is a rack and `act : R → (R ≃ R)` is the self-action,
--- then the self-distributivity is, equivalently, that
--- ```
--- act (act x y) ≡ act x * act y * (act x) ⁻¹
--- ```
--- where multiplication is composition in `R ≃ R` as a group.
--- Quandles are racks such that `act x x ≡ x` for all `x`.
---
--- One example of a quandle is the action of a Lie algebra on itself, defined by act x y = Ad (exp
--- x) y.
---
--- Quandles and racks were independently developed by multiple
--- mathematicians.  David Joyce introduced quandles in his thesis
--- [Joyce1982] to define an algebraic invariant of knot and link
--- complements that is analogous to the fundamental group of the
--- exterior, and he showed that the quandle associated to an oriented
--- knot is invariant up to orientation-reversed mirror image.  Racks were
--- used by Fenn and Rourke for framed codimension-2 knots and
--- links in [FennRourke1992]. Unital shelves are discussed in [crans2017].
---
--- The name "rack" came from wordplay by Conway and Wraith for the "wrack
--- and ruin" of forgetting everything but the conjugation operation for a
--- group.
+-- In this file we define quaternions `ℍ⟨ R ⟩` over a commutative ring `R`, and define some
+-- algebraic structures on `ℍ⟨ R ⟩`.
 --
 -- ## Main definitions
 --
--- * `Shelf` is a type with a self-distributive action
--- * `UnitalShelf` is a shelf with a left and right unit
--- * `Rack` is a shelf whose action for each element is invertible
--- * `Quandle` is a rack whose action for an element fixes that element
--- * `Quandle.Conj` defines a quandle of a group acting on itself by conjugation.
--- * `ShelfHom` is homomorphisms of shelves, racks, and quandles.
--- * `Rack.EnvelGroup` gives the universal group the rack maps to as a conjugation quandle.
--- * `Rack.opposite_rack` gives the rack with the action replaced by its inverse.
+-- * `QuaternionAlgebra R a b c` : [Bourbaki, *Algebra I*][bourbaki1989] with coefficients `a`, `b`
+--   `c` (Many other references such as Wikipedia assume char R ≠ 2 therefore one can complete the
+--   square and WLOG assume `b ≡ 𝟘`.)
+-- * `Quaternion R`, `ℍ⟨ R ⟩` : the space of quaternions, a.k.a.
+--   `QuaternionAlgebra R (- 𝟙) (𝟘) (- 𝟙)`;
+-- * `Quaternion.norm_sq` : square of the norm of a quaternion;
 --
--- ## Main statements
--- * `Rack.EnvelGroup` is left adjoint to `Quandle.Conj` (`Rack.to_envel_group-map`).
---   The universality statements are `Rack.to_envel_group-univ` and `Rack.to_envel_group-univ_uniq`.
+-- We also define the following algebraic structures on `ℍ⟨ R ⟩`:
+--
+-- * `Ring (QuaternionAlgebra R a b c)`,
+--   `StarRing (QuaternionAlgebra R a b c)`, and `Algebra R (QuaternionAlgebra R a b c)` : for any
+--   commutative ring `R`;
+-- * `Ring ℍ⟨ R ⟩`, `StarRing ℍ⟨ R ⟩`, and `Algebra R ℍ⟨ R ⟩` : for
+--   any commutative ring `R`;
+-- * `IsDomain ℍ⟨ R ⟩` : for a linear ordered commutative ring `R`;
+-- * `DivisionRing ℍ⟨ R ⟩` : for a linear ordered field `R`.
+--
+-- ## Notation
+--
+-- * `ℍ⟨ R ⟩` : quaternions over `R`.
 --
 -- ## Implementation notes
--- "Unital racks" are uninteresting (see `Rack.assoc_iff_id`, `UnitalShelf.assoc`), so we do not
--- define them.
+--
+-- We define quaternions over any ring `R`, not just `ℝ` to be able to deal with, e.g., integer or
+-- rational quaternions without using real numbers.
 --
 -- ## Tags
 --
--- rack, quandle
+-- quaternion
 
+use mathlib.Algebra as Up
+from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-id, Algebra-to_smul, algebra_map
+use mathlib.Algebra.Algebra.Defs.Algebra
+use mathlib.Algebra.Algebra.Defs.AlgebraLaws
+from mathlib.Algebra.Algebra.Equiv use AlgEquiv-fun_like-coe, ◌≃ₐ⟨◌⟩◌
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+from mathlib.Algebra.Algebra.Opposite use MulOpposite-algebra
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, ℤ↑, -⟨◌+1⟩
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.CharZero.Defs use CharZero
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+from mathlib.Algebra.Field.Defs use
+    DivisionRing, DivisionRing-to_div_inv_monoid, DivisionRing-to_nn_rat_cast,
+    DivisionRing-to_rat_cast, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    DivisionSemiring-to_semiring, Field, Field-to_comm_ring, Field-to_division_ring,
+    Field-to_semifield, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    Semifield-to_division_semiring
+from mathlib.Algebra.Group.Action.Defs use
+    IsScalarTower, MulAction, MulAction-to_semigroup_action, SMulCommClass, SemigroupAction-to_smul,
+    mul-smul_comm, smul_assoc
+use mathlib.Algebra.Group.Action.Defs.IsScalarTower
+use mathlib.Algebra.Group.Action.Defs.SMulCommClass
+from mathlib.Algebra.Group.Action.Prod use Prod-mul_action
+from mathlib.Algebra.Group.Basic use
+    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add_left_comm,
+    eq-neg_iff_add-eq-zero, eq-sub_iff_add-eq, neg-eq_iff_add-eq-zero, neg-ne-zero, sub-zero
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup,
+    AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid, add-neg_cancel,
+    add-neg_cancel_right, sub_self
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_div, DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class,
+    DivisionCommMonoid-to_division_monoid, InvOneClass-to_inv, InvolutiveNeg-to_neg,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionMonoid-to_sub_neg_monoid, ZPow-to_pow, ZSMul-to_smul, neg-add_rev, neg-neg, neg-zero,
+    zpow_rec
 use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
-from mathlib.Algebra.Group.End use Equiv-Perm-has_mul, Equiv-Perm-perm_group, MulAut-group
-use mathlib.Algebra.Group.End.MulAut
+from mathlib.Algebra.Group.Equiv.Defs use AddEquiv-equiv_like-coe, ◌≃+◌
 use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.Group.Hom.Defs.OneHom
-use mathlib.Algebra.Opposites.MulOpposite
-from mathlib.Base.Codes.Inductive use
-    first_of, ind_field, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, same_refit,
-    tags_apart, untag
-from mathlib.Base.Notation use Unwrap, Wrap
+from mathlib.Algebra.Group.Hom.Defs use
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class, MonoidHomClass-to_mul_hom_class,
+    MonoidHomClass-to_one_hom_class, map-add, map-mul, map-one, map-zero
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid, AddMonoid-to_add,
+    AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddMonoid-to_zero,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, Monoid, Monoid-to_mul,
+    Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
+    NSMul-to_smul, add-zero, npow_rec_auto, one-mul, sq, zero-add
+from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_monoid
+from mathlib.Algebra.Group.Prod use Prod-add_comm_group
+from mathlib.Algebra.Group.Semigroup use
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddSemigroup-to_add, Commute, Commuteᵖ,
+    SemiconjByᵖ, Semigroup-to_mul, add_assoc, add_comm, mul_assoc, mul_comm
+use mathlib.Algebra.Group.Semigroup.Commute
+from mathlib.Algebra.GroupWithZero.Action.Defs use
+    DistribMulAction, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
+    SMulZeroClass, SMulZeroClass-to_smul, smul-add, smul-neg, smul-zero
+from mathlib.Algebra.GroupWithZero.Action.Prod use Prod-distrib_mul_action
+from mathlib.Algebra.GroupWithZero.Basic use
+    eq-zero_of_pow-eq-zero, is_reduced_of_no_zero_divisors, zero-pow
+from mathlib.Algebra.GroupWithZero.Defs use
+    GroupWithZero, GroupWithZero-to_div_inv_monoid, GroupWithZero-to_inv,
+    GroupWithZero-to_monoid_with_zero, IsCancelMulZero-to_is_right_cancel_mul_zero,
+    MonoidWithZero-to_monoid, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NoZeroDivisors,
+    eq-zero-or-eq-zero_of_mul-eq-zero, mul-eq-mul_right_iff, mul-zero, mul_left_inj', zero-mul
+from mathlib.Algebra.GroupWithZero.Hom use
+    MonoidWithZeroHom-coded, MonoidWithZeroHom-fun_like, MonoidWithZeroHom-fun_like-coe,
+    MonoidWithZeroHom-monoid_with_zero_hom_class, MonoidWithZeroHomClass-to_monoid_hom_class,
+    MonoidWithZeroHomClass-to_zero_hom_class, ◌→*₀◌
+use mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom
+from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀
+from mathlib.Algebra.GroupWithZero.Units.Basic use CommGroupWithZero-to_division_comm_monoid
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀, map-inv₀, map-zpow₀
+from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.Pi use Pi-Function-has_module
+from mathlib.Algebra.Module.Prod use Prod-has_module
+from mathlib.Algebra.Module.Torsion.Free use is_torsion_free
+from mathlib.Algebra.Module.Torsion.Prod use Prod-module_is_torsion_free
+from mathlib.Algebra.Notation.Defs use Star, star
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_add
+from mathlib.Algebra.Notation.Prod use Prod-has_add
+from mathlib.Algebra.Opposites use MulOpposite, MulOpposite-coded, MulOpposite-has_add, ◌ᵐᵒᵖ
+from mathlib.Algebra.Order.Monoid.Defs use
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono
+from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-eq-zero_iff_of_nonneg, add_nonneg
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Algebra.Order.Ring.Defs use
+    IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_pos_mul_mono, IsStrictOrderedRing,
+    IsStrictOrderedRing-no_zero_divisors, IsStrictOrderedRing-to_char_zero,
+    IsStrictOrderedRing-to_is_ordered_ring
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+from mathlib.Algebra.Order.Ring.Unbundled.Rat use NnRatCast-to_of_scientific
+from mathlib.Algebra.Ring.Action.Rat use NnRat-distrib_smul, Rat-distrib_smul
+from mathlib.Algebra.Ring.CharZero use add_self_eq-zero
+from mathlib.Algebra.Ring.Commute use neg-sq
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids
+from mathlib.Algebra.Ring.Defs use
+    CommRing, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
+    CommRing-to_non_unital_comm_ring, CommRing-to_ring, CommSemiring, CommSemiring-to_semiring,
+    Distrib-left_distrib_class, Distrib-right_distrib_class, Distrib-to_add, Distrib-to_mul,
+    HasDistribNeg-to_involutive_neg, IsDomain, IsDomain-to_is_cancel_mul_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNonAssocSemiring-to_mul_zero_class, Ring, Ring-to_add_comm_group,
+    Ring-to_add_group_with_one, Ring-to_int_cast, Ring-to_non_assoc_ring, Ring-to_semiring,
+    Semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    Semiring-to_nat_cast, Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, add-mul,
+    distrib_of_semiring, mul-add, mul-neg, mul-sub, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring, neg-mul, neg-mul-neg, sub-mul
+use mathlib.Algebra.Ring.Defs.Semiring
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+from mathlib.Algebra.Ring.Hom.Defs use
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
+    RingHomClass-to_add_monoid_hom_class, RingHomClass-to_monoid_with_zero_hom_class
+from mathlib.Algebra.Ring.Opposite use MulOpposite-semiring
+from mathlib.Algebra.Star.Basic use
+    InvolutiveStar-to_star, StarAddMonoid-to_involutive_star, StarMul-to_involutive_star, StarRing,
+    StarRing-to_star_add_monoid, StarRing-to_star_mul, star-add, star-mul, star-mul-star, star-neg,
+    star-one, star-star, star-zero, star_add_equiv
+from mathlib.Algebra.Star.SelfAdjoint use IsStarNormal, star_comm_self, star_comm_self'
+use mathlib.Algebra.Star.SelfAdjoint.IsStarNormal
+from mathlib.Base.Encode use the
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Core.Quotient
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.ZMod.Defs use ZMod
-use mathlib.Data.ZMod.Defs.ZMod
-from mathlib.Instances.Parts.Ring use basics, equivs, fields, monoid_homs, readings, zmods
-use mathlib.Logic.Equiv.Defs.Equiv
+from mathlib.Basic.Nontrivial.Basic use Function-nontrivial
+use mathlib.Basic.Nontrivial.Defs.Surjective
+from mathlib.Batteries.Classes.RatCast use RatCast, ℚ↑
+from mathlib.Core.Data.OfScientific.Basic use OfScientific-of_scientific
+from mathlib.Core.Data.Zero use npow_rec
+from mathlib.Data.Fin.VecNotation use
+    []ᵥ, !⟨◌⟩, !⟨◌，◌⟩, !⟨◌，◌，◌⟩, !⟨◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌⟩, !⟨◌，◌，◌，◌，◌，◌⟩, ◌::ᵥ◌
+use mathlib.Data.Fin.VecNotation.Matrix
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Int.Cast.Defs use
+    AddCommGroupWithOne, AddCommGroupWithOne-to_add_comm_group,
+    AddCommGroupWithOne-to_add_group_with_one, AddGroupWithOne-to_add_monoid_with_one,
+    AddGroupWithOne-to_int_cast
+use mathlib.Data.Int.Cast.Defs.AddCommGroupWithOne
+from mathlib.Data.Nat.Cast.Defs use
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one
+use mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne
+from mathlib.Data.Nat.Cast.Order.Basic use nontrivial_of_char_zero
+from mathlib.Data.Rat.Init use NnRatCast, ℚ≥0, ℚ≥0↑
+from mathlib.Instances.Parts.Ring use
+    basics, cardinals, direct_sums, fins, finsupps, monoids, naturals, sets
+from mathlib.LinearAlgebra.Basis.Defs use Basis
+use mathlib.LinearAlgebra.Basis.Defs.Basis
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.Dimension.StrongRankCondition use rank-eq-card-Basis
+from mathlib.LinearAlgebra.InvariantBasisNumber use StrongRankCondition
 use mathlib.Logic.Function.Basic.Involutive
-from mathlib.Prelude.Algebra use
-    AddGroupWithOne-to_add_group, CommRing-to_comm_semiring, CommRing-to_ring, DivInvMonoid,
-    DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivisionMonoid-to_div_inv_monoid, Group,
-    Group-to_division_monoid, Int-has_nat_cast, InvOneClass-to_one, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_one, Monoid-to_semigroup, MonoidHomClass-to_mul_hom_class,
-    MulOne-to_mul, MulOne-to_one, MulOpposite, MulOpposite-coded, Nat-has_add,
-    Ring-to_add_comm_group, Semigroup-to_mul, SubNegMonoid-to_sub, eq-mul-inv_iff_mul-eq, inv-inv,
-    inv-mul_cancel, inv-mul_cancel_left, map-inv, map-mul, mul-inv_cancel, mul-inv_cancel_left,
-    mul-inv_cancel_right, mul-inv_rev, mul-one, mul_assoc, one-mul, sub-sub_cancel, #◌, ◌ᵐᵒᵖ, ◌→*◌
+use mathlib.Order.Basic.Le
 from mathlib.Prelude.Base use
-    Coded, CoeFun, El, Mere, One, One-coded, Prf, V⁰, ap, ap₂, back, code_of, codes, dec, enc,
-    in_all, in_eq, in_refl, law, out_all, out_eq, prf, recode, subst, sym, unbox, Σ_coded, Ω, ℕ, 𝟙,
-    ◌*◌, ◌-◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    #', Add, Bool, Coded, Fin, Inv, Mul, Neg, One, SMul, Sub, Zero, ap, ap_left, ap₂, by_fields,
+    dec, eq_comm, fun_ext, in_all, in_eq, in_ex, in_refl, law, obtain, or_elim, out_eq, out_ex,
+    refl, subst, subst⁻¹, suc, sym, via, zero, ℕ, ℤ, ∃ᵖ, ∨_iff_left_of_imp, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    FunLike, HasEquiv-Equivˢ⁰-encodes, Inhabited, Involutive, Involutiveᵖ, LeftInverse, Quotient,
-    RightInverse, Setoid, has_equiv_of_setoid, ◌∘◌, ◌≈ᵖ◌, ◌≈◌
+    AtLeastTwo, DistribLattice-to_lattice, Equiv-equiv_like-coe, EquivLike-to_fun_like,
+    Finite-of_fintype, Infinite, Inhabited, Injective, Involutive, Lattice-to_semilattice_inf,
+    LinearOrder, Nontrivial, PartialOrder-to_preorder, Pi-subsingleton, Preorder-to_le,
+    SemilatticeInf-to_partial_order, Subsingleton, distrib_lattice_of_linear_order, eq-or-ne,
+    nonempty_of_inhabited, smul_of_mul, ◌∘◌
+from mathlib.SetTheory.Cardinal.Defs use ♯ᶜ◌
+from mathlib.Solve.Omega use nat_arith
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.SolverAdapter.Ring use by_ring, by_semiring
 from std.Equiv use ◌≃◌
-use std.Path
-mod Inv where
-  pub from mathlib.Base.Notation.Classes.Inv use mk
+from std.Logic use ◌≢◌
+use std.Logic.Iff
+use std.Logic.Or
+mod AddEquiv where
+  pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use coe-to_add_monoid_hom, injective
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use symm, to_add_monoid_hom, trans
+  unfoldable pub from mathlib.Algebra.Module.TransferInstance.AddEquiv use linear_equiv
+pub mod Cardinal where
+  pub from mathlib.SetTheory.Cardinal.Arithmetic.Cardinal use power-Nat-eq
+  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use aleph0-le-mk, mk-univ
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift-id, mk-prod, mk_congr
+  pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use to_nat, to_nat-of_nat
 
-mod Lean where
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use injective, mk, subsingleton, surjective, symm
+  unfoldable pub from mathlib.Algebra.Group.TransferInstance.Equiv use add_equiv
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans
 
-mod Mul where
-  pub from mathlib.Base.Notation.Classes.Mul use mk
+  pub mod Perm where
+    unfoldable pub from mathlib.Algebra.Star.Basic.Equiv.Perm use star
 
-mod One where
-  pub from mathlib.Base.Notation.Classes.One use mk
-  pub from mathlib.Base.Notation.One use coded
+mod Fin where
+  pub from mathlib.Core.Prelude.Fin use law, mk
+  unfoldable pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, induction, induction-go
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use cons
 
-mod Prf where
-  pub from mathlib.Base.Codes.Inductive.Prf use ind
-  pub from mathlib.Base.Mere.Prf use «open»
+mod Finsupp where
+  unfoldable pub from mathlib.Data.Finsupp.Defs.Finsupp use equiv_fun_on_finite
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use linear_equiv_fun_on_finite
 
-mod Root where
-  pub mod Id where
-    pub from mathlib.Base.Codes.Inductive.Id use cong, cong₂
+mod Injective where
+  pub from mathlib.Algebra.Group.Action.Defs.Injective use mul_action
+  pub from mathlib.Algebra.Group.InjSurj.Injective use add_comm_group
+  pub from mathlib.Algebra.GroupWithZero.Action.Defs.Injective use distrib_mul_action
+  pub from mathlib.Algebra.Module.Defs.Injective use «module»
+  pub from mathlib.Algebra.Module.Torsion.Free.Injective use module_is_torsion_free
+  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold, «unfold»
 
--- A *Shelf* is a structure with a self-distributive binary operation.
--- The binary operation is regarded as a left action of the type on itself.
-pub record Shelf {ℓ} (α : Type ℓ) : Type ℓ where
-  -- The action of the `Shelf` over `α`
-  pub act : α → α → α
-  -- A verification that `act` is self-distributive
-  pub self_distrib' : (x y z : α) → act x (act y z) ≐ act (act x y) (act x z)
+mod Int where
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-neg_succ
+  unfoldable pub from mathlib.Base.Int.Int use computes
 
-pub mod Shelf where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Shelf α)
-  coded = hlevel codes
+mod Module where
+  pub from mathlib.Algebra.Module.Torsion.Free.Module use IsTorsionFree
+  pub from mathlib.LinearAlgebra.Dimension.Basic.Module use rank
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
 
-pub from Shelf use coded as Shelf-coded
+  pub mod Finite where
+    pub from mathlib.LinearAlgebra.FreeModule.Finite.Basic.Module.Finite use of_Basis
 
-abbrev pub Shelf-act {ℓ} : {α : Type ℓ} ⦃i : Shelf α⦄ → α → α → α
-Shelf-act ⦃i⦄ a b = i.act a b
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use of_Basis
 
-infixr 65 ◌◃◌
-abbrev pub ◌◃◌ {ℓ} : {α : Type ℓ} ⦃shelfα : Shelf α⦄ (x y : α) → α
-◌◃◌ x y = Shelf-act x y
+mod MulOpposite where
+  pub from mathlib.Algebra.Opposites.MulOpposite use op, op-add, op-unop, unop, unop-op
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Opposite.MulOpposite use op_add_equiv
+  unfoldable pub from mathlib.Algebra.Opposites.MulOpposite use op_equiv
 
-pub mod Rack where
-  pub self_distrib {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Shelf α⦄ {x y z : α} → x ◃ y ◃ z ≡ (x ◃ y) ◃ x ◃ z
-  self_distrib ⦃i⦄ {x} {y} {z} = out_eq (i.self_distrib' x y z)
+mod Nat where
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  unfoldable pub from mathlib.Algebra.Arithmetic.NatPrelude use ctor_idx
 
--- A *unital shelf* is a shelf equipped with an element `𝟙` such that, for all elements `x`, we have
--- both `x ◃ 𝟙` and `𝟙 ◃ x` equal `x`.
-pub record UnitalShelf {ℓ} (α : Type ℓ) : Type ℓ where
-  pub to_shelf : Shelf α
-  pub open to_shelf use *
-  pub to_one : One α
-  pub open to_one use *
-  pub one_act' : let instance i = to_shelf in let instance j = to_one in (a : α) → 𝟙 ◃ a ≐ a
-  pub act_one' : let instance i = to_shelf in let instance j = to_one in (a : α) → a ◃ 𝟙 ≐ a
+mod NnRat where
+  pub from mathlib.Algebra.Field.Defs.NnRat use cast_def, smul_def
+  pub from mathlib.Data.Rat.Init.NnRat use den, num
 
-pub mod UnitalShelf where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (UnitalShelf α)
-  coded = hlevel (codes, Shelf.coded, One.coded)
+mod NoZeroDivisors where
+  pub from mathlib.Algebra.GroupWithZero.Defs.NoZeroDivisors use intro
+  pub from mathlib.Algebra.Ring.Basic.NoZeroDivisors use to_IsDomain
 
-pub from UnitalShelf use coded as UnitalShelf-coded
+mod Rat where
+  pub from mathlib.Algebra.Field.Defs.Rat use cast_def, smul_def
+  pub from mathlib.Base.Rat.Rat use den, num
 
-mod _ {ℓ} {α : Type ℓ} ⦃i : UnitalShelf α⦄ where
-  instance abbrev pub UnitalShelf-to_shelf : Shelf α
-  UnitalShelf-to_shelf = i.to_shelf
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use map-pow, map-sub
+  unfoldable pub from mathlib.Algebra.Ring.Opposite.RingHom use to_opposite
 
-  instance abbrev pub UnitalShelf-to_one : One α
-  UnitalShelf-to_one = i.to_one
+mod Set where
+  pub from mathlib.Data.Set.Defs.Set use univ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-pub mod UnitalShelf where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : UnitalShelf α⦄ where
-    pub one-act : (a : α) → 𝟙 ◃ a ≡ a
-    one-act = recode i.one_act'
+mod Tactic where
+  pub mod Ring where
+    pub from mathlib.Tactic.Ring.Common.Tactic.Ring use add-pf-add-zero, neg-zero, zero-mul
 
-    pub act-one : (a : α) → a ◃ 𝟙 ≡ a
-    act-one = recode i.act_one'
+-- Quaternion algebra over a type with fixed coefficients where i² = a + b i and j² = c. Implemented
+-- as a structure with four fields: `re`, `im_i`, `im_j`, and `im_k`.
+pub record QuaternionAlgebra {ℓ} (R : Type ℓ) (a b c : R) : Type ℓ where
+  -- Real part of a quaternion.
+  pub re : R
+  -- First imaginary part (i) of a quaternion.
+  pub im_i : R
+  -- Second imaginary part (j) of a quaternion.
+  pub im_j : R
+  -- Third imaginary part (k) of a quaternion.
+  pub im_k : R
 
--- The type of homomorphisms between shelves.
--- This is also the notion of rack and quandle homomorphisms.
-pub record ShelfHom {ℓ κ} (S₁ : Type ℓ) (S₂ : Type κ) ⦃shelfS₁ : Shelf S₁⦄ ⦃shelfS₂ : Shelf S₂⦄
-    : Type (ℓ ⊔ κ) where
-  -- The function under the Shelf Homomorphism
-  pub to_fun : S₁ → S₂
-  -- The homomorphism property of a Shelf Homomorphism
-  pub map_act'' : (x y : S₁) → to_fun (x ◃ y) ≐ to_fun x ◃ to_fun y
+pub mod QuaternionAlgebra where
+  instance abbrev pub coded {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {a b c : R} → Coded (QuaternionAlgebra R a b c)
+  coded =
+      by_fields (_ × (_ × (_ × _))) (λ s. (s.re, (s.im_i, (s.im_j, s.im_k))))
+        (λ t. record { re = t.0; im_i = t.1.0; im_j = t.1.1.0; im_k = t.1.1.1 }) λ _. Id.refl
 
-pub mod ShelfHom where
-  instance pub coded {ℓ κ} :
-      {S₁ : Type ℓ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type κ} ⦃cS₂ : Coded S₂⦄ ⦃shelfS₁ : Shelf S₁⦄
-      ⦃shelfS₂ : Shelf S₂⦄
-      → Coded (ShelfHom S₁ S₂)
-  coded = hlevel codes
+  abbrev pub mk {ℓ} : {R : Type ℓ} {a b c : R} (re im_i im_j im_k : R) → QuaternionAlgebra R a b c
+  mk re im_i im_j im_k = record { re = re; im_i = im_i; im_j = im_j; im_k = im_k }
 
-  mod _ {ℓ κ} {S₁ : Type ℓ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type κ} ⦃cS₂ : Coded S₂⦄ ⦃shelfS₁ : Shelf S₁⦄
-      ⦃shelfS₂ : Shelf S₂⦄ (s : ShelfHom S₁ S₂) where
-    pub map-act' : {x y : S₁} → s.to_fun (x ◃ y) ≡ s.to_fun x ◃ s.to_fun y
-    map-act' {x} {y} = out_eq (s.map_act'' x y)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub ext :
+        {a b c : R} {x y : QuaternionAlgebra R a b c} (re : x.re ≡ y.re) (imI : x.im_i ≡ y.im_i)
+        (imJ : x.im_j ≡ y.im_j) (imK : x.im_k ≡ y.im_k)
+        → x ≡ y
+    ext re imI imJ imK i = record { re = re i; im_i = imI i; im_j = imJ i; im_k = imK i }
 
-pub from ShelfHom use coded as ShelfHom-coded
+    pub ext_iff : {a b c : R} {x y : QuaternionAlgebra R a b c}
+        → x ≡ y ↔ x.re ≡ y.re × (x.im_i ≡ y.im_i × (x.im_j ≡ y.im_j × x.im_k ≡ y.im_k))
+    ext_iff =
+        (λ e. (ap (λ q. q.re) e, (ap (λ q. q.im_i) e, (ap (λ q. q.im_j) e, ap (λ q. q.im_k) e))),
+          λ (p, (q, (r, s))). ext p q r s)
 
-infixr 0 ◌→◃◌
-abbrev pub ◌→◃◌ {ℓ κ} :
-    (S₁ : Type ℓ) ⦃shelfS₁ : Shelf S₁⦄ (S₂ : Type κ) ⦃shelfS₂ : Shelf S₂⦄ → Type (ℓ ⊔ κ)
-◌→◃◌ S₁ S₂ = ShelfHom S₁ S₂
+    mod _ (c₁ c₂ c₃ : R) where
+      -- The equivalence between a quaternion algebra over `R` and `R × R × R × R`.
+      unfoldable pub equiv_prod : QuaternionAlgebra R c₁ c₂ c₃ ≃ R × (R × (R × R))
+      equiv_prod =
+          Equiv.mk (λ a. (a.re, (a.im_i, (a.im_j, a.im_k))))
+            (λ a. record { re = a.0; im_i = a.1.0; im_j = a.1.1.0; im_k = a.1.1.1 })
+            (in_all λ _. in_refl) (in_all λ _. in_refl)
 
-pub mod ShelfHom where
-  mod _ {ℓ κ} {S₁ : Type ℓ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type κ} ⦃cS₂ : Coded S₂⦄ ⦃shelfS₁ : Shelf S₁⦄
-      ⦃shelfS₂ : Shelf S₂⦄ {x y : S₁ →◃ S₂} where
-    pub ext : (to_fun : x.to_fun ≡ y.to_fun) → x ≡ y
-    ext to_fun i = record { to_fun = to_fun i; map_act'' = rw (back to_fun i) x.map_act'' }
+      pub im_k-equiv_prod_symm_apply :
+          (a : R × (R × (R × R))) → (⟦ Equiv.symm equiv_prod ⟧ a).im_k ≡ a.1.1.1
+      unfolding DFunLike.coe equiv_prod
+      im_k-equiv_prod_symm_apply a = refl
 
-    pub ext_iff : x ≡ y ↔ x.to_fun ≡ y.to_fun
-    ext_iff = (ap λ f. f.to_fun, ext)
+      pub re-equiv_prod_symm_apply :
+          (a : R × (R × (R × R))) → (⟦ Equiv.symm equiv_prod ⟧ a).re ≡ a.0
+      unfolding DFunLike.coe equiv_prod
+      re-equiv_prod_symm_apply a = refl
 
--- A *rack* is an automorphic set (a set with an action on itself by
--- bijections) that is self-distributive.  It is a shelf such that each
--- element's action is invertible.
---
--- The notation `x ◃ y` denotes the action, and `Rack-inv_act x y` the inverse action.
-pub record Rack {ℓ} (α : Type ℓ) : Type ℓ where
-  pub to_shelf : Shelf α
-  pub open to_shelf use *
-  -- The inverse actions of the elements
-  pub inv_act : α → α → α
-  -- Proof of left inverse
-  pub left_inv' : let instance i = to_shelf in (x : α) → LeftInverse (inv_act x) (x ◃◌)
-  -- Proof of right inverse
-  pub right_inv' : let instance i = to_shelf in (x : α) → RightInverse (inv_act x) (x ◃◌)
+      pub im_i-equiv_prod_symm_apply :
+          (a : R × (R × (R × R))) → (⟦ Equiv.symm equiv_prod ⟧ a).im_i ≡ a.1.0
+      unfolding DFunLike.coe equiv_prod
+      im_i-equiv_prod_symm_apply a = refl
 
-pub mod Rack where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Rack α)
-  coded = hlevel (codes, Shelf.coded)
+      pub im_j-equiv_prod_symm_apply :
+          (a : R × (R × (R × R))) → (⟦ Equiv.symm equiv_prod ⟧ a).im_j ≡ a.1.1.0
+      unfolding DFunLike.coe equiv_prod
+      im_j-equiv_prod_symm_apply a = refl
 
-pub from Rack use coded as Rack-coded
+      pub equiv_prod_apply :
+          (a : QuaternionAlgebra R c₁ c₂ c₃) → ⟦ equiv_prod ⟧ a ≡ (a.re, (a.im_i, (a.im_j, a.im_k)))
+      unfolding DFunLike.coe equiv_prod
+      equiv_prod_apply a = refl
 
-abbrev pub Rack-inv_act {ℓ} : {α : Type ℓ} ⦃i : Rack α⦄ → α → α → α
-Rack-inv_act ⦃i⦄ a b = i.inv_act a b
+      -- The equivalence between a quaternion algebra over `R` and `Fin 4 → R`.
+      unfoldable pub equiv_tuple : QuaternionAlgebra R c₁ c₂ c₃ ≃ (Fin 4 → R)
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons Nat.ctor_idx ◌<ᵖ◌
+      equiv_tuple =
+          Equiv.mk (λ a. !⟨ a.re ， a.im_i ， a.im_j ， a.im_k ⟩)
+            (λ a. record { re = a (#' 0); im_i = a (#' 1); im_j = a (#' 2); im_k = a (#' 3) })
+            (in_all λ _. in_refl) (in_all λ x. in_eq (fun_ext λ i. g x i.val (Fin.law i)))
+        where
+          g : (x : Fin 4 → R) (n : ℕ) (p : n < 4)
+              → (x (#' 0) ::ᵥ x (#' 1) ::ᵥ x (#' 2) ::ᵥ x (#' 3) ::ᵥ []ᵥ) (Fin.mk n p)
+                ≡ x (Fin.mk n p)
+          g x zero p = refl
+          g x (suc zero) p = refl
+          g x (suc (suc zero)) p = refl
+          g x (suc (suc (suc zero))) p = refl
+          g x (suc (suc (suc (suc n)))) p = absurd (omega nat_arith)
 
-instance abbrev pub Rack-to_shelf {ℓ} : {α : Type ℓ} ⦃i : Rack α⦄ → Shelf α
-Rack-to_shelf ⦃i⦄ = i.to_shelf
+      pub equiv_tuple_symm_apply : (a : Fin 4 → R)
+          → ⟦ Equiv.symm equiv_tuple ⟧ a
+            ≡ record { re = a (#' 0); im_i = a (#' 1); im_j = a (#' 2); im_k = a (#' 3) }
+      unfolding DFunLike.coe equiv_tuple
+      equiv_tuple_symm_apply a = refl
 
-pub mod Rack where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Rack α⦄ where
-    pub left_inv : (x : α) → LeftInverse (Rack-inv_act x) (x ◃◌)
-    left_inv = i.left_inv'
+      pub equiv_tuple_apply : (x : QuaternionAlgebra R c₁ c₂ c₃)
+          → ⟦ equiv_tuple ⟧ x ≡ !⟨ x.re ， x.im_i ， x.im_j ， x.im_k ⟩
+      unfolding DFunLike.coe equiv_tuple
+      equiv_tuple_apply x = refl
 
-    pub right_inv : (x : α) → RightInverse (Rack-inv_act x) (x ◃◌)
-    right_inv = i.right_inv'
+    pub mk-eta : {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃)
+        → record { re = a.re; im_i = a.im_i; im_j = a.im_j; im_k = a.im_k } ≡ a
+    mk-eta a = refl
 
-pub mod UnitalShelf where
-  mod _ {ℓ} {S : Type ℓ} ⦃cS : Coded S⦄ ⦃usS : UnitalShelf S⦄ where
-    -- A monoid is *graphic* if, for all `x` and `y`, the *graphic identity*
-    -- `(x * y) * x ≡ x * y` holds.  For a unital shelf, this graphic
-    -- identity holds.
-    pub act-act_self_eq : (x y : S) → (x ◃ y) ◃ x ≡ x ◃ y
-    act-act_self_eq x y =
-        ap (λ t. (x ◃ y) ◃ t) (sym (act-one x))
-        ∙ sym Rack.self_distrib
-        ∙ ap (λ t. x ◃ t) (act-one y)
+    instance pub subsingleton :
+        ⦃ssR : Subsingleton R⦄ {c₁ c₂ c₃ : R} → Subsingleton (QuaternionAlgebra R c₁ c₂ c₃)
+    subsingleton {c₁} {c₂} {c₃} = Equiv.subsingleton (equiv_tuple c₁ c₂ c₃)
 
-    pub act_idem : (x : S) → x ◃ x ≡ x
-    act_idem x =
-        sym (ap₂ (λ a b. a ◃ b) (act-one x) (act-one x))
-        ∙ sym Rack.self_distrib
-        ∙ ap (λ t. x ◃ t) (act-one 𝟙)
-        ∙ act-one x
+    instance pub nontrivial :
+        ⦃ntR : Nontrivial R⦄ {c₁ c₂ c₃ : R} → Nontrivial (QuaternionAlgebra R c₁ c₂ c₃)
+    nontrivial {c₁} {c₂} {c₃} = Surjective.nontrivial (Equiv.surjective (equiv_tuple c₁ c₂ c₃))
 
-    pub act_self_act-eq : (x y : S) → x ◃ x ◃ y ≡ x ◃ y
-    act_self_act-eq x y =
-        ap (λ t. t ◃ x ◃ y) (sym (act-one x)) ∙ sym Rack.self_distrib ∙ ap (x ◃◌) (one-act y)
+  -- The imaginary part of a quaternion.
+  --
+  -- Note that unless `c₂ ≡ 𝟘`, this definition is not particularly well-behaved;
+  -- for instance, `QuaternionAlgebra.star-im` only says that the star of an imaginary quaternion
+  -- is imaginary under this condition.
+  unfoldable pub im {ℓ} :
+      {R : Type ℓ} ⦃zeroR : Zero R⦄ {c₁ c₂ c₃ : R} (x : QuaternionAlgebra R c₁ c₂ c₃)
+      → QuaternionAlgebra R c₁ c₂ c₃
+  im x = record x { re = 𝟘 }
 
-    -- The associativity of a unital shelf comes for free.
-    pub assoc : (x y z : S) → (x ◃ y) ◃ z ≡ x ◃ y ◃ z
-    assoc x y z = sym (
-        Rack.self_distrib
-        ∙ Rack.self_distrib
-        ∙ ap (λ t. t ◃ (x ◃ y) ◃ z) (act-act_self_eq x y)
-        ∙ act_self_act-eq (x ◃ y) z)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃)
+      ⦃zeroR : Zero R⦄ where
+    pub re-im : (im a).re ≡ 𝟘
+    unfolding im
+    re-im = refl
 
-pub mod Rack where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ where
-    -- A rack acts on itself by equivalences.
-    unfoldable pub act' : (x : R) → R ≃ R
-    act' x = Equiv.mk (x ◃◌) (Rack-inv_act x) (left_inv x) (right_inv x)
+    pub im_i-im : (im a).im_i ≡ a.im_i
+    unfolding im
+    im_i-im = refl
 
-    pub act'_apply : (x y : R) → ⟦ act' x ⟧ y ≡ x ◃ y
-    unfolding DFunLike.coe act'
-    act'_apply x y = Path.refl
+    pub im_j-im : (im a).im_j ≡ a.im_j
+    unfolding im
+    im_j-im = refl
 
-    pub act'_symm_apply : (x y : R) → ⟦ Equiv.symm (act' x) ⟧ y ≡ Rack-inv_act x y
-    unfolding DFunLike.coe act'
-    act'_symm_apply x y = Path.refl
+    pub im_k-im : (im a).im_k ≡ a.im_k
+    unfolding im
+    im_k-im = refl
 
-    pub inv_act_apply : (x y : R) → ⟦ (act' x) ⁻¹ ⟧ y ≡ Rack-inv_act x y
-    unfolding DFunLike.coe act'
-    inv_act_apply x y = Path.refl
+    pub im_idem : im (im a) ≡ im a
+    unfolding im
+    im_idem = refl
 
-    pub inv_act-act-eq : (x y : R) → Rack-inv_act x (x ◃ y) ≡ y
-    inv_act-act-eq x y = dec (left_inv x ⬝ y)
+  -- The canonical map `R → QuaternionAlgebra R c₁ c₂ c₃`.
+  unfoldable pub «coe» {ℓ} :
+      {R : Type ℓ} ⦃zeroR : Zero R⦄ {c₁ c₂ c₃ : R} (x : R) → QuaternionAlgebra R c₁ c₂ c₃
+  «coe» x = record { re = x; im_i = 𝟘; im_j = 𝟘; im_k = 𝟘 }
 
-    pub act-inv_act-eq : (x y : R) → x ◃ Rack-inv_act x y ≡ y
-    act-inv_act-eq x y = dec (right_inv x ⬝ y)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ {c₁ c₂ c₃ : R} (x : R) ⦃zeroR : Zero R⦄ where
+    pub re-coe : («coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} x).re ≡ x
+    unfolding «coe»
+    re-coe = refl
 
-    pub left_cancel : (x : R) {y y' : R} → x ◃ y ≡ x ◃ y' ↔ y ≡ y'
-    unfolding DFunLike.coe act'
-    left_cancel x {y} {y'} = (Injective.unfold (Equiv.injective (act' x)) y y', ap (x ◃◌))
+    pub im_i-coe : («coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} x).im_i ≡ 𝟘
+    unfolding «coe»
+    im_i-coe = refl
 
-    pub left_cancel_inv : (x : R) {y y' : R} → Rack-inv_act x y ≡ Rack-inv_act x y' ↔ y ≡ y'
-    unfolding DFunLike.coe act'
-    left_cancel_inv x {y} {y'} =
-        (Injective.unfold (Equiv.injective (Equiv.symm (act' x))) y y', ap (Rack-inv_act x))
+    pub im_j-coe : («coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} x).im_j ≡ 𝟘
+    unfolding «coe»
+    im_j-coe = refl
 
-    pub self_distrib_inv : {x y z : R}
-        → Rack-inv_act x (Rack-inv_act y z) ≡ Rack-inv_act (Rack-inv_act x y) (Rack-inv_act x z)
-    self_distrib_inv {x} {y} {z} = (left_cancel (Rack-inv_act x y)).0 (
-        (left_cancel x).0 (
-          self_distrib
-          ∙ ap₂ ◌◃◌ (out_eq (right_inv x ⬝ y)) (out_eq (right_inv x ⬝ Rack-inv_act y z))
-          ∙ out_eq (right_inv y ⬝ z)
-          ∙ sym (out_eq (right_inv x ⬝ z))
-          ∙ ap (x ◃◌) (sym (out_eq (right_inv (Rack-inv_act x y) ⬝ Rack-inv_act x z)))))
+    pub im_k-coe : («coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} x).im_k ≡ 𝟘
+    unfolding «coe»
+    im_k-coe = refl
 
-    -- The *adjoint action* of a rack on itself is `act'`, and the adjoint action of `x ◃ y` is
-    -- the conjugate of the action of `y` by the action of `x`. It is another way to understand the
-    -- self-distributivity axiom.
-    --
-    -- This is used in the natural rack homomorphism `Rack.to_conj` from `R` to `Conj (R ≃ R)`
-    -- defined by `act'`.
-    pub ad-conj : (x y : R) → act' (x ◃ y) ≡ act' x * act' y * (act' x) ⁻¹
-    unfolding DFunLike.coe Equiv.trans act'
-    ad-conj x y =
-        (eq-mul-inv_iff_mul-eq {c = act' x}).1
-          (Equiv.Perm.ext {τ = act' x * act' y} λ z. sym self_distrib)
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ {c₁ c₂ c₃ : R} where
+    pub coe-Injective : Injective («coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃})
+    unfolding «coe»
+    coe-Injective = Injective.fold λ _ _. ap λ q. q.re
 
-    -- The opposite rack, swapping the roles of `◃` and the inverse action `Rack-inv_act`.
-    instance abbrev pub opposite_rack : Rack (R ᵐᵒᵖ)
-    opposite_rack = record {
-      to_shelf = record {
-        act = λ x y. MulOpposite.op (Rack-inv_act (MulOpposite.unop x) (MulOpposite.unop y));
-        self_distrib' = unfold MulOpposite in λ x y z. in_eq (ap MulOpposite.op self_distrib_inv);
-      };
-      inv_act = λ x y. MulOpposite.op (MulOpposite.unop x ◃ MulOpposite.unop y);
-      left_inv' =
-          unfold MulOpposite in
-          λ X. dec (
-            in_all λ y.
-              in_eq (ap MulOpposite.op (act-inv_act-eq (MulOpposite.unop X) (MulOpposite.unop y))));
-      right_inv' =
-          unfold MulOpposite in
-          λ X. dec (
-            in_all λ y.
-              in_eq (ap MulOpposite.op (inv_act-act-eq (MulOpposite.unop X) (MulOpposite.unop y))));
+    pub coe_inj : {x y : R} → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} x ≡ «coe» y ↔ x ≡ y
+    coe_inj = Injective.eq_iff coe-Injective
+
+  instance abbrev pub has_zero {ℓ} :
+      {R : Type ℓ} ⦃zeroR : Zero R⦄ {c₁ c₂ c₃ : R} → Zero (QuaternionAlgebra R c₁ c₂ c₃)
+  has_zero = record { zero = record { re = 𝟘; im_i = 𝟘; im_j = 𝟘; im_k = 𝟘 } }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ {c₁ c₂ c₃ : R} where
+    pub im_i-zero : (𝟘 {α = QuaternionAlgebra R c₁ c₂ c₃}).im_i ≡ 𝟘
+    im_i-zero = refl
+
+    pub im_k-zero : (𝟘 {α = QuaternionAlgebra R c₁ c₂ c₃}).im_k ≡ 𝟘
+    im_k-zero = refl
+
+    pub im_j-zero : (𝟘 {α = QuaternionAlgebra R c₁ c₂ c₃}).im_j ≡ 𝟘
+    im_j-zero = refl
+
+    pub re-zero : (𝟘 {α = QuaternionAlgebra R c₁ c₂ c₃}).re ≡ 𝟘
+    re-zero = refl
+
+    pub im-zero : im (𝟘 {α = QuaternionAlgebra R c₁ c₂ c₃}) ≡ 𝟘
+    unfolding im
+    im-zero = refl
+
+    pub coe-zero : «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} 𝟘 ≡ 𝟘
+    unfolding «coe»
+    coe-zero = refl
+
+  mod _ {ℓ} {R : Type ℓ} ⦃zeroR : Zero R⦄ where
+    instance abbrev pub inhabited : {c₁ c₂ c₃ : R} → Inhabited (QuaternionAlgebra R c₁ c₂ c₃)
+    inhabited = record { default = 𝟘 }
+
+    instance abbrev pub has_one : ⦃oneR : One R⦄ {c₁ c₂ c₃ : R} → One (QuaternionAlgebra R c₁ c₂ c₃)
+    has_one = record { one = record { re = 𝟙; im_i = 𝟘; im_j = 𝟘; im_k = 𝟘 } }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃oneR : One R⦄ {c₁ c₂ c₃ : R} where
+    pub im_j-one : (𝟙 {α = QuaternionAlgebra R c₁ c₂ c₃}).im_j ≡ 𝟘
+    im_j-one = refl
+
+    pub im_i-one : (𝟙 {α = QuaternionAlgebra R c₁ c₂ c₃}).im_i ≡ 𝟘
+    im_i-one = refl
+
+    pub im_k-one : (𝟙 {α = QuaternionAlgebra R c₁ c₂ c₃}).im_k ≡ 𝟘
+    im_k-one = refl
+
+    pub re-one : (𝟙 {α = QuaternionAlgebra R c₁ c₂ c₃}).re ≡ 𝟙
+    re-one = refl
+
+    pub im-one : im (𝟙 {α = QuaternionAlgebra R c₁ c₂ c₃}) ≡ 𝟘
+    unfolding im
+    im-one = refl
+
+    pub coe-one : «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} 𝟙 ≡ 𝟙
+    unfolding «coe»
+    coe-one = refl
+
+  unfoldable pub add {ℓ} : {R : Type ℓ} ⦃addR : Add R⦄ {c₁ c₂ c₃ : R}
+      → QuaternionAlgebra R c₁ c₂ c₃
+      → QuaternionAlgebra R c₁ c₂ c₃
+      → QuaternionAlgebra R c₁ c₂ c₃
+  add a b = record {
+    re = a.re + b.re;
+    im_i = a.im_i + b.im_i;
+    im_j = a.im_j + b.im_j;
+    im_k = a.im_k + b.im_k;
+  }
+
+  instance abbrev pub has_add {ℓ} :
+      {R : Type ℓ} ⦃addR : Add R⦄ {c₁ c₂ c₃ : R} → Add (QuaternionAlgebra R c₁ c₂ c₃)
+  has_add = record { add = add }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ ⦃addR : Add R⦄ {c₁ c₂ c₃ : R} (a b : QuaternionAlgebra R c₁ c₂ c₃) where
+      pub im_i-add : (a + b).im_i ≡ a.im_i + b.im_i
+      unfolding add
+      im_i-add = refl
+
+      pub re-add : (a + b).re ≡ a.re + b.re
+      unfolding add
+      re-add = refl
+
+      pub im_j-add : (a + b).im_j ≡ a.im_j + b.im_j
+      unfolding add
+      im_j-add = refl
+
+      pub im_k-add : (a + b).im_k ≡ a.im_k + b.im_k
+      unfolding add
+      im_k-add = refl
+
+    pub mk-add-mk : ⦃addR : Add R⦄ {c₁ c₂ c₃ : R} (a₁ a₂ a₃ a₄ b₁ b₂ b₃ b₄ : R)
+        → mk {a = c₁} {b = c₂} {c = c₃} a₁ a₂ a₃ a₄
+            + record { re = b₁; im_i = b₂; im_j = b₃; im_k = b₄ }
+          ≡ record { re = a₁ + b₁; im_i = a₂ + b₂; im_j = a₃ + b₃; im_k = a₄ + b₄ }
+    unfolding add
+    mk-add-mk a₁ a₂ a₃ a₄ b₁ b₂ b₃ b₄ = refl
+
+    mod _ ⦃addR : Add R⦄ (c₁ c₂ c₃ : R) where
+      -- The additive equivalence between a quaternion algebra over `R` and `Fin 4 → R`.
+      unfoldable pub add_equiv_tuple : QuaternionAlgebra R c₁ c₂ c₃ ≃+ (Fin 4 → R)
+      unfolding Fin.cases Fin.cons Fin.induction Fin.induction-go Matrix.vec_cons equiv_tuple add
+      add_equiv_tuple = Equiv.add_equiv (equiv_tuple c₁ c₂ c₃)
+
+      pub coe-add_equiv_tuple : ⟦ add_equiv_tuple ⟧ ≡ ⟦ equiv_tuple c₁ c₂ c₃ ⟧
+      unfolding DFunLike.coe Equiv.add_equiv add_equiv_tuple
+      coe-add_equiv_tuple = refl
+
+      pub coe_symm_add_equiv_tuple :
+          ⟦ AddEquiv.symm add_equiv_tuple ⟧ ≡ ⟦ Equiv.symm (equiv_tuple c₁ c₂ c₃) ⟧
+      unfolding AddEquiv.symm DFunLike.coe Equiv.add_equiv add_equiv_tuple
+      coe_symm_add_equiv_tuple = refl
+
+      -- The additive equivalence between a quaternion algebra over `R` and `R × R × R × R`.
+      unfoldable pub add_equiv_prod : QuaternionAlgebra R c₁ c₂ c₃ ≃+ (R × (R × (R × R)))
+      unfolding equiv_prod add
+      add_equiv_prod = Equiv.add_equiv (equiv_prod c₁ c₂ c₃)
+
+      pub coe-add_equiv_prod : ⟦ add_equiv_prod ⟧ ≡ ⟦ equiv_prod c₁ c₂ c₃ ⟧
+      unfolding DFunLike.coe Equiv.add_equiv add_equiv_prod
+      coe-add_equiv_prod = refl
+
+      pub coe_symm_add_equiv_prod :
+          ⟦ AddEquiv.symm add_equiv_prod ⟧ ≡ ⟦ Equiv.symm (equiv_prod c₁ c₂ c₃) ⟧
+      unfolding AddEquiv.symm DFunLike.coe Equiv.add_equiv add_equiv_prod
+      coe_symm_add_equiv_prod = refl
+
+    pub im-add : {c₁ c₂ c₃ : R} (a b : QuaternionAlgebra R c₁ c₂ c₃) ⦃azR : AddZeroClass R⦄
+        → im (a + b) ≡ im a + im b
+    unfolding im add
+    im-add a b = search (ext, zero-add)
+
+    pub coe-add : {c₁ c₂ c₃ : R} (x y : R) ⦃azR : AddZeroClass R⦄
+        → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (x + y) ≡ «coe» x + «coe» y
+    unfolding «coe» add
+    coe-add x y = search (ext, add-zero)
+
+  unfoldable pub neg {ℓ} : {R : Type ℓ} ⦃negR : Neg R⦄ {c₁ c₂ c₃ : R}
+      → QuaternionAlgebra R c₁ c₂ c₃
+      → QuaternionAlgebra R c₁ c₂ c₃
+  neg a = record { re = - a.re; im_i = - a.im_i; im_j = - a.im_j; im_k = - a.im_k }
+
+  instance abbrev pub has_neg {ℓ} :
+      {R : Type ℓ} ⦃negR : Neg R⦄ {c₁ c₂ c₃ : R} → Neg (QuaternionAlgebra R c₁ c₂ c₃)
+  has_neg = record { neg = neg }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ ⦃negR : Neg R⦄ {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃) where
+      pub re-neg : (- a).re ≡ - a.re
+      unfolding add neg
+      re-neg = refl
+
+      pub im_j-neg : (- a).im_j ≡ - a.im_j
+      unfolding add neg
+      im_j-neg = refl
+
+      pub im_k-neg : (- a).im_k ≡ - a.im_k
+      unfolding add neg
+      im_k-neg = refl
+
+      pub im_i-neg : (- a).im_i ≡ - a.im_i
+      unfolding add neg
+      im_i-neg = refl
+
+    pub neg-mk : ⦃negR : Neg R⦄ {c₁ c₂ c₃ : R} (a₁ a₂ a₃ a₄ : R)
+        → - mk {a = c₁} {b = c₂} {c = c₃} a₁ a₂ a₃ a₄
+          ≡ record { re = - a₁; im_i = - a₂; im_j = - a₃; im_k = - a₄ }
+    unfolding add neg
+    neg-mk a₁ a₂ a₃ a₄ = refl
+
+    pub im-neg :
+        {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃) ⦃gR : AddGroup R⦄ → im (- a) ≡ - im a
+    unfolding im add neg
+    im-neg a = ext (sym neg-zero) refl refl refl
+
+    pub coe-neg : {c₁ c₂ c₃ : R} (x : R) ⦃gR : AddGroup R⦄
+        → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (- x) ≡ - «coe» x
+    unfolding «coe» add neg
+    coe-neg x = search (ext, neg-zero)
+
+  unfoldable pub sub {ℓ} : {R : Type ℓ} ⦃gR : AddGroup R⦄ {c₁ c₂ c₃ : R}
+      → QuaternionAlgebra R c₁ c₂ c₃
+      → QuaternionAlgebra R c₁ c₂ c₃
+      → QuaternionAlgebra R c₁ c₂ c₃
+  sub a b = record {
+    re = a.re - b.re;
+    im_i = a.im_i - b.im_i;
+    im_j = a.im_j - b.im_j;
+    im_k = a.im_k - b.im_k;
+  }
+
+  instance abbrev pub has_sub {ℓ} :
+      {R : Type ℓ} ⦃gR : AddGroup R⦄ {c₁ c₂ c₃ : R} → Sub (QuaternionAlgebra R c₁ c₂ c₃)
+  has_sub = record { sub = sub }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ ⦃gR : AddGroup R⦄ {c₁ c₂ c₃ : R} (a b : QuaternionAlgebra R c₁ c₂ c₃) where
+      pub im_k-sub : (a - b).im_k ≡ a.im_k - b.im_k
+      unfolding add neg sub
+      im_k-sub = refl
+
+      pub im_j-sub : (a - b).im_j ≡ a.im_j - b.im_j
+      unfolding add neg sub
+      im_j-sub = refl
+
+      pub im_i-sub : (a - b).im_i ≡ a.im_i - b.im_i
+      unfolding add neg sub
+      im_i-sub = refl
+
+      pub re-sub : (a - b).re ≡ a.re - b.re
+      unfolding add neg sub
+      re-sub = refl
+
+    pub im-sub : {c₁ c₂ c₃ : R} (a b : QuaternionAlgebra R c₁ c₂ c₃) ⦃gR : AddGroup R⦄
+        → im (a - b) ≡ im a - im b
+    unfolding im add neg sub
+    im-sub a b = ext (sym (sub-zero 𝟘)) refl refl refl
+
+    pub mk-sub-mk : ⦃gR : AddGroup R⦄ {c₁ c₂ c₃ : R} (a₁ a₂ a₃ a₄ b₁ b₂ b₃ b₄ : R)
+        → mk {a = c₁} {b = c₂} {c = c₃} a₁ a₂ a₃ a₄
+            - record { re = b₁; im_i = b₂; im_j = b₃; im_k = b₄ }
+          ≡ record { re = a₁ - b₁; im_i = a₂ - b₂; im_j = a₃ - b₃; im_k = a₄ - b₄ }
+    unfolding add neg sub
+    mk-sub-mk a₁ a₂ a₃ a₄ b₁ b₂ b₃ b₄ = refl
+
+    pub im-coe :
+        {c₁ c₂ c₃ : R} (x : R) ⦃gR : AddGroup R⦄ → im («coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} x) ≡ 𝟘
+    unfolding «coe» im
+    im-coe x = refl
+
+    mod _ {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃) ⦃gR : AddGroup R⦄ where
+      pub re-add-im : «coe» a.re + im a ≡ a
+      unfolding «coe» im add neg sub
+      re-add-im = search (ext, add-zero, zero-add)
+
+      pub sub-im_self : a - im a ≡ «coe» a.re
+      unfolding «coe» im add neg sub
+      sub-im_self = search (ext, sub-zero, sub_self)
+
+      pub sub-re_self : a - «coe» a.re ≡ im a
+      unfolding «coe» im add neg sub
+      sub-re_self = search (ext, sub-zero, sub_self)
+
+  unfoldable pub mul {ℓ} : {R : Type ℓ} ⦃rR : Ring R⦄ {c₁ c₂ c₃ : R}
+      → QuaternionAlgebra R c₁ c₂ c₃
+      → QuaternionAlgebra R c₁ c₂ c₃
+      → QuaternionAlgebra R c₁ c₂ c₃
+  mul {c₁} {c₂} {c₃} a b = record {
+    re =
+        a.re * b.re
+        + c₁ * a.im_i * b.im_i
+        + c₃ * a.im_j * b.im_j
+        + c₂ * c₃ * a.im_j * b.im_k
+        - c₁ * c₃ * a.im_k * b.im_k;
+    im_i =
+        a.re * b.im_i
+        + a.im_i * b.re
+        + c₂ * a.im_i * b.im_i
+        - c₃ * a.im_j * b.im_k
+        + c₃ * a.im_k * b.im_j;
+    im_j =
+        a.re * b.im_j
+        + c₁ * a.im_i * b.im_k
+        + a.im_j * b.re
+        + c₂ * a.im_j * b.im_i
+        - c₁ * a.im_k * b.im_i;
+    im_k = a.re * b.im_k + a.im_i * b.im_j + c₂ * a.im_i * b.im_k - a.im_j * b.im_i + a.im_k * b.re;
+  }
+
+  -- Multiplication is given by
+  --
+  -- * 1 * x = x * 1 = x;
+  -- * `i * i ≡ c₁ + c₂ * i`;
+  -- * `j * j ≡ c₃`;
+  -- * `i * j ≡ k`, `j * i ≡ c₂ * j - k`;
+  -- * `k * k ≡ - c₁ * c₃`;
+  -- * `i * k ≡ c₁ * j + c₂ * k`, `k * i ≡ - c₁ * j`;
+  -- * `j * k ≡ c₂ * c₃ - c₃ * i`, `k * j ≡ c₃ * i`.
+  instance abbrev pub has_mul {ℓ} :
+      {R : Type ℓ} ⦃rR : Ring R⦄ {c₁ c₂ c₃ : R} → Mul (QuaternionAlgebra R c₁ c₂ c₃)
+  has_mul = record { mul = mul }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {c₁ c₂ c₃ : R} where
+    mod _ (a b : QuaternionAlgebra R c₁ c₂ c₃) where
+      pub im_j-mul :
+          (a * b).im_j
+          ≡ a.re * b.im_j
+            + c₁ * a.im_i * b.im_k
+            + a.im_j * b.re
+            + c₂ * a.im_j * b.im_i
+            - c₁ * a.im_k * b.im_i
+      unfolding add mul neg sub
+      im_j-mul = refl
+
+      pub re-mul :
+          (a * b).re
+          ≡ a.re * b.re
+            + c₁ * a.im_i * b.im_i
+            + c₃ * a.im_j * b.im_j
+            + c₂ * c₃ * a.im_j * b.im_k
+            - c₁ * c₃ * a.im_k * b.im_k
+      unfolding add mul neg sub
+      re-mul = refl
+
+      pub im_i-mul :
+          (a * b).im_i
+          ≡ a.re * b.im_i
+            + a.im_i * b.re
+            + c₂ * a.im_i * b.im_i
+            - c₃ * a.im_j * b.im_k
+            + c₃ * a.im_k * b.im_j
+      unfolding add mul neg sub
+      im_i-mul = refl
+
+      pub im_k-mul :
+          (a * b).im_k
+          ≡ a.re * b.im_k + a.im_i * b.im_j + c₂ * a.im_i * b.im_k - a.im_j * b.im_i + a.im_k * b.re
+      unfolding add mul neg sub
+      im_k-mul = refl
+
+    pub mk-mul-mk : (a₁ a₂ a₃ a₄ b₁ b₂ b₃ b₄ : R)
+        → mk {a = c₁} {b = c₂} {c = c₃} a₁ a₂ a₃ a₄
+            * record { re = b₁; im_i = b₂; im_j = b₃; im_k = b₄ }
+          ≡ record {
+            re = a₁ * b₁ + c₁ * a₂ * b₂ + c₃ * a₃ * b₃ + c₂ * c₃ * a₃ * b₄ - c₁ * c₃ * a₄ * b₄;
+            im_i = a₁ * b₂ + a₂ * b₁ + c₂ * a₂ * b₂ - c₃ * a₃ * b₄ + c₃ * a₄ * b₃;
+            im_j = a₁ * b₃ + c₁ * a₂ * b₄ + a₃ * b₁ + c₂ * a₃ * b₂ - c₁ * a₄ * b₂;
+            im_k = a₁ * b₄ + a₂ * b₃ + c₂ * a₂ * b₄ - a₃ * b₂ + a₄ * b₁;
+          }
+    unfolding add mul neg sub
+    mk-mul-mk a₁ a₂ a₃ a₄ b₁ b₂ b₃ b₄ = refl
+
+  instance abbrev pub has_smul {ℓ κ} : {S : Type ℓ} {R : Type κ} ⦃smulSR : SMul S R⦄ {c₁ c₂ c₃ : R}
+      → SMul S (QuaternionAlgebra R c₁ c₂ c₃)
+  has_smul = record {
+    smul = λ s a. record { re = s • a.re; im_i = s • a.im_i; im_j = s • a.im_j; im_k = s • a.im_k };
+  }
+
+  -- To unfold this name is to unfold the operations.
+  unfoldable pub computes : Unit {0}
+  unfolding add neg sub mul
+  computes = tt
+
+  mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃smulSR : SMul S R⦄
+      {c₁ c₂ c₃ : R} (s : S) (a : QuaternionAlgebra R c₁ c₂ c₃) where
+    pub re-smul : (s • a).re ≡ s • a.re
+    re-smul = refl
+
+    pub im_j-smul : (s • a).im_j ≡ s • a.im_j
+    im_j-smul = refl
+
+    pub im_i-smul : (s • a).im_i ≡ s • a.im_i
+    im_i-smul = refl
+
+    pub im_k-smul : (s • a).im_k ≡ s • a.im_k
+    im_k-smul = refl
+
+  instance pub is_scalar_tower {ℓ κ μ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {T : Type κ} ⦃cT : Coded T⦄ {R : Type μ} ⦃cR : Coded R⦄
+      ⦃smulSR : SMul S R⦄ ⦃smulTR : SMul T R⦄ ⦃smulST : SMul S T⦄ ⦃stS : IsScalarTower S T R⦄
+      {c₁ c₂ c₃ : R}
+      → IsScalarTower S T (QuaternionAlgebra R c₁ c₂ c₃)
+  is_scalar_tower = IsScalarTower.mk λ s t x. in_eq (
+      ext (smul_assoc s t x.re) (smul_assoc s t x.im_i) (smul_assoc s t x.im_j)
+        (smul_assoc s t x.im_k))
+
+  instance pub smul_comm_class {ℓ κ μ} :
+      {S : Type ℓ} {T : Type κ} {R : Type μ} ⦃cR : Coded R⦄ ⦃smulSR : SMul S R⦄ ⦃smulTR : SMul T R⦄
+      ⦃scS : SMulCommClass S T R⦄ {c₁ c₂ c₃ : R}
+      → SMulCommClass S T (QuaternionAlgebra R c₁ c₂ c₃)
+  smul_comm_class ⦃scS⦄ = SMulCommClass.mk λ s t x.
+      let f = scS.smul_comm' s t in
+      in_eq (ext (dec (f x.re)) (dec (f x.im_i)) (dec (f x.im_j)) (dec (f x.im_k)))
+
+  pub im-smul {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃) {S : Type κ}
+      ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃smzSR : SMulZeroClass S R⦄ (s : S)
+      → im (s • a) ≡ s • im a
+  unfolding im
+  im-smul a s = ext (sym (smul-zero s)) refl refl refl
+
+  mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    pub smul-mk : ⦃smulSR : SMul S R⦄ {c₁ c₂ c₃ : R} (s : S) (re im_i im_j im_k : R)
+        → s • mk {a = c₁} {b = c₂} {c = c₃} re im_i im_j im_k
+          ≡ record { re = s • re; im_i = s • im_i; im_j = s • im_j; im_k = s • im_k }
+    smul-mk s re im_i im_j im_k = refl
+
+    mod _ ⦃mS : Monoid S⦄ ⦃actSR : MulAction S R⦄ {c₁ c₂ c₃ : R} where
+      pub mul_action-smul : (c : S) (x : QuaternionAlgebra R c₁ c₂ c₃)
+          → ⟦ equiv_prod c₁ c₂ c₃ ⟧ (c • x) ≐ c • ⟦ equiv_prod c₁ c₂ c₃ ⟧ x
+      unfolding DFunLike.coe equiv_prod
+      mul_action-smul _ _ = in_refl
+
+      instance abbrev pub mul_action : MulAction S (QuaternionAlgebra R c₁ c₂ c₃)
+      mul_action =
+          Injective.mul_action ⟦ equiv_prod c₁ c₂ c₃ ⟧ (Equiv.injective (equiv_prod c₁ c₂ c₃))
+            mul_action-smul
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddCommGroup R⦄ {c₁ c₂ c₃ : R} where
+    pub add_comm_group-zero : ⟦ equiv_prod c₁ c₂ c₃ ⟧ 𝟘 ≐ 𝟘
+    unfolding DFunLike.coe equiv_prod
+    add_comm_group-zero = in_refl
+
+    pub add_comm_group-add : (x y : QuaternionAlgebra R c₁ c₂ c₃)
+        → ⟦ equiv_prod c₁ c₂ c₃ ⟧ (x + y) ≐ ⟦ equiv_prod c₁ c₂ c₃ ⟧ x + ⟦ equiv_prod c₁ c₂ c₃ ⟧ y
+    unfolding DFunLike.coe equiv_prod computes
+    add_comm_group-add _ _ = in_refl
+
+    pub add_comm_group-neg : (x : QuaternionAlgebra R c₁ c₂ c₃)
+        → ⟦ equiv_prod c₁ c₂ c₃ ⟧ (- x) ≐ - ⟦ equiv_prod c₁ c₂ c₃ ⟧ x
+    unfolding DFunLike.coe equiv_prod computes
+    add_comm_group-neg _ = in_refl
+
+    pub add_comm_group-sub : (x y : QuaternionAlgebra R c₁ c₂ c₃)
+        → ⟦ equiv_prod c₁ c₂ c₃ ⟧ (x - y) ≐ ⟦ equiv_prod c₁ c₂ c₃ ⟧ x - ⟦ equiv_prod c₁ c₂ c₃ ⟧ y
+    unfolding DFunLike.coe equiv_prod computes
+    add_comm_group-sub _ _ = in_refl
+
+    pub add_comm_group-nsmul : (x : QuaternionAlgebra R c₁ c₂ c₃) (n : ℕ)
+        → ⟦ equiv_prod c₁ c₂ c₃ ⟧ (n • x) ≐ n • ⟦ equiv_prod c₁ c₂ c₃ ⟧ x
+    unfolding DFunLike.coe equiv_prod
+    add_comm_group-nsmul _ _ = in_refl
+
+    pub add_comm_group-zsmul : (x : QuaternionAlgebra R c₁ c₂ c₃) (n : ℤ)
+        → ⟦ equiv_prod c₁ c₂ c₃ ⟧ (n • x) ≐ n • ⟦ equiv_prod c₁ c₂ c₃ ⟧ x
+    unfolding DFunLike.coe equiv_prod
+    add_comm_group-zsmul _ _ = in_refl
+
+    instance abbrev pub add_comm_group : AddCommGroup (QuaternionAlgebra R c₁ c₂ c₃)
+    add_comm_group =
+        Injective.add_comm_group ⟦ equiv_prod c₁ c₂ c₃ ⟧ (Equiv.injective (equiv_prod c₁ c₂ c₃))
+          add_comm_group-zero add_comm_group-add add_comm_group-neg add_comm_group-sub
+          add_comm_group-nsmul add_comm_group-zsmul
+
+  mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ where
+    pub coe-smul : ⦃zeroR : Zero R⦄ ⦃smzSR : SMulZeroClass S R⦄ {c₁ c₂ c₃ : R} (s : S) (r : R)
+        → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (s • r) ≡ s • «coe» r
+    unfolding «coe»
+    coe-smul s r = ext refl (sym (smul-zero s)) (sym (smul-zero s)) (sym (smul-zero s))
+
+    mod _ ⦃sS : Semiring S⦄ ⦃gR : AddCommGroup R⦄ ⦃actSR : DistribMulAction S R⦄
+        {c₁ c₂ c₃ : R} where
+      pub distrib_mul_action-smul : (c : S) (x : QuaternionAlgebra R c₁ c₂ c₃)
+          → ⟦ AddEquiv.to_add_monoid_hom (add_equiv_prod c₁ c₂ c₃) ⟧ (c • x)
+            ≐ c • ⟦ AddEquiv.to_add_monoid_hom (add_equiv_prod c₁ c₂ c₃) ⟧ x
+      unfolding AddEquiv.to_add_monoid_hom DFunLike.coe Equiv.add_equiv add_equiv_prod
+      distrib_mul_action-smul _ _ = in_refl
+
+      instance abbrev pub distrib_mul_action : DistribMulAction S (QuaternionAlgebra R c₁ c₂ c₃)
+      distrib_mul_action =
+          Injective.distrib_mul_action (AddEquiv.to_add_monoid_hom (add_equiv_prod c₁ c₂ c₃))
+            (subst (λ f. Injective f)
+              (sym (AddEquiv.coe-to_add_monoid_hom (add_equiv_prod c₁ c₂ c₃)))
+              (AddEquiv.injective (add_equiv_prod c₁ c₂ c₃)))
+            distrib_mul_action-smul
+
+  pub has_module-add_equiv-prod-Injective {ℓ κ} :
+      {R : Type κ} ⦃cR : Coded R⦄ ⦃gR : AddCommGroup R⦄ {c₁ c₂ c₃ : R}
+      → Injective ⟦ AddEquiv.to_add_monoid_hom (add_equiv_prod c₁ c₂ c₃) ⟧
+  unfolding AddEquiv.to_add_monoid_hom DFunLike.coe
+  has_module-add_equiv-prod-Injective {c₁} {c₂} {c₃} = AddEquiv.injective (add_equiv_prod c₁ c₂ c₃)
+
+  mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃sS : Semiring S⦄
+      ⦃gR : AddCommGroup R⦄ ⦃modSR : Module S R⦄ {c₁ c₂ c₃ : R} where
+    pub has_module-smul : (c : S) (x : QuaternionAlgebra R c₁ c₂ c₃)
+        → ⟦ AddEquiv.to_add_monoid_hom (add_equiv_prod c₁ c₂ c₃) ⟧ (c • x)
+          ≐ c • ⟦ AddEquiv.to_add_monoid_hom (add_equiv_prod c₁ c₂ c₃) ⟧ x
+    unfolding AddEquiv.to_add_monoid_hom DFunLike.coe Equiv.add_equiv add_equiv_prod
+    has_module-smul _ _ = in_refl
+
+    instance abbrev pub has_module : Module S (QuaternionAlgebra R c₁ c₂ c₃)
+    has_module =
+        Injective.module S (AddEquiv.to_add_monoid_hom (add_equiv_prod c₁ c₂ c₃))
+          (has_module-add_equiv-prod-Injective {ℓ, κ}) has_module-smul
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃gR : AddCommGroupWithOne R⦄ {c₁ c₂ c₃ : R} where
+    pub add_comm_group_with_one-nat_cast-zero : «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (ℕ↑ 0) ≐ 𝟘
+    add_comm_group_with_one-nat_cast-zero = in_eq (simp (the (Nat.cast-zero {R = R}), coe-zero))
+
+    pub add_comm_group_with_one-nat_cast-succ :
+        (n : ℕ) → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (ℕ↑ (n + 1)) ≐ «coe» (ℕ↑ n) + 𝟙
+    add_comm_group_with_one-nat_cast-succ n = in_eq (
+        simp (Nat.cast-add {R = R} n 1, the (Nat.cast-one {R = R}),
+          coe-add {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (ℕ↑ {R = R} n) 𝟙, coe-one))
+
+    pub add_comm_group_with_one-int_cast-neg_succ :
+        (n : ℕ) → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (ℤ↑ -⟨ n +1⟩) ≐ - «coe» (ℕ↑ (n + 1))
+    add_comm_group_with_one-int_cast-neg_succ n =
+        rw (Int.cast-neg_succ {R = R} n, coe-neg {R = R} _) in_refl
+
+    instance abbrev pub add_comm_group_with_one : AddCommGroupWithOne (QuaternionAlgebra R c₁ c₂ c₃)
+    add_comm_group_with_one = record {
+      to_add_comm_group = add_comm_group;
+      to_int_cast = record { int_cast = λ n. «coe» (ℤ↑ n) };
+      to_nat_cast = record { nat_cast = λ n. «coe» (ℕ↑ n) };
+      to_one = has_one;
+      nat_cast_zero' = add_comm_group_with_one-nat_cast-zero;
+      nat_cast_succ' = add_comm_group_with_one-nat_cast-succ;
+      int_cast_of_nat' = unfold law in λ x. in_eq (ap «coe» (Int.cast-nat_cast x));
+      int_cast_neg_succ' = add_comm_group_with_one-int_cast-neg_succ;
     }
 
-    pub op-act-op-eq :
-        {x y : R} → MulOpposite.op x ◃ MulOpposite.op y ≡ MulOpposite.op (Rack-inv_act x y)
-    unfolding MulOpposite
-    op-act-op-eq = Path.refl
+    pub re-nat_cast : (n : ℕ) → (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n).re ≡ ℕ↑ n
+    unfolding «coe»
+    re-nat_cast n = refl
 
-    pub op-inv_act-op-eq :
-        {x y : R} → Rack-inv_act (MulOpposite.op x) (MulOpposite.op y) ≡ MulOpposite.op (x ◃ y)
-    unfolding MulOpposite
-    op-inv_act-op-eq = Path.refl
+    pub im_i-nat_cast : (n : ℕ) → (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n).im_i ≡ 𝟘
+    unfolding «coe»
+    im_i-nat_cast n = refl
 
-    pub self_act-act-eq : {x y : R} → (x ◃ x) ◃ y ≡ x ◃ y
-    self_act-act-eq {x} {y} = rw (← out_eq (right_inv x ⬝ y)) (sym self_distrib)
+    pub im_j-nat_cast : (n : ℕ) → (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n).im_j ≡ 𝟘
+    unfolding «coe»
+    im_j-nat_cast n = refl
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ where
-    pub self_inv_act-inv_act-eq : {x y : R} → Rack-inv_act (Rack-inv_act x x) y ≡ Rack-inv_act x y
-    unfolding MulOpposite
-    self_inv_act-inv_act-eq {x} {y} =
-        let h = self_act-act-eq {x = MulOpposite.op x} {y = MulOpposite.op y} in
-        simp MulOpposite.op_inj at h
+    pub im_k-nat_cast : (n : ℕ) → (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n).im_k ≡ 𝟘
+    unfolding «coe»
+    im_k-nat_cast n = refl
 
-    pub self_act-inv_act-eq : {x y : R} → Rack-inv_act (x ◃ x) y ≡ Rack-inv_act x y
-    self_act-inv_act-eq {x} {y} =
-        (left_cancel (x ◃ x)).0
-          (act-inv_act-eq (x ◃ x) y ∙ sym (act-inv_act-eq x y) ∙ sym self_act-act-eq)
+    pub im-nat_cast : (n : ℕ) → im (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n) ≡ 𝟘
+    unfolding «coe» im
+    im-nat_cast n = refl
 
-    pub self_inv_act-act-eq : {x y : R} → Rack-inv_act x x ◃ y ≡ x ◃ y
-    self_inv_act-act-eq {x} = (left_cancel x).0 (self_distrib ∙ rw (act-inv_act-eq x x) Path.refl)
+    pub coe-nat_cast : (n : ℕ) → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (ℕ↑ {R = R} n) ≡ ℕ↑ n
+    coe-nat_cast n = refl
 
-    pub self_act-eq_iff_eq : {x y : R} → x ◃ x ≡ y ◃ y ↔ x ≡ y
-    self_act-eq_iff_eq {x} {y} =
-        (λ h.
-            sym (k x x)
-            ∙ sym self_act-inv_act-eq
-            ∙ ap (λ z. Rack-inv_act z z) h
-            ∙ self_act-inv_act-eq
-            ∙ k y y,
-          ap λ z. z ◃ z)
-      where
-        k : (a z : R) → Rack-inv_act a (a ◃ z) ≡ z
-        k a z = (left_cancel a).0 (act-inv_act-eq a (a ◃ z))
+    pub re-int_cast : (z : ℤ) → (ℤ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} z).re ≡ ℤ↑ z
+    unfolding «coe»
+    re-int_cast z = refl
 
-    pub self_inv_act-eq_iff_eq : {x y : R} → Rack-inv_act x x ≡ Rack-inv_act y y ↔ x ≡ y
-    self_inv_act-eq_iff_eq {x} {y} =
-        (λ h.
-            sym (act-inv_act-eq x x)
-            ∙ ap (x ◃◌) h
-            ∙ sym self_inv_act-act-eq
-            ∙ ap (λ a. a ◃ Rack-inv_act y y) h
-            ∙ self_inv_act-act-eq
-            ∙ act-inv_act-eq y y,
-          ap λ z. Rack-inv_act z z)
+    pub re-of_nat :
+        (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n).re ≡ ℕ↑ n
+    unfolding «coe»
+    re-of_nat n = refl
 
-  -- The map `λ x. x ◃ x` is a bijection.  (This has applications for the
-  -- regular isotopy version of the Reidemeister I move for knot diagrams.)
-  unfoldable pub self_apply_equiv {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ → R ≃ R
-  self_apply_equiv R =
-      Equiv.mk (λ x. x ◃ x) (λ x. Rack-inv_act x x)
-        (in_all λ _. in_eq (simp (self_act-inv_act-eq, inv_act-act-eq)))
-        (in_all λ _. in_eq (simp (self_inv_act-act-eq, act-inv_act-eq)))
+    pub im_i-of_nat :
+        (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n).im_i ≡ 𝟘
+    unfolding «coe»
+    im_i-of_nat n = refl
 
-  mod _ {ℓ} (R : Type ℓ) ⦃rackR : Rack R⦄ where
-    unfoldable pub IsInvolutoryᵖ : Ω
-    IsInvolutoryᵖ = code_of ((x : R) → Involutive (x ◃◌))
+    pub im_j-of_nat :
+        (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n).im_j ≡ 𝟘
+    unfolding «coe»
+    im_j-of_nat n = refl
 
-    -- An involutory rack is one for which `opposite_rack R x` is an involution for every x.
-    abbrev pub IsInvolutory : Type 0
-    IsInvolutory = El IsInvolutoryᵖ
+    pub im_k-of_nat :
+        (n : ℕ) ⦃altn : AtLeastTwo n⦄ → (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n).im_k ≡ 𝟘
+    unfolding «coe»
+    im_k-of_nat n = refl
 
-    unfoldable pub IsAbelianᵖ : Ω
-    IsAbelianᵖ = code_of ((x y z w : R) → (x ◃ y) ◃ z ◃ w ≡ (x ◃ z) ◃ y ◃ w)
+    pub im-of_nat : (n : ℕ) ⦃altn : AtLeastTwo n⦄ → im (ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n) ≡ 𝟘
+    unfolding «coe» im
+    im-of_nat n = refl
 
-    -- An abelian rack is one for which the mediality axiom holds.
-    abbrev pub IsAbelian : Type 0
-    IsAbelian = El IsAbelianᵖ
+    pub im_i-int_cast : (z : ℤ) → (ℤ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} z).im_i ≡ 𝟘
+    unfolding «coe»
+    im_i-int_cast z = refl
 
-  pub mod IsInvolutory where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ where
-      pub fold : (h : (x : R) → Involutive (x ◃◌)) → IsInvolutory R
-      unfolding IsInvolutoryᵖ
-      fold h = in_all h
+    pub im_j-int_cast : (z : ℤ) → (ℤ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} z).im_j ≡ 𝟘
+    unfolding «coe»
+    im_j-int_cast z = refl
 
-      pub «unfold» : (h : IsInvolutory R) (x : R) → Involutive (x ◃◌)
-      unfolding IsInvolutoryᵖ
-      «unfold» h = out_all h
+    pub im_k-int_cast : (z : ℤ) → (ℤ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} z).im_k ≡ 𝟘
+    unfolding «coe»
+    im_k-int_cast z = refl
 
-      pub inv_act-eq-act : (h : IsInvolutory R) (x y : R) → Rack-inv_act x y ≡ x ◃ y
-      unfolding Involutiveᵖ IsInvolutoryᵖ
-      inv_act-eq-act h x y = (left_cancel x).0 (act-inv_act-eq x y ∙ sym (out_eq (h ⬝ x ⬝ y)))
+    pub im-int_cast : (z : ℤ) → im (ℤ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} z) ≡ 𝟘
+    unfolding «coe» im
+    im-int_cast z = refl
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ where
-    pub mod IsAbelian where
-      pub fold : (h : (x y z w : R) → (x ◃ y) ◃ z ◃ w ≡ (x ◃ z) ◃ y ◃ w) → IsAbelian R
-      unfolding IsAbelianᵖ
-      fold h = enc h
+    pub coe-int_cast : (z : ℤ) → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (ℤ↑ {R = R} z) ≡ ℤ↑ z
+    coe-int_cast z = refl
 
-      pub «unfold» : (h : IsAbelian R) (x y z w : R) → (x ◃ y) ◃ z ◃ w ≡ (x ◃ z) ◃ y ◃ w
-      unfolding IsAbelianᵖ
-      «unfold» h = dec h
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub ring-mul_assoc : ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R} (x y z : QuaternionAlgebra R c₁ c₂ c₃)
+        → x * y * z ≐ x * (y * z)
+    unfolding computes
+    ring-mul_assoc x y z = in_eq (
+        ext (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+          (by_ring (reify terms) tt))
 
-    -- Associative racks are uninteresting.
-    pub assoc_iff_id : {x y z : R} → x ◃ y ◃ z ≡ (x ◃ y) ◃ z ↔ x ◃ z ≡ z
-    assoc_iff_id {x} {y} = rw self_distrib (left_cancel (x ◃ y))
-
-pub from Rack use opposite_rack as Rack-opposite_rack
-
-pub mod ShelfHom where
-  mod _ {ℓ κ} {S₁ : Type ℓ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type κ} ⦃cS₂ : Coded S₂⦄ ⦃shelfS₁ : Shelf S₁⦄
-      ⦃shelfS₂ : Shelf S₂⦄ where
-    instance abbrev pub fun_like : FunLike (S₁ →◃ S₂) S₁ S₂
-    fun_like = record {
-      coe' = λ a. a.to_fun;
-      coe_injective' =
-          unfold law in
-          Injective.fold
-            λ x _ x' i. record { to_fun = x' i; map_act'' = rw (back x' i) x.map_act'' };
-    }
-
-    instance abbrev pub fun_like-coe : CoeFun (S₁ →◃ S₂)
-    fun_like-coe = record { Arrow = S₁ → S₂; fn = DFunLike.coe {β = λ _. S₂} }
-
-    pub to_fun-eq-coe : (f : S₁ →◃ S₂) → f.to_fun ≡ ⟦ f ⟧
-    unfolding DFunLike.coe
-    to_fun-eq-coe f = Path.refl
-
-    pub map-act : (f : S₁ →◃ S₂) {x y : S₁} → ⟦ f ⟧ (x ◃ y) ≡ ⟦ f ⟧ x ◃ ⟦ f ⟧ y
-    unfolding DFunLike.coe
-    map-act f {x} {y} = out_eq (f.map_act'' x y)
-
-  -- The identity homomorphism
-  unfoldable pub id {ℓ} : (S : Type ℓ) ⦃cS : Coded S⦄ ⦃shelfS : Shelf S⦄ → S →◃ S
-  id S = record { to_fun = λ x. x; map_act'' = λ _ _. in_refl }
-
-  instance abbrev pub inhabited {ℓ} :
-      (S : Type ℓ) ⦃cS : Coded S⦄ ⦃shelfS : Shelf S⦄ → Inhabited (S →◃ S)
-  inhabited S = record { default = id S }
-
-  mod _ {ℓ κ μ} {S₁ : Type ℓ} ⦃cS₁ : Coded S₁⦄ {S₂ : Type κ} ⦃cS₂ : Coded S₂⦄ {S₃ : Type μ}
-      ⦃cS₃ : Coded S₃⦄ ⦃shelfS₁ : Shelf S₁⦄ ⦃shelfS₂ : Shelf S₂⦄ ⦃shelfS₃ : Shelf S₃⦄ (g : S₂ →◃ S₃)
-      (f : S₁ →◃ S₂) where
-    -- The composition of shelf homomorphisms
-    unfoldable pub comp : S₁ →◃ S₃
-    comp = record {
-      to_fun = g.to_fun ∘ f.to_fun;
-      map_act'' = simp to_fun-eq-coe λ _ _. in_eq (simp (map-act));
-    }
-
-    pub comp_apply : (x : S₁) → ⟦ comp ⟧ x ≡ ⟦ g ⟧ (⟦ f ⟧ x)
-    unfolding DFunLike.coe comp
-    comp_apply x = Path.refl
-
-pub from ShelfHom use
-    fun_like as ShelfHom-fun_like, fun_like-coe as ShelfHom-fun_like-coe,
-    inhabited as ShelfHom-inhabited
-
--- A quandle is a rack such that each automorphism fixes its corresponding element.
-pub record Quandle {ℓ} (α : Type ℓ) : Type ℓ where
-  pub to_rack : Rack α
-  pub open to_rack use *
-  -- The fixing property of a Quandle
-  pub fix' : let instance i = to_rack in (x : α) → x ◃ x ≐ x
-
-pub mod Quandle where
-  instance pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (Quandle α)
-  coded = hlevel (codes, Rack.coded)
-
-pub from Quandle use coded as Quandle-coded
-
-instance abbrev pub Quandle-to_rack {ℓ} : {α : Type ℓ} ⦃i : Quandle α⦄ → Rack α
-Quandle-to_rack ⦃i⦄ = i.to_rack
-
-pub mod Quandle where
-  pub fix {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃i : Quandle α⦄ {x : α} → x ◃ x ≡ x
-  fix ⦃i⦄ {x} = out_eq (i.fix' x)
-
-  mod _ {ℓ} {Q : Type ℓ} ⦃cQ : Coded Q⦄ ⦃quaQ : Quandle Q⦄ where
-    pub fix-inv : {x : Q} → Rack-inv_act x x ≡ x
-    fix-inv {x} = (Rack.left_cancel x).0 (Rack.act-inv_act-eq x x ∙ sym fix)
-
-    instance abbrev pub opposite_quandle : Quandle (Q ᵐᵒᵖ)
-    opposite_quandle = record {
-      to_rack = Rack.opposite_rack;
-      fix' =
-          unfold law in
-          λ x.
-            in_eq (MulOpposite.rec' {F = λ x. x ◃ x ≡ x} (λ _. rw (Rack.op-act-op-eq, fix-inv)) x);
-    }
-
-  -- The conjugation quandle of a group.  Each element of the group acts by
-  -- the corresponding inner automorphism.
-  abbrev pub Conj {ℓ} : (G : Type ℓ) → Type ℓ
-  Conj G = G
-
-  pub mod Conj where
-    abbrev pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (Conj G)
-    coded ⦃cG⦄ = cG
-
-    mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-      pub quandle-left_inv : (x y : Conj G)
-          → ⟦ MulEquiv.symm (⟦ MulAut.conj {G = G} ⟧ x) ⟧ (⟦ ⟦ MulAut.conj {G = G} ⟧ x ⟧ y) ≐ y
-      unfolding DFunLike.coe MulAut.conj MulEquiv.symm
-      quandle-left_inv x y =
-          coe 1 0
-            (i.
-              (coe 1 0
-                  (j. ⟦ MulEquiv.symm (⟦ MulAut.conj {G = G} ⟧ x) ⟧ (mul_assoc x y (x ⁻¹) j) ≡ y)
-                  (coe 1 0
-                    (j.
-                      (coe 0 1 (k. x ⁻¹ * (x * (y * x ⁻¹)) * x ≡ mul_assoc y (x ⁻¹) x k)
-                          λ i. inv-mul_cancel_left x (y * x ⁻¹) i * x)
-                        j
-                      ≡ y)
-                    (coe 0 1 (j. y * (x ⁻¹ * x) ≡ mul-one y j) λ i. y * inv-mul_cancel x i)))
-                i
-              ≐ y)
-            in_refl
-
-      pub quandle-right_inv : (x y : Conj G)
-          → ⟦ ⟦ MulAut.conj {G = G} ⟧ x ⟧ (⟦ MulEquiv.symm (⟦ MulAut.conj {G = G} ⟧ x) ⟧ y) ≐ y
-      unfolding DFunLike.coe MulAut.conj MulEquiv.symm
-      quandle-right_inv x y =
-          coe 1 0
-            (i.
-              (coe 1 0 (j. ⟦ ⟦ MulAut.conj {G = G} ⟧ x ⟧ (mul_assoc (x ⁻¹) y x j) ≡ y) (
-                  coe 1 0
-                    (j.
-                      (coe 0 1 (k. x * (x ⁻¹ * (y * x)) * x ⁻¹ ≡ mul_assoc y x (x ⁻¹) k)
-                          λ i. mul-inv_cancel_left x (y * x) i * x ⁻¹)
-                        j
-                      ≡ y)
-                    (coe 0 1 (j. y * (x * x ⁻¹) ≡ mul-one y j) λ i. y * mul-inv_cancel x i)))
-                i
-              ≐ y)
-            in_refl
-
-      abbrev pub quandle : Quandle (Conj G)
-      quandle = record {
-        to_rack = record {
-          to_shelf = record {
-            act = λ x. ⟦ ⟦ MulAut.conj {G = G} ⟧ x ⟧;
-            self_distrib' =
-                unfold DFunLike.coe MulAut.conj in
-                λ _ _ _. in_eq (
-                  simp (mul_assoc {G = G} _, inv-mul_cancel_left {G = G}, mul-inv_rev {G = G} _,
-                    inv-inv {G = G} _));
+    instance abbrev pub ring :
+        ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R} → Ring (QuaternionAlgebra R c₁ c₂ c₃)
+    ring {c₁} {c₂} {c₃} =
+        let add_grp = add_comm_group in
+        let grp_one = AddCommGroupWithOne.to_add_group_with_one in
+        record {
+          to_semiring = record {
+            to_add_comm_monoid = record {
+              to_add_monoid = add_grp.to_add_monoid;
+              add_comm' = unfold law in add_grp.add_comm';
+            };
+            to_monoid = record {
+              to_one = grp_one.to_one;
+              to_mul = has_mul;
+              mul_assoc' = ring-mul_assoc;
+              one_mul' =
+                  unfold computes in
+                  λ x.
+                    e (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+                      (by_ring (reify terms) tt) (by_ring (reify terms) tt);
+              mul_one' =
+                  unfold computes in
+                  λ x.
+                    e (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+                      (by_ring (reify terms) tt) (by_ring (reify terms) tt);
+              to_npow = record {
+                npow =
+                    npow_rec_auto ⦃sgM = record { to_mul = has_mul; mul_assoc' = ring-mul_assoc }⦄;
+              };
+              npow_zero' = unfold npow_rec in λ _. in_refl;
+              npow_succ' = unfold npow_rec in λ _ _. in_refl;
+            };
+            zero_mul' =
+                unfold computes in
+                λ x.
+                  e (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+                    (by_ring (reify terms) tt);
+            mul_zero' =
+                unfold computes in
+                λ x.
+                  e (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+                    (by_ring (reify terms) tt);
+            left_distrib' =
+                unfold computes in
+                λ x y z.
+                  e (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+                    (by_ring (reify terms) tt);
+            right_distrib' =
+                unfold computes in
+                λ x y z.
+                  e (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+                    (by_ring (reify terms) tt);
+            to_nat_cast = grp_one.to_nat_cast;
+            nat_cast_zero' = unfold law in in_eq AddMonoidWithOne.nat_cast-zero;
+            nat_cast_succ' = unfold law in grp_one.nat_cast_succ';
           };
-          inv_act = λ x. ⟦ MulEquiv.symm (⟦ MulAut.conj {G = G} ⟧ x) ⟧;
-          left_inv' = unfold law in recode quandle-left_inv;
-          right_inv' = unfold law in recode quandle-right_inv;
+          to_neg = add_grp.to_neg;
+          to_sub = add_grp.to_sub;
+          to_zsmul = add_grp.to_zsmul;
+          sub_eq_add_neg' = unfold law in add_grp.sub_eq_add_neg';
+          zsmul_zero'' = unfold law in add_grp.zsmul_zero'';
+          zsmul_succ'' = unfold law in add_grp.zsmul_succ'';
+          zsmul_neg'' = unfold law in add_grp.zsmul_neg'';
+          neg_add_cancel' = unfold law in add_grp.neg_add_cancel';
+          to_int_cast = grp_one.to_int_cast;
+          int_cast_of_nat' = unfold law in grp_one.int_cast_of_nat';
+          int_cast_neg_succ' = unfold law in grp_one.int_cast_neg_succ';
+        }
+      where
+        e : {x y : QuaternionAlgebra R c₁ c₂ c₃}
+            → x.re ≡ y.re
+            → x.im_i ≡ y.im_i
+            → x.im_j ≡ y.im_j
+            → x.im_k ≡ y.im_k
+            → x ≐ y
+        e a b c d = in_eq (ext a b c d)
+
+    pub coe-mul : {c₁ c₂ c₃ : R} (x y : R) ⦃rR : CommRing R⦄
+        → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (x * y) ≡ «coe» x * «coe» y
+    unfolding «coe» computes
+    coe-mul x y =
+        ext (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+          (by_ring (reify terms) tt)
+
+    pub coe-of_nat : ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R} {n : ℕ} ⦃altn : AtLeastTwo n⦄
+        → «coe» (ℕ↑ n) ≡ ℕ↑ {R = QuaternionAlgebra R c₁ c₂ c₃} n
+    coe-of_nat = refl
+
+  abbrev pub plain_algebra {ℓ κ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      ⦃sS : CommSemiring S⦄ ⦃algSR : Algebra S R⦄ {c₁ c₂ c₃ : R}
+      → Algebra S (QuaternionAlgebra R c₁ c₂ c₃)
+  plain_algebra {S} {R} {c₁} {c₂} {c₃} = record {
+    to_smul = has_smul;
+    algebra_map = record {
+      to_monoid_hom = record {
+        to_one_hom = record {
+          to_fun = λ s. «coe» (⟦ algebra_map S R ⟧ s);
+          map_one'' = unfold law in in_eq (simp (map-one, coe-one));
         };
-        fix' = unfold DFunLike.coe MulAut.conj in λ _. in_eq (simp mul-inv_cancel_right);
-      }
-
-    mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-      pub act-eq-Conj : (x y : Conj G) → ◌◃◌ ⦃shelfα = (quandle G).to_shelf⦄ x y ≡ x * y * x ⁻¹
-      unfolding DFunLike.coe MulAut.conj
-      act-eq-Conj x y = Path.refl
-
-      pub swap : (x y : Conj G) → let instance i = quandle G in x ◃ y ≡ y ↔ y ◃ x ≡ x
-      swap x y =
-          rw (act-eq-Conj x y, act-eq-Conj y x)
-            (λ e. sym (eq-mul-inv_iff_mul-eq.1 (sym (eq-mul-inv_iff_mul-eq.0 (sym e)))),
-              λ e. sym (eq-mul-inv_iff_mul-eq.1 (sym (eq-mul-inv_iff_mul-eq.0 (sym e)))))
-
-    -- `Conj` is functorial
-    unfoldable pub map {ℓ κ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ {H : Type κ} ⦃cH : Coded H⦄ ⦃gG : Group G⦄ ⦃gH : Group H⦄
-        (f : G →* H)
-        → let instance i = quandle G in let instance j = quandle H in Conj G →◃ Conj H
-    map f = record {
-      to_fun = ⟦ f ⟧;
-      map_act'' = simp act-eq-Conj λ _ _. in_eq (simp (map-mul, map-inv));
-    }
-
-  -- The dihedral quandle. This is the conjugation quandle of the dihedral group restricted to
-  -- flips.
-  --
-  -- Used for Fox n-colorings of knots.
-  unfoldable pub Dihedral : (n : ℕ) → Type 0
-  Dihedral n = ZMod n
-
-  pub mod Dihedral where
-    instance unfoldable abbrev pub coded : {n : ℕ} → Coded (Dihedral n)
-    unfolding Dihedral
-    coded = ZMod.coded
-
-  from Dihedral use coded as Dihedral-coded
-
-  -- The operation for the dihedral quandle.  It does not need to be an equivalence
-  -- because it is an involution (see `Quandle.dihedral_act-inv`).
-  unfoldable pub dihedral_act : (n : ℕ) → ZMod n → ZMod n → ZMod n
-  dihedral_act n a b = # 2 * a - b
-
-  pub dihedral_act-inv : (n : ℕ) (a : ZMod n) → Involutive (dihedral_act n a)
-  unfolding dihedral_act
-  dihedral_act-inv n a = Involutive.fold (sub-sub_cancel _)
-
-  pub mod Dihedral where
-    unfoldable abbrev pub wrap : {n : ℕ} (x : ZMod n) → Dihedral n
-    unfolding Dihedral
-    wrap x = x
-
-    unfoldable abbrev pub unwrap : {n : ℕ} (x : Dihedral n) → ZMod n
-    unfolding Dihedral
-    unwrap x = x
-
-    mod _ {n : ℕ} where
-      instance abbrev pub wrap-cast : Wrap (Dihedral n)
-      wrap-cast = record { Inner = ZMod n; fn = wrap }
-
-      instance abbrev pub unwrap-cast : Unwrap (Dihedral n)
-      unwrap-cast = record { Inner = ZMod n; fn = unwrap }
-
-  from Dihedral use wrap-cast as Dihedral-wrap-cast
-  from Dihedral use unwrap-cast as Dihedral-unwrap-cast
-
-  pub dihedral-fix : (n : ℕ) (x : Dihedral n)
-      → Dihedral.wrap (dihedral_act n (Dihedral.unwrap x) (Dihedral.unwrap x)) ≐ x
-  unfolding Dihedral dihedral_act
-  dihedral-fix n x = in_eq (by_ring (reify terms) tt)
-
-  pub dihedral-self_distrib : (n : ℕ) (x y z : Dihedral n)
-      → Dihedral.wrap (
-          dihedral_act n (Dihedral.unwrap x) (
-            Dihedral.unwrap (Dihedral.wrap
-              (dihedral_act n (Dihedral.unwrap y) (Dihedral.unwrap z)))))
-        ≐ Dihedral.wrap (
-            dihedral_act n
-              (Dihedral.unwrap (Dihedral.wrap
-                  (dihedral_act n (Dihedral.unwrap x) (Dihedral.unwrap y))))
-              (Dihedral.unwrap (Dihedral.wrap
-                  (dihedral_act n (Dihedral.unwrap x) (Dihedral.unwrap z)))))
-  unfolding Dihedral dihedral_act
-  dihedral-self_distrib n x y z = in_eq (by_ring (reify terms) tt)
-
-  instance abbrev pub dihedral : (n : ℕ) → Quandle (Dihedral n)
-  dihedral n = record {
-    to_rack = record {
-      to_shelf = record {
-        act = λ a a'. Dihedral.wrap (dihedral_act n (Dihedral.unwrap a) (Dihedral.unwrap a'));
-        self_distrib' = dihedral-self_distrib n;
+        map_mul'' = unfold law in λ _ _. in_eq (simp (map-mul, coe-mul));
       };
-      inv_act = λ a a'. Dihedral.wrap (dihedral_act n (Dihedral.unwrap a) (Dihedral.unwrap a'));
-      left_inv' = unfold Dihedral in λ x. Involutive.left_inverse (dihedral_act-inv n x);
-      right_inv' = unfold Dihedral in λ x. Involutive.right_inverse (dihedral_act-inv n x);
+      map_zero'' = unfold law in in_eq (simp (map-zero, coe-zero));
+      map_add'' =
+          unfold law in
+          λ x y. in_eq (simp (map-add, coe-add (⟦ algebra_map S R ⟧ x) (⟦ algebra_map S R ⟧ y)));
     };
-    fix' = dihedral-fix n;
+    laws =
+        unfold DFunLike.coe «coe» computes in
+        AlgebraLaws.of
+          (λ _ _.
+            let a = mul-zero {M₀ = R} in
+            let b = zero-mul {M₀ = R} in
+            let c = add-zero {M = R} in
+            let d = sub-zero {G = R} in
+            let e = zero-add {M = R} in
+            let f = sub_self {G = R} in
+            in_eq (
+              ext (simp (Algebra.commutes {R = S} {A = R}, a _, b _, c _, d _))
+                (simp (Algebra.commutes {R = S} {A = R}, a _, b _, c _, d _, e _))
+                (simp (Algebra.commutes, a _, b _, c _, d _, e _))
+                (simp (Algebra.commutes, a _, b _, c _, d _, e _))))
+          λ _ _.
+            let a = mul-zero {M₀ = R} in
+            let b = zero-mul {M₀ = R} in
+            let c = add-zero {M = R} in
+            let d = sub-zero {G = R} in
+            in_eq (
+              ext (simp (Algebra.smul_def {R = S} {A = R}, a _, b _, c _, d _))
+                (simp (Algebra.smul_def, a _, b _, c _, d _))
+                (simp (Algebra.smul_def, a _, b _, c _, d _))
+                (simp (Algebra.smul_def, a _, b _, c _, d _)));
   }
 
-pub from Quandle.Dihedral use
-    wrap-cast as Quandle-Dihedral-wrap-cast, unwrap-cast as Quandle-Dihedral-unwrap-cast
-pub from Quandle use opposite_quandle as Quandle-opposite_quandle, dihedral as Quandle-dihedral
-unfoldable pub from Quandle.Dihedral use coded as Quandle-Dihedral-coded
-
-pub mod Rack where
-  -- This is the natural rack homomorphism to the conjugation quandle of the group `R ≃ R`
-  -- that acts on the rack.
-  unfoldable pub to_conj {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄
-      → let instance i = Quandle.Conj.quandle (R ≃ R) in R →◃ Quandle.Conj (R ≃ R)
-  to_conj R = record {
-    to_fun = act';
-    map_act'' = unfold DFunLike.coe MulAut.conj in λ x y. in_eq (ad-conj x y);
+  instance abbrev pub algebra {ℓ κ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      ⦃sS : CommSemiring S⦄ ⦃algSR : Algebra S R⦄ {c₁ c₂ c₃ : R}
+      → Algebra S (QuaternionAlgebra R c₁ c₂ c₃)
+  algebra = record plain_algebra {
+    laws = AlgebraLaws.over (has_module ⦃modSR = Algebra.to_module⦄) plain_algebra.laws;
   }
 
-  -- ### Universal enveloping group of a rack
-  --
-  -- The universal enveloping group `Rack.EnvelGroup R` of a rack `R` is the universal group such
-  -- that every rack homomorphism `R →◃ conj G` is induced by a unique group homomorphism
-  -- `Rack.EnvelGroup R →* G`. For quandles, Joyce called this group `ad-conj R`.
-  --
-  -- The `Rack.EnvelGroup` functor is left adjoint to the `Quandle.Conj` forgetful
-  -- functor, and the way we construct the enveloping group is via a
-  -- technique that should work for left adjoints of forgetful functors in
-  -- general.  It involves thinking a little about 2-categories, but the
-  -- payoff is that the map `Rack.EnvelGroup R →* G` has a nice description.
-  --
-  -- Let's think of a group as being a one-object category.  The first step
-  -- is to define `Rack.PreEnvelGroup`, which gives formal expressions for all
-  -- the 1-morphisms and includes the unit element, elements of `R`,
-  -- multiplication, and inverses.  To introduce relations, the second step
-  -- is to define `Rack.PreEnvelGroupRel'`, which gives formal expressions
-  -- for all 2-morphisms between the 1-morphisms.  The 2-morphisms include
-  -- associativity, multiplication by the unit, multiplication by inverses,
-  -- compatibility with multiplication and inverses (`congr_mul` and
-  -- `congr_inv`), the axioms for an equivalence relation, and,
-  -- importantly, the relationship between conjugation and the rack action
-  -- (see `ad-conj`).
-  --
-  -- None of this forms a 2-category, for example due to lack of associativity of
-  -- `Rack.PreEnvelGroupRel'.trans`. The `Rack.PreEnvelGroupRel` relation is a `Ω`-valued version of
-  -- `Rack.PreEnvelGroupRel'`, and making it `Ω`-valued essentially introduces enough 3-isomorphisms
-  -- so that every pair of compatible 2-morphisms is isomorphic. Now, while composition in
-  -- `Rack.PreEnvelGroup` does not strictly satisfy the category axioms, `Rack.PreEnvelGroup` and
-  -- `Rack.PreEnvelGroupRel'` do form a weak 2-category.
-  --
-  -- Since we just want a 1-category, the last step is to quotient
-  -- `Rack.PreEnvelGroup` by `Rack.PreEnvelGroupRel'`, and the result is the
-  -- group `Rack.EnvelGroup`.
-  --
-  -- For a homomorphism `f : R →◃ Conj G`, how does
-  -- `Rack.to_envel_group-map f : Rack.EnvelGroup R →* G` work? Let's think of `G` as being a
-  -- 2-category with one object, a 1-morphism per element of `G`, and a single 2-morphism called
-  -- `refl` for each 1-morphism. We define the map using a "higher `Quotient.lift`" -- not only do
-  -- we evaluate elements of `Rack.PreEnvelGroup` as expressions in `G` (this is
-  -- `Rack.to_envel_group-map_aux`), but we evaluate elements of `Rack.PreEnvelGroupRel'` as
-  -- expressions of 2-morphisms of `G` (this is `Rack.to_envel_group-map_aux-well_def`). That is to
-  -- say, `Rack.to_envel_group-map_aux-well_def` recursively evaluates formal expressions of
-  -- 2-morphisms as equality proofs in `G`. Now that all morphisms are accounted for, the map
-  -- descends to a homomorphism `Rack.EnvelGroup R →* G`.
-  --
-  -- Note: `Type`-valued relations are not common.  The fact it is
-  -- `Type`-valued is what makes `Rack.to_envel_group-map_aux-well_def` have
-  -- well-founded recursion.
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R} where
+      pub algebra_map-eq : (r : R)
+          → ⟦ algebra_map R (QuaternionAlgebra R c₁ c₂ c₃) ⟧ r
+            ≡ record { re = r; im_i = 𝟘; im_j = 𝟘; im_k = 𝟘 }
+      unfolding DFunLike.coe «coe»
+      algebra_map-eq r = refl
 
-  -- Free generators of the enveloping group.
-  pub data PreEnvelGroup {ℓ} (R : Type ℓ) : Type ℓ where
-    unit : PreEnvelGroup R
-    incl : R → PreEnvelGroup R
-    mul : PreEnvelGroup R → PreEnvelGroup R → PreEnvelGroup R
-    inv : PreEnvelGroup R → PreEnvelGroup R
+      pub algebra_map-Injective : Injective ⟦ algebra_map R (QuaternionAlgebra R c₁ c₂ c₃) ⟧
+      unfolding DFunLike.coe «coe»
+      algebra_map-Injective = Injective.fold λ a b. ap λ q. q.re
 
-  pub mod PreEnvelGroup where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-      abbrev pub code : PreEnvelGroup R → V⁰ {ℓ}
-      code PreEnvelGroup.unit = ind_tag 0 ind_nil
-      code (PreEnvelGroup.incl x) = ind_tag 1 (leaf x)
-      code (PreEnvelGroup.mul a b) = ind_tag 2 (ind_pair (code a) (code b))
-      code (PreEnvelGroup.inv b) = ind_tag 3 (code b)
+      instance pub is_torsion_free : Module.IsTorsionFree R (QuaternionAlgebra R c₁ c₂ c₃)
+      unfolding DFunLike.coe Equiv.add_equiv add_equiv_prod
+      is_torsion_free =
+          Injective.module_is_torsion_free ⟦ add_equiv_prod c₁ c₂ c₃ ⟧
+            (AddEquiv.injective (add_equiv_prod c₁ c₂ c₃)) λ _ _. refl
 
-      abbrev pub code_inj :
-          (x y : PreEnvelGroup R) → Prf (code x ≡ code y) → Id {ℓ} (PreEnvelGroup R) x y
-      code_inj PreEnvelGroup.unit PreEnvelGroup.unit _ = Id.refl
-      code_inj (PreEnvelGroup.incl _) (PreEnvelGroup.incl _) p =
-          Root.Id.cong PreEnvelGroup.incl (leaf_inj (untag p))
-      code_inj (PreEnvelGroup.mul a b) (PreEnvelGroup.mul a' b') p =
-          Root.Id.cong₂ PreEnvelGroup.mul (code_inj a a' (first_of (untag p)))
-            (code_inj b b' (rest_of (untag p)))
-      code_inj (PreEnvelGroup.inv b) (PreEnvelGroup.inv b') p =
-          Root.Id.cong PreEnvelGroup.inv (code_inj b b' (untag p))
-      code_inj _ _ p = tags_apart p tt
-
-      instance abbrev pub coded : Coded (PreEnvelGroup R)
-      coded = record { code = code; inj = code_inj }
-
-  from PreEnvelGroup use coded as PreEnvelGroup-coded
-
-  pub mod PreEnvelGroup where
-    abbrev pub rec {ℓ κ} :
-        {R : Type ℓ} {motive : PreEnvelGroup R → Type κ} (unit' : motive PreEnvelGroup.unit)
-        (incl' : (x : R) → motive (PreEnvelGroup.incl x))
-        (mul' : (a b : PreEnvelGroup R) → motive a → motive b → motive (PreEnvelGroup.mul a b))
-        (inv' : (a : PreEnvelGroup R) → motive a → motive (PreEnvelGroup.inv a))
-        (t : PreEnvelGroup R)
-        → motive t
-    rec {motive} unit' incl' mul' inv' t = elim t as motive [
-      | PreEnvelGroup.unit ↦ unit'
-      | PreEnvelGroup.incl x ↦ incl' x
-      | PreEnvelGroup.mul (a → a_ih) (b → b_ih) ↦ mul' a b a_ih b_ih
-      | PreEnvelGroup.inv (a → a_ih) ↦ inv' a a_ih
-    ]
-
-    instance abbrev pub inhabited {ℓ} : (R : Type ℓ) → Inhabited (PreEnvelGroup R)
-    inhabited R = record { default = PreEnvelGroup.unit }
-
-  from PreEnvelGroup use inhabited as PreEnvelGroup-inhabited
-
-pub from Rack.PreEnvelGroup use
-    coded as Rack-PreEnvelGroup-coded, inhabited as Rack-PreEnvelGroup-inhabited
-
-pub mod Rack where
-  pub mod PreEnvelGroupRel' where
-    -- Relations for the enveloping group. This is a type-valued relation because
-    -- `Rack.to_envel_group-map_aux-well_def` inducts on it to show `Rack.to_envel_group-map`
-    -- is well-defined.  The relation `Rack.PreEnvelGroupRel` is the `Ω`-valued version,
-    -- which is used to define `Rack.EnvelGroup` itself.
-    pub data PreEnvelGroupRel' {ℓ} (R : Type ℓ) ⦃rackR : Rack R⦄
-        : Rack.PreEnvelGroup R → Rack.PreEnvelGroup R → Type ℓ where
-      refl : {a : Rack.PreEnvelGroup R} → PreEnvelGroupRel' R a a
-      symm : {a b : Rack.PreEnvelGroup R} → PreEnvelGroupRel' R a b → PreEnvelGroupRel' R b a
-      trans : {a b c : Rack.PreEnvelGroup R}
-          → PreEnvelGroupRel' R a b
-          → PreEnvelGroupRel' R b c
-          → PreEnvelGroupRel' R a c
-      congr_mul : {a b a' b' : Rack.PreEnvelGroup R}
-          → PreEnvelGroupRel' R a a'
-          → PreEnvelGroupRel' R b b'
-          → PreEnvelGroupRel' R (Rack.PreEnvelGroup.mul a b) (Rack.PreEnvelGroup.mul a' b')
-      congr_inv : {a a' : Rack.PreEnvelGroup R}
-          → PreEnvelGroupRel' R a a'
-          → PreEnvelGroupRel' R (Rack.PreEnvelGroup.inv a) (Rack.PreEnvelGroup.inv a')
-      assoc : (a b c : Rack.PreEnvelGroup R)
-          → PreEnvelGroupRel' R
-              (Rack.PreEnvelGroup.mul (Rack.PreEnvelGroup.mul a b) c)
-              (Rack.PreEnvelGroup.mul a (Rack.PreEnvelGroup.mul b c))
-      one_mul : (a : Rack.PreEnvelGroup R)
-          → PreEnvelGroupRel' R (Rack.PreEnvelGroup.mul Rack.PreEnvelGroup.unit a) a
-      mul_one : (a : Rack.PreEnvelGroup R)
-          → PreEnvelGroupRel' R (Rack.PreEnvelGroup.mul a Rack.PreEnvelGroup.unit) a
-      inv_mul_cancel : (a : Rack.PreEnvelGroup R)
-          → PreEnvelGroupRel' R
-              (Rack.PreEnvelGroup.mul (Rack.PreEnvelGroup.inv a) a)
-              Rack.PreEnvelGroup.unit
-      act_incl : (x y : R)
-          → PreEnvelGroupRel' R
-              (Rack.PreEnvelGroup.mul
-                (Rack.PreEnvelGroup.mul (Rack.PreEnvelGroup.incl x) (Rack.PreEnvelGroup.incl y))
-                (Rack.PreEnvelGroup.inv (Rack.PreEnvelGroup.incl x)))
-              (Rack.PreEnvelGroup.incl (x ◃ y))
-
-  pub from PreEnvelGroupRel' use PreEnvelGroupRel'
-
-  pub mod PreEnvelGroupRel' where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ where
-      abbrev pub code : (a a' : PreEnvelGroup R) → PreEnvelGroupRel' R a a' → V⁰ {ℓ}
-      code _ _ (PreEnvelGroupRel'.refl {a}) =
-          ind_tag 0 (ind_field {ℓ, ℓ} (PreEnvelGroup R) PreEnvelGroup.coded a)
-      code _ _ (PreEnvelGroupRel'.symm {a} {b} hab) = ind_tag 1 (
-          ind_pair (ind_field {ℓ, ℓ} (PreEnvelGroup R × PreEnvelGroup R) Σ_coded (a, b))
-            (code a b hab))
-      code _ _ (PreEnvelGroupRel'.trans {a} {b} {c} hab hbc) = ind_tag 2 (
-          ind_pair
-            (ind_field {ℓ, ℓ} (PreEnvelGroup R × (PreEnvelGroup R × PreEnvelGroup R)) Σ_coded
-              (a, (b, c)))
-            (ind_pair (code a b hab) (code b c hbc)))
-      code _ _ (PreEnvelGroupRel'.congr_mul {a} {b} {a'} {b'} ha hb) = ind_tag 3 (
-          ind_pair
-            (ind_field {ℓ, ℓ}
-              (PreEnvelGroup R × (PreEnvelGroup R × (PreEnvelGroup R × PreEnvelGroup R))) Σ_coded
-              (a, (b, (a', b'))))
-            (ind_pair (code a a' ha) (code b b' hb)))
-      code _ _ (PreEnvelGroupRel'.congr_inv {a} {a'} ha) = ind_tag 4 (
-          ind_pair (ind_field {ℓ, ℓ} (PreEnvelGroup R × PreEnvelGroup R) Σ_coded (a, a'))
-            (code a a' ha))
-      code _ _ (PreEnvelGroupRel'.assoc a b c) = ind_tag 5 (
-          ind_field {ℓ, ℓ} (PreEnvelGroup R × (PreEnvelGroup R × PreEnvelGroup R)) Σ_coded
-            (a, (b, c)))
-      code _ _ (PreEnvelGroupRel'.one_mul a) =
-          ind_tag 6 (ind_field {ℓ, ℓ} (PreEnvelGroup R) PreEnvelGroup.coded a)
-      code _ _ (PreEnvelGroupRel'.mul_one a) =
-          ind_tag 7 (ind_field {ℓ, ℓ} (PreEnvelGroup R) PreEnvelGroup.coded a)
-      code _ _ (PreEnvelGroupRel'.inv_mul_cancel a) =
-          ind_tag 8 (ind_field {ℓ, ℓ} (PreEnvelGroup R) PreEnvelGroup.coded a)
-      code _ _ (PreEnvelGroupRel'.act_incl x y) =
-          ind_tag 9 (ind_field {ℓ, ℓ} (R × R) Σ_coded (x, y))
-
-      abbrev pub code_inj :
-          (a a' : PreEnvelGroup R) (x : PreEnvelGroupRel' R a a') (a'' a₃ : PreEnvelGroup R)
-          (x' : PreEnvelGroupRel' R a'' a₃)
-          → Prf (code a a' x ≡ code a'' a₃ x')
-          → Id {ℓ}
-              ((w : PreEnvelGroup R × PreEnvelGroup R) × PreEnvelGroupRel' R w.0 w.1)
-              ((a, a'), x)
-              ((a'', a₃), x')
-      code_inj _ _ (PreEnvelGroupRel'.refl {a}) _ _ PreEnvelGroupRel'.refl p =
-          let T = (w : PreEnvelGroup R × PreEnvelGroup R) × PreEnvelGroupRel' R w.0 w.1 in
-          let f : PreEnvelGroup R → T = λ w. ((w, w), PreEnvelGroupRel'.refl) in
-          Root.Id.cong f (leaf_inj (untag p))
-      code_inj _ _ (PreEnvelGroupRel'.symm {a} {b} hab) _ _
-            (PreEnvelGroupRel'.symm {a = a'} {b = b'} hab') p =
-          let T = (w : PreEnvelGroup R × PreEnvelGroup R) × PreEnvelGroupRel' R w.0 w.1 in
-          let swap : T → T = λ t. ((t.0.1, t.0.0), PreEnvelGroupRel'.symm t.1) in
-          Root.Id.cong swap (code_inj a b hab a' b' hab' (rest_of (untag p)))
-      code_inj _ _ (PreEnvelGroupRel'.trans {a} {b} {c} hab hbc) _ _
-            (PreEnvelGroupRel'.trans {a = a'} {b = b'} {c = c'} hab' hbc') p =
-          let p' = untag p in
-          let p'' = rest_of p' in
-          let G = PreEnvelGroup R in
-          let Rel = PreEnvelGroupRel' R in
-          let T = (w : G × G) × Rel w.0 w.1 in
-          let fib = same_refit (G × G) Σ_coded λ w. Rel w.0 w.1 in
-          let f : Rel a b → Rel b c → T = λ u v. ((a, c), PreEnvelGroupRel'.trans u v) in
-          -- the middle point must be matched first, so go by J on the indices
-          J (G × (G × G)) (a, (b, c))
-            (λ w _.
-              (h : Rel w.0 w.1.0)
-              → Id T ((a, b), hab) ((w.0, w.1.0), h)
-              → (h' : Rel w.1.0 w.1.1) → Id T ((b, c), hbc) ((w.1.0, w.1.1), h')
-              → Id T (f hab hbc) ((w.0, w.1.1), PreEnvelGroupRel'.trans h h'))
-            (λ h e h' e'. Root.Id.cong₂ f (fib (a, b) hab h e) (fib (b, c) hbc h' e'))
-            (a', (b', c')) (leaf_inj (first_of p')) hab'
-            (code_inj a b hab a' b' hab' (first_of p'')) hbc'
-            (code_inj b c hbc b' c' hbc' (rest_of p''))
-      code_inj _ _ (PreEnvelGroupRel'.congr_mul {a} {b} {a'} {b'} ha hb) _ _
-            (PreEnvelGroupRel'.congr_mul {a = a''} {b = b''} {a' = a'''} {b' = b'''} ha' hb') p =
-          let p'' = rest_of (untag p) in
-          let T = (w : PreEnvelGroup R × PreEnvelGroup R) × PreEnvelGroupRel' R w.0 w.1 in
-          let mul : T → T → T = λ s t. ((PreEnvelGroup.mul s.0.0 t.0.0,
-              PreEnvelGroup.mul s.0.1 t.0.1),
-            PreEnvelGroupRel'.congr_mul s.1 t.1) in
-          Root.Id.cong₂ mul (code_inj a a' ha a'' a''' ha' (first_of p''))
-            (code_inj b b' hb b'' b''' hb' (rest_of p''))
-      code_inj _ _ (PreEnvelGroupRel'.congr_inv {a} {a'} ha) _ _
-            (PreEnvelGroupRel'.congr_inv {a = a''} {a' = a'''} ha') p =
-          let T = (w : PreEnvelGroup R × PreEnvelGroup R) × PreEnvelGroupRel' R w.0 w.1 in
-          let inv : T → T = λ t.
-            ((PreEnvelGroup.inv t.0.0, PreEnvelGroup.inv t.0.1), PreEnvelGroupRel'.congr_inv t.1) in
-          Root.Id.cong inv (code_inj a a' ha a'' a''' ha' (rest_of (untag p)))
-      code_inj _ _ (PreEnvelGroupRel'.assoc a b c) _ _ (PreEnvelGroupRel'.assoc a' b' c') p =
-          let G = PreEnvelGroup R in
-          let T = (w : G × G) × PreEnvelGroupRel' R w.0 w.1 in
-          let f : G × (G × G) → T = λ w. ((PreEnvelGroup.mul (PreEnvelGroup.mul w.0 w.1.0) w.1.1,
-              PreEnvelGroup.mul w.0 (PreEnvelGroup.mul w.1.0 w.1.1)),
-            PreEnvelGroupRel'.assoc w.0 w.1.0 w.1.1) in
-          Root.Id.cong f (leaf_inj (untag p))
-      code_inj _ _ (PreEnvelGroupRel'.one_mul a) _ _ (PreEnvelGroupRel'.one_mul a') p =
-          let G = PreEnvelGroup R in
-          let T = (w : G × G) × PreEnvelGroupRel' R w.0 w.1 in
-          let f : G → T =
-            λ w. ((PreEnvelGroup.mul PreEnvelGroup.unit w, w), PreEnvelGroupRel'.one_mul w) in
-          Root.Id.cong f (leaf_inj (untag p))
-      code_inj _ _ (PreEnvelGroupRel'.mul_one a) _ _ (PreEnvelGroupRel'.mul_one a') p =
-          let G = PreEnvelGroup R in
-          let T = (w : G × G) × PreEnvelGroupRel' R w.0 w.1 in
-          let f : G → T =
-            λ w. ((PreEnvelGroup.mul w PreEnvelGroup.unit, w), PreEnvelGroupRel'.mul_one w) in
-          Root.Id.cong f (leaf_inj (untag p))
-      code_inj _ _ (PreEnvelGroupRel'.inv_mul_cancel a) _ _ (PreEnvelGroupRel'.inv_mul_cancel a')
-            p =
-          let G = PreEnvelGroup R in
-          let T = (w : G × G) × PreEnvelGroupRel' R w.0 w.1 in
-          let f : G → T = λ w. ((PreEnvelGroup.mul (PreEnvelGroup.inv w) w, PreEnvelGroup.unit),
-            PreEnvelGroupRel'.inv_mul_cancel w) in
-          Root.Id.cong f (leaf_inj (untag p))
-      code_inj _ _ (PreEnvelGroupRel'.act_incl x y) _ _ (PreEnvelGroupRel'.act_incl x' y') p =
-          let G = PreEnvelGroup R in
-          let i : R → G = PreEnvelGroup.incl in
-          let T = (w : G × G) × PreEnvelGroupRel' R w.0 w.1 in
-          let f : R × R → T = λ w.
-            ((PreEnvelGroup.mul (PreEnvelGroup.mul (i w.0) (i w.1)) (PreEnvelGroup.inv (i w.0)),
-                i (w.0 ◃ w.1)),
-              PreEnvelGroupRel'.act_incl w.0 w.1) in
-          Root.Id.cong f (leaf_inj (untag p))
-      code_inj _ _ _ _ _ _ p = tags_apart p tt
-
-      instance abbrev pub coded : {a b : PreEnvelGroup R} → Coded (PreEnvelGroupRel' R a b)
-      coded {a} {b} = record {
-        code = code a b;
-        inj = λ x y p.
-            same_refit (PreEnvelGroup R × PreEnvelGroup R) Σ_coded
-              (λ w. PreEnvelGroupRel' R w.0 w.1) (a, b) x y (code_inj a b x a b y p);
+    mod _ (c₁ c₂ c₃ : R) ⦃rR : CommRing R⦄ where
+      -- `re` as a `LinearMap`
+      unfoldable pub reₗ : QuaternionAlgebra R c₁ c₂ c₃ →ₗ⟨ R ⟩ R
+      unfolding computes
+      reₗ = record {
+        to_add_hom = record { to_fun = λ a. a.re; map_add'' = λ _ _. in_refl };
+        map_smul'' = unfold DFunLike.coe in in_all₂ λ _ _. in_refl;
       }
 
-    instance abbrev pub inhabited {ℓ} : (R : Type ℓ) ⦃rackR : Rack R⦄
-        → Inhabited (PreEnvelGroupRel' R PreEnvelGroup.unit PreEnvelGroup.unit)
-    inhabited R = record { default = PreEnvelGroupRel'.refl }
+      pub reₗ_apply : (s : QuaternionAlgebra R c₁ c₂ c₃) → ⟦ reₗ ⟧ s ≡ s.re
+      unfolding DFunLike.coe reₗ
+      reₗ_apply s = refl
 
-  from PreEnvelGroupRel' use
-      coded as PreEnvelGroupRel'-coded, inhabited as PreEnvelGroupRel'-inhabited
+      -- `im_i` as a `LinearMap`
+      unfoldable pub im_iₗ : QuaternionAlgebra R c₁ c₂ c₃ →ₗ⟨ R ⟩ R
+      unfolding computes
+      im_iₗ = record {
+        to_add_hom = record { to_fun = λ a. a.im_i; map_add'' = λ _ _. in_refl };
+        map_smul'' = unfold DFunLike.coe in in_all₂ λ _ _. in_refl;
+      }
 
-pub from Rack.PreEnvelGroupRel' use
-    coded as Rack-PreEnvelGroupRel'-coded, inhabited as Rack-PreEnvelGroupRel'-inhabited
+      pub im_iₗ_apply : (s : QuaternionAlgebra R c₁ c₂ c₃) → ⟦ im_iₗ ⟧ s ≡ s.im_i
+      unfolding DFunLike.coe im_iₗ
+      im_iₗ_apply s = refl
 
-pub mod Rack where
-  pub mod PreEnvelGroupRel where
-    pub data PreEnvelGroupRelᴰ {ℓ} (R : Type ℓ) ⦃rackR : Rack R⦄ (a b : Rack.PreEnvelGroup R)
-        : Type ℓ where
-      relᴰ : PreEnvelGroupRel' R a b → PreEnvelGroupRelᴰ R a b
+      -- `im_j` as a `LinearMap`
+      unfoldable pub im_jₗ : QuaternionAlgebra R c₁ c₂ c₃ →ₗ⟨ R ⟩ R
+      unfolding computes
+      im_jₗ = record {
+        to_add_hom = record { to_fun = λ a. a.im_j; map_add'' = λ _ _. in_refl };
+        map_smul'' = unfold DFunLike.coe in in_all₂ λ _ _. in_refl;
+      }
 
-  pub from PreEnvelGroupRel use PreEnvelGroupRelᴰ
+      pub im_jₗ_apply : (s : QuaternionAlgebra R c₁ c₂ c₃) → ⟦ im_jₗ ⟧ s ≡ s.im_j
+      unfolding DFunLike.coe im_jₗ
+      im_jₗ_apply s = refl
 
-  mod _ {ℓ} (R : Type ℓ) ⦃rackR : Rack R⦄ where
-    unfoldable pub PreEnvelGroupRelᵖ : PreEnvelGroup R → PreEnvelGroup R → Ω
-    PreEnvelGroupRelᵖ a b = ⟪ PreEnvelGroupRelᴰ R a b ⟫
+      -- `im_k` as a `LinearMap`
+      unfoldable pub im_kₗ : QuaternionAlgebra R c₁ c₂ c₃ →ₗ⟨ R ⟩ R
+      unfolding computes
+      im_kₗ = record {
+        to_add_hom = record { to_fun = λ a. a.im_k; map_add'' = λ _ _. in_refl };
+        map_smul'' = unfold DFunLike.coe in in_all₂ λ _ _. in_refl;
+      }
 
-    -- The `PreEnvelGroupRel` relation as a `Ω`. Used as the relation for
-    -- `Rack.PreEnvelGroup.setoid`.
-    abbrev pub PreEnvelGroupRel : PreEnvelGroup R → PreEnvelGroup R → Type 0
-    PreEnvelGroupRel a b = El (PreEnvelGroupRelᵖ a b)
+      pub im_kₗ_apply : (s : QuaternionAlgebra R c₁ c₂ c₃) → ⟦ im_kₗ ⟧ s ≡ s.im_k
+      unfolding DFunLike.coe im_kₗ
+      im_kₗ_apply s = refl
 
-  pub mod PreEnvelGroupRel where
-    mod _ {ℓ} {R : Type ℓ} ⦃rackR : Rack R⦄ {a b : PreEnvelGroup R} where
-      pub close : PreEnvelGroupRelᴰ R a b → PreEnvelGroupRel R a b
-      unfolding PreEnvelGroupRelᵖ
-      close = prf
+      -- `equiv_tuple` as a linear equivalence.
+      unfoldable pub linear_equiv_tuple : QuaternionAlgebra R c₁ c₂ c₃ ≃ₗ⟨ R ⟩ (Fin 4 → R)
+      unfolding Equiv.add_equiv add_equiv_tuple computes
+      linear_equiv_tuple = AddEquiv.linear_equiv R (add_equiv_tuple c₁ c₂ c₃)
 
-      pub «open» {κ} : {Goal : Type κ} ⦃mGoal : Mere Goal⦄
-          → PreEnvelGroupRel R a b
-          → (PreEnvelGroupRelᴰ R a b → Goal)
-          → Goal
-      unfolding PreEnvelGroupRelᵖ
-      «open» = Prf.open
+      pub coe-linear_equiv_tuple : DFunLike.coe linear_equiv_tuple ≡ ⟦ equiv_tuple c₁ c₂ c₃ ⟧
+      unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv add_equiv_tuple
+          linear_equiv_tuple
+      coe-linear_equiv_tuple = refl
 
-    pub rel {ℓ} :
-        {R : Type ℓ} ⦃rackR : Rack R⦄ {a b : PreEnvelGroup R} (r : PreEnvelGroupRel' R a b)
-        → PreEnvelGroupRel R a b
-    unfolding PreEnvelGroupRelᵖ
-    rel r = prf (relᴰ r)
+      pub coe-linear_equiv_tuple_symm :
+          DFunLike.coe (LinearEquiv.symm linear_equiv_tuple) ≡ ⟦ Equiv.symm (equiv_tuple c₁ c₂ c₃) ⟧
+      unfolding AddEquiv.linear_equiv DFunLike.coe Equiv.add_equiv add_equiv_tuple
+          linear_equiv_tuple
+      coe-linear_equiv_tuple_symm = refl
 
-    pub rec {ℓ κ} :
-        {R : Type ℓ} ⦃rackR : Rack R⦄ {a b : PreEnvelGroup R}
-        {motive : PreEnvelGroupRel R a b → Type κ}
-        ⦃m_motive : (t : PreEnvelGroupRel R a b) → Mere (motive t)⦄
-        (rel : (r : PreEnvelGroupRel' R a b) → motive (PreEnvelGroupRel.rel r))
-        (t : PreEnvelGroupRel R a b)
-        → motive t
-    unfolding PreEnvelGroupRelᵖ
-    rec {R} {a} {b} {motive} rel t = unbox (
-        Prf.ind
-          (λ (t : PreEnvelGroupRelᴰ R a b). elim t as (λ t. El ⟪ motive (prf t) ⟫) [
-            | relᴰ r ↦ prf (rel r)
-          ])
-          t)
+      -- `QuaternionAlgebra R c₁ c₂ c₃` has a basis over `R` given by `𝟙`, i, j, and k.
+      unfoldable pub basis_one_ijk : Basis (Fin 4) R (QuaternionAlgebra R c₁ c₂ c₃)
+      basis_one_ijk = Basis.of_equiv_fun linear_equiv_tuple
 
-    pub cases_on {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ {a b : PreEnvelGroup R}
-        {motive : PreEnvelGroupRel R a b → Type κ}
-        ⦃m_motive : (t : PreEnvelGroupRel R a b) → Mere (motive t)⦄ (t : PreEnvelGroupRel R a b)
-        (rel : (r : PreEnvelGroupRel' R a b) → motive (Rack.PreEnvelGroupRel.rel r))
-        → motive t
-    cases_on {motive} t rel = rec {motive = motive} rel t
+      pub coe-basis_one_ijk-repr : (q : QuaternionAlgebra R c₁ c₂ c₃)
+          → ⟦ ⟦ basis_one_ijk.repr ⟧ q ⟧ ≡ !⟨ q.re ， q.im_i ， q.im_j ， q.im_k ⟩
+      unfolding AddEquiv.linear_equiv Basis.of_equiv_fun DFunLike.coe Equiv.add_equiv
+          Finsupp.equiv_fun_on_finite Finsupp.linear_equiv_fun_on_finite LinearEquiv.trans
+          add_equiv_tuple basis_one_ijk equiv_tuple linear_equiv_tuple
+      coe-basis_one_ijk-repr q = refl
 
-  pub mod PreEnvelGroupRel' where
-    -- A quick way to convert a `Rack.PreEnvelGroupRel'` to a `PreEnvelGroupRel`.
-    pub rel {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ {a b : PreEnvelGroup R}
-        → PreEnvelGroupRel' R a b
-        → PreEnvelGroupRel R a b
-    rel c = PreEnvelGroupRel.rel c
+    instance pub finite :
+        (c₁ c₂ c₃ : R) ⦃rR : CommRing R⦄ → Module.Finite R (QuaternionAlgebra R c₁ c₂ c₃)
+    finite c₁ c₂ c₃ = Module.Finite.of_Basis (basis_one_ijk c₁ c₂ c₃)
 
-  pub mod PreEnvelGroupRel where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ {a : PreEnvelGroup R} where
-      pub refl : PreEnvelGroupRel R a a
-      refl = rel PreEnvelGroupRel'.refl
+    instance pub free :
+        (c₁ c₂ c₃ : R) ⦃rR : CommRing R⦄ → Module.Free R (QuaternionAlgebra R c₁ c₂ c₃)
+    free c₁ c₂ c₃ = Module.Free.of_Basis (basis_one_ijk c₁ c₂ c₃)
 
-      pub symm : {b : PreEnvelGroup R} → PreEnvelGroupRel R a b → PreEnvelGroupRel R b a
-      symm h = cases_on {motive = λ _. _} h λ r. rel (PreEnvelGroupRel'.symm r)
+    mod _ (c₁ c₂ c₃ : R) ⦃rR : CommRing R⦄ ⦃srcR : StrongRankCondition R⦄ where
+      pub rank-eq-four : Module.rank R (QuaternionAlgebra R c₁ c₂ c₃) ≡ # 4
+      rank-eq-four =
+          rank-eq-card-Basis ⦃mM = _⦄ ⦃modRM = _⦄ (basis_one_ijk c₁ c₂ c₃)
+          ∙ ap ℕ↑ (Fintype.card-Fin 4)
 
-      pub trans : {b c : PreEnvelGroup R}
-          → PreEnvelGroupRel R a b
-          → PreEnvelGroupRel R b c
-          → PreEnvelGroupRel R a c
-      trans h₁ h₂ =
-          cases_on {motive = λ _. _} h₁
-            λ r. cases_on {motive = λ _. _} h₂ λ s. rel (PreEnvelGroupRel'.trans r s)
+      pub finrank-eq-four : finrank R (QuaternionAlgebra R c₁ c₂ c₃) ≡ 4
+      unfolding finrank
+      finrank-eq-four = ap ⟦ Cardinal.to_nat ⟧ rank-eq-four ∙ Cardinal.to_nat-of_nat 4
 
-  pub mod PreEnvelGroup where
-    instance abbrev pub setoid {ℓ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ → Setoid (PreEnvelGroup R)
-    setoid R = record {
-      r = PreEnvelGroupRelᵖ R;
-      iseqv' =
-          unfold law in
-          Lean.Equivalence.mk (λ _. PreEnvelGroupRel.refl) (λ _ _. PreEnvelGroupRel.symm)
-            λ _ _ _. PreEnvelGroupRel.trans;
-    }
+    mod _ (c₁ c₃ : R) ⦃rR : CommRing R⦄ where
+      -- There is a natural equivalence when swapping the first and third coefficients of a
+      -- quaternion algebra if `c₂` is 0.
+      unfoldable pub swap_equiv : QuaternionAlgebra R c₁ 𝟘 c₃ ≃ₐ⟨ R ⟩ QuaternionAlgebra R c₃ 𝟘 c₁
+      unfolding computes
+      swap_equiv = record {
+        to_equiv =
+            Equiv.mk (λ t. record { re = t.re; im_i = t.im_j; im_j = t.im_i; im_k = - t.im_k })
+              (λ t. record { re = t.re; im_i = t.im_j; im_j = t.im_i; im_k = - t.im_k })
+              (in_all λ x. in_eq (rw (neg-neg x.im_k) refl))
+              (in_all λ x. in_eq (rw (neg-neg x.im_k) refl));
+        map_mul'' = λ x y. in_eq (
+            ext (simp (re-mul {R = R}) (by_ring (reify terms) tt))
+              (simp (im_i-mul {R = R}, im_j-mul {R = R}) (by_ring (reify terms) tt))
+              (simp (im_i-mul, im_j-mul) (by_ring (reify terms) tt))
+              (simp im_k-mul (by_ring (reify terms) tt)));
+        map_add'' = λ x y. in_eq (
+            ext (simp re-add (by_ring (reify terms) tt))
+              (simp (im_i-add, im_j-add) (by_ring (reify terms) tt))
+              (simp im_i-add (by_ring (reify terms) tt))
+              (simp im_k-add (by_ring (reify terms) tt)));
+        commutes'' = in_all λ x. in_eq (simp (algebra_map-eq, neg-zero {G = R}) refl);
+      }
 
-  from PreEnvelGroup use setoid as PreEnvelGroup-setoid
+      pub im_k-swap_equiv_symm_apply :
+          (t : QuaternionAlgebra R c₃ 𝟘 c₁) → (⟦ AlgEquiv.symm swap_equiv ⟧ t).im_k ≡ - t.im_k
+      unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm swap_equiv RingEquiv.symm
+      im_k-swap_equiv_symm_apply t = refl
 
-  -- The universal enveloping group for the rack R.
-  unfoldable pub EnvelGroup {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ → Type ℓ
-  EnvelGroup R = Quotient (PreEnvelGroup.setoid R)
+      pub im_i-swap_equiv_apply :
+          (t : QuaternionAlgebra R c₁ 𝟘 c₃) → (⟦ swap_equiv ⟧ t).im_i ≡ t.im_j
+      unfolding DFunLike.coe swap_equiv
+      im_i-swap_equiv_apply t = refl
 
-  pub mod EnvelGroup where
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ {rackR : Rack R} where
-      instance unfoldable abbrev pub coded : Coded (EnvelGroup R ⦃rackR = rackR⦄)
-      unfolding EnvelGroup
-      coded = Quotient.coded
+      pub im_i-swap_equiv_symm_apply :
+          (t : QuaternionAlgebra R c₃ 𝟘 c₁) → (⟦ AlgEquiv.symm swap_equiv ⟧ t).im_i ≡ t.im_j
+      unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm swap_equiv RingEquiv.symm
+      im_i-swap_equiv_symm_apply t = refl
 
-      unfoldable abbrev pub wrap :
-          (x : Quotient (PreEnvelGroup.setoid R ⦃rackR = rackR⦄)) → EnvelGroup R ⦃rackR = rackR⦄
-      unfolding EnvelGroup
-      wrap x = x
+      pub im_j-swap_equiv_apply :
+          (t : QuaternionAlgebra R c₁ 𝟘 c₃) → (⟦ swap_equiv ⟧ t).im_j ≡ t.im_i
+      unfolding DFunLike.coe swap_equiv
+      im_j-swap_equiv_apply t = refl
 
-      unfoldable abbrev pub unwrap :
-          (x : EnvelGroup R ⦃rackR = rackR⦄) → Quotient (PreEnvelGroup.setoid R ⦃rackR = rackR⦄)
-      unfolding EnvelGroup
-      unwrap x = x
+      pub re-swap_equiv_symm_apply :
+          (t : QuaternionAlgebra R c₃ 𝟘 c₁) → (⟦ AlgEquiv.symm swap_equiv ⟧ t).re ≡ t.re
+      unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm swap_equiv RingEquiv.symm
+      re-swap_equiv_symm_apply t = refl
 
-    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ where
-      instance abbrev pub wrap-cast : Wrap (EnvelGroup R)
-      wrap-cast = record { Inner = Quotient (PreEnvelGroup.setoid R); fn = wrap }
+      pub im_j-swap_equiv_symm_apply :
+          (t : QuaternionAlgebra R c₃ 𝟘 c₁) → (⟦ AlgEquiv.symm swap_equiv ⟧ t).im_j ≡ t.im_i
+      unfolding AlgEquiv.symm DFunLike.coe MulEquiv.symm swap_equiv RingEquiv.symm
+      im_j-swap_equiv_symm_apply t = refl
 
-      instance abbrev pub unwrap-cast : Unwrap (EnvelGroup R)
-      unwrap-cast = record { Inner = Quotient (PreEnvelGroup.setoid R); fn = unwrap }
+      pub im_k-swap_equiv_apply :
+          (t : QuaternionAlgebra R c₁ 𝟘 c₃) → (⟦ swap_equiv ⟧ t).im_k ≡ - t.im_k
+      unfolding DFunLike.coe swap_equiv
+      im_k-swap_equiv_apply t = refl
 
-    mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ where
-      pub div_inv_monoid-cases_rel :
-          (x y : PreEnvelGroup R) (motive : El (x ≈ᵖ y) → Ω) (z : x ≈ y)
-          (h₁ : (hb : PreEnvelGroupRel' R x y) → El (motive (PreEnvelGroupRel.rel hb)))
-          → El (motive z.out)
-      div_inv_monoid-cases_rel x y motive z h₁ =
-          PreEnvelGroupRel.cases_on {motive = λ x. El (motive x)} z.out h₁
+      pub re-swap_equiv_apply : (t : QuaternionAlgebra R c₁ 𝟘 c₃) → (⟦ swap_equiv ⟧ t).re ≡ t.re
+      unfolding DFunLike.coe swap_equiv
+      re-swap_equiv_apply t = refl
 
-      pub div_inv_monoid-mul_assoc : (a b c : EnvelGroup R)
-          → let h₁ : (a₁ b₁ a₂ b₂ : PreEnvelGroup R)
-                → a₁ ≈ a₂
-                → b₁ ≈ b₂
-                → wrap (Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a₁ b₁))
-                  ≐ wrap (Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a₂ b₂)) =
-              unfold EnvelGroup in
-              λ x x' x'' x₃ x₄ x₅. in_eq (
-                PreEnvelGroupRel.cases_on x₄.out λ ha. PreEnvelGroupRel.cases_on x₅.out λ hb.
-                  Quotient.sound (dec (PreEnvelGroupRel'.rel
-                    (PreEnvelGroupRel'.congr_mul ha hb)))) in
-            Quotient.lift_on₂
-              (unwrap (
-                Quotient.lift_on₂
-                  (unwrap a)
-                  (unwrap b)
-                  (λ a b. wrap (Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a b)))
-                  h₁))
-              (unwrap c)
-              (λ a b. wrap (Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a b)))
-              h₁
-            ≐ Quotient.lift_on₂
-                (unwrap a)
-                (unwrap (
-                  Quotient.lift_on₂
-                    (unwrap b)
-                    (unwrap c)
-                    (λ a b. wrap (Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a b)))
-                    h₁))
-                (λ a b. wrap (Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a b)))
-                h₁
-      unfolding Quotient.mk EnvelGroup
-      div_inv_monoid-mul_assoc a b c =
-          let S = PreEnvelGroup.setoid R in
-          let i = Mul.mk λ a b.
-            Quotient.lift_on₂ a b (λ a b. Quotient.mk S (PreEnvelGroup.mul a b))
-              λ a₁ b₁ a₂ b₂ ha hb.
-                PreEnvelGroupRel.rec
-                  (λ p.
-                    PreEnvelGroupRel.rec
-                      (λ q. in_eq (Quotient.sound (dec (PreEnvelGroupRel'.rel
-                          (PreEnvelGroupRel'.congr_mul p q)))))
-                      hb.out)
-                  ha.out in
-          Quotient.induction_on₃ {s₁ = S} {s₂ = S} {s₃ = S}
-            {motive = λ x y z.
-              El (◌*◌ ⦃i = i⦄ (◌*◌ ⦃i = i⦄ x y) z ≡ᵖ ◌*◌ ⦃i = i⦄ x (◌*◌ ⦃i = i⦄ y z))}
-            a b c
-            λ x y z.
-              in_eq (Quotient.sound (dec (PreEnvelGroupRel'.rel (PreEnvelGroupRel'.assoc x y z))))
+    pub coe-sub : {c₁ c₂ c₃ : R} (x y : R) ⦃rR : CommRing R⦄
+        → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (x - y) ≡ «coe» x - «coe» y
+    unfolding DFunLike.coe
+    coe-sub {c₁} {c₂} {c₃} x y = RingHom.map-sub (algebra_map R (QuaternionAlgebra R c₁ c₂ c₃)) x y
 
-      pub div_inv_monoid-one-mul : (a : EnvelGroup R)
-          → Quotient.lift_on₂
-              (unwrap (wrap (Quotient.mk (PreEnvelGroup.setoid R) PreEnvelGroup.unit)))
-              (unwrap a)
-              (λ a b. wrap (Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a b)))
-              (unfold EnvelGroup in
-                λ x x' x'' x₃ x₄ x₅. in_eq (
-                  PreEnvelGroupRel.cases_on x₄.out λ ha. PreEnvelGroupRel.cases_on x₅.out λ hb.
-                    Quotient.sound (dec (PreEnvelGroupRel'.rel
-                      (PreEnvelGroupRel'.congr_mul ha hb)))))
-            ≐ a
-      unfolding Quotient.mk EnvelGroup
-      div_inv_monoid-one-mul = λ a. in_eq (
-          Quotient.induction_on {s = PreEnvelGroup.setoid R}
-            {motive = λ z.
-              Quotient.lift_on₂
-                (unwrap (wrap (Quotient.mk (PreEnvelGroup.setoid R) PreEnvelGroup.unit))) (unwrap z)
-                (λ a b. wrap (Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a b)))
-                (unfold EnvelGroup in
-                  λ x x' x'' x₃ x₄ x₅. in_eq (
-                    PreEnvelGroupRel.cases_on x₄.out λ ha. PreEnvelGroupRel.cases_on x₅.out λ hb.
-                      Quotient.sound (dec (PreEnvelGroupRel'.rel
-                        (PreEnvelGroupRel'.congr_mul ha hb)))))
-              ≡ z}
-            a λ b. Quotient.sound (dec (PreEnvelGroupRel'.rel (PreEnvelGroupRel'.one_mul b))))
+    pub coe-pow : {c₁ c₂ c₃ : R} (x : R) ⦃rR : CommRing R⦄ (n : ℕ)
+        → «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} (x ^ n) ≡ «coe» x ^ n
+    unfolding DFunLike.coe
+    coe-pow {c₁} {c₂} {c₃} x n = RingHom.map-pow (algebra_map R (QuaternionAlgebra R c₁ c₂ c₃)) x n
 
-      pub div_inv_monoid-mul-one : (a : EnvelGroup R)
-          → Quotient.lift_on₂
-              (unwrap a)
-              (unwrap (wrap (Quotient.mk (PreEnvelGroup.setoid R) PreEnvelGroup.unit)))
-              (λ a b. wrap (Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a b)))
-              (unfold EnvelGroup in
-                λ x x' x'' x₃ x₄ x₅. in_eq (
-                  PreEnvelGroupRel.cases_on x₄.out λ ha. PreEnvelGroupRel.cases_on x₅.out λ hb.
-                    Quotient.sound (dec (PreEnvelGroupRel'.rel
-                      (PreEnvelGroupRel'.congr_mul ha hb)))))
-            ≐ a
-      unfolding Quotient.mk EnvelGroup
-      div_inv_monoid-mul-one a = in_eq (
-          Quotient.induction_on {s = PreEnvelGroup.setoid R}
-            {motive = λ x.
-              Quotient.lift_on₂ x (Quotient.mk (PreEnvelGroup.setoid R) PreEnvelGroup.unit)
-                (λ a b. Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.mul a b)) _
-              ≡ x}
-            a λ b. Quotient.sound (dec (PreEnvelGroupRel'.rel (PreEnvelGroupRel'.mul_one b))))
+    mod _ {c₁ c₂ c₃ : R} (r : R) (a : QuaternionAlgebra R c₁ c₂ c₃) ⦃rR : CommRing R⦄ where
+      pub coe_commutes : «coe» r * a ≡ a * «coe» r
+      unfolding DFunLike.coe «coe»
+      coe_commutes = Algebra.commutes r a
 
-    instance abbrev pub div_inv_monoid {ℓ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ → DivInvMonoid (EnvelGroup R)
-    div_inv_monoid R =
-        DivInvMonoid.of_defaults ⦃oneG = One.mk (wrap (Quotient.mk _ PreEnvelGroup.unit))⦄
-          ⦃mulG = Mul.mk λ a b.
-            Quotient.lift_on₂ (unwrap a) (unwrap b)
-              (λ a b. wrap (Quotient.mk _ (PreEnvelGroup.mul a b)))
-              λ _ _ _ _ a b. PreEnvelGroupRel.cases_on a.out λ h.
-                PreEnvelGroupRel.cases_on b.out λ g. in_eq (
-                  ap wrap (
-                    Quotient.sound (dec (PreEnvelGroupRel'.rel
-                      (PreEnvelGroupRel'.congr_mul h g)))))⦄
-          (div_inv_monoid-mul_assoc R) (div_inv_monoid-one-mul R) (div_inv_monoid-mul-one R)
-          ⦃invG = Inv.mk λ a.
-            Quotient.lift_on (unwrap a) (λ a. wrap (Quotient.mk _ (PreEnvelGroup.inv a)))
-              λ _ _ a. PreEnvelGroupRel.cases_on a.out λ h. in_eq (
-                ap wrap
-                  (Quotient.sound (dec (PreEnvelGroupRel'.rel (PreEnvelGroupRel'.congr_inv h)))))⦄
+      pub coe-Commute : Commute («coe» r) a
+      unfolding Commuteᵖ SemiconjByᵖ
+      coe-Commute = in_eq coe_commutes
 
-    instance abbrev pub group {ℓ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ → Group (EnvelGroup R)
-    group R = record {
-      to_div_inv_monoid = div_inv_monoid R;
-      inv_mul_cancel' =
-          unfold Quotient.mk EnvelGroup in
-          λ a. in_eq (
-            Quotient.induction_on {s = PreEnvelGroup.setoid R} {motive = λ x. x ⁻¹ * x ≡ 𝟙} a
-              λ (a : PreEnvelGroup R). Quotient.sound (
-                dec {P = PreEnvelGroup.mul (PreEnvelGroup.inv a) a ≈ PreEnvelGroup.unit}
-                  (PreEnvelGroupRel'.rel (PreEnvelGroupRel'.inv_mul_cancel a))));
-    }
+      pub coe-mul-eq-smul : «coe» r * a ≡ r • a
+      unfolding DFunLike.coe «coe»
+      coe-mul-eq-smul = sym (Algebra.smul_def r a)
 
-    instance abbrev pub inhabited {ℓ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ → Inhabited (EnvelGroup R)
-    inhabited R = record { default = 𝟙 }
+      pub mul-coe-eq-smul : a * «coe» r ≡ r • a
+      mul-coe-eq-smul = rw (← coe_commutes) coe-mul-eq-smul
 
-  from EnvelGroup use
-      coded as EnvelGroup-coded, div_inv_monoid as EnvelGroup-div_inv_monoid,
-      group as EnvelGroup-group, inhabited as EnvelGroup-inhabited
+    pub coe-algebra_map :
+        ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R} → ⟦ algebra_map R (QuaternionAlgebra R c₁ c₂ c₃) ⟧ ≡ «coe»
+    unfolding DFunLike.coe «coe»
+    coe-algebra_map = refl
 
-  -- The canonical homomorphism from a rack to its enveloping group.
-  -- Satisfies universal properties given by `Rack.to_envel_group-map` and
-  -- `Rack.to_envel_group-univ`.
-  unfoldable pub to_envel_group {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄
-      → let instance i = Quandle.Conj.quandle (EnvelGroup R) in R →◃ Quandle.Conj (EnvelGroup R)
-  unfolding DFunLike.coe MulAut.conj Quotient.mk EnvelGroup
-  to_envel_group R = record {
-    to_fun = λ x. Quotient.mk (PreEnvelGroup.setoid R) (PreEnvelGroup.incl x);
-    map_act'' = λ x y. in_eq (Quotient.sound (
-          dec
-            {P = PreEnvelGroup.incl (x ◃ y)
-              ≈ PreEnvelGroup.mul (PreEnvelGroup.mul (PreEnvelGroup.incl x) (PreEnvelGroup.incl y))
-                  (PreEnvelGroup.inv (PreEnvelGroup.incl x))}
-            (PreEnvelGroupRel'.rel (PreEnvelGroupRel'.symm (PreEnvelGroupRel'.act_incl x y)))));
+    pub smul-coe : {c₁ c₂ c₃ : R} (x y : R) ⦃rR : CommRing R⦄
+        → x • «coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} y ≡ «coe» (x * y)
+    smul-coe x y = simp (coe-mul-eq-smul, coe-mul)
+
+  -- Quaternion conjugate.
+  instance abbrev pub has_star {ℓ} :
+      {R : Type ℓ} ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R} → Star (QuaternionAlgebra R c₁ c₂ c₃)
+  has_star {c₂} = record {
+    star =
+        λ a. record { re = a.re + c₂ * a.im_i; im_i = - a.im_i; im_j = - a.im_j; im_k = - a.im_k };
   }
 
-  -- The preliminary definition of the induced map from the enveloping group.
-  -- See `Rack.to_envel_group-map`.
-  unfoldable pub to_envel_group-map_aux {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      (f : let instance i = Quandle.Conj.quandle G in R →◃ Quandle.Conj G)
-      → PreEnvelGroup R
-      → G
-  to_envel_group-map_aux f PreEnvelGroup.unit = 𝟙
-  to_envel_group-map_aux f (PreEnvelGroup.incl x) = ⟦ f ⟧ x
-  to_envel_group-map_aux f (PreEnvelGroup.mul a' b) =
-      to_envel_group-map_aux f a' * to_envel_group-map_aux f b
-  to_envel_group-map_aux f (PreEnvelGroup.inv a') = (to_envel_group-map_aux f a') ⁻¹
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃) ⦃rR : CommRing R⦄ where
+      pub re-star : (star a).re ≡ a.re + c₂ * a.im_i
+      re-star = refl
 
-  -- Show that `to_envel_group-map_aux` sends equivalent expressions to equal terms.
-  pub to_envel_group-map_aux-well_def {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      (f : let instance i = Quandle.Conj.quandle G in R →◃ Quandle.Conj G) {a b : PreEnvelGroup R}
-      → PreEnvelGroupRel' R a b
-      → to_envel_group-map_aux f a ≡ to_envel_group-map_aux f b
-  unfolding to_envel_group-map_aux
-  to_envel_group-map_aux-well_def f PreEnvelGroupRel'.refl = Path.refl
-  to_envel_group-map_aux-well_def f (PreEnvelGroupRel'.symm h) =
-      sym (to_envel_group-map_aux-well_def f h)
-  to_envel_group-map_aux-well_def f (PreEnvelGroupRel'.trans h k) =
-      to_envel_group-map_aux-well_def f h ∙ to_envel_group-map_aux-well_def f k
-  to_envel_group-map_aux-well_def f (PreEnvelGroupRel'.congr_mul h k) =
-      ap₂ ◌*◌ (to_envel_group-map_aux-well_def f h) (to_envel_group-map_aux-well_def f k)
-  to_envel_group-map_aux-well_def f (PreEnvelGroupRel'.congr_inv h) =
-      ap (λ x. x ⁻¹) (to_envel_group-map_aux-well_def f h)
-  to_envel_group-map_aux-well_def f (PreEnvelGroupRel'.assoc x y z) = mul_assoc _ _ _
-  to_envel_group-map_aux-well_def f (PreEnvelGroupRel'.one_mul x) = one-mul _
-  to_envel_group-map_aux-well_def f (PreEnvelGroupRel'.mul_one x) = mul-one _
-  to_envel_group-map_aux-well_def f (PreEnvelGroupRel'.inv_mul_cancel x) = inv-mul_cancel _
-  to_envel_group-map_aux-well_def f (PreEnvelGroupRel'.act_incl x y) =
-      sym (ShelfHom.map-act ⦃shelfS₂ = _⦄ f ∙ Quandle.Conj.act-eq-Conj _ _)
+      pub im_i-star : (star a).im_i ≡ - a.im_i
+      im_i-star = refl
 
-  pub to_envel_group-map_aux-eq_3 {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      (f : let instance i = Quandle.Conj.quandle G in R →◃ Quandle.Conj G) (a b : PreEnvelGroup R)
-      → to_envel_group-map_aux f (PreEnvelGroup.mul a b)
-        ≡ to_envel_group-map_aux f a * to_envel_group-map_aux f b
-  unfolding to_envel_group-map_aux
-  to_envel_group-map_aux-eq_3 f a b = Path.refl
+      pub im_j-star : (star a).im_j ≡ - a.im_j
+      im_j-star = refl
 
-  -- Given a map from a rack to a group, lift it to being a map from the enveloping group.
-  -- More precisely, the `EnvelGroup` functor is left adjoint to `Quandle.Conj`.
-  unfoldable pub to_envel_group-map {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-      → let instance i = Quandle.Conj.quandle G in (R →◃ Quandle.Conj G) ≃ (EnvelGroup R →* G)
-  unfolding DFunLike.coe Quandle.Conj.map Quotient.mk Quotient.unwrap EnvelGroup EnvelGroup.unwrap
-      EnvelGroup.wrap to_envel_group to_envel_group-map_aux ShelfHom.comp
-  to_envel_group-map {R} {G} = Equiv.mk φ ψ (in_all λ f. in_eq Path.refl) (
-      in_all λ F. in_eq (
-        MonoidHom.ext λ x. out_eq (
-          Quotient.induction_on {s = S} {motive = λ y. ⟦ φ (ψ F) ⟧ y ≐ ⟦ F ⟧ y} x (
-            PreEnvelGroup.rec (in_eq (sym (MonoidHom.map-one F))) (λ a. in_refl)
-              (λ a b ha hb. in_eq (
-                MonoidHom.map-mul (φ (ψ F)) (q a) (q b)
-                ∙ ap₂ ◌*◌ (out_eq ha) (out_eq hb)
-                ∙ sym (MonoidHom.map-mul F (q a) (q b))))
-              λ a ha.
-                in_eq (map-inv (φ (ψ F)) (q a) ∙ ap ◌⁻¹ (out_eq ha) ∙ sym (map-inv F (q a)))))))
-    where
-      S : Setoid (PreEnvelGroup R)
-      S = PreEnvelGroup.setoid R
+      pub im_k-star : (star a).im_k ≡ - a.im_k
+      im_k-star = refl
 
-      ψ : (EnvelGroup R →* G) → let instance igG = Quandle.Conj.quandle G in R →◃ Quandle.Conj G
-      ψ F =
-          ShelfHom.comp ⦃shelfS₂ = (Quandle.Conj.quandle (EnvelGroup R)).to_shelf⦄ ⦃shelfS₃ = _⦄
-            (Quandle.Conj.map F) (to_envel_group R)
+      pub im-star : im (star a) ≡ - im a
+      unfolding im computes
+      im-star = ext (sym neg-zero) refl refl refl
 
-      q : PreEnvelGroup R → EnvelGroup R
-      q = Quotient.mk S
+    mod _ ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R} where
+      pub star-mk : (a₁ a₂ a₃ a₄ : R)
+          → star {R = QuaternionAlgebra R c₁ c₂ c₃}
+              (record { re = a₁; im_i = a₂; im_j = a₃; im_k = a₄ })
+            ≡ record { re = a₁ + c₂ * a₂; im_i = - a₂; im_j = - a₃; im_k = - a₄ }
+      star-mk a₁ a₂ a₃ a₄ = refl
 
-      φ : (let instance igG = Quandle.Conj.quandle G in R →◃ Quandle.Conj G) → EnvelGroup R →* G
-      φ f =
-          let m = to_envel_group-map_aux f in
-          let g : EnvelGroup R → G = λ x. Quotient.lift_on (EnvelGroup.unwrap x) m λ a b h.
-            EnvelGroup.div_inv_monoid-cases_rel R a b (λ _. m a ≡ᵖ m b) h
-              λ hab. in_eq (to_envel_group-map_aux-well_def f hab) in
-          MonoidHom.mk (OneHom.mk g (in_eq Path.refl)) λ x y.
-            Quotient.induction_on₂ {s₁ = S} {s₂ = S} {motive = λ a b. g (a * b) ≐ g a * g b} x y
-              λ a b. in_eq (to_envel_group-map_aux-eq_3 f a b)
+      pub star_ring-star-mul : (a b : QuaternionAlgebra R c₁ c₂ c₃) → star (a * b) ≐ star b * star a
+      unfolding computes
+      star_ring-star-mul a b = in_eq (
+          ext (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+            (by_ring (reify terms) tt))
 
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ (G : Type κ) ⦃cG : Coded G⦄
-      ⦃gG : Group G⦄ (f : let instance i = Quandle.Conj.quandle G in R →◃ Quandle.Conj G) where
-    -- Given a homomorphism from a rack to a group, it factors through the enveloping group.
-    pub to_envel_group-univ :
-        let instance i = Quandle.Conj.quandle G in
-        ShelfHom.comp ⦃shelfS₂ = _⦄
-          (Quandle.Conj.map (⟦ to_envel_group-map {R = R} {G = G} ⟧ f))
-          (to_envel_group R)
-        ≡ f
-    unfolding to_envel_group-map
-    to_envel_group-univ = Equiv.symm_apply_apply to_envel_group-map f
+      pub star_ring-star-add : (a b : QuaternionAlgebra R c₁ c₂ c₃) → star (a + b) ≐ star a + star b
+      unfolding computes
+      star_ring-star-add a b = in_eq (
+          ext (by_ring (reify terms) tt)
+            (simp (neg-add_rev {G = R} _, add_comm (- b.im_i) (- a.im_i)))
+            (simp (neg-add_rev {G = R} _, add_comm (- b.im_j) (- a.im_j)))
+            (simp (neg-add_rev {G = R} _, add_comm (- b.im_k) (- a.im_k))))
 
-    -- The homomorphism `to_envel_group-map f` is the unique map that fits into the commutative
-    -- triangle in `to_envel_group-univ`.
-    pub to_envel_group-univ_uniq :
-        (g : EnvelGroup R →* G)
-        (h : let instance i = Quandle.Conj.quandle G in
-          f ≡ ShelfHom.comp ⦃shelfS₂ = _⦄ (Quandle.Conj.map g) (to_envel_group R))
-        → g ≡ ⟦ to_envel_group-map {R = R} {G = G} ⟧ f
-    unfolding to_envel_group-map
-    to_envel_group-univ_uniq g h =
-        subst (λ k. g ≡ ⟦ to_envel_group-map {R = R} {G = G} ⟧ k) (sym h)
-          (sym (Equiv.apply_symm_apply to_envel_group-map g))
+      pub star_ring-star-Involutive : Involutive (star {R = QuaternionAlgebra R c₁ c₂ c₃})
+      star_ring-star-Involutive =
+          Involutive.fold
+            λ _. simp (mul-neg {α = R} _, add-neg_cancel_right {G = R} _, neg-neg {G = R} _)
 
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rackR : Rack R⦄ where
-    -- The induced group homomorphism from the enveloping group into bijections of the rack,
-    -- using `to_conj`. Satisfies the property `Rack.envel_action_prop`.
-    --
-    -- This gives the rack `R` the structure of an augmented rack over `EnvelGroup R`.
-    unfoldable pub envel_action : EnvelGroup R →* (R ≃ R)
-    envel_action = ⟦ to_envel_group-map {R = R} {G = R ≃ R} ⟧ (to_conj R)
+      instance abbrev pub star_ring : StarRing (QuaternionAlgebra R c₁ c₂ c₃)
+      star_ring = record {
+        to_star_mul = record {
+          to_involutive_star = record {
+            to_star = has_star;
+            star_involutive' = star_ring-star-Involutive;
+          };
+          star_mul' = star_ring-star-mul;
+        };
+        star_add' = star_ring-star-add;
+      }
 
-    pub envel_action_prop : (x y : R) → ⟦ ⟦ envel_action ⟧ (⟦ to_envel_group R ⟧ x) ⟧ y ≡ x ◃ y
-    unfolding DFunLike.coe act' envel_action to_conj to_envel_group-map
-    envel_action_prop x y = Path.refl
+    mod _ {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃) ⦃rR : CommRing R⦄ where
+      pub self_add-star' : a + star a ≡ «coe» (# 2 * a.re + c₂ * a.im_i)
+      unfolding «coe» computes
+      self_add-star' =
+          ext (by_ring (reify terms) tt) (add-neg_cancel _) (add-neg_cancel _) (add-neg_cancel _)
 
-pub from Rack.EnvelGroup use
-    wrap-cast as Rack-EnvelGroup-wrap-cast, unwrap-cast as Rack-EnvelGroup-unwrap-cast
-pub from Rack.PreEnvelGroup use setoid as Rack-PreEnvelGroup-setoid
-unfoldable pub from Rack.EnvelGroup use coded as Rack-EnvelGroup-coded
-pub from Rack.EnvelGroup use
-    div_inv_monoid as Rack-EnvelGroup-div_inv_monoid, group as Rack-EnvelGroup-group,
-    inhabited as Rack-EnvelGroup-inhabited
+      pub self_add-star : a + star a ≡ # 2 * «coe» a.re + «coe» c₂ * «coe» a.im_i
+      self_add-star = rw (Up.Quaternion.QuaternionAlgebra.self_add-star', coe-add, coe-mul, coe-mul)
+
+      pub star-add_self' : star a + a ≡ «coe» (# 2 * a.re + c₂ * a.im_i)
+      star-add_self' = add_comm (star a) a ∙ self_add-star'
+
+      pub star-add_self : star a + a ≡ # 2 * «coe» a.re + «coe» c₂ * «coe» a.im_i
+      star-add_self = add_comm (star a) a ∙ self_add-star
+
+      pub star-eq-two-re-sub : star a ≡ «coe» (# 2 * a.re + c₂ * a.im_i) - a
+      star-eq-two-re-sub = eq-sub_iff_add-eq.1 star-add_self'
+
+    pub comm : ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R} (r : R) (x : QuaternionAlgebra R c₁ c₂ c₃)
+        → «coe» r * x ≡ x * «coe» r
+    unfolding «coe» computes
+    comm r x =
+        ext (D (L (L (L refl z) z) z) z ∙ mul_comm r x.re ∙ sym (D (L (L (L refl m) m) m) m))
+          (L (D (L (L refl n) z) z) z ∙ mul_comm r x.im_i ∙ sym (L (D (L (P m) m) m) m))
+          (D (L (L (L refl z) n) z) z ∙ mul_comm r x.im_j ∙ sym (D (L (P (L m m)) m) m))
+          (L (D (L (L refl n) z) n) n ∙ mul_comm r x.im_k ∙ sym (P (D (L (L m m) m) m)))
+      where
+        m : {a : R} → a * 𝟘 ≡ 𝟘
+        m {a} = mul-zero a
+
+        n : {a : R} → 𝟘 * a ≡ 𝟘
+        n {a} = zero-mul a
+
+        z : {a b : R} → a * 𝟘 * b ≡ 𝟘
+        z {a} {b} = ap (◌* b) (mul-zero a) ∙ zero-mul b
+
+        L : {x a p : R} → x ≡ a → p ≡ 𝟘 → x + p ≡ a
+        L {a} e h = ap₂ ◌+◌ e h ∙ add-zero a
+
+        D : {x a p : R} → x ≡ a → p ≡ 𝟘 → x - p ≡ a
+        D {a} e h = ap₂ ◌-◌ e h ∙ sub-zero a
+
+        P : {a p : R} → p ≡ 𝟘 → p + a ≡ a
+        P {a} h = ap₂ ◌+◌ h refl ∙ zero-add a
+
+    instance pub is_star_normal :
+        {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃) ⦃rR : CommRing R⦄ → IsStarNormal a
+    is_star_normal {c₂} a = IsStarNormal.mk (
+        (Commute.iff_eq (star a) a).1 (
+          subst (λ x. x * a ≡ a * x) (sym (star-eq-two-re-sub a))
+            (sub-mul _ a a
+              ∙ ap (λ x. x - a * a) (coe_commutes (# 2 * a.re + c₂ * a.im_i) a)
+              ∙ sym (mul-sub a _ a))))
+
+    pub star-coe : {c₁ c₂ c₃ : R} (x : R) ⦃rR : CommRing R⦄
+        → star («coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} x) ≡ «coe» x
+    unfolding «coe»
+    star-coe {c₂} x = ext (ap (λ t. x + t) (mul-zero c₂) ∙ add-zero x) neg-zero neg-zero neg-zero
+
+    pub star-im : {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃) ⦃rR : CommRing R⦄
+        → star (im a) ≡ - im a + «coe» c₂ * «coe» a.im_i
+    unfolding «coe» im computes
+    star-im {c₂} a =
+        ext (ap (◌+ (c₂ * a.im_i)) (sym neg-zero)) (sym (add-zero _)) (sym (add-zero _))
+          (sym (add-zero _))
+        ∙ ap (λ q. - im a + q) (coe-mul c₂ a.im_i)
+
+  mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+      ⦃mS : Monoid S⦄ ⦃actSR : DistribMulAction S R⦄ where
+    pub star-smul :
+        ⦃scS : SMulCommClass S R R⦄ {c₁ c₂ c₃ : R} (s : S) (a : QuaternionAlgebra R c₁ c₂ c₃)
+        → star (s • a) ≡ s • star a
+    star-smul s a =
+        ext (rw (smul-add {M = S} {A = R}, mul-smul_comm {α = S} {β = R})) (sym (smul-neg s _))
+          (sym (smul-neg s _)) (sym (smul-neg s _))
+
+    -- A version of `star-smul` for the special case when `c₂ ≡ 𝟘`, without
+    -- `SMulCommClass S R R`.
+    pub star-smul' :
+        {c₁ c₃ : R} (s : S) (a : QuaternionAlgebra R c₁ 𝟘 c₃) → star (s • a) ≡ s • star a
+    star-smul' s a =
+        ext (simp (zero-mul {M₀ = R}, add-zero {M = R}) refl) (sym (smul-neg s _))
+          (sym (smul-neg s _)) (sym (smul-neg s _))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    mod _ ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R} {a : QuaternionAlgebra R c₁ c₂ c₃} where
+      pub eq-re_of_eq-coe : {x : R} (h : a ≡ «coe» x) → a ≡ «coe» a.re
+      unfolding «coe»
+      eq-re_of_eq-coe h = search re-coe
+
+      pub eq-re_iff_mem-range-coe :
+          a ≡ «coe» a.re ↔ a ∈ Set.range («coe» {c₁ = c₁} {c₂ = c₂} {c₃ = c₃})
+      unfolding Set.Unwrapᵖ Set.range ∃ᵖ ◌∈ᵖ◌
+      eq-re_iff_mem-range-coe = (λ h. in_ex a.re (in_eq (sym h)),
+          λ h. obtain (out_ex h) λ x hx. eq-re_of_eq-coe (sym (out_eq hx)))
+
+    mod _ ⦃rR : CommRing R⦄ ⦃nzdR : NoZeroDivisors R⦄ ⦃czR : CharZero R⦄ {c₃ c₁ : R} where
+      pub star-eq_self : {c₂ : R} {a : QuaternionAlgebra R c₁ c₂ c₃} → star a ≡ a ↔ a ≡ «coe» a.re
+      unfolding «coe»
+      star-eq_self {a} =
+          (λ h.
+              ext refl (z (rw im_i-star at (ap (λ q. q.im_i) h)))
+                (z (rw im_j-star at (ap (λ q. q.im_j) h)))
+                (z (rw im_k-star at (ap (λ q. q.im_k) h))),
+            λ h.
+              let hi : a.im_i ≡ 𝟘 = ap (λ q. q.im_i) h in
+              let hj : a.im_j ≡ 𝟘 = ap (λ q. q.im_j) h in
+              let hk : a.im_k ≡ 𝟘 = ap (λ q. q.im_k) h in
+              ext (rw (re-star {R = R}, hi, mul-zero {M₀ = R}, add-zero {M = R}))
+                (rw (im_i-star {R = R}, hi, Tactic.Ring.neg-zero {R = R}))
+                (rw (im_j-star {R = R}, hj, Tactic.Ring.neg-zero {R = R}))
+                (rw (im_k-star {R = R}, hk, Tactic.Ring.neg-zero {R = R})))
+        where
+          z : {x : R} → - x ≡ x → x ≡ 𝟘
+          z h = add_self_eq-zero.0 (neg-eq_iff_add-eq-zero.0 h)
+
+      pub star-eq-neg : {a : QuaternionAlgebra R c₁ 𝟘 c₃} → star a ≡ - a ↔ a.re ≡ 𝟘
+      unfolding computes
+      star-eq-neg {a} =
+          (λ h. add_self_eq-zero.0 (eq-neg_iff_add-eq-zero.0 (
+                sym (
+                  ap (λ t. a.re + t) (Tactic.Ring.zero-mul a.im_i)
+                  ∙ Tactic.Ring.add-pf-add-zero a.re)
+                ∙ ap (λ q. q.re) h)),
+            λ h.
+              ext
+                (ap (λ t. a.re + t) (Tactic.Ring.zero-mul a.im_i)
+                  ∙ Tactic.Ring.add-pf-add-zero a.re
+                  ∙ h
+                  ∙ sym (ap -◌ h ∙ neg-zero))
+                refl refl refl)
+
+    mod _ {c₁ c₂ c₃ : R} (a : QuaternionAlgebra R c₁ c₂ c₃) ⦃rR : CommRing R⦄ where
+      pub star-mul-eq-coe : star a * a ≡ «coe» (star a * a).re
+      unfolding «coe» computes
+      star-mul-eq-coe =
+          ext refl (by_ring (reify terms) tt) (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+
+      pub mul-star-eq-coe : a * star a ≡ «coe» (a * star a).re
+      mul-star-eq-coe = subst (λ x. x ≡ «coe» x.re) (star_comm_self' a) star-mul-eq-coe
+
+    -- Quaternion conjugate as an `AlgEquiv` to the opposite ring.
+    unfoldable pub star_ae : ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R}
+        → QuaternionAlgebra R c₁ c₂ c₃ ≃ₐ⟨ R ⟩ (QuaternionAlgebra R c₁ c₂ c₃) ᵐᵒᵖ
+    unfolding computes
+    star_ae = record {
+      to_equiv =
+          Equiv.mk (MulOpposite.op ∘ star) (star ∘ MulOpposite.unop)
+            (in_all λ x. in_eq (ap star (MulOpposite.unop-op _) ∙ star-star x))
+            (in_all λ x. in_eq (ap MulOpposite.op (star-star _) ∙ MulOpposite.op-unop x));
+      map_mul'' = unfold MulOpposite in λ x y. in_eq (simp (star-mul x y));
+      map_add'' = λ x y. in_eq (ap MulOpposite.op (star-add x y) ∙ MulOpposite.op-add _ _);
+      commutes'' =
+          unfold AddEquiv.trans DFunLike.coe Equiv.Perm.star Equiv.trans MulOpposite.op_add_equiv
+            MulOpposite.op_equiv RingHom.to_opposite star_add_equiv in
+          in_all λ _. in_eq (simp star-coe);
+    }
+
+    pub coe-star_ae : ⦃rR : CommRing R⦄ {c₁ c₂ c₃ : R}
+        → ⟦ star_ae {c₁ = c₁} {c₂ = c₂} {c₃ = c₃} ⟧ ≡ MulOpposite.op ∘ star
+    unfolding DFunLike.coe star_ae
+    coe-star_ae = refl
+
+unfoldable pub from QuaternionAlgebra use computes as QuaternionAlgebra-computes
+pub from QuaternionAlgebra use
+    coded as QuaternionAlgebra-coded, subsingleton as QuaternionAlgebra-subsingleton,
+    nontrivial as QuaternionAlgebra-nontrivial, has_zero as QuaternionAlgebra-has_zero,
+    inhabited as QuaternionAlgebra-inhabited, has_one as QuaternionAlgebra-has_one,
+    has_add as QuaternionAlgebra-has_add, has_neg as QuaternionAlgebra-has_neg,
+    has_sub as QuaternionAlgebra-has_sub, has_mul as QuaternionAlgebra-has_mul,
+    has_smul as QuaternionAlgebra-has_smul, is_scalar_tower as QuaternionAlgebra-is_scalar_tower,
+    smul_comm_class as QuaternionAlgebra-smul_comm_class,
+    mul_action as QuaternionAlgebra-mul_action, add_comm_group as QuaternionAlgebra-add_comm_group,
+    distrib_mul_action as QuaternionAlgebra-distrib_mul_action,
+    has_module as QuaternionAlgebra-has_module,
+    add_comm_group_with_one as QuaternionAlgebra-add_comm_group_with_one,
+    ring as QuaternionAlgebra-ring, algebra as QuaternionAlgebra-algebra,
+    is_torsion_free as QuaternionAlgebra-is_torsion_free, finite as QuaternionAlgebra-finite,
+    free as QuaternionAlgebra-free, has_star as QuaternionAlgebra-has_star,
+    star_ring as QuaternionAlgebra-star_ring, is_star_normal as QuaternionAlgebra-is_star_normal
+
+-- Space of quaternions over a type, denoted as `ℍ⟨ R ⟩`.
+-- Implemented as a structure with four fields: `re`, `im_i`, `im_j`, and `im_k`.
+abbrev pub Quaternion {ℓ} : (R : Type ℓ) ⦃zeroR : Zero R⦄ ⦃oneR : One R⦄ ⦃negR : Neg R⦄ → Type ℓ
+Quaternion R = QuaternionAlgebra R (- 𝟙) 𝟘 (- 𝟙)
+
+pub mod Quaternion where
+  abbrev pub coded {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃oneR : One R⦄ ⦃negR : Neg R⦄
+      → Coded (Quaternion R)
+  coded = QuaternionAlgebra.coded
+
+abbrev pub ℍ⟨◌⟩ {ℓ} : (R : Type ℓ) ⦃zeroR : Zero R⦄ ⦃oneR : One R⦄ ⦃negR : Neg R⦄ → Type ℓ
+ℍ⟨◌⟩ R = Quaternion R
+
+pub mod Quaternion where
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃oneR : One R⦄ ⦃negR : Neg R⦄ where
+    -- The equivalence between the quaternions over `R` and `R × R × R × R`.
+    unfoldable pub equiv_prod : ℍ⟨ R ⟩ ≃ R × (R × (R × R))
+    equiv_prod = QuaternionAlgebra.equiv_prod (- 𝟙) 𝟘 (- 𝟙)
+
+    pub re-equiv_prod_symm_apply : (a : R × (R × (R × R))) → (⟦ Equiv.symm equiv_prod ⟧ a).re ≡ a.0
+    unfolding DFunLike.coe equiv_prod QuaternionAlgebra.equiv_prod
+    re-equiv_prod_symm_apply a = refl
+
+    pub equiv_prod_apply : (a : QuaternionAlgebra R (- 𝟙) 𝟘 (- 𝟙))
+        → ⟦ equiv_prod ⟧ a ≡ (a.re, (a.im_i, (a.im_j, a.im_k)))
+    unfolding DFunLike.coe equiv_prod QuaternionAlgebra.equiv_prod
+    equiv_prod_apply a = refl
+
+    pub im_i-equiv_prod_symm_apply :
+        (a : R × (R × (R × R))) → (⟦ Equiv.symm equiv_prod ⟧ a).im_i ≡ a.1.0
+    unfolding DFunLike.coe equiv_prod QuaternionAlgebra.equiv_prod
+    im_i-equiv_prod_symm_apply a = refl
+
+    pub im_j-equiv_prod_symm_apply :
+        (a : R × (R × (R × R))) → (⟦ Equiv.symm equiv_prod ⟧ a).im_j ≡ a.1.1.0
+    unfolding DFunLike.coe equiv_prod QuaternionAlgebra.equiv_prod
+    im_j-equiv_prod_symm_apply a = refl
+
+    pub im_k-equiv_prod_symm_apply :
+        (a : R × (R × (R × R))) → (⟦ Equiv.symm equiv_prod ⟧ a).im_k ≡ a.1.1.1
+    unfolding DFunLike.coe equiv_prod QuaternionAlgebra.equiv_prod
+    im_k-equiv_prod_symm_apply a = refl
+
+    -- The equivalence between the quaternions over `R` and `Fin 4 → R`.
+    unfoldable pub equiv_tuple : ℍ⟨ R ⟩ ≃ (Fin 4 → R)
+    equiv_tuple = QuaternionAlgebra.equiv_tuple (- 𝟙) 𝟘 (- 𝟙)
+
+    pub equiv_tuple_symm_apply : (a : Fin 4 → R)
+        → ⟦ Equiv.symm equiv_tuple ⟧ a
+          ≡ record { re = a (#' 0); im_i = a (#' 1); im_j = a (#' 2); im_k = a (#' 3) }
+    unfolding DFunLike.coe equiv_tuple QuaternionAlgebra.equiv_tuple
+    equiv_tuple_symm_apply a = refl
+
+    pub equiv_tuple_apply : (x : ℍ⟨ R ⟩) → ⟦ equiv_tuple ⟧ x ≡ !⟨ x.re ， x.im_i ， x.im_j ， x.im_k ⟩
+    unfolding DFunLike.coe equiv_tuple QuaternionAlgebra.equiv_tuple
+    equiv_tuple_apply x = refl
+
+  -- The canonical map `R → ℍ⟨ R ⟩`.
+  unfoldable pub «coe» {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ → R → ℍ⟨ R ⟩
+  «coe» a = QuaternionAlgebra.coe a
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub ext :
+        (a b : ℍ⟨ R ⟩) → a.re ≡ b.re → a.im_i ≡ b.im_i → a.im_j ≡ b.im_j → a.im_k ≡ b.im_k → a ≡ b
+    ext a b h₁ h₂ h₃ h₄ = search QuaternionAlgebra.ext
+
+    pub ext_iff : {a b : ℍ⟨ R ⟩}
+        → a ≡ b ↔ a.re ≡ b.re × (a.im_i ≡ b.im_i × (a.im_j ≡ b.im_j × a.im_k ≡ b.im_k))
+    ext_iff = QuaternionAlgebra.ext_iff
+
+  -- The imaginary part of a quaternion.
+  unfoldable pub im {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ (x : ℍ⟨ R ⟩) → ℍ⟨ R ⟩
+  im x = QuaternionAlgebra.im x
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub re-im : (a : ℍ⟨ R ⟩) → (im a).re ≡ 𝟘
+    unfolding im QuaternionAlgebra.im
+    re-im a = refl
+
+    pub im_i-im : (a : ℍ⟨ R ⟩) → (im a).im_i ≡ a.im_i
+    unfolding im QuaternionAlgebra.im
+    im_i-im a = refl
+
+    pub im_j-im : (a : ℍ⟨ R ⟩) → (im a).im_j ≡ a.im_j
+    unfolding im QuaternionAlgebra.im
+    im_j-im a = refl
+
+    pub im_k-im : (a : ℍ⟨ R ⟩) → (im a).im_k ≡ a.im_k
+    unfolding im QuaternionAlgebra.im
+    im_k-im a = refl
+
+    pub im_idem : (a : ℍ⟨ R ⟩) → im (im a) ≡ im a
+    unfolding im QuaternionAlgebra.im
+    im_idem a = refl
+
+    pub re-add-im : (a : ℍ⟨ R ⟩) → «coe» a.re + im a ≡ a
+    unfolding «coe» im
+    re-add-im a = QuaternionAlgebra.re-add-im a
+
+    pub sub-im_self : (a : ℍ⟨ R ⟩) → a - im a ≡ «coe» a.re
+    unfolding «coe» im
+    sub-im_self a = simp QuaternionAlgebra.sub-im_self
+
+    pub sub-re_self : (a : ℍ⟨ R ⟩) → a - «coe» a.re ≡ im a
+    unfolding «coe» im
+    sub-re_self a = simp QuaternionAlgebra.sub-re_self
+
+    pub re-coe : (x : R) → («coe» x).re ≡ x
+    unfolding «coe» QuaternionAlgebra.coe
+    re-coe x = refl
+
+    pub im_i-coe : (x : R) → («coe» x).im_i ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_i-coe x = refl
+
+    pub im_j-coe : (x : R) → («coe» x).im_j ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_j-coe x = refl
+
+    pub im_k-coe : (x : R) → («coe» x).im_k ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_k-coe x = refl
+
+    pub im-coe : (x : R) → im («coe» x) ≡ 𝟘
+    unfolding «coe» im QuaternionAlgebra.coe QuaternionAlgebra.im
+    im-coe x = refl
+
+    pub re-zero : (𝟘 {α = ℍ⟨ R ⟩}).re ≡ 𝟘
+    re-zero = refl
+
+    pub im_i-zero : (𝟘 {α = ℍ⟨ R ⟩}).im_i ≡ 𝟘
+    im_i-zero = refl
+
+    pub im_j-zero : (𝟘 {α = ℍ⟨ R ⟩}).im_j ≡ 𝟘
+    im_j-zero = refl
+
+    pub im_k-zero : (𝟘 {α = ℍ⟨ R ⟩}).im_k ≡ 𝟘
+    im_k-zero = refl
+
+    pub im-zero : im {R = R} 𝟘 ≡ 𝟘
+    unfolding im QuaternionAlgebra.im
+    im-zero = refl
+
+    pub coe-zero : «coe» {R = R} 𝟘 ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    coe-zero = refl
+
+    pub re-one : (𝟙 {α = ℍ⟨ R ⟩}).re ≡ 𝟙
+    re-one = refl
+
+    pub im_i-one : (𝟙 {α = ℍ⟨ R ⟩}).im_i ≡ 𝟘
+    im_i-one = refl
+
+    pub im_j-one : (𝟙 {α = ℍ⟨ R ⟩}).im_j ≡ 𝟘
+    im_j-one = refl
+
+    pub im_k-one : (𝟙 {α = ℍ⟨ R ⟩}).im_k ≡ 𝟘
+    im_k-one = refl
+
+    pub im-one : im {R = R} 𝟙 ≡ 𝟘
+    unfolding im QuaternionAlgebra.im
+    im-one = refl
+
+    pub coe-one : «coe» {R = R} 𝟙 ≡ 𝟙
+    unfolding «coe» QuaternionAlgebra.coe
+    coe-one = refl
+
+    pub re-add : (a b : ℍ⟨ R ⟩) → (a + b).re ≡ a.re + b.re
+    unfolding QuaternionAlgebra.computes
+    re-add a b = refl
+
+    pub im_i-add : (a b : ℍ⟨ R ⟩) → (a + b).im_i ≡ a.im_i + b.im_i
+    unfolding QuaternionAlgebra.computes
+    im_i-add a b = refl
+
+    pub im_j-add : (a b : ℍ⟨ R ⟩) → (a + b).im_j ≡ a.im_j + b.im_j
+    unfolding QuaternionAlgebra.computes
+    im_j-add a b = refl
+
+    pub im_k-add : (a b : ℍ⟨ R ⟩) → (a + b).im_k ≡ a.im_k + b.im_k
+    unfolding QuaternionAlgebra.computes
+    im_k-add a b = refl
+
+    pub im-add : (a b : ℍ⟨ R ⟩) → im (a + b) ≡ im a + im b
+    unfolding im
+    im-add a b = QuaternionAlgebra.im-add a b
+
+    pub coe-add : (x y : R) → «coe» (x + y) ≡ «coe» x + «coe» y
+    unfolding «coe»
+    coe-add x y = QuaternionAlgebra.coe-add x y
+
+    pub re-neg : (a : ℍ⟨ R ⟩) → (- a).re ≡ - a.re
+    unfolding QuaternionAlgebra.computes
+    re-neg a = refl
+
+    pub im_i-neg : (a : ℍ⟨ R ⟩) → (- a).im_i ≡ - a.im_i
+    unfolding QuaternionAlgebra.computes
+    im_i-neg a = refl
+
+    pub im_j-neg : (a : ℍ⟨ R ⟩) → (- a).im_j ≡ - a.im_j
+    unfolding QuaternionAlgebra.computes
+    im_j-neg a = refl
+
+    pub im_k-neg : (a : ℍ⟨ R ⟩) → (- a).im_k ≡ - a.im_k
+    unfolding QuaternionAlgebra.computes
+    im_k-neg a = refl
+
+    pub im-neg : (a : ℍ⟨ R ⟩) → im (- a) ≡ - im a
+    unfolding im
+    im-neg a = simp QuaternionAlgebra.im-neg
+
+    pub coe-neg : (x : R) → «coe» (- x) ≡ - «coe» x
+    unfolding «coe»
+    coe-neg x = simp QuaternionAlgebra.coe-neg
+
+    pub re-sub : (a b : ℍ⟨ R ⟩) → (a - b).re ≡ a.re - b.re
+    unfolding QuaternionAlgebra.computes
+    re-sub a b = refl
+
+    pub im_i-sub : (a b : ℍ⟨ R ⟩) → (a - b).im_i ≡ a.im_i - b.im_i
+    unfolding QuaternionAlgebra.computes
+    im_i-sub a b = refl
+
+    pub im_j-sub : (a b : ℍ⟨ R ⟩) → (a - b).im_j ≡ a.im_j - b.im_j
+    unfolding QuaternionAlgebra.computes
+    im_j-sub a b = refl
+
+    pub im_k-sub : (a b : ℍ⟨ R ⟩) → (a - b).im_k ≡ a.im_k - b.im_k
+    unfolding QuaternionAlgebra.computes
+    im_k-sub a b = refl
+
+    pub im-sub : (a b : ℍ⟨ R ⟩) → im (a - b) ≡ im a - im b
+    unfolding im
+    im-sub a b = simp QuaternionAlgebra.im-sub
+
+    pub coe-sub : (x y : R) → «coe» (x - y) ≡ «coe» x - «coe» y
+    unfolding «coe»
+    coe-sub x y = simp QuaternionAlgebra.coe-sub
+
+    pub re-mul : (a b : ℍ⟨ R ⟩)
+        → (a * b).re ≡ a.re * b.re - a.im_i * b.im_i - a.im_j * b.im_j - a.im_k * b.im_k
+    unfolding QuaternionAlgebra.computes
+    re-mul a b = by_ring (reify terms) tt
+
+    pub im_i-mul : (a b : ℍ⟨ R ⟩)
+        → (a * b).im_i ≡ a.re * b.im_i + a.im_i * b.re + a.im_j * b.im_k - a.im_k * b.im_j
+    unfolding QuaternionAlgebra.computes
+    im_i-mul a b = by_ring (reify terms) tt
+
+    pub im_j-mul : (a b : ℍ⟨ R ⟩)
+        → (a * b).im_j ≡ a.re * b.im_j - a.im_i * b.im_k + a.im_j * b.re + a.im_k * b.im_i
+    unfolding QuaternionAlgebra.computes
+    im_j-mul a b = by_ring (reify terms) tt
+
+    pub im_k-mul : (a b : ℍ⟨ R ⟩)
+        → (a * b).im_k ≡ a.re * b.im_k + a.im_i * b.im_j - a.im_j * b.im_i + a.im_k * b.re
+    unfolding QuaternionAlgebra.computes
+    im_k-mul a b = by_ring (reify terms) tt
+
+    pub coe-mul : (x y : R) → «coe» (x * y) ≡ «coe» x * «coe» y
+    unfolding «coe»
+    coe-mul x y = simp QuaternionAlgebra.coe-mul
+
+    pub coe-pow : (x : R) (n : ℕ) → «coe» (x ^ n) ≡ «coe» x ^ n
+    unfolding «coe»
+    coe-pow x n = simp QuaternionAlgebra.coe-pow
+
+    pub re-nat_cast : (n : ℕ) → (ℕ↑ {R = ℍ⟨ R ⟩} n).re ≡ ℕ↑ n
+    unfolding QuaternionAlgebra.coe
+    re-nat_cast n = refl
+
+    pub im_i-nat_cast : (n : ℕ) → (ℕ↑ {R = ℍ⟨ R ⟩} n).im_i ≡ 𝟘
+    unfolding QuaternionAlgebra.coe
+    im_i-nat_cast n = refl
+
+    pub im_j-nat_cast : (n : ℕ) → (ℕ↑ {R = ℍ⟨ R ⟩} n).im_j ≡ 𝟘
+    unfolding QuaternionAlgebra.coe
+    im_j-nat_cast n = refl
+
+    pub im_k-nat_cast : (n : ℕ) → (ℕ↑ {R = ℍ⟨ R ⟩} n).im_k ≡ 𝟘
+    unfolding QuaternionAlgebra.coe
+    im_k-nat_cast n = refl
+
+    pub im-nat_cast : (n : ℕ) → im {R = R} (ℕ↑ n) ≡ 𝟘
+    unfolding im QuaternionAlgebra.coe QuaternionAlgebra.im
+    im-nat_cast n = refl
+
+    pub coe-nat_cast : (n : ℕ) → «coe» (ℕ↑ {R = R} n) ≡ ℕ↑ n
+    unfolding «coe» QuaternionAlgebra.coe
+    coe-nat_cast n = refl
+
+    pub re-int_cast : (z : ℤ) → (ℤ↑ {R = ℍ⟨ R ⟩} z).re ≡ ℤ↑ z
+    unfolding QuaternionAlgebra.coe
+    re-int_cast z = refl
+
+    pub im_i-int_cast : (z : ℤ) → (ℤ↑ {R = ℍ⟨ R ⟩} z).im_i ≡ 𝟘
+    unfolding QuaternionAlgebra.coe
+    im_i-int_cast z = refl
+
+    pub im_j-int_cast : (z : ℤ) → (ℤ↑ {R = ℍ⟨ R ⟩} z).im_j ≡ 𝟘
+    unfolding QuaternionAlgebra.coe
+    im_j-int_cast z = refl
+
+    pub im_k-int_cast : (z : ℤ) → (ℤ↑ {R = ℍ⟨ R ⟩} z).im_k ≡ 𝟘
+    unfolding QuaternionAlgebra.coe
+    im_k-int_cast z = refl
+
+    pub im-int_cast : (z : ℤ) → im {R = R} (ℤ↑ z) ≡ 𝟘
+    unfolding im QuaternionAlgebra.coe QuaternionAlgebra.im
+    im-int_cast z = refl
+
+    pub coe-int_cast : (z : ℤ) → «coe» (ℤ↑ {R = R} z) ≡ ℤ↑ z
+    unfolding «coe» QuaternionAlgebra.coe
+    coe-int_cast z = refl
+
+    pub coe-Injective : Injective («coe» {R = R})
+    unfolding «coe»
+    coe-Injective = QuaternionAlgebra.coe-Injective
+
+    pub coe_inj : {x y : R} → «coe» x ≡ «coe» y ↔ x ≡ y
+    coe_inj = Injective.eq_iff coe-Injective
+
+  mod _ {ℓ κ} {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    mod _ (a : ℍ⟨ R ⟩) ⦃smulSR : SMul S R⦄ (s : S) where
+      pub re-smul : (s • a).re ≡ s • a.re
+      re-smul = refl
+
+      pub im_i-smul : (s • a).im_i ≡ s • a.im_i
+      im_i-smul = refl
+
+      pub im_j-smul : (s • a).im_j ≡ s • a.im_j
+      im_j-smul = refl
+
+      pub im_k-smul : (s • a).im_k ≡ s • a.im_k
+      im_k-smul = refl
+
+    pub im-smul : (a : ℍ⟨ R ⟩) ⦃smzSR : SMulZeroClass S R⦄ (s : S) → im (s • a) ≡ s • im a
+    unfolding im
+    im-smul a s = simp QuaternionAlgebra.im-smul
+
+    pub coe-smul : ⦃smzSR : SMulZeroClass S R⦄ (s : S) (r : R) → «coe» (s • r) ≡ s • «coe» r
+    unfolding «coe»
+    coe-smul s r = simp QuaternionAlgebra.coe-smul
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub coe_commutes : (r : R) (a : ℍ⟨ R ⟩) → «coe» r * a ≡ a * «coe» r
+    unfolding «coe»
+    coe_commutes r a = simp QuaternionAlgebra.coe_commutes
+
+    pub coe-Commute : (r : R) (a : ℍ⟨ R ⟩) → Commute («coe» r) a
+    unfolding Commuteᵖ «coe»
+    coe-Commute r a = search QuaternionAlgebra.coe-Commute
+
+    pub coe-mul-eq-smul : (r : R) (a : ℍ⟨ R ⟩) → «coe» r * a ≡ r • a
+    unfolding «coe»
+    coe-mul-eq-smul r a = simp QuaternionAlgebra.coe-mul-eq-smul
+
+    pub mul-coe-eq-smul : (r : R) (a : ℍ⟨ R ⟩) → a * «coe» r ≡ r • a
+    unfolding «coe»
+    mul-coe-eq-smul r a = simp QuaternionAlgebra.mul-coe-eq-smul
+
+    pub algebra_map_def : ⟦ algebra_map R ℍ⟨ R ⟩ ⟧ ≡ «coe»
+    unfolding DFunLike.coe «coe»
+    algebra_map_def = refl
+
+    pub algebra_map-Injective : Injective ⟦ algebra_map R ℍ⟨ R ⟩ ⟧
+    algebra_map-Injective = QuaternionAlgebra.algebra_map-Injective
+
+    pub smul-coe : (x y : R) → x • «coe» y ≡ «coe» (x * y)
+    unfolding «coe»
+    smul-coe x y = simp QuaternionAlgebra.smul-coe
+
+    pub rank-eq-four : ⦃srcR : StrongRankCondition R⦄ → Module.rank R ℍ⟨ R ⟩ ≡ # 4
+    rank-eq-four = QuaternionAlgebra.rank-eq-four _ _ _
+
+    pub finrank-eq-four : ⦃srcR : StrongRankCondition R⦄ → finrank R ℍ⟨ R ⟩ ≡ 4
+    finrank-eq-four = QuaternionAlgebra.finrank-eq-four _ _ _
+
+    pub re-star : (a : ℍ⟨ R ⟩) → (star a).re ≡ a.re
+    re-star a = by_ring (reify terms) tt
+
+    pub im_i-star : (a : ℍ⟨ R ⟩) → (star a).im_i ≡ - a.im_i
+    im_i-star a = refl
+
+    pub im_j-star : (a : ℍ⟨ R ⟩) → (star a).im_j ≡ - a.im_j
+    im_j-star a = refl
+
+    pub im_k-star : (a : ℍ⟨ R ⟩) → (star a).im_k ≡ - a.im_k
+    im_k-star a = refl
+
+    pub im-star : (a : ℍ⟨ R ⟩) → im (star a) ≡ - im a
+    unfolding im
+    im-star a = simp QuaternionAlgebra.im-star
+
+    pub self_add-star' : (a : ℍ⟨ R ⟩) → a + star a ≡ «coe» (# 2 * a.re)
+    unfolding «coe»
+    self_add-star' a =
+        via (QuaternionAlgebra.self_add-star' a) (simp (zero-mul {M₀ = R} _, add-zero {M = R} _))
+
+    pub self_add-star : (a : ℍ⟨ R ⟩) → a + star a ≡ # 2 * «coe» a.re
+    unfolding «coe»
+    self_add-star a =
+        QuaternionAlgebra.self_add-star a
+        ∙ ap (λ t. # 2 * QuaternionAlgebra.coe a.re + t * QuaternionAlgebra.coe a.im_i)
+            QuaternionAlgebra.coe-zero
+        ∙ ap (λ t. # 2 * QuaternionAlgebra.coe a.re + t) (zero-mul _)
+        ∙ add-zero _
+
+    pub star-add_self' : (a : ℍ⟨ R ⟩) → star a + a ≡ «coe» (# 2 * a.re)
+    unfolding «coe»
+    star-add_self' a =
+        via (QuaternionAlgebra.star-add_self' a) (simp (zero-mul {M₀ = R} _, add-zero {M = R} _))
+
+    pub star-add_self : (a : ℍ⟨ R ⟩) → star a + a ≡ # 2 * «coe» a.re
+    unfolding «coe»
+    star-add_self a =
+        QuaternionAlgebra.star-add_self a
+        ∙ ap (λ t. # 2 * QuaternionAlgebra.coe a.re + t * QuaternionAlgebra.coe a.im_i)
+            QuaternionAlgebra.coe-zero
+        ∙ ap (λ t. # 2 * QuaternionAlgebra.coe a.re + t) (zero-mul _)
+        ∙ add-zero _
+
+    pub star-eq-two-re-sub : (a : ℍ⟨ R ⟩) → star a ≡ «coe» (# 2 * a.re) - a
+    unfolding «coe»
+    star-eq-two-re-sub a =
+        via (QuaternionAlgebra.star-eq-two-re-sub a)
+          (simp (zero-mul {M₀ = R} _, add-zero {M = R} _))
+
+    pub star-coe : (x : R) → star («coe» x) ≡ «coe» x
+    unfolding «coe»
+    star-coe x = simp QuaternionAlgebra.star-coe
+
+    pub star-im : (a : ℍ⟨ R ⟩) → star (im a) ≡ - im a
+    unfolding im QuaternionAlgebra.im QuaternionAlgebra.computes
+    star-im a = ext _ _ (simp (re-star, the (neg-zero {G = R}))) refl refl refl
+
+  pub star-smul {ℓ κ} :
+      {S : Type ℓ} ⦃cS : Coded S⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃mS : Monoid S⦄
+      ⦃actSR : DistribMulAction S R⦄ (s : S) (a : ℍ⟨ R ⟩)
+      → star (s • a) ≡ s • star a
+  star-smul s a = simp QuaternionAlgebra.star-smul'
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+    pub eq-re_of_eq-coe : {a : ℍ⟨ R ⟩} {x : R} (h : a ≡ «coe» x) → a ≡ «coe» a.re
+    unfolding «coe»
+    eq-re_of_eq-coe h = search QuaternionAlgebra.eq-re_of_eq-coe
+
+    pub eq-re_iff_mem-range-coe : {a : ℍ⟨ R ⟩} → a ≡ «coe» a.re ↔ a ∈ Set.range («coe» {R = R})
+    unfolding «coe»
+    eq-re_iff_mem-range-coe = simp QuaternionAlgebra.eq-re_iff_mem-range-coe Iff.rfl
+
+    pub star-eq_self :
+        ⦃nzdR : NoZeroDivisors R⦄ ⦃czR : CharZero R⦄ {a : ℍ⟨ R ⟩} → star a ≡ a ↔ a ≡ «coe» a.re
+    unfolding «coe»
+    star-eq_self = simp QuaternionAlgebra.star-eq_self Iff.rfl
+
+    pub star-eq-neg :
+        ⦃nzdR : NoZeroDivisors R⦄ ⦃czR : CharZero R⦄ {a : ℍ⟨ R ⟩} → star a ≡ - a ↔ a.re ≡ 𝟘
+    star-eq-neg = QuaternionAlgebra.star-eq-neg
+
+    pub star-mul-eq-coe : (a : ℍ⟨ R ⟩) → star a * a ≡ «coe» (star a * a).re
+    unfolding «coe» QuaternionAlgebra.computes
+    star-mul-eq-coe a = simp QuaternionAlgebra.star-mul-eq-coe
+
+    pub mul-star-eq-coe : (a : ℍ⟨ R ⟩) → a * star a ≡ «coe» (a * star a).re
+    unfolding «coe» QuaternionAlgebra.computes
+    mul-star-eq-coe a = simp QuaternionAlgebra.mul-star-eq-coe
+
+    -- Quaternion conjugate as an `AlgEquiv` to the opposite ring.
+    unfoldable pub star_ae : ℍ⟨ R ⟩ ≃ₐ⟨ R ⟩ ℍ⟨ R ⟩ ᵐᵒᵖ
+    star_ae = QuaternionAlgebra.star_ae
+
+    pub coe-star_ae : ⟦ star_ae ⟧ ≡ MulOpposite.op ∘ star
+    unfolding DFunLike.coe star_ae QuaternionAlgebra.star_ae
+    coe-star_ae = refl
+
+    -- Square of the norm.
+    unfoldable pub norm_sq : ℍ⟨ R ⟩ →*₀ R
+    unfolding QuaternionAlgebra.computes
+    norm_sq = record {
+      to_zero_hom = record {
+        to_fun = λ a. (a * star a).re;
+        map_zero'' = in_eq (ap (λ t. t.re) (zero-mul (star (𝟘 {α = ℍ⟨ R ⟩}))) ∙ re-zero);
+      };
+      map_one'' =
+          in_eq (ap (λ t. t.re) (ap (𝟙 *◌) (star-one ℍ⟨ R ⟩) ∙ one-mul (𝟙 {α = ℍ⟨ R ⟩})) ∙ re-one);
+      map_mul'' = λ x y. in_eq (
+          Injective.unfold coe-Injective _ _ (
+            sym (mul-star-eq-coe (x * y))
+            ∙ ap (λ t. x * y * t) (star-mul x y)
+            ∙ mul_assoc x y (star y * star x)
+            ∙ ap (λ t. x * t) (sym (mul_assoc y (star y) (star x)))
+            ∙ ap (λ t. x * (t * star x)) (mul-star-eq-coe y)
+            ∙ ap (λ t. x * t) (coe_commutes (y * star y).re (star x))
+            ∙ sym (mul_assoc x (star x) («coe» (y * star y).re))
+            ∙ ap (λ t. t * «coe» (y * star y).re) (mul-star-eq-coe x)
+            ∙ sym (coe-mul (x * star x).re (y * star y).re)));
+    }
+
+    pub norm_sq_def : (a : ℍ⟨ R ⟩) → ⟦ norm_sq ⟧ a ≡ (a * star a).re
+    unfolding DFunLike.coe norm_sq
+    norm_sq_def a = refl
+
+    pub norm_sq_def' :
+        (a : ℍ⟨ R ⟩) → ⟦ norm_sq ⟧ a ≡ a.re ^ₙ 2 + a.im_i ^ₙ 2 + a.im_j ^ₙ 2 + a.im_k ^ₙ 2
+    norm_sq_def' a =
+        norm_sq_def a
+        ∙ re-mul a (star a)
+        ∙ simp (re-star a, im_i-star a, im_j-star a, im_k-star a) (by_ring (reify terms) tt)
+
+    pub norm_sq-coe : (x : R) → ⟦ norm_sq ⟧ («coe» x) ≡ x ^ₙ 2
+    norm_sq-coe x =
+        norm_sq_def («coe» x)
+        ∙ ap (λ q. («coe» x * q).re) (star-coe x)
+        ∙ ap (λ q. q.re) (sym (coe-mul x x))
+        ∙ re-coe (x * x)
+        ∙ sym (sq x)
+
+    pub norm_sq-star : (a : ℍ⟨ R ⟩) → ⟦ norm_sq ⟧ (star a) ≡ ⟦ norm_sq ⟧ a
+    norm_sq-star a =
+        rw (norm_sq_def' (star a), norm_sq_def' a)
+          (simp (re-star a, im_i-star a, im_j-star a, im_k-star a, sq {M = R}, neg-mul-neg {α = R})
+            refl)
+
+    pub norm_sq-nat_cast : (n : ℕ) → ⟦ norm_sq ⟧ (ℕ↑ n) ≡ ℕ↑ n ^ₙ 2
+    norm_sq-nat_cast n = rw (← coe-nat_cast n, norm_sq-coe)
+
+    pub norm_sq-int_cast : (z : ℤ) → ⟦ norm_sq ⟧ (ℤ↑ z) ≡ ℤ↑ z ^ₙ 2
+    norm_sq-int_cast z = rw (← coe-int_cast z, norm_sq-coe)
+
+    pub norm_sq-neg : (a : ℍ⟨ R ⟩) → ⟦ norm_sq ⟧ (- a) ≡ ⟦ norm_sq ⟧ a
+    norm_sq-neg a =
+        norm_sq_def (- a)
+        ∙ ap (λ q. (- a * q).re) (star-neg a)
+        ∙ ap (λ q. q.re) (neg-mul-neg a (star a))
+        ∙ sym (norm_sq_def a)
+
+    pub self_mul-star : (a : ℍ⟨ R ⟩) → a * star a ≡ «coe» (⟦ norm_sq ⟧ a)
+    unfolding QuaternionAlgebra.computes
+    self_mul-star a = simp (norm_sq_def, mul-star-eq-coe)
+
+    pub star-mul_self : (a : ℍ⟨ R ⟩) → star a * a ≡ «coe» (⟦ norm_sq ⟧ a)
+    unfolding Commuteᵖ SemiconjByᵖ
+    star-mul_self a = out_eq star_comm_self ∙ self_mul-star a
+
+    pub im-sq : (a : ℍ⟨ R ⟩) → im a ^ₙ 2 ≡ - «coe» (⟦ norm_sq ⟧ (im a))
+    im-sq a =
+        sq (im a)
+        ∙ sym (neg-neg (im a * im a))
+        ∙ ap (λ z. - z)
+            (sym (neg-mul (im a) (im a))
+              ∙ ap (λ z. z * im a) (sym (star-im a))
+              ∙ star-mul_self (im a))
+
+    pub coe-norm_sq-add : (a b : ℍ⟨ R ⟩)
+        → «coe» (⟦ norm_sq ⟧ (a + b))
+          ≡ «coe» (⟦ norm_sq ⟧ a) + a * star b + b * star a + «coe» (⟦ norm_sq ⟧ b)
+    coe-norm_sq-add a b =
+        sym (self_mul-star _)
+        ∙ ap (◌*◌ _) (star-add a b)
+        ∙ mul-add _ _ _
+        ∙ (ap_left ◌+◌ (add-mul a b _) ∙ ap (◌+◌ _) (add-mul a b _))
+        ∙ add_assoc _ _ _
+        ∙ sym (
+            (ap_left ◌+◌ (ap_left ◌+◌ (ap_left ◌+◌ (sym (self_mul-star a))) ∙ add_assoc _ _ _)
+              ∙ ap (◌+◌ _) (sym (self_mul-star b)))
+            ∙ add_assoc _ _ _
+            ∙ ap (◌+◌ _) (add_assoc _ _ _ ∙ add_left_comm _ _ _))
+
+    pub norm_sq-smul : (r : R) (q : ℍ⟨ R ⟩) → ⟦ norm_sq ⟧ (r • q) ≡ r ^ₙ 2 * ⟦ norm_sq ⟧ q
+    norm_sq-smul r q = rw (norm_sq_def', norm_sq_def') (by_ring (reify terms) tt)
+
+    pub norm_sq-add :
+        (a b : ℍ⟨ R ⟩) → ⟦ norm_sq ⟧ (a + b) ≡ ⟦ norm_sq ⟧ a + ⟦ norm_sq ⟧ b + # 2 * (a * star b).re
+    unfolding «coe» QuaternionAlgebra.coe
+    norm_sq-add a b =
+        ap (λ q. q.re) (coe-norm_sq-add a b)
+        ∙ re-add («coe» (⟦ norm_sq ⟧ a) + a * star b + b * star a) («coe» (⟦ norm_sq ⟧ b))
+        ∙ ap (λ x. x + ⟦ norm_sq ⟧ b)
+            (re-add («coe» (⟦ norm_sq ⟧ a) + a * star b) (b * star a)
+              ∙ ap (λ x. x + (b * star a).re) (re-add («coe» (⟦ norm_sq ⟧ a)) (a * star b)))
+        ∙ r
+        ∙ ap (λ z. ⟦ norm_sq ⟧ a + ⟦ norm_sq ⟧ b + z) e
+      where
+        r :
+            ⟦ norm_sq ⟧ a + (a * star b).re + (b * star a).re + ⟦ norm_sq ⟧ b
+            ≡ ⟦ norm_sq ⟧ a + ⟦ norm_sq ⟧ b + ((a * star b).re + (b * star a).re)
+        r = by_ring (reify terms) tt
+
+        e : (a * star b).re + (b * star a).re ≡ # 2 * (a * star b).re
+        e =
+            sym (re-add (a * star b) (b * star a))
+            ∙ ap (λ q. (a * star b + q).re) (sym (star-mul-star a b))
+            ∙ ap (λ q. q.re) (self_add-star' (a * star b))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄
+      ⦃sorR : IsStrictOrderedRing R⦄ where
+    pub norm_sq-eq-zero : {a : ℍ⟨ R ⟩} → ⟦ norm_sq {R = R} ⟧ a ≡ 𝟘 ↔ a ≡ 𝟘
+    norm_sq-eq-zero {a} =
+        (λ h.
+            let (p, k) =
+              (add-eq-zero_iff_of_nonneg (add_nonneg (add_nonneg (n a.re) (n a.im_i)) (n a.im_j))
+                  (n a.im_k)).0
+                (rw norm_sq_def' at h) in
+            let (q, j) =
+              (add-eq-zero_iff_of_nonneg (add_nonneg (n a.re) (n a.im_i)) (n a.im_j)).0 p in
+            let (r, i) = (add-eq-zero_iff_of_nonneg (n a.re) (n a.im_i)).0 q in
+            ext a 𝟘 (z r) (z i) (z j) (z k),
+          λ h. rw h (MonoidWithZeroHom.map-zero norm_sq))
+      where
+        n : (x : R) → 𝟘 ≤ x ^ₙ 2
+        n x = sq_nonneg x
+
+        z : {x : R} → x ^ₙ 2 ≡ 𝟘 → x ≡ 𝟘
+        z h = eq-zero_of_pow-eq-zero h
+
+    pub norm_sq-ne-zero : {a : ℍ⟨ R ⟩} → ⟦ norm_sq {R = R} ⟧ a ≢ 𝟘 ↔ a ≢ 𝟘
+    norm_sq-ne-zero = simp norm_sq-eq-zero Iff.rfl
+
+    pub norm_sq_nonneg : {a : ℍ⟨ R ⟩} → 𝟘 ≤ ⟦ norm_sq {R = R} ⟧ a
+    norm_sq_nonneg = rw norm_sq_def' (search (add_nonneg, sq_nonneg))
+
+    pub norm_sq-le-zero : {a : ℍ⟨ R ⟩} → ⟦ norm_sq {R = R} ⟧ a ≤ 𝟘 ↔ a ≡ 𝟘
+    norm_sq-le-zero = Iff.trans (Le.le-ge_iff_eq' norm_sq_nonneg) norm_sq-eq-zero
+
+    instance pub no_zero_divisors : NoZeroDivisors ℍ⟨ R ⟩
+    no_zero_divisors = NoZeroDivisors.intro λ a b hab.
+        Or.imp norm_sq-eq-zero.0 norm_sq-eq-zero.0
+          (eq-zero-or-eq-zero_of_mul-eq-zero (sym (map-mul norm_sq a b) ∙ norm_sq-eq-zero.1 hab))
+
+    instance pub is_domain : IsDomain ℍ⟨ R ⟩
+    is_domain = NoZeroDivisors.to_IsDomain _
+
+    pub sq-eq-norm_sq : {a : ℍ⟨ R ⟩} → a ^ₙ 2 ≡ «coe» (⟦ norm_sq {R = R} ⟧ a) ↔ a ≡ «coe» a.re
+    sq-eq-norm_sq =
+        rw (← star-mul_self, sq _)
+          (Iff.trans eq_comm (
+            Iff.trans mul-eq-mul_right_iff
+              (Iff.trans (∨_iff_left_of_imp λ h. rw h (star-zero _)) star-eq_self)))
+
+    pub sq-eq-neg-norm_sq : {a : ℍ⟨ R ⟩} → a ^ₙ 2 ≡ - «coe» (⟦ norm_sq {R = R} ⟧ a) ↔ a.re ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    sq-eq-neg-norm_sq {a} =
+        let k : (a ^ₙ 2 ≡ - «coe» (⟦ norm_sq {R = R} ⟧ a)) ↔ (star a ≡ - a) =
+          or_elim (eq-or-ne a 𝟘)
+            (λ h.
+              subst (λ x. (x ^ₙ 2 ≡ - «coe» (⟦ norm_sq {R = R} ⟧ x)) ↔ (star x ≡ - x)) (sym h)
+                (λ _. star-zero ℍ⟨ R ⟩ ∙ sym neg-zero,
+                  λ _. zero-pow nz ∙ sym neg-zero ∙ ap (λ z. - «coe» z) (sym (map-zero norm_sq))))
+            λ n. (λ h. sym ((mul_left_inj' (neg-ne-zero.1 n)).0 (sym p ∙ h ∙ q)),
+              λ h. p ∙ (mul_left_inj' (neg-ne-zero.1 n)).1 (sym h) ∙ sym q) in
+        Iff.trans k star-eq-neg
+      where
+        nz : ◌≢◌ {A = ℕ} 2 0
+        nz = omega nat_arith
+
+        p : a ^ₙ 2 ≡ (- a) * (- a)
+        p = sym (neg-sq a) ∙ sq (- a)
+
+        q : - «coe» (⟦ norm_sq {R = R} ⟧ a) ≡ star a * - a
+        q = ap (λ z. - z) (sym (star-mul_self a)) ∙ sym (mul-neg (star a) a)
+
+  mod _ {ℓ} {R : Type ℓ} ⦃fR : Field R⦄ where
+    instance abbrev pub has_nn_rat_cast : NnRatCast ℍ⟨ R ⟩
+    has_nn_rat_cast = record { nnrat_cast = λ q. «coe» (ℚ≥0↑ q) }
+
+    instance abbrev pub has_rat_cast : RatCast ℍ⟨ R ⟩
+    has_rat_cast = record { rat_cast = λ q. «coe» (ℚ↑ q) }
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ where
+    pub re-nnrat_cast : (q : ℚ≥0) → (ℚ≥0↑ {R = ℍ⟨ R ⟩} q).re ≡ ℚ≥0↑ q
+    unfolding «coe» QuaternionAlgebra.coe
+    re-nnrat_cast q = refl
+
+    pub im-nnrat_cast : (q : ℚ≥0) → im {R = R} (ℚ≥0↑ q) ≡ 𝟘
+    unfolding «coe» im QuaternionAlgebra.coe QuaternionAlgebra.im
+    im-nnrat_cast q = refl
+
+    pub im_i-nnrat_cast : (q : ℚ≥0) → (ℚ≥0↑ {R = ℍ⟨ R ⟩} q).im_i ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_i-nnrat_cast q = refl
+
+    pub im_j-nnrat_cast : (q : ℚ≥0) → (ℚ≥0↑ {R = ℍ⟨ R ⟩} q).im_j ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_j-nnrat_cast q = refl
+
+    pub im_k-nnrat_cast : (q : ℚ≥0) → (ℚ≥0↑ {R = ℍ⟨ R ⟩} q).im_k ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_k-nnrat_cast q = refl
+
+    pub re-rat_cast : (q : ℚ) → (ℚ↑ {R = ℍ⟨ R ⟩} q).re ≡ ℚ↑ q
+    unfolding «coe» QuaternionAlgebra.coe
+    re-rat_cast q = refl
+
+    pub im-rat_cast : (q : ℚ) → im {R = R} (ℚ↑ q) ≡ 𝟘
+    unfolding «coe» im QuaternionAlgebra.coe QuaternionAlgebra.im
+    im-rat_cast q = refl
+
+    pub im_i-rat_cast : (q : ℚ) → (ℚ↑ {R = ℍ⟨ R ⟩} q).im_i ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_i-rat_cast q = refl
+
+    pub im_j-rat_cast : (q : ℚ) → (ℚ↑ {R = ℍ⟨ R ⟩} q).im_j ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_j-rat_cast q = refl
+
+    pub im_k-rat_cast : (q : ℚ) → (ℚ↑ {R = ℍ⟨ R ⟩} q).im_k ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_k-rat_cast q = refl
+
+    pub coe-nnrat_cast : (q : ℚ≥0) → «coe» (ℚ≥0↑ {R = R} q) ≡ ℚ≥0↑ q
+    coe-nnrat_cast q = refl
+
+    pub coe-rat_cast : (q : ℚ) → «coe» (ℚ↑ {R = R} q) ≡ ℚ↑ q
+    coe-rat_cast q = refl
+
+    pub norm_sq-rat_cast : (q : ℚ) → «coe» (⟦ norm_sq {R = R} ⟧ (ℚ↑ q)) ≡ ℚ↑ q ^ₙ 2
+    norm_sq-rat_cast q = rw (← coe-rat_cast q, norm_sq-coe, coe-pow)
+
+    pub coe-of_scientific : (m : ℕ) (s : Bool) (e : ℕ)
+        → «coe» {R = R} (OfScientific-of_scientific m s e) ≡ OfScientific-of_scientific m s e
+    coe-of_scientific m s e = refl
+
+    pub re-of_scientific : (m : ℕ) (s : Bool) (e : ℕ)
+        → (OfScientific-of_scientific {α = ℍ⟨ R ⟩} m s e).re ≡ OfScientific-of_scientific m s e
+    unfolding «coe» QuaternionAlgebra.coe
+    re-of_scientific m s e = refl
+
+    pub im_i-of_scientific :
+        (m : ℕ) (s : Bool) (e : ℕ) → (OfScientific-of_scientific {α = ℍ⟨ R ⟩} m s e).im_i ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_i-of_scientific m s e = refl
+
+    pub im_j-of_scientific :
+        (m : ℕ) (s : Bool) (e : ℕ) → (OfScientific-of_scientific {α = ℍ⟨ R ⟩} m s e).im_j ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_j-of_scientific m s e = refl
+
+    pub im_k-of_scientific :
+        (m : ℕ) (s : Bool) (e : ℕ) → (OfScientific-of_scientific {α = ℍ⟨ R ⟩} m s e).im_k ≡ 𝟘
+    unfolding «coe» QuaternionAlgebra.coe
+    im_k-of_scientific m s e = refl
+
+    instance abbrev pub has_inv : Inv ℍ⟨ R ⟩
+    has_inv = record { inv = λ a. (⟦ norm_sq {R = R} ⟧ a) ⁻¹ • star a }
+
+    pub inv_def : (a : ℍ⟨ R ⟩) → a ⁻¹ ≡ (⟦ norm_sq {R = R} ⟧ a) ⁻¹ • star a
+    inv_def a = refl
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃fR : Field R⦄ where
+    mod _ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ where
+      instance abbrev pub group_with_zero : GroupWithZero ℍ⟨ R ⟩
+      group_with_zero = record {
+        to_monoid_with_zero = Semiring.to_monoid_with_zero;
+        to_inv = has_inv;
+        to_div = record { div = DivInvMonoid.div' };
+        to_zpow = record { zpow = zpow_rec npow_rec };
+        div_eq_mul_inv' = unfold DivInvMonoid.div' in λ _ _. in_refl;
+        zpow_zero'' = unfold Int.computes npow_rec zpow_rec in λ _. in_refl;
+        zpow_succ'' = unfold Int.computes npow_rec zpow_rec in λ _ _. in_refl;
+        zpow_neg'' = unfold Int.computes zpow_rec in λ _ _. in_refl;
+        to_nontrivial = QuaternionAlgebra.nontrivial;
+        inv_zero' =
+            unfold QuaternionAlgebra.computes in
+            subst⁻¹ (λ x. ⟦ norm_sq {R = R} ⟧ 𝟘 ⁻¹ • x ≐ 𝟘) (star-zero ℍ⟨ R ⟩)
+              (rw (smul-zero {A = ℍ⟨ R ⟩} (⟦ norm_sq {R = R} ⟧ 𝟘 ⁻¹)) in_refl);
+        mul_inv_cancel' =
+            unfold law in
+            λ a ha. in_eq (
+              ap (a *◌) (inv_def a)
+              ∙ Algebra.mul-smul_comm {R = R} {A = ℍ⟨ R ⟩} (⟦ norm_sq {R = R} ⟧ a ⁻¹) a (star a)
+              ∙ ap (λ q. ⟦ norm_sq {R = R} ⟧ a ⁻¹ • q) (self_mul-star a)
+              ∙ smul-coe (⟦ norm_sq {R = R} ⟧ a ⁻¹) (⟦ norm_sq {R = R} ⟧ a)
+              ∙ ap «coe» (inv-mul_cancel₀ ((norm_sq-ne-zero {R = R} {a = a}).1 ha))
+              ∙ coe-one {R = R});
+      }
+
+      pub coe-inv : (x : R) → «coe» (x ⁻¹) ≡ («coe» x) ⁻¹
+      unfolding DFunLike.coe «coe»
+      coe-inv x = map-inv₀ (algebra_map R ℍ⟨ R ⟩) x
+
+      pub coe-div : (x y : R) → «coe» (x / y) ≡ «coe» x / «coe» y
+      unfolding DFunLike.coe «coe»
+      coe-div x y = map-div₀ (algebra_map R ℍ⟨ R ⟩) x y
+
+      pub coe-zpow : (x : R) (z : ℤ) → «coe» (x ^ z) ≡ «coe» x ^ z
+      unfolding DFunLike.coe «coe»
+      coe-zpow x z = map-zpow₀ (algebra_map R ℍ⟨ R ⟩) x z
+
+      pub division_ring-nnrat_cast_def :
+          (x : ℚ≥0) → ℚ≥0↑ {R = ℍ⟨ R ⟩} x ≐ ℕ↑ (NnRat.num x) / ℕ↑ (NnRat.den x)
+      division_ring-nnrat_cast_def x =
+          rw (NnRat.cast_def {K = R} x, coe-div, coe-nat_cast {R = R} (NnRat.num x), coe-nat_cast)
+            in_refl
+
+    pub division_ring-nnqsmul_def : (x : ℚ≥0) (x' : ℍ⟨ R ⟩) → x • x' ≐ ℚ≥0↑ x * x'
+    division_ring-nnqsmul_def x x' = rw coe-mul-eq-smul (
+        in_eq (
+          ext _ _ (NnRat.smul_def x x'.re) (NnRat.smul_def x x'.im_i) (NnRat.smul_def x x'.im_j)
+            (NnRat.smul_def x x'.im_k)))
+
+    pub division_ring-rat_cast_def : ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ (x : ℚ)
+        → ℚ↑ {R = ℍ⟨ R ⟩} x ≐ ℤ↑ (Rat.num x) / ℕ↑ (Rat.den x)
+    division_ring-rat_cast_def x =
+        rw (Rat.cast_def {K = R} x, coe-div, coe-int_cast, coe-nat_cast) in_refl
+
+    pub division_ring-qsmul_def : (x : ℚ) (x' : ℍ⟨ R ⟩) → x • x' ≐ ℚ↑ x * x'
+    division_ring-qsmul_def x x' = rw coe-mul-eq-smul (
+        in_eq (
+          ext _ _ (Rat.smul_def x x'.re) (Rat.smul_def x x'.im_i) (Rat.smul_def x x'.im_j)
+            (Rat.smul_def x x'.im_k)))
+
+    mod _ ⦃oR : LinearOrder R⦄ ⦃sorR : IsStrictOrderedRing R⦄ where
+      instance abbrev pub division_ring : DivisionRing ℍ⟨ R ⟩
+      division_ring = record {
+        to_ring = QuaternionAlgebra.ring;
+        to_inv = (group_with_zero).to_inv;
+        to_div = (group_with_zero).to_div;
+        to_zpow = (group_with_zero).to_zpow;
+        div_eq_mul_inv' = (group_with_zero).div_eq_mul_inv';
+        zpow_zero'' = (group_with_zero).zpow_zero'';
+        zpow_succ'' = (group_with_zero).zpow_succ'';
+        zpow_neg'' = (group_with_zero).zpow_neg'';
+        to_nontrivial = (group_with_zero).to_nontrivial;
+        to_nn_rat_cast = has_nn_rat_cast;
+        to_rat_cast = has_rat_cast;
+        mul_inv_cancel' = (group_with_zero).mul_inv_cancel';
+        inv_zero' = (group_with_zero).inv_zero';
+        nnrat_cast_def' = division_ring-nnrat_cast_def;
+        nnqsmul = ◌•◌;
+        nnqsmul_def' = division_ring-nnqsmul_def;
+        rat_cast_def' = division_ring-rat_cast_def;
+        qsmul = ◌•◌;
+        qsmul_def' = division_ring-qsmul_def;
+      }
+
+      pub norm_sq-inv : (a : ℍ⟨ R ⟩) → ⟦ norm_sq {R = R} ⟧ (a ⁻¹) ≡ (⟦ norm_sq {R = R} ⟧ a) ⁻¹
+      norm_sq-inv a = map-inv₀ _ _
+
+      pub norm_sq-div : (a b : ℍ⟨ R ⟩)
+          → ⟦ norm_sq {R = R} ⟧ (a / b) ≡ ⟦ norm_sq {R = R} ⟧ a / ⟦ norm_sq {R = R} ⟧ b
+      norm_sq-div a b = map-div₀ _ _ _
+
+      pub norm_sq-zpow :
+          (a : ℍ⟨ R ⟩) (z : ℤ) → ⟦ norm_sq {R = R} ⟧ (a ^ z) ≡ ⟦ norm_sq {R = R} ⟧ a ^ z
+      norm_sq-zpow a z = map-zpow₀ _ _ _
+
+pub from Quaternion use
+    no_zero_divisors as Quaternion-no_zero_divisors, is_domain as Quaternion-is_domain,
+    has_nn_rat_cast as Quaternion-has_nn_rat_cast, has_rat_cast as Quaternion-has_rat_cast,
+    has_inv as Quaternion-has_inv, group_with_zero as Quaternion-group_with_zero,
+    division_ring as Quaternion-division_ring
+
+pub mod Cardinal where
+  pow-four {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃infR : Infinite R⦄ → ♯ᶜ R ^ₙ 4 ≡ ♯ᶜ R
+  pow-four {R} = power-Nat-eq (aleph0-le-mk R) (omega nat_arith)
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ (c₁ c₂ c₃ : R) where
+    -- The cardinality of a quaternion algebra, as a type.
+    pub mk-QuaternionAlgebra : ♯ᶜ (QuaternionAlgebra R c₁ c₂ c₃) ≡ ♯ᶜ R ^ₙ 4
+    mk-QuaternionAlgebra =
+        rw (mk_congr (QuaternionAlgebra.equiv_prod c₁ c₂ c₃))
+          (simp (mk-prod, lift-id) (by_semiring (reify terms) tt))
+
+    pub mk-QuaternionAlgebra_of_Infinite :
+        ⦃infR : Infinite R⦄ → ♯ᶜ (QuaternionAlgebra R c₁ c₂ c₃) ≡ ♯ᶜ R
+    mk-QuaternionAlgebra_of_Infinite = rw (mk-QuaternionAlgebra, pow-four)
+
+    -- The cardinality of a quaternion algebra, as a set.
+    pub mk-univ-QuaternionAlgebra : ♯ᶜ ↥ (Set.univ {α = QuaternionAlgebra R c₁ c₂ c₃}) ≡ ♯ᶜ R ^ₙ 4
+    mk-univ-QuaternionAlgebra = rw (mk-univ, mk-QuaternionAlgebra)
+
+    pub mk-univ-QuaternionAlgebra_of_Infinite :
+        ⦃infR : Infinite R⦄ → ♯ᶜ ↥ (Set.univ {α = QuaternionAlgebra R c₁ c₂ c₃}) ≡ ♯ᶜ R
+    mk-univ-QuaternionAlgebra_of_Infinite =
+        simp (Up.Quaternion.Cardinal.mk-univ-QuaternionAlgebra, pow-four)
+
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃oneR : One R⦄ ⦃negR : Neg R⦄ where
+    -- The cardinality of the quaternions, as a type.
+    pub mk-Quaternion : ♯ᶜ ℍ⟨ R ⟩ ≡ ♯ᶜ R ^ₙ 4
+    mk-Quaternion = mk-QuaternionAlgebra _ _ _
+
+    pub mk-Quaternion_of_Infinite : ⦃infR : Infinite R⦄ → ♯ᶜ ℍ⟨ R ⟩ ≡ ♯ᶜ R
+    mk-Quaternion_of_Infinite = mk-QuaternionAlgebra_of_Infinite _ _ _
+
+    -- The cardinality of the quaternions, as a set.
+    pub mk-univ-Quaternion : ♯ᶜ ↥ (Set.univ {α = ℍ⟨ R ⟩}) ≡ ♯ᶜ R ^ₙ 4
+    mk-univ-Quaternion = mk-univ-QuaternionAlgebra _ _ _
+
+    pub mk-univ-Quaternion_of_Infinite : ⦃infR : Infinite R⦄ → ♯ᶜ ↥ (Set.univ {α = ℍ⟨ R ⟩}) ≡ ♯ᶜ R
+    mk-univ-Quaternion_of_Infinite = mk-univ-QuaternionAlgebra_of_Infinite _ _ _
 
 -- ── rulesets
-pub ruleset simps = (Rack.act'_apply, Rack.self_act-act-eq, ShelfHom.map-act,
-    Rack.self_act-inv_act-eq, Rack.inv_act-act-eq, Rack.envel_action_prop, Rack.act-inv_act-eq,
-    Quandle.fix, Quandle.fix-inv, Rack.self_inv_act-act-eq, ShelfHom.to_fun-eq-coe,
-    Rack.inv_act_apply, Rack.op-act-op-eq, Rack.act'_symm_apply, Quandle.Conj.act-eq-Conj,
-    Rack.self_inv_act-inv_act-eq, Rack.op-inv_act-op-eq, ShelfHom.comp_apply)
-
-pub ruleset unmarked = (Quandle.Conj.quandle)
+pub ruleset simps = (QuaternionAlgebra.coe-add, QuaternionAlgebra.coe-neg,
+    QuaternionAlgebra.coe-mul, Quaternion.coe-mul, QuaternionAlgebra.star-coe, Quaternion.star-coe,
+    QuaternionAlgebra.coe-pow, Quaternion.coe-pow, Quaternion.im_idem,
+    QuaternionAlgebra.im_k-swap_equiv_symm_apply, QuaternionAlgebra.im_k-equiv_prod_symm_apply,
+    Quaternion.im_j-nat_cast, Quaternion.im_j-mul, QuaternionAlgebra.im_i-swap_equiv_apply,
+    QuaternionAlgebra.coe-basis_one_ijk-repr, Quaternion.im_j-int_cast, Quaternion.algebra_map_def,
+    QuaternionAlgebra.im_k-int_cast, Quaternion.im_j-rat_cast, QuaternionAlgebra.sub-im_self,
+    QuaternionAlgebra.coe-smul, Quaternion.re-mul, Quaternion.re-star, Quaternion.norm_sq-eq-zero,
+    Quaternion.coe-one, QuaternionAlgebra.coe-sub, Quaternion.re-equiv_prod_symm_apply,
+    Quaternion.coe-neg, Cardinal.mk-QuaternionAlgebra_of_Infinite, QuaternionAlgebra.im-add,
+    Quaternion.equiv_prod_apply, QuaternionAlgebra.sub-re_self,
+    QuaternionAlgebra.im_i-swap_equiv_symm_apply, Quaternion.im-nnrat_cast, Quaternion.im-rat_cast,
+    Quaternion.coe-add, Quaternion.im_k-of_scientific, Quaternion.im-nat_cast, Quaternion.coe-zpow,
+    QuaternionAlgebra.star-eq_self, QuaternionAlgebra.im-int_cast, Quaternion.star-eq-neg,
+    QuaternionAlgebra.im_i-int_cast, QuaternionAlgebra.im_i-coe, Quaternion.norm_sq_nonneg,
+    Quaternion.coe-div, QuaternionAlgebra.im-neg, Quaternion.im-neg, Quaternion.re-nat_cast,
+    QuaternionAlgebra.im_j-im, Quaternion.coe-star_ae, Quaternion.norm_sq-neg, Quaternion.star-smul,
+    QuaternionAlgebra.im_k-coe, QuaternionAlgebra.star-im, QuaternionAlgebra.coe-add_equiv_prod,
+    QuaternionAlgebra.im_j-swap_equiv_apply, Quaternion.im_k-nnrat_cast, Quaternion.im_k-im,
+    QuaternionAlgebra.re-swap_equiv_symm_apply, QuaternionAlgebra.im-star,
+    QuaternionAlgebra.coe_symm_add_equiv_tuple, Quaternion.re-nnrat_cast, Quaternion.im_k-int_cast,
+    QuaternionAlgebra.im_j-int_cast, Quaternion.coe-sub, QuaternionAlgebra.re-equiv_prod_symm_apply,
+    Quaternion.coe-smul, Quaternion.sub-im_self, QuaternionAlgebra.im_k-nat_cast,
+    QuaternionAlgebra.re-add-im, Quaternion.re-add-im, Cardinal.mk-Quaternion,
+    QuaternionAlgebra.coe-linear_equiv_tuple, Quaternion.im_i-mul, QuaternionAlgebra.coe_inj,
+    QuaternionAlgebra.coe_symm_add_equiv_prod, Quaternion.im_i-equiv_prod_symm_apply,
+    Quaternion.im_j-nnrat_cast, Quaternion.im_i-nat_cast, QuaternionAlgebra.im-smul,
+    QuaternionAlgebra.re-nat_cast, Quaternion.star-eq_self,
+    QuaternionAlgebra.im_j-swap_equiv_symm_apply, Quaternion.im_k-coe, Quaternion.im_j-im,
+    Quaternion.coe-inv, QuaternionAlgebra.star-smul, QuaternionAlgebra.coe-star_ae,
+    Quaternion.star-im, Quaternion.im-star, QuaternionAlgebra.im_k-im, Quaternion.im_i-im,
+    QuaternionAlgebra.im_j-coe, Quaternion.im_k-mul, Quaternion.equiv_tuple_symm_apply,
+    QuaternionAlgebra.coe-add_equiv_tuple, QuaternionAlgebra.coe-algebra_map,
+    Quaternion.im_j-equiv_prod_symm_apply, Quaternion.im_k-nat_cast, Quaternion.coe_inj,
+    QuaternionAlgebra.coe-one, Quaternion.im_k-rat_cast, QuaternionAlgebra.im_i-nat_cast,
+    QuaternionAlgebra.im_i-equiv_prod_symm_apply, Quaternion.norm_sq-star, Quaternion.im-smul,
+    QuaternionAlgebra.equiv_tuple_apply, QuaternionAlgebra.im-sub, Quaternion.im-sub,
+    Quaternion.im_i-rat_cast, QuaternionAlgebra.im_k-swap_equiv_apply, QuaternionAlgebra.coe-zero,
+    Quaternion.re-int_cast, QuaternionAlgebra.im-coe, QuaternionAlgebra.coe-of_nat,
+    QuaternionAlgebra.re-im, QuaternionAlgebra.re-swap_equiv_apply, Quaternion.norm_sq-le-zero,
+    QuaternionAlgebra.im_idem, QuaternionAlgebra.im_j-nat_cast,
+    Quaternion.im_k-equiv_prod_symm_apply, QuaternionAlgebra.reₗ_apply, Quaternion.im_j-coe,
+    QuaternionAlgebra.im_i-im, QuaternionAlgebra.im_j-equiv_prod_symm_apply,
+    QuaternionAlgebra.equiv_tuple_symm_apply, Quaternion.re-of_scientific,
+    Quaternion.im_i-of_scientific, Quaternion.sub-re_self, Quaternion.im-add,
+    Quaternion.im_i-nnrat_cast, Quaternion.re-rat_cast, QuaternionAlgebra.equiv_prod_apply,
+    QuaternionAlgebra.im-nat_cast, QuaternionAlgebra.im_jₗ_apply, Quaternion.im_i-coe,
+    Quaternion.im-int_cast, Quaternion.im_i-int_cast, Quaternion.equiv_tuple_apply,
+    Quaternion.im_j-of_scientific, QuaternionAlgebra.im_kₗ_apply, Quaternion.coe-zero,
+    QuaternionAlgebra.re-int_cast, QuaternionAlgebra.im_iₗ_apply, Quaternion.im-coe,
+    Quaternion.re-im, QuaternionAlgebra.coe-linear_equiv_tuple_symm)

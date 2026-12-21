@@ -1,18 +1,12 @@
--- expect: reject [IndexMismatch] v
+-- expect: reject [TypeMismatch] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The recursive argument of `vcons m` is at index `m` (docs/kernel/signatures.md: an argument
--- type `X ē'` names the instance). Here the outer length is right (suc (suc zero)) but the tail
--- handed to `vcons (suc zero)` is `vnil : Vec ℕ zero` where `Vec ℕ (suc zero)` is required: the
--- mismatch is found one constructor down, at the field, not at the top.
+-- Composition in a constructor treats a field of a closed type by hcom, not by com.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
+axiom A : Type 0
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil  : Vec A zero
-  vcons : (m : ℕ) → A → Vec A m → Vec A (suc m)
+data D : Type 0 where
+  c : A → D
 
-v : Vec ℕ (suc (suc zero))
-v = vcons (suc zero) zero vnil
+t : (a : A) → (Q : D → Type 0) → (φ : 𝔽) → Q (hcom 0 1 D [φ ↦ i. c a] (c a)) → Q (c (hcom 0 1 A [φ ↦ i. coe i 1 (_. A) a] (coe 0 1 (_. A) a)))
+t = λ a Q (φ : 𝔽) y. y

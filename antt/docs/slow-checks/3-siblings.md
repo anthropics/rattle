@@ -1,42 +1,66 @@
-# 3. Sibling facts by `refl` each repeat one long closed computation
+# 4. One closed computation is too long or too big for one evaluation
 
 *[The index](../slow-checks.md) has the looks and the words.*
 
 **Symptom.**
-Several facts `test_k (heavy p) ≡ true` are each proved by `refl`, each costly, at almost the same price.
+One `refl` stops at the step limit or at the memory limit.
+With the limit raised it ends, and steps and memory grow in proportion to the length of the run.
+`E4Whole`, 2²⁰ steps of a machine: E 63, K 1,947,413, 244 MB.
 
 **Why.**
-Each fact is checked in a task of its own, and what AnTT remembers of the calls that it has answered ends with the task.
+The run is one task, and a task frees no value before it ends.
 
-**Test.**
-First ask entry [7](7-function.md)'s question of the shared function.
-In look 1 the siblings' K agree to three digits or more; in look 2 their `body` lines share the long function.
-Three such facts took K 106,266, 106,254 and 106,257.
+**First, four questions.**
+
+1. Are both sides calls that should meet without a run?
+   Then entry [5](5-order.md) or [6](6-attempts.md).
+2. Does the cost grow faster than the run?
+   Then entry [7](7-function.md): such a function is refused in the same words, and a cut buys nothing.
+3. Need it be run at all?
+   Where the function has a law, use it: with the law below applied level by level, `E4Doubling` proves the same fact in E 14,699, K 3,319 for the whole file.
+4. Is it run more than once?
+   That goes by where the `refl` stands.
+   Give it a declaration of its own.
+
+| `E4Place`, 2¹⁴ steps | E | K |
+|---|---|---|
+| the whole right-hand side | 80 | 32,867 |
+| bound by a `let` | 65,635 | 32,867 |
+| a `where` helper | 133 | 32,990 |
+| in a clause that matches | 283 | 65,930 |
 
 **Cure.**
-Name the value, let the kernel check that it is the call's value in one place, and prove each fact along that equation.
+Raise the limit, if the machine has the room.
+Or cut the run into segments between states that are written down, prove each by `refl`, and join them by a law that is proved once, over variables.
 
 ```
-shared : ℕ   -- a name for the call:  antt nf --no-cache F.antt shared  prints its value
-shared = heavy 16
+split : (m n : ℕ) (s : St) → Id St (run (m + n) s) (run n (run m s))   -- the law
+unfolding run ◌+◌
+split zero n s = refl
+split (suc m) n s = split m n (step s)
 
-v : ℕ
-v = suc zero   -- what nf printed
+q : ℕ   -- a segment's length, behind a name
+q = pow2 18
 
-e : Id ℕ v (heavy 16)   -- the one place where the long call is run
-unfolding v heavy mod3 step3 pow2 ◌+◌
-e = refl
+seg0 : Id St (run q s0) s1   -- a segment; antt nf finds its end state (entry 3)
+unfolding q run step pow2 ◌+◌
+seg0 = refl
 
-fact1 : Id Bool (test1 (heavy 16)) true
-unfolding v test1 not is_zero
-fact1 = J ℕ v (λ x p. Id Bool (test1 x) true) refl (heavy 16) e
+half0 : Id St (run (q + q) s0) s2   -- a join: no line, so nothing is run
+half0 = trans (split q q s0) (trans (cong (run q) seg0) seg1)
+
+whole : Id St (run (pow2 20) s0) s1   -- the statement, unchanged
+unfolding q pow2
+whole = trans (split (q + q) (q + q) s0) (trans (cong (run (q + q)) half0) half1)
 ```
 
-That took K 106,240 for `e`, then 72, 61 and 92.
+`E4Cut`: four segments of K 524,396 and 59 MB each; a join K 24, `whole` 61, the law 175.
 
 **Price.**
-One run outside the proof, and an equation that forces the whole value, where a fact may look at a part only.
-It pays from the second sibling on.
-`antt nf` takes the name of a definition, opens all that it calls outside proofs, checks the file first, and stops at the step limit too.
-It counts several times K's steps for the same run: where a `refl` passes, it may want a higher `--step-limit`.
-For a value that is too large to print: entry [4](4-long-run.md), `--shared`.
+A cut buys tasks that fit the limits, not fewer steps: the file's K is 2,098,037.
+To find the states costs one more run.
+
+**A state too large to print.**
+`antt nf --shared FILE NAME` prints closed first-order data as the text of a module that keeps the value's sharing (`primer-goals.md` §3 says what it refuses).
+Save the text as a module of the project, and use its `NAME` as the written state; a `refl` shows that it is the value.
+`E4Shared`, a tree of 2⁴⁰ leaves: `antt nf` prints only a beginning; `--shared` says on stderr "printed as 10 definition(s); as a graph the value has 41 node(s)", and the `refl` takes K 101.

@@ -1,271 +1,221 @@
--- Modified by Anthropic, 2026-12-14
+//   Copyright Naoki Shibata and contributors 2010 - 2025.
+// Distributed under the Boost Software License, Version 1.0.
+//    (See accompanying file LICENSE.txt or copy at
+//          http://www.boost.org/LICENSE_1_0.txt)
+// Modified by Anthropic, 2026-12-14
 
--- What `lanes/estimates` computes in one lane, where the code for one float doesn't.
-use Prim.Native.Nat as N
-from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
-from Rattle.core.specs.Numbers.Elementary.Lanes use Relation
-from Rattle.core.specs.Numbers.Elementary.Models.Floats use Each, flag
-from Rattle.core.specs.Numbers.Elementary.Models.Four use lane
-use Rattle.core.specs.Numbers.Elementary.Models.Log as Log
-from Rattle.core.specs.Numbers.Elementary.Models.Narrow use is_clear
-use Rattle.core.specs.Numbers.Elementary.Models.NarrowArc as Arc
-use Rattle.core.specs.Numbers.Elementary.Models.NarrowTrig as Trig
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use
-    abs, from_bits, lit, mul_add, sqrt, to_bits, ◌*◌, ◌+◌, ◌-◌, ◌/◌
-from Rattle.core.specs.Numbers.Elementary.Models.Pairs use Test
-from Rattle.core.specs.Numbers.Elementary.Models.Trig use magic
-from Rattle.core.specs.Numbers.Elementary.Models.Wide use narrowed, widened
-from Rattle.core.specs.Numbers.F64 use NotNan
-from Rattle.core.specs.Numbers.Simd use u32, u64
-from RattleFloats.Ieee use
-    Float, binary32, binary64, canonicalize, fin, fits, le, lt, neg, of_bits, rounded
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Rounds use bit
-from RattleFloats.Value use IsFinite, val
-from RattleIntegers.Integer use ℤ
-from reals.Rational.Dec use T
-use reals.Rational.Rat as Q
-from reals.Rational.Rat use nat, ℚ, ◌≤◌
-from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.List use List, [], ◌∷◌
-from std.Path use ◌≡◌
+//! Estimates of the tangent, the inverse functions and `hypot`. But for `asin`, they repeat the short paths of `narrow`.
 
-abbrev one : Float
-one = lit 0x3ff0000000000000
+use crate::num::elementary::common::WHOLE;
+use crate::num::elementary::exact::Real;
+use crate::num::elementary::lanes::four::{Reals, reals};
 
-abbrev minus_one : Float
-minus_one = lit 0xbff0000000000000
+ghost { from Rattle.core.specs.Numbers.Elementary.Models.Four use Each, real };
 
-abbrev half : Float
-half = lit 0x3fe0000000000000
+const QUARTER_TURN: Real = 1.5707963267948966;
 
--- Horner's rule in the square, with the coefficients two at a time.
-abbrev pub by_pairs : Float → List Float → Float
-by_pairs _ [] = lit 0
-by_pairs _ [ a ] = a
-by_pairs x [ a, b ] = mul_add x b a
-by_pairs x (a ∷ b ∷ c ∷ rest) = mul_add (x * x) (by_pairs x (c ∷ rest)) (mul_add x b a)
+#[inline(always)]
+fn cubic(x: Reals, a: Real, b: Real, c: Real, d: Real) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.arc_model.cubic (real x.lanes i) a b c d }
+{
+    (x * x).mul_add(x.linear(d, c), x.linear(b, a))
+}
 
--- ---- Exponentials
+#[inline(always)]
+pub(super) fn tan(x: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.tan (real x.lanes i) }
+{
+    let (rate, shift) = (reals(0.3183098863810301), reals(WHOLE));
+    let high = x * rate + (shift - x.mul_add(rate, shift));
+    let low = x * reals(-1.972394111648692e-10);
+    x.if_below(
+        reals(0.25),
+        small_tan(x),
+        dividend(high + low) / divisor(high, low),
+    )
+}
 
-abbrev pub rate : Float
-rate = lit 0x3ff71547652b82fe
+#[inline(always)]
+fn small_tan(x: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.narrow_trig_model.small_tan (real x.lanes i) }
+{
+    let square = x * x;
+    let fourth = square * square;
+    let lower = square.linear(0.13333331267829995, 0.33333333342463006);
+    let upper = fourth.mul_add(
+        reals(0.009557472603146376),
+        square.linear(0.021821163161246833, 0.053969768798523554),
+    );
+    (square * x).mul_add(fourth.mul_add(upper, lower), x)
+}
 
-abbrev pub shift : Float
-shift = lit 0x43380000000003ff
+/// Here and in `divisor`, the angle is in half turns.
+#[inline(always)]
+fn dividend(r: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.narrow_trig_model.dividend (real r.lanes i) }
+{
+    let moved = r.mul_add(r, reals(13.752061738359071));
+    let half = moved.mul_add(moved, reals(-1310.5780566055325));
+    reals(0.0025625742994016976)
+        * r
+        * half.mul_add(half, moved.linear(67912.62768678338, -2196401.3166492367))
+}
 
-abbrev pub shifted : Float → Float
-shifted x = mul_add x rate shift
+#[inline(always)]
+fn divisor(high: Reals, low: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.narrow_trig_model.divisor (real high.lanes i, real low.lanes i) }
+{
+    let r = high + low;
+    let poles = low.mul_add(high + r, high.mul_add(high, reals(-0.25)));
+    let moved = r.mul_add(r, reals(-4.6));
+    poles * moved.mul_add(moved, reals(-5.5225))
+}
 
-abbrev pub twos : Float → Float
-twos x = shifted x - shift
+#[inline(always)]
+pub(super) fn asin(x: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.asin (real x.lanes i) }
+{
+    // From a half on, it finds half of what the angle lacks of a quarter turn.
+    let half = reals(0.5);
+    let lack = x.mul_add(reals(-0.5), half);
+    let (sine, square) = (
+        x.if_below(half, x, lack.sqrt()),
+        x.if_below(half, x * x, lack),
+    );
+    let angle = sine * over_sine(square);
+    x.if_below(half, angle, angle.linear(-2.0, QUARTER_TURN))
+}
 
-unfoldable pub growth_terms : List Float
-growth_terms = [ lit 0x3fefffffffff606a, lit 0x3fdfffffffff054b, lit 0x3fc5555557ebf94a,
-    lit 0x3fa5555558248e8b, lit 0x3f81110a59a738a1, lit 0x3f56c163088aff1b, lit 0x3f2a17ed47d35c79,
-    lit 0x3efa17d53cd5a8fe ]
+/// An angle over its sine, which is a half at most, from the sine's square.
+#[inline(always)]
+fn over_sine(square: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.over_sine (real square.lanes i) }
+{
+    let fourth = square * square;
+    let ratio = fourth.mul_add(
+        reals(0.033198426098578544),
+        square.linear(0.0016750785351212628, 0.020778922839288866),
+    );
+    let ratio = fourth.mul_add(
+        ratio,
+        square.linear(0.021835121061109148, 0.03043053345348718),
+    );
+    let ratio = fourth.mul_add(
+        ratio,
+        square.linear(0.04464041109034109, 0.07500006136340984),
+    );
+    fourth.mul_add(
+        ratio,
+        square.linear(0.16666666607534178, 1.0000000000009386),
+    )
+}
 
-abbrev pub growth : Float → Float
-growth r = r * by_pairs r growth_terms
+#[inline(always)]
+pub(super) fn acos(x: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.acos (real x.lanes i) }
+{
+    let (size, quarter) = (x.abs(), reals(QUARTER_TURN));
+    let turn = x.if_below(reals(0.0), reals(-1.5707963267948966), quarter);
+    (reals(1.0) - size)
+        .sqrt()
+        .mul_add(turn * ratio(size), quarter - turn)
+}
 
-unfoldable pub parts : Float → Float × Float
-parts x = (from_bits (N.◌*◌ (to_bits (shifted x)) (2 ^ 52) % 2 ^ 64),
-    growth (mul_add (twos x) (lit 0xbfe62e42fefa39ef) x))
+#[inline(always)]
+fn ratio(x: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.narrow_arc_model.ratio (real x.lanes i) }
+{
+    let low = cubic(
+        x,
+        0.9999999999931967,
+        -0.1366197703164966,
+        0.05669001036479649,
+        -0.0323336505194282,
+    );
+    let middle = cubic(
+        x,
+        0.02142077145799306,
+        -0.015383897494816865,
+        0.011347962453699149,
+        -0.00798357923206497,
+    );
+    let high = cubic(
+        x,
+        0.004833272139656504,
+        -0.0022223469858332723,
+        0.0006600202573674778,
+        -9.247596775532455e-5,
+    );
+    let fourth = (x * x) * (x * x);
+    fourth.mul_add(fourth.mul_add(high, middle), low)
+}
 
-abbrev pub exp : Float → Float
-exp x = mul_add (parts x).0 (parts x).1 (parts x).0
+#[inline(always)]
+pub(super) fn atan(x: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.narrow_arc_model.atan (real x.lanes i) }
+{
+    let t = x.abs();
+    let first = factor(
+        t,
+        0.19625538583193147,
+        0.9158473023959859,
+        0.02623832428544261,
+        0.0518830674657887,
+    );
+    let second = factor(
+        t,
+        0.8005627849509367,
+        0.28389583264370655,
+        0.12229750354227314,
+        -0.02698712739564381,
+    );
+    let top = x * first * second;
 
-abbrev pub exp_m1 : Float → Float
-exp_m1 x = mul_add (parts x).0 (parts x).1 ((parts x).0 - one)
+    let first = factor(
+        t,
+        0.14247574461923543,
+        0.9848750124141449,
+        0.004468686490937893,
+        0.037379956053390895,
+    );
+    let second = factor(
+        t,
+        0.7438728483690623,
+        0.5012080054702532,
+        0.16577451040936425,
+        0.00989117216020425,
+    );
+    top / (t.linear(0.636619772366464, 0.6865932049803034) * first * second)
+}
 
-abbrev pub cosh : Float → Float
-cosh x = (exp x + one / exp x) * half
+#[inline(always)]
+fn factor(t: Reals, a: Real, b: Real, c: Real, d: Real) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.narrow_arc_model.factor (real t.lanes i) a b c d }
+{
+    let moved = t + reals(a);
+    let half = moved.mul_add(moved, reals(b));
+    half.mul_add(half, moved.linear(c, d))
+}
 
-abbrev pub sinh : Float → Float
-sinh x = (exp_m1 x + exp_m1 x / (exp_m1 x + one)) * half
+/// It is 0, which is never sure, where the slope is extreme.
+#[inline(always)]
+pub(crate) fn atan2(y: Reals, x: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.atan2 (real y.lanes i) (real x.lanes i) }
+{
+    let (slope, zero) = (y / x, reals(0.0));
+    let turn = y.if_below(zero, reals(-1.0), reals(1.0))
+        * x.if_below(zero, reals(3.141592653589793), zero);
+    let size = slope.abs();
+    reals(1e-30).if_below(
+        size,
+        size.if_below(reals(1e30), turn + atan(slope), zero),
+        zero,
+    )
+}
 
-abbrev pub tanh : Float → Float
-tanh x = exp_m1 (x + x) / (exp_m1 (x + x) + lit 0x4000000000000000)
-
--- The bits of a NaN may be any.
-abbrev pub Counts : Float → Type 0
-Counts x = NotNan (shifted x)
-
-abbrev pub IsExp : Relation
-IsExp x y = Counts x → y ≡ exp x
-
-abbrev pub IsExpM1 : Relation
-IsExpM1 x y = Counts x → y ≡ exp_m1 x
-
-abbrev pub IsCosh : Relation
-IsCosh x y = Counts x → y ≡ cosh x
-
-abbrev pub IsSinh : Relation
-IsSinh x y = Counts x → y ≡ sinh x
-
-abbrev pub IsTanh : Relation
-IsTanh x y = Counts (x + x) → y ≡ tanh x
-
--- ---- Logarithms
-
-unfoldable pub ratio_terms : List Float
-ratio_terms = [ lit 0x3ffffffffffffef2, lit 0x3fe5555555690b49, lit 0x3fd999995dfc27fc,
-    lit 0x3fd249457eb25fc8, lit 0x3fcc616425557035, lit 0x3fc9231970a0d4d2 ]
-
-abbrev pub small_ln : Float → Float
-small_ln m = let s = (m - one) / (m + one) in s * by_pairs (s * s) ratio_terms
-
-unfoldable pub ln_of : Float → Float
-ln_of x =
-    let it = Log.split (to_bits x) Log.usual in
-    mul_add it.0 (lit 0x3fe62e42fefa39ef) (small_ln it.1)
-
-abbrev pub Unless : (test : Bool) (instead result : Float) → Type 0 → Type 0
-Unless test instead result Otherwise = (test ≡ true → result ≡ instead) × (test ≡ false → Otherwise)
-
-abbrev pub small : Float
-small = lit 0x3f20000000000000
-
-abbrev pub tiny : Float
-tiny = lit 0x3e30000000000000
-
-abbrev pub IsLn : Relation
-IsLn x y = NotNan x → y ≡ ln_of x
-
-abbrev pub IsLn1p : Relation
-IsLn1p x y = Unless (lt (abs x) tiny) x y (IsLn (x + one) y)
-
-abbrev pub IsAsinh : Relation
-IsAsinh x y = Unless (lt x small) x y (IsLn (x + sqrt (mul_add x x one)) y)
-
-abbrev pub IsAcosh : Relation
-IsAcosh x = IsLn (x + sqrt (mul_add x x minus_one))
-
-abbrev pub IsAtanh : Relation
-IsAtanh x y =
-    let ratio = (one + x) / (one - x) in
-    Unless (lt x small) x y (NotNan ratio → y ≡ ln_of ratio * half)
-
-abbrev pub IsCbrt : Relation
-IsCbrt x y = NotNan x → IsExp (lit 0x3fd5555555555555 * ln_of x) y
-
-abbrev pub IsPower : Float → Relation
-IsPower x y z =
-    let exponent = y * ln_of x in
-    NotNan x
-    → Unless (not (lt (abs exponent) (lit 0x4059000000000000))) (lit 0) z (IsExp exponent z)
-
--- ---- Angles
-
-abbrev pub tan : Float → Float
-tan x =
-    cond (lt x (lit 0x3fd0000000000000)) (Trig.small_tan x)
-      (Trig.tangent ((Trig.nearest_step x Trig.short_rate.0 magic).1, x * Trig.short_rate.1))
-
-unfoldable pub sine_terms : List Float
-sine_terms = [ lit 0x3ff0000000001083, lit 0x3fc5555554103fc1, lit 0x3fb333343ac0fb8e,
-    lit 0x3fa6db1ba36d0fbc, lit 0x3f9f292e87ee2492, lit 0x3f965bf22b725835, lit 0x3f954711e829d568,
-    lit 0x3f5b71c9e1b371be, lit 0x3fa0ff6254be7fa9 ]
-
-abbrev pub over_sine : Float → Float
-over_sine square = by_pairs square sine_terms
-
-abbrev pub asin_by : (is_small : Bool) → Float → Float
-asin_by is_small x =
-    let lack = mul_add x (lit 0xbfe0000000000000) half in
-    let angle = cond is_small x (sqrt lack) * over_sine (cond is_small (x * x) lack) in
-    cond is_small angle (mul_add angle (lit 0xc000000000000000) (lit 0x3ff921fb54442d18))
-
-abbrev pub asin : Float → Float
-asin x = asin_by (lt x half) x
-
-abbrev pub acos : Float → Float
-acos x =
-    Arc.any_acos (abs x) (cond (lt x (lit 0)) (lit 0xbff921fb54442d18) (lit 0x3ff921fb54442d18))
-
-abbrev pub turn : (is_below is_left : Bool) → Float
-turn is_below is_left = cond is_below minus_one one * cond is_left (lit 0x400921fb54442d18) (lit 0)
-
-abbrev pub atan2 : (y x : Float) → Float
-atan2 y x =
-    let angle = turn (lt y (lit 0)) (lt x (lit 0)) + Arc.atan (y / x) in
-    cond (lt (lit 0x39b4484bfeebc2a0) (abs (y / x)))
-      (cond (lt (abs (y / x)) (lit 0x46293e5939a08cea)) angle (lit 0)) (lit 0)
-
-abbrev pub hypot : (x y : Float) → Float
-hypot x y = sqrt (x * x + y * y)
-
--- ---- From an `f32` to an estimate, and back
-
-abbrev pub is_between : (by_size : Bool) (low high : Float) → Test
-is_between by_size low high x =
-    let size = abs (canonicalize x) in
-    let it = cond by_size size (canonicalize x) in
-    (le (of_bits binary32 0x0f4ad2f8) size && le (canonicalize low) it) && le it (canonicalize high)
-
-abbrev pub signed : ℕ → Float
-signed bits = widened (u64.and (u64.add bits 0x380000000) 0x47fffffff)
-
-unfoldable pub narrowed_if_moderate : ℕ → ℕ × Bool
-narrowed_if_moderate bits =
-    let high = N.◌/◌ (u64.add bits 0x0800000010040000) (2 ^ 32) in
-    ((narrowed bits).0,
-      (narrowed bits).1 && u32.lt (u32.add (u32.shl high 1) 0x7fa00000) 0x1f200000)
-
-pub record Inside (low high : ℚ) (x : Float) : Type 0 where
-  pub fit : T (fits binary32 x)
-  pub good : Good x
-  pub range : (bit 97 ≤ Q.abs (val x)) × (low ≤ val x) × (val x ≤ high)
-
-abbrev pub largest : ℚ
-largest = nat (N.◌*◌ 3 (2 ^ 125))
-
-abbrev pub AreLimits : (low high : Float) → Type 0
-AreLimits low high = IsFinite low × IsFinite high × (Q.neg largest ≤ val low) × (val high ≤ largest)
-
-abbrev pub IsSure : Float → Type 0
-IsSure y = Good y × (bit 125 ≤ Q.abs (val y)) × (is_clear y ≡ true)
-
--- It is neither 0 nor a NaN.
-abbrev pub IsProper : Float → Type 0
-IsProper r = (s : Bool) × (m : ℕ) × (e : ℤ) × (fin s (N.suc m) e ≡ r)
-
-unfoldable pub Serves : (is_odd : Bool) (low high : Float) → Relation → Relation
-Serves is_odd low high Gives x y =
-    let r = rounded binary32 y in
-    AreLimits low high
-    × (Inside (val low) (val high) x
-        → IsSure y
-        → IsProper r
-        → Gives x r × (is_odd ≡ true → Gives (neg x) (neg r)))
-
-unfoldable pub ServesTwo : (low : Float) → (Float → Relation) → Float → Relation
-ServesTwo low Gives x y z =
-    AreLimits low (of_bits binary32 0x7e967699)
-    × (Inside (val low) largest x
-        → Inside (Q.neg largest) largest y
-        → IsSure z
-        → Gives x y (rounded binary32 z))
-
-abbrev pub OnBits : (is_odd : Bool) (low high : Float) → Relation → (x bits : ℕ) → Type 0
-OnBits is_odd low high Gives x bits =
-    (y : Float) × T (fits binary64 y)
-    × (to_bits y ≡ bits)
-    × Serves is_odd low high Gives (cond is_odd (widened x) (signed x)) (canonicalize y)
-
-abbrev pub OnBitsOfTwo : (low : Float) → (Float → Relation) → (x y bits : ℕ) → Type 0
-OnBitsOfTwo low Gives x y bits =
-    (z : Float) × T (fits binary64 z)
-    × (to_bits z ≡ bits)
-    × ServesTwo low Gives (signed x) (signed y) (canonicalize z)
-
-abbrev pub AreRightOfTwo : (count : ℕ) (low : Float)
-    → (Float → Relation)
-    → (x y values : List Float) (sure : List ℤ) → Type 0
-AreRightOfTwo count low Gives x y values sure =
-    let high = of_bits binary32 0x7e967699 in
-    Each count λ i.
-      flag sure i ≡ true
-      → is_between false low high (lane x i) ≡ true
-      → is_between false (of_bits binary32 0xfe967699) high (lane y i) ≡ true
-      → Gives (lane x i) (lane y i) (lane values i)
+#[inline(always)]
+pub(crate) fn hypot(x: Reals, y: Reals) -> Reals
+    ensures { Each λ i. real result.lanes i ≡ specs.lane_model.hypot (real x.lanes i) (real y.lanes i) }
+{
+    (x * x + y * y).sqrt()
+}

@@ -1,373 +1,274 @@
--- Copyright (c) 2022 Yakov Pechersky. All rights reserved.
+-- Copyright (c) 2021 Yakov Pechersky. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yakov Pechersky
+-- Authors: Yakov Pechersky, Chris Hughes
 -- Modified by Anthropic, 2026-12-13
 --
--- # Dropping or taking from lists on the right
---
--- Taking or removing element from the tail end of a list
+-- # List duplicates
 --
 -- ## Main definitions
 --
--- - `List.rdrop n`: drop `n : ℕ` elements from the tail
--- - `List.rtake n`: take `n : ℕ` elements from the tail
--- - `List.rdrop_while p`: remove all the elements from the tail of a list until it finds the first
---   element for which `p : α → Bool` returns false. This element and everything before is returned.
--- - `List.rtake_while p`: Returns the longest terminal segment of a list for which `p : α → Bool`
---   returns true.
---
--- ## Implementation detail
---
--- The two predicate-based methods operate by performing the regular "from-left" operation on
--- `List.reverse`, followed by another `List.reverse`. The other two rely on `List.length l`.
+-- * `List.Duplicate x l` is an inductive property that holds when `x` is a duplicate in `l`
 
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_sub as Nat-has_sub
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Data.List as Up
-from mathlib.Instances.Parts.Base use basics, lists
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Core.Core use lawful_beq_of_decidable_eq
+from mathlib.Core.Data.List.Basic use List-Sublist-encodes, List-Sublist-mere, ◌<+◌
+from mathlib.Core.Prelude use And-decidable, Decidable, DecidableEq, beq_of_decidable_eq, dite
+use mathlib.Core.Prelude.Decidable
+from mathlib.Core.SimpLemmas use not-and
+from mathlib.Instances.Parts.Base use basics, class_codes, lists
 from mathlib.Prelude.Base use
-    Bool, Coded, El, List, ap, ap₂, by_em, dec, false, in_eq, out_eq, out_false, refl, subst, suc,
-    sym, true, zero, ℕ, -◌, ◌++◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌
-from mathlib.Prelude.Basic use
-    Bool-decidable_eq, Nat-dec_le, ite-eq_left, ite-eq_right, of_decide-eq-true, if◌then◌else◌,
-    ◌<+:◌, ◌<:+◌
+    Coded, El, List, Mere, Nonemptyᵖ, ap, by_em, dec, in_all₃, in_and, in_refl, logic,
+    no_confusion_of_nat, nonempty_elim, obtain, or_elim, or_inl, or_inr, out_and, out_eq, out_false,
+    out_not, prf, refl, subst, suppose_not, sym, Π_congr, Ω, ↔-false, ↔-true, ∀ᵖ, ∃, ∨-false, ◌→ᵖ◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⊆ₗᵖ◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
 from std.List use [], ◌∷◌
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-mod Bool where
-  pub from mathlib.Core.Core.Bool use of_not-eq-true
-  pub from mathlib.Core.Data.Bool.Bool use false-eq-true
+
 pub mod List where
-  pub from mathlib.Core.Data.List.Basic.List use
-      append-nil, drop-nil, drop-succ-cons, length-append, nil-append, reverse-cons, take-nil
+  pub from mathlib.Core.Data.List.Basic.List use Nodup, Sublistᵖ, count
+  pub from mathlib.Core.Data.List.Count.List use replicate-sublist_iff
   pub from mathlib.Core.Data.List.Lemmas.List use
-      append-eq-nil_iff, cons-ne_self, get_last-append_of_ne-nil, get_last-reverse, length-reverse,
-      mem-reverse, reverse-append, reverse-eq-nil_iff, reverse-eq_iff, reverse-reverse,
-      reverse-singleton
-  pub from mathlib.Core.Data.List.Nat.TakeDrop.List use
-      drop-append, drop-append_of_le-length, take-append, take-length-add-append
-  pub from mathlib.Core.Data.List.Sublist.List use
-      drop_while-suffix, reverse-prefix, reverse-suffix, take_while-prefix
-  pub from mathlib.Core.Data.List.TakeDrop.List use
-      drop-drop, drop-length, drop_left, head-drop_while-not, take-length,
-      take_while-append-drop_while
+      mem-cons_of_mem, mem-cons_self, mem-nil_iff, ne-nil_of_mem
+  pub from mathlib.Core.Data.List.Sublist.List use cons-sublist-cons, singleton-sublist, sublist-nil
   pub from mathlib.Core.Prelude.List use length
-  pub from mathlib.Data.List.Induction.List use reverse_rec_on
-  pub from mathlib.Data.List.TakeWhile.List use
-      drop_while-eq-nil_iff, drop_while-eq_self_iff, drop_while-get-zero-not, mem-take_while_imp,
-      take_while-eq_self_iff
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use
-      drop, drop_while, get_last, reverse, reverse_aux, take, take_while
+  pub from mathlib.Data.List.Basic.List use sublist-cons_of_sublist
 
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use sub-eq-zero_of_le
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use sub-le, zero-lt-succ
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
+  pub mod Nodup where
+    pub from mathlib.Data.List.Nodup.List.Nodup use iff_sublist
 
-  pub mod Simproc where
-    pub from mathlib.Core.Data.Nat.Simproc.Nat.Simproc use add-sub-add-le
+  pub mod Sublist where
+    pub from mathlib.Core.Data.List.Basic.List.Sublist use cons, cons_cons, rec, slnil, «unfold»
+    pub from mathlib.Core.Data.List.Sublist.List.Sublist use subset
+
+  pub mod Subset where
+    pub from mathlib.Core.Data.List.Basic.List.Subset use «unfold»
+
+mod Prf where
+  pub from mathlib.Base.Mere.Prf use «open»
+  pub from mathlib.Base.Prop.Prf use map
 
 pub mod List where
-  mod _ {ℓ} {α : Type ℓ} (l : List α) (n : ℕ) where
-    -- Drop `n` elements from the tail end of a list.
-    unfoldable pub rdrop : List α
-    rdrop = take (length l - n) l
+  pub mod Duplicate where
+    pub data Duplicateᴰ {ℓ} {α : Type ℓ} (x : α) : List α → Type ℓ where
+      cons_memᴰ : (l : List α) → x ∈ l → Duplicateᴰ x (x ∷ l)
+      cons_duplicateᴰ : (y : α) (l : List α) → Duplicateᴰ x l → Duplicateᴰ x (y ∷ l)
 
-    -- Take `n` elements from the tail end of a list.
-    unfoldable pub rtake : List α
-    rtake = drop (length l - n) l
+  pub from Duplicate use Duplicateᴰ
+
+  unfoldable pub Duplicateᵖ {ℓ} : {α : Type ℓ} (x : α) → List α → Ω
+  Duplicateᵖ x l = ⟪ Duplicateᴰ x l ⟫
+
+  pub mod Duplicate where
+    mod _ {ℓ} {α : Type ℓ} {x : α} {l : List α} where
+      pub close : Duplicateᴰ x l → El (Duplicateᵖ x l)
+      unfolding Duplicateᵖ
+      close = prf
+
+      pub «open» {κ} :
+          {Goal : Type κ} ⦃mGoal : Mere Goal⦄ → El (Duplicateᵖ x l) → (Duplicateᴰ x l → Goal) → Goal
+      unfolding Duplicateᵖ
+      «open» = Prf.open
+
+  -- Property that an element `x : α` of `l : List α` can be found in the list more than once.
+  abbrev pub Duplicate {ℓ} : {α : Type ℓ} (x : α) → List α → Type 0
+  Duplicate x l = El (Duplicateᵖ x l)
+
+  pub mod Duplicate where
+    pub cons_mem {ℓ} : {α : Type ℓ} {x : α} {l : List α} → x ∈ l → Duplicate x (x ∷ l)
+    unfolding Duplicateᵖ
+    cons_mem {l} h = prf (cons_memᴰ l h)
+
+    pub cons_duplicate {ℓ} :
+        {α : Type ℓ} {x y : α} {l : List α} → Duplicate x l → Duplicate x (y ∷ l)
+    unfolding Duplicateᵖ
+    cons_duplicate {y} {l} h = Prf.map (cons_duplicateᴰ y l) h
+
+  pub mod Mem where
+    pub Duplicate-cons_self {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} (h : x ∈ l) → Duplicate x (x ∷ l)
+    Duplicate-cons_self h = Duplicate.cons_mem h
+
+  pub mod Duplicate where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} where
+      pub Duplicate-cons : (h : Duplicate x l) (y : α) → Duplicate x (y ∷ l)
+      Duplicate-cons h y = cons_duplicate h
+
+      pub mem : (h : Duplicate x l) → x ∈ l
+      unfolding Duplicateᵖ Nonemptyᵖ
+      mem h = nonempty_elim h (go l)
+        where
+          go : (k : List α) → Duplicateᴰ x k → x ∈ k
+          go _ (cons_memᴰ k m) = List.mem-cons_self
+          go _ (cons_duplicateᴰ z k d) = mem-cons_of_mem z (go k d)
+
+      pub mem-cons_self : (h : Duplicate x (x ∷ l)) → x ∈ l
+      mem-cons_self h =
+          «open» h
+            (λ d. elim d as (λ a _. x ∷ l ≡ a → x ∈ l) [
+              | cons_memᴰ l' h ↦ λ h''. let tail_eq : l ≡ l' = cc only h'' in rw (← tail_eq) at h
+              | cons_duplicateᴰ _ l' h ↦ λ h''.
+                  let tail_eq : l ≡ l' = cc only h'' in
+                  let h₃ = rw (← tail_eq) at (close h) in mem h₃
+            ])
+            refl
+
+      pub cons_self_iff : Duplicate x (x ∷ l) ↔ x ∈ l
+      cons_self_iff = search (Mem.Duplicate-cons_self, mem-cons_self)
+
+      pub ne-nil : (h : Duplicate x l) → l ≢ []
+      ne-nil h = λ H. (mem-nil_iff x).0 (subst (λ k. x ∈ k) H (mem h))
+
+  pub not-Duplicate-nil {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (x : α) → ¬ Duplicate x []
+  not-Duplicate-nil x = search Duplicate.ne-nil
+
+  pub mod Duplicate where
+    pub ne-singleton {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} (h : Duplicate x l) (y : α) → l ≢ y ∷ []
+    unfolding Duplicateᵖ Nonemptyᵖ
+    ne-singleton {α} {l} {x} h y = λ H. nonempty_elim h λ d. t l d (ap tl H)
+      where
+        tl : List α → List α
+        tl [] = []
+        tl (a ∷ s) = s
+
+        isC : List α → Type 0
+        isC [] = ⊥
+        isC (a ∷ s) = Unit
+
+        nn : (k : List α) → Duplicateᴰ x k → k ≢ []
+        nn _ (cons_memᴰ k m) = λ e. absurd (subst isC e tt)
+        nn _ (cons_duplicateᴰ z k d) = λ e. absurd (subst isC e tt)
+
+        t : (k : List α) → Duplicateᴰ x k → tl k ≢ []
+        t _ (cons_memᴰ k m) = ne-nil_of_mem m
+        t _ (cons_duplicateᴰ z k d) = nn k d
+
+  pub not-Duplicate-singleton {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (x y : α) → ¬ Duplicate x [ y ]
+  not-Duplicate-singleton x y = grind Duplicate.ne-singleton
+
+  pub mod Duplicate where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      pub elim_nil : {x : α} (h : Duplicate x []) → ⊥
+      elim_nil h = search not-Duplicate-nil
+
+      pub elim_singleton : {x y : α} (h : Duplicate x [ y ]) → ⊥
+      elim_singleton h = search not-Duplicate-singleton
+
+      mod _ {l : List α} {x y : α} where
+        pub cons_iff : Duplicate x (y ∷ l) ↔ y ≡ x × x ∈ l ∨₁ Duplicate x l
+        cons_iff = (λ h. «open» h (go l y),
+            λ h. or_elim h (λ (left, right). rw left (cons_self_iff.1 right)) cons_duplicate)
+          where
+            go : (l : List α) (y : α) → Duplicateᴰ x (y ∷ l) → y ≡ x × x ∈ l ∨₁ Duplicate x l
+            go l _ (cons_memᴰ _ hm) = or_inl (refl, hm)
+            go _ _ (cons_duplicateᴰ _ _ hm) = or_inr (close hm)
+
+        pub of_Duplicate-cons : (h : Duplicate x (y ∷ l)) (hx : x ≢ y) → Duplicate x l
+        of_Duplicate-cons h hx = or_elim (cons_iff.0 h) (λ p. absurd (hx (sym p.0))) λ d. d
+
+        pub cons_iff_of_ne : (hne : x ≢ y) → Duplicate x (y ∷ l) ↔ Duplicate x l
+        cons_iff_of_ne hne = (λ h. of_Duplicate-cons h hne, cons_duplicate)
+
+      pub mono_sublist :
+          {l : List α} {x : α} {l' : List α} (hx : Duplicate x l) (h : l <+ l') → Duplicate x l'
+      unfolding ◌⊆ₗᵖ◌
+      mono_sublist {x} hx h =
+          Sublist.rec {motive = λ l l' _. Duplicate x l → Duplicate x l'} (λ hx. hx)
+            (λ _ _ y _ IH hx. Duplicate-cons (IH hx) y)
+            (λ _ _ y h IH hx. cons_iff.1 (
+              or_elim (cons_iff.0 hx)
+                (λ (left, hx'').
+                  rw (← left)
+                    let hx₃ = rw (← left) at hx'' in
+                      simp (↔-true (Subset.unfold (Sublist.subset h) y hx₃), logic) tt)
+                λ hx. simp (↔-true (IH hx), logic) tt))
+            h hx
+
+    -- The contrapositive of `List.Nodup.iff_sublist`.
+    pub iff_sublist {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} {x : α} → Duplicate x l ↔ x ∷ x ∷ [] <+ l
+    iff_sublist {α} {l} {x} = go l
+      where
+        hd : α → List α → α
+        hd d [] = d
+        hd d (b ∷ t) = b
+
+        tl : List α → List α
+        tl [] = []
+        tl (b ∷ t) = t
+
+        go : (l : List α) → Duplicate x l ↔ x ∷ x ∷ [] <+ l
+        go [] = (λ d. absurd (not-Duplicate-nil x d),
+            λ s. absurd (out_false (no_confusion_of_nat length (sublist-nil.0 s))))
+        go (y ∷ l) =
+            by_em (x ≡ y)
+              (λ hx. rw hx (
+                Iff.trans cons_self_iff
+                  (Iff.trans (Iff.symm singleton-sublist) (Iff.symm cons-sublist-cons))))
+              λ hx. Iff.trans (cons_iff_of_ne hx) (
+                Iff.trans (go l) (sublist-cons_of_sublist y,
+                  λ h. dec (
+                    (out_and (
+                      Sublist.unfold _ _ h.out
+                        (λ a b.
+                          Sublistᵖ a b ∧ᵖ ∀ᵖ λ l'. b ≡ᵖ y ∷ l' →ᵖ a ≡ᵖ x ∷ x ∷ [] →ᵖ Sublistᵖ a l')
+                        (in_and Sublist.slnil.out (
+                          in_all₃
+                            λ l' e e2. absurd (out_false (no_confusion_of_nat length (out_eq e2)))))
+                        (λ l₁ l₂ a p. in_and (Sublist.cons a (dec (out_and p).0)).out (
+                          in_all₃ λ l' e e2.
+                            subst (λ m. El (Sublistᵖ l₁ m)) (ap tl (out_eq e)) (out_and p).0))
+                        λ l₁ l₂ a p. in_and (Sublist.cons_cons a (dec (out_and p).0)).out (
+                          in_all₃ λ l' e e2.
+                            absurd (hx (sym (ap (hd x) (out_eq e2)) ∙ ap (hd x) (out_eq e)))))).1
+                    ⬝ l
+                    ⬝ in_refl
+                    ⬝ in_refl)))
+
+  pub mod Nodup where
+    pub iff_forall_not-Duplicate {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} → Nodup l ↔ ((x : α) → ¬ Duplicate x l)
+    iff_forall_not-Duplicate =
+        Iff.trans iff_sublist (Π_congr λ x. Iff.not (Iff.symm Duplicate.iff_sublist))
+
+  pub exists_Duplicate_iff_not-Nodup {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {l : List α} → ∃ (λ (x : α). Duplicate x l) ↔ ¬ Nodup l
+  exists_Duplicate_iff_not-Nodup = (λ h. obtain h λ x hx H. Nodup.iff_forall_not-Duplicate.0 H x hx,
+      λ n. suppose_not λ k. n (Nodup.iff_forall_not-Duplicate.1 λ x d. k (∣ (x, d) ∣₁)))
+
+  pub mod Duplicate where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+      pub not-Nodup : {l : List α} {x : α} (h : Duplicate x l) → ¬ Nodup l
+      not-Nodup h = λ H. Nodup.iff_forall_not-Duplicate.0 H _ h
+
+      pub iff_two-le-count :
+          ⦃dα : DecidableEq α⦄ {l : List α} {x : α} → Duplicate x l ↔ 2 ≤ count x l
+      iff_two-le-count = Iff.trans iff_sublist replicate-sublist_iff
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub rdrop-nil : (n : ℕ) → rdrop {α = α} [] n ≡ []
-    unfolding rdrop
-    rdrop-nil n = take-nil
+    pub decidable_duplicate-not-Duplicate-cons :
+        (x y : α) (l : List α) (h : ¬ Duplicate x l) (hx : ¬ (y ≡ x × x ∈ l))
+        → ¬ Duplicate x (y ∷ l)
+    decidable_duplicate-not-Duplicate-cons x y l h hx =
+        simp (Duplicate.cons_iff, ↔-false h, ∨-false, not-and, logic) (simp not-and at hx)
 
-    pub rdrop-zero : (l : List α) → rdrop l 0 ≡ l
-    unfolding rdrop Nat.sub
-    rdrop-zero l = take-length
+    instance abbrev pub decidable_duplicate :
+        ⦃dα : DecidableEq α⦄ (x : α) (l : List α) → Decidable (Duplicateᵖ x l)
+    decidable_duplicate x [] = Decidable.is_false (not-Duplicate-nil x)
+    decidable_duplicate x (y ∷ l') =
+        dite (Duplicateᵖ x l') ⦃h = decidable_duplicate x l'⦄
+          (λ h. Decidable.is_true (Duplicate.Duplicate-cons h y))
+          λ h.
+            dite (y ≡ᵖ x ∧ᵖ x ∈ᵖ l')
+              (λ hx. Decidable.is_true (
+                coe 1 0 (i. Duplicate x (out_eq (hx ⬝₀) i ∷ l')) (Mem.Duplicate-cons_self (hx ⬝₁))))
+              λ hx.
+                Decidable.is_false
+                  (decidable_duplicate-not-Duplicate-cons x y l' (out_not h) (dec hx))
 
-    pub rdrop-eq-reverse-drop-reverse :
-        (l : List α) (n : ℕ) → rdrop l n ≡ reverse (drop n (reverse l))
-    unfolding rdrop drop reverse reverse_aux take Nat.sub
-    rdrop-eq-reverse-drop-reverse l n =
-        reverse_rec_on {motive = λ l. (n : ℕ) → rdrop l n ≡ reverse (drop n (reverse l))} l
-          (λ n. take-nil ∙ ap reverse (sym drop-nil))
-          (λ xs x IH n.
-            elim n as (λ n. rdrop (xs ++ x ∷ []) n ≡ reverse (drop n (reverse (xs ++ x ∷ [])))) [
-              | zero ↦
-                  ap (λ m. take m (xs ++ x ∷ [])) (length-append {as' = xs})
-                  ∙ take-length-add-append 1
-                  ∙ sym (reverse-reverse (xs ++ x ∷ []))
-              | suc n ↦
-                  ap (λ m. take m (xs ++ x ∷ []))
-                    (ap (◌- (n + 1)) (length-append {as' = xs})
-                      ∙ Nat.Simproc.add-sub-add-le (length xs) n {b = 1} {d = 1}
-                          (dec (of_decide-eq-true refl)))
-                  ∙ take-append
-                  ∙ ap₂ ◌++◌ (IH n)
-                      (ap (λ m. take m [ x ]) (Nat.sub-eq-zero_of_le (Nat.sub-le (length xs) n)))
-                  ∙ append-nil _
-                  ∙ ap (λ y. reverse (drop (n + 1) y)) (sym (reverse-append {as' = xs}))
-            ])
-          n
-
-    pub rdrop-concat-succ : (l : List α) (n : ℕ) (x : α) → rdrop (l ++ x ∷ []) (n + 1) ≡ rdrop l n
-    rdrop-concat-succ l n x = rw (rdrop-eq-reverse-drop-reverse (l ++ x ∷ []) (n + 1),
-        rdrop-eq-reverse-drop-reverse l n, reverse-append, reverse-singleton, drop-succ-cons)
-
-    pub rtake-nil : (n : ℕ) → rtake {α = α} [] n ≡ []
-    unfolding rtake
-    rtake-nil n = drop-nil
-
-    pub rtake-zero : (l : List α) → rtake l 0 ≡ []
-    unfolding rtake Nat.sub
-    rtake-zero l = drop-length
-
-    pub rtake-eq-reverse-take-reverse :
-        (l : List α) (n : ℕ) → rtake l n ≡ reverse (take n (reverse l))
-    unfolding rtake drop reverse reverse_aux take Nat.sub
-    rtake-eq-reverse-take-reverse l n =
-        reverse_rec_on {motive = λ l. (n : ℕ) → rtake l n ≡ reverse (take n (reverse l))} l
-          (λ n. drop-nil ∙ ap reverse (sym take-nil))
-          (λ xs x IH n.
-            elim n as (λ n. rtake (xs ++ x ∷ []) n ≡ reverse (take n (reverse (xs ++ x ∷ [])))) [
-              | zero ↦ drop-length {l = xs ++ x ∷ []}
-              | suc n ↦
-                  ap (λ m. drop m (xs ++ x ∷ []))
-                    (ap (◌- (n + 1)) (length-append {as' = xs})
-                      ∙ Nat.Simproc.add-sub-add-le (length xs) n {b = 1} {d = 1}
-                          (dec (of_decide-eq-true refl)))
-                  ∙ drop-append {l₁ = xs}
-                  ∙ ap₂ ◌++◌ (IH n)
-                      (ap (λ m. drop m [ x ]) (Nat.sub-eq-zero_of_le (Nat.sub-le (length xs) n)))
-                  ∙ sym (reverse-cons {as' = take n ([] ++ reverse xs)})
-                  ∙ ap (λ y. reverse (take (n + 1) y)) (sym (reverse-append {as' = xs}))
-            ])
-          n
-
-    pub rtake-concat-succ :
-        (l : List α) (n : ℕ) (x : α) → rtake (l ++ x ∷ []) (n + 1) ≡ rtake l n ++ x ∷ []
-    unfolding take
-    rtake-concat-succ l n x = rw (rtake-eq-reverse-take-reverse (l ++ x ∷ []) (n + 1),
-        rtake-eq-reverse-take-reverse l n, reverse-append, reverse-singleton, reverse-cons)
-
-  -- Drop elements from the tail end of a list that satisfy `p : α → Bool`. Implemented via
-  -- `List.reverse`
-  unfoldable pub rdrop_while {ℓ} : {α : Type ℓ} (p : α → Bool) (l : List α) → List α
-  rdrop_while p l = reverse (drop_while p (reverse l))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) where
-    pub rdrop_while-nil : rdrop_while p [] ≡ []
-    unfolding rdrop_while drop_while reverse reverse_aux
-    rdrop_while-nil = refl
-
-    pub rdrop_while-concat : (l : List α) (x : α)
-        → rdrop_while p (l ++ x ∷ []) ≡ (if p x ≡ᵖ true then rdrop_while p l else l ++ x ∷ [])
-    unfolding rdrop_while drop_while reverse reverse_aux
-    rdrop_while-concat l x =
-        let g : reverse (drop_while p (x ∷ reverse l))
-            ≡ (if p x ≡ᵖ true then rdrop_while p l else l ++ x ∷ []) =
-          by_em (p x ≡ true) (λ h. rw (ite-eq_left (in_eq h), h) refl)
-            λ h.
-              rw (ite-eq_right λ c. h (dec c), Bool.of_not-eq-true h)
-                (reverse-cons {as' = reverse l} ∙ ap (◌++ [ x ]) (reverse-reverse l)) in
-        ap (λ y. reverse (drop_while p y)) (reverse-append {as' = l}) ∙ g
-
-    pub rdrop_while-concat-pos :
-        (l : List α) (x : α) (h : p x ≡ true) → rdrop_while p (l ++ x ∷ []) ≡ rdrop_while p l
-    rdrop_while-concat-pos l x h = rw (Up.DropRight.List.rdrop_while-concat, ite-eq_left (in_eq h))
-
-    pub rdrop_while-concat-neg :
-        (l : List α) (x : α) (h : p x ≢ true) → rdrop_while p (l ++ x ∷ []) ≡ l ++ x ∷ []
-    rdrop_while-concat-neg l x h =
-        rw (Up.DropRight.List.rdrop_while-concat, ite-eq_right λ e. h (out_eq e))
-
-    pub rdrop_while-singleton : (x : α) → rdrop_while p [ x ] ≡ (if p x ≡ᵖ true then [] else x ∷ [])
-    rdrop_while-singleton x = rw (← nil-append [ x ], Up.DropRight.List.rdrop_while-concat,
-        Up.DropRight.List.rdrop_while-nil)
-
-    pub rdrop_while-last-not :
-        (l : List α) (hl : rdrop_while p l ≢ []) → p (get_last (rdrop_while p l) hl) ≢ true
-    unfolding rdrop_while
-    rdrop_while-last-not l hl =
-        rw (get_last-reverse hl, head-drop_while-not p)
-          λ e. out_false (subst El Bool.false-eq-true (in_eq e))
-
-    pub rdrop_while-prefix : (l : List α) → rdrop_while p l <+: l
-    unfolding rdrop_while
-    rdrop_while-prefix l = reverse-suffix.0 (rw reverse-reverse (drop_while-suffix p))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {p : α → Bool} {l : List α} where
-    pub rdrop_while-eq-nil_iff : rdrop_while p l ≡ [] ↔ ((x : α) → x ∈ l → p x ≡ true)
-    unfolding rdrop_while
-    rdrop_while-eq-nil_iff = simp (reverse-eq-nil_iff, drop_while-eq-nil_iff, mem-reverse) Iff.rfl
-
-    pub rdrop_while-eq_self_iff : rdrop_while p l ≡ l ↔ ((hl : l ≢ []) → p (get_last l hl) ≢ true)
-    unfolding rdrop_while drop_while get_last reverse reverse_aux
-    rdrop_while-eq_self_iff = Iff.trans reverse-eq_iff (
-        reverse_rec_on
-          {motive = λ l.
-            drop_while p (reverse l) ≡ reverse l ↔ ((hl : l ≢ []) → p (get_last l hl) ≢ true)}
-          l (λ _ h. absurd (h refl), λ _. simp r0 refl)
-          λ r x _.
-            subst
-              (λ y.
-                drop_while p y ≡ y
-                ↔ ((hl : r ++ x ∷ [] ≢ []) → p (get_last (r ++ x ∷ []) hl) ≢ true))
-              (sym (reverse-append {as' = r}))
-              (Iff.trans (drop_while-eq_self_iff {p = p})
-                (λ f hl. rw (e2 x r hl) (f (Nat.zero-lt-succ _)),
-                  λ g _.
-                    let h0 : r ++ x ∷ [] ≢ [] = λ q. cons-ne_self x [] (append-eq-nil_iff.0 q).1 in
-                    rw (e2 x r h0) at (g h0))))
-      where
-        r0 : reverse {α = α} [] ≡ []
-        r0 = reverse-eq-nil_iff.1 refl
-
-        e2 : (x : α) (r : List α) (hl : r ++ x ∷ [] ≢ []) → get_last (r ++ x ∷ []) hl ≡ x
-        e2 x r hl = get_last-append_of_ne-nil hl (cons-ne_self x [])
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ (p : α → Bool) (l : List α) where
-    pub drop_while_idempotent : drop_while p (drop_while p l) ≡ drop_while p l
-    drop_while_idempotent = drop_while-eq_self_iff.1 (drop_while-get-zero-not p l)
-
-    pub rdrop_while_idempotent : rdrop_while p (rdrop_while p l) ≡ rdrop_while p l
-    rdrop_while_idempotent = rdrop_while-eq_self_iff.1 (rdrop_while-last-not p l)
-
-    pub rdrop_while-reverse : rdrop_while p (reverse l) ≡ reverse (drop_while p l)
-    unfolding rdrop_while
-    rdrop_while-reverse = rw (reverse-reverse l)
-
-  -- Take elements from the tail end of a list that satisfy `p : α → Bool`. Implemented via
-  -- `List.reverse`
-  unfoldable pub rtake_while {ℓ} : {α : Type ℓ} (p : α → Bool) (l : List α) → List α
-  rtake_while p l = reverse (take_while p (reverse l))
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub rtake_while-nil : (p : α → Bool) → rtake_while p [] ≡ []
-    unfolding rtake_while reverse reverse_aux take_while
-    rtake_while-nil p = refl
-
-    pub rtake_while-concat : (p : α → Bool) (l : List α) (x : α)
-        → rtake_while p (l ++ x ∷ []) ≡ (if p x ≡ᵖ true then rtake_while p l ++ x ∷ [] else [])
-    unfolding rtake_while take_while
-    rtake_while-concat p l x =
-        by_em (El (p x ≡ᵖ true))
-          (λ h. rw (ite-eq_left h, reverse-append, reverse-singleton, out_eq h, reverse-cons) refl)
-          λ n.
-            rw (ite-eq_right n, reverse-append, reverse-singleton,
-                Bool.of_not-eq-true λ e. n (in_eq e))
-              (reverse-eq-nil_iff.1 refl)
-
-    pub rtake_while-concat-pos : (p : α → Bool) (l : List α) (x : α) (h : p x ≡ true)
-        → rtake_while p (l ++ x ∷ []) ≡ rtake_while p l ++ x ∷ []
-    rtake_while-concat-pos p l x h = rw (rtake_while-concat p l x, ite-eq_left (in_eq h))
-
-    pub rtake_while-concat-neg :
-        (p : α → Bool) (l : List α) (x : α) (h : p x ≢ true) → rtake_while p (l ++ x ∷ []) ≡ []
-    rtake_while-concat-neg p l x h = rw (rtake_while-concat p l x, ite-eq_right λ e. h (out_eq e))
-
-    pub rtake_while-suffix : (p : α → Bool) (l : List α) → rtake_while p l <:+ l
-    unfolding rtake_while
-    rtake_while-suffix p l =
-        reverse-prefix.0 (rw (reverse-reverse (take_while p (reverse l))) (take_while-prefix p))
-
-    pub rtake_while-eq_self_iff :
-        {p : α → Bool} {l : List α} → rtake_while p l ≡ l ↔ ((x : α) → x ∈ l → p x ≡ true)
-    unfolding rtake_while
-    rtake_while-eq_self_iff = Iff.trans reverse-eq_iff (
-        Iff.trans take_while-eq_self_iff
-          (λ h x m. h x (mem-reverse.1 m), λ h x m. h x (mem-reverse.0 m)))
-
-    pub rtake_while-eq-nil_iff : {p : α → Bool} {l : List α}
-        → rtake_while p l ≡ [] ↔ ((hl : l ≢ []) → p (get_last l hl) ≢ true)
-    unfolding rtake_while get_last reverse reverse_aux take_while
-    rtake_while-eq-nil_iff {p} {l} =
-        reverse_rec_on
-          {motive = λ l. rtake_while p l ≡ [] ↔ ((hl : l ≢ []) → p (get_last l hl) ≢ true)} l
-          (λ _ h. absurd (h refl), λ _. simp r0 refl)
-          λ r x _.
-            subst
-              (λ y.
-                reverse (take_while p y) ≡ []
-                ↔ ((hl : r ++ x ∷ [] ≢ []) → p (get_last (r ++ x ∷ []) hl) ≢ true))
-              (sym (reverse-append {as' = r}))
-              (Iff.trans (go x r (p x)) (λ n hl. rw (e2 x r hl) n,
-                λ f.
-                  let h0 : r ++ x ∷ [] ≢ [] = λ q. cons-ne_self x [] (append-eq-nil_iff.0 q).1 in
-                  rw (e2 x r h0) at (f h0)))
-      where
-        r0 : reverse {α = α} [] ≡ []
-        r0 = reverse-eq-nil_iff.1 refl
-
-        e2 : (x : α) (r : List α) (hl : r ++ x ∷ [] ≢ []) → get_last (r ++ x ∷ []) hl ≡ x
-        e2 x r hl = get_last-append_of_ne-nil hl (cons-ne_self x [])
-
-        IsB : Bool → Type 0
-        IsB false = Unit
-        IsB true = ⊥
-
-        bf : false ≢ true
-        bf q = subst IsB q tt
-
-        isc : List α → Type 0
-        isc [] = ⊥
-        isc (_ ∷ _) = Unit
-
-        nc : {x : α} {t : List α} → x ∷ t ≢ []
-        nc q = subst isc q tt
-
-        go : (x : α) (r : List α) (b : Bool)
-            → reverse (elim b [ false ↦ [] | true ↦ x ∷ take_while p (reverse r) ]) ≡ []
-              ↔ (b ≢ true)
-        go x r false = (λ _. bf, λ _. refl)
-        go x r true = (λ q. absurd (nc {t = take_while p (reverse r)} (reverse-eq-nil_iff.0 q)),
-            λ n. absurd (n refl))
-
-    pub mem-rtake_while_imp :
-        {p : α → Bool} {l : List α} {x : α} (hx : x ∈ rtake_while p l) → p x ≡ true
-    unfolding rtake_while
-    mem-rtake_while_imp hx = mem-take_while_imp (mem-reverse.0 hx)
-
-    pub rtake_while_idempotent :
-        (p : α → Bool) (l : List α) → rtake_while p (rtake_while p l) ≡ rtake_while p l
-    rtake_while_idempotent p l = rtake_while-eq_self_iff.1 λ _. mem-rtake_while_imp
-
-    pub rtake_while-reverse :
-        {p : α → Bool} {l : List α} → rtake_while p (reverse l) ≡ reverse (take_while p l)
-    unfolding rtake_while
-    rtake_while-reverse {l} = rw (reverse-reverse l)
-
-    pub rdrop_while-append-rtake_while :
-        {p : α → Bool} {l : List α} → rdrop_while p l ++ rtake_while p l ≡ l
-    unfolding rdrop_while rtake_while
-    rdrop_while-append-rtake_while {l} =
-        rw (← reverse-append, take_while-append-drop_while) (reverse-reverse l)
-
-    pub rdrop-add : {l : List α} (i j : ℕ) → rdrop (rdrop l i) j ≡ rdrop l (i + j)
-    rdrop-add i j = rw (rdrop-eq-reverse-drop-reverse, rdrop-eq-reverse-drop-reverse,
-        reverse-reverse, drop-drop, rdrop-eq-reverse-drop-reverse)
-
-    pub rdrop-append-length : {l₁ l₂ : List α} → rdrop (l₁ ++ l₂) (length l₂) ≡ l₁
-    rdrop-append-length {l₁} =
-        rw (rdrop-eq-reverse-drop-reverse, ← length-reverse, reverse-append, drop_left)
-          (reverse-reverse l₁)
-
-    pub rdrop-append_of_le-length :
-        {l₁ l₂ : List α} (k : ℕ) → k ≤ length l₂ → rdrop (l₁ ++ l₂) k ≡ l₁ ++ rdrop l₂ k
-    rdrop-append_of_le-length k h = rw (rdrop-eq-reverse-drop-reverse, reverse-append,
-        drop-append_of_le-length (rw length-reverse h), reverse-append, reverse-reverse,
-        ← rdrop-eq-reverse-drop-reverse)
-
-    pub rdrop-append-length-add :
-        {l₁ l₂ : List α} (k : ℕ) → rdrop (l₁ ++ l₂) (length l₂ + k) ≡ rdrop l₁ k
-    rdrop-append-length-add k = rw (← rdrop-add, rdrop-append-length)
+pub from List use decidable_duplicate as List-decidable_duplicate
 
 -- ── rulesets
-pub ruleset simps = (List.rdrop_while-concat-neg, List.rdrop-append-length,
-    List.rdrop-append-length-add, List.rdrop_while-eq_self_iff, List.rtake_while-eq_self_iff,
-    List.rtake_while-nil, List.rdrop_while-nil, List.rdrop-zero, List.rtake_while-eq-nil_iff,
-    List.rtake_while-concat-neg, List.rdrop-concat-succ, List.rdrop-nil,
-    List.rdrop_while-eq-nil_iff, List.rtake-nil, List.rdrop_while-append-rtake_while,
-    List.rtake-zero, List.rtake-concat-succ, List.rtake_while-concat-pos,
-    List.rdrop_while-concat-pos)
+pub ruleset simps =
+    (List.not-Duplicate-singleton, List.not-Duplicate-nil, List.Duplicate.cons_self_iff)

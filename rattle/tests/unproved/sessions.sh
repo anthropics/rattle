@@ -2,264 +2,284 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
 
-# More edits than incremental.sh has: those that patch the executable, that touch the disk in odd ways,
-# and that change a built crate's files. It runs the programs, so it needs a sandbox. Its last argument
-# may be `--baseline`.
+# Edits a library without rebuilding all of its files or the program, and checks that this is refused.
 set -euo pipefail
 
-rattle=$(realpath -s "$RATTLE")
-core=$(realpath -s "$(dirname "$0")/../../library/core/core")
-level=
-[[ ${!#} != --baseline ]] || level=--baseline
-mkdir -p "$1"
-cd "$1"
+work=$1
+mkdir -p "$work"
 
-# Builds a crate ahead of time, from this text.
-build_low() {
-    echo "$1" > low.rt
-    local options=(--crate-name low --interface "$core.rti" --codegen-interface "$core.rtc" low.rt)
-    "$rattle" interface --output low.rti --codegen-output low.rtc "${options[@]}"
-    "$rattle" object --baseline --output low.rto "${options[@]}"
-    "$rattle" bodies --output low.rtb "${options[@]}"
-    "$rattle" export --crate-name low --output low.rtg low.rtb
-    "$rattle" object --crate-name low --output low.rts low.rtb "$core.rtg"
+# Takes the crate's name, its root, and then its dependencies.
+build() {
+  local options=(--crate-name "$1" --library-crates core)
+  for dependency in "${@:3}"; do
+    options+=(--interface "$work/$dependency.rti" --codegen-interface "$work/$dependency.rtl")
+  done
+  "$RATTLE" interface "${options[@]}" --output "$work/$1.rti" "$2"
+  "$RATTLE" codegen-interface "${options[@]}" --output "$work/$1.rtl" "$2"
+  "$RATTLE" object --baseline "${options[@]}" --output "$work/$1.rto" "$2"
 }
 
-crates=("core=$core.rti" low=low.rti,core app=app.rt,core,low)
-
-status() {
-    [[ -f $1 ]] || { echo none; return; }
-    "./$1" && echo 0 || echo $?
+# The program sees `a` only through `b`, which is always rebuilt.
+build_libraries() {
+  echo "$1" > "$work/a.rt"
+  build a "$work/a.rt" core
+  echo 'pub use a as it;' > "$work/b.rt"
+  build b "$work/b.rt" core a
 }
 
-# Takes the program's status, or `none` if the build should fail.
-expect() {
-    read -r answer <&"${COPROC[0]}"
-    "$rattle" build --unproved $level --crate-name app --output fresh "${crates[@]}" 2> fresh.errors &&
-        fresh=ok || fresh=failed
-    diff fresh.errors errors
-    found="$answer $(status app) $(status fresh)"
-    [[ $found == "$fresh $1 $1" ]] || { echo "expected $fresh $1 $1, and found $found"; cat errors; exit 1; }
-    : > errors
+build_program() {
+  build app "$work/app.rt" core b
 }
 
-rebuild() {
-    echo >&"${COPROC[1]}"
-    expect "$1"
+link() {
+  "$RATTLE" link --unproved --crate-name app --output "$work/app" "$work"/{core,a,b,app}.rto
 }
 
-start() {
-    echo 'fn main() -> u8 { 1 }' > app.rt
-    coproc "$rattle" build --unproved $level --incremental --crate-name app --output app "${crates[@]}" 2>> errors
-    expect 1
+# Takes the library, the body of `main`, and an edit of the library as two strings.
+edit() {
+  build_libraries "$1"
+  echo "fn main() -> u8 { $2 }" > "$work/app.rt"
+  build_program
+  link
+  build_libraries "${1/"$3"/"$4"}"
 }
 
-stop() {
-    local input=${COPROC[1]} server=$COPROC_PID
-    exec {input}>&-
-    wait "$server"
+# Takes a part of the error, and then a command.
+fails() {
+  if "${@:2}" 2> "$work/errors" || ! grep -qF "$1" "$work/errors"; then
+    echo "expected an error with: $1"
+    cat "$work/errors"
+    exit 1
+  fi
 }
 
-# Waits through the builds that see only a part of the change.
-reach() {
-    until [[ $(status app) == "$1" ]]; do read -r -t 60 answer <&"${COPROC[0]}"; done
+refused() {
+  edit "$@"
+  fails '`app` was compiled against another version of `b`' link
+  build_program
+  link
 }
 
-# program TEXT STATUS
-program() {
-    echo "#![dialect(Rust)] use core::hint::black_box; $1" > app.rt
-    rebuild "$2"
+unchanged() {
+  edit "$@"
+  link
+  cp "$work/app.rto" "$work/before.rto"
+  build_program
+  cmp "$work/app.rto" "$work/before.rto"
 }
 
-# Writes a new file, and renames it over the old one, as many editors do.
-save() {
-    echo "$2" > saved
-    mv saved "$1"
+build core "$(dirname "$0")/../../library/core/src/lib.rt"
+
+refused '#[derive(Clone, Copy)] pub enum Side { Left, Right } pub fn left() -> Side { Side::Left }' \
+  'match b::it::left() { b::it::Side::Left => 1, b::it::Side::Right => 2 }' 'Left, Right' 'Right, Left'
+
+point='#[derive(Clone, Copy)] pub struct Point { pub x: u8, pub y: u8 }
+impl Point { pub fn new() -> Point { Point { x: 1, y: 2 } } }'
+refused "$point" 'b::it::Point::new().x' 'pub x: u8, pub y: u8' 'pub y: u8, pub x: u8'
+
+refused 'pub trait Pair { fn first(&self) -> u8; fn second(&self) -> u8; }
+#[derive(Clone, Copy)] struct Both;
+impl Pair for Both { fn first(&self) -> u8 { 1 } fn second(&self) -> u8 { 2 } }
+pub fn with(f: fn(&dyn Pair) -> u8) -> u8 { f(&Both) }' \
+  'use b::it::Pair; fn first(it: &dyn Pair) -> u8 { it.first() } b::it::with(first)' \
+  'fn first(&self) -> u8; fn second(&self) -> u8;' 'fn second(&self) -> u8; fn first(&self) -> u8;'
+
+refused 'pub const LIMIT: u8 = 2;' 'b::it::LIMIT' '= 2' '= 1'
+refused 'pub const fn limit() -> u8 { 2 }' 'const IT: u8 = b::it::limit(); IT' '{ 2 }' '{ 1 }'
+refused '#[macro_export] macro_rules! limit { () => { 2 } }' 'b::it::limit!()' '{ 2 }' '{ 1 }'
+
+# A computed value leaves no trace of the type in MIR.
+private='pub struct Private { x: u8 }' size='core::mem::size_of::<b::it::Private>()'
+refused "$private" "let it = [0u8; $size]; it.len() as u8" 'x: u8' 'x: u64'
+refused "$private" "static IT: usize = $size; IT as u8" 'x: u8' 'x: u64'
+
+source='pub trait Source { type Item; }
+pub struct Bytes;
+impl Source for Bytes { type Item = u8; }'
+item='core::mem::size_of::<<b::it::Bytes as b::it::Source>::Item>() as u8'
+refused "$source" "$item" '= u8' '= u16'
+
+edit "$source" "$item" 'impl Source for Bytes { type Item = u8; }' ''
+fails 'another version of `b`' link
+
+# MIR has one type for all references.
+refused 'pub fn is_zero(it: &u8) -> bool { *it == 0 }' 'b::it::is_zero(&0) as u8' '&u8' '&u64'
+refused 'pub trait Pick { fn pick(&self) -> u8; } pub struct It; impl Pick for It { fn pick(&self) -> u8 { 1 } }' \
+  'use b::it::Pick; b::it::It.pick()' 'pub struct It;' 'pub struct It; impl It { pub fn pick(&self) -> u8 { 2 } }'
+refused "$point" 'b::it::Point::new().x' 'impl Point {' 'pub fn added() {} impl Point {'
+
+unchanged "$point" 'b::it::Point::new().x' 'x: 1' 'x: 3'
+unchanged "$point" 'b::it::Point::new().x' 'impl Point {' 'fn added() {} impl Point {'
+
+fails '`b` depends on `a`, whose object is missing' \
+  "$RATTLE" link --unproved --crate-name app --output "$work/app" "$work"/{core,b,app}.rto
+
+fails 'two crates are named `a`' \
+  "$RATTLE" link --unproved --crate-name app --output "$work/app" "$work"/{core,a,a,b,app}.rto
+
+# An earlier verdict's list of axioms doesn't stay beside another executable.
+touch "$work/app.axioms"
+link
+[[ ! -e $work/app.axioms ]]
+
+# A specialized object has copies of its dependencies' bodies. Takes a crate's name, its root, its options, the
+# kind of bodies that it reads and then its dependencies.
+specialize() {
+  local options=(--crate-name "$1" --library-crates core) below=()
+  for dependency in "${@:5}"; do
+    options+=(--interface "$work/$dependency.rti" --codegen-interface "$work/$dependency.rtl")
+    below+=("$work/$dependency.$4")
+  done
+  build "$1" "$2" "${@:5}"
+  "$RATTLE" bodies "${options[@]}" --output "$work/$1.rtb" "$2"
+  "$RATTLE" export --crate-name "$1" --output "$work/$1.rtg" "$work/$1.rtb"
+  "$RATTLE" object --crate-name "$1" $3 --output "$work/$1.rts" "$work/$1.rtb" "${below[@]}"
 }
 
-steps() {
-    for ((step = 0; step < $1; step++)); do echo 'it = black_box(it) + 1;'; done
+link_specialized() {
+  "$RATTLE" link --unproved --crate-name app --output "$work/app" "$work"/{core,c,app}.rts
 }
 
-low='#[derive(Clone, Copy)] pub struct Cell { pub it: u8 } pub fn cell() -> Cell { Cell { it: 1 } }
-    #[inline(never)] pub fn plain() -> u8 { 2 } pub fn generic<T>() -> u8 { 3 }'
-build_low "$low"
+# Either level links over either, from all bodies or from the exported ones.
+specialize core "$(dirname "$0")/../../library/core/src/lib.rt" '' rtg
+echo 'fn main() -> u8 { c::pick(0u8) }' > "$work/app.rt"
+for below in '' -O3; do
+  for above in '' -O3; do
+    for kind in rtb rtg; do
+      echo 'pub fn pick<T: Copy>(_: T) -> u8 { 2 }' > "$work/c.rt"
+      specialize c "$work/c.rt" "$below" $kind core
+      specialize app "$work/app.rt" "$above" $kind core c
+      link_specialized
 
-# A function is over MAX_TAG_TESTS, so it isn't specialized. Its callers inline it, since its reads are dead.
-# Takes its value, its callee's attribute, the body of `main` and the status.
-tags() {
-    program "#[repr(u32)] pub enum Wide { $(for n in {1..1000}; do echo "V$n = $((2 * n)),"; done) }
-        #[inline] pub fn small(_: Wide, some: Option<u8>) -> u8 {
-            if false { $(for _ in {1..200}; do echo 'if let None = some { return 0; }'; done) }
-            leaf() + $1
-        }
-        $2 fn leaf() -> u8 { 0 }
-        fn main() -> u8 { $3 }" $4
-}
-call='small(Wide::V1, None)'
-
-# It gets its first caller. Each case has its own session, as a longer one would make all its code again.
-start
-tags 1 '' 0 0
-tags 1 '' "$call" 1
-tags 2 '' "$call" 2
-stop
-
-# One edit changes `main` and lets `leaf` be inlined, so `small` is then made again by itself.
-start
-tags 1 '#[inline(never)]' "$call" 1
-tags 1 '' "$call + 10" 11
-tags 2 '' "$call + 10" 12
-stop
-
-start
-
-# A function outgrows its place, and shrinks again. Its callers and the pointers to it follow.
-grown() {
-    program "#[inline(never)] fn count() -> u8 { let mut it = 0; $(steps $1) it }
-        static POINTER: fn() -> u8 = count;
-        fn main() -> u8 { count() + black_box(POINTER)() }" $(($1 * 2))
-}
-grown 1
-grown 100
-grown 2
-
-# Statics come, grow and go.
-program 'static A: [u8; 2] = [1, 2]; fn main() -> u8 { black_box(&A)[1] }' 2
-program 'static A: [u8; 9000] = [3; 9000]; static B: &str = "b";
-    fn main() -> u8 { black_box(&A)[8999] + black_box(B).len() as u8 }' 4
-program 'static B: &str = "longer"; fn main() -> u8 { black_box(B).len() as u8 }' 6
-
-# A pointer in a static moves inside its target, and then goes.
-pointer() {
-    program "static ROW: [u8; 4] = [10, 11, 12, 13]; static AT: Option<&u8> = $1;
-        fn main() -> u8 { match black_box(&AT) { Some(it) => **it, None => 9 } }" $2
-}
-pointer 'Some(&ROW[1])' 11
-pointer 'Some(&ROW[3])' 13
-pointer None 9
-pointer 'Some(&ROW[0])' 10
-
-# A static's alignment changes, and its size stays.
-for align in 16 4096 64; do
-    program "#[repr(align($align))] struct Aligned([u8; 4096]); static BEFORE: u8 = 1;
-        static IT: Aligned = Aligned([0; 4096]);
-        fn main() -> u8 { *black_box(&BEFORE) + (black_box(&IT.0).as_ptr().addr() % $align != 0) as u8 }" 1
+      sed -i 's/2/1/' "$work/c.rt"
+      specialize c "$work/c.rt" "$below" $kind core
+      fails '`app` was compiled against another version of `c`' link_specialized
+    done
+  done
 done
 
-# A table gains a method, and its type changes size.
-table() {
-    program "trait Weigh { $1 fn weight(&self) -> u8; } struct It($2, u8);
-        impl Weigh for It { fn weight(&self) -> u8 { self.1 } }
-        fn main() -> u8 { let it: &dyn Weigh = black_box(&It(0, 7)); it.weight() }" 7
+# A build refuses a built crate whose interfaces are newer than its code.
+build_over() {
+  "$RATTLE" build --unproved "$@" --crate-name app --output "$work/app" \
+    core="$work/core.rti" c="$work/c.rti,core" app="$work/app.rt,core,c" < /dev/null
 }
-table '' u8
-table 'fn other(&self) -> u8 { 0 }' u8
-table 'fn other(&self) -> u8 { 0 }' u64
 
-# Copies of a generic function come and go.
-copies() {
-    program "#[inline(never)] fn size<T>() -> u8 { black_box(size_of::<T>() as u8) } fn main() -> u8 { $1 }" $2
+publish() {
+  "$RATTLE" interface --crate-name c --interface "$work/core.rti" --codegen-interface "$work/core.rtl" \
+    --output "$work/c.rti" --codegen-output "$work/c.rtc" "$work/c.rt"
 }
-copies 'size::<u8>()' 1
-copies 'size::<u8>() + size::<u32>()' 5
-copies 'size::<u32>()' 4
 
-# A built crate changes in a body, in a generic body, and in a layout.
-program 'fn main() -> u8 { low::cell().it + low::plain() + low::generic::<u8>() }' 6
-build_low "${low/'{ 2 }'/'{ 12 }'}"
-rebuild 16
-build_low "${low/'{ 3 }'/'{ 23 }'}"
-rebuild 26
-wider=${low/'pub it: u8'/'pub first: u64, pub it: u8'}
-build_low "${wider/'it: 1'/'first: 0, it: 31'}"
-rebuild 36
+# Takes the library and the body of `main`, and then both after the edit.
+refused_by_build() {
+  for level in '' --baseline -O3 --incremental '--incremental --baseline'; do
+    echo "$1" > "$work/c.rt"
+    echo "fn main() -> u8 { $2 }" > "$work/app.rt"
+    specialize c "$work/c.rt" '' rtg core
+    publish
+    build_over $level
 
-# One of its files is missing, cut short, or left over from another version.
-build_low "$low"
-rebuild 6
-objects='low.rts low.rtg'
-[[ -z $level ]] || objects=low.rto
-for file in low.rti low.rtc $objects; do
-    mv $file away
-    rebuild none
-    head -c 20 away > $file
-    rebuild none
-    mv away $file
-    rebuild 6
+    echo "$3" > "$work/c.rt"
+    echo "fn main() -> u8 { $4 }" > "$work/app.rt"
+    publish
+    fails 'another version of `c`' build_over $level
+  done
+}
+
+cp "$work"/core.{rtl,rtc}
+refused_by_build "$point" 'c::Point::new().x' \
+  "${point/'pub x: u8, pub y: u8'/'pub y: u8, pub x: u8'}" 'c::Point::new().x'
+refused_by_build 'pub fn get(it: &u8) -> u8 { *it }' 'c::get(&1)' 'pub fn get(it: u8) -> u8 { it }' 'c::get(1)'
+refused_by_build 'pub fn get(it: &u64) -> u8 { *it as u8 }' 'c::get(&1)' \
+  'pub fn get(it: &u8) -> u8 { *it }' 'c::get(&1)'
+refused_by_build 'pub struct It; impl It { pub fn get(it: &u8) -> u8 { *it } }' 'c::It::get(&1)' \
+  'pub struct It; impl It { pub fn get(it: u8) -> u8 { it } }' 'c::It::get(1)'
+refused_by_build 'pub unsafe fn get() -> u8 { 1 }' 'unsafe { c::get() }' 'pub fn get() -> u8 { 1 }' 'c::get()'
+
+# Or whose code is older than a signature below it.
+echo 'fn main() -> u8 { d::get() }' > "$work/app.rt"
+echo 'pub fn get() -> u8 { c::get(&1) }' > "$work/d.rt"
+for level in '' --baseline -O3 --incremental; do
+  echo 'pub fn get(it: &u8) -> u8 { *it }' > "$work/c.rt"
+  specialize c "$work/c.rt" '' rtg core
+  specialize d "$work/d.rt" '' rtg core c
+  sed -i 's/&u8/\&u64/; s/*it/*it as u8/' "$work/c.rt"
+  specialize c "$work/c.rt" '' rtg core
+  cp "$work"/c.{rtl,rtc}
+  cp "$work"/d.{rtl,rtc}
+  fails '`d` was compiled against another version of `c`' \
+    "$RATTLE" build --unproved $level --crate-name app --output "$work/app" core="$work/core.rti" \
+    c="$work/c.rti,core" d="$work/d.rti,core,c" app="$work/app.rt,core,d"
 done
-cp low.rto old.rto
-cp low.rts old.rts
-build_low "${wider/'it: 1'/'first: 0, it: 41'}"
-mv old.rto low.rto
-mv old.rts low.rts
-rebuild none
-build_low "$low"
-rebuild 6
+echo 'fn main() -> u8 { b::it::Point::new().x }' > "$work/app.rt"
 
-# A module is saved by a rename at the same size, and then moves into a folder.
-echo 'pub fn get() -> u8 { 50 }' > inner.rt
-program 'mod inner; fn main() -> u8 { inner::get() }' 50
-save inner.rt 'pub fn get() -> u8 { 51 }'
-rebuild 51
-mkdir inner
-echo 'pub fn get() -> u8 { 52 }' > inner/deeper.rt
-save inner.rt 'mod deeper; pub use deeper::get;'
-rebuild 52
-mv inner moved
-rebuild none
-mv moved inner
-rebuild 52
+# Each step and a build refuse a `std` over another `core`.
+mkdir -p "$work/other"
+cp -rL "$(dirname "$0")/../../library/core/src" "$work/other"
+echo 'pub fn added() {}' >> "$work/other/src/lib.rt"
+"$RATTLE" interface --crate-name core --library-crates core --output "$work/other/core.rti" \
+  --codegen-output "$work/other/core.rtc" "$work/other/src/lib.rt"
+echo 'pub use core::option::Option;' > "$work/std.rt"
+below=(--crate-name std --library-crates core,std --interface "$work/core.rti" --codegen-interface "$work/core.rtc")
+"$RATTLE" interface "${below[@]}" --output "$work/std.rti" --codegen-output "$work/std.rtc" "$work/std.rt"
+"$RATTLE" bodies "${below[@]}" --output "$work/std.rtb" "$work/std.rt"
+"$RATTLE" export --crate-name std --output "$work/std.rtg" "$work/std.rtb"
+"$RATTLE" object --crate-name std --output "$work/std.rts" "$work/std.rtb" "$work/core.rtg"
+cp "$work"/core.{rts,rtg} "$work/other"
+echo 'fn main() {}' > "$work/empty.rt"
+for step in interface codegen-interface bodies 'object --baseline'; do
+  fails 'built against a `core`' "$RATTLE" $step --crate-name app --output "$work/out" \
+    --interface "$work/other/core.rti" --codegen-interface "$work/other/core.rtc" \
+    --interface "$work/std.rti" --codegen-interface "$work/std.rtc" "$work/empty.rt"
+done
+"$RATTLE" build --unproved --crate-name app --output "$work/out" \
+  core="$work/core.rti" std="$work/std.rti,core" app="$work/empty.rt,core,std"
+fails 'built against a `core`' "$RATTLE" build --unproved --crate-name app --output "$work/out" \
+  core="$work/other/core.rti" std="$work/std.rti,core" app="$work/empty.rt,core,std"
 
-# Its file becomes the folder's, and comes back.
-mv inner.rt inner/mod.rs
-rebuild 52
-mv inner/mod.rs inner.rt
-rebuild 52
+# Or over another version of a crate that it is made from, whose private names still count.
+publish_library() {
+  local options=(--crate-name "$1" --library-crates core,low,std) below=()
+  for dependency in "${@:3}"; do
+    options+=(--interface "$work/$dependency.rti" --codegen-interface "$work/$dependency.rtc")
+    below+=("$work/$dependency.rtg")
+  done
+  "$RATTLE" interface "${options[@]}" --output "$2/$1.rti" --codegen-output "$2/$1.rtc" "$2/$1.rt"
+  "$RATTLE" bodies "${options[@]}" --output "$2/$1.rtb" "$2/$1.rt"
+  "$RATTLE" export --crate-name "$1" --output "$2/$1.rtg" "$2/$1.rtb"
+  "$RATTLE" object --crate-name "$1" --output "$2/$1.rts" "$2/$1.rtb" "${below[@]}"
+}
 
-# An edit keeps the size and the time.
-touch -r inner/deeper.rt time
-echo 'pub fn get() -> u8 { 53 }' 1<> inner/deeper.rt
-touch -r time inner/deeper.rt
-rebuild 53
+# Takes the folder of `low`, the program and the error.
+refused_over_part() {
+  for step in interface bodies; do
+    fails "$3" "$RATTLE" $step --crate-name app --output "$work/out" \
+      --interface "$work/core.rti" --codegen-interface "$work/core.rtc" --interface "$1/low.rti" \
+      --codegen-interface "$1/low.rtc" --interface "$work/std.rti" --codegen-interface "$work/std.rtc" "$2"
+  done
+  fails "$3" "$RATTLE" build --unproved --crate-name app --output "$work/out" core="$work/core.rti" \
+    low="$1/low.rti,core" std="$work/std.rti,core,low" app="$2,core,low,std"
+}
 
-# An included file changes, long after the file that includes it.
-printf 4 > digit
-program 'fn main() -> u8 { include_str!("digit").as_bytes()[0] }' 52
-sleep 5
-rebuild 52
-printf 6 > digit
-rebuild 54
+echo 'pub struct It(pub u8); fn xgjefdabIwNQVNO() -> u8 { 1 } pub fn f<T>(_: &T) -> u8 { xgjefdabIwNQVNO() }' > "$work/low.rt"
+sed 's/(pub u8)/(pub u16)/' "$work/low.rt" > "$work/other/low.rt"
+echo 'pub use low::{It, f};' > "$work/std.rt"
+publish_library low "$work" core
+publish_library low "$work/other" core
+publish_library std "$work" core low
+"$RATTLE" build --unproved --crate-name app --output "$work/out" core="$work/core.rti" \
+  low="$work/low.rti,core" std="$work/std.rti,core,low" app="$work/empty.rt,core,low,std"
+refused_over_part "$work/other" "$work/empty.rt" 'different versions of an item'
+echo 'pub fn Thing() -> u8 { 2 } fn main() -> u8 { Thing() + std::f(&0u8) }' > "$work/colliding.rt"
+fails 'two items have the id' "$RATTLE" build --unproved --crate-name app --output "$work/out" core="$work/core.rti" \
+  low="$work/low.rti,core" std="$work/std.rti,core,low" app="$work/colliding.rt,core,low,std"
 
-# The executable is running, or has become a link to a file, which stays as it was.
-echo '#![dialect(Rust)] use core::hint::black_box; fn main() -> u8 { while black_box(true) {} 60 }' > app.rt
-echo >&"${COPROC[1]}"
-read -r answer <&"${COPROC[0]}"
-: > errors
-./app &
-running=$!
-sleep 1
-program 'fn main() -> u8 { while black_box(false) {} 60 }' 60
-kill $running
-mv app other
-ln -s other app
-program 'fn main() -> u8 { while black_box(false) {} 61 }' 61
-[[ $(status other) == 60 ]]
+# An object doesn't grow with its dependencies.
+(($(wc -c < "$work/b.rto") < 1024))
 
-# It leaves nothing but the executable.
-stop
-[[ $(echo app*) == 'app app.rt' ]]
+fails 'core.rti is the wrong kind of file: expected `object`, found `interface`' \
+  "$RATTLE" link --unproved --crate-name app --output "$work/app" "$work/core.rti"
 
-# With --watch, it sees a rename, the second of two quick edits, and a built crate's new files.
-coproc "$rattle" build --unproved $level --watch --crate-name app --output app "${crates[@]}" 2>> errors
-trap "kill $COPROC_PID" EXIT
-expect 61
-save app.rt 'fn main() -> u8 { 62 }'
-expect 62
-echo 'fn main() -> u8 { 63 }' > app.rt
-echo 'fn main() -> u8 { 64 }' > app.rt
-reach 64
-save app.rt 'fn main() -> u8 { low::plain() }'
-reach 2
-build_low "${low/'{ 2 }'/'{ 65 }'}"
-reach 65
+# A file's second word names its compiler.
+sed -i '1s/ / other/' "$work"/b.{rti,rto}
+fails 'b.rto was written by another version of the compiler' link
+fails 'b.rti was written by another version of the compiler' build_program

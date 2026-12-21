@@ -1,184 +1,304 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `Action`.
+-- What the library has under `AddAction`.
 
-pub from mathlib.CategoryTheory.Action.Basic use Action
-pub from mathlib.CategoryTheory.Action.Basic.Action use
-    Full-res, Hom, HomSubtype, Iso-conj-ρ, category, coded, comp-hom, comp-hom_assoc,
-    concrete_category, faithful_forget, faithful_res, forget, forget-map, forget-obj,
-    functor_category_equivalence, functor_category_equivalence-counit_iso,
-    functor_category_equivalence-functor, functor_category_equivalence-inverse,
-    functor_category_equivalence-unit_iso, has_forget_to_v, hom-Injective, hom-inv-hom,
-    hom-inv-hom_assoc, hom_ext, hom_ext_iff, id-hom, inhabited, inhabited', inv-hom-hom,
-    inv-hom-hom_assoc, is_equivalence_functor_single_obj_functor,
-    is_equivalence_functor_single_obj_inverse, is_iso_hom_hom, is_iso_hom_inv, is_iso_hom_mk,
-    is_iso_of_hom_is_iso, mk_iso-hom-hom, mk_iso-inv-hom, preserves_colimits_forget,
-    preserves_limits_forget, res, res-map-hom, res-obj-V, res-obj-ρ, res_comp-hom-app-hom,
-    res_comp-inv-app-hom, res_congr-hom, res_congr-inv, res_equiv-functor, res_equiv-inverse,
-    res_id-hom-app-hom, res_id-inv-app-hom, trivial, trivial-V, trivial-ρ, ρ-one,
-    ρ_aut_apply_as_iso-hom, ρ_aut_apply_as_iso-inv
-unfoldable pub from mathlib.CategoryTheory.Action.Basic.Action use
-    action_punit_equivalence, functor_category_equivalence_comp_evaluation, mk_iso, res_comp,
-    res_congr, res_equiv, res_id, ρ_aut
-pub from mathlib.CategoryTheory.Action.Concrete.Action use
-    diagonal, left_regular, mul_action, mul_action_obj_finite_v_fintype_cat, of_mul_action,
-    of_mul_action-V, of_mul_action-ρ, of_mul_action_apply, of_mul_action_limit_cone,
-    ρ-inv_self_apply, ρ_apply_eq-smul, ρ_self_inv_apply
-unfoldable pub from mathlib.CategoryTheory.Action.Concrete.Action use diagonal_one_iso_left_regular
-pub from mathlib.CategoryTheory.Action.Continuous.Action use
-    IsContinuous, IsContinuousᵖ, has_forget₂, is_continuous, mul_action_carrier_obj
-pub from mathlib.CategoryTheory.Action.Limits.Action use
-    PreservesColimit-of_preserves, PreservesColimitsOfShape-of_preserves,
-    PreservesColimitsOfSize-of_preserves, PreservesLimit-of_preserves,
-    PreservesLimitsOfShape-of_preserves, PreservesLimitsOfSize-of_preserves, abelian, add-hom,
-    forget_additive, forget_linear, forget_preserves_zero_morphisms, forget₂_additive,
-    forget₂_linear, forget₂_preserves_zero_morphisms, functor_category_equivalence_additive,
-    functor_category_equivalence_linear, functor_category_equivalence_preserves_zero_morphisms,
-    has_add_hom, has_colimits, has_colimits_of_shape, has_finite_colimits, has_finite_coproducts,
-    has_finite_limits, has_finite_products, has_limits, has_limits_of_shape, has_neg_hom,
-    has_smul_int_hom, has_smul_nat_hom, has_sub_hom, has_zero_hom, has_zero_morphisms, linear,
-    neg-hom, nsmul-hom, preadditive, preserves_colimit_forget, preserves_colimits_of_shape_forget,
-    preserves_finite_colimits_forget, preserves_finite_limits_forget, preserves_limit_forget,
-    preserves_limits_of_shape_forget, reflects_colimit_forget, reflects_colimits_forget,
-    reflects_colimits_of_shape_forget, reflects_limit_forget, reflects_limits_forget,
-    reflects_limits_of_shape_forget, res_additive, res_linear, smul-hom, sub-hom, sum-hom, zero-hom,
-    zsmul-hom
-unfoldable pub from mathlib.CategoryTheory.Action.Limits.Action use abelian_aux
-pub from mathlib.CategoryTheory.Action.Monoidal.Action use
-    associator-hom-hom, associator-inv-hom, braided_category, braided_forget,
-    diagonal_succ_iso_tensor_diagonal-hom-hom, diagonal_succ_iso_tensor_diagonal-inv-hom,
-    diagonal_succ_iso_tensor_trivial-hom-hom_apply, diagonal_succ_iso_tensor_trivial-inv-hom_apply,
-    forget-δ, forget-ε, forget-η, forget-μ, functor_category_equivalence_functor_monoidal,
-    functor_category_equivalence_inverse_monoidal, left_dual-v, left_dual-ρ,
-    left_regular_tensor_iso-hom-hom, left_regular_tensor_iso-inv-hom, left_rigid_category,
-    left_rigid_category_functor_single_obj, left_unitor-hom-hom, left_unitor-inv-hom,
-    monoidal_category, monoidal_forget, monoidal_linear, monoidal_preadditive, right_dual-v,
-    right_dual-ρ, right_rigid_category, right_rigid_category_functor_single_obj,
-    right_unitor-hom-hom, right_unitor-inv-hom, rigid_category, rigid_category_functor_single_obj,
-    symmetric_category, tensor-ρ, tensor_hom-hom, tensor_obj-V, tensor_unit-V, tensor_unit-ρ,
-    whisker_left-hom, whisker_right-hom, β-hom-hom, β-inv-hom
-unfoldable pub from mathlib.CategoryTheory.Action.Monoidal.Action use
-    diagonal_succ_iso_tensor_diagonal, diagonal_succ_iso_tensor_trivial, left_regular_tensor_iso,
-    tensor_unit_iso
-pub from mathlib.CategoryTheory.Galois.ContAction.Action use
-    exists_OpenSubgroup_of_is_continuous_of_Finite,
-    is_closed_under_colimits_of_shape_trivial_on_set, is_closed_under_finite_colimits_fintype_cat,
-    is_closed_under_finite_colimits_trivial_on_set, is_closed_under_finite_limits_fintype_cat,
-    is_closed_under_finite_limits_trivial_on_set, is_closed_under_limits_of_shape_trivial_on_set,
-    is_closed_under_subobjects_fintype_cat, is_closed_under_subobjects_trivial_on_set,
-    is_continuous-eq-i_sup, is_galois_subcategory_fintype_cat, is_galois_subcategory_trivial_on_set,
-    trivial_on_set-Antitone, trivial_on_set-le-is_continuous
-unfoldable pub from mathlib.CategoryTheory.Galois.ContAction.Action use trivial_on_set
-pub from mathlib.RepresentationTheory.Action.Action use tensor-ρ_apply
-pub mod FintypeCat where
-  pub from mathlib.CategoryTheory.Action.Concrete.Action.FintypeCat use
-      mul_action_obj_finite_of, of_mul_action, of_mul_action_apply, quotient_to_end_hom-mk,
-      quotient_to_quotient_of_le-hom-mk, to_end_hom_apply, to_end_hom_trivial_of_mem
-  unfoldable pub from mathlib.CategoryTheory.Action.Concrete.Action.FintypeCat use
-      quotient_to_end_hom, quotient_to_quotient_of_le, to_end_hom
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Action.Limits.Action.Functor use
-      map_action_preserves_colimit_of_preserves,
-      map_action_preserves_colimits_of_shape_of_preserves, map_action_preserves_limit_of_preserves,
-      map_action_preserves_limits_of_shape_of_preserves, preserves_colimits_of_size_of_preserves,
-      preserves_finite_colimits_map_action, preserves_finite_limits_map_action,
-      preserves_limits_of_size_of_preserves
-pub mod FunctorCategoryEquivalence where
-  pub from mathlib.CategoryTheory.Action.Basic.Action.FunctorCategoryEquivalence use
-      counit_iso-hom-app-app, counit_iso-inv-app-app, functor, functor-map-app, functor-obj-map,
-      functor-obj-obj, inverse, inverse-map-hom, inverse-obj-V, inverse-obj-ρ_apply_as_hom,
-      unit_iso-hom-app-hom, unit_iso-inv-app-hom
-  pub from mathlib.CategoryTheory.Action.Monoidal.Action.FunctorCategoryEquivalence use
-      functor-δ, functor-ε, functor-η, functor-μ, functor_monoidal, inverse_monoidal
-  unfoldable pub from mathlib.CategoryTheory.Action.Basic.Action.FunctorCategoryEquivalence use
-      counit_iso, unit_iso
-pub mod Hom where
-  pub from mathlib.CategoryTheory.Action.Basic.Action.Hom use
-      coded, comm, comm_assoc, comp-hom, ext, ext_iff, id-hom, inhabited, mk
-  unfoldable pub from mathlib.CategoryTheory.Action.Basic.Action.Hom use comp, id
-pub mod HomSubtype where
-  pub from mathlib.CategoryTheory.Action.Basic.Action.HomSubtype use coded, fun_like
-pub mod IsContinuous where
-  pub from mathlib.CategoryTheory.Action.Continuous.Action.IsContinuous use
-      def, encodes, fold, mere, «unfold»
+pub from mathlib.Algebra.Group.Action.Basic.AddAction use
+    bijective, injective, surjective, to_fun_apply, to_perm-Injective, to_perm_apply,
+    to_perm_symm_apply
+unfoldable pub from mathlib.Algebra.Group.Action.Basic.AddAction use to_fun, to_perm
+pub from mathlib.Algebra.Group.Action.Defs use AddAction
+pub from mathlib.Algebra.Group.Action.Defs.AddAction use along, coded, ext, ext_iff, zero-vadd
+pub from mathlib.Algebra.Group.Action.End.AddAction use
+    coe-to_perm_hom, of_end_hom, to_perm-zero, to_perm_hom_apply
+unfoldable pub from mathlib.Algebra.Group.Action.End.AddAction use to_end_hom, to_perm_hom
+pub from mathlib.Algebra.Group.Action.Hom.AddAction use comp_hom, comp_hom-vadd_def
+pub from mathlib.Algebra.Group.Action.Pretransitive.AddAction use
+    IsPretransitive, IsPretransitiveᵖ, Regular-is_pretransitive,
+    Regular-is_pretransitive_add_opposite, Surjective-vadd, exists_vadd-eq, is_pretransitive
+pub from mathlib.Algebra.Group.Action.Prod.AddAction use prod_of_vadd_comm_class
+unfoldable pub from mathlib.Algebra.Group.Action.Prod.AddAction use prod_equiv
+pub from mathlib.Algebra.Pointwise.Stabilizer.AddAction use
+    add-stabilizer_self, map-stabilizer-le, mem-stabilizer-Finset, mem-stabilizer-Finset',
+    mem-stabilizer-Finset_iff_subset-vadd-Finset, mem-stabilizer-Finset_iff_vadd-Finset-subset,
+    mem-stabilizer-Set, mem-stabilizer-Set', mem-stabilizer-Set_iff_subset-vadd-Set,
+    mem-stabilizer-Set_iff_vadd-Set-subset, op-vadd-Set-stabilizer-subset, stabilizer-AddSubgroup,
+    stabilizer-AddSubgroup-op, stabilizer-Finite, stabilizer-Finset-empty,
+    stabilizer-Finset-singleton, stabilizer-Finset-univ, stabilizer-add_self, stabilizer-coe-Finset,
+    stabilizer-empty, stabilizer-image-coe-quotient, stabilizer-inf-stabilizer-le-stabilizer-inter,
+    stabilizer-inf-stabilizer-le-stabilizer-sdiff, stabilizer-inf-stabilizer-le-stabilizer-union,
+    stabilizer-inf-stabilizer-le-stabilizer_apply₂, stabilizer-op-AddSubgroup, stabilizer-singleton,
+    stabilizer-subset-sub_right, stabilizer-union-eq_left, stabilizer-union-eq_right,
+    stabilizer-univ, vadd-Set-stabilizer-subset
+pub from mathlib.Data.ZMod.QuotientGroup.AddAction use
+    minimal_period-eq-card, minimal_period_pos, orbit_zmultiples_equiv_symm_apply,
+    orbit_zmultiples_equiv_symm_apply', zmultiples_quotient_stabilizer_equiv_symm_apply
+unfoldable pub from mathlib.Data.ZMod.QuotientGroup.AddAction use
+    orbit_zmultiples_equiv, zmultiples_quotient_stabilizer_equiv
+pub from mathlib.Dynamics.Ergodic.Action.Basic.AddAction use aeconst_of_aestabilizer-eq-top
+pub from mathlib.Dynamics.Minimal.AddAction use
+    Dense-orbit, IsMinimal, IsMinimalᵖ, is_minimal_of_pretransitive
+pub from mathlib.Dynamics.PeriodicPts.Defs.AddAction use
+    IsPeriodicPt-vadd_iff, nsmul-add-period-vadd, nsmul-mod-period-vadd, nsmul-period-add-vadd,
+    nsmul-period-vadd, nsmul-vadd-eq_iff_minimal_period-dvd, nsmul-vadd-eq_iff_period-dvd,
+    nsmul-vadd-mod-minimal_period, period-eq-minimal_period, zsmul-add-period-vadd,
+    zsmul-mod-period-vadd, zsmul-period-add-vadd, zsmul-vadd-eq_iff_minimal_period-dvd,
+    zsmul-vadd-eq_iff_period-dvd, zsmul-vadd-mod-minimal_period
+unfoldable pub from mathlib.Dynamics.PeriodicPts.Defs.AddAction use period
+pub from mathlib.Dynamics.Transitive.AddAction use
+    IsTopologicallyTransitive, IsTopologicallyTransitiveᵖ, is_topologically_transitive_of_is_minimal
+pub from mathlib.Geometry.Manifold.Algebra.SMul.AddAction use
+    ContMDiffConstVAdd-comp_hom, ContMDiffVAdd-comp_hom
+pub from mathlib.Geometry.Manifold.Instances.Quotient.AddAction use orbit_rel-Quotient-charted_space
+pub from mathlib.GroupTheory.GroupAction.Basic.AddAction use
+    Nontrivial-of_fixed_points-ne-univ, Subsingleton-orbit_iff_mem-fixed_points,
+    decidable_pred_mem_set_fixed_by_add, fixed_points_of_Subsingleton, fst-mem-orbit_of_mem-orbit,
+    is_pretransitive_elem_orbit, is_pretransitive_orbit, le-stabilizer_iff_vadd-le,
+    mem-fixed_points_iff_card-orbit-eq-one, orbit-eq-univ,
+    orbit-range-add_conj-eq-add_conjugates_of, orbit_rel-AddSubgroup-le, orbit_rel-add_subgroup_of,
+    orbit_rel-le-fst, orbit_rel-le-snd, snd-mem-orbit_of_mem-orbit, stabilizer-Equiv-stabilizer-neg,
+    stabilizer-Equiv-stabilizer-zero, stabilizer-Equiv-stabilizer_apply,
+    stabilizer-Equiv-stabilizer_symm, stabilizer-Equiv-stabilizer_symm_apply,
+    stabilizer-Equiv-stabilizer_trans, stabilizer-add_subgroup_of,
+    stabilizer-comap-add_conj-eq-centralizer-singleton, stabilizer-vadd-eq-stabilizer-map-add_conj,
+    vadd-orbit
+unfoldable pub from mathlib.GroupTheory.GroupAction.Basic.AddAction use
+    stabilizer-Equiv-stabilizer, stabilizer_equiv_stabilizer_of_orbit_rel
+pub from mathlib.GroupTheory.GroupAction.Blocks.AddAction use
+    BlockMem, IsBlock, IsBlockSystem, IsFixedBlock, IsInvariantBlock, IsPartition-of_orbits,
+    IsTrivialBlock, is_block_add_subgroup, orbit-eq-or-Disjoint, orbit-pairwise_disjoint,
+    stabilizer-orbit-eq, vadd-orbit-eq-orbit-vadd
+unfoldable pub from mathlib.GroupTheory.GroupAction.Blocks.AddAction use
+    IsBlockSystemᵖ, IsBlockᵖ, IsFixedBlockᵖ, IsInvariantBlockᵖ, IsTrivialBlockᵖ,
+    block_stabilizer_order_iso
+pub from mathlib.GroupTheory.GroupAction.CardCommute.AddAction use
+    card-eq-sum-card-AddGroup-sub-card-stabilizer, card-eq-sum-card-AddGroup-sub-card-stabilizer'
+pub from mathlib.GroupTheory.GroupAction.Defs.AddAction use
+    AddSubgroup-vadd_def, Disjoint-image-image_iff, MapsTo-vadd-orbit, Nonempty-orbit,
+    decidable_pred_mem_add, decidable_pred_mem_add_subgroup_stabilizer, elem_orbit,
+    fixed-eq-i_inter-fixed_by, has_elem_orbit, image-inter-image_iff, le-stabilizer-vadd_left,
+    le-stabilizer-vadd_right, mem-AddSubgroup-orbit_iff, mem-fixed_by, mem-fixed_points,
+    mem-fixed_points', mem-orbit, mem-orbit-vadd, mem-orbit_iff, mem-orbit_of_mem-orbit,
+    mem-orbit_of_mem-orbit-AddSubgroup, mem-orbit_of_mem-orbit-AddSubmonoid, mem-orbit_self,
+    mem-orbit_symm, mem-orbit_trans, mem-stabilizer_add_submonoid_iff, mem-stabilizer_iff,
+    mem-stabilizer_iffᵖ, orbit-AddSubgroup-subset, orbit-AddSubmonoid-subset, orbit-coe-vadd,
+    orbit-eq_iff, orbit-vadd, orbit-vadd-subset, orbit_rel-Quotient,
+    orbit_rel-Quotient-AddSubgroup-quotient-eq_iff, orbit_rel-Quotient-MapsTo-vadd-orbit,
+    orbit_rel-Quotient-Nonempty-orbit, orbit_rel-Quotient-coded,
+    orbit_rel-Quotient-mem-AddSubgroup-orbit_iff, orbit_rel-Quotient-mem-AddSubgroup-orbit_iff',
+    orbit_rel-Quotient-mem-orbit, orbit_rel-Quotient-orbit-Injective,
+    orbit_rel-Quotient-orbit-coe-vadd, orbit_rel-Quotient-orbit-eq-orbit-out,
+    orbit_rel-Quotient-orbit-mk, orbit_rel-Quotient-orbit_inj, orbit_rel-Quotient-quotient-vadd-eq,
+    orbit_rel-quotient-eq_of_quotient-AddSubgroup-eq,
+    orbit_rel-quotient-eq_of_quotient-AddSubgroup-eq', orbit_rel_apply,
+    quotient-preimage-image-eq-union-add, stabilizer-add-eq_left, stabilizer-add-eq_right,
+    stabilizer-vadd-eq_left, stabilizer-vadd-eq_right, univ-eq-i_union-orbit, vadd-mem-orbit-vadd,
+    vadd-orbit-subset
+unfoldable pub from mathlib.GroupTheory.GroupAction.Defs.AddAction use
+    fixed_by, fixed_points, orbit, orbit_rel, orbit_rel-Quotient-orbit, self_equiv_sigma_orbits,
+    self_equiv_sigma_orbits', stabilizer, stabilizer_add_submonoid
+pub from mathlib.GroupTheory.GroupAction.FixedPoints.AddAction use
+    Set-mem-fixed_by_iff, Set-mem-fixed_by_of_moved_by-subset, Set-mem-fixed_by_of_subset-fixed_by,
+    fixed_by-add, fixed_by-eq-univ_iff_eq-zero, fixed_by-mem-fixed_by_of_AddCommute, fixed_by-neg,
+    fixed_by-subset-fixed_by-zsmul, fixed_by-zero-eq-univ, mem-fixed_by-zmultiples_iff_mem-fixed_by,
+    mem-fixed_by-zsmul, minimal_period-eq-one_iff_fixed_by, moved_by-mem-fixed_by_of_AddCommute,
+    not-AddCommute_of_Disjoint-moved_by-preimage, vadd-fixed_by, vadd-mem-fixed_by_iff_mem-fixed_by,
+    vadd-mem_of_Set-mem-fixed_by, vadd-neg-mem-fixed_by_iff_mem-fixed_by,
+    vadd-zsmul-fixed_by-eq_of_AddCommute, vadd-zsmul-moved_by-eq_of_AddCommute
+pub from mathlib.GroupTheory.GroupAction.MultiplePrimitivity.AddAction use
+    IsMultiplyPreprimitive, IsMultiplyPreprimitiveᵖ, is_multiply_pretransitive,
+    is_zero-IsPreprimitive_iff, is_zero_preprimitive, of_fixing_subgroup-is_multiply_preprimitive
+pub from mathlib.GroupTheory.GroupAction.MultipleTransitivity.AddAction use
+    IsMultiplyPretransitive, IsMultiplyPretransitiveᵖ, is_two_pretransitive_iff,
+    is_zero-IsPretransitive, is_zero-IsPretransitive_iff, is_zero_pretransitive',
+    zero_embedding-IsPretransitive_iff
+pub from mathlib.GroupTheory.GroupAction.Period.AddAction use
+    le-period, nsmul-vadd-ne_of_lt-period, period-dvd-add_order_of, period-dvd-exponent,
+    period-eq-zero_iff, period-le-add_order_of, period-le-exponent, period-le_of_fixed, period-neg,
+    period-pos_of_add_order_of-pos, period-pos_of_exponent-pos, period-pos_of_fixed, period-zero,
+    period_bounded_of_exponent-pos
+pub from mathlib.GroupTheory.GroupAction.Primitive.AddAction use
+    IsCoatom-stabilizer_iff_IsPreprimitive, IsPreprimitive, IsPreprimitive-to_is_pretransitive,
+    IsPreprimitiveᵖ, IsQuasiPreprimitive, IsQuasiPreprimitive-to_is_pretransitive,
+    IsQuasiPreprimitiveᵖ, IsSimpleOrder-BlockMem_iff_IsPreprimitive
+pub from mathlib.GroupTheory.GroupAction.Quotient.AddAction use
+    Injective-of_quotient_stabilizer, QuotientAction, QuotientActionᵖ,
+    card-orbit-mul-card-stabilizer-eq-card-AddGroup, coe-quotient-vadd,
+    finite_quotient_of_finite_quotient_of_finite_quotient,
+    finite_quotient_of_pretransitive_of_finite_quotient, is_pretransitive_quotient,
+    left_quotient_action, of_quotient_stabilizer-mem-orbit, of_quotient_stabilizer-mk,
+    of_quotient_stabilizer-vadd, orbit_equiv_quotient_stabilizer_symm_apply, quotient,
+    right_quotient_action, right_quotient_action', stabilizer-quotient,
+    sum-card-fixed_by-eq-card_orbits_mul-card-AddGroup
+unfoldable pub from mathlib.GroupTheory.GroupAction.Quotient.AddAction use
+    equiv_add_subgroup_orbits, equiv_add_subgroup_orbits_quotient_add_group,
+    equiv_add_subgroup_orbits_setoid_comap, of_quotient_stabilizer, orbit_equiv_quotient_stabilizer,
+    orbit_prod_stabilizer_equiv_add_group, self_equiv_orbits_quotient_prod,
+    self_equiv_orbits_quotient_prod', self_equiv_sigma_orbits_quotient_stabilizer,
+    self_equiv_sigma_orbits_quotient_stabilizer', sigma_fixed_by_equiv_orbits_prod_add_group
+pub from mathlib.GroupTheory.GroupAction.SubMulAction.OfFixingSubgroup.AddAction use
+    fixing_add_subgroup-le-stabilizer
+pub from mathlib.GroupTheory.GroupAction.SubMulAction.OfStabilizer.AddAction use
+    stabilizer-Equiv-stabilizer-CompTriple
+pub from mathlib.GroupTheory.GroupAction.Support.AddAction use Supports
+unfoldable pub from mathlib.GroupTheory.GroupAction.Support.AddAction use Supportsᵖ
+pub from mathlib.GroupTheory.Index.AddAction use index-stabilizer, index-stabilizer_of_transitive
+pub from mathlib.MeasureTheory.Group.AeStabilizer.AddAction use
+    aestabilizer-empty, aestabilizer-univ, aestabilizer_congr, coe-aestabilizer, mem-aestabilizer,
+    stabilizer-le-aestabilizer
+unfoldable pub from mathlib.MeasureTheory.Group.AeStabilizer.AddAction use aestabilizer
+pub from mathlib.Topology.Algebra.ConstMulAction.AddAction use IsOpenQuotientMap-quotient_mk
+pub from mathlib.Topology.Algebra.Group.Pointwise.AddAction use IsClosedMap-quotient
+pub from mathlib.Topology.Algebra.InfiniteSum.Module.AddAction use automorphize-smul_left
+unfoldable pub from mathlib.Topology.Algebra.InfiniteSum.Module.AddAction use automorphize
+pub from mathlib.Topology.Algebra.MulAction.AddAction use ContinuousVAdd-comp_hom
+pub from mathlib.Topology.Algebra.ProperAction.Basic.AddAction use ProperVAdd-of_proper_orbit_map
+pub from mathlib.Topology.Algebra.ProperAction.CompactlyGenerated.AddAction use
+    ProperVAdd-iff_IsCompact-set_of_pred-inter-Nonempty
+pub mod BlockMem where
+  pub from mathlib.GroupTheory.GroupAction.Blocks.AddAction.BlockMem use
+      bounded_order, coded, coe-bot, coe-top, nontrivial
+pub mod IsBlock where
+  pub from mathlib.GroupTheory.GroupAction.Blocks.AddAction.IsBlock use
+      Disjoint-vadd-Set-vadd, Disjoint-vadd-vadd-Set, Disjoint-vadd_left, Disjoint-vadd_of_ne,
+      Disjoint-vadd_right, PairwiseDisjoint-range-vadd, Subsingleton-of_card-lt,
+      Subtype-val-preimage, add_subgroup, add_subgroup', empty, eq-univ_of_card-lt, fold, i_inter,
+      iff_Disjoint-vadd_of_ne, iff_PairwiseDisjoint-range-vadd, iff_vadd-eq-or-Disjoint,
+      iff_vadd-eq-vadd-or-Disjoint, iff_vadd-eq-vadd_of_Nonempty, iff_vadd-eq_of_Nonempty,
+      iff_vadd-eq_of_mem, image, inter, is_block_system, ncard-IsBlock-add-ncard-orbit-eq,
+      ncard-IsBlock-eq-rel_index, ncard-dvd-card, not-vadd-Set-ssubset-vadd-Set,
+      of_AddSubgroup_of_conjugate, of_Subsingleton, of_orbit, of_subset, orbit, orbit-stabilizer-eq,
+      orbit_of_Normal, preimage, singleton, stabilizer-le, subtype_val, top, translate, «unfold»,
+      univ, vadd-eq-or-Disjoint, vadd-eq-vadd-or-Disjoint, vadd-eq-vadd_of_Nonempty,
+      vadd-eq-vadd_of_subset, vadd-eq_of_Nonempty, vadd-eq_of_mem
+  pub from mathlib.GroupTheory.GroupAction.Primitive.AddAction.IsBlock use Subsingleton-or-eq-univ
+pub mod IsBlockSystem where
+  pub from mathlib.GroupTheory.GroupAction.Blocks.AddAction.IsBlockSystem use
+      fold, of_Normal, «unfold»
+pub mod IsFixedBlock where
+  pub from mathlib.GroupTheory.GroupAction.Blocks.AddAction.IsFixedBlock use
+      fold, is_block, is_invariant_block, orbit, «unfold», univ
+pub mod IsInvariantBlock where
+  pub from mathlib.GroupTheory.GroupAction.Blocks.AddAction.IsInvariantBlock use
+      fold, iff_IsFixedBlock, is_block, is_fixed_block, «unfold»
+pub mod IsMinimal where
+  pub from mathlib.Dynamics.Minimal.AddAction.IsMinimal use Dense-orbit, encodes, mere, mk
+pub mod IsMultiplyPreprimitive where
+  pub from mathlib.GroupTheory.GroupAction.MultiplePrimitivity.AddAction.IsMultiplyPreprimitive use
+      IsPreprimitive-of_fixing_add_subgroup, congr, encodes, iff, is_multiply_pretransitive, mere,
+      mk, of_Bijective-map, of_IsMultiplyPretransitive-succ, of_le, of_stabilizer,
+      succ_iff_of_stabilizer
+pub mod IsMultiplyPretransitive where
+  pub from mathlib.GroupTheory.GroupAction.MultipleTransitivity.AddAction.IsMultiplyPretransitive use
+      iff, of_le, of_le'
+pub mod IsPreprimitive where
+  pub from mathlib.GroupTheory.GroupAction.MultiplePrimitivity.AddAction.IsPreprimitive use
+      fixing_add_subgroup-insert_iff, of_fixing_add_subgroup-add_conj_iff,
+      of_fixing_add_subgroup-empty_iff
+  pub from mathlib.GroupTheory.GroupAction.MultipleTransitivity.AddAction.IsPreprimitive use
+      of_is_two_pretransitive
+  pub from mathlib.GroupTheory.GroupAction.Primitive.AddAction.IsPreprimitive use
+      IsCoatom-stabilizer_of_IsPreprimitive, IsTrivialBlock-of_IsBlock, congr, encodes,
+      exists_mem-vadd-and-not_mem-vadd, is_quasi_preprimitive, mere, mk, mk',
+      of_IsTrivialBlock-base, of_IsTrivialBlock_of_not_mem-fixed_points, of_Prime-card,
+      of_Subsingleton, of_Surjective, of_card-lt
+pub mod IsPretransitive where
+  pub from mathlib.Algebra.Group.Action.Hom.AddAction.IsPretransitive use comp_hom, of_comp_hom
+  pub from mathlib.Algebra.Group.Action.Pretransitive.AddAction.IsPretransitive use
+      encodes, exists_vadd-eq, iff, intro, mere, mk, of_VAddAssocClass, of_orbit, of_vadd-eq
+  pub from mathlib.GroupTheory.GroupAction.Basic.AddAction.IsPretransitive use
+      iff_Subsingleton-quotient, iff_Unique-quotient_of_Nonempty
+  pub from mathlib.GroupTheory.GroupAction.MultipleTransitivity.AddAction.IsPretransitive use
+      of_Embedding, of_Embedding_congr, of_is_two-IsPretransitive
+  pub from mathlib.GroupTheory.GroupAction.Transitive.AddAction.IsPretransitive use
+      congr, iff_base, iff_orbit-eq-univ, of_Surjective-map
+  pub from mathlib.Topology.Algebra.ConstMulAction.AddAction.IsPretransitive use
+      DiscreteTopology-iff, T1Space-iff
+pub mod IsQuasiPreprimitive where
+  pub from mathlib.GroupTheory.GroupAction.Primitive.AddAction.IsQuasiPreprimitive use
+      IsPretransitive-of_Normal, encodes, mere, mk
+pub mod IsTopologicallyTransitive where
+  pub from mathlib.Dynamics.Transitive.AddAction.IsTopologicallyTransitive use
+      encodes, exists_vadd-inter, iff, iff_Dense-i_union, iff_Dense-i_union-preimage,
+      iff_Dense_of_preimage_invariant, intro, mere, mk
+pub mod IsTrivialBlock where
+  pub from mathlib.GroupTheory.GroupAction.Blocks.AddAction.IsTrivialBlock use
+      fold, image, is_block, preimage, «unfold», vadd, vadd_iff
+pub mod Quotient where
+  pub from mathlib.GroupTheory.GroupAction.Quotient.AddAction.Quotient use
+      coe-vadd-out, mk-vadd-out, vadd-coe, vadd-mk
+pub mod QuotientAction where
+  pub from mathlib.GroupTheory.GroupAction.Quotient.AddAction.QuotientAction use
+      encodes, inv-mul-mem, mere, mk
+pub mod Supports where
+  pub from mathlib.GroupTheory.GroupAction.Support.AddAction.Supports use
+      fold, mono, of_mem, «unfold», vadd
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.CategoryTheory.Action.Basic.Action.FunctorCategoryEquivalence.counit_iso-hom-app-app,
-      mathlib.CategoryTheory.Action.Basic.Action.FunctorCategoryEquivalence.counit_iso-inv-app-app,
-      mathlib.CategoryTheory.Action.Basic.Action.FunctorCategoryEquivalence.inverse-obj-ρ_apply_as_hom,
-      mathlib.CategoryTheory.Action.Basic.Action.FunctorCategoryEquivalence.unit_iso-hom-app-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.FunctorCategoryEquivalence.unit_iso-inv-app-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.Hom.comp-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.Hom.id-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.comp-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.hom-inv-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.hom-inv-hom_assoc,
-      mathlib.CategoryTheory.Action.Basic.Action.id-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.inv-hom-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.inv-hom-hom_assoc,
-      mathlib.CategoryTheory.Action.Basic.Action.mk_iso-hom-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.mk_iso-inv-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.res_comp-hom-app-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.res_comp-inv-app-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.res_congr-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.res_congr-inv,
-      mathlib.CategoryTheory.Action.Basic.Action.res_equiv-functor,
-      mathlib.CategoryTheory.Action.Basic.Action.res_equiv-inverse,
-      mathlib.CategoryTheory.Action.Basic.Action.res_id-hom-app-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.res_id-inv-app-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.ρ_aut_apply_as_iso-hom,
-      mathlib.CategoryTheory.Action.Basic.Action.ρ_aut_apply_as_iso-inv,
-      mathlib.CategoryTheory.Action.Concrete.Action.FintypeCat.of_mul_action_apply,
-      mathlib.CategoryTheory.Action.Concrete.Action.FintypeCat.quotient_to_end_hom-mk,
-      mathlib.CategoryTheory.Action.Concrete.Action.FintypeCat.quotient_to_quotient_of_le-hom-mk,
-      mathlib.CategoryTheory.Action.Concrete.Action.FintypeCat.to_end_hom_apply,
-      mathlib.CategoryTheory.Action.Concrete.Action.of_mul_action_apply,
-      mathlib.CategoryTheory.Action.Concrete.Action.ρ-inv_self_apply,
-      mathlib.CategoryTheory.Action.Concrete.Action.ρ_self_inv_apply,
-      mathlib.CategoryTheory.Action.Limits.Action.sum-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.FunctorCategoryEquivalence.functor-δ,
-      mathlib.CategoryTheory.Action.Monoidal.Action.FunctorCategoryEquivalence.functor-ε,
-      mathlib.CategoryTheory.Action.Monoidal.Action.FunctorCategoryEquivalence.functor-η,
-      mathlib.CategoryTheory.Action.Monoidal.Action.FunctorCategoryEquivalence.functor-μ,
-      mathlib.CategoryTheory.Action.Monoidal.Action.associator-hom-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.associator-inv-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.diagonal_succ_iso_tensor_diagonal-hom-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.diagonal_succ_iso_tensor_diagonal-inv-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.diagonal_succ_iso_tensor_trivial-hom-hom_apply,
-      mathlib.CategoryTheory.Action.Monoidal.Action.diagonal_succ_iso_tensor_trivial-inv-hom_apply,
-      mathlib.CategoryTheory.Action.Monoidal.Action.left_regular_tensor_iso-hom-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.left_regular_tensor_iso-inv-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.left_unitor-hom-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.left_unitor-inv-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.right_unitor-hom-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.right_unitor-inv-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.tensor-ρ,
-      mathlib.CategoryTheory.Action.Monoidal.Action.tensor_hom-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.tensor_unit-ρ,
-      mathlib.CategoryTheory.Action.Monoidal.Action.whisker_left-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.whisker_right-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.β-hom-hom,
-      mathlib.CategoryTheory.Action.Monoidal.Action.β-inv-hom)
+pub ruleset simps = (mathlib.Algebra.Group.Action.Basic.AddAction.to_fun_apply,
+    mathlib.Algebra.Group.Action.Basic.AddAction.to_perm_apply,
+    mathlib.Algebra.Group.Action.Basic.AddAction.to_perm_symm_apply,
+    mathlib.Algebra.Group.Action.End.AddAction.to_perm_hom_apply,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.add-stabilizer_self,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-AddSubgroup,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-AddSubgroup-op,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-Finset-empty,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-Finset-singleton,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-Finset-univ,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-add_self,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-coe-Finset,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-empty,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-op-AddSubgroup,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-singleton,
+    mathlib.Algebra.Pointwise.Stabilizer.AddAction.stabilizer-univ,
+    mathlib.Dynamics.PeriodicPts.Defs.AddAction.nsmul-add-period-vadd,
+    mathlib.Dynamics.PeriodicPts.Defs.AddAction.nsmul-mod-period-vadd,
+    mathlib.Dynamics.PeriodicPts.Defs.AddAction.nsmul-period-add-vadd,
+    mathlib.Dynamics.PeriodicPts.Defs.AddAction.nsmul-period-vadd,
+    mathlib.Dynamics.PeriodicPts.Defs.AddAction.nsmul-vadd-mod-minimal_period,
+    mathlib.Dynamics.PeriodicPts.Defs.AddAction.zsmul-add-period-vadd,
+    mathlib.Dynamics.PeriodicPts.Defs.AddAction.zsmul-mod-period-vadd,
+    mathlib.Dynamics.PeriodicPts.Defs.AddAction.zsmul-period-add-vadd,
+    mathlib.Dynamics.PeriodicPts.Defs.AddAction.zsmul-vadd-mod-minimal_period,
+    mathlib.GroupTheory.GroupAction.Basic.AddAction.Subsingleton-orbit_iff_mem-fixed_points,
+    mathlib.GroupTheory.GroupAction.Basic.AddAction.stabilizer-add_subgroup_of,
+    mathlib.GroupTheory.GroupAction.Basic.AddAction.stabilizer-comap-add_conj-eq-centralizer-singleton,
+    mathlib.GroupTheory.GroupAction.Basic.AddAction.vadd-orbit,
+    mathlib.GroupTheory.GroupAction.Blocks.AddAction.IsBlock.empty,
+    mathlib.GroupTheory.GroupAction.Blocks.AddAction.IsBlock.univ,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.mem-fixed_by,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.mem-fixed_points,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.mem-orbit,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.mem-orbit_self,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.mem-stabilizer_add_submonoid_iff,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.mem-stabilizer_iff,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.mem-stabilizer_iffᵖ,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.orbit-coe-vadd,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.orbit-vadd,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.orbit_rel-Quotient-mem-AddSubgroup-orbit_iff,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.orbit_rel-Quotient-orbit-coe-vadd,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.orbit_rel-Quotient-orbit-mk,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.orbit_rel-Quotient-orbit_inj,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.orbit_rel-Quotient-quotient-vadd-eq,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.stabilizer-add-eq_left,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.stabilizer-add-eq_right,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.stabilizer-vadd-eq_left,
+    mathlib.GroupTheory.GroupAction.Defs.AddAction.stabilizer-vadd-eq_right,
+    mathlib.GroupTheory.GroupAction.FixedPoints.AddAction.fixed_by-neg,
+    mathlib.GroupTheory.GroupAction.FixedPoints.AddAction.fixed_by-zero-eq-univ,
+    mathlib.GroupTheory.GroupAction.Period.AddAction.period-neg,
+    mathlib.GroupTheory.GroupAction.Period.AddAction.period-zero,
+    mathlib.GroupTheory.GroupAction.Primitive.AddAction.IsSimpleOrder-BlockMem_iff_IsPreprimitive,
+    mathlib.GroupTheory.GroupAction.Quotient.AddAction.Quotient.mk-vadd-out,
+    mathlib.GroupTheory.GroupAction.Quotient.AddAction.Quotient.vadd-coe,
+    mathlib.GroupTheory.GroupAction.Quotient.AddAction.Quotient.vadd-mk,
+    mathlib.GroupTheory.GroupAction.Quotient.AddAction.coe-quotient-vadd,
+    mathlib.GroupTheory.GroupAction.Quotient.AddAction.of_quotient_stabilizer-mk,
+    mathlib.GroupTheory.GroupAction.Quotient.AddAction.orbit_equiv_quotient_stabilizer_symm_apply,
+    mathlib.GroupTheory.GroupAction.Quotient.AddAction.stabilizer-quotient,
+    mathlib.MeasureTheory.Group.AeStabilizer.AddAction.aestabilizer-empty,
+    mathlib.MeasureTheory.Group.AeStabilizer.AddAction.aestabilizer-univ,
+    mathlib.MeasureTheory.Group.AeStabilizer.AddAction.coe-aestabilizer,
+    mathlib.MeasureTheory.Group.AeStabilizer.AddAction.mem-aestabilizer)
 
-pub ruleset unmarked = (mathlib.CategoryTheory.Action.Basic.Action.HomSubtype.fun_like,
-    mathlib.CategoryTheory.Action.Basic.Action.concrete_category,
-    mathlib.CategoryTheory.Action.Basic.Action.is_iso_hom_hom,
-    mathlib.CategoryTheory.Action.Basic.Action.is_iso_hom_inv,
-    mathlib.CategoryTheory.Action.Concrete.Action.FintypeCat.mul_action_obj_finite_of,
-    mathlib.CategoryTheory.Action.Concrete.Action.mul_action,
-    mathlib.CategoryTheory.Action.Concrete.Action.mul_action_obj_finite_v_fintype_cat,
-    mathlib.CategoryTheory.Action.Continuous.Action.has_forget₂,
-    mathlib.CategoryTheory.Action.Continuous.Action.mul_action_carrier_obj,
-    mathlib.CategoryTheory.Action.Limits.Action.Functor.map_action_preserves_colimit_of_preserves,
-    mathlib.CategoryTheory.Action.Limits.Action.Functor.map_action_preserves_colimits_of_shape_of_preserves,
-    mathlib.CategoryTheory.Action.Limits.Action.Functor.map_action_preserves_limit_of_preserves,
-    mathlib.CategoryTheory.Action.Limits.Action.Functor.map_action_preserves_limits_of_shape_of_preserves,
-    mathlib.CategoryTheory.Action.Limits.Action.Functor.preserves_colimits_of_size_of_preserves,
-    mathlib.CategoryTheory.Action.Limits.Action.Functor.preserves_finite_colimits_map_action,
-    mathlib.CategoryTheory.Action.Limits.Action.Functor.preserves_finite_limits_map_action,
-    mathlib.CategoryTheory.Action.Limits.Action.Functor.preserves_limits_of_size_of_preserves,
-    mathlib.CategoryTheory.Action.Limits.Action.forget₂_additive,
-    mathlib.CategoryTheory.Action.Limits.Action.forget₂_linear,
-    mathlib.CategoryTheory.Action.Limits.Action.forget₂_preserves_zero_morphisms)
+pub ruleset unmarked = (mathlib.Data.ZMod.QuotientGroup.AddAction.minimal_period_pos)

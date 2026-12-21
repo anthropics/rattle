@@ -2,36 +2,34 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Reversed {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Spaced {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.machine.types use Width
-from Rattle.mid.types use LaneOp
+from Rattle.mid.specs.Graph use plain
+from Rattle.mid.types use Inst
 use Rattle.vector.crate.given {𝓁} as goal
 from Rattle.vector.specs.Groups use word_in
-from Rattle.vector.specs.Lanes.Reversed use high_of, pair_of, pick_of, place_of, table_of
 from Rattle.vector.specs.Lemmas.Emitting.Made use Running
-from Rattle.vector.specs.Lemmas.Emitting.Writing use lane_line
+from Rattle.vector.specs.Turns.Ranged use item_at
 
-abbrev pub rows-reversed-by_picks : goal.rows-reversed-by_picks-given {0}
-rows-reversed-by_picks = record {
+abbrev pub rows-spaced-load_words : goal.rows-spaced-load_words-given {0}
+rows-spaced-load_words = record {
   loop-q = λ now.
       loops.Ranged now.q-initial (λ at. now.q-initial ≤ now.q-end → at ≤ now.q-end) now.q
         λ q-at.
-          (q-at ≤ now.n)
-          × Running now.e-initial.old now.e.old q-at (
-              lane_line now.made (pick_of now.a.w) Width.W32 (λ i. word_in now.a (pair_of now.n i))
-                λ i. word_in now.a (pair_of now.n i + 1));
+          (q-at ≤ now.q-end)
+          × Running now.e-initial.old now.e.old q-at λ i. plain (
+              Inst.Load now.args.w (record { id = now.made.first.id + i })
+                (item_at now.at now.stride i));
 }
 
-abbrev pub rows-reversed-looked_up : goal.rows-reversed-looked_up-given {0}
-rows-reversed-looked_up = record {
+abbrev pub rows-spaced-store_words : goal.rows-spaced-store_words-given {0}
+rows-spaced-store_words = record {
   loop-q = λ now.
       loops.Ranged now.q-initial (λ at. now.q-initial ≤ now.q-end → at ≤ now.q-end) now.q
         λ q-at.
-          (q-at ≤ now.n)
-          × Running now.e-initial.old now.e.old q-at (
-              lane_line now.made (λ i. LaneOp.Lookup (high_of now.other i)) Width.W8
-                (λ i. word_in now.a (table_of now.other now.n i))
-                λ i. place_of i now.below now.above);
+          (q-at ≤ now.q-end)
+          × Running now.e-initial.old now.e.old q-at
+              λ i. plain (Inst.Store Width.W64 (item_at now.at now.stride i) (word_in now.lanes i));
 }

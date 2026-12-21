@@ -1,73 +1,46 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the tests of settled tables find of one entry or item.
+-- What holds of a crate's first libraries, whatever it adds to them.
 
-from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
-from Rattle.base.specs.Item use child_id
-from Rattle.types.specs.Checks.Declarable use HasTermsInside, IsReadBy
-from Rattle.types.specs.Checks.Kinds use World, asked_at, impl_shows, parameter_count
-from Rattle.types.specs.Checks.Settled use HasForm, HasTerm, is_apply, is_function, is_marker_trait
-from Rattle.types.specs.Closure.Mentions use bound_of, constants_of, sort_of, type_of
-from Rattle.types.specs.Items use name_of
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Table use Has, node_at
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from Rattle.std_lemmas.specs.Owners use arc_value
+from Rattle.types.specs.Closure.Closed use KnowsItem
+from Rattle.types.specs.Layout.Layers use LayeredIndex
+from Rattle.types.specs.Layout.Lookup use Items, item_at, items_of, position_of
 from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.types use
-    closed-Sort as Sort, item-Generics as Generics, item-ItemKind as ItemKind,
-    item-parameters-Parameter as Parameter, item-signature-Signature as Signature, table-Ty as Ty
-from RattleLemmas.Options use IfSome, IsSomeAnd
-from RattleLemmas.Quantifiers use All
-from RattleLemmas.Tests use IsTrue
-from native.List use length
+from Rattle.types.specs.Types.Libraries.Library use Library
+from RattleLemmas.Options use and_then
+from RattleLemmas.Quantifiers use All, AllWithin
+from native.List use get_elem?, get_or, length
 from std.Bool use false
+from std.List use List, []
 from std.Option use Option, some as Some
 from std.Path use ◌≡◌
 
-abbrev pub IsSettledAt : World → Table → Generics → (drop : Option ℕ) → Ty → Type 0
-IsSettledAt world table generics drop ty =
-    (IsTrue (is_apply (node_at table ty).head) → HasTerm world table generics ty)
-    × (HasTerm world table generics ty
-        → HasForm world table generics drop (node_at table ty).head (node_at table ty).children)
+abbrev pub only_shared : List Library → List (ℕ × ℕ) → LayeredIndex → Items
+only_shared libraries shared index = items_of libraries shared [] index [] [] false
 
-abbrev pub AllHaveTermsInside : World → Table → Generics → Type 0
-AllHaveTermsInside world table generics =
-    (ty : Ty)
-    → Has table ty
-    → HasTermsInside world table generics (node_at table ty).head (node_at table ty).children
+abbrev pub shared_part : Items → Items
+shared_part items = record items { added = []; by_lang = []; is_checked = false }
 
-abbrev pub IsPlainIfFamily : World → Header → Type 0
-IsPlainIfFamily world item =
-    sort_of item.kind ≡ Sort.Trait
-    → 0 < item.generics.inherited
-    → (is_marker_trait world (asked_at item (item.generics.inherited - 1)) ≡ false)
-      × (is_marker_trait world (asked_at item (parameter_count item - 1)) ≡ false)
+abbrev pub place_of : Items → (id : ℕ) → Option (ℕ × ℕ)
+place_of items id = and_then (get_elem? items.shared) (position_of items id)
 
-abbrev pub NamesItsBound : World → Table → Generics → Parameter → Type 0
-NamesItsBound world table generics it =
-    IfSome (bound_of it) λ bound. All (HasTerm world table generics) (node_at table bound).children
+abbrev pub ArePlaced : Items → (library : ℕ) (ids : List ℕ) (count : ℕ) → Type 0
+ArePlaced items library ids count =
+    (at : ℕ) → at < count → place_of items (get_or ids at 0) ≡ Some (library, at)
 
-abbrev pub HasSignature : Header → Type 0
-HasSignature item =
-    (it : Signature)
-    → item.kind ≡ ItemKind.Function it
-    → IsTrue (is_function (node_at item.table it.ty).head)
+abbrev pub Keeps : (old new : Items) → Type 0
+Keeps old new = (id : ℕ) (item : Header) → item_at old id ≡ Some item → item_at new id ≡ Some item
 
-abbrev pub HasParameter : (method : Header) → Type 0
-HasParameter method =
-    IsSomeAnd (type_of method.kind) λ ty. 1 < length (node_at method.table ty).children
+unfoldable pub KnowsLibraries : Items → List Library → (count : ℕ) → Type 0
+KnowsLibraries items libraries count =
+    (count ≤ length libraries)
+    × AllWithin (λ it. All (KnowsItem items) (arc_value {X = Library} it).items) libraries 0 count
 
-mod _ (world : World) (impl : Header) where
-  abbrev pub ReadsConstant : (declared : ℕ) → Type 0
-  ReadsConstant declared =
-      (its member : Header)
-      → world declared ≡ Some its
-      → world (child_id impl.path.id (name_of its)) ≡ Some member
-      → IsReadBy world impl member.constant
-
-  abbrev pub ReadsConstants : Type 0
-  ReadsConstants =
-      (trait : ℕ) (outer : Header)
-      → impl_shows world impl.path.id ≡ Some trait
-      → world trait ≡ Some outer
-      → All ReadsConstant (constants_of outer.kind)
+unfoldable pub AreSettled : List Library → List (ℕ × ℕ) → LayeredIndex → (count : ℕ) → Type 0
+AreSettled libraries shared index count =
+    (next : Items)
+    → Keeps (only_shared libraries shared index) next
+    → KnowsLibraries next libraries count

@@ -1,21 +1,14 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [Unsolved] f
+-- message: the type of the component `.1` of the implicit argument {G} of `both`
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `g f ?p zero ≟ g f u (suc zero)` is unfolded for want of `p`, which the first field decides. The comparison then begins again,
--- and the new run must still refuse the two ends of the second field.
+-- A tuple pattern says that its type is a product, and no more. A component's type that no use decides is owed, not guessed.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-record Two : Type 0 where
-  first : ℕ
-  rest : ℕ → ℕ
+abbrev both : {G : Type 0} → (G → ℕ) → (G → ℕ) → ℕ
+both f g = zero
 
-abbrev g : ((ℕ → ℕ) → ℕ) → ℕ → ℕ → Two
-g f p w = record { first = p; rest = λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. f (λ x. w)))))))))))))))))))))))) }
-
-k : (P : Two → Type 0) → (f : (ℕ → ℕ) → ℕ) → {p r : ℕ} → P (g f p zero) → Id ℕ r r → ℕ
-k P f x y = zero
-
-bad : (P : Two → Type 0) → (f : (ℕ → ℕ) → ℕ) → (u : ℕ) → P (g f u (suc zero)) → Id ℕ u u → ℕ
-bad P f u x y = k P f x y
+abbrev f : ℕ
+f = both (λ (x, y). x) (λ (x, y). suc x)

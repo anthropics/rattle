@@ -3,385 +3,492 @@
 -- Authors: Yaël Dillies, Bhavik Mehta
 -- Modified by Anthropic, 2026-12-13
 --
--- # Triangle counting lemma
+-- # Triangle removal lemma
 --
--- In this file, we prove the triangle counting lemma.
+-- In this file, we prove the triangle removal lemma.
 --
 -- ## References
 --
 -- [Yaël Dillies, Bhavik Mehta, *Formalising Szemerédi’s Regularity Lemma in Lean*][srl_itp]
 
-from mathlib.Algebra.Order.Group.Abs use abs-sub-lt_iff
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.CharZero.Defs.OfNat
+from mathlib.Algebra.Order.Monoid.NatCast use zero-le-two
 from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Encode use the
 from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Real.Cut use Real-coded
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
 from mathlib.Basic.Real.Basic use
-    Real-add_comm_group, Real-add_comm_monoid, Real-add_group, Real-comm_ring, Real-decidable_lt,
-    Real-field, Real-has_le, Real-has_lt, Real-has_nat_cast, Real-has_one,
-    Real-is_ordered_add_monoid, Real-is_ordered_ring, Real-is_strict_ordered_ring,
-    Real-linear_order, Real-monoid, Real-partial_order, Real-preorder, Real-semigroup, ℝ
+    Real-add_comm_monoid, Real-add_comm_semigroup, Real-add_left_cancel_semigroup, Real-comm_ring,
+    Real-div_inv_monoid, Real-field, Real-has_inv, Real-has_le, Real-has_lt, Real-has_min,
+    Real-has_mul, Real-has_nat_cast, Real-has_one, Real-has_sub, Real-is_ordered_add_monoid,
+    Real-is_ordered_ring, Real-is_strict_ordered_ring, Real-linear_order, Real-monoid,
+    Real-partial_order, Real-preorder, Real-ring, Real-semigroup, Real-semilattice_inf, ℝ
 from mathlib.Batteries.Classes.RatCast use ℚ↑
-from mathlib.Combinatorics.SimpleGraph.Basic use SimpleGraph
-use mathlib.Combinatorics.SimpleGraph.Density.Rel
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+from mathlib.Combinatorics.SimpleGraph.Basic use
+    SimpleGraph, SimpleGraph-Adj, SimpleGraph-fintype_edge_set, SimpleGraph-has_le
+use mathlib.Combinatorics.SimpleGraph.Regularity.Bound.SzemerediRegularity
+from mathlib.Combinatorics.SimpleGraph.Regularity.Lemma use szemeredi_regularity
+use mathlib.Core.Data.Order.Lemmas.Std
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_union, Finset-lattice
 from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Data.Finset.SDiff use Finset-has_sdiff
-use mathlib.Data.Set.Operations.InjOn
-use mathlib.Data.Set.Operations.MapsTo
+from mathlib.Data.Finset.Sym use Sym2-fintype
+use mathlib.Data.Fintype.Card.Fintype
+from mathlib.Data.Fintype.Prod use Prod-fintype
 from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjointᵖ
+use mathlib.Data.Set.Pairwise.Basic.PairwiseDisjoint
 use mathlib.Logic.Pairwise.Set
+use mathlib.Order.Monotone.Defs.Monotone
+from mathlib.Order.Partition.Finpartition use Finpartition
 from mathlib.Prelude.Algebra use
-    AddCommMonoidWithOne-to_add_comm_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group,
-    AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_semigroup, AddMonoid-to_nsmul,
-    AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast, AddSemigroup-to_add,
-    CommMagma-to_mul, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
-    DivisionRing-to_rat_cast, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field-to_division_ring, Field-to_semifield, GroupWithZero-to_monoid_with_zero,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedRing-to_mul_pos_mono, IsOrderedRing-to_pos_mul_mono,
-    IsOrderedRing-to_zero_le_one_class, IsStrictOrderedRing-to_char_zero,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, Monoid-to_npow,
-    MonoidWithZero-to_mul_zero_one_class, MulPosReflectLe-to_mul_pos_reflect_lt,
-    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow, NSMul-to_smul,
-    Nat-add_comm_monoid, Nat-has_add, Nat-ne_zero_succ,
-    NonAssocSemiring-to_add_comm_monoid_with_one, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_group_with_one,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_sub, add-le-add, distrib_of_semiring, div-le_of_le-mul₀, le-mul_of_one-le_left,
-    mul-le-mul, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-le_of_le-div₀,
-    mul-le_of_le-one_right, mul_assoc, mul_comm, mul_nonneg, nsmul-eq-mul, pow_nonneg,
-    sub-le-sub_iff_left, sub_nonneg_of_le, ℕ↑, #◌
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma, AddGroupWithOne-to_add_monoid_with_one,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddLeftMono-to_add_left_reflect_lt,
+    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddMonoidWithOne-to_nat_cast,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommGroupWithZero-to_division_comm_monoid,
+    CommRing-to_non_unital_comm_ring, DivInvMonoid-to_div, DivInvOneMonoid-to_inv_one_class,
+    DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_one_monoid,
+    DivisionRing-to_rat_cast, DivisionSemiring-to_group_with_zero, Field-to_division_ring,
+    Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero, InvOneClass-to_inv,
+    IsLeftCancelAdd-add_left_reflect_le_of_add_left_reflect_lt, IsOrderedAddMonoid-to_add_left_mono,
+    IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_mul_pos_mono,
+    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class,
+    IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
+    Monoid-to_npow, MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, NPow-to_pow, Nat-add_comm_monoid,
+    Nat-add_monoid_with_one, Nat-char_zero, Nat-has_add, Nat-has_div, Nat-has_le, Nat-has_lt,
+    Nat-has_mul, Nat-is_ordered_add_monoid, Nat-monoid, Nat-mul_one_class, Nat-ne_zero_succ,
+    Nat-non_assoc_semiring, Nat-semigroup, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring, PosMulReflectLe-to_pos_mul_reflect_lt,
+    PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring, Ring-to_add_group_with_one,
+    Ring-to_semiring, Semifield-to_comm_group_with_zero, Semifield-to_division_semiring,
+    Semigroup-to_mul, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, add-le-add,
+    add-lt-add_left, add_right_reflect_le_of_add_left_reflect_le, div-le-div₀, div-le_iff₀',
+    div-pos, div_nonpos_of_nonneg_of_nonpos, inv-mul_cancel_right₀, inv-pos_of_pos, inv-zero,
+    is_right_cancel_add_of_add_right_reflect_le, lt_of_mul-lt-mul_left, mul-inv, mul-inv_rev,
+    mul-le-mul, mul-le-mul_of_nonneg_left, mul-le-mul_of_nonneg_right, mul-one, mul-pos, mul-sub,
+    mul-zero, mul_assoc, mul_nonneg, mul_nonpos_of_nonpos_of_nonneg, mul_zero_class_of_semiring,
+    pow-le-pow_left₀, pow-pos, pow_nonneg, two-mul, zero-div, zero-pow, ℕ↑, #◌, ⌈◌⌉₊
 from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, U-coded, ap, ap₂, dec, in_all, in_all₅, in_all₆, in_and, in_eq,
-    le_of_eq_of_le, obtain, or_elim, or_inl, or_inr, out_eq, refl, subst, suppose_not, sym, via,
-    ×_encodes, Π_encodes, Σ_coded, ℚ_coded, →_encodes, ≡_encodes, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌,
-    ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
+    Coded, El-encodes, El-mere, Nonempty, U-coded, ap, dec, enc, logic, min, obtain, or_elim,
+    or_inl, subst, suppose_not, sym, ×_encodes, Π_encodes, Σ_coded, ℕ, ℚ_coded, →_encodes, ↔-false,
+    ∃, ∃_encodes, ∥∥₁_mere, ≡_encodes, ⊥_encodes, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌,
+    ◌⁻¹, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₁, ◌⬝◌
 from mathlib.Prelude.Basic use
     And-decidable, DecidableEq, DecidableRel, Disjoint, DistribLattice-to_lattice, Finset,
-    Finset-coded, Finset-has_insert, Finset-order_bot, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe, Fintype, Lattice-to_semilattice_inf, LinearOrder-to_partial_order,
-    Nat-at_least_two_hadd, Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt,
-    Prod-decidable_eq, SemilatticeInf-to_partial_order, Set-has_membership, SetLike-has_membership,
-    and_assocᵖ, and_impᵖ, distrib_lattice_of_linear_order, exists_impᵖ, le_of_lt, le_of_not-gt,
-    le_trans, not-le, subset_of_eq, ◌⊆◌, ♯◌, （◌，◌）, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ,
-    ｛◌，◌，◌｝ᶠ, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
-from mathlib.SolverAdapter.Linarith use linarith
+    Finset-coded, Finset-order_bot, Finset-set_like, Fintype, Lattice-to_semilattice_inf,
+    Le-le-refl, LinearOrder-to_min, LinearOrder-to_partial_order, Nat-at_least_two_hadd,
+    Nat-has_mod, Nat-linear_order, Nat-preorder, Not-decidable, PartialOrder-to_preorder,
+    Preorder-to_le, Preorder-to_lt, Prod-decidable_eq, SemilatticeInf-to_partial_order,
+    SetLike-has_membership, distrib_lattice_of_linear_order, inf_of_le_right, le-or-gt, le_of_lt,
+    le_of_not-gt, le_refl, le_total, le_trans, lt-min, lt_of_le_of_lt, lt_of_lt_of_le, min-le_iff,
+    min-le_left, ne_of_gt, not-le_of_gt, ♯◌
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.Linarith use by_numbers, linarith
 from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
-from mathlib.SolverAdapter.Ring use by_ring
-mod Classical where
-  pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
-  pub from mathlib.Core.Classical.Classical use prop_decidable
 mod Cut where
-  unfoldable pub from mathlib.Base.Real.Cut.Cut use one
+  unfoldable pub from mathlib.Base.Real.Cut.Cut use mul, one, zero
+
+mod Finpartition where
+  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.Finpartition use
+      IsUniform, non_uniforms, sparse_pairs
+  pub from mathlib.Order.Partition.Equipartition.Finpartition use IsEquipartition
+  pub from mathlib.Order.Partition.Finpartition.Finpartition use card-parts-le-card, disjoint
+
+  pub mod IsEquipartition where
+    pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.Finpartition.IsEquipartition use
+        card-bi_union-off_diag-le, card-interedges-sparse_pairs-le, sum-non_uniforms-lt
+    pub from mathlib.Order.Partition.Equipartition.Finpartition.IsEquipartition use
+        average-le-card_part
 
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      card-bi_union, card-bi_union-le
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use
-      card-nsmul-le-sum, sum-le-card-nsmul
-  pub from mathlib.Data.Finset.Card.Finset use
-      card-image_of_Injective, card-le-card, card-le-card_of_InjOn, card-map, card-sdiff_of_subset,
-      card-union-le
+  pub from mathlib.Data.Finset.Basic.Finset use filter-and-not
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Nonempty
+  pub from mathlib.Data.Finset.Card.Finset use card-le-card, card-union-le
+  pub from mathlib.Data.Finset.CastCard.Finset use cast-card-sdiff
   pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-left
-  pub from mathlib.Data.Finset.Filter.Finset use filter, filter-subset, mem-filter, mem-filterᵖ
-  pub from mathlib.Data.Finset.Image.Finset use image, mem-image, mem-imageᵖ
-  pub from mathlib.Data.Finset.Insert.Finset use mem-insert, mem-singleton
-  pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union, mem-unionᵖ, union-subset
-  pub from mathlib.Data.Finset.Prod.Finset use mem-product, mem-productᵖ
-  pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff, mem-sdiffᵖ
-  pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_unionᵖ
+  pub from mathlib.Data.Finset.Disjoint.Finset use not-Disjoint_iff
+  pub from mathlib.Data.Finset.Filter.Finset use filter, monotone_filter_right
+  pub from mathlib.Data.Finset.Prod.Finset use off_diag
+  pub from mathlib.Data.Finset.Union.Finset use bi_union
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+  pub from mathlib.Data.Fintype.Prod.Finset use univ-product-univ
 
-  pub mod Subset where
-    pub from mathlib.Data.Finset.Defs.Finset.Subset use rfl
+  pub mod Nonempty where
+    pub from mathlib.Data.Finset.Card.Finset.Nonempty use card-pos
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use fold, «unfold»
 
 mod Nat where
-  pub from mathlib.Algebra.BigOperators.Ring.Finset.Nat use cast-sum
-  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-sub
+  pub from mathlib.Algebra.Arithmetic.Nat use mul-le-mul_left
+  pub from mathlib.Algebra.Arithmetic.NatDiv use mod-add-div
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le-div_iff, one-le_iff_ne-zero
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use ceil-eq-zero, le-ceil
+  pub from mathlib.Core.Prelude.Nat use mod-lt
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
   pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast_nonneg', one-le-of_nat
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-le, cast-pos', cast_nonneg', mono_cast
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg, of_nat_nonneg
+  unfoldable pub from mathlib.Base.Nat.Nat use pred, shift_left, shift_right, sub
 
-mod Prod where
-  pub from mathlib.Core.Data.Prod.Prod use existsᵖ
-  pub from mathlib.Data.Prod.Basic.Prod use mk_injᵖ, mk_right_Injective
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-mod Rat where
-  pub from mathlib.Data.Rat.Cast.CharZero.Rat use cast-div, cast-mul
-  pub from mathlib.Data.Rat.Cast.Defs.Rat use cast-nat_cast
-  pub from mathlib.Data.Rat.Cast.Order.Rat use cast-le-nat_castᵖ
+mod Positivity where
+  pub from mathlib.Algebra.Order.Field.Basic.Positivity use div_nonneg_of_nonneg_of_pos
+  pub from mathlib.Algebra.Order.Floor.Ring.Positivity use Nat-ceil-pos
 
 pub mod SimpleGraph where
+  pub from mathlib.Combinatorics.SimpleGraph.Basic.SimpleGraph use fintype_edge_set, le_iff_Adj
   pub from mathlib.Combinatorics.SimpleGraph.Clique.SimpleGraph use
-      clique_finset, coe-clique_finset, is3_clique-triple_iff, mem-clique_set_iff
-  pub from mathlib.Combinatorics.SimpleGraph.Density.SimpleGraph use
-      edge_density, edge_density-le-one, edge_density_def, mem-interedges_iffᵖ
-  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.SimpleGraph use IsUniform
-  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Density.SimpleGraph use interedges
+      CliqueFree, clique_finset, is3_clique_iff, mem-clique_finset_iff
+  pub from mathlib.Combinatorics.SimpleGraph.DegreeSum.SimpleGraph use two-mul-card-edge_finset
+  pub from mathlib.Combinatorics.SimpleGraph.Density.SimpleGraph use edge_density, interedges
+  pub from mathlib.Combinatorics.SimpleGraph.Finite.SimpleGraph use edge_finset
+  pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.SimpleGraph use
+      IsUniform, regularity_reduced-decidable_rel_adj, regularity_reduced-le, unreduced_edges-subset
+  pub from mathlib.Combinatorics.SimpleGraph.Triangle.Basic.SimpleGraph use FarFromTriangleFree
+  pub from mathlib.Combinatorics.SimpleGraph.Triangle.Counting.SimpleGraph use triangle_counting
+  unfoldable pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.SimpleGraph use
+      regularity_reduced
 
-  pub mod IsUniform where
-    pub from mathlib.Combinatorics.SimpleGraph.Regularity.Uniform.SimpleGraph.IsUniform use
-        pos, «unfold»
+  pub mod FarFromTriangleFree where
+    pub from mathlib.Combinatorics.SimpleGraph.Triangle.Basic.SimpleGraph.FarFromTriangleFree use
+        clique_finset-Nonempty, clique_finset-Nonempty', iff, lt-one
 
 pub mod SimpleGraph where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ where
-      -- The vertices of `s` whose density in `t` is `ε` less than expected.
-      unfoldable pub bad_vertices : (ε : ℝ) (s t : Finset α) → Finset α
-      bad_vertices ε s t =
-          Finset.filter
-            (λ x.
-              ℕ↑ (♯ (Finset.filter (λ y. G.Adj x y) t)) <ᵖ (ℚ↑ (edge_density G s t) - ε) * ℕ↑ (♯ t))
-            s
+  -- An explicit form for the constant in the triangle removal lemma.
+  --
+  -- Note that this depends on `SzemerediRegularity.bound`, which is a tower-type exponential. This
+  -- means `triangle_removal_bound` is in practice absolutely tiny.
+  --
+  -- This definition is meant to be used for small values of `ε`, and in particular is junk for
+  -- values of `ε` greater than or equal to `𝟙`. The junk value is chosen to be positive, so that
+  -- `𝟘 < ε → 𝟘 < triangle_removal_bound ε` regardless of whether `ε < 𝟙` or not.
+  unfoldable pub triangle_removal_bound : (ε : ℝ) → ℝ
+  triangle_removal_bound ε = min ((# 2 * ℕ↑ ⌈ # 4 / ε ⌉₊ ^ₙ 3) ⁻¹) (
+      (𝟙 - min 𝟙 ε / # 4)
+      * (ε / (# 16 * ℕ↑ (SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊))) ^ₙ 3)
 
-      card-interedges-bad_vertices-le : {ε : ℝ} {s t : Finset α}
-          → ℕ↑ (♯ (Rel.interedges G.Adj (bad_vertices ε s t) t))
-            ≤ ℕ↑ (♯ (bad_vertices ε s t)) * ℕ↑ (♯ t) * (ℚ↑ (edge_density G s t) - ε)
-      unfolding bad_vertices
-      card-interedges-bad_vertices-le {t} =
-          le_trans
-            (Nat.cast-le.1 (
-              le_trans
-                (Finset.card-le-card (subset_of_eq (
-                    Rel.interedges-eq-bi_union _ ⦃dα = λ a b. Classical.prop_decidable _⦄
-                      ⦃dβ = λ a b. Classical.prop_decidable _⦄)))
-                (Finset.card-bi_union-le ⦃dM = _⦄)))
-            (simp (Nat.cast-sum {R = ℝ}, Finset.card-map)
-              (rw (mul_assoc {G = ℝ}, mul_comm {G = mathlib.Base.Real.Cut.Real} (ℕ↑ (♯ t)),
-                  ← nsmul-eq-mul {α = ℝ})
-                (Finset.sum-le-card-nsmul _ _ _ λ x hx. le_of_lt (Finset.mem-filter.0 hx).1)))
+  pub triangle_removal_bound-pos : {ε : ℝ} (hε : 𝟘 < ε) → 𝟘 < triangle_removal_bound ε
+  unfolding triangle_removal_bound
+  triangle_removal_bound-pos {ε} hε =
+      let instance i = NeZero.char_zero_one {M = ℝ} in
+      let t : 𝟘 < 𝟙 - min 𝟙 ε / # 4 =
+        linarith (over_field ℝ ⨾ min-le_left 𝟙 ε) (reify terms) found tt in
+      lt-min
+        (inv-pos_of_pos (
+          mul-pos (by_numbers (over_field ℝ) (reify terms) tt) (
+            pow-pos
+              (Nat.cast-pos'.1 (Positivity.Nat-ceil-pos
+                  (div-pos (by_numbers (over_field ℝ) (reify terms) tt) hε)))
+              3)))
+        (mul-pos t (
+          pow-pos
+            (div-pos hε (
+              mul-pos (by_numbers (over_field ℝ) (reify terms) tt)
+                (Nat.cast-pos'.1 (SzemerediRegularity.bound-pos _ _))))
+            3))
 
-      edge_density-bad_vertices-le :
-          {ε : ℝ} {s t : Finset α} (hε : 𝟘 ≤ ε) (dst : # 2 * ε ≤ ℚ↑ (edge_density G s t))
-          → ℚ↑ (edge_density G (bad_vertices ε s t) t) ≤ ℚ↑ (edge_density G s t) - ε
-      unfolding interedges
-      edge_density-bad_vertices-le {ε} {s} {t} hε dst =
-          rw (edge_density_def G (bad_vertices ε s t) t, Rat.cast-div {α = ℝ}, Rat.cast-mul {α = ℝ},
-              Rat.cast-nat_cast {α = ℝ} (♯ (interedges G (bad_vertices ε s t) t)),
-              Rat.cast-nat_cast {α = ℝ} (♯ (bad_vertices ε s t)), Rat.cast-nat_cast {α = ℝ} (♯ t))
-            (div-le_of_le-mul₀ (mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _))
-              (sub_nonneg_of_le (linarith (over_field ℝ ⨾ hε ⨾ dst) (reify terms) found tt))
-              (rw (mul_comm (ℚ↑ (edge_density G s t) - ε)) card-interedges-bad_vertices-le))
+  pub triangle_removal_bound_nonpos : {ε : ℝ} (hε : ε ≤ 𝟘) → triangle_removal_bound ε ≤ 𝟘
+  unfolding Cut.zero triangle_removal_bound
+  triangle_removal_bound_nonpos hε = (min-le_iff {α = ℝ}).1 (
+      or_inl (
+        rw (Nat.ceil-eq-zero.1 (div_nonpos_of_nonneg_of_nonpos (Nat.of_nat_nonneg {α = ℝ} 4) hε)) (
+          simp (zero-pow {M₀ = ℝ} {n = 3} (simp (↔-false (OfNat.of_nat-ne-zero 3), logic) tt),
+              mul-zero {M₀ = ℝ} _, the (inv-zero {G₀ = ℝ}))
+            (Std.le_refl _))))
 
-      card-bad_vertices-le :
-          {ε : ℝ} {s t : Finset α} (dst : # 2 * ε ≤ ℚ↑ (edge_density G s t))
-          (hst : IsUniform G ε s t)
-          → ℕ↑ (♯ (bad_vertices ε s t)) ≤ ℕ↑ (♯ s) * ε
-      unfolding Cut.one bad_vertices
-      card-bad_vertices-le {ε} {s} {t} dst hst =
-          let p = le_of_lt (IsUniform.pos hst) in
-          let hε : ε ≤ 𝟙 = le_trans (le-mul_of_one-le_left p Nat.one-le-of_nat) (
-            le_trans dst
-              (via (edge_density-le-one G s t) (simp (← Rat.cast-le-nat_castᵖ {K = ℝ})))) in
-          suppose_not λ h.
-            let this =
-              IsUniform.unfold hst _ (Finset.filter-subset _ s) t Finset.Subset.rfl
-                (le_of_lt (simp (not-le {α = ℝ} {a = _}) at h))
-                (mul-le_of_le-one_right (Nat.cast_nonneg (♯ t)) hε) in
-            linarith
-              (over_field ℝ
-                ⨾ (simp abs-sub-lt_iff at this).1
-                ⨾ (edge_density-bad_vertices-le p dst))
-              (reify terms) found tt
+  pub triangle_removal_bound-mul_cube_lt :
+      {ε : ℝ} (hε : 𝟘 < ε) → triangle_removal_bound ε * ℕ↑ ⌈ # 4 / ε ⌉₊ ^ₙ 3 < 𝟙
+  unfolding triangle_removal_bound
+  triangle_removal_bound-mul_cube_lt {ε} hε =
+      let instance i = NeZero.char_zero_one {M = ℝ} in
+      let c : 𝟘 < ℕ↑ ⌈ # 4 / ε ⌉₊ ^ₙ 3 =
+        pow-pos
+          (Nat.cast-pos'.1 (Positivity.Nat-ceil-pos
+              (div-pos (by_numbers (over_field ℝ) (reify terms) tt) hε)))
+          3 in
+      lt_of_le_of_lt
+        (mul-le-mul_of_nonneg_right
+          (min-le_left ((# 2 * ℕ↑ ⌈ # 4 / ε ⌉₊ ^ₙ 3) ⁻¹) (
+            (𝟙 - min 𝟙 ε / # 4)
+            * (ε / (# 16 * ℕ↑ (SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊))) ^ₙ 3))
+          (le_of_lt c))
+        (rw (mul-inv _, inv-mul_cancel_right₀ (ne_of_gt c) (ℕ↑ 2 ⁻¹))
+          (by_numbers (over_field ℝ) (reify terms) tt))
 
-    mod _ (G : SimpleGraph α) ⦃dα : DecidableEq α⦄ ⦃dG : DecidableRel G.Adj⦄ {ε : ℝ}
-        {s t u : Finset α} where
-      -- A subset of the triangles constructed in a weird way to make them easy to count.
-      triangle-split_helper :
-          Finset.bi_union (s ∖ (bad_vertices G ε s t ∪ bad_vertices G ε s u)) (λ x.
-            Finset.image
-              (λ x'. (x, x'))
-              (interedges G (Finset.filter (λ y. G.Adj x y) t) (Finset.filter (λ y. G.Adj x y) u)))
-          ⊆ Finset.filter
-              (λ x. G.Adj x.0 x.1.0 ∧ᵖ G.Adj x.0 x.1.1 ∧ᵖ G.Adj x.1.0 x.1.1)
-              (s ×ˢᶠ t ×ˢᶠ u)
-      unfolding ◌≤ᵖ◌
-      triangle-split_helper = in_all λ (_, (_, _)).
-          simp (Finset.mem-bi_unionᵖ, Finset.mem-sdiffᵖ, Finset.mem-unionᵖ, Finset.mem-imageᵖ,
-              mem-interedges_iffᵖ, Finset.mem-filterᵖ, and_assocᵖ, Prod.mk_injᵖ, Prod.existsᵖ,
-              Finset.mem-productᵖ, exists_impᵖ, and_impᵖ)
-            (in_all₅ λ _ hx _ _ _. in_all₆ λ hy xy hz xz yz a. rw (← out_eq a) (
-              in_all λ a. rw (← out_eq a) (
-                in_all λ a.
-                  rw (← out_eq a) (in_and hx (in_and hy (in_and hz (in_and xy (in_and xz yz))))))))
+  pub triangle_removal_bound-le : {ε : ℝ} (hε₁ : ε ≤ 𝟙)
+      → triangle_removal_bound ε
+        ≤ (𝟙 - ε / # 4) * (ε / (# 16 * ℕ↑ (SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊))) ^ₙ 3
+  unfolding triangle_removal_bound
+  triangle_removal_bound-le hε₁ =
+      simp
+        (mul-inv_rev {G = ℝ} _, inf_of_le_right hε₁, min-le_iff {α = ℝ} {a = _}, Std.le_refl, logic)
+        tt
 
-      good-vertices-triangle-card :
-          (dst : # 2 * ε ≤ ℚ↑ (edge_density G s t)) (dsu : # 2 * ε ≤ ℚ↑ (edge_density G s u))
-          (dtu : # 2 * ε ≤ ℚ↑ (edge_density G t u)) (utu : IsUniform G ε t u) (x : α)
-          (hx : x ∈ s ∖ (bad_vertices G ε s t ∪ bad_vertices G ε s u))
-          → ε ^ₙ 3 * ℕ↑ (♯ t) * ℕ↑ (♯ u)
-            ≤ ℕ↑ (
-                ♯ (
-                  Finset.image {β = α × (α × α)}
-                    (λ x'. (x, x'))
-                    (Finset.filter
-                      (λ x. G.Adj x.0 x.1)
-                      (Finset.filter (λ y. G.Adj x y) t ×ˢᶠ Finset.filter (λ y. G.Adj x y) u))))
-      unfolding Rel.interedges bad_vertices interedges
-      good-vertices-triangle-card dst dsu dtu utu x hx =
-          let xs = ((Finset.mem-sdiff {t = bad_vertices G ε s t ∪ bad_vertices G ε s u}).0 hx).0 in
-          let nm = ((Finset.mem-sdiff {s = s}).0 hx).1 in
-          let nbr_t = Finset.filter (G.Adj x) t in
-          let nbr_u = Finset.filter (G.Adj x) u in
-          let n = Nat.cast_nonneg' in
-          let lt1 : ¬ (ℕ↑ (♯ nbr_t) < (ℚ↑ (edge_density G s t) - ε) * ℕ↑ (♯ t)) =
-            λ h. nm (Finset.mem-union.1 (or_inl (Finset.mem-filter.1 (xs, h)))) in
-          let lt2 : ¬ (ℕ↑ (♯ nbr_u) < (ℚ↑ (edge_density G s u) - ε) * ℕ↑ (♯ u)) = λ h. nm (
-            (Finset.mem-union {s = bad_vertices G ε s t}).1
-              (or_inr (Finset.mem-filter.1 (xs, h)))) in
-          let l1 : El (ε ≤ᵖ ℚ↑ (edge_density G s t) - ε) =
-            linarith (over_field ℝ ⨾ dst) (reify terms) found tt in
-          let l2 : El (ε ≤ᵖ ℚ↑ (edge_density G s u) - ε) =
-            linarith (over_field ℝ ⨾ dsu) (reify terms) found tt in
-          let hY : ℕ↑ (♯ t) * ε ≤ ℕ↑ (♯ nbr_t) =
-            le_trans (mul-le-mul_of_nonneg_left l1 (n _))
-              (le_of_eq_of_le (mul_comm _ _) (le_of_not-gt lt1)) in
-          let hZ : ℕ↑ (♯ u) * ε ≤ ℕ↑ (♯ nbr_u) =
-            le_trans (mul-le-mul_of_nonneg_left l2 (n _))
-              (le_of_eq_of_le (mul_comm _ _) (le_of_not-gt lt2)) in
-          rw (Finset.card-image_of_Injective _ (Prod.mk_right_Injective x))
-            let this =
-                IsUniform.unfold utu nbr_t (Finset.filter-subset _ t) nbr_u
-                  (Finset.filter-subset _ u) hY hZ in
-              let h' : El (ε ≤ᵖ ℚ↑ (edge_density G nbr_t nbr_u)) =
-                linarith (over_field ℝ ⨾ dtu ⨾ (abs-sub-lt_iff.0 this).1) (reify terms) found tt in
-              let hε = le_of_lt (IsUniform.pos utu) in
-              le_trans
-                (le_of_eq_of_le (by_ring (reify terms) tt)
-                  (mul-le-mul_of_nonneg_left (mul-le-mul hY hZ (mul_nonneg (n _) hε) (n _)) hε))
-                (mul-le_of_le-div₀ (Nat.cast_nonneg _) (mul_nonneg (n _) (n _)) (
-                  via (rw edge_density_def at h')
-                    (simp (Rat.cast-div {α = ℝ} _, Rat.cast-mul {α = ℝ} _))))
+  aux-Removal : {n k : ℕ} (hk : 0 < k) (hn : k ≤ n) → n < 2 * k * (n / k)
+  aux-Removal {n} {k} hk hn =
+      let a : 1 ≤ n / k = (Nat.one-le-div_iff hk).1 hn in
+      let b : k ≤ k * (n / k) = rw (mul-one k) at (Nat.mul-le-mul_left k a) in
+      let c : n % k < k = Nat.mod-lt n hk in
+      let d : n % k + k * (n / k) ≡ n = Nat.mod-add-div n k in
+      rw (mul_assoc 2 k (n / k), two-mul (k * (n / k))) (omega (nat_arith, b, c, d))
 
-    -- The **Triangle Counting Lemma**. If `G` is a graph and `s`, `t`, `u` are sets of vertices
-    -- such that each pair is `ε`-uniform and `# 2 * ε`-dense, then a proportion of at least
-    -- `(𝟙 - # 2 * ε) * ε ^ₙ 3` of the triples (a, b, c) ∈ s × t × u are triangles.
-    pub triangle_counting' :
-        (G : SimpleGraph α) ⦃dG : DecidableRel G.Adj⦄ {ε : ℝ} {s t u : Finset α}
-        (dst : # 2 * ε ≤ ℚ↑ (edge_density G s t)) (hst : IsUniform G ε s t)
-        (dsu : # 2 * ε ≤ ℚ↑ (edge_density G s u)) (usu : IsUniform G ε s u)
-        (dtu : # 2 * ε ≤ ℚ↑ (edge_density G t u)) (utu : IsUniform G ε t u)
-        → (𝟙 - # 2 * ε) * ε ^ₙ 3 * ℕ↑ (♯ s) * ℕ↑ (♯ t) * ℕ↑ (♯ u)
-          ≤ ℕ↑ (
-              ♯ (
-                Finset.filter
-                  (λ x. G.Adj x.0 x.1.0 ∧ᵖ G.Adj x.0 x.1.1 ∧ᵖ G.Adj x.1.0 x.1.1)
-                  (s ×ˢᶠ t ×ˢᶠ u)))
-    unfolding PairwiseDisjointᵖ Rel.interedges Set.Pairwiseᵖ bad_vertices interedges
-    triangle_counting' G {ε} {s} {t} {u} dst hst dsu usu dtu utu =
-        let d = Classical.dec_eq α in
-        let sp = (Nat.cast-le).1 (Finset.card-le-card (triangle-split_helper G ⦃dα = d⦄)) in
-        let hε = le_of_lt (IsUniform.pos hst) in
-        let r : (𝟙 - # 2 * ε) * ε ^ₙ 3 * ℕ↑ (♯ s) * ℕ↑ (♯ t) * ℕ↑ (♯ u)
-            ≡ (𝟙 - # 2 * ε) * ℕ↑ (♯ s) * (ε ^ₙ 3 * ℕ↑ (♯ t) * ℕ↑ (♯ u)) =
-          by_ring (reify terms) tt in
-        le_trans
-          (le_of_eq_of_le r (
-            mul-le-mul_of_nonneg_right (hX' ⦃dα = d⦄) (
-              mul_nonneg (mul_nonneg (pow_nonneg hε 3) (Nat.cast_nonneg' (♯ t)))
-                (Nat.cast_nonneg' (♯ u)))))
-          (le_trans
-            (le_of_eq_of_le (sym (nsmul-eq-mul _ _)) (
-              Finset.card-nsmul-le-sum _ _ _
-                (good-vertices-triangle-card G ⦃dα = d⦄ dst dsu dtu utu)))
-            (le_of_eq_of_le
-              (sym (
-                ap ℕ↑ (
-                  Finset.card-bi_union ⦃dM = _⦄ (
-                    in_all λ a. in_all λ _. in_all λ b. in_all λ _. in_all λ ne.
-                      let n : a ≢ b = dec ne in
-                      Finset.Disjoint-left.1 λ p hp hq.
-                        obtain ((Finset.mem-image ⦃dβ = _⦄).0 hp) λ x (_, e1).
-                          obtain ((Finset.mem-image ⦃dβ = _⦄).0 hq)
-                            λ y (_, e2). n (ap (λ q. q.0) (e1 ∙ sym e2))))
-                ∙ Nat.cast-sum _ _))
-              sp))
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ where
+    card-bound :
+        {s : Finset α} {P : Finpartition (Finset.univ {α = α})} {ε : ℝ}
+        (hP₁ : Finpartition.IsEquipartition P)
+        (hP₃ : ♯ P.parts ≤ SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊) (hX : s ∈ P.parts)
+        → ℕ↑ {R = ℝ} (Fintype.card α)
+            / (# 2 * ℕ↑ (SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊))
+          ≤ ℕ↑ (♯ s)
+    unfolding Cut.one Cut.zero Fintype.card Nat.Subtype.denumerable Nat.pred Nat.shift_left
+        Nat.shift_right Nat.sub
+    card-bound {s} {P} hP₁ hP₃ hX =
+        let instance i = NeZero.char_zero_one {M = ℝ} in
+        or_elim (IsEmpty.or-Nonempty α)
+          (λ h. simp (Fintype.card-eq-zero ⦃empα = h⦄, zero-div {G₀ = ℝ} _) (Nat.cast_nonneg _))
+          λ h.
+            let t = Finset.Nonempty.card-pos {s = P.parts} (Finset.Nonempty.fold (∣ (s, hX) ∣₁)) in
+            let w : 𝟘 {α = ℝ} < # 2 = by_numbers (over_field ℝ) (reify terms) tt in
+            let m = mul-pos w (Nat.cast-pos'.1 t) in
+            le_trans
+              (div-le-div₀ (Nat.cast_nonneg _) (le_refl _) m
+                (mul-le-mul_of_nonneg_left (Monotone.unfold Nat.mono_cast _ _ hP₃) (le_of_lt w)))
+              (le_trans
+                ((div-le_iff₀' m).1 (
+                  rw (Nat.cast-mul, Nat.cast-mul) at
+                    ((Nat.cast-le {α = ℝ}).1
+                      (le_of_lt (aux-Removal t (Finpartition.card-parts-le-card P))))))
+                ((Nat.cast-le {α = ℝ}).1
+                  (Finpartition.IsEquipartition.average-le-card_part hP₁ hX)))
+
+    triangle_removal_aux :
+        {G : SimpleGraph α} ⦃dG : DecidableRel G.Adj⦄ {t : Finset α}
+        {P : Finpartition (Finset.univ {α = α})} {ε : ℝ} (hε : 𝟘 < ε) (hε₁ : ε ≤ 𝟙)
+        (hP₁ : Finpartition.IsEquipartition P)
+        (hP₃ : ♯ P.parts ≤ SzemerediRegularity.bound (ε / # 8) ⌈ # 4 / ε ⌉₊)
+        (ht : t ∈ clique_finset
+            (regularity_reduced P G (ε / # 8) (ε / # 4))
+            ⦃dG = regularity_reduced-decidable_rel_adj P G⦄
+            3)
+        → triangle_removal_bound ε * ℕ↑ (Fintype.card α) ^ₙ 3 ≤ ℕ↑ (♯ (clique_finset G 3))
+    unfolding regularity_reduced
+    triangle_removal_aux {G} ⦃dG⦄ {P} {ε} hε hε₁ hP₁ hP₃ ht =
+        obtain (is3_clique_iff.0 ((mem-clique_finset_iff ⦃dG = _⦄).0 ht)) λ x h₁. obtain h₁ λ y h₂.
+          obtain h₂ λ z h₃. obtain (get x y h₃.0) λ X (hX, q).
+            obtain q λ Y (hY, (xX, (yY, (n, (u, d))))). obtain (get x z h₃.1.0) λ X' (hX', r).
+              obtain r λ Z (hZ, (xX', (zZ, (m, (v, c))))). obtain (get y z h₃.1.1.0) λ Y' (hY', s).
+                obtain s λ Z' (hZ', (yY', (zZ', (o, (w, f))))).
+                  let e₁ = eqp hX hX' xX xX' in
+                  let e₂ = eqp hY hY' yY yY' in
+                  let e₃ = eqp hZ hZ' zZ zZ' in
+                  le_trans
+                    (mul-le-mul_of_nonneg_right (triangle_removal_bound-le hε₁)
+                      (pow_nonneg (Nat.cast_nonneg' _) 3))
+                    (rw E (
+                      le_trans
+                        (M (card-bound hP₁ hP₃ hX) (card-bound hP₁ hP₃ hY) (card-bound hP₁ hP₃ hZ)
+                          ha
+                          (Positivity.div_nonneg_of_nonneg_of_pos (Nat.cast_nonneg' _) (
+                            mul-pos two (
+                              (Nat.cast-pos' ⦃h = NeZero.char_zero_one⦄).1
+                                (SzemerediRegularity.bound-pos _ _)))))
+                        (triangle_counting G (rw th d) u (dis hX hY n) (rw (th, e₁) c) (rw e₁ v)
+                          (dis hX hZ λ p. m (sym e₁ ∙ p)) (rw (th, e₂, e₃) f) (rw (e₂, e₃) w)
+                          (dis hY hZ λ p. o (sym e₂ ∙ p ∙ e₃)))))
       where
-        hX' : ⦃dα : DecidableEq α⦄
-            → (𝟙 - # 2 * ε) * ℕ↑ (♯ s) ≤ ℕ↑ (♯ (s ∖ (bad_vertices G ε s t ∪ bad_vertices G ε s u)))
-        hX' =
-            let B = bad_vertices G ε s t ∪ bad_vertices G ε s u in
-            let i : B ⊆ s =
-              Finset.union-subset (Finset.filter-subset _ _) (Finset.filter-subset _ _) in
-            let r : (𝟙 - # 2 * ε) * ℕ↑ (♯ s) ≡ ℕ↑ (♯ s) - (ℕ↑ (♯ s) * ε + ℕ↑ (♯ s) * ε) =
-              by_ring (reify terms) tt in
-            let c1 : ℕ↑ (♯ (s ∖ B)) ≡ ℕ↑ (♯ s) - ℕ↑ (♯ B) =
-              ap ℕ↑ (Finset.card-sdiff_of_subset i) ∙ Nat.cast-sub (Finset.card-le-card i) in
-            subst (λ z. El ((𝟙 - # 2 * ε) * ℕ↑ (♯ s) ≤ᵖ z)) (sym c1)
-              (le_of_eq_of_le r (
-                (sub-le-sub_iff_left _).1 (
-                  le_trans (Nat.cast-le.1 (Finset.card-union-le _ _)) (
-                    le_of_eq_of_le (Nat.cast-add _ _) (
-                      add-le-add (card-bad_vertices-le G dst hst)
-                        (card-bad_vertices-le G dsu usu))))))
+        get : (a b : α)
+            → SimpleGraph-Adj (regularity_reduced P G (ε / # 8) (ε / # 4)) a b
+            → ∃ λ (X : Finset α).
+              X ∈ P.parts
+              × ∃ λ (Y : Finset α).
+                Y ∈ P.parts
+                × (a ∈ X
+                    × (b ∈ Y
+                        × (X ≢ Y
+                            × (IsUniform G (ε / # 8) X Y × ε / # 4 ≤ ℚ↑ (edge_density G X Y)))))
+        get a b h = dec (enc h ⬝₁)
 
-    triple-eq-triple_of_mem :
-        ⦃dα : DecidableEq α⦄ {s t u : Finset α} (hst : Disjoint s t) (hsu : Disjoint s u)
-        (htu : Disjoint t u) {x₁ x₂ y₁ y₂ z₁ z₂ : α} (h : ｛ x₁ ， y₁ ， z₁ ｝ᶠ ≡ ｛ x₂ ， y₂ ， z₂ ｝ᶠ)
-        (hx₁ : x₁ ∈ s) (hx₂ : x₂ ∈ s) (hy₁ : y₁ ∈ t) (hy₂ : y₂ ∈ t) (hz₁ : z₁ ∈ u) (hz₂ : z₂ ∈ u)
-        → （ x₁ ， （ y₁ ， z₁ ） ） ≡ (x₂, (y₂, z₂))
-    triple-eq-triple_of_mem {s} {t} {u} hst hsu htu {x₁} {x₂} {y₁} {y₂} {z₁} {z₂} h hx₁ hx₂ hy₁ hy₂
-          hz₁ hz₂ =
-        let m1 : x₁ ∈ ｛ x₂ ， y₂ ， z₂ ｝ᶠ =
-          subst (λ S. x₁ ∈ S) h (Finset.mem-insert.1 (or_inl refl)) in
-        let m2 : y₁ ∈ ｛ x₂ ， y₂ ， z₂ ｝ᶠ =
-          subst (λ S. y₁ ∈ S) h
-            (Finset.mem-insert.1 (or_inr (Finset.mem-insert.1 (or_inl refl)))) in
-        let m3 : z₁ ∈ ｛ x₂ ， y₂ ， z₂ ｝ᶠ =
-          subst (λ S. z₁ ∈ S) h
-            (Finset.mem-insert.1 (or_inr (Finset.mem-insert.1 (or_inr
-                (Finset.mem-singleton.1 refl))))) in
-        let dst = Finset.Disjoint-left.0 hst in
-        let dsu = Finset.Disjoint-left.0 hsu in
-        let dtu = Finset.Disjoint-left.0 htu in
-        let ex : x₁ ≡ x₂ =
-          pick m1 in_eq (λ e. absurd (dst x₁ hx₁ (subst (λ z. z ∈ t) (sym e) hy₂)))
-            λ e. absurd (dsu x₁ hx₁ (subst (λ z. z ∈ u) (sym e) hz₂)) in
-        let ey : y₁ ≡ y₂ =
-          pick m2 (λ e. absurd (dst x₂ hx₂ (subst (λ z. z ∈ t) e hy₁))) in_eq
-            λ e. absurd (dtu y₁ hy₁ (subst (λ z. z ∈ u) (sym e) hz₂)) in
-        let ez : z₁ ≡ z₂ =
-          pick m3 (λ e. absurd (dsu x₂ hx₂ (subst (λ z. z ∈ u) e hz₁)))
-            (λ e. absurd (dtu y₂ hy₂ (subst (λ z. z ∈ u) e hz₁))) in_eq in
-        ap₂ （◌，◌） ex (ap₂ （◌，◌） ey ez)
+        eqp : {A B : Finset α} {a : α} → A ∈ P.parts → B ∈ P.parts → a ∈ A → a ∈ B → A ≡ B
+        eqp hA hB aA aB =
+            PairwiseDisjoint.elim (Finpartition.disjoint P) (Finset.mem-coe.1 hA)
+              (Finset.mem-coe.1 hB) (Finset.not-Disjoint_iff.1 (∣ (_, (aA, aB)) ∣₁))
+
+        dis : {A B : Finset α} → A ∈ P.parts → B ∈ P.parts → A ≢ B → Disjoint A B
+        dis {A} {B} hA hB n =
+            unfold PairwiseDisjointᵖ Set.Pairwiseᵖ in
+            Finpartition.disjoint P ⬝ A ⬝ Finset.mem-coe.1 hA ⬝ B ⬝ Finset.mem-coe.1 hB ⬝ enc n
+
+        th : # 2 * (ε / # 8) ≡ ε / # 4
+        th = by_field (reify terms) tt
+
+        E : {N B : ℝ}
+            → (𝟙 - ε / # 4) * (ε / (# 16 * B)) ^ₙ 3 * N ^ₙ 3
+              ≡ (𝟙 - # 2 * (ε / # 8))
+                * (ε / # 8) ^ₙ 3
+                * (N / (# 2 * B))
+                * (N / (# 2 * B))
+                * (N / (# 2 * B))
+        E = by_field (reify terms) tt
+
+        two : 𝟘 {α = ℝ} < # 2
+        two = by_numbers (over_field ℝ) (reify terms) tt
+
+        ha : 𝟘 ≤ (𝟙 - # 2 * (ε / # 8)) * (ε / # 8) ^ₙ 3
+        ha =
+            mul_nonneg (linarith (over_field ℝ ⨾ hε₁) (reify terms) found tt)
+              (pow_nonneg (linarith (over_field ℝ ⨾ hε) (reify terms) found tt) 3)
+
+        M : {a k x y z : ℝ} → k ≤ x → k ≤ y → k ≤ z → 𝟘 ≤ a → 𝟘 ≤ k → a * k * k * k ≤ a * x * y * z
+        M hx hy hz ha k0 =
+            mul-le-mul
+              (mul-le-mul (mul-le-mul_of_nonneg_left hx ha) hy k0 (mul_nonneg ha (le_trans k0 hx)))
+              hz k0 (mul_nonneg (mul_nonneg ha (le_trans k0 hx)) (le_trans k0 hy))
+
+    pub regularity_reduced-edges-card_aux :
+        ⦃neα : Nonempty α⦄ {G : SimpleGraph α} ⦃dG : DecidableRel G.Adj⦄
+        {P : Finpartition (Finset.univ {α = α})} {ε : ℝ} (hε : 𝟘 < ε)
+        (hP : Finpartition.IsEquipartition P) (hPε : Finpartition.IsUniform P G (ε / # 8))
+        (hP' : # 4 / ε ≤ ℕ↑ (♯ P.parts))
+        → let instance iε = regularity_reduced-decidable_rel_adj P G {ε = ε / # 8} {δ = ε / # 4} in
+          # 2
+            * (ℕ↑ (♯ (edge_finset G))
+                - ℕ↑ (♯ (edge_finset (regularity_reduced P G (ε / # 8) (ε / # 4)))))
+          < # 2 * ε * ℕ↑ (Fintype.card α ^ₙ 2)
+    unfolding Fintype.card
+    regularity_reduced-edges-card_aux {G} {P} {ε} hε hP hPε hP' =
+        let instance iε = regularity_reduced-decidable_rel_adj P G {ε = ε / # 8} {δ = ε / # 4} in
+        let R = regularity_reduced P G (ε / # 8) (ε / # 4) in
+        let F = Finset.filter (λ (x : α × α). G.Adj x.0 x.1 ∧ᵖ ¬ᵖ R.Adj x.0 x.1) Finset.univ in
+        let r =
+          ap (λ s. ℕ↑ {R = ℝ} (♯ s))
+            (Finset.filter-and-not Finset.univ (λ (x : α × α). G.Adj x.0 x.1) λ x. R.Adj x.0 x.1)
+          ∙ Finset.cast-card-sdiff (
+              Finset.monotone_filter_right Finset.univ
+                λ a _ h. (le_iff_Adj {G = R} {H = G}).0 regularity_reduced-le a.0 a.1 h) in
+        let s =
+          rw (Finset.univ-product-univ {α = α} {β = α}) at
+            (unreduced_edges-subset {P = P} {G = G} {ε = ε}) in
+        let nA = ♯ Finset.bi_union (Finpartition.non_uniforms P G (ε / # 8)) λ x. x.0 ×ˢᶠ x.1 in
+        let nB = ♯ Finset.bi_union P.parts Finset.off_diag in
+        let nC =
+          ♯ Finset.bi_union (Finpartition.sparse_pairs P G (ε / # 4)) λ x. interedges G x.0 x.1 in
+        let h8 : 𝟘 < ℕ↑ {R = ℝ} 8 = by_numbers (over_field ℝ) (reify terms) tt in
+        let h4 : 𝟘 < ℕ↑ {R = ℝ} 4 = by_numbers (over_field ℝ) (reify terms) tt in
+        let N = ℕ↑ {R = ℝ} (♯ Finset.univ {α = α}) in
+        subst (λ t. t < # 2 * ε * ℕ↑ {R = ℝ} (Fintype.card α ^ₙ 2))
+          (sym (aux _ _ _ _ _ (two-mul-card-edge_finset G) (two-mul-card-edge_finset R) r))
+          (subst (λ t. ℕ↑ {R = ℝ} (♯ F) < t)
+            (fin ε N ∙ ap (λ t. # 2 * ε * t) (sym (Nat.cast-pow _ 2)))
+            (lt_of_le_of_lt
+              (subst (λ t. ℕ↑ {R = ℝ} (♯ F) ≤ t)
+                (Nat.cast-add (nA + nB) nC ∙ ap (λ t. t + ℕ↑ {R = ℝ} nC) (Nat.cast-add nA nB))
+                ((Nat.cast-le {α = ℝ}).1 (
+                  le_trans (Finset.card-le-card s) (
+                    le_trans (Finset.card-union-le _ _)
+                      (add-le-add (Finset.card-union-le _ _) (le_refl _))))))
+              (lt_of_lt_of_le
+                (add-lt-add_left
+                  (add-lt-add_left
+                    (Finpartition.IsEquipartition.sum-non_uniforms-lt Finset.univ-Nonempty
+                      (div-pos hε h8) hP hPε)
+                    _)
+                  _)
+                (add-le-add
+                  (add-le-add (le_refl _)
+                    (Finpartition.IsEquipartition.card-bi_union-off_diag-le hε hP hP'))
+                  (Finpartition.IsEquipartition.card-interedges-sparse_pairs-le {G = G}
+                    {ε = ε / # 4} hP (le_of_lt (div-pos hε h4)))))))
       where
-        pick :
-            {a b : α} (m : a ∈ ｛ x₂ ， y₂ ， z₂ ｝ᶠ) (f : a ≡ x₂ → El (a ≡ᵖ b))
-            (g : a ≡ y₂ → El (a ≡ᵖ b)) (k : a ≡ z₂ → El (a ≡ᵖ b))
-            → a ≡ b
-        pick m f g k = out_eq (
-            or_elim ((Finset.mem-insert {s = ｛ y₂ ， z₂ ｝ᶠ}).0 m) f λ r.
-              or_elim ((Finset.mem-insert {s = ｛ z₂ ｝ᶠ}).0 r) g λ r2. k (Finset.mem-singleton.0 r2))
+        aux : (a b x y z : ℕ)
+            → 2 * a ≡ x
+            → 2 * b ≡ y
+            → ℕ↑ {R = ℝ} z ≡ ℕ↑ x - ℕ↑ y
+            → # 2 * (ℕ↑ {R = ℝ} a - ℕ↑ b) ≡ ℕ↑ z
+        aux a b x y z p q r =
+            rw (mul-sub {α = ℝ}, ← Nat.cast-mul {α = mathlib.Base.Real.Cut.Real} 2 a,
+                ← Nat.cast-mul {α = mathlib.Base.Real.Cut.Real} 2 b, p, q)
+              (sym r)
 
-    -- The **Triangle Counting Lemma**. If `G` is a graph and `s`, `t`, `u` are disjoint sets of
-    -- vertices such that each pair is `ε`-uniform and `# 2 * ε`-dense, then `G` contains at least
-    -- `(𝟙 - # 2 * ε) * ε ^ₙ 3 * ♯ s * ♯ t * ♯ u` triangles.
-    pub triangle_counting :
-        (G : SimpleGraph α) ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ ⦃dG : DecidableRel G.Adj⦄ {ε : ℝ}
-        {s t u : Finset α} (dst : # 2 * ε ≤ ℚ↑ (edge_density G s t)) (ust : IsUniform G ε s t)
-        (hst : Disjoint s t) (dsu : # 2 * ε ≤ ℚ↑ (edge_density G s u)) (usu : IsUniform G ε s u)
-        (hsu : Disjoint s u) (dtu : # 2 * ε ≤ ℚ↑ (edge_density G t u)) (utu : IsUniform G ε t u)
-        (htu : Disjoint t u)
-        → (𝟙 - # 2 * ε) * ε ^ₙ 3 * ℕ↑ (♯ s) * ℕ↑ (♯ t) * ℕ↑ (♯ u) ≤ ℕ↑ (♯ (clique_finset G 3))
-    triangle_counting G dst ust hst dsu usu hsu dtu utu htu =
-        le_trans (triangle_counting' G dst ust dsu usu dtu utu) (
-          Nat.cast-le.1 (
-            Finset.card-le-card_of_InjOn (λ q. ｛ q.0 ， q.1.0 ， q.1.1 ｝ᶠ)
-              (MapsTo.fold λ q hq. rw (coe-clique_finset G 3) (
-                mem-clique_set_iff.1 (is3_clique-triple_iff.1
-                  (dec ((Finset.mem-filter ⦃dp = _⦄).0 (Finset.mem-coe.0 hq)).1))))
-              (InjOn.fold λ q₁ h₁ q₂ h₂ e.
-                let a₁ = (Finset.mem-filter ⦃dp = _⦄).0 (Finset.mem-coe.0 h₁) in
-                let a₂ = (Finset.mem-filter ⦃dp = _⦄).0 (Finset.mem-coe.0 h₂) in
-                let p₁ = Finset.mem-product.0 a₁.0 in
-                let p₂ = Finset.mem-product.0 a₂.0 in
-                let r₁ = Finset.mem-product.0 p₁.1 in
-                let r₂ = Finset.mem-product.0 p₂.1 in
-                triple-eq-triple_of_mem hst hsu htu e p₁.0 p₂.0 r₁.0 r₂.0 r₁.1 r₂.1)))
+        fin : (e n : ℝ)
+            → # 4 * (e / # 8) * n ^ₙ 2 + e / # 2 * n ^ₙ 2 + # 4 * (e / # 4) * n ^ₙ 2
+              ≡ # 2 * e * n ^ₙ 2
+        fin e n = by_field (reify terms) tt
+
+  pub mod FarFromTriangleFree where
+    -- **Triangle Removal Lemma**. If not all triangles can be removed by removing few edges (on the
+    -- order of `(card α) ^ₙ 2`), then there were many triangles to start with (on the order of
+    -- `(card α) ^ₙ 3`).
+    pub le-card-clique_finset {ℓ} :
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {G : SimpleGraph α}
+        ⦃dG : DecidableRel G.Adj⦄ {ε : ℝ} (hG : FarFromTriangleFree G ε)
+        → triangle_removal_bound ε * ℕ↑ (Fintype.card α) ^ₙ 3 ≤ ℕ↑ (♯ (clique_finset G 3))
+    unfolding Cut.mul Cut.zero
+    le-card-clique_finset {α} {G} {ε} hG =
+        let instance i = NeZero.char_zero_one {M = ℝ} in
+        or_elim (IsEmpty.or-Nonempty α)
+          (λ h.
+            simp (Fintype.card-eq-zero, zero-pow {n = 3} (omega nat_arith), mul-zero _)
+              (Nat.cast_nonneg _))
+          λ h.
+            or_elim (le-or-gt ε 𝟘)
+              (λ hε.
+                le_trans
+                  (mul_nonpos_of_nonpos_of_nonneg (triangle_removal_bound_nonpos hε)
+                    (le_of_lt (pow-pos (Nat.cast-pos'.1 (Fintype.card-pos ⦃h = h⦄)) 3)))
+                  (Nat.cast_nonneg _))
+              λ hε.
+                or_elim (le_total (Fintype.card α) ⌈ # 4 / ε ⌉₊)
+                  (λ hl'.
+                    let s1 =
+                      mul-le-mul_of_nonneg_left
+                        (pow-le-pow_left₀ (Nat.cast_nonneg _)
+                          (Monotone.unfold Nat.mono_cast _ _ hl') 3)
+                        (le_of_lt (triangle_removal_bound-pos hε)) in
+                    let s2 = triangle_removal_bound-mul_cube_lt hε in
+                    let q = (Nat.cast-le {α = ℝ}).1 (
+                      Nat.one-le_iff_ne-zero.1 (ne_of_gt (Finset.Nonempty.card-pos
+                        (clique_finset-Nonempty ⦃neα = h⦄ hG hε)))) in
+                    linarith (over_field ℝ ⨾ s1 ⨾ s2 ⨾ q) (reify terms) found tt)
+                  λ hl'.
+                    obtain
+                      (szemeredi_regularity G
+                        (div-pos hε (by_numbers (over_field ℝ) (reify terms) tt)) hl')
+                      λ P (hP₁, (hP₂, (hP₃, hP₄))).
+                        obtain
+                          (Finset.Nonempty.unfold (
+                            clique_finset-Nonempty' ⦃dH = regularity_reduced-decidable_rel_adj P G⦄
+                              regularity_reduced-le hG
+                              (lt_of_mul-lt-mul_left
+                                (r (
+                                  regularity_reduced-edges-card_aux ⦃neα = h⦄ hε hP₁ hP₄ (
+                                    le_trans (Nat.le-ceil _)
+                                      (Monotone.unfold Nat.mono_cast _ _ hP₂))))
+                                zero-le-two)))
+                          λ t. triangle_removal_aux hε (le_of_lt (lt-one ⦃neα = h⦄ hG)) hP₁ hP₃
+      where
+        r : {a b c d : ℝ} → a < b * c * d → a < b * (c * d)
+        r {a} {b} {c} {d} k = subst (λ z. a < z) (mul_assoc b c d) k
+
+  -- **Triangle Removal Lemma**. If there are not too many triangles (on the order of
+  -- `(card α) ^ₙ 3`) then they can all be removed by removing a few edges (on the order of
+  -- `(card α) ^ₙ 2`).
+  pub triangle_removal {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃ftα : Fintype α⦄ {G : SimpleGraph α}
+      ⦃dG : DecidableRel G.Adj⦄ {ε : ℝ}
+      (hG : ℕ↑ (♯ (clique_finset G 3)) < triangle_removal_bound ε * ℕ↑ (Fintype.card α) ^ₙ 3)
+      → ∃ λ (G' : SimpleGraph α).
+        G' ≤ G
+        × ∃ λ (x : DecidableRel G'.Adj).
+          let instance dG' = x in
+          ℕ↑ (♯ (edge_finset G)) - ℕ↑ (♯ (edge_finset G')) < ε * ℕ↑ (Fintype.card α ^ₙ 2)
+          × CliqueFree G' 3
+  triangle_removal hG = suppose_not λ h. not-le_of_gt hG (
+      FarFromTriangleFree.le-card-clique_finset (
+        FarFromTriangleFree.iff.1
+          λ H i hH hc. le_of_not-gt λ lt. h (∣ (H, (hH, ∣ (i, (lt, hc)) ∣₁)) ∣₁)))

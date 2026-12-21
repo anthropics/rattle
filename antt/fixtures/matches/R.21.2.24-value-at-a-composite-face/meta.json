@@ -1,38 +1,9 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "refused",
- "row": "21.2.24",
- "derivation": "Split of x, nothing before it bound again, so the motive is λ x'. A x', and mₖᴰ at i = 1 is the plain com. The case passes the value written at today's motive, with its coercions: they first differ at coe 1 0 (j'. A point) point* against point*.",
- "term_by": "none",
- "refusal": {
-  "variant": "FaceNotMet",
-  "rule": "14.2; 14.5",
-  "premise": "λ Σ° q̄ Δ₂. M ≡ mₖᴰ under φₖ; at a composite face mₖᴰ is a composition in the motive",
-  "fields": {
-   "origin": {
-    "constructor": "square"
-   },
-   "copy": false,
-   "face": "i = 1",
-   "values": {
-    "case": "face1 A point* p j",
-    "neighbor": "com 0 1 (j'. A (hcom 0 j' point [ j = 0 ↦ k. line k | j = 1 ↦ _. point ])) point* [ j = 0 ↦ k. p k | j = 1 ↦ _. point* ]"
-   },
-   "type": "A (hcom 0 1 point [ j = 0 ↦ k. line k | j = 1 ↦ _. point ])",
-   "entries": [
-    "i",
-    "j"
-   ],
-   "clause": 3
-  },
-  "kind": "BoundaryMismatch",
-  "code": "match-face-not-met"
- },
- "remedy": {
-  "what": "write it at the new motive: one line of com",
-  "argument_to_move": null,
-  "fixture": "R.21.2.24-value-at-a-composite-face.remedy"
- }
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use RP², point, line, square, PathP, face1, face3
+
+abbrev pub f : (A : RP² → Type 0) (point* : A point) (p : PathP (λ i. A (line i)) point* point*) (sq : (i j : 𝕀) → A (square i j) [ i = 0 ↦ p j | i = 1 ↦ face1 A point* p j | j = 0 ↦ point* | j = 1 ↦ point* ]) (x : RP²) → A x
+f A point* p sq point = point*
+f A point* p sq (line i) = p i
+f A point* p sq (square i j) = sq i j

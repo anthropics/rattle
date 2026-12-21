@@ -1,114 +1,117 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the check that a loop ends decides.
-from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.counted_theory.specs.Counted use Shrinks, Ways
-from Rattle.counted_theory.specs.Sums use Tracks, gap
+-- What the check of loops that do nothing decides.
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.idle_theory.specs.Escapes use AlwaysEscapes
+from Rattle.idle_theory.specs.Idled use Quiet
 from Rattle.ids.specs.Rows use rows
 from Rattle.ids.types use Label
-from Rattle.loops.types use
-    counted-Edges as Edges, counted-Goal as Goal, counted-Path as Path, counted-Walk as Walk,
-    counted-Way as Way, sums-Sum as Sum
-from Rattle.machine.types use Width
-from Rattle.mid.specs.Edges use edge_at, edge_count
-from Rattle.mid.specs.Graph use Line, graph, line_of
-from Rattle.mid.specs.Grown use Sized, block_row
-from Rattle.mid.specs.Shape use Shaped
-from Rattle.mid.types use Func, Operand
+from Rattle.loops.types use idle-Tables as Tables
+from Rattle.mid.specs.Graph use Code, end_of, graph, line_of
+from Rattle.mid.specs.Grown use block_row
+from Rattle.mid.specs.Meaning use Regs
+from Rattle.mid.types use Block-Type as Block, Func, Inst, Reg-Type as Reg, Term
 from Rattle.mid_func.specs.Filled use Room
-from Rattle.shallow.specs.Levels use Levels
-from Rattle.stack.specs.Machine use Contract, Goes, lifted
-from Rattle.stack.types use step-Step as Step
-from RattleLemmas.Tests use Passes
+from Rattle.simplify_theory.specs.Blocks use Leaves, next
+from Rattle.simplify_theory.specs.Swept use Needed
+from Rattle.simplify_theory.specs.Uses use All, end_inputs, line_inputs
 from native.List use get_or
-from std.Bool use Bool
-from std.List use List, [], map, ◌++◌
+from std.Bool use Bool, false, not
+from std.List use List, map
 from std.Logic use ◌⊎◌
-from std.Option use Option as Maybe
+from std.Option use Option, Option as Maybe, none, some
 from std.Path use ◌≡◌
 
-abbrev pub Followed : Width → List Line → (after : Sum) (before : Maybe Sum) → Type 0
-Followed _ _ _ Maybe.none = Unit {0}
-Followed w lines after (Maybe.some before) =
-    Tracks w lines after.base after.by before.base before.by
+abbrev pub Sizes : Tables → Type 0
+Sizes t = Room t.list
 
-abbrev pub Gains : Width → List Line → Operand → Maybe ℕ → Type 0
-Gains _ _ _ Maybe.none = Unit {0}
-Gains w lines a (Maybe.some by) = Tracks w lines a 0 a by
+abbrev pub id_of : Maybe Label → Option ℕ
+id_of Maybe.none = none
+id_of (Maybe.some l) = some l.id
 
-abbrev pub lines_at : Func → (block : ℕ) → List Line
-lines_at f b = map (line_of f) (rows f.insts (block_row f b).insts)
+-- a register of a list
+abbrev pub reg_at : List Reg → ℕ → ℕ
+reg_at rs i = (get_or rs i (record { id = 0 })).id
 
--- the lines of the first blocks of a path
-unfoldable pub along : Func → List Label → (count : ℕ) → List Line
-along _ _ zero = []
-along f blocks (suc n) = along f blocks n ++ lines_at f (get_or blocks n (record { id = 0 })).id
+abbrev pub exit_at : Tables → ℕ → Option ℕ
+exit_at t b = id_of (get_or t.exits b Maybe.none)
 
-abbrev pub Closes : Goal → List Line → Type 0
-Closes Goal.Nothing _ = Unit {0}
-Closes (Goal.Closer w low high) lines = Shrinks (gap w low high) lines
+abbrev pub spent_at : Tables → ℕ → Bool
+spent_at t r = get_or t.spent r false
 
-pub record Ends : Type 0 where
-  pub f : Func
-  pub exit : ℕ
-  pub test : ℕ
-  pub goal : Goal
+abbrev pub needed_at : Tables → ℕ → Bool
+needed_at t r = not (spent_at t r)
 
-abbrev pub ends : Walk → Ends
-ends walk = record { f = walk.f.now; exit = walk.exit.id; test = walk.test.id; goal = walk.goal }
+-- what holds inspects: the tables and the block's code
+abbrev pub code_of : Func → Block → Code
+code_of f x = (map (line_of f) (rows f.insts x.insts), end_of f x.term)
 
-abbrev pub SameEnds : Walk → Walk → Type 0
-SameEnds walk later = (ends later ≡ ends walk) × (later.list.new ≡ walk.list.new)
+-- the block is one of f's
+abbrev pub IsBlock : Func → Block → Type 0
+IsBlock f x = (b : ℕ) × (b < f.nblocks) × (block_row f b ≡ x)
 
-abbrev pub CanWalk : Func → Path → Label → Type 0
-CanWalk f path block = Sized f × Shaped f × (path.len ≤ 8) × (block.id < f.nblocks)
+-- a block that stays reads no spent register
+abbrev pub MayStay : Tables → Code → Type 0
+MayStay t c =
+    All (λ x. Needed (needed_at t) (line_inputs x)) c.0 × Needed (needed_at t) (end_inputs c.1)
 
-mod _ (it : Ends) where
-  abbrev pub Walked : Path → (block : ℕ) → Type 0
-  Walked path = Ways (graph it.f) it.exit it.test (Closes it.goal) (along it.f path.blocks path.len)
+-- a block that goes writes only spent registers, and leads to the exit or to a block with the same
+-- exit
+abbrev pub MayGo : Tables → Code → ℕ → Type 0
+MayGo t c e =
+    All (Quiet (needed_at t) (exit_at t)) c.0
+    × Leaves c.1
+    × ((ρ : Regs) (l : ℕ) → next c.1 ρ ≡ some l → (l ≡ e) ⊎ (exit_at t l ≡ some e))
 
-  abbrev pub WalkedFrom : Edges → Type 0
-  WalkedFrom at =
-      let term = (block_row it.f at.block.id).term in
-      (k : ℕ)
-      → at.next ≤ k
-      → k < edge_count term
-      → ¬ (edge_at it.f term k ≡ it.exit)
-      → Walked at.path (edge_at it.f term k)
+abbrev pub Passes : Func → Tables → Code → Option ℕ → Type 0
+Passes f t c none = MayStay t c
+Passes f t c (some e) = (0 < e) × (e < f.nblocks) × MayGo t c e
 
-abbrev pub walking : Contract {0} Walk Way Edges Bool
-walking = record {
-  Pre = λ walk way. Room walk.list.old × CanWalk walk.f.now way.path way.block;
-  Post = λ old way new holds.
-      Room new.list.old
-      × SameEnds old new
-      × (Passes holds → Walked (ends old) way.path way.block.id);
-  Awaits = λ at old way middle inner.
-      SameEnds old middle
-      × CanWalk middle.f.now at.path at.block
-      × (Walked (ends middle) inner.path inner.block.id
-          → WalkedFrom (ends middle) at
-          → Walked (ends old) way.path way.block.id);
-}
+abbrev pub AllPass : Func → Tables → Type 0
+AllPass f t = (b : ℕ) → b < f.nblocks → Passes f t (code_of f (block_row f b)) (exit_at t b)
 
-abbrev pub Continues : Func → (exit : Label) → Edges → Step Way Edges Bool → Type 1
-Continues f exit at step =
-    (old some : Walk) (way : Way)
-    → let now = record some { f.now = f; exit = exit } in
-      Room now.list.old × SameEnds old now
-      → (WalkedFrom (ends now) at → Walked (ends old) way.path way.block.id)
-      → Goes (lifted walking) old way now step
+abbrev pub AllEnd : Func → Tables → Type 0
+AllEnd f t = (b e : ℕ) → b < f.nblocks → exit_at t b ≡ some e → AlwaysEscapes (graph f) e b
 
-abbrev pub walked : Levels Way Edges
-walked = record {
-  task = λ way. 8 - way.path.len;
-  frame = λ at. 9 - at.path.len;
-  calls = λ at. 2 ^ 32 - at.next;
-  width = 2 ^ 32;
-}
+abbrev pub Checked : Func → Tables → Type 0
+Checked f t = AllPass f t × AllEnd f t
 
-abbrev pub ClosesIn : Func → (stay exit test : ℕ) → Width → Operand → Operand → Type 0
-ClosesIn f stay exit test w a b =
-    Ways (graph f) exit test (Closes (Goal.Closer w a b)) [] stay
-    ⊎ Ways (graph f) exit test (Closes (Goal.Closer w b a)) [] stay
+-- what drop_loops makes of a row, by the row of `exits`
+abbrev pub after : Maybe Label → Block → Block
+after Maybe.none x = x
+after (Maybe.some to) x = record { insts = record { first = 0; len = 0 }; term = Term.Jump to }
+
+-- a call of holds reads only the list
+abbrev pub Asked : Tables → Tables → Type 0
+Asked t t' = Sizes t' × (t'.exits ≡ t.exits) × (t'.spent ≡ t.spent)
+
+-- a line that writes no memory and is no call
+abbrev pub Silent : Inst → Type 0
+Silent (Inst.Store w a v) = ⊥
+Silent (Inst.Copy d a n apart) = ⊥
+Silent (Inst.Bulk d a n most) = ⊥
+Silent (Inst.Call g args results) = ⊥
+Silent Inst.Nop = Unit {0}
+Silent (Inst.Move d a) = Unit {0}
+Silent (Inst.Bin o s d a b) = Unit {0}
+Silent (Inst.Div o s d a b) = Unit {0}
+Silent (Inst.Un o s d a) = Unit {0}
+Silent (Inst.Zext w d a) = Unit {0}
+Silent (Inst.Sext w s d a) = Unit {0}
+Silent (Inst.AssumeFits w d a) = Unit {0}
+Silent (Inst.AssumeIs d a w) = Unit {0}
+Silent (Inst.Set t d) = Unit {0}
+Silent (Inst.Select t d a b) = Unit {0}
+Silent (Inst.Lea d a) = Unit {0}
+Silent (Inst.Load w d a) = Unit {0}
+Silent (Inst.FloatBin o g d a b) = Unit {0}
+Silent (Inst.Three o d a b g) = Unit {0}
+Silent (Inst.Block o hi d a b g) = Unit {0}
+Silent (Inst.Lanes o s d a b) = Unit {0}
+Silent (Inst.Address d at) = Unit {0}
+Silent (Inst.FloatNeg g d a) = Unit {0}
+Silent (Inst.IntToFloat g s d a) = Unit {0}
+Silent (Inst.FloatToInt g s d a) = Unit {0}
+Silent (Inst.FloatToFloat g d a) = Unit {0}
+Silent (Inst.Havoc d) = Unit {0}

@@ -1,396 +1,746 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A laid-out type's recipe, and its fields as MIR finds them.
+-- The contracts of `Layouts/Plans.antt`.
 
-from Prim.Native.Nat use min, suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from RattleLanguage.Layout use
-    arrange, extent_of, is_supported, layout_of, layout_within, shape_from, shape_of
+from Prim.Native.Nat use max, min, suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleIntegers.Integer use modulo
+from RattleLanguage.Bytes use Range, range
 from RattleLanguage.Layout.Rules use
-    Extent, Plan, Slot, arrangement_of, at_offsets, case_of, cases_from, offset_in, place_fields,
-    place_in_order, round_up
-from RattleLanguage.Layout.Scalars use Layout
-from RattleLanguage.Layout.Shapes use Field, Shape, tags_differ
-from RattleLanguage.Options use bind, is_some, only_if, pair_up, traverse
-from RattleLanguage.Proofs.Options use bind_found
-from RattleLanguage.Syntax use Repr, Ty, TypeDefinition, TypeId
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Types use
-    Concrete, Declarations, Environment, GenericArgs, a_const, concrete_type, from_args,
-    instance_of, instantiate, no_args, variants_of
-from RattleTableRuntime.Discriminants use HasRecipeAt
-from RattleTableRuntime.Language use recipe_of_type
-from RattleTableRuntime.Meaning use Caller, in_cache
-from RattleTableRuntime.Proofs.Shapes.Arrangements use map_at, offsets_by, plan_for
-from RattleTableRuntime.Proofs.Shapes.Definitions use from_map_at, layout_by_shape, type_if_any
-from RattleTableRuntime.Proofs.Shapes.Drafts use Words, with_words
-from RattleTableRuntime.Proofs.Shapes.Fills use field_of_shape
-from RattleTableRuntime.Proofs.Shapes.Headers use
-    a_fixed_type, an_own_type, built_from, in_image, is_built, is_generic, no_type, sort_of
-from RattleTableRuntime.Proofs.Shapes.Members use extents
-from RattleTableRuntime.Proofs.Shapes.Numbers use Yields, yields
-from RattleTableRuntime.Proofs.Steps.Recipes use
-    TypeAt, address_part, address_part_is, moved_word, recipe_at, recipe_fits, type_header_at
-from RattleTableRuntime.Protocol use IsCache
-from RattleTables.Encoding use IsConstantAt, past
-from RattleTables.Format use first_address, maybe_uninit_head
-from RattleTables.Metadata use is_scalar_type
-from RattleTables.Prepared use IsLaidOut
-from RattleTables.Proofs.Lists use
-    element_at, inspect, is_inside, traverse_at, traverse_first, traverse_length
-from RattleTables.Recipe use is_constant
-from RattleTables.Requests use field_in
+    Case, Plan, cases_align, has_no_values, largest, present, round_up, tag_size, takes_the_end,
+    with_no_tag, with_tag_in_front, with_tag_in_niche
+from RattleLanguage.Layout.Scalars use Niche, niche
+from RattleLanguage.Options use only_if
+from RattleLanguage.Target use max_type_size, x86_64
+from RattleTableRuntime.Language use
+    best_present, choose_plan, guest_end, guest_start, largest_align, largest_size, last_guest_end,
+    plan_no_tag, plan_tag_in_front, rank_if_present, rank_of_size, take_tags, try_tag_in_niche,
+    variant_align, variant_end
+from RattleTableRuntime.Layouts.Plans use found_word, no_tag, plan_word, tag_in_front
+from RattleTableRuntime.Meaning use Caller, HasWord, Postcondition, in_scratch, with_scratch
+from RattleTableRuntime.Proofs.Rules use counts, enter
+from RattleTableRuntime.Proofs.Shapes.Cases use
+    align_is_small, case_has_niche, number_count, size_is_small
+from RattleTableRuntime.Proofs.Shapes.Drafts use
+    Drafts, HoldsNiche, IsDraft, Words, capped_alike, drafts, frames_in, in_draft, in_room,
+    is_scratch, untagged_plan, with_words, ◌&◌
+from RattleTableRuntime.Proofs.Shapes.Enums use
+    HasGuest, better_of, cases_align_is, end_beside, end_from, front_gap, gap_of_no_tags,
+    gap_of_tags, host_is, largest_case_is, last_byte_is, niche_plan, niche_plan_is, none_present,
+    one_present, plan_of, present_rank, size_rank, start_beside, two_present
+from RattleTableRuntime.Proofs.Shapes.Fields use IsNiche, round_up_is_capped
+from RattleTableRuntime.Proofs.Shapes.Most use
+    at_most_most, flag, most, most_at_most, most_of_more, most_of_none
+from RattleTableRuntime.Proofs.Shapes.Niches use
+    AreSmall, find_niche_spec, niche_among, niche_directs, with_niche
+from RattleTableRuntime.Proofs.Shapes.Numbers use
+    Yields, aligned_spec, mask_of_spec, prefers_the_end_spec, wrapping_sum_spec, yields
+from RattleTableRuntime.Proofs.Shapes.Tags use
+    any_has_values_spec, front_tag_size_spec, longest_gap_spec, tag_before_gap_spec
+from RattleTableRuntime.Proofs.Shapes.Variants use
+    Enum, HasEnum, count_variants_spec, over_variants, rank_if_present_spec, variant_align_spec,
+    variant_end_spec, variant_size_checks, variant_size_spec
+from RattleTableRuntime.Runtime use Calls
+from RattleTableRuntime.Scratch use
+    align_slot, item_frame, niche_count_slot, niche_offset_slot, size_slot, tag_offset_slot,
+    tag_size_slot, untagged_slot
+from RattleTables.Encoding use HasUnit, past
+from RattleTables.Format use tag_size_unit
+from RattleTables.Metadata use IsWidth
 from RattleTables.Stored use Tables
-from RattleTables.Table use Table, type_item, value_table, word_at
-from RattleTables.View use View
-from RattleUsable.Proofs.Deeper use is_found_deeper
-from native.List use get_elem?, length, length-map
-from std.Bool use Bool, false, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use Option, none, none-ne-some, some, some-injective
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from RattleTables.Table use or_zero, word_at
+from native.Bool use eqb, leb, ltb
+from native.Decide use ℕ_discrete
+from native.List use get_elem?, length
+from native.Nat use mod-add-mod, mod-eq_of_lt, mod-lt, mod-mod
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-pub record IsNamed (caller : Caller) (recipe : ℕ) (ty : Concrete) : Type 0 where
-  pub id : TypeId
-  pub arguments : GenericArgs
-  pub at : TypeAt caller.is_linked id recipe
-  pub has_recipe : caller.executable.recipe_address (type_item id) ≡ some recipe
-  pub right_count : length (from_args arguments) ≡ at.definition.generics.parameter_count
-  pub is_instance : ty ≡ instance_of id arguments
+mod _ {caller : Caller} (tables : Tables) {table : ℕ} {enum : Enum} (frames : List ℕ)
+    (known : (words : Words)
+      → frames_in words ≡ frames
+      → HasEnum caller (with_words tables words) table enum) where
+  largest_size_spec :
+      {words : Words} (framed : frames_in words ≡ frames) {room a b : ℕ} {Then : Postcondition}
+      → 5 < room
+      → (AreSmall tables frames known
+          → most (λ v. (enum.at v).size) enum.count ≤ 2 ^ 63
+          → Then (most (λ v. (enum.at v).size) enum.count) (with_words tables words))
+      → Calls caller room largest_size [ table, a, b ] (with_words tables words) Then
+  largest_size_spec {words} framed {a} {b} {Then} deep done =
+      let sizes : ℕ → ℕ = λ v. (enum.at v).size in
+      enter caller (omega only deep) (refl,
+        λ _ any_index any_value _.
+          (count_variants_spec (known words framed) (omega only deep)).next (
+            counts enum.count
+              (λ i.
+                ℕ
+                × (best : ℕ) × (best ≡ most sizes i)
+                × best ≤ 2 ^ 63
+                × most (end_from enum.at 0) i ≤ max_type_size x86_64)
+              (λ _ it.
+                ([ table, a, b, enum.count, any_index, it.0, it.1 ], with_words tables words))
+              (any_value, 0, sym (most_of_none sizes), omega only deep,
+                omega only (most_of_none (end_from enum.at 0)))
+              (λ _ _ _ limit. limit)
+              (λ v it inside _ again.
+                variant_size_checks (known words framed) v inside (omega only deep) λ small.
+                  again (sizes v, max it.1 (sizes v), omega only (it.2, most_of_more sizes v),
+                    omega only (it.3, size_is_small (enum.is_enum.is_case v inside) small),
+                    omega only (it.4, small, most_of_more (end_from enum.at 0) v)))
+              λ it.
+                subst⁻¹ (λ n. Then n (with_words tables words)) it.2
+                  (done
+                    (λ v inside.
+                      omega only (it.4, at_most_most (end_from enum.at 0) enum.count v inside))
+                    (omega only (it.2, it.3)))))
 
-mod _ (caller : Caller) where
-  -- A built-in type's head stands in for its recipe.
-  pub record Origin (view : View) (table : ℕ) (ty : Concrete) : Type 0 where
-    pub recipe : ℕ
-    pub is_at : HasRecipeAt view table recipe
-    pub if_built :
-        recipe < first_address
-        → 0 < recipe
-          × recipe ≤ maybe_uninit_head
-          × (inner : Concrete) × (count : ℕ) × (ty ≡ built_from recipe inner count)
-    pub if_named : first_address ≤ recipe → IsNamed caller recipe ty
+  no_tag_draft : (words : Words) (one : Option Case)
+      → get_elem? (present enum.cases) 0 ≡ one
+      → words size_slot
+        ≡ round_up (most (λ v. (enum.at v).size) enum.count) (cases_align x86_64 enum.cases)
+      → words align_slot ≡ cases_align x86_64 enum.cases
+      → HoldsNiche words niche_offset_slot (untagged_plan enum.cases one).niche
+      → (words tag_offset_slot ≡ 0)
+        × (words tag_size_slot ≡ 0)
+        × (words untagged_slot ≡ or_zero (untagged_plan enum.cases one).untagged)
+      → words plan_word ≡ no_tag
+      → words untagged_slot < max 1 enum.count
+      → IsDraft enum.count words (with_no_tag x86_64 enum.cases)
+  no_tag_draft words one is_one size align has_niche tag kind is_low =
+      subst⁻¹ (λ it. IsDraft enum.count words (untagged_plan enum.cases it)) is_one
+        (record {
+          size =
+              ap (λ n. min n (2 ^ 63))
+                (size
+                  ∙ ap (λ n. round_up n (cases_align x86_64 enum.cases))
+                      (largest_case_is enum.is_enum λ case. case.size));
+          align = (align, (cases_align_is enum.is_enum).2);
+          niche = has_niche;
+          tag = tag;
+          at_tag = λ tagged. absurd (omega only tagged);
+          are_among = record {
+            if_none = λ _. (tag.1, is_low);
+            if_front = λ other. absurd (omega only (kind, other));
+            if_niche = λ other. absurd (omega only (kind, other));
+          };
+          directs = record {
+            is_width = inl tag.1;
+            in_front = λ _ _. tag.1;
+            with_none = λ _ _. refl;
+            with_front = λ other. absurd (omega only (kind, other));
+            with_niche = λ other. absurd (omega only (kind, other));
+          };
+        })
 
-  abbrev value_in_table : Table → Concrete
-  value_in_table (value_table value) = value
-  value_in_table _ = a_const 0
+  plan_no_tag_spec : {words : Words} (framed : frames_in words ≡ frames) {room : ℕ} (last : ℕ)
+      → 7 < room
+      → most (present_rank enum.at (2 ^ 32) 0) enum.count ≡ last
+      → most (present_rank enum.at (max last 1 - 1) 0) enum.count ≡ 0
+      → Drafts caller tables words room plan_no_tag
+          [ table, cases_align x86_64 enum.cases, last ]
+          λ new. IsDraft enum.count new (with_no_tag x86_64 enum.cases)
+  plan_no_tag_spec {words} framed last deep is_last alone = drafts (omega only deep) λ _ done.
+      (refl,
+        λ _ _. largest_size_spec framed (omega only deep) λ are_small low.
+          (aligned_spec caller (omega only (deep, low, cases_align_is enum.is_enum))).next
+            (λ empty.
+                in_room refl
+                & in_room refl
+                & in_room refl
+                & in_room refl
+                & in_room refl
+                & in_room refl
+                & (_, in_draft 16 refl,
+                    in_room refl & (_, in_draft 17 refl,
+                      in_room refl & (_, in_draft 18 refl,
+                        in_room refl & (_, in_draft 19 refl,
+                          in_room refl
+                            & in_room refl
+                            & in_room refl
+                            & in_room refl
+                            & in_room refl
+                            & done _ refl (
+                                no_tag_draft _ none
+                                  (ap (λ (list : List Case). get_elem? list 0)
+                                    (none_present enum.is_enum last is_last empty))
+                                  refl refl (refl, refl, refl, refl) (refl, refl, empty) refl
+                                  (omega only empty)))))),
+              λ positive.
+                let (inside, is_one) = one_present enum.is_enum last is_last positive alone in
+                (omega only positive,
+                  find_niche_spec tables frames known framed (last - 1) inside (omega only deep)
+                    are_small
+                    (in_room refl & in_room refl & (_, in_draft 16 refl,
+                      in_room refl & (_, in_draft 17 refl,
+                        in_room refl & (_, in_draft 18 refl,
+                          in_room refl & (_, in_draft 19 refl,
+                            in_room refl
+                              & in_room refl
+                              & in_room refl
+                              & in_room refl
+                              & in_room refl
+                              & done _ refl (
+                                  no_tag_draft _ (some (enum.at (last - 1)))
+                                    (ap (λ (list : List Case). get_elem? list 0) is_one) refl refl
+                                    (refl, refl, refl, refl)
+                                    (refl, refl, sym (enum.is_enum.has_index (last - 1))) refl
+                                    (omega only inside))))))))))
 
-  pub origin_of : {tables : Tables} {table : ℕ} {ty : Concrete}
-      → IsCache caller.is_linked tables
-      → IsLaidOut caller.executable tables.view table ty
-      → is_scalar_type ty ≡ false
-      → Origin tables.view table ty
-  origin_of {tables} {table} {ty} is_cache (represents, it) composite =
-      elim (sort_of caller is_cache table ty represents) [
-        | no_type _ _ lacks _ ↦ absurd (none-ne-some it.layout (sym lacks ∙ it.has_layout))
-        | a_fixed_type _ fixed own is_at ↦
-            by_place (in_image caller is_cache _ _ own.head) (value_table ty) is_at fixed composite
-        | an_own_type own ↦
-            let is_at : 0 < address_part own.n
-                → HasRecipeAt tables.view table (address_part own.n) =
-              λ positive. (own.n,
-                moved_word caller.is_linked is_cache {a = word_at table 0} (omega only)
-                  own.has_word,
-                inl (omega only (positive, address_part_is own.n), sym (address_part_is own.n))) in
-            elim own.form [
-              | is_built inner count among same ↦ record {
-                recipe = address_part own.n;
-                is_at = is_at among.0;
-                if_built = λ _. (among.0, among.1, inner, count, same);
-                if_named = λ high. absurd (omega only (high, among));
-              }
-              | is_generic id arguments at high has_recipe _ right_count same ↦ record {
-                recipe = address_part own.n;
-                is_at = is_at (omega only high);
-                if_built = λ low. absurd (omega only (low, high));
-                if_named = λ _. record {
-                  id = id;
-                  arguments = arguments;
-                  at = at;
-                  has_recipe = has_recipe;
-                  right_count = right_count;
-                  is_instance = same;
-                };
-              }
-            ]
-      ]
+  plan_tag_in_front_spec :
+      {words : Words} (framed : frames_in words ≡ frames) {room : ℕ} (width : ℕ)
+      → 12 < room
+      → IsWidth width
+      → 0 < width
+      → Drafts caller tables words room plan_tag_in_front
+          [ table, cases_align x86_64 enum.cases, width ]
+          λ new.
+            IsDraft enum.count new (with_tag_in_front x86_64 enum.cases width)
+            × (new plan_word ≡ tag_in_front)
+  plan_tag_in_front_spec {words} framed width deep is_width positive =
+      drafts (omega only deep) λ _ done.
+        let numbers = number_count width is_width in
+        let bounded = cases_align_is enum.is_enum in
+        (refl,
+          λ _ _ _ _.
+            (over_variants (known words framed) variant_end ends (omega only deep) refl λ v inside.
+                variant_end_spec (known words framed) v inside width
+                  (omega only (deep, is_width))).next
+              ((aligned_spec caller (
+                  omega only (deep, is_width, bounded,
+                    most_at_most ends enum.count (2 ^ 63) λ v _. omega only deep))).next
+                ((mask_of_spec caller (omega only deep) is_width).next (
+                  (any_has_values_spec (known words framed) (omega only deep)).next
+                    (λ empty.
+                        in_room refl
+                        & in_room refl
+                        & in_room refl
+                        & in_room refl
+                        & in_room refl
+                        & in_room refl
+                        & in_room refl
+                        & in_room refl
+                        & in_room refl
+                        & in_room refl
+                        & done _ refl (
+                            front_draft _ (range 1 (256 ^ width - 1))
+                              (gap_of_no_tags enum.is_enum (256 ^ width) empty) refl refl (refl,
+                                refl, sym (mod-eq_of_lt (omega only (numbers.1 positive))), refl)
+                              (refl, refl, refl) refl),
+                      λ inhabited.
+                        let (is_gap, low) =
+                          gap_of_tags enum.is_enum (256 ^ width) numbers.2 inhabited in
+                        (longest_gap_spec (known words framed) width is_width
+                            (omega only deep) inhabited).next
+                          ((tag_before_gap_spec (known words framed) width is_width _
+                              (omega only deep)).next
+                            ((wrapping_sum_spec caller (256 ^ width) (omega only deep, low,
+                                omega only (numbers.1 positive), numbers.3)).next
+                              (in_room refl
+                                & in_room refl
+                                & in_room refl
+                                & in_room refl
+                                & in_room refl
+                                & in_room refl
+                                & in_room refl
+                                & in_room refl
+                                & in_room refl
+                                & in_room refl
+                                & done _ refl (
+                                    front_draft _ _ is_gap refl refl
+                                      (refl, refl, sym (mod-mod _ (256 ^ width)), refl)
+                                      (refl, refl, refl) refl)))))))))
     where
-      by_place :
-          tables.view.word table ≡ some 0
-          → (own : Table) → IsConstantAt caller.executable table own
-          → is_constant (value_in_table own) ≡ true
-          → is_scalar_type (value_in_table own) ≡ false
-          → Origin tables.view table (value_in_table own)
-      by_place has_head _
-            (IsConstantAt.is_plain_type id recipe position has_recipe no_arguments has_position
-              same)
-            _ _ =
-          let at : TypeAt caller.is_linked id recipe =
-            recipe_at caller.is_linked (type_item id) recipe has_recipe in
-          let plain =
-            some-injective 0 _ (sym no_arguments ∙ (type_header_at caller.is_linked at).1) in
-          let (other, has_other, _, piece) =
-            caller.is_linked.has_table id recipe has_recipe (at.counts ∙ sym plain) in
-          let alike = some-injective position other (sym has_position ∙ has_other) in
-          record {
-            recipe = recipe;
-            if_built =
-                λ low. absurd (omega only (low, recipe_fits caller.is_linked _ _ has_recipe));
-            is_at = (0, has_head,
-                inr (refl, _,
-                  moved_word caller.is_linked is_cache {a = word_at (past recipe other) 1}
-                    (omega only (same, alike)) (in_image caller is_cache _ _ piece.2),
-                  omega only (same, alike)));
-            if_named = λ _. record {
-              id = id;
-              arguments = no_args;
-              at = at;
-              has_recipe = has_recipe;
-              right_count = plain;
-              is_instance = refl;
+      ends : ℕ → ℕ
+      ends v = min (end_from enum.at width v) (2 ^ 63)
+
+      front_draft : (new : Words) (gap : Range)
+          → front_gap enum.is_enum (256 ^ width) ≡ gap
+          → new size_slot
+            ≡ round_up
+                (max width (most ends enum.count))
+                (max width (cases_align x86_64 enum.cases))
+          → new align_slot ≡ max width (cases_align x86_64 enum.cases)
+          → HoldsNiche new niche_offset_slot (niche (range 0 width) gap)
+          → (new tag_offset_slot ≡ 0) × (new tag_size_slot ≡ width) × (new untagged_slot ≡ 0)
+          → new plan_word ≡ tag_in_front
+          → IsDraft enum.count new (with_tag_in_front x86_64 enum.cases width)
+            × (new plan_word ≡ tag_in_front)
+      front_draft new gap is_gap size align has_niche tag kind =
+          let plan = with_tag_in_front x86_64 enum.cases width in
+          let same : max width (cases_align x86_64 enum.cases) ≡ plan.align = omega only is_width in
+          (record {
+            size =
+                ap (λ n. min n (2 ^ 63))
+                  (size ∙ ap (round_up (max width (most ends enum.count))) same)
+                ∙ capped_alike _ _ plan.align (last_byte_is enum.is_enum width);
+            align = (align ∙ same, omega only (cases_align_is enum.is_enum));
+            niche =
+                subst⁻¹ (λ it. HoldsNiche new niche_offset_slot (niche (range 0 width) it)) is_gap
+                  has_niche;
+            tag = tag;
+            at_tag = λ _. refl;
+            are_among = record {
+              if_none = λ other. absurd (omega only (kind, other));
+              if_front = λ _. (refl, omega only (positive, tag.1), refl);
+              if_niche = λ other. absurd (omega only (kind, other));
             };
-          }
-      by_place _ _ (IsConstantAt.is_scalar _ _ _ _) _ wrong = absurd (cc only wrong)
-      by_place _ _ _ wrong _ = absurd (cc only wrong)
+            directs = record {
+              is_width = subst⁻¹ IsWidth tag.1 is_width;
+              in_front = λ _ _. tag.1;
+              with_none = λ other. absurd (omega only (kind, other));
+              with_front = λ _ case.
+                  ap (λ n. only_if (not (has_no_values case)) (modulo case.discriminant (256 ^ n)))
+                    (sym tag.1);
+              with_niche = λ other. absurd (omega only (kind, other));
+            };
+          },
+            kind)
 
-  pub recipe_of_type_spec : {tables : Tables} {words : Words} {room : ℕ} (table recipe : ℕ)
-      → 0 < room
-      → HasRecipeAt tables.view table recipe
-      → Yields caller (with_words tables words) room recipe_of_type [ table ] recipe
-  recipe_of_type_spec {tables} table _ deep (head, has_head, place) = yields caller deep λ _ done.
-      let unmoved : word_at table 0 ≡ table = omega only in
-      let has_word = ap tables.view.word unmoved ∙ has_head in
-      elim place [
-        | inl (positive, same) ↦ (refl, (_, in_cache has_word,
-            (λ empty. absurd (omega only (empty, positive)),
-            λ _. (_, in_cache has_word, done _ (address_part_is head ∙ same)))))
-        | inr (empty, _, has_back, sum) ↦ (refl, (_, in_cache has_word,
-            (λ _. (_, in_cache has_back, (omega only sum, done _ (omega only sum))),
-            λ other. absurd (other empty))))
-      ]
-
-placed_count : (order : List ℕ) (start : ℕ) (extents : List Extent)
-    → length (place_in_order order start extents) ≡ length extents
-placed_count [] start extents = in_turn start extents
-  where
-    in_turn : (from : ℕ) (rest : List Extent) → length (place_fields from rest) ≡ length rest
-    in_turn _ [] = refl
-    in_turn from (first ∷ rest) = λ j. suc (in_turn (round_up from first.align + first.size) rest j)
-placed_count (next ∷ others) start extents =
-    in_turn (λ number. offset_in extents number start (next ∷ others)) extents
-  where
-    in_turn : (offset : ℕ → ℕ) (rest : List Extent) → length (at_offsets offset rest) ≡ length rest
-    in_turn _ [] = refl
-    in_turn offset (_ ∷ rest) = λ j. suc (in_turn (λ number. offset (suc number)) rest j)
-
-all_paired : {A B C : Type 0} (f : A → B → C) (left : List A) (right : List B)
-    → length (pair_up f left right) ≡ min (length left) (length right)
-all_paired f (_ ∷ left) (_ ∷ right) = omega only (all_paired f left right)
-all_paired _ _ _ = omega
-
-abbrev with_offset : ℕ → Layout → Field
-with_offset offset layout = record { offset = offset; layout = layout }
-
-planned_counts : (repr : Repr) (plan : Plan) (first : ℕ) (layouts : List (List Layout))
-    → map length (
-        pair_up
-          (pair_up with_offset)
-          (map (offsets_by plan) (cases_from repr first (map (map extent_of) layouts)))
-          layouts)
-      ≡ map length layouts
-planned_counts _ _ _ [] = refl
-planned_counts repr plan first (own ∷ rest) =
-    let case = case_of repr first (map extent_of own) in
-    let same : length (pair_up with_offset (offsets_by plan case) own) ≡ length own =
-      omega only (all_paired with_offset (offsets_by plan case) own, length-map own extent_of,
-        length-map (place_in_order case.order (plan.start case) case.extents)
-          λ (field : Slot). field.offset,
-        placed_count case.order (plan.start case) case.extents) in
-    λ j. same j ∷ planned_counts repr plan (first + 1) rest j
-
-traversed_counts :
-    {A B : Type 0} (f : A → Option B) (lists : List (List A)) (results : List (List B))
-    → traverse (traverse f) lists ≡ some results
-    → map length results ≡ map length lists
-traversed_counts _ [] results found = ap (map length) (sym (some-injective [] results found))
-traversed_counts f (first ∷ rest) results found =
-    let (own, others, has_own, has_others, same) =
-      traverse_first (traverse f) first rest results found in
-    ap (map length) same ∙ λ j.
-    traverse_length f first own has_own j ∷ traversed_counts f rest others has_others j
-
-as_long : {A B : Type 0} (left : List (List A)) (right : List (List B))
-    → map length left ≡ map length right
-    → (v : ℕ) (own : List A) → get_elem? left v ≡ some own
-    → (other : List B) × (get_elem? right v ≡ some other) × (length other ≡ length own)
-as_long left right same v _ found =
-    from_map_at length right v
-      (ap (λ (list : List ℕ). get_elem? list v) (sym same) ∙ map_at length left v found)
-
-mod _ (declarations : Declarations) (id : TypeId) (arguments : GenericArgs) (it : TypeDefinition)
-    (is_declared : declarations.types id ≡ some it) where
-  abbrev ty : Concrete
-  ty = instance_of id arguments
-
-  pub record HasShape : Type 0 where
-    pub shape : Shape
-    pub types : List (List Concrete)
-    pub environment : Environment
-    pub has_shape : shape_of declarations (instance_of id arguments) ≡ some shape
-    pub has_types : variants_of declarations (instance_of id arguments) ≡ some types
-    pub has_environment :
-        instantiate declarations it.generics (from_args arguments) ≡ some environment
-    pub are_types :
-        traverse (traverse (concrete_type declarations.target environment)) it.variants ≡ some types
-    pub layouts : List (List Layout)
-    pub are_layouts :
-        traverse (traverse (layout_within declarations declarations.limits.max_type_depth)) types
-        ≡ some layouts
-    pub same_counts : map length shape.variants ≡ map length it.variants
-
-  pub has_own_shape :
-      declarations.target ≡ x86_64
-      → (layout : Layout) → layout_of declarations (instance_of id arguments) ≡ some layout
-      → HasShape
-  has_own_shape on_x86_64 layout has_layout = elim (inspect (shape_of declarations ty)) [
-    | inl lacks ↦ absurd (
-        none-ne-some layout (
-          sym (
-            layout_by_shape declarations id arguments it is_declared
-              declarations.limits.max_type_depth none lacks)
-          ∙ has_layout))
-    | inr (shape, has_shape) ↦
-        let within = layout_within declarations declarations.limits.max_type_depth in
-        let by_types : Repr → List (List Concrete) → Option Shape =
-          λ repr types. bind (traverse (traverse within) types) (arrange declarations repr types) in
-        let types_in : TypeDefinition → Environment → Option (List (List Concrete)) =
-          λ own environment.
-            traverse (traverse (concrete_type declarations.target environment)) own.variants in
-        let (types, has_types, by_layouts) =
-          bind_found (variants_of declarations ty) (by_types it.repr) (
-            ap
-              (λ (found : Option TypeDefinition).
-                bind found λ own. bind (variants_of declarations ty) (by_types own.repr))
-              (sym is_declared)
-            ∙ has_shape) in
-        let (layouts, are_layouts, arranged) =
-          bind_found (traverse (traverse within) types) (arrange declarations it.repr types)
-            by_layouts in
-        let (environment, has_environment, are_types) =
-          bind_found (instantiate declarations it.generics (from_args arguments)) (types_in it) (
-            ap
-              (λ (found : Option TypeDefinition). bind found λ own.
-                bind (instantiate declarations own.generics (from_args arguments)) (types_in own))
-              (sym is_declared)
-            ∙ has_types) in
-        let own =
-          shape_from (arrangement_of declarations.target it.repr (map (map extent_of) layouts))
-            layouts in
-        record {
-          shape = shape;
-          types = types;
-          environment = environment;
-          has_shape = has_shape;
-          has_types = has_types;
-          has_environment = has_environment;
-          are_types = are_types;
-          layouts = layouts;
-          are_layouts = are_layouts;
-          same_counts =
-              ap (λ (one : Shape). map length one.variants)
-                (sym (
-                    if_kept
-                      (tags_differ own.tags && is_supported declarations.target it.repr types own)
-                      own shape arranged)
-                  ∙ λ j.
-                      shape_from
-                        (arrangement_of (on_x86_64 j) it.repr (map (map extent_of) layouts))
-                        layouts)
-              ∙ planned_counts it.repr
-                  (plan_for it.repr.tag (cases_from it.repr 0 (map (map extent_of) layouts))) 0
-                  layouts
-              ∙ traversed_counts within types layouts are_layouts
-              ∙ traversed_counts (concrete_type declarations.target environment) it.variants types
-                  are_types;
-        }
-  ]
+  pub guest_start_spec : (words : Words) (framed : frames_in words ≡ frames) {room host : ℕ} (v : ℕ)
+      → v < enum.count
+      → 5 < room × words 16 + words 17 ≤ max_type_size x86_64
+      → Yields caller
+          (with_words tables words)
+          room guest_start
+          [ table, v, host ]
+          (start_beside (words 16) (words 17) host (enum.at v))
+  guest_start_spec words framed {host} v inside deep = yields caller (omega only deep) λ _ done.
+      let rule =
+        by_size (enum.at v).index (enum.at v).size
+          (round_up (words 16 + words 17) (enum.at v).align) (enum.is_enum.has_index v) in
+      (refl,
+        λ _. (λ is_host. done _ (rule.0 is_host),
+          λ guest. (variant_size_spec (known words framed) v inside (omega only deep)).next (_,
+            in_draft 16 refl, (λ before. done _ (rule.1 before),
+            λ after. (variant_align_spec (known words framed) v inside (omega only deep)).next (_,
+              in_draft 16 refl, (_, in_draft 17 refl, (omega only deep,
+              (aligned_spec caller
+                  (omega only (deep, align_is_small (enum.is_enum.is_case v inside)))).next
+                (done _ (rule.2 guest after)))))))))
     where
-      if_kept : (b : Bool) (own shape : Shape) → only_if b own ≡ some shape → own ≡ shape
-      if_kept true own shape same = some-injective own shape same
-      if_kept false _ shape same = absurd (none-ne-some shape same)
+      by_size : (index size start : ℕ)
+          → index ≡ v
+          → let n : ℕ = cond (eqb index host || leb size (words 16)) 0 start in
+            (v ≡ host → 0 ≡ n)
+            × (size ≤ words 16 → 0 ≡ n)
+            × (¬ (v ≡ host) → words 16 < size → start ≡ n)
+      by_size index size start same = grind_qf only same
 
-  mod _ (known : HasShape) (variant index : ℕ) where
-    abbrev field_from : Option Field → Option (List (List Concrete)) → Option (ℕ × Concrete)
-    field_from found types = bind found λ field.
-        bind (bind types λ variants. get_elem? variants variant)
-          λ own. bind (get_elem? own index) λ one. some (field.offset, one)
+  last_guest_end_spec : (words : Words) (framed : frames_in words ≡ frames) {room : ℕ} (host : ℕ)
+      → 7 < room × words 16 + words 17 ≤ max_type_size x86_64
+      → most (λ v. (enum.at v).size) enum.count ≤ max_type_size x86_64
+      → Yields caller
+          (with_words tables words)
+          room last_guest_end
+          [ table, host, 0 ]
+          (most (end_beside enum.at (words 16) (words 17) host) enum.count)
+  last_guest_end_spec words framed host deep small =
+      over_variants (known words framed) guest_end (end_beside enum.at (words 16) (words 17) host)
+        (omega only deep) refl
+        λ v inside.
+          let is_case = enum.is_enum.is_case v inside in
+          yields caller (omega only deep) λ _ done. (refl,
+            λ _ _. (guest_start_spec words framed v inside (omega only deep)).next (
+              (variant_size_spec (known words framed) v inside (omega only deep)).next
+                (omega only (small, at_most_most (λ i. (enum.at i).size) enum.count v inside,
+                    round_up_is_capped (words 16 + words 17) _ is_case.is_power
+                      (omega only (deep, align_is_small is_case)),
+                    at_most (eqb (enum.at v).index host || leb (enum.at v).size (words 16))
+                      (round_up (words 16 + words 17) (enum.at v).align)),
+                  done _ refl)))
+    where
+      at_most : (b : Bool) (n : ℕ) → cond b 0 n ≤ n
+      at_most b n = grind_qf only deep.0
 
-    by_shape :
-        field_in declarations ty variant index
-        ≡ field_from (field_of_shape known.shape variant index) (some known.types)
-    by_shape j =
-        bind (known.has_shape j)
-          λ shape. field_from (field_of_shape shape variant index) (known.has_types j)
+  take_tags_spec : {words : Words} {room : ℕ} {Then : Postcondition} (gap : Niche) (size wanted : ℕ)
+      → 2 < room × 0 < wanted × wanted ≤ gap.numbers.size
+      → IsNiche size gap
+      → HoldsNiche words found_word gap
+      → ((first start : ℕ)
+          → first ≡ (gap.numbers.start
+                + cond (takes_the_end gap wanted) (gap.numbers.size - wanted) 0)
+              % 256 ^ gap.bytes.size
+          → start ≡ (gap.numbers.start + cond (takes_the_end gap wanted) 0 wanted)
+              % 256 ^ gap.bytes.size
+          → Then 0 (
+              with_scratch caller 6 start (with_scratch caller 15 first (with_words tables words))))
+      → Calls caller room take_tags [ wanted ] (with_words tables words) Then
+  take_tags_spec {words} gap _ wanted deep is_niche found done =
+      let count = 256 ^ gap.bytes.size in
+      let numbers = number_count _ is_niche.is_width in
+      let has_start : HasWord caller (with_words tables words) (word_at caller.scratch_address 18)
+          (gap.numbers.start % count) =
+        in_scratch 18 (is_scratch refl) refl found.2 in
+      let has_count : HasWord caller (with_words tables words) (word_at caller.scratch_address 19)
+          gap.numbers.size =
+        in_scratch 19 (is_scratch refl) refl found.3 in
+      let moved : (n m : ℕ)
+          → n ≡ m
+          → (gap.numbers.start % count + n) % count ≡ (gap.numbers.start + m) % count =
+        λ n m same.
+          mod-add-mod gap.numbers.start count n ∙ ap (λ k. (gap.numbers.start + k) % count) same in
+      let unmoved : (m : ℕ)
+          → gap.numbers.start ≡ gap.numbers.start + m
+          → gap.numbers.start % count ≡ (gap.numbers.start + m) % count =
+        λ _. ap λ k. k % count in
+      let rule = by_end (takes_the_end gap wanted) gap.numbers.start (gap.numbers.size - wanted) in
+      enter caller (omega only deep) (refl,
+        λ _ _ _. (_, in_scratch 17 (is_scratch refl) refl found.1,
+          (mask_of_spec caller (omega only deep) is_niche.is_width).next (_, has_start, (_,
+            has_count,
+            (prefers_the_end_spec caller gap wanted
+                (omega only (deep, is_niche.leaves_one, numbers.3))).next
+              (λ at_end. (_, has_start, (_, has_count, (deep.2,
+                  (wrapping_sum_spec caller count (omega only deep, mod-lt _ numbers.2,
+                      omega only is_niche.leaves_one, numbers.3)).next
+                    (in_room refl, (_, in_scratch 18 (is_scratch refl) refl found.2,
+                      in_room refl
+                        & done _ _ (moved _ _ (rule.0 at_end).0) (unmoved _ (rule.0 at_end).1)))))),
+                λ at_start. (_, has_start,
+                  (wrapping_sum_spec caller count (omega only deep, mod-lt _ numbers.2,
+                      omega only (deep, is_niche.leaves_one), numbers.3)).next
+                    (_, has_start,
+                      in_room refl
+                        & in_room refl
+                        & done _ _ (unmoved _ (rule.1 at_start).0)
+                            (moved _ _ (rule.1 at_start).1))))))))
+    where
+      by_end : (b : Bool) (start left : ℕ)
+          → (flag b ≡ 1 → (left ≡ cond b left 0) × (start ≡ start + cond b 0 wanted))
+            × (¬ (flag b ≡ 1) → (start ≡ start + cond b left 0) × (wanted ≡ cond b 0 wanted))
+      by_end b start left = grind_qf only deep.0
 
-    pub undeclared :
-        ((fields : List Ty) → get_elem? it.variants variant ≡ some fields → length fields ≤ index)
-        → field_in declarations (instance_of id arguments) variant index ≡ none
-    undeclared beyond = elim (inspect (field_of_shape known.shape variant index)) [
-      | inl lacks ↦ by_shape ∙ λ j. field_from (lacks j) (some known.types)
-      | inr (field, found) ↦
-          let (own, has_own, has_field) =
-            bind_found (get_elem? known.shape.variants variant) (λ list. get_elem? list index)
-              found in
-          let (fields, has_fields, same) =
-            as_long known.shape.variants it.variants known.same_counts variant own has_own in
-          absurd (omega only (beyond fields has_fields, same, is_inside own index has_field))
-    ]
+  best_present_spec :
+      {words : Words} (framed : frames_in words ≡ frames) {room : ℕ} (except backwards : ℕ)
+      → 6 < room
+      → Yields caller
+          (with_words tables words)
+          room best_present
+          [ table, except, backwards ]
+          (most (present_rank enum.at except backwards) enum.count)
+  best_present_spec {words} framed except backwards deep =
+      over_variants (known words framed) rank_if_present (present_rank enum.at except backwards)
+        (omega only deep) refl
+        λ v inside. rank_if_present_spec (known words framed) v inside (omega only deep)
 
-    pub record IsField (declared : Ty) : Type 0 where
-      pub field : Field
-      pub own : Concrete
-      pub in_shape : field_of_shape known.shape variant index ≡ some field
-      pub has_type : type_if_any declarations id arguments it declared ≡ some own
-      pub has_layout : is_some (layout_of declarations own) ≡ true
-      pub is_found :
-          field_in declarations (instance_of id arguments) variant index ≡ some (field.offset, own)
+  try_tag_in_niche_spec :
+      {words : Words} (framed : frames_in words ≡ frames) {room : ℕ} (plain : Plan)
+      → 8 < room
+      → ((host : ℕ) → HasGuest enum.is_enum host)
+      → IsDraft enum.count words plain
+      → words plan_word ≡ tag_in_front
+      → (max_type_size x86_64 < (better_of plain (with_tag_in_niche x86_64 enum.cases)).size
+          → caller.MayAbort)
+      → Drafts caller tables words room try_tag_in_niche
+          [ table, cases_align x86_64 enum.cases ]
+          λ new. IsDraft enum.count new (better_of plain (with_tag_in_niche x86_64 enum.cases))
+  try_tag_in_niche_spec {words} framed plain deep has_guest is_plain kind too_large =
+      drafts (omega only deep) λ Then done.
+        let largest = most (λ v. (enum.at v).size) enum.count in
+        let host = most (size_rank enum.at largest) enum.count in
+        let (inside, has_size, is_host) = host_is enum.is_enum (omega only (has_guest 0).1) in
+        let (ranks, is_other) = niche_plan_is enum.is_enum host is_host (has_guest host) in
+        let lowest = 2 ^ 32 - most (present_rank enum.at host 1) enum.count in
+        let wanted = most (present_rank enum.at host 0) enum.count - lowest in
+        let gap = (enum.at host).niche in
+        let is_niche = case_has_niche (enum.is_enum.is_case host inside) in
+        let other = niche_plan enum.cases (enum.at host) lowest wanted in
+        let bounded = cases_align_is enum.is_enum in
+        let same_size = ap (λ n. round_up n other.align) has_size in
+        let last_end : ℕ → ℕ =
+          λ index. most (end_beside enum.at gap.bytes.start gap.bytes.size index) enum.count in
+        let works = leb wanted gap.numbers.size && leb (last_end (enum.at host).index) other.size in
+        let wins =
+          works
+          && (ltb other.size plain.size
+              || eqb other.size plain.size
+                && ltb plain.niche.numbers.size other.niche.numbers.size) in
+        (refl,
+          λ _ _ _ _ _. largest_size_spec framed (omega only deep) λ are_small capped.
+            let rule = λ (small : round_up largest other.align ≤ max_type_size x86_64).
+              by_tests other.size plain.size (round_up largest other.align) (words size_slot) wanted
+                gap.numbers.size (last_end (enum.at host).index) (last_end host)
+                plain.niche.numbers.size (words niche_count_slot) (same_size, is_plain.size,
+                  ap last_end (enum.is_enum.has_index host), is_plain.niche.3, omega only small) in
+            let kept : wins ≡ false → Then 0 (with_niche tables frames known words gap) = λ loses.
+              done _ refl (
+                subst⁻¹ (IsDraft enum.count (with_niche tables frames known words gap).scratch_word)
+                  (ap (better_of plain) is_other ∙ chosen other works false loses)
+                  (still_plain gap)) in
+            let taken : wins ≡ true
+                → (new : Words) → frames_in new ≡ frames_in words
+                → IsDraft enum.count new other
+                → Then 0 (with_words tables new) =
+              λ better new alike is_draft. done new alike (
+                subst⁻¹ (IsDraft enum.count new)
+                  (ap (better_of plain) is_other ∙ chosen other works true better) is_draft) in
+            (over_variants (known words framed) rank_of_size (size_rank enum.at largest)
+                (omega only deep) refl
+                λ v within. yields caller (omega only deep) λ _ gives. (refl,
+                  λ _.
+                    (variant_size_spec (known words framed) v within (omega only deep)).next
+                      (λ differs. gives _ (grind_qf only differs),
+                        λ same. gives _ (grind_qf only same)))).next
+              ((aligned_spec caller (omega only (deep, capped, bounded))).next (
+                (λ large. (_, in_draft 1 refl,
+                  (λ also. too_large (
+                    subst⁻¹ (λ (it : Plan). max_type_size x86_64 < it.size)
+                      (ap (better_of plain) is_other ∙ chosen other works wins refl)
+                      (both_large other wins (omega only (large, also, same_size, is_plain.size)))),
+                  λ fits. done _ refl (
+                    subst⁻¹ (IsDraft enum.count words)
+                      (ap (better_of plain) is_other
+                        ∙ chosen other works false (
+                            loses_by_size other.size plain.size works _
+                              (omega only (large, fits, same_size, is_plain.size))))
+                      is_plain))))
+                & λ small.
+                    let low : largest ≤ max_type_size x86_64 = omega only small in
+                    (best_present_spec framed host 1 (omega only deep)).next (ranks.0,
+                      (best_present_spec framed host 0 (omega only deep)).next (omega only ranks,
+                        find_niche_spec tables frames known framed host inside (omega only deep)
+                          are_small (_, in_draft 19 refl, (λ too_few. kept ((rule small).0 too_few),
+                            λ enough.
+                              (last_guest_end_spec
+                                  (with_niche tables frames known words gap).scratch_word framed
+                                  host (omega only (deep, low, has_size, is_niche.is_inside))
+                                  low).next
+                                (λ too_long. kept ((rule small).1 too_long),
+                                  λ fit. (_, in_draft 19 refl, (enough, (_, in_draft 1 refl,
+                                    (λ larger. kept ((rule small).2 larger),
+                                    λ no_larger. (_, in_draft 1 refl,
+                                      (λ as_large. (_, in_draft 7 refl,
+                                        (λ fewer. kept ((rule small).3 as_large fewer),
+                                        λ more. in_room refl & in_room refl & (_, in_draft 16 refl,
+                                          in_room refl & (_, in_draft 17 refl,
+                                            in_room refl & in_room refl & (_, in_draft 16 refl,
+                                              in_room refl & (_, in_draft 17 refl,
+                                                in_room refl
+                                                  & in_room refl
+                                                  & in_room refl
+                                                  & in_room refl
+                                                  & in_room refl
+                                                  & take_tags_spec gap _ wanted
+                                                      (omega only (deep, ranks, enough)) is_niche
+                                                      (refl, refl, refl, refl)
+                                                      λ first _ is_first is_start.
+                                                        taken
+                                                          ((rule small).4 enough fit no_larger
+                                                            (inr more))
+                                                          _ refl
+                                                          (record {
+                                                            size =
+                                                            ap (λ n. min n (2 ^ 63))
+                                                            (sym same_size);
+                                                            align = (refl, bounded.2);
+                                                            niche = (refl, refl, is_start, refl);
+                                                            tag = (refl, refl,
+                                                            sym (enum.is_enum.has_index host));
+                                                            at_tag = λ _. refl;
+                                                            are_among =
+                                                            niche_among enum host first _ _ _ inside
+                                                            ranks;
+                                                            directs =
+                                                            niche_directs enum (enum.at host) host
+                                                            lowest wanted first
+                                                            (enum.is_enum.has_index host) is_niche
+                                                            (omega only (low, has_size), enough)
+                                                            is_first;
+                                                          }))))))),
+                                      λ smaller. in_room refl & in_room refl & (_, in_draft 16 refl,
+                                        in_room refl & (_, in_draft 17 refl,
+                                          in_room refl & in_room refl & (_, in_draft 16 refl,
+                                            in_room refl & (_, in_draft 17 refl,
+                                              in_room refl
+                                                & in_room refl
+                                                & in_room refl
+                                                & in_room refl
+                                                & in_room refl
+                                                & take_tags_spec gap _ wanted
+                                                    (omega only (deep, ranks, enough)) is_niche
+                                                    (refl, refl, refl, refl)
+                                                    λ first _ is_first is_start.
+                                                      taken
+                                                        ((rule small).4 enough fit no_larger
+                                                          (inl smaller))
+                                                        _ refl
+                                                        (record {
+                                                          size =
+                                                            ap (λ n. min n (2 ^ 63))
+                                                            (sym same_size);
+                                                          align = (refl, bounded.2);
+                                                          niche = (refl, refl, is_start, refl);
+                                                          tag = (refl, refl,
+                                                            sym (enum.is_enum.has_index host));
+                                                          at_tag = λ _. refl;
+                                                          are_among =
+                                                            niche_among enum host first _ _ _ inside
+                                                            ranks;
+                                                          directs =
+                                                            niche_directs enum (enum.at host) host
+                                                            lowest wanted first
+                                                            (enum.is_enum.has_index host) is_niche
+                                                            (omega only (low, has_size), enough)
+                                                            is_first;
+                                                        })))))))))))))))))))
+    where
+      still_plain : (gap : Niche)
+          → IsDraft enum.count (with_niche tables frames known words gap).scratch_word plain
+      still_plain _ = record {
+        size = is_plain.size;
+        align = is_plain.align;
+        niche = is_plain.niche;
+        tag = is_plain.tag;
+        at_tag = is_plain.at_tag;
+        are_among = record {
+          if_none = is_plain.are_among.if_none;
+          if_front = is_plain.are_among.if_front;
+          if_niche = is_plain.are_among.if_niche;
+        };
+        directs = record {
+          is_width = is_plain.directs.is_width;
+          in_front = is_plain.directs.in_front;
+          with_none = is_plain.directs.with_none;
+          with_front = is_plain.directs.with_front;
+          with_niche = λ other. absurd (omega only (kind, other));
+        };
+      }
 
-    pub is_field : (fields : List Ty) (declared : Ty)
-        → get_elem? it.variants variant ≡ some fields
-        → get_elem? fields index ≡ some declared
-        → IsField declared
-    is_field fields declared has_fields has_declared =
-        let typed = concrete_type declarations.target known.environment in
-        let (list, has_list, same) =
-          as_long it.variants known.shape.variants (sym known.same_counts) variant fields
-            has_fields in
-        let (field, has_field) =
-          element_at list index (omega only (same, is_inside fields index has_declared)) in
-        let (types, are_types, has_types) =
-          traverse_at (traverse typed) it.variants known.types known.are_types variant has_fields in
-        let (own, is_typed, has_own) =
-          traverse_at typed fields types are_types index has_declared in
-        let in_shape : field_of_shape known.shape variant index ≡ some field =
-          ap (λ (found : Option (List Field)). bind found λ one. get_elem? one index) has_list
-          ∙ has_field in
-        let within = layout_within declarations declarations.limits.max_type_depth in
-        let (layouts, are_layouts, _) =
-          traverse_at (traverse within) known.types known.layouts known.are_layouts variant
-            has_types in
-        let (layout, has_layout, _) = traverse_at within types layouts are_layouts index has_own in
-        record {
-          field = field;
-          own = own;
-          has_layout = ap is_some (is_found_deeper declarations _ own layout has_layout);
-          in_shape = in_shape;
-          has_type =
-              ap
-                (λ (found : Option Environment).
-                  bind found λ given. concrete_type declarations.target given declared)
-                known.has_environment
-              ∙ is_typed;
-          is_found =
-              by_shape
-              ∙ ap (λ found. field_from found (some known.types)) in_shape
-              ∙ rw (has_types, has_own);
-        }
+      chosen : (other : Plan) (works wins : Bool)
+          → works
+              && (ltb other.size plain.size
+                  || eqb other.size plain.size
+                    && ltb plain.niche.numbers.size other.niche.numbers.size)
+            ≡ wins
+          → better_of plain (only_if works other) ≡ cond wins other plain
+      chosen other true _ test = ap (λ b. cond b other plain) test
+      chosen other false _ test = ap (λ b. cond b other plain) test
+
+      both_large : (other : Plan) (wins : Bool)
+          → max_type_size x86_64 < other.size × max_type_size x86_64 < plain.size
+          → max_type_size x86_64 < (cond wins other plain).size
+      both_large _ true large = large.0
+      both_large _ false large = large.1
+
+      loses_by_size : (size plain_size : ℕ) (works more : Bool)
+          → plain_size < size
+          → works && (ltb size plain_size || eqb size plain_size && more) ≡ false
+      loses_by_size _ _ _ _ larger = grind_qf only larger
+
+      by_tests : (size plain_size own own_plain wanted count end own_end plain_count own_count : ℕ)
+          → (size ≡ own)
+            × (min own_plain (2 ^ 63) ≡ min plain_size (2 ^ 63))
+            × (end ≡ own_end)
+            × (own_count ≡ plain_count)
+            × own < 2 ^ 63
+          → let wins =
+              (leb wanted count && leb end size)
+              && (ltb size plain_size || eqb size plain_size && ltb plain_count (count - wanted)) in
+            (count < wanted → wins ≡ false)
+            × (own < own_end → wins ≡ false)
+            × (own_plain < own → wins ≡ false)
+            × (own_plain ≡ own → count - wanted ≤ own_count → wins ≡ false)
+            × (wanted ≤ count
+                → own_end ≤ own
+                → own ≤ own_plain
+                → ¬ (own_plain ≡ own) ⊎ own_count < count - wanted
+                → wins ≡ true)
+      by_tests size plain_size own own_plain wanted count end own_end plain_count own_count same =
+          grind_qf only same
+
+  pub choose_plan_spec :
+      {words : Words} (framed : frames_in words ≡ frames) {room : ℕ} (recipe fixed : ℕ)
+      → 13 < room
+      → HasWord caller
+          (with_words tables words)
+          (word_at caller.scratch_address (suc item_frame))
+          recipe
+      → HasUnit caller.executable (past recipe tag_size_unit) fixed
+      → IsWidth fixed
+      → IsWidth (tag_size x86_64 enum.cases)
+      → 0 < tag_size x86_64 enum.cases
+      → (max_type_size x86_64 < (plan_of fixed enum.cases).size → caller.MayAbort)
+      → Drafts caller tables words room choose_plan
+          [ table ]
+          λ new. IsDraft enum.count new (plan_of fixed enum.cases)
+  choose_plan_spec {words} framed {room} _ fixed deep has_recipe has_fixed is_width chosen_width
+        positive too_large =
+      drafts (omega only deep) λ _ done.
+        let last = most (present_rank enum.at (2 ^ 32) 0) enum.count in
+        let plain = with_tag_in_front x86_64 enum.cases (tag_size x86_64 enum.cases) in
+        let by_count : fixed ≡ 0
+            → (b : Bool) → leb (length (present enum.cases)) 1 ≡ b
+            → plan_of fixed enum.cases
+              ≡ cond b (with_no_tag x86_64 enum.cases)
+                  (better_of plain (with_tag_in_niche x86_64 enum.cases)) =
+          λ free b test.
+            ap (λ n. plan_of n enum.cases) free
+            ∙ ap
+                (λ c.
+                  cond c (with_no_tag x86_64 enum.cases)
+                    (better_of plain (with_tag_in_niche x86_64 enum.cases)))
+                test in
+        (refl,
+          λ _ _ _. largest_align_spec.next (
+            (_, has_recipe, (_, has_fixed,
+              (λ given.
+                let same : suc (fixed - 1) ≡ fixed = omega only given in
+                (plan_tag_in_front_spec framed fixed (omega only deep) is_width
+                    (omega only given)).next
+                  λ new alike (is_draft, _). done new alike (
+                    subst (IsDraft enum.count new)
+                      (ap (with_tag_in_front x86_64 enum.cases) (sym same)
+                        ∙ ap (λ n. plan_of n enum.cases) same)
+                      is_draft),
+              λ free. (best_present_spec framed (2 ^ 32) 0 (omega only deep)).next (omega only deep,
+                (best_present_spec framed (max last 1 - 1) 0 (omega only deep)).next
+                  (λ alone.
+                      (plan_no_tag_spec framed last (omega only deep) refl alone).next
+                        λ new alike is_draft. done new alike (
+                          subst⁻¹ (IsDraft enum.count new)
+                            (by_count free true (at_most_one last refl alone)) is_draft),
+                    λ several.
+                      let (two, has_guest) = two_present enum.is_enum last refl several in
+                      (front_tag_size_spec (known words framed) (omega only deep)).next (
+                        (plan_tag_in_front_spec framed _ (omega only deep) chosen_width
+                            positive).next
+                          λ middle so_far (is_plain, kind).
+                            (try_tag_in_niche_spec {words = middle} (so_far ∙ framed) plain
+                                (omega only deep) has_guest is_plain kind
+                                λ large. too_large (
+                                  subst⁻¹ (λ (it : Plan). max_type_size x86_64 < it.size)
+                                    (by_count free false (grind_qf only two)) large)).next
+                              λ new alike is_draft. done new (alike ∙ so_far) (
+                                subst⁻¹ (IsDraft enum.count new)
+                                  (by_count free false (grind_qf only two)) is_draft)))))))))
+    where
+      largest_align_spec :
+          Yields caller
+            (with_words tables words)
+            (room - 1)
+            largest_align
+            [ table, 0, 0 ]
+            (largest (λ (case : Case). case.align) enum.cases)
+      largest_align_spec =
+          subst (Yields caller (with_words tables words) (room - 1) largest_align [ table, 0, 0 ])
+            (largest_case_is enum.is_enum λ case. case.align)
+            (over_variants (known words framed) variant_align (λ v. (enum.at v).align)
+              (omega only deep) refl
+              λ v inside. variant_align_spec (known words framed) v inside (omega only deep))
+
+      at_most_one : (last : ℕ)
+          → most (present_rank enum.at (2 ^ 32) 0) enum.count ≡ last
+          → most (present_rank enum.at (max last 1 - 1) 0) enum.count ≡ 0
+          → leb (length (present enum.cases)) 1 ≡ true
+      at_most_one last is_last alone = elim (ℕ_discrete last 0) [
+        | yes empty ↦
+            ap (λ (list : List Case). leb (length list) 1)
+              (none_present enum.is_enum last is_last empty)
+        | no some_one ↦
+            ap (λ (list : List Case). leb (length list) 1)
+              (one_present enum.is_enum last is_last some_one alone).1
+      ]

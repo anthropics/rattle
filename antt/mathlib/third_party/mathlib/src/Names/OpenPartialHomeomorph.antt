@@ -1,334 +1,199 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `OpenPartialHomeomorph`.
+-- What the library has under `Opens`.
 
-pub from mathlib.Analysis.Analytic.Inverse.OpenPartialHomeomorph use HasFPowerSeriesAt-symm
-pub from mathlib.Analysis.Asymptotics.Lemmas.OpenPartialHomeomorph use
-    IsBigO-congr, IsBigOWith-congr, IsLittleO-congr
-pub from mathlib.Analysis.Calculus.ContDiff.Operations.OpenPartialHomeomorph use
-    ContDiffAt-symm, ContDiffAt-symm_deriv, ContDiffOn-restr_cont_diff-source,
-    ContDiffOn-restr_cont_diff-target, restr_cont_diff-source, restr_cont_diff-target,
-    restr_cont_diff_apply, restr_cont_diff_symm_apply
-unfoldable pub from mathlib.Analysis.Calculus.ContDiff.Operations.OpenPartialHomeomorph use
-    restr_cont_diff
-pub from mathlib.Analysis.Calculus.Deriv.Inverse.OpenPartialHomeomorph use
-    HasDerivAt-symm, HasStrictDerivAt-symm
-pub from mathlib.Analysis.Calculus.FDeriv.Analytic.OpenPartialHomeomorph use
-    AnalyticAt-symm, AnalyticAt-symm'
-pub from mathlib.Analysis.Calculus.FDeriv.OfCompLeft.OpenPartialHomeomorph use
-    HasFDerivAt-symm, HasStrictFDerivAt-symm
-pub from mathlib.Analysis.InnerProductSpace.Calculus.OpenPartialHomeomorph use
-    ContDiff-unit_ball_ball, ContDiff-unit_ball_ball_symm, ContDiff-univ_ball,
-    ContDiff-univ_unit_ball, ContDiffOn-univ_ball_symm, ContDiffOn-univ_unit_ball_symm
-pub from mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph use
-    Continuous-univ_ball, ContinuousOn-univ_ball_symm, ball-subset-univ_ball-target,
-    unit_ball_ball-source, unit_ball_ball-target, unit_ball_ball_apply, unit_ball_ball_symm_apply,
-    univ_ball-source, univ_ball-target, univ_ball_apply_zero, univ_ball_symm_apply_center,
-    univ_unit_ball-source, univ_unit_ball-target, univ_unit_ball_apply, univ_unit_ball_apply_zero,
-    univ_unit_ball_symm_apply, univ_unit_ball_symm_apply_zero
-unfoldable pub from mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph use
-    unit_ball_ball, univ_ball, univ_unit_ball
-pub from mathlib.Geometry.Manifold.ContMDiff.Atlas.OpenPartialHomeomorph use
-    ContMDiffAt-extend, ContMDiffOn-extend, ContMDiffOn-written_in_extend_iff,
-    ContMDiffWithinAt-written_in_extend_iff, mem-maximal_atlas_of_ContMDiffOn
-pub from mathlib.Geometry.Manifold.HasGroupoid.OpenPartialHomeomorph use
-    singleton-HasGroupoid, singleton_charted_space, singleton_charted_space-chart_at-eq,
-    singleton_charted_space-chart_at-source, singleton_charted_space-mem-atlas-eq
-unfoldable pub from mathlib.Geometry.Manifold.HasGroupoid.OpenPartialHomeomorph use to_structomorph
-pub from mathlib.Geometry.Manifold.IsManifold.Basic.OpenPartialHomeomorph use IsManifold-singleton
-pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
-    ContinuousAt-extend, ContinuousAt-extend_symm, ContinuousAt-extend_symm', ContinuousOn-extend,
-    ContinuousOn-extend_symm, ContinuousOn-written_in_extend_iff,
-    ContinuousWithinAt-written_in_extend_iff, IsOpen-extend-preimage, IsOpen-extend-preimage',
-    IsOpen-extend-source, IsOpen-extend-target, MapsTo-extend, Tendsto-extend-comp_iff, extend-coe,
-    extend-coe_symm, extend-image-nhds-mem-nhds_of_Boundaryless,
-    extend-image-nhds-mem-nhds_of_mem-interior-range, extend-image-source-inter,
-    extend-image-target-mem-nhds, extend-preimage-inter-eq, extend-preimage-mem-nhds,
-    extend-preimage-mem-nhds_of_mem-nhds_within, extend-preimage-mem-nhds_within, extend-prod,
-    extend-source, extend-source-mem-nhds, extend-source-mem-nhds_within, extend-target,
-    extend-target', extend-target-EventuallyEqSet, extend-target-eq-image-source,
-    extend-target-mem-nhds_within, extend-target-subset-range, extend_left_inv, extend_left_inv',
-    extend_symm_ContinuousWithinAt-comp_right_iff, extend_symm_ContinuousWithinAt-comp_right_iffᵖ,
-    extend_symm_preimage-inter-range-EventuallyEqSet, interior-extend-target-subset-interior-range,
-    map-extend-nhds, map-extend-nhds_of_Boundaryless, map-extend-nhds_of_mem-interior-range,
-    map-extend-nhds_within, map-extend-nhds_within-eq-image,
-    map-extend-nhds_within-eq-image_of_subset, map-extend_symm_nhds_within,
-    map-extend_symm_nhds_within-range, mem-interior-extend-target, nhds_within-extend-target-eq
-unfoldable pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use extend
-pub from mathlib.Geometry.Manifold.LocalInvariantProperties.OpenPartialHomeomorph use
-    IsLocalStructomorphWithinAt-iff, IsLocalStructomorphWithinAt-iff',
-    IsLocalStructomorphWithinAt-source_iff
-pub from mathlib.Geometry.Manifold.MFDeriv.Atlas.OpenPartialHomeomorph use
-    MDifferentiableAt-extend, MDifferentiableOn-extend
-pub from mathlib.Geometry.Manifold.MFDeriv.Defs.OpenPartialHomeomorph use MDifferentiable
-unfoldable pub from mathlib.Geometry.Manifold.MFDeriv.Defs.OpenPartialHomeomorph use
-    MDifferentiableᵖ
-pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use
-    IsOpen-image-source-inter, IsOpen-image_iff_of_subset-source, IsOpen-image_of_subset-source,
-    IsOpen-image_symm_of_subset-target, IsOpen-inter-preimage, IsOpen-inter-preimage_symm,
-    IsOpen-symm_image_iff_of_subset-target, IsOpenEmbedding-restrict,
-    SecondCountableTopology-source, coe-of_continuous_open, coe-of_continuous_open_restrict,
-    coe-of_continuous_open_restrict_symm, coe-of_continuous_open_symm,
-    homeomorph_of_image_subset_source_apply_coe, homeomorph_of_image_subset_source_symm_apply_coe,
-    image-eq-target-inter-inv-preimage, image-source-eq-target, image-source-inter-eq,
-    image-source-inter-eq', is_open_embedding, nhds-eq-comap-inf-principal,
-    of_continuous_open-to_partial_homeomorph, of_continuous_open_restrict-to_partial_homeomorph,
-    refl_PartialEquiv, refl_apply, refl_source, refl_symm, refl_target,
-    source-inter-preimage-inv-preimage, source-inter-preimage-target-inter, source-preimage-target,
-    symm_image-eq-source-inter-preimage, symm_image-target-eq-source, symm_image-target-inter-eq,
-    target-inter-inv-preimage-preimage, to_homeomorph_of_source_eq_univ_target_eq_univ_apply,
-    to_homeomorph_of_source_eq_univ_target_eq_univ_symm_apply,
-    to_homeomorph_source_target_apply_coe, to_homeomorph_source_target_symm_apply_coe
-unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use
-    homeomorph_of_image_subset_source, of_continuous_open, of_continuous_open_restrict, refl,
-    to_homeomorph_of_source_eq_univ_target_eq_univ, to_homeomorph_source_target
-pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph use
-    coe_trans, coe_trans_symm, image_trans_source, inv-image_trans_target, of_set_trans,
-    of_set_trans', of_set_trans_of_set, refl_trans, restr_symm_trans, restr_trans, self_trans_symm,
-    symm_trans_restr, symm_trans_self, trans'_apply, trans'_source, trans'_symm_apply,
-    trans'_target, trans'_to_partial_homeomorph, trans_apply, trans_assoc, trans_of_Set',
-    trans_of_set, trans_refl, trans_source, trans_source', trans_source'',
-    trans_symm_eq_symm_trans_symm, trans_target, trans_target', trans_target'',
-    trans_to_partial_equiv
-unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph use
-    trans, trans'
-pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
-    const-source, const-target, const_apply, lift-IsOpenEmbedding-source,
-    lift-IsOpenEmbedding-target, lift-IsOpenEmbedding-to_fun, lift-IsOpenEmbedding_apply,
-    lift-IsOpenEmbedding_symm, lift-IsOpenEmbedding_symm_source, lift-IsOpenEmbedding_symm_target,
-    lift-IsOpenEmbedding_trans, lift-IsOpenEmbedding_trans_apply, map-Subtype-source,
-    pi-to_partial_homeomorph, pi_apply, pi_symm_apply, piecewise-to_partial_homeomorph,
-    piecewise_apply, prod-eq-prod_of_Nonempty, prod-eq-prod_of_Nonempty', prod-source, prod-target,
-    prod-to_partial_homeomorph, prod_apply, prod_symm, prod_symm_apply, prod_symm_trans_prod,
-    prod_trans, refl_prod_refl, subtype_restr-coe, subtype_restr-source,
-    subtype_restr-target-subset, subtype_restr_def, subtype_restr_symm_EqOn,
-    subtype_restr_symm_EqOn_of_le, subtype_restr_symm_apply, subtype_restr_symm_trans_subtype_restr,
-    symm_piecewise, trans_homeomorph-eq_trans, trans_homeomorph-source, trans_homeomorph-target,
-    trans_homeomorph-trans_homeomorph, trans_homeomorph_apply, trans_homeomorph_symm_apply,
-    trans_trans_homeomorph
-unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph use
-    const, disjoint_union, lift_open_embedding, pi, piecewise, prod, subtype_restr, trans_homeomorph
-pub from mathlib.Topology.OpenPartialHomeomorph.Continuity.OpenPartialHomeomorph use
-    Continuous-iff_Continuous-comp_left, ContinuousAt-iff_ContinuousAt-comp_left,
-    ContinuousAt-iff_ContinuousAt-comp_right, ContinuousAt-symm,
-    ContinuousOn-iff_ContinuousOn-comp_left, ContinuousOn-iff_ContinuousOn-comp_right,
-    ContinuousWithinAt-iff_ContinuousWithinAt-comp_left,
-    ContinuousWithinAt-iff_ContinuousWithinAt-comp_right, Eventually-LeftInverse,
-    Eventually-LeftInverse', Eventually-RightInverse, Eventually-RightInverse',
-    Eventually-ne-nhds_within, Eventually-nhds, Eventually-nhds', Eventually-nhds_within,
-    Eventually-nhds_within', Tendsto-symm, continuous_at, image-mem-nhds, map-nhds-eq,
-    map-nhds_within-eq, map-nhds_within-preimage-eq, nhds_within-source-inter,
-    nhds_within-target-inter, preimage-EventuallyEqSet-target-inter-preimage-inter, symm_map-nhds-eq
-pub from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph
-pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-    ContinuousOn-symm, IsOpen-source, IsOpen-target, MapsTo-symm, bij_on, coded, coe-mk,
-    coe-mk_symm, coe-to_partial_equiv, coe-to_partial_equiv_symm, coe-to_partial_homeomorph,
-    coe-to_partial_homeomorph_symm, continuous_on, eq_symm_apply, ext, ext_iff, image-source-subset,
-    inj_on, inv_fun-eq-coe, inv_on, left_inv, left_inv_on, map-source, map-sourceᵖ, map-target,
-    map-targetᵖ, maps_to, mk, replace_partial_equiv-eq_self, right_inv, right_inv_on, surj_on,
-    symm_Bijective, symm_source, symm_symm, symm_target, symm_to_partial_equiv, to_fun-eq-coe,
-    to_partial_equiv-Injective, to_partial_homeomorph-Injective
-unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-    replace_partial_equiv, symm, to_fun'
-pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph use
-    EqOnSource, IsImage, Set-EqOn-restr-EqOn-source, coe-restr_open, coe-restr_open_symm,
-    eq_of_EqOnSource-univ, eq_on_source_setoid, of_set-source, of_set-target,
-    of_set-to_partial_equiv, of_set-univ-eq_refl, of_set_apply, of_set_symm, preimage-closure,
-    preimage-frontier, preimage-interior, restr-EqOnSource-restr, restr-EqOnSource_of_EqOn,
-    restr-EqOnSource_of_EqOn', restr-eq_of_source-subset, restr-inter-source, restr-source,
-    restr-source', restr-source-inter, restr-target, restr-to_partial_equiv,
-    restr-to_partial_equiv', restr-univ, restr_apply, restr_open-source,
-    restr_open-to_partial_equiv, restr_symm_apply
-unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph use
-    EqOnSourceᵖ, IsImageᵖ, of_set, restr, restr_open
-pub mod EqOnSource where
-  pub from mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.EqOnSource use
-      trans'
-  pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.EqOnSource use
-      eq_on, fold, iff, refl, restr, source-eq, symm', symm_EqOn-target, target-eq, «unfold»
-pub mod IsImage where
-  pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage use
-      IsOpen-iff, LeftInvOn-piecewise, apply_mem_iff, closure, compl, diff, fold, frontier,
-      iff_preimage-eq, iff_preimage-eq', iff_symm_preimage-eq, iff_symm_preimage-eq', image-eq,
-      inter, inter-eq_of_inter-eq_of_EqOn, interior, map-nhds_within-eq, maps_to, of_image-eq,
-      of_preimage-eq, of_preimage-eq', of_symm_image-eq, of_symm_preimage-eq, of_symm_preimage-eq',
-      preimage-eq, preimage-eq', restr-to_partial_homeomorph, restr_apply, restr_symm_apply,
-      source-target, source-target_of_Disjoint, symm, symm_EqOn_of_inter-eq_of_EqOn, symm_MapsTo,
-      symm_apply_mem_iff, symm_iff, symm_image-eq, symm_preimage-eq, symm_preimage-eq',
-      to_partial_equiv, «unfold», union
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage use
-      restr
-pub mod MDifferentiable where
-  pub from mathlib.Geometry.Manifold.MFDeriv.Atlas.OpenPartialHomeomorph.MDifferentiable use
-      MDifferentiableAt-symm, comp_symm_deriv, ker-mfderiv-eq-bot, mdifferentiable_at,
-      mfderiv-Bijective, mfderiv-Injective, mfderiv-Surjective, range-mfderiv-eq-top,
-      range-mfderiv-eq-univ, symm, symm_comp-deriv, trans
-  pub from mathlib.Geometry.Manifold.MFDeriv.Defs.OpenPartialHomeomorph.MDifferentiable use
-      fold, «unfold»
-  unfoldable pub from mathlib.Geometry.Manifold.MFDeriv.Atlas.OpenPartialHomeomorph.MDifferentiable use
-      mfderiv
+pub from mathlib.AlgebraicGeometry.Morphisms.UnderlyingMap.Opens use
+    IsDominant-hom_of_le, IsDominant-ι
+pub from mathlib.CategoryTheory.Sites.Spaces.Opens use
+    CoversTop-iff, mem-grothendieck_topology, pretopology-to_grothendieck,
+    to_pretopology-grothendieck_topology
+unfoldable pub from mathlib.CategoryTheory.Sites.Spaces.Opens use grothendieck_topology, pretopology
+pub from mathlib.Geometry.Manifold.HasGroupoid.Opens use
+    chart_at-Subtype-val_symm_EventuallyEq, chart_at-eq, chart_at-inclusion_symm_EventuallyEq,
+    chart_eq, chart_eq', charted_space, has_groupoid
+pub from mathlib.Geometry.Manifold.IsManifold.Basic.Opens use is_manifold_subtype_mem
+pub from mathlib.Topology.Category.TopCat.Opens.Opens use
+    Set-range-inclusion', adjunction-counit-app_self, adjunction-counit-map-functor, apply_def,
+    apply_mk, coe-id, coe-inclusion', comp_apply, functor-map-eq-inf, functor-obj-map-obj, id_apply,
+    inclusion', inclusion'-hom_apply, inclusion'-map-eq-top, inclusion'-top-functor,
+    inf_le_left_apply, inf_le_left_apply_mk, is_open_embedding, is_open_embedding-obj-top,
+    le_supr_apply_mk, map, map-coe, map-comp-eq, map-comp-map, map-comp-obj, map-comp-obj',
+    map-comp-obj-unop, map-eq, map-functor-eq, map-functor-eq', map-hom_of_le, map-i_sup, map-id-eq,
+    map-id-obj, map-id-obj', map-id-obj-unop, map-obj, map-top, map_comp-hom-app, map_comp-inv-app,
+    map_def, map_id-hom-app, map_id-inv-app, map_iso-hom-app, map_iso-inv-app, map_iso_refl,
+    map_map_iso-counit_iso, map_map_iso-functor, map_map_iso-inverse, map_map_iso-unit_iso, mem-map,
+    op-map-comp-obj, op-map-id-obj, opens_hom-fun_like, preserves_colimit_carrier_map,
+    preserves_colimits_carrier_map, preserves_colimits_of_shape_carrier_map,
+    preserves_colimits_of_size_carrier_map, preserves_finite_limits_carrier_map,
+    preserves_limit_carrier_map, preserves_limits_of_shape_carrier_map,
+    preserves_limits_of_shape_functor, to_top_cat, to_top_cat-map, val_apply
+unfoldable pub from mathlib.Topology.Category.TopCat.Opens.Opens use
+    bot_le, inclusion_top_iso, inf_le_left, inf_le_right, le_map_top, le_supr, le_top, map_comp,
+    map_id, map_iso, map_map_iso
+unfoldable pub from mathlib.Topology.MetricSpace.Polish.Opens use CompleteCopy
+pub from mathlib.Topology.OpenPartialHomeomorph.Basic.Opens use
+    open_partial_homeomorph_subtype_coe-coe, open_partial_homeomorph_subtype_coe-source,
+    open_partial_homeomorph_subtype_coe-target
+unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Basic.Opens use
+    open_partial_homeomorph_subtype_coe
+pub from mathlib.Topology.Sets.BaseChangeNhds.Opens use
+    base_change_compacts_inside-comp, base_change_compacts_inside_mono, base_change_open_nhds-id
+unfoldable pub from mathlib.Topology.Sets.BaseChangeNhds.Opens use base_change_compacts_inside
+pub from mathlib.Topology.Sets.Closeds.Opens use
+    IsCoatom-iff, coe-compl, compl-Bijective, compl-compl, compl_order_iso_apply,
+    compl_order_iso_symm_apply
+unfoldable pub from mathlib.Topology.Sets.Closeds.Opens use compl, compl_order_iso
+unfoldable pub from mathlib.Topology.Sets.Compacts.Opens use
+    compacts_inside, open_nhds_of_compacts_inside
+pub from mathlib.Topology.Sets.Opens use Opens
+pub from mathlib.Topology.Sets.Opens.Opens use
+    IsBasis, IsCompactElement-iff, IsOpenEmbedding-of_le, Nonempty-coe, Nonempty-coe_sort,
+    can_lift_set_coe_is_open, carrier-eq-coe, coded, coe-Disjoint, coe-Finset-inf, coe-Finset-sup,
+    coe-bot, coe-comap, coe-compl-eq-interior-compl, coe-eq-empty, coe-eq-univ, coe-himp, coe-i_inf,
+    coe-i_sup, coe-inf, coe-interior, coe-mk, coe-s_sup, coe-sup, coe-top, coe_inj, comap-Injective,
+    comap-comap, comap-comp, comap-id, comap_mono, complete_lattice, eq-bot-or-top, ext, ext_iff,
+    finite, forall, frame, frame_hom-to_fun, gc, himp_def, i_sup-mk, i_sup_def, inclusion,
+    inhabited, interior-compl, is_open, is_open', is_open_embedding', is_simple_order, mem-bot,
+    mem-comap, mem-compl, mem-himp, mem-i_sup, mem-inf, mem-interior, mem-mk, mem-mkᵖ, mem-s_sup,
+    mem-s_supᵖ, mem-sup, mem-top, mk, mk-coe, mk-empty, mk-inf-mk, mk-univ, ne-bot_iff_Nonempty,
+    nontrivial, not-Nonempty_iff_eq-bot, not-Nonempty_iff_eq-botᵖ, partial_order,
+    second_countable_opens, set_like, unique
+unfoldable pub from mathlib.Topology.Sets.Opens.Opens use IsBasisᵖ, comap, frame_hom, gi, interior
+pub from mathlib.Topology.Sheaves.MayerVietoris.Opens use
+    coe-mayer_vietoris_square-X₁, coe-mayer_vietoris_square-X₄, mayer_vietoris_square'-to_square,
+    mayer_vietoris_square-X₂, mayer_vietoris_square-X₃
+unfoldable pub from mathlib.Topology.Sheaves.MayerVietoris.Opens use
+    mayer_vietoris_square, mayer_vietoris_square'
+unfoldable pub from mathlib.Topology.Sheaves.Module.Opens use
+    sheaf_of_modules_equiv_over, sheaf_of_modules_equiv_over_inverse_unit,
+    sheaf_of_modules_equiv_over_unit
+pub from mathlib.Topology.Sheaves.Over.Opens use
+    coe-over_equivalence-functor-obj, coe-over_equivalence-inverse-obj_left,
+    is_dense_subsite_over_equivalence, is_dense_subsite_over_subtype, is_dense_subsite_subtype_mem,
+    is_right_adjoint_sheaf_subtype, mem-over_equivalence-functor-obj, over_equivalence,
+    over_equivalence-counit_iso-hom-app, over_equivalence-counit_iso-inv-app,
+    over_equivalence-inverse-obj_right_as, over_equivalence-unit_iso-hom-app_left,
+    over_equivalence-unit_iso-inv-app_left, sheaf_equiv_over,
+    sheaf_equiv_over-counit_iso-hom-app-hom-app, sheaf_equiv_over-counit_iso-inv-app-hom-app,
+    sheaf_equiv_over-functor-map-hom-app, sheaf_equiv_over-functor-obj-obj-map,
+    sheaf_equiv_over-functor-obj-obj-obj, sheaf_equiv_over-inverse-map-hom-app,
+    sheaf_equiv_over-inverse-obj-obj-map, sheaf_equiv_over-inverse-obj-obj-obj,
+    sheaf_equiv_over-unit_iso-hom-app-hom-app, sheaf_equiv_over-unit_iso-inv-app-hom-app
+unfoldable pub from mathlib.Topology.Sheaves.Over.Opens use
+    over_pullback_sheaf_equiv_over, sheaf_restrict_sheaf_equiv_over
+pub from mathlib.Topology.Sheaves.Points.Opens use
+    IsConservativeFamilyOfPoints-points_grothendieck_topology,
+    has_enough_points_grothendieck_topology, is_thin_point_opens, point_grothendieck_topology,
+    small_point_opens, subsingleton_obj_opens_fiber
+unfoldable pub from mathlib.Topology.Sheaves.Points.Opens use
+    point_grothendieck_topology_hom_equiv, points_grothendieck_topology
+pub from mathlib.Topology.Sheaves.SheafCondition.Sites.Opens use
+    is_continuous_comp_grothendieck_topology, sheaf_restrict, sheaf_restrict-map-hom-app,
+    sheaf_restrict-obj-obj-map, sheaf_restrict-obj-obj-obj
+pub mod CompleteCopy where
+  pub from mathlib.Topology.MetricSpace.Polish.Opens.CompleteCopy use
+      complete_space, dist-eq, dist-val-le-dist, has_dist, metric_space, second_countable_topology,
+      t0_space, topological_space
+  unfoldable pub from mathlib.Topology.MetricSpace.Polish.Opens.CompleteCopy use coded, unwrap, wrap
+pub mod IsBasis where
+  pub from mathlib.Topology.Sets.OpenCover.Opens.IsBasis use IsOpenCover-mem-and-le, is_open_cover
+  pub from mathlib.Topology.Sets.Opens.Opens.IsBasis use
+      IsCompact-IsOpen_iff_eq-Finite-i_union, exists_Finite_of_IsCompact, exists_i_sup-eq,
+      exists_i_sup-eq_of_IsCompact, fold, iff_cover, iff_nbhd, le_iff, of_IsInducing, sigma,
+      «unfold»
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.Calculus.ContDiff.Operations.OpenPartialHomeomorph.restr_cont_diff-source,
-      mathlib.Analysis.Calculus.ContDiff.Operations.OpenPartialHomeomorph.restr_cont_diff-target,
-      mathlib.Analysis.Calculus.ContDiff.Operations.OpenPartialHomeomorph.restr_cont_diff_apply,
-      mathlib.Analysis.Calculus.ContDiff.Operations.OpenPartialHomeomorph.restr_cont_diff_symm_apply,
-      mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.unit_ball_ball-source,
-      mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.unit_ball_ball-target,
-      mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.unit_ball_ball_apply,
-      mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.unit_ball_ball_symm_apply,
-      mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.univ_ball-source,
-      mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.univ_ball_apply_zero,
-      mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.univ_ball_symm_apply_center,
-      mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.univ_unit_ball_apply_zero,
-      mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.univ_unit_ball_symm_apply_zero,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.coe-of_continuous_open,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.coe-of_continuous_open_restrict,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.coe-of_continuous_open_restrict_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.coe-of_continuous_open_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.homeomorph_of_image_subset_source_apply_coe,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.homeomorph_of_image_subset_source_symm_apply_coe,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.of_continuous_open-to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.of_continuous_open_restrict-to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl_PartialEquiv,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ_symm_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.to_homeomorph_source_target_apply_coe,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.to_homeomorph_source_target_symm_apply_coe,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.coe_trans,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.coe_trans_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.of_set_trans_of_set,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.refl_trans,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.trans'_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.trans'_symm_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.trans'_to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.trans_refl,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.trans_to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.const-source,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.const-target,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.const_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding-source,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding-target,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding-to_fun,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding_symm_source,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding_symm_target,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding_trans,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.pi-to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.pi_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.pi_symm_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.piecewise-to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.piecewise_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.prod-to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.prod_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.prod_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.prod_trans,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.refl_prod_refl,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.subtype_restr-coe,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.subtype_restr-source,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.symm_piecewise,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.trans_homeomorph-source,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.trans_homeomorph-target,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.trans_homeomorph-trans_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.trans_homeomorph_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.trans_homeomorph_symm_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.trans_trans_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-mk,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-mk_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-to_partial_equiv_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-to_partial_homeomorph_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.inv_fun-eq-coe,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.left_inv,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.map-source,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.map-sourceᵖ,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.map-target,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.map-targetᵖ,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.right_inv,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.symm_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.symm_to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.to_fun-eq-coe,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage.restr-to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage.restr_apply,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage.restr_symm_apply,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.IsImage.symm_iff,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.coe-restr_open,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.coe-restr_open_symm,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.of_set-to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.of_set-univ-eq_refl,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.of_set_apply,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.of_set_symm,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr-source-inter,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr-to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr-univ,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr_apply,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr_open-to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr_symm_apply)
-
-pub ruleset continuity =
-    (mathlib.Analysis.Normed.Module.Ball.Homeomorph.OpenPartialHomeomorph.Continuous-univ_ball)
+pub ruleset simps = (mathlib.CategoryTheory.Sites.Spaces.Opens.pretopology-to_grothendieck,
+    mathlib.CategoryTheory.Sites.Spaces.Opens.to_pretopology-grothendieck_topology,
+    mathlib.Topology.Category.TopCat.Opens.Opens.adjunction-counit-app_self,
+    mathlib.Topology.Category.TopCat.Opens.Opens.adjunction-counit-map-functor,
+    mathlib.Topology.Category.TopCat.Opens.Opens.apply_mk,
+    mathlib.Topology.Category.TopCat.Opens.Opens.coe-id,
+    mathlib.Topology.Category.TopCat.Opens.Opens.coe-inclusion',
+    mathlib.Topology.Category.TopCat.Opens.Opens.comp_apply,
+    mathlib.Topology.Category.TopCat.Opens.Opens.functor-map-eq-inf,
+    mathlib.Topology.Category.TopCat.Opens.Opens.inclusion'-hom_apply,
+    mathlib.Topology.Category.TopCat.Opens.Opens.inclusion'-map-eq-top,
+    mathlib.Topology.Category.TopCat.Opens.Opens.inf_le_left_apply_mk,
+    mathlib.Topology.Category.TopCat.Opens.Opens.is_open_embedding-obj-top,
+    mathlib.Topology.Category.TopCat.Opens.Opens.le_supr_apply_mk,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-coe,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-comp-map,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-comp-obj,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-comp-obj',
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-comp-obj-unop,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-functor-eq,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-id-obj,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-id-obj',
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-obj,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map-top,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_comp-hom-app,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_comp-inv-app,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_id-hom-app,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_id-inv-app,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_iso-hom-app,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_iso-inv-app,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_iso_refl,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_map_iso-counit_iso,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_map_iso-functor,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_map_iso-inverse,
+    mathlib.Topology.Category.TopCat.Opens.Opens.map_map_iso-unit_iso,
+    mathlib.Topology.Category.TopCat.Opens.Opens.mem-map,
+    mathlib.Topology.Category.TopCat.Opens.Opens.op-map-comp-obj,
+    mathlib.Topology.Category.TopCat.Opens.Opens.to_top_cat-map,
+    mathlib.Topology.Category.TopCat.Opens.Opens.val_apply,
+    mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-coe,
+    mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-source,
+    mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-target,
+    mathlib.Topology.Sets.BaseChangeNhds.Opens.base_change_compacts_inside-comp,
+    mathlib.Topology.Sets.BaseChangeNhds.Opens.base_change_open_nhds-id,
+    mathlib.Topology.Sets.Closeds.Opens.coe-compl,
+    mathlib.Topology.Sets.Closeds.Opens.compl_order_iso_apply,
+    mathlib.Topology.Sets.Closeds.Opens.compl_order_iso_symm_apply,
+    mathlib.Topology.Sets.Opens.Opens.IsCompactElement-iff,
+    mathlib.Topology.Sets.Opens.Opens.carrier-eq-coe,
+    mathlib.Topology.Sets.Opens.Opens.coe-Disjoint,
+    mathlib.Topology.Sets.Opens.Opens.coe-Finset-inf,
+    mathlib.Topology.Sets.Opens.Opens.coe-Finset-sup, mathlib.Topology.Sets.Opens.Opens.coe-bot,
+    mathlib.Topology.Sets.Opens.Opens.coe-comap, mathlib.Topology.Sets.Opens.Opens.coe-eq-empty,
+    mathlib.Topology.Sets.Opens.Opens.coe-eq-univ, mathlib.Topology.Sets.Opens.Opens.coe-i_sup,
+    mathlib.Topology.Sets.Opens.Opens.coe-inf, mathlib.Topology.Sets.Opens.Opens.coe-interior,
+    mathlib.Topology.Sets.Opens.Opens.coe-mk, mathlib.Topology.Sets.Opens.Opens.coe-s_sup,
+    mathlib.Topology.Sets.Opens.Opens.coe-sup, mathlib.Topology.Sets.Opens.Opens.coe-top,
+    mathlib.Topology.Sets.Opens.Opens.comap-id, mathlib.Topology.Sets.Opens.Opens.frame_hom-to_fun,
+    mathlib.Topology.Sets.Opens.Opens.i_sup-mk, mathlib.Topology.Sets.Opens.Opens.mem-bot,
+    mathlib.Topology.Sets.Opens.Opens.mem-comap, mathlib.Topology.Sets.Opens.Opens.mem-i_sup,
+    mathlib.Topology.Sets.Opens.Opens.mem-inf, mathlib.Topology.Sets.Opens.Opens.mem-interior,
+    mathlib.Topology.Sets.Opens.Opens.mem-mk, mathlib.Topology.Sets.Opens.Opens.mem-mkᵖ,
+    mathlib.Topology.Sets.Opens.Opens.mem-s_sup, mathlib.Topology.Sets.Opens.Opens.mem-s_supᵖ,
+    mathlib.Topology.Sets.Opens.Opens.mem-sup, mathlib.Topology.Sets.Opens.Opens.mem-top,
+    mathlib.Topology.Sets.Opens.Opens.mk-coe, mathlib.Topology.Sets.Opens.Opens.mk-inf-mk,
+    mathlib.Topology.Sheaves.MayerVietoris.Opens.coe-mayer_vietoris_square-X₁,
+    mathlib.Topology.Sheaves.MayerVietoris.Opens.coe-mayer_vietoris_square-X₄,
+    mathlib.Topology.Sheaves.Over.Opens.coe-over_equivalence-functor-obj,
+    mathlib.Topology.Sheaves.Over.Opens.coe-over_equivalence-inverse-obj_left,
+    mathlib.Topology.Sheaves.Over.Opens.mem-over_equivalence-functor-obj,
+    mathlib.Topology.Sheaves.Over.Opens.over_equivalence-counit_iso-hom-app,
+    mathlib.Topology.Sheaves.Over.Opens.over_equivalence-counit_iso-inv-app,
+    mathlib.Topology.Sheaves.Over.Opens.over_equivalence-unit_iso-hom-app_left,
+    mathlib.Topology.Sheaves.Over.Opens.over_equivalence-unit_iso-inv-app_left,
+    mathlib.Topology.Sheaves.Over.Opens.sheaf_equiv_over-counit_iso-hom-app-hom-app,
+    mathlib.Topology.Sheaves.Over.Opens.sheaf_equiv_over-counit_iso-inv-app-hom-app,
+    mathlib.Topology.Sheaves.Over.Opens.sheaf_equiv_over-unit_iso-hom-app-hom-app,
+    mathlib.Topology.Sheaves.Over.Opens.sheaf_equiv_over-unit_iso-inv-app-hom-app,
+    mathlib.Topology.Sheaves.SheafCondition.Sites.Opens.sheaf_restrict-map-hom-app,
+    mathlib.Topology.Sheaves.SheafCondition.Sites.Opens.sheaf_restrict-obj-obj-map,
+    mathlib.Topology.Sheaves.SheafCondition.Sites.Opens.sheaf_restrict-obj-obj-obj)
 
 pub ruleset mfld_simps =
-    (mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl_PartialEquiv,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.refl_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph.to_homeomorph_of_source_eq_univ_target_eq_univ_symm_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.coe_trans,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.coe_trans_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.of_set_trans_of_set,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.refl_trans,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.trans_refl,
-      mathlib.Topology.OpenPartialHomeomorph.Composition.OpenPartialHomeomorph.trans_to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.const-source,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.const-target,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.const_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding-source,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding-target,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding-to_fun,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding_symm_source,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding_symm_target,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.lift-IsOpenEmbedding_trans,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.prod-to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.prod_apply,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.prod_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.prod_trans,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.subtype_restr-coe,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.subtype_restr-source,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.trans_homeomorph-trans_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Constructions.OpenPartialHomeomorph.trans_trans_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-mk,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-mk_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-to_partial_equiv_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-to_partial_homeomorph,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.coe-to_partial_homeomorph_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.inv_fun-eq-coe,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.left_inv,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.map-source,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.map-sourceᵖ,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.map-target,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.map-targetᵖ,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.right_inv,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.symm_symm,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.symm_to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.to_fun-eq-coe,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.of_set-to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.of_set-univ-eq_refl,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.of_set_apply,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.of_set_symm,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr-to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr-univ,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr_apply,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr_open-to_partial_equiv,
-      mathlib.Topology.OpenPartialHomeomorph.IsImage.OpenPartialHomeomorph.restr_symm_apply)
+    (mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-coe,
+      mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-source,
+      mathlib.Topology.OpenPartialHomeomorph.Basic.Opens.open_partial_homeomorph_subtype_coe-target)
 
-pub ruleset fun_prop =
-    (mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.ContinuousOn-symm,
-      mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph.continuous_on)
+pub ruleset gcongr = (mathlib.Topology.Sets.Opens.Opens.comap_mono)
+
+pub ruleset grw_rules = (mathlib.Topology.Sets.Opens.Opens.comap_mono)
+
+pub ruleset unmarked = (mathlib.Topology.Sheaves.Points.Opens.subsingleton_obj_opens_fiber,
+    mathlib.Topology.Sheaves.SheafCondition.Sites.Opens.is_continuous_comp_grothendieck_topology)

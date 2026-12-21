@@ -1,7 +1,9 @@
--- expect: reject [TypeMismatch] a
+-- expect: reject [MissingCases] a
+-- message: none is written for `cons`
+-- code: match-no-case-for-a-constructor-under-a-written-motive a
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An eliminator has one universe for all its motives, the goal's: here `Type (ℓ + 1)`, where `Type ℓ` lives, and `ℕ` lives in `Type 0`.
+-- With a motive for each sort every constructor of every sort has its case (matches §12.1). Here the other sort's `cons` has none.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -11,13 +13,31 @@ abbrev ◌+◌ : ℕ → ℕ → ℕ
 zero + n = n
 suc m + n = suc (m + n)
 
+infixl 7 ◌*◌
+abbrev ◌*◌ : ℕ → ℕ → ℕ
+zero * n = zero
+suc m * n = n + m * n
+
+abbrev n1 : ℕ
+n1 = suc zero
+
+abbrev n2 : ℕ
+n2 = suc n1
+
+abbrev n3 : ℕ
+n3 = suc n2
+
+abbrev n10 : ℕ
+n10 = (n2 + n3) + (n2 + n3)
+
 mutual
-  data R {ℓ} (A : Type ℓ) : Type ℓ where
-    rn : A → S A → R A
+  data Tree : Type 0 where
+    leaf : ℕ → Tree
+    node : Forest → Tree
 
-  data S {ℓ} (A : Type ℓ) : Type ℓ where
-    sn : S A
-    sc : R A → S A → S A
+  data Forest : Type 0 where
+    nil : Forest
+    cons : Tree → Forest → Forest
 
-a {ℓ} : (A : Type ℓ) → R A → Type ℓ
-a A r = elim r as (λ _. Type ℓ) (λ _. ℕ) [ rn x (s → h) ↦ A | sn ↦ zero | sc (u → h) (s → k) ↦ zero ]
+a : Tree → ℕ
+a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ h | nil ↦ zero ]

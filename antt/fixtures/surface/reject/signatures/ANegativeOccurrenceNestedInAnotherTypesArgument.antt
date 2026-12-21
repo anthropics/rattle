@@ -1,17 +1,19 @@
--- expect: reject [NotStrictlyPositive] T
--- message: not to the left of an arrow inside one (strict positivity)
+-- expect: reject [ImplicitNotDetermined] o1
+-- also: [ImplicitNotDetermined] o2
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Nested and negative at once: `T` stands to the left of an arrow inside `List`'s argument. That occurrence is not strictly positive, whatever `List` is, so the refusal keeps that
--- kind, and does not say that the occurrence "may well be strictly positive".
+-- The words of these refusals are made by going under the binders of a type. What stands past a face is read
+-- with the face assumed, and is not read where the face cannot hold.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data List (A : Type 0) : Type 0 where
-  nil : List A
-  cons : A → List A → List A
+record C (A : Type 0) : Type 0 where
+  c : ℕ
 
-data T : Type 0 where
-  leaf : T
-  node : List (T → ℕ) → T
+instance o1 : [ 0 = 1 ] → C ℕ
+o1 = [ ]
+
+mod _ (i : 𝕀) where
+  instance o2 : [ i = 0 ∨ i = 1 ] → {n : [ i = 0 ↦ ℕ | i = 1 ↦ ℕ ]} → C ℕ
+  o2 = record { c = zero }

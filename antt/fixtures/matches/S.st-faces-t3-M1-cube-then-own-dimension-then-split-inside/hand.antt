@@ -1,19 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use Bool, true, false, S¹, base, loop, T², pt, p, q, surf
-
-abbrev pub m1·hand : S¹ → (k : 𝕀) → Bool → T²
-m1·hand x k b = (elim x as (λ _. (k' : 𝕀) → (Bool → T²) [ ])
-  [ base ↦ λ k' b'. elim b' as (λ _. T²) [ true ↦ q k' | false ↦ q k' ]
-  | loop i ↦ λ k' b'. elim b' as (λ _. T²) [ true ↦ surf i k' | false ↦ surf i k' ] ]) k b
-
--- the clauses, stated of the hand-written term
-cl-1 : (k : 𝕀) → Id T² (m1·hand base k true) (q k)
-cl-1 k = refl
-cl-2 : (k : 𝕀) → Id T² (m1·hand base k false) (q k)
-cl-2 k = refl
-cl-3 : (i : 𝕀) (k : 𝕀) → Id T² (m1·hand (loop i) k true) (surf i k)
-cl-3 i k = refl
-cl-4 : (i : 𝕀) (k : 𝕀) → Id T² (m1·hand (loop i) k false) (surf i k)
-cl-4 i k = refl
+{
+ "functions": [
+  "m1"
+ ],
+ "verdict": "admitted",
+ "rules": [
+  "4.5",
+  "5.1 no index",
+  "9.3 a line",
+  "9.4",
+  "14.1 (c)",
+  "14.2",
+  "14.3",
+  "14.4 (a)",
+  "14.5",
+  "15.2",
+  "15.3"
+ ],
+ "derivation": "Root x , (k ; ) , b ⊢ T²: plain split of x at S¹ (no index, no calls), Δ₂ = the faceless cube k (bound again as a line) and b. In base and in loop i: plain split of b' with Δ₂ empty; the cubes before it stay; under loop it stands inside the cube, whose two faces are a neighbor's (base); the face is met by congruence, surf 0 k' = surf 1 k' = q k'. No step of section 7.",
+ "term_by": "a hand"
+}

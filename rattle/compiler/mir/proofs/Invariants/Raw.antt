@@ -2,24 +2,18 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Raw {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+mod Walk {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.mir.crate.given {𝓁} as goal
-from Rattle.mir.specs.Internal.Shape use accepts_each
-from Rattle.mir.specs.Internal.Sound use is_sound
-from RattleLemmas.Proofs.Rules use elements
+from Rattle.mir.specs.Internal.Later use in_bodies
+from Rattle.mir.specs.Left use bodies_left
+from Rattle.stack.contracts {𝓁} use stack-Stack-read-Hidden
 from native.List use length
-from std.Bool use ◌&&◌
 from std.Path use ◌≡◌
 
-abbrev pub raw-impl-RawList-a-check_all :
-    (generics : _) → goal.raw-impl-RawList-a-check_all-given {0} generics
-raw-impl-RawList-a-check_all generics = record {
-  elements = λ now.
-      let accepts = accepts_each generics.T-Parse.shape is_sound in
-      ((accepts now.count-initial now.input-initial && now.pending-initial.old.are_sound)
-        ≡ (accepts now.count now.input && now.pending.old.are_sound))
-      × (now.pending.old.size + length now.input
-          ≤ now.pending-initial.old.size + length now.input-initial);
-  elements-measure = λ now. now.count;
+abbrev pub walk-impl-BodyList-a-T-pop_filled : ⦃hidden-0 : stack-Stack-read-Hidden⦄ (generics : _)
+    → goal.walk-impl-BodyList-a-T-pop_filled-given {0} generics
+walk-impl-BodyList-a-T-pop_filled generics = record {
+  bodies = λ now. in_bodies (bodies_left now.args.self.old) ≡ in_bodies (bodies_left now.self.old);
+  bodies-measure = λ now. length (bodies_left now.self);
 }

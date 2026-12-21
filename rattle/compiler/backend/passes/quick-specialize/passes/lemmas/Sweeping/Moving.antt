@@ -1,212 +1,333 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A kept instruction spells the same statement, under the new names.
+-- What is ready among the kept instructions, and where their exits lead.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.specializer_passes.specs.Compacts use IsAtHand, Moves, new_c, renumbered
-from Rattle.specializer_passes.specs.Lemmas.Selecting use by_cases, rank_is_less
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.specializer_passes.specs.Lemmas.Selecting use
+    by_cases, origin, origin-rank, rank-origin, rank_grows
+from Rattle.specializer_passes.specs.Lemmas.Sweeping.Moving use AtHand, IsMoved, anew
 from Rattle.specializer_passes.specs.Lemmas.Sweeping.Setup use
-    Sweep, at_new, kept, local_is_tracked, moving, name, names_local, new, number, renaming,
-    used_is_kept
-from Rattle.specializer_rules.specs.Building use has_list
-from RattleLanguage.Options use bind
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Operand, Place
-use RattleMirOptimizer.Matching as M
-from RattleMirOptimizer.Matching use Pairs, SamePlace, next_pair, no_pairs
-from RattleMirOptimizer.Propagate use type_of_element, type_of_field, type_of_place
-from RattleMirOptimizer.Renaming use SameOperand, matching, same_constant, same_copy
-from RattleSpecializer.Code use Constant, Instruction, Op, constant_at, reads_a, reads_b, slice
-from RattleSpecializer.Meaning use
-    AreOperands, Each, IsOperand, PointsTo, Reaches, Steps, at, by_folding, by_pointer, of_constant,
-    of_position, to_element, to_field, to_further
-from native.Bool use ltb
-from native.List use get_or, length
-from std.Bool use true
-from std.List use List, [], map, ◌∷◌
-from std.Logic use inl, inr
-from std.Option use none-ne-some, some
-from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+    Sweep, at_new, kept, moving, new, number, used_is_kept
+from RattleSpecializer.Code use Instruction, Op, reads_a, reads_b, slice
+from RattleSpecializer.Meaning use AreAmong, CanRun, Ready, Target, also, at, operands_of
+from RattleTables.Table use IsIn
+from native.Bool use eqb, ltb
+from native.List use get_elem?, get_or, length
+from std.Bool use Bool, cond, false, true, true≢false, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, none-ne-some, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub find : List Target → (position : ℕ) → Option Ready
+find [] _ = none
+find (first ∷ rest) position = cond (eqb first.0 position) (some first.1) (find rest position)
 
 mod _ (s : Sweep) where
-  abbrev pub renamed : Operand → Operand
-  renamed (Mir.copy x) = Mir.copy (name s x)
-  renamed a = a
+  abbrev count : ℕ
+  count = length s.old.listing
 
-  abbrev pub renamed_place : Place → Place
-  renamed_place (Mir.deref a ty) = Mir.deref (renamed a) ty
-  renamed_place (Mir.field_of place variant index) =
-      Mir.field_of (renamed_place place) variant index
-  renamed_place (Mir.element_of place a) = Mir.element_of (renamed_place place) (renamed a)
-  renamed_place (Mir.further place a) = Mir.further (renamed_place place) (renamed a)
-  renamed_place (Mir.unaligned place) = Mir.unaligned (renamed_place place)
+  abbrev pub image : Ready → Ready
+  image ready value = ltb value (number s count) && ready (origin (kept s) count value)
 
-  same_place_type : (place : Place)
-      → type_of_place s.old.context (renamed_place place) ≡ type_of_place s.old.context place
-  same_place_type (Mir.deref _ _) = refl
-  same_place_type (Mir.field_of place variant index) =
-      λ i. bind (same_place_type place i) (type_of_field s.old.context variant index)
-  same_place_type (Mir.element_of place _) = λ i. bind (same_place_type place i) type_of_element
-  same_place_type (Mir.further place _) = same_place_type place
-  same_place_type (Mir.unaligned place) = same_place_type place
+  abbrev pub Covers : (old new : Ready) → Type 0
+  Covers old new =
+      (value : ℕ)
+      → kept s value ≡ true
+      → value < length s.old.listing
+      → old value ≡ true
+      → new (number s value) ≡ true
 
-  pub still_reaches : (place : Place) (term : ℕ)
-      → Reaches s.old place term
-      → Reaches (new s) (renamed_place place) term
-  still_reaches place _ (inl (own, is, laid_out, same)) =
-      inl (own, is, laid_out, λ found p. same found (sym (same_place_type place) ∙ p))
-  still_reaches place _ (inr (is_open, is, laid_out)) =
-      inr (is_open, is, λ found p. laid_out found (sym (same_place_type place) ∙ p))
+  abbrev pub Has : (fewer more : Ready) → Type 0
+  Has fewer more = (value : ℕ) → kept s value ≡ true → fewer value ≡ true → more value ≡ true
 
-  abbrev pub AtHand : (here value : ℕ) → Type 0
-  AtHand = IsAtHand s.old.store s.old.listing s.plan
+  pub covers_image : (ready : Ready) → Covers ready (image ready)
+  covers_image ready value stays inside is =
+      let back = origin-rank (kept s) count value stays inside in
+      grind_qf only (rank_grows (kept s) value count stays inside, ap ready back ∙ is)
 
-  abbrev pub IsMoved : (here : ℕ) → Instruction → Type 0
-  IsMoved = Moves s.old.store s.old.listing s.plan s.lists
+  pub image_among :
+      (fewer more wider : Ready) → Has fewer more → Covers more wider → AreAmong (image fewer) wider
+  image_among fewer more wider has covers value is =
+      let (stays, inside, same) = rank-origin (kept s) count value (grind_qf only is) in
+      let was : fewer (origin (kept s) count value) ≡ true = grind_qf only is in
+      ap wider (sym same) ∙ covers _ stays inside (has _ stays was)
 
-  abbrev pub anew : ℕ → ℕ
-  anew = renumbered s.old.store s.old.listing s.plan
+  pub image_below : (ready : Ready) (here : ℕ)
+      → ((value : ℕ) → ready value ≡ true → value < here)
+      → (value : ℕ) → image ready value ≡ true
+      → value < number s here
+  image_below ready here below value is =
+      let (stays, _, same) = rank-origin (kept s) count value (grind_qf only is) in
+      let was : ready (origin (kept s) count value) ≡ true = grind_qf only is in
+      omega (same, rank_grows (kept s) _ here stays (below _ was))
 
-  abbrev pub IsTracked : Operand → Type 0
-  IsTracked a = (here : ℕ) → SameOperand (renaming s here) a (renamed a)
+  pub covers_also : (here : ℕ) (old new : Ready)
+      → Covers old new
+      → Covers (also here old) (also (number s here) new)
+  covers_also here old new covers value stays inside is =
+      by_cases (eqb value here)
+        (λ p. let same : value ≡ here = grind_qf only p in grind_qf only (ap (number s) same))
+        λ p. grind_qf only (covers value stays inside (grind_qf only (p, is)))
 
-  abbrev pub IsTrackedPlace : Place → Type 0
-  IsTrackedPlace place =
-      (here : ℕ) → SamePlace (matching (renaming s here)) place (renamed_place place)
+  pub has_dropped : (here : ℕ) (ready : Ready) → kept s here ≡ false → Has (also here ready) ready
+  has_dropped here ready dropped value stays is =
+      by_cases (eqb value here)
+        (λ p.
+          let same : value ≡ here = grind_qf only p in
+          absurd (true≢false (sym stays ∙ ap (kept s) same ∙ dropped)))
+        λ p. grind_qf only (p, is)
 
-  anew_position : (value : ℕ) → value < 2 ^ 31 → anew value ≡ number s value
-  anew_position value small = let p : ltb value (2 ^ 31) ≡ true = grind_qf only small in rw p
+  -- ## Operands
 
-  is_constant :
-      (value : ℕ) (own : Constant) → constant_at s.old.store value ≡ some own → anew value ≡ value
-  is_constant value own found =
-      by_cases (ltb value (2 ^ 31)) (λ p. absurd (none-ne-some own (rw p at found))) λ p. rw p
-
-  pub moved_operand : {here value : ℕ} {a : Operand}
-      → here < length s.old.listing
-      → AtHand here value
-      → IsOperand s.old value a
-      → IsOperand (new s) (anew value) (renamed a) × IsTracked a
-  moved_operand {value} inside has (of_position small plain) =
-      let (earlier, used) = has small in
-      let there = at_new s value (used_is_kept s value used) (omega (earlier, inside)) in
-      (rw (anew_position value small, names_local s value)
-          (of_position (omega (small, rank_is_less (kept s) value))
-            (ap (λ (it : Instruction). it.folds) there ∙ plain)),
-        λ here. same_copy (rw (local_is_tracked s here value, used)))
-  moved_operand {value} _ _ (of_constant own ty found typed) =
-      (rw (is_constant value own found) (of_constant own ty found typed), λ _. same_constant refl)
-
-  mod _ {here : ℕ} {it : Instruction} {op : Op} (inside : here < length s.old.listing)
-      (is : it.op ≡ op) (has : IsMoved here it) where
-    pub moved_first : {a : Operand}
-        → reads_a op ≡ true
-        → IsOperand s.old it.a a
-        → IsOperand (new s) (moving s it).a (renamed a) × IsTracked a
-    moved_first reads given =
-        let p : reads_a it.op ≡ true = ap reads_a is ∙ reads in
-        rw p (moved_operand inside (has.first p) given)
-
-    moved_second : {a : Operand}
-        → reads_b op ≡ true
-        → IsOperand s.old it.b a
-        → IsOperand (new s) (moving s it).b (renamed a) × IsTracked a
-    moved_second reads given =
-        let p : reads_b it.op ≡ true = ap reads_b is ∙ reads in
-        rw p (moved_operand inside (has.second p) given)
-
-  moved_each : {here : ℕ} (count start : ℕ) (operands : List Operand)
-      → here < length s.old.listing
+  listed_before : (size start value here : ℕ)
       → ((index : ℕ)
           → start ≤ index
-          → index < start + count
-          → AtHand here (get_or s.old.store.lists index 0)
-            × (get_or s.lists index 0 ≡ anew (get_or s.old.store.lists index 0)))
-      → Each (IsOperand s.old) (slice s.old.store.lists start count) operands
-      → Each (IsOperand (new s)) (slice s.lists start count) (map renamed operands)
-        × ((at : ℕ) → Pairs (SameOperand (renaming s at)) operands (map renamed operands))
-  moved_each zero _ [] _ _ _ = (tt, λ _. no_pairs)
-  moved_each (suc count) start (a ∷ rest) inside each given =
-      let (has, same) = each start omega omega in
-      let (first, tracked) = moved_operand inside has given.0 in
-      let (others, all_tracked) =
-        moved_each count (suc start) rest inside (λ index p q. each index (omega p) (omega q))
-          given.1 in
-      ((rw same first, others), λ at. next_pair (tracked at) (all_tracked at))
-  moved_each _ _ _ _ _ never = absurd never
+          → index < start + size
+          → AtHand s here (get_or s.old.store.lists index 0)
+            × (get_or s.lists index 0 ≡ anew s (get_or s.old.store.lists index 0)))
+      → IsIn value (slice s.lists start size)
+      → (was : ℕ) × IsIn was (slice s.old.store.lists start size)
+        × AtHand s here was
+        × (value ≡ anew s was)
+  listed_before zero _ _ _ _ never = absurd never
+  listed_before (suc _) start _ _ each (inl p) =
+      let (has, same) = each start omega omega in (_, inl refl, has, p ∙ same)
+  listed_before (suc more) start value here each (inr p) =
+      let (was, listed, has, same) =
+        listed_before more (suc start) value here (λ index a b. each index (omega a) (omega b)) p in
+      (was, inr listed, has, same)
 
-  pub moved_list : {here : ℕ} {it : Instruction} {op : Op} {operands : List Operand}
+  read_before : (here a b value : ℕ) (first second : Bool)
+      → (first ≡ true → AtHand s here a)
+      → (second ≡ true → AtHand s here b)
+      → IsIn value
+          (cond first [ cond first (anew s a) a ] [] ++ cond second [ cond second (anew s b) b ] [])
+      → (was : ℕ) × IsIn was (cond first [ a ] [] ++ cond second [ b ] [])
+        × AtHand s here was
+        × (value ≡ anew s was)
+  read_before _ a _ _ true _ has _ (inl p) = (a, inl refl, has refl, p)
+  read_before _ _ b _ true true _ has (inr (inl p)) = (b, inr (inl refl), has refl, p)
+  read_before _ _ _ _ true true _ _ (inr (inr never)) = absurd never
+  read_before _ _ _ _ true false _ _ (inr never) = absurd never
+  read_before _ _ b _ false true _ has (inl p) = (b, inl refl, has refl, p)
+  read_before _ _ _ _ false true _ _ (inr never) = absurd never
+  read_before _ _ _ _ false false _ _ never = absurd never
+
+  operand_before : (here value : ℕ) (op : Op) (it : Instruction)
+      → IsMoved s here (record it { op = op })
+      → IsIn value (operands_of (new s) (moving s (record it { op = op })))
+      → (was : ℕ) × IsIn was (operands_of s.old (record it { op = op }))
+        × AtHand s here was
+        × (value ≡ anew s was)
+  operand_before here value Op.construct it has =
+      listed_before it.b it.a value here (has.listed refl)
+  operand_before here value Op.call it has = listed_before it.b it.a value here (has.listed refl)
+  operand_before here value Op.other it has = listed_before it.b it.a value here (has.listed refl)
+  operand_before here value op it has =
+      read_before here it.a it.b value (reads_a op) (reads_b op) has.first has.second
+
+  pub can_run_again : (here : ℕ) (old wider : Ready)
+      → kept s here ≡ true
       → here < length s.old.listing
-      → it.op ≡ op
-      → IsMoved here it
-      → has_list op ≡ true
-      → AreOperands s.old it.a it.b operands
-      → AreOperands (new s) it.a it.b (map renamed operands)
-        × ((at : ℕ) → Pairs (SameOperand (renaming s at)) operands (map renamed operands))
-  moved_list {it} {operands} inside is has listed (fits, given) =
-      let (each, tracked) =
-        moved_each it.b it.a operands inside (has.listed (ap has_list is ∙ listed)) given in
-      ((omega (fits, s.more_lists), each), tracked)
+      → Covers old wider
+      → CanRun s.old old here
+      → CanRun (new s) wider (number s here)
+  can_run_again here old wider stays inside covers can value listed small =
+      let it = at s.old here in
+      let (was, earlier, has, same) =
+        operand_before here value it.op it ((s.checked here inside).moves stays)
+          (subst (λ i. IsIn value (operands_of (new s) i)) (at_new s here stays inside) listed) in
+      by_cases (ltb was (2 ^ 31))
+        (λ p.
+          let little : was < 2 ^ 31 = grind_qf only p in
+          let (before, used) = has little in
+          let numbered : value ≡ number s was = same ∙ rw p in
+          ap wider numbered
+          ∙ covers was (used_is_kept s was used) (omega (before, inside)) (can was earlier little))
+        λ p. let large : value ≡ was = same ∙ rw p in absurd (grind_qf only (p, large, small))
 
-  mutual
-    pub moved_pointer : {here value term : ℕ} {place : Place}
-        → here < length s.old.listing
-        → AtHand here value
-        → PointsTo s.old value term place
-        → PointsTo (new s) (anew value) term (renamed_place place) × IsTrackedPlace place
-    moved_pointer inside has (by_pointer given typed) =
-        let (first, tracked) = moved_operand inside has given in
-        (by_pointer first typed, λ at. M.same_deref (tracked at) refl)
-    moved_pointer {value} inside has (by_folding {place} small folds step reaches) =
-        let (earlier, used) = has small in
-        let within : value < length s.old.listing = omega (earlier, inside) in
-        let stays = used_is_kept s value used in
-        let there = at_new s value stays within in
-        let (next_step, tracked) = moved_step within ((s.checked value within).moves stays) step in
-        let points : PointsTo (new s) (number s value) (at (new s) (number s value)).ty
-            (renamed_place place) =
-          by_folding (omega (small, rank_is_less (kept s) value))
-            (ap (λ (it : Instruction). it.folds) there ∙ folds)
-            (subst (λ it. Steps (new s) it (renamed_place place)) (sym there) next_step)
-            (subst (λ (it : Instruction). Reaches (new s) (renamed_place place) it.ty) (sym there)
-              (still_reaches place (at s.old value).ty reaches)) in
-        (subst₂ (λ v t. PointsTo (new s) v t (renamed_place place))
-            (sym (anew_position value small)) (ap (λ (it : Instruction). it.ty) there) points,
-          tracked)
+  -- ## Targets
 
-    pub moved_step : {here : ℕ} {it : Instruction} {place : Place}
-        → here < length s.old.listing
-        → IsMoved here it
-        → Steps s.old it place
-        → Steps (new s) (moving s it) (renamed_place place) × IsTrackedPlace place
-    moved_step {it} inside has (to_field {place} is points) =
-        let (base, tracked) = moved_pointer inside (has.first (ap reads_a is)) points in
-        let same : (moving s it).b ≡ it.b = rw is in
-        (subst
-            (λ b.
-              Steps (new s) (moving s it)
-                (Mir.field_of (renamed_place place) (b / 2 ^ 16) (b % 2 ^ 16)))
-            same (to_field is (rw is base)),
-          λ at. M.same_field (tracked at))
-    moved_step inside has (to_element is points index) =
-        let (base, tracked) = moved_pointer inside (has.first (ap reads_a is)) points in
-        let (second, known) = moved_second inside is has refl index in
-        (to_element is (rw is base) second, λ at. M.same_element (tracked at) (known at))
-    moved_step inside has (to_further is points count) =
-        let (base, tracked) = moved_pointer inside (has.first (ap reads_a is)) points in
-        let (second, known) = moved_second inside is has refl count in
-        (to_further is (rw is base) second, λ at. M.same_further (tracked at) (known at))
+  -- What has to be ready: only what the target needs, if there is one.
+  abbrev pub base : List Target → (goal : Option ℕ) → Ready → Ready
+  base _ none ready = ready
+  base around (some target) ready = elim (find around target) [ some there ↦ there | none ↦ ready ]
 
-  mod _ {here : ℕ} {it : Instruction} {op : Op} (inside : here < length s.old.listing)
-      (is : it.op ≡ op) (has : IsMoved here it) where
-    pub moved_place : {place : Place}
-        → (reads_a op ≡ true) × (new_c s.old.store s.old.listing s.plan op it.c ≡ it.c)
-        → PointsTo s.old it.a it.c place
-        → PointsTo (new s) (moving s it).a (moving s it).c (renamed_place place)
-          × IsTrackedPlace place
-    moved_place (reads, same) points =
-        let p : reads_a it.op ≡ true = ap reads_a is ∙ reads in
-        let q : (moving s it).c ≡ it.c =
-          ap (λ o. new_c s.old.store s.old.listing s.plan o it.c) is ∙ same in
-        rw (p, q) (moved_pointer inside (has.first p) points)
+  abbrev pub kept_around : List Target → List Target
+  kept_around [] = []
+  kept_around (first ∷ rest) =
+      let own = base (first ∷ rest) (s.plan.leads first.0) first.1 in
+      cond (kept s first.0) ((number s first.0, image own) ∷ kept_around rest) (kept_around rest)
+
+  abbrev pub depth_of : List Target → (position : ℕ) → ℕ
+  depth_of [] _ = 0
+  depth_of (first ∷ rest) position =
+      cond (eqb first.0 position) 0
+        (cond (kept s first.0) (suc (depth_of rest position)) (depth_of rest position))
+
+  -- What is ready at the target is ready here, as far as it is kept.
+  pub record Lands (around : List Target) (goal : Option ℕ) (ready : Ready) : Type 0 where
+    pub at_target : (target : ℕ)
+        → goal ≡ some target
+        → (there : Ready) × (find around target ≡ some there) × Has there ready
+
+  pub data IsScope : List Target → (from : ℕ) → Type 0 where
+    outermost : {from : ℕ} → IsScope [] from
+    one_more : {around : List Target} {here from : ℕ} {own : Ready} (target : ℕ)
+        → IsScope around here
+        → here < from
+        → s.plan.leads here ≡ some target
+        → Lands ((here, own) ∷ around) (some target) own
+        → IsScope ((here, own) ∷ around) from
+
+  pub scope_later : {around : List Target} {from : ℕ} (to : ℕ)
+      → from ≤ to
+      → IsScope around from
+      → IsScope around to
+  scope_later _ _ outermost = outermost
+  scope_later _ order (one_more target outer before leads lands) =
+      one_more target outer (omega (before, order)) leads lands
+
+  pub found_before : {around : List Target} {from : ℕ}
+      → IsScope around from
+      → (position : ℕ) (there : Ready) → find around position ≡ some there
+      → position < from
+  found_before outermost _ there never = absurd (none-ne-some there never)
+  found_before (one_more {here} _ outer before _ _) position there found =
+      by_cases (eqb here position) (λ p. grind_qf only (p, before))
+        λ p. omega (before, found_before outer position there (rw p at found))
+
+  pub found_outside : {around : List Target} {here : ℕ} (own : Ready)
+      → IsScope around here
+      → (target : ℕ) (there : Ready) → find around target ≡ some there
+      → (eqb here target ≡ false) × (find ((here, own) ∷ around) target ≡ some there)
+  found_outside {here} _ scope target there found =
+      let other : eqb here target ≡ false = grind_qf only (found_before scope target there found) in
+      (other, rw other found)
+
+  pub lands_inside :
+      {around : List Target} {here : ℕ} {goal : Option ℕ} {ready : Ready} (own : Ready)
+      → IsScope around here
+      → Lands around goal ready
+      → Lands ((here, own) ∷ around) goal ready
+  lands_inside own scope lands = record {
+    at_target = λ target is.
+        let (there, found, has) = lands.at_target target is in
+        (there, (found_outside own scope target there found).1, has);
+  }
+
+  pub lands_here :
+      (around : List Target) (here : ℕ) (own : Ready) → Lands ((here, own) ∷ around) (some here) own
+  lands_here _ here own = record {
+    at_target = λ target is.
+        let same : eqb here target ≡ true = grind_qf only (some-injective here target is) in
+        (own, rw same, λ _ _ p. p);
+  }
+
+  pub leads_from : {around : List Target} {from : ℕ}
+      → IsScope around from
+      → (depth position : ℕ) (there : Ready) → get_elem? around depth ≡ some (position, there)
+      → position < from
+        × (target : ℕ) × (s.plan.leads position ≡ some target)
+        × Lands around (some target) there
+  leads_from outermost _ position there never = absurd (none-ne-some (position, there) never)
+  leads_from {around} {from} (one_more {here} {own} target _ before leads lands) zero position there
+        found =
+      subst
+        (λ (it : Target).
+          it.0 < from
+          × (goal : ℕ) × (s.plan.leads it.0 ≡ some goal)
+          × Lands around (some goal) it.1)
+        (some-injective (here, own) (position, there) found) (before, target, leads, lands)
+  leads_from (one_more {own} _ outer before _ _) (suc depth) position there found =
+      let (early, target, leads, lands) = leads_from outer depth position there found in
+      (omega (early, before), target, leads, lands_inside own outer lands)
+
+  pub lands_as : {around : List Target} {found wanted : Option ℕ} {fewer : Ready} (more : Ready)
+      → (found ≡ none) ⊎ (found ≡ wanted)
+      → Has fewer more
+      → Lands around wanted fewer
+      → Lands around found more
+  lands_as _ (inl nothing) _ _ = record {
+    at_target = λ target is. absurd (none-ne-some target (sym nothing ∙ is));
+  }
+  lands_as _ (inr same) more lands = record {
+    at_target = λ target is.
+        let (there, found, has) = lands.at_target target (sym same ∙ is) in
+        (there, found, λ value stays p. more value stays (has value stays p));
+  }
+
+  pub has_base : (around : List Target) (goal : Option ℕ) (ready : Ready)
+      → Lands around goal ready
+      → Has (base around goal ready) ready
+  has_base _ none _ _ = λ _ _ p. p
+  has_base _ (some target) _ lands =
+      let (_, found, has) = lands.at_target target refl in rw found has
+
+  same_base : (around : List Target) (goal : Option ℕ) (fewer more : Ready)
+      → Lands around goal fewer
+      → Has fewer more
+      → Has (base around goal fewer) (base around goal more)
+  same_base _ none _ _ _ has = has
+  same_base _ (some target) _ _ lands _ =
+      let (_, found, _) = lands.at_target target refl in rw found λ _ _ p. p
+
+  pub covers_base :
+      {around : List Target} {found wanted : Option ℕ} {fewer : Ready} (more wider : Ready)
+      → (found ≡ none) ⊎ (found ≡ wanted)
+      → Has fewer more
+      → Lands around wanted fewer
+      → Covers (base around found more) wider
+      → Covers (base around wanted fewer) wider
+  covers_base {around} {wanted} {fewer} more wider (inl nothing) has lands covers =
+      let plain = subst (λ goal. Covers (base around goal more) wider) nothing covers in
+      λ value stays inside p.
+        plain value stays inside
+          (has value stays (has_base around wanted fewer lands value stays p))
+  covers_base {around} {wanted} {fewer} more wider (inr same) has lands covers =
+      let plain = subst (λ goal. Covers (base around goal more) wider) same covers in
+      λ value stays inside p.
+        plain value stays inside (same_base around wanted fewer more lands has value stays p)
+
+  pub base_inside :
+      {around : List Target} {here : ℕ} (own : Ready) (goal : Option ℕ) (ready : Ready)
+      → IsScope around here
+      → Lands around goal ready
+      → base ((here, own) ∷ around) goal ready ≡ base around goal ready
+  base_inside _ none _ _ _ = refl
+  base_inside own (some target) _ scope lands =
+      let (there, found, _) = lands.at_target target refl in
+      rw (found_outside own scope target there found).0
+
+  pub found_again : {around : List Target} {from : ℕ}
+      → IsScope around from
+      → (position : ℕ) (there : Ready) → kept s position ≡ true
+      → find around position ≡ some there
+      → (needed : Ready) × Has needed there
+        × (get_elem? (kept_around around) (depth_of around position)
+            ≡ some (number s position, image needed))
+  found_again outermost _ there _ never = absurd (none-ne-some there never)
+  found_again (one_more {around} {here} {own} target outer _ leads lands) position there stays
+        found =
+      by_cases (eqb here position)
+        (λ p.
+          let same : here ≡ position = grind_qf only p in
+          let q : kept s here ≡ true = ap (kept s) same ∙ stays in
+          let needed = base ((here, own) ∷ around) (s.plan.leads here) own in
+          let has : Has needed own =
+            has_base _ (s.plan.leads here) own
+              (subst (λ goal. Lands ((here, own) ∷ around) goal own) (sym leads) lands) in
+          (needed, subst (Has needed) (some-injective own there (rw p at found)) has,
+            (λ i.
+                get_elem?
+                  (cond (q i) ((number s here, image needed) ∷ kept_around around)
+                    (kept_around around))
+                  (cond (p i) 0 (
+                    cond (kept s here) (suc (depth_of around position))
+                      (depth_of around position))))
+              ∙ λ i. some (number s (same i), image needed)))
+        λ p.
+          let (needed, has, later) = found_again outer position there stays (rw p at found) in
+          (needed, has, by_cases (kept s here) (λ q. rw (p, q) later) λ q. rw (p, q) later)

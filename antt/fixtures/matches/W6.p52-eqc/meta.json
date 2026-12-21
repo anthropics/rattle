@@ -1,15 +1,8 @@
-{
- "functions": [
-  "eqC"
- ],
- "verdict": "admitted",
- "rules": [
-  "11.4 ind",
-  "11.5 empty reach",
-  "8.1",
-  "5.1",
-  "11.8"
- ],
- "derivation": "attack/walk6/p52-eqc/DERIVATION.txt (copied beside: DERIVATION.txt)",
- "term_by": "a program"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use the, ℕ, zero, suc, Bool, true, false, ⊥, plus, Vec, nil, cons, Fin, fz, fs, Le, z≤, s≤, Code, cN, cP, El, eqN, andb
+
+abbrev pub eqC : (c : Code) → El c → El c → Bool
+eqC cN x y = eqN x y
+eqC (cP a b) (x , y) (u , v) = andb (eqC a x u) (eqC b y v)

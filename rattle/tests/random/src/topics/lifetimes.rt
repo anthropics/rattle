@@ -1,253 +1,268 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Borrows that escape or conflict, through signatures, `std`, `impl Trait` and generic associated types.
-//!
-//! Most cases are wrong, and what matters is that we refuse them too.
+//! `macro_rules!`: which rule matches, what a fragment means where it lands, hygiene and scope.
 
 pub const RULES: &str = "
 part:
-    pub use std::{cell::{Cell, OnceCell, Ref, RefCell, RefMut, UnsafeCell}, collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque, hash_map}, ops::{Add, Deref, DerefMut, Index, IndexMut}, slice::{Iter, IterMut}, sync::Arc}; $nothing*0 $part_@favorite_feature
-run: $run_@favorite_feature
-favorite_feature: library library library signature signature variance variance family family launder launder launder operator promotion
+    $part_@favorite_feature $exported-~*1
+run:
+    all(); $nothing*0 { let a = $N; fn own() -> u32 { $N } struct Option; $nothing*0 show(&crate::exported~!(a, $exported_argument)); $nothing*0 }
+exported:
+    pub fn own() -> u32 { $N } #[macro_export] macro_rules! exported~ { () => { $N }; (`i:ident, `e:expr) => {{ let a = $N; $exported_value-~ + 10000 * $exported_value-~ }}; }
+exported_argument: a own() self::own() format!(\"{a}\").len().try_into().unwrap_or(0u32)
+exported_value: a `i `e own() self::own() `crate::part~::own() `crate::exported~!() (|`i:u32|`e)(1)
+favorite_feature: matching matching splicing splicing hygiene hygiene scope repeating items
 
-part_library:
-run_library: $scenario-@favorite_owner
-scenario:
-    let mut r; { $declare-~*1 r = $held-~; $nothing*0 } $use*1
-    let mut r; $declare-~*1 r = $held-~; $use*1
-    $declare-~*1 let mut r = $held-~; $disturb-~*1 $use
-    $declare-~*1 let mut r = $held-~; $disturb-~*1 $use
-    let mut r = $favorite_container::new(); { $declare-~*1 r.$put($held-~); $nothing*0 } $use*1
-    $declare-~*1 let mut r = Vec::new(); $nothing*0 for _ in 0..2 { $nothing*0 r.push($held-~); $disturb-~*1 }
-    $declare-~*1 for mut r in $held-~ { $disturb-~*1 $use*1 $leave*1 }
-    $declare-~*1 if let Some(mut r) = Some($held-~) { $disturb-~*1 $use*1 }
-    $declare-~*1 let mut g = $capture|| $held-~; $nothing*0 let mut r = g(); $nothing*0 g(); $use*1
-    let mut r = (|| { $declare-~*1 $held-~ })(); $use*1
-leave: $nothing break;
-capture: $nothing move
-declare:
-    let mut o = $new_~;
-    let mut o = $new_~;
-    let o = $new_~;
-use: same(&r,&r); same(&r,&r); $nothing
-disturb: drop(o); o=$new_~; same(&o,&o); $borrow_~; $borrow_~;
-    &mut o;
-favorite_container: Vec VecDeque OnceCell
-put: push push_back extend
-held: $borrow_~ $borrow_~ $wrapper($held-~) $wrapper($held-~) vec![$held-~] ($held-~,1) $carried-~ $carried-~
-    { let v = $held-~; move || same(&v, &v) }
-    (Box::new($held-~) as Box<dyn Any>)
-    { let mut m = $map::new(); m.insert(1u8, Guard($held-~)); m }
-wrapper: Some Box::new Guard Arc::new Cell::new RefCell::new std::iter::once std::convert::identity Ok::<_,u8> Box::leak
-map: HashMap BTreeMap
-carried: ($held-~).clone() ($held-~).into_iter() ($held-~).into_iter().$adapter ($held-~).into_iter().$consumer ($held-~).unwrap() vec![$held-~].into_iter().$adapter vec![$held-~].into_iter().$consumer Some($held-~).map(|v|v) [$held-~].map(|v|v)[0] [$held-~].to_vec() (0..1).map(|_|$held-~)
-adapter: rev() enumerate() peekable() skip(1) map(|v|v) filter(|_|true) zip(0..2) chain(None) flat_map(Some) cloned()
-consumer: next() last() collect::<Vec<_>>() fold(None,|_,v|Some(v)) find(|_|true) min_by_key(|_|1)
+part_matching:
+    macro_rules! one { (`x:tt) => { 1 }; } macro_rules! m { $rule*5 (`(`rest:tt)*) => { say($N) }; } $nothing*0 $forwarder*1 pub fn all() { $matching_call*6 }
+rule:
+    ($matcher) => { say($N) };
+    ($matcher) => { say($N) };
+    (`x:$fragment `($separator `(`rest:tt)*)?) => { show(&($N, 0 `(`(+ one!(`rest))*)?)) };
+    (`x:$short_fragment `(`rest:tt)*) => { show(&($N, 0 `(+ one!(`rest))*)) };
+matcher: $element-x $element-x $element-x $element-x $input
+    $element-x $separator $element-y
+    $token $element-x
+    `x:$short_fragment $element-y
+element: `~:$fragment `~:$fragment `~:$fragment `~:$favorite_fragment `(`~:$fragment)$separator$many `(`~:$short_fragment)$many `(`~:$fragment)? ($element-~) [$element-~] $token
+many: * +
+separator: , , ; =>
+fragment: expr expr ty pat pat_param path stmt block item meta vis $short_fragment $short_fragment $short_fragment
+favorite_fragment: expr expr ty pat pat_param path stmt block item meta tt ident literal lifetime vis
+short_fragment: tt tt ident literal lifetime
+token: a b 1 - & && | || < << > >> :: .. ..= _ mut self true 'a ! = # . ? *
+input: $sample_@favorite_fragment $sample_@favorite_fragment $sample_@fragment $token
+    $input $separator $input
+    $token $input
+    $input $token
+sample_tt: $token (a) [a,b] {} () ... -> <- <<= 1.0.1 a.0.1
+sample_ident: a b self Self crate fn async union dyn ghost spec pin own requires ensures final finally
+sample_literal: 1 -1 1u8 1.5 -1.5 1e3 true 'c' b'c' \"s\" b\"s\" r\"s\" 0x1f 1. 1_f32
+sample_lifetime: 'a 'static '_
+sample_path: a a::b ::a a<b> a::<b> a::b<c<d>> Fn(a)->b self::a
+sample_ty: $sample_path &a &&a [a;1] [a] (a) (a,b) () _ ! fn(a)->b <a>::b a!() a+b
+    dyn a + b
+    *const a
+    &'a mut a
+    impl a
+sample_expr: a $sample_literal a+b a<b a|b -a !a &a *a (a) a.b a(b) a[b] a? a..b .. ||a a=b [a;1] _ a::b a!() a{b} {a} break <a>::b
+    a as b
+    const { 1 }
+    if a { b } else { a }
+    'a: loop {}
+    { a } - 1
+sample_pat_param: a _ $sample_literal &a (a,b) [a,..] a(b) a{b} 1..=2 .. a::b a!()
+    ref mut a
+    a @ 1
+sample_pat: $sample_pat_param $sample_pat_param|$sample_pat_param |a
+sample_stmt: $sample_expr $sample_item
+    let a = 1
+sample_block: {} {a} {a;b}
+sample_item:
+    fn a() {}
+    struct a;
+    pub const a: b = 1;
+    #[a] use a::b;
+sample_meta: a a(b) a=\"s\" a::b
+sample_vis: pub pub(crate) pub(a)
+forwarder:
+    macro_rules! f { (`x:$favorite_fragment) => { m!($forwarded) }; (`(`x:tt)*) => { m!(`(`x)*) }; }
+forwarded: `x `x `x `x `x -`x (`x) &`x `x,`x `x::a `x<a> `x(a) `x|a `x+a `x!()
+matching_call: m!($input); f!($input); f!($sample_@favorite_fragment);
 
-favorite_owner: vector vector string map cell once shared table array
-new_vector: vec![loud(1),loud(2)]
-borrow_vector: $borrow_array $borrow_array $borrow_array $borrow_array o.as_slice() o.as_mut_slice() o.drain(..1) o.drain(..1).next()
-new_array: [loud(1),loud(2)]
-borrow_array: (&o) (&o[0]) (&o[..1]) (&o[0].key) o.iter() o.iter_mut() o.first() o.last_mut() o.get(1..) o.get_mut(..1) o.get_mut(0) o.split_at(1) o.split_at_mut(1) o.split_first() o.split_last_mut() o.chunks_mut(1) o.chunks_exact(1).remainder() o.split(|_|true) o.chunks(1) o.windows(1) o.iter().as_slice()
-    (&mut o)
-    (&mut o[0])
-    (&mut o[1..])
-    (match &mut o[..] { [_, rest @ ..] => rest, all => all })
-new_string: String::from(\"a,b\")
-borrow_string: o.as_str() (&*o) (&o[1..]) o.as_bytes() o.chars() o.bytes() o.char_indices() o.chars().as_str() o.trim() o.lines() o.split(',') \"a\".split(&o) \"a\".matches(o.as_str()) o.split_once(',') o.strip_prefix('a') o.get(1..) o.drain(..) o.rsplit(',') o.splitn(2,',') std::str::from_utf8(o.as_bytes()).ok() o.push('c')
-new_map:
-    { let mut m = $favorite_map::new(); m.insert(1u8, loud(1)); m }
-favorite_map: HashMap BTreeMap
-borrow_map: o.get(&1) o.get_mut(&1) o.iter() o.keys() o.values() o.range(..2) o.entry(1) o.iter_mut() o.values_mut() o.drain() o.first_key_value() o.entry(1).or_default()
-new_cell: RefCell::new(loud(1))
-borrow_cell: o.borrow() o.borrow_mut() o.try_borrow().ok() o.try_borrow_mut().ok() (&*o.try_borrow().ok().unwrap())
-new_once: OnceCell::<Loud>::new()
-borrow_once: o.get_or_init(||loud(1))
-new_shared: Arc::new(loud(1))
-borrow_shared: (&*o) (&o.key)
-    Arc::make_mut(&mut o)
-    (&mut o.key)
-new_table: Table(Guard(loud(1)),Guard(loud(2)))
-borrow_table: (&o[0]) (&o[0].key) o[0].0
-    (&mut *o[1])
-    (&mut o.1)
+part_splicing:
+    pub struct S<X>(pub X); pub const K: i32 = 3; pub fn twice(x: i32) -> i32 { x * 2 } $splice*1
+begin:
+    $nothing*0 pub fn all() { let mut a = 2; let mut l = loud(1); $nothing*0
+end:
+    $nothing*0 show(&a); $nothing*0 show(&l); $nothing*0 }
+splice:
+    macro_rules! m { (`x:$expression_fragment) => { $template }; } $begin show(&($around_call)); $end
+    macro_rules! m { (`(`x:tt)*) => { $template }; } $begin show(&($around_call)); $end
+    macro_rules! m { (`x:expr) => { $template }; } macro_rules! n { (`x:$expression_fragment) => { m!($template) }; } $begin show(&n!($argument)); $end
+    macro_rules! m { (`x:expr) => { $statement_template }; } $begin $statement_call*1 say($N); $end
+    macro_rules! m { (`x:stmt) => { $stmt_template }; } $begin m!($stmt); $nothing*0 show(&a); $end
+    macro_rules! m { (`x:$pattern_fragment) => { for v in [$subjects_@favorite_subject] { match v { $pattern_template_@favorite_subject => say($N), _ => say($N) } } }; } $begin m!($pattern); $end
+    macro_rules! p { () => { $pattern }; } macro_rules! m { (`x:pat) => { for v in [$subjects_@favorite_subject] { match v { $pattern_template_@favorite_subject => say($N), _ => say($N) } } }; } $begin m!(p!()); $end
+    macro_rules! p { () => { $pattern }; } $begin for v in [$subjects_@favorite_subject] { show(&matches!(v, $called_pattern)); } $end
+    macro_rules! m { (`x:$type_fragment) => { $type_template }; } $begin show(&m!($type)); $end
+    macro_rules! m { (`x:$name_fragment) => { $name_template }; } $begin show(&m!($name)); $end
+    $begin $assertion $end
+expression_fragment: expr expr expr tt literal block stmt
+template: 3*$hole -$hole 10-$hole $hole.pow(2) $hole.abs() !$hole $hole<3 $hole+$hole &$hole $hole..7 [$hole;2] twice($hole) (||$hole)() $hole<<1
+    $hole as u8
+    if $hole == 3 { 1 } else { 2 }
+    { $hole - 1 }
+    { $hole += 1; 0 }
+    match $hole { ref v => *v }
+hole: `x `x `x `(`x)*
+argument: a a+1 a-1 -3i32 -3 a|4 (a+1) {a+1} note($N,a) a<<1 K -a *&a
+    a as i8
+    if a > 1 { 5i32 } else { 6 }
+    { a += 1; a }
+    match a { _ => 3i32 }
+around_call: m!($argument) m!($argument)*2 -m!($argument) 20-m![$argument] m!{$argument}.clone() {m!($argument)-1} {m!{$argument}-1} m!(m!($argument))
+statement_template: `x `x; `x; {`x} {`x;} (`x); &`x; `x.key `x.key; show(&`x) show(&`x); `x;`x; `x=loud(2)
+    let _ = `x;
+    let _v = `x;
+    let _v = &`x;
+    let _v = (`x, 1);
+    let ref _v = `x;
+    let _v = `x; say($N)
+    match `x { _ => say($N) }
+    if let Some(_) = Some(&`x) { say($N) }
+    let _v = || { `x; };
+statement_call: m!($owner); m!($owner); m!{$owner} m![$owner]; {m!($owner)}; {m!{$owner}}; m!($owner).key;
+    let _ = m!($owner);
+    let _v = m!($owner);
+    let _v = &m!($owner);
+    if a > 1 { m!($owner) } else { m!($owner) };
+owner: l loud(2) &loud(2) Guard(loud(2)).0 *Guard(loud(2)) &loud(2).key l.clone() (&loud(2),) Some(&loud(2)) S(&loud(2))
+stmt_template: `x `x; `x;show(&a); {`x} `x;`x
+stmt: a+=1 loud(2) l
+    let a = a + 5
+    let _v = loud(2)
+    let _ = l
+pattern_fragment: pat pat pat_param tt literal expr ident path
+favorite_subject: number number reference slice slice tuple
+subjects_number: -1,1,2,3
+subjects_reference: &1,&2,&3
+subjects_slice: &[1][..],&[1,2],&[1,2,3] &[(1,)][..],&[(1,),(2,)],&[(1,),(2,),(3,)]
+subjects_tuple: (1,2,3),(3,2,1) (1,(2,3)),(3,(2,1))
+pattern_template_number: `x `x|3 `x..=2 ..`x (`x)
+    _w @ `x
+    `x if a > 1
+pattern_template_reference: `x &`x &(`x)
+pattern_template_slice: [`x] [_,`x] [`x,..] [`x,_] [(`x)] [_,(`x)]
+    [_, _w @ `x]
+pattern_template_tuple: (`x) (1,`x) (`x,1) (`x,..) (_,(`x)) (`x,)
+called_pattern: p!() &p!() [p!()] [_,p!()] (p!()) (1,p!()) p!()|3 [(p!())]
+pattern: 1 -1 1|2 _ a K .. .. 1..=2 (..) (1|2)
+type_fragment: ty ty tt ident path
+type: u8 i64 f32 (u8) Vec<u8> (u8,i8) Option<u8> String
+type_template: <`x>::default() `x::default() `x::MAX Vec::<`x>::new() std::mem::size_of::<(`x)>().min(8)
+    300 as `x
+    (3 as `x < 4 as `x)
+    (3 as `x << 2)
+name_fragment: ident tt path expr ty literal
+name: a K twice S Some key 0 l.key self::K Some::<u8> |v|v+1
+name_template: `x `x(1) `x(1).0 l.`x (5,6).`x ((5,6),7).`x.`x format!(\"{}\",`x) format!(\"{a}\",`x=9) format!(\"{a}{}\",`x)
+    { let `x = 8; a }
+    match 4 { `x => 1, _ => 2 }
+assertion:
+    $assert_comparison!($compared, $compared$message);
+    $assert!($compared == $compared$message);
+    show(&matches!($owner, $matched));
+    show(&vec![note($N, $owner); note($N, 2)]);
+assert: assert debug_assert
+assert_comparison: assert_eq assert_ne debug_assert_eq
+compared: l loud(1) loud(2) *Guard(loud(1)) loud(1).key
+message: $nothing , ,\"{}\",loud(3)
+matched: _ _v Loud{key:1|2,..}
+    ref v if key($N, v) > 1
 
-life: 'a 'a 'b 'b 'static
-outlives: $nothing $nothing 'a:'b 'a:'b 'b:'a 'a:'static
-hidden_bound: $nothing $nothing +$life +$life
-part_signature:
-    pub fn f<'a, 'b>(x: $parameter, y: &$life Loud) -> $returned where $outlives { $returning*4 panic!() }
-    pub fn f<'a, 'b>(x: $parameter, y: &$life Loud) -> $opaque where $outlives { $result }
-    pub fn f<'a, 'b, X: $parameter_bound>(x: X, y: &$life Loud) -> $opaque where $outlives { $result }
-    pub fn f<'a, 'b>(x: impl $parameter_bound, y: &$life Loud) -> $opaque { $result }
-parameter:
-    &$life Vec<Loud>
-    &$life mut Vec<Loud>
-    &$life [Loud]
-    &mut [Loud]
-parameter_bound: Any Any+$life IntoIterator
-    IntoIterator<Item = &$life mut Loud>
-returned: Iter<$life,Loud> IterMut<$life,Loud>
-    &$life Loud
-    &$life [Loud]
-    Vec<&$life Loud>
-    Result<(), &$life Loud>
-    Box<dyn Any$hidden_bound>
-opaque:
-    impl Any$hidden_bound
-    impl Any$hidden_bound
-    impl Iterator$hidden_bound
-    impl Iterator<Item = &$life Loud>$hidden_bound
-    impl Copy$hidden_bound
-    impl FnOnce() -> &$life Loud
-    Box<dyn Any$hidden_bound>
-    Option<impl Any$hidden_bound>
-returning:
-    if true { return $result; }
-    Err($result)?;
-result: x y 1u8 &x[0] &x[1..] x.iter() x.iter_mut() x.into_iter() x.into_iter().next() x.iter().collect() x.iter().chain([y]) x.iter().map(move|_|y) vec![y] Guard($result) Box::new($result) Box::new($result) Some($result) move||$result
-run_signature: $scenario-called
-new_called: $new_vector
-borrow_called:
-    f(&mut o, leak(loud(3)))
-    f(leak($new_vector), &o[0])
+part_hygiene:
+    pub fn c() -> u32 { $N } $nothing*0 $definition-m*1 $definition-n*1 pub fn all() { let mut a = $N; let mut b = $N; let start = $N; $plain*7 }
+variable: a a b
+macro: m n
+definition:
+    macro_rules! ~ { (`i:ident, `e:expr) => { $own*1 $written*4 }; }
+    macro_rules! ~ { (`i:$binder_fragment, `e:expr) => { { $own*1 $written*4 } }; }
+    macro_rules! define { (`o:ident, `d:ident) => { macro_rules! `d { (`i:ident, `e:expr) => { let mut `o = $N; $own*1 $written*2 $outer*1 $written*2 }; } }; } define!($variable, ~);
+own:
+    let mut a = $N; let mut b = $N;
+binder_fragment, `e:expr) => { { $written*4 } }; }
+    macro_rules! define { (`o:ident, `d:ident) => { let mut $variable = $N; macro_rules! `d { (`i:ident, `e:expr) => { $written*2 $outer*1 $written*2 }; } }; } define!($variable, ~);
+binder_fragment: ident tt
+outer: show(&`o);
+    let mut `o = $N;
+written_name: `i `i $variable $variable
+written_value: `e `e `e $written_name $written_name $N c()
+written: show(&$written_value); show(&$written_value); $written_name+=1000; println!(\"{$variable}\"); println!(\"{}\",$written_value);
+    let mut $written_name = $written_value + 10000;
+    let mut $written_name = $N;
+    let ($written_name, $written_name) = ($N, $N);
+    let c = || $N;
+    show(&(|$written_name: u32| $written_value)($N));
+    for $written_name in [$N] { show(&$written_value); }
+    match $N { $written_name => show(&$written_value), _ => {} }
+    'x: for _ in 0..2 { say($N); `e; say($N); }
+    for _ in 0..2 { `e; say($N); }
+    m!($written_name, $written_value);
+    println!(\"{a} {}\", $written_value, $written_name = $N);
+    { let std::ops::Range { start, end: _ } = $N..0; let end = `e; show(&std::ops::Range { start, end }); }
+plain: $macro_call $macro_call $macro_call show(&$variable);
+    let mut $variable = $N;
+    let c = || $N;
+    let start = $N;
+    'x: for $variable in [$N, $N] { $plain*2 say($N); }
+    { fn c() -> u32 { $N } $plain*2 }
+    (|| { $plain*2 })();
+macro_call:
+    $macro!($variable, $plain_value);
+plain_value: $variable $variable $variable $N c() start
+    { let $variable = $N; $variable }
+    if true { break 'x } else { 0 }
+    if true { continue } else { 0 }
+    { println!(\"{$variable}\"); 0 }
 
-part_variance:
-    pub trait G { type Of<X>; } impl G for u8 { type Of<X> = $around; } $nothing*0 pub struct W<X>(pub $around); $nothing*0 $conversion*4
-conversion:
-    mod m$N { use super::*; type A<'c, X> = $around_or_borrow; type B<'c> = $inner; fn f<'a: 'c, 'b: 'c, 'c>(x: A<'c, B<'a>>) -> A<'c, B<'b>> where $outlives { $converted } }
-    mod m$N { use super::*; type A<'c, X> = $around_or_borrow; fn f<'c>(x: A<'c, $unshared>) -> impl $marker { x } }
-marker: Send Sync Copy
-unshared: u8 Cell<u8> RefCell<u8> Arc<Cell<u8>> std::sync::MutexGuard<'c,u8>
-    *mut u8
-converted: x x x x x.into() x.clone()
-around: X Option<X> Vec<X> Box<X> Arc<X> Cell<X> RefCell<X> OnceCell<X> UnsafeCell<X> std::sync::Mutex<X> VecDeque<X> BinaryHeap<X> HashMap<u8,X> BTreeMap<X,u8> HashSet<X> [X;2] fn(X) fn()->X std::vec::IntoIter<X> std::array::IntoIter<X,2> std::ops::Range<X> std::marker::PhantomData<X> std::ptr::NonNull<X> std::thread::JoinHandle<X>
-    *mut X
-    *const X
-    Box<dyn Fn(X)>
-    Box<dyn Iterator<Item = X>>
-around_or_borrow: $around $around $around $around $around W<X> W<X> Iter<'c,X> IterMut<'c,X> Ref<'c,X> RefMut<'c,X> std::sync::MutexGuard<'c,X> hash_map::Entry<'c,u8,X> hash_map::OccupiedEntry<'c,u8,X> hash_map::VacantEntry<'c,X,u8> std::slice::Chunks<'c,X> std::slice::ChunksMut<'c,X> std::vec::Drain<'c,X> hash_map::IterMut<'c,u8,X> std::collections::btree_map::Entry<'c,u8,X>
-    <u8 as G>::Of<X>
-    &'c [X]
-    &'c mut [X]
-    &'c mut X
-inner: Iter<'c,u8> std::str::Chars<'c>
-    &'c u8
-    &'c u8
-    &'c str
-    &'c mut [u8]
-    Box<dyn Any + 'c>
-    fn(&'c u8)
-run_variance:
+part_scope:
+    $scoped_definition*1 $scoped*6 pub fn all() { $scoped_call*6 }
+scoped_definition:
+    macro_rules! $macro { () => { $N }; }
+    macro_rules! $macro { () => { $N }; }
+    macro_rules! n { () => { m!() + 1000 }; }
+    macro_rules! $macro { () => { $prefix$function() + 1000 }; }
+    macro_rules! $standard { (`(`x:tt)*) => { $N }; }
+    macro_rules! define { (`x:ident) => { macro_rules! $defined { () => { $N }; } }; } define!($macro);
+defined: `x m
+standard: vec format matches
+prefix: $nothing $nothing self:: inner::
+function: f g h
+scoped: $scoped_definition $scoped_definition
+    pub fn $function() -> u32 { $scoped_value }
+    pub mod inner { use support::*; $scoped*3 }
+    pub(crate) use $macro as $alias;
+    use inner::*;
+    use super::*;
+alias: m n k vec
+scoped_value: $N $macro!() $macro!() $macro!() $prefix$alias!() $standard!(\"1\")
+scoped_call: show(&$prefix$function()); show(&$scoped_value);
 
-part_family:
-    pub trait L { type Of<'a>$family_bound $family_where; fn lend<'a>(&'a mut self) -> Self::Of<$own_life>; } $nothing*0 impl<X: $content_bound> L for Vec<X> { type Of<'a> = $lent $family_where; fn lend<'a>(&'a mut self) -> $lent_result { $lending_@favorite_loan } } $nothing*0 $family_user*2
-family_bound: $nothing $nothing :Copy :'a :'static :IntoIterator
-family_where: $nothing
-    where Self: 'a
-    where Self: 'a
-    where Self: 'static
-own_life: 'a 'a 'a 'static
-content_bound: Any Any 'static
-favorite_loan: shared unique guarded iterator
-lent: $lent_@favorite_loan
-lent_iterator: IterMut<$own_life,X>
-lent_shared:
-    &$own_life X
-lent_unique:
-    &$own_life mut X
-lent_guarded:
-    Guard<&$own_life X>
-lent_result: Self::Of<'a> Self::Of<$own_life> $lent
-lending_iterator: self.iter_mut()
-lending_shared: &self[0]
-lending_guarded: Guard(&self[0])
-lending_unique:
-    &mut self[0]
-family_user:
-    pub fn g<'a, 'b, T: L>(x: &'a mut T) -> T::Of<$life> where $outlives { x.lend() }
-    pub fn g<'a, 'b, T: L + $content_bound>(x: &'a mut T) -> $opaque where $outlives { $family_result }
-    pub fn g<'a, 'b, T: L<Of<$life> = &$life Loud> + $content_bound>(x: &'a mut T) -> &$life Loud { x.lend() }
-    pub fn g<'a, 'b, T: 'static + for<'c> L<Of<'c> = &'c Loud>>(x: &'a mut T) -> &$life Loud { x.lend() }
-    pub fn h$N<T: L>(make: fn() -> T) { $scenario-generic*1 }
-    pub fn h$N<'a, 'b, T: L + 'static>(x: T::Of<$life>) -> T::Of<$life> where $outlives { x }
-family_result: x.lend() Box::new(x.lend()) Some(x.lend())
-new_generic: make()
-borrow_generic: o.lend()
-run_family: $scenario-lender
-new_lender: $new_vector
-borrow_lender: o.lend()
-    g(&mut o)
+part_repeating:
+    macro_rules! m { (`k:tt: `(`x:literal [`(`y:expr),* `(,)?] `(=> `z:literal)?);*) => { $repeated*2 }; } $nothing*0 pub fn all() { $nothing*0 m!($N: $rows); $nothing*0 m!($N: $rows); $nothing*0 }
+rows: $row $nothing $row;$row $row;$row;$row
+row: $N[$cells] $N[$cells]=>$N
+cells: $nothing $N $N,$N $N,$N, $N-1,$N,$N
+leaf: `k `x `y `z
+repeated:
+    `(show(&($leaf, $leaf));)*
+    `(`(show(&($leaf, $leaf));)$repeat)*
+    `(show(&`x); `(show(&$leaf);)$repeat `(show(&$leaf);)$repeat)*
+    show(&(0 `(- `x `(- $leaf)$repeat)*));
+    show(&[`([`($leaf),*].len()),*]);
+    show(&[0, `(`($leaf,)*)*]);
+    show(&(`(`x)-*));
+    `(show(&[`(`x),*]);)*
+repeat: * * + ?
 
-part_launder:
-    pub trait Lasting: 'static {} impl<X: 'static> Lasting for X {} $nothing*0 $launderer
-run_launder:
-launderer:
-    pub trait L { type Of<X>: @promise $condition-X; fn get<X>(x: X) -> Self::Of<X> $condition-X; } $nothing*0 impl L for u8 { type Of<X> = X $condition-X; fn get<X>(x: X) -> $named_or-X $condition-X { x } } $nothing*0 pub fn f<'a, T: L>(_: T, x: &'a Loud) -> $lasting { Box::new(T::get(x)) }
-    pub trait L { type Of<'c>: @promise $condition-Self; fn get<'c>(self) -> Self::Of<'c> $condition-Self; } $nothing*0 impl<X> L for X { type Of<'c> = X $condition-X; fn get<'c>(self) -> $lent_or-X $condition-X { self } } $nothing*0 pub fn f<T: L>(x: T) -> $lasting { Box::new(x.get()) }
-    pub trait L { type Of<'c>: @promise $life_condition; fn get<'c>(x: &'c Loud) -> Self::Of<'c> $life_condition; } $nothing*0 impl L for u8 { type Of<'c> = B<'c> $life_condition; fn get<'c>(x: &'c Loud) -> $lent_or-B $life_condition { x } } $nothing*0 type B<'c> = &'c Loud; $nothing*0 pub fn f<'a, T: L>(_: T, x: &'a Loud) -> $lasting { Box::new(T::get(x)) }
-    pub trait L { type Of<X>: @promise $condition-X; } $nothing*0 impl L for u8 { type Of<X> = X $condition-X; } $nothing*0 $receiver*1 pub fn f<'a>(x: &'a Loud) -> $lasting { $passing }
-    pub fn hide<X>(x: X) -> impl Any + $promise $condition-X { x } $nothing*0 pub fn f<'a>(x: &'a Loud) -> $lasting { Box::new($hiding) }
-favorite_promise: 'static 'static Lasting
-promise: $favorite_promise $favorite_promise 'static
-condition: $nothing
-    where ~: $favorite_promise
-    where ~: $favorite_promise
-    where Vec<~>: $favorite_promise
-life_condition: $nothing
-    where 'c: 'static
-    where &'c Loud: $favorite_promise
-named_or: Self::Of<X> ~
-lent_or: Self::Of<'c> ~
-lasting:
-    Box<dyn Any>
-    impl Any + 'static
-receiver:
-    fn g<T: L, X>(x: T::Of<X>) -> Box<dyn Any> $condition-X { Box::new(x) }
-    fn g<T: L, X>(x: impl Into<T::Of<X>>) -> Box<dyn Any> $condition-X { let y: T::Of<X> = x.into(); Box::new(y) }
-    fn g<T: L<Of<X> = X>, X>(x: X) -> Box<dyn Any> $condition-X { let y: T::Of<X> = x; Box::new(y) }
-    struct H<T: L, X>(T::Of<X>) $condition-X; fn g<T: L, X>(x: H<T, X>) -> Box<dyn Any> $condition-X { Box::new(x.0) }
-passing: g::<u8,&Loud>(x) g::<u8,&Loud>(x) g::<u8,&Loud>(H(x)) Some(x).map(g::<u8,&Loud>).unwrap() (|v|g::<u8,&Loud>(v))(x)
-hiding: hide(x) Some(x).map(hide) (|v|hide(v))(x) hide(hide(x)) hide(move||x)
-
-part_operator:
-    pub struct R<'a>(pub &'a Loud); pub struct Q<'a>(pub &'a Loud); $operator_@favorite_operator*1
-favorite_operator: add index deref from iterate
-operator_add:
-    impl<'a, 'b> Add<&$life Loud> for R<$life> { type Output = &$life Loud; fn add(self, y: &$life Loud) -> $output { $operand } }
-output: Self::Output
-    &$life Loud
-operand: y self.0 leak(loud(3))
-using_add: (R(&o)+leak(loud(3))) (R(leak(loud(3)))+&o)
-operator_index:
-    impl<'a, 'b> Index<&$life Loud> for R<$life> { type Output = Loud; fn index(&self, y: &$life Loud) -> &Loud { $operand } }
-using_index: (&R(&o)[leak(loud(3))]) (&leak(R(leak(loud(3))))[&o])
-operator_deref:
-    impl<'a> Deref for R<$own_life> { type Target = &$own_life Loud; fn deref(&self) -> &&$own_life Loud { &self.0 } }
-using_deref: (*R(&o)) (&R(&o).key)
-operator_from:
-    impl<'a, 'b> From<R<$life>> for Q<$life> { fn from(y: R<$life>) -> Q<$life> { Q(y.0) } }
-    impl std::fmt::Debug for R<'_> { $formatting } impl std::fmt::Display for R<'_> { $formatting } impl<'a> std::error::Error for R<$own_life> {}
-formatting:
-    fn fmt(&self, _: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { Ok(()) }
-using_from: Q::from(R(&o))
-    (|| -> Result<(), Q> { Err(R(&o))? })()
-    Box::<dyn std::error::Error>::from(R(&o))
-operator_iterate:
-    impl<'a> Iterator for R<$own_life> { type Item = &$own_life Loud; fn next(&mut self) -> Option<&$own_life Loud> { Some(self.0) } }
-using_iterate: R(&o).next() R(&o).take(1)
-    'b: { for v in R(&o) { break 'b v; } panic!() }
-run_operator: $scenario-operand
-new_operand: loud(1)
-borrow_operand: $using_@favorite_operator
-
-part_promotion:
-    pub const fn one() -> u8 { 1 } pub const N: u8 = 1; pub const L: Loud = Loud { key: 1, id: 77 }; pub const O: Option<Loud> = None; pub const P: Option<Loud> = Some(L); $nothing*0 pub trait K { const C: Self; } impl K for Loud { const C: Loud = L; } $nothing*0 pub fn k<X: K + 'static>() -> &'static X { &X::C }
-run_promotion: $promotion*4
-promotion:
-    { let r: &'static _ = &$constant; same(&r, &r); }
-    { let r: &'static mut _ = &mut $constant; same(&r, &r); }
-constant: 1u8 N one() L O P L.key Loud::C ($constant+$constant) (1/$constant) [$constant] [$constant;2] [$constant][0] [$constant][..] ($constant,1) ($constant,1).1 Some($constant) Guard($constant) Cell::new($constant) (0..$constant) (0..=$constant) &$constant *&$constant {$constant} String::new() \"a\"[..] const{$constant}
-    if true { $constant } else { $constant }
+part_items:
+    pub trait T { fn f() -> u32 { $N } fn m(&self) -> u32 { $N } } pub struct S(pub u32); $nothing*0 macro_rules! m { (`i:ident, `t:ty, `e:expr, `v:vis, `(#[`a:meta])*) => { $item*3 }; } $nothing*0 m!($item_name, $item_type, $item_value, $visibility, $attribute); $nothing*0 mod fallback { pub fn f(_: u32, _: u32) -> u32 { $N } pub const a: u32 = $N; } use fallback::*; $nothing*0 pub fn all() { $item_use*6 }
+item_name: a f m b
+item_type: S u8 u32 (S)
+item_value: $N 1+2 a b self::a
+visibility: $nothing pub pub(crate) pub(self)
+attribute: $nothing $nothing #[inline]
+item:
+    `(#[`a])* `v fn `i(_: u32, _: u32) -> u32 { `e * 2 }
+    `(#[`a])* `v fn f(`i: u32, b: u32) -> u32 { `e + b * 1000 }
+    `(#[`a])* `v const `i: u32 = `e * 2;
+    `(#[`a])* impl T for `t { fn `i(&self) -> u32 { `e } }
+    impl T for `t { `(#[`a])* fn m(&self) -> u32 { let b = $N; `e } }
+    impl S { `(#[`a])* `v fn `i(&self) -> u32 { self.0 + `e } }
+    pub enum E { `(#[`a])* `i = `e * 2, Last }
+    pub type A = [u8; `e * 2];
+item_use: show(&f(1,2)); show(&a); show(&S(1).m()); show(&1u8.m()); show(&1u32.m()); show(&std::mem::size_of::<A>());
+    show(&(E::Last as u32));
 ";

@@ -1,34 +1,48 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `refined/narrow.rt` says.
+-- What `gap.rt` says.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.core.specs.Numbers.Elementary use AlmostRounds
-from Rattle.core.specs.Numbers.Elementary.Marks use place
-use Rattle.core.specs.Numbers.Elementary.Models.Ops
-from RattleFloats.Ieee use Float, binary32, binary64, of_bits
-from RattleIeee.Convert use rounded
-from RattleIeee.Float use canonicalize, with_sign
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from Prim.Native.Nat use ℕ, ◌*◌ as ◌*ℕ◌, ◌<◌ as ◌<ℕ◌, ◌^◌, ◌≤◌ as ◌≤ℕ◌
+from Rattle.core.specs.Numbers.Elementary.Marks use IsPositive, place
+from Rattle.core.specs.Numbers.Elementary.Refined.Comparisons use IsModerate, IsRatio, power
+from Rattle.core.specs.Numbers.Elementary.Roots use units
+from reals.Dedekind.Real use ℝ_field
 use reals.Field.CompleteField as R
-from reals.Field.CompleteField use ◌≤◌ as ◌≤ℝ◌
-from std.Bool use false
+from reals.Field.CompleteField use ◌-◌ as ◌-ℝ◌, ◌≤±◌
+from std.Bool use Bool, cond
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
-abbrev pub nudged : (guess : Float) (factor : ℕ) → Float
-nudged guess factor =
-    rounded binary32 (Ops.◌*◌ (canonicalize (with_sign false guess)) (Ops.lit factor))
+abbrev pub AreGiven : (base exponent value : ℕ) → Type 0
+AreGiven base exponent value = IsPositive base × IsModerate exponent × IsPositive value
 
-abbrev pub NarrowsClearly : Float → Type 0
-NarrowsClearly guess = nudged guess 0x3feffffffffffff8 ≡ nudged guess 0x3ff0000000000004
+abbrev pub IsExact : (base : ℕ) (is_negative : Bool) (exponent value : ℕ) → Type 0
+IsExact base s exponent value = power base s exponent -ℝ R.rat (place value) ≤± R.𝟘
 
--- The value is below the next mark that might be a tie, if there is one.
-abbrev pub IsBeforeNext : ℝ → (start : ℕ) → Type 0
-IsBeforeNext v start =
-    ((start % 2 ^ 27 ≡ 0) × (start < 0xffe0000000000000))
-    × (start + 2 ^ 27 < 0xffe0000000000000 → ¬ (R.rat (place (start + 2 ^ 27)) ≤ℝ v))
+pub record Gap : Type 0 where
+  pub over : ℕ
+  pub under : ℕ
+  pub value : ℕ
+  pub p : ℕ
+  pub q : ℕ
 
-abbrev pub NarrowsAlike : ℝ → (mark : ℕ) → Type 0
-NarrowsAlike v mark = AlmostRounds binary32 v (rounded binary32 (of_bits binary64 (mark / 2)))
+abbrev pub left : Gap → ℕ
+left it = units it.over ^ it.p *ℕ units 0x7fe0000000000000 ^ it.q
+
+abbrev pub right : Gap → ℕ
+right it = units it.under ^ it.p *ℕ units it.value ^ it.q
+
+abbrev pub IsInRange : Gap → Type 0
+IsInRange it =
+    (IsPositive it.over × IsPositive it.under × IsPositive it.value)
+    × ((0 <ℕ it.p) × (it.p ≤ℕ 2 ^ 64) × (0 <ℕ it.q) × (it.q ≤ℕ 2 ^ 116))
+    × ((it.over ≡ 0x7fe0000000000000) ⊎ (it.under ≡ 0x7fe0000000000000))
+
+pub record IsGapOf (base : ℕ) (is_negative : Bool) (exponent value : ℕ) (it : Gap) : Type 0 where
+  pub range : IsInRange it
+  pub ratio : IsRatio exponent it.p it.q
+  pub marks :
+      (it.over ≡ cond is_negative 0x7fe0000000000000 base)
+      × (it.under ≡ cond is_negative base 0x7fe0000000000000)
+      × (it.value ≡ value)

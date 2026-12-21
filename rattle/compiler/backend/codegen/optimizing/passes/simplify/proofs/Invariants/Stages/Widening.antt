@@ -2,31 +2,29 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Widening {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-from Rattle.equation_func.specs.Views use StateOk
+mod Steps {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Tidying
+pub mod Runs
+pub mod Round
+pub mod Reshaping
+pub mod Numbering
+pub mod Moving
+pub from Rattle.simplify.crate.invariants.Steps.Moving {𝓁} use
+    steps-moving-delay_lines, steps-moving-sink_lines
+pub from Rattle.simplify.crate.invariants.Steps.Numbering {𝓁} use steps-numbering-number_with_less
+pub from Rattle.simplify.crate.invariants.Steps.Reshaping {𝓁} use
+    steps-reshaping-add_rooms, steps-reshaping-part_copies, steps-reshaping-unswitch_loops
+pub from Rattle.simplify.crate.invariants.Steps.Round {𝓁} use steps-round-flatten_unrolled
+pub from Rattle.simplify.crate.invariants.Steps.Runs {𝓁} use steps-runs-add_rooms
+pub from Rattle.simplify.crate.invariants.Steps.Tidying {𝓁} use steps-tidying-part_entries
+from Prim.Native.Nat use ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Bounds.Lent use SavedSized, Stepped
-from Rattle.simplify.specs.View use Analyzed
+from Rattle.simplify.specs.Bounds.Lent use Stays
 
-abbrev pub stages-widening-optimize_loops : goal.stages-widening-optimize_loops-given {0}
-stages-widening-optimize_loops = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at.
-          Stepped now.args.f.old now.f.old now.spare.old now.s.old
-          × StateOk now.eq.old.state
-          × Analyzed now.s.old.analyses now.f.old
-          × SavedSized now.back.old;
-}
-
-abbrev pub stages-widening-unroll_fully : goal.stages-widening-unroll_fully-given {0}
-stages-widening-unroll_fully = record {
-  loop-depth = λ now.
-      (now.depth ≤ 3)
-      × Stepped now.f-initial.old now.f.old now.spare.old now.s.old
-      × StateOk now.eq.old.state
-      × Analyzed now.s.old.analyses now.f.old;
-  loop-depth-measure = λ now. 3 - now.depth;
+abbrev pub steps-start_copy : goal.steps-start_copy-given {0}
+steps-start_copy = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. (b-at ≤ now.f.now.nblocks) × Stays now.s-initial.old now.s.old;
 }

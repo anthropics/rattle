@@ -1,544 +1,374 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Code: a text under binders is read as its *skeleton*, the text with a variable for each largest part that names none of its
-//! binders, and these parts are read as terms.
+//! Terms that compute once an equation tells the form of a part.
 
-use super::Search;
-use super::terms::{Code, Head, N};
-use super::trail::kept;
-use antt_values::{Binder, DIM, DataId, Kind, Lenv, Levels, Map, Node, Scope, Set, Tm, Val};
-use std::rc::Rc;
+use super::equal::COMPUTED;
+use super::facts::From;
+use super::says::Says;
+use super::terms::{Brought, Head, N};
+use super::told::Count;
+use super::trail::{Number, Once, Row, Stack, undone};
+use super::{Search, Try};
+use crate::omega::kit::K;
+use antt_values::{Tag, Val};
 
-/// The nodes of a text past which it is not taken apart.
-const VERY_LONG: u64 = 1_000;
+/// The greatest numeral, told by an equation, at which a recursion runs at once.
+const RUNS: i128 = 1_000;
 
-/// A closure's text, taken apart.
-pub struct Plan {
-    /// its free variables, in their order, stand for the parts
-    pub skeleton: Tm,
-    /// as terms of the closure's environment
-    pub parts: Vec<Part>,
-}
+/// How many terms a row of computations may bring at once, and how often that is doubled while other means wait.
+const ROW: u32 = 64;
+const DOUBLED: u64 = 2;
+/// How many terms all rows together may bring at once, since a row may branch.
+const WIDE: u64 = 2_000;
+/// The steps that one turn of a recursion is taken to cost.
+const A_TURN: i128 = 2;
 
-#[derive(Clone, Copy)]
-pub struct Part {
-    pub text: Tm,
-    /// a variable or a field of one, a literal, a constant: it takes no computing
-    pub plain: bool,
-    /// it stands in a type on which the rest may depend
-    pub leaned_on: bool,
-}
+/// The steps within which a term computes at once.
+const QUICK: u64 = 10_000;
 
-#[derive(Default)]
-pub struct Codes {
-    plans: Map<(Tm, Lenv, bool), Rc<Plan>>,
-    /// for each skeleton, the first plan that gave it
-    pub first: Map<Tm, Rc<Plan>>,
-    levelless: Map<Tm, Tm>,
-    silent: Set<(Tm, Tm, bool)>,
-}
+/// The terms that stand for parts, each with the position of the part.
+type By = [Option<(u32, N)>; 2];
 
-/// How far parts are taken out.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct Mode {
-    /// calls, literals and constants too, and not only variables and their fields
-    all: bool,
-    leaned_on: bool,
-}
-
-/// A part of the text of a closure, and its value.
-struct Use {
-    at: Scope,
-    part: Tm,
-    v: Val,
-}
-
-struct Walk {
-    lv: Lenv,
-    /// Each place has a part of its own, so that the skeleton does not depend on whether two parts are written alike. Not so in a
-    /// long text, nor as a rule in cases.
-    each: bool,
-    parts: Vec<Part>,
-    place: Map<Tm, u32>,
-    done: Map<(Tm, u32, Mode), Tm>,
+undone! {
+    pub struct Computed {
+        /// applications, each with a function at which it was computed
+        applied: Once<(N, N)>,
+        /// for a term that has computed to an application: the number of that, plus one
+        came_to: Row<u32>,
+        /// values whose proofs have been taken in as facts
+        held: Once<N>,
+        /// for a term: how many terms were brought by the row of computations that led to it, each on what the one before had brought;
+        /// one step counts for a quarter of `ROW` at most
+        after: Row<u32>,
+        /// for a term: how many turns of recursions, at values that cases gave, have led to it
+        pub(super) turns: Row<u8>,
+        /// how often the length allowed to such a row has been doubled
+        doubled: Number,
+        /// how many terms computing had brought when the equations were last taken up
+        pub(super) began: Number,
+        /// terms whose turn has not come, and how many of them have been taken up again
+        put_off: Stack<N>,
+        taken_up: Number,
+        /// recursions at long numerals, likewise
+        long: Stack<(N, N)>,
+        run: Number,
+        /// and computations that were not quick
+        slow: Stack<(N, By)>,
+        resumed: Number,
+    }
 }
 
 impl Search<'_, '_, '_> {
-    /// Two codes that were read have different skeletons, and would have one under `Means::parts`.
-    pub fn codes_may_meet(&mut self) -> bool {
-        let outer = std::mem::replace(&mut self.how.means.parts, true);
-        let mut met = Map::default();
-        let found = (0..self.terms.len() as u32).map(N).any(|n| {
-            let (Head::Code(code, now), closure) = (self.head(n), self.node(n).val) else {
-                return false;
-            };
-            self.tc.m.is_closure(closure) && {
-                let then = self.code_plan(code, closure).skeleton;
-                let [now, then] = [now, then].map(|t| self.levelless(t));
-                *met.entry(then).or_insert(now) != now
-            }
-        });
-        self.how.means.parts = outer;
-        found
-    }
-
-    pub(super) fn code_plan(&mut self, code: Code, closure: Val) -> Rc<Plan> {
-        let (text, lv) = (self.tc.m.text_in(closure), self.tc.m.scope_of(closure).lv);
-        if let Some(known) = (self.terms.codes.plans).get(&(text, lv, self.how.means.parts)) {
-            return known.clone();
-        }
-        if let Some(plan) = self.its_own_skeleton(code, text, lv) {
-            return self.keeps((text, lv), plan);
-        }
-        let (written, text) = (text, self.tc.m.as_computed(text));
-        let (parts, place, done) = Default::default();
-        let short = self.tc.m.terms.weight(text) < u8::MAX;
-        let each = short && (code != Code::Cases || self.how.means.parts);
-        let w = &mut Walk {
-            lv,
-            each,
-            parts,
-            place,
-            done,
-        };
-        let all = self.how.means.parts || short;
-        let mode = Mode {
-            all,
-            leaned_on: false,
-        };
-        let skeleton = match (code, self.tc.m.node(text)) {
-            (Code::Cases, Node::App(..)) => self.cases(w, text, 0, mode, true),
-            (Code::Pi, Node::Pi(a, b)) => {
-                let leaned_on = self.tc.m.terms.mentions(b, 0, 1);
-                let a = self.part(w, a, 0, Mode { leaned_on, ..mode });
-                let b = self.a_type_in(w, b, 1, mode);
-                self.tc.mk(Node::Pi(a, b))
-            }
-            (Code::RecTy, Node::RecTy(labels, fields)) => {
-                let named = self.tc.m.named_later(fields);
-                let each =
-                    |((&t, k), leaned_on)| self.a_type_in(w, t, k, Mode { leaned_on, ..mode });
-                let fields = Vec::from_iter(fields.iter().zip(0..).zip(named).map(each));
-                self.tc.mk(Node::RecTy(labels, &fields))
-            }
-            _ => self.over_skeletons(w, text, 0, mode),
-        };
-        let skeleton = self.at_levels(skeleton, lv.levels());
-        let skeleton = self.tc.unnamed(skeleton);
-        let parts = std::mem::take(&mut w.parts);
-        self.keeps((written, lv), Plan { skeleton, parts })
-    }
-
-    fn keeps(&mut self, (text, lv): (Tm, Lenv), plan: Plan) -> Rc<Plan> {
-        let (plan, codes) = (Rc::new(plan), &mut self.terms.codes);
-        (codes.first.entry(plan.skeleton)).or_insert_with(|| plan.clone());
-        (codes.plans).insert((text, lv, self.how.means.parts), plan.clone());
-        plan
-    }
-
-    /// A very long text is its own skeleton, over its variables.
-    fn its_own_skeleton(&mut self, code: Code, text: Tm, lv: Lenv) -> Option<Plan> {
-        let terms = self.tc.m.terms;
-        let takes = matches!(code, Code::Lam | Code::Cases) && terms.weight(text) == u8::MAX;
-        let size = takes.then(|| terms.sizes(text, VERY_LONG))?;
-        self.toil(size.0);
-        size.1.is_none().then_some(())?;
-        let types = match (code, terms.node(text)) {
-            (Code::Cases, Node::App(e, args)) if let Node::Elim(d, ..) = terms.node(e) => {
-                &args[..self.tc.m.data(d).params.len() + self.tc.m.data(d).sorts.len()]
-            }
-            _ => &[],
-        };
-        let free = Vec::from_iter(self.tc.m.free(text, false));
-        let part = |x| Part {
-            text: self.tc.m.out().var(x),
-            plain: true,
-            leaned_on: types.iter().any(|&t| terms.mentions(t, x, x + 1)),
-        };
-        let parts = free.into_iter().map(part).collect();
-        let skeleton = self.at_levels(text, lv.levels());
-        Some(Plan { skeleton, parts })
-    }
-
-    fn a_type_in(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode) -> Tm {
-        match self.tc.m.names_inner(t, under as usize) {
-            true => self.skeleton(w, t, under, mode),
-            false => self.part(w, t, under, mode),
+    pub(super) fn look_again(&mut self, n: N) {
+        let may = matches!(
+            self.head(n),
+            Head::App | Head::Op(_) | Head::Suc | Head::Proj(_) | Head::Elim(_)
+        );
+        if may && !self.is(n, COMPUTED) {
+            self.equal.may_compute.push(n);
         }
     }
 
-    /// The variable that stands for `t`, which names none of the innermost `under` binders.
-    fn part(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode) -> Tm {
-        let text = match under > 0 && self.tc.m.terms.loose(t) > 0 {
-            true => self.tc.m.substitute(t, &|m, x| m.out().var(x - under)),
-            false => t,
-        };
-        let plain = self.is_a_path(t) || self.tc.m.terms.children(t).is_empty();
-        if w.each {
-            w.place.remove(&text);
+    pub(super) fn compute(&mut self, n: N) -> Try {
+        if self.is(n, COMPUTED) {
+            return Ok(());
         }
-        let k = *w.place.entry(text).or_insert_with(|| {
-            w.parts.push(Part {
-                text,
-                plain,
-                leaned_on: false,
+        if self.may_wait() && self.waits_its_turn(n) {
+            self.computed.put_off.push(n);
+            return Ok(());
+        }
+        let first = self.form(self.kid(n, 0));
+        match (self.head(n), first.map(|it| (it, self.head(it)))) {
+            (Head::App, Some((it, _))) if self.node(it).val.tag() == Tag::Lam => {
+                for f in self.class(self.kid(n, 0)) {
+                    let lam = self.node(f).val.tag() == Tag::Lam;
+                    if lam && self.computed.applied.insert((n, f)) {
+                        self.computes_at(n, [Some((0, f)), None]);
+                    }
+                }
+            }
+            // (a function has computed to a call that is short of this argument)
+            (Head::App, None)
+                if let Some(f) = self.computed.came_to.get(self.kid(n, 0).0).checked_sub(1)
+                    && self.computed.applied.insert((n, N(f))) =>
+            {
+                self.computes_at(n, [Some((0, N(f))), None])
+            }
+            (Head::Suc, Some((it, Head::Num(_)))) => self.once(n, [Some((0, it)), None]),
+            (Head::Op(_), _) => self.operates(n),
+            (Head::Proj(_), Some((it, Head::Rec(_))))
+            | (Head::Elim(_), Some((it, Head::Con(_) | Head::Num(_) | Head::Suc | Head::Lit(_)))) =>
+            {
+                let long = (self.numeral(it)).is_some_and(|k| k.to_i128().is_none_or(|k| k > RUNS));
+                if long && self.recurs(n) {
+                    self.computed.long.push((n, it));
+                    return Ok(());
+                } else if self.is_leaned_on(n, 0) {
+                    self.becomes(n, COMPUTED);
+                    return self.computes_across(n, it);
+                }
+                self.once(n, [Some((0, it)), None]);
+                return self.know_what_it_holds(it);
+            }
+            _ if self.lines.some_move.0 => return self.carry(n),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub(super) fn waits_its_turn(&self, n: N) -> bool {
+        let (after, doubled) = (
+            self.computed.after.get(n.0),
+            self.computed.doubled.0.min(31),
+        );
+        let wide = (self.equal.computed.0 - self.computed.began.0) >> doubled >= WIDE;
+        after >> doubled >= ROW || wide && after >= ROW / 4
+    }
+
+    /// Joins a call of a function with the call of each function that is known equal to it and written otherwise, which keys may fit.
+    pub fn call_equal_functions(&mut self) -> bool {
+        let mut more = false;
+        for n in self.equal.seen.so_far() {
+            self.toil(1);
+            let f = (self.head(n) == Head::App).then(|| self.kid(n, 0));
+            for g in f.map_or(Vec::new(), |f| self.class(f)).into_iter().skip(1) {
+                let named = matches!(self.head(g), Head::App | Head::Const(..) | Head::Var(..));
+                let own = self.kid(n, 0);
+                let other = self.top(own) != self.top(g) || !self.congruent(own, g);
+                if named && other && self.computed.applied.insert((n, g)) {
+                    self.computes_at(n, [Some((0, g)), None]);
+                    more = true;
+                }
+            }
+        }
+        more
+    }
+
+    /// Takes in the proofs that a value of a sum of statements, such as a decision, holds of its side.
+    fn know_what_it_holds(&mut self, it: N) -> Try {
+        let Head::Con(c) = self.head(it) else {
+            return Ok(());
+        };
+        let written = |&n: &N| !matches!(self.head(n), Head::Var(..) | Head::Num(_) | Head::Con(_));
+        if !(self.typed(c) && self.fields(it).iter().any(written) && self.computed.held.insert(it))
+        {
+            return Ok(());
+        }
+        let ty = self.type_of(it);
+        let says = ty.some().map(|ty| self.stated(ty));
+        let sides = says
+            .filter(|&it| self.says(it) == Says::Sum)
+            .map(|it| self.sides(it));
+        let at = self.tc.m.con_ref(c).at as usize;
+        let side = sides.and_then(|it| it[at].clone()).unwrap_or_default();
+        for (&says, field) in side.iter().zip(self.fields(it).to_vec()) {
+            if let Says::Eq(..) | Says::Le(..) | Says::Implies(..) = self.says(says) {
+                let by = self.val(self.shown(field), self.ty(says));
+                self.know(says, by, From::Case)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn once(&mut self, n: N, by: [Option<(u32, N)>; 2]) {
+        self.becomes(n, COMPUTED);
+        self.computes_at(n, by);
+    }
+
+    /// The value of the term with these terms in place of its parts.
+    pub(super) fn with_parts(&mut self, n: N, by: &[(u32, N)]) -> Val {
+        let mut parts = Vec::from_iter(self.kids(n).iter().map(|&it| self.shown(it)));
+        (by.iter()).for_each(|&(k, it)| parts[k as usize] = self.shown(it));
+        self.rebuilt(n, &parts)
+    }
+
+    /// Reads a value to which the terms `n` have led, at the longest of their chains of instances.
+    pub(super) fn read_from(&mut self, n: &[N], v: Val, ty: Val) -> N {
+        let chain = n.iter().map(|&it| self.node(it).chain).max().unwrap_or(0);
+        let brought = Brought {
+            chain,
+            by_the_text: false,
+            tall: 0,
+        };
+        let outer = std::mem::replace(&mut self.terms.brought, brought);
+        let it = self.read(v, ty);
+        self.terms.brought = outer;
+        it
+    }
+
+    /// An element of `P x` is taken from one hypothesis or another, so where others may tell them apart, a long computation is not
+    /// put off.
+    pub fn may_be_put_off(&self) -> bool {
+        !self.hurries[0]
+    }
+
+    /// Statements are read with no share of their own wherever two terms of the goal may differ.
+    pub fn reads_at_length(&self) -> bool {
+        self.hurries[2]
+    }
+
+    /// Nor does anything else wait where a value is chosen, which would else turn on a size.
+    pub fn may_wait(&self) -> bool {
+        !self.hurries[1]
+    }
+
+    fn computes_at(&mut self, n: N, by: By) {
+        match self.head(n) {
+            Head::Op(_) => self.computes_within(self.tc.room(), n, by),
+            _ if !self.may_be_put_off() => self.computes_within(self.tc.room(), n, by),
+            _ if self.terms.slow.contains(&n) => self.computed.slow.push((n, by)),
+            _ => self.computes_within(QUICK, n, by),
+        }
+    }
+
+    /// The goal may not need the result, so what takes long waits until nothing else is left, and is given up if it runs on then.
+    fn computes_within(&mut self, steps: u64, n: N, by: By) {
+        let (parts, brought) = (Vec::from_iter(by.into_iter().flatten()), self.terms.brought);
+        let read = |s: &mut Self| {
+            let (v, ty) = (s.with_parts(n, &parts), s.type_of(n));
+            // (what computing brings has no chain of instances behind it)
+            s.read_from(&[], v, ty)
+        };
+        let read = self.unless_deep(|s| s.at_a_look(steps, read));
+        let Some(Some(to)) = read else {
+            self.terms.brought = brought;
+            if steps == QUICK {
+                self.terms.slow.insert(n);
+                return self.computed.slow.push((n, by));
+            }
+            self.met.a_break = true;
+            return self.cut(if read.is_none() {
+                Count::Nesting
+            } else {
+                Count::Steps
             });
-            w.parts.len() as u32 - 1
-        });
-        w.parts[k as usize].leaned_on |= mode.leaned_on;
-        self.tc.m.out().var(under + k)
+        };
+        let from = self.equal.seen.len();
+        self.see(to);
+        let brought = (self.equal.seen.len() - from) as u32;
+        let after = self.computed.after.get(n.0) + brought.min(ROW / 4);
+        self.equal.computed.0 += u64::from(brought);
+        let turn = matches!(self.head(n), Head::Elim(_))
+            && !self.node(parts[0].1).of_the_text
+            && self.recurs(n);
+        let turns = self.computed.turns.get(n.0).saturating_add(turn.into());
+        for k in from..self.equal.seen.len() {
+            self.computed.turns.set(self.equal.seen[k].0, turns);
+            self.computed.after.set(self.equal.seen[k].0, after);
+        }
+        self.computes(n, by, to);
+        if self.head(to) == Head::App {
+            let calls =
+                |&it: &N| self.kid(it, 0) == n && self.head(it) == Head::App && self.is_seen(it);
+            let all = Vec::from_iter(self.users_of(n).filter(calls));
+            self.computed.came_to.set(n.0, to.0 + 1);
+            all.into_iter().for_each(|it| self.look_again(it));
+        }
     }
 
-    /// The type that the text of a closure, which is of type `of`, gives to its part `v` by the way it uses it.
-    pub(super) fn type_by_use(
-        &mut self,
-        (closure, of): (Val, Val),
-        part: Tm,
-        v: Val,
-    ) -> Option<Val> {
-        let (at, text) = (self.tc.m.scope_of(closure), self.tc.m.text_in(closure));
-        (self.tc.m.terms.loose(part) > 0).then_some(())?;
-        // (where a text has once told nothing, it is not gone through again)
-        (self
-            .terms
-            .codes
-            .silent
-            .insert((text, part, of == Val::NONE)))
-        .then_some(())?;
-        let ty = self.used_in(&Use { at, part, v }, &mut Vec::new(), text, of)?;
-        self.terms
-            .codes
-            .silent
-            .remove(&(text, part, of == Val::NONE));
-        self.names_no_more_than(ty, closure).then_some(ty)
-    }
-
-    /// `t` stands under the variables `bound`, and is of type `of` if that is told.
-    fn used_in(&mut self, it: &Use, bound: &mut Vec<Val>, t: Tm, of: Val) -> Option<Val> {
-        self.descend();
-        let (terms, under) = (self.tc.m.terms, bound.len());
-        let here = self.tc.m.shift(it.part, under as u32);
-        let least = terms.least(it.part).saturating_add(under as u32);
-        if t == here {
-            return of.some();
+    /// Takes up what was put off lest a computation that feeds itself starve the other means, and lets it go twice as far. `late`:
+    /// nothing else is left, so slow computations are resumed too, and `grind_qf` runs a recursion at a long numeral if the steps can
+    /// pay for it. Whether anything was taken up.
+    pub fn compute_further(&mut self, late: bool) -> Try<bool> {
+        let it = &mut self.computed;
+        if it.taken_up.at() < it.put_off.len() && (late || it.doubled.0 < DOUBLED) {
+            it.doubled.0 += 1;
+            let from = std::mem::replace(&mut it.taken_up.0, it.put_off.len() as u64);
+            (it.put_off[from as usize..].iter()).for_each(|&n| self.equal.may_compute.push(n));
+            return Ok(true);
         }
-        (least == u32::MAX || terms.mentions(t, least, least + 1)).then_some(())?;
-        let (f, args) = terms.applied(t);
-        let value = |s: &mut Self, bound: &[Val], x| s.tc.m.later_with(it.at, bound, x);
-        if f == here {
-            let args = Vec::from_iter(args.iter().map(|&x| value(self, bound, x)));
-            return self.type_taking(it.v, &args, of);
+        if late && let Some(&(n, by)) = it.slow.get(it.resumed.at()) {
+            it.resumed.0 += 1;
+            self.computes_within(
+                QUICK + 1 + self.until.saturating_sub(self.steps()) / 2,
+                n,
+                by,
+            );
+            return Ok(true);
         }
-        let mut ty = match terms.node(t) {
-            Node::App(..) => {
-                let f = value(self, bound, f);
-                self.type_of_function(f)
-            }
-            _ => self.force(of),
-        };
-        let kids = match terms.node(t) {
-            Node::App(..) => Vec::from_iter([f].iter().chain(&*args).map(|&x| (x, 0))),
-            _ => terms.kids(t).collect(),
-        };
-        let (mut earlier, mut found) = (Vec::new(), None);
-        for (k, &(c, more)) in kids.iter().enumerate() {
-            let its = match terms.node(t) {
-                Node::App(..) if k > 0 => self.tc.term_pi(ty).map_or(Val::NONE, |(dom, pi)| {
-                    let x = value(self, bound, c);
-                    ty = self.tc.m.pi_cod(pi, x);
-                    dom
-                }),
-                Node::Lam(Binder::Term, _) => {
-                    let (dom, pi) = self.tc.term_pi(ty)?;
-                    bound.push(self.tc.rigid(dom).1);
-                    self.tc.m.pi_cod(pi, bound[under])
-                }
-                Node::Con(..) | Node::Rec(..) => self.type_of_entry(ty, t, k, &earlier),
-                Node::The(..) | Node::Let(..) if k == 1 => earlier[0],
-                Node::Let(..) if k == 2 => {
-                    bound.push(earlier[1]);
-                    of
-                }
-                Node::App(..) | Node::Pi(..) | Node::RecTy(..) | Node::The(..) | Node::Let(..) => {
-                    Val::NONE
-                }
-                Node::Proj(..) => Val::NONE,
-                _ if more == 0 => Val::NONE,
-                _ => break,
-            };
-            found = self.used_in(it, bound, c, its);
-            if found.is_some() {
-                break;
-            }
-            earlier.push(value(self, bound, c));
-            if let Node::Pi(..) | Node::RecTy(..) = terms.node(t) {
-                bound.push(self.tc.rigid(earlier[k]).1);
+        while late
+            && self.ground
+            && let Some(&(n, at)) = self.computed.long.get(self.computed.run.at())
+        {
+            self.computed.run.0 += 1;
+            let left = self.until.saturating_sub(self.steps());
+            let turns = (self.numeral(at)).and_then(|it| it.to_i128()?.checked_mul(A_TURN));
+            if !self.is(n, COMPUTED) && turns.is_some_and(|it| it <= left.into()) {
+                self.once(n, [Some((0, at)), None]);
+                return Ok(true);
+            } else if !self.is(n, COMPUTED) {
+                self.cut(Count::Steps);
             }
         }
-        bound.truncate(under);
-        found
+        Ok(false)
     }
 
-    pub(super) fn type_of_function(&mut self, f: Val) -> Val {
-        let f = self.tc.m.open(f);
-        let f = match self.tc.m.kind_of(f) {
-            Some(Kind::Cases) => self.tc.m.elim_part(f, None),
-            Some(Kind::ElimPart | Kind::DataPart | Kind::RecordPart | Kind::PathConPart) => f,
-            _ => return self.tc.own_type(f).unwrap_or(Val::NONE),
+    /// A native operation runs at literals. A product or a quotient is read anew at one numeral that it was not written with.
+    fn operates(&mut self, n: N) {
+        let known = |s: &Self, k: usize| {
+            let it = s.form(*s.kids(n).get(k)?)?;
+            matches!(s.head(it), Head::Num(_) | Head::Lit(_)).then_some((k as u32, it))
         };
-        let (ty, args) = self.tc.m.function(f);
-        self.tc.m.along(ty, args, false)
-    }
-
-    /// The type of a function that takes these arguments, if they tell theirs, to a value of type `end`, or to one that tells it.
-    fn type_taking(&mut self, f: Val, args: &[Val], end: Val) -> Option<Val> {
-        let (mut cx, mut doms, mut at) = (self.cx, Vec::new(), f);
-        for &x in args {
-            let dom = self.type_in(self.cx, x)?;
-            doms.push(dom);
-            let x;
-            (cx, x) = self.tc.m.assume_so(cx, dom, false);
-            at = self.tc.m.app(at, x);
-        }
-        let end = end.some().or_else(|| self.type_in(cx, at))?;
-        let n = doms.len() as u32;
-        // Domain k is variable k, under k binders; the end is variable n, under all.
-        let first = self.tc.m.out().var(2 * n);
-        let ty = (0..n).rev().fold(first, |cod, k| {
-            let dom = self.tc.m.out().var(2 * k);
-            self.tc.mk(Node::Pi(dom, cod))
-        });
-        doms.push(end);
-        doms.reverse();
-        Some(self.tc.m.eval_with(Scope::empty(self.cx.env.lv), &doms, ty))
-    }
-
-    /// `f` is the name of a definition.
-    fn is_native(&mut self, lv: Lenv, f: Tm) -> bool {
-        use antt_values::View::{Call, Rigid};
-        let it = self.tc.m.closed(lv, f);
-        matches!(self.view(it), Rigid(..) | Call(..)) && self.tc.m.is_operation(it)
-    }
-
-    /// A variable, or a field of one.
-    fn is_a_path(&self, mut t: Tm) -> bool {
-        while let Node::Proj(r, _) = self.tc.m.node(t) {
-            t = r;
-        }
-        self.tc.m.terms.var(t).is_some()
-    }
-
-    fn is_a_constant(&self, t: Tm) -> bool {
-        match self.tc.m.node(t) {
-            Node::Nat(_) | Node::Big(_) | Node::Char(_) | Node::Str(_) => true,
-            Node::Con(c, []) => !self.typed(c),
+        let (both, all) = ([known(self, 0), known(self, 1)], self.kids(n).len());
+        let written = (both.iter().flatten()).any(|&(k, it)| self.kid(n, k as usize) == it);
+        let runs = match (both, self.operation(n)) {
+            _ if all <= 2 && both.iter().flatten().count() == all => self.can_pay_for(n, both),
+            ([Some(_), None] | [None, Some(_)], Some(K::Mul)) => !written,
+            ([None, Some(_)], Some(K::Div | K::Mod)) => !written,
             _ => false,
-        }
-    }
-
-    /// It tells its type, or is a type.
-    fn stands_alone(&self, t: Tm) -> bool {
-        use Node::*;
-        match self.tc.m.node(t) {
-            Con(c, _) => !self.typed(c),
-            Var(_) | Def(..) | Proj(..) | Data(..) | Record(..) | Type(_) => true,
-            App(..) if self.tc.m.terms.cases(t).is_some() => false,
-            App(..) | Pi(..) | RecTy(..) | Ext(..) | ExtApp(..) | The(..) => true,
-            _ => self.is_a_constant(t),
-        }
-    }
-
-    /// A function that does not compute at any arguments: a sealed definition, an axiom, a variable or its field.
-    fn text_is_shut(&mut self, w: &Walk, f: Tm) -> bool {
-        match self.tc.m.terms.def(f) {
-            Some((d, _)) => {
-                let (native, m) = (self.is_native(w.lv, f), &mut *self.tc.m);
-                let sealed = m.is_sealed(d) && !m.unfolds(d, w.lv.held());
-                !native && (sealed || m.is_an_axiom(d))
-            }
-            None => self.is_a_path(f),
-        }
-    }
-
-    fn skeleton(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode) -> Tm {
-        self.probe();
-        let terms = self.tc.m.terms;
-        let (loose, free) = (terms.loose(t), !self.tc.m.names_inner(t, under as usize));
-        let light = || loose > 0 || terms.weight(t) <= 8;
-        if free && (self.is_a_path(t) || mode.all && light() && self.stands_alone(t)) {
-            return self.part(w, t, under, mode);
-        }
-        if loose <= under && (!mode.all || free) {
-            return t;
-        }
-        if let Some(&known) = w.done.get(&(t, under, mode)).filter(|_| !w.each) {
-            return known;
-        }
-        let new = self.over_skeletons(w, t, under, mode);
-        w.done.insert((t, under, mode), new);
-        new
-    }
-
-    /// The node over the skeletons of its children.
-    fn over_skeletons(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode) -> Tm {
-        self.descend();
-        let terms = self.tc.m.terms;
-        if terms.cases(t).is_some() {
-            return self.cases(w, t, under, mode, false);
-        }
-        if let Node::App(..) = terms.node(t) {
-            let (f, args) = terms.applied(t);
-            let mut free = 0;
-            let f = if mode.all && !terms.mentions(f, 0, under) && self.text_is_shut(w, f) {
-                free = (args.iter())
-                    .take_while(|&&x| !terms.mentions(x, 0, under))
-                    .count();
-                let front = self.tc.app(f, &args[..free]);
-                self.part(w, front, under, mode)
-            } else if terms.loose(f) == 0 {
-                f
-            } else {
-                self.skeleton(w, f, under, mode)
+        };
+        if runs {
+            let [first, second] =
+                both.map(|it| it.filter(|&(k, it)| self.kid(n, k as usize) != it));
+            let by = match first.is_some() {
+                true => [first, second],
+                false => [second, None],
             };
-            let each = |&x| self.skeleton(w, x, under, mode);
-            let args = Vec::from_iter(args[free..].iter().map(each));
-            return self.tc.app(f, &args);
-        }
-        // What stands in a form of the cube may have to agree on a face.
-        let cube =
-            terms.flags(t) & DIM != 0 && !matches!(terms.node(t), Node::Lam(Binder::Term, _));
-        let mode = match terms.node(t) {
-            Node::Pi(..) | Node::RecTy(..) | Node::Ext(..) | Node::Con(..) | Node::Rec(..) => mode,
-            _ => Mode {
-                all: mode.all && !cube,
-                ..mode
-            },
-        };
-        let each = |(c, more)| self.skeleton(w, c, under + more, mode);
-        let kids = Vec::from_iter(terms.kids(t).map(each));
-        self.tc.m.out().remake(t, &kids)
-    }
-
-    /// An eliminator at its parameters, motives and methods. `top`: it is the code itself.
-    fn cases(&mut self, w: &mut Walk, t: Tm, under: u32, mode: Mode, top: bool) -> Tm {
-        let Node::App(e, args) = self.tc.m.node(t) else {
-            unreachable!("cases")
-        };
-        let Node::Elim(d, ..) = self.tc.m.node(e) else {
-            unreachable!("cases")
-        };
-        let data = self.tc.m.data(d);
-        let (params, all) = (data.params.len(), self.how.means.parts && mode.all);
-        let types = params + data.sorts.len();
-        let each = |(k, &x): (usize, &Tm)| {
-            let (lams, body) = self.tc.m.terms.lams(x);
-            if top && k < params {
-                self.a_type_in(
-                    w,
-                    x,
-                    under,
-                    Mode {
-                        all,
-                        leaned_on: true,
-                    },
-                )
-            } else if top && k >= types && self.is_a_constant(body) {
-                let it = self.part(w, body, lams, mode);
-                self.tc.m.out().lams(lams, it)
-            } else {
-                let leaned_on = mode.leaned_on || top && k < types;
-                self.skeleton(w, x, under, Mode { all, leaned_on })
+            if by[0].is_some() {
+                self.once(n, by);
             }
-        };
-        let args = Vec::from_iter(args.iter().enumerate().map(each));
-        self.tc.app(e, &args)
-    }
-
-    /// The same cases under the eliminator of this sort.
-    pub(super) fn at_sort(&mut self, head: Head, sort: u32) -> Head {
-        let Head::Code(code, t) = head else {
-            return head;
-        };
-        let Node::App(e, args) = self.tc.m.node(t) else {
-            return head;
-        };
-        match self.tc.m.node(e) {
-            Node::Elim(d, written, ls, ..) if written != sort => {
-                let e = self.tc.m.elim_node(d, sort, ls);
-                let (other, codes) = (self.tc.app(e, args), &mut self.terms.codes);
-                let plan = codes.first[&t].clone();
-                codes.first.entry(other).or_insert(plan);
-                Head::Code(code, other)
-            }
-            _ => head,
         }
     }
 
-    fn at_levels(&mut self, t: Tm, levels: Levels) -> Tm {
-        let all = (0..).zip(self.tc.m.terms.levels(levels).iter().copied());
-        self.tc.with_levels(t, &Vec::from_iter(all))
+    /// A power or a left shift whose result is too long for the steps that are left is not begun.
+    fn can_pay_for(&mut self, n: N, [a, b]: [Option<(u32, N)>; 2]) -> bool {
+        let power = self.operation(n) == Some(K::Pow);
+        let grows = self.may_be_long(n);
+        let [a, b] = [a, b].map(|it| self.numeral(it?.1).cloned());
+        !grows
+            || a.zip(b)
+                .is_none_or(|(a, b)| !self.costs_too_much(power, &a, &b))
     }
 
-    /// The text with 0 for each level, as a key.
-    pub(super) fn levelless(&mut self, t: Tm) -> Tm {
-        kept!(self.terms.codes.levelless, t, {
-            let zero = self.tc.m.level_nat(0);
-            self.tc.m.rewrite(t, &mut |m, t, _| match m.node(t) {
-                Node::Type(_) => Some(m.out().mk(Node::Type(zero))),
-                _ => {
-                    let n = m.terms.levels(m.terms.levels_at(t)?).len();
-                    let ls = m.levels(&vec![zero; n]);
-                    Some(m.at_levels(t, ls))
-                }
-            })
-        })
+    pub fn one_type(&mut self, a: Val, b: Val) -> bool {
+        a != Val::NONE
+            && b != Val::NONE
+            && (a == b || self.tc.m.conv_ty(self.cx.depth as usize, a, b))
     }
 
-    /// Cases that are short of their subject, as the λ that waits for it.
-    pub(super) fn as_a_lambda(&mut self, v: Val) -> Option<Val> {
+    /// Joins a term of a record type to the record of its fields, which come into sight. Whether that is new.
+    pub fn show_fields(&mut self, n: N) -> bool {
+        let ty = self.type_head(n);
+        let shown = self.form(n).is_some() || self.has_a_private_field(ty);
+        let Some((.., labels)) = ty
+            .some()
+            .filter(|_| !shown)
+            .and_then(|ty| self.tc.m.record_fields(ty))
+        else {
+            return false;
+        };
+        let v = self.shown(n);
         let m = &mut *self.tc.m;
-        let (at, cases, given) = match m.kind_of(v)? {
-            Kind::Cases if !m.terms.rooted(m.text_in(v)) => (m.scope_of(v), m.text_in(v), 0),
-            Kind::ElimPart => {
-                let (ls, args, sort) = (m.levels_at(v), m.parts(v).from(2), m.part(v, 1).as_nat()?);
-                let e = m.elim_node(DataId(m.aux(v)), sort as u32, ls);
-                let Node::Elim(.., shared, _) = m.node(e) else {
-                    return None;
-                };
-                let given = (args.len() as u32).checked_sub(shared)?;
-                let vars = Vec::from_iter((given..given + shared).rev().map(|x| m.out().var(x)));
-                let at = m.push_all(Scope::empty(self.cx.env.lv), args.iter());
-                (at, m.out().app(e, &vars), given)
-            }
-            _ => return None,
-        };
-        let more = m.terms.cases(cases)?.1 as u32 + 1 - given;
-        let cases = m.shift(cases, more);
-        let rest = Vec::from_iter((0..given + more).rev().map(|x| m.out().var(x)));
-        let body = m.out().app(cases, &rest);
-        let whole = m.out().lams(more, body);
-        Some(m.eval_in(at, whole))
-    }
-
-    /// η: `f` for `λ x̄. f x̄`, where `f` names none of these binders and is headed by a variable, its field or a definition that is no
-    /// native operation.
-    pub(super) fn shorter(&mut self, closure: Val) -> Option<Val> {
-        let terms = self.tc.m.terms;
-        let (mut n, mut body) = (0, self.tc.m.text_in(closure));
-        while let Node::Lam(Binder::Term, inner) = terms.node(body) {
-            (n, body) = (n + 1, inner);
-        }
-        let (f, args) = terms.applied(body);
-        let front = args.len().checked_sub(n)?;
-        let ends = (args[front..].iter().rev().zip(0..)).all(|(&x, k)| terms.var(x) == Some(k));
-        let free = |t| !terms.mentions(t, 0, n as u32);
-        let head = match terms.def(f) {
-            Some(_) => !self.is_native(self.tc.m.scope_of(closure).lv, f),
-            None => self.is_a_path(f),
-        };
-        (head && ends && free(f) && args[..front].iter().all(|&x| free(x))).then_some(())?;
-        let (f, at) = (self.tc.app(f, &args[..front]), self.tc.m.scope_of(closure));
-        Some(self.tc.m.eval_with(at, &vec![Val::STAR; n], f))
+        let fields = Vec::from_iter(m.terms.labels(labels).iter().map(|&it| m.proj(v, it)));
+        let (whole, own) = (m.record_value(labels, &fields), self.type_of(n));
+        // (`read` would take the record for the term itself)
+        let parts = fields.into_iter().chain([own]);
+        let parts = Vec::from_iter(parts.map(|it| self.read_from(&[n], it, Val::NONE)));
+        let whole = self.node_of(Head::Rec(labels), &parts, [whole; 2], own);
+        self.see(whole);
+        let path = self.converts(n, whole);
+        self.join(path);
+        true
     }
 }

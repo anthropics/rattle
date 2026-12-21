@@ -1,33 +1,33 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- To be refused. The match on `rfl _` solves `n` and moves `t : Pick n` behind `a`, so the hypothesis takes `a` before `t`, and the section `e1 n (rfl _) (loop j) m` would swap them; `Pick zero`
--- is `ℕ`, so the swapped section would still be well typed. Guards against a test for a swap that misses this one.
+-- A right text, which antt admits. Like ARecursiveCallsTypeIsSeenThroughWhereAMemberWaits, but the hypothesis's result type shows a form at its head and is
+-- stuck further in: the call leaves its last argument to whoever applies it, so the type is `ℕ → R (suc a) ?`. The section is bound by a `let`, applied, and `.0` is taken of that. The call is given the type over its own arguments only where the hypothesis's type shows no form at
+-- its head (matches §11.8, step 4), so it keeps the hypothesis's here.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Bool : Type 0 where
-  true false : Bool
+dd : ℕ → ℕ
+dd n = n
 
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+  rfl : Eq A a a
 
-data Eq : ℕ → ℕ → Type 0 where
-  rfl : (k : ℕ) → Eq k k
+abbrev sel : ℕ → ℕ → ℕ
+sel zero a = suc a
+sel (suc m) a = zero
 
-abbrev Pick : ℕ → Type 0
-Pick zero = ℕ
-Pick (suc k) = Bool
+data W (n : ℕ) : Type 0 where
+  wc : W n
 
-abbrev E : S¹ → Type 0
-E s = ℕ
+abbrev R : (n : ℕ) → W n → Type 0
+R n wc = ℕ × ℕ
 
-abbrev ape : (n : ℕ) → (s : S¹) → (Pick n → E s → ℕ) → Pick n → E s → ℕ
-ape n s f t a = f t a
+abbrev id' {ℓ} : {A : Type ℓ} → A → A
+id' k = k
 
-abbrev e1 : (n : ℕ) → Eq zero n → (s : S¹) → ℕ → Pick n → E s → ℕ
-e1 n (rfl _) base m t a = a
-e1 n (rfl _) (loop j) zero t a = a
-e1 n (rfl _) (loop j) (suc m) t a = ape n (loop j) (e1 n (rfl _) (loop j) m) t a
+abbrev f : (n : ℕ) → (w : W n) → R n w → ℕ → ℕ → R n w
+f zero w d k b = d
+f (suc a) w d zero b = d
+f (suc a) w d (suc k) b = let z0 : ℕ = unfold dd in zero in let m : ℕ = _ in let s = f (sel m a) (id' wc) (suc zero, zero) k in let r : ℕ = (s zero).0 in let e : Eq ℕ m zero = rfl in d

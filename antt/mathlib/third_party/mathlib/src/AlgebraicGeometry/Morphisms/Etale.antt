@@ -1,495 +1,781 @@
 -- Copyright (c) 2024 Christian Merten. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
+-- Authors: Christian Merten, Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Étale morphisms
+-- # Finite morphisms of schemes
 --
--- A morphism of schemes `f : X ⟶ Y` is étale if for each affine `U ⊆ Y`
--- and `V ⊆ f ⁻¹' U`, the induced map `Γˢ Y U ⟶ Γˢ X V` is étale.
+-- A morphism of schemes `f : X ⟶ Y` is finite if the preimage
+-- of an arbitrary affine open subset of `Y` is affine and the induced ring map is finite.
 --
--- ## Main results
+-- It is equivalent to ask only that `Y` is covered by affine opens whose preimage is affine
+-- and the induced ring map is finite.
 --
--- - `Etale.iff_SmoothOfRelativeDimension-zero`: Etale is equivalent to
---   smooth of relative dimension `0`.
+-- Also see `Scheme.Hom.Finite-preimage-singleton` in `mathlib.AlgebraicGeometry.Fiber` for the fact
+-- that finite morphisms have finite fibers.
 
-from mathlib.Algebra.Category.Ring.Basic use CommRingCat-carrier-coded
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommSemiring-to_semiring, Semiring-to_non_assoc_semiring
-from mathlib.AlgebraicGeometry.AffineScheme use IsAffineOpen
-from mathlib.AlgebraicGeometry.Limits use Scheme-has_finite_limits
-use mathlib.AlgebraicGeometry.Morphisms as Up
+from mathlib.Algebra.Algebra.Prod use Prod-algebra
+from mathlib.Algebra.Category.Ring.Basic use CommRingCat, CommRingCat-carrier-coded
+use mathlib.Algebra.Category.Ring.Basic.CommRingCat
+use mathlib.Algebra.Field.IsField.IsField
+use mathlib.Algebra.Ring.Defs.CommRing
+from mathlib.Algebra.Ring.Prod use Prod-comm_ring
+use mathlib.Algebra.Ring.Prod.Prod
+from mathlib.AlgebraicGeometry.AffineScheme use
+    IsAffine, IsAffine-encodes, IsAffineOpen, IsAffineOpenᵖ, IsAffineᵖ,
+    arrow_iso_spec_Γ_of_is_affine, arrow_iso_Γ_spec_of_is_affine, is_affine_spec
+from mathlib.AlgebraicGeometry.GammaSpecAdjunction use
+    Spec-faithful, Spec-full, Spec-map-Surjective, Spec-reflective
+from mathlib.AlgebraicGeometry.Gluing use Scheme-IsLocallyDirected-has_colimit
+from mathlib.AlgebraicGeometry.Limits use is_affine_of_finite_discrete
+from mathlib.AlgebraicGeometry.Morphisms.Affine use IsAffineHom, IsAffineHom-encodes, IsAffineHomᵖ
+from mathlib.AlgebraicGeometry.Morphisms.AffineAnd use affine_and
+from mathlib.AlgebraicGeometry.Morphisms.Basic use HasAffineProperty
 use mathlib.AlgebraicGeometry.Morphisms.Basic.IsZariskiLocalAtTarget
-from mathlib.AlgebraicGeometry.Morphisms.FinitePresentation use
-    LocallyOfFinitePresentation, locally_of_finite_type_of_finite_presentation
-use mathlib.AlgebraicGeometry.Morphisms.FinitePresentation.LocallyOfFinitePresentation
+from mathlib.AlgebraicGeometry.Morphisms.ClosedImmersion use
+    IsClosedImmersion, IsClosedImmersion-encodes, IsClosedImmersion-has_affine_property,
+    IsClosedImmersion-is_zariski_local_at_target,
+    IsClosedImmersion-of_is_empty_carrier_carrier_comm_ring_cat, IsClosedImmersionᵖ
 from mathlib.AlgebraicGeometry.Morphisms.FiniteType use
-    LocallyOfFiniteType, LocallyOfFiniteType-encodes, LocallyOfFiniteTypeᵖ,
-    locally_of_finite_type_is_stable_under_base_change
-from mathlib.AlgebraicGeometry.Morphisms.Flat use Flat
-use mathlib.AlgebraicGeometry.Morphisms.Flat.Flat
-from mathlib.AlgebraicGeometry.Morphisms.FormallyUnramified use
-    FormallyUnramified, FormallyUnramified-encodes, FormallyUnramified-is_stable_under_base_change,
-    FormallyUnramifiedᵖ
-use mathlib.AlgebraicGeometry.Morphisms.FormallyUnramified.FormallyUnramified
-from mathlib.AlgebraicGeometry.Morphisms.RingHomProperties use
-    HasRingHomProperty, affine_locally_iff_forall_IsAffineOpen
+    LocallyOfFiniteType, LocallyOfFiniteType-encodes, LocallyOfFiniteType-has_ring_hom_property,
+    LocallyOfFiniteType-mere, LocallyOfFiniteTypeᵖ, locally_of_finite_type_comp
+use mathlib.AlgebraicGeometry.Morphisms.FiniteType.LocallyOfFiniteType
+from mathlib.AlgebraicGeometry.Morphisms.Integral use
+    IsIntegralHom, IsIntegralHom-encodes, IsIntegralHom-has_affine_property,
+    IsIntegralHom-universally_closed, IsIntegralHomᵖ
+use mathlib.AlgebraicGeometry.Morphisms.Integral.IsIntegralHom
+from mathlib.AlgebraicGeometry.Morphisms.IsIso use is_zariski_local_at_target_monomorphisms
 use mathlib.AlgebraicGeometry.Morphisms.RingHomProperties.HasRingHomProperty
-from mathlib.AlgebraicGeometry.Morphisms.Smooth use
-    Smooth, SmoothOfRelativeDimension, SmoothOfRelativeDimension-encodes,
-    SmoothOfRelativeDimension-has_ring_hom_property, SmoothOfRelativeDimensionᵖ,
-    locally_of_finite_presentation_of_smooth
-use mathlib.AlgebraicGeometry.Morphisms.Smooth.SmoothOfRelativeDimension
-from mathlib.AlgebraicGeometry.OpenImmersion use IsOpenImmersion
+from mathlib.AlgebraicGeometry.Morphisms.Separated use
+    IsSeparated, IsSeparated-encodes, IsSeparated-is_stable_under_base_change,
+    IsSeparated-of_is_affine_hom, IsSeparatedᵖ
+from mathlib.AlgebraicGeometry.OpenImmersion use is_open_immersion_stable_under_base_change
+use mathlib.AlgebraicGeometry.OpenImmersion.IsOpenImmersion
+from mathlib.AlgebraicGeometry.Properties use
+    affine-IsIntegral_iff, is_reduced_spec_of_is_reduced_carrier
+use mathlib.AlgebraicGeometry.Properties.AlgebraicGeometry
 from mathlib.AlgebraicGeometry.Pullbacks use
     Scheme-Pullback-has_pullback, Scheme-Pullback-has_pullbacks
-from mathlib.AlgebraicGeometry.Restrict use is_open_immersion_hom_of_le, ◌∣_◌
-from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded, ◌⁻¹ᵁ◌
-from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence
-from mathlib.CategoryTheory.Adjunction.Limits use Functor-preserves_limits_of_shape
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Over.Basic use Over-category, Overᶜ
-use mathlib.CategoryTheory.Comma.Over.Basic.Over
-use mathlib.CategoryTheory.Comma.Over.OverClass.OverClass
-from mathlib.CategoryTheory.Limits.MorphismProperty use
-    MorphismProperty-CostructuredArrow-has_pullbacks, MorphismProperty-Over-has_finite_limits_top,
-    MorphismProperty-Over-preserves_finite_limits_top_over_forget
-from mathlib.CategoryTheory.Limits.Preserves.Finite use PreservesFiniteLimits
+from mathlib.AlgebraicGeometry.Restrict use ◌∣_◌
+from mathlib.AlgebraicGeometry.Scheme use Scheme, Scheme-category, Scheme-coded, Spec, Spec-map, ↥ˢ◌
+from mathlib.AlgebraicGeometry.Sites.MorphismProperty use
+    Scheme-is_jointly_surjective_preserving_open_immersion,
+    Scheme-is_stable_under_base_change_precoverage
+use mathlib.Basic.IsEmpty.Basic.IsEmpty
+use mathlib.Basic.Unique.Injective
+from mathlib.Basic.UnivLe use UnivLe-small, univ_le_of_max
+from mathlib.CategoryTheory.EpiMono use op_mono_of_epi, unop_epi_of_mono
+from mathlib.CategoryTheory.EssentiallySmall use Discrete-small
+use mathlib.CategoryTheory.Iso.Iso
+from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
+    reflects_monomorphisms_of_reflects_limits_of_shape
+from mathlib.CategoryTheory.Limits.Opposites use has_finite_limits_opposite
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    ReflectsFiniteLimits-reflects, reflects_finite_limits_of_reflects_isomorphisms
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
+    HasBinaryCoproduct, coprod-desc
+use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits
 from mathlib.CategoryTheory.Limits.Shapes.Diagonal use pullback-diagonal
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteLimits, has_finite_wide_pullbacks_of_has_finite_limits
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullbacks, pullback-fst, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-from mathlib.CategoryTheory.MorphismProperty.Comma use
-    MorphismProperty-Comma-Hom-coded, MorphismProperty-Comma-coded
-from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-IsMultiplicative-has_top,
-    MorphismProperty-IsMultiplicative-to_contains_identities,
-    MorphismProperty-IsMultiplicative-to_is_stable_under_composition
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use pullback-fst, pullback-snd
+from mathlib.CategoryTheory.LocallyDirected use is_locally_directed_discrete
+from mathlib.CategoryTheory.Monad.Adjunction use
+    is_right_adjoint_of_monadic_right_adjoint, monadic_of_reflective
+from mathlib.CategoryTheory.MorphismProperty.Basic use
+    MorphismProperty, MorphismProperty-RespectsIso-monomorphisms
 from mathlib.CategoryTheory.MorphismProperty.Limits use
-    MorphismProperty-IsStableUnderBaseChange-inf, MorphismProperty-is_stable_under_base_change_along
-from mathlib.Instances.Parts.Commutative use categories, ring_categories
-from mathlib.Instances.Parts.Topology use basics, open_sets, orders
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
+    MorphismProperty-is_stable_under_base_change_along
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Instances.Parts.Commutative use categories, limits, ring_categories
+from mathlib.Instances.Parts.TopCat use opens
+from mathlib.Instances.Parts.Topology use
+    basics, class_codes, complete_lattices, domains, finiteness
+from mathlib.Prelude.Algebra use
+    Algebra-to_module, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring,
+    Field-to_semifield, IsDomain-to_no_zero_divisors, Module-Finite-encodes,
+    Semifield-to_comm_semiring, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
+    is_reduced_of_no_zero_divisors
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Mere, PUnit, ap, by_prf, dec, enc, in_all₄, in_and, in_eq, out_and, refl, subst,
-    Ω, ⇑, ⇓, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ⟨◌⟩, ⟪◌⟫
+    El, Enc, Mere, Nonempty, by_prf, dec, dec_iff, enc, enc_iff, eqv, fun_ext, iff_by, in_all₄,
+    in_and, mere, obtain, or_elim, out_and, propext, recode, refl, via, Π_congr, Ω, ⇓, ∀ᵖ, ↥₁◌,
+    ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    CompleteBooleanAlgebra-to_boolean_algebra, CompleteBooleanAlgebra-to_complete_lattice,
-    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
-    Lattice-to_semilattice_inf, SemilatticeInf-to_min, ⊤
+    BoundedOrder-to_order_top, CompleteLattice-to_lattice, Iff-has_trans, OrderTop-to_top,
+    SemilatticeInf-to_min, Set, Set-has_le, Subsingleton, Surjective, Surjectiveᵖ, forall_and,
+    ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Discrete, Functor-is_equivalence_refl,
-    discrete_category, 𝟭, ⌜◌⌝, ◌≫◌, ◌⟶◌, ◌⥤◌
-from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier-coded, TopCat-str
+    Discrete-is_iso, Discrete-subsingleton_discrete_hom, Epi, IsIso, Mono, Mono-encodes,
+    Quiver-IsThin-encodes, WalkingPair, ⌜◌⌝, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⟶◌
+from mathlib.Prelude.Topology use
+    DiscreteTopology-to_t2_space, IsClosed, IsClosed-encodes, Subsingleton-discrete_topology,
+    T1Space, T2Space-t1_space, indiscrete_topology_of_subsingleton
+from mathlib.RingTheory.FiniteType use Algebra-FiniteType-encodes, Module-Finite-finite_type
+from mathlib.RingTheory.Finiteness.Prod use Module-Finite-prod
+use mathlib.RingTheory.Jacobson.Ring.Finite
+use mathlib.RingTheory.LocalRing.Basic.Field
+from mathlib.RingTheory.Spectrum.Prime.Defs use PrimeSpectrum
+from mathlib.RingTheory.Spectrum.Prime.Topology use PrimeSpectrum-zariski_topology
+use mathlib.RingTheory.Spectrum.Prime.Topology.IsLocalRing
+from mathlib.Topology.Category.TopCat.Basic use TopCat-carrier, TopCat-carrier-coded, TopCat-str
+use mathlib.Topology.Category.TopCat.Basic.TopCat
+use mathlib.Topology.Defs.Induced.IsEmbedding
+use mathlib.Topology.Defs.Induced.IsOpenEmbedding
+from mathlib.Topology.Irreducible use preirreducible_space_of_indiscrete_topology
+use mathlib.Topology.Irreducible.IrreducibleSpace
+from mathlib.Topology.JacobsonSpace use JacobsonSpace, closed_points
+use mathlib.Topology.JacobsonSpace.JacobsonSpace
+use mathlib.Topology.Maps.Basic.IsClosedMap
 use std.Logic.Iff
-
-mod CommRingCat where
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat.Hom use hom
-
+mod Discrete where
+  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use subsingleton_discrete_hom
+  pub from mathlib.CategoryTheory.EssentiallySmall.Discrete use small
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full, FullyFaithful
-  pub from mathlib.CategoryTheory.PUnit.Functor use from_punit
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use Mono-map_iff_Mono
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+mod HasAffineProperty where
+  pub from mathlib.AlgebraicGeometry.Morphisms.AffineAnd.HasAffineProperty use
+      affine_and-ContainsIdentities, affine_and-IsStableUnderBaseChange,
+      affine_and-IsStableUnderComposition, affine_and_iff, coprod_desc-affine_and
+  pub from mathlib.AlgebraicGeometry.Morphisms.Basic.HasAffineProperty use
+      iff_of_IsAffine, is_zariski_local_at_target
+pub mod IsClosed where
+  pub from mathlib.AlgebraicGeometry.Morphisms.ClosedImmersion.IsClosed use
+      singleton_iff_IsClosedImmersion
+pub mod IsClosedImmersion where
+  pub from mathlib.AlgebraicGeometry.Morphisms.ClosedImmersion.IsClosedImmersion use
+      of_is_empty_carrier_carrier_comm_ring_cat
 
-  pub mod FullyFaithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use faithful, full
+mod Module where
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Prod.Module.Finite use prod
 
 mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use ext
-  pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty use Over
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+      cancel_left_of_RespectsIso, monomorphisms, monomorphisms-iff
   pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      HasOfPostcompProperty, IsMultiplicative, comp-mem, of_postcomp
+      ContainsIdentities, HasOfPostcompProperty, IsMultiplicative, IsStableUnderComposition,
+      of_IsIso, of_postcomp
   pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
       IsStableUnderBaseChange, pullback-fst, pullback-snd
+  pub from mathlib.CategoryTheory.MorphismProperty.Local.MorphismProperty use
+      IsLocalAtSource-to_respects, IsLocalAtTarget-to_respects
   unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use diagonal
 
-  pub mod Comma where
-    pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma use
-        Hom, forget_fully_faithful
-    unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma use id
-
-    pub mod Hom where
-      pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma.Hom use ext
-      unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Comma.Hom use
-          comp
-
-  pub mod CostructuredArrow where
-    pub from mathlib.CategoryTheory.Limits.MorphismProperty.MorphismProperty.CostructuredArrow use
-        has_pullbacks
+  pub mod Arrow where
+    pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty.Arrow use mk-iso_iff
 
   pub mod HasOfPostcompProperty where
-    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.HasOfPostcompProperty use
-        of_le
     pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty.HasOfPostcompProperty use
         iff_le-diagonal
 
-  pub mod Over where
-    pub from mathlib.CategoryTheory.Limits.MorphismProperty.MorphismProperty.Over use
-        has_finite_limits_top, preserves_finite_limits_top_over_forget
-    pub from mathlib.CategoryTheory.MorphismProperty.Comma.MorphismProperty.Over use
-        coded, forget, mk
+  pub mod IsMultiplicative where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsMultiplicative use
+        mk
+
+  pub mod IsStableUnderComposition where
+    pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty.IsStableUnderComposition use
+        comp-mem
+
+mod Precoverage where
+  pub mod ZeroHypercover where
+    pub from mathlib.CategoryTheory.Sites.Hypercover.Zero.Precoverage.ZeroHypercover use pullback₁
+
+mod PrimeSpectrum where
+  pub from mathlib.RingTheory.Spectrum.Prime.Jacobson.PrimeSpectrum use
+      IsJacobsonRing-iff_JacobsonSpace
+  pub from mathlib.RingTheory.Spectrum.Prime.Topology.PrimeSpectrum use T1Space-iff_IsField
 
 mod RingHom where
-  pub from mathlib.RingTheory.RingHom.Etale.RingHom use Etale
-  unfoldable pub from mathlib.RingTheory.RingHom.Etale.RingHom use Etaleᵖ
-  unfoldable pub from mathlib.RingTheory.RingHom.Locally.RingHom use Locallyᵖ
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.Algebra.Category.Ring.Epi.RingHom use Surjective-iff_Epi-and-Finite
+  pub from mathlib.RingTheory.FiniteType.RingHom use FiniteType
+  pub from mathlib.RingTheory.Finiteness.Defs.RingHom use Finite
+  unfoldable pub from mathlib.RingTheory.FiniteType.RingHom use FiniteTypeᵖ
+  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.RingHom use Finiteᵖ
 
-  pub mod Etale where
-    pub from mathlib.RingTheory.RingHom.Etale.RingHom.Etale use
-        contains_identities, formally_unramified, iff_Flat-and-FormallyUnramified,
-        is_stable_under_base_change, of_localization_span_target, property_is_local, respects_iso,
-        stable_under_composition
-    pub from mathlib.RingTheory.RingHom.LocallyStandardSmooth.RingHom.Etale use
-        iff_IsStandardSmoothOfRelativeDimension-zeroᵖ
+  pub mod Finite where
+    pub from mathlib.RingTheory.Finiteness.Defs.RingHom.Finite use algebra_map
+    pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.RingHom.Finite use
+        iff_IsIntegral-and-FiniteType
+    pub from mathlib.RingTheory.RingHom.Finite.RingHom.Finite use
+        contains_identities, is_stable_under_base_change, localization_preserves,
+        of_localization_span, respects_iso, stable_under_composition
 
-  pub mod Locally where
-    pub from mathlib.RingTheory.RingHom.Locally.RingHom.Locally use iff_of_localization_span_target
+  pub mod LocalizationPreserves where
+    pub from mathlib.RingTheory.LocalProperties.Basic.RingHom.LocalizationPreserves use away
+
+  pub mod RespectsIso where
+    pub from mathlib.RingTheory.RingHomProperties.RingHom.RespectsIso use Arrow-mk-iso_iff
 
 pub mod Scheme where
-  pub from mathlib.AlgebraicGeometry.Restrict.Scheme use hom_of_le
-  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use Opens, category
+  pub from mathlib.AlgebraicGeometry.AffineScheme.Scheme use is_affine_affine_cover, iso_spec
+  pub from mathlib.AlgebraicGeometry.Cover.Open.Scheme use affine_cover, is_open_immersion_f
+  pub from mathlib.AlgebraicGeometry.ResidueField.Scheme use
+      field_carrier_residue_field, from_spec_residue_field, from_spec_residue_field_apply,
+      range-from_spec_residue_field, residue_field, unique_spec_residue_field
+  pub from mathlib.AlgebraicGeometry.Scheme.Scheme use Opens, Spec, base, category, top
+  pub from mathlib.AlgebraicGeometry.Sites.MorphismProperty.Scheme use zariski_precoverage
+
+  pub mod Cover where
+    pub from mathlib.AlgebraicGeometry.Cover.MorphismProperty.Scheme.Cover use pullback_hom
 
   pub mod Hom where
-    pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use app_le
-    unfoldable pub from mathlib.AlgebraicGeometry.Restrict.Scheme.Hom use res_le
+    pub from mathlib.AlgebraicGeometry.Morphisms.UniversallyClosed.Scheme.Hom use is_closed_map
+    pub from mathlib.AlgebraicGeometry.OpenImmersion.Scheme.Hom use is_open_embedding
+    pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use app, app_top, comp-base
+    unfoldable pub from mathlib.AlgebraicGeometry.Scheme.Scheme.Hom use app_top-cast
+
+  pub mod IsLocallyDirected where
+    pub from mathlib.AlgebraicGeometry.Gluing.Scheme.IsLocallyDirected use has_colimit
+
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use image-singleton, range-comp
+
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
--- A morphism of schemes `f : X ⟶ Y` is étale if for each affine `U ⊆ Y` and
--- `V ⊆ f ⁻¹' U`, The induced map `Γˢ Y U ⟶ Γˢ X V` is étale.
-pub record Etale {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) : Type ℓ where
-  pub etale_app_le' : (U : Scheme.Opens Y)
+-- A morphism of schemes `X ⟶ Y` is finite if
+-- the preimage of any affine open subset of `Y` is affine and the induced ring
+-- hom is finite.
+pub record IsFinite {ℓ} {X Y : Scheme {ℓ}} (f : X ⟶ Y) : Type ℓ where
+  pub to_is_affine_hom : IsAffineHom f
+  pub open to_is_affine_hom use *
+  pub finite_app' : (U : Scheme.Opens Y)
       → IsAffineOpen {X = Y} U
-      → (V : Scheme.Opens X) → IsAffineOpen {X = X} V
-      → (e : V ≤ ⇓ f ⁻¹ᵁ U) → RingHom.Etale (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_le f U V e)))
+      → RingHom.Finite (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app f U)))
 
-abbrev pub Etaleᵖ {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) → Ω
-Etaleᵖ f = ⟪ Etale f ⟫
+abbrev pub IsFiniteᵖ {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) → Ω
+IsFiniteᵖ f = ⟪ IsFinite f ⟫
 
-pub mod Etale where
-  instance abbrev pub encodes {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Enc (Etale f)
+pub mod IsFinite where
+  instance abbrev pub encodes {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Enc (IsFinite f)
   encodes = by_prf λ x _ _. x
 
-  instance pub mere {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Mere (Etale f)
+  instance pub mere {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y} → Mere (IsFinite f)
   mere = Root.mere λ x _ _. x
 
   pub mk {ℓ} :
-      {X Y : Scheme {ℓ}} {f : X ⟶ Y}
-      (etale_app_le : (U : Scheme.Opens Y)
+      {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃to_is_affine_hom : IsAffineHom f⦄
+      (finite_app : (U : Scheme.Opens Y)
         → IsAffineOpen {X = Y} U
-        → (V : Scheme.Opens X) → IsAffineOpen {X = X} V
-        → (e : V ≤ ⇓ f ⁻¹ᵁ U) → RingHom.Etale (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_le f U V e))))
-      → Etale f
-  mk etale_app_le = record { etale_app_le' = etale_app_le }
+        → RingHom.Finite (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app f U))))
+      → IsFinite f
+  mk ⦃to_is_affine_hom⦄ finite_app = record {
+    to_is_affine_hom = to_is_affine_hom;
+    finite_app' = finite_app;
+  }
 
-  pub Etale-app_le {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃i : Etale f⦄ {U : Scheme.Opens Y}
-      → IsAffineOpen {X = Y} U
-      → {V : Scheme.Opens X} → IsAffineOpen {X = X} V
-      → (e : V ≤ ⇓ f ⁻¹ᵁ U) → RingHom.Etale (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_le f U V e)))
-  Etale-app_le f ⦃i⦄ {U} h₁ {V} h₂ e = i.etale_app_le' U h₁ V h₂ e
+pub from IsFinite use encodes as IsFinite-encodes, mere as IsFinite-mere
+
+instance pub IsFinite-to_is_affine_hom {ℓ} :
+    {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃i : IsFinite f⦄ → IsAffineHom f
+IsFinite-to_is_affine_hom ⦃i⦄ = i.to_is_affine_hom
+
+pub mod IsFinite where
+  pub Finite-app {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃i : IsFinite f⦄ (U : Scheme.Opens Y)
+      (hU : IsAffineOpen {X = Y} U)
+      → RingHom.Finite (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app f U)))
+  Finite-app f ⦃i⦄ U hU = i.finite_app' U hU
 
   pub iff {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y)
-      → Etale f ↔ (
-          (U : Scheme.Opens Y)
-          → IsAffineOpen {X = Y} U
-          → (V : Scheme.Opens X) → IsAffineOpen {X = X} V
-          → (e : V ≤ ⇓ f ⁻¹ᵁ U)
-          → RingHom.Etale (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_le f U V e))))
-  iff f = (λ h U hU V. Etale-app_le f ⦃i = h⦄ hU, λ H. mk H)
-
-pub from Etale use encodes as Etale-encodes, mere as Etale-mere
+      → IsFinite f
+        ↔ IsAffineHom f
+          × ((U : Scheme.Opens Y)
+              → IsAffineOpen {X = Y} U
+              → RingHom.Finite (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app f U))))
+  iff f = (λ h. (h.to_is_affine_hom, Finite-app f ⦃i = h⦄), λ p. mk ⦃to_is_affine_hom = p.0⦄ p.1)
 
 pub mod Scheme where
   pub mod Hom where
-    pub Etale-app_le {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃i : Up.Etale.Etale f⦄ {U : Opens Y}
-        → IsAffineOpen {X = Y} U
-        → {V : Opens X} → IsAffineOpen {X = X} V
-        → (e : V ≤ ⇓ f ⁻¹ᵁ U) → RingHom.Etale (CommRingCat.Hom.hom (⇓ (app_le f U V e)))
-    Etale-app_le f h₁ h₂ e = search Up.Etale.Etale.Etale-app_le
+    pub Finite-app {ℓ} :
+        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃i : IsFinite f⦄ (U : Opens Y) (hU : IsAffineOpen {X = Y} U)
+        → RingHom.Finite (CommRingCat.Hom.hom (⇓ (app f U)))
+    Finite-app f U hU = search IsFinite.Finite-app
 
-pub mod Etale where
-  -- The property of scheme morphisms `Etale` is associated with the ring homomorphism property
-  -- `RingHom.Etale`.
-  instance pub has_ring_hom_property {ℓ} :
-      HasRingHomProperty {ℓ}
-        (λ _ _. Etaleᵖ)
-        λ R S i j. RingHom.Etaleᵖ ⦃cR = R.coded⦄ ⦃cS = S.coded⦄ ⦃rR = i⦄ ⦃rS = j⦄
-  has_ring_hom_property = HasRingHomProperty.mk RingHom.Etale.property_is_local (
-      in_eq (
-        MorphismProperty.ext _ _ λ X Y f.
-          (λ h. (affine_locally_iff_forall_IsAffineOpen _ f).1 ((iff f).0 (dec h)),
-            λ h. enc ((iff f).1 ((affine_locally_iff_forall_IsAffineOpen _ f).0 h)))))
+pub mod IsFinite where
+  iffᵖ {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y)
+      → IsFiniteᵖ f
+        ≡ IsAffineHomᵖ f
+          ∧ᵖ ∀ᵖ λ (U : Scheme.Opens Y).
+            IsAffineOpenᵖ {X = Y} U
+            →ᵖ RingHom.Finiteᵖ (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app f U)))
+  iffᵖ f = eqv (iff f)
 
-  -- Being étale is multiplicative.
+  instance pub has_affine_property {ℓ} :
+      HasAffineProperty {ℓ}
+        (λ _ _. IsFiniteᵖ)
+        λ X _ f _. IsAffineᵖ X ∧ᵖ RingHom.Finiteᵖ (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_top f)))
+  unfolding affine_and
+  has_affine_property =
+      (HasAffineProperty.affine_and_iff {ℓ} _ (RingHom.Finite.respects_iso {ℓ})
+          (RingHom.LocalizationPreserves.away {ℓ} (RingHom.Finite.localization_preserves {ℓ}))
+          (RingHom.Finite.of_localization_span {ℓ})).1
+        λ _ _ _. simp (iffᵖ {ℓ}) (iff_by refl)
+
+  instance pub is_stable_under_composition {ℓ} :
+      MorphismProperty.IsStableUnderComposition ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. IsFiniteᵖ
+  unfolding affine_and
+  is_stable_under_composition =
+      HasAffineProperty.affine_and-IsStableUnderComposition has_affine_property
+        RingHom.Finite.stable_under_composition
+
+  instance pub is_stable_under_base_change {ℓ} :
+      MorphismProperty.IsStableUnderBaseChange ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. IsFiniteᵖ
+  unfolding affine_and
+  is_stable_under_base_change =
+      HasAffineProperty.affine_and-IsStableUnderBaseChange has_affine_property
+        RingHom.Finite.respects_iso RingHom.Finite.is_stable_under_base_change
+
+  instance pub contains_identities {ℓ} :
+      MorphismProperty.ContainsIdentities ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. IsFiniteᵖ
+  unfolding affine_and
+  contains_identities =
+      HasAffineProperty.affine_and-ContainsIdentities has_affine_property
+        RingHom.Finite.respects_iso RingHom.Finite.contains_identities
+
   instance pub is_multiplicative {ℓ} :
-      MorphismProperty.IsMultiplicative ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. Etaleᵖ
-  is_multiplicative =
-      HasRingHomProperty.is_multiplicative RingHom.Etale.stable_under_composition
-        RingHom.Etale.contains_identities
+      MorphismProperty.IsMultiplicative ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. IsFiniteᵖ
+  is_multiplicative = MorphismProperty.IsMultiplicative.mk
 
-  -- The composition of étale morphisms is étale.
-  instance pub etale_comp {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) {Z : Scheme {ℓ}} (g : Y ⟶ Z) ⦃etalef : Etale f⦄
-      ⦃etaleg : Etale g⦄
-      → Etale (f ≫ g)
-  etale_comp f g ⦃etalef⦄ ⦃etaleg⦄ =
-      dec (MorphismProperty.comp-mem (λ _ _. Etaleᵖ) f g (enc etalef) (enc etaleg))
+  pub spec_map_iff {ℓ} : {R S : CommRingCat {ℓ}} (f : R ⟶ S)
+      → IsFinite (Spec-map f) ↔ RingHom.Finite (CommRingCat.Hom.hom (⇓ f))
+  spec_map_iff {S} f =
+      let h = HasAffineProperty.iff_of_IsAffine ⦃apPQ = has_affine_property⦄ in
+      let iso =
+        RingHom.RespectsIso.Arrow-mk-iso_iff RingHom.Finite.respects_iso
+          (arrow_iso_Γ_spec_of_is_affine f) in
+      (λ hf. iso.1 (out_and (h.0 (enc hf))).1,
+        λ hr. dec {P = IsFinite (Spec-map f)} (h.1 (in_and (enc (is_affine_spec S)) (iso.0 hr))))
 
-  -- Etale is stable under base change.
-  instance pub etale_is_stable_under_base_change {ℓ} :
-      MorphismProperty.IsStableUnderBaseChange ⦃𝒞 = Scheme.category {ℓ}⦄ λ _ _. Etaleᵖ
-  etale_is_stable_under_base_change =
-      HasRingHomProperty.is_stable_under_base_change RingHom.Etale.is_stable_under_base_change
+  instance pub of_is_iso_scheme {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃isof : IsIso f⦄ → IsFinite f
+  of_is_iso_scheme f = dec (
+      MorphismProperty.of_IsIso (λ _ _. IsFiniteᵖ)
+        ⦃riP = MorphismProperty.IsLocalAtTarget-to_respects Scheme.zariski_precoverage
+          ⦃i = HasAffineProperty.is_zariski_local_at_target ⦃apPQ = has_affine_property⦄⦄⦄
+        f)
 
-  -- Open immersions are étale.
-  instance pub of_is_open_immersion {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃oiXY : El (IsOpenImmersion X Y f)⦄ → Etale f
-  of_is_open_immersion f =
-      dec (
-        HasRingHomProperty.of_IsOpenImmersion {P = λ _ _. Etaleᵖ} RingHom.Etale.contains_identities)
+  instance pub comp_scheme {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) {Z : Scheme {ℓ}} (g : Y ⟶ Z) ⦃finf : IsFinite f⦄
+      ⦃fing : IsFinite g⦄
+      → IsFinite (f ≫ g)
+  comp_scheme f g ⦃finf⦄ ⦃fing⦄ = dec (
+      MorphismProperty.IsStableUnderComposition.comp-mem {P = λ _ _. IsFiniteᵖ} f g (enc finf)
+        (enc fing))
 
   instance pub fst_scheme {ℓ} :
-      {X Y S : Scheme {ℓ}} (f : X ⟶ S) (g : Y ⟶ S) ⦃etaleg : Etale g⦄ → Etale (pullback-fst f g)
-  fst_scheme f g ⦃etaleg⦄ = dec (MorphismProperty.pullback-fst {P = λ _ _. Etaleᵖ} f g (enc etaleg))
+      {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃fing : IsFinite g⦄ → IsFinite (pullback-fst f g)
+  fst_scheme f g ⦃fing⦄ = dec (MorphismProperty.pullback-fst {P = λ _ _. IsFiniteᵖ} f g (enc fing))
 
   instance pub snd_scheme {ℓ} :
-      {X Y S : Scheme {ℓ}} (f : X ⟶ S) (g : Y ⟶ S) ⦃etalef : Etale f⦄ → Etale (pullback-snd f g)
-  snd_scheme f g ⦃etalef⦄ = dec (MorphismProperty.pullback-snd {P = λ _ _. Etaleᵖ} f g (enc etalef))
+      {X Y Z : Scheme {ℓ}} (f : X ⟶ Z) (g : Y ⟶ Z) ⦃finf : IsFinite f⦄ → IsFinite (pullback-snd f g)
+  snd_scheme f g ⦃finf⦄ = dec (MorphismProperty.pullback-snd {P = λ _ _. IsFiniteᵖ} f g (enc finf))
 
   instance pub morphism_restrict {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) (V : Scheme.Opens Y) ⦃etalef : Etale f⦄ → Etale (f ∣_ V)
-  morphism_restrict f V ⦃etalef⦄ = dec (
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) (V : Scheme.Opens Y) ⦃finf : IsFinite f⦄ → IsFinite (f ∣_ V)
+  morphism_restrict f V ⦃finf⦄ = dec (
       IsZariskiLocalAtTarget.restrict
-        ⦃zlatP = HasRingHomProperty.is_zariski_local_at_target _ ⦃rhpPQ = has_ring_hom_property⦄⦄
-        (enc etalef) V)
+        ⦃zlatP = HasAffineProperty.is_zariski_local_at_target ⦃apPQ = has_affine_property⦄⦄
+        (enc finf) V)
 
-  instance pub res_le {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) (U : Scheme.Opens X) (V : Scheme.Opens Y) (e : U ≤ ⇓ f ⁻¹ᵁ V)
-      ⦃etalef : Etale f⦄
-      → Etale (Scheme.Hom.res_le (⇓ f) V U e)
-  unfolding Scheme.Hom.res_le
-  res_le {X} {Y} f U V e ⦃etalef⦄ =
-      let instance i = is_open_immersion_hom_of_le X e in
-      etale_comp (Scheme.hom_of_le X e) (◌∣_◌ f V) ⦃etaleg = morphism_restrict f V⦄
+  pub iff_IsIntegralHom-and-LocallyOfFiniteType {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) → IsFinite f ↔ IsIntegralHom f × LocallyOfFiniteType f
+  unfolding Scheme.Hom.app_top-cast
+  iff_IsIntegralHom-and-LocallyOfFiniteType {Y} f =
+      (λ a. let c = G.0 (enc a) in (dec c.0, dec c.1), λ (a, b). dec (G.1 (enc a, enc b)))
+    where
+      K : {Z W : Scheme {ℓ}} (g : Z ⟶ W) ⦃aW : IsAffine W⦄
+          → El (IsFiniteᵖ g) ↔ El (IsIntegralHomᵖ g) × El (LocallyOfFiniteTypeᵖ g)
+      K {Z} g =
+          let F = HasAffineProperty.iff_of_IsAffine ⦃apPQ = has_affine_property⦄ {f = g} in
+          let I =
+            HasAffineProperty.iff_of_IsAffine ⦃apPQ = IsIntegralHom.has_affine_property⦄ {f = g} in
+          let L = λ (x : IsAffine Z).
+            HasRingHomProperty.iff_of_IsAffine ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄
+              {f = g} ⦃affX = x⦄ in
+          (λ h.
+              let c = F.0 h in
+              let r = RingHom.Finite.iff_IsIntegral-and-FiniteType.0 (c ⬝₁) in
+              (I.1 (in_and (c ⬝₀) r.0), (L (dec (c ⬝₀))).1 r.1),
+            λ (a, b).
+              let c = I.0 a in
+              F.1 (
+                in_and (c ⬝₀)
+                  (RingHom.Finite.iff_IsIntegral-and-FiniteType.1 (c ⬝₁, (L (dec (c ⬝₀))).0 b))))
 
-  pub eq-SmoothOfRelativeDimension-zero {ℓ} :
-      Path ((X Y : Scheme {ℓ}) → (X ⟶ Y) → Ω) (λ _ _. Etaleᵖ) λ _ _. SmoothOfRelativeDimensionᵖ 0
-  unfolding RingHom.Etaleᵖ RingHom.Locallyᵖ
-  eq-SmoothOfRelativeDimension-zero =
-      HasRingHomProperty.ext ⦃rhpPQ = has_ring_hom_property⦄
-        ⦃rhpP'Q' = SmoothOfRelativeDimension.has_ring_hom_property 0⦄
-        λ R S i j _.
-          simp (← RingHom.Etale.iff_IsStandardSmoothOfRelativeDimension-zeroᵖ,
-              RingHom.Locally.iff_of_localization_span_target RingHom.Etale.respects_iso
-                RingHom.Etale.of_localization_span_target)
-            Iff.rfl
+      G : El (IsFiniteᵖ f) ↔ El (IsIntegralHomᵖ f) × El (LocallyOfFiniteTypeᵖ f)
+      G =
+          let 𝒰 = Scheme.affine_cover Y in
+          let F =
+            IsZariskiLocalAtTarget.iff_of_OpenCover
+              ⦃zlatP = HasAffineProperty.is_zariski_local_at_target ⦃apPQ = has_affine_property⦄⦄
+              {f = f} 𝒰 in
+          let I =
+            IsZariskiLocalAtTarget.iff_of_OpenCover
+              ⦃zlatP = HasAffineProperty.is_zariski_local_at_target
+                ⦃apPQ = IsIntegralHom.has_affine_property⦄⦄
+              {f = f} 𝒰 in
+          let L =
+            IsZariskiLocalAtTarget.iff_of_OpenCover
+              ⦃zlatP = HasRingHomProperty.is_zariski_local_at_target _
+                ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄⦄
+              {f = f} 𝒰 in
+          let A = λ (i : 𝒰.I₀.carrier). K (Scheme.Cover.pullback_hom 𝒰 f i) in
+          (λ h. (I.1 λ i. ((A i).0 (F.0 h i)).0, L.1 λ i. ((A i).0 (F.0 h i)).1),
+            λ (a, b). F.1 λ i. (A i).1 (I.0 a i, L.0 b i))
 
-  pub iff_SmoothOfRelativeDimension-zero {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) → Etale f ↔ SmoothOfRelativeDimension 0 f
-  iff_SmoothOfRelativeDimension-zero {X} {Y} f =
-      let k : El (Etaleᵖ f) ↔ El (SmoothOfRelativeDimensionᵖ 0 f) =
-        subst (λ P. El (Etaleᵖ f) ↔ El (P X Y f)) eq-SmoothOfRelativeDimension-zero Iff.rfl in
-      (λ h. dec (k.0 (enc h)), λ h. dec (k.1 (enc h)))
+  pub eq-inf {ℓ} :
+      (λ _ _. IsFiniteᵖ)
+      ≡ ◌⊓◌ {α = MorphismProperty ((Scheme.category {ℓ}) ˢᵗ)}
+          (λ _ _. IsIntegralHomᵖ)
+          λ _ _. LocallyOfFiniteTypeᵖ
+  eq-inf = fun_ext λ _. fun_ext λ _. fun_ext λ f. eqv (iff_IsIntegralHom-and-LocallyOfFiniteType f)
 
-  instance pub smooth_of_relative_dimension {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃etalef : Etale f⦄ → SmoothOfRelativeDimension 0 f
-  smooth_of_relative_dimension f ⦃etalef⦄ = (iff_SmoothOfRelativeDimension-zero f).0 etalef
+  instance pub is_integral_hom {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃finf : IsFinite f⦄ → IsIntegralHom f
+  is_integral_hom f ⦃finf⦄ = ((iff_IsIntegralHom-and-LocallyOfFiniteType f).0 finf).0
 
-  instance pub smooth {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃etalef : Etale f⦄ → Smooth f
-  smooth f = SmoothOfRelativeDimension.smooth 0 f
+  instance pub locally_of_finite_type {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃finf : IsFinite f⦄ → LocallyOfFiniteType f
+  locally_of_finite_type f ⦃finf⦄ = ((iff_IsIntegralHom-and-LocallyOfFiniteType f).0 finf).1
 
-  instance pub formally_unramified {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃etalef : Etale f⦄ → FormallyUnramified f
-  formally_unramified f =
-      FormallyUnramified.mk
-        λ U hU V hV e. RingHom.Etale.formally_unramified _ (Etale-app_le f hU hV e)
+pub from IsFinite use
+    has_affine_property as IsFinite-has_affine_property,
+    is_stable_under_composition as IsFinite-is_stable_under_composition,
+    is_stable_under_base_change as IsFinite-is_stable_under_base_change,
+    contains_identities as IsFinite-contains_identities,
+    is_multiplicative as IsFinite-is_multiplicative, of_is_iso_scheme as IsFinite-of_is_iso_scheme,
+    comp_scheme as IsFinite-comp_scheme, fst_scheme as IsFinite-fst_scheme,
+    snd_scheme as IsFinite-snd_scheme, morphism_restrict as IsFinite-morphism_restrict,
+    is_integral_hom as IsFinite-is_integral_hom,
+    locally_of_finite_type as IsFinite-locally_of_finite_type
 
-  instance pub has_of_postcomp_property_scheme_min {ℓ} :
+pub mod IsClosedImmersion where
+  pub iff_IsFinite-and-Mono {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) → IsClosedImmersion f ↔ IsFinite f × Mono f
+  iff_IsFinite-and-Mono {X} {Y} f = Iff.trans cI (
+      Iff.trans
+        (Π_congr λ i.
+          aff (Scheme.Cover.pullback_hom (Scheme.affine_cover Y) f i)
+            (Scheme.is_affine_affine_cover Y i))
+        (Iff.trans forall_and (Iff.and (Iff.symm cF) (Iff.symm cM))))
+    where
+      cl : {X' Y' : Scheme {ℓ}} (g : X' ⟶ Y')
+          → IsAffine Y'
+          → IsClosedImmersion g ↔ IsAffine X' × Surjective ⟦ Scheme.Hom.app_top g ⟧
+      cl g hY =
+          let L =
+            HasAffineProperty.iff_of_IsAffine {P = λ _ _. IsClosedImmersionᵖ}
+              {Q = λ X _ f _. IsAffineᵖ X ∧ᵖ Surjectiveᵖ ⟦ Scheme.Hom.app_top f ⟧} ⦃affY = hY⦄ in
+          (λ h. dec (L.0 (enc h)), λ k. dec (L.1 (enc k)))
+
+      fi : {X' Y' : Scheme {ℓ}} (g : X' ⟶ Y')
+          → IsAffine Y'
+          → IsFinite g
+            ↔ IsAffine X' × RingHom.Finite (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_top g)))
+      fi g hY =
+          let L =
+            HasAffineProperty.iff_of_IsAffine {P = λ _ _. IsFiniteᵖ}
+              {Q = λ X _ f _.
+                IsAffineᵖ X ∧ᵖ RingHom.Finiteᵖ (CommRingCat.Hom.hom (⇓ (Scheme.Hom.app_top f)))}
+              ⦃affY = hY⦄ in
+          (λ h. dec (L.0 (enc h)), λ k. dec (L.1 (enc k)))
+
+      mono_spec : {X' Y' : Scheme {ℓ}} (g : X' ⟶ Y')
+          → IsAffine X'
+          → IsAffine Y'
+          → Mono g ↔ Epi (Scheme.Hom.app_top g)
+      mono_spec g hX hY =
+          let a = Scheme.Hom.app_top g in
+          let o = Quiver.Hom-op a in
+          Iff.trans (Iff.symm (MorphismProperty.monomorphisms-iff g)) (
+            Iff.trans
+              (MorphismProperty.Arrow.mk-iso_iff (MorphismProperty.monomorphisms Scheme.category)
+                (arrow_iso_spec_Γ_of_is_affine ⦃affX = hX⦄ ⦃affY = hY⦄ g))
+              (Iff.trans (MorphismProperty.monomorphisms-iff (Spec-map a)) (
+                Iff.trans (Functor.Mono-map_iff_Mono Scheme.Spec o)
+                  (λ h. unop_epi_of_mono o ⦃monof = h⦄, λ h. op_mono_of_epi a ⦃epif = h⦄))))
+
+      aff : {X' Y' : Scheme {ℓ}} (g : X' ⟶ Y')
+          → IsAffine Y'
+          → IsClosedImmersion g ↔ IsFinite g × Mono g
+      aff g hY =
+          (λ h.
+              let (ha, hs) = (cl g hY).0 h in
+              let (he, hf) = RingHom.Surjective-iff_Epi-and-Finite.0 hs in
+              ((fi g hY).1 (ha, hf), (mono_spec g ha hY).1 he),
+            λ (hfin, hm).
+              let (ha, hf) = (fi g hY).0 hfin in
+              (cl g hY).1
+                (ha, RingHom.Surjective-iff_Epi-and-Finite.1 ((mono_spec g ha hY).0 hm, hf)))
+
+      cI : IsClosedImmersion f ↔ (
+          (i : (Scheme.affine_cover Y).I₀.carrier)
+          → IsClosedImmersion (Scheme.Cover.pullback_hom (Scheme.affine_cover Y) f i))
+      cI =
+          let L =
+            IsZariskiLocalAtTarget.iff_of_OpenCover {P = λ _ _. IsClosedImmersionᵖ}
+              (Scheme.affine_cover Y) in
+          (λ h i. dec (L.0 (enc h) i), λ k. dec (L.1 λ i. enc (k i)))
+
+      cF : IsFinite f ↔ (
+          (i : (Scheme.affine_cover Y).I₀.carrier)
+          → IsFinite (Scheme.Cover.pullback_hom (Scheme.affine_cover Y) f i))
+      cF =
+          let L =
+            IsZariskiLocalAtTarget.iff_of_OpenCover
+              ⦃zlatP = HasAffineProperty.is_zariski_local_at_target
+                ⦃apPQ = IsFinite.has_affine_property⦄⦄
+              (Scheme.affine_cover Y) in
+          (λ h i. dec (L.0 (enc h) i), λ k. dec (L.1 λ i. enc (k i)))
+
+      cM : Mono f ↔ (
+          (i : (Scheme.affine_cover Y).I₀.carrier)
+          → Mono (Scheme.Cover.pullback_hom (Scheme.affine_cover Y) f i))
+      cM = Iff.trans (Iff.symm (MorphismProperty.monomorphisms-iff f)) (
+          Iff.trans
+            (IsZariskiLocalAtTarget.iff_of_OpenCover
+              ⦃zlatP = is_zariski_local_at_target_monomorphisms⦄ (Scheme.affine_cover Y))
+            (Π_congr λ i.
+              MorphismProperty.monomorphisms-iff
+                (Scheme.Cover.pullback_hom (Scheme.affine_cover Y) f i)))
+
+  pub eq-IsFinite-inf_mono {ℓ} :
+      (λ _ _. IsClosedImmersionᵖ)
+      ≡ (λ _ _. IsFiniteᵖ) ⊓ MorphismProperty.monomorphisms ⌜ Scheme {ℓ} ⌝
+  eq-IsFinite-inf_mono =
+      fun_ext λ X. fun_ext λ Y. fun_ext λ f. propext (dec_iff (enc_iff (iff_IsFinite-and-Mono f)))
+
+pub mod IsFinite where
+  instance pub of_is_closed_immersion {ℓ} :
+      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃cif : IsClosedImmersion f⦄ → IsFinite f
+  of_is_closed_immersion f ⦃cif⦄ = ((IsClosedImmersion.iff_IsFinite-and-Mono f).0 cif).0
+
+  instance pub has_of_postcomp_property {ℓ} :
       MorphismProperty.HasOfPostcompProperty ⦃𝒞 = Scheme.category {ℓ}⦄
-        (λ _ _. Etaleᵖ)
-        ((λ _ _. LocallyOfFiniteTypeᵖ) ⊓ λ _ _. FormallyUnramifiedᵖ)
+        (λ _ _. IsFiniteᵖ)
+        λ _ _. IsSeparatedᵖ
   unfolding MorphismProperty.diagonal ◌≤ᵖ◌
-  has_of_postcomp_property_scheme_min = MorphismProperty.HasOfPostcompProperty.iff_le-diagonal.1 (
-      in_all₄ λ _ _ f h. enc (
-        of_is_open_immersion (pullback-diagonal f)
-          ⦃oiXY = FormallyUnramified.is_open_immersion_diagonal f ⦃fuf = dec (out_and h).1⦄
-            ⦃loftf = dec (out_and h).0⦄⦄))
+  has_of_postcomp_property = MorphismProperty.HasOfPostcompProperty.iff_le-diagonal.1 (
+      in_all₄ λ _ _ x x'. enc (
+        of_is_closed_immersion (pullback-diagonal x)
+          ⦃cif = (dec {P = IsSeparated x} x').is_closed_immersion_diagonal⦄))
 
-  -- If `f ≫ g` is étale and `g` unramified, then `f` is étale.
   pub of_comp {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) {Z : Scheme {ℓ}} (g : Y ⟶ Z) ⦃etalefg : Etale (f ≫ g)⦄
-      ⦃loftg : LocallyOfFiniteType g⦄ ⦃fug : FormallyUnramified g⦄
-      → Etale f
-  of_comp f g ⦃etalefg⦄ ⦃loftg⦄ ⦃fug⦄ = dec (
-      MorphismProperty.of_postcomp (λ _ _. Etaleᵖ) ⦃oppWW' = has_of_postcomp_property_scheme_min⦄ f
-        g (in_and (enc loftg) (enc fug)) (enc etalefg))
+      {X Y Z : Scheme {ℓ}} (f : X ⟶ Y) (g : Y ⟶ Z) ⦃finfg : IsFinite (f ≫ g)⦄ ⦃sepg : IsSeparated g⦄
+      → IsFinite f
+  of_comp f g ⦃finfg⦄ ⦃sepg⦄ = dec (
+      MorphismProperty.of_postcomp (λ _ _. IsFiniteᵖ) {W' = λ _ _. IsSeparatedᵖ} f g (enc sepg)
+        (enc finfg))
 
-  instance pub has_of_postcomp_property_scheme {ℓ} :
-      MorphismProperty.HasOfPostcompProperty ⦃𝒞 = Scheme.category {ℓ}⦄ (λ _ _. Etaleᵖ) λ _ _. Etaleᵖ
-  unfolding ◌≤ᵖ◌
-  has_of_postcomp_property_scheme =
-      MorphismProperty.HasOfPostcompProperty.of_le _
-        ((λ _ _. LocallyOfFiniteTypeᵖ) ⊓ λ _ _. FormallyUnramifiedᵖ)
-        (in_all₄ λ _ _ f h.
-          let instance i : Etale f = dec h in
-          in_and (enc (locally_of_finite_type_of_finite_presentation f))
-            (enc (formally_unramified f)))
+  pub comp_iff {ℓ} : {X Y Z : Scheme {ℓ}} {f : X ⟶ Y} {g : Y ⟶ Z} ⦃fing : IsFinite g⦄
+      → IsFinite (f ≫ g) ↔ IsFinite f
+  comp_iff {f} {g} = (λ h. of_comp f g ⦃finfg = h⦄, λ h. comp_scheme f g ⦃finf = h⦄)
 
-  pub iff_Flat-and-FormallyUnramified {ℓ} : {X Y : Scheme {ℓ}} {f : X ⟶ Y}
-      → Etale f ↔ Flat f × (FormallyUnramified f × LocallyOfFinitePresentation f)
-  iff_Flat-and-FormallyUnramified {f} = Iff.trans (iff f) (
-      simp (Flat.iff f, FormallyUnramified.iff f, LocallyOfFinitePresentation.iff f)
-        (λ h. (λ U a V b e. (RingHom.Etale.iff_Flat-and-FormallyUnramified.0 (h U a V b e)).0,
-            (λ U a V b e. (RingHom.Etale.iff_Flat-and-FormallyUnramified.0 (h U a V b e)).1.0,
-            λ U a V b e. (RingHom.Etale.iff_Flat-and-FormallyUnramified.0 (h U a V b e)).1.1)),
-          λ h U a V b e.
-            RingHom.Etale.iff_Flat-and-FormallyUnramified.1
-              (h.0 U a V b e, (h.1.0 U a V b e, h.1.1 U a V b e))))
+  pub desc_scheme-has_binary_coproduct {ℓ} :
+      (U V : Scheme {ℓ}) → HasBinaryCoproduct ⌜ Scheme {ℓ} ⌝ U V
+  desc_scheme-has_binary_coproduct U V = recode (
+      Scheme.IsLocallyDirected.has_colimit (Limits.pair ⌜ Scheme ⌝ U V)
+        ⦃thinJ = recode (Discrete.subsingleton_discrete_hom {α = WalkingPair})⦄
+        ⦃smallJ = Discrete.small WalkingPair
+          ⦃smallC = UnivLe-small ⦃i = univ_le_of_max⦄ WalkingPair⦄⦄
+        ⦃oiF = λ _ _ f.
+          IsOpenImmersion.of_is_iso (Limits.pair ⌜ Scheme ⌝ U V $₁ f)
+            ⦃isog = Functor.map_is_iso (Limits.pair ⌜ Scheme ⌝ U V) f⦄⦄)
 
-  pub of_FormallyUnramified_of_Flat {ℓ} :
-      {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃flatf : Flat f⦄ ⦃fuf : FormallyUnramified f⦄
-      ⦃lofpf : LocallyOfFinitePresentation f⦄
-      → Etale f
-  of_FormallyUnramified_of_Flat f ⦃flatf⦄ ⦃fuf⦄ ⦃lofpf⦄ =
-      iff_Flat-and-FormallyUnramified.1 (flatf, (fuf, lofpf))
+  instance pub desc_scheme {ℓ} :
+      {U V X : Scheme {ℓ}} (f : U ⟶ X) (g : V ⟶ X) ⦃finf : IsFinite f⦄ ⦃fing : IsFinite g⦄
+      → let instance iV = desc_scheme-has_binary_coproduct U V in IsFinite (coprod-desc f g)
+  unfolding RingHom.Finiteᵖ affine_and
+  desc_scheme f g ⦃finf⦄ ⦃fing⦄ = dec (
+      HasAffineProperty.coprod_desc-affine_and has_affine_property RingHom.Finite.respects_iso
+        (λ R.
+          let instance c = R.coded in
+          λ S.
+            let instance d = S.coded in
+            λ T.
+              let instance e = T.coded in
+              λ i.
+                let instance p = CommRing.to_comm_semiring ⦃s = i⦄ in
+                λ j.
+                  let instance q = CommRing.to_comm_semiring ⦃s = j⦄ in
+                  λ k.
+                    let instance r = CommRing.to_comm_semiring ⦃s = k⦄ in
+                    λ f.
+                      let instance u = RingHom.to_algebra f in
+                      λ g.
+                        let instance v = RingHom.to_algebra g in
+                        λ a b.
+                          (RingHom.Finite.algebra_map ⦃rA = i⦄
+                              ⦃rB = Prod.comm_ring ⦃rR = j⦄ ⦃rS = k⦄⦄).1
+                            (Module.Finite.prod ⦃hM = dec a⦄ ⦃hN = dec b⦄))
+        f g (enc finf) (enc fing))
 
-pub from Etale use
-    has_ring_hom_property as Etale-has_ring_hom_property,
-    is_multiplicative as Etale-is_multiplicative, etale_comp as Etale-etale_comp,
-    etale_is_stable_under_base_change as Etale-etale_is_stable_under_base_change,
-    of_is_open_immersion as Etale-of_is_open_immersion, fst_scheme as Etale-fst_scheme,
-    snd_scheme as Etale-snd_scheme, morphism_restrict as Etale-morphism_restrict,
-    res_le as Etale-res_le, smooth_of_relative_dimension as Etale-smooth_of_relative_dimension,
-    smooth as Etale-smooth, formally_unramified as Etale-formally_unramified,
-    has_of_postcomp_property_scheme_min as Etale-has_of_postcomp_property_scheme_min,
-    has_of_postcomp_property_scheme as Etale-has_of_postcomp_property_scheme
+pub from IsFinite use
+    of_is_closed_immersion as IsFinite-of_is_closed_immersion,
+    has_of_postcomp_property as IsFinite-has_of_postcomp_property,
+    desc_scheme as IsFinite-desc_scheme
 
 pub mod Scheme where
-  -- The category `Etale X` is the category of schemes étale over `X`.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub Etale {ℓ} : (X : Scheme {ℓ}) → Type (ℓ + 1)
-  Etale X = MorphismProperty.Over (λ _ _. Etaleᵖ) ⊤ X
+  pub mod Hom where
+    pub Finite-app_top {ℓ} : {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃affY : IsAffine Y⦄ ⦃finf : IsFinite f⦄
+        → RingHom.Finite (CommRingCat.Hom.hom (⇓ (app_top f)))
+    Finite-app_top f ⦃finf⦄ =
+        (HasAffineProperty.iff_of_IsAffine ⦃apPQ = IsFinite.has_affine_property⦄).0 (enc finf) ⬝₁
 
-  pub mod Etale where
-    abbrev pub coded {ℓ} : {X : Scheme {ℓ}} → Coded (Etale X)
-    coded = MorphismProperty.Over.coded
+pub mod IsFinite where
+  -- If `X` is a Jacobson scheme and `k` is a field,
+  -- Spec(k) ⟶ X is finite iff it is (locally) of finite type.
+  -- (The statement is more general to allow the empty scheme as well)
+  pub iff_LocallyOfFiniteType_of_JacobsonSpace {ℓ} :
+      {X Y : Scheme {ℓ}} {f : X ⟶ Y} ⦃ssX : Subsingleton (↥ˢ X)⦄
+      ⦃redX : AlgebraicGeometry.IsReduced X⦄ ⦃jacY : JacobsonSpace (↥ˢ Y)⦄
+      → IsFinite f ↔ LocallyOfFiniteType f
+  iff_LocallyOfFiniteType_of_JacobsonSpace {f} =
+      (λ h. locally_of_finite_type f ⦃finf = h⦄, λ h. dec (go f (enc h)))
+    where
+      gN :
+          {R S : CommRingCat {ℓ}} (φ : R ⟶ S) ⦃ss : Subsingleton (↥ˢ (Spec S))⦄
+          ⦃rd : AlgebraicGeometry.IsReduced (Spec S)⦄ ⦃jc : JacobsonSpace (↥ˢ (Spec R))⦄
+          → Nonempty (↥ˢ (Spec S))
+          → El (LocallyOfFiniteTypeᵖ (Spec-map φ))
+          → El (IsFiniteᵖ (Spec-map φ))
+      gN {R} {S} φ ⦃ss⦄ ⦃jc⦄ x h =
+          let instance dom = (affine-IsIntegral_iff S).0 (
+            AlgebraicGeometry.IsIntegral.of_IrreducibleSpace_of_IsReduced (Spec S)
+              ⦃H = IrreducibleSpace.mk x⦄) in
+          let ft : RingHom.FiniteType (CommRingCat.Hom.hom (⇓ φ)) =
+            (HasRingHomProperty.Spec_iff ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄).0 h in
+          let c = (Scheme.top (Spec S)).carrier.coded in
+          let t1 : T1Space (PrimeSpectrum (↥₁ S)) =
+            unfold TopCat-carrier in
+            mathlib.Topology.Separation.Basic.t1_space_of_discrete_topology ⦃cX = c⦄ ⦃tX = _⦄ in
+          let instance fS = IsField.to_field (PrimeSpectrum.T1Space-iff_IsField.0 t1) in
+          let instance alg = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ φ)) in
+          let jw : JacobsonSpace (PrimeSpectrum (↥₁ R)) = unfold Set TopCat-carrier in jc in
+          let instance jr = PrimeSpectrum.IsJacobsonRing-iff_JacobsonSpace.1 jw in
+          enc (
+            (spec_map_iff φ).1
+              unfold RingHom.Finiteᵖ in
+                enc (
+                  Finite.of_Finite-type_of_IsJacobsonRing (↥₁ R) (↥₁ S)
+                    ⦃ftRS = dec unfold RingHom.FiniteTypeᵖ in ft⦄))
 
-    instance abbrev pub category {ℓ} : (X : Scheme {ℓ}) → Category {ℓ + 1, ℓ} (Etale X)
-    category X = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ a a'. ⟨ MorphismProperty.Comma.Hom a a' ⟩ };
-        id = λ X. ⇑ (MorphismProperty.Comma.id X);
-        comp = λ _ _ _ f g. ⇑ (MorphismProperty.Comma.Hom.comp (⇓ f) (⇓ g));
-      };
-      id_comp' =
-          unfold CategoryStruct-comp CategoryStruct-id MorphismProperty.Comma.Hom.comp
-            MorphismProperty.Comma.id in
-          λ _ _ f. in_eq (
-            ap ⇑ (
-              MorphismProperty.Comma.Hom.ext (simp (Category.id-comp ⦃i = Scheme.category⦄)) (
-                simp
-                  (Category.id-comp {obj = Discrete (PUnit {0})} ⦃i = discrete_category PUnit⦄))));
-      comp_id' =
-          unfold CategoryStruct-comp CategoryStruct-id MorphismProperty.Comma.Hom.comp
-            MorphismProperty.Comma.id in
-          λ _ _ f. in_eq (
-            ap ⇑ (
-              MorphismProperty.Comma.Hom.ext (simp (Category.comp-id (⇓ f).left)) (
-                simp
-                  (Category.comp-id {obj = Discrete (PUnit {0})} ⦃i = discrete_category PUnit⦄))));
-      assoc' =
-          unfold CategoryStruct-comp MorphismProperty.Comma.Hom.comp in
-          λ _ _ _ _ f g h. in_eq (
-            ap ⇑ (
-              MorphismProperty.Comma.Hom.ext (Category.assoc (⇓ f).left (⇓ g).left (⇓ h).left)
-                (Category.assoc (⇓ f).right (⇓ g).right (⇓ h).right)));
-    }
+      gS :
+          {S R : CommRingCat {ℓ}} (g : Spec S ⟶ Spec R) ⦃ss : Subsingleton (↥ˢ (Spec S))⦄
+          ⦃rd : AlgebraicGeometry.IsReduced (Spec S)⦄ ⦃jc : JacobsonSpace (↥ˢ (Spec R))⦄
+          → El (LocallyOfFiniteTypeᵖ g)
+          → El (IsFiniteᵖ g)
+      gS {S} g h = obtain (Surjective.unfold Spec-map-Surjective g) λ φ e. rw (← e) (
+          or_elim (IsEmpty.or-Nonempty (↥ˢ (Spec S)))
+            (λ x. enc (
+              of_is_closed_immersion (Spec-map φ)
+                ⦃cif = IsClosedImmersion.of_is_empty_carrier_carrier_comm_ring_cat ⦃empX = x⦄
+                  (Spec-map φ)⦄))
+            λ x. gN φ x (rw (← e) at h))
 
-    instance pub has_finite_limits {ℓ} : (X : Scheme {ℓ}) → HasFiniteLimits ⌜ Etale X ⌝
-    has_finite_limits X = MorphismProperty.Over.has_finite_limits_top _ X
+      gT :
+          {Z : Scheme {ℓ}} {R : CommRingCat} (g : Z ⟶ Spec R) ⦃ss : Subsingleton (↥ˢ Z)⦄
+          ⦃rd : AlgebraicGeometry.IsReduced Z⦄ ⦃jc : JacobsonSpace (↥ˢ (Spec R))⦄
+          → El (LocallyOfFiniteTypeᵖ g)
+          → El (IsFiniteᵖ g)
+      gT {Z} g h =
+          let e = Scheme.iso_spec Z in
+          let ii = Iso.is_iso_inv e in
+          let oi = IsOpenImmersion.of_is_iso e.inv ⦃isog = ii⦄ in
+          (MorphismProperty.cancel_left_of_RespectsIso (λ _ _. IsFiniteᵖ)
+              ⦃hP = MorphismProperty.IsLocalAtTarget-to_respects Scheme.zariski_precoverage
+                ⦃i = HasAffineProperty.is_zariski_local_at_target ⦃apPQ = has_affine_property⦄⦄⦄
+              e.inv g ⦃isof = ii⦄).0
+            (gS _
+              ⦃ss = Injective.subsingleton (IsEmbedding.injective (IsOpenEmbedding.to_is_embedding
+                  (Scheme.Hom.is_open_embedding e.inv ⦃H = oi⦄)))⦄
+              ⦃rd = AlgebraicGeometry.IsReduced.of_IsOpenImmersion e.inv ⦃oiXY = oi⦄⦄
+              ((MorphismProperty.cancel_left_of_RespectsIso (λ _ _. LocallyOfFiniteTypeᵖ)
+                  ⦃hP = MorphismProperty.IsLocalAtSource-to_respects Scheme.zariski_precoverage
+                    ⦃i = HasRingHomProperty.is_zariski_local_at_source
+                      ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄⦄⦄
+                  e.inv g ⦃isof = ii⦄).1
+                h))
 
-    instance pub has_pullbacks {ℓ} : (X : Scheme {ℓ}) → HasPullbacks ⌜ Etale X ⌝
-    has_pullbacks X = MorphismProperty.CostructuredArrow.has_pullbacks _ X
+      go :
+          {Z W : Scheme {ℓ}} (g : Z ⟶ W) ⦃ss : Subsingleton (↥ˢ Z)⦄
+          ⦃rd : AlgebraicGeometry.IsReduced Z⦄ ⦃jc : JacobsonSpace (↥ˢ W)⦄
+          → El (LocallyOfFiniteTypeᵖ g)
+          → El (IsFiniteᵖ g)
+      go {W} g h =
+          let C = Scheme.affine_cover W in
+          let P = Precoverage.ZeroHypercover.pullback₁ g C in
+          (IsZariskiLocalAtTarget.iff_of_OpenCover
+              ⦃zlatP = HasAffineProperty.is_zariski_local_at_target ⦃apPQ = has_affine_property⦄⦄
+              C).1
+            λ i.
+              let o = Scheme.is_open_immersion_f P i in
+              gT _
+                ⦃ss = Injective.subsingleton (IsEmbedding.injective (
+                  IsOpenEmbedding.to_is_embedding (Scheme.Hom.is_open_embedding (P.f i) ⦃H = o⦄)))⦄
+                ⦃rd = AlgebraicGeometry.IsReduced.of_IsOpenImmersion (P.f i) ⦃oiXY = o⦄⦄
+                ⦃jc = JacobsonSpace.of_IsOpenEmbedding
+                  (Scheme.Hom.is_open_embedding (C.f i) ⦃H = Scheme.is_open_immersion_f C i⦄)⦄
+                ((IsZariskiLocalAtTarget.iff_of_OpenCover
+                    ⦃zlatP = HasRingHomProperty.is_zariski_local_at_target _
+                      ⦃rhpPQ = LocallyOfFiniteType.has_ring_hom_property⦄⦄
+                    C).0
+                  h i)
 
-  from Etale use
-      category as Etale-category, has_finite_limits as Etale-has_finite_limits,
-      has_pullbacks as Etale-has_pullbacks
+pub mod Scheme where
+  pub mod Hom where
+    pub closed_points-subset-preimage-closed_points {ℓ} :
+        {X Y : Scheme {ℓ}} (f : X ⟶ Y) ⦃jacY : JacobsonSpace (↥ˢ Y)⦄ ⦃loftf : LocallyOfFiniteType f⦄
+        → closed_points (↥ˢ X) ⊆ ⟦ base (⇓ f) ⟧ ⁻¹' closed_points (↥ˢ Y)
+    unfolding Set closed_points ◌∈ᵖ◌ ◌≤ᵖ◌
+    closed_points-subset-preimage-closed_points {X} f = Set.Subset.fold λ x.
+        let instance ix = unique_spec_residue_field X x in
+        let instance ix' = field_carrier_residue_field X x in
+        λ hx.
+          let this = (IsClosed.singleton_iff_IsClosedImmersion).0 (dec hx) in
+          let instance ithis =
+            IsFinite.of_is_closed_immersion (from_spec_residue_field X x) ⦃cif = this⦄ in
+          let this' =
+            (IsFinite.iff_LocallyOfFiniteType_of_JacobsonSpace).1
+              (locally_of_finite_type_comp (from_spec_residue_field X x) f) in
+          let instance ithis' =
+            IsFinite.is_integral_hom (from_spec_residue_field X x ≫ f) ⦃finf = this'⦄ in
+          via (IsClosedMap.IsClosed-range (is_closed_map (from_spec_residue_field X x ≫ f))) (
+            simp (comp-base, TopCat.coe-comp, Set.range-comp, range-from_spec_residue_field,
+              Set.image-singleton))
 
-  pub etale_hom_discrete_punit {ℓ} : (X : Scheme {ℓ}) (Y : Etale X) → Up.Etale.Etale Y.hom
-  etale_hom_discrete_punit X Y = dec Y.prop'
-
-  pub etale_left_discrete_punit {ℓ} :
-      {X : Scheme {ℓ}} {Z Y : Etale X} (f : Z ⟶ Y) → Up.Etale.Etale (⇓ f).left
-  etale_left_discrete_punit {Z} {Y} f =
-      let instance iY = etale_hom_discrete_punit _ Y in
-      Up.Etale.Etale.of_comp (⇓ f).left Y.hom
-        ⦃etalefg = rw
-          (Over.w ⦃𝒯 = category⦄ {f = Z.to_comma} {g = Y.to_comma} (⇑ (⇓ f).to_comma_morphism))
-          (etale_hom_discrete_punit _ Z)⦄
-
-  pub mod Etale where
-    -- The forgetful functor from schemes étale over `X` to schemes over `X`.
-    abbrev pub forget {ℓ} : (X : Scheme {ℓ}) → ⌜ Etale X ⌝ ⥤ Overᶜ ⌜ Scheme ⌝ X
-    forget X = MorphismProperty.Over.forget (λ _ _. Etaleᵖ) ⊤ X
-
-    -- The forgetful functor from schemes étale over `X` to schemes over `X` is fully faithful.
-    unfoldable pub forget_fully_faithful {ℓ} : (X : Scheme {ℓ}) → Functor.FullyFaithful (forget X)
-    forget_fully_faithful X =
-        MorphismProperty.Comma.forget_fully_faithful (𝟭 ⌜ Scheme ⌝)
-          (Functor.from_punit ⌜ Scheme ⌝ X) λ _ _. Etaleᵖ
-
-  instance pub full_etale_over_forget {ℓ} : (X : Scheme {ℓ}) → Functor.Full (Etale.forget X)
-  full_etale_over_forget X = Functor.FullyFaithful.full (Etale.forget_fully_faithful X)
-
-  instance pub faithful_etale_over_forget {ℓ} : (X : Scheme {ℓ}) → Functor.Faithful (Etale.forget X)
-  faithful_etale_over_forget X = Functor.FullyFaithful.faithful (Etale.forget_fully_faithful X)
-
-  pub mod Etale where
-    -- Constructor for objects in the étale site of a scheme `X`: it takes
-    -- an étale morphism `f : Y ⟶ X` as an input.
-    abbrev pub mk {ℓ} : {X Y : Scheme {ℓ}} (f : Y ⟶ X) ⦃etalef : Up.Etale.Etale f⦄ → Etale X
-    mk f ⦃etalef⦄ = MorphismProperty.Over.mk ⊤ f (enc etalef)
-
-    pub forget-mk {ℓ} : {X Y : Scheme {ℓ}} (f : Y ⟶ X) ⦃etalef : Up.Etale.Etale f⦄
-        → (forget X).obj (mk f) ≡ Over.mk f
-    forget-mk f = refl
-
-    pub forget-obj_left {ℓ} : (X : Scheme {ℓ}) (Y : Etale X) → ((forget X).obj Y).left ≡ Y.left
-    forget-obj_left X Y = refl
-
-    pub forget-obj-hom {ℓ} : (X : Scheme {ℓ}) (Y : Etale X) → Over.hom ((forget X).obj Y) ≡ Y.hom
-    forget-obj-hom X Y = refl
-
-  pub etale_over_left {ℓ} :
-      (X : Scheme {ℓ}) (Y : Etale X) → Up.Etale.Etale (OverClass.from_over Y.to_comma).hom
-  etale_over_left X Y = dec Y.prop'
-
-  pub mod Etale where
-    -- Induction principle for the objects of the small étale site of a scheme.
-    unfoldable pub rec {ℓ κ} :
-        (X : Scheme {ℓ}) {motive : Etale X → Type κ}
-        (mk : (Y : Scheme {ℓ}) (f : Y ⟶ X) (x : El (Etaleᵖ f))
-          → motive (Etale.mk f ⦃etalef = dec x⦄))
-        (T : Etale X)
-        → motive T
-    rec X mk T = mk ((𝟭 ⌜ Scheme ⌝).obj T.left) T.hom T.prop'
-
-  instance pub preserves_finite_limits_etale_over_forget {ℓ} :
-      (X : Scheme {ℓ}) → PreservesFiniteLimits (Etale.forget X)
-  preserves_finite_limits_etale_over_forget X =
-      MorphismProperty.Over.preserves_finite_limits_top_over_forget _ X
-
-pub from Scheme.Etale use
-    category as Scheme-Etale-category, has_finite_limits as Scheme-Etale-has_finite_limits,
-    has_pullbacks as Scheme-Etale-has_pullbacks
-pub from Scheme use
-    full_etale_over_forget as Scheme-full_etale_over_forget,
-    faithful_etale_over_forget as Scheme-faithful_etale_over_forget,
-    preserves_finite_limits_etale_over_forget as Scheme-preserves_finite_limits_etale_over_forget
+pub mod IsClosed where
+  pub singleton_iff_LocallyOfFiniteType {ℓ} :
+      {X : Scheme {ℓ}} ⦃jacX : JacobsonSpace (↥ˢ X)⦄ {x : ↥ˢ X}
+      → IsClosed ｛ x ｝ˢ ↔ LocallyOfFiniteType (Scheme.from_spec_residue_field X x)
+  unfolding Set TopCat-carrier closed_points ◌∈ᵖ◌ ◌≤ᵖ◌
+  singleton_iff_LocallyOfFiniteType {X} {x} =
+      let instance ix = Scheme.field_carrier_residue_field X x in
+      let semiring = CommRing.to_comm_semiring in
+      let local_ring =
+        Field.is_local_ring (↥₁ Scheme.residue_field X x) ⦃cK = CommRingCat.carrier-coded⦄ in
+      let closed_pt =
+        IsLocalRing.closed_point (↥₁ Scheme.residue_field X x) ⦃cR = CommRingCat.carrier-coded⦄
+          ⦃lrR = local_ring⦄ in
+      (λ H.
+          IsFinite.locally_of_finite_type (Scheme.from_spec_residue_field X x)
+            ⦃finf = IsFinite.of_is_closed_immersion (Scheme.from_spec_residue_field X x)
+              ⦃cif = singleton_iff_IsClosedImmersion.0 H⦄⦄,
+        λ H.
+          via
+            (Set.Subset.unfold
+              ⦃cα = TopCat.carrier-coded {s = Scheme.top (Spec (Scheme.residue_field X x))}⦄
+              (Scheme.Hom.closed_points-subset-preimage-closed_points
+                (Scheme.from_spec_residue_field X x) ⦃loftf = H⦄)
+              closed_pt
+              (enc (
+                IsLocalRing.IsClosed-singleton-closed_point (↥₁ Scheme.residue_field X x)
+                  ⦃cR = CommRingCat.carrier-coded⦄ ⦃sR = semiring⦄ ⦃lrR = local_ring⦄)))
+            (simp (Scheme.from_spec_residue_field_apply {X = X} x closed_pt)))
 
 -- ── rulesets
-pub ruleset unmarked =
-    (Scheme.etale_over_left, Scheme.etale_hom_discrete_punit, Scheme.etale_left_discrete_punit)
+pub ruleset simps = (IsFinite.spec_map_iff)

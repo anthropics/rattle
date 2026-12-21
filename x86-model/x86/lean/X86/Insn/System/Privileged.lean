@@ -2,235 +2,171 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Insn.System.ControlReg
-public import X86.Insn.System.DebugReg
-public import X86.Insn.System.FredReturn
-public import X86.Insn.System.Invalidate
-public import X86.Insn.System.KernelEntry
-public import X86.Insn.System.MsrList
+public import X86.Msr.Msr
+public import X86.Insn.General.SegmentInstr
+public import X86.Insn.System.Cpuid
 public import X86.Syntax.System
 
-/-! The instructions a kernel uses to set up protection, paging and interrupts. -/
+/-! System instructions that user code may be allowed to run, and RSM. No modelled state has tracing
+or system management mode. -/
 
 @[expose] public section
-namespace X86.Insn
+namespace X86
+
+/-- Six core counters, four northbridge, six cache, then the other northbridge ones. APM 3 RDPMC. -/
+def CpuModel.hasAmdCounter (c : CpuModel) (i : Nat) : Bool :=
+  if i <ᵇ 6 then i <ᵇ 4 || c.has .perfctrCore
+  else if i <ᵇ 16 then c.has (if i <ᵇ 10 then .northbridgeCounters else .cacheCounters)
+  else i <ᵇ 12 + min 16 ((c.cpuid 0x80000022 0).ebx.field 10 6)
+
+namespace Insn
 open Sem
 
-/-- A 16-bit operand size leaves 24 bits of the base. -/
-def readTableRegister (size : Size16Up) (a : Address) : Sem TableRegister := do
-  let width := if size == .b64 then Size.b64 else .b32
-  let (limit, address) ←
-    loadInTurn .systemChecksReorder (readMem .b16 a) (readMem width (a.plus 2))
-  let base := Bits.zext 64 (address.slice 0 (max 24 size.bits))
-  gpIf (!(← cpu).canonical base)
-  pure ⟨base, limit⟩
+def readTsc : Sem Unit := do writeEdxEax (← TscMsr.tsc.read)
 
-/-- A local table or task segment, described in the global table, by two entries in 64-bit mode.
-APM 2 4.8.3. -/
-def readSystemSegment (s : Selector) (type : Bits 5) : Sem (SystemSegment × Size16To32) := do
-  let code : ErrorCode := ⟨.segment s, false⟩
-  let lowerHalf := fun (wide : Bool) => do
-    whenQuirkIf .ltrReadsBothFirst (wide && type != Descriptor.localTable) do
-      maybe (void (readDescriptor s 0 false))
-      void (readDescriptor s 1 false)
-    let lower ← readDescriptor s 0 false
-    raiseIf (!lower.hasType (← regs) type) (.generalProtection code)
-    raiseIf (!lower.present) (.segmentNotPresent code)
-    pure lower
-  let upperHalf : Sem Descriptor := do
-    let upper ← readDescriptor s 1 false
-    raiseIf (upper.type != 0#5 || !(← cpu).canonical (upper.bits <<< 32)) (.generalProtection code)
-    pure upper
-  raiseIf s.isLocal (.generalProtection code)
+/-- For user code the MSR that lists Intel's metrics is not consulted. -/
+def listsMetrics (index : Bits 32) : Sem Bool := do
+  if index != 0x20000000#32 || (← regs).inUserMode then pure false else PlatformMsr.hasMetrics
+
+/-- CPUID does not list Intel's metrics, kind 2000H, or say which of AMD's counters are hidden or
+withheld by a hypervisor. -/
+def checkCounter (index : Bits 32) : Sem Unit := do
+  let c ← cpu
+  let amd := c.hasQuirk .amdRegisters
+  let kind := index.field 16 16
+  let listed ← if amd then pure (c.asReported.hasAmdCounter index.toNat && !c.has .hypervisor)
+    else do pure (c.listsIntelCounter kind (index.field 0 16) || (← listsMetrics index))
+  let mayExist := if amd then c.hasAmdCounter index.toNat else kind == 0x2000
+  if c.hidesCounters || mayExist then mayGpIf (!listed) else gpIf (!listed)
+
+def readCounter (index : Bits 32) : Sem (Bits 64) := do
+  checkCounter index
+  let c ← cpu
+  let kind := index.field 16 16
+  if c.hasQuirk .amdRegisters || !c.listsIntelCounter kind (index.field 0 16) then anyBits 64
+  else (IntelMsr.counterRule c kind).observe none
+
+def RandomOp.result (n : Nat) : RandomOp → Option (Bits 64) → Sem (Bits n)
+  | _, some v => pure (Bits.zext n v)
+  | .rdrand, none => do
+    if ← quirk .failedRdrandUndefined then do pure ((← undefinedResult .failedRandom n) [])
+    else pure 0#n
+  | .rdseed, none => pure 0#n
+
+/-- CR4.UMIP hides system registers from user code. -/
+def checkUmip : Sem Unit := do when (← regs).cr4.umip requireCpl0
+
+/-- The checks of SLDT and STR. -/
+def selectorVisible : Sem Unit := do
+  udIn8086Mode
+  checkUmip
+
+def machineStatusWord : Sem (Bits 64) := do
   let r ← regs
-  let wide ← if r.in64BitMode then pure true else showsIf .lldtLtrReadTwoEntries r.efer.lma
-  let (lower, upper) ←
-    inTurn .systemChecksReorder (lowerHalf wide) (if wide then upperHalf else pure ⟨0#64⟩)
-  let table : SystemTable := ⟨(upper.bits <<< 32) ||| (lower.segment s).base, lower.limit⟩
-  pure (⟨s, table, lower.bits.slice 40 16⟩, lower.systemSize)
+  if ← showsIf .smswFreesUpperHalf (!r.in64BitMode) then do
+    pure (r.cr0.toBits.splice 16 (← anyBits 16))
+  else pure r.cr0.toBits
 
-def execLldt (s : Selector) : Sem Unit := do
-  let x ← if s.isNull then pure (.empty s)
-    else do pure (← readSystemSegment s Descriptor.localTable).1
-  modifyRegs fun r => { r with ldtr := x }
+def writeTableRegister (a : Address) (t : TableRegister) : Sem Unit := do
+  storeInTwo false a t.limit (Bits.zext (← regs).addressWidth.size.bits t.base)
 
-/-- Marks the task busy. A first attempt may leave the mark as it is and read again. -/
-def execLtr (s : Selector) : Sem Unit := do
-  let read := readSystemSegment s Descriptor.availableTask
-  whenShown .systemChecksReorder do
-    void read
-    void (markType s false 1 true 0#64 fun _ => true)
-  let (segment, size) ← read
-  markTaskBusy s
-  modifyRegs fun r => { r with tr := ⟨segment, size⟩ }
+def userMsrIndex (index : RegImm .b64) : Sem (Bits 64) := do
+  udIf (!(← regs).userMsrsEnabled)
+  index.read
 
-/-- The SDM both exempts conforming code from the privilege check and does not. -/
-def execLkgs (s : Selector) : Sem Unit := do
-  let strict ← anyBool
-  let valid := fun (d : Segment) =>
-    d.readable && (Bits.ule s.rpl d.dpl || (d.conforming && !strict))
-  let x ← if s.isNull then pure (Segment.null s.rpl)
-    else loadSegment s false valid .segmentNotPresent
-  modifyRegs fun r => { r with gs := { x with base := r.gs.base }, kernelGsBase := x.base }
+/-- The bitmap has one bit for reading each of the first 4000H registers, then one for writing.
+A fault on the bitmap may become #GP, since the register may be checked first. -/
+def grantedMsr (index : Bits 64) (writes : Bool) : Sem (Bits 32) := do
+  gpIf (index >>> 14 != 0#64)
+  let r ← regs
+  let la := (r.userMsrCtl &&& ~~~1#64) + (index.setBit 14 writes >>> 3)
+  let loc ← onFault (locateLinear r la 1 ⟨.read, .implicit, .b64⟩ gp) fun e => do
+    mayGpIf (!e.isNestedPageFault)
+    raise e
+  gpIf (!(← load 8 loc).bit (index.field 0 3))
+  pure (Bits.zext 32 index)
 
-/-- With EFER.INTWB an interrupt may stop the instruction. That differs from one taken before it
-only in RF and in a delay after STI or a load of SS, so it restarts only to change those.
-APM 3 WBINVD. -/
-def execWbinvd : Sem Unit := do
-  serialize
-  let start ← startRegs
-  let delayed := start.interruptShadow != .none
-  when (start.efer.intwb && (delayed || !start.systemFlags.rf)) (maybe do
-    let resume := !delayed || (← anyBool)
-    modifyRegs fun r =>
-      { r with rip := start.rip, systemFlags.rf := resume })
+def userMsr (index : RegImm .b64) (writes : Bool) : Sem (Bits 32) := do
+  grantedMsr (← userMsrIndex index) writes
 
-def readWord (a : Address) (offset : Nat) : Sem (Bits 64) := do
-  load 64 (← locateRun a offset 8 .read)
+def requireUserWritable (index : Bits 32) : Sem Unit :=
+  gpIf (index.toNat != IntelMsr.uarchMiscCtl)
 
-/-- A register at the width of the mode. -/
-def readNative (g : Gpr) : Sem (Bits 64) := do return (← regs).addressWidth.wrap (← gpr g)
+/-- A hypervisor that emulates UMIP cannot stop SMSW. -/
+abbrev requireSmsw : Sem Unit := do
+  if (← cpu).has .hypervisor then maybe checkUmip else checkUmip
 
-/-- The value that MOV writes to a control register. -/
-def movedToCr (src : Gpr) : ControlReg → Sem (Bits 64)
-  | .cr3 => do
-    let whole := (← regs).cr4.pcide && (← quirk .narrowCr3MoveKeeps)
-    pure ((← readNative src) ||| (← gpr src) &&& Bits.ofFlags 64 [(63, whole)])
-  | _ => readNative src
+/-- VMware may show user code its clocks as counters from 10000H. -/
+def requirePmc : Sem Unit := do
+  let clock := (← cpu).has .hypervisor && (← readGpr .b32 .rcx) >>> 2 == 0x4000#32
+  when (!(← regs).cr4.pce) (if clock then maybe requireCpl0 else requireCpl0)
 
-def writeNative (g : Gpr) (v : Bits 64) : Sem Unit := do setGpr g ((← regs).addressWidth.wrap v)
-
-def implicitAddress (size : Size16Up) : Sem (Bits 64) := do
-  pure (Bits.zext 64 (← readGpr size.size .rax))
-
-/-- How instructions reach control registers and MSRs. A host may stand in between. -/
-structure SystemAccess where
-  readCr : ControlReg → Sem (Bits 64)
-  writeCr : ControlReg → Bits 64 → Sem Unit
-  /-- CLTS, or LMSW with its operand. -/
-  changeCr0 : (Cr0 → Cr0) → (operand : Bits 16) → Sem Unit
-  readMsr : Bits 32 → Sem (Bits 64)
-  writeMsr : Bits 32 → Bits 64 → Sem Unit
-
-def SystemAccess.direct : SystemAccess where
-  readCr cr := cr.shown
-  writeCr cr v := cr.write v
-  changeCr0 f _ := modifyRegs fun r => { r with cr0 := f r.cr0 }
-  readMsr index := (Msr.ofIndex index).read
-  writeMsr index := (Msr.ofIndex index).write
-
-def debugMoveRaisesUd (dr : Bits 3) : Sem Bool := do
-  let invalid := DebugReg.isAlias dr && (← regs).cr4.de
-  let early := !invalid && (← quirk .gdBeforePrivilege)
-  when (← usually .systemChecksReorder early) DebugReg.checkGuard
-  pure invalid
-
-/-- Whether the instruction is invalid in this state, which is mostly checked before privilege. -/
-def Privileged.raisesUd : Privileged → Sem Bool
-  | .movToDr dr _ | .movFromDr _ dr => debugMoveRaisesUd dr
-  | .clac | .stac | .lkgs _ => do return (← regs).cpl != ring0
-  | .lldt _ | .ltr _ | .invlpgb _ | .tlbsync => do return (← regs).in8086Mode
-  | .invlpga _ => do
-    mayRequireCpl0
-    checkHiddenSvm
-    pure ((← regs).in8086Mode || !(← regs).efer.svme)
-  | .erets | .eretu => do return !(← regs).cr4.fred || (← regs).cpl != ring0
-  | .swapgs => do return (← regs).cr4.fred
-  | .sysret _ => do return !(← regs).efer.sce || (← regs).cr4.fred
-  | .sysexit _ => do
-    mayRequireCpl0
-    pure ((← regs).cr4.fred || ((← regs).efer.lma && (← quirk .sysenterLegacyOnly)))
-  | .hlt | .movToCr _ _ | .movFromCr _ _ | .lmsw _ | .clts | .lgdt _ _ | .lidt _ _
-  | .rdmsr | .wrmsr | .wrmsrns | .rdmsrlist | .wrmsrlist | .rdmsrImm _ _ | .wrmsrnsImm _ _
-  | .invlpg _ | .invpcid _ _ | .invd | .wbinvd | .wbnoinvd | .repneWbinvd | .hreset => pure false
-
-def Privileged.execWith (via : SystemAccess) : Privileged → Sem Unit
-  | .sysret size => execSysret size
-  | .sysexit size => execSysexit size
-  | .erets => execErets
-  | .eretu => execEretu
-  | .swapgs => swapGs
-  | .clac => setSystemFlags fun f => { f with ac := false }
-  | .stac => setSystemFlags fun f => { f with ac := true }
-  | .hlt => do  -- a trap held by a load of SS need not prevent the halt
-    when ((← regs).breakpointDue != .no) (maybe (modifyRegs (setDue .perhaps)))
-    unlessTrapped (shows .steppedHaltStops) halt
-  | .movToCr cr src => do
-    via.writeCr cr (← movedToCr src cr)
-    ControlReg.clobberFlags src
-  | .movFromCr dst cr => do
-    writeNative dst (← via.readCr cr)
-    ControlReg.clobberFlags dst
-  | .movToDr dr src => do
-    (← DebugReg.named dr).write (← readNative src)
-    ControlReg.clobberFlags src
-  | .movFromDr dst dr => do
-    writeNative dst ((← DebugReg.named dr).read (← regs).debug)
-    ControlReg.clobberFlags dst
-  | .lmsw src => do
-    let v ← src.read
-    -- LMSW can set PE but not clear it.
-    via.changeCr0
-      (fun x => { x with pe := x.pe || v.bit 0, mp := v.bit 1, em := v.bit 2, ts := v.bit 3 }) v
-    unlessShown .lmswKeepsBuffer serialize
-  | .clts => via.changeCr0 (fun x => { x with ts := false }) 0#16
-  | .rdmsr => do writeEdxEax (← via.readMsr (← readGpr .b32 .rcx))
-  | .wrmsr => do
-    let index ← readGpr .b32 .rcx
-    via.writeMsr index (← readEdxEax)
-    (Msr.ofIndex index).spec.afterWrite
-  | .wrmsrns => do via.writeMsr (← readGpr .b32 .rcx) (← readEdxEax)
-  | .rdmsrlist => MsrList.run (MsrList.save via.readMsr)
-  | .wrmsrlist => MsrList.run (MsrList.restore via.writeMsr)
-  | .rdmsrImm dst index => do setGpr dst (← via.readMsr index)
-  | .wrmsrnsImm index src => do via.writeMsr index (← gpr src)
-  | .lgdt size a => do
-    let table ← readTableRegister size a
-    modifyRegs fun r => { r with gdtr := table }
+def SystemInstr.run : SystemInstr → Sem Unit
+  | .cpuid => do
+    when ((← regs).cpl != ring0) do gpIf (← MsrSwitch.anyApplies MsrSwitch.kernelOnlyCpuid)
+    let x ← cpuidLeaf (← readGpr .b32 .rax).toNat (← readGpr .b32 .rcx).toNat
     serialize
-  | .lidt size a => do
-    let table ← readTableRegister size a
-    modifyRegs fun r => { r with idtr := table }
-    serialize
-  | .lldt selector => do
-    execLldt (.ofBits (← selector.read))
-    serialize
-  | .ltr selector => do
-    execLtr (.ofBits (← selector.read))
-    serialize
-  | .lkgs selector => do execLkgs (.ofBits (← selector.read))
-  | .invlpg a => execInvlpg a
-  | .invlpga size => do execInvlpga (← readGpr .b32 .rcx) (← implicitAddress size)
-  | .invlpgb size => do
-    Invlpgb.run ⟨← implicitAddress size, ← readGpr .b32 .rcx, ← readGpr .b32 .rdx⟩ size.size
-  | .tlbsync => do
-    gpIf ((← regs).efer.enhancedTlbi && (← readNative .rax) >>> 1 != 0#64)
-    serialize
-    -- It runs again while a shootdown that this processor asked for is pending.
-    when (← askPlatform .tlbsync) do
-      setResumeFlag
-      restart
-  | .invpcid kind a => do
-    let k ← readNative kind
-    let (_, context, la) ← inTurn .systemChecksReorder (gpIf (k >>> 2 != 0#64))
-      (inTurn .systemChecksReorder (readWord a 0) (readWord a 8))
-    execInvpcid k context la
-  -- INVD discards modified cache lines, and the model has no data caches.
-  | .invd => stuck .memory
-  | .wbinvd | .wbnoinvd | .repneWbinvd => execWbinvd
-  | .hreset => do
-    let enabled := (← PlatformMsr.setting IntelMsr.hresetEnable).getD 0#64
-    gpIf (!Bits.subsetOf (Bits.zext 64 (← readGpr .b32 .rax)) enabled)
+    writeGpr .b32 .rax x.eax
+    writeGpr .b32 .rbx x.ebx
+    writeGpr .b32 .rcx x.ecx
+    writeGpr .b32 .rdx x.edx
+  | .rdtsc => do
+    requireTsc
+    readTsc
+  | .rdtscp => do
+    requireTsc
+    fence .lfence
+    readTsc
+    writeGpr .b32 .rcx (← regs).tscAux
+  | .rdpmc => do
+    requirePmc
+    writeEdxEax (← readCounter (← readGpr .b32 .rcx))
+  | .rdpru => do
+    let r ← regs
+    udIf (r.cr4.tsd && r.cpl != ring0)
+    let c ← cpu
+    let beyond := c.reports .rdpru && Bits.ult (c.addressLeaf.edx >>> 16) (← readGpr .b32 .rcx)
+    writeEdxEax (← if beyond then pure 0#64 else anyBits 64)
+    whenShown .rdpruSetsFlags do setOnlyFlag .cf (← anyBool)
+  | .rdpkru => do
+    udIf (!(← regs).cr4.pke)
+    gpIf ((← readGpr .b32 .rcx) != 0#32)
+    writeEdxEax (Bits.zext 64 (← regs).pkru)
+  | .wrpkru => do
+    udIf (!(← regs).cr4.pke)
+    gpIf ((← readGpr .b32 .rcx) != 0#32 || (← readGpr .b32 .rdx) != 0#32)
+    let v ← readGpr .b32 .rax
+    modifyRegs fun r => { r with pkru := v }
+    unlessShown .wrpkruKeepsBuffer (fence .drain)
+  | .rdpid dst => do writeGpr .b32 dst (← regs).tscAux
+  | .random op size dst => do  -- RDRAND RDSEED
+    let draw ← askPlatform .random
+    writeGpr size.size dst (← op.result size.bits draw)
+    setOnlyFlag .cf draw.isSome
+  | .smsw dst => do
+    requireSmsw
+    dst.write (← machineStatusWord)
+  | .sgdt _ a => do
+    checkUmip
+    writeTableRegister a (← regs).gdtr
+  | .sidt _ a => do
+    checkUmip
+    writeTableRegister a (← regs).idtr
+  | .sldt dst => do
+    selectorVisible
+    dst.writeSelector (← regs).ldtr.selector
+  | .str dst => do
+    selectorVisible
+    dst.writeSelector (← regs).tr.selector
+  | .urdmsr dst index => do setGpr dst (← (Msr.ofIndex (← userMsr index false)).read)
+  | .uwrmsr index src => do
+    let n ← userMsr index true
+    requireUserWritable n
+    (Msr.ofIndex n).write (← gpr src)
+  | .ptwrite _ src => void src.read
+  | .rsm => do
+    whenShown .rsmChecksLevel requireCpl0
+    ud
 
-/-- The faults for mode and privilege. -/
-def Privileged.require (i : Privileged) : Sem Unit := do
-  udIf (← i.raisesUd)
-  requireCpl0
-
-def Privileged.runWith (i : Privileged) (via : SystemAccess) : Sem Unit := do
-  i.require
-  i.execWith via
-
-def Privileged.run (i : Privileged) : Sem Unit := i.runWith .direct
-
-end X86.Insn
+end Insn
+end X86

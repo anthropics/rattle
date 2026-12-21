@@ -1,56 +1,69 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What holds of a type holds of each lifetime in it.
+//! A written `T: 'a` asks nothing more of a caller's bounds, unless a `dyn` could keep them for `'a`.
 
-pub fn first(all: &'static [&str]) -> &'static str {
-    match all {
-        [first, ..] => *first,
-        _ => "",
-    }
+use crate::{Named, elsewhere};
+
+trait Size {
+    fn size(&self) -> u8;
 }
 
-pub trait Pick {
-    fn pick(&self, all: &'static [&str]) -> &'static str;
+fn sorted<T: Ord>(all: &mut [T]) {
+    all.sort();
 }
 
-impl Pick for u8 {
-    fn pick(&self, all: &'static [&str]) -> &'static str {
-        first(all)
-    }
+fn copies<T: Clone + Drop>(all: &[T]) -> Vec<T> {
+    all.iter().cloned().collect()
 }
 
-#[derive(Drop)]
-pub struct Reader<'b>(&'b u8);
+trait Source {
+    type Item;
 
-impl<'b> Reader<'b> {
-    fn into_byte<'a>(self) -> &'a u8
+    fn size_of(&self, item: &Self::Item) -> u8
     where
-        Self: 'a,
+        Self::Item: Size;
+}
+
+/// The method's own bound holds only for the call, whatever the header says of `T`.
+impl<'a, T: 'a> Source for &'a [T] {
+    type Item = T;
+
+    fn size_of(&self, item: &T) -> u8
+    where
+        T: Size,
     {
-        self.0
+        item.size()
     }
 }
 
-pub trait Peek {
-    fn peek(&self) -> &u8;
-}
-
-impl<'b> Peek for Reader<'b> {
-    fn peek(&self) -> &u8 {
-        self.0
-    }
-}
-
-fn with_no_type_parameter<'b>(reader: &Reader<'b>) -> u8
+fn size_by<S: Source>(source: &S, item: &S::Item) -> u8
 where
-    Reader<'b>: Peek,
+    S::Item: Size,
 {
-    *reader.peek()
+    source.size_of(item)
 }
 
-pub fn callers(byte: u8) -> u8 {
-    let reader = Reader(&byte);
-    first(&["one"]);
-    with_no_type_parameter(&reader) ^ *reader.into_byte()
+fn size_by_slice<T: Size>(all: &[T], item: &T) -> u8 {
+    size_by(&all, item)
+}
+
+fn erased<'a, T: Size + 'a>(it: &'a T) -> &'a dyn Size {
+    it
+}
+
+fn erased_again<'a, T: Size + 'a>(it: &'a T) -> &'a dyn Size {
+    erased(it)
+}
+
+fn shared_elsewhere<'a, T: Size + Sync + 'a>(it: &'a T) -> u8 {
+    elsewhere(move || it.size())
+}
+
+fn forever<T: Named + 'static>(it: &T) -> u8 {
+    *it.name()
+}
+
+fn forever_again<T: Named + 'static>(it: &T) -> u8 {
+    forever(it)
 }

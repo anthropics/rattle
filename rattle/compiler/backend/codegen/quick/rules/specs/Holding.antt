@@ -1,50 +1,118 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- How a word, or an object, holds the bytes of a MIR value.
+-- What a variable is known to hold, in a state that didn't jump to where it is, and which values
+-- have been made on every way to a position.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌
-from Rattle.flat_ir.specs.Meaning use State
-from Rattle.flat_ir.specs.Program use Placement, address_of
-use Rattle.flat_ir.specs.Words as Flat
-from Rattle.flat_ir.specs.Words use Word
-from Rattle.o3_interface.specs.Lowered use MirState
-from Rattle.o3_tracking.specs.Activation use Activation, Public
-from RattleFunction.Proofs.Frame use Slots
-from RattleLanguage.Bytes use Bytes
-from RattleLanguage.Value use BlockId, Byte, byte, to_block, uninit
-from RattleMemory.Memory use Block
-from std.Bool use true
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from Rattle.flat_ir.specs.Meaning use State, value
+from Rattle.flat_ir.specs.Program use IsLoop, Placement, Program, is_jump_to, op_at, third
+from Rattle.flat_ir.types use Kind, Op
+from Rattle.flat_stages.specs.Building use falls_through
+from native.Bool use eqb
+from std.Bool use Bool, false, true
 from std.Logic use ◌⊎◌
-from std.Option use Option, some
+from std.Option use some
 from std.Path use ◌≡◌
 
--- The hidden object that each block is, or was.
-abbrev pub Hiding : Type 0
-Hiding = BlockId → Option ℕ
+abbrev pub is_set_of : (variable : ℕ) → Op → Bool
+is_set_of variable op = elim op.kind [ Kind.Set ↦ eqb op.c variable | _ ↦ false ]
 
-mod _ (this : Activation) (hiding : Hiding) (now : MirState) where
-  -- A pointer that others couldn't follow is marked.
-  abbrev pub Stands : Byte → Flat.Byte → Type 0
-  Stands uninit _ = Unit
-  Stands (byte n provenance) it =
-      ((m : ℕ) × (it.bits ≡ some m) × (m % 256 ≡ n))
-      × (Public this now provenance
-          ⊎ ((id : BlockId) × (object : ℕ) × (provenance ≡ to_block id)
-              × (hiding id ≡ some object)
-              × (it.mark ≡ some object)))
+-- Jumps may land here.
+abbrev pub is_landing : Op → Bool
+is_landing op = elim op.kind [ Kind.Label ↦ true | Kind.Loop ↦ true | _ ↦ false ]
 
-  abbrev pub IsInWords : (size : ℕ) → Bytes → (words : ℕ → Word) → Type 0
-  IsInWords size image words = (i : ℕ) → i < size → Stands (image i) (words (i / 8) (i % 8))
+mod _ (program : Program) where
+  -- No loop that starts from here on sets the variable.
+  abbrev pub IsNeverSet : (variable from : ℕ) → Type 0
+  IsNeverSet variable from =
+      (label start end position : ℕ)
+      → IsLoop program label start end
+      → (from ≤ start) × (start < position) × (position ≤ end)
+      → is_set_of variable (op_at program position) ≡ false
 
-  -- A live block in the shadow has its object's address and bytes.
-  abbrev pub AreHidden : Placement → Slots → State → Type 0
-  AreHidden placement slots state =
-      (id : BlockId) (block : Block) (object : ℕ)
-      → slots id ≡ some block
-      → hiding id ≡ some object
-      → (placement.is_hidden object ≡ true)
-        × (block.addresses.start ≡ address_of placement state.base object)
-        × ((i : ℕ)
-            → i < block.addresses.size
-            → Stands (block.contents (block.addresses.start + i)) (state.hidden object i))
+  -- What a loop that starts from here on is trusted to leave alone.
+  abbrev pub Lasts : (is_checked : Bool) (variable from : ℕ) → Type 0
+  Lasts true variable from = IsNeverSet variable from
+  Lasts false _ _ = Unit
+
+  -- No run falls into this position.
+  pub data IsDead : (position : ℕ) → Type 0 where
+    after_end :
+        {position : ℕ} → falls_through (op_at program position) ≡ false → IsDead (suc position)
+    further : {position : ℕ}
+        → IsDead position
+        → is_landing (op_at program position) ≡ false
+        → IsDead (suc position)
+
+  -- Unchecked, it says only that every way here has set the variable to the value, or read it.
+  pub data IsTracked (is_checked : Bool) (variable known : ℕ) : (position : ℕ) → Type 0 where
+    unreached : {position : ℕ} → IsDead position → IsTracked is_checked variable known position
+    was_set : {position : ℕ}
+        → is_set_of variable (op_at program position) ≡ true
+        → (op_at program position).a ≡ known
+        → IsTracked is_checked variable known (suc position)
+    was_read :
+        ((op_at program known).kind ≡ Kind.Get) × ((op_at program known).c ≡ variable)
+        → IsTracked is_checked variable known (suc known)
+    kept : {position : ℕ}
+        → IsTracked is_checked variable known position
+        → is_set_of variable (op_at program position) ≡ false
+        → is_landing (op_at program position) ≡ false
+        → IsTracked is_checked variable known (suc position)
+    joined : {position : ℕ}
+        → (op_at program position).kind ≡ Kind.Label
+        → IsTracked is_checked variable known position
+        → ((from : ℕ)
+            → is_jump_to (op_at program position).c (op_at program from) ≡ true
+            → IsTracked is_checked variable known from)
+        → IsTracked is_checked variable known (suc position)
+    entered : {position : ℕ}
+        → (op_at program position).kind ≡ Kind.Loop
+        → IsTracked is_checked variable known position
+        → (known < position) × Lasts is_checked variable position
+        → IsTracked is_checked variable known (suc position)
+
+  abbrev pub IsKnown : (variable known position : ℕ) → Type 0
+  IsKnown = IsTracked true
+
+  -- Every way to the position passes the operation that makes the value. A loop is entered from
+  -- above only, so a jump back adds no way.
+  pub data IsAvailable (index : ℕ) : (position : ℕ) → Type 0 where
+    is_any : {position : ℕ} → index ≡ 0 → IsAvailable index position
+    is_not_needed : {position : ℕ} → IsDead position → IsAvailable index position
+    was_made : IsAvailable index (suc index)
+    passes : {position : ℕ}
+        → IsAvailable index position
+        → ¬ ((op_at program position).kind ≡ Kind.Label)
+        → IsAvailable index (suc position)
+    meets : {position : ℕ}
+        → (op_at program position).kind ≡ Kind.Label
+        → IsAvailable index position
+        → ((from : ℕ)
+            → is_jump_to (op_at program position).c (op_at program from) ≡ true
+            → IsAvailable index from)
+        → IsAvailable index (suc position)
+
+  abbrev pub MayRead : Op → (position : ℕ) → Type 0
+  MayRead op position =
+      IsAvailable op.a position × IsAvailable op.b position × IsAvailable (third op) position
+
+  abbrev pub AreAvailable : Type 0
+  AreAvailable = (position : ℕ) → MayRead (op_at program position) position
+
+  mod _ (placement : Placement) (now : State) where
+    abbrev pub Holds : (variable known : ℕ) → Type 0
+    Holds variable known = value program placement now known ≡ some (now.variables variable)
+
+    pub record IsInformed : Type 0 where
+      pub here : (variable known : ℕ) → IsKnown variable known now.position → Holds variable known
+      pub are_earlier :
+          (variable known : ℕ) → IsKnown variable known now.position → known < now.position
+      pub is_live : ¬ (IsDead now.position)
+      -- What is known at the top of a loop holds throughout.
+      pub in_loops : (label start end variable known : ℕ)
+          → IsLoop program label start end
+          → (start < now.position) × (now.position ≤ end)
+          → IsKnown variable known (suc start)
+          → Holds variable known

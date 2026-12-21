@@ -2,375 +2,503 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Part {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌
+mod PlanProofs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Meaning use operand_of, option_of, rvalue_of
+from Rattle.mir.types use ty-Ty as MirTy
 use Rattle.mir_optimizer.crate.needs {𝓁} as goal
-from Rattle.mir_optimizer.crate.proofs.Borrows {𝓁} use ended_at
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use
-    after_statement, after_written, all_then, numbered_are_scoped
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Taming use
-    numbered_are_tame, tame_after, tame_after_one
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Typing use
-    match_is_typed, typed_after, typed_after_one
-from Rattle.mir_optimizer.specs.Lemmas.Bodies.Writing use
-    next_text, writes_both, writes_inside, writes_nothing
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Operands use append_twice
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Planning use each_with
+from Rattle.mir_optimizer.crate.proofs.Borrows {𝓁} use ended_at, granted
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use all_then
+from Rattle.mir_optimizer.specs.Lemmas.Bodies.Typing use types_more, types_pushed
+from Rattle.mir_optimizer.specs.Lemmas.Lists use found_at
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Keeping use has_field
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Naming use all_parts
+from Rattle.mir_optimizer.specs.Lemmas.Locals.Planning use each_with, planned_part
 from Rattle.mir_optimizer.specs.Lemmas.Locals.SplitScope use
-    after_tag, code_is_scoped, code_is_tame, copies_are_tame
-from Rattle.mir_optimizer.specs.Lemmas.Locals.SplitTyping use code_is_typed, typed_after_tag
-from Rattle.mir_optimizer.specs.Lemmas.Locals.Splitting use drop_all, drop_next, numbered_arm
+    new_part_is_below, of_shape, outline_at, parts_still_below, shaped_after
+from Rattle.mir_optimizer.specs.Lemmas.Locals.SplitTyping use
+    added_are_typed, parts_more, rows_more, shapes_more, type_at
+from Rattle.mir_optimizer.specs.Lemmas.Tables use all_split
 from Rattle.mir_optimizer.specs.Locals.Splitting use
-    all_numbered, code_for, flattened, numbered, part_in, value_from
-from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use IsTyped
-from Rattle.mir_optimizer.specs.Traversal.Scoping use IsScoped
-from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
-from Rattle.mir_optimizer.specs.Traversal.Writing use Writes, numbered_arms, text, texts
-from RattleDenotation.Coroutine use append
-from RattleLanguage.Proofs.Options use index_in_bounds
-from RattleLanguage.Syntax use Body, Local, Rvalue, assign, copy, skip, unreachable, variant_of, ◌⨾◌
-from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from RattleMirOptimizer.Proofs.Bodies use append-skip
-from RattleMirOptimizer.Proofs.Lists use found_below
-from RattleMirOptimizer.Split use assign_each, for_enum, for_struct, scatters, set_tag
-from native.List use drop, get_elem?, length, length-append
-from std.List use List, [], append_assoc, map, map-append, ◌++◌, ◌∷◌
-from std.Option use none as None, some, some-injective
-from std.Path use ap, ap₂, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+    AreFields, CanOpen, IsBelow, IsRow, Planned, added_by, outline_of, part_in
+from Rattle.mir_optimizer.specs.Terms use IsField, IsTypeBelow
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped
+from Rattle.mir_optimizer.specs.Types.Splitting.PassesSplitPlanShape use Shape
+from Rattle.mir_optimizer.types use passes-split-plan-Opening as Opening
+from RattleLanguage.Proofs.Options use All, all_at
+from RattleLemmas.Options use IfSome
+from RattleLemmas.Proofs.Quantifiers use All-append, All-head, All-nil
+from RattleLemmas.Proofs.Rules use bounds, elements
+from native.List use get_elem?, length, length-append, set
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none, some
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-pub passes-split-part-add_fields-types-preserved :
-    goal.passes-split-part-add_fields-types-preserved-goal
-passes-split-part-add_fields-types-preserved known = grind (usual, common_steps)
-
-pub passes-split-part-add_fields-returns-clause-locals :
-    goal.passes-split-part-add_fields-returns-clause-locals-goal
-passes-split-part-add_fields-returns-clause-locals known = search bounds
-
-pub passes-split-part-add_fields-returns-clause-fields :
-    goal.passes-split-part-add_fields-returns-clause-fields-goal
-passes-split-part-add_fields-returns-clause-fields known = search bounds
-
-pub passes-split-part-assign_each-loop-index-init :
-    goal.passes-split-part-assign_each-loop-index-init-goal
-passes-split-part-assign_each-loop-index-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = bridge.but known.len.result (
-      simp known.len.ensures.value ((skip, writes_nothing (text known.args.out.old),
-          ap (assign_each known.args.targets.now) (
-            fun_ext λ offset.
-              let same : 0 + offset ≡ offset = omega in
-              ap (value_from known.args.source.now) same)),
-        refl));
-}
-
-pub passes-split-part-assign_each-loop-index-preserved :
-    goal.passes-split-part-assign_each-loop-index-preserved-goal
-passes-split-part-assign_each-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
+pub passes-split-plan-add_fields-loop-variant-preserved :
+    goal.passes-split-plan-add_fields-loop-variant-preserved-goal
+passes-split-plan-add_fields-loop-variant-preserved known =
+    let rows = known.in-Some.field-0 in
+    let index = known.loop-variant.variant in
+    let found = rw known.as_slice.ensures.value at known.at.ensures.value in
+    loops.ranged_at (index + 1) grind_qf (record {
       starts = omega;
       stays = grind_qf;
-      holds =
-          let (first, wrote, same) =
-            (simp known.len.ensures.value at (bridge.beside known.len.result index-holds)).0 in
-          let index = known.loop-index.index in
-          let value = value_from known.args.source.now in
-          let second : Body = assign known.item.result (rvalue_of known.value_at.result) ⨾ skip in
-          let is_first : index ≡ index + 0 = omega in
-          let rest = drop (index + 1) known.args.targets.now in
-          bridge.but known.len.result (
-            simp known.len.ensures.value ((append first second,
-                writes_both (text known.args.out.old) first second wrote known.assign.ensures.value,
-                append_twice first second _
-                  ∙ ap₂
-                      (λ (e : Rvalue) (others : ℕ → Rvalue).
-                        append first (assign known.item.result e ⨾ assign_each rest others))
-                      (known.value_at.ensures.value ∙ ap value is_first)
-                      (fun_ext λ (offset : ℕ).
-                        let it : index + 1 + offset ≡ index + suc offset = omega in ap value it)
-                  ∙ ap (λ list. append first (assign_each list λ offset. value (index + offset)))
-                      (sym (drop_next known.args.targets.now index known.item.ensures.value))
-                  ∙ same),
-              refl));
+      holds = λ count each before. rw known.extend.ensures.value (
+          All-append (IsTypeBelow count) _ _ (known.loop-variant.invariant.holds count each before)
+            (all_at (AreTyped count) rows index _ each (found_at rows index found)));
     })
 
-pub passes-split-part-assign_each-returns : goal.passes-split-part-assign_each-returns-goal
-passes-split-part-assign_each-returns known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    let (written, wrote, same) =
-      (simp (known.len.ensures.value, known.end-out) at
-        (bridge.beside known.len.result index-holds)).0 in
-    let index = known.loop-index.index in
-    bridge.but known.len.result (
-      simp (known.len.ensures.value, known.end-out)
-        (subst (Writes known.args.out.old known.loop-index.out)
-            (sym (
-                ap
-                  (λ list.
-                    append written (
-                      assign_each list λ offset. value_from known.args.source.now (index + offset)))
-                  (drop_all known.args.targets.now index (
-                    omega only
-                      ((simp (known.len.ensures.value, known.end-out) at
-                          (bridge.beside known.len.result known.loop-index-test.is)).0,
-                        known.len.ensures.value)))
-                ∙ append-skip written)
-              ∙ same)
-            wrote,
+pub passes-split-plan-add_fields-returns-clause-inside :
+    goal.passes-split-plan-add_fields-returns-clause-inside-goal
+passes-split-plan-add_fields-returns-clause-inside known =
+    let found = rw known.in-Some.is at known.field_types-rows.ensures in
+    rw known.end-inside (
+      known.loop-variant.invariant.holds _ found.typed
+        (types_more found.items.1 _ known.requires.inside))
+
+pub passes-split-plan-add_part-returns-else-shape-clause-spares :
+    goal.passes-split-plan-add_part-returns-else-shape-clause-spares-goal
+passes-split-plan-add_part-returns-else-shape-clause-spares known = grind (usual, elements)
+
+pub passes-split-plan-add_part-returns-else-shape-clause-scoped :
+    goal.passes-split-plan-add_part-returns-else-shape-clause-scoped-goal
+passes-split-plan-add_part-returns-else-shape-clause-scoped known =
+    rw (ended_at known.args.locals known.end-locals)
+      λ before. all_then _ _ _ known.push.ensures.value before tt
+
+pub passes-split-plan-add_part-returns-else-shape-clause-shaped :
+    goal.passes-split-plan-add_part-returns-else-shape-clause-shaped-goal
+passes-split-plan-add_part-returns-else-shape-clause-shaped known =
+    λ before. all_then _ _ _ known.push.ensures.value before tt
+
+pub passes-split-plan-add_part-returns-else-shape-clause-planned :
+    goal.passes-split-plan-add_part-returns-else-shape-clause-planned-goal
+passes-split-plan-add_part-returns-else-shape-clause-planned known = grind (usual, elements)
+
+pub passes-split-plan-add_part-returns-else-shape-clause-typed :
+    goal.passes-split-plan-add_part-returns-else-shape-clause-typed-goal
+passes-split-plan-add_part-returns-else-shape-clause-typed known =
+    rw (ended_at known.args.locals known.end-locals)
+      λ _ _ _. (λ before. all_then _ _ _ known.push.ensures.value before tt, λ it. it)
+
+pub passes-split-plan-add_part-new-part-requires :
+    goal.passes-split-plan-add_part-new-part-requires-goal
+passes-split-plan-add_part-new-part-requires known = rw known.as_slice.ensures.value (
+    of_shape (λ it. 0 < length it.rows) known.args.shapes.now known.in-Some.field-0
+      known.at.ensures.value known.requires.variants)
+
+pub passes-split-plan-add_part-returns-clause-spares :
+    goal.passes-split-plan-add_part-returns-clause-spares-goal
+passes-split-plan-add_part-returns-clause-spares known = grind (usual, elements)
+
+pub passes-split-plan-add_part-returns-clause-scoped :
+    goal.passes-split-plan-add_part-returns-clause-scoped-goal
+passes-split-plan-add_part-returns-clause-scoped known =
+    let rows = known.as_slice.result.now in
+    let count = length-append known.args.locals.old (added_by rows) in
+    rw known.new-part.ensures.locals λ before.
+      all_then _ _ _ known.push-2.ensures.value (parts_still_below (omega only count) _ before) (
+        subst (IsBelow _) (sym known.new-part.ensures.part)
+          (new_part_is_below known.args.ty known.args.locals.old rows))
+
+pub passes-split-plan-add_part-returns-clause-shaped :
+    goal.passes-split-plan-add_part-returns-clause-shaped-goal
+passes-split-plan-add_part-returns-clause-shaped known = λ before.
+    let (other, has_other, is_type) = rw known.in-Some.is at known.requires.shape in
+    let (ty, shape) = known.new-part.ensures.shape in
+    all_then _ _ _ known.push-2.ensures.value before (
+      outline_at known.args.shapes.now known.args.ty (length known.args.locals.old)
+        known.at.result.now known.new-part.result (rw shape known.at.ensures.value)
+        (rw (← known.as_slice.ensures.value) known.new-part.ensures.part)
+        (cc only (has_other, is_type, known.at.ensures.value, ty)))
+
+pub passes-split-plan-add_part-returns-clause-planned :
+    goal.passes-split-plan-add_part-returns-clause-planned-goal
+passes-split-plan-add_part-returns-clause-planned known = λ context types shapes has_type it.
+    let (other, has_other, is_type) = rw known.in-Some.is at known.requires.shape in
+    let same : known.at.result.now.ty ≡ known.args.ty =
+      cc only (has_other, is_type, known.at.ensures.value) in
+    subst₂ (Planned context types) (sym known.push-2.ensures.value)
+      (sym known.new-part.ensures.locals)
+      (planned_part it known.args.ty known.as_slice.result.now known.new-part.result has_type
+        (subst₂ (AreFields context) same (sym known.as_slice.ensures.value) (
+          of_shape (λ own. AreFields context own.ty own.rows) known.args.shapes.now
+            known.in-Some.field-0 known.at.ensures.value shapes))
+        known.new-part.ensures.part)
+
+pub passes-split-plan-add_part-returns-clause-typed :
+    goal.passes-split-plan-add_part-returns-clause-typed-goal
+passes-split-plan-add_part-returns-clause-typed known = λ count ty shapes.
+    (λ before.
+        all_then _ _ _ known.push-2.ensures.value before (rw known.new-part.ensures.shape.0 ty),
+      added_are_typed count _ known.as_slice.result.now known.new-part.ensures.locals (
+        rw known.as_slice.ensures.value (
+          of_shape (λ it. All (AreTyped count) it.rows) known.args.shapes.now known.in-Some.field-0
+            known.at.ensures.value shapes)))
+
+pub passes-split-plan-can_open-returns : goal.passes-split-plan-can_open-returns-goal
+passes-split-plan-can_open-returns known = elim known.match-at.branch [
+  | inl way ↦ bridge.but (way.value-is 0) (
+      simp way.value-is
+        (λ found.
+            has_field known.args.parts.now known.args.opening way.in-Some.field-0 way.field.result
+              (rw (← way.in-Some.is) known.at.ensures.value) way.field.ensures.value
+              (grind_qf only (found, way.is_some.ensures.value)),
           refl))
+  | inr way ↦ grind_qf
+]
 
-pub passes-split-part-copies-loop-index-preserved :
-    goal.passes-split-part-copies-loop-index-preserved-goal
-passes-split-part-copies-loop-index-preserved known =
+all_set : {A : Type 0} (P : A → Type 0) (items : List A) (index : ℕ) (new : A)
+    → All P items
+    → P new
+    → All P (set items index new)
+unfolding set
+all_set _ [] _ _ all _ = all
+all_set _ (_ ∷ _) zero _ all it = (it, all.1)
+all_set P (_ ∷ rest) (suc index) new all it = (all.0, all_set P rest index new all.1 it)
+
+pub passes-split-plan-drop_if_lacking-returns-clause-fewer :
+    goal.passes-split-plan-drop_if_lacking-returns-clause-fewer-goal
+passes-split-plan-drop_if_lacking-returns-clause-fewer known = grind (usual, elements)
+
+pub passes-split-plan-drop_if_lacking-returns-clause-scoped :
+    goal.passes-split-plan-drop_if_lacking-returns-clause-scoped-goal
+passes-split-plan-drop_if_lacking-returns-clause-scoped known = elim known.if-not-can_open.branch [
+  | inl way ↦ λ it all.
+      let new : known.args.parts.new ≡ set known.args.parts.old known.args.opening.local none =
+        grind_qf in
+      rw new (
+        all_set (λ held. IfSome held λ part. IsBelow it (part_in part)) known.args.parts.old
+          known.args.opening.local none all tt)
+  | inr way ↦ grind_qf
+]
+
+pub passes-split-plan-drop_if_lacking-returns-clause-shaped :
+    goal.passes-split-plan-drop_if_lacking-returns-clause-shaped-goal
+passes-split-plan-drop_if_lacking-returns-clause-shaped known = elim known.if-not-can_open.branch [
+  | inl way ↦ λ it all.
+      let new : known.args.parts.new ≡ set known.args.parts.old known.args.opening.local none =
+        grind_qf in
+      rw new (
+        all_set (λ held. IfSome held λ part. get_elem? it part.shape ≡ some (outline_of part))
+          known.args.parts.old known.args.opening.local none all tt)
+  | inr way ↦ grind_qf
+]
+
+pub passes-split-plan-drop_if_lacking-returns-clause-opens :
+    goal.passes-split-plan-drop_if_lacking-returns-clause-opens-goal
+passes-split-plan-drop_if_lacking-returns-clause-opens known = grind (usual, elements)
+
+pub passes-split-plan-drop_if_lacking-returns-clause-typed :
+    goal.passes-split-plan-drop_if_lacking-returns-clause-typed-goal
+passes-split-plan-drop_if_lacking-returns-clause-typed known = elim known.if-not-can_open.branch [
+  | inl way ↦ λ it all.
+      let new : known.args.parts.new ≡ set known.args.parts.old known.args.opening.local none =
+        grind_qf in
+      rw new (
+        all_set (λ held. IfSome held λ part. IsTypeBelow it part.ty) known.args.parts.old
+          known.args.opening.local none all tt)
+  | inr way ↦ grind_qf
+]
+
+pub passes-split-plan-drop_lacking-drop_if_lacking-requires :
+    goal.passes-split-plan-drop_lacking-drop_if_lacking-requires-goal
+passes-split-plan-drop_lacking-drop_if_lacking-requires known =
+    let so_far = known.loop-opened.invariant in
+    rw so_far.count
+      (all_parts (λ (it : Opening). it.local < length known.args.parts.old) known.borrow-pop.new
+        [ known.in-Some.field-0 ]
+        (rw (rw known.in-Some.is at known.pop.ensures.value) at so_far.left)).1.0
+
+pub passes-split-plan-drop_lacking-loop-opened-preserved :
+    goal.passes-split-plan-drop_lacking-loop-opened-preserved-goal
+passes-split-plan-drop_lacking-loop-opened-preserved known =
+    let so_far = known.loop-opened.invariant in
+    let dropped = known.drop_if_lacking.ensures in
+    record {
+      count = dropped.count ∙ so_far.count;
+      left =
+          (all_parts (λ (it : Opening). it.local < length known.args.parts.old) known.borrow-pop.new
+            [ known.in-Some.field-0 ]
+            (rw (rw known.in-Some.is at known.pop.ensures.value) at so_far.left)).0;
+      fewer = λ x part found. so_far.fewer x part (dropped.fewer x part found);
+      scoped = λ count it. dropped.scoped count (so_far.scoped count it);
+      shaped = λ shapes it. dropped.shaped shapes (so_far.shaped shapes it);
+      typed = λ count it. dropped.typed count (so_far.typed count it);
+      opens = λ last later others.
+          so_far.opens last (λ x part found. dropped.fewer x part (later x part found))
+            (all_then (CanOpen last) known.borrow-pop.new known.in-Some.field-0
+              (rw known.in-Some.is at known.pop.ensures.value) others
+              λ part found. dropped.opens part (later _ part found));
+    }
+
+pub passes-split-plan-drop_lacking-returns-clause-opens :
+    goal.passes-split-plan-drop_lacking-returns-clause-opens-goal
+passes-split-plan-drop_lacking-returns-clause-opens known = bridge.but known.args.opened.new (
+    simp (known.end-opened, known.end-parts)
+      (((simp (known.end-opened, known.end-parts) at
+            (bridge.beside known.args.opened.new known.loop-opened.invariant.opens)).0)
+          _ (λ _ _ it. it) (rw (rw known.in-None.is at known.pop.ensures.value).0 tt),
+        refl))
+
+pub passes-split-plan-field_types-loop-variant-preserved :
+    goal.passes-split-plan-field_types-loop-variant-preserved-goal
+passes-split-plan-field_types-loop-variant-preserved known =
+    let variant-loop = known.loop-variant.invariant in
+    let variant-holds = variant-loop.holds in
+    loops.ranged_at (known.loop-variant.variant + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds = record {
+        learns =
+            (omega only (variant-holds.learns.0, ap length known.push.ensures.value,
+                length-append known.loop-variant.rows [ known.in_ok-row.field-0 ]),
+              λ context h.
+                let (middle, is_row) =
+                  (rw known.in_ok-row.is at known.variant_types-row.ensures).learns context h in
+                let (first, each) = variant-holds.learns.1 context middle in
+                (first,
+                  each_with (IsRow context known.args.ty) known.loop-variant.rows _
+                    known.loop-variant.variant _ known.push.ensures.value variant-holds.learns.0
+                    each is_row));
+        items = grind_qf;
+        typed =
+            all_then _ _ _ known.push.ensures.value
+              (rows_more (rw known.in_ok-row.is at known.variant_types-row.ensures).items.1 _
+                variant-holds.typed)
+              (rw known.in_ok-row.is at known.variant_types-row.ensures).typed;
+      };
+    })
+
+pub passes-split-plan-impl-Plan-new-loop-local-init :
+    goal.passes-split-plan-impl-Plan-new-loop-local-init-goal
+passes-split-plan-impl-Plan-new-loop-local-init known = record {
+  starts = omega;
+  stays = grind_qf;
+  holds = search bounds;
+}
+
+pub passes-split-plan-impl-Plan-new-loop-local-preserved :
+    goal.passes-split-plan-impl-Plan-new-loop-local-preserved-goal
+passes-split-plan-impl-Plan-new-loop-local-preserved known =
+    let local-loop = known.loop-local.invariant in
+    let local-holds = local-loop.holds in
+    loops.ranged_at (known.loop-local.local + 1) grind_qf (record {
+      starts = omega;
+      stays = grind_qf;
+      holds =
+          let before = local-holds in
+          let found = rw known.is_chosen.is at known.shape_of-shape.ensures in
+          let same = known.as_slice.ensures.value in
+          let grown = found.items.1 in
+          let old_types = types_more grown _ before.old_types in
+          let field_types = found.typed before.field_types in
+          record {
+            learns = (omega only (before.learns.0, known.add_part.ensures.count),
+                λ context h.
+                  let (middle, more) = found.fields context h in
+                  let (first, (shapes, planned)) = before.learns.1 context middle in
+                  (first, (more shapes,
+                    known.add_part.ensures.planned context _ (rw same (more shapes))
+                      (rw before.learns.0 known.item-ty.ensures.value) planned)));
+            shaped = (found.variants,
+                rw (← same)
+                  (known.add_part.ensures.shaped (rw same (found.keeps _ before.shaped.1))));
+            scoped = (omega only (before.scoped.0, known.add_part.ensures.grows),
+                known.add_part.ensures.scoped before.scoped.1);
+            spares = λ x passed. known.add_part.ensures.spares x (before.spares x passed) λ here.
+                found.spares
+                  (grind_qf only (passed, here, before.learns.0, known.item.ensures.value));
+            items = grind_qf;
+            old_types = old_types;
+            field_types = field_types;
+            typed =
+                let (parts, locals) =
+                  known.add_part.ensures.typed _
+                    (type_at _ _ _ old_types known.item-ty.ensures.value) (rw same field_types) in
+                (parts (parts_more grown _ before.typed.0),
+                  locals (types_more grown _ before.typed.1));
+          };
+    })
+
+pub passes-split-plan-impl-Plan-new-returns-clause-fits :
+    goal.passes-split-plan-impl-Plan-new-returns-clause-fits-goal
+passes-split-plan-impl-Plan-new-returns-clause-fits known =
+    let local-loop = known.loop-local.invariant in
+    let local-holds = local-loop.holds in
+    let same =
+      known.extend.ensures.value
+      ∙ ap (λ it. it ++ known.args.locals.old) known.with_room-types.ensures.value in
+    let (grows, parts) = local-holds.scoped in
+    record {
+      types = omega only (ap length same, grows, known.len-5.ensures.value);
+      are_old = omega;
+      parts = rw known.len-5.ensures.value (known.drop_lacking.ensures.scoped _ parts);
+    }
+
+pub passes-split-plan-impl-Plan-new-returns-clause-shaped :
+    goal.passes-split-plan-impl-Plan-new-returns-clause-shaped-goal
+passes-split-plan-impl-Plan-new-returns-clause-shaped known =
+    let local-loop = known.loop-local.invariant in
+    let local-holds = local-loop.holds in
+    (_, known.drop_lacking.ensures.shaped _ local-holds.shaped.1)
+
+pub passes-split-plan-impl-Plan-new-returns-clause-typed :
+    goal.passes-split-plan-impl-Plan-new-returns-clause-typed-goal
+passes-split-plan-impl-Plan-new-returns-clause-typed known =
+    let local-loop = known.loop-local.invariant in
+    let local-holds = local-loop.holds in
+    let (parts, locals) = local-holds.typed in
+    rw (ended_at known.args.terms known.end-terms, ended_at known.args.locals known.end-locals)
+      ((known.drop_lacking.ensures.typed _ parts, locals))
+
+popped_types : (count : ℕ) (rest : List MirTy) (last : MirTy) {all : List MirTy}
+    → all ≡ rest ++ [ last ]
+    → AreTyped count all
+    → AreTyped count rest × IsTypeBelow count last
+popped_types count rest last is each =
+    let (others, its) = all_split (IsTypeBelow count) rest [ last ] (rw is at each) in
+    (others, All-head (IsTypeBelow count) last [] its)
+
+pub passes-split-plan-multiplies-add_fields-requires-clause-inside :
+    goal.passes-split-plan-multiplies-add_fields-requires-clause-inside-goal
+passes-split-plan-multiplies-add_fields-requires-clause-inside known =
+    rw known.new.ensures.value (All-nil _)
+
+pub passes-split-plan-multiplies-weight_of-weight-requires :
+    goal.passes-split-plan-multiplies-weight_of-weight-requires-goal
+passes-split-plan-multiplies-weight_of-weight-requires known =
+    (popped_types _ _ _ (rw known.in-Some.is at known.pop.ensures.value)
+      known.loop-fields.invariant.typed).1
+
+pub passes-split-plan-multiplies-loop-fields-preserved :
+    goal.passes-split-plan-multiplies-loop-fields-preserved-goal
+passes-split-plan-multiplies-loop-fields-preserved known =
+    let before = known.loop-fields.invariant in
+    let weighed = known.weight_of-weight.ensures in
+    record {
+      learns = λ context fits. before.learns context (weighed.learns context fits).0;
+      items = grind_qf;
+      typed = types_more weighed.items.1 _ (
+          popped_types _ _ _ (rw known.in-Some.is at known.pop.ensures.value) before.typed).0;
+    }
+
+pub passes-split-plan-shape_of-returns-then-is_larger-clause-typed :
+    goal.passes-split-plan-shape_of-returns-then-is_larger-clause-typed-goal
+passes-split-plan-shape_of-returns-then-is_larger-clause-typed known =
+    rw (ended_at known.args.terms known.end-terms, ended_at known.args.shapes known.end-shapes)
+      (shapes_more known.is_larger.ensures.items.1 _)
+
+pub passes-split-plan-shape_of-returns-in_err-rows-clause-typed :
+    goal.passes-split-plan-shape_of-returns-in_err-rows-clause-typed-goal
+passes-split-plan-shape_of-returns-in_err-rows-clause-typed known =
+    rw (ended_at known.args.shapes known.end-shapes) (
+      shapes_more
+        (omega only (known.is_larger.ensures.items.1, known.field_types-rows.ensures.items.1)) _)
+
+pub passes-split-plan-shape_of-returns-clause-variants :
+    goal.passes-split-plan-shape_of-returns-clause-variants-goal
+passes-split-plan-shape_of-returns-clause-variants known = bridge.but known.len-index.result (
+    simp known.len-index.ensures.value
+      (all_then (λ (it : Shape). 0 < length it.rows) _ _ known.push.ensures.value
+          known.requires.variants (rw known.in_ok-rows.is at known.field_types-rows.ensures).some,
+        refl))
+
+pub passes-split-plan-shape_of-returns-clause-found :
+    goal.passes-split-plan-shape_of-returns-clause-found-goal
+passes-split-plan-shape_of-returns-clause-found known = grind (usual, elements)
+
+pub passes-split-plan-shape_of-returns-clause-keeps :
+    goal.passes-split-plan-shape_of-returns-clause-keeps-goal
+passes-split-plan-shape_of-returns-clause-keeps known = bridge.but known.len-index.result (
+    simp known.len-index.ensures.value
+      (λ parts. shaped_after _ _ parts known.push.ensures.value, refl))
+
+pub passes-split-plan-shape_of-returns-clause-fields :
+    goal.passes-split-plan-shape_of-returns-clause-fields-goal
+passes-split-plan-shape_of-returns-clause-fields known = λ context h.
+    let (earlier, fields) =
+      (rw known.in_ok-rows.is at known.field_types-rows.ensures).fields context h in
+    ((known.is_larger.ensures.learns context earlier).0,
+      λ before.
+        all_then (λ (it : Shape). AreFields context it.ty it.rows) _ _ known.push.ensures.value
+          before fields)
+
+pub passes-split-plan-shape_of-returns-clause-typed :
+    goal.passes-split-plan-shape_of-returns-clause-typed-goal
+passes-split-plan-shape_of-returns-clause-typed known = λ before.
+    all_then _ _ _ known.push.ensures.value
+      (shapes_more
+        (omega only (known.is_larger.ensures.items.1,
+          (rw known.in_ok-rows.is at known.field_types-rows.ensures).items.1))
+        _ before)
+      (rw known.in_ok-rows.is at known.field_types-rows.ensures).typed
+
+pub passes-split-plan-variant_types-loop-index-preserved :
+    goal.passes-split-plan-variant_types-loop-index-preserved-goal
+passes-split-plan-variant_types-loop-index-preserved known =
     let index-loop = known.loop-index.invariant in
     let index-holds = index-loop.holds in
     loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
       starts = omega;
       stays = grind_qf;
-      holds =
-          ap (λ list. list ++ map copy (drop (known.loop-index.index + 1) known.args.locals.now))
-            (ap (map operand_of) known.push.ensures.items
-              ∙ map-append operand_of known.loop-index.operands [ _ ])
-          ∙ append_assoc (map operand_of known.loop-index.operands) [ copy known.item.result ] _
-          ∙ ap (λ list. map operand_of known.loop-index.operands ++ map copy list)
-              (sym
-                (drop_next known.args.locals.now known.loop-index.index known.item.ensures.value))
-          ∙ index-holds;
+      holds = granted (rw known.in_ok-field.is at known.field-field.ensures) λ fact-0. record {
+        learns =
+            (omega only (index-holds.learns.0, ap length known.push.ensures.items,
+                length-append known.loop-index.row [ known.in_ok-field.field-0 ]),
+              λ context h.
+                let (middle, is_field) = fact-0.learns context h in
+                let (first, each) = index-holds.learns.1 context middle in
+                (first,
+                  each_with (IsField context known.args.ty known.args.variant) known.loop-index.row
+                    _ known.loop-index.index _ known.push.ensures.items index-holds.learns.0 each
+                    is_field));
+        items = grind_qf;
+        typed =
+            types_pushed _ known.loop-index.row known.in_ok-field.field-0 known.push.ensures.items
+              fact-0.has (types_more fact-0.items.1 known.loop-index.row index-holds.typed);
+      };
     })
 
-pub passes-split-part-copies-returns : goal.passes-split-part-copies-returns-goal
-passes-split-part-copies-returns known = grind (usual, common_steps)
+pub passes-split-plan-weight_of-loop-_turn-init :
+    goal.passes-split-plan-weight_of-loop-_turn-init-goal
+passes-split-plan-weight_of-loop-_turn-init known =
+    record {
+      learns = λ _ fits. (fits, tt);
+      items = grind_qf;
+      typed =
+          types_pushed _ known.new.result known.args.ty known.push.ensures.items known.requires
+            (rw known.new.ensures.value (All-nil _));
+    }
 
-pub passes-split-part-copy_each-returns-clause-tame :
-    goal.passes-split-part-copy_each-returns-clause-tame-goal
-passes-split-part-copy_each-returns-clause-tame known =
-    λ depth. tame_after depth _ _ known.assign_each.ensures.value (copies_are_tame depth _ _)
+pub passes-split-plan-weight_of-has_payloads-requires :
+    goal.passes-split-plan-weight_of-has_payloads-requires-goal
+passes-split-plan-weight_of-has_payloads-requires known =
+    (popped_types _ _ _ (rw known.in-Some.is at known.pop-next.ensures.value)
+      known.loop-_turn.invariant.typed).1
 
-pub passes-split-part-impl-Part-by_variant-returns-else-tag-clause-code :
-    goal.passes-split-part-impl-Part-by_variant-returns-else-tag-clause-code-goal
-passes-split-part-impl-Part-by_variant-returns-else-tag-clause-code known =
-    let no_tag : known.args.self.now.tag ≡ None = grind_qf only known.in-None.is in
-    let (fields, found, wrote) = known.for_variant.ensures.value in
-    (_, wrote, for_struct fields (ap option_of no_tag) found)
+pub passes-split-plan-weight_of-add_fields-requires-clause-ty :
+    goal.passes-split-plan-weight_of-add_fields-requires-clause-ty-goal
+passes-split-plan-weight_of-add_fields-requires-clause-ty known =
+    (popped_types _ _ _ (rw known.in-Some.is at known.pop-next.ensures.value)
+      known.loop-_turn.invariant.typed).1
 
-pub passes-split-part-impl-Part-by_variant-returns-else-tag-clause-scoped :
-    goal.passes-split-part-impl-Part-by_variant-returns-else-tag-clause-scoped-goal
-passes-split-part-impl-Part-by_variant-returns-else-tag-clause-scoped known =
-    let (fields, found, wrote) = known.for_variant.ensures.value in
-    λ count own other job.
-      after_written count _ _ wrote
-        (code_is_scoped count known.args.job 0 fields own other job found)
+pub passes-split-plan-weight_of-add_fields-requires-clause-inside :
+    goal.passes-split-plan-weight_of-add_fields-requires-clause-inside-goal
+passes-split-plan-weight_of-add_fields-requires-clause-inside known =
+    (popped_types _ _ _ (rw known.in-Some.is at known.pop-next.ensures.value)
+      known.loop-_turn.invariant.typed).0
 
-pub passes-split-part-impl-Part-by_variant-returns-else-tag-clause-tame :
-    goal.passes-split-part-impl-Part-by_variant-returns-else-tag-clause-tame-goal
-passes-split-part-impl-Part-by_variant-returns-else-tag-clause-tame known =
-    let (fields, _, wrote) = known.for_variant.ensures.value in
-    λ depth. tame_after depth _ _ wrote (code_is_tame depth known.args.job _ _ 0 fields)
-
-pub passes-split-part-impl-Part-by_variant-returns-else-tag-clause-typed :
-    goal.passes-split-part-impl-Part-by_variant-returns-else-tag-clause-typed-goal
-passes-split-part-impl-Part-by_variant-returns-else-tag-clause-typed known =
-    let (fields, _, wrote) = known.for_variant.ensures.value in
-    λ count job. typed_after count _ _ wrote (code_is_typed count known.args.job _ _ 0 fields job)
-
-pub passes-split-part-impl-Part-by_variant-loop-variant-preserved :
-    goal.passes-split-part-impl-Part-by_variant-loop-variant-preserved-goal
-passes-split-part-impl-Part-by_variant-loop-variant-preserved known =
-    let variant-loop = known.loop-variant.invariant in
-    let variant-holds = variant-loop.holds in
-    loops.ranged_at (known.loop-variant.variant + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let before = variant-holds in
-          let arms = texts known.loop-variant.arms in
-          let (fields, found, wrote) = known.for_variant-2.ensures.value in
-          let code =
-            code_for known.args.job (part_in known.args.self.now) (part_in known.args.other.now) in
-          let variant = known.loop-variant.variant in
-          let body = code variant fields in
-          let added =
-            next_text known.loop-variant.arms _ known.close_arm.ensures.arms
-              (writes_inside body known.open-outer.ensures.inner wrote) in
-          rw added (record {
-            same = known.close_arm.ensures.outer ∙ known.open-outer.ensures.outer ∙ before.same;
-            count = omega only (before.count, length-append arms [ body ]);
-            each =
-                each_with
-                  (λ number own.
-                    (list : List Local)
-                    → get_elem? known.args.self.now.variants number ≡ some list
-                    → own ≡ code number list)
-                  arms _ variant body refl before.count before.each
-                  λ list h. ap (code variant) (some-injective fields list (sym found ∙ h));
-            scoped = λ room own other job.
-                all_then (IsScoped room) arms body refl (before.scoped room own other job)
-                  (code_is_scoped room known.args.job variant fields own other job found);
-            tame = λ depth.
-                all_then (IsTame depth) arms body refl (before.tame depth)
-                  (code_is_tame depth known.args.job _ _ variant fields);
-            typed = λ terms job.
-                all_then (IsTyped terms) arms body refl (before.typed terms job)
-                  (code_is_typed terms known.args.job _ _ variant fields job);
-          });
-    })
-
-pub passes-split-part-impl-Part-by_variant-returns-clause-code :
-    goal.passes-split-part-impl-Part-by_variant-returns-clause-code-goal
-passes-split-part-impl-Part-by_variant-returns-clause-code known =
-    let variant-loop = known.loop-variant.invariant in
-    let variant-holds = variant-loop.holds in
-    let variant-stays = variant-loop.stays in
-    let it = variant-holds in
-    let arms = texts known.loop-variant.arms in
-    let is_all : length arms ≡ known.len-count.result =
-      omega only (it.count, known.loop-variant-test.is, variant-stays) in
-    let same_count : length arms ≡ length known.args.self.now.variants =
-      is_all ∙ known.len-count.ensures.value.0 in
-    (_, rw it.same at known.write_match.ensures.value,
-      for_enum known.in-Some.field-0 (numbered_arms 0 arms (unreachable ⨾ skip))
-        (ap option_of known.in-Some.is)
-        λ variant fields found.
-          let (body, has_body) = found_below arms variant (
-            omega only
-              (same_count, index_in_bounds known.args.self.now.variants variant fields found)) in
-          numbered_arm _ body variant arms 0 variant omega has_body
-          ∙ it.each variant body has_body fields found)
-
-pub passes-split-part-impl-Part-by_variant-returns-clause-scoped :
-    goal.passes-split-part-impl-Part-by_variant-returns-clause-scoped-goal
-passes-split-part-impl-Part-by_variant-returns-clause-scoped known =
-    let variant-loop = known.loop-variant.invariant in
-    let variant-holds = variant-loop.holds in
-    let it = variant-holds in
-    λ count own other job.
-      after_statement count _ _ (rw it.same at known.write_match.ensures.value)
-        (((own.tag _ (ap option_of known.in-Some.is), tt), tt),
-          numbered_are_scoped count 0 _ _ (it.scoped count own other job) ((tt, tt), tt, tt))
-
-pub passes-split-part-impl-Part-by_variant-returns-clause-tame :
-    goal.passes-split-part-impl-Part-by_variant-returns-clause-tame-goal
-passes-split-part-impl-Part-by_variant-returns-clause-tame known =
-    let variant-loop = known.loop-variant.invariant in
-    let variant-holds = variant-loop.holds in
-    λ depth.
-      let it = variant-holds in
-      tame_after_one depth _ _ (rw it.same at known.write_match.ensures.value)
-        (numbered_are_tame depth 0 _ _ (it.tame depth) (tt, tt))
-
-pub passes-split-part-impl-Part-by_variant-returns-clause-typed :
-    goal.passes-split-part-impl-Part-by_variant-returns-clause-typed-goal
-passes-split-part-impl-Part-by_variant-returns-clause-typed known =
-    let variant-loop = known.loop-variant.invariant in
-    let variant-holds = variant-loop.holds in
-    λ count job.
-      let it = variant-holds in
-      typed_after_one count _ _ (rw it.same at known.write_match.ensures.value)
-        (match_is_typed count known.in-Some.field-0 _ _ (it.typed count job) (tt, tt, tt))
-
-pub passes-split-part-impl-Part-new-loop-variant-init :
-    goal.passes-split-part-impl-Part-new-loop-variant-init-goal
-passes-split-part-impl-Part-new-loop-variant-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = grind (usual, common_steps);
-}
-
-pub passes-split-part-impl-Part-new-loop-variant-preserved :
-    goal.passes-split-part-impl-Part-new-loop-variant-preserved-goal
-passes-split-part-impl-Part-new-loop-variant-preserved known =
-    let variant-loop = known.loop-variant.invariant in
-    let variant-holds = variant-loop.holds in
-    loops.ranged_at (known.loop-variant.variant + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds =
-          let row = known.at.result.now in
-          let rest = drop (known.loop-variant.variant + 1) known.args.tys.now in
-          let next =
-            drop_next known.args.tys.now known.loop-variant.variant known.at.ensures.value in
-          let locals : known.borrow-add_fields.new ≡ known.loop-variant.locals ++ row =
-            known.add_fields.ensures.locals
-            ∙ ap (λ list. known.loop-variant.locals ++ list) known.since.ensures.value in
-          let fields =
-            known.add_fields.ensures.fields
-            ∙ ap (numbered (length known.loop-variant.locals)) known.since.ensures.value in
-          (ap (λ list. list ++ flattened rest) locals
-              ∙ append_assoc known.loop-variant.locals row (flattened rest)
-              ∙ ap (λ list. known.loop-variant.locals ++ flattened list) (sym next)
-              ∙ variant-holds.0,
-            ap₂ (λ a b. a ++ all_numbered b rest)
-                (known.push.ensures.value
-                  ∙ ap (λ list. known.loop-variant.variants ++ [ list ]) fields)
-                (ap length locals ∙ length-append known.loop-variant.locals row)
-              ∙ append_assoc known.loop-variant.variants
-                  [ numbered (length known.loop-variant.locals) row ] _
-              ∙ ap
-                  (λ list.
-                    known.loop-variant.variants
-                    ++ all_numbered (length known.loop-variant.locals) list)
-                  (sym next)
-              ∙ variant-holds.1);
-    })
-
-pub passes-split-part-impl-Part-new-new-requires :
-    goal.passes-split-part-impl-Part-new-new-requires-goal
-passes-split-part-impl-Part-new-new-requires known = grind (usual, common_steps)
-
-pub passes-split-part-impl-Part-new-returns-clause-locals :
-    goal.passes-split-part-impl-Part-new-returns-clause-locals-goal
-passes-split-part-impl-Part-new-returns-clause-locals known = grind (usual, common_steps)
-
-pub passes-split-part-impl-Part-new-returns-clause-part :
-    goal.passes-split-part-impl-Part-new-returns-clause-part-goal
-passes-split-part-impl-Part-new-returns-clause-part known = grind (usual, common_steps)
-
-pub passes-split-part-impl-Part-scatter-returns-clause-code :
-    goal.passes-split-part-impl-Part-scatter-returns-clause-code-goal
-passes-split-part-impl-Part-scatter-returns-clause-code known =
-    let (written, wrote, code) = known.by_variant.ensures.code in
-    (_,
-      writes_both (text known.args.out.old)
-        (set_tag (part_in known.args.self.now) (variant_of (operand_of known.args.value))) written
-        known.set_tag.ensures.code wrote,
-      scatters code)
-
-pub passes-split-part-impl-Part-scatter-returns-clause-scoped :
-    goal.passes-split-part-impl-Part-scatter-returns-clause-scoped-goal
-passes-split-part-impl-Part-scatter-returns-clause-scoped known = λ count own value before.
-    known.by_variant.ensures.scoped count own own value (
-      after_tag count _ _ known.set_tag.ensures.code own
-        (λ _ inside. (((inside, (value, tt)), tt), tt, tt)) before)
-
-pub passes-split-part-impl-Part-scatter-returns-clause-typed :
-    goal.passes-split-part-impl-Part-scatter-returns-clause-typed-goal
-passes-split-part-impl-Part-scatter-returns-clause-typed known = λ count value before.
-    known.by_variant.ensures.typed count value (
-      typed_after_tag count (part_in known.args.self.now) _ _ known.set_tag.ensures.code value
-        before)
-
-pub passes-split-part-impl-Part-set_tag-returns-else-tag-clause-code :
-    goal.passes-split-part-impl-Part-set_tag-returns-else-tag-clause-code-goal
-passes-split-part-impl-Part-set_tag-returns-else-tag-clause-code known =
-    let no_tag : known.args.self.now.tag ≡ None = grind_qf only known.in-None.is in
-    rw (ended_at known.args.out known.end-out) (
-      subst
-        (λ tag. Writes known.args.out.old known.args.out.old (
-          set_tag (record (part_in known.args.self.now) { tag = option_of tag })
-            (rvalue_of known.args.variant)))
-        (sym no_tag) (writes_nothing (text known.args.out.old)))
-
-pub passes-split-part-impl-Part-set_tag-returns-clause-tame :
-    goal.passes-split-part-impl-Part-set_tag-returns-clause-tame-goal
-passes-split-part-impl-Part-set_tag-returns-clause-tame known =
-    λ depth. tame_after_one depth _ _ known.assign.ensures.value tt
-
-pub passes-split-part-value_at-returns : goal.passes-split-part-value_at-returns-goal
-passes-split-part-value_at-returns known = grind (usual, elements)
+pub passes-split-plan-weight_of-loop-_turn-preserved :
+    goal.passes-split-plan-weight_of-loop-_turn-preserved-goal
+passes-split-plan-weight_of-loop-_turn-preserved known =
+    let before = known.loop-_turn.invariant in
+    let added = known.add_fields.ensures in
+    record {
+      learns = λ context fits. before.learns context (added.learns context fits).0;
+      items = grind_qf;
+      typed = added.inside;
+    }

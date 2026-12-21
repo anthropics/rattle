@@ -2,343 +2,187 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86User.Linux.External.FdPromises
+public import X86User.Abi.Commands
+public import X86User.Linux.Descriptors
+public import X86User.Linux.Monad
 
-/-! Flags, offsets, counts and `epoll` lists of files that only the process holds. A part is
-checked or learnt only if no other call changed it meanwhile. -/
+/-! How the result and the bytes written depend on each other and on the arguments. These rules are
+part of the rows. They hold if no buffer faults and those written lie apart in private memory. -/
 
 @[expose] public section
 namespace X86.User.Linux
 
-/-- How often the live number has been given. -/
-def State.turn (x : State) (n : Nat) : Option Nat :=
-  (x.fds.map (·.files.gives.get n)).filter fun _ => x.fdState n == .live
+/-- A call and its reply. Bytes are listed by argument. -/
+structure Answered where
+  /-- The state at the start or, for `FileUse.ends`, at the reply with the table that held since. -/
+  before : State
+  words : List U64
+  inputs : List (List Byte)
+  outputs : List (List Byte)
+  result : U64
 
-def State.holdsFile (x : State) (name : Nat) : Bool := (x.openFiles.files.get name).isSome
+namespace Answered
+variable (r : Answered)
 
-/-- The offset or count is no longer known. -/
-def FileBody.blur : FileBody → FileBody
-  | .offset _ => .offset none
-  | .count _ semaphore => .count none semaphore
-  | other => other
+def word (arg : Nat) : U64 := r.words.getD arg 0#64
 
-def FileBody.isList : FileBody → Bool
-  | .watches _ _ _ => true
-  | _ => false
+def number (arg : Nat) : Nat := (r.word arg).toNat
 
-/-- What a call does to the file at a number. `ends` gets the reply, the body before the call and
-what is sure of the file now. It gives the file after the call, or refuses the reply. -/
-structure FileUse where
-  number : Nat
-  (setsFlags moves releases : Bool)
-  starts : OpenFile → OpenFile
-  ends : Answered → FileBody → OpenFile → Option OpenFile
+def flag (arg mask : Nat) : Bool := has (r.word arg) (Bits.ofNat 64 mask)
 
-namespace FileUse
-variable (n : Nat)
+def failed : Bool := isErrno r.result
 
-def atStart (f : OpenFile → OpenFile) : FileUse := ⟨n, false, false, false, f, fun _ _ => some⟩
+def input (arg : Nat) : List Byte := r.inputs.getD arg []
 
-/-- Others get hold of the file. -/
-def shares : FileUse := atStart n ({ · with shared := true })
+def output (arg : Nat) : List Byte := r.outputs.getD arg []
 
-/-- The file gets a second number. -/
-def copies : FileUse := atStart n ({ · with copied := true })
+/-- What was read, with the output in its place. -/
+def after (arg : Nat) : List Byte := r.output arg ++ (r.input arg).drop (r.output arg).length
 
-/-- Whoever polls a list holds its files meanwhile. -/
-def lends : FileUse :=
-  atStart n fun f => { f with copied := true, shared := f.shared || f.body.isList }
+def kept (arg : Nat) : Bool := r.after arg == r.input arg
 
-def closes : FileUse := { atStart n fun f => f with releases := true }
+/-- An `int` of `after`. -/
+def int (arg offset : Nat) : Nat := (u64At (r.after arg) offset).field 0 32
 
-def onBody (starts : FileBody → FileBody)
-    (ends : Answered → FileBody → OpenFile → Option FileBody) : FileUse :=
-  { atStart n fun f => { f with body := starts f.body } with
-    ends r old f := (ends r old f).map ({ f with body := · }) }
+def long (arg offset : Nat) : Nat := (u64At (r.after arg) offset).toNat
 
-def moving (ends : Answered → OpenFile → Option FileBody) : FileUse :=
-  { onBody n (fun b => b) fun r _ => ends r with moves := true }
+/-- If `done`, a buffer that is not null gets this many bytes and they fit. Else it is kept. -/
+def fills (done : Bool) (arg bytes : Nat) (fits : Bool) : Bool :=
+  if done && r.word arg != 0#64 then (r.output arg).length == bytes && fits else r.kept arg
 
-/-! ## Flags -/
+/-! ## Times -/
 
-def onFlags (new : Option Nat → Option Nat) : FileUse :=
-  { atStart n fun f => f with
-    setsFlags := true
-    ends r _ f := some { f with flags := if r.failed then f.flags else new f.flags } }
+/-- Seconds that are not negative, then a fraction below `parts`. -/
+def normalTime (parts : Nat) (time : List Byte) : Bool :=
+  !(u64At time 0).msb && (u64At time 8).toNat <ᵇ parts
 
-def setsBlocking (blocks : Bool) : FileUse :=
-  onFlags n (·.map fun old =>
-    (old &&& (SETFL_MASK - O_NONBLOCK)) + if blocks then 0 else O_NONBLOCK)
+/-- What is left of a sleep is written if it is to go on, perhaps at an earlier start. -/
+def sleepLeft (arg : Nat) : Bool :=
+  r.fills (!r.kept arg || errnoOf r.result == ERESTART_RESTARTBLOCK) arg 16
+    (normalTime (10 ^ 9) (r.output arg))
 
-def getsFlags : FileUse :=
-  { atStart n fun f => f with
-    ends r _ f :=
-      let shown := r.count &&& SETFL_MASK
-      if r.failed then some f
-      else admitIf (·.all (· == shown)) f.flags { f with flags := some shown } }
+/-- No limit means no result of zero. A valid limit stays valid. -/
+def timeLeft (arg parts : Nat) : Bool :=
+  if r.word arg == 0#64 then r.result != 0#64
+  else !normalTime parts (r.input arg) || normalTime parts (r.after arg)
 
-/-- Other than for files and sockets, only nonblocking calls give EAGAIN, and only blocking
-ones are interrupted. -/
-def waitsRightly (r : Answered) (f : OpenFile) : Bool :=
-  (r.before.fdInfo n).kind.all [.named, .socket, .memfd].contains || f.flags.all fun flags =>
-    r.result != negErrno (if flags &&& O_NONBLOCK == 0 then EAGAIN else ERESTARTSYS)
+/-- A negative number of milliseconds means no limit. -/
+def timesOut (arg : Nat) : Bool := r.result != 0#64 || !(r.word arg).bit 31
 
-/-! ## Offsets and counts -/
+/-! ## Waits for descriptors -/
 
-def advanced (writes : Bool) (r : Answered) (f : OpenFile) : FileBody :=
-  match f.body with
-  | .offset position =>
-    let appends := writes && f.flags.all (· &&& O_APPEND != 0)
-    .offset ((position.filter fun _ => !appends).map (· + r.count))
-  | other => other.blur
+def count : Nat := if r.failed then 0 else r.result.toNat
 
-def transfers (writes : Bool) : FileUse :=
-  moving n fun r f => admitIf (waitsRightly n r) f (advanced writes r f)
+/-- Pieces of one size, each as a number. -/
+def pieces (size : Nat) (bytes : List Byte) : (count : Nat) → List U64
+  | .zero => []
+  | .succ count => u64At (bytes.take size) 0 :: pieces size (bytes.drop size) count
 
-def blurs : FileUse := moving n fun _ f => some f.body.blur
+/-- Nothing for a negative descriptor. `POLLNVAL` alone for one that is not found. Else what was
+asked, errors and hang-ups. -/
+def answers (asked found : U64) : Bool :=
+  let n := asked.field 0 32
+  if asked.bit 31 then found == 0#64
+  else if r.before.notFound n false then found.toNat == POLLNVAL
+  else (found.toNat == POLLNVAL && (r.before.fdInfo n).access.isNone)
+    || Bits.subsetOf found ((asked >>> 32) ||| Bits.ofNat 64 (POLLERR + POLLHUP))
 
-def seeks : FileUse :=
-  moving n fun r f =>
-    match f.body with
-    | .offset position =>
-      let start :=
-        if r.number 2 == SEEK_SET then some 0 else position.filter fun _ => r.number 2 == SEEK_CUR
-      let lands := fun k => (k + r.number 1) % 2 ^ 64 == r.count
-      if r.failed then some f.body else admitIf (·.all lands) start (.offset (some r.count))
-    | other => some other
+/-- No one else can change the entries of a poll, each page of which the call writes. -/
+def steady : Bool := r.before.spaceThreads.length == 1 && r.number 0 % pageBytes + 8 ≤ᵇ pageBytes
 
-def isWait (r : Answered) : Bool := [negErrno EAGAIN, negErrno ERESTARTSYS].contains r.result
+/-- The result counts the entries with events. -/
+def polled : Bool :=
+  let found := pieces 2 (r.output 0) (((r.output 0).length + 1) / 2)
+  found.countP (· != 0#64) == r.count && (r.failed || !r.steady
+    || ((pieces 8 (r.input 0) found.length).zip found).all fun x => r.answers x.1 x.2)
 
-def reads : FileUse :=
-  moving n fun r f =>
-    match f.body with
-    | .count value semaphore =>
-      let got := (u64At (r.output 1) 0).toNat
-      if isWait r then admitIf (waitsRightly n r f && ·.all (· == 0)) value f.body
-      else if r.failed then some (if r.result == negErrno EFAULT then f.body.blur else f.body)
-      else if semaphore then
-        admitIf (got == 1 && · != some 0) value (.count (value.map (· - 1)) true)
-      else admitIf (got != 0 && ·.all (· == got)) value (.count (some 0) false)
-    | _ => admitIf (waitsRightly n r) f (advanced false r f)
+def members (set : List Byte) : List Nat :=
+  set.zipIdx.flatMap fun x => x.1.onePositions.map (8 * x.2 + ·)
 
-def writes (fixed : Bool) : FileUse :=
-  moving n fun r f =>
-    match f.body with
-    | .count value semaphore =>
-      let sum := (value.filter fun _ => fixed).map (· + (u64At ((r.input 1).take 8) 0).toNat)
-      if isWait r then admitIf (waitsRightly n r f && ·.all (2 ^ 64 - 1 ≤ᵇ ·)) sum f.body
-      else if r.failed then some f.body
-      else admitIf (·.all (· <ᵇ 2 ^ 64 - 1)) sum (.count sum semaphore)
-    | _ => admitIf (waitsRightly n r) f (advanced true r f)
+/-- The result counts the bits written. Linux writes as far as the table of descriptors reaches. -/
+def selected : Bool :=
+  let sets := [1, 2, 3]
+  let ready := sets.flatMap fun k => members (r.output k)
+  let skipped := sets.flatMap fun k => (members (r.after k)).filter (8 * (r.output k).length ≤ᵇ ·)
+  if r.failed then sets.all r.kept
+  else ready.length == r.count && ready.all (· <ᵇ r.number 0)
+    && skipped.all fun n => NR_OPEN_DEFAULT ≤ᵇ n && r.before.fds.all (·.slots.get n != .live)
 
-/-! ## Lists of `epoll` -/
+def eventsFound : Bool := (pieces 12 (r.output 1) r.count).all (·.field 0 32 != 0)
 
-/-- Entries that are gone stay while a wait is under way. -/
-def prune (waits : CallCount) (list : List Watch) : List Watch :=
-  list.filter (!·.gone || waits.begun != waits.done)
+/-! ## Sockets -/
 
-/-- The entries for the number that thread `i` names, which no other call changed if `calm`. The
-file is surely `listed`, surely `unlisted`, or neither. A changed entry that equals a later one is
-dropped. -/
-def settle (i : Nat) (r : Answered) (calm : Bool) (entries : List Watch) : Option (List Watch) :=
-  let turn := (r.before.turn (r.number 2)).filter fun _ => calm
-  let name := turn.bind fun _ => r.before.openFiles.names.get (r.number 2)
-  let others := entries.filter (·.adder != some i)
-  let listed := turn.isSome && others.any fun w => !w.gone && w.turn == turn
-  let unlisted := calm && others.all (·.gone)
-  let fits :=
-    if r.failed then
-      !(listed && r.result == negErrno ENOENT) && !(unlisted && r.result == negErrno EEXIST)
-    else !if r.number 1 == EPOLL_CTL_ADD then listed else unlisted
-  let after := fun (w : Watch) =>
-    if w.adder == some i then
-      { w with
-        turn := turn, file := name.filter r.before.holdsFile, adder := none, gone := r.failed }
-    else if r.failed then w
-    else { w with turn := none, gone := w.gone || (listed && w.turn == turn) }
-  let once := fun w (rest : List Watch) =>
-    if after w != w && rest.contains (after w) then rest else after w :: rest
-  if fits || r.before.refuses r.result then some (entries.foldr once []) else none
+/-- The next argument gets the length of the address, of which as much is written as fits. -/
+def address (arg : Nat) : Bool :=
+  let size := r.int (arg + 1) 0
+  r.fills (!r.failed) arg (min size (u64At (r.input (arg + 1)) 0).toNat) true
+    && if r.failed then r.kept (arg + 1) || [ENOMEM, EFAULT].contains (errnoOf r.result)
+      else size ≤ᵇ SS_MAXSIZE
 
-def controls (i target : Nat) (event : List Byte) : FileUse :=
-  let new : Watch :=
-    ⟨target, none, none, (u64At event 0).field 0 32, (u64At event 4).toNat, some i, false⟩
-  onBody n
-    (fun
-      | .watches list changes waits => .watches (if event.isEmpty then list else new :: list)
-        (changes.set target ((changes.get target).begin 1)) waits
-      | other => other)
-    fun r old f =>
-      match old, f.body with
-      | .watches _ before _, .watches list changes waits =>
-        let kept := list.filter (·.file.all r.before.holdsFile)
-        let calm := (before.get target).calmUntil (changes.get target) 1
-        (settle i r calm (kept.filter (·.number == target))).map fun entries =>
-          .watches (prune waits (entries ++ kept.filter (·.number != target)))
-            (changes.set target ((changes.get target).finish 1)) waits
-      | _, other => some other
+/-- At most `left` control messages. Each starts with its length, and is padded to a multiple of
+8. -/
+def areMessages (bytes : List Byte) (total : Nat) : (left : Nat) → Bool
+  | .zero => total == 0
+  | .succ left =>
+    let size := (u64At bytes 0).toNat
+    let step := (size + 7) / 8 * 8
+    total == 0 || (16 ≤ᵇ size && size ≤ᵇ min total bytes.length
+      && areMessages (bytes.drop step) (total - step) left)
 
-/-- The event has the data of the entry, and only what it asked for, errors and hang-ups. -/
-def reports (x : State) (event : U64 × U64) (w : Watch) : Bool :=
-  let allowed := w.events ||| EPOLLERR ||| EPOLLHUP
-  w.data == event.2.toNat && event.1.field 0 32 ||| allowed == allowed && w.file.all x.holdsFile
+/-- Argument 8 gets the length of the control data. -/
+def received : Bool :=
+  r.address 4 && (r.failed || (r.long 8 0 ≤ᵇ r.number 7
+    && areMessages (r.output 6) (r.long 8 0) ((r.output 6).length + 1)))
 
-def awaits (apart : Bool) : FileUse :=
-  onBody n
-    (fun
-      | .watches list changes waits => .watches (prune waits list) changes (waits.begin 1)
-      | other => other)
-    fun r _ f =>
-      match f.body with
-      | .watches list changes waits =>
-        let part := fun skip => Answered.pieces 12 ((r.output 1).drop skip) r.count
-        admitIf (!apart || ·.all fun y => list.any (reports r.before y)) ((part 0).zip (part 4))
-          (.watches list changes (waits.finish 1))
-      | other => some other
+/-- A list of interfaces has 40 bytes for each, and a name ends in zero. -/
+def interfaceFits : Bool :=
+  if r.number 1 == SIOCGIFCONF then r.int 3 0 % 40 == 0 && r.fills true 2 (r.int 3 0) true
+  else r.number 1 != SIOCGIFNAME || ((r.after 2).take IFNAMSIZ).contains 0#8
 
-end FileUse
+/-! ## Files -/
 
-open FileUse in
-/-- `asked` has no reply. No one else can change the data at argument 1 if it is `fixed`, nor the
-output there if it is `apart`. -/
-def fileUses (i : Nat) (asked : Answered) (fixed apart : Bool) : Sysno → List FileUse :=
-  let arg := asked.number
-  fun
-  | .read => [reads (arg 0)]
-  | .write => [writes (arg 0) fixed]
-  | .readv => [transfers (arg 0) false]
-  | .writev => [transfers (arg 0) true]
-  | .preadv2 | .pwritev2 => [blurs (arg 0)]
-  | .sendfile => [blurs (arg 0), blurs (arg 1)]
-  | .splice | .copy_file_range => [blurs (arg 0), blurs (arg 2)]
-  | .lseek => [seeks (arg 0)]
-  | .fcntl =>
-    if arg 1 == F_GETFL then [getsFlags (arg 0)]
-    else if arg 1 != F_SETFL then []
-    else [onFlags (arg 0) fun _ => some (arg 2 &&& SETFL_MASK)]
-  | .ioctl => if arg 1 == FIONBIO then [setsBlocking (arg 0) (asked.int 2 0 == 0)] else []
-  | .mq_getsetattr => [shares (arg 0)]
-  | .fsconfig => [shares (arg 4)]
-  | .close => if asked.before.tasks.length == 1 then [closes (arg 0)] else []
-  | .epoll_ctl =>
-    let ours := (asked.before.openFiles.names.get (arg 0)).any asked.before.holdsFile
-    [controls (arg 0) i (arg 2) (asked.input 3),
-     if ours then atStart (arg 2) fun f => f else lends (arg 2)]
-  | .epoll_wait | .epoll_pwait | .epoll_pwait2 => [awaits (arg 0) apart]
-  | .sendmsg | .sendmmsg => (fdsInControl (asked.input 6) (asked.input 6).length).map shares
-  | _ => []
+/-- The offset moves by the result. -/
+def advances (arg : Nat) : Bool :=
+  r.word arg == 0#64 || u64At (r.after arg) 0 == u64At (r.input arg) 0 + Bits.ofNat 64 r.count
 
-/-! ## New files -/
+/-- Only the type changes if no lock is in the way. Else the start is from the start of the file. -/
+def lockFound : Bool :=
+  if r.failed then r.kept 2
+  else if r.int 2 0 % 2 ^ 16 == F_UNLCK then (r.after 2).drop 2 == (r.input 2).drop 2
+  else r.int 2 0 ≤ᵇ F_WRLCK
 
-def Mark.flags (word : Nat → U64) : Mark → Nat
-  | .ifFlag arg _ => (word arg).toNat
-  | _ => 0
+def endsInZero (arg : Nat) : Bool := (r.output arg).getLast?.all (· == 0#8)
 
-def OpenFile.new (flags : Option Nat) (body : FileBody) : OpenFile :=
-  ⟨flags, body, .none, .none, false, false⟩
+/-- It starts with `/`, or with `(` as in `(unreachable)`. -/
+def isAbsolute : Bool := (r.output 0).head?.all [0x2F#8, 0x28#8].contains
 
-def FileKind.body (first asked : Nat) : FileKind → FileBody
-  | .memfd => .offset (some 0)
-  | .eventfd => .count (some first) (asked &&& EFD_SEMAPHORE != 0)
-  | .epoll => .watches [] (.const .none) .none
-  | _ => .stream
+end Answered
+open Answered
 
-/-- `asked` has the flags of the call. -/
-def NewFile.fresh (word : Nat → U64) (asked place : Nat) : NewFile → Option OpenFile
-  | .other | .copy | .taken => none
-  | .opened _ | .made .named _ | .made .pidfd _ =>
-    some { OpenFile.new none .stream with copied := true }
-  | .made kind _ => some (.new (some (asked &&& O_NONBLOCK)) (kind.body (word 0).toNat asked))
-  | .pipeEnds => some (.new (some (asked &&& (O_NONBLOCK + place * O_DIRECT))) .stream)
-
-/-! ## Around a call -/
-
-/-- The call puts files at the numbers `shown`: new ones, or that of `source`. If `shown` is `none`
-it may be any file at any number. `target` is a number that the call replaces. -/
-structure Placing where
-  source : Option Nat
-  target : Option Nat
-  fresh : (place : Nat) → Option OpenFile
-  shown : SyscallReply → Option (List Nat)
-
-def Placing.nothing : Placing := ⟨none, none, fun _ => none, fun _ => some []⟩
-
-namespace OpenFiles
-
-def change (name : Option Nat) (f : Option OpenFile → Option OpenFile) (o : OpenFiles) :
-    OpenFiles :=
-  { o with files := name.toList.foldr (fun k t => t.set k (f (t.get k))) o.files }
-
-def loseIf (raced : Bool) (o : OpenFiles) : OpenFiles := if raced then o.lose else o
-
-def inUse (o : OpenFiles) (n : Nat) : Bool := o.users.any (·.2 == n)
-
-/-- All is lost if another file may be at the number, or a list is shared. -/
-def start (i : Nat) (t : FdTable) (use : FileUse) (o : OpenFiles) : OpenFiles :=
-  let count := fun (f : OpenFile) =>
-    use.starts { f with
-      shared := f.shared || t.slots.get use.number == .unknown
-      flagSets := f.flagSets.begin use.setsFlags.toNat, moves := f.moves.begin use.moves.toNat }
-  let name := o.names.get use.number
-  let listGoes := (name.bind o.files.get).any fun f => f.body.isList && (count f).shared
-  { loseIf (t.contested use.number || listGoes) (change name (·.map count) o) with
-    users := (i, use.number) :: o.users }
-
-/-- The call began in `old`. -/
-def stop (old : OpenFiles) (r : Answered) (use : FileUse) (o : OpenFiles) : Option OpenFiles :=
-  let name := old.names.get use.number
-  match name.bind old.files.get, (name.bind o.files.get).filter (!·.shared) with
-  | some e, some f =>
-    let flagsHeld := e.flagSets.calmUntil f.flagSets use.setsFlags.toNat
-    let calm := !use.moves || e.moves.calmUntil f.moves 1
-    let blur := fun (b : FileBody) => if calm then b else b.blur
-    let sure := { f with flags := f.flags.filter fun _ => flagsHeld, body := blur f.body }
-    ((use.ends r e.body sure).or (admitIf r.before.refuses r.result sure)).map fun g =>
-      o.change name fun _ =>
-        if use.releases && !f.copied && !r.failed then none
-        else some { g with
-          flags := if flagsHeld then g.flags else f.flags.filter fun _ => !use.setsFlags
-          body := blur g.body
-          flagSets := f.flagSets.finish use.setsFlags.toNat
-          moves := f.moves.finish use.moves.toNat }
-  | _, _ => some o
-
-def stopAll (old : OpenFiles) (r : Answered) : List FileUse → OpenFiles → Option OpenFiles
-  | [], o => some o
-  | use :: rest, o => (stop old r use o).bind (stopAll old r rest)
-
-/-- `y` is the number and its place in the reply. A new file counts if nothing was lost
-meanwhile. -/
-def put (old : OpenFiles) (p : Placing) (y : Nat × Nat) (o : OpenFiles) : OpenFiles :=
-  match (p.fresh y.2).filter fun _ => old.losses == o.losses with
-  | none => { o with names := o.names.set y.1 (p.source.bind old.names.get) }
-  | some f =>
-    { o with
-      names := o.names.set y.1 (some o.made), files := o.files.set o.made (some f)
-      made := o.made + 1 }
-
-end OpenFiles
-
-/-- It runs in `FdUse.around`, so the table does not show the reply yet. Linux may look numbers up
-from `first` on. All is lost if a number that the call looks up or fills changes hands meanwhile:
-before this step (`late`), at the request (`aim`) or by the reply (`raced`). -/
-def followingFiles (i : Nat) (first : Option FdTable) (uses : List FileUse) (p : Placing)
-    (view : State → SyscallReply → Answered) (c : M SyscallReply) : M SyscallReply := do
-  let all := p.source.toList.map FileUse.copies ++ uses
-  let x ← getModifyState fun x =>
-    let begun := fun t => all.foldr (OpenFiles.start i t) x.openFiles
-    let late := all.any fun use => { x with fds := first }.turn use.number != x.turn use.number
-    { x with openFiles := ((x.fds.map begun).getD x.openFiles).loseIf late }
-  let old := x.openFiles
-  let aim := fun (y : State) => if p.target.any y.openFiles.inUse then loseFiles y else y
-  (atRequest aim c).interpret (onReply fun a y =>
-    let others := { y.openFiles with users := y.openFiles.users.filter (·.1 != i) }
-    let shown := (p.shown a).getD []
-    let raced := (p.shown a).isNone || shown.any others.inUse
-      || y.fds.all fun t => all.any ((t.finish i).contested ·.number)
-        || first.all fun u => shown.any (FdTable.displaced i · u t)
-    let placed := (shown.zipIdx.foldr (OpenFiles.put old p) others).loseIf raced
-    let r := view ({ y with openFiles := placed }.since i first) a
-    (old.stopAll r all placed).map ({ y with openFiles := · }))
+/-- The rule of a call, if any. Exempt are the model's own `select`, whose sixth argument is odd,
+and a sleep on a negative clock, which may be that of a process that ends. -/
+def replyRule : Sysno → Option (Answered → Bool)
+  | .poll => some fun r => r.polled && r.timesOut 2
+  | .ppoll => some fun r => r.polled && r.timeLeft 2 (10 ^ 9)
+  | .select => some fun r => r.flag 5 1 || (r.selected && r.timeLeft 4 (10 ^ 6))
+  | .pselect6 => some fun r => r.selected && r.timeLeft 4 (10 ^ 9)
+  | .epoll_wait | .epoll_pwait => some fun r => r.eventsFound && r.timesOut 3
+  | .epoll_pwait2 => some fun r => r.eventsFound && r.timeLeft 3 (10 ^ 9)
+  | .accept | .accept4 | .getsockname | .getpeername => some (·.address 1)
+  | .recvfrom => some (·.address 4)
+  | .recvmsg | .recvmmsg => some received
+  | .ioctl => some fun r => r.failed || r.interfaceFits
+  | .sendfile => some fun r => errnoOf r.result != EAGAIN || r.kept 2
+  | .copy_file_range => some fun r => r.advances 1 && r.advances 3
+  | .fcntl => some fun r => ![F_GETLK, F_OFD_GETLK].contains (r.number 1) || r.lockFound
+  | .listxattr | .llistxattr | .flistxattr => some (·.endsInZero 1)
+  | .listxattrat => some (·.endsInZero 3)
+  | .getcwd => some isAbsolute
+  | .time => some fun r => r.fills true 0 8 (r.long 0 0 == r.result.toNat)
+  | .nanosleep => some (·.sleepLeft 1)
+  | .clock_nanosleep => some fun r => r.flag 0 (2 ^ 31) || r.sleepLeft 3
+  | .getcpu => some fun r => r.int 0 0 ≤ᵇ r.before.boot.maxCpu
+  | .sched_getaffinity => some fun r => (members (r.output 2)).all (· ≤ᵇ r.before.boot.maxCpu)
+  | _ => none
 
 end X86.User.Linux

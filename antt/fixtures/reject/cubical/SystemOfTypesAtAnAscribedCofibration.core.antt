@@ -1,8 +1,17 @@
--- expect: reject [IllSorted] t
+-- expect: reject [CofibrationNotEntailed] transport
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What 𝔽 classifies has a grammar of its own, and no `the` stands for one (docs/kernel/core.md, "𝕀, 𝔽 and [φ] are binder sorts, not
--- types"). Here a face of a system of types is `the 𝔽 ⊤`. It would evaluate to one, so nothing but that grammar refuses it.
+-- The cover premise is what stands between a system of types and a coercion between arbitrary
+-- types: the line z. [z = 0 ↦ Unit | z = 1 ↦ Empty] would be a type line from Unit to Empty, and coe
+-- along it a proof of ⊥. Its body is checked under the context extended by the fresh z, whose
+-- cofibration does not entail z = 0 ∨ z = 1 (nothing constrains z), so the system is refused there
+-- (docs/kernel/cubical.md "The judgmental layer"; "Consequences the rest of the design leans on").
+-- Twin: inCoe in accept/cubical/SystemOfTypes.core.antt, whose faces are the context's own i.
 
-t : (A : Type 0) → [the 𝔽 ⊤ ↦ A] → A
-t = λ A x. x
+data Unit : Type 0 where
+  tt : Unit
+
+data Empty : Type 0 where
+
+transport : Unit → Empty
+transport = λ u. coe 0 1 (z. [z = 0 ↦ Unit | z = 1 ↦ Empty]) u

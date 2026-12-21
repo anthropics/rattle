@@ -1,7 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- reject/cubical/ASectionIsNotPutOnACubesFaceWhileItsTypeWaits.antt with `n` decided as `zero`. The body's type is then the path's family, and the body is let through.
+-- reject/cubical/ASectionIsNotPutOnAFaceWhileItsTypeWaits.antt with `n` decided as `zero`. The section's type is then the base, and its body is let through.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -13,10 +13,10 @@ abbrev F : ℕ → Type 0
 F zero = ℕ → ℕ
 F (suc n) = ℕ
 
-infixl 6 ◌▹◌
-abbrev ◌▹◌ : (n : ℕ) → (i : 𝕀) → F n [ ]
-◌▹◌ zero = λ i. λ k. k
-◌▹◌ (suc n) = λ i. zero
+infixl 6 ◌⊕◌
+abbrev ◌⊕◌ : (n : ℕ) → ℕ → F n
+zero ⊕ m = λ k. k
+suc n ⊕ m = zero
 
 abbrev f : ℕ
-f = let n : ℕ = _ in let s : (i : 𝕀) → (ℕ → ℕ) [ i = 0 ↦ (λ k. k) ] = (n ▹◌) in let e : Eq ℕ n zero = rfl in zero
+f = let g : (i : 𝕀) → ℕ = (λ i. let n : ℕ = _ in let s : ℕ → ((ℕ → ℕ) [ i = 0 ↦ (λ k. k) ]) = (n ⊕◌) in let e : Eq ℕ n zero = rfl in zero) in zero

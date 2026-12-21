@@ -1,219 +1,135 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! How a draft's statements nest.
+//! Edits of a draft's statements that keep them nested.
 
 ghost {
   from Rattle.elaborate.specs.Internal.Balance use
-    Allows, IsAt, IsPlain, Nests, after, mark_of, open_at, opened_of
+    IsFrom, IsPair, Nests, OpensPlainly, StillNests, between
 };
-ghost { from Rattle.elaborate.specs.Internal.Drafting use HasOp, IsBalanced, IsWhole };
-ghost { from Rattle.elaborate.specs.Internal.Ends use op_terms };
-ghost { from Rattle.elaborate.types use draft-balance-Mark as Mark };
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Tests use IsFalse, IsTrue };
-ghost { from native.List use length as vec_len, set };
+ghost { from native.List use get_elem? as slice_get, length as vec_len };
 
-use crate::draft::Draft;
+use crate::draft::balance::{mark, pass};
 use crate::op::{Name, Op};
 use base::Span;
 use stack::Stack;
 
-/// The arms that an open statement can still be given.
-#[derive(Clone, Copy)]
-pub(crate) enum Takes {
-    NoArm,
-    /// One with no keys.
-    LastArm,
-    AnyArm,
+type Entry = (Op, Span, Name);
+
+/// Replaces whole statements with others.
+pub(super) fn splice(ops: &mut Vec<Entry>, start: usize, end: usize, more: &[Entry])
+    requires range { (start ≤ end) × (end ≤ vec_len ops.old) }
+    requires whole { Nests (between ops.old start end) [] × Nests more.now [] }
+    ensures nests { StillNests ops.old ops.new }
+    ensures from { IsFrom ops.new ops.old more.now }
+    ensures count { vec_len ops.new + end ≡ vec_len ops.old + start + length more.now }
+{
+    let later = ops.split_at(end).1.to_vec();
+    ops.truncate(start);
+    ops.extend_from_slice(more);
+    ops.extend_from_slice(&later);
 }
 
-/// The open statements, but for the outermost scope.
-#[derive(Drop)]
-pub(crate) struct Nesting {
-    written: Stack<Takes>,
-    /// Those inside them whose start can't be reached. Nothing is written in these.
-    skipped: Stack<Takes>,
+fn part(ops: &[Entry], start: usize, end: usize) -> &[Entry]
+    requires { (start ≤ end) × (end ≤ length ops.now) }
+    ensures value { result.now ≡ between ops.now start end }
+    ensures from { IsFrom result.now ops.now [] }
+    ensures count { length result.now + start ≡ end }
+{
+    ops.split_at(end).0.split_at(start).1
 }
 
-impl Nesting {
-    pub fn new() -> Self
-        ensures { (result.written ≡ []) × (result.skipped ≡ []) }
-    {
-        Nesting {
-            written: Stack::new(),
-            skipped: Stack::new(),
+/// Where the whole statements from `start` on end, at `limit` or before.
+fn whole_until(ops: &[Entry], start: usize, limit: usize) -> usize
+    requires { (start ≤ limit) × (limit ≤ length ops.now) }
+    ensures range { (start ≤ result) × (result ≤ limit) }
+    ensures whole { Nests (between ops.now start result) [] }
+{
+    let (mut around, mut position, mut end) = (Stack::new(), start, start);
+    while position < limit && pass(&mut around, mark(entry(ops, position).0)) {
+        position += 1;
+        if around.is_empty() {
+            end = position;
         }
     }
-
-    pub fn clear(&mut self)
-        ensures { (self.new.written ≡ []) × (self.new.skipped ≡ []) }
-    {
-        if !self.written.is_empty() || !self.skipped.is_empty() {
-            *self = Nesting::new();
-        }
-    }
-
-    /// Whether the start of the innermost one can be reached.
-    pub fn is_entered(&self) -> bool {
-        self.skipped.is_empty()
-    }
-
-    #[inline(always)]
-    pub fn add(&mut self, ops: &mut Vec<(Op, Span, Name)>, it: (Op, Span, Name), is_reached: bool)
-        requires { Allows (mark_of it.0) (opened_of self.old) }
-        ensures ops { (ops.new ≡ ops.old) ⊎ (ops.new ≡ ops.old ++ it ∷ []) }
-        ensures opened { opened_of self.new ≡ after (mark_of it.0) (opened_of self.old) }
-        ensures nests {
-            Nests ops.old self.old.written → Nests ops.new self.new.written
-        }
-    {
-        if self.skipped.is_empty() && (is_reached || !matches!(mark(it.0), Mark::Opens(_))) {
-            add(ops, &mut self.written, it);
-        } else {
-            pass(&mut self.skipped, mark(it.0));
-        }
-    }
-
-    #[inline(always)]
-    pub fn close(&mut self, ops: &mut Vec<(Op, Span, Name)>, it: (Op, Span, Name))
-        requires { (mark_of it.0 ≡ Mark.Close) × (0 < length (opened_of self.old)) }
-        ensures ops { (ops.new ≡ ops.old) ⊎ (ops.new ≡ ops.old ++ it ∷ []) }
-        ensures opened { opened_of self.new ≡ drop 1 (opened_of self.old) }
-        ensures count { length (opened_of self.new) + 1 ≡ length (opened_of self.old) }
-        ensures nests {
-            Nests ops.old self.old.written → Nests ops.new self.new.written
-        }
-    {
-        self.add(ops, it, true);
-    }
-
-    #[inline(always)]
-    pub fn add_plain(&mut self, ops: &mut Vec<(Op, Span, Name)>, it: (Op, Span, Name))
-        requires { IsPlain it.0 }
-        ensures ops { ops.new ≡ ops.old ++ it ∷ [] }
-        ensures nests {
-            Nests ops.old self.old.written → Nests ops.new self.old.written
-        }
-        ensures same { self.new ≡ self.old }
-    {
-        add(ops, &mut self.written, it);
-    }
+    end
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Mark {
-    Plain,
-    Opens(Takes),
-    /// With how many keys it has.
-    Arm(u32),
-    Close,
-}
-
-#[inline(always)]
-pub(crate) fn mark(op: Op) -> Mark
-    ensures { result ≡ mark_of op }
+fn entry(ops: &[Entry], position: usize) -> Entry
+    requires { position < length ops.now }
+    ensures { slice_get ops.now position ≡ Some result }
 {
-    match op {
-        Op::Scope(_) | Op::Block | Op::Loop | Op::Await { .. } => Mark::Opens(Takes::NoArm),
-        Op::Branch(_) => Mark::Opens(Takes::LastArm),
-        Op::Switch(_) => Mark::Opens(Takes::AnyArm),
-        Op::Arm(keys) => Mark::Arm(keys.len),
-        Op::Close(_) => Mark::Close,
-        _ => Mark::Plain,
-    }
+    ops[position]
 }
 
-/// Adds a statement, and says whether it fits there.
-#[inline(always)]
-pub(super) fn add(
-    ops: &mut Vec<(Op, Span, Name)>,
-    around: &mut Stack<Takes>,
-    it: (Op, Span, Name),
-) -> bool
-    ensures adds { ops.new ≡ ops.old ++ it ∷ [] }
-    ensures fits {
-        IsTrue result
-        → (around.new ≡ after (mark_of it.0) around.old)
-          × (Nests ops.old around.old → Nests ops.new around.new)
-    }
-    ensures allows { IsTrue result ↔ Allows (mark_of it.0) around.old }
-    ensures stays { IsFalse result → around.new ≡ around.old }
+/// The position of the close of a statement without arms.
+pub(super) fn close_of(ops: &[Entry], start: usize) -> usize
+    requires nests { Nests ops.now [] }
+    requires opens { OpensPlainly ops.now start }
+    ensures range { (start < result) × (result < length ops.now) }
+    ensures inner { Nests (between ops.now (start + 1) result) [] }
+    ensures whole { Nests (between ops.now start (result + 1)) [] }
 {
-    ops.push(it);
-    pass(around, mark(it.0))
+    let (mut around, mut position) = (Stack::new(), start + 1);
+    while pass(&mut around, mark(entry(ops, position).0)) {
+        position += 1;
+    }
+    position
 }
 
-/// Replaces a plain statement with another, and says whether it was plain.
-pub(crate) fn put(ops: &mut Vec<(Op, Span, Name)>, position: usize, it: (Op, Span, Name)) -> bool
-    requires { (position < vec_len ops.old) × IsPlain it.0 }
-    ensures sets {
-        (ops.new ≡ set ops.old position it) ⊎ (ops.new ≡ ops.old)
-    }
-    ensures fits { (left : _) → Nests ops.old left → Nests ops.new left }
+/// Replaces a statement without arms by what is in it.
+pub(super) fn unwrap(ops: &mut Vec<Entry>, start: usize)
+    requires nests { Nests ops.old [] }
+    requires opens { OpensPlainly ops.old start }
+    ensures nests { StillNests ops.old ops.new }
+    ensures from { IsFrom ops.new ops.old [] }
+    ensures count { (vec_len ops.new + 2 ≡ vec_len ops.old) × (start ≤ vec_len ops.new) }
 {
-    if !matches!(mark(ops[position].0), Mark::Plain) {
-        return false;
-    }
-    ops[position] = it;
-    true
+    let end = close_of(ops, start);
+    let inner = part(ops, start + 1, end).to_vec();
+    splice(ops, start, end + 1, &inner);
 }
 
-/// Says whether the statement fits there. If not, nothing changes.
-#[inline(always)]
-pub(super) fn pass(around: &mut Stack<Takes>, it: Mark) -> bool
-    ensures fits { IsTrue result → Allows it around.old × (around.new ≡ after it around.old) }
-    ensures stays { IsFalse result → (Allows it around.old → ⊥) × (around.new ≡ around.old) }
-{
-    match it {
-        Mark::Plain => {}
-        Mark::Opens(takes) => around.push(takes),
-        Mark::Arm(keys) => return pass_arm(around, keys),
-        Mark::Close => return around.pop().is_some(),
-    }
-    true
-}
-
-fn pass_arm(around: &mut Stack<Takes>, keys: u32) -> bool
-    ensures fits {
-        IsTrue result
-        → Allows (Mark.Arm keys) around.old × (around.new ≡ after (Mark.Arm keys) around.old)
-    }
-    ensures stays {
-        IsFalse result → (Allows (Mark.Arm keys) around.old → ⊥) × (around.new ≡ around.old)
+/// Takes out the whole statements from `start` to `end`. The closes of others stay.
+fn take_out(ops: &mut Vec<Entry>, start: usize, end: usize) -> Vec<Entry>
+    requires { (start ≤ vec_len ops.old) × (end ≤ vec_len ops.old) }
+    ensures nests { StillNests ops.old ops.new × Nests result [] }
+    ensures from { IsFrom ops.new ops.old [] × IsFrom result ops.old [] }
+    ensures count {
+        (vec_len ops.new + vec_len result ≡ vec_len ops.old) × (start ≤ vec_len ops.new)
     }
 {
-    let Some(innermost) = around.pop() else {
-        return false;
-    };
-    let (fits, next) = match innermost {
-        Takes::AnyArm | Takes::LastArm if keys == 0 => (true, Takes::NoArm),
-        Takes::AnyArm => (true, Takes::AnyArm),
-        _ => (false, innermost),
-    };
-    around.push(next);
-    fits
-}
-
-/// It is `Draft::op`, with what a reader needs to know.
-#[inline(always)]
-pub(crate) fn read(draft: &Draft, position: usize) -> Option<(Op, Span, Name)>
-    requires { IsBalanced draft.now × (position ≤ length draft.now.written) }
-    ensures has {
-        IfSome result
-          (λ it. HasOp draft.now it.0 × (op_terms it.0 ≤ draft.now.terms) × (position < 2 ^ usize_bits - 1))
+    let (mut taken, mut position, mut limit) = (Vec::new(), start, end);
+    while position < limit {
+        let stop = whole_until(ops, position, limit);
+        taken.extend_from_slice(part(ops, position, stop));
+        splice(ops, position, stop, &[]);
+        limit -= stop - position;
+        position += 1;
     }
-    ensures nests { IfSome result (λ it. IsAt draft.now.written position it.0) }
-    ensures ends { result ≡ None → open_at draft.now.written position ≡ [] }
-{
-    draft.op(position)
+    taken
 }
 
-/// It does nothing at run time.
-#[inline(always)]
-pub(crate) fn know_balanced(draft: &Draft)
-    requires { IsWhole draft.now }
-    ensures { IsBalanced draft.now }
+/// Puts a new statement around the whole ones from `start` to `end`, and gives the position after it.
+/// The closes of others then follow it.
+pub(super) fn wrap(
+    ops: &mut Vec<Entry>,
+    start: usize,
+    end: usize,
+    first: Entry,
+    last: Entry,
+) -> usize
+    requires range { (start ≤ vec_len ops.old) × (end ≤ vec_len ops.old) }
+    requires pair { IsPair first.0 last.0 }
+    ensures nests { StillNests ops.old ops.new }
+    ensures from { IsFrom ops.new ops.old (first ∷ last ∷ []) }
+    ensures count { (vec_len ops.new ≡ vec_len ops.old + 2) × (result ≤ vec_len ops.new) }
 {
-    let _ = draft.ops.len();
+    let inner = take_out(ops, start, end);
+    let mut whole = Vec::new();
+    whole.push(first);
+    whole.extend_from_slice(&inner);
+    whole.push(last);
+    splice(ops, start, start, &whole);
+    start + whole.len()
 }

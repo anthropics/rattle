@@ -1,450 +1,247 @@
--- Copyright (c) 2025 Weiyi Wang. All rights reserved.
+-- Copyright (c) 2025 Weijie Jiang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Weiyi Wang
+-- Authors: Weijie Jiang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Pentagonal number theorem
+-- # Schröder numbers
 --
--- This is an intermediate file that proves the pentagonal number theorem in a general topological
--- ring modulo summability and multipliability. For normed ring, the proof is in
--- `mathlib.Combinatorics.Enumerative.Pentagonal.PowerSeries`. For a normed ring, the proof is in
--- `mathlib.Combinatorics.Enumerative.Pentagonal.EulerFunction`.
+-- The Schröder numbers (https://oeis.org/A006318) are a sequence of integers that appear in various
+-- combinatorial contexts.
 --
--- ## Declarations
+-- ## Main definitions
 --
--- * `Pentagonal.tprod-one-sub-pow`: pentagonal number theorem with a few summability and
---   multipliability assumptions.
+-- * `Nat.large_schroder n`: the `n`th large Schröder number, defined recursively as L 0 = 1 and L
+--   (n + 1) = L n + ∑_{i ≤ n} L i * L (n - i).
+-- * `Nat.small_schroder n`: the `n`th small Schröder number, defined as S 0 = 1 and S n = L n / 2
+--   for n > 0.
 --
--- ## References
+-- ## Main results
 --
--- https://math.stackexchange.com/questions/55738/how-to-prove-eulers-pentagonal-theorem-some-hints-will-help
+-- * `Nat.Even.large_schroder` : The large Schröder numbers are positive and even for `n > 0`.
+-- * `Nat.small_schroder-succ` : A recursive formula for small Schröder numbers:
+--   S (n + 1) = 3 * S n + 2 * ∑ i < n - 2, S (i + 2) * S (n - 1 - i).
+--
+-- ## Tags
+--
+-- Schroeder, Schroder
 
-from mathlib.Algebra.Arithmetic.IntDivMod use has_div
+from mathlib.Algebra.Arithmetic.NatZero use has_one_of_of_nat, has_zero_of_of_nat
+from mathlib.Algebra.Group.Even use Even
+from mathlib.Algebra.Order.Monoid.NatCast use zero-lt-two
+from mathlib.Algebra.Order.Sub.Basic use tsub_self
 use mathlib.Algebra.Order.SuccPred.Basic.Order
 from mathlib.Base.Codes use ℕ_coded
-from mathlib.Combinatorics.Enumerative.Pentagonal.Basic use
-    pentagonal, pentagonal-neg, pentagonal_def
-use mathlib.Core.Data.List.Basic.List
-use mathlib.Order.Filter.AtTopBot.Basic.Filter
-from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrder-to_locally_finite_order_bot
-from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
-from mathlib.Order.Nat use Nat-no_max_order, Nat-order_bot
+from mathlib.Base.Solve use atoms, atomₛ, by_cases_on
+use mathlib.Core.Prelude.Eq
+from mathlib.Instances.Parts.Data use
+    encodings, finsets, lattices, linear_ordered_monoids, naturals, semirings
 from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid,
-    AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_one, AddZero-to_add, AddZeroClass-to_add_zero, CommMonoid-to_monoid,
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul, Int-comm_ring, Int-has_add,
-    Int-has_mul, Int-has_nat_cast, Int-has_neg, Int-has_sub,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
-    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Monoid-to_mul_one_class, Monoid-to_npow,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
-    MulOneClass-to_mul_one, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-has_add, Nat-has_div, Nat-has_lt,
-    Nat-has_mul, Nat-has_one, Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid_with_zero,
-    NegZeroClass-to_neg, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_comm_semiring,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalCommSemiring-to_non_unital_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    NonUnitalSemiring-to_semigroup_with_zero, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, distrib_of_semiring, eq-sub_iff_add-eq, mul-one,
-    mul_assoc, neg-sub, neg-zero, one-mul, pow-add, pow-one, pow-succ, pow-zero, sub-eq_iff_eq-add,
-    sub-sub, sub-sub_cancel_left, zero-le, zero-mul, zero-sub, ∏∈, ∑∈, #◌, ↑ℤ◌
+    AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero,
+    IsOrderedAddMonoid-to_add_left_mono, Nat-comm_semigroup, Nat-mul_one_class,
+    Nat-non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, mul-mul-mul_comm, mul-one, not-lt-zero, one-mul, zero-le,
+    ∑∈, #◌, ∑◌
 from mathlib.Prelude.Base use
-    Coded, El-encodes, SameCode-refl, U-coded, ap, ap₂, fun_ext, refl, subst, suc, sym, zero,
-    Π_encodes, ℕ, ℤ, ℤ_coded, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌∙◌, ◌≡◌
+    Fin, ap₂, dec, enc, out_eq, refl, suc, zero, ℕ, ↔-false, 𝟘, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌,
+    ◌∈◌, ◌∎, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤◌
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Nat-linear_order, Nat-partial_order,
-    Nat-preorder, PartialOrder-to_preorder, Preorder-to_le, SemilatticeInf-to_partial_order,
-    StrictMono, distrib_lattice_of_linear_order
-from mathlib.Prelude.Topology use
-    IsSemitopologicalRing-to_continuous_neg, IsSemitopologicalRing-to_is_topological_add_group,
-    IsTopologicalAddGroup-to_continuous_sub, IsTopologicalRing,
-    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring-to_continuous_add, IsTopologicalSemiring-to_continuous_mul, T2Space,
-    Tendsto, TopologicalSpace, at_top, 𝓝◌
+    Fin-fintype, InvImage, OrderBot-to_bot, SemilatticeInf-to_partial_order, dite, le_rfl,
+    lt_self_iff_false, ⊥ₒ
 from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from mathlib.Topology.Algebra.InfiniteSum.Defs use Multipliableᵘ, Summableᵘ, ∏'◌, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum
-use mathlib.Topology.Algebra.InfiniteSum.NatInt.Multipliable
-from mathlib.Topology.Algebra.InfiniteSum.Ring use tprod-one-sub_ordered
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
-from mathlib.Topology.Algebra.TopologicallyNilpotent use
-    IsTopologicallyNilpotent, IsTopologicallyNilpotentᵖ
+from std.Logic use ◌≢◌
+mod Even where
+  pub from mathlib.Algebra.Group.Even.Even use add, fold
+  pub from mathlib.Algebra.Ring.Parity.Even use mul_right, two-dvd
+mod Fin where
+  pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
+  pub from mathlib.Data.Fintype.BigOperators.Fin use sum-univ-eq-sum-range
+  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      prod-range-succ, prod-range-succ', prod_congr, sum-range-sub, sum-range-succ, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-range-zero
-  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iio
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use to_nat-nat_cast
-  pub from mathlib.Base.Int.Int use to_nat
-  pub from mathlib.Data.Int.Init.Int use nat_cast-div
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Lemmas.Finset use Even-sum
+  pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
+  pub from mathlib.Algebra.Order.BigOperators.Group.LocallyFinite.Finset use
+      sum-Ioc-add-eq-sum-Icc, sum-Ioo-add-eq-sum-Ioc
+  pub from mathlib.Algebra.Order.Interval.Finset.SuccPred.Finset use Iio-add-one-eq-Iic
+  pub from mathlib.Order.Interval.Finset.Basic.Finset use Icc-bot
+  pub from mathlib.Order.Interval.Finset.Defs.Finset use Iic, Ioo, mem-Iic, mem-Ioo
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod List where
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr
+  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
 mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use prod
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use of_list
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
   unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use mul-succ, succ-mul
-  pub from mathlib.Algebra.Arithmetic.NatDiv use add-mul-div_left
+pub mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+      add_right_cancel_iff, mul-div_cancel_left', mul_left_cancel
   pub from mathlib.Order.Interval.Finset.Nat.Nat use Iio-eq-range
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, shift_left, shift_right, sub
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+mod WellFounded where
+  pub mod Nat where
+    pub from mathlib.Core.Wf.WellFounded.Nat use fix, fix-eq
 
-mod StrictMono where
-  pub from mathlib.Algebra.Order.GroupWithZero.Basic.StrictMono use mul_left_of_pos
-  pub from mathlib.Order.Filter.AtTopBot.Tendsto.StrictMono use Tendsto-at_top
-  pub from mathlib.Order.Monotone.Defs.StrictMono use fold
+mod Root where
+  pub from mathlib.Algebra.Group.Even use Even
 
-mod Summable where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Summable use add, tsum-add
-  pub from mathlib.Topology.Algebra.InfiniteSum.NatInt.Summable use
-      HasSum-iff_Tendsto_nat, comp-Nat-add, tsum-eq-zero-add
-  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.Summable use mul_left, tsum-mul_left
+  pub mod Even where
+    pub from mathlib.Algebra.Ring.Parity.Even use mul_right, two-dvd
+    pub from mathlib.Algebra.Group.Even.Even use fold, add
 
-mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp, map'
-  pub from mathlib.Topology.Algebra.Group.ContinuousDiv.Tendsto use sub-const, sub-nhds-zero_iff
-  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use neg
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
+pub mod Nat where
+  pub large_schroder-decreasing : (n : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) n (suc n)
+  large_schroder-decreasing n = let h : n < suc n = omega nat_arith in dec h
 
-pub mod Pentagonal where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-    -- We define an auxiliary sequence
-    --
-    -- a_{k, n} = x⁽ᵏ⁺¹⁾ⁿ ∏ᵢ₌₀ⁿ (1 - xᵏ⁺ⁱ⁺¹)
-    --
-    -- We will also use its sum
-    --
-    -- Aₖ = ∑ₙ₌₀^∞ a_{k, n}
-    unfoldable pub pow_mul_prod_one_sub_pow : (k n : ℕ) (x : R) → R
-    pow_mul_prod_one_sub_pow k n x =
-        x ^ ((k + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (k + i + 1)
+  pub large_schroder-decreasing_left :
+      (n : ℕ) (i : Fin (suc n)) → InvImage ◌<ᵖ◌ (λ x. x) i.val (suc n)
+  large_schroder-decreasing_left n i = dec (Fin.is_lt i)
 
-    -- And a second auxiliary sequence
-    --
-    -- b_{k, n} = x⁽ᵏ⁺¹⁾ⁿ (x²ᵏ⁺ⁿ⁺³ - 1) ∏ᵢ₌₀ⁿ⁻¹ (1 - xᵏ⁺ⁱ⁺²)
-    unfoldable pub aux : (k n : ℕ) (x : R) → R
-    aux k n x =
-        x ^ ((k + 1) * n) * (x ^ (2 * k + n + 3) - 𝟙) * ∏∈ (Finset.range n) λ i. 𝟙 - x ^ (k + i + 2)
+  pub large_schroder-decreasing_right :
+      (n : ℕ) (i : Fin (suc n)) → InvImage ◌<ᵖ◌ (λ x. x) (n - i.val) (suc n)
+  large_schroder-decreasing_right n i = let h : n - i.val < suc n = omega nat_arith in dec h
 
-    -- `pow_mul_prod_one_sub_pow` and `aux` have relation
-    --
-    -- a_{k,n} + x³ᵏ⁺⁵a_{k + 1, n} = b_{k, n+1} - b_{k, n}
-    aux_sub_aux : (k n : ℕ) (x : R)
-        → pow_mul_prod_one_sub_pow k n x + x ^ (3 * k + 5) * pow_mul_prod_one_sub_pow (k + 1) n x
-          ≡ aux k (n + 1) x - aux k n x
-    unfolding aux pow_mul_prod_one_sub_pow
-    aux_sub_aux k n x =
-        rw
-          (Finset.prod-range-succ' (λ i. 𝟙 - x ^ (k + i + 1)) n
-              ∙ ap (◌* (𝟙 - x ^ (k + 1))) (q (λ i. k + (i + 1) + 1) λ i. omega nat_arith),
-            Finset.prod-range-succ (λ i. 𝟙 - x ^ (k + 1 + i + 1)) n
-              ∙ ap₂ ◌*◌ (q (λ i. k + 1 + i + 1) λ i. omega nat_arith)
-                  (ap (λ m. 𝟙 - x ^ m) let e : k + 1 + n + 1 ≡ k + n + 2 = omega nat_arith in e),
-            Finset.prod-range-succ (λ i. 𝟙 - x ^ (k + i + 2)) n, Nat.mul-succ (k + 1) n,
-            pow-add x ((k + 1) * n) (k + 1),
-            ex (3 * k + 5) (k + k + k + 5) (omega nat_arith)
-              ∙ pow-add x (k + k + k) 5
-              ∙ ap (◌* x ^ₙ 5) (pow-add x (k + k) k ∙ ap (◌* x ^ₙ k) (pow-add x k k)),
-            ap (x ^ₙ◌) (Nat.succ-mul (k + 1) n) ∙ pow-add x ((k + 1) * n) n,
-            t (2 * k + (n + 1) + 3) 4 (omega nat_arith), t (2 * k + n + 3) 3 (omega nat_arith),
-            pow-add x (k + n) 2 ∙ ap (◌* x ^ₙ 2) (pow-add x k n), pow-add x k 1)
-          (key x (x ^ₙ k) (x ^ₙ n) (x ^ₙ ((k + 1) * n))
-            (∏∈ (Finset.range n) λ i. 𝟙 - x ^ (k + i + 2)))
+  abbrev pub large_schroder-step : (a : ℕ) → ((y : ℕ) → InvImage ◌<ᵖ◌ (λ x. x) y a → ℕ) → ℕ
+  large_schroder-step zero _ = 1
+  large_schroder-step (suc x) ih =
+      ih x (large_schroder-decreasing x)
+      + ∑ λ (i : Fin (suc x)).
+        ih i.val (large_schroder-decreasing_left x i)
+        * ih (x - i.val) (large_schroder-decreasing_right x i)
+
+  -- The recursive definition of the sequence of the large Schröder numbers :
+  -- `a (n + 1) ≡ a n + ∑ λ (i : Fin (n + 1)). a i * a (n - i)`
+  unfoldable pub large_schroder : ℕ → ℕ
+  large_schroder n = WellFounded.Nat.fix (λ x. x) large_schroder-step n
+
+  pub large_schroder-zero : large_schroder 0 ≡ 1
+  unfolding large_schroder
+  large_schroder-zero = refl
+
+  pub large_schroder-one : large_schroder 1 ≡ 2
+  unfolding Fin.foldr Fin.foldr-loop Finset.sum Finset.univ List.foldr List.of_fn Multiset.foldr
+      Multiset.map Multiset.sum large_schroder sub
+  large_schroder-one = refl
+
+  pub large_schroder-two : large_schroder 2 ≡ 6
+  unfolding Fin.foldr Fin.foldr-loop Finset.sum Finset.univ List.foldr List.of_fn Multiset.foldr
+      Multiset.map Multiset.sum large_schroder sub
+  large_schroder-two = refl
+
+  pub large_schroder-succ : (n : ℕ)
+      → large_schroder (n + 1)
+        ≡ large_schroder n + ∑∈ (Finset.Iic n) λ i. large_schroder i * large_schroder (n - i)
+  unfolding large_schroder
+  large_schroder-succ n = rw (WellFounded.Nat.fix-eq,
+      Fin.sum-univ-eq-sum-range (λ i. large_schroder i * large_schroder (n - i)) (suc n),
+      ← Iio-eq-range (suc n), Finset.Iio-add-one-eq-Iic n)
+
+  pub mod Even where
+    pub large_schroder : {n : ℕ} → n ≢ 0 → Root.Even (Nat.large_schroder n)
+    unfolding sub
+    large_schroder {n = zero} h = absurd (h refl)
+    large_schroder {n = suc m} h = B m m le_rfl
       where
-        ex : (a b : ℕ) → a ≡ b → x ^ₙ a ≡ x ^ₙ b
-        ex a b p = ap (x ^ₙ◌) p
+        G : (i : ℕ)
+            → ((a : ℕ) → a ≤ i → Root.Even (Nat.large_schroder (suc a)))
+            → (k : ℕ) → k ∈ Finset.Iic (suc i)
+            → Root.Even (Nat.large_schroder k * Nat.large_schroder (suc i - k))
+        G i ih zero hk = rw (large_schroder-zero, one-mul) (enc (ih i le_rfl))
+        G i ih (suc a) hk =
+            let h2 : suc a ≤ suc i = Finset.mem-Iic.0 hk in
+            Root.Even.mul_right (ih a (omega nat_arith)) _
 
-        t : (a c : ℕ) → a ≡ k + k + n + c → x ^ₙ a ≡ x ^ₙ k * x ^ₙ k * x ^ₙ n * x ^ₙ c
-        t a c h =
-            ap (x ^ₙ◌) h
-            ∙ pow-add x (k + k + n) c
-            ∙ ap (◌* x ^ₙ c) (pow-add x (k + k) n ∙ ap (◌* x ^ₙ n) (pow-add x k k))
+        B : (j i : ℕ) → i ≤ j → Root.Even (Nat.large_schroder (suc i))
+        B j zero le = rw large_schroder-one (Root.Even.fold (∣ (1, refl) ∣₁))
+        B zero (suc i) le = absurd (omega nat_arith)
+        B (suc j) (suc i) le =
+            let le' : i ≤ j = omega nat_arith in
+            rw (large_schroder-succ (suc i))
+              (Root.Even.add (B j i le') (Finset.Even-sum _ (G i λ a ha. B j a (omega nat_arith))))
 
-        q : (f : ℕ → ℕ)
-            → ((i : ℕ) → f i ≡ k + i + 2)
-            → ∏∈ (Finset.range n) (λ i. 𝟙 - x ^ f i) ≡ ∏∈ (Finset.range n) λ i. 𝟙 - x ^ (k + i + 2)
-        q f p = ap (λ g. ∏∈ (Finset.range n) λ i. 𝟙 - x ^ g i) (fun_ext p)
+  abbrev pub small_schroder-cases {ℓ} :
+      (motive : ℕ → Type ℓ) (x : ℕ) (h₁ : Unit {0} → motive 0) (h₂ : Unit {0} → motive 1)
+      (h₃ : (n : ℕ) → motive (suc n))
+      → motive x
+  small_schroder-cases motive x h₁ h₂ h₃ = elim x as motive [
+    | zero ↦ h₁ tt
+    | suc n ↦ dite (n ≡ᵖ 0) (Eq.ndrec_symm {motive = λ n. motive (suc n)} (h₂ tt)) λ _. h₃ n
+  ]
 
-        key : (X P N M Q : R)
-            → M * (Q * (𝟙 - P * X ^ₙ 1)) + P * P * P * X ^ₙ 5 * (M * N * (Q * (𝟙 - P * N * X ^ₙ 2)))
-              ≡ M * (P * X ^ₙ 1) * (P * P * N * X ^ₙ 4 - 𝟙) * (Q * (𝟙 - P * N * X ^ₙ 2))
-                - M * (P * P * N * X ^ₙ 3 - 𝟙) * Q
-        key X P N M Q = by_ring (reify terms) tt
+  -- The small Schröder number is equal to : `large_schroder n ≡ 2 * small_schroder (n + 1)`
+  -- for n ≥ 1
+  unfoldable pub small_schroder : ℕ → ℕ
+  small_schroder n = small_schroder-cases (λ _. ℕ) n (λ _. 1) (λ _. 1) λ n. large_schroder n / 2
 
-    -- By summing with telescoping, we get a recurrence formula for the sums
-    -- `∑' λ (n : ℕ). pow_mul_prod_one_sub_pow k n x`
-    --
-    -- Aₖ = 1 - x²ᵏ⁺³ - x³ᵏ⁺⁵Aₖ₊₁
-    tsum-pow_mul_prod_one_sub_pow :
-        ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄ (k : ℕ) {x : R}
-        (hx : IsTopologicallyNilpotent x)
-        (hsum : (k : ℕ) → Summableᵘ λ (x' : ℕ). pow_mul_prod_one_sub_pow k x' x)
-        (h : (k : ℕ) → Multipliableᵘ λ (n : ℕ). 𝟙 - x ^ (n + k + 1))
-        → ∑' (λ (n : ℕ). pow_mul_prod_one_sub_pow k n x)
-          ≡ 𝟙
-            - x ^ (2 * k + 3)
-            - x ^ (3 * k + 5) * ∑' λ (n : ℕ). pow_mul_prod_one_sub_pow (k + 1) n x
-    unfolding Finset.prod Finset.range IsTopologicallyNilpotentᵖ List.foldr List.range
-        List.range-loop Multiset.foldr Multiset.map Multiset.prod Multiset.range aux
-    tsum-pow_mul_prod_one_sub_pow k {x} hx hsum h = eq-sub_iff_add-eq.1 (
-        ap (∑' (λ n. pow_mul_prod_one_sub_pow k n x) +◌)
-          (sym (Summable.tsum-mul_left _ (hsum (k + 1))))
-        ∙ sym (Summable.tsum-add (hsum k) S)
-        ∙ HasSum.tsum-eq ((Summable.HasSum-iff_Tendsto_nat (Summable.add (hsum k) S)).1 T))
-      where
-        S : Summableᵘ λ (n : ℕ). x ^ (3 * k + 5) * pow_mul_prod_one_sub_pow (k + 1) n x
-        S = Summable.mul_left _ (hsum (k + 1))
+  pub small_schroder-zero : small_schroder 0 ≡ 1
+  unfolding small_schroder
+  small_schroder-zero = refl
 
-        a0 : 𝟘 - aux k 0 x ≡ 𝟙 - x ^ (2 * k + 3)
-        a0 =
-            let d = x ^ (2 * k + 3) - 𝟙 in
-            ap (λ (z : R). 𝟘 - z)
-              (mul-one (x ^ ((k + 1) * 0) * d)
-                ∙ ap (◌* d) (ap (λ (m : ℕ). x ^ m) (omega nat_arith) ∙ pow-zero x)
-                ∙ one-mul d)
-            ∙ zero-sub d
-            ∙ neg-sub _ 𝟙
+  pub small_schroder-one : small_schroder 1 ≡ 1
+  unfolding small_schroder
+  small_schroder-one = refl
 
-        SM : StrictMono λ (n : ℕ). 2 * k + n + 3
-        SM = StrictMono.fold λ a b hab. let r : 2 * k + a + 3 < 2 * k + b + 3 = omega nat_arith in r
+  pub small_schroder-succ-eq-large_schroder-div-two :
+      {n : ℕ} (h : n ≢ 0) → small_schroder (n + 1) ≡ large_schroder n / 2
+  unfolding small_schroder
+  small_schroder-succ-eq-large_schroder-div-two {n = zero} h = absurd (h refl)
+  small_schroder-succ-eq-large_schroder-div-two {n = suc m} h = refl
 
-        T :
-            Tendsto
-              (λ (n : ℕ). ∑∈ (Finset.range n) λ b.
-                pow_mul_prod_one_sub_pow k b x
-                + x ^ (3 * k + 5) * pow_mul_prod_one_sub_pow (k + 1) b x)
-              at_top
-              (𝓝 (𝟙 - x ^ (2 * k + 3)))
-        T =
-            rw (← a0,
-                fun_ext λ n.
-                  Finset.sum_congr refl (λ i _. aux_sub_aux k i x)
-                  ∙ Finset.sum-range-sub (λ m. aux k m x) n)
-              (Tendsto.sub-const
-                (rw (zero-mul {M₀ = R}, zero-mul {M₀ = R}) at
-                  (Tendsto.mul
-                    (Tendsto.mul
-                      (Tendsto.comp hx (
-                        StrictMono.Tendsto-at_top (
-                          StrictMono.mul_left_of_pos {a = k + 1} (Order.lt-add-one_iff.1 zero-le))))
-                      (Tendsto.sub-const (Tendsto.comp hx (StrictMono.Tendsto-at_top SM)) 𝟙))
-                    (Multipliable.Tendsto-prod-tprod_nat (
-                      subst Multipliableᵘ
-                        (fun_ext λ i.
-                          ap (λ m. 𝟙 - x ^ m)
-                            let q : i + (k + 1) + 1 ≡ k + i + 2 = omega nat_arith in q)
-                        (h (k + 1))))))
-                _)
+  pub two-mul-small_schroder-succ :
+      {n : ℕ} (hn : n ≢ 0) → 2 * small_schroder (n + 1) ≡ large_schroder n
+  two-mul-small_schroder-succ hn =
+      rw (small_schroder-succ-eq-large_schroder-div-two hn)
+        (mul-div_cancel_left' (Root.Even.two-dvd (Nat.Even.large_schroder hn)))
 
-    -- The Euler function is related to `∑' λ (n : ℕ). pow_mul_prod_one_sub_pow 0 n x` by
-    --
-    -- ∏ₙ₌₀^∞ (1 - xⁿ⁺¹) = 1 - x - x² A₀
-    tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow-zero :
-        ⦃tR : TopologicalSpace R⦄ ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄ {x : R}
-        (hsum : (k : ℕ) → Summableᵘ λ (x' : ℕ). pow_mul_prod_one_sub_pow k x' x)
-        (h : (k : ℕ) → Multipliableᵘ λ (n : ℕ). 𝟙 - x ^ (n + k + 1))
-        → ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
-          ≡ 𝟙 - x - x ^ₙ 2 * ∑' λ (n : ℕ). pow_mul_prod_one_sub_pow 0 n x
-    unfolding Finset.prod Finset.range List.foldr List.range List.range-loop Multiset.foldr
-        Multiset.map Multiset.of_list Multiset.prod Multiset.range pow_mul_prod_one_sub_pow
-    tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow-zero {x} hsum h =
-        tprod-one-sub_ordered hsum' (h 0)
-        ∙ ap (λ (z : R). 𝟙 - z)
-            (Summable.tsum-eq-zero-add hsum'
-              ∙ ap₂ ◌+◌ g0 (ap (λ g. ∑' g) (fun_ext e) ∙ Summable.tsum-mul_left (x ^ₙ 2) (hsum 0)))
-        ∙ sym (sub-sub 𝟙 x (x ^ₙ 2 * ∑' λ (n : ℕ). pow_mul_prod_one_sub_pow 0 n x))
-      where
-        e : (b : ℕ)
-            → x ^ (b + 1 + 1) * ∏∈ (Finset.Iio (b + 1)) (λ j. 𝟙 - x ^ (j + 1))
-              ≡ x ^ₙ 2 * pow_mul_prod_one_sub_pow 0 b x
-        e b =
-            let P : R = ∏∈ (Finset.range (b + 1)) λ i. 𝟙 - x ^ (0 + i + 1) in
-            let q : b + 1 + 1 ≡ 2 + (0 + 1) * b = omega nat_arith in
-            let r : ∏∈ (Finset.Iio (b + 1)) (λ j. 𝟙 - x ^ (j + 1)) ≡ P =
-              ap (λ s. ∏∈ s λ j. 𝟙 - x ^ (j + 1)) (Nat.Iio-eq-range (b + 1))
-              ∙ Finset.prod_congr {s₂ = Finset.range (b + 1)} refl λ i _.
-                let s : i + 1 ≡ 0 + i + 1 = omega nat_arith in ap (λ (m : ℕ). 𝟙 - x ^ m) s in
-            ap (x ^ (b + 1 + 1) *◌) r
-            ∙ ap (λ (m : ℕ). x ^ m * P) q
-            ∙ ap (◌* P) (pow-add x 2 ((0 + 1) * b))
-            ∙ mul_assoc (◌^◌ {β = ℕ} x 2) (x ^ ((0 + 1) * b)) P
+  pub small_schroder-succ : {n : ℕ} (hn : 1 < n)
+      → small_schroder (n + 1)
+        ≡ 3 * small_schroder n
+          + 2 * ∑∈ (Finset.Ioo 0 (n - 1)) λ i. small_schroder (i + 1) * small_schroder (n - i)
+  unfolding Finset.sum Multiset.sum large_schroder sub
+  small_schroder-succ {n = zero} hn = absurd (simp (↔-false not-lt-zero) at hn)
+  small_schroder-succ {n = suc zero} hn = absurd (simp (lt_self_iff_false {α = ℕ} _) at hn)
+  small_schroder-succ {n = suc (suc n)} hn = mul_left_cancel (zero-lt-two {α = ℕ}) (
+      _
+      ≡⟨ rw (two-mul-small_schroder-succ {n = n + 2} (omega nat_arith), large_schroder-succ,
+            ← Finset.Icc-bot {α = ℕ}, ← Finset.sum-Ioc-add-eq-sum-Icc {M = ℕ} (zero-le {a = n + 1}),
+            ← Finset.sum-Ioo-add-eq-sum-Ioc {M = ℕ} {a = ⊥ₒ} {b = n + 1}
+              (simp (Order.lt-add-one_iff {x = 𝟘} {y = n}) zero-le))
+          (simp (tsub_self {α = ℕ} _, large_schroder-zero, mul-one {M = ℕ} _, one-mul {M = ℕ} _)
+            (omega only nat_arith)) ⟩
+        3 * large_schroder (n + 1)
+        + ∑∈ (Finset.Ioo 0 (n + 1)) (λ i. large_schroder i * large_schroder (n + 1 - i))
+      ≡⟨ ap₂ ◌+◌ refl (
+          Finset.sum_congr refl λ i hi.
+            let hmem = enc (Finset.mem-Ioo.0 hi) in
+            rw
+              (← two-mul-small_schroder-succ {n = i} (
+                  dec (
+                    by_cases_on hmem (reify atomₛ)
+                      (grind only (nat_arith, atoms, out_eq {A = ℕ})))),
+                ← two-mul-small_schroder-succ (
+                  dec (
+                    by_cases_on hmem (reify atomₛ)
+                      (grind only (nat_arith, atoms, out_eq {A = ℕ})))))
+              (dec
+                (by_cases_on hmem (reify atomₛ) (grind only (nat_arith, atoms, out_eq {A = ℕ}))))) ⟩
+        3 * large_schroder (n + 1)
+        + ∑∈ (Finset.Ioo 0 (n + 1))
+            (λ i. 2 * small_schroder (i + 1) * (2 * small_schroder (n + 2 - i)))
+      ≡⟨ rw (← two-mul-small_schroder-succ (omega only nat_arith)) (
+          simp
+            (mul-mul-mul_comm {G = ℕ} _, ← Finset.mul-sum {ι = ℕ} {R = ℕ} _, add_right_cancel_iff)
+            (omega only nat_arith)) ⟩
+        6 * small_schroder (n + 2)
+        + 4 * ∑∈ (Finset.Ioo 0 (n + 1)) (λ i. small_schroder (i + 1) * small_schroder (n + 2 - i))
+      ≡⟨ (omega only nat_arith) ⟩
+        # 2
+        * (3 * small_schroder (n + 1 + 1)
+            + 2
+              * ∑∈ (Finset.Ioo 0 (n + 1 + 1 - 1))
+                  λ i. small_schroder (i + 1) * small_schroder (n + 1 + 1 - i)) ∎)
 
-        hsum' : Summableᵘ λ (i : ℕ). x ^ (i + 1) * ∏∈ (Finset.Iio i) λ j. 𝟙 - x ^ (j + 1)
-        hsum' =
-            Summable.comp-Nat-add {k = 1}
-              (subst Summableᵘ (sym (fun_ext e)) (Summable.mul_left (x ^ₙ 2) (hsum 0)))
-
-        g0 : ◌^◌ {β = ℕ} x (0 + 1) * ∏∈ (Finset.Iio 0) (λ (j : ℕ). 𝟙 - x ^ (j + 1)) ≡ x
-        g0 =
-            ap (◌^◌ {β = ℕ} x (0 + 1) *◌)
-              (ap (λ s. ∏∈ s λ (j : ℕ). 𝟙 - x ^ (j + 1)) (Nat.Iio-eq-range 0))
-            ∙ mul-one (◌^◌ {β = ℕ} x (0 + 1))
-            ∙ pow-one x
-
-  -- Applying the recurrence formula repeatedly, we get
-  --
-  -- ∏ₙ₌₀^∞ (1 - xⁿ⁺¹) = (∑ₖ₌₀ʲ (-1)ᵏ (x^(k(3k+1)/2) - x^((k+1)(3k+2)/2)) ) +
-  -- (-1)ʲ⁺¹x^((j+1)(3j+4)/2)Aⱼ
-  tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄ (j : ℕ) {x : R}
-      (hx : IsTopologicallyNilpotent x)
-      (hsum : (k : ℕ) → Summableᵘ λ (x' : ℕ). pow_mul_prod_one_sub_pow k x' x)
-      (h : (k : ℕ) → Multipliableᵘ λ (n : ℕ). 𝟙 - x ^ (n + k + 1))
-      → ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
-        ≡ ∑∈
-            (Finset.range (j + 1))
-            (λ k. (- 𝟙) ^ k * (x ^ (k * (3 * k + 1) / 2) - x ^ ((k + 1) * (3 * k + 2) / 2)))
-          + (- 𝟙) ^ (j + 1)
-            * x ^ ((j + 1) * (3 * j + 4) / 2)
-            * ∑' λ (n : ℕ). pow_mul_prod_one_sub_pow j n x
-  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.shift_left Nat.shift_right Nat.sub
-  tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow {R} zero {x} hx hsum h =
-      rw (tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow-zero hsum h, Finset.sum-range-succ,
-          Finset.sum-range-zero)
-        (by_ring (reify terms) tt)
-  tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow {R} (suc n) {x} hx hsum h =
-      let H2 : 0 < 2 = omega nat_arith in
-      let e1 : (n + 1 + 1) * (3 * (n + 1) + 2) / 2 ≡ (n + 1) * (3 * n + 4) / 2 + (2 * n + 3) =
-        ap (λ m. m / 2) (grind nat_arith)
-        ∙ Nat.add-mul-div_left ((n + 1) * (3 * n + 4)) (2 * n + 3) H2 in
-      let e2 : (n + 1 + 1) * (3 * (n + 1) + 4) / 2 ≡ (n + 1) * (3 * n + 4) / 2 + (3 * n + 5) =
-        ap (λ m. m / 2) (grind nat_arith)
-        ∙ Nat.add-mul-div_left ((n + 1) * (3 * n + 4)) (3 * n + 5) H2 in
-      grind only (tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow n hx hsum h,
-        tsum-pow_mul_prod_one_sub_pow n hx hsum h, Finset.sum-range-succ _ (n + 1), e1, e2,
-        key _ _ (n + 1) (2 * n + 3) (3 * n + 5) ((n + 1) * (3 * n + 4) / 2))
-    where
-      key : (Σ S' : R) (a b c E : ℕ)
-          → Σ + (- 𝟙) ^ a * x ^ E * (𝟙 - x ^ b - x ^ c * S')
-            ≡ Σ + (- 𝟙) ^ a * (x ^ E - x ^ (E + b)) + (- 𝟙) ^ (a + 1) * x ^ (E + c) * S'
-      key Σ S' a b c E = simp (pow-succ {M = R}, pow-add {M = R}) (by_ring (reify terms) tt)
-
-  -- **Pentagonal number theorem**, assuming appropriate multipliability and summability.
-  --
-  -- ∏ₙ₌₀^∞ (1 - xⁿ⁺¹) = ∑ₖ₌₀^∞ (-1)ᵏ (x^(k(3k+1)/2) - x^((k+1)(3k+2)/2))
-  pub tprod-one-sub-pow {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃tR : TopologicalSpace R⦄
-      ⦃trR : IsTopologicalRing R⦄ ⦃t2R : T2Space R⦄ {x : R} (hx : IsTopologicallyNilpotent x)
-      (hsum : (k : ℕ)
-        → Summableᵘ
-            λ (n : ℕ). x ^ ((k + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (k + i + 1))
-      (hlhs : (k : ℕ) → Multipliableᵘ λ (n : ℕ). 𝟙 - x ^ (n + k + 1))
-      (hrhs : Summableᵘ
-        λ (k : ℕ). (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1)))
-      (htail : Tendsto
-        (λ (k : ℕ).
-          (- 𝟙) ^ (k + 1)
-          * x ^ ((k + 1) * (3 * k + 4) / 2)
-          * ∑' λ (n : ℕ). x ^ ((k + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (k + i + 1))
-        at_top
-        (𝓝 𝟘))
-      → ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
-        ≡ ∑' λ (k : ℕ). (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1))
-  unfolding pow_mul_prod_one_sub_pow
-  tprod-one-sub-pow {R} {x} hx hsum hlhs hrhs htail = sym (HasSum.tsum-eq (
-        (Summable.HasSum-iff_Tendsto_nat hrhs).1 (
-          subst
-            (λ l.
-              Tendsto
-                (λ (n : ℕ).
-                  ∑∈ (Finset.range n)
-                    λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1)))
-                l (𝓝 (∏' λ (n : ℕ). 𝟙 - x ^ (n + 1))))
-            (Filter.map-add-at_top-eq_nat 1) (Tendsto.map' {g = λ (a : ℕ). a + 1} G))))
-    where
-      c1 : (k : ℕ)
-          → ◌≡◌ {A = ℤ} ((↑ℤ k + # 1) * (# 3 * (↑ℤ k + # 1) - # 1)) (↑ℤ ((k + 1) * (3 * k + 2)))
-      c1 k = by_ring (reify terms) tt
-
-      c2 : (k : ℕ) → ◌≡◌ {A = ℤ} (↑ℤ k * (# 3 * ↑ℤ k + # 1)) (↑ℤ (k * (3 * k + 1)))
-      c2 k = by_ring (reify terms) tt
-
-      h1 : (k : ℕ) → pentagonal (↑ℤ k + # 1) ≡ (k + 1) * (3 * k + 2) / 2
-      h1 k =
-          pentagonal_def (↑ℤ k + # 1)
-          ∙ ap Int.to_nat (ap (λ t. t / # 2) (c1 k) ∙ sym (Int.nat_cast-div _ 2))
-          ∙ Int.to_nat-nat_cast _
-
-      h2 : (k : ℕ) → pentagonal (- ↑ℤ k) ≡ k * (3 * k + 1) / 2
-      h2 k =
-          pentagonal-neg (↑ℤ k)
-          ∙ ap Int.to_nat (ap (λ t. t / # 2) (c2 k) ∙ sym (Int.nat_cast-div _ 2))
-          ∙ Int.to_nat-nat_cast _
-
-      eq_f : (j : ℕ)
-          → ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
-              - (- 𝟙) ^ (j + 1)
-                * x ^ ((j + 1) * (3 * j + 4) / 2)
-                * (∑' λ (n : ℕ).
-                    x ^ ((j + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (j + i + 1))
-            ≡ ∑∈
-                (Finset.range (j + 1))
-                λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1))
-      eq_f j = sub-eq_iff_eq-add.1 (
-          tprod-one-sub-pow-eq-pow_mul_prod_one_sub_pow j hx hsum hlhs
-          ∙ ap
-              (λ s.
-                s
-                + (- 𝟙) ^ (j + 1)
-                  * x ^ ((j + 1) * (3 * j + 4) / 2)
-                  * (∑' λ (n : ℕ).
-                      x ^ ((j + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (j + i + 1)))
-              (Finset.sum_congr refl λ k _. rw (h2 k, h1 k) refl))
-
-      E : (j : ℕ)
-          → ∑∈
-                (Finset.range (j + 1))
-                (λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1)))
-              - ∏' (λ (n : ℕ). 𝟙 - x ^ (n + 1))
-            ≡ - (
-                (- 𝟙) ^ (j + 1)
-                * x ^ ((j + 1) * (3 * j + 4) / 2)
-                * ∑' λ (n : ℕ).
-                  x ^ ((j + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (j + i + 1))
-      E j = ap (λ z. z - ∏' λ (n : ℕ). 𝟙 - x ^ (n + 1)) (sym (eq_f j)) ∙ sub-sub_cancel_left _ _
-
-      N :
-          Tendsto
-            (λ (j : ℕ). - (
-              (- 𝟙) ^ (j + 1)
-              * x ^ ((j + 1) * (3 * j + 4) / 2)
-              * ∑' λ (n : ℕ).
-                x ^ ((j + 1) * n) * ∏∈ (Finset.range (n + 1)) λ i. 𝟙 - x ^ (j + i + 1)))
-            at_top
-            (𝓝 𝟘)
-      N = rw (neg-zero {G = R}) at (Tendsto.neg htail)
-
-      G :
-          Tendsto
-            (λ (j : ℕ).
-              ∑∈
-                (Finset.range (j + 1))
-                λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1)))
-            at_top
-            (𝓝 (∏' λ (n : ℕ). 𝟙 - x ^ (n + 1)))
-      G =
-          (Tendsto.sub-nhds-zero_iff {x = ∏' λ (n : ℕ). 𝟙 - x ^ (n + 1)}
-              {u = λ (j : ℕ).
-                ∑∈ (Finset.range (j + 1))
-                  λ k. (- 𝟙) ^ k * (x ^ pentagonal (- ↑ℤ k) - x ^ pentagonal (↑ℤ k + # 1))}).0
-            (subst (λ u. Tendsto u at_top (𝓝 𝟘)) (sym (fun_ext E)) N)
+-- ── rulesets
+pub ruleset simps = (Nat.large_schroder-zero, Nat.large_schroder-one, Nat.large_schroder-two,
+    Nat.small_schroder-zero, Nat.small_schroder-one)

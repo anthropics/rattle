@@ -1,196 +1,249 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The kernel whose word counts (`docs/kernel/judge.md`).
+//! The walk that a session makes when it has bound a native extension's operations, and what it warns of
+//! (docs/native-extensions.md, "The warning").
+//!
+//! At literals the kernel takes the extension's answer for a bound operation, and does not compare it with the operation's checked
+//! definition. Whether the two agree cannot be checked here. Whether the definition reaches something that could leave it stuck
+//! can, from the kernel's table, and so can whether a text outside the module can unfold the operation.
 
-use antt_terms::globals::TrustReport;
-use antt_terms::native::{NativeSet, ScalarLiterals};
-use antt_terms::store::Limits;
-use antt_terms::trust::TrustedAdmission;
-use antt_terms::{Globals, StackBudget};
-use antt_text::door::{Door, Kernel, client::Client};
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_fields,
+    reason = "the build's own: it reads what a native extension's built-in module left, at the session's start, before any module and with the recorder off; and nothing that is saved goes by a warning"
+)]
 
-pub struct Judge<T>(T);
+use crate::elab::Table;
+use crate::scope::ModuleExports;
+use antt_terms::Globals;
+use antt_terms::globals::{DefBody, ItemRef};
+use antt_terms::native::ExtensionRef;
+use antt_terms::syntax::{DefId, Tm};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
-impl Kernel for Judge<antt_judge::Kernel> {
-    fn connect(&self) -> Box<dyn Door> {
-        Box::new(Judge(self.0.connect()))
-    }
+/// Something about a bound operation of a native extension that may cost a law of equality. It refuses nothing: no verdict, exit
+/// status or hash moves by it. Every name is the kernel's whole name for the item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NativeWarning {
+    /// the extension's name, as the flag spells it
+    pub extension: &'static str,
+    pub operation: Arc<str>,
+    pub met: Met,
+    /// The items between the operation and what was met, in order: each is mentioned by the one before it, the first by the
+    /// operation, and the last mentions what was met. It is a shortest such chain. Empty for [`Met::OpenedOutside`] and
+    /// [`Met::NotAbstract`].
+    pub through: Vec<Arc<str>>,
 }
 
-impl Door for Judge<antt_judge::Door> {
-    fn exchange(&mut self, frame: &[u8], floor: usize, answer: &mut Vec<u8>) -> bool {
-        self.0.exchange(frame, floor, answer)
-    }
+/// What a [`NativeWarning`] is about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Met {
+    /// The operation's definition reaches a definition with no body: an axiom, or a declaration with holes.
+    Assumed { name: Arc<str> },
+    /// It reaches an abstract definition that the operation does not unfold: a sealed constant whose face the operation's own
+    /// face does not entail, and which is no bound operation.
+    Abstract { name: Arc<str> },
+    /// It reaches a proposition symbol that the operation's own face does not entail.
+    Symbol { name: Arc<str> },
+    /// A text outside the module can unfold the operation, by an `unfolding` line that names these definitions, which are marked
+    /// `unfoldable`. The operation may be one of them.
+    OpenedOutside { by: Vec<Arc<str>> },
+    /// The operation is not abstract: it equals its definition in every file.
+    NotAbstract,
 }
 
-pub fn judge() -> Box<dyn Kernel> {
-    Box::new(Judge(antt_judge::Kernel::open()))
-}
-
-#[cfg(not(antt_recheck))]
-pub type Decides = Client<Judge<antt_judge::Kernel>>;
-#[cfg(antt_recheck)]
-pub use recheck::Decides;
-
-/// [`TrustReport::is_clean`], with the judge's word for the session's own.
-pub fn is_clean(report: &TrustReport) -> bool {
-    report.is_clean_under::<Decides>()
-}
-
-/// For a session of core text (`antt_text::Session::wording`): what the kernel's rules, run on values, refuse of an item.
-pub fn words(
-    g: &Globals,
-    item: &antt_text::session::Scoped,
-    kind: antt_terms::ErrorKind,
-) -> Option<antt_terms::Error> {
-    use crate::values::denied::Asked;
-    use crate::values::{declared::Declared, over_the_items};
-    use antt_text::session::Scoped;
-    let limits = (g.limits()).with_max_steps(g.limits().max_steps.min(Limits::STEPS_FOR_WORDS));
-    let (levels, asked) = match item {
-        Scoped::Def {
-            name,
-            levels,
-            ty,
-            body,
-            ..
-        } => (&levels[..], Asked::Def(name, *ty, body.term())),
-        Scoped::Data(id, sig) => (
-            &[][..],
-            Asked::Declared(Declared::Data(*id, sig), g.limits()),
-        ),
-        Scoped::Record(_, sig) => (&[][..], Asked::Declared(Declared::Record(sig), g.limits())),
-    };
-    let levels = Vec::from_iter(levels.iter().map(|it| (&**it).into()));
-    let found = || over_the_items(g, limits, |r| r.refusal_of(kind, &levels, asked));
-    // (it stays refused, whatever becomes of the words)
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(found))
-        .ok()?
-        .ok()?
-}
-
-/// A kernel that a host puts in the judge's place ([`super::CheckOptions::kernel`]).
-#[derive(Clone, Copy, Debug)]
-pub struct Given {
-    /// The cache keeps the results of kernels apart by it.
-    pub name: &'static str,
-    /// Puts the kernel behind a fresh session, which has its limits and extensions ([`Globals::before`]).
-    pub behind: fn(Globals) -> Globals,
-}
-
-/// What decides for one session, and the extensions that it gets.
-pub struct Chosen(Result<Decides, Given>, NativeSet);
-
-impl Chosen {
-    /// [`Chosen::of`] the judge.
-    pub fn under(limits: Limits, natives: NativeSet) -> Result<Chosen, String> {
-        Chosen::of(None, limits, natives)
-    }
-
-    /// `given`, or else the judge. `Err`: an extension has literals or operations that no kernel knows, in words.
-    pub fn of(given: Option<Given>, limits: Limits, natives: NativeSet) -> Result<Chosen, String> {
-        if let Some(it) = unknown(natives) {
-            return Err(format!(
-                "the native extension `{it}` has literals or operations that the kernel can't check: only `nat`, `char` and `string`, as antt ships them, can have literals. Run without it."
-            ));
+impl Met {
+    /// Its kind, as a report names it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Met::Assumed { .. } => "Assumed",
+            Met::Abstract { .. } => "Abstract",
+            Met::Symbol { .. } => "Symbol",
+            Met::OpenedOutside { .. } => "OpenedOutside",
+            Met::NotAbstract => "NotAbstract",
         }
-        let decides = given.map_or_else(|| Ok(chosen(limits, natives)), Err);
-        Ok(Chosen(decides, natives))
     }
+}
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the session is fresh, and nothing is recorded yet"
-    )]
-    pub fn behind(self, session: Globals) -> Globals {
-        let session = session.with_natives(self.1);
-        match self.0 {
-            Ok(client) => session.before(TrustedAdmission::granted_by_the_user(), client),
-            Err(given) => {
-                let session = (given.behind)(session);
-                assert!(session.behind().is_some(), "{given:?} put no kernel behind");
-                session
+/// The symbols of the face of a sealed constant, as they are written. Any other definition has none: it is open everywhere.
+fn face(globals: &Globals, definition: DefId) -> Vec<DefId> {
+    if let Some(DefBody::Symbol(_)) = globals.def(definition).map(|it| it.body) {
+        return vec![definition];
+    }
+    let sealed = globals
+        .def(definition)
+        .filter(|d| d.body == DefBody::Sealed);
+    let Some(Tm::SubTy(_, face, _)) = sealed.map(|d| globals.terms().get(d.ty)) else {
+        return Vec::new();
+    };
+    let symbols = globals.terms().symbols_alone(face);
+    symbols.expect("the kernel admits a sealed constant under a conjunction of symbols alone")
+}
+
+/// The symbols that hold where all of `symbols` do: they, and what their declared bounds name, and so on
+/// (docs/kernel/sealed.md, "The order").
+fn entailed_by(globals: &Globals, symbols: Vec<DefId>) -> BTreeSet<DefId> {
+    let (mut all, mut todo) = (BTreeSet::new(), symbols);
+    while let Some(symbol) = todo.pop() {
+        if !all.insert(symbol) {
+            continue;
+        }
+        if let Some(DefBody::Symbol(bound)) = globals.def(symbol).map(|d| d.body) {
+            todo.extend(globals.terms().symbols_alone(bound).unwrap_or_default());
+        }
+    }
+    all
+}
+
+fn name_of(globals: &Globals, item: ItemRef) -> Arc<str> {
+    let name = match item {
+        ItemRef::Def(d) => globals.def(d).map(|d| d.name.clone()),
+        ItemRef::Data(x) => globals
+            .data(x)
+            .and_then(|x| Some(x.sorts.first()?.name.clone())),
+        ItemRef::Record(r) => globals.record(r).map(|r| r.name.clone()),
+    };
+    name.expect("an item that an admitted item mentions is admitted")
+}
+
+/// The operations of `extension` that the session holds, by the names that the extension lists.
+fn operations(globals: &Globals, extension: ExtensionRef) -> impl Iterator<Item = DefId> + '_ {
+    let listed = extension
+        .scalar()
+        .map_or(&[][..], |literals| literals.ops());
+    listed.iter().filter_map(|name| globals.lookup(name))
+}
+
+/// The walk from one operation ([`may_get_stuck`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Walked {
+    pub operation: Arc<str>,
+    /// how many items it looked at beyond the operation's own entry
+    pub items: usize,
+    /// one for each item that may leave the operation's definition stuck
+    pub warnings: Vec<NativeWarning>,
+}
+
+/// What the definition of each of `extension`'s operations reaches that may leave it stuck. Call it when the extension has been bound.
+///
+/// From an operation's own entry it goes on through all that each item mentions ([`Globals::mentions_of`]): definitions, their
+/// types too, and data and record declarations. It enters a sealed constant whose face the operation's face entails. It does not
+/// enter another bound operation, of whatever extension: at literals that one answers, and it is walked for itself.
+pub fn may_get_stuck(globals: &Globals, extension: ExtensionRef) -> Vec<Walked> {
+    let bound: BTreeSet<DefId> = crate::elab::seen::native_ops(globals).into_iter().collect();
+    let mut walks = Vec::new();
+    for operation in operations(globals, extension) {
+        let mut warnings = Vec::new();
+        let holds = entailed_by(globals, face(globals, operation));
+        let root = ItemRef::Def(operation);
+        // who mentioned each item first
+        let mut found_in: BTreeMap<ItemRef, ItemRef> = BTreeMap::new();
+        let mut todo = VecDeque::from([root]);
+        while let Some(item) = todo.pop_front() {
+            let name = || name_of(globals, item);
+            let met = match item {
+                ItemRef::Def(d) if item != root => {
+                    if bound.contains(&d) {
+                        continue;
+                    }
+                    match globals.def(d).map(|d| d.body) {
+                        Some(DefBody::Assumed) => Some(Met::Assumed { name: name() }),
+                        Some(DefBody::Sealed)
+                            if !face(globals, d).iter().all(|s| holds.contains(s)) =>
+                        {
+                            Some(Met::Abstract { name: name() })
+                        }
+                        Some(DefBody::Symbol(_)) if !holds.contains(&d) => {
+                            Some(Met::Symbol { name: name() })
+                        }
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            if let Some(met) = met {
+                let mut through = Vec::new();
+                let mut at = found_in[&item];
+                while at != root {
+                    through.push(name_of(globals, at));
+                    at = found_in[&at];
+                }
+                through.reverse();
+                warnings.push(NativeWarning {
+                    extension: extension.name(),
+                    operation: name_of(globals, root),
+                    met,
+                    through,
+                });
+                continue;
+            }
+            for &next in globals.mentions_of(item) {
+                if next != root && !found_in.contains_key(&next) {
+                    found_in.insert(next, item);
+                    todo.push_back(next);
+                }
             }
         }
+        walks.push(Walked {
+            operation: name_of(globals, root),
+            items: found_in.len(),
+            warnings,
+        });
     }
-
-    /// A session for core texts over `globals`, which holds the prelude alone.
-    pub fn core_session(self, globals: Globals) -> antt_text::Session {
-        antt_text::Session::with_globals(self.behind(globals)).wording(words)
-    }
+    walks
 }
 
-/// [`Chosen::core_session`] of the judge.
-pub fn core_session_over(
-    globals: Globals,
-    natives: NativeSet,
-) -> Result<antt_text::Session, String> {
-    Ok(Chosen::under(globals.limits(), natives)?.core_session(globals))
-}
-
-/// A fresh session with the judge behind it, under the limits and extensions that it has.
+/// The operations of `extension` that equal their definitions somewhere outside its module: those that are not abstract, and those that a
+/// text there can unfold. `exports` is the module's table as every other module sees it: a row there, or in the table of a child, says whether its
+/// holder may unfold what it denotes.
 ///
-/// # Panics
-/// Where [`Chosen::under`] refuses.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the session is fresh, and nothing is recorded yet"
-)]
-pub fn judged(session: Globals) -> Globals {
-    let judge = Chosen::under(session.limits(), session.natives());
-    judge.unwrap_or_else(|why| panic!("{why}")).behind(session)
-}
-
-/// [`core_session_over`] the default limits, with no extension.
-pub fn core_session(stack: StackBudget) -> antt_text::Session {
-    core_session_over(Globals::on(stack), NativeSet::default()).expect("no extension")
-}
-
-/// An extension with literals or operations that the judge does not know.
-fn unknown(natives: NativeSet) -> Option<&'static str> {
-    let known = [
-        ("nat", "Prim.Native.Nat.ℕ"),
-        ("char", "Prim.Native.Char.Char"),
-        ("string", "Prim.Native.String.String"),
-    ];
-    // (the judge binds operations by their numbers)
-    let knows = |(name, its): (_, &dyn ScalarLiterals)| {
-        known.contains(&(name, its.sort())) && antt_judge::operations(name).starts_with(its.ops())
-    };
-    let mut with_literals = (natives.iter()).filter_map(|(_, it)| Some((it.name(), it.scalar()?)));
-    Some(with_literals.find(|&it| !knows(it))?.0)
-}
-
-fn chosen(_: Limits, _: NativeSet) -> Decides {
-    let client = Client::of(Box::new(Judge(antt_judge::Kernel::open())));
-    #[cfg(antt_recheck)]
-    let client = recheck::seconded(client);
-    client
-}
-
-/// `tools/cfg/recheck.toml`
-#[cfg(antt_recheck)]
-mod recheck {
-    use super::{Client, Door, Judge, Kernel};
-    use antt_text::door::two::Two;
-
-    pub type Decides = Two<Judge<antt_judge::Kernel>, Judge<antt_proved::Kernel>>;
-
-    impl Kernel for Judge<antt_proved::Kernel> {
-        fn connect(&self) -> Box<dyn Door> {
-            Box::new(Judge(self.0.connect()))
-        }
+/// An `unfolding` line assumes the faces of the definitions that it names, and one line may name several. So an operation is opened if
+/// each symbol of its face holds under the face of some definition that may be named.
+pub(crate) fn opened_outside(
+    globals: &Globals,
+    table: &Table,
+    exports: &ModuleExports,
+    extension: ExtensionRef,
+) -> Vec<NativeWarning> {
+    let of_the_children = exports.modules.iter().flat_map(|row| &row.table.names);
+    let may_be_named: Vec<(DefId, BTreeSet<DefId>)> = (exports.names.iter())
+        .chain(of_the_children)
+        .filter(|row| row.unfold)
+        .filter_map(|row| table.get(row.global).opens_by())
+        .map(|d| (d, entailed_by(globals, face(globals, d))))
+        .collect();
+    let mut warnings = Vec::new();
+    for operation in operations(globals, extension) {
+        let opens = |symbol: &DefId| {
+            let by = may_be_named
+                .iter()
+                .find(|(_, holds)| holds.contains(symbol));
+            by.map(|(d, _)| *d)
+        };
+        let symbols = face(globals, operation);
+        let Some(by) = symbols
+            .iter()
+            .map(opens)
+            .collect::<Option<BTreeSet<DefId>>>()
+        else {
+            continue;
+        };
+        let named = |d: DefId| name_of(globals, ItemRef::Def(d));
+        let met = match symbols.is_empty() {
+            true => Met::NotAbstract,
+            false => Met::OpenedOutside {
+                by: by.into_iter().map(named).collect(),
+            },
+        };
+        warnings.push(NativeWarning {
+            extension: extension.name(),
+            operation: named(operation),
+            met,
+            through: Vec::new(),
+        });
     }
-
-    impl Door for Judge<antt_proved::Door> {
-        fn exchange(&mut self, frame: &[u8], floor: usize, answer: &mut Vec<u8>) -> bool {
-            self.0.exchange(frame, floor, answer)
-        }
-    }
-
-    pub fn seconded(first: Client<Judge<antt_judge::Kernel>>) -> Decides {
-        let second = Client::of(Box::new(Judge(antt_proved::Kernel::open())));
-        Two::seconded(first, second.whole(), ["new", "proved"])
-    }
+    warnings
 }

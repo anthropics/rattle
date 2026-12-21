@@ -1,8 +1,8 @@
--- expect: reject [IllSorted] bad
+-- expect: reject [ExpectedPath] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- 𝕀, 𝔽 and [φ] are binder sorts, not types (docs/kernel/core.md): a definition's type is a type or a pretype.
--- Twin: accept/cubical/ProofVariableLetBoundTwin.core.antt.
+-- (i : 𝕀) → A is the line, Π over 𝕀: a pretype, distinct from the boundary-less extension type `Ext (i. A) []`
+-- (docs/kernel/cubical.md). Its elements are λs; ⟨i⟩ t against it is ExpectedPath (docs/kernel/interface.md).
 
-bad : 𝕀
-bad = 0
+bad : (A : Type 0) (a : A) → (i : 𝕀) → A
+bad = λ A a. ⟨i⟩ a

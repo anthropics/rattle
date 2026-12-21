@@ -1,359 +1,481 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The part of the goal at which an equation's side is read.
+//! What an equation leaves open, and the sources that settle it, the strongest first: givens at record types, the place, other givens,
+//! units and instances, checks that waited, side conditions, givens by a late fit.
 
 use super::Call;
-use super::family::{Look, sought};
-use super::head::levels_written_again;
-use super::open::{Open, is_own};
-use super::settle::{OF_ANOTHER_TYPE, Settling};
-use super::told::{FOR_WORDS, is_tried};
+use super::givens::goes_in;
+use super::head::{implicit_name, shows_what_was_compared};
+use super::open::{Open, as_a_blank, blank_at_the_head, is_own, marked, settle};
+use super::path::Path;
+use super::told::{STANDS, entry, is_tried};
 use crate::added::*;
+use crate::list::Opened;
 use crate::matcher::{Binds, Key};
-use crate::motive::{Found, Pattern, Search, Target};
-use crate::no::{Class, Part};
-use crate::walk::IN_THE_CASES;
+use crate::motive::Pattern;
+use crate::no::{Class, Fields, Part};
+use crate::written::{How, Written};
 use crate::{No, Res, Tc};
+use antt_tree::Place;
 use antt_tree::call::For;
 use antt_tree::finding::Kind;
-use antt_values::{BlankId, FIRST_BLANK, Set, Val};
+use antt_values::{BlankId, Name, Set, Tm, Val};
 
-/// The instances that are read right, if any is; of these the plain fits, if any is.
-fn the_best(found: &Found) -> impl Iterator<Item = &Binds> {
-    let rank = |it: &Binds| (it.misread, it.late);
-    let best = found.instances.iter().map(rank).min();
-    (found.instances.iter()).filter(move |it| Some(rank(it)) == best)
+/// The state of one equation until nothing in it is open.
+pub struct Settling<'c> {
+    pub call: &'c mut Call,
+    pub k: usize,
+    pub at: Place,
+    /// the entry, applied to a blank for each argument that its text leaves off
+    pub entry: Opened,
+    /// those blanks, with their binders' names
+    pub off: Vec<(BlankId, Name)>,
+    pub path: Path,
+    /// all that was open at first and that a place may show, in the order by which refusals count
+    pub args: Vec<Open>,
+    /// the values that the place shows for arguments whose types are open
+    pub waiting: Vec<(Open, Val)>,
+    /// the side as it was sought, and what the place has shown
+    pub taken: Option<(Tm, Binds)>,
+    /// `Machine::moves` when all givens were last tried: while it has not moved, trying them again finds nothing
+    pub in_vain: Option<u32>,
+    /// the givens that a late reading may fit
+    pub may_fit_late: Vec<usize>,
+    /// the notes on the place, which are told once it has served
+    pub notes: Vec<(Place, &'static str, Fields)>,
+    /// the side conditions that were sought in vain, each with the bound that cut the search short, if one did
+    vain: Vec<(BlankId, Option<bool>)>,
 }
 
-/// The pattern for a search that ends at the place which is taken.
-fn for_one_place(over: &Pattern, shown: &[BlankId]) -> Pattern {
-    let mut it = over.clone();
-    let keys = over.terms.iter().map(|it| it.key);
-    let keys = keys.filter(|it| matches!(it, Key::Blank(b) if shown.contains(b)));
-    it.first_alone = Some(keys.collect());
-    it
-}
+pub const OF_ANOTHER_TYPE: (Kind, Class, &str) = (
+    Kind::RewriteNoOccurrence,
+    Class::NothingFound,
+    "rw-part-is-not-of-the-arguments-type",
+);
 
-/// The side is one of the pattern's variables and no more.
-fn is_bare(tc: &mut Tc, over: &Pattern, side: Val) -> bool {
-    let side = tc.fold(side);
-    let Some(spine) = tc.spine(side) else {
-        return false;
-    };
-    let key = tc.key_of(spine.head);
-    let its = |it: &crate::matcher::Var| Some(it.key) == key;
-    (over.terms.iter().find(|it| its(it))).is_some_and(|it| spine.frames.len() as u32 == it.own)
-}
-
-impl Call {
-    /// If a last try has served and no last term follows, no entry without a hole may leave a level open: nothing would tell it.
-    /// The refusal stands at an equation: for a given, at the first.
-    pub fn levels_have_closed(&self, tc: &mut Tc) -> Res {
-        if !self.by_a_last_try {
-            return Ok(());
-        }
-        let equations = (self.list.equations.iter().enumerate()).map(|(k, it)| (k, &it.entry));
-        for (k, it) in equations.chain(self.list.givens.iter().map(|it| (0, &it.entry))) {
-            if it.blanks.iter().all(|it| it.1 != For::Hole)
-                && let Some(&p) = tc.pattern_of(&[], it.term).levels.first()
-            {
-                let level = tc.m.level_param(p);
-                let shown = (tc.cx, tc.m.universe_at(level), "Type");
-                return Err(self.path_is_open(tc, k, shown, Err(p)));
-            }
-        }
-        Ok(())
+/// Equation `k` with all its arguments found.
+pub fn settled(tc: &mut Tc, call: &mut Call, k: usize) -> Res<Path> {
+    let (mut entry, at) = (
+        call.list.equations[k].entry.clone(),
+        call.list.equations[k].at,
+    );
+    let mut off = Vec::new();
+    while let Some((dom, pi)) = tc.term_pi(entry.ty) {
+        call.is_determined(tc)?;
+        let (b, t, v) = tc.blank(dom, at);
+        let stands = match entry.in_brackets.get(off.len()) {
+            Some(true) => For::Instance,
+            _ => For::Argument,
+        };
+        entry.blanks.push((b, stands));
+        off.push((b, tc.m.terms.binder(tc.m.text_in(pi))));
+        (entry.term, entry.ty) = (tc.app(entry.term, &[t]), tc.m.pi_cod(pi, v));
     }
+    let mut path = Path::of(tc, call, k, (entry.term, entry.ty))?;
+    if !tc.m.terms.hole(entry.term) {
+        path.is_determined(tc, call, k)?;
+        return Ok(path);
+    }
+    let mut it = Settling {
+        call,
+        k,
+        at,
+        entry,
+        off,
+        path,
+        args: Vec::new(),
+        waiting: Vec::new(),
+        taken: None,
+        in_vain: None,
+        may_fit_late: Vec::new(),
+        notes: Vec::new(),
+        vain: Vec::new(),
+    };
+    it.run(tc)?;
+    Ok(it.path)
 }
 
 impl Settling<'_> {
-    fn search(&self, tc: &mut Tc, over: &Pattern, (a, ty): (Val, Val), late: bool) -> Res<Found> {
-        let target = Target {
-            late,
-            ..sought(a, ty)
-        };
-        let search = Search {
-            root: tc.cx,
-            start: tc.cx,
-            goal: self.call.whole,
-            target,
-            pattern: Some(over),
-            opened: &self.call.list.opened,
-        };
-        let before = std::mem::replace(&mut tc.doing, self.call.doing(self.k));
-        let found = search.run(tc);
-        tc.doing = before;
-        found
+    fn run(&mut self, tc: &mut Tc) -> Res {
+        let (path, head) = (self.path, blank_at_the_head(tc, self.entry.term));
+        let [shown, in_its_type] = [path.from, path.at].map(|v| tc.open_blanks(v));
+        self.args = tc.left_open(self.entry.term, &self.entry, &[path.from, path.at]);
+        self.args.retain(|it| match it.stands {
+            For::Check | For::Recursion => false,
+            For::Guard => head != Some(it.blank),
+            stands => !stands.is_a_hole() || shown.contains(&it.blank),
+        });
+        let checks = self.that_wait(tc, For::Check);
+        let checked = |b: &BlankId| shown.contains(b) || in_its_type.contains(b);
+        if self.args.is_empty() || checks.iter().any(checked) {
+            self.goes_on(tc, true)?;
+        }
+        self.records(tc, false)?;
+        let compared = shows_what_was_compared(tc, &self.entry, self.off.len(), path.right);
+        if compared {
+            self.takes_from_the_list(tc)?;
+        }
+        self.place(tc, compared)?;
+        if !self.that_wait(tc, For::Recursion).is_empty() {
+            self.goes_on(tc, false)?;
+        }
+        while self.fills(tc, None)? | self.decides(tc)? {}
+        if let Some(&(arg, there)) = self.waiting.first() {
+            let code = "rw-part-cannot-be-checked-yet";
+            let no = (Kind::RewriteUndetermined, Class::NotDeterminedYet, code);
+            return Err(self.looks_like(tc, no, arg.blank, there));
+        }
+        tc.notes.append(&mut self.notes);
+        self.takes_from_the_list(tc)?;
+        self.levels(tc)?;
+        if !checks.is_empty() && self.checks(tc, false)? {
+            self.takes_from_the_list(tc)?;
+        }
+        self.side_conditions(tc)?;
+        if self.fills_late(tc)? {
+            self.side_conditions(tc)?;
+        }
+        self.all_are_settled(tc)?;
+        self.levels(tc)?;
+        self.path.is_determined(tc, self.call, self.k)
     }
 
-    /// Under these notes, which have been held: `Some(true)`, a plain fit with nothing waiting; `Some(false)`, each plain fit waits; else none.
-    /// A side that the notes close counts as `Some(true)` if it occurs at all.
-    pub fn applies(&self, tc: &mut Tc, over: &Pattern, noted: &Binds) -> Option<bool> {
-        let side = [self.path.from, self.path.at];
-        let [a, ty] = side.map(|v| tc.noted_in(tc.cx, v, over, &noted.terms, &noted.levels));
-        if !tc.is_open(tc.cx, a) {
-            let look = Look::new(tc, self.call.whole, (a, ty), &self.call.list.opened);
-            return look.search(tc).run(tc).ok()?.body.map(|_| true);
-        }
-        let mut rest = over.clone();
-        rest.terms.retain(|it| noted.of(it.key).is_none());
-        (rest.levels).retain(|&p| noted.levels.iter().all(|it| it.0 != p));
-        for var in &mut rest.terms {
-            var.ty = tc.noted_in(tc.cx, var.ty, over, &noted.terms, &noted.levels);
-        }
-        if is_bare(tc, &rest, a) {
-            return None;
-        }
-        let found = self.search(tc, &rest, (a, ty), true).ok()?;
-        let plain = found.instances.iter().filter(|it| !it.late);
-        plain.map(|it| it.waiting.is_empty()).max()
+    fn takes_from_the_list(&mut self, tc: &mut Tc) -> Res {
+        while self.fills(tc, None)? || self.units_and_instances(tc) {}
+        Ok(())
     }
 
-    /// Reads what the side leaves open off the goal. `compared`: the list has gone first, and a place is
-    /// sought only if the side shows nothing but arguments.
-    pub fn place(&mut self, tc: &mut Tc, compared: bool) -> Res {
-        if self.args.is_empty() {
-            return self.by_levels(tc);
+    /// The arguments that are still open.
+    pub fn open(&self, tc: &Tc) -> Vec<Open> {
+        let open = |it: &&Open| tc.m.solution(it.blank).is_none();
+        self.args.iter().filter(open).copied().collect()
+    }
+
+    pub fn pattern(&self, tc: &mut Tc) -> Pattern {
+        tc.pattern_of(&self.args, self.entry.term)
+    }
+
+    /// Has the core go on with what waits in the entry's text. Whether that has solved something.
+    pub fn goes_on(&mut self, tc: &mut Tc, last: bool) -> Res<bool> {
+        let moves = tc.m.moves();
+        settle(tc, &self.call.list.equations[self.k].entry, last)?;
+        Ok(tc.m.moves() != moves)
+    }
+
+    /// The blanks of the entry that stand so and are open.
+    pub fn that_wait(&self, tc: &Tc, so: For) -> Vec<BlankId> {
+        marked(tc, &self.entry, so)
+    }
+
+    /// Has the core make the comparisons that an argument waits for, after something has been solved. Whether that has solved more.
+    pub fn compares(&mut self, tc: &mut Tc) -> Res<bool> {
+        let waits = self.open(tc).iter().any(|it| it.stands == For::Guard);
+        Ok(waits && self.goes_on(tc, false)?)
+    }
+
+    /// Solves what is noted, but for the notes that wait. `Err`: the first argument that does not take its note.
+    /// After each value the core makes the comparisons that wait, so that these win over later notes; not while a noted instance is unsolved,
+    /// since the core would look up another.
+    pub fn commits(
+        &mut self,
+        tc: &mut Tc,
+        open: &[Open],
+        noted: &Binds,
+    ) -> Res<Result<(), (BlankId, Val)>> {
+        if self.args.iter().all(|it| it.stands != For::Guard) {
+            return Ok(tc.commit(open, noted));
         }
-        loop {
-            let (open, side) = (self.open(tc), (self.path.from, self.path.at));
-            let shown = tc.open_blanks(side.0);
-            let an_argument = |b: &BlankId| open.iter().any(|it| it.blank == *b);
-            if shown.is_empty() || compared && !shown.iter().all(an_argument) {
-                return Ok(());
+        for &it in open {
+            let moves = tc.m.moves();
+            if let no @ Err(_) = tc.commit(&[it], noted) {
+                return Ok(no);
             }
-            let mut over = for_one_place(&self.pattern(tc), &shown);
-            over.under_binders = true;
-            if is_bare(tc, &over, side.0) {
-                if self.goes_on(tc, true)? {
-                    continue;
-                }
-                if let Some((open, shown)) = tc.hangs_on(side.0) {
-                    return Err(self.call.path_is_open(
-                        tc,
-                        self.k,
-                        (tc.cx, shown, "Endpoint"),
-                        open,
-                    ));
-                }
-                let (kind, code) = (
-                    Kind::RewriteUndetermined,
-                    "rw-side-to-find-is-a-bare-variable",
-                );
-                return Err(self.call.no(kind, Class::EntryUnusable, code, self.at));
+            let to_come = |it: &Open| it.is_an_instance() && noted.of(it.var.key).is_some();
+            if tc.m.moves() != moves && !self.open(tc).iter().any(to_come) {
+                self.compares(tc)?;
             }
-            let told = match self.args.iter().any(|it| it.stands == For::Guard) {
-                true => levels_written_again(tc, self.call.list.equations[self.k].entry.term),
-                false => Vec::new(),
-            };
-            over.levels.retain(|p| !told.contains(p));
-            let found = self.search(tc, &over, side, true)?;
-            let road = std::mem::take(&mut tc.matcher.other_roads.on);
-            let rank = |it: &(usize, &Binds)| {
-                let untyped =
-                    |&key: &Key| it.1.of(key).and_then(|v| tc.type_in(tc.cx, v)).is_none();
-                let (it, waits) = (it.1, !it.1.waiting.is_empty());
-                (
-                    waits,
-                    waits && (it.doubtful || it.waiting.iter().any(untyped)),
-                )
-            };
-            let Some((nth, best)) = the_best(&found).enumerate().min_by_key(rank) else {
-                if self.waits_on_its_text(tc, &open, &shown) && self.goes_on(tc, true)? {
-                    continue;
-                }
-                return Err(self.no_place(tc, &over, &found));
-            };
-            if !best.waiting.is_empty() && self.fills_beside(tc, &found)? {
-                self.records(tc, true)?;
+        }
+        Ok(Ok(()))
+    }
+
+    /// Each value that waits has its own type compared with its argument's, if it tells one, and is taken once that type is known.
+    /// Whether something has been solved.
+    fn decides(&mut self, tc: &mut Tc) -> Res<bool> {
+        let (cx, moves, mut compared) = (tc.cx, tc.m.moves(), false);
+        let instances = self.waiting.iter().any(|it| it.0.is_an_instance());
+        for (arg, there) in self.waiting.clone() {
+            let ty = arg.var.ty;
+            let fits = tc
+                .type_in(cx, there)
+                .is_none_or(|its| tc.unify(None, ty, its));
+            let open = tc.is_open(cx, ty);
+            if open && (fits || arg.stands == For::Inner) {
                 continue;
             }
-            self.call.by_a_last_try |= road;
-            self.tells(tc, &over, (nth, best), road);
-            return self.takes_place(tc, &open, best);
+            if !(fits && tc.held(cx, there, ty)) {
+                return Err(self.looks_like(tc, OF_ANOTHER_TYPE, arg.blank, there));
+            }
+            if !tc.unify(Some(ty), arg.val, there) {
+                // (a comparison in the entry may have chosen otherwise, and no `first_of` goes past that)
+                let mut no = self.does_not_fit(tc, arg.blank, there);
+                no.says_little = no.says_little.or(compared.then_some(STANDS));
+                return Err(no);
+            }
+            self.waiting.retain(|it| it.0.blank != arg.blank);
+            compared |= !instances && self.compares(tc)?;
         }
+        Ok(tc.m.moves() != moves)
     }
 
-    /// The side shows a blank of the task that is no open argument, or an argument whose type names a check.
-    fn waits_on_its_text(&self, tc: &mut Tc, open: &[Open], shown: &[BlankId]) -> bool {
-        let checks = self.that_wait(tc, For::Check);
-        shown
+    /// The levels that are still open are told by the types of the values that the place has shown, and then by the place itself.
+    fn levels(&mut self, tc: &mut Tc) -> Res {
+        let Some((side, taken)) = &self.taken else {
+            return Ok(());
+        };
+        if tc.pattern_of(&[], self.entry.term).levels.is_empty() {
+            return Ok(());
+        }
+        for arg in &self.args {
+            if let Some(there) = taken.of(arg.var.key)
+                && let Some(its) = tc.type_in(tc.cx, there)
+                && !tc.unify(None, arg.var.ty, its)
+            {
+                return Err(self.does_not_fit(tc, arg.blank, there));
+            }
+        }
+        tc.commit_levels(*side, &taken.levels);
+        Ok(())
+    }
+
+    /// The checks that have waited for the match. A refusal of one may come of the choice among places.
+    fn checks(&mut self, tc: &mut Tc, last: bool) -> Res<bool> {
+        let checks = !self.that_wait(tc, For::Check).is_empty();
+        let done = self.goes_on(tc, last);
+        if done.is_err() && checks && self.path.chosen {
+            let taken = ("taken", Part::Val(tc.cx, self.path.from));
+            self.call.advises(tc, "rw-after-a-choice", vec![taken]);
+        }
+        done
+    }
+
+    /// The open arguments that are for the list and the context to fill: not one for which a value waits, or whose type names such a one.
+    pub fn unfilled(&self, tc: &mut Tc) -> Vec<Open> {
+        let waits = |b: &BlankId| self.waiting.iter().any(|it| it.0.blank == *b);
+        let mut all = self.open(tc);
+        if !self.waiting.is_empty() {
+            all.retain(|it| !(waits(&it.blank) || tc.open_blanks(it.var.ty).iter().any(waits)));
+        }
+        all
+    }
+
+    fn units_and_instances(&mut self, tc: &mut Tc) -> bool {
+        let (all, moves) = (self.unfilled(tc), tc.m.moves());
+        if all.is_empty() {
+            return false;
+        }
+        tc.give_units();
+        for it in all {
+            if it.is_an_instance()
+                && tc.m.solution(it.blank).is_none()
+                && let Some(found) = tc.look_up(tc.cx, it.var.ty)
+            {
+                _ = tc.unify(Some(it.var.ty), it.val, found);
+            }
+        }
+        tc.m.moves() != moves
+    }
+
+    /// Seeks each argument that is left off, if its type is closed and nothing depends on it. Then a check that still waits is made or refused.
+    fn side_conditions(&mut self, tc: &mut Tc) -> Res {
+        let (cx, mut all) = (tc.cx, self.unfilled(tc));
+        all.retain(|it| self.off.iter().any(|off| off.0 == it.blank));
+        all.retain(|it| !(tc.is_open(cx, it.var.ty) || tc.takes_no_given(it.var.ty)));
+        let named = self.named(tc, &all);
+        all.retain(|it| !named.contains(&it.blank));
+        self.vain.clear();
+        for it in all {
+            match (self.call.list.lent).side_condition(tc, it.var.ty, self.at)? {
+                Ok(proof) if goes_in(tc, it, proof, true) => {}
+                Ok(_) => self.vain.push((it.blank, None)),
+                Err(bound) => {
+                    (tc.matcher.cut_short).update(|was| was || bound.is_some());
+                    self.vain.push((it.blank, bound));
+                }
+            }
+        }
+        self.checks(tc, true).map(drop)
+    }
+
+    /// Holds each of `these` that an end, their type or an argument's type mentions once redexes are gone; it may hold other blanks too.
+    fn named(&self, tc: &mut Tc, these: &[Open]) -> Set<BlankId> {
+        let these = Set::from_iter(these.iter().map(|it| it.blank));
+        let (path, mut written, mut all) = (self.path, Written::default(), Vec::new());
+        let types = (self.args.iter().map(|it| it.var.ty)).chain([path.at]);
+        let ends = [path.from, path.to].map(|v| (v, path.at));
+        for it in types.map(|ty| (ty, Val::NONE)).chain(ends) {
+            if !these.is_empty() && tc.open_blanks(it.0).iter().any(|b| these.contains(b)) {
+                let normal = written.of(tc, tc.cx, it, How::Folded);
+                tc.m.open_blanks_of(normal, &mut all);
+            }
+        }
+        Set::from_iter(all)
+    }
+
+    // Refusals.
+
+    fn argument(&self, tc: &mut Tc, b: BlankId) -> Part {
+        let nth = self.args.iter().position(|it| it.blank == b).unwrap_or(0);
+        let (head, args) = tc.m.terms.applied(self.entry.term);
+        let its = |it: &(usize, &Tm)| as_a_blank(tc, tc.m.terms.head_of(*it.1)) == Some(b);
+        let omitted = (args.iter().enumerate().rev().filter(its))
+            .find_map(|it| implicit_name(tc, head, it.0));
+        let omitted = omitted.map(|it| tc.m.name(it));
+        let named = self
+            .off
             .iter()
-            .any(|&b| match open.iter().find(|it| it.blank == b) {
-                Some(it) => (tc.open_blanks(it.var.ty).iter()).any(|b| checks.contains(b)),
-                None => is_own(tc, b),
-            })
+            .find(|it| it.0 == b)
+            .map(|it| it.1)
+            .or(omitted);
+        let named = named.filter(|&it| !matches!(&*tc.m.text_of(it), "" | "_"));
+        Part::Row(vec![
+            ("nth", Part::Number(nth as i128 + 1)),
+            ("among", Part::Number(self.args.len() as i128)),
+            ("named", named.map_or(Part::Absent, Part::Name)),
+        ])
     }
 
-    /// Fills by givens the arguments that no instance shows and whose types name only such arguments.
-    fn fills_beside(&mut self, tc: &mut Tc, found: &Found) -> Res<bool> {
-        let (began, mut free) = (tc.m.moves(), self.unfilled(tc));
-        free.retain(|arg| the_best(found).all(|it| it.of(arg.var.key).is_none()));
-        let mut named = Vec::from_iter(free.into_iter().map(|it| (it, tc.open_blanks(it.var.ty))));
-        loop {
-            let (had, all) = (
-                named.len(),
-                Set::from_iter(named.iter().map(|it| it.0.blank)),
-            );
-            named.retain(|it| it.1.iter().all(|b| all.contains(b)));
-            if named.len() == had {
-                break;
-            }
-        }
-        let mut free = Vec::from_iter(named.into_iter().map(|it| it.0));
-        loop {
-            let moves = tc.m.moves();
-            if !self.fills(tc, Some(&free))? || tc.m.moves() == moves {
-                return Ok(tc.m.moves() != began);
-            }
-            free.retain(|it| tc.m.solution(it.blank).is_none());
-        }
+    /// The refusal that waits, if one of these values hangs on an unknown from outside. It replaces one that may not hold once that is known.
+    /// `of`: the given that is at fault, if it is not the equation.
+    pub fn waits_for_more(&self, tc: &mut Tc, of: Option<usize>, all: &[Val]) -> Option<Box<No>> {
+        let (open, shown) = all.iter().find_map(|&it| tc.hangs_on(it))?;
+        let text = of.map_or(self.entry.text, |g| self.call.list.givens[g].entry.text);
+        let at = tc.tree.at(text);
+        let (kind, code) = (
+            Kind::RewriteUndetermined,
+            "tactic-waits-for-what-it-goes-by",
+        );
+        let entry = vec![entry(text)];
+        let refusal = Part::Open(Part::Val(tc.cx, shown).into(), "the type of this entry");
+        let no = (No::new(kind, Class::NotDeterminedYet, code, at))
+            .with("tactic", Part::Word(self.call.tactic))
+            .with("goes_by", Part::Form("ListedTerm", entry))
+            .with("open_in", Part::Word("Type"))
+            .with("refusal", refusal);
+        Some(no.about(open))
     }
 
-    fn takes_place(&mut self, tc: &mut Tc, open: &[Open], best: &Binds) -> Res {
-        self.path.was_found(tc, best);
-        if tc.m.open_blanks()[1] > 0 {
-            self.taken = Some((tc.m.quote(tc.cx, self.path.from), best.clone()));
-        }
-        for &key in &best.waiting {
-            self.waiting.extend(self.arg_of(key).zip(best.of(key)));
-        }
-        match self.commits(tc, open, best)? {
-            Ok(()) => Ok(()),
-            Err((b, there)) => Err(self.does_not_fit(tc, b, there)),
-        }
+    fn as_read(&self) -> Val {
+        self.call.list.equations[self.k].entry.ty
     }
 
-    /// A last try for a side in which nothing is open but levels: it shows all that the equation leaves open, and the place tells each.
-    fn by_levels(&mut self, tc: &mut Tc) -> Res {
-        let mut own = Vec::new();
-        for &l in &self.entry.levels {
-            let l = tc.m.solved_level(l);
-            let open = tc.m.terms.level_pairs(l).filter(|it| it.0 >= FIRST_BLANK);
-            own.extend(open.map(|it| Err(it.0)));
-        }
-        if own.is_empty() {
-            return Ok(());
-        }
-        let (side, mut shown) = ((self.path.from, self.path.at), Vec::new());
-        let written = tc.without_lets(tc.cx, side.0);
-        (tc.m).every_open_in_term(written, &mut Default::default(), &mut shown);
-        let same =
-            shown.iter().all(|it| own.contains(it)) && own.iter().all(|it| shown.contains(it));
-        if !(same && tc.may_try_again()) {
-            return Ok(());
-        }
-        let mut over = self.pattern(tc);
-        (over.first_alone, over.under_binders) = (Some(Vec::new()), true);
-        let found = tc.a_look(IN_THE_CASES, |tc| self.search(tc, &over, side, true));
-        tc.matcher.other_roads.on = false;
-        let Some(found) = found.transpose()? else {
-            return Ok(());
-        };
-        let Some(it) = the_best(&found).next() else {
-            return Err(self.no_place(tc, &over, &found));
-        };
-        if !it.has_each_of(&over.levels) {
-            return Ok(());
-        }
-        self.call.by_a_last_try = true;
-        self.tells(tc, &over, (0, it), false);
-        self.takes_place(tc, &[], it)
+    pub fn looks_like(
+        &self,
+        tc: &mut Tc,
+        (kind, class, code): (Kind, Class, &'static str),
+        b: BlankId,
+        there: Val,
+    ) -> Box<No> {
+        (self.waits_for_more(tc, None, &[self.as_read()])).unwrap_or_else(|| {
+            let mut it = self.call.who();
+            it.extend([
+                ("whole", Part::Val(tc.cx, self.call.whole)),
+                ("side", Part::Val(tc.cx, self.path.from)),
+                ("stands_there", Part::Val(tc.cx, there)),
+                ("argument", self.argument(tc, b)),
+            ]);
+            No::new(kind, class, code, self.at).with("looks_like", Part::Row(it))
+        })
     }
 
-    /// What is told of the choice, where someone will read it.
-    fn tells(&mut self, tc: &mut Tc, over: &Pattern, (nth, best): (usize, &Binds), road: bool) {
-        let (cx, at, whole) = (tc.cx, self.at, self.call.in_words());
-        let advises = tc.advises();
-        let read = tc.read_by_others() || tc.stands.unfoldable;
-        let data = |tc: &mut Tc| antt_refiner::may_hold_data(tc.m, cx, self.call.whole);
-        if !(advises || tc.has_a_hole() || read && (self.call.at_h || data(tc))) {
-            return;
-        }
-        let (side, depth) = ((self.path.from, self.path.at), cx.depth as usize);
-        if best.idle && advises {
-            let fields = vec![
-                ("taken", Part::Val(cx, side.0)),
-                ("its_type", Part::Val(cx, side.1)),
-            ];
-            (self.notes).push((at, "rw-took-a-side-that-computes-away", fields));
-        }
-        let mut all = over.clone();
-        all.first_alone = None;
-        let others = tc.for_a_note(FOR_WORDS, |tc| {
-            tc.matcher.other_roads.on = road;
-            let found = self.search(tc, &all, side, true).unwrap_or_default();
-            tc.matcher.other_roads.on = false;
-            // (only values that tell their types can be compared before anything is solved)
-            let differs = |it: &&Binds| {
-                best.terms.iter().any(|&(key, a)| {
-                    let b = it.of(key).filter(|&b| a != b);
-                    let both = b.and_then(|b| Some((b, tc.type_in(cx, a)?, tc.type_in(cx, b)?)));
-                    both.is_some_and(|(b, ty, its)| {
-                        !(tc.m.conv_ty(depth, ty, its) && tc.m.conv(depth, ty, a, b))
-                    })
-                })
-            };
-            the_best(&found).filter(differs).count()
-        });
-        if let Some(others @ 1..) = others {
-            self.path.chosen = true;
-            let fields = vec![
-                ("whole", Part::Word(whole)),
-                ("taken", Part::Val(cx, side.0)),
-                ("others", Part::Number(others as i128)),
-                ("passed_a_place", Part::Flag(nth > 0)),
-            ];
-            self.notes.push((at, "rw-took-the-first-instance", fields));
-        }
-    }
-
-    fn no_place(&mut self, tc: &mut Tc, over: &Pattern, found: &Found) -> Box<No> {
-        let (kind, class) = (Kind::RewriteNoOccurrence, Class::NothingFound);
-        if let Some(no) = self.shows_a_recursion(tc, &[self.path.from]) {
+    pub fn does_not_fit(&self, tc: &mut Tc, b: BlankId, there: Val) -> Box<No> {
+        // (the core learns the values so far, so that it can show them in the hole's type)
+        let a_hole = |it: &Open| it.blank == b && it.stands.is_a_hole();
+        if self.args.iter().any(a_hole)
+            && !is_tried(tc)
+            && tc.is_the_last_run()
+            && let Err(no) = tc.settle(&self.call.list.equations[self.k].entry, false)
+        {
             return no;
         }
-        if let Some((Key::Blank(b), there)) = found.passed_over {
-            return self.looks_like(tc, OF_ANOTHER_TYPE, b, there);
+        (self.waits_for_more(tc, None, &[self.as_read(), there])).unwrap_or_else(|| {
+            let (kind, code) = (Kind::RewriteNoOccurrence, "rw-first-instance-does-not-fit");
+            (self.call.no(kind, Class::NothingFound, code, self.at))
+                .with("stands_there", Part::Val(tc.cx, there))
+                .with("argument", self.argument(tc, b))
+        })
+    }
+
+    /// The refusal for a recursive call of the entry that waits, if one of these values shows it.
+    pub fn shows_a_recursion(&self, tc: &mut Tc, all: &[Val]) -> Option<Box<No>> {
+        let calls = self.that_wait(tc, For::Recursion);
+        let shown = all.iter().filter(|_| !calls.is_empty());
+        let b = (shown.flat_map(|&it| tc.open_blanks(it))).find(|b| calls.contains(b))?;
+        let shown = (tc.cx, tc.m.row(b).own_value(), "Type");
+        Some(self.call.path_is_open(tc, self.k, shown, Ok(b)))
+    }
+
+    /// Refuses the first argument that is open, or else the first that holds a part which a comparison has split off and left open.
+    /// One that a text beside a hole names is left to the author.
+    fn all_are_settled(&self, tc: &mut Tc) -> Res {
+        let cx = tc.cx;
+        let beside = self.that_wait(tc, For::BesideAHole).into_iter();
+        let spared = Vec::from_iter(beside.flat_map(|b| tc.open_blanks(tc.m.row(b).ty)));
+        let owed = |it: &Open| !spared.contains(&it.blank);
+        let unsolved = self.open(tc).into_iter().find(owed);
+        let in_part = |it: &&Open| {
+            let parts = tc.open_blanks(it.val);
+            let written = |b: &BlankId| tc.numbers.iter().any(|it| it.0 == *b);
+            (parts.iter()).any(|b| is_own(tc, *b) && !written(b))
+        };
+        let Some(arg) = unsolved.or_else(|| self.args.iter().find(in_part).copied()) else {
+            return Ok(());
+        };
+        let types = self.args.iter().map(|it| it.var.ty);
+        let all = Vec::from_iter([self.path.from].into_iter().chain(types));
+        if let Some(no) = self.shows_a_recursion(tc, &all) {
+            return Err(no);
         }
-        if let Some(no) = self.waits_for_more(tc, None, &[self.path.from, self.path.at]) {
-            return no;
+        if arg.stands == For::Inner {
+            let shown = tc.open_blanks(self.path.from).contains(&arg.blank);
+            let part = (cx, arg.val, if shown { "Endpoint" } else { "Type" });
+            return Err(self.call.path_is_open(tc, self.k, part, Ok(arg.blank)));
         }
-        let (cx, path) = (tc.cx, self.path);
-        let no = (self
+        let ty = arg.var.ty;
+        let givens = self
             .call
-            .no(kind, class, "rw-no-part-is-an-instance", self.at))
-        .with("whole", Part::Val(cx, self.call.whole))
-        .with("side", Part::Val(cx, path.from));
-        tc.has_refused(&no);
-        let told = !(is_tried(tc) || is_bare(tc, over, path.to)) && tc.is_the_last_run();
-        let turned = told && tc.for_words(|tc| self.the_other_side_fits(tc, over));
-        let turned = turned.then(|| self.call.turned(self.k));
-        let unsought = tc.open_blanks(path.from).into_iter().any(|b| {
-            is_own(tc, b)
-                && self.arg_of(Key::Blank(b)).is_none()
-                && !self.call.list.is_a_hole(tc, b)
+            .list
+            .givens
+            .iter()
+            .map(|it| it.entry.ty)
+            .enumerate();
+        let mut all = [(None, ty)]
+            .into_iter()
+            .chain(givens.map(|it| (Some(it.0), it.1)));
+        if let Some(no) = all.find_map(|(of, ty)| self.waits_for_more(tc, of, &[ty])) {
+            return Err(no);
+        }
+        let vain = self.vain.iter().find(|it| it.0 == arg.blank);
+        let sought = vain.map_or(Part::Word("No"), |it| {
+            let bound = it.1.map(|count| crate::simp::bounds(tc, count));
+            let bound = bound.unwrap_or(Part::Absent);
+            Part::Form("InVain", vec![("cut_short_by", bound)])
         });
-        let unsought = unsought.then(|| Part::Form("rw-a-blank-is-not-sought", Vec::new()));
-        no.with("the_other_side_fits", turned.unwrap_or(Part::Absent))
-            .with("@vain", Part::Val(cx, self.call.whole))
-            .with("@more", found.says_if_cut())
-            .with("@more", unsought.unwrap_or(Part::Absent))
-            .with("@more", super::one_more(cx, self.call.whole, path.from))
+        let listed = Part::Flag(!tc.takes_no_given(ty));
+        let mut what = self.call.who();
+        what.extend([
+            ("argument", self.argument(tc, arg.blank)),
+            ("of_type", Part::says(cx, ty)),
+            ("sought", sought),
+            ("a_listed_term_could_fill_it", listed),
+        ]);
+        let (kind, code) = (Kind::RewriteUndetermined, "rw-argument-is-not-settled");
+        let mut no = No::new(kind, Class::EntryUnusable, code, self.at);
+        no.says_little = unsolved.is_none().then_some(STANDS);
+        Err(no.with("what", Part::Row(what)))
     }
 
-    /// Whether the other side has a plain fit that settles all that this side shows.
-    fn the_other_side_fits(&self, tc: &mut Tc, over: &Pattern) -> bool {
-        let side = (self.path.to, self.path.at);
-        let mut other = for_one_place(over, &tc.open_blanks(side.0));
-        other.under_binders = false;
-        let found = tc.a_later_step(IN_THE_CASES, |tc| self.search(tc, &other, side, false));
-        tc.matcher.other_roads.on = false;
-        let shown = tc.open_blanks(self.path.from);
-        let tells = |it: &Binds| {
-            it.waiting.is_empty() && shown.iter().all(|&b| it.of(Key::Blank(b)).is_some())
-        };
-        found.is_some_and(|it| it.is_ok_and(|it| it.instances.iter().any(tells)))
+    pub fn arg_of(&self, key: Key) -> Option<Open> {
+        self.args.iter().find(|it| it.var.key == key).copied()
     }
 }

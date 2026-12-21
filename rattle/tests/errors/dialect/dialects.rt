@@ -1,32 +1,39 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: `Token` doesn't implement `Drop`
+  --> dialects.rt:20:5
+   |
+20 |     ignore(token)
+   |     ^^^^^^^^^^^^^
 
-#![dialect(Rust)]
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+  --> dialects.rt:23:1
+   |
+23 | struct InAField(native::Token);
+   | ^
 
-mod native {
-    #![dialect(Rattle)]
+error: the field `0` of `InAField` doesn't implement `Drop`; give its type that by a derive or a bound, even if it derives `Copy`
+  --> dialects.rt:23:17
+   |
+23 | struct InAField(native::Token);
+   |                 ^^^^^^^^^^^^^
 
-    pub struct Token;
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+  --> dialects.rt:25:38
+   |
+25 | fn by_a_scope(_token: native::Token) {}
+   |                                      ^^
+note: the value is at dialects.rt:25:15
+   |
+25 | fn by_a_scope(_token: native::Token) {}
+   |               ^^^^^^
 
-    pub trait Keep {
-        fn keep<T>(&self, value: T);
-    }
-}
+error: a value that can't be dropped is lost here; pass it on, or give its type `Drop` by a derive or a bound
+  --> dialects.rt:31:34
+   |
+31 |     fn keep<T>(&self, _value: T) {}
+   |                                  ^^
+note: the value is at dialects.rt:31:23
+   |
+31 |     fn keep<T>(&self, _value: T) {}
+   |                       ^^^^^^
 
-// Rattle's linear types stay linear.
-fn ignore<T>(_value: T) {}
-
-fn by_a_parameter(token: native::Token) {
-    ignore(token)
-}
-
-struct InAField(native::Token);
-
-fn by_a_scope(_token: native::Token) {}
-
-struct Bin;
-
-// An impl can't add to its trait's bounds.
-impl native::Keep for Bin {
-    fn keep<T>(&self, _value: T) {}
-}
+found 5 errors

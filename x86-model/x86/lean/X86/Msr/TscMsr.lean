@@ -3,41 +3,55 @@
 module
 
 public import X86.Msr.MsrSpec
-public import X86.Machine.ApicRules
+public import X86.Sem.Registers
 
-/-! The time-stamp counter (APM 2 13.2.4) and its adjustment. A write to either moves both by the
-same amount, and leaves the clock itself alone. SDM 3B 20.17.3. -/
+/-! The MSRs that set up user interrupts. SDM 3A 9.3.2. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
 
-inductive TscMsr | tsc | tscAdjust
+inductive UintrMsr | uirr | handler | stackAdjust | misc | upid | uitt
 
-namespace TscMsr
+namespace UintrMsr
 
-def index : TscMsr → Bits 32
-  | tsc => 0x10#32
-  | tscAdjust => 0x3B#32
+def ofIndex (index : Bits 32) : Option UintrMsr :=
+  [(0x985#32, uirr), (0x986#32, .handler), (0x987#32, .stackAdjust), (0x988#32, .misc),
+   (0x989#32, .upid), (0x98A#32, .uitt)].lookup index
 
-def ofIndex (x : Bits 32) : Option TscMsr := [tsc, tscAdjust].find? (·.index == x)
+def read (u : Uintr) : UintrMsr → Bits 64
+  | .uirr => u.uirr
+  | .handler => u.handler
+  | .stackAdjust => u.stackAdjust
+  | .misc => Bits.zext 64 (u.uinv ++ u.uittSize)
+  | .upid => u.upidAddr
+  | .uitt => u.uittAddr
 
-def implemented (c : CpuModel) : TscMsr → Bool
-  | tsc => true
-  | tscAdjust => c.has .tscAdjust
+def assign (u : Uintr) (v : Bits 64) : UintrMsr → Uintr
+  | .uirr => { u with uirr := v }
+  | .handler => { u with handler := v }
+  | .stackAdjust => { u with stackAdjust := v }
+  | .misc => { u with uinv := v.slice 32 8, uittSize := v.slice 0 32 }
+  | .upid => { u with upidAddr := v }
+  | .uitt => { u with uittAddr := v }
 
-def read : TscMsr → Sem (Bits 64)
-  | tsc => do return (← regs).timeStamp (← askPlatform .clock)
-  | tscAdjust => do return (← regs).tscAdjust
+/-- Only SDM 4 Table 2-2 reserves two bits of the stack adjustment. -/
+def admit (c : CpuModel) (v : Bits 64) : UintrMsr → Sem Unit
+  | .uirr => pure ()
+  | .handler => gpIf (!c.canonical v)
+  | .stackAdjust => do
+    gpIf (!c.canonical v)
+    mayGpIf (v.slice 1 2 != 0#2)
+  | .misc => gpIf (v >>> 40 != 0#64)
+  | .upid => gpIf (!c.canonical v || v.slice 0 6 != 0#6)
+  | .uitt => gpIf (!c.canonical v || v.slice 1 3 != 0#3)
 
-/-- Changing the counter while a timer deadline is set is not modelled. -/
-def write (reg : TscMsr) (v : Bits 64) : Sem Unit := do
-  let change := v - (← reg.read)
-  stuckUnless (change == 0#64 || !(← ask .readApic).timer.countdown.hasDeadline)
-  modifyRegs fun r => { r with tscAdjust := r.tscAdjust + change }
+def write (reg : UintrMsr) (v : Bits 64) : Sem Unit := do
+  reg.admit (← cpu) v
+  setUintr fun u => reg.assign u v
 
-def spec (reg : TscMsr) : MsrSpec :=
-  .serializing (reg.implemented ·) (fun _ => reg.read) reg.write
+def spec (reg : UintrMsr) : MsrSpec :=
+  .serializing (·.has .uintr) (fun r => pure (reg.read r.uintr)) reg.write
 
-end TscMsr
+end UintrMsr
 end X86.Insn

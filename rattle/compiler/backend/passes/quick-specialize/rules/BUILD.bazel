@@ -1,21 +1,18 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
+-- Rows of two listings that stand for each other.
 
-rattle_library(
-    name = "specializer_rules",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:logic",
-    threads = 4,
-    deps = ["//library/std"],
-)
-
-theorem_test(
-    name = "specializer_rules_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":specializer_rules",
-)
+pub mod Layout
+pub mod Worlds
+pub mod Respelling
+pub mod Versions
+pub mod Sleeping
+pub mod Itself
+pub mod Lasting
+pub mod Inverting
+pub mod Values
+pub mod Refilling
+pub mod Spelling
+pub mod Rows
+pub mod Binding

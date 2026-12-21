@@ -2,60 +2,31 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Arith.Crypto.Polynomial
-public import X86.Syntax.Simd
+public import X86.Arith.Crypto.Aes
 
-/-! AES, FIPS 197. The state is a 4 by 4 matrix of bytes; each 32-bit lane is a column. -/
+/-! CRC-32C and affine maps on bytes. -/
 
 @[expose] public section
 namespace X86.Insn
-namespace Aes
-
 variable {n : Nat}
 
-/-- Bytes are polynomials modulo `x ^ 8 + x ^ 4 + x ^ 3 + x + 1`. -/
-def modulus : Byte := 0x1B#8
+/-- One update of CRC-32C, RFC 3720 12.1, with no first or last complement. The lowest bit of each
+operand is its leading coefficient. -/
+def crc32c (crc : Bits 32) (input : Bits n) : Bits 32 :=
+  let message := reverseLanes 1 (Bits.zext (n + 32) crc ^^^ Bits.zext (n + 32) input)
+  reverseLanes 1 (Polynomial.reduce 0x1EDC6F41#32 message)
 
-def mul (a b : Byte) : Byte := Polynomial.mulReduce modulus a b
+def parityBit (x : Byte) : Bits 1 := Bits.ofNat 1 ((Bits.onePositions x).length % 2)
 
-def inverse (a : Byte) : Byte := Polynomial.inverse modulus a
+/-- A bit matrix times a bit vector. Row `i` is byte `7 - i`. -/
+def matrixTimes (matrix : Bits 64) (x : Byte) : Byte :=
+  Bits.ofLanes 8 1 fun i => parityBit (matrix.lane 8 (7 - i) &&& x)
 
-/-- The rotations and the constant are the affine map of FIPS 197 5.1.1. -/
-def subBytes (x : Bits n) : Bits n :=
-  mapLanes 8 (fun b => xorLeftRotations [0, 1, 2, 3, 4] (inverse b) ^^^ 0x63#8) x
+def AffineInput.apply (x : Byte) : AffineInput → Byte
+  | .plain => x
+  | .fieldInverse => Aes.inverse x
 
-def invSubBytes (x : Bits n) : Bits n :=
-  mapLanes 8 (fun b => inverse (xorLeftRotations [1, 3, 6] (b ^^^ 0x63#8))) x
-
-/-- Row `r` turns left by `r * step` columns. -/
-def turnRows (step : Nat) (x : Bits 128) : Bits 128 :=
-  Bits.ofLanes 128 8 fun i => x.lane 8 ((i + 4 * (i % 4 * step)) % 16)
-
-def shiftRows (x : Bits 128) : Bits 128 := turnRows 1 x
-
-def invShiftRows (x : Bits 128) : Bits 128 := turnRows 3 x
-
-/-- Multiply by the circulant matrix with the given first row. -/
-def circulant (row : List Byte) (column : Bits 32) : Bits 32 :=
-  xorAll (row.zipIdx.map fun c => mapLanes 8 (mul c.1) (rotateRight (8 * c.2) column))
-
-def mixColumns (x : Bits 128) : Bits 128 := mapLanes 32 (circulant [2#8, 3#8, 1#8, 1#8]) x
-
-def invMixColumns (x : Bits 128) : Bits 128 := mapLanes 32 (circulant [14#8, 11#8, 13#8, 9#8]) x
-
-/-- The upper word substituted, and above it that word rotated, xor the round constant. -/
-def keyWords (roundConstant : Byte) (x : Bits 64) : Bits 64 :=
-  let word := subBytes (x.lane 32 1)
-  (rotateRight 8 word ^^^ Bits.zext 32 roundConstant) ++ word
-
-end Aes
-
-open Aes in
-/-- A round before its key is added. Decryption is the equivalent inverse cipher, FIPS 197 5.3.5. -/
-def AesRound.apply (state : Bits 128) : AesRound → Bits 128
-  | .aesenc => mixColumns (shiftRows (subBytes state))
-  | .aesenclast => shiftRows (subBytes state)
-  | .aesdec => invMixColumns (invShiftRows (invSubBytes state))
-  | .aesdeclast => invShiftRows (invSubBytes state)
+def AffineInput.transform (input : AffineInput) (constant : Byte) (xs matrix : Bits 64) : Bits 64 :=
+  mapLanes 8 (fun x => matrixTimes matrix (input.apply x) ^^^ constant) xs
 
 end X86.Insn

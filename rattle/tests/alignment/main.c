@@ -1,10 +1,13 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-#include <stdlib.h>
+//! Takes the largest alignment as its argument.
 
-size_t check_alignment(size_t widest);
+mod checks;
 
-int main(int count, char **arguments) {
-    return count == 2 ? check_alignment(strtoull(arguments[1], NULL, 10)) : 1;
+fn main() -> u8 {
+    match std::env::args().nth(1).map(|it| it.parse::<usize>()) {
+        Some(Ok(widest)) => checks::run(widest),
+        _ => 1,
+    }
 }

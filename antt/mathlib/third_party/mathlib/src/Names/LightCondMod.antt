@@ -1,23 +1,38 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LightCondMod`.
+-- What the library has under `LightCondSet`.
 
-pub from mathlib.Condensed.Discrete.Characterization.LightCondMod use
-    IsDiscrete-Tfae, IsDiscrete-iff_IsDiscrete-forget
-pub from mathlib.Condensed.Light.Epi.LightCondMod use
-    Epi-iff_locally_surjective_on_LightProfinite, FactorsThru-LightProfinite-Epi_of_Epi,
-    preserves_epimorphisms_light_cond_set_forget, reflects_epimorphisms_light_cond_set_forget
-pub from mathlib.Condensed.Light.Explicit.LightCondMod use of_sheaf_light_profinite
-pub from mathlib.Condensed.Light.Limits.LightCondMod use has_countable_limits
-pub from mathlib.Condensed.Light.Module use LightCondMod
-pub from mathlib.Condensed.Light.Module.LightCondMod use abelian, coded, hom_naturality_apply
+pub from mathlib.Condensed.Discrete.Basic.LightCondSet use
+    discrete, discrete_underlying_adj, underlying
+pub from mathlib.Condensed.Discrete.Characterization.LightCondSet use
+    IsDiscrete-Tfae, mem-LocallyConstant-ess_image_of_IsColimit-map_cocone
+pub from mathlib.Condensed.Light.Basic use LightCondSet
+pub from mathlib.Condensed.Light.Basic.LightCondSet use coded
+pub from mathlib.Condensed.Light.EffectiveEpi.LightCondSet use is_regular_epi_category
+pub from mathlib.Condensed.Light.Epi.LightCondSet use Epi-iff_locally_surjective_on_LightProfinite
+pub from mathlib.Condensed.Light.Explicit.LightCondSet use of_sheaf_light_profinite
+pub from mathlib.Condensed.Light.TopCatAdjunction.LightCondSet use
+    Continuous-coinducing_coprod, epi_top_cat, faithful_top_cat_top_cat_to_light_cond_set,
+    is_iso_functor_sequential, sequential_space_carrier_obj, sequential_space_carrier_to_top_cat,
+    to_top_cat, to_top_cat_map-hom_apply, top_cat_adjunction_counit-Bijective,
+    top_cat_adjunction_unit-hom-app, underlying_topological_space
+unfoldable pub from mathlib.Condensed.Light.TopCatAdjunction.LightCondSet use
+    coinducing_coprod, fully_faithful_sequential_to_light_cond_set, light_cond_set_to_sequential,
+    sequential_adjunction, sequential_adjunction_counit_iso, sequential_adjunction_homeo,
+    sequential_to_light_cond_set, to_top_cat_map, top_cat_adjunction, top_cat_adjunction_counit,
+    top_cat_adjunction_counit_equiv, top_cat_adjunction_unit
 pub mod LocallyConstant where
-  pub from mathlib.Condensed.Discrete.Module.LightCondMod.LocallyConstant use
-      faithful_constant_sheaf, faithful_module_cat_functor,
-      faithful_module_cat_light_condensed_discrete, faithful_sheaf_light, full_constant_sheaf,
-      full_module_cat_functor, full_module_cat_light_condensed_discrete, full_sheaf_light, functor,
-      functor_to_presheaves, has_sheafify_light_profinite, is_iso_light_cond
-  unfoldable pub from mathlib.Condensed.Discrete.Module.LightCondMod.LocallyConstant use
-      adjunction, fully_faithful_functor, functor_iso_discrete, functor_iso_discrete_aux₁,
-      functor_iso_discrete_aux₂, functor_iso_discrete_components
+  pub from mathlib.Condensed.Discrete.Characterization.LightCondSet.LocallyConstant use adjunction
+  pub from mathlib.Condensed.Discrete.LocallyConstant.LightCondSet.LocallyConstant use
+      faithful_functor, faithful_light_condensed_type_discrete, full_functor,
+      full_light_condensed_type_discrete, functor, has_prop_and_totally
+  unfoldable pub from mathlib.Condensed.Discrete.LocallyConstant.LightCondSet.LocallyConstant use
+      functor_fully_faithful, iso
+
+-- ── rulesets
+pub ruleset unmarked =
+    (mathlib.Condensed.Discrete.LocallyConstant.LightCondSet.LocallyConstant.has_prop_and_totally)
+
+pub ruleset simps = (mathlib.Condensed.Light.TopCatAdjunction.LightCondSet.to_top_cat_map-hom_apply,
+    mathlib.Condensed.Light.TopCatAdjunction.LightCondSet.top_cat_adjunction_unit-hom-app)

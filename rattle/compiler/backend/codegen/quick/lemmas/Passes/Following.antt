@@ -1,436 +1,276 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each step does to the cells, and how a run ends.
+-- What is known of a value before the run is true in it.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Passes.Tracing use
-    Answers, At, Cells, Computes, Does, Finishes, Holds, IsFloatConstant, IsReached, IsWord, Run,
-    Text, bits_of, end_of, float_of, gives_word, held, held_below
-from Rattle.flat.types use
-    improve-decide-orders-Cell as Cell, improve-decide-orders-Effect as Effect,
-    improve-decide-orders-End as End, improve-decide-orders-Order as Order
-from Rattle.flat_ir.specs.Lemmas.Equations use
-    branch_step, computing_step, constant_step, jump_step, label_step, move_of_step, nothing_step,
-    only_computes, set_step, to_float_result
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Lemmas.Passes.Naming use IsLike
+from Rattle.flat.specs.Lemmas.Passes.Operands use IsAs
+from Rattle.flat.specs.Passes.Bypassing use
+    Decides, IsConstant, Knows, has_low_bytes, has_low_part, is_constant, is_extended, is_noted,
+    knows_nothing, verdict
+from Rattle.flat.specs.Passes.Tracing use bits_of
+from Rattle.flat.types use improve-thread-cells-Cell as Cell, improve-thread-cells-Known as Known
+from Rattle.flat_ir.specs.Lemmas.Equations use extend_result, insert_result
+from Rattle.flat_ir.specs.Lemmas.Positions use op_found
 from Rattle.flat_ir.specs.Meaning use
-    Move, State, changed, computed, giving, goes, has_class, jumping, move, next, onward, step
-from Rattle.flat_ir.specs.Program use gives_value, is_jump_to, is_label, op_at, target
-from Rattle.flat_ir.specs.Words use Word, ends_at, plain
+    State, compares_floats, goes, has_class, is_as, move, number, test, value, word
+from Rattle.flat_ir.specs.Operators use is_width, width_of, words_test
+from Rattle.flat_ir.specs.Program use IsShaped, Placement, Program, is_static, kind_at, op_at
+from Rattle.flat_ir.specs.Words use Word, inserted, low_part, plain, unless_blank
 from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Knowing use is_set_of
-from Rattle.flat_rules.specs.Lemmas.Moving use slides_then
-from Rattle.flat_rules.specs.Lemmas.Pointing use short_ends
-from Rattle.flat_stages.specs.Building use stays, steps
-from Rattle.flat_sweeping.specs.Lemmas.Targets use lands_ahead
+from Rattle.flat_rules.specs.Lemmas.Pointing use known_is_not_blank
+from Rattle.flat_rules.specs.Lemmas.Words use
+    Spells, number_in-low_part, number_spelled, plain_byte, spells_number
+from Rattle.flat_stages.specs.Building use IsSound, Slides, stays, steps
+from Rattle.mid.specs.Ops use compare
 from RattleFunction.Proofs.Blocks use by_test
+from RattleLanguage.Options use only_if
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleTables.Table use IsIn
 from native.Bool use eqb, leb, ltb
-from std.Bool use Bool, cond, false, true
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some, some-injective
+from std.Bool use Bool, false, ◌&&◌
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Option use none, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev after : (is_set : Bool) → Cell → (earlier : Option ℕ) → Option ℕ
-after is_set cell earlier = elim cell [
-  | Cell.Word bits ↦ cond is_set (some bits) earlier
-  | _ ↦ earlier
-]
+is_verdict : (condition width left right : ℕ) (it : Bool)
+    → verdict condition left right ≡ some it
+    → words_test condition (width_of width) left right ≡ some it
+unfolding compare
+is_verdict condition _ _ _ _ found =
+    by_test (eqb condition 4)
+      (λ is.
+        let same : condition ≡ 4 = grind_qf only is in rw same (grind_qf only (rw same at found)))
+      λ first.
+        by_test (eqb condition 5)
+          (λ is.
+            let same : condition ≡ 5 = grind_qf only is in
+            rw same (grind_qf only (rw same at found)))
+          λ second.
+            by_test (eqb condition 2)
+              (λ is.
+                let same : condition ≡ 2 = grind_qf only is in
+                rw same (grind_qf only (rw same at found)))
+              λ third.
+                by_test (eqb condition 3)
+                  (λ is.
+                    let same : condition ≡ 3 = grind_qf only is in
+                    rw same (grind_qf only (rw same at found)))
+                  λ last. absurd (cc only (rw (first, second, third, last) at found))
 
-mod _ (text : Text) (variable : ℕ) where
-  unfolding held_below
+inserted_bytes : (whole part above it : Word) (start width : ℕ)
+    → inserted whole start width part above ≡ it
+    → ((i : ℕ) → i < start → it i ≡ whole i) × (start ≡ 0 → (i : ℕ) → i < width → it i ≡ part i)
+inserted_bytes _ _ _ _ _ _ same = (λ i below. rw (← same) (grind_qf only below),
+    λ at_start i below.
+      let place : i - 0 ≡ i = omega only in rw (← same, at_start, place) (grind_qf only below))
 
-  none_held : (bound : ℕ) → held_below text (λ _. Cell.Empty) variable bound ≡ none
-  none_held zero = refl
-  none_held (suc bound) = none_held bound
+abbrev pub Begins : Word → Known → Type 0
+Begins it known = Spells known.bytes it known.bits
 
-  mod _ (cells : Cells) (count : ℕ) where
-    held_before : (cell : Cell) (bound : ℕ)
-        → bound ≤ count
-        → held_below text (changed cells count cell) variable bound
-          ≡ held_below text cells variable bound
-    held_before _ zero _ = refl
-    held_before cell (suc bound) early =
-        let other : eqb bound count ≡ false = grind_qf only early in
-        rw (other, held_before cell bound (omega only early))
+mod _ (program : Program) (placement : Placement) (symbol : ℕ → ℕ) where
+  pub data Forward : (from to : State) → Type 0 where
+    rests : {now : State} → Forward now now
+    advances : {now later last : State}
+        → move program placement now symbol ≡ goes (λ _. later)
+        → now.position < later.position
+        → Forward later last
+        → Forward now last
 
-    mod _ (rest : (index : ℕ) → count ≤ index → cells index ≡ Cell.Empty) where
-      pub held_beyond : (bound : ℕ)
-          → count ≤ bound
-          → held_below text cells variable bound ≡ held_below text cells variable count
-      held_beyond zero late = let same : count ≡ 0 = omega only late in rw same
-      held_beyond (suc bound) late =
-          by_test (eqb (suc bound) count)
-            (λ here. let same : count ≡ suc bound = grind_qf only here in rw same)
-            λ later.
-              let still : count ≤ bound = grind_qf only (late, later) in
-              rw (rest bound still) (held_beyond bound still)
+  pub forward_slides : {from to : State} → Forward from to → Slides program placement symbol from to
+  forward_slides rests = stays
+  forward_slides (advances is_move _ rest) = steps is_move (forward_slides rest)
 
-      held_after : (cell : Cell) (bound : ℕ)
-          → count < bound
-          → held_below text (changed cells count cell) variable bound
-            ≡ after
-                (is_set_of variable (text.op (text.start + count)))
-                cell
-                (held_below text cells variable count)
-      held_after _ zero never = absurd (omega only never)
-      held_after cell (suc bound) late =
-          by_test (eqb bound count)
-            (λ here.
-              let same : bound ≡ count = grind_qf only here in
-              let again : eqb count count ≡ true = grind_qf only in
-              rw (same, again, held_before cell count (omega only)))
-            λ later.
-              let still : count < bound = grind_qf only (late, later) in
-              rw (later, rest bound (omega only still)) (held_after cell bound still)
+  pub forward_then : {from now later : State}
+      → Forward from now
+      → move program placement now symbol ≡ goes (λ _. later)
+      → now.position < later.position
+      → Forward from later
+  forward_then rests is_move ahead = advances is_move ahead rests
+  forward_then (advances first grows rest) is_move ahead =
+      advances first grows (forward_then rest is_move ahead)
 
-      held_now : (cell : Cell)
-          → count < text.len
-          → held text (changed cells count cell) variable
-            ≡ after
-                (is_set_of variable (text.op (text.start + count)))
-                cell
-                (held text cells variable)
-      held_now cell inside =
-          held_after cell text.len inside
-          ∙ ap (after _ cell) (sym (held_beyond text.len (omega only inside)))
+  pub is_further : {from to : State} → Forward from to → from.position ≤ to.position
+  is_further rests = omega only
+  is_further (advances _ grows rest) = omega only (grows, is_further rest)
 
-mod _ (text : Text) (order : Order) (count : ℕ) (cells : Cells) (inside : count < text.len) where
-  abbrev here : Op
-  here = text.op (text.start + count)
+  pub forward_both :
+      {from now last : State} → Forward from now → Forward now last → Forward from last
+  forward_both rests later = later
+  forward_both (advances first grows rest) later = advances first grows (forward_both rest later)
 
-  mod _ (run : Run text order) (now : State) (at : At text run count cells now) where
-    is_here : op_at run.program now.position ≡ here
-    is_here =
-        ap (op_at run.program) at.position
-        ∙ run.is_shown.ops (text.start + count) (omega only inside)
+  pub one_way : {from one other : State}
+      → Forward from one
+      → Forward from other
+      → one.position ≡ other.position
+      → one ≡ other
+  one_way rests rests _ = refl
+  one_way rests (advances _ grows rest) same = absurd (omega only (grows, same, is_further rest))
+  one_way (advances _ grows rest) rests same = absurd (omega only (grows, same, is_further rest))
+  one_way (advances {later = a} {last = one} is_move _ rest) (advances {later = b} also _ more)
+        same =
+      let both : a ≡ b = cc only (
+        ap (λ own. elim own as (λ _. State) [ goes after ↦ after λ _. 0 | _ ↦ a ])
+          (sym is_move ∙ also)) in
+      one_way (subst (λ own. Forward own one) both rest) more same
 
-    moves : (own : Move)
-        → step run.program run.placement now run.symbol here ≡ some own
-        → move run.program run.placement now run.symbol ≡ own
-    moves own is_step =
-        move_of_step run.program run.placement now run.symbol own
-          (omega only (at.position, inside, run.is_shown.fits)) (at.holds.flags.0 ∙ run.starts.1)
-          (rw (at.holds.flags.4, run.starts.2))
-          (ap (step run.program run.placement now run.symbol) is_here ∙ is_step)
+abbrev pub Reads : Op → (index : ℕ) → Type 0
+Reads op index = (op.a ≡ index) ⊎ (op.b ≡ index)
 
-    -- The step has left this cell, and has changed nothing else that counts.
-    record Leaves (cell : Cell) (later : State) : Type 0 where
-      others : later ≡ record now {
-        position = suc now.position;
-        values = later.values;
-        variables = later.variables;
-        incoming = later.incoming;
-      }
-      values : (index : ℕ) → ¬ (index ≡ now.position) → later.values index ≡ now.values index
-      word : (bits : ℕ)
-          → cell ≡ Cell.Word bits
-          → (here.kind ≡ Kind.Set)
-            ⊎ (gives_value here.kind ≡ true) × (later.values now.position ≡ some (plain bits))
-      float : cell ≡ Cell.Float → later.values now.position ≡ some (float_of text here)
-      variables : (variable : ℕ)
-          → later.variables variable ≡ elim (after (is_set_of variable here) cell none) [
-            | some bits ↦ plain bits
-            | none ↦ now.variables variable
-          ]
-      incoming :
-          ((key : ℕ) → later.incoming key ≡ none)
-          ⊎ (later.incoming ≡ now.incoming) × ¬ (here.kind ≡ Kind.Branch)
+mod _ {old new : Program} (shaped : IsShaped old) (placement : Placement) (symbol : ℕ → ℕ) where
+  pub like_as : (s t : State) (index other : ℕ)
+      → t.base ≡ s.base
+      → IsLike old new index other
+      → (is_static (kind_at old index) ≡ false → t.values other ≡ s.values index)
+      → ¬ (kind_at old index ≡ Kind.Nothing)
+      → IsAs old new placement s t index other
+  like_as s t index other base like values real = record {
+    has_value = by_kind _ refl;
+    has_class = rw like.class;
+    is_any = like.is_any;
+  }
+    where
+      by_kind : (kind : Kind)
+          → kind_at old index ≡ kind
+          → value new placement t other ≡ value old placement s index
+      by_kind Kind.Nothing same = absurd (real same)
+      by_kind Kind.Constant same =
+          let fields = like.fields (rw same refl) in
+          rw (like.is_any, like.kind, same, fields.0, fields.1)
+      by_kind Kind.Frame same =
+          let fields = like.fields (rw same refl) in
+          rw (like.is_any, like.kind, same, fields.0, fields.1, base)
+      by_kind _ same = rw (like.is_any, like.kind, same, values (rw same refl))
 
-    variable_after : (is_set : Bool) (cell : Cell) (earlier : Option ℕ) (first own : Word)
-        → own ≡ elim earlier [ some bits ↦ plain bits | none ↦ first ]
-        → (elim (after is_set cell none) [ some bits ↦ plain bits | none ↦ own ])
-          ≡ elim (after is_set cell earlier) [ some bits ↦ plain bits | none ↦ first ]
-    variable_after true (Cell.Word _) _ _ _ _ = refl
-    variable_after false (Cell.Word _) _ _ _ same = same
-    variable_after _ Cell.Empty _ _ _ same = same
-    variable_after _ Cell.Float _ _ _ same = same
+mod _ {old : Program} (shaped : IsShaped old) (placement : Placement) (symbol : ℕ → ℕ) where
+  mod _ (now : State) (sound : IsSound old placement symbol now) where
+    constant_value : (index : ℕ)
+        → IsConstant old index
+        → (value old placement now index ≡ some (plain (bits_of (op_at old index))))
+          × (word old placement now index ≡ some (plain (bits_of (op_at old index))))
+    constant_value index ((later, class), kind) =
+        let real : eqb index 0 ≡ false = grind_qf only later in
+        let narrow : eqb (op_at old index).class 16 ≡ false = grind_qf only class in
+        rw (real, narrow, kind) (refl, refl)
 
-    advances : (cell : Cell) (later : State)
-        → Leaves cell later
-        → At text run (suc count) (changed cells count cell) later
-    advances cell later it = record {
-      position = ap (λ (s : State). s.position) it.others ∙ omega only at.position;
-      holds = record {
-        flags = rw it.others at.holds.flags;
-        outside = λ index out.
-            it.values index (omega only (out, at.position, inside)) ∙ at.holds.outside index out;
-        words = λ index bits found.
-            by_test (eqb index count)
-              (λ same.
-                let is_here : index ≡ count = grind_qf only same in
-                rw (is_here, ← at.position)
-                  (rw at.position (rw at.position at (it.word bits (rw same at found)))))
-              λ other.
-                rw (it.values (text.start + index) (grind_qf only (other, at.position)))
-                  (at.holds.words index bits (rw other at found));
-        floats = λ index found.
-            by_test (eqb index count)
-              (λ same.
-                let is_here : index ≡ count = grind_qf only same in
-                rw is_here (rw at.position at (it.float (rw same at found))))
-              λ other.
-                it.values (text.start + index) (grind_qf only (other, at.position))
-                ∙ at.holds.floats index (rw other at found);
-        variables = λ variable.
-            rw (held_now text variable cells count at.rest cell inside)
-              (it.variables variable ∙ variable_after _ cell _ _ _ (at.holds.variables variable));
-      };
-      rest = λ index late.
-          let other : eqb index count ≡ false = grind_qf only late in
-          rw other (at.rest index (omega only late));
-      is_cleared = λ _ starts key. elim it.incoming [
-        | inl none_came ↦ none_came key
-        | inr kept ↦
-            by_test (eqb count 0)
-              (λ first.
-                let same : text.start + count ≡ text.start = grind_qf only first in
-                absurd (kept.1 (rw same starts)))
-              λ later_on. rw kept.0 (at.is_cleared (grind_qf only later_on) starts key)
-      ];
-    }
+    is_later : (index : ℕ) → ¬ (kind_at old index ≡ Kind.Constant) → eqb index 0 ≡ false
+    is_later index other =
+        by_test (eqb index 0)
+          (λ first.
+            let same : index ≡ 0 = grind_qf only first in
+            absurd (other (rw (same, op_found old 0 _ shaped.starts_with_any))))
+          λ later. later
 
-    leaves_nothing : (later : State)
-        → (later ≡ next run.program run.placement now) × ¬ (here.kind ≡ Kind.Branch)
-          ⊎ (later ≡ onward run.program run.placement now)
-        → Leaves Cell.Empty later
-    leaves_nothing _ (inl (same, other)) = rw same (record {
-      others = refl;
-      values = λ _ _. refl;
-      word = λ _ never. absurd (cc only never);
-      float = λ never. absurd (cc only never);
-      variables = λ _. refl;
-      incoming = inr (refl, other);
-    })
-    leaves_nothing _ (inr same) = rw same (record {
-      others = refl;
-      values = λ _ _. refl;
-      word = λ _ never. absurd (cc only never);
-      float = λ never. absurd (cc only never);
-      variables = λ _. refl;
-      incoming = inl λ _. refl;
-    })
+    was_extended : (index : ℕ) (it : Word)
+        → (kind_at old index ≡ Kind.Extend) × ((op_at old index).x ≡ 0)
+        → value old placement now index ≡ some it
+        → let op = op_at old index in
+          (source : Word) × (value old placement now op.a ≡ some source)
+          × ((0 < op.width) × (op.width ≤ 8))
+          × (it ≡ unless_blank op.width source (low_part op.width source (plain 0)))
+    was_extended index it (kind, unsigned) found =
+        let op = op_at old index in
+        let real = is_later index λ never. cc only (never, kind) in
+        let made =
+          sym (extend_result old placement now symbol op kind)
+          ∙ sound.are_computed index it (rw (real, kind) at found) (rw kind refl) in
+        let (_, valid, rest) = bind_found (only_if (is_width op.width && leb op.x 1) tt) _ made in
+        let (source, has, same) = bind_found (word old placement now op.a) _ rest in
+        let (_, _, is_value) = bind_found (only_if (is_as old placement false op.a) tt) _ has in
+        (source, is_value, grind_qf only (only_if_found _ tt valid).0,
+          sym (some-injective _ _ (rw unsigned at same)))
 
-    abbrev given : Word → State
-    given = giving run.program run.placement now (onward run.program run.placement now)
+    was_inserted : (index : ℕ) (it : Word)
+        → kind_at old index ≡ Kind.Insert
+        → value old placement now index ≡ some it
+        → let op = op_at old index in
+          (whole : Word) × (part : Word) × (word old placement now op.a ≡ some whole)
+          × (word old placement now op.b ≡ some part)
+          × ((i : ℕ) → i < op.x → it i ≡ whole i)
+          × (op.x ≡ 0 → (i : ℕ) → i < op.width → it i ≡ part i)
+    was_inserted index it kind found =
+        let op = op_at old index in
+        let real : eqb index 0 ≡ false =
+          by_test (eqb index 0)
+            (λ first.
+              let same : index ≡ 0 = grind_qf only first in
+              absurd (cc only (rw (same, op_found old 0 _ shaped.starts_with_any) at kind)))
+            λ other. other in
+        let made =
+          sym (insert_result old placement now symbol op kind)
+          ∙ sound.are_computed index it (rw (real, kind) at found) (rw kind refl) in
+        let (_, _, rest) =
+          bind_found (only_if (ltb 0 op.width && ltb op.width 8 && leb (op.x + op.width) 8) tt) _
+            made in
+        let (whole, first, more) = bind_found (word old placement now op.a) _ rest in
+        let (part, second, same) = bind_found (word old placement now op.b) _ more in
+        let (low, own) = inserted_bytes whole part _ it op.x op.width (some-injective _ _ same) in
+        (whole, part, first, second, low, own)
 
-    stores : (it : Word)
-        → only_computes here.kind ≡ true
-        → computed run.program run.placement now run.symbol here ≡ some it
-        → has_class run.program run.placement now here it ≡ true
-        → move run.program run.placement now run.symbol ≡ goes λ _. given it
-    stores _ computes result class =
-        moves _ (
-          computing_step run.program run.placement now run.symbol here computes
-          ∙ rw (result, class))
+    mod _ {cells : List Cell}
+        (noted : (it : Cell)
+          → IsIn it cells
+          → (own : Word) → value old placement now it.old ≡ some own
+          → Begins own it.known) where
+      pub is_known : {index : ℕ} {known : Known}
+          → Knows old cells index known
+          → (own : Word) → value old placement now index ≡ some own
+          → Begins own known
+      is_known knows_nothing _ _ = λ _ never. absurd (omega only never)
+      is_known {index} (is_constant is) _ found =
+          rw (← some-injective _ _ (sym (constant_value index is).0 ∙ found))
+            λ i _. plain_byte _ i none
+      is_known (is_noted it listed same) own found = noted it listed own (rw same found)
+      is_known {index} (has_low_bytes kind is) own found =
+          let (_, _, first, _, low, _) = was_inserted index own kind found in
+          let same = some-injective _ _ (sym (constant_value _ is).1 ∙ first) in
+          λ i below. rw (low i below, ← same) (plain_byte _ i none)
+      is_known {index} (has_low_part (kind, at_start) is) own found =
+          let (_, _, _, second, _, low) = was_inserted index own kind found in
+          let same = some-injective _ _ (sym (constant_value _ is).1 ∙ second) in
+          λ i below. rw (low at_start i below, ← same) (plain_byte _ i none)
+      is_known {index} (is_extended source _ kind inner (enough, is_bits)) own found =
+          let width = (op_at old index).width in
+          let (whole, has, fits, same) = was_extended index own kind found in
+          let number =
+            number_spelled width source.bits whole
+              λ i below. is_known inner whole has i (omega only (below, enough)) in
+          rw (same, is_bits,
+              known_is_not_blank width _ whole {whole = width} (fits.0, omega only) number)
+            (spells_number 8 _ _ (number_in-low_part width _ whole fits.1 number)).0
 
-    elsewhere : (it : Word) (index : ℕ)
-        → ¬ (index ≡ now.position)
-        → (given it).values index ≡ now.values index
-    elsewhere _ index other =
-        let apart : eqb index now.position ≡ false = grind_qf only other in rw apart
+      known_number : {index : ℕ} {known : Known} (width n : ℕ)
+          → Knows old cells index known
+          → width ≤ known.bytes
+          → number old placement now width index ≡ some n
+          → n ≡ known.bits % 256 ^ width
+      known_number {index} {known} width _ knows enough found =
+          let (own, is_word, has) = bind_found (word old placement now index) _ found in
+          let (_, _, is_value) =
+            bind_found (only_if (is_as old placement false index) tt) _ is_word in
+          some-injective _ _ (
+            sym has
+            ∙ number_spelled width known.bits own
+                λ i below. is_known knows own is_value i (omega only (below, enough)))
 
-    right_here : (it : Word) → (given it).values now.position ≡ some it
-    right_here _ = let same : eqb now.position now.position ≡ true = grind_qf only in rw same
-
-  pub passes :
-      (here.kind ≡ Kind.Nothing) ⊎ (here.kind ≡ Kind.Constant) ⊎ (here.kind ≡ Kind.Label)
-      → Does text order count cells (Effect.Gives Cell.Empty)
-  passes (inl kind) run now at = (_,
-      moves run now at _ (nothing_step run.program run.placement now run.symbol here kind),
-      advances run now at _ _
-        (leaves_nothing run now at _ (inl (refl, λ never. cc only (kind, never)))))
-  passes (inr (inl kind)) run now at = (_,
-      moves run now at _ (constant_step run.program run.placement now run.symbol here kind),
-      advances run now at _ _
-        (leaves_nothing run now at _ (inl (refl, λ never. cc only (kind, never)))))
-  passes (inr (inr kind)) run now at = (_,
-      moves run now at _ (label_step run.program run.placement now run.symbol here kind),
-      advances run now at _ _ (leaves_nothing run now at _ (inr refl)))
-
-  pub falls :
-      here.kind ≡ Kind.Branch
-      → Answers text order count cells here false
-      → Does text order count cells (Effect.Gives Cell.Empty)
-  falls kind answers run now at = (onward run.program run.placement now,
-      moves run now at _
-        (branch_step run.program run.placement now run.symbol here kind ∙ rw (answers run now at)),
-      advances run now at _ _ (leaves_nothing run now at _ (inr refl)))
-
-  leaps : (run : Run text order) (now : State)
-      → At text run count cells now
-      → is_jump_to here.c here ≡ true
-      → step run.program run.placement now run.symbol here
-        ≡ jumping run.program run.placement now here.c
-      → some (move run.program run.placement now run.symbol)
-        ≡ jumping run.program run.placement now here.c
-  leaps run now at is_jump is_step =
-      let (_, lands) =
-        run.is_shaped.jumps_land here.c now.position (rw (is_here run now at) is_jump) in
-      rw lands (ap some (moves run now at _ (is_step ∙ rw lands)))
-
-  pub jumps : here.kind ≡ Kind.Jump → Does text order count cells (Effect.Jumps here.c)
-  jumps kind =
-      let is_jump : is_jump_to here.c here ≡ true = rw kind (grind_qf only) in
-      (is_jump,
-        λ run now at.
-          leaps run now at is_jump (jump_step run.program run.placement now run.symbol here kind))
-
-  pub branches :
-      here.kind ≡ Kind.Branch
-      → Answers text order count cells here true
-      → Does text order count cells (Effect.Jumps here.c)
-  branches kind answers =
-      let is_jump : is_jump_to here.c here ≡ true = rw kind (grind_qf only) in
-      (is_jump,
-        λ run now at. leaps run now at is_jump (
-          branch_step run.program run.placement now run.symbol here kind ∙ rw (answers run now at)))
-
-  pub sets : (bits : ℕ)
-      → (here.kind ≡ Kind.Set) × (text.is_float here.c ≡ false) × (0 < here.a)
-      → IsWord text order count cells here.a bits
-      → Does text order count cells (Effect.Gives (Cell.Word bits))
-  sets bits (kind, side, positive) is_word run now at =
-      let later = record (onward run.program run.placement now) {
-        variables = changed now.variables here.c (plain bits);
-      } in
-      let other : eqb here.a 0 ≡ false = grind_qf only positive in
-      (later,
-        moves run now at _ (
-          set_step run.program run.placement now run.symbol here kind
-          ∙ rw (run.is_shown.floats, side, (is_word run now at).0, (is_word run now at).1, other)),
-        advances run now at _ later (record {
-          others = refl;
-          values = λ _ _. refl;
-          word = λ _ _. inl kind;
-          float = λ never. absurd (cc only never);
-          variables = λ variable.
-              by_test (eqb variable here.c)
-                (λ same.
-                  let turned : eqb here.c variable ≡ true = grind_qf only same in
-                  rw (kind, same, turned))
-                λ apart.
-                  let turned : eqb here.c variable ≡ false = grind_qf only apart in
-                  rw (kind, apart, turned);
-          incoming = inl λ _. refl;
-        }))
-
-  pub gives : (bits : ℕ)
-      → gives_word here.kind ≡ true
-      → (here.class ≤ 8) × (bits < 256 ^ here.class)
-      → Computes text order count cells here bits
-      → Does text order count cells (Effect.Gives (Cell.Word bits))
-  gives bits kind (class, small) result run now at =
-      let ends = short_ends here.class bits none small in
-      (given run now at (plain bits),
-        stores run now at _ (grind_qf only kind) (result run now at)
-          (rw ends (grind_qf only (kind, class))),
-        advances run now at _ _ (record {
-          others = refl;
-          values = elsewhere run now at _;
-          word = λ own same.
-              let is_own : bits ≡ own = cc only same in
-              inr (grind_qf only kind, rw (← is_own) (right_here run now at _));
-          float = λ never. absurd (cc only never);
-          variables = λ variable.
-              let other : is_set_of variable here ≡ false = grind_qf only kind in rw other;
-          incoming = inl λ _. refl;
-        }))
-
-  pub makes_float :
-      IsFloatConstant text here
-      → IsWord text order count cells here.a (bits_of (text.op here.a))
-      → Does text order count cells (Effect.Gives Cell.Float)
-  makes_float it is_word run now at =
-      let later : eqb here.a 0 ≡ false = grind_qf only it.source.0 in
-      (given run now at (float_of text here),
-        stores run now at _ (rw it.kind.0)
-          (to_float_result run.program run.placement now run.symbol here it.kind.0
-            ∙ rw (it.kind.2, (is_word run now at).0, (is_word run now at).1, later))
-          (rw (it.kind.0, it.kind.1)),
-        advances run now at _ _ (record {
-          others = refl;
-          values = elsewhere run now at _;
-          word = λ _ never. absurd (cc only never);
-          float = λ _. right_here run now at _;
-          variables = λ _. refl;
-          incoming = inl λ _. refl;
-        }))
-
-  -- ## Runs
-
-  mod _ (reached : IsReached text order count cells) where
-    pub goes_on : (cell : Cell)
-        → Does text order count cells (Effect.Gives cell)
-        → IsReached text order (suc count) (changed cells count cell)
-    goes_on _ does run =
-        let (now, slides, at) = reached run in
-        let (later, is_move, still) = does run now at in
-        (later, slides_then _ _ _ slides (steps is_move stays), still)
-
-    landed : (run : Run text order) (now : State) (to : ℕ)
-        → Holds text run cells now
-        → Holds text run cells (record (onward run.program run.placement now) { position = to })
-    landed _ _ _ holds = record {
-      flags = holds.flags;
-      outside = holds.outside;
-      words = holds.words;
-      floats = holds.floats;
-      variables = holds.variables;
-    }
-
-    pub hops : (label landing : ℕ)
-        → Does text order count cells (Effect.Jumps label)
-        → (count < landing) × (landing < text.len)
-        → is_label label (text.op (text.start + landing)) ≡ true
-        → IsReached text order landing cells
-    hops label landing (_, does) (ahead, within) is_it run =
-        let (now, slides, at) = reached run in
-        let to = text.start + landing in
-        let lands : target run.program now.position label ≡ some to =
-          lands_ahead run.program run.is_shaped now.position label to
-            (omega only (at.position, ahead))
-            (rw (run.is_shown.ops to (omega only within)) is_it) in
-        (record (onward run.program run.placement now) { position = to },
-          slides_then _ _ _ slides
-            (steps (some-injective _ _ (rw lands at (does run now at))) stays),
-          record {
-            position = refl;
-            holds = landed run now to at.holds;
-            rest = λ index late. at.rest index (omega only (late, ahead));
-            is_cleared = λ _ _ _. refl;
-          })
-
-    pub leaves : (label : ℕ)
-        → Does text order count cells (Effect.Jumps label)
-        → Finishes text order cells (End.Leaves label)
-    leaves label (is_jump, does) run =
-        let (now, slides, at) = reached run in
-        let (to, lands) =
-          run.is_shaped.jumps_land label now.position (rw (is_here run now at) is_jump) in
-        (record (onward run.program run.placement now) { position = to },
-          slides_then _ _ _ slides
-            (steps (some-injective _ _ (rw lands at (does run now at))) stays),
-          landed run now to at.holds, λ _ _. refl, (text.start + count, omega only inside, is_jump,
-          rw at.position at lands))
-
-mod _ (text : Text) (order : Order) where
-  pub begins : IsReached text order 0 λ _. Cell.Empty
-  begins run = (run.first, stays,
-      record {
-        position = omega only run.starts.0;
-        holds = record {
-          flags = (refl, refl, refl, refl, refl, refl);
-          outside = λ _ _. refl;
-          words = λ _ _ never. absurd (cc only never);
-          floats = λ _ never. absurd (cc only never);
-          variables = λ variable. rw (none_held text variable text.len);
-        };
-        rest = λ _ _. refl;
-        is_cleared = λ never. absurd (omega only never);
-      })
-
-  pub falls_out :
-      (cells : Cells) → IsReached text order text.len cells → Finishes text order cells End.Falls
-  falls_out _ reached run =
-      let (now, slides, at) = reached run in
-      (now, slides, at.holds, at.is_cleared run.is_shown.fits.1, at.position)
+      pub is_decided : {op : Op} {is_taken : Bool} (answer : Bool)
+          → Decides old cells op is_taken
+          → test old placement now op ≡ some answer
+          → answer ≡ is_taken
+      is_decided {op} {is_taken} _ decides found =
+          let words : (eqb (op_at old op.a).class 16 ≡ false)
+              × (eqb (op_at old op.b).class 16 ≡ false) =
+            grind_qf only decides.are_words in
+          let plainly : compares_floats old placement op ≡ false = rw (words.0, words.1) in
+          let (_, _, both) = bind_found (only_if (is_width op.width) tt) _ (rw plainly at found) in
+          let (x, first, rest) = bind_found (number old placement now op.width op.a) _ both in
+          let (y, second, tested) = bind_found (number old placement now op.width op.b) _ rest in
+          some-injective _ _ (
+            sym tested
+            ∙ ap (λ left. words_test op.x (width_of op.width) left y)
+                (known_number op.width x decides.are_known.0 decides.are_enough.0 first)
+            ∙ ap (words_test op.x (width_of op.width) _)
+                (known_number op.width y decides.are_known.1 decides.are_enough.1 second)
+            ∙ is_verdict op.x op.width _ _ is_taken decides.answer)

@@ -1,624 +1,313 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Steps of the builder, as steps of the walk.
+-- A switch's arms, and a switch on a constant.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.specializer.specs.Internal.Building use
-    Advances, GainsExits as Gains, IsBlockAt, IsBrought, IsSound, nothing_stored, state_of
+from Rattle.specializer.specs.Internal.Building use HasBits, state_of
 from Rattle.specializer.specs.Internal.Copying use
-    AreReached, ForeseesOnly, Goes, IsAssigned, IsFrameOf, IsKnownAddress, IsOn, IsPlaced,
-    IsWritten, Job, Keeps, Narrows, Place, Route, Source, Suits, bound_in, declarations, ending,
-    frame_in, is_control, with_binding
-from Rattle.specializer.specs.Internal.Tables use instruction_of
-from Rattle.specializer.specs.Internal.Terms.Steps use Grows
-from Rattle.specializer.specs.Internal.Terms.Table use IsTable
-from Rattle.specializer.specs.Lemmas.Builder.Terms use still_has_value
-from Rattle.specializer.specs.Lemmas.Building use
-    advances_itself, advances_then, seen_earlier, terms_are_sound
-from Rattle.specializer.specs.Lemmas.Terms.Growing use grows_trans, still_bounded
-from Rattle.specializer.specs.Lemmas.Walk.Keeping use
-    address_stays, block_between, keeps_then, still_laid, still_receives, store_then, target_between
-from Rattle.specializer.specs.Lemmas.Walk.Sources use has_variables
+    CanGo, Goes, IsFrameOf, IsPlaced, IsWritten, Job, Place, Route, SkipsTo, Source, frame_in,
+    value_for, visit_of
+from Rattle.specializer.specs.Internal.Tables use tables_of
+from Rattle.specializer.specs.Lemmas.Building use store_begins
+from Rattle.specializer.specs.Lemmas.Walk.Keeping use keeps_inside, keeps_itself
+from Rattle.specializer.specs.Lemmas.Walk.Leaving use goes_over
+from Rattle.specializer.specs.Lemmas.Walk.Nesting use IsCut, is_cut
+from Rattle.specializer.specs.Lemmas.Walk.Rows use IsStatement, operand_is_earlier
+from Rattle.specializer.specs.Lemmas.Walk.Sequences use EndsAt, skips_body
+from Rattle.specializer.specs.Lemmas.Walk.Sources use is_bound
+from Rattle.specializer.specs.Lemmas.Walk.Stepping use reached_none
 from Rattle.specializer.specs.Types.Builder use Builder
 from Rattle.specializer.specs.Types.Graph use Graph
-from Rattle.specializer.specs.Types.Terms use Terms
 from Rattle.specializer.specs.Types.WalkWalker use Walker
-from Rattle.specializer.types use code-Instruction as Row-Instruction, walk-Frame as Own-Frame
-from Rattle.specializer_rules.specs.Alike use IsFolded
-from Rattle.specializer_rules.specs.Building use
-    Expects, IsOpenAt, KeepsOpen, Lasts, Spares, State, World, is_lasting, no_index
-from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use lasts_then, like_then
-from Rattle.specializer_rules.specs.Lemmas.Building.Listing use op_is_inside
-from Rattle.specializer_rules.specs.Lemmas.Visiting.Sending use sends_nothing, sends_then
-from Rattle.specializer_rules.specs.Moves use with_row
-from Rattle.specializer_rules.specs.Open use IsTargeted, row
-from Rattle.specializer_rules.specs.Sending use Sends
-from Rattle.specializer_rules.specs.Source use closes, opens
-from Rattle.specializer_rules.specs.Visiting use
-    Ending, IsReturnedTo, itself, joined, last, threaded, variable_of
-use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Body
-from RattleLanguage.Types use Declarations
-from RattleLists.Cases use same_found
-from RattleLists.Elements use at_below, at_end, at_other, at_set, is_below, or_is
-from RattleSpecializer.Code use Instruction, Op, blank, is_address, reached
-from RattleSpecializer.Meaning use Frame, Steps, Target, also, at
-from RattleTables.Table use IsIn
-from native.List use get_elem?, get_or, length, length-map, length-set, set
-from std.Bool use false≢true, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, some
+from Rattle.specializer.types use walk-Frame as Own-Frame
+from Rattle.specializer_rules.specs.Building use no_index
+from Rattle.specializer_rules.specs.Lemmas.Alike.Inverting use body_in_order, is_over
+from Rattle.specializer_rules.specs.Lemmas.Building.Lasting use begins_then
+from Rattle.specializer_rules.specs.Lemmas.Visiting.Arms use
+    AreArms, arms_of, ends_before, ends_switch, this_arm
+from Rattle.specializer_rules.specs.Lemmas.Visiting.Going use IsLive
+from Rattle.specializer_rules.specs.Lemmas.Visiting.Returning use same_arm
+from Rattle.specializer_rules.specs.Lemmas.Visiting.Switches use
+    arm_body, arms_are_listed, leaves_arm, takes_arm
+from Rattle.specializer_rules.specs.Moves use HasArms, arm_of
+from Rattle.specializer_rules.specs.Source use closes
+from Rattle.specializer_rules.specs.Visiting use IsAt, bound, into_arm
+from RattleLanguage.Syntax use ◌⨾◌
+from RattleLists.Elements use is_below, mapped_at
+from RattleLists.Naming use with_value
+from RattleSpecializer.Code use Constant, Instruction, Op
+from RattleSpecializer.Meaning use Frame, Spells, at
+from native.Bool use ltb
+from native.List use length
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev or_none : Option ℕ → ℕ
-or_none (some value) = value
-or_none none = no_index
-
-same_or : (a b : List ℕ) (index : ℕ)
-    → get_elem? a index ≡ get_elem? b index
-    → get_or a index no_index ≡ get_or b index no_index
-same_or a b index same = or_by a index ∙ ap or_none same ∙ sym (or_by b index)
-  where
-    or_by : (all : List ℕ) (at : ℕ) → get_or all at no_index ≡ or_none (get_elem? all at)
-    or_by [] _ = refl
-    or_by (_ ∷ _) zero = refl
-    or_by (_ ∷ rest) (suc at) = or_by rest at
-
-abbrev pub IsOld : (old new : Builder) (Added : Row-Instruction → Type 0) → Type 0
-IsOld old new Added =
-    (it : Row-Instruction) → IsIn it new.out → IsBrought it → IsIn it old.out ⊎ Added it
-
--- The builder has moved on, with no new variable.
-pub record Stepped (all : Declarations) (old new : Builder) (below : ℕ)
-    (Touched Gained : ℕ → Type 0) (Added : Row-Instruction → Type 0) : Type 0 where
-  pub sound : IsSound all new
-  pub advances : Advances old new below
-  pub gains : Gains old new Gained
-  pub trail : length old.trail ≤ length new.trail
-  pub count : length new.variables ≡ length old.variables
-  pub spares : Spares (state_of old) (state_of new) Touched
-  pub leaves : IsOld old new Added
-
-abbrev pub Nothing : {A : Type 0} → A → Type 0
-Nothing _ = ⊥
-
-pub stepped_then :
-    {all : Declarations} {a b c : Builder} {below : ℕ} {Touched Gained : ℕ → Type 0}
-    {Added : Row-Instruction → Type 0}
-    → below ≤ 2 ^ 32
-    → Stepped all a b (2 ^ 32) Nothing Nothing Nothing
-    → Stepped all b c below Touched Gained Added
-    → Stepped all a c below Touched Gained Added
-stepped_then {b = b} {below = below} small one two = record {
-  sound = two.sound;
-  advances = advances_then below (small, omega only) (inl one.trail) one.advances two.advances;
-  gains = λ target used. elim (two.gains target used) [
-    | inl before ↦ elim (one.gains target before) [
-      | inl first ↦ inl first
-      | inr never ↦ absurd never
-    ]
-    | inr gained ↦ inr gained
-  ];
-  trail = omega only (one.trail, two.trail);
-  count = two.count ∙ one.count;
-  spares = λ mark number entry (p, q) spared untouched.
-      let long : mark ≤ length b.trail = omega only (p, one.trail) in
-      two.spares mark number entry (long, q) spared
-        (one.spares mark number entry (p, long) (λ never. never) untouched);
-  leaves = λ it listed is. elim (two.leaves it listed is) [
-    | inl before ↦ elim (one.leaves it before is) [
-      | inl first ↦ inl first
-      | inr never ↦ absurd never
-    ]
-    | inr added ↦ inr added
-  ];
-}
-
-pub stepped_more :
-    {all : Declarations} {a b : Builder} {below : ℕ} (Touched Gained : ℕ → Type 0)
-    (Added : Row-Instruction → Type 0)
-    → Stepped all a b below Nothing Nothing Nothing
-    → Stepped all a b below Touched Gained Added
-stepped_more _ _ _ it = record {
-  sound = it.sound;
-  advances = it.advances;
-  gains = λ target used. elim (it.gains target used) [ inl p ↦ inl p | inr never ↦ absurd never ];
-  trail = it.trail;
-  count = it.count;
-  spares = λ mark number entry p _. it.spares mark number entry p λ never. never;
-  leaves = λ row p q. elim (it.leaves row p q) [ inl r ↦ inl r | inr never ↦ absurd never ];
-}
-
-pub knowing_the_same : (old new : Builder)
-    → (new.variables ≡ old.variables) × (new.trail ≡ old.trail)
-    → Spares (state_of old) (state_of new) Nothing
-knowing_the_same _ _ (variables, trail) _ _ _ _ _ untouched = rw (variables, trail) untouched
-
--- What is known of variables is as it was.
-pub quiet_step :
-    {all : Declarations} {old new : Builder} {below : ℕ} {Gained : ℕ → Type 0}
-    {Added : Row-Instruction → Type 0}
-    → IsSound all new × Advances old new below × Gains old new Gained
-    → (new.variables ≡ old.variables) × (new.trail ≡ old.trail)
-    → IsOld old new Added
-    → Stepped all old new below Nothing Gained Added
-quiet_step {old = old} {new} (sound, advances, gains) same leaves = record {
-  sound = sound;
-  advances = advances;
-  gains = gains;
-  trail = rw same.1 (omega only);
-  count = ap length same.0;
-  spares = knowing_the_same old new same;
-  leaves = leaves;
-}
-
-pub no_step : {all : Declarations} (b : Builder)
-    → IsSound all b
-    → Stepped all b b (2 ^ 32) Nothing Nothing Nothing
-no_step b sound =
-    quiet_step (sound, advances_itself b (2 ^ 32), λ _ p. inl p) (refl, refl) λ _ p _. inl p
-
-pub terms_step : {all : Declarations} (old new : Builder)
-    → IsSound all old
-    → (new ≡ record old { terms = new.terms }) × (new.terms.own ≡ old.terms.own)
-    → IsTable all new.terms × Grows old.terms new.terms
-    → Stepped all old new (2 ^ 32) Nothing Nothing Nothing
-terms_step {all} old new sound (same, own) (table, grows) =
-    subst (λ it. Stepped all old it (2 ^ 32) Nothing Nothing Nothing) (sym same)
-      (quiet_step (terms_are_sound all old sound new.terms (table, grows, own)) (refl, refl)
-        λ _ p _. inl p)
-
-pub is_pushed : (world : World) (state : State) (it : Instruction)
-    → Expects world (with_row state it)
-    → (is_lasting it.op ≡ true) × ¬ (it.op ≡ Op.loop)
-    → (at world.frame (length state.out) ≡ it) × (length state.out < length world.frame.listing)
-is_pushed world state it expects (lasting, no_loop) =
-    let (now, there, same) = expects.rows (length state.out) it (at_end state.out it) lasting in
-    (or_is world.frame.listing _ blank there
-        ∙ (elim same [ inl is ↦ is | inr (never, _) ↦ absurd (no_loop never) ]),
-      is_below world.frame.listing _ there)
-
-pub stays_block : (old new : State) (block : ℕ)
-    → Lasts old new
-    → (row old.out block).op ≡ Op.block
-    → IsOpenAt new.out block
-    → (row new.out block).op ≡ Op.block
-stays_block _ _ block lasts is_block now = elim (lasts.blocks block is_block).1 [
-  | inl (same, _) ↦ same
-  | inr gone ↦ absurd (false≢true (rw gone at now.is_one))
-]
-
--- Nothing is returned in this step.
-pub sends_none : (world : World) (ending : Ending) (old new : Builder) {below : ℕ}
-    → ((block : ℕ)
-        → IsReturnedTo ending block
-        → IsBlockAt old block
-          × (below < 2 ^ 32 → block < below)
-          × (IsTargeted (state_of new).out block → IsTargeted (state_of old).out block))
-    → Advances old new below
-    → Sends world ending (state_of old) (state_of new)
-sends_none world (threaded number done test) old new blocks advances =
-    sends_nothing world (threaded number done test) (state_of old) (state_of new) advances.lasts
-      λ block is.
-        let ((is_open, is_block), early, same) = blocks block is in
-        (advances.types block is_block (
-            stays_block (state_of old) (state_of new) block advances.lasts is_block
-              (advances.opens block early is_open)),
-          same)
-sends_none _ itself _ _ _ _ = λ _ never. absurd never
-sends_none _ last _ _ _ _ = λ _ never. absurd never
-sends_none _ (joined _ _) _ _ _ _ = λ _ never. absurd never
-
-pub sends_quietly : (world : World) (ending : Ending) (old new : Builder)
-    → ((block : ℕ) → IsReturnedTo ending block → IsBlockAt old block)
-    → Advances old new (2 ^ 32) × Gains old new Nothing
-    → Sends world ending (state_of old) (state_of new)
-sends_quietly world ending old new blocks (advances, gains) =
-    sends_none world ending old new
-      (λ block is. (blocks block is, λ never. absurd (omega only never),
-        λ used. elim (gains block used) [ inl before ↦ before | inr never ↦ absurd never ]))
-      advances
-
-pub forgets_store : {all : Declarations} (b : Builder)
-    → IsSound all b
-    → IsSound all (record b { stored = nothing_stored })
-forgets_store _ it = record {
-  table = it.table;
-  stocked = it.stocked;
-  built = it.built;
-  has_flags = it.has_flags;
-  listed = it.listed;
-}
-
-pub forgetting : {below : ℕ} (old new : Builder)
-    → Advances old new below
-    → Advances old (record new { stored = nothing_stored }) below
-forgetting _ _ it = record {
-  terms = it.terms;
-  own = it.own;
-  store = it.store;
-  instructions = it.instructions;
-  lasts = record {
-    rows = it.lasts.rows;
-    blocks = it.lasts.blocks;
-    variables = it.lasts.variables;
-    store = it.lasts.store;
-    untouched = it.lasts.untouched;
-  };
-  types = it.types;
-  opens = it.opens;
-  floor = it.floor;
-  first_list = it.first_list;
-}
-
-mod _ {g : Graph} (job : Job g) where
-  pub still_reached : {IsUsed : Type 0} (old new : Builder) (address : ℕ)
-      → Lasts (state_of old) (state_of new)
-      → Grows old.terms new.terms
-      → IsKnownAddress job old address IsUsed
-      → IsKnownAddress job new address IsUsed
-  still_reached old new address lasts grows it =
-      let inside : address < length (state_of old).out =
-        omega only (it.is_address.0, length-map old.out instruction_of) in
-      let (same, still_inside) =
-        address_stays (state_of old) (state_of new) lasts address inside it.is_address.1 in
-      record {
-        is_address =
-            (omega only (still_inside, length-map new.out instruction_of), rw same it.is_address.1);
-        has_value = rw same (still_has_value _ grows it.has_value);
-        is_laid = λ used. rw same (still_laid job _ grows (it.is_laid used));
-        is_bounded =
-            λ used. rw same (still_bounded grows.graph _ _ grows.shapes _ (it.is_bounded used));
-      }
-
-  pub still_suits : (w : Walker) {old new : Terms} (it : Row-Instruction)
-      → Grows old new
-      → Suits job w old it
-      → Suits job w new it
-  still_suits _ it grows suits is =
-      let (leaf, valued) = suits is in
-      (leaf,
-        λ folded.
-          let (base, part) = valued folded in
-          (still_has_value it.c grows base, still_has_value it.ty grows part))
-
-  written_by : {w : Walker} {old new : Builder} {below : ℕ} {Added : Row-Instruction → Type 0}
-      → IsWritten job w old
-      → IsSound (declarations job) new × Advances old new below
-      → length new.variables ≡ length old.variables
-      → IsOld old new Added
-      → ((it : Row-Instruction) → Added it → Suits job w new.terms it)
-      → IsWritten job w new
-  written_by {w} {old} {new} written (sound, advances) count leaves suits = record {
-    sound = sound;
-    terms = grows_trans written.terms advances.terms;
-    store = store_then written.store advances.store;
-    instructions = advances.instructions ∙ written.instructions;
-    first_list = advances.first_list ∙ written.first_list;
-    floor = advances.floor ∙ written.floor;
-    room = written.room;
-    variables = λ number entry there.
-        let inside : number < length (state_of old).variables =
-          omega only (is_below (state_of new).variables number there, count,
-            length-map new.variables _, length-map old.variables _) in
-        let (earlier, was) = at_below (state_of old).variables number inside in
-        let (later, is, same) = advances.lasts.variables number earlier was in
-        rw (same_found there is, same)
-          (still_laid job earlier.ty advances.terms (written.variables number earlier was));
-    rows = λ it listed is. elim (leaves it listed is) [
-      | inl earlier ↦ still_suits w it advances.terms (written.rows it earlier) is
-      | inr added ↦ suits it added is
-    ];
-    are_few = omega only (written.are_few, count);
-    apart = written.apart;
-  }
-
-  pub still_written :
-      {w : Walker} {old new : Builder} {below : ℕ} {Touched Gained : ℕ → Type 0}
-      {Added : Row-Instruction → Type 0}
-      → IsWritten job w old
-      → Stepped (declarations job) old new below Touched Gained Added
-      → ((it : Row-Instruction) → Added it → Suits job w new.terms it)
-      → IsWritten job w new
-  still_written written step = written_by written (step.sound, step.advances) step.count step.leaves
-
-  pub written_after : {w : Walker} {old new : Builder} {below : ℕ}
-      → IsWritten job w old
-      → IsSound (declarations job) new × Advances old new below
-      → length new.variables ≡ length old.variables
-      → IsOld old new Nothing
-      → IsWritten job w new
-  written_after written moved count leaves =
-      written_by written moved count leaves λ _ never. absurd never
-
-mod _ {g : Graph} (job : Job g) (source : Source job) (own : Own-Frame) (route : Route) where
+mod _ {g : Graph} (job : Job g) (source : Source job) (own : Own-Frame) (route : Route)
+    (old : Builder) (w : Walker) (from : Place) (can_go : CanGo job source own route w old from)
+    (is_row : from.position < route.to) where
   abbrev it : Frame
   it = frame_in job source
 
-  abbrev pub Gained : Walker → (target : ℕ) → Type 0
-  Gained w target =
-      IsReturnedTo (ending job source own route) target
-      ⊎ ((mine : Target) × IsIn mine route.around × (target ≡ bound_in w own mine.0))
+  abbrev here : ℕ
+  here = from.position
 
-  abbrev pub Touched : (from to number : ℕ) → Type 0
-  Touched from to number =
-      (number ≡ variable_of (ending job source own route))
-      ⊎ IsAssigned job source own route from to number
+  abbrev placed : IsPlaced job source own route w old from
+  placed = can_go.0
 
-  abbrev pub IsLike : (w later : Walker) (from : ℕ) → Type 0
-  IsLike w later from =
-      ((index : ℕ)
-        → index < own.values + from
-        → get_or later.values index no_index ≡ get_or w.values index no_index)
-      × ((later.value_count ≡ w.value_count)
-          × (later.known ≡ w.known)
-          × (w.sleeps ≡ true → later.sleeps ≡ true)
-          × (w.asks ≡ true → later.asks ≡ true))
+  abbrev mine : Instruction
+  mine = at it here
 
-  pub keeps_by_step :
-      {old new : Builder} {w later : Walker} {below : ℕ} {Added : Row-Instruction → Type 0}
-      (from to : ℕ)
-      → Stepped (declarations job) old new below (Touched from to) (Gained w) Added
-      → KeepsOpen (state_of old).out (state_of new).out (2 ^ 32)
-      → IsLike w later from
-      → Keeps job source own route old new w later from to
-  keeps_by_step _ _ step opens (values, walker) = record {
-    terms = step.advances.terms;
-    store = step.advances.store;
-    first_list = (step.advances.first_list, step.advances.own);
-    lasts = step.advances.lasts;
-    opens = opens;
-    narrows = λ block (p, q). inl (step.advances.types block p q);
-    gains = λ target _. step.gains target;
-    trail = step.trail;
-    count = omega only step.count;
-    spares = λ mark number entry p spared.
-        step.spares mark number entry p λ touched. spared (inr touched);
-    values = values;
-    walker = walker;
-  }
+  pub record IsSwitch : Type 0 where
+    pub is : mine.op ≡ Op.switch
+    pub found : IsCut job source own route old w from can_go is_row Op.switch
+    pub end : ℕ
+    pub is_end : found.statement.next ≡ suc end
+    pub arms :
+        AreArms it route.around from.own found.statement.middle
+          (arm_body found.statement.first)
+          mine.b end 0
+          (suc here)
 
-  -- A block or an arm ends, and what was learned in it is forgotten.
-  pub keeps_cut : {a b c : Builder} {u v w : Walker} {from to below : ℕ}
-      → Keeps job source own route a b u v from to
-      → Advances b c below × Gains b c Nothing × Spares (state_of b) (state_of c) Nothing
-      → (below < 2 ^ 32 → length a.out ≤ below)
-        × (length a.trail ≤ length c.trail)
-        × (length c.variables ≡ length b.variables)
-      → IsLike v w from
-      → Keeps job source own route a c u w from to
-  keeps_cut {a} {b} {c} one (advances, gains, spares) (is_new, longer, count) (values, walker) =
-      let (same_count, known, sleeps, asks) = one.walker in
-      let (still_count, still_known, still_sleeps, still_asks) = walker in
-      record {
-        terms = grows_trans one.terms advances.terms;
-        store = store_then one.store advances.store;
-        first_list = (advances.first_list ∙ one.first_list.0, advances.own ∙ one.first_list.1);
-        lasts = lasts_then (inl one.trail) one.lasts advances.lasts;
-        opens = λ target p is_open.
-            advances.opens target
-              (λ small. omega only (is_new small, length-map a.out instruction_of,
-                op_is_inside (state_of a).out target λ q. false≢true (rw q at is_open.is_one)))
-              (one.opens target p is_open);
-        narrows = λ block both.
-            let between =
-              block_between (state_of a) (state_of b) (state_of c) one.lasts advances.lasts block
-                both in
-            rw (advances.types block between both.1) (one.narrows block (both.0, between));
-        gains = λ target both used. elim (gains target used) [
-          | inl before ↦
-              one.gains target (both.0,
-                  target_between (state_of a) (state_of b) (state_of c) one.lasts advances.lasts
-                    target both)
-                before
-          | inr never ↦ absurd never
-        ];
-        trail = longer;
-        count = omega only (one.count, count);
-        spares = λ mark number entry (p, q) spared untouched.
-            let long : mark ≤ length b.trail = omega only (p, one.trail) in
-            spares mark number entry (long, q) (λ never. never)
-              (one.spares mark number entry (p, long) spared untouched);
-        values = λ index p. values index p ∙ one.values index p;
-        walker = (still_count ∙ same_count, still_known ∙ known, λ p. still_sleeps (sleeps p),
-            λ p. still_asks (asks p));
+  pub is_switch : mine.op ≡ Op.switch → IsSwitch
+  is_switch is =
+      let found =
+        is_cut job source own route old w from can_go is_row Op.switch is (inr (inr refl)) in
+      let statement = found.statement in
+      let (end, is_end, arms) =
+        arms_of it route.around from.own statement.middle here statement.next statement.first
+          found.starts in
+      record { is = is; found = found; end = end; is_end = is_end; arms = arms }
+
+  mod _ (switch : IsSwitch) where
+    abbrev pub whole : IsStatement job source own route old w from can_go is_row
+    whole = switch.found.statement
+
+    abbrev pub IsAtArm : (index position : ℕ) → Type 0
+    IsAtArm index position =
+        (here + index < position)
+        × AreArms it route.around from.own whole.middle (arm_body whole.first) mine.b switch.end
+            index position
+
+    pub after_switch :
+        Spells it route.around whole.middle (suc switch.end) route.to whole.rest route.after
+    after_switch = rw (← switch.is_end) whole.spells
+
+    pub first_arm : IsAtArm 0 (here + 1)
+    first_arm = let next : here + 1 ≡ suc here = omega only in rw next (omega only, switch.arms)
+
+    pub arm_is_listed : {index position : ℕ}
+        → IsAtArm index position
+        → (position ≤ switch.end)
+          × (switch.end < length it.listing)
+          × (closes (at it position).op ≡ true)
+          × ¬ ((at it position).op ≡ Op.end_storage)
+    arm_is_listed (_, arms) =
+        let (before, kind) = ends_before it _ _ _ _ _ _ arms in
+        (before, omega only (body_in_order after_switch, placed.is_on.is_end),
+          elim kind [ inl p ↦ ap closes p | inr p ↦ ap closes p ],
+          λ never. elim kind [ inl p ↦ cc only (p, never) | inr p ↦ cc only (p, never) ])
+
+    pub has_arms : HasArms (tables_of old.store) mine.c mine.b
+    has_arms = elim switch.found.starts [
+      | inl (first, count, _, _, _, _, _, _, _, _, _, _, _) ↦
+          let stocked = placed.written.sound.stocked in
+          record {
+            counted = (omega only count, λ _. count);
+            listed =
+                rw (first, count)
+                  (elim [
+                    | zero ↦ λ _. (_, stocked.cond_keys.0,
+                        inl (is_below old.store.keys 0 stocked.cond_keys.1),
+                        λ never. absurd (omega only never))
+                    | suc zero ↦ λ _. (_, stocked.cond_last, inr refl, λ _. refl)
+                    | suc (suc _) ↦ λ never. absurd (omega only never)
+                  ]);
+          }
+      | inr (first, _, _, _, _, _, spelled, _) ↦
+          let (count, each) =
+            arms_are_listed (tables_of old.store) (store_begins placed.written.store) spelled in
+          record { counted = (count, λ never. absurd (omega only (never, first))); listed = each }
+    ]
+
+    pub record IsArm (index position : ℕ) : Type 0 where
+      pub next : ℕ
+      pub is_case : (here < position) × ((at it position).op ≡ Op.case)
+      pub spells :
+          Spells it route.around from.own
+            (suc position)
+            next
+            (arm_body whole.first index)
+            whole.middle
+      pub later : IsAtArm (suc index) next
+
+    pub is_arm :
+        {index position : ℕ} → IsAtArm index position → index < mine.b → IsArm index position
+    is_arm (onwards, arms) inside =
+        let (next, is_case, spells, later) = this_arm it _ _ _ _ _ _ arms inside in
+        record {
+          next = next;
+          is_case = (omega only onwards, is_case);
+          spells = spells;
+          later = (omega only (onwards, body_in_order spells), later);
+        }
+
+    mod _ {index position : ℕ} (arm : IsArm index position) where
+      abbrev pub arm_route : Route
+      arm_route = record { around = route.around; to = arm.next; after = whole.middle }
+
+      abbrev pub arm_place : Place
+      arm_place = record {
+        position = position + 1;
+        own = from.own;
+        rest = arm_body whole.first index;
       }
 
-  pub same_frame : {w later : Walker}
-      → (later.known ≡ w.known)
-        × (w.sleeps ≡ true → later.sleeps ≡ true)
-        × (w.asks ≡ true → later.asks ≡ true)
-      → IsFrameOf job source w own
-      → IsFrameOf job source later own
-  same_frame (known, sleeps, asks) is = record {
-    code = is.code;
-    reads = rw known is.reads;
-    listed = is.listed;
-    near = is.near;
-    outermost = is.outermost;
-    ends_last = is.ends_last;
-    threads = is.threads;
-    sleeps = λ p. sleeps (is.sleeps p);
-    asks = λ p. asks (is.asks p);
-  }
+      pub arm_ends : (arm.next < length it.listing) × EndsAt job source own arm.next
+      arm_ends =
+          let (before, inside, shuts, _) = arm_is_listed arm.later in
+          (omega only (before, inside), λ _. shuts)
 
-  pub still_placed : {old new : Builder} {w later : Walker} {from : Place} {next : ℕ} (to : Place)
-      → IsPlaced job source own route w old from
-      → Keeps job source own route old new w later from.position next
-      → from.position ≤ to.position
-      → IsOn job source own route to × IsWritten job later new
-      → AreReached job source own route later new to
-      → IsPlaced job source own route later new to
-  still_placed {old} {new} _ placed keeps onwards (is_on, written) reached =
-      let (count, known, sleeps, asks) = keeps.walker in
-      let stays = λ (target : ℕ). keeps.opens target λ never. absurd (omega only never) in
-      record {
-        is_frame = same_frame (known, sleeps, asks) placed.is_frame;
-        is_on = is_on;
-        written = written;
-        has_values = rw count placed.has_values;
-        has_variables = omega only (placed.has_variables, keeps.count);
-        has_result = still_receives old new own.returns keeps.count placed.has_result;
-        targets = λ target p.
-            let (earlier, is_open) = placed.targets target p in
-            (omega only (earlier, onwards),
-              rw (keeps.values _ (omega only earlier)) (stays _ is_open));
-        returns = λ target p.
-            let (is_open, is_block) = placed.returns target p in
-            let now = stays target is_open in
-            (now, stays_block _ _ target keeps.lasts is_block now);
-        reached = reached;
-      }
+      pub skips_arm : {later : Walker} {b : Builder} (len end : ℕ)
+          → IsFrameOf job source later own × IsWritten job later b
+          → len ≡ length it.listing
+          → SkipsTo b.store own (position + 1) len end
+          → end ≡ arm.next
+      skips_arm len end written is_long =
+          let next : position + 1 ≡ suc position = omega only in
+          skips_body job source own len end written (rw (← next) at arm.spells)
+            (is_long, omega only arm_ends.0, arm_ends.1)
 
-  pub foresaw_only : (only : ℕ → ℕ) (old new : State)
-      → Narrows job source own route old new
-      → ((block : ℕ)
-          → IsReturnedTo (ending job source own route) block
-          → ((row old.out block).op ≡ Op.block) × ((row new.out block).op ≡ Op.block))
-      → ForeseesOnly job source own route only new
-      → ForeseesOnly job source own route only old
-  foresaw_only _ _ _ narrows blocks only block is small = elim (narrows block (blocks block is)) [
-    | inl same ↦ rw same at (only block is small)
-    | inr (_, inl empty) ↦ inl empty
-    | inr (_, inr many) ↦ absurd (elim (only block is small) [
-      | inl p ↦ omega only (sym many ∙ p)
-      | inr p ↦ omega only (sym many ∙ p, small)
-    ])
-  ]
+      -- The walk is at the switch, or has moved on inside it.
+      pub placed_in_arm : {later : Walker} {b : Builder} {now : Place}
+          → now.position ≤ position
+          → IsPlaced job source own route later b now
+          → IsPlaced job source own arm_route later b arm_place
+      placed_in_arm {later} {b} onwards it_is =
+          let next : position + 1 ≡ suc position = omega only in
+          let (before, _, _, _) = arm_is_listed arm.later in
+          record {
+            is_frame = it_is.is_frame;
+            is_on = record {
+              spells = rw next arm.spells;
+              is_end = omega only arm_ends.0;
+              tight =
+                  switch.found.tight_inside (position + 1) arm.next
+                    (omega only (arm.is_case.0, before, switch.is_end));
+            };
+            written = it_is.written;
+            has_values = it_is.has_values;
+            has_variables = it_is.has_variables;
+            has_result = it_is.has_result;
+            targets = λ target p.
+                let (below, is_open) = it_is.targets target p in
+                (omega only (below, onwards), is_open);
+            returns = it_is.returns;
+            reached =
+                reached_none job source own arm_route later b arm_place position refl
+                  (inr (ap closes arm.is_case.1));
+          }
 
-  pub goes_then : {a b c : Builder} {u v w : Walker} {from : Place} {middle next : ℕ}
-      → IsPlaced job source own route u a from
-      → (one : Goes job source own route a b u v from middle) → v.returned ≡ no_index
-      → Goes job source own route b c v w one.to next
-      → Goes job source own route a c u w from next
-  goes_then {a} {b} {c} {v = v} {from = from} {middle} {next} placed one unset two = record {
-    to = two.to;
-    is_next = (two.is_next.0, omega only (one.is_next, two.is_next.1));
-    placed = two.placed;
-    keeps =
-        keeps_then job source own route next
-          (omega only one.is_next, omega only (one.is_next.0, two.is_next.1), omega only)
-          (λ target p. (placed.targets target p).0) one.keeps two.keeps;
-    is_done = two.is_done;
-    comes = λ scene role ready (sees, serves) plays is_visit is_at.
-        let marked : scene.mark ≤ length a.trail = elim is_at.under_way [
-          | inl (_, _, p) ↦ p.marked
-          | inr (_, _, _, p) ↦ p.marked
-        ] in
-        let only = plays.only in
-        let (first, sent) =
-          one.comes scene role ready
-            (seen_earlier (omega only (marked, one.keeps.trail),
-                  omega only (marked, one.keeps.trail, two.keeps.trail))
-                (two.keeps.terms, two.keeps.lasts) sees,
-              serves)
-            (record {
-              agrees = λ earlier p.
-                  plays.agrees earlier (omega only (p, one.is_next.0, two.is_next.1))
-                  ∙ two.keeps.values _ (omega only (p, one.is_next.0));
-              only =
-                  foresaw_only role.only (state_of b) (state_of c) two.keeps.narrows
-                    (λ block is. ((one.placed.returns block is).1, (two.placed.returns block is).1))
-                    only;
-              limit = plays.limit;
-            })
-            is_visit is_at in
-        let (second, sent_later) =
-          two.comes scene role first.more (sees, serves)
-            (record {
-              agrees = plays.agrees;
-              only = only;
-              limit = omega only (plays.limit, one.keeps.count);
-            })
-            is_visit (rw (← unset, one.is_next.0) first.is_at) in
-        (record {
-          more = second.more;
-          among = λ value p. second.among value (first.among value p);
-          is_at = second.is_at;
-          earlier =
-              like_then (state_of a).out (state_of b).out (state_of c).out scene.from first.earlier
-                second.earlier;
-        },
-          sends_then scene.world _ (state_of a) (state_of b) (state_of c) sent sent_later);
-  }
-
-  pub bound_elsewhere : (w : Walker) (position value index : ℕ)
-      → ¬ (index ≡ own.values + position)
-      → get_or (with_binding w own position value).values index no_index
-        ≡ get_or w.values index no_index
-  bound_elsewhere w position value index other =
-      same_or _ w.values index (at_other w.values (own.values + position) index value other)
-
-  pub bound_here : (w : Walker) (position value : ℕ)
-      → own.values + position < length w.values
-      → bound_in (with_binding w own position value) own position ≡ value
-  bound_here w position value inside =
-      or_is (set w.values (own.values + position) value) (own.values + position) no_index
-        (at_set w.values (own.values + position) value inside)
-
-  pub binding_is_like :
-      (w : Walker) (position value : ℕ) → IsLike w (with_binding w own position value) position
-  binding_is_like w position value =
-      (λ index p. bound_elsewhere w position value index λ q. omega only (p, q), (refl, refl,
-        λ p. p, λ p. p))
-
-  pub written_with : {w : Walker} {b : Builder} (position value : ℕ)
-      → IsWritten job w b
-      → IsWritten job (with_binding w own position value) b
-  written_with {w} position value written = record {
-    sound = written.sound;
-    terms = written.terms;
-    store = written.store;
-    instructions = written.instructions;
-    first_list = written.first_list;
-    floor = written.floor;
-    room = (rw (length-set w.values (own.values + position) value) written.room.0, written.room.1);
-    variables = written.variables;
-    rows = written.rows;
-    are_few = written.are_few;
-    apart = written.apart;
-  }
-
-  abbrev pub IsUsed : (position : ℕ) → Type 0
-  IsUsed position = (place : Mir.Place) × Steps it (at it position) place
-
-  -- What was reached stays so, and the row at `position` is added.
-  pub reached_with : {old new : Builder} {w : Walker} {from : Place} (value : ℕ) (rest : Body)
-      → IsPlaced job source own route w old from
-      → Lasts (state_of old) (state_of new) × Grows old.terms new.terms
-      → (source.reading.is_open ≡ true
-          → IsFolded it from.position
-          → IsKnownAddress job new value (IsUsed from.position))
-      → from.position < length it.listing
-      → AreReached job source own route
-          (with_binding w own from.position value)
-          new
-          (record { position = from.position + 1; own = also from.position from.own; rest = rest })
-  reached_with {old} {new} {w} {from} value _ placed (lasts, grows) here inside position is_open
-        (below, plain) folded =
-      let which : (position ≡ from.position) ⊎ (position < from.position) = omega only below in
-      elim which [
-        | inl same ↦
-            rw (same,
-                bound_here w from.position value
-                  (omega only (inside, placed.has_values, placed.written.room.0)))
-              (here is_open.0 (rw same at folded))
-        | inr earlier ↦ rw (bound_elsewhere w from.position value _ λ p. omega only (p, earlier)) (
-            still_reached job old new _ lasts grows (
-              placed.reached position (is_open.0, omega only is_open.1)
-                (earlier, λ at (p, q). plain at (p, omega only q)) folded))
+      pub arm_returns_nothing : {b final : Builder} {first later : Walker}
+          → Goes job source own arm_route b final first later arm_place arm.next
+          → later.returned ≡ no_index
+      arm_returns_nothing body = elim body.is_done [
+        | inl unset ↦ unset
+        | inr (_, trailing) ↦
+            absurd ((arm_is_listed arm.later).3 (trailing arm.next (omega only) arm_ends.0))
       ]
 
-  -- Nothing is carried past a row that opens, closes or leaves.
-  pub reached_none : (w : Walker) (b : Builder) (place : Place) (control : ℕ)
-      → place.position ≡ control + 1
-      → (is_control (at it control).op ≡ true) ⊎ (closes (at it control).op ≡ true)
-      → AreReached job source own route w b place
-  reached_none _ _ _ control is kind _ _ (below, plain) _ =
-      let (no_control, no_close) = plain control (omega only (below, is), omega only is) in
-      absurd (elim kind [
-        | inl p ↦ false≢true (sym no_control ∙ p)
-        | inr p ↦ false≢true (sym no_close ∙ p)
-      ])
+      -- The test is a constant, and this is its arm.
+      pub by_folding : (final : Builder) (later : Walker) (key : ℕ)
+          → HasBits old.store (value_for w own mine.a) key
+          → index ≡ arm_of (tables_of old.store) mine.c mine.b key
+          → Goes job source own arm_route old final w later arm_place arm.next
+          → Goes job source own route old final w later from (switch.end + 1)
+      by_folding final later key (large, constant, listed, bits) taken body =
+          let (before, inside, _, no_storage) = arm_is_listed arm.later in
+          let unset = arm_returns_nothing body in
+          goes_over job source own route old w from can_go is_row final later switch.end
+            whole.middle whole.rest (omega only (arm.later.0, before),
+              inr (ap closes (ends_switch it _ _ _ _ _ _ switch.arms)))
+            after_switch
+            (keeps_inside job source own route arm_route (switch.end + 1)
+                (omega only (arm.is_case.0, arm.later.0, before))
+                (λ target p. (placed.targets target p).0) (λ _ p. inl p)
+                (keeps_itself job source own route old w here here) body.keeps,
+              body.placed.written)
+            (inl unset)
+            λ scene role ready seen plays.
+              let visit = visit_of job source own route role in
+              let is_world = seen.sees.is_world in
+              let within = into_arm scene visit whole.rest in
+              let live : IsLive scene is_world visit seen.is_visit (state_of old) ready from.own
+                  (whole.first ⨾ whole.rest) here =
+                subst
+                  (λ left.
+                    IsLive scene is_world visit seen.is_visit (state_of old) ready from.own left
+                      here)
+                  whole.is seen.live in
+              let is_test : value_for w own mine.a ≡ bound visit.guest mine.a =
+                is_bound job source route own w visit.guest here mine.a seen.agrees (
+                  operand_is_earlier job source own route old w from can_go is_row mine.a
+                    (rw switch.is (inl refl))) in
+              let begins =
+                begins_then (store_begins body.keeps.store) seen.sees.foresees.expects.store in
+              let is_large : ltb (value_for w own mine.a) (2 ^ 31) ≡ false = grind_qf only large in
+              let known : Constant = record {
+                bits = constant.bits;
+                ty = constant.ty;
+                size_of = constant.size_of;
+              } in
+              with_value
+                (takes_arm scene is_world visit seen.is_visit (state_of old) ready from.own
+                  whole.rest here whole.can_run whole.first whole.middle whole.next live
+                  (switch.is, switch.found.starts) known (position + 1)
+                  (rw (← is_test, is_large)
+                    (begins.constants _ known (mapped_at _ old.store.constants _ listed)))
+                  (omega only arm.is_case.0))
+                λ (is_visit, is_at).
+                  with_value
+                    (body.comes scene (record role { then = within.then }) ready
+                      (seen.sees, seen.serves)
+                      (record {
+                        agrees = λ earlier p. plays.agrees earlier (omega only (p, before));
+                        only = plays.only;
+                        limit = plays.limit;
+                      })
+                      is_visit
+                      (subst
+                        (λ chosen.
+                          IsAt scene within (state_of old) ready from.own
+                            (arm_body whole.first chosen) (position + 1) no_index)
+                        (ap (arm_of scene.world.frame.store mine.c mine.b) bits
+                          ∙ same_arm (tables_of old.store) _ mine.b mine.c key begins (λ other p.
+                            let (keys, found, within_keys, _) =
+                              has_arms.listed other (omega only p) in
+                            (keys, found,
+                              elim within_keys [ inl q ↦ q | inr q ↦ absurd (omega only (p, q)) ]))
+                          ∙ sym taken)
+                        is_at))
+                    λ (came, sent).
+                      let (is_skip, among) =
+                        is_over body.placed.is_on.spells (omega only body.is_next.0) in
+                      let (_, left) =
+                        leaves_arm scene is_world visit seen.is_visit (state_of old) ready from.own
+                          whole.rest here whole.can_run whole.first whole.middle whole.next live
+                          (switch.is, switch.found.starts) (state_of final) came.more body.to.own
+                          arm.next later.returned (among, omega only (before, switch.is_end),
+                            λ trailing. no_storage (trailing arm.next (omega only) arm_ends.0))
+                          (subst
+                            (λ left.
+                              IsAt scene within (state_of final) came.more body.to.own left arm.next
+                                later.returned)
+                            is_skip came.is_at) in
+                      (record {
+                        more = came.more;
+                        among = came.among;
+                        is_at = rw (unset, ← switch.is_end) left;
+                        earlier = came.earlier;
+                      },
+                        sent)

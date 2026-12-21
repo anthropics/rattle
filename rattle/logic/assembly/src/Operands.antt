@@ -1,76 +1,28 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an operation can name, and how it reads that.
+-- Every instruction that goes on to the next one.
+--
+-- A step is right where each general register and mask is below 2 ^ 64, and each vector below 2 ^ 512.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
-from RattleAssembly.State use Register, Registers, Size, Step, bits, bytes, load, size32, size64
-from native.Bool use leb, ltb
-from std.Bool use Bool, cond
-from std.Option use Option, none, some
+from RattleAssembly.Scalar use Scalar, scalar_step
+pub from RattleAssembly.Scalar use Condition, test
+from RattleAssembly.State use Registers, Step, done
+from RattleAssembly.Vector use Vector, bits128, cut, vector_step
+from RattleAssembly.Wide use Wide, wide_step
+from native.Bool use ltb
+from std.Bool use cond
 
--- ## Numbers
+pub data Operation : Type 0 where
+  scalar : Scalar → Operation
+  vector : Vector → Operation
+  wide : Wide → Operation
+  clear_high_halves : Operation
 
-abbrev pub wrap : Size → ℕ → ℕ
-wrap size n = n % 2 ^ bits size
-
-abbrev pub invert : Size → ℕ → ℕ
-invert size n = 2 ^ bits size - 1 - n
-
-abbrev pub is_negative : Size → ℕ → Bool
-is_negative size n = leb (2 ^ (bits size - 1)) n
-
-abbrev pub signed_less : Size → ℕ → ℕ → Bool
-signed_less size a b =
-    ltb (wrap size (a + 2 ^ (bits size - 1))) (wrap size (b + 2 ^ (bits size - 1)))
-
-abbrev pub sign_extended : (from to : Size) → ℕ → ℕ
-sign_extended from to n = cond (is_negative from n) (n + (2 ^ bits to - 2 ^ bits from)) n
-
-pub data Shift : Type 0 where
-  left : Shift
-  right : Shift
-  right_signed : Shift
-
-abbrev pub shifted : Shift → Size → (n count : ℕ) → ℕ
-shifted left size n count = wrap size (n * 2 ^ count)
-shifted right _ n count = n / 2 ^ count
-shifted right_signed size n count =
-    cond (is_negative size n) (invert size (invert size n / 2 ^ count)) (n / 2 ^ count)
-
--- The sizes of arithmetic on a general register, and of floats.
-pub data Width : Type 0 where
-  width32 : Width
-  width64 : Width
-
-abbrev pub size_of : Width → Size
-size_of width32 = size32
-size_of width64 = size64
-
--- ## Places
-
-pub record Address : Type 0 where
-  pub base : Register
-  pub index : Option (Register × Size)  -- it counts in units of that size
-  pub offset : ℕ  -- a negative one is in two's complement
-
-abbrev pub scaled : Option (Register × Size) → Registers → ℕ
-scaled (some it) s = s.general it.0 * bytes it.1
-scaled none _ = 0
-
-abbrev pub effective : Address → Registers → ℕ
-effective a s = wrap size64 (s.general a.base + scaled a.index s + a.offset)
-
-pub data Operand : Type 0 where
-  reg : Register → Operand
-  mem : Address → Operand
-  imm : ℕ → Operand
-
-abbrev pub low_part : Size → Register → Registers → ℕ
-low_part size64 r s = s.general r
-low_part size r s = wrap size (s.general r)
-
-abbrev pub read : Size → Operand → Registers → (ℕ → Step) → Step
-read size (reg r) s rest = rest (low_part size r s)
-read size (mem a) s rest = load (effective a s) (bytes size) rest
-read size (imm n) _ rest = rest (wrap size n)
+abbrev pub step_of : Operation → Registers → Step
+step_of (scalar it) s = scalar_step it s
+step_of (vector it) s = vector_step it s
+step_of (wide it) s = wide_step it s
+step_of clear_high_halves s = done (record s {
+  vector = λ index. cond (ltb index 16) (cut bits128 (s.vector index)) (s.vector index);
+})

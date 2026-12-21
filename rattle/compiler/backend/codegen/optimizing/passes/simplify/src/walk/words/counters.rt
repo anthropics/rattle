@@ -1,205 +1,102 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The step and the test of a counter of up to 32 bits, on whole words.
+//! A shift reads only the low bits of its count. So a mask that keeps all those bits does nothing,
+//! also in a count `(x & mask) << by`, as in code that picks a field of a packed table.
 
-ghost { from Rattle.machine.types use Width };
-ghost { from Rattle.mid.types use Test-Type as Test };
-ghost { from Rattle.simplify.specs.Rules.Counters use BelowAs, Clamps, StepsBack, StepsWithin };
-ghost { from Rattle.simplify.specs.Walk.Conditions use KeptTest, LiveTest };
-ghost { from Rattle.simplify.specs.Walk.Lookup use Emits };
-ghost { from Rattle.simplify.specs.Walk.Told use Live, Readable as Readable_, WalkOk, out_of };
-ghost { from Rattle.simplify.specs.Walk.Values use InTable, KnownIs, ValuesOk };
-ghost { from Rattle.simplify.types use values-known-Known as Known };
-ghost { from Rattle.walk_rules.specs.Lemmas.Widths use signed_of };
-ghost { from RattleLemmas.Tests use Passes as T };
+ghost { from Rattle.simplify.specs.Walk.Reading use MaskedAlike, Recounted };
+ghost {
+  from Rattle.simplify.specs.Walk.Told use
+    Aimed, Both as Both_, Live, Readable as Readable_, Valued, WalkOk, out_of, word_of
+};
+ghost { from Rattle.walk_rules.specs.Lemmas.Arms.Kit use On };
+ghost { from Rattle.walk_rules.specs.Lemmas.Shifts use Shifts };
 
-use crate::values::eval;
-use crate::walk::arith;
-use crate::walk::deciding::cheaper::is_made;
-use crate::walk::deciding::conditions::unextended;
-use crate::walk::deciding::picked::choose;
-use crate::walk::state::{Dest, Walk};
+use crate::walk::arith::plain;
+use crate::walk::arith::rotations::unmasked;
+use crate::walk::state::{Dest, Stage, Walk};
 use crate::walk::tables::values::{Values, def};
-use machine::{Size, Width};
-use mid::{BinOp, Cond, Func, Inst, Operand, Test};
+use machine::Size;
+use mid::{BinOp, Func, Inst, Operand};
 use mid_func::operand::{imm, same};
+use support::word;
 
-const MOST: u64 = 0xffff_ffff;
+/// A count moved up further keeps no bit of what a shift of 32 bits reads.
+const MAX_RAISED: u64 = 5;
 
-const MOST_SIGNED: u64 = 0x7fff_ffff;
-
-/// Whether the sum of the counter and `n` fits the size, which is 32 bits.
-pub fn steps_within(w: &Walk, s: Size, a: Operand, n: u64) -> bool
-    requires { WalkOk w.now × Live (out_of w.now) a }
-    ensures { T result → StepsWithin w.now s a n }
-{
-    s == Size::S32 && w.t.is_counter(a) && n <= MOST && w.t.values.known_of(a).hi <= MOST - n
+/// The count `from << by`, at 32 bits.
+#[derive(Clone, Copy)]
+pub struct Plain {
+    pub from: Operand,
+    pub by: u64,
 }
 
-/// Whether `n` is a negative number of 32 bits, and the counter is at least what it takes away.
-pub fn steps_back(w: &Walk, s: Size, a: Operand, n: u64) -> bool
-    requires { WalkOk w.now × Live (out_of w.now) a }
-    ensures { T result → StepsBack w.now s a n }
+/// What was masked to give `a`, if the mask keeps these bits, and else `a`.
+fn under_mask(out: &Func, v: &Values, a: Operand, kept: u64) -> Operand
+    requires { Readable_ out.now v.now × Live out.now a × (kept < 64) }
+    ensures { MaskedAlike out.now v.now a kept result }
 {
-    if s != Size::S32 || !w.t.is_counter(a) || n <= MOST_SIGNED || n > MOST {
-        return false;
-    }
-    let k = w.t.values.known_of(a);
-    k.hi <= MOST && k.lo > MOST - n
-}
-
-fn is_number(v: &Values, a: Operand, n: u64) -> bool
-    requires { ValuesOk v.now × InTable a }
-    ensures { T result → (k : Known) × KnownIs k v.now a × (k.lo ≡ n) × (k.hi ≡ n) }
-{
-    let k = v.known_of(a);
-    k.lo == n && k.hi == n
-}
-
-/// Whether `x` holds the low 32 bits of `a`, or 0 if they are negative.
-fn clamps(out: &Func, v: &Values, x: Operand, a: Operand) -> bool
-    requires { Readable_ out.now v.now × Live out.now x }
-    ensures { T result → Clamps out.now v.now x a }
-{
-    let Inst::Select {
-        test: Test::Int {
-            cond: Cond::Ule,
-            w: Width::W32,
+    match def(out, v, a) {
+        Inst::Bin {
+            op: BinOp::And,
             lhs,
-            rhs,
-        },
-        yes,
-        no,
-        ..
-    } = def(out, v, x)
-    else {
-        return false;
-    };
-    if !same(lhs, a) || !is_number(v, rhs, MOST_SIGNED) || !is_number(v, no, 0) {
-        return false;
+            rhs: Operand::Imm { bits },
+            ..
+        } if bits & kept == kept => lhs,
+        _ => a,
     }
-    is_made(out, v, yes, BinOp::And, Size::S64, a, imm(MOST_SIGNED))
 }
 
-/// Proposes such a word, which `clamps` checks.
-fn not_negative(w: &mut Walk, a: Operand) -> Operand
-    requires { WalkOk w.old × Live (out_of w.old) a }
-    ensures { Emits w.old w.new (a ∷ []) (result ∷ []) }
+/// A count with the same low bits and no mask. It waits for the last walk, since `known::bin` reads
+/// the bound that the masks set on the count.
+fn raised(w: &Walk, s: Size, count: Operand) -> Option<Plain>
+    requires { WalkOk w.now × Live (out_of w.now) count }
+    ensures { Recounted w.now s count result }
 {
-    let size = arith::plain(w, Dest::Fresh, BinOp::And, Size::S64, a, imm(MOST_SIGNED));
-    let fits = Test::Int {
-        cond: Cond::Ule,
-        w: Width::W32,
-        lhs: a,
-        rhs: imm(MOST_SIGNED),
-    };
-    choose(w, fits, size, imm(0))
-}
-
-/// The unsigned condition that asks as this one does whether the left side is below the right, in
-/// 32 bits.
-fn as_unsigned(cond: Cond, width: Width) -> Option<Cond>
-    ensures { BelowAs cond width result }
-{
-    let Width::W32 = width else {
+    if w.stage == Stage::Early {
+        return None;
+    }
+    let Inst::Bin {
+        op: BinOp::Shl,
+        lhs,
+        rhs: Operand::Imm { bits: by },
+        ..
+    } = def(w.out, &w.t.values, count)
+    else {
         return None;
     };
-    match cond {
-        Cond::Slt => Some(Cond::Ult),
-        Cond::Sge => Some(Cond::Uge),
-        _ => None,
+    if by > MAX_RAISED {
+        return None;
     }
+    let read = word::bits(word::width_of(s)) as u64 - 1;
+    let once = under_mask(w.out, &w.t.values, lhs, read >> by);
+    if same(once, lhs) {
+        return None;
+    }
+    // The first mask may stand on a second, as a byte's cast does.
+    let from = under_mask(w.out, &w.t.values, once, read >> by);
+    Some(Plain { from, by })
 }
 
-fn narrow(cond: Cond, w: Width, lhs: Operand, rhs: Operand) -> Test
-    ensures { result ≡ Test.Int cond w lhs rhs }
-{
-    Test::Int { cond, w, lhs, rhs }
-}
-
-fn whole(cond: Cond, lhs: Operand, rhs: Operand) -> Test
-    ensures { result ≡ Test.Int cond Width.W64 lhs rhs }
-{
-    let w = Width::W64;
-    Test::Int { cond, w, lhs, rhs }
-}
-
-fn against_unsigned(
-    w: &mut Walk,
-    cond: Cond,
-    width: Width,
-    counter: Operand,
-    bound: Operand,
-) -> Test
+/// A shift by a register, whose count sheds such masks in the last walk.
+pub fn shifted(w: &mut Walk, dest: Dest, op: BinOp, s: Size, a: Operand, b: Operand) -> Operand
     requires {
         WalkOk w.old
-        × Live (out_of w.old) counter
-        × Live (out_of w.old) bound
-        × (signed_of cond ≡ false)
+        × Aimed (out_of w.old) dest
+        × Live (out_of w.old) a
+        × Live (out_of w.old) b
+        × Shifts op
     }
-    ensures { KeptTest w.old w.new (Test.Int cond width counter bound) result }
+    ensures { Valued w.old w.new dest (Both_ a b) (word_of (On s op a b)) result }
 {
-    if !w.t.values.known_of(counter).fits(width) {
-        return narrow(cond, width, counter, bound);
+    if let Some(found) = raised(w, s, b) {
+        let by = imm(found.by);
+        let count = plain(w, Dest::Fresh, BinOp::Shl, Size::S32, found.from, by);
+        return plain(w, dest, op, s, a, count);
     }
-    let asked = unextended(w.out, &w.t.values, width, bound);
-    let word = arith::zext(w, Dest::Fresh, width, bound);
-    let found = unextended(w.out, &w.t.values, width, word);
-    if !same(found, asked) || !w.t.values.known_of(word).fits(width) {
-        return narrow(cond, width, counter, bound);
+    if w.stage == Stage::Early {
+        return plain(w, dest, op, s, a, b);
     }
-    whole(cond, counter, word)
-}
-
-/// A counter that is not negative is below a bound just where it is below the clamped bound.
-fn against_signed(w: &mut Walk, cond: Cond, width: Width, counter: Operand, bound: Operand) -> Test
-    requires { WalkOk w.old × Live (out_of w.old) counter × Live (out_of w.old) bound }
-    ensures { KeptTest w.old w.new (Test.Int cond width counter bound) result }
-{
-    let Some(unsigned) = as_unsigned(cond, width) else {
-        return narrow(cond, width, counter, bound);
-    };
-    if w.t.values.known_of(counter).hi > MOST_SIGNED {
-        return narrow(cond, width, counter, bound);
-    }
-    let word = not_negative(w, bound);
-    if !clamps(w.out, &w.t.values, word, bound) {
-        return narrow(cond, width, counter, bound);
-    }
-    whole(unsigned, counter, word)
-}
-
-/// The test of a counter, on its left, against a bound.
-fn against(w: &mut Walk, cond: Cond, width: Width, counter: Operand, bound: Operand) -> Test
-    requires { WalkOk w.old × Live (out_of w.old) counter × Live (out_of w.old) bound }
-    ensures { KeptTest w.old w.new (Test.Int cond width counter bound) result }
-{
-    if eval::is_signed(cond) {
-        against_signed(w, cond, width, counter, bound)
-    } else {
-        against_unsigned(w, cond, width, counter, bound)
-    }
-}
-
-pub fn test(w: &mut Walk, test: Test) -> Test
-    requires { WalkOk w.old × LiveTest (out_of w.old) test }
-    ensures { KeptTest w.old w.new test result }
-{
-    let Test::Int {
-        cond,
-        w: width,
-        lhs,
-        rhs,
-    } = test
-    else {
-        return test;
-    };
-    if w.t.is_counter(lhs) {
-        against(w, cond, width, lhs, rhs)
-    } else if w.t.is_counter(rhs) {
-        against(w, eval::swapped(cond), width, rhs, lhs)
-    } else {
-        test
-    }
+    let count = unmasked(w.out, &w.t.values, s, b);
+    plain(w, dest, op, s, a, count)
 }

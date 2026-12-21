@@ -1,113 +1,113 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! `NestedRecursion`: a type being declared stands inside another type in a field of its own constructor.
+//! `NoModule`: the file that a check names is no module of a library, so nothing of it is checked (docs/packaging.md §2.2). The seven reasons that `session::resolver_under` finds, and what a
+//! host's own resolver says. The error's place is the top of the file, whatever its text holds.
 
-use super::{NamedItem, Quoted, Worded, Wording};
+use super::{FilePath, NamedItem, NamedModule, NotYet, Worded, Wording};
 
 shaped! {
 /// What is found.
-pub enum Finding in NestedRecursion {
-    /// A field's type ends in `written`, which holds a type being declared and is headed by something else that a type can be headed by: `node : List T → T`.
-    InsideAnotherType = "nested-recursion" {
-        declared: Declared,
-        written: Quoted,
-        around: Around,
+pub enum Finding in NoModule {
+    /// A project file governs the file, and the file lies under the `src` of none of its libraries.
+    FileInNoLibraryOfItsProject = "file-in-no-library-of-its-project" {
+        file: Box<FilePath>,
+        /// where antt found it: always an absolute path
+        project_file: Box<FilePath>,
+        /// the libraries that it lists, in its order, under none of which the file lies; no word says them
+        libraries: Vec<NamedItem>,
+    },
+    /// A host that says itself which module a text is (`ide::Surface::with_resolver`) says that this one is none.
+    HostSaysThatTheFileIsNoModule = "host-says-that-the-file-is-no-module" {
+        file: Box<FilePath>,
+        /// why, in the host's words, which are the whole sentence
+        why: Box<NotYet>,
+    },
+    /// The module that the file's place makes it has a file in both of its places.
+    ModuleHasTwoFiles = "module-has-two-files" { file: Box<FilePath>, why: Box<NotYet> },
+    /// The file's place makes it a module of a library, and no chain of `mod` lines leads to it from the library's root module.
+    NoModLinesLeadToTheFile = "no-mod-lines-lead-to-the-file" {
+        file: Box<FilePath>,
+        /// the library under whose `src` it lies; no word says it by itself
+        library: Box<NamedItem>,
+        /// the module that its place makes it
+        module: Box<NamedModule>,
+        /// which line is wanting, and where
+        why: Box<NotYet>,
+    },
+    /// No project file governs the file.
+    NoProjectFile = "no-project-file" { file: Box<FilePath> },
+    /// The file lies under a library's `src`, and its path there is no module's name.
+    PathIsNoModuleName = "path-is-no-module-name" {
+        file: Box<FilePath>,
+        library: Box<NamedItem>,
+    },
+    /// What governs the file could not be found out: a project file cannot be read, or is ill made.
+    ProjectFileCannotBeUsed = "project-file-cannot-be-used" {
+        file: Box<FilePath>,
+        why: Box<NotYet>,
+    },
+    /// The file's place gives it a name that no `use` line could write.
+    UnusableModuleName = "unusable-module-name" {
+        /// its path, which the sentence does not print: it says "this file"
+        file: Box<FilePath>,
+        library: Box<NamedItem>,
+        /// the module that its place would make it, spelled by its name inside the library
+        module: Box<NamedModule>,
+        why: Box<NotYet>,
     },
 }
-}
-
-shaped! {
-/// The types that the declaration, or its `mutual` block, declares. (They are not admitted yet, and have no whole name so far: `whole()` is `None`.)
-pub struct Declared(pub Vec<NamedItem>);
-}
-
-shaped! {
-/// What stands around the type being declared, which decides what the advice says.
-pub enum Around {
-    /// a data type
-    Data {
-        named: NamedItem,
-        constructors: Vec<NamedItem>,
-    },
-    /// a pair type, `A × B`
-    Pair,
-    /// a record type that has a name
-    Record { named: NamedItem },
-    /// a definition, which antt does not look through here
-    Definition { named: NamedItem },
-    /// a variable: there is no way round
-    Variable,
-    /// an extension type: no way round is known
-    ExtensionType,
-    /// a cubical subtype: no way round is known
-    Subtype,
-}
-}
-
-impl Worded for Declared {
-    fn word(&self, to: &mut Wording) {
-        let one = |to: &mut Wording, item: &NamedItem| {
-            to.words("`").name(item).words("`");
-        };
-        match self.0.as_slice() {
-            [only] => one(to, only),
-            many => {
-                to.words("a sort of this block (")
-                    .list(many, ", ", one)
-                    .words(")");
-            }
-        }
-    }
 }
 
 impl Worded for Finding {
     fn word(&self, to: &mut Wording) {
-        let Finding::InsideAnotherType {
-            declared,
-            written,
-            around,
-        } = self;
-        to.words("nested recursion is not supported: here ")
-            .clause(declared)
-            .words(" stands inside another type, `")
-            .quoted(written)
-            .words("`, and a field's type may mention it only at its end, as `X …` or `B → X …` with `X` the type. The occurrence may well be strictly positive: antt has no positivity checker and goes by that form alone");
-        match around {
-            Around::Data {
-                named,
-                constructors,
+        match self {
+            Finding::FileInNoLibraryOfItsProject {
+                file, project_file, ..
             } => {
-                to.advice_that_may_not_bear()
-                    .words("if `")
-                    .name(named)
-                    .words("` only stores values of the type being declared, declare a copy of it in the same `mutual` block as this declaration (start one if there is none)");
-                if !constructors.is_empty() {
-                    to.words(", with a constructor for each of its own (")
-                        .list(constructors, ", ", |to, c| {
-                            to.words("`").name(c).words("`");
-                        })
-                        .words(")");
-                }
-                to.words(", and write the copy for `")
-                    .quoted(written)
-                    .words("`. So for `node : A → List (Rose A) → Rose A`: `data Forest A` with `fnil : Forest A` and `fcons : Rose A → Forest A → Forest A`, then `node : A → Forest A → Rose A`");
+                to.path(file)
+                    .words(" is governed by the project file ")
+                    .path(project_file)
+                    .words(" but lies in none of its libraries' `src/` directories, so it is no module of theirs: move it under one of them, or name its folder under `src` in its library's project file (antt's docs/packaging.md §2.2)");
             }
-            Around::Pair | Around::Record { .. } => {
-                to.advice_that_may_not_bear().words("give the constructor one field for each component: for `c : ℕ × T → T`, `c : ℕ → T → T`");
+            Finding::HostSaysThatTheFileIsNoModule { why, .. } => {
+                to.not_yet(why);
             }
-            Around::Definition { named } => {
-                to.advice_that_may_not_bear()
-                    .words("`")
-                    .name(named)
-                    .words("` is a definition, which antt does not look through here: if it unfolds to a type of that form, write that type out");
+            Finding::NoModLinesLeadToTheFile { file, why, .. } => {
+                to.path(file).words(": ").not_yet(why);
             }
-            Around::Variable => {
-                to.words(". There is no way round here: `")
-                    .quoted(written)
-                    .words("` is headed by a variable, and whether the occurrence is strictly positive depends on what that stands for");
+            Finding::NoProjectFile { file } => {
+                to.path(file)
+                    .words(" has no project file, and antt checks a file only as a module of a library. For a scratch file: call it `")
+                    .words(crate::project::ROOT_FILE)
+                    .words(".antt`, which makes it the root module of a library, and put a project file beside it that holds {\"name\": \"scratch\", \"src\": \".\"} (antt's docs/packaging.md §2.2). For a file of a library whose `src` lies outside its project's folder: run antt from inside that folder. (No `")
+                    .words(crate::project::PROJECT_FILE)
+                    .words("` stands in the file's folder or in any folder above it, and the nearest one in or above the working directory, if there is one, has no library whose `src` holds the file.)");
             }
-            Around::ExtensionType | Around::Subtype => {}
+            Finding::PathIsNoModuleName { file, library } => {
+                to.path(file)
+                    .words(" lies under library `")
+                    .name(library)
+                    .words("`'s `src/`, but its path there is no module name: each folder's name, and the file's before `.antt`, is one segment of the name, and a segment is not empty and holds no `.`; rename it");
+            }
+            Finding::ModuleHasTwoFiles { file, why }
+            | Finding::ProjectFileCannotBeUsed { file, why } => {
+                to.path(file).words(" was not checked: ").not_yet(why);
+            }
+            Finding::UnusableModuleName {
+                library,
+                module,
+                why,
+                ..
+            } => {
+                to.words("this file lies under library `")
+                    .name(library)
+                    .words("`'s `src/` as module `")
+                    .name(&module.0)
+                    .words("`, which is not a usable module name — ")
+                    .not_yet(why)
+                    .words(crate::project::RENAME_OR_MOVE);
+            }
         }
     }
 }

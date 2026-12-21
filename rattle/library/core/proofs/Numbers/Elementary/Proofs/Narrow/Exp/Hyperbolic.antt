@@ -1,305 +1,267 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The estimates of `sinh` and `cosh`.
-
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.About use
-    About, Kept, added, at_least, at_most, moved, opposite, times, tracked, within_size
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Halves use
-    Halves, estimated, falling, halves_of, hyperbolic, rising, starts
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Hyperbolic use cosh_meets, sinh_meets
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Kernels use
-    by, claim, in_range, once, range, series, setting, sized
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Rows use
-    Stepped, estimate, stepped, taylor_near
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Exp.Steps use ln_low, steps_of
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Exp.Estimates use
-    Enough, by_steps, close_enough, decides_if_enough, is_below, limits, near_zero, nothing
-use Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Trig.Meets as NarrowTrig
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrowly use
-    DecidesByRow, narrowed, narrows_alike, number
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Reduce.Steps use of_abs, to_abs, ◌≤±◌
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use zero_exponent
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Hyperbolic use sinh-neg, sinh_lower, sinh_tiny
-from Rattle.core.specs.Numbers.Elementary use Near64, near
-from Rattle.core.specs.Numbers.Elementary.Functions use cosh, sinh
-use Rattle.core.specs.Numbers.Elementary.Models.Exp as M
-use Rattle.core.specs.Numbers.Elementary.Models.NarrowExp as Model
-use Rattle.core.specs.Numbers.Elementary.Models.Ops as Ops
-from RattleFloats.Code use Code, add, done, fused, fused_polynomial, lit, mul, neg as negate, sub
-use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary32, fin, fits, inf, nan
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Proofs.Real use rat-add, rat_mono, ℝ_algebra
-from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
-use RattleFloats.Solve.Real as S
-from RattleFloats.Tracked use Asks
-from RattleFloats.Tracking use Claim, Step, accepts, look, run, tests, zero_float
-from RattleFloats.Value use val
-from RattleIntegers.Integer use pos
-from RattleSep.Proofs.Ieee.Fits use fits_widens
-from reals.Analysis.Exp use exp
+-- The two bounds enclose all that is near the power.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌, ◌^◌
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Exp.Operations use
+    constant, fused, fused_is, less, normal, single
+from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Narrow.Exp.Table use digits, is_row, row_is
+from Rattle.core.specs.Lemmas.Numbers.Elementary.Moves use exp2-add, exp2-whole, exp2_mono
+from Rattle.core.specs.Numbers.Elementary.Functions use exp2
+from Rattle.core.specs.Numbers.Elementary.Models.Settled use AllRound, Settles, exponent
+from RattleFloats.Ieee use Float, binary32, canonicalize, fin, inf, le, mul_add, nan, sub
+from RattleFloats.Proofs.ErrorFree use canonicalize_finite
+from RattleFloats.Proofs.FloatOps use le_iff
+from RattleFloats.Proofs.Real use rat-add, rat-mul, rat_mono, rat_reflects
+from RattleFloats.Proofs.Results use mul_add_rounds, round_rat_of_fl
+from RattleFloats.Proofs.RoundRat use HasVal-round_rat
+from RattleFloats.Proofs.Rounding use fl_mono, step-add
+from RattleFloats.Rounds use real, round_rat
+use RattleFloats.Solve.Rat as Rat
+from RattleFloats.Solve.Real use atom, follows, lin, multiple, of_≡, to_≡, ◌&◌, ◌✕◌
+from RattleFloats.Value use IsFinite, step, val
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-use reals.Field.CompleteField as R
-from reals.Field.CompleteField use rat
+from reals.Field.CompleteField use In, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌≤±◌, ◌≤◌
+from reals.Field.Size use ≤±-mul
 from reals.Rational.Dec use T
-from reals.Rational.Rat use abs, computes, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
-from reals.Rational.RatLaws use nat_reflects, total, ≤_dec
-use reals.Solver.Poly as P
-from reals.Solver.Poly use Expr, var, ⊖, ◌⊕◌, ◌⊗◌
-from reals.Solver.Ring use eval, rat-neg
-from std.Bool use Bool, false, false≢true, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, refl, ◌≡◌
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use computes, nat, ℚ, ◌//◌
+from reals.Rational.RatLaws use mul-pos, nat-add, nat-mul, nat_mono
+from std.Bool use false≢true, true
+from std.Option use some
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-abbrev turned : (value slope r : ℕ) → Code
-turned value slope r = mul r r λ square. lit 0x3fc5555555555555 λ sixth. mul r sixth λ a.
-    fused square a r λ odd.
-      fused_polynomial square [ 0x3ff0000000000000, 0x3fe0000000000000 ]
-        λ even. mul value even λ b. fused slope odd b λ _. done
+-- ---- Rounding
 
-abbrev sinh_code : List Step
-sinh_code = (sub 1 0 λ back. negate back λ value. add 0 1 λ slope. turned value slope 2) 3
+between : (a q b : ℚ)
+    → Q.◌≤◌ (1 // (2 ^ 127)) a × Q.◌≤◌ a q × Q.◌≤◌ q b × Q.◌≤◌ b (nat (2 ^ 127))
+    → T (le (round_rat binary32 b) (round_rat binary32 a))
+    → round_rat binary32 b ≡ round_rat binary32 q
+between a q b order passed =
+    let low =
+      HasVal-round_rat binary32 a (Rat.lin order (reify atom) unfold follows in tt)
+        (Rat.lin order (reify atom) unfold follows in tt) in
+    let high =
+      HasVal-round_rat binary32 b (Rat.lin order (reify atom) unfold follows in tt)
+        (Rat.lin order (reify atom) unfold follows in tt) in
+    round_rat_of_fl binary32 b q
+      (mul-pos b q (Rat.lin order (reify atom) unfold follows in tt)
+        (Rat.lin order (reify atom) unfold follows in tt))
+      (Rat.lin
+        ((le_iff _ _ high.0 low.0).0 passed
+          & low.1
+          & high.1
+          & fl_mono binary32 a q order.1
+          & fl_mono binary32 q b order.2)
+        (reify atom) unfold follows in tt)
 
-abbrev cosh_code : List Step
-cosh_code = (add 0 1 λ value. sub 0 1 λ slope. turned value slope 2) 3
+squeezed : (start low high : Float) (q : ℚ)
+    → IsFinite start × IsFinite low × IsFinite high
+    → In (rat (1 // (2 ^ 127))) (rat q) (real start * real low + real start)
+    → In (rat q) (whole (2 ^ 127)) (real start * real high + real start)
+    → T (le (mul_add binary32 start high start) (mul_add binary32 start low start))
+    → mul_add binary32 start high start ≡ round_rat binary32 q
+squeezed start low high q (S, L, H) under over passed =
+    let a = subst (In _ (rat q)) (sym (fused_is start low start)) under in
+    let b = subst (In (rat q) _) (sym (fused_is start high start)) over in
+    let least = rat_reflects _ _ a.0 in
+    let below = rat_reflects _ _ a.1 in
+    let above = rat_reflects _ _ b.0 in
+    let down =
+      mul_add_rounds binary32 start low S L start S
+        λ zero. Rat.lin (zero & least) (reify atom) unfold follows in tt in
+    let up =
+      mul_add_rounds binary32 start high S H start S
+        λ zero. Rat.lin (zero & least & below & above) (reify atom) unfold follows in tt in
+    up
+    ∙ between _ q _ (least, below, above, rat_reflects _ _ b.1)
+        (subst₂ (λ x y. T (le x y)) up down passed)
 
--- The atoms are each row's two parts, the true rest, and what the rough one lacks. The scale is the sum of the starts.
-abbrev Passes : List Step → List Claim → Type 0
-Passes code claims = T (
-    accepts (setting [ range (nat (2 ^ 971)) (nat (2 ^ 1)) ] 6) [ sized 𝟙 once,
-        sized (1 // (2 ^ 53)) [], sized 𝟙 once, sized (1 // (2 ^ 53)) [], sized (272 // 100000) [],
-        sized (5 // (2 ^ 50)) [] ]
-      [ var 0, var 2, var 4 ⊕ var 5 ] code claims)
+-- ---- The errors
 
-abbrev rise : Expr
-rise = estimated (var 0) (var 1) (var 4)
+-- The power is s * (1 + lack), and the growth g. Their product's term in lack * g is left out.
+enclosed : (power s lack g low high : ℝ)
+    → In 𝟙 (whole 2) s
+    → lack ≤± rat (1 // (2 ^ 24))
+    → g ≤± rat (68 // 100000)
+    → power - s * (𝟙 + lack) ≤± rat (1 // (2 ^ 45))
+    → g + lack + rat (10 // (2 ^ 35)) ≤ high
+    → low ≤ g + lack - rat (10 // (2 ^ 35))
+    → s * (𝟙 + low) ≤ power * (𝟙 + g - rat (17 // (2 ^ 36)))
+      × power * (𝟙 + g + rat (17 // (2 ^ 36))) ≤ s * (𝟙 + high)
+enclosed power s lack g low high range small slight close above below =
+    let positive : 𝟘 ≤ s = lin range (reify atom) unfold follows in tt in
+    lin
+      ((≤±-mul _ _ _ _ small slight & small & above & below) ✕ positive
+        & ≤±-mul _ _ _ _ close slight
+        & close
+        & range)
+      (reify atom) unfold follows in tt
 
-abbrev fall : Expr
-fall = estimated (var 2) (var 3) (⊖ (var 4))
+-- ---- The bits
 
-cosh_passes : Passes cosh_code [ claim (var 13) (rise ⊕ fall) (3 // (2 ^ 39)) once,
-    claim (var 13) (var 0 ⊕ var 2) (6 // 1000) once ]
-unfolding tests
-cosh_passes = tt
+abbrev pub Allowed : (steps : ℕ) → Type 0
+Allowed steps = N.◌≤◌ 0x46bf0600 steps × N.◌<◌ steps 0x46c0fa00
 
--- What the series leaves out is a part of the result, which can be far less than the scale.
-sinh_passes :
-    Passes sinh_code
-      [ claim
-          (var 14 ⊕ var 14 ⊗ (var 2 ⊗ var 2 ⊗ (var 2 ⊗ var 2)) ⊗ P.lit 1 24)
-          (rise ⊕ ⊖ fall)
-          (24 // (2 ^ 50))
-          once,
-        claim (var 14) (var 0 ⊕ ⊖ (var 2)) (6 // 1000) once ]
-unfolding tests
-sinh_passes = tt
+abbrev wholes : (steps : ℕ) → ℕ
+wholes steps = N.◌-◌ steps 0x46bf0600 / 512
 
-small_passes : T (
-    accepts
-      (setting [ near_zero ] 2)
-      [ sized 𝟙 once, nothing ]
-      [ P.lit 1 2 ⊕ var 1, P.lit 1 2, var 0 ]
-      sinh_code
-      [ claim (var 14 ⊕ var 14) (series (var 0) ⊕ ⊖ (series (⊖ (var 0)))) (1 // (2 ^ 39)) once,
-        claim (var 14) (var 0) (1 // 256) once ])
-unfolding tests
-small_passes = tt
+counted : (m n : ℕ) → N.◌≤◌ m n → whole {R = ℝ} m ≤ whole n
+counted m n order = rat_mono _ _ (nat_mono m n order)
 
-mod _ (x : Float) (X : Good x) (size : val x ≤± nat 128) where
-  it : Stepped x
-  it = stepped x X (lin size (reify atom) unfold follows in tt)
+shifted_is : (steps : ℕ)
+    → Allowed steps
+    → IsFinite (single steps)
+      × (exponent (single steps) ≤± rat (125 // 1))
+      × (exponent (single steps) + whole 125
+          ≡ whole (wholes steps) + whole (steps % 512) * rat (1 // 512))
+shifted_is steps allowed =
+    let a = wholes steps in
+    let j = steps % 512 in
+    let n = N.◌+◌ (N.◌+◌ (N.◌*◌ a 512) j) 0xbf0600 in
+    let (finite, value) =
+      normal 140 n steps (omega only allowed, omega, omega only allowed, omega) in
+    let parts : whole n ≡ whole {R = ℝ} a * whole 512 + whole j + whole 0xbf0600 =
+      ap rat (nat-add _ _)
+      ∙ rat-add _ _
+      ∙ ap (λ v. v + whole 0xbf0600)
+          (ap rat (nat-add _ _)
+            ∙ rat-add _ _
+            ∙ ap (λ v. v + whole j) (ap rat (nat-mul _ _) ∙ rat-mul _ _)) in
+    let facts = of_≡ value & of_≡ parts in
+    (finite,
+      lin
+        (facts
+          & counted 0 a omega
+          & counted a 249 (omega only allowed)
+          & counted 0 j omega
+          & counted j 512 omega)
+        (reify atom) unfold follows in tt,
+      to_≡ (lin facts (reify atom) unfold follows in tt))
 
-  abbrev up : Float × Float
-  up = (M.half_powers (M.steps_in x).1).0
+abbrev pub start_of : (steps bits : ℕ) → Float
+start_of steps bits = single (N.◌+◌ bits (N.◌*◌ steps (2 ^ 14) % 2 ^ 32) % 2 ^ 32)
 
-  abbrev down : Float × Float
-  down = (M.half_powers (M.steps_in x).1).1
+start_is : (steps bits : ℕ)
+    → Allowed steps
+    → let n = digits (steps % 512) bits in
+      N.◌≤◌ (2 ^ 23) n × N.◌≤◌ n 0xffffff
+      → (scale : ℝ) × IsFinite (start_of steps bits)
+        × In (rat (1 // (2 ^ 125))) (whole (2 ^ 124)) scale
+        × (real (start_of steps bits) ≡ scale * (whole n * rat (1 // (2 ^ 23))))
+        × (exp2 (exponent (single steps)) ≡ scale * exp2 (whole (steps % 512) * rat (1 // 512)))
+start_is steps bits allowed range =
+    let a = wholes steps in
+    let n = digits (steps % 512) bits in
+    let (finite, value) =
+      normal (N.◌+◌ a 1) n (N.◌+◌ bits (N.◌*◌ steps (2 ^ 14) % 2 ^ 32) % 2 ^ 32)
+        (omega only (allowed, range), range.0, omega only range, omega only allowed) in
+    let unit : rat (step binary32 (N.◌+◌ a 1)) ≡ exp2 (whole a) * rat (step binary32 1) =
+      ap rat (step-add binary32 a 1)
+      ∙ rat-mul _ _
+      ∙ ap (λ v. v * rat (step binary32 1)) (sym (exp2-whole a)) in
+    let split = sym (exp2-add _ _) ∙ ap exp2 (shifted_is steps allowed).2 ∙ exp2-add _ _ in
+    (exp2 (whole a) * rat (1 // (2 ^ 125)), finite,
+      lin
+        (exp2_mono _ _ (counted 0 a omega)
+          & exp2_mono _ _ (counted a 249 (omega only allowed))
+          & of_≡ (exp2-whole 0)
+          & of_≡ (exp2-whole 249))
+        (reify atom) unfold follows in tt,
+      to_≡ (lin (of_≡ value & multiple (whole n) (of_≡ unit)) (reify atom) unfold follows in tt),
+      to_≡ (
+        lin (of_≡ split & multiple (exp2 (exponent (single steps))) (of_≡ (exp2-whole 125)))
+          (reify atom) unfold follows in tt))
 
-  abbrev rough : Float
-  rough = (M.steps_in x).2
+-- ---- Together
 
-  abbrev both : ℚ
-  both = val up.0 + val down.0
+abbrev pub width : Float
+width = single 0x30380000
 
-  abbrev lack : ℚ
-  lack = steps_of it.count * (ln_low * 1 // 128)
+all_round : (steps bits lack : ℕ) (rest slope : Float)
+    → Allowed steps
+    → T (is_row (steps % 512) bits lack)
+    → let start = start_of steps bits in
+      let growth = mul_add binary32 rest slope (single lack) in
+      T (
+        le
+          (mul_add binary32 start growth start)
+          (mul_add binary32 start (sub binary32 growth width) start))
+      → IsFinite rest
+      → IsFinite slope
+      → real rest * real slope ≤± rat (68 // 100000)
+      → AllRound
+          (exp2 (exponent (single steps)))
+          (real rest * real slope)
+          (mul_add binary32 start growth start)
+all_round steps bits lack rest slope allowed passes passed R S slight q near =
+    let row = row_is _ bits lack passes in
+    let (scale, finite, range, value, power) = start_is steps bits allowed row.digits in
+    let g = real rest * real slope in
+    let s : ℝ = whole (digits (steps % 512) bits) * rat (1 // (2 ^ 23)) in
+    let significand : In 𝟙 (whole 2) s =
+      lin (counted _ _ row.digits.0 & counted _ _ row.digits.1) (reify atom) unfold follows in tt in
+    let apart = constant 0x30380000 (23 // (2 ^ 35)) unfold val computes in (tt, tt) in
+    let high = mul_add binary32 rest slope (single lack) in
+    let low = sub binary32 high width in
+    let up =
+      fused 115 (7 // 10000) (unfold computes in (tt, tt)) rest slope _ R S row.finite
+        (lin (slight & row.small) (reify atom) unfold follows in tt) in
+    let down =
+      less 115 (7 // 10000) (unfold computes in (tt, tt)) high width up.finite tt
+        (lin (slight & row.small & up.close & of_≡ apart) (reify atom) unfold follows in tt) in
+    let errors = slight & row.small & up.close & down.close & of_≡ apart in
+    let bounds =
+      enclosed _ s _ g (real low) (real high) significand row.small slight row.close
+        (lin errors (reify atom) unfold follows in tt)
+        (lin errors (reify atom) unfold follows in tt) in
+    let sizes : (real low ≤± rat (1 // 2)) × (real high ≤± rat (1 // 2)) =
+      lin errors (reify atom) unfold follows in tt in
+    let positive : 𝟘 ≤ s = lin significand (reify atom) unfold follows in tt in
+    let ends : rat (1 // 2) ≤ s * (𝟙 + real low) × s * (𝟙 + real high) ≤ whole 3 =
+      lin (sizes ✕ positive & significand) (reify atom) unfold follows in tt in
+    let upward : 𝟘 ≤ scale = lin range (reify atom) unfold follows in tt in
+    let facts =
+      (bounds & ends) ✕ upward & range & near & of_≡ power & multiple g (of_≡ power) & of_≡ value in
+    squeezed _ low high q (finite, down.finite, up.finite)
+      (lin (facts & multiple (real low) (of_≡ value)) (reify atom) unfold follows in tt)
+      (lin (facts & multiple (real high) (of_≡ value)) (reify atom) unfold follows in tt) passed
 
-  rows : Halves up down it.count
-  rows = halves_of x it (lin size (reify atom) unfold follows in tt)
+ordered : (x y : Float) → le (canonicalize x) y ≡ true → canonicalize x ≡ x
+ordered (nan _ _ _) _ never = absurd (false≢true never)
+ordered (inf _) _ _ = refl
+ordered (fin _ _ _) _ _ = refl
 
-  sides : (val down.0 ≤ 1 // 2 × 1 // 2 ≤ val up.0) ⊎ (val up.0 ≤ 1 // 2 × 1 // 2 ≤ val down.0)
-  sides = elim (≤_dec (nat 153600) (nat it.count)) [
-    | inl h ↦ inl (rising rows (nat_reflects _ _ h))
-    | inr h ↦ inr (falling rows (nat_reflects _ _ (total _ _ h)))
-  ]
-
-  some : 1 // 2 ≤ both
-  some = elim sides [
-    | inl h ↦ lin (h & starts rows) (reify atom) unfold follows in tt
-    | inr h ↦ lin (h & starts rows) (reify atom) unfold follows in tt
-  ]
-
-  runs : {code : List Step} {claims : List Claim}
-      → Passes code claims
-      → Asks [ by both ] code [ up.0, down.0, rough ]
-      → let xs = run code [ up.0, down.0, rough ] in
-        ((i : ℕ) → Good (look zero_float xs i))
-        × Kept
-            [ by both ]
-            [ val up.0, val up.1, val down.0, val down.1, val rough - lack, lack ]
-            xs claims
-  unfolding eval
-  runs passes =
-      tracked [ by both ] [ val up.0, val up.1, val down.0, val down.1, val rough - lack, lack ]
-        [ up.0, down.0, rough ] passes
-        (in_range _ _ 1 (unfold computes in tt) some
-            (lin (starts rows) (reify atom) unfold follows in tt),
-          tt)
-        (lin
-          (starts rows
-            & it.near
-            & size
-            & it.short
-            & of_abs _ _ rows.above.small
-            & of_abs _ _ rows.below.small)
-          (reify atom) unfold follows in tt)
-        ((rows.above.start.0, refl), ((rows.below.start.0, refl),
-          ((it.good, lin tt (reify atom) unfold follows in tt), tt)))
-
-  values_are :
-      let r = val rough - lack in
-      About (cosh (rat (val x))) (estimate up r + estimate down (neg r)) (1 // (2 ^ 59) * both)
-      × About (sinh (rat (val x))) (estimate up r - estimate down (neg r)) (1 // (2 ^ 59) * both)
-  values_are =
-      hyperbolic rows _ _ (lin (it.near & size & it.short) (reify atom) unfold follows in tt)
-        (moved it.leaves _ _ (lin tt (reify atom) unfold follows in tt))
-
-  finite_cosh :
-      Near64 (near (cosh (rat (val x)))) (M.cosh x)
-      → DecidesByRow (M.shifted x) (Model.cosh x) (M.cosh x)
-  unfolding Model.cosh Model.turned eval look run
-  finite_cosh meets =
-      let (good, holds) = runs cosh_passes tt in
-      let facts = holds.1 & some & within_size (val (Model.cosh x)) in
-      let about =
-        moved values_are.0 (val (Model.cosh x)) (4 // (2 ^ 39) * both)
-          (lin (holds.0 & some) (reify atom) unfold follows in tt) in
-      (it.has_steps, number _ (good 13),
-        narrows_alike _ _ _ (good 13) (lin facts (reify atom) unfold follows in tt)
-          (close_enough (moved about _ _ (lin facts (reify atom) unfold follows in tt)))
-          (narrowed _ _ meets))
-
-  sinh_enough : 1 // (2 ^ 150) ≤ abs (val x) → Enough (sinh (rat (val x))) (val x) (Model.sinh x)
-  unfolding Model.sinh Model.turned eval look run
-  sinh_enough least =
-      let y = val (Model.sinh x) in
-      elim (by_steps x it) [
-        | inl small ↦
-            let halves = rising rows (omega only small.0) & falling rows (omega only small.0) in
-            let (good, holds) =
-              tracked [ by (abs (val x)) ] [ val x, 𝟘 ] [ up.0, down.0, rough ] small_passes
-                (in_range _ _ 150 (unfold computes in tt) least small.1, tt)
-                (lin (within_size (val x)) (reify atom) unfold follows in tt) ((rows.above.start.0,
-                    lin halves (reify atom) unfold follows in tt),
-                  ((rows.below.start.0, lin halves (reify atom) unfold follows in tt),
-                  ((it.good, it.own small.0), tt)))
-                tt in
-            let alike : abs (val x) ≤ abs y + 1 // 256 * abs (val x) =
-              to_abs _ _ (lin (holds.1 & within_size y) (reify atom) unfold follows in tt) in
-            let same : abs (neg (val x)) ≤ abs (val x) =
-              to_abs _ _ (lin (within_size (val x)) (reify atom) unfold follows in tt) in
-            let twice =
-              moved
-                (added (taylor_near (val x) (lin small.1 (reify atom) unfold follows in tt)) (
-                  opposite (
-                    taylor_near (neg (val x))
-                      (lin (small.1 & same) (reify atom) unfold follows in tt))))
-                (y + y) (27 // (2 ^ 41) * abs y + 27 // (2 ^ 41) * abs y)
-                (lin (holds.0 & alike & same & least) (reify atom) unfold follows in tt) in
-            record {
-              good = good 14;
-              about = record {
-                is =
-                    S.lin
-                      (twice.is
-                        & S.of_≡ (rat-add y y)
-                        & S.of_≡ (rat-add (27 // (2 ^ 41) * abs y) (27 // (2 ^ 41) * abs y))
-                        & S.of_≡ (ap (exp {R = ℝ}) (rat-neg ℝ_algebra (val x))))
-                      (reify atom) unfold follows in tt;
-              };
-              large = λ h. lin (h & alike) (reify atom) unfold follows in tt;
-            }
-        | inr side ↦
-            let (good, holds) = runs sinh_passes tt in
-            let square = times it.short it.short in
-            let about = moved values_are.1 y (25 // (2 ^ 50) * both + 5 // (2 ^ 41) * abs y) (
-              lin (holds.0 & some & times (within_size y) (times square square) & within_size y)
-                (reify atom) unfold follows in tt) in
-            let clear : 27 // 10000 ≤ abs y + (25 // (2 ^ 50) * both + 5 // (2 ^ 41) * abs y) =
-              elim side [
-                | inl h ↦
-                    let a =
-                      sinh_lower (rat (val x))
-                        (S.lin (rat_mono _ _ h) (reify atom) unfold follows in tt) in
-                    let b =
-                      at_least about (27 // 10000)
-                        (S.lin (a & rat_mono _ _ h) (reify atom) unfold follows in tt) in
-                    lin (b & within_size y) (reify atom) unfold follows in tt
-                | inr h ↦
-                    let a =
-                      sinh_lower (R.neg (rat (val x)))
-                        (S.lin (rat_mono _ _ h) (reify atom) unfold follows in tt) in
-                    let b = at_most about (neg (27 // 10000)) (
-                      S.lin (a & rat_mono _ _ h & S.of_≡ (sinh-neg (rat (val x)))) (reify atom)
-                        unfold follows in tt) in
-                    lin (b & within_size y) (reify atom) unfold follows in tt
-              ] in
-            let facts = clear & holds.1 & within_size y in
-            let large : both ≤ nat 380 * abs y = elim sides [
-              | inl h ↦ lin (h & facts) (reify atom) unfold follows in tt
-              | inr h ↦ lin (h & facts) (reify atom) unfold follows in tt
-            ] in
-            record {
-              good = good 14;
-              about = moved about _ _ (lin (large & some) (reify atom) unfold follows in tt);
-              large = λ _. lin (large & some) (reify atom) unfold follows in tt;
-            }
-      ]
-
-pub cosh_decides : (x : Float)
-    → T (fits binary32 x)
-    → F.lt (F.with_sign false x) (Ops.lit 0x4060000000000000) ≡ true
-    → DecidesByRow (M.shifted x) (Model.cosh x) (M.cosh x)
-cosh_decides (nan _ _ _) _ never = absurd (false≢true never)
-cosh_decides (inf _) _ never = absurd (false≢true never)
-cosh_decides (fin s m e) fit below =
-    let wide = fits_widens (fin s m e) fit in
-    finite_cosh (fin s m e) (tt, wide) (is_below s m e limits.0 below) (cosh_meets (fin s m e) wide)
-
-at_zero :
-    (s : Bool) → let x = fin s 0 (pos 0) in DecidesByRow (M.shifted x) (Model.sinh x) (M.sinh x)
-unfolding tests M.steps_in M.power M.half_powers M.sinh Model.sinh Model.turned
-at_zero false = (refl, refl, λ _. refl)
-at_zero true = (refl, refl, λ _. refl)
-
-pub sinh_decides : (x : Float)
-    → T (fits binary32 x)
-    → F.lt (F.with_sign false x) (Ops.lit 0x4060000000000000) ≡ true
-    → DecidesByRow (M.shifted x) (Model.sinh x) (M.sinh x)
-sinh_decides (nan _ _ _) _ never = absurd (false≢true never)
-sinh_decides (inf _) _ never = absurd (false≢true never)
-sinh_decides (fin s zero e) fit _ =
-    rw (zero_exponent s e (fits_widens (fin s zero e) fit)) (at_zero s)
-sinh_decides (fin s (suc m) e) fit below =
-    let x = fin s (suc m) e in
-    let X : Good x = (tt, fits_widens x fit) in
-    let size = is_below s (suc m) e limits.0 below in
-    decides_if_enough s m e _ _ _ _ fit ((it x X size).has_steps,
-        sinh_enough x X size (lin (NarrowTrig.least s m e fit) (reify atom) unfold follows in tt))
-      (λ n h k.
-        S.lin (sinh_tiny _ n h k & S.square n ✕ k & S.square n) (reify atom) unfold follows in tt)
-      (sinh_meets x X.1)
+pub settles : (steps bits lack : ℕ) (shifted rest slope start growth result : Float)
+    → Allowed steps
+    → T (is_row (steps % 512) bits lack)
+    → shifted ≡ canonicalize (single steps)
+    → start ≡ canonicalize (start_of steps bits)
+    → growth ≡ mul_add binary32 rest slope (canonicalize (single lack))
+    → canonicalize result ≡ mul_add binary32 start growth start
+    → le (canonicalize result) (mul_add binary32 start (sub binary32 growth width) start) ≡ true
+    → Settles shifted rest slope (some result)
+settles steps bits lack shifted rest slope start growth result allowed passes first second third
+      chosen passed =
+    let row = row_is _ bits lack passes in
+    let (finite, range, _) = shifted_is steps allowed in
+    let same_start = second ∙ canonicalize_finite _ (start_is steps bits allowed row.digits).1 in
+    let same_growth = third ∙ ap (mul_add binary32 rest slope) (canonicalize_finite _ row.finite) in
+    let (is, order) =
+      subst₂
+        (λ s g.
+          (result ≡ mul_add binary32 s g s)
+          × T (le (mul_add binary32 s g s) (mul_add binary32 s (sub binary32 g width) s)))
+        same_start same_growth (sym (ordered result _ passed) ∙ chosen,
+          subst T
+            (sym passed
+              ∙ ap (λ x. le x (mul_add binary32 start (sub binary32 growth width) start)) chosen)
+            tt) in
+    subst (λ x. Settles x rest slope (some result)) (sym (first ∙ canonicalize_finite _ finite))
+      unfold Settles in
+        λ found same. (finite, range,
+          λ R S slight q near.
+            let it : found ≡ result = cc only same in
+            it ∙ is ∙ all_round steps bits lack rest slope allowed passes order R S slight q near)

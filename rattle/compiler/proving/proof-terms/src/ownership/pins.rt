@@ -1,443 +1,431 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Pinned variables, `&pin mut`, and a receiver that the function takes in place.
+//! Places, as the checker's steps name them.
 
 use crate::Unsupported;
 use crate::builder::Builder;
-use crate::handles::{Place, Variable};
-use crate::ownership::values::Value;
-use crate::terms::expr::Expr;
-use crate::terms::forms::Form;
-use crate::terms::instances::{Instance, Type};
+use crate::handles::{Function, Home, Operand, Place, Statement, Step, Variable};
+use crate::ownership::ancestors::{Climb, Link};
+use crate::ownership::values::{contains, field_of};
+use crate::terms::expr::{Expr, count, plus};
+use crate::terms::forms::{Borrowed, Form};
+use crate::terms::instances::Type;
 use types::{Access, Head};
 
-/// What a row of the table of types says about pins.
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[total]
-pub(crate) enum Pinning {
-    Nothing,
-    /// For a `&pin mut`, this is said of its referent.
-    IsUnpin,
-    /// A `&pin mut` that is a receiver's value. It is `Unpin` itself, and isn't followed.
-    IsReceived,
-    /// The function reaches it whole, behind a `&pin mut`.
-    IsReached,
-    /// The function reaches its fields while it is pinned.
-    ShowsPins,
-    /// A variable has this row while it is pinned. The type's ordinary row comes earlier.
-    IsPinned,
+/// Lowering's scratch locals, by position.
+pub(crate) const CURSOR: u32 = 0;
+
+pub(crate) const TABLE: u32 = 1;
+
+pub(crate) const COUNT: u32 = 2;
+
+pub(crate) const TAG: u32 = 3;
+
+pub(crate) const UNIT: u32 = 4;
+
+pub(crate) const FIRST_ELEMENT: u32 = 6;
+
+/// Each temporary that is written to a whole variable in memory, with that variable.
+pub(crate) fn stored_temporaries<'a>(function: Function<'a>) -> Vec<(Variable<'a>, Variable<'a>)> {
+    let (places, body, mut found) = (function.places(), function.body(), Vec::new());
+    for point in body.points() {
+        if let Statement::Write(place, Operand::Move(it) | Operand::Copy(it)) = function.statement(
+            point,
+        )
+            && places.split(place).is_none()
+            && !matches!(function.declaration(places.root(place)).home, Home::InLocal)
+            && function.name(function.declaration(it).site).is_empty()
+        {
+            found.push((it, places.root(place)));
+        }
+    }
+    found
 }
 
 impl<'a> Builder<'a> {
-    // Parameters
-
-    /// The checker sees an owning parameter as a variable in memory, so `*self` is all of it.
-    pub(crate) fn is_receiver(&self, place: Place<'a>) -> bool {
-        matches!(
-            self.head_of(place),
-            Head::Reference(Access::Owning | Access::OwningPinned)
-        ) && self.is_parameter(place)
+    pub(crate) fn is_mut(&self, place: Place<'a>) -> bool {
+        self.head_of(place) == Head::Reference(Access::Unique)
+            || self.is_unpinned(place)
+            || self.is_projecting(place)
     }
 
-    /// A `&pin mut` variable that the function goes behind is a `&mut` while it has a value, if it can be.
-    pub(crate) fn is_unpinned(&self, place: Place<'a>) -> bool {
-        self.head_of(place) == Head::Reference(Access::Pinned)
-            && self.is_whole_local(place)
-            && self.goes_behind(place)
-            && !self.is_projecting(place)
-            // Its slot in the frame has just one type.
-            && !(self.is_parameter(place)
-                && self.is_kept_by_an_await(self.function.places().root(place)))
-    }
-
-    fn is_parameter(&self, place: Place<'a>) -> bool {
-        let places = self.function.places();
-        places.split(place).is_none()
-            && places.root(place).index() < self.function.parameter_count()
-    }
-
-    /// A variable's type in the checker's state, from its declared one.
-    pub(crate) fn as_held(&self, variable: Variable<'a>, declared: &Type<'a>) -> Type<'a> {
-        let whole = self.function.places().of(variable);
-        match declared.form() {
-            Form::Reference(_, it) if self.is_receiver(whole) => it.target.clone(),
-            Form::Reference(_, it) if self.is_unpinned(whole) => Instance::reference(
-                Access::Unique,
-                it.lifetime,
-                &it.target,
-            ),
-            _ => declared.clone(),
+    /// The same test, by the place's type. It gives what the `&mut` points to.
+    pub(crate) fn as_mut<'t>(
+        &self,
+        place: Place<'a>,
+        ty: &'t Type<'a>,
+    ) -> Option<&'t Borrowed<'a>> {
+        match ty.form() {
+            Form::Reference(Access::Unique, it) if !self.is_receiver(place) => Some(it),
+            _ => None,
         }
     }
 
-    /// The reverse, for a value on its way into or out of the variable.
-    fn as_declared(&self, variable: Variable<'a>, held: &Type<'a>) -> Type<'a> {
-        match held.form() {
-            Form::Reference(_, it) if self.is_unpinned(self.function.places().of(variable)) =>
-                Instance::reference(Access::Pinned, it.lifetime, &it.target),
-            _ => held.clone(),
-        }
-    }
-
-    /// The type of the value that a statement gives a variable.
-    pub(crate) fn assigned_type(
-        &mut self,
-        variable: Variable<'a>,
-        regions: &[Expr<'a>],
-    ) -> Type<'a> {
-        let held = self.variable_type(variable, regions);
-        self.as_declared(variable, &held)
-    }
-
-    /// The variable has just got such a value. Gives its type from here on.
-    pub(crate) fn unpin_assigned(&mut self, variable: Variable<'a>, ty: &Type<'a>) -> Type<'a> {
-        if ty.head != Head::Reference(Access::Pinned)
-            || !self.is_unpinned(self.function.places().of(variable))
-        {
-            return ty.clone();
-        }
-        self.convert_pin(variable, ty, false);
-        self.as_held(variable, ty)
-    }
-
-    /// Before the variable is moved.
-    pub(crate) fn repin_moved(&mut self, variable: Variable<'a>) {
-        if self.is_unpinned(self.function.places().of(variable)) {
-            let held = self.binding(variable).ty;
-            let ty = self.as_declared(variable, &held);
-            self.convert_pin(variable, &ty, true);
-        }
-    }
-
-    pub(crate) fn parameter_type(&mut self, variable: Variable<'a>) -> Type<'a> {
-        if self.is_unpinned(self.function.places().of(variable)) {
-            self.plain_type(self.function.declaration(variable).ty)
+    /// Either that, or a `&pin mut` whose struct's fields the function reaches.
+    pub(crate) fn as_unique<'t>(
+        &self,
+        place: Place<'a>,
+        ty: &'t Type<'a>,
+    ) -> Option<&'t Borrowed<'a>> {
+        if self.is_projecting(place) {
+            ty.borrowed()
         } else {
-            self.variable_type(variable, &[])
+            self.as_mut(place, ty)
         }
     }
 
-    /// A receiver may have been pinned, whatever the function declares.
-    pub(crate) fn unpin_parameters(&mut self) {
-        for variable in self.function.parameters() {
-            let passed = self.parameter_type(variable);
-            let whole = self.function.places().of(variable);
-            if self.is_pinned_receiver(variable) {
-                self.pinned_number(&passed);
-                self.state.pinned.push(whole);
-            } else if self.is_receiver(whole) {
-                self.row(&passed).pinning = if passed.head == Head::Reference(Access::Pinned) {
-                    Pinning::IsReceived
-                } else {
-                    Pinning::IsUnpin
-                };
-            } else if self.is_unpinned(whole) {
-                self.convert_pin(variable, &passed, false);
-            }
-        }
-    }
-
-    pub(crate) fn is_pinned_receiver(&mut self, variable: Variable<'a>) -> bool {
-        let whole = self.function.places().of(variable);
-        if !self.is_receiver(whole)
-            || !(statements::is_drop(self.own.declared)
-                || self.head_of(whole) == Head::Reference(Access::OwningPinned))
-        {
-            return false;
-        }
-        let passed = self.parameter_type(variable);
-        self.unpin_law(&passed).is_none()
-    }
-
-    /// Before a `return`.
-    pub(crate) fn unpin_receiver(&mut self) -> Result<(), Unsupported> {
-        match self.function.parameters().first().copied() {
-            Some(first) if self.is_receiver(self.function.places().of(first)) => self.give_up_pin(
-                first,
-            ),
-            _ => Ok(()),
-        }
-    }
-
-    /// Completes a loop's head.
-    pub(crate) fn with_receiver(&mut self, state: Expr<'a>) -> Expr<'a> {
-        let Some(first) = self.function.parameters().first().copied() else {
-            return state;
-        };
-        if !self.is_receiver(self.function.places().of(first)) {
-            return state;
-        }
-        let ty = self.parameter_type(first);
-        let number = self.type_number(&ty);
-        self.exprs
-            .call("receiver_state", &[self.exprs.number(number), state])
-    }
-
-    // Steps
-
-    pub(crate) fn is_pinned(&self, place: Place<'a>) -> bool {
-        self.state.pinned.contains(&self.as_variable(place))
-    }
-
-    /// A receiver's `*self` is all of that variable.
-    fn as_variable(&self, place: Place<'a>) -> Place<'a> {
-        match self.function.places().split(place) {
-            Some((parent, _)) if self.is_receiver(parent) => parent,
-            _ => place,
-        }
-    }
-
-    pub(crate) fn pin(&mut self, variable: Variable<'a>) {
-        let it = self.binding(variable);
-        let (x, number) = (self.exprs, self.pinned_number(&it.ty));
-        self.step(
-            "with_pin",
-            &[x.call("pin_variable", &[self.local(variable), x.number(number)])],
-        );
-        self.state.pinned.push(self.function.places().of(variable));
-    }
-
-    pub(crate) fn give_up_pin(&mut self, variable: Variable<'a>) -> Result<(), Unsupported> {
-        if self.has_lost_pin_field(variable) || self.has_no_pin_now(variable) {
-            return self.unpin_emptied(variable);
-        }
-        Ok(self.unpin(variable))
-    }
-
-    /// A value whose drop has no code is plain data, so it is `Unpin`.
-    pub(crate) fn unpin(&mut self, variable: Variable<'a>) {
-        let (x, whole) = (self.exprs, self.function.places().of(variable));
-        if self.is_pinned(whole) {
-            let ty = self.binding(variable).ty;
-            if self.unpin_law(&ty).is_none() {
-                self.refuse(
-                    "giving up a pinned value whose drop has no code, unless it is `Unpin`",
-                );
-            }
-            if ty.head != Head::Reference(Access::Pinned) {
-                self.row(&ty).pinning = Pinning::IsUnpin;
-            }
-
-            let step = x.call(
-                "unpin_variable",
-                &[self.local(variable), x.number(self.type_number(&ty))],
-            );
-            self.step("with_pin", &[step]);
-            self.note_unpinned(whole);
-        }
-    }
-
-    pub(crate) fn note_unpinned(&mut self, place: Place<'a>) {
-        let whole = self.as_variable(place);
-        self.state.pinned.retain(|it| *it != whole);
-    }
-
-    /// `&pin mut place`. Unless the place is pinned already, its type is `Unpin`.
-    pub(crate) fn borrow_pinned(
-        &mut self,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-        key: Expr<'a>,
+    /// If the place has a slice, whether that is a `&mut`, and its element.
+    pub(crate) fn as_slice<'t>(
+        &self,
         place: Place<'a>,
-        name: &str,
-    ) -> Result<Value<'a>, Unsupported> {
-        if let Some(reference) = self.pinned_by(place) {
-            return self.reborrow_pinned(variable, ty, key, reference, place, name);
+        ty: &'t Type<'a>,
+    ) -> Option<(bool, &'t Type<'a>)> {
+        match ty.form() {
+            Form::Slice { is_mut, elements } if !self.is_receiver(place) => Some((
+                *is_mut,
+                &elements.target,
+            )),
+            _ => None,
         }
-
-        if self.is_pinned_place(place) && !self.is_pinned(place) {
-            return self.borrow_pinned_place(variable, ty, key, place, name);
-        }
-
-        let borrowed = self.borrowed(ty)?;
-        if !self.is_pinned(place) {
-            let plain = Instance::reference(Access::Unique, borrowed.lifetime, &borrowed.target);
-            let value = self.borrow(variable, &plain, key, place, name)?;
-            self.convert_pin(variable, ty, true);
-            return Ok(value);
-        }
-
-        let (x, kind, lender) = (
-            self.exprs,
-            self.kind(ty),
-            self.function.places().root(place),
-        );
-        self.note_lent(place, Access::Unique, key);
-        self.step(
-            "with_pin",
-            &[x.call(
-                "borrow_pinned",
-                &[self.local(variable), kind, key, self.local(lender)],
-            )],
-        );
-        self.lent_value(ty, place, name)
     }
 
-    /// The step that drops a place, from its `Where` and a `DropCall`.
-    pub(crate) fn drop_step(
-        &mut self,
-        place: Place<'a>,
-        found: Expr<'a>,
-        call: Expr<'a>,
-    ) -> Expr<'a> {
-        let (x, ty) = (self.exprs, self.type_of(place));
-        if self.is_pin_field(place) {
-            return x.call("with_pin", &[x.call("drop_pin_field", &[found, call])]);
+    pub(crate) fn is_in_memory(&self, place: Place<'a>) -> bool {
+        let (places, mut next) = (self.function.places(), place);
+        while let Some((parent, step)) = places.split(next) {
+            if matches!(step, Step::Deref | Step::Element(_)) {
+                return true;
+            }
+            next = parent;
         }
-        if !self.is_pinned(place) {
-            return x.call("drop_place", &[found, call]);
-        }
+        !self.is_in_local(places.root(next))
+    }
 
-        self.note_unpinned(place);
-        let (variable, number) = (self.function.places().root(place), self.type_number(&ty));
-        x.call(
-            "with_pin",
-            &[x.call(
-                "drop_pinned",
-                &[self.local(variable), x.number(number), call],
-            )],
+    pub(crate) fn is_whole_local(&self, place: Place<'a>) -> bool {
+        self.function.places().split(place).is_none() && !self.is_in_memory(place)
+    }
+
+    pub(crate) fn field_place(
+        &self,
+        place: Place<'a>,
+        variant: u32,
+        index: u32,
+    ) -> Option<Place<'a>> {
+        let places = self.function.places();
+        places
+            .find(place, Step::Payload { variant, index })
+            .or(places.find(place, Step::Field(index)))
+    }
+
+    /// A variable in memory gets its value through a temporary, which goals call by the variable's name.
+    /// So borrowing a variable renames nothing.
+    pub(crate) fn name_for_goals(&self, variable: Variable<'a>) -> &'a str {
+        match self.walk.stored_in.iter().find(|it| it.0 == variable) {
+            Some(it) => self.variable_name(it.1),
+            None => self.variable_name(variable),
+        }
+    }
+
+    /// What an invariant, a measure or a `prove!` calls it. It is empty for a temporary.
+    pub(crate) fn name_for_claims(&self, variable: Variable<'a>) -> &str {
+        match self.walk.unnamed.iter().find(|it| it.0 == variable) {
+            Some(it) => it.1.as_str(),
+            None => self.variable_name(variable),
+        }
+    }
+
+    /// As a goal has it, such as `self-items`.
+    pub(crate) fn place_name(&self, place: Place<'a>) -> String {
+        let places = self.function.places();
+        let climb = Climb::to_variable(places, place);
+        let mut variable = self.name_for_goals(places.root(climb.top()));
+        if variable.is_empty() {
+            variable = self.name_for_claims(places.root(climb.top()));
+        }
+        let mut name = String::from(if variable.is_empty() {
+            "value"
+        } else {
+            variable
+        });
+        for link in climb.links().iter().rev() {
+            if let Some((variant, index)) = field_of(link.step) {
+                name.push('-');
+                name.push_str(&self.field_name(link.parent, variant, index));
+            }
+        }
+        name
+    }
+
+    // Moves
+
+    pub(crate) fn note_moved(&mut self, place: Place<'a>) {
+        if !self.state.maybe_moved.contains(&place) {
+            self.state.maybe_moved.push(place);
+        }
+    }
+
+    pub(crate) fn note_filled(&mut self, place: Place<'a>) {
+        self.note_mended(place, true);
+        let places = self.function.places();
+        self.state
+            .maybe_moved
+            .retain(|it| !contains(places, place, *it));
+        self.state
+            .partly_spent
+            .retain(|it| !contains(places, place, *it));
+    }
+
+    pub(crate) fn may_be_moved(&self, place: Place<'a>) -> bool {
+        for other in &self.state.maybe_moved {
+            if self.contains(*other, place) {
+                return true;
+            }
+        }
+        false
+    }
+
+    // Paths
+
+    /// In an `async fn`, the pointers to the frame and the context come first.
+    pub(crate) fn local_of(&self, variable: Variable<'a>) -> u32 {
+        self.local_at(variable.index())
+    }
+
+    pub(crate) fn local(&self, variable: Variable<'a>) -> Expr<'a> {
+        self.exprs.number(self.local_of(variable))
+    }
+
+    fn local_at(&self, index: u32) -> u32 {
+        if let Some(local) = self.openings.numbering().and_then(|it| it.local(index)) {
+            return local;
+        }
+        plus(index, if self.is_async() { 2 } else { 0 })
+    }
+
+    pub(crate) fn first_flag(&self) -> u32 {
+        self.local_at(self.function.variable_count())
+    }
+
+    /// Lowering's scratch locals follow the variables and their flags.
+    pub(crate) fn scratch(&self, index: u32) -> u32 {
+        plus(
+            plus(self.first_flag(), count(self.function.flag_count())),
+            index,
         )
     }
 
-    /// Turns a variable's `&mut` into this `&pin mut`, or the reverse.
-    fn convert_pin(&mut self, variable: Variable<'a>, pinning: &Type<'a>, pins: bool) {
-        let Ok(it) = self.borrowed(pinning) else {
+    /// Past every local. An opening numbers its own variables on from the scratch ones.
+    pub(crate) fn first_ghost(&self) -> u32 {
+        let opened = if self.openings.hidden.is_empty() {
+            0
+        } else {
+            self.function.variable_count()
+        };
+        plus(plus(self.scratch(FIRST_ELEMENT), 2), opened)
+    }
+
+    /// Gives the place as a `Where`, and shows that each variant on the way is there. If it is a field of
+    /// a local, then MIR extracts it into `destination`.
+    pub(crate) fn reach(
+        &mut self,
+        place: Place<'a>,
+        destination: u32,
+    ) -> Result<Expr<'a>, Unsupported> {
+        self.recall_above(place)?;
+        self.locate(place, destination, false)
+    }
+
+    /// For a ghost step on a `&mut`'s value.
+    pub(crate) fn locate_reference(
+        &mut self,
+        reference: Place<'a>,
+    ) -> Result<Expr<'a>, Unsupported> {
+        self.enter_reference(reference);
+        self.locate(
+            reference,
+            self.scratch(CURSOR),
+            self.is_in_memory(reference),
+        )
+    }
+
+    pub(crate) fn enter_reference(&mut self, reference: Place<'a>) {
+        let (root, general) = (self.root_type(reference), self.note_entered(reference));
+        let Ok(borrowed) = self.borrowed(&general) else {
             return;
         };
-        if self.unpin_law(&it.target).is_none() {
-            self.refuse("this use of a `&pin mut` to a future or to a generic type");
+        let position = self.position_of(borrowed.lifetime);
+        if !self.row(&root).entered.contains(&position) {
+            self.row(&root).entered.push(position);
         }
-        self.row(pinning).pinning = Pinning::IsUnpin;
-
-        let plain = Instance::reference(Access::Unique, it.lifetime, &it.target);
-        let (x, kind) = (self.exprs, self.kind(if pins { pinning } else { &plain }));
-        self.step(
-            "with_pin",
-            &[x.call("convert_pin", &[self.local(variable), kind])],
-        );
     }
 
-    // The table
-
-    /// The number that a variable of this type has while it is pinned.
-    pub(crate) fn pinned_number(&mut self, ty: &Type<'a>) -> u32 {
-        self.type_number(ty);
-        self.row_for(ty, true).number
-    }
-
-    /// As a loop's head states it.
-    pub(crate) fn kind_of_variable(&mut self, variable: Variable<'a>, ty: &Type<'a>) -> Expr<'a> {
-        if !self.is_pinned(self.function.places().of(variable)) {
-            return self.kind(ty);
-        }
-        self.pinned_kind(ty)
-    }
-
-    pub(crate) fn pinned_kind(&mut self, ty: &Type<'a>) -> Expr<'a> {
-        let (x, number) = (self.exprs, self.pinned_number(ty));
-        x.call("kind", &[x.number(number), x.list(&self.all_lifetimes(ty))])
-    }
-
-    /// Completes a row's `TypeInfo`, and gives its `PinLaws`.
-    pub(crate) fn describe_pins(
-        &mut self,
-        ty: &Type<'a>,
-        pinning: Pinning,
-        info: Expr<'a>,
-        variances: Expr<'a>,
-        entered: Expr<'a>,
-    ) -> (Expr<'a>, Expr<'a>) {
-        let x = self.exprs;
-        if pinning == Pinning::IsReached {
-            return (
-                x.call("with_pinning", &[x.library("behind_a_pin"), info]),
-                x.unit(),
-            );
-        }
-        if pinning == Pinning::ShowsPins {
-            let (pins, laws) = self.describe_pin_fields(ty);
-            return (
-                x.call("with_pinning", &[x.call("with_pins", &[pins]), info]),
-                laws,
-            );
-        }
-        if pinning == Pinning::IsPinned {
-            let plain = x.number(self.type_number(ty));
-            if self.row(ty).pinning == Pinning::ShowsPins {
-                let (pins, laws) = self.describe_pin_fields(ty);
-                let pinning = x.call("pinned_with", &[plain, pins]);
-                return (
-                    x.call("with_pinning", &[pinning, info]),
-                    x.pair(laws, x.refl()),
-                );
+    /// Whether the function goes behind a `&mut` in it whose key is neither alive nor retired.
+    pub(crate) fn has_expired(&mut self, ty: &Type<'a>) -> bool {
+        let (regions, entered) = (self.lifetimes_in(ty), self.row(ty).entered.clone());
+        for (index, region) in regions.iter().copied().enumerate() {
+            let position = self.exprs.number(plus(count(index), 1));
+            if !entered.contains(&position) || self.has_retired_key(region) {
+                continue;
             }
-            return (
-                x.call("with_pinning", &[x.call("pinned_from", &[plain]), info]),
-                x.refl(),
-            );
+            for key in &self.keys_in(region) {
+                if self.is_local_key(*key) && !self.state.alive.contains(key) {
+                    return true;
+                }
+            }
         }
+        false
+    }
 
-        let pinned = match ty.form() {
-            Form::Reference(Access::Pinned, it) if pinning != Pinning::IsReceived => Some(
-                &it.target,
-            ),
-            _ => None,
-        };
-        let unpin = if matches!(pinning, Pinning::IsUnpin | Pinning::IsReceived) {
-            self.unpin_law(pinned.unwrap_or(ty))
+    pub(crate) fn locate(
+        &mut self,
+        place: Place<'a>,
+        destination: u32,
+        is_loaded: bool,
+    ) -> Result<Expr<'a>, Unsupported> {
+        if self.is_pinned_place(place) {
+            return self.unsupported("a use of a pinned place, other than by `&pin mut` or `&`");
+        }
+        let (x, mut path) = (self.exprs, Vec::new());
+        self.project(place, destination, &mut path)?;
+        if is_loaded {
+            path.push(x.call("loaded", &[x.number(destination)]));
+        }
+        self.located_by(place, &path)
+    }
+
+    /// The path leads to the place, and may go on from there.
+    pub(crate) fn located_by(
+        &mut self,
+        place: Place<'a>,
+        path: &[Expr<'a>],
+    ) -> Result<Expr<'a>, Unsupported> {
+        let (x, variable) = (self.exprs, self.function.places().root(place));
+        let (ty, number) = (self.binding(variable).ty, self.local(variable));
+        if self.has_expired(&ty) {
+            return self.unsupported("a use of a value after one of its lifetimes has ended");
+        }
+        self.note_entered(place);
+        if let Some(element) = self.element_above(place) {
+            return Ok(x.call("in_local", &[x.number(element.local), x.list(path)]));
+        }
+        Ok(if self.is_in_local(variable) {
+            x.call("in_local", &[number, x.list(path)])
+        } else if self.is_pinned(self.function.places().of(variable)) {
+            x.call(
+                "on_stack",
+                &[number, x.number(self.pinned_number(&ty)), x.list(path)],
+            )
         } else {
-            None
-        };
-        if let Some(referent) = pinned {
-            let info = x.call(
-                "pin_mut_info",
-                &[variances, self.scheme(referent), x.truth(unpin.is_some())],
-            );
-            return (
-                x.call("with_entered", &[entered, info]),
-                x.value(&[
-                    ("0", self.has_pins()),
-                    ("1", x.constantly(x.refl())),
-                    ("2", unpin.unwrap_or(x.unit())),
-                ]),
-            );
-        }
-        match unpin {
-            Some(law) => (x.call("with_pinning", &[x.library("an_unpin"), info]), law),
-            None => (info, x.unit()),
-        }
+            x.call(
+                "on_stack",
+                &[number, x.number(self.type_number(&ty)), x.list(path)],
+            )
+        })
     }
 
-    pub(crate) fn has_pins(&self) -> Expr<'a> {
-        let x = self.exprs;
-        x.call("pins_in", &[self.own_givens(), x.refl()])
-    }
-
-    pub(crate) fn declared_unpin(&self, ty: &Type<'a>) -> Expr<'a> {
-        let (x, givens, name) = (self.exprs, self.givens_about(ty), self.type_name(ty));
-        let has_no_pins = x.pair(x.refl(), x.constantly(x.refl()));
-        let proof = x.call("declared_unpin", &[givens, name, has_no_pins]);
-        self.found_once(("RattleOwnership.Place.Pin", "Unpin"), &[name], proof)
-    }
-
-    /// With none, the checker refuses any step that needs it.
-    pub(crate) fn unpin_law(&mut self, ty: &Type<'a>) -> Option<Expr<'a>> {
-        let (x, head) = (self.exprs, ty.head);
-        if self.may_have_own_pinned_state(ty) {
-            return None;
+    pub(crate) fn project(
+        &mut self,
+        place: Place<'a>,
+        destination: u32,
+        path: &mut Vec<Expr<'a>>,
+    ) -> Result<(), Unsupported> {
+        let (x, (climb, element)) = (self.exprs, self.climb_to_element(place));
+        if let Some(element) = element {
+            let referent = self.type_number(&element.borrowed.target);
+            path.push(x.call("behind_mut", &[x.number(referent)]));
         }
-        let law = if head == Head::Array || self.unpins_by_more(ty) {
-            x.call("unpin_law", &[self.never_pinned(ty).ok()?])
-        } else if matches!(head, Head::Named(_) | Head::Tuple) {
-            self.declared_unpin(ty)
-        } else if head == Head::Reference(Access::Unique) {
-            x.library("mut_unpin")
-        } else if head == Head::Reference(Access::Pinned) {
-            x.call("pin_mut_unpin", &[self.has_pins()])
+        for link in climb.links().iter().rev() {
+            let local = if link.place == place {
+                destination
+            } else {
+                self.scratch(CURSOR)
+            };
+            self.project_link(*link, local, path)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn field_projection(
+        &mut self,
+        parent: Place<'a>,
+        variant: u32,
+        index: u32,
+        destination: u32,
+    ) -> Result<Expr<'a>, Unsupported> {
+        let (x, field) = (self.exprs, self.field_step(parent, variant, index)?);
+        Ok(if self.is_in_memory(parent) {
+            x.call("in_field", &[field])
         } else {
-            x.field(self.copies(ty).ok()?, "is_unpin")
+            x.call("extracted", &[field, x.number(destination)])
+        })
+    }
+
+    fn project_link(
+        &mut self,
+        link: Link<'a>,
+        destination: u32,
+        path: &mut Vec<Expr<'a>>,
+    ) -> Result<(), Unsupported> {
+        let (x, cursor) = (self.exprs, self.scratch(CURSOR));
+        let Link {
+            parent,
+            step,
+            place,
+        } = link;
+        if self.is_receiver(parent) {
+            return Ok(());
+        }
+        self.enter_pinned(parent)?;
+        if let Some((variant, index)) = field_of(step) {
+            path.push(self.field_projection(parent, variant, index, destination)?);
+            return Ok(());
+        }
+        if let Step::Element(index) = step {
+            let Some(it) = self.reached_at(place).cloned() else {
+                return self.unsupported("this use of an element");
+            };
+            path.push(self.index_step(&it, index));
+            return Ok(());
+        }
+        if self.is_pinning(parent) {
+            return self.unsupported(
+                "a place behind this `&pin mut` (reborrow it into a new variable)",
+            );
+        }
+        if step != Step::Deref || !self.is_mut(parent) {
+            return self.unsupported("a place behind this kind of pointer");
+        }
+        self.check_pointer_lasts(parent)?;
+        if self.is_in_memory(parent) {
+            path.push(x.call("loaded", &[x.number(cursor)]));
+        }
+        let referent = self.type_of(place);
+        path.push(x.call("behind_mut", &[x.number(self.type_number(&referent))]));
+        Ok(())
+    }
+
+    pub(crate) fn field_step(
+        &mut self,
+        parent: Place<'a>,
+        variant: u32,
+        index: u32,
+    ) -> Result<Expr<'a>, Unsupported> {
+        let (x, ty) = (self.exprs, self.type_of(parent));
+        if self.is_closed_to_us(parent) {
+            return self.unsupported(
+                "a field of another crate's struct that has private ones, and a model or recursion",
+            );
+        }
+
+        self.note_opened(&ty);
+        if self.variant_count(parent) == 1 {
+            return Ok(x.call("of_struct", &[x.number(index)]));
+        }
+        let exists = match self.state.variant_at(parent) {
+            Some(known) if known.variant == variant => known.proof,
+            _ => return self.unsupported("a field of an enum whose variant isn't known"),
         };
-        Some(x.function(&["regions"], law))
+        self.show(exists);
+        Ok(x.call("of_variant", &[x.number(variant), x.number(index)]))
     }
 }

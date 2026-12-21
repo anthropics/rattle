@@ -1,67 +1,29 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The file (`docs/export-format.md`, section 4): a header, then each item as the lister gives it, the
-//! messages under its digests, and what stands beside them.
+//! What a session's kernel holds, written out for checkers outside antt
+//! (`docs/export-format.md`).
+//!
+//! antt hashes every item, outside the kernel (`antt_text::digest::Hashed`: `iface_hash`, `body_hash`,
+//! `data_hash`, `record_hash`). Each digest is the SHA-256 of a MESSAGE: a
+//! tagged, self-delimiting encoding of the item's terms as the kernel shares them. This crate
+//! writes those messages out, so that a reader can hash each as it stands, compare it with
+//! that digest, and then decode it.
+//!
+//! | module | what it is | is it believed? |
+//! |---|---|---|
+//! | [`lister`] | which items there are, each one's kind, name, admission and digests, whether the trust report is clean, and which native extensions are enabled: read off the kernel's public API, the digests asked of `antt_text::digest` | YES, but for the kind and a declaration's name, which a reader checks through the message. No reader of a file can check most of the rest; `tests/asks_the_kernel.rs` holds the items to the kernel, and `tests/command.rs` the extensions' names to the items. It is kept small enough to read |
+//! | [`stream`], [`message`] | `antt_text::digest`'s encoding, written a second time over the kernel's public API | not in a whole session's file: a slip shows as a digest that does not match. In a part YES: its digests are made of these messages |
+//! | [`beside`] | names that no digest covers, what an item mentions, a data declaration's signature | under no digest: a reader can hold the signature to the derived types, and nothing holds the names |
+//! | [`file`] | the container | its loop puts the lister's four fields of an item before that item's messages: that pairing is believed too; the rest is framing |
+//! | [`part`] | some items whole, and what they mention by name | as [`file`]: the pairing of a name with its messages, or with its digest. Nothing holds the binders' names or the caller's bytes |
+//!
+//! It uses the kernel's public API alone, and nothing of antt depends on it.
+#![forbid(unsafe_code)]
 
-use crate::lister::{kind_byte, list, session_byte};
-use crate::message;
-use crate::stream::Bytes;
-use antt_terms::Globals;
-use antt_terms::globals::ItemRef;
-
-/// What the caller says of the session. The writer holds none of it to the kernel.
-pub struct Header<'a> {
-    /// which sources this antt was built from
-    pub build: &'a str,
-    /// how the session was made, in words: what was read, and the flags that bear on what its
-    /// verdicts rest on
-    pub made_by: &'a str,
-}
-
-/// The messages under `item`'s digests, in the digests' order.
-pub fn messages<M: Bytes + Default>(g: &Globals, item: ItemRef) -> Vec<M> {
-    let held = "the lister lists what the session holds";
-    match item {
-        ItemRef::Def(d) => {
-            let d = g.def(d).expect(held);
-            vec![message::def_interface(g, d), message::def_body(g, d)]
-        }
-        ItemRef::Data(x) => vec![message::data(g, g.data(x).expect(held))],
-        ItemRef::Record(r) => vec![message::record(g, g.record(r).expect(held))],
-    }
-}
-
-/// The whole session.
-pub fn write(g: &Globals, header: &Header<'_>) -> Vec<u8> {
-    write_under::<Globals>(g, header)
-}
-
-/// The same of a session that is clean if a `K` checked it.
-pub fn write_under<K: 'static>(g: &Globals, header: &Header<'_>) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.str("antt stored items 2");
-    out.str(header.build);
-    out.str(header.made_by);
-    out.u8(session_byte::<K>(g));
-    let items = list(g);
-    let places: std::collections::HashMap<ItemRef, u32> =
-        (items.iter().zip(0..)).map(|(l, n)| (l.item, n)).collect();
-    out.count(items.len());
-    for l in &items {
-        // (the lister's three; that they stand before THIS item's messages is believed)
-        out.u8(kind_byte(l.item));
-        out.str(&l.name);
-        out.u32(places[&l.item]);
-        out.u8(l.admission_byte());
-        for (digest, m) in l.digests.iter().zip(messages::<Vec<u8>>(g, l.item)) {
-            out.extend_from_slice(&digest.0);
-            out.bytes(&m);
-        }
-        let mut beside = Vec::new();
-        let mentions = Vec::from_iter(g.mentions_of(l.item).iter().map(|m| places[m]));
-        crate::beside::write(g, l.item, &mentions, &mut beside);
-        out.bytes(&beside);
-    }
-    out
-}
+pub mod beside;
+pub mod file;
+pub mod lister;
+pub mod message;
+pub mod part;
+pub mod stream;

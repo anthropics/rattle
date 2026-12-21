@@ -1,235 +1,164 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a number finds after each change.
-mod Keyed {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌
-from RattleChecker.Rules.Keyed use
-    Keyed, entries_before, few, has_at_most, in_each_list, is_in_list, lacks, list_for,
-    list_without, parted, parted_if_long, short, those_with, value_in_list, with_below, without
-from RattleChecker.Proofs.Tests {𝓁} use Listed, by_truth, never_both, same_number
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, not, true
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inl, inr
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+-- A locking certificate proves its function's body.
+mod Locking {𝓁} where
+pub mod Accounts
+pub mod Held
+pub mod Ledger
+pub mod Limits
+pub mod Changes
+pub mod Returning
+pub mod Guards
+pub mod Debts
+pub mod Paying
+pub mod Swaps
+from Prim.Native.Nat use ℕ
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleChecker.Function.Locking {𝓁} use
+    LockingCertificate, OwnTriple, changing_it, first_model, giving_back, own_typing
+from RattleChecker.Goals {𝓁} use with_model
+from RattleChecker.Goals.Accounts {𝓁} use account_in
+from RattleChecker.Proofs.Contracts {𝓁} use leaving_behind, return_law
+from RattleChecker.Proofs.Function {𝓁} use StartsAs, entering
+from RattleChecker.Proofs.Locking.Returning {𝓁} use Returns, Z, at_return, locking_laws
+from RattleChecker.Proofs.Tests {𝓁} use is_itself
+from RattleDescriptions.Calls use Receiver, as_a_value, in_place
+from RattleDescriptions.Clauses {𝓁} use fensures*, frequires*
+from RattleLanguage.Value use Values
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Formula {𝓁} use ftracks
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use Model, nil
+from RattleOwnership.Name {𝓁} use Name
+from RattleOwnership.Observations.Tracking {𝓁} use tracks
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleSep.Obtaining use learn
+from RattleSep.Statements.Control {𝓁} use before_body, in_function
+from RattleSpecs.Accounts use with_account
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Proofs.SepAssertion {𝓁} use along, forget, itself, mono, same, second, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing
+from RattleSpecs.Proofs.SepScript {𝓁} use by, entailed, exact, from, have, held, update, ◌>>=◌, ◌>>◌
+from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
+from RattleTypes.Observing use observed_possible
+from RattleTypes.Rules.Borrows {𝓁} use ghost as in_loan_world
+from RattleTypes.Rules.Loans {𝓁} use new_tracker
+from RattleTyping.Context {𝓁} use Context, Past, going_on
+from RattleTyping.Entry {𝓁} use
+    Entry, Starts, Subject, base_others, first_context, first_locals, givens, own_clauses,
+    own_instance, with_receiver
+from RattleTyping.Givens {𝓁} use Givens
+from RattleTyping.Rules.Calls.Changes {𝓁} use
+    ChangeEntry, ChangeStarts, ChangeSubject, at_account, by_change_result*
+from RattleTyping.Rules.Goals {𝓁} use left_behind
+from std.Bool use cond
+from std.List use [], ◌∷◌
+from std.Option use none
+from std.Path use subst, sym
 
--- y has a property that x lacks.
-pub told_apart : (test : ℕ → Bool) (x y : ℕ) → test x ≡ false → test y ≡ true → eqb y x ≡ false
-told_apart test x y lacks_it has_it =
-    by_truth (eqb y x) (λ b. b ≡ false) (λ e. sym has_it ∙ ap test (same_number y x e) ∙ lacks_it)
-      λ _. refl
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
+  as_first_ghost :
+      (G : Givens) (P : Assertion) (receiver : Receiver) (names : Name) (m : Model)
+      (values : Values)
+      → let others = λ (ghost : Assertion).
+        held (with_receiver receiver names m values (base_others G ghost)) in
+        P ∗ others emp ⊢ others P
+  as_first_ghost _ _ as_a_value _ _ _ = mono itself (second _)
+  as_first_ghost _ _ (in_place _) _ _ _ =
+      by do
+        from [ "ghost", "place", "nothing", "others" ]
+        exact [ "place", "ghost", "others" ] itself
 
-mod _ {A : Type 0} (default : A) where
-  -- Whether the number is there, and its value.
-  abbrev pub found_in : List (ℕ × A) → ℕ → Bool × A
-  found_in all x = (is_in_list all x, value_in_list default all x)
+  gives_back : {subject : Subject} (e : Entry subject) → Returns (giving_back e)
+  gives_back e tables types T now A r v after is_result is_plain ensures leaves = record {
+    it = λ ended. do
+      some_ends ← learn [ "facts" ] (observed_possible now.Facts)
+      have [ "thread" ] [ "thread" ] (
+          along (λ it. on_thread (with_account e.thread it))
+            (sym (leaves some_ends.0 some_ends.1).lower))
+      going_on
+          (return_law e tables types [] T none is_result is_plain (record now { variables = [] }) A
+            r v ensures tt)
+          ended itself;
+  }
 
-  abbrev pub found : Keyed A → ℕ → Bool × A
-  found all x = found_in (list_for all x) x
+  starting_on_account : {subject : Subject} {e : Entry subject} (own : OwnTriple e)
+      → Returns own
+      → ((tracker : ℕ) → LockingCertificate own tracker)
+      → Past
+          (at_account (account_in own.base own.first) (own_typing own))
+          (first_context e)
+          (first_locals e)
+          (before_body subject.mir.body in_function)
+  starting_on_account {e} own returns each = record {
+    it = λ ended. do
+      update [] [ "ledger" ] (in_loan_world _ (new_tracker own.first))
+      γ ← obtain "ledger" itself
+      let it = each γ
+      let a = e.arguments
+      let receiver = (own_instance e).callable.receiver
+      let names = (own_clauses e).parameters
+      let scene = Z own returns γ it
+      let laws = locking_laws own returns γ it
+      let ghosts = with_model it.account_variable own.first λ _. nil
+      have [ "ledger" ] [ "ledger", "rest" ] itself
+      have [ "thread", "ledger" ] [ "thread" ]
+          (choosing _ own.first itself ⨾ same scene.typing.carried)
+      have [ "rest", "others" ] [ "others" ] (
+          mono itself (
+            along held λ i.
+              with_receiver receiver names a.models a.values
+                (base_others (givens e) (mean (frequires* a (sym it.starred i).0))))
+          ⨾ as_first_ghost (givens e) (tracks γ own.first) receiver names a.models a.values)
+      going_on
+          (entering e it.tables it.types scene.claims scene.parameters scene.typing laws it.cuts
+            it.steps it.is_its_code it.answers ghosts (ftracks γ own.first)
+            (subst (StartsAs it.tables it.types ghosts (ftracks γ own.first))
+              (λ i. (it.starred i).1)
+              λ i. ((it.starred i).2,
+                (sym it.starred i).3 (cond (is_itself it.account_variable i) own.first nil)))
+            it.openings.keep (it.openings.is_safe laws) it.parameters it.fits it.accepted it.start)
+          ended itself;
+  }
 
-  abbrev pub picking : (is_new : Bool) (new : A) (old : Bool × A) → Bool × A
-  picking is_new new old = (cond is_new true old.0, cond is_new new old.1)
+  pub by_locking_checker : {subject : Subject} (e : Entry subject)
+      → ((tracker : ℕ) → LockingCertificate (giving_back e) tracker)
+      → Starts e
+  by_locking_checker e = starting_on_account (giving_back e) (gives_back e)
 
-  -- ---- Lists
+  mod _ {subject : ChangeSubject} (entry : ChangeEntry subject) where
+    leaves_changed : Returns (changing_it entry)
+    leaves_changed tables types T now A r v after is_result is_plain _ leaves = record {
+      it = λ ended. do
+        let e = entry.entry
+        let others = base_others (givens e) emp
+        let left =
+            left_behind (own_instance e).callable.receiver (own_clauses e).parameters
+              e.arguments.values
+        let Δ : Context = record (at_return e tables types now T r v) {
+          others = ("receiver", left) ∷ others;
+        }
+        have [ "others" ] [ "others" ] (leaving_behind e tables types [] others)
+        going_on
+            (by_change_result* entry {Γ = Δ} {A = A} {r = r} {v = v} after
+              (λ i.
+                ([ record { type = is_result i; value = r; model = v } ], (e.token, [], []), left))
+              leaves
+              λ m _ _.
+                entailed
+                  (mono itself (forget ⨾ along mean λ i. fensures* e.arguments (is_plain i) m r)))
+            ended itself;
+    }
 
-  others_in_list : (x y : ℕ) (all : List (ℕ × A))
-      → eqb y x ≡ false
-      → found_in all y ≡ found_in (list_without x all) y
-  others_in_list x y [] _ = refl
-  others_in_list x y (z ∷ rest) differs =
-      let later = others_in_list x y rest differs in
-      by_truth (eqb x z.0)
-        (λ b.
-          found_in (z ∷ rest) y
-          ≡ found_in (cond b (list_without x rest) (z ∷ list_without x rest)) y)
-        (λ e.
-          let other = ap (eqb y) (sym (same_number x z.0 e)) ∙ differs in
-          λ i. picking (other i) z.1 (later i))
-        λ _. ap (picking (eqb y z.0) z.1) later
-
-  pub found_with : (test : ℕ → Bool) (all : List (ℕ × A)) (x : ℕ)
-      → test x ≡ true
-      → found_in all x ≡ found_in (those_with test all) x
-  found_with test [] x _ = refl
-  found_with test (y ∷ rest) x has_it =
-      let later = found_with test rest x has_it in
-      by_truth (test y.0)
-        (λ b.
-          found_in (y ∷ rest) x
-          ≡ found_in (cond b (y ∷ those_with test rest) (those_with test rest)) x)
-        (λ _. ap (picking (eqb x y.0) y.1) later)
-        λ lacks_it i. picking (told_apart test y.0 x lacks_it has_it i) y.1 (later i)
-
-  listed_in_list : (all : List (ℕ × A)) (x : ℕ)
-      → is_in_list all x ≡ true
-      → Listed (x, value_in_list default all x) all
-  listed_in_list [] x = never_both refl
-  listed_in_list (y ∷ rest) x =
-      by_truth (eqb x y.0)
-        (λ b.
-          cond b true (is_in_list rest x) ≡ true
-          → Listed {A = ℕ × A} (x, cond b y.1 (value_in_list default rest x)) (y ∷ rest))
-        (λ e _. inl λ i. (sym (same_number x y.0 e) i, y.1)) λ _ h. inr (listed_in_list rest x h)
-
-  -- ---- Trees
-
-  pub found_elsewhere :
-      (x y : ℕ) (all : Keyed A) → eqb y x ≡ false → found all y ≡ found (without x all) y
-  found_elsewhere x y (few _ all) differs = others_in_list x y all differs
-  found_elsewhere x y (parted bit lacking having) differs =
-      let in_either = λ (first second : Keyed A) (b : Bool).
-        found_in (cond b (list_for first y) (list_for second y)) y in
-      elim (lacks bit x)
-        as (λ b.
-          found (parted bit lacking having) y
-          ≡ found
-              (cond b (parted bit (without x lacking) having)
-                (parted bit lacking (without x having)))
-              y) [
-                | true ↦
-                    elim (lacks bit y)
-                      as (λ c.
-                        in_either lacking having c ≡ in_either (without x lacking) having c) [
-                          | true ↦ found_elsewhere x y lacking differs
-                          | false ↦ refl
-                        ]
-                | false ↦
-                    elim (lacks bit y)
-                      as (λ c.
-                        in_either lacking having c ≡ in_either lacking (without x having) c) [
-                          | true ↦ refl
-                          | false ↦ found_elsewhere x y having differs
-                        ]
-              ]
-
-  found_if_parted :
-      (bit : ℕ) (all : List (ℕ × A)) (x : ℕ) → found_in all x ≡ found (parted_if_long bit all) x
-  found_if_parted bit all x =
-      let lacking = those_with (lacks bit) all in
-      let having = those_with (λ y. not (lacks bit y)) all in
-      elim (has_at_most 8 all)
-        as (λ b.
-          found_in all x
-          ≡ found (cond b (short all) (parted bit (short lacking) (short having))) x) [
-            | true ↦ refl
-            | false ↦
-                by_truth (lacks bit x) (λ c. found_in all x ≡ found_in (cond c lacking having) x)
-                  (found_with (lacks bit) all x)
-                  λ has_it. found_with (λ y. not (lacks bit y)) all x (ap not has_it)
-          ]
-
-  pub found_after : (next_bit : ℕ) (new : ℕ × A) (all : Keyed A) (y : ℕ)
-      → picking (eqb y new.0) new.1 (found (without new.0 all) y)
-        ≡ found (with_below next_bit new all) y
-  found_after next_bit new (few zero all) y =
-      found_if_parted next_bit (new ∷ list_without new.0 all) y
-  found_after _ _ (few (suc _) _) _ = refl
-  found_after _ new (parted bit lacking having) y =
-      let x = new.0 in
-      let in_either = λ (first second : Keyed A) (b : Bool).
-        found_in (cond b (list_for first y) (list_for second y)) y in
-      let Same = λ (old changed : Bool × A). picking (eqb y x) new.1 old ≡ changed in
-      let unchanged : (it : Bool × A) → eqb y x ≡ false → Same it it =
-        λ it differs i. picking (differs i) new.1 it in
-      by_truth (lacks bit x)
-        (λ b.
-          Same
-            (found
-              (cond b (parted bit (without x lacking) having)
-                (parted bit lacking (without x having)))
-              y)
-            (found
-              (cond b (parted bit (with_below (bit * 2) new lacking) having)
-                (parted bit lacking (with_below (bit * 2) new having)))
-              y))
-        (λ lacks_it.
-          by_truth (lacks bit y)
-            (λ c.
-              Same (in_either (without x lacking) having c)
-                (in_either (with_below (bit * 2) new lacking) having c))
-            (λ _. found_after (bit * 2) new lacking y)
-            λ has_it.
-              unchanged (found having y)
-                (told_apart (λ z. not (lacks bit z)) x y (ap not lacks_it) (ap not has_it)))
-        λ has_it.
-          by_truth (lacks bit y)
-            (λ c.
-              Same (in_either lacking (without x having) c)
-                (in_either lacking (with_below (bit * 2) new having) c))
-            (λ lacks_it. unchanged (found lacking y) (told_apart (lacks bit) x y has_it lacks_it))
-            λ _. found_after (bit * 2) new having y
-
-mod _ {A : Type 0} where
-  not_in_list : (x : ℕ) (all : List (ℕ × A)) → is_in_list (list_without x all) x ≡ false
-  not_in_list x [] = refl
-  not_in_list x (y ∷ rest) =
-      let later = list_without x rest in
-      by_truth (eqb x y.0) (λ b. is_in_list (cond b later (y ∷ later)) x ≡ false)
-        (λ _. not_in_list x rest)
-        λ e. ap (λ b. cond b true (is_in_list later x)) e ∙ not_in_list x rest
-
-  pub not_found : (x : ℕ) (all : Keyed A) → is_in_list (list_for (without x all) x) x ≡ false
-  not_found x (few _ all) = not_in_list x all
-  not_found x (parted bit lacking having) =
-      let in_either = λ (first second : Keyed A) (b : Bool).
-        is_in_list (cond b (list_for first x) (list_for second x)) x in
-      by_truth (lacks bit x)
-        (λ b.
-          let changed =
-            cond b (parted bit (without x lacking) having)
-              (parted bit lacking (without x having)) in
-          is_in_list (list_for changed x) x ≡ false)
-        (λ e. ap (in_either (without x lacking) having) e ∙ not_found x lacking)
-        λ e. ap (in_either lacking (without x having)) e ∙ not_found x having
-
-  pub changed_list : (change : List (ℕ × A) → List (ℕ × A)) (all : Keyed A) (x : ℕ)
-      → change (list_for all x) ≡ list_for (in_each_list change all) x
-  changed_list _ (few _ _) _ = refl
-  changed_list change (parted bit lacking having) x =
-      elim (lacks bit x)
-        as (λ b.
-          change (cond b (list_for lacking x) (list_for having x))
-          ≡ cond b (list_for (in_each_list change lacking) x)
-              (list_for (in_each_list change having) x)) [
-                | true ↦ changed_list change lacking x
-                | false ↦ changed_list change having x
-              ]
-
-  listed_first :
-      (y : ℕ × A) (first later : List (ℕ × A)) → Listed y first → Listed y (first ++ later)
-  listed_first _ [] _ h = absurd h
-  listed_first _ (_ ∷ _) _ (inl e) = inl e
-  listed_first y (_ ∷ rest) later (inr h) = inr (listed_first y rest later h)
-
-  listed_later :
-      (y : ℕ × A) (first later : List (ℕ × A)) → Listed y later → Listed y (first ++ later)
-  listed_later _ [] _ h = h
-  listed_later y (_ ∷ rest) later h = inr (listed_later y rest later h)
-
-  still_later : (y : ℕ × A) (all : Keyed A) (later : List (ℕ × A))
-      → Listed y later
-      → Listed y (entries_before all later)
-  still_later y (few _ all) later h = listed_later y all later h
-  still_later y (parted _ lacking having) later h =
-      still_later y lacking (entries_before having later) (still_later y having later h)
-
-  is_an_entry : (y : ℕ × A) (x : ℕ) (all : Keyed A) (later : List (ℕ × A))
-      → Listed y (list_for all x)
-      → Listed y (entries_before all later)
-  is_an_entry y _ (few _ all) later = listed_first y all later
-  is_an_entry y x (parted bit lacking having) later =
-      let after = entries_before having later in
-      elim (lacks bit x)
-        as (λ b.
-          Listed y (cond b (list_for lacking x) (list_for having x))
-          → Listed y (entries_before lacking after)) [
-            | true ↦ is_an_entry y x lacking after
-            | false ↦ λ h. still_later y lacking after (is_an_entry y x having later h)
-          ]
-
-  pub found_is_entry : (default : A) (all : Keyed A) (x : ℕ)
-      → is_in_list (list_for all x) x ≡ true
-      → Listed (x, value_in_list default (list_for all x) x) (entries_before all [])
-  found_is_entry default all x h =
-      is_an_entry _ x all [] (listed_in_list default (list_for all x) x h)
+    pub by_changing_checker :
+        ((tracker : ℕ) → LockingCertificate (changing_it entry) tracker) → ChangeStarts entry
+    by_changing_checker each = record {
+      it = λ ended. do
+        have [ "thread" ] [ "thread" ] (
+            along (λ now. on_thread (with_account entry.entry.thread now))
+              (sym (first_model entry).1))
+        going_on (starting_on_account (changing_it entry) leaves_changed each) ended itself;
+    }

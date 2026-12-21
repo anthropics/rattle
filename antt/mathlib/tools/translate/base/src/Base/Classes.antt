@@ -2,288 +2,191 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- The constructors and recursors of the classes in `Notation` and of ℤ, in the form that
--- translated text calls. tools/translate/base/NAMES.tsv maps Lean's names to them.
-from ml.Base.Data use ℕ
-from ml.Base.Explicit use El, Ω
-from ml.Base.Int use ℤ
-from ml.Base.Notation use
-    Add, Append, Div, Dvd, EmptyCollection, HasSSubset, HasSubset, Insert, IntCast, Inter, Inv, LE,
-    LT, Max, Membership, Min, Mod, Mul, NatCast, Neg, OfNat, One, Pow, SDiff, SMul, Singleton, Sub,
-    Union, VAdd, Zero
-
-abbrev pub Add-mk {u} : {α : Type u} (f : α → α → α) → Add α
-Add-mk f = record { add = f }
-
-abbrev pub Add-rec {w u} :
-    {α : Type u} {motive : Add α → Type w} (mk : (f : α → α → α) → motive (Add-mk f)) (t : Add α)
-    → motive t
-Add-rec mk t = mk t.add
-
-abbrev pub Mul-mk {u} : {α : Type u} (f : α → α → α) → Mul α
-Mul-mk f = record { mul = f }
-
-abbrev pub Mul-rec {w u} :
-    {α : Type u} {motive : Mul α → Type w} (mk : (f : α → α → α) → motive (Mul-mk f)) (t : Mul α)
-    → motive t
-Mul-rec mk t = mk t.mul
-
-abbrev pub Sub-mk {u} : {α : Type u} (f : α → α → α) → Sub α
-Sub-mk f = record { sub = f }
-
-abbrev pub Sub-rec {w u} :
-    {α : Type u} {motive : Sub α → Type w} (mk : (f : α → α → α) → motive (Sub-mk f)) (t : Sub α)
-    → motive t
-Sub-rec mk t = mk t.sub
-
-abbrev pub Div-mk {u} : {α : Type u} (f : α → α → α) → Div α
-Div-mk f = record { div = f }
-
-abbrev pub Div-rec {w u} :
-    {α : Type u} {motive : Div α → Type w} (mk : (f : α → α → α) → motive (Div-mk f)) (t : Div α)
-    → motive t
-Div-rec mk t = mk t.div
-
-abbrev pub Mod-mk {u} : {α : Type u} (f : α → α → α) → Mod α
-Mod-mk f = record { «mod» = f }
-
-abbrev pub Mod-rec {w u} :
-    {α : Type u} {motive : Mod α → Type w} (mk : (f : α → α → α) → motive (Mod-mk f)) (t : Mod α)
-    → motive t
-Mod-rec mk t = mk t.«mod»
-
-abbrev pub Neg-mk {u} : {α : Type u} (f : α → α) → Neg α
-Neg-mk f = record { neg = f }
-
-abbrev pub Neg-rec {w u} :
-    {α : Type u} {motive : Neg α → Type w} (mk : (f : α → α) → motive (Neg-mk f)) (t : Neg α)
-    → motive t
-Neg-rec mk t = mk t.neg
-
-abbrev pub Inv-mk {u} : {α : Type u} (f : α → α) → Inv α
-Inv-mk f = record { inv = f }
-
-abbrev pub Inv-rec {w u} :
-    {α : Type u} {motive : Inv α → Type w} (mk : (f : α → α) → motive (Inv-mk f)) (t : Inv α)
-    → motive t
-Inv-rec mk t = mk t.inv
-
-abbrev pub Zero-mk {u} : {α : Type u} (f : α) → Zero α
-Zero-mk f = record { zero = f }
-
-abbrev pub Zero-rec {w u} :
-    {α : Type u} {motive : Zero α → Type w} (mk : (f : α) → motive (Zero-mk f)) (t : Zero α)
-    → motive t
-Zero-rec mk t = mk t.zero
-
-abbrev pub One-mk {u} : {α : Type u} (f : α) → One α
-One-mk f = record { one = f }
-
-abbrev pub One-rec {w u} :
-    {α : Type u} {motive : One α → Type w} (mk : (f : α) → motive (One-mk f)) (t : One α) → motive t
-One-rec mk t = mk t.one
-
-abbrev pub SMul-mk {u v} : {M : Type u} {α : Type v} (f : M → α → α) → SMul M α
-SMul-mk f = record { smul = f }
-
-abbrev pub SMul-rec {w u v} :
-    {M : Type u} {α : Type v} {motive : SMul M α → Type w}
-    (mk : (f : M → α → α) → motive (SMul-mk f)) (t : SMul M α)
-    → motive t
-SMul-rec mk t = mk t.smul
-
-abbrev pub VAdd-mk {u v} : {G : Type u} {P : Type v} (f : G → P → P) → VAdd G P
-VAdd-mk f = record { vadd = f }
-
-abbrev pub VAdd-rec {w u v} :
-    {G : Type u} {P : Type v} {motive : VAdd G P → Type w}
-    (mk : (f : G → P → P) → motive (VAdd-mk f)) (t : VAdd G P)
-    → motive t
-VAdd-rec mk t = mk t.vadd
-
-abbrev pub Pow-mk {u v} : {α : Type u} {β : Type v} (f : α → β → α) → Pow α β
-Pow-mk f = record { pow = f }
-
-abbrev pub Pow-rec {w u v} :
-    {α : Type u} {β : Type v} {motive : Pow α β → Type w} (mk : (f : α → β → α) → motive (Pow-mk f))
-    (t : Pow α β)
-    → motive t
-Pow-rec mk t = mk t.pow
-
-abbrev pub Union-mk {u} : {α : Type u} (f : α → α → α) → Union α
-Union-mk f = record { union = f }
-
-abbrev pub Union-rec {w u} :
-    {α : Type u} {motive : Union α → Type w} (mk : (f : α → α → α) → motive (Union-mk f))
-    (t : Union α)
-    → motive t
-Union-rec mk t = mk t.union
-
-abbrev pub Inter-mk {u} : {α : Type u} (f : α → α → α) → Inter α
-Inter-mk f = record { inter = f }
-
-abbrev pub Inter-rec {w u} :
-    {α : Type u} {motive : Inter α → Type w} (mk : (f : α → α → α) → motive (Inter-mk f))
-    (t : Inter α)
-    → motive t
-Inter-rec mk t = mk t.inter
-
-abbrev pub SDiff-mk {u} : {α : Type u} (f : α → α → α) → SDiff α
-SDiff-mk f = record { sdiff = f }
-
-abbrev pub SDiff-rec {w u} :
-    {α : Type u} {motive : SDiff α → Type w} (mk : (f : α → α → α) → motive (SDiff-mk f))
-    (t : SDiff α)
-    → motive t
-SDiff-rec mk t = mk t.sdiff
-
-abbrev pub EmptyCollection-mk {u} : {α : Type u} (f : α) → EmptyCollection α
-EmptyCollection-mk f = record { empty_collection = f }
-
-abbrev pub EmptyCollection-rec {w u} :
-    {α : Type u} {motive : EmptyCollection α → Type w}
-    (mk : (f : α) → motive (EmptyCollection-mk f)) (t : EmptyCollection α)
-    → motive t
-EmptyCollection-rec mk t = mk t.empty_collection
-
-abbrev pub Insert-mk {u v} : {α : Type u} {γ : Type v} (f : α → γ → γ) → Insert α γ
-Insert-mk f = record { insert = f }
-
-abbrev pub Insert-rec {w u v} :
-    {α : Type u} {γ : Type v} {motive : Insert α γ → Type w}
-    (mk : (f : α → γ → γ) → motive (Insert-mk f)) (t : Insert α γ)
-    → motive t
-Insert-rec mk t = mk t.insert
-
-abbrev pub Singleton-mk {u v} : {α : Type u} {β : Type v} (f : α → β) → Singleton α β
-Singleton-mk f = record { singleton = f }
-
-abbrev pub Singleton-rec {w u v} :
-    {α : Type u} {β : Type v} {motive : Singleton α β → Type w}
-    (mk : (f : α → β) → motive (Singleton-mk f)) (t : Singleton α β)
-    → motive t
-Singleton-rec mk t = mk t.singleton
-
-abbrev pub Max-mk {u} : {α : Type u} (f : α → α → α) → Max α
-Max-mk f = record { max = f }
-
-abbrev pub Max-rec {w u} :
-    {α : Type u} {motive : Max α → Type w} (mk : (f : α → α → α) → motive (Max-mk f)) (t : Max α)
-    → motive t
-Max-rec mk t = mk t.max
-
-abbrev pub Min-mk {u} : {α : Type u} (f : α → α → α) → Min α
-Min-mk f = record { min = f }
-
-abbrev pub Min-rec {w u} :
-    {α : Type u} {motive : Min α → Type w} (mk : (f : α → α → α) → motive (Min-mk f)) (t : Min α)
-    → motive t
-Min-rec mk t = mk t.min
-
-abbrev pub NatCast-mk {u} : {α : Type u} (f : ℕ → α) → NatCast α
-NatCast-mk f = record { nat_cast = f }
-
-abbrev pub NatCast-rec {w u} :
-    {α : Type u} {motive : NatCast α → Type w} (mk : (f : ℕ → α) → motive (NatCast-mk f))
-    (t : NatCast α)
-    → motive t
-NatCast-rec mk t = mk t.nat_cast
-
-abbrev pub IntCast-mk {u} : {α : Type u} (f : ℤ → α) → IntCast α
-IntCast-mk f = record { int_cast = f }
-
-abbrev pub IntCast-rec {w u} :
-    {α : Type u} {motive : IntCast α → Type w} (mk : (f : ℤ → α) → motive (IntCast-mk f))
-    (t : IntCast α)
-    → motive t
-IntCast-rec mk t = mk t.int_cast
-
-abbrev pub Append-mk {u} : {α : Type u} (f : α → α → α) → Append α
-Append-mk f = record { append = f }
-
-abbrev pub Append-rec {w u} :
-    {α : Type u} {motive : Append α → Type w} (mk : (f : α → α → α) → motive (Append-mk f))
-    (t : Append α)
-    → motive t
-Append-rec mk t = mk t.append
-
-abbrev pub LE-mk {u} : {α : Type u} (f : α → α → Ω) → LE α
-LE-mk f = record { le = f }
-
-abbrev pub LE-rec {w u} :
-    {α : Type u} {motive : LE α → Type w} (mk : (f : α → α → Ω) → motive (LE-mk f)) (t : LE α)
-    → motive t
-LE-rec mk t = mk t.le
-
-abbrev pub LT-mk {u} : {α : Type u} (f : α → α → Ω) → LT α
-LT-mk f = record { lt = f }
-
-abbrev pub LT-rec {w u} :
-    {α : Type u} {motive : LT α → Type w} (mk : (f : α → α → Ω) → motive (LT-mk f)) (t : LT α)
-    → motive t
-LT-rec mk t = mk t.lt
-
-abbrev pub Dvd-mk {u} : {α : Type u} (f : α → α → Ω) → Dvd α
-Dvd-mk f = record { dvd = f }
-
-abbrev pub Dvd-rec {w u} :
-    {α : Type u} {motive : Dvd α → Type w} (mk : (f : α → α → Ω) → motive (Dvd-mk f)) (t : Dvd α)
-    → motive t
-Dvd-rec mk t = mk t.dvd
-
-abbrev pub HasSubset-mk {u} : {α : Type u} (f : α → α → Ω) → HasSubset α
-HasSubset-mk f = record { subset = f }
-
-abbrev pub HasSubset-rec {w u} :
-    {α : Type u} {motive : HasSubset α → Type w} (mk : (f : α → α → Ω) → motive (HasSubset-mk f))
-    (t : HasSubset α)
-    → motive t
-HasSubset-rec mk t = mk t.subset
-
-abbrev pub HasSSubset-mk {u} : {α : Type u} (f : α → α → Ω) → HasSSubset α
-HasSSubset-mk f = record { ssubset = f }
-
-abbrev pub HasSSubset-rec {w u} :
-    {α : Type u} {motive : HasSSubset α → Type w} (mk : (f : α → α → Ω) → motive (HasSSubset-mk f))
-    (t : HasSSubset α)
-    → motive t
-HasSSubset-rec mk t = mk t.ssubset
-
-abbrev pub Membership-mk {u v} : {α : Type u} {γ : Type v} (f : γ → α → Ω) → Membership α γ
-Membership-mk f = record { mem = f }
-
-abbrev pub Membership-rec {w u v} :
-    {α : Type u} {γ : Type v} {motive : Membership α γ → Type w}
-    (mk : (f : γ → α → Ω) → motive (Membership-mk f)) (t : Membership α γ)
-    → motive t
-Membership-rec mk t = mk t.mem
-
-abbrev pub OfNat-mk {u} : {α : Type u} {n : ℕ} (f : α) → OfNat α n
-OfNat-mk f = record { of_nat = f }
-
-abbrev pub OfNat-rec {w u} :
-    {α : Type u} {n : ℕ} {motive : OfNat α n → Type w} (mk : (f : α) → motive (OfNat-mk f))
-    (t : OfNat α n)
-    → motive t
-OfNat-rec mk t = mk t.of_nat
-
--- Lean's `Membership.mem` takes the collection first.
-abbrev pub Membership-memᵖ {u v} :
-    {α : Type u} {γ : Type v} ⦃i : Membership α γ⦄ (s : γ) (a : α) → Ω
-Membership-memᵖ ⦃i⦄ s a = i.mem s a
-
-pub record Membership-mem {u v} {α : Type u} {γ : Type v} ⦃i : Membership α γ⦄ (s : γ) (a : α)
-    : Type 0 where
-  pub out : El (i.mem s a)
-
-pattern abbrev pub Int-of_nat : (a : ℕ) → ℤ
-Int-of_nat a = ℤ.of_nat a
-
-pattern abbrev pub Int-neg_succ : (a : ℕ) → ℤ
-Int-neg_succ a = ℤ.neg_succ a
-
-abbrev pub Int-rec {u} :
-    {motive : ℤ → Type u} (p : (a : ℕ) → motive (Int-of_nat a))
-    (n : (a : ℕ) → motive (Int-neg_succ a)) (t : ℤ)
-    → motive t
-Int-rec {motive} p n t = elim t as (λ x. motive x) [ ℤ.of_nat a ↦ p a | ℤ.neg_succ a ↦ n a ]
+-- Ways to carry a code along a map, and the codes of `El p`, ℕ, Bool, Ω, Σ-types and Π-types.
+-- Then `U`, the universe of coded types, with its own code. The translator writes the code of
+-- each Lean type from these and from `Inductive`.
+from Prim.Native.Nat use suc, zero, ℕ
+from ml.Base.Iter use
+    Coded, Coded→path, Coded→set, El⁰, El⁰-coded, Id-prop, V⁰, V⁰-out, by_paths, lift⁰, lift⁰-inj,
+    member, sup⁰
+from ml.Base.Pair use
+    Apart, numeral, numeral-inj, pair, pair-fst, pair-snd, tagged, tagged-apart, ∅⁰
+from ml.Base.Prop use El, Prf, prf, Ω, Ω-to_bool, Ω-to_bool-inj
+from std.Bool use Bool, false, true
+from std.Equiv use Fiber
+from std.HLevel use Π_prop, Σ_prop_path
+from std.Logic use Lift
+from std.Path use ap, from_path_p, fun_ext, subst, sym, ◌∙◌, ◌≡◌
+
+pub of_inj {ℓ} :
+    {α β : Type ℓ} (f : α → β) → ((a b : α) → f a ≡ f b → a ≡ b) → ⦃c : Coded β⦄ → Coded α
+of_inj f h ⦃c⦄ = by_paths (λ a. c.code (f a)) λ a b p. h a b (Coded→path c _ _ p)
+
+pub of_retract {ℓ} : {α : Type ℓ} (β : Type ℓ) ⦃c : Coded β⦄ (s : α → β) (r : β → α)
+    → ((a : α) → r (s a) ≡ a)
+    → Coded α
+of_retract β s r h = of_inj s λ a b p. sym (h a) ∙ ap r p ∙ h b
+
+pub of_prop {ℓ} : {P : Type ℓ} → IsProp P → Coded P
+of_prop h = by_paths (λ _. ∅⁰) λ a b _. h a b
+
+fiber_coded {ℓ (κ ≥ ℓ)} :
+    {α : Type ℓ} {β : Type κ} (a : Coded α) → IsSet β → (f : α → β) (y : β) → Coded (Fiber f y)
+fiber_coded a s f y =
+    by_paths (λ u. lift⁰ {ℓ, κ} (a.code u.0))
+      λ u v p. Σ_prop_path (λ x. s (f x) y) (Coded→path a _ _ (lift⁰-inj {ℓ, κ} _ _ p))
+
+-- The code of an element is the set of the codes of what `f` sends to it.
+pub of_onto {ℓ (κ ≥ ℓ)} : {α : Type ℓ} {β : Type κ} ⦃a : Coded α⦄
+    → IsSet β
+    → (f : α → β) → ((y : β) → ∥ Fiber f y ∥₁)
+    → Coded β
+unfolding fiber_coded
+of_onto ⦃a⦄ s f onto =
+    by_paths (λ y. sup⁰ (Fiber f y) (fiber_coded a s f y))
+      λ y z p.
+        ∥∥₁_rec (s y z)
+          (λ (x : Fiber f y).
+            let u = member p x in
+            sym x.1 ∙ ap f (sym (Coded→path a _ _ (lift⁰-inj {ℓ, κ} _ _ u.1))) ∙ u.0.1)
+          (onto y)
+
+instance abbrev pub El-coded : {p : Ω} → Coded (El p)
+El-coded {p} = record { code = λ _. ∅⁰; inj = λ a b _. Id.refl }
+
+pub numeral-pred : (m n : ℕ)
+    → Prf (numeral {0} (suc m) ≡ numeral {0} (suc n))
+    → Prf (numeral {0} m ≡ numeral {0} n)
+numeral-pred m n p =
+    prf
+      (ap (λ k. numeral {0} (Prim.Native.Nat.pred k)) (numeral-inj {0} (suc m) (suc n) (V⁰-out p)))
+
+not_apart : (n : ℕ) → ¬ Apart n n
+not_apart zero a = a
+not_apart (suc n) a = not_apart n a
+
+pub numeral-apart : (m n : ℕ) → Prf (numeral {0} m ≡ numeral {0} n) → ¬ Apart m n
+numeral-apart m n p a = not_apart n (subst (λ k. Apart k n) (numeral-inj {0} m n (V⁰-out p)) a)
+
+abbrev pub ℕ_inj : (m n : ℕ) → Prf (numeral {0} m ≡ numeral {0} n) → Id ℕ m n
+ℕ_inj zero zero p = Id.refl
+ℕ_inj zero (suc n) p = absurd (numeral-apart zero (suc n) p tt)
+ℕ_inj (suc m) zero p = absurd (numeral-apart (suc m) zero p tt)
+ℕ_inj (suc m) (suc n) p =
+    J ℕ m (λ x _. Id ℕ (suc m) (suc x)) Id.refl n (ℕ_inj m n (numeral-pred m n p))
+
+instance abbrev pub ℕ_coded : Coded ℕ
+ℕ_coded = record { code = numeral; inj = ℕ_inj }
+
+pub bool_code : Bool → V⁰ {0}
+bool_code false = tagged 0 ∅⁰
+bool_code true = tagged 1 ∅⁰
+
+pub bool_apart : ¬ Prf (bool_code false ≡ bool_code true)
+unfolding bool_code
+bool_apart p = tagged-apart (V⁰-out p) tt
+
+pub bool_apart' : ¬ Prf (bool_code true ≡ bool_code false)
+unfolding bool_code
+bool_apart' p = tagged-apart (V⁰-out p) tt
+
+abbrev pub bool_inj : (a b : Bool) → Prf (bool_code a ≡ bool_code b) → Id Bool a b
+bool_inj false false p = Id.refl
+bool_inj true true p = Id.refl
+bool_inj false true p = absurd (bool_apart p)
+bool_inj true false p = absurd (bool_apart' p)
+
+instance abbrev pub Bool-coded : Coded Bool
+Bool-coded = record { code = bool_code; inj = bool_inj }
+
+instance pub Ω-coded : Coded Ω
+Ω-coded = of_inj Ω-to_bool Ω-to_bool-inj
+
+mod _ {ℓ κ} (α : Type ℓ) (β : α → Type κ) (a : Coded α) (b : (x : α) → Coded (β x)) where
+  pub Σ_code : (x : α) × β x → V⁰ {ℓ ⊔ κ}
+  Σ_code u = pair (lift⁰ {ℓ, κ} (a.code u.0)) (lift⁰ {κ, ℓ} ((b u.0).code u.1))
+
+  pub Σ_fst : (u v : (x : α) × β x) → Prf (Σ_code u ≡ Σ_code v) → Prf (a.code u.0 ≡ a.code v.0)
+  unfolding Σ_code
+  Σ_fst u v p = prf (lift⁰-inj {ℓ, κ} _ _ (pair-fst (V⁰-out p)))
+
+  pub Σ_snd :
+      (x : α) (y z : β x) → Prf (Σ_code (x, y) ≡ Σ_code (x, z)) → Prf ((b x).code y ≡ (b x).code z)
+  unfolding Σ_code
+  Σ_snd x y z p = prf (lift⁰-inj {κ, ℓ} _ _ (pair-snd (V⁰-out p)))
+
+  abbrev pub Σ_inj : (u v : (x : α) × β x) → Prf (Σ_code u ≡ Σ_code v) → Id ((x : α) × β x) u v
+  Σ_inj u v p =
+      J α u.0 (λ x _. (z : β x) → Prf (Σ_code u ≡ Σ_code (x, z)) → Id ((x : α) × β x) u (x, z))
+        (λ z q.
+          J (β u.0) u.1 (λ z _. Id ((x : α) × β x) u (u.0, z)) Id.refl z
+            ((b u.0).inj u.1 z (Σ_snd u.0 u.1 z q)))
+        v.0 (a.inj u.0 v.0 (Σ_fst u v p)) v.1 p
+
+instance abbrev pub Σ_coded {ℓ κ} :
+    {α : Type ℓ} {β : α → Type κ} ⦃a : Coded α⦄ ⦃b : (x : α) → Coded (β x)⦄ → Coded ((x : α) × β x)
+Σ_coded {α} {β} ⦃a⦄ ⦃b⦄ = record { code = Σ_code α β a b; inj = Σ_inj α β a b }
+
+graph {ℓ κ} : {α : Type ℓ} {β : α → Type κ} (c : Coded ((x : α) × β x)) (f : (x : α) → β x)
+    → Coded (Lift {ℓ, κ} α)
+graph c f =
+    by_paths (λ x. c.code (x.lower, f x.lower))
+      λ x y p i. record { lower = (Coded→path c _ _ p i).0 }
+
+-- The code of a function is the set of the codes of the pairs in its graph.
+instance pub Π_coded {ℓ κ} :
+    {α : Type ℓ} {β : α → Type κ} ⦃a : Coded α⦄ ⦃b : (x : α) → Coded (β x)⦄ → Coded ((x : α) → β x)
+unfolding graph
+Π_coded {α} {β} ⦃a⦄ ⦃b⦄ =
+    let c : Coded ((x : α) × β x) = Σ_coded ⦃a = a⦄ ⦃b = b⦄ in
+    by_paths (λ f. sup⁰ (Lift α) (graph c f))
+      λ f g p. fun_ext λ x.
+        let u = member p (record { lower = x }) in
+        let e = Coded→path c _ _ u.1 in
+        sym (from_path_p (λ i. β (e i).0) λ i. (e i).1)
+        ∙ from_path_p (λ i. β (e i).0) λ i. g (e i).0
+
+instance pub V⁰-coded {ℓ} : Coded (V⁰ {ℓ})
+V⁰-coded = by_paths (lift⁰ {ℓ, ℓ + 1}) lift⁰-inj
+
+-- Lean's `Type u` as a value. Two types are equal in `U` if their elements have the same codes.
+-- So any two empty types are equal, which Lean neither proves nor refutes.
+pub record U {ℓ} : Type (ℓ + 1) where
+  pub carrier : Type ℓ
+  pub coded : Coded carrier
+
+abbrev pub ⟨◌⟩ {ℓ} : (α : Type ℓ) ⦃c : Coded α⦄ → U {ℓ}
+⟨◌⟩ α ⦃c⦄ = record { carrier = α; coded = c }
+
+instance pub U-coded {ℓ} : Coded (U {ℓ})
+U-coded =
+    of_retract (V⁰ {ℓ}) (λ A. sup⁰ A.carrier A.coded)
+      (λ x. record { carrier = El⁰ x; coded = El⁰-coded x })
+      λ A i. record {
+        carrier = A.carrier;
+        coded = record {
+          code = A.coded.code;
+          inj =
+              Π_prop (λ a. Π_prop λ b. Π_prop λ p. Id-prop A.carrier (Coded→set A.coded) a b)
+                (El⁰-coded (sup⁰ A.carrier A.coded)).inj A.coded.inj i;
+        };
+      }
+
+pub U-set {ℓ} : IsSet (U {ℓ})
+U-set = Coded→set U-coded
+
+-- `branches` is the code of a recursive field that is a function.
+mod _ {κ (τ ≥ κ)} {B : Type κ} (c : Coded B) where
+  abbrev branches_coded : (B → V⁰ {τ}) → Coded (Lift {κ, τ} B)
+  branches_coded g =
+      by_paths (λ b. pair (lift⁰ {κ, τ} (c.code b.lower)) (g b.lower))
+        λ x y p i. record { lower = Coded→path c _ _ (lift⁰-inj _ _ (pair-fst p)) i }
+
+  pub branches : (B → V⁰ {τ}) → V⁰ {τ}
+  branches g = sup⁰ (Lift {κ, τ} B) (branches_coded g)
+
+  pub branches-inj : (g h : B → V⁰ {τ}) → branches g ≡ branches h → (b : B) → g b ≡ h b
+  unfolding branches
+  branches-inj g h p b =
+      let u = member p (record { lower = b }) in
+      sym (pair-snd u.1) ∙ ap h (Coded→path c _ _ (lift⁰-inj _ _ (pair-fst u.1)))

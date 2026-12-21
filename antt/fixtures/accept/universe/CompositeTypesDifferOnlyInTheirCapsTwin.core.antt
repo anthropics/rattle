@@ -1,8 +1,7 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- Both composite types have the cap P @ i.
+-- Both composite types start at i.
 
-ok : (X : Type 0) (P Q : Path (Type 0) X X) (i j : 𝕀)
-  → hcom 0 j (Type 0) [i = 0 ↦ z. X] (P @ i) → hcom 0 j (Type 0) [i = 0 ↦ z. X] (P @ i)
-ok = λ X P Q (i j : 𝕀) x. x
+ok : (A : Type 0) (i j k : 𝕀) → hcom i 1 (Type 0) [k = 0 ↦ z. A] A → hcom i 1 (Type 0) [k = 0 ↦ z. A] A
+ok = λ A (i j k : 𝕀) x. x

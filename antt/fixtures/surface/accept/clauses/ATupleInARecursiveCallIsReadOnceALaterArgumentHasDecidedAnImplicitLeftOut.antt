@@ -1,34 +1,49 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The recursive calls leave `{n}` out and write a tuple first, whose type `T n` is a `×` type only once `n` is known; the vector after it decides `n`. As the clause is
--- written, the tuple's check waits until the rest of the call is read (docs/elaborator/s4 §4.5, "A check waits for its type"). In the clause compiler no check in an
--- argument of a recursive call waits for what stands outside the argument; there `{n}` is known beforehand, from the clause as written
--- (matches §11.2, §11.8). So it takes both rules to admit these. In `g` the hypothesis takes `{n}`; `d` descends on it.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A zero
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+infix 4 ◌≡◌
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev T : ℕ → Type 0
-T zero = ℕ
-T (suc n) = ℕ × ℕ
+abbrev flip : {A : Type 0} {x y : A} → x ≡ y → y ≡ x
+flip {x = x} p = λ i. hcom 0 1 x [ i = 0 ↦ j. p j | i = 1 ↦ j. x ]
 
-abbrev g : ℕ → {n : ℕ} → T n → Vec ℕ n → ℕ
-g zero p v = zero
-g (suc k) {n = zero} p v = zero
-g (suc k) {n = suc m} (a , b) (cons x xs) = suc (g k (b , a) (cons x xs))
+infixr 30 ◌∙◌
+abbrev ◌∙◌ : {A : Type 0} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+◌∙◌ {x = x} p q = λ i. hcom 0 1 (p i) [ i = 0 ↦ j. x | i = 1 ↦ j. q j ]
 
-g-computes : Id ℕ (g (suc (suc zero)) (zero , zero) (cons zero nil)) (suc (suc zero))
-g-computes = refl
+data C : Type 0 where
+  c0 c1 c2 : C
 
-abbrev d : {n : ℕ} → T n → Vec ℕ n → ℕ
-d {n = zero} p v = zero
-d {n = suc zero} p v = zero
-d {n = suc (suc m)} (a , b) (cons x xs) = suc (d (b , a) xs)
+data Box (B : Type 0) : Type 0 where
+  box : B → Box B
 
-d-computes : Id ℕ (d (zero , zero) (cons zero (cons zero (cons zero nil)))) (suc (suc zero))
-d-computes = refl
+-- Two copies of one function: a run that has turned to the blanks of its calls does not recall what a last step gave before.
+mod _ {A : Type 0} {x c : A} (p : x ≡ c) (H : x ≡ x → ℕ) (B : Type 0) (a : B) (f : ℕ → ℕ → B)
+    (J : (j n : ℕ) → f j n ≡ a → B) (z : (j n : ℕ) → f j n ≡ a) (V : ℕ → Type 0)
+    (up : (k : ℕ) → V k → V (suc k))
+    (K : (j n : ℕ) (q : f j n ≡ a)
+      → H ((λ i. p i) ∙ flip λ i. p i) ≡ zero
+      → J j n q ≡ a
+      → f j n ≡ a
+      → f j (suc n) ≡ a)
+    (h : H (p ∙ flip p) ≡ zero) (d : (j n : ℕ) (q : f j n ≡ a) → box (J j n q) ≡ box (f (suc j) n))
+    (e : (j n : ℕ) (q : f j n ≡ a) → J j n q ≡ f j n) where
+  abbrev t : (o : C) (j k n : ℕ) → V k → f j n ≡ a
+  t c0 j0 k0 n0 v0 = z j0 n0
+  t _ j0 k0 n0 v0 = g j0 k0 n0 v0
+    where
+      g : (j k n : ℕ) → V k → f j n ≡ a
+      g j k zero v = z j zero
+      g j k (suc n) v =
+          let q : f j n ≡ a = g j k n v in
+          let u : f j n ≡ a = g j _ n (up k v) in
+          let y : H ((λ i. p i) ∙ flip λ i. p i) ≡ zero = cc only h in
+          let w : J j n q ≡ a = cc only (e j n (g j k n v), g _ k n v, d j n q) in K j n q y w u
+
+  same : (j k n : ℕ) (v : V k) → t c1 j k n v ≡ t c2 j k n v
+  same j k n v = λ i. t c1 j k n v

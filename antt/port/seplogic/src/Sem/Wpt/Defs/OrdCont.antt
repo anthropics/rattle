@@ -1,81 +1,96 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Sem.Wpt's `OrdCont`
-from std.HLevel use is_prop→PathP, Π_prop
-from std.Logic use ite
-from std.Path use Path, PathP, refl, ◌≡◌
+-- seplogic.Sem.Wpt's `Frameable`: the names of that namespace, written `Frameable.pure`, `Frameable.bind`.
+from seplogic.Bi.Basic use Entails, SepProp, false_elim
+use seplogic.Bi.Basic.Entails
+from seplogic.Bi.Class use BiClass
+from seplogic.Bi.Connectives use sep
+from seplogic.Bi.DerivedLaws use
+    false-sep, or_mono, sep-or_right, sep_assoc, sep_exists_right, sep_forall_right, wand-sep_frame
+use seplogic.Bi.Instance.SepProp
+from seplogic.Ra.Basic use to_pcs
+from seplogic.Ra.Pcs use Pcs
+from seplogic.Ra.Ura use Ura, to_ra
+use seplogic.Sem.Wpt
+from seplogic.Sem.Wpt use Frameable, SWpt, s_wpt-or, ⋆
+use seplogic.Sem.Wpt.Defs.OrdCont
+use std.Logic
 
--- ════════════════════════════════ OrdCont: the continuation spec monad over a preorder ════════════════════════════════
-pub record OrdCont {u v κ} (L : Type u) (◌≤◌ : L → L → Type κ) (α : Type v) : Type (u ⊔ v ⊔ κ) where
-  pub apply : (α → L) → L
-  pub mono : (Q Q' : α → L) → ((a : α) → ◌≤◌ (Q a) (Q' a)) → ◌≤◌ (apply Q) (apply Q')
+mod _ {ℓ v} {M : Type ℓ} (𝓟 : Pcs M) where
+  open 𝓟 use op as ◌·◌
 
-mod _ {u v κ} {L : Type u} (◌≤◌ : L → L → Type κ) where
-  infix 50 ◌≤◌
-  abbrev W : Type v → Type _
-  W α = OrdCont L ◌≤◌ α
+  infixl 70 ◌·◌
+  abbrev SPropᶠ : Type _
+  SPropᶠ = SepProp M ◌·◌
 
-  pub mono' :
-      {α : Type v} (w : W α) {Q Q' : α → L} → ((a : α) → Q a ≤ Q' a) → w.apply Q ≤ w.apply Q'
-  mono' w {Q} {Q'} h = w.mono Q Q' h
+  from seplogic.Bi.Connectives.AtPcs 𝓟 use sep as ◌∗ᶠ◌
 
-  pub ext : (≤p : (x y : L) → IsProp (x ≤ y)) {α : Type v} {w₁ w₂ : W α}
-      → Path ((α → L) → L) w₁.apply w₂.apply
-      → w₁ ≡ w₂
-  ext ≤p {α} {w₁} {w₂} h = λ i. record { apply = h i; mono = monoᵢ i }
-    where
-      monoᵢ : PathP (λ i. (Q Q' : α → L) → ((a : α) → Q a ≤ Q' a) → h i Q ≤ h i Q') w₁.mono w₂.mono
-      monoᵢ =
-          is_prop→PathP (λ i. (Q Q' : α → L) → ((a : α) → Q a ≤ Q' a) → h i Q ≤ h i Q')
-            (λ i. Π_prop λ Q. Π_prop λ Q'. Π_prop λ hQ. ≤p (h i Q) (h i Q')) w₁.mono w₂.mono
+  infixr 35 ◌∗ᶠ◌
+  pub pure : {α : Type v} (a : α) → Frameable 𝓟 (OrdCont.pure (λ (P Q : SPropᶠ). Entails P Q) a)
+  unfolding OrdCont.pure
+  pure a = λ Q R. Entails.refl ◌·◌ (Q a ∗ᶠ R)
 
-  unfoldable pub pure : {α : Type v} → α → W α
-  pure {α} a = record { apply = λ Q. Q a; mono = λ Q Q' hQ. hQ a }
+  pub bind : {α β : Type v} (w : SWpt ◌·◌ α) (k : α → SWpt ◌·◌ β)
+      → Frameable 𝓟 w
+      → ((a : α) → Frameable 𝓟 (k a))
+      → Frameable 𝓟 (OrdCont.bind (λ (P Q : SPropᶠ). Entails P Q) w k)
+  unfolding OrdCont.bind
+  bind {α} {β} w k hw hk = λ Q R.
+      Entails.trans ◌·◌ (hw (λ a. (k a).apply Q) R)
+        (w.mono (λ a. (k a).apply Q ∗ᶠ R) (λ a. (k a).apply λ b. Q b ∗ᶠ R) λ a. hk a Q R)
 
-  unfoldable pub bind : {α β : Type v} → W α → (α → W β) → W β
-  bind {α} {β} w k = record {
-    apply = λ Q. w.apply λ a. (k a).apply Q;
-    mono = λ Q Q' hQ. w.mono (λ a. (k a).apply Q) (λ a. (k a).apply Q') λ a. (k a).mono Q Q' hQ;
-  }
+mod _ {ℓ} {M : Type ℓ} (𝓤 : Ura M) where
+  open 𝓤 use op as ◌·◌
 
-  pub pure_apply : {α : Type v} (a : α) (Q : α → L) → Path L ((pure a).apply Q) (Q a)
-  unfolding pure
-  pure_apply a Q = refl
+  infixl 70 ◌·◌
+  abbrev 𝓟' : Pcs M
+  𝓟' = to_pcs (to_ra 𝓤)
 
-  pub bind_apply : {α β : Type v} (w : W α) (k : α → W β) (Q : β → L)
-      → Path L ((bind w k).apply Q) (w.apply λ a. (k a).apply Q)
-  unfolding bind
-  bind_apply w k Q = refl
+  abbrev SProp' : Type _
+  SProp' = SepProp M ◌·◌
 
-  pub ite_apply {ℓ'} : {P : Type ℓ'} (d : Dec P) {α : Type v} (w₁ w₂ : W α) (Q : α → L)
-      → Path L ((ite d w₁ w₂).apply Q) (ite d (w₁.apply Q) (w₂.apply Q))
-  ite_apply (yes p) w₁ w₂ Q = refl
-  ite_apply (no n) w₁ w₂ Q = refl
+  abbrev 𝔅 : BiClass SProp'
+  𝔅 = SepProp.inst_bi 𝓤
 
-  pub pure-bind : {α β : Type v} (a : α) (k : α → W β) → bind (pure a) k ≡ k a
-  unfolding bind pure
-  pure-bind a k = refl
+  from seplogic.Bi.Notation 𝓤 use ◌∗◌ as ◌∗'◌
 
-  pub bind-pure : {α : Type v} (w : W α) → bind w pure ≡ w
-  unfolding bind pure
-  bind-pure w = refl
+  abbrev W' {v} : Type v → Type _
+  W' α = SWpt ◌·◌ α
 
-  pub bind_assoc : {α β γ : Type v} (w : W α) (k : α → W β) (h : β → W γ)
-      → bind (bind w k) h ≡ bind w λ a. bind (k a) h
-  unfolding bind
-  bind_assoc w k h = refl
+  pub choose : {X : Type ℓ} → Frameable 𝓟' (Wpt.choose 𝓤 {X = X})
+  unfolding Wpt.choose
+  choose {X} = λ Q R. (sep_exists_right 𝔅 {Φ = Q} {Q = R}).mp
 
-  unfoldable pub le : {α : Type v} → W α → W α → Type (u ⊔ v ⊔ κ)
-  le {α} w₁ w₂ = (Q : α → L) → w₁.apply Q ≤ w₂.apply Q
+  pub arbitrary : {X : Type ℓ} → Frameable 𝓟' (Wpt.arbitrary 𝓤 {X = X})
+  unfolding Wpt.arbitrary
+  arbitrary {X} = λ Q R. sep_forall_right 𝔅 {Φ = Q} {Q = R}
 
-  pub bind_mono :
-      (≤_trans : (x y z : L) → x ≤ y → y ≤ z → x ≤ z) {α β : Type v} (w₁ w₂ : W α) (k₁ k₂ : α → W β)
-      → le w₁ w₂
-      → ((a : α) → le (k₁ a) (k₂ a))
-      → le (bind w₁ k₁) (bind w₂ k₂)
-  unfolding bind le
-  bind_mono ≤_trans {α} {β} w₁ w₂ k₁ k₂ hw hk = λ Q.
-      ≤_trans (w₁.apply λ a. (k₁ a).apply Q) (w₁.apply λ a. (k₂ a).apply Q)
-        (w₂.apply λ a. (k₂ a).apply Q)
-        (w₁.mono (λ a. (k₁ a).apply Q) (λ a. (k₂ a).apply Q) λ a. hk a Q) (hw λ a. (k₂ a).apply Q)
+  pub consume : (P : SProp') → Frameable 𝓟' (Wpt.consume 𝓤 P)
+  unfolding Wpt.consume
+  consume P = λ Q R. (sep_assoc 𝔅 {P = P} {Q = Q (⋆ 𝓤)} {R = R}).mp
+
+  pub produce : (R' : SProp') → Frameable 𝓟' (Wpt.produce 𝓤 R')
+  unfolding Wpt.produce
+  produce R' = λ Q R. wand-sep_frame 𝔅 {P = R'} {Q = Q (⋆ 𝓤)} {R = R}
+
+  pub fail {v} : {α : Type v} → Frameable 𝓟' (Wpt.fail 𝓤 {α = α})
+  unfolding Wpt.fail
+  fail {α} = λ Q R. Entails.trans ◌·◌ (false-sep 𝔅 {P = R}).mp (false_elim ◌·◌)
+
+  pub or {v} : {α : Type v} (w₁ w₂ : W' α)
+      → Frameable 𝓟' w₁
+      → Frameable 𝓟' w₂
+      → Frameable 𝓟' (s_wpt-or 𝓤 w₁ w₂)
+  unfolding s_wpt-or
+  or w₁ w₂ h₁ h₂ = λ Q R.
+      Entails.trans ◌·◌ (sep-or_right 𝔅 {P = w₁.apply Q} {Q = w₂.apply Q} {R = R}).mp (
+        or_mono 𝔅 {P = w₁.apply Q ∗' R} {P' = w₂.apply Q ∗' R} {Q = w₁.apply λ a. Q a ∗' R}
+          {Q' = w₂.apply λ a. Q a ∗' R} (h₁ Q R) (h₂ Q R))
+
+  pub ite {v ℓ'} : {P : Type ℓ'} (d : Dec P) {α : Type v} (w₁ w₂ : W' α)
+      → Frameable 𝓟' w₁
+      → Frameable 𝓟' w₂
+      → Frameable 𝓟' (Logic.ite d w₁ w₂)
+  ite (yes p) w₁ w₂ h₁ h₂ = h₁
+  ite (no n) w₁ w₂ h₁ h₂ = h₂

@@ -1,123 +1,149 @@
-# The types of fields that `crates/antt-elab/src/elab/forms/cc.rs` declares
+# The types of fields that `crates/antt-elab/src/matter/clauses.rs` declares
 
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
 
 How to read them: `README.md`.
 
-## `BoundOnComputing`
+## `Beneath`
 
-What `cc` computes only within a bound.
+Binders that no text binds at the refusal's place, beneath which all its terms stand.
 
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `a-later-type` | `ALaterType` | the reading of the normal form of a type, after two such readings were thrown away | none |
-| `constructors-put-in` | `ConstructorsPutIn` | putting the constructors that the equations give into the terms | none |
-| `forms-in-between` | `FormsInBetween` | all the forms of terms that come of opening their definitions one at a time | none |
-| `kernels-look` | `KernelsLook` | the kernel's look at the terms into which constructors were put | none |
-| `normal-forms` | `NormalForms` | all the normal forms of terms | none |
-| `one-form` | `OneForm` | the reading of one form of a term or of a type | none |
-| `sides` | `Sides` | the normal forms of the sides of the goal and of the equations | none |
-| `steps-of-laws` | `StepsOfLaws` | the steps that the laws of constructors take | none |
+It holds `Vec<UnwrittenBinder>`, and the report writes it as that.
 
-## `LawOfConstructors`
+## `BinderSort`
 
-What `cc` concludes where two applications of constructors have been joined.
+One of the three sorts that may only be a binder's domain. None of them is a type.
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `apart` | `Apart` | two constructors are apart: from an equation between them the goal follows | none |
-| `equal-fields` | `EqualFields` | the fields of two equal record values, or pairs, are equal | none |
-| `injective` | `Injective` | a constructor is injective: the fields of two applications of it are equal | none |
+| `cofibrations` | `Cofibrations` | `𝔽`, the cofibrations | none |
+| `interval` | `Interval` | `𝕀`, the interval | none |
+| `proofs` | `Proofs` | `[φ]`, the proofs of a cofibration | none |
 
-## `MetSoOften`
+## `FirstOpen`
 
-A bound on what `cc` computes, and how often a call met it.
+The first thing in a term that is not determined yet (`meta::Undetermined`).
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `level` | `Level` | a level metavariable `introduced_at`: the text that it was introduced for; at a ticket, where a host built it: read it with `Span::placed`. | `shown_as: MetaName`; `stands_for: NotYet`; `introduced_at: crate::span::Span` |
+| `metavariable` | `Metavariable` | a metavariable | `which: Box<Open>` |
+
+## `Former`
+
+What a tube or a face was written under (`unify::Former`).
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `com` | `Com` | a `com`, whose parts are tubes | none |
+| `extension-type` | `ExtensionType` | an extension type, whose parts are faces | none |
+| `hcom` | `Hcom` | an `hcom`, whose parts are tubes | none |
+| `partial-element` | `PartialElement` | no former: a term at `[φ ∨ ψ] → A`, which is elaborated once in each branch | none |
+| `subtype` | `Subtype` | a cubical subtype, whose parts are faces | none |
+| `system` | `System` | a system, whose parts are faces | none |
+
+## `KernelsRefusal`
+
+The kernel's refusal of something that a tactic built, as the tactic's own finding quotes it (`crate::tactic::KernelSaid::found`).
 
 | Field | Type | What it is |
 |---|---|---|
-| `bound` | `BoundOnComputing` |  |
-| `most` | `u64` | the bound: so many steps |
-| `times` | `usize` | how many times the call met it |
+| `sentence` | `NotYet` | the kernel's sentence |
+| `whose` | `Reason` | whose the variables and unknowns are that the sentence shows and the text at the place cannot write |
 
-## `Needed`
+## `NotExplicit`
 
-What a call of `cc` needs determined.
-
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `an-entry` | `AnEntry` | an entry of the list | none |
-| `an-entry-with-no-instance` | `AnEntryWithNoInstance` | an entry that leaves something open, of which no term of the goal or of the other equations shows an instance | none |
-| `the-goal` | `TheGoal` | the goal | none |
-
-## `NotConcluded`
-
-Two applications of constructors that the equations have joined, `from`, of which `cc` did not conclude what a law of constructors might give.
+How a binder is written that is not explicit.
 
 | Form | Variant | What it says | Fields |
 |---|---|---|---|
-| `field-depends-on-an-earlier-one` | `FieldDependsOnAnEarlierOne` | the type of a field depends on an earlier field `field`: the field's two values. | `from: ShownSides`; `field: ShownSides` |
-| `path-constructor` | `PathConstructor` | the declaration of their data type has a path constructor | `from: ShownSides`; `data_type: ShownTerm` |
-| `proof-is-not-well-typed` | `ProofIsNotWellTyped` | the kernel refused the proof that the two are equal | `from: ShownSides` |
-| `proof-takes-an-open-entry` | `ProofTakesAnOpenEntry` | the proof that the two are equal takes an entry of the list that leaves an argument open and cannot be copied | `from: ShownSides` |
+| `implicit` | `Implicit` | `{x : A}` | none |
+| `instance` | `Instance` | `⦃x : A⦄` | none |
+| `proofs` | `Proofs` | `[φ]`, the proofs of a cofibration | none |
 
-## `ShownSides`
+## `OnlyLines`
 
-The two sides of an equation, said as `left ≡ right`.
+What alone makes a type a pretype, where that is functions from `𝕀`: the refusal then says how the type of lines is written (`elab::only_lines`).
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `lines` | `Lines` | functions from `𝕀` | none |
+| `lines-into-a-subtype-with-no-faces` | `LinesIntoASubtypeWithNoFaces` | functions from `𝕀` into a subtype with no faces | none |
+
+## `Open`
+
+A metavariable that is not determined yet, and that a refusal is about: `?3 (the implicit argument {A} of `f`)`. (It has no line and column: some of these refusals are caught, and the check waits, so they are made in right texts too, and a line and a column are read off the whole text.)
 
 | Field | Type | What it is |
 |---|---|---|
-| `left` | `ShownTerm` |  |
-| `right` | `ShownTerm` |  |
+| `shown_as` | `MetaName` |  |
+| `stands_for` | `StandsFor` |  |
+| `introduced_at` | `crate::span::Span` | the text that it was introduced for; at a ticket, where a host built it: read it with `Span::placed` |
 
-## `SidesApart`
+## `Operator`
 
-A call of `cc` that has left the goal's two sides apart: what it went by, and what it left out.
+The operator of a section, where antt holds its name, `◌+◌`: a `mod _` parameter's it does not. Said as "`◌+◌`", or as "this operator".
 
-| Field | Type | What it is |
-|---|---|---|
-| `left` | `ShownTerm` | the goal's left side |
-| `right` | `ShownTerm` | the goal's right side |
-| `bounds_met` | `Vec<MetSoOften>` | the bounds of `BoundOnComputing` that were met |
-| `literals` | `Option<TwoLiterals>` | if the laws of constructors were broken off: the first two different native literals that the equations had joined |
-| `taken` | `Vec<Taken>` | the first equations that were taken, 24 at most; not one that a law gave whose sides are too long to show whole |
-| `taken_in_all` | `usize` | how many equations were taken; one that a law gave past those named may have no proof |
-| `more_instances_fitted` | `Vec<Quoted>` | the entries of which more instances fitted than were taken, as they are written, each cut after 120 bytes |
-| `instances_at_most` | `usize` | how many instances of one entry are taken at most |
-| `fields` | `NotLookedInto` | what the look through the fields of the hypotheses that are records could not look into |
-| `not_concluded` | `Vec<NotConcluded>` | what was not concluded by the laws of constructors, and why: of the first 6, all but the fields whose values are too long to show whole |
-| `not_concluded_in_all` | `usize` | at how many constructors or data types something was not concluded |
+It holds `Option<NamedItem>`, and the report writes it as that.
 
-## `Taken`
+## `PairThatWaited`
 
-An equation that a call of `cc` took.
-
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `by-a-law` | `ByALaw` | given by a law of constructors `from`: the two applications of constructors that the equations have joined. | `sides: ShownSides`; `law: LawOfConstructors`; `from: ShownSides` |
-| `entry` | `Entry` | an entry of the call's list `entry`: as it is written, cut after 120 bytes. | `entry: Quoted` |
-| `field` | `Field` | a field that is a path, of a hypothesis that is a record, or of such a field | `field: ShownTerm` |
-| `hypothesis` | `Hypothesis` | a hypothesis that is a path `name`: The one name by which a text can write the variable where the call stands, as its binder has it, with no escape written. `None`: there is no such name. | `name: Option<NamedItem>` |
-| `instance` | `Instance` | an instance of an entry that leaves arguments open: a copy of the entry, with those written in | `instance: ShownTerm` |
-| `instance-not-copied` | `InstanceNotCopied` | an instance of an entry that leaves arguments open and cannot be copied `entry`: as it is written, cut after 120 bytes. `sides`: the instance's two sides. | `entry: Quoted`; `sides: ShownSides` |
-| `unnamed` | `Unnamed` | a hypothesis that is a path and has no name, as a refusal shows it | `sides: ShownSides` |
-
-## `TriedAgain`
-
-Whether `cc` tried again without one or another of the equations of a proof that the kernel refused.
-
-| Form | Variant | What it says | Fields |
-|---|---|---|---|
-| `not-since-an-entry-waits` | `NotSinceAnEntryWaits` | not at all: an entry leaves an argument open | none |
-| `not-since-the-steps-were-spent` | `NotSinceTheStepsWereSpent` | not at all: the first proof spent the steps for that | none |
-| `nothing-to-leave-out` | `NothingToLeaveOut` | the proof took no equation | none |
-| `without-each` | `WithoutEach` | without each in turn | none |
-| `without-some` | `WithoutSome` | without some, until the steps for that were spent | none |
-
-## `TwoLiterals`
-
-Two literals of one type.
+The two sides of a comparison that had to wait, as the solver recorded them: either way round.
 
 | Field | Type | What it is |
 |---|---|---|
-| `sides` | `ShownSides` |  |
-| `numbers` | `bool` | they are numbers: their outermost constructor has one field |
+| `beneath` | `Option<Box<Beneath>>` | the binders that conversion went under on its way to the pair, if one of them stands in the pair |
+| `sides` | `SidesThatWaited` |  |
+
+## `PrintingMetALimit`
+
+A comparison had failed, so that the refusal's kind and place were known, and a limit was met while antt made the two sides ready to print: so they are not shown.
+
+| Field | Type | What it is |
+|---|---|---|
+| `failed_within` | `u64` | the steps of the task within which the comparison had failed |
+| `met` | `LimitMet` | the limit, of which its own sentence is said |
+
+## `SidesThatWaited`
+
+What was compared.
+
+| Form | Variant | What it says | Fields |
+|---|---|---|---|
+| `levels` | `Levels` | two universe levels | `left: ShownLevel`; `right: ShownLevel` |
+| `universe` | `Universe` | the universe of a metavariable's solution, and the universe that it must lie in `of`: the metavariable. `level`: the level of the universe that is wanted. | `of: MetaName`; `level: ShownLevel` |
+| `values` | `Values` | two terms, or two types | `left: ShownTerm`; `right: ShownTerm` |
+
+## `Undetermined`
+
+A type that is, or waits for, a metavariable not determined yet, with what decides it (`Elab::undetermined_as_data`).
+
+| Field | Type | What it is |
+|---|---|---|
+| `which` | `Open` |  |
+| `waits_for` | `Option<Open>` | what it waits for, if it stands in for a term that waits for its type |
+| `decided_by` | `NotYet` | the edit that decides it, or what it waits for |
+
+## `UnnamedHypotheses`
+
+The names under which a refusal's terms show induction hypotheses that no pattern has named. No text names one, so a term that shows one does not paste back.
+
+It holds `Vec<NamedItem>`, and the report writes it as that.
+
+## `UnwrittenBinder`
+
+A binder that no text binds at the refusal's place.
+
+| Field | Type | What it is |
+|---|---|---|
+| `name` | `NamedItem` | as antt prints the variable |
+| `dimension` | `bool` | whether it is a dimension |
+
+## `Waited`
+
+What is said of a comparison that had to wait for a metavariable, and failed once that was solved, or when it was run again at the end of the declaration. The finding that holds this has the solver's reason alone as its own `reason`: what follows is said after a remark on the wait, each as a passage of its own.
+
+| Field | Type | What it is |
+|---|---|---|
+| `shown` | `Reason` | what the metavariables that the sentence shows stand for, and which variables it shows that the text cannot name |
+| `holed` | `Reason` | the definitions among the terms shown that stand by their signatures alone, or do not unfold here |

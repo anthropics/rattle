@@ -1,113 +1,67 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The tables of totals.
+//! A line of letters for each thread.
 
 #![dialect(Rust)]
 
-use super::{largest, letter, milliseconds, phase_name, ratio};
-use crate::replay::{Run, SHARE_PARTS};
+use super::{LETTERS, largest, letter, milliseconds};
+use crate::events::Name;
+use crate::replay::{Run, State, Stretch, Thread};
 
-pub fn phases(text: &mut String, run: &Run, shares: &[u64], rows: usize) {
-    let phases = largest(shares, rows);
-    heading(
-        text,
-        "Phases, in ms",
-        "wall threads alone busy cpu kernel locks faults",
-    );
-    for rank in 0..phases.len() {
-        let it = run.totals[phases[rank]];
-        let wall = it.share / SHARE_PARTS;
-        cell(text, &milliseconds(wall));
-        cell(text, &ratio(it.busy, wall));
-        for time in [it.alone, it.busy, it.processor, it.kernel, it.locked] {
-            cell(text, &milliseconds(time));
+const COLUMNS: usize = 100;
+
+// What a thread may be doing, after the phases that have a letter.
+const OTHER: usize = LETTERS;
+const LOCKED: usize = LETTERS + 1;
+const WAITING: usize = LETTERS + 2;
+const ACTIVITIES: usize = LETTERS + 3;
+
+pub fn threads(text: &mut String, run: &Run, phases: &[Name]) {
+    let width = run.end.time / COLUMNS as u64 + 1;
+    text.push_str(&format!("\nThreads, with {} ms to a column", milliseconds(width)));
+    text.push_str(" (+ is another phase, # a lock and . a wait)\n");
+
+    for index in 0..run.threads.len() {
+        let times = times(&run.threads[index], phases, width);
+        let mut line = format!("{:>4} ", index + 1);
+        for column in 0..COLUMNS {
+            line.push(
+                match largest(&times[column * ACTIVITIES..(column + 1) * ACTIVITIES], 1).pop() {
+                    None => ' ',
+                    Some(LOCKED) => '#',
+                    Some(WAITING) => '.',
+                    Some(rank) => letter(rank),
+                },
+            );
         }
-        cell(text, &it.faults.to_string());
-        end_row(
-            text,
-            &format!("{}: {}", letter(rank), phase_name(run, phases[rank])),
-        );
+        text.push_str(line.trim_end());
+        text.push('\n');
     }
-    count_rest(text, shares, rows);
 }
 
-pub fn zones(text: &mut String, run: &Run, rows: usize) {
-    let own: Vec<u64> = run.totals.iter().map(|it| it.own).collect();
-    heading(text, "Zones, in ms", "own total longest calls");
-    for name in largest(&own, rows) {
-        let it = run.totals[name];
-        for time in [it.own, it.total, it.longest] {
-            cell(text, &milliseconds(time));
+/// For each column, the time of each activity.
+fn times(thread: &Thread, phases: &[Name], width: u64) -> Vec<u64> {
+    let mut times = vec![0u64; COLUMNS * ACTIVITIES];
+    for stretch in &thread.stretches {
+        let (activity, mut start) = (activity(*stretch, phases), stretch.start);
+        while start < stretch.end {
+            let column = start / width;
+            let end = stretch.end.min((column + 1) * width);
+            times[column as usize * ACTIVITIES + activity] += end - start;
+            start = end;
         }
-        cell(text, &it.calls.to_string());
-        end_row(text, run.names.text(name));
     }
-    count_rest(text, &own, rows);
+    times
 }
 
-pub fn counters(text: &mut String, run: &Run, rows: usize) {
-    let counted: Vec<u64> = run.totals.iter().map(|it| it.counted).collect();
-    let names = largest(&counted, rows);
-    if !names.is_empty() {
-        heading(text, "Counters", "calls sum");
+fn activity(stretch: Stretch, phases: &[Name]) -> usize {
+    match stretch.state {
+        State::Locked => LOCKED,
+        State::Waiting => WAITING,
+        State::Running | State::Kernel => phases
+            .iter()
+            .position(|it| *it == stretch.context.phase)
+            .unwrap_or(OTHER),
     }
-    for name in names {
-        cell(text, &counted[name].to_string());
-        cell(text, &run.totals[name].sum.to_string());
-        end_row(text, run.names.text(name));
-    }
-    count_rest(text, &counted, rows);
-}
-
-pub fn heap(text: &mut String, run: &Run, rows: usize) {
-    let traffic: Vec<u64> = run
-        .totals
-        .iter()
-        .map(|it| it.allocated + it.freed)
-        .collect();
-    let phases = largest(&traffic, rows);
-    if !phases.is_empty() {
-        heading(
-            text,
-            "The heap by phase, in KiB, without inlined calls",
-            "blocks taken freed live",
-        );
-    }
-    for phase in phases {
-        let it = run.totals[phase];
-        for number in [
-            it.allocations,
-            it.allocated / 1024,
-            it.freed / 1024,
-            it.most_live as u64 / 1024,
-        ] {
-            cell(text, &number.to_string());
-        }
-        end_row(text, phase_name(run, phase));
-    }
-    count_rest(text, &traffic, rows);
-}
-
-fn count_rest(text: &mut String, amounts: &[u64], rows: usize) {
-    let count = amounts.iter().filter(|it| **it > 0).count();
-    if count > rows {
-        end_row(text, &format!("({} more)", count - rows));
-    }
-}
-
-pub fn heading(text: &mut String, title: &str, columns: &str) {
-    text.push_str(&format!("\n{title}\n"));
-    for column in columns.split(' ') {
-        cell(text, column);
-    }
-    text.push('\n');
-}
-
-pub fn cell(text: &mut String, contents: &str) {
-    text.push_str(&format!(" {contents:>9}"));
-}
-
-pub fn end_row(text: &mut String, name: &str) {
-    text.push_str(&format!("  {name}\n"));
 }

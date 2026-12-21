@@ -1,147 +1,159 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The MIR of two programs that use cells.
-mod AppCode {𝓁} where
-from Prim.Native.Nat use ℕ
+-- `Cell`'s crate and its proof. No other crate imports this file.
+mod Cell {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌
+from RattleAssertions.Quantifiers use exists
+from RattleAssertions.Shares use whole
+from RattleContracts.Crate {𝓁} use Crate, Implements, Proved, Sees, crate, known_from
+from RattleContracts.Steps {0, 𝓁} use implementing, leaving
+from RattleContracts.Threads.Cells {𝓁} use cells_except
 from RattleContractsTests.Memory.Cells.CellInterface {𝓁} use
-    cell_new_id, cell_replace_id, cell_swap_id
-from RattleContractsTests.Memory.Cells.RcInterface {𝓁} use
-    rc_clone_id, rc_deref_id, rc_drop_id, rc_new_id
-from RattleContractsTests.Memory.Cells.RefCellInterface {𝓁} use
-    borrow_id, borrow_mut_id, guarded_id, reading_drop_id, refcell_new_id, writing_drop_id
-from RattleContractsTests.Queue.Mir.Ids use drop_trait
-from RattleLanguage.Syntax use
-    Body, Function, Generics, Impl, Operand, Statement, TypeDefinition, arm, call, constant,
-    construct, copy, extract, function, generic, impl_term, int, known, load, named_term, non_null,
-    otherwise, return, skip, store, switch, type_term, u32, u8, unit, variant_of, with_storage, ◌⨾◌
-from RattleLanguageTests.Layouts use enum
-from RattleMachineTests.Build use at, fn, generic_fn, over, ◌≔◌
+    Cell, cell_exports, cell_in, cell_new_contract, cell_new_declared, cell_new_id,
+    cell_replace_contract, cell_replace_declared, cell_replace_id, cell_swap_contract,
+    cell_swap_declared, cell_swap_id, content_of, fany, fany_place
+from RattleContractsTests.Memory.Cells.CellSharing {𝓁} use look_cell
+from RattleContractsTests.Memory.Cells.Code use cell_new, cell_replace, cell_swap
+from RattleContractsTests.Memory.Cells.Home {𝓁} use cell_close, cell_open, my_cells, in_use
+from RattleLanguage.Value use Pointer, Value
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
+from RattleOwnership.Meaning {𝓁} use mean, shared
+from RattleOwnership.Model use nil
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Needs use Home
+from RattleOwnership.Place {𝓁} use points
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token, halved
+from RattleSep.Places.Laws {𝓁} use points_room
+from RattleSep.Statements.Accesses {𝓁} use loading, storing
+from RattleSep.Statements.Steps {𝓁} use assigning, branching, returning
+from RattleSpecs.Ambient {𝓁} use HasGlobals, is_among
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Forms.Picking {0, 𝓁} use row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use applied, itself, mono, same, ◌⨾◌
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTriples.Fold use Fold
+from RattleTypes.Alive {𝓁} use alive_join, alive_split
+from RattleTypes.Builtin.Owned {𝓁} use place_in
+from native.Bool use eqb
+from std.Bool use false, ◌||◌
 from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
 
--- A call of a function at the type that a term names.
-abbrev call_at : (result id term : ℕ) → List Operand → Statement
-call_at result id term = call result (function id [ known term ])
+abbrev pub cell_crate : Crate
+cell_crate =
+    crate cell_exports
+      [ (cell_new_id, cell_new), (cell_replace_id, cell_replace), (cell_swap_id, cell_swap) ]
 
--- ---- A type that recurs through a cell
---
---     struct Node<'a>(Cell<Option<&'a Node<'a>>>);
---
---     let (a, b) = (Node(Cell::new(None)), Node(Cell::new(None)));
---     a.0.replace(Some(&b));
---     a.0.swap(&b.0);                  // b now points to itself
---     if let Some(next) = b.0.replace(Some(&a)) { next.0.replace(None); }
+other_key : (a b : ℕ) → eqb (a + 0) (b + 0) ≡ false → (eqb b a || false) ≡ false
+other_key a b h = grind
 
-abbrev pub link_definition : TypeDefinition
-link_definition = enum [ [], [ non_null ] ]
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ ⦃C : Sees cell_exports⦄ where
+  abbrev out_of : Name → Pointer → Token → Assertion
+  out_of T p τ = exists λ β. in_use S.home p.address β (fany_place T (content_of T p)) τ
 
--- 0 = Option<&Node>, 1 = Node
-abbrev pub knot : Function
-knot =
-    generic_fn (over 0 [ named_term 915 [], named_term 910 [ 0 ] ]) [] unit
-      [ non_null, non_null, generic 0, generic 1, int u32, non_null, unit ]
-      λ a b link node variant next nothing.
-        let make = λ (place : ℕ) (rest : Body).
-          link ≔ construct (generic 0) 0 []
-          ⨾ call_at node cell_new_id 0 [ copy link ]
-          ⨾ store (at place (generic 1)) (copy node)
-          ⨾ rest in
-        let both =
-          link ≔ construct (generic 0) 1 [ copy b ]
-          ⨾ call_at link cell_replace_id 0 [ copy a, copy link ]
-          ⨾ call_at nothing cell_swap_id 0 [ copy a, copy b ]
-          ⨾ link ≔ construct (generic 0) 1 [ copy a ]
-          ⨾ call_at link cell_replace_id 0 [ copy b, copy link ]
-          ⨾ variant ≔ variant_of (copy link)
-          ⨾ switch (copy variant) (
-              arm [ 0 ] skip (
-                otherwise (
-                  next ≔ extract (copy link) 1 0
-                  ⨾ link ≔ construct (generic 0) 0 []
-                  ⨾ call_at link cell_replace_id 0 [ copy next, copy link ]
-                  ⨾ skip)))
-          ⨾ return (constant unit 0)
-          ⨾ skip in
-        with_storage a (generic 1) (with_storage b (generic 1) (make a (make b both)) ⨾ skip) ⨾ skip
+  abbrev holding : Name → Pointer → Value → Assertion
+  holding T p v = points (concrete_of T) whole (content_of T p) v ∗ mean (fany T v)
 
--- ---- Rc<RefCell<u8>>
---
---     let a = Rc::new(RefCell::new(1));
---     let b = a.clone();
---     *b.borrow_mut() = 2;
---     drop(b);
---     let byte = *a.borrow();
+  take_content : {κ : Lifetime} (T : Name) (p : Pointer) (τ : Token) (out : List ℕ)
+      → is_among out p.address ≡ false
+      → τ.lifetime ⊑ κ
+      → shared (Cell T) κ nil p ∗ alive τ ∗ cells_except S.home out
+        ⇛ exists (holding T p) ∗ out_of T p τ ∗ cells_except S.home (p.address ∷ out)
+  take_content T p τ out fresh live = by do
+    begin [ "cell", "alive", "cells" ]
+    update [ "cell", "alive" ] [ "cell", "alive" ] (look_cell _ _ _ T live)
+    β ← obtain "cell" itself
+    have [ "cell" ] [ "included", "cell" ] itself
+    update [ "included", "cell", "cells", "alive" ] [ "content", "out", "cells" ]
+        (cell_open S.home p.address β (fany_place T (content_of T p)) τ out fresh live)
+    finish [ "content", "out", "cells" ] (
+        mono (for_each λ m. for_each λ v. choosing _ v (mono itself (choosing _ m itself)))
+          (mono (choosing _ β itself) itself))
 
-abbrev pub forget_id : ℕ
-forget_id = 923
+  put_content : (T : Name) (p : Pointer) (τ : Token) (out : List ℕ) (v : Value)
+      → is_among out p.address ≡ false
+      → out_of T p τ ∗ cells_except S.home (p.address ∷ out) ∗ holding T p v
+        ⇛ cells_except S.home out ∗ alive τ
+  put_content T p τ out v fresh = by do
+    begin [ "out", "cells", "bytes", "value" ]
+    β ← obtain "out" itself
+    m ← obtain "value" itself
+    have [ "bytes", "value" ] [ "content" ]
+        (choosing _ m (place_in _ _ _ T) ⨾ same (mean (fany_place T (content_of T p))))
+    update [ "out", "content", "cells" ] [ "both" ]
+        (cell_close S.home p.address β (fany_place T (content_of T p)) τ out fresh)
+    finish [ "both" ] itself
 
-abbrev pub no_glue : Function
-no_glue = fn [ non_null ] unit [] λ _. return (constant unit 0) ⨾ skip
+  new_meets : (T : Name) (fold : Fold)
+      → Implements cell_new [ concrete_of T ] (row_of (cell_new_contract T fold))
+  new_meets T fold =
+      implementing cell_new [ concrete_of T ] (cell_new_contract T fold) (known_from C) refl refl
+        λ v τ t _ _. do assigning refl; returning refl; leaving [ "pre" ] refl (cell_in T nil v)
 
-abbrev pub drop_for_refcell : Impl
-drop_for_refcell = record {
-  trait = drop_trait;
-  generics = over 0 [ type_term (int u8), named_term 911 [ 0 ] ];
-  parts = [ 1 ];
-  constants = [];
-  methods = [ (forget_id, []) ];
-}
+  replace_meets : (T : Name) (κ : Lifetime) (fold : Fold)
+      → Implements cell_replace [ concrete_of T ] (row_of (cell_replace_contract T κ fold))
+  replace_meets T κ fold =
+      implementing cell_replace [ concrete_of T ] (cell_replace_contract T κ fold) (known_from C)
+        refl refl
+        λ g τ t live suits. do
+          have [ "pre" ] [ "cell", "new" ] itself
+          have [ "thread" ] [ "cells", "thread" ] (my_cells t)
+          update [ "cell", "alive", "cells" ] [ "content", "out", "cells" ]
+              (take_content T g.0 τ [] refl live)
+          old ← obtain "content" itself
+          have [ "content" ] [ "bytes", "old" ] itself
+          loading _ _ "bytes" refl itself
+          storing "bytes" refl (points_room _ _ _)
+          update [ "out", "cells", "bytes", "new" ] [ "cells", "alive" ]
+              (put_content T g.0 τ [] g.1 refl)
+          have [ "thread", "cells" ] [ "thread" ] (applied _)
+          returning refl
+          leaving [ "old" ] refl itself
 
--- 0 = u8, 1 = RefCell<u8>, 2 = a guard, 3 = Rc<RefCell<u8>>, 4 = RefCell<u8>: Drop
-abbrev byte_terms : Generics
-byte_terms = over 0 [ type_term (int u8), named_term 911 [ 0 ], named_term 912 [ 0 ],
-    named_term 914 [ 1 ], impl_term 910 [] ]
+  swap_meets : (T : Name) (κ : Lifetime) (fold : Fold)
+      → Implements cell_swap [ concrete_of T ] (row_of (cell_swap_contract T κ fold))
+  swap_meets T κ fold =
+      implementing cell_swap [ concrete_of T ] (cell_swap_contract T κ fold) (known_from C) refl
+        refl
+        λ g τ t live suits. do
+          assigning refl
+          assigning refl
+          assigning refl
+          differ ← branching refl λ _. do returning refl; leaving [] refl itself
+          let apart = other_key g.0.address g.1.address differ
+          have [ "pre" ] [ "a", "b" ] itself
+          have [ "alive" ] [ "alive", "spare" ] (alive_split _)
+          have [ "thread" ] [ "cells", "thread" ] (my_cells t)
+          update [ "a", "alive", "cells" ] [ "a", "a out", "cells" ]
+              (take_content T g.0 (halved τ) [] refl live)
+          update [ "b", "spare", "cells" ] [ "b", "b out", "cells" ]
+              (take_content T g.1 (halved τ) [ g.0.address ] apart live)
+          x ← obtain "a" itself
+          y ← obtain "b" itself
+          have [ "a" ] [ "a", "x" ] itself
+          have [ "b" ] [ "b", "y" ] itself
+          loading _ _ "a" refl itself
+          loading _ _ "b" refl itself
+          storing "a" refl (points_room _ _ _)
+          storing "b" refl (points_room _ _ _)
+          update [ "b out", "cells", "b", "x" ] [ "cells", "spare" ]
+              (put_content T g.1 (halved τ) [ g.0.address ] x apart)
+          update [ "a out", "cells", "a", "y" ] [ "cells", "alive" ]
+              (put_content T g.0 (halved τ) [] y refl)
+          have [ "alive", "spare" ] [ "alive" ] (alive_join τ)
+          have [ "thread", "cells" ] [ "thread" ] (applied _)
+          returning refl
+          leaving [] refl itself
 
--- Takes a guard of the cell in a `&Rc`, uses its byte, and drops it.
-abbrev with_guard : (take drop : ℕ) → ((pointer byte : ℕ) → Statement) → Function
-with_guard take drop access =
-    generic_fn byte_terms [ non_null ] unit
-      [ non_null, non_null, generic 2, non_null, int u8, unit ]
-      λ rc slot cell guard pointer byte nothing.
-        with_storage slot (generic 2) (
-          call_at cell rc_deref_id 1 [ copy rc ]
-          ⨾ call_at guard take 0 [ copy cell ]
-          ⨾ store (at slot (generic 2)) (copy guard)
-          ⨾ call_at pointer guarded_id 0 [ copy slot ]
-          ⨾ access pointer byte
-          ⨾ call_at nothing drop 0 [ copy slot ]
-          ⨾ return (constant unit 0)
-          ⨾ skip)
-        ⨾ skip
-
-abbrev pub set_byte : Function
-set_byte =
-    with_guard borrow_mut_id writing_drop_id
-      λ pointer _. store (at pointer (int u8)) (constant (int u8) 2)
-
-abbrev pub get_byte : Function
-get_byte = with_guard borrow_id reading_drop_id λ pointer byte. byte ≔ load (at pointer (int u8))
-
-abbrev pub two_owners : Function
-two_owners =
-    generic_fn byte_terms [] unit [ non_null, non_null, generic 1, generic 3, unit ]
-      λ a b cell rc nothing.
-        let drop =
-          λ (place : ℕ). call nothing (function rc_drop_id [ known 1, known 4 ]) [ copy place ] in
-        with_storage a (generic 3) (
-          with_storage b (generic 3) (
-            call_at cell refcell_new_id 0 [ constant (int u8) 1 ]
-            ⨾ call_at rc rc_new_id 1 [ copy cell ]
-            ⨾ store (at a (generic 3)) (copy rc)
-            ⨾ call_at rc rc_clone_id 1 [ copy a ]
-            ⨾ store (at b (generic 3)) (copy rc)
-            ⨾ call nothing (function 924 []) [ copy b ]
-            ⨾ drop b
-            ⨾ call nothing (function 925 []) [ copy a ]
-            ⨾ drop a
-            ⨾ return (constant unit 0)
-            ⨾ skip)
-          ⨾ skip)
-        ⨾ skip
-
-abbrev pub both_programs : Function
-both_programs = fn [] unit [ unit ] λ nothing.
-    call nothing (function 926 []) []
-    ⨾ call nothing (function 927 []) []
-    ⨾ return (constant unit 0)
-    ⨾ skip
+  pub cell_proved : Proved cell_crate
+  cell_proved _ _ (cell_new_declared T fold) = new_meets T fold
+  cell_proved _ _ (cell_replace_declared T κ fold) = replace_meets T κ fold
+  cell_proved _ _ (cell_swap_declared T κ fold) = swap_meets T κ fold

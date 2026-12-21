@@ -7,8 +7,8 @@
 -- type. So two `cap`s on one principal, with different tubes, are both well typed there, and they
 -- are not equal. The kernel's conversion does not read the tubes of a stuck `cap`, so it must never
 -- meet the two stuck: under that face each has to fire first.
--- Here one is an `hcom`'s tube and the other its cap, and the two meet in the premise that tube and
--- cap agree.
+-- Here the first is made stuck, outside the hypothesis, bound by a `let`, and used under it.
+-- Twin: accept/universe/ACapMadeStuckFiresUnderItsFaceTwin.core.antt
 
-x : (A B : Type 0) (Q1 Q2 : Path (Type 0) A B) (j : 𝕀) (t : hcom 0 1 (Type 0) [j = 0 ↦ z. Q1 @ z] A) → A
-x = λ A B Q1 Q2 (j : 𝕀) t. hcom 0 1 A [j = 0 ↦ _. cap 0 1 A [j = 0 ↦ z. Q2 @ z] t] (cap 0 1 A [j = 0 ↦ z. Q1 @ z] t)
+x : (A B : Type 0) (Q1 Q2 : Path (Type 0) A B) (j : 𝕀) (t : hcom 0 1 (Type 0) [j = 0 ↦ z. Q1 @ z] A) → [j = 0] → Path A (cap 0 1 A [j = 0 ↦ z. Q1 @ z] t) (cap 0 1 A [j = 0 ↦ z. Q2 @ z] t)
+x = λ A B Q1 Q2 (j : 𝕀) t. let v : A = cap 0 1 A [j = 0 ↦ z. Q1 @ z] t in λ [j = 0]. ⟨_⟩ v

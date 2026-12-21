@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from fx.Prelude use ℕ, ⊤, E, c
+from fx.src use t2
 
-abbrev pub t2 : (n : ℕ) (f : ℕ → ⊤) (g : ⊤ → ℕ) → E n (g (record {})) → ℕ
-t2 n f g (c m) = m
+abbrev cl-1 : (f : ℕ → ⊤) (g : ⊤ → ℕ) → Id ℕ (t2 (g (record {})) f g (c (g (record {})))) (g (record {}))
+cl-1 f g = refl

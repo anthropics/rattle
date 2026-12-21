@@ -1,1315 +1,872 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Libraries that are mounted at paths for the texts of a library ([`crate::project::Mount`]).
+//! [`NameTable`]: the names another front end hands antt (src/names.rs).
 
-use crate::artifact::Validity;
-use crate::project::{Library, Mount, Project};
-use crate::session::{
-    Cache, CheckOptions, CheckedFile, LibraryChecked, check_library, check_project,
-};
+use super::nm;
+use crate::names::NameTable;
+use crate::span::Span;
 
-const LIBRARIES: [(&str, &[usize]); 13] = [
-    ("R", &[]),
-    ("c-specs", &[0]),
-    ("c-proofs", &[0, 1]),
-    ("c-face", &[1, 2]),
-    ("d", &[3, 0]),
-    ("l_x", &[]),
-    ("e", &[3, 5]),
-    ("g", &[3, 1, 2]),
-    ("h", &[7, 1]),
-    ("k", &[7, 2]),
-    ("m", &[8]),
-    ("n", &[1]),
-    ("f", &[0, 3, 1, 2]),
-];
+/// The span of the first `what` in `src`.
+fn at(src: &str, what: &str) -> Span {
+    let s = src
+        .find(what)
+        .unwrap_or_else(|| panic!("`{what}` is in the source"));
+    Span::new(s, s + what.len())
+}
 
-/// The project of `libraries`, each by its name, which is its folder's under `dir`, and its dependencies.
-fn project_of(dir: &std::path::Path, libraries: &[(&str, &[usize])]) -> Project {
-    let each =
-        |&(name, deps): &(&str, &[usize])| Library::of_files(name, dir.join(name), deps.to_vec());
-    Project {
-        file: dir.join("antt-project.json"),
-        libraries: libraries.iter().map(each).collect(),
-        native_extensions: Vec::new(),
-        axioms: Vec::new(),
-        mounts: Vec::new(),
-        unread: Vec::new(),
+/// A name is minted at its own place in the front end's text, and read back from that text: its
+/// text, its span, and the token the scoped tree stores, which the session's view of the table
+/// reads the same.
+#[test]
+fn a_name_is_minted_at_its_place_and_read_back_from_the_source() {
+    let src = "fn idℕ (x : ℕ) = x\n  where _ = x";
+    let mut names = NameTable::unbranded(src);
+    let id = names
+        .name(&nm("idℕ"), at(src, "idℕ"))
+        .expect("a name with a non-ASCII letter");
+    let x = names.name(&nm("x"), at(src, "x")).expect("x");
+    let blank = names.underscore(at(src, "_")).expect("a written _");
+    assert_eq!((names.text(id), names.span(id)), ("idℕ", at(src, "idℕ")));
+    assert_eq!(names.text(x), "x");
+    assert!(blank.is_underscore() && !x.is_underscore());
+    assert_eq!(
+        names.text(blank),
+        "_",
+        "the elaborator knows an unnamed binder by this text"
+    );
+    assert_ne!(id.tok(), x.tok(), "one token per occurrence");
+    let toks = names.toks();
+    assert_eq!(
+        (toks.text(x.tok()), toks.span(x.tok())),
+        ("x", at(src, "x"))
+    );
+    // line and column as the lexer counts them (0-based; columns in code points, not bytes: `x`
+    // stands after `fn idℕ (`, eight characters and ten bytes)
+    let t = toks.tokens().get(x.tok());
+    assert_eq!((t.line, t.col), (0, 8), "{t:?}");
+    let t = toks.tokens().get(blank.tok());
+    assert_eq!((t.line, t.col), (1, 8), "{t:?}");
+    // operator names, primes and subscripts are names
+    let ops = "◌+◌ if◌then◌else◌ ∷◌ x' x₁";
+    let mut names = NameTable::unbranded(ops);
+    for w in ops.split(' ') {
+        names
+            .name(&nm(w), at(ops, w))
+            .unwrap_or_else(|e| panic!("{w}: {e}"));
     }
 }
 
-const MOUNTS: [(&str, &str, &str); 21] = [
-    ("n", "c-specs", "R.a_b.c_d"),
-    ("h", "c-specs", "h.dead"),
-    ("h", "g", "h.G"),
-    ("k", "c-proofs", "g.Net.shut"),
-    ("g", "g", "app"),
-    ("g", "c-face", "app.Net.seen"),
-    ("g", "c-proofs", "app.Net.shut"),
-    ("g", "c-specs", "app.Net.In.hid"),
-    ("e", "l_x", "Q"),
-    ("c-specs", "c-specs", "R.k.a.longer.way"),
-    ("c-face", "c-face", "R.c"),
-    ("e", "c-face", "also"),
-    ("f", "c-specs", "x"),
-    ("f", "c-proofs", "x.More"),
-    ("c-specs", "c-specs", "R.c.specs"),
-    ("c-proofs", "c-specs", "R.c.specs"),
-    ("c-proofs", "c-proofs", "R.c.proofs"),
-    ("c-face", "c-specs", "own.specs"),
-    ("c-face", "c-proofs", "own.proofs"),
-    ("d", "c-face", "R.c"),
-    ("e", "c-face", "R.c"),
-];
-
-fn names(of: &str) -> String {
-    format!("abbrev pub t : Type 1\nt = {of}\n")
+/// What is refused, each with the place and words that say what to do: a place that is not in
+/// the text or splits a character, a place whose text is not the name, and a spelling antt's
+/// lexer does not read as one name, bare or escaped (a hole, two tokens).
+#[test]
+fn a_name_antt_could_not_read_back_is_refused_with_its_place() {
+    let src = "let λx = 12 in ?h a b ℕ";
+    let mut names = NameTable::unbranded(src);
+    let why = |r: Result<_, crate::names::NameRefused>| r.expect_err("refused").to_string();
+    // (what is no name is refused where the name is made, with the place that its maker's caller gives; the rest at the door)
+    fn mint<'t>(
+        names: &mut NameTable<'_, 't>,
+        text: &str,
+        place: Span,
+    ) -> Result<crate::names::NameRef<'t>, crate::names::NameRefused> {
+        use crate::names::Name;
+        let name = Name::read(text).or_else(|_| Name::atom(text));
+        names.name(&name.map_err(|e| e.at(place))?, place)
+    }
+    // each refusal carries the place it was given
+    assert_eq!(
+        mint(&mut names, "?h", at(src, "?h"))
+            .expect_err("refused")
+            .at,
+        at(src, "?h")
+    );
+    let past = Span::new(src.len(), src.len() + 1);
+    assert!(
+        why(mint(&mut names, "x", past)).contains("not a piece of the source text"),
+        "past the end"
+    );
+    let n = src.find('ℕ').unwrap();
+    let inside = Span::new(n + 1, n + 2);
+    assert!(
+        why(mint(&mut names, "x", inside)).contains("between characters"),
+        "inside ℕ"
+    );
+    assert!(
+        why(mint(&mut names, "y", at(src, "a"))).contains("reads `a`"),
+        "the text there is another name"
+    );
+    assert!(
+        why(mint(&mut names, "?h", at(src, "?h"))).contains("cannot be a name in antt"),
+        "a hole"
+    );
+    assert!(
+        why(mint(&mut names, "a b", at(src, "a b"))).contains("more than one word"),
+        "two names"
+    );
+    assert!(
+        why(mint(&mut names, "a ", at(src, "a "))).contains("a space or a comment around"),
+        "a space after it"
+    );
+    assert!(
+        why(mint(&mut names, "", Span::new(0, 0))).contains("cannot be empty"),
+        "nothing"
+    );
+    assert!(
+        why(mint(&mut names, "_", at(src, "a"))).contains("`_` is not a name in antt"),
+        "no name"
+    );
+    assert!(
+        why(names.underscore(at(src, "a"))).contains("reads `a`"),
+        "no _ there"
+    );
+    // nothing refused left a token behind
+    assert_eq!(names.toks().tokens().len(), 0);
 }
 
-/// The files, and what becomes of each: admitted, or refused with these words.
-fn laid() -> Vec<(&'static str, String, Option<&'static str>)> {
-    let over = |line: &str, of: &str| format!("{line}\n\n{}", names(of));
-    let mods = |all: &str| (all.split(' ').map(|m| format!("pub mod {m}\n"))).collect::<String>();
-    let near = "pub data N : Type 0 where\n  z : N\n\npub a : N\na = z\n\nabbrev pub Is : Type 0\nIs = Path N a z\n\nabbrev pub t : Type 1\nt = R.Syntax.t\n\ninfixl 20 ◌⊕◌\npub ◌⊕◌ : N → N → N\nx ⊕ y = x\n\npub far : N\nfar = z\n\nabbrev pub IsFar : Type 0\nIsFar = Path N far z\n";
-    let shows = |from: &str| format!("from {from} use Is, z\n\npub p : Is\np = λ i. z\n");
-    vec![
-        (
-            "R/Lib",
-            format!(
-                "pub mod Syntax\n\n{}",
-                names("Type 0").replace("t :", "k :").replace("t =", "k =")
-            ),
-            None,
-        ),
-        ("R/Syntax", names("Type 0"), None),
-        (
-            "c-specs/Lib",
-            mods("Near A B C D E F G H I J K L M N O P Q S Rec Two T U V W"),
-            None,
-        ),
-        ("c-specs/Near", near.into(), None),
-        ("c-specs/A", names("R.c.specs.Near.t"), None),
-        (
-            "c-specs/B",
-            over("from R.c.specs.Near use t as u", "u"),
-            None,
-        ),
-        ("c-specs/C", over("use R.c.specs.Near", "Near.t"), None),
-        ("c-specs/D", over("use R.c.specs", "specs.Near.t"), None),
-        (
-            "c-specs/E",
-            over("use R.c.specs as S\nfrom S.Near use t as u", "u"),
-            None,
-        ),
-        (
-            "c-specs/F",
-            over("abbrev s : Type 1\ns = Type 0", "package.R.c.specs.F.s"),
-            None,
-        ),
-        ("c-specs/G", names("R.c.proofs.Echo.t"), Some("R.c")),
-        (
-            "c-specs/H",
-            "use R.c.proofs.Echo\n".into(),
-            Some("not found: `R.c.proofs`"),
-        ),
-        ("c-specs/I", names("c-specs.Near.t"), Some("c-specs")),
-        (
-            "c-specs/J",
-            "use c-specs.Near\n".into(),
-            Some("mounted here, at `R.c.specs`"),
-        ),
-        (
-            "c-specs/K",
-            shows("R.c.specs.Near"),
-            Some("from R.c.specs.Near use a"),
-        ),
-        (
-            "c-specs/L",
-            "from R.c.specs.Near use none\n".into(),
-            Some("module `R.c.specs.Near` has no `none`"),
-        ),
-        ("c-specs/M", "use R.c\n".into(), Some("not found: `R.c`")),
-        ("c-proofs/Lib", "pub mod Echo\nmod Hid\n".into(), None),
-        ("c-specs/P", over("from R use k", "R.k"), None),
-        (
-            "c-specs/Q",
-            over("from R.c.specs.Near use N", "Is"),
-            Some("module `R.c.specs.Near`, which"),
-        ),
-        (
-            "c-specs/S",
-            "from R.c.specs.Near use N\nuse c-specs.Near\n".into(),
-            Some("mounted here, at `R.c.specs`"),
-        ),
-        (
-            "c-specs/Rec",
-            format!(
-                "pub record Rec : Type 1 where\n  pub t : Type 0\n\n{}",
-                names("Type 0")
-            ),
-            None,
-        ),
-        (
-            "c-specs/Two",
-            "pub use R.c.specs.Rec\npub from R.c.specs.Rec use Rec\n".into(),
-            None,
-        ),
-        (
-            "c-specs/T",
-            "pub from R.c.specs.Two.Rec use t\n".into(),
-            None,
-        ),
-        (
-            "c-specs/U",
-            over("use R.c.specs.Two", "Path _ Two.Rec.t Two.Rec.t"),
-            None,
-        ),
-        (
-            "c-specs/W",
-            "from R.c.specs.Near use N\n\nf : N → N\nf x = elim x as (λ _. N) [ ]\n".into(),
-            Some("`R.c.specs.Near.z ↦"),
-        ),
-        (
-            "c-specs/V",
-            "from R.c.specs.Near use N, z\n\npub v : N\nv = z ⊕ z\n".into(),
-            Some("which module `R.c.specs.Near` has"),
-        ),
-        (
-            "d/G",
-            shows("R.c.specs.Near").replace("Is", "IsFar"),
-            Some("‹out of reach R.c.specs.Near.far›"),
-        ),
-        ("c-proofs/Hid", names("Type 0"), None),
-        ("c-specs/N", "use R.c.specs.O\n".into(), Some("R.c.specs.O")),
-        ("c-specs/O", "use R.c.specs.N\n".into(), Some("R.c.specs.N")),
-        (
-            "c-face/Enters",
-            names("own.proofs.Hid.t"),
-            Some("private to `own.proofs`"),
-        ),
-        (
-            "c-proofs/Echo",
-            over("pub mod In\nfrom R.c.specs.Near use N", "R.c.specs.A.t"),
-            None,
-        ),
-        ("c-face/Lib", mods("specs proofs Enters"), None),
-        ("c-face/specs", mods("Near"), None),
-        (
-            "c-face/specs/Near",
-            "pub from own.specs.Near use N, z, a, Is, IsFar, t\n".into(),
-            None,
-        ),
-        ("c-face/proofs", "pub use own.proofs.Echo\n".into(), None),
-        ("d/Lib", mods("A B C D E F G"), None),
-        (
-            "d/A",
-            over("from R.c.specs.Near use N", "R.c.specs.Near.t"),
-            None,
-        ),
-        ("d/B", over("use R.Syntax", "R.c.proofs.Echo.t"), None),
-        (
-            "d/C",
-            shows("R.c.specs.Near"),
-            Some("from R.c.specs.Near use a"),
-        ),
-        ("d/D", "use c-specs.Near\n".into(), Some("c-specs")),
-        ("e/Lib", mods("A B C D"), None),
-        ("l_x/Lib", names("Type 0"), None),
-        ("e/D", over("use Q", "l_x.t"), Some("l_x")),
-        ("e/C", over("use also.specs.Near", "R.c.specs.Near.t"), None),
-        (
-            "d/E",
-            over("use R as Q\nfrom Q.c.specs.Near use N", "Q.c.proofs.Echo.t"),
-            None,
-        ),
-        ("g/Lib", mods("Net A B C D Both"), Some("it has two files")),
-        (
-            "g/Net/Lib",
-            over(
-                "pub mod seen\nmod shut\npub mod In\nuse app.Net.seen\nfrom shut.Echo use t as u",
-                "shut.Echo.In.t",
-            ),
-            None,
-        ),
-        (
-            "g/Net/In",
-            over(
-                "mod hid\nuse app.Net.shut.Echo\npub use app.Net.seen as S",
-                "hid.Near.t",
-            ),
-            None,
-        ),
-        (
-            "g/A",
-            shows("app.Net.seen.specs.Near"),
-            Some("from app.Net.seen.specs.Near use a"),
-        ),
-        (
-            "g/B",
-            names("app.Net.shut.Echo.t"),
-            Some("private to `app.Net`"),
-        ),
-        (
-            "g/C",
-            "use c-face.specs\n".into(),
-            Some("mounted here, at `app.Net.seen`"),
-        ),
-        (
-            "g/D",
-            over("use app.Net as N", "N.seen.proofs.Echo.t"),
-            None,
-        ),
-        (
-            "h/Lib",
-            over(
-                "pub mod A\npub mod B\npub mod G\nfrom G.Net.seen.specs.Near use N",
-                "G.Net.In.S.proofs.Echo.t",
-            ),
-            None,
-        ),
-        (
-            "h/A",
-            shows("h.G.Net.seen.specs.Near"),
-            Some("from h.G.Net.seen.specs.Near use a"),
-        ),
-        (
-            "h/B",
-            over("use h.G.Net.seen.specs", "c-face.specs.Near.t"),
-            Some("c-face"),
-        ),
-        ("d/F", over("use R.c.proofs.Echo", "Echo.In.t"), None),
-        ("c-proofs/Echo/In", names("Type 0"), None),
-        (
-            "k/Lib",
-            over("from g.Net.shut.Echo use t as u", "g.Net.shut.Echo.In.t"),
-            None,
-        ),
-        (
-            "m/Lib",
-            shows("h.G.Net.seen.specs.Near"),
-            Some("from h.G.Net.seen.specs.Near use a"),
-        ),
-        ("n/Lib", mods("A B C"), None),
-        (
-            "n/A",
-            shows("R.a_b.c_d.Near"),
-            Some("from R.a_b.c_d.Near use a"),
-        ),
-        ("n/B", names("R.a_b.c_d.Near.t"), None),
-        ("n/C", over("use R.a_b.c_d", "c_d.Near.t"), None),
-        ("f/Lib", mods("B C"), None),
-        ("f/B", names("x.More.Echo.t"), None),
-        ("f/C", names("x.A.t"), None),
-        ("e/A", names("R.c.specs.Near.t"), None),
-        ("e/B", "use R.none.X\n".into(), Some("module `R.none`")),
-    ]
+/// A spelling is a name here if antt's lexer reads it as one name, bare or escaped: what antt's own
+/// text writes `«in»` a front end hands over as `in`. The name is the spelling itself; the escape is
+/// how it is WRITTEN ([`crate::names::written`]).
+#[test]
+fn what_antts_text_writes_escaped_is_a_front_ends_name() {
+    let src = "in λ → : = -- --x abbrev unfolding where 0x10 0b6a 1_000 42 007";
+    let mut names = NameTable::unbranded(src);
+    for w in src.split(' ') {
+        let n = names
+            .name(&nm(w), at(src, w))
+            .unwrap_or_else(|e| panic!("{w}: {e}"));
+        assert_eq!(names.text(n), w);
+        assert_eq!(crate::names::written(w), format!("«{w}»"));
+    }
+    // what no escape may hold is no name: a dot, a parenthesis, a delimiter of the escape itself; and
+    // nothing that begins with `?`; nor `deriving`
+    for w in "a.b a(b a,b a«b a»b «a» ?b ? deriving".split(' ') {
+        assert!(crate::names::Name::atom(w).is_err(), "{w}");
+    }
 }
 
-fn held_to_what_is_wanted(c: &LibraryChecked) -> usize {
-    let mut held = 0;
-    for (file, _, wanted) in laid() {
-        let at = |m: &&crate::session::ModuleReport| {
-            (m.path.as_ref()).is_some_and(|p| p.ends_with(format!("{file}.antt")))
-        };
-        let Some(m) = c.modules.iter().find(at) else {
-            continue;
-        };
-        let errors = (m.decls.iter().flat_map(|d| &d.errors)).chain(&m.stopped);
-        let warned = (m.header_warnings.iter()).map(crate::report::header_warning_text);
-        let said: String = (errors.map(|e| e.words().into_owned()).chain(warned)).collect();
-        let covers = ["c-specs/Two", "c-specs/T", "c-specs/U"].contains(&file);
-        assert_eq!(
-            covers,
-            said.contains("`package.R.c.specs.Rec.t`"),
-            "{file}: {said}"
-        );
-        // (no text is shown a name that it cannot write, but for one that it wrote, and in advice on the project file)
-        let wrote = |name: &&str| m.src.contains(name) || said.contains("antt-project.json");
-        let names = ["c-specs", "c-proofs", "c-face"];
+/// No name that a text or a host gives is read as a segment that antt made, or as more than one segment: it holds no `@`, no dot and no brace.
+#[test]
+fn a_users_name_is_one_segment_and_none_that_antt_makes() {
+    for held in ["@", ".", "{", "}", ","] {
+        for name in [held.to_string(), format!("{held}a"), format!("a{held}b")] {
+            assert!(crate::names::Name::atom(&name).is_err(), "{name}");
+            assert!(crate::names::Name::read(&format!("«{name}»")).is_err());
+            assert!(crate::project::check_module_segment(&name).is_err());
+        }
+    }
+}
+
+/// A front end may hand over `unfolding` as a name by every route, though antt's own text reserves it: it
+/// is an ordinary word in its users' text. (`opaque` is a name like any other in both.)
+#[test]
+fn a_front_end_hands_over_a_word_that_antts_text_reserves() {
+    use crate::build::Var;
+    let src = "opaque unfolding";
+    let mut names = NameTable::unbranded(src);
+    for w in src.split(' ') {
+        let here = at(src, w);
+        let given = names.given(&nm(w), "a front end", here);
+        assert_eq!(names.text(given.unwrap_or_else(|e| panic!("{w}: {e}"))), w);
+        assert!(names.generated(&nm(w), "a front end", here).is_ok(), "{w}");
+        assert!(Var::named(&mut names, &nm(w), here).is_ok(), "{w}");
         assert!(
-            names.iter().all(|n| wrote(n) || !said.contains(n)),
-            "{file}: {said}"
+            Var::given(&mut names, &nm(w), "a front end", here).is_ok(),
+            "{w}"
         );
-        match wanted {
-            None => assert!(m.accepted(), "{file}: {said}"),
-            Some(words) => assert!(!m.accepted() && said.contains(words), "{file}: {said}"),
-        }
-        held += 1;
+        assert!(
+            Var::generated(&mut names, &nm(w), "a front end", here).is_ok(),
+            "{w}"
+        );
     }
-    held
 }
 
-/// A library gains a child where another is mounted: the check is refused, whatever it has kept. So is one with a mount in the library's own tree where a file lies.
+/// The shortcut for plain words answers as the lexer does, bare and escaped.
 #[test]
-fn nothing_stands_once_a_mount_meets_a_child() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-meet-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |file: &str, text: &str| {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    };
-    write("X/Lib.antt", &names("x.M.t"));
-    write("K/Lib.antt", &names("Type 0"));
-    write("L/M.antt", "");
-    let mut project = project_of(&dir, &[("X", &[1, 2]), ("K", &[]), ("L", &[])]);
-    project.mounts = Vec::from([(2, "x"), (1, "x.M")].map(|(library, at)| Mount {
-        by: 0,
-        library,
-        at: at.to_string(),
-    }));
-    for (l, own, file, accepted) in [
-        ("", "", false, true),
-        ("", "", false, true),
-        ("pub mod M\n", "", false, false),
-        ("", "", false, true),
-        ("", "-- no line\n", false, true),
-        ("", "mod Own\n", false, true),
-        ("", "mod Own\n", false, true),
-        ("", "mod Own\n", true, false),
-    ] {
-        write("L/Lib.antt", l);
-        write("X/Lib.antt", &format!("{own}\n{}", names("x.M.t")));
-        if !own.is_empty() && project.mounts.len() == 2 {
-            let at = "X.Own".to_string();
-            project.mounts.push(Mount {
-                by: 0,
-                library: 1,
-                at,
-            });
-        }
-        if file {
-            write("X/Own/Lib.antt", "");
-        }
-        let (project, dir) = (project.clone(), dir.join("cache"));
-        let checked = antt_terms::with_large_stack(move |stack| {
-            let opts = CheckOptions {
-                cache: Some(Cache { dir, threads: 0 }),
-                session_wanted: false,
-                ..CheckOptions::on(stack)
-            };
-            check_library(&project, 0, opts).expect("listed").accepted()
-        });
-        assert_eq!(checked, accepted, "{l}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A module above a mount has a `pub` name where the mount's path goes on. Beside a type or what a line brings, the check is refused even with a filled cache.
-/// Beside a definition the direct path reads the mount, and a path through a row is refused once the mount exists.
-#[test]
-fn a_name_that_a_mount_meets_has_one_meaning() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-name-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |file: &str, text: &str| {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    };
-    let accepted = |mounts: &[(usize, &str)]| {
-        let mut project = project_of(&dir, &[("X", &[1, 2]), ("K", &[]), ("L", &[])]);
-        let (by, dir) = (0, dir.join("cache"));
-        project.mounts = (mounts
-            .iter()
-            .map(|&(library, at)| (library, at.to_string())))
-        .map(|(library, at)| Mount { by, library, at })
-        .collect();
-        antt_terms::with_large_stack(move |stack| {
-            let opts = CheckOptions {
-                cache: Some(Cache { dir, threads: 0 }),
-                session_wanted: false,
-                ..CheckOptions::on(stack)
-            };
-            check_library(&project, 0, opts).expect("listed").accepted()
+fn a_plain_word_is_a_name_where_the_lexer_reads_one() {
+    let one = |text: &str| {
+        crate::token::lex(text).is_ok_and(|ts| {
+            matches!(&ts.toks[..], [it, _] if it.kind == crate::token::TokKind::Name && it.span == Span::new(0, text.len()))
         })
     };
-    let d = "pub d : record { t : Type 0 ; e : record { t : Type 0 } }\n\
-             d = record { t = Unit {0} ; e = record { t = Unit {0} } }\n";
-    write("K/Lib.antt", &names("Type 0"));
-    write("L/Lib.antt", "pub mod M\npub mod N\n");
-    write("L/N.antt", d);
-    write("L/M/kid.antt", "pub mod low\npub from low use *\n");
-    write("L/M/kid/low.antt", d);
-    write("L/M/d.antt", "");
-    write("X/Q.antt", "pub use x.M as MM\n");
-    for way in ["d", "d.e"] {
-        let at = format!("x.M.{way}");
-        write(
-            "X/Lib.antt",
-            &format!("mod Q\n\n{}", names(&format!("{at}.t"))),
-        );
-        for (m, wanted) in [
-            ("", true),
-            ("pub record d : Type 1 where\n  pub t : Type 0\n", false),
-            ("record d : Type 1 where\n  pub t : Type 0\n", true),
-            ("mod _ where\n  pub data «d» : Type 0 where\n", false),
-            (d, true),
-            ("pub from L.N use d\n", false),
-            ("pub use L.N as d\n", false),
-            ("use L.N as d\n", true),
-            ("pub mod kid\npub from kid use *\n", false),
-            ("pub mod kid\nfrom kid use *\n", true),
-            (&format!("pub mod d\n{d}"), way == "d.e"),
-        ] {
-            write("L/M.antt", m);
-            assert_eq!(accepted(&[(2, "x"), (1, &at)]), wanted, "{at}: {m}");
-        }
-        write("L/M.antt", d);
-        for (line, mm) in [
-            ("", "Q.MM"),
-            ("use Q.MM\n", "MM"),
-            ("from Q use *\n", "MM"),
-            ("use y.M as MM\n", "MM"),
-        ] {
-            for (field, beside_the_mount) in [
-                (format!("{mm}.{way}.t"), false),
-                (format!("({mm}.d).{}t", &"e."[..way.len() - 1]), true),
-            ] {
-                write(
-                    "X/Lib.antt",
-                    &format!("mod Q\n{line}\nt : Type 0\nt = {field}\n"),
-                );
-                assert!(accepted(&[(2, "x"), (2, "y")]), "{field}");
-                let said = accepted(&[(2, "x"), (2, "y"), (1, &at)]);
-                assert_eq!(said, beside_the_mount, "{at}: {line}{field}");
-            }
-        }
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A reader in another library does not stand once the line of a mounted child has gone private.
-#[test]
-fn nothing_stands_once_a_mounted_child_is_private() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-private-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |file: &str, text: &str| {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    };
-    write("r/Lib.antt", &names("g.seen.t"));
-    write("c/Lib.antt", &names("Type 0"));
-    let mut project = project_of(&dir, &[("r", &[1]), ("g", &[2]), ("c", &[])]);
-    let (by, library, at) = (1, 2, "g.seen".to_string());
-    project.mounts.push(Mount { by, library, at });
-    for line in ["pub mod", "pub mod", "mod", "pub mod"] {
-        write("g/Lib.antt", &format!("{line} seen\n"));
-        let (project, dir) = (project.clone(), dir.join("cache"));
-        let checked = antt_terms::with_large_stack(move |stack| {
-            let opts = CheckOptions {
-                cache: Some(Cache { dir, threads: 0 }),
-                session_wanted: false,
-                ..CheckOptions::on(stack)
-            };
-            check_library(&project, 0, opts).expect("listed").accepted()
-        });
-        assert_eq!(checked, line == "pub mod");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A host's resolver may say otherwise what a name means, and its project may have two libraries of one name.
-#[test]
-fn a_cache_wants_names_that_are_fixed() {
-    use crate::session::{ModuleText, Modules, NoModules, ProjectModules, check_modules};
-    struct Own;
-    impl Modules for Own {
-        fn read(&mut self, name: &str) -> Result<ModuleText, String> {
-            NoModules.read(name)
-        }
-    }
-    let dir = std::env::temp_dir().join(format!("antt-mounts-fixed-{}", std::process::id()));
-    let mut project = project_of(&dir, &[("m", &[2]), ("p", &[]), ("q", &[])]);
-    let apart = ProjectModules::new(project.clone(), 0);
-    project.libraries[2].name = "p".into();
-    let alike = ProjectModules::new(project, 0);
-    antt_terms::with_large_stack(move |stack| {
-        let opens = |resolve: &mut dyn Modules, cached: bool| {
-            let (dir, threads) = (dir.join("cache"), 0);
-            let cache = cached.then_some(Cache { dir, threads });
-            let opts = CheckOptions {
-                cache,
-                ..CheckOptions::on(stack)
-            };
-            check_modules(&[], resolve, opts).is_ok()
-        };
-        let all: [Box<dyn Modules>; 3] = [Box::new(Own), Box::new(alike), Box::new(apart)];
-        let said = all.map(|mut it| [false, true].map(|cached| opens(&mut *it, cached)));
-        assert_eq!(said, [[true, false], [true, false], [true, true]]);
-        let _ = std::fs::remove_dir_all(&dir);
-    });
-}
-
-/// The same beneath another private line, which the reader may pass, however far down the two stand.
-#[test]
-fn nothing_stands_once_a_mounted_child_far_down_is_private() {
-    for depth in [1, 63, 64] {
-        let dir = std::env::temp_dir().join(format!("antt-mounts-deep-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let write = |file: String, text: &str| {
-            let at = dir.join(file);
-            std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-            std::fs::write(at, text).expect("written");
-        };
-        (0..depth).for_each(|k| write(format!("g/{}Lib.antt", "a/".repeat(k)), "pub mod a\n"));
-        let (folder, at) = (
-            "a/".repeat(depth),
-            format!("g{}.b.seen", ".a".repeat(depth)),
-        );
-        write(format!("g/{folder}Lib.antt"), "mod b\npub mod r\n");
-        write(format!("g/{folder}r.antt"), &names(&format!("{at}.t")));
-        write("c/Lib.antt".into(), &names("Type 0"));
-        let mut project = project_of(&dir, &[("g", &[1]), ("c", &[])]);
-        let (by, library) = (0, 1);
-        project.mounts.push(Mount { by, library, at });
-        for line in ["pub mod", "pub mod", "mod", "pub mod"] {
-            write(format!("g/{folder}b.antt"), &format!("{line} seen\n"));
-            let (project, dir) = (project.clone(), dir.join("cache"));
-            let checked = antt_terms::with_large_stack(move |stack| {
-                let opts = CheckOptions {
-                    cache: Some(Cache { dir, threads: 0 }),
-                    session_wanted: false,
-                    ..CheckOptions::on(stack)
-                };
-                check_library(&project, 0, opts).expect("listed").accepted()
-            });
-            assert_eq!(checked, line == "pub mod", "{depth}");
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
-/// Behind a mount `seen.p.x` is a field of `p` while the library has no child `p`. A reader does not stand when one comes, private or not, and is admitted when it goes.
-#[test]
-fn a_child_that_comes_beside_a_mounted_value_is_seen() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-value-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |file: &str, text: &str| {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    };
-    write(
-        "r/Lib.antt",
-        "pub t : Type 0\nt = far.seen.p.x\n\npub u : Type 0\nu = (far.seen.p).x\n",
-    );
-    let mut project = project_of(&dir, &[("r", &[1]), ("c", &[])]);
-    let (by, library, at) = (0, 1, "far.seen".to_string());
-    project.mounts.push(Mount { by, library, at });
-    let value =
-        "pub record P : Type 1 where\n  pub x : Type 0\n\npub p : P\np = record { x = Unit {0} }\n";
-    for line in ["", "mod p\n", "", "pub mod p\n", "mod p\n", ""] {
-        write("c/Lib.antt", &format!("{line}\n{value}"));
-        match line.is_empty() {
-            true => drop(std::fs::remove_file(dir.join("c/p.antt"))),
-            false => write("c/p.antt", "abbrev pub x : Type 1\nx = Type 0\n"),
-        }
-        let (project, dir) = (project.clone(), dir.join("cache"));
-        let checked = antt_terms::with_large_stack(move |stack| {
-            let opts = CheckOptions {
-                cache: Some(Cache { dir, threads: 0 }),
-                session_wanted: false,
-                ..CheckOptions::on(stack)
-            };
-            check_library(&project, 0, opts).expect("listed").accepted()
-        });
-        assert_eq!(checked, line.is_empty(), "{line}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A library gains, loses or changes a place while other mounts lie on the way to its modules. A check over the cache says what a fresh check says.
-#[test]
-fn nothing_stands_once_the_places_of_a_library_move() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-places-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |file: &str, text: &str| {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    };
-    let data = "pub data N : Type 0 where\n  z : N\n\n";
-    let d = "pub d : record { t : Type 0 }\nd = record { t = Unit {0} }\n";
-    write(
-        "K/Lib.antt",
-        &format!("{data}abbrev pub t : Type 0\nt = N\n"),
-    );
-    write("J/Lib.antt", "abbrev pub t : Type 0\nt = Unit {0}\n");
-    write("L/Lib.antt", "pub mod M\n");
-    write("L/M.antt", &format!("{data}{d}"));
-    let passes = "from L.M use N\npub use L.M as MM\n\npub f : N → Unit {0}\nf x = tt\n";
-    write("R/Lib.antt", passes);
-    let field = "t : Type 0\nt = R.MM.d.t\n";
-    let below = "use y.M as A\nuse y.M.d as K1\nuse x.M.d as J1\n\nw : A.d.t\nw = K1.z\n\nk : Type 0\nk = J1.t\n";
-    let goal = "from R use f\n\ng : Unit {0}\ng = f ?\n";
-    for (n, (text, mounts)) in [
-        (field, ["L@w J@y.M.d", "L@w J@y.M.d L@y"]),
-        (field, ["K@L J@y.M.d", "K@L J@y.M.d L@y"]),
-        (field, ["L@X.w J@y.M.d", "L@y J@y.M.d"]),
-        (below, ["L@y K@y.M.d J@x.M.d", "L@y K@y.M.d J@x.M.d L@x"]),
-        (goal, ["K@L J@y.o", "K@L J@y.o L@y"]),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        write("X/Lib.antt", text);
-        let said = |mounts: &str| {
-            let names = ["X", "K", "L", "J", "R"];
-            let mount = |(name, at): (&str, &str)| Mount {
-                by: 0,
-                library: names.iter().position(|it| *it == name).expect("a library"),
-                at: at.to_string(),
-            };
-            let mounts = Vec::from_iter(mounts.split(' ').flat_map(|it| it.split_once('@')));
-            let mounts = Vec::from_iter(mounts.into_iter().map(mount));
-            let deps = Vec::from_iter(mounts.iter().map(|it| it.library).chain([4]));
-            let no: &[usize] = &[];
-            let all = [&deps[..], no, no, no, &[2]];
-            let mut project = project_of(&dir, &Vec::from_iter(names.into_iter().zip(all)));
-            project.mounts = mounts;
-            let dir = dir.join(format!("cache-{n}"));
-            let [fresh, kept] = antt_terms::with_large_stack(move |stack| {
-                [None, Some(Cache { dir, threads: 0 })].map(|cache| {
-                    let opts = CheckOptions {
-                        cache,
-                        session_wanted: false,
-                        allow_holes: true,
-                        ..CheckOptions::on(stack)
-                    };
-                    let c = check_library(&project, 0, opts).expect("listed");
-                    let goals = (c.module("X").expect("checked").decls.iter()).map(|it| &it.goals);
-                    let goals = Vec::from_iter(goals.filter(|it| !it.is_empty()));
-                    (c.accepted(), format!("{goals:?}"))
-                })
-            });
-            assert_eq!(kept, fresh, "{n}");
-            fresh
-        };
-        let [before, after, again] = [0, 1, 0].map(|at| said(mounts[at]));
-        assert!(before != after && before == again, "{n}: {before:?}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A goal and a refusal that the cache keeps show the path at which the library stands now.
-#[test]
-fn what_is_kept_shows_the_path_of_a_mount_that_moved() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-moved-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |file: &str, text: &str| {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    };
-    write(
-        "hid/Lib.antt",
-        "pub data N : Type 0 where\n  z : N\n\npub data P : N → Type 0 where\n  p : P z\n",
-    );
-    write("b/Lib.antt", "mod A\nmod Goal\nmod No\n");
-    write("b/Goal.antt", "from b.A use f\n\ng : Unit {0}\ng = f ?\n");
-    write(
-        "b/No.antt",
-        "from b.A use f\n\nno : Unit {0}\nno = f assumption\n",
-    );
-    let read = project_of(&dir, &[("b", &[1]), ("hid", &[])]);
-    for (at, gone) in [("R.x", "R.y"), ("R.y", "R.x"), ("R.x", "R.y")] {
-        let a = "pub f : P z → Unit {0}\nf x = tt\n";
-        write("b/A.antt", &format!("from {at} use P, z\n\n{a}"));
-        let (mut project, dir) = (read.clone(), dir.join("cache"));
-        let (by, library) = (0, 1);
-        project.mounts.push(Mount {
-            by,
-            library,
-            at: at.to_string(),
-        });
-        let shown = antt_terms::with_large_stack(move |stack| {
-            let opts = CheckOptions {
-                cache: Some(Cache { dir, threads: 0 }),
-                session_wanted: false,
-                allow_holes: true,
-                ..CheckOptions::on(stack)
-            };
-            let c = check_library(&project, 0, opts).expect("listed");
-            let first = |module| &c.module(module).expect("checked").decls[0];
-            [
-                format!("{:?}", first("b.Goal").goals),
-                first("b.No").errors[0].words().into_owned(),
-            ]
-        });
-        for it in shown {
-            assert!(it.contains(at) && !it.contains(gone), "{at}: {it}");
-        }
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A cached goal shows `(dd).x` exactly while a dependency or mount that no `use` line names lets a path begin with `dd`. Where nothing changes, the module is not visited.
-#[test]
-fn what_is_kept_brackets_a_variable_that_is_named_like_a_dependency() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-begun-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let text = "record Pt : Type 1 where\n  x : Type 0\n\ndata B (p : Pt) : Type 0 where\n\nf : {dd : Pt} → B dd → dd.x\nf v = ?\n";
-    for (file, text) in [
-        ("b/Lib.antt", "mod Goal\n"),
-        ("b/Goal.antt", text),
-        ("dd/Lib.antt", ""),
-        ("e/Lib.antt", ""),
-    ] {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    }
-    let (none, dd, e): (&[usize], &[usize], &[usize]) = (&[], &[1], &[2]);
-    for (deps, mount, want) in [
-        (none, None, "dd.x"),
-        (dd, None, "(dd).x"),
-        (none, None, "dd.x"),
-        (e, Some((2, "dd.Net")), "(dd).x"),
-        (e, Some((2, "other")), "dd.x"),
-        (dd, Some((1, "other")), "dd.x"),
-        (dd, None, "(dd).x"),
-    ] {
-        let mut project = project_of(&dir, &[("b", deps), ("dd", &[]), ("e", &[])]);
-        (project.mounts).extend(mount.map(|(library, at): (usize, &str)| Mount {
-            by: 0,
-            library,
-            at: at.to_string(),
-        }));
-        let [(shown, _), _, again] = [(); 3].map(|()| {
-            let (project, dir) = (project.clone(), dir.join("cache"));
-            antt_terms::with_large_stack(move |stack| {
-                let opts = CheckOptions {
-                    cache: Some(Cache { dir, threads: 0 }),
-                    session_wanted: false,
-                    allow_holes: true,
-                    ..CheckOptions::on(stack)
-                };
-                let c = check_library(&project, 0, opts).expect("listed");
-                let m = c.module("b.Goal").expect("checked");
-                let goal = m.decls.last().expect("f").goals[0].goal.clone();
-                let file = &m.checked_file;
-                let stood = matches!(file, CheckedFile::Held(Validity::StandsAsJudged));
-                (goal.expect("a type").glued, stood)
-            })
-        });
-        assert_eq!(shown, want, "{deps:?} {mount:?}");
-        assert_eq!(again, (shown, true), "{deps:?} {mount:?}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A cached goal follows the levels that a module passes on to an item which is out of reach, and the mount of that module.
-#[test]
-fn what_is_kept_follows_a_line_that_passes_levels_on() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-applies-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |file: &str, text: &str| {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    };
-    write("b/Lib.antt", "mod Goal\n");
-    write("b/Goal.antt", "from over use t\n\nf : Type 0\nf = t ?\n");
-    write(
-        "home/Lib.antt",
-        "mod home {l} where\n\npub data S : Type l where\n",
-    );
-    let over = "use face\nfrom home {2} use S\n\npub t : S → Type 0\nt _ = Unit {0}\n";
-    write("over/Lib.antt", over);
-    for (line, at, want) in [
-        (
-            "mod face {k} where\npub from home {k + 1} use S",
-            "face",
-            "S (face {1})",
-        ),
-        (
-            "mod face {k} where\npub from home {k + 2} use S",
-            "face",
-            "S (face {0})",
-        ),
-        (
-            "mod face {k} where\npub from home {k + 3} use S",
-            "face",
-            "‹out of reach home.S› {2}",
-        ),
-        ("pub from home {2} use S", "face", "face.S"),
-        ("pub from home {2} use S", "fa", "fa.S"),
-    ] {
-        write("face/Lib.antt", line);
-        let libraries: [(_, &[usize]); 4] = [
-            ("b", &[1, 2]),
-            ("over", &[2, 3]),
-            ("face", &[3]),
-            ("home", &[]),
-        ];
-        let mut project = project_of(&dir, &libraries);
-        let (by, library, at) = (0, 2, at.to_string());
-        project.mounts.push(Mount { by, library, at });
-        for _ in 0..2 {
-            let (project, dir) = (project.clone(), dir.join("cache"));
-            let shown = antt_terms::with_large_stack(move |stack| {
-                let opts = CheckOptions {
-                    cache: Some(Cache { dir, threads: 0 }),
-                    session_wanted: false,
-                    allow_holes: true,
-                    ..CheckOptions::on(stack)
-                };
-                let c = check_library(&project, 0, opts).expect("listed");
-                let goal = &c.module("b.Goal").expect("checked").decls[0].goals[0];
-                let lines = goal.uses.iter().map(|it| format!(" {}", it.path));
-                goal.goal.clone().expect("a type").glued + &String::from_iter(lines)
-            });
-            assert_eq!(shown, want, "{line}");
-        }
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A variable before a dot is no path, so a checked file does not say what it would mean among the mounts.
-#[test]
-fn a_projection_from_a_variable_is_not_read_among_the_mounts() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-variable-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let text = "pub record R : Type 1 where\n  pub f : Type 0\n\nabbrev pub t : R → Type 0\nt variable = variable.f\n";
-    for (file, text) in [("g/Lib.antt", text), ("c/Lib.antt", "")] {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    }
-    let mut project = project_of(&dir, &[("g", &[1]), ("c", &[])]);
-    let (by, library, at) = (0, 1, "seen".to_string());
-    project.mounts.push(Mount { by, library, at });
-    let cache = Cache {
-        dir: dir.join("cache"),
-        threads: 0,
-    };
-    let file = cache.path_of("g");
-    antt_terms::with_large_stack(move |stack| {
-        let opts = CheckOptions {
-            cache: Some(cache),
-            ..CheckOptions::on(stack)
-        };
-        assert!(check_library(&project, 0, opts).expect("listed").accepted());
-    });
-    let file = std::fs::read(file).expect("its checked file");
-    let file = String::from_utf8_lossy(&file);
-    assert!(!file.contains("--@ asked "), "{file}");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// A variable, a label and a constructor that are spelled like a mounted library keep their names in a print.
-#[test]
-fn a_variable_spelled_like_a_mounted_library_keeps_its_name() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-named-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let text = "data A : Type 0 where\n  a : A\n\n\
-                t : (c seen : A) → record { c : A; e : Id A c seen } → Id A c seen\nt c seen r = ?\n\n\
-                data B : Type 0 where\n  c : B\n\ndata D : Type 0 where\n  c : D\n\nu : Id B c c → A\nu p = ?\n";
-    for (file, text) in [("g/Lib.antt", text), ("c/Lib.antt", "")] {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    }
-    let mut project = project_of(&dir, &[("g", &[1]), ("c", &[])]);
-    let (by, library, at) = (0, 1, "seen".to_string());
-    project.mounts.push(Mount { by, library, at });
-    let shown = antt_terms::with_large_stack(move |stack| {
-        let c = check_library(&project, 0, CheckOptions::on(stack)).expect("listed");
-        let decls = &c.module("g").expect("checked").decls;
-        let goals = decls.iter().flat_map(|d| &d.goals);
-        goals.map(crate::report::goal_text).collect::<String>()
-    });
-    for text in [
-        "{c : A; e : Id A c seen}",
-        "p : Id B c c",
-        "seen : A\n",
-        "⊢ Id A c seen",
-    ] {
-        assert!(shown.contains(text), "{shown}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// The unfolding help names a mounted library by a path that the reader can write, if there is one. So does a hover's label, if the reader's own project mounts the library.
-#[test]
-fn a_hover_and_the_unfolding_help_go_by_the_mounts() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-hover-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let hid = "pub data N : Type 0 where\n  z : N\n\npub a : N\na = z\n";
-    let passes_on = "pub from seen use N, z, a as b\n";
-    for (file, text) in [
-        ("hid/Lib.antt", hid),
-        ("g/Lib.antt", &format!("{passes_on}pub mod seen\n")),
-        ("q/Lib.antt", &format!("{passes_on}mod seen\n")),
-    ] {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    }
-    let libraries: [(&str, &[usize]); 6] = [
-        ("hid", &[]),
-        ("g", &[0]),
-        ("n", &[0]),
-        ("k", &[1]),
-        ("q", &[0]),
-        ("p", &[4]),
+    let reserved = crate::token::RESERVED.iter().map(|it| it.0);
+    let others = [
+        "x", "x'", "b", "b'", "b'a'", "b'a'x", "a--b", "a-", "a!", "a?", "x_1", "A0x1", "a#b",
+        "a:b", "a.b", "a b", "a@1",
     ];
-    let mut project = project_of(&dir, &libraries);
-    project.mounts = Vec::from(
-        [(1, "g.seen"), (2, "R.x"), (4, "q.seen")].map(|(by, at)| Mount {
-            by,
-            library: 0,
-            at: at.to_string(),
-        }),
-    );
-    let cache = dir.join("cache");
-    antt_terms::with_large_stack(move |stack| {
-        // (the second time, the modules below come from their checked files)
-        for (own, at, label) in [(2, "R.x", "R.x"), (2, "R.x", "R.x"), (3, "g.seen", "hid")] {
-            let opts = CheckOptions {
-                cache: Some(Cache {
-                    dir: cache.clone(),
-                    threads: 0,
-                }),
-                record_info: true,
-                ..CheckOptions::on(stack)
-            };
-            let src = format!("u : Id {at}.N {at}.a {at}.z\nu = refl\n");
-            let module = format!("{}.B", project.libraries[own].name);
-            let mut resolve = crate::session::ProjectModules::new(project.clone(), own);
-            let c = crate::session::check_with(&src, &module, &mut resolve, opts);
-            let hover = format!("({label}) a : N");
-            assert!(c.signatures.sorted().any(|it| *it.1 == hover), "{hover}");
-            let notes = format!("{:?}", c.decls[0].notes);
-            assert!(notes.contains(&format!("`{at}.a`")), "{notes}");
-            assert!(!notes.contains("hid"), "{notes}");
-        }
-        // (behind a variable that hides the library; and passed on under another name, which does not say where it is declared)
-        for (src, said) in [
-            (
-                "u : (g : N) → Id N package.g.seen.a z\nu g = refl\n",
-                "(`package.g.seen.a`)",
-            ),
-            ("u : Id N b z\nu = refl\n", "(`hid.a`)"),
-        ] {
-            let (to, own, module) = match src.contains("seen") {
-                true => ("g", 3, "k.B"),
-                false => ("q", 5, "p.B"),
-            };
-            let src = format!("from {to} use N, z, b\n\n{src}");
-            let mut resolve = crate::session::ProjectModules::new(project.clone(), own);
-            let c = crate::session::check_with(&src, module, &mut resolve, CheckOptions::on(stack));
-            let notes = format!("{:?}", c.decls[0].notes);
-            assert!(notes.contains(said), "{said}: {notes}");
-        }
-    });
-    let _ = std::fs::remove_dir_all(&dir);
+    for word in reserved.chain(others) {
+        assert_eq!(crate::names::Name::read(word).is_ok(), one(word), "{word}");
+        let atom = crate::names::Name::atom(word).is_ok();
+        assert_eq!(atom, one(&format!("«{word}»")), "{word}");
+    }
 }
 
-/// Of a library that is two children of one tree, messages and the unfolding help name the one that the reader can write.
+/// How a name is written in antt's own text, so that it reads back as that one name.
 #[test]
-fn a_library_that_is_two_children_is_named_by_the_one_that_can_be_written() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-twice-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let u = "mod P\n\npub data N : Type 0 where\n  z : N\n\nunfoldable pub a : N\na = z\n\nb : N\nb = z\n";
-    std::fs::create_dir_all(dir.join("u")).expect("made");
-    std::fs::create_dir_all(dir.join("r")).expect("made");
-    let write = |file: &str, text: &str| std::fs::write(dir.join(file), text).expect("written");
-    write("u/Lib.antt", u);
-    write("u/P.antt", "");
-    write("r/Lib.antt", "pub mod A\npub mod B\nmod C\n");
-    let mut project = project_of(&dir, &[("r", &[1]), ("u", &[])]);
-    let at = |at: &str| Mount {
-        by: 0,
-        library: 1,
-        at: at.to_string(),
-    };
-    project.mounts = vec![at("r.A.v"), at("r.B.v")];
-    for (a, b, open, shut) in [
-        ("mod v\n", "pub mod v\n", "r.B.v", "r.A.v"),
-        ("pub mod v\n", "", "r.A.v", "r.B.v"),
-        ("", "pub mod v\n", "r.B.v", "r.A.v"),
+fn a_name_is_written_escaped_only_where_it_must_be() {
+    use crate::names::written;
+    // bare: ordinary names, operators and sections of the notation, what antt itself generates
+    for name in [
+        "x",
+        "ℕ",
+        "+",
+        "⊔",
+        "+-comm",
+        "even?",
+        "a--b",
+        "◌+◌",
+        "if◌then◌else◌",
+        "[[◌]]",
+        "count◌plus",
+        "_",
+        "x'",
+        "‹hidden›",
+        "*",
+        "M.f",
+        "Data.Nat.◌+◌",
+        "f.@where.g.@again-2",
+        "M.where.g",
+        "M.in",
+        // a `_` in a word is a character like another
+        "max_len",
+        "count_0",
+        "a__b",
+        "◌_+_◌",
+        "M.max_len",
     ] {
-        write("r/A.antt", a);
-        write("r/B.antt", b);
-        for src in [
-            format!("use {open}.P\n"),
-            format!("from {open}.Nope use x\n"),
-            format!("x : {open}.N\nx = {open}.b\n"),
-            format!("x : Id {open}.N {open}.a {open}.z\nx = refl\n"),
-        ] {
-            let project = project.clone();
-            let said = antt_terms::with_large_stack(move |stack| {
-                let mut resolve = crate::session::ProjectModules::new(project, 0);
-                let opts = CheckOptions::on(stack);
-                let c = crate::session::check_with(&src, "r.C", &mut resolve, opts);
-                let errors = c.decls.iter().flat_map(|d| &d.errors).chain(&c.stopped);
-                let errors: Vec<String> = errors.map(|e| e.words().into_owned()).collect();
-                let notes: Vec<_> = c.decls.iter().map(|d| &d.notes).collect();
-                format!("{errors:?} {notes:?}")
-            });
-            assert!(said.contains(open) && !said.contains(shut), "{said}");
-        }
+        assert_eq!(written(name), name);
+        assert_eq!(crate::names::spelled(name), name);
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    // (a name that antt derives is kept by its characters, and is found by them: `Scoper::derived_named`)
+    assert_eq!(written("Sg.tail_pair_0"), "Sg.tail_pair_0");
+    for (name, is) in [
+        ("in", "«in»"),
+        ("--x", "«--x»"),
+        // a qualified name's segments are held to what the lexer asks of a segment, no more
+        ("M.--x.f", "M.«--x».f"),
+        ("0x1.0b6a.1_0.0", "«0x1».«0b6a».«1_0».0"),
+        ("0", "«0»"),
+        ("0.a.07.4294967296", "«0».a.«07».«4294967296»"),
+    ] {
+        assert_eq!(written(name), is);
+        // and it reads back as one name that spells `name`
+        let toks =
+            crate::token::lex(is).unwrap_or_else(|e| panic!("{is}: {}", e.message.finding()));
+        assert_eq!(toks.len(), 2, "{is}");
+        assert_eq!(toks.text(is, crate::token::TokIx(0)), name);
+        assert_eq!(crate::names::spelled(is), name);
+    }
+    // a hole's and a metavariable's notation is left alone (no name begins with `?`), and a
+    // number behind a dot, and what has no written form
+    for name in [
+        "?",
+        "?3",
+        "?ℓ3",
+        "?goal",
+        "v.344",
+        "a b",
+        "a(b",
+        "a»b",
+        "count◌0",
+    ] {
+        assert_eq!(written(name), name);
+    }
 }
 
-/// The unfolding help writes a definition by the path of a mounted library's module that passes it on from a third library. A pattern's refusal names that module by its path too. A library that
-/// is also mounted at its own name keeps that name. Trying a path uses no name of the header.
+/// A file antt's own lexer read is a table already: each token is the occurrence it is.
 #[test]
-fn the_help_writes_a_line_through_a_mounted_module_that_passes_the_definition_on() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-facade-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let specs = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\nunfoldable pub a : N\na = z\n\nunfoldable pub b : N\nb = a\n";
-    for (file, text) in [
-        ("s/Lib.antt", specs),
-        (
-            "f/Lib.antt",
-            "pub from package.s use N, z, s\nunfoldable pub from package.s use a, b\n",
-        ),
-        ("p/Lib.antt", "mod A\n"),
-    ] {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    }
-    let mut project = project_of(&dir, &[("p", &[1]), ("f", &[2]), ("s", &[])]);
-    let at = |at: &str| Mount {
-        by: 0,
-        library: 1,
-        at: at.to_string(),
+fn a_lexed_file_is_a_name_table() {
+    let src = "f : ℕ → ℕ\nf _ = zero\n";
+    let toks = crate::token::lex(src).expect("lexes");
+    let names = NameTable::from_toks(crate::scope::Toks::new(src, &toks));
+    let f = names.of_token(crate::token::TokIx(0));
+    assert_eq!((names.text(f), f.is_underscore()), ("f", false));
+    let blank = (0..toks.len() as u32)
+        .map(|k| names.of_token(crate::token::TokIx(k)))
+        .find(|n| names.text(*n) == "_")
+        .expect("the _ of the clause");
+    assert!(blank.is_underscore());
+}
+
+/// By its type a `NameRef` is no generated name's. The session holds a group to that all the same. Here
+/// two tables have one `'t`, which only the crate's tests can bring about, and a written name of the one
+/// has the number that a generated name has in the other.
+#[test]
+fn the_session_refuses_a_generated_name_that_stands_as_a_label() {
+    use crate::build::{Group, Level, Lhs, Node, Var};
+    use crate::session::entry::Entry;
+    use crate::session::{CheckOptions, NoModules};
+    const SRC: &str = "f = [..]";
+    let (anchor, whole) = (at(SRC, "[..]"), Span::new(0, SRC.len()));
+    let mut other = NameTable::unbranded(SRC);
+    let foreign = other.name(&nm("f"), at(SRC, "f")).expect("f");
+    let submit = |body: &dyn Fn(&mut Group<'static>) -> Node, declared_by_foreign: bool| {
+        let mut entry = Entry::open(
+            "M",
+            &[],
+            &mut NoModules,
+            CheckOptions::on(antt_terms::StackBudget::UNLIMITED),
+        )
+        .expect("opens");
+        let mut names = NameTable::unbranded(SRC);
+        // (the first name of each table: `foreign` has this one's number)
+        Var::generated(&mut names, &nm("x"), "this test", anchor).expect("x");
+        let f = names.name(&nm("f"), at(SRC, "f")).expect("f");
+        let mut builder = entry.builder();
+        let mut g = builder.group(&[], &[]);
+        let ty = g.universe(Level::num(1), whole);
+        let body = body(&mut g);
+        g.clause(Lhs::Alias, body, Vec::new(), whole);
+        let name = if declared_by_foreign { foreign } else { f };
+        let out = entry.submit(&names, &g.function(name, ty).expect("well shaped"));
+        out.refused.expect("refused").message.finding()
     };
-    let mut also_by_name = project.clone();
-    (project.mounts, also_by_name.mounts) = (vec![at("R.low")], vec![at("f"), at("R")]);
-    let by_name = antt_terms::with_large_stack(move |stack| {
-        let src = "from f use N, z, b\n\nR : N\nR = z\n\nx : Id N b z\nunfolding b\nx = refl\n";
-        let mut resolve = crate::session::ProjectModules::new(also_by_name, 0);
-        let c = crate::session::check_with(src, "p.A", &mut resolve, CheckOptions::on(stack));
-        c.decls[1].errors[0].words().into_owned()
-    });
-    assert!(by_name.contains("`unfolding b f.a`"), "{by_name}");
-    let said = antt_terms::with_large_stack(move |stack| {
-        let src = "from R.low use N, z, b\n\nx : Id N b z\nunfolding b\nx = refl\n\ny : N → N\ny (s n) = n\n";
-        let mut resolve = crate::session::ProjectModules::new(project, 0);
-        let c = crate::session::check_with(src, "p.A", &mut resolve, CheckOptions::on(stack));
-        let idle = "from package.R.low use N, b, z as R\n\nx : N\nx = b\n";
-        let idle = crate::session::check_with(idle, "p.A", &mut resolve, CheckOptions::on(stack));
-        assert_eq!(idle.unused.len(), 1, "{:?}", idle.stopped);
-        [0, 1].map(|k| c.decls[k].errors[0].words().into_owned())
-    });
-    let [line, pattern] = said;
+    let why = submit(&|g| g.hole(Some(foreign), None, anchor), false);
+    assert!(why.contains("`x` stands as a hole's name"), "{why}");
+    let why = submit(&|g| g.universe(Level::num(0), whole), true);
     assert!(
-        line.contains("write the line `unfolding b R.low.a`"),
-        "{line}"
+        why.contains("generated for a binder, declares a function"),
+        "{why}"
     );
-    assert!(pattern.contains("(module `R.low`, which"), "{pattern}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A warning that the cache keeps names the child that the reader can write now, as a run with no cache does.
+/// A space keeps a brace from a `-` or a `!` at either end of what it holds. A slot or an ellipsis right after the opening brace stands for what the
+/// reader will write: there both braces get a space. Nothing else does ([`crate::names::braces`]).
 #[test]
-fn a_kept_warning_names_the_child_that_can_be_written_now() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-warned-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |file: &str, text: &str| {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    };
-    write("u/Lib.antt", "pub mod K\npub mod R\n");
-    write(
-        "u/K.antt",
-        "pub record R : Type 2 where\n  pub f : Type 1\n",
-    );
-    write("u/R.antt", "pub f : Type 1\nf = Type 0\n");
-    write("r/Lib.antt", "pub mod A\npub mod B\nmod D\n");
-    write("r/B.antt", "pub mod v\n");
-    write(
-        "r/D.antt",
-        "from r.B.v.K use R\nuse r.B.v.R\n\nx : Type 1\nx = Type 0\n",
-    );
-    let mut project = project_of(&dir, &[("r", &[1]), ("u", &[])]);
-    let at = |at: &str| Mount {
-        by: 0,
-        library: 1,
-        at: at.to_string(),
-    };
-    project.mounts = vec![at("r.A.v"), at("r.B.v")];
-    for line in ["pub mod v\n", "mod v\n", "pub mod v\n"] {
-        write("r/A.antt", line);
-        let said = [true, false].map(|cached| {
-            let (project, dir) = (project.clone(), dir.join("cache"));
-            antt_terms::with_large_stack(move |stack| {
-                let opts = CheckOptions {
-                    cache: cached.then_some(Cache { dir, threads: 0 }),
-                    session_wanted: false,
-                    ..CheckOptions::on(stack)
-                };
-                let c = check_library(&project, 0, opts).expect("listed");
-                format!("{:?}", c.module("r.D").expect("checked").header_warnings)
-            })
-        });
-        assert_eq!(said[0], said[1], "kept, and with no cache, under {line:?}");
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// The warning at a variable that may have been meant for a `pattern abbrev` of another module names that module by its mount.
-#[test]
-fn a_warning_at_a_variable_names_a_module_by_its_mount() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-pattern-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    for (library, text) in [
-        (
-            "u",
-            "pub data N : Type 0 where\n  z : N\n  s : N → N\n\npattern abbrev pub one : N\none = s z\n\npattern abbrev pub two : N\ntwo = s one\n",
-        ),
-        (
-            "r",
-            "from far.b use N, one\n\nf : N → N\nf one = one\nf two = one\n",
-        ),
+fn a_brace_is_kept_from_a_dash_or_a_bang_at_either_end() {
+    for (inside, group) in [
+        ("▢", "{ ▢ }"),
+        ("▢, 0", "{ ▢, 0 }"),
+        ("0, ▢", "{0, ▢}"),
+        ("…", "{ … }"),
+        ("…, c", "{ …, c }"),
+        ("x = ▢", "{x = ▢}"),
+        ("x = …", "{x = …}"),
+        ("ℓ, ℓ'", "{ℓ, ℓ'}"),
+        ("-ℓ", "{ -ℓ}"),
+        ("!f : A", "{ !f : A}"),
+        ("x = f-", "{x = f- }"),
+        ("x = f!", "{x = f! }"),
+        ("-A = -A", "{ -A = -A}"),
+        ("!", "{ ! }"),
+        ("a-b = c!d", "{a-b = c!d}"),
     ] {
-        std::fs::create_dir_all(dir.join(library)).expect("made");
-        std::fs::write(dir.join(library).join("Lib.antt"), text).expect("written");
+        assert_eq!(crate::names::braces(inside), group);
     }
-    let mut project = project_of(&dir, &[("r", &[1]), ("u", &[])]);
-    let (by, library, at) = (0, 1, "far.b".to_string());
-    project.mounts.push(Mount { by, library, at });
-    let said = antt_terms::with_large_stack(move |stack| {
-        let c = check_library(&project, 0, CheckOptions::on(stack)).expect("listed");
-        format!("{:?}", c.module("r").expect("checked").decls)
-    });
-    assert!(said.contains("of `far.b`"), "{said}");
-    let _ = std::fs::remove_dir_all(&dir);
+    // (the members of an unfolding symbol, as they are shown)
+    assert_eq!(crate::names::written("M.@{-a,-b}"), "M.{ -a, -b}");
 }
 
-/// A line may bring the library that a child is under the child's name, and no other: also over a kept directory.
+/// A format string that writes a brace and at once something interpolated, `{{{name}}}`, puts the brace right before whatever the
+/// name begins with, and `{-` opens a comment, `{!` a probe. A reader may copy what a message shows into a file. So a brace group
+/// that holds a name goes through [`crate::names::braces`], or `braced` and `braced_given` beside it. These are
+/// the places in this crate's sources, the folder of tests apart, where a format string still has the three braces, counted by
+/// file. These are no brace groups of the language: in `elab/shows/told/tactics/sentences.rs` the marks of a sentence's slots; in
+/// `project.rs` an escape, `\u{…}`; in `report.rs` a value of the report's `stuck` key, `UnderFace{…}`.
+/// ONE MORE OR FEWER fails this test: write a new one with `braces`, and set the count.
 #[test]
-fn nothing_stands_once_a_child_is_another_library_than_a_line_brings() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-other-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    for (file, text) in [
-        ("g/Lib.antt", "use dd as Kid\npub mod Kid\n"),
-        ("c/Lib.antt", ""),
-        ("d/Lib.antt", ""),
-    ] {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    }
-    let read = project_of(&dir, &[("g", &[1, 2]), ("c", &[]), ("d", &[])]);
-    for child in [2, 1, 2] {
-        let (mut project, dir) = (read.clone(), dir.join("cache"));
-        project.mounts = Vec::from([(2, "dd"), (child, "g.Kid")].map(|(library, at)| Mount {
-            by: 0,
-            library,
-            at: at.to_string(),
-        }));
-        let checked = antt_terms::with_large_stack(move |stack| {
-            let opts = CheckOptions {
-                cache: Some(Cache { dir, threads: 0 }),
-                session_wanted: false,
-                ..CheckOptions::on(stack)
-            };
-            check_library(&project, 0, opts).expect("listed").accepted()
-        });
-        assert_eq!(checked, child == 2);
-    }
-    let mut project = read;
-    project.mounts = Vec::from([(0, "g.Kid"), (9, "x")].map(|(by, at)| Mount {
-        by,
-        library: 1,
-        at: at.to_string(),
-    }));
-    assert!((project.ill_mounted()).is_some_and(|why| why.contains("names no library")));
-    project.mounts.pop();
-    let mounts = crate::project::Indexed::new(project).mounts_of(0);
-    let readings: Vec<String> = mounts.readings("g.Kid.t").collect();
-    assert_eq!(readings, ["g.Kid.t", "c.t"]);
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_text_names_a_library_by_its_mount() {
-    let dir = std::env::temp_dir().join(format!("antt-mounts-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let write = |file: &str, text: &str| {
-        let at = dir.join(file);
-        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
-        std::fs::write(at, text).expect("written");
-    };
-    for (file, text, _) in laid() {
-        write(&format!("{file}.antt"), &text);
-    }
-    // (a module with two files)
-    for file in ["g/Both", "g/Both/Lib"] {
-        write(&format!("{file}.antt"), "");
-    }
-    let mut project = project_of(&dir, &LIBRARIES);
-    project.mounts = Vec::from(MOUNTS.map(|(by, library, at)| Mount {
-        by: project.library(by).expect("listed"),
-        library: project.library(library).expect("listed"),
-        at: at.to_string(),
-    }));
-    let cache = dir.join("cache");
-    antt_terms::with_large_stack(move |stack| {
-        for cached in [false, true, true] {
-            let opts = || CheckOptions {
-                cache: cached.then(|| Cache {
-                    dir: cache.clone(),
-                    threads: 0,
-                }),
-                session_wanted: false,
-                ..CheckOptions::on(stack)
-            };
-            let all = check_project(&project, &project.check_order(), opts());
-            let all = all.expect("opens");
-            assert_eq!(held_to_what_is_wanted(&all.session), laid().len());
-            for library in 0..project.libraries.len() {
-                let alone = check_library(&project, library, opts()).expect("listed");
-                assert!(held_to_what_is_wanted(&alone) > 0);
+fn a_format_string_puts_no_brace_right_before_a_name() {
+    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("a source folder") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|n| n != "tests") {
+                    sources(&path, out);
+                }
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
             }
         }
-        let src = "from R.a_b.c_d.Near use N, z\n\nv : N\nv = z\n";
-        let own = project.library("n").expect("listed");
-        let mut resolve = crate::session::ProjectModules::new(project, own);
-        let checked = crate::session::check_with(src, "n.B", &mut resolve, CheckOptions::on(stack));
-        let shared = (checked.normal_form_shared("v", src, stack).ok()).expect("it has one");
-        assert!(
-            shared.text.starts_with("from R.a_b.c_d.Near use "),
-            "{}",
-            shared.text
-        );
-    });
-    let _ = std::fs::remove_dir_all(&dir);
+    }
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&src, &mut files);
+    files.sort();
+    let three = "{".repeat(3);
+    let found: Vec<(String, usize)> = (files.iter())
+        .filter_map(|f| {
+            let n = (std::fs::read_to_string(f).expect("a source file"))
+                .matches(&three)
+                .count();
+            let name = f
+                .strip_prefix(&src)
+                .expect("under src")
+                .display()
+                .to_string();
+            (n > 0).then_some((name, n))
+        })
+        .collect();
+    let known = [
+        ("elab/shows/told/tactics/sentences.rs", 2),
+        ("project.rs", 1),
+        ("report.rs", 1),
+    ];
+    assert_eq!(found, known.map(|(file, n)| (file.to_string(), n)));
+    // Likewise a brace and at once an ellipsis or a slot, which the reader fills in: no format string has one.
+    let to_fill: Vec<(String, usize)> = (files.iter())
+        .filter_map(|f| {
+            let text = std::fs::read_to_string(f).expect("a source file");
+            let n = text.matches("{{…").count() + text.matches("{{▢").count();
+            let name = f
+                .strip_prefix(&src)
+                .expect("under src")
+                .display()
+                .to_string();
+            (n > 0).then_some((name, n))
+        })
+        .collect();
+    assert_eq!(to_fill, Vec::new());
+    // The sentences under `matter/` are no format strings, and spell the same with one brace. Two of the three that are known say where a binder's `{…}` stands in a signature; the
+    // lexer's says what may follow a binder's dot, `x. {…}`.
+    let to_fill: Vec<(String, usize)> = (files.iter())
+        .filter_map(|f| {
+            let name = f
+                .strip_prefix(&src)
+                .expect("under src")
+                .display()
+                .to_string();
+            let text = std::fs::read_to_string(f).expect("a source file");
+            let n = text.matches("{…").count() + text.matches("{▢").count();
+            (name.starts_with("matter") && n > 0).then_some((name, n))
+        })
+        .collect();
+    let known = [("matter/cannot_infer.rs", 2), ("matter/parse.rs", 1)];
+    assert_eq!(to_fill, known.map(|(file, n)| (file.to_string(), n)));
 }
 
-/// A path goes by the longest mount with which its names begin, whatever sorts between the mounts.
+/// A host makes a name from what it knows, and never handles a mark or the meaning of a `_`.
 #[test]
-fn a_path_goes_by_whole_names_of_the_longest_mount() {
-    let top = [("R.a.b", "x"), ("R.a-b", "y"), ("R.a", "z"), ("S.c", "x")];
-    let mounts = antt_text::show::Mounts {
-        top: (top.iter().map(|(at, it)| (at.to_string(), it.to_string()))).collect(),
-        ..Default::default()
-    };
-    for (path, whole) in [
-        ("R.a.b.f", Some(("x.f", 3))),
-        ("R.«a».b.f", Some(("x.f", 3))),
-        ("R.a.bc", Some(("z.bc", 2))),
-        ("R.a-b", Some(("y", 2))),
-        ("R.a-", None),
-        ("R", None),
+fn a_name_is_made_from_an_atoms_characters_from_pieces_or_from_antts_own_notation() {
+    use crate::names::{Name, Piece};
+    use Piece::{Atom, Hole};
+    // an atom: whatever its characters spell
+    for (characters, canonical, written) in [
+        ("x", "x", "x"),
+        ("max_len", "max_len", "max_len"),
+        ("count_0", "count_0", "count_0"),
+        ("__y", "__y", "__y"),
+        ("_+_", "_+_", "_+_"),
+        ("in", "in", "«in»"),
+        ("--x", "--x", "«--x»"),
+        ("--", "--", "«--»"),
+        ("[]", "[]", "[]"),
     ] {
-        let found = mounts.whole(path);
-        assert_eq!(found.as_ref().map(|it| (&*it.0, it.1)), whole, "{path}");
+        let name = Name::atom(characters).unwrap_or_else(|e| panic!("{characters}: {e}"));
+        assert_eq!(name.canonical(), canonical);
+        assert_eq!(
+            (&*name.written(), name.to_string().as_str()),
+            (written, written)
+        );
+        assert_eq!(name.characters(), Some(characters));
+        assert_eq!(name.pieces().collect::<Vec<_>>(), [Atom(characters)]);
+        assert_eq!(Name::read(written).as_ref(), Ok(&name), "{characters}");
     }
-    let below = ["R", "R.a", "R.a-b", "R.a.b", "S", "T"].map(|it| mounts.lie_below(it));
-    assert_eq!(below, [true, true, false, false, true, false]);
+    for no_atom in [
+        "", "_", " ", "a b", "(", ")", "{", "}", "⦃", "a⦄", "a.b", ";", ",", "@", "\"", "«x»", "«",
+        "»", "?h", "deriving", "◌+◌",
+    ] {
+        assert!(Name::atom(no_atom).is_err(), "{no_atom}");
+    }
+    // an operator's name: from its pieces
+    for (pieces, canonical) in [
+        (&[Hole, Atom("+"), Hole][..], "◌+◌"),
+        (
+            &[Atom("if"), Hole, Atom("then"), Hole, Atom("else"), Hole][..],
+            "if◌then◌else◌",
+        ),
+        (&[Atom("max"), Hole, Atom("len")][..], "max◌len"),
+        (&[Hole, Atom("a_b"), Hole][..], "◌a_b◌"),
+        (&[Hole, Atom("!")][..], "◌!"),
+    ] {
+        let name = Name::of(pieces.iter().copied()).unwrap_or_else(|e| panic!("{canonical}: {e}"));
+        assert_eq!(name.canonical(), canonical);
+        assert_eq!(name.pieces().collect::<Vec<_>>(), pieces);
+        assert_eq!(name.characters(), None);
+        assert_eq!(
+            Name::read(&name.written()).as_ref(),
+            Ok(&name),
+            "{canonical}"
+        );
+    }
+    for no_name in [
+        &[][..],
+        &[Hole][..],
+        &[Atom("x")][..],
+        &[Atom("a"), Atom("b")][..],
+        &[Hole, Hole, Atom("a")][..],
+        &[Hole, Atom("in"), Hole][..],
+        &[Atom("count"), Hole, Atom("0")][..],
+        &[Hole, Atom("a b"), Hole][..],
+    ] {
+        assert!(Name::of(no_name.iter().copied()).is_err(), "{no_name:?}");
+    }
+    // antt's own notation: here the marks are looked at
+    let read = |text: &str| Name::read(text).unwrap_or_else(|e| panic!("{text}: {e}"));
     assert_eq!(
-        ["x", "y", "w"].map(|it| mounts.hide(it)),
-        [true, true, false]
+        read("max◌len"),
+        Name::of([Atom("max"), Hole, Atom("len")]).unwrap()
     );
-    assert_eq!(mounts.written("x.f"), "S.c.f");
+    assert_ne!(read("max◌len"), Name::atom("max_len").unwrap());
+    assert_eq!(read("max_len"), Name::atom("max_len").unwrap());
+    assert_eq!(read("«x»"), Name::atom("x").unwrap());
+    assert_eq!(read("«in»"), Name::atom("in").unwrap());
+    for word in ["copy◌in", "count◌0", "a◌◌b"] {
+        assert!(Name::read(word).is_err() && Name::read_to_bind(word).is_err());
+    }
+    assert_eq!(Name::read_to_bind("◌+◌"), Ok(read("◌+◌")));
+    for no_text in [
+        "", "_", "in", "a.b", "a b", " x", "x ", "0", "(x)", "«a b»", "where",
+    ] {
+        assert!(Name::read(no_text).is_err(), "{no_text}");
+    }
+    // what antt's doors out give: the canonical spelling, in which an atom stands bare, whatever it spells
+    for name in [
+        Name::atom("in").unwrap(),
+        Name::atom("--x").unwrap(),
+        Name::atom("x").unwrap(),
+        Name::atom("max_len").unwrap(),
+        read("max◌len"),
+        read("◌a_b◌"),
+    ] {
+        assert_eq!(Name::of_canonical(name.canonical()).as_ref(), Ok(&name));
+    }
+    for no_spelling in [
+        "",
+        "_",
+        "copy◌in",
+        "a◌◌b",
+        "«x»",
+        "◌in◌",
+        "f.@where.g",
+        "a b",
+        "«a_b»",
+    ] {
+        assert!(Name::of_canonical(no_spelling).is_err(), "{no_spelling}");
+    }
+    let why = Name::read("in").expect_err("a reserved word").to_string();
+    assert!(
+        why.contains("`«in»`") && why.contains("Name::atom"),
+        "{why}"
+    );
+}
+
+/// Whatever text a maker is given, what it makes is a name: its canonical spelling is one, antt's text can write it, and what is written reads
+/// back as that name. (The lexer takes any word that holds an escape for a name, so `read` has to hold what such a word spells.)
+#[test]
+fn whatever_a_maker_is_given_what_it_makes_is_a_name() {
+    use crate::names::{Name, Piece};
+    let hostile = [
+        "",
+        "_",
+        "__",
+        "___",
+        "x",
+        "in",
+        "where",
+        "where_x",
+        "x_where",
+        "package",
+        "Prim",
+        "--",
+        "--x",
+        "{-",
+        "-}",
+        "{!",
+        "0",
+        "12",
+        "1_000",
+        "0x_ab",
+        "?",
+        "?h",
+        "?x_y",
+        "?_x",
+        "a_",
+        "_a",
+        "a_b",
+        "a__b",
+        "◌a◌",
+        "◌in◌",
+        "in_",
+        "a.b",
+        "a b",
+        " a",
+        "a ",
+        "a\tb",
+        "(",
+        "[]",
+        "a,b",
+        "«",
+        "»",
+        "«»",
+        "«x»",
+        "«in»",
+        "a_b",
+        "«a_b",
+        "a_b»",
+        "a«b»",
+        "«a»b",
+        "«a»«b»",
+        "«a»_«b»",
+        "a»_«b",
+        "_«x»_",
+        "◌a_b◌",
+        "_«in»_",
+        "?_«x»",
+        "0x_«ab»",
+        "1_«_2»",
+        "«_»",
+        "__",
+        "◌«_»◌",
+        "«a.b»",
+        "«a b»",
+        "«?h»",
+        "«0»",
+        "«where»",
+        "é",
+        "e\u{301}",
+        "\u{200b}",
+        "ℕ",
+        "◌≡◌",
+    ];
+    let holds = |name: &Name, from: &str| {
+        let canonical = name.canonical();
+        assert_eq!(&*crate::token::name_spelled(canonical), canonical, "{from}");
+        assert_eq!(Name::of_canonical(canonical).as_ref(), Ok(name), "{from}");
+        assert_eq!(
+            Name::read(&name.written()).as_ref(),
+            Ok(name),
+            "{from}: {name}"
+        );
+        let again = match name.characters() {
+            Some(characters) => Name::atom(characters),
+            None => Name::of(name.pieces()),
+        };
+        assert_eq!(again.as_ref(), Ok(name), "{from}");
+    };
+    let mut made = 0;
+    for text in hostile {
+        let makers = [
+            Name::atom,
+            Name::read,
+            Name::read_to_bind,
+            Name::of_canonical,
+        ];
+        for name in makers.iter().filter_map(|maker| maker(text).ok()) {
+            holds(&name, text);
+            made += 1;
+        }
+        for other in hostile {
+            use Piece::{Atom, Hole};
+            for pieces in [
+                &[Hole, Atom(text)][..],
+                &[Atom(text), Hole, Atom(other)][..],
+                &[Hole, Atom(text), Hole, Atom(other), Hole][..],
+            ] {
+                if let Ok(name) = Name::of(pieces.iter().copied()) {
+                    holds(&name, &format!("{pieces:?}"));
+                    assert_eq!(name.pieces().collect::<Vec<_>>(), pieces);
+                    made += 1;
+                }
+            }
+        }
+    }
+    // (the test is not empty)
+    assert!(made > 1000, "{made}");
+    for no_name in ["?_«x»", "0x_«ab»", "1_«_2»"] {
+        assert!(Name::read(no_name).is_err(), "{no_name}");
+    }
+}
+
+/// A name's place in a host's text holds the name's characters, as the host's language writes them or as antt's does. What the table then gives
+/// for it is the name's canonical spelling, whatever stands there.
+#[test]
+fn a_names_place_holds_its_characters_with_or_without_marks() {
+    use crate::names::Name;
+    let src = "max_len max_len other «x» «in» in";
+    let mut names = NameTable::unbranded(src);
+    let atom = Name::atom("max_len").expect("an atom");
+    for place in [Span::new(0, 7), at(src, "max_len")] {
+        let n = names.name(&atom, place).expect("it stands there");
+        assert_eq!(names.text(n), "max_len");
+    }
+    for (characters, place) in [
+        ("x", at(src, "«x»")),
+        ("in", at(src, "«in»")),
+        ("in", Span::new(src.len() - 2, src.len())),
+    ] {
+        let name = Name::atom(characters).expect("an atom");
+        let n = names.name(&name, place).expect("it stands there");
+        assert_eq!(names.text(n), characters);
+    }
+    let why = names
+        .name(&atom, at(src, "other"))
+        .expect_err("another word")
+        .to_string();
+    assert!(why.contains("reads `other`"), "{why}");
+}
+
+/// Each place that refuses a name gives the right form with the right fields: every form but one, drawn by a call, as the report writes it. (`outside-the-use-in-hand` is drawn by a plug-in's
+/// `build`: `tests/plugin.rs`. The words, whole, of every form: `matter::tests::why_a_name_is_refused_says_what_its_places_said`.)
+#[test]
+fn each_refusal_of_a_name_has_its_fields() {
+    use crate::names::{Name, NameRefused, NotAName, Piece, WhyNoName};
+    /// `why` as the report writes it, without the kinds of the messages that it holds.
+    fn written(why: Box<WhyNoName>) -> serde_json::Value {
+        fn without_kinds(v: &mut serde_json::Value) {
+            match v {
+                serde_json::Value::Object(o) => {
+                    o.remove("kind");
+                    o.values_mut().for_each(without_kinds);
+                }
+                serde_json::Value::Array(a) => a.iter_mut().for_each(without_kinds),
+                _ => {}
+            }
+        }
+        let mut o = serde_json::json!({});
+        crate::report::matter_json(&mut o, &why.into(), &|at| {
+            panic!("the report is handed {at:?} to look up")
+        });
+        let mut why = o["matter"]["why"].take();
+        without_kinds(&mut why);
+        why
+    }
+    let made = |r: Result<Name, NotAName>| r.expect_err("refused").why;
+    fn minted<T>(r: Result<T, NameRefused>) -> Box<WhyNoName> {
+        r.map(|_| ()).expect_err("refused").why
+    }
+    let src = "x yy λ";
+    let mut names = NameTable::unbranded(src);
+    let rows: Vec<(Box<WhyNoName>, &str)> = vec![
+        (made(Name::read("")), r#"{"form":"empty"}"#),
+        (made(Name::read("_")), r#"{"form":"underscore"}"#),
+        (
+            made(Name::of([Piece::Hole, Piece::Atom("in"), Piece::Hole])),
+            r#"{"form":"atom-of-an-operator-is-no-name","atom":"in","operator":"◌in◌","read_alone_as":{"form":"reserved-word","word":"in"}}"#,
+        ),
+        (
+            made(Name::of_canonical("count◌0")),
+            r#"{"form":"canonical-spelling-would-hold-no-name","spelling":"count◌0","atom":"0","read_alone_as":{"form":"numeral"}}"#,
+        ),
+        (
+            minted(crate::names::spells_a_name("«in»", Span::new(0, 0))),
+            r#"{"form":"handed-over-escaped","text":"«in»"}"#,
+        ),
+        (
+            made(Name::atom("a«b")),
+            r#"{"form":"holds-a-mark-of-the-escape","characters":"a«b"}"#,
+        ),
+        (
+            made(Name::read_to_bind("a◌◌b")),
+            r#"{"form":"holes-and-parts-do-not-alternate","name":"a◌◌b"}"#,
+        ),
+        (
+            made(Name::read_to_bind("count◌0")),
+            r#"{"form":"part-is-no-name","name":"count◌0","part":"0","read_alone_as":{"form":"numeral"}}"#,
+        ),
+        (
+            made(Name::read("a b")),
+            r#"{"form":"more-than-one-word","text":"a b"}"#,
+        ),
+        // (the refusal of what the pieces would make is held with its matter)
+        (
+            made(Name::of_canonical("◌")),
+            r#"{"form":"no-canonical-spelling","spelling":"◌","why":{"matter":{"code":"name-refused","why":{"form":"pieces-do-not-alternate","spelled":"◌"}}}}"#,
+        ),
+        // (in words alone where that refusal holds the lexer's: a message is held two levels deep and no more)
+        (
+            made(Name::of_canonical("\"a")),
+            r#"{"form":"no-canonical-spelling","spelling":"\"a","why":{"matter":null}}"#,
+        ),
+        // (the lexer's refusal is held with its matter; in words alone where it names a place, which is a place of the string)
+        (
+            made(Name::read("«a")),
+            r#"{"form":"not-lexed","text":"«a","refused":{"matter":{"code":"escape-not-closed"}}}"#,
+        ),
+        (
+            made(Name::read("from M use syntax ⟦◌⟧\nfrom N use syntax ⟦◌⟧\n")),
+            r#"{"form":"not-lexed","text":"from M use syntax ⟦◌⟧\nfrom N use syntax ⟦◌⟧\n","refused":{"matter":null}}"#,
+        ),
+        (
+            made(Name::read("-- c")),
+            r#"{"form":"nothing-but-space-or-a-comment","text":"-- c"}"#,
+        ),
+        (
+            made(Name::of([Piece::Hole, Piece::Hole])),
+            r#"{"form":"pieces-do-not-alternate","spelled":"◌◌"}"#,
+        ),
+        (
+            minted(names.name(&nm("x"), Span::new(2, 4))),
+            r#"{"form":"place-holds-other-text","name":"x","there":"yy"}"#,
+        ),
+        (
+            minted(names.name(&nm("x"), Span::new(200, 201))),
+            r#"{"form":"place-is-no-piece-of-the-text","name":"x","start":200,"end":201}"#,
+        ),
+        (
+            made(Name::read("?h")),
+            r#"{"form":"read-as","text":"?h","token":{"form":"hole","text":"?h"}}"#,
+        ),
+        (
+            made(Name::read("deriving")),
+            r#"{"form":"reserved-word","text":"deriving","word":"deriving"}"#,
+        ),
+        (
+            made(Name::read(" a")),
+            r#"{"form":"space-or-a-comment-around","text":" a"}"#,
+        ),
+        (
+            made(Name::read("in")),
+            r#"{"form":"written-otherwise-in-a-text","text":"in","written":"«in»"}"#,
+        ),
+        // (an anchor that is refused is no place: it is given in numbers)
+        (
+            minted(names.generated(&nm("h"), "by", Span::new(99, 100))),
+            r#"{"form":"anchor-is-no-place","name":"h","anchor":{"form":"bytes","start":99,"end":100},"fault":{"form":"outside-the-text","bytes":7}}"#,
+        ),
+        (
+            minted(names.generated(&nm("h"), "by", Span::new(6, 7))),
+            r#"{"form":"anchor-is-no-place","name":"h","anchor":{"form":"bytes","start":6,"end":7},"fault":{"form":"not-between-characters"}}"#,
+        ),
+        (
+            minted(names.generated(&nm("h"), "by", Span::ticket(7).expect("a ticket"))),
+            r#"{"form":"anchor-is-no-place","name":"h","anchor":{"form":"ticket","number":7},"fault":{"form":"no-ticket-of-the-table"}}"#,
+        ),
+    ];
+    // (The report does not write the words of what the lexer said there: so here they are, whole, with the kind that its error was of.)
+    let unclosed = Name::read("«a").expect_err("the lexer refuses it");
+    assert_eq!(
+        unclosed.to_string(),
+        "`«a` is not a name in antt: this `«` is not closed by a `»` on its line"
+    );
+    let WhyNoName::NotLexed { refused, .. } = &*unclosed.why else {
+        panic!("another form: {unclosed:?}")
+    };
+    assert_eq!(
+        (refused.kind(), refused.message().to_string()),
+        (
+            &crate::elab::error::ElabErrorKind::Parse,
+            "this `«` is not closed by a `»` on its line".to_string()
+        )
+    );
+    let mut wrong = Vec::new();
+    for (k, (why, wanted)) in rows.into_iter().enumerate() {
+        let wanted: serde_json::Value = serde_json::from_str(wanted).expect("it is JSON");
+        let found = written(why);
+        if found != wanted {
+            wrong.push(format!("ROW {k} FOUND {found}"));
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// What a word is read as by itself is said in the words of [`crate::token::Rw::described`], for every reserved word.
+#[test]
+fn a_reserved_word_read_alone_is_described_as_the_lexer_describes_it() {
+    use crate::matter::names::ReadAlone;
+    for (_, word) in crate::token::RESERVED {
+        let said =
+            crate::matter::Wording::of_a_clause_alone(&ReadAlone::ReservedWord { word: *word });
+        assert_eq!(said, word.described());
+    }
 }

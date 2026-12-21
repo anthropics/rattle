@@ -1,92 +1,79 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The search for a label, partway through.
+-- What the test of the used items establishes.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
-from Rattle.mir.specs.Bodies use Body as Packed, arms_with, body_of
-from Rattle.mir.specs.Types.Walks.Walk use Walk
-from Rattle.pruning.types use names-Holder as Holder
-from RattleDenotation.Coroutine use append, first_of, from_label, inside_arms
-from RattleLanguage.Options use bind
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Internal.Index use Every
+from Rattle.codegen.types use unit-Named as Named
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Items use function_of, impl_of, type_definition_of
+from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.mir.types use item-Declaration as Kinds
+from Rattle.pruning.specs.Names use in_declaration
+from Rattle.pruning.specs.Walk use in_statics
+from Rattle.std.specs.Collections.Hashed use Map
+from Rattle.std_lemmas.specs.Maps use get
+from RattleLanguage.Options use is_some
 use RattleLanguage.Syntax as Mir
-from RattleLanguage.Syntax use Arms, Body, Statement, block, loop, skip, ◌⨾◌
-from std.Bool use Bool, false, true
+from RattleLanguage.Syntax use Statement
+from RattlePruning.Fields use in_fields, is_among
+from RattlePruning.Names use in_function, in_term
+from RattlePruning.Selections use Selection, a_method, a_static, by_body, by_statement
+from RattleTables.Table use IsIn, gather
+from native.Bool use eqb
+from native.List use get_or, length
+from std.Bool use Bool, false, true, ◌||◌
 from std.List use List, [], ◌∷◌
-from std.Option use Option, none, some
 from std.Path use ◌≡◌
 
-abbrev pub Holders : Type 0
-Holders = List (Holder × Packed)
+abbrev pub key_of : (trait index : ℕ) → ℕ
+key_of trait index = (trait * 0x9e37_79b9_7f4a_7c15 % 2 ^ 64 + index) % 2 ^ 64
 
--- From the code after the label in a nested body, to the code after it further out.
-mod _ (label : ℕ) where
-  abbrev pub in_holder : Holder → Option Body → Option Body
-  in_holder Holder.Block found = bind found λ part. some (block part ⨾ skip)
-  in_holder (Holder.Loop body) found =
-      bind found λ part. some (block part ⨾ loop (body_of body) ⨾ skip)
-  in_holder (Holder.Arm arms last) found =
-      first_of found (inside_arms label (arms_with body_of arms last))
-  in_holder Holder.LastArm found = found
+abbrev pub is_selected : Map ℕ Bool → Selection → Bool
+is_selected selected (a_method trait index) = is_some (get eqb selected (key_of trait index))
+is_selected _ (a_static _) = true
 
-  abbrev pub before : (rest : Body) → Option Body → Option Body
-  before rest found = first_of (bind found λ part. some (append part rest)) (from_label label rest)
+pub record All {A : Type 0} (test : A → Bool) (list : List A) : Type 0 where
+  pub at : (it : A) → IsIn it list → test it ≡ true
 
-  abbrev pub in_whole : Holders → Option Body → Option Body
-  in_whole [] found = found
-  in_whole (first ∷ others) found =
-      in_whole others (before (body_of first.1) (in_holder first.0 found))
+-- Marking those that are left would mark just these.
+pub record WillMark (marks : List Bool) (left all : List ℕ) : Type 0 where
+  pub at : (index : ℕ)
+      → index < length marks
+      → (get_or marks index false || is_among index left) ≡ is_among index all
 
-  -- What follows the label, if the walk hasn't passed it.
-  abbrev pub sought : Walk Holder → Option Body
-  sought walk = in_whole walk.open (from_label label (body_of walk.rest))
+abbrev pub outside_bodies : Statement → List Selection
+outside_bodies (Mir.assign local rvalue) = by_statement (Mir.assign local rvalue)
+outside_bodies (Mir.vector local operation) = by_statement (Mir.vector local operation)
+outside_bodies (Mir.call local callee arguments) = by_statement (Mir.call local callee arguments)
+outside_bodies _ = []
 
-  -- The same, if the walk is just after it.
-  abbrev pub after_label : Walk Holder → Option Body
-  after_label walk = in_whole walk.open (some (body_of walk.rest))
+mod _ (used : ℕ → Bool) (selected : Selection → Bool) where
+  pub record FunctionFollows (it : Named Function) : Type 0 where
+    pub names : used it.id ≡ true → All used (in_function (function_of it.item))
+    pub selects : used it.id ≡ true → All selected (by_body (body_of it.item.body))
 
-  abbrev pub Sought : (old new : Walk Holder) → Bool → Type 0
-  Sought old new true = sought old ≡ after_label new
-  Sought old _ false = sought old ≡ none
+  -- The first of the methods has this index.
+  abbrev pub MethodsFollow : (trait index : ℕ) → List (ℕ × List ℕ) → Type 0
+  MethodsFollow _ _ [] = Unit
+  MethodsFollow trait index (first ∷ rest) =
+      (selected (a_method trait index) ≡ true → used first.0 ≡ true)
+      × MethodsFollow trait (suc index) rest
 
--- ## The steps that are left
+  abbrev pub IsFollowed : Declaration → Type 0
+  IsFollowed (Kinds.Impl it) =
+      All used (gather in_term (impl_of it).generics.terms)
+      × MethodsFollow (impl_of it).trait 0 (impl_of it).methods
+  IsFollowed (Kinds.«Type» it) = All used (in_fields (type_definition_of it))
+  IsFollowed other = All used (in_declaration other)
 
-abbrev mutual
-  pub body_steps : Body → ℕ
-  body_steps skip = 1
-  body_steps (first ⨾ rest) = 1 + statement_steps first + body_steps rest
+  pub record DeclarationFollows (it : Named Declaration) : Type 0 where
+    pub if_used : used it.id ≡ true → IsFollowed it.item
 
-  pub statement_steps : Statement → ℕ
-  statement_steps (Statement.cond _ on_true on_false) = body_steps on_true + body_steps on_false
-  statement_steps (Mir.switch _ arms) = arms_steps arms
-  statement_steps (block body) = body_steps body
-  statement_steps (loop body) = body_steps body
-  statement_steps _ = 0
-
-  pub arms_steps : Arms → ℕ
-  arms_steps (Mir.arm _ body rest) = body_steps body + arms_steps rest
-  arms_steps (Mir.otherwise body) = body_steps body
-
-abbrev pub holder_steps : Holder → ℕ
-holder_steps (Holder.Arm arms last) = arms_steps (arms_with body_of arms last)
-holder_steps _ = 0
-
-abbrev pub holders_steps : Holders → ℕ
-holders_steps [] = 0
-holders_steps (first ∷ rest) =
-    holder_steps first.0 + body_steps (body_of first.1) + holders_steps rest
-
-abbrev pub steps_left : Walk Holder → ℕ
-steps_left walk = body_steps (body_of walk.rest) + holders_steps walk.open
-
-pub record Enters (old : Walk Holder) (it : Statement) (new : Walk Holder) : Type 0 where
-  pub seeks : (label : ℕ)
-      → ¬ (it ≡ Mir.label label)
-      → sought label new ≡ in_whole label old.open (from_label label (it ⨾ body_of old.rest))
-  pub steps : steps_left new ≤ statement_steps it + steps_left old
-
-pub record EntersArms (old : Walk Holder) (arms : Arms) (new : Walk Holder) : Type 0 where
-  pub seeks : (label : ℕ)
-      → sought label new
-        ≡ in_whole label old.open (before label (body_of old.rest) (inside_arms label arms))
-  pub steps : steps_left new ≤ arms_steps arms + steps_left old
+  pub record UnitFollows (it : Crate) : Type 0 where
+    pub statics : All used (in_statics it.declarations)
+    pub functions : Every FunctionFollows it.functions
+    pub declarations : Every DeclarationFollows it.declarations

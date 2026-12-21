@@ -1,15 +1,13 @@
-false 1
-false 2
-6 3
-false
-false
-106
-waiting
-waiting
-done
-false 1
-6
-false
-false
-7
-5 5 6 2 [1, 9, 3]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+use std::marker::PhantomPinned;
+use std::pin::Pin;
+
+fn each(one: &mut PhantomPinned, many: &mut [PhantomPinned]) {
+    let _ = Pin::new(&mut *one);
+    let _ = Pin::new(&*one);
+    let _ = Pin::new(&mut *many);
+    let _ = Pin::new(&*many);
+    let _ = Pin::new(Box::new(PhantomPinned));
+}

@@ -1,10 +1,9 @@
--- expect: reject [ExtBoundaryScope] bad
+-- expect: reject [ExpectedPath] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- An extension type's faces are built from its own bound dimensions alone (docs/kernel/theory.md, row P4, and D9).
--- That holds of BOTH sides of an equation: here the ambient k stands on the right of 0 = k. With such a face the
--- type would not be Kan: see reject/cubical/ExtAmbientDimension, which has k on the left.
--- Twin: accept/cubical/ExtAmbientDimensionOnTheRightTwin.
-
-bad : (A : Type 0) (u : A) (k : 𝕀) → Type 0
-bad = λ A u (k : 𝕀). Ext (i. A) [0 = k ↦ u]
+-- An element of a binary extension type is applied at both dimensions at once; there is no
+-- partial application (docs/kernel/extension-types.md §2): fixing i would leave a cube in j whose
+-- boundary mentions the now-ambient i. (Dually, ONE abstraction layer ⟨i⟩ f i around a line of
+-- cubes does not check against a binary type either: two layers are peeled — also ExpectedPath.)
+bad : (A : Type 0) (a : A) (e : Ext (i j. A) [i = 0 ↦ a | j = 0 ↦ a]) (k : 𝕀) → Ext (j. A) [j = 0 ↦ a]
+bad = λ A a e (k : 𝕀). e @ k

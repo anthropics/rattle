@@ -1,148 +1,118 @@
-// Modified by Anthropic, 2026-12-14
+-- Modified by Anthropic, 2026-12-14
 
-//! An operation on two floats. A quotient by a power of two is the product with its inverse, which
-//! rounds the same number. An operation on known floats and a known whole number made a float
-//! become constants.
+-- The programs of `src/scalars/long/division`, and what the code for them gives.
 
-ghost { from Rattle.mid.specs.TheConstants use REGS };
-ghost { from Rattle.mid.types use Inst, Operand, Reg-Type as Reg };
-ghost { from Rattle.simplify.specs.Walk.Between use Computed };
-ghost { from Rattle.simplify.specs.Walk.Folding use FoldedIs };
-ghost { from Rattle.simplify.specs.Walk.Reading use Inverse, InverseIs, Whole, WholeIs };
-ghost { from Rattle.simplify.specs.Walk.Told use Live, WalkOk, out_of };
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌^◌
+from Rattle.flat.specs.Internal.Existing use GivesExisting, IsIndexed, ValueExists
+from Rattle.flat.specs.Internal.Operating.Halves use one_word
+from Rattle.flat.specs.Internal.Operating.Programs use Carries, Works, last_result, over_long
+from Rattle.flat.types use builder-Builder as Builder, scalars-steps-Step as Step
+from Rattle.mid.types use BinOp
+from Rattle.o3_tracking.specs.Operations use whole
+use Rattle.o3_words.specs.Long
+from Rattle.o3_words.specs.Long use Halves, halves, magnitude, negated_by
+from RattleLanguage.Options use all
+from native.Bool use eqb, ltb
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
 
-use crate::values::floats;
-use crate::walk::lanes::floats::singles;
-use crate::walk::lanes::moved;
-use crate::walk::state::{Dest, Walk};
-use crate::walk::tables::value_table::{Expr, OnFloats};
-use crate::walk::tables::values::Values;
-use crate::walk::{format_known, lanes};
-use machine::Float;
-use mid::{FloatOp, Operand, Reg};
-use mid_func::operand::{imm, reg};
+abbrev pub negated : List Step
+negated = [ Step.Number 0, Step.Apply BinOp.Sub 3 1, Step.Apply BinOp.Sub 3 2, Step.Test 2 3 1,
+    Step.Apply BinOp.Sub 5 6, Step.Pick 12 0 3 4 1, Step.Pick 12 0 3 7 2 ]
 
-/// The bits of 1 / x, if x is a positive power of two and neither is subnormal.
-fn inverse_bits(f: Float, bits: u64) -> Option<u64>
-    ensures { Inverse f bits result }
-{
-    // `unit` is the lowest bit of the exponent's field, and the fields of x and 1 / x add up to
-    // `both`.
-    let (unit, both) = match f {
-        Float::F32 => (1 << 23, 254),
-        Float::F64 => (1 << 52, 2046),
-    };
-    let field = bits / unit;
-    if bits % unit == 0 && 0 < field && field < both {
-        Some((both - field) * unit)
-    } else {
-        None
-    }
-}
+abbrev pub sign : List Step
+sign = [ Step.Apply BinOp.Xor 0 1 ]
 
-fn inverse(v: &Values, of: OnFloats) -> Option<u64>
-    requires { of.rhs.id < REGS }
-    ensures { InverseIs v.now of result }
-{
-    let FloatOp::Div = of.op else {
-        return None;
-    };
-    let known = v.known_of(reg(of.rhs));
-    if !known.is_exact() {
-        return None;
-    }
-    inverse_bits(of.f, known.lo)
-}
+abbrev pub short : List Step
+short = [ Step.Test 2 0 1, Step.Apply BinOp.Or 2 3 ]
 
-/// The bits of the float that the word `n` makes, at 32 or at 64 bits, if `n` is below 2 ^ 24. Both
-/// sizes read such a word as the same number, not negative, and both formats hold it exactly.
-fn whole_bits(f: Float, n: u64) -> Option<u64>
-    ensures { Whole f n result }
-{
-    if n >= 1 << 24 {
-        return None;
-    }
-    if n == 0 {
-        return Some(0);
-    }
-    // The leading digit of `n` lands on the exponent's field, and adds one to it.
-    let top = 63 - u64::leading_zeros(n) as u64;
-    match f {
-        Float::F32 => Some(((126 + top) << 23) + (n << (23 - top))),
-        Float::F64 => Some(((1022 + top) << 52) + (n << (52 - top))),
-    }
-}
+abbrev pub kept_unless : List Step
+kept_unless = [ Step.Number 0, Step.Pick 4 0 2 1 2 ]
 
-/// The bits of the float that `src` makes, if it holds a known number that `whole_bits` takes.
-pub fn whole(v: &Values, f: Float, src: Reg) -> Option<u64>
-    requires { src.id < REGS }
-    ensures { WholeIs v.now f src result }
-{
-    let known = v.known_of(reg(src));
-    if !known.is_exact() {
-        return None;
-    }
-    whole_bits(f, known.lo)
-}
+abbrev pub upper : List Step
+upper = [ Step.Over 1 2 ]
 
-/// The result, if both operands are known.
-fn of_numbers(v: &Values, of: OnFloats) -> Option<u64>
-    requires { (of.lhs.id < REGS) × (of.rhs.id < REGS) }
-    ensures { FoldedIs v.now of result }
-{
-    let a = v.known_of(reg(of.lhs));
-    if !a.is_exact() {
-        return None;
-    }
-    let b = v.known_of(reg(of.rhs));
-    if !b.is_exact() {
-        return None;
-    }
-    floats::fold(of.op, of.f, a.lo, b.lo)
-}
+abbrev pub narrow : List Step
+narrow = [ Step.Apply BinOp.Mul 3 2, Step.Apply BinOp.Sub 1 4, Step.OverLong 5 0 2 ]
 
-fn numbered(w: &mut Walk, dst: Reg, of: OnFloats) -> Operand
-    requires {
-        WalkOk w.old
-        × (dst.id < (out_of w.old).nregs)
-        × Live (out_of w.old) (Operand.Reg of.lhs)
-        × Live (out_of w.old) (Operand.Reg of.rhs)
-    }
-    ensures {
-        WalkOk w.new
-        × ((d : Reg) → Computed w.old w.new dst (Inst.FloatBin of.op of.f d of.lhs of.rhs) result)
-    }
-{
-    let dest = Dest::Reg { reg: dst };
-    match singles::as_line(w, of) {
-        Some(line) => lanes::numbered(w, dest, line),
-        None if singles::is_masked(w, of) => singles::masked(w, dest, of),
-        None => w.value(dest, Expr::Float { of }, format_known(of.f)),
-    }
-}
+abbrev pub is_narrow : List Step
+is_narrow = [ Step.Number 0, Step.Test 4 0 1 ]
 
-pub fn value(w: &mut Walk, dst: Reg, of: OnFloats) -> Operand
-    requires {
-        WalkOk w.old
-        × (dst.id < (out_of w.old).nregs)
-        × Live (out_of w.old) (Operand.Reg of.lhs)
-        × Live (out_of w.old) (Operand.Reg of.rhs)
-    }
-    ensures {
-        WalkOk w.new
-        × ((d : Reg) → Computed w.old w.new dst (Inst.FloatBin of.op of.f d of.lhs of.rhs) result)
-    }
-{
-    if let Some(bits) = of_numbers(&w.t.values, of) {
-        return reg(moved(w, Dest::Reg { reg: dst }, imm(bits)));
-    }
-    let Some(bits) = inverse(&w.t.values, of) else {
-        return numbered(w, dst, of);
-    };
-    let product = OnFloats {
-        op: FloatOp::Mul,
-        rhs: moved(w, Dest::Fresh, imm(bits)),
-        ..of
-    };
-    numbered(w, dst, product)
-}
+abbrev pub wide : List Step
+wide = [ Step.Leading 3, Step.Apply BinOp.Shl 3 4, Step.Number 1, Step.Apply BinOp.Shr 2 6,
+    Step.Number 63, Step.Apply BinOp.Xor 4 8, Step.Apply BinOp.Shr 7 9, Step.Apply BinOp.Or 5 10,
+    Step.Apply BinOp.Shr 0 6, Step.Apply BinOp.Shl 1 6, Step.Number 62, Step.Apply BinOp.Shl 13 14,
+    Step.Apply BinOp.Or 12 15, Step.Apply BinOp.Shr 1 6, Step.OverLong 17 16 11,
+    Step.Apply BinOp.Shr 18 9, Step.Number 0, Step.Test 2 20 19, Step.Apply BinOp.Sub 19 21,
+    Step.Apply BinOp.MulHigh 22 2, Step.Apply BinOp.Mul 22 2, Step.Apply BinOp.Mul 22 3,
+    Step.Apply BinOp.Mul 20 2, Step.Apply BinOp.Add 25 26, Step.Apply BinOp.Add 23 27,
+    Step.Apply BinOp.Sub 0 24, Step.Apply BinOp.Sub 1 28, Step.Test 2 0 24,
+    Step.Apply BinOp.Sub 30 31, Step.Test 6 2 29, Step.Test 6 3 32, Step.Pick 4 3 32 33 34,
+    Step.Apply BinOp.Add 22 35 ]
+
+abbrev pub finished : List Step
+finished = [ Step.Number 0, Step.Pick 4 0 4 1 2, Step.Pick 4 0 4 3 4 ]
+
+abbrev pub left : List Step
+left = [ Step.Apply BinOp.MulHigh 4 2, Step.Apply BinOp.Mul 4 2, Step.Apply BinOp.Mul 4 3,
+    Step.Apply BinOp.Mul 5 2, Step.Apply BinOp.Add 8 9, Step.Apply BinOp.Add 6 10,
+    Step.Apply BinOp.Sub 1 11, Step.Test 2 0 7, Step.Apply BinOp.Sub 12 13, Step.Number 0,
+    Step.Apply BinOp.Sub 0 7, Step.Pick 4 3 15 15 14 ]
+
+-- ## Words
+
+abbrev pub four_from : List ℕ → (place : ℕ) → List ℕ
+four_from it place = [ get_or it place 0, get_or it (suc place) 0, get_or it (suc (suc place)) 0,
+    get_or it (suc (suc (suc place))) 0 ]
+
+-- Of a flag and four words.
+abbrev pub unless : List Step → List ℕ → ℕ
+unless steps it =
+    cond (eqb (get_or it 0 0 % 256 ^ 8) 0) (last_result one_word steps (four_from it 1)) 0
+
+abbrev pub natural_quotient : Halves → Halves → Halves
+natural_quotient x y =
+    let dividend = Long.unshifted x y (Long.upper x y) in
+    let low = over_long dividend.high dividend.low (Long.if_narrow y y.low (Long.top_of y)) in
+    Long.finished x y (halves low (Long.upper x y)) (Long.places y)
+
+abbrev pub natural_remainder : Halves → Halves → Halves
+natural_remainder x y =
+    let rest = Long.subtract x (Long.multiply (natural_quotient x y) y) in
+    halves rest.low (Long.if_narrow y 0 rest.high)
+
+abbrev pub quotient : (signed : Bool) → Halves → Halves → Halves
+quotient true x y =
+    negated_by (whole BinOp.Xor x.high y.high) (natural_quotient (magnitude x) (magnitude y))
+quotient false x y = natural_quotient x y
+
+abbrev pub remainder : (signed : Bool) → Halves → Halves → Halves
+remainder true x y = negated_by x.high (natural_remainder (magnitude x) (magnitude y))
+remainder false x y = natural_remainder x y
+
+-- ## Code
+
+abbrev pub pair_at : List ℕ → (place : ℕ) → Halves
+pair_at words place = halves (get_or words place 0) (get_or words (suc place) 0)
+
+abbrev pub AllExist : Builder → List ℕ → Type 0
+AllExist b values = IsIndexed b × (all (λ value. ltb value (length b.ops)) values ≡ true)
+
+mod _ (old new : Builder) where
+  abbrev pub GivesBoth : ℕ × ℕ → Type 0
+  GivesBoth result = GivesExisting old new result.1 × ValueExists new result.0
+
+  abbrev pub Halve : (operands : List ℕ) (result : ℕ × ℕ) → (List ℕ → Halves) → Type 0
+  Halve operands result value =
+      Works old new operands result.0 result.1 (λ it. (value it).low) λ it. (value it).high
+
+  abbrev pub OnPairs : (x y result : ℕ × ℕ) → (Halves → Halves → Halves) → Type 0
+  OnPairs x y result value =
+      Halve [ x.0, x.1, y.0, y.1 ] result λ it. value (pair_at it 0) (pair_at it 2)
+
+  abbrev pub DividesPairs : (x y result : ℕ × ℕ) → (Halves → Halves → Halves) → Type 1
+  DividesPairs x y result value =
+      Carries old new [ x.0, x.1, y.0, y.1 ] [ result.0, result.1 ]
+        λ it. let both = value (pair_at it 0) (pair_at it 2) in [ both.low, both.high ]

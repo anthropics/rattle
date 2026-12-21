@@ -1,8 +1,9 @@
--- expect: reject [TypeMismatch] t
+-- expect: reject [IllSorted] t
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The live twin of accept/cubical/ADeadTubeIsNotTyped: Type 0 where an element of A is wanted, as the body of a tube,
--- where the cofibration can hold. Here the text is typed, and refused for what it is. In the dead position nothing is
--- typed, and it is accepted.
-t : (A : Type 0) → A → (i : 𝕀) → A
-t = λ A a (i : 𝕀). hcom 0 1 A [i = 0 ↦ z. Type 0] a
+-- In a dead position: the interval as a component of a system of types. The system is the body of a λ, a place for a
+-- term, so each component is one too, and `𝕀` is no term. The walk refuses that before anything is typed, and does
+-- not ask whether a face can hold (docs/kernel/raw-terms.md). DeadTypeComponentHoldsIntervalLive has the
+-- same text in a live position.
+t : (A : Type 0) → (i : 𝕀) → [i = 0] → Type 0
+t = λ A. λ (i : 𝕀). λ [i = 0]. [i = 0 ↦ A | i = 1 ↦ 𝕀]

@@ -1,152 +1,105 @@
--- Copyright (c) 2023 Scott Carnahan. All rights reserved.
+-- Copyright (c) 2019 Kenny Lau. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Scott Carnahan
+-- Authors: Kenny Lau
 -- Modified by Anthropic, 2026-12-13
 --
--- # Classes for power-associative structures
+-- # `PUnit` is a commutative group
 --
--- In this file we define power-associativity for algebraic structures with a multiplication
--- operation. The class is a proposition-valued mixin named `PNatPowAssoc`, where `ℕ+` means only
--- strictly positive powers are considered.
---
--- ## Results
---
--- - `ppow-add` a defining property: `x ^ (k + n) ≡ x ^ k * x ^ n`
--- - `ppow-one` a defining property: `x ^ #' {α = ℕ+} 1 ≡ x`
--- - Strictly positive powers of an element have associative multiplication.
--- - `ppow-mul_comm` `x ^ m * x ^ n ≡ x ^ n * x ^ m` for strictly positive `m` and `n`.
--- - `ppow-mul` `x ^ (m * n) ≡ (x ^ m) ^ n` for strictly positive `m` and `n`.
--- - `ppow-eq-pow` monoid exponentiation coincides with semigroup exponentiation.
---
--- ## Instances
---
--- - PNatPowAssoc for products and Pi types
+-- This file collects facts about algebraic structures on the one-element type, e.g. that it is a
+-- commutative ring.
 
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Algebra.Group.Monoid use
-    CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid, Monoid-to_mul_one_class,
-    MulOne-to_mul, mul-one, pow-add, pow-one
-from mathlib.Algebra.Group.Semigroup use
-    AddCommSemigroup-to_add_semigroup, CommSemigroup-to_comm_magma, add_assoc, add_comm, mul_comm
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_mul, Pi-has_pow
-from mathlib.Algebra.Notation.Prod use Prod-has_mul, Prod-has_pow
-from mathlib.Algebra.Ring.Defs use Distrib-left_distrib_class, mul-add
-from mathlib.Data.PNat.Basic use
-    PNat-add_comm_semigroup, PNat-comm_monoid, PNat-distrib, PNat-has_add
-from mathlib.Data.PNat.Defs use PNat-has_of_nat
-from mathlib.Data.PNat.Notation use PNat-coded, ℕ+
-from mathlib.Instances.Parts.Algebra use add_monoids, encodings, monoids
+from mathlib.Algebra.Group.Defs use AddCommGroup, CommGroup
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Group.Defs.CommGroup
 from mathlib.Prelude.Base use
-    #', Coded, Enc, Mere, Mul, Pow, ap, ap₂, by_prf, dec, fun_ext, in_all₃, in_eq, recode, sym,
-    Σ_coded, Ω, ◌*◌, ◌+◌, ◌^◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
-from mathlib.Solve.Omega use nat_arith
-mod PNat where
-  pub from mathlib.Data.PNat.Basic.PNat use add-coe, rec_on
-  pub from mathlib.Data.PNat.Defs.PNat use one-coe
-  pub from mathlib.Data.PNat.Notation.PNat use val
-pub mod Prod where
-  pub from mathlib.Core.Ext.Prod use ext
-mod Root where
-  pub from mathlib.Prelude.Base use mere
+    Add, Div, El, Eqᵖ, Inv, Mul, Neg, One, PUnit, Sub, Zero, in_refl, refl, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌/◌, ◌⁻¹, ◌≐◌, ◌≡◌
+pub mod PUnit where
+  pub from mathlib.Core.Prelude.PUnit use unit
 
--- A mixin for power-associative multiplication in the non-unital setting.
-pub record PNatPowAssoc {ℓ} (M : Type ℓ) ⦃mulM : Mul M⦄ ⦃powM : Pow M ℕ+⦄ : Type ℓ where
-  -- Multiplication is power-associative.
-  pub ppow_add' : (k n : ℕ+) (x : M) → x ^ (k + n) ≐ x ^ k * x ^ n
-  -- Exponent one is identity.
-  pub ppow_one' : (x : M) → x ^ #' {α = ℕ+} 1 ≐ x
+pub mod PUnit where
+  pub add_comm_group-add_assoc {ℓ} :
+      PUnit {ℓ} → PUnit {ℓ} → PUnit {ℓ} → El (Eqᵖ (PUnit {ℓ}) unit unit)
+  add_comm_group-add_assoc x y z = in_refl
 
-abbrev pub PNatPowAssocᵖ {ℓ} : (M : Type ℓ) ⦃mulM : Mul M⦄ ⦃powM : Pow M ℕ+⦄ → Ω
-PNatPowAssocᵖ M = ⟪ PNatPowAssoc M ⟫
+  pub add_comm_group-zero-add {ℓ} : PUnit {ℓ} → El (Eqᵖ (PUnit {ℓ}) unit unit)
+  add_comm_group-zero-add x = in_refl
 
-pub mod PNatPowAssoc where
-  mod _ {ℓ} {M : Type ℓ} ⦃mulM : Mul M⦄ ⦃powM : Pow M ℕ+⦄ where
-    instance abbrev pub encodes : Enc (PNatPowAssoc M)
-    encodes = by_prf λ x _ _. x
+  pub add_comm_group-add_comm {ℓ} : PUnit {ℓ} → PUnit {ℓ} → El (Eqᵖ (PUnit {ℓ}) unit unit)
+  add_comm_group-add_comm x y = in_refl
 
-    instance pub mere : Mere (PNatPowAssoc M)
-    mere = Root.mere λ x _ _. x
+  instance abbrev pub add_comm_group {ℓ} : AddCommGroup (PUnit {ℓ})
+  add_comm_group =
+      AddCommGroup.of_defaults ⦃zeroG = record { zero = unit }⦄
+        ⦃addG = record { add = λ _ _. unit }⦄ add_comm_group-add_assoc add_comm_group-zero-add
+        add_comm_group-zero-add ⦃negG = record { neg = λ _. unit }⦄ add_comm_group-zero-add
+        add_comm_group-add_comm
 
-    pub mk :
-        (ppow_add : (k n : ℕ+) (x : M) → x ^ (k + n) ≐ x ^ k * x ^ n)
-        (ppow_one : (x : M) → x ^ #' {α = ℕ+} 1 ≐ x)
-        → PNatPowAssoc M
-    mk ppow_add ppow_one = record { ppow_add' = ppow_add; ppow_one' = ppow_one }
+  pub comm_group-inv-mul_cancel {ℓ} : PUnit {ℓ} → unit {ℓ} ≐ unit
+  comm_group-inv-mul_cancel _ = in_refl
 
-  pub intro {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ ⦃powM : Pow M ℕ+⦄
-      (ppow_add : (k n : ℕ+) (x : M) → x ^ (k + n) ≡ x ^ k * x ^ n)
-      (ppow_one : (x : M) → x ^ #' {α = ℕ+} 1 ≡ x)
-      → PNatPowAssoc M
-  intro ppow_add ppow_one = record {
-    ppow_add' = λ k n x. in_eq (ppow_add k n x);
-    ppow_one' = λ x. in_eq (ppow_one x);
-  }
+  pub comm_group-mul_assoc {ℓ} : PUnit {ℓ} → PUnit {ℓ} → PUnit {ℓ} → unit {ℓ} ≐ unit
+  comm_group-mul_assoc _ _ _ = in_refl
 
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ ⦃powM : Pow M ℕ+⦄ ⦃i : PNatPowAssoc M⦄ where
-    pub ppow-add : (k n : ℕ+) (x : M) → x ^ (k + n) ≡ x ^ k * x ^ n
-    ppow-add = recode i.ppow_add'
+  pub comm_group-mul_comm {ℓ} : PUnit {ℓ} → PUnit {ℓ} → unit {ℓ} ≐ unit
+  comm_group-mul_comm _ _ = in_refl
 
-    pub ppow-one : (x : M) → x ^ #' {α = ℕ+} 1 ≡ x
-    ppow-one = recode i.ppow_one'
+  instance abbrev pub comm_group {ℓ} : CommGroup (PUnit {ℓ})
+  comm_group =
+      CommGroup.of_defaults ⦃oneG = record { one = unit }⦄ ⦃mulG = record { mul = λ _ _. unit }⦄
+        comm_group-mul_assoc comm_group-inv-mul_cancel comm_group-inv-mul_cancel
+        ⦃invG = record { inv = λ _. unit }⦄ comm_group-inv-mul_cancel comm_group-mul_comm
 
-pub from PNatPowAssoc use encodes as PNatPowAssoc-encodes, mere as PNatPowAssoc-mere
+  instance abbrev pub has_zero {ℓ} : Zero (PUnit {ℓ})
+  has_zero = record { zero = record {} }
 
-mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ ⦃powM : Pow M ℕ+⦄
-    ⦃pnpaM : PNatPowAssoc M⦄ where
-  pub ppow-add : (k n : ℕ+) (x : M) → x ^ (k + n) ≡ x ^ k * x ^ n
-  ppow-add k n x = PNatPowAssoc.ppow-add _ _ _
+  instance abbrev pub has_one {ℓ} : One (PUnit {ℓ})
+  has_one = record { one = record {} }
 
-  pub ppow-one : (x : M) → x ^ #' {α = ℕ+} 1 ≡ x
-  ppow-one x = PNatPowAssoc.ppow-one _
+  instance abbrev pub has_mul {ℓ} : Mul (PUnit {ℓ})
+  has_mul = record { mul = λ _ _. record {} }
 
-  pub ppow-mul_assoc : (k m n : ℕ+) (x : M) → x ^ k * x ^ m * x ^ n ≡ x ^ k * (x ^ m * x ^ n)
-  ppow-mul_assoc k m n x = rw (← ppow-add k m x, ← ppow-add (k + m) n x, ← ppow-add m n x,
-      ← ppow-add k (m + n) x, add_assoc k m n)
+  instance abbrev pub has_add {ℓ} : Add (PUnit {ℓ})
+  has_add = record { add = λ _ _. record {} }
 
-  pub ppow-mul_comm : (m n : ℕ+) (x : M) → x ^ m * x ^ n ≡ x ^ n * x ^ m
-  ppow-mul_comm m n x = grind (nat_arith, ppow-add, add_comm)
+  instance abbrev pub has_div {ℓ} : Div (PUnit {ℓ})
+  has_div = record { div = λ _ _. record {} }
 
-  pub ppow-mul : (x : M) (m n : ℕ+) → x ^ (m * n) ≡ (x ^ m) ^ n
-  ppow-mul x m n = PNat.rec_on n (ap (x ^◌) (mul-one m) ∙ sym (ppow-one (x ^ m))) λ k hk.
-      ap (x ^◌) (mul-add m k (#' 1))
-      ∙ ppow-add (m * k) (m * #' 1) x
-      ∙ ap₂ ◌*◌ hk (ap (x ^◌) (mul-one m) ∙ sym (ppow-one (x ^ m)))
-      ∙ sym (ppow-add k (#' 1) (x ^ m))
+  instance abbrev pub has_sub {ℓ} : Sub (PUnit {ℓ})
+  has_sub = record { sub = λ _ _. record {} }
 
-  pub ppow-mul' : (x : M) (m n : ℕ+) → x ^ (m * n) ≡ (x ^ n) ^ m
-  ppow-mul' x m n = rw (mul_comm m n) (ppow-mul x n m)
+  instance abbrev pub has_inv {ℓ} : Inv (PUnit {ℓ})
+  has_inv = record { inv = λ _. record {} }
 
-pub mod Pi where
-  instance pub pnat_pow_assoc {ℓ κ} :
-      {ι : Type ℓ} {α : ι → Type κ} ⦃cα : (a : ι) → Coded (α a)⦄ ⦃mulα : (i : ι) → Mul (α i)⦄
-      ⦃powα : (i : ι) → Pow (α i) ℕ+⦄ ⦃pnpaα : (i : ι) → PNatPowAssoc (α i)⦄
-      → PNatPowAssoc ((i : ι) → α i)
-  pnat_pow_assoc =
-      PNatPowAssoc.mk (λ k n x. in_eq (fun_ext λ i. ppow-add k n (x i)))
-        λ x. in_eq (fun_ext λ i. ppow-one (x i))
+  instance abbrev pub has_neg {ℓ} : Neg (PUnit {ℓ})
+  has_neg = record { neg = λ _. record {} }
 
-pub from Pi use pnat_pow_assoc as Pi-pnat_pow_assoc
+  pub one-eq {ℓ} : 𝟙 {α = PUnit {ℓ}} ≡ unit
+  one-eq = refl
 
-pub mod Prod where
-  instance pub pnat_pow_assoc {ℓ κ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃mulM : Mul M⦄ ⦃powM : Pow M ℕ+⦄
-      ⦃pnpaM : PNatPowAssoc M⦄ ⦃mulN : Mul N⦄ ⦃powN : Pow N ℕ+⦄ ⦃pnpaN : PNatPowAssoc N⦄
-      → PNatPowAssoc (M × N)
-  pnat_pow_assoc =
-      PNatPowAssoc.mk (dec (in_all₃ λ k n x. in_eq (ext (ppow-add k n x.0) (ppow-add k n x.1))))
-        λ x. in_eq (ext (ppow-one x.0) (ppow-one x.1))
+  pub zero-eq {ℓ} : 𝟘 {α = PUnit {ℓ}} ≡ unit
+  zero-eq = refl
 
-pub from Prod use pnat_pow_assoc as Prod-pnat_pow_assoc
+  pub mul-eq {ℓ} : (x y : PUnit {ℓ}) → x * y ≡ unit
+  mul-eq x y = refl
 
-pub ppow-eq-pow {ℓ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃powM : Pow M ℕ+⦄ ⦃pnpaM : PNatPowAssoc M⦄ (x : M)
-    (n : ℕ+)
-    → x ^ n ≡ x ^ PNat.val n
-ppow-eq-pow {M} x n =
-    PNat.rec_on n {p = λ n. x ^ n ≡ x ^ PNat.val n} (rw (ppow-one, PNat.one-coe, pow-one)) λ k hk.
-      rw (ppow-add {M = M}, ppow-one {M = M}, PNat.add-coe, pow-add {M = M}, PNat.one-coe,
-        pow-one {M = M}, ← hk)
+  pub add-eq {ℓ} : (x y : PUnit {ℓ}) → x + y ≡ unit
+  add-eq x y = refl
 
--- ── rulesets
-pub ruleset simps = (ppow-one)
+  pub div-eq {ℓ} : (x y : PUnit {ℓ}) → x / y ≡ unit
+  div-eq x y = refl
+
+  pub sub-eq {ℓ} : (x y : PUnit {ℓ}) → x - y ≡ unit
+  sub-eq x y = refl
+
+  pub neg-eq {ℓ} : (x : PUnit {ℓ}) → - x ≡ unit
+  neg-eq x = refl
+
+  pub inv-eq {ℓ} : (x : PUnit {ℓ}) → x ⁻¹ ≡ unit
+  inv-eq x = refl
+
+pub from PUnit use
+    add_comm_group as PUnit-add_comm_group, comm_group as PUnit-comm_group,
+    has_zero as PUnit-has_zero, has_one as PUnit-has_one, has_mul as PUnit-has_mul,
+    has_add as PUnit-has_add, has_div as PUnit-has_div, has_sub as PUnit-has_sub,
+    has_inv as PUnit-has_inv, has_neg as PUnit-has_neg

@@ -1,37 +1,29 @@
-error: `(Lines,)` doesn't implement `Take<i32>`, since `Lines` doesn't implement `Display`
-  --> sole_impls.rt:20:23
-   |
-20 |     ("text".lines(),).take_one(1);
-   |                       ^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: this needs a type annotation
-  --> sole_impls.rt:31:29
-   |
-31 |     let boxed: Box<_> = Dot.into();
-   |                             ^^^^
+// Such an impl is no witness, so no proof would compare it with its trait.
 
-error: this needs a type annotation
-  --> sole_impls.rt:53:13
-   |
-53 |         Dot.take_one(None);
-   |             ^^^^^^^^
+#![dialect(Rust)]
 
-error: types that a generic bound suggests but doesn't force aren't supported yet
-  --> sole_impls.rt:72:13
-   |
-72 |     let _ = 0.1 * 3u8.into();
-   |             ^^^^^^^^^^^^^^^^
+trait Halved {
+    fn half(&self) -> usize
+        ensures { result ≤ 8 };
+}
 
-error: this needs a type annotation
-  --> sole_impls.rt:83:5
-   |
-83 |     plant::<Option<_>>();
-   |     ^^^^^^^^^^^^^^^^^^^^
+impl Halved for [u16] {
+    fn half(&self) -> usize {
+        self.len() / 2
+    }
+}
 
-error: types that a generic bound suggests but doesn't force aren't supported yet
-  --> sole_impls.rt:94:5
-   |
-94 |     byte == Default::default()
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+trait Rated {
+    ghost stars: { ℕ };
 
-found 6 errors
+    fn shown(&self) -> bool;
+}
+
+impl Rated for str {
+    fn shown(&self) -> bool {
+        true
+    }
+}

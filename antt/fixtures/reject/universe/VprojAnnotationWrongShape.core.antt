@@ -1,18 +1,13 @@
--- expect: reject [TypeMismatch] bad
+-- expect: reject [IllSorted] bad
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The equivalence a vproj carries is CHECKED at the kernel's Equiv A B (for the carried A, B) —
--- the whole structure, a function together with a proof that its fibers are contractible
--- (docs/kernel/universe.md "The equivalence structure", "V types") — before its value is compared
--- with the type's e. A record whose first field is the right function e.0 but whose second field
--- is tt : Unit has type (A → B) × Unit, not Equiv A B, and is refused for its type. (As
--- reject/universe/VprojAnnotationNotAnEquiv.core.antt's bare function is; this one has the right first
--- projection, so a comparison that looked only at .0 — all that vproj's β rule uses — would let it
--- through.) The ascription is no longer needed (the equivalence is checked, not inferred) and is
--- kept to show it does not help: the ascribed type itself is not Equiv A B.
-
-data Unit : Type 0 where
-  tt : Unit
-
-bad : (A B : Type 0) (e : Equiv {0} A B) (i : 𝕀) → V i A B e → B
-bad = λ A B e (i : 𝕀) t. vproj i A B (the ((f : A → B) × Unit) (record { 0 = e.0; 1 = tt })) t
+-- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+-- (docs/kernel/cubical.md, "The judgmental layer").
+-- The `A` of `V r A B e` is a type in `B`'s universe.
+-- Here `(𝕀 → A) → A`, a function whose domain is a line, stands in that place.
+-- (No equivalence to or from a pretype can be stated, so `e` is an equivalence of other types: a second
+-- fault.
+-- The walk refuses the `A` part, as IllSorted, before anything is typed.)
+-- Accepted with `Ext (i. A) []` instead: accept/universe/VsAIsALineTwin.core.antt.
+bad : (A B : Type 0) (e : Equiv {0} B B) (i : 𝕀) → Type 0
+bad = λ A B e (i : 𝕀). V i ((𝕀 → A) → A) B e

@@ -2,91 +2,138 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ImplSweeperSweep {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ◌+◌, ◌-◌, ◌<◌
+mod Lives {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Stretch
+from Prim.Native.Nat use max, ◌+◌, ◌-◌
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Sweeping use IsMet, fixed_of, view_of
-from Rattle.flat.specs.Lemmas.Sweeping.Ending use calls_descend, is_swept
-from Rattle.flat.specs.Lemmas.Sweeping.Meeting use is_met, keeps_on, same_fixed
-from Rattle.flat.specs.View use program_of
-from Rattle.flat_sweeping.specs.Lemmas.Markers use stays_marked
-from Rattle.flat_sweeping.specs.Lemmas.Stepping use stays_midway
-from Rattle.flat_sweeping.specs.Midway use IsMidway
-from Rattle.flat_sweeping.specs.Steps use Step
+from Rattle.flat.specs.Internal.Sweeping use tables
+from Rattle.flat.specs.Lemmas.Sweeping.Lives use
+    assigns, changes_nothing, finds_partner, got_or, keeps_partner, next_loop, no_loop, sets_end,
+    sets_register
+from Rattle.flat.specs.Lemmas.Tables.Numbering use got
+from Rattle.flat.specs.Swept use no_life
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use length
-from std.Logic use inl
-from std.Path use refl, subst, subst⁻¹, ◌≡◌
+from RattleLemmas.Proofs.Rules use elements
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub sweep-impl-Sweeper-sweep-step-requires-clause-met :
-    goal.sweep-impl-Sweeper-sweep-step-requires-clause-met-goal
-sweep-impl-Sweeper-sweep-step-requires-clause-met known =
-    let later-loop = known.loop-later.invariant in
-    let later-holds = later-loop.holds in
-    let later-starts = later-loop.starts in
-    let (keeps, was, _, _) = later-holds in
-    let count = length known.args.b.old.ops in
-    let later = known.loop-later.later in
-    let position = count - later in
-    let place : (0 < position) × (position < count) =
-      omega only (later-starts, known.loop-later-test.is, known.position-count.ensures.value) in
-    let is_at : known.position-count.result - later ≡ position =
-      omega only known.position-count.ensures.value in
-    rw is_at (
-      subst⁻¹ (IsMet known.loop-later.b known.loop-later.self)
-        (was.on_course.untouched position (inl (omega only place)))
-        (is_met position place known.requires.ready keeps))
+pub sweep-lives-assign-returns-clause-assigns : goal.sweep-lives-assign-returns-clause-assigns-goal
+sweep-lives-assign-returns-clause-assigns known = bridge.but known.args.s.new (
+    simp known.end-s
+      (rw ((simp known.end-s at (bridge.beside known.args.s.new known.put.ensures.items)).0)
+          (assigns known.args.s.old known.args.number _ known.requires),
+        refl))
 
-pub sweep-impl-Sweeper-sweep-loop-later-preserved :
-    goal.sweep-impl-Sweeper-sweep-loop-later-preserved-goal
-sweep-impl-Sweeper-sweep-loop-later-preserved known =
-    let later-loop = known.loop-later.invariant in
-    let later-holds = later-loop.holds in
-    let later-starts = later-loop.starts in
-    loops.ranged_at (known.loop-later.later + 1) grind_qf (record {
+pub sweep-lives-end_at-returns-clause-sizes : goal.sweep-lives-end_at-returns-clause-sizes-goal
+sweep-lives-end_at-returns-clause-sizes known = bridge.but known.borrow-item_mut.new (
+    simp (known.item_mut.ensures.writes_back, known.end-value, known.end-s)
+      (keeps_partner known.args.s.old known.args.index _ _ known.item_mut.ensures.value refl, refl))
+
+pub sweep-lives-end_at-returns-clause-ends : goal.sweep-lives-end_at-returns-clause-ends-goal
+sweep-lives-end_at-returns-clause-ends known = bridge.but known.borrow-item_mut.new (
+    simp (known.item_mut.ensures.writes_back, known.end-value, known.end-s)
+      (sets_end known.args.s.old known.args.index _ _ known.item_mut.ensures.value refl refl refl,
+        refl))
+
+pub sweep-lives-needed_until-returns-then-start-value :
+    goal.sweep-lives-needed_until-returns-then-start-value-goal
+sweep-lives-needed_until-returns-then-start-value known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    let loops = known.args.s.now.loops in
+    let index = known.loop-index.index in
+    let larger : known.max.result ≡ max known.args.position known.item-open.result.end =
+      known.max.ensures.value in
+    grind_qf only (larger, known.if-start-value.is, index-holds,
+      next_loop loops index known.args.value known.item-open.result
+        (got _ index known.item-open.ensures.value))
+
+pub sweep-lives-needed_until-loop-index-preserved :
+    goal.sweep-lives-needed_until-loop-index-preserved-goal
+sweep-lives-needed_until-loop-index-preserved known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
       starts = omega;
       stays = grind_qf;
-      holds =
-          let (keeps, so_far, _, marked) = later-holds in
-          let b = known.args.b.old in
-          let ready = known.requires.ready in
-          let count = length b.ops in
-          let later = known.loop-later.later in
-          let position = count - later in
-          let before = view_of known.loop-later.b known.loop-later.self known.loop-later.at in
-          let after =
-            view_of known.borrow-step-3.new known.borrow-step-2.new known.borrow-step.new in
-          let place : (0 < position) × (position < count) =
-            omega only
-              (later-starts, known.loop-later-test.is, known.position-count.ensures.value) in
-          let done : count + 1 - later ≡ suc position = omega only place in
-          let next : count + 1 - (later + 1) ≡ position = omega only place in
-          let is_at : known.position-count.result - later ≡ position =
-            omega only known.position-count.ensures.value in
-          let was = subst (λ from. IsMidway (program_of b) (fixed_of b) from before) done so_far in
-          let step =
-            subst (λ fixed. Step fixed position (before.ops position) before after)
-              (same_fixed keeps) (rw is_at at known.step.ensures.steps) in
-          (keeps_on keeps known.step.ensures.keeps,
-            rw next (stays_midway position before after ready.is_given place was step),
-            omega only (known.step.ensures.near, keeps.count),
-            stays_marked position before after (omega only ready.fits.are_few.2) was marked step);
+      holds = bridge.but known.len.result (
+          simp known.len.ensures.value
+            (grind_qf only (known.if-start-value.is,
+                (simp known.len.ensures.value at (bridge.beside known.len.result index-holds)).0,
+                next_loop known.args.s.now.loops known.loop-index.index known.args.value
+                  known.item-open.result
+                  (got _ known.loop-index.index known.item-open.ensures.value)),
+              refl));
     })
 
-pub sweep-impl-Sweeper-sweep-returns-clause-sweeps :
-    goal.sweep-impl-Sweeper-sweep-returns-clause-sweeps-goal
-sweep-impl-Sweeper-sweep-returns-clause-sweeps known = λ _.
-    let later-loop = known.loop-later.invariant in
-    let (keeps, was, _, marked) = later-loop.holds in
-    let ready = known.requires.ready in
-    let inside = ready.is_indexed.0.has_any in
-    let counted = known.position-count.ensures.value in
-    let last : length known.args.b.old.ops + 1 - known.loop-later.later ≡ 1 = omega only (inside,
-      counted, known.loop-later-test.is, later-loop.stays (omega only (inside, counted))) in
-    let done = rw last at was in
-    let same : known.position-count.result ≡ length known.loop-later.b.ops =
-      omega only (counted, keeps.count) in
-    rw known.end-b (
-      is_swept ready keeps done marked.ops _
-        (rw same at (known.by_values.ensures.crosses (calls_descend ready keeps done))))
+pub sweep-lives-needed_until-returns : goal.sweep-lives-needed_until-returns-goal
+sweep-lives-needed_until-returns known =
+    let index-loop = known.loop-index.invariant in
+    let index-holds = index-loop.holds in
+    bridge.but known.len.result (
+      simp known.len.ensures.value
+        (omega only
+            ((simp known.len.ensures.value at (bridge.beside known.len.result index-holds)).0,
+              no_loop known.args.s.now.loops known.loop-index.index known.args.value (
+                omega only
+                  ((simp known.len.ensures.value at
+                      (bridge.beside known.len.result known.loop-index-test.is)).0,
+                    known.len.ensures.value))),
+          refl))
+
+pub sweep-lives-pair-returns-clause-sizes : goal.sweep-lives-pair-returns-clause-sizes-goal
+sweep-lives-pair-returns-clause-sizes known = bridge.but known.borrow-item_mut.new (
+    simp (known.item_mut.ensures.writes_back, known.end-value, known.end-s)
+      (finds_partner known.args.s.old known.args.index _ known.requires.rows.1
+          known.requires.lives.1,
+        refl))
+
+pub sweep-lives-pair-returns-clause-same : goal.sweep-lives-pair-returns-clause-same-goal
+sweep-lives-pair-returns-clause-same known =
+    let found = known.item_mut.ensures.value in
+    let old = tables known.args.s.old in
+    bridge.but known.borrow-item_mut.new (
+      simp (known.item_mut.ensures.writes_back, known.end-value, known.end-s)
+        (sets_end known.args.s.old known.args.index _ _ found refl refl refl
+            ∙ ap (λ end. record old { end = end })
+                (changes_nothing old.end known.args.index _
+                  (rw (got_or _ known.args.index no_life found) refl)),
+          refl))
+
+pub sweep-lives-prefer-returns-clause-sizes : goal.sweep-lives-prefer-returns-clause-sizes-goal
+sweep-lives-prefer-returns-clause-sizes known = bridge.but known.borrow-item_mut.new (
+    simp (known.item_mut.ensures.writes_back, known.end-value, known.end-s)
+      (keeps_partner known.args.s.old known.args.index _ _ known.item_mut.ensures.value refl, refl))
+
+pub sweep-lives-prefer-returns-clause-prefers : goal.sweep-lives-prefer-returns-clause-prefers-goal
+sweep-lives-prefer-returns-clause-prefers known = bridge.but known.borrow-item_mut.new (
+    simp (known.item_mut.ensures.writes_back, known.end-value, known.end-s)
+      (sets_register known.args.s.old known.args.index _ _ known.item_mut.ensures.value refl refl
+          refl,
+        refl))
+
+pub sweep-lives-reach-returns-clause-sizes : goal.sweep-lives-reach-returns-clause-sizes-goal
+sweep-lives-reach-returns-clause-sizes known = bridge.but known.borrow-item_mut.new (
+    simp (known.item_mut-life.ensures.writes_back, known.end-life, known.end-s)
+      (keeps_partner known.args.s.old known.args.index _ _ known.item_mut-life.ensures.value refl,
+        refl))
+
+pub sweep-lives-reach-returns-clause-reaches : goal.sweep-lives-reach-returns-clause-reaches-goal
+sweep-lives-reach-returns-clause-reaches known = grind (usual, elements)
+
+pub sweep-lives-share-returns-clause-sizes : goal.sweep-lives-share-returns-clause-sizes-goal
+sweep-lives-share-returns-clause-sizes known = bridge.but known.borrow-item_mut.new (
+    simp (known.item_mut.ensures.writes_back, known.end-value, known.end-s)
+      (keeps_partner known.args.s.old known.args.value _ _ known.item_mut.ensures.value refl, refl))
+
+pub sweep-lives-share-returns-clause-shares : goal.sweep-lives-share-returns-clause-shares-goal
+sweep-lives-share-returns-clause-shares known = grind (usual, elements)
+
+pub sweep-lives-start_at-returns-clause-starts :
+    goal.sweep-lives-start_at-returns-clause-starts-goal
+sweep-lives-start_at-returns-clause-starts known = grind (usual, elements)
+
+pub sweep-lives-write_at-returns-clause-writes :
+    goal.sweep-lives-write_at-returns-clause-writes-goal
+sweep-lives-write_at-returns-clause-writes known = grind (usual, elements)

@@ -2,246 +2,141 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Special cases for `all_analysis`; `SpecialCases.antt` says why.
-from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_smul
-from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra, Subalgebra-subring_class
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_comm_ring
-from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+-- Special cases for `all_rings` that rest on few modules; `SpecialCases.antt` says why.
+from mathlib.Algebra.Arithmetic.NatPrelude use has_lt as Nat-has_lt
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_ring,
-    DivisionSemiring-to_semiring, Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_monoid, SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_is_commutative
+    DivisionRing-to_division_semiring, DivisionSemiring-to_semiring, Semifield-to_comm_semiring
+from mathlib.Algebra.Group.Action.Defs use SemigroupAction-to_smul
+from mathlib.Algebra.Group.Defs use
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.Monoid use
+    AddCommMonoid, AddCommMonoid-to_add_monoid, Monoid-to_semigroup
 from mathlib.Algebra.Group.Subgroup.Defs use
-    AddSubgroup-normal_of_is_add_commutative, AddSubgroupClass-to_add_comm_group
-from mathlib.Algebra.Module.Pi use Pi-Function-has_module
+    AddSubgroupClass-to_add_comm_group, AddSubgroupClass-to_add_submonoid_class
+from mathlib.Algebra.GroupWithZero.Defs use MonoidWithZero-to_monoid
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.LinearMap.Defs use
+    LinearMapClass, SemilinearMapClass-to_mul_action_semi_hom_class
 from mathlib.Algebra.Module.Submodule.Defs use
-    SMulMemClass-to_module, Submodule, Submodule-smul_mem_class
-from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded
-from mathlib.Algebra.Ring.Defs use
-    NonAssocCommRing-to_non_assoc_comm_semiring, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocCommSemiring-to_non_assoc_semiring, NonAssocRing-to_non_assoc_semiring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocRing-to_add_comm_group, Ring-to_non_assoc_ring
-from mathlib.Algebra.Star.Basic use StarModule, StarRing, conj
-from mathlib.Algebra.Star.Subalgebra use
-    StarSubalgebra, StarSubalgebra-coded, StarSubalgebra-set_like, StarSubalgebra-set_like-sort,
-    StarSubalgebra-smul_mem_class, StarSubalgebra-subring_class
-from mathlib.Analysis.CStarAlgebra.Classes use
-    CStarAlgebra-to_cstar_ring, CStarAlgebra-to_non_unital_cstar_algebra, CStarAlgebra-to_star_ring,
-    CommCStarAlgebra-to_cstar_algebra, CommCStarAlgebra-to_normed_comm_ring,
-    NonUnitalCStarAlgebra-to_non_unital_normed_ring
-from mathlib.Analysis.Convex.Contractible use RealTopologicalVectorSpace-contractible_space
-from mathlib.Analysis.InnerProductSpace.Basic use RcLike-inner_product_space
-from mathlib.Analysis.InnerProductSpace.Defs use
-    InnerProductSpace, InnerProductSpace-to_normed_space
-from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace, PiLp-inner_product_space
-from mathlib.Analysis.InnerProductSpace.Projection.Basic use
-    Submodule-HasOrthogonalProjection-of_complete_space
-from mathlib.Analysis.Normed.Field.Basic use
-    DenselyNormedField-to_normed_field, NormedDivisionRing-to_metric_space, NormedField,
-    NormedField-to_field, Real-densely_normed_field
-from mathlib.Analysis.Normed.Group.Defs use NormedAddCommGroup, NormedAddCommGroup-to_metric_space
-from mathlib.Analysis.Normed.Group.Real use Real-normed_add_comm_group
-from mathlib.Analysis.Normed.Lp.PiLp use PiLp-normed_add_comm_group, PiLp-topological_space
-from mathlib.Analysis.Normed.Module.Basic use NormedAlgebra, NormedAlgebra-to_algebra
-from mathlib.Analysis.Normed.Module.Convex use NormedSpace-path_connected_space
-from mathlib.Analysis.Normed.Ring.Basic use
-    RingHomIsometric, SeminormedRing, Subalgebra-seminormed_ring, SubringClass-to_seminormed_ring
-from mathlib.Analysis.RcLike.Basic use RcLike
+    SMulMemClass-to_module, Submodule, Submodule-add_subgroup_class, Submodule-coded,
+    Submodule-set_like, Submodule-set_like-sort, Submodule-smul_mem_class
+from mathlib.Algebra.Order.GroupWithZero.Canonical use
+    LinearOrderedCommMonoidWithZero-to_linear_order
+from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair
+from mathlib.Algebra.Ring.Defs use Ring, Semiring, Semiring-to_monoid_with_zero
+from mathlib.Algebra.Star.Basic use conj
+from mathlib.Base.Codes use ℕ_coded
 from mathlib.Basic.Complex.Basic use ℂ
-from mathlib.Basic.Countable.Defs use Countable
-from mathlib.Basic.EnnReal.Basic use EnnReal-comm_semiring, fact_one_le_two_ennreal
-from mathlib.Basic.Real.Basic use ℝ
-from mathlib.Core.Core use PSum-coded
-from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.GroupTheory.Coset.Defs use QuotientAddGroup-has_quotient_add_subgroup
+from mathlib.Basic.EnnReal.Basic use EnnReal-comm_semiring, ℝ≥0∞
+from mathlib.Basic.FunLike.Basic use FunLike
+from mathlib.Basic.Logic.Basic use Fact
+from mathlib.Basic.NnReal.Defs use NnReal-semifield, ℝ≥0
+from mathlib.Basic.Real.Basic use Real-has_nat_cast, ℝ
+from mathlib.Data.Nat.Cast.Defs use of_nat_at_least_two
+from mathlib.Data.Nat.Init use AtLeastTwo
+from mathlib.GroupTheory.GroupAction.Hom use MulActionHomClass
 from mathlib.Instances.Parts.Algebra use fields, modules
-from mathlib.Instances.Parts.Analysis use
-    complex_numbers, inner_product_basics, normed_products, real_numbers
-from mathlib.Instances.Parts.Base use coded_types
-from mathlib.Instances.Parts.Ring use star_rings, subalgebras, submodules
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.Prelude.Base use Coded, ↥◌, ◌⊎◌
-from mathlib.Topology.Algebra.Group.Quotient use
-    QuotientAddGroup-t3_space, QuotientAddGroup-topological_space
-from mathlib.Topology.Bases use
-    SecondCountableTopology, TopologicalSpace-Countable-to_separable_space,
-    TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-second_countable_topology_forall,
-    TopologicalSpace-second_countable_topology_prod, TopologicalSpace-separable_space_sum
-from mathlib.Topology.Connected.PathConnected use PathConnectedSpace
-from mathlib.Topology.Defs.Basic use TopologicalSpace
-from mathlib.Topology.EMetricSpace.Defs use
-    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space, Subtype-emetric_space
-from mathlib.Topology.GDelta.MetrizableSpace use t4_space_of_metrizable_space
-from mathlib.Topology.Homotopy.Contractible use ContractibleSpace
-from mathlib.Topology.Instances.AddCircle.Defs use AddCircle
-from mathlib.Topology.Instances.ZMultiples use Int-discrete_topology_subtype_real
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
-from mathlib.Topology.MetricSpace.Polish use
-    PolishSpace, PolishSpace-to_is_completely_metrizable_space,
-    PolishSpace-to_second_countable_topology, polish_space_of_separable_of_completely_metrizable
-from mathlib.Topology.MetricSpace.ProperSpace use
-    ProperSpace, complete_of_proper, second_countable_of_proper
-from mathlib.Topology.Metrizable.Basic use MetrizableSpace
-from mathlib.Topology.Metrizable.CompletelyMetrizable use
-    IsCompletelyMetrizableSpace-discrete, IsCompletelyMetrizableSpace-pi_countable,
-    IsCompletelyMetrizableSpace-prod, IsCompletelyMetrizableSpace-sum,
-    MetricSpace-to_is_completely_metrizable_space
-from mathlib.Topology.Order.Defs use DiscreteTopology
-from mathlib.Topology.Separation.CompletelyRegular use
-    Pi-t35_space, T35Space-t3_space, T4Space-t35_space
-from mathlib.Topology.Separation.Regular use T3Space
-mod AddSubgroup where
-  pub from mathlib.Topology.Algebra.OpenSubgroup.AddSubgroup use is_closed_of_discrete_topology
-mod FiniteDimensional where
-  pub from mathlib.Topology.Algebra.Module.FiniteDimension.FiniteDimensional use complete
-mod NormedSpace where
-  pub from mathlib.Analysis.Normed.Module.Convex.NormedSpace use path_connected_space
-mod QuotientAddGroup where
-  pub from mathlib.Topology.Algebra.Group.Quotient.QuotientAddGroup use t3_space
-mod RealTopologicalVectorSpace where
-  pub from mathlib.Analysis.Convex.Contractible.RealTopologicalVectorSpace use contractible_space
-mod RingHomIsometric where
-  pub from mathlib.Analysis.CStarAlgebra.Basic.RingHomIsometric use star_ring_end
-mod SubalgebraClass where
-  pub from mathlib.Analysis.Normed.Module.Basic.SubalgebraClass use to_normed_algebra
+from mathlib.Instances.Parts.Ring use complex_field, real_field
+from mathlib.Order.RelClasses use IsWellOrder, Nat-well_founded_lt, is_well_order_lt
+from mathlib.Prelude.Base use Coded, OfNat, ℕ, ↥◌, ◌<ᵖ◌
+from mathlib.RingTheory.Noetherian.Basic use
+    Module-IsNoetherian-finite, is_noetherian_of_is_noetherian_ring_of_finite
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing, is_noetherian_submodule'
+mod DFunLike where
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+mod Fact where
+  pub from mathlib.Basic.Logic.Basic.Fact use mk
+mod Module where
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub from mathlib.RingTheory.Noetherian.Basic.Module use IsNoetherian-finite
 
-pub mod Submodule where
-  pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule use HasOrthogonalProjection
+pub mod Nat where
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
 
-  pub mod HasOrthogonalProjection where
-    pub from mathlib.Analysis.InnerProductSpace.Projection.Basic.Submodule.HasOrthogonalProjection use
-        of_complete_space
+  pub mod Prime where
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use five, seven
 
-mod TopologicalSpace where
-  pub from mathlib.Topology.Metrizable.Urysohn.TopologicalSpace use
-      metrizable_space_of_t3_second_countable
+mod RingHom where
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
 
-pub mod ProperSpace where
-  instance pub polish_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃mX : MetricSpace X⦄ ⦃pX : ProperSpace X⦄ → PolishSpace X
-  polish_space = polish_space_of_separable_of_completely_metrizable
+mod RingHomInvPair where
+  pub from mathlib.Algebra.Star.Basic.RingHomInvPair use star_ring_end
 
-pub from ProperSpace use polish_space as ProperSpace-polish_space
+mod Root where
+  pub from mathlib.Data.Nat.Cast.Defs use of_nat_at_least_two
+  pub from mathlib.Order.RelClasses use is_well_order_lt
 
-pub mod Prod where
-  instance pub polish_space {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pX : PolishSpace X⦄ {Y : Type κ}
-      ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ ⦃pY : PolishSpace Y⦄
-      → PolishSpace (X × Y)
-  polish_space = polish_space_of_separable_of_completely_metrizable
+pub mod Nat where
+  instance pub fact_prime_five : Fact (Nat.Primeᵖ 5)
+  fact_prime_five = Fact.mk Nat.Prime.five
 
-pub from Prod use polish_space as Prod-polish_space
+  instance pub fact_prime_seven : Fact (Nat.Primeᵖ 7)
+  fact_prime_seven = Fact.mk Nat.Prime.seven
 
-pub mod Sum where
-  instance pub polish_space {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃pX : PolishSpace X⦄ {Y : Type κ}
-      ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ ⦃pY : PolishSpace Y⦄
-      → PolishSpace (X ⊎ Y)
-  polish_space = polish_space_of_separable_of_completely_metrizable
-
-pub from Sum use polish_space as Sum-polish_space
-
-pub mod Pi where
-  instance pub polish_space {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {X : ι → Type κ} ⦃cX : (i : ι) → Coded (X i)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃pX : (i : ι) → PolishSpace (X i)⦄
-      → PolishSpace ((i : ι) → X i)
-  polish_space = polish_space_of_separable_of_completely_metrizable
-
-pub from Pi use polish_space as Pi-polish_space
-
-pub mod DiscreteTopology where
-  instance pub polish_space {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ ⦃tX : TopologicalSpace X⦄ ⦃dX : DiscreteTopology X⦄
-      ⦃cntX : Countable X⦄
-      → PolishSpace X
-  polish_space = polish_space_of_separable_of_completely_metrizable
-
-pub from DiscreteTopology use polish_space as DiscreteTopology-polish_space
+pub from Nat use fact_prime_five as Nat-fact_prime_five
+pub from Nat use fact_prime_seven as Nat-fact_prime_seven
 
 pub mod Real where
-  instance pub contractible_space : ContractibleSpace ℝ
-  contractible_space = RealTopologicalVectorSpace.contractible_space
+  mod _ {n : ℕ} ⦃altn : AtLeastTwo n⦄ where
+    instance abbrev pub of_nat_at_least_two : OfNat ℝ n
+    of_nat_at_least_two = Root.of_nat_at_least_two
 
-pub from Real use contractible_space as Real-contractible_space
+pub from Real use of_nat_at_least_two as Real-of_nat_at_least_two
 
 pub mod Complex where
-  instance pub contractible_space : ContractibleSpace ℂ
-  contractible_space = RealTopologicalVectorSpace.contractible_space
+  mod _ {n : ℕ} ⦃altn : AtLeastTwo n⦄ where
+    instance abbrev pub of_nat_at_least_two : OfNat ℂ n
+    of_nat_at_least_two = Root.of_nat_at_least_two
 
-  instance pub path_connected_space : PathConnectedSpace ℂ
-  path_connected_space = NormedSpace.path_connected_space
+pub from Complex use of_nat_at_least_two as Complex-of_nat_at_least_two
 
-pub from Complex use contractible_space as Complex-contractible_space
-pub from Complex use path_connected_space as Complex-path_connected_space
+pub mod NnReal where
+  mod _ {n : ℕ} ⦃altn : AtLeastTwo n⦄ where
+    instance abbrev pub of_nat_at_least_two : OfNat ℝ≥0 n
+    of_nat_at_least_two = Root.of_nat_at_least_two
 
-pub mod EuclideanSpace where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ where
-    instance pub contractible_space : ContractibleSpace (EuclideanSpace ℝ ι)
-    contractible_space = RealTopologicalVectorSpace.contractible_space
+pub from NnReal use of_nat_at_least_two as NnReal-of_nat_at_least_two
 
-    instance pub path_connected_space : PathConnectedSpace (EuclideanSpace ℝ ι)
-    path_connected_space = NormedSpace.path_connected_space
+pub mod EnnReal where
+  mod _ {n : ℕ} ⦃altn : AtLeastTwo n⦄ where
+    instance abbrev pub of_nat_at_least_two : OfNat ℝ≥0∞ n
+    of_nat_at_least_two = Root.of_nat_at_least_two
 
-pub from EuclideanSpace use contractible_space as EuclideanSpace-contractible_space
-pub from EuclideanSpace use path_connected_space as EuclideanSpace-path_connected_space
+pub from EnnReal use of_nat_at_least_two as EnnReal-of_nat_at_least_two
+
+pub mod Nat where
+  instance pub is_well_order_lt : IsWellOrder ℕ ◌<ᵖ◌
+  is_well_order_lt = Root.is_well_order_lt
+
+pub from Nat use is_well_order_lt as Nat-is_well_order_lt
 
 pub mod Submodule where
-  pub mod HasOrthogonalProjection where
-    instance pub of_finite_dimensional {ℓ κ} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃rc𝕜 : RcLike 𝕜⦄
-        ⦃gE : NormedAddCommGroup E⦄ ⦃ip𝕜E : InnerProductSpace 𝕜 E⦄ (K : Submodule 𝕜 E)
-        ⦃fd : FiniteDimensional 𝕜 (↥ K)⦄
-        → Submodule.HasOrthogonalProjection K
-    of_finite_dimensional {𝕜} K =
-        Submodule.HasOrthogonalProjection.of_complete_space K
-          ⦃cplEK = FiniteDimensional.complete 𝕜 (↥ K)⦄
+  instance pub module_finite_of_is_noetherian_ring {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃finRM : Module.Finite R M⦄
+      (N : Submodule R M)
+      → Module.Finite R (↥ N)
+  module_finite_of_is_noetherian_ring {R} {M} N =
+      let instance i = is_noetherian_of_is_noetherian_ring_of_finite R M in
+      Module.IsNoetherian-finite R (↥ N)
 
-pub from Submodule.HasOrthogonalProjection use
-    of_finite_dimensional as Submodule-HasOrthogonalProjection-of_finite_dimensional
+pub from Submodule use
+    module_finite_of_is_noetherian_ring as Submodule-module_finite_of_is_noetherian_ring
 
-pub mod Pi where
-  instance pub metrizable_space {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ {X : ι → Type κ} ⦃cX : (i : ι) → Coded (X i)⦄
-      ⦃tX : (i : ι) → TopologicalSpace (X i)⦄ ⦃mX : (i : ι) → MetrizableSpace (X i)⦄
-      ⦃scX : (i : ι) → SecondCountableTopology (X i)⦄
-      → MetrizableSpace ((i : ι) → X i)
-  metrizable_space = TopologicalSpace.metrizable_space_of_t3_second_countable _
+pub mod LinearMapClass where
+  instance pub mul_action_hom_class {ℓ κ μ ν} :
+      {F : Type ℓ} ⦃cF : Coded F⦄ {R : Type κ} ⦃cR : Coded R⦄ {M : Type μ} ⦃cM : Coded M⦄
+      {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃mN : AddCommMonoid N⦄
+      ⦃modM : Module R M⦄ ⦃modN : Module R N⦄ ⦃flF : FunLike F M N⦄ ⦃lF : LinearMapClass F R M N⦄
+      → MulActionHomClass F R M N
+  unfolding DFunLike.coe
+  mul_action_hom_class {R} = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}
 
-pub from Pi use metrizable_space as Pi-metrizable_space
+pub from LinearMapClass use mul_action_hom_class as LinearMapClass-mul_action_hom_class
 
 pub mod Complex where
-  instance pub conj_isometric : RingHomIsometric (conj ℂ)
-  conj_isometric = RingHomIsometric.star_ring_end
+  instance pub conj_inv_pair : RingHomInvPair (conj ℂ) (conj ℂ)
+  conj_inv_pair = RingHomInvPair.star_ring_end
 
-pub from Complex use conj_isometric as Complex-conj_isometric
-
-pub mod Subalgebra where
-  instance abbrev pub normed_algebra {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄
-      ⦃rE : SeminormedRing E⦄ ⦃alg𝕜E : NormedAlgebra 𝕜 E⦄ (S : Subalgebra 𝕜 E)
-      → NormedAlgebra 𝕜 (↥ S)
-  normed_algebra S = SubalgebraClass.to_normed_algebra S
-
-pub from Subalgebra use normed_algebra as Subalgebra-normed_algebra
-
-pub mod StarSubalgebra where
-  instance abbrev pub normed_algebra {ℓ κ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃f𝕜 : NormedField 𝕜⦄ ⦃s𝕜 : StarRing 𝕜⦄
-      ⦃rE : SeminormedRing E⦄ ⦃sE : StarRing E⦄ ⦃alg𝕜E : NormedAlgebra 𝕜 E⦄ ⦃smE : StarModule 𝕜 E⦄
-      (S : StarSubalgebra 𝕜 E)
-      → NormedAlgebra 𝕜 (↥ S)
-  normed_algebra S = SubalgebraClass.to_normed_algebra S
-
-pub from StarSubalgebra use normed_algebra as StarSubalgebra-normed_algebra
-
-pub mod AddCircle where
-  instance pub t3_space : (p : ℝ) → T3Space (AddCircle p)
-  t3_space p = QuotientAddGroup.t3_space _ ⦃hN = AddSubgroup.is_closed_of_discrete_topology⦄
-
-pub from AddCircle use t3_space as AddCircle-t3_space
+pub from Complex use conj_inv_pair as Complex-conj_inv_pair

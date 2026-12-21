@@ -1,15 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Equality of integers is decidable, so it is a proposition.
-
-from RattleIntegers.Integer use ℤ
-from native.Decide use ℕ_discrete
-from native.Nat use ℕ_set
-from std.HLevel use Discrete
-
-pub ℤ_discrete : Discrete ℤ
-ℤ_discrete = hlevel ℕ_discrete
-
-pub ℤ_set : IsSet ℤ
-ℤ_set = hlevel ℕ_set
+-- Short names for tests on natural numbers, and for facts on powers of two.
+pub from RattleSep.Proofs.Ieee.Numbers use eqb→eq, ltb→lt, pow-add, pow-lt, pow_mono, pow_pos
+pub from RattleTriples.Tests use T
+pub from native.Bool use eqb, leb, ltb

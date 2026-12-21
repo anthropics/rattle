@@ -1,230 +1,338 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A list that is indexed by `u32`. Adding to it aborts if there is no room for another index.
+//! Closed types, witnesses and instances, evaluated as in the semantics' `Types.antt`.
+//!
+//! Each thread has one table of them. While a function is being optimized its terms are indices into
+//! that table, so two of its types are the same if they are `==`.
 
-ghost { from RattleLanguage.Options use repeat };
-ghost { from RattleLemmas.Options use IfSome, MatchOption };
-ghost { from native.List use get_elem? as slice_get, set };
+ghost { from Rattle.layout.specs.Internal.Functions use IsRightIn };
+ghost { from Rattle.layout.specs.Sources use Declares };
+ghost { from Rattle.mir.specs.Items use generics_of };
+ghost { from Rattle.mir.specs.Meaning use ty_of };
+ghost { from Rattle.mir_library.specs.Ordered use IsDeclaredInOrder };
+ghost {
+  from Rattle.mir_optimizer.specs.Terms use
+    AreBelow, AreTrueIn, HasArguments, HasContext, HasSize, HasTerms, IsAccepting, IsFactBelow,
+    IsHead, IsInOrder, IsTrueIn, IsTypeBelow, KeepsItems, Known, Knows, Learns, MapsBelow, Means,
+    SameItems, StaysAccepting, count_of, value_of, with_terms
+};
+ghost { from RattleDenotation.Context use concrete };
+ghost { from RattleLanguage.Syntax use generic };
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Quantifiers use All };
+ghost { from RattleLemmas.Tests use IsFalse, IsTrue };
+ghost { from native.List use get_elem? as slice_get };
 
-use base::checked;
-use mir::Element;
+mod compare;
+mod constants;
+mod embedding;
+mod evaluate;
+mod exposed;
+mod fact;
+mod fields;
+mod import;
+mod interner;
+mod kinds;
+mod node;
+mod output;
+mod shape;
+
+use crate::table::Table;
+use base::{ItemId, SmallVec, checked};
+pub use compare::is_same_term;
+pub use constants::{Held, Wanted, find_constant};
+pub use embedding::Embeddings;
+pub use exposed::{exposed_by, handed_by};
+use fact::Fact;
+pub use fact::Size;
+pub use fields::holds_too_many;
+use interner::Interner;
+pub use kinds::{
+    array_length, inside_uninit, is_maybe_uninit, is_restricted, is_vector, lanes_of, length_of,
+    part_of_table,
+};
+use layout::Layouts;
+use limits::CompilationConfig;
+use mir::{Declaration, Generics, TermIndex, Ty};
+use mir_library::Declarations;
+pub use node::{Head, Instance, mix};
+use node::{Node, function_hash};
+pub use output::{Mentioned, as_known, describe};
+pub use shape::Sizes;
+use std::collections::HashMap;
 use std::marker::Model;
+use std::mem::replace;
+
+pub type TermId = u32;
+
+/// The values of a function's parameters and terms.
+pub type Environment = Table<TermId>;
 
 #[derive(Drop)]
-pub struct Table<T> {
-    items: Vec<T>,
+pub struct Terms<'a> {
+    declarations: &'a Declarations,
+    interner: Interner,
+    layouts: Layouts<'a>,
+
+    facts: Table<Fact>,
+    /// Where to look for a fact, by a hash of what it is about.
+    by_key: HashMap<u64, u32>,
+
+    /// Kept between uses, since its table is as long as the table of terms.
+    spare: Mentioned,
+
+    has_refused: bool,
     ghost invariant: {
-        length items < 2 ^ 32
+        All (IsFactBelow (length interner)) facts
+          × MapsBelow (length facts) by_key
+          × Knows
+              (declarations.now.items, interner, has_refused)
+              λ c. AreTrueIn c facts × IsRightIn layouts c.declarations
     },
+    ghost in_order: { IsInOrder interner },
 }
 
-impl<T> Model for Table<T> {
-    ghost Value = { List T };
+impl<'a> Model for Terms<'a> {
+    ghost Value = { Known };
 
-    ghost Table = {
-        λ items. items
+    ghost Terms = {
+        λ declarations interner layouts facts by_key spare has_refused. (declarations.now.items, interner, has_refused)
     };
 }
 
-/// Some neighboring items of a table.
-#[derive(Clone, Copy)]
-pub struct Span {
-    pub start: u32,
-    pub end: u32,
-}
-
-impl Span {
-    #[inline]
-    pub fn len(self) -> u32
-        requires { self.start ≤ self.end }
-        ensures { result ≡ self.end - self.start }
+impl<'a> Terms<'a> {
+    pub fn new(declarations: &'a Declarations) -> Self
+        ensures items { result.0 ≡ declarations.now.items }
+        ensures accepting { IsAccepting result }
     {
-        self.end - self.start
-    }
-
-    #[inline]
-    pub fn nth(self, index: u32) -> Option<u32>
-        requires { self.start ≤ self.end }
-        ensures { IfSome result λ it. (it ≡ self.start + index) × (it < self.end) }
-    {
-        if index < self.len() {
-            Some(self.start + index)
-        } else {
-            None
-        }
-    }
-}
-
-impl<T: Copy> Table<T> {
-    pub fn new() -> Self
-        ensures { result ≡ [] }
-    {
-        Table { items: Vec::new() }
-    }
-
-    /// It takes this many items before it grows.
-    pub fn with_room(room: u32) -> Self
-        ensures { result ≡ [] }
-    {
-        Table {
-            items: Vec::with_capacity(room as usize),
+        Terms {
+            declarations,
+            interner: Interner::new(),
+            layouts: Layouts::with_capacity(0),
+            facts: Table::new(),
+            by_key: HashMap::new(),
+            spare: Mentioned::new(),
+            has_refused: false,
         }
     }
 
-    pub fn filled(len: u32, value: T) -> Self
-        ensures { result ≡ repeat len value }
+    /// Another table, with the same declarations and no terms. It doesn't allocate.
+    pub fn blank(&self) -> Self
+        ensures { SameItems self.now result }
     {
-        let mut items = Vec::with_capacity(len as usize);
-        for counter in 0..len {
-            items.push(value);
-        }
-        Table { items }
+        Terms::new(self.declarations)
+    }
+
+    pub fn declarations(&self) -> &'a Declarations
+        ensures { result.now.items ≡ self.now.0 }
+    {
+        self.declarations
+    }
+
+    /// Gives up on the function at hand, which then stays as it is. What follows promises nothing.
+    #[cold]
+    pub fn refuse(&mut self)
+        ensures learns { Learns self.old self.new λ _. ⊥ }
+        ensures items { KeepsItems self.old self.new }
+    {
+        self.has_refused = true;
     }
 
     #[inline]
-    pub fn len(&self) -> u32
-        ensures { result ≡ length self.now }
+    pub fn require(&mut self, holds: bool)
+        ensures learns { Learns self.old self.new λ _. IsTrue holds }
+        ensures items { KeepsItems self.old self.new }
     {
-        self.items.len() as u32
-    }
-
-    #[inline]
-    pub fn item(&self, index: u32) -> T
-        requires { index < length self.now }
-        ensures { slice_get self.now index ≡ Some result }
-    {
-        self.items[index as usize]
-    }
-
-    #[inline]
-    pub fn put(&mut self, index: u32, value: T)
-        requires { index < length self.old }
-        ensures { self.new ≡ set self.old index value }
-    {
-        self.items[index as usize] = value;
-    }
-
-    #[inline]
-    pub fn try_get(&self, index: u32) -> Option<T>
-        ensures { result ≡ slice_get self.now index }
-    {
-        self.items.as_slice().get(index as usize).copied()
-    }
-
-    /// Returns the item's index.
-    #[inline]
-    pub fn push(&mut self, value: T) -> u32
-        ensures index { result ≡ length self.old }
-        ensures items { self.new ≡ self.old ++ [ value ] }
-        ensures room { result + 1 < 2 ^ 32 }
-    {
-        let index = next_index(self.items.len());
-        self.items.push(value);
-        index
-    }
-
-    #[inline]
-    pub fn pop(&mut self) -> Option<T>
-        ensures {
-            MatchOption result
-              ((self.old ≡ []) × (self.new ≡ []))
-              λ last. self.old ≡ self.new ++ [ last ]
-        }
-    {
-        self.items.pop()
-    }
-
-    #[inline]
-    pub fn truncate(&mut self, len: u32)
-        ensures { self.new ≡ take len self.old }
-    {
-        self.items.truncate(len as usize);
-    }
-
-    /// The index of the item that has this many after it.
-    #[inline]
-    pub fn from_end(&self, count: u32) -> u32
-        requires { count < length self.now }
-        ensures { result + count + 1 ≡ length self.now }
-    {
-        self.len() - count - 1
-    }
-
-    /// The items from `start` on.
-    #[inline]
-    pub fn since(&self, start: u32) -> Span
-        requires { start ≤ length self.now }
-        ensures { result ≡ record { start = start; end = length self.now } }
-    {
-        Span {
-            start,
-            end: self.len(),
+        if !holds {
+            self.refuse();
         }
     }
 
+    /// Whether nothing has been refused.
+    pub fn accepts(&self) -> bool
+        ensures context { IsTrue result → HasContext self.now }
+        ensures refused { IsFalse result → Knows self.now λ _. ⊥ }
+    {
+        !self.has_refused
+    }
+
+    pub fn limits(&self) -> CompilationConfig
+        ensures limits { result ≡ self.now.0.0 }
+        ensures context { IsAccepting self.now → HasContext self.now }
+    {
+        self.declarations.limits()
+    }
+
     #[inline]
-    pub fn as_slice(&self) -> &[T]
-        ensures { result.now ≡ self.now }
+    fn max_type_depth(&self) -> u32
+        ensures { Knows self.now λ c. c.declarations.limits.max_type_depth ≡ result }
     {
-        self.items.as_slice()
+        self.limits().max_type_depth()
     }
-}
 
-impl Table<u32> {
-    /// Adds zeros until the table has the index.
-    pub fn reach(&mut self, index: u32)
-        ensures more { (more : List ℕ) × (self.new ≡ self.old ++ more) }
-        ensures reaches { index < length self.new }
+    pub fn count(&self) -> u32
+        ensures { result ≡ count_of self.now }
     {
-        let len = next_index(index as usize) as usize + 1;
-        let lacking = len.saturating_sub(self.items.len());
-        if lacking > 0 {
-            self.items.append(&mut vec![0; lacking]);
+        checked::to_u32(self.interner.len())
+    }
+
+    /// All look-ups go through this.
+    #[inline]
+    fn node(&self, term: TermId) -> &Node
+        requires { term < count_of self.now }
+        ensures item { slice_get self.now.1 term ≡ Some result.now }
+        ensures head { IsHead result.now.head }
+        ensures arguments { AreBelow term result.now.arguments }
+        ensures count { HasArguments result.now.head (length result.now.arguments) }
+        ensures means {
+            Knows self.now λ c. Means c term result.now.head result.now.arguments
+        }
+    {
+        self.interner.get(term)
+    }
+
+    /// A term's head, and a copy of its arguments.
+    pub fn unpack(&self, term: TermId) -> (Head, SmallVec<TermId>)
+        requires { term < count_of self.now }
+        ensures head { IsHead result.0 }
+        ensures arguments { AreBelow (count_of self.now) result.1 }
+        ensures count { HasArguments result.0 (length result.1) }
+        ensures means { Knows self.now λ c. Means c term result.0 result.1 }
+    {
+        let node = self.node(term);
+        (node.head, SmallVec::from_slice(node.arguments.as_slice()))
+    }
+
+    #[inline]
+    pub fn head(&self, term: TermId) -> Head
+        requires { term < count_of self.now }
+        ensures head { IsHead result }
+        ensures means { Knows self.now λ c. (arguments : List ℕ) × Means c term result arguments }
+    {
+        self.node(term).head
+    }
+
+    /// It is the same on every thread and in every crate.
+    pub fn instance_hash(&self, instance: Instance) -> u64
+        requires { instance.term < count_of self.now }
+    {
+        let mut hash = function_hash(instance.function);
+        for argument in self.arguments(instance.term) {
+            hash = mix(hash, self.node(*argument).hash);
+        }
+        hash
+    }
+
+    /// How deeply its arguments nest.
+    pub fn depth(&self, term: TermId) -> u32
+        requires { term < count_of self.now }
+    {
+        self.node(term).depth
+    }
+
+    pub fn arguments(&self, term: TermId) -> &[TermId]
+        requires { term < count_of self.now }
+        ensures { AreBelow (count_of self.now) result.now }
+    {
+        self.node(term).arguments.as_slice()
+    }
+
+    #[inline]
+    pub fn to_ty(&self, term: TermId) -> Ty
+        requires { term < count_of self.now }
+        ensures has { IsTypeBelow (count_of self.now) result }
+        ensures value { Knows self.now λ c. concrete c (ty_of result) ≡ value_of c term }
+    {
+        match self.head(term) {
+            Head::Scalar(ty) => ty,
+            _ => Ty::Term(term),
         }
     }
-}
 
-/// The index of an item that is added to this many. It aborts if that leaves no room to count them.
-#[inline]
-pub fn next_index(len: usize) -> u32
-    requires { len < 2 ^ 63 }
-    ensures index { result ≡ len }
-    ensures room { len + 1 < 2 ^ 32 }
-{
-    checked::to_u32(len + 1) - 1
-}
-
-/// Like `items[index]`, with a contract that suits lists.
-#[inline]
-pub fn at<T>(items: &[T], index: usize) -> &T
-    requires { index < length items.now }
-    ensures { slice_get items.now index ≡ Some result.now }
-{
-    &items[index]
-}
-
-#[inline]
-pub fn try_u32(count: usize) -> Option<u32>
-    ensures { IfSome result λ it. it ≡ count }
-{
-    if count <= u32::MAX as usize {
-        Some(count as u32)
-    } else {
-        None
+    fn find(&self, hash: u64) -> Option<TermId>
+        ensures { IfSome result λ term. term < count_of self.now }
+    {
+        self.interner.find(hash)
     }
-}
 
-/// `Iterator::nth`, with a contract.
-pub fn nth<'a, T: Element<'a>>(mut list: mir::List<'a, T>, index: u32) -> Option<T>
-    ensures { IfSome result λ item. slice_get list index ≡ Some item }
-{
-    let mut left = index;
-    while let Some(item) = list.next() {
-        if left == 0 {
-            return Some(item);
+    fn intern(&mut self, head: Head, arguments: &[TermId]) -> TermId
+        requires head { IsHead head }
+        requires arguments { AreBelow (count_of self.old) arguments.now }
+        requires count { HasArguments head (length arguments.now) }
+        ensures learns { Learns self.old self.new λ c. Means c result head arguments.now }
+        ensures items { KeepsItems self.old self.new }
+        ensures accepting { StaysAccepting self.old self.new }
+        ensures has { result < count_of self.new }
+    {
+        self.interner.intern(head, arguments)
+    }
+
+    fn declaration(&self, id: ItemId) -> Option<Declaration<'a>>
+        ensures declared { Knows self.now λ c. IfSome result (Declares c.declarations id) }
+        ensures in_order { IfSome result IsDeclaredInOrder }
+    {
+        Some(self.declarations.items().find(id)?.declaration())
+    }
+
+    #[inline]
+    fn recall(&self, key: u64) -> Option<Fact>
+        ensures has { IfSome result (IsFactBelow (count_of self.now)) }
+        ensures holds { Knows self.now λ c. IfSome result (IsTrueIn c) }
+    {
+        let index = *self.by_key.get(&key)?;
+        Some(self.facts.item(index))
+    }
+
+    fn remember(&mut self, key: u64, fact: Fact)
+        requires has { IsFactBelow (count_of self.old) fact }
+        requires holds { Knows self.old λ c. IsTrueIn c fact }
+        ensures { self.new ≡ self.old }
+    {
+        let index = self.facts.push(fact);
+        self.by_key.insert(key, index);
+    }
+
+    fn take_spare(&mut self) -> Mentioned
+        ensures terms { self.new ≡ self.old }
+        ensures empty { (result.numbering.items ≡ []) × (result.written ≡ []) }
+    {
+        let mut spare = replace(&mut self.spare, Mentioned::new());
+        spare.clear();
+        spare
+    }
+
+    fn keep_spare(&mut self, spare: Mentioned)
+        ensures { self.new ≡ self.old }
+    {
+        self.spare = spare;
+    }
+
+    /// Whether a layout has given up. The next one starts afresh.
+    fn forget_if_spent(&mut self) -> bool
+        ensures { self.new ≡ self.old }
+    {
+        if !self.layouts.gave_up() {
+            return false;
         }
-        left -= 1;
+        self.layouts.clear();
+        true
     }
-    None
+
+    /// The size of one of a function's terms.
+    fn lay_out(&mut self, generics: &Generics<'_>, index: TermIndex) -> Option<Size>
+        ensures terms { self.new ≡ self.old }
+        ensures size {
+            Knows self.old λ c. (terms : List ℕ)
+              → HasTerms c (generics_of generics.now) [] terms
+              → IfSome result (HasSize (with_terms c terms) (generic index))
+        }
+    {
+        fields::load_size(
+            &mut self.layouts,
+            self.declarations.items(),
+            generics,
+            index,
+        )
+    }
 }

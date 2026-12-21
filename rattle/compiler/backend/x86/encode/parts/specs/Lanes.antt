@@ -1,261 +1,208 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The parts of the operations on lanes.
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.machine.types use Float, FloatUn, Reg, Vreg, Width
+-- The bytes of an instruction's parts, laid before `rest`: what `emit` writes.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from Rattle.machine.types use Scale
 from Rattle.parts.types use Operands, Parts, Prefix, Trailer
-from Rattle.x64.types use
-    Rm, ShiftOp, vector-FloatLaneOp as FloatLaneOp, vector-LaneOp as LaneOp,
-    vector-PackedOp as PackedOp, vector-Whole as Whole
-from native.Bool use eqb
-from std.Bool use Bool, cond, false, true
+from Rattle.x64.types use Mem-Type as Mem, Rm
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLemmas.Integers use extent
+from RattleLemmas.Widths use of_bool, of_ℤ, w32
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, ◌∷◌
 
-abbrev pub between : Prefix → ℕ → ℕ → Vreg → Trailer → Parts
-between p o r x t = record {
-  prefix = p;
-  force_rex = false;
-  rex_w = false;
-  opcode = o;
-  operands = Operands.ModRm r (Rm.Reg (record { n = x.n }));
-  tail = t;
-}
+unfoldable pub little : ℕ → ℕ → List ℕ → List ℕ
+little zero v rest = rest
+little (suc n) v rest = v % 256 ∷ little n (v / 256) rest
 
-abbrev pub missing : Parts
-missing = record {
-  prefix = Prefix.Bare;
-  force_rex = false;
-  rex_w = false;
-  opcode = 0;
-  operands = Operands.Missing;
-  tail = Trailer.None;
-}
+abbrev pub fields : ℕ → ℕ → ℕ → ℕ
+fields top middle low = top * 64 + middle % 8 * 8 + low % 8
 
--- one of four, by the width
-abbrev pub by_width : Width → ℕ → ℕ → ℕ → ℕ → ℕ
-by_width Width.W8 a b c d = a
-by_width Width.W16 a b c d = b
-by_width Width.W32 a b c d = c
-by_width Width.W64 a b c d = d
+-- the numbers whose high bits REX.R, REX.X and REX.B hold
+abbrev pub mem_numbers : ℕ → Mem → ℕ × ℕ × ℕ
+mem_numbers r (Mem.Base b d) = (r, 0, b.n)
+mem_numbers r (Mem.Indexed b i k d) = (r, i.n, b.n)
+mem_numbers r (Mem.Scaled i k d) = (r, i.n, 0)
 
--- 0 where the operation has no bytes at that width
-abbrev pub lane_opcode : LaneOp → Width → ℕ
-lane_opcode LaneOp.Add w = by_width w 0x0ffc 0x0ffd 0x0ffe 0x0fd4
-lane_opcode LaneOp.Sub w = by_width w 0x0ff8 0x0ff9 0x0ffa 0x0ffb
-lane_opcode LaneOp.Mul w = by_width w 0 0x0fd5 0x3840 0
-lane_opcode LaneOp.Eq w = by_width w 0x0f74 0x0f75 0x0f76 0x3829
-lane_opcode LaneOp.Gt w = by_width w 0x0f64 0x0f65 0x0f66 0x3837
-lane_opcode LaneOp.MinSigned w = by_width w 0x3838 0x0fea 0x3839 0
-lane_opcode LaneOp.MaxSigned w = by_width w 0x383c 0x0fee 0x383d 0
-lane_opcode LaneOp.MinUnsigned w = by_width w 0x0fda 0x383a 0x383b 0
-lane_opcode LaneOp.MaxUnsigned w = by_width w 0x0fde 0x383e 0x383f 0
-lane_opcode LaneOp.UnpackLow w = by_width w 0x0f60 0x0f61 0x0f62 0x0f6c
-lane_opcode LaneOp.UnpackHigh w = by_width w 0x0f68 0x0f69 0x0f6a 0x0f6d
-lane_opcode LaneOp.AddClamped w = by_width w 0x0fdc 0x0fdd 0 0
-lane_opcode LaneOp.SubClamped w = by_width w 0x0fd8 0x0fd9 0 0
-lane_opcode LaneOp.AddClampedSigned w = by_width w 0x0fec 0x0fed 0 0
-lane_opcode LaneOp.SubClampedSigned w = by_width w 0x0fe8 0x0fe9 0 0
-lane_opcode LaneOp.Magnitude w = by_width w 0x381c 0x381d 0x381e 0
-lane_opcode LaneOp.Extend w = by_width w 0x3820 0x3823 0x3825 0
+abbrev pub rm_numbers : ℕ → Rm → ℕ × ℕ × ℕ
+rm_numbers r (Rm.Reg q) = (r, 0, q.n)
+rm_numbers r (Rm.Mem m) = mem_numbers r m
 
-abbrev pub over : Prefix → ℕ → Vreg → Rm → Trailer → Parts
-over p o d q t = cond (eqb o 0) missing (record {
-  prefix = p;
-  force_rex = false;
-  rex_w = false;
-  opcode = o;
-  operands = Operands.ModRm d.n q;
-  tail = t;
-})
+abbrev pub numbers : Operands → ℕ × ℕ × ℕ
+numbers Operands.None = (0, 0, 0)
+numbers (Operands.InOpcode r) = (0, 0, r)
+numbers (Operands.ModRm r p) = rm_numbers r p
+numbers (Operands.Rip r) = (r, 0, 0)
+numbers Operands.Missing = (0, 0, 0)
+numbers Operands.VexAlone = (0, 0, 0)
+numbers (Operands.Vex r s l p) = rm_numbers r p
 
-abbrev pub float_prefix : Float → Prefix
-float_prefix Float.F32 = Prefix.Bare
-float_prefix Float.F64 = Prefix.P66
+abbrev pub high_bits : ℕ × ℕ × ℕ → ℕ
+high_bits n = n.0 / 8 * 4 + n.1 / 8 * 2 + n.2 / 8
 
-abbrev pub float_opcode : FloatLaneOp → ℕ
-float_opcode FloatLaneOp.Add = 0x0f58
-float_opcode FloatLaneOp.Mul = 0x0f59
-float_opcode FloatLaneOp.Sub = 0x0f5c
-float_opcode FloatLaneOp.Div = 0x0f5e
-float_opcode (FloatLaneOp.Of u) = 0x0f51
-float_opcode FloatLaneOp.Min = 0x0f5d
-float_opcode FloatLaneOp.Max = 0x0f5f
-float_opcode FloatLaneOp.Eq = 0x0fc2
-float_opcode FloatLaneOp.Lt = 0x0fc2
-float_opcode FloatLaneOp.Le = 0x0fc2
-float_opcode FloatLaneOp.Ne = 0x0fc2
+abbrev pub rex_bits : Bool → ℕ × ℕ × ℕ → ℕ
+rex_bits wide n = of_bool wide * 8 + high_bits n
 
-abbrev pub float_tail : FloatLaneOp → Trailer
-float_tail FloatLaneOp.Add = Trailer.None
-float_tail FloatLaneOp.Mul = Trailer.None
-float_tail FloatLaneOp.Sub = Trailer.None
-float_tail FloatLaneOp.Div = Trailer.None
-float_tail (FloatLaneOp.Of u) = Trailer.None
-float_tail FloatLaneOp.Min = Trailer.None
-float_tail FloatLaneOp.Max = Trailer.None
-float_tail FloatLaneOp.Eq = Trailer.One 0
-float_tail FloatLaneOp.Lt = Trailer.One 1
-float_tail FloatLaneOp.Le = Trailer.One 2
-float_tail FloatLaneOp.Ne = Trailer.One 4
+abbrev pub has_rex : Bool → Bool → ℕ × ℕ × ℕ → Bool
+has_rex bytes wide n = bytes || ltb 0 (rex_bits wide n)
 
-abbrev pub rounded : ℕ → ℕ → Float → Vreg → Rm → Parts
-rounded s b Float.F32 d q = over Prefix.P66 s d q (Trailer.One b)
-rounded s b Float.F64 d q = over Prefix.P66 (s + 1) d q (Trailer.One b)
+abbrev pub lay_prefix : Prefix → List ℕ → List ℕ
+lay_prefix Prefix.Bare rest = rest
+lay_prefix Prefix.P66 rest = 0x66 ∷ rest
+lay_prefix Prefix.PF2 rest = 0xf2 ∷ rest
+lay_prefix Prefix.PF3 rest = 0xf3 ∷ rest
+lay_prefix Prefix.Lock rest = 0xf0 ∷ rest
+lay_prefix Prefix.ShortLock rest = 0xf0 ∷ 0x66 ∷ rest
 
--- roundps or roundss at the opcode given, and the form on 64 bits after it. The last byte names the way.
-abbrev pub rounding : ℕ → FloatUn → Float → Vreg → Rm → Parts
-rounding s FloatUn.Sqrt f d q = missing
-rounding s FloatUn.Trunc f d q = rounded s 11 f d q
-rounding s FloatUn.Floor f d q = rounded s 9 f d q
-rounding s FloatUn.Ceil f d q = rounded s 10 f d q
-rounding s FloatUn.Round f d q = missing
-rounding s FloatUn.RoundEven f d q = rounded s 8 f d q
+abbrev pub optionally : Bool → ℕ → List ℕ → List ℕ
+optionally true b rest = b ∷ rest
+optionally false b rest = rest
 
-abbrev pub by_opcode : FloatLaneOp → Float → Vreg → Rm → Parts
-by_opcode o f d q = over (float_prefix f) (float_opcode o) d q (float_tail o)
+abbrev pub opcode_of : ℕ → Operands → ℕ
+opcode_of o Operands.None = o
+opcode_of o (Operands.InOpcode r) = o + r % 8
+opcode_of o (Operands.ModRm r p) = o
+opcode_of o (Operands.Rip r) = o
+opcode_of o Operands.Missing = o
+opcode_of o Operands.VexAlone = o
+opcode_of o (Operands.Vex r s l p) = o
 
-abbrev pub floats : FloatLaneOp → Float → Vreg → Rm → Parts
-floats FloatLaneOp.Add f d q = by_opcode FloatLaneOp.Add f d q
-floats FloatLaneOp.Mul f d q = by_opcode FloatLaneOp.Mul f d q
-floats FloatLaneOp.Sub f d q = by_opcode FloatLaneOp.Sub f d q
-floats FloatLaneOp.Div f d q = by_opcode FloatLaneOp.Div f d q
-floats (FloatLaneOp.Of FloatUn.Sqrt) f d q = by_opcode (FloatLaneOp.Of FloatUn.Sqrt) f d q
-floats (FloatLaneOp.Of FloatUn.Trunc) f d q = rounding 0x3a08 FloatUn.Trunc f d q
-floats (FloatLaneOp.Of FloatUn.Floor) f d q = rounding 0x3a08 FloatUn.Floor f d q
-floats (FloatLaneOp.Of FloatUn.Ceil) f d q = rounding 0x3a08 FloatUn.Ceil f d q
-floats (FloatLaneOp.Of FloatUn.Round) f d q = rounding 0x3a08 FloatUn.Round f d q
-floats (FloatLaneOp.Of FloatUn.RoundEven) f d q = rounding 0x3a08 FloatUn.RoundEven f d q
-floats FloatLaneOp.Min f d q = by_opcode FloatLaneOp.Min f d q
-floats FloatLaneOp.Max f d q = by_opcode FloatLaneOp.Max f d q
-floats FloatLaneOp.Eq f d q = by_opcode FloatLaneOp.Eq f d q
-floats FloatLaneOp.Lt f d q = by_opcode FloatLaneOp.Lt f d q
-floats FloatLaneOp.Le f d q = by_opcode FloatLaneOp.Le f d q
-floats FloatLaneOp.Ne f d q = by_opcode FloatLaneOp.Ne f d q
+unfoldable pub lay_head : Prefix → Bool → Bool → ℕ × ℕ × ℕ → ℕ → List ℕ → List ℕ
+lay_head prefix bytes wide n o rest = lay_prefix prefix (
+    optionally (has_rex bytes wide n) (0x40 + rex_bits wide n)
+      (optionally (ltb 255 o) 0x0f (optionally (ltb 0x0fff o) (o / 256) (o % 256 ∷ rest))))
 
-abbrev pub packed_prefix : PackedOp → Prefix
-packed_prefix PackedOp.Andps = Prefix.Bare
-packed_prefix PackedOp.Andnps = Prefix.Bare
-packed_prefix PackedOp.Orps = Prefix.Bare
-packed_prefix PackedOp.Xorps = Prefix.Bare
-packed_prefix PackedOp.Packsswb = Prefix.P66
-packed_prefix PackedOp.Packssdw = Prefix.P66
-packed_prefix PackedOp.Packuswb = Prefix.P66
-packed_prefix PackedOp.Packusdw = Prefix.P66
-packed_prefix PackedOp.Pshufb = Prefix.P66
-packed_prefix PackedOp.Pmulhuw = Prefix.P66
-packed_prefix PackedOp.Pmuludq = Prefix.P66
-packed_prefix PackedOp.Pmuldq = Prefix.P66
-packed_prefix PackedOp.Pmaddwd = Prefix.P66
-packed_prefix PackedOp.Psadbw = Prefix.P66
-packed_prefix PackedOp.Cvtdq2ps = Prefix.Bare
-packed_prefix PackedOp.Pmulhw = Prefix.P66
-packed_prefix PackedOp.Cvttps2dq = Prefix.PF3
-packed_prefix PackedOp.Cvtps2pd = Prefix.Bare
-packed_prefix PackedOp.Cvtpd2ps = Prefix.P66
-packed_prefix PackedOp.Cvtdq2pd = Prefix.PF3
-packed_prefix PackedOp.Cvttpd2dq = Prefix.P66
-packed_prefix PackedOp.Pmaddubsw = Prefix.P66
+-- the two bits by which VEX names a prefix
+abbrev pub prefix_bits : Prefix → ℕ
+prefix_bits Prefix.Bare = 0
+prefix_bits Prefix.P66 = 1
+prefix_bits Prefix.PF3 = 2
+prefix_bits Prefix.PF2 = 3
+prefix_bits Prefix.Lock = 0
+prefix_bits Prefix.ShortLock = 1
 
-abbrev pub packed_opcode : PackedOp → ℕ
-packed_opcode PackedOp.Andps = 0x0f54
-packed_opcode PackedOp.Andnps = 0x0f55
-packed_opcode PackedOp.Orps = 0x0f56
-packed_opcode PackedOp.Xorps = 0x0f57
-packed_opcode PackedOp.Packsswb = 0x0f63
-packed_opcode PackedOp.Packssdw = 0x0f6b
-packed_opcode PackedOp.Packuswb = 0x0f67
-packed_opcode PackedOp.Packusdw = 0x382b
-packed_opcode PackedOp.Pshufb = 0x3800
-packed_opcode PackedOp.Pmulhuw = 0x0fe4
-packed_opcode PackedOp.Pmuludq = 0x0ff4
-packed_opcode PackedOp.Pmuldq = 0x3828
-packed_opcode PackedOp.Pmaddwd = 0x0ff5
-packed_opcode PackedOp.Psadbw = 0x0ff6
-packed_opcode PackedOp.Cvtdq2ps = 0x0f5b
-packed_opcode PackedOp.Pmulhw = 0x0fe5
-packed_opcode PackedOp.Cvttps2dq = 0x0f5b
-packed_opcode PackedOp.Cvtps2pd = 0x0f5a
-packed_opcode PackedOp.Cvtpd2ps = 0x0f5a
-packed_opcode PackedOp.Cvtdq2pd = 0x0fe6
-packed_opcode PackedOp.Cvttpd2dq = 0x0fe6
-packed_opcode PackedOp.Pmaddubsw = 0x3804
+-- whether VEX fits in two bytes: X and B are clear, and so is W, and the map is 1
+abbrev pub is_short_vex : Bool → ℕ × ℕ × ℕ → ℕ → Bool
+is_short_vex wide n o = eqb (o / 256 % 32) 1 && eqb ((7 - high_bits n) % 4) 3 && not wide
 
--- 0 where the model has no such shift by lane
-abbrev pub shift_by_opcode : ShiftOp → Width → ℕ
-shift_by_opcode ShiftOp.Rol w = 0
-shift_by_opcode ShiftOp.Shl w = by_width w 0 0 0x3847 0x3847
-shift_by_opcode ShiftOp.Shr w = by_width w 0 0 0x3845 0x3845
-shift_by_opcode ShiftOp.Sar w = by_width w 0 0 0x3846 0
+-- VEX and the opcode. R, X, B and the second register are inverted, and the opcode's high byte holds the map.
+unfoldable pub lay_vex : Prefix → Bool → ℕ × ℕ × ℕ → ℕ → Bool → ℕ → List ℕ → List ℕ
+lay_vex prefix wide n second long o rest =
+    cond (is_short_vex wide n o)
+      (0xc5
+        ∷ ((7 - high_bits n) / 4 * 128 + (15 - second) * 8 + of_bool long * 4 + prefix_bits prefix)
+        ∷ o % 256
+        ∷ rest)
+      (0xc4
+        ∷ ((7 - high_bits n) * 32 + o / 256 % 32)
+        ∷ (of_bool wide * 128 + (15 - second) * 8 + of_bool long * 4 + prefix_bits prefix)
+        ∷ o % 256
+        ∷ rest)
 
-abbrev pub shift_all_opcode : ShiftOp → Width → ℕ
-shift_all_opcode ShiftOp.Rol w = 0
-shift_all_opcode ShiftOp.Shl w = by_width w 0 0x0ff1 0x0ff2 0x0ff3
-shift_all_opcode ShiftOp.Shr w = by_width w 0 0x0fd1 0x0fd2 0x0fd3
-shift_all_opcode ShiftOp.Sar w = by_width w 0 0x0fe1 0x0fe2 0
+-- all that stands before ModRM
+abbrev pub lay_start : Prefix → Bool → Bool → Operands → ℕ → List ℕ → List ℕ
+lay_start prefix bytes wide Operands.None o rest =
+    lay_head prefix bytes wide (numbers Operands.None) (opcode_of o Operands.None) rest
+lay_start prefix bytes wide (Operands.InOpcode r) o rest =
+    lay_head prefix bytes wide (numbers (Operands.InOpcode r)) (opcode_of o (Operands.InOpcode r))
+      rest
+lay_start prefix bytes wide (Operands.ModRm r p) o rest =
+    lay_head prefix bytes wide (numbers (Operands.ModRm r p)) (opcode_of o (Operands.ModRm r p))
+      rest
+lay_start prefix bytes wide (Operands.Rip r) o rest =
+    lay_head prefix bytes wide (numbers (Operands.Rip r)) (opcode_of o (Operands.Rip r)) rest
+lay_start prefix bytes wide Operands.Missing o rest =
+    lay_head prefix bytes wide (numbers Operands.Missing) (opcode_of o Operands.Missing) rest
+lay_start prefix bytes wide (Operands.Vex r s l p) o rest =
+    lay_vex prefix wide (rm_numbers r p) s l o rest
+lay_start prefix bytes wide Operands.VexAlone o rest =
+    lay_vex prefix wide (numbers Operands.VexAlone) 0 false o rest
 
-abbrev pub is_quad : Width → Bool
-is_quad Width.W8 = false
-is_quad Width.W16 = false
-is_quad Width.W32 = false
-is_quad Width.W64 = true
+abbrev pub is_zero : ℤ → Bool
+is_zero (pos n) = eqb n 0
+is_zero (negsuc n) = false
 
-abbrev pub with_rex_w : Bool → Parts → Parts
-with_rex_w b p = record {
-  prefix = p.prefix;
-  force_rex = p.force_rex;
-  rex_w = b;
-  opcode = p.opcode;
-  operands = p.operands;
-  tail = p.tail;
-}
+abbrev pub fits8 : ℤ → Bool
+fits8 z = ltb (extent z) 128
 
-abbrev pub spread_opcode : Width → ℕ
-spread_opcode Width.W8 = 0x3878
-spread_opcode Width.W16 = 0x3879
-spread_opcode Width.W32 = 0x3858
-spread_opcode Width.W64 = 0x3859
+abbrev pub mode_of : ℕ → ℤ → ℕ
+mode_of base d = cond (is_zero d && not (eqb (base % 8) 5)) 0 (cond (fits8 d) 1 2)
 
-abbrev pub whole : Whole → Vreg → Rm → Parts
-whole (Whole.Lanes o w) d q = over Prefix.P66 (lane_opcode o w) d q Trailer.None
-whole (Whole.Floats o f) d q = floats o f d q
-whole (Whole.Packed o) d q = over (packed_prefix o) (packed_opcode o) d q Trailer.None
-whole (Whole.Align n) d q = over Prefix.P66 0x3a0f d q (Trailer.One n)
-whole (Whole.ShiftBy o w) d q =
-    with_rex_w (is_quad w) (over Prefix.P66 (shift_by_opcode o w) d q Trailer.None)
-whole (Whole.ShiftAll o w) d q = over Prefix.P66 (shift_all_opcode o w) d q Trailer.None
-whole (Whole.Spread w) d q = over Prefix.P66 (spread_opcode w) d q Trailer.None
+unfoldable pub lay_disp : ℕ → ℤ → List ℕ → List ℕ
+lay_disp zero d rest = rest
+lay_disp (suc zero) d rest = little 1 (of_ℤ w32 d) rest
+lay_disp (suc (suc m)) d rest = little 4 (of_ℤ w32 d) rest
 
-abbrev pub shifts_at : Bool → Width → Bool
-shifts_at quad Width.W8 = false
-shifts_at quad Width.W16 = true
-shifts_at quad Width.W32 = true
-shifts_at quad Width.W64 = quad
+abbrev pub scale_bits : Scale → ℕ
+scale_bits Scale.X1 = 0
+scale_bits Scale.X2 = 1
+scale_bits Scale.X4 = 2
+scale_bits Scale.X8 = 3
 
-abbrev pub has_shift : ShiftOp → Width → Bool
-has_shift ShiftOp.Rol w = false
-has_shift ShiftOp.Shl w = shifts_at true w
-has_shift ShiftOp.Shr w = shifts_at true w
-has_shift ShiftOp.Sar w = shifts_at false w
+abbrev pub lay_mem : ℕ → Mem → List ℕ → List ℕ
+lay_mem r (Mem.Base b d) rest =
+    fields (mode_of b.n d) r b.n
+    ∷ optionally (eqb (b.n % 8) 4) (fields 0 4 b.n) (lay_disp (mode_of b.n d) d rest)
+lay_mem r (Mem.Indexed b i k d) rest =
+    fields (mode_of b.n d) r 4 ∷ fields (scale_bits k) i.n b.n ∷ lay_disp (mode_of b.n d) d rest
+lay_mem r (Mem.Scaled i k d) rest = fields 0 r 4 ∷ fields (scale_bits k) i.n 5 ∷ lay_disp 2 d rest
 
-abbrev pub shift_opcode : Width → ℕ
-shift_opcode Width.W8 = 0x0f70
-shift_opcode Width.W16 = 0x0f71
-shift_opcode Width.W32 = 0x0f72
-shift_opcode Width.W64 = 0x0f73
+unfoldable pub lay_rm : ℕ → Rm → List ℕ → List ℕ
+lay_rm r (Rm.Reg q) rest = fields 3 r q.n ∷ rest
+lay_rm r (Rm.Mem m) rest = lay_mem r m rest
 
-abbrev pub shift_digit : ShiftOp → ℕ
-shift_digit ShiftOp.Rol = 0
-shift_digit ShiftOp.Shl = 6
-shift_digit ShiftOp.Shr = 2
-shift_digit ShiftOp.Sar = 4
+abbrev pub lay_operands : Operands → List ℕ → List ℕ
+lay_operands Operands.None rest = rest
+lay_operands (Operands.InOpcode r) rest = rest
+lay_operands (Operands.ModRm r p) rest = lay_rm r p rest
+lay_operands (Operands.Rip r) rest = fields 0 r 5 ∷ rest
+lay_operands Operands.Missing rest = rest
+lay_operands Operands.VexAlone rest = rest
+lay_operands (Operands.Vex r s l p) rest = lay_rm r p rest
 
-abbrev pub shift_lanes : ShiftOp → Width → Vreg → ℕ → Parts
-shift_lanes o w d n =
-    cond (has_shift o w) (between Prefix.P66 (shift_opcode w) (shift_digit o) d (Trailer.One n))
-      missing
+abbrev pub lay_tail : Trailer → List ℕ → List ℕ
+lay_tail Trailer.None rest = rest
+lay_tail (Trailer.One v) rest = v ∷ rest
+lay_tail (Trailer.Two v) rest = little 2 v rest
+lay_tail (Trailer.Four v) rest = little 4 v rest
+lay_tail (Trailer.Eight v) rest = little 8 v rest
 
-abbrev pub signs : Width → Reg → Vreg → Parts
-signs Width.W8 d x = between Prefix.P66 0x0fd7 d.n x Trailer.None
-signs Width.W16 d x = missing
-signs Width.W32 d x = between Prefix.Bare 0x0f50 d.n x Trailer.None
-signs Width.W64 d x = between Prefix.P66 0x0f50 d.n x Trailer.None
+abbrev pub lay : Parts → List ℕ → List ℕ
+lay p rest =
+    lay_start p.prefix p.force_rex p.rex_w p.operands p.opcode
+      (lay_operands p.operands (lay_tail p.tail rest))
+
+-- eight bytes of constant follow no ModRM byte
+abbrev pub short_after : Operands → Trailer → Bool
+short_after ops Trailer.None = true
+short_after ops (Trailer.One v) = true
+short_after ops (Trailer.Two v) = true
+short_after ops (Trailer.Four v) = true
+short_after Operands.None (Trailer.Eight v) = true
+short_after (Operands.InOpcode r) (Trailer.Eight v) = true
+short_after (Operands.ModRm r q) (Trailer.Eight v) = false
+short_after (Operands.Rip r) (Trailer.Eight v) = true
+short_after Operands.Missing (Trailer.Eight v) = true
+short_after Operands.VexAlone (Trailer.Eight v) = true
+short_after (Operands.Vex r s l q) (Trailer.Eight v) = false
+
+abbrev pub no_tail : Trailer → Bool
+no_tail Trailer.None = true
+no_tail t = false
+
+-- and no constant follows the prefix of two bytes
+abbrev pub short : Prefix → Operands → Trailer → Bool
+short Prefix.ShortLock ops t = no_tail t
+short p ops t = short_after ops t
+
+-- a register in the opcode stays in its last byte
+abbrev pub roomy : ℕ → Operands → Bool
+roomy o Operands.None = true
+roomy o (Operands.InOpcode r) = ltb (o % 256 + 7) 256
+roomy o (Operands.ModRm r p) = true
+roomy o (Operands.Rip r) = true
+roomy o Operands.Missing = true
+roomy o Operands.VexAlone = true
+roomy o (Operands.Vex r s l p) = true

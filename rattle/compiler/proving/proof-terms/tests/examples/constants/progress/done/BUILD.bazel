@@ -1,10 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
+use registry::Percent;
 
-rattle_library(
-    name = "done",
-    const_eval = True,
-    deps = ["//compiler/proving/proof-terms/tests/examples/constants/registry"],
-)
+pub static DONE: Percent = Percent::zero();

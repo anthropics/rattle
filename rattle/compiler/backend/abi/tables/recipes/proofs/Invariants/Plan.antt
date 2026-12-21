@@ -2,55 +2,54 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Plan {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+mod Repr {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mir.specs.Items use type_definition_of
 use Rattle.recipes.crate.given {𝓁} as goal
-from Rattle.recipes.specs.Cells use AreClosed, Each, IsAt, IsSet
-from Rattle.recipes.specs.Lemmas.Lists use Upto
-from Rattle.recipes.specs.Loops use Reaches, Repeats
-from Rattle.recipes.specs.Plans use AreHeld, Marks, MayPlace, MaySpread
-from native.List use length
+from Rattle.recipes.specs.Repr use AreListed, AreNoted, IsAbsent, in_order, is_index
+from native.Bool use all_below
+from std.List use ◌++◌
 from std.Path use ◌≡◌
 
-abbrev pub plan-end_of : goal.plan-end_of-given {0}
-plan-end_of = record {
-  loop-root = λ now. loops.Counted now.root-iterator-initial now.root-iterator λ root-index.
-      now.end ≤ now.limit × Upto now.roots.now root-index (Each λ index. index < now.end);
+abbrev pub repr-are_indexes : goal.repr-are_indexes-given {0}
+repr-are_indexes = record {
+  loop-variant = λ now.
+      loops.Ranged now.variant-initial
+        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
+        λ variant-at. now.all ≡ all_below variant-at (is_index now.words.now);
 }
 
-abbrev pub plan-impl-Plan-operands : goal.plan-impl-Plan-operands-given {0}
-plan-impl-Plan-operands = record {
-  loop-item = λ now.
-      loops.Counted now.item-iterator-initial now.item-iterator
-        λ item-index. Upto now.values.now item-index λ done. AreHeld now.self.now done now.out.old;
+abbrev pub repr-check_absent : goal.repr-check_absent-given {0}
+repr-check_absent = record {
+  loop-variant = λ now.
+      loops.Ranged now.variant-initial
+        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
+        λ variant-at. IsAbsent now.words.now now.size variant-at now.tag;
 }
 
-abbrev pub plan-impl-Plan-place_all : goal.plan-impl-Plan-place_all-given {0}
-plan-impl-Plan-place_all = record {
-  loop-item = λ now.
-      loops.Ranged now.item-initial (λ at. now.item-initial ≤ now.item-end → at ≤ now.item-end)
-        now.item
-        λ item-at.
-          Reaches (MayPlace now.chosen.nodes.now now.chosen.needed.now) now.self-initial.old
-            now.self.old
-          × (length now.self.old.holders ≡ length now.self-initial.old.holders)
-          × IsAt now.chosen item-at now.self.old;
+abbrev pub repr-check_differ : goal.repr-check_differ-given {0}
+repr-check_differ = record {
+  loop-variant = λ now.
+      loops.Ranged now.variant-initial
+        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
+        λ variant-at. AreNoted now.words.now now.size variant-at now.greatest;
 }
 
-abbrev pub plan-mark_all : goal.plan-mark_all-given {0}
-plan-mark_all = record {
-  loop-item = λ now. loops.Counted now.item-iterator-initial now.item-iterator λ item-index.
-      Upto now.values.now item-index λ done.
-        Repeats Marks now.marks-initial.old done now.marks.old × Each (IsSet now.marks.old) done;
+abbrev pub repr-list_members : goal.repr-list_members-given {0}
+repr-list_members = record {
+  loop-variant = λ now.
+      loops.Ranged now.variant-initial
+        (λ at. now.variant-initial ≤ now.variant-end → at ≤ now.variant-end) now.variant
+        λ variant-at.
+          AreListed (type_definition_of now.definition.now) now.words.now now.is_explicit variant-at
+            now.members;
 }
 
-abbrev pub plan-spread : goal.plan-spread-given {0}
-plan-spread = record {
-  loop-item = λ now.
-      loops.Ranged now.item-initial (λ at. now.item-initial ≤ now.item-end → at ≤ now.item-end)
-        now.item
-        λ item-at.
-          Reaches (MaySpread now.nodes.now) now.marks-initial.old now.marks.old
-          × AreClosed now.nodes.now now.marks.old (now.count - item-at);
+abbrev pub repr-push_order : goal.repr-push_order-given {0}
+repr-push_order = record {
+  loop-position = λ now.
+      loops.Ranged now.position-initial
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        λ position-at. now.units.old ≡ now.units-initial.old ++ in_order now.order.now position-at;
 }

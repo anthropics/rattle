@@ -1,26 +1,35 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- `drops` does not read its argument, so the refusal inside the attempt on it is not the answer.
-
+-- Conversion takes `λ x̄. f x̄` for `f` where `f` names none of `x̄`. Each path below is true by η. From `twice` on
+-- `f` names one of them, so the closure has to be compared under its binders. In `late` it stands past the 32 nodes that are read.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-twice : ℕ → ℕ
-twice = λ n. elim ℕ {0} (λ _. ℕ) zero (λ _ h. suc (suc h)) n
+id : ℕ → ℕ
+id = λ n. n
 
-down : ℕ → ℕ
-down = λ n. elim ℕ {0} (λ _. ℕ) zero (λ _ h. h) n
+one : (f : ℕ → ℕ) → Path (ℕ → ℕ) (λ x. f x) f
+one = λ f. ⟨_⟩ f
 
-none : ℕ
-none = down (twice (twice (twice (twice (twice (twice (suc zero)))))))
+two : (f : ℕ → ℕ → ℕ → ℕ) (a : ℕ) → Path (ℕ → ℕ → ℕ) (λ x y. f a x y) (f a)
+two = λ f a. ⟨_⟩ f a
 
-keeps : ℕ → ℕ
-keeps = λ n. n
+twice : (f : ℕ → ℕ → ℕ) → Path (ℕ → ℕ) (λ x. f x x) (λ y. id (f y y))
+twice = λ f. ⟨_⟩ λ z. id (f z z)
 
-drops : ℕ → ℕ
-drops = λ n. zero
+first : (f : ℕ → ℕ → ℕ → ℕ) → Path (ℕ → ℕ → ℕ) (λ x y. f y x y) (λ x y. id (f y x y))
+first = λ f. ⟨_⟩ λ x y. id (f y x y)
 
-good : (n : ℕ) (P : ℕ → Type 0) → P (drops (elim ℕ {0} (λ _. ℕ) zero (λ _ h. h) n)) → P (drops none)
-good = λ n P k. k
+head : Path ((ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ) (λ g h x. g x) (λ g h. g)
+head = ⟨_⟩ λ g h. g
+
+self : Path (((ℕ → ℕ) → ℕ) → (ℕ → ℕ) → ℕ) (λ g h. g h) (λ g. g)
+self = ⟨_⟩ λ g. g
+
+big : ℕ
+big = suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))))))))))))))))))))))))))))
+
+late : (f : ℕ → ℕ → ℕ → ℕ) → Path (ℕ → ℕ) (λ x. f x (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))))))))))))))))))))))))))))) x) (λ y. id (f y big y))
+late = λ f. ⟨_⟩ λ z. id (f z big z)

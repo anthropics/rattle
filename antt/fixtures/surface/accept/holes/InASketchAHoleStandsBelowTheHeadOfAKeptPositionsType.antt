@@ -2,10 +2,10 @@
 -- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A right sketch. antt's first attempt splits the arguments from the left, so the induction hypothesis at the split of the last one keeps the second, as `suc q`. The call moves the first argument
--- to `mk zero ?`, and the second position's type is then `ℕ → T (pn (mk zero ?))`: a function type, with the hole below its head. The kernel cannot be asked about a type that holds a hole. But
--- a constructor's form has no function type, whatever stands below the arrow: so the call is refused as `NotStructural`, and the second attempt accepts the sketch (matches §11.7,
--- "A kept position is compared at a type that both sides have"). Guards against a fault where nothing was asked, `suc q` was applied as a function, and antt broke (exit 3).
+-- accept/clauses/AKeptPatternLacksTheTypeThatTheCallGivesItsPosition with a hole in the call's first argument. As it is spelled, the second position's type holds the hole, `T (pn (mk zero ?))`;
+-- its value, `ℕ → ℕ`, does not. The kernel is asked about the hypothesis's `suc q` at the type computed to its head (matches §11.8, "A kept position is compared at a type that
+-- both sides have"). On its no the first attempt ends as `NotStructural`, and the second accepts the sketch. Guards against a fault where nothing was asked beside the hole, `suc q` was applied as a
+-- function, and antt broke ("application of a non-function", exit 3).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -20,14 +20,10 @@ data P : Type 0 where
 abbrev pn : P → ℕ
 pn (mk n g) = n
 
-abbrev VV : P → Type 0
-VV (mk zero g) = ℕ → T (pn (mk zero g))
-VV (mk (suc a) y) = ℕ
-
-abbrev f : (p : P) → VV p → ℕ → ℕ
+abbrev f : (p : P) → T (pn p) → ℕ → ℕ
 f (mk zero g) q zero = zero
 f (mk zero g) q (suc k) = zero
 f (mk (suc a) y) zero zero = zero
 f (mk (suc a) y) (suc q) zero = zero
 f (mk (suc a) y) zero (suc k) = zero
-f (mk (suc a) y) (suc q) (suc k) = f (mk zero ?) (λ x. λ z. z) k
+f (mk (suc a) y) (suc q) (suc k) = f (mk zero ?) (λ x. x) k

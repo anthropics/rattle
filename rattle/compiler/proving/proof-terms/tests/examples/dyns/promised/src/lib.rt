@@ -1,54 +1,32 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-//! A total function's `dyn` promises that its methods end.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.dyns.crate.given use hidden-give_twin-given, seven-given
+from RattleChecker.Terms use unhidden
+from RattleLanguage.Syntax use u8
+from RattleOwnership.Source use unsigned_source
+from std.Logic use Lift
 
-#![total]
-
-use core::marker::Unconditional;
-
-pub trait Gauge {
-    fn read(&self) -> u8;
-    fn set(&mut self, to: &u8);
+abbrev pub seven {𝓁} : seven-given {𝓁}
+seven = record {
+  dyn-Cell = record {
+    value = unhidden {𝓁} (unsigned_source {𝓁} u8).decode;
+    get-total_if = λ _ _. Lift {0, 𝓁} ⊥;
+    get-allows = λ _ _ _. Unit;
+    set-total_if = λ _ _ _. Lift {0, 𝓁} ⊥;
+    set-allows = λ _ _ _ _. Unit;
+    is-large = tt;
+  };
 }
 
-#[derive(Drop)]
-pub struct Dial {
-    value: u8,
-    /// Its decoder needs a target.
-    offset: isize,
-}
-
-impl Gauge for Dial {
-    fn read(&self) -> u8
-        spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
-    {
-        self.value
-    }
-
-    fn set(&mut self, to: &u8)
-        spec { λ run. limited_to (λ _ _ _. no_effects) this-clauses run }
-    {
-        self.value = *to;
-    }
-}
-
-pub fn reset(dial: &mut Dial) {
-    let gauge: &mut dyn Gauge = dial;
-    gauge.set(&0);
-}
-
-pub fn read(dial: &Dial) -> u8 {
-    let gauge: &dyn Gauge = dial;
-    gauge.read()
-}
-
-fn same(number: u8) -> u8 {
-    number
-}
-
-pub fn by_name() -> u8 {
-    let function = same;
-    let hidden: &(dyn Fn(u8) -> u8 + Unconditional) = &function;
-    hidden(0)
+abbrev pub hidden-give_twin {𝓁} : hidden-give_twin-given {𝓁}
+hidden-give_twin = record {
+  dyn-Twin = record {
+    value = unhidden {𝓁} (unsigned_source {𝓁} u8).decode;
+    twin-total_if = λ _ _. Lift {0, 𝓁} ⊥;
+    twin-allows = λ _ _ _. Unit;
+    is-large = tt;
+  };
 }

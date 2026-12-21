@@ -1,13 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a lang item can't have a generic associated type
+ --> family.rt:7:1
+  |
+7 | #[lang = "copy"]
+  | ^
 
-#[lang = "prelude"]
-mod prelude {}
-
-#[lang = "copy"]
-trait Copy {
-    type At<'a>;
-}
-
-#[derive(Copy)]
-struct Derived;
+found 1 error

@@ -1,209 +1,274 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Bytes that are put one after another, and the lines that they spell.
+-- The tables of the code as it is laid out anew are in order too.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Internal.Writing.Bytes use Puts, Refers, laid, laid_in_opcode
-from Rattle.flat.specs.Internal.Writing.Forms use IsMemory, IsOperand, mem_of, rm_of, signed, xm_of
-from Rattle.flat.specs.Written use
-    Adds, Wrote, a_branch, a_jump, a_line, a_reference, an_entry, is_used, jump_at, line_for
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.flat.specs.Internal.Writing.Finished use jump_in, no_jump, point_in, resumes
+from Rattle.flat.specs.Internal.Writing.Ordered use
+    AreAimed, AreInOrder, AreTables, AreWithin, FollowAtMost
+from Rattle.flat.specs.Internal.Writing.Outlined use
+    IsLaid, bytes_before, bytes_on, count_before, count_on, is_on, jumps_before, jumps_on, moved,
+    new_jump, references_on, start_of, target_of, turns
+from Rattle.flat.specs.Internal.Writing.Routed use at
+from Rattle.flat.specs.Lemmas.Writing.Encoding.Ordering use ordered_with, resumes_within
+from Rattle.flat.specs.Lemmas.Writing.Encoding.Routing use other_is_small
+from Rattle.flat.specs.Lemmas.Writing.Encoding.Stretches use
+    IsPlace, counts_add_up, counts_jumps, ends_in, grows_by_own, is_own_side, moves_to,
+    sizes_add_up, starts_at_jump, stays_inside, still_beside
 from Rattle.flat.types use
-    encode-Encoder as Encoder, encode-Jump as Jump, encode-Point as Point,
-    encode-Reference as Reference, encode-Rm as Operand
-from Rattle.flat_emission.specs.Lemmas.Encoding.Covered use
-    IsForm, form_is_spelled, is_covered, usual
-from Rattle.flat_machine.specs.Internal.Spelling use IsSpelling, field_of, prefix_of, referent_of
-from Rattle.flat_machine.specs.Lines use Line, entry, measured, plain
-from Rattle.object.types use symbol-Symbol as Symbol
-from Rattle.parts.specs.Lay use lay, lay_head
-from Rattle.parts.specs.Lemmas.Length use lay-Puts
-from Rattle.parts.specs.Spells use Encodable, RealMem, RealRm, bytes_of
-from Rattle.parts.specs.Table use Fit, needs_rex, parts, vector
-from Rattle.parts.types use Operands, Prefix, Trailer
-from Rattle.x64.types use Inst, Rm
-from RattleLemmas.Widths use FitsSigned, of_ℤ, w32
-from RattleLists.Members use in_parts
-from native.Bool use eqb, leb
+    encode-Jump as Jump, encode-Point as Point, encode-Reference as Reference,
+    encode-outline-Outline as Outline
+from Rattle.object.specs.Code use width
+from RattleLemmas.Proofs.Lists.Appending use get_or-append-cons
+from RattleLists.Cases use by_test, not_none, same_some
+from RattleLists.Elements use front_or_back, is_below, or_is
 from native.Decide use dec_lt
-from native.List use get_elem?-eq-none, get_or-append, get_or-append_right, length, length-append
-from std.Bool use false, true, ◌&&◌, ◌||◌
+from native.List use get_elem?, get_elem?-eq-get_or, get_or-append, length, length-append
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+from std.Logic use inl, inr
 from std.Option use some
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, ◌≡◌
 
--- ## Bytes
+more_room : (jumps : List Jump) {count bytes more labels : ℕ}
+    → AreInOrder jumps count bytes labels
+    → bytes ≤ more
+    → AreInOrder jumps count more labels
+more_room _ ordered grows index inside =
+    let it = ordered index inside in (it.0, omega only (it.1, grows), it.2, it.3)
 
-pub puts_nothing : (it : Encoder) → Puts it it []
-puts_nothing it = record {
-  items = sym (append-nil it.bytes);
-  are_bytes = λ _. omega only;
-  labels = refl;
-  jumps = refl;
-  references = refl;
-}
+mod _ (bytes : List ℕ) (jumps : List Jump) (moves : List Bool) where
+  pub references_add : (side : Bool) (front back : List Reference)
+      → references_on bytes jumps moves side (front ++ back)
+        ≡ references_on bytes jumps moves side front ++ references_on bytes jumps moves side back
+  unfolding references_on
+  references_add _ [] _ = refl
+  references_add side (_ ∷ rest) back = rw (references_add side rest back, append_assoc)
 
-pub puts_then : {first second third : Encoder} {early late : List ℕ}
-    → Puts first second early
-    → Puts second third late
-    → Puts first third (early ++ late)
-puts_then {first} {early} {late} one other = record {
-  items = rw (other.items, one.items) (append_assoc first.bytes early late);
-  are_bytes = λ i. elim (dec_lt i (length early)) [
-    | yes inside ↦ rw (get_or-append early late 0 i inside) (one.are_bytes i)
-    | no beyond ↦ rw (get_or-append_right early late 0 i (omega only beyond)) (other.are_bytes _)
-  ];
-  labels = other.labels ∙ one.labels;
-  jumps = other.jumps ∙ one.jumps;
-  references = other.references ∙ one.references;
-}
+  -- Each is the new form of the jump that it names, and has its new number.
+  abbrev AreNew : List Jump → Type 0
+  AreNew list =
+      (index : ℕ)
+      → index < length list
+      → let old = (jump_in list index).label in
+        (old < length jumps)
+        × (jump_in list index ≡ new_jump bytes jumps moves old)
+        × ((start_of bytes jumps moves old).jumps ≡ index)
 
-mod _ (width opcode register : ℕ) (operand : Rm) (rest : List ℕ) where
-  unfolding laid
+  pub counts_before : (side : Bool) (count : ℕ)
+      → length (jumps_before bytes jumps moves side ++ jumps_on bytes jumps moves side count)
+        ≡ count_before bytes jumps moves side + count_on bytes jumps moves side count
+  counts_before true count =
+      rw (length-append, counts_jumps bytes jumps moves false _,
+        counts_jumps bytes jumps moves true _)
+  counts_before false count = omega only (counts_jumps bytes jumps moves false count)
 
-  pub laid_then :
-      laid width opcode register operand rest ≡ laid width opcode register operand [] ++ rest
-  laid_then =
-      let it =
-        parts Prefix.Bare (eqb width 1 && (leb 4 register || needs_rex operand)) (eqb width 8)
-          (opcode / 256 % 2 * 0x0F00 + opcode % 256) (Operands.ModRm register operand)
-          Trailer.None in
-      let inner : lay it rest ≡ lay it [] ++ rest = (lay-Puts it tt).0 [] rest in
-      rw inner (grind_qf only)
+  new_with : (list : List Jump) (old : ℕ)
+      → AreNew list
+      → old < length jumps
+      → (start_of bytes jumps moves old).jumps ≡ length list
+      → AreNew (list ++ [ new_jump bytes jumps moves old ])
+  new_with list old each inside is_next index below = elim (dec_lt index (length list)) [
+    | yes early ↦ rw (get_or-append list _ no_jump index early) (each index early)
+    | no late ↦
+        let is_last : index ≡ length list =
+          omega only (below, late, length-append list [ new_jump bytes jumps moves old ]) in
+        rw (is_last, get_or-append-cons list _ [] no_jump _ refl) (inside, refl, is_next)
+  ]
 
-pub in_opcode_then : (width opcode register : ℕ) (rest : List ℕ)
-    → laid_in_opcode width opcode register rest ≡ laid_in_opcode width opcode register [] ++ rest
-unfolding laid_in_opcode lay_head
-in_opcode_then _ _ _ _ = grind_qf only
+  are_new : (side : Bool) (count : ℕ)
+      → count ≤ length jumps
+      → AreNew (jumps_before bytes jumps moves side)
+      → AreNew (jumps_before bytes jumps moves side ++ jumps_on bytes jumps moves side count)
+  unfolding jumps_on start_of
+  are_new _ zero _ before = rw append-nil before
+  are_new side (suc index) inside before =
+      let so_far = are_new side index (omega only inside) before in
+      by_test (is_on moves side index)
+        (λ is.
+          rw (is, ← append_assoc)
+            (new_with _ index so_far inside
+              (rw (is_own_side moves side index is, counts_before side index))))
+        λ is. rw (is, append-nil) so_far
 
--- ## Operands
+  mod _ {labels : List Point} {references : List Reference}
+      (tables : AreTables (length bytes) jumps labels references) where
+    abbrev laid_to : (side : Bool) (count end : ℕ) → ℕ
+    laid_to side count end =
+        length (bytes_before bytes jumps moves side ++ bytes_on bytes jumps moves side count end)
 
-pub is_low : (register : ℕ) → register < 16 → register % 16 ≡ register
-is_low _ small = omega only small
+    in_order : (side : Bool) (count : ℕ)
+        → count ≤ length jumps
+        → let before = jumps_before bytes jumps moves side in
+          AreInOrder before
+            (length before)
+            (length (bytes_before bytes jumps moves side))
+            (length jumps)
+          → let list = before ++ jumps_on bytes jumps moves side count in
+            AreInOrder list (length list) (laid_to side count (resumes jumps count)) (length jumps)
+    unfolding jumps_on
+    in_order _ zero _ before = rw append-nil (more_room _ before (rw length-append (omega only)))
+    in_order side (suc index) inside before =
+        let so_far = in_order side index (omega only inside) before in
+        let ends = ends_in bytes jumps moves tables.ordered index inside in
+        let grown = grows_by_own bytes jumps moves tables.ordered side index _ ends in
+        let next = starts_at_jump bytes jumps moves tables.ordered side index in
+        let more : laid_to side index (resumes jumps index)
+            ≤ laid_to side (suc index) (jump_in jumps index).bytes =
+          rw (length-append, length-append) (omega only (grown, next)) in
+        by_test (is_on moves side index)
+          (λ is.
+            let (here, _) =
+              moves_to bytes jumps moves tables.ordered side (at (jump_in jumps index).bytes index)
+                (is_own_side moves side index is) ends in
+            let same : laid_to side (suc index) (jump_in jumps index).bytes
+                ≡ (new_jump bytes jumps moves index).bytes =
+              rw length-append (omega only (here, next)) in
+            let condition = (jump_in jumps index).condition in
+            rw (is, ← append_assoc, same)
+              (ordered_with _ (new_jump bytes jumps moves index)
+                (more_room _ so_far (rw (← same) more)) (omega only, inside,
+                  by_test (turns moves (jump_in jumps index) index)
+                    (λ turned.
+                      rw turned (omega only (other_is_small condition (grind_qf only turned))))
+                    λ kept. rw kept (tables.ordered index inside).3)))
+          λ is. rw (is, append-nil) (more_room _ so_far more)
 
-pub signed_fits : (word : ℕ) → FitsSigned w32 (signed word)
-signed_fits word = record { fits = grind_qf only }
+    pub aim_is_place : (index : ℕ)
+        → index < length jumps
+        → IsPlace bytes jumps moves tables.ordered (point_in labels (jump_in jumps index).label)
+    aim_is_place index inside =
+        let label = (jump_in jumps index).label in
+        let found = get_elem?-eq-get_or labels (point_in [] 0) (tables.ordered index inside).2 in
+        let within = (tables.aimed index inside).1 in
+        (tables.between label _ found (omega only (within, tables.few)), within,
+          tables.follow label _ found)
 
-pub signed_bits : (word : ℕ) → of_ℤ w32 (signed word) ≡ word % 2 ^ 32
-signed_bits word = grind_qf only
+    pub starts_after : (index : ℕ)
+        → start_of bytes jumps moves (suc index)
+          ≡ moved bytes jumps moves (at (jump_in jumps index).bytes (suc index))
+    starts_after index = grind_qf only
 
-pub memory_is_real : (it : Operand) → IsMemory it → RealMem (mem_of it)
-memory_is_real it is_memory = grind_qf only (is_memory, signed_fits it.offset)
+    pub next_is_place : (index : ℕ)
+        → index < length jumps
+        → IsPlace bytes jumps moves tables.ordered (at (jump_in jumps index).bytes (suc index))
+    next_is_place index inside = ((omega only,
+          λ later. omega only (tables.ordered (suc index) later).0),
+        (tables.ordered index inside).1, inside)
 
-pub is_memory_operand : (it : Operand) → IsMemory it → rm_of it ≡ Rm.Mem (mem_of it)
-is_memory_operand _ is_memory = grind_qf only is_memory
+    is_from_place : (index : ℕ)
+        → index < length jumps
+        → (it : Point) × IsPlace bytes jumps moves tables.ordered it
+          × (target_of bytes jumps moves labels index ≡ moved bytes jumps moves it)
+    is_from_place index inside =
+        by_test (turns moves (jump_in jumps index) index)
+          (λ turned. (_, next_is_place index inside, rw turned (starts_after index)))
+          λ kept. (_, aim_is_place index inside, rw kept)
 
-pub operand_is_real : (it : Operand) → IsOperand it → RealRm (rm_of it)
-operand_is_real it (inl is_memory) =
-    rw (is_memory_operand it is_memory) (memory_is_real it is_memory)
-operand_is_real _ (inr is_direct) = rw is_direct.2 is_direct.0
+    still_within : (side : Bool) (list : List Reference)
+        → ((index : ℕ) (it : Reference)
+            → get_elem? list index ≡ some it
+            → IsPlace bytes jumps moves tables.ordered it.start
+              × IsPlace bytes jumps moves tables.ordered
+                  (at (it.start.bytes + width it.field) it.start.jumps))
+        → AreWithin (references_on bytes jumps moves side list) (length bytes) (length jumps)
+    unfolding references_on
+    still_within _ [] _ _ _ never = absurd (not_none never)
+    still_within side (first ∷ rest) each index it found =
+        let own = record first { start = moved bytes jumps moves first.start } in
+        elim (front_or_back (cond (is_on moves side first.start.jumps) [ own ] []) _ index found) [
+          | inr (later, _, there) ↦
+              still_within side rest (λ other. each (suc other)) later it there
+          | inl here ↦
+              let (start, end) = each 0 first refl in
+              let inside = stays_inside bytes jumps moves tables.ordered _ end in
+              by_test (is_on moves side first.start.jumps)
+                (λ is.
+                  let listed = rw is at here in
+                  let is_first : index ≡ 0 = omega only (is_below [ own ] index listed) in
+                  rw (← same_some (rw is_first at listed)) (omega only (inside, start.0.0)))
+                λ is. absurd (not_none (rw is at here))
+        ]
 
-pub is_vector_operand : (it : Operand) → IsOperand it → vector (xm_of it) ≡ rm_of it
-is_vector_operand _ is_operand = grind_qf only is_operand
+    pub reference_is_place : (index : ℕ) (one : Reference)
+        → get_elem? references index ≡ some one
+        → IsPlace bytes jumps moves tables.ordered one.start
+          × IsPlace bytes jumps moves tables.ordered
+              (at (one.start.bytes + width one.field) one.start.jumps)
+    reference_is_place index one is =
+        let (after, before) = tables.enclosed index one is in
+        let (within, early) = tables.within index one is in
+        (((after, λ inside. omega only (before inside)), omega only within, early),
+          ((omega only after, λ inside. omega only (before inside)), within, early))
 
--- ## Lines
+    mod _ (it : Outline) (same : it.are_moved ≡ moves)
+        (laid : IsLaid bytes jumps labels references it) where
+      pub same_count : length it.jumps ≡ length jumps
+      same_count =
+          rw (laid.has_jumps, same, counts_before true (length jumps))
+            (counts_add_up bytes jumps moves (length jumps))
 
-mod _ {old new : Encoder} where
-  pub adds_line : {bytes : List ℕ} (line : Line)
-      → Puts old new bytes
-      → 0 < length bytes
-      → IsSpelling line bytes
-      → Adds old new [ line ]
-  adds_line {bytes} line puts has_bytes spelling = record {
-    labels = puts.labels;
-    jumps = puts.jumps;
-    grows = rw (puts.items, length-append) (omega only has_bytes);
-    enters_none = λ label found.
-        let same : line ≡ entry label = grind_qf only found in
-        cc only (rw same at spelling.is_alone);
-    wrote = λ _ _ earlier.
-        rw (puts.items, puts.jumps, puts.references) (a_line line bytes earlier has_bytes spelling);
-  }
+      pub same_size : length it.bytes ≡ length bytes
+      same_size =
+          rw (laid.has_bytes, same, length-append)
+            (sizes_add_up bytes jumps moves tables.ordered _ _ (omega only)
+              (resumes_within jumps _ tables.ordered, omega only))
 
-  pub adds_reference : {middle : Encoder} (line : Line) (symbol : Symbol)
-      → referent_of line ≡ some symbol
-      → Puts old middle (prefix_of line)
-      → Refers middle new (field_of line) symbol
-      → Adds old new [ line ]
-  adds_reference line symbol names puts refers = record {
-    labels = refers.labels ∙ puts.labels;
-    jumps = refers.jumps ∙ puts.jumps;
-    grows = rw (refers.items, puts.items) (simp length-append (omega only));
-    enters_none = λ label found.
-        let same : line ≡ entry label = grind_qf only found in cc only (rw same at names);
-    wrote = λ _ _ earlier.
-        rw (refers.items, refers.references, refers.jumps, puts.items, puts.jumps, puts.references)
-          (a_reference line symbol earlier names);
-  }
+      all_new : AreNew it.jumps
+      all_new =
+          rw (laid.has_jumps, same)
+            (are_new true _ (omega only)
+              (are_new false _ (omega only) λ _ never. absurd (omega only never)))
 
-  pub adds_then : {middle : Encoder} {early late : List Line}
-      → Adds old middle early
-      → Adds middle new late
-      → Adds old new (early ++ late)
-  adds_then {early} {late} one other = record {
-    labels = other.labels ∙ one.labels;
-    jumps = other.jumps ∙ one.jumps;
-    grows = omega only (one.grows, other.grows, length-append early late);
-    enters_none = λ label found. elim (in_parts early late _ found) [
-      | inl first ↦ one.enters_none label first
-      | inr second ↦ other.enters_none label second
-    ];
-    wrote = λ labels before earlier.
-        rw (← append_assoc before early late)
-          (other.wrote labels _ (one.wrote labels before earlier));
-  }
+      pub laid_in_order : AreInOrder it.jumps (length it.jumps) (length bytes) (length it.targets)
+      laid_in_order =
+          let all : (resumes jumps (length jumps) ≤ length bytes) × (length bytes ≤ length bytes) =
+            (resumes_within jumps _ tables.ordered, omega only) in
+          let grown = λ (side : Bool).
+            grows_by_own bytes jumps moves tables.ordered side _ (length bytes) all in
+          let first = in_order false _ (omega only) λ _ never. absurd (omega only never) in
+          rw (laid.targets.0, laid.has_jumps, same)
+            (more_room _
+              (in_order true _ (omega only) (more_room _ first (omega only (grown false))))
+              (rw length-append (
+                omega only (grown true,
+                  sizes_add_up bytes jumps moves tables.ordered _ _ (omega only) all))))
 
-pub adds_form : {old new : Encoder} {bytes : List ℕ} {it : Inst}
-    → Puts old new bytes
-    → IsForm it bytes
-    → Adds old new [ plain it ]
-adds_form {bytes} {it} puts form =
-    adds_line (plain it) puts form.has_bytes (form_is_spelled it bytes form puts.are_bytes)
+      pub laid_follow : FollowAtMost it.targets (length it.jumps)
+      laid_follow index point found =
+          let inside = rw laid.targets.0 at (is_below it.targets index found) in
+          let (from, place, is) = is_from_place index inside in
+          rw (same_count, ← or_is it.targets index (point_in [] 0) found,
+              laid.targets.1 index inside, same, is)
+            (stays_inside bytes jumps moves tables.ordered from place).1
 
-pub adds_general : {old new : Encoder} {it : Inst}
-    → Fit it × Puts old new (bytes_of it)
-    → Encodable it × (is_covered it ≡ true)
-    → Adds old new [ plain it ]
-adds_general (fit, puts) (is_real, covered) = adds_form puts (usual fit is_real covered refl)
+      pub laid_aimed : AreAimed it.jumps it.targets (length it.jumps) (length bytes)
+      laid_aimed index below =
+          let (inside, is_new, number) = all_new index below in
+          let old = (jump_in it.jumps index).label in
+          let (from, place, is) = is_from_place old inside in
+          let beside = still_beside bytes jumps moves tables.ordered old inside from place in
+          rw (laid.targets.1 old inside, same, is)
+            (grind_qf only (beside, number, ap (λ (own : Jump). own.bytes) is_new),
+              (stays_inside bytes jumps moves tables.ordered from place).0)
 
-pub used_is_inside :
-    (out : Encoder) (label : ℕ) → is_used out label ≡ true → label < length out.labels
-used_is_inside out label used = elim (dec_lt label (length out.labels)) [
-  | yes inside ↦ inside
-  | no beyond ↦ absurd (cc only (rw (get_elem?-eq-none out.labels (omega only beyond)) at used))
-]
+      pub laid_early : (own : Point)
+          → IsPlace bytes jumps moves tables.ordered own
+          → let new = moved bytes jumps moves own in
+            new.jumps < length it.jumps → new.bytes ≤ (jump_in it.jumps new.jumps).bytes
+      laid_early own place below =
+          let index = (moved bytes jumps moves own).jumps in
+          let (inside, is_new, number) = all_new index below in
+          let beside = still_beside bytes jumps moves tables.ordered _ inside own place in
+          grind_qf only (beside, number, ap (λ (one : Jump). one.bytes) is_new)
 
-pub wrote_jump :
-    {labels : List Point} {lines : List Line} {bytes : List ℕ} {jumps : List Jump}
-    {references : List Reference} (label condition : ℕ)
-    → condition ≤ 17
-    → Wrote labels lines bytes jumps references
-    → Wrote labels
-        (lines ++ [ line_for condition label ])
-        bytes
-        (jumps ++ [ jump_at (length bytes) label condition ])
-        references
-wrote_jump label condition small earlier =
-    let cases : (condition < 16) ⊎ (condition ≡ 16) ⊎ (condition ≡ 17) = omega only small in
-    elim cases [
-      | inl below ↦
-          let differs : (eqb condition 16 ≡ false) × (eqb condition 17 ≡ false) =
-            grind_qf only below in
-          rw (differs.0, differs.1) (a_branch label condition earlier below)
-      | inr (inl same) ↦ rw same (a_jump label earlier)
-      | inr (inr same) ↦ rw same (an_entry label earlier)
-    ]
-
-pub adds_measured : {old new : Encoder} {bytes : List ℕ} {it : Inst}
-    → Puts old new bytes
-    → IsForm it bytes
-    → Adds old new [ measured it (length bytes) ]
-adds_measured {bytes = bytes} {it} puts form =
-    let spelled = form_is_spelled it bytes form puts.are_bytes in
-    adds_line (measured it (length bytes)) puts form.has_bytes (record {
-      is_alone = refl;
-      are_bytes = spelled.are_bytes;
-      behaves = λ host image start version low has.
-          ((spelled.behaves host image start version low has).0, refl);
-    })
+      pub laid_within : AreWithin it.references (length bytes) (length it.jumps)
+      laid_within index own found =
+          rw same_count
+            (elim (front_or_back (references_on bytes jumps moves false references) _ index
+              (rw (laid.has_references, same) at found)) [
+                | inl early ↦ still_within false references reference_is_place index own early
+                | inr (later, _, late) ↦
+                    still_within true references reference_is_place later own late
+              ])

@@ -1,136 +1,155 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An `AttributeHeader` is a pointer and then two `u32`s, with no padding, on every target.
-
-from Prim.Native.Nat use max, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.std.crate.proofs.System.Vectored.Layout use
-    IsSmall, as_last, has_shape, larger, no_padding, pointer, word
-from RattleIntegers.Integer use pos
-from RattleLanguage.Bytes use Bytes, from_offset
-from RattleLanguage.Layout use Layout
-from RattleLanguage.Layout.Rules use round_up
-from RattleLanguage.Layout.Scalars use int_layout
-from RattleLanguage.Layout.Shapes use Shape, aggregate_layout
-from RattleLanguage.Options use bind
-from RattleLanguage.Syntax use TypeDefinition, default_repr, u32
-from RattleLanguage.Target use bits32, bits64, word_bytes
-from RattleLanguage.Types use Concrete, Declarations, instance_of, no_args
-from RattleLanguage.Value use Value, Values, aggregate, fits, from_bits, int, next_value, no_values
-from RattleOwnership.Values use
-    HasLayout, HasVariants, IsValidTarget, int_type, layout_for, raw_pointer_type, type_size
-from RattleSep.Places.Aggregates use arranged
-from RattleSep.Places.Alignments use
-    align_1, alignment_bounds, capped, int_alignment, less_aligned, rounding
-from RattleSep.Places.Layouts use hiding
-from RattleSep.Places.Shapes use pointer_alignment, word_alignment
-from RattleSep.Places.Typing use structure_of
-from std.Bool use Bool, true
+-- A slice that may be missing. A proof takes each case in turn, and carries the contract's clauses along
+-- the equation that the case gives.
+from RattleGenerated.Prelude use ThisTarget
+mod Options {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ
+use Rattle.core.contracts {𝓁} as core_contracts
+use Rattle.core.mir as core_mir
+from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use arguments_of
+from Rattle.core.specs.Lemmas.Written use to_clause
+use Rattle.core.types {𝓁} as core_types
+from Rattle.std.crate.proofs.System.Io.Steps {𝓁} use an_isize, shared_bytes
+from Rattle.std.crate.proofs.System.Linux.Rule {𝓁} use Lent, Reply, lent, mutable_bytes
+from Rattle.std.crate.proofs.System.Linux.Steps {𝓁} use gave, may_append, result_of
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Linux use Appends, AreFilled, IsCall, Made
+from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
+from RattleAssertions.Derived {𝓁} use ◌or◌
+from RattleAssertions.Quantifiers use exists, given, truth
+from RattleDenotation.Platform use SystemRequest
+from RattleDescriptions.DataType {𝓁} use DataType, fields_in, fields_use, owning_fields
+from RattleDescriptions.Io.Sessions use OwnStep, Step
+from RattleDescriptions.Use {𝓁} use Basics, Use
+from RattleIntegers.Integer use pos, ℤ
+from RattleLanguage.Syntax use IntTy, Ty
+from RattleLanguage.Target use signed_word
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Value, aggregate, int, to_values
+from RattleOwnership.Builtin {𝓁} use HasBuiltins, IsData, Scalar, ffields, name_at, spread, trimmed
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Meaning {𝓁} use mean, own
+from RattleOwnership.Model use Model, left_of, number, number_of, pair, right_of
+from RattleOwnership.Name {𝓁} use Name, concrete_of
+from RattleOwnership.Observations.Observing use observed
+from RattleOwnership.References use
+    MutValue, RefValue, decode_mut_slice, numbers_of, scalar_model, variant, variant_number
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Slice {𝓁} use MutSlice, RefSlice, U8
+from RattleOwnership.Source {𝓁} use SourceType
+from RattleOwnership.Stored.Setting {𝓁} use Defines
+from RattleOwnership.Values use first_value, values_in
+from RattleSpecs.Proofs.SepAssertion {𝓁} use first, forget, itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleStatements.Proofs.DataType {𝓁} use owns_its_fields
+from RattleStatements.Proofs.Sessions {𝓁} use MayOwn
+from RattleTypes.Builtin.Owned {𝓁} use data_unpack, scalar_in
+from native.Bool use ltb
+from std.Bool use true
 from std.List use List, [], ◌∷◌
+from std.Logic use Lift
 from std.Option use Option, none, some
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
-pub is_number : (found : Option ℕ) (n : ℕ)
-    → ((bits : ℕ) → found ≡ some bits → bits < 2 ^ 32)
-    → (bind found λ bits. some (int u32 (from_bits u32 bits))) ≡ some (int u32 (pos n))
-    → found ≡ some n
-is_number none _ _ never = absurd (cc only never)
-is_number (some bits) _ is_small same =
-    let does_fit : fits u32 (pos bits) ≡ true = grind_qf only (is_small bits refl) in
-    cc only (rw does_fit at same)
+abbrev option_type : DataType
+option_type = core_contracts.option-Option-type core_mir.option-Option
 
-abbrev pub as_header : Concrete → (start size flags : Value) → Value
-as_header c start size flags = aggregate c 0 (next_value start (next_value size (next_value flags no_values)))
+abbrev pub options_use : Use
+options_use = fields_use option_type
 
-abbrev before : Option Value → Option Values → Option Values
-before first rest = bind first λ x. bind rest λ others. some (next_value x others)
+abbrev pub inside : Lent → Lent
+inside it = lent it.lifetime (left_of (right_of it.model)) (first_value (values_in it.value))
 
-all_decode : {c : Concrete} {start size flags : Value} (a b d : Option Value)
-    → bind (before a (before b (before d (some no_values)))) (λ values. some (aggregate c 0 values))
-      ≡ some (as_header c start size flags)
-    → (a ≡ some start) × (b ≡ some size) × (d ≡ some flags)
-all_decode (some _) (some _) (some _) same = (cc only same, cc only same, cc only same)
-all_decode _ _ _ same = absurd (cc only same)
+-- What a clause sees of each kind of slice.
+abbrev pub as_seen : Ends → Model → RefValue (List ℕ)
+as_seen _ m = record { now = numbers_of m }
 
-mod _ ⦃D : Declarations⦄ where
-  abbrev number : Layout
-  number = int_layout D.target u32
+abbrev pub lent_as_seen : Ends → Model → MutValue (List ℕ)
+lent_as_seen = decode_mut_slice λ _. number_of
 
-  abbrev pub header_fields : List Concrete
-  header_fields = [ raw_pointer_type, int_type u32, int_type u32 ]
+abbrev pub log_after : {asked : SystemRequest} {before after : List Exchange}
+    → Appends asked before after → List Exchange
+log_after {after = after} _ = after
 
-  abbrev header_shape : Shape
-  header_shape = arranged default_repr [ [ pointer, number, number ] ]
+pub is_zero : {t : IntTy} {n : ℕ} → n ≡ 0 → int t (pos n) ≡ int t (pos 0)
+is_zero {t} is i = int t (pos (is i))
 
-  abbrev first_offset : ℕ
-  first_offset = round_up 0 pointer.align
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+  mod _ {A : Type 0} (decode : Ends → Model → A) (T : Name) (it : Lent) where
+    abbrev Maybe : Name
+    Maybe = core_types.option-Option-name T
 
-  abbrev second_offset : ℕ
-  second_offset = round_up (first_offset + word) number.align
+    abbrev source : SourceType
+    source =
+        core_contracts.option-Option-source S.declarations (record { name = T; Value = A; decode = decode })
 
-  abbrev third_offset : ℕ
-  third_offset = round_up (second_offset + 4) number.align
+    abbrev pub IsCase : (variant : ℕ) → List Value → (Ends → Option A) → Type 0
+    IsCase k fields seen =
+        (it.value ≡ aggregate (concrete_of Maybe) k (to_values fields))
+        × ((π : Ends) → source.decode π it.model ≡ seen π)
 
-  word_sizes : 4 ≤ word × ((word + 4) % 4 ≡ 0) × ((word + 8) % word ≡ 0)
-  word_sizes =
-      elim D.target.pointer_size
-        as (λ size.
-          let own = word_bytes (record D.target { pointer_size = size }) in
-          4 ≤ own × ((own + 4) % 4 ≡ 0) × ((own + 8) % own ≡ 0)) [
-            | bits32 ↦ (omega, refl, refl)
-            | bits64 ↦ (omega, refl, refl)
-          ]
+    abbrev pub each_case : Assertion
+    each_case =
+        let slice = inside it in
+        given (IsCase 1 [ slice.value ] λ π. some (decode π slice.model)) (own T slice.model slice.value)
+        or truth (IsCase 0 [] λ _. none)
 
-  offsets :
-      IsValidTarget D.target
-      → (first_offset ≡ 0) × (second_offset ≡ word) × (third_offset ≡ word + 4) × (header_shape.size ≡ word + 8)
-  offsets valid =
-      let (positive, at_zero, at_word) = alignment_bounds word_alignment in
-      let (is_wide, at_half, at_end) = word_sizes in
-      let one : IsSmall 1 = (align_1, positive) in
-      let a : IsSmall pointer.align = (pointer_alignment valid, valid.pointers_fit) in
-      let b : IsSmall number.align = (capped (int_alignment u32) valid.int_max_align, omega only is_wide) in
-      let all = larger one (larger a (larger b (as_last b))) in
-      let first = no_padding a 0 0 refl at_zero in
-      let second = no_padding b (first_offset + word) word (omega only first) at_word in
-      let third : third_offset ≡ word + 4 =
-        ap (λ n. round_up (n + 4) number.align) second
-        ∙ (rounding (word + 4) b.0).1 (less_aligned (word + 4) b.0 (int_alignment u32) omega at_half) in
-      let ends = max (first_offset + word) (max (second_offset + 4) (max (third_offset + 4) 0)) in
-      let padded = no_padding all ends (word + 8) (omega only (first, second, third)) at_end in
-      (first, second, third, no_padding (larger one (as_last all)) _ (word + 8) (omega only padded) at_end)
+    by_variant : (k : ℕ)
+        → let fields = name_at (fields_in option_type S.declarations (arguments_of Maybe)) k in
+          ltb k 2 ≡ true
+          → it.model ≡ pair (number k) (trimmed fields (right_of it.model))
+          → it.value ≡ aggregate (concrete_of Maybe) k (spread fields (values_in it.value))
+          → mean (ffields fields (right_of it.model) (values_in it.value)) ⊢ each_case
+    by_variant zero _ model value =
+        forget ⨾ give (value, λ π. ap (source.decode π) model) ⨾ on_right _
+    by_variant (suc zero) _ model value =
+        first _ ⨾ give (value, λ π. ap (source.decode π) model) ⨾ on_left _
+    by_variant (suc (suc _)) few _ _ = absurd (grind only few)
 
-  pub record IsHeader (c : Concrete) : Type 0 where
-    pub size : HasLayout c → type_size c ≡ word + 8
-    pub decodes : {start size flags : Value} (bytes : Bytes)
-        → HasLayout c
-        → (layout_for c).decode bytes ≡ some (as_header c start size flags)
-        → (pointer.decode (from_offset (0 * word) bytes) ≡ some start)
-          × (number.decode (from_offset word bytes) ≡ some size)
-          × (number.decode (from_offset (word + 4) bytes) ≡ some flags)
+    by_cases : ⦃builtins : HasBuiltins⦄
+        → Defines option_type.head.id (owning_fields option_type S.declarations)
+        → own Maybe it.model it.value ⊢ each_case
+    by_cases options =
+        (owns_its_fields option_type options (arguments_of Maybe)).opens it.model it.value
+        ⨾ first _
+        ⨾ data_unpack _ _ _ _
+        ⨾ for_each λ is.
+            let k = variant_number it.model in
+            by_variant k is.in_range (sym (ap (pair (number k)) is.is_trimmed ∙ is.model_is)) (sym is.value_is)
 
-  pub is_header : {id : ℕ} {definition : TypeDefinition} {hides : Bool}
-      → HasVariants (instance_of id no_args) hides [ header_fields ]
-      → D.types id ≡ some definition
-      → definition.repr ≡ default_repr
-      → IsValidTarget D.target
-      → IsHeader (instance_of id no_args)
-  is_header {id} {hides} declared defined is_plain valid =
-      let c = instance_of id no_args in
-      let (first, second, third, at_end) = offsets valid in
-      let has_layout = λ (laid : HasLayout c).
-        ap (λ shape. hiding hides (aggregate_layout D.target c shape))
-          (has_shape declared defined is_plain [ [ pointer, number, number ] ]
-            (elim [ zero ↦ tt | suc _ ↦ refl ]) laid)
-        ∙ (structure_of laid declared).is in
-      record {
-        size = λ laid. ap (λ (it : Layout). it.size) (sym (has_layout laid)) ∙ at_end;
-        decodes = λ bytes laid found.
-            let at_offset = λ (it : Layout) (offset : ℕ). it.decode (from_offset offset bytes) in
-            let (start, size, flags) =
-              all_decode (at_offset pointer first_offset) (at_offset number second_offset)
-                (at_offset number third_offset)
-                (ap (λ (it : Layout). it.decode bytes) (has_layout laid) ∙ found) in
-            (ap (at_offset pointer) {x = 0 * word} {y = first_offset} (omega only first) ∙ start,
-              ap (at_offset number) (sym second) ∙ size, ap (at_offset number) (sym third) ∙ flags);
-      }
+  mod _ ⦃builtins : HasBuiltins⦄
+      (options : Defines option_type.head.id (owning_fields option_type S.declarations))
+      (it : Lent) where
+    pub shared_cases :
+        let T = RefSlice shared_bytes it.lifetime U8 in
+        own (core_types.option-Option-name T) it.model it.value ⊢ each_case as_seen T it
+    shared_cases = by_cases as_seen (RefSlice shared_bytes it.lifetime U8) it options
+
+    pub mutable_cases :
+        let T = MutSlice mutable_bytes it.lifetime U8 in
+        own (core_types.option-Option-name T) it.model it.value ⊢ each_case lent_as_seen T it
+    mutable_cases = by_cases lent_as_seen (MutSlice mutable_bytes it.lifetime U8) it options
+
+  pub may_append_as : (Allowed : Step → Type 𝓁) (own : List Exchange) {written asked : SystemRequest}
+      → ((it : Step) → Lift {0, 𝓁} (OwnStep (Appends written own) it) → Allowed it)
+      → written ≡ asked
+      → (call : Exchange) → IsCall asked call → MayOwn Allowed own call
+  may_append_as Allowed own {written} allows same =
+      subst (λ it. (call : Exchange) → IsCall it call → MayOwn Allowed own call) same
+        (may_append Allowed own written allows)
+
+  pub plainly_as : (G : Basics) (asked : SystemRequest) (changed : Ends → List (List ℕ × List ℕ))
+      (answer : ℤ) (r : Reply asked answer) (Holds : Model → Ends → Type 0)
+      → ((π : Ends) → Made asked (changed π) (result_of answer) → Holds (scalar_model (an_isize answer)) π)
+      → emp ∗ observed (λ π. AreFilled (changed π) r.0)
+        ⊢ exists λ m.
+            own (Scalar (Ty.int (signed_word S.declarations.target))) m (an_isize answer)
+            ∗ observed λ π. Lift {0, 𝓁} (Holds m π)
+  plainly_as G asked changed answer r _ holds =
+      let instance builtins = G.runtime.builtins in
+      choosing _ (scalar_model (an_isize answer)) (
+        mono (scalar_in _ _) (to_clause λ π it. holds π (_, r.2, gave G asked changed answer r π it)))

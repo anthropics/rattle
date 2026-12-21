@@ -2,40 +2,34 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Output {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Meaning use generic_arg_of
+mod Typing {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+from Rattle.mir.specs.Meaning use generic_arg_of, operand_of
 use Rattle.mir_optimizer.crate.given {𝓁} as goal
-from Rattle.mir_optimizer.specs.Numbering use AreNumbered, Extends, number_of
-from Rattle.mir_optimizer.specs.Terms use AreBelow, AreWritten
-from RattleLanguage.Syntax use known as knowledge
-from native.List use length, take
+from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped, ArgumentIn, OperandIn, StepIn
+from RattleLanguage.Proofs.Options use All
 from std.List use map
-from std.Option use none
-from std.Path use ◌≡◌
 
-abbrev pub terms-output-as_known : goal.terms-output-as_known-given {0}
-terms-output-as_known = record {
-  loop-term = λ now. loops.Counted now.term-iterator-initial now.term-iterator λ term-index.
-      map generic_arg_of now.buffer.old ≡ map knowledge (take term-index now.terms.now);
+abbrev pub typing-are_in : goal.typing-are_in-given {0}
+typing-are_in = record {
+  loop-tys = λ now. AreTyped now.count now.tys → AreTyped now.count now.args.tys;
 }
 
-abbrev pub terms-output-impl-Terms-a-mention_each :
-    goal.terms-output-impl-Terms-a-mention_each-given {0}
-terms-output-impl-Terms-a-mention_each = record {
-  loop-term = λ now. loops.Counted now.term-iterator-initial now.term-iterator λ term-index.
-      record {
-        numbers : AreNumbered now.to.old.numbering (take term-index now.terms.now) now.numbers;
-        others : Extends now.args.to.old.numbering now.to.old.numbering;
-        grows : length now.args.to.old.numbering.items ≤ length now.to.old.numbering.items;
-        later :
-            (other : ℕ)
-            → AreBelow other now.terms.now
-            → number_of now.args.to.old.numbering other ≡ none
-            → number_of now.to.old.numbering other ≡ none;
-        written :
-            AreWritten now.self.now now.args.to.old.numbering.items now.args.to.old.written
-            → AreWritten now.self.now now.to.old.numbering.items now.to.old.written;
-      };
+abbrev pub typing-arguments_are_in : goal.typing-arguments_are_in-given {0}
+typing-arguments_are_in = record {
+  loop-rest = λ now.
+      All (ArgumentIn now.count) (map generic_arg_of now.rest)
+      → All (ArgumentIn now.count) (map generic_arg_of now.arguments.now);
+}
+
+abbrev pub typing-operands_are_in : goal.typing-operands_are_in-given {0}
+typing-operands_are_in = record {
+  loop-rest = λ now.
+      All (OperandIn now.count) (map operand_of now.rest)
+      → All (OperandIn now.count) (map operand_of now.operands.now);
+}
+
+abbrev pub typing-steps_are_in : goal.typing-steps_are_in-given {0}
+typing-steps_are_in = record {
+  loop-rest = λ now. All (StepIn now.count) now.rest → All (StepIn now.count) now.steps.now;
 }

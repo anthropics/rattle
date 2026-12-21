@@ -1,415 +1,377 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Joël Riou
 -- Modified by Anthropic, 2026-12-13
 --
--- # Model categories
+-- # Bifibrant objects
 --
--- We introduce a class `ModelCategory C` expressing that `C` is equipped with
--- classes of morphisms named "fibrations", "cofibrations" and "weak equivalences"
--- which satisfy the axioms of (closed) model categories as they appear for example
--- in *Simplicial Homotopy Theory* by Goerss and Jardine. We also provide an
--- alternate constructor `ModelCategory.mk'` which uses a formulation of the axioms
--- using weak factorization systems.
---
--- A given category `C` may have several model category structures.
---
--- ## References
--- * [Daniel G. Quillen, Homotopical algebra][Quillen1967]
--- * [Paul G. Goerss, John F. Jardine, Simplicial Homotopy Theory][goerss-jardine-2009]
--- * https://ncatlab.org/nlab/show/model+category
+-- In this file, we introduce the full subcategories `CofibrantObject C`,
+-- `FibrantObject C` and `BifibrantObject C` of a model category `C` which
+-- respectively consist of cofibrant objects, fibrant objects,
+-- and bifibrant objects, where "bifibrant" means both cofibrant and fibrant.
 
 from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations use
-    CategoryWithCofibrations, CategoryWithCofibrations-coded, CategoryWithFibrations,
-    CategoryWithFibrations-coded, CategoryWithWeakEquivalences, CategoryWithWeakEquivalences-coded,
-    Cofibration, Cofibration-encodes, Fibration, Fibration-encodes, WeakEquivalence,
-    WeakEquivalence-encodes, cofibrations, fibrations, mem-cofibrations, mem-fibrations,
-    mem-trivial_cofibrations_iff, mem-trivial_fibrations_iff, trivial_cofibrations,
-    trivial_fibrations, weak_equivalences
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.CategoryWithCofibrations
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.CategoryWithFibrations
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.CategoryWithWeakEquivalences
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Cofibration
-use mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.Fibration
-from mathlib.AlgebraicTopology.ModelCategory.Instances use
-    cofibrations-rlp, is_stable_under_cobase_change_trivial_cofibrations,
-    is_stable_under_retracts_trivial_cofibrations, is_stable_under_retracts_trivial_fibrations,
-    weak_equivalence_i_trivial_cofibrations, weak_equivalence_pushout_inr
+    CategoryWithCofibrations, CategoryWithFibrations, CategoryWithWeakEquivalences,
+    Cofibration-encodes, Fibration-encodes,
+    ObjectProperty-FullSubcategory-category_with_weak_equivalences, WeakEquivalence,
+    weak_equivalences
+from mathlib.AlgebraicTopology.ModelCategory.IsCofibrant use
+    IsCofibrant, IsCofibrantᵖ, IsFibrant, IsFibrantᵖ
 use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.CommSq use CommSq
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.Comma.Arrow use Arrow-category, Arrowᶜ
-use mathlib.CategoryTheory.Comma.Arrow.Arrow
-from mathlib.CategoryTheory.LiftingProperties.Basic use
-    HasLiftingProperty, HasLiftingProperty-encodes, sq_has_lift_of_has_lifting_property
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteColimits, HasFiniteColimits-encodes, HasFiniteColimitsᵖ, HasFiniteLimits,
-    HasFiniteLimits-encodes, HasFiniteLimitsᵖ, fintype_walking_pair,
-    has_colimits_of_shape_wide_pushout_shape, has_finite_wide_pushouts_of_has_finite_limits
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.Limits
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan.WalkingSpan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPushout-of, pushout-desc, pushout-hom_ext, pushout-inl
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use
-    WidePushoutShape-category, WidePushoutShape-coded
-from mathlib.CategoryTheory.MorphismProperty.Composition use
-    MorphismProperty-HasTwoOutOfThreeProperty-to_is_stable_under_composition
-from mathlib.CategoryTheory.MorphismProperty.LiftingProperty use
-    MorphismProperty-llp_is_stable_under_retracts, MorphismProperty-rlp_is_stable_under_retracts
-from mathlib.CategoryTheory.MorphismProperty.WeakFactorizationSystem use
-    MorphismProperty-IsWeakFactorizationSystem-has_factorization
-from mathlib.CategoryTheory.Retract use RetractArrow
-use mathlib.CategoryTheory.Retract.Retract
-use mathlib.CategoryTheory.Retract.RetractArrow
-from mathlib.Instances.Parts.Base use basics
+from mathlib.CategoryTheory.Limits.Shapes.Terminal use HasInitial, HasTerminal
+use mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
+from mathlib.Order.Defs.Prop use Pi-has_le, Prop-le
 from mathlib.Prelude.Base use
-    Coded, El, ap, codes, dec, enc, in_and, in_eq, subst, sym, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ◌⬝◌
-from mathlib.Prelude.Basic use Finite-of_fintype
+    Coded, El, El-encodes, dec, enc, in_all, in_and, out_and, refl, sym, witness₂, Π_encodes, ⇓, ∃,
+    ∃₂, ∃₃, ≡_encodes, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌
+from mathlib.Prelude.Basic use
+    CompleteLattice-to_lattice, Lattice-to_semilattice_inf, Pi-has_min, Prop-complete_lattice,
+    SemilatticeInf-to_min
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-coded,
-    Quiver-Hom-coded, WalkingPair-coded, colimit-ι-desc, colimit-ι-desc_assoc,
-    has_colimit_of_has_colimits_of_shape, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, FullSubcategoryᶜ,
+    ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
+    Quiver-Hom-unwrap-cast, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      HasTwoOutOfThreeProperty, comp-mem
-  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
-      HasFactorization, factorization_data
-  pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use
-      llp_is_stable_under_retracts, rlp_is_stable_under_retracts
-  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
-      IsStableUnderRetracts, of_retract
-  pub from mathlib.CategoryTheory.MorphismProperty.WeakFactorizationSystem.MorphismProperty use
-      HasLiftingProperty-of_wfs, IsWeakFactorizationSystem,
-      IsWeakFactorizationSystem-has_factorization, llp-eq_of_wfs, rlp-eq_of_wfs
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) where
+  mod _ ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄ where
+    -- The property that is satisfied by cofibrant objects.
+    -- (This is only introduced in order to consider the full subcategory
+    -- `CofibrantObject`. Otherwise, the class `IsCofibrant`
+    -- is preferred.)
+    unfoldable pub cofibrant_objects : ObjectProperty (𝒞 ˢᵗ)
+    cofibrant_objects = IsCofibrantᵖ 𝒞
 
-  pub mod IsStableUnderRetracts where
-    pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty.IsStableUnderRetracts use
-        mk
+    -- The full subcategory of cofibrant objects.
+    abbrev pub CofibrantObject : Type ℓ
+    CofibrantObject = ObjectProperty.FullSubcategory 𝒞 cofibrant_objects
 
-  pub mod IsWeakFactorizationSystem where
-    pub from mathlib.CategoryTheory.MorphismProperty.WeakFactorizationSystem.MorphismProperty.IsWeakFactorizationSystem use
-        mk'
+    abbrev pub CofibrantObjectᶜ : Category {ℓ, κ} CofibrantObject
+    CofibrantObjectᶜ = FullSubcategoryᶜ 𝒞 cofibrant_objects
 
-  pub mod MapFactorizationData where
-    pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty.MapFactorizationData use
-        fac, fac_assoc
+  mod _ ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄ where
+    -- The property that is satisfied by fibrant objects.
+    -- (This is only introduced in order to consider the full subcategory
+    -- `FibrantObject`. Otherwise, the class `IsFibrant`
+    -- is preferred.)
+    unfoldable pub fibrant_objects : ObjectProperty (𝒞 ˢᵗ)
+    fibrant_objects = IsFibrantᵖ 𝒞
 
-mod WeakEquivalence where
-  pub from mathlib.AlgebraicTopology.ModelCategory.CategoryWithCofibrations.WeakEquivalence use iff
-  pub from mathlib.AlgebraicTopology.ModelCategory.Instances.WeakEquivalence use
-      of_precomp, of_precomp_of_fac
+    -- The full subcategory of fibrant objects.
+    abbrev pub FibrantObject : Type ℓ
+    FibrantObject = ObjectProperty.FullSubcategory 𝒞 fibrant_objects
 
--- A model category is a category equipped with classes of morphisms named cofibrations,
--- fibrations and weak equivalences which satisfy the axioms CM1/CM2/CM3/CM4/CM5
--- of (closed) model categories.
-pub record ModelCategory {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C)
-    : Type (ℓ ⊔ κ) where
-  pub category_with_fibrations : CategoryWithFibrations 𝒞
-  pub category_with_cofibrations : CategoryWithCofibrations 𝒞
-  pub category_with_weak_equivalences : CategoryWithWeakEquivalences 𝒞
-  pub cm1a : El (HasFiniteLimitsᵖ 𝒞)
-  pub cm1b : El (HasFiniteColimitsᵖ 𝒞)
-  pub cm2 :
-      let instance i = category_with_weak_equivalences in
-      MorphismProperty.HasTwoOutOfThreeProperty ⦃𝒞 = 𝒞⦄ (weak_equivalences 𝒞)
-  pub cm3a :
-      let instance i = category_with_weak_equivalences in
-      MorphismProperty.IsStableUnderRetracts ⦃𝒞 = 𝒞⦄ (weak_equivalences 𝒞)
-  pub cm3b :
-      let instance i = category_with_fibrations in
-      MorphismProperty.IsStableUnderRetracts ⦃𝒞 = 𝒞⦄ (fibrations 𝒞)
-  pub cm3c :
-      let instance i = category_with_cofibrations in
-      MorphismProperty.IsStableUnderRetracts ⦃𝒞 = 𝒞⦄ (cofibrations 𝒞)
-  pub cm4a :
-      let instance i = category_with_fibrations in
-      let instance j = category_with_cofibrations in
-      let instance k = category_with_weak_equivalences in
-      let instance i𝒞 = 𝒞 in
-      (A B X Y : C) (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-      → Cofibration i
-      → WeakEquivalence i
-      → Fibration p
-      → HasLiftingProperty i p
-  pub cm4b :
-      let instance i = category_with_fibrations in
-      let instance j = category_with_cofibrations in
-      let instance k = category_with_weak_equivalences in
-      let instance i𝒞 = 𝒞 in
-      (A B X Y : C) (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-      → Cofibration i
-      → Fibration p
-      → WeakEquivalence p
-      → HasLiftingProperty i p
-  pub cm5a :
-      let instance i = category_with_fibrations in
-      let instance j = category_with_cofibrations in
-      let instance k = category_with_weak_equivalences in
-      MorphismProperty.HasFactorization ⦃𝒞 = 𝒞⦄ (trivial_cofibrations 𝒞) (fibrations 𝒞)
-  pub cm5b :
-      let instance i = category_with_fibrations in
-      let instance j = category_with_cofibrations in
-      let instance k = category_with_weak_equivalences in
-      MorphismProperty.HasFactorization ⦃𝒞 = 𝒞⦄ (cofibrations 𝒞) (trivial_fibrations 𝒞)
+    abbrev pub FibrantObjectᶜ : Category {ℓ, κ} FibrantObject
+    FibrantObjectᶜ = FullSubcategoryᶜ 𝒞 fibrant_objects
 
-pub mod ModelCategory where
-  instance pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Coded (ModelCategory 𝒞)
-  coded = hlevel (codes, CategoryWithFibrations.coded, CategoryWithCofibrations.coded,
-      CategoryWithWeakEquivalences.coded)
+pub mod CofibrantObject {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  abbrev pub coded {κ} :
+      {𝒞 : Category {ℓ, κ} C} ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      → Coded (CofibrantObject 𝒞)
+  coded = ObjectProperty.FullSubcategory.coded
 
-pub from ModelCategory use coded as ModelCategory-coded
+  -- Constructor for `CofibrantObject C`.
+  abbrev pub mk {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄ (X : C)
+      ⦃cofX : IsCofibrant 𝒞 X⦄
+      → CofibrantObject 𝒞
+  mk 𝒞 X ⦃cofX⦄ = record { obj = X; property' = unfold cofibrant_objects in enc cofX }
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃i : ModelCategory 𝒞⦄ where
-  instance abbrev pub ModelCategory-category_with_fibrations : CategoryWithFibrations 𝒞
-  ModelCategory-category_with_fibrations = i.category_with_fibrations
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄ where
+    pub mk_surjective : (X : CofibrantObject 𝒞)
+        → ∃₂ λ (Y : C) (x : El (IsCofibrantᵖ 𝒞 Y)). X ≡ mk 𝒞 Y ⦃cofX = dec x⦄
+    unfolding cofibrant_objects
+    mk_surjective X = witness₂ X.obj X.property' refl
 
-  instance abbrev pub ModelCategory-category_with_cofibrations : CategoryWithCofibrations 𝒞
-  ModelCategory-category_with_cofibrations = i.category_with_cofibrations
+    -- Constructor for morphisms in `CofibrantObject C`.
+    abbrev pub hom_mk : {X Y : C} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → mk 𝒞 X ⟶⟨ CofibrantObjectᶜ 𝒞 ⟩ mk 𝒞 Y
+    hom_mk f = ObjectProperty.hom_mk f
 
-  instance abbrev pub ModelCategory-category_with_weak_equivalences : CategoryWithWeakEquivalences 𝒞
-  ModelCategory-category_with_weak_equivalences = i.category_with_weak_equivalences
+    pub hom_mk_surjective :
+        {X Y : C} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄
+        (f : mk 𝒞 X ⟶⟨ CofibrantObjectᶜ 𝒞 ⟩ mk 𝒞 Y)
+        → ∃ λ (g : X ⟶⟨ 𝒞 ⟩ Y). f ≡ hom_mk g
+    hom_mk_surjective f = ∣ ((⇓ f).hom, refl) ∣₁
 
-  instance pub ModelCategory-cm1a : HasFiniteLimits 𝒞
-  ModelCategory-cm1a = dec (enc i.cm1a)
+    pub WeakEquivalence-hom_mk_iff :
+        ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C} ⦃cofX : IsCofibrant 𝒞 X⦄
+        ⦃cofY : IsCofibrant 𝒞 Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → WeakEquivalence (hom_mk f) ↔ WeakEquivalence f
+    unfolding MorphismProperty.inverse_image weak_equivalences
+    WeakEquivalence-hom_mk_iff f = (λ h. record { mem' = h.mem' }, λ h. record { mem' = h.mem' })
 
-  instance pub ModelCategory-cm1b : HasFiniteColimits 𝒞
-  ModelCategory-cm1b = dec (enc i.cm1b)
+    pub hom_mk-id :
+        (X : C) ⦃cofX : IsCofibrant 𝒞 X⦄ → hom_mk (𝟙⟨ 𝒞 ⟩ X) ≡ 𝟙⟨ CofibrantObjectᶜ 𝒞 ⟩ (mk 𝒞 X)
+    unfolding CategoryStruct-id
+    hom_mk-id X = refl
 
-  instance pub ModelCategory-cm2 : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)
-  ModelCategory-cm2 = i.cm2
+    pub hom_mk-hom_mk :
+        {X Y Z : C} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃cofZ : IsCofibrant 𝒞 Z⦄
+        (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+        → hom_mk f ≫ hom_mk g ≡ hom_mk (f ≫ g)
+    unfolding CategoryStruct-comp
+    hom_mk-hom_mk f g = refl
 
-  instance pub ModelCategory-cm3a : MorphismProperty.IsStableUnderRetracts (weak_equivalences 𝒞)
-  ModelCategory-cm3a = i.cm3a
+    pub hom_mk-hom_mk_assoc :
+        {X Y Z₁ : C} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃cofZ₁ : IsCofibrant 𝒞 Z₁⦄
+        (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : CofibrantObject 𝒞}
+        (h : mk 𝒞 Z₁ ⟶⟨ CofibrantObjectᶜ 𝒞 ⟩ Z₂)
+        → hom_mk f ≫ hom_mk g ≫ h ≡ hom_mk (f ≫ g) ≫ h
+    hom_mk-hom_mk_assoc f g h =
+        sym (Category.assoc (hom_mk f) (hom_mk g) h) ∙ Reassoc.eq-whisker' (hom_mk-hom_mk f g) h
 
-  instance pub ModelCategory-cm3b : MorphismProperty.IsStableUnderRetracts (fibrations 𝒞)
-  ModelCategory-cm3b = i.cm3b
+  -- The inclusion functor `CofibrantObject C ⥤ 𝒞`.
+  abbrev pub ι {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      → CofibrantObjectᶜ 𝒞 ⥤ 𝒞
+  ι 𝒞 = ObjectProperty.ι 𝒞 (cofibrant_objects 𝒞)
 
-  instance pub ModelCategory-cm3c : MorphismProperty.IsStableUnderRetracts (cofibrations 𝒞)
-  ModelCategory-cm3c = i.cm3c
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      (X : CofibrantObject 𝒞) where
+    pub is_cofibrant_obj_cofibrant_objects : IsCofibrant 𝒞 X.obj
+    unfolding cofibrant_objects
+    is_cofibrant_obj_cofibrant_objects = dec (ObjectProperty.FullSubcategory.property X)
 
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-  instance pub ModelCategory-cm4a :
-      ⦃modelC : ModelCategory 𝒞⦄ {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-      ⦃cofi : Cofibration i⦄ ⦃wei : WeakEquivalence i⦄ ⦃fibp : Fibration p⦄
-      → HasLiftingProperty i p
-  ModelCategory-cm4a ⦃modelC⦄ {A} {B} {X} {Y} i p ⦃cofi⦄ ⦃wei⦄ ⦃fibp⦄ =
-      dec (enc modelC.cm4a ⬝ A ⬝ B ⬝ X ⬝ Y ⬝ i ⬝ p ⬝ enc cofi ⬝ enc wei ⬝ enc fibp)
+    pub is_cofibrant_obj_ι : IsCofibrant 𝒞 ((ι 𝒞).obj X)
+    unfolding cofibrant_objects
+    is_cofibrant_obj_ι = dec (ObjectProperty.FullSubcategory.property X)
 
-  instance pub ModelCategory-cm4b :
-      ⦃modelC : ModelCategory 𝒞⦄ {A B X Y : C} (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-      ⦃cofi : Cofibration i⦄ ⦃fibp : Fibration p⦄ ⦃wep : WeakEquivalence p⦄
-      → HasLiftingProperty i p
-  ModelCategory-cm4b ⦃modelC⦄ {A} {B} {X} {Y} i p ⦃cofi⦄ ⦃fibp⦄ ⦃wep⦄ =
-      dec (enc modelC.cm4b ⬝ A ⬝ B ⬝ X ⬝ Y ⬝ i ⬝ p ⬝ enc cofi ⬝ enc fibp ⬝ enc wep)
+pub mod FibrantObject {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  abbrev pub coded {κ} :
+      {𝒞 : Category {ℓ, κ} C} ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄
+      → Coded (FibrantObject 𝒞)
+  coded = ObjectProperty.FullSubcategory.coded
 
-  instance pub ModelCategory-cm5a : ⦃i : ModelCategory 𝒞⦄
-      → MorphismProperty.HasFactorization (trivial_cofibrations 𝒞) (fibrations 𝒞)
-  ModelCategory-cm5a ⦃i⦄ = i.cm5a
+  -- Constructor for `FibrantObject C`.
+  abbrev pub mk {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄ (X : C)
+      ⦃fibX : IsFibrant 𝒞 X⦄
+      → FibrantObject 𝒞
+  mk 𝒞 X ⦃fibX⦄ = record { obj = X; property' = unfold fibrant_objects in enc fibX }
 
-  instance pub ModelCategory-cm5b : ⦃i : ModelCategory 𝒞⦄
-      → MorphismProperty.HasFactorization (cofibrations 𝒞) (trivial_fibrations 𝒞)
-  ModelCategory-cm5b ⦃i⦄ = i.cm5b
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄ where
+    pub mk_surjective :
+        (X : FibrantObject 𝒞) → ∃₂ λ (Y : C) (x : El (IsFibrantᵖ 𝒞 Y)). X ≡ mk 𝒞 Y ⦃fibX = dec x⦄
+    unfolding fibrant_objects
+    mk_surjective X = ∣ (X.obj, ∣ (ObjectProperty.FullSubcategory.property X, refl) ∣₁) ∣₁
 
-pub mod ModelCategory where
-  abbrev pub of_defaults {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      (category_with_fibrations : CategoryWithFibrations 𝒞)
-      (category_with_cofibrations : CategoryWithCofibrations 𝒞)
-      (category_with_weak_equivalences : CategoryWithWeakEquivalences 𝒞)
-      → let instance i₁ = category_with_fibrations in
-        let instance i₂ = category_with_cofibrations in
-        let instance i₃ = category_with_weak_equivalences in
-        (cm1a : HasFiniteLimits 𝒞) (cm1b : HasFiniteColimits 𝒞)
-        (cm2 : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞))
-        (cm3a : MorphismProperty.IsStableUnderRetracts (weak_equivalences 𝒞))
-        (cm3b : MorphismProperty.IsStableUnderRetracts (fibrations 𝒞))
-        (cm3c : MorphismProperty.IsStableUnderRetracts (cofibrations 𝒞))
-        (cm4a : (A B X Y : C) (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-          → Cofibration i
-          → WeakEquivalence i
-          → Fibration p
-          → HasLiftingProperty i p)
-        (cm4b : (A B X Y : C) (i : A ⟶⟨ 𝒞 ⟩ B) (p : X ⟶⟨ 𝒞 ⟩ Y)
-          → Cofibration i
-          → Fibration p
-          → WeakEquivalence p
-          → HasLiftingProperty i p)
-        (cm5a : MorphismProperty.HasFactorization (trivial_cofibrations 𝒞) (fibrations 𝒞))
-        (cm5b : MorphismProperty.HasFactorization (cofibrations 𝒞) (trivial_fibrations 𝒞))
-        → ModelCategory 𝒞
-  of_defaults category_with_fibrations category_with_cofibrations category_with_weak_equivalences
-        cm1a cm1b cm2 cm3a cm3b cm3c cm4a cm4b cm5a cm5b =
-      record {
-        category_with_fibrations = category_with_fibrations;
-        category_with_cofibrations = category_with_cofibrations;
-        category_with_weak_equivalences = category_with_weak_equivalences;
-        cm1a = enc cm1a;
-        cm1b = enc cm1b;
-        cm2 = cm2;
-        cm3a = cm3a;
-        cm3b = cm3b;
-        cm3c = cm3c;
-        cm4a = cm4a;
-        cm4b = cm4b;
-        cm5a = cm5a;
-        cm5b = cm5b;
-      }
+    -- Constructor for morphisms in `FibrantObject C`.
+    abbrev pub hom_mk : {X Y : C} ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → mk 𝒞 X ⟶⟨ FibrantObjectᶜ 𝒞 ⟩ mk 𝒞 Y
+    hom_mk f = ObjectProperty.hom_mk f
 
-  instance pub is_weak_factorization_system_trivial_cofibrations {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-      → MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)
-  is_weak_factorization_system_trivial_cofibrations C ⦃𝒞⦄ ⦃modelC⦄ =
-      MorphismProperty.IsWeakFactorizationSystem.mk' (trivial_cofibrations 𝒞) (fibrations 𝒞)
-        λ A B X Y i p hi hp.
-          let (left, right) = (mem-trivial_cofibrations_iff _).0 hi in
-          modelC.cm4a A B X Y i p left right ((Fibration.iff _).1 hp)
+    pub hom_mk_surjective :
+        {X Y : C} ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄
+        (f : mk 𝒞 X ⟶⟨ FibrantObjectᶜ 𝒞 ⟩ mk 𝒞 Y)
+        → ∃ λ (g : X ⟶⟨ 𝒞 ⟩ Y). f ≡ hom_mk g
+    hom_mk_surjective f = ∣ ((⇓ f).hom, refl) ∣₁
 
-  instance pub is_weak_factorization_system_cofibrations_trivial {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃modelC : ModelCategory 𝒞⦄
-      → MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)
-  is_weak_factorization_system_cofibrations_trivial C ⦃𝒞⦄ ⦃modelC⦄ =
-      MorphismProperty.IsWeakFactorizationSystem.mk' (cofibrations 𝒞) (trivial_fibrations 𝒞)
-        λ A B X Y i p hi hp.
-          let this = ((mem-trivial_fibrations_iff _).0 hp).0 in
-          let this' = ((mem-trivial_fibrations_iff _).0 hp).1 in
-          modelC.cm4b A B X Y i p ((Cofibration.iff _).1 hi) this this'
+    pub WeakEquivalence-hom_mk_iff :
+        ⦃catC' : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C} ⦃fibX : IsFibrant 𝒞 X⦄
+        ⦃fibY : IsFibrant 𝒞 Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → WeakEquivalence (hom_mk f) ↔ WeakEquivalence f
+    unfolding MorphismProperty.inverse_image weak_equivalences
+    WeakEquivalence-hom_mk_iff f = (λ h. record { mem' = h.mem' }, λ h. record { mem' = h.mem' })
 
-  mk'-cm3a_aux {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithFibrations 𝒞⦄
-      ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithWeakEquivalences 𝒞⦄
-      ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)⦄
-      ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
-      ⦃wfsC' : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
-      {A B X Y : C} {f : A ⟶⟨ 𝒞 ⟩ B} {w : X ⟶⟨ 𝒞 ⟩ Y} ⦃fibf : Fibration f⦄ ⦃wew : WeakEquivalence w⦄
-      (h : RetractArrow f w)
-      → WeakEquivalence f
-  unfolding trivial_fibrations ◌∧ᵖ◌
-  mk'-cm3a_aux {C} ⦃cC⦄ ⦃𝒞⦄ ⦃wfsC⦄ {X} {Y} {f} {w} ⦃fibf⦄ h =
-      let P : MorphismProperty.IsStableUnderRetracts (trivial_fibrations 𝒞) =
-        rw (← cofibrations-rlp) (MorphismProperty.rlp_is_stable_under_retracts (cofibrations 𝒞)) in
-      let s = MorphismProperty.factorization_data (trivial_cofibrations 𝒞) (fibrations 𝒞) X Y w in
-      let sq : CommSq (Arrow.Hom.left h.r) s.i f (s.p ≫ Arrow.Hom.right h.r) = CommSq.mk (in_eq
-          (simp (Arrow.w_mk_right, MorphismProperty.MapFactorizationData.fac_assoc))) in
-      let instance l =
-        sq_has_lift_of_has_lifting_property s.i f sq
-          ⦃hip = MorphismProperty.HasLiftingProperty-of_wfs ⦃wfsW₁W₂ = wfsC⦄ s.i f s.hi'
-            ((Fibration.iff _).0 fibf)⦄ in
-      let i = Arrow.hom_mk (Arrow.Hom.left h.i ≫ s.i) (Arrow.Hom.right h.i) (
-        in_eq
-          (simp (Category.assoc, MorphismProperty.MapFactorizationData.fac, Arrow.w_mk_right))) in
-      let r =
-        Arrow.hom_mk (CommSq.lift sq) (Arrow.Hom.right h.r) (in_eq (simp (CommSq.fac_right sq))) in
-      (WeakEquivalence.iff _).1 (
-        MorphismProperty.of_retract ⦃surP = P⦄
-          (Retract.mk i r (
-            in_eq (
-              Arrow.hom_ext (i ≫ r) (𝟙⟨ Arrowᶜ 𝒞 ⟩ (Arrow.mk f))
-                (simp Arrow.id_left
-                  unfold CategoryStruct-comp in
-                    simp (Category.assoc, CommSq.fac_left sq, RetractArrow.retract_left))
-                (simp Arrow.id_right
-                  unfold CategoryStruct-comp in simp (RetractArrow.retract_right h)))))
-          (in_and s.hp' (
-            (WeakEquivalence.iff _).0 (
-              WeakEquivalence.of_precomp_of_fac (MorphismProperty.MapFactorizationData.fac s)
-                ⦃wef = weak_equivalence_i_trivial_cofibrations C w s⦄))) ⬝₁)
+    pub hom_mk-id :
+        (X : C) ⦃fibX : IsFibrant 𝒞 X⦄ → hom_mk (𝟙⟨ 𝒞 ⟩ X) ≡ 𝟙⟨ FibrantObjectᶜ 𝒞 ⟩ (mk 𝒞 X)
+    unfolding CategoryStruct-id
+    hom_mk-id X = refl
 
-  pub mk'-cm3a {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithFibrations 𝒞⦄
-      ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithWeakEquivalences 𝒞⦄
-      ⦃fcC : HasFiniteColimits 𝒞⦄
-      ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty (weak_equivalences 𝒞)⦄
-      ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem (cofibrations 𝒞) (trivial_fibrations 𝒞)⦄
-      ⦃wfsC' : MorphismProperty.IsWeakFactorizationSystem (trivial_cofibrations 𝒞) (fibrations 𝒞)⦄
-      → MorphismProperty.IsStableUnderRetracts (weak_equivalences 𝒞)
-  unfolding trivial_cofibrations
-  mk'-cm3a C ⦃𝒞⦄ = MorphismProperty.IsStableUnderRetracts.mk λ A B X Y f w h hw.
-      let d = MorphismProperty.factorization_data (trivial_cofibrations 𝒞) (fibrations 𝒞) A B f in
-      let instance c1 : Cofibration d.i = record { mem' = d.hi' ⬝₀ } in
-      let instance c2 : WeakEquivalence d.i = record { mem' = d.hi' ⬝₁ } in
-      let instance c3 : Fibration d.p = record { mem' = d.hp' } in
-      let a = Arrow.Hom.left h.i in
-      let u = Arrow.Hom.right h.i in
-      let b = Arrow.Hom.left h.r in
-      let ι = colimit-ι-desc {F = Limits.span d.i a} in
-      let k = colimit-ι-desc_assoc {F = Limits.span d.i a} in
-      let L = WalkingSpan.left in
-      let R = WalkingSpan.right in
-      let q = MorphismProperty.MapFactorizationData.fac d in
-      let z = RetractArrow.retract_right h in
-      let φ = pushout-desc (d.p ≫ u) w (
-        in_eq (MorphismProperty.MapFactorizationData.fac_assoc d u ∙ sym (Arrow.w_mk_right h.i))) in
-      let instance c5 : WeakEquivalence φ =
-        WeakEquivalence.of_precomp _ φ ⦃hf = weak_equivalence_pushout_inr C d.i a⦄
-          ⦃hfg = subst (λ g. WeakEquivalence g) (sym (ι _ R)) (record { mem' = hw })⦄ in
-      let ψ = pushout-desc {f = d.i} {g = a} (𝟙⟨ 𝒞 ⟩ d.Z) (b ≫ d.i) (
-        in_eq
-          (Category.comp-id _ ∙ sym (RetractArrow.retract_left_assoc h _ ∙ Category.id-comp _))) in
-      rw (← q) (
-        MorphismProperty.comp-mem (weak_equivalences 𝒞) d.i d.p c2.mem'
-          (mk'-cm3a_aux (
-            Retract.mk ⦃𝒞 = Arrowᶜ 𝒞⦄
-              (Arrow.hom_mk {g = Arrow.mk φ} (pushout-inl d.i a) u (in_eq (ι _ L)))
-              (Arrow.hom_mk ψ (Arrow.Hom.right h.r) (
-                in_eq (
-                  pushout-hom_ext
-                    (k _ L _ d.p
-                      ∙ Category.id-comp _
-                      ∙ sym (k _ L _ _ ∙ Category.assoc _ _ _ ∙ ap (d.p ≫◌) z ∙ Category.comp-id _))
-                    (k _ R _ d.p
-                      ∙ Category.assoc _ _ _
-                      ∙ ap (b ≫◌) q
-                      ∙ Arrow.w_mk_right h.r
-                      ∙ sym (k _ R _ _)))))
-              (in_eq
-                let e : pushout-inl d.i a ≫ ψ ≡ 𝟙⟨ 𝒞 ⟩ d.Z = ι _ L in
-                  unfold CategoryStruct-comp CategoryStruct-id in Arrow.hom_ext _ _ e z))).mem')
+    pub hom_mk-hom_mk :
+        {X Y Z : C} ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ ⦃fibZ : IsFibrant 𝒞 Z⦄
+        (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+        → hom_mk f ≫ hom_mk g ≡ hom_mk (f ≫ g)
+    unfolding CategoryStruct-comp
+    hom_mk-hom_mk f g = refl
 
-  -- Constructor for `ModelCategory C` which assumes a formulation of axioms
-  -- using weak factorization systems.
-  abbrev pub mk' {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithFibrations 𝒞⦄
-      ⦃catC' : CategoryWithCofibrations 𝒞⦄ ⦃catC'' : CategoryWithWeakEquivalences 𝒞⦄
-      ⦃flC : HasFiniteLimits 𝒞⦄ ⦃fcC : HasFiniteColimits 𝒞⦄
-      ⦃tootpC : MorphismProperty.HasTwoOutOfThreeProperty ⦃𝒞 = 𝒞⦄ (weak_equivalences 𝒞)⦄
-      ⦃wfsC : MorphismProperty.IsWeakFactorizationSystem ⦃𝒞 = 𝒞⦄
-        (cofibrations 𝒞)
-        (trivial_fibrations 𝒞)⦄
-      ⦃wfsC' : MorphismProperty.IsWeakFactorizationSystem ⦃𝒞 = 𝒞⦄
-        (trivial_cofibrations 𝒞)
-        (fibrations 𝒞)⦄
-      → ModelCategory 𝒞
-  mk' {C} 𝒞 ⦃catC⦄ ⦃catC'⦄ ⦃catC''⦄ ⦃flC⦄ ⦃fcC⦄ ⦃tootpC⦄ =
-      let instance i𝒞 = 𝒞 in
-      of_defaults catC catC' catC'' flC fcC tootpC (mk'-cm3a C)
-        (rw (← MorphismProperty.rlp-eq_of_wfs (trivial_cofibrations 𝒞) (fibrations 𝒞))
-          (MorphismProperty.rlp_is_stable_under_retracts _))
-        (rw (← MorphismProperty.llp-eq_of_wfs (cofibrations 𝒞) (trivial_fibrations 𝒞))
-          (MorphismProperty.llp_is_stable_under_retracts _))
-        (λ A B X Y i p a b c.
-          MorphismProperty.HasLiftingProperty-of_wfs {W₁ = trivial_cofibrations 𝒞}
-            {W₂ = fibrations 𝒞} i p ((mem-trivial_cofibrations_iff i).1 (a, b))
-            (mem-fibrations p ⦃fibf = c⦄))
-        (λ A B X Y i p a b c.
-          MorphismProperty.HasLiftingProperty-of_wfs {W₁ = cofibrations 𝒞}
-            {W₂ = trivial_fibrations 𝒞} i p (mem-cofibrations i ⦃coff = a⦄)
-            ((mem-trivial_fibrations_iff p).1 (b, c)))
-        MorphismProperty.IsWeakFactorizationSystem-has_factorization
-        MorphismProperty.IsWeakFactorizationSystem-has_factorization
+    pub hom_mk-hom_mk_assoc :
+        {X Y Z₁ : C} ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ ⦃fibZ₁ : IsFibrant 𝒞 Z₁⦄
+        (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : FibrantObject 𝒞}
+        (h : mk 𝒞 Z₁ ⟶⟨ FibrantObjectᶜ 𝒞 ⟩ Z₂)
+        → hom_mk f ≫ hom_mk g ≫ h ≡ hom_mk (f ≫ g) ≫ h
+    hom_mk-hom_mk_assoc f g h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (hom_mk-hom_mk f g) h
 
--- The first axiom as instances that unfold to the fields.
-pub mod ModelCategory where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃i : ModelCategory 𝒞⦄ where
-    instance abbrev pub has_finite_limits : HasFiniteLimits 𝒞
-    has_finite_limits = dec i.cm1a
+  -- The inclusion functor `FibrantObject C ⥤ 𝒞`.
+  abbrev pub ι {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄
+      → FibrantObjectᶜ 𝒞 ⥤ 𝒞
+  ι 𝒞 = ObjectProperty.ι 𝒞 (fibrant_objects 𝒞)
 
-    instance abbrev pub has_finite_colimits : HasFiniteColimits 𝒞
-    has_finite_colimits = dec i.cm1b
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄
+      (X : FibrantObject 𝒞) where
+    pub is_fibrant_obj_fibrant_objects : IsFibrant 𝒞 X.obj
+    unfolding fibrant_objects
+    is_fibrant_obj_fibrant_objects = dec (ObjectProperty.FullSubcategory.property X)
 
-pub from ModelCategory use has_finite_limits as ModelCategory-has_finite_limits
-pub from ModelCategory use has_finite_colimits as ModelCategory-has_finite_colimits
-pub from ModelCategory use
-    is_weak_factorization_system_trivial_cofibrations as ModelCategory-is_weak_factorization_system_trivial_cofibrations,
-    is_weak_factorization_system_cofibrations_trivial as ModelCategory-is_weak_factorization_system_cofibrations_trivial
+    pub is_fibrant_obj_ι : IsFibrant 𝒞 ((ι 𝒞).obj X)
+    unfolding fibrant_objects
+    is_fibrant_obj_ι = dec (ObjectProperty.FullSubcategory.property X)
+
+-- The property that is satisfied by bifibrant objects, i.e. objects
+-- that are both cofibrant and fibrant.
+-- (This is only introduced in order to consider the full subcategory
+-- `BifibrantObject`. Otherwise, the classes `IsCofibrant` and
+-- `IsFibrant` are preferred.)
+unfoldable pub bifibrant_objects {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄
+    ⦃iniC : HasInitial 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄
+    → ObjectProperty (𝒞 ˢᵗ)
+bifibrant_objects 𝒞 = cofibrant_objects 𝒞 ⊓ fibrant_objects 𝒞
+
+mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithCofibrations 𝒞⦄
+    ⦃iniC : HasInitial 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄ where
+  pub bifibrant_objects-le-CofibrantObject : bifibrant_objects 𝒞 ≤ cofibrant_objects 𝒞
+  unfolding bifibrant_objects ◌≤ᵖ◌
+  bifibrant_objects-le-CofibrantObject = in_all λ x. in_all λ h. (out_and h).0
+
+  pub bifibrant_objects-le-FibrantObject : bifibrant_objects 𝒞 ≤ fibrant_objects 𝒞
+  unfolding bifibrant_objects ◌≤ᵖ◌
+  bifibrant_objects-le-FibrantObject = in_all λ x. in_all λ h. (out_and h).1
+
+-- The full subcategory of bifibrant objects.
+abbrev pub BifibrantObject {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄
+    ⦃iniC : HasInitial 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄
+    → Type ℓ
+BifibrantObject 𝒞 = ObjectProperty.FullSubcategory 𝒞 (bifibrant_objects 𝒞)
+
+abbrev pub BifibrantObjectᶜ {ℓ κ} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄
+    ⦃iniC : HasInitial 𝒞⦄ ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄
+    → Category {ℓ, κ} (BifibrantObject 𝒞)
+BifibrantObjectᶜ 𝒞 = FullSubcategoryᶜ 𝒞 (bifibrant_objects 𝒞)
+
+pub mod BifibrantObject {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  abbrev pub coded {κ} :
+      {𝒞 : Category {ℓ, κ} C} ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄
+      → Coded (BifibrantObject 𝒞)
+  coded = ObjectProperty.FullSubcategory.coded
+
+  -- Constructor for `BifibrantObject C`.
+  abbrev pub mk {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄ (X : C) ⦃cofX : IsCofibrant 𝒞 X⦄
+      ⦃fibX : IsFibrant 𝒞 X⦄
+      → BifibrantObject 𝒞
+  mk 𝒞 X ⦃cofX⦄ ⦃fibX⦄ = record {
+    obj = X;
+    property' =
+        unfold bifibrant_objects cofibrant_objects fibrant_objects in in_and (enc cofX) (enc fibX);
+  }
+
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄ where
+    pub mk_surjective : (X : BifibrantObject 𝒞)
+        → ∃₃ λ (Y : C) (x : El (IsCofibrantᵖ 𝒞 Y)) (x' : El (IsFibrantᵖ 𝒞 Y)).
+          X ≡ mk 𝒞 Y ⦃cofX = dec x⦄ ⦃fibX = dec x'⦄
+    unfolding bifibrant_objects cofibrant_objects fibrant_objects
+    mk_surjective X = ∣ (X.obj,
+        ∣ ((out_and (ObjectProperty.FullSubcategory.property X)).0,
+          ∣ ((out_and (ObjectProperty.FullSubcategory.property X)).1, refl) ∣₁) ∣₁) ∣₁
+
+    -- Constructor for morphisms in `BifibrantObject C`.
+    abbrev pub hom_mk :
+        {X Y : C} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃fibX : IsFibrant 𝒞 X⦄
+        ⦃fibY : IsFibrant 𝒞 Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → mk 𝒞 X ⟶⟨ BifibrantObjectᶜ 𝒞 ⟩ mk 𝒞 Y
+    hom_mk f = ObjectProperty.hom_mk f
+
+    pub hom_mk_surjective :
+        {X Y : C} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃fibX : IsFibrant 𝒞 X⦄
+        ⦃fibY : IsFibrant 𝒞 Y⦄ (f : mk 𝒞 X ⟶⟨ BifibrantObjectᶜ 𝒞 ⟩ mk 𝒞 Y)
+        → ∃ λ (g : X ⟶⟨ 𝒞 ⟩ Y). f ≡ hom_mk g
+    hom_mk_surjective f = ∣ ((⇓ f).hom, refl) ∣₁
+
+    pub WeakEquivalence-hom_mk_iff :
+        ⦃catC'' : CategoryWithWeakEquivalences 𝒞⦄ {X Y : C} ⦃cofX : IsCofibrant 𝒞 X⦄
+        ⦃fibX : IsFibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+        → WeakEquivalence (hom_mk f) ↔ WeakEquivalence f
+    unfolding MorphismProperty.inverse_image weak_equivalences
+    WeakEquivalence-hom_mk_iff f = (λ h. record { mem' = h.mem' }, λ h. record { mem' = h.mem' })
+
+    pub hom_mk-id : (X : C) ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃fibX : IsFibrant 𝒞 X⦄
+        → hom_mk (𝟙⟨ 𝒞 ⟩ X) ≡ 𝟙⟨ BifibrantObjectᶜ 𝒞 ⟩ (mk 𝒞 X)
+    unfolding CategoryStruct-id
+    hom_mk-id X = refl
+
+    pub hom_mk-hom_mk :
+        {X Y Z : C} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃cofZ : IsCofibrant 𝒞 Z⦄
+        ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ ⦃fibZ : IsFibrant 𝒞 Z⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+        (g : Y ⟶⟨ 𝒞 ⟩ Z)
+        → hom_mk f ≫ hom_mk g ≡ hom_mk (f ≫ g)
+    unfolding CategoryStruct-comp
+    hom_mk-hom_mk f g = refl
+
+    pub hom_mk-hom_mk_assoc :
+        {X Y Z₁ : C} ⦃cofX : IsCofibrant 𝒞 X⦄ ⦃cofY : IsCofibrant 𝒞 Y⦄ ⦃cofZ₁ : IsCofibrant 𝒞 Z₁⦄
+        ⦃fibX : IsFibrant 𝒞 X⦄ ⦃fibY : IsFibrant 𝒞 Y⦄ ⦃fibZ₁ : IsFibrant 𝒞 Z₁⦄ (f : X ⟶⟨ 𝒞 ⟩ Y)
+        (g : Y ⟶⟨ 𝒞 ⟩ Z₁) {Z₂ : BifibrantObject 𝒞} (h : mk 𝒞 Z₁ ⟶⟨ BifibrantObjectᶜ 𝒞 ⟩ Z₂)
+        → hom_mk f ≫ hom_mk g ≫ h ≡ hom_mk (f ≫ g) ≫ h
+    hom_mk-hom_mk_assoc f g h =
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (hom_mk-hom_mk f g) h
+
+  -- The inclusion functor `BifibrantObject C ⥤ 𝒞`.
+  abbrev pub ι {κ} :
+      (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄
+      → BifibrantObjectᶜ 𝒞 ⥤ 𝒞
+  ι 𝒞 = ObjectProperty.ι 𝒞 (bifibrant_objects 𝒞)
+
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄ (X : BifibrantObject 𝒞) where
+    pub is_cofibrant_obj_bifibrant_objects : IsCofibrant 𝒞 X.obj
+    unfolding bifibrant_objects cofibrant_objects
+    is_cofibrant_obj_bifibrant_objects = dec (out_and (ObjectProperty.FullSubcategory.property X)).0
+
+    pub is_fibrant_obj_bifibrant_objects : IsFibrant 𝒞 X.obj
+    unfolding bifibrant_objects fibrant_objects
+    is_fibrant_obj_bifibrant_objects = dec (out_and (ObjectProperty.FullSubcategory.property X)).1
+
+    pub is_cofibrant_obj_ι : IsCofibrant 𝒞 ((ι 𝒞).obj X)
+    unfolding bifibrant_objects cofibrant_objects
+    is_cofibrant_obj_ι = dec (out_and (ObjectProperty.FullSubcategory.property X)).0
+
+    pub is_fibrant_obj_ι : IsFibrant 𝒞 ((ι 𝒞).obj X)
+    unfolding bifibrant_objects fibrant_objects
+    is_fibrant_obj_ι = dec (out_and (ObjectProperty.FullSubcategory.property X)).1
+
+  mod _ {κ} (𝒞 : Category {ℓ, κ} C) ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄ where
+    -- The inclusion `BifibrantObject C ⥤ CofibrantObject C`.
+    abbrev pub ι_cofibrant_object : BifibrantObjectᶜ 𝒞 ⥤ CofibrantObjectᶜ 𝒞
+    ι_cofibrant_object = ObjectProperty.ι_of_le 𝒞 (bifibrant_objects-le-CofibrantObject C ⦃𝒞 = 𝒞⦄)
+
+    -- The inclusion functor `BifibrantObject C ⥤ FibrantObject C`.
+    abbrev pub ι_fibrant_object : BifibrantObjectᶜ 𝒞 ⥤ FibrantObjectᶜ 𝒞
+    ι_fibrant_object = ObjectProperty.ι_of_le 𝒞 (bifibrant_objects-le-FibrantObject C ⦃𝒞 = 𝒞⦄)
+
+  mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃catC : CategoryWithCofibrations 𝒞⦄ ⦃iniC : HasInitial 𝒞⦄
+      ⦃catC' : CategoryWithFibrations 𝒞⦄ ⦃terC : HasTerminal 𝒞⦄ (X : BifibrantObject 𝒞) where
+    pub is_cofibrant_obj_fibrant : IsCofibrant 𝒞 ((ι_fibrant_object 𝒞).obj X).obj
+    unfolding bifibrant_objects cofibrant_objects
+    is_cofibrant_obj_fibrant = dec (out_and (ObjectProperty.FullSubcategory.property X)).0
+
+    pub is_fibrant_obj_cofibrant : IsFibrant 𝒞 ((ι_cofibrant_object 𝒞).obj X).obj
+    unfolding bifibrant_objects fibrant_objects
+    is_fibrant_obj_cofibrant = dec (out_and (ObjectProperty.FullSubcategory.property X)).1
+
+-- ── rulesets
+pub ruleset simps = (CofibrantObject.hom_mk-id, FibrantObject.hom_mk-id, BifibrantObject.hom_mk-id,
+    CofibrantObject.WeakEquivalence-hom_mk_iff, BifibrantObject.WeakEquivalence-hom_mk_iff,
+    FibrantObject.WeakEquivalence-hom_mk_iff, CofibrantObject.hom_mk-hom_mk,
+    CofibrantObject.hom_mk-hom_mk_assoc, FibrantObject.hom_mk-hom_mk,
+    FibrantObject.hom_mk-hom_mk_assoc, BifibrantObject.hom_mk-hom_mk,
+    BifibrantObject.hom_mk-hom_mk_assoc)
+
+pub ruleset unmarked = (FibrantObject.is_fibrant_obj_ι, BifibrantObject.is_fibrant_obj_ι,
+    BifibrantObject.is_fibrant_obj_bifibrant_objects,
+    BifibrantObject.is_cofibrant_obj_bifibrant_objects,
+    CofibrantObject.is_cofibrant_obj_cofibrant_objects, BifibrantObject.is_fibrant_obj_cofibrant,
+    CofibrantObject.is_cofibrant_obj_ι, BifibrantObject.is_cofibrant_obj_fibrant,
+    FibrantObject.is_fibrant_obj_fibrant_objects, BifibrantObject.is_cofibrant_obj_ι)

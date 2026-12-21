@@ -1,198 +1,198 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Two words divided by one whose top bit is set, through its inverse.
+-- What single lines of the division give, where they don't wrap.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.mid.specs.Ops use bin, compare
-from Rattle.mid.types use BinOp
-from Rattle.o3_words.specs.Lemmas.Long.Division.Digits use by_word_is, quotient_of
-from Rattle.o3_words.specs.Lemmas.Long.Division.Lines use product_is, wrapped_difference
-from Rattle.o3_words.specs.Long use Halves, add, adjusted, by_inverse, halves, inverse_of, split
+from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.machine.types use Size
+from Rattle.mid.specs.Ops use bin, compare, div, un
+from Rattle.mid.types use BinOp, DivOp, UnOp
+from Rattle.mir.types use operator-Mode as Mode
+from Rattle.o3_words.specs.Lemmas.Integers use as_u64
+from Rattle.o3_words.specs.Lemmas.Long.Funnels use funneled
+from Rattle.o3_words.specs.Long use
+    Halves, below, has_high_digit, high_digit, if_narrow, is_divisor, left_over, low_digit, over,
+    with_digit, word_type
 use Rattle.o3_words.specs.Words
 from Rattle.o3_words.specs.Words use whole
-from native.Bits use bit_and-two-pow-sub-one, bit_xor-add-bit_and
-from native.Decide use dec_lt
-from native.Nat use
-    div-add-mod', div-lt_iff_lt-mul, lt_of_mul-lt-mul_right, mod-eq_of_lt, mod-lt, mod-mul-mod,
-    mul-le-mul, mul-le-mul_left, mul-le-mul_right
-from std.Bool use false
-from std.Logic use inl, inr, ◌⊎◌
+use Rattle.x64_refinement.specs.Lemmas.Scalars.Long.Guessing
+from RattleFunction.Proofs.Blocks use by_test
+from RattleLemmas.Words use divide
+from native.Bits use
+    bit_and-le_left, bit_and-two-pow-sub-one, bit_or-add-bit_and, bit_or-lt-two-pow, bit_or-zero,
+    bit_xor-add-bit_and, mul-two-pow-bit_or
+from native.Bool use ltb
+from native.Nat use div-le_self, div-zero, mod-eq_of_lt, pow-add
+from std.Bool use cond, false, true, ◌&&◌
 from std.Path use ap, ap₂, sym, ◌∙◌, ◌≡◌
 
--- With a 1 above it, the inverse times the divisor lacks `gap` of `2 ^ 128`.
-record IsInverse (divisor inverse gap : ℕ) : Type 0 where
-  adds_up : (2 ^ 64 + inverse) * divisor + gap ≡ 2 ^ 128
-  is_near : (0 < gap) × (gap ≤ divisor)
-  is_word : inverse < 2 ^ 64
+pub same_power : (a b : ℕ) → a ≡ b → 2 ^ a ≡ 2 ^ b
+same_power _ _ = ap λ n. 2 ^ n
 
--- What `guess + 1` times the divisor leaves of `n`, which may be negative.
-record Leaves (n divisor guess bound : ℕ) : Type 0 where
-  at_least : guess * divisor ≤ n
-  passes : guess * divisor + divisor + bound < n + 2 ^ 64
-  is_less :
-      (n + divisor < guess * divisor + divisor + 2 ^ 64) ⊎ (n < guess * divisor + divisor + bound)
+pub sum_is : (a b : ℕ) → a + b < 2 ^ 64 → whole BinOp.Add a b ≡ a + b
+unfolding bin
+sum_is _ _ is_word = omega only is_word
 
-mod _ (divisor : ℕ) (is_high : 2 ^ 63 ≤ divisor) (is_word : divisor < 2 ^ 64) where
-  flipped : whole BinOp.Xor divisor 18446744073709551615 ≡ 2 ^ 64 - 1 - divisor
-  unfolding bin
-  flipped = omega only (is_word, bit_xor-add-bit_and (divisor % 2 ^ 64) 18446744073709551615,
-      bit_and-two-pow-sub-one 64 (divisor % 2 ^ 64))
+pub difference_is : (a b : ℕ) → b ≤ a → a < 2 ^ 64 → whole BinOp.Sub a b ≡ a - b
+unfolding bin
+difference_is _ _ is_within is_word = omega only (is_within, is_word)
 
-  has_inverse : (gap : ℕ) × IsInverse divisor (inverse_of divisor) gap
-  unfolding inverse_of
-  has_inverse =
-      let high = 2 ^ 64 - 1 - divisor in
-      let n = high * 2 ^ 64 + 18446744073709551615 in
-      let is_positive : 0 < divisor = omega only is_high in
-      let same =
-        by_word_is divisor is_high is_word 18446744073709551615 high (omega only)
-          (omega only (is_high, is_word)) in
-      (n % divisor + 1,
-        rw (flipped, same)
-          (record {
-            adds_up = omega only (div-add-mod' n divisor, is_word);
-            is_near = omega only (mod-lt n is_positive);
-            is_word = (div-lt_iff_lt-mul is_positive).1 (omega only (is_high, is_word));
-          }))
+pub wrapped_difference :
+    (a b : ℕ) → whole BinOp.Sub a b ≡ (a % 2 ^ 64 + 2 ^ 64 - b % 2 ^ 64) % 2 ^ 64
+unfolding bin
+wrapped_difference _ _ = omega only
 
-  leaves : (inverse gap low high guess bound : ℕ)
-      → IsInverse divisor inverse gap
-      → (low < 2 ^ 64) × (high < divisor) × (bound < 2 ^ 64)
-      → guess * 2 ^ 64 + bound ≡ (2 ^ 64 + inverse) * high + low
-      → Leaves (high * 2 ^ 64 + low) divisor guess bound
-  leaves inverse gap low high guess bound it (is_low, is_less, is_bound) estimate =
-      let rest = 2 ^ 64 - divisor in
-      let total : divisor + rest ≡ 2 ^ 64 = omega only is_word in
-      let times : (x : ℕ) → x * divisor + x * rest ≡ x * 2 ^ 64 =
-        λ x. omega only (ap (λ own. x * own) total) in
-      let parts : (high * 2 ^ 64 + low) * 2 ^ 64
-          ≡ guess * divisor * 2 ^ 64 + bound * divisor + gap * high + low * rest =
-        omega only
-          (ap (λ own. own * divisor) estimate, ap (λ own. own * high) it.adds_up, times low) in
-      let most : (x : ℕ) → x < 2 ^ 64 → x * rest ≤ (2 ^ 64 - 1) * rest =
-        λ x small. mul-le-mul_right rest (omega only small) in
-      let owed : gap * high ≤ divisor * divisor = mul-le-mul it.is_near.1 (omega only is_less) in
-      record {
-        at_least = omega only parts;
-        passes = omega only (parts, times bound, most bound is_bound, total, is_word);
-        is_less = elim (dec_lt bound rest) [
-          | yes is_small ↦
-              let few : bound * divisor ≤ rest * divisor =
-                mul-le-mul_right divisor (omega only is_small) in
-              inl (
-                omega only
-                  (parts, owed, most low is_low, few, times divisor, times rest, total, is_word))
-          | no is_large ↦
-              let few : rest * rest ≤ bound * rest = mul-le-mul_right rest (omega only is_large) in
-              inr (
-                omega only (parts, owed, most low is_low, few, times divisor, times rest,
-                  times bound, total, is_word))
-        ];
-      }
+pub product_is : (a b : ℕ) → a < 2 ^ 64 → b < 2 ^ 64 → whole BinOp.Mul a b ≡ a * b % 2 ^ 64
+unfolding bin
+product_is _ _ first second = rw (mod-eq_of_lt first, mod-eq_of_lt second)
 
-  -- `taken` is what the guess times the divisor is.
-  mod _ (n guess taken bound : ℕ) (are_words : (guess < 2 ^ 64) × (bound < 2 ^ 64)) where
-    abbrev result : ℕ
-    result =
-        adjusted ((guess + 1) % 2 ^ 64)
-          ((n % 2 ^ 64 + 2 ^ 64 - (taken + divisor) % 2 ^ 64) % 2 ^ 64) bound divisor
+pub join_is : (a b : ℕ) → a < 2 ^ 64 → b < 2 ^ 64 → whole BinOp.Or a b ≡ bit_or a b
+unfolding bin
+join_is _ _ first second = rw (mod-eq_of_lt first, mod-eq_of_lt second)
 
-    too_large :
-        taken ≤ n → n < taken + divisor → taken + divisor + bound < n + 2 ^ 64 → result ≡ guess
-    unfolding adjusted bin compare
-    too_large first second third = grind_qf only (first, second, third, are_words, is_word)
+pub over_is : (a b : ℕ) → a < 2 ^ 64 → b < 2 ^ 64 → over a b ≡ a / b
+unfolding over
+over_is _ _ first second = rw (mod-eq_of_lt first, mod-eq_of_lt second)
 
-    is_right :
-        taken + divisor ≤ n
-        → n < taken + divisor + divisor
-        → (n + divisor < taken + divisor + 2 ^ 64) ⊎ (n < taken + divisor + bound)
-        → guess + 1 < 2 ^ 64
-        → result ≡ guess + 1
-    unfolding adjusted bin compare
-    is_right first second third fourth =
-        grind_qf only (first, second, third, fourth, are_words, is_word)
+pub can_be_divided : (a b : ℕ)
+    → is_divisor b ≡ true
+    → Words.can_divide (word_type false) DivOp.Div Mode.Strict a b ≡ true
+unfolding is_divisor div divide
+can_be_divided a b can =
+    let is_defined : ltb 0 (b % 2 ^ 64) && ltb (a % 2 ^ 64 / (b % 2 ^ 64)) (2 ^ 64) ≡ true =
+      grind_qf only (can, div-le_self (a % 2 ^ 64) (b % 2 ^ 64)) in
+    rw is_defined
 
-    too_small :
-        taken + divisor + divisor ≤ n
-        → n < taken + divisor + bound
-        → guess + 2 < 2 ^ 64
-        → result ≡ guess + 2
-    unfolding adjusted bin compare
-    too_small first second third = grind_qf only (first, second, third, are_words, is_word)
+pub one_division : (a b : ℕ) → Words.quotient (word_type false) Mode.Strict a b ≡ over a b
+unfolding over div divide
+one_division a b =
+    let fits : ltb (a % 2 ^ 64 / (b % 2 ^ 64)) (2 ^ 64) ≡ true =
+      grind_qf only (div-le_self (a % 2 ^ 64) (b % 2 ^ 64)) in
+    by_test (ltb 0 (b % 2 ^ 64)) (λ is_positive. rw (is_positive, fits))
+      λ is_not.
+        let is_zero : b % 2 ^ 64 ≡ 0 = grind_qf only is_not in
+        rw is_zero (sym (div-zero (a % 2 ^ 64)))
 
-  adjusts : (n guess bound : ℕ) (are_words : (guess < 2 ^ 64) × (bound < 2 ^ 64))
-      → n < 2 ^ 64 * divisor
-      → Leaves n divisor guess bound
-      → result n guess (guess * divisor) bound are_words ≡ n / divisor
-  adjusts n guess bound are_words is_short it =
-      let taken = guess * divisor in
-      let fits : (more : ℕ) → taken + more * divisor ≤ n → guess + more < 2 ^ 64 = λ more within.
-        lt_of_mul-lt-mul_right divisor {m = guess + more} {n = 2 ^ 64}
-          (omega only (within, is_short)) in
-      elim (dec_lt n (taken + divisor)) [
-        | yes is_under ↦
-            too_large n guess taken bound are_words it.at_least is_under it.passes
-            ∙ quotient_of n divisor guess (n - taken) (omega only it.at_least)
-                (omega only (is_under, it.at_least))
-        | no is_over ↦ elim (dec_lt n (taken + divisor + divisor)) [
-          | yes is_near ↦
-              is_right n guess taken bound are_words (omega only is_over) is_near it.is_less
-                (fits 1 (omega only is_over))
-              ∙ quotient_of n divisor (guess + 1) (n - taken - divisor) (omega only is_over)
-                  (omega only (is_near, is_over))
-          | no is_far ↦
-              let within : n < taken + divisor + bound = elim it.is_less [
-                | inl never ↦ absurd (omega only (never, is_far, is_high))
-                | inr within ↦ within
-              ] in
-              too_small n guess taken bound are_words (omega only is_far) within
-                (fits 2 (omega only is_far))
-              ∙ quotient_of n divisor (guess + 2) (n - taken - divisor - divisor)
-                  (omega only is_far) (omega only (within, are_words, is_far, is_high))
-        ]
-      ]
+pub can_leave : (a b : ℕ)
+    → is_divisor b ≡ true
+    → Words.can_divide (word_type false) DivOp.Rem Mode.Strict a b ≡ true
+unfolding is_divisor div divide
+can_leave a b can =
+    let is_defined : ltb 0 (b % 2 ^ 64) && ltb (a % 2 ^ 64 / (b % 2 ^ 64)) (2 ^ 64) ≡ true =
+      grind_qf only (can, div-le_self (a % 2 ^ 64) (b % 2 ^ 64)) in
+    rw is_defined
 
-  estimated : (inverse low high : ℕ)
-      → (inverse < 2 ^ 64) × (low < 2 ^ 64) × (high < 2 ^ 64)
-      → (2 ^ 64 + inverse) * high + low < 2 ^ 128
-      → add
-          (halves (whole BinOp.Mul inverse high) (Words.high_product false inverse high))
-          (halves low high)
-        ≡ split ((2 ^ 64 + inverse) * high + low)
-  unfolding bin compare
-  estimated _ _ _ are_words fits =
-      rw (mod-eq_of_lt are_words.0, mod-eq_of_lt are_words.2)
-        (ap₂ halves (grind_qf only (are_words, fits)) (grind_qf only (are_words, fits)))
+pub left_over_is : (a b : ℕ) → a < 2 ^ 64 → 0 < b → b < 2 ^ 64 → left_over a b ≡ a % b
+unfolding div divide
+left_over_is a b first is_positive second =
+    let is_defined : ltb 0 b && ltb (a / b) (2 ^ 64) ≡ true =
+      grind_qf only (is_positive, first, div-le_self a b) in
+    rw (mod-eq_of_lt first, mod-eq_of_lt second, is_defined)
 
-  pub by_inverse_is : (low high : ℕ)
-      → low < 2 ^ 64
-      → high < divisor
-      → by_inverse (halves low high) divisor (inverse_of divisor) ≡ (high * 2 ^ 64 + low) / divisor
-  unfolding by_inverse
-  by_inverse_is low high is_low is_less =
-      let inverse = inverse_of divisor in
-      let (gap, it) = has_inverse in
-      let estimate = (2 ^ 64 + inverse) * high + low in
-      let less : (2 ^ 64 + inverse) * (high + 1) ≤ (2 ^ 64 + inverse) * divisor =
-        mul-le-mul_left (2 ^ 64 + inverse) (omega only is_less) in
-      let fits : estimate < 2 ^ 128 = omega only (less, it.adds_up, is_low) in
-      let guess = estimate / 2 ^ 64 in
-      let bound = estimate % 2 ^ 64 in
-      let n = high * 2 ^ 64 + low in
-      let next : whole BinOp.Add guess 1 ≡ (guess + 1) % 2 ^ 64 = unfold bin in omega only fits in
-      let taken : whole BinOp.Mul ((guess + 1) % 2 ^ 64) divisor
-          ≡ (guess * divisor + divisor) % 2 ^ 64 =
-        product_is _ divisor (omega only) is_word
-        ∙ mod-mul-mod (guess + 1) divisor (2 ^ 64)
-        ∙ ap (λ own. own % 2 ^ 64) (omega only) in
-      let left : whole BinOp.Sub low ((guess * divisor + divisor) % 2 ^ 64)
-          ≡ (n % 2 ^ 64 + 2 ^ 64 - (guess * divisor + divisor) % 2 ^ 64) % 2 ^ 64 =
-        wrapped_difference _ _ ∙ omega only in
-      let after = λ (own : Halves).
-        let more = whole BinOp.Add own.high 1 in
-        adjusted more (whole BinOp.Sub low (whole BinOp.Mul more divisor)) own.low divisor in
-      ap after (estimated inverse low high (it.is_word, is_low, omega only (is_less, is_word)) fits)
-      ∙ rw (next, taken, left)
-          (adjusts n guess bound (omega only fits) (omega only (is_low, is_less))
-            (leaves inverse gap low high guess bound it (is_low, is_less, omega only) (omega only)))
+pub keeps_less :
+    (a b c : ℕ) → a < b → b < 2 ^ 64 → cond (Words.is_less (word_type false) a b) a c ≡ a
+unfolding compare
+keeps_less _ _ _ is_less is_word = grind_qf only (is_less, is_word)
+
+pub is_below : (a b : ℕ) → a < b → b < 2 ^ 64 → below a b ≡ 1
+unfolding compare
+is_below _ _ is_less is_word = grind_qf only (is_less, is_word)
+
+pub is_not_below : (a b : ℕ) → b ≤ a → a < 2 ^ 64 → below a b ≡ 0
+unfolding compare
+is_not_below _ _ is_within is_word = grind_qf only (is_within, is_word)
+
+pub high_digit_is : (n : ℕ) → n < 2 ^ 64 → high_digit n ≡ n / 2 ^ 32
+unfolding bin
+high_digit_is _ is_word = rw (mod-eq_of_lt is_word)
+
+pub low_digit_is : (n : ℕ) → low_digit n ≡ n % 2 ^ 32
+unfolding bin
+low_digit_is n = bit_and-two-pow-sub-one 32 (n % 2 ^ 64) ∙ omega only
+
+pub with_digit_is :
+    (top next : ℕ) → next < 2 ^ 32 → with_digit top next ≡ top % 2 ^ 32 * 2 ^ 32 + next
+unfolding with_digit bin
+with_digit_is top next is_digit =
+    let raised : top % 2 ^ 64 * 2 ^ 32 % 2 ^ 64 % 2 ^ 64 ≡ top % 2 ^ 32 * 2 ^ 32 = omega only in
+    let same : next % 2 ^ 64 ≡ next = omega only is_digit in
+    rw (raised, same) (mul-two-pow-bit_or 32 (top % 2 ^ 32) next is_digit)
+
+pub divides : (n : ℕ) → 0 < n → n < 2 ^ 64 → is_divisor n ≡ true
+unfolding is_divisor
+divides _ is_positive is_word = grind_qf only (is_positive, is_word)
+
+pub divides_by_digit : (n : ℕ) → 2 ^ 63 ≤ n → n < 2 ^ 64 → has_high_digit n ≡ true
+divides_by_digit n is_high is_word =
+    rw (high_digit_is n is_word) (divides (n / 2 ^ 32) (omega only is_high) (omega only is_word))
+
+pub or_zero : (n : ℕ) → n < 2 ^ 64 → whole BinOp.Or n 0 ≡ n
+unfolding bin
+or_zero n is_word = bit_or-zero (n % 2 ^ 64) ∙ mod-eq_of_lt is_word
+
+pub either_divides :
+    (low high : ℕ) → 0 < high → high < 2 ^ 64 → is_divisor (whole BinOp.Or low high) ≡ true
+unfolding bin
+either_divides low high is_positive is_word =
+    divides _
+      (omega only (is_positive, is_word, bit_or-add-bit_and (low % 2 ^ 64) (high % 2 ^ 64),
+        bit_and-le_left (low % 2 ^ 64) (high % 2 ^ 64)))
+      (bit_or-lt-two-pow 64 (low % 2 ^ 64) (high % 2 ^ 64) (omega only) (omega only))
+
+pub narrow_pick : (y : Halves) (narrow wide : ℕ) → y.high ≡ 0 → if_narrow y narrow wide ≡ narrow
+unfolding if_narrow compare
+narrow_pick _ _ _ is_zero = grind_qf only is_zero
+
+pub wide_pick :
+    (y : Halves) (narrow wide : ℕ) → 0 < y.high → y.high < 2 ^ 64 → if_narrow y narrow wide ≡ wide
+unfolding if_narrow compare
+wide_pick _ _ _ is_positive is_word = grind_qf only (is_positive, is_word)
+
+abbrev pub zeros : ℕ → ℕ
+zeros n = Words.unary UnOp.LeadingZeros Size.S64 n
+
+-- The count moves a word up to its top bit.
+pub moves_up : (n : ℕ)
+    → 0 < n
+    → n < 2 ^ 64
+    → (zeros n < 64) × (2 ^ 63 ≤ n * 2 ^ zeros n) × (n * 2 ^ zeros n < 2 ^ 64)
+unfolding un
+moves_up n is_positive is_word = rw (mod-eq_of_lt is_word) (Guessing.moves_up n is_positive is_word)
+
+pub splits_word : (places : ℕ) → places < 64 → 2 ^ 64 ≡ 2 ^ (64 - places) * 2 ^ places
+splits_word places is_short =
+    same_power 64 (64 - places + places) (omega only is_short) ∙ pow-add 2 (64 - places) places
+
+pub shifted_left :
+    (n places : ℕ) → n < 2 ^ 64 → places < 64 → whole BinOp.Shl n places ≡ n * 2 ^ places % 2 ^ 64
+unfolding bin
+shifted_left _ places is_word is_short =
+    let same : places % 2 ^ 64 % 64 ≡ places = omega only is_short in
+    rw (same, mod-eq_of_lt is_word)
+
+pub shifted_back : (n places : ℕ)
+    → n < 2 ^ 64
+    → places < 64
+    → whole BinOp.Shr n (whole BinOp.Xor places 63) ≡ n / 2 ^ (63 - places)
+unfolding bin
+shifted_back n places is_word is_short =
+    ap₂ (λ it count. it / 2 ^ count) (mod-eq_of_lt is_word)
+      (omega only (is_short, bit_xor-add-bit_and (places % 2 ^ 64) 63,
+        bit_and-two-pow-sub-one 6 (places % 2 ^ 64)))
+
+pub halved : (n : ℕ) → n < 2 ^ 64 → whole BinOp.Shr n 1 ≡ n / 2
+unfolding bin
+halved _ is_word = rw (mod-eq_of_lt is_word)
+
+pub raised : (high low places : ℕ)
+    → low < 2 ^ 64
+    → places < 64
+    → Words.funnel_shift (word_type false) true high low places
+      ≡ (high * 2 ^ 64 + low) / 2 ^ (64 - places) % 2 ^ 64
+raised high low places is_word is_short =
+    funneled as_u64 true high low places places is_word (omega only is_short) is_short
+
+pub lowered : (high low : ℕ)
+    → low < 2 ^ 64
+    → Words.funnel_shift (word_type false) false high low 1 ≡ (high * 2 ^ 64 + low) / 2 % 2 ^ 64
+lowered high low is_word = funneled as_u64 false high low 1 1 is_word (omega only) (omega only)

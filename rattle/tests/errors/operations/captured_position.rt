@@ -1,18 +1,19 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: this format string has a hole with no argument
+ --> captured_position.rt:9:5
+  |
+9 |     format!("{name} {} {}", first)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-//! A name that a format string captures has no position among its arguments.
+error: this format string has a hole with no argument
+  --> captured_position.rt:13:5
+   |
+13 |     format!("{name} {0:1$}", first)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-#![dialect(Rust)]
+error: this format string has a hole with no argument
+  --> captured_position.rt:17:5
+   |
+17 |     format!("{name} {:.*}", first)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-fn next(first: u8, name: u8) -> String {
-    format!("{name} {} {}", first)
-}
-
-fn numbered_width(first: u8, name: usize) -> String {
-    format!("{name} {0:1$}", first)
-}
-
-fn after_precision(first: usize, name: f64) -> String {
-    format!("{name} {:.*}", first)
-}
+found 3 errors

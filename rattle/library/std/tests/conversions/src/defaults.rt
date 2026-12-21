@@ -1,41 +1,58 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `default` gives.
+//! What the arguments and the variables are.
 
-use core::cmp::Reverse;
-use core::mem;
-use core::num::Wrapping;
-use std::collections::{BTreeMap, HashSet, VecDeque};
-use std::rc::Rc;
+use std::env::{Args, ArgsOs, VarError, Vars, split_paths, var, var_os};
+use std::ffi::OsString;
 
-fn scalars() -> (u32, i8, bool, char)
-    ensures { result ≡ (0, pos 0, false, 0) }
+#[partial]
+fn second(mut arguments: Args) -> Option<String>
+    ensures { arguments ≡ [ [ 97 ], [ 98 ] ] → result ≡ Some [ 98 ] }
 {
-    Default::default()
+    arguments.next()?;
+    arguments.next()
 }
 
-fn wrapped() -> (Option<u8>, u8, u16, Box<u8>, Rc<u8>)
-    ensures { result ≡ (None, 0, 0, 0, 0) }
+fn last(arguments: &mut ArgsOs) -> Option<OsString>
+    ensures { result ≡ Some [ 98 ] → arguments.old ≡ arguments.new ++ [ [ 98 ] ] }
 {
-    (Option::default(), Reverse::<u8>::default().0, Wrapping::<u16>::default().0, Box::default(), Rc::default())
+    arguments.next_back()
 }
 
-fn second() -> u8
-    ensures { result ≡ 0 }
+fn all(arguments: ArgsOs) -> Vec<OsString>
+    requires { length arguments < 100 }
 {
-    let pair: [u8; 2] = Default::default();
-    pair[1]
+    arguments.collect()
 }
 
-fn moved(items: &mut Vec<u8>) -> Vec<u8>
-    ensures { (result ≡ items.old) × (items.new ≡ []) }
+fn count(arguments: &Args) -> usize
+    ensures { result ≡ length arguments.now }
 {
-    mem::take(items)
+    arguments.len()
 }
 
-fn sizes() -> (usize, usize, usize)
-    ensures { result ≡ (0, 0, 0) }
+#[partial]
+fn first(variables: &mut Vars) -> Option<(String, String)>
+    ensures { variables.old ≡ [] → result ≡ None }
 {
-    (HashSet::<u8>::default().len(), BTreeMap::<u8, u8>::default().len(), VecDeque::<u8>::default().len())
+    variables.next()
+}
+
+fn has_a_path(list: &str) -> bool
+    ensures { result ≡ true }
+{
+    split_paths(list).next().is_some()
+}
+
+fn by_reference(name: &str) -> Result<String, VarError>
+    ensures { specs.env.found result ≡ specs.env.first_value name.now (specs.env.environment this-call.ends) }
+{
+    var(name)
+}
+
+fn by_value(name: String) -> Option<OsString>
+    ensures { result ≡ specs.env.first_value name (specs.env.environment this-call.ends) }
+{
+    var_os(name)
 }

@@ -3,334 +3,283 @@
 -- Authors: Simon Hudon, Patrick Massot, Eric Wieser
 -- Modified by Anthropic, 2026-12-13
 --
--- # Very basic algebraic operations on pi types
+-- # Notation for algebraic operators on pi types
 --
--- This file provides very basic algebraic operations on functions.
+-- This file provides only the (pointwise) `𝟘`, `𝟙`, `+`, `*`, `•`, `^`, `⁻¹` on pi types. See
+-- `mathlib.Algebra.Group.Pi.Basic` for the `Monoid` and `Group` structures. There is also a `Star`
+-- structure.
 
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_one, Pi-has_zero
-from mathlib.Core.Core use Prod-decidable_eq, ne_comm
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use DecidableEq, funextˢ⁰, if◌then◌else◌
-from mathlib.Core.SimpLemmas use ite_congr
+from mathlib.Algebra.Notation.Defs use Star, star
+from mathlib.Core.Prelude use ◌∘◌
 from mathlib.Prelude.Base use
-    Coded, One, Zero, ap, by_em, fun_ext, fun_ext⁻, in_eq, out_eq, propext, refl, subst, sym,
-    Π_coded, Σ_coded, ≡_mere, 𝟘, 𝟙, ◌↔◌, ◌∙◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use
-      apply_update, curry-update, uncurry-update-update, update-Injective, update-eq-update_iff,
-      update-eq_self, update_apply, update_congr, update_left_Injective, update_of_ne, update_self
-  unfoldable pub from mathlib.Core.Data.Function.Function use curry, uncurry
-  unfoldable pub from mathlib.Logic.Function.Basic.Function use update
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-pub mod Pi where
-  pub from mathlib.Algebra.Notation.Pi.Defs.Pi use one_apply, zero_apply
+    Add, Coded, Div, Inv, Mul, Neg, One, Pow, SMul, Sub, VAdd, Zero, refl, 𝟘, 𝟙, -◌, ◌*◌, ◌+ᵥ◌, ◌+◌,
+    ◌-◌, ◌/◌, ◌^◌, ◌•◌, ◌⁻¹, ◌≡◌
+pub mod Function where
+  unfoldable pub from mathlib.Core.Prelude.Function use const
 
 pub mod Pi where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} where
-    -- The function supported at `i`, with value `x` there, and `𝟙` elsewhere.
-    unfoldable pub mul_single :
-        ⦃oneM : (i : ι) → One (M i)⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (x : M i) (j : ι) → M j
-    mul_single i x j = Function.update {β = M} 𝟙 i x j
+  mod _ {ℓ κ} {ι : Type ℓ} {M : ι → Type κ} where
+    -- `𝟙`, `𝟘`, `+`, `*`, `+ᵥ`, `•`, `^`, `-`, `⁻¹`, and `/` are defined pointwise.
 
-    pub mul_single-eq_1 :
-        ⦃cM : (a : ι) → Coded (M a)⦄ ⦃oneM : (i : ι) → One (M i)⦄ ⦃dι : DecidableEq ι⦄ (i : ι)
-        (x : M i)
-        → mul_single i x ≡ Function.update 𝟙 i x
-    unfolding mul_single
-    mul_single-eq_1 i x = refl
+    instance abbrev pub has_one : ⦃oneM : (i : ι) → One (M i)⦄ → One ((i : ι) → M i)
+    has_one = record { one = λ _. 𝟙 }
 
-    -- The function supported at `i`, with value `x` there, and `𝟘` elsewhere.
-    unfoldable pub single :
-        ⦃zeroM : (i : ι) → Zero (M i)⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (x : M i) (j : ι) → M j
-    single i x j = Function.update {β = M} 𝟘 i x j
-
-    mod _ ⦃cM : (a : ι) → Coded (M a)⦄ where
-      pub mul_single-eq_same :
-          ⦃oneM : (i : ι) → One (M i)⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (x : M i) → mul_single i x i ≡ x
-      unfolding mul_single
-      mul_single-eq_same i x = simp Function.update_self
-
-      pub single-eq_same :
-          ⦃zeroM : (i : ι) → Zero (M i)⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (x : M i) → single i x i ≡ x
-      unfolding single
-      single-eq_same i x = simp Function.update_self
-
-      pub mul_single-eq_of_ne :
-          ⦃oneM : (i : ι) → One (M i)⦄ ⦃dι : DecidableEq ι⦄ {i i' : ι} (h : i' ≢ i) (x : M i)
-          → mul_single i x i' ≡ 𝟙
-      unfolding mul_single
-      mul_single-eq_of_ne h x = simp Function.update_of_ne
-
-      pub single-eq_of_ne :
-          ⦃zeroM : (i : ι) → Zero (M i)⦄ ⦃dι : DecidableEq ι⦄ {i i' : ι} (h : i' ≢ i) (x : M i)
-          → single i x i' ≡ 𝟘
-      unfolding single
-      single-eq_of_ne h x = simp Function.update_of_ne
-
-      -- The lemma `mul_single-eq_of_ne` with the inequality hypothesis h reversed.
-      pub mul_single-eq_of_ne' :
-          ⦃oneM : (i : ι) → One (M i)⦄ ⦃dι : DecidableEq ι⦄ {i i' : ι} (h : i ≢ i') (x : M i)
-          → mul_single i x i' ≡ 𝟙
-      mul_single-eq_of_ne' h x = search (mul_single-eq_of_ne, Ne.symm)
-
-      -- The lemma `single-eq_of_ne` with the inequality hypothesis h reversed.
-      pub single-eq_of_ne' :
-          ⦃zeroM : (i : ι) → Zero (M i)⦄ ⦃dι : DecidableEq ι⦄ {i i' : ι} (h : i ≢ i') (x : M i)
-          → single i x i' ≡ 𝟘
-      single-eq_of_ne' h x = search (single-eq_of_ne, Ne.symm)
-
-      pub mul_single-one :
-          ⦃oneM : (i : ι) → One (M i)⦄ ⦃dι : DecidableEq ι⦄ (i : ι) → mul_single i 𝟙 ≡ 𝟙
-      unfolding mul_single
-      mul_single-one i = search Function.update-eq_self
-
-      pub single-zero : ⦃zeroM : (i : ι) → Zero (M i)⦄ ⦃dι : DecidableEq ι⦄ (i : ι) → single i 𝟘 ≡ 𝟘
-      unfolding single
-      single-zero i = search Function.update-eq_self
+    instance abbrev pub has_zero : ⦃zeroM : (i : ι) → Zero (M i)⦄ → Zero ((i : ι) → M i)
+    has_zero = record { zero = λ _. 𝟘 }
 
   mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ where
-    pub mul_single-eq-one_iff : ⦃oneM : (i : ι) → One (M i)⦄ ⦃dι : DecidableEq ι⦄ {i : ι} {x : M i}
-        → mul_single {M = M} i x ≡ 𝟙 ↔ x ≡ 𝟙
-    mul_single-eq-one_iff {i} {x} =
-        (λ h. sym (mul_single-eq_same {M = M} i x) ∙ fun_ext⁻ h i ∙ one_apply {M = M} i,
-          λ h. rw h (mul_single-one i))
+    pub zero_apply : ⦃zeroM : (i : ι) → Zero (M i)⦄ (i : ι) → 𝟘 {α = (i : ι) → M i} i ≡ 𝟘
+    zero_apply i = refl
 
-    pub single-eq-zero_iff : ⦃zeroM : (i : ι) → Zero (M i)⦄ ⦃dι : DecidableEq ι⦄ {i : ι} {x : M i}
-        → single {M = M} i x ≡ 𝟘 ↔ x ≡ 𝟘
-    single-eq-zero_iff = grind (single-zero, single-eq_same, zero_apply)
+    pub one_apply : ⦃oneM : (i : ι) → One (M i)⦄ (i : ι) → 𝟙 {α = (i : ι) → M i} i ≡ 𝟙
+    one_apply i = refl
 
-    pub mul_single-ne-one_iff : ⦃oneM : (i : ι) → One (M i)⦄ ⦃dι : DecidableEq ι⦄ {i : ι} {x : M i}
-        → mul_single {M = M} i x ≢ 𝟙 ↔ x ≢ 𝟙
-    mul_single-ne-one_iff = simp mul_single-eq-one_iff Iff.rfl
+    pub one_def : ⦃oneM : (i : ι) → One (M i)⦄ → 𝟙 {α = (i : ι) → M i} ≡ λ _. 𝟙
+    one_def = refl
 
-    pub single-ne-zero_iff : ⦃zeroM : (i : ι) → Zero (M i)⦄ ⦃dι : DecidableEq ι⦄ {i : ι} {x : M i}
-        → single {M = M} i x ≢ 𝟘 ↔ x ≢ 𝟘
-    single-ne-zero_iff = simp single-eq-zero_iff Iff.rfl
+    pub zero_def : ⦃zeroM : (i : ι) → Zero (M i)⦄ → 𝟘 {α = (i : ι) → M i} ≡ λ _. 𝟘
+    zero_def = refl
 
-    mod _ {μ} {N : ι → Type μ} ⦃cN : (a : ι) → Coded (N a)⦄ where
-      pub apply_single :
-          ⦃zeroM : (i : ι) → Zero (M i)⦄ ⦃zeroN : (i : ι) → Zero (N i)⦄ ⦃dι : DecidableEq ι⦄
-          (f' : (i : ι) → M i → N i) (hf' : (i : ι) → f' i 𝟘 ≡ 𝟘) (i : ι) (x : M i) (j : ι)
-          → f' j (single {M = M} i x j) ≡ single {M = N} i (f' i x) j
-      unfolding single
-      apply_single f' hf' i x j =
-          Function.apply_update f' 𝟘 i x j ∙ ap (λ g. Function.update g i (f' i x) j) (fun_ext hf')
+pub from Pi use has_one as Pi-has_one, has_zero as Pi-has_zero
 
-      pub apply_mul_single :
-          ⦃oneM : (i : ι) → One (M i)⦄ ⦃oneN : (i : ι) → One (N i)⦄ ⦃dι : DecidableEq ι⦄
-          (f' : (i : ι) → M i → N i) (hf' : (i : ι) → f' i 𝟙 ≡ 𝟙) (i : ι) (x : M i) (j : ι)
-          → f' j (mul_single {M = M} i x j) ≡ mul_single {M = N} i (f' i x) j
-      unfolding mul_single
-      apply_mul_single f' hf' i x j =
-          Function.apply_update f' 𝟙 i x j ∙ ap (λ g. Function.update g i (f' i x) j) (fun_ext hf')
+pub mod Function where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    pub const-one : ⦃oneM : One M⦄ → const α (𝟙 {α = M}) ≡ 𝟙
+    unfolding const
+    const-one = refl
 
-      pub apply_mul_single₂ {ν} :
-          {O : ι → Type ν} ⦃cO : (a : ι) → Coded (O a)⦄ ⦃oneM : (i : ι) → One (M i)⦄
-          ⦃oneN : (i : ι) → One (N i)⦄ ⦃oneO : (i : ι) → One (O i)⦄ ⦃dι : DecidableEq ι⦄
-          (f' : (i : ι) → M i → N i → O i) (hf' : (i : ι) → f' i 𝟙 𝟙 ≡ 𝟙) (i : ι) (x : M i)
-          (y : N i) (j : ι)
-          → f' j (mul_single {M = M} i x j) (mul_single {M = N} i y j)
-            ≡ mul_single {M = O} i (f' i x y) j
-      apply_mul_single₂ {O} f' hf' i x y j =
-          by_em (j ≡ i)
-            (λ h.
-              subst
-                (λ k.
-                  f' k (mul_single {M = M} i x k) (mul_single {M = N} i y k)
-                  ≡ mul_single {M = O} i (f' i x y) k)
-                (sym h)
-                (rw (mul_single-eq_same {M = M} i x, mul_single-eq_same {M = N} i y,
-                    mul_single-eq_same {M = O} i (f' i x y))
-                  refl))
-            λ n.
-              rw (mul_single-eq_of_ne {M = M} n x, mul_single-eq_of_ne {M = N} n y,
-                  mul_single-eq_of_ne {M = O} n (f' i x y))
-                (hf' j)
+    pub const-zero : ⦃zeroM : Zero M⦄ → const α (𝟘 {α = M}) ≡ 𝟘
+    unfolding const
+    const-zero = refl
 
-      pub apply_single₂ {ν} :
-          {O : ι → Type ν} ⦃cO : (a : ι) → Coded (O a)⦄ ⦃zeroM : (i : ι) → Zero (M i)⦄
-          ⦃zeroN : (i : ι) → Zero (N i)⦄ ⦃zeroO : (i : ι) → Zero (O i)⦄ ⦃dι : DecidableEq ι⦄
-          (f' : (i : ι) → M i → N i → O i) (hf' : (i : ι) → f' i 𝟘 𝟘 ≡ 𝟘) (i : ι) (x : M i)
-          (y : N i) (j : ι)
-          → f' j (single {M = M} i x j) (single {M = N} i y j) ≡ single {M = O} i (f' i x y) j
-      apply_single₂ {O} f' hf' i x y j =
-          by_em (j ≡ i)
-            (λ h.
-              subst
-                (λ k.
-                  f' k (single {M = M} i x k) (single {M = N} i y k)
-                  ≡ single {M = O} i (f' i x y) k)
-                (sym h)
-                (rw (single-eq_same {M = M} i x, single-eq_same {M = N} i y,
-                    single-eq_same {M = O} i (f' i x y))
-                  refl))
-            λ n.
-              rw (single-eq_of_ne {M = M} n x, single-eq_of_ne {M = N} n y,
-                  single-eq_of_ne {M = O} n (f' i x y))
-                (hf' j)
+pub mod Pi where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ where
+    pub zero-comp : ⦃zeroM : Zero M⦄ (f : α → β) → 𝟘 {α = β → M} ∘ f ≡ 𝟘
+    zero-comp f = refl
 
-      pub single-op :
-          ⦃zeroM : (i : ι) → Zero (M i)⦄ ⦃zeroN : (i : ι) → Zero (N i)⦄ ⦃dι : DecidableEq ι⦄
-          (op : (i : ι) → M i → N i) (h : (i : ι) → op i 𝟘 ≡ 𝟘) (i : ι) (x : M i)
-          → single i (op i x) ≡ λ j. op j (single {M = M} i x j)
-      single-op op h i x = grind (apply_single, funextˢ⁰)
+    pub one-comp : ⦃oneM : One M⦄ (f : α → β) → 𝟙 {α = β → M} ∘ f ≡ 𝟙
+    one-comp f = refl
 
-      pub mul_single-op :
-          ⦃oneM : (i : ι) → One (M i)⦄ ⦃oneN : (i : ι) → One (N i)⦄ ⦃dι : DecidableEq ι⦄
-          (op : (i : ι) → M i → N i) (h : (i : ι) → op i 𝟙 ≡ 𝟙) (i : ι) (x : M i)
-          → mul_single i (op i x) ≡ λ j. op j (mul_single {M = M} i x j)
-      mul_single-op op h i x = grind (funextˢ⁰, apply_mul_single)
+    pub comp-one : ⦃oneM : One M⦄ (f : M → β) → f ∘ 𝟙 ≡ Function.const α (f 𝟙)
+    unfolding Function.const
+    comp-one f = refl
 
-      pub mul_single-op₂ {ν} :
-          {O : ι → Type ν} ⦃cO : (a : ι) → Coded (O a)⦄ ⦃oneM : (i : ι) → One (M i)⦄
-          ⦃oneN : (i : ι) → One (N i)⦄ ⦃oneO : (i : ι) → One (O i)⦄ ⦃dι : DecidableEq ι⦄
-          (op : (i : ι) → M i → N i → O i) (h : (i : ι) → op i 𝟙 𝟙 ≡ 𝟙) (i : ι) (x : M i) (y : N i)
-          → mul_single i (op i x y) ≡ λ j.
-              op j (mul_single {M = M} i x j) (mul_single {M = N} i y j)
-      mul_single-op₂ op h i x y = grind (apply_mul_single₂, funextˢ⁰)
+    pub comp-zero : ⦃zeroM : Zero M⦄ (f : M → β) → f ∘ 𝟘 ≡ Function.const α (f 𝟘)
+    unfolding Function.const
+    comp-zero f = refl
 
-      pub single-op₂ {ν} :
-          {O : ι → Type ν} ⦃cO : (a : ι) → Coded (O a)⦄ ⦃zeroM : (i : ι) → Zero (M i)⦄
-          ⦃zeroN : (i : ι) → Zero (N i)⦄ ⦃zeroO : (i : ι) → Zero (O i)⦄ ⦃dι : DecidableEq ι⦄
-          (op : (i : ι) → M i → N i → O i) (h : (i : ι) → op i 𝟘 𝟘 ≡ 𝟘) (i : ι) (x : M i) (y : N i)
-          → single i (op i x y) ≡ λ j. op j (single {M = M} i x j) (single {M = N} i y j)
-      single-op₂ op h i x y = grind (apply_single₂, funextˢ⁰)
+  mod _ {ℓ κ} {ι : Type ℓ} {M : ι → Type κ} where
+    instance abbrev pub has_mul : ⦃mulM : (i : ι) → Mul (M i)⦄ → Mul ((i : ι) → M i)
+    has_mul = record { mul = λ f g i. f i * g i }
 
+    instance abbrev pub has_add : ⦃addM : (i : ι) → Add (M i)⦄ → Add ((i : ι) → M i)
+    has_add = record { add = λ f g i. f i + g i }
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ where
+    pub add_apply :
+        ⦃addM : (i : ι) → Add (M i)⦄ (f g : (i : ι) → M i) (i : ι) → (f + g) i ≡ f i + g i
+    add_apply f g i = refl
+
+    pub mul_apply :
+        ⦃mulM : (i : ι) → Mul (M i)⦄ (f g : (i : ι) → M i) (i : ι) → (f * g) i ≡ f i * g i
+    mul_apply f g i = refl
+
+    pub mul_def : ⦃mulM : (i : ι) → Mul (M i)⦄ (f g : (i : ι) → M i) → f * g ≡ λ i. f i * g i
+    mul_def f g = refl
+
+    pub add_def : ⦃addM : (i : ι) → Add (M i)⦄ (f g : (i : ι) → M i) → f + g ≡ λ i. f i + g i
+    add_def f g = refl
+
+pub from Pi use has_mul as Pi-has_mul, has_add as Pi-has_add
+
+pub mod Function where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+    pub const-add : ⦃addM : Add M⦄ (a b : M) → const ι a + const ι b ≡ const ι (a + b)
+    unfolding const
+    const-add a b = refl
+
+    pub const-mul : ⦃mulM : Mul M⦄ (a b : M) → const ι a * const ι b ≡ const ι (a * b)
+    unfolding const
+    const-mul a b = refl
+
+pub mod Pi where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ where
+    pub add-comp : ⦃addM : Add M⦄ (f g : β → M) (z : α → β) → (f + g) ∘ z ≡ f ∘ z + g ∘ z
+    add-comp f g z = refl
+
+    pub mul-comp : ⦃mulM : Mul M⦄ (f g : β → M) (z : α → β) → (f * g) ∘ z ≡ f ∘ z * g ∘ z
+    mul-comp f g z = refl
+
+  mod _ {ℓ κ} {ι : Type ℓ} {G : ι → Type κ} where
+    instance abbrev pub has_neg : ⦃negG : (i : ι) → Neg (G i)⦄ → Neg ((i : ι) → G i)
+    has_neg = record { neg = λ f i. - f i }
+
+    instance abbrev pub has_inv : ⦃invG : (i : ι) → Inv (G i)⦄ → Inv ((i : ι) → G i)
+    has_inv = record { inv = λ f i. (f i) ⁻¹ }
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : ι → Type κ} ⦃cG : (a : ι) → Coded (G a)⦄ where
+    pub inv_apply : ⦃invG : (i : ι) → Inv (G i)⦄ (f : (i : ι) → G i) (i : ι) → (f ⁻¹) i ≡ (f i) ⁻¹
+    inv_apply f i = refl
+
+    pub neg_apply : ⦃negG : (i : ι) → Neg (G i)⦄ (f : (i : ι) → G i) (i : ι) → (- f) i ≡ - f i
+    neg_apply f i = refl
+
+    pub inv_def : ⦃invG : (i : ι) → Inv (G i)⦄ (f : (i : ι) → G i) → f ⁻¹ ≡ λ i. (f i) ⁻¹
+    inv_def f = refl
+
+    pub neg_def : ⦃negG : (i : ι) → Neg (G i)⦄ (f : (i : ι) → G i) → - f ≡ λ i. - f i
+    neg_def f = refl
+
+pub from Pi use has_neg as Pi-has_neg, has_inv as Pi-has_inv
+
+pub mod Function where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ where
+    pub const-inv : ⦃invG : Inv G⦄ (a : G) → (const ι a) ⁻¹ ≡ const ι (a ⁻¹)
+    unfolding const
+    const-inv a = refl
+
+    pub const-neg : ⦃negG : Neg G⦄ (a : G) → - const ι a ≡ const ι (- a)
+    unfolding const
+    const-neg a = refl
+
+pub mod Pi where
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Type μ}
+      ⦃cG : Coded G⦄ where
+    pub inv-comp : ⦃invG : Inv G⦄ (f : β → G) (g : α → β) → f ⁻¹ ∘ g ≡ (f ∘ g) ⁻¹
+    inv-comp f g = refl
+
+    pub neg-comp : ⦃negG : Neg G⦄ (f : β → G) (g : α → β) → (- f) ∘ g ≡ - f ∘ g
+    neg-comp f g = refl
+
+  mod _ {ℓ κ} {ι : Type ℓ} {G : ι → Type κ} where
+    instance abbrev pub has_sub : ⦃subG : (i : ι) → Sub (G i)⦄ → Sub ((i : ι) → G i)
+    has_sub = record { sub = λ f g i. f i - g i }
+
+    instance abbrev pub has_div : ⦃divG : (i : ι) → Div (G i)⦄ → Div ((i : ι) → G i)
+    has_div = record { div = λ f g i. f i / g i }
+
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : ι → Type κ} ⦃cG : (a : ι) → Coded (G a)⦄ where
+    pub div_apply :
+        ⦃divG : (i : ι) → Div (G i)⦄ (f g : (i : ι) → G i) (i : ι) → (f / g) i ≡ f i / g i
+    div_apply f g i = refl
+
+    pub sub_apply :
+        ⦃subG : (i : ι) → Sub (G i)⦄ (f g : (i : ι) → G i) (i : ι) → (f - g) i ≡ f i - g i
+    sub_apply f g i = refl
+
+    pub div_def : ⦃divG : (i : ι) → Div (G i)⦄ (f g : (i : ι) → G i) → f / g ≡ λ i. f i / g i
+    div_def f g = refl
+
+    pub sub_def : ⦃subG : (i : ι) → Sub (G i)⦄ (f g : (i : ι) → G i) → f - g ≡ λ i. f i - g i
+    sub_def f g = refl
+
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {G : Type μ}
+      ⦃cG : Coded G⦄ where
+    pub sub-comp : ⦃subG : Sub G⦄ (f g : β → G) (z : α → β) → (f - g) ∘ z ≡ f ∘ z - g ∘ z
+    sub-comp f g z = refl
+
+    pub div-comp : ⦃divG : Div G⦄ (f g : β → G) (z : α → β) → (f / g) ∘ z ≡ f ∘ z / g ∘ z
+    div-comp f g z = refl
+
+pub from Pi use has_sub as Pi-has_sub, has_div as Pi-has_div
+
+pub mod Function where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ where
+    pub const-div : ⦃divG : Div G⦄ (a b : G) → const ι a / const ι b ≡ const ι (a / b)
+    unfolding const
+    const-div a b = refl
+
+    pub const-sub : ⦃subG : Sub G⦄ (a b : G) → const ι a - const ι b ≡ const ι (a - b)
+    unfolding const
+    const-sub a b = refl
+
+pub mod Pi where
+  mod _ {ℓ κ μ} {ι : Type ℓ} {α : Type κ} {M : ι → Type μ} where
+    instance abbrev pub has_smul : ⦃smulαM : (i : ι) → SMul α (M i)⦄ → SMul α ((i : ι) → M i)
+    has_smul = record { smul = λ a f i. a • f i }
+
+    instance abbrev pub has_pow : ⦃powMα : (i : ι) → Pow (M i) α⦄ → Pow ((i : ι) → M i) α
+    has_pow = record { pow = λ f a i. f i ^ a }
+
+    instance abbrev pub has_vadd : ⦃vaddαM : (i : ι) → VAdd α (M i)⦄ → VAdd α ((i : ι) → M i)
+    has_vadd = record { vadd = λ a f i. a +ᵥ f i }
+
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {M : ι → Type μ}
+      ⦃cM : (a : ι) → Coded (M a)⦄ where
+    pub vadd_apply : ⦃vaddαM : (i : ι) → VAdd α (M i)⦄ (a : α) (f : (i : ι) → M i) (i : ι)
+        → (a +ᵥ f) i ≡ a +ᵥ f i
+    vadd_apply a f i = refl
+
+    pub smul_apply :
+        ⦃smulαM : (i : ι) → SMul α (M i)⦄ (a : α) (f : (i : ι) → M i) (i : ι) → (a • f) i ≡ a • f i
+    smul_apply a f i = refl
+
+    pub pow_apply :
+        ⦃powMα : (i : ι) → Pow (M i) α⦄ (f : (i : ι) → M i) (a : α) (i : ι) → (f ^ a) i ≡ f i ^ a
+    pow_apply f a i = refl
+
+    pub pow_def : ⦃powMα : (i : ι) → Pow (M i) α⦄ (f : (i : ι) → M i) (a : α) → f ^ a ≡ λ i. f i ^ a
+    pow_def f a = refl
+
+    pub vadd_def :
+        ⦃vaddαM : (i : ι) → VAdd α (M i)⦄ (a : α) (f : (i : ι) → M i) → a +ᵥ f ≡ λ i. a +ᵥ f i
+    vadd_def a f = refl
+
+    pub smul_def :
+        ⦃smulαM : (i : ι) → SMul α (M i)⦄ (a : α) (f : (i : ι) → M i) → a • f ≡ λ i. a • f i
+    smul_def a f = refl
+
+pub from Pi use has_smul as Pi-has_smul, has_pow as Pi-has_pow, has_vadd as Pi-has_vadd
+
+pub mod Function where
   mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    pub single-Injective {κ} :
-        {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ ⦃zeroM : (i : ι) → Zero (M i)⦄
-        ⦃dι : DecidableEq ι⦄ (i : ι)
-        → Injective (single {M = M} i)
-    unfolding Injectiveᵖ single
-    single-Injective i = search Function.update-Injective
+    pub smul-const {κ μ} :
+        {M : Type κ} ⦃cM : Coded M⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃smulαM : SMul α M⦄ (b : α) (a : M)
+        → b • const ι a ≡ const ι (b • a)
+    unfolding const
+    smul-const b a = refl
 
-    pub mul_single-Injective {κ} :
-        {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ ⦃oneM : (i : ι) → One (M i)⦄
-        ⦃dι : DecidableEq ι⦄ (i : ι)
-        → Injective (mul_single {M = M} i)
-    unfolding Injectiveᵖ mul_single
-    mul_single-Injective i = search Function.update-Injective
+    pub const-pow {κ μ} :
+        {α : Type κ} ⦃cα : Coded α⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃powMα : Pow M α⦄ (a : M) (b : α)
+        → const ι a ^ b ≡ const ι (a ^ b)
+    unfolding const
+    const-pow a b = refl
 
-    pub single_inj {κ} :
-        {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ ⦃zeroM : (i : ι) → Zero (M i)⦄
-        ⦃dι : DecidableEq ι⦄ (i : ι) {x y : M i}
-        → single {M = M} i x ≡ single i y ↔ x ≡ y
-    single_inj i = Injective.eq_iff (single-Injective i)
+    pub vadd-const {κ μ} :
+        {M : Type κ} ⦃cM : Coded M⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃vaddαM : VAdd α M⦄ (b : α) (a : M)
+        → b +ᵥ const ι a ≡ const ι (b +ᵥ a)
+    unfolding const
+    vadd-const b a = refl
 
-    pub mul_single_inj {κ} :
-        {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄ ⦃oneM : (i : ι) → One (M i)⦄
-        ⦃dι : DecidableEq ι⦄ (i : ι) {x y : M i}
-        → mul_single {M = M} i x ≡ mul_single i y ↔ x ≡ y
-    mul_single_inj i = Injective.eq_iff (mul_single-Injective i)
+pub mod Pi where
+  mod _ {ℓ κ μ ν} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ}
+      ⦃cβ : Coded β⦄ {M : Type ν} ⦃cM : Coded M⦄ where
+    pub smul-comp : ⦃smulαM : SMul α M⦄ (a : α) (f : β → M) (g : ι → β) → (a • f) ∘ g ≡ a • f ∘ g
+    smul-comp a f g = refl
 
-    -- A congruence lemma for `mul_single`, specialized for the non-dependent case.
-    pub mul_single_congr {κ} :
-        ⦃dι : DecidableEq ι⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃oneM : One M⦄ {i₁ i₂ : ι} (hi : i₁ ≡ i₂)
-        {x₁ x₂ : M} (hx : x₁ ≡ x₂) {j₁ j₂ : ι} (hj : j₁ ≡ j₂)
-        → mul_single i₁ x₁ j₁ ≡ mul_single i₂ x₂ j₂
-    mul_single_congr hi hx hj = search Function.update_congr
+    pub vadd-comp : ⦃vaddαM : VAdd α M⦄ (a : α) (f : β → M) (g : ι → β) → (a +ᵥ f) ∘ g ≡ a +ᵥ f ∘ g
+    vadd-comp a f g = refl
 
-    abbrev pub single₁ {κ} :
-        {α : Type κ} ⦃zeroα : Zero α⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (x : α) (j : ι) → α
-    single₁ {α} i x j = single {M = λ _. α} i x j
+    pub pow-comp : ⦃powMα : Pow M α⦄ (f : β → M) (a : α) (g : ι → β) → (f ^ a) ∘ g ≡ f ∘ g ^ a
+    pow-comp f a g = refl
 
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    -- A congruence lemma for `single`, specialized for the non-dependent case.
-    pub single_congr :
-        ⦃zeroM : Zero M⦄ {i₁ i₂ : ι} (hi : i₁ ≡ i₂) {x₁ x₂ : M} (hx : x₁ ≡ x₂) {j₁ j₂ : ι}
-        (hj : j₁ ≡ j₂)
-        → single₁ i₁ x₁ j₁ ≡ single₁ i₂ x₂ j₂
-    unfolding single
-    single_congr hi hx hj = Function.update_congr refl hi hx hj
+  instance abbrev pub has_star {ℓ κ} :
+      {ι : Type ℓ} {R : ι → Type κ} ⦃starR : (i : ι) → Star (R i)⦄ → Star ((i : ι) → R i)
+  has_star = record { star = λ x i. star (x i) }
 
-    -- On non-dependent functions, `mul_single` can be expressed as an if-then-else expression
-    pub mul_single_apply :
-        ⦃oneM : One M⦄ (i : ι) (x : M) (i' : ι) → mul_single i x i' ≡ (if i' ≡ᵖ i then x else 𝟙)
-    unfolding mul_single
-    mul_single_apply i x i' = simp Function.update_apply
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄
+      ⦃starR : (i : ι) → Star (R i)⦄ (x : (i : ι) → R i) where
+    pub star_apply : (i : ι) → star x i ≡ star (x i)
+    star_apply i = refl
 
-    -- On non-dependent functions, `single` can be expressed as an if-then-else expression
-    pub single_apply :
-        ⦃zeroM : Zero M⦄ (i : ι) (x : M) (i' : ι) → single₁ i x i' ≡ (if i' ≡ᵖ i then x else 𝟘)
-    unfolding single
-    single_apply i x i' = Function.update_apply 𝟘 i x i'
+    pub star_def : star x ≡ λ i. star (x i)
+    star_def = refl
 
-    -- On non-dependent functions, `mul_single` is symmetric in the two indices.
-    pub mul_single_comm :
-        ⦃oneM : One M⦄ (i : ι) (x : M) (j : ι) → mul_single i x j ≡ mul_single j x i
-    mul_single_comm i x j =
-        rw (mul_single_apply, mul_single_apply)
-          (ite_congr {c = i ≡ᵖ j}
-            (propext (λ h. in_eq (sym (out_eq h)), λ h. in_eq (sym (out_eq h)))) (λ _. refl)
-            λ _. refl)
-
-    -- On non-dependent functions, `single` is symmetric in the two indices.
-    pub single_comm : ⦃zeroM : Zero M⦄ (i : ι) (x : M) (j : ι) → single₁ i x j ≡ single₁ j x i
-    single_comm i x j =
-        rw (single_apply i x j, single_apply j x i)
-          (ite_congr {c = i ≡ᵖ j}
-            (propext (λ h. in_eq (sym (out_eq h)), λ h. in_eq (sym (out_eq h)))) (λ _. refl)
-            λ _. refl)
-
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ ⦃dι : DecidableEq ι⦄
-      {M : Type μ} ⦃cM : Coded M⦄ where
-    pub curry-single : ⦃zeroM : Zero M⦄ ⦃dι' : DecidableEq ι'⦄ (i : ι × ι') (b : M)
-        → Function.curry (single₁ i b) ≡ single₁ i.0 (single₁ i.1 b)
-    unfolding Function.curry single
-    curry-single i b = Function.curry-update 𝟘 i b
-
-    pub curry-mul_single : ⦃oneM : One M⦄ ⦃dι' : DecidableEq ι'⦄ (i : ι × ι') (b : M)
-        → Function.curry (mul_single i b) ≡ mul_single i.0 (mul_single i.1 b)
-    unfolding Function.curry mul_single
-    curry-mul_single i b = simp Function.curry-update
-
-    pub uncurry-single-single : ⦃zeroM : Zero M⦄ ⦃dι' : DecidableEq ι'⦄ (i : ι) (i' : ι') (b : M)
-        → Function.uncurry (single₁ i (single₁ i' b)) ≡ single₁ (i, i') b
-    unfolding Function.uncurry Function.update single
-    uncurry-single-single i i' b = Function.uncurry-update-update 𝟘 i i' b
-
-    pub uncurry-mul_single-mul_single :
-        ⦃oneM : One M⦄ ⦃dι' : DecidableEq ι'⦄ (i : ι) (i' : ι') (b : M)
-        → Function.uncurry (mul_single i (mul_single i' b)) ≡ mul_single (i, i') b
-    unfolding Function.uncurry mul_single
-    uncurry-mul_single-mul_single i i' b = Function.uncurry-update-update 𝟙 i i' b
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub single-eq-single_iff : ⦃zeroM : Zero M⦄ {i j : ι} {m n : M}
-        → single₁ i m ≡ single₁ j n ↔ i ≡ j × m ≡ n ∨₁ m ≡ 𝟘 × n ≡ 𝟘
-    unfolding single
-    single-eq-single_iff = Function.update-eq-update_iff
-
-    pub mul_single-eq-mul_single_iff : ⦃oneM : One M⦄ {i j : ι} {m n : M}
-        → mul_single i m ≡ mul_single j n ↔ i ≡ j × m ≡ n ∨₁ m ≡ 𝟙 × n ≡ 𝟙
-    unfolding mul_single
-    mul_single-eq-mul_single_iff = Function.update-eq-update_iff
-
-    pub mul_single_left_Injective :
-        ⦃oneM : One M⦄ {m : M} (hm : m ≢ 𝟙) → Injective λ (i : ι). mul_single i m
-    unfolding mul_single
-    mul_single_left_Injective hm = Function.update_left_Injective λ _. ne_comm.0 hm
-
-    pub single_left_Injective :
-        ⦃zeroM : Zero M⦄ {m : M} (hm : m ≢ 𝟘) → Injective λ (i : ι). single₁ i m
-    unfolding single
-    single_left_Injective hm = Function.update_left_Injective λ _. ne_comm.0 hm
-
-    pub mul_single_left_inj :
-        ⦃oneM : One M⦄ {i j : ι} {m : M} (hm : m ≢ 𝟙) → mul_single i m ≡ mul_single j m ↔ i ≡ j
-    mul_single_left_inj hm = Injective.eq_iff (mul_single_left_Injective hm)
-
-    pub single_left_inj :
-        ⦃zeroM : Zero M⦄ {i j : ι} {m : M} (hm : m ≢ 𝟘) → single₁ i m ≡ single₁ j m ↔ i ≡ j
-    single_left_inj hm = Injective.eq_iff (single_left_Injective hm)
+pub from Pi use has_star as Pi-has_star
 
 -- ── rulesets
-pub ruleset simps = (Pi.mul_single-eq_same, Pi.mul_single-eq_of_ne, Pi.single-eq_of_ne,
-    Pi.single-eq_of_ne', Pi.mul_single-one, Pi.mul_single-eq-one_iff, Pi.uncurry-single-single,
-    Pi.single-eq_same, Pi.single-zero, Pi.single-eq-zero_iff, Pi.single_inj, Pi.curry-single,
-    Pi.mul_single_inj, Pi.uncurry-mul_single-mul_single, Pi.mul_single-eq_of_ne',
-    Pi.curry-mul_single)
+pub ruleset simps = (Pi.comp-one, Function.smul-const, Function.const-div, Function.const-one,
+    Pi.comp-zero, Function.const-add, Function.const-pow, Function.const-sub, Function.const-mul,
+    Function.const-zero, Function.vadd-const)

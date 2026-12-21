@@ -1,104 +1,125 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The logarithms of what isn't a normal number above 0.
-
-from Prim.Native.Nat use suc, zero
-from Rattle.core.crate.proofs.Numbers.Elementary.Proofs.Ln.Wide use
-    outside_negative, outside_zero, subnormal
-from Rattle.core.specs.Lemmas.Numbers.Elementary.Basics use
-    above_zero, at_most_largest, is_false, size_pos, val-negative, zero_val
-from Rattle.core.specs.Numbers.Elementary use Near64, logarithm
-from Rattle.core.specs.Numbers.Elementary.Functions use ln
+-- A NaN spreads to the result, whichever row its bits pick.
+from Prim.Native.Nat use ℕ
 use Rattle.core.specs.Numbers.Elementary.Models.Double as D
-from Rattle.core.specs.Numbers.Elementary.Models.Log use ln_outside
-from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit
-use RattleFloats.Ieee as F
-from RattleFloats.Ieee use Float, binary64, canonicalize, fin, fits, inf, is_nan, nan
-from RattleFloats.Proofs.ErrorFree use Good
-from RattleFloats.Proofs.FloatOps use lt_iff, val-zero
-from RattleFloats.Proofs.Powers use RoundsWithin-fewer
-from RattleFloats.Proofs.Real use abs_le, ℝ_algebra
-from RattleFloats.Proofs.Results use RoundsWithin-of_Close
-from RattleFloats.Rounds use RoundsWithin, bit, round_rat
-from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
-use RattleFloats.Solve.Real as S
-from RattleFloats.Solve.Real use of_≡
-from RattleFloats.Value use IsFinite, least_normal, val
-from RattleIntegers.Integer use pos
-from reals.Dedekind use ℝ
-from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
-use reals.Field.CompleteField as R
-from reals.Rational.Dec use T
-from reals.Rational.Rat use computes, ℚ, 𝟘, ◌<◌, ◌≤◌
-from reals.Rational.RatLaws use ℚ_algebra
-use reals.Solver.Order as Ord
-from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.Logic use inl
-from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+use Rattle.core.specs.Numbers.Elementary.Models.Exp as Exp
+use Rattle.core.specs.Numbers.Elementary.Models.Log as Log
+from Rattle.core.specs.Numbers.Elementary.Models.Ops use lit, mul_add, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+from Rattle.core.specs.Numbers.F64 use NotNan
+from RattleIeee.Compare use le
+from RattleIeee.Float use Float, binary64, canonical_nan, canonicalize, fin, inf, nan, neg
+from RattleSep.Proofs.Ieee.Class use is_infinite
+from RattleSep.Proofs.Ieee.Nan use is_nan-add
+from std.Bool use false≢true, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, refl, sym, ◌∙◌, ◌≡◌
 
-pub zero_meets : (y : ℝ) → y ≡ R.𝟘 → RoundsWithin binary64 56 y (fin false 0 (pos 0))
-zero_meets y e =
-    let facts = of_≡ e & Ord.abs_nonneg ℝ_algebra y in
-    RoundsWithin-of_Close binary64 56 (bit 56) y 𝟘 _ (unfold round_rat computes in refl)
-      (abs_le _ _ (S.lin facts (reify atom) unfold follows in tt)
-        (S.lin facts (reify atom) unfold follows in tt))
-      (Ord.≤_refl ℚ_algebra _)
+abbrev IsNan : Float → Type 0
+IsNan x = ¬ NotNan x
 
-abbrev pub Outside : Float → Type 0
-Outside x = Good x → val x < least_normal binary64
+by_nan : (x : Float) → NotNan x ⊎ IsNan x
+by_nan (nan _ _ _) = inr λ never. false≢true (sym never)
+by_nan (inf _) = inl refl
+by_nan (fin _ _ _) = inl refl
 
-abbrev pub if_subnormal : (Float → Float) → Float → Float
-if_subnormal g x = cond (F.lt (lit 0) x && F.le x (lit 0x7fefffffffffffff)) (g x) (ln_outside x).0
+canonical : {x : Float} → x ≡ canonical_nan → IsNan x
+canonical is = rw is λ never. false≢true (sym never)
 
-up_to_zero :
-    (g : Float → Float) (x : Float) → IsFinite x → val x ≤ 𝟘 → if_subnormal g x ≡ (ln_outside x).0
-up_to_zero g x is_finite h =
-    ap (λ b. cond (b && F.le x (lit 0x7fefffffffffffff)) (g x) (ln_outside x).0)
-      (is_false (F.lt (lit 0) x) λ t.
-        (lt_iff (lit 0) x tt is_finite).0 t (lin (h & zero_val) (reify atom) unfold follows in tt))
+from_first : (x a b : Float) → IsNan x → (x + a ≡ canonical_nan) × (mul_add x a b ≡ canonical_nan)
+from_first (inf _) _ _ never = absurd (never refl)
+from_first (fin _ _ _) _ _ never = absurd (never refl)
+from_first (nan _ _ _) _ _ _ = (refl, refl)
 
-pub outside_by : (f : ℚ → ℝ) (g : Float → Float)
-    → ((x : Float)
-        → Good x
-        → 𝟘 < val x
-        → val x < least_normal binary64
-        → RoundsWithin binary64 56 (f (val x)) (g x))
-    → (x : Float) → T (fits binary64 x)
-    → Outside x
-    → Near64 (logarithm f x) (if_subnormal g (canonicalize x))
-outside_by _ _ _ (nan _ _ _) _ _ = unfold ln_outside in refl
-outside_by _ _ _ (inf false) _ _ = unfold ln_outside in refl
-outside_by _ _ _ (inf true) _ _ = unfold ln_outside in refl
-outside_by _ g _ (fin s zero e) _ _ =
-    up_to_zero g (fin s 0 e) tt (lin (val-zero s e) (reify atom) unfold follows in tt)
-    ∙ ap (λ (y : D.Double). y.0) (outside_zero (fin s 0 e) tt (val-zero s e))
-outside_by _ g _ (fin true (suc m) e) _ _ =
-    let x = fin true (suc m) e in
-    let below = val-negative (suc m) e & size_pos m e in
-    ap is_nan (up_to_zero g x tt (lin below (reify atom) unfold follows in tt))
-    ∙ ap (λ (y : D.Double). is_nan y.0)
-        (outside_negative x tt (lin below (reify atom) unfold follows in tt))
-outside_by f g rounds (fin false (suc m) e) fit outside =
-    let x = fin false (suc m) e in
-    let G : Good x = (tt, fit) in
-    subst (λ b. Near64 (logarithm f x) (cond b (g x) (ln_outside x).0))
-      (sym (ap₂ ◌&&◌ (above_zero x G (size_pos m e)) (at_most_largest x G)))
-      (inl (rounds x G (size_pos m e) (outside G)))
+from_second : (a x b : Float)
+    → IsNan x
+    → (a + x ≡ canonical_nan)
+      × (a * x ≡ canonical_nan)
+      × (a / x ≡ canonical_nan)
+      × (mul_add a x b ≡ canonical_nan)
+from_second _ (inf _) _ never = absurd (never refl)
+from_second _ (fin _ _ _) _ never = absurd (never refl)
+from_second (nan _ _ _) (nan _ _ _) _ _ = (refl, refl, refl, refl)
+from_second (inf _) (nan _ _ _) _ _ = (refl, refl, refl, refl)
+from_second (fin _ _ _) (nan _ _ _) _ _ = (refl, refl, refl, refl)
 
-pub outside_meets : (x : Float)
-    → T (fits binary64 x)
-    → Outside x
-    → Near64 (logarithm ln x) (ln_outside (canonicalize x)).0
-outside_meets x fit outside =
-    let y = canonicalize x in
-    subst (Near64 (logarithm ln x))
-      (either (F.lt (lit 0) y && F.le y (lit 0x7fefffffffffffff)) (ln_outside y).0)
-      (outside_by ln (λ z. (ln_outside z).0)
-        (λ z G positive below.
-          RoundsWithin-fewer binary64 56 67 _ _ omega (subnormal z G positive below).4)
-        x fit outside)
+from_third : (a b x : Float) → IsNan x → mul_add a b x ≡ canonical_nan
+from_third (nan _ _ _) _ _ _ = refl
+from_third (inf s) b x X = (from_second (inf s * b) x x X).0
+from_third (fin _ _ _) (nan _ _ _) _ _ = refl
+from_third (fin s m e) (inf t) x X = (from_second (fin s m e * inf t) x x X).0
+from_third (fin _ _ _) (fin _ _ _) (nan _ _ _) _ = refl
+from_third (fin _ _ _) (fin _ _ _) (inf _) never = absurd (never refl)
+from_third (fin _ _ _) (fin _ _ _) (fin _ _ _) never = absurd (never refl)
+
+of_exponential : (x : Exp.Reduced) → IsNan x.1 → Exp.evaluate x ≡ (canonical_nan, canonical_nan)
+unfolding Exp.evaluate Exp.grown
+of_exponential x X = go _ _
   where
-    either : (b : Bool) (z : Float) → cond b z z ≡ z
-    either true _ = refl
-    either false _ = refl
+    go : (start tail : Float) → Exp.grown start x.1 tail ≡ (canonical_nan, canonical_nan)
+    go start tail =
+        ap₂ (λ (high low : Float). (high, low)) (from_second start x.1 start X).3
+          (from_third start tail _
+            (canonical (from_second start x.1 (start - mul_add start x.1 start) X).3))
+
+pub same_power : (x : D.Double) (steps : ℕ)
+    → (Exp.HasSteps x.0 → steps ≡ (Exp.reduce x).0)
+    → Exp.evaluate (steps, (Exp.reduce x).1, (Exp.reduce x).2) ≡ Exp.evaluate (Exp.reduce x)
+same_power x steps same =
+    let either : Exp.HasSteps x.0 ⊎ IsNan (Exp.shifted x.0) = by_nan (Exp.shifted x.0) in
+    elim either [
+      | inl it ↦ ap (λ k. Exp.evaluate (k, (Exp.reduce x).1, (Exp.reduce x).2)) (same it)
+      | inr it ↦
+          let count = canonical (from_first (Exp.shifted x.0) (neg Exp.whole) x.0 it).0 in
+          let rest : IsNan (Exp.reduce x).1 =
+            unfold Exp.reduce Exp.nearest_steps in
+            canonical (from_first (Exp.shifted x.0 - Exp.whole) Exp.step_back x.0 count).1 in
+          of_exponential (steps, (Exp.reduce x).1, (Exp.reduce x).2) rest
+          ∙ sym (of_exponential (Exp.reduce x) rest)
+    ]
+
+pub of_factor : (x a b : Float) → NotNan (mul_add x a b) → NotNan x
+of_factor x a b number = elim (by_nan x) [
+  | inl it ↦ it
+  | inr it ↦ absurd (canonical (from_first x a b it).1 number)
+]
+
+pub of_divisor : (a x : Float) → NotNan (a / x) → NotNan x
+of_divisor a x number = elim (by_nan x) [
+  | inl it ↦ it
+  | inr it ↦ absurd (canonical (from_second a x x it).2 number)
+]
+
+of_tail : (r small error : Float) → IsNan small → IsNan (Log.tail r small error)
+of_tail r small error S =
+    let a = mul_add r (lit 0x3fd5555555555555) (lit 0xbfe0000000000000) in
+    let lower = canonical (from_first _ error error (canonical (from_third (r * r) a small S))).0 in
+    let b = mul_add r (lit 0x3fc999999999999a) (lit 0xbfd0000000000000) in
+    let c = mul_add r (lit 0x3fc2492492492492) (lit 0xbfc555704bf5979e) in
+    canonical (from_third (r * r * (r * r)) (mul_add (r * r) c b) _ lower)
+
+pub of_upper : (a x : Float) → le a x ≡ true → NotNan x × NotNan (canonicalize x)
+of_upper (nan _ _ _) (nan _ _ _) never = absurd (false≢true never)
+of_upper (inf _) (nan _ _ _) never = absurd (false≢true never)
+of_upper (fin _ _ _) (nan _ _ _) never = absurd (false≢true never)
+of_upper _ (inf _) _ = (refl, refl)
+of_upper _ (fin _ _ _) _ = (refl, refl)
+
+pub plus_one : (x : Float) → NotNan x → NotNan (x + lit 0x3ff0000000000000)
+plus_one (nan _ _ _) never = never
+plus_one (inf _) _ = refl
+plus_one (fin s m e) _ =
+    unfold is_infinite in is_nan-add binary64 (fin s m e) (lit 0x3ff0000000000000)
+
+pub of_logarithm : (x : Log.Reduced) (error inverse : Float)
+    → IsNan error ⊎ IsNan inverse
+    → let log = Log.evaluate (x.0, mul_add error inverse x.1, x.2) in log.0 + log.1 ≡ canonical_nan
+unfolding Log.evaluate
+of_logarithm x error inverse either =
+    let head = D.fast_sum x.0 x.2 in
+    let small : IsNan (mul_add error inverse x.1) = elim either [
+      | inl it ↦ canonical (from_first error inverse x.1 it).1
+      | inr it ↦ canonical (from_second error inverse x.1 it).3
+    ] in
+    (from_second head.0 _ head.0 (of_tail x.2 (mul_add error inverse x.1) head.1 small)).0

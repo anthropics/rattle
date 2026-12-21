@@ -1,26 +1,24 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test", "program_test")
+//! A `ManuallyDrop` may outlive what its value borrows, even if that value's drop would read it.
 
-program_test(
-    name = "dangling",
-    deps = ["//library/std"],
-)
+use std::mem::ManuallyDrop;
 
-program_test(
-    name = "never_dropped",
-    srcs = ["never_dropped.rs"],
-    root = "never_dropped.rs",
-    deps = ["//library/std"],
-)
+struct Reads<'a>(&'a u8);
 
-errors_test(
-    name = "still_read_test",
-    src = "still_read.rs",
-    expected = "still_read.stderr",
-    deps = [
-        "//library/core",
-        "//library/std",
-    ],
-)
+impl Drop for Reads<'_> {
+    fn drop(&mut self) {
+        panic!("read {}", self.0);
+    }
+}
+
+struct Holder<T>(ManuallyDrop<T>, String);
+
+fn main() {
+    let (_alone, _in_a_field, _in_a_vector);
+    let byte = 1;
+    _alone = ManuallyDrop::new(Reads(&byte));
+    _in_a_field = Holder(ManuallyDrop::new(Reads(&byte)), String::from("freed"));
+    _in_a_vector = vec![ManuallyDrop::new(Reads(&byte))];
+}

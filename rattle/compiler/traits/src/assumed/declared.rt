@@ -1,215 +1,97 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Choosing among the assumptions, and the bounds that a trait declares of an associated type.
+//! Finding the [inner bounds](types::Trait::inner_bounds) on an associated type.
 
-ghost { from Rattle.traits.specs.Assumptions use AssumeTraits, HasAssumed };
-ghost { from Rattle.traits.specs.Pending use CanAsk, CanChoose, IsFinding };
-ghost { from Rattle.traits.specs.Solving use Continues, IsReady };
-ghost { from Rattle.types.specs.Ranges use AddsGoals, HasBoth };
+ghost { from Rattle.traits.specs.Assumptions use HasAssumption };
+ghost { from Rattle.traits.specs.Solving use IsReady };
+ghost { from Rattle.types.specs.Known use IsTrait };
 ghost { from Rattle.types.specs.Table use Has };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Quantifiers use All };
 
-use super::{Assumed, add, bounds_on};
-use crate::assumed::lookup::choose;
-use crate::assumed::supertraits::add_supertraits_toward;
-use crate::bounds::as_part;
-use crate::proved::Solver;
-use crate::solver::pending::{Finding, Outcome, Search, Subgoals};
-use crate::solver::{Asked, Found};
+use super::{Assumed, bounds_on, has_supertrait, is_condition};
+use crate::bounds::{argument_count, as_part};
+use crate::check::type_bounds::is_on_own_type;
+use crate::proved::{Solver, is_from_dyn};
 use base::{ItemId, SmallVec};
 use types::proved::Inference;
-use types::{Goal, Ty};
+use types::{Items, LangItem, Part, Ty};
 
-/// A bound on an associated type, and the bounds that are declared of that type.
-#[derive(Drop)]
-pub(crate) struct Declared {
-    trait_id: ItemId,
-    bound: Ty,
-    subject: Ty,
-    otherwise: Option<Asked>,
-    bounds: SmallVec<Assumed>,
-    clauses: Vec<Goal>,
-    /// The goals for the associated types that `bounds` mention.
-    subgoals: Subgoals,
-}
-
-impl Declared {
-    pub(crate) fn subgoals(&self) -> Subgoals
-        ensures { result ≡ self.now.subgoals }
-    {
-        self.subgoals
-    }
-}
+/// A witness, and the index of its part that shows an inner bound.
+type InnerBound = (Ty, u32);
 
 impl<'a> Solver<'a> {
-    /// A sole assumption about `Self` decides the trait's other arguments, unless an impl could fit.
-    /// A search that it returns goes on to imports, impls and rules for `otherwise`.
-    pub(crate) fn choose_assumed(
+    /// The inner bounds that may show the wanted trait of the associated type `subject` of `witness`.
+    pub(super) fn inner_bounds(
         &self,
-        inference: &mut Inference,
-        trait_id: ItemId,
-        bound: Ty,
-        subject: Ty,
-        otherwise: Option<Asked>,
-        goals: &mut Vec<Goal>,
-    ) -> Finding<'a>
-        requires ready { IsReady self.now inference.old }
-        requires has { HasBoth inference.old.table bound subject }
-        requires otherwise { IfSome otherwise (CanAsk self.now.items.now inference.old.table) }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures goals { AddsGoals inference.new.table goals.old goals.new }
-        ensures has { IsFinding self.now inference.new goals.old goals.new result }
-    {
-        let Some((index, whole)) = crate::bounds::as_part(inference, subject) else {
-            return Outcome::Ready(choose(
-                self,
-                inference,
-                self.assumed(),
-                trait_id,
-                bound,
-                subject,
-            ));
-        };
-
-        let mut clauses = Vec::new();
-        let owner = self
-            .bounds_witness(inference, whole, &mut clauses)
-            .unwrap_or(whole);
-        let start = goals.len();
-        let bounds = self.bounds_on_part(inference, owner, index, trait_id, goals);
-        Outcome::Needs(Search::Declared(Box::new(Declared {
-            trait_id,
-            bound,
-            subject,
-            otherwise,
-            bounds,
-            clauses,
-            subgoals: Subgoals::afresh(self.items(), inference, start),
-        })))
-    }
-
-    /// Goes on once the subgoals have been tried and removed.
-    pub(crate) fn choose_declared(
-        &self,
-        inference: &mut Inference,
-        mut declared: Declared,
-        goals: &mut Vec<Goal>,
-    ) -> Finding<'a>
-        requires ready { IsReady self.now inference.old }
-        requires has { CanChoose self.now.items.now inference.old.table declared }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures goals { AddsGoals inference.new.table goals.old goals.new }
-        ensures has { IsFinding self.now inference.new goals.old goals.new result }
-    {
-        let bounds = declared.bounds.as_slice();
-        let mut all = SmallVec::from_slice(self.assumed());
-        all.extend_from_slice(bounds);
-
-        // A generic associated type has its bounds only where its `where` clauses hold.
-        let (trait_id, bound) = (declared.trait_id, declared.bound);
-        let found = choose(
-            self,
-            inference,
-            all.as_slice(),
-            trait_id,
-            bound,
-            declared.subject,
-        );
-        if !declared.clauses.is_empty()
-            && bounds.iter().any(|it| found == Found::Witness(it.witness))
-        {
-            goals.append(&mut declared.clauses);
-        }
-
-        match (found, declared.otherwise) {
-            (Found::Nothing, Some(asked)) => {
-                let head = inference.head(asked.self_ty);
-                self.find_unassumed(inference, &asked, head, goals)
-            }
-            _ => Outcome::Ready(found),
-        }
-    }
-
-    /// What is declared of a type, if it is an associated one, with the supertraits that lead to `wanted`.
-    pub(crate) fn declared_of(
-        &self,
-        inference: &mut Inference,
-        ty: Ty,
-        wanted: ItemId,
-    ) -> SmallVec<Assumed>
-        requires ready { IsReady self.now inference.old }
-        requires has { Has inference.old.table ty }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures has { HasAssumed inference.new.table result }
-    {
-        let Some((index, whole)) = as_part(inference, ty) else {
-            return SmallVec::new();
-        };
-        let owner = self
-            .bounds_witness(inference, whole, &mut Vec::new())
-            .unwrap_or(whole);
-
-        let mut goals = inference.take_goals();
-        let bounds = self.bounds_on_part(inference, owner, index, wanted, &mut goals);
-        self.solve_fully(inference, goals);
-        bounds
-    }
-
-    /// What a trait declares of its associated type. These can be endless, so they aren't kept.
-    fn bounds_on_part(
-        &self,
-        inference: &mut Inference,
+        inference: &Inference,
         witness: Ty,
         subject: u32,
         wanted: ItemId,
-        goals: &mut Vec<Goal>,
-    ) -> SmallVec<Assumed>
-        requires ready { IsReady self.now inference.old }
-        requires has { Has inference.old.table witness }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures goals { AddsGoals inference.new.table goals.old goals.new }
-        ensures has { HasAssumed inference.new.table result }
-        ensures traits { AssumeTraits self.now.items.now result }
+    ) -> SmallVec<InnerBound>
+        requires ready { IsReady self.now inference.now }
+        requires has { Has inference.now.table witness }
+        ensures { All (λ it. Has inference.now.table it.0) result }
     {
-        let mut bounds = SmallVec::new();
-        if let Some(owner) = self.assumed_by(inference, witness, goals) {
-            for &(index, _) in bounds_on(self.items(), owner.trait_id, subject).as_slice() {
-                add(
-                    &mut bounds,
-                    owner.part(self.items(), inference, index, goals),
-                );
+        let (mut found, mut whole) = (SmallVec::new(), witness);
+        while let Some((_, outer)) = as_part(inference, whole) {
+            if let Some(shown) = self.trait_shown_by(inference, outer) {
+                for &index in parts_toward(self.items(), shown, subject, wanted).as_slice() {
+                    found.push((outer, index));
+                }
             }
+            whole = outer;
         }
-
-        self.add_inner_bounds(inference, witness, subject, wanted, goals, &mut bounds);
-        add_supertraits_toward(self.items(), inference, Some(wanted), &mut bounds, goals);
-        bounds
+        for &it in self.assumed() {
+            it.add_shared(self.items(), inference, subject, wanted, &mut found);
+        }
+        found
     }
+}
 
-    fn add_inner_bounds(
-        &self,
-        inference: &mut Inference,
-        witness: Ty,
+impl Assumed {
+    /// In `S: Iterator + Show`, `S::Item` is taken from the first witness, and `Show` has it as a binding.
+    fn add_shared(
+        self,
+        items: &Items,
+        inference: &Inference,
         subject: u32,
         wanted: ItemId,
-        goals: &mut Vec<Goal>,
-        bounds: &mut SmallVec<Assumed>,
+        found: &mut SmallVec<InnerBound>,
     )
-        requires ready { IsReady self.now inference.old }
-        requires witness { Has inference.old.table witness }
-        requires has { HasAssumed inference.old.table bounds.old }
-        requires traits { AssumeTraits self.now.items.now bounds.old }
-        ensures keeps { Continues self.now inference.old inference.new }
-        ensures goals { AddsGoals inference.new.table goals.old goals.new }
-        ensures has { HasAssumed inference.new.table bounds.new }
-        ensures traits { AssumeTraits self.now.items.now bounds.new }
+        requires assumed { HasAssumption inference.now.table self × IsTrait items.now self.trait_id }
+        requires has { All (λ it. Has inference.now.table it.0) found.old }
+        ensures { All (λ it. Has inference.now.table it.0) found.new }
     {
-        let inner = self.inner_bounds(inference, witness, subject, wanted);
-        for &(whole, index) in inner.as_slice() {
-            if let Some(owner) = self.assumed_by(inference, whole, goals) {
-                add(bounds, owner.part(self.items(), inference, index, goals));
+        let declared = items.known_trait(self.trait_id);
+        if !declared.inner_bounds().is_empty()
+            && argument_count(inference, self.bound) < inference.children(self.bound).len()
+            && !is_from_dyn(inference, self.witness)
+        {
+            for &index in parts_toward(items, self.trait_id, subject, wanted).as_slice() {
+                if let Some(Part::Witness(bound)) = declared.parts().get(index as usize)
+                    && !is_on_own_type(items, self.trait_id, *bound)
+                {
+                    found.push((self.witness, index));
+                }
             }
         }
     }
+}
+
+/// A trait's inner bounds on any type's part `subject` that imply the wanted trait. For `Drop` each
+/// condition counts, since the trait's users don't have to meet those.
+fn parts_toward(items: &Items, trait_id: ItemId, subject: u32, wanted: ItemId) -> SmallVec<u32>
+    requires { IsTrait items.now trait_id }
+{
+    let (inner, mut found) = (items.known_trait(trait_id).inner_bounds(), SmallVec::new());
+    let is_drop = items.lang(LangItem::Drop) == Some(wanted);
+    for &(index, shown) in bounds_on(items, trait_id, subject).as_slice() {
+        if (inner.contains(&index) || (is_drop && is_condition(items, trait_id, index)))
+            && (shown == wanted || has_supertrait(items, shown, wanted))
+        {
+            found.push(index);
+        }
+    }
+    found
 }

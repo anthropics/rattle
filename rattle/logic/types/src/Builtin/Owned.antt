@@ -1,481 +1,660 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Owning scalars, structs, enums, and types that another one represents.
-mod Owned {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ, ◌<◌
+-- A pinned struct is its fields' places, with the `pin` ones pinned. And which types are never pinned.
+mod Pinned {𝓁} where
+from Prim.Native.Nat use suc, zero, ℕ
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
-from RattleAssertions.Quantifiers use exists, given, truth
+from RattleAssertions.Derived {𝓁} use Update, ◌or◌
+from RattleAssertions.Quantifiers use given
 from RattleAssertions.Shares use whole
-from RattleLanguage.Bytes use in_range
-from RattleLanguage.Syntax use Ty
-from RattleLanguage.Types use Concrete, Declarations, scalar
-from RattleLanguage.Value use Pointer, Value, Values, aggregate, next_value, no_values
+from RattleLanguage.Types use Concrete, Declarations
+from RattleLanguage.Value use Pointer
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Atom {𝓁} use has_remainder
 from RattleOwnership.Builtin {𝓁} use
-    DataOf, HasBuiltins, IsData, Mut, Ref, Scalar, concretes, data_type, ffields, name_at,
-    name_count, represented_by, scalar_type, spread, trimmed, variant_concretes
+    DataOf, HasBuiltins, fshared_fields, name_at, name_count, variant_concretes
+from RattleOwnership.Formula {𝓁} use
+    Definition, Formula, fatom, fborrow, feither, fholds, ftrue, pinned_at, ◌⋆◌
+from RattleOwnership.Formula.Binders use fgiven
+from RattleOwnership.Formula.Forms {𝓁} use flent_place, fpinned, fplace
 from RattleOwnership.Lifetime use Lifetime, ◌⊑◌
-from RattleOwnership.Meaning {𝓁} use defining, mean, own, place
-from RattleOwnership.Model use Model, left_of, listed, number, pair, right_of
+from RattleOwnership.Marking {𝓁} use IsSend, Known, Rules, Threadless, send
+from RattleOwnership.Meaning {𝓁} use defining, holds, mean, place, shared
+from RattleOwnership.Model use Model, left_of, number, pair, right_of
 from RattleOwnership.Name {𝓁} use
-    Name, Subtype, a_witness, arg_0, arg_1, args, concrete_of, datum, elastic, fixed, item, nothing,
-    shortened, sub_args, sub_datum, sub_elastic, sub_fixed, sub_item, sub_nothing, sub_region
-from RattleOwnership.Place {𝓁} use points, remainder
-from RattleOwnership.References use scalar_model, variant, variant_number
+    Name, Subtype, a_witness, args, datum, elastic, ghosts_allow_pins, item, may_be_pinned, nothing,
+    shortened, sub_args, sub_elastic, sub_fixed, sub_item
+from RattleOwnership.Place {𝓁} use remainder
+from RattleOwnership.Place.OwnTags {𝓁} use TagIsApart
+from RattleOwnership.Place.Pin {𝓁} use
+    IsDataModel, Unpin, fbeside_fields, ffield_place, ffield_places, fpinned_data,
+    fsome_field_pinned
+from RattleOwnership.References use variant_number
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.Setting {𝓁} use Defines, immortal
-from RattleOwnership.Values use
-    FieldValues, HasVariants, IsVariant, field_pointer, first_value, other_values, values_in
-from RattleSep.Place {𝓁} use each_field
-from RattleSep.Places.Fields {𝓁} use fields_points, points_fields
-from RattleSep.Places.Typing use the_variant
-from RattleSep.Typing use field_values
+    Setting, fractured, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Meaning {𝓁} use when_pinned
+from RattleOwnership.Stored.Setting {𝓁} use
+    Defines, IsEmpty, NeverPinned, all_are_empty, both_are_empty, immortal, left_is_empty,
+    pinned_states, right_is_empty, states_are_empty, states_at
+from RattleOwnership.Stored.World {𝓁} use world
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use HasVariants, IsPlace, field_pointer
+from RattleSep.Obtaining use learn
+from RattleSep.Places.Niches {𝓁} use remainder_place
+from RattleSep.Places.OwnTags {𝓁} use HasOwnTag, tag_is_apart
+from RattleSep.Script {𝓁} use ◌▸◌
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, assoc, assoc', comm, first, forget, itself, mono, rotate, second, ◌⨾◌
+    add_emp, alone, along, assoc, assoc', comm, first, forget, itself, mono, second, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
 from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
-from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, ◌>>=◌, ◌>>◌
-from RattleTypes.Builtin {𝓁} use alias_of
-from RattleTypes.Name {𝓁} use same_concrete, sub_refl, sub_shortened, sub_trans
+from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, give
+from RattleSpecs.Proofs.SepScript {𝓁} use
+    begin, by, cases, entailed, exact, finish, from, have, obtain₁, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Builtin.Niches {𝓁} use variant_of_remainder
+from RattleTypes.Builtin.Owned {𝓁} use
+    IsVariantOf, data_unpack, field_places, fields_place_of, is_variant, place_fields, same_trimmed,
+    shortened_at
+from RattleTypes.Builtin.Shared {𝓁} use both_included, lent_place, place_lent, variant_readable
+from RattleTypes.Lifetime use ⊑_refl
+from RattleTypes.Name {𝓁} use shortened_mono, shortened_twice, sub_shortened, sub_trans
+from RattleTypes.Pin {𝓁} use pin
+from RattleTypes.Rules.Borrows {𝓁} use
+    borrow_iff, borrow_open, borrow_split, fracture, fractured_twice, lend_one, opened
 from RattleTypes.Rules.Inclusion {𝓁} use included_twice
 from RattleTypes.Rules.Ownership {𝓁} use
-    lengthen, pack, pack_elastic, subtype, unpack, unpack_elastic
+    from_borrow, lengthen, pack_shared_elastic, pinned_as, place_lengthen, share, share_as,
+    shared_lengthen
+from RattleTypes.Rules.Threadless {𝓁} use
+    by_shape, each_half, in_both, in_either, in_holds, in_some, in_true
+from RattleTypes.Setting {𝓁} use borrow
 from native.Bool use ltb
-from native.List use get_elem?
-from std.Bool use Bool, true
-from std.List use List, [], ◌∷◌
-from std.Option use some
+from std.Bool use Bool, cond, false, true
+from std.List use [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-abbrev pub variants_named : Name → Name
-variants_named (elastic _ _ a) = arg_1 a
-variants_named _ = nothing
+abbrev later : {A : Type 0} → (ℕ → A) → ℕ → A
+later f i = f (suc i)
 
-abbrev pub IsVariantOf : (variants : Name) → Model → Type 0
-IsVariantOf variants m =
-    (ltb (variant_number m) (name_count variants) ≡ true)
-    × (pair (number (variant_number m)) (right_of m) ≡ m)
-    × (trimmed (name_at variants (variant_number m)) (right_of m) ≡ right_of m)
+abbrev pub EachPin {ℓ} : (Name → Type ℓ) → (fields : Name) (is_pin : ℕ → Bool) → Type ℓ
+EachPin P (args T rest) is_pin = (is_pin 0 ≡ true → P T) × EachPin P rest λ i. is_pin (suc i)
+EachPin _ _ _ = Unit
 
--- ---- Subtypes, where the MIR type is computed from a name
+abbrev pub EveryPin {ℓ} : (Name → Type ℓ) → (variants : Name) (is_pin : ℕ → ℕ → Bool) → Type ℓ
+EveryPin P (args fields rest) is_pin =
+    EachPin P fields (is_pin 0) × EveryPin P rest λ k. is_pin (suc k)
+EveryPin _ _ _ = Unit
 
-pub sub_item_as : {c d : Concrete} {id : ℕ} {a b : Name}
-    → c ≡ d
-    → Subtype a b
-    → Subtype (item c id a) (item d id b)
-sub_item_as {c} {id} {a} {b} e s = subst (λ x. Subtype (item c id a) (item x id b)) e (sub_item s)
+pub pins_at {ℓ} : (P : Name → Type ℓ) (k : ℕ) (variants : Name) (is_pin : ℕ → ℕ → Bool)
+    → EveryPin P variants is_pin
+    → EachPin P (name_at variants k) (is_pin k)
+pins_at _ zero (args _ _) _ every = every.0
+pins_at _ zero _ _ _ = tt
+pins_at P (suc k) (args _ rest) is_pin every = pins_at P k rest (later is_pin) every.1
+pins_at P (suc k) _ is_pin _ = pins_at P k nothing (later is_pin) tt
 
-pub sub_elastic_as : {c d : Concrete} {id : ℕ} {a b : Name}
-    → c ≡ d
-    → Subtype a b
-    → Subtype (elastic c id a) (elastic d id b)
-sub_elastic_as {c} {id} {a} {b} e s =
-    subst (λ x. Subtype (elastic c id a) (elastic x id b)) e (sub_elastic s)
+pub as_variant : (variants : Name) (m : Model) → IsDataModel variants m → IsVariantOf variants m
+as_variant _ m (in_range, shape) = (in_range,
+    ap (pair (number (variant_number m))) (sym (ap right_of shape)) ∙ shape, ap right_of shape)
 
-pub sub_data :
-    {c d : Concrete} {a b : Name} → c ≡ d → Subtype a b → Subtype (DataOf c a) (DataOf d b)
-sub_data {c} {a} {b} e s =
-    subst (λ x. Subtype (DataOf c a) (DataOf x b)) e (sub_elastic (sub_args sub_datum s))
+as_many : {a b : Name} → Subtype a b → name_count a ≡ name_count b
+as_many (sub_args _ t) = ap suc (as_many t)
+as_many _ = refl
 
-pub sub_mut : {α β : Lifetime} {T : Name} → α ⊑ β → Subtype (Mut β T) (Mut α T)
-sub_mut h = sub_elastic (sub_args (sub_region h) sub_fixed)
-
-pub sub_ref : {α β : Lifetime} {T U : Name} → α ⊑ β → Subtype T U → Subtype (Ref β T) (Ref α U)
-sub_ref l s = sub_elastic (sub_args (sub_region l) s)
-
-unvaried : {a b c : Name} → Subtype b (fixed a) → Subtype c b → c ≡ b
-unvaried sub_fixed sub_fixed = refl
-
-sub_both : {a b : Name} → Subtype a b → Subtype (arg_0 a) (arg_0 b) × Subtype (arg_1 a) (arg_1 b)
-sub_both (sub_args s t) = (s, t)
-sub_both _ = (sub_nothing, sub_nothing)
-
-pub sub_at : (k : ℕ) (a b : Name) → Subtype a b → Subtype (name_at a k) (name_at b k)
-sub_at zero a b s = (sub_both s).0
-sub_at (suc k) a b s = sub_at k (arg_1 a) (arg_1 b) (sub_both s).1
-
-shortened_parts : (Δ : Lifetime) (a : Name)
-    → Subtype (arg_0 (shortened Δ a)) (shortened Δ (arg_0 a))
-      × Subtype (arg_1 (shortened Δ a)) (shortened Δ (arg_1 a))
-shortened_parts Δ (args a b) = (sub_refl _, sub_refl _)
-shortened_parts _ _ = (sub_nothing, sub_nothing)
-
-pub shortened_at : (Δ : Lifetime) (k : ℕ) (a b : Name)
-    → Subtype a (shortened Δ b)
-    → Subtype (name_at a k) (shortened Δ (name_at b k))
-shortened_at Δ zero a b s = sub_trans _ _ _ (sub_both s).0 (shortened_parts Δ b).0
-shortened_at Δ (suc k) a b s =
-    shortened_at Δ k (arg_1 a) (arg_1 b) (sub_trans _ _ _ (sub_both s).1 (shortened_parts Δ b).1)
-
-pub same_count : {a b : Name} → Subtype a b → name_count a ≡ name_count b
-same_count (sub_args _ t) = ap suc (same_count t)
-same_count _ = refl
-
-pub same_spread : {a b : Name} → Subtype a b → (values : Values) → spread a values ≡ spread b values
-same_spread (sub_args _ t) values =
-    ap (next_value (first_value values)) (same_spread t (other_values values))
-same_spread _ _ = refl
-
-pub same_trimmed : {a b : Name} → Subtype a b → (m : Model) → trimmed a m ≡ trimmed b m
-same_trimmed (sub_args _ t) m = ap (pair (left_of m)) (same_trimmed t (right_of m))
-same_trimmed _ _ = refl
-
-same_concretes : {a b : Name} → Subtype a b → concretes a ≡ concretes b
-same_concretes (sub_args s t) = λ i. same_concrete s i ∷ same_concretes t i
-same_concretes _ = refl
-
-pub same_variants : {a b : Name} → Subtype a b → variant_concretes a ≡ variant_concretes b
-same_variants (sub_args s t) = λ i. same_concretes s i ∷ same_variants t i
-same_variants _ = refl
-
-abbrev pub typed_values : (fields : Name) → Values → FieldValues (concretes fields)
-typed_values (args _ rest) values = (first_value values, typed_values rest (other_values values))
-typed_values _ _ = tt
-
-pub spread_typed : (fields : Name) (values : Values)
-    → field_values (concretes fields) (typed_values fields values) ≡ spread fields values
-spread_typed (args _ rest) values =
-    ap (next_value (first_value values)) (spread_typed rest (other_values values))
-spread_typed _ _ = refl
-
-variant_found : (variants : Name) (k : ℕ)
-    → k < name_count variants
-    → get_elem? (variant_concretes variants) k ≡ some (concretes (name_at variants k))
-variant_found (args _ rest) zero h = refl
-variant_found (args _ rest) (suc k) h =
-    let l : suc k < suc (name_count rest) = h in variant_found rest k omega
-variant_found _ k h = let l : k < 0 = h in absurd omega
-
-pub is_variant : ⦃D : Declarations⦄ {c : Concrete} {hides : Bool} (variants : Name)
-    → HasVariants c hides (variant_concretes variants)
-    → (k : ℕ) → ltb k (name_count variants) ≡ true
-    → IsVariant c hides k (concretes (name_at variants k))
-is_variant variants declared k h = the_variant declared k (variant_found variants k grind)
+pub no_pins {ℓ} : (P : Name → Type ℓ) (fields : Name) → EachPin P fields λ _. false
+no_pins P (args _ rest) = (λ clash. absurd (cc only clash), no_pins P rest)
+no_pins _ _ = tt
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub interchange : (P Q X Y : Assertion) → (P ∗ Q) ∗ X ∗ Y ⊢ (P ∗ X) ∗ Q ∗ Y
-  interchange P Q X Y = assoc _ _ _ ⨾ mono itself (rotate _ _ _) ⨾ assoc' _ _ _
+  -- ---- The fields
 
-  pub place_in : (m : Model) (p : Pointer) (v : Value) (T : Name)
-      → points (concrete_of T) whole p v ∗ own T m v ⊢ place T m p
-  place_in m p v T = choosing _ v itself
+  as_field : (is_pin : Bool) (T : Name) (m : Model) (p : Pointer)
+      → place T m p ⊢ mean (ffield_place is_pin T m p)
+  as_field true T m p = pin T m p
+  as_field false _ _ _ = itself
 
-  -- Each field's place, and then one more assertion.
-  abbrev pub field_places :
-      (fields : Name) → Model → (address : ℕ → Pointer) → Assertion → Assertion
-  field_places (args T rest) m address last =
-      place T (left_of m) (address 0) ∗ field_places rest (right_of m) (λ i. address (suc i)) last
-  field_places _ _ _ last = last
+  field_cases : (is_pin : Bool) (T : Name) (m : Model) (p : Pointer)
+      → mean (ffield_place is_pin T m p)
+        ⊢ place T m p or given (is_pin ≡ true) (holds T m (pinned_at p))
+  field_cases true _ _ _ = either (on_left _) (give refl ⨾ on_right _)
+  field_cases false _ _ _ = on_left _
 
-  -- A crate's type `id` at the arguments a, with the proof of its variance at a and below.
-  pub record Represented (id : ℕ) (by_type : Name → Name) (Stands : Name → Model → Model → Type 0)
-      (a : Name) : Type (𝓁 + 1) where
-    pub defines : Defines id λ b. represented_by (by_type b) (Stands b)
-    pub varies : (b c : Name) → Subtype b a → Subtype c b → Subtype (by_type c) (by_type b)
-    pub still_stands :
-        (b c : Name) → Subtype b a → Subtype c b → (m r : Model) → Stands c m r → Stands b m r
+  from_plain :
+      (last : Assertion) (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+      → field_places fields m address last ⊢ mean (ffield_places fields is_pin m address) ∗ last
+  from_plain last (args T rest) is_pin m address =
+      mono (as_field (is_pin 0) T (left_of m) (address 0))
+        (from_plain last rest (later is_pin) (right_of m) (later address))
+      ⨾ assoc' _ _ _
+  from_plain _ _ _ _ _ = add_emp
 
-  pub represented_below :
-      {id : ℕ} {f : Name → Name} {Stands : Name → Model → Model → Type 0} {a : Name}
-      → Represented id f Stands a
-      → (b : Name) → Subtype b a
-      → Represented id f Stands b
-  represented_below {a} it b s = record {
-    defines = it.defines;
-    varies = λ x y t. it.varies x y (sub_trans b x a t s);
-    still_stands = λ x y t. it.still_stands x y (sub_trans b x a t s);
-  }
-
-  -- A type whose arguments are all fixed has no variance to prove.
-  pub invariant_type : {id : ℕ} (by_type : Name → Name) (Stands : Name → Model → Model → Type 0)
-      → Defines id (λ b. represented_by (by_type b) (Stands b))
-      → (a : Name) → Represented id by_type Stands (fixed a)
-  invariant_type by_type Stands defines a = record {
-    defines = defines;
-    varies = λ b c s t.
-        subst (λ x. Subtype (by_type c) (by_type x)) (unvaried s t) (sub_refl (by_type c));
-    still_stands = λ b c s t m r. subst (λ x. Stands x m r) (unvaried s t);
-  }
-
-  abbrev pub Alias : ℕ → (Name → Name) → Name → Type (𝓁 + 1)
-  Alias id by_type = Represented id by_type λ _ m r. r ≡ m
-
-  pub alias : {id : ℕ} (by_type : Name → Name)
-      → Defines id (λ b. alias_of (by_type b))
-      → (a : Name) → ((b c : Name) → Subtype b a → Subtype c b → Subtype (by_type c) (by_type b))
-      → Alias id by_type a
-  alias by_type defines a varies = record {
-    defines = defines;
-    varies = varies;
-    still_stands = λ _ _ _ _ _ _ e. e;
-  }
-
-  mod _ {id : ℕ} {f : Name → Name} {Stands : Name → Model → Model → Type 0} {a : Name} where
-    pub represented_in : {m r : Model} (v : Value)
-        → Represented id f Stands a
-        → Stands a m r
-        → own (f a) r v ⊢ own (item (concrete_of (f a)) id a) m v
-    represented_in {m} {r} v it h =
-        choosing _ (r, h) itself ⨾ pack m v it.defines (concrete_of (f a)) a
-
-    pub represented_out : (c : Concrete) (m : Model) (v : Value)
-        → Represented id f Stands a
-        → own (item c id a) m v ⊢ exists λ (z : (r : Model) × Stands a m r). own (f a) z.0 v
-    represented_out c m v it = unpack _ _ _ it.defines a λ b s. for_each λ z.
-        choosing _ (z.0, it.still_stands a b (sub_refl a) s m z.0 z.1)
-          (subtype _ _ (it.varies a b (sub_refl a) s))
-
-  mod _ {id : ℕ} {f : Name → Name} {a : Name} where
-    pub alias_in : (m : Model) (v : Value)
-        → Alias id f a
-        → own (f a) m v ⊢ own (item (concrete_of (f a)) id a) m v
-    alias_in m v it = represented_in {m = m} {r = m} v it refl
-
-    pub alias_out : (c : Concrete) (m : Model) (v : Value)
-        → Alias id f a
-        → own (item c id a) m v ⊢ own (f a) m v
-    alias_out c m v it = represented_out _ _ _ it ⨾ for_each λ z. along (λ r. own (f a) r v) z.1
-
-    pub alias_place_in : (m : Model) (p : Pointer)
-        → Alias id f a
-        → place (f a) m p ⊢ place (item (concrete_of (f a)) id a) m p
-    alias_place_in m p it = for_each λ v. choosing _ v (mono itself (alias_in _ _ it))
-
-    pub alias_place_out : (m : Model) (p : Pointer)
-        → Alias id f a
-        → place (item (concrete_of (f a)) id a) m p ⊢ place (f a) m p
-    alias_place_out m p it = for_each λ v. choosing _ v (mono itself (alias_out _ _ _ it))
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  -- ---- Scalars
-
-  pub scalar_in : (ty : Ty) (v : Value) → emp ⊢ own (Scalar ty) (scalar_model v) v
-  scalar_in ty v =
-      give refl ⨾ pack (scalar_model v) v B.scalars (scalar ty) (datum (a_witness (scalar ty)))
-
-  pub scalar_out :
-      (ty : Ty) (m : Model) (v : Value) → own (Scalar ty) m v ⊢ truth (scalar_model v ≡ m)
-  scalar_out ty m v = unpack _ _ _ B.scalars _ opened
-    where
-      opened : (b : Name)
-          → Subtype b (datum (a_witness (scalar ty)))
-          → mean ((scalar_type b).owned m v) ⊢ truth (scalar_model v ≡ m)
-      opened _ sub_datum = itself
-
-  pub scalar_twice : (ty : Ty) (m : Model) (v : Value)
-      → own (Scalar ty) m v ⊢ own (Scalar ty) m v ∗ own (Scalar ty) m v
-  scalar_twice ty m v =
-      scalar_out _ _ _
-      ⨾ for_each λ e.
-        let again : emp ⊢ own (Scalar ty) m v =
-          scalar_in _ v ⨾ along (λ x. own (Scalar ty) x v) e in
-        add_emp ⨾ mono again again
-
-  pub scalar_place_in : (ty : Ty) (p : Pointer) (v : Value)
-      → points (scalar ty) whole p v ⊢ place (Scalar ty) (scalar_model v) p
-  scalar_place_in ty p v = choosing _ v (alone ⨾ mono itself (scalar_in _ v))
-
-  pub scalar_place_out : (ty : Ty) (m : Model) (p : Pointer)
-      → place (Scalar ty) m p
-        ⊢ exists λ (z : (v : Value) × (scalar_model v ≡ m)). points (scalar ty) whole p z.0
-  scalar_place_out ty m p = for_each λ v.
-      mono itself (scalar_out _ _ _)
-      ⨾ comm _ _
-      ⨾ for_each_beside _ _ λ e. choosing _ (v, e) (second _)
-
-  -- ---- Structs and enums, by value
-
-  fields_defining : (fields : Name) (m : Model) (values : Values)
-      → mean (ffields fields m values) ⊢ defining (ffields fields m values)
-  fields_defining (args T rest) m values =
-      mono itself (fields_defining rest (right_of m) (other_values values))
-  fields_defining _ _ _ = itself
-
-  fields_lengthen : (Δ : Lifetime) (b a : Name)
-      → Subtype a (shortened Δ b)
-      → (m : Model) (values : Values)
-      → immortal Δ ∗ mean (ffields a m values) ⊢ mean (ffields b m values)
-  fields_lengthen Δ (args T rest) _ (sub_args {b} s t) m values =
-      mono (included_twice _ _) itself
-      ⨾ interchange _ _ _ _
-      ⨾ mono (lengthen Δ T _ _ s) (fields_lengthen Δ rest b t (right_of m) (other_values values))
-  fields_lengthen _ _ _ _ _ _ = forget
-
-  abbrev pub own_fields : (variants : Name) → Model → Value → Assertion
-  own_fields variants m v =
-      mean (ffields (name_at variants (variant_number m)) (right_of m) (values_in v))
-
-  pub data_pack : {c : Concrete} {variants : Name} {m : Model} {v : Value}
-      → IsData c variants m v
-      → own_fields variants m v ⊢ own (DataOf c variants) m v
-  data_pack {c} {variants} {m} {v} h =
-      fields_defining (name_at variants (variant_number m)) (right_of m) (values_in v)
-      ⨾ give h
-      ⨾ pack_elastic m v B.structs c (args (datum (a_witness c)) variants)
-
-  pub data_unpack : (c : Concrete) (variants : Name) (m : Model) (v : Value)
-      → own (DataOf c variants) m v ⊢ given (IsData c variants m v) (own_fields variants m v)
-  data_unpack c variants m v =
-      unpack_elastic _ _ _ B.structs (args (datum (a_witness c)) variants) variance
-    where
-      variance : (Δ : Lifetime) (b : Name)
-          → Subtype b (args (datum (a_witness c)) (shortened Δ variants))
-          → immortal Δ ∗ mean ((data_type b).owned m v)
-            ⊢ given (IsData c variants m v) (own_fields variants m v)
-      variance Δ _ (sub_args {b} sub_datum s) =
-          comm _ _
-          ⨾ for_each_beside _ _ λ h.
-            let k = variant_number m in
-            let fields = shortened_at Δ k b variants s in
-            comm _ _
-            ⨾ fields_lengthen Δ (name_at variants k) _ fields (right_of m) (values_in v)
-            ⨾ give (record {
-              in_range =
-                  ap (ltb k) (same_count (sub_shortened Δ variants) ∙ sym (same_count s))
-                  ∙ h.in_range;
-              model_is = h.model_is;
-              is_trimmed =
-                  same_trimmed (sub_shortened Δ (name_at variants k)) (right_of m)
-                  ∙ sym (same_trimmed fields (right_of m))
-                  ∙ h.is_trimmed;
-              value_is =
-                  ap (aggregate c k) (
-                    same_spread (sub_shortened Δ (name_at variants k)) (values_in v)
-                    ∙ sym (same_spread fields (values_in v)))
-                  ∙ h.value_is;
-            })
-
-  -- At a known variant this is A ∗ B ∗ … ∗ emp.
-  pub data_out : (c : Concrete) (variants : Name) (m : Model) (v : Value)
-      → own (DataOf c variants) m v ⊢ own_fields variants m v
-  data_out c variants m v = data_unpack _ _ _ _ ⨾ for_each λ _. itself
-
-  pub data_facts : (c : Concrete) (variants : Name) (m : Model) (v : Value)
-      → own (DataOf c variants) m v ⊢ truth (IsData c variants m v)
-  data_facts c variants m v = data_unpack _ _ _ _ ⨾ for_each λ h. forget ⨾ give h
-
-  -- The last argument is `refl`.
-  pub data_in : (T : Name) (m : Model) (v : Value)
-      → let c = concrete_of T in
-        let variants = variants_named T in
-        ◌≡◌ {A = Bool × Model × Value}
-          (ltb (variant_number m) (name_count variants),
-            pair
-              (number (variant_number m))
-              (trimmed (name_at variants (variant_number m)) (right_of m)),
-            aggregate c
-              (variant_number m)
-              (spread (name_at variants (variant_number m)) (values_in v)))
-          (true, m, v)
-        → own_fields variants m v ⊢ own (DataOf c variants) m v
-  data_in T m v e =
-      data_pack {c = concrete_of T} {variants = variants_named T} {m = m} {v = v} (record {
-        in_range = λ i. (e i).0;
-        model_is = ap (pair (number (variant_number m))) (sym λ i. right_of (e i).1) ∙ λ i. (e i).1;
-        is_trimmed = λ i. right_of (e i).1;
-        value_is = λ i. (e i).2;
-      })
-
-  -- ---- Structs and enums, in place
-
-  to_places :
-      (fields : Name) (m : Model) (values : Values) (address : ℕ → Pointer) (last : Assertion)
-      → each_field
-            (λ i T. points T whole (address i))
-            (concretes fields)
-            (typed_values fields values)
-            last
-          ∗ mean (ffields fields m values)
-        ⊢ field_places fields m address last
-  to_places (args T rest) m values address last =
-      interchange _ _ _ _
-      ⨾ mono (place_in _ _ _ T)
-          (to_places rest (right_of m) (other_values values) (λ i. address (suc i)) last)
-  to_places _ _ _ _ _ = first _
-
-  from_places : (fields : Name) (m : Model) (address : ℕ → Pointer) (last : Assertion)
-      → field_places fields m address last
-        ⊢ exists λ (z : (values : Values) × (spread fields values ≡ values)).
-          each_field
-            (λ i T. points T whole (address i))
-            (concretes fields)
-            (typed_values fields z.0)
-            last
-          ∗ mean (ffields fields m z.0)
-  from_places (args T rest) m address last = by do
-    from [ "one", "rest" ]
-    v ← obtain "one" itself
-    z ← obtain "rest" (from_places rest (right_of m) (λ i. address (suc i)) last)
-    exact [ "one", "rest" ]
-        (choosing _ (next_value v z.0, ap (next_value v) z.1) (interchange _ _ _ _))
-  from_places _ m address last = choosing _ (no_values, refl) alone
-
-  abbrev pub data_places : Concrete → (variants : Name) → Model → Pointer → Assertion
-  data_places c variants m p =
-      let k = variant_number m in
-      field_places (name_at variants k) (right_of m) (λ i. field_pointer c k i p)
-        (remainder c whole p k)
-
-  -- At a known variant this is A ∗ B ∗ … ∗ remainder.
-  pub place_fields : {c : Concrete} {hides : Bool} (variants : Name) (m : Model) (p : Pointer)
-      → HasVariants c hides (variant_concretes variants)
-      → place (DataOf c variants) m p ⊢ data_places c variants m p
-  place_fields {c} variants m p declared = for_each λ v. by do
-    from [ "points", "fields" ]
-    h ← obtain "fields" (data_unpack _ _ _ _)
-    let k = variant_number m
-    let fields = name_at variants k
-    exact [ "points", "fields" ] (
-        mono
-          (along (points c whole p)
-              (sym (ap (aggregate c k) (spread_typed fields (values_in v)) ∙ h.value_is))
-            ⨾ points_fields _ _ (is_variant variants declared k h.in_range)
-                (typed_values fields (values_in v)))
-          itself
-        ⨾ to_places fields (right_of m) (values_in v) (λ i. field_pointer c k i p)
-            (remainder c whole p k))
-
-  pub fields_place_of : {c : Concrete} {hides : Bool} (variants : Name)
-      → HasVariants c hides (variant_concretes variants)
-      → (k : ℕ) → ltb k (name_count variants) ≡ true
-      → (models : Model) → trimmed (name_at variants k) models ≡ models
-      → (p : Pointer)
-      → data_places c variants (pair (number k) models) p
-        ⊢ place (DataOf c variants) (pair (number k) models) p
-  fields_place_of {c} variants declared k in_range models is_trimmed p =
-      let fields = name_at variants k in
-      from_places fields models (λ i. field_pointer c k i p) (remainder c whole p k)
-      ⨾ for_each λ z. choosing _ (aggregate c k z.0) (
+  from_pinned : (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+      → mean (fsome_field_pinned fields is_pin m address)
+        ⊢ mean (ffield_places fields is_pin m address)
+  from_pinned (args T rest) is_pin m address =
+      either
+        (for_each λ e.
           mono
-            (fields_points whole p (is_variant variants declared k in_range)
-                (typed_values fields z.0)
-              ⨾ along (λ values. points c whole p (aggregate c k values))
-                  (spread_typed fields z.0 ∙ z.1))
-            (data_pack {c = c} {variants = variants} {m = pair (number k) models}
-              {v = aggregate c k z.0}
-              (record {
-                in_range = in_range;
-                model_is = refl;
-                is_trimmed = is_trimmed;
-                value_is = ap (aggregate c k) z.1;
-              })))
+            (on_right (place T (left_of m) (address 0))
+              ⨾ along (λ b. mean (ffield_place b T (left_of m) (address 0))) (sym e))
+            itself)
+        (mono (as_field (is_pin 0) T (left_of m) (address 0))
+          (from_pinned rest (later is_pin) (right_of m) (later address)))
+  from_pinned _ _ _ _ = for_each λ no. absurd no
 
-  -- The last argument is `refl`.
-  pub fields_place : {hides : Bool} (T : Name)
-      → HasVariants (concrete_of T) hides (variant_concretes (variants_named T))
-      → (k : ℕ) (models : List Model) (p : Pointer)
-      → ◌≡◌ {A = Bool × Model}
-          (ltb k (name_count (variants_named T)),
-            trimmed (name_at (variants_named T) k) (listed models))
-          (true, listed models)
-      → data_places (concrete_of T) (variants_named T) (variant k models) p
-        ⊢ place (DataOf (concrete_of T) (variants_named T)) (variant k models) p
-  fields_place T declared k models p e =
-      fields_place_of (variants_named T) declared k (λ i. (e i).0) (listed models) (λ i. (e i).1) p
+  plain_or_pinned :
+      (last : Assertion) (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+      → mean (ffield_places fields is_pin m address) ∗ last
+        ⊢ field_places fields m address last
+          or (mean (fsome_field_pinned fields is_pin m address) ∗ last)
+  plain_or_pinned last (args T rest) is_pin m address = by do
+    from [ "fields", "last" ]
+    have [ "fields" ] [ "one", "rest" ] itself
+    cases "one" (field_cases (is_pin 0) T (left_of m) (address 0)) do
+      have [ "rest", "last" ] [ "rest" ]
+          (plain_or_pinned last rest (later is_pin) (right_of m) (later address))
+      cases "rest" itself do exact [ "one", "rest" ] (on_left _)
+      exact [ "one", "rest" ] (assoc' _ _ _ ⨾ mono (on_right _) itself ⨾ on_right _)
+    e ← obtain "one" itself
+    exact [ "one", "rest", "last" ] (assoc' _ _ _ ⨾ mono (give e ⨾ on_left _) itself ⨾ on_right _)
+  plain_or_pinned _ _ _ _ _ = second _ ⨾ on_left _
 
-  pub place_variant : (c : Concrete) (variants : Name) (m : Model) (p : Pointer)
-      → place (DataOf c variants) m p ⊢ truth (IsVariantOf variants m)
-  place_variant c variants m p =
-      for_each λ v.
-        second _ ⨾ data_facts _ _ _ _ ⨾ for_each λ h. give (h.in_range, h.model_is, h.is_trimmed)
+  field_defining : (is_pin : Bool) (T : Name) (m : Model) (p : Pointer)
+      → mean (ffield_place is_pin T m p) ⊢ defining (ffield_place is_pin T m p)
+  field_defining true _ _ _ = itself
+  field_defining false _ _ _ = itself
+
+  places_defining : (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+      → let P = ffield_places fields is_pin m address in mean P ⊢ defining P
+  places_defining (args T rest) is_pin m address =
+      mono (field_defining (is_pin 0) T (left_of m) (address 0))
+        (places_defining rest (later is_pin) (right_of m) (later address))
+  places_defining _ _ _ _ = itself
+
+  some_defining : (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+      → let P = fsome_field_pinned fields is_pin m address in mean P ⊢ defining P
+  some_defining (args T rest) is_pin m address =
+      either
+        (for_each λ e.
+          mono itself (places_defining rest (later is_pin) (right_of m) (later address))
+          ⨾ give e
+          ⨾ on_left _)
+        (mono itself (some_defining rest (later is_pin) (right_of m) (later address)) ⨾ on_right _)
+  some_defining _ _ _ _ = itself
+
+  field_unpins : (is_pin : Bool) (T : Name) (m : Model) (p : Pointer)
+      → (is_pin ≡ true → Unpin T)
+      → mean (ffield_place is_pin T m p) ⊢ place T m p
+  field_unpins true _ m p it = (it refl).unpin m p
+  field_unpins false _ _ _ _ = itself
+
+  fields_unpin :
+      (last : Assertion) (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+      → EachPin Unpin fields is_pin
+      → mean (ffield_places fields is_pin m address) ∗ last ⊢ field_places fields m address last
+  fields_unpin last (args T rest) is_pin m address each =
+      assoc _ _ _
+      ⨾ mono (field_unpins (is_pin 0) T (left_of m) (address 0) each.0)
+          (fields_unpin last rest (later is_pin) (right_of m) (later address) each.1)
+  fields_unpin _ _ _ _ _ _ = second _
+
+  -- ---- Subtypes
+
+  mod _ (Δ : Lifetime) where
+    field_lengthens : {U : Name} (is_pin : Bool) (T : Name) (m : Model) (p : Pointer)
+        → Subtype U (shortened Δ T)
+        → immortal Δ ∗ mean (ffield_place is_pin U m p) ⊢ mean (ffield_place is_pin T m p)
+    field_lengthens true T m p below = by do
+      from [ "immortal", "place" ]
+      cases "place" itself
+          do exact [ "immortal", "place" ] (place_lengthen Δ T m p below ⨾ on_left _)
+      exact [ "immortal", "place" ] (lengthen Δ T m (pinned_at p) below ⨾ on_right _)
+    field_lengthens false T m p below = place_lengthen Δ T m p below
+
+    places_lengthen : (fields low : Name)
+        → Subtype low (shortened Δ fields)
+        → (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+        → immortal Δ ∗ mean (ffield_places low is_pin m address)
+          ⊢ mean (ffield_places fields is_pin m address)
+    places_lengthen (args T rest) _ (sub_args {b} s t) is_pin m address =
+        both_included _ _ _ _ (field_lengthens (is_pin 0) T (left_of m) (address 0) s)
+          (places_lengthen rest b t (later is_pin) (right_of m) (later address))
+    places_lengthen _ _ _ _ _ _ = forget
+
+    some_lengthens : (fields low : Name)
+        → Subtype low (shortened Δ fields)
+        → (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+        → immortal Δ ∗ mean (fsome_field_pinned low is_pin m address)
+          ⊢ mean (fsome_field_pinned fields is_pin m address)
+    some_lengthens (args T rest) (args _ b) (sub_args s t) is_pin m address = by do
+      from [ "immortal", "fields" ]
+      cases "fields" itself do
+        e ← obtain "fields" itself
+        exact [ "immortal", "fields" ] (
+            both_included _ _ _ _ (lengthen Δ T (left_of m) (pinned_at (address 0)) s)
+              (places_lengthen rest b t (later is_pin) (right_of m) (later address))
+            ⨾ give e
+            ⨾ on_left _)
+      exact [ "immortal", "fields" ] (
+          both_included _ _ _ _ (place_lengthen Δ T (left_of m) (address 0) s)
+            (some_lengthens rest b t (later is_pin) (right_of m) (later address))
+          ⨾ on_right _)
+    some_lengthens _ (args _ _) below _ _ _ = elim below [ ]
+    some_lengthens _ _ _ _ _ _ = second _ ⨾ for_each λ no. absurd no
+
+    pub data_lengthens : {low : Name} (c : Concrete) (variants : Name)
+        → Subtype low (shortened Δ variants)
+        → (is_pin : ℕ → ℕ → Bool) (m : Model) (p : Pointer)
+        → immortal Δ ∗ mean (fpinned_data c low is_pin m p)
+          ⊢ mean (fpinned_data c variants is_pin m p)
+    data_lengthens {low} c variants all_below is_pin m p = by do
+      from [ "immortal", "state" ]
+      let k = variant_number m
+      let fields = name_at variants k
+      let below = shortened_at Δ k low variants all_below
+      shape ← obtain "state" itself
+      let count = as_many (sub_shortened Δ variants) ∙ sym (as_many all_below)
+      let same =
+          same_trimmed (sub_shortened Δ fields) (right_of m) ∙ sym (same_trimmed below (right_of m))
+      exact [ "immortal", "state" ] (
+          assoc' _ _ _
+          ⨾ mono
+              (some_lengthens fields (name_at low k) below (is_pin k) (right_of m)
+                λ i. field_pointer c k i p)
+              itself
+          ⨾ give (ap (ltb k) count ∙ shape.0, ap (pair (number k)) same ∙ shape.1))
+
+  -- ---- Types that are never pinned
+
+  pub subtype_never_pinned : {U : Name} (Δ : Lifetime) (T : Name)
+      → Subtype U (shortened Δ T)
+      → NeverPinned T
+      → NeverPinned U
+  subtype_never_pinned {U} Δ T below it = record { is_empty = λ m p. at m p (it.is_empty m p) }
+    where
+      at : (m : Model) (p : Pointer)
+          → IsEmpty (fholds T m (pinned_at p))
+          → IsEmpty (fholds U m (pinned_at p))
+      at _ _ (states_are_empty each) = states_are_empty λ V more states lower.
+          each V (more ++ Δ) states (
+            subst (Subtype V) (shortened_twice more Δ T)
+              (sub_trans _ _ _ lower (shortened_mono more _ _ below)))
+
+  abbrev pub AreEmpty : Option (Model → Pointer → Formula) → Type (𝓁 + 1)
+  AreEmpty (some states) = (m : Model) (p : Pointer) → IsEmpty (states m p)
+  AreEmpty none = Unit {𝓁 + 1}
+
+  mod _ {id : ℕ} {d : Name → Definition} (it : Defines id d) (c : Concrete) (a : Name) where
+    as_defined : (b : Name) (states : Model → Pointer → Formula)
+        → cond (may_be_pinned b) (states_at b (S.interface.types id)) none ≡ some states
+        → AreEmpty (d b).pinned
+        → AreEmpty (some states)
+    as_defined b _ e all =
+        subst AreEmpty e
+          (elim (may_be_pinned b)
+            as (λ t. AreEmpty (cond t (states_at b (S.interface.types id)) none)) [
+              | true ↦ subst AreEmpty (sym (ap (states_at b) it.is)) all
+              | false ↦ tt
+            ])
+
+    pub item_never_pinned :
+        ((b : Name) → Subtype b a → AreEmpty (d b).pinned) → NeverPinned (item c id a)
+    item_never_pinned each = record { is_empty = λ m p. states_are_empty λ U _. at m p U }
+      where
+        at : (m : Model) (p : Pointer) (U : Name) (states : Model → Pointer → Formula)
+            → Subtype U (item c id a)
+            → pinned_states U ≡ some states
+            → IsEmpty (states m p)
+        at m p _ states (sub_item {a = b} below) e = as_defined b states e (each b below) m p
+
+    pub elastic_never_pinned :
+        ((Δ : Lifetime) (b : Name) → Subtype b (shortened Δ a) → AreEmpty (d b).pinned)
+        → NeverPinned (elastic c id a)
+    elastic_never_pinned each = record { is_empty = λ m p. states_are_empty (at m p) }
+      where
+        at :
+            (m : Model) (p : Pointer) (U : Name) (Δ : Lifetime) (states : Model → Pointer → Formula)
+            → Subtype U (elastic c id (shortened Δ a))
+            → pinned_states U ≡ some states
+            → IsEmpty (states m p)
+        at m p _ Δ states (sub_elastic {a = b} below) e = as_defined b states e (each Δ b below) m p
+
+  same_ghosts : {a b : Name} → Subtype b a → ghosts_allow_pins b ≡ ghosts_allow_pins a
+  same_ghosts sub_fixed = refl
+  same_ghosts _ = refl
+
+  same_mark : {a b : Name} → Subtype b a → may_be_pinned b ≡ may_be_pinned a
+  same_mark (sub_args ghosts _) = same_ghosts ghosts
+  same_mark _ = refl
+
+  abbrev pub allows_pinned_states : Name → Bool
+  allows_pinned_states (item _ _ a) = may_be_pinned a
+  allows_pinned_states (elastic _ _ a) = may_be_pinned a
+  allows_pinned_states _ = false
+
+  allowed_alike : {U T : Name} → Subtype U T → allows_pinned_states U ≡ allows_pinned_states T
+  allowed_alike (sub_item below) = same_mark below
+  allowed_alike (sub_elastic below) = same_mark below
+  allowed_alike _ = refl
+
+  no_states : (T : Name) → allows_pinned_states T ≡ false → pinned_states T ≡ none
+  no_states (item _ id a) e = ap (λ t. cond t (states_at a (S.interface.types id)) none) e
+  no_states (elastic _ id a) e = ap (λ t. cond t (states_at a (S.interface.types id)) none) e
+  no_states _ _ = refl
+
+  -- A struct or an enum with no `pin` field. The equation is `refl`.
+  pub unmarked_never_pinned : (T : Name) → allows_pinned_states T ≡ false → NeverPinned T
+  unmarked_never_pinned T e = record {
+    is_empty = λ _ _. states_are_empty λ U Δ _ below has_states.
+        let clash =
+          sym (no_states U (allowed_alike below ∙ sym (allowed_alike (sub_shortened Δ T)) ∙ e))
+          ∙ has_states in
+        absurd (cc only clash);
+  }
+
+  fields_are_empty : (Δ : Lifetime) (fields low : Name)
+      → Subtype low (shortened Δ fields)
+      → (is_pin : ℕ → Bool) → EachPin NeverPinned fields is_pin
+      → (m : Model) (address : ℕ → Pointer) → IsEmpty (fsome_field_pinned low is_pin m address)
+  fields_are_empty Δ (args T rest) (args _ b) (sub_args s t) is_pin each m address =
+      both_are_empty
+        (all_are_empty λ e.
+          left_is_empty
+            ((subtype_never_pinned Δ T s (each.0 e.lower)).is_empty (left_of m) (address 0)))
+        (right_is_empty
+          (fields_are_empty Δ rest b t (later is_pin) each.1 (right_of m) (later address)))
+  fields_are_empty _ _ (args _ _) below _ _ _ _ = elim below [ ]
+  fields_are_empty _ _ _ _ _ _ _ _ = all_are_empty λ no. absurd no.lower
+
+  -- A type whose `pin` fields are never pinned has no pinned state, at any subtype.
+  pub data_is_empty : {low : Name} (Δ : Lifetime) (c : Concrete) (variants : Name)
+      → Subtype low (shortened Δ variants)
+      → (is_pin : ℕ → ℕ → Bool) → ((k : ℕ) → EachPin NeverPinned (name_at variants k) (is_pin k))
+      → (m : Model) (p : Pointer) → IsEmpty (fpinned_data c low is_pin m p)
+  data_is_empty {low} Δ c variants below is_pin each m p = all_are_empty λ _.
+      let k = variant_number m in
+      left_is_empty (
+        fields_are_empty Δ (name_at variants k) (name_at low k)
+          (shortened_at Δ k low variants below) (is_pin k) (each k) (right_of m)
+          λ i. field_pointer c k i p)
+
+  -- ---- Sharing a pinned place
+
+  mod _ (G : Assertion) (σ : Token) (β : Lifetime) (lasts : σ.lifetime ⊑ β) where
+    -- Whoever has opened a borrow may keep lending just what it found there.
+    narrowed : (P A : Formula)
+        → mean A ⊢ mean P
+        → Update (world G) (opened β P σ ∗ mean A) (borrow β A ∗ alive σ)
+    narrowed P A back =
+        entailed (mono itself alone)
+        ▸ lend_one G emp σ P A (⊑_refl {α = β}) (first _ ⨾ back)
+        ▸ entailed (mono itself (second _))
+
+    borrowed_either : {Q : Assertion} (A B : Formula)
+        → Update (world G) (borrow β A ∗ alive σ) Q
+        → Update (world G) (borrow β B ∗ alive σ) Q
+        → Update (world G) (borrow β (feither A B) ∗ alive σ) Q
+    borrowed_either A B one other = by do
+      begin [ "both" ]
+      update [ "both" ] [ "opened", "it" ] (borrow_open G σ (feither A B) lasts)
+      cases "it" itself do
+        update [ "opened", "it" ] [ "it" ] (narrowed (feither A B) A (on_left _) ▸ one)
+        finish [ "it" ] itself
+      update [ "opened", "it" ] [ "it" ] (narrowed (feither A B) B (on_right _) ▸ other)
+      finish [ "it" ] itself
+
+    borrowed_given : {Q : Assertion} (fact : Type 0) (A : Formula)
+        → (fact → Update (world G) (borrow β A ∗ alive σ) Q)
+        → Update (world G) (borrow β (fgiven fact A) ∗ alive σ) Q
+    borrowed_given fact A rest = by do
+      begin [ "both" ]
+      update [ "both" ] [ "opened", "it" ] (borrow_open G σ (fgiven fact A) lasts)
+      known ← obtain "it" itself
+      update [ "opened", "it" ] [ "it" ] (narrowed (fgiven fact A) A (give known) ▸ rest known)
+      finish [ "it" ] itself
+
+    borrowed_both : {X Y : Assertion} (A B : Formula)
+        → Update (world G) (borrow β A ∗ alive σ) (X ∗ alive σ)
+        → Update (world G) (borrow β B ∗ alive σ) (Y ∗ alive σ)
+        → Update (world G) (borrow β (A ⋆ B) ∗ alive σ) ((X ∗ Y) ∗ alive σ)
+    borrowed_both A B one other = by do
+      begin [ "both" ]
+      update [ "both" ] [ "one", "other", "alive" ] (borrow_split G σ A B lasts)
+      update [ "one", "alive" ] [ "one", "alive" ] one
+      update [ "other", "alive" ] [ "other", "alive" ] other
+      finish [ "one", "other", "alive" ] (assoc' _ _ _)
+
+    share_place : (T : Name) (m : Model) (p : Pointer)
+        → Update (world G) (borrow β (fplace T m p) ∗ alive σ) (shared T β m p ∗ alive σ)
+    share_place T m p = by do
+      begin [ "both" ]
+      update [ "both" ] [ "borrow", "alive" ] (
+          borrow_iff G σ (fplace T m p) (flent_place T whole m p) lasts (place_lent m p T)
+            (lent_place m p T))
+      update [ "borrow" ] [ "shared" ] (share _ _ T whole m p)
+      finish [ "shared", "alive" ] itself
+
+    share_state : (T : Name) (m : Model) (p : Pointer)
+        → Update
+            (world G)
+            (borrow β (fholds T m (pinned_at p)) ∗ alive σ)
+            (shared T β m p ∗ alive σ)
+    share_state T m p = by do
+      begin [ "both" ]
+      update [ "both" ] [ "opened", "state" ] (borrow_open G σ (fholds T m (pinned_at p)) lasts)
+      it ← obtain₁ "state" (pinned_as T m p)
+      let state = fholds it.type m (pinned_at p)
+      have [ "state" ] [ "immortal", "kept", "state" ]
+          (mono (included_twice _ _) itself ⨾ assoc _ _ _)
+      update [ "opened", "state", "kept" ] [ "borrow", "_", "alive" ] (
+          lend_one G (immortal it.lifetime) σ (fholds T m (pinned_at p)) state (⊑_refl {α = β})
+            (comm _ _ ⨾ lengthen it.lifetime T m (pinned_at p) it.below))
+      update [ "borrow" ] [ "shared" ] (
+          entailed (
+            along (λ o. mean (when_pinned (fborrow β state) o)) (sym it.has_states)
+            ⨾ on_right _
+            ⨾ on_right _)
+          ▸ share_as G it.type β m p)
+      have [ "immortal", "shared" ] [ "shared" ] (shared_lengthen it.lifetime T β m p it.below)
+      finish [ "shared", "alive" ] itself
+
+    -- `&*r`, for a `&pin mut`
+    pub share_pinned : (T : Name) (m : Model) (p : Pointer)
+        → Update (world G) (borrow β (fpinned T m p) ∗ alive σ) (shared T β m p ∗ alive σ)
+    share_pinned T m p =
+        borrowed_either (fplace T m p) (fholds T m (pinned_at p)) (share_place T m p)
+          (share_state T m p)
+
+    share_field : (is_pin : Bool) (T : Name) (m : Model) (p : Pointer)
+        → Update
+            (world G)
+            (borrow β (ffield_place is_pin T m p) ∗ alive σ)
+            (shared T β m p ∗ alive σ)
+    share_field true = share_pinned
+    share_field false = share_place
+
+    abbrev SharesFields : Formula → (fields : Name) → Model → (ℕ → Pointer) → Type (𝓁 + 1)
+    SharesFields P fields m address =
+        Update (world G) (borrow β P ∗ alive σ) (mean (fshared_fields β fields m address) ∗ alive σ)
+
+    share_places : (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+        → SharesFields (ffield_places fields is_pin m address) fields m address
+    share_places (args T rest) is_pin m address =
+        borrowed_both _ _ (share_field (is_pin 0) T (left_of m) (address 0))
+          (share_places rest (later is_pin) (right_of m) (later address))
+    share_places _ _ _ _ = entailed (mono forget itself)
+
+    share_some : (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+        → SharesFields (fsome_field_pinned fields is_pin m address) fields m address
+    share_some (args T rest) is_pin m address =
+        borrowed_either _ _
+          (borrowed_given (is_pin 0 ≡ true) _ λ _.
+            borrowed_both _ _ (share_state T (left_of m) (address 0))
+              (share_places rest (later is_pin) (right_of m) (later address)))
+          (borrowed_both _ _ (share_place T (left_of m) (address 0))
+            (share_some rest (later is_pin) (right_of m) (later address)))
+    share_some _ _ _ _ = borrowed_given ⊥ ftrue λ no. absurd no
+
+    share_remainder : (c : Concrete) (p : Pointer) (k : ℕ)
+        → Update (world G) (borrow β (fbeside_fields c p k) ∗ alive σ) (
+            given
+              (IsPlace c p)
+              (fractured β (λ r. fatom (has_remainder c r p k)) ∗ variant_readable c β p k)
+            ∗ alive σ)
+    share_remainder c p k = borrowed_given (TagIsApart c k) _ λ is_apart. by do
+      begin [ "both" ]
+      update [ "both" ] [ "both" ]
+          (from_borrow G σ (fatom (has_remainder c whole p k)) lasts (remainder_place c whole p k))
+      is_place ← obtain "both" itself
+      have [ "both" ] [ "borrow", "alive" ] itself
+      update [ "borrow" ] [ "padding" ] (fracture G β (λ r. fatom (has_remainder c r p k)) whole)
+      have [ "padding" ] [ "padding", "tag" ] (fractured_twice _ _)
+      update [ "tag", "alive" ] [ "tag", "alive" ] (variant_of_remainder c k β p G σ lasts is_apart)
+      finish [ "padding", "tag", "alive" ] (assoc' _ _ _ ⨾ mono (give is_place) itself)
+
+    pub share_data :
+        ⦃B : HasBuiltins⦄ (c : Concrete) (variants : Name) (is_pin : ℕ → ℕ → Bool) (m : Model)
+        (p : Pointer)
+        → Update
+            (world G)
+            (borrow β (fpinned_data c variants is_pin m p) ∗ alive σ)
+            (shared (DataOf c variants) β m p ∗ alive σ)
+    share_data ⦃B⦄ c variants is_pin m p = borrowed_given (IsDataModel variants m) _ λ shape. by do
+      begin [ "both" ]
+      let k = variant_number m
+      update [ "both" ] [ "parts", "alive" ] (
+          borrowed_both _ _
+            (share_some (name_at variants k) (is_pin k) (right_of m) λ i. field_pointer c k i p)
+            (share_remainder c p k))
+      have [ "parts" ] [ "fields", "rest" ] itself
+      is_place ← obtain "rest" itself
+      have [ "rest" ] [ "padding", "tag" ] itself
+      update [ "padding", "tag", "fields" ] [ "shared" ] (
+          entailed (mono (choosing _ (as_variant variants m shape) itself) itself)
+          ▸ pack_shared_elastic G B.structs c (args (datum (a_witness c)) variants) β m p is_place)
+      finish [ "shared", "alive" ] itself
+
+-- ---- The whole value
+
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (c : Concrete) (variants : Name) (is_pin : ℕ → ℕ → Bool)
+    (m : Model) (p : Pointer) where
+  abbrev its_fields : Name
+  its_fields = name_at variants (variant_number m)
+
+  abbrev its_pins : ℕ → Bool
+  its_pins = is_pin (variant_number m)
+
+  abbrev address_of : ℕ → Pointer
+  address_of i = field_pointer c (variant_number m) i p
+
+  abbrev what_remains : Assertion
+  what_remains = remainder c whole p (variant_number m)
+
+  -- At a known variant this computes to (A ∗ B ∗ … ∗ emp) ∗ its tag and padding.
+  abbrev pub pinned_fields : Assertion
+  pinned_fields = given (IsDataModel variants m) (
+      mean (ffield_places its_fields its_pins (right_of m) address_of)
+      ∗ mean (fbeside_fields c p (variant_number m)))
+
+  pub state_fields : mean (fpinned_data c variants is_pin m p) ⊢ pinned_fields
+  state_fields =
+      for_each
+        λ shape. mono (from_pinned its_fields its_pins (right_of m) address_of) itself ⨾ give shape
+
+  pub state_defining : let P = fpinned_data c variants is_pin m p in mean P ⊢ defining P
+  state_defining =
+      for_each λ shape.
+        mono (some_defining its_fields its_pins (right_of m) address_of) itself ⨾ give shape
+
+  mod _ ⦃B : HasBuiltins⦄ (declared : HasVariants c false (variant_concretes variants)) where
+    as_place :
+        IsDataModel variants m
+        → field_places its_fields (right_of m) address_of what_remains
+          ⊢ place (DataOf c variants) m p
+    as_place shape =
+        let is = as_variant variants m shape in
+        fields_place_of variants declared (variant_number m) is.0 (right_of m) is.2 p
+        ⨾ along (λ n. place (DataOf c variants) n p) is.1
+
+    pub state_unpins :
+        EveryPin Unpin variants is_pin
+        → mean (fpinned_data c variants is_pin m p) ⊢ place (DataOf c variants) m p
+    state_unpins every =
+        state_fields
+        ⨾ for_each λ shape.
+          mono itself (for_each λ _. itself)
+          ⨾ fields_unpin what_remains its_fields its_pins (right_of m) address_of
+              (pins_at Unpin (variant_number m) variants is_pin every)
+          ⨾ as_place shape
+
+    pub place_or_state :
+        pinned_fields ⊢ place (DataOf c variants) m p or mean (fpinned_data c variants is_pin m p)
+    place_or_state = for_each λ shape. by do
+      from [ "fields", "padding" ]
+      is_apart ← obtain "padding" itself
+      have [ "fields", "padding" ] [ "fields" ]
+          (plain_or_pinned what_remains its_fields its_pins (right_of m) address_of)
+      cases "fields" itself do exact [ "fields" ] (as_place shape ⨾ on_left _)
+      exact [ "fields" ] (mono itself (give is_apart) ⨾ give shape ⨾ on_right _)
+
+    pub place_pinned_fields : HasOwnTag c → place (DataOf c variants) m p ⊢ pinned_fields
+    place_pinned_fields own_tag = by do
+      from [ "place" ]
+      let k = variant_number m
+      is ← learn [ "place" ] (
+          for_each λ v.
+            second _
+            ⨾ data_unpack c variants m v
+            ⨾ for_each λ is.
+              forget
+              ⨾ give {fact = IsVariantOf variants m} (is.in_range, is.model_is, is.is_trimmed))
+      let shape : IsDataModel variants m = (is.0, ap (pair (number k)) is.2 ∙ is.1)
+      have [ "place" ] [ "fields", "padding" ] (
+          place_fields variants m p declared
+          ⨾ from_plain what_remains its_fields its_pins (right_of m) address_of)
+      found ← learn [ "padding" ] (remainder_place c whole p k)
+      let is_apart = tag_is_apart found.has_layout (is_variant variants declared k is.0) own_tag
+      exact [ "fields", "padding" ] (mono itself (give is_apart) ⨾ give shape)
+
+-- ---- A pinned value can go wherever its fields can
+
+mod _ {relied_on : Rules} {K : Known relied_on} where
+  in_field : (is_pin : Bool) (T : Name) (m : Model) (p : Pointer)
+      → IsSend K T
+      → Threadless K (ffield_place is_pin T m p)
+  in_field true _ _ _ is = hlevel (by_shape, is)
+  in_field false _ _ _ is = hlevel (by_shape, is)
+
+  in_field_places : (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+      → IsSend K fields
+      → Threadless K (ffield_places fields is_pin m address)
+  in_field_places (args T rest) is_pin m address is =
+      let each = each_half send T rest is in
+      in_both _ _ (in_field (is_pin 0) T (left_of m) (address 0) each.0)
+        (in_field_places rest (later is_pin) (right_of m) (later address) each.1)
+  in_field_places _ _ _ _ _ = in_true
+
+  in_some_field : (fields : Name) (is_pin : ℕ → Bool) (m : Model) (address : ℕ → Pointer)
+      → IsSend K fields
+      → Threadless K (fsome_field_pinned fields is_pin m address)
+  in_some_field (args T rest) is_pin m address is =
+      let each = each_half send T rest is in
+      in_either _ _
+        (in_some _ _ λ _.
+          in_both _ _ (in_holds T (left_of m) (pinned_at (address 0)) each.0)
+            (in_field_places rest (later is_pin) (right_of m) (later address) each.1))
+        (in_both _ _ (in_field false T (left_of m) (address 0) each.0)
+          (in_some_field rest (later is_pin) (right_of m) (later address) each.1))
+  in_some_field _ _ _ _ _ = hlevel by_shape
+
+  pub in_pinned_data :
+      ⦃D : Declarations⦄ (c : Concrete) (variants : Name) (is_pin : ℕ → ℕ → Bool) (m : Model)
+      (p : Pointer)
+      → IsSend K (name_at variants (variant_number m))
+      → Threadless K (fpinned_data c variants is_pin m p)
+  in_pinned_data c variants is_pin m p is = in_some _ _ λ _.
+      let k = variant_number m in
+      in_both _ _
+        (in_some_field (name_at variants k) (is_pin k) (right_of m) (λ i. field_pointer c k i p) is)
+        (in_some _ _ λ _. hlevel by_shape)

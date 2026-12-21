@@ -1,42 +1,40 @@
--- Copyright (c) 2025 Yakov Pechersky. All rights reserved.
+-- Copyright (c) 2024 Yakov Pechersky. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yakov Pechersky
+-- Authors: Yakov Pechersky, David Loeffler
 -- Modified by Anthropic, 2026-12-13
 --
--- # Ultrametric distances on pi types
+-- # Ultrametric spaces are totally separated
 --
--- This file contains results on the behavior of ultrametrics in products of ultrametric spaces.
+-- In a metric space with an ultrametric, the space is totally separated, hence totally
+-- disconnected.
 --
--- ## Main results
+-- ## Tags
 --
--- * `Pi.is_ultrametric_dist`: a product of ultrametric spaces is ultrametric.
---
--- ultrametric, nonarchimedean
+-- ultrametric, nonarchimedean, totally separated, totally disconnected
 
-from mathlib.Base.Sets.Iter use Coded
-use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Data.Finset.Lattice.Fold.Finset
-from mathlib.Prelude.Analysis use
-    NnReal-coded, NnReal-order_bot, NnReal-semilattice_sup, Real-has_le, Real-has_max
-from mathlib.Prelude.Basic use Fintype, SemilatticeSup-to_max
-from mathlib.Topology.MetricSpace.Pseudo.Defs use
-    PseudoMetricSpace, PseudoMetricSpace-to_dist, PseudoMetricSpace-to_nndist, coe-nndist
-from mathlib.Topology.MetricSpace.Pseudo.Pi use dist-pi_def, pseudo_metric_space_pi
+from mathlib.Base.Real use Real-coded
+from mathlib.Basic.Real.Basic use Real-field, ℝ
+from mathlib.Instances.Parts.Topology use metric_spaces, ordered_rings, orders, real_field, sets
+use mathlib.Logic.Pairwise.Pairwise
+use mathlib.Order.BooleanAlgebra.Set.Set
+from mathlib.Prelude.Algebra use
+    Field-to_semifield, MulZeroClass-to_mul, MulZeroClass-to_zero, mul_zero_class_of_semiring
+from mathlib.Prelude.Base use Coded, El-mere, in_and, in_ex, obtain, ℚ_coded
+from mathlib.Prelude.Basic use LinearOrder-to_partial_order, exists_between, le_of_lt, not-lt
+from mathlib.Prelude.Topology use ball, dist_comm, dist_self
+from mathlib.Topology.Connected.TotallyDisconnected use TotallySeparatedSpace
+use mathlib.Topology.Connected.TotallyDisconnected.TotallySeparatedSpace
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space, dist-pos
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
 from mathlib.Topology.MetricSpace.Ultra.Basic use IsUltrametricDist
 use mathlib.Topology.MetricSpace.Ultra.Basic.IsUltrametricDist
 
-pub mod Pi where
-  instance pub is_ultrametric_dist {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : ι → Type κ} ⦃cX : (a : ι) → Coded (X a)⦄ ⦃ftι : Fintype ι⦄
-      ⦃metX : (i : ι) → PseudoMetricSpace (X i)⦄ ⦃udX : (i : ι) → IsUltrametricDist (X i)⦄
-      → IsUltrametricDist ((i : ι) → X i)
-  is_ultrametric_dist {ι} {X} = IsUltrametricDist.mk λ f g h.
-      rw (dist-pi_def f h, dist-pi_def f g, dist-pi_def {β = ι} {X = λ x. X x} g h,
-          ← NnReal.coe-max, ← Finset.sup-sup {α = mathlib.Basic.NnReal.Defs.ℝ≥0} {β = ι})
-        (NnReal.coe-le-coe.1 (
-          Finset.sup_mono_fun λ i _. NnReal.coe-le-coe.0 (
-            rw (NnReal.coe-max, coe-nndist (f i) (h i), coe-nndist (f i) (g i),
-                coe-nndist (g i) (h i))
-              (IsUltrametricDist.dist_triangle_max (f i) (g i) (h i)))))
-
-pub from Pi use is_ultrametric_dist as Pi-is_ultrametric_dist
+instance pub totally_separated_space_of_is_ultrametric_dist {ℓ} :
+    {X : Type ℓ} ⦃cX : Coded X⦄ ⦃metX : MetricSpace X⦄ ⦃udX : IsUltrametricDist X⦄
+    → TotallySeparatedSpace X
+totally_separated_space_of_is_ultrametric_dist = TotallySeparatedSpace.iff_exists_IsClopen.1 (
+    Pairwise.fold λ x y h. obtain (exists_between (dist-pos.1 h)) λ r (hr, hr'). in_ex (ball x r) (
+      in_and (IsUltrametricDist.IsClopen-ball x r) (
+        in_and (simp (Metric.mem-ball, dist_self) hr) (
+          Set.mem-compl
+            (simp (Metric.mem-ball, dist_comm y x, not-lt {α = ℝ} {a = _}) (le_of_lt hr'))))))

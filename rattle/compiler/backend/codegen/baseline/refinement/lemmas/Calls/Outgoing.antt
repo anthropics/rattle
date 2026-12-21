@@ -1,392 +1,462 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The registers and stack words that a caller fills, and how it keeps those that it has filled.
+-- The code that passes all of a call's arguments, in either way.
 
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.assembler.specs.Assembler use Placement
-from Rattle.assembler.specs.Lemmas.Bytes use Writes, load-stored, load_cong, stored_writes
-from Rattle.assembler.specs.Lemmas.Running use register_number-injective
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong
 from Rattle.assembler.specs.Loaded use Linked
-from Rattle.assembler.specs.Machine use
-    Core, Flags, effective, load, register_number, set_bytes, set_flags, set_register, set_xmm,
-    stored, xmm_number
+from Rattle.assembler.specs.Machine use Core, load
 from Rattle.x64_refinement.specs.Convention use
-    Passing, Slot, Taken, after_argument, after_arguments, by_address, float_register, float_slot,
-    in_float, in_many_words, in_two_words, in_word, next_slot, next_word, not_passed, stack_slot,
-    take_next, take_slot, word_register, word_slot
-from Rattle.x64_refinement.specs.Instructions use Address, R10, R11, Rax, Rbp, Register, Rsp
-from Rattle.x64_refinement.specs.Internal.Call use Deliver, carrier
-from Rattle.x64_refinement.specs.Internal.Codegen use StoreWord
-from Rattle.x64_refinement.specs.Internal.Frame use above, locals_depth
+    Passing, Slot, Taken, after_argument, after_arguments, by_address, in_float, in_many_words,
+    in_two_words, in_word, next_slot, next_word, not_passed, padded, take_next, take_slot,
+    word_bytes
+from Rattle.x64_refinement.specs.Internal.Call use
+    Deliver, Pass, PassEach, PassPart, Suits, WordOfAs, address_depth, carrier, pass_depth,
+    word_depth
+from Rattle.x64_refinement.specs.Internal.Codegen use operand_repr, word_at
+from Rattle.x64_refinement.specs.Internal.Frame use
+    IsHoused, Plan, Repr, Scalar, ShapeId, a_bool, fixed_repr, is_long, repr_of, scalar_repr
 from Rattle.x64_refinement.specs.Lemmas.Activation use
-    Activation, Aim, At, Heap, Shared, assuming, at_address, at_core, frame_base, go
-from Rattle.x64_refinement.specs.Lemmas.Changes use is_unreachable, with_scratch
-from Rattle.x64_refinement.specs.Lemmas.Invariant use
-    IsOwn, IsScratch, Kept, Ready, Scope, bounds, kept
-from RattleDenotation.Expressions use Locals
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLanguage.Bytes use Range, end_of
+    Activation, Aim, At, HoldsIn, assuming, at_address, the_context, the_declarations
+from Rattle.x64_refinement.specs.Lemmas.Calls.Arguments use
+    HasLoaded, IsWord, PointsAt, Reads, after_flags, holds_loaded, in_local, load-two_words,
+    only_sets, run_address_of, run_local_word, run_scalar_word
+from Rattle.x64_refinement.specs.Lemmas.Calls.Outgoing use
+    IsNext, IsReadyFor, Keeps, Making, carrier_is_free, float_is_next, keeps_reflexive, keeps_then,
+    kept_word, outgoing, run_deliver, takes_a_word, takes_two, takes_two_each, word_is_next
+from Rattle.x64_refinement.specs.Lemmas.Constants use
+    both_words, holds_constant, long_constant_fits, word_fits
+from Rattle.x64_refinement.specs.Lemmas.Copies use by_when
+from Rattle.x64_refinement.specs.Lemmas.Invariant use kept_as, local_place
+from Rattle.x64_refinement.specs.Lemmas.Operands use
+    local_place-as, place_has_room, repr_of_operand, run_load_word
+from Rattle.x64_refinement.specs.Lemmas.Reprs use HasRepr
+from Rattle.x64_refinement.specs.Lemmas.Values use value_size
+use RattleDenotation.Expressions
+from RattleLanguage.Bytes use Range, is_inside
+from RattleLanguage.Options use traverse
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Syntax use Local, Operand, constant, copy
+from RattleLanguage.Value use Value
 from RattleMachine.Thread use Computation
-from native.Bool use eqb, leb, ltb
-from native.List use get_or, length
-from std.Bool use cond, false, true, ◌&&◌
-from std.List use List, [], map, ◌∷◌
+from std.Bool use true
+from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- ## Slots
-
--- At most `count` more slots are taken, and the stack is used only once the registers are full.
-abbrev pub TakesMore : (old new : Taken) (count : ℕ) → Type 0
-TakesMore old new count =
-    (old.words ≤ new.words)
-    × (old.floats ≤ new.floats)
-    × (old.stack ≤ new.stack)
-    × (new.words + new.stack ≤ old.words + old.stack + count)
-    × ((new.stack ≡ old.stack) ⊎ (6 ≤ new.words))
-
-abbrev pub IsNext : Taken → Slot → Type 0
-IsNext taken (word_slot index) = (index ≡ taken.words) × (index < 6)
-IsNext taken (float_slot index) = (index ≡ taken.floats) × (index < 8)
-IsNext taken (stack_slot index) = (index ≡ taken.stack) × (6 ≤ taken.words)
-
-pub word_is_next : (taken : Taken) → IsNext taken (next_word taken)
-word_is_next taken =
-    by_test (ltb taken.words 6) (λ fits. rw fits (refl, grind_qf only fits))
-      λ is_full. rw is_full (refl, grind_qf only is_full)
-
-pub float_is_next : (taken : Taken) → IsNext taken (next_slot in_float taken)
-float_is_next taken =
-    by_test (ltb taken.floats 8) (λ fits. rw fits (refl, grind_qf only fits))
-      λ is_full. rw is_full (word_is_next taken)
-
-pub takes_one :
-    (taken : Taken) (slot : Slot) → IsNext taken slot → TakesMore taken (take_slot slot taken) 1
-takes_one taken (word_slot _) is_next = omega only is_next
-takes_one taken (float_slot _) is_next = omega only is_next
-takes_one taken (stack_slot _) is_next = omega only is_next
-
-pub takes_a_word : (taken : Taken) → TakesMore taken (take_next in_word taken) 1
-takes_a_word taken = takes_one taken (next_word taken) (word_is_next taken)
-
-pub takes_two :
-    (passing : Passing) (taken : Taken) → TakesMore taken (after_argument passing taken) 2
-takes_two not_passed taken = omega only
-takes_two in_float taken = omega only (takes_one taken _ (float_is_next taken))
-takes_two in_two_words taken =
-    omega only (takes_a_word taken, takes_a_word (take_next in_word taken))
-takes_two in_word taken = omega only (takes_a_word taken)
-takes_two by_address taken = omega only (takes_a_word taken)
-takes_two (in_many_words _) taken = omega only (takes_a_word taken)
-
-pub takes_two_each : (passings : List Passing) (taken : Taken)
-    → TakesMore taken (after_arguments passings taken) (2 * length passings)
-takes_two_each [] taken = omega only
-takes_two_each (first ∷ rest) taken =
-    omega only (takes_two first taken, takes_two_each rest (after_argument first taken))
-
--- ## Registers
-
-abbrev word_position : Register → ℕ
-word_position r = get_or [ 7, 3, 2, 7, 7, 7, 1, 0, 4, 5 ] (register_number r) 7
-
-position-word_register : (index : ℕ) → word_position (word_register index) ≡ min index 5
-position-word_register zero = refl
-position-word_register (suc zero) = refl
-position-word_register (suc (suc zero)) = refl
-position-word_register (suc (suc (suc zero))) = refl
-position-word_register (suc (suc (suc (suc zero)))) = refl
-position-word_register (suc (suc (suc (suc (suc _))))) = omega only
-
-number-float_register : (index : ℕ) → xmm_number (float_register index) ≡ min index 7
-number-float_register zero = refl
-number-float_register (suc zero) = refl
-number-float_register (suc (suc zero)) = refl
-number-float_register (suc (suc (suc zero))) = refl
-number-float_register (suc (suc (suc (suc zero)))) = refl
-number-float_register (suc (suc (suc (suc (suc zero))))) = refl
-number-float_register (suc (suc (suc (suc (suc (suc zero)))))) = refl
-number-float_register (suc (suc (suc (suc (suc (suc (suc _))))))) = omega only
-
-differs_by_position : (a b : Register)
-    → ¬ (word_position a ≡ word_position b)
-    → eqb (register_number a) (register_number b) ≡ false
-differs_by_position a b differ =
-    by_test (eqb (register_number a) (register_number b))
-      (λ same. absurd (differ (ap word_position (register_number-injective a b same)))) λ it. it
-
--- The register holds nothing that the frame or the call needs yet.
-pub record IsFree (taken : Taken) (r : Register) : Type 0 where
-  pub keeps_frame : (word : ℕ) (s : Core) → kept (set_register r word s) ≡ kept s
-  pub keeps_r10 : eqb (register_number R10) (register_number r) ≡ false
-  pub keeps_rbp : eqb (register_number Rbp) (register_number r) ≡ false
-  pub keeps_words : (index : ℕ)
-      → index < taken.words
-      → eqb (register_number (word_register index)) (register_number r) ≡ false
-
-pub rax_is_free : (taken : Taken) → IsFree taken Rax
-rax_is_free taken = record {
-  keeps_frame = λ _ _. refl;
-  keeps_r10 = refl;
-  keeps_rbp = refl;
-  keeps_words = λ index _.
-      differs_by_position (word_register index) Rax (omega only (position-word_register index));
-}
-
-pub r11_is_free : (taken : Taken) → IsFree taken R11
-r11_is_free taken = record {
-  keeps_frame = λ _ _. refl;
-  keeps_r10 = refl;
-  keeps_rbp = refl;
-  keeps_words = λ index _.
-      differs_by_position (word_register index) R11 (omega only (position-word_register index));
-}
-
-pub word_is_not_rsp :
-    (index : ℕ) → eqb (register_number (word_register index)) (register_number Rsp) ≡ false
-word_is_not_rsp index =
-    differs_by_position (word_register index) Rsp (omega only (position-word_register index))
-
-abbrev IsCarrier : Register → Type 0
-IsCarrier r =
-    ((word : ℕ) (s : Core) → kept (set_register r word s) ≡ kept s)
-    × (map (λ other. eqb (register_number other) (register_number r)) [ R10, R11, Rbp ]
-        ≡ [ false, false, false ])
-
-is_carrier : (slot : Slot) → IsCarrier (carrier slot)
-is_carrier (word_slot (suc (suc (suc (suc (suc _)))))) = (λ _ _. refl, refl)
-is_carrier _ = (λ _ _. refl, refl)
-
-pub carrier_is_free :
-    (taken : Taken) (slot : Slot) → IsNext taken slot → IsFree taken (carrier slot)
-carrier_is_free taken (word_slot own) is_next =
-    let (keeps_frame, others) = is_carrier (word_slot own) in
-    record {
-      keeps_frame = keeps_frame;
-      keeps_r10 = ap (λ tests. get_or tests 0 true) others;
-      keeps_rbp = ap (λ tests. get_or tests 2 true) others;
-      keeps_words = λ index is_taken.
-          differs_by_position (word_register index) (word_register own) (
-            omega only
-              (position-word_register index, position-word_register own, is_taken, is_next));
-    }
-carrier_is_free taken _ _ = rax_is_free taken
-
-pub carrier_is_not_r11 :
-    (slot : Slot) → eqb (register_number R11) (register_number (carrier slot)) ≡ false
-carrier_is_not_r11 slot = ap (λ tests. get_or tests 1 true) (is_carrier slot).1
-
--- ## What is settled
-
--- A call that is being set up.
-pub record Making {linked : Linked} (this : Activation linked) : Type 0 where
-  pub scope : Scope this
-  pub rsp : ℕ
-  pub locals : Locals
-  pub heap : Heap
-
 mod _ {linked : Linked} {this : Activation linked} (m : Making this) where
-  abbrev pub IsReadyFor : Core → Type 0
-  IsReadyFor s = Ready m.scope m.rsp m.locals m.heap.shared (kept s)
+  -- `HasArgument`, as the caller sees it before the call.
+  abbrev pub Passed : Passing → Value → Taken → Core → Type 0
+  Passed not_passed _ _ _ = Unit
+  Passed in_two_words value taken s = HoldsIn this m.heap.shared value (
+      word_bytes (
+        outgoing m s (next_word taken)
+        + 2 ^ 64 * outgoing m s (next_word (take_next in_word taken))))
+  Passed by_address value taken s = PointsAt m value (outgoing m s (next_word taken)) s.bytes
+  Passed passing value taken s =
+      HoldsIn this m.heap.shared value (word_bytes (outgoing m s (next_slot passing taken)))
 
-  -- The address is above the outgoing words, and no later temporary takes it.
-  abbrev pub IsSettled : (depth address : ℕ) → Type 0
-  IsSettled depth address =
-      (m.scope.bottom ≤ address)
-      × ((address + this.plan.greatest_depth < frame_base this)
-          ⊎ (frame_base this ≤ address + depth))
+  abbrev pub AllPassed : List Passing → List Value → Taken → Core → Type 0
+  AllPassed (passing ∷ others) (value ∷ rest) taken s =
+      Passed passing value taken s × AllPassed others rest (after_argument passing taken) s
+  AllPassed _ _ _ _ = Unit
 
-  pub record Keeps (depth : ℕ) (taken : Taken) (s t : Core) : Type 0 where
-    pub r10 : t.register R10 ≡ s.register R10
-    pub words : (index : ℕ)
-        → index < taken.words
-        → t.register (word_register index) ≡ s.register (word_register index)
-    pub floats : (index : ℕ)
-        → index < taken.floats
-        → t.xmm (float_register index) ≡ s.xmm (float_register index)
-    pub bytes : (address : ℕ)
-        → IsSettled depth address ⊎ ((m.rsp ≤ address) × (address < m.rsp + 8 * taken.stack))
-        → t.bytes address ≡ s.bytes address
+  -- The fact holds from `t` on, for as long as what it rests on is kept.
+  pub record Settles (depth deep : ℕ) (taken more : Taken) (Fact : Core → Type 0) (s t : Core)
+      : Type 0 where
+    pub ready : IsReadyFor m t
+    pub keeps : Keeps m depth taken s t
+    pub fact : (u : Core) → Keeps m deep more t u → Fact u
 
-  abbrev pub outgoing : Core → Slot → ℕ
-  outgoing s (word_slot index) = s.register (word_register index)
-  outgoing s (float_slot index) = s.xmm (float_register index)
-  outgoing s (stack_slot index) = load 8 (m.rsp + 8 * index) s.bytes
+  abbrev pub HasRoomFor : Taken → Type 0
+  HasRoomFor taken = m.rsp + 8 * taken.stack ≤ m.scope.bottom
 
-  -- The callee may be given these bytes.
-  pub record IsLendable (part : Range) : Type 0 where
-    pub is_inside : (m.scope.bottom ≤ part.start) × (end_of part ≤ end_of this.host.setting.stack)
-    pub each : (address : ℕ)
-        → (part.start ≤ address) × (address < end_of part)
-        → IsOwn m.scope address ⊎ IsScratch m.scope address
+  abbrev pub ReadsAll : List Operand → List Value → Type 0
+  ReadsAll [] [] = Unit
+  ReadsAll (source ∷ others) (value ∷ rest) = Reads m source value × ReadsAll others rest
+  ReadsAll _ _ = ⊥
 
-mod _ {linked : Linked} {this : Activation linked} {m : Making this} {depth : ℕ} {taken : Taken}
-    {s : Core} where
-  pub keeps_reflexive : Keeps m depth taken s s
-  keeps_reflexive = record {
-    r10 = refl;
-    words = λ _ _. refl;
-    floats = λ _ _. refl;
-    bytes = λ _ _. refl;
-  }
+  pub reads_all : (sources : List Operand) (values : List Value)
+      → traverse (Expressions.read (the_context this) m.locals) sources ≡ some values
+      → ReadsAll sources values
+  reads_all [] [] _ = tt
+  reads_all [] _ finds = cc only finds
+  reads_all (source ∷ others) values finds =
+      let (value, is_read, later) =
+        bind_found (Expressions.read (the_context this) m.locals source) _ finds in
+      let (rest, are_read, are_all) =
+        bind_found (traverse (Expressions.read (the_context this) m.locals) others) _ later in
+      let same : (value ∷ rest) ≡ values = cc only are_all in
+      subst (ReadsAll (source ∷ others)) same (is_read, reads_all others rest are_read)
 
-  pub keeps_then : {deep : ℕ} {more : Taken} {t u : Core} (count : ℕ)
-      → Keeps m depth taken s t
-      → Keeps m deep more t u
-      → depth ≤ deep
-      → TakesMore taken more count
-      → Keeps m depth taken s u
-  keeps_then count first second is_deeper takes = record {
-    r10 = second.r10 ∙ first.r10;
-    words = λ index is_taken.
-        second.words index (omega only (is_taken, takes.0)) ∙ first.words index is_taken;
-    floats = λ index is_taken.
-        second.floats index (omega only (is_taken, takes.1)) ∙ first.floats index is_taken;
-    bytes = λ address is_kept.
-        second.bytes address (omega only (is_kept, is_deeper, takes.2))
-        ∙ first.bytes address is_kept;
-  }
+mod _ (plan : Plan) (depth : ℕ) where
+  address_is_deeper : (source : Operand) → depth ≤ address_depth plan depth source
+  address_is_deeper (copy _) = omega only
+  address_is_deeper (constant _ _) = omega only
 
-  pub keeps_transitive :
-      {t u : Core} → Keeps m depth taken s t → Keeps m depth taken t u → Keeps m depth taken s u
-  keeps_transitive first second = keeps_then 0 first second (omega only) (omega only)
+  pass_is_deeper :
+      (passing : Passing) (source : Operand) → depth ≤ pass_depth plan depth passing source
+  pass_is_deeper by_address source = address_is_deeper source
+  pass_is_deeper _ _ = omega only
 
-  pub with_flags : {t : Core} (flags : Flags)
-      → Keeps m depth taken s t
-      → Keeps m depth taken s (set_flags flags t)
-  with_flags _ it = record { r10 = it.r10; words = it.words; floats = it.floats; bytes = it.bytes }
-
-  pub setting_keeps :
-      {r : Register} → IsFree taken r → (word : ℕ) → Keeps m depth taken s (set_register r word s)
-  setting_keeps free word = record {
-    r10 = ap (λ b. cond b word (s.register R10)) free.keeps_r10;
-    words = λ index is_taken.
-        ap (λ b. cond b word (s.register (word_register index))) (free.keeps_words index is_taken);
-    floats = λ _ _. refl;
-    bytes = λ _ _. refl;
-  }
-
-mod _ {linked : Linked} {this : Activation linked} (m : Making this) where
-  pub still_ready : {taken : Taken} {r : Register} (s : Core)
-      → IsFree taken r
-      → (word : ℕ) → IsReadyFor m s
-      → IsReadyFor m (set_register r word s)
-  still_ready s free word ready =
-      subst⁻¹ (Ready m.scope m.rsp m.locals m.heap.shared) (free.keeps_frame word s) ready
-
-  pub kept_word : {depth : ℕ} {t u : Core} (taken : Taken) (slot : Slot)
-      → IsNext taken slot
-      → Keeps m depth (take_slot slot taken) t u
-      → outgoing m u slot ≡ outgoing m t slot
-  kept_word taken (word_slot index) is_next keeps = keeps.words index (omega only is_next)
-  kept_word taken (float_slot index) is_next keeps = keeps.floats index (omega only is_next)
-  kept_word {t} {u} taken (stack_slot index) is_next keeps =
-      load_cong 8 _ _ t.bytes u.bytes λ i is_byte.
-        ap (λ n. n % 256)
-          (keeps.bytes (m.rsp + 8 * index + i) (inr (omega only (is_next, is_byte))))
-
--- Where the parts of a frame are, from the bottom up.
-pub frame_order :
-    {linked : Linked} {this : Activation linked} {scope : Scope this} {rsp : ℕ} {locals : Locals}
-    {shared : Shared} {k : Kept}
-    → Ready scope rsp locals shared k
-    → (this.host.setting.stack.start + 8 ≤ rsp)
-      × (rsp ≤ scope.bottom)
-      × (scope.bottom ≤ scope.places.bottom)
-      × (scope.places.bottom + this.plan.greatest_depth ≤ frame_base this)
-      × (frame_base this ≤ end_of this.host.setting.stack)
-      × (frame_base this < 2 ^ 47)
-      × (locals_depth this.plan ≤ scope.depth)
-      × (scope.depth ≤ this.plan.greatest_depth)
-      × (k.rsp ≡ rsp)
-      × (k.rbp ≡ frame_base this)
-frame_order {this} {scope} ready =
-    let limits = bounds this in
-    omega only (limits.0, limits.2, limits.3, limits.4, scope.places.is_ordered,
-      ready.frame.is_scope.has_depth, ready.frame.is_scope.has_bottom.1, ready.has_rsp,
-      ready.has_rbp)
+  pub word_is_deeper : (repr : Repr) (source : Operand) → depth ≤ word_depth plan repr depth source
+  word_is_deeper (scalar_repr _) _ = omega only
+  word_is_deeper _ source = address_is_deeper source
 
 mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation}
-    (m : Making this) {from : ℕ} (to : ℕ) (s : Core) (ready : IsReadyFor m s) where
-  pub run_store_scratch : (target : Address) (r : Register) (address : ℕ)
-      → StoreWord target r at from to
-      → effective target s ≡ address
-      → ((a : ℕ) → (address ≤ a) × (a < address + 8) → IsScratch m.scope a)
-      → ((bytes : ℕ → ℕ)
-          → IsReadyFor m (record s { bytes = bytes })
-          → Writes address 8 s.bytes bytes
-          → bytes ≡ stored 8 address (s.register r) s.bytes
-          → At aim tree m.heap to (record s { bytes = bytes }))
-      → At aim tree m.heap from s
-  run_store_scratch target r address code is_address is_scratch rest = assuming λ well_formed _.
-      let new = stored 8 address (s.register r) s.bytes in
-      let changes = stored_writes 8 address (s.register r) s.bytes in
-      let frame = with_scratch ready.frame well_formed new λ a.
-        by_test (leb address a && ltb a (address + 8))
-          (λ inside. inr (is_scratch a (grind_qf only inside)))
-          λ outside. inl (changes.keeps a (grind_qf only outside)) in
-      go code tt
-        (λ a low high. grind_qf only (
-          is_unreachable ready.frame well_formed a (
-            inr (
-              is_scratch a
-                (subst (λ start. (start ≤ a) × (a < start + 8)) is_address (low, high))))))
-        refl
-        (at_core (ap (λ start. set_bytes 8 start (s.register r) s) (sym is_address)) (
-          rest new
-            (record {
-              frame = frame;
-              has_rsp = ready.has_rsp;
-              has_rbp = ready.has_rbp;
-              keeps_others = ready.keeps_others;
-            })
-            changes refl))
-
-  pub run_deliver : (depth : ℕ) (taken : Taken) (slot : Slot)
+    (m : Making this) {from : ℕ} (to : ℕ) where
+  pub deliver_loaded :
+      (depth deep : ℕ) (taken : Taken) (slot : Slot) (Means : ℕ → (ℕ → ℕ) → Type 0) {s t : Core}
       → Deliver slot at from to
       → IsNext taken slot
-      → m.rsp + 8 * (take_slot slot taken).stack ≤ m.scope.bottom
+      → HasRoomFor m (take_slot slot taken)
+      → depth ≤ deep
+      → HasLoaded m depth deep taken (carrier slot) Means s t
+      → ((u : Core)
+          → Settles m depth deep taken
+              (take_slot slot taken)
+              (λ v. Means (outgoing m v slot) v.bytes)
+              s u
+          → At aim tree m.heap to u)
+      → At aim tree m.heap from t
+  deliver_loaded depth deep taken slot Means {t = t} code is_next has_room is_deeper loaded rest =
+      run_deliver at m to t loaded.ready deep taken slot code is_next has_room
+        λ u ready keeps is_delivered. rest u (record {
+          ready = ready;
+          keeps = keeps_then 0 loaded.keeps keeps is_deeper (omega only);
+          fact = λ v later.
+              subst⁻¹ (λ word. Means word v.bytes)
+                (kept_word m taken slot is_next later ∙ is_delivered)
+                (loaded.means v.bytes
+                  λ a is_settled. later.bytes a (inl is_settled) ∙ keeps.bytes a (inl is_settled));
+        })
+
+-- Eight bytes of an operand. A constant's are any at all, unless it has 128 bits.
+abbrev IsPart : {linked : Linked} {this : Activation linked}
+    → Making this
+    → Operand
+    → (offset word : ℕ) (bytes : ℕ → ℕ) → Type 0
+IsPart m (copy local) offset word bytes =
+    word ≡ load 8 ((local_place m.scope local).start + offset) bytes
+IsPart {this} _ (constant ty bits) offset word _ =
+    is_long this.plan.shapes (repr_of this.plan.shapes ty) ≡ true → word ≡ word_at bits offset
+
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation}
+    (m : Making this) {from : ℕ} (to : ℕ) (s : Core) (ready : IsReadyFor m s) (depth : ℕ)
+    (is_deep : m.scope.depth ≤ depth) (taken : Taken) where
+  run_part : (slot : Slot) (source : Operand) (size : ℕ) (shape : ShapeId) (offset : ℕ)
+      → PassPart this.plan slot source offset at from to
+      → operand_repr this.plan source ≡ fixed_repr size shape
+      → ((value : Value) × Reads m source value × HasRepr this (fixed_repr size shape) value)
+      → offset + 8 ≤ padded size
+      → IsNext taken slot
+      → HasRoomFor m (take_slot slot taken)
       → ((t : Core)
-          → IsReadyFor m t
-          → Keeps m depth taken s t
-          → outgoing m t slot ≡ s.register (carrier slot)
+          → Settles m depth depth taken
+              (take_slot slot taken)
+              (λ v. IsPart m source offset (outgoing m v slot) v.bytes)
+              s t
           → At aim tree m.heap to t)
       → At aim tree m.heap from s
-  run_deliver depth taken (word_slot _) code _ _ rest =
-      at_address code (rest s ready keeps_reflexive refl)
-  run_deliver depth taken (float_slot own) code is_next _ rest =
-      let differs : (index : ℕ)
-          → index < taken.floats
-          → eqb (xmm_number (float_register index)) (xmm_number (float_register own)) ≡ false =
-        λ index is_taken.
-          grind_qf only
-            (number-float_register index, number-float_register own, is_taken, is_next) in
-      go code tt tt refl (
-        rest (set_xmm (float_register own) (s.register Rax) s) ready
-          (record {
-            r10 = refl;
-            words = λ _ _. refl;
-            floats = λ index is_taken.
-                ap (λ b. cond b (s.register Rax) (s.xmm (float_register index)))
-                  (differs index is_taken);
-            bytes = λ _ _. refl;
-          })
-          (grind_qf only tt))
-  run_deliver depth taken (stack_slot own) code is_next has_room rest = assuming λ _ words.
-      let order = frame_order ready in
-      let address = m.rsp + 8 * own in
-      run_store_scratch (above Rsp (8 * own)) Rax address code
-        (omega only (order, has_room, is_next))
-        (λ a inside. inl (omega only (inside, order.0, has_room, is_next)))
-        λ bytes now_ready changes is_stored.
-          rest (record s { bytes = bytes }) now_ready
+  run_part slot (copy local) size shape offset code is_repr _ is_inside is_next has_room rest =
+      let free = carrier_is_free taken slot is_next in
+      let fits : padded size ≤ (local_place m.scope local).size =
+        omega only (ap (λ (it : Range). it.size) (local_place-as m.scope local _ is_repr)) in
+      let address = (local_place m.scope local).start + offset in
+      run_local_word at m code.middle s ready free local size shape offset
+        (subst
+          (λ repr. WordOfAs this.plan repr (carrier slot) (copy local) offset at from code.middle)
+          is_repr code.first)
+        is_repr is_inside
+        λ flags.
+          deliver_loaded at m to depth depth taken slot (IsPart m (copy local) offset) code.rest
+            is_next has_room (omega only)
+            (after_flags flags (
+              only_sets ready free (load 8 address s.bytes) λ new same. sym (
+                load_cong 8 address address s.bytes new λ i is_byte.
+                  ap (λ n. n % 256)
+                    (same (address + i) (
+                      omega only
+                        ((in_local m s ready local (padded size) fits (address + i)
+                            (omega only (is_byte, is_inside))).1,
+                          is_deep))))))
+            rest
+  run_part slot (constant ty bits) size shape offset code is_repr (value, is_read, has_repr) _
+        is_next has_room rest =
+      let deliver = λ (t : Core).
+        deliver_loaded at m to depth depth taken slot (IsPart m (constant ty bits) offset) {s = s}
+          {t = t} code.rest is_next has_room (omega only) in
+      by_when (is_long this.plan.shapes (fixed_repr size shape)) _ at from code.middle
+        (subst
+          (λ repr.
+            WordOfAs this.plan repr (carrier slot) (constant ty bits) offset at from code.middle)
+          is_repr code.first)
+        (λ is_not is_empty. at_address is_empty (
+          deliver s
             (record {
-              r10 = refl;
-              words = λ _ _. refl;
-              floats = λ _ _. refl;
-              bytes = λ a is_kept. changes.keeps a (omega only (is_kept, has_room, is_next));
+              ready = ready;
+              keeps = keeps_reflexive;
+              means = λ _ _ is. absurd (cc only (is_not, rw is_repr at is));
             })
-            (ap (load 8 address) is_stored
-              ∙ load-stored 8 address (s.register Rax) s.bytes
-              ∙ omega only (words.register Rax))
+            rest))
+        λ is loads.
+          let (is_small, _) =
+            long_constant_fits this m.heap.shared ty bits value is_read s.bytes has_repr is in
+          run_load_word at _ (carrier slot) (word_at bits offset) loads
+            (word_fits bits offset is_small)
+            (deliver _
+              (only_sets ready (carrier_is_free taken slot is_next) (word_at bits offset)
+                λ _ _ _. refl)
+              rest)
+
+mod _ {linked : Linked} {this : Activation linked} (m : Making this) (s : Core)
+    (ready : IsReadyFor m s) (depth : ℕ) (is_deep : m.scope.depth ≤ depth) (taken : Taken)
+    (are_bytes : (a : ℕ) → s.bytes a < 256) (u : Core) (keeps : Keeps m depth taken s u)
+    (value : Value) {size : ℕ} {shape : ShapeId}
+    (has_repr : HasRepr this (fixed_repr size shape) value) where
+  same_words : (local : Local) (count : ℕ)
+      → Reads m (copy local) value
+      → IsHoused this.plan local
+      → count ≤ padded (value_size (the_declarations this) value)
+      → load count (local_place m.scope local).start u.bytes
+        ≡ load count (local_place m.scope local).start s.bytes
+  same_words local count is_read is_housed is_inside =
+      let fits =
+        (place_has_room ready.frame local value
+          (ready.frame.has_values local value is_read).can_hold is_housed).0 in
+      load_cong count _ _ s.bytes u.bytes λ i is_byte.
+        ap (λ n. n % 256)
+          (keeps.bytes _ (
+            inl (
+              omega only
+                ((in_local m s ready local _ fits ((local_place m.scope local).start + i)
+                    (omega only (is_byte, is_inside))).1,
+                  is_deep))))
+
+  one_part : (source : Operand) (word : ℕ)
+      → operand_repr this.plan source ≡ fixed_repr size shape
+      → Reads m source value
+      → (0 < value_size (the_declarations this) value)
+        × (value_size (the_declarations this) value ≤ 8)
+      → IsPart m source 0 word u.bytes
+      → HoldsIn this m.heap.shared value (word_bytes word)
+  one_part (constant ty bits) _ _ is_read has_size _ =
+      let fits = long_constant_fits this m.heap.shared ty bits value is_read s.bytes has_repr in
+      (holds_constant this m.heap.shared ty bits value is_read _ has_repr
+        λ is. absurd (omega only (has_size, has_repr.1, (fits is).1))).0
+  one_part (copy local) word is_repr is_read has_size is_part =
+      subst⁻¹ (λ it. HoldsIn this m.heap.shared value (word_bytes it))
+        (is_part
+          ∙ ap (λ a. load 8 a u.bytes) (omega only)
+          ∙ same_words local 8 is_read (λ never. cc only (is_repr, never)) (omega only has_size))
+        (holds_loaded 8 _ s.bytes are_bytes has_size.1 (
+          (ready.frame.has_values local value is_read).holds
+            (kept_as this.plan local _ is_repr refl)))
+
+  two_parts : (source : Operand) (low high : ℕ)
+      → operand_repr this.plan source ≡ fixed_repr size shape
+      → Reads m source value
+      → (8 < value_size (the_declarations this) value)
+        × (value_size (the_declarations this) value ≤ 16)
+      → IsPart m source 0 low u.bytes
+      → IsPart m source 8 high u.bytes
+      → HoldsIn this m.heap.shared value (word_bytes (low + 2 ^ 64 * high))
+  two_parts (constant ty bits) _ _ is_repr is_read _ is_low is_high =
+      (holds_constant this m.heap.shared ty bits value is_read _ has_repr λ is _ _.
+        let wide = ap (is_long this.plan.shapes) is_repr ∙ is in
+        rw (is_low wide, is_high wide, both_words bits)).0
+  two_parts (copy local) low high is_repr is_read has_size is_low is_high =
+      let start = (local_place m.scope local).start in
+      let is_first : low ≡ load 8 start u.bytes =
+        is_low ∙ ap (λ a. load 8 a u.bytes) (omega only) in
+      let both : low + 2 ^ 64 * high ≡ load 16 start s.bytes = omega only (is_first, is_high,
+        load-two_words start u.bytes,
+        same_words local 16 is_read (λ never. cc only (is_repr, never)) (omega only has_size)) in
+      subst⁻¹ (λ it. HoldsIn this m.heap.shared value (word_bytes it)) both
+        (holds_loaded 16 start s.bytes are_bytes has_size.1 (
+          (ready.frame.has_values local value is_read).holds
+            (kept_as this.plan local _ is_repr refl)))
+
+-- What a type that goes in registers can be.
+pub float_repr : (repr : Repr) → Suits in_float repr → (kind : Scalar) × (repr ≡ scalar_repr kind)
+float_repr (scalar_repr kind) _ = (kind, refl)
+float_repr _ suits = absurd (grind_qf only suits)
+
+pub word_repr : (repr : Repr)
+    → Suits in_word repr
+    → ((kind : Scalar) × (repr ≡ scalar_repr kind))
+      ⊎ ((size : ℕ) × (shape : ShapeId) × (repr ≡ fixed_repr size shape) × (padded size ≡ 8))
+word_repr (scalar_repr kind) _ = inl (kind, refl)
+word_repr (fixed_repr size shape) suits = inr (size, shape, refl, grind_qf only suits)
+word_repr _ suits = absurd (grind_qf only suits)
+
+pub two_words_repr : (repr : Repr)
+    → Suits in_two_words repr
+    → (size : ℕ) × (shape : ShapeId) × (repr ≡ fixed_repr size shape) × (padded size ≡ 16)
+two_words_repr (fixed_repr size shape) suits = (size, shape, refl, grind_qf only suits)
+two_words_repr (scalar_repr a_bool) suits = absurd (grind_qf only suits)
+two_words_repr _ suits = absurd (grind_qf only suits)
+
+pub settles_both :
+    {linked : Linked} {this : Activation linked} (m : Making this) {depth deep : ℕ} {taken : Taken}
+    {s t u : Core} (passing : Passing) (others : List Passing) (value : Value) (values : List Value)
+    → Settles m depth deep taken (after_argument passing taken) (Passed m passing value taken) s t
+    → Settles m deep this.plan.greatest_depth
+        (after_argument passing taken)
+        (after_arguments (passing ∷ others) taken)
+        (AllPassed m others values (after_argument passing taken))
+        t u
+    → depth ≤ deep
+    → Settles m depth this.plan.greatest_depth taken
+        (after_arguments (passing ∷ others) taken)
+        (AllPassed m (passing ∷ others) (value ∷ values) taken)
+        s u
+settles_both m {deep = deep} {taken = taken} {u = u} passing others value values first second
+      is_deeper =
+    record {
+      ready = second.ready;
+      keeps = keeps_then 2 first.keeps second.keeps is_deeper (takes_two passing taken);
+      fact = λ v later.
+          let as_deep : Keeps m deep (after_arguments (passing ∷ others) taken) u v = record {
+            r10 = later.r10;
+            words = later.words;
+            floats = later.floats;
+            bytes = λ a is_kept. later.bytes a (omega only is_kept);
+          } in
+          (first.fact v (
+              keeps_then _ second.keeps as_deep (omega only)
+                (takes_two_each others (after_argument passing taken))),
+            second.fact v later);
+    }
+
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation}
+    (m : Making this) {from : ℕ} (to : ℕ) (s : Core) (ready : IsReadyFor m s) (depth : ℕ)
+    (is_deep : m.scope.depth ≤ depth) (taken : Taken) (source : Operand) (value : Value)
+    (is_read : Reads m source value) where
+  pass_scalar : (slot : Slot) (kind : Scalar)
+      → PassPart this.plan slot source 0 at from to
+      → operand_repr this.plan source ≡ scalar_repr kind
+      → IsNext taken slot
+      → HasRoomFor m (take_slot slot taken)
+      → ((t : Core)
+          → Settles m depth depth taken
+              (take_slot slot taken)
+              (λ v. IsWord m value (outgoing m v slot) v.bytes)
+              s t
+          → At aim tree m.heap to t)
+      → At aim tree m.heap from s
+  pass_scalar slot kind code is_repr is_next has_room rest =
+      run_scalar_word at m code.middle s ready (carrier_is_free taken slot is_next) depth value
+        source
+        (subst (λ repr. WordOfAs this.plan repr (carrier slot) source 0 at from code.middle) is_repr
+          code.first)
+        is_read
+        λ t loaded.
+          deliver_loaded at m to depth depth taken slot (IsWord m value) code.rest is_next has_room
+            (omega only) loaded rest
+
+  run_pass : (passing : Passing)
+      → Pass this.plan depth taken passing source at from to
+      → Suits passing (operand_repr this.plan source)
+      → HasRoomFor m (after_argument passing taken)
+      → ((t : Core)
+          → Settles m depth
+              (pass_depth this.plan depth passing source)
+              taken
+              (after_argument passing taken)
+              (Passed m passing value taken)
+              s t
+          → At aim tree m.heap to t)
+      → At aim tree m.heap from s
+  run_pass not_passed code _ _ rest =
+      at_address code (rest s (record { ready = ready; keeps = keeps_reflexive; fact = λ _ _. tt }))
+  run_pass (in_many_words _) code _ _ _ = absurd code
+  run_pass by_address code _ has_room rest =
+      run_address_of at m code.middle s ready (carrier_is_free taken _ (word_is_next taken)) depth
+        value source code.first is_read (is_deep, omega only (has_room, (takes_a_word taken).2))
+        λ t loaded.
+          deliver_loaded at m to depth _ taken (next_word taken) (PointsAt m value) code.rest
+            (word_is_next taken) has_room (address_is_deeper this.plan depth source) loaded rest
+  run_pass in_float code suits has_room rest =
+      let (kind, is_repr) = float_repr (operand_repr this.plan source) suits in
+      pass_scalar (next_slot in_float taken) kind code is_repr (float_is_next taken) has_room rest
+  run_pass in_word code suits has_room rest =
+      elim (word_repr (operand_repr this.plan source) suits) [
+        | inl (kind, is_repr) ↦
+            pass_scalar (next_word taken) kind code is_repr (word_is_next taken) has_room rest
+        | inr (size, shape, is_repr, has_size) ↦ assuming λ well_formed _.
+            let has_repr =
+              subst (λ repr. HasRepr this repr value) is_repr
+                (repr_of_operand ready.frame source value is_read) in
+            run_part at m to s ready depth is_deep taken (next_word taken) source size shape 0 code
+              is_repr (value, is_read, has_repr) (omega only has_size) (word_is_next taken) has_room
+              λ t part. rest t (record {
+                ready = part.ready;
+                keeps = part.keeps;
+                fact = λ u later.
+                    one_part m s ready depth is_deep taken well_formed.has_bytes u
+                      (keeps_then 1 part.keeps later (omega only) (takes_a_word taken)) value
+                      has_repr source _ is_repr is_read (omega only (has_size, has_repr.1))
+                      (part.fact u later);
+              })
+      ]
+  run_pass in_two_words code suits has_room rest = assuming λ well_formed _.
+      let (size, shape, is_repr, has_size) = two_words_repr (operand_repr this.plan source) suits in
+      let has_repr =
+        subst (λ repr. HasRepr this repr value) is_repr
+          (repr_of_operand ready.frame source value is_read) in
+      let middle = take_next in_word taken in
+      run_part at m code.middle s ready depth is_deep taken (next_word taken) source size shape 0
+        code.first is_repr (value, is_read, has_repr) (omega only has_size) (word_is_next taken)
+        (omega only (has_room, (takes_a_word middle).2))
+        λ t low.
+          run_part at m to t low.ready depth is_deep middle (next_word middle) source size shape 8
+            code.rest is_repr (value, is_read, has_repr) (omega only has_size) (word_is_next middle)
+            has_room
+            λ u high. rest u (record {
+              ready = high.ready;
+              keeps = keeps_then 1 low.keeps high.keeps (omega only) (takes_a_word taken);
+              fact = λ v later.
+                  let after_low =
+                    keeps_then 1 high.keeps later (omega only) (takes_a_word middle) in
+                  two_parts m s ready depth is_deep taken well_formed.has_bytes v
+                    (keeps_then 1 low.keeps after_low (omega only) (takes_a_word taken)) value
+                    has_repr source _ _ is_repr is_read (omega only (has_size, has_repr.1))
+                    (low.fact v after_low) (high.fact v later);
+            })
+
+mod _ (at : Placement) {this : Activation at.image} {aim : Aim this} {tree : Computation}
+    (m : Making this) (to : ℕ) where
+  -- No temporary is taken after the last argument, so from then on the whole frame is kept.
+  pub run_pass_each :
+      (passings : List Passing) (sources : List Operand) (values : List Value) (depth : ℕ)
+      (taken : Taken) {from : ℕ} (s : Core)
+      → PassEach this.plan depth taken passings sources at from to
+      → IsReadyFor m s
+      → m.scope.depth ≤ depth
+      → ReadsAll m sources values
+      → HasRoomFor m (after_arguments passings taken)
+      → ((t : Core)
+          → Settles m depth this.plan.greatest_depth taken
+              (after_arguments passings taken)
+              (AllPassed m passings values taken)
+              s t
+          → At aim tree m.heap to t)
+      → At aim tree m.heap from s
+  run_pass_each [] [] _ _ _ s code ready _ _ _ rest =
+      at_address code (rest s (record { ready = ready; keeps = keeps_reflexive; fact = λ _ _. tt }))
+  run_pass_each (passing ∷ others) (source ∷ sources) (value ∷ values) depth taken s code ready
+        is_deep are_read has_room rest =
+      let more = after_argument passing taken in
+      let is_deeper = pass_is_deeper this.plan depth passing source in
+      run_pass at m code.middle s ready depth is_deep taken source value are_read.0 passing
+        code.first.code code.first.fact (omega only (has_room, (takes_two_each others more).2))
+        λ t first.
+          run_pass_each others sources values _ more t code.rest first.ready
+            (omega only (is_deep, is_deeper)) are_read.1 has_room
+            λ u later. rest u (settles_both m passing others value values first later is_deeper)
+  run_pass_each (_ ∷ _) (_ ∷ _) [] _ _ _ _ _ _ are_read _ _ = absurd are_read
+  run_pass_each _ _ _ _ _ _ code _ _ _ _ _ = absurd code

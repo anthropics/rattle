@@ -2,47 +2,46 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod ById {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Replace {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.apply.crate.given {𝓁} as goal
-from Rattle.apply.specs.Internal.Lookup use Lists, ListsMore
-from Rattle.base.contracts {𝓁} use name-Name-read-Hidden
-from Rattle.codegen.specs.Internal.Index use declarations_of, functions_of
+from Rattle.apply.specs.Internal.Replaced use crate_of, is_listed, rest_of
 use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.rewrite.specs.Internal.Applied use all_changed
-from Rattle.std.contracts {𝓁} use
-    collections-hash_map-map-HashMap-kept_invariants-Hidden,
-    collections-hash_map-map-HashMap-read-Hidden
+from RattleLanguage.Options use without
 from native.List use take
+from std.List use map, ◌++◌
+from std.Path use ◌≡◌
 
-abbrev pub by_id-add_all :
-    ⦃hidden-0 : collections-hash_map-map-HashMap-read-Hidden⦄
-    ⦃hidden-1 : collections-hash_map-map-HashMap-kept_invariants-Hidden⦄
-    ⦃hidden-2 : name-Name-read-Hidden⦄ (generics : _)
-    → goal.by_id-add_all-given {0} generics
-by_id-add_all generics = record {
+abbrev pub replace-copy_declarations : goal.replace-copy_declarations-given {0}
+replace-copy_declarations = record {
   loop-named = λ now.
-      loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
-        ListsMore now.table-initial.old (take named-index now.items.now) now.table.old;
+      loops.Counted now.named-iterator-initial now.named-iterator
+        λ named-index. now.copies ≡ take named-index now.items.now;
 }
 
-abbrev pub by_id-changed : goal.by_id-changed-given {0}
-by_id-changed = record {
+abbrev pub replace-copy_functions : goal.replace-copy_functions-given {0}
+replace-copy_functions = record {
+  loop-named = λ now.
+      loops.Counted now.named-iterator-initial now.named-iterator
+        λ named-index. now.copies ≡ take named-index now.items.now;
+}
+
+abbrev pub replace-crates_of : goal.replace-crates_of-given {0}
+replace-crates_of = record {
   loop-rewrite = λ now.
       loops.Counted now.rewrite-iterator-initial now.rewrite-iterator
-        λ rewrite-index. Lists now.table (all_changed (take rewrite-index now.rewrites.now));
+        λ rewrite-index. now.crates ≡ map crate_of (take rewrite-index now.rewrites.now);
 }
 
-abbrev pub by_id-declarations : goal.by_id-declarations-given {0}
-by_id-declarations = record {
-  loop-unit = λ now.
-      loops.Counted now.unit-iterator-initial now.unit-iterator
-        λ unit-index. Lists now.table (declarations_of (take unit-index now.crates.now));
+abbrev pub replace-replace : goal.replace-replace-given {0}
+replace-replace = record {
+  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index.
+      now.crates ≡ map crate_of now.args.rewrites.now
+        ++ map (rest_of now.changed.now) (take unit-index now.source.now);
 }
 
-abbrev pub by_id-functions : goal.by_id-functions-given {0}
-by_id-functions = record {
-  loop-unit = λ now.
-      loops.Counted now.unit-iterator-initial now.unit-iterator
-        λ unit-index. Lists now.table (functions_of (take unit-index now.crates.now));
+abbrev pub replace-unchanged : goal.replace-unchanged-given {0}
+replace-unchanged = record {
+  loop-named = λ now. loops.Counted now.named-iterator-initial now.named-iterator λ named-index.
+      now.kept ≡ without (is_listed now.changed.now) (take named-index now.items.now);
 }

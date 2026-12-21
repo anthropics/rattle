@@ -2,51 +2,99 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Clusters {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+mod Coalesce {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.register_alloc.crate.given {𝓁} as goal
-from Rattle.register_alloc.specs.TheConstants use
-    clusters-CLUSTERS as CLUSTERS, order-INDICES as INDICES
-from Rattle.wide_low.specs.TheConstants use INSTS
+from Rattle.register_alloc.specs.Cursors use ChainOk, Placed
+from Rattle.register_alloc.specs.Ranges use Linked, Ranged, Same, StepOk, WalkOk
+from Rattle.register_alloc.types use order-Link as Link
 from native.List use get_or
 from std.Path use ◌≡◌
 
-abbrev pub clusters-impl-Clusters-fill :
-    (generics : _) → goal.clusters-impl-Clusters-fill-given {0} generics
-clusters-impl-Clusters-fill generics = record {
-  loop-id = λ now.
-      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.id-end → at ≤ now.id-end) now.id
-        λ id-at. Unit;
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Unit;
+abbrev pub coalesce-coalesce : (generics : _) → goal.coalesce-coalesce-given {0} generics
+coalesce-coalesce generics = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at.
-          (get_or now.order.now.starts now.b 0 + now.block.now.insts.len ≤ INDICES)
-          × (now.block.now.insts.first + now.block.now.insts.len ≤ now.f.now.ninsts)
-          × (now.f.now.ninsts ≤ INSTS);
+          Ranged now.vs.old
+          × Same now.vs-initial.old now.vs.old
+          × (k-at ≤ now.f.now.nblocks)
+          × (now.k-end ≡ now.f.now.nblocks)
+          × Placed now.vs.old now.cursors.old;
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at.
+          Ranged now.vs.old
+          × Same now.vs-initial.old now.vs.old
+          × (b-at ≤ now.f.now.nblocks)
+          × (now.b-end ≡ now.f.now.nblocks)
+          × Placed now.vs.old now.cursors.old;
+  loop-id = λ now.
+      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.id-end → at ≤ now.id-end) now.id
+        λ id-at.
+          Ranged now.vs.old
+          × Same now.vs-initial.old now.vs.old
+          × (id-at ≤ now.vs.old.count)
+          × (now.id-end ≡ now.vs.old.count);
 }
 
-abbrev pub clusters-impl-Clusters-inst :
-    (generics : _) → goal.clusters-impl-Clusters-inst-given {0} generics
-clusters-impl-Clusters-inst generics = record {
+abbrev pub coalesce-coalesce_block :
+    (generics : _) → goal.coalesce-coalesce_block-given {0} generics
+coalesce-coalesce_block generics = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. now.k-end ≡ now.os.len;
+        λ k-at.
+          Ranged now.vs.old
+          × Same now.vs-initial.old now.vs.old
+          × (k-at ≤ now.insts.len)
+          × (now.k-end ≡ now.insts.len)
+          × Placed now.vs.old now.cursors.old;
 }
 
-abbrev pub clusters-impl-Clusters-is_live_after :
-    goal.clusters-impl-Clusters-is_live_after-given {0}
-clusters-impl-Clusters-is_live_after = record {
-  loop-self = λ now. Unit {0};
-  loop-self-measure = λ now. now.left;
+abbrev pub coalesce-impl-Cursors-reset : goal.coalesce-impl-Cursors-reset-given {0}
+coalesce-impl-Cursors-reset = record {
+  loop-id = λ now.
+      loops.Ranged now.id-initial (λ at. now.id-initial ≤ now.id-end → at ≤ now.id-end) now.id
+        λ id-at.
+          (id-at ≤ now.vs.now.count)
+          × (now.id-end ≡ now.vs.now.count)
+          × ((i : ℕ) → i < id-at → Linked now.vs.now.nranges (get_or now.self.old.rows i Link.End))
+          × ((i : ℕ)
+              → i < id-at
+              → Linked now.vs.now.nranges (get_or now.self.old.far_rows i Link.End));
 }
 
-abbrev pub clusters-impl-Clusters-queue : goal.clusters-impl-Clusters-queue-given {0}
-clusters-impl-Clusters-queue = record {
-  loop-row = λ now.
-      loops.Ranged now.row-initial (λ at. now.row-initial ≤ now.row-end → at ≤ now.row-end) now.row
-        λ row-at. (now.self.old.nkeys ≤ row-at) × (CLUSTERS ≤ CLUSTERS) × (row-at ≤ CLUSTERS);
+abbrev pub coalesce-impl-Turns-fill :
+    (generics : _) → goal.coalesce-impl-Turns-fill-given {0} generics
+coalesce-impl-Turns-fill generics = record {
+  loop-b = λ now.
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+        λ b-at. (b-at ≤ now.f.now.nblocks) × (now.b-end ≡ now.f.now.nblocks);
+}
+
+abbrev pub coalesce-interfere : goal.coalesce-interfere-given {0}
+coalesce-interfere = record {
+  loop-left = λ now.
+      WalkOk now.vs.now now.walk_a
+      × WalkOk now.vs.now now.walk_b
+      × StepOk now.vs.now now.at_a
+      × StepOk now.vs.now now.at_b;
+  loop-left-measure = λ now. now.left;
+}
+
+abbrev pub coalesce-interleave : goal.coalesce-interleave-given {0}
+coalesce-interleave = record {
+  loop-left = λ now.
+      Ranged now.vs.old
+      × Same now.vs-initial.old now.vs.old
+      × ChainOk now.vs.old.nranges now.early
+      × ChainOk now.vs.old.nranges now.late;
+  loop-left-measure = λ now. now.left;
+}
+
+abbrev pub coalesce-last_by : goal.coalesce-last_by-given {0}
+coalesce-last_by = record {
+  loop-vs = λ now. WalkOk now.vs.now now.walk × Linked now.vs.now.nranges now.at;
+  loop-vs-measure = λ now. now.walk.left;
 }

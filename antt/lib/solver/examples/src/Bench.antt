@@ -1,71 +1,169 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Goals in the style of a port, and two large ones, in an ordered field.
+-- Casts from ℕ, ℤ and fractions, and integer powers, as sets for `simp`: they move inward, and `ring` or `field` goes on.
 use Prim.Native.Nat as N
-from Prim.Native.Nat use ℕ
-from solver.Algebra use Field
-from solver.Facts use found, ◌&◌
-from solver.Linarith use Linear, linarith, nlinarith, of_field, over, square, ◌✕◌
-from solver.Ordered use Ordered
+from Prim.Native.Nat use suc, zero, ℕ
+from solver.Field use CharZero, field, setting
+use solver.Numbers.Q
+from solver.Numbers.Q use Q
+use solver.Numbers.Z
+from solver.Numbers.Z use Z, neg_suc, pos
 from solver.Ring use Setting, atoms, ring
-from std.Path use ◌≡◌
+use solver_examples.Int
+from std.Logic use ◌≢◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+mod Casts {ℓ} {R : Type ℓ} ⦃F : CharZero R⦄ where
+from solver.FieldLaws F.field use pow-ne-zero, recip-ne-zero
+from solver.Laws F.field.ring.semiring use nat-add, nat-mul, nat-one, nat-pow
+from solver.RingLaws F.field.ring use nat-add-neg
 
-mod _ {ℓ κ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, κ} F.ring) where
-  infix 50 ◌≤◌ ◌<◌
-  infixl 65 ◌+◌ ◌-◌
-  infixl 70 ◌*◌ ◌/◌
-  infixr 75 ◌^◌
-  open F use ◌/◌
-  open F.ring use neg, ◌-◌
-  open F.ring.semiring use 𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat, recip
-  open O use ◌≤◌, ◌<◌
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌ ◌^ᶻ◌
+open F.field use
+    ◌/◌, recip-recip,
+    ring.{neg, ◌-◌, sub-eq, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat, recip, pow-zero, pow-suc}}
 
-  abbrev L : Linear {ℓ, κ} R
-  L = of_field F O
+instance abbrev numbers : Setting R
+numbers = setting F
 
-  instance abbrev T : Setting R
-  T = L.T
+-- ---- from ℕ (`ring` reads sums, products and powers under the cast by itself)
+pub nat-sub : (m n : ℕ) → n N.≤ m → nat (m N.- n) ≡ nat m - nat n
+nat-sub m n h = sym (sub-eq _ _ ∙ nat-add-neg m n (m N.- n) omega)
 
-  b1 : (x y : R) → 𝟘 ≤ x → 𝟘 ≤ y → x * y ≤ (x ^ 2 + y ^ 2) / nat 2
-  b1 x y h k = nlinarith (over L & h & k & square L (x - y)) (reify atoms) found tt
+pub nat-div : (m n : ℕ) → 0 N.< n → m N.% n ≡ 0 → nat (m N./ n) ≡ nat m / nat n
+nat-div m zero h e = absurd omega
+nat-div m (suc n) h e =
+    let k : m ≡ m N./ suc n N.* suc n = omega (native.Nat.div-add-mod' m (suc n)) in
+    let p : nat (m N./ suc n) ≡ nat (m N./ suc n) * nat (suc n) / nat (suc n) =
+      field (reify atoms) tt (F.nat-ne-zero n, tt) in
+    p ∙ ap (◌/ nat (suc n)) (sym (ap nat k ∙ nat-mul _ (suc n)))
 
-  b2 : (a b c : R) → a * b + b * c + c * a ≤ a ^ 2 + b ^ 2 + c ^ 2
-  b2 a b c =
-      nlinarith (over L & square L (a - b) & square L (b - c) & square L (c - a)) (reify atoms)
-        found tt
+-- ---- from ℤ
+pub int : Z → R
+int = Z.cast F.field.ring
 
-  b3 : (x l : R)
-      → 𝟙 ≤ x
-      → 𝟘 ≤ l
-      → (f : R) → x - f ≤ 𝟙
-      → x * l - x + 𝟙 - l ≤ x * l - x + 𝟙 - (x - f) * l
-  b3 x l h k f g = nlinarith (over L & h & k & g) (reify atoms) found tt
+mod _ where
+  unfolding int Int.add Int.mul Int.neg
 
-  b4 : (x y : R) → 𝟘 < x → x < y → x ^ 2 < y ^ 2
-  b4 x y h k = nlinarith (over L & h & k) (reify atoms) found tt
+  pub int-pos : (n : ℕ) → int (pos n) ≡ nat n
+  int-pos n = refl
 
-  b5 : (x : R) → 𝟘 ≤ x → x ≤ 𝟙 → x ^ 3 ≤ x
-  b5 x h k = nlinarith (over L & h & k & h ✕ k) (reify atoms) found tt
+  pub int-neg_suc : (n : ℕ) → int (neg_suc n) ≡ neg (nat (suc n))
+  int-neg_suc n = refl
 
-  b6 : (e d : R) → 𝟘 < e → d < e / nat 3 → nat 2 * d + e / nat 4 < e
-  b6 e d h k = linarith (over L & h & k) (reify atoms) found tt
+  pub int-add : (a b : Z) → int (Int.add a b) ≡ int a + int b
+  int-add = Z.cast-add F.field.ring
 
-  b7 : (x y : R) (n : ℕ) → 𝟘 ≤ y → x ^ n ≤ y → x ^ N.◌+◌ n 1 ≤ x * y → 𝟙 ≤ x → x * x ^ n - y ≤ x * y
-  b7 x y n a b c d = linarith (over L & a & b & c & d) (reify atoms) found tt
+  pub int-mul : (a b : Z) → int (Int.mul a b) ≡ int a * int b
+  int-mul = Z.cast-mul F.field.ring
 
-  b8 : (a b c d : R) → (a * c + b * d) ^ 2 ≤ (a ^ 2 + b ^ 2) * (c ^ 2 + d ^ 2)
-  b8 a b c d = nlinarith (over L & square L (a * d - b * c)) (reify atoms) found tt
+  pub int-neg : (a : Z) → int (Int.neg a) ≡ neg (int a)
+  int-neg = Z.cast-neg F.field.ring
 
-  b9 : (x : R) → 𝟘 < x ^ 2 - x + 𝟙
-  b9 x = nlinarith (over L & square L (nat 2 * x - 𝟙)) (reify atoms) found tt
+pub int-sub : (a b : Z) → int (Int.sub a b) ≡ int a - int b
+int-sub a b = rw (Int.sub-eq a b, int-add, int-neg) (sym (sub-eq _ _))
 
-  b10 : (x y z : R) → 𝟘 < x → 𝟘 < y → 𝟘 < z → x * y * z ≡ 𝟙 → 𝟘 < x * y + z
-  b10 x y z a b c d = nlinarith (over L & a & b & c & d) (reify atoms) found tt
+pub int-pow : (a : Z) (n : ℕ) → int (Int.pow a n) ≡ int a ^ n
+int-pow a zero = rw (Int.pow-zero a, int-pos) (nat-one ∙ sym (pow-zero _))
+int-pow a (suc n) = rw (Int.pow-suc a n, int-mul, int-pow a n) (sym (pow-suc _ n))
 
-  big : nat 2 ^ 200 + nat 10 ^ 30 / nat 5 ^ 30 ≡ nat 2 ^ 30 * (nat 2 ^ 170 + 𝟙)
-  big = ring (reify atoms) tt
+-- ---- from fractions, with shut operations
+pub rat : Q → R
+rat = Q.cast F.field
 
-  wide : (a b c d e f : R)
-      → (a + b + c + d + e + f) ^ 6 ≡ (a + b + c + d + e + f) ^ 2 * (f + e + d + c + b + a) ^ 4
-  wide a b c d e f = ring (reify atoms) tt
+pub add_rat : Q → Q → Q
+add_rat = Q.add
+
+pub mul_rat : Q → Q → Q
+mul_rat = Q.mul
+
+pub inv_rat : Q → Q
+inv_rat = Q.inv
+
+pub int_rat : Z → Q
+int_rat = Q.of_int
+
+mod _ where
+  unfolding rat add_rat mul_rat inv_rat int_rat int
+
+  pub rat-add : (p q : Q) → rat (add_rat p q) ≡ rat p + rat q
+  rat-add = Q.cast-add F.field F.nat-ne-zero
+
+  pub rat-mul : (p q : Q) → rat (mul_rat p q) ≡ rat p * rat q
+  rat-mul = Q.cast-mul F.field F.nat-ne-zero
+
+  pub rat-inv : (p : Q) → rat (inv_rat p) ≡ recip (rat p)
+  rat-inv = Q.cast-inv F.field F.nat-ne-zero
+
+  pub rat-int : (a : Z) → rat (int_rat a) ≡ int a
+  rat-int = Q.cast-of_int F.field
+
+pub ruleset push_cast = (nat-add, nat-mul, nat-pow, nat-sub, nat-div, nat-one, int-pos, int-neg_suc,
+    int-add, int-mul, int-neg, int-sub, int-pow, rat-add, rat-mul, rat-inv, rat-int)
+
+-- ---- integer powers
+pub ◌^ᶻ◌ : R → Z → R
+x ^ᶻ pos n = x ^ n
+x ^ᶻ neg_suc n = recip (x ^ suc n)
+
+mod _ where
+  unfolding ◌^ᶻ◌ Int.add Int.neg
+
+  pub zpow-pos : (x : R) (n : ℕ) → x ^ᶻ pos n ≡ x ^ n
+  zpow-pos x n = refl
+
+  pub zpow-neg_suc : (x : R) (n : ℕ) → x ^ᶻ neg_suc n ≡ recip (x ^ suc n)
+  zpow-neg_suc x n = refl
+
+  pub zpow-neg : (x : R) (a : Z) → x ^ᶻ Int.neg a ≡ recip (x ^ᶻ a)
+  zpow-neg x (pos zero) = ring (reify atoms) tt
+  zpow-neg x (pos (suc n)) = refl
+  zpow-neg x (neg_suc n) = sym (recip-recip _)
+
+  pub zpow-ne-zero : {x : R} → x ≢ 𝟘 → (a : Z) → x ^ᶻ a ≢ 𝟘
+  zpow-ne-zero h (pos n) = pow-ne-zero h n
+  zpow-ne-zero h (neg_suc n) = recip-ne-zero (pow-ne-zero h (suc n))
+
+  zpow-sub_nat :
+      {x : R} → x ≢ 𝟘 → (m n k : ℕ) → n N.- m ≡ k → x ^ᶻ Z.sub_nat m n k ≡ x ^ m * recip (x ^ n)
+  zpow-sub_nat {x} h m n zero e =
+      let p : x ^ (m N.- n) ≡ x ^ (m N.- n N.+ n) * recip (x ^ n) =
+        field (reify atoms) tt (h, tt) in
+      p ∙ ap (λ j. x ^ j * recip (x ^ n)) omega
+  zpow-sub_nat {x} h m n (suc k) e =
+      let p : recip (x ^ suc k) ≡ x ^ m * recip (x ^ (suc k N.+ m)) =
+        field (reify atoms) tt (h, tt) in
+      p ∙ ap (λ j. x ^ m * recip (x ^ j)) omega
+
+  pub zpow-add : {x : R} → x ≢ 𝟘 → (a b : Z) → x ^ᶻ Int.add a b ≡ x ^ᶻ a * x ^ᶻ b
+  zpow-add h (pos m) (pos n) = ring (reify atoms) tt
+  zpow-add h (pos m) (neg_suc n) = zpow-sub_nat h m (suc n) _ refl
+  zpow-add h (neg_suc m) (pos n) = zpow-sub_nat h n (suc m) _ refl ∙ ring (reify atoms) tt
+  zpow-add h (neg_suc m) (neg_suc n) = ring (reify atoms) tt
+
+pub zpow-sub : {x : R} → x ≢ 𝟘 → (a b : Z) → x ^ᶻ Int.sub a b ≡ x ^ᶻ a * recip (x ^ᶻ b)
+zpow-sub {x} h a b = rw (Int.sub-eq a b, zpow-add h, zpow-neg)
+
+pub ruleset integer_powers = (zpow-pos, zpow-neg_suc, zpow-neg, zpow-add, zpow-sub)
+
+-- ---- at work
+from_integers : (a b : Z) (n : ℕ)
+    → int (Int.mul (Int.sub a (pos n)) (Int.add a (pos n))) + int (Int.pow b 2)
+      ≡ int a ^ 2 - nat (n N.* n) + int b * int b
+from_integers a b n = simp push_cast (ring (reify atoms) tt)
+
+from_differences : (m n : ℕ) → n N.≤ m → nat ((m N.- n) N.* 2) + nat n ≡ nat 2 * nat m - nat n
+from_differences m n h = simp push_cast (ring (reify atoms) tt)
+
+from_fractions : (p : Q) (a : Z)
+    → rat (mul_rat (add_rat p (int_rat a)) (inv_rat (int_rat (pos 2))))
+      ≡ rat p / nat 2 + int a / nat 2
+from_fractions p a = simp push_cast (ring (reify atoms) tt)
+
+at_numerals : (x : R) → x ≢ 𝟘 → x ^ᶻ Int.neg (pos 2) * x ^ 3 + x ^ᶻ neg_suc 0 ≡ x + 𝟙 / x
+at_numerals x h = simp integer_powers (field (reify atoms) tt assumption)
+
+by_laws : (x : R) (a b : Z) → x ≢ 𝟘 → x ^ᶻ Int.add (Int.sub a b) (pos 1) * x ^ᶻ b ≡ x * x ^ᶻ a
+by_laws x a b h = simp integer_powers (field (reify atoms) tt (search zpow-ne-zero))

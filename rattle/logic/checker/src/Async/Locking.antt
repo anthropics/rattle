@@ -1,80 +1,96 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- An `async fn` that takes locks. Each poll tracks its own thread's account, and owes nothing at an
--- `await`, so its `drop` has an ordinary certificate.
-mod Locking {𝓁} where
-from Prim.Native.Nat use suc, zero, ℕ
-from RattleAssertions.Assertion {𝓁} use Resources
-from RattleChecker.Async.Function {𝓁} use PollsIn, poll_scene
-from RattleChecker.Async.Hidden {𝓁} use AsyncFunction
-from RattleChecker.Contracts {𝓁} use resource_laws
-from RattleChecker.Function.Locking {𝓁} use
-    AllChangingDescribed, AllOrdinaryDescribed, ChangingCallees, OrdinaryCallees, account_meaning,
-    ledgered, locking_calls
-from RattleChecker.Goals {𝓁} use IsAtBase
-from RattleChecker.Meaning {𝓁} use
-    Scene, TypeLaws, TypeMeaning, known_lifetimes, meaning_of, resource_meaning
-from RattleChecker.Steps {𝓁} use Variable
-from RattleChecker.Tables {𝓁} use callee, debts_ghost, unnamed_type
-from RattleOwnership.Builtin {𝓁} use HasBuiltins
-from RattleOwnership.Formula {𝓁} use Formula, ftracks, ftrue
-from RattleOwnership.Model use Model
-from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
-from RattleTriples.Tests use T
-from RattleTyping.Entry {𝓁} use Entry, Subject, givens, typing_of
+-- The MIR of an `async fn`'s own steps. Local 0 points to the frame, and local 1 to the context.
+mod Lowering {𝓁} where
+from Prim.Native.Nat use suc, ℕ, ◌-◌
+from RattleChecker.Steps {𝓁} use
+    Await, Housing, Kept, TaskStep, Variable, await, copied, find_again, in_slot, leave_frame,
+    passed_in, pointing, reside
+from RattleChecker.Tables {𝓁} use LocalUse, Tables, an_address, callee, info, mir_of_local
+from RattleChecker.Tests use nth
+use RattleLanguage.Syntax as Mir
+from std.Bool use true
 from std.List use List, [], ◌∷◌
-from std.Option use some
-from std.Path use ◌≡◌
 
--- The future's type can't mention a poll's tracker. So it has this in place of the account's type.
-abbrev pub untracked : TypeMeaning
-untracked = resource_meaning λ _ _. ftrue
+mod _ (P : Tables) where
+  abbrev pub slot_use : (slot : ℕ) → LocalUse
+  slot_use = nth an_address P.frame.slots
 
-abbrev pub with_meaning : (type : ℕ) → TypeMeaning → List TypeMeaning → List TypeMeaning
-with_meaning _ _ [] = []
-with_meaning zero T (_ ∷ rest) = T ∷ rest
-with_meaning (suc type) T (other ∷ rest) = other ∷ with_meaning type T rest
+  abbrev pub whole_frame : Mir.Place
+  whole_frame = Mir.deref (Mir.copy 0) P.frame.mir
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  pub untracked_laws : {Z : Scene} → TypeLaws Z (unnamed_type []) untracked
-  untracked_laws {Z} = resource_laws Z λ _ _. ftrue
+  -- Field 0 is the state.
+  abbrev pub slot_place : (slot : ℕ) → Mir.Place
+  slot_place slot = Mir.field_of whole_frame 0 (suc slot)
 
-  abbrev pub tracked_by : (tracker account_type : ℕ) → AsyncFunction → AsyncFunction
-  tracked_by γ type f = record f { types = with_meaning type (account_meaning γ) f.types }
+  abbrev pub point_at : (local slot : ℕ) → Mir.Statement
+  point_at x slot = Mir.assign x (Mir.address_of (slot_place slot))
 
-  mod _ {subject : Subject} (e : Entry subject) (f : AsyncFunction) (tracker : ℕ) where
-    abbrev pub locking_poll_scene : OrdinaryCallees (givens e) → ChangingCallees (givens e) → Scene
-    locking_poll_scene callees changing =
-        let Z = poll_scene e f [] (record { statements = []; calls = [] }) in
-        ledgered (givens e) tracker (locking_calls (givens e) callees [] changing)
-          (record Z { claims = record Z.claims { Leaves = λ _ _. IsAtBase } })
+  abbrev pub set_state : ℕ → Mir.Statement
+  set_state k = Mir.store (Mir.field_of whole_frame 0 0) (Mir.constant (Mir.Ty.int Mir.u32) k)
 
-    pub record LockingPollCertificate : Type (𝓁 + 3) where
-      pub callees : OrdinaryCallees (givens e)
-      pub changing : ChangingCallees (givens e)
-      pub account_variable : Variable
-      pub account_type : ℕ
-      pub described :
-          AllOrdinaryDescribed
-            (givens e)
-            (known_lifetimes (locking_poll_scene callees changing))
-            (typing_of e).frame
-            f.types
-            (callee f.derivation.tables)
-            callees
-      pub changing_described :
-          AllChangingDescribed
-            (givens e)
-            (known_lifetimes (locking_poll_scene callees changing))
-            (typing_of e).frame
-            f.derivation.tables f.types account_type changing
-      pub is_tracked :
-          ◌≡◌ {A = Model → Formula}
-            (ftracks tracker)
-            ((meaning_of f.types account_type).resource λ _. [])
-      pub polls :
-          PollsIn e f
-            (some (debts_ghost account_variable account_type))
-            λ _ _. locking_poll_scene callees changing
+  -- The cursor is a scratch local that points to a slot.
+  abbrev pub at_cursor : LocalUse → Mir.Place
+  at_cursor it = Mir.deref (Mir.copy P.frame.cursor) (mir_of_local P it)
+
+  abbrev pub save_code : List Kept → (rest : Mir.Body) → Mir.Body
+  save_code [] rest = rest
+  save_code (pointing _ _ ∷ more) rest = save_code more rest
+  save_code (copied x slot ∷ more) rest =
+      Mir.seq (point_at P.frame.cursor slot)
+        (Mir.seq (Mir.store (at_cursor (slot_use slot)) (Mir.copy x)) (save_code more rest))
+
+  abbrev pub restore_code : List Kept → (rest : Mir.Body) → Mir.Body
+  restore_code [] rest = rest
+  restore_code (pointing x slot ∷ more) rest = Mir.seq (point_at x slot) (restore_code more rest)
+  restore_code (copied x slot ∷ more) rest =
+      Mir.seq (point_at P.frame.cursor slot)
+        (Mir.seq (Mir.assign x (Mir.load (at_cursor (slot_use slot)))) (restore_code more rest))
+
+  -- The last local has the result.
+  abbrev pub result_local : ℕ
+  result_local = P.local_count - 1
+
+  -- `Pending` is variant 0 of `Poll`, and `Ready` is variant 1.
+  abbrev pub return_pending : Mir.Body
+  return_pending =
+      Mir.seq (Mir.assign result_local (Mir.construct (info P P.result.type).mir 0 []))
+        (Mir.seq (Mir.return (Mir.copy result_local)) Mir.skip)
+
+  abbrev pub suspend_code : Await → Mir.Body
+  suspend_code a = save_code a.kept (Mir.seq (set_state a.state) return_pending)
+
+  abbrev pub unless_pending : Await → (rest : Mir.Body) → Mir.Body
+  unless_pending a rest = Mir.seq (Mir.assign P.frame.tag (Mir.variant_of (Mir.copy a.polled))) (
+      Mir.seq
+        (Mir.switch (Mir.copy P.frame.tag)
+          (Mir.arm [ 0 ] (suspend_code a) (Mir.otherwise Mir.skip)))
+        (Mir.seq (Mir.assign a.destination (Mir.extract (Mir.copy a.polled) 1 0)) rest))
+
+  abbrev pub poll_call : Await → Mir.Statement
+  poll_call a = Mir.call a.polled (callee P a.callee).name [ Mir.copy a.future, Mir.copy 1 ]
+
+  abbrev pub poll_code : Await → (rest : Mir.Body) → Mir.Body
+  poll_code a rest = Mir.seq (poll_call a) (unless_pending a rest)
+
+  -- What follows an `await`'s label.
+  abbrev pub resume_code : Await → (rest : Mir.Body) → Mir.Body
+  resume_code a rest = restore_code a.kept (poll_code a rest)
+
+  -- Only a resume enters this branch.
+  abbrev pub if_resumed : Await → Mir.Statement
+  if_resumed a =
+      Mir.Statement.cond (Mir.constant Mir.Ty.bool 0)
+        (Mir.seq (Mir.label a.state) (restore_code a.kept Mir.skip)) Mir.skip
+
+  abbrev pub reside_code : Variable → Housing → (rest : Mir.Body) → Mir.Body
+  reside_code x (in_slot slot) rest = Mir.seq (point_at x slot) rest
+  reside_code _ passed_in rest = rest
+
+  abbrev pub task_code : TaskStep → (rest : Mir.Body) → Mir.Body
+  task_code (reside it _) rest = reside_code it.variable it.housing rest
+  task_code (find_again x slot) rest = Mir.seq (point_at x slot) rest
+  task_code (await a _) rest = Mir.seq (if_resumed a) (poll_code a rest)
+  task_code (leave_frame true) rest = Mir.seq (set_state P.frame.finished) rest
+  task_code _ rest = rest

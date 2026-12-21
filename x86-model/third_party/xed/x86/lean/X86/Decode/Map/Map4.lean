@@ -21,9 +21,9 @@
 module
 
 public import X86.Decode.Line
-public import X86.Decode.GeneralField
+public import X86.Decode.SimdField
 
-/-! EVEX map 4: legacy instructions with the features of APX. APX 3.1.5.
+/-! VEX and EVEX map 5.
 
 Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corporation (NOTICE). -/
 
@@ -31,277 +31,267 @@ Modified from the data files of Intel XED, Copyright (c) 2016-2024 Intel Corpora
 namespace X86.Decode
 open Insn DecodeM Field
 
-def row040x : List Line :=
-  [promoted 0x0400 2 [] do  -- ADD
-     return .arithmetic
-       (.alu .add (← opSizeOrByte) (← nddOperands (← rmOperands regSource)) (← flagEffect)),
-   promoted 0x0402 2 [] do  -- ADD
-     return .arithmetic
-       (.alu .add (← opSizeOrByte) (← nddOperands (.reg (← reg) (← rmSource))) (← flagEffect)),
-   promoted 0x0408 2 [] do  -- OR
-     return .arithmetic
-       (.alu .or (← opSizeOrByte) (← nddOperands (← rmOperands regSource)) (← flagEffect)),
-   promoted 0x040A 2 [] do  -- OR
-     return .arithmetic
-       (.alu .or (← opSizeOrByte) (← nddOperands (.reg (← reg) (← rmSource))) (← flagEffect))]
+def row051x : List Line :=
+  [given [.register] <| vector .pF3 0x0510 [evexScalar16] do  -- VMOVSH
+     return .simdMove (.movScalar .b16 (← merged masking vecReg vecRm)),
+   given [.memory] <| vector .pF3 0x0510 [evexScalar16] do  -- VMOVSH
+     return .simdMove (.movScalarLoad .b16 (← scalarForm masking) (← vecReg) (← mem)),
+   given [.register] <| vector .pF3 0x0511 [evexScalar16] do  -- VMOVSH
+     return .simdMove (.movScalar .b16 (← merged masking vecRm vecReg)),
+   given [.memory] <| vector .pF3 0x0511 [evexScalar16] do  -- VMOVSH
+     return .simdMove (.movScalarStore .b16 (← scalarForm mergeMask) (← mem) (← vecReg)),
+   vector .np 0x0518 [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVTBIASPH2HF8
+     return .simdConvert (.biasedToFp8 .hf8 .notFinite (← packed vecSource)),
+   vector .pF3 0x0518 [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVTPH2HF8
+     return .simdConvert (.halfToFp8 .hf8 .notFinite (← unary vecSource)),
+   vector .pF2 0x0518 [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVT2PH2HF8
+     return .simdConvert (.halfPairToFp8 .hf8 .notFinite (← packed vecSource)),
+   vector .np 0x051B [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVTBIASPH2HF8S
+     return .simdConvert (.biasedToFp8 .hf8 .largest (← packed vecSource)),
+   vector .pF3 0x051B [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVTPH2HF8S
+     return .simdConvert (.halfToFp8 .hf8 .largest (← unary vecSource)),
+   vector .pF2 0x051B [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVT2PH2HF8S
+     return .simdConvert (.halfPairToFp8 .hf8 .largest (← packed vecSource)),
+   vector .np 0x051D [evexScalar [.avx512fp16] .w0 (.bytes 4)] do  -- VCVTSS2SH
+     return .simdConvert (.scalar .single .half (← scalar (floatScalar er))),
+   vector .p66 0x051D [evex [.avx512fp16] .w0 (.full 4)] do  -- VCVTPS2PHX
+     return .simdConvert (.packed (.float .single .half) (← unary (floatSource er))),
+   vector .pF2 0x051E [evexWhen .avx10Aux .w0 .halfMem] do  -- VCVTHF82PH
+     return .simdConvert (.vcvthf82ph (← unary vecMem))]
 
-def row041x : List Line :=
-  [promoted 0x0410 2 [] do  -- ADC
-     return .arithmetic (.withCarry .adc (← opSizeOrByte) (← nddOperands (← rmOperands regSource))),
-   promoted 0x0412 2 [] do  -- ADC
-     return .arithmetic
-       (.withCarry .adc (← opSizeOrByte) (← nddOperands (.reg (← reg) (← rmSource)))),
-   promoted 0x0418 2 [] do  -- SBB
-     return .arithmetic (.withCarry .sbb (← opSizeOrByte) (← nddOperands (← rmOperands regSource))),
-   promoted 0x041A 2 [] do  -- SBB
-     return .arithmetic
-       (.withCarry .sbb (← opSizeOrByte) (← nddOperands (.reg (← reg) (← rmSource))))]
+def row052x : List Line :=
+  [vector .pF3 0x052A  -- VCVTSI2SH
+       [evexScalar [.avx512fp16] .size32 (.bytes 4), evexScalar [.avx512fp16] .size64 (.bytes 8)] do
+     return .simdConvert (← convertFromGpr .signed .half),
+   vector .pF3 0x052C [evexScalar [.avx512fp16] .wig (.bytes 2)] do  -- VCVTTSH2SI
+     return .simdConvert
+       (.toGpr .truncated .half .signed (← opSize32or64) (← regGpr) (← scalarSource sae)),
+   vector .pF3 0x052D [evexScalar [.avx512fp16] .wig (.bytes 2)] do  -- VCVTSH2SI
+     return .simdConvert
+       (.toGpr .rounded .half .signed (← opSize32or64) (← regGpr) (← scalarSource er)),
+   vector .np 0x052E [evexScalar16] do  -- VUCOMISH
+     return .simdFloat (.comis .quiet .half (← vecReg) (← scalarSource sae)),
+   vector .pF3 0x052E [evexWhen .avx10v2 .w0 (.bytes 2)] do  -- VUCOMXSH
+     checkComxLength
+     return .simdFloat (.vcomx .quiet .half (← vecReg) (← floatScalar sae)),
+   vector .np 0x052F [evexScalar16] do  -- VCOMISH
+     return .simdFloat (.comis .signaling .half (← vecReg) (← scalarSource sae)),
+   vector .p66 0x052F [evexWhen .avx10v2 .w0 (.bytes 2)] do  -- VCOMISBF16
+     return .simdFloat (.comis .signaling .bfloat16 (← vecReg) (← scalarSource noEr)),
+   vector .pF3 0x052F [evexWhen .avx10v2 .w0 (.bytes 2)] do  -- VCOMXSH
+     checkComxLength
+     return .simdFloat (.vcomx .signaling .half (← vecReg) (← floatScalar sae))]
 
-def row042x : List Line :=
-  [promoted 0x0420 2 [] do  -- AND
-     return .arithmetic
-       (.alu .and (← opSizeOrByte) (← nddOperands (← rmOperands regSource)) (← flagEffect)),
-   promoted 0x0422 2 [] do  -- AND
-     return .arithmetic
-       (.alu .and (← opSizeOrByte) (← nddOperands (.reg (← reg) (← rmSource))) (← flagEffect)),
-   promoted 0x0424 1 [] do  -- SHLD
-     return .shift
-       (.doubleShift .left (← opSize) (← ndd rm) (← regGpr) (.imm (← imm8)) (← flagEffect)),
-   promoted 0x0428 2 [] do  -- SUB
-     return .arithmetic
-       (.alu .sub (← opSizeOrByte) (← nddOperands (← rmOperands regSource)) (← flagEffect)),
-   promoted 0x042A 2 [] do  -- SUB
-     return .arithmetic
-       (.alu .sub (← opSizeOrByte) (← nddOperands (.reg (← reg) (← rmSource))) (← flagEffect)),
-   promoted 0x042C 1 [] do  -- SHRD
-     return .shift
-       (.doubleShift .right (← opSize) (← ndd rm) (← regGpr) (.imm (← imm8)) (← flagEffect))]
+def row055x : List Line :=
+  [vector .np 0x0551 [evex16] do  -- VSQRTPH
+     return .simdFloat (.sqrtPacked .half (← unary (floatSource er))),
+   bfloat16Op .p66 0x0551 do  -- VSQRTBF16
+     return .simdFloat (.sqrtPacked .bfloat16 (← unary (floatSource er))),
+   vector .pF3 0x0551 [evexScalar16] do  -- VSQRTSH
+     return .simdFloat (.sqrtScalar .half (← scalar (floatScalar er))),
+   vector .np 0x0558 [evex16] do  -- VADDPH
+     return .simdFloat (.packed .add .half (← packed (floatSource er))),
+   bfloat16Op .p66 0x0558 do  -- VADDBF16
+     return .simdFloat (.packed .add .bfloat16 (← packed (floatSource er))),
+   vector .pF3 0x0558 [evexScalar16] do  -- VADDSH
+     return .simdFloat (.scalar .add .half (← scalar (floatScalar er))),
+   vector .np 0x0559 [evex16] do  -- VMULPH
+     return .simdFloat (.packed .mul .half (← packed (floatSource er))),
+   bfloat16Op .p66 0x0559 do  -- VMULBF16
+     return .simdFloat (.packed .mul .bfloat16 (← packed (floatSource er))),
+   vector .pF3 0x0559 [evexScalar16] do  -- VMULSH
+     return .simdFloat (.scalar .mul .half (← scalar (floatScalar er))),
+   vector .np 0x055A [evex [.avx512fp16] .w0 (.quarter 2)] do  -- VCVTPH2PD
+     return .simdConvert (.packed (.float .half .double) (← unary (floatSource sae))),
+   vector .p66 0x055A [evex [.avx512fp16] .w1 (.full 8)] do  -- VCVTPD2PH
+     return .simdConvert (.packed (.float .double .half) (← unary (floatSource er))),
+   vector .pF3 0x055A [evexScalar16] do  -- VCVTSH2SD
+     return .simdConvert (.scalar .half .double (← scalar (floatScalar sae))),
+   vector .pF2 0x055A [evexScalar [.avx512fp16] .w1 (.bytes 8)] do  -- VCVTSD2SH
+     return .simdConvert (.scalar .double .half (← scalar (floatScalar er))),
+   vector .np 0x055B [evex [.avx512fp16] .w0 (.full 4)] do  -- VCVTDQ2PH
+     return .simdConvert (.packed (.fromInt .signed .b32 .half) (← unary (floatSource er))),
+   vector .np 0x055B [evex [.avx512fp16] .w1 (.full 8)] do  -- VCVTQQ2PH
+     return .simdConvert (.packed (.fromInt .signed .b64 .half) (← unary (floatSource er))),
+   vector .p66 0x055B [evex [.avx512fp16] .w0 (.half 2)] do  -- VCVTPH2DQ
+     return .simdConvert (.packed (.toInt .rounded .half .signed .b32) (← unary (floatSource er))),
+   vector .pF3 0x055B [evex [.avx512fp16] .w0 (.half 2)] do  -- VCVTTPH2DQ
+     return .simdConvert
+       (.packed (.toInt .truncated .half .signed .b32) (← unary (floatSource sae))),
+   vector .np 0x055C [evex16] do  -- VSUBPH
+     return .simdFloat (.packed .sub .half (← packed (floatSource er))),
+   bfloat16Op .p66 0x055C do  -- VSUBBF16
+     return .simdFloat (.packed .sub .bfloat16 (← packed (floatSource er))),
+   vector .pF3 0x055C [evexScalar16] do  -- VSUBSH
+     return .simdFloat (.scalar .sub .half (← scalar (floatScalar er))),
+   vector .np 0x055D [evex16] do  -- VMINPH
+     return .simdFloat (.packed .min .half (← packed (floatSource sae))),
+   bfloat16Op .p66 0x055D do  -- VMINBF16
+     return .simdFloat (.packed .min .bfloat16 (← packed (floatSource sae))),
+   vector .pF3 0x055D [evexScalar16] do  -- VMINSH
+     return .simdFloat (.scalar .min .half (← scalar (floatScalar sae))),
+   vector .np 0x055E [evex16] do  -- VDIVPH
+     return .simdFloat (.packed .div .half (← packed (floatSource er))),
+   bfloat16Op .p66 0x055E do  -- VDIVBF16
+     return .simdFloat (.packed .div .bfloat16 (← packed (floatSource er))),
+   vector .pF3 0x055E [evexScalar16] do  -- VDIVSH
+     return .simdFloat (.scalar .div .half (← scalar (floatScalar er))),
+   vector .np 0x055F [evex16] do  -- VMAXPH
+     return .simdFloat (.packed .max .half (← packed (floatSource sae))),
+   bfloat16Op .p66 0x055F do  -- VMAXBF16
+     return .simdFloat (.packed .max .bfloat16 (← packed (floatSource sae))),
+   vector .pF3 0x055F [evexScalar16] do  -- VMAXSH
+     return .simdFloat (.scalar .max .half (← scalar (floatScalar sae)))]
 
-def row043x : List Line :=
-  [promoted 0x0430 2 [] do  -- XOR
-     return .arithmetic
-       (.alu .xor (← opSizeOrByte) (← nddOperands (← rmOperands regSource)) (← flagEffect)),
-   promoted 0x0432 2 [] do  -- XOR
-     return .arithmetic
-       (.alu .xor (← opSizeOrByte) (← nddOperands (.reg (← reg) (← rmSource))) (← flagEffect)),
-   promoted 0x0438 2 [] do  -- CCMPscc
-     let sz ← opSizeOrByte
-     let v ← rmOperands regSource
-     return .arithmetic (.ccmp (← dfv) sz v),
-   promoted 0x043A 2 [] do  -- CCMPscc
-     let sz ← opSizeOrByte
-     let left ← reg
-     let right ← rmSource
-     return .arithmetic (.ccmp (← dfv) sz (.reg left right))]
+def row056x : List Line :=
+  [given [.avx10v2] <| vector .np 0x0568 [evex [.avx10] .w0 (.full 2)] do  -- VCVTTPH2IBS
+     return .simdConvert (.packed (.toByte .truncated .half .signed) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .p66 0x0568 [evex [.avx10] .w0 (.full 4)] do  -- VCVTTPS2IBS
+     return .simdConvert (.packed (.toByte .truncated .single .signed) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .pF2 0x0568 [evex [.avx10] .w0 (.full 2)] do  -- VCVTTBF162IBS
+     return .simdConvert
+       (.packed (.toByte .truncated .bfloat16 .signed) (← unary (floatSource bf16Sae))),
+   given [.avx10v2] <| vector .np 0x0569 [evex [.avx10] .w0 (.full 2)] do  -- VCVTPH2IBS
+     return .simdConvert (.packed (.toByte .rounded .half .signed) (← unary (floatSource er))),
+   given [.avx10v2] <| vector .p66 0x0569 [evex [.avx10] .w0 (.full 4)] do  -- VCVTPS2IBS
+     return .simdConvert (.packed (.toByte .rounded .single .signed) (← unary (floatSource er))),
+   given [.avx10v2] <| vector .pF2 0x0569 [evex [.avx10] .w0 (.full 2)] do  -- VCVTBF162IBS
+     return .simdConvert
+       (.packed (.toByte .rounded .bfloat16 .signed) (← unary (floatSource noEr))),
+   given [.avx10v2] <| vector .np 0x056A [evex [.avx10] .w0 (.full 2)] do  -- VCVTTPH2IUBS
+     return .simdConvert (.packed (.toByte .truncated .half .unsigned) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .p66 0x056A [evex [.avx10] .w0 (.full 4)] do  -- VCVTTPS2IUBS
+     return .simdConvert
+       (.packed (.toByte .truncated .single .unsigned) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .pF2 0x056A [evex [.avx10] .w0 (.full 2)] do  -- VCVTTBF162IUBS
+     return .simdConvert
+       (.packed (.toByte .truncated .bfloat16 .unsigned) (← unary (floatSource bf16Sae))),
+   given [.avx10v2] <| vector .np 0x056B [evex [.avx10] .w0 (.full 2)] do  -- VCVTPH2IUBS
+     return .simdConvert (.packed (.toByte .rounded .half .unsigned) (← unary (floatSource er))),
+   given [.avx10v2] <| vector .p66 0x056B [evex [.avx10] .w0 (.full 4)] do  -- VCVTPS2IUBS
+     return .simdConvert (.packed (.toByte .rounded .single .unsigned) (← unary (floatSource er))),
+   given [.avx10v2] <| vector .pF2 0x056B [evex [.avx10] .w0 (.full 2)] do  -- VCVTBF162IUBS
+     return .simdConvert
+       (.packed (.toByte .rounded .bfloat16 .unsigned) (← unary (floatSource noEr))),
+   given [.avx10v2] <| vector .np 0x056C [evex [.avx10] .w0 (.full 4)] do  -- VCVTTPS2UDQS
+     return .simdConvert
+       (.packed (.toSaturated .single .unsigned .b32) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .np 0x056C [evex [.avx10] .w1 (.full 8)] do  -- VCVTTPD2UDQS
+     return .simdConvert
+       (.packed (.toSaturated .double .unsigned .b32) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .p66 0x056C [evex [.avx10] .w0 (.half 4)] do  -- VCVTTPS2UQQS
+     return .simdConvert
+       (.packed (.toSaturated .single .unsigned .b64) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .p66 0x056C [evex [.avx10] .w1 (.full 8)] do  -- VCVTTPD2UQQS
+     return .simdConvert
+       (.packed (.toSaturated .double .unsigned .b64) (← unary (floatSource sae))),
+   vector .pF3 0x056C [evexWhen .avx10v2 .wig (.bytes 4)] do  -- VCVTTSS2USIS
+     return .simdConvert
+       (.toGprSaturated .single .unsigned (← opSize32or64) (← regGpr) (← floatScalar sae)),
+   vector .pF2 0x056C [evexWhen .avx10v2 .wig (.bytes 8)] do  -- VCVTTSD2USIS
+     return .simdConvert
+       (.toGprSaturated .double .unsigned (← opSize32or64) (← regGpr) (← floatScalar sae)),
+   given [.avx10v2] <| vector .np 0x056D [evex [.avx10] .w0 (.full 4)] do  -- VCVTTPS2DQS
+     return .simdConvert (.packed (.toSaturated .single .signed .b32) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .np 0x056D [evex [.avx10] .w1 (.full 8)] do  -- VCVTTPD2DQS
+     return .simdConvert (.packed (.toSaturated .double .signed .b32) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .p66 0x056D [evex [.avx10] .w0 (.half 4)] do  -- VCVTTPS2QQS
+     return .simdConvert (.packed (.toSaturated .single .signed .b64) (← unary (floatSource sae))),
+   given [.avx10v2] <| vector .p66 0x056D [evex [.avx10] .w1 (.full 8)] do  -- VCVTTPD2QQS
+     return .simdConvert (.packed (.toSaturated .double .signed .b64) (← unary (floatSource sae))),
+   vector .pF3 0x056D [evexWhen .avx10v2 .wig (.bytes 4)] do  -- VCVTTSS2SIS
+     return .simdConvert
+       (.toGprSaturated .single .signed (← opSize32or64) (← regGpr) (← floatScalar sae)),
+   vector .pF2 0x056D [evexWhen .avx10v2 .wig (.bytes 8)] do  -- VCVTTSD2SIS
+     return .simdConvert
+       (.toGprSaturated .double .signed (← opSize32or64) (← regGpr) (← floatScalar sae)),
+   vector .p66 0x056E [evex128 [.avx512fp16] .wig (.bytes 2)] do  -- VMOVW
+     return .simdMove (.movFromInt (← encoding) .b16 (← vecReg) (← gprMem)),
+   given [.register] <| vector .pF3 0x056E  -- VMOVW
+       [needing .avx10v2 (evex128 [] .w0 (.bytes 2))] do
+     return .simdMove (.movLowest (← encoding) .b16 (← vecReg) (← vecRm)),
+   given [.memory] <| vector .pF3 0x056E [needing .avx10v2 (evex128 [] .w0 (.bytes 2))] do  -- VMOVW
+     return .simdMove (.movFromInt (← encoding) .b16 (← vecReg) (← gprMem)),
+   given [.only64] <| vector .pF3 0x056F [evex [.avx10, .movrs] .w0 .fullMem] do  -- VMOVRSD
+     return .simdMove (.vmovrs .b32 (← length) (← masking) (← vecReg) (← mem)),
+   given [.only64] <| vector .pF3 0x056F [evex [.avx10, .movrs] .w1 .fullMem] do  -- VMOVRSQ
+     return .simdMove (.vmovrs .b64 (← length) (← masking) (← vecReg) (← mem)),
+   given [.only64] <| vector .pF2 0x056F [evex [.avx10, .movrs] .w0 .fullMem] do  -- VMOVRSB
+     return .simdMove (.vmovrs .b8 (← length) (← masking) (← vecReg) (← mem)),
+   given [.only64] <| vector .pF2 0x056F [evex [.avx10, .movrs] .w1 .fullMem] do  -- VMOVRSW
+     return .simdMove (.vmovrs .b16 (← length) (← masking) (← vecReg) (← mem))]
 
-def row044x : List Line :=
-  [promoted 0x0440 16 [] do return .move (← promotedMove (← cond) (← opSize)),  -- CFCMOVcc CMOVcc
-   map4 0x0440 16 [.mandatory .pF2, .has .apxNciNddNf] do return .bitOps (← setOrSetzu)]  -- SETcc
+def row057x : List Line :=
+  [vector .np 0x0574 [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVTBIASPH2BF8S
+     return .simdConvert (.biasedToFp8 .bf8 .largest (← packed vecSource)),
+   vector .pF3 0x0574 [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVTPH2BF8S
+     return .simdConvert (.halfToFp8 .bf8 .largest (← unary vecSource)),
+   vector .pF2 0x0574 [evexWhen .avx10Aux .w0 (.full 2)] do  -- VCVT2PH2BF8S
+     return .simdConvert (.halfPairToFp8 .bf8 .largest (← packed vecSource)),
+   vector .np 0x0578 [evex [.avx512fp16] .w0 (.half 2)] do  -- VCVTTPH2UDQ
+     return .simdConvert
+       (.packed (.toInt .truncated .half .unsigned .b32) (← unary (floatSource sae))),
+   vector .p66 0x0578 [evex [.avx512fp16] .w0 (.quarter 2)] do  -- VCVTTPH2UQQ
+     return .simdConvert
+       (.packed (.toInt .truncated .half .unsigned .b64) (← unary (floatSource sae))),
+   vector .pF3 0x0578 [evexScalar [.avx512fp16] .wig (.bytes 2)] do  -- VCVTTSH2USI
+     return .simdConvert
+       (.toGpr .truncated .half .unsigned (← opSize32or64) (← regGpr) (← scalarSource sae)),
+   vector .np 0x0579 [evex [.avx512fp16] .w0 (.half 2)] do  -- VCVTPH2UDQ
+     return .simdConvert
+       (.packed (.toInt .rounded .half .unsigned .b32) (← unary (floatSource er))),
+   vector .p66 0x0579 [evex [.avx512fp16] .w0 (.quarter 2)] do  -- VCVTPH2UQQ
+     return .simdConvert
+       (.packed (.toInt .rounded .half .unsigned .b64) (← unary (floatSource er))),
+   vector .pF3 0x0579 [evexScalar [.avx512fp16] .wig (.bytes 2)] do  -- VCVTSH2USI
+     return .simdConvert
+       (.toGpr .rounded .half .unsigned (← opSize32or64) (← regGpr) (← scalarSource er)),
+   vector .p66 0x057A [evex [.avx512fp16] .w0 (.quarter 2)] do  -- VCVTTPH2QQ
+     return .simdConvert
+       (.packed (.toInt .truncated .half .signed .b64) (← unary (floatSource sae))),
+   vector .pF2 0x057A [evex [.avx512fp16] .w0 (.full 4)] do  -- VCVTUDQ2PH
+     return .simdConvert (.packed (.fromInt .unsigned .b32 .half) (← unary (floatSource er))),
+   vector .pF2 0x057A [evex [.avx512fp16] .w1 (.full 8)] do  -- VCVTUQQ2PH
+     return .simdConvert (.packed (.fromInt .unsigned .b64 .half) (← unary (floatSource er))),
+   vector .p66 0x057B [evex [.avx512fp16] .w0 (.quarter 2)] do  -- VCVTPH2QQ
+     return .simdConvert (.packed (.toInt .rounded .half .signed .b64) (← unary (floatSource er))),
+   vector .pF3 0x057B  -- VCVTUSI2SH
+       [evexScalar [.avx512fp16] .size32 (.bytes 4), evexScalar [.avx512fp16] .size64 (.bytes 8)] do
+     return .simdConvert (← convertFromGpr .unsigned .half),
+   vector .np 0x057C [evex16] do  -- VCVTTPH2UW
+     return .simdConvert
+       (.packed (.toInt .truncated .half .unsigned .b16) (← unary (floatSource sae))),
+   vector .p66 0x057C [evex16] do  -- VCVTTPH2W
+     return .simdConvert
+       (.packed (.toInt .truncated .half .signed .b16) (← unary (floatSource sae))),
+   vector .np 0x057D [evex16] do  -- VCVTPH2UW
+     return .simdConvert
+       (.packed (.toInt .rounded .half .unsigned .b16) (← unary (floatSource er))),
+   vector .p66 0x057D [evex16] do  -- VCVTPH2W
+     return .simdConvert (.packed (.toInt .rounded .half .signed .b16) (← unary (floatSource er))),
+   vector .pF3 0x057D [evex16] do  -- VCVTW2PH
+     return .simdConvert (.packed (.fromInt .signed .b16 .half) (← unary (floatSource er))),
+   vector .pF2 0x057D [evex16] do  -- VCVTUW2PH
+     return .simdConvert (.packed (.fromInt .unsigned .b16 .half) (← unary (floatSource er))),
+   vector .p66 0x057E [evex128 [.avx512fp16] .wig (.bytes 2)] do  -- VMOVW
+     return .simdMove (.movToInt (← encoding) .b16 (← gprMem) (← vecReg)),
+   given [.register] <| vector .pF3 0x057E  -- VMOVW
+       [needing .avx10v2 (evex128 [] .w0 (.bytes 2))] do
+     return .simdMove (.movLowest (← encoding) .b16 (← vecRm) (← vecReg)),
+   given [.memory] <| vector .pF3 0x057E [needing .avx10v2 (evex128 [] .w0 (.bytes 2))] do  -- VMOVW
+     return .simdMove (.movToInt (← encoding) .b16 (← gprMem) (← vecReg))]
 
-def row046x : List Line :=
-  [map4 0x0460 1 [.noRep, .has .movbe] do  -- MOVBE
-     return .move (.movbeLoad (← opSize) (← regGpr) (← rm)),
-   map4 0x0461 1 [.noRep, .has .movbe] do return .move (← movbeStore (← opSize)),  -- MOVBE
-   map4 0x0465 1 [.mandatory .p66, .memory, .has .cetSs] do  -- WRUSS
-     return .cet (.wruss (← opSize32or64) (← mem) (← regGpr)),
-   map4 0x0466 1 [.mandatory .p66, .has .adx] do  -- ADCX
-     return .arithmetic (.adx .adcx (← opSize32or64) (← gprDest) (← rm)),
-   map4 0x0466 1 [.mandatory .pF3, .has .adx] do  -- ADOX
-     return .arithmetic (.adx .adox (← opSize32or64) (← gprDest) (← rm)),
-   map4 0x0466 1 [.mandatory .np, .memory, .has .cetSs] do  -- WRSS
-     return .cet (.wrss (← opSize32or64) (← mem) (← regGpr)),
-   promoted 0x0469 1 [] do return .arithmetic (← multiplyBy imm (← opSize)),  -- IMUL
-   promoted 0x046B 1 [] do return .arithmetic (← multiplyBy signedImm8 (← opSize))]  -- IMUL
+def row05Fx : List Line :=
+  [given [.only64] <| vector .np 0x05FD [vex128 [.amxFp8] .w0] do  -- TDPBF8PS
+     return .amx (.multiplyAdd (.fp8 .bf8 .bf8) (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .p66 0x05FD [vex128 [.amxFp8] .w0] do  -- TDPHF8PS
+     return .amx (.multiplyAdd (.fp8 .hf8 .hf8) (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .pF3 0x05FD [vex128 [.amxFp8] .w0] do  -- TDPHBF8PS
+     return .amx (.multiplyAdd (.fp8 .hf8 .bf8) (← tileReg) (← tileRm) (← vvvvTile)),
+   given [.only64] <| vector .pF2 0x05FD [vex128 [.amxFp8] .w0] do  -- TDPBHF8PS
+     return .amx (.multiplyAdd (.fp8 .bf8 .hf8) (← tileReg) (← tileRm) (← vvvvTile))]
 
-def row048x : List Line :=
-  [promoted 0x0480 2 [.digit 0] do  -- ADD
-     return .arithmetic
-       (.alu .add (← opSizeOrByte) (← nddOperands (← rmOperands fullImm)) (← flagEffect)),
-   promoted 0x0480 2 [.digit 1] do  -- OR
-     return .arithmetic
-       (.alu .or (← opSizeOrByte) (← nddOperands (← rmOperands fullImm)) (← flagEffect)),
-   promoted 0x0480 2 [.digit 2] do  -- ADC
-     return .arithmetic (.withCarry .adc (← opSizeOrByte) (← nddOperands (← rmOperands fullImm))),
-   promoted 0x0480 2 [.digit 3] do  -- SBB
-     return .arithmetic (.withCarry .sbb (← opSizeOrByte) (← nddOperands (← rmOperands fullImm))),
-   promoted 0x0480 2 [.digit 4] do  -- AND
-     return .arithmetic
-       (.alu .and (← opSizeOrByte) (← nddOperands (← rmOperands fullImm)) (← flagEffect)),
-   promoted 0x0480 2 [.digit 5] do  -- SUB
-     return .arithmetic
-       (.alu .sub (← opSizeOrByte) (← nddOperands (← rmOperands fullImm)) (← flagEffect)),
-   promoted 0x0480 2 [.digit 6] do  -- XOR
-     return .arithmetic
-       (.alu .xor (← opSizeOrByte) (← nddOperands (← rmOperands fullImm)) (← flagEffect)),
-   promoted 0x0480 2 [.digit 7] do  -- CCMPscc
-     let sz ← opSizeOrByte
-     let v ← rmOperands fullImm
-     return .arithmetic (.ccmp (← dfv) sz v),
-   promoted 0x0483 1 [.digit 0] do  -- ADD
-     return .arithmetic
-       (.alu .add (← opSize).size (← nddOperands (← rmOperands byteImm)) (← flagEffect)),
-   promoted 0x0483 1 [.digit 1] do  -- OR
-     return .arithmetic
-       (.alu .or (← opSize).size (← nddOperands (← rmOperands byteImm)) (← flagEffect)),
-   promoted 0x0483 1 [.digit 2] do  -- ADC
-     return .arithmetic (.withCarry .adc (← opSize).size (← nddOperands (← rmOperands byteImm))),
-   promoted 0x0483 1 [.digit 3] do  -- SBB
-     return .arithmetic (.withCarry .sbb (← opSize).size (← nddOperands (← rmOperands byteImm))),
-   promoted 0x0483 1 [.digit 4] do  -- AND
-     return .arithmetic
-       (.alu .and (← opSize).size (← nddOperands (← rmOperands byteImm)) (← flagEffect)),
-   promoted 0x0483 1 [.digit 5] do  -- SUB
-     return .arithmetic
-       (.alu .sub (← opSize).size (← nddOperands (← rmOperands byteImm)) (← flagEffect)),
-   promoted 0x0483 1 [.digit 6] do  -- XOR
-     return .arithmetic
-       (.alu .xor (← opSize).size (← nddOperands (← rmOperands byteImm)) (← flagEffect)),
-   promoted 0x0483 1 [.digit 7] do  -- CCMPscc
-     let sz ← opSize
-     let v ← rmOperands byteImm
-     return .arithmetic (.ccmp (← dfv) sz.size v),
-   promoted 0x0484 2 [] do  -- CTESTscc
-     let sz ← opSizeOrByte
-     let left ← rm
-     let right ← regSource
-     return .arithmetic (.ctest (← dfv) sz left right),
-   promoted 0x0488 1 [.has .popcnt] do  -- POPCNT
-     return .bitOps (.popcnt (← opSize) (← regGpr) (← rm) (← flagEffect)),
-   map4 0x048A 1 [.only64, .noRep, .w .w0, .has .movrs] do  -- MOVRS
-     return .move (.movrs (← opSizeOrByte) (← reg) (← mem)),
-   map4 0x048B 1 [.only64, .noRep, .has .movrs] do  -- MOVRS
-     return .move (.movrs (← opSizeOrByte) (← reg) (← mem)),
-   given [.mandatory .np, .register, .digit 0] <| map4 0x048F 1 [] do  -- POP2
-     let (first, second) ← registerPair
-     require (first != second)
-     return .stack (.pop2 first second)]
-
-def row04Ax : List Line :=
-  [promoted 0x04A5 1 [] do  -- SHLD
-     return .shift (.doubleShift .left (← opSize) (← ndd rm) (← regGpr) .cl (← flagEffect)),
-   promoted 0x04AD 1 [] do  -- SHRD
-     return .shift (.doubleShift .right (← opSize) (← ndd rm) (← regGpr) .cl (← flagEffect)),
-   promoted 0x04AF 1 [] do  -- IMUL
-     return .arithmetic (.imul (← opSize) (← gprDest) (← rm) (← flagEffect))]
-
-def row04Cx : List Line :=
-  [promoted 0x04C0 2 [.digit 0] do  -- ROL
-     return .shift (.shift .rol (← opSizeOrByte) (← ndd rm) (.imm (← imm8)) (← flagEffect)),
-   promoted 0x04C0 2 [.digit 1] do  -- ROR
-     return .shift (.shift .ror (← opSizeOrByte) (← ndd rm) (.imm (← imm8)) (← flagEffect)),
-   promoted 0x04C0 2 [.digit 2] do  -- RCL
-     return .shift (.carryRotate .left (← opSizeOrByte) (← ndd rm) (.imm (← imm8))),
-   promoted 0x04C0 2 [.digit 3] do  -- RCR
-     return .shift (.carryRotate .right (← opSizeOrByte) (← ndd rm) (.imm (← imm8))),
-   promoted 0x04C0 2 [.digit 4] do  -- SHL
-     return .shift (.shift .shl (← opSizeOrByte) (← ndd rm) (.imm (← imm8)) (← flagEffect)),
-   promoted 0x04C0 2 [.digit 5] do  -- SHR
-     return .shift (.shift .shr (← opSizeOrByte) (← ndd rm) (.imm (← imm8)) (← flagEffect)),
-   promoted 0x04C0 2 [.digit 6] do  -- SHL
-     return .shift (.shift .shl (← opSizeOrByte) (← ndd rm) (.imm (← imm8)) (← flagEffect)),
-   promoted 0x04C0 2 [.digit 7] do  -- SAR
-     return .shift (.shift .sar (← opSizeOrByte) (← ndd rm) (.imm (← imm8)) (← flagEffect))]
-
-def row04Dx : List Line :=
-  [promoted 0x04D0 2 [.digit 0] do  -- ROL
-     return .shift (.shift .rol (← opSizeOrByte) (← ndd rm) (.imm 1#8) (← flagEffect)),
-   promoted 0x04D0 2 [.digit 1] do  -- ROR
-     return .shift (.shift .ror (← opSizeOrByte) (← ndd rm) (.imm 1#8) (← flagEffect)),
-   promoted 0x04D0 2 [.digit 2] do  -- RCL
-     return .shift (.carryRotate .left (← opSizeOrByte) (← ndd rm) (.imm 1#8)),
-   promoted 0x04D0 2 [.digit 3] do  -- RCR
-     return .shift (.carryRotate .right (← opSizeOrByte) (← ndd rm) (.imm 1#8)),
-   promoted 0x04D0 2 [.digit 4] do  -- SHL
-     return .shift (.shift .shl (← opSizeOrByte) (← ndd rm) (.imm 1#8) (← flagEffect)),
-   promoted 0x04D0 2 [.digit 5] do  -- SHR
-     return .shift (.shift .shr (← opSizeOrByte) (← ndd rm) (.imm 1#8) (← flagEffect)),
-   promoted 0x04D0 2 [.digit 6] do  -- SHL
-     return .shift (.shift .shl (← opSizeOrByte) (← ndd rm) (.imm 1#8) (← flagEffect)),
-   promoted 0x04D0 2 [.digit 7] do  -- SAR
-     return .shift (.shift .sar (← opSizeOrByte) (← ndd rm) (.imm 1#8) (← flagEffect)),
-   promoted 0x04D2 2 [.digit 0] do  -- ROL
-     return .shift (.shift .rol (← opSizeOrByte) (← ndd rm) .cl (← flagEffect)),
-   promoted 0x04D2 2 [.digit 1] do  -- ROR
-     return .shift (.shift .ror (← opSizeOrByte) (← ndd rm) .cl (← flagEffect)),
-   promoted 0x04D2 2 [.digit 2] do  -- RCL
-     return .shift (.carryRotate .left (← opSizeOrByte) (← ndd rm) .cl),
-   promoted 0x04D2 2 [.digit 3] do  -- RCR
-     return .shift (.carryRotate .right (← opSizeOrByte) (← ndd rm) .cl),
-   promoted 0x04D2 2 [.digit 4] do  -- SHL
-     return .shift (.shift .shl (← opSizeOrByte) (← ndd rm) .cl (← flagEffect)),
-   promoted 0x04D2 2 [.digit 5] do  -- SHR
-     return .shift (.shift .shr (← opSizeOrByte) (← ndd rm) .cl (← flagEffect)),
-   promoted 0x04D2 2 [.digit 6] do  -- SHL
-     return .shift (.shift .shl (← opSizeOrByte) (← ndd rm) .cl (← flagEffect)),
-   promoted 0x04D2 2 [.digit 7] do  -- SAR
-     return .shift (.shift .sar (← opSizeOrByte) (← ndd rm) .cl (← flagEffect))]
-
-def row04Fx : List Line :=
-  [map4 0x04F0 2 [.noRep, .has .sse42] do  -- CRC32
-     return .bitOps (.crc32 (← opSizeOrByte) (← regGpr) (← rm)),
-   map4 0x04F0 1 [.mandatory .pF3, .has .vmx, .memory] do  -- INVEPT
-     return .vmx (.invept (← regGpr) (← mem)),
-   map4 0x04F1 1 [.mandatory .pF3, .has .vmx, .memory] do  -- INVVPID
-     return .vmx (.invvpid (← regGpr) (← mem)),
-   map4 0x04F2 1 [.mandatory .pF3, .memory, .has .invpcid] do  -- INVPCID
-     return .privileged (.invpcid (← regGpr) (← mem)),
-   promoted 0x04F4 1 [.has .bmi1] do  -- TZCNT
-     return .bitOps (.countZeros .low (← opSize) (← regGpr) (← rm) (← flagEffect)),
-   promoted 0x04F5 1 [.has .lzcnt] do  -- LZCNT
-     return .bitOps (.countZeros .high (← opSize) (← regGpr) (← rm) (← flagEffect)),
-   promoted 0x04F6 2 [.digit 0] do  -- CTESTscc
-     let sz ← opSizeOrByte
-     let left ← rm
-     let right ← fullImm
-     return .arithmetic (.ctest (← dfv) sz left right),
-   promoted 0x04F6 2 [.digit 1] do  -- CTESTscc
-     let sz ← opSizeOrByte
-     let left ← rm
-     let right ← fullImm
-     return .arithmetic (.ctest (← dfv) sz left right),
-   promoted 0x04F6 2 [.digit 2] do  -- NOT
-     return .arithmetic (.not (← opSizeOrByte) (← ndd rmwDest)),
-   promoted 0x04F6 2 [.digit 3] do  -- NEG
-     return .arithmetic (.unary .neg (← opSizeOrByte) (← ndd rmwDest) (← flagEffect)),
-   promoted 0x04F6 2 [.digit 4] do  -- MUL
-     return .arithmetic (.mul .unsigned (← opSizeOrByte) (← rm) (← flagEffect)),
-   promoted 0x04F6 2 [.digit 5] do  -- IMUL
-     return .arithmetic (.mul .signed (← opSizeOrByte) (← rm) (← flagEffect)),
-   promoted 0x04F6 2 [.digit 6] do  -- DIV
-     return .arithmetic (.div .unsigned (← opSizeOrByte) (← rm) (← flagEffect)),
-   promoted 0x04F6 2 [.digit 7] do  -- IDIV
-     return .arithmetic (.div .signed (← opSizeOrByte) (← rm) (← flagEffect)),
-   map4 0x04F8 1 [.mandatory .p66, .has .movdir64b] do  -- MOVDIR64B
-     return .move (.movdir64b (← regGpr) (← mem)),
-   map4 0x04F8 1 [.mandatory .pF2, .memory, .has .enqcmd] do  -- ENQCMD
-     return .move (.enqcmd .enqcmd (← regGpr) (← mem)),
-   map4 0x04F8 1 [.mandatory .pF3, .memory, .has .enqcmd] do  -- ENQCMDS
-     return .move (.enqcmd .enqcmds (← regGpr) (← mem)),
-   map4 0x04F8 1 [.only64, .mandatory .pF2, .w .w0, .register, .has .userMsr] do  -- URDMSR
-     return .system (.urdmsr (← rmGpr) (← regSource)),
-   map4 0x04F8 1 [.only64, .mandatory .pF3, .w .w0, .register, .has .userMsr] do  -- UWRMSR
-     let src ← rmGpr
-     return .system (.uwrmsr (← regSource) src),
-   map4 0x04F9 1 [.mandatory .np, .has .movdiri] do  -- MOVDIRI
-     return .move (.movdiri (← opSize32or64) (← mem) (← regGpr)),
-   map4 0x04FC 1 [.mandatory .np, .has .raoInt] do  -- AADD
-     return .exchange (.rao .aadd (← opSize32or64) (← mem) (← regGpr)),
-   map4 0x04FC 1 [.mandatory .p66, .has .raoInt] do  -- AAND
-     return .exchange (.rao .aand (← opSize32or64) (← mem) (← regGpr)),
-   map4 0x04FC 1 [.mandatory .pF2, .has .raoInt] do  -- AOR
-     return .exchange (.rao .aor (← opSize32or64) (← mem) (← regGpr)),
-   map4 0x04FC 1 [.mandatory .pF3, .has .raoInt] do  -- AXOR
-     return .exchange (.rao .axor (← opSize32or64) (← mem) (← regGpr)),
-   promoted 0x04FE 2 [.digit 0] do  -- INC
-     return .arithmetic (.unary .inc (← opSizeOrByte) (← ndd rmwDest) (← flagEffect)),
-   promoted 0x04FE 2 [.digit 1] do  -- DEC
-     return .arithmetic (.unary .dec (← opSizeOrByte) (← ndd rmwDest) (← flagEffect)),
-   given [.mandatory .np, .register, .digit 6] <| map4 0x04FF 1 [] do  -- PUSH2
-     let (first, second) ← registerPair
-     return .stack (.push2 first second)]
-
-def map4Lines : List Line :=
-  row040x ++ row041x ++ row042x ++ row043x ++ row044x ++ row046x ++ row048x ++ row04Ax ++
-  row04Cx ++ row04Dx ++ row04Fx
+def map5Lines : List Line :=
+  row051x ++ row052x ++ row055x ++ row056x ++ row057x ++ row05Fx
 
 end X86.Decode

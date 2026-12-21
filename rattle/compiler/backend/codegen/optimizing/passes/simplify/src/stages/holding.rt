@@ -1,29 +1,62 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The stage that holds the cells of loops in registers.
+//! What a round does with what its walk has laid bare: chains of tests in the first, ladders in the
+//! next.
 
 ghost { from Rattle.equation_func.specs.Views use StateOk };
-ghost { from Rattle.simplify.specs.Bounds.Lent use Fresh, Ready as Ready_, SavedSized, Stepped };
+ghost { from Rattle.simplify.specs.Bounds.Lent use Fresh, Ready as Ready_, Stepped };
 ghost { from Rattle.simplify.specs.View use Analyzed };
 ghost { from RattleLemmas.Results use IfOk };
-ghost { from RattleLemmas.Tests use Passes as T };
 
 use crate::Scratch;
-use crate::stages::widening::{fuse_loops, settle_loops};
+use crate::branches::merges::Parting;
+use crate::stages::carrying::raise_flagged;
 use crate::steps::keep::Stopped;
-use crate::steps::maps::note_maps;
-use crate::steps::moving::copy_last_turns;
-use crate::steps::numbering::number_values;
-use crate::steps::rebuilding::{build_with_preheaders, walk_with_preheaders};
-use crate::steps::reshaping::rotate_loops;
-use crate::steps::vectors::{Saved, hold_cells, part_in_loops};
+use crate::steps::ladders;
+use crate::steps::numbering::{build_ssa, number_values};
+use crate::steps::rebuilding::build_and_walk;
+use crate::steps::reshaping::{insert_merges, part_merges};
+use crate::steps::tidying::tidy_graph;
+use crate::walk::deciding::lookup::{chain, uses};
 use crate::walk::state::Stage;
 use equation_func::Tables as Equations;
 use mid::Func;
 
-/// Brings a function with a loop that `hold` may take back to SSA form, for `hold_cells` to read.
-fn settle_unrolled(
+/// One round has threaded the flags that stand between the rungs of a ladder.
+const LADDER_ROUND: u32 = 1;
+
+pub fn after_walk(
+    f: &mut Func,
+    spare: &mut Func,
+    s: &mut Scratch,
+    eq: &mut Equations,
+    rounds: u32,
+) -> Result<(), Stopped>
+    requires { Ready_ f.old spare.old s.old × StateOk eq.old.state × Analyzed s.old.analyses f.old }
+    ensures {
+        Stepped f.old f.new spare.new s.new
+        × StateOk eq.new.state
+        × IfOk result (λ _. Analyzed s.new.analyses f.new)
+    }
+{
+    if rounds == 0 {
+        let looked_up = look_up(f, spare, s, eq);
+        s.lookup.was_tried = true;
+        looked_up?;
+        return raise_flagged(f, spare, s, eq);
+    }
+    if rounds == LADDER_ROUND {
+        return ladders::climb(f, spare, s, eq);
+    }
+    Ok(())
+}
+
+/// A tidying drops one level of tests whose arms are empty, so a chain takes one for each level.
+const MAX_TIDYINGS: u32 = 32;
+
+/// Computes what chains of tests pick, which the first walk has laid bare, and drops the tests.
+pub fn look_up(
     f: &mut Func,
     spare: &mut Func,
     s: &mut Scratch,
@@ -33,135 +66,58 @@ fn settle_unrolled(
     ensures {
         Stepped f.old f.new spare.new s.new
         × StateOk eq.new.state
-        × Fresh f.new s.new
         × IfOk result (λ _. Analyzed s.new.analyses f.new)
     }
 {
-    walk_with_preheaders(f, spare, s, eq)?;
-    fuse_loops(f, spare, s, eq)
+    if s.lookup.was_tried {
+        return Ok(());
+    }
+    if !chain::is_likely(f, &s.analyses.graph) && !uses::is_likely(f, &s.analyses, &s.roles) {
+        return Ok(());
+    }
+    merge_arms(f, spare, s, eq)?;
+    walk_for_hints(f, spare, s);
+    if s.lookup.nhints == 0 {
+        return Ok(());
+    }
+    part_merges(f, spare, s, Parting::Tested);
+    drop_levels(f, spare, s);
+    build_and_walk(f, spare, s, eq)
 }
 
-/// Returns whether a loop gained a copy that holds cells in registers, and the function is in SSA
-/// form again.
-fn copy_loops(f: &mut Func, spare: &mut Func, s: &mut Scratch, eq: &mut Equations) -> bool
-    requires { Ready_ f.old spare.old s.old × StateOk eq.old.state × Analyzed s.old.analyses f.old }
-    ensures {
-        Stepped f.old f.new spare.new s.new
-        × StateOk eq.new.state
-        × (T result → Analyzed s.new.analyses f.new)
-    }
-{
-    let Ok(()) = settle_unrolled(f, spare, s, eq) else {
-        return false;
-    };
-    if !hold_cells(f, spare, s) {
-        return false;
-    }
-    let Ok(()) = settle_loops(f, spare, s, eq) else {
-        return false;
-    };
-    !s.stopped
-}
-
-/// Moves the stores to fixed places out of loops that may then be wide.
-fn hold_stores(
+fn merge_arms(
     f: &mut Func,
     spare: &mut Func,
     s: &mut Scratch,
     eq: &mut Equations,
 ) -> Result<(), Stopped>
     requires { Ready_ f.old spare.old s.old × StateOk eq.old.state × Analyzed s.old.analyses f.old }
-    ensures {
-        Stepped f.old f.new spare.new s.new
-        × StateOk eq.new.state
-        × Fresh f.new s.new
-        × IfOk result (λ _. Analyzed s.new.analyses f.new)
-    }
+    ensures { Stepped f.old f.new spare.new s.new × StateOk eq.new.state × Fresh f.new s.new }
 {
-    if !vector::may_sink(f) {
+    if !insert_merges(f, spare, s) {
         return Ok(());
     }
-    if !hold_cells(f, spare, s) {
-        return Ok(());
-    }
-    settle_loops(f, spare, s, eq)
+    build_ssa(f, spare, s, eq)
 }
 
-/// Gives a loop whose last value is kept a copy for its last turn.
-fn part_last_turns(
-    f: &mut Func,
-    spare: &mut Func,
-    s: &mut Scratch,
-    eq: &mut Equations,
-) -> Result<(), Stopped>
-    requires { Ready_ f.old spare.old s.old × StateOk eq.old.state × Analyzed s.old.analyses f.old }
-    ensures {
-        Stepped f.old f.new spare.new s.new
-        × StateOk eq.new.state
-        × Fresh f.new s.new
-        × IfOk result (λ _. Analyzed s.new.analyses f.new)
-    }
+fn walk_for_hints(f: &mut Func, spare: &mut Func, s: &mut Scratch)
+    requires { Ready_ f.old spare.old s.old × Fresh f.old s.old }
+    ensures { Stepped f.old f.new spare.new s.new × Analyzed s.new.analyses f.new }
 {
-    if !copy_last_turns(f, spare, s) {
-        return Ok(());
-    }
-    build_with_preheaders(f, spare, s, eq)?;
+    s.lookup.is_wanted = true;
     number_values(f, spare, s, Stage::Early);
-    note_maps(f, s, true);
-    rotate_loops(f, spare, s);
-    settle_loops(f, spare, s, eq)
+    s.lookup.is_wanted = false;
 }
 
-/// Clears loops of what keeps them from being wide.
-pub fn sink_stores(
-    f: &mut Func,
-    spare: &mut Func,
-    s: &mut Scratch,
-    eq: &mut Equations,
-) -> Result<(), Stopped>
-    requires { Ready_ f.old spare.old s.old × StateOk eq.old.state × Analyzed s.old.analyses f.old }
-    ensures {
-        Stepped f.old f.new spare.new s.new
-        × StateOk eq.new.state
-        × Fresh f.new s.new
-        × IfOk result (λ _. Analyzed s.new.analyses f.new)
-    }
+fn drop_levels(f: &mut Func, spare: &mut Func, s: &mut Scratch)
+    requires { Ready_ f.old spare.old s.old × Fresh f.old s.old }
+    ensures { Stepped f.old f.new spare.new s.new × Fresh f.new s.new }
 {
-    part_in_loops(f, spare, s);
-    hold_stores(f, spare, s, eq)?;
-    part_last_turns(f, spare, s, eq)
-}
-
-/// Where the pass vectorizes and some loop looks to have cells, gives it a copy that holds them in
-/// registers, once all unrolling but the partial kind is done. Where no copy is made, the function
-/// has the lines and roles that it had. A copy that later rounds fold away keeps what they did.
-pub fn hold_loops(
-    f: &mut Func,
-    spare: &mut Func,
-    back: &mut Saved,
-    s: &mut Scratch,
-    eq: &mut Equations,
-    vectorizes: bool,
-)
-    requires {
-        Ready_ f.old spare.old s.old
-        × StateOk eq.old.state
-        × Analyzed s.old.analyses f.old
-        × SavedSized back.old
-    }
-    ensures {
-        Stepped f.old f.new spare.new s.new
-        × StateOk eq.new.state
-        × Analyzed s.new.analyses f.new
-        × SavedSized back.new
-    }
-{
-    if !vectorizes | s.stopped || !vector::may_hold(f) {
-        return;
-    }
-    back.save(f, s);
-    let outcome = s.outcome;
-    if !copy_loops(f, spare, s, eq) {
-        back.go_back(f, s, outcome);
+    for counter in 0..MAX_TIDYINGS {
+        let blocks = f.nblocks;
+        tidy_graph(f, spare, s);
+        if f.nblocks == blocks {
+            return;
+        }
     }
 }

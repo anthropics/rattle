@@ -2,61 +2,64 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Header {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.lean_blocks.crate.given {𝓁} use
-    header-all_runs-given, header-cost_of-given, header-impl-Header-a-write-given,
-    header-placed-given, header-same_run-given, header-triples_for-given
-from Rattle.lean_blocks.specs use
-    AreTriples, HasWord, Unrolls, all_bits, and, at, length_code, lsb, run_bits
-from Rattle.lemmas.specs.Base use length, replicate, take, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+mod Lengths {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.lean_blocks.crate.given {𝓁} as given
+from Rattle.lemmas.specs.Base use length, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 
-abbrev pub header-same_run : header-same_run-given
-header-same_run = record {
-  same = λ now.
-      (now.n ≤ now.most)
-      × (now.at + now.n ≤ length now.lengths.now)
-      × (take (now.at + now.n) now.lengths.now
-          ≡ take now.at now.lengths.now ++ replicate now.n now.value);
-  same-measure = λ now. now.most - now.n;
+abbrev pub lengths-found : given.lengths-found-given
+lengths-found = record {
+  symbols = λ now. now.n + now.symbol ≤ length now.counts.now;
+  symbols-measure = λ now. now.symbol;
 }
 
-abbrev pub header-all_runs : header-all_runs-given
-header-all_runs = record {
-  runs = λ now.
-      (now.count ≤ now.at)
-      × (now.at ≤ length now.lengths.now)
-      × Unrolls (take now.count now.runs.old) (take now.at now.lengths.now);
-  runs-measure = λ now. length now.lengths - now.at;
+abbrev pub lengths-spread : given.lengths-spread-given
+lengths-spread = record {
+  sizes = λ now. now.top < 512;
+  sizes-measure = λ now. now.n - now.i;
+  starts = λ _. Unit {0};
+  starts-measure = λ now. now.top + 1 - now.b;
+  places = λ _. Unit {0};
+  places-measure = λ now. now.n - now.i;
 }
 
-abbrev pub header-triples_for : header-triples_for-given
-header-triples_for = record {
-  places = λ now. AreTriples now.triples now.sent;
-  places-measure = λ now. 19 - now.i;
+abbrev pub lengths-sort : given.lengths-sort-given
+lengths-sort = record {
+  insertions = λ _. Unit {0};
+  insertions-measure = λ now. now.n - now.i;
+  back = λ now. now.at ≤ now.i;
+  back-measure = λ now. now.at;
 }
 
-abbrev pub header-placed : header-placed-given
-header-placed = record {
-  triples = λ now. now.lengths ≡ length_code (take now.i now.triples.now);
-  triples-measure = λ now. length now.triples - now.i;
+abbrev pub lengths-join : given.lengths-join-given
+lengths-join = record { joins = λ now. now.made ≤ 288; joins-measure = λ now. now.n - now.made }
+
+abbrev pub lengths-ranked : given.lengths-ranked-given
+lengths-ranked = record { depths = λ _. Unit {0}; depths-measure = λ now. now.n - now.depth }
+
+abbrev pub lengths-ranked_short : given.lengths-ranked_short-given
+lengths-ranked_short = record {
+  joins = λ now. now.head ≤ 288;
+  joins-measure = λ now. now.n - now.head;
+  lighter = λ now. now.at ≤ 288;
+  lighter-measure = λ now. now.n - now.at;
+  depths = λ _. Unit {0};
+  depths-measure = λ now. 8 - now.len;
 }
 
-abbrev pub header-cost_of : header-cost_of-given
-header-cost_of = record {
-  runs = λ now. (k : ℕ) → k < now.i → HasWord now.code.now (at now.runs.now k);
-  runs-measure = λ now. length now.runs - now.i;
+abbrev pub lengths-fit : given.lengths-fit-given
+lengths-fit = record {
+  space = λ _. Unit {0};
+  space-measure = λ now. 16 - now.len;
+  times = λ _. Unit {0};
+  times-measure = λ now. now.times;
+  shorter = λ now. now.len < now.most;
+  shorter-measure = λ now. now.len;
 }
 
-abbrev pub header-impl-Header-a-write : header-impl-Header-a-write-given
-header-impl-Header-a-write = record {
-  triples = λ now.
-      (now.i ≤ now.self.now.sent)
-      × (now.sink.old ≡ and now.sink-initial.old
-            (all_bits (lsb 3) (take now.i now.self.now.triples)));
-  triples-measure = λ now. now.self.sent - now.i;
-  runs = λ now.
-      (now.i ≤ now.self.now.count)
-      × (now.sink.old ≡ and now.sink-initial.old
-            (all_bits (run_bits now.self.now.code) (take now.i now.self.now.runs)));
-  runs-measure = λ now. now.self.count - now.i;
+abbrev pub lengths-code_lengths : given.lengths-code_lengths-given
+lengths-code_lengths = record {
+  lengths = λ now. (now.len ≤ 15) × (now.at ≤ 292);
+  lengths-measure = λ now. now.len;
+  symbols = λ now. now.at ≤ 292;
+  symbols-measure = λ now. now.end - now.at;
 }

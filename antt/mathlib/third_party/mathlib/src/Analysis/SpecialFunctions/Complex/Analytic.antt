@@ -1,476 +1,330 @@
--- Copyright (c) 2024 Geoffrey Irving. All rights reserved.
+-- Copyright (c) 2024 Jeremy Tan. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Geoffrey Irving
+-- Authors: Jeremy Tan
 -- Modified by Anthropic, 2026-12-13
 --
--- # Various complex special functions are analytic
+-- # Complex arctangent
 --
--- `log`, and `Complex.cpow` are analytic, since they are differentiable.
+-- This file defines the complex arctangent `Complex.arctan` as arctan z = -(i / 2) log ((1 + zi) /
+-- (1 - zi)) and shows that it extends `Real.arctan` to the complex plane. Its Taylor series
+-- expansion arctan z = ((-1)ⁿ / (2n + 1)) z²ⁿ⁺¹, |z| < 1 is proved in `Complex.HasSum-arctan`.
 
-use mathlib.Algebra.Algebra.Hom.AlgHom
-use mathlib.Algebra.Algebra.Hom.Algebra
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset
-from mathlib.Analysis.Analytic.Basic use
-    AnalyticAt, AnalyticOn, AnalyticOnNhd, AnalyticOnNhdᵖ, AnalyticWithinAt, HasFPowerSeriesAt
-from mathlib.Analysis.Calculus.Deriv.Basic use deriv
-from mathlib.Analysis.Calculus.Deriv.ZPow use iter-deriv-inv
-from mathlib.Analysis.Calculus.FormalMultilinearSeries use FormalMultilinearSeries
-from mathlib.Analysis.Calculus.IteratedDeriv.Defs use
-    iterated_deriv, iterated_deriv-eq-iterate, iterated_deriv-succ', iterated_deriv-zero
-use mathlib.Analysis.Calculus.IteratedDeriv.Lemmas.EventuallyEq
-from mathlib.Analysis.Complex.Basic use NormedSpace-complex_to_real
-use mathlib.Analysis.Normed.Operator.LinearIsometry.LinearIsometry
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-use mathlib.Analysis.SpecialFunctions.Log.Basic.Real
+use mathlib.Algebra.BigOperators.Fin.Fin
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.Ring.CharZero.CharZero
+use mathlib.Algebra.Ring.Parity.Odd
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
 from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Nat.Factorial.Basic use ◌!
-use mathlib.Data.Set.Operations.EqOn
-use mathlib.Data.Set.Operations.MapsTo
 from mathlib.Instances.Parts.Analysis use
-    algebras, basics, complex_numbers, fields, inner_product_spaces, orders, separation, sets
-use mathlib.LinearAlgebra.Multilinear.Basic.MultilinearMap
-use mathlib.Order.Filter.Basic.Eventually
-use mathlib.Order.Filter.Defs.Filter
+    basics, complex_numbers, fields, integers, normed_fields, ordered_rings, orders, real_line
 from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddSemigroup-to_add, AddZero-to_zero, Algebra-id,
-    Algebra-to_module, Algebra-to_smul, CommRing-to_comm_monoid, DivisionRing-to_div_inv_monoid,
-    DivisionRing-to_ring, Field-to_comm_ring, Int-has_nat_cast, Int-has_neg, Int-has_sub,
-    InvOneClass-to_one, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, Nat-has_add, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, NonAssocRing-to_non_unital_non_assoc_ring,
-    NonAssocSemiring-to_non_unital_non_assoc_semiring, Ring-to_add_comm_group,
-    Ring-to_non_assoc_ring, Semifield-to_comm_semiring, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_sub, div-one, div-zero, mul-div-mul_right, mul-neg, mul-one, neg-neg, one-mul,
-    one-zpow, pow-succ, smul-eq-mul, ℕ↑, #◌, -#◌, ↑ℤ◌, ∏◌
+    AddCommMonoid-to_add_monoid, AddMonoidWithOne-to_add_monoid, AddZero-to_add, CommMagma-to_mul,
+    CommMonoid-to_monoid, CommRing-to_comm_monoid, CommSemigroup-to_comm_magma,
+    DivInvMonoid-to_monoid, DivisionRing-to_ring, DivisionSemiring-to_semiring,
+    GroupWithZero-to_div_inv_monoid, InvOneClass-to_inv, Monoid-to_mul_one_class,
+    MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul, MulOne-to_one, MulZeroClass-to_mul,
+    MulZeroOneClass-to_mul_zero_class, Nat-has_add, Nat-has_mul, Nat-ne_zero_succ, Nat-semiring,
+    NegZeroClass-to_neg, NonAssocCommRing-to_non_assoc_ring,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, Ring-to_add_comm_group, Semigroup-to_mul,
+    SemigroupWithZero-to_semigroup, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, abs-lt, add-eq-zero_iff_neg-eq, div-div-eq-mul-div, div-eq-mul-inv,
+    div-eq_iff, div-mul_cancel₀, div-ne-zero, div-pos, inv-eq-zero, mul-div-mul_right,
+    mul-div_assoc, mul-le-mul_iff_of_pos_right, mul-lt-mul_iff_of_pos_right, mul-one, mul-pow,
+    mul-zero, mul_assoc, mul_left_comm, neg-add_cancel, neg-div, neg-eq-neg-one-mul, neg-mul,
+    neg-neg, neg-one-mul, one-mul, pow-mul, pow-succ', sub-eq-add-neg, sub-eq-zero, two-mul,
+    two-ne-zero, zero-add, ℕ↑, ℤ↑, #◌, #⟨◌⟩, ∑◌
 from mathlib.Prelude.Analysis use
-    EnnReal-div_inv_monoid, InnerProductSpace-to_normed_space,
-    NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NormedAddCommGroup, NormedAddCommGroup-to_metric_space, NormedAlgebra-id,
-    NormedAlgebra-to_algebra, NormedDivisionRing-to_normed_ring, NormedField-to_field,
-    NormedField-to_metric_space, NormedSpace, RcLike-inner_product_space, Real-comm_ring,
-    Real-densely_normed_field, Real-div_inv_monoid, Real-field, Real-has_lt, Real-has_nat_cast,
-    Real-normed_add_comm_group, Real-preorder, Real-rc_like,
-    SeminormedAddCommGroup-to_pseudo_metric_space, ℂ, ℝ, 𝟙ℂ, ↑ℂ◌
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedField-to_metric_space,
+    Real-add_comm_group, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
+    SeminormedRing-to_pseudo_metric_space, norm-neg, ℂ, ℝ, ‖◌‖, ↑ℂ◌
 from mathlib.Prelude.Base use
-    Coded, Fin, ap, ap₂, dec, eq-false, fun_ext, fun_ext⁻, in_all, in_eq, insert, obtain, out_not,
-    subst, suc, sym, zero, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌≡◌, ⟦◌⟧
+    El, Fin, ap, ap₂, in_and, or_inl, out_eq, refl, subst, sym, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌<◌, ◌^◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝₀, ◌⬝₁
 from mathlib.Prelude.Basic use
-    False-decidable, Fin-fintype, Finite-of_fintype, Nat-partial_order, Set, ite-cond_congr,
-    ne_of_gt, ◌''◌
+    Fin-fintype, Set, Set-has_membership, ite-eq_right, le_of_lt, lt_of_le_of_lt, ne_of_lt
 from mathlib.Prelude.Topology use
-    ContinuousLinearMap-coded, ContinuousLinearMap-fun_like-coe, ContinuousWithinAtᵖ,
-    EMetricSpace-to_pseudo_emetric_space, EventuallyEqᵖ, Eventuallyᵖ,
-    PseudoEMetricSpace-to_uniform_space, SMulCommClass-continuous_const_smul,
-    separately_continuous_mul_of_continuous_mul, ◌=ᶠ⟨◌⟩◌, 𝓝◌, 𝓝⟨◌⟩
+    EMetricSpace-to_pseudo_emetric_space, PseudoMetrizableSpace-regular_space
 from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Clearing use field_simp
+from mathlib.SolverAdapter.Field use by_field
+from mathlib.SolverAdapter.FieldSimp use in_field
+from mathlib.SolverAdapter.Linarith use linarith
+from mathlib.SolverAdapter.Order use over_field
 from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Tactic.Positivity.Core.Positivity
 from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.Module.Multilinear.Basic use ContinuousMultilinearMap-fun_like-coe
-use mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap
-use mathlib.Topology.Neighborhoods.IsOpen
-use mathlib.Topology.Separation.Basic.Tendsto
-pub mod AnalyticAt where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticAt use analytic_within_at
-  pub from mathlib.Analysis.Analytic.Composition.AnalyticAt use comp, comp-AnalyticWithinAt
-  pub from mathlib.Analysis.Analytic.Constructions.AnalyticAt use restrict_scalars
-  pub from mathlib.Analysis.Calculus.IteratedDeriv.Defs.AnalyticAt use has_fpower_series_at
-pub mod AnalyticOn where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticOn use fold, «unfold»
-  pub from mathlib.Analysis.Analytic.Composition.AnalyticOn use comp
-  pub from mathlib.Analysis.Analytic.Constructions.AnalyticOn use restrict_scalars
-pub mod AnalyticOnNhd where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticOnNhd use analytic_on, fold, «unfold»
-  pub from mathlib.Analysis.Analytic.Composition.AnalyticOnNhd use comp
-  pub from mathlib.Analysis.Analytic.Constructions.AnalyticOnNhd use restrict_scalars
-pub mod AnalyticWithinAt where
-  pub from mathlib.Analysis.Analytic.Basic.AnalyticWithinAt use
-      ContinuousWithinAt-insert, congr_of_EventuallyEq-insert, univ
-  pub from mathlib.Analysis.Analytic.Composition.AnalyticWithinAt use comp
-  pub from mathlib.Analysis.Analytic.Constructions.AnalyticWithinAt use mul, restrict_scalars
-  pub from mathlib.Analysis.SpecialFunctions.ExpDeriv.AnalyticWithinAt use cexp
-mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use
-      IsOpen-slit_plane, of_real-mem-slit_plane, one-mem-slit_plane, slit_plane, slit_plane-ne-zero
-  pub from mathlib.Analysis.Complex.CauchyIntegral.Complex use
-      AnalyticAt-iff_Eventually-DifferentiableAt
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use log, log-of_real-re, log-one
-  pub from mathlib.Analysis.SpecialFunctions.Complex.LogDeriv.Complex use deriv-log
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+pub mod Complex where
+  pub from mathlib.Analysis.Complex.Basic.Complex use HasSum-of_real, mem-slit_plane_of_norm-lt-one
+  pub from mathlib.Analysis.Complex.Exponential.Complex use
+      exp, exp-add, exp-ne-zero, exp-sub, exp-zero
+  pub from mathlib.Analysis.Complex.Norm.Complex use abs-re-le-norm, norm-I, norm-mul, norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
+      cos-neg, exp-mul-I, of_real-tan, sin-neg
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use
+      abs-arg-lt-pi-div-two_iff, arg, arg-inv, mem-slit_plane_iff_arg
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use
+      exp-log, log, log-exp, log-inv, log-mul-eq-add-log_iff
+  pub from mathlib.Analysis.SpecialFunctions.Complex.LogBounds.Complex use
+      HasSum-taylor_series-log, HasSum-taylor_series-neg-log
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Complex.Complex use cos-ne-zero_iff
   pub from mathlib.Basic.Complex.Basic.Complex use
-      div-nat_cast-re, neg-re, of_real-neg, of_real-one, of_real-pow, of_real-re
-  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use
-      im_clm, of_real_clm, of_real_li, re_clm
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Pow.Complex.Complex use cpow
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul, mul_aux, neg
-  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use im_lm, of_real_am, re_lm
-mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Analytic.Basic.ContinuousLinearMap use comp-HasFPowerSeriesOnBall
-  pub from mathlib.Analysis.Analytic.Linear.ContinuousLinearMap use
-      analytic_at, analytic_on, analytic_on_nhd, analytic_within_at
-  unfoldable pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.ContinuousLinearMap use
-      comp_formal_multilinear_series
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousLinearMap use
-      comp_continuous_multilinear_map
-mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use id
-  pub from mathlib.Analysis.SpecialFunctions.Complex.LogDeriv.DifferentiableAt use clog
-mod FormalMultilinearSeries where
-  pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use coeff-of_scalars
-  pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries use
-      apply_eq-prod-smul-coeff, ext
-  unfoldable pub from mathlib.Analysis.Analytic.OfScalars.FormalMultilinearSeries use of_scalars
-  unfoldable pub from mathlib.Analysis.Calculus.FormalMultilinearSeries.FormalMultilinearSeries use
-      comp_continuous_linear_map, restrict_scalars
-pub mod HasFPowerSeriesAt where
-  pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesAt use comp-sub, «unfold»
-mod HasFPowerSeriesOnBall where
-  pub from mathlib.Analysis.Analytic.Basic.HasFPowerSeriesOnBall use congr, has_fpower_series_at
-  pub from mathlib.Analysis.Analytic.Constructions.HasFPowerSeriesOnBall use
-      comp_continuous_linear_map, restrict_scalars
-mod LinearMap where
-  unfoldable pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use
-      mk_continuous
-  unfoldable pub from mathlib.LinearAlgebra.Multilinear.Basic.LinearMap use comp_multilinear_map
+      I, I-mul-I, I-mul-im, I-ne-zero, I-sq, add-re, div-I, of_real-add, of_real-div,
+      of_real-int_cast, of_real-mul, of_real-neg, of_real-pow, of_real_inj, one-re, re-of_real-mul
+  unfoldable pub from mathlib.Analysis.Complex.Trigonometric.Complex use cos, sin, tan
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use HasSum-iff
+mod Even where
+  pub from mathlib.Algebra.Group.Even.Even use fold
+  pub from mathlib.Algebra.Ring.Parity.Even use add-one, neg-one-pow
+mod HasSum where
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum use add
+  pub from mathlib.Topology.Algebra.InfiniteSum.Constructions.HasSum use prod_fiberwise
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum use fintype
+  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.HasSum use mul_left
+mod Int where
+  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-le, cast-lt
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one, cast-zero
 mod Nat where
-  pub from mathlib.Algebra.CharZero.Defs.Nat use cast-add-one-ne-zero, cast-eq-zero
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
-  pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial-pos
-  unfoldable pub from mathlib.Data.Nat.Factorial.Basic.Nat use factorial
+  pub from mathlib.Algebra.Arithmetic.Nat use mul_comm
+  unfoldable pub from mathlib.Logic.Equiv.Fin.Basic.Nat use div_mod_equiv
+
+mod NormNum where
+  pub mod IsNat where
+    pub from mathlib.Tactic.NormNum.Basic.NormNum.IsNat use of_nat
+
+pub mod Real where
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan.Real use
+      arctan, arctan-lt-pi-div-two, neg-pi-div-two-lt-arctan, tan-arctan
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi-pos
+
 mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioi
+  pub from mathlib.Algebra.Order.Interval.Set.Group.Set use neg-mem-Ioo_iff
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioo
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, Ioo
 
--- `log` is analytic away from nonpositive reals
-pub analytic_at-clog : {z : ℂ} (m : z ∈ Complex.slit_plane) → AnalyticAt ℂ Complex.log z
-analytic_at-clog m = Complex.AnalyticAt-iff_Eventually-DifferentiableAt.1 (
-    Eventually.mono (IsOpen.Eventually-mem Complex.IsOpen-slit_plane m)
-      λ _. DifferentiableAt.clog DifferentiableAt.id)
+pub mod Complex where
+  -- The complex arctangent, defined via the complex logarithm.
+  unfoldable pub arctan : (z : ℂ) → ℂ
+  arctan z = - I / # 2 * log ((𝟙 + z * I) / (𝟙 - z * I))
 
-pub mod AnalyticAt where
-  -- `log` is analytic away from nonpositive reals
-  pub clog {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : E → ℂ}
-      {x : E} (fa : AnalyticAt ℂ f x) (m : f x ∈ Complex.slit_plane)
-      → AnalyticAt ℂ (λ z. Complex.log (f z)) x
-  clog fa m = comp (analytic_at-clog m) fa
-
-pub mod AnalyticWithinAt where
-  pub clog {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : E → ℂ}
-      {x : E} {s : Set E} (fa : AnalyticWithinAt ℂ f s x) (m : f x ∈ Complex.slit_plane)
-      → AnalyticWithinAt ℂ (λ z. Complex.log (f z)) s x
-  clog fa m = AnalyticAt.comp-AnalyticWithinAt (analytic_at-clog m) fa
-
-pub mod AnalyticOnNhd where
-  -- `log` is analytic away from nonpositive reals
-  pub clog {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : E → ℂ}
-      {s : Set E} (fs : AnalyticOnNhd ℂ f s) (m : (z : E) → z ∈ s → f z ∈ Complex.slit_plane)
-      → AnalyticOnNhd ℂ (λ z. Complex.log (f z)) s
-  clog fs m = fold λ z n. AnalyticAt.comp (analytic_at-clog (m z n)) (AnalyticOnNhd.unfold fs z n)
-
-pub mod AnalyticOn where
-  pub clog {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f : E → ℂ}
-      {s : Set E} (fs : AnalyticOn ℂ f s) (m : (z : E) → z ∈ s → f z ∈ Complex.slit_plane)
-      → AnalyticOn ℂ (λ z. Complex.log (f z)) s
-  clog fs m = fold λ z n.
-      AnalyticWithinAt.comp (AnalyticAt.analytic_within_at (analytic_at-clog (m z n)))
-        (AnalyticOn.unfold fs z n) (MapsTo.fold m)
-
-pub mod AnalyticWithinAt where
-  -- `f z ^ g z` is analytic if `f z` is not a nonpositive real
-  pub cpow {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f g : E → ℂ}
-      {x : E} {s : Set E} (fa : AnalyticWithinAt ℂ f s x) (ga : AnalyticWithinAt ℂ g s x)
-      (m : f x ∈ Complex.slit_plane)
-      → AnalyticWithinAt ℂ (λ z. f z ^ g z) s x
-  unfolding Complex.cpow ContinuousWithinAtᵖ EventuallyEqᵖ Eventuallyᵖ Set
-  cpow {f} {x} {s} fa ga m = congr_of_EventuallyEq-insert (cexp (mul (clog fa m) ga)) (
-      Eventually.mono {f = 𝓝⟨ insert x s ⟩ x}
-        (Tendsto.Eventually-ne (ContinuousWithinAt-insert fa) (Complex.slit_plane-ne-zero m))
-        λ z fz. in_eq (simp (ite-cond_congr (eq-false (out_not fz)))))
-
-pub mod AnalyticAt where
-  -- `f z ^ g z` is analytic if `f z` is not a nonpositive real
-  pub cpow {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f g : E → ℂ}
-      {x : E} (fa : AnalyticAt ℂ f x) (ga : AnalyticAt ℂ g x) (m : f x ∈ Complex.slit_plane)
-      → AnalyticAt ℂ (λ z. f z ^ g z) x
-  cpow fa ga m =
-      AnalyticWithinAt.univ.0
-        (AnalyticWithinAt.cpow (AnalyticWithinAt.univ.1 fa) (AnalyticWithinAt.univ.1 ga) m)
-
-pub mod AnalyticOn where
-  -- `f z ^ g z` is analytic if `f z` avoids nonpositive reals
-  pub cpow {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f g : E → ℂ}
-      {s : Set E} (fs : AnalyticOn ℂ f s) (gs : AnalyticOn ℂ g s)
-      (m : (z : E) → z ∈ s → f z ∈ Complex.slit_plane)
-      → AnalyticOn ℂ (λ z. f z ^ g z) s
-  cpow fs gs m =
-      fold
-        λ z n. AnalyticWithinAt.cpow (AnalyticOn.unfold fs z n) (AnalyticOn.unfold gs z n) (m z n)
-
-pub mod AnalyticOnNhd where
-  -- `f z ^ g z` is analytic if `f z` avoids nonpositive reals
-  pub cpow {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℂ E⦄ {f g : E → ℂ}
-      {s : Set E} (fs : AnalyticOnNhd ℂ f s) (gs : AnalyticOnNhd ℂ g s)
-      (m : (z : E) → z ∈ s → f z ∈ Complex.slit_plane)
-      → AnalyticOnNhd ℂ (λ z. f z ^ g z) s
-  cpow fs gs m =
-      fold
-        λ z n. AnalyticAt.cpow (AnalyticOnNhd.unfold fs z n) (AnalyticOnNhd.unfold gs z n) (m z n)
-
-pub mod AnalyticAt where
-  pub re-of_real :
-      {f : ℂ → ℂ} {x : ℝ} (hf : AnalyticAt ℂ f (↑ℂ x)) → AnalyticAt ℝ (λ x. (f (↑ℂ x)).re) x
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.mul Complex.of_real_am Complex.of_real_clm
-      Complex.of_real_li Complex.re_clm Complex.re_lm DFunLike.coe
-      LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous
-  re-of_real hf =
-      comp (ContinuousLinearMap.analytic_at Complex.re_clm _)
-        (comp (restrict_scalars hf) (ContinuousLinearMap.analytic_at Complex.of_real_clm _))
-
-  pub im-of_real :
-      {f : ℂ → ℂ} {x : ℝ} (hf : AnalyticAt ℂ f (↑ℂ x)) → AnalyticAt ℝ (λ x. (f (↑ℂ x)).im) x
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.im_clm Complex.im_lm Complex.mul
-      Complex.of_real_am Complex.of_real_clm Complex.of_real_li DFunLike.coe
-      LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous
-  im-of_real {f} {x} hf =
-      comp (ContinuousLinearMap.analytic_at Complex.im_clm (f (↑ℂ x)))
-        (comp (restrict_scalars hf) (ContinuousLinearMap.analytic_at Complex.of_real_clm x))
-
-pub mod AnalyticWithinAt where
-  pub re-of_real : {f : ℂ → ℂ} {s : Set ℝ} {x : ℝ} (hf : AnalyticWithinAt ℂ f (↑ℂ◌ '' s) (↑ℂ x))
-      → AnalyticWithinAt ℝ (λ x. (f (↑ℂ x)).re) s x
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.mul Complex.of_real_am Complex.of_real_clm
-      Complex.of_real_li Complex.re_clm Complex.re_lm DFunLike.coe
-      LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous
-  re-of_real hf =
-      comp
-        (comp (ContinuousLinearMap.analytic_within_at Complex.re_clm _ _) (restrict_scalars hf)
-          (MapsTo.image _ _))
-        (ContinuousLinearMap.analytic_within_at Complex.of_real_clm _ _) (MapsTo.image _ _)
-
-  pub im-of_real : {f : ℂ → ℂ} {s : Set ℝ} {x : ℝ} (hf : AnalyticWithinAt ℂ f (↑ℂ◌ '' s) (↑ℂ x))
-      → AnalyticWithinAt ℝ (λ x. (f (↑ℂ x)).im) s x
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.im_clm Complex.im_lm Complex.mul
-      Complex.of_real_am Complex.of_real_clm Complex.of_real_li DFunLike.coe
-      LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous
-  im-of_real {f} {s} {x} hf =
-      comp
-        (comp (ContinuousLinearMap.analytic_within_at Complex.im_clm _ _) (restrict_scalars hf)
-          (MapsTo.image f _))
-        (ContinuousLinearMap.analytic_within_at Complex.of_real_clm s x) (MapsTo.image ↑ℂ◌ s)
-
-pub mod AnalyticOn where
-  pub re-of_real :
-      {f : ℂ → ℂ} {s : Set ℝ} (hf : AnalyticOn ℂ f (↑ℂ◌ '' s)) → AnalyticOn ℝ (λ x. (f (↑ℂ x)).re) s
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.mul Complex.of_real_am Complex.of_real_clm
-      Complex.of_real_li Complex.re_clm Complex.re_lm DFunLike.coe
-      LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous
-  re-of_real {f} {s} hf =
-      comp
-        (comp (ContinuousLinearMap.analytic_on Complex.re_clm (f '' (↑ℂ◌ '' s)))
-          (restrict_scalars hf) (MapsTo.image f _))
-        (ContinuousLinearMap.analytic_on Complex.of_real_clm s) (MapsTo.image _ s)
-
-  pub im-of_real :
-      {f : ℂ → ℂ} {s : Set ℝ} (hf : AnalyticOn ℂ f (↑ℂ◌ '' s)) → AnalyticOn ℝ (λ x. (f (↑ℂ x)).im) s
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.im_clm Complex.im_lm Complex.mul
-      Complex.of_real_am Complex.of_real_clm Complex.of_real_li DFunLike.coe
-      LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous
-  im-of_real {f} {s} hf =
-      comp
-        (comp (ContinuousLinearMap.analytic_on Complex.im_clm (f '' (↑ℂ◌ '' s)))
-          (restrict_scalars hf) (MapsTo.image f _))
-        (ContinuousLinearMap.analytic_on Complex.of_real_clm s) (MapsTo.image _ s)
-
-pub mod AnalyticOnNhd where
-  pub re-of_real : {f : ℂ → ℂ} {s : Set ℝ} (hf : AnalyticOnNhd ℂ f (↑ℂ◌ '' s))
-      → AnalyticOnNhd ℝ (λ x. (f (↑ℂ x)).re) s
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.mul Complex.of_real_am Complex.of_real_clm
-      Complex.of_real_li Complex.re_clm Complex.re_lm DFunLike.coe
-      LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous
-  re-of_real {f} {s} hf =
-      comp
-        (comp (ContinuousLinearMap.analytic_on_nhd Complex.re_clm _) (restrict_scalars hf)
-          (MapsTo.image f _))
-        (ContinuousLinearMap.analytic_on_nhd Complex.of_real_clm s) (MapsTo.image ↑ℂ◌ s)
-
-  pub im-of_real : {f : ℂ → ℂ} {s : Set ℝ} (hf : AnalyticOnNhd ℂ f (↑ℂ◌ '' s))
-      → AnalyticOnNhd ℝ (λ x. (f (↑ℂ x)).im) s
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.im_clm Complex.im_lm Complex.mul
-      Complex.of_real_am Complex.of_real_clm Complex.of_real_li DFunLike.coe
-      LinearIsometry.to_continuous_linear_map LinearMap.mk_continuous
-  im-of_real {f} {s} hf =
-      comp
-        (comp (ContinuousLinearMap.analytic_on_nhd Complex.im_clm _) (restrict_scalars hf)
-          (MapsTo.image f _))
-        (ContinuousLinearMap.analytic_on_nhd Complex.of_real_clm s) (MapsTo.image ↑ℂ◌ s)
-
-pub analytic_at-log : {x : ℝ} (hx : 𝟘 < x) → AnalyticAt ℝ Real.log x
-analytic_at-log hx =
-    rw (fun_ext λ y. sym (Complex.log-of_real-re y))
-      (AnalyticAt.re-of_real (analytic_at-clog (Complex.of_real-mem-slit_plane.1 hx)))
-
-pub analytic_on_nhd-log : AnalyticOnNhd ℝ Real.log (Set.Ioi 𝟘)
-unfolding AnalyticOnNhdᵖ Set Set.Ioi Set.Unwrapᵖ ◌∈ᵖ◌
-analytic_on_nhd-log = AnalyticOnNhd.fold λ x hx. analytic_at-log (dec hx)
-
-pub analytic_on-log : AnalyticOn ℝ Real.log (Set.Ioi 𝟘)
-analytic_on-log = AnalyticOnNhd.analytic_on analytic_on_nhd-log
-
-pub mod AnalyticAt where
-  pub log : {f : ℝ → ℝ} {x : ℝ} (fa : AnalyticAt ℝ f x) (m : 𝟘 < f x)
-      → AnalyticAt ℝ (λ z. Real.log (f z)) x
-  log fa m = comp (analytic_at-log m) fa
-
-pub mod AnalyticWithinAt where
-  pub log : {f : ℝ → ℝ} {s : Set ℝ} {x : ℝ} (fa : AnalyticWithinAt ℝ f s x) (m : 𝟘 < f x)
-      → AnalyticWithinAt ℝ (λ z. Real.log (f z)) s x
-  log fa m = AnalyticAt.comp-AnalyticWithinAt (analytic_at-log m) fa
-
-pub mod AnalyticOnNhd where
-  pub log : {f : ℝ → ℝ} {s : Set ℝ} (fs : AnalyticOnNhd ℝ f s) (m : (x : ℝ) → x ∈ s → 𝟘 < f x)
-      → AnalyticOnNhd ℝ (λ z. Real.log (f z)) s
-  log fs m = fold λ z n. AnalyticAt.comp (analytic_at-log (m z n)) (AnalyticOnNhd.unfold fs z n)
-
-pub mod AnalyticOn where
-  pub log : {f : ℝ → ℝ} {s : Set ℝ} (fs : AnalyticOn ℝ f s) (m : (x : ℝ) → x ∈ s → 𝟘 < f x)
-      → AnalyticOn ℝ (λ z. Real.log (f z)) s
-  log {f} {s} fs m = fold λ z n.
-      AnalyticWithinAt.comp (AnalyticAt.analytic_within_at (analytic_at-log (m z n)))
-        (AnalyticOn.unfold fs z n) (MapsTo.image f s)
-
-pub iterated_deriv-succ-log : {n : ℕ} {x : ℂ} (hx : x ∈ Complex.slit_plane)
-    → iterated_deriv (n + 1) Complex.log x ≡ (- 𝟙) ^ n * ℕ↑ (n !) * x ^ (- ↑ℤ n - # 1)
-unfolding EventuallyEqᵖ Eventuallyᵖ Set ◌∈ᵖ◌
-iterated_deriv-succ-log {n} {x} hx =
-    let h : deriv Complex.log =ᶠ⟨ 𝓝 x ⟩ ◌⁻¹ =
-      Filter.mp_mem {f = 𝓝 x} (IsOpen.mem-nhds Complex.IsOpen-slit_plane hx)
-        (Filter.univ-mem' {f = 𝓝 x} λ _. dec (in_all λ y. in_eq (Complex.deriv-log (dec y)))) in
-    let e : Path ℤ (-# 1 - ↑ℤ n) (- ↑ℤ n - # 1) = omega (nat_arith, int_arith) in
-    fun_ext⁻ iterated_deriv-succ' x
-    ∙ EventuallyEq.iterated_deriv-eq n h
-    ∙ fun_ext⁻ iterated_deriv-eq-iterate x
-    ∙ iter-deriv-inv n x
-    ∙ ap (λ k. (- 𝟙) ^ n * ℕ↑ (n !) * x ^ k) e
-
-pub mod HasFPowerSeriesAt where
-  pub clog-one :
-      HasFPowerSeriesAt Complex.log
-        (FormalMultilinearSeries.of_scalars {𝕜 = ℂ} ℂ λ n. - (- 𝟙) ^ n / ℕ↑ n)
-        𝟙
-  unfolding Nat.factorial
-  clog-one =
-      subst (λ c. HasFPowerSeriesAt Complex.log (FormalMultilinearSeries.of_scalars ℂ c) 𝟙)
-        (fun_ext go) (AnalyticAt.has_fpower_series_at (analytic_at-clog Complex.one-mem-slit_plane))
+  pub tan-arctan : {z : ℂ} (h₁ : z ≢ I) (h₂ : z ≢ - I) → tan (arctan z) ≡ z
+  unfolding cos sin tan
+  tan-arctan {z} h₁ h₂ =
+      alg (exp (arctan z * I)) (exp (- arctan z * I))
+        (rw (← exp-add, neg-mul, neg-add_cancel) exp-zero)
+        (rw (← exp-add, ← two-mul, hw) (exp-log (div-ne-zero z₁ z₂))) (exp-ne-zero _)
     where
-      key : (a c d : ℂ) → c ≢ 𝟘 → d ≢ 𝟘 → a * c * 𝟙 / (d * c) ≡ - (a * - 𝟙) / d
-      key a c d hc hd = rw (mul-one, mul-neg, mul-one, neg-neg) (mul-div-mul_right a d hc)
+      t : #⟨ ℂ ⟩ 2 ≢ 𝟘
+      t = two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄
 
-      go : (n : ℕ) → iterated_deriv n Complex.log 𝟙 / ℕ↑ (n !) ≡ - (- 𝟙) ^ n / ℕ↑ n
-      go zero =
-          let e : ℕ↑ {R = ℂ} (0 !) ≡ 𝟙 = Nat.cast-one in
-          rw (iterated_deriv-zero {𝕜 = ℂ} {F = ℂ} {f = Complex.log}, Complex.log-one, e,
-            div-one {G = ℂ}, Nat.cast-zero {R = ℂ}, div-zero {G₀ = ℂ})
-      go (suc n) =
-          let e : ℕ↑ {R = ℂ} ((suc n) !) ≡ ℕ↑ (suc n) * ℕ↑ (n !) = Nat.cast-mul (suc n) (n !) in
-          let h₁ : ℕ↑ {R = ℂ} (n !) ≢ 𝟘 =
-            λ h. ne_of_gt (Nat.factorial-pos n) (Nat.cast-eq-zero.0 h) in
-          let hd : ℕ↑ {R = ℂ} (suc n) ≢ 𝟘 =
-            λ h. Nat.cast-add-one-ne-zero n (rw (Nat.cast-add n 1, Nat.cast-one) at h) in
-          rw (iterated_deriv-succ-log {n = n} Complex.one-mem-slit_plane,
-              one-zpow {α = ℂ} ((- (↑ℤ n)) - (# 1)), e, pow-succ (- 𝟙) n)
-            (key ((- 𝟙) ^ n) (ℕ↑ (n !)) (ℕ↑ (suc n)) h₁ hd)
+      z₁ : 𝟙 + z * I ≢ 𝟘
+      z₁ e = h₁ (sym (
+            rw (div-I, neg-one-mul, neg-neg) at
+              ((div-eq_iff I-ne-zero).1 (add-eq-zero_iff_neg-eq.0 e))))
 
-  pub clog-one-add :
-      HasFPowerSeriesAt
-        (λ (x : ℂ). Complex.log (𝟙 + x))
-        (FormalMultilinearSeries.of_scalars {𝕜 = ℂ} ℂ λ n. - (- 𝟙) ^ n / ℕ↑ n)
-        𝟘
-  clog-one-add =
-      let p = FormalMultilinearSeries.of_scalars ℂ λ n. - (- 𝟙) ^ n / ℕ↑ n in
-      let a : (λ (x : ℂ). Complex.log (x - - 𝟙)) ≡ (λ x. Complex.log (𝟙 + x)) =
-        fun_ext λ x. ap Complex.log (by_ring (reify terms) tt) in
-      let b : 𝟙 + - 𝟙 ≡ 𝟘 = by_ring (reify terms) tt in
-      subst (λ x. HasFPowerSeriesAt (λ x. Complex.log (𝟙 + x)) p x) b
-        (subst (λ f. HasFPowerSeriesAt f p (𝟙 + - 𝟙)) a (comp-sub clog-one (- 𝟙)))
+      z₂ : 𝟙 - z * I ≢ 𝟘
+      z₂ e = h₂ (sym (rw (div-I, one-mul) at ((div-eq_iff I-ne-zero).1 (sub-eq-zero.0 e))))
 
-  pub log-one :
-      HasFPowerSeriesAt Real.log
-        (FormalMultilinearSeries.of_scalars {𝕜 = ℝ} ℝ λ n. - (- 𝟙) ^ n / ℕ↑ n)
-        𝟙
-  unfolding AlgHom.to_linear_map Algebra.of_id Complex.mul Complex.mul_aux Complex.neg
-      Complex.of_real_am Complex.of_real_clm Complex.of_real_li Complex.re_clm Complex.re_lm
-      ContinuousLinearMap.comp_continuous_multilinear_map
-      ContinuousLinearMap.comp_formal_multilinear_series
-      ContinuousMultilinearMap.comp_continuous_linear_map ContinuousMultilinearMap.restrict_scalars
-      DFunLike.coe FormalMultilinearSeries.comp_continuous_linear_map
-      FormalMultilinearSeries.of_scalars FormalMultilinearSeries.restrict_scalars
-      LinearIsometry.to_continuous_linear_map LinearMap.comp_multilinear_map LinearMap.mk_continuous
-      MultilinearMap.comp_linear_map MultilinearMap.restrict_scalars
-  log-one = obtain (HasFPowerSeriesAt.unfold clog-one) λ r hp.
-      subst (λ (q : FormalMultilinearSeries ℝ ℝ ℝ). HasFPowerSeriesAt Real.log q 𝟙)
-        (FormalMultilinearSeries.ext λ n. ContinuousMultilinearMap.ext_ring (K n))
-        (HasFPowerSeriesOnBall.has_fpower_series_at (
-          HasFPowerSeriesOnBall.congr
-            (ContinuousLinearMap.comp-HasFPowerSeriesOnBall Complex.re_clm (
-              HasFPowerSeriesOnBall.comp_continuous_linear_map {u = Complex.of_real_clm} {x = 𝟙}
-                (HasFPowerSeriesOnBall.restrict_scalars hp)))
-            (EqOn.fold λ x _. Complex.log-of_real-re x)))
+      two : (L : ℂ) → # 2 * (- I / # 2 * L * I) ≡ L
+      two L =
+          let e : # 2 * (- I / # 2 * L * I) ≡ - (I * I) * L = by_field (reify terms) tt in
+          rw (I-mul-I, neg-neg, one-mul) at e
+
+      hw : # 2 * (arctan z * I) ≡ log ((𝟙 + z * I) / (𝟙 - z * I))
+      hw = unfold arctan in two _
+
+      num : (A B : ℂ)
+          → B * A ≡ 𝟙
+          → A * A * (𝟙 - z * I) ≡ 𝟙 + z * I
+          → (B - A) * I * A * (𝟙 - z * I) ≡ (𝟙 - z * I - (𝟙 + z * I)) * I
+      num A B e h =
+          let e1 : (B - A) * I * A * (𝟙 - z * I) ≡ (B * A * (𝟙 - z * I) - A * A * (𝟙 - z * I)) * I =
+            by_ring (reify terms) tt in
+          rw (e, one-mul, h) at e1
+
+      den : (A B : ℂ)
+          → B * A ≡ 𝟙
+          → A * A * (𝟙 - z * I) ≡ 𝟙 + z * I
+          → (A + B) * A * (𝟙 - z * I) ≡ 𝟙 + z * I + (𝟙 - z * I)
+      den A B e h =
+          let e2 : (A + B) * A * (𝟙 - z * I) ≡ A * A * (𝟙 - z * I) + B * A * (𝟙 - z * I) =
+            by_ring (reify terms) tt in
+          rw (h, e, one-mul) at e2
+
+      fin : (𝟙 - z * I - (𝟙 + z * I)) * I / (𝟙 + z * I + (𝟙 - z * I)) ≡ z
+      fin =
+          let d : 𝟙 + z * I + (𝟙 - z * I) ≡ # 2 = by_ring (reify terms) tt in
+          let n : (𝟙 - z * I - (𝟙 + z * I)) * I ≡ - (I * I) * z * # 2 = by_ring (reify terms) tt in
+          rw d ((div-eq_iff t).1 (rw (I-mul-I, neg-neg, one-mul) at n))
+
+      alg : (A B : ℂ)
+          → B * A ≡ 𝟙
+          → A * A ≡ (𝟙 + z * I) / (𝟙 - z * I)
+          → A ≢ 𝟘
+          → (B - A) * I / # 2 / ((A + B) / # 2) ≡ z
+      alg A B p q r =
+          let s : A * A * (𝟙 - z * I) ≡ 𝟙 + z * I = rw q (div-mul_cancel₀ _ z₂) in
+          rw (div-div-eq-mul-div, div-mul_cancel₀ _ t, ← mul-div-mul_right _ _ r,
+              ← mul-div-mul_right _ _ z₂, num A B p s, den A B p s)
+            fin
+
+  -- `cos z` is nonzero when the bounds in `Complex.arctan-tan` are met (`z` lies in the vertical
+  -- strip -π / 2 < re z < π / 2 and `z ≢ ↑ℂ π / # 2`).
+  pub cos-ne-zero_of_arctan_bounds :
+      {z : ℂ} (h₀ : z ≢ ↑ℂ π / # 2) (h₁ : - (π / # 2) < z.re) (h₂ : z.re ≤ π / # 2) → cos z ≢ 𝟘
+  cos-ne-zero_of_arctan_bounds {z} h₀ h₁ h₂ = cos-ne-zero_iff.1 λ k e.
+      let q : (# 2 * ℤ↑ k + 𝟙) * ↑ℂ π / # 2 ≡ ↑ℂ ((# 2 * ℤ↑ k + 𝟙) * π / # 2) =
+        simp (of_real-div, of_real-mul, of_real-add, of_real-int_cast) refl in
+      let hr : z.re ≡ (# 2 * ℤ↑ k + 𝟙) * π / # 2 = ap (λ (w : ℂ). w.re) (e ∙ q) in
+      let hp : 𝟘 < π / # 2 = div-pos Real.pi-pos (
+        Positivity.pos_of_IsNat ⦃ntA = mathlib.Basic.Real.Basic.Real.nontrivial⦄
+          (NormNum.IsNat.of_nat ℝ refl) refl) in
+      let h2 : # 2 * ℤ↑ k + 𝟙 ≤ 𝟙 =
+        (mul-le-mul_iff_of_pos_right hp).0
+          (rw (← one-mul (π / # 2), mul-div_assoc {G = ℝ}) at (rw hr at h₂)) in
+      let h1 : - 𝟙 < # 2 * ℤ↑ k + 𝟙 =
+        (mul-lt-mul_iff_of_pos_right hp).0
+          (rw (mul-div_assoc {G = ℝ}, neg-eq-neg-one-mul (π / # 2)) at (rw hr at h₁)) in
+      let a1 : ℤ↑ k ≤ 𝟘 = linarith (over_field ℝ ⨾ h2) (reify terms) found tt in
+      let a2 : - 𝟙 < ℤ↑ k = linarith (over_field ℝ ⨾ h1) (reify terms) found tt in
+      let b1 : k ≤ 𝟘 = (Int.cast-le {R = ℝ} ⦃h = NeZero.char_zero_one⦄).0 (rw Int.cast-zero a1) in
+      let b2 : - # 1 < k =
+        (Int.cast-lt {R = ℝ} ⦃h = NeZero.char_zero_one⦄).0 (rw (Int.cast-neg, Int.cast-one) a2) in
+      let k0 : k ≡ 𝟘 = omega (nat_arith, int_arith) in
+      let r : (# 2 * 𝟘 + 𝟙) * ↑ℂ π / # 2 ≡ ↑ℂ π / # 2 = by_field (reify terms) tt in
+      let f : (# 2 * ℤ↑ k + 𝟙) * ↑ℂ π / # 2 ≡ ↑ℂ π / # 2 = rw (k0, Int.cast-zero) r in h₀ (e ∙ f)
+
+  pub arctan-tan : {z : ℂ} (h₀ : z ≢ ↑ℂ π / # 2) (h₁ : - (π / # 2) < z.re) (h₂ : z.re ≤ π / # 2)
+      → arctan (tan z) ≡ z
+  unfolding arctan tan
+  arctan-tan {z} h₀ h₁ h₂ =
+      let c = cos z in
+      let s = sin z in
+      let i = I in
+      let h : c ≢ 𝟘 = cos-ne-zero_of_arctan_bounds h₀ h₁ h₂ in
+      let p : (𝟙 + s / c * i) * c ≡ c + s * i =
+        field_simp (in_field ℂ ⨾ h) (reify terms) found tt in
+      let q : (𝟙 - s / c * i) * c ≡ c - s * i =
+        field_simp (in_field ℂ ⨾ h) (reify terms) found tt in
+      let u : c - s * i ≡ c + - s * i = by_ring (reify terms) tt in
+      let t : c - s * i ≡ exp (- z * i) =
+        u ∙ ap₂ (λ a b. a + b * i) (sym (cos-neg z)) (sym (sin-neg z)) ∙ sym (exp-mul-I (- z)) in
+      let r : z * i - - z * i ≡ # 2 * (i * z) = by_ring (reify terms) tt in
+      let m : (# 2 * (i * z)).im ≡ # 2 * z.re =
+        ap (λ w. w.im) (mul_left_comm (# 2) i z) ∙ I-mul-im (# 2 * z) ∙ re-of_real-mul (# 2) z in
+      let k : - i / # 2 * (# 2 * (i * z)) ≡ - (i * i) * z = by_field (reify terms) tt in
+      ap (λ w. - i / # 2 * log w)
+        (sym (mul-div-mul_right (𝟙 + s / c * i) (𝟙 - s / c * i) h)
+          ∙ ap₂ ◌/◌ p q
+          ∙ ap₂ ◌/◌ (sym (exp-mul-I z)) t
+          ∙ sym (exp-sub (z * i) (- z * i))
+          ∙ ap exp r)
+      ∙ ap (λ w. - i / # 2 * w)
+          (log-exp (rw m (linarith (over_field ℝ ⨾ h₁) (reify terms) found tt))
+            (rw m (linarith (over_field ℝ ⨾ h₂) (reify terms) found tt)))
+      ∙ k
+      ∙ ap (λ w. - w * z) I-mul-I
+      ∙ ap (◌* z) (neg-neg 𝟙)
+      ∙ one-mul z
+
+  pub of_real-arctan : (x : ℝ) → ↑ℂ (Real.arctan x) ≡ arctan (↑ℂ x)
+  of_real-arctan x = sym (
+      rw (← of_real-tan, Real.tan-arctan) at
+        (arctan-tan {z = ↑ℂ (Real.arctan x)}
+          (λ e. ne_of_lt (Real.arctan-lt-pi-div-two x) (of_real_inj.0 (rw (← of_real-div) at e)))
+          (Real.neg-pi-div-two-lt-arctan x) (le_of_lt (Real.arctan-lt-pi-div-two x))))
+
+  -- The argument of `𝟙 + z` for `z` in the open unit disc is always in
+  -- `Set.Ioo (- (π / # 2)) (π / # 2)`.
+  pub arg-one-add-mem-Ioo : {z : ℂ} (hz : ‖ z ‖ < 𝟙) → arg (𝟙 + z) ∈ Set.Ioo (- (π / # 2)) (π / # 2)
+  arg-one-add-mem-Ioo {z} hz = Set.mem-Ioo.1 (abs-lt.0 (abs-arg-lt-pi-div-two_iff.1 (or_inl (
+        rw (add-re, one-re)
+          (linarith (over_field ℝ ⨾ (abs-lt.0 (lt_of_le_of_lt (abs-re-le-norm z) hz)).0)
+            (reify terms) found tt)))))
+
+  -- We can combine the logs in `log (𝟙 + z * I) + - log (𝟙 - z * I)` into one.
+  -- This is only used in `Complex.HasSum-arctan`.
+  pub HasSum-arctan_aux : {z : ℂ} (hz : ‖ z ‖ < 𝟙)
+      → log (𝟙 + z * I) + - log (𝟙 - z * I) ≡ log ((𝟙 + z * I) / (𝟙 - z * I))
+  unfolding Set Set.Ioc Set.Ioo ◌∈ᵖ◌
+  HasSum-arctan_aux {z} hz =
+      let h₁ : ‖ z * I ‖ < 𝟙 = rw (norm-mul, norm-I, mul-one {M = ℝ}) hz in
+      let h₂ : ‖ - (z * I) ‖ < 𝟙 = rw (norm-neg (z * I)) h₁ in
+      let z₁ = mem-slit_plane_iff_arg.0 (mem-slit_plane_of_norm-lt-one h₁) in
+      let z₂ =
+        rw (← sub-eq-add-neg) at (mem-slit_plane_iff_arg.0 (mem-slit_plane_of_norm-lt-one h₂)) in
+      let hc : ¬ El (arg (𝟙 - z * I) ≡ᵖ π) = λ e. z₂.0 (out_eq e) in
+      let b₁ = arg-one-add-mem-Ioo h₁ in
+      let b₃ : arg (𝟙 - z * I) ∈ Set.Ioo (- (π / # 2)) (π / # 2) =
+        rw (← sub-eq-add-neg {G = ℂ}) at (arg-one-add-mem-Ioo h₂) in
+      let b₄ : arg (𝟙 - z * I) ∈ Set.Ioo (- (π / # 2)) (- (- (π / # 2))) =
+        rw (neg-neg {G = ℝ}) b₃ in
+      let b₂ : arg ((𝟙 - z * I) ⁻¹) ∈ Set.Ioo (- (π / # 2)) (π / # 2) =
+        rw (arg-inv, ite-eq_right hc) (Set.neg-mem-Ioo_iff.1 b₄) in
+      rw (← log-inv (𝟙 - z * I) z₂.0, div-eq-mul-inv)
+        (sym (
+          (log-mul-eq-add-log_iff z₁.1 λ e. z₂.1 (inv-eq-zero.0 e)).1 (
+            in_and (linarith (over_field ℝ ⨾ b₁ ⬝₀ ⨾ b₂ ⬝₀) (reify terms) found tt)
+              (linarith (over_field ℝ ⨾ b₁ ⬝₁ ⨾ b₂ ⬝₁) (reify terms) found tt))))
+
+  -- The power series expansion of `arctan`, valid on the open unit disc.
+  pub HasSum-arctan : {z : ℂ} (hz : ‖ z ‖ < 𝟙)
+      → HasSumᵘ (λ (n : ℕ). (- 𝟙) ^ n * z ^ (2 * n + 1) / ℕ↑ (2 * n + 1)) (arctan z)
+  unfolding arctan DFunLike.coe Nat.div_mod_equiv
+  HasSum-arctan {z} hz =
+      let h₁ : ‖ z * Complex.I ‖ < 𝟙 = rw (norm-mul, norm-I, mul-one {M = ℝ}) hz in
+      let F : ℕ × Fin 2 → ℂ = λ p.
+        let n = p.0 * 2 + p.1.val in
+        - Complex.I
+        / # 2
+        * ((- 𝟙) ^ (n + 1) * (z * Complex.I) ^ n / ℕ↑ n + (z * Complex.I) ^ n / ℕ↑ n) in
+      let t : HasSumᵘ F (arctan z) = (Equiv.HasSum-iff (Equiv.symm (Nat.div_mod_equiv 2))).1 (
+        rw (HasSum-arctan_aux hz) at (
+          HasSum.mul_left (- Complex.I / # 2)
+            (HasSum.add (HasSum-taylor_series-log h₁) (HasSum-taylor_series-neg-log h₁)))) in
+      HasSum.prod_fiberwise t λ k.
+        let hy : (z * Complex.I) ^ (k * 2 + 1) ≡ z ^ (k * 2 + 1) * (Complex.I * (- 𝟙) ^ k) =
+          rw (mul-pow, pow-succ' Complex.I, Nat.mul_comm k 2, pow-mul Complex.I 2 k, I-sq) refl in
+        let e : ∑ (λ c. F (k, c)) ≡ (- 𝟙) ^ k * z ^ (2 * k + 1) / ℕ↑ (2 * k + 1) =
+          rw (Fin.sum-univ-two, Nat.mul_comm 2 k)
+            (H (Odd.neg-one-pow (Even.add-one (Even.fold (∣ (k, omega nat_arith) ∣₁))))
+              (Even.neg-one-pow (Even.fold (∣ (k + 1, omega nat_arith) ∣₁))) I-mul-I hy) in
+        subst (HasSumᵘ λ c. F (k, c)) e
+          (HasSum.fintype (λ c. F (k, c)) (SummationFilter.unconditional (Fin 2)))
     where
-      N : (m : ℕ) → ((- 𝟙ℂ) ^ m).re ≡ (- 𝟙) ^ m
-      N m = rw (← Complex.of_real-one, ← Complex.of_real-neg 𝟙, ← Complex.of_real-pow (- 𝟙) m,
-          Complex.of_real-re)
+      H : {I x y N M s u v w : ℂ}
+          → s ≡ - 𝟙
+          → u ≡ 𝟙
+          → I * I ≡ - 𝟙
+          → y ≡ w * (I * v)
+          → - I / # 2 * (s * x / N + x / N) + - I / # 2 * (u * y / M + y / M) ≡ v * w / M
+      H {I} {x} {y} {N} {M} {v} {w} hs hu hI hy =
+          let g : - I * (w * (I * v)) ≡ v * w =
+            rw (← one-mul (v * w), ← neg-neg (𝟙 {α = ℂ}), ← hI) (by_ring (reify terms) tt) in
+          rw (hs, hu, neg-one-mul x, neg-div N x, neg-add_cancel (x / N), mul-zero (- I / # 2),
+              one-mul y, zero-add (- I / # 2 * (y / M + y / M)), ← two-mul (y / M),
+              ← mul_assoc (- I / # 2) (# 2) (y / M),
+              div-mul_cancel₀ (- I) (two-ne-zero ⦃onα = _⦄ ⦃h = CharZero.NeZero-two⦄), hy,
+              ← mul-div_assoc (- I) (w * (I * v)) M, g)
+            refl
 
-      K : (m : ℕ)
-          → (⟦ FormalMultilinearSeries.of_scalars {𝕜 = ℂ} ℂ (λ k. - (- 𝟙) ^ k / ℕ↑ k) m ⟧
-              λ _. ↑ℂ 𝟙).re
-            ≡ ⟦ FormalMultilinearSeries.of_scalars {𝕜 = ℝ} ℝ (λ k. - (- 𝟙) ^ k / ℕ↑ k) m ⟧ λ _. 𝟙
-      K m =
-          ap (λ (z : ℂ). z.re)
-            (FormalMultilinearSeries.apply_eq-prod-smul-coeff
-                {p = FormalMultilinearSeries.of_scalars {𝕜 = ℂ} ℂ λ k. - (- 𝟙) ^ k / ℕ↑ k}
-              ∙ ap₂ (λ (a b : ℂ). ◌•◌ {M = ℂ} a b)
-                  (ap (λ (f : Fin m → ℂ). ∏ f) (fun_ext λ _. Complex.of_real-one)
-                    ∙ Finset.prod-const-one)
-                  FormalMultilinearSeries.coeff-of_scalars
-              ∙ smul-eq-mul _ _
-              ∙ one-mul (- (- 𝟙ℂ) ^ m / ℕ↑ m))
-          ∙ Complex.div-nat_cast-re (- (- 𝟙ℂ) ^ m) m
-          ∙ ap (◌/ ℕ↑ m) (Complex.neg-re ((- 𝟙ℂ) ^ m) ∙ ap (λ t. - t) (N m))
-          ∙ sym (
-              FormalMultilinearSeries.apply_eq-prod-smul-coeff
-                {p = FormalMultilinearSeries.of_scalars {𝕜 = ℝ} ℝ λ k. - (- 𝟙) ^ k / ℕ↑ k}
-              ∙ ap₂ (λ (a b : ℝ). ◌•◌ {M = ℝ} a b) Finset.prod-const-one
-                  FormalMultilinearSeries.coeff-of_scalars
-              ∙ smul-eq-mul _ _
-              ∙ one-mul _)
-
-  pub log-one-add :
-      HasFPowerSeriesAt
-        (λ (x : ℝ). Real.log (𝟙 + x))
-        (FormalMultilinearSeries.of_scalars {𝕜 = ℝ} ℝ λ n. - (- 𝟙) ^ n / ℕ↑ n)
-        𝟘
-  log-one-add =
-      let p = FormalMultilinearSeries.of_scalars ℝ λ n. - (- 𝟙) ^ n / ℕ↑ n in
-      let e : (λ (z : ℝ). Real.log (z - - 𝟙)) ≡ (λ x. Real.log (𝟙 + x)) =
-        fun_ext λ x. ap Real.log (by_ring (reify terms) tt) in
-      let e₂ : 𝟙 + - 𝟙 ≡ 𝟘 = by_ring (reify terms) tt in
-      subst (λ x. HasFPowerSeriesAt (λ x. Real.log (𝟙 + x)) p x) e₂
-        (subst (λ f. HasFPowerSeriesAt f p (𝟙 + - 𝟙)) e (comp-sub log-one (- 𝟙)))
+pub mod Real where
+  -- The power series expansion of `Real.arctan`, valid on -1 < x < 1.
+  pub HasSum-arctan : {x : ℝ} (hx : ‖ x ‖ < 𝟙)
+      → HasSumᵘ (λ (n : ℕ). (- 𝟙) ^ n * x ^ (2 * n + 1) / ℕ↑ (2 * n + 1)) (arctan x)
+  HasSum-arctan {x} hx = Complex.HasSum-of_real.0 (
+      simp (Complex.of_real-div, Complex.of_real-mul, Complex.of_real-pow, Complex.of_real-neg,
+          Complex.of_real-arctan)
+        (Complex.HasSum-arctan (rw (← Complex.norm_real x) at hx)))
 
 -- ── rulesets
-pub ruleset fun_prop = (AnalyticAt.re-of_real, analytic_at-clog, analytic_at-log, AnalyticAt.cpow,
-    AnalyticAt.log, AnalyticAt.clog, AnalyticAt.im-of_real)
+pub ruleset simps = (Complex.of_real-arctan)

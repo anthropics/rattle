@@ -1,114 +1,157 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Running one instruction of the prologue, and going on.
+-- An operation that goes by the base register does what the one by the stack pointer does.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌
-from Rattle.o3_bytes.specs.Behaves use From, arrived, branching
-from Rattle.o3_emission.specs.Internal.Setup use Setup, ShownAt, address_at, scene
-from Rattle.o3_emission.specs.Lemmas.Positions use BehavesAt, IsKept, kept_behaves
-from Rattle.o3_emission.specs.Lemmas.Runs use granted, runs_then
-from Rattle.o3_emission.specs.Lemmas.Single.Bumping use Bumped, bump, bumps_down, bumps_from
-from Rattle.o3_emission.specs.Lemmas.Single.Instructions use run
-from Rattle.o3_emission.specs.Lemmas.Stepping use runs_effect
-from Rattle.o3_emission.specs.Rewritten use operation
-from Rattle.o3_interface.specs.Emitted use Runs
-from Rattle.x64.specs.Exec use imm_val
-from Rattle.x64.specs.State use Core, State, rsp
-from Rattle.x64.specs.Values use alu_val, holds
-from Rattle.x64.types use AluOp, Cond, Imm, Op-Type as Op
-from Rattle.x64_layout_theory.specs.Laid use Bumps, Op_at
-from Rattle.x64_layout_theory.specs.Lemmas.Items use Writes
-from Rattle.x86_processor.specs.Instruction use Registers
-from RattleFunction.Processor use Cpu
-from RattleIntegers.Integer use ℤ
-from RattleLemmas.Processor use IsWellFormed, at
-from RattleLemmas.Widths use w64
-from std.Bool use Bool, cond, false, ◌&&◌
-from std.Logic use inr, ◌⊎◌
-from std.Option use Option, some
-from std.Path use refl, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.machine.specs.Sizes use factor
+from Rattle.machine.types use Size
+from Rattle.o3_emission.specs.Lemmas.Single.Shifting use
+    IsOffFrame, ReadsOffFrame, WritesOffFrame, past_lower
+from Rattle.o3_emission.specs.Stances use
+    Both, IsRebased, RebasesAddress, RebasesSource, RebasesTarget, SameOr, base_register, sets_base
+from Rattle.x64.specs.Exec use Dst, Src, exec_op, meaning
+from Rattle.x64.specs.State use Core, address, rsp
+from Rattle.x64.types use Coding, Mem-Type as Mem, Op-Type as Op
+from Rattle.x64_layout_theory.specs.Agrees use ran_op
+from Rattle.x64_layout_theory.specs.Laid use Each
+from RattleIntegers.Integer use pos
+from RattleLemmas.Instructions use
+    address_of, mem, perform, read, read_all, to_mem, write, write_all
+from RattleLemmas.Proofs.Memory use update_same
+from RattleLemmas.Words use displace
+from std.Bool use false≢true, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some, some-injective
+from std.Path use ap, ap₂, fun_ext, refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (it : Setup) (readable writable : ℕ → Bool) (Goal : Cpu Registers → Type 0) where
-  -- From every state that shows this core at this address, the code gets to the goal.
-  pub record Leads (address : ℕ) (core : Core) : Type 0 where
-    pub out : (count : ℕ) (cpu : Cpu Registers)
-        → ShownAt it address core cpu
-        → Runs (scene it) readable writable (λ _. Goal) count cpu
+mod _ (base : ℕ) (registers : ℕ → ℕ) (has_base : registers rsp + base ≡ registers base_register)
+    (small : base < 2 ^ 32) where
+  same_address :
+      (old new : Mem) → RebasesAddress base old new → address registers new ≡ address registers old
+  same_address (Mem.Base _ (pos old)) (Mem.Base _ new) (is_rsp, is_base, lower) =
+      rw (is_rsp, is_base, ← has_base) (past_lower (registers rsp) base old new small lower)
+  same_address (Mem.Indexed _ index scale (pos old)) (Mem.Indexed _ _ _ new)
+        (is_rsp, is_base, (at, by), lower) =
+      let scaled = registers index.n * factor scale in
+      let regrouped : registers base_register + scaled ≡ registers rsp + scaled + base =
+        omega only has_base in
+      rw (at, by, is_rsp, is_base, regrouped)
+        (past_lower (registers rsp + scaled) base old new small lower)
+  same_address _ _ never = absurd never
 
-mod _ {it : Setup} {readable writable : ℕ → Bool} {Goal : Cpu Registers → Type 0} where
-  leads_by : {here : ℕ} {core : Core} (effect : Core → Option State) (next : ℕ) (after : Core)
-      → From it.x86.machine it.x86.setting.image here effect
-      → IsWellFormed core
-      → effect (granted it readable writable core)
-        ≡ some (at next (granted it readable writable after))
-      → Leads it readable writable Goal next after
-      → Leads it readable writable Goal here core
-  leads_by {here} {core} effect next after from fits ran rest = record {
-    out = λ count cpu shown.
-        runs_then
-          (runs_effect it readable writable here next count core cpu fits shown effect after from
-            ran)
-          λ more later _ (_, there). rest.out more later there;
-  }
+  same_write : (old new : Dst)
+      → SameOr base (RebasesTarget base) old new
+      → (core : Core) (value : ℕ) → write registers core new value ≡ write registers core old value
+  same_write _ _ (inl same) _ _ = rw same refl
+  same_write (to_mem old _) (to_mem new _) (inr (same, rebases)) _ _ =
+      rw (same, same_address old new rebases) refl
+  same_write _ _ (inr never) _ _ = absurd never
 
-  pub leads_by_line : {core : Core} (line : ℕ) (written : Op) (after : Core)
-      → BehavesAt it line (operation written)
-      → IsWellFormed core
-      → run written (it.address (suc line)) (granted it readable writable core)
-        ≡ some (at (it.address (suc line)) (granted it readable writable after))
-      → Leads it readable writable Goal (it.address (suc line)) after
-      → Leads it readable writable Goal (it.address line) core
-  leads_by_line line written after behaves =
-      leads_by (run written (it.address (suc line))) (it.address (suc line)) after behaves.0
+  same_writes : (old new : List Dst)
+      → Both (SameOr base (RebasesTarget base)) old new
+      → write_all registers new ≡ write_all registers old
+  same_writes [] [] _ = refl
+  same_writes (old ∷ rest) (new ∷ more) (first, others) = fun_ext (elim [
+    | [] ↦ refl
+    | value ∷ values ↦
+        fun_ext λ core. rw (same_write old new first core value, same_writes rest more others) refl
+  ])
+  same_writes _ _ never = absurd never
 
-  pub leads_by_branch :
-      {here : ℕ} {core : Core} (by_stub : Bool) (condition : Cond) (target next : ℕ) (taken : Bool)
-      → From it.x86.machine it.x86.setting.image here (branching by_stub target condition next)
-      → IsWellFormed core
-      → holds condition core.flags ≡ some taken
-      → Leads it readable writable Goal
-          (cond taken target next)
-          (arrived (by_stub && taken) target core)
-      → Leads it readable writable Goal here core
-  leads_by_branch {core} by_stub condition target next taken from fits answer =
-      leads_by (branching by_stub target condition next) (cond taken target next)
-        (arrived (by_stub && taken) target core) from fits (rw answer)
+mod _ (base : ℕ) (core : Core) (has_base : core.gpr rsp + base ≡ core.gpr base_register)
+    (small : base < 2 ^ 32) where
+  same_read :
+      (old new : Src) → SameOr base (RebasesSource base) old new → read core new ≡ read core old
+  same_read _ _ (inl same) = rw same refl
+  same_read (mem old _) (mem new _) (inr (same, rebases)) =
+      rw (same, same_address base core.gpr has_base small old new rebases) refl
+  same_read (address_of old) (address_of new) (inr rebases) =
+      rw (same_address base core.gpr has_base small old new rebases) refl
+  same_read _ _ (inr never) = absurd never
 
-  pub leads_by_bump : {here : ℕ} {core : Core} (kind : AluOp) (amount : ℤ) (next new_rsp : ℕ)
-      → Writes kind
-      → From it.x86.machine it.x86.setting.image here (run (bump kind amount) next)
-      → IsWellFormed core
-      → alu_val kind 0 w64 (core.gpr rsp) (imm_val (Imm.I64 amount)) ≡ new_rsp
-      → ((after : Core) → Bumped new_rsp core after → Leads it readable writable Goal next after)
-      → Leads it readable writable Goal here core
-  leads_by_bump {here} {core} kind amount next _ writes from fits value rest = record {
-    out = λ count cpu shown.
-        bumps_from it core cpu fits here next kind amount writes from shown
-          λ more later after _ bumped. (rest after (rw value at bumped)).out more later;
-  }
+  same_reads : (old new : List Src)
+      → Both (SameOr base (RebasesSource base)) old new
+      → read_all core new ≡ read_all core old
+  same_reads [] [] _ = refl
+  same_reads (old ∷ rest) (new ∷ more) (first, others) =
+      rw (same_read old new first, same_reads rest more others) refl
+  same_reads _ _ never = absurd never
 
-  mod _ {i : ℕ} {core : Core} (is_alone : (0 < i) ⊎ (it.rewritten.is_late ≡ false))
-      (kept : IsKept it i) (fits : IsWellFormed core) where
-    pub leads_by_item : (written : Op) (after : Core)
-        → Op_at it.items i written
-        → run written (address_at it (suc i)) (granted it readable writable core)
-          ≡ some (at (address_at it (suc i)) (granted it readable writable after))
-        → Leads it readable writable Goal (address_at it (suc i)) after
-        → Leads it readable writable Goal (address_at it i) core
-    leads_by_item written after item =
-        leads_by (run written (address_at it (suc i))) (address_at it (suc i)) after
-          (kept_behaves it i kept item (inr is_alone)) fits
+  performs : (old new : Op) → IsRebased base old new → exec_op new core ≡ exec_op old core
+  unfolding perform
+  performs old new alike =
+      rw (same_reads _ _ alike.reads, alike.computes,
+          same_writes base core.gpr has_base small _ _ alike.writes)
+        refl
 
-    pub leads_down : {amount j : ℕ} (new_rsp : ℕ)
-        → new_rsp + amount ≡ core.gpr rsp
-        → Bumps it.items AluOp.Sub i amount j
-        → ((after : Core)
-            → Bumped new_rsp core after
-            → Leads it readable writable Goal (address_at it j) after)
-        → Leads it readable writable Goal (address_at it i) core
-    leads_down new_rsp sum bumps rest = record {
-      out = λ count cpu shown.
-          bumps_down it core cpu fits new_rsp is_alone kept sum bumps shown
-            λ more later after _ bumped. (rest after bumped).out more later;
-    }
+  pub ran_rebased : (coding : Coding) (old new : Op)
+      → IsRebased base old new
+      → ran_op coding new core ≡ ran_op coding old core
+  ran_rebased Coding.Vex old new alike = performs old new alike
+  ran_rebased Coding.Plain old new alike = rw (performs old new alike) refl
+
+pub setting_sets : (base : ℕ) (coding : Coding) (own : Op) (core after : Core)
+    → sets_base base own ≡ true
+    → core.gpr rsp + base < 2 ^ 64
+    → ran_op coding own core ≡ some after
+    → after.gpr base_register ≡ core.gpr rsp + base
+unfolding perform meaning
+setting_sets base coding (Op.Lea Size.S64 to (Mem.Base from (pos distance))) core after sets small
+      ran =
+    let is_own : (to.n ≡ base_register) × (from.n ≡ rsp) × (distance ≡ base) = grind_qf only sets in
+    let by_coding : (it : Coding)
+        → ran_op it (Op.Lea Size.S64 to (Mem.Base from (pos distance))) core ≡ some after
+        → after.gpr to.n ≡ displace (core.gpr from.n) (pos distance) =
+      elim [
+        | Coding.Plain ↦ λ did.
+            ap (λ (it : Core). it.gpr to.n) (sym (some-injective _ _ did))
+            ∙ update_same core.gpr to.n _
+        | Coding.Vex ↦ λ did.
+            ap (λ (it : Core). it.gpr to.n) (sym (some-injective _ _ did))
+            ∙ update_same core.gpr to.n _
+      ] in
+    omega only (rw (is_own.0, is_own.1, is_own.2) at (by_coding coding ran), small)
+setting_sets _ _ _ _ _ never _ _ = absurd (false≢true never)
+
+-- ## Operations with no operand in the frame
+
+mod _ (base : ℕ) where
+  is_on_frame : (old new : Mem) → RebasesAddress base old new → ¬ IsOffFrame old
+  is_on_frame (Mem.Base _ (pos _)) (Mem.Base _ _) rebases other = other rebases.0
+  is_on_frame (Mem.Indexed _ _ _ (pos _)) (Mem.Indexed _ _ _ _) rebases other = other rebases.0
+  is_on_frame _ _ never _ = absurd never
+
+  source_stays : (old new : Src) → RebasesSource base old new → ¬ ReadsOffFrame old
+  source_stays (mem old _) (mem new _) rebases = is_on_frame old new rebases.1
+  source_stays (address_of old) (address_of new) rebases = is_on_frame old new rebases
+  source_stays _ _ never = absurd never
+
+  target_stays : (old new : Dst) → RebasesTarget base old new → ¬ WritesOffFrame old
+  target_stays (to_mem old _) (to_mem new _) rebases = is_on_frame old new rebases.1
+  target_stays _ _ never = absurd never
+
+  all_stay :
+      {A : Type 0} (IsOff : A → Type 0) (Rebases : A → A → Type 0)
+      (apart : (old new : A) → Rebases old new → ¬ IsOff old) (old new : List A)
+      → Each IsOff old
+      → Both (SameOr base Rebases) old new
+      → new ≡ old
+  all_stay _ _ _ [] [] _ _ = refl
+  all_stay IsOff Rebases apart (_ ∷ rest) (_ ∷ more) (_, offs) (inl same, others) =
+      ap₂ ◌∷◌ same (all_stay IsOff Rebases apart rest more offs others)
+  all_stay _ _ apart (old ∷ _) (new ∷ _) (off, _) (inr rebases, _) =
+      absurd (apart old new rebases off)
+  all_stay _ _ _ _ _ _ never = absurd never
+
+  pub rebased_is_same : (old new : Op)
+      → Each ReadsOffFrame (meaning old).reads × Each WritesOffFrame (meaning old).writes
+      → IsRebased base old new
+      → meaning new ≡ meaning old
+  rebased_is_same old new (reads_off, writes_off) alike =
+      let reads =
+        all_stay ReadsOffFrame (RebasesSource base) source_stays _ _ reads_off alike.reads in
+      let writes =
+        all_stay WritesOffFrame (RebasesTarget base) target_stays _ _ writes_off alike.writes in
+      λ i. record { reads = reads i; writes = writes i; run = alike.computes i }

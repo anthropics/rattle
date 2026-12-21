@@ -2,42 +2,47 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.Fault
+public import X86.Msr.MsrSpec
+public import X86.Msr.Masks
 
-/-! Masks for system registers. -/
+/-! The MSRs that set up URDMSR, UWRMSR and ENQCMD. SDM 4 Table 2-2. -/
 
 @[expose] public section
-namespace X86
-
-/-- The bits whose feature is present. -/
-def CpuModel.bitsFor (c : CpuModel) (bits : List (Nat × Feature)) : Bits 64 :=
-  Bits.ofFlags 64 (bits.map fun x => (x.1, c.has x.2))
-
-/-- A physical address whose low `zeros` bits are clear. -/
-def CpuModel.aligned (c : CpuModel) (zeros : Nat) (a : Bits 64) : Bool :=
-  a.field 0 zeros == 0 && a >>> c.physBits == 0#64
-
-namespace Insn
+namespace X86.Insn
 open Sem
 
-/-- Clear the `unused` bits of a value written to an MSR; Intel faults if any is set. -/
-def dropUnused (v unused : Bits 64) : Sem (Bits 64) := do
-  gpIf (v &&& unused != 0#64 && (← quirk .msrBitsReserved))
-  pure (v &&& ~~~unused)
+inductive MiscMsr | userMsrCtl | pasid
 
-def everyBit : Bits 64 := Bits.allOnes 64
+namespace MiscMsr
 
-def high32 : Bits 64 := everyBit <<< 32
+def ofIndex (index : Bits 32) : Option MiscMsr :=
+  [(0x1C#32, userMsrCtl), (0xD93#32, pasid)].lookup index
 
-def bitsBelow (n : Nat) : Bits 64 := ~~~(everyBit <<< n)
+def feature : MiscMsr → Feature
+  | userMsrCtl => .userMsr
+  | pasid => .enqcmd
 
-def bitsAt (positions : List Nat) : Bits 64 := Bits.ofFlags 64 (positions.map fun i => (i, true))
+def read (r : Regs) : MiscMsr → Bits 64
+  | userMsrCtl => r.userMsrCtl
+  | pasid => r.pasid
 
-def anyWithin (bits : Bits 64) : Sem (Bits 64) := do return (← anyBits 64) &&& bits
+def assign (r : Regs) (v : Bits 64) : MiscMsr → Regs
+  | userMsrCtl => { r with userMsrCtl := v }
+  | pasid => { r with pasid := v }
 
-/-- `v` with any of `bits` flipped. -/
-def disturb (bits v : Bits 64) : Sem (Bits 64) :=
-  if bits == 0#64 then pure v else do pure (v ^^^ (← anyWithin bits))
+/-- The identifier and its valid bit. -/
+def pasidBits : Bits 64 := bitsBelow 20 ||| bitsAt [31]
 
-end Insn
-end X86
+def admit (c : CpuModel) (v : Bits 64) : MiscMsr → Sem Unit
+  | userMsrCtl => gpIf (!c.canonical v || v.slice 1 11 != 0#11)
+  | pasid => gpIf (!Bits.subsetOf v pasidBits)
+
+def write (reg : MiscMsr) (v : Bits 64) : Sem Unit := do
+  reg.admit (← cpu) v
+  modifyRegs fun r => reg.assign r v
+
+def spec (reg : MiscMsr) : MsrSpec :=
+  .serializing (·.has reg.feature) (fun r => pure (reg.read r)) reg.write
+
+end MiscMsr
+end X86.Insn

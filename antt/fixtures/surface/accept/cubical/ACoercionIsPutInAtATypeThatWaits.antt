@@ -1,46 +1,33 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.1, the mode switch: no blank stands for a subtype or a partial type, so `out` and a face's proof
--- are put in at a type that waits for a blank. §4.5: a tuple waits at a type that is stuck on `hcom` over a blank.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+-- The tubes of `hcom 0 1 (g b) [ … ↦ _. ze ]` must be the cap `g b` where they start. That cannot be decided until the blank `b` is, and a metavariable stands for the whole
+-- composition meanwhile (docs/elaborator/s5 §5.3): `h`'s type `P (λ _. ze)` is compared with `P (λ i. …)` over what stands for the composition, and that comparison waits too. `r : Rb tt` decides `b` as `tt`, and `g tt` is `ze`.
+-- The same text with `b` decided as `ff`: reject/cubical/ACompositionWaitsUntilItsTubesMeetItsCapTwin.antt.
+data B : Type 0 where
+  tt ff : B
 
-data Tag (n : ℕ) : Type 0 where
-  tag : Tag n
+data N : Type 0 where
+  ze : N
+  su : N → N
 
-abbrev El : ℕ → Type 0
-El zero = ℕ × ℕ
-El (suc k) = ℕ
+abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev f : {n : ℕ} → El n → Tag n → ℕ
-f x t = zero
+data Rb : B → Type 0 where
+  rb : (b : B) → Rb b
 
-abbrev subtype : (m : ℕ) (i : 𝕀) → ℕ [ i = 0 ↦ m ] → Tag 1 → ℕ
-subtype m i s t = f s t
+abbrev g : B → N
+g tt = ze
+g ff = su ze
 
-abbrev partial : ([ 0 = 0 ] → ℕ) → Tag 1 → ℕ
-partial u t = f u t
+data P (p : Path N ze ze) : Type 0 where
+  mkP : P p
 
-abbrev kept : {n : ℕ} → El n → Tag n → El n
-kept x t = x
+abbrev dec : (b : B) (p : Path N ze ze) → P p → Rb b → N
+dec b p h r = ze
 
-abbrev kept-is : (m : ℕ) (s : ℕ [ 0 = 0 ↦ m ]) (t : Tag 1) → Id ℕ (kept s t) m
-kept-is m s t = refl
-
--- both coercions, at a type that waits and at one that is known
-abbrev both : (φ : 𝔽) (u : [ 0 = 0 ] → ℕ) → ([ 0 = 0 ] → ℕ) [ φ ↦ u ] → Tag 1 → ℕ × ℕ
-both φ u s t = (f s t, s)
-
-abbrev g : {P : ℕ → Type 0} → P 0 → ((n : ℕ) → P n) → ℕ
-g x k = zero
-
-abbrev family : (m : ℕ) (i : 𝕀) → ℕ [ i = 0 ↦ m ] → (ℕ → ℕ) → ℕ
-family m i s k = g s k
-
-abbrev h : {n : ℕ} → El (hcom 0 1 n [ ]) → Tag n → ℕ
-h x t = zero
-
-abbrev composite : Tag 0 → ℕ
-composite t = h (zero, zero) t
+abbrev test : P (λ _. ze) → Rb tt → N
+test h r =
+    let b : B = _ in
+    dec b (λ i. hcom 0 1 (g b) [ i = 0 ↦ _. ze | i = 1 ↦ _. ze ]) h r

@@ -1,262 +1,201 @@
--- Modified by Anthropic, 2026-12-14
+                              Apache License
+                        Version 2.0, January 2004
+                     http://www.apache.org/licenses/
 
--- Fractured borrows, and inclusion between lifetimes that arises at run time.
-mod Inclusion {𝓁} where
-from Prim.Native.Nat use suc, ℕ
-from RattleAssertions.Assertion {𝓁} use Assertion, Objective, Resources, emp, seen, ◌at◌, ◌∗◌, ◌⊢◌
-from RattleAssertions.Derived {𝓁} use Update, step_to
-from RattleAssertions.Quantifiers use exists
-from RattleAssertions.Shares use Share, half, whole
-from RattleMachine.History use View
-from RattleOwnership.Alive {𝓁} use alive, atom_alive
-from RattleOwnership.Atom {𝓁} use is_atom_alive
-from RattleOwnership.Formula {𝓁} use Formula, fatom
-from RattleOwnership.Lifetime use Lifetime, meet, ◌⊑◌
-from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_static, ⊑_trans
-from RattleOwnership.Stored.Meaning {𝓁} use mean
-from RattleOwnership.Stored.Setting {𝓁} use
-    Setting, fractured_loan, immortal, included, included_by, loan, share_of, the_declarations,
-    the_lifetimes, the_machine, the_notes
-from RattleOwnership.Stored.World {𝓁} use borrow_world, fraction_slot, loan_world
-from RattleOwnership.Tokens use Portion, Token, halved, with_atom
-from RattleSep.Assertion {𝓁} use ⊆_least
-from RattleSep.Derived {𝓁} use acquire, seen_twice
-from RattleSep.Ghost {𝓁} use slots_add, slots_close, slots_open
-from RattleSep.Script {𝓁} use
-    both_twice, in_right, putting_off, resuming, update_at, using_layer, using_world, ◌▸◌
-from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, applied, assoc, at_join, at_later, at_split, comm, emp_objective, itself, mono,
-    same, second, to_view, ◌⨾◌
-from RattleSpecs.Proofs.SepDerived {𝓁} use release
-from RattleSpecs.Proofs.SepObtaining use obtain
-from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give, there_is
-from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
-from RattleSpecs.Proofs.TypesStoredWorld {𝓁} use loan_world_objective
-from RattleTypes.Alive {𝓁} use alive_anywhere, alive_join, alive_split, atom_join, atom_split
-from RattleTypes.Lifetime use meet_left, meet_right, ⊑_append, ⊑_child, ⊑_meet, ⊑_refl
-from RattleTypes.Stored.Loans {𝓁} use
-    eventually_both, eventually_mono, lender_waits, loan_close, loan_close_late, loan_open,
-    make_loan
-from RattleTypes.Stored.World {𝓁} use on_loans
-from std.List use List, [], ◌++◌, ◌∷◌
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- A ghost step on I at the view where I lies, so that I doesn't come to depend on this thread.
-  pub at_old_view : {W P : Assertion} (I Q : Assertion) (τ : Token) (V : View)
-      → Objective W
-      → Objective P
-      → ((r : ℕ → Portion)
-          → let σ = record τ { portions = r } in Update W (I ∗ P ∗ alive σ) (I ∗ Q ∗ alive σ))
-      → Update W (I at V ∗ seen V ∗ P ∗ alive τ) (I at V ∗ Q ∗ alive τ)
-  at_old_view I Q τ V w p step = by do
-    begin [ "body", "seen", "p", "alive" ]
-    r ← obtain "alive" (alive_anywhere _)
-    have [ "alive" ] [ "alive", "back" ] (mono (at_later _ (⊆_least {V = V})) itself)
-    have [ "body", "p", "alive" ] [ "all" ]
-        (mono itself (mono (to_view V p) itself ⨾ at_join _ _ _) ⨾ at_join _ _ _)
-    update [ "all" ] [ "all" ] (update_at _ w (step r))
-    have [ "all", "seen" ] [ "body", "q", "alive" ]
-        (mono (at_split _ _ _) itself ⨾ assoc _ _ _ ⨾ mono itself (acquire _))
-    finish [ "body", "q", "back", "alive" ] (mono itself (mono itself (applied _)))
+1. Definitions.
 
-  pub fraction_twice : (κ : Lifetime) (Φ : Share → Formula)
-      → fractured_loan κ Φ ⊢ fractured_loan κ Φ ∗ fractured_loan κ Φ
-  unfolding fractured_loan
-  fraction_twice κ Φ = for_each λ t.
-      both_twice (S.fractions.twice _ _) (seen_twice _)
-      ⨾ mono (choosing _ t itself) (choosing _ t itself)
+   "License" shall mean the terms and conditions for use, reproduction,
+   and distribution as defined by Sections 1 through 9 of this document.
 
-  pub fracture_loan : (κ : Lifetime) (Φ : Share → Formula) (r : Share)
-      → Update borrow_world (loan κ (Φ r)) (fractured_loan κ Φ)
-  unfolding borrow_world fractured_loan
-  fracture_loan κ Φ r = in_right _ (
-      using_world (
-        by do
-          begin [ "slots", "loan" ]
-          n ← obtain "slots" itself
-          V ← obtain "loan" (there_is (λ s. loan κ (Φ s)) r ⨾ release)
-          have [ "loan" ] [ "loan", "seen" ] itself
-          update [ "slots", "loan" ] [ "slots", "entry" ]
-              (slots_add _ _ S.fractions fraction_slot (κ, Φ, V))
-          finish [ "slots", "entry", "seen" ]
-              (mono (choosing _ (suc n) itself) (choosing _ (n, V) itself))))
+   "Licensor" shall mean the copyright owner or entity authorized by
+   the copyright owner that is granting the License.
 
-  pub record Fractional (Φ : Share → Formula) : Type (𝓁 + 1) where
-    pub split : (r : Share) → mean (Φ r) ⊢ mean (Φ (half r)) ∗ mean (Φ (half r))
-    pub join : (r : Share) → mean (Φ (half r)) ∗ mean (Φ (half r)) ⊢ mean (Φ r)
+   "Legal Entity" shall mean the union of the acting entity and all
+   other entities that control, are controlled by, or are under common
+   control with that entity. For the purposes of this definition,
+   "control" means (i) the power, direct or indirect, to cause the
+   direction or management of such entity, whether by contract or
+   otherwise, or (ii) ownership of fifty percent (50%) or more of the
+   outstanding shares, or (iii) beneficial ownership of such entity.
 
-  halve_loan : {κ : Lifetime} {Φ : Share → Formula} (τ : Token)
-      → Fractional Φ
-      → τ.lifetime ⊑ κ
-      → let some_loan = exists λ r. loan κ (Φ r) in
-        Update loan_world (some_loan ∗ emp ∗ alive τ) (some_loan ∗ some_loan ∗ alive τ)
-  halve_loan {κ} {Φ} τ laws h = by do
-    begin [ "loan", "_", "alive" ]
-    r ← obtain "loan" itself
-    update [ "loan", "alive" ] [ "owed", "p" ] (loan_open _ _ h)
-    age ← obtain "owed" itself
-    have [ "p" ] [ "a", "b" ] (laws.split r)
-    update [ "a" ] [ "a", "lent a" ] (make_loan (suc age) κ (Φ (half r)))
-    update [ "b" ] [ "b", "lent b" ] (make_loan (suc age) κ (Φ (half r)))
-    have [ "lent a", "lent b" ] [ "back" ] (
-        mono (lender_waits _ _ _) (lender_waits _ _ _)
-        ⨾ eventually_both _ _ _ _
-        ⨾ eventually_mono _ _ (laws.join r))
-    update [ "owed", "back" ] [ "_", "alive" ] (loan_close_late _ _ _ (⊑_refl {α = κ}))
-    finish [ "a", "b", "alive" ]
-        (mono (choosing _ (half r) itself) (mono (choosing _ (half r) itself) itself))
+   "You" (or "Your") shall mean an individual or Legal Entity
+   exercising permissions granted by this License.
 
-  pub carve : {κ : Lifetime} {Φ : Share → Formula} (τ : Token)
-      → Fractional Φ
-      → τ.lifetime ⊑ κ
-      → Update borrow_world (fractured_loan κ Φ ∗ alive τ) ((exists λ r. loan κ (Φ r)) ∗ alive τ)
-  unfolding borrow_world fractured_loan
-  carve {κ} {Φ} τ laws h = using_layer _ (
-      by do
-        begin [ "slots", "entry", "alive" ]
-        n ← obtain "slots" itself
-        t ← obtain "entry" itself
-        have [ "entry" ] [ "entry", "seen", "nothing" ] (mono itself alone)
-        have [ "slots", "entry" ] [ "slots", "_", "body" ]
-            (slots_open _ _ S.fractions t.0 (κ, Φ, t.1))
-        update [ "body", "seen", "nothing", "alive" ] [ "body", "rest" ] (
-            at_old_view (exists λ r. loan κ (Φ r)) (exists λ r. loan κ (Φ r)) τ t.1
-              loan_world_objective emp_objective λ r. halve_loan (record τ { portions = r }) laws h)
-        have [ "slots", "body" ] [ "slots" ] (slots_close _ _ _ _)
-        finish [ "slots", "rest" ] (mono (choosing _ n itself) itself))
+   "Source" form shall mean the preferred form for making modifications,
+   including but not limited to software source code, documentation
+   source, and configuration files.
 
-  -- ---- Inclusion
+   "Object" form shall mean any form resulting from mechanical
+   transformation or translation of a Source form, including but
+   not limited to compiled object code, generated documentation,
+   and conversions to other media types.
 
-  by_shorter : {α κ : Lifetime} (reasons : List ℕ) (β : Lifetime)
-      → α ⊑ κ
-      → included_by reasons κ β ⊢ included_by reasons α β
-  by_shorter [] β h = for_each λ l. give (⊑_trans h l)
-  by_shorter (a ∷ rest) β h =
-      mono (for_each λ t. choosing _ (t.0, t.1, ⊑_trans h t.2) itself)
-        (by_shorter rest β (⊑_child h))
+   "Work" shall mean the work of authorship, whether in Source or
+   Object form, made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work
+   (an example is provided in the Appendix below).
 
-  by_twice : (reasons : List ℕ) (κ β : Lifetime)
-      → included_by reasons κ β ⊢ included_by reasons κ β ∗ included_by reasons κ β
-  by_twice [] κ β = for_each λ l. add_emp ⨾ mono (give l) (give l)
-  by_twice (a ∷ rest) κ β =
-      both_twice
-        (for_each λ t. fraction_twice _ _ ⨾ mono (choosing _ t itself) (choosing _ t itself))
-        (by_twice rest (a ∷ κ) β)
+   "Derivative Works" shall mean any work, whether in Source or Object
+   form, that is based on (or derived from) the Work and for which the
+   editorial revisions, annotations, elaborations, or other modifications
+   represent, as a whole, an original work of authorship. For the purposes
+   of this License, Derivative Works shall not include works that remain
+   separable from, or merely link (or bind by name) to the interfaces of,
+   the Work and Derivative Works thereof.
 
-  by_trans : (one two : List ℕ) (κ β γ : Lifetime)
-      → included_by one κ β ∗ included_by two β γ ⊢ included κ γ
-  unfolding included
-  by_trans [] two κ β γ = for_each_beside _ _ λ l. second _ ⨾ choosing _ two (by_shorter two γ l)
-  by_trans (a ∷ rest) two κ β γ =
-      assoc _ _ _
-      ⨾ mono itself (by_trans rest two (a ∷ κ) β γ)
-      ⨾ comm _ _
-      ⨾ for_each_beside _ _ λ all. choosing _ (a ∷ all) (comm _ _)
+   "Contribution" shall mean any work of authorship, including
+   the original version of the Work and any modifications or additions
+   to that Work or Derivative Works thereof, that is intentionally
+   submitted to Licensor for inclusion in the Work by the copyright owner
+   or by an individual or Legal Entity authorized to submit on behalf of
+   the copyright owner. For the purposes of this definition, "submitted"
+   means any form of electronic, verbal, or written communication sent
+   to the Licensor or its representatives, including but not limited to
+   communication on electronic mailing lists, source code control systems,
+   and issue tracking systems that are managed by, or on behalf of, the
+   Licensor for the purpose of discussing and improving the Work, but
+   excluding communication that is conspicuously marked or otherwise
+   designated in writing by the copyright owner as "Not a Contribution."
 
-  by_meet : {κ α : Lifetime} (reasons : List ℕ) (β : Lifetime)
-      → κ ⊑ α
-      → included_by reasons κ β ⊢ included_by reasons κ (meet α β)
-  by_meet [] β h = for_each λ l. give (⊑_meet h l)
-  by_meet (a ∷ rest) β h = mono itself (by_meet rest β (⊑_trans ⊑_parent h))
+   "Contributor" shall mean Licensor and any individual or Legal Entity
+   on behalf of whom a Contribution has been received by Licensor and
+   subsequently incorporated within the Work.
 
-  pub included_statically : {κ β : Lifetime} → κ ⊑ β → emp ⊢ included κ β
-  unfolding included
-  included_statically h = choosing _ [] (give h)
+2. Grant of Copyright License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   copyright license to reproduce, prepare Derivative Works of,
+   publicly display, publicly perform, sublicense, and distribute the
+   Work and such Derivative Works in Source or Object form.
 
-  pub included_shorter : {α κ : Lifetime} (β : Lifetime) → α ⊑ κ → included κ β ⊢ included α β
-  unfolding included
-  included_shorter β h = for_each λ reasons. choosing _ reasons (by_shorter reasons β h)
+3. Grant of Patent License. Subject to the terms and conditions of
+   this License, each Contributor hereby grants to You a perpetual,
+   worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+   (except as stated in this section) patent license to make, have made,
+   use, offer to sell, sell, import, and otherwise transfer the Work,
+   where such license applies only to those patent claims licensable
+   by such Contributor that are necessarily infringed by their
+   Contribution(s) alone or by combination of their Contribution(s)
+   with the Work to which such Contribution(s) was submitted. If You
+   institute patent litigation against any entity (including a
+   cross-claim or counterclaim in a lawsuit) alleging that the Work
+   or a Contribution incorporated within the Work constitutes direct
+   or contributory patent infringement, then any patent licenses
+   granted to You under this License for that Work shall terminate
+   as of the date such litigation is filed.
 
-  pub included_twice : (κ β : Lifetime) → included κ β ⊢ included κ β ∗ included κ β
-  unfolding included
-  included_twice κ β =
-      for_each λ reasons.
-        by_twice reasons κ β ⨾ mono (choosing _ reasons itself) (choosing _ reasons itself)
+4. Redistribution. You may reproduce and distribute copies of the
+   Work or Derivative Works thereof in any medium, with or without
+   modifications, and in Source or Object form, provided that You
+   meet the following conditions:
 
-  pub included_trans : (κ β γ : Lifetime) → included κ β ∗ included β γ ⊢ included κ γ
-  unfolding included
-  included_trans κ β γ =
-      for_each_beside _ _
-        λ one. comm _ _ ⨾ for_each_beside _ _ λ two. comm _ _ ⨾ by_trans one two κ β γ
+   (a) You must give any other recipients of the Work or
+       Derivative Works a copy of this License; and
 
-  pub included_meet : (κ β : Lifetime) → included κ β ⊢ included κ (meet κ β)
-  unfolding included
-  included_meet κ β = for_each λ reasons. choosing _ reasons (by_meet reasons β ⊑_refl)
+   (b) You must cause any modified files to carry prominent notices
+       stating that You changed the files; and
 
-  pub lasts_as_long : (Δ κ : Lifetime) → immortal Δ ⊢ included κ (Δ ++ κ)
-  lasts_as_long Δ κ =
-      included_shorter _ (⊑_static {α = κ})
-      ⨾ included_meet _ _
-      ⨾ alone
-      ⨾ mono itself (included_statically (⊑_append (meet_right κ Δ) (meet_left κ Δ)))
-      ⨾ included_trans _ _ _
+   (c) You must retain, in the Source form of any Derivative Works
+       that You distribute, all copyright, patent, trademark, and
+       attribution notices from the Source form of the Work,
+       excluding those notices that do not pertain to any part of
+       the Derivative Works; and
 
-  pub nothing_ends : {P : Assertion} → P ⊢ immortal [] ∗ P
-  nothing_ends = add_emp ⨾ mono (included_statically ⊑_refl) itself
+   (d) If the Work includes a "NOTICE" text file as part of its
+       distribution, then any Derivative Works that You distribute must
+       include a readable copy of the attribution notices contained
+       within such NOTICE file, excluding those notices that do not
+       pertain to any part of the Derivative Works, in at least one
+       of the following places: within a NOTICE text file distributed
+       as part of the Derivative Works; within the Source form or
+       documentation, if provided along with the Derivative Works; or,
+       within a display generated by the Derivative Works, if and
+       wherever such third-party notices normally appear. The contents
+       of the NOTICE file are for informational purposes only and
+       do not modify the License. You may add Your own attribution
+       notices within Derivative Works that You distribute, alongside
+       or as an addendum to the NOTICE text from the Work, provided
+       that such additional attribution notices cannot be construed
+       as modifying the License.
 
-  pub immortal_both : (Δ Δ' : Lifetime) → immortal Δ' ∗ immortal Δ ⊢ immortal (Δ ++ Δ')
-  immortal_both Δ Δ' = mono itself (lasts_as_long Δ Δ') ⨾ included_trans _ _ _
+   You may add Your own copyright statement to Your modifications and
+   may provide additional or different license terms and conditions
+   for use, reproduction, or distribution of Your modifications, or
+   for any such Derivative Works as a whole, provided Your use,
+   reproduction, and distribution of the Work otherwise complies with
+   the conditions stated in this License.
 
-  -- Lending part of an atom's token for κ makes the atom outlive κ.
-  pub prop_up : (κ : Lifetime) (a : ℕ) (q : Portion)
-      → Update borrow_world (loan κ (fatom (is_atom_alive a q))) (included κ (a ∷ κ))
-  unfolding included
-  prop_up κ a q =
-      fracture_loan _ (λ r. fatom (is_atom_alive a (share_of r q))) whole
-      ▸ entailed (choosing _ [ a ] (alone ⨾ mono (choosing _ (κ, q, ⊑_refl) itself) (give ⊑_refl)))
+5. Submission of Contributions. Unless You explicitly state otherwise,
+   any Contribution intentionally submitted for inclusion in the Work
+   by You to the Licensor shall be under the terms and conditions of
+   this License, without any additional terms or conditions.
+   Notwithstanding the above, nothing herein shall supersede or modify
+   the terms of any separate license agreement you may have executed
+   with Licensor regarding such Contributions.
 
-  -- A token for β as well, until it is handed back.
-  abbrev pub extended : Token → Lifetime → Assertion
-  extended τ β = exists λ (t : (σ : Token) × σ.lifetime ⊑ β × σ.lifetime ⊑ τ.lifetime).
-      alive t.0 ∗ step_to borrow_world (alive t.0) (alive τ)
+6. Trademarks. This License does not grant permission to use the trade
+   names, trademarks, service marks, or product names of the Licensor,
+   except as required for reasonable and customary use in describing the
+   origin of the Work and reproducing the content of the NOTICE file.
 
-  extend_by : (reasons : List ℕ) (κ β : Lifetime) (τ : Token)
-      → τ.lifetime ⊑ κ
-      → Update borrow_world (included_by reasons κ β ∗ alive τ) (extended τ β)
-  unfolding alive
-  extend_by [] κ β τ h = entailed (
-      for_each_beside _ _ λ l.
-        choosing _ (τ, ⊑_trans h l, ⊑_refl)
-          (comm _ _ ⨾ mono itself (putting_off _ _ (entailed (second _)))))
-  extend_by (a ∷ rest) κ β τ h = by do
-    begin [ "reasons", "alive" ]
-    have [ "reasons" ] [ "prop", "reasons" ] itself
-    p ← obtain "prop" itself
-    let lasts = ⊑_trans h p.2
-    let laws : Fractional (λ r. fatom (is_atom_alive a (share_of r p.1))) = record {
-      split = λ r. atom_split _ _;
-      join = λ r. (atom_join _) (share_of r p.1);
-    }
-    update [ "prop", "alive" ] [ "loan", "alive" ] (carve _ laws lasts)
-    r ← obtain "loan" itself
-    have [ "alive" ] [ "alive", "spare" ] (alive_split τ)
-    update [ "loan", "spare" ] [ "owed", "atom" ] (on_loans (loan_open (halved τ) _ lasts))
-    age ← obtain "owed" itself
-    let wider = with_atom a (share_of r p.1) (halved τ)
-    update [ "reasons", "atom", "alive" ] [ "extended" ]
-        (extend_by rest (a ∷ κ) β wider (⊑_child h))
-    t ← obtain "extended" itself
-    finish [ "extended", "owed" ] (
-        choosing _ (t.0, t.1, ⊑_trans t.2 ⊑_parent)
-          (assoc _ _ _
-            ⨾ mono itself (
-                putting_off _ _ (
-                  by do
-                    begin [ "closing", "alive" ]
-                    have [ "closing" ] [ "step", "owed" ] itself
-                    update [ "step", "alive" ] [ "alive" ]
-                        (resuming {W = borrow_world} {Q = alive wider} (alive t.0))
-                    have [ "alive" ] [ "atom", "alive" ]
-                        (same (atom_alive a (share_of r p.1) ∗ alive (halved τ)))
-                    update [ "owed", "atom" ] [ "_", "spare" ] (on_loans (loan_close _ _ _ _))
-                    finish [ "alive", "spare" ] (alive_join τ)))))
+7. Disclaimer of Warranty. Unless required by applicable law or
+   agreed to in writing, Licensor provides the Work (and each
+   Contributor provides its Contributions) on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+   implied, including, without limitation, any warranties or conditions
+   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+   PARTICULAR PURPOSE. You are solely responsible for determining the
+   appropriateness of using or redistributing the Work and assume any
+   risks associated with Your exercise of permissions under this License.
 
-  pub extend : {κ : Lifetime} (β : Lifetime) (τ : Token)
-      → τ.lifetime ⊑ κ
-      → Update borrow_world (included κ β ∗ alive τ) (extended τ β)
-  unfolding included
-  extend β τ h = by do
-    begin [ "included", "alive" ]
-    reasons ← obtain "included" itself
-    update [ "included", "alive" ] [ "extended" ] (extend_by reasons _ β τ h)
-    finish [ "extended" ] itself
+8. Limitation of Liability. In no event and under no legal theory,
+   whether in tort (including negligence), contract, or otherwise,
+   unless required by applicable law (such as deliberate and grossly
+   negligent acts) or agreed to in writing, shall any Contributor be
+   liable to You for damages, including any direct, indirect, special,
+   incidental, or consequential damages of any character arising as a
+   result of this License or out of the use or inability to use the
+   Work (including but not limited to damages for loss of goodwill,
+   work stoppage, computer failure or malfunction, or any and all
+   other commercial damages or losses), even if such Contributor
+   has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability. While redistributing
+   the Work or Derivative Works thereof, You may choose to offer,
+   and charge a fee for, acceptance of support, warranty, indemnity,
+   or other liability obligations and/or rights consistent with this
+   License. However, in accepting such obligations, You may act only
+   on Your own behalf and on Your sole responsibility, not on behalf
+   of any other Contributor, and only if You agree to indemnify,
+   defend, and hold each Contributor harmless for any liability
+   incurred by, or claims asserted against, such Contributor by reason
+   of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright [yyyy] [name of copyright owner]
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.

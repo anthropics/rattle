@@ -1,28 +1,21 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A clause that is copied into a case in which an index equation has decided its constructor (matches §4).
+-- The match on `r` solves `w`, a part of the pattern of argument 2, by `suc q`, a term over `q`, a part of the pattern of argument 1: both are bound by the match, `q` after `w`: a
+-- crossing. `suc q` hangs on `q` through a constructor, so `q` is left alone where it stands (matches §6.3, the third left-out; §7.6, premise 4); the call `f p p r` is then served at what `p` has
+-- become. Guards against a refusal as `match-equation-solves-a-variable-by-what-stands-after-it` or `NotStructural`, at the call, which writes the other
+-- pattern's name, and against an internal error. Beside it: TheConstructorsStandAtTheArgumentThatTheCallDescendsOn's `h` and `j`.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
 
-data Eq {A : Type 0} (x : A) : A → Type 0 where
-  rf : Eq x x
+data R : ℕ → ℕ → Type 0 where
+  r : {n : ℕ} → R n n
+  r2 : {n m : ℕ} → R n m
 
-data V : ℕ → Type 0 where
-  vz vz' : V zero
-  vs : (n : ℕ) → V (suc n)
-
-abbrev f : (n : ℕ) → V n → ℕ
-f n vz = zero
-f zero x = suc zero
-f (suc m) x = suc (suc m)
-
-p1 : Eq (f zero vz) zero
-p1 = rf
-
-p2 : Eq (f zero vz') (suc zero)
-p2 = rf
-
-p3 : (m : ℕ) → Eq (f (suc m) (vs m)) (suc (suc m))
-p3 m = rf
+abbrev f : (v w : ℕ) → R v w → ℕ
+f zero w x = zero
+f (suc zero) w x = zero
+f (suc (suc q)) zero x = zero
+f (suc (suc q)) (suc w) r2 = suc (suc (suc zero))
+f (suc (suc q)) (suc (suc p)) r = suc (f p p r)

@@ -5,437 +5,511 @@
 --
 -- # Mul-opposite subgroups
 --
+-- This file contains a somewhat arbitrary assortment of results on the opposite subgroup
+-- `Subgroup.op H` that rely on further theory to define.
+--
 -- ## Tags
 -- subgroup, subgroups
 
-from mathlib.Algebra.Group.Defs use AddGroup, AddGroup-to_subtraction_monoid, Group
+from mathlib.Algebra.Group.Action.Defs use Add-to_vadd_add_opposite, Mul-to_smul_mul_opposite
+from mathlib.Algebra.Group.Defs use AddGroup, Group
 from mathlib.Algebra.Group.DivInvMonoid use DivInvMonoid-to_monoid, SubNegMonoid-to_add_monoid
 from mathlib.Algebra.Group.Monoid use
-    AddZero-to_add, AddZero-to_zero, Monoid-to_mul_one_class, MulOne-to_mul, MulOne-to_one
+    AddZero-to_add, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul
 from mathlib.Algebra.Group.Opposite use AddOpposite-add_group, MulOpposite-group
-from mathlib.Algebra.Group.Semigroup use AddSemigroup-to_add
+from mathlib.Algebra.Group.Semigroup use add_assoc, mul_assoc
 from mathlib.Algebra.Group.Subgroup.Defs use
-    AddSubgroup, AddSubgroup-coded, AddSubgroup-partial_order, AddSubgroup-set_like,
-    AddSubgroup-set_like-coe, AddSubgroup-set_like-sort, Subgroup, Subgroup-coded,
-    Subgroup-partial_order, Subgroup-set_like, Subgroup-set_like-coe, Subgroup-set_like-sort
-use mathlib.Algebra.Group.Submonoid.MulOpposite.AddSubmonoid
-use mathlib.Algebra.Group.Submonoid.MulOpposite.Submonoid
-use mathlib.Algebra.Group.Subsemigroup.MulOpposite.AddSubsemigroup
-use mathlib.Algebra.Group.Subsemigroup.MulOpposite.Subsemigroup
+    AddSubgroup, AddSubgroup-coded, AddSubgroup-partial_order, AddSubgroup-set_like-coe,
+    AddSubgroup-set_like-sort, Subgroup, Subgroup-coded, Subgroup-partial_order,
+    Subgroup-set_like-coe, Subgroup-set_like-sort
+from mathlib.Algebra.Group.Subgroup.Lattice use
+    AddSubgroup-complete_lattice, AddSubgroup-has_bot, AddSubgroup-has_min, AddSubgroup-has_top,
+    AddSubgroup-inf_set, Subgroup-complete_lattice, Subgroup-has_bot, Subgroup-has_min,
+    Subgroup-has_top, Subgroup-inf_set
+use mathlib.Algebra.Group.Subgroup.MulOppositeLemmasCasts.SMul
+use mathlib.Algebra.Group.Subgroup.MulOppositeLemmasCasts.VAdd
+from mathlib.Algebra.Group.Submonoid.MulAction use AddSubmonoid-vadd, Submonoid-smul
+use mathlib.Algebra.Group.Submonoid.MulAction.AddSubmonoid
+use mathlib.Algebra.Group.Submonoid.MulAction.Submonoid
 from mathlib.Algebra.Opposites use AddOpposite-coded, MulOpposite, MulOpposite-coded, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
 use mathlib.Algebra.Opposites.AddOpposite
 use mathlib.Algebra.Opposites.MulOpposite
+from mathlib.Basic.Countable.Defs use Countable
+use mathlib.Basic.Countable.Defs.Countable
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.Function use Injective
 use mathlib.Core.Data.Function.Injective
 from mathlib.Data.Set.Defs use Set, Set-has_membership
-use mathlib.Data.Set.Defs.Set
 from mathlib.Data.Set.Operations use ◌⁻¹'◌
-from mathlib.Instances.Parts.Algebra use add_groups, groups, orders
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-from mathlib.Order.Hom.Basic use ◌≃o◌
-from mathlib.Order.RelIso.Basic use RelIso-fun_like-coe
+from mathlib.Instances.Parts.Algebra use add_groups, groups, lattices
+from mathlib.Logic.Encodable.Basic use Encodable
+use mathlib.Logic.Encodable.Basic.Encodable
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Surjective
+from mathlib.Order.BoundedOrder.Basic use BoundedOrder-to_order_bot
+from mathlib.Order.Bounds.Defs use s_inf, s_sup
+from mathlib.Order.CompleteLattice.Defs use
+    CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_sup,
+    CompleteLattice-to_lattice, CompleteSemilatticeSup-to_sup_set
+from mathlib.Order.Notation use ⊤, ⊥ₒ
 use mathlib.Order.RelIso.Basic.RelIso
+from mathlib.Order.SetNotation use ⨅◌, ⨆◌
 from mathlib.Prelude.Base use
-    Coded, El-coded, ap, enc, in_all, refl, subst, sym, Π_encodes, Σ_coded, ≡_encodes, ↥◌, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
+    Coded, El-coded, SMul, VAdd, ap, refl, sym, Σ_coded, ⊤ᵖ, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌•◌, ◌→ᵖ◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧
 use std.Logic.Iff
 pub mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use
-      add-mem, ext, mem-normalizer_iff', neg-mem, normalizer, zero-mem
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use mk, symm
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv
+  pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup use normalizer-eq-top_iff
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use Normal
+  pub from mathlib.Algebra.Group.Subgroup.MulOpposite.AddSubgroup use
+      coe-unop, equiv_op, op-Injective, op-normalizer, op-unop, op_inj, unop-Injective
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup use closure
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.MulOpposite.AddSubgroup use op, op_equiv, unop
+mod OrderIso where
+  pub from mathlib.Order.CompleteLattice.Basic.OrderIso use
+      map-i_inf, map-i_sup, map-s_inf-eq-s_inf_symm_preimage, map-s_sup-eq-s_sup_symm_preimage
+  pub from mathlib.Order.Hom.Basic.OrderIso use map-bot, map-sup
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
+mod Set where
+  pub from mathlib.Data.Set.Image.Set use preimage-preimage
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter, univ
 pub mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use
-      ext, inv-mem, mem-normalizer_iff', mul-mem, normalizer, one-mem
+  pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use normalizer-eq-top_iff
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal
+  pub from mathlib.Algebra.Group.Subgroup.MulOpposite.Subgroup use
+      coe-unop, equiv_op, op-Injective, op-normalizer, op-unop, op_inj, unop-Injective
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.Lattice.Subgroup use closure
+  unfoldable pub from mathlib.Algebra.Group.Subgroup.MulOpposite.Subgroup use op, op_equiv, unop
 
 pub mod Subgroup where
-  -- Pull a subgroup back to an opposite subgroup along `MulOpposite.unop`
-  unfoldable pub op {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) → Subgroup (G ᵐᵒᵖ)
-  op H = record {
-    to_submonoid = record {
-      to_subsemigroup = record {
-        carrier = MulOpposite.unop ⁻¹' ⟦ H ⟧;
-        mul_mem'' = unfold MulOpposite Set ◌∈ᵖ◌ in λ a b ha hb. mul-mem H hb ha;
-      };
-      one_mem'' = unfold MulOpposite Set ◌∈ᵖ◌ in one-mem H;
-    };
-    inv_mem'' = unfold MulOpposite Set ◌∈ᵖ◌ in λ x. inv-mem H;
-  }
+  instance abbrev pub has_smul {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) → SMul (↥ (op H)) G
+  has_smul H = SMul.via_subgroup (Submonoid.smul (op H).to_submonoid)
+
+pub from Subgroup use has_smul as Subgroup-has_smul
 
 pub mod AddSubgroup where
-  -- Pull an additive subgroup back to an opposite additive subgroup along `AddOpposite.unop`
-  unfoldable pub op {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G) → AddSubgroup (G ᵃᵒᵖ)
-  op H = record {
-    to_add_submonoid = record {
-      to_add_subsemigroup = record {
-        carrier = AddOpposite.unop ⁻¹' ⟦ H ⟧;
-        add_mem'' = unfold AddOpposite.op AddOpposite.unop Set ◌∈ᵖ◌ in λ a b ha hb. add-mem H hb ha;
-      };
-      zero_mem'' = unfold AddOpposite.op AddOpposite.unop Set ◌∈ᵖ◌ in zero-mem H;
-    };
-    neg_mem'' = unfold AddOpposite.op AddOpposite.unop Set ◌∈ᵖ◌ in λ x. neg-mem H;
-  }
+  instance abbrev pub has_vadd {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G) → VAdd (↥ (op H)) G
+  has_vadd H = VAdd.via_add_subgroup (AddSubmonoid.vadd (op H).to_add_submonoid)
+
+  -- ### Lattice results
+
+  pub op-bot {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → op {G = G} ⊥ₒ ≡ ⊥ₒ
+  unfolding op op_equiv DFunLike.coe
+  op-bot = OrderIso.map-bot op_equiv
+
+pub from AddSubgroup use has_vadd as AddSubgroup-has_vadd
 
 pub mod Subgroup where
-  pub coe-op {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G)
-      → ⟦ op H ⟧ ≡ MulOpposite.unop ⁻¹' ⟦ H ⟧
-  unfolding SetLike.coe op
-  coe-op H = refl
-
-pub mod AddSubgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
-    pub coe-op : (H : AddSubgroup G) → ⟦ op H ⟧ ≡ AddOpposite.unop ⁻¹' ⟦ H ⟧
-    unfolding op SetLike.coe
-    coe-op H = refl
-
-    pub mem-op : {x : G ᵃᵒᵖ} {S : AddSubgroup G} → x ∈ op S ↔ AddOpposite.unop x ∈ S
-    unfolding op Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    mem-op = Iff.rfl
-
-pub mod Subgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-    pub mem-op : {x : G ᵐᵒᵖ} {S : Subgroup G} → x ∈ op S ↔ MulOpposite.unop x ∈ S
-    unfolding Set.Unwrapᵖ SetLike.coe op ◌∈ᵖ◌
-    mem-op = Iff.rfl
-
-    pub op-to_submonoid : (H : Subgroup G) → (op H).to_submonoid ≡ Submonoid.op H.to_submonoid
-    unfolding op Submonoid.op
-    op-to_submonoid H = refl
-
-pub mod AddSubgroup where
-  pub op-to_add_submonoid {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G)
-      → (op H).to_add_submonoid ≡ AddSubmonoid.op H.to_add_submonoid
-  unfolding op AddSubmonoid.op SetLike.coe
-  op-to_add_submonoid H = refl
-
-pub mod Subgroup where
-  pub op-to_subsemigroup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G)
-      → (op H).to_subsemigroup ≡ Subsemigroup.op H.to_subsemigroup
-  unfolding SetLike.coe op Subsemigroup.op
-  op-to_subsemigroup H = refl
-
-pub mod AddSubgroup where
-  pub op-to_subsemigroup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G)
-      → (op H).to_add_subsemigroup ≡ AddSubsemigroup.op H.to_add_subsemigroup
-  unfolding op AddSubsemigroup.op SetLike.coe
-  op-to_subsemigroup H = refl
-
-pub mod Subgroup where
-  -- Pull an opposite subgroup back to a subgroup along `MulOpposite.op`
-  unfoldable pub unop {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup (G ᵐᵒᵖ)) → Subgroup G
-  unop H = record {
-    to_submonoid = record {
-      to_subsemigroup = record {
-        carrier = MulOpposite.op ⁻¹' ⟦ H ⟧;
-        mul_mem'' = unfold MulOpposite Set ◌∈ᵖ◌ in λ a b ha hb. mul-mem H hb ha;
-      };
-      one_mem'' = unfold Set ◌∈ᵖ◌ in one-mem H;
-    };
-    inv_mem'' = unfold MulOpposite Set ◌∈ᵖ◌ in λ x. inv-mem H;
-  }
-
-pub mod AddSubgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup (G ᵃᵒᵖ)) where
-    -- Pull an opposite additive subgroup back to an additive subgroup along `AddOpposite.op`
-    unfoldable pub unop : AddSubgroup G
-    unop = record {
-      to_add_submonoid = record {
-        to_add_subsemigroup = record {
-          carrier = AddOpposite.op ⁻¹' ⟦ H ⟧;
-          add_mem'' =
-              unfold AddOpposite.op AddOpposite.unop Set ◌∈ᵖ◌ in λ a b ha hb. add-mem H hb ha;
-        };
-        zero_mem'' = unfold Set ◌∈ᵖ◌ in zero-mem H;
-      };
-      neg_mem'' = unfold AddOpposite.op AddOpposite.unop Set ◌∈ᵖ◌ in λ x. neg-mem H;
-    }
-
-    pub coe-unop : ⟦ unop ⟧ ≡ AddOpposite.op ⁻¹' ⟦ H ⟧
-    unfolding unop SetLike.coe
-    coe-unop = refl
-
-pub mod Subgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-    pub coe-unop : (H : Subgroup (G ᵐᵒᵖ)) → ⟦ unop H ⟧ ≡ MulOpposite.op ⁻¹' ⟦ H ⟧
-    unfolding SetLike.coe unop
-    coe-unop H = refl
-
-    pub mem-unop : {x : G} {S : Subgroup (G ᵐᵒᵖ)} → x ∈ unop S ↔ MulOpposite.op x ∈ S
-    unfolding Set SetLike.coe unop ◌∈ᵖ◌
-    mem-unop = Iff.rfl
-
-    pub unop-to_submonoid :
-        (H : Subgroup (G ᵐᵒᵖ)) → (unop H).to_submonoid ≡ Submonoid.unop H.to_submonoid
-    unfolding SetLike.coe unop Submonoid.unop
-    unop-to_submonoid H = refl
-
-    pub unop-to_subsemigroup :
-        (H : Subgroup (G ᵐᵒᵖ)) → (unop H).to_subsemigroup ≡ Subsemigroup.unop H.to_subsemigroup
-    unfolding SetLike.coe unop Subsemigroup.unop
-    unop-to_subsemigroup H = refl
-
-pub mod AddSubgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
-    pub mem-unop : {x : G} {S : AddSubgroup (G ᵃᵒᵖ)} → x ∈ unop S ↔ AddOpposite.op x ∈ S
-    unfolding unop Set SetLike.coe ◌∈ᵖ◌
-    mem-unop = Iff.rfl
-
-    pub unop-to_add_submonoid :
-        (H : AddSubgroup (G ᵃᵒᵖ)) → (unop H).to_add_submonoid ≡ AddSubmonoid.unop H.to_add_submonoid
-    unfolding unop AddSubmonoid.unop SetLike.coe
-    unop-to_add_submonoid H = refl
-
-    pub unop-to_subsemigroup : (H : AddSubgroup (G ᵃᵒᵖ))
-        → (unop H).to_add_subsemigroup ≡ AddSubsemigroup.unop H.to_add_subsemigroup
-    unfolding unop AddSubsemigroup.unop SetLike.coe
-    unop-to_subsemigroup H = refl
-
-    pub unop-op : (S : AddSubgroup G) → unop (op S) ≡ S
-    unfolding AddOpposite.op AddOpposite.unop op unop Set SetLike.coe ◌∈ᵖ◌
-    unop-op S = refl
-
-pub mod Subgroup where
-  pub unop-op {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S : Subgroup G) → unop (op S) ≡ S
-  unfolding MulOpposite Set SetLike.coe op unop ◌∈ᵖ◌
-  unop-op S = refl
-
-pub mod AddSubgroup where
-  pub op-unop {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (S : AddSubgroup (G ᵃᵒᵖ)) → op (unop S) ≡ S
-  unfolding AddOpposite.op AddOpposite.unop op unop Set SetLike.coe ◌∈ᵖ◌
-  op-unop S = refl
-
-pub mod Subgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-    pub op-unop : (S : Subgroup (G ᵐᵒᵖ)) → op (unop S) ≡ S
-    unfolding MulOpposite.coded Set SetLike.coe op unop ◌∈ᵖ◌
-    op-unop S = refl
-
-    -- ### Lattice results
-
-    pub op-le_iff : {S₁ : Subgroup G} {S₂ : Subgroup (G ᵐᵒᵖ)} → op S₁ ≤ S₂ ↔ S₁ ≤ unop S₂
-    unfolding MulOpposite Set SetLike.coe op unop ◌∈ᵖ◌ ◌≤ᵖ◌
-    op-le_iff = (λ h. in_all λ x. h ⬝ MulOpposite.op x, λ h. in_all λ y. h ⬝ MulOpposite.unop y)
-
-pub mod AddSubgroup where
-  pub op-le_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S₁ : AddSubgroup G} {S₂ : AddSubgroup (G ᵃᵒᵖ)}
-      → op S₁ ≤ S₂ ↔ S₁ ≤ unop S₂
-  unfolding AddOpposite.op AddOpposite.unop op unop Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  op-le_iff = (λ h. in_all λ x. h ⬝ AddOpposite.op x, λ h. in_all λ y. h ⬝ AddOpposite.unop y)
-
-pub mod Subgroup where
-  pub le-op_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {S₁ : Subgroup (G ᵐᵒᵖ)} {S₂ : Subgroup G}
-      → S₁ ≤ op S₂ ↔ unop S₁ ≤ S₂
-  unfolding MulOpposite Set SetLike.coe op unop ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-op_iff = (λ h. in_all λ x. h ⬝ MulOpposite.op x, λ h. in_all λ y. h ⬝ MulOpposite.unop y)
-
-pub mod AddSubgroup where
-  pub le-op_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S₁ : AddSubgroup (G ᵃᵒᵖ)} {S₂ : AddSubgroup G}
-      → S₁ ≤ op S₂ ↔ unop S₁ ≤ S₂
-  unfolding AddOpposite.op AddOpposite.unop op unop Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  le-op_iff = (λ h. in_all λ x. h ⬝ AddOpposite.op x, λ h. in_all λ y. h ⬝ AddOpposite.unop y)
-
-pub mod Subgroup where
-  pub op-le-op_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {S₁ S₂ : Subgroup G} → op S₁ ≤ op S₂ ↔ S₁ ≤ S₂
-  unfolding MulOpposite Set SetLike.coe op ◌∈ᵖ◌ ◌≤ᵖ◌
-  op-le-op_iff = (λ h. in_all λ x. h ⬝ MulOpposite.op x, λ h. in_all λ y. h ⬝ MulOpposite.unop y)
-
-pub mod AddSubgroup where
-  pub op-le-op_iff {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S₁ S₂ : AddSubgroup G}
-      → op S₁ ≤ op S₂ ↔ S₁ ≤ S₂
-  unfolding AddOpposite.op AddOpposite.unop op Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  op-le-op_iff = (λ h. in_all λ x. h ⬝ AddOpposite.op x, λ h. in_all λ y. h ⬝ AddOpposite.unop y)
-
-pub mod Subgroup where
-  pub unop-le-unop_iff {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {S₁ S₂ : Subgroup (G ᵐᵒᵖ)}
-      → unop S₁ ≤ unop S₂ ↔ S₁ ≤ S₂
-  unfolding MulOpposite Set SetLike.coe unop ◌∈ᵖ◌ ◌≤ᵖ◌
-  unop-le-unop_iff =
-      (λ h. in_all λ y. h ⬝ MulOpposite.unop y, λ h. in_all λ x. h ⬝ MulOpposite.op x)
-
-pub mod AddSubgroup where
-  pub unop-le-unop_iff {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S₁ S₂ : AddSubgroup (G ᵃᵒᵖ)}
-      → unop S₁ ≤ unop S₂ ↔ S₁ ≤ S₂
-  unfolding AddOpposite.op AddOpposite.unop unop Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-  unop-le-unop_iff =
-      (λ h. in_all λ y. h ⬝ AddOpposite.unop y, λ h. in_all λ x. h ⬝ AddOpposite.op x)
-
-pub mod Subgroup where
-  -- A subgroup `H` of `G` determines a subgroup `op H` of the opposite group `G ᵐᵒᵖ`.
-  unfoldable pub op_equiv {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Subgroup G ≃o Subgroup (G ᵐᵒᵖ)
-  op_equiv {G} = record {
-    to_equiv = Equiv.mk op unop (enc (unop-op {G = G})) (enc (op-unop {G = G}));
-    map_rel_iff'' = unfold DFunLike.coe in λ _ _. op-le-op_iff;
-  }
-
-pub mod AddSubgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ where
-    -- An additive subgroup `H` of `G` determines an additive subgroup
-    -- `op H` of the opposite additive group `G ᵃᵒᵖ`.
-    unfoldable pub op_equiv : AddSubgroup G ≃o AddSubgroup (G ᵃᵒᵖ)
-    op_equiv = record {
-      to_equiv = Equiv.mk op unop (enc (unop-op {G = G})) (enc (op-unop {G = G}));
-      map_rel_iff'' = unfold DFunLike.coe in λ _ _. op-le-op_iff;
-    }
-
-    pub op_equiv_apply : (H : AddSubgroup G) → ⟦ op_equiv ⟧ H ≡ op H
-    unfolding op op_equiv DFunLike.coe
-    op_equiv_apply H = refl
-
-pub mod Subgroup where
-  pub op_equiv_symm_apply {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup (G ᵐᵒᵖ))
-      → ⟦ RelIso.symm (op_equiv {G = G}) ⟧ H ≡ unop H
-  unfolding DFunLike.coe RelIso.symm op_equiv unop
-  op_equiv_symm_apply H = refl
-
-pub mod AddSubgroup where
-  pub op_equiv_symm_apply {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup (G ᵃᵒᵖ))
-      → ⟦ RelIso.symm (op_equiv {G = G}) ⟧ H ≡ unop H
-  unfolding op_equiv unop DFunLike.coe RelIso.symm
-  op_equiv_symm_apply H = refl
-
-pub mod Subgroup where
-  pub op_equiv_apply {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) → ⟦ op_equiv {G = G} ⟧ H ≡ op H
+  pub op-bot {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → op {G = G} ⊥ₒ ≡ ⊥ₒ
   unfolding DFunLike.coe op op_equiv
-  op_equiv_apply H = refl
+  op-bot = OrderIso.map-bot op_equiv
 
 pub mod AddSubgroup where
-  pub op-Injective {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Injective (op {G = G})
-  unfolding AddOpposite.op AddOpposite.unop
-  op-Injective = Injective.fold λ S T e. ext λ x.
-      (λ h. mem-op.0 (subst (λ K. AddOpposite.op x ∈ K) e (mem-op.1 h)),
-        λ h. mem-op.0 (subst (λ K. AddOpposite.op x ∈ K) (sym e) (mem-op.1 h)))
+  pub op-eq-bot {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S : AddSubgroup G} → op S ≡ ⊥ₒ ↔ S ≡ ⊥ₒ
+  op-eq-bot = Injective.eq_iff' op-Injective op-bot
 
 pub mod Subgroup where
-  pub op-Injective {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Injective (op {G = G})
-  unfolding MulOpposite
-  op-Injective = Injective.fold λ S T e. ext λ x.
-      (λ h. mem-op.0 (subst (λ K. MulOpposite.op x ∈ K) e (mem-op.1 h)),
-        λ h. mem-op.0 (subst (λ K. MulOpposite.op x ∈ K) (sym e) (mem-op.1 h)))
+  pub op-eq-bot {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {S : Subgroup G} → op S ≡ ⊥ₒ ↔ S ≡ ⊥ₒ
+  op-eq-bot = Injective.eq_iff' op-Injective op-bot
+
+  pub unop-bot {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → unop {G = G} ⊥ₒ ≡ ⊥ₒ
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm op_equiv
+  unop-bot = OrderIso.map-bot (OrderIso.symm op_equiv)
 
 pub mod AddSubgroup where
-  pub unop-Injective {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Injective (unop {G = G})
-  unop-Injective = Injective.fold λ a b e. sym (op-unop a) ∙ ap op e ∙ op-unop b
+  pub unop-bot {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → unop {G = G} ⊥ₒ ≡ ⊥ₒ
+  unfolding op_equiv DFunLike.coe OrderIso.symm RelIso.symm
+  unop-bot = OrderIso.map-bot (OrderIso.symm op_equiv)
+
+  pub unop-eq-bot {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S : AddSubgroup (G ᵃᵒᵖ)} → unop S ≡ ⊥ₒ ↔ S ≡ ⊥ₒ
+  unop-eq-bot = Injective.eq_iff' unop-Injective unop-bot
 
 pub mod Subgroup where
-  pub unop-Injective {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Injective (unop {G = G})
-  unop-Injective = Injective.fold λ a b e. sym (op-unop a) ∙ ap op e ∙ op-unop b
+  pub unop-eq-bot {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {S : Subgroup (G ᵐᵒᵖ)} → unop S ≡ ⊥ₒ ↔ S ≡ ⊥ₒ
+  unop-eq-bot = Injective.eq_iff' unop-Injective unop-bot
 
 pub mod AddSubgroup where
-  pub op_inj {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S T : AddSubgroup G} → op S ≡ op T ↔ S ≡ T
-  op_inj {S} {T} = (Injective.unfold op-Injective S T, ap op)
+  pub op-top {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → op {G = G} ⊤ ≡ ⊤
+  unfolding op Set Set.univ SetLike.coe ⊤ᵖ ◌∈ᵖ◌
+  op-top = refl
 
 pub mod Subgroup where
-  pub op_inj {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {S T : Subgroup G} → op S ≡ op T ↔ S ≡ T
-  op_inj {S} {T} = (Injective.unfold op-Injective S T, ap op)
+  pub op-top {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → op {G = G} ⊤ ≡ ⊤
+  unfolding Set Set.univ SetLike.coe op ⊤ᵖ ◌∈ᵖ◌
+  op-top = refl
 
 pub mod AddSubgroup where
-  pub unop_inj {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S T : AddSubgroup (G ᵃᵒᵖ)}
-      → unop S ≡ unop T ↔ S ≡ T
-  unop_inj {S} {T} = (Injective.unfold unop-Injective S T, ap unop)
+  pub op-eq-top {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S : AddSubgroup G} → op S ≡ ⊤ ↔ S ≡ ⊤
+  op-eq-top = Injective.eq_iff' op-Injective op-top
 
 pub mod Subgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ where
-    pub unop_inj : {S T : Subgroup (G ᵐᵒᵖ)} → unop S ≡ unop T ↔ S ≡ T
-    unop_inj {S} {T} = (Injective.unfold unop-Injective S T, ap unop)
+  pub op-eq-top {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {S : Subgroup G} → op S ≡ ⊤ ↔ S ≡ ⊤
+  op-eq-top = Injective.eq_iff' op-Injective op-top
 
-    mod _ (H : Subgroup G) where
-      pub equiv_op-mem-op_iff : (a : G) → a ∈ H ↔ ⟦ MulOpposite.op_equiv {α = G} ⟧ a ∈ op H
-      unfolding DFunLike.coe MulOpposite MulOpposite.op_equiv Set SetLike.coe op ◌∈ᵖ◌
-      equiv_op-mem-op_iff _ = Iff.rfl
-
-      -- Bijection between a subgroup `H` and its opposite.
-      unfoldable pub equiv_op : ↥ H ≃ ↥ (op H)
-      equiv_op = Equiv.subtype_equiv MulOpposite.op_equiv equiv_op-mem-op_iff
-
-      pub equiv_op_symm_apply_coe :
-          (b : ↥ (op H)) → (⟦ Equiv.symm equiv_op ⟧ b).0 ≡ MulOpposite.unop b.0
-      unfolding DFunLike.coe Equiv.subtype_equiv MulOpposite.op_equiv equiv_op
-      equiv_op_symm_apply_coe b = refl
-
-      pub equiv_op_apply_coe : (a : ↥ H) → (⟦ equiv_op ⟧ a).0 ≡ MulOpposite.op a.0
-      unfolding DFunLike.coe Equiv.subtype_equiv MulOpposite.op_equiv equiv_op
-      equiv_op_apply_coe a = refl
+  pub unop-top {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → unop {G = G} ⊤ ≡ ⊤
+  unfolding Set Set.univ SetLike.coe unop ⊤ᵖ ◌∈ᵖ◌
+  unop-top = refl
 
 pub mod AddSubgroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G) where
-    pub equiv_op-mem-op_iff : (a : G) → a ∈ H ↔ ⟦ AddOpposite.op_equiv {α = G} ⟧ a ∈ op H
-    unfolding AddOpposite.op AddOpposite.op_equiv AddOpposite.unop op DFunLike.coe Set SetLike.coe
-        ◌∈ᵖ◌
-    equiv_op-mem-op_iff _ = Iff.rfl
-
-    -- Bijection between an additive subgroup `H` and its opposite.
-    unfoldable pub equiv_op : ↥ H ≃ ↥ (op H)
-    equiv_op = Equiv.subtype_equiv AddOpposite.op_equiv equiv_op-mem-op_iff
-
-    pub equiv_op_apply_coe : (a : ↥ H) → (⟦ equiv_op ⟧ a).0 ≡ AddOpposite.op a.0
-    unfolding AddOpposite.op AddOpposite.op_equiv equiv_op DFunLike.coe Equiv.subtype_equiv
-    equiv_op_apply_coe a = refl
-
-    pub equiv_op_symm_apply_coe :
-        (b : ↥ (op H)) → (⟦ Equiv.symm equiv_op ⟧ b).0 ≡ AddOpposite.unop b.0
-    unfolding AddOpposite.op_equiv AddOpposite.unop equiv_op DFunLike.coe Equiv.subtype_equiv
-    equiv_op_symm_apply_coe b = refl
-
-    pub op-normalizer : op (normalizer ⟦ H ⟧) ≡ normalizer ⟦ op H ⟧
-    unfolding AddOpposite.op AddOpposite.unop
-    op-normalizer = ext λ x. Iff.trans mem-op (
-        Iff.trans mem-normalizer_iff' (
-          Iff.trans
-            (λ f m.
-                Iff.trans mem-op (Iff.trans (Iff.symm (f (AddOpposite.unop m))) (Iff.symm mem-op)),
-              λ g n.
-                Iff.symm (Iff.trans (Iff.symm mem-op) (Iff.trans (g (AddOpposite.op n)) mem-op)))
-            (Iff.symm mem-normalizer_iff')))
+  pub unop-top {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → unop {G = G} ⊤ ≡ ⊤
+  unfolding unop Set Set.univ SetLike.coe ⊤ᵖ ◌∈ᵖ◌
+  unop-top = refl
 
 pub mod Subgroup where
-  pub op-normalizer {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G)
-      → op (normalizer ⟦ H ⟧) ≡ normalizer ⟦ op H ⟧
-  unfolding MulOpposite
-  op-normalizer H = ext λ x. Iff.trans mem-op (
-      Iff.trans mem-normalizer_iff' (
-        Iff.trans
-          (λ f m.
-              Iff.trans mem-op (Iff.trans (Iff.symm (f (MulOpposite.unop m))) (Iff.symm mem-op)),
-            λ g n. Iff.symm (Iff.trans (Iff.symm mem-op) (Iff.trans (g (MulOpposite.op n)) mem-op)))
-          (Iff.symm mem-normalizer_iff')))
+  pub unop-eq-top {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {S : Subgroup (G ᵐᵒᵖ)} → unop S ≡ ⊤ ↔ S ≡ ⊤
+  unop-eq-top = Injective.eq_iff' unop-Injective unop-top
 
 pub mod AddSubgroup where
-  pub unop-normalizer {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup (G ᵃᵒᵖ))
-      → unop (normalizer ⟦ H ⟧) ≡ normalizer ⟦ unop H ⟧
-  unop-normalizer H = op_inj.0 (rw (op-unop, op-normalizer, op-unop))
+  pub unop-eq-top {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {S : AddSubgroup (G ᵃᵒᵖ)} → unop S ≡ ⊤ ↔ S ≡ ⊤
+  unop-eq-top = Injective.eq_iff' unop-Injective unop-top
 
 pub mod Subgroup where
-  pub unop-normalizer {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup (G ᵐᵒᵖ))
-      → unop (normalizer ⟦ H ⟧) ≡ normalizer ⟦ unop H ⟧
-  unop-normalizer H = op_inj.0 (rw (op-unop, op-normalizer, op-unop))
+  pub op-sup {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S₁ S₂ : Subgroup G) → op (S₁ ⊔ S₂) ≡ op S₁ ⊔ op S₂
+  unfolding DFunLike.coe op op_equiv
+  op-sup S₁ S₂ = OrderIso.map-sup op_equiv S₁ S₂
+
+pub mod AddSubgroup where
+  pub op-sup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (S₁ S₂ : AddSubgroup G)
+      → op (S₁ ⊔ S₂) ≡ op S₁ ⊔ op S₂
+  unfolding op op_equiv DFunLike.coe
+  op-sup S₁ S₂ = OrderIso.map-sup op_equiv S₁ S₂
+
+  pub unop-sup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (S₁ S₂ : AddSubgroup (G ᵃᵒᵖ))
+      → unop (S₁ ⊔ S₂) ≡ unop S₁ ⊔ unop S₂
+  unfolding op_equiv DFunLike.coe OrderIso.symm RelIso.symm
+  unop-sup S₁ S₂ = OrderIso.map-sup (OrderIso.symm op_equiv) S₁ S₂
+
+pub mod Subgroup where
+  pub unop-sup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S₁ S₂ : Subgroup (G ᵐᵒᵖ))
+      → unop (S₁ ⊔ S₂) ≡ unop S₁ ⊔ unop S₂
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm op_equiv
+  unop-sup S₁ S₂ = OrderIso.map-sup (OrderIso.symm op_equiv) S₁ S₂
+
+pub mod AddSubgroup where
+  pub op-inf {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (S₁ S₂ : AddSubgroup G)
+      → op (S₁ ⊓ S₂) ≡ op S₁ ⊓ op S₂
+  unfolding op Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
+  op-inf S₁ S₂ = refl
+
+pub mod Subgroup where
+  pub op-inf {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S₁ S₂ : Subgroup G) → op (S₁ ⊓ S₂) ≡ op S₁ ⊓ op S₂
+  unfolding Set Set.inter SetLike.coe op ◌∈ᵖ◌ ◌∧ᵖ◌
+  op-inf S₁ S₂ = refl
+
+  pub unop-inf {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S₁ S₂ : Subgroup (G ᵐᵒᵖ))
+      → unop (S₁ ⊓ S₂) ≡ unop S₁ ⊓ unop S₂
+  unfolding Set Set.inter SetLike.coe unop ◌∈ᵖ◌ ◌∧ᵖ◌
+  unop-inf S₁ S₂ = refl
+
+pub mod AddSubgroup where
+  pub unop-inf {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (S₁ S₂ : AddSubgroup (G ᵃᵒᵖ))
+      → unop (S₁ ⊓ S₂) ≡ unop S₁ ⊓ unop S₂
+  unfolding unop Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌∧ᵖ◌
+  unop-inf S₁ S₂ = refl
+
+pub mod Subgroup where
+  pub op-s_sup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S : Set (Subgroup G))
+      → op (s_sup S) ≡ s_sup (unop ⁻¹' S)
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm op_equiv
+  op-s_sup S = OrderIso.map-s_sup-eq-s_sup_symm_preimage op_equiv S
+
+pub mod AddSubgroup where
+  pub op-s_sup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (S : Set (AddSubgroup G))
+      → op (s_sup S) ≡ s_sup (unop ⁻¹' S)
+  unfolding op_equiv DFunLike.coe OrderIso.symm RelIso.symm
+  op-s_sup S = OrderIso.map-s_sup-eq-s_sup_symm_preimage op_equiv S
+
+pub mod Subgroup where
+  pub unop-s_sup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S : Set (Subgroup (G ᵐᵒᵖ)))
+      → unop (s_sup S) ≡ s_sup (op ⁻¹' S)
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm op_equiv
+  unop-s_sup S = OrderIso.map-s_sup-eq-s_sup_symm_preimage (OrderIso.symm op_equiv) S
+
+pub mod AddSubgroup where
+  pub unop-s_sup {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (S : Set (AddSubgroup (G ᵃᵒᵖ)))
+      → unop (s_sup S) ≡ s_sup (op ⁻¹' S)
+  unfolding op_equiv DFunLike.coe OrderIso.symm RelIso.symm
+  unop-s_sup S = OrderIso.map-s_sup-eq-s_sup_symm_preimage (OrderIso.symm op_equiv) S
+
+  pub op-s_inf {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (S : Set (AddSubgroup G))
+      → op (s_inf S) ≡ s_inf (unop ⁻¹' S)
+  unfolding op_equiv DFunLike.coe OrderIso.symm RelIso.symm
+  op-s_inf S = OrderIso.map-s_inf-eq-s_inf_symm_preimage op_equiv S
+
+pub mod Subgroup where
+  pub op-s_inf {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S : Set (Subgroup G))
+      → op (s_inf S) ≡ s_inf (unop ⁻¹' S)
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm op_equiv
+  op-s_inf S = OrderIso.map-s_inf-eq-s_inf_symm_preimage op_equiv S
+
+pub mod AddSubgroup where
+  pub unop-s_inf {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (S : Set (AddSubgroup (G ᵃᵒᵖ)))
+      → unop (s_inf S) ≡ s_inf (op ⁻¹' S)
+  unfolding op_equiv DFunLike.coe OrderIso.symm RelIso.symm
+  unop-s_inf S = OrderIso.map-s_inf-eq-s_inf_symm_preimage (OrderIso.symm op_equiv) S
+
+pub mod Subgroup where
+  pub unop-s_inf {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S : Set (Subgroup (G ᵐᵒᵖ)))
+      → unop (s_inf S) ≡ s_inf (op ⁻¹' S)
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm op_equiv
+  unop-s_inf S = OrderIso.map-s_inf-eq-s_inf_symm_preimage (OrderIso.symm op_equiv) S
+
+pub mod AddSubgroup where
+  pub op-i_sup {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+      (S : ι → AddSubgroup G)
+      → op (⨆ S) ≡ ⨆ λ (i : ι). op (S i)
+  unfolding op op_equiv DFunLike.coe
+  op-i_sup S = OrderIso.map-i_sup op_equiv S
+
+pub mod Subgroup where
+  pub op-i_sup {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S : ι → Subgroup G)
+      → op (⨆ S) ≡ ⨆ λ (i : ι). op (S i)
+  unfolding DFunLike.coe op op_equiv
+  op-i_sup S = OrderIso.map-i_sup op_equiv S
+
+  pub unop-i_sup {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      (S : ι → Subgroup (G ᵐᵒᵖ))
+      → unop (⨆ S) ≡ ⨆ λ (i : ι). unop (S i)
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm op_equiv
+  unop-i_sup S = OrderIso.map-i_sup (OrderIso.symm op_equiv) S
+
+pub mod AddSubgroup where
+  pub unop-i_sup {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+      (S : ι → AddSubgroup (G ᵃᵒᵖ))
+      → unop (⨆ S) ≡ ⨆ λ (i : ι). unop (S i)
+  unfolding op_equiv DFunLike.coe OrderIso.symm RelIso.symm
+  unop-i_sup S = OrderIso.map-i_sup (OrderIso.symm op_equiv) S
+
+  pub op-i_inf {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+      (S : ι → AddSubgroup G)
+      → op (⨅ S) ≡ ⨅ λ (i : ι). op (S i)
+  unfolding op op_equiv DFunLike.coe
+  op-i_inf S = OrderIso.map-i_inf op_equiv S
+
+pub mod Subgroup where
+  pub op-i_inf {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (S : ι → Subgroup G)
+      → op (⨅ S) ≡ ⨅ λ (i : ι). op (S i)
+  unfolding DFunLike.coe op op_equiv
+  op-i_inf S = OrderIso.map-i_inf op_equiv S
+
+  pub unop-i_inf {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+      (S : ι → Subgroup (G ᵐᵒᵖ))
+      → unop (⨅ S) ≡ ⨅ λ (i : ι). unop (S i)
+  unfolding DFunLike.coe OrderIso.symm RelIso.symm op_equiv
+  unop-i_inf S = OrderIso.map-i_inf (OrderIso.symm op_equiv) S
+
+pub mod AddSubgroup where
+  pub unop-i_inf {ℓ κ} :
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {G : Type κ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+      (S : ι → AddSubgroup (G ᵃᵒᵖ))
+      → unop (⨅ S) ≡ ⨅ λ (i : ι). unop (S i)
+  unfolding op_equiv DFunLike.coe OrderIso.symm RelIso.symm
+  unop-i_inf S = OrderIso.map-i_inf (OrderIso.symm op_equiv) S
+
+pub mod Subgroup where
+  pub op-closure {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (s : Set G)
+      → op (closure s) ≡ closure (MulOpposite.unop ⁻¹' s)
+  unfolding MulOpposite Set Set.Subsetᵖ closure ◌∈ᵖ◌ ◌≤ᵖ◌
+  op-closure {G} s =
+      let instance i = mathlib.Data.Set.Defs.Set.has_membership {α = G} in
+      rw op-s_inf (
+        simp coe-unop (
+          simp λ (a : Subgroup (G ᵐᵒᵖ)).
+            Surjective.forallᵖ (MulOpposite.unop-Surjective {α = G})
+              {p = λ x. x ∈ᵖ s →ᵖ x ∈ᵖ MulOpposite.op {α = G} ⁻¹' ⟦ a ⟧}))
+
+pub mod AddSubgroup where
+  pub op-closure {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (s : Set G)
+      → op (closure s) ≡ closure (AddOpposite.unop ⁻¹' s)
+  unfolding AddOpposite.op AddOpposite.unop closure Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  op-closure {G} s = rw op-s_inf (
+      simp coe-unop (
+        simp λ (a : AddSubgroup (G ᵃᵒᵖ)).
+          Surjective.forallᵖ (AddOpposite.unop-Surjective {α = G})
+            {p = λ a'. a' ∈ᵖ s →ᵖ a' ∈ᵖ AddOpposite.op ⁻¹' ⟦ a ⟧}))
+
+  pub unop-closure {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (s : Set (G ᵃᵒᵖ))
+      → unop (closure s) ≡ closure (AddOpposite.op ⁻¹' s)
+  unop-closure s = op_inj.0 (
+      rw (op-unop, op-closure, Set.preimage-preimage)
+        (ap closure (sym unfold AddOpposite.op AddOpposite.unop Set ◌∈ᵖ◌ in refl)))
+
+pub mod Subgroup where
+  pub unop-closure {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (s : Set (G ᵐᵒᵖ))
+      → unop (closure s) ≡ closure (MulOpposite.op ⁻¹' s)
+  unfolding MulOpposite Set ◌∈ᵖ◌
+  unop-closure s = op_inj.0 (rw (op-unop, op-closure, Set.preimage-preimage {s = s}) refl)
+
+  instance abbrev pub encodable_subtype_mul_opposite_mem_op {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) ⦃encGH : Encodable (↥ H)⦄
+      → Encodable (↥ (op H))
+  encodable_subtype_mul_opposite_mem_op H = Encodable.of_equiv (↥ H) (Equiv.symm (equiv_op H))
+
+pub from Subgroup use
+    encodable_subtype_mul_opposite_mem_op as Subgroup-encodable_subtype_mul_opposite_mem_op
+
+pub mod AddSubgroup where
+  instance abbrev pub encodable_subtype_add_opposite_mem_op {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G) ⦃encGH : Encodable (↥ H)⦄
+      → Encodable (↥ (op H))
+  encodable_subtype_add_opposite_mem_op H = Encodable.of_equiv (↥ H) (Equiv.symm (equiv_op H))
+
+  instance pub countable_subtype_add_opposite_mem_op {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (H : AddSubgroup G) ⦃cntGH : Countable (↥ H)⦄
+      → Countable (↥ (op H))
+  countable_subtype_add_opposite_mem_op H = Countable.of_equiv (↥ H) (equiv_op H)
+
+pub from AddSubgroup use
+    encodable_subtype_add_opposite_mem_op as AddSubgroup-encodable_subtype_add_opposite_mem_op,
+    countable_subtype_add_opposite_mem_op as AddSubgroup-countable_subtype_add_opposite_mem_op
+
+pub mod Subgroup where
+  instance pub countable_subtype_mul_opposite_mem_op {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (H : Subgroup G) ⦃cntGH : Countable (↥ H)⦄
+      → Countable (↥ (op H))
+  countable_subtype_mul_opposite_mem_op H = Countable.of_equiv _ (equiv_op H)
+
+pub from Subgroup use
+    countable_subtype_mul_opposite_mem_op as Subgroup-countable_subtype_mul_opposite_mem_op
+
+pub mod AddSubgroup where
+  pub vadd-opposite-add {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G} (x g : G) (h : ↥ (op H))
+      → h +ᵥ (g + x) ≡ g + (h +ᵥ x)
+  vadd-opposite-add x g h = add_assoc _ _ _
+
+pub mod Subgroup where
+  pub smul-opposite-mul {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} (x g : G) (h : ↥ (op H))
+      → h • (g * x) ≡ g * h • x
+  smul-opposite-mul x g h = mul_assoc _ _ _
+
+pub mod AddSubgroup where
+  pub normal-op {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G} → Normal (op H) ↔ Normal H
+  normal-op {H} =
+      Iff.trans (Iff.symm normalizer-eq-top_iff)
+        (rw (← op-normalizer H) (Iff.trans op-eq-top normalizer-eq-top_iff))
+
+pub mod Subgroup where
+  pub normal-op {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} → Normal (op H) ↔ Normal H
+  normal-op {H} =
+      Iff.trans (Iff.symm normalizer-eq-top_iff)
+        (rw (← op-normalizer H) (Iff.trans op-eq-top normalizer-eq-top_iff))
+
+pub mod AddSubgroup where
+  pub mod Normal where
+    pub op {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G}
+        → Normal H
+        → Normal (AddSubgroup.op H)
+    op h = grind normal-op
+
+pub mod Subgroup where
+  pub mod Normal where
+    pub op {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G}
+        → Normal H
+        → Normal (Subgroup.op H)
+    op h = grind normal-op
+
+    pub of_op {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G}
+        → Normal (Subgroup.op H)
+        → Normal H
+    of_op h = grind normal-op
+
+pub mod AddSubgroup where
+  pub mod Normal where
+    pub of_op {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G}
+        → Normal (AddSubgroup.op H)
+        → Normal H
+    of_op h = grind normal-op
+
+  instance pub op-normal {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup G} ⦃norH : Normal H⦄
+      → Normal (op H)
+  op-normal = search Normal.op
+
+pub from AddSubgroup use op-normal as AddSubgroup-op-normal
+
+pub mod Subgroup where
+  instance pub op-normal {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup G} ⦃norH : Normal H⦄ → Normal (op H)
+  op-normal = search Normal.op
+
+  pub normal-unop {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup (G ᵐᵒᵖ)} → Normal (unop H) ↔ Normal H
+  normal-unop {H} = Iff.trans (Iff.symm normal-op) (rw (op-unop H) Iff.rfl)
+
+pub from Subgroup use op-normal as Subgroup-op-normal
+
+pub mod AddSubgroup where
+  pub normal-unop {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup (G ᵃᵒᵖ)}
+      → Normal (unop H) ↔ Normal H
+  normal-unop {H} = Iff.trans (Iff.symm normal-op) (rw (op-unop H) Iff.rfl)
+
+pub mod Subgroup where
+  pub mod Normal where
+    pub unop {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup (G ᵐᵒᵖ)}
+        → Normal H
+        → Normal (Subgroup.unop H)
+    unop h = grind normal-unop
+
+pub mod AddSubgroup where
+  pub mod Normal where
+    pub of_unop {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup (G ᵃᵒᵖ)}
+        → Normal (AddSubgroup.unop H)
+        → Normal H
+    of_unop h = grind normal-unop
+
+    pub unop {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup (G ᵃᵒᵖ)}
+        → Normal H
+        → Normal (AddSubgroup.unop H)
+    unop h = grind normal-unop
+
+pub mod Subgroup where
+  pub mod Normal where
+    pub of_unop {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup (G ᵐᵒᵖ)}
+        → Normal (Subgroup.unop H)
+        → Normal H
+    of_unop h = grind normal-unop
+
+  instance pub unop-normal {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ {H : Subgroup (G ᵐᵒᵖ)} ⦃norH : Normal H⦄
+      → Normal (unop H)
+  unop-normal = search Normal.unop
+
+pub from Subgroup use unop-normal as Subgroup-unop-normal
+
+pub mod AddSubgroup where
+  instance pub unop-normal {ℓ} :
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ {H : AddSubgroup (G ᵃᵒᵖ)} ⦃norH : Normal H⦄
+      → Normal (unop H)
+  unop-normal = search Normal.unop
+
+pub from AddSubgroup use unop-normal as AddSubgroup-unop-normal
 
 -- ── rulesets
-pub ruleset simps = (Subgroup.op-le-op_iff, AddSubgroup.unop-op, AddSubgroup.op-unop,
-    AddSubgroup.op-le-op_iff, AddSubgroup.op_equiv_apply, AddSubgroup.unop_inj, Subgroup.unop-op,
-    Subgroup.op-unop, Subgroup.unop-le-unop_iff, Subgroup.equiv_op_symm_apply_coe,
-    AddSubgroup.op_inj, AddSubgroup.mem-op, AddSubgroup.coe-unop, Subgroup.op_equiv_symm_apply,
-    Subgroup.unop_inj, Subgroup.equiv_op_apply_coe, Subgroup.mem-unop, AddSubgroup.mem-unop,
-    Subgroup.coe-op, AddSubgroup.unop-to_add_submonoid, Subgroup.mem-op, Subgroup.unop-to_submonoid,
-    AddSubgroup.coe-op, AddSubgroup.equiv_op_apply_coe, AddSubgroup.unop-le-unop_iff,
-    AddSubgroup.op_equiv_symm_apply, Subgroup.op_inj, Subgroup.coe-unop,
-    AddSubgroup.equiv_op_symm_apply_coe, Subgroup.op_equiv_apply, Subgroup.op-to_submonoid,
-    AddSubgroup.op-to_add_submonoid)
+pub ruleset simps = (AddSubgroup.op-top, AddSubgroup.op-eq-top, AddSubgroup.normal-op,
+    Subgroup.unop-top, Subgroup.unop-eq-top, Subgroup.unop-bot, AddSubgroup.unop-bot,
+    AddSubgroup.unop-eq-bot, Subgroup.op-top, Subgroup.op-eq-top, Subgroup.normal-op,
+    AddSubgroup.op-bot, AddSubgroup.op-eq-bot, Subgroup.normal-unop, Subgroup.unop-eq-bot,
+    Subgroup.op-bot, AddSubgroup.normal-unop, Subgroup.op-eq-bot, AddSubgroup.unop-top,
+    AddSubgroup.unop-eq-top)

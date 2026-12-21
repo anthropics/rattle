@@ -1,7 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- ARecursiveCallsArgumentIsFittedToTheHypothesis with `m` decided as `zero`. `F (dbl ?m) ≟ F zero` then holds, and the argument is let through.
+-- ARecursiveCallsArgumentIsFittedToTheHypothesis with the third argument taken apart by a tuple pattern in every clause (matches §8.1). Guards against
+-- a refusal as `NotStructural`. With `m` decided as `zero`:
+-- ARecursiveCallsComponentIsFittedToTheHypothesisTwin.
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -29,7 +31,7 @@ abbrev «use» : (n : ℕ) → F n → ℕ
 «use» zero g = g zero
 «use» (suc n) y = y
 
-abbrev f : (n : ℕ) → ℕ → (x : F n) → Vec ℕ («use» n x) → ℕ
-f zero zero x v = zero
-f zero (suc k) x v = let m : ℕ = _ in let r : ℕ = f (dbl m) k (pt (dbl m)) nil in let e : Eq ℕ m zero = rfl in r
-f (suc n) k x v = zero
+abbrev f : (n : ℕ) → ℕ → (p : F n × ℕ) → Vec ℕ («use» n p.0) → ℕ
+f zero zero (x , y) v = zero
+f zero (suc k) (x , y) v = let m : ℕ = _ in let r : ℕ = f (dbl m) k (pt (dbl m) , y) nil in let e : Eq ℕ m (suc zero) = rfl in r
+f (suc n) k (x , y) v = zero

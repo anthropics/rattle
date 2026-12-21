@@ -1,175 +1,227 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A call by a triple that binds the thread's account, in a function that tracks its own.
+//! Calls and drops that release a lock.
 
-use super::accounts::Changing;
+use super::held::{Held, debt_list};
 use crate::builder::Builder;
-use crate::handles::Variable;
+use crate::callees::bounds::Called;
+use crate::handles::{Operand, Place, Statement};
 use crate::ownership::values::Typed;
-use crate::terms::expr::{Binder, Expr};
-use crate::terms::instances::Type;
+use crate::terms::expr::Expr;
 
-/// The callee's triple, and what each of its clauses takes first.
-#[derive(Clone, Copy)]
-pub(super) struct Triple<'a> {
-    rule: Expr<'a>,
-    pub(super) before: Typed<'a>,
-    this_call: Typed<'a>,
-    /// What a goal about its postcondition binds. They are fresh, as the answer is used under later calls.
-    pub(super) result: Binder<'a>,
-    pub(super) after: Binder<'a>,
+/// A lock, and the others that are held with it.
+#[derive(Drop)]
+pub(crate) struct Lock<'a> {
+    pub(super) held: Held<'a>,
+    pub(super) rest: Vec<Held<'a>>,
+    /// What each lemma about paying its debt takes first.
+    pub(super) facts: [Expr<'a>; 6],
 }
 
-/// What a call has left, and the proof of its postcondition.
-#[derive(Clone, Copy)]
-pub(super) struct Outcome<'a> {
-    pub(super) result: Expr<'a>,
-    pub(super) after: Expr<'a>,
-    pub(super) ensured: Expr<'a>,
+/// What a guard's drop pays from.
+#[derive(Drop)]
+pub(crate) enum Release<'a> {
+    Lock(Lock<'a>),
+    /// In a function whose own spec binds it.
+    Account(Typed<'a>),
 }
 
 impl<'a> Builder<'a> {
-    pub(super) fn triple_at(&mut self, it: &Changing<'_, 'a>, before: Typed<'a>) -> Triple<'a> {
-        let x = self.exprs;
-        let rule = self.rule_of(
-            it.called.function,
-            &it.called.arguments,
-            self.calling.call_ghosts.known.term,
-        );
-        let entry = self.begin_entry(&format!("{}-lock_limit", it.name));
-        let limit = self.add_part(entry, "", x.library("Natural"), self.limit_now());
-        Triple {
-            rule,
-            before,
-            this_call: self.call_at_limit(limit),
-            result: x.fresh("result"),
-            after: x.fresh("after"),
+    fn release_at(&self, position: usize) -> Option<Lock<'a>> {
+        let (x, debts) = (self.exprs, &self.state.debts);
+        let (mut older, mut newer) = (Vec::new(), Vec::new());
+        for (index, it) in debts.held.iter().enumerate() {
+            if index < position {
+                older.push(it.clone());
+            } else if position < index {
+                newer.push(it.clone());
+            }
         }
+
+        let held = debts.held.get(position)?.clone();
+        let facts = [
+            self.base_account(),
+            debt_list(x, &newer),
+            held.term(x),
+            debt_list(x, &older),
+            self.account_in(debts.model),
+            debts.taken,
+        ];
+        older.append(&mut newer);
+        Some(Lock {
+            held,
+            rest: older,
+            facts,
+        })
     }
 
-    pub(super) fn call_at_limit(&self, limit: Expr<'a>) -> Typed<'a> {
-        let sides = [self.guaranteed_call(), Typed::fixed(limit)];
-        Typed::apply(self.exprs, self.exprs.library("with_lock_limit"), &sides)
+    /// The lock whose guard this call is given.
+    pub(super) fn lock_passed(&self) -> Option<usize> {
+        let mut moved = Vec::new();
+        if let Statement::Call(_, _, operands) = self.function.statement(self.walk.point) {
+            for operand in &self.function.operands(operands) {
+                if let Operand::Move(variable) = *operand {
+                    moved.push(variable);
+                }
+            }
+        }
+        self.lock_in(&moved)
     }
 
-    pub(super) fn triple_clause(
+    /// If the guard came from somewhere unknown, such as a `Vec`, the call pays the newest debt whose guard
+    /// isn't a variable of its own.
+    pub(super) fn release_by_call(&self) -> Option<Lock<'a>> {
+        if let Some(position) = self.lock_passed() {
+            return self.release_at(position);
+        }
+
+        let mut newest = None;
+        for (position, it) in self.state.debts.held.iter().enumerate() {
+            if !self.is_in_own_variable(it) {
+                newest = Some(position);
+            }
+        }
+        self.release_at(newest?)
+    }
+
+    fn is_in_own_variable(&self, held: &Held<'a>) -> bool {
+        for holder in &held.holders {
+            if let Some(binding) = self.state.binding(*holder)
+                && self.is_guard_of(held, &binding.ty)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Any other drop of a guard goes by its plain contract, and pays nothing.
+    pub(crate) fn release_by_drop(
         &self,
-        triple: Triple<'a>,
-        keyword: &str,
-        values: &[Typed<'a>],
-    ) -> Typed<'a> {
-        self.rule_clause(
-            triple.rule,
-            keyword,
-            triple.before,
-            triple.this_call,
-            values,
+        place: Place<'a>,
+        called: &Called<'a>,
+    ) -> Option<Release<'a>> {
+        if !called.function.summary().releases() || self.is_pinned_place(place) {
+            return None;
+        }
+        if let Some(own) = self.state.debts.own {
+            return Some(Release::Account(own.now));
+        }
+        let position = self.lock_in(&[self.function.places().root(place)])?;
+        Some(Release::Lock(self.release_at(position)?))
+    }
+
+    fn is_its_debt(&self, it: &Lock<'a>, called: &Called<'a>, values: &[Typed<'a>]) -> Typed<'a> {
+        self.equation(
+            self.exprs.library("Debt"),
+            self.debt_of(called, values),
+            Typed::fixed(it.held.term(self.exprs)),
         )
     }
 
-    /// That the postcondition gives a claim about the triple's `result` and `after`.
-    pub(super) fn ensures_that(
-        &self,
-        it: &Changing<'_, 'a>,
-        triple: Triple<'a>,
-        ty: &Type<'a>,
-        claim: Typed<'a>,
-    ) -> Typed<'a> {
-        let (x, mut values) = (self.exprs, it.values.clone());
-        values.push(Typed::fixed(x.bound(triple.result)));
-        values.push(Typed::fixed(x.bound(triple.after)));
-        let sides = [self.triple_clause(triple, "ensures", &values), claim];
-        let body = Typed::apply(x, x.library("Entails"), &sides);
-        Typed {
-            term: self.for_any_outcome(triple, ty, body.term),
-            path: self.for_any_outcome(triple, ty, body.path),
-        }
-    }
-
-    fn for_any_outcome(&self, triple: Triple<'a>, ty: &Type<'a>, claim: Expr<'a>) -> Expr<'a> {
-        let x = self.exprs;
-        let inner = x.pi(triple.after, x.library("Account"), claim);
-        x.pi(triple.result, self.value_type(ty), inner)
-    }
-
-    /// The one that the checker's `on_top` binds.
-    pub(super) fn any_outcome(&self, ty: &Type<'a>) -> Outcome<'a> {
-        let x = self.exprs;
-        Outcome {
-            result: self.decode(ty, x.the("model")),
-            after: x.the("after"),
-            ensured: x.the("says"),
-        }
-    }
-
-    /// `required` may use `entered`, and `on_top` is about `any_outcome`.
-    pub(super) fn show_triple(
+    /// Gives the result's model.
+    pub(super) fn show_unlock(
         &mut self,
-        it: &Changing<'_, 'a>,
-        triple: Triple<'a>,
-        required: Expr<'a>,
-        on_top: Expr<'a>,
-    ) {
-        let (x, name) = (self.exprs, it.name);
-        let may_owe = if self.must_end() {
-            x.unit()
-        } else {
-            self.ask_unowed(name)
-        };
-        let ends = self.triple_ends(it, triple);
-
-        let effects = self.triple_clause(triple, "allows", &it.values);
-        let allowed = if self.bans_more() {
-            self.ask_within_limit(name, effects)
-        } else {
-            let passes_panic = self.ask_passes_panic(name, self.panics(effects));
-            self.by_panics(passes_panic)
-        };
-        self.show(self.change_goals([may_owe, required, ends, allowed], on_top));
-    }
-
-    fn triple_ends(&mut self, it: &Changing<'_, 'a>, triple: Triple<'a>) -> Expr<'a> {
-        let (x, claim) = (
-            self.exprs,
-            self.triple_clause(triple, "total_if", &it.values),
+        it: Lock<'a>,
+        called: &Called<'a>,
+        name: &str,
+        values: &[Typed<'a>],
+        decoded: &[Expr<'a>],
+    ) -> Expr<'a> {
+        let x = self.exprs;
+        let is_it = self.ask(
+            &format!("{name}-releases"),
+            self.is_its_debt(&it, called, values),
         );
-        let mut ends = if self.is_total() || self.must_end() {
-            self.ask_if_total(&format!("{}-ends", it.name), claim)
-        } else {
-            x.call("from_never", &[x.the("total")])
-        };
-        if !self.must_end() {
-            let own = x.apply(x.the("relies"), &[x.unit()]);
-            ends = x.given("total", x.field(own, "0"), ends);
-        }
-        x.constantly(x.function(&["relies"], ends))
+        let debt = x.apply(self.debt_of(called, &[]).term, decoded);
+        let paid = x.apply(x.call("has_paid", &it.facts), &[debt, is_it]);
+        let allowed = self.guard_allowed(called, name, values, decoded);
+        self.show_paid(it.rest, paid, false, allowed)
     }
 
-    /// Goals see the result, the account and the postcondition.
-    pub(super) fn finish_triple(
+    pub(crate) fn show_guard_drop(
         &mut self,
-        it: &Changing<'_, 'a>,
-        triple: Triple<'a>,
-        variable: Variable<'a>,
-        ty: &Type<'a>,
-    ) -> Outcome<'a> {
-        let (model, ensured) = self.assume_change();
-        let entry = self.begin_entry(it.name);
-        let value = self.add_unknown(entry, "result", ty, model);
-        let after = self.add_account(entry, "account");
-
-        let mut values = it.values.clone();
-        values.push(value.typed);
-        values.push(after);
-        let claim = self.triple_clause(triple, "ensures", &values);
-        self.add_ensured(entry, &[], claim, ensured);
-        self.define(variable, ty, value);
-        self.note_facts(entry, "range", variable, ty, value);
-        Outcome {
-            result: value.typed.term,
-            after: after.term,
-            ensured,
+        release: Release<'a>,
+        called: &Called<'a>,
+        name: &str,
+        value: Typed<'a>,
+        decoded: Expr<'a>,
+    ) {
+        self.note_this_poll();
+        match release {
+            Release::Lock(it) => self.show_lock_drop(it, called, name, value, decoded),
+            Release::Account(before) => {
+                self.pay_own_debt(before, called, name, &[value], &[decoded]);
+            }
         }
+    }
+
+    /// Code that uses only locks with no level needn't keep track of a guard's debt.
+    fn show_lock_drop(
+        &mut self,
+        it: Lock<'a>,
+        called: &Called<'a>,
+        name: &str,
+        value: Typed<'a>,
+        decoded: Expr<'a>,
+    ) {
+        let (x, claim) = (self.exprs, self.is_its_debt(&it, called, &[value]));
+        let is_it = self.ask_if_ending(&format!("{name}-releases"), claim, x.the("why"));
+        let debt = x.apply(self.debt_of(called, &[]).term, &[decoded]);
+        let rest = [debt, x.function(&["why"], is_it)];
+        let paid = x.apply(
+            x.apply(x.call("has_dropped", &it.facts), &[self.own_total_if()]),
+            &rest,
+        );
+        let allowed = self.guard_allowed(called, name, &[value], &[decoded]);
+        self.show_paid(it.rest, paid, true, allowed);
+    }
+
+    /// `paid` may still take what the function's own triple says of its first account.
+    pub(super) fn show_paid(
+        &mut self,
+        rest: Vec<Held<'a>>,
+        paid: Expr<'a>,
+        takes_entered: bool,
+        allowed: Expr<'a>,
+    ) -> Expr<'a> {
+        let (x, still) = (
+            self.exprs,
+            self.exprs.call(
+                "still_taken",
+                &[self.base_account(), debt_list(self.exprs, &rest)],
+            ),
+        );
+        let taken = |entered: Expr<'a>, says: Expr<'a>| {
+            x.apply(
+                still,
+                &[
+                    x.lowered(says),
+                    if takes_entered {
+                        x.apply(paid, &[entered])
+                    } else {
+                        paid
+                    },
+                ],
+            )
+        };
+        self.show_guard(
+            x.constantly(x.constantly(x.unit())),
+            allowed,
+            &rest,
+            taken(x.the("entered"), x.the("says")),
+        );
+
+        let (account, model, ensured) = (
+            self.assume("account"),
+            self.assume("returned"),
+            self.assume("ensured"),
+        );
+        self.state.debts.held = rest;
+        self.state.debts.model = account;
+        self.state.debts.is_plain = Some(x.field(ensured, "2"));
+        self.state.debts.taken = taken(x.field(ensured, "0"), x.field(ensured, "1"));
+        model
     }
 }

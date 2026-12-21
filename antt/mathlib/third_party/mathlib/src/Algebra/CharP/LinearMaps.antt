@@ -1,121 +1,162 @@
--- Copyright (c) 2024 Wanyi He. All rights reserved.
+-- Copyright (c) 2022 Jon Eugster. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Wanyi He, Huanyu Zheng
+-- Authors: Jon Eugster
 -- Modified by Anthropic, 2026-12-13
 --
--- # Characteristic of the ring of linear Maps
+-- # Characteristics of local rings
 --
--- This file contains properties of the characteristic of the ring of linear maps.
--- The characteristic of the ring of linear maps is determined by its base ring.
+-- ## Main result
 --
--- ## Main Results
---
--- - `Module.CharP-end` : For a commutative semiring `R` and an `R`-module `M`,
---   the characteristic of `R` is equal to the characteristic of the `R`-linear
---   endomorphisms of `M` when `M` contains a non-torsion element `x`.
---
--- ## Notation
---
--- - `R` is a commutative semiring
--- - `M` is an `R`-module
---
--- ## Implementation Notes
---
--- One can also deduce similar result via `CharP.of_Injective-RingHom` and the map from R to
--- `M →ₗ⟨ R ⟩ M` sending r to x ↦ r • x. But this will require stronger condition compared to
--- `Module.CharP-end`.
+-- - `CharP.zero-or_prime_power`: In a commutative local ring the characteristic is either
+--   zero or a prime power.
 
-from mathlib.Algebra.Algebra.Basic use Algebra-subtype_mem_subring_center
-use mathlib.Algebra.Algebra.Bilinear.Algebra
-from mathlib.Algebra.Algebra.Defs use Algebra-to_module
-from mathlib.Algebra.Algebra.Hom use AlgHom-to_ring_hom
 from mathlib.Algebra.Arithmetic.NatCast use ℕ↑
-use mathlib.Algebra.CharP.Algebra.ExpChar
-from mathlib.Algebra.CharP.Defs use CharP, ExpChar
+from mathlib.Algebra.Arithmetic.NatPrelude use has_div as Nat-has_div, has_mul as Nat-has_mul
+from mathlib.Algebra.CharP.Defs use CharP, ring_char, ring_char-of_eq
 from mathlib.Algebra.Field.Defs use
-    DivisionRing, DivisionRing-to_nontrivial, DivisionRing-to_ring, Field-to_semifield,
-    Semifield-to_comm_semiring
-from mathlib.Algebra.Group.Action.Defs use smul_comm_class_self
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommMonoid-to_monoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, MulActionWithZero-to_smul_with_zero, SMulZeroClass-to_smul,
-    zero-smul
-from mathlib.Algebra.Module.Defs use
-    Module, Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Semiring-to_module
-from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-coded, ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.End use
-    Module-End-nontrivial, Module-End-ring, Module-End-semiring
-use mathlib.Algebra.Module.NatInt.Nat
-from mathlib.Algebra.Module.Submodule.Defs use Submodule-set_like
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-has_bot
-use mathlib.Algebra.Module.Submodule.Lattice.Submodule
-use mathlib.Algebra.Module.Torsion.Basic.Ideal
+    DivisionRing-to_ring, Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring
+from mathlib.Algebra.Field.IsField use is_domain_of_semifield
+from mathlib.Algebra.Group.Monoid use Monoid-to_npow, NPow-to_pow, one-mul
+from mathlib.Algebra.Group.Nat.Defs use Nat-monoid
+from mathlib.Algebra.Group.Semigroup use mul_assoc, mul_comm
+from mathlib.Algebra.Group.Units.Defs use IsUnit
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+from mathlib.Algebra.GroupWithZero.Defs use
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, SemigroupWithZero-to_semigroup, mul-zero
+from mathlib.Algebra.GroupWithZero.Nat use Nat-comm_monoid_with_zero, Nat-mul_zero_class
+from mathlib.Algebra.IsPrimePow use IsPrimePow
+use mathlib.Algebra.IsPrimePow.IsPrimePow
+from mathlib.Algebra.Order.GroupWithZero.Canonical use
+    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class
+from mathlib.Algebra.Order.IsBotOne use pos_iff_ne-zero
+from mathlib.Algebra.Order.Ring.Nat use Nat-linear_ordered_comm_monoid_with_zero
+from mathlib.Algebra.Ring.Basic use IsDomain-to_no_zero_divisors
+use mathlib.Algebra.Ring.CharZero.RingHom
 from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid, CommSemiring-to_semiring,
-    NonAssocSemiring-to_add_comm_monoid_with_one, Ring-to_add_comm_group,
-    Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring
-from mathlib.Algebra.Ring.Subring.Basic use Subring-field
-use mathlib.Algebra.Ring.Subring.Basic.Subring
-from mathlib.Algebra.Ring.Subring.Defs use Subring-set_like-sort
-use mathlib.Basic.FunLike.Basic.DFunLike
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_non_unital_comm_semiring,
+    CommSemiring-to_semiring, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalCommSemiring-to_non_unital_semiring, NonUnitalNonAssocCommSemiring-to_comm_magma,
+    NonUnitalSemiring-to_semigroup_with_zero, Ring-to_add_group_with_one, Ring-to_semiring,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, mul_zero_class_of_semiring,
+    mul_zero_one_class_of_semiring
+from mathlib.Algebra.Ring.Hom.Defs use
+    RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class
+from mathlib.Algebra.Ring.Nat use Nat-comm_semiring
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+use mathlib.Core.Data.Function.Injective
 from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
+from mathlib.Data.Nat.Cast.Basic use map-nat_cast
 from mathlib.Data.Nat.Cast.Defs use
     AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-mere, ap, in_eq, obtain, out_eq, sym, Σ_coded, ℕ, ∃, 𝟘, ↥◌, ◌•◌, ◌∙◌, ◌≡◌
-from mathlib.Prelude.Basic use SetLike-has_membership, ⊥ₒ
-from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
-use mathlib.RingTheory.SimpleRing.Basic.RingHom
-mod CharP where
-  pub from mathlib.Algebra.CharP.Algebra.CharP use of_Injective-RingHom
-  pub from mathlib.Algebra.CharP.Defs.CharP use cast-eq-zero_iff, mk
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext_iff
+    Coded, El-mere, ap, by_em, in_eq, in_ex, or_elim, or_inl, or_inr, refl, suppose_not, sym,
+    witness₂, ℕ, ∥∥₁_mere, ≡_mere, 𝟘, ◌*◌, ◌/◌, ◌^◌, ◌∙◌, ◌∣ᵖ◌, ◌∨₁◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Basic use Finsupp-fun_like-coe, Nat-partial_order
+from mathlib.RingTheory.Ideal.Defs use Ideal-is_two_sided
+from mathlib.RingTheory.Ideal.Nonunits use mem-nonunits_iff
+from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing, IsLocalRing-to_nontrivial
+from mathlib.RingTheory.LocalRing.ResidueField.Defs use
+    IsLocalRing-ResidueField-coded, IsLocalRing-ResidueField-field
+from mathlib.Solve.Omega use nat_arith
+pub mod CharP where
+  pub from mathlib.Algebra.CharP.Defs.CharP use
+      CharP-to_CharZero, cast-eq-zero, cast-eq-zero_iff, char-ne-one, char_is_Prime-or-zero
 
-pub mod Module where
-  -- For a commutative semiring `R` and an `R`-module `M`, if `M` contains an
-  -- element `x` that is not torsion, then the characteristic of `R` is equal to the
-  -- characteristic of the `R`-linear endomorphisms of `M`.
-  pub CharP-end {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : CommSemiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {p : ℕ} ⦃hchar : CharP R p⦄
-      (htorsion : ∃ λ (x : M). Ideal.torsion_of R M x ≡ ⊥ₒ)
-      → CharP (M →ₗ⟨ R ⟩ M) p
-  unfolding DFunLike.coe
-  CharP-end {R} {p} htorsion = CharP.mk λ n.
-      (λ e. obtain htorsion λ x hx. (CharP.cast-eq-zero_iff R p n).0 (
-          (Submodule.mem-bot R).0 (
-            rw hx at (
-              (Ideal.mem-torsion_of_iff x (ℕ↑ {R = R} n)).1
-                (Nat.cast-smul-eq-nsmul R n x ∙ LinearMap.ext_iff.0 (out_eq e) x)))),
-        λ d. in_eq (
-          LinearMap.ext_iff.1 λ x.
-            let t : ℕ↑ {R = R} n • x ≡ 𝟘 =
-              ap (◌• x) ((CharP.cast-eq-zero_iff R p n).1 d) ∙ zero-smul R x in
-            sym (Nat.cast-smul-eq-nsmul R n x) ∙ t))
+mod Ideal where
+  pub mod Quotient where
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use eq-zero_iff_mem
 
-pub mod LinearMap where
-  -- For a division ring `D` with center `k`, the ring of `k`-linear endomorphisms
-  -- of `D` has the same characteristic as `D`
-  instance pub char_p {ℓ} :
-      {D : Type ℓ} ⦃cD : Coded D⦄ ⦃rD : DivisionRing D⦄ {p : ℕ} ⦃chDp : CharP D p⦄
-      → CharP (D →ₗ⟨ ↥ (Subring.center D) ⟩ D) p
-  char_p {D} {p} =
-      CharP.of_Injective-RingHom
-        (RingHom.injective (AlgHom-to_ring_hom ⦃algRB = _⦄ (Algebra.lmul (↥ (Subring.center D)) D)))
-        p
+mod IsLocalRing where
+  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Basic.IsLocalRing use mem-maximal_ideal
+  unfoldable pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use
+      ResidueField, residue
 
-  instance pub exp_char {ℓ} :
-      {D : Type ℓ} ⦃cD : Coded D⦄ ⦃rD : DivisionRing D⦄ {p : ℕ} ⦃ecDp : ExpChar D p⦄
-      → ExpChar (D →ₗ⟨ ↥ (Subring.center D) ⟩ D) p
-  exp_char {D} {p} =
-      ExpChar.of_Injective-RingHom
-        (RingHom.injective (AlgHom-to_ring_hom ⦃algRB = _⦄ (Algebra.lmul (↥ (Subring.center D)) D)))
-        p
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.NatDvd use dvd_antisymm, mul-div_cancel'
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
+  pub from mathlib.Data.Nat.Factorization.Basic.Nat use not-dvd-ord_compl
+  pub from mathlib.Data.Nat.Factorization.Defs.Nat use factorization, ord_proj-dvd
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
 
-pub from LinearMap use char_p as LinearMap-char_p, exp_char as LinearMap-exp_char
+  pub mod Prime where
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use prime
+
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+
+pub mod CharP where
+  -- In a local ring the characteristic is either zero or a prime power.
+  pub zero-or_prime_power {ℓ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃lrR : IsLocalRing R⦄ (q : ℕ) ⦃chRq : CharP R q⦄
+      → q ≡ 0 ∨₁ IsPrimePow q
+  unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub ◌∣ᵖ◌
+  zero-or_prime_power R q = by_em (q ≡ 0) or_inl λ qpos.
+      or_elim
+        (char_is_Prime-or-zero (IsLocalRing.ResidueField R) (ring_char (IsLocalRing.ResidueField R))
+          ⦃hc = ring_char-of_eq refl⦄)
+        (λ rp. or_inr (pp (ring_char (IsLocalRing.ResidueField R)) (ring_char-of_eq refl) rp qpos))
+        λ rz. absurd (qpos (
+            Injective.unfold
+              (RingHom.char_zero (IsLocalRing.residue R)
+                ⦃czS = CharP-to_CharZero (IsLocalRing.ResidueField R)
+                  ⦃chR = ring_char-of_eq rz⦄⦄).cast_injective'
+              q 0
+              (cast-eq-zero R q
+                ∙ sym (
+                    (cast-eq-zero_iff R q 0).1
+                      (in_ex 0 (in_eq let e : 0 ≡ q * 0 = omega nat_arith in e))))))
+    where
+      zq : (r : ℕ)
+          → ¬ IsUnit (ℕ↑ {R = R} (q / r ^ ⟦ Nat.factorization q ⟧ r))
+          → ⟦ IsLocalRing.residue R ⟧ (ℕ↑ (q / r ^ ⟦ Nat.factorization q ⟧ r)) ≡ 𝟘
+      zq r g =
+          unfold IsLocalRing.ResidueField IsLocalRing.residue in
+          Ideal.Quotient.eq-zero_iff_mem.1
+            ((IsLocalRing.mem-maximal_ideal _).1 (mem-nonunits_iff.1 g))
+
+      au : (r : ℕ)
+          → CharP (IsLocalRing.ResidueField R) r
+          → Nat.Prime r
+          → q ≢ 0
+          → IsUnit (ℕ↑ {R = R} (q / r ^ ⟦ Nat.factorization q ⟧ r))
+      au r hr rp qpos = suppose_not λ g. Nat.not-dvd-ord_compl rp qpos (
+          (cast-eq-zero_iff (IsLocalRing.ResidueField R) r ⦃i = hr⦄
+              (q / r ^ ⟦ Nat.factorization q ⟧ r)).0
+            (sym (map-nat_cast (IsLocalRing.residue R) (q / r ^ ⟦ Nat.factorization q ⟧ r))
+              ∙ zq r g))
+
+      rz : (r : ℕ)
+          → CharP (IsLocalRing.ResidueField R) r
+          → Nat.Prime r
+          → q ≢ 0
+          → ℕ↑ {R = R} (r ^ ⟦ Nat.factorization q ⟧ r) ≡ 𝟘
+      rz r hr rp qpos = rw (← one-mul {M = R} (ℕ↑ (r ^ ⟦ Nat.factorization q ⟧ r)),
+          ← IsUnit.val-inv-mul (au r hr rp qpos), mul_assoc {G = R}, ← Nat.cast-mul {α = R},
+          mul_comm {G = ℕ} (q / r ^ ⟦ Nat.factorization q ⟧ r) (r ^ ⟦ Nat.factorization q ⟧ r),
+          Nat.mul-div_cancel' (Nat.ord_proj-dvd q r), cast-eq-zero R q, mul-zero {M₀ = R})
+
+      qe : (r : ℕ)
+          → CharP (IsLocalRing.ResidueField R) r
+          → Nat.Prime r
+          → q ≢ 0
+          → q ≡ r ^ ⟦ Nat.factorization q ⟧ r
+      qe r hr rp qpos =
+          Nat.dvd_antisymm
+            ((cast-eq-zero_iff R q (r ^ ⟦ Nat.factorization q ⟧ r)).0 (rz r hr rp qpos))
+            (Nat.ord_proj-dvd q r)
+
+      np : (r : ℕ)
+          → CharP (IsLocalRing.ResidueField R) r
+          → Nat.Prime r
+          → q ≢ 0
+          → ⟦ Nat.factorization q ⟧ r ≢ 0
+      np r hr rp qpos nz = char-ne-one R q (qe r hr rp qpos ∙ ap (λ m. r ^ m) nz)
+
+      pp : (r : ℕ) → CharP (IsLocalRing.ResidueField R) r → Nat.Prime r → q ≢ 0 → IsPrimePow q
+      pp r hr rp qpos = IsPrimePow.fold (
+          witness₂ r (⟦ Nat.factorization q ⟧ r)
+            (Nat.Prime.prime rp, (pos_iff_ne-zero.1 (np r hr rp qpos), sym (qe r hr rp qpos))))

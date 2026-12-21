@@ -1,47 +1,36 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `InfHom`.
+-- What the library has under `Infinite`.
 
-pub from mathlib.Order.Hom.Lattice use InfHom
-pub from mathlib.Order.Hom.Lattice.InfHom use
-    bot_apply, bounded_order, cancel_left, cancel_right, coded, coe-bot, coe-comp, coe-const,
-    coe-copy, coe-id, coe-inf, coe-mk, coe-top, comp-id, comp_apply, comp_assoc, const_apply,
-    copy-eq, dual-comp, dual-id, dual_apply_to_fun, dual_symm_apply_to_fun, ext, ext_iff, fun_like,
-    has_bot, has_min, has_top, id-comp, id_apply, inf_apply, inf_hom_class, inhabited, map-inf', mk,
-    mk-le-mk, mk-le-mk-gcongr, order_bot, order_top, partial_order, semilattice_inf,
-    subtype_val-coe, subtype_val_apply, symm_dual-comp, symm_dual-id, to_fun-eq-coe, top_apply
-unfoldable pub from mathlib.Order.Hom.Lattice.InfHom use comp, const, copy, dual, id, subtype_val
-pub from mathlib.Order.Hom.WithTopBot.InfHom use
-    with_bot'-to_fun, with_bot-comp, with_bot-id, with_bot-to_fun, with_top'-to_fun, with_top-comp,
-    with_top-id, with_top-to_fun
-unfoldable pub from mathlib.Order.Hom.WithTopBot.InfHom use with_bot, with_bot', with_top, with_top'
+pub from mathlib.Algebra.Module.Torsion.Basic.Infinite use range-add-nsmul_iff, range-add-smul_iff
+pub from mathlib.Basic.Finite.Defs use Infinite
+pub from mathlib.Basic.Finite.Defs.Infinite use encodes, false, mere, mk, not-Finite
+pub from mathlib.Data.Fintype.EquivFin.Infinite use
+    exists_not_mem-Finset, exists_subset-card-eq, exists_superset-card-eq,
+    nat_embedding_aux-Injective, nonempty, nontrivial, of_Injective, of_Injective_to_Set,
+    of_Surjective, of_Surjective_from_Set, of_not-Fintype, set, sigma_of_infinite_fiber,
+    sigma_of_nonempty, sigma_of_right
+unfoldable pub from mathlib.Data.Fintype.EquivFin.Infinite use nat_embedding, nat_embedding_aux
+pub from mathlib.Data.Fintype.Prod.Infinite use prod
+pub from mathlib.Data.Fintype.Sum.Infinite use sum
+pub from mathlib.Data.ZMod.QuotientGroup.Infinite use zmultiples, zpowers
+pub from mathlib.FieldTheory.Cardinality.Infinite use Nonempty-Field
+pub from mathlib.GroupTheory.OrderOfElement.Infinite use
+    multiples, not-IsOfFinAddOrder, not-IsOfFinOrder, powers
+pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.Infinite use
+    add_order_of-eq-zero_of_forall_mem-zmultiples, order_of-eq-zero_of_forall_mem-zpowers
+pub from mathlib.LinearAlgebra.Basis.Cardinality.Infinite use
+    Basis-le-Maximal-LinearIndependent, Basis-le-Maximal-LinearIndependent'
+pub from mathlib.Order.OrderIsoNat.Infinite use exists_StrictMono-or-StrictAnti
+pub from mathlib.SetTheory.Cardinal.Basic.Infinite use of_cardinal_mk-le
+pub from mathlib.Topology.Separation.Basic.Infinite use of_mem-nhds
 
 -- ── rulesets
-pub ruleset simps = (mathlib.Order.Hom.Lattice.InfHom.bot_apply,
-    mathlib.Order.Hom.Lattice.InfHom.cancel_left, mathlib.Order.Hom.Lattice.InfHom.cancel_right,
-    mathlib.Order.Hom.Lattice.InfHom.coe-bot, mathlib.Order.Hom.Lattice.InfHom.coe-comp,
-    mathlib.Order.Hom.Lattice.InfHom.coe-const, mathlib.Order.Hom.Lattice.InfHom.coe-copy,
-    mathlib.Order.Hom.Lattice.InfHom.coe-id, mathlib.Order.Hom.Lattice.InfHom.coe-inf,
-    mathlib.Order.Hom.Lattice.InfHom.coe-mk, mathlib.Order.Hom.Lattice.InfHom.coe-top,
-    mathlib.Order.Hom.Lattice.InfHom.comp-id, mathlib.Order.Hom.Lattice.InfHom.comp_apply,
-    mathlib.Order.Hom.Lattice.InfHom.comp_assoc, mathlib.Order.Hom.Lattice.InfHom.const_apply,
-    mathlib.Order.Hom.Lattice.InfHom.dual-comp, mathlib.Order.Hom.Lattice.InfHom.dual-id,
-    mathlib.Order.Hom.Lattice.InfHom.dual_apply_to_fun,
-    mathlib.Order.Hom.Lattice.InfHom.dual_symm_apply_to_fun,
-    mathlib.Order.Hom.Lattice.InfHom.id-comp, mathlib.Order.Hom.Lattice.InfHom.id_apply,
-    mathlib.Order.Hom.Lattice.InfHom.inf_apply, mathlib.Order.Hom.Lattice.InfHom.mk-le-mk,
-    mathlib.Order.Hom.Lattice.InfHom.subtype_val-coe,
-    mathlib.Order.Hom.Lattice.InfHom.subtype_val_apply,
-    mathlib.Order.Hom.Lattice.InfHom.symm_dual-comp, mathlib.Order.Hom.Lattice.InfHom.symm_dual-id,
-    mathlib.Order.Hom.Lattice.InfHom.to_fun-eq-coe, mathlib.Order.Hom.Lattice.InfHom.top_apply,
-    mathlib.Order.Hom.WithTopBot.InfHom.with_bot'-to_fun,
-    mathlib.Order.Hom.WithTopBot.InfHom.with_bot-comp,
-    mathlib.Order.Hom.WithTopBot.InfHom.with_bot-id,
-    mathlib.Order.Hom.WithTopBot.InfHom.with_bot-to_fun,
-    mathlib.Order.Hom.WithTopBot.InfHom.with_top'-to_fun,
-    mathlib.Order.Hom.WithTopBot.InfHom.with_top-comp,
-    mathlib.Order.Hom.WithTopBot.InfHom.with_top-id,
-    mathlib.Order.Hom.WithTopBot.InfHom.with_top-to_fun)
-
-pub ruleset gcongr = (mathlib.Order.Hom.Lattice.InfHom.mk-le-mk-gcongr)
+pub ruleset simps = (mathlib.Algebra.Module.Torsion.Basic.Infinite.range-add-nsmul_iff,
+    mathlib.Algebra.Module.Torsion.Basic.Infinite.range-add-smul_iff,
+    mathlib.Data.Fintype.Prod.Infinite.prod, mathlib.Data.Fintype.Sum.Infinite.sum,
+    mathlib.Data.ZMod.QuotientGroup.Infinite.zmultiples,
+    mathlib.Data.ZMod.QuotientGroup.Infinite.zpowers,
+    mathlib.GroupTheory.OrderOfElement.Infinite.multiples,
+    mathlib.GroupTheory.OrderOfElement.Infinite.powers)

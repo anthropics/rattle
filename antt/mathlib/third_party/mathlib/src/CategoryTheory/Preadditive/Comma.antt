@@ -1,57 +1,69 @@
--- Copyright (c) 2026 Sophie Morel. All rights reserved.
+-- Copyright (c) 2022 Julian Kuelshammer. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sophie Morel
+-- Authors: Julian Kuelshammer
 -- Modified by Anthropic, 2026-12-13
 --
--- # The comma category is preadditive
+-- # Preadditive structure on algebras over a monad
 --
--- If we have additive functors `L : 𝒜 ⥤ 𝒯` and `R : ℬ ⥤ 𝒯` between preadditive categories,
--- then there is a structure of preadditive category on `Comma L R` such that addition commutes
--- with the left and right projections.
---
--- We then apply this to `Arrow T` for `T` a preadditive category.
---
--- ## Tags
---
--- comma, arrow, preadditive
+-- If `C` is a preadditive category and `T` is an additive monad on `C` then `Algebra T` is also
+-- preadditive. Dually, if `U` is an additive comonad on `C` then `Coalgebra U` is preadditive as
+-- well.
 
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.CategoryTheory.Comma.Arrow use Arrow, Arrow-category, Arrowᶜ
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Group.Defs.AddGroup
+use mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid
+use mathlib.Algebra.Group.DivInvMonoid.ZSMul
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.Group.Monoid.NSMul
+from mathlib.CategoryTheory.Monad.Algebra use
+    CategoryTheory-Monad-Algebra-coded, CategoryTheory-Monad-Algebra-eilenberg_moore,
+    CoEilenbergMooreᶜ, Comonad-Coalgebra-coded, Comonad-Coalgebra-eilenberg_moore, EilenbergMooreᶜ
+from mathlib.CategoryTheory.Monad.Basic use Comonad
 from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-additive_id, Functor-preserves_zero_morphisms_of_additive
+    Functor-preserves_zero_morphisms_of_additive
 use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
     AddCommMonoid-to_add_comm_semigroup, AddCommSemigroup-to_add_comm_magma,
     AddGroup-to_sub_neg_monoid, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
-    AddMonoid-to_nsmul, Int-has_nat_cast, Int-semiring, MulZeroClass-to_zero, NSMul-to_smul,
-    Nat-has_add, Nat-monoid, NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid-to_add_monoid,
+    AddMonoid-to_nsmul, AddZero-to_zero, AddZeroClass-to_add_zero, Int-has_nat_cast, NSMul-to_smul,
+    Nat-has_add, NegZeroClass-to_neg, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
     SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
     SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    ZSMul-to_smul, add-nsmul, add-zero, add_assoc, add_comm, mul_action_nat_of_add_monoid,
-    mul_zero_class_of_semiring, nat_cast-zsmul, neg-add_cancel, neg_succ-zsmul, one-nsmul, one-smul,
-    smul_with_zero_int, sub-eq-add-neg, zero-add, zero-nsmul, zero-smul
+    ZSMul-to_smul, add-zero, add_assoc, add_comm, neg-add_cancel, sub-eq-add-neg, succ-nsmul,
+    zero-add, zero-nsmul, zero-zsmul
 from mathlib.Prelude.Base use
-    Add, Coded, Neg, Sub, Zero, ap, in_eq, in_refl, law, refl, suc, sym, ℕ, ℤ, ℤ_coded, ⇑, ⇓, 𝟘, -◌,
-    ◌+◌, ◌-◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌
+    Coded, U, ap, ap₂, in_eq, in_refl, refl, sym, ℕ, ℤ, ⇑, ⇓, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Comma, Comma-coded, Commaᶜ,
-    HasZeroMorphisms-zero, Preadditive, Preadditive-hom_group,
-    Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, comma_category, comp-zero, zero-comp, 𝟭, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+    Category, Category-to_category_struct, HasZeroMorphisms-zero, Preadditive,
+    Preadditive-hom_group, Preadditive-preadditive_has_zero_morphisms, Quiver-Hom-coded,
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, comp-zero, zero-comp, ◌$₁◌, ◌⟶⟨◌⟩◌
+mod Add where
+  pub from mathlib.Base.Notation.Classes.Add use mk
 
-pub mod Arrow where
-  pub from mathlib.CategoryTheory.Comma.Arrow.Arrow use left_func, right_func
+pub mod CategoryTheory where
+  pub from mathlib.CategoryTheory.Monad.Basic.CategoryTheory use Monad
 
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.Arrow.Arrow.Hom use left, right
+  pub mod Monad where
+    pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad use Algebra, forget
 
-pub mod Comma where
-  pub from mathlib.CategoryTheory.Comma.Basic.Comma use comp_left, comp_right, fst, hom_ext, snd
+    pub mod Algebra where
+      pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad.Algebra use
+          comp-f, eilenberg_moore
 
-pub mod CommaMorphism where
-  pub from mathlib.CategoryTheory.Comma.Basic.CommaMorphism use w
+      pub mod Hom where
+        pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad.Algebra.Hom use
+            ext, h, mk
+
+pub mod Comonad where
+  pub from mathlib.CategoryTheory.Monad.Algebra.Comonad use Coalgebra, forget
+
+  pub mod Coalgebra where
+    pub from mathlib.CategoryTheory.Monad.Algebra.Comonad.Coalgebra use comp-f, eilenberg_moore
+
+    pub mod Hom where
+      pub from mathlib.CategoryTheory.Monad.Algebra.Comonad.Coalgebra.Hom use ext, h, mk
 
 mod Functor where
   pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
@@ -61,315 +73,221 @@ mod Functor where
   pub mod Additive where
     pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use mk
 
-pub mod CommaMorphism where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄
-      ⦃paA : Preadditive 𝒜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄
-      ⦃paB : Preadditive ℬ⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄
-      ⦃paT : Preadditive 𝒯⦄ where
-    pub has_add_hom_comma-w :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
-        → L $₁ ((⇓ α).left + (⇓ β).left) ≫ v.hom ≐ u.hom ≫ R $₁ ((⇓ α).right + (⇓ β).right)
-    has_add_hom_comma-w L R α β = in_eq (
-        rw (Functor.map-add L, Preadditive.add-comp, w (⇓ α), w, Functor.map-add,
-          Preadditive.comp-add))
+mod Neg where
+  pub from mathlib.Base.Notation.Classes.Neg use mk
 
-    instance abbrev pub has_add_hom_comma :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R}
-        → Add (u ⟶⟨ Commaᶜ L R ⟩ v)
-    has_add_hom_comma L R = record {
-      add = λ α β. ⇑ (record {
-        left = (⇓ α).left + (⇓ β).left;
-        right = (⇓ α).right + (⇓ β).right;
-        w' = has_add_hom_comma-w L R α β;
-      });
-    }
+mod Sub where
+  pub from mathlib.Base.Notation.Classes.Sub use mk
 
-    pub add_left :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
-        → (⇓ (α + β)).left ≡ (⇓ α).left + (⇓ β).left
-    add_left L R α β = refl
+mod Zero where
+  pub from mathlib.Base.Notation.Classes.Zero use mk
 
-    pub add_right :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
-        → (⇓ (α + β)).right ≡ (⇓ α).right + (⇓ β).right
-    add_right L R α β = refl
+pub mod CategoryTheory where
+  pub mod Monad where
+    -- The category of algebras over an additive monad on a preadditive category is preadditive.
+    instance abbrev pub algebra_preadditive {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (T : Monad 𝒞)
+        ⦃addT : Functor.Additive T.to_functor⦄
+        → Preadditive (EilenbergMooreᶜ T)
+    algebra_preadditive C T =
+        Preadditive.of_defaults
+          (λ F G.
+            AddCommGroup.mk
+              ⦃to_add_group = AddGroup.mk
+                ⦃to_sub_neg_monoid = SubNegMonoid.mk
+                  ⦃to_add_monoid = AddMonoid.mk
+                    ⦃to_zero = Zero.mk (⇑
+                        (Algebra.Hom.mk 𝟘 (in_eq (rw (Functor.map-zero _, zero-comp, comp-zero)))))⦄
+                    ⦃to_add = Add.mk λ α β. ⇑ (
+                      Algebra.Hom.mk ((⇓ α).f + (⇓ β).f) (
+                        in_eq (
+                          rw (Functor.map-add T.to_functor,
+                            Preadditive.add-comp (T.obj F.A) (T.obj G.A) G.A
+                              (T.to_functor $₁ (⇓ α).f) (T.to_functor $₁ (⇓ β).f) G.a,
+                            Algebra.Hom.h, Algebra.Hom.h {C = C},
+                            Preadditive.comp-add (T.obj F.A) F.A G.A F.a ((⇓ α).f) ((⇓ β).f)))))⦄
+                    (λ a b c. back (add_assoc _ _ _)) (λ a. back (zero-add _))
+                    (λ a. back (add-zero _))
+                    ⦃to_nsmul = NSMul.mk λ n α. ⇑ (
+                      Algebra.Hom.mk (n • (⇓ α).f) (
+                        in_eq (
+                          rw (Functor.map-nsmul T.to_functor,
+                            Preadditive.nsmul-comp (T.to_functor $₁ (⇓ α).f) G.a n,
+                            Algebra.Hom.h α.out, Preadditive.comp-nsmul F.a ((⇓ α).f) n))))⦄
+                    (λ a. back (zero-nsmul _)) λ n a. back (succ-nsmul _ _)⦄
+                  ⦃to_neg = Neg.mk λ α. ⇑ (
+                    Algebra.Hom.mk (- (⇓ α).f) (
+                      in_eq (
+                        rw (Functor.map-neg T.to_functor,
+                          Preadditive.neg-comp (T.to_functor $₁ (⇓ α).f) G.a, Algebra.Hom.h α.out,
+                          Preadditive.comp-neg F.a ((⇓ α).f)))))⦄
+                  ⦃to_sub = Sub.mk λ α β. ⇑ (
+                    Algebra.Hom.mk ((⇓ α).f - (⇓ β).f) (
+                      in_eq (
+                        rw (Functor.map-sub T.to_functor,
+                          Preadditive.sub-comp (T.to_functor $₁ (⇓ α).f) (T.to_functor $₁ (⇓ β).f)
+                            G.a,
+                          Algebra.Hom.h, Algebra.Hom.h {C = C},
+                          Preadditive.comp-sub F.a ((⇓ α).f) ((⇓ β).f)))))⦄
+                  ⦃to_zsmul = ZSMul.mk λ r α. ⇑ (
+                    Algebra.Hom.mk (r • (⇓ α).f) (
+                      in_eq (
+                        rw (Functor.map-zsmul T.to_functor,
+                          Preadditive.zsmul-comp (T.to_functor $₁ (⇓ α).f) G.a r,
+                          Algebra.Hom.h α.out, Preadditive.comp-zsmul F.a ((⇓ α).f) r))))⦄
+                  (λ a b. back (sub-eq-add-neg _ _)) (λ a. back (zero-zsmul _))
+                  (λ n a. back (SubNegMonoid.zsmul-succ' _ _))
+                  λ n a. back (SubNegMonoid.zsmul-neg' _ _)⦄
+                λ a. back (neg-add_cancel _)⦄
+              λ a b. back (add_comm _ _))
+          (λ P Q R f f' g. back (
+            rw (Algebra.comp-f _ g, Algebra.comp-f, Algebra.comp-f)
+              (Preadditive.add-comp _ _ _ _ _ _)))
+          λ P Q R f g g'. back (
+            rw (Algebra.comp-f f, Algebra.comp-f, Algebra.comp-f)
+              (Preadditive.comp-add _ _ _ _ _ _))
+      where
+        back :
+            {F G : Algebra T} {x y : F ⟶⟨ Algebra.eilenberg_moore ⟩ G} → (⇓ x).f ≡ (⇓ y).f → x ≐ y
+        back e = in_eq (ap ⇑ (Algebra.Hom.ext e))
 
-    pub has_sub_hom_comma-w :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
-        → L $₁ ((⇓ α).left - (⇓ β).left) ≫ v.hom ≐ u.hom ≫ R $₁ ((⇓ α).right - (⇓ β).right)
-    has_sub_hom_comma-w L R α β = in_eq (
-        rw (Functor.map-sub L, Preadditive.sub-comp, w (⇓ α), w, Functor.map-sub,
-          Preadditive.comp-sub))
+    mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+        (T : Monad 𝒞) ⦃addT : Functor.Additive T.to_functor⦄ (F G : Algebra T) where
+      pub algebra_preadditive-hom_group-zero-f : (⇓ (𝟘 {α = F ⟶⟨ EilenbergMooreᶜ T ⟩ G})).f ≡ 𝟘
+      algebra_preadditive-hom_group-zero-f = refl
 
-    instance abbrev pub has_sub_hom_comma :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R}
-        → Sub (u ⟶⟨ Commaᶜ L R ⟩ v)
-    has_sub_hom_comma L R = record {
-      sub = λ α β. ⇑ (record {
-        left = (⇓ α).left - (⇓ β).left;
-        right = (⇓ α).right - (⇓ β).right;
-        w' = has_sub_hom_comma-w L R α β;
-      });
-    }
+      pub algebra_preadditive-hom_group-neg-f :
+          (α : F ⟶⟨ EilenbergMooreᶜ T ⟩ G) → (⇓ (- α)).f ≡ - (⇓ α).f
+      algebra_preadditive-hom_group-neg-f α = refl
 
-    pub sub_right :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
-        → (⇓ (α - β)).right ≡ (⇓ α).right - (⇓ β).right
-    sub_right L R α β = refl
+      pub algebra_preadditive-hom_group-zsmul-f :
+          (r : ℤ) (α : F ⟶⟨ EilenbergMooreᶜ T ⟩ G) → (⇓ (r • α)).f ≡ r • (⇓ α).f
+      algebra_preadditive-hom_group-zsmul-f r α = refl
 
-    pub sub_left :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R} (α β : u ⟶⟨ Commaᶜ L R ⟩ v)
-        → (⇓ (α - β)).left ≡ (⇓ α).left - (⇓ β).left
-    sub_left L R α β = refl
+      pub algebra_preadditive-hom_group-sub-f :
+          (α β : F ⟶⟨ EilenbergMooreᶜ T ⟩ G) → (⇓ (α - β)).f ≡ (⇓ α).f - (⇓ β).f
+      algebra_preadditive-hom_group-sub-f α β = refl
 
-    pub has_zero_hom_comma-w :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R}
-        → L $₁ 𝟘 ≫ v.hom ≐ u.hom ≫ R $₁ 𝟘
-    has_zero_hom_comma-w L R {u} {v} =
-        in_eq (rw (Functor.map-zero L u.left v.left, zero-comp, Functor.map-zero _, comp-zero))
+      pub algebra_preadditive-hom_group-add-f :
+          (α β : F ⟶⟨ EilenbergMooreᶜ T ⟩ G) → (⇓ (α + β)).f ≡ (⇓ α).f + (⇓ β).f
+      algebra_preadditive-hom_group-add-f α β = refl
 
-    instance abbrev pub has_zero_hom_comma :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R}
-        → Zero (u ⟶⟨ Commaᶜ L R ⟩ v)
-    has_zero_hom_comma L R = record {
-      zero = ⇑ (record { left = 𝟘; right = 𝟘; w' = has_zero_hom_comma-w L R });
-    }
+      pub algebra_preadditive-hom_group-nsmul-f :
+          (n : ℕ) (α : F ⟶⟨ EilenbergMooreᶜ T ⟩ G) → (⇓ (n • α)).f ≡ n • (⇓ α).f
+      algebra_preadditive-hom_group-nsmul-f n α = refl
 
-    pub zero_left :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R}
-        → (⇓ (𝟘 {α = u ⟶⟨ Commaᶜ L R ⟩ v})).left ≡ 𝟘
-    zero_left L R = refl
+    instance pub forget_additive {ℓ κ} :
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (T : Monad 𝒞)
+        ⦃addT : Functor.Additive T.to_functor⦄
+        → Functor.Additive (forget T)
+    forget_additive C T = Functor.Additive.mk λ _ _ _ _. in_refl
 
-    pub zero_right :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R}
-        → (⇓ (𝟘 {α = u ⟶⟨ Commaᶜ L R ⟩ v})).right ≡ 𝟘
-    zero_right L R = refl
+  from Monad use
+      algebra_preadditive as Monad-algebra_preadditive, forget_additive as Monad-forget_additive
 
-    pub has_neg_hom_comma-w :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R} (α : u ⟶⟨ Commaᶜ L R ⟩ v)
-        → L $₁ (- (⇓ α).left) ≫ v.hom ≐ u.hom ≫ R $₁ (- (⇓ α).right)
-    has_neg_hom_comma-w L R α =
-        in_eq
-          (rw (Functor.map-neg L, Preadditive.neg-comp, w, Functor.map-neg, Preadditive.comp-neg))
+pub from CategoryTheory.Monad use
+    algebra_preadditive as CategoryTheory-Monad-algebra_preadditive,
+    forget_additive as CategoryTheory-Monad-forget_additive
 
-    instance abbrev pub has_neg_hom_comma :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R}
-        → Neg (u ⟶⟨ Commaᶜ L R ⟩ v)
-    has_neg_hom_comma L R = record {
-      neg = λ α.
-          ⇑ (record { left = - (⇓ α).left; right = - (⇓ α).right; w' = has_neg_hom_comma-w L R α });
-    }
-
-    pub neg_right :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R} (α : u ⟶⟨ Commaᶜ L R ⟩ v)
-        → (⇓ (- α)).right ≡ - (⇓ α).right
-    neg_right L R α = refl
-
-    pub neg_left :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        {u v : Comma L R} (α : u ⟶⟨ Commaᶜ L R ⟩ v)
-        → (⇓ (- α)).left ≡ - (⇓ α).left
-    neg_left L R α = refl
-
-pub from CommaMorphism use
-    has_add_hom_comma as CommaMorphism-has_add_hom_comma,
-    has_sub_hom_comma as CommaMorphism-has_sub_hom_comma,
-    has_zero_hom_comma as CommaMorphism-has_zero_hom_comma,
-    has_neg_hom_comma as CommaMorphism-has_neg_hom_comma
-
-pub mod Quiver where
-  instance abbrev pub Hom-add_comm_group {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄ ⦃paA : Preadditive 𝒜⦄ {B : Type ℓ₃}
-      ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄ ⦃paB : Preadditive ℬ⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄
-      ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄ ⦃paT : Preadditive 𝒯⦄ (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄
-      (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄ {u v : Comma L R}
-      → AddCommGroup (u ⟶⟨ Commaᶜ L R ⟩ v)
-  Hom-add_comm_group L R = record {
-    to_add_group = record {
-      to_sub_neg_monoid = record {
-        to_add_monoid = record {
-          to_zero = CommaMorphism.has_zero_hom_comma L R;
-          to_add = CommaMorphism.has_add_hom_comma L R;
-          add_assoc' =
-              unfold CommaMorphism.has_add_hom_comma in
-              λ a b c. in_eq (Comma.hom_ext _ _ (add_assoc _ _ _) (add_assoc _ _ _));
-          zero_add' = λ a. in_eq (Comma.hom_ext _ _ (zero-add _) (zero-add _));
-          add_zero' = λ a. in_eq (Comma.hom_ext _ _ (add-zero _) (add-zero _));
-          to_nsmul = record {
-            nsmul = λ n α. record {
-              out = record {
-                left = n • (⇓ α).left;
-                right = n • (⇓ α).right;
-                w' =
-                    unfold law in
+pub mod Comonad where
+  -- The category of coalgebras over an additive comonad on a preadditive category is preadditive.
+  instance abbrev pub coalgebra_preadditive {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (U : Comonad 𝒞)
+      ⦃addU : Functor.Additive U.to_functor⦄
+      → Preadditive (CoEilenbergMooreᶜ U)
+  coalgebra_preadditive C ⦃𝒞⦄ U =
+      Preadditive.of_defaults
+        (λ F G.
+          let Hom = F ⟶⟨ Coalgebra.eilenberg_moore ⟩ G in
+          AddCommGroup.mk
+            ⦃to_add_group = AddGroup.mk
+              ⦃to_sub_neg_monoid = SubNegMonoid.mk
+                ⦃to_add_monoid = AddMonoid.mk
+                  ⦃to_zero = Zero.mk (⇑
+                      (Coalgebra.Hom.mk 𝟘 (in_eq (rw (Functor.map-zero _, comp-zero, zero-comp)))))⦄
+                  ⦃to_add = Add.mk λ α β. ⇑ (
+                    Coalgebra.Hom.mk ((⇓ α).f + (⇓ β).f) (
+                      in_eq (
+                        rw (Functor.map-add U.to_functor,
+                          Preadditive.comp-add F.A (U.obj F.A) (U.obj G.A) F.a
+                            (U.to_functor $₁ (⇓ α).f) (U.to_functor $₁ (⇓ β).f),
+                          Coalgebra.Hom.h (⇓ α), Coalgebra.Hom.h {C = C},
+                          Preadditive.add-comp F.A G.A (U.obj G.A) ((⇓ α).f) ((⇓ β).f) G.a))))⦄
+                  (λ _ _ _. e (add_assoc _ _ _)) (λ _. e (zero-add _)) (λ _. e (add-zero _))
+                  ⦃to_nsmul = NSMul.mk λ n α. ⇑ (
+                    Coalgebra.Hom.mk (n • (⇓ α).f) (
+                      in_eq (
+                        rw (Functor.map-nsmul U.to_functor,
+                          Preadditive.comp-nsmul F.a (U.to_functor $₁ (⇓ α).f) n,
+                          Coalgebra.Hom.h α.out, Preadditive.nsmul-comp ((⇓ α).f) G.a n))))⦄
+                  (λ _. e (zero-nsmul _)) λ _ _. e (succ-nsmul _ _)⦄
+                ⦃to_neg = Neg.mk λ α. ⇑ (
+                  Coalgebra.Hom.mk (- (⇓ α).f) (
                     in_eq (
-                      rw (Functor.map-nsmul L {f = (⇓ α).left} {n = n}, Preadditive.nsmul-comp,
-                        CommaMorphism.w, Functor.map-nsmul, Preadditive.comp-nsmul));
-              };
-            };
-          };
-          nsmul_zero' =
-              unfold law in
-              λ x. in_eq (Comma.hom_ext _ _ (zero-nsmul (⇓ x).left) (zero-nsmul (⇓ x).right));
-          nsmul_succ' =
-              unfold law in
-              λ x x'. in_eq (
-                Comma.hom_ext _ _ (rw (add-nsmul (⇓ x').left x 1, one-smul ℕ (⇓ x').left))
-                  (rw (add-nsmul (⇓ x').right x 1, one-smul ℕ (⇓ x').right)));
-        };
-        to_neg = CommaMorphism.has_neg_hom_comma L R;
-        to_sub = CommaMorphism.has_sub_hom_comma L R;
-        to_zsmul = record {
-          zsmul = λ n α. record {
-            out = record {
-              left = n • (⇓ α).left;
-              right = n • (⇓ α).right;
-              w' =
-                  unfold law in
-                  in_eq (
-                    rw (Functor.map-zsmul L {f = (⇓ α).left} {r = n}, Preadditive.zsmul-comp,
-                      CommaMorphism.w, Functor.map-zsmul, Preadditive.comp-zsmul));
-            };
-          };
-        };
-        sub_eq_add_neg' =
-            λ a b. in_eq (Comma.hom_ext _ _ (sub-eq-add-neg _ _) (sub-eq-add-neg _ _));
-        zsmul_zero'' = unfold law in λ a. in_eq (Comma.hom_ext _ _ (zero-smul ℤ _) (zero-smul ℤ _));
-        zsmul_succ'' =
-            unfold law in
-            λ x x'. in_eq (
-              Comma.hom_ext _ _
-                (nat_cast-zsmul (⇓ x').left (suc x)
-                  ∙ add-nsmul (⇓ x').left x 1
-                  ∙ ap (λ y. x • (⇓ x').left + y) (one-nsmul (⇓ x').left)
-                  ∙ ap (λ y. y + (⇓ x').left) (sym (nat_cast-zsmul (⇓ x').left x)))
-                (nat_cast-zsmul (⇓ x').right (suc x)
-                  ∙ add-nsmul (⇓ x').right x 1
-                  ∙ ap (λ y. x • (⇓ x').right + y) (one-nsmul (⇓ x').right)
-                  ∙ ap (λ y. y + (⇓ x').right) (sym (nat_cast-zsmul (⇓ x').right x))));
-        zsmul_neg'' =
-            unfold law in
-            λ x x'. in_eq (
-              Comma.hom_ext _ _
-                (neg_succ-zsmul (⇓ x').left x
-                  ∙ ap (λ y. - y) (sym (nat_cast-zsmul (⇓ x').left (suc x))))
-                (neg_succ-zsmul (⇓ x').right x
-                  ∙ ap (λ y. - y) (sym (nat_cast-zsmul (⇓ x').right (suc x)))));
-      };
-      neg_add_cancel' = λ a. in_eq (Comma.hom_ext _ _ (neg-add_cancel _) (neg-add_cancel _));
-    };
-    add_comm' =
-        unfold CommaMorphism.has_add_hom_comma in
-        λ a b. in_eq (Comma.hom_ext _ _ (add_comm _ _) (add_comm _ _));
-  }
+                      rw (Functor.map-neg U.to_functor,
+                        Preadditive.comp-neg F.a (U.to_functor $₁ (⇓ α).f), Coalgebra.Hom.h α.out,
+                        Preadditive.neg-comp ((⇓ α).f) G.a))))⦄
+                ⦃to_sub = Sub.mk λ α β. ⇑ (
+                  Coalgebra.Hom.mk ((⇓ α).f - (⇓ β).f) (
+                    in_eq (
+                      rw (Functor.map-sub U.to_functor,
+                        Preadditive.comp-sub F.a (U.to_functor $₁ (⇓ α).f)
+                          (U.to_functor $₁ (⇓ β).f),
+                        Coalgebra.Hom.h (⇓ α), Coalgebra.Hom.h {C = C},
+                        Preadditive.sub-comp ((⇓ α).f) ((⇓ β).f) G.a))))⦄
+                ⦃to_zsmul = ZSMul.mk λ r α. ⇑ (
+                  Coalgebra.Hom.mk (r • (⇓ α).f) (
+                    in_eq (
+                      rw (Functor.map-zsmul U.to_functor,
+                        Preadditive.comp-zsmul F.a (U.to_functor $₁ (⇓ α).f) r,
+                        Coalgebra.Hom.h α.out, Preadditive.zsmul-comp ((⇓ α).f) G.a r))))⦄
+                (λ _ _. e (sub-eq-add-neg _ _)) (λ _. e (zero-zsmul _))
+                (λ _ _. e (SubNegMonoid.zsmul-succ' _ _)) λ _ _. e (SubNegMonoid.zsmul-neg' _ _)⦄
+              λ _. e (neg-add_cancel _)⦄
+            λ _ _. e (add_comm _ _))
+        (λ _ _ _ _ _ _. e (
+          Coalgebra.comp-f _ _
+          ∙ Preadditive.add-comp _ _ _ _ _ _
+          ∙ sym (ap₂ ◌+◌ (Coalgebra.comp-f _ _) (Coalgebra.comp-f _ _))))
+        λ _ _ _ _ _ _. e (
+          Coalgebra.comp-f _ _
+          ∙ Preadditive.comp-add _ _ _ _ _ _
+          ∙ sym (ap₂ ◌+◌ (Coalgebra.comp-f _ _) (Coalgebra.comp-f _ _)))
+    where
+      e : {F G : Coalgebra U} {x y : F ⟶⟨ Coalgebra.eilenberg_moore ⟩ G} → (⇓ x).f ≡ (⇓ y).f → x ≐ y
+      e h = in_eq (ap (λ k. record { out = k }) (Coalgebra.Hom.ext h))
 
-pub from Quiver use Hom-add_comm_group as Quiver-Hom-add_comm_group
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      (U : Comonad 𝒞) ⦃addU : Functor.Additive U.to_functor⦄ (F G : Coalgebra U) where
+    pub coalgebra_preadditive-hom_group-sub-f :
+        (α β : F ⟶⟨ CoEilenbergMooreᶜ U ⟩ G) → (⇓ (α - β)).f ≡ (⇓ α).f - (⇓ β).f
+    coalgebra_preadditive-hom_group-sub-f α β = refl
 
-pub mod Comma where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄
-      ⦃paA : Preadditive 𝒜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄
-      ⦃paB : Preadditive ℬ⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄
-      ⦃paT : Preadditive 𝒯⦄ where
-    pub preadditive-add-comp :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        (P Q R' : Comma L R) (f f' : P ⟶⟨ Commaᶜ L R ⟩ Q) (g : Q ⟶⟨ Commaᶜ L R ⟩ R')
-        → (f + f') ≫ g ≐ f ≫ g + f' ≫ g
-    unfolding CategoryStruct-comp
-    preadditive-add-comp L R = λ _ _ _ _ _ _. in_eq (
-        hom_ext _ _ (simp (comp_left, Preadditive.add-comp {C = A}))
-          (simp (comp_right, Preadditive.add-comp {C = B})))
+    pub coalgebra_preadditive-hom_group-zsmul-f :
+        (r : ℤ) (α : F ⟶⟨ CoEilenbergMooreᶜ U ⟩ G) → (⇓ (r • α)).f ≡ r • (⇓ α).f
+    coalgebra_preadditive-hom_group-zsmul-f r α = refl
 
-    pub preadditive-comp-add :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        (P Q R' : Comma L R) (f : P ⟶⟨ Commaᶜ L R ⟩ Q) (g g' : Q ⟶⟨ Commaᶜ L R ⟩ R')
-        → f ≫ (g + g') ≐ f ≫ g + f ≫ g'
-    unfolding CategoryStruct-comp
-    preadditive-comp-add L R = λ _ _ _ _ _ _. in_eq (
-        hom_ext _ _ (simp (comp_left, Preadditive.comp-add {C = A}))
-          (simp (comp_right, Preadditive.comp-add {C = B})))
+    pub coalgebra_preadditive-hom_group-zero-f : (⇓ (𝟘 {α = F ⟶⟨ CoEilenbergMooreᶜ U ⟩ G})).f ≡ 𝟘
+    coalgebra_preadditive-hom_group-zero-f = refl
 
-    -- If we have additive functors `L : 𝒜 ⥤ 𝒯` and `R : ℬ ⥤ 𝒯` between preadditive categories,
-    -- then the category `Comma L R` is preadditive.
-    instance abbrev pub preadditive :
-        (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-        → Preadditive (Commaᶜ L R)
-    preadditive L R =
-        Preadditive.of_defaults (λ _ _. Quiver.Hom-add_comm_group L R) (preadditive-add-comp L R)
-          (preadditive-comp-add L R)
+    pub coalgebra_preadditive-hom_group-nsmul-f :
+        (n : ℕ) (α : F ⟶⟨ CoEilenbergMooreᶜ U ⟩ G) → (⇓ (n • α)).f ≡ n • (⇓ α).f
+    coalgebra_preadditive-hom_group-nsmul-f n α = refl
 
-pub from Comma use preadditive as Comma-preadditive
+    pub coalgebra_preadditive-hom_group-neg-f :
+        (α : F ⟶⟨ CoEilenbergMooreᶜ U ⟩ G) → (⇓ (- α)).f ≡ - (⇓ α).f
+    coalgebra_preadditive-hom_group-neg-f α = refl
 
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {A : Type ℓ₁} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₁, ℓ₂} A⦄
-    ⦃paA : Preadditive 𝒜⦄ {B : Type ℓ₃} ⦃cB : Coded B⦄ ⦃ℬ : Category {ℓ₃, ℓ₄} B⦄
-    ⦃paB : Preadditive ℬ⦄ {T : Type ℓ₅} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ₅, ℓ₆} T⦄
-    ⦃paT : Preadditive 𝒯⦄ where
-  instance pub additive_comma_fst :
-      (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-      → Functor.Additive (Comma.fst L R)
-  additive_comma_fst L R = Functor.Additive.mk λ X Y f g. in_refl
+    pub coalgebra_preadditive-hom_group-add-f :
+        (α β : F ⟶⟨ CoEilenbergMooreᶜ U ⟩ G) → (⇓ (α + β)).f ≡ (⇓ α).f + (⇓ β).f
+    coalgebra_preadditive-hom_group-add-f α β = refl
 
-  instance pub additive_comma_snd :
-      (L : 𝒜 ⥤ 𝒯) ⦃addL : Functor.Additive L⦄ (R : ℬ ⥤ 𝒯) ⦃addR : Functor.Additive R⦄
-      → Functor.Additive (Comma.snd L R)
-  additive_comma_snd L R = Functor.Additive.mk λ X Y f g. in_refl
+  instance pub forget_additive {ℓ κ} :
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (U : Comonad 𝒞)
+      ⦃addU : Functor.Additive U.to_functor⦄
+      → Functor.Additive (forget U)
+  forget_additive C U = Functor.Additive.mk λ _ _ _ _. in_refl
 
-pub mod Arrow where
-  -- If a category `T` is preadditive, then so is its category of arrows.
-  instance abbrev pub preadditive {ℓ κ} :
-      {T : Type ℓ} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ, κ} T⦄ ⦃paT : Preadditive 𝒯⦄
-      → Preadditive (Arrowᶜ 𝒯)
-  preadditive ⦃𝒯⦄ =
-      Preadditive.of_defaults Preadditive-hom_group (Comma.preadditive (𝟭 𝒯) (𝟭 𝒯)).add_comp'
-        (Comma.preadditive (𝟭 𝒯) (𝟭 𝒯)).comp_add'
-
-pub from Arrow use preadditive as Arrow-preadditive
-
-mod _ {ℓ κ} {T : Type ℓ} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ, κ} T⦄ ⦃paT : Preadditive 𝒯⦄ where
-  instance pub additive_arrow_left_func : Functor.Additive (Arrow.left_func 𝒯)
-  additive_arrow_left_func = additive_comma_fst (𝟭 𝒯) (𝟭 𝒯)
-
-  instance pub additive_arrow_right_func : Functor.Additive (Arrow.right_func 𝒯)
-  additive_arrow_right_func = additive_comma_snd (𝟭 𝒯) (𝟭 𝒯)
-
-pub mod Arrow where
-  pub mod Hom where
-    mod _ {ℓ κ} {T : Type ℓ} ⦃cT : Coded T⦄ ⦃𝒯 : Category {ℓ, κ} T⦄ ⦃paT : Preadditive 𝒯⦄
-        {u v : Arrow 𝒯} where
-      pub add_left : (α β : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → left (α + β) ≡ left α + left β
-      add_left α β = refl
-
-      pub add_right : (α β : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → right (α + β) ≡ right α + right β
-      add_right α β = refl
-
-      pub sub_left : (α β : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → left (α - β) ≡ left α - left β
-      sub_left α β = refl
-
-      pub sub_right : (α β : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → right (α - β) ≡ right α - right β
-      sub_right α β = refl
-
-      pub zero_left : left {X = u} {Y = v} 𝟘 ≡ 𝟘
-      zero_left = refl
-
-      pub zero_right : right {X = v} {Y = u} 𝟘 ≡ 𝟘
-      zero_right = refl
-
-      pub neg_left : (α : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → left (- α) ≡ - left α
-      neg_left α = refl
-
-      pub neg_right : (α : u ⟶⟨ Arrowᶜ 𝒯 ⟩ v) → right (- α) ≡ - right α
-      neg_right α = refl
+pub from Comonad use
+    coalgebra_preadditive as Comonad-coalgebra_preadditive,
+    forget_additive as Comonad-forget_additive

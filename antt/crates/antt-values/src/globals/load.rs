@@ -1,602 +1,767 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! From the bytes of a part to terms, on trust: one pass reads the nodes, and one builds them when what they name is there.
+//! The items of a session, which threads share and load as they need them, and what a thread elaborates with.
 
 use super::*;
-use crate::hash::Set;
-use crate::level::MOST_PARAMETERS;
-use crate::limit::{Limit, No, Res, limit, narrow, want};
+use crate::held::Held;
+use crate::limit::{Limit, No, Res, limit, want};
+use crate::load::{CUT, Nodes, Reader, extension};
+use crate::machine::Exact;
 use crate::machine::Machine;
-use crate::raw::words_as;
-use crate::reads::{ELIMINATED, LITERAL};
-use crate::term::tag::*;
-use crate::term::*;
+use crate::raw::{Lent, Tied, address_space};
+use crate::reads::{ELIMINATED, LITERAL, Read};
+use crate::shape::Shapes;
+use crate::term::{Builder, List, Name, Node, Pen, SYM, Tm, tag};
+use crate::{data, held, kan, native, text};
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, PoisonError};
 
-pub struct Reader<'a>(pub &'a [u8]);
-
-/// The bytes are no part.
-pub const CUT: No = No("");
-
-impl<'a> Reader<'a> {
-    #[inline(always)]
-    pub fn u8(&mut self) -> Res<u8> {
-        let (&it, rest) = self.0.split_first().ok_or(CUT)?;
-        self.0 = rest;
-        Ok(it)
-    }
-
-    #[inline(always)]
-    pub fn uint(&mut self) -> Res<u64> {
-        match *self.0 {
-            // one byte or two, told apart without a branch
-            [a, b, ..] if a & b < 128 => {
-                let more = a >> 7;
-                self.0 = &self.0[1 + usize::from(more)..];
-                Ok(u64::from(a & 127) | u64::from(b * more) << 7)
-            }
-            _ => u64::try_from(self.wide()?).map_err(|_| CUT),
-        }
-    }
-
-    #[inline(never)]
-    pub fn wide(&mut self) -> Res<u128> {
-        let mut v = 0;
-        for shift in (0..128).step_by(7) {
-            let b = self.u8()?;
-            v |= u128::from(b & 127) << shift;
-            if b < 128 {
-                return Ok(v);
-            }
-        }
-        Err(CUT)
-    }
-
-    #[inline(always)]
-    pub fn u32(&mut self) -> Res<u32> {
-        u32::try_from(self.uint()?).map_err(|_| CUT)
-    }
-
-    /// A child of node `i`.
-    #[inline(always)]
-    fn back(&mut self, i: u32) -> Res<u32> {
-        i.checked_sub(self.u32()?).filter(|&k| k < i).ok_or(CUT)
-    }
-
-    pub fn bytes(&mut self) -> Res<&'a [u8]> {
-        let n = usize::try_from(self.uint()?).map_err(|_| CUT)?;
-        let it;
-        (it, self.0) = self.0.split_at_checked(n).ok_or(CUT)?;
-        Ok(it)
-    }
-
-    /// How many level parameters an item has.
-    pub fn parameters(&mut self) -> Res<u32> {
-        let all = self.list(|r| r.bytes().map(drop))?.len();
-        if all > MOST_PARAMETERS as usize {
-            limit(Limit::Ids)
-        }
-        Ok(all as u32)
-    }
-
-    pub fn list<T>(&mut self, mut one: impl FnMut(&mut Self) -> Res<T>) -> Res<Vec<T>> {
-        (0..self.uint()?).map(|_| one(self)).collect()
-    }
-
-    pub fn level(&mut self, b: &mut Builder) -> Res<Level> {
-        let (n, pairs) = (self.uint()?, self.list(|r| Ok((r.u32()?, r.uint()?)))?);
-        Ok(b.level(n, pairs))
-    }
+/// What comes of asking for the body of a definition that was loaded without one.
+pub enum Late<'a> {
+    /// a part of tag 20
+    Given(&'a [u8]),
+    Never,
+    NotYet,
 }
 
-/// A node of the part, whose children are `Nodes::kids` from `at` on; those of an application are `at` and `len`.
-#[derive(Clone, Copy, Default)]
-struct Raw {
-    tag: u8,
-    /// of a reference the item, on the wire and then here; of an application, how many arguments its node has
-    id: u32,
-    /// a sort or constructor; of an application, how many arguments a node with its head may have
-    k: u32,
-    /// a name, labels or levels
-    n: u32,
-    at: u32,
-    len: u32,
-    tm: Tm,
+/// Where items come from. Tables: 0 definitions and symbols, 1 data, 2 records.
+pub trait Source {
+    /// One part (tag 1 to 3, with or without 16), whose names and levels count from 0. A definition may be of kind 5, a type
+    /// alone: it has a body, which `late` gives.
+    fn item(&self, table: u8, id: u32) -> &[u8];
+    fn late(&self, def: u32) -> Late<'_>;
+    /// It has no body because its text has holes, and may compute when they are filled.
+    fn has_holes(&self, def: u32) -> bool;
+    /// It is not private to another module, nor a function of a `where` block.
+    fn may_be_named(&self, _def: u32) -> bool {
+        true
+    }
+    /// The bindings from number `from` on: parts of tag 0, 6 or 7.
+    fn bindings(&self, from: usize) -> Vec<Vec<u8>>;
 }
-
-/// Tag 51 is a blank.
-const WRITTEN_BLANK: u8 = NAT;
-const LEFT_OUT: u8 = u8::MAX;
 
 #[derive(Default)]
-pub struct Nodes {
-    all: Vec<Raw>,
-    kids: Vec<u32>,
-    names: Vec<Name>,
-    levels: Vec<Level>,
-    /// the nodes that name items, and literals
-    named: Vec<u32>,
-    ops: Vec<u32>,
-    spine: Vec<u32>,
-    /// of the literals
-    bytes: Vec<u8>,
-    /// further terms that a node was found to be
-    met: Set<(u32, Tm)>,
+pub struct Need {
+    source: Lent,
+    spare: Vec<Nodes>,
+    /// a limit that was caught, of those that are no one's own allowance
+    pub(crate) felt: Option<Limit>,
+    /// how many bindings it has seen taken in
+    bound: usize,
+    /// how often it was told what may be otherwise for another task
+    pub(crate) told: u64,
 }
 
-impl Nodes {
-    pub fn holds_much(&self) -> bool {
-        self.all.capacity() > 1 << 14 || self.bytes.capacity() > 1 << 16
+impl Need {
+    pub(crate) fn rest(&mut self) {
+        self.spare.truncate(4);
+        self.spare.retain(|it| !it.holds_much());
+    }
+}
+
+/// One for a run.
+#[derive(Clone)]
+pub struct Session(Arc<Globals>);
+
+impl Session {
+    pub fn new() -> Session {
+        // an eighth of the address space, in words of four bytes
+        let g = Globals::new(1 << (address_space() / 32).clamp(1 << 20, 1 << 31).ilog2());
+        let rules = kan::start(&g, &mut Pen::default());
+        assert!(g.rules.set(rules).is_ok());
+        Session(Arc::new(g))
     }
 
-    pub fn read(&mut self, b: &mut Builder, r: &mut Reader) -> Res {
-        let Nodes {
-            all,
-            kids,
-            names,
-            levels,
-            named,
-            ops,
-            bytes,
-            met,
-            ..
-        } = self;
-        all.clear();
-        bytes.clear();
-        kids.clear();
-        named.clear();
-        names.clear();
-        levels.clear();
-        met.clear();
-        let blank = b.name(b"_");
-        for i in 0..r.u32()? {
-            let mut name = |b: &mut Builder, r: &mut Reader| {
-                let at = r.u32()? as usize;
-                if at == names.len() {
-                    names.push(b.name(r.bytes()?));
-                }
-                names.get(at).copied().ok_or(CUT)
-            };
-            let mut level = |b: &mut Builder, r: &mut Reader| {
-                let at = r.u32()? as usize;
-                if at == levels.len() {
-                    levels.push(r.level(b)?);
-                }
-                levels.get(at).copied().ok_or(CUT)
-            };
-            let (tag, at) = (r.u8()?, kids.len() as u32);
-            let mut it = Raw {
-                tag,
-                at,
-                ..Raw::default()
-            };
-            let count = match tag {
-                APP => {
-                    (it.at, it.len) = (r.back(i)?, r.back(i)?);
-                    all.push(it);
-                    continue;
-                }
-                VAR => {
-                    it.tm = b.var(r.u32()?);
-                    0
-                }
-                TYPE => {
-                    let l = level(b, r)?;
-                    it.tm = b.mk(Node::Type(l));
-                    0
-                }
-                LIT => {
-                    let (of, payload) = (extension(r.bytes()?).ok_or(CUT)?, r.bytes()?);
-                    (it.id, it.k, it.n) = (of as u32, narrow(bytes.len()), narrow(payload.len()));
-                    bytes.extend(payload);
-                    named.push(i);
-                    0
-                }
-                DEF | RECORDTY | DATATY | ELIM | PATHCON | CON | COFSYM => {
-                    it.id = r.u32()?;
-                    named.push(i);
-                    if !matches!(tag, DEF | RECORDTY | COFSYM) {
-                        it.k = r.u32()?;
-                    }
-                    match tag {
-                        COFSYM => 0,
-                        CON => r.u32()?,
-                        _ => {
-                            ops.clear();
-                            for _ in 0..r.u32()? {
-                                ops.push(level(b, r)?.0);
-                            }
-                            it.n = b.levels(words_as(ops)).0;
-                            0
-                        }
-                    }
-                }
-                RECTY | REC => {
-                    ops.clear();
-                    for _ in 0..r.u32()? {
-                        ops.push(name(b, r)?.0);
-                        kids.push(r.back(i)?);
-                    }
-                    it.n = b.labels(words_as(ops)).0;
-                    0
-                }
-                PROJ => {
-                    kids.push(r.back(i)?);
-                    it.n = name(b, r)?.0;
-                    0
-                }
-                LET | PI | LAM | BIND | ILAM | CLAM | EXT | EXTLAM => {
-                    it.n = Some(name(b, r)?).filter(|&x| x != blank).map_or(0, |x| x.0);
-                    1 + u32::from(tag == PI) + 2 * u32::from(tag == LET)
-                }
-                WRITTEN_BLANK => {
-                    (it.id, it.k, it.n) = (r.u32()?, r.u32()?, r.u32()?);
-                    r.u32()?
-                }
-                ITYPE | I0 | I1 | COFTYPE | COFTOP | COFBOT | PRF => 0,
-                PRFTYPE | INS | OUTS => 1,
-                THE | COFEQ | COFAND | COFOR | LAMP | EXTBODY => 2,
-                SUBTY => 3,
-                COE | FCOE | VTY => 4,
-                EXTAPP | SYS | TCOE | SPEC | HCOM | VIN | VPROJ | BOX | CAP => r.u32()?,
-                _ => return Err(CUT),
-            };
-            for _ in 0..count {
-                kids.push(r.back(i)?);
+    /// The body that came late for this definition is withdrawn: it is asked for again.
+    pub fn take_back(&self, outer: u32) {
+        let item = (self.0.standing(0, outer)).and_then(|id| self.0.loaded(id.0));
+        if let Some(Decl::Def(def)) = item.map(|it| &it.decl)
+            && def.body == Body::Late
+            && def.gift.swap(0, Relaxed) != 0
+        {
+            self.0.withdrawn.fetch_add(1, Relaxed);
+        }
+    }
+
+    /// How many words its items hold.
+    pub fn words(&self) -> usize {
+        self.0.terms.lasting()
+    }
+}
+
+/// One for a thread. Its machine has the room of the largest task so far: so many halvings less than the most.
+pub struct Worker(Option<Tied>, Session, u32);
+
+/// Steps of the wire, bytes of values, and the lowest address of the stack that may be used (0: none).
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub steps: u64,
+    pub bytes: u64,
+    pub floor: usize,
+}
+
+impl Worker {
+    pub fn new(session: &Session) -> Worker {
+        Worker(None, session.clone(), 5)
+    }
+
+    /// False: the address space for a task, some ten megabytes at first, is not to be had.
+    pub fn has_room(&mut self) -> bool {
+        if self.0.is_none() {
+            self.0 = Tied::new(self.1.0.clone(), self.2);
+        }
+        self.0.is_some()
+    }
+
+    /// A task: all values, blanks and terms of the one before are gone. Limits unwind up to `Machine::catch`, or
+    /// through this call if they are met before the work begins (`limit::caught`).
+    pub fn task<T>(
+        &mut self,
+        source: &dyn Source,
+        limits: Limits,
+        work: impl for<'h> FnOnce(&mut Machine<'h>) -> T,
+    ) -> T {
+        let done = self.task_kept(source, limits, work);
+        self.rest();
+        done
+    }
+
+    /// The same, and all that it has made stays for `go_on`, until `rest` or the next task.
+    pub fn task_kept<T>(
+        &mut self,
+        source: &dyn Source,
+        limits: Limits,
+        work: impl for<'h> FnOnce(&mut Machine<'h>) -> T,
+    ) -> T {
+        // (twice its bytes, of 32 GiB)
+        let less = (limits.bytes.saturating_sub(1).leading_zeros()).saturating_sub(30);
+        if less < self.2
+            && let Some(wider) = Tied::new(self.1.0.clone(), less)
+        {
+            (self.0, self.2) = (Some(wider), less);
+        }
+        self.lent(source, |m| {
+            m.meter.begin(u64::MAX, limits.floor);
+            m.need.felt = None;
+            m.bind_more();
+            m.begin(limits.steps, limits.bytes, limits.floor);
+            work(m)
+        })
+    }
+
+    /// After `task_kept`, of the same source, if no blank has been made: values, terms, what was found and what was read
+    /// stay, and the bytes count on. The steps begin anew.
+    pub fn go_on<T>(
+        &mut self,
+        source: &dyn Source,
+        limits: Limits,
+        work: impl for<'h> FnOnce(&mut Machine<'h>) -> T,
+    ) -> T {
+        self.lent(source, |m| {
+            m.begin_again(limits.steps, limits.floor);
+            work(m)
+        })
+    }
+
+    /// Gives back what a large task has held.
+    pub fn rest(&mut self) {
+        self.0.iter_mut().for_each(|it| it.with(|m| m.rest()));
+    }
+
+    fn lent<T>(
+        &mut self,
+        source: &dyn Source,
+        work: impl for<'h> FnOnce(&mut Machine<'h>) -> T,
+    ) -> T {
+        self.has_room();
+        let m = (self.0.as_mut()).unwrap_or_else(|| limit(Limit::Memory));
+        let work = |m: &mut Machine<'_>| {
+            let done = work(m);
+            m.tell_the_audit();
+            (done, m.audit.spoiled)
+        };
+        let (done, spoiled) = m.with(|m| Lent::lend(m, |m| &mut m.need.source, source, work));
+        if spoiled {
+            self.0 = None;
+        }
+        done
+    }
+}
+
+/// Names with the numbers of their types' nodes.
+type Named = (Vec<Name>, Vec<u32>);
+
+fn tele(nodes: &Nodes, b: &mut Builder, r: &mut Reader) -> Res<Named> {
+    let all = r.list(|r| Ok((b.name(r.bytes()?), nodes.root(r)?)))?;
+    Ok(all.into_iter().unzip())
+}
+
+fn terms(nodes: &mut Nodes, b: &mut Builder, roots: &[u32]) -> Tele {
+    roots.iter().map(|&k| nodes.term(b, k)).collect()
+}
+
+fn data(g: &Globals, b: &mut Builder, nodes: &mut Nodes, r: &mut Reader, id: DataId) -> Res<Data> {
+    let (levels, universe, (names, params)) = (r.parameters()?, r.level(b)?, tele(nodes, b, r)?);
+    let sorts = r.list(|r| tele(nodes, b, r))?;
+    let cons = r.list(|r| {
+        let mut names = Vec::new();
+        let fields = r.list(|r| match (r.u8()?, names.push(b.name(r.bytes()?))) {
+            (0, _) => Ok(((Vec::new(), vec![nodes.root(r)?]), None)),
+            _ => Ok((
+                tele(nodes, b, r)?,
+                Some((r.u32()?, r.list(|r| nodes.root(r))?)),
+            )),
+        })?;
+        let (sort, indices) = (r.u32()?, r.list(|r| nodes.root(r))?);
+        names.extend(r.list(|r| Ok(b.name(r.bytes()?)))?);
+        Ok((names, fields, sort, indices, r.list(|r| nodes.root(r))?))
+    })?;
+    let first_con = g.new_cons(id, cons.iter().map(|c| c.1.len() as u32));
+    nodes.build(g, b, Some((id.0, first_con)));
+    let con = |(names, fields, sort, indices, faces): &(Vec<Name>, Vec<_>, u32, Vec<_>, Vec<_>)| {
+        let field = |((names, types), rec): &(Named, Option<(u32, Vec<_>)>)| match rec {
+            None => Field::Ext(nodes.term(b, types[0])),
+            Some((sort, indices)) => Field::Rec {
+                doms: terms(nodes, b, types),
+                names: names[..].into(),
+                sort: *sort,
+                indices: terms(nodes, b, indices),
+            },
+        };
+        Con {
+            fields: fields.iter().map(field).collect(),
+            sort: *sort,
+            indices: terms(nodes, b, indices),
+            dims: (names.len() - fields.len()) as u32,
+            names: names[..].into(),
+            boundary: terms(nodes, b, faces).as_chunks().0.into(),
+        }
+    };
+    let cons = cons.iter().map(con).collect();
+    let sort = |(names, indices): Named| Sort {
+        indices: terms(nodes, b, &indices),
+        names: names.into(),
+    };
+    Ok(Data {
+        levels,
+        universe,
+        sorts: sorts.into_iter().map(sort).collect(),
+        params: terms(nodes, b, &params),
+        names: names.into(),
+        cons,
+        first_con,
+        derived: Default::default(),
+    })
+}
+
+fn record(g: &Globals, b: &mut Builder, nodes: &mut Nodes, r: &mut Reader) -> Res<Record> {
+    let (levels, universe) = (r.parameters()?, r.level(b)?);
+    let ((names, params), (labels, fields)) = (tele(nodes, b, r)?, tele(nodes, b, r)?);
+    nodes.build(g, b, None);
+    Ok(Record {
+        levels,
+        universe,
+        params: terms(nodes, b, &params),
+        names: names.into(),
+        labels: b.labels(&labels),
+        fields: terms(nodes, b, &fields),
+        derived: Default::default(),
+    })
+}
+
+/// Of a declaration: `SYM`, if it names another item or a literal. It goes by the declaration's own text, since no read is noted for it.
+fn flags(nodes: &Nodes, own: u32) -> u8 {
+    let another = |(by, id)| matches!(by, tag::DEF | tag::COFSYM) || id != own;
+    u8::from(nodes.has_literals() || nodes.references().any(another)) * SYM
+}
+
+/// From so many nodes on a body is not loaded with its type; the form of such a definition, which is not the wire's.
+const LARGE: usize = 24;
+const WITHHELD: u8 = u8::MAX;
+
+impl<'h> Machine<'h> {
+    /// A definition, which is loaded now if it has not been.
+    #[inline]
+    pub(super) fn def(&mut self, d: DefId) -> &'h Def {
+        if let Some(Decl::Def(it)) = self.g.loaded(d.0).map(|it| &it.decl) {
+            return it;
+        }
+        self.load(0, self.g.outer(ItemId(d.0)).1);
+        self.g.def(d)
+    }
+
+    /// The definition of this id on the wire. Nothing is loaded or read.
+    pub fn def_id(&mut self, outer: u32) -> DefId {
+        self.g.name_def(outer)
+    }
+
+    pub fn symbol_id(&mut self, outer: u32) -> SymId {
+        SymId(self.looked_at(tag::COFSYM, outer))
+    }
+
+    pub fn data_id(&mut self, outer: u32) -> DataId {
+        let d = DataId(self.looked_at(tag::DATATY, outer));
+        if self.g.bound.iter().any(|it| it.get() == Some(&d)) {
+            self.reads.note(Read::Native, d.0);
+        }
+        d
+    }
+
+    pub fn record_id(&mut self, outer: u32) -> RecId {
+        RecId(self.looked_at(tag::RECORDTY, outer))
+    }
+
+    pub fn con_id(&mut self, data: u32, k: u32) -> ConId {
+        let data = self.data_id(data);
+        ConId(self.g.data(data).first_con.0 + k)
+    }
+
+    fn looked_at(&mut self, by: u8, outer: u32) -> u32 {
+        let id = self.named(by, outer).0;
+        self.reads.note(Read::Interface, id);
+        id
+    }
+
+    /// The table and id on the wire.
+    pub fn outer_id(&self, item: u32) -> (u8, u32) {
+        self.g.outer(ItemId(item))
+    }
+
+    /// The item that a node of this tag names, as far loaded as a reference needs.
+    fn named(&mut self, by: u8, outer: u32) -> ItemId {
+        let table = match by {
+            tag::DEF | tag::COFSYM => 0,
+            tag::RECORDTY => 2,
+            _ => 1,
+        };
+        if let Some(known) = self.g.standing(table, outer) {
+            return known;
+        }
+        if by == tag::DEF {
+            return ItemId(self.g.name_def(outer).0);
+        }
+        self.load(table, outer);
+        self.g.standing(table, outer).expect("loaded")
+    }
+
+    pub(super) fn asking<T: 'static>(
+        &mut self,
+        ask: impl FnOnce(&mut Self, &dyn Source) -> T,
+    ) -> T {
+        self.need.told += 1;
+        self.loading(ask)
+    }
+
+    /// For an item or a body, which is the same for all who get it.
+    fn loading<T: 'static>(&mut self, ask: impl FnOnce(&mut Self, &dyn Source) -> T) -> T {
+        Lent::with(self, |m| &mut m.need.source, ask)
+    }
+
+    pub(crate) fn may_be_named(&mut self, d: DefId) -> bool {
+        let outer = self.outer_id(d.0).1;
+        self.asking(move |_, s| s.may_be_named(outer))
+    }
+
+    /// Of a definition that does not unfold: it stands by its type until its holes are filled.
+    pub fn lacks_its_body(&mut self, d: DefId) -> bool {
+        let outer = self.outer_id(d.0).1;
+        !self.def_row(d).sealed()
+            && self.is_an_axiom(d)
+            && self.asking(move |_, s| s.has_holes(outer))
+    }
+
+    #[cold]
+    fn load(&mut self, table: u8, outer: u32) {
+        let loaded = self.loading(|m, s| m.install(s.item(table, outer)));
+        loaded.unwrap_or_else(|_| panic!("item {outer} of table {table} is no part"));
+    }
+
+    /// A limit that is no one's own allowance, if one has been caught since this was last asked: what has been found may turn on it.
+    pub fn felt(&mut self) -> Option<Limit> {
+        self.need.felt.take()
+    }
+
+    /// Puts back what `felt` gave before an audit, on whose limits nothing turns.
+    pub fn felt_again(&mut self, it: Option<Limit>) {
+        self.need.felt = it;
+    }
+
+    /// What this task takes a late body for.
+    pub(super) fn given_now(&mut self, d: DefId) -> Given {
+        let given = self.given_so_far(d);
+        // (a late body may be taken back, and a missing one may come)
+        self.need.told += u64::from(match self.g.def(d).body {
+            Body::Axiom => false,
+            Body::Late => true,
+            _ => !matches!(given, Given::Body(_)),
+        });
+        given
+    }
+
+    fn given_so_far(&mut self, d: DefId) -> Given {
+        let given = |m: &Self| m.g.def(d).given().map(|it| Given::Body(it.0));
+        if self.g.def(d).body == Body::Axiom {
+            return Given::Never;
+        }
+        if let Some(given) = given(self) {
+            return given;
+        }
+        let outer = self.g.outer(ItemId(d.0)).1;
+        // (the source may have come to give the type alone)
+        if self.g.def(d).body == Body::Withheld(true)
+            && (self.loading(|m, s| m.take_in(s.item(0, outer), true))).is_ok()
+        {
+            return given(self).unwrap_or(Given::Not);
+        }
+        self.loading(|m, s| match s.late(outer) {
+            Late::NotYet => Given::Not,
+            Late::Never => Given::Never,
+            Late::Given(part) => {
+                m.install(part).expect("the body of a definition is a part");
+                // (it may have been taken back since)
+                given(m).unwrap_or(Given::Not)
             }
-            it.len = kids.len() as u32 - at;
-            all.push(it);
+        })
+    }
+
+    fn bind_more(&mut self) {
+        let (g, mut seen) = (self.g, self.need.bound);
+        if !self.asking(|_, s| s.bindings(seen)).is_empty() {
+            let mut taken = g.bindings.0.lock().unwrap_or_else(PoisonError::into_inner);
+            for part in self.asking(|_, s| s.bindings(*taken)) {
+                self.install(&part).expect("a binding is a part");
+                *taken += 1;
+            }
+            seen = *taken;
+        }
+        self.need.bound = seen;
+        if !self.of_items.begin(seen + g.withdrawn.load(Relaxed)) {
+            let mut next = Some(&mut *self);
+            while let Some(m) = next {
+                m.shapes = Shapes::new();
+                next = m.aside.as_deref_mut();
+            }
+        }
+        if self.of_items.lasted.is_none() {
+            let mut all = g.lasted.lock().unwrap_or_else(PoisonError::into_inner);
+            if all.0 < seen {
+                *all = (seen, Rows::new().into());
+            }
+            self.of_items.lasted = (all.0 == seen).then(|| all.1.clone());
+        }
+    }
+
+    /// Takes in a part on trust: an item, a body or a binding. What it names is loaded from the source as far as that
+    /// is needed. No task is charged for it.
+    pub fn install(&mut self, part: &[u8]) -> Res {
+        self.take_in(part, false)
+    }
+
+    /// A definition, as a later task would load it, and its body at once.
+    pub fn install_whole(&mut self, outer: u32, part: &[u8]) -> DefId {
+        self.install(part).expect("a definition is a part");
+        let d = self.def_id(outer);
+        if let Body::Withheld(_) = self.g.def(d).body {
+            self.take_in(part, true)
+                .expect("the body of a definition is a part");
+        }
+        d
+    }
+
+    /// `body_alone`: of a definition that was loaded without it.
+    fn take_in(&mut self, part: &[u8], body_alone: bool) -> Res {
+        self.meter.probe();
+        let (g, r) = (self.g, &mut Reader(part));
+        let kind = r.u8()? % 16;
+        if matches!(kind, 0 | 6 | 7) {
+            return self.take_binding(kind, r);
+        }
+        let (outer, mut nodes) = (r.u32()?, self.need.spare.pop().unwrap_or_default());
+        nodes.read(&mut g.terms.build(&mut self.lasting), r)?;
+        // (of a definition: levels, rank, form, and the root that comes first; a large body is left until it is opened)
+        let mut head = (0, 0, 0, 0);
+        if kind == 1 {
+            head = (r.parameters()?, r.wide()?, r.u8()?, nodes.root(r)?);
+            if body_alone {
+                want(head.2 == 0, CUT.0)?;
+                head.3 = nodes.root(r)?;
+                nodes.only(head.3);
+            } else if head.2 == 0 && nodes.beside(head.3) > LARGE {
+                head.2 = WITHHELD;
+                nodes.only(head.3);
+            }
+        }
+        let own = ItemId(if matches!(kind, 2 | 3) {
+            g.new_id().0
+        } else {
+            u32::MAX
+        });
+        nodes.name(|by, id| match by {
+            tag::DEF | tag::COFSYM | tag::RECORDTY => self.named(by, id).0,
+            _ if kind == 2 && id == outer => own.0,
+            _ => self.named(by, id).0,
+        });
+        let mut b = g.terms.build(&mut self.lasting);
+        let decl = match kind {
+            2 => Decl::Data(Box::new(data(g, &mut b, &mut nodes, r, DataId(own.0))?)),
+            3 => Decl::Record(Box::new(record(g, &mut b, &mut nodes, r)?)),
+            1 if body_alone => {
+                nodes.build(g, &mut b, None);
+                let (body, mentions) = (nodes.term(&mut b, head.3), nodes.mentions(g, &mut b, &[]));
+                g.give(g.name_def(outer), body, mentions);
+                self.need.spare.push(nodes);
+                return Ok(());
+            }
+            1 => {
+                let (levels, rank, form, first) = head;
+                nodes.build(g, &mut b, None);
+                let ty = nodes.term(&mut b, first);
+                let body = match form {
+                    0 => Body::Defined(nodes.term(&mut b, nodes.root(r)?)),
+                    5 | WITHHELD => Body::Withheld(form == WITHHELD),
+                    _ => [Body::Axiom, Body::Sealed, Body::Late][usize::from(form / 2)],
+                };
+                // (of a seal, not what it hides)
+                let shown = nodes.shown(first, form == 2);
+                let mentions = [&shown[..], &[]].map(|under| nodes.mentions(g, &mut b, under));
+                drop(b);
+                match form {
+                    3 => _ = self.put_symbol(outer, rank, ty, mentions),
+                    _ => _ = self.put_def(outer, (levels, rank), ty, body, mentions),
+                }
+                self.need.spare.push(nodes);
+                return Ok(());
+            }
+            4 => {
+                let root = nodes.root(r)?;
+                nodes.build(g, &mut b, None);
+                let (body, mentions) = (nodes.term(&mut b, root), nodes.mentions(g, &mut b, &[]));
+                g.give(g.name_def(outer), body, mentions);
+                self.need.spare.push(nodes);
+                return Ok(());
+            }
+            _ => return Err(CUT),
+        };
+        let mentions = [nodes.mentions(g, &mut b, &[]), List(0)];
+        drop(b);
+        let item = Item {
+            outer: outer.into(),
+            mentions,
+            flags: flags(&nodes, own.0),
+            decl,
+        };
+        g.put(own, item);
+        let meter = &mut self.meter.for_all(Some(part.len()));
+        data::install(g, &mut self.lasting, meter, own);
+        g.stand(own);
+        self.need.spare.push(nodes);
+        Ok(())
+    }
+
+    fn take_binding(&mut self, kind: u8, r: &mut Reader) -> Res {
+        let g = self.g;
+        if kind == 0 {
+            let (outer, name) = (r.u32()?, r.bytes()?);
+            let mut all = text::BUILT_IN.iter();
+            let id = all.position(|it| it[0].as_bytes() == name).ok_or(CUT)? as u32;
+            g.item(id).outer.store(outer, Relaxed);
+            g.stand(ItemId(id));
+            return Ok(());
+        }
+        let x = extension(r.bytes()?).ok_or(CUT)?;
+        if kind == 6 {
+            let sort = self.data_id(r.u32()?);
+            g.bound[x as usize].get_or_init(|| sort);
+            return Ok(());
+        }
+        let (op, outer) = (
+            native::operation(x, r.uint()?).ok_or(No("a binding"))?,
+            r.u32()?,
+        );
+        let mut natives = g.natives.0.write().unwrap_or_else(PoisonError::into_inner);
+        natives.insert(outer, op);
+        if let Some(Decl::Def(def)) = g.loaded(g.name_def(outer).0).map(|it| &it.decl) {
+            def.native.store(op, Relaxed);
         }
         Ok(())
     }
 
-    /// Each reference gets the item that `item` gives for its tag and its id on the wire.
-    pub fn name(&mut self, mut item: impl FnMut(u8, u32) -> u32) {
-        for &k in &self.named {
-            let it = &mut self.all[k as usize];
-            if it.tag != LIT {
-                it.id = item(it.tag, it.id);
-            }
-        }
-    }
-
-    pub fn has_literals(&self) -> bool {
-        (self.named.iter()).any(|&k| self.all[k as usize].tag == LIT)
-    }
-
-    /// The tags and items of the references.
-    pub fn references(&self) -> impl Iterator<Item = (u8, u32)> {
-        let all = self.named.iter().map(|&k| self.all[k as usize]);
-        all.filter(|it| it.tag != LIT).map(|it| (it.tag, it.id))
-    }
-
-    /// `own`: the declaration that is being read, with its first constructor.
-    pub fn build(&mut self, g: &Globals, b: &mut Builder, own: Option<(u32, ConId)>) {
-        for i in 0..self.all.len() {
-            let it = self.all[i];
-            let (id, ls) = (it.id, Levels(it.n));
-            let here = own.filter(|own| own.0 == id);
-            let con = || {
-                ConId(
-                    here.map_or_else(|| g.data(DataId(id)).first_con, |own| own.1)
-                        .0
-                        + it.k,
-                )
-            };
-            self.all[i].tm = match it.tag {
-                _ if it.tm != Tm(0) => continue,
-                LEFT_OUT => continue,
-                LIT => {
-                    let of = [Extension::Nat, Extension::Char, Extension::String][id as usize];
-                    literal(b, of, &self.bytes[it.k as usize..][..it.n as usize])
-                        .expect("a literal has the bytes of its kind")
-                }
-                // (an application is made when it is no other's head, and an extension type when it is whole)
-                APP => {
-                    self.term(b, it.len);
-                    let f = self.all[it.at as usize];
-                    let (n, room) = match (f.tag, b.terms.node(f.tm)) {
-                        (APP, _) if f.id < f.k => (f.id + 1, f.k),
-                        (ELIM, Node::Elim(.., shared, _)) => (1, shared),
-                        _ => (1, MAX_ARGS as u32),
-                    };
-                    if n == 1 {
-                        self.term(b, it.at);
-                    }
-                    (self.all[i].id, self.all[i].k) = (n, room);
-                    continue;
-                }
-                EXT => continue,
-                EXTBODY => {
-                    self.term(b, self.kids[it.at as usize]);
-                    continue;
-                }
-                DEF => g.reference(b, Node::Def(DefId(id), ls)),
-                RECORDTY => g.reference(b, Node::Record(RecId(id), ls)),
-                DATATY => b.mk(Node::Data(DataId(id), it.k, ls)),
-                PATHCON => b.mk(Node::PathCon(con(), ls)),
-                ELIM => g.elim_node(b, DataId(id), it.k, ls),
-                COFSYM => b.mk(Node::Sym(SymId(id))),
-                tag => {
-                    let (mut ops, mut names) = (std::mem::take(&mut self.ops), Vec::new());
-                    ops.clear();
-                    for at in it.at..it.at + it.len {
-                        let k = self.kids[at as usize];
-                        ops.push(self.term(b, k).0);
-                        let kid = self.all[k as usize];
-                        names.extend((kid.tag == BIND).then_some(Name(kid.n)));
-                    }
-                    let (kids, x): (&[Tm], _) = (words_as(&ops), Name(it.n));
-                    let t = match tag {
-                        BIND => kids[0],
-                        SPEC => b.app(kids[0], &kids[1..]),
-                        CON => b.mk(Node::Con(con(), kids)),
-                        REC => b.mk(Node::Rec(Labels(it.n), kids)),
-                        RECTY => b.mk(Node::RecTy(Labels(it.n), kids)),
-                        PROJ => b.mk(Node::Proj(kids[0], x)),
-                        PI => b.pi(x, kids[0], kids[1]),
-                        LET => b.let_in(x, kids[0], kids[1], kids[2]),
-                        LAM => b.lam(x, Binder::Term, kids[0]),
-                        ILAM => b.lam(x, Binder::Dim, kids[0]),
-                        CLAM => b.lam(x, Binder::Cof, kids[0]),
-                        LAMP => b.lam(x, Binder::Proof(kids[0]), kids[1]),
-                        EXTLAM => b.former(tag, &[x], kids),
-                        WRITTEN_BLANK => b.blank(BlankId(id), it.k, it.n, kids),
-                        _ => b.former(tag, &names, kids),
-                    };
-                    self.ops = ops;
-                    t
-                }
-            };
-        }
-    }
-
-    /// Node `k`, whose parts have been built.
-    #[inline]
-    pub fn term(&mut self, b: &mut Builder, k: u32) -> Tm {
-        match self.all[k as usize].tm {
-            Tm(0) => self.finish(b, k),
-            t => t,
-        }
-    }
-
-    fn finish(&mut self, b: &mut Builder, k: u32) -> Tm {
-        let (mut it, mut all) = (self.all[k as usize], std::mem::take(&mut self.spine));
-        all.clear();
-        let kid = |it: Raw, j: u32| self.all[self.kids[(it.at + j) as usize] as usize];
-        let t = match it.tag {
-            APP => {
-                all.resize(it.id as usize, 0);
-                for arg in all.iter_mut().rev() {
-                    (*arg, it) = (self.all[it.len as usize].tm.0, self.all[it.at as usize]);
-                }
-                b.app(it.tm, words_as(&all))
-            }
-            EXT => {
-                while it.tag == EXT {
-                    all.push(it.n);
-                    it = kid(it, 0);
-                }
-                let faces = b.terms.children(kid(it, 1).tm).as_chunks().0;
-                let node = Node::Ext(all.len() as u32, kid(it, 0).tm, faces);
-                b.named(node, words_as(&all))
-            }
-            _ => Tm(0),
+    fn put_def(
+        &mut self,
+        outer: u32,
+        (levels, rank): (u32, u128),
+        ty: Tm,
+        body: Body,
+        mentions: [List; 2],
+    ) -> DefId {
+        let (g, d) = (self.g, self.g.name_def(outer));
+        let face = match body {
+            Body::Sealed => held::face_of(g, &mut self.lasting, ty),
+            _ => Held::NONE,
         };
-        (self.all[k as usize].tm, self.spine) = (t, all);
-        t
-    }
-
-    /// Whether node `k`, which has only been read, is how the wire has the term. `plain`: no introduction is at its root.
-    pub(super) fn is(&mut self, m: &mut Machine, k: u32, put: Tm, plain: bool) -> bool {
-        let it = self.all[k as usize];
-        if it.tm == put || it.tm != Tm(0) && self.met.contains(&(k, put)) {
-            return true;
-        }
-        m.meter.probe();
-        let t = m.as_on_the_wire(put, plain);
-        let same = self.is_anew(m, it, t);
-        if same && it.tm == Tm(0) {
-            self.all[k as usize].tm = put;
-        } else if same {
-            self.met.insert((k, put));
-        }
-        same
-    }
-
-    fn are(&mut self, m: &mut Machine, (at, len): (u32, u32), put: &[Tm], plain: bool) -> bool {
-        let each = |(j, &t)| self.is(m, self.kids[(at + j) as usize], t, plain && j == 0);
-        len as usize == put.len() && (0..).zip(put).all(each)
-    }
-
-    fn is_anew(&mut self, m: &mut Machine, mut it: Raw, mut t: Tm) -> bool {
-        let terms = m.terms;
-        let named = |x: Name, n: u32| x.0 == n || n == 0 && terms.spelling(x).eq(*b"_");
-        let dimension = |k: usize| terms.dimensions(t).get(k).copied().unwrap_or(Name(0));
-        let refers = |id: u32, k: u32, ls| {
-            (m.outer_id(id).1, k) == (it.id, it.k) && terms.levels(ls) == terms.levels(Levels(it.n))
+        let natives = g.natives.0.read().unwrap_or_else(PoisonError::into_inner);
+        let def = Def {
+            levels,
+            ty,
+            body,
+            rank,
+            gift: Default::default(),
+            native: natives.get(&outer).copied().unwrap_or(0).into(),
+            face,
         };
-        let bytes = |of| (it.tag, it.id) == (LIT, of as u32);
-        let payload = self.bytes.get(it.k as usize..(it.k + it.n) as usize);
-        let digits = |mut all: &mut dyn Iterator<Item = u8>| {
-            let mut rest = payload.into_iter().flatten().copied();
-            bytes(Extension::Nat)
-                && Iterator::all(&mut all, |b| rest.next().unwrap_or(0) == b)
-                && rest.all(|b| b == 0)
+        let item = Item {
+            outer: outer.into(),
+            mentions,
+            flags: SYM,
+            decl: Decl::Def(def),
         };
-        let alike = match terms.node(t) {
-            Node::Nat(n) => return digits(&mut n.to_le_bytes().into_iter()),
-            Node::Big(n) => return digits(&mut n.iter().flat_map(|d| d.to_le_bytes())),
-            Node::Char(c) => {
-                return bytes(Extension::Char)
-                    && payload == Some(c.encode_utf8(&mut [0; 4]).as_bytes());
-            }
-            Node::Str(s) => {
-                return bytes(Extension::String) && payload == Some(&terms.bytes(s)[..]);
-            }
-            _ if terms.tag(t) != it.tag => return false,
-            Node::Var(x) => return terms.var(it.tm) == Some(x),
-            Node::Type(l) => return matches!(terms.node(it.tm), Node::Type(its) if its == l),
-            Node::App(..) => {
-                let mut head = 0;
-                while let Node::App(f, args) = terms.node(t) {
-                    for &x in args.iter().rev() {
-                        if it.tag != APP || !self.is(m, it.len, x, false) {
-                            return false;
-                        }
-                        (head, it) = (it.at, self.all[it.at as usize]);
-                    }
-                    t = f;
-                }
-                return self.is(m, head, t, true);
-            }
-            Node::Def(d, ls) => refers(d.0, 0, ls),
-            Node::Record(r, ls) => refers(r.0, 0, ls),
-            Node::Data(d, s, ls) | Node::Elim(d, s, ls, ..) => refers(d.0, s, ls),
-            Node::PathCon(c, ls) => refers(m.con_place(c).0.0, m.con_place(c).1, ls),
-            Node::Con(c, _) => refers(m.con_place(c).0.0, m.con_place(c).1, Levels::NONE),
-            Node::Sym(p) => refers(p.0, 0, Levels::NONE),
-            Node::Proj(_, f) => f.0 == it.n,
-            Node::RecTy(l, _) | Node::Rec(l, _) => terms.labels(l) == terms.labels(Labels(it.n)),
-            Node::Ext(n, family, faces) => {
-                for k in 0..n as usize {
-                    if it.tag != EXT || !named(dimension(k), it.n) {
-                        return false;
-                    }
-                    it = self.all[self.kids[it.at as usize] as usize];
-                }
-                let system = self.all[self.kids[(it.at + it.len - 1) as usize] as usize];
-                return (it.tag, system.tag) == (EXTBODY, SYS)
-                    && self.are(m, (it.at, 1), &[family], false)
-                    && self.are(m, (system.at, system.len), faces.as_flattened(), false);
-            }
-            Node::ExtLam(_) => named(dimension(0), it.n),
-            Node::Lam(Binder::Proof(_), _) => true,
-            Node::Lam(..) | Node::Pi(..) | Node::Let(..) => named(terms.binder(t), it.n),
-            _ => {
-                let (kids, mut bound) = (Vec::from_iter(terms.kids(t)), 0..);
-                let principal = terms.eliminated(t).is_some();
-                let each = |(j, &(c, more)): (u32, &(Tm, u32))| {
-                    let k = self.kids[(it.at + j) as usize];
-                    if more == 0 {
-                        return self.is(m, k, c, principal && j == 0);
-                    }
-                    let line = self.all[k as usize];
-                    let body = self.all[self.kids[line.at as usize] as usize];
-                    line.tag == BIND
-                        && named(dimension(bound.next().expect("no end")), line.n)
-                        && match it.tag {
-                            TCOE => {
-                                let (head, args) = crate::data::spine(terms, c);
-                                let all = [&[head], &args[..]].concat();
-                                body.tag == SPEC && self.are(m, (body.at, body.len), &all, false)
-                            }
-                            _ => self.are(m, (line.at, 1), &[c], false),
-                        }
-                };
-                return kids.len() == it.len as usize && (0..).zip(&kids).all(each);
-            }
-        };
-        let principal = it.tag == PROJ;
-        alike && self.are(m, (it.at, it.len), terms.children(t), principal)
+        g.put(ItemId(d.0), item);
+        d
     }
 
-    /// A bit for each node under these; with none given, for all nodes.
-    fn reached(&self, under: &[u32]) -> Vec<u64> {
-        let mut reached = vec![if under.is_empty() { !0 } else { 0 }; self.all.len() / 64 + 1];
-        let bit = |k: u32| (k as usize / 64, 1u64 << (k % 64));
-        under.iter().for_each(|&k| reached[bit(k).0] |= bit(k).1);
-        for i in (0..under.iter().max().map_or(0, |root| root + 1)).rev() {
-            let it = self.all[i as usize];
-            let below = match it.tag {
-                _ if reached[bit(i).0] & bit(i).1 == 0 => &[],
-                APP => &[it.at, it.len][..],
-                _ => &self.kids[it.at as usize..][..it.len as usize],
-            };
-            below.iter().for_each(|&k| reached[bit(k).0] |= bit(k).1);
+    fn put_symbol(&mut self, outer: u32, rank: u128, bound: Tm, mentions: [List; 2]) -> SymId {
+        let (g, id) = (self.g, self.g.new_id());
+        let item = Item {
+            outer: outer.into(),
+            mentions,
+            flags: SYM,
+            decl: Decl::Symbol(held::symbol(g, rank, bound)),
+        };
+        g.put(id, item);
+        g.stand(id);
+        SymId(g.standing(0, outer).expect("it stands").0)
+    }
+
+    /// A definition that this task has made, which may be named from now on. Its terms are closed and hold no blank.
+    pub fn admit(&mut self, outer: u32, levels: u32, rank: u128, ty: Tm, body: Body) -> DefId {
+        let mut kept = Exact::new();
+        let mut mentions: [Vec<u32>; 2] = Default::default();
+        let (interface, hidden) = match (body, self.node(ty)) {
+            (Body::Sealed, Node::Sub(a, face, u)) => ([a, face], Some(u)),
+            (Body::Defined(t), _) => ([ty; 2], Some(t)),
+            _ => ([ty; 2], None),
+        };
+        for t in interface {
+            self.lasting(t, &mut kept, &mut mentions[0]);
         }
-        reached
+        let hidden = hidden.map(|t| self.lasting(t, &mut kept, &mut mentions[1]));
+        let ty = self.lasting(ty, &mut kept, &mut mentions[1]);
+        let body = match (body, hidden) {
+            (Body::Defined(_), Some(t)) => Body::Defined(t),
+            _ => body,
+        };
+        let mentions = mentions.map(|it| self.tidy(it));
+        self.put_def(outer, (levels, rank), ty, body, mentions)
     }
 
-    /// How many nodes are not under this one.
-    pub fn beside(&self, root: u32) -> usize {
-        let under = self
-            .reached(&[root])
-            .iter()
-            .map(|it| it.count_ones())
-            .sum::<u32>();
-        self.all.len() - under as usize
+    /// Ids by which the faces of a data declaration name it before it is admitted. Only the writer reads them.
+    pub fn reserve_data(&mut self, outer: u32, cons: usize) -> (DataId, ConId) {
+        let d = DataId(self.g.new_named(outer).0);
+        self.audit.declares_data = true;
+        (d, self.g.new_cons(d, std::iter::repeat_n(0, cons)))
     }
 
-    /// From now on there are only the nodes under this one.
-    pub fn only(&mut self, root: u32) {
-        let reached = self.reached(&[root]);
-        let is = |k: usize| reached[k / 64] >> (k % 64) & 1 == 1;
-        self.named.retain(|&k| is(k as usize));
-        let out = self.all.iter_mut().enumerate().filter(|it| !is(it.0));
-        out.for_each(|it| it.1.tag = LEFT_OUT);
+    /// As `admit`, of a symbol with this bound.
+    pub fn admit_symbol(&mut self, outer: u32, rank: u128, bound: Tm) -> SymId {
+        let mut mentions = Vec::new();
+        let bound = self.lasting(bound, &mut Exact::new(), &mut mentions);
+        let mentions = [self.tidy(mentions), List(0)];
+        self.put_symbol(outer, rank, bound, mentions)
     }
 
-    /// The declarations and symbols that the nodes under these name; with none given, all nodes.
-    pub fn mentions(&self, g: &Globals, b: &mut Builder, under: &[u32]) -> List {
-        let (reached, bit) = (self.reached(under), |k: u32| {
-            (k as usize / 64, 1u64 << (k % 64))
-        });
-        let named = self
-            .named
-            .iter()
-            .filter(|&&k| reached[bit(k).0] & bit(k).1 != 0);
-        let mut all = Vec::from_iter(named.filter_map(|&k| match self.all[k as usize] {
-            Raw { tag: DEF, .. } => None,
-            Raw { tag: LIT, id, .. } => Some(g.bound[id as usize].get()?.0 | LITERAL),
-            Raw { tag: CON, id, .. } => Some(id | LITERAL),
-            Raw { tag: ELIM, id, .. } => Some(id | ELIMINATED),
-            it => Some(it.id),
-        }));
+    /// A term with no blank, for later tasks.
+    pub fn keep_term(&mut self, t: Tm) -> Tm {
+        self.lasting(t, &mut Exact::new(), &mut Vec::new())
+    }
+
+    fn tidy(&mut self, mut all: Vec<u32>) -> List {
         all.sort_unstable();
         all.dedup();
-        b.list(&all)
+        self.terms.build(&mut self.lasting).list(&all)
     }
 
-    /// What a definition's type shows: of a seal, the type and the face.
-    pub fn shown(&self, ty: u32, sealed: bool) -> [u32; 2] {
-        let at = self.all[ty as usize].at as usize;
-        if sealed {
-            [self.kids[at], self.kids[at + 1]]
-        } else {
-            [ty; 2]
+    /// The term as it would be loaded, in the table that lasts.
+    fn lasting(&mut self, t: Tm, kept: &mut Exact<1>, mentions: &mut Vec<u32>) -> Tm {
+        if let known @ 1.. = kept.get([t.0.into()]) {
+            return Tm(known as u32);
         }
-    }
-
-    pub fn root(&self, r: &mut Reader) -> Res<u32> {
-        let k = r.u32()?;
-        want((k as usize) < self.all.len(), CUT.0).map(|()| k)
-    }
-}
-
-pub fn extension(name: &[u8]) -> Option<Extension> {
-    match name {
-        b"nat" => Some(Extension::Nat),
-        b"char" => Some(Extension::Char),
-        b"string" => Some(Extension::String),
-        _ => None,
-    }
-}
-
-fn literal(b: &mut Builder, x: Extension, payload: &[u8]) -> Option<Tm> {
-    Some(match x {
-        Extension::Nat => {
-            let digit = |c: &[u8]| c.iter().rev().fold(0, |w, &b| w << 8 | u64::from(b));
-            if payload.len() <= 8 && digit(payload) < SMALL {
-                return Some(b.mk(Node::Nat(digit(payload))));
+        self.meter.probe();
+        let (g, node) = (self.g, self.node(t));
+        let literal = |x| g.sort_of(x).map(|d| d.0 | LITERAL);
+        mentions.extend(match node {
+            Node::Sym(SymId(id)) => Some(id),
+            Node::Record(RecId(id), _) | Node::Data(DataId(id), ..) => Some(id),
+            Node::PathCon(c, _) => Some(g.con(c).data.0),
+            Node::Con(c, _) => Some(g.con(c).data.0 | LITERAL),
+            Node::Elim(d, ..) => Some(d.0 | ELIMINATED),
+            Node::Nat(_) | Node::Big(_) => literal(Extension::Nat),
+            Node::Char(_) => literal(Extension::Char),
+            Node::Str(_) => literal(Extension::String),
+            _ => None,
+        });
+        let new = match node {
+            Node::Both(first, _) => self.lasting(first, kept, mentions),
+            Node::Moved(inner, at) => {
+                let put = |_: &mut Self, x: u32| at[at.len() - 1 - x as usize];
+                let t = self.substitute(inner, &put);
+                self.lasting(t, kept, mentions)
             }
-            let digits = Vec::from_iter(payload.chunks(4).map(|c| digit(c) as u32));
-            b.mk(Node::Big(&digits))
-        }
-        Extension::Char => b.mk(Node::Char(str::from_utf8(payload).ok()?.chars().next()?)),
-        Extension::String => {
-            let s = b.name(payload);
-            b.mk(Node::Str(s))
-        }
-    })
+            Node::Nat(_) | Node::Big(_) | Node::Char(_) | Node::Str(_) => {
+                g.terms.build(&mut self.lasting).mk(node)
+            }
+            _ if g.terms.children(t).is_empty() => t,
+            _ => self.lasting_over(t, |m, c| m.lasting(c, kept, mentions)),
+        };
+        assert!(
+            !g.terms.hole(new),
+            "a blank stands in a term that is to last"
+        );
+        kept.put([t.0.into()], new.0.into());
+        new
+    }
+
+    /// What `rest` says of a part's nodes, as they are read, and of what follows them.
+    pub(super) fn holds_read(
+        &mut self,
+        part: &[u8],
+        rest: impl FnOnce(&mut Self, &mut Nodes, &mut Reader) -> Res,
+    ) -> Res {
+        let (r, mut nodes) = (&mut Reader(part), self.need.spare.pop().unwrap_or_default());
+        (_, _) = (r.u8()?, r.u32()?);
+        nodes.read(&mut self.out(), r)?;
+        let said = rest(self, &mut nodes, r);
+        self.need.spare.push(nodes);
+        said
+    }
+
+    /// Terms with free variables from `nodes` of the wire, where tag 51 is a blank: those of these numbers.
+    pub fn terms_from(&mut self, nodes: &[u8], roots: &[u32]) -> Res<Vec<Tm>> {
+        let mut all = self.need.spare.pop().unwrap_or_default();
+        all.read(&mut self.out(), &mut Reader(nodes))?;
+        all.name(|by, id| match by {
+            tag::DEF => self.def_id(id).0,
+            tag::COFSYM => self.symbol_id(id).0,
+            tag::RECORDTY => self.record_id(id).0,
+            _ => self.data_id(id).0,
+        });
+        all.build(self.g, &mut self.out(), None);
+        let made = terms(&mut all, &mut self.out(), roots).into_vec();
+        self.need.spare.push(all);
+        Ok(made)
+    }
+
+    /// The axioms whose bodies the task has asked for, by their ids on the wire.
+    pub fn found_wanting(&mut self) -> Vec<u32> {
+        let mut all = Vec::from_iter(self.reads.bodies());
+        all.retain(|&d| matches!(&self.g.item(d).decl, Decl::Def(it) if it.body == Body::Axiom));
+        let mut all = Vec::from_iter(all.into_iter().map(|d| self.outer_id(d).1));
+        all.sort_unstable();
+        all
+    }
+
+    /// What the task has read since it was last asked, as on the wire: table × 4 + kind, and the id.
+    pub fn reads_so_far(&mut self, each: impl FnMut(u8, u32)) {
+        self.reads.since(self.g, each);
+    }
 }

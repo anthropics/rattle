@@ -1,55 +1,89 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
--- What the program claims of its system calls.
+//! `cat`, with a list of buffers in each call. The input decides how many buffers a write has.
 
-from Prim.Native.Nat use ℕ, ◌≤◌
-from Rattle.std.specs.System.Io use Exchange, asks_for_bytes, bytes_in, bytes_out, is_vectored
-pub from Rattle.std.specs.System.Io use Own, all_calls, joined
-from RattleIntegers.Integer use negsuc, pos
-from RattleLanguage.Options use all
-from native.List use length, take
-from std.Bool use Bool, false, true, ◌||◌
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Path use ◌≡◌
+#![never_panics]
 
-abbrev pub is_copying : Exchange → Bool
-is_copying call = is_vectored "readv" 0 call || is_vectored "writev" 1 call
+use std::io::{self, Errno, IoSlice, IoSliceMut};
 
--- It has written all that it has read but `waiting`, and has done nothing else.
-abbrev pub Lags : List Exchange → (waiting : List ℕ) → Type 0
-Lags calls waiting =
-    (all is_copying calls ≡ true) × (bytes_out 1 calls ++ waiting ≡ bytes_in 0 calls)
+const INPUT: u32 = 0;
 
--- The output is a prefix of the input, and at most one buffer behind.
-abbrev pub Copying : List Exchange → Type 0
-Copying calls = (waiting : List ℕ) × Lags calls waiting × (length waiting ≤ 8192)
+const OUTPUT: u32 = 1;
 
-abbrev pub has_succeeded : Exchange → Bool
-has_succeeded call = elim call.result [ pos _ ↦ true | negsuc _ ↦ false ]
+const PIECE: usize = 11;
 
--- No call has failed either. After a failure, a read can give 0 before the input's end.
-abbrev pub Behind : List Exchange → (waiting : List ℕ) → Type 0
-Behind calls waiting = Lags calls waiting × (all has_succeeded calls ≡ true)
+/// Every other piece is empty.
+fn pieces<'a>(mut bytes: &'a [u8]) -> Vec<IoSlice<'a>>
+    ensures { specs.joined result ≡ bytes.now }
+{
+    let mut list = Vec::new();
+    while bytes.len() > PIECE {
+        let (piece, rest) = bytes.split_at(PIECE);
+        list.push(IoSlice::new(piece));
+        list.push(IoSlice::new(rest.split_at(0).0));
+        bytes = rest;
+    }
+    list.push(IoSlice::new(bytes));
+    list
+}
 
-abbrev pub EndsWith : List Exchange → (Exchange → Type 0) → Type 0
-EndsWith calls Holds =
-    (earlier : List Exchange) × (last : Exchange) × (earlier ++ [ last ] ≡ calls) × Holds last
+/// A write may stop inside any piece.
+fn write_all(mut bytes: &[u8]) -> Result<(), Errno>
+    requires { length bytes.now ≤ 8192 }
 
-abbrev pub HasFailed : List Exchange → Type 0
-HasFailed calls =
-    EndsWith calls λ last. (is_copying last ≡ true) × (error : ℕ) × (last.result ≡ negsuc error)
+    requires io { specs.Behind io.old bytes.now }
+    always io { specs.Own specs.Copying io.log }
+    ensures io { elim result [ Ok _ ↦ specs.Behind io.new [] | Err _ ↦ specs.HasFailed io.new ] }
+{
+    while bytes.len() > 0 {
+        let list = pieces(bytes);
+        let written = io::write_vectored(OUTPUT, &list)?;
+        bytes = bytes.split_at(written).1;
+    }
+    Ok(())
+}
 
-abbrev pub FindsTheEnd : Exchange → Type 0
-FindsTheEnd call = (asks_for_bytes 0 call ≡ true) × (call.result ≡ pos 0)
+fn read(buffer: &mut [u8]) -> Result<usize, Errno>
+    requires { 11 ≤ length buffer.old × length buffer.old ≤ 8192 }
+    ensures { (count : ℕ) → result ≡ Ok count → count ≤ length buffer.old }
 
--- The input has ended, and the output is all of it.
-abbrev pub IsDone : List Exchange → Type 0
-IsDone calls = EndsWith calls FindsTheEnd × Behind calls []
+    requires io { specs.Behind io.old [] }
+    always io { specs.Own specs.Copying io.log }
+    ensures io { elim result [ Ok count ↦ specs.HasRead io.new count buffer.new | Err _ ↦ specs.HasFailed io.new ] }
+{
+    let (piece, rest) = buffer.split_at_mut(PIECE);
+    let (empty, rest) = rest.split_at_mut(0);
+    let mut list = [
+        IoSliceMut::new(piece),
+        IoSliceMut::new(empty),
+        IoSliceMut::new(rest),
+    ];
+    io::read_vectored(INPUT, &mut list)
+}
 
-abbrev pub Exits : (status : ℕ) → List Exchange → Type 0
-Exits status calls = ((status ≡ 0) × IsDone calls) ⊎ ((status ≡ 1) × HasFailed calls)
+fn copy() -> Result<(), Errno>
+    requires io { specs.Behind io.old [] }
+    always io { specs.Own specs.Copying io.log }
+    ensures io { elim result [ Ok _ ↦ specs.IsDone io.new | Err _ ↦ specs.HasFailed io.new ] }
+{
+    let mut buffer = [0; 8192];
+    loop {
+        let count = read(&mut buffer)?;
+        if count == 0 {
+            return Ok(());
+        }
+        write_all(buffer.split_at(count).0)?;
+    }
+}
 
-abbrev pub HasRead : List Exchange → (count : ℕ) (buffer : List ℕ) → Type 0
-HasRead calls count buffer = Behind calls (take count buffer) × (count ≡ 0 → IsDone calls)
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own specs.Copying io.log }
+    ensures io { specs.Exits result (specs.all_calls io.log) }
+{
+    match copy() {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

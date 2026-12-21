@@ -1,189 +1,203 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Lanes that are chosen by an index.
+//! An expression on scalars, in one lane.
 
-ghost { from Rattle.mir.specs.Meaning use operand_of, option_of };
-ghost { from Rattle.x64_backend.specs.Emits use Emits };
-ghost { from Rattle.x64_refinement.specs.Internal.Frame use unit_repr };
+ghost { from Rattle.mir.specs.Meaning use intrinsic_of, operand_of, rvalue_of };
+ghost { from Rattle.x64_backend.specs.Emits use Agrees, Emits, EmitsUsing };
+ghost { from Rattle.x64_backend.specs.Statements.Forms use computes_lane, is_for_lanes };
+ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan };
+ghost {
+  from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise use FetchAll, in_lane as lane_for
+};
 ghost { use Rattle.x64_refinement.specs.Internal.Intrinsic.Vector as spec };
 ghost { use RattleLanguage.Syntax as Mir };
 ghost { from RattleLemmas.Results use IfOk, OnOk };
-ghost { from std.Option use none, some };
+ghost { from std.List use map };
 
 use crate::codegen::Codegen;
+use crate::long::wide::funnel_value;
 use crate::refusal::Refusal;
-use crate::vector::lanes::{
-    Lanes, count_lanes, fetch, lane_of, load_index, load_lane, load_plain, vector_in,
-};
+use crate::vector::lanes::{Lanes, fetch, load_plain};
 use assembler::Instruction::*;
 use assembler::Register::*;
-use assembler::Source::{Imm, Mem, Reg};
-use assembler::{AluOp, Condition, ShiftOp};
-use mir::{Local, Operand};
+use assembler::Source::Imm;
+use mir::{Intrinsic, List, Operand, Rvalue};
 
-/// Loads the current lane's index into `rcx`.
-pub fn index_in_lane(pass: &mut Codegen<'_>, lanes: Lanes, indices: Operand) -> Result<(), Refusal>
+/// Leaves its value in the current lane in `rdx:rax`.
+pub fn in_lane(pass: &mut Codegen<'_>, lanes: Lanes, rvalue: Rvalue<'_>) -> Result<(), Refusal>
     ensures {
-        OnOk result
-          (Emits pass.old pass.new (λ plan. spec.IndexInLane plan lanes.depth (operand_of indices)))
+        OnOk result (
+          EmitsUsing pass.old pass.new
+            (λ plan. spec.InLane plan lanes.depth pass.old.depth (rvalue_of rvalue)))
     }
 {
-    let index = fetch(pass, lanes, indices)?;
-    load_index(pass, index)?;
+    if let Rvalue::Intrinsic(intrinsic, operands) = rvalue {
+        intrinsic_in_lane(pass, lanes, &intrinsic, operands)?;
+        return Ok(());
+    }
+
+    let scalar = fetch_operands(pass, lanes, rvalue)?;
+    compute(pass, scalar)?;
     Ok(())
 }
 
-/// Loads lane `rcx` of one vector followed by another.
-pub fn pick(pass: &mut Codegen<'_>, first: Operand, second: Operand) -> Result<(), Refusal>
-    ensures {
-        OnOk result
-          (Emits pass.old pass.new (λ plan. spec.Pick plan (operand_of first) (operand_of second)))
-    }
-{
-    let front = vector_in(pass, first)?;
-    let back = vector_in(pass, second)?;
-
-    let otherwise = pass.fresh_label();
-    let to_otherwise = otherwise.label();
-    let done = pass.fresh_label();
-    let to_done = done.label();
-
-    count_lanes(pass, front)?;
-    pass.jump_if(Rcx, Condition::AboveOrEqual, Reg(Rax), to_otherwise);
-    load_lane(pass, front)?;
-    pass.jump_to(to_done);
-
-    pass.bind_label(otherwise);
-    pass.emit(Alu(AluOp::Sub, Rcx, Reg(Rax)));
-    load_lane(pass, back)?;
-    pass.bind_label(done);
-    Ok(())
-}
-
-/// Loads the new value in one lane, and the old one in the others.
-pub fn replace(
+/// The same expression, over its operands' current lanes.
+fn fetch_operands<'a>(
     pass: &mut Codegen<'_>,
     lanes: Lanes,
-    source: Operand,
-    position: Operand,
-    new: Operand,
+    rvalue: Rvalue<'a>,
+) -> Result<Rvalue<'a>, Refusal>
+    ensures emits {
+        OnOk result (
+          Emits pass.old pass.new
+            (λ plan. FetchAll plan lanes.depth (spec.operands_of (rvalue_of rvalue))))
+    }
+    ensures renamed {
+        IfOk result λ it. (plan : Plan)
+          → Agrees plan pass.old
+          → rvalue_of it ≡ spec.renamed (lane_for plan) (rvalue_of rvalue)
+    }
+    ensures works { OnOk result (Mir.works_on_lanes (rvalue_of rvalue) ≡ true) }
+    ensures form { IfOk result λ it. computes_lane it ≡ true }
+{
+    match rvalue {
+        Rvalue::Operand(a) => Ok(Rvalue::Operand(fetch(pass, lanes, a)?)),
+        Rvalue::Unary(op, ty, a) => Ok(Rvalue::Unary(op, ty, fetch(pass, lanes, a)?)),
+        Rvalue::Binary(op, ty, a, b) => {
+            let left = fetch(pass, lanes, a)?;
+            let right = fetch(pass, lanes, b)?;
+            Ok(Rvalue::Binary(op, ty, left, right))
+        }
+        Rvalue::MulAdd(mode, ty, a, b, c) => {
+            let left = fetch(pass, lanes, a)?;
+            let right = fetch(pass, lanes, b)?;
+            let addend = fetch(pass, lanes, c)?;
+            Ok(Rvalue::MulAdd(mode, ty, left, right, addend))
+        }
+        Rvalue::Cast(from, to, a) => Ok(Rvalue::Cast(from, to, fetch(pass, lanes, a)?)),
+        Rvalue::TruncatingCast(from, to, a) => Ok(Rvalue::TruncatingCast(
+            from,
+            to,
+            fetch(pass, lanes, a)?,
+        )),
+        Rvalue::SaturatingCast(from, to, a) => Ok(Rvalue::SaturatingCast(
+            from,
+            to,
+            fetch(pass, lanes, a)?,
+        )),
+        Rvalue::RoundingCast(mode, from, to, a) => Ok(Rvalue::RoundingCast(
+            mode,
+            from,
+            to,
+            fetch(pass, lanes, a)?,
+        )),
+        Rvalue::BitCast(from, to, a) => Ok(Rvalue::BitCast(from, to, fetch(pass, lanes, a)?)),
+        Rvalue::ChooseBits(format, a) => Ok(Rvalue::ChooseBits(format, fetch(pass, lanes, a)?)),
+        _ => Err(Refusal::IllTyped),
+    }
+}
+
+fn compute(pass: &mut Codegen<'_>, rvalue: Rvalue<'_>) -> Result<(), Refusal>
+    requires { computes_lane rvalue ≡ true }
+    ensures {
+        OnOk result (
+          EmitsUsing pass.old pass.new
+            (λ plan. spec.ScalarValue plan pass.old.depth (rvalue_of rvalue)))
+    }
+{
+    if let Rvalue::Operand(operand) = rvalue {
+        load_plain(pass, operand)?;
+    } else if pass.needs_long(&rvalue) {
+        pass.long_value(rvalue)?;
+    } else {
+        pass.scalar_value(rvalue)?;
+    }
+    Ok(())
+}
+
+fn intrinsic_in_lane(
+    pass: &mut Codegen<'_>,
+    lanes: Lanes,
+    intrinsic: &Intrinsic<'_>,
+    operands: List<'_, Operand>,
 ) -> Result<(), Refusal>
     ensures {
         OnOk result (
-          Emits pass.old pass.new (λ plan.
-            spec.LaneCode plan lanes.depth 0 unit_repr
-              (Mir.set_lane (operand_of source) (operand_of position) (operand_of new))))
+          EmitsUsing pass.old pass.new (λ plan.
+            spec.InLane plan lanes.depth pass.old.depth
+              (Mir.intrinsic (intrinsic_of intrinsic.now) (map operand_of operands))))
     }
 {
-    let otherwise = pass.fresh_label();
-    let to_otherwise = otherwise.label();
-    let done = pass.fresh_label();
-    let to_done = done.label();
+    if !works_on_lanes(intrinsic) {
+        return Err(Refusal::IllTyped);
+    }
 
-    load_index(pass, position)?;
-    pass.jump_if(Rcx, Condition::NotEqual, Mem(lanes.index), to_otherwise);
-    load_plain(pass, new)?;
-    pass.jump_to(to_done);
-
-    pass.bind_label(otherwise);
-    lane_of(pass, lanes, source)?;
-    pass.bind_label(done);
+    let scalars = fetch_all(pass, lanes, operands)?;
+    compute_intrinsic(pass, intrinsic, List::new(&scalars))?;
     Ok(())
 }
 
-/// Loads lane `rcx` of the table, or of the current block of it. Past the end, it loads zero.
-pub fn swizzle(
+fn works_on_lanes(intrinsic: &Intrinsic<'_>) -> bool
+    ensures { result ≡ is_for_lanes intrinsic.now }
+{
+    matches!(
+        intrinsic,
+        Intrinsic::Offset
+            | Intrinsic::Addr
+            | Intrinsic::WithAddr
+            | Intrinsic::ExposeProvenance
+            | Intrinsic::WithExposedProvenance
+            | Intrinsic::FunnelShl
+            | Intrinsic::FunnelShr
+    )
+}
+
+fn fetch_all(
     pass: &mut Codegen<'_>,
     lanes: Lanes,
-    block: Option<u32>,
-    table: Local,
-) -> Result<(), Refusal>
-    ensures {
-        OnOk result
-          (Emits pass.old pass.new (λ plan. spec.Swizzle plan lanes.depth (option_of block) table))
+    operands: List<'_, Operand>,
+) -> Result<Vec<Operand>, Refusal>
+    ensures emits {
+        OnOk result (
+          Emits pass.old pass.new
+            (λ plan. FetchAll plan lanes.depth (map operand_of operands)))
+    }
+    ensures renamed {
+        IfOk result λ it. (plan : Plan)
+          → Agrees plan pass.old
+          → map operand_of it ≡ map (lane_for plan) (map operand_of operands)
     }
 {
-    match block {
-        Some(size) => look_up_in_block(pass, lanes, size, table)?,
-        None => look_up(pass, lanes, table)?,
+    let mut scalars = Vec::new();
+    for operand in operands {
+        scalars.push(fetch(pass, lanes, operand)?);
     }
-    Ok(())
+    Ok(scalars)
 }
 
-fn look_up(pass: &mut Codegen<'_>, lanes: Lanes, table: Local) -> Result<(), Refusal>
-    ensures {
-        OnOk result (Emits pass.old pass.new (λ plan. spec.Swizzle plan lanes.depth none table))
-    }
-{
-    let otherwise = pass.fresh_label();
-    let to_otherwise = otherwise.label();
-    let done = pass.fresh_label();
-    let to_done = done.label();
-
-    count_lanes(pass, table)?;
-    pass.jump_if(Rcx, Condition::AboveOrEqual, Reg(Rax), to_otherwise);
-    load_lane(pass, table)?;
-    pass.jump_to(to_done);
-
-    pass.bind_label(otherwise);
-    pass.emit(Mov(Rax, Imm(0)));
-    pass.emit(Mov(Rdx, Imm(0)));
-    pass.bind_label(done);
-    Ok(())
-}
-
-fn look_up_in_block(
+fn compute_intrinsic(
     pass: &mut Codegen<'_>,
-    lanes: Lanes,
-    size: u32,
-    table: Local,
+    intrinsic: &Intrinsic<'_>,
+    operands: List<'_, Operand>,
 ) -> Result<(), Refusal>
+    requires { is_for_lanes intrinsic.now ≡ true }
     ensures {
-        OnOk result
-          (Emits pass.old pass.new (λ plan. spec.Swizzle plan lanes.depth (some size) table))
+        OnOk result (
+          EmitsUsing pass.old pass.new (λ plan.
+            spec.ScalarValue plan pass.old.depth
+              (Mir.intrinsic (intrinsic_of intrinsic.now) (map operand_of operands))))
     }
 {
-    let log = logarithm(size)?;
-
-    let otherwise = pass.fresh_label();
-    let to_otherwise = otherwise.label();
-    let done = pass.fresh_label();
-    let to_done = done.label();
-
-    pass.load_word(Rax, size as u64);
-    pass.jump_if(Rcx, Condition::AboveOrEqual, Reg(Rax), to_otherwise);
-    in_block(pass, lanes, log);
-    load_lane(pass, table)?;
-    pass.jump_to(to_done);
-
-    pass.bind_label(otherwise);
-    pass.emit(Mov(Rax, Imm(0)));
-    pass.emit(Mov(Rdx, Imm(0)));
-    pass.bind_label(done);
-    Ok(())
-}
-
-/// A block's size divides a power of two, so it is one.
-fn logarithm(size: u32) -> Result<u8, Refusal>
-    ensures { IfOk result λ it. (it < 32) × (size ≡ 2 ^ it) }
-{
-    let mut power: u64 = 1;
-    for log in 0..32 {
-        if power == size as u64 {
-            return Ok(log);
+    match *intrinsic {
+        Intrinsic::FunnelShl => funnel_value(pass, true, operands)?,
+        Intrinsic::FunnelShr => funnel_value(pass, false, operands)?,
+        _ => {
+            let count = operands.len();
+            pass.load_operands(operands)?;
+            pass.operate(intrinsic, count)?;
+            pass.emit(Mov(Rdx, Imm(0)));
         }
-        power *= 2;
     }
-    Err(Refusal::IllTyped)
-}
-
-/// Adds the first lane of the current block to `rcx`.
-fn in_block(pass: &mut Codegen<'_>, lanes: Lanes, log: u8)
-    ensures { Emits pass.old pass.new (λ plan. spec.InBlock plan lanes.depth log) }
-{
-    pass.emit(Mov(Rax, Mem(lanes.index)));
-    pass.emit(ShiftImm(ShiftOp::Shr, Rax, log));
-    pass.emit(ShiftImm(ShiftOp::Shl, Rax, log));
-    pass.emit(Alu(AluOp::Add, Rcx, Reg(Rax)));
+    Ok(())
 }

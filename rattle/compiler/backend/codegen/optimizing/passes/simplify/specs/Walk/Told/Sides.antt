@@ -1,174 +1,199 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the rules leave that write lines side by side, for a word and for its mate.
-from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.lanes_theory.specs.Lane use lane, per, result, units
-from Rattle.lanes_theory.specs.Lemmas.Multiplying.Dots use SmallPairs, evens, odds, weighed
-from Rattle.lanes_theory.specs.Lemmas.Multiplying.Quotients use Divides, High, shifted
-from Rattle.machine.specs.Sizes use width
-from Rattle.machine.types use Width
+-- What the walk knows of an operation on `f32` that it writes as a line on lanes, and back.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.lanes_theory.specs.Lane use ZeroKept, lane, result
+from Rattle.machine.types use Float, Width
+from Rattle.mid.specs.Floats use arith as floating
 from Rattle.mid.specs.Meaning use Regs, operand
 from Rattle.mid.types use BinOp, LaneOp, Operand, Reg-Type as Reg, VectorOp
-from Rattle.simplify.specs.Walk.Reading use lanes_word
-from Rattle.simplify.specs.Walk.Told use
-    Both, Has, Held, Holding, Live, Open, Stepped, ToldAt, Valued, WalkOk, out_of, widen
-from Rattle.simplify.specs.Walk.Told.Units use IsWord, Under_scope, Wherever
+from Rattle.simplify.specs.Walk.Known use k_of
+from Rattle.simplify.specs.Walk.Told.Steps use Holding, Word
+from Rattle.simplify.specs.Walk.Told.Tables use Has, Live, ToldAt, out_of, values_of
+from Rattle.simplify.specs.Walk.Told.Units use Anywhere, Defined, IsWord, Under_scope
+from Rattle.simplify.specs.Walk.Values use KnownIs
 from Rattle.simplify.types use
-    walk-lanes-Line as Line, walk-lanes-sides-Sides as Sides, walk-lanes-widths-dots-Dot as Dot,
-    walk-state-Dest as Dest, walk-state-Walk as Walk
-from Rattle.simplify_theory.specs.Uses use All
-from Rattle.walk_theory.specs.Facts use Fact, Names
+    values-known-Known as Known, walk-lanes-Line as Line, walk-state-Walk as Walk,
+    walk-tables-value_table-OnFloats as OnFloats, walk-tables-values-Values as Values
+from Rattle.walk_rules.specs.Lemmas.Transfer.Sound use Fits
+from Rattle.walk_theory.specs.Facts use Fact, Names, current
 from Rattle.walk_theory.specs.Leaves use Under
-from Rattle.wide_run.specs.Run use Mem
-from RattleLemmas.Widths use bits
-from std.Bool use Bool, false
-from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use Option
+from Rattle.wide_run.specs.Run use Floats, Mem
+from RattleIeee.Float use binary32
+from RattleLemmas.Widths use w32
+from RattleLemmas.Words use truncate
+from std.Bool use Bool
+from std.List use List, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, some
 from std.Path use ◌≡◌
 
--- A line's word in its operand, which a row or a new line gives: its facts say so of any state.
-pub record LineOf (w w' : Walk) (dest : Dest) (l : Line) (r : Operand) : Type 0 where
-  pub valued : Valued w w' dest (Both l.lhs l.rhs) (lanes_word l) r
-  pub says :
-      (whole : (out_of w').full ≡ false) (fs : List Fact) (sc : ℕ → Bool) (told : ToldAt fs sc w)
-      (op : Open sc (out_of w) dest) (pre : Both l.lhs l.rhs fs sc) (area : ℕ) (ρ τ : Regs)
-      (ε : Names) (m : Mem)
-      → Under ((valued.gave whole fs sc told op pre).facts ++ fs) area ρ τ ε m
-      → operand τ r ≡ result m.space.floats l.op l.w (operand τ l.lhs) (operand τ l.rhs)
+-- what is known of the operand says that it fits 32 bits
+abbrev pub Low : Values → Operand → Type 0
+Low v o = (k : Known) × KnownIs k v o × Fits w32 (k_of k)
 
--- the operands are in scope
-abbrev pub Reads : List Operand → List Fact → (ℕ → Bool) → Type 0
-Reads rs fs sc = All (Has sc) rs
+-- the operation leaves 0 in a high lane of two zeros
+pub data OneLane : LaneOp → Type 0 where
+  kept : {op : LaneOp} → ZeroKept op → OneLane op
+  turned : OneLane (LaneOp.Each BinOp.Xor)
 
--- Lines that only run. Where P stands before them the operands rs stand after them, and S holds of
--- any state that has their facts.
-pub record Stands (w w' : Walk) (P : List Fact → (ℕ → Bool) → Type 0) (rs : List Operand)
-    (S : Regs → Mem → Type 0) : Type 0 where
-  pub ok : WalkOk w'
-  pub stepped : Stepped w w'
-  pub indexes : All (Live (out_of w')) rs
-  pub gave : (whole : (out_of w').full ≡ false) (fs : List Fact) (sc : ℕ → Bool)
-      → ToldAt fs sc w
-      → P fs sc
-      → (G : Held fs sc w w') × All (Has (widen sc G.lines)) rs
-        × ((area : ℕ) (ρ τ : Regs) (ε : Names) (m : Mem)
-            → Under (G.facts ++ fs) area ρ τ ε m
-            → S τ m)
+-- the line takes its two low lanes, and the high lanes of its operands are 0
+abbrev pub Single : Values → Line → Type 0
+Single v l = OneLane l.op × (l.w ≡ Width.W32) × Low v l.lhs × Low v l.rhs
 
-abbrev pub both_of : Sides → List Operand
-both_of s = [ s.own, s.mate ]
+-- the line that stands for an operation on `f32`
+abbrev pub float_line : OnFloats → Line
+float_line x = record {
+  op = LaneOp.Float x.op;
+  w = Width.W32;
+  lhs = Operand.Reg x.lhs;
+  rhs = Operand.Reg x.rhs;
+}
 
-abbrev pub SidesLive : Walk → Sides → Type 0
-SidesLive w s = Live (out_of w) s.own × Live (out_of w) s.mate
+-- what as_line says
+abbrev pub Raised : Walk → OnFloats → Option Line → Type 0
+Raised w x Option.none = Unit {0}
+Raised w x (Option.some l) = (x.f ≡ Float.F32) × (l ≡ float_line x) × Single (values_of w) l
 
--- the word in hand, and beside it its mate, if that is in scope wherever the word is
-abbrev pub WithMate : Walk → Operand → Sides → Type 0
-WithMate w own s = (s.own ≡ own) × Under_scope w own s.mate
+-- what as_float says
+abbrev pub Restored : Walk → Line → Option OnFloats → Type 0
+Restored w l Option.none = Unit {0}
+Restored w l (Option.some x) =
+    (x.f ≡ Float.F32)
+    × (l.op ≡ LaneOp.Float x.op)
+    × (l.lhs ≡ Operand.Reg x.lhs)
+    × (l.rhs ≡ Operand.Reg x.rhs)
+    × Single (values_of w) l
 
--- what sides::number leaves
-abbrev pub Numbered : Walk → Walk → ℕ → Sides → Type 0
-Numbered w w' n r = Stands w w' (Reads []) (both_of r) λ τ m. operand τ r.own ≡ n
+-- the low lane of the line of an operation on `f32`, whatever the operation left in the other
+abbrev pub masked_word : OnFloats → Word
+masked_word x area ρ m =
+    some
+      (truncate w32 (result m.space.floats (LaneOp.Float x.op) Width.W32 (ρ x.lhs.id) (ρ x.rhs.id)))
 
--- what sides::step leaves
-abbrev pub Steps : Walk → Walk → LaneOp → Width → Sides → Sides → Sides → Type 0
-Steps w w' op u a b r =
-    Stands w w' (Reads (both_of a ++ both_of b)) (both_of r)
-      λ τ m. operand τ r.own ≡ result m.space.floats op u (operand τ a.own) (operand τ b.own)
+abbrev pub low_line : Operand → Operand → Line
+low_line a o = record { op = LaneOp.Each BinOp.And; w = Width.W32; lhs = a; rhs = o }
 
--- what sides::step_both leaves
-abbrev pub StepsBoth : Walk → Walk → LaneOp → Width → Sides → Sides → Sides → Type 0
-StepsBoth w w' op u a b r = Stands w w' (Reads (both_of a ++ both_of b)) (both_of r) λ τ m.
-    (operand τ r.own ≡ result m.space.floats op u (operand τ a.own) (operand τ b.own))
-    × (operand τ r.mate ≡ result m.space.floats op u (operand τ a.mate) (operand τ b.mate))
+abbrev pub and_word : Operand → Word
+and_word a area ρ m =
+    some (result m.space.floats (LaneOp.Each BinOp.And) Width.W32 (operand ρ a) 0xffffffff)
 
--- what sides::shift leaves
-abbrev pub Shifts : Walk → Walk → VectorOp → Width → Sides → ℕ → Sides → Type 0
-Shifts w w' op u a c r =
-    Stands w w' (Reads (both_of a)) (both_of r)
-      λ τ m. operand τ r.own ≡ shifted m.space.floats op u (operand τ a.own) c
+-- what unmasked says: the line keeps the low lane of the line of x
+abbrev pub Unmasked : Walk → Line → Option OnFloats → Type 0
+Unmasked w l Option.none = Unit {0}
+Unmasked w l (Option.some x) =
+    (x.f ≡ Float.F32)
+    × (l.op ≡ LaneOp.Each BinOp.And)
+    × IsWord w l.rhs 0xffffffff
+    × Defined w l.lhs (Option.some (float_line x))
+    × Low (values_of w) (Operand.Reg x.lhs)
 
--- the widths that a product of two lanes fits in a word for
-abbrev pub Narrow : Width → Type 0
-Narrow Width.W8 = ⊥
-Narrow Width.W16 = Unit {0}
-Narrow Width.W32 = Unit {0}
-Narrow Width.W64 = ⊥
+-- what as_float says
+abbrev pub Restoring : Walk → Line → Option OnFloats → Type 0
+Restoring w l Option.none = Unit {0}
+Restoring w l (Option.some x) = Restored w l (Option.some x) ⊎ Unmasked w l (Option.some x)
 
-abbrev pub LaneFits : Width → ℕ → Type 0
-LaneFits u n = n < 2 ^ bits (width u)
+-- the line that turns the sign of a float of 32 bits, and the word that it gives
+abbrev pub sign_line : Reg → Operand → Line
+sign_line a o = record { op = LaneOp.Each BinOp.Xor; w = Width.W32; lhs = Operand.Reg a; rhs = o }
 
--- each lane of the operand holds the number
-abbrev pub EachLane : Walk → Width → Operand → Option ℕ → Type 0
-EachLane w u a Option.none = Unit {0}
-EachLane w u a (Option.some d) = (d < 2 ^ bits (width u)) × IsWord w a (d * units u)
+abbrev pub sign_of : Float → ℕ
+sign_of Float.F32 = 0x80000000
+sign_of Float.F64 = 0x8000000000000000
 
--- what divided::high_products leaves
-abbrev pub Products : Walk → Walk → Width → Sides → ℕ → Sides → Type 0
-Products w w' u a n r =
-    Stands w w' (Reads (both_of a)) (both_of r) λ τ m. High u (operand τ a.own) n (operand τ r.own)
+abbrev pub sign_word : Float → Reg → Word
+sign_word f a area ρ m =
+    some (result m.space.floats (LaneOp.Each BinOp.Xor) Width.W32 (ρ a.id) (sign_of f))
 
--- what divided::quotients leaves
-abbrev pub Quotients : Walk → Walk → Width → Sides → ℕ → Sides → Type 0
-Quotients w w' u a d r =
-    Stands w w' (Reads (both_of a)) (both_of r)
-      λ τ m. Divides u (operand τ a.own) d (operand τ r.own)
-
--- no lane of the word is above the number
-abbrev pub LanesUpTo : Width → ℕ → ℕ → Type 0
-LanesUpTo u a top = (i : ℕ) → i < per u → lane u a i ≤ top
-
--- the same, of lanes that are not above the number
-abbrev pub QuotientsUpTo : Walk → Walk → Width → Sides → ℕ → ℕ → Sides → Type 0
-QuotientsUpTo w w' u a d top r =
-    Stands w w' (Reads (both_of a)) (both_of r)
-      λ τ m. LanesUpTo u (operand τ a.own) top → Divides u (operand τ a.own) d (operand τ r.own)
-
-abbrev pub ByteQuotients : Walk → Walk → Sides → ℕ → Sides → Type 0
-ByteQuotients w w' a d r = Quotients w w' Width.W8 a d r
-
--- what divided::divided leaves
-abbrev pub Divided : Walk → Walk → Reg → Line → Option Operand → Type 0
-Divided w w' dst l Option.none = w' ≡ w
-Divided w w' dst l (Option.some r) = Valued w w' (Dest.Reg dst) (Both l.lhs l.rhs) (lanes_word l) r
-
--- the operands hold the even and the odd bytes of o, each in a lane of 16 bits
-abbrev pub Parted : Walk → Operand → Operand → Option Operand → Type 0
-Parted w even odd Option.none = Unit {0}
-Parted w even odd (Option.some o) =
-    Under_scope w even o
-    × Wherever w (Both even odd) λ area ρ m.
-      (operand ρ even ≡ evens m.space.floats (operand ρ o))
-      × (operand ρ odd ≡ odds m.space.floats (operand ρ o))
-
--- the same, of a number
-abbrev pub PartedNumber : Walk → Operand → Operand → Option ℕ → Type 0
-PartedNumber w even odd Option.none = Unit {0}
-PartedNumber w even odd (Option.some n) =
-    Wherever w (Both even odd) λ area ρ m.
-      (operand ρ even ≡ evens m.space.floats n) × (operand ρ odd ≡ odds m.space.floats n)
-
--- the two operands of the line, added, are the bytes of d.bytes weighed by d.weights
-abbrev pub DotOf : Walk → Line → Option Dot → Type 0
-DotOf w l Option.none = Unit {0}
-DotOf w l (Option.some d) =
-    Live (out_of w) d.bytes
+-- lane k of r is the low lane of x
+abbrev pub LaneIn : Walk → Reg → ℕ → Option Operand → Type 0
+LaneIn w x k Option.none = Unit {0}
+LaneIn w x k (Option.some r) =
+    Live (out_of w) r
     × ((fs : List Fact) (sc : ℕ → Bool)
         → ToldAt fs sc w
-        → Both l.lhs l.rhs fs sc
-        → Holding d.bytes fs sc)
-    × SmallPairs d.weights
-    × Wherever w (Both l.lhs l.rhs) λ area ρ m.
-      result m.space.floats (LaneOp.Each BinOp.Add) Width.W32 (operand ρ l.lhs) (operand ρ l.rhs)
-      ≡ weighed m.space.floats (operand ρ d.bytes) d.weights
+        → Has sc (Operand.Reg x)
+        → Has sc r
+          × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+              → Under (current w.version.nth ∷ fs) area ρ ρ' ε m
+              → lane Width.W32 (ρ' x.id) 0 ≡ lane Width.W32 (operand ρ' r) k))
 
--- what dots::written leaves
-abbrev pub Weighs : Walk → Walk → Sides → ℕ → Sides → Type 0
-Weighs w w' a n r =
-    Stands w w' (Reads (both_of a)) (both_of r)
-      λ τ m. operand τ r.own ≡ weighed m.space.floats (operand τ a.own) n
+-- the low lane of the line's word is lane k of its first operand
+abbrev pub TakesLane : Line → ℕ → Type 0
+TakesLane l k =
+    (φ : Floats) (ρ : Regs) (x : ℕ)
+    → lane Width.W32 (result φ l.op l.w x (operand ρ l.rhs)) 0 ≡ lane Width.W32 x k
 
--- what dots::weighed leaves
-abbrev pub Weighed : Walk → Walk → Reg → Line → Option Operand → Type 0
-Weighed w w' dst l Option.none = w' ≡ w
-Weighed w w' dst l (Option.some r) = Valued w w' (Dest.Reg dst) (Both l.lhs l.rhs) (lanes_word l) r
+-- r has the high lane of a
+abbrev pub HighIn : Walk → Operand → Operand → Type 0
+HighIn w a r =
+    Live (out_of w) r
+    × ((fs : List Fact) (sc : ℕ → Bool)
+        → ToldAt fs sc w
+        → Has sc a
+        → Has sc r
+          × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+              → Under fs area ρ ρ' ε m
+              → lane Width.W32 (operand ρ' a) 1 ≡ lane Width.W32 (operand ρ' r) 1))
+
+-- the operation on `f32` wrote a, and its first operand fit 32 bits
+abbrev pub FloatIs : Walk → Operand → Option OnFloats → Type 0
+FloatIs w a Option.none = Unit {0}
+FloatIs w a (Option.some x) =
+    Live (out_of w) (Operand.Reg x.lhs)
+    × Live (out_of w) (Operand.Reg x.rhs)
+    × ((fs : List Fact) (sc : ℕ → Bool)
+        → ToldAt fs sc w
+        → Has sc a
+        → Has sc (Operand.Reg x.lhs)
+          × Has sc (Operand.Reg x.rhs)
+          × ((area : ℕ) (ρ ρ' : Regs) (ε : Names) (m : Mem)
+              → Under fs area ρ ρ' ε m
+              → (ρ' x.lhs.id < 2 ^ 32)
+                × (operand ρ' a
+                    ≡ floating m.space.floats x.op binary32 (ρ' x.lhs.id)
+                        (truncate w32 (ρ' x.rhs.id)))))
+
+-- the zip with 0 that keeps the low lane of r
+abbrev pub cleared_line : Operand → Line
+cleared_line r = record {
+  op = LaneOp.Vector VectorOp.ZipLow;
+  w = Width.W32;
+  lhs = r;
+  rhs = Operand.Imm 0;
+}
+
+-- a zip with 0 of r wrote a
+abbrev pub Cleared : Walk → Operand → Option Operand → Type 0
+Cleared w a Option.none = Unit {0}
+Cleared w a (Option.some r) = Defined w a (Option.some (cleared_line r))
+
+-- r has the low lane of a, and is in scope where a is
+abbrev pub SameLow : Walk → Operand → Operand → Type 0
+SameLow w a r =
+    Under_scope w a r
+    × Anywhere w (Holding a) λ area ρ m. truncate w32 (operand ρ r) ≡ truncate w32 (operand ρ a)
+
+-- the line of the operation of x on two words
+abbrev pub words_line : OnFloats → Operand → Operand → Line
+words_line x a b = record { op = LaneOp.Float x.op; w = Width.W32; lhs = a; rhs = b }
+
+-- the low lane of the line, with 0 above it
+abbrev pub cleared_word : Line → Word
+cleared_word l area ρ m =
+    some (truncate w32 (result m.space.floats l.op l.w (operand ρ l.lhs) (operand ρ l.rhs)))
+
+-- x with another second operand
+abbrev pub with_rhs : OnFloats → Reg → OnFloats
+with_rhs x b = record { op = x.op; f = x.f; lhs = x.lhs; rhs = b }
+
+-- y is x, or x on a float of 32 bits with a second operand that has the same low lane
+abbrev pub PastZip : Walk → OnFloats → OnFloats → Type 0
+PastZip w x y =
+    Live (out_of w) (Operand.Reg y.lhs)
+    × Live (out_of w) (Operand.Reg y.rhs)
+    × ((y ≡ x)
+        ⊎ ((b : Reg) × (y ≡ with_rhs x b)
+            × (x.f ≡ Float.F32)
+            × SameLow w (Operand.Reg x.rhs) (Operand.Reg b)))

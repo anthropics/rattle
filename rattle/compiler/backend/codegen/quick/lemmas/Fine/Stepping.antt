@@ -1,168 +1,130 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A rebuild stays tidy from one position to the next.
+-- Operations on vectors may follow.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Internal.Fine use Refines, not_sending
-from Rattle.flat.specs.Internal.Mirrors use Revives
-from Rattle.flat.specs.Internal.Promoting use AreBuilt, ChangesOnly, Job
-from Rattle.flat.specs.Internal.Tidy use IsTidy, Replays, Takes
-from Rattle.flat.specs.Lemmas.Fine.Carrying use carries
-from Rattle.flat.specs.Lemmas.Fine.Rebuilding use idle_after_binding, loudly, takes_any
-from Rattle.flat.specs.Lemmas.Fine.Refining use any_is_live, binding_any, has_side, refines_itself
-from Rattle.flat.specs.Lemmas.Fine.Replaying use replays_one
-from Rattle.flat.specs.Lemmas.Fine.Words use begins_receiving
-from Rattle.flat.specs.Open use BindsHere, IsBegun, count
-from Rattle.flat.specs.View use program_of
-from Rattle.flat.types use builder-Builder as Builder
-from Rattle.flat_ir.specs.Lemmas.Positions use is_inside, op_found
-from Rattle.flat_ir.specs.Program use is_jump_to, nothing, op_at
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Knowing use IsAvailable
-from Rattle.flat_rules.specs.Lemmas.Available use at_start, before_falling, before_label
-from Rattle.flat_rules.specs.Rebuilt use HasWord, missing
-from Rattle.flat_stages.specs.Building use falls_through
-from RattleLists.Elements use or_is
-from native.List use get_elem?, get_or, get_or-eq_default, length
-from std.Bool use true
-from std.List use List
-from std.Logic use inl, inr
-from std.Option use some
-from std.Path use ap, refl, ◌≡◌
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.flat.specs.Adding use access, ideal
+from Rattle.flat.specs.Internal.Fine use AreFine, IsAddress, IsLane, IsSide, IsWidth, Makes, Refines
+from Rattle.flat.specs.Lemmas.Fine.Adding use
+    any_side, makes_by, makes_of_three, may_follow, refines_by
+from Rattle.flat.specs.Lemmas.Folds.Keeping use Pushed
+from Rattle.flat.types use builder-Builder as Builder, fold-Address as Address
+from Rattle.flat_ir.specs.Operators use is_wide
+from Rattle.flat_ir.specs.Program use has_lanes, is_among, takes_constant
+from Rattle.flat_ir.types use Kind
+from native.Bool use eqb
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Logic use inl
+from std.Path use refl, ◌≡◌
 
-mod _ (job : Job) where
-  pub begins_tidy : (values : List ℕ) (b : Builder)
-      → get_elem? values 0 ≡ some 0
-      → IsBegun b × (b.objects ≡ job.old.objects)
-      → IsTidy job values b 1
-  begins_tidy values b any (begun, objects) =
-      let fine = begun.fine λ object room _ found.
-        let there = rw objects at found in
-        let (positive, divides, small, lasting) = job.is_shaped.are_aligned object room there in
-        record {
-          is_inner = job.is_shaped.scopes_come_first object room there;
-          has_alignment = positive;
-          divides = divides;
-          is_small = small;
-          lasting = lasting;
-        } in
-      (record {
-        fine = fine;
-        each = λ index early _.
-            let first : index ≡ 0 = omega only early in
-            rw (first, or_is values 0 0 any)
-              λ matters.
-                let (side, constant) = takes_any job b 0 fine matters in (has_side side, constant);
-        built = λ _ index available.
-            rw (only_first index available, or_is values 0 0 any) (omega only, λ _. omega only);
-        live = λ index _ available.
-            rw (only_first index available, or_is values 0 0 any) (any_is_live b);
-        sent = λ _ at jump.
-            let inside = is_inside (program_of b) at λ idle. cc only (rw idle at jump) in
-            let first : at ≡ 0 = omega only (inside, ap length begun.ops) in
-            absurd (cc only (rw (first, begun.ops) at jump));
-      },
-        record {
-          may_receive = true;
-          sending = not_sending;
-          words = begins_receiving b begun;
-          receives = λ _ _. refl;
-          sends = λ never. absurd (cc only never);
-          keys = λ _ never. absurd (cc only never);
-        })
-    where
-      only_first : (index : ℕ) → IsAvailable job.old index 1 → index ≡ 0
-      only_first index available =
-          let any = op_found job.old 0 _ job.is_shaped.starts_with_any in
-          elim (before_falling job.old index 0 (rw any (cc only)) (rw any refl) available) [
-            | inl first ↦ first
-            | inr before ↦ at_start job.old index before
-          ]
+mod _ {old new : Builder} {result : ℕ} (fine : AreFine old) where
+  mod _ (at : Address) (is_address : IsAddress old at) where
+    pub loads : Pushed old new (access at Kind.Load 16 16 0) result → Makes old new true result
+    loads pushed =
+        makes_by pushed fine
+          (may_follow old _ (is_address.base.is_there, is_address.index.is_there,
+              (any_side old fine false).is_there)
+            (grind_qf only (is_address.scale, is_address.offset),
+              rw (is_address.base.side, is_address.index.side) refl, refl)
+            refl)
+          true (λ get. cc only get) (inl refl) refl
 
-  mod _ (values later : List ℕ) (old new : Builder) (position : ℕ) (late : 0 < position)
-      (others : ChangesOnly values later position) (tidy : IsTidy job values old position) where
-    abbrev op : Op
-    op = op_at job.old position
+    pub stores : (value : ℕ)
+        → Pushed old new (access at Kind.Store 16 8 value) result
+        → IsSide old true value × ¬ (value ≡ 0) × (value < 2 ^ 32)
+        → Refines old new
+    stores value pushed (side, later, small) =
+        let other : eqb value 0 ≡ false = grind_qf only later in
+        refines_by pushed fine
+          (may_follow old _ (is_address.base.is_there, is_address.index.is_there, side.is_there)
+            (grind_qf only (is_address.scale, is_address.offset, small),
+              rw (is_address.base.side, is_address.index.side) (rw other at side.side), refl)
+            refl)
+          refl
 
-    pub tidy_after :
-        Refines old new × Replays old new op
-        → ¬ (op.kind ≡ Kind.Label)
-        → (new.is_reached ≡ true → (old.is_reached ≡ true) × (falls_through op ≡ true))
-        → ((at label : ℕ)
-            → count old ≤ at
-            → is_jump_to label (op_at (program_of new) at) ≡ true
-            → (old.is_reached ≡ true) × (is_jump_to label op ≡ true))
-        → (new.is_reached ≡ true → HasWord job.old position → ¬ (get_or later position 0 ≡ missing))
-        → (¬ (get_or later position 0 ≡ missing) → Takes job new position (get_or later position 0))
-        → IsTidy job later new (position + 1)
-    tidy_after (refines, replays) other falls leaps there takes =
-        (carries job values later old new position {Labels = λ _. ⊥}
-            (record {
-              others = others;
-              refines = binding_any refines;
-              back = λ index reached available.
-                  elim (before_falling job.old index position other (falls reached).1 available) [
-                    | inl here ↦ inl here
-                    | inr before ↦ inr (before, λ _ _ never. absurd never)
-                  ];
-              way = λ (dead, reached). absurd (cc only (dead, (falls reached).0));
-              leaps = λ at label after jump.
-                  let (reached, is_jump) = leaps at label after jump in
-                  (reached, is_jump, λ _ never. never);
-              there = there;
-              takes = takes;
-            })
-            tidy.0,
-          replays_one job old position tidy.1 new late replays)
+  pub works_on_lanes : (operator width left right : ℕ)
+      → Pushed old new (record (ideal Kind.Lanes width operator left right 0) { class = 16 }) result
+      → IsSide old true left × IsSide old true right × (has_lanes operator width ≡ true)
+      → Makes old new true result
+  works_on_lanes _ _ _ _ pushed (first, second, has) =
+      makes_by pushed fine
+        (may_follow old _ (first.is_there, second.is_there, (any_side old fine false).is_there)
+          (rw has refl, rw (first.side, second.side) refl, refl) refl)
+        true (λ get. cc only get) (inl refl) refl
 
-    -- Nothing is added.
-    pub tidy_as_it_was :
-        new ≡ old
-        → Replays old old op × ¬ (op.kind ≡ Kind.Label)
-        → (old.is_reached ≡ true
-            → (falls_through op ≡ true)
-              × (HasWord job.old position → ¬ (get_or later position 0 ≡ missing)))
-        → (¬ (get_or later position 0 ≡ missing) → Takes job old position (get_or later position 0))
-        → IsTidy job later new (position + 1)
-    tidy_as_it_was same (replays, other) if_reached takes =
-        tidy_after (rw same (refines_itself old tidy.0.fine, replays)) other
-          (rw same λ reached. (reached, (if_reached reached).0))
-          (rw same λ at _ after jump.
-            absurd (cc only (rw (get_or-eq_default old.ops nothing after) at jump)))
-          (rw same λ reached. (if_reached reached).1) (rw same takes)
+  pub fuses_lanes : (width left right addend : ℕ)
+      → Pushed old new
+          (record (ideal Kind.FloatMulAdd width 1 left right 0) { class = 16; c = addend })
+          result
+      → addend < 2 ^ 32
+      → (IsSide old true left × IsSide old true right × IsSide old true addend)
+        × (is_wide width ≡ true)
+      → Makes old new true result
+  fuses_lanes _ _ _ _ pushed small ((first, second, last), wide) =
+      makes_of_three pushed fine true (first.is_there, second.is_there, last.is_there)
+        (grind_qf only (wide, small), grind_qf only (first.side, second.side, last.side, wide),
+          refl)
+        (refl, refl, refl)
 
-    pub tidy_after_binding :
-        op.kind ≡ Kind.Label
-        → BindsHere old new op.c
-        → Revives job.old (AreBuilt job.old values) old new position
-        → IsTidy job later new (position + 1)
-    tidy_after_binding kind binds revives =
-        let wordless : ¬ (HasWord job.old position) = λ word. grind_qf only (rw kind at word) in
-        (carries job values later old new position {Labels = λ other. other ≡ op.c}
-            (record {
-              others = others;
-              refines = binds.fine tidy.0.fine;
-              back = λ index _ available.
-                  elim (before_label job.old index position kind available) [
-                    | inl here ↦ inl here
-                    | inr (before, each) ↦
-                        inr (before, λ _ from same jump. each from (rw same at jump))
-                  ];
-              way = λ revived. (op.c, refl, revives kind revived);
-              leaps = λ at _ after jump.
-                  absurd
-                    let inside = is_inside (program_of new) at λ idle. cc only (rw idle at jump) in
-                      elim binds.adds [
-                        | inl same ↦ omega only (same, after, inside)
-                        | inr (next, found) ↦
-                            let here : at ≡ count old = omega only (next, after, inside) in
-                            cc only
-                              (rw (here, op_found (program_of new) (count old) _ found) at jump)
-                      ];
-              there = λ _ word. absurd (wordless word);
-              takes = λ _ (_, word). absurd (wordless word);
-            })
-            tidy.0,
-          replays_one job old position tidy.1 new late
-            (loudly _ _ kind refl (idle_after_binding old new _ binds)))
+  pub works_by_constant : (operator width vector constant : ℕ)
+      → let own = ideal Kind.LanesBy width operator vector 0 constant in
+        Pushed old new (record own { class = 16 }) result
+        → IsSide old true vector × (takes_constant own ≡ true)
+        → Makes old new true result
+  works_by_constant _ _ _ _ pushed (side, takes) =
+      let any = (any_side old fine false).is_there in
+      makes_by pushed fine
+        (may_follow old _ (side.is_there, any, any) (grind_qf only takes, rw side.side refl, refl)
+          refl)
+        true (λ get. cc only get) (inl refl) refl
+
+  pub broadcasts : (width word : ℕ)
+      → Pushed old new (record (ideal Kind.Broadcast width 0 word 0 0) { class = 16 }) result
+      → IsSide old false word × IsWidth width
+      → Makes old new true result
+  broadcasts _ _ pushed (side, is_width) =
+      let any = (any_side old fine false).is_there in
+      makes_by pushed fine
+        (may_follow old _ (side.is_there, any, any) (rw is_width refl, rw side.side refl, refl)
+          refl)
+        true (λ get. cc only get) (inl refl) refl
+
+  pub takes_signs : (width how vector : ℕ)
+      → Pushed old new (record (ideal Kind.Signs width how vector 0 0) { class = 2 }) result
+      → IsSide old true vector × (is_among [ 1, 4, 8 ] width ≡ true)
+      → Makes old new false result
+  takes_signs _ _ _ pushed (side, is_width) =
+      let any = (any_side old fine false).is_there in
+      makes_by pushed fine
+        (may_follow old _ (side.is_there, any, any) (rw is_width refl, rw side.side refl, refl)
+          refl)
+        false (λ get. cc only get) (inl refl) refl
+
+  mod _ (width lane : ℕ) (is_lane : IsLane width lane) where
+    pub gets_lane : (vector : ℕ)
+        → Pushed old new
+            (record (ideal Kind.GetLane width lane vector 0 0) { class = width })
+            result
+        → IsSide old true vector
+        → Makes old new false result
+    gets_lane _ pushed side =
+        let any = (any_side old fine false).is_there in
+        makes_by pushed fine
+          (may_follow old _ (side.is_there, any, any)
+            (grind_qf only is_lane, rw side.side (grind_qf only is_lane), grind_qf only) refl)
+          false (λ get. cc only get) (inl refl) (grind_qf only is_lane)
+
+    pub sets_lane : (vector word : ℕ)
+        → Pushed old new
+            (record (ideal Kind.SetLane width lane vector word 0) { class = 16 })
+            result
+        → IsSide old true vector × IsSide old false word
+        → Makes old new true result
+    sets_lane _ _ pushed (first, second) =
+        let narrow : eqb width 16 ≡ false = grind_qf only is_lane in
+        makes_by pushed fine
+          (may_follow old _ (first.is_there, second.is_there, (any_side old fine false).is_there)
+            (grind_qf only is_lane, rw (narrow, first.side, second.side) refl, refl) refl)
+          true (λ get. cc only get) (inl refl) refl

@@ -1,8 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-pub data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-pub data E6 : ℕ → ℕ → Type 0 where
-  c6 : (m : ℕ) → E6 (suc m) m
+from fx.Prelude use ℕ, zero, suc, E6, c6
+from fx.src use e6b
+from fx.hand use e6b·hand
+agree : (b n : ℕ) (x : E6 n b) → Id ℕ (e6b b n x) (e6b·hand b n x)
+agree b n x = refl

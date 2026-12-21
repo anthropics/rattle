@@ -2,168 +2,147 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Common {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use bit_or, ◌%◌, ◌*◌, ◌-◌, ◌^◌
+mod Counters {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from Rattle.mid.types use Inst
 use Rattle.simplify.crate.needs {𝓁} as goal
-from Rattle.simplify.specs.Lemmas.Walking.Blocks.Knowing use T_of
-from Rattle.simplify.specs.Lemmas.Walking.Tests.Matching use
-    Repeated-same, Repeated-turned, Taken-of
-from Rattle.simplify.specs.Lemmas.Walking.Words.Arming use width-size
-from Rattle.simplify.specs.Lemmas.Walking.Words.Common use
-    Short-of, Valued-flips, Valued-masked, Valued-missing, With-of
-from Rattle.simplify.specs.Walk.Told use out_of, values_of
-from Rattle.simplify.specs.Walk.Values use DefIs
-from Rattle.walk_rules.specs.Lemmas.Arith use P
-from Rattle.walk_rules.specs.Lemmas.Bits use bits'
-from Rattle.walk_rules.specs.Lemmas.Flips use one_raised, raised_fits
-from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
+from Rattle.simplify.specs.Lemmas.Walking.Arms.Cheaper use Emits-front, Kept-here
+from Rattle.simplify.specs.Lemmas.Walking.Tests.Counting use
+    Clamps-of, kept_narrow, kept_signed, kept_turned, kept_unsigned, made
+from Rattle.simplify.specs.Lemmas.Walking.Tests.Picking.Lines use
+    Emits-Valued, Emits-carry, Emits-chosen
+from Rattle.simplify.specs.Walk.Conditions use LiveTest
+from Rattle.simplify.specs.Walk.Told use out_of
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, ◌∙◌, ◌≡◌
+from std.Path use refl, subst
 
-pub walk-words-common-has_taken-returns : goal.walk-words-common-has_taken-returns-goal
-walk-words-common-has_taken-returns known = elim known.match-def.branch [
-  | inl way ↦ elim way.after-if-eq.branch [
-    | inl way_2 ↦ elim way_2.after-if-same.branch [
-      | inl way_3 ↦ bridge.but (way.value-is 0) (
-          simp (way.value-is, way_2.value-is)
-            (λ t.
-                let op_is : way.in-Bin.op ≡ known.args.op = first_of (grind_qf, grind usual) in
-                let size_is : way.in-Bin.s ≡ known.args.s = first_of (grind_qf, grind usual) in
-                let written : DefIs
-                    (Inst.Bin known.args.op known.args.s way.in-Bin.dst way.in-Bin.lhs
-                      way.in-Bin.rhs)
-                    (out_of known.args.w.now) (values_of known.args.w.now) known.args.whole =
-                  rw (op_is, size_is) at (rw way.in-Bin.is at known.def.ensures.value) in
-                Taken-of _ _ known.args.op known.args.s way.in-Bin.dst way.in-Bin.lhs way.in-Bin.rhs
-                  known.args.whole known.args.part known.requires.2 written
-                  (inl
-                    (way_2.same.ensures.value.0 let said = t in first_of (grind_qf, grind usual))),
-              refl))
-      | inr way_3 ↦ bridge.but (way.value-is 0) (
-          simp (way.value-is, way_2.value-is)
-            (λ t.
-                let op_is : way.in-Bin.op ≡ known.args.op = first_of (grind_qf, grind usual) in
-                let size_is : way.in-Bin.s ≡ known.args.s = first_of (grind_qf, grind usual) in
-                let written : DefIs
-                    (Inst.Bin known.args.op known.args.s way.in-Bin.dst way.in-Bin.lhs
-                      way.in-Bin.rhs)
-                    (out_of known.args.w.now) (values_of known.args.w.now) known.args.whole =
-                  rw (op_is, size_is) at (rw way.in-Bin.is at known.def.ensures.value) in
-                Taken-of _ _ known.args.op known.args.s way.in-Bin.dst way.in-Bin.lhs way.in-Bin.rhs
-                  known.args.whole known.args.part known.requires.2 written
-                  (inr (
-                    way_3.same-else-same.ensures.value.0
-                      let said = t in first_of (grind_qf, grind usual))),
-              refl))
-    ]
-    | inr way_2 ↦ elim way_2.not-then-eq.branch [
-      | inl way_3 ↦ first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-      | inr (inl way_3) ↦ first_of (grind_qf, grind usual, search bounds,
-          grind (usual, common_steps), grind (usual, elements))
-      | inr (inr way_3) ↦ first_of (grind_qf, grind usual, search bounds,
-          grind (usual, common_steps), grind (usual, elements))
-    ]
-  ]
-  | inr way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-]
+pub walk-words-counters-against_signed-returns-else-as_unsigned :
+    goal.walk-words-counters-against_signed-returns-else-as_unsigned-goal
+walk-words-counters-against_signed-returns-else-as_unsigned known =
+    let p = known.requires in
+    bridge.but known.args.w.new (
+      simp known.end-w
+        (rw known.narrow.ensures.value (Kept-here known.args.w.old _ p.0 (p.1, (p.2, tt))), refl))
 
-pub walk-words-common-of_masked-returns : goal.walk-words-common-of_masked-returns-goal
-walk-words-common-of_masked-returns known =
-    Valued-masked known.args.w.old _ _ known.args.dest known.args.s known.args.a known.args.b _ _
-      known.in_ok-x.field-0 known.in_ok-y.field-0
-      (rw known.in_ok-x.is at known.with_number-x.ensures.value)
-      (rw known.in_ok-y.is at known.with_number-y.ensures.value) (omega known.if-bits-bits.is)
-      known.plain-either.ensures.value (rw known.imm.ensures.value at known.plain.ensures.value)
+pub walk-words-counters-against_signed-returns-then-hi-gt2147483647 :
+    goal.walk-words-counters-against_signed-returns-then-hi-gt2147483647-goal
+walk-words-counters-against_signed-returns-then-hi-gt2147483647 known =
+    let p = known.requires in
+    bridge.but known.args.w.new (
+      simp known.end-w
+        (rw known.narrow-then-hi-gt2147483647.ensures.value
+            (Kept-here known.args.w.old _ p.0 (p.1, (p.2, tt))),
+          refl))
 
-pub walk-words-common-of_missing-returns : goal.walk-words-common-of_missing-returns-goal
-walk-words-common-of_missing-returns known =
-    Valued-missing known.args.w.old _ _ _ known.args.dest known.args.s known.args.a known.args.b _ _
-      _ known.in_ok-x.field-0 known.in_ok-y.field-0
-      (rw known.in_ok-x.is at known.missing-x.ensures.value)
-      (rw known.in_ok-y.is at known.missing-y.ensures.value) (omega known.if-bits-bits.is)
-      known.plain-both.ensures.value (rw known.imm.ensures.value at known.plain-kept.ensures.value)
-      (rw known.imm-2.ensures.value at known.plain.ensures.value)
+pub walk-words-counters-against_signed-returns :
+    goal.walk-words-counters-against_signed-returns-goal
+walk-words-counters-against_signed-returns known = bridge.but known.args.w.new (
+    simp known.end-w
+      (rw known.whole.ensures.value (
+          kept_signed known.args.w.old _ known.args.cond known.in-Some.field-0 known.args.width
+            known.args.counter known.args.bound _ known.known_of.result
+            (rw known.in-Some.is at known.as_unsigned-unsigned.ensures.value) known.requires.1
+            ((simp known.end-w at (bridge.beside known.args.w.new known.known_of.ensures.value)).0)
+            known.if-hi-gt2147483647.is
+            ((simp known.end-w at
+              (bridge.beside known.args.w.new known.not_negative-word.ensures.value)).0)
+            ((rw known.if-not-clamps.is at known.clamps.ensures.value) tt)),
+        refl))
 
-pub walk-words-common-repeated-returns : goal.walk-words-common-repeated-returns-goal
-walk-words-common-repeated-returns known = elim known.after-if-same.branch [
-  | inl way ↦ elim way.after-if-same-2.branch [
-    | inl way_2 ↦
-        let e : known.args.a ≡ known.args.b =
-          known.same.ensures.value.0 (T_of _ way_2.if-same.is) in
-        bridge.but (way.value-is 0) (
-          simp way.value-is
-            (rw e (
-                Repeated-same (out_of known.args.w.now) (values_of known.args.w.now) known.args.op
-                  known.args.s known.args.b known.requires.3 known.requires.2),
-              refl))
-    | inr way_2 ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-  ]
-  | inr way ↦ elim way.if-has_taken-else-has_taken.branch [
+pub walk-words-counters-against_unsigned-returns-then-not-fits :
+    goal.walk-words-counters-against_unsigned-returns-then-not-fits-goal
+walk-words-counters-against_unsigned-returns-then-not-fits known =
+    let p = known.requires in
+    bridge.but known.args.w.new (
+      simp known.end-w
+        (rw known.narrow.ensures.value (Kept-here known.args.w.old _ p.0 (p.1, (p.2, tt))), refl))
+
+pub walk-words-counters-against_unsigned-returns-then-not-fits-2 :
+    goal.walk-words-counters-against_unsigned-returns-then-not-fits-2-goal
+walk-words-counters-against_unsigned-returns-then-not-fits-2 known = bridge.but known.args.w.new (
+    simp known.end-w
+      (rw known.narrow-then-not-fits.ensures.value (
+          kept_narrow known.args.w.old _ known.args.cond known.args.width known.args.counter
+            known.args.bound _ known.requires.1 known.requires.2
+            (made known.args.w.old _ known.args.bound _ _ (
+              (simp known.end-w at
+                (bridge.beside known.args.w.new known.zext-word.ensures.value)).0))),
+        refl))
+
+pub walk-words-counters-against_unsigned-returns :
+    goal.walk-words-counters-against_unsigned-returns-goal
+walk-words-counters-against_unsigned-returns known = bridge.but known.args.w.new (
+    simp known.end-w
+      (rw known.whole.ensures.value (
+          kept_unsigned known.args.w.old _ known.args.cond known.args.width known.args.counter
+            known.args.bound _ known.unextended-asked.result known.unextended-found.result
+            known.known_of.result known.known_of-else-not-same.result known.requires.3
+            known.requires.1
+            ((simp known.end-w at (bridge.beside known.args.w.new known.known_of.ensures.value)).0)
+            ((rw known.if-not-fits.is at known.fits.ensures.value) tt)
+            ((simp known.end-w at
+              (bridge.beside known.args.w.new known.unextended-asked.ensures.value)).0)
+            (made known.args.w.old _ known.args.bound _ _ (
+              (simp known.end-w at
+                (bridge.beside known.args.w.new known.zext-word.ensures.value)).0))
+            known.unextended-found.ensures.value
+            ((rw known.if-not-same.is at known.same.ensures.value).0 tt)
+            known.known_of-else-not-same.ensures.value
+            ((rw known.if-not-fits-else-not-same.is at known.fits-else-not-same.ensures.value) tt)),
+        refl))
+
+pub walk-words-counters-clamps-returns : goal.walk-words-counters-clamps-returns-goal
+walk-words-counters-clamps-returns known =
+    let same = (rw known.if-not-same.is at known.same.ensures.value).0 tt in
+    λ t.
+      Clamps-of known.args.out.now known.args.v.now known.args.x known.args.a known.in-Int.rhs
+        known.in-Select.yes known.in-Select.no known.in-Select.dst
+        (rw (known.in-Select.is, known.in-Int.is, known.in-Ule.is, known.in-W32.is, same) at
+          known.def-lhs.ensures.value)
+        ((rw known.if-not-is_number.is at known.is_number.ensures.value) tt)
+        ((rw known.if-not-is_number-else-not-is_number.is at
+            known.is_number-else-not-is_number.ensures.value)
+          tt)
+        (rw known.imm.ensures.value at known.is_made.ensures.value t)
+
+pub walk-words-counters-not_negative-returns : goal.walk-words-counters-not_negative-returns-goal
+walk-words-counters-not_negative-returns known =
+    let w = known.args.w.old in
+    let a = known.args.a in
+    let size = known.plain-size.result in
+    let first =
+      Emits-Valued w _ _ _ size [ a ] (rw known.imm.ensures.value at known.plain-size.ensures.value)
+        (λ area ρ m. (_, refl)) λ fs sc told h. (h.0, omega) in
+    Emits-front w _ _ [ a ] [ size, a ] [] [ known.choose.result ]
+      (Emits-carry w _ [ a ] [ a ] [ a ] [ size ] first (known.requires.1, tt)
+        λ fs sc told h. (h, h))
+      (Emits-chosen _ _ _ _ _ _ [ size, a ]
+        (rw (known.imm-2.ensures.value, known.imm-3.ensures.value) at known.choose.ensures.value)
+        λ fs sc told h. ((h.1.0, (omega, tt)), h.0, omega))
+
+pub walk-words-counters-test-returns-else-test :
+    goal.walk-words-counters-test-returns-else-test-goal
+walk-words-counters-test-returns-else-test known = bridge.but known.args.w.new (
+    simp known.end-w
+      (Kept-here known.args.w.old known.args.test known.requires.0 known.requires.1, refl))
+
+pub walk-words-counters-test-returns : goal.walk-words-counters-test-returns-goal
+walk-words-counters-test-returns known = elim known.if-is_counter.branch [
+  | inl way ↦
+      bridge.but (way.value-is 0)
+        (simp way.value-is (rw known.in-Int.is way.against.ensures.value, refl))
+  | inr way ↦ elim way.if-is_counter-else-is_counter.branch [
     | inl way_2 ↦ bridge.but (way.value-is 0) (
         simp (way.value-is, way_2.value-is)
-          (Repeated-turned (out_of known.args.w.now) (values_of known.args.w.now) known.args.op
-              known.args.s known.args.a known.args.b known.requires.3 known.requires.2
-              ((rw way_2.if-has_taken-else-has_taken.is at
-                  way.has_taken-else-has_taken.ensures.value)
-                tt),
+          (rw known.in-Int.is (
+              kept_turned known.args.w.old _ known.in-Int.cond known.in-Int.w known.in-Int.lhs
+                known.in-Int.rhs _ known.requires.0
+                (subst (LiveTest (out_of known.args.w.old)) known.in-Int.is known.requires.1)
+                (rw way_2.swapped.ensures.value at way_2.against-then-is_counter.ensures.value)),
             refl))
-    | inr way_2 ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
+    | inr way_2 ↦ bridge.but known.args.w.new (
+        simp (way.value-is, way_2.value-is, way_2.end-w)
+          (Kept-here known.args.w.old known.args.test known.requires.0 known.requires.1, refl))
   ]
 ]
-
-pub walk-words-common-with_number-returns : goal.walk-words-common-with_number-returns-goal
-walk-words-common-with_number-returns known =
-    let w = known.args.w.now in
-    let op_is : known.in-Bin.op ≡ known.args.op =
-      let same : (known.in-Bin.op) ≡ known.args.op = first_of (grind_qf, grind usual) in same in
-    let size_is : known.in-Bin.s ≡ known.args.s =
-      let same : (known.in-Bin.s) ≡ known.args.s = first_of (grind_qf, grind usual) in same in
-    rw (← op_is, ← size_is)
-      (With-of (out_of w) (values_of w) known.in-Bin.op known.in-Bin.s known.in-Bin.dst known.args.a
-        known.in-Bin.lhs known.in-Bin.rhs known.in-Imm.bits known.requires.0.readable
-        known.requires.1 (rw known.in-Bin.is at known.def-own.ensures.value)
-        (rw known.in-Imm.is at known.resolved-bits.ensures.value))
-
-pub walk-words-common-short_flip-returns : goal.walk-words-common-short_flip-returns-goal
-walk-words-common-short_flip-returns known = elim known.after-if-mask-above.branch [
-  | inl way ↦
-      let above : known.above.result ≡ 2 ^ known.args.end =
-        known.above.is ∙ one_raised known.args.end known.requires.2 in
-      rw way.value-is (
-        Short-of (out_of known.args.w.now) (values_of known.args.w.now) known.in-Of.s known.args.a
-          known.in-Of.from known.in-Of.mask known.args.end way.known_of.result
-          (rw known.in-Of.is at known.flip_of-from.ensures.value) way.known_of.ensures.value
-          known.requires.2 (rw above at way.if-mask-above.is) (rw above at way.if-hi-above.is))
-  | inr way ↦ rw way.value-is tt
-]
-
-pub walk-words-common-of_flips-returns : goal.walk-words-common-of_flips-returns-goal
-walk-words-common-of_flips-returns known =
-    let s = known.args.s in
-    let moved = known.in_ok-moved.field-0 in
-    let x = known.in_ok-x.field-0 in
-    let y = known.in_ok-y.field-0 in
-    let upper = rw known.in_ok-y.is at known.short_flip-y.ensures.value in
-    let size : known.bits.result ≡ bits' s =
-      rw (known.width_of-width.ensures.value, width-size s) at known.bits.ensures.value in
-    let mask : known.low-mask.result ≡ bit_or x.bits (y.bits * 2 ^ moved.bits) % P s =
-      rw (known.width_of-width.ensures.value, width-size s,
-          raised_fits y.bits moved.bits upper.1 known.if-bits-gt32.is)
-        at known.low-mask.ensures.value in
-    Valued-flips known.args.w.old _ _ _ known.args.dest s known.args.a known.args.b _ _ _ moved x y
-      (rw size at known.if-bits-bits.is) known.if-bits-gt32.is
-      (rw known.in_ok-moved.is at known.with_number-moved.ensures.value)
-      (rw known.in_ok-x.is at known.short_flip-x.ensures.value) upper
-      (rw known.imm.ensures.value at known.plain-raised.ensures.value)
-      known.plain-both.ensures.value (rw mask at known.flipped.ensures.value)

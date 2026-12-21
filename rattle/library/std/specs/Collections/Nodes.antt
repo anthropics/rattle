@@ -1,199 +1,210 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `BTreeMap`'s private functions say. No public contract cites these.
-pub mod Balance
-pub mod Edges
-pub mod Gaps
-pub mod Lent
-pub mod Merge
-pub mod Sides
-pub mod Places
-pub mod Raw
-pub mod Readers
-pub mod Rows
-pub mod Spots
-from Prim.Native.Nat use bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.core.specs.Traits.Cmp use Equal, Greater, Less, Ordering, is_eq
+-- The shape of a B-tree, and its balance. No public contract cites these.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Sequences.Slice use HasAt
-from Rattle.std.specs.Collections.BTree use Ascends, BelongsAt, Each, altered, keys, lookup, put
-from Rattle.std.specs.Collections.Nodes.Balance use IsCut, IsEven, Shape, shape
-from RattleGenerated.Prelude use Err, Ok, Result
-from RattleOwnership.References use MutValue
+from Rattle.std.specs.Collections.BTree use Each
+from RattleOwnership.Model use Model, left_of, listed, number, number_of, pair, right_of, unlisted
 from native.List use drop, length, take
-from std.Bool use cond
-from std.List use List, Sublistᴰ, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
 
-pub record Node (K V : Type 0) : Type 0 where
-  -- Its own entries and those below it, in order.
-  pub all : List (K × V)
-  -- How many nodes are below it.
-  pub size : ℕ
-  pub entry_count : ℕ
-  pub below : List Shape
-  -- How many of `all` precede the gap that a `Position` stands for.
-  pub rank : ℕ → ℕ
+-- A tree of counts: a node's own entries, those with all that are below it, and its children's shapes.
+abbrev pub Shape : Type 0
+Shape = Model
 
--- ---- A position's digits
+unfoldable pub shape : (own total : ℕ) (below : List Shape) → Shape
+shape own total below = pair (pair (number own) (number total)) (listed below)
 
-abbrev pub first_digit : ℕ → ℕ
-first_digit position = position / 2 ^ 57
+unfoldable pub own : Shape → ℕ
+own it = number_of (left_of (left_of it))
 
-abbrev pub other_digits : ℕ → ℕ
-other_digits position = position % 2 ^ 57 * 64
+unfoldable pub total : Shape → ℕ
+total it = number_of (right_of (left_of it))
 
-abbrev pub with_digit : (digits shift digit : ℕ) → ℕ
-with_digit digits shift digit = bit_or digits (digit * 2 ^ shift)
+unfoldable pub below : Shape → List Shape
+below it = unlisted (right_of it)
 
--- ---- A node's entries and children. A child that is missing counts as empty, and an extra one is ignored.
+abbrev pub totals : List Shape → ℕ
+totals [] = 0
+totals (first ∷ rest) = total first + totals rest
 
-mod _ {K V : Type 0} where
-  abbrev pub in_first : List (Node K V) → List (K × V)
-  in_first [] = []
-  in_first (child ∷ _) = child.all
+abbrev pub IsLeaf : Shape → Type 0
+IsLeaf it = (below it ≡ []) × (total it ≡ own it)
 
-  abbrev pub in_root : Option (Node K V) → List (K × V)
-  in_root none = []
-  in_root (some root) = root.all
+-- It has a child before each entry, and one after the last.
+abbrev pub IsInner : Shape → Type 0
+IsInner it = (length (below it) ≡ own it + 1) × (total it ≡ own it + totals (below it))
 
-  abbrev pub later : List (Node K V) → List (Node K V)
-  later [] = []
-  later (_ ∷ rest) = rest
+abbrev pub Has : (Shape → Type 0) → Shape → Type 0
+Has Child it = IsInner it × Each Child (below it)
 
-  abbrev pub in_order : List (K × V) → List (Node K V) → List (K × V)
-  in_order [] children = in_first children
-  in_order (entry ∷ rest) children = in_first children ++ entry ∷ in_order rest (later children)
+-- ---- Balance
 
-  -- The same, with one of its own entries replaced or left out.
-  abbrev pub replacing : (index : ℕ) → Option (K × V) → List (K × V) → List (Node K V) → List (K × V)
-  replacing _ _ [] children = in_first children
-  replacing zero new (_ ∷ rest) children = in_first children ++ put new (in_order rest (later children))
-  replacing (suc index) new (entry ∷ rest) children =
-      in_first children ++ entry ∷ replacing index new rest (later children)
+-- Every leaf is at this depth, and every node below has 15 to 63 entries.
+abbrev pub IsBalanced : (height : ℕ) → Shape → Type 0
+IsBalanced zero it = IsLeaf it
+IsBalanced (suc height) it = Has (λ child. 15 ≤ own child × own child ≤ 63 × IsBalanced height child) it
 
-  abbrev pub sizes : List (Node K V) → ℕ
-  sizes [] = 0
-  sizes (child ∷ rest) = 1 + child.size + sizes rest
+abbrev pub IsFull : (height : ℕ) → Shape → Type 0
+IsFull height it = 15 ≤ own it × own it ≤ 63 × IsBalanced height it
 
-  -- How many entries are in the first few.
-  abbrev pub in_children : (few : ℕ) → List (Node K V) → ℕ
-  in_children zero _ = 0
-  in_children (suc few) children = length (in_first children) + in_children few (later children)
+abbrev pub IsEven : Shape → Type 0
+IsEven it = (height : ℕ) × IsBalanced height it
 
-  abbrev pub rank_in_first : List (Node K V) → (position : ℕ) → ℕ
-  rank_in_first [] _ = 0
-  rank_in_first (child ∷ _) position = child.rank position
+-- A child has a sibling.
+abbrev pub IsForked : Shape → Type 0
+IsForked it = 0 < length (below it) → 0 < own it
 
-  -- The rank of a gap in the child at this index.
-  abbrev pub rank_in : List (K × V) → List (Node K V) → (index position : ℕ) → ℕ
-  rank_in [] children _ position = rank_in_first children position
-  rank_in (_ ∷ _) children zero position = length (take (rank_in_first children position) (in_first children))
-  rank_in (_ ∷ rest) children (suc index) position =
-      length (in_first children) + suc (rank_in rest (later children) index position)
+abbrev pub IsFirm : Shape → Type 0
+IsFirm it = IsEven it × IsForked it
 
-  abbrev pub rank_of : List (K × V) → List (Node K V) → (position : ℕ) → ℕ
-  rank_of entries children position = rank_in entries children (first_digit position) (other_digits position)
+-- A root that may have just one child.
+abbrev pub IsShort : Shape → Type 0
+IsShort it = (height : ℕ) × height ≤ 9 × own it ≤ 63 × IsBalanced height it
 
-  abbrev pub shape_of : Node K V → Shape
-  shape_of it = shape it.entry_count (length it.all) it.below
+-- What a map's root is. A `Position` has room for ten levels.
+abbrev pub IsTree : Shape → Type 0
+IsTree it = (height : ℕ) × height ≤ 9 × own it ≤ 63 × IsBalanced height it × IsForked it
 
-  abbrev pub node : List (K × V) → List (Node K V) → Node K V
-  node entries children = record {
-    all = in_order entries children;
-    size = sizes children;
-    entry_count = length entries;
-    below = map shape_of children;
-    rank = rank_of entries children;
-  }
+abbrev pub Gains : (old new : Shape) → Type 0
+Gains old new =
+    own old ≤ own new × own new ≤ own old + 1 × ((height : ℕ) → IsBalanced height old → IsBalanced height new)
 
-  -- An uneven node may have a child that `all` ignores.
-  abbrev pub MayHold : Node K V → K × V → Type 0
-  MayHold it entry = IsEven (shape_of it) → (index : ℕ) × HasAt it.all index entry
+abbrev pub Loses : (old new : Shape) → Type 0
+Loses old new =
+    own new ≤ own old × own old ≤ own new + 1 × ((height : ℕ) → IsBalanced height old → IsBalanced height new)
 
-  abbrev pub Splits : (old new : Node K V) → Option ((K × V) × Node K V) → Type 0
-  Splits old new none = new.all ≡ old.all
-  Splits old new (some upper) = new.all ++ upper.0 ∷ upper.1.all ≡ old.all
+-- It may gain an entry from a child, if it has room.
+abbrev pub Spreads : (old new : Shape) → Type 0
+Spreads old new = Gains old new × (own old ≤ 63 → own new ≤ 63)
 
-  abbrev pub IsSplit : (most kept : ℕ) (old new : Node K V) → Option ((K × V) × Node K V) → Type 0
-  IsSplit most kept old new none = old.entry_count ≤ most × (new ≡ old)
-  IsSplit most kept old new (some upper) = IsCut most kept (shape_of old) (shape_of new) (shape_of upper.1)
+-- ---- After many entries have gone
 
-  -- A full node splits, and the entry between its parts goes to its parent's row. Or else nothing changes.
-  abbrev pub Divides : (node : MutValue (Node K V)) (kept : ℕ) (parent : MutValue (List (K × V))) (index : ℕ)
-      → Option (Node K V) → Type 0
-  Divides node _ parent _ none = (node.new ≡ node.old) × (parent.new ≡ parent.old)
-  Divides node kept parent index (some upper) =
-      (middle : K × V) × (node.new.all ++ middle ∷ upper.all ≡ node.old.all)
-      × IsCut 62 kept (shape_of node.old) (shape_of node.new) (shape_of upper)
-      × (parent.new ≡ take index parent.old ++ middle ∷ drop index parent.old)
+-- It is balanced, below any number of nodes that have just one child.
+abbrev pub IsSettled : (height : ℕ) → Shape → Type 0
+IsSettled zero it = IsLeaf it
+IsSettled (suc height) it =
+    IsBalanced (suc height) it ⊎ ((own it ≡ 0) × Has (λ child. own child ≤ 63 × IsSettled height child) it)
 
-  abbrev pub IsGap : (cmp : K → K → Ordering) (query : K → Ordering) → Node K V → (position : ℕ) → Type 0
-  IsGap cmp query tree position = Ascends cmp tree.all → BelongsAt query tree.all (tree.rank position)
+abbrev pub IsLoose : (height : ℕ) → Shape → Type 0
+IsLoose height it = own it ≤ 63 × IsSettled height it
 
-  -- A gap in the tree is one in the root, after the digits of a `Path`.
-  abbrev pub LeadsTo :
-      (cmp : K → K → Ordering) (query : K → Ordering) (root tree : Node K V) (digits shift : ℕ) → Type 0
-  LeadsTo cmp query root tree digits shift =
-      (low : ℕ) → low < 64 * 2 ^ shift
-      → IsGap cmp query tree (low * 2 ^ (57 - shift))
-      → IsGap cmp query root (bit_or digits low)
+abbrev pub IsRagged : (height : ℕ) → Shape → Type 0
+IsRagged zero it = IsLeaf it
+IsRagged (suc height) it = Has (IsLoose height) it
 
--- ---- Lists of entries
+abbrev pub Settles : (Was : ℕ → Shape → Type 0) (old new : Shape) → Type 0
+Settles Was old new = own new ≤ own old × ((height : ℕ) → Was height old → IsSettled height new)
 
-mod _ {K V : Type 0} where
-  abbrev pub AreBelow : (query : K → Ordering) → List (K × V) → Type 0
-  AreBelow query = Each λ (it : K × V). query it.0 ≡ Greater
+-- No node has more than 63 entries, whatever has gone.
+abbrev pub IsSmall : (height : ℕ) → Shape → Type 0
+IsSmall zero it = own it ≤ 63 × (below it ≡ [])
+IsSmall (suc height) it = own it ≤ 63 × Each (IsSmall height) (below it)
 
-  abbrev pub IsPlace : (query : K → Ordering) → List (K × V) → Result ℕ ℕ → Type 0
-  IsPlace query list (Ok index) =
-      AreBelow query (take index list) × ((it : K × V) × HasAt list index it × (query it.0 ≡ Equal))
-  IsPlace query list (Err index) =
-      AreBelow query (take index list) × ((it : K × V) → HasAt list index it → query it.0 ≡ Less)
+-- ---- Splitting and merging
 
-  abbrev pub Lends :
-      (old new : List (K × V)) (query : K → Ordering) → Option (MutValue V) → Type 0
-  Lends old new query none = (lookup query old ≡ none) × (new ≡ old)
-  Lends old new query (some value) =
-      (lookup query old ≡ some value.old) × (new ≡ altered query none (some value.new) old)
+-- If a node of more than `most` entries keeps so many, both parts have enough.
+abbrev pub CanCut : (most kept : ℕ) → Type 0
+CanCut most kept = 15 ≤ kept × kept + 15 ≤ most
 
-  -- Entries may have gone, and values may have changed.
-  abbrev pub Thins : (old new : List (K × V)) → Type 0
-  Thins old new = Sublistᴰ (keys new) (keys old)
+abbrev pub IsCut : (most kept : ℕ) (whole lower upper : Shape) → Type 0
+IsCut most kept whole lower upper =
+    (most < own whole × CanCut most kept) × (own lower ≡ kept) × (own lower + 1 + own upper ≡ own whole)
+    × ((height : ℕ) → IsBalanced height whole → IsBalanced height lower × IsBalanced height upper)
+    × (below lower ≡ take (own lower + 1) (below whole)) × (below upper ≡ drop (own lower + 1) (below whole))
 
-  abbrev pub lasts_from : (cmp : K → K → Ordering) → K × V → List (K × V) → List (K × V)
-  lasts_from _ first [] = [ first ]
-  lasts_from cmp first (next ∷ rest) =
-      cond (is_eq (cmp first.0 next.0)) (lasts_from cmp next rest) (first ∷ lasts_from cmp next rest)
+abbrev pub CanMerge : (lower upper : Shape) → Type 0
+CanMerge lower upper = (length (below lower) ≡ own lower + 1) ⊎ (length (below lower) + length (below upper) ≡ 0)
 
-  -- The last of each run of equal keys.
-  abbrev pub lasts : (cmp : K → K → Ordering) → List (K × V) → List (K × V)
-  lasts _ [] = []
-  lasts cmp (first ∷ rest) = lasts_from cmp first rest
+abbrev pub Merges : (lower upper whole : Shape) → Type 0
+Merges lower upper whole =
+    (own whole ≡ own lower + 1 + own upper) × (total whole ≡ total lower + 1 + total upper)
+    × (below whole ≡ below lower ++ below upper)
 
-  -- The same, when only the last of the front part may have an equal.
-  abbrev pub lasts_after : (cmp : K → K → Ordering) (front rest : List (K × V)) → List (K × V)
-  lasts_after cmp [] rest = lasts cmp rest
-  lasts_after cmp [ it ] rest = lasts_from cmp it rest
-  lasts_after cmp (first ∷ next ∷ others) rest = first ∷ lasts_after cmp (next ∷ others) rest
+abbrev pub SplitsChild : (index most kept : ℕ) (old new : Shape) → Type 0
+SplitsChild index most kept old new =
+    (own new ≡ own old + 1)
+    × (child : Shape) × (lower : Shape) × (upper : Shape) × HasAt (below old) index child
+    × IsCut most kept child lower upper
+    × (below new ≡ take index (below old) ++ lower ∷ upper ∷ drop (suc index) (below old))
 
-  abbrev pub key_of : Option (K × V) → Option K
-  key_of none = none
-  key_of (some entry) = some entry.0
+abbrev pub MergesChildren : (index : ℕ) (old new : Shape) → Type 0
+MergesChildren index old new =
+    (own new + 1 ≡ own old)
+    × (lower : Shape) × (upper : Shape) × (whole : Shape)
+    × HasAt (below old) index lower × HasAt (below old) (suc index) upper × Merges lower upper whole
+    × (below new ≡ take index (below old) ++ whole ∷ drop (suc (suc index)) (below old))
 
-  abbrev pub value_of : Option (K × V) → Option V
-  value_of none = none
-  value_of (some entry) = some entry.1
+abbrev pub HasAtMost : (index most : ℕ) → Shape → Type 0
+HasAtMost index most it = (child : Shape) × HasAt (below it) index child × own child ≤ most
 
-abbrev pub PopsLast : {A : Type 0} (old new : List A) → Option A → Type 0
-PopsLast old new none = (old ≡ []) × (new ≡ [])
-PopsLast old new (some last) = old ≡ new ++ [ last ]
+abbrev pub HasAtLeast : (index least : ℕ) → Shape → Type 0
+HasAtLeast index least it = (child : Shape) → HasAt (below it) index child → least ≤ own child
 
-abbrev pub LosesOne : {A : Type 0} (old new : List A) → A → Type 0
-LosesOne {A} old new lost = (front : List A) × (back : List A) × (old ≡ front ++ lost ∷ back) × (new ≡ front ++ back)
+abbrev pub IsFilled : (index : ℕ) → Shape → Type 0
+IsFilled index it = (child : Shape) → HasAt (below it) index child → own child ≡ 63
 
-abbrev pub inserted_at : {A : Type 0} → List A → (rank : ℕ) → A → List A
-inserted_at [] _ new = [ new ]
-inserted_at (first ∷ rest) zero new = new ∷ first ∷ rest
-inserted_at (first ∷ rest) (suc rank) new = first ∷ inserted_at rest rank new
+abbrev pub AreLevel : (index : ℕ) → Shape → Type 0
+AreLevel index it =
+    IsInner it
+    × ((lower upper : Shape) → HasAt (below it) index lower → HasAt (below it) (suc index) upper → CanMerge lower upper)
+
+abbrev pub Shrinks : (old : Shape) (did : Bool) (new : Shape) → Type 0
+Shrinks old false new = IsForked old × (new ≡ old)
+Shrinks old true new = (own old ≡ 0) × HasAt (below old) 0 new
+
+-- ---- Refilling a child
+
+abbrev pub Around : (Before At After : Shape → Type 0) (index : ℕ) → List Shape → Type 0
+Around _ _ _ _ [] = ⊥
+Around _ At After zero (first ∷ rest) = At first × Each After rest
+Around Before At After (suc index) (first ∷ rest) = Before first × Around Before At After index rest
+
+-- The child at this index may be one entry short.
+abbrev pub IsDented : (index height : ℕ) → Shape → Type 0
+IsDented _ zero it = IsLeaf it
+IsDented index (suc height) it =
+    IsInner it × 0 < own it
+    × Around (IsFull height) (λ child. 14 ≤ own child × own child ≤ 63 × IsBalanced height child) (IsFull height)
+        index (below it)
+
+-- The children before this index are full.
+abbrev pub IsMendedTo : (index height : ℕ) → Shape → Type 0
+IsMendedTo index height it = IsInner it × Around (IsFull height) (IsLoose height) (IsLoose height) index (below it)
+
+abbrev pub IsMending : (index height : ℕ) → Shape → Type 0
+IsMending _ zero it = IsLeaf it
+IsMending index (suc height) it =
+    IsInner it × Each (IsFull height) (take index (below it)) × Each (IsLoose height) (drop index (below it))
+
+-- The child at the index has to be mended itself.
+abbrev pub IsRefilledAt : (index height : ℕ) → Shape → Type 0
+IsRefilledAt index height it =
+    IsInner it
+    × Around (IsFull height) (λ child. own child ≤ 63 × IsRagged height child) (IsLoose height) index (below it)
+
+abbrev pub NeedsRefill : (index : ℕ) → Shape → Type 0
+NeedsRefill index it = 0 < own it × HasAtMost index 14 it × (height : ℕ) × IsMendedTo index height it
+
+abbrev pub Refills : (index : ℕ) (old : Shape) (place : ℕ) (new : Shape) → Type 0
+Refills index old place new =
+    own new ≤ own old × own old ≤ own new + 1
+    × ((height : ℕ) → IsDented index (suc height) old → IsBalanced (suc height) new)
+    × ((height : ℕ) → IsMendedTo index height old → IsRefilledAt place height new)
+
+abbrev pub Mends : (index : ℕ) (old new : Shape) → Type 0
+Mends index old new =
+    own new ≤ own old × own old ≤ own new + 1
+    × ((height : ℕ) → IsDented index height old → IsBalanced height new)
+    × (length (below old) ≡ 0 → own new ≡ own old)
+
+-- Either the node or that child has lost an entry.
+abbrev pub Dents : (index : ℕ) (old new : Shape) → Type 0
+Dents index old new =
+    own new ≤ own old × own old ≤ own new + 1 × (0 < length (below new) → own new ≡ own old)
+    × (length (below new) ≡ length (below old))
+    × ((height : ℕ) → IsBalanced height old → IsDented index height new)

@@ -1,255 +1,300 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The fuel never runs out.
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌<◌, ◌≤◌
-from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES
-from Rattle.syntax.specs.Grammar use fuel
-from Rattle.syntax.specs.Input use Input, drop_bytes, front, past_trivia, size, upcoming
-from Rattle.syntax.specs.Internal.Nesting use nested_rule, nesting, piece_part, unlimited
+-- Each production for items, in the calculus, gives what its rule does.
+pub mod Imports
+pub mod Signatures
+pub mod Prefixes
+pub mod Fields
+from Prim.Native.Nat use ℕ
+from Rattle.syntax.specs.Ast use Sort
+use Rattle.syntax.specs.Grammar as G
+from Rattle.syntax.specs.Input use braced_len
 use Rattle.syntax.specs.Internal.Productions as M
-from Rattle.syntax.specs.Internal.State use good, run
+from Rattle.syntax.specs.Internal.Roles use is_named, part_fits
 use Rattle.syntax.specs.Internal.Steps as S
-from Rattle.syntax.specs.Internal.Steps use Mark, Nested, State
-from Rattle.syntax.specs.Lemmas.Grammar.Depth.Expressions use
-    any_block_like, block, initializer, operators, statements, unary
-from Rattle.syntax.specs.Lemmas.Grammar.Depth.Items use
-    any_import, file, item, item_list_end, items, visibility
-from Rattle.syntax.specs.Lemmas.Grammar.Depth.Steps use
-    Alike, Deeper, Depths, IsSameWithin, Start, Starts, Tame, alike_repeat, alike_sequence, expect,
-    group, keep, marked, node, ◌>>◌, ◌⇒◌, ◌∣◌
-from Rattle.syntax.specs.Lemmas.Grammar.Depth.Types use
-    alternative, any_pattern, any_type, block_like, expression, path, pattern, ty, unqualified_path
-from Rattle.syntax.specs.Lemmas.Pieces use empty_input
-from Rattle.syntax.specs.Lemmas.Progress use past_trivia_shortens
+from Rattle.syntax.specs.Internal.Tests use
+    at_extern_crate, at_ghost_use, at_macro_item, at_macro_rules, at_plain_path, at_restart
+from Rattle.syntax.specs.Internal.Tree use Shape
+from Rattle.syntax.specs.Lemmas.Grammar.Building use Makes, one_of, promise_of
+from Rattle.syntax.specs.Lemmas.Grammar.Calculus use
+    Gives, after, braced_antt, by_steps, each, expect, group, hints, keep, node, optional,
+    optional_token, same_steps, token, ◌>>◌, ◌⇒◌, ◌∣◌
+from Rattle.syntax.specs.Lemmas.Grammar.Calculus.Compound use called, close, marked, recover
+from Rattle.syntax.specs.Lemmas.Grammar.Calculus.Loops use skipping
+from Rattle.syntax.specs.Lemmas.Grammar.Calculus.Single use absent, fail, nothing, report, skip
+from Rattle.syntax.specs.Lemmas.Grammar.Conditions use Agrees, Fitting, Rule, by_fitting, element_of
+from Rattle.syntax.specs.Lemmas.Grammar.Endings use Context, as_a, as_many
+from Rattle.syntax.specs.Lemmas.Grammar.Expressions use initializer, open_block, statements
+from Rattle.syntax.specs.Lemmas.Grammar.Items.Fields use enum_item, struct_item, variant_list
+from Rattle.syntax.specs.Lemmas.Grammar.Items.Imports use import
+from Rattle.syntax.specs.Lemmas.Grammar.Items.Prefixes use
+    attribute, attribute_list, modifiers, visibility
+from Rattle.syntax.specs.Lemmas.Grammar.Items.Signatures use
+    function, generic_list, generics, optional_bounds, parameter_list, plain_function, where_clause
+from Rattle.syntax.specs.Lemmas.Grammar.Types use name, path, trait_path, ty
 from Rattle.syntax.specs.Lookahead use
-    Test, at, at_byte, at_list_end, at_word, non, same_kind, second_is, ◌and◌, ◌or◌
-from Rattle.syntax.specs.Operators use at_operator, precedence
+    at, at_last_byte, at_list_end, non, second_is, token_len, ◌and◌, ◌or◌
+use Rattle.syntax.specs.Notation as N
 from Rattle.syntax.types use
-    CloseBrace, Dot, OpenBrace, OpenBracket, OpenParen, Question, Unsafe, form-Form as Form,
-    view-macros-Nonterminal as Nonterminal
-from native.Bool use leb
-from native.List use length
-from std.Bool use Bool, false, not, true
-from std.List use []
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+    As, Bang, CloseBrace, Colon, Const, End, Enum, Eq, Extern, Fn, For, Ghost, Identifier, Impl,
+    Mod, Mut, OpenBrace, Pound, Question, Quoted, Semicolon, Static, Struct, Trait, TypeKeyword,
+    Underscore, Use, form-Form as Form, token-TokenKind as TokenKind
+from RattleLemmas.Tests use if◌then◌else◌
+from std.Bool use false
+from std.Option use get_or, none as None
+from std.Path use refl
 
-abbrev start_of : Nested → Start
-start_of (Nested.binary _ _) = Start.defers
-start_of _ = Start.reads
+abbrev pub item_list : Rule
+item_list =
+    called M.item_list (as_many Sort.item) G.members (λ cx. cx.agree.item_list)
+      (promise_of S.Nested.item_list) λ cx. cx.makes S.Nested.item_list
 
-nested_is_tame : (which : Nested) → Tame (start_of which) (nested_rule which)
-unfolding nested_rule
-nested_is_tame Nested.type = any_type
-nested_is_tame Nested.trait = unqualified_path
-nested_is_tame Nested.alternative = any_pattern
-nested_is_tame Nested.block_like = any_block_like
-nested_is_tame Nested.else_block = block
-nested_is_tame Nested.import = any_import
-nested_is_tame Nested.item_list =
-    node Form.List (expect OpenBrace >> items CloseBrace >> item_list_end)
-nested_is_tame (Nested.binary lowest structs) =
-    marked λ start. unary structs >> operators start lowest structs
+abbrev pub trait_item : Rule
+trait_item = node Form.Trait (
+    expect Trait
+    >> token Identifier
+    >> generic_list
+    >> optional_bounds
+    >> where_clause
+    >> item_list)
 
-nested_defers : (cx : Depths) (which : Nested) → Starts Start.defers cx (nested_rule which)
-nested_defers cx (Nested.binary lowest structs) =
-    (nested_is_tame (Nested.binary lowest structs)).on_longer cx
-nested_defers cx which = λ _. (nested_is_tame which).on_longer cx
+abbrev impl_types : Rule
+impl_types =
+    at_plain_path ⇒ marked (λ start.
+        trait_path
+        >> (after Bang (group >> close start Form.MacroType >> absent) ∣ optional For ty))
+    ∣ ty >> absent
 
-repeat_stops : (limit : ℕ) (stop : Test) (rule : S.Rule) (deeper : Deeper) (state : State)
-    → 0 < limit
-    → stop state.rest ≡ true
-    → state ≡ S.repeat limit stop rule deeper state
-unfolding S.repeat
-repeat_stops zero stop rule deeper state some stops = absurd omega
-repeat_stops (suc limit) stop rule deeper state some stops = rw stops
+abbrev impl_item_steps : Rule
+impl_item_steps = node Form.Impl (
+    expect Impl
+    >> generic_list
+    >> (at Bang or at Question ⇒ keep ∣ absent)
+    >> impl_types
+    >> optional As (token Identifier)
+    >> where_clause
+    >> item_list)
 
--- At the end of the text, each test can be worked out.
-mod _ (one other : Deeper) where
-  unfolding upcoming past_trivia drop_bytes front size same_kind at_byte at_word precedence S.failed
-      S.expect S.skip S.absent S.close S.keep S.keep_bytes S.optional_token
+impl_item_gives : Gives impl_item_steps (as_a Sort.declaration) G.impl
+unfolding G.impl
+impl_item_gives cx text = grind_qf
 
-  abbrev AtEnd : S.Rule → Type 0
-  AtEnd rule = Alike 0 0 (rule one) (rule other)
+pub impl_item_agrees : Agrees M.impl_item (as_a Sort.declaration) G.impl
+unfolding same_steps M.impl_item
+impl_item_agrees = by_steps impl_item_steps (as_a Sort.declaration) G.impl impl_item_gives
 
-  abbrev ended : State → State
-  ended state = record state { rest = [] }
+impl_item_fitting : Fitting impl_item_steps (one_of Sort.declaration)
+unfolding part_fits
+impl_item_fitting text before =
+    (λ found. (refl,
+        λ generics rest kept.
+          (λ has_sign known. (λ is_named. grind_qf steps 10000000, λ is_other. grind_qf),
+            λ no_sign known. (λ is_named. grind_qf steps 10000000, λ is_other. grind_qf))),
+      λ _. tt)
 
-  at_end : (rule : S.Rule)
-      → ((state : State) → IsSameWithin 0 (rule one (ended state)) (rule other (ended state)))
-      → AtEnd rule
-  at_end rule known state empty =
-      subst
-        (λ rest.
-          let it = record state { rest = rest } in IsSameWithin 0 (rule one it) (rule other it))
-        (sym (empty_input state.rest omega)) (known state)
+pub impl_item_makes : (cx : Context) → Makes (M.impl_item cx.deeper) (one_of Sort.declaration)
+unfolding same_steps M.impl_item
+impl_item_makes = by_fitting impl_item_steps (one_of Sort.declaration) impl_item_fitting
 
-  empty_list_then : (last : State → State) (stop : Test) (rule : S.Rule) (state : State)
-      → stop state.rest ≡ true
-      → size (last state).rest ≤ 0
-      → IsSameWithin 0 (last (S.until stop rule one state)) (last (S.until stop rule other state))
-  empty_list_then last stop rule state stops empty =
-      let stopped = λ (deeper : Deeper).
-        ap last (repeat_stops MAX_FILE_BYTES stop rule deeper state omega stops) in
-      (sym (stopped one) ∙ stopped other,
-        subst (λ (it : State). size it.rest ≤ 0) (stopped one) empty)
+abbrev pub impl_item : Rule
+impl_item =
+    called M.impl_item (as_a Sort.declaration) G.impl impl_item_agrees (one_of Sort.declaration)
+      impl_item_makes
 
-  block_at_end : AtEnd M.block
-  unfolding M.block
-  block_at_end = at_end M.block λ state.
-      empty_list_then
-        (λ it. S.close (length state.stack) Form.Block one (S.expect CloseBrace one it))
-        (at_list_end CloseBrace) (λ deeper it. M.statement deeper (S.hints deeper it))
-        (S.failed (ended state)) refl omega
+abbrev pub type_alias : Rule
+type_alias = node Form.TypeAlias (
+    expect TypeKeyword
+    >> token Identifier
+    >> generic_list
+    >> optional_bounds
+    >> where_clause
+    >> optional Eq ty
+    >> where_clause
+    >> expect Semicolon)
 
-  block_like_at_end : AtEnd M.any_block_like
-  unfolding M.any_block_like M.labeled
-  block_like_at_end = at_end M.any_block_like λ state.
-      let inner = block_at_end (S.absent one (ended state)) omega in
-      (ap (S.close (length state.stack) Form.Labeled one) inner.0, inner.1)
+abbrev pub typed_value : Rule
+typed_value =
+    (at Underscore ⇒ keep ∣ token Identifier)
+    >> expect Colon
+    >> ty
+    >> initializer
+    >> expect Semicolon
 
-  item_list_at_end : AtEnd (nested_rule Nested.item_list)
-  unfolding nested_rule M.item_list_end
-  item_list_at_end = at_end (nested_rule Nested.item_list) λ state.
-      empty_list_then (λ it. S.close (length state.stack) Form.List one (M.item_list_end one it))
-        (at_list_end CloseBrace) M.item_or_broken (S.failed (ended state)) refl omega
+abbrev pub const_item : Rule
+const_item = node Form.Const (expect Const >> typed_value)
 
-  unary_at_end : (structs : Bool) → AtEnd (M.unary structs)
-  unfolding M.unary M.primary M.keyword_expression
-  unary_at_end structs = at_end (M.unary structs) λ state.
-      empty_list_then (λ it. it) (non (at OpenParen or at OpenBracket or at Question or at Dot))
-        (M.suffix (length state.stack)) (S.failed (ended state)) refl omega
+abbrev pub static_item : Rule
+static_item = node Form.Static (expect Static >> optional_token Mut >> typed_value)
 
-  binary_at_end : (lowest : ℕ) (structs : Bool)
-      → ((start : Mark) → AtEnd (M.operators start lowest structs))
-      → AtEnd (nested_rule (Nested.binary lowest structs))
-  unfolding nested_rule
-  binary_at_end lowest structs later state =
-      let last = M.operators (length state.stack) lowest structs in
-      alike_sequence 0 0 0 (M.unary structs one) (M.unary structs other) (last one) (last other)
-        (unary_at_end structs) (later (length state.stack)) state
+abbrev pub module_item : Rule
+module_item =
+    node Form.Module (expect Mod >> token Identifier >> (after Semicolon absent ∣ item_list))
 
-  tighter_at_end :
-      (lowest : ℕ) (structs : Bool) → AtEnd (nested_rule (Nested.binary (suc lowest) structs))
-  tighter_at_end lowest structs =
-      let is_looser : not (leb (suc lowest) 0) ≡ true = grind_qf in
-      binary_at_end (suc lowest) structs λ start.
-        at_end (M.operators start (suc lowest) structs) λ state.
-          empty_list_then (λ it. it) (non (at_operator (suc lowest))) (M.operator start structs)
-            (ended state) is_looser omega
+abbrev pub extern_crate : Rule
+extern_crate = node Form.ExternCrate (
+    skip
+    >> skip
+    >> name
+    >> optional As (at Underscore ⇒ keep ∣ token Identifier)
+    >> expect Semicolon)
 
-  -- The end of the text counts as an operator of precedence 0.
-  loosest_at_end :
-      (structs : Bool) → AtEnd (M.binary 1 structs) → AtEnd (nested_rule (Nested.binary 0 structs))
-  unfolding M.operator
-  loosest_at_end structs operand = binary_at_end 0 structs λ start.
-      alike_repeat 0 one other (non (at_operator 0)) (M.operator start structs)
-        (at_end (M.operator start structs) λ state.
-          let right = operand (S.keep one (ended state)) omega in
-          (ap (S.close start Form.Binary one) right.0, right.1))
-        MAX_FILE_BYTES
+abbrev pub extern_item : Rule
+extern_item = marked λ start.
+    expect Extern >> token Quoted >> (at Fn ⇒ function start ∣ item_list >> close start Form.Extern)
 
-  nested_at_end :
-      ((structs : Bool) → AtEnd (M.binary 1 structs)) → (which : Nested) → AtEnd (nested_rule which)
-  unfolding nested_rule M.any_type M.unqualified_path M.any_pattern M.literal_pattern
-      M.range_pattern M.any_import M.name
-  nested_at_end operand (Nested.binary zero structs) = loosest_at_end structs (operand structs)
-  nested_at_end operand (Nested.binary (suc lowest) structs) = tighter_at_end lowest structs
-  nested_at_end operand Nested.block_like = block_like_at_end
-  nested_at_end operand Nested.else_block = block_at_end
-  nested_at_end operand Nested.item_list = item_list_at_end
-  nested_at_end operand which = at_end (nested_rule which) λ _. (refl, omega)
+abbrev pub ghost_item : Rule
+ghost_item = node Form.Ghost (
+    expect Ghost
+    >> token Identifier
+    >> optional Colon braced_antt
+    >> optional Eq braced_antt
+    >> expect Semicolon)
 
-abbrev AlikeBelow : (len : ℕ) (one other : Deeper) → Type 0
-AlikeBelow zero one other = Unit {0}
-AlikeBelow (suc len) one other = (which : Nested) → Alike len len (one which) (other which)
+abbrev ghost_use_steps : Rule
+ghost_use_steps = node Form.GhostUse (expect Ghost >> braced_antt >> expect Semicolon)
 
--- What a nested rule may enter before it reads.
-abbrev AlikeAtOnce : (len : ℕ) (one other : Deeper) → Type 0
-AlikeAtOnce zero one other = (structs : Bool) → AtEnd one other (M.binary 1 structs)
-AlikeAtOnce (suc len) one other = Alike (suc len) len (M.block_like one) (M.block_like other)
+ghost_use_gives : Gives ghost_use_steps (as_a Sort.declaration) G.ghost_use
+unfolding G.ghost_use
+ghost_use_gives cx text = grind_qf
 
-abbrev around : Deeper → Deeper
-around deeper which = nested_rule which deeper
+pub ghost_use_agrees : Agrees M.ghost_use (as_a Sort.declaration) G.ghost_use
+unfolding same_steps M.ghost_use
+ghost_use_agrees = by_steps ghost_use_steps (as_a Sort.declaration) G.ghost_use ghost_use_gives
 
-mod _ (one other : Deeper) where
-  abbrev depths : (len : ℕ) → AlikeBelow (suc len) one other → Depths
-  depths len below = record { one = one; other = other; short = len; agree = below }
+ghost_use_fitting : Fitting ghost_use_steps (one_of Sort.declaration)
+unfolding part_fits
+ghost_use_fitting text before = grind_qf
 
-  first_level : (len : ℕ) → AlikeBelow len one other → AlikeAtOnce len (around one) (around other)
-  first_level zero below = tighter_at_end one other 0
-  first_level (suc len) below = (nested_is_tame Nested.block_like).on_longer (depths len below)
+pub ghost_use_makes : (cx : Context) → Makes (M.ghost_use cx.deeper) (one_of Sort.declaration)
+unfolding same_steps M.ghost_use
+ghost_use_makes = by_fitting ghost_use_steps (one_of Sort.declaration) ghost_use_fitting
 
-  second_level : (len : ℕ)
-      → AlikeBelow len one other
-      → AlikeAtOnce len one other
-      → AlikeBelow (suc len) (around one) (around other)
-  second_level zero below at_once = nested_at_end one other at_once
-  second_level (suc len) below at_once = λ which state within.
-      let end = nested_defers (depths len below) which at_once state within in (end.0, omega end.1)
+abbrev pub ghost_use : Rule
+ghost_use =
+    called M.ghost_use (as_a Sort.declaration) G.ghost_use ghost_use_agrees
+      (one_of Sort.declaration) ghost_use_makes
 
-two_a_byte : (len one other : ℕ)
-    → 2 * len ≤ one
-    → 2 * len ≤ other
-    → AlikeBelow len (nesting one) (nesting other)
-unfolding nesting
-two_a_byte zero one other enough also = tt
-two_a_byte (suc len) (suc (suc one)) (suc (suc other)) enough also =
-    second_level (nesting (suc one)) (nesting (suc other)) len
-      (two_a_byte len (suc one) (suc other) omega omega)
-      (first_level (nesting one) (nesting other) len (two_a_byte len one other omega omega))
-two_a_byte _ _ _ enough also = absurd omega
+abbrev pub use_item : Rule
+use_item = node Form.Use (expect Use >> import >> expect Semicolon)
 
-is_unlimited :
-    (len depth : ℕ) → 2 * suc len ≤ depth → AlikeBelow (suc len) (nesting depth) unlimited
-unfolding unlimited
-is_unlimited len depth enough which state within =
-    let end =
-      two_a_byte (suc (size state.rest)) depth (fuel state.rest) omega omega which state omega in
-    (end.0, omega end.1)
+abbrev pub item_group : Rule
+item_group = at OpenBrace ⇒ group ∣ group >> expect Semicolon
 
-pub fuel_is_enough : {start : Start} {rule : S.Rule}
-    → Tame start rule
-    → (depth : ℕ) (state : State) → fuel state.rest ≤ depth
-    → rule (nesting depth) state ≡ rule unlimited state
-fuel_is_enough tame depth state enough =
-    let len = size state.rest in
-    (tame.on_short (depths (nesting depth) unlimited len (is_unlimited len depth omega)) state
-      omega).0
+abbrev pub macro_item : Rule
+macro_item = node Form.MacroItem (hints >> path false >> expect Bang >> item_group)
 
-pub unlimited_unfolds :
-    (which : Nested) (state : State) → unlimited which state ≡ nested_rule which unlimited state
-unfolding nesting
-unlimited_unfolds which state =
-    sym (is_unlimited (size state.rest) (suc (fuel state.rest)) omega which state omega).0
-    ∙ fuel_is_enough (nested_is_tame which) (fuel state.rest) state omega
+abbrev pub macro_rules : Rule
+macro_rules = node Form.MacroRules (skip >> skip >> token Identifier >> item_group)
 
-abbrev pub run_within : (depth : ℕ) → S.Rule → Input → State
-run_within depth rule text = rule (nesting depth) (good (past_trivia text) [])
+abbrev declaration_steps : Rule
+declaration_steps =
+    at Fn ⇒ plain_function
+    ∣ at Struct ⇒ struct_item
+    ∣ at Enum ⇒ enum_item
+    ∣ at Trait ⇒ trait_item
+    ∣ at Impl ⇒ impl_item
+    ∣ at TypeKeyword ⇒ type_alias
+    ∣ at Const ⇒ const_item
+    ∣ at Static ⇒ static_item
+    ∣ at Mod ⇒ module_item
+    ∣ at_ghost_use ⇒ ghost_use
+    ∣ at Ghost ⇒ ghost_item
+    ∣ at Use ⇒ use_item
+    ∣ at_extern_crate ⇒ extern_crate
+    ∣ at Extern ⇒ extern_item
+    ∣ at_macro_rules ⇒ macro_rules
+    ∣ fail
 
-pub runs_alike : {start : Start} {rule : S.Rule}
-    → Tame start rule
-    → (depth : ℕ) (text : Input) → fuel text ≤ depth
-    → run_within depth rule text ≡ run rule text
-runs_alike tame depth text enough =
-    fuel_is_enough tame depth (good (past_trivia text) []) (omega (past_trivia_shortens text))
+declaration_gives : Gives declaration_steps (as_a Sort.declaration) G.declaration
+unfolding G.declaration
+declaration_gives cx text = grind_qf
 
-piece_is_tame : (kind : Nonterminal) → (start : Start) × Tame start (piece_part kind)
-piece_is_tame Nonterminal.Alternative = (_, alternative)
-piece_is_tame Nonterminal.Block = (_, block)
-piece_is_tame Nonterminal.BlockLike = (_, block_like)
-piece_is_tame Nonterminal.Expression = (_, expression)
-piece_is_tame Nonterminal.Item = (_, item)
-piece_is_tame Nonterminal.Items = (_, file)
-piece_is_tame Nonterminal.Meta = (_,
-    (at Unsafe and second_is OpenParen ⇒ keep ∣ path false)
-      >> (at OpenParen or at OpenBracket or at OpenBrace ⇒ group ∣ initializer))
-piece_is_tame Nonterminal.Path = (_, path true)
-piece_is_tame Nonterminal.Pattern = (_, pattern)
-piece_is_tame Nonterminal.Statements = (_, statements)
-piece_is_tame Nonterminal.Type = (_, ty)
-piece_is_tame Nonterminal.Visibility = (_, visibility)
+pub declaration_agrees : Agrees M.declaration (as_a Sort.declaration) G.declaration
+unfolding same_steps M.declaration M.plain_function M.function M.parameter_list M.result_type
+    M.struct_item M.enum_item M.variant_list M.trait_item M.optional_bounds M.type_alias
+    M.const_item M.typed_value M.initializer M.expression M.static_item M.module_item M.ghost_item
+    M.use_item M.extern_item M.macro_rules S.item_group M.name
+declaration_agrees =
+    by_steps declaration_steps (as_a Sort.declaration) G.declaration declaration_gives
 
-pub piece_runs : (form : Form) (kind : Nonterminal) (text : Input)
-    → let rule = S.node form (piece_part kind) in run_within (fuel text) rule text ≡ run rule text
-piece_runs form kind text = runs_alike (node form (piece_is_tame kind).1) (fuel text) text omega
+declaration_fitting : Fitting declaration_steps (one_of Sort.declaration)
+unfolding part_fits is_named
+declaration_fitting text before = (λ is_1. grind_qf,
+    λ not_1. (λ is_2. grind_qf,
+      λ not_2. (λ is_3. grind_qf,
+        λ not_3. (λ is_4. grind_qf,
+          λ not_4. (λ is_5. grind_qf, λ not_5. (λ is_6. grind_qf, λ not_6. grind_qf))))))
+
+pub declaration_makes : (cx : Context) → Makes (M.declaration cx.deeper) (one_of Sort.declaration)
+unfolding same_steps M.declaration M.plain_function M.function M.parameter_list M.result_type
+    M.struct_item M.enum_item M.variant_list M.trait_item M.optional_bounds M.type_alias
+    M.const_item M.typed_value M.initializer M.expression M.static_item M.module_item M.ghost_item
+    M.use_item M.extern_item M.macro_rules S.item_group M.name
+declaration_makes = by_fitting declaration_steps (one_of Sort.declaration) declaration_fitting
+
+abbrev pub declaration : Rule
+declaration =
+    called M.declaration (as_a Sort.declaration) G.declaration declaration_agrees
+      (one_of Sort.declaration) declaration_makes
+
+abbrev item_steps : Rule
+item_steps =
+    at Pound and second_is Bang ⇒ attribute
+    ∣ at_macro_item ⇒ macro_item
+    ∣ node Form.Item (attribute_list >> visibility >> modifiers >> declaration)
+
+item_gives : Gives item_steps (as_a Sort.item) G.item
+unfolding G.item
+item_gives cx text = grind_qf
+
+pub item_agrees : Agrees M.item (as_a Sort.item) G.item
+unfolding same_steps M.item M.modifiers M.macro_item S.item_group
+item_agrees = by_steps item_steps (as_a Sort.item) G.item item_gives
+
+item_fitting : Fitting item_steps (one_of Sort.item)
+unfolding part_fits
+item_fitting text before = grind_qf
+
+pub item_makes : (cx : Context) → Makes (M.item cx.deeper) (one_of Sort.item)
+unfolding same_steps M.item M.modifiers M.macro_item S.item_group
+item_makes = by_fitting item_steps (one_of Sort.item) item_fitting
+
+abbrev pub item : Rule
+item = called M.item (as_a Sort.item) G.item item_agrees (one_of Sort.item) item_makes
+
+abbrev pub skip_item : (unread : ℕ) → Rule
+skip_item unread =
+    after CloseBrace nothing
+    ∣ skipping (at_list_end CloseBrace or at Semicolon or at OpenBrace) token_len
+      >> skipping (at_restart unread)
+          λ text. get_or (if at OpenBrace text then braced_len text else None) (token_len text)
+
+abbrev pub item_or_broken : Rule
+item_or_broken = marked λ start. recover item λ unread. skip_item unread >> close start Form.Broken
+
+pub items_step : Gives item_or_broken (as_a Sort.item) G.item
+items_step cx text = grind_qf
+
+pub items_fitting : (closer : TokenKind)
+    → Fitting item_or_broken (element_of (at_list_end closer) (Shape.syntax Sort.item))
+unfolding part_fits
+items_fitting closer text before = grind_qf
+
+abbrev pub items : (closer : TokenKind) → Rule
+items closer =
+    each (at_list_end closer) item_or_broken (Shape.syntax Sort.item) G.item items_step
+      (items_fitting closer)
+
+abbrev pub item_list_end : Rule
+item_list_end = after CloseBrace nothing ∣ node Form.Broken report
+
+abbrev pub file : Rule
+file = node Form.List (items End)
+
+abbrev pub whole_body : Rule
+whole_body = node Form.Block (
+    open_block
+    >> statements
+    >> (at CloseBrace and non at_last_byte ⇒ fail ∣ nothing)
+    >> expect CloseBrace)

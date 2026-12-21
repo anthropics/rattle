@@ -1,169 +1,172 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
--- Binary and decimal arithmetic, logic and comparison.
+-- Bit tests, scans, counts and fields, SETcc and CRC32.
+use X86.Arith.Crypto.Galois.{crc32c}
 use X86.Arith.Scalar.{
-  Adjusted-apply, Adjusted-pick, AdxOp-flag, AdxOp-read, AluOp-apply, CarryOp-apply, CarryOp-flags,
-  Sign-magnitude, Sign-negative, Sign-overflows, Sign-pick, Sign-product, SourceCond-holds,
-  UnaryOp-apply, UnaryOp-flags, addFlags, compareFlags, negateIf, resultFlags, subFlags,
+  BlsOp-apply, BlsOp-carry, BtOp-apply, Cond-holds, Half-firstSet, Half-pick, Half-zeros, lowBits,
+  resultFlags,
 }
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
-use X86.Base.Size.{Size, Size16Up-size, Size32Up-size, bits as Size-bits}
-use X86.Base.Size.Size.{b16, b8}
-use X86.Config.ChipResult.{ChipResult}
-use X86.Config.ChipResult.ChipResult.{aaa, aad, aam, aas, daa, das, div, idiv, imul, logic, mul}
-use X86.Init.{
-  Bool, Nat, [], addBits, addNat, divBits, eqBits, eqBool, eqNat, false, modBits, mulBits, mulNat,
-  !◌, if◌then◌else◌, ~~~◌, ◌!=◌, ◌#◌, ◌%◌, ◌&&&◌, ◌*◌, ◌+++◌, ◌+◌, ◌/◌, ◌==◌, ◌||◌, ◌∷◌,
+use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
+use X86.Base.Size.{
+  Size, Size16Up-size, Size32Up-bits, Size32Up-size, bits as Size-bits, bytes as Size-bytes, eqSize,
 }
-use X86.Insn.General.Decimal.{Adjusted-carries, Adjusted-digits, lowDigitCarries, setDigits}
-use X86.Insn.General.FlagChange
-use X86.Insn.General.FlagChange.{FlagChange, FlagEffect-write, undefinedFlags}
+use X86.Base.Size.Size.{b32, b8}
+use X86.Config.ChipResult.{ChipResult}
+use X86.Config.ChipResult.ChipResult.{
+  andn, bextr, bitTest, blsi, blsmsk, blsr, bsf, bsr, bzhi, lzcnt, tzcnt,
+}
+use X86.Config.Choice.Choice.{
+  bitTestByteAccess, bitTestFreesZero, scanKeepsFlags, zeroScanClearsUpperHalf,
+}
+use X86.Config.Quirk.{Quirk}
+use X86.Init.{
+  Bool, List, Nat, [], addBits, eqNat, false, modNat, if◌then◌else◌, ~~~◌, ◌%◌, ◌&&&◌, ◌+◌, ◌==◌,
+  ◌>>>◌, ◌∷◌,
+}
+use X86.Insn.General.FlagChange.{FlagChange, FlagEffect-write}
 use X86.Insn.General.FlagChange.FlagChange.{exact, leaving}
 use X86.Insn.ReadWrite.{
-  Ndd-dest, Ndd-left, Ndd-modify, Ndd-modifyWithFlags, Ndd-readSource, Ndd-write, RegImm-read,
-  RegMem-read, TwoOperands-left, TwoOperands-readRight, readGpr, readReg, writeGpr, writeGprPair,
-  writeGprZx, writeReg,
+  RegMem-read, RegMem-write, RmwDest-flagsFirst, RmwDest-modify, readGpr, readMem, readReg,
+  writeGpr,
 }
-use X86.Sem.Registers.{setFlag, setFlags, undefine}
-use X86.Sem.Sem.{Sem, pure, raiseIf, regs, void, when, ◌>>=◌, ◌>>◌}
-use X86.State.Control.{Flags}
-use X86.State.Control.Flag.{af, of, pf, sf, zf}
-use X86.State.Interrupt.{Exception}
-use X86.State.Regs.Gpr.{rax, rdx}
-use X86.Syntax.General.{AluOp, Arithmetic, CarryOp, FlagEffect, Guard}
-use X86.Syntax.General.AluOp.{add, and, or, sub, xor}
-use X86.Syntax.General.Arithmetic.{
-  aad, aam, adx, alu, asciiAdjust, ccmp, cmp, ctest, decimalAdjust, div, imul, imulImm, imulzu, mul,
-  mulx, not, test, unary, withCarry,
+use X86.Sem.Registers.{gpr, setFlag, setGpr, setOnlyFlag, undefine}
+use X86.Sem.Sem.{
+  Sem, anyBool, pure, quirk, regs, shows, unlessShown, whenShown, whenShownIf, ◌>>=◌, ◌>>◌,
 }
-use X86.Syntax.General.Sign.{signed, unsigned}
-use X86.Syntax.Operand.{HighByte, Reg, RegImm, RegMem, TwoOperands}
+use X86.State.Control.{Flag, Flags, Flags-only}
+use X86.State.Control.Flag.{af, cf, of, pf, sf, zf}
+use X86.State.Regs.{Gpr}
+use X86.Std.BitVec
+use X86.Std.List
+use X86.Syntax.General.{BitOps, BlsOp, BtOp, FlagEffect}
+use X86.Syntax.General.BitOps.{
+  andn, bextr, bitModify, bls, bt, bzhi, countZeros, crc32, pdep, pext, popcnt, scan, setcc,
+  setzucc,
+}
+use X86.Syntax.General.BlsOp.{blsi, blsmsk, blsr}
+use X86.Syntax.Operand.{Address, Half, RegImm, RegMem, RmwDest}
+use X86.Syntax.Operand.RmwDest.{mem, reg}
 
-unfoldable pub logicFlags : {n : Nat} (x : Bits n) → FlagChange
-logicFlags x = leaving (λ f. record (resultFlags x f) { cf = false; of = false }) [ af ] logic [ x ]
+unfoldable pub setBitTestFlags : (bit : Bool) → Sem Unit
+setBitTestFlags bit = do
+  setFlag cf bit
+  undefine bitTest [ Bits.ofBool 1 bit ] [ pf, af, sf, of ]
+  whenShown bitTestFreesZero do setFlag zf (← anyBool)
 
-module _ {n : Nat} (a b x : Bits n) where
-  unfoldable pub AluOp-flags : AluOp → FlagChange
-  AluOp-flags add = exact (addFlags a b x)
-  AluOp-flags sub = exact (subFlags a b x)
-  AluOp-flags and = logicFlags x
-  AluOp-flags or = logicFlags x
-  AluOp-flags xor = logicFlags x
+-- A register holds a signed offset into a bit string; a constant stays inside one word.
+unfoldable pub bitOffset : {size : Size} → RegImm size → Sem (Bits 64)
+bitOffset {size} (RegImm.imm v) = pure (Bits.ofNat 64 (Bits.toNat v % Size-bits size))
+bitOffset (RegImm.reg r) = do pure (Bits.sext 64 (← readReg r))
 
-unfoldable pub comparePair : {size : Size} (p : TwoOperands size) → Sem Unit
-comparePair p = do
-  a ← RegMem-read (TwoOperands-left p)
-  b ← TwoOperands-readRight p
-  setFlags (compareFlags a b)
+-- The word of memory that holds bit `k`. It may be just one byte.
+unfoldable pub bitAddress : (size : Size) (k : Bits 64) (a : Address) → Sem (Size × Address)
+bitAddress size k a = do
+  let accessed = if (← shows bitTestByteAccess) then b8 else size
+  let bytes = Bits.sshiftRight k 3 &&& BitVec.neg (Bits.ofNat 64 (Size-bytes accessed))
+  pure (accessed, record a { disp = a.disp + bytes })
 
-unfoldable pub testPair : {size : Size} (left : RegMem size) (right : RegImm size) → Sem Unit
-testPair left right = do
-  FlagChange.write (logicFlags ((← RegMem-read left) &&& (← RegImm-read right)))
+unfoldable pub readBit : {size : Size} (k : Bits 64) → RegMem size → Sem Bool
+readBit {size} k (RegMem.reg r) = do pure (Bits.bit (← readReg r) (Bits.toNat k % Size-bits size))
+readBit {size} k (RegMem.mem a) = do
+  (width, word) ← bitAddress size k a
+  pure (Bits.bit (← readMem width word) (Bits.toNat k % Size-bits width))
 
--- The operands are read even if the condition fails. APX 3.1.3.2.1.
-unfoldable pub Guard-over : (g : Guard) (comparison : Sem Unit) → Sem Unit
-Guard-over g comparison = do
-  let holds = SourceCond-holds (← regs).flags g.cond
-  comparison
-  when (! holds)
-      (setFlags λ f. record f { of = g.of; sf = g.sf; zf = g.zf; cf = g.cf; pf = g.cf; af = false })
+unfoldable pub BtOp-inWord :
+    (op : BtOp) (k : Bits 64) (size : Size) (word : RmwDest size) → Sem Bool
+BtOp-inWord op k size word = do
+  let i = Bits.toNat k % Size-bits size
+  RmwDest-flagsFirst (λ a. setBitTestFlags (Bits.bit a i)) word
+  pure (Bits.bit (← RmwDest-modify word λ a. BtOp-apply a i op) i)
 
-unfoldable pub productFlags :
-    {n : Nat} (u : ChipResult) (a b : Bits n) (overflows : Bool) → FlagChange
-productFlags u a b overflows =
-    leaving (λ (f : Flags). record f { cf = overflows; of = overflows }) [ pf, af, zf, sf ] u
-      [ a, b ]
+unfoldable pub BtOp-run : {size : Size} (op : BtOp) (k : Bits 64) → RmwDest size → Sem Bool
+BtOp-run {size} op k (reg r) = BtOp-inWord op k size (reg r)
+BtOp-run {size} op k (mem lock a) = do
+  (width, word) ← bitAddress size k a
+  BtOp-inWord op k width (mem lock word)
 
-unfoldable pub lowProduct : {n : Nat} (effect : FlagEffect) (a b : Bits n) → Sem (Bits n)
-lowProduct {n} effect a b = do
-  let product = Sign-product signed a b
-  FlagEffect-write (productFlags imul a b (Sign-overflows signed n product)) effect
-  pure (Bits.slice product 0 n)
+-- A zero source usually leaves `dst` alone.
+unfoldable pub writeIndex :
+    (start : Half) (size : Size) (dst : Gpr) (x : Bits (Size-bits size)) → Sem Unit
+writeIndex start size dst x = do
+  old ← readGpr size dst
+  if Bits.toNat x == 0
+      then do whenShownIf zeroScanClearsUpperHalf (size == b32) (writeGpr size dst old)
+      else writeGpr size dst (Bits.ofNat (Size-bits size) (Half-firstSet x start))
 
--- The upper half of a product or dividend.
-unfoldable pub upperHalf : (size : Size) → Reg size
-upperHalf b8 = Reg.high HighByte.ah
-upperHalf _ = Reg.low rdx
+-- Intel usually clears the flags other than ZF, but chips and SDM 2A BSF differ on PF.
+unfoldable pub setScanFlags : {n : Nat} (u : ChipResult) (x : Bits n) → Sem Unit
+setScanFlags u x = do
+  let empty = Bits.toNat x == 0
+  setFlag zf empty
+  if (← quirk Quirk.scanFreesFlags)
+      then undefine u [ x ] [ cf, pf, af, sf, of ]
+      else unlessShown scanKeepsFlags do setOnlyFlag zf empty; undefine u [ x ] [ pf ]
 
-unfoldable pub run : Arithmetic → Sem Unit
-run (alu op _ operands effect) = do
-  b ← Ndd-readSource operands
-  Ndd-modifyWithFlags (Ndd-dest operands) (λ a. AluOp-apply a b op)
-      λ a x. FlagEffect-write (AluOp-flags a b x op) effect
-run (withCarry op _ operands) = do
-  let carry = (← regs).flags.cf
-  b ← Ndd-readSource operands
-  a ← Ndd-modify (Ndd-dest operands) λ a. CarryOp-apply carry a b op
-  setFlags λ f. CarryOp-flags a b (CarryOp-apply carry a b op) f op
-run (adx op size dst src) = do
-  let flags = (← regs).flags
-  a ← readGpr (Size32Up-size size) (Ndd-left dst)
-  b ← RegMem-read src
-  let x = CarryOp-apply (AdxOp-read flags op) a b CarryOp.adc
-  Ndd-write (Size32Up-size size) x dst
-  setFlag (AdxOp-flag op) (addFlags a b x flags).cf
-run (unary op _ dst effect) =
-    Ndd-modifyWithFlags dst (λ a. UnaryOp-apply a op)
-      λ a x. FlagEffect-write (exact λ f. UnaryOp-flags a x f op) effect
-run (not _ dst) = void (Ndd-modify dst λ a. ~~~ a)
-run (cmp _ p) = comparePair p
-run (test _ left right) = testPair left right
-run (ccmp guard _ p) = Guard-over guard (comparePair p)
-run (ctest guard _ left right) = Guard-over guard (testPair left right)
-run (mul sign size src effect) = do  -- MUL IMUL
-  a ← readGpr size rax
-  b ← RegMem-read src
-  let product = Sign-product sign a b
-  writeGpr size rax (Bits.slice product 0 (Size-bits size))
-  writeReg (upperHalf size) (Bits.slice product (Size-bits size) (Size-bits size))
+unfoldable pub writeNat : (size : Size) (dst : Gpr) (k : Nat) → Sem Unit
+writeNat size dst k = writeGpr size dst (Bits.ofNat (Size-bits size) k)
+
+unfoldable pub BlsOp-undefined : BlsOp → ChipResult
+BlsOp-undefined blsi = blsi
+BlsOp-undefined blsmsk = blsmsk
+BlsOp-undefined blsr = blsr
+
+-- PF and AF are undefined, and so are the flags in `more`.
+unfoldable pub bitFieldFlags :
+    {n : Nat} (u : ChipResult) (x : Bits n) (carry : Bool) (more : List Flag) → FlagChange
+bitFieldFlags u x carry more =
+    leaving (λ f. record (resultFlags x f) { cf = carry; of = false }) (pf ∷ af ∷ more) u [ x ]
+
+unfoldable pub writeWithFlags :
+    (effect : FlagEffect) (u : ChipResult) (size : Size) (dst : Gpr) (x : Bits (Size-bits size))
+    (carry : Bool)
+    → Sem Unit
+writeWithFlags effect u size dst x carry = do
+  writeGpr size dst x
+  FlagEffect-write (bitFieldFlags u x carry []) effect
+
+unfoldable pub run : BitOps → Sem Unit
+run (bt _ base offset) = do setBitTestFlags (← readBit (← bitOffset offset) base)
+run (bitModify op _ base offset) = do setBitTestFlags (← BtOp-run op (← bitOffset offset) base)
+run (scan start size dst src) = do  -- BSF BSR
+  x ← RegMem-read src
+  writeIndex start (Size16Up-size size) dst x
+  setScanFlags (Half-pick bsf bsr start) x
+run (countZeros start size dst src effect) = do  -- TZCNT LZCNT
+  x ← RegMem-read src
+  writeNat (Size16Up-size size) dst (Half-zeros x start)
   FlagEffect-write
-      (productFlags (Sign-pick mul imul sign) a b (Sign-overflows sign (Size-bits size) product))
+      (leaving (λ (f : Flags). record f { cf = Bits.toNat x == 0; zf = Half-zeros x start == 0 })
+        [ pf, af, sf, of ] (Half-pick tzcnt lzcnt start) [ x ])
       effect
-run (imul size dst src effect) = do
-  Ndd-write (Size16Up-size size)
-      (← lowProduct effect (← readGpr (Size16Up-size size) (Ndd-left dst)) (← RegMem-read src)) dst
-run (imulImm size dst src factor effect) = do
-  writeGpr (Size16Up-size size) dst (← lowProduct effect (← RegMem-read src) factor)
-run (imulzu dst src factor effect) = do
-  writeGprZx dst (← lowProduct effect (← RegMem-read src) factor)
-run (mulx size high low src) = do
-  let product = Sign-product unsigned (← readGpr (Size32Up-size size) rdx) (← RegMem-read src)
-  writeGprPair (Size32Up-size size) high low product
-run (div sign size src effect) = do  -- DIV IDIV
-  let a = (← readReg (upperHalf size)) +++ (← readGpr size rax)
-  b ← RegMem-read src
-  let dividend = Sign-magnitude sign (2 * Size-bits size + 1) a
-  let divisor = Sign-magnitude sign (2 * Size-bits size + 1) b
-  let quotient = negateIf (Sign-negative a sign != Sign-negative b sign) (dividend / divisor)
-  let remainder = negateIf (Sign-negative a sign) (dividend % divisor)
-  raiseIf (Bits.toNat b == 0 || Sign-overflows sign (Size-bits size) quotient) Exception.divideError
-  writeGpr size rax (Bits.zext (Size-bits size) quotient)
-  writeReg (upperHalf size) (Bits.zext (Size-bits size) remainder)
-  FlagEffect-write
-      (undefinedFlags (Sign-pick div idiv sign)
-        [ a, Bits.zext (Size-bits size + Size-bits size) b ])
-      effect
-run (asciiAdjust result) = do  -- AAA AAS
-  old ← readGpr b16 rax
-  carry ← Adjusted-carries result
-  writeGpr b16 rax ((← Adjusted-digits result carry) &&& 0xFF0F # 16)
-  setFlags λ f. record f { cf = carry; af = carry }
-  undefine (Adjusted-pick aaa aas result) [ old ] [ pf, zf, sf, of ]
-run (decimalAdjust result) = do  -- DAA DAS
-  a ← readGpr b8 rax
-  low ← lowDigitCarries
-  let high = 0x99 <ᵇ Bits.toNat a || (← regs).flags.cf
-  let correction = (if low then 0x06 # 9 else 0 # 9) + (if high then 0x60 # 9 else 0 # 9)
-  let x = Adjusted-apply (Bits.zext 9 a) correction result
-  writeGpr b8 rax (Bits.zext 8 x)
-  setFlags λ f. record (resultFlags (Bits.zext 8 x) f) { cf = high || Bits.msb x; af = low }
-  undefine (Adjusted-pick daa das result) [ a ] [ of ]
-run (aam base) = do
-  a ← readGpr b8 rax
-  raiseIf (base == 0 # 8) Exception.divideError
-  setDigits aam base (a / base) (a % base)
-run (aad base) = do
-  setDigits aad base (0 # 8) ((← readReg (Reg.high HighByte.ah)) * base + (← readGpr b8 rax))
+run (popcnt size dst src effect) = do
+  x ← RegMem-read src
+  writeNat (Size16Up-size size) dst (List.length (Bits.onePositions x))
+  FlagEffect-write (exact (Flags-only zf (Bits.toNat x == 0))) effect
+run (bls op size dst src effect) = do
+  x ← RegMem-read src
+  writeWithFlags effect (BlsOp-undefined op) (Size32Up-size size) dst (BlsOp-apply x op)
+      (BlsOp-carry x op)
+run (andn size dst left right effect) = do
+  let x = ~~~ (← readGpr (Size32Up-size size) left) &&& (← RegMem-read right)
+  writeWithFlags effect andn (Size32Up-size size) dst x false
+run (bextr size dst src control effect) = do
+  c ← gpr control
+  let x = lowBits ((← RegMem-read src) >>> Bits.field c 0 8) (Bits.field c 8 8)
+  writeGpr (Size32Up-size size) dst x
+  FlagEffect-write (bitFieldFlags bextr x false [ sf ]) effect
+run (bzhi size dst src index effect) = do
+  let k = Bits.field (← gpr index) 0 8
+  writeWithFlags effect bzhi (Size32Up-size size) dst (lowBits (← RegMem-read src) k)
+      (Size32Up-bits size ≤ᵇ k)
+run (pdep size dst src mask) = do
+  writeGpr (Size32Up-size size) dst
+      (Bits.pdep (← readGpr (Size32Up-size size) src) (← RegMem-read mask))
+run (pext size dst src mask) = do
+  writeGpr (Size32Up-size size) dst
+      (Bits.pext (← readGpr (Size32Up-size size) src) (← RegMem-read mask))
+run (setcc cond dst) = do RegMem-write dst (Bits.ofBool 8 (Cond-holds (← regs).flags cond))
+run (setzucc cond dst) = do setGpr dst (Bits.ofBool 64 (Cond-holds (← regs).flags cond))
+run (crc32 _ dst src) = do writeGpr b32 dst (crc32c (← readGpr b32 dst) (← RegMem-read src))

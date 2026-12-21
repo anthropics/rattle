@@ -1,114 +1,383 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A proved build's `WithWitness` scopes. `IsClosed` doesn't look inside one, so the verdict does.
+//! Compiling part of one crate for an unproved or incremental build. No theorem relies on this.
 
-ghost { from Rattle.codegen.specs.Internal.Definitions use Adds, HasScope, HasScopes };
-ghost {
-  from Rattle.codegen.specs.Internal.Scopes use
-    AreAmong, IsFirst, ScopesDiffer, head_mentions, is_wanted, mentions_by, mentions_in,
-    mentions_of, name_mentions
-};
-ghost { from Rattle.codegen.specs.Internal.Sides use CoversScopes, IsMet, IsNew, IsPlaced };
-ghost { from Rattle.mir.specs.Bodies use body_of, statement_of };
-ghost { from Rattle.mir.specs.Left use tagged_left };
-ghost { from Rattle.mir.specs.Meaning use function_ref_of, term_of };
-ghost { from Rattle.recipes.types use data-Reference as Reference };
-ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Quantifiers use All };
 ghost { from RattleLemmas.Results use IfOk };
-ghost { from RattleTables.Table use IsIn, gather };
-ghost { from std.List use map };
 
-use crate::BuildError;
-use crate::compare::Sides;
-use crate::copies::present;
-use crate::recipe::define_recipe;
+use crate::define::{can_define, define_declaration, define_function, laid_out_terms, own_term};
+use crate::{Header, Named, Part, Scratch};
 use base::ItemId;
-use mir::{Body, Function, FunctionRef, List, Preorder, Rvalue, Statement, Term};
-use object::{Declaration, Definition};
-use recipes::{Reference, Slots};
-use x64_backend::Refusal;
+use layout::{Item, Items, Layouts, Missing};
+use limits::CompilationConfig;
+use mir::{Function, Generics, PackedDeclaration, PackedFunction};
+use object::{Declaration, Definition, Symbol};
+use std::collections::HashMap;
+use std::marker::PhantomData;
+use x64_backend::{Refusal, Signature, Signatures};
 
-/// `None` stands for a scope itself, so there are at least as many of these as there are scopes.
-pub type Mention = Option<Reference>;
+/// All that an item's code may depend on, outside its own MIR.
+pub trait Context<'a>: Items<'a> {
+    /// The header of a generic function.
+    fn header(&mut self, id: ItemId) -> Result<&'a Header, Missing>;
 
-// ## Compiling
-
-#[never_panics]
-pub(crate) fn define(
-    declared: &Declaration,
-    id: ItemId,
-    function: &Function<'_>,
-    slots: &Slots,
-    out: &mut Vec<Definition>,
-) -> Result<(), Refusal>
-    ensures {
-        IfOk result λ _.
-          Adds out.old out.new
-            (HasScopes id function.now slots.now (length slots.now.scopes))
-    }
-{
-    let count = slots.scope_count();
-    for index in 0..count {
-        define_one(declared, id, function, slots, index, out)?;
-    }
-    Ok(())
+    /// The header of one of the item's own functions. A closure's method has none, since no other item
+    /// can name it.
+    fn own_header(&self, id: ItemId) -> Option<&'a PackedFunction>;
 }
 
-#[never_panics]
-fn define_one(
-    declared: &Declaration,
-    id: ItemId,
-    function: &Function<'_>,
-    slots: &Slots,
-    index: usize,
-    out: &mut Vec<Definition>,
-) -> Result<(), Refusal>
-    requires { index < length slots.now.scopes }
-    ensures {
-        IfOk result λ _. Adds out.old out.new (HasScope id function.now slots.now index)
-    }
-{
-    let scope = slots.scope_id(index)?;
-    let recipe = recipes::scope_recipe(&function.generics, slots, index)?;
-
-    let all = mentions(function);
-    check_id(id, scope, &all)?;
-    check_among(&recipe.references, &all)?;
-
-    define_recipe(declared, scope, recipe, false, out)?;
-    Ok(())
+#[derive(Clone, Copy)]
+enum Error {
+    Missing(Missing),
+    Refused(Refusal),
 }
 
-#[never_panics]
-fn check_id(function: ItemId, scope: ItemId, all: &Vec<Mention>) -> Result<(), Refusal>
-    ensures { IfOk result λ _. function < scope × scope ≤ function + length all.now }
-{
-    let (first, own) = (function.to_bits(), scope.to_bits());
-    if own <= first || own - first > all.len() as u64 {
-        return Err(Refusal::Unproved);
+impl From<Missing> for Error {
+    #[total]
+    fn from(missing: Missing) -> Error {
+        Error::Missing(missing)
     }
-    Ok(())
 }
 
-#[never_panics]
-fn check_among(named: &Vec<Reference>, all: &Vec<Mention>) -> Result<(), Refusal>
-    ensures { IfOk result λ _. AreAmong all.now named.now (length named.now) }
-{
-    for index in 0..named.len() {
-        if !is_among(named[index], all) {
-            return Err(Refusal::Unproved);
+impl From<Refusal> for Error {
+    #[total]
+    fn from(refusal: Refusal) -> Error {
+        Error::Refused(refusal)
+    }
+}
+
+/// An object has all of its crate's functions first, and then its declarations.
+#[derive(Drop)]
+pub struct Definitions {
+    functions: Vec<Definition>,
+    declarations: Vec<Definition>,
+}
+
+impl Definitions {
+    #[never_panics]
+    pub fn new() -> Self {
+        Definitions {
+            functions: Vec::new(),
+            declarations: Vec::new(),
         }
     }
+
+    /// A function has its code, a thunk, a recipe and most often a descriptor.
+    #[never_panics]
+    fn make_room(&mut self, items: &[Part<'_>]) {
+        let (mut functions, mut declarations) = (0usize, 0usize);
+        for item in items {
+            functions = functions.saturating_add(item.functions.len());
+            declarations = declarations.saturating_add(item.declarations.len());
+        }
+        self.functions.reserve(functions.saturating_mul(4));
+        self.declarations.reserve(declarations);
+    }
+
+    #[never_panics]
+    pub fn into_parts(self) -> (Vec<Definition>, Vec<Definition>) {
+        let Definitions {
+            functions,
+            declarations,
+        } = self;
+        (functions, declarations)
+    }
+}
+
+/// Adds the items' definitions, and returns the position of each that it refuses.
+/// `callees` has each generic function that they call directly.
+#[never_panics]
+pub fn compile<'a, C: Context<'a>>(
+    items: &[Part<'_>],
+    callees: &[ItemId],
+    context: &mut C,
+    scratch: &mut Scratch,
+    out: &mut Definitions,
+) -> Result<Vec<(usize, Refusal)>, Missing>
+    ensures { IfOk result λ refused. All (λ it. it.0 < length items.now) refused }
+{
+    compile_alone(items, callees, context, scratch, out)
+}
+
+#[never_panics]
+fn compile_alone<'a, C: Context<'a>>(
+    items: &[Part<'_>],
+    callees: &[ItemId],
+    context: &mut C,
+    scratch: &mut Scratch,
+    out: &mut Definitions,
+) -> Result<Vec<(usize, Refusal)>, Missing>
+    ensures { IfOk result λ refused. All (λ it. it.0 < length items.now) refused }
+{
+    out.make_room(items);
+    let own = own_declarations(items);
+    let mut scope = Scope::new(&own, context.limits());
+    let mut layouts = Layouts::with_capacity(0);
+    compile_in(
+        items,
+        callees,
+        context,
+        &mut scope,
+        &mut layouts,
+        scratch,
+        out,
+    )
+}
+
+/// Compiles several lists of items in turn, and lays a type out once for them all. No declaration may
+/// change meanwhile.
+#[derive(Drop)]
+pub struct Series<'b> {
+    scope: Scope<'b>,
+    layouts: Layouts<'b>,
+    /// Near the limit on held types, the lists that are left are compiled alone.
+    is_full: bool,
+}
+
+impl<'b> Series<'b> {
+    /// `own` has the [`own_declarations`] of all the lists.
+    #[never_panics]
+    pub fn new(own: &'b [(ItemId, Item)], limits: CompilationConfig) -> Self {
+        Series {
+            scope: Scope::new(own, limits),
+            layouts: Layouts::with_capacity(0),
+            is_full: false,
+        }
+    }
+
+    /// Gives what [`compile`] would add, or `None` if that might be an error.
+    #[never_panics]
+    pub fn compile<'a: 'b, C: Context<'a>>(
+        &mut self,
+        items: &[Part<'_>],
+        callees: &[ItemId],
+        context: &mut C,
+        scratch: &mut Scratch,
+    ) -> Option<Definitions> {
+        if !self.is_full {
+            let (mut out, limits) = (Definitions::new(), context.limits());
+            let (scope, layouts) = (&mut self.scope, &mut self.layouts);
+            let refused = compile_in(
+                items, callees, context, scope, layouts, scratch, &mut out,
+            ).ok()?;
+            if refused.is_empty() && layouts.is_within_budget(limits) {
+                return Some(out);
+            }
+            self.is_full = true;
+        }
+        let mut out = Definitions::new();
+        let refused = compile_alone(items, callees, context, scratch, &mut out).ok()?;
+        refused.is_empty().then_some(out)
+    }
+}
+
+/// Those of items that have functions too.
+#[never_panics]
+pub fn own_declarations(items: &[Part<'_>]) -> Vec<(ItemId, Item)> {
+    let mut own = Vec::new();
+    for item in items {
+        if !item.functions.is_empty() {
+            for declaration in item.declarations {
+                own.push((
+                    declaration.id(),
+                    Item::from_packed(declaration.id(), declaration.item().clone()),
+                ));
+            }
+        }
+    }
+    own
+}
+
+#[never_panics]
+fn compile_in<'a: 'b, 'b, C: Context<'a>>(
+    items: &[Part<'_>],
+    callees: &[ItemId],
+    context: &mut C,
+    scope: &mut Scope<'b>,
+    layouts: &mut Layouts<'b>,
+    scratch: &mut Scratch,
+    out: &mut Definitions,
+) -> Result<Vec<(usize, Refusal)>, Missing>
+    ensures { IfOk result λ refused. All (λ it. it.0 < length items.now) refused }
+{
+    let closures = closure_signatures(items, callees, context, scope, layouts)?;
+    let signatures = signatures_of(callees, &closures, context)?;
+    let uncertain = uncertain_callees(callees, &closures, layouts.gave_up(), context)?;
+    if layouts.gave_up() {
+        layouts.clear();
+    }
+
+    let mut refused = Vec::new();
+    'items: for index in 0..items.len() {
+        let item = items[index];
+        let mut refusal = None;
+
+        for function in item.functions {
+            if calls_any(function, &uncertain) {
+                refusal = Some(Refusal::LargeType);
+                continue;
+            }
+            match compile_function(
+                function,
+                &signatures,
+                context,
+                scope,
+                layouts,
+                scratch,
+                &mut out.functions,
+            ) {
+                Ok(()) => {}
+                Err(Error::Refused(reason)) => refusal = Some(reason),
+                Err(Error::Missing(missing)) => return Err(missing),
+            }
+        }
+        for declaration in item.declarations {
+            let own = own_term(declaration.id());
+            load(
+                &laid_out_terms(&declaration.item().get(), own.as_slice()),
+                context,
+                scope,
+                layouts,
+            )?;
+            if layouts.gave_up() || !can_define(&declaration.item().get(), &*layouts, scratch) {
+                layouts.clear();
+                refusal = Some(Refusal::LargeType);
+                continue;
+            }
+            let outcome = compile_declaration(
+                declaration,
+                &*layouts,
+                scratch,
+                &mut out.declarations,
+            );
+            if let Err(reason) = outcome {
+                layouts.clear();
+                refusal = Some(reason);
+            }
+        }
+
+        if let Some(reason) = refusal {
+            refused.push((index, reason));
+        }
+    }
+    Ok(refused)
+}
+
+#[never_panics]
+fn compile_function<'a: 'b, 'b, C: Context<'a>>(
+    named: &Named<PackedFunction>,
+    signatures: &Signatures<'_>,
+    context: &mut C,
+    scope: &mut Scope<'b>,
+    layouts: &mut Layouts<'b>,
+    scratch: &mut Scratch,
+    out: &mut Vec<Definition>,
+) -> Result<(), Error> {
+    let (id, function) = (named.id(), named.item().get());
+    load(&function.generics, context, scope, layouts)?;
+    if layouts.gave_up() {
+        layouts.clear();
+        return Err(Error::Refused(Refusal::LargeType));
+    }
+
+    let interface = context
+        .own_header(id)
+        .map_or(Vec::new(), |it| encoding::to_bytes(it));
+    let declared = Declaration::new(Symbol::Function(id), named.name().clone(), interface);
+    define_loaded(&declared, id, function, &*layouts, signatures, scratch, out)?;
     Ok(())
 }
 
 #[never_panics]
-fn is_among(wanted: Reference, all: &Vec<Mention>) -> bool
-    ensures { result ≡ true → IsIn (Some wanted) all.now }
-{
-    for index in 0..all.len() {
-        if is_same(all[index], wanted) {
+fn define_loaded(
+    declared: &Declaration,
+    id: ItemId,
+    function: Function<'_>,
+    layouts: &Layouts<'_>,
+    signatures: &Signatures<'_>,
+    scratch: &mut Scratch,
+    out: &mut Vec<Definition>,
+) -> Result<(), Refusal> {
+    define_function(declared, id, &function, layouts, signatures, scratch, out)
+}
+
+/// The signatures of the callees that have no header.
+#[never_panics]
+fn closure_signatures<'a: 'b, 'b, C: Context<'a>>(
+    items: &[Part<'_>],
+    callees: &[ItemId],
+    context: &mut C,
+    scope: &mut Scope<'b>,
+    layouts: &mut Layouts<'b>,
+) -> Result<Vec<(ItemId, Signature)>, Missing> {
+    let mut closures = Vec::new();
+    for item in items {
+        for own in item.functions {
+            if callees.contains(&own.id()) && context.own_header(own.id()).is_none() {
+                closures.push((own.id(), own_signature(own, context, scope, layouts)?));
+            }
+        }
+    }
+    Ok(closures)
+}
+
+#[never_panics]
+fn signatures_of<'s, 'a: 's, C: Context<'a>>(
+    callees: &[ItemId],
+    closures: &'s [(ItemId, Signature)],
+    context: &mut C,
+) -> Result<Signatures<'s>, Missing> {
+    let mut signatures = Signatures::new();
+    for callee in callees {
+        signatures.insert(*callee, signature_of(*callee, closures, context)?);
+    }
+    Ok(signatures)
+}
+
+#[never_panics]
+fn signature_of<'s, 'a: 's, C: Context<'a>>(
+    callee: ItemId,
+    closures: &'s [(ItemId, Signature)],
+    context: &mut C,
+) -> Result<&'s Signature, Missing> {
+    for closure in closures {
+        if closure.0 == callee {
+            return Ok(&closure.1);
+        }
+    }
+    Ok(context.header(callee)?.signature())
+}
+
+/// The callees whose own code may expect another signature.
+#[never_panics]
+fn uncertain_callees<'a, C: Context<'a>>(
+    callees: &[ItemId],
+    closures: &[(ItemId, Signature)],
+    closures_gave_up: bool,
+    context: &mut C,
+) -> Result<Vec<ItemId>, Missing> {
+    let mut uncertain = Vec::new();
+    for &callee in callees {
+        let gave_up = if closures.iter().any(|it| it.0 == callee) {
+            closures_gave_up
+        } else {
+            context.header(callee)?.certain_signature().is_none()
+        };
+        if gave_up {
+            uncertain.push(callee);
+        }
+    }
+    Ok(uncertain)
+}
+
+#[never_panics]
+fn calls_any(function: &Named<PackedFunction>, callees: &[ItemId]) -> bool {
+    if callees.is_empty() {
+        return false;
+    }
+    for callee in x64_backend::generic_callees(&function.item().get()) {
+        if callees.contains(&callee) {
             return true;
         }
     }
@@ -116,234 +385,101 @@ fn is_among(wanted: Reference, all: &Vec<Mention>) -> bool
 }
 
 #[never_panics]
-fn is_same(found: Mention, wanted: Reference) -> bool
-    ensures { result ≡ true → found ≡ Some wanted }
-{
-    let Some(it) = found else { return false };
-    match (it, wanted) {
-        (Reference::Named(a), Reference::Named(b)) => return a.to_bits() == b.to_bits(),
-        (Reference::Impl(a), Reference::Impl(b)) => return a.to_bits() == b.to_bits(),
-        (Reference::Function(a), Reference::Function(b)) => return a.to_bits() == b.to_bits(),
-        _ => return false,
-    }
+fn own_signature<'a: 'b, 'b, C: Context<'a>>(
+    named: &Named<PackedFunction>,
+    context: &mut C,
+    scope: &mut Scope<'b>,
+    layouts: &mut Layouts<'b>,
+) -> Result<Signature, Missing> {
+    let function = named.item().get();
+    load(&function.generics, context, scope, layouts)?;
+    Ok(Signature::new(function.parameters.clone(), function.result, layouts))
 }
 
 #[never_panics]
-pub(crate) fn check_distinct(slots: &Slots) -> Result<(), Refusal>
-    ensures { IfOk result λ _. ScopesDiffer slots.now (length slots.now.scopes) }
-{
-    let count = slots.scope_count();
-    for index in 0..count {
-        let id = slots.scope_id(index)?;
-        check_first(slots, index, id)?;
-    }
-    Ok(())
+fn compile_declaration(
+    named: &Named<PackedDeclaration>,
+    layouts: &Layouts<'_>,
+    scratch: &mut Scratch,
+    out: &mut Vec<Definition>,
+) -> Result<(), Refusal> {
+    let (id, declaration) = (named.id(), named.item().get());
+    let declared = declare(Symbol::Recipe(id), named);
+    define_declaration(&declared, id, &declaration, layouts, scratch, out)
 }
 
+/// The linker compares a declaration's bytes, so an object that relied on an old layout doesn't link.
 #[never_panics]
-fn check_first(slots: &Slots, count: usize, id: ItemId) -> Result<(), Refusal>
-    requires { count ≤ length slots.now.scopes }
-    ensures { IfOk result λ _. IsFirst slots.now id count }
-{
-    for index in 0..count {
-        let other = slots.scope_id(index)?;
-        if other.to_bits() == id.to_bits() {
-            return Err(Refusal::Unproved);
+pub fn declare(symbol: Symbol, declaration: &Named<PackedDeclaration>) -> Declaration {
+    Declaration::new(
+        symbol,
+        declaration.name().clone(),
+        encoding::to_bytes(declaration.item()),
+    )
+}
+
+/// The declarations that have been read so far. It starts with the items' own closures.
+#[derive(Drop)]
+struct Scope<'b> {
+    items: HashMap<u64, &'b Item>,
+    limits: CompilationConfig,
+}
+
+impl<'b> Scope<'b> {
+    #[never_panics]
+    fn new(own: &'b [(ItemId, Item)], limits: CompilationConfig) -> Self {
+        let mut items = HashMap::new();
+        for closure in own {
+            items.insert(closure.0.to_bits(), &closure.1);
         }
+        Scope { items, limits }
     }
-    Ok(())
 }
 
-// ## The verdict
+/// A scope that asks the context for each declaration that it lacks.
+struct Asking<'s, 'a, 'b, C> {
+    scope: &'s mut Scope<'b>,
+    context: &'s mut C,
+    given: PhantomData<&'a Item>,
+}
 
-/// The program has all that the function's scopes name, and no item has an id that one of them may have.
-#[never_panics]
-pub(crate) fn check(
-    sides: &Sides<'_>,
-    id: ItemId,
-    function: &Function<'_>,
-) -> Result<(), BuildError>
-    requires { IsPlaced sides.now }
-    ensures {
-        IfOk result λ _.
-          CoversScopes sides.now id (mentions_of function.now) (length (mentions_of function.now))
+/// A derive would bound every parameter.
+impl<'s, 'a, 'b, C> Drop for Asking<'s, 'a, 'b, C> {
+    fn drop(&mut self);
+}
+
+impl<'s, 'a: 'b, 'b, C: Context<'a>> Items<'b> for Asking<'s, 'a, 'b, C> {
+    fn get(&mut self, id: ItemId) -> Option<&'b Item>
+        total_if { (it : _) (id : _) → C-Items.get-total_if this-call it id }
+        panics_only_if { bounds-panic }
+    {
+        if let Some(item) = self.scope.items.get(&id.to_bits()) {
+            return Some(*item);
+        }
+        let item = self.context.get(id)?;
+        self.scope.items.insert(id.to_bits(), item);
+        Some(item)
     }
-{
-    let all = mentions(function);
-    for index in 0..all.len() {
-        check_one(sides, id, index, all[index])?;
+
+    fn limits(&self) -> CompilationConfig
+        total_if { ⊤ }
+        panics_only_if { bounds-panic }
+    {
+        self.scope.limits
     }
-    Ok(())
 }
 
 #[never_panics]
-fn check_one(sides: &Sides<'_>, id: ItemId, index: usize, it: Mention) -> Result<(), BuildError>
-    requires { IsPlaced sides.now }
-    ensures is_new { IfOk result λ _. IsNew sides.now (id + 1 + index) }
-    ensures is_met { IfOk result λ _. IsMet sides.now it }
-{
-    let Some(next) = after(id, index) else {
-        return Err(BuildError::SameId(id));
+fn load<'a: 'b, 'b, C: Context<'a>>(
+    generics: &Generics<'_>,
+    context: &mut C,
+    scope: &mut Scope<'b>,
+    layouts: &mut Layouts<'b>,
+) -> Result<(), Missing> {
+    let mut asking = Asking {
+        scope,
+        context,
+        given: PhantomData,
     };
-    if !present::is_new(sides, next) {
-        return Err(BuildError::SameId(next));
-    }
-
-    let Some(named) = it else { return Ok(()) };
-    if !is_met(sides, named) {
-        return Err(BuildError::Missing(id_of(named)));
-    }
-    Ok(())
-}
-
-#[never_panics]
-fn is_met(sides: &Sides<'_>, named: Reference) -> bool
-    requires { IsPlaced sides.now }
-    ensures { result ≡ true → IsMet sides.now (Some named) }
-{
-    match named {
-        Reference::Function(id) if !sides.has_all_code => present::is_kept(sides, id),
-        Reference::Function(id) => present::has_thunk(sides, id),
-        _ => present::has(sides, named),
-    }
-}
-
-#[never_panics]
-pub fn after(id: ItemId, index: usize) -> Option<ItemId>
-    ensures { IfSome result λ it. it ≡ id + 1 + index }
-{
-    let bits = id.to_bits();
-    if index as u64 >= u64::MAX - bits {
-        return None;
-    }
-    Some(ItemId::from_bits(bits + 1 + index as u64))
-}
-
-#[never_panics]
-fn id_of(it: Reference) -> ItemId {
-    match it {
-        Reference::Named(id)
-        | Reference::Impl(id)
-        | Reference::Function(id)
-        | Reference::Thunk(id)
-        | Reference::Descriptor(id)
-        | Reference::Static(id) => id,
-    }
-}
-
-// ## What the scopes name
-
-/// The items that the verdict will look for.
-#[never_panics]
-pub(crate) fn add_ids(function: &Function<'_>, out: &mut Vec<ItemId>) {
-    for it in mentions(function) {
-        if let Some(named) = it {
-            out.push(id_of(named));
-        }
-    }
-}
-
-/// It is empty if the function has none.
-#[never_panics]
-pub fn mentions(function: &Function<'_>) -> Vec<Mention>
-    ensures { result ≡ mentions_of function.now }
-{
-    let mut all = Vec::new();
-    add_body(function.body.clone(), &mut all);
-    if all.len() == 0 {
-        return all;
-    }
-
-    add_heads(function.generics.terms.clone(), &mut all);
-    all
-}
-
-#[never_panics]
-fn add_body(body: Body<'_>, out: &mut Vec<Mention>)
-    ensures { out.new ≡ out.old ++ mentions_in false (body_of body) }
-{
-    let mut walk = Preorder::new(body, false);
-    while let Some((statement, is_inside)) = walk.next() {
-        add_statement(statement, is_inside, &mut walk, out);
-    }
-}
-
-/// Leaves the statements inside it to the walk.
-#[never_panics]
-fn add_statement<'a>(
-    statement: Statement<'a>,
-    is_inside: bool,
-    walk: &mut Preorder<'a, bool>,
-    out: &mut Vec<Mention>,
-)
-    ensures {
-        out.new ++ mentions_by (tagged_left walk.new)
-        ≡ out.old
-          ++ mentions_by ((statement_of statement, is_inside) ∷ tagged_left walk.old)
-    }
-{
-    match statement {
-        Statement::Assign(_, Rvalue::FunctionPointer(name)) => add_name(name, is_inside, true, out),
-        Statement::Call(_, name, _) => add_name(name, is_inside, false, out),
-        Statement::WithWitness(_, _, terms, _, body) => {
-            out.push(None);
-            add_heads(terms, out);
-            walk.enter(&Statement::Block(body), true);
-        }
-        Statement::WithStorage(..)
-        | Statement::Cond(..)
-        | Statement::Switch(..)
-        | Statement::Block(_)
-        | Statement::Loop(_) => walk.enter(&statement, is_inside),
-        _ => {}
-    }
-}
-
-/// A call of a function with no generic arguments needs nothing of it but its code.
-#[never_panics]
-fn add_name(name: FunctionRef<'_>, is_inside: bool, is_pointer: bool, out: &mut Vec<Mention>)
-    ensures {
-        out.new ≡ out.old
-          ++ name_mentions is_inside is_pointer (function_ref_of name)
-    }
-{
-    if let FunctionRef::Function(id, arguments) = name {
-        push_if(is_wanted(is_inside, is_pointer, arguments.len()), id, out);
-    }
-}
-
-#[never_panics]
-fn is_wanted(is_inside: bool, is_pointer: bool, count: usize) -> bool
-    ensures { result ≡ is_wanted is_inside is_pointer count }
-{
-    is_inside & (is_pointer | (count > 0))
-}
-
-#[never_panics]
-fn push_if(test: bool, id: ItemId, out: &mut Vec<Mention>)
-    ensures { out.new ≡ out.old ++ cond test [ Some (Reference.Function id) ] [] }
-{
-    if test {
-        out.push(Some(Reference::Function(id)));
-    }
-}
-
-#[never_panics]
-fn add_heads<'a>(mut terms: List<'a, Term<'a>>, out: &mut Vec<Mention>)
-    ensures { out.new ≡ out.old ++ gather head_mentions (map term_of terms) }
-{
-    while let Some(term) = terms.next() {
-        add_head(term, out);
-    }
-}
-
-#[never_panics]
-fn add_head(term: Term<'_>, out: &mut Vec<Mention>)
-    ensures { out.new ≡ out.old ++ head_mentions (term_of term) }
-{
-    match term {
-        Term::Named(id, _) => out.push(Some(Reference::Named(id))),
-        Term::Impl(id, _) => out.push(Some(Reference::Impl(id))),
-        _ => {}
-    }
+    layouts.load(generics, &mut asking)
 }

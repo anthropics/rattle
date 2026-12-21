@@ -1,17 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: an alignment is a power of two, up to 4096
+ --> alignments.rs:4:8
+  |
+4 | #[repr(align(3))]
+  |        ^^^^^^^^
 
-#[repr(align(3))]
-struct Odd(u8);
+error: an alignment is a power of two, up to 4096
+ --> alignments.rs:7:8
+  |
+7 | #[repr(align(8192))]
+  |        ^^^^^^^^^^^
 
-#[repr(align(8192))]
-struct Large(u8);
+error: not supported yet: a `repr` other than a struct's `C`, `transparent` or `align`, or an enum's integer type of up to 64 bits
+  --> alignments.rs:10:8
+   |
+10 | #[repr(align(8))]
+   |        ^^^^^^^^
 
-#[repr(align(8))]
-enum Either {
-    Left,
-    Right,
-}
+error: `transparent` has to be the only `repr`, and all fields but one have to be `()` or `PhantomData`
+  --> alignments.rs:16:8
+   |
+16 | #[repr(transparent, align(8))]
+   |        ^^^^^^^^^^^
 
-#[repr(transparent, align(8))]
-struct Both(u8);
+found 4 errors

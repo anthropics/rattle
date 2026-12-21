@@ -1,226 +1,337 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The refusals of a module that stands as judged. Its line in the record (`crate::judged`) says them, in place of the `skipped` line of its file's head, and so
-//! they hold under the line's deep mark: the build, the limits, and the texts of all that the module reaches.
+//! One of the records by which a run lets roots stand ([`Front::sources`]).
 
 use super::*;
-use crate::artifact::{Head, Says};
-use crate::wire::Wire;
 
-pub(crate) struct KeptRefusals {
-    /// the `head` line of the checked file that was written with them
-    head: Vec<u8>,
-    /// the reports of all that was not admitted, as they stood when the check was over
-    pub rows: Vec<DeclReport>,
+/// A record that the run goes by, and what it has found there.
+pub(super) struct Source {
+    pub(super) record: std::sync::Arc<Record>,
+    /// the key under which its lines count
+    pub(super) key: Digest,
+    /// [`Line::under`], as this run would state it under that key
+    pub(super) with_tables: Digest,
+    /// `None`: the run's own record. `Some(dir)`: the record in `dir` of the other kind of run. A line of such a record counts only if nothing that its module reaches has a hole or
+    /// was left unadmitted, and only over a file in `dir`: [`Source::lets_stand`].
+    pub(super) lent: Option<std::path::PathBuf>,
+    pub(super) found: Found,
+    /// by its numbers: whether the name is a root's
+    pub(super) is_root: Vec<bool>,
+    /// the number that it has for the root in hand, if it knows the name
+    pub(super) in_hand: Option<u32>,
+    /// the roots are to be printed, so they are filled anew
+    pub(super) roots_are_made: bool,
+    /// the modules that stand by it, by its numbers: roots, and the lower modules that [`Front::stands_below`] has found to stand or hold
+    pub(super) standing: Vec<u32>,
+    /// those of them that stand as parts, or over hashed files of the lower steps
+    pub(super) of_the_steps: Vec<u32>,
+    /// what their lines say, for those whose lines say anything
+    pub(super) says: crate::hash::Map<u32, Said>,
+    /// by its numbers: whether [`Source::leads_to`] has met the name
+    led_to: Vec<bool>,
+    /// by its numbers: the name, once a report has it among those walked
+    shared: Vec<Option<std::sync::Arc<str>>>,
+    /// where their checked files lie; a part lies nowhere by itself
+    pub(super) at: crate::hash::Map<u32, Option<below::ReadFrom>>,
 }
 
-crate::wire!(struct KeptRefusals { head, rows });
-
-/// What such a saying begins with. The bytes follow, a character for each: eight for [`room`], the value, and eight for a checksum.
-const MARK: &str = "kept ";
-
-/// The note on a kept refusal at the step limit.
-pub(crate) const MET_EARLIER: &str = "an earlier check met this limit, and antt did not try again: nothing that the declaration reaches has changed. To try again, check without the cache, or under a higher step limit";
-
-fn sum(bytes: &[u8]) -> [u8; 8] {
-    let mut sum = crate::checksum::Xxh64::new();
-    sum.update(bytes);
-    sum.finish().to_le_bytes()
-}
-
-/// How much room the process's address-space limit leaves a term arena. No key holds it. A display that meets it says less, so words serve no run with more room than their maker's.
-pub(crate) fn room() -> u64 {
-    antt_terms::syntax::ArenaCapacity::for_this_process().nodes as u64
-}
-
-/// `value` as a line says it, behind `mark`.
-fn said_as<T: Wire>(mark: &str, value: &T) -> Option<String> {
-    let bytes = [&room().to_le_bytes()[..], &crate::wire::bytes_of(value)?].concat();
-    let bytes = bytes.iter().copied().chain(sum(&bytes)).map(char::from);
-    Some(mark.chars().chain(bytes).collect())
-}
-
-fn read_as<T: Wire>(mark: &str, saying: &str) -> Option<T> {
-    let bytes = (saying.strip_prefix(mark)?.chars()).map(|c| u8::try_from(c).ok());
-    let bytes = bytes.collect::<Option<Vec<u8>>>()?;
-    let (bytes, stated) = bytes.split_last_chunk::<8>()?;
-    let (made_in, value) = bytes.split_first_chunk::<8>()?;
-    let holds = sum(bytes) == *stated && u64::from_le_bytes(*made_in) >= room();
-    holds.then(|| crate::wire::value_of(value))?
-}
-
-/// What stopped a root before its first declaration. Such a module has no checked file, so its line says all that its report has.
-pub(super) struct KeptStop {
-    /// the paths that led to no module that could be had, and the children that it declares: each run asks about them again ([`super::what_is_at`])
-    pub lost: Vec<String>,
-    pub stopped: ElabError,
-    pub walked: Vec<crate::scope::Walked>,
-    pub handles: Vec<crate::span::Handle>,
-}
-
-crate::wire!(struct KeptStop { lost, stopped, walked, handles });
-
-const STOPPED: &str = "stopped ";
-
-impl KeptStop {
-    pub(super) fn read(says: Option<[&str; crate::artifact::SAID]>) -> Option<KeptStop> {
-        read_as(STOPPED, says?[6])
-    }
-
-    /// What the line of `report`'s module says. `None`: the report has more than that, or the error cannot be read back.
-    pub(super) fn saying(report: &ModuleReport, lost: Vec<String>) -> Option<Says> {
-        let nothing_else = report.decls.is_empty()
-            && report.caught.is_empty()
-            && report.unused.is_empty()
-            && report.header_warnings.is_empty()
-            && report.rests_on.is_empty();
-        let kept = KeptStop {
-            lost,
-            stopped: report.stopped.clone().filter(|_| nothing_else)?,
-            walked: report.walked.clone(),
-            handles: report.handles.clone(),
-        };
-        let mut says = Says::default();
-        says[6] = said_as(STOPPED, &kept)?;
-        read_as::<KeptStop>(STOPPED, &says[6]).map(|_| says)
-    }
-}
-
-impl KeptRefusals {
-    pub(crate) fn is_said_by(saying: &str) -> bool {
-        saying.starts_with(MARK)
-    }
-
-    pub(crate) fn read(saying: &str) -> Option<KeptRefusals> {
-        read_as(MARK, saying).filter(|kept: &KeptRefusals| !kept.rows.is_empty())
-    }
-
-    /// Whether the checked file that begins with `file` is the one that they were written with.
-    pub(in crate::session) fn go_with(&self, file: &[u8]) -> bool {
-        crate::artifact::seal_of(file) == Some(&self.head)
-    }
-
-    /// Of a file that a lower step of a build wrote, and that this check cannot make again ([`crate::carried`]): the names that it states as refused, without the words, and what was skipped.
-    pub(in crate::session) fn of_a_lower_step(head: Head<'_>, src: &str) -> Option<KeptRefusals> {
-        let mut rows = head.skipped_rows(src).ok()?;
-        rows.extend(head.refused().iter().map(|name| {
-            let (kind, at) = (crate::report::DeclKind::Definition, Span::default());
-            let mut row = DeclReport::new(name.clone(), kind, at, Status::Rejected);
-            let why = crate::matter::scope::Finding::RefusedInALowerStep;
-            row.errors.push(ElabError::of(at, why));
-            row
-        }));
-        let head = Vec::new();
-        Some(KeptRefusals { head, rows })
-    }
-
-    /// The refusals of `report` as a line says them. `None`: one of them cannot be read back, or a declaration that was not admitted, or that the file states as refused (`refused`), would come back with no row.
-    fn saying(
-        report: &ModuleReport,
-        (file, refused): (&[u8], &[String]),
-        allow_holes: bool,
-    ) -> Option<String> {
-        let amiss = report.decls.iter().filter(|d| !is_filed(d, allow_holes));
-        let rows = amiss.map(|d| {
-            let mut row = DeclReport {
-                reused: true,
-                record: RecordUse::NotAsked,
-                counters: DeclCounters {
-                    elab_micros: 0,
-                    kernel_micros: 0,
-                    ..d.counters
-                },
-                ..d.clone()
-            };
-            let told = row.notes.iter().any(|(_, words)| words == MET_EARLIER);
-            if !told && row.errors.iter().any(ElabError::at_a_limit) {
-                row.note(Note::new(row.span, NoteKind::WhichRunIsTold, MET_EARLIER));
+/// Where the checked file lies of which `line` speaks, the line of the module `name`. `lent`, `is_root`: as in [`Source`]; `also_below`: as in [`Source::lets_stand`]. `found`: [`Found::lies`].
+pub(super) fn lies_at(
+    line: &crate::judged::Rest<'_>,
+    name: &str,
+    (lent, is_root, also_below): (Option<&std::path::Path>, bool, bool),
+    (now, found): (&Now, Option<below::ReadFrom>),
+) -> Option<below::ReadFrom> {
+    let cache = &now.places.0;
+    let look = || (now.met_first(name, also_below)).filter(|(_, bytes)| *bytes == line.bytes);
+    (found.filter(|_| also_below).or_else(|| Some(look()?.0)))
+        // (A line says whether its file lay beside its record or below. One beside it must lie there still, with the seal that was judged: a file of another text and of the very length may
+        // lie elsewhere. A module that is no root stands only over a file below this run's directory. A file below is another run's or build step's, which may have made it anew: it must have that
+        // seal too. Of a line that goes by its head the walk has asked.)
+        .filter(|at| {
+            let beside = lent.map_or(!at.lies_below(), |dir| at.lies_in(dir, name));
+            let has_the_sum = || line.sum.is_some_and(|sum| at.is_marked(sum));
+            match line.below {
+                None => beside && (is_root || at.lies_below()) && has_the_sum(),
+                Some(_) if beside || !at.lies_below() => false,
+                Some(_) if is_root => lent.is_none() && has_the_sum(),
+                Some(mark) => line.by_its_head || at.is_marked(mark),
             }
-            row
-        });
-        let kept = KeptRefusals {
-            head: crate::artifact::seal_of(file)?.to_vec(),
-            rows: rows.collect(),
-        };
-        let saying = said_as(MARK, &kept)?;
-        let back = KeptRefusals::read(&saying)?.rows;
-        let back: crate::hash::TextSet<&str> = back.iter().map(|d| &*d.name).collect();
-        let refused: crate::hash::TextSet<&str> = refused.iter().map(String::as_str).collect();
-        (report.decls.iter())
-            .filter(|d| refused.contains(&*d.name) || !(d.status == Status::Admitted || d.assumed))
-            .all(|d| back.contains(&*d.name))
-            .then_some(saying)
-    }
+        })
+        // (A file in part, or one over such a file, may lie at the module's second place.)
+        .or_else(|| {
+            let in_part = (line.says).is_some_and(|says| !matches!(says[6], "" | "[]"));
+            let may = now.second_places && (in_part || line.over_in_part);
+            let at = may.then(|| below::ReadFrom::second_place(cache, name))?;
+            (at.length().ok()? == Some(line.bytes) && at.is_marked(line.sum?)).then_some(at)
+        })
 }
 
-/// Of the line of `report`'s module, whose checked file begins with `file`: whether it is marked to be visited, and what it says. `said`: what the head gives.
-pub(super) fn on_the_line(
-    report: &ModuleReport,
-    (head, file): (Head<'_>, &[u8]),
-    said: Option<Says>,
-    allow_holes: bool,
-) -> (bool, Option<Says>) {
-    if head.refused().is_empty() {
-        return (false, said);
+impl Source {
+    /// `tables`: the marks of [`CheckOptions::passes`].
+    pub(super) fn over(
+        record: Record,
+        (key, tables): (Digest, &[String]),
+        lent: Option<std::path::PathBuf>,
+    ) -> Source {
+        let (n, mut h) = (record.names(), antt_text::hash::Sha256::new());
+        h.bytes(&key.0);
+        tables.iter().for_each(|mark| h.str(mark));
+        Source {
+            record: record.into(),
+            key,
+            with_tables: h.finish(),
+            lent,
+            found: Found {
+                met: vec![0; n],
+                holds: vec![None; n],
+                deep: vec![None; n],
+                over_a_hole: vec![false; n],
+                lies: Default::default(),
+                fixed: vec![None; n],
+                open: Vec::new(),
+            },
+            is_root: vec![false; n],
+            in_hand: None,
+            roots_are_made: false,
+            standing: Vec::new(),
+            of_the_steps: Vec::new(),
+            says: Default::default(),
+            led_to: vec![false; n],
+            shared: vec![None; n],
+            at: Default::default(),
+        }
     }
-    // (A file that does not know all that its check looked at may rest on something that the mark does not hold.)
-    let saying = (head.knows_what_it_read())
-        .then(|| KeptRefusals::saying(report, (file, head.refused()), allow_holes))
-        .flatten();
-    let Some(saying) = saying else {
-        return (true, said);
-    };
-    let mut says = said.unwrap_or_else(|| {
-        let mut nothing = Says::default();
-        let handles = report.handles.iter().map(|h| h.0.to_string());
-        (nothing[0], nothing[5]) = ("[]".into(), "[]".into());
-        nothing[3] = handles.collect::<Vec<_>>().join(" ");
-        nothing
-    });
-    says[6] = saying;
-    (false, Some(says))
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A file that does not know all that its check looked at may rest on what no mark holds. So its refusals are not kept, and its module is visited in every run.
-    #[test]
-    fn a_file_that_does_not_know_what_it_read_keeps_no_refusals() {
-        let dir = std::env::temp_dir().join(format!("antt-kept-unowned-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let cache = Cache {
-            dir: dir.clone(),
-            threads: 0,
-        };
-        let place = cache.path_of("M");
-        let checked = antt_terms::with_large_stack(move |stack| {
-            let text = (
-                "M".to_string(),
-                "abbrev pub bad : Type 0\nbad = Type 0\n".to_string(),
-            );
-            let opts = CheckOptions {
-                cache: Some(cache),
-                ..CheckOptions::on(stack)
+    /// [`Found::walk`], and [`Source::bind`] of each line of the own record whose deep mark comes out. (A lent line is bound when something goes by it.)
+    pub(super) fn walk(&mut self, k: u32, now: &mut Now, resolve: &mut Resolve<'_>) {
+        self.found.walk(k, &self.key, &self.record, now, resolve);
+        for at in 0..self.found.open.len() {
+            let k = self.found.open[at];
+            // (The lower come first. So a line that cannot be bound shows by its edges, and no later call walks down to find that out.)
+            let cannot = |it: (u32, Edge)| {
+                it.1 != Edge::Child && self.found.fixed[it.0 as usize] == Some(false)
             };
-            let mut texts = MemoryModules(crate::hash::Map::from_iter([text]));
-            check_modules(&["M".to_string()], &mut texts, opts).expect("the session opens")
+            if self.lent.is_none() && self.unmoved(k) {
+                self.bind(k, now);
+            } else if !self.may_have_its_id(k, now) || self.record.edges(k).any(cannot) {
+                self.found.fixed[k as usize] = Some(false);
+            }
+        }
+        self.found.open.clear();
+    }
+
+    /// False: `k` has no line, has another id than its line states, or is yet to be filled for a print.
+    fn may_have_its_id(&self, k: u32, now: &Now) -> bool {
+        let is = now.ids.of(self.record.name(k));
+        let is_made = self.roots_are_made && self.is_root[k as usize];
+        (self.record.content(k)).is_some_and(|was| is.map_or(!is_made, |it| it.id() == was))
+    }
+
+    /// A LINE IS BELIEVED WITH ALL THAT IT LEADS TO: `k` and each module beneath it get the ids that their lines state. False, and none gets one: not all of them may ([`Source::may_have_its_id`]).
+    /// Ask it only of a line whose deep mark has come out: then the lines beneath state what its judge held.
+    pub(super) fn bind(&mut self, k: u32, now: &mut Now) -> bool {
+        if let Some(known) = self.found.fixed[k as usize] {
+            return known;
+        }
+        let (mut new, mut todo, mut all) = (Vec::new(), vec![k], true);
+        while let Some(k) = todo.pop().filter(|_| all) {
+            if let Some(known) = self.found.fixed[k as usize] {
+                all = known;
+                continue;
+            }
+            self.found.fixed[k as usize] = Some(true);
+            new.push(k);
+            all = self.may_have_its_id(k, now);
+            let edges = self.record.edges(k).filter(|it| it.1 != Edge::Child);
+            todo.extend(edges.map(|it| it.0));
+        }
+        for to in new {
+            self.found.fixed[to as usize] = (all || to == k).then_some(all);
+            let stated = self.record.content(to).filter(|_| all);
+            _ = stated.map(|it| now.ids.fix(self.record.name(to), it));
+        }
+        all
+    }
+
+    /// Whether the root in hand, `name`, stands by this record; if so, it is noted. `also_below`: it may stand over a file in a directory below. A root may under `--allow-holes` alone, since a host may keep
+    /// what such runs check in a directory of its own, over that of the runs without the flag.
+    pub(super) fn lets_stand(
+        &mut self,
+        name: &str,
+        now: &mut Now,
+        also_below: bool,
+        resolve: &mut Resolve<'_>,
+    ) -> bool {
+        let Some(k) = self.in_hand else {
+            return false;
+        };
+        self.walk(k, now, resolve);
+        let record = &self.record;
+        let deep = self.found.deep[k as usize];
+        #[cfg(test)]
+        let deep = match EVERY_LINE_HOLDS.get() && self.found.holds[k as usize] == Some(true) {
+            true => record.deep(k),
+            false => deep,
+        };
+        let line = record.rest(k).filter(|line| {
+            deep.is_some()
+                && deep == record.deep(k)
+                && !line.visited
+                && line.under.is_none_or(|it| it == self.with_tables)
+                // (On the road without the flag a declaration with a hole is not admitted. So all that reaches one is there in part, over a file in part, or without a line; and a line
+                // that is none of these says that nothing which its module reaches has a hole or a refusal. Under the flag a hole stands on its module's line. Of a module that reaches neither, a run says the same with the flag and without it.)
+                && !(self.lent.is_some() && (line.over_in_part || self.found.over_a_hole[k as usize]))
         });
-        let report = checked.module("M").expect("reported");
-        let file = std::fs::read(&place).expect("written");
-        let (line, marked) = ("--@ reaches ", "--@ unowned\n--@ reaches ");
-        let at = (file.windows(line.len())).position(|w| w == line.as_bytes());
-        let at = at.expect("the line");
-        let forged = [&file[..at], marked.as_bytes(), &file[at + line.len()..]].concat();
-        let forged = crate::artifact::resealed(&forged).expect("a body line");
-        let visited = [&file, &forged].map(|bytes| {
-            let head = crate::artifact::head_of(&bytes[..]).expect("it reads");
-            let head = crate::artifact::HeadAlone::parse(&head).expect("a head");
-            on_the_line(report, (head.head(), bytes), None, false).0
+        // (a root that was stopped has no file, and a line that is lent says nothing of it)
+        if line
+            .as_ref()
+            .is_some_and(|line| KeptStop::read(line.says).is_some())
+        {
+            let counts = self.lent.is_none() && self.is_root[k as usize];
+            let said = counts.then(|| Found::said((k, true), record, now, resolve));
+            let Some(said) = said.flatten().flatten().filter(|_| self.is_as_stated(k)) else {
+                return false;
+            };
+            self.says.insert(k, said);
+            self.standing.push(k);
+            return true;
+        }
+        // (And a file of the length of its checked file is to lie where this run would take that from: a caller may gather the files by the modules' names, or by where a report says
+        // that they lie. Another run may have written there since the line was made.)
+        let by_its_head = line.as_ref().is_some_and(|line| line.by_its_head);
+        let Some(at) = line.and_then(|line| {
+            // (the sums of the parts are in the key)
+            if !self.is_root[k as usize] && is_absent(name, resolve) {
+                return Some(None);
+            }
+            let whose = (self.lent.as_deref(), self.is_root[k as usize], also_below);
+            lies_at(&line, name, whose, (now, self.found.lies.remove(&k))).map(Some)
+        }) else {
+            return false;
+        };
+        // (What its line says is read here, before the loop: a root whose line cannot be read is asked for.)
+        match Found::said((k, self.is_root[k as usize]), record, now, resolve) {
+            None => return false,
+            // (a lent line of a module that was not admitted whole)
+            Some(Some(said)) if self.lent.is_some() && !said.skipped.is_empty() => return false,
+            Some(said) if self.bind(k, now) => self.says.extend(said.map(|said| (k, said))),
+            Some(_) => return false,
+        }
+        let a_steps = |at: &below::ReadFrom| at.is_a_steps(&now.plain, name);
+        (self.of_the_steps).extend((!by_its_head && at.as_ref().is_none_or(a_steps)).then_some(k));
+        self.standing.push(k);
+        self.at.insert(k, at);
+        true
+    }
+
+    /// The modules that are no roots and to which the lines of `todo` lead, but for those that an earlier call gave. (A root leads on by itself, and so does a module of the graph.)
+    pub(super) fn leads_to(&mut self, mut todo: Vec<u32>, graph: &ByName) -> Vec<String> {
+        let mut all = Vec::new();
+        while let Some(k) = todo.pop() {
+            for (to, _) in self.record.edges(k).filter(|(_, edge)| edge.fetches()) {
+                if !self.is_root[to as usize]
+                    && !std::mem::replace(&mut self.led_to[to as usize], true)
+                {
+                    let name = self.record.name(to);
+                    todo.extend((!graph.contains_key(name)).then_some(to));
+                    all.push(name.to_string());
+                }
+            }
+        }
+        all
+    }
+
+    /// `standing`, each after those on its line.
+    pub(super) fn standing_from_below(&self) -> Vec<u32> {
+        let (mut met, mut all) = (vec![false; self.record.names()], Vec::new());
+        for &root in &self.standing {
+            let mut stack = vec![(root, 0)];
+            while let Some((k, next)) = stack.pop() {
+                if next == 0 && std::mem::replace(&mut met[k as usize], true) {
+                    continue;
+                }
+                match self.record.edge(k, next) {
+                    Some((to, _)) => {
+                        stack.push((k, next + 1));
+                        stack.extend(self.at.contains_key(&to).then_some((to, 0)));
+                    }
+                    None => all.push(k),
+                }
+            }
+        }
+        all
+    }
+
+    /// The report of the module `k`, which stands, but for its file's number and what goes by the call. `last`: nobody asks for it again,
+    /// so the text and what the line says are moved out. Else they are copied, since the visit that asked can still fail.
+    pub(super) fn report(
+        &mut self,
+        k: u32,
+        now: &mut Now,
+        last: bool,
+        resolve: &mut Resolve<'_>,
+    ) -> Option<ModuleReport> {
+        let record = &self.record;
+        let name = record.name(k);
+        let crate::judged::Rest {
+            library,
+            declarations,
+            items,
+            over_in_part,
+            ..
+        } = record.rest(k)?;
+        let mut report = ModuleReport::new(name.to_string());
+        report.asked_for = self.is_root[k as usize];
+        report.library = library.map(str::to_string);
+        // What was handed over, if anything was: where the mark had to be summed; and where the run has something to say of the module, whose places are places of its text. Of any other
+        // module only this is said: which plug-in made it ([`crate::plugin::behind`]).
+        let (text, said) = match last {
+            true => (now.texts.remove(name), self.says.remove(&k)),
+            false => (now.texts.get(name).cloned(), self.says.get(&k).cloned()),
+        };
+        let text = text.or_else(|| {
+            let a_text = resolve.plugins().leave_to_a_file(name);
+            a_text.then(|| resolve.read(name).ok())?
         });
-        assert_eq!(visited, [false, true]);
-        let _ = std::fs::remove_dir_all(&dir);
+        match text {
+            Some(text) => {
+                (report.path, report.plugin) = (text.path, text.plugin);
+                report.src = text.src.clone();
+            }
+            None => report.plugin = resolve.plugins().unread(name),
+        }
+        let (mut notes, mut in_part) = (Vec::new(), false);
+        if let Some(mut said) = said {
+            notes = said.notes;
+            report.unused = said.unused;
+            report.header_warnings = said.warnings;
+            report.tactic_calls = said.tactic_calls;
+            report.walked = said.walked;
+            report.handles = said.handles;
+            in_part = !said.skipped.is_empty();
+            crate::incr::reuse::with_their_refusals(&mut said.holes, &mut said.skipped);
+            report.decls = said.axioms;
+            report.rests_on = said.rests_on;
+            report.decls.extend(said.skipped);
+            report.decls.extend(said.holes);
+            crate::incr::reuse::with_what_they_rest_on(&mut report.decls, said.resting);
+            report.stopped = said.stopped;
+        }
+        if report.stopped.is_some() {
+            return Some(report);
+        }
+        let walked = record.walked(k).map(|(to, at, by)| {
+            let module = self.shared[to as usize].get_or_insert_with(|| record.name(to).into());
+            let module = module.clone();
+            crate::scope::Walked { module, at, by }
+        });
+        report.walked = walked.collect();
+        report.origin = taken_from(in_part, items, declarations, notes);
+        report.over_a_file_in_part = over_in_part;
+        report.checked_file = CheckedFile::Held(crate::artifact::Validity::StandsAsJudged);
+        report.checked_file_at = self.at.get(&k).and_then(|at| Some(at.as_ref()?.told()));
+        Some(report)
     }
 }

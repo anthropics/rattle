@@ -1,85 +1,157 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What fits before a call that keeps the values still fits after it.
+-- Values that have been computed stay so, and the code that follows needs no others.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.flat.specs.Internal.Code.Handle use Handle, tables_in
-from Rattle.flat.specs.Internal.Code.Sized use
-    IsFitting, KeepsValues, MayPass, OperandExists, SameText, TablesFit, row_total
-from Rattle.flat.specs.Lemmas.Readers.Code.Ranges.Fitting use
-    can_still_read, first_exists, fits_then, listed_exists, second_exists
-from Rattle.flat.specs.Types.FromCodeReader use Reader
-from Rattle.specializer.specs.Internal.Tables use op_of
-from Rattle.specializer.types use code-Instruction as Instruction
-from Rattle.specializer_rules.specs.Building use has_list
-from RattleLemmas.Tests use IsTrue
-from RattleSpecializer.Code use reads_a, reads_b
-from native.List use get_or
-from std.Bool use false, true
-from std.Path use refl, ◌∙◌, ◌≡◌
+from Prim.Native.Nat use suc, ℕ, ◌-◌, ◌<◌, ◌^◌
+from Rattle.flat.specs.Internal.Code.Made use AreLanded, AreMade, IsMade, MayLand, StayMade
+from Rattle.flat.specs.Internal.Code.Reading use missing
+from Rattle.flat.types use data-Datum as Datum, from_code-Owner as Owner
+from Rattle.specializer.specs.Types.CodeStore use Store
+from Rattle.specializer_passes.specs.Lemmas.Needed use
+    holds_in_arm, holds_more, holds_next, holds_past_arm, holds_past_exit
+from Rattle.specializer_passes.specs.Needed use IsCaseOf, falls_through
+from Rattle.specializer_passes.specs.Nested use IsEnd, c_at, op_at
+from Rattle.specializer_rules.specs.Building use can_be_read
+from RattleLemmas.Proofs.Lists.Edits use get_or-set_other
+from RattleLists.Cases use by_test
+from RattleLists.Elements use at_set, or_is
+from RattleSpecializer.Code use Listing, Op
+from native.Bool use eqb
+from native.List use length, set
+from std.Bool use false, false≢true, true
+from std.List use List
+from std.Logic use inl, inr
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-mod _ (r : Reader) (s : Handle) (position : ℕ) (it : Instruction)
-    (fitting : IsFitting r s position it) where
-  pub with_first : reads_a (op_of it.op) ≡ true → TablesFit r s × OperandExists r s it.a
-  with_first reads = (fitting.0, first_exists r s position it fitting reads)
+abbrev pub IsValue : Datum → Type 0
+IsValue it = ¬ (it.ty.size ≡ 2 ^ 32 - 1)
 
-  pub with_both :
-      (reads_a (op_of it.op) ≡ true) × (reads_b (op_of it.op) ≡ true)
-      → TablesFit r s × OperandExists r s it.a × OperandExists r s it.b
-  with_both (first, second) = (fitting.0, first_exists r s position it fitting first,
-      second_exists r s position it fitting second)
+pub made_here : (old : List Datum) {new : List Datum} (position : ℕ) (it : Datum)
+    → (new ≡ set old position it) × (position < length old)
+    → IsValue it
+    → IsMade new position
+made_here old position it (put, inside) is =
+    rw (put, or_is _ position missing (at_set old position it inside)) is
 
-pub keeps_all : (r : Reader) (s : Handle) → TablesFit r s → KeepsValues r s r s
-keeps_all _ _ fit = ((fit, (refl, refl)), refl, refl)
+-- ## Values stay
 
-pub keeps_by_staying : (r : Reader) (before after : Handle)
-    → TablesFit r before
-    → SameText before after
-    → KeepsValues r before r after
-keeps_by_staying r before after ((can, sizes), variables) same =
-    let (still, rows) = can_still_read r before after same can in
-    ((((still, sizes), variables), rows), refl, refl)
+mod _ {rows : Listing} where
+  pub stay_as_they_are : {old new : List Datum} → new ≡ old → StayMade rows old new
+  stay_as_they_are same = record { each = λ _ _ made. rw same made }
 
-mod _ (old : Reader) (before : Handle) (new : Reader) (after : Handle)
-    (keeps : KeepsValues old before new after) where
-  pub still_fitting : (position : ℕ) (it : Instruction)
-      → IsFitting old before position it
-      → IsFitting new after position it
-  still_fitting _ _ (_, row, made) =
-      let ((fit, (tables, code)), values, _) = keeps in
-      (fit, rw (tables, code) row, rw (tables, code, values) made)
+  pub stay_then : {first second third : List Datum}
+      → StayMade rows first second
+      → StayMade rows second third
+      → StayMade rows first third
+  stay_then early late = record {
+    each = λ value can made. late.each value can (early.each value can made);
+  }
 
-  pub still_within :
-      (position : ℕ) → position < row_total old → TablesFit new after × (position < row_total new)
-  still_within _ within = let ((fit, (_, code)), _, _) = keeps in (fit, rw code within)
+  stay_but_here : {old new : List Datum} (position : ℕ) (it : Datum)
+      → new ≡ set old position it
+      → (can_be_read (op_at rows position) ≡ true → IsMade new position)
+      → StayMade rows old new
+  stay_but_here {old} position it put own = record {
+    each = λ value can made.
+        by_test (eqb value position)
+          (λ is. let same : value ≡ position = grind_qf only is in rw same (own (rw same at can)))
+          λ other.
+            rw (put, get_or-set_other old position value it missing (grind_qf only other)) made;
+  }
 
-  pub still_listed : (position : ℕ) (it : Instruction) (index : ℕ) {source : ℕ}
-      → IsFitting old before position it × (has_list (op_of it.op) ≡ true)
-      → (it.a ≤ index) × (index < it.a + it.b)
-      → get_or (tables_in after).lists index 0 ≡ source
-      → TablesFit new after × OperandExists new after source
-  still_listed position it index (fitting, lists) range is =
-      let still = still_fitting position it fitting in
-      (still.0, rw (← is) (listed_exists new after position it still index lists range))
+  pub stay_with_value : {old new : List Datum} (position : ℕ) (it : Datum)
+      → (new ≡ set old position it) × (position < length old)
+      → IsValue it
+      → StayMade rows old new
+  stay_with_value {old} position it put is =
+      stay_but_here position it put.0 λ _. made_here old position it put is
 
-  pub passes_nothing : (position : ℕ) → MayPass old before new after position (IsTrue false)
-  passes_nothing _ = (keeps, λ never. absurd (cc only never))
+  pub stay_with_label : {old new : List Datum} (position : ℕ) (it : Datum)
+      → new ≡ set old position it
+      → can_be_read (op_at rows position) ≡ false
+      → StayMade rows old new
+  stay_with_label position it put unread =
+      stay_but_here position it put λ never. absurd (false≢true (sym unread ∙ never))
 
-  mod _ (last : Reader) (finally : Handle) where
-    pub keeps_then : KeepsValues new after last finally → KeepsValues old before last finally
-    keeps_then (fits, values, owners) = (fits_then old before new after last finally keeps.0.1 fits,
-        values ∙ keeps.1, owners ∙ keeps.2)
+-- ## Going on
 
-    pub passes_then : (position : ℕ) {Did Does : Type 0}
-        → MayPass new after last finally position Did
-        → (Does → Did)
-        → MayPass old before last finally position Does
-    passes_then _ (later, passes) did =
-        let ((_, (tables, code)), _, _) = keeps in
-        (keeps_then later, λ does. rw (← tables, ← code) (passes (did does)))
+mod _ {store : Store} {rows : Listing} {values : List Datum} {here : ℕ}
+    (made : AreMade store rows values here) where
+  pub still_made : {new : List Datum} → StayMade rows values new → AreMade store rows new here
+  still_made stay = record { each = holds_more made.each stay.each }
 
-    pub passes_neither : (position : ℕ)
-        → KeepsValues new after last finally
-        → MayPass old before last finally position (IsTrue false)
-    passes_neither _ later = (keeps_then later, λ never. absurd (cc only never))
+  pub made_for_next : (next : ℕ)
+      → (falls_through (op_at rows here) ≡ true) × (here < length rows)
+      → next ≡ suc here
+      → (can_be_read (op_at rows here) ≡ true → IsMade values here)
+      → AreMade store rows values next
+  made_for_next next falls is_next own = record {
+    each = holds_next made.each next falls is_next own;
+  }
+
+  -- Past a row that gives no value.
+  pub made_past : (next : ℕ) {op : Op}
+      → (op_at rows here ≡ op) × (here < length rows)
+      → (falls_through op ≡ true) × (can_be_read op ≡ false)
+      → next ≡ suc here
+      → AreMade store rows values next
+  made_past next (is, inside) (falls, unread) is_next =
+      made_for_next next (rw is falls, inside) is_next
+        λ never. absurd (false≢true (sym unread ∙ rw is at never))
+
+  pub made_past_exit : (end : ℕ)
+      → op_at rows here ≡ Op.exit
+      → op_at rows (c_at rows here) ≡ Op.block
+      → IsEnd rows (c_at rows here) end
+      → AreMade store rows values end
+  made_past_exit end is target is_end = record {
+    each = holds_past_exit made.each end is target is_end;
+  }
+
+  pub made_in_arm : (case next : ℕ)
+      → op_at rows here ≡ Op.switch
+      → IsCaseOf rows here case
+      → next ≡ suc case
+      → AreMade store rows values next
+  made_in_arm case next is own is_next = record {
+    each = holds_in_arm made.each case next is own is_next;
+  }
+
+  pub made_past_arm : (start end : ℕ)
+      → IsCaseOf rows start here
+      → IsEnd rows start end
+      → AreMade store rows values end
+  made_past_arm start end own is_end = record {
+    each = holds_past_arm made.each start end own is_end;
+  }
+
+-- ## Landing
+
+mod _ {store : Store} {rows : Listing} {values : List Datum} {owners : List Owner}
+    (landed : AreLanded store rows values owners) where
+  pub still_landed : {new : List Datum} → StayMade rows values new → AreLanded store rows new owners
+  still_landed stay = record {
+    each = λ start end kind is_end gone. still_made (landed.each start end kind is_end gone) stay;
+  }
+
+  pub landed_with_owner : {new : List Owner} (position : ℕ) (it : Owner)
+      → new ≡ set owners position it
+      → MayLand store rows values position
+      → AreLanded store rows values new
+  landed_with_owner position it put may = record {
+    each = λ start end kind is_end gone.
+        by_test (eqb start position)
+          (λ is.
+            let same : start ≡ position = grind_qf only is in
+            may end (rw same at kind) (rw same at is_end))
+          λ other.
+            let kept = get_or-set_other owners position start it Owner.Gone (grind_qf only other) in
+            landed.each start end kind is_end (rw (put, kept) at gone);
+  }
+
+pub nothing_lands : {store : Store} {rows : Listing} {values : List Datum} (position : ℕ)
+    → ¬ (op_at rows position ≡ Op.block) × ¬ (op_at rows position ≡ Op.switch)
+    → MayLand store rows values position
+nothing_lands _ (other, _) _ (inl is) _ = absurd (other is)
+nothing_lands _ (_, other) _ (inr is) _ = absurd (other is)

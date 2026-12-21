@@ -1,473 +1,759 @@
--- Copyright (c) 2019 Kim Morrison. All rights reserved.
+-- Copyright (c) 2022 Yaël Dillies. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison, Uni Marx
+-- Authors: Yaël Dillies
 -- Modified by Anthropic, 2026-12-13
 --
--- # Basics on the category of relations
+-- # The category of two-pointed types
 --
--- We define the category of types `RelCat` with binary relations as morphisms.
--- Associating each function with the relation defined by its graph yields a faithful and
--- essentially surjective functor `RelCat.graph_functor` that also characterizes all isomorphisms
--- (see `RelCat.rel-iso_iff`).
+-- This defines `TwoP`, the category of two-pointed types.
 --
--- By flipping the arguments to a relation, we construct an equivalence `RelCat.op_equivalence`
--- between `RelCat` and its opposite.
+-- ## References
+--
+-- * [nLab, *coalgebra of the real interval*]
+--   (https://ncatlab.org/nlab/show/coalgebra+of+the+real+interval)
 
+from mathlib.Base.Steps use in_all₂
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Rel use SetRel, SetRel-is_symm_id
-use mathlib.Basic.Rel.Function
-use mathlib.Basic.Rel.SetRel
-from mathlib.CategoryTheory.Category.Basic use ◌≫◌
+from mathlib.Basic.TwoPointing use TwoPointing, TwoPointing-coded
+from mathlib.CategoryTheory.Adjunction.Basic use ◌⊣◌
+use mathlib.CategoryTheory.Adjunction.Basic.Adjunction
 use mathlib.CategoryTheory.Category.Basic.Category
+from mathlib.CategoryTheory.Category.Bipointed use
+    Bipointed, Bipointed-X-type, Bipointed-coded, Bipointed-has_forget, Bipointed-has_forget-coe,
+    Bipointed-large_category, bipointed_to_pointed_fst, bipointed_to_pointed_snd,
+    pointed_to_bipointed_fst, pointed_to_bipointed_snd
+use mathlib.CategoryTheory.Category.Bipointed.Bipointed
+from mathlib.CategoryTheory.Category.Pointed use
+    Pointed, Pointed-X-type, Pointed-coded, Pointed-large_category
 use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+from mathlib.CategoryTheory.ConcreteCategory.Forget use HasForget₂, forget₂⟨◌⟩
 use mathlib.CategoryTheory.Equivalence.Equivalence
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Types.Basic.TypeCat
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Base use basics, class_codes
+from mathlib.CategoryTheory.InducedCategory use InducedCategory-Hom-coded, induced_functor'
+from mathlib.Core.Prelude.Subtype use coded as Subtype-coded
+from mathlib.Instances.Parts.Base use basics
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Base use
-    Coded, U, U-coded, ap, codes, fun_ext, iff_by, in_and, in_eq, in_ex, in_refl, obtain, out_eq,
-    out_ex, refl, subst, sym, ⇑, ⇓, ∃, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧, ⟨◌⟩
+    Coded, Option, U, ap, codes, enc, fun_ext, in_all, in_eq, in_refl, law, none, refl, some, sym,
+    Π_coded', Π_encodes, ⇑, ⇓, ↥₁◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use
-    Inhabited, Opposite-coded, Set, Set-Unwrap-cast, Set-has_membership, Set-wrap-cast, default,
-    inhabited_sort, ⟦◌⟧⟨◌⟩, （◌，◌）
+    Equiv-equiv_like-coe, FunLike, Inhabited, LeftInverse, RightInverse, some-at, ◌∘◌
 from mathlib.Prelude.Category use
-    Category-opposite, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
-    Functor-coded, IsIso, IsIso-encodes, IsIso-mere, LargeCategory, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, TypeCat-Fun-concrete_category,
-    TypeCat-Fun-concrete_category-coe, TypeCat-Fun-fun_like, as_iso, 𝟭, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ,
-    ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≌◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-use std.Logic.Iff
+    CategoryStruct-comp, CategoryStruct-id, ConcreteCategory, ConcreteCategory-of_hom,
+    Functor-coded, LargeCategory, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast,
+    types, 𝟙ˡ, 𝟭, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌≫⟨◌⟩◌, ◌⋙◌, ◌⟶◌, ◌⥤ᶜ◌, ◌⥤◌
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use EssSurj
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+mod InducedCategory where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory use
+      concrete_category-comp_apply, concrete_category-comp_apply'
+  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use
+      Hom, hom_ext, hom_mk, hom_mk', hom_ext', Hom'
 
-  pub mod EssSurj where
-    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use of_surj
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.InducedCategory.InducedCategory.Hom use mk
 
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+pub mod Iso where
+  pub from mathlib.CategoryTheory.Iso.Iso use refl
+
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
+
+mod Option where
+  pub from mathlib.Core.Data.Option.Basic.Option use map-id
+  pub from mathlib.Core.Data.Option.Lemmas.Option use map-comp-map, some-ne-none
+  pub from mathlib.Core.Prelude.Option use coded, map
+  unfoldable pub from mathlib.Core.Data.Option.Basic.Option use «elim»
+
+mod Pointed where
+  pub mod Hom where
+    pub from mathlib.CategoryTheory.Category.Pointed.Pointed.Hom use id-to_fun', map-point
+    unfoldable pub from mathlib.CategoryTheory.Category.Pointed.Pointed.Hom use comp, id
 
 mod Prod where
-  pub from mathlib.Base.Data.Prod use coded
+  pub from mathlib.CategoryTheory.Category.Bipointed.Prod use bipointed
 
-mod Root where
-  pub from mathlib.CategoryTheory.Types.Basic use types
+mod Subtype where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Prelude.Subtype use coded
 
--- A type synonym for `Type ℓ`, which carries the category structure for which morphisms are binary
--- relations.
-unfoldable pub RelCat {ℓ} : Type (ℓ + 1)
-RelCat = U
+pub mod TwoPointing where
+  pub from mathlib.Basic.TwoPointing.TwoPointing use bool, coded
+  unfoldable pub from mathlib.Basic.TwoPointing.TwoPointing use swap
 
-pub mod RelCat where
-  instance unfoldable abbrev pub coded {ℓ} : Coded (RelCat {ℓ})
-  unfolding RelCat
-  coded = U-coded
+-- The category of two-pointed types.
+pub record TwoP {ℓ} : Type (ℓ + 1) where
+  -- The underlying type of a two-pointed type.
+  pub X : U {ℓ}
+  -- The two points of a bipointed type, bundled together as a pair of distinct elements.
+  pub to_two_pointing : TwoPointing X.carrier
+  pub open to_two_pointing use *
 
-  unfoldable abbrev pub wrap {ℓ} : (x : Type ℓ) ⦃cx : Coded x⦄ → RelCat {ℓ}
-  unfolding RelCat
-  wrap x = ⟨ x ⟩
+pub mod TwoP where
+  instance pub coded {ℓ} : Coded (TwoP {ℓ})
+  coded = hlevel (codes, TwoPointing.coded)
 
-  instance abbrev pub inhabited {ℓ} : Inhabited (RelCat {ℓ})
-  inhabited = record { default = wrap (default {α = U}).carrier ⦃cx = (default {α = U}).coded⦄ }
+  abbrev pub mk {ℓ} : (X : U {ℓ}) (to_two_pointing : TwoPointing X.carrier) → TwoP {ℓ}
+  mk X to_two_pointing = record { X = X; to_two_pointing = to_two_pointing }
 
-  unfoldable abbrev pub Unwrap {ℓ} : (x : RelCat {ℓ}) → Type ℓ
-  unfolding RelCat
-  Unwrap x = x.carrier
+  -- Turns a two-pointing into a two-pointed type.
+  abbrev pub of {ℓ} : {X : Type ℓ} ⦃cX : Coded X⦄ (to_two_pointing : TwoPointing X) → TwoP {ℓ}
+  of {X} to_two_pointing = record { X = ⟨ X ⟩; to_two_pointing = to_two_pointing }
 
-  -- The morphisms in the relation category are relations.
-  pub record Hom {ℓ} (X Y : RelCat {ℓ}) : Type ℓ where
-    -- The underlying relation between `X` and `Y` of a morphism `X ⟶ Y` for `X Y : RelCat`.
-    pub rel : SetRel (Unwrap X) (Unwrap Y)
+  pub coe_of {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ (to_two_pointing : TwoPointing X) → (of to_two_pointing).X ≡ ⟨ X ⟩
+  coe_of to_two_pointing = refl
 
-  pub mod Unwrap where
-    instance unfoldable abbrev pub coded {ℓ} : {x : RelCat {ℓ}} → Coded (Unwrap x)
-    unfolding RelCat
-    coded {x} = x.coded
+pub from TwoP use coded as TwoP-coded
 
-  from Unwrap use coded as Unwrap-coded
+pub mod TwoPointing where
+  unfoldable pub two_p {ℓ} :
+      {X : Type ℓ} ⦃cX : Coded X⦄ (to_two_pointing : TwoPointing X) → TwoP {ℓ}
+  two_p to_two_pointing = TwoP.of to_two_pointing
 
-  pub mod Hom where
-    instance pub coded {ℓ} : {X Y : RelCat {ℓ}} → Coded (Hom X Y)
-    coded = hlevel (codes, Unwrap.coded, Set.coded)
+pub mod TwoP where
+  instance abbrev pub inhabited : Inhabited (TwoP {0})
+  inhabited = record { default = of TwoPointing.bool }
 
-    abbrev pub of_rel {ℓ} : {X Y : RelCat {ℓ}} (rel : SetRel (Unwrap X) (Unwrap Y)) → Hom X Y
-    of_rel rel = record { rel = rel }
+  -- Turns a two-pointed type into a bipointed type, by forgetting that the pointed elements are
+  -- distinct.
+  abbrev pub to_bipointed {ℓ} : (X : TwoP {ℓ}) → Bipointed {ℓ}
+  to_bipointed X = Prod.bipointed ⦃cX = X.X.coded⦄ X.to_prod
 
-  from Hom use coded as Hom-coded
+  pub coe-to_bipointed {ℓ} : (X : TwoP {ℓ}) → (to_bipointed X).X ≡ X.X
+  coe-to_bipointed X = refl
 
-  -- The category of types with binary relations as morphisms.
-  instance abbrev pub large_category {ℓ} : LargeCategory (RelCat {ℓ})
+  instance abbrev pub large_category {ℓ} : LargeCategory (TwoP {ℓ})
   large_category = record {
     to_category_struct = record {
-      to_quiver = record { Hom = λ a a'. ⟨◌⟩ (Hom a a') ⦃c = Hom.coded⦄ };
-      id = λ _. ⇑ (Hom.of_rel SetRel.id);
-      comp = λ _ _ _ f g. ⇑ (Hom.of_rel (SetRel.comp (⇓ f).rel (⇓ g).rel));
+      to_quiver = record {
+        Hom = λ a a'. ⟨ InducedCategory.Hom' ⌜ Bipointed ⌝ {F = to_bipointed} a a' ⟩;
+      };
+      id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙ˡ (to_bipointed X)));
+      comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk
+            (◌≫◌ ⦃catC = Bipointed.large_category.to_category_struct⦄ (⇓ f).hom (⇓ g).hom));
     };
     id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id RelCat in
-        λ x y f. in_eq (simp (SetRel.id-comp ⦃cα = x.coded⦄ ⦃cβ = y.coded⦄));
+        unfold CategoryStruct-comp CategoryStruct-id in
+        λ _ _ f. in_eq (
+          ap (λ h. ⇑ (InducedCategory.Hom.mk h))
+            (Category.id-comp ⦃i = Bipointed.large_category⦄ (⇓ f).hom));
     comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id RelCat in
-        λ x y f. in_eq (simp (SetRel.comp-id ⦃cα = x.coded⦄ ⦃cβ = y.coded⦄));
+        unfold CategoryStruct-comp CategoryStruct-id in
+        λ _ _ f. in_eq (
+          ap (λ h. ⇑ (InducedCategory.Hom.mk h))
+            (Category.comp-id ⦃i = Bipointed.large_category⦄ (⇓ f).hom));
     assoc' =
-        unfold CategoryStruct-comp RelCat in
-        λ W X Y Z f g h. in_eq (simp (
-            SetRel.comp_assoc ⦃cα = W.coded⦄ ⦃cβ = X.coded⦄ ⦃cγ = Y.coded⦄ ⦃cδ = Z.coded⦄ f.out.rel
-              g.out.rel h.out.rel));
+        unfold CategoryStruct-comp in
+        λ _ _ _ _ f g h. in_eq (
+          ap (λ k. ⇑ (InducedCategory.Hom.mk k))
+            (Category.assoc ⦃i = Bipointed.large_category⦄ (⇓ f).hom (⇓ g).hom (⇓ h).hom));
   }
 
-  pub mod Hom where
-    pub ext {ℓ} :
-        {X Y : RelCat {ℓ}} (f g : X ⟶⟨ large_category ⟩ Y) (h : (⇓ f).rel ≡ (⇓ g).rel) → f ≡ g
-    ext f g h = ap ⇑ (ap of_rel h)
+  pub concrete_category-of_hom-hom {ℓ} : (X Y : TwoP {ℓ}) (f : X ⟶ Y)
+      → InducedCategory.hom_mk' (
+          ConcreteCategory-of_hom
+            ⌜ Bipointed {ℓ} ⌝
+            ↥₁◌
+            ⦃i = Bipointed.has_forget {ℓ}⦄
+            (hom⟨ Bipointed.has_forget ⟩ (⇓ f).hom))
+        ≐ f
+  concrete_category-of_hom-hom _ _ _ = in_refl
 
-    pub ext_iff {ℓ} :
-        {X Y : RelCat {ℓ}} {f g : X ⟶⟨ large_category ⟩ Y} → f ≡ g ↔ (⇓ f).rel ≡ (⇓ g).rel
-    ext_iff {f} {g} = (λ h i. (⇓ (h i)).rel, ext f g)
+  pub concrete_category-comp_apply {ℓ} :
+      (X Y Z : TwoP {ℓ}) (f : X ⟶ Y) (g : Y ⟶ Z) (x : ↥₁ (to_bipointed X))
+      → ⟦ (⇓ (f ≫⟨ ⌜ TwoP {ℓ} ⌝ ⟩ g)).hom ⟧ x ≐ ⟦ (⇓ g).hom ⟧ (⟦ (⇓ f).hom ⟧ x)
+  unfolding CategoryStruct-comp
+  concrete_category-comp_apply =
+      InducedCategory.concrete_category-comp_apply' ⦃flFD = _⦄ ⦃conDFD = Bipointed.has_forget⦄
+        to_bipointed
 
-    pub rel-id {ℓ} : (X : RelCat {ℓ}) → (⇓ (𝟙⟨ large_category ⟩ X)).rel ≡ SetRel.id
-    unfolding CategoryStruct-id
-    rel-id X = refl
-
-    pub rel-comp {ℓ} :
-        {X Y Z : RelCat {ℓ}} (f : X ⟶⟨ large_category ⟩ Y) (g : Y ⟶⟨ large_category ⟩ Z)
-        → (⇓ (f ≫ g)).rel ≡ SetRel.comp (⇓ f).rel (⇓ g).rel
-    unfolding CategoryStruct-comp
-    rel-comp f g = refl
-
-    pub rel-id_apply₂ {ℓ} :
-        {X : RelCat {ℓ}} (x y : Unwrap X) → （ x ， y ） ∈ (⇓ (𝟙⟨ large_category ⟩ X)).rel ↔ x ≡ y
-    unfolding CategoryStruct-id RelCat SetRel.id ◌∈ᵖ◌
-    rel-id_apply₂ {X} x y = unfold Set in (out_eq ⦃c = X.coded⦄, in_eq)
-
-    pub rel-comp_apply₂ {ℓ} :
-        {X Y Z : RelCat {ℓ}} (f : X ⟶⟨ large_category ⟩ Y) (g : Y ⟶⟨ large_category ⟩ Z)
-        (x : Unwrap X) (z : Unwrap Z)
-        → （ x ， z ） ∈ (⇓ (f ≫ g)).rel
-          ↔ ∃ λ (y : Unwrap Y). （ x ， y ） ∈ (⇓ f).rel × （ y ， z ） ∈ (⇓ g).rel
-    unfolding CategoryStruct-comp Set SetRel.comp ◌∈ᵖ◌
-    rel-comp_apply₂ f g x z = iff_by refl
-
-  unfoldable abbrev pub graph_functor-cast {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (x : Unwrap (wrap α)) → α
-  unfolding RelCat
-  graph_functor-cast x = x
-
-  pub graph_functor-map-id {ℓ} : (X : U {ℓ})
-      → let instance cX = X.coded in
-        ⇑ (Hom.of_rel (
-          ⇑ λ a.
-            ⇓
-              (Function.graph ⟦ 𝟙⟨ Root.types ⟩ X ⟧)
-              (graph_functor-cast a.0, graph_functor-cast a.1)))
-        ≐ 𝟙⟨ large_category ⟩ (wrap X.carrier)
-  unfolding CategoryStruct-id DFunLike.coe Function.graph RelCat Set SetRel.id
-  graph_functor-map-id = λ _. in_refl
-
-  pub graph_functor-map-comp {ℓ} : (X : U {ℓ})
-      → let instance cX = X.coded in
-        (Y : U {ℓ})
-        → let instance cY = Y.coded in
-          (Z : U {ℓ})
-          → let instance cZ = Z.coded in
-            (f : X ⟶⟨ Root.types ⟩ Y) (g : Y ⟶⟨ Root.types ⟩ Z)
-            → ⇑ {F = wrap X.carrier ⟶⟨ large_category ⟩ wrap Z.carrier} (
-                Hom.of_rel (
-                  ⇑ λ a.
-                    ⇓
-                      (Function.graph ⟦ f ≫⟨ Root.types {ℓ} ⟩ g ⟧)
-                      (graph_functor-cast a.0, graph_functor-cast a.1)))
-              ≐ ⇑ {F = wrap X.carrier ⟶⟨ large_category ⟩ wrap Y.carrier} (
-                  Hom.of_rel (
-                    ⇑ λ a.
-                      ⇓ (Function.graph ⟦ f ⟧) (graph_functor-cast a.0, graph_functor-cast a.1)))
-                ≫⟨ large_category {ℓ} ⟩
-                  ⇑ (Hom.of_rel (
-                    ⇑ λ a.
-                      ⇓ (Function.graph ⟦ g ⟧) (graph_functor-cast a.0, graph_functor-cast a.1)))
-  unfolding RelCat
-  graph_functor-map-comp = λ X Y Z f g.
-      let instance cX = X.coded in
-      let instance cY = Y.coded in
-      let instance cZ = Z.coded in
-      in_eq (
-        Hom.ext _ _
-          unfold RelCat Unwrap in
-            Set.ext ⦃cα = Prod.coded X.carrier ⦃cα = cX⦄ Z.carrier ⦃cβ = cZ⦄⦄ λ x.
-              unfold CategoryStruct-comp DFunLike.coe Function.graph Unwrap graph_functor-cast Set
-                Set.Unwrapᵖ SetRel.comp ◌∈ᵖ◌ in
-              (λ h. in_ex (⟦ f ⟧ x.0) (in_and in_refl h),
-                λ h. obtain (out_ex h) λ b hb. in_eq (
-                  ap (λ c. ⟦ g ⟧ c) (out_eq ⦃c = Y.coded⦄ (hb ⬝₀)) ∙ out_eq ⦃c = Z.coded⦄ (hb ⬝₁))))
-
-  -- The essentially surjective faithful embedding
-  -- from the category of types and functions into the category of types and relations.
-  abbrev pub graph_functor {ℓ} : Root.types {ℓ} ⥤ large_category {ℓ}
-  graph_functor = record {
-    obj = λ X. wrap X.carrier ⦃cx = X.coded⦄;
-    map = λ X Y f.
-        Quiver.Hom-wrap ⦃cV = coded {ℓ}⦄ {i = (large_category {ℓ}).to_quiver}
-          {a = wrap X.carrier ⦃cx = X.coded⦄} {b = wrap Y.carrier ⦃cx = Y.coded⦄}
-          (Hom.of_rel {X = wrap X.carrier ⦃cx = X.coded⦄} {Y = wrap Y.carrier ⦃cx = Y.coded⦄} (
-            Set.wrap
-              λ (a : Unwrap (wrap X.carrier ⦃cx = X.coded⦄)
-                  × Unwrap (wrap Y.carrier ⦃cx = Y.coded⦄)).
-                Set.Unwrapᵖ
-                  (Function.graph
-                    ⟦ hom⟨ TypeCat.Fun.concrete_category {ℓ} ⟩ f ⟧⟨ TypeCat.Fun.fun_like
-                      ⦃cX = X.coded⦄ ⦃cY = Y.coded⦄ ⟩)
-                  （ graph_functor-cast ⦃cα = X.coded⦄ a.0 ， graph_functor-cast ⦃cα = Y.coded⦄
-                    a.1 ）));
-    map_id' = graph_functor-map-id {ℓ};
-    map_comp' = graph_functor-map-comp {ℓ};
+  instance abbrev pub concrete_category {ℓ} :
+      ConcreteCategory
+        ⌜ TwoP {ℓ} ⌝
+        (λ X Y. Bipointed.HomSubtype (to_bipointed X) (to_bipointed Y))
+        (λ X. ↥₁ (to_bipointed X))
+        ⦃flFC = λ X Y. Bipointed.HomSubtype.fun_like (to_bipointed X) (to_bipointed Y)⦄
+  concrete_category = record {
+    hom = λ _ _ f. hom⟨ Bipointed.has_forget ⟩ (⇓ f).hom;
+    of_hom = λ _ _ g.
+        InducedCategory.hom_mk' {D = Bipointed {ℓ}} {F = to_bipointed}
+          (ConcreteCategory-of_hom ⌜ Bipointed {ℓ} ⌝ ↥₁◌ ⦃i = Bipointed.has_forget {ℓ}⦄ g);
+    hom_of_hom' =
+        unfold law in
+        λ X Y x. in_eq (
+          ConcreteCategory.hom-of_hom
+            ⦃cFC = λ a s.
+              let instance cself = Π_coded' (↥₁ a) (λ _. ↥₁ s) a.X.coded λ _. s.X.coded in
+              Subtype.coded⦄
+            ⦃cCC = Bipointed.carrier_coded⦄ ⦃g = _⦄ ⦃i = Bipointed.has_forget {ℓ}⦄
+            {X = to_bipointed X} {Y = to_bipointed Y} x);
+    of_hom_hom' = concrete_category-of_hom-hom {ℓ};
+    id_apply' =
+        unfold CategoryStruct-id in
+        in_all₂ λ X x. in_eq (
+          ConcreteCategory.id_apply
+            ⦃cFC = λ a s.
+              let instance cself = Π_coded' (↥₁ a) (λ _. ↥₁ s) a.X.coded λ _. s.X.coded in
+              Subtype.coded⦄
+            ⦃cCC = Bipointed.carrier_coded⦄ ⦃f = _⦄ ⦃i = Bipointed.has_forget {ℓ}⦄
+            {X = to_bipointed X} x);
+    comp_apply' =
+        unfold law in
+        enc ⦃d = Π_encodes ⦃a = λ X. let instance cX = (to_bipointed X).X.coded in Π_encodes⦄⦄
+          (concrete_category-comp_apply {ℓ});
   }
 
-  pub graph_functor-obj {ℓ} :
-      (X : Type ℓ) ⦃cX : Coded X⦄ → ⟨ Unwrap (graph_functor.obj ⟨ X ⟩) ⟩ ≡ ⟨ X ⟩
-  unfolding Unwrap Unwrap.coded
-  graph_functor-obj X = refl
+  abbrev pub carrier_coded {ℓ} : (x : TwoP {ℓ}) → Coded (↥₁ (to_bipointed x))
+  carrier_coded = λ x. (to_bipointed x).X.coded
 
-  unfoldable abbrev pub rel-graph_functor-map-cast {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (x : α) → Unwrap (wrap α)
-  unfolding RelCat
-  rel-graph_functor-map-cast x = x
+  abbrev pub hom_fun_like {ℓ} : (x x' : TwoP {ℓ})
+      → FunLike
+          (Bipointed.HomSubtype (to_bipointed x) (to_bipointed x'))
+          (↥₁ (to_bipointed x))
+          (↥₁ (to_bipointed x'))
+  hom_fun_like = λ x x'. Bipointed.HomSubtype.fun_like (to_bipointed x) (to_bipointed x')
 
-  pub rel-graph_functor-map {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ (f : ⟨ X ⟩ ⟶⟨ Root.types ⟩ ⟨ Y ⟩)
-      → ⇑ (λ a.
-        ⇓
-          (⇓ (graph_functor $₁ f)).rel
-          (rel-graph_functor-map-cast a.0, rel-graph_functor-map-cast a.1))
-        ≡ Function.graph ⟦ f ⟧
-  unfolding Function.graph graph_functor-cast Set.wrap
-  rel-graph_functor-map f = refl
+  instance abbrev pub has_forget_to_bipointed {ℓ} :
+      HasForget₂
+        ⌜ TwoP {ℓ} ⌝
+        (λ X Y. Bipointed.HomSubtype (to_bipointed X) (to_bipointed Y))
+        ⦃cFC = λ X Y.
+          Subtype.coded
+            ⦃cα = Π_coded'
+              (↥₁ (to_bipointed X))
+              (λ _. ↥₁ (to_bipointed Y))
+              (to_bipointed X).X.coded
+              λ _. (to_bipointed Y).X.coded⦄⦄
+        (λ X. ↥₁ (to_bipointed X))
+        ⦃cCC = carrier_coded⦄
+        ⦃flFC = hom_fun_like⦄
+        ⌜ Bipointed ⌝
+        Bipointed.HomSubtype
+        ⦃cFD = λ a s. Subtype.coded ⦃cα = Π_coded' (↥₁ a) (λ _. ↥₁ s) a.X.coded λ _. s.X.coded⦄⦄
+        ↥₁◌
+        ⦃cCD = Bipointed.carrier_coded⦄
+        ⦃flFD = Bipointed.hom_fun_like⦄
+  has_forget_to_bipointed = record {
+    forget₂ = induced_functor' ⌜ Bipointed {ℓ} ⌝ to_bipointed;
+    forget_comp' = unfold law in in_refl;
+  }
 
-  instance pub graph_functor_faithful {ℓ} : Functor.Faithful ⦃𝒞 = _⦄ (graph_functor {ℓ})
-  graph_functor_faithful = Functor.Faithful.mk ⦃𝒞 = _⦄ λ X Y.
-      let instance cX = X.coded in
-      let instance cY = Y.coded in
-      Injective.fold λ a₁ a₂ h.
-        ConcreteCategory.ext ⦃𝒞 = _⦄ ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-          ⦃conCFC = TypeCat.Fun.concrete_category⦄
-          (TypeCat.Fun.ext (
-            fun_ext λ _. simp (TypeCat.Fun.to_fun_apply {X = X.carrier} {Y = Y.carrier},
-              Injective.unfold Function.graph-Injective ⟦ a₁ ⟧ ⟦ a₂ ⟧
-                unfold graph_functor-cast Set in ap (λ m. m.out.rel) h)))
+  pub hom_ext {ℓ} : {X Y : TwoP {ℓ}} {f g : X ⟶ Y} (h : (⇓ f).hom ≡ (⇓ g).hom) → f ≡ g
+  hom_ext h = InducedCategory.hom_ext' h
 
-  instance pub graph_functor_ess_surj {ℓ} : Functor.EssSurj ⦃𝒞 = _⦄ (graph_functor {ℓ})
-  graph_functor_ess_surj =
-      Functor.EssSurj.of_surj ⦃𝒞 = mathlib.CategoryTheory.Types.Basic.types⦄
-        unfold RelCat in Surjective.id ⦃cα = U-coded {ℓ}⦄
+  pub hom_ext_iff {ℓ} : {X Y : TwoP {ℓ}} {f g : X ⟶ Y} → f ≡ g ↔ (⇓ f).hom ≡ (⇓ g).hom
+  hom_ext_iff = (λ h i. (⇓ (h i)).hom, hom_ext)
 
-  unfoldable abbrev pub rel-iso_iff-cast {ℓ} : {a b : RelCat {ℓ}} (x : a ⟶ b)
-      → (graph_functor).obj ⟨ Unwrap a ⟩ ⟶ (graph_functor).obj ⟨ Unwrap b ⟩
-  unfolding RelCat
-  rel-iso_iff-cast x = x
+  pub swap-map-fst {ℓ} : (X Y : TwoP {ℓ}) (f : X ⟶ Y)
+      → ⟦ (⇓ f).hom ⟧
+          (to_bipointed (mk X.X (TwoPointing.swap ⦃cα = X.X.coded⦄ X.to_two_pointing))).to_prod.0
+        ≐ (to_bipointed (mk Y.X (TwoPointing.swap ⦃cα = Y.X.coded⦄ Y.to_two_pointing))).to_prod.0
+  unfolding DFunLike.coe TwoPointing.swap
+  swap-map-fst X Y f = in_eq (Bipointed.Hom.map-snd (⇓ (⇓ f).hom))
 
-  -- A relation is an isomorphism in `RelCat` iff it is the image of an isomorphism in
-  -- `Type ℓ`.
-  pub rel-iso_iff {ℓ} : {X Y : RelCat {ℓ}} (r : X ⟶⟨ large_category ⟩ Y)
-      → IsIso r
-        ↔ ∃ λ (f : ⟨ Unwrap X ⟩ ≅⟨ Root.types ⟩ ⟨ Unwrap Y ⟩).
-          graph_functor $₁ f.hom ≡ rel-iso_iff-cast r
-  unfolding Function.graph Set
-  rel-iso_iff {X} {Y} r = (fwd,
-      λ h. obtain h λ f e.
-        let j : IsIso (rel-iso_iff-cast r) =
-          subst IsIso e
-            (Functor.map_is_iso ⦃𝒞 = _⦄ graph_functor f.hom ⦃isof = Iso.is_iso_hom ⦃𝒞 = _⦄ f⦄) in
-        unfold rel-iso_iff-cast in j)
-    where
-      k : {A B : RelCat {ℓ}} (f : A ⟶⟨ large_category ⟩ B) (g : B ⟶⟨ large_category ⟩ A)
-          → f ≫⟨ large_category ⟩ g ≡ 𝟙⟨ large_category ⟩ A
-          → (a b : Unwrap A)
-          → a ≡ b ↔ ∃ λ (y : Unwrap B). （ a ， y ） ∈ (⇓ f).rel × （ y ， b ） ∈ (⇓ g).rel
-      k f g e a b =
-          Iff.trans (Iff.symm (Hom.rel-id_apply₂ a b)) (rw e at (Hom.rel-comp_apply₂ f g a b))
+  pub swap-map-snd {ℓ} : (X Y : TwoP {ℓ}) (f : X ⟶ Y)
+      → ⟦ (⇓ f).hom ⟧
+          (to_bipointed (mk X.X (TwoPointing.swap ⦃cα = X.X.coded⦄ X.to_two_pointing))).to_prod.1
+        ≐ (to_bipointed (mk Y.X (TwoPointing.swap ⦃cα = Y.X.coded⦄ Y.to_two_pointing))).to_prod.1
+  unfolding DFunLike.coe TwoPointing.swap
+  swap-map-snd X Y f = in_eq (Bipointed.Hom.map-fst (⇓ (⇓ f).hom))
 
-      tx : {A B : RelCat {ℓ}} (u : Unwrap A → Unwrap B) (v : Unwrap B → Unwrap A)
-          → ((a : Unwrap A) → v (u a) ≡ a)
-          → TypeCat.of_hom u ≫⟨ mathlib.CategoryTheory.Types.Basic.types ⟩ TypeCat.of_hom v
-            ≡ 𝟙⟨ mathlib.CategoryTheory.Types.Basic.types ⟩ ⟨ Unwrap A ⟩
-      tx u v e =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          ap ⇑ (ap TypeCat.Hom.mk_internal (TypeCat.Fun.ext (fun_ext e)))
-
-      gext : {A B : Type ℓ} ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ (f : A → B) (s : SetRel A B)
-          → ((x : A) (y : B) → f x ≡ y ↔ （ x ， y ） ∈ s)
-          → Function.graph f ≡ s
-      gext f s hf = Set.ext λ (x, y). Iff.trans Function.mem-graph (hf x y)
-
-      grf : (f : Unwrap X → Unwrap Y)
-          → ((x : Unwrap X) (y : Unwrap Y) → f x ≡ y ↔ （ x ， y ） ∈ (⇓ r).rel)
-          → graph_functor $₁ TypeCat.of_hom f ≡ rel-iso_iff-cast r
-      grf f hf =
-          let q = gext f (⇓ r).rel hf in
-          Hom.ext _ _ unfold DFunLike.coe RelCat Unwrap rel-iso_iff-cast in q
-
-      fwd :
-          IsIso r
-          → ∃ λ (f : ⟨ Unwrap X ⟩ ≅⟨ mathlib.CategoryTheory.Types.Basic.types ⟩ ⟨ Unwrap Y ⟩).
-            graph_functor $₁ f.hom ≡ rel-iso_iff-cast r
-      fwd h =
-          let s = CategoryTheory.inv r ⦃I = h⦄ in
-          let k₁ = k r s (IsIso.hom-inv-id r ⦃I = h⦄) in
-          let k₂ = k s r (IsIso.inv-hom-id r ⦃I = h⦄) in
-          obtain (Classical.axiom_of_choice' λ a. (k₁ a a).0 refl) λ f hf.
-            obtain (Classical.axiom_of_choice' λ b. (k₂ b b).0 refl) λ g hg.
-              ∣ (as_iso ⦃𝒞 = _⦄ (TypeCat.of_hom f)
-                  ⦃isof = IsIso.intro ⦃𝒞 = _⦄ (
-                    ∣ (TypeCat.of_hom g,
-                      (tx f g λ a. sym ((k₁ a _).1 (∣ (f a, ((hf a).0, (hg (f a)).0)) ∣₁)),
-                      tx g f λ b. sym ((k₂ b _).1 (∣ (g b, ((hg b).0, (hf (g b)).0)) ∣₁)))) ∣₁)⦄,
-                grf f
-                  λ x y. (λ m. rw (← m) (hf x).0, λ m. (k₂ (f x) y).1 (∣ (x, ((hf x).1, m)) ∣₁))) ∣₁
-
-  -- The argument-swap isomorphism from `RelCat` to its opposite.
-  unfoldable pub op_functor {ℓ} : large_category {ℓ} ⥤ (large_category {ℓ}) ᵒᵖᶜ
-  op_functor = record {
-    obj = λ X. record { unop = X };
-    map = λ _ _ r. (⇑ (Hom.of_rel (SetRel.inv (⇓ r).rel))) ᵒᵖ₁;
+  -- Swaps the pointed elements of a two-pointed type. `TwoPointing.swap` as a functor.
+  abbrev pub swap {ℓ} : ⌜ TwoP {ℓ} ⌝ ⥤ ⌜ TwoP {ℓ} ⌝
+  swap = record {
+    obj = λ X.
+        let instance cX = X.X.coded in
+        record { X = X.X; to_two_pointing = TwoPointing.swap X.to_two_pointing };
+    map = λ X.
+        let instance cX = X.X.coded in
+        λ Y.
+          let instance cY = Y.X.coded in
+          λ f. InducedCategory.hom_mk' {D = Bipointed {ℓ}} {F = to_bipointed} (
+            ⇑ (record {
+              to_fun = ⟦ (⇓ f).hom ⟧;
+              map_fst' = swap-map-fst X Y f;
+              map_snd' = swap-map-snd X Y f;
+            }));
     map_id' =
-        unfold CategoryStruct-id RelCat in
-        λ X.
-          simp
-            (SetRel.inv-eq_self ⦃cα = X.coded⦄ SetRel.id ⦃symmR = SetRel.is_symm_id ⦃cα = X.coded⦄⦄)
-            in_refl;
+        unfold Bipointed.Hom.id CategoryStruct-id DFunLike.coe TwoPointing.swap in λ _. in_refl;
     map_comp' =
-        unfold CategoryStruct-comp RelCat in
-        λ X Y Z _ _. simp (SetRel.inv-comp ⦃cα = X.coded⦄ ⦃cβ = Y.coded⦄ ⦃cγ = Z.coded⦄) in_refl;
+        unfold Bipointed.Hom.comp CategoryStruct-comp DFunLike.coe TwoPointing.swap in
+        λ _ _ _ _ _. in_refl;
   }
 
-  -- The other direction of `op_functor`.
-  unfoldable pub unop_functor {ℓ} : (large_category {ℓ}) ᵒᵖᶜ ⥤ large_category {ℓ}
-  unop_functor =
-      let instance i = (large_category {ℓ}).to_quiver in
-      record {
-        obj = λ X. X.unop;
-        map = λ _ _ r. ⇑ (Hom.of_rel (SetRel.inv (⇓ (r ᵘⁿᵒᵖ₁)).rel));
-        map_id' =
-            unfold CategoryStruct-id RelCat in
-            λ X.
-              simp
-                (SetRel.inv-eq_self ⦃cα = X.unop.coded⦄ SetRel.id
-                  ⦃symmR = SetRel.is_symm_id ⦃cα = X.unop.coded⦄⦄)
-                in_refl;
-        map_comp' =
-            unfold CategoryStruct-comp RelCat in
-            λ X Y Z _ _.
-              simp (SetRel.inv-comp ⦃cα = Z.unop.coded⦄ ⦃cβ = Y.unop.coded⦄ ⦃cγ = X.unop.coded⦄)
-                in_refl;
-      }
+  pub swap-map {ℓ} : {X Y : TwoP {ℓ}} (f : X ⟶ Y)
+      → swap $₁ f
+        ≡ InducedCategory.hom_mk' (⇑ (record {
+          to_fun = ⟦ (⇓ f).hom ⟧;
+          map_fst' =
+              unfold DFunLike.coe TwoPointing.swap in in_eq (Bipointed.Hom.map-snd (⇓ (⇓ f).hom));
+          map_snd' =
+              unfold DFunLike.coe TwoPointing.swap in in_eq (Bipointed.Hom.map-fst (⇓ (⇓ f).hom));
+        }))
+  swap-map f = refl
 
-  pub op_functor-comp-unop_functor-eq {ℓ} : op_functor {ℓ} ⋙ unop_functor ≡ 𝟭 large_category
-  unfolding op_functor unop_functor Set SetRel.inv ◌∈ᵖ◌
-  op_functor-comp-unop_functor-eq = refl
+  pub swap-obj-to_two_pointing {ℓ} : (X : TwoP {ℓ})
+      → (swap.obj X).to_two_pointing ≡ TwoPointing.swap ⦃cα = X.X.coded⦄ X.to_two_pointing
+  swap-obj-to_two_pointing X = refl
 
-  pub unop_functor-comp-op_functor-eq {ℓ} : unop_functor {ℓ} ⋙ op_functor ≡ 𝟭 (large_category ᵒᵖᶜ)
-  unfolding op_functor unop_functor Set SetRel.inv ◌∈ᵖ◌
-  unop_functor-comp-op_functor-eq = refl
+  pub swap-obj-X {ℓ} : (X : TwoP {ℓ}) → (swap.obj X).X ≡ X.X
+  swap-obj-X X = refl
 
-  unfoldable abbrev pub op_equivalence-cast {ℓ} :
-      (x : unop_functor {ℓ} ⋙ op_functor {ℓ} ≅ᶠ unop_functor {ℓ} ⋙ op_functor)
-      → unop_functor {ℓ} ⋙ op_functor ≅ᶠ 𝟭 ((large_category {ℓ}) ᵒᵖᶜ)
-  unfolding op_functor unop_functor Set SetRel.inv ◌∈ᵖ◌
-  op_equivalence-cast x = x
+  unfoldable abbrev pub swap_equiv-cast {ℓ} :
+      (x : 𝟭 ⌜ TwoP {ℓ} ⌝ ≅ᶠ 𝟭 ⌜ TwoP {ℓ} ⌝) → 𝟭 ⌜ TwoP {ℓ} ⌝ ≅ᶠ swap {ℓ} ⋙ swap
+  unfolding DFunLike.coe TwoPointing.swap
+  swap_equiv-cast x = x
 
-  unfoldable abbrev pub op_equivalence-cast_unit_iso {ℓ} :
-      (x : 𝟭 (large_category {ℓ}) ≅ᶠ 𝟭 (large_category {ℓ}))
-      → 𝟭 (large_category {ℓ}) ≅ᶠ op_functor {ℓ} ⋙ unop_functor
-  unfolding op_functor unop_functor Set SetRel.inv ◌∈ᵖ◌
-  op_equivalence-cast_unit_iso x = x
+  unfoldable abbrev pub swap_equiv-cast_counit_iso {ℓ} :
+      (x : swap {ℓ} ⋙ swap {ℓ} ≅ᶠ swap {ℓ} ⋙ swap) → swap {ℓ} ⋙ swap ≅ᶠ 𝟭 ⌜ TwoP {ℓ} ⌝
+  unfolding DFunLike.coe TwoPointing.swap
+  swap_equiv-cast_counit_iso x = x
 
-  -- `RelCat` is self-dual: The map that swaps the argument order of a
-  -- relation induces an equivalence between `RelCat` and its opposite.
-  unfoldable pub op_equivalence {ℓ} : large_category {ℓ} ≌ (large_category {ℓ}) ᵒᵖᶜ
-  op_equivalence = record {
-    functor = op_functor {ℓ};
-    inverse = unop_functor {ℓ};
-    unit_iso =
-        op_equivalence-cast_unit_iso
-          (Iso.refl (large_category {ℓ} ⥤ᶜ large_category {ℓ}) (𝟭 (large_category {ℓ})));
-    counit_iso = op_equivalence-cast (
-        Iso.refl ((large_category {ℓ}) ᵒᵖᶜ ⥤ᶜ (large_category {ℓ}) ᵒᵖᶜ)
-          (unop_functor {ℓ} ⋙ op_functor {ℓ}));
+  -- The equivalence between `TwoP` and itself induced by `Prod.swap` both ways.
+  abbrev pub swap_equiv {ℓ} : ⌜ TwoP {ℓ} ⌝ ≌ ⌜ TwoP {ℓ} ⌝
+  swap_equiv = record {
+    functor = swap;
+    inverse = swap;
+    unit_iso = swap_equiv-cast (Iso.refl (⌜ TwoP {ℓ} ⌝ ⥤ᶜ ⌜ TwoP {ℓ} ⌝) (𝟭 ⌜ TwoP {ℓ} ⌝));
+    counit_iso =
+        swap_equiv-cast_counit_iso (Iso.refl (⌜ TwoP {ℓ} ⌝ ⥤ᶜ ⌜ TwoP {ℓ} ⌝) (swap {ℓ} ⋙ swap));
     functor_unit_iso_comp' =
-        unfold CategoryStruct-id op_functor unop_functor Set SetRel.inv ◌∈ᵖ◌ in
-        λ _. in_eq (
-          simp (Iso.refl_hom ⦃𝒞 = ⌜ RelCat {ℓ} ⌝ ⥤ᶜ ⌜ RelCat {ℓ} ⌝⦄ _, NatTrans.id-app,
-            Iso.refl_hom ⦃𝒞 = ⌜ RelCat {ℓ} ⌝ ᵒᵖᶜ ⥤ᶜ ⌜ RelCat {ℓ} ⌝ ᵒᵖᶜ⦄ _,
-            Functor.map-id ⦃𝒞 = large_category {ℓ}⦄ ⦃𝒟 = ⌜ RelCat {ℓ} ⌝ ᵒᵖᶜ⦄ _,
-            Category.id-comp ⦃i = ⌜ RelCat {ℓ} ⌝ ᵒᵖᶜ⦄ {X = _}));
+        unfold Bipointed.Hom.comp Bipointed.Hom.id CategoryStruct-comp CategoryStruct-id
+          DFunLike.coe TwoPointing.swap in
+        λ _. in_refl;
   }
 
-  unfoldable abbrev pub op_equivalence-counit_iso-cast {ℓ} :
-      (x : (op_equivalence {ℓ}).inverse ⋙ (op_equivalence {ℓ}).functor
-        ≅ᶠ 𝟭 ((large_category {ℓ}) ᵒᵖᶜ))
-      → unop_functor {ℓ} ⋙ op_functor {ℓ} ≅ᶠ unop_functor {ℓ} ⋙ op_functor
-  unfolding op_equivalence op_functor unop_functor Set SetRel.inv ◌∈ᵖ◌
-  op_equivalence-counit_iso-cast x = x
+pub from TwoP use
+    inhabited as TwoP-inhabited, large_category as TwoP-large_category,
+    concrete_category as TwoP-concrete_category,
+    has_forget_to_bipointed as TwoP-has_forget_to_bipointed
 
-  pub op_equivalence-counit_iso {ℓ} :
-      op_equivalence-counit_iso-cast (op_equivalence {ℓ}).counit_iso
-      ≡ Iso.refl (large_category ᵒᵖᶜ ⥤ᶜ large_category ᵒᵖᶜ) (unop_functor ⋙ op_functor)
-  unfolding op_equivalence op_functor unop_functor Set Set.Unwrapᵖ SetRel.inv ◌∈ᵖ◌
-  op_equivalence-counit_iso = refl
+pub mod Iso where
+  unfoldable abbrev pub cast_comp {ℓ} :
+      (x : 𝟭 ⌜ TwoP {ℓ} ⌝ ≅ᶠ (TwoP.swap_equiv {ℓ}).functor ⋙ (TwoP.swap_equiv {ℓ}).inverse)
+      → 𝟭 ⌜ TwoP {ℓ} ⌝ ≅ᶠ 𝟭 ⌜ TwoP {ℓ} ⌝
+  unfolding DFunLike.coe TwoPointing.swap
+  cast_comp x = x
 
-  pub op_equivalence-functor {ℓ} : (op_equivalence {ℓ}).functor ≡ op_functor
-  unfolding op_equivalence
-  op_equivalence-functor = refl
+pub mod TwoP where
+  pub swap_equiv-unit_iso-inv-app-hom-to_fun {ℓ} :
+      (X : TwoP {ℓ}) (a : ↥₁ (to_bipointed ((𝟭 ⌜ TwoP {ℓ} ⌝).obj X)))
+      → (⇓ (⇓ ((⇓ (Iso.cast_comp (swap_equiv {ℓ}).unit_iso).inv).app X)).hom).to_fun a ≡ a
+  unfolding Bipointed.Hom.id CategoryStruct-id Iso.cast_comp
+  swap_equiv-unit_iso-inv-app-hom-to_fun X a = refl
 
-  pub op_equivalence-inverse {ℓ} : (op_equivalence {ℓ}).inverse ≡ unop_functor
-  unfolding op_equivalence
-  op_equivalence-inverse = refl
+  pub swap_equiv-functor-obj-to_two_pointing-to_prod {ℓ} :
+      (X : TwoP {ℓ}) → (swap_equiv.functor.obj X).to_prod ≡ (X.to_prod.1, X.to_prod.0)
+  unfolding TwoPointing.swap
+  swap_equiv-functor-obj-to_two_pointing-to_prod X = refl
 
-  unfoldable abbrev pub op_equivalence-unit_iso-cast {ℓ} :
-      (x : 𝟭 (large_category {ℓ}) ≅ᶠ (op_equivalence {ℓ}).functor ⋙ (op_equivalence {ℓ}).inverse)
-      → 𝟭 (large_category {ℓ}) ≅ᶠ 𝟭 (large_category {ℓ})
-  unfolding op_equivalence op_functor unop_functor Set SetRel.inv ◌∈ᵖ◌
-  op_equivalence-unit_iso-cast x = x
+  pub swap_equiv-functor-map-hom-to_fun {ℓ} : {X Y : TwoP {ℓ}} (f : X ⟶ Y) (a : ↥₁ (to_bipointed X))
+      → (⇓ (⇓ (swap_equiv.functor $₁ f)).hom).to_fun a ≡ ⟦ (⇓ f).hom ⟧ a
+  swap_equiv-functor-map-hom-to_fun f a = refl
 
-  pub op_equivalence-unit_iso {ℓ} :
-      op_equivalence-unit_iso-cast (op_equivalence {ℓ}).unit_iso
-      ≡ Iso.refl (large_category ⥤ᶜ large_category) (𝟭 large_category)
-  unfolding op_equivalence op_equivalence-cast_unit_iso op_functor unop_functor Set Set.Unwrapᵖ
-      SetRel.inv ◌∈ᵖ◌
-  op_equivalence-unit_iso = refl
+pub mod Iso where
+  unfoldable abbrev pub cast_swap {ℓ} :
+      (x : (TwoP.swap_equiv {ℓ}).inverse ⋙ (TwoP.swap_equiv {ℓ}).functor ≅ᶠ 𝟭 ⌜ TwoP {ℓ} ⌝)
+      → TwoP.swap {ℓ} ⋙ TwoP.swap {ℓ} ≅ᶠ TwoP.swap {ℓ} ⋙ TwoP.swap
+  unfolding DFunLike.coe TwoPointing.swap
+  cast_swap x = x
 
-  instance pub is_equivalence_opposite_op_functor {ℓ} : Functor.IsEquivalence (op_functor {ℓ})
-  unfolding op_equivalence
-  is_equivalence_opposite_op_functor = Equivalence.is_equivalence_functor op_equivalence
+pub mod TwoP where
+  pub swap_equiv-counit_iso-inv-app-hom-to_fun {ℓ} :
+      (X : TwoP {ℓ}) (a : ↥₁ (to_bipointed ((swap {ℓ} ⋙ swap {ℓ}).obj X)))
+      → (⇓ (⇓ ((⇓ (Iso.cast_swap (swap_equiv {ℓ}).counit_iso).inv).app X)).hom).to_fun a ≡ a
+  unfolding Bipointed.Hom.id CategoryStruct-id Iso.cast_swap
+  swap_equiv-counit_iso-inv-app-hom-to_fun X a = refl
 
-  instance pub is_equivalence_opposite_unop_functor {ℓ} : Functor.IsEquivalence (unop_functor {ℓ})
-  unfolding op_equivalence
-  is_equivalence_opposite_unop_functor = Equivalence.is_equivalence_inverse op_equivalence
+  pub swap_equiv-inverse-map-hom-to_fun {ℓ} : {X Y : TwoP {ℓ}} (f : X ⟶ Y) (a : ↥₁ (to_bipointed X))
+      → (⇓ (⇓ (swap_equiv.inverse $₁ f)).hom).to_fun a ≡ ⟦ (⇓ f).hom ⟧ a
+  swap_equiv-inverse-map-hom-to_fun f a = refl
 
-unfoldable pub from RelCat use coded as RelCat-coded
-unfoldable pub from RelCat.Unwrap use coded as RelCat-Unwrap-coded
-pub from RelCat use
-    inhabited as RelCat-inhabited, large_category as RelCat-large_category,
-    graph_functor_faithful as RelCat-graph_functor_faithful,
-    graph_functor_ess_surj as RelCat-graph_functor_ess_surj,
-    is_equivalence_opposite_op_functor as RelCat-is_equivalence_opposite_op_functor,
-    is_equivalence_opposite_unop_functor as RelCat-is_equivalence_opposite_unop_functor
-pub from RelCat.Hom use coded as RelCat-Hom-coded
+  pub swap_equiv-counit_iso-hom-app-hom-to_fun {ℓ} :
+      (X : TwoP {ℓ}) (a : ↥₁ (to_bipointed ((swap {ℓ} ⋙ swap {ℓ}).obj X)))
+      → (⇓ (⇓ ((⇓ (Iso.cast_swap (swap_equiv {ℓ}).counit_iso).hom).app X)).hom).to_fun a ≡ a
+  unfolding Bipointed.Hom.id CategoryStruct-id Iso.cast_swap
+  swap_equiv-counit_iso-hom-app-hom-to_fun X a = refl
+
+  pub swap_equiv-inverse-obj-X {ℓ} : (X : TwoP {ℓ}) → (swap_equiv.inverse.obj X).X ≡ X.X
+  swap_equiv-inverse-obj-X X = refl
+
+  pub swap_equiv-functor-obj-X {ℓ} : (X : TwoP {ℓ}) → (swap_equiv.functor.obj X).X ≡ X.X
+  swap_equiv-functor-obj-X X = refl
+
+  pub swap_equiv-inverse-obj-to_two_pointing-to_prod {ℓ} :
+      (X : TwoP {ℓ}) → (swap_equiv.inverse.obj X).to_prod ≡ (X.to_prod.1, X.to_prod.0)
+  unfolding TwoPointing.swap
+  swap_equiv-inverse-obj-to_two_pointing-to_prod X = refl
+
+  pub swap_equiv-unit_iso-hom-app-hom-to_fun {ℓ} :
+      (X : TwoP {ℓ}) (a : ↥₁ (to_bipointed ((𝟭 ⌜ TwoP {ℓ} ⌝).obj X)))
+      → (⇓ (⇓ ((⇓ (Iso.cast_comp (swap_equiv {ℓ}).unit_iso).hom).app X)).hom).to_fun a ≡ a
+  unfolding Bipointed.Hom.id CategoryStruct-id Iso.cast_comp
+  swap_equiv-unit_iso-hom-app-hom-to_fun X a = refl
+
+  pub swap_equiv_symm {ℓ} : Equivalence.symm (swap_equiv {ℓ}) ≡ swap_equiv
+  unfolding DFunLike.coe swap_equiv-cast_counit_iso
+  swap_equiv_symm = refl
+
+  pub swap-comp-forget_to_Bipointed {ℓ} :
+      swap {ℓ} ⋙ forget₂⟨ has_forget_to_bipointed ⟩
+      ≡ forget₂⟨ has_forget_to_bipointed ⟩ ⋙ Bipointed.swap
+  unfolding DFunLike.coe TwoPointing.swap
+  swap-comp-forget_to_Bipointed = refl
+
+-- The functor from `Pointed` to `TwoP` which adds a second point.
+abbrev pub pointed_to_two_p_fst {ℓ} : ⌜ Pointed {ℓ} ⌝ ⥤ ⌜ TwoP {ℓ} ⌝
+pointed_to_two_p_fst = record {
+  obj = λ X.
+      let instance cX = X.X.coded in
+      record {
+        X = ⟨ Option (↥₁ X) ⟩;
+        to_two_pointing = record {
+          to_prod = (some X.point, none);
+          fst_ne_snd' = Option.some-ne-none X.point;
+        };
+      };
+  map = λ X.
+      let instance cX = X.X.coded in
+      λ Y.
+        let instance cY = Y.X.coded in
+        λ f. ⇑ (InducedCategory.Hom.mk (⇑ (record {
+          to_fun = Option.map (⇓ f).to_fun;
+          map_fst' = in_eq (ap (some-at {α = ↥₁ Y}) (Pointed.Hom.map-point (⇓ f)));
+          map_snd' = in_refl;
+        })));
+  map_id' =
+      unfold Bipointed.Hom.id CategoryStruct-comp CategoryStruct-id in
+      λ X.
+        let instance cX = X.X.coded in
+        in_eq (
+          ap (λ h. ⇑ (InducedCategory.Hom.mk (⇑ h)))
+            (Bipointed.Hom.ext (ap Option.map (Pointed.Hom.id-to_fun' X) ∙ Option.map-id)));
+  map_comp' =
+      unfold Bipointed.Hom.comp CategoryStruct-comp CategoryStruct-id Pointed.Hom.comp in
+      λ X Y Z f g.
+        let instance cX = X.X.coded in
+        let instance cY = Y.X.coded in
+        let instance cZ = Z.X.coded in
+        in_eq (
+          ap (λ h. ⇑ (InducedCategory.Hom.mk (⇑ h)))
+            (Bipointed.Hom.ext (sym (Option.map-comp-map (⇓ f).to_fun (⇓ g).to_fun))));
+}
+
+pub pointed_to_two_p_fst-obj-to_two_pointing-to_prod {ℓ} :
+    (X : Pointed {ℓ}) → (pointed_to_two_p_fst.obj X).to_prod ≡ (some X.point, none)
+pointed_to_two_p_fst-obj-to_two_pointing-to_prod X = refl
+
+pub pointed_to_two_p_fst-map-hom-to_fun {ℓ} : {X Y : Pointed {ℓ}} (f : X ⟶ Y) (a : Option (↥₁ X))
+    → (⇓ (⇓ (pointed_to_two_p_fst $₁ f)).hom).to_fun a ≡ Option.map (⇓ f).to_fun a
+pointed_to_two_p_fst-map-hom-to_fun f a = refl
+
+pub pointed_to_two_p_fst-obj-X {ℓ} : (X : Pointed {ℓ})
+    → let instance cX = X.X.coded in (pointed_to_two_p_fst.obj X).X ≡ ⟨ Option (↥₁ X) ⟩
+pointed_to_two_p_fst-obj-X X = refl
+
+-- The functor from `Pointed` to `TwoP` which adds a first point.
+abbrev pub pointed_to_two_p_snd {ℓ} : ⌜ Pointed {ℓ} ⌝ ⥤ ⌜ TwoP {ℓ} ⌝
+pointed_to_two_p_snd = record {
+  obj = λ X.
+      let instance cX = X.X.coded in
+      record {
+        X = ⟨ Option (↥₁ X) ⟩;
+        to_two_pointing = record {
+          to_prod = (none, some X.point);
+          fst_ne_snd' = Ne.symm (Option.some-ne-none X.point);
+        };
+      };
+  map = λ X.
+      let instance cX = X.X.coded in
+      λ Y.
+        let instance cY = Y.X.coded in
+        λ f. ⇑ (InducedCategory.Hom.mk (⇑ (record {
+          to_fun = Option.map (⇓ f).to_fun;
+          map_fst' = in_refl;
+          map_snd' = in_eq (ap (some-at {α = ↥₁ Y}) (Pointed.Hom.map-point (⇓ f)));
+        })));
+  map_id' =
+      unfold Bipointed.Hom.id CategoryStruct-id Pointed.Hom.id in
+      λ X.
+        let instance cX = X.X.coded in
+        in_eq (TwoP.hom_ext (
+          ConcreteCategory.ext
+            ⦃cFC = λ a b. Subtype.coded ⦃cα = Π_coded' (↥₁ a) (λ _. ↥₁ b) a.X.coded λ _. b.X.coded⦄⦄
+            ⦃cCC = Bipointed.carrier_coded⦄ ⦃flFC = _⦄ ⦃conCFC = Bipointed.has_forget⦄
+            (Subtype.ext Option.map-id)));
+  map_comp' =
+      unfold Bipointed.Hom.comp CategoryStruct-comp Pointed.Hom.comp in
+      λ X.
+        let instance cX = X.X.coded in
+        λ Y.
+          let instance cY = Y.X.coded in
+          λ Z.
+            let instance cZ = Z.X.coded in
+            λ f g.
+              let opt_X = ⟨◌⟩ (Option (↥₁ X)) ⦃c = Option.coded ⦃cα = X.X.coded⦄⦄ in
+              let opt_Z = ⟨◌⟩ (Option (↥₁ Z)) ⦃c = Option.coded ⦃cα = Z.X.coded⦄⦄ in
+              let bip_X = TwoP.to_bipointed (
+                TwoP.mk opt_X (record {
+                  to_prod = (none, some X.point);
+                  fst_ne_snd' = Ne.symm (Option.some-ne-none ⦃cα = X.X.coded⦄ X.point);
+                })) in
+              let bip_Z = TwoP.to_bipointed (
+                TwoP.mk opt_Z (record {
+                  to_prod = (none, some Z.point);
+                  fst_ne_snd' = Ne.symm (Option.some-ne-none ⦃cα = Z.X.coded⦄ Z.point);
+                })) in
+              in_eq (TwoP.hom_ext (
+                ConcreteCategory.ext
+                  ⦃cFC = λ X self.
+                    Subtype.coded ⦃cα = Π_coded' (↥₁ X) (λ _. ↥₁ self) X.X.coded λ _. self.X.coded⦄⦄
+                  ⦃cCC = Bipointed.carrier_coded⦄ ⦃flFC = Bipointed.HomSubtype.fun_like⦄
+                  ⦃conCFC = Bipointed.has_forget⦄
+                  (Subtype.ext
+                    ⦃cα = Π_coded' (↥₁ bip_X) (λ _. ↥₁ bip_Z) bip_X.X.coded λ _. bip_Z.X.coded⦄
+                    (sym (Option.map-comp-map (⇓ f).to_fun (⇓ g).to_fun)))));
+}
+
+pub pointed_to_two_p_snd-obj-X {ℓ} : (X : Pointed {ℓ})
+    → let instance cX = X.X.coded in (pointed_to_two_p_snd.obj X).X ≡ ⟨ Option (↥₁ X) ⟩
+pointed_to_two_p_snd-obj-X X = refl
+
+pub pointed_to_two_p_snd-obj-to_two_pointing-to_prod {ℓ} :
+    (X : Pointed {ℓ}) → (pointed_to_two_p_snd.obj X).to_prod ≡ (none, some X.point)
+pointed_to_two_p_snd-obj-to_two_pointing-to_prod X = refl
+
+pub pointed_to_two_p_snd-map-hom-to_fun {ℓ} : {X Y : Pointed {ℓ}} (f : X ⟶ Y) (a : Option (↥₁ X))
+    → (⇓ (⇓ (pointed_to_two_p_snd $₁ f)).hom).to_fun a ≡ Option.map (⇓ f).to_fun a
+pointed_to_two_p_snd-map-hom-to_fun f a = refl
+
+pub pointed_to_two_p_fst-comp-swap {ℓ} : pointed_to_two_p_fst {ℓ} ⋙ TwoP.swap ≡ pointed_to_two_p_snd
+unfolding DFunLike.coe TwoPointing.swap
+pointed_to_two_p_fst-comp-swap = refl
+
+pub pointed_to_two_p_snd-comp-swap {ℓ} : pointed_to_two_p_snd {ℓ} ⋙ TwoP.swap ≡ pointed_to_two_p_fst
+unfolding DFunLike.coe TwoPointing.swap
+pointed_to_two_p_snd-comp-swap = refl
+
+pub pointed_to_two_p_fst-comp-forget_to_Bipointed {ℓ} :
+    pointed_to_two_p_fst {ℓ} ⋙ forget₂⟨ TwoP.has_forget_to_bipointed ⟩ ≡ pointed_to_bipointed_fst
+pointed_to_two_p_fst-comp-forget_to_Bipointed = refl
+
+pub pointed_to_two_p_snd-comp-forget_to_Bipointed {ℓ} :
+    pointed_to_two_p_snd {ℓ} ⋙ forget₂⟨ TwoP.has_forget_to_bipointed ⟩ ≡ pointed_to_bipointed_snd
+pointed_to_two_p_snd-comp-forget_to_Bipointed = refl
+
+-- Adding a second point is left adjoint to forgetting the second point.
+unfoldable pub pointed_to_two_p_fst_forget_comp_bipointed_to_pointed_fst_adjunction {ℓ} :
+    pointed_to_two_p_fst {ℓ} ⊣ forget₂⟨ TwoP.has_forget_to_bipointed ⟩ ⋙ bipointed_to_pointed_fst
+unfolding Bipointed.Hom.comp CategoryStruct-comp DFunLike.coe Option.elim Pointed.Hom.comp
+pointed_to_two_p_fst_forget_comp_bipointed_to_pointed_fst_adjunction =
+    Adjunction.mk_of_hom_equiv (record {
+      hom_equiv = λ X Y.
+          Equiv.mk
+            (λ f. ⇑ (record {
+              to_fun = (⇓ (⇓ f).hom).to_fun ∘ some;
+              map_point' = in_eq (Bipointed.Hom.map-fst (⇓ (⇓ f).hom));
+            }))
+            (λ f. ⇑ (InducedCategory.Hom.mk (⇑ (record {
+              to_fun = λ o. Option.elim o Y.to_prod.1 (⇓ f).to_fun;
+              map_fst' = in_eq (Pointed.Hom.map-point (⇓ f));
+              map_snd' = in_refl;
+            }))))
+            (in_all λ f. in_eq (hx (opt (sym (Bipointed.Hom.map-snd (⇓ (⇓ f).hom))) λ a. refl)))
+            (in_all λ f. in_eq refl);
+      hom_equiv_naturality_left_symm' = λ X' X Y f g. in_eq (hx (opt refl λ a. refl));
+      hom_equiv_naturality_right' = λ X Y Y' f g. in_eq refl;
+    })
+  where
+    opt : {A B : Type ℓ} {f g : Option A → B}
+        → f none ≡ g none
+        → ((a : A) → f (some a) ≡ g (some a))
+        → f ≡ g
+    opt {f} {g} n s = fun_ext λ o. elim o as (λ z. f z ≡ g z) [ none ↦ n | some a ↦ s a ]
+
+    hx : {X : Pointed} {Y : TwoP {ℓ}} {f g : pointed_to_two_p_fst.obj X ⟶ Y}
+        → (⇓ (⇓ f).hom).to_fun ≡ (⇓ (⇓ g).hom).to_fun
+        → f ≡ g
+    hx e = ap (λ h. ⇑ (InducedCategory.Hom.mk (⇑ h))) (Bipointed.Hom.ext e)
+
+pub pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-right_inv {ℓ} :
+    (X : Pointed {ℓ}) (Y : TwoP {ℓ})
+    → RightInverse
+        (λ (f : X ⟶ (forget₂⟨ TwoP.has_forget_to_bipointed ⟩ ⋙ bipointed_to_pointed_snd).obj Y). ⇑ (
+          InducedCategory.Hom.mk (⇑ (record {
+            to_fun = λ o. Option.elim o Y.to_prod.0 (⇓ f).to_fun;
+            map_fst' = unfold Option.elim in in_refl;
+            map_snd' = unfold Option.elim in in_eq (Pointed.Hom.map-point (⇓ f));
+          }))))
+        λ (f : pointed_to_two_p_snd.obj X ⟶ Y). ⇑ (record {
+          to_fun = (⇓ (⇓ f).hom).to_fun ∘ some;
+          map_point' = in_eq (Bipointed.Hom.map-snd (⇓ (⇓ f).hom));
+        })
+unfolding Option.elim
+pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-right_inv X Y =
+    in_all λ _. in_refl
+
+pub pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-right_inv' {ℓ} :
+    (X : Pointed {ℓ}) (Y : TwoP {ℓ})
+    → LeftInverse
+        (λ (f : X
+            ⟶ (forget₂⟨ TwoP.has_forget_to_bipointed {ℓ} ⟩ ⋙ bipointed_to_pointed_snd {ℓ}).obj Y).
+          ⇑ (InducedCategory.Hom.mk (⇑ (record {
+            to_fun = λ o. Option.elim o Y.to_prod.0 (⇓ f).to_fun;
+            map_fst' = unfold Option.elim in in_refl;
+            map_snd' = unfold Option.elim in in_eq (Pointed.Hom.map-point (⇓ f));
+          }))))
+        λ (f : (pointed_to_two_p_snd).obj X ⟶ Y). ⇑ (record {
+          to_fun = (⇓ (⇓ f).hom).to_fun ∘ some;
+          map_point' = in_eq (Bipointed.Hom.map-snd (⇓ (⇓ f).hom));
+        })
+unfolding Option.elim
+pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-right_inv' X Y = in_all λ f.
+    in_eq (TwoP.hom_ext (
+      ConcreteCategory.ext
+        ⦃cFC = λ a s.
+          let instance cself = Π_coded' (↥₁ a) (λ _. ↥₁ s) a.X.coded λ _. s.X.coded in
+          Subtype.coded⦄
+        ⦃cCC = Bipointed.carrier_coded⦄ ⦃flFC = _⦄ ⦃conCFC = Bipointed.has_forget⦄
+        (Subtype.ext
+          ⦃cα = Π_coded' (↥₁ TwoP.to_bipointed (pointed_to_two_p_snd.obj X))
+            (λ _. ↥₁ TwoP.to_bipointed Y) (TwoP.to_bipointed (pointed_to_two_p_snd.obj X)).X.coded
+            λ _. (TwoP.to_bipointed Y).X.coded⦄
+          (fun_ext (elim [ none ↦ sym (Bipointed.Hom.map-fst (⇓ (⇓ f).hom)) | some _ ↦ refl ])))))
+
+pub pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-naturality_left_symm-left_inv
+      {ℓ} :
+    (X' : Pointed {ℓ}) (Y : TwoP {ℓ})
+    → LeftInverse
+        (λ (f : X'
+            ⟶ (forget₂⟨ TwoP.has_forget_to_bipointed {ℓ} ⟩ ⋙ bipointed_to_pointed_snd {ℓ}).obj Y).
+          ⇑ (InducedCategory.Hom.mk (⇑ (record {
+            to_fun = λ o. Option.elim o Y.to_prod.0 (⇓ f).to_fun;
+            map_fst' = unfold Option.elim in in_refl;
+            map_snd' = unfold Option.elim in in_eq (Pointed.Hom.map-point (⇓ f));
+          }))))
+        λ (f : (pointed_to_two_p_snd).obj X' ⟶ Y). ⇑ (record {
+          to_fun = (⇓ (⇓ f).hom).to_fun ∘ some;
+          map_point' = in_eq (Bipointed.Hom.map-snd (⇓ (⇓ f).hom));
+        })
+unfolding Option.elim
+pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-naturality_left_symm-left_inv
+      X' Y =
+    in_all λ f. in_eq (TwoP.hom_ext (
+        ConcreteCategory.ext
+          ⦃cFC = λ a s.
+            let instance cself = Π_coded' (↥₁ a) (λ _. ↥₁ s) a.X.coded λ _. s.X.coded in
+            Subtype.coded⦄
+          ⦃cCC = Bipointed.carrier_coded⦄ ⦃flFC = _⦄ ⦃conCFC = Bipointed.has_forget⦄
+          (Subtype.ext
+            ⦃cα = Π_coded' (↥₁ TwoP.to_bipointed (pointed_to_two_p_snd.obj X'))
+              (λ _. ↥₁ TwoP.to_bipointed Y)
+              (TwoP.to_bipointed (pointed_to_two_p_snd.obj X')).X.coded
+              λ _. (TwoP.to_bipointed Y).X.coded⦄
+            (fun_ext (elim [ none ↦ sym (Bipointed.Hom.map-fst (⇓ (⇓ f).hom)) | some _ ↦ refl ])))))
+
+pub pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-naturality_left_symm {ℓ} :
+    (X' X : Pointed {ℓ}) (Y : TwoP {ℓ}) (f : X' ⟶ X)
+    (g : X ⟶ (forget₂⟨ TwoP.has_forget_to_bipointed {ℓ} ⟩ ⋙ bipointed_to_pointed_snd {ℓ}).obj Y)
+    → ⟦ Equiv.symm (
+          Equiv.mk
+            (λ (f : pointed_to_two_p_snd.obj X' ⟶ Y). ⇑ (record {
+              to_fun = (⇓ (⇓ f).hom).to_fun ∘ some;
+              map_point' = in_eq (Bipointed.Hom.map-snd (⇓ (⇓ f).hom));
+            }))
+            (λ (f : X'
+                ⟶ (forget₂⟨ TwoP.has_forget_to_bipointed {ℓ} ⟩ ⋙ bipointed_to_pointed_snd {ℓ}).obj
+                    Y).
+              ⇑ (InducedCategory.Hom.mk (⇑ (record {
+                to_fun = λ o. Option.elim o Y.to_prod.0 (⇓ f).to_fun;
+                map_fst' = unfold Option.elim in in_refl;
+                map_snd' = unfold Option.elim in in_eq (Pointed.Hom.map-point (⇓ f));
+              }))))
+            (pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-naturality_left_symm-left_inv
+              X' Y)
+            (pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-right_inv X' Y)) ⟧
+        (f ≫⟨ ⌜ Pointed {ℓ} ⌝ ⟩ g)
+      ≐ ◌≫◌ ⦃catC = (TwoP.large_category {ℓ}).to_category_struct⦄ (pointed_to_two_p_snd $₁ f) (
+          ⟦ Equiv.symm (
+              Equiv.mk
+                (λ (f : pointed_to_two_p_snd.obj X ⟶ Y). ⇑ (record {
+                  to_fun = (⇓ (⇓ f).hom).to_fun ∘ some;
+                  map_point' = in_eq (Bipointed.Hom.map-snd (⇓ (⇓ f).hom));
+                }))
+                (λ (f : X
+                    ⟶ (forget₂⟨ TwoP.has_forget_to_bipointed {ℓ} ⟩
+                          ⋙ bipointed_to_pointed_snd {ℓ}).obj
+                        Y).
+                  ⇑ (InducedCategory.Hom.mk (⇑ (record {
+                    to_fun = λ o. Option.elim o Y.to_prod.0 (⇓ f).to_fun;
+                    map_fst' = unfold Option.elim in in_refl;
+                    map_snd' = unfold Option.elim in in_eq (Pointed.Hom.map-point (⇓ f));
+                  }))))
+                (pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-right_inv' X
+                  Y)
+                (pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-right_inv X
+                  Y)) ⟧
+            g)
+unfolding Bipointed.Hom.comp CategoryStruct-comp DFunLike.coe Option.elim Pointed.Hom.comp
+pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-naturality_left_symm X' X Y f
+      g =
+    in_eq (TwoP.hom_ext (
+      ConcreteCategory.ext
+        ⦃cFC = λ X self.
+          Subtype.coded ⦃cα = Π_coded' (↥₁ X) (λ _. ↥₁ self) X.X.coded λ _. self.X.coded⦄⦄
+        ⦃cCC = Bipointed.carrier_coded⦄ ⦃flFC = Bipointed.HomSubtype.fun_like⦄
+        ⦃conCFC = Bipointed.has_forget⦄
+        (Subtype.ext
+          ⦃cα = Π_coded' (Option X'.X.carrier) (λ _. ↥₁ (TwoP.to_bipointed Y))
+            (Option.coded ⦃cα = X'.X.coded⦄) λ _. (TwoP.to_bipointed Y).X.coded⦄
+          (oe ⦃cA = X'.X.coded⦄ _ _ refl λ x. refl))))
+  where
+    oe : {A B : Type ℓ} ⦃cA : Coded A⦄ (p q : Option A → B)
+        → p none ≡ q none
+        → ((x : A) → p (some x) ≡ q (some x))
+        → p ≡ q
+    oe p q a b = fun_ext λ o. elim o as (λ k. p k ≡ q k) [ none ↦ a | some x ↦ b x ]
+
+-- Adding a first point is left adjoint to forgetting the first point.
+unfoldable pub pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction {ℓ} :
+    pointed_to_two_p_snd {ℓ} ⊣ forget₂⟨ TwoP.has_forget_to_bipointed ⟩ ⋙ bipointed_to_pointed_snd
+unfolding Bipointed.Hom.comp CategoryStruct-comp DFunLike.coe Option.elim Pointed.Hom.comp
+pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction =
+    Adjunction.mk_of_hom_equiv (record {
+      hom_equiv = λ X Y.
+          Equiv.mk
+            (λ f. ⇑ (record {
+              to_fun = (⇓ (⇓ f).hom).to_fun ∘ some;
+              map_point' = in_eq (Bipointed.Hom.map-snd (⇓ (⇓ f).hom));
+            }))
+            (λ f. ⇑ (InducedCategory.Hom.mk (⇑ (record {
+              to_fun = λ o. Option.elim o Y.to_prod.0 (⇓ f).to_fun;
+              map_fst' = in_refl;
+              map_snd' = in_eq (Pointed.Hom.map-point (⇓ f));
+            }))))
+            (in_all λ f. in_eq (TwoP.hom_ext (
+                ConcreteCategory.ext
+                  ⦃cFC = λ a s.
+                    let instance cself = Π_coded' (↥₁ a) (λ _. ↥₁ s) a.X.coded λ _. s.X.coded in
+                    Subtype.coded⦄
+                  ⦃cCC = Bipointed.carrier_coded⦄ ⦃flFC = _⦄ ⦃conCFC = Bipointed.has_forget⦄
+                  (Subtype.ext
+                    ⦃cα = Π_coded' (↥₁ TwoP.to_bipointed (pointed_to_two_p_snd.obj X))
+                      (λ _. ↥₁ TwoP.to_bipointed Y)
+                      (TwoP.to_bipointed (pointed_to_two_p_snd.obj X)).X.coded
+                      λ _. (TwoP.to_bipointed Y).X.coded⦄
+                    (fun_ext (elim [
+                      | none ↦ sym (Bipointed.Hom.map-fst (⇓ (⇓ f).hom))
+                      | some _ ↦ refl
+                    ]))))))
+            (in_all λ f. in_refl);
+      hom_equiv_naturality_left_symm' =
+          pointed_to_two_p_snd_forget_comp_bipointed_to_pointed_snd_adjunction-naturality_left_symm
+            {ℓ};
+      hom_equiv_naturality_right' = λ _ _ _ _ _. in_refl;
+    })
 
 -- ── rulesets
-pub ruleset simps = (RelCat.op_functor-comp-unop_functor-eq, RelCat.Hom.rel-id,
-    RelCat.op_equivalence-counit_iso, RelCat.unop_functor-comp-op_functor-eq,
-    RelCat.op_equivalence-functor, RelCat.graph_functor-obj, RelCat.op_equivalence-inverse,
-    RelCat.rel-graph_functor-map, RelCat.Hom.rel-comp, RelCat.op_equivalence-unit_iso)
+pub ruleset simps = (TwoP.swap_equiv-functor-obj-to_two_pointing-to_prod,
+    pointed_to_two_p_fst-comp-swap, TwoP.swap_equiv_symm, pointed_to_two_p_snd-comp-swap,
+    TwoP.swap_equiv-inverse-obj-to_two_pointing-to_prod, TwoP.swap-comp-forget_to_Bipointed)

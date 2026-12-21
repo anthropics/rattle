@@ -1,29 +1,55 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a lifetime may not live long enough
+  --> nested.rt:11:55
+   |
+11 | fn bad_behind_two<'a, 'c>(x: &'c u8, _: &'a u8) { let _y: Option<&'a &'_ &'c u8> = None; same(x); }
+   |                                                       ^^
 
-#![dialect(Rust)]
+error: a generic type may not live long enough
+  --> nested.rt:12:48
+   |
+12 | fn bad_type_behind_two<'a, T>(_: &'a u8) { let _y: Option<&'a &'_ T> = None; }
+   |                                                ^^
 
-fn same<T>(x: T) -> T { x }
+error: a borrowed value doesn't live long enough
+  --> nested.rt:13:102
+   |
+13 | fn bad_loan_behind_two<'a>(out: &mut &'a u8) { let x = 1; let y = &x; let z = &y; *out = **same(&z); }
+   |                                                                                                      ^
+note: the borrow is at nested.rt:13:67
+   |
+13 | fn bad_loan_behind_two<'a>(out: &mut &'a u8) { let x = 1; let y = &x; let z = &y; *out = **same(&z); }
+   |                                                                   ^^
 
-// Each reference has to be outlived by all that is behind it.
+error: a lifetime may not live long enough
+  --> nested.rt:18:119
+   |
+18 | fn bad_chain<'a, 'b, 'c, 'd, 'e, 'f, 'g, 'h, 'i>(x: &'a &'b &'c &'d &'e &'f &'g &'h u8, _: &'i u8) -> &'i u8 { *******same(x) }
+   |                                                                                                                       ^^^^^^^
 
-fn through<'a, 'b, 'c>(x: &'a &'b &'c u8) -> &'a u8 { **same(x) }
-fn bad_behind_two<'a, 'c>(x: &'c u8, _: &'a u8) { let _y: Option<&'a &'_ &'c u8> = None; same(x); }
-fn bad_type_behind_two<'a, T>(_: &'a u8) { let _y: Option<&'a &'_ T> = None; }
-fn bad_loan_behind_two<'a>(out: &mut &'a u8) { let x = 1; let y = &x; let z = &y; *out = **same(&z); }
+error: a lifetime may not live long enough
+  --> nested.rt:19:137
+   |
+19 | fn bad_reversed<'a, 'b, 'c, 'd, 'e, 'f, 'g, 'h, 'i>(x: &'a &'b &'c &'d &'e &'f &'g &'h &'i u8) -> &'c &'c &'d &'e &'f &'g &'h &'i u8 { *same(x) }
+   |                                                                                                                                         ^^^^^^^
 
-// These have enough lifetimes for the searches to share their work.
+error: this is assigned while it is borrowed
+  --> nested.rt:23:443
+   |
+23 | fn bad_write_before_call(mut a: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); a = 1; g() }
+   |                                                                                                                                                                                                                                                                                                                                                                                                                                                           ^^^^^
+note: the borrow is at nested.rt:23:53
+   |
+23 | fn bad_write_before_call(mut a: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); a = 1; g() }
+   |                                                     ^^^^
 
-fn chain<'a, 'b, 'c, 'd, 'e, 'f, 'g, 'h, 'i>(x: &'a &'b &'c &'d &'e &'f &'g &'h &'i u8) -> &'a u8 { ********same(x) }
-fn bad_chain<'a, 'b, 'c, 'd, 'e, 'f, 'g, 'h, 'i>(x: &'a &'b &'c &'d &'e &'f &'g &'h u8, _: &'i u8) -> &'i u8 { *******same(x) }
-fn bad_reversed<'a, 'b, 'c, 'd, 'e, 'f, 'g, 'h, 'i>(x: &'a &'b &'c &'d &'e &'f &'g &'h &'i u8) -> &'c &'c &'d &'e &'f &'g &'h &'i u8 { *same(x) }
+error: this is assigned while it is borrowed
+  --> nested.rt:24:466
+   |
+24 | fn bad_write_to_last(a: u8, mut b: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g() + b; b = 1; g() }
+   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  ^^^^^
+note: the borrow is at nested.rt:24:454
+   |
+24 | fn bad_write_to_last(a: u8, mut b: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g() + b; b = 1; g() }
+   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                      ^^^^^^^^^^
 
-fn closures(a: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); g() }
-fn write_after_closures(mut a: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); g(); a = 1; a }
-fn bad_write_before_call(mut a: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); a = 1; g() }
-fn bad_write_to_last(a: u8, mut b: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g() + b; b = 1; g() }
-
-// Showing a `for<..>` bound makes the walk run again, with every flow.
-
-fn lend<F: Fn(&u8) -> &u8>(f: F) -> u8 { *f(&1) }
-fn closures_and_bound(a: u8) -> u8 { let g = || a; let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); let g = || g(); g() + lend(|x| x) }
+found 7 errors

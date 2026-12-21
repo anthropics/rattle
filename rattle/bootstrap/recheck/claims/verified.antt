@@ -1,26 +1,14 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
--- What `compiler/cli/verified` claims.
-
-from Rattle.std.specs.Lemmas.Claims use AlwaysOfCalls, EndsOfCalls
-use Rattle.verified.specs as specs
-from Rattle.verified.specs.Streams use UsesOnlyStreams
-from RattleGenerated.Logic.Special use Both
-from RattleGuarantees.Guarantee use Claim
-from RattleLanguage.Target use x86_64
-from RattleLinuxInputs.Inputs use Inputs
-from RattleSpecs.ThisTarget use targeting
-from std.Bool use false, true
-from std.Option use none
-
-abbrev pub claim : Inputs → Claim {0, 0}
-claim inputs = record {
-  always = AlwaysOfCalls UsesOnlyStreams;
-  ensures = EndsOfCalls UsesOnlyStreams λ status calls.
-      Both {1, _, _} (Unit {0}) (specs.Exits {1} ⦃this_target = targeting x86_64⦄ inputs.arguments status calls);
-  may_panic = false;
-  total = none;
-  detaches = true;
-  limit = none;
-}
+verified compiler/cli/verified
+codegen compiler/backend/codegen
+x64_refinement compiler/backend/codegen/baseline/refinement
+link compiler/backend/link
+linux compiler/backend/refinement/linux
+x86_processor compiler/backend/refinement/x86
+mir compiler/mir
+object compiler/backend/object
+encoding compiler/encoding
+limits compiler/limits
+base compiler/base
+std_lemmas compiler/lemmas/std
+std library/std
+core library/core

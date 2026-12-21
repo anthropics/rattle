@@ -2,67 +2,35 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Open {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌<◌, ◌≤◌
+mod Renaming {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
 use Rattle.borrowck.crate.given {𝓁} as goal
-from Rattle.borrowck.specs.Ids.Rows use Each
-from Rattle.borrowck.specs.Ids.Tables use IsReached
-from Rattle.borrowck.types use signature-Unmet as Unmet
-use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Quantifiers use All
-from native.List use length
+from Rattle.borrowck.specs.Ids.Tables use Grows
 from std.Path use ◌≡◌
 
-abbrev pub regions-open-add_unmet : goal.regions-open-add_unmet-given {0}
-regions-open-add_unmet = record {
-  loop-open = λ now.
-      (length now.searched_for ≡ length now.searched_for-initial)
-      × (now.open.end ≡ now.open-initial.end)
-      × All (λ (it : Unmet). IsReached now.relations.now.tables it.step) now.out.old;
+abbrev pub regions-renaming-impl-Renaming-copy_flows_from :
+    goal.regions-renaming-impl-Renaming-copy_flows_from-given {0}
+regions-renaming-impl-Renaming-copy_flows_from = record {
+  loop-relations = λ now. Grows now.relations-initial.old.tables now.relations.old.tables;
 }
 
-abbrev pub regions-open-classes : goal.regions-open-classes-given {0}
-regions-open-classes = record {
-  origins = λ now.
-      loops.Ranged now.index-initial
-        (λ at. now.index-initial ≤ now.origins-end → at ≤ now.origins-end) now.index
-        λ origins-at.
-          (length now.older ≡ now.index)
-          × now.index ≤ now.origins-end
-          × Each now.older λ it. it < now.index;
-  flows = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.flows-end → at ≤ now.flows-end)
-        now.index
-        λ flows-at.
-          (length now.older ≡ length now.older-initial)
-          × 1 ≤ now.index
-          × Each now.older λ it. it < length now.older-initial;
+abbrev pub regions-renaming-impl-Renaming-copy_flows_into :
+    goal.regions-renaming-impl-Renaming-copy_flows_into-given {0}
+regions-renaming-impl-Renaming-copy_flows_into = record {
+  loop-relations = λ now. Grows now.relations-initial.old.tables now.relations.old.tables;
 }
 
-abbrev pub regions-open-impl-Links-between : goal.regions-open-impl-Links-between-given {0}
-regions-open-impl-Links-between = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          let count = length now.older-initial.old in
-          (length now.older.old ≡ count)
-          × Each now.older.old (λ it. it < count)
-          × (length now.last_into ≡ count)
-          × Each now.rows λ it. it.0 < count;
+abbrev pub regions-renaming-impl-Renaming-known :
+    goal.regions-renaming-impl-Renaming-known-given {0}
+regions-renaming-impl-Renaming-known = record {
+  loop-from = λ now. (now.old.end ≡ now.old-initial.end) × (now.new.end ≡ now.new-initial.end);
 }
 
-abbrev pub regions-open-impl-Links-search : goal.regions-open-impl-Links-search-given {0}
-regions-open-impl-Links-search = record {
-  loop-pending = λ now.
-      (length now.searched_for.old ≡ length now.searched_for-initial.old)
-      × All (λ (it : Unmet). IsReached now.relations.now.tables it.step) now.out.old;
-}
-
-abbrev pub regions-open-oldest : goal.regions-open-oldest-given {0}
-regions-open-oldest = record {
-  loop-next = λ now.
-      (length now.older.old ≡ length now.older-initial.old)
-      × (now.origin < length now.older-initial.old)
-      × Each now.older.old λ it. it < length now.older-initial.old;
+abbrev pub regions-renaming-impl-Renaming-regions :
+    goal.regions-renaming-impl-Renaming-regions-given {0}
+regions-renaming-impl-Renaming-regions = record {
+  loop-rest = λ now.
+      Grows now.relations-initial.old.tables now.relations.old.tables
+      × (now.rest.end ≡ now.rest-initial.end)
+      × (now.start + now.rest.start ≤ now.relations.old.tables.regions + now.rest-initial.start);
 }

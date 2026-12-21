@@ -1,206 +1,5148 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
-
-//! The comparisons that had to wait for a metavariable and have failed since (`Elab::horizon`), each on a real text: what a Rust caller gets, field by field. A boundary's comparison that its maker
-//! described has the finding that it has where it fails at once, with `waited` filled; the others have a finding of their own over the pair as the solver recorded it.
-
-use super::matter_term::{NUMBERS, check, short};
-
-/// Each row: a text, which stands after the natural numbers and declares `t` last; the matter of `t`'s first error, every field ([`short`]; a `reason` is the number of its clauses).
-const ROWS: &[(&str, &str)] = &[
-    // (the bare pair, of values)
-    (
-        "data List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\nabbrev app2 : {F : ℕ → Type 0} → F zero → ((n : ℕ) → F n) → ℕ\napp2 t f = zero\n\nabbrev allNil : {A : Type 0} → (n : ℕ) → List A\nallNil n = nil\n\nabbrev t : ℕ\nt = app2 zero allNil\n",
-        r#"{"code":"comparison-failed-after-waiting","pair":{"beneath":null,"sides":{"form":"values","left":"List ?0","right":"ℕ"}},"reason":0,"waited":{"holed":[],"shown":[{"decided":[],"form":"what-is-shown","shown":[{"at":"allNil","form":"introduced","shown_as":"?0","stands_for":{"a_part":false,"of":{"binder":"A","form":"implicit","head":"allNil"}}}]}]}}"#,
-    ),
-    // (beneath a binder that conversion went under)
-    (
-        "abbrev plus : ℕ → ℕ → ℕ\nplus zero k = k\nplus (suc j) k = suc (plus j k)\n\ndata Box (f : ℕ → ℕ) : Type 0 where\n  box : Box f\n\ntake : {c : ℕ} → Box (λ x. plus c x) → Id ℕ c (suc zero) → ℕ\ntake b e = zero\n\nt : Box (λ x. x) → ℕ\nt b = take b refl\n",
-        r#"{"code":"comparison-failed-after-waiting","pair":{"beneath":[{"dimension":false,"name":"x"}],"sides":{"form":"values","left":"suc x","right":"x"}},"reason":0,"waited":{"holed":[],"shown":[]}}"#,
-    ),
-    // (of levels, which the reason names over again: said once)
-    (
-        "data Big : Type 2 where\n  big : Big\n\ndata List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\ndata Listℓ {ℓ} (A : Type ℓ) : Type ℓ where\n  nilℓ : Listℓ A\n  consℓ : A → Listℓ A → Listℓ A\n\nabbrev mk {ℓ} : {A : Type ℓ} → ℕ → Listℓ A\nmk n = nilℓ\n\ndata Prod {ℓ m} (A : Type ℓ) (B : Type m) : Type (ℓ ⊔ m) where\n  pair : A → B → Prod A B\n\nabbrev need1 : (T : Type 1) → T → ℕ\nneed1 T t = zero\n\nabbrev lenL : {X : Type 0} → List X → ℕ\nlenL l = zero\n\nabbrev appU2 {ℓ} : {A : Type (ℓ + 1)} → (A → ℕ) → A → ℕ\nappU2 f a = zero\n\nabbrev t : ℕ\nt = need1 (Prod _ (Listℓ _)) (pair big (mk zero))\n",
-        r#"{"code":"comparison-failed-after-waiting","pair":{"beneath":null,"sides":{"form":"levels","left":"2 ⊔ ?ℓ0","right":"1"}},"reason":1,"waited":{"holed":[],"shown":[]}}"#,
-    ),
-    // (a boundary's comparison of which its maker left no description: a level equation met under it)
-    (
-        "data Bool : Type 0 where\n  true false : Bool\n\nabbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\ndata W {ℓ} : Type 0 where\n  mk : W\n\nabbrev K4 {ℓ1 ℓ2} : Path {1} (Type 0) (W {ℓ1 ⊔ ℓ2}) (W {ℓ1 ⊔ ℓ2}) → (A : Type ℓ1) → (B : Type ℓ2) → Bool\nK4 p A B = true\n\nabbrev t : Bool\nt = K4 (λ i. W {1}) (Type 1) Bool\n",
-        r#"{"code":"boundary-condition-failed-after-waiting","pair":{"beneath":null,"sides":{"form":"levels","left":"1","right":"2"}},"reason":1,"waited":{"holed":[],"shown":[]}}"#,
-    ),
-    // (a tube against the cap)
-    (
-        "data List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\ndata Tag : Type 1 where\n  ta : {A : Type 0} → List A → Tag\n  tb : Tag\n\nabbrev K : Tag → (c : Tag) → Id {1} Tag c tb → Tag\nK x c e = x\n\nabbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\nabbrev t : 𝕀 → Tag\nt = λ i. let c : Tag = _ in K (hcom 0 1 c [ i = 0 ↦ j. ta nil ]) c refl\n",
-        r#"{"code":"tube-does-not-start-at-the-cap","face":"i = 0","former":{"form":"hcom"},"got":"ta {A = ?1 0 0} nil","reason":0,"start":"j = 0","unnamed":[],"waited":{"holed":[],"shown":[{"decided":[{"blank":"_","when":{"end":"","whole":"refl"}}],"form":"what-is-shown","shown":[{"at":"ta nil","form":"introduced","shown_as":"?1","stands_for":{"a_part":false,"of":{"constructor":"ta","field":"A","form":"field"}}}]}]},"want":"tb"}"#,
-    ),
-    // (two tubes)
-    (
-        "data List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\ndata Tag : Type 1 where\n  ta : {A : Type 0} → List A → Tag\n  tb : Tag\n\nabbrev K : Tag → (c : Tag) → Id {1} Tag c tb → Tag\nK x c e = x\n\nabbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\nabbrev t : (Tag → Path {1} Tag tb tb) → (i k : 𝕀) → Tag\nt q i k = let c : Tag = _ in K (hcom 0 1 c [ i = 0 ↦ j. c | k = 0 ↦ j. q (ta nil) j ]) c refl\n",
-        r#"{"code":"parts-disagree","earlier":"i = 0","face":"k = 0 ∧ i = 0","former":{"form":"hcom"},"got":"q (ta {A = ?1 q 0 0 j} nil) j","reason":0,"unnamed":[],"waited":{"holed":[],"shown":[{"decided":[{"blank":"_","when":{"end":"","whole":"refl"}}],"form":"what-is-shown","shown":[{"at":"ta nil","form":"introduced","shown_as":"?1","stands_for":{"a_part":false,"of":{"constructor":"ta","field":"A","form":"field"}}}]}]},"want":"tb"}"#,
-    ),
-    // (a face of a cubical subtype)
-    (
-        "data List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\ndata Tag : Type 1 where\n  ta : {A : Type 0} → List A → Tag\n  tb : Tag\n\nabbrev K : Tag → (c : Tag) → Id {1} Tag c tb → Tag\nK x c e = x\n\nabbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\ninfix 5 ◌⊠◌\nabbrev ◌⊠◌ : (i : 𝕀) → (Tag [ i = 0 ↦ tb ]) → Tag\n◌⊠◌ = λ i n. n\n\nabbrev KA : {A : Type 0} → Tag → (c : Tag) → Id {1} Tag c (ta {A = A} nil) → Tag\nKA x c e = x\n\nabbrev t : (i : 𝕀) → Tag\nt = λ i. let c : Tag = _ in KA (i ⊠ c) c refl\n",
-        r#"{"code":"differs-from-the-faces-of-its-subtype","face":"i = 0","got":"ta {A = ?1 0} nil","reason":0,"unnamed":[],"waited":{"holed":[],"shown":[{"decided":[{"blank":"_","when":{"end":"","whole":"refl"}}],"form":"what-is-shown","shown":[{"at":"KA (i ⊠ c","form":"introduced","shown_as":"?1","stands_for":{"a_part":false,"of":{"binder":"A","form":"implicit","head":"KA"}}}]}]},"want":"tb"}"#,
-    ),
-    // (a face of a path type)
-    (
-        "data List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\ndata Tag : Type 1 where\n  ta : {A : Type 0} → List A → Tag\n  tb : Tag\n\nabbrev K : Tag → (c : Tag) → Id {1} Tag c tb → Tag\nK x c e = x\n\nabbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\nabbrev f : Tag → Tag\nf tb = tb\nf (ta xs) = tb\n\nabbrev K2 : {c : Tag} → Path {1} Tag (f c) (f c) → Id {1} Tag c tb → Tag\nK2 p e = tb\n\nabbrev t : Tag\nt = K2 (λ i. ta nil) refl\n",
-        r#"{"beneath":null,"code":"differs-from-the-boundary-of-its-extension-type","face":"i = 0","got":"ta {A = ?0 0} nil","reason":0,"unnamed":[],"waited":{"holed":[],"shown":[{"decided":[],"form":"what-is-shown","shown":[{"at":"ta nil","form":"introduced","shown_as":"?0","stands_for":{"a_part":false,"of":{"constructor":"ta","field":"A","form":"field"}}}]}]},"want":"f tb","what":{"not_yet_data":"what-meets-a-boundary"}}"#,
-    ),
-    // (a text at `[φ ∨ ψ] → A`, between two alternatives: fixtures/surface/reject/cubical/PartsOfAPartialElementDisagreeOnceABlankIsDecided.antt)
-    (
-        "abbrev sel : {A : Type 0} → ℕ → A → A → A\nsel zero a b = a\nsel (suc n) a b = b\n\nt : (G : 𝕀 → 𝕀 → Type 0) (l1 l3 : (j : 𝕀) → G 0 j) (l2 : (i : 𝕀) → G i 0) (i j : 𝕀) → ℕ\nt G l1 l3 l2 i j = let x : ℕ = _ in let r : [ 0 = i ∨ 0 = j ] → G i j = sel x (search only (l1 j, l2 i)) (search only (l3 j, l2 i)) in let e : Id {0} ℕ x (suc zero) = refl in zero\n",
-        r#"{"code":"text-differs-between-alternatives","earlier":"i = 0","face":"j = 0 ∧ i = 0","got":"sel {A = G 0 0} 1 (l2 0) (l2 0)","reason":0,"unnamed":[],"waited":{"holed":[],"shown":[{"decided":[{"blank":"_","when":{"end":"","whole":"refl"}}],"form":"what-is-shown","shown":[]}]},"want":"sel {A = G 0 0} 1 (l1 0) (l3 0)"}"#,
-    ),
-    // (a boundary's comparison of which its maker's description does not speak, of values: the second component of a `vin`)
-    (
-        "abbrev Path : (A : Type 0) → A → A → Type 0\nPath A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]\n\nabbrev Fib : (A C : Type 0) (f : A → C) (c : C) → Type 0\nFib A C f c = (a : A) × Path C (f a) c\n\nabbrev Contr : (C : Type 0) → Type 0\nContr C = (c : C) × ((x : C) → Path C x c)\n\nabbrev Eqv : (A C : Type 0) → Type 0\nEqv A C = (f : A → C) × ((c : C) → Contr (Fib A C f c))\n\nabbrev f : ℕ → ℕ\nf zero = zero\nf (suc n) = suc n\n\nabbrev t : (e : Eqv ℕ ℕ) (a : ℕ) (i : 𝕀) → V i ℕ ℕ e\nt e a i = let c : ℕ = _ in let r : V i ℕ ℕ e = vin i a (f c) in let q : Id ℕ c zero = refl in r\n",
-        r#"{"code":"boundary-condition-failed-after-waiting","pair":{"beneath":null,"sides":{"form":"values","left":"0","right":"e.0 a"}},"reason":0,"waited":{"holed":[],"shown":[{"decided":[{"blank":"_","when":{"end":"","whole":"refl"}}],"form":"what-is-shown","shown":[]}]}}"#,
-    ),
-];
-
-/// What each row's error says, whole, in the rows' order. Only a test that spells a finding's sentence keeps its wording from changing unnoticed.
-const SAYS: &[&str] = &[
-    "`List ?0` ≟ `ℕ`: does not hold (this comparison, made at this position, had to wait for a metavariable; it failed once that was solved, or when re-run at the end of the declaration; the two sides as the solver recorded them) — here `?0` is the implicit argument {A} of `allNil` (introduced at 16:15)",
-    "beneath `x`, `suc x` ≟ `x`: does not hold (this comparison, made at this position, had to wait for a metavariable; it failed once that was solved, or when re-run at the end of the declaration; the two sides as the solver recorded them)",
-    "`2 ⊔ ?ℓ0` ≟ `1`: these universe levels cannot be made equal, where `?ℓ0` is the level argument {m} of `Prod` (introduced at 32:12) (this comparison, made at this position, had to wait for a metavariable; it failed once that was solved, or when re-run at the end of the declaration)",
-    "a boundary condition checked at this position does not hold once a metavariable it depended on was solved: `1` ≟ `2` — these universe levels cannot be made equal (the two sides as the solver recorded them, either way round)",
-    "where `i = 0` this tube starts with `ta {A = ?1 0 0} nil` (at `j = 0`), but the cap is `tb` there — an `hcom`'s tubes must start at the cap (decided only once a metavariable the comparison depended on was solved; the comparison was made at this position) — here `?1` is the implicit field {A} of constructor `ta` (introduced at 20:56); the `_` at 20:24 was given its value when the text at 20:68–20:72 was checked",
-    "where `k = 0 ∧ i = 0` this tube is `q (ta {A = ?1 q 0 0 j} nil) j`, but the earlier tube on `i = 0` is `tb` there — an `hcom`'s tubes must agree where they overlap (decided only once a metavariable the comparison depended on was solved; the comparison was made at this position) — here `?1` is the implicit field {A} of constructor `ta` (introduced at 20:75); the `_` at 20:25 was given its value when the text at 20:90–20:94 was checked",
-    "on the face `i = 0` this term is `ta {A = ?1 0} nil`, but its type `… [ i = 0 ↦ … ]` requires `tb` there (decided only once a metavariable the comparison depended on was solved; the comparison was made at this position) — here `?1` is the implicit argument {A} of `KA` (introduced at 27:29); the `_` at 27:24 was given its value when the text at 27:42–27:46 was checked",
-    "on the face `i = 0` this λ's body is `ta {A = ?0 0} nil`, but the extension (path) type requires `f tb` there (decided only once a metavariable the comparison depended on was solved; the comparison was made at this position) — here `?0` is the implicit field {A} of constructor `ta` (introduced at 27:14)",
-    "where `j = 0 ∧ i = 0` this text is `sel {A = G 0 0} 1 (l2 0) (l2 0)`, but as elaborated under `i = 0` it is `sel {A = G 0 0} 1 (l1 0) (l3 0)` there — text at `[φ ∨ ψ] → A` is elaborated once under each alternative, and the results must agree where the alternatives overlap (decided only once a metavariable the comparison depended on was solved; the comparison was made at this position) — the `_` at 10:32 was given its value when the text at 10:168–10:172 was checked",
-    "a boundary condition checked at this position does not hold once a metavariable it depended on was solved: `0` ≟ `e.0 a` (the two sides as the solver recorded them, either way round) — the `_` at 22:23 was given its value when the text at 22:87–22:91 was checked",
-];
-
-#[test]
-fn each_finding_has_its_fields() {
-    assert_eq!(SAYS.len(), ROWS.len());
-    let mut wrong = Vec::new();
-    for (k, (text, matter)) in ROWS.iter().enumerate() {
-        let src = format!("{NUMBERS}{text}");
-        let c = check(src.clone());
-        let t = (c.decls.iter().find(|d| d.name == "t")).expect("declared");
-        let Some(e) = t.errors.first() else {
-            wrong.push(format!("ROW {k} IS NOT REFUSED"));
-            continue;
-        };
-        let Some(found) = e.message.matter() else {
-            wrong.push(format!("ROW {k} HAS NO MATTER: {}", e.words()));
-            continue;
-        };
-        assert_eq!(found.kind(), e.kind, "{text}");
-        let wanted: serde_json::Value = serde_json::from_str(matter).expect(matter);
-        let found = short(e, &src);
-        if found != wanted {
-            wrong.push(format!("ROW {k} FOUND {found}\nROW {k} SAYS {}", e.words()));
-        }
-        if SAYS.get(k).copied() != Some(&*e.words()) {
-            wrong.push(format!(
-                "ROW {k} SAYS {:?}\nROW {k} WANTED {:?}",
-                e.words(),
-                SAYS[k]
-            ));
-        }
+match-clauses-differ-in-their-number-of-patterns
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ → ℕ → ℕ
+  f zero = λ m. m
+  f (suc n) m = m
+  --
+  NotExactSplit, at `f`
+  {
+    "clauses": [
+      {
+        "clause": {
+          "at": "f zero = λ m. m",
+          "number": 1
+        },
+        "patterns": 1
+      },
+      {
+        "clause": {
+          "at": "f (suc n) m = m",
+          "number": 2
+        },
+        "patterns": 2
+      }
+    ],
+    "code": "match-clauses-differ-in-their-number-of-patterns",
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "clauses"
+      }
     }
-    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
-}
+  }
 
-/// The two sides of a described comparison can both take too many steps to write out at first, so that they read alike, and be written out when they are read back once more: the first reading
-/// has forced what took the steps. Then they are shown, and the finding has them as terms. (The words are those of the build before these refusals were findings. Old beside new cannot hold this:
-/// the parts are made before either.)
-#[test]
-fn sides_that_can_be_written_out_only_at_a_second_reading_are_shown() {
-    let doubled: String = (1..=16)
-        .map(|k| format!("  let d{k} : T → T = λ x. d{0} (d{0} x) in\n", k - 1))
-        .collect();
-    let src = format!(
-        "data T : Type 0 where\n  leaf : T\n  node : T → T → T\n\ndata F : Type 0 where\n  mk : T → T → T → F\n\n\
-         abbrev sel : T → F → F → F\nsel leaf a b = a\nsel (node x y) a b = b\n\n\
-         abbrev K : F → (c : T) → Id T c (node leaf leaf) → F\nK x c e = x\n\n\
-         abbrev t : 𝕀 → F\nt = λ i. let c : T = _ in K (\n  let d0 : T → T = λ x. x in\n{doubled}\
-         \x20 let s0 : T = d16 (node leaf leaf) in\n  let s1 : T = d16 (node leaf (node leaf leaf)) in\n\
-         \x20 let u0 : T = d16 (node (node leaf leaf) leaf) in\n  let u1 : T = d16 (node (node leaf leaf) (node leaf leaf)) in\n\
-         \x20 hcom 0 1 (sel c (mk leaf leaf leaf) (mk (node leaf leaf) s0 s1)) [ i = 0 ↦ j. mk leaf u0 u1 ]) c refl\n"
-    );
-    let c = check(src.clone());
-    let t = (c.decls.iter().find(|d| d.name == "t")).expect("declared");
-    let e = t.errors.first().expect("refused");
-    let (got, want) = (
-        "mk leaf (node (node leaf leaf) leaf) (node (node leaf leaf) (node leaf leaf))",
-        "sel (node leaf leaf) (mk leaf leaf leaf) (mk (node leaf leaf) (node leaf leaf) (node leaf (node leaf leaf)))",
-    );
-    let said = e.message.finding();
-    assert!(
-        said.starts_with("as printed, the two values first differ where one has `mk` (found), at the start, and the other has `sel` (required)")
-            && said.contains(&format!(
-                "where `i = 0` this tube starts with `{got}` (at `j = 0`), but the cap is `{want}` there — an `hcom`'s tubes must start at the cap (decided only once"
-            )),
-        "{said}"
-    );
-    let matter = short(e, &src);
-    assert_eq!(
-        (&matter["code"], &matter["got"], &matter["want"]),
-        (
-            &serde_json::json!("tube-does-not-start-at-the-cap"),
-            &serde_json::json!(got),
-            &serde_json::json!(want)
-        ),
-        "{matter}"
-    );
-}
+pattern-at-no-function-type
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  more : ℕ → ℕ
+  more zero b = b
+  more (suc a) b = a
+  --
+  ExpectedFunctionType, at `more`
+  {
+    "code": "pattern-at-no-function-type",
+    "declared": 1,
+    "expected": "ℕ",
+    "in_the_match": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "more"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "pattern": null,
+    "reason": [],
+    "written": 2
+  }
 
-/// The refusal of a term that the kernel is to be asked about while it mentions something open, in each of its forms: the place, the matter, and the whole message as the
-/// program said it before the place was converted.
-#[test]
-fn a_term_for_the_kernel_that_mentions_something_open_is_data() {
-    use super::matter_decl::{first_error, hold};
-    const PRE: &str = "data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ndata List (A : Type 0) : Type 0 where\n  nil : List A\n  cons : A → List A → List A\n\ndata LU {ℓ} : Type ℓ where\n  lu : LU\n\nabbrev size {ℓ} : LU {ℓ} → ℕ\nsize x = zero\n\nabbrev len : {A : Type 0} → List A → ℕ\nlen xs = zero\n\nabbrev id {ℓ} : {A : Type ℓ} → A → A\nid x = x\n\nabbrev T : ℕ → Type 0\nT zero = ℕ\nT (suc n) = List ℕ\n\nabbrev mk : (n : ℕ) → T n\nmk zero = zero\nmk (suc k) = nil\n\nsee : ℕ → Type 0\nsee n = ℕ\n\nrecord C {ℓ} (A : Type ℓ) : Type 0 where\n  tag : ℕ\n\ninstance c0 : C ℕ\nc0 = record { tag = zero }\n\nby {ℓ} : {A : Type ℓ} ⦃c : C A⦄ → A → ℕ\nby x = zero\n\nat {ℓ} : (A : Type ℓ) ⦃c : C A⦄ → ℕ\nat A = zero\n\n";
-    let rows = [
-        (
-            "t : ℕ\nt = let x = lu in by x",
-            "by x",
-            r#"{"code":"term-for-the-kernel-mentions-something-open","mentions":{"a_part_of":null,"decided_by":{"not_yet_data":"what-decides-a-metavariable"},"form":"a-level","which":{"form":"level","introduced_at":"lu","shown_as":"?ℓ0","stands_for":{"not_yet_data":"what-a-metavariable-stands-for"}}},"what":{"not_yet_data":"what-is-to-be-determined"}}"#,
-            "the type of `⦃c⦄` of `by` is not yet determined — it mentions ?ℓ0 (the universe level `ℓ` of `LU` in the type that constructor `lu` states for itself); put `lu …` where its data type is known (a signature, an argument of known type, a typed `let`)",
-        ),
-        (
-            "data LW {ℓ} : Type 0 where\n  lw : LW\n\nt : ℕ\nt = let x = id lw in by x",
-            "by x",
-            r#"{"code":"term-for-the-kernel-mentions-something-open","mentions":{"a_part_of":{"introduced_at":"id lw","shown_as":"?0","stands_for":{"a_part":false,"of":{"binder":{"spelled":"A"},"form":"implicit","head":{"spelled":"id"}}}},"decided_by":{"not_yet_data":"what-decides-a-metavariable"},"form":"a-level","which":{"form":"level","introduced_at":"lw","shown_as":"?ℓ1","stands_for":{"not_yet_data":"what-a-metavariable-stands-for"}}},"what":{"not_yet_data":"what-is-to-be-determined"}}"#,
-            "the type of `⦃c⦄` of `by` is not yet determined — it mentions ?ℓ1 (the universe level of the `LW` that the implicit argument {A} of `id` was refined to, at its level parameter `ℓ`), a part of ?0 (the implicit argument {A} of `id`); give that argument as `id {A = …}`",
-        ),
-        (
-            "t : ℕ\nt = let xs = id {0} nil in by xs",
-            "by xs",
-            r#"{"code":"term-for-the-kernel-mentions-something-open","mentions":{"decided_by":{"not_yet_data":"what-decides-a-metavariable"},"form":"a-metavariable","which":{"introduced_at":"nil","shown_as":"?1","stands_for":{"a_part":false,"of":{"form":"in-words","said":{"not_yet_data":"what-a-metavariable-stands-for"}}}}},"what":{"not_yet_data":"what-is-to-be-determined"}}"#,
-            "the type of `⦃c⦄` of `by` is not yet determined — it mentions ?1 (the argument `A` of `List` in the implicit argument {A} of `id` (a `List`, since constructor `nil` is checked against it)); give the implicit argument {A} of `id` in full, as `id {A = …}`",
-        ),
-        (
-            "t : ℕ\nt = at (see (mk _))",
-            "at (see (mk _",
-            r#"{"code":"term-for-the-kernel-mentions-something-open","mentions":{"form":"a-term-that-waits","undetermined":{"decided_by":{"not_yet_data":"what-decides-a-metavariable"},"waits_for":{"introduced_at":"_","shown_as":"?0","stands_for":{"a_part":false,"of":{"form":"blank"}}},"which":{"introduced_at":"mk _","shown_as":"?1","stands_for":{"a_part":false,"of":{"form":"term-that-waits","written":"mk _"}}}}},"what":{"not_yet_data":"what-is-to-be-determined"}}"#,
-            "the type of `⦃c⦄` of `at` is not yet determined — it mentions ?1 (the term `mk _`, whose type antt has not confirmed), which waits for ?0 (`_`); replace that `_` with the term it stands for",
-        ),
-        (
-            "t : ℕ\nt = at (List _)",
-            "at (List _",
-            r#"{"code":"term-for-the-kernel-mentions-something-open","mentions":{"decided_by":{"not_yet_data":"what-decides-a-metavariable"},"form":"a-metavariable","which":{"introduced_at":"_","shown_as":"?0","stands_for":{"a_part":false,"of":{"form":"blank"}}}},"what":{"not_yet_data":"what-is-to-be-determined"}}"#,
-            "the type of `⦃c⦄` of `at` is not yet determined — it mentions ?0 (`_`); replace that `_` with the term it stands for",
-        ),
-    ];
-    let texts: Vec<String> = (rows.iter())
-        .map(|(text, ..)| format!("{PRE}{text}\n"))
-        .collect();
-    let held: Vec<(&str, &str, serde_json::Value)> = (texts.iter().zip(&rows))
-        .map(|(text, (_, at, matter, _))| {
-            let matter = serde_json::from_str(matter).expect("JSON");
-            (text.as_str(), *at, matter)
-        })
-        .collect();
-    hold(&held);
-    for (text, (.., said)) in texts.iter().zip(&rows) {
-        let e = first_error(text).expect("refused");
-        assert_eq!(super::without_the_place(&e.message), *said, "{text}");
+clause-binds-too-few-dimensions
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  sq : ℕ → (i j : 𝕀) → ℕ [ ]
+  sq zero i = λ j. zero
+  sq (suc n) i = λ j. n
+  --
+  ExpectedFunctionType, at `sq`
+  {
+    "arity": 2,
+    "code": "clause-binds-too-few-dimensions",
+    "expected": "(i j : 𝕀) → ℕ [ ]",
+    "in_the_match": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "sq"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "reason": [],
+    "writes": 1
+  }
+
+match-not-exact-split
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ → ℕ → ℕ
+  f zero m = zero
+  f (n , k) zero = n
+  f n (suc m) = m
+  --
+  NotExactSplit, at `zero`
+  {
+    "code": "match-not-exact-split",
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "n"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "m"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "place": {
+      "argument": 1,
+      "path": []
+    },
+    "with_a_constructor": [
+      {
+        "at": "f zero m = zero",
+        "number": 1
+      }
+    ],
+    "with_a_tuple": [
+      {
+        "at": "f (n , k) zero = n",
+        "number": 2
+      }
+    ],
+    "with_a_variable": [
+      {
+        "at": "f n (suc m) = m",
+        "number": 3
+      }
+    ]
+  }
+
+match-hypothesis-named-in-a-clause
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ → ℕ
+  f zero = zero
+  f (suc (n → h)) = h
+  --
+  Scope, at `h`
+  {
+    "code": "match-hypothesis-named-in-a-clause",
+    "named": {
+      "spelled": "h"
+    },
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "clauses"
+      }
     }
-}
+  }
+
+match-hypothesis-on-a-nested-pattern
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ → ℕ
+  f = elim [ zero ↦ zero | suc zero ↦ zero | suc (suc (m → h)) ↦ h ]
+  --
+  Scope, at `h`
+  {
+    "code": "match-hypothesis-on-a-nested-pattern",
+    "named": {
+      "spelled": "h"
+    },
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": null,
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    },
+    "pattern": "suc"
+  }
+
+match-blank-of-a-hypothesis-undecided
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data W : ℕ → Type 0 where
+    w0 : W zero
+    ws : (m k : ℕ) → W k → W (suc m)
+  
+  abbrev pub f : {n : ℕ} → W (suc n) → ℕ
+  f = elim [ ws m k (r → h) ↦ h ]
+  --
+  CannotInfer, at `h`
+  {
+    "added": [
+      {
+        "form": "what-the-text-cannot-name",
+        "said": [
+          {
+            "form": "not-in-scope",
+            "variables": [
+              {
+                "form": "variable",
+                "shown_as": {
+                  "spelled": "n"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "argument": 1,
+    "call": {
+      "at": "h",
+      "callee": null,
+      "written": "h"
+    },
+    "code": "match-blank-of-a-hypothesis-undecided",
+    "field": {
+      "ty": "W k",
+      "value": "r"
+    },
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": null,
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "decided",
+              "value": "m"
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "ws",
+                "whole": "scratch.T.ws"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 3
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "m"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "r"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    },
+    "wanted": "W (suc n)"
+  }
+
+match-overlap
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ → ℕ → ℕ
+  f zero m = zero
+  f (suc n) m = m
+  f (suc k) j = k
+  --
+  OverlappingClauses, at `f (suc k) j = k`
+  {
+    "clauses": [
+      {
+        "at": "f (suc n) m = m",
+        "number": 2
+      },
+      {
+        "at": "f (suc k) j = k",
+        "number": 3
+      }
+    ],
+    "code": "match-overlap",
+    "meant": null,
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "suc",
+                "whole": "scratch.T.suc"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "j"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-wrong-constructor
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data Bool : Type 0 where
+    true : Bool
+    false : Bool
+  
+  abbrev pub f : ℕ → ℕ
+  f true = zero
+  f (suc n) = n
+  --
+  ConstructorOfWrongType, at `true`
+  {
+    "added": [
+      {
+        "form": "the-name-is-a-constructor",
+        "name": {
+          "spelled": "true"
+        }
+      }
+    ],
+    "candidates": [
+      {
+        "module": "scratch.T",
+        "spelled": "true",
+        "whole": "scratch.T.true"
+      }
+    ],
+    "code": "match-wrong-constructor",
+    "constructors": [
+      {
+        "module": "scratch.T",
+        "spelled": "zero",
+        "whole": "scratch.T.zero"
+      },
+      {
+        "module": "scratch.T",
+        "spelled": "suc",
+        "whole": "scratch.T.suc"
+      }
+    ],
+    "data_type": {
+      "module": "scratch.T",
+      "spelled": "ℕ",
+      "whole": "scratch.T.ℕ"
+    },
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "types": {
+      "belong_to": [
+        {
+          "module": "scratch.T",
+          "spelled": "Bool",
+          "whole": "scratch.T.Bool"
+        }
+      ],
+      "matched_at": "ℕ",
+      "quoted": false,
+      "reason": [],
+      "spelled_alike": false
+    }
+  }
+
+match-constructor-arity
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  f : ℕ → ℕ
+  f zero = zero
+  f (suc n m) = n
+  --
+  ConstructorArity, at `suc`
+  {
+    "code": "match-constructor-arity",
+    "constructor": {
+      "module": "scratch.T",
+      "spelled": "suc",
+      "whole": "scratch.T.suc"
+    },
+    "dimensions": 0,
+    "fields": 1,
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "written": 2
+  }
+
+match-no-such-implicit-field
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  data Vec : ℕ → Type 0 where
+    nil : Vec zero
+    cons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
+  
+  h : {k : ℕ} → Vec k → ℕ
+  h nil = zero
+  h (cons {z = m} x xs) = m
+  --
+  ConstructorArity, at `cons`
+  {
+    "code": "match-no-such-implicit-field",
+    "constructor": {
+      "module": "scratch.T",
+      "spelled": "cons",
+      "whole": "scratch.T.cons"
+    },
+    "implicit_fields": [
+      {
+        "spelled": "n"
+      }
+    ],
+    "name": "z",
+    "name_at": "z",
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "h"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": {
+              "spelled": "k"
+            }
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x'"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+implicit-named-again
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  data Vec : ℕ → Type 0 where
+    nil : Vec zero
+    cons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
+  
+  h : {k : ℕ} → Vec k → ℕ
+  h nil = zero
+  h (cons {n} {n = m} x xs) = m
+  --
+  TypeMismatch, at `cons`
+  {
+    "before_the_next_explicit": false,
+    "code": "implicit-named-again",
+    "implicit": {
+      "spelled": "n"
+    },
+    "in_the_match": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "h"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": {
+              "spelled": "k"
+            }
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x'"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "of": {
+      "module": "scratch.T",
+      "spelled": "cons",
+      "whole": "scratch.T.cons"
+    }
+  }
+
+match-implicit-field-named-out-of-order
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  data Vec : ℕ → Type 0 where
+    nil : Vec zero
+    cons : {n : ℕ} → ℕ → Vec n → Vec (suc n)
+  
+  h : {k : ℕ} → Vec k → ℕ
+  h nil = zero
+  h (cons x {n = m} xs) = m
+  --
+  ConstructorArity, at `cons`
+  {
+    "code": "match-implicit-field-named-out-of-order",
+    "constructor": {
+      "module": "scratch.T",
+      "spelled": "cons",
+      "whole": "scratch.T.cons"
+    },
+    "name": "n",
+    "name_at": "n",
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "h"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": {
+              "spelled": "k"
+            }
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x'"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "stands": {
+      "form": "too-late"
+    }
+  }
+
+match-hypothesis-of-no-recursive-field
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data L : Type 0 where
+    nil : L
+    cons : ℕ → L → L
+  
+  abbrev pub f : L → ℕ
+  f = elim [ nil ↦ zero | cons (a → h) t ↦ h ]
+  --
+  ConstructorArity, at `cons (a → h) t ↦ h`
+  {
+    "code": "match-hypothesis-of-no-recursive-field",
+    "field": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "a"
+      },
+      "stands": null,
+      "ty": "ℕ"
+    },
+    "named": {
+      "spelled": "h"
+    },
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": null,
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    }
+  }
+
+match-hypothesis-where-no-motive-is-written
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  infixl 6 ◌+◌
+  abbrev ◌+◌ : ℕ → ℕ → ℕ
+  zero + n = n
+  suc m + n = suc (m + n)
+  
+  infixl 7 ◌*◌
+  abbrev ◌*◌ : ℕ → ℕ → ℕ
+  zero * n = zero
+  suc m * n = n + m * n
+  
+  abbrev n1 : ℕ
+  n1 = suc zero
+  
+  abbrev n2 : ℕ
+  n2 = suc n1
+  
+  abbrev n3 : ℕ
+  n3 = suc n2
+  
+  abbrev n10 : ℕ
+  n10 = (n2 + n3) + (n2 + n3)
+  
+  mutual
+    data Tree : Type 0 where
+      leaf : ℕ → Tree
+      node : Forest → Tree
+  
+    data Forest : Type 0 where
+      nil : Forest
+      cons : Tree → Forest → Forest
+  
+  a : Tree → ℕ
+  a t = elim t as (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ zero ]
+  --
+  NotStructural, at `node (f → h) ↦ zero`
+  {
+    "code": "match-hypothesis-where-no-motive-is-written",
+    "field": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "f"
+      },
+      "stands": null,
+      "ty": "Forest"
+    },
+    "named": {
+      "spelled": "h"
+    },
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": null,
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "f"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    }
+  }
+
+match-missing-case
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ → ℕ
+  f n = suc (elim n [ zero ↦ zero ])
+  --
+  MissingCases, at `zero`
+  {
+    "cases": [
+      {
+        "case": {
+          "arguments": 1,
+          "head": null,
+          "operator": false,
+          "places": [
+            {
+              "holds": {
+                "constructor": {
+                  "module": "scratch.T",
+                  "spelled": "suc",
+                  "whole": "scratch.T.suc"
+                },
+                "form": "con",
+                "operator": false,
+                "parts": 1
+              },
+              "implicit": null
+            },
+            {
+              "holds": {
+                "form": "variable",
+                "name": null
+              },
+              "implicit": null
+            }
+          ]
+        },
+        "empty": null,
+        "split": null
+      }
+    ],
+    "code": "match-missing-case",
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": null,
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "suc",
+                "whole": "scratch.T.suc"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": null
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    },
+    "state": [
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x'"
+        },
+        "stands": null,
+        "ty": "ℕ"
+      }
+    ]
+  }
+
+match-elim-with-no-cases-is-missing-a-case
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ → ℕ
+  f x = elim x [ ]
+  --
+  MissingCases, at `f x = elim x [ ]`
+  {
+    "cases": [
+      {
+        "case": {
+          "arguments": 1,
+          "head": {
+            "spelled": "f"
+          },
+          "operator": false,
+          "places": [
+            {
+              "holds": {
+                "constructor": {
+                  "module": "scratch.T",
+                  "spelled": "zero",
+                  "whole": "scratch.T.zero"
+                },
+                "form": "con",
+                "operator": false,
+                "parts": 0
+              },
+              "implicit": null
+            }
+          ]
+        },
+        "empty": null,
+        "split": 0
+      },
+      {
+        "case": {
+          "arguments": 1,
+          "head": {
+            "spelled": "f"
+          },
+          "operator": false,
+          "places": [
+            {
+              "holds": {
+                "constructor": {
+                  "module": "scratch.T",
+                  "spelled": "suc",
+                  "whole": "scratch.T.suc"
+                },
+                "form": "con",
+                "operator": false,
+                "parts": 1
+              },
+              "implicit": null
+            },
+            {
+              "holds": {
+                "form": "variable",
+                "name": null
+              },
+              "implicit": null
+            }
+          ]
+        },
+        "empty": null,
+        "split": 0
+      }
+    ],
+    "code": "match-elim-with-no-cases-is-missing-a-case",
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "zero",
+                "whole": "scratch.T.zero"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 0
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "state": []
+  }
+
+match-no-case-for-a-constructor-under-a-written-motive
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ → ℕ
+  f n = elim n as (λ _. ℕ) [ zero ↦ zero ]
+  --
+  MissingCases, at `elim n as (λ _. ℕ) [ zero ↦ zero ]`
+  {
+    "code": "match-no-case-for-a-constructor-under-a-written-motive",
+    "data_type": {
+      "module": "scratch.T",
+      "spelled": "ℕ",
+      "whole": "scratch.T.ℕ"
+    },
+    "left_out": [
+      {
+        "case": {
+          "arguments": 1,
+          "head": null,
+          "operator": false,
+          "places": [
+            {
+              "holds": {
+                "constructor": {
+                  "module": "scratch.T",
+                  "spelled": "suc",
+                  "whole": "scratch.T.suc"
+                },
+                "form": "con",
+                "operator": false,
+                "parts": 1
+              },
+              "implicit": null
+            },
+            {
+              "holds": {
+                "form": "variable",
+                "name": null
+              },
+              "implicit": null
+            }
+          ]
+        },
+        "constructor": {
+          "module": "scratch.T",
+          "spelled": "suc",
+          "whole": "scratch.T.suc"
+        }
+      }
+    ],
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": null,
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    },
+    "of_its_block": false
+  }
+
+match-unreachable-clause
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data Fin : ℕ → Type 0 where
+    fz : (n : ℕ) → Fin (suc n)
+    fs : (n : ℕ) → Fin n → Fin (suc n)
+  
+  abbrev pub g : Fin zero → ℕ
+  g (fz k) = zero
+  g (fs k i) = zero
+  --
+  UnreachableClause, at `g (fz k) = zero`
+  {
+    "case": {
+      "arguments": 1,
+      "head": {
+        "spelled": "g"
+      },
+      "operator": false,
+      "places": [
+        {
+          "holds": {
+            "constructor": {
+              "module": "scratch.T",
+              "spelled": "fz",
+              "whole": "scratch.T.fz"
+            },
+            "form": "con",
+            "operator": false,
+            "parts": 1
+          },
+          "implicit": null
+        },
+        {
+          "holds": {
+            "form": "variable",
+            "name": {
+              "spelled": "k"
+            }
+          },
+          "implicit": null
+        }
+      ]
+    },
+    "clause": {
+      "at": "g (fz k) = zero",
+      "number": 1
+    },
+    "code": "match-unreachable-clause",
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "g"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "fz",
+                "whole": "scratch.T.fz"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "ruled_out": {
+      "by": {
+        "index": 1,
+        "path": [],
+        "scrutinee": "0",
+        "target": "suc k",
+        "ty": "ℕ"
+      },
+      "form": "refuted"
+    }
+  }
+
+match-clause-covers-nothing
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub g : ℕ → ℕ
+  g zero = zero
+  g (suc n) = n
+  g n = n
+  --
+  UnreachableClause, at `g n = n`
+  {
+    "clause": {
+      "at": "g n = n",
+      "number": 3
+    },
+    "code": "match-clause-covers-nothing",
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": {
+          "spelled": "g"
+        },
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-on-no-data-type
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ × ℕ → ℕ
+  f zero = zero
+  --
+  ExpectedDataType, at `zero`
+  {
+    "added": [
+      {
+        "form": "the-name-is-a-constructor",
+        "name": {
+          "spelled": "zero"
+        }
+      }
+    ],
+    "code": "match-on-no-data-type",
+    "head": {
+      "form": "record"
+    },
+    "matched": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "x"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ × ℕ"
+    },
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "reason": [],
+    "scrutinee": {
+      "ty": "ℕ × ℕ",
+      "value": "x"
+    }
+  }
+
+match-argument-of-a-call-is-at-no-record-type
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  data Bool : Type 0 where
+    true false : Bool
+  
+  abbrev U : Bool → Type 0
+  U true = ℕ × ℕ × ℕ
+  U false = ℕ × ℕ
+  
+  f : (c : Bool) → U c → ℕ
+  f true (k, zero, m) = zero
+  f true (k, suc n, m) = f false (k, n)
+  f false r = zero
+  --
+  ExpectedRecord, at `f false (k, n)`
+  {
+    "added": [
+      {
+        "form": "what-short-terms-compute-to",
+        "terms": [
+          {
+            "computed": "ℕ × ℕ",
+            "stated": "U false"
+          }
+        ]
+      }
+    ],
+    "call": {
+      "at": "f false (k, n)",
+      "callee": {
+        "spelled": "f"
+      },
+      "written": "f false (k, n)"
+    },
+    "code": "match-argument-of-a-call-is-at-no-record-type",
+    "head": {
+      "form": "record"
+    },
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "true",
+                "whole": "scratch.T.true"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 0
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "tuple",
+              "parts": 3
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "suc",
+                "whole": "scratch.T.suc"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "n"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "m"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "reason": [],
+    "value": {
+      "ty": "U false",
+      "value": "(k, n)"
+    }
+  }
+
+match-tuple-pattern-at-no-record
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ → ℕ
+  f (a , b) = a
+  --
+  ExpectedRecord, at `a , b`
+  {
+    "code": "match-tuple-pattern-at-no-record",
+    "head": {
+      "form": "data"
+    },
+    "matched": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "x"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ"
+    },
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "reason": [],
+    "slot": {
+      "ty": "ℕ",
+      "value": "x"
+    }
+  }
+
+match-records-pattern-at-no-record
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  f : ℕ → ℕ → ℕ
+  f zero record { x = a } = a
+  f (suc n) m = m
+  --
+  ExpectedRecord, at `record { x = a }`
+  {
+    "code": "match-records-pattern-at-no-record",
+    "head": {
+      "form": "data"
+    },
+    "matched": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "x''"
+      },
+      "stands": {
+        "argument": 2,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ"
+    },
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "zero",
+                "whole": "scratch.T.zero"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 0
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x''"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "reason": [],
+    "slot": {
+      "ty": "ℕ",
+      "value": "x''"
+    }
+  }
+
+tuple-pattern-of-another-length
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ × ℕ → ℕ
+  f (a , b , c) = a
+  --
+  TypeMismatch, at `a , b , c`
+  {
+    "code": "tuple-pattern-of-another-length",
+    "expected": "ℕ × ℕ",
+    "in_the_match": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "matched": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "x"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ × ℕ"
+    },
+    "reason": [],
+    "wanted": 2,
+    "written": 3
+  }
+
+match-constructor-pattern-at-a-decided-value
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data Holds : ℕ → Type 0 where
+    holds : (n : ℕ) → Holds n
+  
+  abbrev pub f : (g : ℕ → ℕ) (a : ℕ) → Holds (g a) → ℕ
+  f g a (holds zero) = zero
+  f g a (holds (suc m)) = m
+  --
+  TypeMismatch, at `zero`
+  {
+    "code": "match-constructor-pattern-at-a-decided-value",
+    "of": {
+      "label": {
+        "arguments": 3,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "g"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "a"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "holds",
+                "whole": "scratch.T.holds"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "decided",
+              "value": "g a"
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "slot": {
+      "ty": "ℕ",
+      "value": "g a"
+    }
+  }
+
+match-goal-is-a-pretype
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data Bool : Type 0 where
+    true : Bool
+    false : Bool
+  
+  abbrev pub f : (i : 𝕀) → Bool → (ℕ [ i = 0 ↦ zero ])
+  f i true = zero
+  f i false = zero
+  --
+  ExpectedType, at `true`
+  {
+    "asked": {
+      "premise": {
+        "form": "goal-sort"
+      },
+      "rule": {
+        "form": "split"
+      }
+    },
+    "code": "match-goal-is-a-pretype",
+    "goal": "ℕ [ i = 0 ↦ 0 ]",
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-goal-is-no-function
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : ℕ
+  f = elim [ zero ↦ zero | suc n ↦ n ]
+  --
+  ExpectedFunctionType, at `elim [ zero ↦ zero | suc n ↦ n ]`
+  {
+    "code": "match-goal-is-no-function",
+    "goal": "ℕ",
+    "head": {
+      "form": "data"
+    },
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": null,
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    },
+    "reason": []
+  }
+
+match-goal-has-no-argument-to-match-on
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : (ℕ → ℕ) → ℕ
+  f = elim [ zero ↦ zero | suc n ↦ n ]
+  --
+  ExpectedFunctionType, at `elim [ zero ↦ zero | suc n ↦ n ]`
+  {
+    "code": "match-goal-has-no-argument-to-match-on",
+    "goal": "(ℕ → ℕ) → ℕ",
+    "lacks": {
+      "form": "at-no-data-type",
+      "head": {
+        "form": "pi"
+      },
+      "ty": "ℕ → ℕ"
+    },
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": null,
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    },
+    "reason": []
+  }
+
+match-argument-at-a-pretype-depends-on-what-is-matched-on
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : (i : 𝕀) (p : ℕ × ℕ) (y : ℕ [ i = 0 ↦ p.0 ]) → ℕ
+  f i (a , b) y = a
+  --
+  IndexEquationNotSolved, at `a , b`
+  {
+    "code": "match-argument-at-a-pretype-depends-on-what-is-matched-on",
+    "entry": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "y"
+      },
+      "stands": {
+        "argument": 3,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ [ i = 0 ↦ p.0 ]"
+    },
+    "not_before": {
+      "asked": {
+        "premise": {
+          "form": "stays"
+        },
+        "rule": {
+          "form": "opening"
+        }
+      },
+      "asked_of": {
+        "form": "type"
+      },
+      "before": {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "p"
+        },
+        "stands": {
+          "argument": 2,
+          "named_in_the_text": false,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "ℕ × ℕ"
+      },
+      "compared": {
+        "reason": [],
+        "sides": {
+          "form": "either-way",
+          "one": "ℕ [ i = 0 ↦ p.0 ]",
+          "other": "ℕ [ i = 0 ↦ x.0 ]"
+        },
+        "ty": null
+      },
+      "hangs_on": {
+        "entry": {
+          "kind": {
+            "form": "variable"
+          },
+          "name": {
+            "spelled": "p"
+          },
+          "stands": {
+            "argument": 2,
+            "named_in_the_text": false,
+            "part_of": null,
+            "whole": true
+          },
+          "ty": "ℕ × ℕ"
+        },
+        "typed_over_before": false
+      }
+    },
+    "of": {
+      "label": {
+        "arguments": 3,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "p"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "y"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-equation-changes-the-type-of-an-argument-at-a-pretype
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : (i : 𝕀) (c n : ℕ) (e : Id ℕ c n) (y : ℕ [ i = 0 ↦ n ]) → ℕ
+  f i c n refl y = zero
+  --
+  IndexEquationNotSolved, at `refl`
+  {
+    "arose": {
+      "form": "case"
+    },
+    "at_a_record_type": false,
+    "chosen": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "n"
+      },
+      "stands": {
+        "argument": 3,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ"
+    },
+    "code": "match-equation-changes-the-type-of-an-argument-at-a-pretype",
+    "constructor": {
+      "module": "Prim",
+      "spelled": "Prim.refl",
+      "whole": "Prim.refl"
+    },
+    "entry": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "y"
+      },
+      "stands": {
+        "argument": 5,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ [ i = 0 ↦ n ]"
+    },
+    "equation": {
+      "index": 1,
+      "path": [],
+      "scrutinee": "n",
+      "target": "c",
+      "ty": "ℕ"
+    },
+    "not_before": {
+      "asked": {
+        "premise": {
+          "form": "stays"
+        },
+        "rule": {
+          "form": "binder"
+        }
+      },
+      "asked_of": {
+        "form": "type"
+      },
+      "before": {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "n"
+        },
+        "stands": {
+          "argument": 3,
+          "named_in_the_text": true,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "ℕ"
+      },
+      "compared": {
+        "reason": [],
+        "sides": {
+          "form": "either-way",
+          "one": "ℕ [ i = 0 ↦ n ]",
+          "other": "ℕ [ i = 0 ↦ x ]"
+        },
+        "ty": null
+      },
+      "hangs_on": {
+        "entry": {
+          "kind": {
+            "form": "variable"
+          },
+          "name": {
+            "spelled": "n"
+          },
+          "stands": {
+            "argument": 3,
+            "named_in_the_text": true,
+            "part_of": null,
+            "whole": true
+          },
+          "ty": "ℕ"
+        },
+        "typed_over_before": false
+      }
+    },
+    "of": {
+      "label": {
+        "arguments": 5,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "c"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "n"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "Prim",
+                "spelled": "refl",
+                "whole": "Prim.refl"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 0
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "y"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-equation-sides-are-the-same
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub g : (A : Type 0) (a : A) → Id A a a → ℕ
+  g A a refl = zero
+  --
+  IndexEquationNotSolved, at `refl`
+  {
+    "arose": {
+      "form": "case"
+    },
+    "chosen": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "a"
+      },
+      "stands": {
+        "argument": 2,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "A"
+    },
+    "code": "match-equation-sides-are-the-same",
+    "constructor": {
+      "module": "Prim",
+      "spelled": "Prim.refl",
+      "whole": "Prim.refl"
+    },
+    "equation": {
+      "index": 1,
+      "path": [],
+      "scrutinee": "a",
+      "target": "a",
+      "ty": "A"
+    },
+    "of": {
+      "label": {
+        "arguments": 3,
+        "head": {
+          "spelled": "g"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "A"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "a"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "Prim",
+                "spelled": "refl",
+                "whole": "Prim.refl"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 0
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-solving-an-equation-leaves-behind-what-depends-on-it
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data G (B : ℕ → Type 0) (k : (p : ℕ) → B p → ℕ) (p : ℕ) : ℕ → Type 0 where
+    c : (f : B p) → G B k p (k p f)
+  
+  mod _ (B : ℕ → Type 0) (k : (p : ℕ) → B p → ℕ) where
+    abbrev pub t : (n p : ℕ) → G B k p n → ℕ
+    t n p (c f) = zero
+  --
+  IndexEquationNotSolved, at `c`
+  {
+    "arose": {
+      "form": "case"
+    },
+    "chosen": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "n"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ"
+    },
+    "code": "match-solving-an-equation-leaves-behind-what-depends-on-it",
+    "constructor": {
+      "module": "scratch.T",
+      "spelled": "c",
+      "whole": "scratch.T.c"
+    },
+    "entry": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "f"
+      },
+      "stands": {
+        "argument": 3,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": false
+      },
+      "ty": "B p"
+    },
+    "equation": {
+      "index": 1,
+      "path": [],
+      "scrutinee": "n",
+      "target": "k p f",
+      "ty": "ℕ"
+    },
+    "not_before": {
+      "asked": {
+        "premise": {
+          "form": "left-out"
+        },
+        "rule": {
+          "form": "binder"
+        }
+      },
+      "asked_of": {
+        "form": "type"
+      },
+      "before": {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "n"
+        },
+        "stands": {
+          "argument": 1,
+          "named_in_the_text": true,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "ℕ"
+      },
+      "compared": {
+        "reason": [],
+        "sides": {
+          "form": "either-way",
+          "one": "B p",
+          "other": "B x'"
+        },
+        "ty": null
+      },
+      "hangs_on": {
+        "entry": {
+          "kind": {
+            "form": "variable"
+          },
+          "name": {
+            "spelled": "p"
+          },
+          "stands": {
+            "argument": 2,
+            "named_in_the_text": true,
+            "part_of": null,
+            "whole": true
+          },
+          "ty": "ℕ"
+        },
+        "typed_over_before": false
+      }
+    },
+    "of": {
+      "label": {
+        "arguments": 3,
+        "head": {
+          "spelled": "t"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "n"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "p"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "c",
+                "whole": "scratch.T.c"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "f"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-equation-solves-across-a-dimension-with-faces
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data S¹ : Type 0 where
+    pt : S¹
+    loop : (i : 𝕀) → S¹ [ i = 0 ↦ pt | i = 1 ↦ pt ]
+  pub data Z0 : ℕ → Type 0 where
+    z0 : Z0 zero
+  
+  abbrev pub fz0 : (n : ℕ) → S¹ → Z0 n → ℕ
+  fz0 n pt z0 = zero
+  fz0 n (loop i) z0 = zero
+  --
+  IndexEquationNotSolved, at `z0`
+  {
+    "arose": {
+      "form": "case"
+    },
+    "at_a_record_type": false,
+    "chosen": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "n"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ"
+    },
+    "code": "match-equation-solves-across-a-dimension-with-faces",
+    "constructor": {
+      "module": "scratch.T",
+      "spelled": "z0",
+      "whole": "scratch.T.z0"
+    },
+    "cube": {
+      "constructor": {
+        "module": "scratch.T",
+        "spelled": "loop",
+        "whole": "scratch.T.loop"
+      },
+      "form": "constructor"
+    },
+    "equation": {
+      "index": 1,
+      "path": [],
+      "scrutinee": "n",
+      "target": "0",
+      "ty": "ℕ"
+    },
+    "movable": [
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x''"
+        },
+        "stands": null,
+        "ty": "Z0 n"
+      },
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "n"
+        },
+        "stands": {
+          "argument": 1,
+          "named_in_the_text": true,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "ℕ"
+      }
+    ],
+    "of": {
+      "label": {
+        "arguments": 3,
+        "head": {
+          "spelled": "fz0"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "n"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "loop",
+                "whole": "scratch.T.loop"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "z0",
+                "whole": "scratch.T.z0"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 0
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-equation-solves-a-variable-by-what-stands-after-it
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data Eq (x : ℕ → ℕ) : (ℕ → ℕ) → Type 0 where
+    rf : Eq x x
+  
+  abbrev pub f3 : (w : ℕ → ℕ) (k : ℕ → ℕ → ℕ) (y : ℕ) → Eq w (k y) → ℕ
+  f3 _ k y rf = y
+  --
+  IndexEquationNotSolved, at `rf`
+  {
+    "arose": {
+      "form": "case"
+    },
+    "chosen": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "w"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ → ℕ"
+    },
+    "code": "match-equation-solves-a-variable-by-what-stands-after-it",
+    "constructor": {
+      "module": "scratch.T",
+      "spelled": "rf",
+      "whole": "scratch.T.rf"
+    },
+    "equation": {
+      "index": 1,
+      "path": [],
+      "scrutinee": "k y",
+      "target": "w",
+      "ty": "ℕ → ℕ"
+    },
+    "not_before": {
+      "asked": {
+        "premise": {
+          "form": "other-side"
+        },
+        "rule": {
+          "form": "binder"
+        }
+      },
+      "asked_of": {
+        "form": "value"
+      },
+      "before": {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "w"
+        },
+        "stands": {
+          "argument": 1,
+          "named_in_the_text": false,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "ℕ → ℕ"
+      },
+      "compared": {
+        "reason": [],
+        "sides": {
+          "form": "either-way",
+          "one": "k y",
+          "other": "x' x''"
+        },
+        "ty": "ℕ → ℕ"
+      },
+      "hangs_on": {
+        "entry": {
+          "kind": {
+            "form": "variable"
+          },
+          "name": {
+            "spelled": "y"
+          },
+          "stands": {
+            "argument": 3,
+            "named_in_the_text": true,
+            "part_of": null,
+            "whole": true
+          },
+          "ty": "ℕ"
+        },
+        "typed_over_before": false
+      }
+    },
+    "of": {
+      "label": {
+        "arguments": 4,
+        "head": {
+          "spelled": "f3"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "w"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "y"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "rf",
+                "whole": "scratch.T.rf"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 0
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "passed_over": []
+  }
+
+match-side-of-an-equation-at-a-record-type-may-become-a-variable
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data E2 : ℕ × ℕ → Type 0 where
+    c2 : (c d : ℕ) → E2 (c , d)
+  
+  mod _ (h : ℕ → ℕ) where
+    abbrev pub f : (p : ℕ × ℕ) → E2 (h p.0 , p.1) → ℕ
+    f p (c2 c d) = c
+  --
+  IndexEquationNotSolved, at `c2`
+  {
+    "arose": {
+      "form": "case"
+    },
+    "chosen": null,
+    "code": "match-side-of-an-equation-at-a-record-type-may-become-a-variable",
+    "constructor": {
+      "module": "scratch.T",
+      "spelled": "c2",
+      "whole": "scratch.T.c2"
+    },
+    "could_be": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "p"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ × ℕ"
+    },
+    "equation": {
+      "index": 1,
+      "path": [],
+      "scrutinee": "(h p.0, p.1)",
+      "target": "(c, d)",
+      "ty": "ℕ × ℕ"
+    },
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "p"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "c2",
+                "whole": "scratch.T.c2"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 2
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "c"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "d"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "part": {
+      "by": {
+        "form": "an-outer-variable",
+        "variable": {
+          "spelled": "h"
+        }
+      },
+      "term": "h p.0"
+    },
+    "reason": [],
+    "side": {
+      "form": "scrutinee"
+    }
+  }
+
+match-no-step-solves-the-equation
+  abbrev pub sym : (A : Type 0) (a b : A) → Id A a b → Id A b a
+  sym A a b p = elim p [ refl ↦ refl ]
+  --
+  IndexEquationNotSolved, at `refl`
+  {
+    "arose": {
+      "form": "case"
+    },
+    "chosen": null,
+    "code": "match-no-step-solves-the-equation",
+    "constructor": {
+      "module": "Prim",
+      "spelled": "Prim.refl",
+      "whole": "Prim.refl"
+    },
+    "equation": {
+      "index": 1,
+      "path": [],
+      "scrutinee": "b",
+      "target": "a",
+      "ty": "A"
+    },
+    "near": null,
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": null,
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "Prim",
+                "spelled": "refl",
+                "whole": "Prim.refl"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 0
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    },
+    "reason": [],
+    "scrutinee_head": {
+      "form": "other"
+    },
+    "target_head": {
+      "form": "other"
+    },
+    "ty_head": {
+      "form": "stuck"
+    }
+  }
+
+match-split-inside-a-cube
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  data S¹ : Type 0 where
+    pt : S¹
+    loop : (i : 𝕀) → S¹ [ i = 0 ↦ pt | i = 1 ↦ pt ]
+  data D (s : S¹) : Type 0 where
+    d : D s
+  
+  f : (i : 𝕀) → (D (loop i) → ℕ) [ i = 0 ↦ λ _. zero ]
+  f i d = zero
+  --
+  NotYetSupported, at `d`
+  {
+    "code": "match-split-inside-a-cube",
+    "cube": {
+      "form": "goal"
+    },
+    "face": "i = 0",
+    "kind": {
+      "form": "goal"
+    },
+    "matched": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "x"
+      },
+      "stands": {
+        "argument": 2,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "D (loop i)"
+    },
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-pattern-at-a-pretype
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub f : (i : 𝕀) (y : ℕ [ i = 0 ↦ zero ]) → ℕ
+  f i zero = zero
+  f i (suc n) = n
+  --
+  Unsupported, at `zero`
+  {
+    "code": "match-pattern-at-a-pretype",
+    "entry": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "y"
+      },
+      "stands": {
+        "argument": 2,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ [ i = 0 ↦ 0 ]"
+    },
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "y"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-pattern-at-a-dimension
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  f : ℕ → (i : 𝕀) → ℕ
+  f zero i = zero
+  f (suc n) (i , j) = n
+  --
+  TypeMismatch, at `i , j`
+  {
+    "code": "match-pattern-at-a-dimension",
+    "entry": {
+      "kind": {
+        "form": "cube"
+      },
+      "name": {
+        "spelled": "i"
+      },
+      "stands": {
+        "argument": 2,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": null
+    },
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "suc",
+                "whole": "scratch.T.suc"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "n"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-proof-among-the-arguments
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data Bool : Type 0 where
+    true : Bool
+    false : Bool
+  
+  abbrev pub f : Bool → (k : 𝕀) → [ k = 0 ] → ℕ
+  f true k = zero
+  f false k = zero
+  --
+  NotYetSupported, at `f`
+  {
+    "code": "match-proof-among-the-arguments",
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-call-beside-a-dimension-or-an-argument-at-a-pretype
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  f : ℕ → (i : 𝕀) → ℕ [ i = 0 ↦ zero ] → ℕ
+  f zero = λ i x. zero
+  f (suc n) = λ i x. f n i x
+  --
+  NotYetSupported, at `f n i x`
+  {
+    "code": "match-call-beside-a-dimension-or-an-argument-at-a-pretype",
+    "entry": {
+      "kind": {
+        "form": "cube"
+      },
+      "name": {
+        "spelled": "i"
+      },
+      "stands": null,
+      "ty": null
+    },
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x'"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-mutual-functions-differ-in-parameters
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc  : ℕ → ℕ
+  
+  mutual
+    data Tree (A : Type 0) : Type 0 where
+      node : A → Forest A → Tree A
+    data Forest (A : Type 0) : Type 0 where
+      fnil  : Forest A
+      fcons : Tree A → Forest A → Forest A
+  
+  mod _ (A B : Type 0) where
+    abbrev mutual
+      sizeT : Tree A → ℕ
+      sizeT (node a f) = suc (sizeF f)
+      sizeF : Forest B → ℕ
+      sizeF fnil        = zero
+      sizeF (fcons t f) = sizeT t
+  --
+  NotYetSupported, at `sizeT`
+  {
+    "code": "match-mutual-functions-differ-in-parameters",
+    "compared": {
+      "reason": [],
+      "sides": {
+        "form": "either-way",
+        "one": "A",
+        "other": "B"
+      },
+      "ty": "Type 0"
+    },
+    "members": [
+      {
+        "module": "scratch.T",
+        "spelled": "sizeT",
+        "whole": "scratch.T.sizeT"
+      },
+      {
+        "module": "scratch.T",
+        "spelled": "sizeF",
+        "whole": "scratch.T.sizeF"
+      }
+    ],
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "sizeT"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "parted": null,
+    "variables": [
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x"
+        },
+        "stands": {
+          "argument": 1,
+          "named_in_the_text": false,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "Tree A"
+      },
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x'"
+        },
+        "stands": null,
+        "ty": "Forest B"
+      }
+    ]
+  }
+
+match-mutual-functions-differ-in-the-kind-of-a-parameter
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc  : ℕ → ℕ
+  
+  mutual
+    data Tree (A : Type 0) : Type 0 where
+      node : A → Forest A → Tree A
+    data Forest (A : Type 0) : Type 0 where
+      fnil  : Forest A
+      fcons : Tree A → Forest A → Forest A
+  
+  mod _ (A : Type 0) where
+    abbrev mutual
+      sizeT : {X : Type 0} → Tree X → ℕ
+      sizeT (node a f) = suc (sizeF f)
+      sizeF : Forest A → ℕ
+      sizeF fnil        = zero
+      sizeF (fcons t f) = sizeT t
+  --
+  NotYetSupported, at `sizeT`
+  {
+    "cannot_be_shared": false,
+    "code": "match-mutual-functions-differ-in-the-kind-of-a-parameter",
+    "members": [
+      {
+        "module": "scratch.T",
+        "spelled": "sizeT",
+        "whole": "scratch.T.sizeT"
+      },
+      {
+        "module": "scratch.T",
+        "spelled": "sizeF",
+        "whole": "scratch.T.sizeF"
+      }
+    ],
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "sizeT"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "X"
+              }
+            },
+            "implicit": {
+              "spelled": "X"
+            }
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "position": 1,
+    "variables": [
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x"
+        },
+        "stands": {
+          "argument": 2,
+          "named_in_the_text": false,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "Tree X"
+      },
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x'"
+        },
+        "stands": null,
+        "ty": "Forest A"
+      }
+    ]
+  }
+
+match-mutual-function-has-a-dimension-or-an-argument-at-a-pretype
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  mutual
+    f : ℕ → (k : 𝕀) → (s : ℕ [ k = 0 ↦ zero ]) → ℕ
+    f zero = λ k s. zero
+    f (suc n) = λ k s. g n k s
+  
+    g : ℕ → (k : 𝕀) → (s : ℕ [ k = 0 ↦ zero ]) → ℕ
+    g zero = λ k s. zero
+    g (suc n) = λ k s. f n k s
+  --
+  NotYetSupported, at `f`
+  {
+    "code": "match-mutual-function-has-a-dimension-or-an-argument-at-a-pretype",
+    "entry": {
+      "kind": {
+        "form": "cube"
+      },
+      "name": {
+        "spelled": "k"
+      },
+      "stands": null,
+      "ty": null
+    },
+    "members": [
+      {
+        "module": "scratch.T",
+        "spelled": "f",
+        "whole": "scratch.T.f"
+      },
+      {
+        "module": "scratch.T",
+        "spelled": "g",
+        "whole": "scratch.T.g"
+      }
+    ],
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "variables": [
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x"
+        },
+        "stands": {
+          "argument": 1,
+          "named_in_the_text": false,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "ℕ"
+      },
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x'"
+        },
+        "stands": null,
+        "ty": "ℕ"
+      }
+    ]
+  }
+
+match-mutual-function-has-no-argument-to-recurse-on
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  mutual
+    data T1 : Type 0 where
+      t0 : T1
+      t1 : T2 → T1
+    data T2 : Type 0 where
+      u1 : T1 → T2
+    data Ring : Type 0 where
+      knot : Ring
+      round : (i : 𝕀) → Ring [ i = 0 ↦ knot | i = 1 ↦ knot ]
+  
+  mutual
+    a : T1 → ℕ
+    a t0 = zero
+    a y = zero
+  
+    b : T2 → ℕ
+    b (u1 x) = a x
+  --
+  NotYetSupported, at `a`
+  {
+    "barred": [
+      {
+        "argument": 1,
+        "bar": {
+          "closed_by": {
+            "form": "mutual"
+          },
+          "form": "no-below",
+          "in_every_clause": false
+        }
+      }
+    ],
+    "called": true,
+    "calls": false,
+    "code": "match-mutual-function-has-no-argument-to-recurse-on",
+    "function": {
+      "module": "scratch.T",
+      "spelled": "a",
+      "whole": "scratch.T.a"
+    },
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "a"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "y"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "parted": {
+      "first": [
+        {
+          "module": "scratch.T",
+          "spelled": "a",
+          "whole": "scratch.T.a"
+        }
+      ],
+      "then": [
+        {
+          "module": "scratch.T",
+          "spelled": "b",
+          "whole": "scratch.T.b"
+        }
+      ]
+    }
+  }
+
+match-mutual-functions-recurse-on-unrelated-types
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  data Bool : Type 0 where
+    true false : Bool
+  
+  mutual
+    f : ℕ → ℕ
+    f zero = zero
+    f (suc n) = f n
+  
+    k : Bool → ℕ
+    k true = zero
+    k false = zero
+  --
+  NotYetSupported, at `k`
+  {
+    "code": "match-mutual-functions-recurse-on-unrelated-types",
+    "members": [
+      {
+        "module": "scratch.T",
+        "spelled": "f",
+        "whole": "scratch.T.f"
+      },
+      {
+        "module": "scratch.T",
+        "spelled": "k",
+        "whole": "scratch.T.k"
+      }
+    ],
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "k"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x'"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "parted": {
+      "first": [
+        {
+          "module": "scratch.T",
+          "spelled": "k",
+          "whole": "scratch.T.k"
+        }
+      ],
+      "then": [
+        {
+          "module": "scratch.T",
+          "spelled": "f",
+          "whole": "scratch.T.f"
+        }
+      ]
+    },
+    "variables": [
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x"
+        },
+        "stands": null,
+        "ty": "ℕ"
+      },
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x'"
+        },
+        "stands": {
+          "argument": 1,
+          "named_in_the_text": false,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "Bool"
+      }
+    ]
+  }
+
+mutual-functions-in-different-universes
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc  : ℕ → ℕ
+  
+  mutual
+    size : ℕ → ℕ
+    size zero    = zero
+    size (suc n) = suc (size n)
+    Shape : ℕ → Type 0
+    Shape zero    = ℕ
+    Shape (suc n) = ℕ → Shape n
+  --
+  TypeMismatch, at `Shape`
+  {
+    "code": "mutual-functions-in-different-universes",
+    "first": {
+      "module": "scratch.T",
+      "spelled": "size",
+      "whole": "scratch.T.size"
+    },
+    "function": {
+      "module": "scratch.T",
+      "spelled": "Shape",
+      "whole": "scratch.T.Shape"
+    },
+    "parted": {
+      "first": [
+        {
+          "module": "scratch.T",
+          "spelled": "Shape",
+          "whole": "scratch.T.Shape"
+        }
+      ],
+      "then": [
+        {
+          "module": "scratch.T",
+          "spelled": "size",
+          "whole": "scratch.T.size"
+        }
+      ]
+    }
+  }
+
+match-not-structural
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  abbrev pub g : ℕ → ℕ
+  g = elim [ zero ↦ zero | suc m ↦ suc (g m) ]
+  --
+  NotStructural, at `g m`
+  {
+    "bound_by_a_local_elim": false,
+    "call": {
+      "at": "g m",
+      "callee": {
+        "spelled": "g"
+      },
+      "written": "g m"
+    },
+    "code": "match-not-structural",
+    "has_no_argument": false,
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": {
+          "spelled": "g"
+        },
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "of_a_sibling": false,
+    "parted": null,
+    "passed": [],
+    "path_constructor": null,
+    "places": []
+  }
+
+match-no-choice-of-arguments-serves-the-calls
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  mutual
+    f : ℕ → ℕ → ℕ
+    f zero b = zero
+    f (suc a) zero = zero
+    f (suc a) (suc b) = g a b
+  
+    g : ℕ → ℕ → ℕ
+    g zero b = zero
+    g (suc a) zero = zero
+    g (suc a) (suc b) = f b a
+  --
+  NotStructural, at `g a b`
+  {
+    "calls": [
+      {
+        "call": {
+          "at": "g a b",
+          "callee": {
+            "spelled": "g"
+          },
+          "written": "g a b"
+        },
+        "caller": {
+          "module": "scratch.T",
+          "spelled": "f",
+          "whole": "scratch.T.f"
+        },
+        "descends": [
+          {
+            "from": 1,
+            "from_barred": null,
+            "to": 1,
+            "to_barred": null
+          },
+          {
+            "from": 2,
+            "from_barred": null,
+            "to": 2,
+            "to_barred": null
+          }
+        ],
+        "of_a_sibling": true,
+        "parted": null
+      },
+      {
+        "call": {
+          "at": "f b a",
+          "callee": {
+            "spelled": "f"
+          },
+          "written": "f b a"
+        },
+        "caller": {
+          "module": "scratch.T",
+          "spelled": "g",
+          "whole": "scratch.T.g"
+        },
+        "descends": [
+          {
+            "from": 1,
+            "from_barred": null,
+            "to": 2,
+            "to_barred": null
+          },
+          {
+            "from": 2,
+            "from_barred": null,
+            "to": 1,
+            "to_barred": null
+          }
+        ],
+        "of_a_sibling": true,
+        "parted": null
+      }
+    ],
+    "code": "match-no-choice-of-arguments-serves-the-calls",
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "b"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-call-too-deep-for-its-type
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data W : Type 0 where
+    w0 : W
+    w1 : W → W
+    p : (i : 𝕀) → W [ i = 0 ↦ w0 | i = 1 ↦ w0 ]
+  
+  abbrev pub g : W → ℕ
+  g w0 = zero
+  g (w1 w0) = zero
+  g (w1 (w1 t)) = suc (g t)
+  g (w1 (p i)) = zero
+  g (p i) = zero
+  --
+  NotStructural, at `g t`
+  {
+    "call": {
+      "at": "g t",
+      "callee": {
+        "spelled": "g"
+      },
+      "written": "g t"
+    },
+    "closed_by": {
+      "form": "path-constructor"
+    },
+    "code": "match-call-too-deep-for-its-type",
+    "data_type": {
+      "module": "scratch.T",
+      "spelled": "W",
+      "whole": "scratch.T.W"
+    },
+    "depth": 2,
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "g"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "pattern": "w1"
+  }
+
+match-parameter-depends-on-what-the-recursion-generalizes
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data L (b : ℕ) : Type 0 where
+    l0 : L b
+    l1 : L b → L b
+  
+  abbrev pub f : (a b : ℕ) → L b → ℕ
+  f a b l0 = a
+  f a b (l1 t) = f (suc a) b t
+  --
+  NotStructural, at `f (suc a) b t`
+  {
+    "code": "match-parameter-depends-on-what-the-recursion-generalizes",
+    "generalizes_from": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "a"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ"
+    },
+    "not_before": {
+      "asked": {
+        "premise": {
+          "form": "parameters"
+        },
+        "rule": {
+          "form": "reach"
+        }
+      },
+      "asked_of": {
+        "form": "value"
+      },
+      "before": {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "a"
+        },
+        "stands": {
+          "argument": 1,
+          "named_in_the_text": true,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "ℕ"
+      },
+      "compared": {
+        "reason": [],
+        "sides": {
+          "form": "either-way",
+          "one": "b",
+          "other": "x'"
+        },
+        "ty": "ℕ"
+      },
+      "hangs_on": {
+        "entry": {
+          "kind": {
+            "form": "variable"
+          },
+          "name": {
+            "spelled": "b"
+          },
+          "stands": {
+            "argument": 2,
+            "named_in_the_text": true,
+            "part_of": null,
+            "whole": true
+          },
+          "ty": "ℕ"
+        },
+        "typed_over_before": false
+      }
+    },
+    "of": {
+      "label": {
+        "arguments": 3,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "a"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "b"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "parameter": 1,
+    "recursed_on": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "x"
+      },
+      "stands": {
+        "argument": 3,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "L b"
+    },
+    "starts_there_for": {
+      "call": {
+        "at": "f (suc a) b t",
+        "callee": {
+          "spelled": "f"
+        },
+        "written": "f (suc a) b t"
+      },
+      "form": "call",
+      "one_element": false,
+      "place": {
+        "argument": 1,
+        "path": []
+      }
+    }
+  }
+
+match-recursion-generalizes-a-dimension-or-an-argument-at-a-pretype
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  f : (i : 𝕀) → ℕ → (s : ℕ [ i = 0 ↦ zero ]) → ℕ
+  f i zero s = s
+  f i (suc n) s = f 0 n zero
+  --
+  NotStructural, at `f 0 n zero`
+  {
+    "code": "match-recursion-generalizes-a-dimension-or-an-argument-at-a-pretype",
+    "entry": {
+      "kind": {
+        "form": "cube"
+      },
+      "name": {
+        "spelled": "i"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": null
+    },
+    "generalizes_from": {
+      "kind": {
+        "form": "cube"
+      },
+      "name": {
+        "spelled": "i"
+      },
+      "stands": {
+        "argument": 1,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": null
+    },
+    "of": {
+      "label": {
+        "arguments": 3,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "s"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "recursed_on": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "x"
+      },
+      "stands": {
+        "argument": 2,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "ℕ"
+    },
+    "starts_there_for": {
+      "call": {
+        "at": "f 0 n zero",
+        "callee": {
+          "spelled": "f"
+        },
+        "written": "f 0 n zero"
+      },
+      "form": "call",
+      "one_element": false,
+      "place": {
+        "argument": 1,
+        "path": []
+      }
+    }
+  }
+
+match-index-of-the-recursion-is-neither-fixed-nor-a-variable
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data D2 : ℕ → Type 0 where
+    d0 : (m : ℕ) → D2 m
+    d1 : (m : ℕ) → D2 m → D2 m
+  
+  mod _ (k : ℕ → ℕ) where
+    abbrev pub gd : (x : ℕ) → D2 (k x) → ℕ
+    gd x (d0 m) = zero
+    gd x (d1 m t) = suc (gd x t)
+  --
+  NotStructural, at `gd x t`
+  {
+    "a_variable_at": null,
+    "code": "match-index-of-the-recursion-is-neither-fixed-nor-a-variable",
+    "holds": {
+      "ty": "ℕ",
+      "value": "k x"
+    },
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "gd"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x'"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "place": {
+      "index": 1,
+      "path": []
+    },
+    "recursed_on": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "x'"
+      },
+      "stands": {
+        "argument": 2,
+        "named_in_the_text": false,
+        "part_of": null,
+        "whole": true
+      },
+      "ty": "D2 (k x)"
+    }
+  }
+
+match-call-lacks-the-constructor-of-the-pattern
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data Cq : Type 0 where
+    c0 : Cq
+    c1 : (l : Cq) → Cq
+    sw : (l : Cq) (i : 𝕀) → Cq [ i = 0 ↦ c1 l | i = 1 ↦ c1 l ]
+  
+  abbrev pub r : ℕ → Cq → ℕ
+  r zero c0 = zero
+  r (suc k) c0 = zero
+  r zero (c1 l) = zero
+  r (suc k) (c1 l) = r zero l
+  r zero (sw l i) = zero
+  r (suc k) (sw l i) = r zero l
+  --
+  NotStructural, at `r zero l`
+  {
+    "call": {
+      "at": "r zero l",
+      "callee": {
+        "spelled": "r"
+      },
+      "written": "r zero l"
+    },
+    "code": "match-call-lacks-the-constructor-of-the-pattern",
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "r"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "suc",
+                "whole": "scratch.T.suc"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "k"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "c1",
+                "whole": "scratch.T.c1"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "l"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "place": {
+      "argument": 1,
+      "path": []
+    },
+    "value": {
+      "ty": "ℕ",
+      "value": "0"
+    },
+    "wanted": {
+      "module": "scratch.T",
+      "spelled": "suc",
+      "whole": "scratch.T.suc"
+    }
+  }
+
+match-call-changes-an-argument-that-the-recursion-keeps
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data Q (x : ℕ) : Type 0 where
+    q : Q x
+  pub data L : Type 0 where
+    nil : L
+    cons : ℕ → L → L
+  pub next : ℕ → ℕ
+  next a = suc a
+  abbrev pub up : {a : ℕ} → Q a → Q (next a)
+  up v = q
+  
+  abbrev pub r : {a : ℕ} → Q a → L → ℕ
+  r v nil = zero
+  r v (cons x l) = r (up v) l
+  --
+  NotStructural, at `r (up v) l`
+  {
+    "added": [
+      {
+        "form": "the-line-of-a-trial-that-passed",
+        "line": [
+          {
+            "module": "scratch.T",
+            "spelled": "next",
+            "whole": "scratch.T.next"
+          }
+        ]
+      }
+    ],
+    "argument": 1,
+    "at_a_pretype": false,
+    "blank": true,
+    "by_an_outer_recursion": false,
+    "call": {
+      "at": "r (up v) l",
+      "callee": {
+        "spelled": "r"
+      },
+      "written": "r (up v) l"
+    },
+    "code": "match-call-changes-an-argument-that-the-recursion-keeps",
+    "compared": {
+      "reason": [
+        {
+          "form": "not-in-scope",
+          "variables": [
+            {
+              "form": "variable",
+              "shown_as": {
+                "spelled": "a"
+              }
+            }
+          ]
+        }
+      ],
+      "sides": {
+        "actual": "next a",
+        "expected": "a",
+        "form": "demanded"
+      },
+      "ty": "ℕ"
+    },
+    "left_out": true,
+    "of": {
+      "label": {
+        "arguments": 3,
+        "head": {
+          "spelled": "r"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "a"
+              }
+            },
+            "implicit": {
+              "spelled": "a"
+            }
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "v"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "cons",
+                "whole": "scratch.T.cons"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 2
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "l"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "within": []
+  }
+
+match-call-leaves-to-a-tactic-an-argument-that-the-recursion-keeps
+  pub data L (A : Type 0) : Type 0 where
+    nil : L A
+    cons : A → L A → L A
+  
+  mod _ (A : Type 0) (P : Type 0) (p : P) where
+    pub f : A → L A → P
+    f x nil = p
+    f x (cons a l) = search (f _ l)
+  --
+  NotStructural, at `f _ l`
+  {
+    "argument": 1,
+    "call": {
+      "at": "f _ l",
+      "callee": {
+        "spelled": "f"
+      },
+      "written": "f _ l"
+    },
+    "code": "match-call-leaves-to-a-tactic-an-argument-that-the-recursion-keeps",
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "cons",
+                "whole": "scratch.T.cons"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 2
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "a"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "l"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    }
+  }
+
+match-equation-of-a-call-fails
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  pub data Fin : ℕ → Type 0 where
+    fz : (n : ℕ) → Fin (suc n)
+    fs : (n : ℕ) → Fin n → Fin (suc n)
+  abbrev pub ap6 : (m : ℕ) → (Fin (suc m) → ℕ) → ℕ
+  ap6 m f = zero
+  
+  abbrev pub h6 : ℕ → ℕ
+  h6 m = ap6 m (elim [ fz k ↦ zero | fs k (i → h) ↦ suc h ])
+  --
+  NotStructural, at `h`
+  {
+    "call": {
+      "at": "h",
+      "callee": null,
+      "written": "h"
+    },
+    "code": "match-equation-of-a-call-fails",
+    "compared": {
+      "reason": [],
+      "sides": {
+        "form": "either-way",
+        "one": "suc m",
+        "other": "m"
+      },
+      "ty": "ℕ"
+    },
+    "index": 1,
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": null,
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "fs",
+                "whole": "scratch.T.fs"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 2
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "decided",
+              "value": "m"
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    },
+    "repeats_at": [],
+    "type_at": null
+  }
+
+match-needs-what-is-still-open
+  pub data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  abbrev pub idt : {A : Type 0} → A → A
+  idt x = x
+  
+  abbrev pub f : ℕ
+  f = elim (idt ?) [ zero ↦ zero | suc k ↦ k ]
+  --
+  CannotInfer, at `elim (idt ?) [ zero ↦ zero | suc k ↦ k ]`
+  {
+    "asked": {
+      "premise": {
+        "form": "type-head"
+      },
+      "rule": {
+        "form": "local-elim"
+      }
+    },
+    "code": "match-needs-what-is-still-open",
+    "in_an_elim": {
+      "form": "the-type-of-what-is-matched"
+    },
+    "level": null,
+    "of": {
+      "label": {
+        "arguments": 0,
+        "head": null,
+        "operator": false,
+        "places": []
+      },
+      "written_as": {
+        "form": "local-elim"
+      }
+    },
+    "open": {
+      "reason": [
+        {
+          "decided": [],
+          "form": "what-is-shown",
+          "shown": [
+            {
+              "at": "idt ?",
+              "form": "introduced",
+              "shown_as": "?1",
+              "stands_for": {
+                "a_part": false,
+                "of": {
+                  "binder": {
+                    "spelled": "A"
+                  },
+                  "form": "implicit",
+                  "head": {
+                    "spelled": "idt"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "undetermined": {
+        "decided_by": {
+          "not_yet_data": "what-decides-a-metavariable"
+        },
+        "waits_for": null,
+        "which": {
+          "introduced_at": "idt ?",
+          "shown_as": "?1",
+          "stands_for": {
+            "a_part": false,
+            "of": {
+              "binder": {
+                "spelled": "A"
+              },
+              "form": "implicit",
+              "head": {
+                "spelled": "idt"
+              }
+            }
+          }
+        }
+      }
+    },
+    "values": [
+      {
+        "ty": "?1",
+        "value": "?1"
+      }
+    ]
+  }
+
+match-face-not-met
+  pub data Bool : Type 0 where
+    true : Bool
+    false : Bool
+  pub data S¹ : Type 0 where
+    pt : S¹
+    loop : (i : 𝕀) → S¹ [ i = 0 ↦ pt | i = 1 ↦ pt ]
+  
+  abbrev pub sw3 : Bool → S¹ → Bool
+  sw3 b pt = b
+  sw3 true (loop i) = false
+  sw3 false (loop i) = false
+  --
+  BoundaryMismatch, at `false`
+  {
+    "code": "match-face-not-met",
+    "compared": {
+      "reason": [],
+      "sides": {
+        "actual": "false",
+        "expected": "true",
+        "form": "demanded"
+      },
+      "ty": "Bool"
+    },
+    "copied_by": {
+      "premise": {
+        "form": "carrying"
+      },
+      "rule": {
+        "form": "split"
+      }
+    },
+    "cube": {
+      "constructor": {
+        "module": "scratch.T",
+        "spelled": "loop",
+        "whole": "scratch.T.loop"
+      },
+      "form": "constructor"
+    },
+    "entries": [
+      {
+        "kind": {
+          "form": "cube"
+        },
+        "name": {
+          "spelled": "i"
+        },
+        "stands": {
+          "argument": 2,
+          "named_in_the_text": true,
+          "part_of": null,
+          "whole": false
+        },
+        "ty": null
+      }
+    ],
+    "face": "i = 0",
+    "hypotheses": [],
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "sw3"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "true",
+                "whole": "scratch.T.true"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 0
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "loop",
+                "whole": "scratch.T.loop"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 1
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "dimension",
+              "name": {
+                "spelled": "i"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "under_equations": null
+  }
+
+match-equation-solves-a-field-by-what-stands-after-it
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  record XY : Type 0 where
+    pub x : ℕ
+    pub y : ℕ
+  
+  data EP : XY → ℕ → Type 0 where
+    ep : (c d : ℕ) → EP (record { x = d ; y = c }) c
+  
+  mod _ (k : ℕ → ℕ) where
+    f : (p : XY) → EP p (k p.x) → ℕ
+    f p (ep c d) = c
+  --
+  IndexEquationNotSolved, at `ep`
+  {
+    "arose": {
+      "form": "case"
+    },
+    "chosen": {
+      "kind": {
+        "form": "variable"
+      },
+      "name": {
+        "spelled": "c"
+      },
+      "stands": {
+        "argument": 2,
+        "named_in_the_text": true,
+        "part_of": null,
+        "whole": false
+      },
+      "ty": "ℕ"
+    },
+    "code": "match-equation-solves-a-field-by-what-stands-after-it",
+    "constructor": {
+      "module": "scratch.T",
+      "spelled": "ep",
+      "whole": "scratch.T.ep"
+    },
+    "equation": {
+      "index": 2,
+      "path": [],
+      "scrutinee": "k d",
+      "target": "c",
+      "ty": "ℕ"
+    },
+    "not_before": {
+      "asked": {
+        "premise": {
+          "form": "other-side"
+        },
+        "rule": {
+          "form": "field"
+        }
+      },
+      "asked_of": {
+        "form": "value"
+      },
+      "before": {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "c"
+        },
+        "stands": {
+          "argument": 2,
+          "named_in_the_text": true,
+          "part_of": null,
+          "whole": false
+        },
+        "ty": "ℕ"
+      },
+      "compared": {
+        "reason": [],
+        "sides": {
+          "form": "either-way",
+          "one": "k d",
+          "other": "k x'"
+        },
+        "ty": "ℕ"
+      },
+      "hangs_on": {
+        "entry": {
+          "kind": {
+            "form": "variable"
+          },
+          "name": {
+            "spelled": "d"
+          },
+          "stands": {
+            "argument": 2,
+            "named_in_the_text": true,
+            "part_of": null,
+            "whole": false
+          },
+          "ty": "ℕ"
+        },
+        "typed_over_before": false
+      }
+    },
+    "of": {
+      "label": {
+        "arguments": 2,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "p"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "constructor": {
+                "module": "scratch.T",
+                "spelled": "ep",
+                "whole": "scratch.T.ep"
+              },
+              "form": "con",
+              "operator": false,
+              "parts": 2
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "c"
+              }
+            },
+            "implicit": null
+          },
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "d"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "solved_whole": [
+      {
+        "at": {
+          "form": "declared-record"
+        },
+        "variable": {
+          "kind": {
+            "form": "variable"
+          },
+          "name": {
+            "spelled": "p"
+          },
+          "stands": {
+            "argument": 1,
+            "named_in_the_text": true,
+            "part_of": null,
+            "whole": true
+          },
+          "ty": "XY"
+        }
+      }
+    ]
+  }
+
+match-needs-derived-definitions-that-were-not-admitted
+  data Big : Type 16777216 where
+    b0 : Big
+    b1 : Big → Big
+  
+  f : Big → Big
+  f b0 = b0
+  f (b1 b0) = b0
+  f (b1 (b1 x)) = b1 (f x)
+  --
+  DependsOnUnadmitted, at `f x`
+  {
+    "asked": {
+      "premise": {
+        "form": "emission"
+      },
+      "rule": {
+        "form": "lowering"
+      }
+    },
+    "code": "match-needs-derived-definitions-that-were-not-admitted",
+    "data_type": {
+      "module": "scratch.T",
+      "spelled": "Big",
+      "whole": "scratch.T.Big"
+    },
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x'"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "wanted": {
+      "form": "below"
+    }
+  }
+
+match-mutual-functions-differ-in-level-arguments
+  data ℕ : Type 0 where
+    zero : ℕ
+    suc : ℕ → ℕ
+  
+  data L {ℓ} : Type ℓ where
+    n0 : L
+    c : L → L
+  
+  mutual
+    f : L {0} → ℕ
+    f n0 = zero
+    f (c t) = f t
+    g : L {1} → ℕ
+    g n0 = zero
+    g (c t) = g t
+  --
+  NotYetSupported, at `f`
+  {
+    "code": "match-mutual-functions-differ-in-level-arguments",
+    "members": [
+      {
+        "module": "scratch.T",
+        "spelled": "f",
+        "whole": "scratch.T.f"
+      },
+      {
+        "module": "scratch.T",
+        "spelled": "g",
+        "whole": "scratch.T.g"
+      }
+    ],
+    "of": {
+      "label": {
+        "arguments": 1,
+        "head": {
+          "spelled": "f"
+        },
+        "operator": false,
+        "places": [
+          {
+            "holds": {
+              "form": "variable",
+              "name": {
+                "spelled": "x"
+              }
+            },
+            "implicit": null
+          }
+        ]
+      },
+      "written_as": {
+        "form": "clauses"
+      }
+    },
+    "variables": [
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x"
+        },
+        "stands": {
+          "argument": 1,
+          "named_in_the_text": false,
+          "part_of": null,
+          "whole": true
+        },
+        "ty": "L {0}"
+      },
+      {
+        "kind": {
+          "form": "variable"
+        },
+        "name": {
+          "spelled": "x'"
+        },
+        "stands": null,
+        "ty": "L {1}"
+      }
+    ]
+  }
+

@@ -1,98 +1,153 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The functions that impls leave out.
-mod impls {𝓁} where
-pub mod Containers
-pub mod Scalars
-pub from Rattle.core.crate.impls.Containers {𝓁} use
-    cmp-impl-PartialEq-for-Reverse-T-eq, cmp-impl-PartialOrd-for-Reverse-T-partial_cmp,
-    cmp-impl-Ord-for-Reverse-T-cmp, cmp-impl-PartialEq-for-eq, cmp-impl-PartialEq-for-A-eq,
-    cmp-impl-PartialOrd-for-A-partial_cmp, cmp-impl-Ord-for-A-cmp, cmp-impl-PartialEq-for-A-2-eq,
-    cmp-impl-PartialEq-for-A-N-eq, cmp-impl-PartialOrd-for-A-2-partial_cmp,
-    cmp-impl-Ord-for-A-2-cmp, cmp-impl-PartialOrd-for-A-N-partial_cmp, cmp-impl-Ord-for-A-N-cmp,
-    cmp-empty-impl-PartialOrd-for-partial_cmp, cmp-empty-impl-Ord-for-cmp,
-    cmp-empty-impl-PartialEq-for-PhantomData-T-eq,
-    cmp-empty-impl-PartialOrd-for-PhantomData-T-partial_cmp,
-    cmp-empty-impl-Ord-for-PhantomData-T-cmp, cmp-unique-impl-PartialEq-for-mut-A-eq,
-    cmp-unique-impl-PartialOrd-for-mut-A-partial_cmp, cmp-unique-impl-Ord-for-mut-A-cmp,
-    slice-traits-impl-PartialEq-for-mut-T-eq, slice-traits-impl-PartialOrd-for-mut-T-partial_cmp,
-    slice-traits-impl-Ord-for-mut-T-cmp, str-traits-impl-PartialEq-for-str-eq,
-    str-traits-impl-PartialOrd-for-str-partial_cmp, str-traits-impl-Ord-for-str-cmp
-pub from Rattle.core.crate.impls.Scalars {𝓁} use
-    cmp-scalars-impl-PartialEq-for-bool-eq, cmp-scalars-impl-PartialOrd-for-bool-partial_cmp,
-    cmp-scalars-impl-Ord-for-bool-cmp,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-char-eq,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-char-partial_cmp,
-    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-char-cmp,
-    cmp-scalars-impl-PartialEq-for-u8-eq, cmp-scalars-impl-PartialOrd-for-u8-partial_cmp,
-    cmp-scalars-impl-Ord-for-u8-cmp,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-u16-eq,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-u16-partial_cmp,
-    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-u16-cmp,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-u32-eq,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-u32-partial_cmp,
-    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-u32-cmp,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-u64-eq,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-u64-partial_cmp,
-    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-u64-cmp,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-u128-eq,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-u128-partial_cmp,
-    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-u128-cmp,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-PartialEq-for-usize-eq,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-PartialOrd-for-usize-partial_cmp,
-    cmp-scalars-impl-Ord-for-u8-cmp as cmp-scalars-impl-Ord-for-usize-cmp,
-    cmp-scalars-impl-PartialEq-for-i8-eq, cmp-scalars-impl-PartialOrd-for-i8-partial_cmp,
-    cmp-scalars-impl-Ord-for-i8-cmp,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-i16-eq,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-i16-partial_cmp,
-    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-i16-cmp,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-i32-eq,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-i32-partial_cmp,
-    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-i32-cmp,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-i64-eq,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-i64-partial_cmp,
-    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-i64-cmp,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-i128-eq,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-i128-partial_cmp,
-    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-i128-cmp,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-PartialEq-for-isize-eq,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-PartialOrd-for-isize-partial_cmp,
-    cmp-scalars-impl-Ord-for-i8-cmp as cmp-scalars-impl-Ord-for-isize-cmp,
-    cmp-scalars-impl-PartialEq-for-f32-eq, cmp-scalars-impl-PartialOrd-for-f32-partial_cmp,
-    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-PartialEq-for-f64-eq,
-    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-PartialOrd-for-f64-partial_cmp,
-    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-PartialEq-for-MaybeNan-f32-eq,
-    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-PartialOrd-for-MaybeNan-f32-partial_cmp,
-    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-PartialEq-for-MaybeNan-f64-eq,
-    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-PartialOrd-for-MaybeNan-f64-partial_cmp,
-    cmp-scalars-impl-PartialEq-for-bool-eq as cmp-scalars-impl-Scalar-for-bool-same,
-    cmp-scalars-impl-PartialOrd-for-bool-partial_cmp as cmp-scalars-impl-Scalar-for-bool-order,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-char-same,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-char-order,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-u8-same,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-u8-order,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-u16-same,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-u16-order,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-u32-same,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-u32-order,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-u64-same,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-u64-order,
-    cmp-scalars-impl-PartialEq-for-u8-eq as cmp-scalars-impl-Scalar-for-usize-same,
-    cmp-scalars-impl-PartialOrd-for-u8-partial_cmp as cmp-scalars-impl-Scalar-for-usize-order,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-i8-same,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-i8-order,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-i16-same,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-i16-order,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-i32-same,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-i32-order,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-i64-same,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-i64-order,
-    cmp-scalars-impl-PartialEq-for-i8-eq as cmp-scalars-impl-Scalar-for-isize-same,
-    cmp-scalars-impl-PartialOrd-for-i8-partial_cmp as cmp-scalars-impl-Scalar-for-isize-order,
-    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-Scalar-for-f32-same,
-    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-Scalar-for-f32-order,
-    cmp-scalars-impl-PartialEq-for-f32-eq as cmp-scalars-impl-Scalar-for-f64-same,
-    cmp-scalars-impl-PartialOrd-for-f32-partial_cmp as cmp-scalars-impl-Scalar-for-f64-order,
-    cmp-scalars-impl-PartialEq-for-Ordering-eq,
-    cmp-scalars-impl-PartialOrd-for-Ordering-partial_cmp, cmp-scalars-impl-Ord-for-Ordering-cmp
+mod Containers {𝓁} where
+from Prim.Native.Nat use ℕ
+use Rattle.core.crate.declarations {𝓁} as declared
+use Rattle.core.specs.Traits.Cmp as cmp
+use Rattle.core.types {𝓁} as types
+from RattleOwnership.References use MutValue, RefValue
+from std.Bool use Bool, true
+from std.List use List
+from std.Option use Option, some
+
+mod _ (T : Type 0) (T-PartialEq : declared.cmp-PartialEq-Members T) where
+  abbrev pub cmp-impl-PartialEq-for-Reverse-T-eq : types.cmp-Reverse T → types.cmp-Reverse T → Bool
+  cmp-impl-PartialEq-for-Reverse-T-eq = λ x y. T-PartialEq.eq x.field-0 y.field-0
+
+mod _ (T : Type 0) (T-PartialEq : declared.cmp-PartialEq-Members T)
+    (T-PartialOrd : declared.cmp-PartialOrd-Members T T-PartialEq) where
+  abbrev pub cmp-impl-PartialOrd-for-Reverse-T-partial_cmp :
+      types.cmp-Reverse T → types.cmp-Reverse T → Option cmp.Ordering
+  cmp-impl-PartialOrd-for-Reverse-T-partial_cmp =
+      λ x y. T-PartialOrd.partial_cmp y.field-0 x.field-0
+
+mod _ (T : Type 0) (T-PartialEq : declared.cmp-PartialEq-Members T)
+    (T-Eq : declared.cmp-Eq-Members T T-PartialEq)
+    (T-PartialOrd : declared.cmp-PartialOrd-Members T T-PartialEq)
+    (T-Ord : declared.cmp-Ord-Members T T-PartialEq T-Eq T-PartialOrd) where
+  abbrev pub cmp-impl-Ord-for-Reverse-T-cmp :
+      types.cmp-Reverse T → types.cmp-Reverse T → cmp.Ordering
+  cmp-impl-Ord-for-Reverse-T-cmp = λ x y. T-Ord.cmp y.field-0 x.field-0
+
+abbrev pub cmp-impl-PartialEq-for-eq : Unit {0} → Unit {0} → Bool
+cmp-impl-PartialEq-for-eq = λ _ _. true
+
+mod _ (A : Type 0) (A-PartialEq : declared.cmp-PartialEq-Members A) where
+  abbrev pub cmp-impl-PartialEq-for-A-eq : RefValue A → RefValue A → Bool
+  cmp-impl-PartialEq-for-A-eq = λ x y. A-PartialEq.eq x.now y.now
+
+mod _ (A : Type 0) (A-PartialEq : declared.cmp-PartialEq-Members A)
+    (A-PartialOrd : declared.cmp-PartialOrd-Members A A-PartialEq) where
+  abbrev pub cmp-impl-PartialOrd-for-A-partial_cmp : RefValue A → RefValue A → Option cmp.Ordering
+  cmp-impl-PartialOrd-for-A-partial_cmp = λ x y. A-PartialOrd.partial_cmp x.now y.now
+
+mod _ (A : Type 0) (A-PartialEq : declared.cmp-PartialEq-Members A)
+    (A-Eq : declared.cmp-Eq-Members A A-PartialEq)
+    (A-PartialOrd : declared.cmp-PartialOrd-Members A A-PartialEq)
+    (A-Ord : declared.cmp-Ord-Members A A-PartialEq A-Eq A-PartialOrd) where
+  abbrev pub cmp-impl-Ord-for-A-cmp : RefValue A → RefValue A → cmp.Ordering
+  cmp-impl-Ord-for-A-cmp = λ x y. A-Ord.cmp x.now y.now
+
+mod _ (A : Type 0) (A-PartialEq : declared.cmp-PartialEq-Members A) where
+  abbrev pub cmp-impl-PartialEq-for-A-2-eq : RefValue (List A) → RefValue (List A) → Bool
+  cmp-impl-PartialEq-for-A-2-eq = λ x y. cmp.list_eq A-PartialEq.eq x.now y.now
+
+mod _ (A : Type 0) (N : ℕ) (A-PartialEq : declared.cmp-PartialEq-Members A) where
+  abbrev pub cmp-impl-PartialEq-for-A-N-eq : List A → List A → Bool
+  cmp-impl-PartialEq-for-A-N-eq = λ x y. cmp.list_eq A-PartialEq.eq x y
+
+mod _ (A : Type 0) (A-PartialEq : declared.cmp-PartialEq-Members A)
+    (A-PartialOrd : declared.cmp-PartialOrd-Members A A-PartialEq) where
+  abbrev pub cmp-impl-PartialOrd-for-A-2-partial_cmp :
+      RefValue (List A) → RefValue (List A) → Option cmp.Ordering
+  cmp-impl-PartialOrd-for-A-2-partial_cmp =
+      λ x y. cmp.list_partial_cmp A-PartialOrd.partial_cmp x.now y.now
+
+mod _ (A : Type 0) (A-PartialEq : declared.cmp-PartialEq-Members A)
+    (A-Eq : declared.cmp-Eq-Members A A-PartialEq)
+    (A-PartialOrd : declared.cmp-PartialOrd-Members A A-PartialEq)
+    (A-Ord : declared.cmp-Ord-Members A A-PartialEq A-Eq A-PartialOrd) where
+  abbrev pub cmp-impl-Ord-for-A-2-cmp : RefValue (List A) → RefValue (List A) → cmp.Ordering
+  cmp-impl-Ord-for-A-2-cmp = λ x y. cmp.list_cmp A-Ord.cmp x.now y.now
+
+mod _ (A : Type 0) (N : ℕ) (A-PartialEq : declared.cmp-PartialEq-Members A)
+    (A-PartialOrd : declared.cmp-PartialOrd-Members A A-PartialEq) where
+  abbrev pub cmp-impl-PartialOrd-for-A-N-partial_cmp : List A → List A → Option cmp.Ordering
+  cmp-impl-PartialOrd-for-A-N-partial_cmp = λ x y. cmp.list_partial_cmp A-PartialOrd.partial_cmp x y
+
+mod _ (A : Type 0) (N : ℕ) (A-PartialEq : declared.cmp-PartialEq-Members A)
+    (A-Eq : declared.cmp-Eq-Members A A-PartialEq)
+    (A-PartialOrd : declared.cmp-PartialOrd-Members A A-PartialEq)
+    (A-Ord : declared.cmp-Ord-Members A A-PartialEq A-Eq A-PartialOrd) where
+  abbrev pub cmp-impl-Ord-for-A-N-cmp : List A → List A → cmp.Ordering
+  cmp-impl-Ord-for-A-N-cmp = λ x y. cmp.list_cmp A-Ord.cmp x y
+
+abbrev pub cmp-empty-impl-PartialOrd-for-partial_cmp : Unit {0} → Unit {0} → Option cmp.Ordering
+cmp-empty-impl-PartialOrd-for-partial_cmp = λ _ _. some cmp.Equal
+
+abbrev pub cmp-empty-impl-Ord-for-cmp : Unit {0} → Unit {0} → cmp.Ordering
+cmp-empty-impl-Ord-for-cmp = λ _ _. cmp.Equal
+
+mod _ (T : Type 0) where
+  abbrev pub cmp-empty-impl-PartialEq-for-PhantomData-T-eq :
+      declared.marker-PhantomData-Value T → declared.marker-PhantomData-Value T → Bool
+  cmp-empty-impl-PartialEq-for-PhantomData-T-eq = λ _ _. true
+
+mod _ (T : Type 0) where
+  abbrev pub cmp-empty-impl-PartialOrd-for-PhantomData-T-partial_cmp :
+      declared.marker-PhantomData-Value T
+      → declared.marker-PhantomData-Value T
+      → Option cmp.Ordering
+  cmp-empty-impl-PartialOrd-for-PhantomData-T-partial_cmp = λ _ _. some cmp.Equal
+
+mod _ (T : Type 0) where
+  abbrev pub cmp-empty-impl-Ord-for-PhantomData-T-cmp :
+      declared.marker-PhantomData-Value T → declared.marker-PhantomData-Value T → cmp.Ordering
+  cmp-empty-impl-Ord-for-PhantomData-T-cmp = λ _ _. cmp.Equal
+
+mod _ (A : Type 0) (A-PartialEq : declared.cmp-PartialEq-Members A) where
+  abbrev pub cmp-unique-impl-PartialEq-for-mut-A-eq : MutValue A → MutValue A → Bool
+  cmp-unique-impl-PartialEq-for-mut-A-eq = λ x y. A-PartialEq.eq x.old y.old
+
+mod _ (A : Type 0) (A-PartialEq : declared.cmp-PartialEq-Members A)
+    (A-PartialOrd : declared.cmp-PartialOrd-Members A A-PartialEq) where
+  abbrev pub cmp-unique-impl-PartialOrd-for-mut-A-partial_cmp :
+      MutValue A → MutValue A → Option cmp.Ordering
+  cmp-unique-impl-PartialOrd-for-mut-A-partial_cmp = λ x y. A-PartialOrd.partial_cmp x.old y.old
+
+mod _ (A : Type 0) (A-PartialEq : declared.cmp-PartialEq-Members A)
+    (A-Eq : declared.cmp-Eq-Members A A-PartialEq)
+    (A-PartialOrd : declared.cmp-PartialOrd-Members A A-PartialEq)
+    (A-Ord : declared.cmp-Ord-Members A A-PartialEq A-Eq A-PartialOrd) where
+  abbrev pub cmp-unique-impl-Ord-for-mut-A-cmp : MutValue A → MutValue A → cmp.Ordering
+  cmp-unique-impl-Ord-for-mut-A-cmp = λ x y. A-Ord.cmp x.old y.old
+
+mod _ (T : Type 0) (T-PartialEq : declared.cmp-PartialEq-Members T) where
+  abbrev pub slice-traits-impl-PartialEq-for-mut-T-eq : MutValue (List T) → MutValue (List T) → Bool
+  slice-traits-impl-PartialEq-for-mut-T-eq = λ x y. cmp.list_eq T-PartialEq.eq x.old y.old
+
+mod _ (T : Type 0) (T-PartialEq : declared.cmp-PartialEq-Members T)
+    (T-PartialOrd : declared.cmp-PartialOrd-Members T T-PartialEq) where
+  abbrev pub slice-traits-impl-PartialOrd-for-mut-T-partial_cmp :
+      MutValue (List T) → MutValue (List T) → Option cmp.Ordering
+  slice-traits-impl-PartialOrd-for-mut-T-partial_cmp =
+      λ x y. cmp.list_partial_cmp T-PartialOrd.partial_cmp x.old y.old
+
+mod _ (T : Type 0) (T-PartialEq : declared.cmp-PartialEq-Members T)
+    (T-Eq : declared.cmp-Eq-Members T T-PartialEq)
+    (T-PartialOrd : declared.cmp-PartialOrd-Members T T-PartialEq)
+    (T-Ord : declared.cmp-Ord-Members T T-PartialEq T-Eq T-PartialOrd) where
+  abbrev pub slice-traits-impl-Ord-for-mut-T-cmp :
+      MutValue (List T) → MutValue (List T) → cmp.Ordering
+  slice-traits-impl-Ord-for-mut-T-cmp = λ x y. cmp.list_cmp T-Ord.cmp x.old y.old
+
+abbrev pub str-traits-impl-PartialEq-for-str-eq : RefValue (List ℕ) → RefValue (List ℕ) → Bool
+str-traits-impl-PartialEq-for-str-eq = λ x y. cmp.text_eq x.now y.now
+
+abbrev pub str-traits-impl-PartialOrd-for-str-partial_cmp :
+    RefValue (List ℕ) → RefValue (List ℕ) → Option cmp.Ordering
+str-traits-impl-PartialOrd-for-str-partial_cmp = λ x y. some (cmp.text_cmp x.now y.now)
+
+abbrev pub str-traits-impl-Ord-for-str-cmp : RefValue (List ℕ) → RefValue (List ℕ) → cmp.Ordering
+str-traits-impl-Ord-for-str-cmp = λ x y. cmp.text_cmp x.now y.now

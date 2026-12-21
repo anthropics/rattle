@@ -1,194 +1,296 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The slots that a thunk reads and writes.
+-- `main`'s thunk starts the copies' tables, and then jumps to `main`.
 
-from Prim.Native.Nat use min, suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.assembler.specs.Lemmas.Bytes use load_unchanged, stored_writes
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Placement
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong
+from Rattle.assembler.specs.Lemmas.Running use
+    forget_instruction, run_jump_out, run_load_address, symbol_is_low
+from Rattle.assembler.specs.Loaded use Linked
 from Rattle.assembler.specs.Machine use
-    Core, load, push, register_number, set_flags, set_register, unknown_flags, xmm_number
+    Core, execute, load, push, set_flags, set_register, unknown_flags
+from Rattle.object.types use symbol-Symbol as Symbol
 from Rattle.x64_refinement.specs.Convention use
-    Passing, Signature, Slot, Taken, after_argument, after_arguments, float_register, float_slot,
-    in_float, in_two_words, in_word, next_slot, next_word, not_passed, slot_word, stack_slot,
-    take_next, take_slot, type_of, word_passing, word_register, word_slot
-from Rattle.x64_refinement.specs.Instructions use R10, Rax, Rsp, Xmm
-from Rattle.x64_refinement.specs.Internal.Thunk use words_taken
-from Rattle.x64_refinement.specs.Lemmas.Invariant use kept
-from Rattle.x64_refinement.specs.Lemmas.Prologue.Opening use incoming
-from RattleFunction.Processor use Setting
-from RattleLanguage.Syntax use Ty, u128
-from RattleLanguage.Types use Concrete
+    Signature, callee_saved, descriptor_signature, direct_signature, in_word
+from Rattle.x64_refinement.specs.Instructions use Add, Alu, Rax, Rdi, Rsi, Rsp, Sub
+from Rattle.x64_refinement.specs.Internal.Codegen use small
+from Rattle.x64_refinement.specs.Internal.Frame use above, own_signature
+from Rattle.x64_refinement.specs.Internal.Generic use starting
+from Rattle.x64_refinement.specs.Internal.Startup use IsLikeMain, IsStartup, StartAll, StartupThunk
+from Rattle.x64_refinement.specs.Lemmas.Activation use
+    Activation, At, DescribedIn, IsWhole, assuming, at_address, entry_core, frame_base,
+    frame_overflows, go, may_run_out, the_context, the_declarations, updates_transitive, world_at
+from Rattle.x64_refinement.specs.Lemmas.Intrinsics.Synchronizing use is_hidden
+from Rattle.x64_refinement.specs.Lemmas.Invariant use Kept, bounds, kept, the_start
+from Rattle.x64_refinement.specs.Lemmas.Operands use run_check_stack
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Opening use first_heap, is_free
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Signatures use PassesByTypes
+from Rattle.x64_refinement.specs.Lemmas.Prologue.Start use HasSeen, is_running
+from Rattle.x64_refinement.specs.Lemmas.Scalars.FloatValues use seen
+from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use seeing_cache
+from Rattle.x64_refinement.specs.Lemmas.Tables.Routines use
+    CanCall, HasServed, calling, can_call_at_start, has_served, seeing, served_in_frame
+from Rattle.x64_refinement.specs.Lemmas.Thunks.Forwarding use word_signature
+from Rattle.x64_refinement.specs.Lemmas.Thunks.Launching use
+    CallsBy, IsThunkCall, ReturnsBy, has_left, launch_aim, launches, leaves_room, outer_start
+from RattleDenotation.Context use Context, concrete, have_types
+from RattleFunction.Agreement use Agree
+from RattleFunction.Cache use no_updates
+from RattleFunction.Proofs.Frame use InFrame, frame_at_start, no_slots
+from RattleFunction.Simulation use Reaches
+from RattleLanguage.Bytes use end_of
+use RattleLanguage.Options
+from RattleLanguage.Options use is_some
+from RattleLanguage.Proofs.Options use only_if_found
+from RattleLanguage.Syntax use Function, Ty, u8
+from RattleLanguage.Types use Concrete, Declarations, Environment, instantiate, scalar
 from RattleLanguage.Value use Value
-from RattleLists.Cases use of_cond
-from native.Bool use eqb, ltb
-from native.List use length
-from std.Bool use Bool, cond, false, true
+from RattleMachine.Machine use runs_out
+from RattleMachine.Thread use Computation, at_node
+from RattleTables.Queries use start_query
+from RattleTables.Stored use Tables
+from RattleTables.Table use IsIn, globals, startup_item
+from RattleTrees.Proofs.Tree use root-node
+from native.Bool use eqb
+from native.List use get_or, length
+from std.Bool use true
 from std.List use List, [], map, ◌∷◌
-from std.Logic use inr
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Logic use inl, inr
+from std.Option use none, some, some-injective
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
-pub words_taken_is : (count : ℕ)
-    → ((words_taken count).words ≡ min count 6) × ((words_taken count).stack ≡ count - 6)
-words_taken_is zero = (refl, refl)
-words_taken_is (suc count) = by_room (words_taken count) (words_taken_is count) _ refl
-  where
-    by_room : (taken : Taken)
-        → (taken.words ≡ min count 6) × (taken.stack ≡ count - 6)
-        → (b : Bool) → ltb taken.words 6 ≡ b
-        → let after = take_slot (cond b (word_slot taken.words) (stack_slot taken.stack)) taken in
-          (after.words ≡ min (suc count) 6) × (after.stack ≡ suc count - 6)
-    by_room taken before true holds = grind_qf only (before, holds)
-    by_room taken before false holds = grind_qf only (before, holds)
+abbrev bare : Signature
+bare = record { parameters = []; result = in_word }
 
-abbrev pub IsTaken : Taken → Slot → Type 0
-IsTaken taken (word_slot index) = index < taken.words × index < 6
-IsTaken taken (float_slot index) = index < taken.floats × index < 8
-IsTaken taken (stack_slot index) = index < taken.stack
+no_values :
+    (context : Context) (values : List Value) → have_types context values [] ≡ true → values ≡ []
+no_values _ [] _ = refl
+no_values _ (_ ∷ _) never = absurd (cc only never)
 
-abbrev pub IsNext : Taken → Slot → Type 0
-IsNext taken (word_slot index) = (index ≡ taken.words) × index < 6
-IsNext taken (float_slot index) = (index ≡ taken.floats) × index < 8
-IsNext taken (stack_slot index) = index ≡ taken.stack
+pub main_has_values :
+    (declarations : Declarations) (f : Function) (arguments : List Concrete)
+    (environment : Environment)
+    → IsLikeMain declarations f
+    → instantiate declarations f.generics arguments ≡ some environment
+    → Options.all is_some environment ≡ true
+main_has_values _ _ [] environment it found =
+    ap (Options.all is_some)
+      (some-injective environment it.has_values.0 (sym found ∙ it.has_values.1))
+    ∙ it.has_values.2
+main_has_values _ f (first ∷ rest) _ it found = absurd (
+    grind_qf only (it.is_plain,
+      (only_if_found (eqb (length (first ∷ rest)) f.generics.parameter_count) _ found).0))
 
-pub word_is_next : (taken : Taken) → IsNext taken (next_word taken)
-word_is_next taken =
-    of_cond (IsNext taken) (ltb taken.words 6) _ _ (λ holds. (refl, grind_qf only holds)) λ _. refl
+mod _ {linked : Linked} (this : Activation linked) {declarations : Declarations}
+    (like_main : IsLikeMain declarations this.plan.f) where
+  own_is_bare : own_signature this.plan ≡ bare
+  own_is_bare = rw (like_main.takes_nothing, like_main.gives_byte) refl
 
-pub slot_is_next : (passing : Passing) (taken : Taken) → IsNext taken (next_slot passing taken)
-slot_is_next in_float taken =
-    of_cond (IsNext taken) (ltb taken.floats 8) (float_slot taken.floats) (next_word taken)
-      (λ holds. (refl, grind_qf only holds)) λ _. word_is_next taken
-slot_is_next _ taken = word_is_next taken
+  is_bare_call :
+      concrete (the_context this) this.plan.f.result ≡ some this.site.result_type
+      → have_types (the_context this) this.site.arguments this.plan.f.parameters ≡ true
+      → (this.site.arguments ≡ []) × (this.site.result_type ≡ scalar (Ty.int u8))
+  is_bare_call has_result are_typed =
+      (no_values (the_context this) this.site.arguments (
+          ap (have_types (the_context this) this.site.arguments) (sym like_main.takes_nothing)
+          ∙ are_typed),
+        some-injective this.site.result_type (scalar (Ty.int u8))
+          (sym has_result ∙ ap (concrete (the_context this)) like_main.gives_byte))
 
-pub record TakesMore (old new : Taken) (most : ℕ) : Type 0 where
-  pub counts :
-      old.words ≤ new.words
-      × old.floats ≤ new.floats
-      × old.stack ≤ new.stack
-      × new.stack ≤ old.stack + most
+  pub main_passes_by_types : PassesByTypes this
+  main_passes_by_types has_result are_typed =
+      let (has_none, is_byte) = is_bare_call has_result are_typed in
+      let is_bare : direct_signature (the_declarations this) this.site.arguments
+            this.site.result_type
+          ≡ bare =
+        λ i. direct_signature (the_declarations this) (has_none i) (is_byte i) in
+      is_bare ∙ sym own_is_bare
 
-pub taking : (slot : Slot) (taken : Taken)
-    → IsNext taken slot
-    → TakesMore taken (take_slot slot taken) 1 × IsTaken (take_slot slot taken) slot
-taking (word_slot _) taken is_next = omega only is_next
-taking _ taken is_next = omega only is_next
+mod _ (at : Placement) (this : Activation at.image) (tree : Computation) where
+  run_start_all : (items : List ℕ) (from to : ℕ) (first : Kept) (tables : Tables) (s : Core)
+      → StartAll items at from to
+      → ((id : ℕ) → IsIn id items → IsStartup this.host.linking.executable at.image id)
+      → CanCall this (first_heap this) first
+      → HasServed this (first_heap this) first tables (kept s)
+      → ((last : Tables) (t : Core)
+          → HasServed this (first_heap this) first last (kept t)
+          → At (launch_aim this) tree (seeing last (first_heap this)) to t)
+      → At (launch_aim this) tree (seeing tables (first_heap this)) from s
+  run_start_all [] _ _ _ tables s code _ _ served rest = at_address code (rest tables s served)
+  run_start_all (id ∷ others) _ to first tables s code all can_call served rest =
+      seeing_cache λ cache.
+        let it = all id (inl refl) in
+        let (environment, has_environment, fills) = it.fills in
+        let h = seeing tables (first_heap this) in
+        let w = world_at this this.start.frames tree h in
+        let t =
+          set_register Rdi (at.image.address (Symbol.Recipe id))
+            (set_register Rsi (at.image.address (Symbol.Shortcut id)) s) in
+        let same_rsp : s.register Rsp ≡ first.rsp = ap (λ (k : Kept). k.rsp) served.registers in
+        let can_still : CanCall this h (kept t) = record {
+          has_room = omega only (can_call.has_room, same_rsp);
+          is_free = λ address low high. can_call.is_free address low (omega only (high, same_rsp));
+        } in
+        let calls : At (launch_aim this) tree h code.first.rest.middle t =
+          calling at code.middle t can_still starting code.first.rest.rest λ junk called.
+            this.host.has_table_runtime.answers_early (launch_aim this).goal w code.middle
+              (push code.middle (set_register Rax junk t))
+              (start_query (globals (startup_item id)) it.needs environment) starting (λ _. none)
+              called (this.site.callee, 0, is_running this) refl true w.thread
+              (ap (λ n. runs_out (at_node n this.site.callers)) (root-node _), refl)
+              (λ _ _ never. absurd (cc only never))
+              (record {
+                may_run_out = refl;
+                is_nested = tt;
+                has_recipe = it.has_recipe;
+                has_needs = it.has_needs;
+                has_environment = rw it.has_needs has_environment;
+                may_abort = λ fails. absurd (cc only (fills, fails));
+              },
+                cache.are_tables.has_globals _ _ it.has_globals)
+              λ after u _ updates is_back same_bytes.
+                let again = has_served code.middle t can_still after u updates is_back same_bytes in
+                (run_start_all others code.middle to first after u code.rest
+                  (λ other listed. all other (inr listed)) can_call
+                  (record {
+                    updates = updates_transitive served.updates again.updates;
+                    registers =
+                        again.registers
+                        ∙ ap (λ (k : Kept). record k { bytes = u.bytes }) served.registers;
+                    same_bytes = λ address is_kept.
+                        again.same_bytes address (elim is_kept [
+                          | inl above ↦ inl (omega only (above, same_rsp))
+                          | inr is_mirs ↦ inr is_mirs
+                        ])
+                        ∙ served.same_bytes address is_kept;
+                  })
+                  rest).from in
+        record {
+          from =
+              run_load_address code.first.first (run_load_address code.first.rest.first calls.from);
+        }
 
-pub still_taken : {old new : Taken} {most : ℕ}
-    → TakesMore old new most
-    → (slot : Slot) → IsTaken old slot
-    → IsTaken new slot
-still_taken more (word_slot _) before = omega only (more.counts, before)
-still_taken more _ before = omega only (more.counts, before)
+  mod _ (whole : IsWhole this) (called : IsThunkCall this tree)
+      (like_main : IsLikeMain this.host.linking.executable.program.declarations this.plan.f) where
+    inner_is_bare : own_signature this.plan ≡ bare
+    inner_is_bare = own_is_bare this like_main
 
-pub argument_takes :
-    (passing : Passing) (taken : Taken) → TakesMore taken (after_argument passing taken) 2
-argument_takes not_passed _ = omega
-argument_takes in_two_words taken =
-    let middle = take_next in_word taken in
-    omega only ((taking _ taken (word_is_next taken)).0.counts,
-      (taking _ middle (word_is_next middle)).0.counts)
-argument_takes passing taken =
-    omega only (taking (next_slot passing taken) taken (slot_is_next passing taken)).0.counts
+    outer_is_bare : word_signature this ≡ bare
+    outer_is_bare =
+        let (has_none, is_byte) = is_bare_call this like_main called.has_result called.are_typed in
+        λ i. descriptor_signature (the_declarations this) (has_none i) (is_byte i)
 
-pub arguments_take : (passing : Ty → Passing) (types : List Ty) (taken : Taken)
-    → (after_arguments (map passing types) taken).stack ≤ taken.stack + 2 * length types
-arguments_take _ [] _ = omega
-arguments_take passing (ty ∷ rest) taken =
-    omega only (arguments_take passing rest (after_argument (passing ty) taken),
-      (argument_takes (passing ty) taken).counts)
+    -- The registers and the caller's stack are as they were.
+    enters_main : (tables : Tables) (u : Core)
+        → HasSeen this tables
+        → Agree (DescribedIn this tables) this.start.memory u.bytes
+        → u.register Rsp ≡ (entry_core this).register Rsp
+        → map u.register callee_saved ≡ map (entry_core this).register callee_saved
+        → ((address : ℕ)
+            → u.register Rsp ≤ address
+            → address < end_of this.host.setting.stack
+            → u.bytes address ≡ (entry_core this).bytes address)
+        → At
+            (launch_aim this)
+            tree
+            (seeing tables (first_heap this))
+            (at.image.address (Symbol.Function this.site.callee.id))
+            u
+    enters_main tables u seen agree same_rsp same_saved same_bytes =
+        let before = outer_start this called in
+        let saved = λ (index : ℕ). ap (λ words. get_or words index 0) same_saved in
+        let same_return : load 8 (u.register Rsp) u.bytes
+            ≡ load 8 ((entry_core this).register Rsp) (entry_core this).bytes =
+          load_cong 8 (u.register Rsp) (u.register Rsp) (entry_core this).bytes u.bytes (λ i inside.
+            ap (λ n. n % 256)
+              (same_bytes (u.register Rsp + i) (omega only)
+                (omega only (inside, same_rsp, bounds this))))
+          ∙ ap (λ address. load 8 address (entry_core this).bytes) same_rsp in
+        let calls_by : CallsBy this tables bare (set_flags unknown_flags u) =
+          (record {
+            has_arguments = tt;
+            has_descriptor = λ counts is_generic. absurd (
+                omega only (is_generic, counts this.plan.f whole.has_function, like_main.is_plain));
+            has_result_place = record {
+              is_above = omega only (same_rsp, bounds this);
+              each = λ _ inside. grind_qf only inside;
+            };
+            can_return = omega only (same_return, before.can_return);
+            is_aligned = omega only (same_rsp, before.is_aligned);
+            has_thread_pointer = saved 4 ∙ before.has_thread_pointer;
+            has_limit = saved 5 ∙ before.has_limit;
+            is_above_limit = omega only (saved 5, same_rsp, before.is_above_limit);
+          },
+            leaves_room this _ (omega only (same_rsp, bounds this))) in
+        launches this ⦃whole = whole⦄ tables u called seen agree
+          (subst⁻¹ (λ it. CallsBy this tables it (set_flags unknown_flags u)) inner_is_bare
+            calls_by)
+          λ result after coming by_own.
+            let (returned, becomes) =
+              subst (λ it. ReturnsBy this result after it (set_flags unknown_flags u)) inner_is_bare
+                by_own in
+            let by_words : ReturnsBy this result after bare (entry_core this) =
+              (record {
+                has_result = returned.has_result;
+                is_back =
+                    (returned.is_back.0 ∙ same_return, omega only (returned.is_back.1, same_rsp));
+                keeps_registers = returned.keeps_registers ∙ same_saved;
+              },
+                record {
+                  same_addresses = becomes.same_addresses;
+                  same_stack_blocks = becomes.same_stack_blocks;
+                  same_private_bytes = λ address is_kept is_hidden.
+                      becomes.same_private_bytes address (grind_qf only (is_kept, same_rsp))
+                        is_hidden
+                      ∙ same_bytes address (grind_qf only (is_kept, same_rsp))
+                          (grind_qf only is_hidden);
+                }) in
+            Reaches.arrives (
+              has_left this result after called coming (
+                subst⁻¹ (λ it. ReturnsBy this result after it (entry_core this)) outer_is_bare
+                  by_words))
 
-pub takes_a_word : (ty : Concrete) (taken : Taken)
-    → after_argument (word_passing ty) taken ≡ take_next in_word taken
-takes_a_word (Concrete.scalar (Ty.int u128)) _ = refl
-takes_a_word _ _ = refl
-
-pub take_words : (values : List Value) (first total : ℕ)
-    → first + length values ≡ total
-    → after_arguments (map (λ value. word_passing (type_of value)) values) (words_taken first)
-      ≡ words_taken total
-take_words [] first total sum = let same : first ≡ total = omega only sum in ap words_taken same
-take_words (value ∷ rest) first total sum =
-    ap (after_arguments (map (λ it. word_passing (type_of it)) rest))
-      (takes_a_word (type_of value) (words_taken first))
-    ∙ take_words rest (suc first) total (omega only sum)
-
--- What a call from this core would pass, if `rsp` is `bottom`.
-abbrev pub outgoing_word : (bottom : ℕ) → Core → Slot → ℕ
-outgoing_word _ s (word_slot index) = s.register (word_register index)
-outgoing_word _ s (float_slot index) = s.xmm (float_register index)
-outgoing_word bottom s (stack_slot index) = load 8 (bottom + 8 * index) s.bytes
-
-abbrev pub argument_registers : Core → List ℕ × (Xmm → ℕ)
-argument_registers s = ((incoming s).words, s.xmm)
-
-abbrev nth_word : List ℕ → ℕ → ℕ
-nth_word [] _ = 0
-nth_word (first ∷ _) zero = first
-nth_word [ first ] (suc _) = first
-nth_word (_ ∷ second ∷ rest) (suc index) = nth_word (second ∷ rest) index
-
-register_is_listed :
-    (s : Core) (index : ℕ) → s.register (word_register index) ≡ nth_word (incoming s).words index
-register_is_listed _ (suc (suc (suc (suc (suc (suc _)))))) = refl
-register_is_listed _ _ = refl
-
-pub same_word_register : (s t : Core)
-    → (incoming t).words ≡ (incoming s).words
-    → (index : ℕ) → t.register (word_register index) ≡ s.register (word_register index)
-same_word_register s t same index =
-    register_is_listed t index
-    ∙ ap (λ all. nth_word all index) same
-    ∙ sym (register_is_listed s index)
-
-pub same_outgoing : (bottom : ℕ) (s t : Core)
-    → argument_registers t ≡ argument_registers s
-    → t.bytes ≡ s.bytes
-    → (slot : Slot) → outgoing_word bottom t slot ≡ outgoing_word bottom s slot
-same_outgoing _ s t same _ (word_slot index) = same_word_register s t (λ i. (same i).0) index
-same_outgoing _ _ _ same _ (float_slot index) = λ i. (same i).1 (float_register index)
-same_outgoing bottom _ _ _ same (stack_slot index) = ap (load 8 (bottom + 8 * index)) same
-
-pub after_the_call :
-    (setting : Setting) (signature : Signature) (bottom back descriptor junk : ℕ) (s : Core)
-    → (s.register Rsp ≡ bottom) × (8 ≤ bottom)
-    → (slot : Slot)
-    → slot_word setting signature
-        (set_flags unknown_flags
-          (push back (set_register Rax junk (set_register R10 descriptor s))))
-        slot
-      ≡ outgoing_word bottom s slot
-after_the_call _ _ _ back descriptor junk s _ (word_slot index) =
-    same_word_register s (push back (set_register Rax junk (set_register R10 descriptor s))) refl
-      index
-after_the_call _ _ _ _ _ _ _ _ (float_slot _) = refl
-after_the_call _ _ bottom back _ _ s has_rsp (stack_slot index) =
-    let same : s.register Rsp - 8 + 8 + 8 * index ≡ bottom + 8 * index = omega only has_rsp in
-    load_unchanged 8 _ (stored_writes 8 (s.register Rsp - 8) back s.bytes)
-      (inr (omega only has_rsp))
-    ∙ ap (λ a. load 8 a s.bytes) same
-
-pub word_register_is_free :
-    (index word : ℕ) (s : Core) → kept (set_register (word_register index) word s) ≡ kept s
-word_register_is_free (suc (suc (suc (suc (suc _))))) _ _ = refl
-word_register_is_free _ _ _ = refl
-
-are_apart :
-    (back : ℕ → ℕ) (m n a b x y : ℕ) → back m ≡ a → back n ≡ b → a < b → cond (eqb m n) x y ≡ y
-are_apart back m n a b x y first second order = grind_qf
-
-pub word_registers_differ : (a b x y : ℕ)
-    → a < b × b < 6
-    → cond (eqb (register_number (word_register a)) (register_number (word_register b))) x y ≡ y
-word_registers_differ a b x y order =
-    let back : ℕ → ℕ = λ n. native.List.get_or [ 0, 3, 2, 0, 0, 0, 1, 0, 4, 5 ] n 0 in
-    let inverts =
-      native.Bool.eq_of_all_below 6 (λ i. back (register_number (word_register i))) (λ i. i) refl in
-    are_apart back _ _ a b x y (inverts a (omega only order)) (inverts b order.1) order.0
-
-pub float_registers_differ : (a b x y : ℕ)
-    → a < b × b < 8
-    → cond (eqb (xmm_number (float_register a)) (xmm_number (float_register b))) x y ≡ y
-float_registers_differ a b x y order =
-    let inverts =
-      native.Bool.eq_of_all_below 8 (λ i. xmm_number (float_register i)) (λ i. i) refl in
-    are_apart (λ n. n) _ _ a b x y (inverts a (omega only order)) (inverts b order.1) order.0
+  pub starts_up :
+      IsWhole this
+      → IsThunkCall this tree
+      → (from to : ℕ)
+      → StartupThunk this.host.linking.executable this.plan this.site.callee.id at from to
+      → At (launch_aim this) tree (first_heap this) from (entry_core this)
+  starts_up whole called _ _ (items, like_main, all, code) = assuming λ well_formed _.
+      let old = (entry_core this).register Rsp in
+      let lower = execute (Alu Sub Rsp (small 8)) code.middle 0 (entry_core this) in
+      let tail = code.rest.rest.rest in
+      go code.first tt tt refl (
+        run_check_stack at _ {s = lower} old 8 code.rest.first
+          (refl, omega only (bounds this), omega only, omega only) (λ _. frame_overflows refl)
+          λ flags has_room.
+            let s = set_flags flags lower in
+            let is_base : s.register Rsp ≡ frame_base this = omega only (bounds this) in
+            let in_frame : InFrame (the_start this) (DescribedIn this this.start.tables) no_slots
+                this.start.memory s.bytes =
+              frame_at_start {start = the_start this} this.is_entry.is_call.in_sync in
+            run_start_all items _ _ (kept s) this.start.tables s code.rest.rest.first all
+              (can_call_at_start this (first_heap this) s in_frame well_formed
+                (omega only (has_room, is_base, bounds this)) (omega only is_base))
+              (record { updates = no_updates; registers = refl; same_bytes = λ _ _. refl })
+              λ tables t served.
+                let same_rsp : t.register Rsp ≡ s.register Rsp =
+                  ap (λ (k : Kept). k.rsp) served.registers in
+                go tail.first tt tt refl (record {
+                  from = run_jump_out tail.rest (symbol_is_low at.image _) λ junk.
+                      forget_instruction
+                        (enters_main whole called like_main tables
+                          (set_register Rax junk (execute (Alu Add Rsp (small 8)) tail.middle 0 t))
+                          (record { updates = served.updates })
+                          (served_in_frame served (omega only is_base) in_frame).agree
+                          (omega only (same_rsp, is_base, bounds this))
+                          (ap
+                            (λ (k : Kept). [ get_or k.others 0 0, k.rbp, get_or k.others 1 0,
+                              get_or k.others 2 0, get_or k.others 3 0, get_or k.others 4 0 ])
+                            served.registers)
+                          λ address low high.
+                            served.same_bytes address
+                              (inl (omega only (low, same_rsp, is_base, bounds this), high))).from;
+                }))

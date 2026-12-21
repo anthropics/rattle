@@ -1,168 +1,106 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A definition admitted WITHOUT a body (`Globals::add_assumed_definition`, the door by which an axiom, or a
-//! declaration with holes under `antt check --allow-holes`, is checked and goes in; docs/kernel/interface.md): it is typed by
-//! its declared type, unfolds to nothing, and is convertible with itself at the same level
-//! arguments and with nothing else — the variable rule. Nothing admitted AGAINST it can depend
-//! on a body it does not have, which is what makes such an admission survive any later body.
-
+//! A load's items are seen by nobody else until they are installed; nothing is installed, and no second load begun, while a
+//! load is in flight.
 use crate::build::*;
-use crate::data::nat;
-use antt_terms::error::ErrorKind;
-use antt_terms::globals::DefBody;
-use antt_terms::syntax::ConRef;
+use crate::data::nat_sig;
+use antt_terms::globals::{ItemRef, PreparedItem};
+use antt_terms::record::RecordSig;
+use antt_terms::stack::StackBudget;
 
-/// `k : ℕ` assumed, and ℕ's constructors.
-struct Setup {
-    b: B,
-    nat: TmId,
-    zero: ConRef,
-    suc: ConRef,
-    k: DefId,
+fn ty(g: &Globals, l: u32) -> TmId {
+    g.terms().add(Tm::Type(g.terms().level(Level::constant(l))))
 }
 
-fn setup() -> Setup {
-    let mut b = B::new();
-    let (sort, zero, suc) = nat(&mut b);
-    let nat = b.t().add(Tm::DataTy(sort, b.t().level_args(&[])));
-    let k =
-        b.g.add_assumed_definition("k", &[], nat)
-            .expect("ℕ is a type");
-    Setup {
-        b,
-        nat,
-        zero,
-        suc,
-        k,
+fn define(g: &mut Globals, name: &str) -> DefId {
+    let (t, b) = (ty(g, 1), ty(g, 0));
+    g.add_definition(name, &[], t, b).expect("admitted")
+}
+
+fn prepare(g: &mut Globals, name: &str) -> PreparedItem {
+    let (t, b) = (ty(g, 1), ty(g, 0));
+    PreparedItem::Def(g.prepare_definition(name, &[], t, b))
+}
+
+fn empty_record(name: &str) -> RecordSig {
+    RecordSig {
+        name: name.into(),
+        level_names: vec![],
+        level: Level::constant(0),
+        params: vec![],
+        fields: vec![],
     }
 }
 
-#[test]
-fn an_assumed_definition_is_published_without_a_body_and_typed_by_its_type() {
-    let mut s = setup();
-    let def = s.b.g.def(s.k).expect("published");
-    assert_eq!(def.body, DefBody::Assumed);
-    assert!(
-        def.mentions.is_empty()
-            || def
-                .mentions
-                .iter()
-                .all(|m| !matches!(m, antt_terms::globals::ItemRef::Def(d) if *d == s.k))
-    );
-    // a reference to it infers the declared type: `suc k : ℕ` is admitted
-    let suc_k = s.b.con(s.suc, &[s.b.def(s.k, &[])]);
-    s.b.g
-        .add_definition("sucK", &[], s.nat, suc_k)
-        .expect("suc k : ℕ");
+fn check(load: &antt_terms::globals::Checking, item: PreparedItem) {
+    (load.worker(StackBudget::UNLIMITED).check(item).verdict).expect("well typed");
 }
 
+/// A load's rows are its own until they are installed, and nobody's if it is dropped.
 #[test]
-fn the_type_of_an_assumed_definition_is_checked() {
-    let mut b = B::new();
-    let (_, zero, _) = nat(&mut b);
-    // `zero` is not a type
-    let not_a_type = b.con(zero, &[]);
-    assert_eq!(
-        b.g.add_assumed_definition("bad", &[], not_a_type)
-            .map_err(|e| e.kind),
-        Err(ErrorKind::CannotInfer)
-    );
-    // nothing was published under the name
-    assert!(b.g.lookup("bad").is_none());
-    // and a duplicate name is refused like any definition's
-    let ty0 = b.ty(0);
-    b.g.add_assumed_definition("A", &[], ty0)
-        .expect("Type 0 is a type");
-    assert_eq!(
-        b.g.add_assumed_definition("A", &[], ty0)
-            .map_err(|e| e.kind),
-        Err(ErrorKind::DuplicateDefinition)
-    );
-}
-
-#[test]
-fn an_assumed_type_former_is_a_type() {
-    // A : Type 0 assumed; idA : (x : A) → A := λ x. x checks; two variables of type A compare
-    // by the variable rule under it
-    let mut b = B::new();
-    let a = b.g.add_assumed_definition("A", &[], b.ty(0)).unwrap();
-    let a_ty = b.def(a, &[]);
-    let id_ty = b.pi("x", a_ty, a_ty);
-    let id_body = b.lam("x", b.v(0));
-    b.g.add_definition("idA", &[], id_ty, id_body)
-        .expect("λ x. x : A → A");
-    // but A is not, say, a function type: applying an x : A is rejected
-    let bad_ty = b.pi("x", a_ty, a_ty);
-    let bad = b.lam("x", b.app(b.v(0), b.v(0)));
-    assert_eq!(
-        b.g.add_definition("bad", &[], bad_ty, bad)
-            .map_err(|e| e.kind),
-        Err(ErrorKind::ExpectedFunction)
-    );
-}
-
-/// `Globals::prepare_assumed_definition` is the first half of the same door. Through each door that
-/// takes a prepared definition (a load's check, a load's admission on trust)
-/// what is installed has no body, a later item of the same load is checked against its type, and
-/// the session's trust report lists it under `assumed` exactly as it lists
-/// `add_assumed_definition`'s; the one admitted on trust is under `on_trust` too.
-#[test]
-fn a_prepared_assumed_definition_is_an_assumption_at_every_door() {
-    use antt_terms::globals::PreparedItem;
-    use antt_terms::trust::{Admission, TrustedAdmission};
-    let mut s = setup();
-    let g = &mut s.b.g;
-    // a load: `two : ℕ` assumed, and `sucTwo : ℕ = suc two` checked against it
-    let two = g.prepare_assumed_definition("two", &[], s.nat);
-    let two_id = two.id();
-    let suc_two = {
-        let t = g.terms();
-        let two_tm = t.add(Tm::Def(two_id, t.level_args(&[])));
-        t.add(Tm::Con(s.suc, t.args(&[two_tm])))
-    };
-    let user = g.prepare_definition("sucTwo", &[], s.nat, suc_two);
-    let items = [PreparedItem::Def(two), PreparedItem::Def(user)];
-    let checking = g.begin_checking(&items.iter().collect::<Vec<_>>());
-    for item in items {
-        let out = checking
-            .worker(antt_terms::StackBudget::UNLIMITED)
-            .check(item);
-        out.verdict.expect("both check");
+fn what_a_load_has_checked_is_seen_once_it_is_installed() {
+    let mut g = globals();
+    for finish in [false, true] {
+        let items = [
+            prepare(&mut g, "B"),
+            PreparedItem::Data(g.prepare_data(nat_sig())),
+            PreparedItem::Record(g.prepare_record(&empty_record("R"))),
+        ];
+        let ids: Vec<ItemRef> = items.iter().map(PreparedItem::item).collect();
+        let load = g.begin_checking(&items.iter().collect::<Vec<_>>());
+        items.into_iter().for_each(|item| check(&load, item));
+        let seen = |g: &Globals| ids.iter().filter_map(|it| g.items().name_of(*it)).count();
+        assert_eq!(seen(&g), 0);
+        if finish {
+            assert_eq!(g.finish_checking(load), 3);
+        } else {
+            drop(load);
+            g.abandon_prepared();
+        }
+        assert_eq!(seen(&g), if finish { 3 } else { 0 });
     }
-    assert_eq!(g.finish_checking(checking), 2);
-    // a load on trust
-    let three = PreparedItem::Def(g.prepare_assumed_definition("three", &[], s.nat));
-    let three_id = match three.item() {
-        antt_terms::globals::ItemRef::Def(d) => d,
-        _ => unreachable!(),
-    };
-    let checking = g.begin_checking(&[&three]);
-    checking
-        .worker(antt_terms::StackBudget::UNLIMITED)
-        .admit_trusted(TrustedAdmission::granted_by_the_user(), three)
-        .expect("admitted on trust");
-    assert_eq!(g.finish_checking(checking), 1);
-    for (id, admission) in [(two_id, Admission::Assumed), (three_id, Admission::Trusted)] {
-        let def = g.def(id).expect("installed");
-        assert_eq!((def.body, def.admission), (DefBody::Assumed, admission));
-    }
-    let report = g.trust_report();
-    let names = |l: &[std::sync::Arc<str>]| l.iter().map(|n| n.to_string()).collect::<Vec<_>>();
-    // (`k` and `n` are `setup`'s, through `add_assumed_definition`)
-    assert_eq!(names(&report.assumed), ["k", "two", "three"]);
-    assert_eq!(names(&report.on_trust), ["three"]);
 }
 
-/// Its type is checked as that door's is: what is not a type is refused, and nothing is installed.
+/// What wants the tables to itself does not get them while a load is in flight. (The one-shot doors refuse at their entry:
+/// `foreign_prepared.rs`.)
 #[test]
-fn the_type_of_a_prepared_assumed_definition_is_checked() {
-    let mut s = setup();
-    let not_a_type = s.b.con(s.zero, &[]);
-    let p = s.b.g.prepare_assumed_definition("bad", &[], not_a_type);
-    assert_eq!(
-        common::loaded(&mut s.b.g, [antt_terms::globals::PreparedItem::Def(p)]).map_err(|e| e.kind),
-        Err(ErrorKind::CannotInfer)
-    );
-    assert!(s.b.g.lookup("bad").is_none());
+#[should_panic(expected = "nothing can be installed while a load of this session is being checked")]
+fn nothing_is_installed_while_a_load_is_in_flight() {
+    let mut g = globals();
+    let _load = g.begin_checking(&[]);
+    let _ = g.carrying(Box::new(()));
+}
+
+#[test]
+#[should_panic(expected = "a load of this session is already being checked")]
+fn a_second_load_is_not_begun_while_one_is_in_flight() {
+    let mut g = globals();
+    let _load = g.begin_checking(&[]);
+    let _ = g.begin_checking(&[]);
+}
+
+/// A load is in flight from `begin_checking` to `finish_checking`, or to the drop of its `Checking`
+/// (a driver that unwound), after which the session's doors work again; a `Checking` that is
+/// forgotten keeps it in flight. (This held before the count was one of its own, too: no test
+/// outside globals.rs can tell the two counts apart.)
+#[test]
+fn a_load_is_in_flight_while_its_checking_lives() {
+    let mut g = globals();
+    assert!(!g.load_in_flight());
+    let load = g.begin_checking(&[]);
+    assert!(g.load_in_flight());
+    assert_eq!(g.finish_checking(load), 0);
+    assert!(!g.load_in_flight());
+    let dropped = g.begin_checking(&[]);
+    assert!(g.load_in_flight());
+    drop(dropped);
+    assert!(!g.load_in_flight());
+    define(&mut g, "after");
+    #[expect(
+        clippy::mem_forget,
+        reason = "the test asks what the kernel does after a leak"
+    )]
+    std::mem::forget(g.begin_checking(&[]));
+    assert!(g.load_in_flight());
 }

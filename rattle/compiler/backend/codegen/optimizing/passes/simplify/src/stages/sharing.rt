@@ -1,121 +1,115 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The stage in which narrow numbers that go through like lines come to share words.
+//! The rounds that thread jumps.
 
 ghost { from Rattle.equation_func.specs.Views use StateOk };
-ghost { from Rattle.simplify.specs.Bounds.Lent use Fresh, Ready as Ready_, SavedSized, Stepped };
+ghost { from Rattle.simplify.specs.Bounds.Lent use Ready as Ready_, Stepped };
 ghost { from Rattle.simplify.specs.View use Analyzed };
 ghost { from RattleLemmas.Results use IfOk };
-ghost { from RattleLemmas.Tests use Passes as T };
 
-use crate::Scratch;
-use crate::sink::merged;
-use crate::sink::packs::late::Late;
-use crate::sink::packs::{handing, late};
-use crate::stages::holding::hold_loops;
-use crate::steps::keep::{Stopped, keep_if_merged, keep_if_packed};
-use crate::steps::moving::hoist_invariants;
-use crate::steps::numbering::number_with_ranges;
-use crate::steps::rebuilding::build_with_preheaders;
-use crate::steps::tidying::{merge_stores, sweep_dead};
-use crate::steps::vectors::{Saved, join_blocks, keep_in_lanes};
-use crate::values::ranges::Phis;
-use crate::walk::state::Stage;
+use crate::branches::{costly, either, merges, spans};
+use crate::diamonds::checked;
+use crate::stages::carrying::{raise_flagged, raise_shared};
+use crate::stages::lookups::after_walk;
+use crate::steps::keep::Stopped;
+use crate::steps::numbering::{build_ssa, number_and_free};
+use crate::steps::still_loops::end_round;
+use crate::steps::reshaping;
+use crate::steps::round::flatten_left;
+use crate::steps::tidying::{end_walks, tidy_round};
+use crate::{Scratch, steps};
 use equation_func::Tables as Equations;
 use mid::Func;
-use mid_func::lanes;
 
-pub fn delay_stores(f: &mut Func, spare: &mut Func, s: &mut Scratch, which: Late)
-    requires { Ready_ f.old spare.old s.old × Analyzed s.old.analyses f.old }
-    ensures { Stepped f.old f.new spare.new s.new × Analyzed s.new.analyses f.new }
+const MAX_ROUNDS: u32 = 5;
+
+/// Branches that can be flattened only late, one inside another, get more rounds, up to this many
+/// in all.
+const MAX_ROUNDS_FOR_NESTS: u32 = 11;
+
+fn is_last_round(rounds: u32, due: u32) -> bool
+    ensures { result ≡ false → rounds < 11 }
 {
-    if s.stopped {
-        return;
-    }
-    if late::delay_stores(f, spare, &mut s.packs, which) {
-        keep_if_packed(f, spare, s);
-    }
+    rounds >= MAX_ROUNDS_FOR_NESTS || (rounds >= MAX_ROUNDS && rounds >= due)
 }
 
-pub fn order_copies(f: &mut Func, spare: &mut Func, s: &mut Scratch)
-    requires { Ready_ f.old spare.old s.old × Analyzed s.old.analyses f.old }
-    ensures { Stepped f.old f.new spare.new s.new × Analyzed s.new.analyses f.new }
-{
-    if s.stopped {
-        return;
+fn rounds_due(f: &Func, rounds: u32, due: u32) -> u32 {
+    if rounds >= MAX_ROUNDS && spans::has_idle_test(f) {
+        return due.max(rounds.saturating_add(1));
     }
-    if !handing::some_out_of_order(f, &s.analyses.graph) {
-        return;
-    }
-    handing::order(f, spare, &s.analyses.graph, &mut s.packs);
-    keep_if_packed(f, spare, s);
+    due
 }
 
-/// Like lines are found within a block, and past no store.
-fn bring_together(f: &mut Func, spare: &mut Func, s: &mut Scratch)
-    requires { Ready_ f.old spare.old s.old }
-    ensures { Stepped f.old f.new spare.new s.new × Analyzed s.new.analyses f.new }
-{
-    join_blocks(f, spare, s);
-    sweep_dead(f, s, Stage::Last);
-    let late = if merged::rows::has_row(f) {
-        Late::Updates
-    } else {
-        Late::Narrow
-    };
-    delay_stores(f, spare, s, late);
-}
+/// In these first rounds threading looks at the next test alone, which leaves branches to flatten.
+const PLAIN_ROUNDS: u32 = 2;
 
-/// Returns whether lines on words were added. The function is then no longer in SSA form.
-fn add_words(f: &mut Func, spare: &mut Func, s: &mut Scratch) -> bool
-    requires { Ready_ f.old spare.old s.old × Analyzed s.old.analyses f.old }
-    ensures { Stepped f.old f.new spare.new s.new × Analyzed s.new.analyses f.new }
-{
-    if s.stopped {
-        return false;
-    }
-    if !merged::merge(f, spare, &s.analyses, &s.walk.lanes, &mut s.merged) {
-        return false;
-    }
-    keep_if_merged(f, spare, s)
-}
-
-/// Drops the lines that the words replace.
-fn clear_up(f: &mut Func, spare: &mut Func, s: &mut Scratch, stage: Stage)
-    requires { Ready_ f.old spare.old s.old × Fresh f.old s.old }
-    ensures { Stepped f.old f.new spare.new s.new × Analyzed s.new.analyses f.new }
-{
-    number_with_ranges(f, spare, s, stage, Phis::New);
-    merge_stores(f, s);
-    sweep_dead(f, s, stage);
-    keep_in_lanes(f, spare, s);
-    hoist_invariants(f, spare, s);
-    sweep_dead(f, s, stage);
-}
-
-/// Returns whether numbers share words, and the function is in SSA form again.
-fn merge_numbers(f: &mut Func, spare: &mut Func, s: &mut Scratch, eq: &mut Equations) -> bool
+/// Threading can decide a switch whose number is known on an incoming edge, so masks wait for it.
+pub fn thread_jumps(
+    f: &mut Func,
+    spare: &mut Func,
+    s: &mut Scratch,
+    eq: &mut Equations,
+) -> Result<(), Stopped>
     requires { Ready_ f.old spare.old s.old × StateOk eq.old.state }
     ensures {
         Stepped f.old f.new spare.new s.new
         × StateOk eq.new.state
-        × (T result → Analyzed s.new.analyses f.new)
+        × IfOk result (λ _. Analyzed s.new.analyses f.new)
     }
 {
-    bring_together(f, spare, s);
-    if !add_words(f, spare, s) {
-        return false;
+    thread_rounds(f, spare, s, eq)?;
+    // Where a load rose above a ladder of tests, the ladder may be flattened.
+    let raised = raise_shared(f, spare, s);
+    thread_again(f, spare, s, eq, raised)?;
+    let tied = part_ties(f, spare, s);
+    thread_again(f, spare, s, eq, tied)?;
+    let parted = steps::part_sets(f, spare, s);
+    thread_again(f, spare, s, eq, parted)?;
+    flatten_left(f, spare, s, eq)
+}
+
+/// Tests for ties go first where the rounds left both orders as branches. Returns whether it may
+/// have changed `f`.
+fn part_ties(f: &mut Func, spare: &mut Func, s: &mut Scratch) -> bool
+    requires { Ready_ f.old spare.old s.old × Analyzed s.old.analyses f.old }
+    ensures {
+        Stepped f.old f.new spare.new s.new × (result ≡ false → Analyzed s.new.analyses f.new)
     }
-    let Ok(()) = build_with_preheaders(f, spare, s, eq) else {
+{
+    let Some(kind) = either::finds_ties(f, &s.analyses) else {
         return false;
     };
-    clear_up(f, spare, s, Stage::Last);
-    !s.stopped
+    either::part(f, spare, s, kind);
+    true
 }
 
-/// Pairs of `f32` share words before `vector` runs, which takes a pair for one lane.
-fn share_pairs(
+fn thread_again(
+    f: &mut Func,
+    spare: &mut Func,
+    s: &mut Scratch,
+    eq: &mut Equations,
+    changed: bool,
+) -> Result<(), Stopped>
+    requires {
+        Ready_ f.old spare.old s.old
+        × StateOk eq.old.state
+        × (changed ≡ false → Analyzed s.old.analyses f.old)
+    }
+    ensures {
+        Stepped f.old f.new spare.new s.new
+        × StateOk eq.new.state
+        × IfOk result (λ _. Analyzed s.new.analyses f.new)
+    }
+{
+    if !changed {
+        return Ok(());
+    }
+    thread_rounds(f, spare, s, eq)
+}
+
+/// Tidies and walks, if that may show an arm with a check, or join two tests.
+fn show_checked(
     f: &mut Func,
     spare: &mut Func,
     s: &mut Scratch,
@@ -125,53 +119,17 @@ fn share_pairs(
     ensures {
         Stepped f.old f.new spare.new s.new
         × StateOk eq.new.state
-        × Fresh f.new s.new
         × IfOk result (λ _. Analyzed s.new.analyses f.new)
     }
 {
-    if !merged::stores_pairs(f) {
+    if !checked::hides_one(f, &s.analyses) && !merges::finds_span(f, &s.analyses.graph) {
         return Ok(());
     }
-    if !add_words(f, spare, s) {
-        return Ok(());
-    }
-    build_with_preheaders(f, spare, s, eq)?;
-    clear_up(f, spare, s, Stage::Early);
-    Ok(())
+    thread_rounds(f, spare, s, eq)
 }
 
-fn add_lows(f: &mut Func, spare: &mut Func, s: &mut Scratch, from: usize) -> bool
-    requires { Ready_ f.old spare.old s.old × Analyzed s.old.analyses f.old }
-    ensures { Stepped f.old f.new spare.new s.new × Analyzed s.new.analyses f.new }
-{
-    if s.stopped {
-        return false;
-    }
-    if !merged::lows::uncut(f, spare, &mut s.merged, from) {
-        return false;
-    }
-    keep_if_merged(f, spare, s)
-}
-
-const MOST_LOW_SEARCHES: u32 = 32;
-
-fn add_all_lows(f: &mut Func, spare: &mut Func, s: &mut Scratch) -> bool
-    requires { Ready_ f.old spare.old s.old × Analyzed s.old.analyses f.old }
-    ensures { Stepped f.old f.new spare.new s.new × Analyzed s.new.analyses f.new }
-{
-    let (mut from, mut any) = (0, false);
-    for _search in 0..MOST_LOW_SEARCHES {
-        if from >= f.nblocks {
-            break;
-        }
-        any |= add_lows(f, spare, s, from);
-        from = s.merged.seeded;
-    }
-    any
-}
-
-/// Narrow sums and counters get words that are not cut, before `vector` runs.
-fn uncut_sums(
+/// A check that keeps an arm from being flattened goes before the branch.
+fn check_one_arm(
     f: &mut Func,
     spare: &mut Func,
     s: &mut Scratch,
@@ -181,23 +139,19 @@ fn uncut_sums(
     ensures {
         Stepped f.old f.new spare.new s.new
         × StateOk eq.new.state
-        × Fresh f.new s.new
         × IfOk result (λ _. Analyzed s.new.analyses f.new)
     }
 {
-    if !merged::lows::some_are_cut(f) {
+    show_checked(f, spare, s, eq)?;
+    raise_flagged(f, spare, s, eq)?;
+    if !either::part_checks(f, spare, s) {
         return Ok(());
     }
-    if !add_all_lows(f, spare, s) {
-        return Ok(());
-    }
-    build_with_preheaders(f, spare, s, eq)?;
-    clear_up(f, spare, s, Stage::Early);
-    Ok(())
+    thread_rounds(f, spare, s, eq)
 }
 
-/// What comes before `vector`.
-pub fn share_early(
+/// Each way into a join tests what it brings.
+fn part_heads(
     f: &mut Func,
     spare: &mut Func,
     s: &mut Scratch,
@@ -207,104 +161,65 @@ pub fn share_early(
     ensures {
         Stepped f.old f.new spare.new s.new
         × StateOk eq.new.state
-        × Fresh f.new s.new
         × IfOk result (λ _. Analyzed s.new.analyses f.new)
     }
 {
-    share_pairs(f, spare, s, eq)?;
-    uncut_sums(f, spare, s, eq)
+    if !costly::cut_heads(f, spare, s) {
+        return Ok(());
+    }
+    reshaping::part_merges(f, spare, s, merges::Parting::Cut);
+    thread_rounds(f, spare, s, eq)
 }
 
-/// Cells that were too many for general registers may fit as words.
-fn hold_words(f: &mut Func, spare: &mut Func, back: &mut Saved, s: &mut Scratch, eq: &mut Equations)
-    requires {
-        Ready_ f.old spare.old s.old
-        × StateOk eq.old.state
-        × Analyzed s.old.analyses f.old
-        × SavedSized back.old
-    }
-    ensures {
-        Stepped f.old f.new spare.new s.new
-        × StateOk eq.new.state
-        × Analyzed s.new.analyses f.new
-        × SavedSized back.new
-    }
-{
-    if !vector::may_hold(f) {
-        return;
-    }
-    if !merged::stores_are_in_lanes(f) {
-        return;
-    }
-    hold_loops(f, spare, back, s, eq, true);
-    clear_up(f, spare, s, Stage::Last);
-}
-
-/// Where no numbers come to share a word, the function has the lines and roles that it had.
-/// Returns whether some were left for want of room.
-fn share_once(
+/// Once for each arm of a branch.
+pub fn check_first(
     f: &mut Func,
     spare: &mut Func,
-    back: &mut Saved,
     s: &mut Scratch,
     eq: &mut Equations,
-    vectorizes: bool,
-) -> bool
-    requires {
-        Ready_ f.old spare.old s.old
-        × StateOk eq.old.state
-        × Analyzed s.old.analyses f.old
-        × SavedSized back.old
-    }
+) -> Result<(), Stopped>
+    requires { Ready_ f.old spare.old s.old × StateOk eq.old.state × Analyzed s.old.analyses f.old }
     ensures {
         Stepped f.old f.new spare.new s.new
         × StateOk eq.new.state
-        × Analyzed s.new.analyses f.new
-        × SavedSized back.new
+        × IfOk result (λ _. Analyzed s.new.analyses f.new)
     }
 {
-    if !vectorizes | s.stopped
-        || lanes::is_empty(&s.walk.lanes)
-        || !merged::may_share(f, &s.analyses)
-    {
-        return false;
-    }
-    back.save(f, s);
-    let outcome = s.outcome;
-    if !merge_numbers(f, spare, s, eq) {
-        back.go_back(f, s, outcome);
-        return false;
-    }
-    hold_words(f, spare, back, s, eq);
-    s.merged.left_some
+    part_heads(f, spare, s, eq)?;
+    check_one_arm(f, spare, s, eq)?;
+    check_one_arm(f, spare, s, eq)
 }
 
-const MOST_SEARCHES: u32 = 8;
-
-pub fn share_words(
+fn thread_rounds(
     f: &mut Func,
     spare: &mut Func,
-    back: &mut Saved,
     s: &mut Scratch,
     eq: &mut Equations,
-    vectorizes: bool,
-)
-    requires {
-        Ready_ f.old spare.old s.old
-        × StateOk eq.old.state
-        × Analyzed s.old.analyses f.old
-        × SavedSized back.old
-    }
+) -> Result<(), Stopped>
+    requires { Ready_ f.old spare.old s.old × StateOk eq.old.state }
     ensures {
         Stepped f.old f.new spare.new s.new
         × StateOk eq.new.state
-        × Analyzed s.new.analyses f.new
-        × SavedSized back.new
+        × IfOk result (λ _. Analyzed s.new.analyses f.new)
     }
 {
-    for _search in 0..MOST_SEARCHES {
-        if !share_once(f, spare, back, s, eq, vectorizes) {
-            return;
+    let mut rounds = 0;
+    s.rounds_due = 0;
+    loop {
+        tidy_round(f, spare, s, rounds);
+        steps::drop_idle_loops(f, spare, s);
+        // A tidying would drop the new blocks.
+        reshaping::open_round(f, spare, s, rounds);
+        build_ssa(f, spare, s, eq)?;
+        s.lookup.looks_on = rounds >= PLAIN_ROUNDS;
+        number_and_free(f, spare, s);
+        s.lookup.looks_on = false;
+        after_walk(f, spare, s, eq, rounds)?;
+        end_walks(f, s);
+        rounds += 1;
+        let due = rounds_due(f, rounds, s.rounds_due);
+        if is_last_round(rounds, due) || !end_round(f, spare, s, rounds) {
+            return Ok(());
         }
     }
 }

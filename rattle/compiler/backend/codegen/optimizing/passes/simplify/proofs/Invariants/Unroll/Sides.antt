@@ -2,57 +2,55 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Sides {𝓁} ⦃this_target : ThisTarget⦄ where
+mod States {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Spent
+pub mod Machines
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.mid.specs.TheConstants use BLOCKS
 use Rattle.simplify.crate.given {𝓁} as goal
+from Rattle.simplify.specs.Bounds.Climbing use AreIn, work
+from Rattle.simplify.specs.Bounds.Copying use Grew, InOrderIf
+from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub unroll-sides-impl-Sides-tests : goal.unroll-sides-impl-Sides-tests-given {0}
-unroll-sides-impl-Sides-tests = record {
+abbrev pub unroll-states-entry_of : goal.unroll-states-entry_of-given {0}
+unroll-states-entry_of = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
+        λ k-at. InOrderIf now.turns.now.analyses.now.graph now.found;
 }
 
-abbrev pub unroll-sides-impl-Turn-as_long : goal.unroll-sides-impl-Turn-as_long-given {0}
-unroll-sides-impl-Turn-as_long = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. now.sides.len ≤ 4;
+abbrev pub unroll-states-finds : goal.unroll-states-finds-given {0}
+unroll-states-finds = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. Unit;
 }
 
-abbrev pub unroll-sides-impl-Turn-counted_exits :
-    goal.unroll-sides-impl-Turn-counted_exits-given {0}
-unroll-sides-impl-Turn-counted_exits = record {
+abbrev pub unroll-states-lead_by_turn : goal.unroll-states-lead_by_turn-given {0}
+unroll-states-lead_by_turn = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. now.exits ≤ k-at;
+        λ k-at. Grew now.out-initial.old now.out.old;
 }
 
-abbrev pub unroll-sides-impl-Turn-forks : goal.unroll-sides-impl-Turn-forks-given {0}
-unroll-sides-impl-Turn-forks = record {
+abbrev pub unroll-states-lead_to : goal.unroll-states-lead_to-given {0}
+unroll-states-lead_to = record {
   loop-k = λ now.
       loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
+        λ k-at. Grew now.out-initial.old now.out.old;
 }
 
-abbrev pub unroll-sides-impl-Turn-known_items : goal.unroll-sides-impl-Turn-known_items-given {0}
-unroll-sides-impl-Turn-known_items = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
+abbrev pub unroll-states-split_loops : goal.unroll-states-split_loops-given {0}
+unroll-states-split_loops = record {
+  loop-r = λ now.
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+        λ r-at. Grew now.out-initial.old now.out.old × (length now.origins.old ≡ BLOCKS);
 }
 
-abbrev pub unroll-sides-impl-Turn-others : goal.unroll-sides-impl-Turn-others-given {0}
-unroll-sides-impl-Turn-others = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. now.sides.len ≤ 4;
-}
-
-abbrev pub unroll-sides-impl-Turn-own_count : goal.unroll-sides-impl-Turn-own_count-given {0}
-unroll-sides-impl-Turn-own_count = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
+abbrev pub unroll-states-trace : goal.unroll-states-trace-given {0}
+unroll-states-trace = record {
+  loop-ways = λ now. AreIn now.g.now now.ways.joins;
+  loop-ways-measure = λ now. work now.ways.joins now.ways.left;
 }

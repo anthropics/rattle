@@ -2,33 +2,23 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Types {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
+mod Unused {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
 use Rattle.layout.crate.given {𝓁} as goal
-from Rattle.layout.specs.Handles use Agrees, Meaning, value_of
-from Rattle.layout.specs.Internal.Ranges use Knows, KnowsAll
-from Rattle.layout.specs.Interpreting use Owns
-from RattleUsable.Conditions use Each
-from native.List use take
-from std.List use map
-from std.Option use some
+from native.List use length
+from std.Path use ◌≡◌
 
-abbrev pub types-environment_of : goal.types-environment_of-given {0}
-types-environment_of = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. record {
-        step :
-            (m : Meaning)
-            → Agrees m now.environment
-                (map some (map (value_of m) (take argument-index now.arguments.now)));
-        known : (nodes : _) → Each (Knows nodes) now.arguments.now → KnowsAll nodes now.environment;
-      };
+abbrev pub unused-unused_terms : goal.unused-unused_terms-given {0}
+unused-unused_terms = record {
+  loop-term = λ now. Unit;
+  loop-position = λ now.
+      (length now.unused ≡ length now.unused-initial)
+      × (now.position-iterator.end ≤ now.position-iterator-initial.end);
+  loop-term-measure = λ now. length now.term-iterator;
 }
 
-abbrev pub types-impl-Types-a-owns_all : goal.types-impl-Types-a-owns_all-given {0}
-types-impl-Types-a-owns_all = record {
-  loop-handle = λ now.
-      loops.Counted now.handle-iterator-initial now.handle-iterator
-        λ handle-index. Each (Owns now.self.now) (take handle-index now.handles.now);
+abbrev pub unused-use_all : goal.unused-use_all-given {0}
+unused-use_all = record {
+  loop-index = λ now. Unit;
+  loop-index-measure = λ now. length now.index-iterator;
 }

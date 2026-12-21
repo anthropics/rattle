@@ -1,49 +1,59 @@
-error: types that a generic bound suggests but doesn't force aren't supported yet
-  --> guesses.rt:14:5
-   |
-14 |     give::<T, _>(1);
-   |     ^^^^^^^^^^^^^^^
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-error: a type or a bound here is circular, or too large or deep for `--search-depth`
-  --> guesses.rt:30:10
-   |
-30 |     flag.name();
-   |          ^^^^
+// Each trait has enough impls for one head that the index tells them apart by a number.
 
-error: `Deref` and `Fn` for pointers, and some operators' impls for numbers aren't supported yet
-  --> guesses.rt:66:11
-   |
-66 |     maybe.pick();
-   |           ^^^^
+macro_rules! for_lengths {
+    ($name:ident) => {
+        trait $name {}
+        impl $name for [u8; 1] {}
+        impl $name for [u8; 2] {}
+        impl $name for [u8; 3] {}
+        impl $name for [u8; 4] {}
+        impl $name for [u8; 5] {}
+        impl $name for [u8; 6] {}
+        impl $name for [u8; 7] {}
+        impl $name for [u8; 8] {}
+        impl $name for [u8; 9] {}
+        impl $name for [u8; 10] {}
+    };
+}
 
-error: types that a generic bound suggests but doesn't force aren't supported yet
-  --> guesses.rt:75:5
-   |
-75 |     take::<T, _>();
-   |     ^^^^^^^^^^^^^^
+const THREE: usize = 1 + 2;
 
-error: types that a generic bound suggests but doesn't force aren't supported yet
-  --> guesses.rt:85:5
-   |
-85 |     unpinned(Lent(&0));
-   |     ^^^^^^^^^^^^^^^^^^
+for_lengths!(Computed);
+impl Computed for [u8; THREE] {}
 
-error: types that a generic bound suggests but doesn't force aren't supported yet
-   --> guesses.rt:100:5
-    |
-100 |     single.offer(&true);
-    |     ^^^^^^^^^^^^^^^^^^^
+for_lengths!(Generic);
+impl<const N: usize> Generic for [u16; N] {}
+impl Generic for [u16; 4] {}
 
-error: types that a generic bound suggests but doesn't force aren't supported yet
-   --> guesses.rt:108:5
-    |
-108 |     ignore::<T, _>(2);
-    |     ^^^^^^^^^^^^^^^^^
+for_lengths!(OtherElement);
+impl OtherElement for [u16; 3] {}
+impl<const N: usize> OtherElement for [u32; N] {}
 
-error: types that a generic bound suggests but doesn't force aren't supported yet
-   --> guesses.rt:153:13
-    |
-153 |     let _ = [1; N][0];
-    |             ^^^^^^
+struct Count<const N: usize>;
 
-found 8 errors
+trait Counted {}
+impl Counted for Count<1> {}
+impl Counted for Count<2> {}
+impl Counted for Count<3> {}
+impl Counted for Count<4> {}
+impl Counted for Count<5> {}
+impl Counted for Count<6> {}
+impl Counted for Count<7> {}
+impl Counted for Count<8> {}
+impl Counted for Count<9> {}
+impl Counted for Count<10> {}
+impl Counted for Count<THREE> {}
+
+fn other_element<T: OtherElement>() {}
+
+fn searches<const N: usize>() {
+    other_element::<[u8; THREE]>();
+    other_element::<[u16; 3]>();
+    other_element::<[u32; 77]>();
+    other_element::<[u32; N]>();
+    other_element::<[u8; 11]>();
+    other_element::<[u8; N]>();
+}

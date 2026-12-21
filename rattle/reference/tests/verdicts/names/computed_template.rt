@@ -1,6 +1,11 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//= undecided: a template isn't a plain string
+//= invalid: a field has an attribute
 
-fn main() -> u8 { format!(("ab")).len() as u8 }
+struct S {
+    #[cfg(test)]
+    x: u8,
+}
+
+fn main() -> u8 { core::mem::size_of::<S>() as u8 }

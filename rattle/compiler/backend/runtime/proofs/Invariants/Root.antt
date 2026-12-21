@@ -2,23 +2,28 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+mod Wanted {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.runtime.crate.given {𝓁} as goal
-from Rattle.runtime.specs.Lemmas.Lists use AllBefore
-from Rattle.runtime.specs.Object use HasIfWanted, wanted_by
+from Rattle.runtime.specs.Object use has_id, wanted_by
+from native.List use drop
+from std.Bool use true
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
 
-abbrev pub names_of : goal.names_of-given {0}
-names_of = record {
-  loop-call = λ now. loops.Counted now.call-iterator-initial now.call-iterator λ call-index. Unit;
+abbrev pub wanted-has_id : goal.wanted-has_id-given {0}
+wanted-has_id = record {
+  loop-own = λ now.
+      loops.Counted now.own-iterator-initial now.own-iterator
+        λ own-index. has_id now.ids.now now.id ≡ has_id (drop own-index now.ids.now) now.id;
 }
 
-abbrev pub system_calls : goal.system_calls-given {0}
-system_calls = record {
-  loop-call = λ now. loops.Counted now.call-iterator-initial now.call-iterator λ call-index.
-      AllBefore
-        (λ call.
-          HasIfWanted (wanted_by now.args.wanted.now) now.definitions (call.0.now, call.1, call.2))
-        now.args.calls.now call-index;
+abbrev pub wanted-impl-Calls-add_all : goal.wanted-impl-Calls-add_all-given {0}
+wanted-impl-Calls-add_all = record {
+  loop-id = λ now.
+      ((id : ℕ) → wanted_by now.self-initial.old id ≡ true → wanted_by now.self.old id ≡ true)
+      × ((id : ℕ)
+          → has_id now.more.now.ids id ≡ true
+          → (wanted_by now.self.old id ≡ true) ⊎ (has_id now.id-iterator id ≡ true));
 }

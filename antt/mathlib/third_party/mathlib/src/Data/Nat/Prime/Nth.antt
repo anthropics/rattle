@@ -1,44 +1,45 @@
--- Copyright (c) 2024 Ralf Stephan. All rights reserved.
+-- Copyright (c) 2015 Microsoft Corporation. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Ralf Stephan
+-- Authors: Leonardo de Moura, Jeremy Avigad, Mario Carneiro
 -- Modified by Anthropic, 2026-12-13
 --
--- # The Nth primes
+-- # Prime numbers
+--
+-- This file develops the theory of prime numbers: natural numbers `p ≥ 2` whose only divisors are
+-- `p` and `1`.
 
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Data.Nat.Prime.Defs use Nat-decidable_prime
-from std.Path use ◌≡◌
+from mathlib.Algebra.Group.Monoid use
+    Monoid-to_npow, NPow-to_pow, is_mul_torsion_free_of_has_unique_roots, one-pow
+from mathlib.Algebra.Group.Nat.Defs use Nat-has_unique_roots, Nat-monoid
+from mathlib.Algebra.Group.Torsion use pow-eq-one_iff_left
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Basic.Logic.Basic use eq-or-ne
+from mathlib.Data.Nat.Basic use Nat-partial_order
+from mathlib.Order.Defs.PartialOrder use le_antisymm
+from mathlib.Prelude.Base use or_elim, refl, ℕ, ≡_mere, ◌^◌, ◌≡◌
+from std.Logic use ◌≢◌
+mod Dvd where
+  pub from mathlib.Algebra.Divisibility.Basic.Dvd use dvd-pow
 
 pub mod Nat where
-  pub from mathlib.Data.Nat.Nth.Nat use nth, nth-count
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
-  unfoldable pub from mathlib.Base.Nat.Nat use sub
-  unfoldable pub from mathlib.Data.Nat.Count.Nat use count
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use
+      Prime, min_fac, min_fac-Prime, min_fac-dvd, min_fac-le_of_dvd
 
   pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use eleven, five, seven, three, two
+    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use dvd_of_dvd-pow
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use min_fac-eq, two-le
 
 pub mod Nat where
-  pub nth-Prime-zero-eq-two : nth Primeᵖ 0 ≡ 2
-  unfolding List.count_p List.count_p-go List.range List.range-loop count
-  nth-Prime-zero-eq-two = nth-count Prime.two
+  pub pow-min_fac : {n k : ℕ} (hk : k ≢ 0) → min_fac (n ^ k) ≡ min_fac n
+  pow-min_fac {n} {k} hk =
+      or_elim (eq-or-ne n 1) (λ e. rw (e, one-pow k) refl)
+        λ hn.
+          let hnk : n ^ k ≢ 1 = λ hk'. hn ((pow-eq-one_iff_left hk).0 hk') in
+          le_antisymm
+            (min_fac-le_of_dvd (Prime.two-le (min_fac-Prime hn)) (Dvd.dvd-pow (min_fac-dvd n) hk))
+            (min_fac-le_of_dvd (Prime.two-le (min_fac-Prime hnk))
+              (Prime.dvd_of_dvd-pow (min_fac-Prime hnk) (min_fac-dvd (n ^ k))))
 
-  pub nth-Prime-one-eq-three : nth Primeᵖ 1 ≡ 3
-  unfolding List.count_p List.count_p-go List.range List.range-loop count sub
-  nth-Prime-one-eq-three = nth-count Prime.three
-
-  pub nth-Prime-two-eq-five : nth Primeᵖ 2 ≡ 5
-  unfolding List.count_p List.count_p-go List.range List.range-loop count sub
-  nth-Prime-two-eq-five = nth-count Prime.five
-
-  pub nth-Prime-three-eq-seven : nth Primeᵖ 3 ≡ 7
-  unfolding List.count_p List.count_p-go List.range List.range-loop count sub
-  nth-Prime-three-eq-seven = nth-count Prime.seven
-
-  pub nth-Prime-four-eq-eleven : nth Primeᵖ 4 ≡ 11
-  unfolding List.count_p List.count_p-go List.range List.range-loop count sub
-  nth-Prime-four-eq-eleven = nth-count Prime.eleven
-
--- ── rulesets
-pub ruleset simps = (Nat.nth-Prime-one-eq-three, Nat.nth-Prime-zero-eq-two,
-    Nat.nth-Prime-three-eq-seven, Nat.nth-Prime-four-eq-eleven, Nat.nth-Prime-two-eq-five)
+  pub mod Prime where
+    pub pow-min_fac : {p k : ℕ} (hp : Prime p) (hk : k ≢ 0) → min_fac (p ^ k) ≡ p
+    pow-min_fac hp hk = rw (Nat.pow-min_fac hk, min_fac-eq hp)

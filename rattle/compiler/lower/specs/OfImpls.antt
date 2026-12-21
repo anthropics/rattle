@@ -1,257 +1,176 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What lowering an impl gives.
+-- What lowering gives for a body that may open a `dyn`.
 
-from Prim.Native.Nat use zero, ℕ, ◌+◌
-from Rattle.base.specs.Item use child_id
-from Rattle.lower.specs.Items use Declares, HasTerms, LacksTerms, bounds_of
-from Rattle.lower.specs.Known use Known, as_trait, bind, trait_in
-from Rattle.lower.specs.Layout use family_parts, trait_parts
-from Rattle.lower.specs.Making use
-    Made, Making, all_found, each, generics_in, make, parameters, passing_from, pure, reach,
-    reach_terms, ◌>>=◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.body.specs.Erasure use is_marker_parameter, parameters_before
+from Rattle.body.specs.Lowering use cursor_local, plain, table_local
+from Rattle.body.specs.Opening use Opening, enclose
+from Rattle.body.specs.Storage use within
+use Rattle.body.specs.Types
+from Rattle.body.specs.Types.Function use Function
+from Rattle.body.types use
+    function-Node as Node, statement-Callee as Callee, statement-Statement as Statement
+from Rattle.limits.specs.TheConstants use MAX_BUILT_IN_PARTS
+from Rattle.lower.specs.BuiltIn use bundle_id
+from Rattle.lower.specs.Known use Known, bind, find_item, trait_in
+from Rattle.lower.specs.Lang use lang_of
+from Rattle.lower.specs.Lowers use RefusesFunction, defined, lowering, lowering_with, typed
+from Rattle.lower.specs.Order use function_uses, reached_from
+from Rattle.lower.specs.Refusals use IsAcceptable
 from Rattle.lower.specs.Terms use children, head
-from Rattle.lower.specs.Typing use has_table
 from Rattle.lower.types use context-Error as Error, context-Lowered as Lowered
-from Rattle.mir.specs.Items use impl_of
-from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
-from Rattle.mir.specs.Types.Items.ItemImpl use Impl as code-Impl
-from Rattle.mir.types use item-Declaration as Declaration-variants
-from Rattle.std_lemmas.specs.Comparisons use bytes_eq
-from Rattle.types.specs.Checks.Kinds use World
-from Rattle.types.specs.Families use arguments_of
-from Rattle.types.specs.Items use name_of
-from Rattle.types.specs.Layout.Storage use Table
-from Rattle.types.specs.Naming use FindsMembers
+from Rattle.mir.specs.Meaning use option_of
+from Rattle.types.specs.Items use find
 from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.types use
-    head-Head as Head, item-Impl as Impl, item-Initializer as Initializer, item-Part as Part,
-    item-Trait as Trait, item-signature-Owner as Owner, table-Ty as Ty
-from RattleLanguage.Options use any, find, without
+from Rattle.types.specs.Types.Items use Items
+from Rattle.types.types use head-Head as Head, lang-LangItem as LangItem, table-Ty as Ty
+use RattleLanguage.Options as options
+from RattleLanguage.Options use any, traverse
 use RattleLanguage.Syntax as Mir
 from RattleLemmas.Lists use filter_map
-from RattleLemmas.Options use IsSomeAnd
-from RattleLemmas.Text use codes
+from RattleLemmas.Quantifiers use Any
 from native.Bool use eqb, ltb
-from native.List use drop, get_elem?, take
-from std.Bool use Bool, cond, false, true
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Option use Option, get_or, map as option_map, none as None, some as Some
+from native.List use get_elem?, length, take
+from std.Bool use Bool, cond, false
+from std.List use List, [], foldl, map, ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+use std.Option as spec
+from std.Option use Option, none, none as None, some, some as Some
 from std.Path use ◌≡◌
 
--- What fills a part that the trait declares.
-pub data Filling : Type 0 where
-  written : Ty → Filling
-  nothing : Filling  -- a marker keeps its place, as `()`
-  hidden : (impl : ℕ) → Filling  -- without the family's own arguments
+-- How many generic parameters the item has, if its body has more.
+abbrev pub own_parameters : Items → (local : List Header) (id : ℕ) → Function → Option ℕ
+own_parameters items local id f = bind (find_item (find items) local id) λ item.
+    let count = length item.generics.parameters in
+    cond (ltb count (length f.generics.parameters)) (Some count) None
 
--- Where one of the trait's constants has its value.
-pub data Keeping : Type 0 where
-  in_static_of : (constant : ℕ) → Keeping
-  as_parameter : (index : ℕ) → Keeping
-  forwarded_to : (parameter trait index : ℕ) → Keeping
+abbrev pub opens : Known → (function : ℕ) → Bool
+opens known id =
+    any (λ item. elim (known.lang item) [ Some it ↦ eqb it id | None ↦ false ])
+      [ LangItem.OpenRef, LangItem.OpenMut, LangItem.OpenBox ]
 
-abbrev pub value_id : (constant : ℕ) → ℕ
-value_id constant = child_id constant (codes "constant-value")
+abbrev pub as_pair : List Ty → Option (Ty × Ty)
+as_pair [ first, second ] = Some (first, second)
+as_pair _ = None
 
--- A trait's constant has the trait and an index.
-abbrev pub slot_in_trait : (constant : Option Header) → Option (ℕ × ℕ)
-slot_in_trait constant = elim (bind constant λ its. its.constant) [
-  | Some (Owner.Trait trait index, _) ↦ Some (trait, index)
-  | _ ↦ None
-]
+-- A trait, and the term of a witness for it.
+abbrev pub Witness : Type 0
+Witness = ℕ × Mir.TermIndex
 
-mod _ (world : World) (item : Header) where
-  abbrev pub kept_by : (own : ℕ) → Option (Owner × Initializer) → Keeping
-  kept_by _ (Some (_, Initializer.Parameter index)) = as_parameter index
-  kept_by own (Some (_, Initializer.Forwarded other parameter)) =
-      elim (slot_in_trait (world other)) [
-        | Some slot ↦ forwarded_to parameter slot.0 slot.1
-        | None ↦ in_static_of own
-      ]
-  kept_by own _ = in_static_of own
+mod _ (drop : ℕ) where
+  -- The order of a bundle's parts.
+  abbrev pub drop_first : {A : Type 0} (trait_of : A → ℕ) → List A → List A
+  drop_first trait_of =
+      foldl (λ done it. cond (eqb (trait_of it) drop) (it ∷ done) (done ++ [ it ])) []
 
-  -- An impl that doesn't give it a value keeps the trait's.
-  abbrev pub keeping : (declared : Header) → Keeping
-  keeping declared =
-      let own = child_id item.path.id (name_of declared) in
-      elim (world own) [
-        | Some member ↦
-            cond (bytes_eq (name_of declared) (name_of member)) (kept_by own member.constant)
-              (in_static_of declared.path.id)
-        | None ↦ in_static_of declared.path.id
-      ]
+  abbrev pub bundle : (hidden : Mir.TermIndex) → List Witness → Opening
+  bundle hidden witnesses = record {
+    trait = bundle_id (length witnesses + 1);
+    ty = hidden;
+    whole = none;
+    parts = map (λ it. it.1) (drop_first (λ it. it.0) witnesses);
+  }
 
-abbrev pub read_by : Keeping → Option Ty
-read_by (in_static_of _) = None
-read_by (as_parameter index) = Some (record { index = index })
-read_by (forwarded_to parameter _ _) = Some (record { index = parameter })
+  -- A `dyn` of one trait other than `Drop` points to that trait's table.
+  abbrev pub opening_with : (hidden : Mir.TermIndex) → List Witness → Opening
+  opening_with hidden [ (trait, witness) ] =
+      cond (eqb trait drop) (bundle hidden [ (trait, witness) ])
+        (record { trait = trait; ty = hidden; whole = some witness; parts = [] })
+  opening_with hidden witnesses = bundle hidden witnesses
 
-abbrev pub keep : Known → Header → Keeping → Making Mir.ImplConstant
-keep _ _ (in_static_of constant) = pure (Mir.in_static (value_id constant))
-keep known item (as_parameter index) =
-    reach known item (record { index = index }) >>= λ term. pure (Mir.const_parameter term)
-keep known item (forwarded_to parameter trait index) =
-    reach known item (record { index = parameter }) >>= λ term.
-    pure (Mir.forwarded term trait index)
+mod _ (known : Known) (f : Function) where
+  -- How many of MIR's parameters the first `count` of the body's are.
+  abbrev pub terms_before : (count : ℕ) → ℕ
+  terms_before = parameters_before (lang_of known f.table) (typed known f).table
 
-mod _ (table : Table) (header : Ty) where
-  abbrev pub binds : (index : ℕ) → Ty → Bool
-  binds index ty = elim (head table ty) [ Head.Binding its ↦ eqb its index | _ ↦ false ]
+  -- A marker has none.
+  abbrev pub parameter_term : (index : ℕ) → Option Mir.TermIndex
+  parameter_term index =
+      bind (get_elem? (typed known f).table.parameters index)
+        λ it. cond (is_marker_parameter it) None (Some (terms_before index))
 
-  abbrev pub is_binding : Ty → Bool
-  is_binding ty = elim (head table ty) [ Head.Binding _ ↦ true | _ ↦ false ]
-
-  abbrev pub written_type : (index : ℕ) → Option Ty
-  written_type zero = get_elem? (children table header) 0
-  written_type index =
-      bind (find (binds index) (children table header))
-        λ binding. get_elem? (children table binding) 0
-
-  abbrev pub written_arguments : List Ty
-  written_arguments = without is_binding (children table header)
-
-abbrev pub written_witness : Impl → (index : ℕ) → Option Ty
-written_witness it index =
-    option_map (λ (row : ℕ × Ty). row.1) (find (λ (row : ℕ × Ty). eqb row.0 index) it.witnesses)
-
--- `global` has the crate's items.
-mod _ (known : Known) (global : World) (item : Header) (it : Impl) (header : Ty) where
-  abbrev pub filling : (trait : Header) (index : ℕ) → Part → Option Filling
-  filling _ index (Part.«Type» _) = option_map written (written_type item.table header index)
-  filling trait index (Part.Witness bound) =
-      cond (has_table known trait.table bound) (option_map written (written_witness it index))
-        (Some nothing)
-  filling _ _ (Part.Family id) =
-      option_map (λ family. hidden (child_id item.path.id (name_of family))) (global id)
-
-  abbrev pub fillings : (trait : Header) (index : ℕ) → List Part → List (Option Filling)
-  fillings _ _ [] = []
-  fillings trait index (first ∷ rest) = filling trait index first ∷ fillings trait (index + 1) rest
-
-abbrev pub entry_of : Option Filling → Option Ty
-entry_of (Some (written ty)) = Some ty
-entry_of _ = None
-
-abbrev pub fill : Known → Header → Filling → Making ℕ
-fill known item (written ty) = reach known item ty
-fill _ _ nothing = make (Mir.type_term Mir.unit)
-fill _ _ (hidden id) = parameters >>= λ own. make (Mir.impl_term id own)
-
--- A default method takes the trait's arguments, and then this impl.
-abbrev pub method_for : Header → Impl → (own for_default : List ℕ) (declared : Header) → ℕ × List ℕ
-method_for item it own for_default declared =
-    let member = child_id item.path.id (name_of declared) in
-    cond (any (eqb member) it.members) (member, own) (declared.path.id, for_default)
-
--- A bound's arguments come first, as for a type.
-abbrev pub start : Known → Header → (spare : ℕ) → Made
-start known item spare =
-    (each (bounds_of known item) (reach known item) (passing_from known item 0 spare)).1
-
-abbrev pub read_for : World → Header → (constant : ℕ) → Option Ty
-read_for world item id = bind (world id) λ declared. read_by (keeping world item declared)
-
--- Its parts, constants and methods.
-abbrev pub Slots : Type 0
-Slots = List ℕ × List Mir.ImplConstant × List (ℕ × List ℕ)
-
--- `world` also has the items that elaborating a body made.
-mod _ (known : Known) (global world : World) (item : Header) (it : Impl) (header : Ty)
-    (spare : ℕ) where
-  abbrev pub finish : (trait : ℕ) → Making Slots → Mir.Impl
-  finish trait action =
-      let (result, made) = action (start known item spare) in
-      record {
-        trait = trait;
-        generics = generics_in made;
-        parts = result.0;
-        constants = result.1;
-        methods = result.2;
-      }
-
-  abbrev pub fill_plain : List Filling → (constants methods : List Header) → Making Slots
-  fill_plain parts constants methods = do
-    declared ← each parts (fill known item)
-    arguments ← each (written_arguments item.table header) (reach known item)
-    kept ← each (map (keeping world item) constants) (keep known item)
-    own ← parameters
-    itself ← make (Mir.impl_term item.path.id own)
-    pure (trait_parts declared arguments, kept,
-        map (method_for item it own (arguments ++ [ itself ])) methods)
-
-  abbrev pub fill_hidden : List Filling → (outer : Ty) (arguments : List Ty) → Making Slots
-  fill_hidden parts outer arguments = do
-    passed ← reach_terms known item arguments
-    around ← reach known item outer
-    declared ← each parts (fill known item)
-    pure (family_parts passed around declared, [], [])
-
-  abbrev pub plain_impl : (trait : Header) → Trait → Option Mir.Impl
-  plain_impl trait its =
-      bind (all_found (fillings known global item it header trait 0 its.parts)) λ parts.
-        bind (all_found (map world its.constants)) λ constants.
-          bind (all_found (map global its.methods))
-            λ methods. Some (finish trait.path.id (fill_plain parts constants methods))
-
-  abbrev pub hidden_impl : (family : Header) → Trait → Option Mir.Impl
-  hidden_impl family its =
-      bind (all_found (fillings known global item it header family 0 its.parts)) λ parts.
-        elim (arguments_of family item) [
-          | Some (outer ∷ arguments) ↦
-              Some (finish family.path.id (fill_hidden parts outer arguments))
-          | _ ↦ None
+  -- The bounds' witnesses are the parameters from `first` on.
+  abbrev pub witnesses_from : (first : ℕ) (bounds : List Ty) → List Witness
+  witnesses_from _ [] = []
+  witnesses_from first (bound ∷ rest) =
+      let later = witnesses_from (first + 1) rest in
+      elim (bind (trait_in f.table bound)
+        λ trait. bind (parameter_term first) λ it. Some (trait, it)) [
+          | Some witness ↦ witness ∷ later
+          | None ↦ later
         ]
 
-  -- Only a family inherits parameters.
-  abbrev pub impl_for : (trait : Header) → Trait → Option Mir.Impl
-  impl_for trait its =
-      cond (ltb 0 trait.generics.inherited) (hidden_impl trait its) (plain_impl trait its)
-
-  -- The entries that need terms, in order.
-  abbrev pub uses_for : (trait : Header) → Trait → List Ty
-  uses_for trait its =
-      let parts = filter_map entry_of (fillings known global item it header trait 0 its.parts) in
-      let arguments = get_or (arguments_of trait item) [] in
-      bounds_of known item
-      ++ cond (ltb 0 trait.generics.inherited) (drop 1 arguments ++ (take 1 arguments ++ parts)) (
-          parts
-          ++ (written_arguments item.table header
-              ++ filter_map (read_for world item) its.constants))
-
-mod _ (known : Known) (global world : World) (item : Header) (it : Impl) where
-  pub record DeclaresImpl (header : Ty) (trait : Header) (its : Trait) (old new : Lowered)
-      : Type 0 where
-    pub declared : code-Impl
-    pub declares : Declares old new [ (item.path.id, Declaration-variants.Impl declared) ]
-    pub is_erased : (spare : ℕ)
-        → impl_for known global world item it header spare trait its ≡ Some (impl_of declared)
-    pub finds : FindsMembers world item trait
-    pub has_terms : HasTerms known item (uses_for known global world item it header 0 trait its)
-
-  abbrev pub LowersImpl : (old new : Lowered) → Type 0
-  LowersImpl old new = elim it.implements [
-    | None ↦ Declares old new []
-    | Some header ↦ elim (bind (trait_in item.table header) global) [
-      | None ↦ ⊥
-      | Some trait ↦ elim (as_trait trait) [
-        | None ↦ ⊥
-        | Some its ↦ elim its.is_marker [
-          | true ↦ Declares old new []
-          | false ↦ DeclaresImpl header trait its old new
-        ]
-      ]
+  -- The generic arguments of a call that opens a `dyn`: the hidden type, and the `dyn`.
+  abbrev pub opened_at : Node → Option (Ty × Ty)
+  opened_at node = elim node.statement [
+    | Statement.Call _ callee _ ↦ elim (get_elem? f.tables.callees callee.field-0) [
+      | Some (Callee.Function id arguments) ↦
+          cond (opens known id) (as_pair (within f.tables.types arguments.terms)) None
+      | _ ↦ None
     ]
+    | _ ↦ None
   ]
 
-  abbrev pub RefusesImpl : Error → Type 0
-  RefusesImpl error = IsSomeAnd it.implements λ header.
-      IsSomeAnd (bind (trait_in item.table header) global) λ trait.
-        IsSomeAnd (as_trait trait) λ its.
-          (its.is_marker ≡ false)
-          × (((error ≡ Error.IncompleteImpl)
-                × (impl_for known global world item it header 0 trait its ≡ None))
-              ⊎ LacksTerms known item (uses_for known global world item it header 0 trait its)
-                  error)
+  abbrev pub opened : List (Ty × Ty)
+  opened = filter_map opened_at (take f.body.field-0.end f.tables.nodes)
+
+  -- The hidden type is a parameter, and its witnesses follow it.
+  abbrev pub hidden_by : Ty × Ty → Option (Mir.TermIndex × List Witness)
+  hidden_by (hidden, object) = elim (head f.table hidden) [
+    | Head.Parameter index ↦
+        bind (parameter_term index)
+          λ ty. Some (ty, witnesses_from (index + 1) (children f.table object))
+    | _ ↦ None
+  ]
+
+  abbrev pub opening_for : Ty × Ty → spec.Option Opening
+  opening_for call =
+      options.bind (option_of (hidden_by call))
+        λ (hidden, witnesses). some (opening_with (lang_of known f.table).drop hidden witnesses)
+
+  -- The first `own` generic parameters are the function's.
+  unfoldable pub enclosing : (own : ℕ) (generic : Mir.Function) → spec.Option Mir.Function
+  enclosing own generic =
+      let lang = lang_of known f.table in
+      let body = typed known f in
+      options.bind (traverse opening_for opened) λ openings.
+        enclose (opens known) openings (cursor_local lang body plain) (table_local lang body plain)
+          generic (terms_before own)
+
+  abbrev pub HasManyParts : Ty × Ty → Type 0
+  HasManyParts call = elim (hidden_by call) [
+    | Some (_, witnesses) ↦ MAX_BUILT_IN_PARTS < length witnesses + 1
+    | None ↦ ⊥
+  ]
+
+  -- Why a `dyn` that the body opens may have no table.
+  abbrev pub LacksTable : Error → Type 0
+  LacksTable (Error.MissingLangItem LangItem.Drop) =
+      (known.lang LangItem.Drop ≡ None) × (opened ≢ [])
+  LacksTable Error.TooManyParts = Any HasManyParts opened
+  LacksTable _ = ⊥
+
+  abbrev pub IsMisplaced : (own : ℕ) → Error → Type 0
+  IsMisplaced own error =
+      (error ≡ Error.MisplacedOpening)
+      × (generic : Mir.Function) × (lowering known f ≡ some generic)
+      × (enclosing own generic ≡ none)
+
+  abbrev pub RefusesToOpen : (own : ℕ) → Error → Type 0
+  RefusesToOpen own error =
+      RefusesFunction known f error ⊎ (LacksTable error ⊎ IsMisplaced own error)
+
+-- As `LowersFunction` has it for `generic`, but what is defined encloses its openings.
+pub record LowersWithOpenings (known : Known) (id : ℕ) (f : Function) (own : ℕ) (old new : Lowered)
+    : Type 0 where
+  pub generic : Mir.Function
+  pub is_lowering : lowering known f ≡ some generic
+  pub names_its_terms : (spare : Types.Term) → lowering_with known f [ spare ] ≡ some generic
+  pub function : Mir.Function
+  pub is_enclosed : enclosing known f own generic ≡ some function
+  pub defines : defined new ≡ defined old ++ [ (id, function) ]
+  pub declares : new.declarations ≡ old.declarations
+  pub is_acceptable : IsAcceptable known f (reached_from known f.generics f.table (function_uses f))
+  pub has_tables : (error : Error) → LacksTable known f error → ⊥

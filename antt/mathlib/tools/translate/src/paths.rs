@@ -1,992 +1,861 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Builds a path where Lean finds two terms equal by a hard step, one that antt doesn't take (kernel.rs), and casts the proof along it.
-//! The comparison is replayed: soft steps are left to antt, a hard step is a lemma of the base, and a congruence is a line λ i. t,
-//! in which some locals of t move along paths. Only proofs are cast so. Data that need a cast get Lean's own, by `repair`, before they are translated.
-use crate::base;
-use crate::env::*;
-use crate::fail;
-use crate::kernel::*;
+//! The last step: writes out.rs's slots as AnTT text, and each as a line of JSON for the drafts.
+//! In a large term, a part that would print several times is bound by a let where that saves text, right under the binder of its innermost variable.
 use crate::out::*;
-use crate::sig::{Sh, Shape, EL};
-use crate::term::{N::*, *};
-use crate::tr::*;
 use crate::util::*;
+use std::fmt::Write;
+use std::rc::Rc;
 
-/// Evidence that the translations of two terms are equal: antt converts them, or there is a path in their common type,
-/// or a path between the pairs of type and term (H in Base.Paths).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Ev { Refl, Path(A), Het(A) }
+pub struct Opts<'a> {
+    /// The names for Unfold(k, e). With none, e prints alone.
+    unfold: &'a dyn Fn(u32) -> Vec<String>,
+}
+impl<'a> Opts<'a> {
+    pub fn new(unfold: &'a dyn Fn(u32) -> Vec<String>) -> Self { Opts { unfold } }
+}
+/// A body, or a part of a signature, of at most so many characters is printed with nothing shared.
+const BODY_TREE: u32 = 300;
+const SIG_TREE: u32 = 3000;
+/// The least size of a shared term, and of one whose let must state its type.
+const SHARE: u32 = 12;
+const SHARE_TYPED: u32 = 60;
+/// What a let costs, in characters.
+const COST: f64 = 14.0;
+/// A text longer than this is a failure.
+const LIMIT: f64 = 3e8;
 #[derive(Default)]
-pub struct Memo { eq: Map<(E, E), (Ev, T)>, whnf: Map<E, (E, Ev, T)>, dims: Map<u32, V>, untwin: Map<E, E>, wide: Map<E, bool>, depth: u32 }
-/// The local x goes from one term to another. Its value is `path` at the line's variable.
-struct Move { x: E, from: E, to: E, path: A }
-/// The locals that move have levels above base.
-struct Motion { base: u32, mv: Vec<Move> }
-/// Where an argument goes: it stays as far as its type allows, or it goes to a term that Lean finds equal, or to a term by the given evidence.
+pub struct Emitted {
+    name: String, lean: String, kind: &'static str,
+    /// A definition's clause is in body, and a theorem's in term.
+    pub sig: String, body: String, pub term: String,
+    /// The globals that sig and body mention, and those that term mentions: sorted, and without the slot's own names.
+    uses: Vec<String>, term_uses: Vec<String>,
+    /// All names that a data type or a mutual block declares.
+    names: Vec<String>,
+}
+
+/// antt infers the term's type.
+const INFER: u8 = 1;
+/// antt infers the term's type, or a let can state it.
+const TYPED: u8 = 2;
+/// The term has a _ or the slot's own name in it, so it prints where it stands.
+const PINNED: u8 = 4;
+/// fv is the set of free variables, and size an estimate of the characters with nothing shared.
 #[derive(Clone, Copy)]
-enum To { Follow, At(E), By(E, Ev) }
-/// antt would take too long to count down from a larger numeral.
-const WIDE: f64 = 20_000.0;
-
-/// term is a proof of `from`, which Lean finds equal to `to` with the hard trace t. Gives a proof of `to`, and fails for data.
-pub fn cast(tr: &mut Tr, term: A, from: E, to: E, proof: bool, t: T) -> A {
-    if !proof {
-        let n = tr.cx.needs(t);
-        fail!("hard-data", "{:?}: {} ≟ {}", n.hard, tr.cx.show(from, 3), tr.cx.show(to, 3))
-    }
-    let ev = tr.eq(from, to);
-    tr.carry(term, from, to, ev)
+struct Info { fv: u32, size: u32, flags: u8 }
+/// A number with this bit set isn't a key. Its other bits are the node of a term without parts.
+const ATOM: u32 = 1 << 31;
+/// A node at one place: under `home`, the key of the binder where a let for it would stand. Key 0 is the root, above the term that is printed.
+#[derive(Clone, Copy)]
+struct Key {
+    node: A, home: u32,
+    /// Its parts are kids[kids..kids + n].
+    kids: u32, n: u32,
+    /// How often the text mentions it, and how often it is written out.
+    wanted: f64, written: f64,
+    may_bind: bool, bound: bool,
+    /// An optional type must be written.
+    typed: bool,
+    /// The key of the type that its let states, or 0.
+    states: u32,
 }
-/// As cast, where `from` and `to` are equal by soft steps but have large numerals in them. None if no cast is needed.
-pub fn over_numerals(tr: &mut Tr, term: A, from: E, to: E) -> Option<A> {
-    if !tr.wide(from) && !tr.wide(to) { return None }
-    if tr.respelled(from, to, &mut Set::default()) { return None }
-    let ev = tr.at_variables(from, to);
-    (ev != Ev::Refl).then(|| tr.carry(term, from, to, ev))
+type Prec = u16;
+const TOP: Prec = 0; const ARROW: Prec = 1; const TIMES: Prec = 14; const APP: Prec = 9000; const ARG: Prec = 9001;
+/// A line breaks at the first gap after so many bytes.
+const WIDTH: usize = 110;
+
+struct Printer<'a> {
+    o: &'a Out, opts: &'a Opts<'a>,
+    info: Map<A, Info>,
+    /// A set of variables is an index into cells: a shared list, the greatest variable first. 0 is the empty set.
+    cells: Vec<(V, u32)>, celltab: Map<(V, u32), u32>, unions: Map<(u32, u32), u32>,
+    unfolds: Map<u32, Rc<Vec<String>>>,
+    /// The globals in the slot's terms, and those that its Unfolds name. No binder may hide them.
+    globals: Set<&'a str>, unfolded: Set<String>,
+    /// The keys of the term that is printed. post has them with parts first, and lets has the bound ones by their homes.
+    keys: Vec<Key>, kids: Vec<u32>, post: Vec<u32>, memo: Map<(A, u32), u32>, lets: Map<u32, Vec<u32>>, letname: Map<u32, Rc<str>>,
+    /// The level and the key of each variable's binder, and of the innermost Unfold, out of which no let moves.
+    env: Map<V, (u32, u32)>, level: u32, wall: (u32, u32),
+    /// An entry of homes holds only in the scope whose stamp it has.
+    stamp: u32, stamps: u32, homes: Vec<(u32, u32, u32)>,
+    share: bool,
+    /// The names in scope: of each variable, how often each is taken, how many come from each stem, and the stem for each hint.
+    name: Map<V, Rc<str>>, live: Map<Rc<str>, u32>, count: Map<Rc<str>, u32>, stems: Map<Sym, Rc<str>>, trail: Vec<(Rc<str>, Rc<str>)>,
+    uses: Set<String>,
+    /// The data types being declared, which are written without levels in their own declaration.
+    inside: Set<&'a str>,
+    /// The text, and where its last line starts.
+    s: String, line: usize,
+    indent: usize, own: &'a str,
+    /// hidden: the variables that are bound again in their own scope. leaned: the variables of the types stated for terms whose type antt can't infer.
+    hidden: Set<V>, leaned: Vec<u32>,
 }
-/// A proof of the equation p in the shape s, if its sides are equal by a hard step.
-pub fn refl(tr: &mut Tr, p: E, s: Sh) -> Option<A> {
-    let (f, xs) = tr.cx.spine(p);
-    if tr.cx.head_const(f) != Some(tr.known.eq) || xs.len() != 3 || xs[1] == xs[2] || tr.cx.is_prop(xs[0]) { return None }
-    let m = tr.cx.mark();
-    let yes = tr.cx.defeq(xs[1], xs[2]);
-    let t = tr.cx.take(m);
-    if !yes || !tr.cx.is_hard(t) { return None }
-    let ev = tr.eq(xs[1], xs[2]);
-    tr.has_type(xs[1], xs[0]);
-    let (h, path) = (tr.as_path(ev, xs[1], xs[2]), tr.sh(Shape::Path));
-    Some(if s == EL { tr.to_el(h, path, p) } else { h })
-}
-/// term, a proof of t, as a proof of the weak head normal form of t. It fails for data.
-pub fn cast_whnf(tr: &mut Tr, term: A, t: E, proof: bool) -> (A, E) {
-    if !proof { fail!("hard-data", "the normal form of {}", tr.cx.show(t, 3)) }
-    let (w, ev) = tr.whnf_ev(t);
-    (tr.carry(term, t, w, ev), w)
-}
 
-impl Tr {
-    /// Tr::check, and again on the repaired term if data met a hard step.
-    pub fn check_repaired(&mut self, e: E, p: E, s: Sh) -> A {
-        let (m, aux) = (self.cx.mark(), self.l.aux.len());
-        match attempt(|| self.check(e, p, s)) {
-            Ok(a) => a,
-            Err(f) if f.kind == "hard-data" => {
-                self.cx.drop_to(m);
-                if self.l.aux.len() > aux { self.l.forget_proofs() }
-                self.l.aux.truncate(aux);
-                (self.l.in_proof, self.l.paths.depth, self.cx.k.mode) = (true, 0, 0);
-                let e = self.cx.repair(e, None);
-                self.check(e, p, s)
-            }
-            Err(f) => std::panic::resume_unwind(Box::new(f)),
-        }
+impl<'a> Printer<'a> {
+    fn new(o: &'a Out, opts: &'a Opts<'a>) -> Self {
+        Printer { o, opts, info: Map::default(), cells: vec![(0, 0)], celltab: Map::default(), unions: Map::default(), unfolds: Map::default(), globals: Set::default(), unfolded: Set::default(),
+            keys: vec![], kids: vec![], post: vec![], memo: Map::default(), lets: Map::default(), letname: Map::default(),
+            env: Map::default(), level: 0, wall: (0, 0), stamp: 0, stamps: 0, homes: vec![], share: false,
+            name: Map::default(), live: Map::default(), count: Map::default(), stems: Map::default(), trail: vec![], uses: Set::default(), inside: Set::default(), s: String::new(), line: 0, indent: 4, own: "", hidden: Set::default(), leaned: vec![] }
     }
-    fn carry(&mut self, term: A, from: E, to: E, ev: Ev) -> A {
-        if ev == Ev::Refl { return term }
-        let p = self.as_path(ev, from, to);
-        let (a, b) = (self.val(from), self.val(to));
-        self.l.o.call("El-cast", "", &[a, b, p, term])
-    }
-    fn softly<R>(&mut self, f: impl FnOnce(&mut Cx) -> R) -> R { self.cx.in_mode(SOFT, f) }
-    /// Asks what Lean does, hard steps included, and drops the trace.
-    fn oracle<R>(&mut self, f: impl FnOnce(&mut Cx) -> R) -> R { self.cx.quiet(|c| c.in_mode(0, f)) }
-    fn must_soft(&mut self, a: E, b: E) { if !self.soft(a, b) { fail!("paths", "not equal by soft steps: {} ≟ {}", self.cx.show(a, 4), self.cx.show(b, 4)) } }
-    /// Adds to the trace what antt needs to see that a has the type t.
-    fn has_type(&mut self, a: E, t: E) { let u = self.cx.infer(a); self.must_soft(u, t) }
-    fn one_type(&mut self, a: E, b: E) { if a != b { let u = self.cx.infer(b); self.has_type(a, u) } }
-    fn type_whnf(&mut self, e: E) -> E { let t = self.cx.infer(e); self.softly(|c| c.whnf(t)) }
+    fn list(&self, l: List) -> &'a [u32] { &self.o.lists[l as usize] }
+    fn text(&self, s: Sym) -> &'a str { self.o.text(s) }
 
-    fn deeper(&mut self, t: E, s: E) {
-        self.cx.tick();
-        self.l.paths.depth += 1;
-        if self.l.paths.depth > 5000 { fail!("paths", "nested too deeply: {} ≟ {}", self.cx.show(t, 4), self.cx.show(s, 4)) }
+    fn cell(&mut self, v: V, rest: u32) -> u32 {
+        let n = self.cells.len() as u32;
+        let c = *self.celltab.entry((v, rest)).or_insert(n);
+        if c == n { self.cells.push((v, rest)) }
+        c
     }
-
-    /// The level of e's type, that type as a value, and e.
-    fn point(&mut self, e: E) -> (String, A, A) { let t = self.cx.infer(e); (self.alev(t), self.val(t), self.val(e)) }
-    fn path_ty(&mut self, t: E, a: E, b: E) -> A { let (l, u, a, b) = (self.alev(t), self.ty(t), self.val(a), self.val(b)); self.l.o.path(&l, u, a, b) }
-    fn as_path(&mut self, ev: Ev, a: E, b: E) -> A {
-        match ev {
-            Ev::Path(p) => p,
-            Ev::Refl => {
-                let t = self.cx.infer(a);
-                let (l, u, x) = (self.alev(t), self.ty(t), self.val(a));
-                let f = self.l.o.global("Eq-refl", &l);
-                let f = self.l.o.named(f, Mode::Implicit, "α", u);
-                self.l.o.app(f, x)
-            }
-            Ev::Het(h) => { self.one_type(a, b); let ((l, u, x), y) = (self.point(a), self.val(b)); self.l.o.call("H-path", &l, &[u, x, y, h]) }
-        }
-    }
-    fn as_het(&mut self, ev: Ev, a: E, b: E) -> A {
-        match ev {
-            Ev::Het(h) => h,
-            Ev::Refl => { let (l, u, x) = self.point(a); self.l.o.call("H-refl", &l, &[u, x]) }
-            Ev::Path(p) => { let ((l, u, x), y) = (self.point(a), self.val(b)); self.l.o.call("H-of", &l, &[u, x, y, p]) }
-        }
-    }
-    fn sym(&mut self, ev: Ev, a: E, b: E) -> Ev {
-        match ev {
-            Ev::Refl => ev,
-            Ev::Path(p) => { let t = self.cx.infer(a); let (l, u, x, y) = (self.alev(t), self.ty(t), self.val(a), self.val(b)); Ev::Path(self.l.o.call("P-sym", &l, &[u, x, y, p])) }
-            Ev::Het(h) => { let ((l, u, x), (_, v, y)) = (self.point(a), self.point(b)); Ev::Het(self.l.o.call("H-sym", &l, &[u, x, v, y, h])) }
-        }
-    }
-    fn trans(&mut self, a: E, p: Ev, b: E, q: Ev, c: E) -> Ev {
-        match (p, q) {
-            (Ev::Refl, r) | (r, Ev::Refl) => r,
-            (Ev::Path(p), Ev::Path(q)) => {
-                let t = self.cx.infer(a);
-                let (l, u, x, y, z) = (self.alev(t), self.ty(t), self.val(a), self.val(b), self.val(c));
-                Ev::Path(self.l.o.call("P-trans", &l, &[u, x, y, z, p, q]))
-            }
-            _ => {
-                let (p, q) = (self.as_het(p, a, b), self.as_het(q, b, c));
-                let ((l, u, x), (_, v, y), (_, w, z)) = (self.point(a), self.point(b), self.point(c));
-                Ev::Het(self.l.o.call("H-trans", &l, &[u, x, v, y, w, z, p, q]))
-            }
-        }
-    }
-
-    fn motion(&mut self, es: &[E]) -> Motion { Motion { base: self.cx.above(es), mv: vec![] } }
-    /// e at the start or the end of the motion.
-    fn end(&mut self, mo: &Motion, e: E, to: bool) -> E {
-        if self.cx.level(e) <= mo.base { return e }
-        let (xs, ys): (Vec<E>, Vec<E>) = mo.mv.iter().map(|m| (m.x, if to { m.to } else { m.from })).unzip();
-        self.cx.subst(e, &xs, &ys)
-    }
-    /// λ i. body, with lets for the moving locals in es.
-    fn dim_line(&mut self, mo: &Motion, es: &[E], body: A) -> A {
-        let (mut todo, mut seen) = (es.to_vec(), Set::default());
-        while let Some(e) = todo.pop() {
-            if self.cx.level(e) <= mo.base || !seen.insert(e) { continue }
-            if let Local(_, t, _) = self.cx.n(e) { todo.push(t) } else { self.cx.n(e).map(|x, _| { todo.push(x); x }); }
-        }
-        let i = match self.l.paths.dims.get(&mo.base) { Some(&i) => i, None => {
-            let i = self.l.o.new_var("i", mo.base * 2);
-            self.l.paths.dims.insert(mo.base, i);
-            i
-        } };
-        let (iv, mut r) = (self.l.o.var(i), body);
-        for m in mo.mv.iter().rev() {
-            if !seen.contains(&m.x) { continue }
-            let (v, t, x) = (self.v(m.x, false), self.local_ty(m.x, false), self.l.o.app(m.path, iv));
-            r = self.l.o.mk(AN::Let(v, t, x, r));
-        }
-        self.l.o.lam(i, r)
-    }
-    /// The two ends of e and its line, where e's type t doesn't move.
-    fn plain_line(&mut self, mo: &Motion, e: E, t: E) -> (E, E, A) {
-        let (a, b, v) = (self.end(mo, e, false), self.end(mo, e, true), self.val(e));
-        self.has_type(a, t); self.has_type(b, t);
-        let (u, l) = (self.path_ty(t, a, b), self.dim_line(mo, &[e], v));
-        (a, b, self.l.o.mk(AN::Ann(u, l)))
-    }
-    /// The two ends of e, and why they are equal.
-    fn finish(&mut self, mo: &Motion, e: E) -> (E, E, Ev) {
-        if self.cx.level(e) <= mo.base { return (e, e, Ev::Refl) }
-        let t = self.cx.infer(e);
-        let t0 = self.end(mo, t, false);
-        if t == t0 || self.cx.bounded(3000, |c| c.in_mode(SOFT, |c| c.deq(t, t0))) == Some(true) { let (a, b, p) = self.plain_line(mo, e, t0); return (a, b, Ev::Path(p)) }
-        let (a, b, t1) = (self.end(mo, e, false), self.end(mo, e, true), self.end(mo, t, true));
-        self.has_type(a, t0); self.has_type(b, t1);
-        let (l, u, x) = self.point(e);
-        let xs = [self.val(t0), self.val(a), self.val(t1), self.val(b)];
-        let (h, body) = (self.l.o.call("H", &l, &xs), self.l.o.tuple(&[u, x]));
-        let r = self.dim_line(mo, &[e, t], body);
-        (a, b, Ev::Het(self.l.o.mk(AN::Ann(h, r))))
-    }
-    /// A local of the type d that goes from a to b, or a itself if nothing moves.
-    fn moving(&mut self, mo: &mut Motion, d: E, a: E, b: E, ev: Ev) -> E {
-        let still = self.cx.level(d) <= mo.base;
-        if still && ev == Ev::Refl { return a }
-        let path = if still { self.has_type(a, d); self.as_path(ev, a, b) } else {
-            let s = self.cx.infer(d);
-            let s = self.softly(|c| c.whnf(s));
-            let (d0, d1, l) = self.plain_line(mo, d, s);
-            self.has_type(a, d0); self.has_type(b, d1);
-            let xs = [self.val(d0), self.val(a), self.val(d1), self.val(b), l, self.as_het(ev, a, b)];
-            let lev = self.alev(d0);
-            self.l.o.call("H-over", &lev, &xs)
-        };
-        let x = self.cx.local(mo.base + 1 + mo.mv.len() as u32, d, DATA);
-        mo.mv.push(Move { x, from: a, to: b, path });
-        x
-    }
-    fn moving_proof(&mut self, mo: &mut Motion, d: E, a: E, b: E) -> E {
-        if self.cx.level(d) <= mo.base { return a }
-        let z = self.cx.lzero();
-        let s = self.cx.mk(Sort(z));
-        let (d0, d1, l) = self.plain_line(mo, d, s);
-        let xs = [self.val(d0), self.val(d1), l, self.check(a, d0, EL)];
-        let path = self.l.o.call("El-over", "", &xs);
-        let x = self.cx.local(mo.base + 1 + mo.mv.len() as u32, d, proof_tag(EL));
-        mo.mv.push(Move { x, from: a, to: b, path });
-        x
-    }
-    /// A Π-type over moving locals that goes from p to q.
-    fn moving_pi(&mut self, mo: &mut Motion, p: E, q: E) -> E {
-        let (Pi(a, b), Pi(a2, b2)) = (self.cx.n(p), self.cx.n(q)) else { fail!("paths", "not function types: {} and {}", self.cx.show(p, 3), self.cx.show(q, 3)) };
-        let (u, ev) = (self.cx.sort_of(a), self.eq(a, a2));
-        let su = self.cx.mk(Sort(u));
-        let x = self.moving(mo, su, a, a2, ev);
-        if self.cx.loose(b) == 0 && self.cx.loose(b2) == 0 {
-            let (v, ev) = (self.cx.sort_of(b), self.eq(b, b2));
-            let sv = self.cx.mk(Sort(v));
-            let y = self.moving(mo, sv, b, b2, ev);
-            return self.cx.remk(p, Pi(x, y));
-        }
-        let (f, g) = (self.cx.remk(p, Lam(a, b)), self.cx.remk(q, Lam(a2, b2)));
-        let y = self.cx.local(mo.base, a, 0);
-        let by = self.cx.inst(b, &[y]);
-        let v = self.cx.sort_of(by);
-        let sv = self.cx.mk(Sort(v));
-        let (d, ev) = (self.cx.mk(Pi(x, sv)), self.eq(f, g));
-        let y = self.moving(mo, d, f, g, ev);
-        if y == f { return p }
-        let v0 = self.cx.mk(Var(0));
-        let r = self.cx.app(y, v0);
-        self.cx.remk(p, Pi(x, r))
-    }
-    /// A function that goes from f to g, and its type as a Π.
-    fn moving_fun(&mut self, mo: &mut Motion, f: E, g: E, ev: Ev) -> (E, E) {
-        let p = self.type_whnf(f);
-        let d = if let Ev::Het(_) = ev { let q = self.type_whnf(g); self.moving_pi(mo, p, q) } else { p };
-        (self.moving(mo, d, f, g, ev), d)
-    }
-    /// f, a term over moving locals, at arguments that go from xs to ys.
-    fn moving_args(&mut self, mo: &mut Motion, mut f: E, xs: &[E], ys: &[To]) -> E {
-        let mut t = self.cx.infer(f);
-        for (&a, &y) in xs.iter().zip(ys) {
-            if !matches!(self.cx.n(t), Pi(..)) { t = self.softly(|c| c.whnf(t)) }
-            if !matches!(self.cx.n(t), Pi(..)) {
-                let (g, h, ev) = self.finish(mo, f);
-                mo.mv.clear();
-                (f, t) = self.moving_fun(mo, g, h, ev);
-            }
-            let Pi(d, b) = self.cx.n(t) else { fail!("paths", "not a function type: {}", self.cx.show(t, 4)) };
-            let z = if self.cx.is_prop(d) { self.moving_proof(mo, d, a, match y { To::Follow => a, To::At(y) | To::By(y, _) => y }) } else {
-                let (y, ev) = match y {
-                    To::By(y, ev) => (y, ev),
-                    To::At(y) => (y, self.eq(a, y)),
-                    To::Follow => {
-                        let (u, d1) = (self.cx.infer(a), self.end(mo, d, true));
-                        if self.cx.level(d) <= mo.base || self.soft(u, d1) { (a, Ev::Refl) } else {
-                            let y = self.cx.lean_cast(a, d1);
-                            let ev = self.k_het(y);
-                            (y, self.sym(ev, y, a))
-                        }
-                    }
-                };
-                self.moving(mo, d, a, y, ev)
-            };
-            f = self.cx.app(f, z);
-            t = self.cx.inst(b, &[z]);
-        }
-        f
-    }
-    /// Where f xs goes and why, if f goes to g by ev and xs go to ys.
-    fn along(&mut self, f: E, g: E, ev: Ev, xs: &[E], ys: &[To]) -> (E, Ev) {
-        if xs.is_empty() { return (g, ev) }
-        let mut all = vec![f, g];
-        all.extend(xs);
-        all.extend(ys.iter().filter_map(|y| match *y { To::Follow => None, To::At(y) | To::By(y, _) => Some(y) }));
-        let mut mo = self.motion(&all);
-        let h = if ev == Ev::Refl { g } else { self.moving_fun(&mut mo, f, g, ev).0 };
-        let e = self.moving_args(&mut mo, h, xs, ys);
-        let (a, b, ev) = self.finish(&mo, e);
-        let from = self.cx.apps(f, xs);
-        self.one_type(a, from);
-        (b, ev)
-    }
-    fn follow(&mut self, f: E, g: E, ev: Ev, xs: &[E]) -> (E, Ev) { self.along(f, g, ev, xs, &vec![To::Follow; xs.len()]) }
-    fn congr(&mut self, t: E, s: E) -> Ev {
-        let ((f, xs), (g, ys)) = (self.cx.spine(t), self.cx.spine(s));
-        let ev = match (self.cx.n(f), self.cx.n(g)) { (Const(c, _), Const(d, _)) if c == d => Ev::Refl, _ => self.eq(f, g) };
-        let ys: Vec<To> = ys.iter().map(|&y| To::At(y)).collect();
-        let (b, ev) = self.along(f, g, ev, &xs, &ys);
-        self.one_type(b, s);
-        ev
-    }
-    fn proj_line(&mut self, s: Name, i: u32, x: E, y: E, ev: Ev) -> (E, Ev) {
-        if ev == Ev::Refl { return (self.cx.mk(Proj(s, i, y)), ev) }
-        let mut mo = self.motion(&[x, y]);
-        let mut d = self.type_whnf(x);
-        if let Ev::Het(_) = ev {
-            let u = self.type_whnf(y);
-            let ((f, ps), (_, qs)) = (self.cx.spine(d), self.cx.spine(u));
-            let qs: Vec<To> = qs.iter().map(|&y| To::At(y)).collect();
-            d = self.moving_args(&mut mo, f, &ps, &qs);
-        }
-        let z = self.moving(&mut mo, d, x, y, ev);
-        let e = self.cx.mk(Proj(s, i, z));
-        let (_, b, ev) = self.finish(&mo, e);
-        (b, ev)
-    }
-    fn lam_congr(&mut self, t: E, s: E) -> Ev {
-        let (Lam(a, b), Lam(a2, b2)) = (self.cx.n(t), self.cx.n(s)) else { unreachable!() };
-        let tag = self.first_tag(a);
-        let x = self.fresh(t, a, tag, &[t, s]);
-        let bx = self.cx.inst(b, &[x]);
-        let (tb, v) = (self.cx.infer(bx), self.v(x, false));
-        let ev = self.eq(a, a2);
-        if ev != Ev::Refl {
-            let (p, y) = (self.as_path(ev, a, a2), self.fresh(s, a2, tag, &[t, s]));
-            let (fam, f, lb) = (self.val(tb), self.val(t), self.alev(tb));
-            let fam = self.l.o.lam(v, fam);
-            let (va, va2) = (self.val(a), self.val(a2));
-            let (back, h) = if tag != DATA { (y, self.l.o.call("H-back⁰", &lb, &[va, va2, p, fam, f])) } else {
-                let back = self.cx.lean_cast(y, a);
-                let ev = self.k_het(back);
-                let (k, vb, w) = (self.as_het(ev, back, y), self.val(back), self.v(y, false));
-                let (k, vb, l) = (self.l.o.lam(w, k), self.l.o.lam(w, vb), format!("{}, {lb}", self.alev(a)));
-                (back, self.l.o.call("H-back", &l, &[va, va2, p, fam, f, vb, k]))
-            };
-            let u = self.cx.inst(b, &[back]);
-            let (tu, tw) = (self.cx.infer(u), self.cx.subst(tb, &[x], &[back]));
-            self.must_soft(tu, tw);
-            let u = self.cx.bind(Lam, &[y], u);
-            let r = self.lam_congr(u, s);
-            return self.trans(t, Ev::Het(h), u, r, s);
-        }
-        let cx = self.cx.inst(b2, &[x]);
-        let ev = self.eq(bx, cx);
-        let l = format!("{}, {}", self.alev(a), self.alev(tb));
-        let (f, g) = (self.val(t), self.val(s));
-        match ev {
-            Ev::Refl => ev,
-            Ev::Path(p) => {
-                let (ta, fam) = (self.ty(a), self.ty(tb));
-                let (fam, p) = (self.l.o.lam(v, fam), self.l.o.lam(v, p));
-                Ev::Path(self.l.o.call("P-funext", &l, &[ta, fam, f, g, p]))
-            }
-            Ev::Het(h) => {
-                let tc = self.cx.infer(cx);
-                let va = if tag == DATA { self.val(a) } else { let p = self.val(a); self.l.o.call("El-U", "", &[p]) };
-                let (fb, fc) = (self.val(tb), self.val(tc));
-                let (fb, fc, h) = (self.l.o.lam(v, fb), self.l.o.lam(v, fc), self.l.o.lam(v, h));
-                Ev::Het(self.l.o.call("H-funext", &l, &[va, fb, fc, f, g, h]))
-            }
-        }
-    }
-
-    /// The levels and the arguments of the translation of e, a use of a constant of the base.
-    fn text_args(&mut self, e: E) -> (String, Vec<A>) {
-        let (mut a, mut r) = (self.val(e), vec![]);
-        loop {
-            match self.l.o.n(a) {
-                AN::App(f, x) | AN::Named(f, _, _, x) => { r.push(x); a = f }
-                AN::Global(_, l) => { r.reverse(); return (self.l.o.text(l).to_string(), r) }
-                _ => fail!("paths", "the translation isn't an application of a constant: {}", self.cx.show(e, 2)),
-            }
-        }
-    }
-    /// The base's lemma for a hard step of the constant f, by its part in NAMES.tsv.
-    fn lemma(&mut self, f: E, part: &str) -> String {
-        let Const(c, ls) = self.cx.n(f) else { unreachable!() };
-        let u = self.use_sig(c, ls).0;
-        match base::row(u.item, part) { Some(r) => r.antt.clone(), None => fail!("hard-proof", "the base has no {part} lemma for {}", show(c)) }
-    }
-    /// r is Eq.rec α a motive m b t. Gives why it is equal to m.
-    fn k_het(&mut self, r: E) -> Ev {
-        let xs = self.cx.spine(r).1;
-        let (l, a) = self.text_args(r);
-        let m = self.val(xs[2]);
-        let t = self.cx.infer(xs[3]);
-        let Const(_, ls) = self.cx.n(self.cx.head(r)) else { unreachable!() };
-        let u = self.cx.ls(ls)[1];
-        let h = self.cx.call("Eq.refl", &[u], &[xs[0], xs[1]]);
-        let want = self.cx.beta(xs[2], &[xs[1], h]);
-        self.must_soft(t, want);
-        Ev::Het(self.l.o.call("Eq-rec-H", &l, &[a[0], a[1], a[2], m, a[4], a[5], a[6]]))
-    }
-    /// Lean's rule K: Eq.rec or HEq.rec on any proof of a = a gives its minor premise.
-    fn k_step(&mut self, f: E, rec: &Rec, xs: &[E]) -> Option<(E, Ev)> {
-        let (mi, first) = (rec.major(), rec.params + rec.motives + rec.minors);
-        let (r, m, rest) = (self.cx.apps(f, &xs[..=mi]), xs[first - 1], &xs[mi + 1..]);
-        let goal: Vec<E> = xs[..rec.params].iter().rev().take(rec.indices).rev().copied().collect();
-        let lemma = self.lemma(f, "K");
-        let plain = |tr: &mut Tr, r: E| {
-            let (l, mut a) = tr.text_args(r);
-            // The lemma doesn't take the indices: b for Eq.rec, and β, its code (if α has one) and b for HEq.rec.
-            let t = a.pop().unwrap();
-            a.truncate(if rec.indices == 1 || a.len() == 8 { 5 } else { 4 });
-            a.push(t);
-            tr.one_type(r, m);
-            Ev::Path(tr.l.o.call(&lemma, &l, &a))
-        };
-        let mark = self.cx.mark();
-        let ev = if (0..rec.indices).all(|i| self.soft(xs[first + i], goal[i])) { plain(self, r) } else {
-            self.cx.drop_to(mark);
-            if !rest.is_empty() { let t = self.type_whnf(m); if !matches!(self.cx.n(t), Pi(..)) { self.cx.drop_to(mark); return None } }
-            if rec.indices == 1 { self.k_het(r) } else {
-                let mut ys = vec![To::Follow; mi + 1];
-                for i in 0..rec.indices { ys[first + i] = To::At(goal[i]) }
-                let (r2, ev) = self.along(f, f, Ev::Refl, &xs[..=mi], &ys);
-                let k = plain(self, r2);
-                self.trans(r, ev, r2, k, m)
-            }
-        };
-        Some(self.follow(r, m, ev, rest))
-    }
-    /// Acc.rec unfolds once on any proof.
-    fn acc_step(&mut self, f: E, c: Name, rec: &Rec, xs: &[E]) -> (E, Ev) {
-        let lemma = self.lemma(f, "iota");
-        let Const(_, ls) = self.cx.n(f) else { unreachable!() };
-        let ls = self.cx.ls(ls);
-        let (r, a, t) = (self.cx.apps(f, &xs[..6]), xs[4], xs[5]);
-        let (intro, fs) = (self.cx.konst(rec.rules[0].ctor, &ls[1..]), self.cx.spine(t).1);
-        let g = self.cx.apps(intro, &[xs[0], xs[1], a]);
-        let g = self.cx.infer(g);
-        let Pi(p, _) = self.cx.n(g) else { unreachable!() };
-        let h = if self.cx.head(t) == intro { fs[3] } else {
-            let (ys, _) = self.cx.open_pis(p, self.cx.above(xs), 2);
-            let h = self.cx.call("Acc.inv", &ls[1..], &[xs[0], xs[1], a, ys[0], t, ys[1]]);
-            self.cx.bind(Lam, &ys, h)
-        };
-        let rhs = self.cx.import(rec.rules[0].rhs, &decl(c).levels, &ls);
-        let u = self.cx.beta(rhs, &[xs[0], xs[1], xs[2], xs[3], a, h]);
-        let (l, mut v) = self.text_args(r);
-        let h = self.check(h, p, EL);
-        v.insert(5, h);
-        self.one_type(r, u);
-        let ev = Ev::Path(self.l.o.call(&lemma, &l, &v));
-        self.follow(r, u, ev, &xs[6..])
-    }
-    /// The major premise xs[mi] of f xs goes to its normal form.
-    fn major_step(&mut self, f: E, xs: &[E], mi: usize, params: usize, indices: usize) -> Option<(E, Ev)> {
-        let (w, ev) = self.whnf_ev(xs[mi]);
-        if ev == Ev::Refl { return None }
-        let mut ys = vec![To::Follow; xs.len()];
-        let (t, u) = (self.cx.infer(xs[mi]), self.cx.infer(w));
-        if !self.soft(t, u) {
-            let u = self.softly(|c| c.whnf(u));
-            let ps = self.cx.spine(u).1;
-            if ps.len() != params + indices { fail!("paths", "the type of a major premise has other arguments than expected: {}", self.cx.show(u, 3)) }
-            for i in 0..params { ys[i] = To::At(ps[i]) }
-            for i in 0..indices { ys[mi - indices + i] = To::At(ps[params + i]) }
-        }
-        ys[mi] = To::By(w, ev);
-        Some(self.along(f, f, Ev::Refl, xs, &ys))
-    }
-    /// Reduces the projection or recursor at the head of e, if Lean can.
-    fn step(&mut self, e: E, cheap: bool) -> Option<(E, Ev)> {
-        let (h, xs) = self.cx.spine(e);
-        match self.cx.n(h) {
-            Proj(s, i, x) => {
-                self.oracle(|c| c.reduce_proj(i, x, cheap))?;
-                let (mut w, mut ev) = self.whnf_ev(x);
-                if let Str(k) = self.cx.n(w) {
-                    let u = self.cx.str_ctor(k);
-                    let (w2, ev2) = self.whnf_ev(u);
-                    ev = self.trans(x, ev, u, ev2, w2);
-                    w = w2
-                }
-                self.cx.field_of(w, i)?;
-                let (p, ev) = self.proj_line(s, i, x, w, ev);
-                Some(self.follow(h, p, ev, &xs))
-            }
-            Const(c, _) => {
-                let k = ci(c);
-                if !matches!(k.kind, CK::Rec | CK::Quot) { return None }
-                self.oracle(|cx| cx.reduce_rec(e, c))?;
-                if k.kind == CK::Quot { return self.major_step(h, &xs, k.n as usize, 2, 0) }
-                let Kind::Rec(rec) = &decl(c).kind else { unreachable!() };
-                if rec.k { return self.k_step(h, rec, &xs) }
-                if self.cx.is_proof(xs[rec.major()]) {
-                    if rec.ind != known().acc { fail!("hard-proof", "{} computes on a proof", show(c)) }
-                    return Some(self.acc_step(h, c, rec, &xs));
-                }
-                self.major_step(h, &xs, rec.major(), rec.params, rec.indices)
-            }
-            _ => None,
-        }
-    }
-    fn proj_step(&mut self, e: E) -> Option<(E, Ev)> { if let Proj(..) = self.cx.n(self.cx.head(e)) { self.step(e, false) } else { None } }
-    /// The numeral that a reduces to.
-    fn nat_ev(&mut self, a: E) -> (E, Ev) {
-        if let Some(n) = self.softly(|c| c.nat_val(a)) { return (self.cx.nat(n), Ev::Refl) }
-        let (w, ev) = self.whnf_ev(a);
-        let App(f, x) = self.cx.n(w) else { return (w, ev) };
-        let (y, ev2) = self.nat_ev(x);
-        let (u, ev2) = self.along(f, f, Ev::Refl, &[x], &[To::By(y, ev2)]);
-        let n = self.softly(|c| c.nat_val(u)).unwrap();
-        let n = self.cx.nat(n);
-        (n, self.trans(a, ev, w, ev2, n))
-    }
-    /// Cx::delta, with evidence.
-    fn delta_ev(&mut self, e: E, h: E, k: CI) -> Option<(E, Ev)> {
-        if let Some(u) = self.softly(|c| c.delta(e, h, k)) { return Some((u, Ev::Refl)) }
-        self.oracle(|c| c.delta(e, h, k))?;
-        let xs = self.cx.spine(e).1;
-        let o = self.untwinned(h);
-        if o != h && (xs.len() != 2 || self.oracle(|c| c.nat_op(e, k.op)).is_none()) {
-            let ev = self.eq(h, o);
-            return Some(self.follow(h, o, ev, &xs));
-        }
-        if xs.len() != 2 { fail!("hard-proof", "antt can't unfold {}", self.cx.show(h, 1)) }
-        if let Some(r) = self.oracle(|c| c.nat_op(e, k.op)) {
-            let (a, b) = (self.nat_ev(xs[0]), self.nat_ev(xs[1]));
-            let (u, ev) = self.along(h, h, Ev::Refl, &xs, &[To::By(a.0, a.1), To::By(b.0, b.1)]);
-            let u = if ev == Ev::Refl { self.cx.apps(h, &[a.0, b.0]) } else { u };
-            if self.softly(|c| c.delta(u, h, k)).is_some() { return Some((r, ev)) }
-            let lemma = self.lemma(h, "native");
-            let (x, y, t) = (self.val(a.0), self.val(b.0), self.cx.infer(r));
-            let (p, ty) = (self.l.o.call(&lemma, "", &[x, y]), self.path_ty(t, u, r));
-            let p = Ev::Path(self.l.o.mk(AN::Ann(ty, p)));
-            return Some((r, self.trans(e, ev, u, p, r)));
-        }
-        let (a, b) = (self.whnf_ev(xs[0]), self.whnf_ev(xs[1]));
-        if a.1 == Ev::Refl && b.1 == Ev::Refl { fail!("hard-proof", "antt can't unfold {}", self.cx.show(h, 1)) }
-        Some(self.along(h, h, Ev::Refl, &xs, &[To::By(a.0, a.1), To::By(b.0, b.1)]))
-    }
-    fn whnf_ev(&mut self, e: E) -> (E, Ev) {
-        if let Some(&(w, ev, t)) = self.l.paths.whnf.get(&e) { self.cx.push(t); return (w, ev) }
-        self.deeper(e, e);
-        let m = self.cx.mark();
-        let (mut cur, mut acc) = (e, Ev::Refl);
-        let w = loop {
-            let w = self.softly(|c| c.whnf(cur));
-            let next = match self.cx.height(w) { Some((h, k)) => self.delta_ev(w, h, k), None => self.step(w, false) };
-            let Some((u, ev)) = next else { break w };
-            self.one_type(w, cur);
-            acc = self.trans(e, acc, cur, ev, u);
-            cur = u;
-            self.cx.squash(m);
-        };
-        if acc != Ev::Refl { self.one_type(w, cur) }
-        let t = self.cx.squash(m);
-        self.l.paths.depth -= 1;
-        self.l.paths.whnf.insert(e, (w, acc, t));
-        (w, acc)
-    }
-
-    /// Why t and s are equal. They are data, and Lean finds them equal.
-    fn eq(&mut self, t: E, s: E) -> Ev {
-        if t == s { return Ev::Refl }
-        if let Some(&(ev, tr)) = self.l.paths.eq.get(&(t, s)) { self.cx.push(tr); return ev }
-        self.deeper(t, s);
-        let m = self.cx.mark();
-        let (a, b) = (self.cx.infer(t), self.cx.infer(s));
-        let ev = if self.is_image(t, s) { self.to_image(t, s) }
-            else if self.is_image(s, t) { let ev = self.eq(s, t); self.sym(ev, s, t) }
-            else if self.soft(a, b) && self.soft(t, s) { Ev::Refl }
-            else { self.cx.drop_to(m); self.or_none(50_000_000, |tr| tr.by_twins(t, s)).unwrap_or_else(|| self.walk(t, s)) };
-        let tr = self.cx.squash(m);
-        self.l.paths.depth -= 1;
-        self.l.paths.eq.insert((t, s), (ev, tr));
-        ev
-    }
-    /// Does e have a numeral above WIDE?
-    pub fn wide(&mut self, e: E) -> bool {
-        match self.cx.n(e) {
-            Nat(i) => self.cx.nats[i as usize].approx() > WIDE,
-            n @ (App(..) | Lam(..) | Pi(..) | Let(..) | Proj(..)) => {
-                if let Some(&r) = self.l.paths.wide.get(&e) { return r }
-                let mut r = false;
-                n.map(|x, _| { r = r || self.wide(x); x });
-                self.l.paths.wide.insert(e, r);
-                r
-            }
-            _ => false,
-        }
-    }
-    /// Around their large numerals, a and b differ only in how they spell operations that are shut, so antt computes nothing.
-    fn respelled(&mut self, a: E, b: E, seen: &mut Set<(E, E)>) -> bool {
-        if a == b || !self.wide(a) && !self.wide(b) || !seen.insert((a, b)) { return true }
-        if let (Lam(t, x), Lam(u, y)) | (Pi(t, x), Pi(u, y)) = (self.cx.n(a), self.cx.n(b)) { return self.respelled(t, u, seen) && self.respelled(x, y, seen) }
-        let (mut x, mut y) = (self.cx.spine(a), self.cx.spine(b));
-        if x.0 != y.0 || self.cx.head_const(a).is_some_and(|c| decl(c).proj.is_some()) {
-            let (u, v) = (self.cx.reduce(a), self.cx.reduce(b));
-            (x, y) = (self.cx.spine(u), self.cx.spine(v));
-        }
-        let still = match self.cx.n(x.0) { Const(c, _) => ci(c).kind != CK::Def || !is_open(c) || self.cx.is_prop_head(c), Local(..) | Var(_) => true, _ => false };
-        still && x.0 == y.0 && x.1.len() == y.1.len() && x.1.iter().zip(&y.1).all(|(&p, &q)| self.respelled(p, q, seen))
-    }
-    /// e with the originals for its twins (twin.rs).
-    fn untwinned(&mut self, e: E) -> E {
-        if let Const(k, ls) = self.cx.n(e) { return match env().twinned.get(&k) { Some(&o) if ci(k).kind == CK::Def => self.cx.mk(Const(o, ls)), _ => e } }
-        if let Some(&r) = self.l.paths.untwin.get(&e) { return r }
-        let n = self.cx.n(e).map(|x, _| self.untwinned(x));
-        let r = self.cx.remk(e, n);
-        self.l.paths.untwin.insert(e, r);
+    fn union(&mut self, a: u32, b: u32) -> u32 {
+        if a == b || b == 0 { return a }
+        if a == 0 { return b }
+        let key = (a.min(b), a.max(b));
+        if let Some(&r) = self.unions.get(&key) { return r }
+        let ((v, x), (w, y)) = (self.cells[a as usize], self.cells[b as usize]);
+        let r = if v == w { let r = self.union(x, y); self.cell(v, r) } else if v > w { let r = self.union(x, b); self.cell(v, r) } else { let r = self.union(a, y); self.cell(w, r) };
+        self.unions.insert(key, r);
         r
     }
-    /// Is s the term t over twins?
-    fn is_image(&mut self, t: E, s: E) -> bool { let u = self.untwinned(s); u != s && (u == t || self.cx.twin_image(t, s)) }
-    /// From c to its twin.
-    fn twin_path(&mut self, c: E, twin: E) -> Ev {
-        let Const(k, ls) = self.cx.n(c) else { unreachable!() };
-        let name = env().twin[&k].1;
-        if crate::level::item_mask(self.l.item).0 == name {
-            let (u, v) = (self.cx.unfold(c, c), self.cx.unfold(twin, twin));
-            if self.is_image(u, v) { return self.eq(u, v) }
-            let w = self.untwinned(v);
-            self.must_soft(u, w);
-            return self.eq(w, v);
-        }
-        let (h, path) = (self.cx.mk(Const(name, ls)), self.sh(Shape::Path));
-        let p = self.cx.infer(h);
-        Ev::Path(self.check(h, p, path))
+    fn has(&self, mut s: u32, v: V) -> bool {
+        while s != 0 { let (w, r) = self.cells[s as usize]; if w <= v { return w == v } s = r }
+        false
     }
-    /// From t to s, which is t over twins, by a congruence at each node. Nothing is computed.
-    fn to_image(&mut self, t: E, s: E) -> Ev {
-        // An open head may stand against its function over twins. Two syms write out the ends there, so that antt meets t's own text.
-        let (mut f, mut g, mut xs, mut ys) = (t, s, vec![], vec![]);
-        loop {
-            if self.cx.k.twins.heads.contains(&(f, g)) && self.untwinned(g) != f {
-                if f != t { let ev = self.eq(f, g); xs.reverse(); ys.reverse(); let (b, ev) = self.along(f, g, ev, &xs, &ys); self.one_type(b, s); return ev }
-                let w = self.untwinned(s);
-                self.must_soft(t, w);
-                let ev = self.eq(w, s);
-                let ev = self.sym(ev, t, s);
-                return self.sym(ev, s, t);
+    fn remove(&mut self, s: u32, v: V) -> u32 {
+        if !self.has(s, v) { return s }
+        let (w, r) = self.cells[s as usize];
+        if w == v { return r }
+        let r = self.remove(r, v);
+        self.cell(w, r)
+    }
+    fn typed(&self, t: A) -> bool { !matches!(self.o.n(t), AN::Global(g, _) if self.text(g) == "_") }
+    fn unfold_names(&mut self, k: u32) -> Rc<Vec<String>> {
+        if let Some(r) = self.unfolds.get(&k) { return r.clone() }
+        let r = Rc::new(if k == OPTIONAL { vec![] } else { (self.opts.unfold)(k) });
+        for x in r.iter() { self.unfolded.insert(x.clone()); }
+        self.unfolds.insert(k, r.clone());
+        r
+    }
+    fn marked(&self, a: A) -> Option<(A, A)> {
+        match self.o.n(a) { AN::Unfold(INLINE, e) => Some((NONE, e)), AN::Ann(t, e) => if let AN::Unfold(STATED, e) = self.o.n(e) { Some((t, e)) } else { None }, _ => None }
+    }
+    fn info(&mut self, a: A) -> Info {
+        if let Some(&i) = self.info.get(&a) { return i }
+        if let Some((t, e)) = self.marked(a) {
+            let i = self.info(e);
+            if t != NONE { self.info(t); }
+            self.info.insert(a, i);
+            return i;
+        }
+        let (mut fv, mut size, mut pin) = (0u32, 0u32, 0u8);
+        macro_rules! kid { ($x:expr, $more:expr) => {{ let i = self.info($x); fv = self.union(fv, i.fv); size = size.saturating_add(i.size).saturating_add($more); pin |= i.flags & PINNED; i.flags }}; }
+        macro_rules! under { ($v:expr, $x:expr, $more:expr) => {{ let i = self.info($x); let f = self.remove(i.fv, $v); fv = self.union(fv, f); size = size.saturating_add(i.size).saturating_add($more); pin |= i.flags & PINNED; i.flags }}; }
+        let both = INFER | TYPED;
+        let flags = match self.o.n(a) {
+            AN::Var(v) => { fv = self.cell(v, 0); size = 2; both }
+            AN::Global(g, l) => {
+                let (g, l) = (self.text(g), self.text(l));
+                self.globals.insert(g);
+                size = (g.len() + if l.is_empty() { 0 } else { l.len() + 3 }) as u32;
+                if g == "_" || g == self.own { pin = PINNED }
+                if g == "_" || l.is_empty() && crate::names::is_ctor(g) { 0 } else { both }
             }
-            let (App(a, x), App(b, y)) = (self.cx.n(f), self.cx.n(g)) else { break };
-            xs.push(x); ys.push(To::At(y)); (f, g) = (a, b)
-        }
-        match (self.cx.n(t), self.cx.n(s)) {
-            (Const(..), _) => self.twin_path(t, s),
-            (Lam(..), _) => self.lam_congr(t, s),
-            (Pi(..), _) => { let mut mo = self.motion(&[t, s]); let p = self.moving_pi(&mut mo, t, s); self.finish(&mo, p).2 }
-            (Let(..), _) => { let (a, b) = (self.cx.zeta(t), self.cx.zeta(s)); self.eq(a, b) }
-            (Proj(c, i, x), Proj(_, _, y)) => if self.cx.is_proof(x) { Ev::Refl } else { let ev = self.eq(x, y); self.proj_line(c, i, x, y, ev).1 },
-            _ => if matches!(self.cx.n(self.cx.head(t)), Lam(..) | Let(..)) {
-                let [a, b] = [t, s].map(|e| { let (f, xs) = self.cx.spine(e); let f = self.cx.zeta(f); self.cx.beta(f, &xs) });
-                self.eq(a, b)
-            } else { self.congr(t, s) },
-        }
+            AN::App(f, x) => { let i = kid!(f, 2); kid!(x, 0); if i & INFER != 0 { both } else { 0 } }
+            AN::Named(f, _, l, x) => { let i = kid!(f, 6 + self.text(l).len() as u32); kid!(x, 0); if i & INFER != 0 { both } else { 0 } }
+            AN::Lam(v, b) => { under!(v, b, 6); 0 }
+            AN::TLam(v, t, b) => { kid!(t, 8); under!(v, b, 2) & both }
+            AN::Pi(v, t, b) | AN::Sigma(v, t, b) => { let i = kid!(t, 8); let j = under!(v, b, 0); if i & j & INFER != 0 { both } else { 0 } }
+            AN::Let(v, t, e, b) => { if self.typed(t) { kid!(t, 3); } kid!(e, 12); under!(v, b, 0) & both }
+            AN::Ann(t, e) if self.o.is_optional(a) => { let i = self.info(t); (fv, pin) = (i.fv, i.flags & PINNED); kid!(e, 0); TYPED }
+            AN::Ann(t, e) => { kid!(t, 16); kid!(e, 0); both }
+            AN::Proj(x, l) => { kid!(x, 2 + self.text(l).len() as u32); both }
+            AN::Record(ls, xs) => { for (&l, &x) in self.list(ls).iter().zip(self.list(xs)) { kid!(x, 5 + self.text(l).len() as u32); } size = size.saturating_add(10); 0 }
+            AN::Tuple(xs) => { for &x in self.list(xs) { kid!(x, 2); } 0 }
+            AN::Univ(l) => { size = 5 + self.text(l).len() as u32; both }
+            AN::Nat(_) | AN::Dim(_) => { size = 2; 0 }
+            AN::Coe(v, l) => { let l = self.list(l); kid!(l[0], 10); kid!(l[1], 0); under!(v, l[2], 0); kid!(l[3], 0); both }
+            AN::Unfold(k, e) => { let i = kid!(e, 0); if self.unfold_names(k).is_empty() { i & !PINNED } else { size = size.saturating_add(20); 0 } }
+            AN::Elim(x, ms, cs) => { kid!(x, 16); for &m in self.list(ms) { kid!(m, 2); } for &c in self.list(cs) { kid!(c, 3); } both }
+            AN::Case(c, _, b) => { let i = self.info(c); size = i.size; kid!(b, 2); 0 }
+        };
+        let i = Info { fv, size, flags: flags | pin };
+        self.info.insert(a, i);
+        i
     }
-    /// Where Lean finds t and s equal by computing on large numbers, and their images over twins are equal by soft steps.
-    fn by_twins(&mut self, t: E, s: E) -> Option<Ev> {
-        let plain = |c: &Cx, e: E| { let (f, xs) = c.spine(e); matches!(c.n(f), Nat(_)) || c.head_const(f).is_some_and(|k| !matches!(ci(k).op, Op::None | Op::Mod)) && xs.len() == 2 && xs.iter().all(|&x| matches!(c.n(x), Nat(_))) };
-        if plain(&self.cx, t) && plain(&self.cx, s) { return None }
-        let ty = self.type_whnf(t);
-        if !matches!(self.cx.n(self.cx.head(ty)), Const(..)) { return None }
-        let m = self.cx.mark();
-        self.cx.in_mode(0, |c| c.deq(t, s));
-        let k = self.cx.take(m);
-        if self.cx.hard_kinds(k) != 1 << Hard::BigNat as u8 { return None }
-        if let Some(ev) = self.or_none(20_000_000, |tr| tr.by_instance(t, s)) { return Some(ev) }
-        let (x, y) = (self.cx.twin_term(t, k), self.cx.twin_term(s, k));
-        let (tt, ts) = (self.cx.infer(t), self.cx.infer(s));
-        let (u, v) = (self.cx.infer(x), self.cx.infer(y));
-        // Where the twins don't serve, antt computes in unary if it can bear that.
-        if !(self.cx.twin_image(t, x) && self.cx.twin_image(s, y) && self.soft(u, v) && self.soft(x, y)) {
-            self.cx.drop_to(m);
-            if let (Some(k), true) = (self.cx.bearable(k), self.soft(tt, ts)) { self.cx.push(k); return Some(Ev::Refl) }
-        }
-        self.cx.drop_to(m);
-        if (self.untwinned(x), self.untwinned(y)) == (x, y) { return None }
-        let [a, b] = [(t, x), (s, y)].map(|(t, x)| if self.cx.twin_image(t, x) { t } else { self.untwinned(x) });
-        if !(self.soft(u, v) && self.soft(x, y) && self.soft(t, a) && self.soft(s, b)) { self.cx.drop_to(m); return None }
-        self.one_type(t, a); self.one_type(s, b);
-        let [p, q] = [(t, a, x), (s, b, y)].map(|(t, a, x)| { let (p, q) = (self.at_variables(t, a), self.eq(a, x)); self.trans(t, p, a, q, x) });
-        let q = self.sym(q, s, y);
-        Some(self.trans(t, p, x, q, s))
-    }
-    /// As by_twins, where t has an instance with a twin. The twin takes its place in types too, so t must be a term for any such instance.
-    fn by_instance(&mut self, t: E, s: E) -> Option<Ev> {
-        fn go(c: &mut Cx, e: E, from: E, to: E, seen: &mut Map<E, E>) -> E {
-            if e == from { return to }
-            if let Some(&r) = seen.get(&e) { return r }
-            let n = c.n(e).map(|x, _| go(c, x, from, to, seen));
-            let r = c.remk(e, n);
-            seen.insert(e, r);
-            r
-        }
-        let c = find(TWINNED_INSTANCE)?;
-        let (a, b) = (self.cx.konst(c, &[]), self.cx.konst(env().twin.get(&c)?.0, &[]));
-        let (d, ty, l) = (self.cx.infer(a), self.cx.infer(t), self.cx.above(&[t, s]));
-        let y = self.cx.local(l, d, DATA);
-        let u = go(&mut self.cx, t, a, y, &mut Map::default());
-        if u == t { return None }
-        let m = self.cx.mark();
-        self.cx.check_against(u, ty);
-        let k = self.cx.take(m);
-        let (f, x) = (self.cx.bind(Lam, &[y], u), self.cx.subst(u, &[y], &[b]));
-        if self.cx.is_hard(k) || !self.soft(x, s) { return None }
-        let ev = self.twin_path(a, b);
-        Some(self.along(f, f, Ev::Refl, &[a], &[To::By(b, ev)]).1)
-    }
-    /// t and s are equal by soft steps, but antt may start to compute on their large numerals.
-    /// If they are equal with a variable x + 2 for each such numeral, gives that path at the numerals. Else Refl.
-    fn at_variables(&mut self, t: E, s: E) -> Ev {
-        fn go(c: &mut Cx, e: E, base: u32, ns: &mut Vec<(E, E)>, seen: &mut Map<E, E>) -> E {
-            if let Some(&r) = seen.get(&e) { return r }
-            let r = match c.n(e) {
-                Nat(i) if c.nats[i as usize].approx() > 255.0 => {
-                    let (t, s, n) = (c.infer(e), c.konst(known().succ, &[]), c.nats[i as usize].sub(&crate::big::Big::of(2)));
-                    let (x, n) = (c.local(base + ns.len() as u32, t, DATA), c.nat(n));
-                    ns.push((n, x));
-                    let x = c.app(s, x);
-                    c.app(s, x)
-                }
-                n => { let n = n.map(|x, _| go(c, x, base, ns, seen)); c.remk(e, n) }
-            };
-            seen.insert(e, r);
-            r
-        }
-        if t == s { return Ev::Refl }
-        let (base, mut ns, mut seen) = (self.cx.above(&[t, s]), vec![], Map::default());
-        let (u, v) = (go(&mut self.cx, t, base, &mut ns, &mut seen), go(&mut self.cx, s, base, &mut ns, &mut seen));
-        if ns.is_empty() { return Ev::Refl }
-        let (lits, xs): (Vec<E>, Vec<E>) = ns.into_iter().unzip();
-        let (f, g) = (self.cx.bind(Lam, &xs, u), self.cx.bind(Lam, &xs, v));
-        self.or_none(300_000, |tr| {
-            let (a, b) = (tr.cx.infer(u), tr.cx.infer(v));
-            if tr.cx.bounded(100_000, |c| c.in_mode(SOFT, |c| c.deq(a, b) && c.deq(u, v))) != Some(true) { return None }
-            let ty = tr.cx.infer(f);
-            let (l, xs) = (tr.alev(ty), [tr.ty(ty), tr.val(f), tr.val(g), tr.as_path(Ev::Refl, f, f)]);
-            let p = Ev::Path(tr.l.o.call("P-same", &l, &xs));
-            Some(tr.follow(f, g, p, &lits).1)
-        }).unwrap_or(Ev::Refl)
-    }
-    /// f, or None with no trace if it fails or takes more than so many steps.
-    fn or_none(&mut self, steps: u64, f: impl FnOnce(&mut Tr) -> Option<Ev>) -> Option<Ev> {
-        let (m, depth, mode, limit) = (self.cx.mark(), self.l.paths.depth, self.cx.k.mode, self.cx.k.limit);
-        let mine = self.cx.k.steps + steps;
-        let own = limit == 0 || mine < limit;
-        if own { self.cx.k.limit = mine }
-        let r = attempt(|| f(self));
-        self.cx.k.limit = limit;
-        match r {
-            Ok(Some(ev)) => Some(ev),
-            Err(f) if f.kind == "steps" && !(own && f.msg.is_empty()) || f.kind == "deep" => std::panic::resume_unwind(Box::new(f)),
-            _ => { self.cx.drop_to(m); (self.l.paths.depth, self.cx.k.mode, self.l.in_proof) = (depth, mode, true); None }
-        }
-    }
-    fn walk(&mut self, t0: E, s0: E) -> Ev {
-        let (t, s, ev) = self.walk_on(t0, s0);
-        self.one_type(t0, t); self.one_type(s0, s);
-        ev
-    }
-    /// t has gone to u by ev, and u is compared with s.
-    fn left(&mut self, t: E, (u, ev): (E, Ev), s: E) -> (E, E, Ev) { let r = self.eq(u, s); (t, s, self.trans(t, ev, u, r, s)) }
-    fn right(&mut self, t: E, (u, ev): (E, Ev), s: E) -> (E, E, Ev) { let r = self.eq(t, u); let ev = self.sym(ev, s, u); (t, s, self.trans(t, r, u, ev, s)) }
-    fn args_eq(&mut self, t: E, s: E, sure: bool) -> bool {
-        if sure { self.oracle(|c| c.eq_args(t, s)) } else { self.oracle(|c| c.bounded(20_000, |c| c.eq_args(t, s))) == Some(true) }
-    }
-    /// Follows the kernel's comparison. Gives the terms that t and s have become by soft steps, and why these are equal.
-    fn walk_on(&mut self, mut t: E, mut s: E) -> (E, E, Ev) {
-        let m = self.cx.mark();
-        let mut cheap = true;
-        loop {
-            self.cx.squash(m);
-            (t, s) = (self.softly(|c| c.whc(t, cheap)), self.softly(|c| c.whc(s, cheap)));
-            if t == s { return (t, s, Ev::Refl) }
-            match (self.cx.n(t), self.cx.n(s)) {
-                (Lam(..), Lam(..)) => return (t, s, self.lam_congr(t, s)),
-                (Pi(..), Pi(..)) => { let mut mo = self.motion(&[t, s]); let p = self.moving_pi(&mut mo, t, s); return (t, s, self.finish(&mo, p).2) }
-                _ => {}
-            }
-            if let Some(r) = self.step(t, cheap) { return self.left(t, r, s) }
-            if let Some(r) = self.step(s, cheap) { return self.right(t, r, s) }
-            for (x, y, l) in [(t, s, true), (s, t, false)] {
-                if self.cx.is_true(y) && (self.cx.level(x) == 0 || self.cx.k.eager) {
-                    let (w, ev) = self.whnf_ev(x);
-                    if w == y { return (t, s, if l { ev } else { self.sym(ev, x, w) }) }
-                }
-            }
-            let kn = known();
-            let succ = |c: &mut Cx, e: E| match c.n(e) {
-                App(f, _) if matches!(c.n(f), Const(k, _) if k == kn.succ) => Some(e),
-                Nat(i) => c.nats[i as usize].pred().map(|p| { let (f, p) = (c.konst(kn.succ, &[]), c.nat(p)); c.app(f, p) }),
-                _ => None,
-            };
-            if let (Some(a), Some(b)) = (succ(&mut self.cx, t), succ(&mut self.cx, s)) { return (a, b, self.congr(a, b)) }
-            let (mut l, mut r) = (self.cx.height(t), self.cx.height(s));
-            let ((f, n), (g, n2)) = (self.cx.head_n(t), self.cx.head_n(s));
-            if let (Const(c, x), Const(d, y)) = (self.cx.n(f), self.cx.n(g)) {
-                let twins = env().twinned.get(&c) == Some(&d) || env().twinned.get(&d) == Some(&c);
-                if twins && n == n2 && x == y && self.args_eq(t, s, true) { return (t, s, self.congr(t, s)) }
-                if c == d && n == n2 && self.cx.levels_eq(x, y) && self.args_eq(t, s, l.is_none_or(|k| k.1.n != u32::MAX && k.1.op == Op::None)) { return (t, s, self.congr(t, s)) }
-            }
-            if self.cx.level(t) == 0 && self.cx.level(s) == 0 || self.cx.k.eager {
-                if let Some((h, k)) = l.filter(|_| self.oracle(|c| c.reduce_nat(t)).is_some()) { let r = self.delta_ev(t, h, k).unwrap(); return self.left(t, r, s) }
-                if let Some((h, k)) = r.filter(|_| self.oracle(|c| c.reduce_nat(s)).is_some()) { let r = self.delta_ev(s, h, k).unwrap(); return self.right(t, r, s) }
-            }
-            let mut moved = false;
-            while !moved && (l.is_some() || r.is_some()) {
-                let (mut a, mut b) = (l, r);
-                match (l, r) {
-                    (Some(_), None) => if let Some(r) = self.proj_step(s) { if r.1 != Ev::Refl { return self.right(t, r, s) } s = r.0; moved = true; break },
-                    (None, Some(_)) => if let Some(r) = self.proj_step(t) { if r.1 != Ev::Refl { return self.left(t, r, s) } t = r.0; moved = true; break },
-                    (Some((_, x)), Some((_, y))) => if x.n > y.n { b = None } else if x.n < y.n { a = None },
-                    _ => {}
-                }
-                if let Some((h, k)) = a { match self.delta_ev(t, h, k) { Some((u, Ev::Refl)) => { t = u; moved = true } Some(r) => return self.left(t, r, s), None => l = None } }
-                if let Some((h, k)) = b { match self.delta_ev(s, h, k) { Some((u, Ev::Refl)) => { s = u; moved = true } Some(r) => return self.right(t, r, s), None => r = None } }
-            }
-            if moved { cheap = true; continue }
-            if let (Proj(c, i, x), Proj(_, j, y)) = (self.cx.n(f), self.cx.n(g)) {
-                if i == j && n == n2 {
-                    if n == 0 && self.oracle(|c| c.deq(x, y)) { let ev = self.eq(x, y); let (b, ev) = self.proj_line(c, i, x, y, ev); return (t, b, ev) }
-                    if n > 0 && self.oracle(|c| c.deq(f, g)) && self.args_eq(t, s, true) { return (t, s, self.congr(t, s)) }
-                }
-            }
-            if cheap { cheap = false; continue }
-            if n > 0 && n == n2 && !matches!(self.cx.n(f), Proj(..) | Const(..)) && self.oracle(|c| c.deq(f, g)) && self.args_eq(t, s, true) { return (t, s, self.congr(t, s)) }
-            if let Lam(..) = self.cx.n(t) { s = self.eta_soft(s); continue }
-            if let Lam(..) = self.cx.n(s) { t = self.eta_soft(t); continue }
-            if let Str(i) = self.cx.n(t) { t = self.cx.str_ctor(i); cheap = true; continue }
-            if let Str(i) = self.cx.n(s) { s = self.cx.str_ctor(i); cheap = true; continue }
-            if let Some(r) = self.quot_body(t, s) { return self.left(t, r, s) }
-            if let Some(r) = self.quot_body(s, t) { return self.right(t, r, s) }
-            let (a, b) = (self.eta_fields(t), self.eta_fields(s));
-            if let (Some(a), Some(b), true) = (a, b, (a, b) != (Some(t), Some(s))) { return (a, b, self.congr(a, b)) }
-            fail!("hard-proof", "stuck: {} ≟ {}", self.cx.show(t, 3), self.cx.show(s, 3))
-        }
-    }
-    /// Quot.rec, a primitive of the base, goes to Lean's body for it where it meets that body. The two agree at each Quot.mk.
-    fn quot_body(&mut self, e: E, other: E) -> Option<(E, Ev)> {
-        let (h, xs) = self.cx.spine(e);
-        let Const(c, ls) = self.cx.n(h) else { return None };
-        if ci(c).kind != CK::Quot || !ci(c).eta || xs.len() < 6 { return None }
-        if !match self.cx.n(self.cx.head(other)) { Proj(..) => true, Const(d, _) => ci(d).kind == CK::Rec, _ => false } { return None }
-        let (ls, v, l) = (self.cx.ls(ls), self.cx.value(h).0, self.cx.above(&xs));
-        let quot = self.cx.call("Quot", &ls[..1], &xs[..2]);
-        let (q, a) = (self.cx.local(l, quot, DATA), self.cx.local(l, xs[0], DATA));
-        let ys = [&xs[..5], &[q]].concat();
-        let (r, u, t) = (self.cx.apps(h, &ys), self.cx.beta(v, &ys), self.cx.beta(xs[2], &[q]));
-        let p = self.cx.call("Eq", &ls[1..], &[t, r, u]);
-        let (motive, fa) = (self.cx.bind(Lam, &[q], p), self.cx.beta(xs[3], &[a]));
-        let ta = self.cx.infer(fa);
-        let mk = self.cx.call("Eq.refl", &ls[1..], &[ta, fa]);
-        let mk = self.cx.bind(Lam, &[a], mk);
-        let proof = self.cx.call("Quot.ind", &ls[..1], &[xs[0], xs[1], motive, mk, xs[5]]);
-        let [p, r, u] = [p, r, u].map(|x| self.cx.subst(x, &[q], &xs[5..6]));
-        let path = self.sh(Shape::Path);
-        let ev = Ev::Path(self.check(proof, p, path));
-        Some(self.follow(r, u, ev, &xs[6..]))
-    }
-    fn eta_soft(&mut self, e: E) -> E {
-        let t = self.type_whnf(e);
-        let Pi(d, _) = self.cx.n(t) else { fail!("paths", "not a function type: {}", self.cx.show(t, 3)) };
-        let v = self.cx.mk(Var(0));
-        let b = self.cx.app(e, v);
-        self.cx.remk(t, Lam(d, b))
-    }
-    /// A term of a structure as its constructor at its fields.
-    fn eta_fields(&mut self, e: E) -> Option<E> {
-        if self.cx.is_ctor_app(e) { return Some(e) }
-        let t = self.type_whnf(e);
-        let (f, mut xs) = self.cx.spine(t);
-        let Const(s, ls) = self.cx.n(f) else { return None };
-        if ci(s).kind != CK::Ind || !ci(s).eta { return None }
-        let Kind::Ind(ind) = &decl(s).kind else { unreachable!() };
-        for i in 0..ci(ind.ctors[0]).n & 0xffff { xs.push(self.cx.mk(Proj(s, i, e))) }
-        let c = self.cx.mk(Const(ind.ctors[0], ls));
-        Some(self.cx.apps(c, &xs))
-    }
-}
 
-/// Is c in base/REPAIR.txt? Then its type and body are repaired wherever they are used.
-pub fn repaired(c: Name) -> bool {
-    static LIST: std::sync::LazyLock<Set<Name>> = std::sync::LazyLock::new(|| include_str!("../base/REPAIR.txt").lines().filter_map(find).collect());
-    LIST.contains(&c)
-}
-impl Cx {
-    /// As Tr::soft.
-    fn soft(&mut self, a: E, b: E) -> bool {
-        if a == b { return true }
-        let m = self.mark();
-        if !self.defeq(a, b) { return false }
-        let t = self.take(m);
-        if self.is_hard(t) { return false }
-        self.push(t);
+    /// The level and the key of the innermost binder of a variable in the set s.
+    fn home(&mut self, s: u32) -> (u32, u32) {
+        if s == 0 { return (0, 0) }
+        let h = self.homes[s as usize];
+        if h.0 == self.stamp { return (h.1, h.2) }
+        let (v, rest) = self.cells[s as usize];
+        let e = self.env.get(&v).copied().unwrap_or((0, 0));
+        let r = if e.0 == self.level { e } else { let r = self.home(rest); if r.0 > e.0 { r } else { e } };
+        self.homes[s as usize] = (self.stamp, r.0, r.1);
+        r
+    }
+    /// Are the variables of the set s bound at this level or above?
+    fn in_scope(&self, mut s: u32, level: u32) -> bool {
+        while s != 0 {
+            let (v, rest) = self.cells[s as usize];
+            if !self.env.get(&v).map_or(self.name.contains_key(&v), |e| e.0 <= level) { return false }
+            s = rest;
+        }
         true
     }
-    /// a as a term of the type d, which Lean finds equal to a's own, by Eq.rec along Eq.refl.
-    fn lean_cast(&mut self, a: E, d: E) -> E {
-        let t = self.infer(a);
-        let u = self.sort_of(t);
-        let (u1, su) = (self.lsucc(u), self.mk(Sort(u)));
-        let (v0, v1) = (self.mk(Var(0)), self.mk(Var(1)));
-        let e = self.call("Eq", &[u1], &[su, t, v0]);
-        let m = self.mk(Lam(e, v1));
-        let (m, h) = (self.mk(Lam(su, m)), self.call("Eq.refl", &[u1], &[su, t]));
-        self.call("Eq.rec", &[u, u1], &[su, t, m, a, d, h])
+    fn meets(&self, mut s: u32, vs: &Set<V>) -> bool {
+        while s != 0 { let (v, rest) = self.cells[s as usize]; if vs.contains(&v) { return true } s = rest }
+        false
     }
-    /// e with Lean's casts put in, so that its data are typed by soft steps, and have the type ty if it is given.
-    pub fn repair(&mut self, e: E, ty: Option<E>) -> E {
-        let m = self.mark();
-        let r = self.in_mode(0, |c| { let r = c.repair_term(e, &mut Map::default()); match ty { Some(d) => c.fit(r, d), None => r } });
-        self.drop_to(m);
+    fn atom(&self, a: A) -> bool { matches!(self.o.n(a), AN::Var(_) | AN::Global(..) | AN::Univ(_) | AN::Nat(_) | AN::Dim(_)) }
+    fn under<T>(&mut self, v: V, k: u32, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.level += 1; self.stamps += 1;
+        // A variable that its scope doesn't name gets no name, so no stated type may name it.
+        let named = match self.keys[k as usize].node { NONE => true, a => match self.o.n(a) {
+            AN::Lam(_, b) | AN::Pi(_, _, b) | AN::Sigma(_, _, b) | AN::TLam(_, _, b) => self.uses_var(b, v),
+            AN::Coe(_, l) => self.uses_var(self.list(l)[2], v),
+            _ => true,
+        } };
+        let (old, stamp) = (self.env.insert(v, (if named { self.level } else { u32::MAX }, k)), self.stamp);
+        if old.is_some() || self.name.contains_key(&v) { self.hidden.insert(v); }
+        self.stamp = self.stamps;
+        let r = f(self);
+        match old { Some(e) => { self.env.insert(v, e); } None => { self.env.remove(&v); } }
+        self.level -= 1; self.stamp = stamp;
         r
     }
-    fn fit(&mut self, a: E, d: E) -> E {
-        if self.is_proof(a) { return a }
-        let t = self.infer(a);
-        if self.soft(t, d) { a } else { self.lean_cast(a, d) }
+    fn walled<T>(&mut self, k: u32, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.level += 1;
+        let old = std::mem::replace(&mut self.wall, (self.level, k));
+        let r = f(self);
+        self.wall = old; self.level -= 1;
+        r
     }
-    /// a : t, cast if need be so that soft steps bring its type into the shape, and the type in that shape.
-    fn expose(&mut self, a: E, t: E, shape: fn(&Cx, E) -> bool, memo: &mut Map<E, E>) -> (E, E) {
-        if shape(self, t) { return (a, t) }
-        let w = self.in_mode(SOFT, |c| c.whnf(t));
-        if shape(self, w) { return (a, w) }
-        let w = self.whnf(t);
-        let w = self.repair_term(w, memo);
-        (if self.is_proof(a) { a } else { self.lean_cast(a, w) }, w)
+    fn new_key(&mut self, node: A, home: u32, may_bind: bool) -> u32 {
+        if self.keys.len() > 200_000_000 { crate::fail!("too-large", "the term has too many parts to print") }
+        self.keys.push(Key { node, home, kids: 0, n: 0, wanted: 0.0, written: 0.0, may_bind, bound: false, typed: false, states: 0 });
+        self.keys.len() as u32 - 1
     }
-    fn repair_type(&mut self, a: E, memo: &mut Map<E, E>) -> E {
-        let a = self.repair_term(a, memo);
-        let t = self.infer(a);
-        self.expose(a, t, |c, t| matches!(c.n(t), Sort(_)), memo).0
+    fn close(&mut self, k: u32, kids: &[u32]) -> u32 {
+        let key = &mut self.keys[k as usize];
+        key.kids = self.kids.len() as u32; key.n = kids.len() as u32;
+        self.kids.extend_from_slice(kids);
+        self.post.push(k);
+        k
     }
-    fn repair_term(&mut self, e: E, memo: &mut Map<E, E>) -> E {
-        if !matches!(self.n(e), App(..) | Lam(..) | Pi(..) | Let(..) | Proj(..)) { return e }
-        if let Some(&r) = memo.get(&e) { return r }
-        let m = self.mark();
-        let r = match self.n(e) {
-            Lam(a, b) | Pi(a, b) => {
-                let a = self.repair_type(a, memo);
-                let x = self.local(self.above(&[e, a]), a, 0);
-                let b = self.inst(b, &[x]);
-                let lam = matches!(self.n(e), Lam(..));
-                let b = if lam { self.repair_term(b, memo) } else { self.repair_type(b, memo) };
-                let b = self.abstr(b, &[x]);
-                self.remk(e, if lam { Lam(a, b) } else { Pi(a, b) })
+    /// May a let bind f, the head of an application?
+    fn may_bind_head(&self, f: A) -> bool {
+        let f = self.marked(f).map_or(f, |m| m.1);
+        let mut h = f;
+        if matches!(self.o.n(f), AN::App(..)) { return false }
+        while let AN::App(g, x) | AN::Named(g, _, _, x) = self.o.n(h) { if matches!(self.o.n(self.marked(x).map_or(x, |m| m.1)), AN::Lam(..) | AN::TLam(..)) { return false } h = g }
+        !matches!(self.o.n(h), AN::Global(g, _) if self.text(g) == "◌≡◌")
+    }
+    /// The key of a, here. inline: it must print in place. lams: so many λs at its head belong to a case's pattern.
+    fn visit(&mut self, a: A, inline: bool, lams: usize) -> u32 {
+        let (mark, a) = self.marked(a).map_or((None, a), |(t, e)| (Some(t), e));
+        let n = self.o.n(a);
+        if let AN::Unfold(k, e) = n { if self.unfolds[&k].is_empty() { return self.visit(e, inline, lams) } }
+        if self.atom(a) { return a | ATOM }
+        let i = self.info[&a];
+        let (mut home, mut states, mut never) = (0, None, false);
+        if self.share {
+            states = mark;
+            if states == Some(NONE) { (states, never) = (None, true) }
+            let h = self.home(i.fv);
+            home = if h.0 > self.wall.0 { h.1 } else { self.wall.1 };
+            if !inline {
+                if let Some(&k) = self.memo.get(&(a, home)) { return k }
+                states = states.filter(|t| self.info[t].flags & PINNED == 0 && self.in_scope(self.info[t].fv, h.0.max(self.wall.0)));
+                // If antt can't infer the term's type, the stated type must mean the same at each use, so none of its variables may be bound again.
+                if let (Some(t), 0) = (states, i.flags & TYPED) { let fv = self.info[&t].fv; if self.meets(fv, &self.hidden) { states = None } else { self.leaned.push(fv) } }
             }
-            Let(a, v, b) => if !self.is_prop(a) { let b = self.inst(b, &[v]); self.repair_term(b, memo) } else {
-                let (a, v) = (self.repair_type(a, memo), self.repair_term(v, memo));
-                let x = self.local(self.above(&[e, a]), a, 0);
-                let b = self.inst(b, &[x]);
-                let b = self.repair_term(b, memo);
-                let b = self.abstr(b, &[x]);
-                self.remk(e, Let(a, v, b))
-            },
-            Proj(s, i, x) => {
-                let x = self.repair_term(x, memo);
-                let t = self.infer(x);
-                let x = self.expose(x, t, |c, t| c.head_const(t).is_some_and(|k| ci(k).kind == CK::Ind), memo).0;
-                self.mk(Proj(s, i, x))
+        }
+        let may_bind = self.share && !inline && !never && (i.flags & TYPED != 0 || states.is_some()) && i.flags & PINNED == 0 && i.size >= if i.flags & INFER != 0 { SHARE } else { SHARE_TYPED };
+        let k = self.new_key(a, home, may_bind);
+        if self.share && !inline { self.memo.insert((a, home), k); }
+        if let (Some(t), true) = (states, may_bind) { self.keys[k as usize].states = self.visit(t, false, 0) }
+        match n {
+            AN::App(f, x) => { let f = self.visit(f, !self.may_bind_head(f), 0); let x = self.visit(x, false, 0); self.close(k, &[f, x]) }
+            AN::Named(..) => {
+                let (mut h, mut xs) = (a, vec![]);
+                while let AN::App(f, x) | AN::Named(f, _, _, x) = self.o.n(h) { xs.push(x); h = f }
+                let mut ks = vec![self.visit(h, true, 0)];
+                for &x in xs.iter().rev() { ks.push(self.visit(x, false, 0)) }
+                self.close(k, &ks)
             }
-            _ => {
-                let (h, xs) = self.spine(e);
-                match self.n(h) {
-                    Lam(a, b) if !self.is_prop(a) => { let b = self.inst(b, &xs[..1]); let r = self.apps(b, &xs[1..]); self.repair_term(r, memo) }
-                    Let(a, v, b) if !self.is_prop(a) => { let b = self.inst(b, &[v]); let r = self.apps(b, &xs); self.repair_term(r, memo) }
-                    _ => {
-                        let mut f = self.repair_term(h, memo);
-                        let mut t = self.infer(f);
-                        for a in xs {
-                            (f, t) = self.expose(f, t, |c, t| matches!(c.n(t), Pi(..)), memo);
-                            let Pi(d, b) = self.n(t) else { fail!("function", "not a function type: {}", self.show(t, 3)) };
-                            let a = self.repair_term(a, memo);
-                            let a = self.fit(a, d);
-                            f = self.app(f, a);
-                            t = self.inst(b, &[a]);
-                        }
-                        f
-                    }
+            AN::Lam(v, b) => {
+                let b = self.under(v, k, |p| p.visit(b, lams > 1, lams.saturating_sub(1)));
+                self.close(k, &[b])
+            }
+            AN::Pi(v, t, b) | AN::Sigma(v, t, b) | AN::TLam(v, t, b) => { let t = self.visit(t, false, 0); let b = self.under(v, k, |p| p.visit(b, false, 0)); self.close(k, &[t, b]) }
+            AN::Let(v, t, e, b) => {
+                let t = if self.typed(t) { Some(self.visit(t, false, 0)) } else { None };
+                let e = self.visit(e, false, 0);
+                let b = self.under(v, k, |p| p.visit(b, false, 0));
+                match t { Some(t) => self.close(k, &[e, b, t]), None => self.close(k, &[e, b]) }
+            }
+            AN::Ann(t, e) => { let t = self.visit(t, false, 0); let e = self.visit(e, false, 0); self.close(k, &[t, e]) }
+            AN::Proj(x, _) => { let x = self.visit(x, false, 0); self.close(k, &[x]) }
+            AN::Record(_, xs) | AN::Tuple(xs) => { let ks: Vec<u32> = self.list(xs).iter().map(|&x| self.visit(x, false, 0)).collect(); self.close(k, &ks) }
+            AN::Coe(v, l) => {
+                let l = self.list(l);
+                let (r, s) = (self.visit(l[0], false, 0), self.visit(l[1], false, 0));
+                let t = self.under(v, k, |p| p.visit(l[2], false, 0));
+                let x = self.visit(l[3], false, 0);
+                self.close(k, &[r, s, t, x])
+            }
+            AN::Unfold(_, e) => { let e = self.walled(k, |p| p.visit(e, false, 0)); self.close(k, &[e]) }
+            AN::Elim(x, ms, cs) => {
+                let mut ks = vec![self.visit(x, false, 0)];
+                for &m in self.list(ms) { ks.push(self.visit(m, false, 0)) }
+                for &c in self.list(cs) { ks.push(self.visit(c, true, 0)) }
+                self.close(k, &ks)
+            }
+            AN::Case(_, sh, b) => { let n = self.text(sh).len(); let b = self.visit(b, n > 0, n); self.close(k, &[b]) }
+            _ => unreachable!(),
+        }
+    }
+    fn kids_of(&self, k: u32) -> std::ops::Range<usize> { let k = &self.keys[k as usize]; k.kids as usize..(k.kids + k.n) as usize }
+    fn kid(&self, k: u32, i: usize) -> u32 { self.kids[self.keys[k as usize].kids as usize + i] }
+    /// Decides what is bound, parents before children.
+    fn decide(&mut self) {
+        let mut total = 0.0;
+        self.keys[0].wanted = 1.0;
+        for j in (0..self.post.len()).rev() {
+            let k = self.post[j];
+            let key = self.keys[k as usize];
+            let mut written = key.wanted;
+            let (mut bound, mut typed) = (false, key.typed);
+            if key.may_bind && key.wanted > 0.0 {
+                let h = self.keys[key.home as usize].written;
+                let (m, size) = (key.wanted / h, self.info[&key.node].size as f64);
+                if m > 1.5 && (m - 1.0) * size > COST + 4.0 * m { bound = true; typed = true; written = h }
+            }
+            let kk = &mut self.keys[k as usize];
+            kk.written = written; kk.bound = bound; kk.typed = typed;
+            total += written * (4 + 4 * key.n) as f64;
+            if bound && key.states != 0 && key.states & ATOM == 0 { self.keys[key.states as usize].wanted += written }
+            let n = if k == 0 || key.node == NONE { None } else { Some(self.o.n(key.node)) };
+            for (i, x) in self.kids_of(k).enumerate() {
+                let x = self.kids[x];
+                if x & ATOM != 0 { continue }
+                match n {
+                    Some(AN::Ann(..)) if i == 0 && !typed && self.o.is_optional(key.node) => continue,
+                    Some(AN::Let(..)) if i == 1 && typed => self.keys[x as usize].typed = true,
+                    Some(AN::Proj(..) | AN::Elim(..)) if i == 0 => self.keys[x as usize].typed = true,
+                    _ => {}
                 }
+                self.keys[x as usize].wanted += written;
+            }
+        }
+        if total > LIMIT { crate::fail!("too-large", "the text would have about {total:.0} characters") }
+        for &k in &self.post { let key = &self.keys[k as usize]; if key.bound { self.lets.entry(key.home).or_default().push(k) } }
+    }
+
+    fn free(&self, s: &str) -> bool { !self.live.contains_key(s) && !self.globals.contains(s) && !self.unfolded.contains(s) }
+    fn take(&mut self, stem: Rc<str>, s: Rc<str>) -> Rc<str> {
+        *self.live.entry(s.clone()).or_insert(0) += 1;
+        *self.count.entry(stem.clone()).or_insert(0) += 1;
+        self.trail.push((stem, s.clone()));
+        s
+    }
+    fn fresh(&mut self, stem: Rc<str>, numbered: bool) -> Rc<str> {
+        if !numbered && self.free(&stem) { return self.take(stem.clone(), stem) }
+        let mut n = self.count.get(&stem).copied().unwrap_or(0) + numbered as u32;
+        let sep = if stem.ends_with(|c: char| c.is_ascii_digit()) { "_" } else { "" };
+        loop {
+            let s = format!("{stem}{sep}{}", n.max(1));
+            if self.free(&s) && !crate::names::is_global(&s) { return self.take(stem, s.into()) }
+            n += 1;
+        }
+    }
+    fn fresh_var(&mut self, v: V) -> Rc<str> {
+        let h = self.o.vars[v as usize].hint;
+        let stem = match self.stems.get(&h) { Some(b) => b.clone(), None => { let b: Rc<str> = crate::names::names().param(self.text(h)).into(); self.stems.insert(h, b.clone()); b } };
+        self.fresh(stem, false)
+    }
+    fn release(&mut self, mark: usize) {
+        while self.trail.len() > mark {
+            let (b, s) = self.trail.pop().unwrap();
+            *self.count.get_mut(&b).unwrap() -= 1;
+            let c = self.live.get_mut(&s).unwrap(); *c -= 1;
+            if *c == 0 { self.live.remove(&s); }
+        }
+    }
+    fn set(&mut self, v: V, s: Rc<str>) -> (V, Option<Rc<str>>) { (v, self.name.insert(v, s)) }
+    fn unset(&mut self, old: Vec<(V, Option<Rc<str>>)>) { for (v, s) in old.into_iter().rev() { match s { Some(s) => { self.name.insert(v, s); } None => { self.name.remove(&v); } } } }
+    /// The name of a signature's binder. Named arguments mention it, so it can't change.
+    fn fixed(&mut self, s: &str) -> Rc<str> {
+        if self.globals.contains(s) || self.unfolded.contains(s) { crate::fail!("name-clash", "the binder {s} hides a global") }
+        let s: Rc<str> = s.into();
+        self.take(s.clone(), s)
+    }
+
+    fn put(&mut self, s: &str) { self.s.push_str(s) }
+    fn newline(&mut self) { while self.s.ends_with(' ') { self.s.pop(); } self.s.push('\n'); self.line = self.s.len(); for _ in 0..self.indent { self.s.push(' ') } }
+    fn gap(&mut self) { if self.s.len() - self.line > WIDTH { self.newline() } else { self.s.push(' ') } }
+    fn paren(&mut self, on: bool, f: impl FnOnce(&mut Self)) { if on { self.s.push('(') } f(self); if on { self.s.push(')') } }
+    fn global(&mut self, g: Sym) { let g = self.text(g); let n = if g.starts_with("ℤ.") { "ℤ" } else { g }; if !self.uses.contains(n) { self.uses.insert(n.into()); } self.put(g) }
+    fn node(&self, k: u32) -> AN { if k & ATOM != 0 { self.o.n(k & !ATOM) } else { self.o.n(self.keys[k as usize].node) } }
+    fn bound(&self, k: u32) -> bool { k & ATOM == 0 && self.keys[k as usize].bound }
+    fn in_place(&self, k: u32) -> bool { k & ATOM == 0 && !self.keys[k as usize].bound }
+    fn has_lets(&self, k: u32) -> bool { self.lets.contains_key(&k) }
+    fn uses_var(&self, b: A, v: V) -> bool { self.has(self.info[&b].fv, v) }
+
+    /// Prints a, sharing its parts if it is larger than `tree`.
+    fn root(&mut self, a: A, prec: Prec, tree: u32) {
+        let size = self.info(a).size;
+        self.share = size > tree;
+        self.homes.resize(self.cells.len(), (u32::MAX, 0, 0));
+        loop {
+            self.keys.clear(); self.kids.clear(); self.post.clear(); self.memo.clear(); self.lets.clear(); self.letname.clear(); self.leaned.clear();
+            self.stamps += 1; self.stamp = self.stamps; self.level = 0; self.wall = (0, 0);
+            let k = self.new_key(a, 0, false);
+            let x = self.visit(a, false, 0);
+            self.close(k, &[x]);
+            if !self.leaned.iter().any(|&s| self.meets(s, &self.hidden)) { break }
+        }
+        self.decide();
+        self.term(0, prec)
+    }
+    /// A chain of keys. Each has a binder's type and the next key, and the last has the result r and the proof b.
+    fn visit_both(&mut self, bs: &[(V, A)], r: A, b: A) -> u32 {
+        let k = self.new_key(NONE, 0, false);
+        let Some((&(v, t), rest)) = bs.split_first() else { let (r, b) = (self.visit(r, false, 0), self.visit(b, false, 0)); return self.close(k, &[r, b]) };
+        let t = self.visit(t, false, 0);
+        let x = self.under(v, k, |p| p.visit_both(rest, r, b));
+        self.close(k, &[t, x])
+    }
+    /// Prints a theorem so that its statement and proof begin with the same binders and lets, which antt's kernel then reads and types once.
+    fn both(&mut self, s: &Slot, b: A, own: &[String], e: &mut Emitted) {
+        let from = s.binders.iter().rposition(|b| b.mode != Mode::Explicit).map_or(0, |k| k + 1);
+        let (mut bs, mut r, mut b): (Vec<(V, A)>, A, A) = (s.binders[from..].iter().map(|x| (x.var, x.ty)).collect(), s.result, b);
+        while let (AN::Pi(v, t, u), AN::Lam(w, c)) = (self.o.n(r), self.o.n(b)) { if v != w { break } bs.push((v, t)); (r, b) = (u, c) }
+        let head = Slot { binders: s.binders[..from].to_vec(), ..s.clone() };
+        self.sig_head(&head);
+        self.share = true;
+        self.homes.resize(self.cells.len(), (u32::MAX, 0, 0));
+        let first = loop {
+            self.keys.clear(); self.kids.clear(); self.post.clear(); self.memo.clear(); self.lets.clear(); self.letname.clear(); self.leaned.clear();
+            self.stamps += 1; self.stamp = self.stamps; self.level = 0; self.wall = (0, 0);
+            let k = self.new_key(NONE, 0, false);
+            let x = self.visit_both(&bs, r, b);
+            self.close(k, &[x]);
+            if !self.leaned.iter().any(|&s| self.meets(s, &self.hidden)) { break x }
+        };
+        self.decide();
+        let mut chain = vec![first];
+        for _ in &bs { chain.push(self.kid(*chain.last().unwrap(), 1)) }
+        let (mut stated, mut todo): (Set<u32>, Vec<u32>) = (Set::default(), chain.iter().map(|&k| self.kid(k, 0)).collect());
+        while let Some(k) = todo.pop() {
+            if k & ATOM != 0 || !stated.insert(k) { continue }
+            let key = self.keys[k as usize];
+            let skip = (!key.typed && self.o.is_optional(key.node)) as usize;
+            todo.extend(self.kids_of(k).skip(skip).map(|i| self.kids[i]));
+            if key.bound && key.states != 0 { todo.push(key.states) }
+        }
+        // The lets that only the proof needs come after all binders.
+        let (homes, mut late): (Vec<u32>, Vec<u32>) = ([0].into_iter().chain(chain[..bs.len()].iter().copied()).collect(), vec![]);
+        for h in &homes { if let Some(l) = self.lets.get_mut(h) { late.extend(l.iter().filter(|k| !stated.contains(k))); l.retain(|k| stated.contains(k)); if l.is_empty() { self.lets.remove(h); } } }
+        let names: Vec<Rc<str>> = bs.iter().map(|x| if x.0 == 0 { "_".into() } else { self.fresh_var(x.0) }).collect();
+        for proof in [false, true] {
+            let (mark, mut old) = (self.trail.len(), vec![]);
+            if proof { self.indent = 2; self.put(&lhs_of(&head)); self.put(" = ") }
+            self.put_lets(0);
+            for (k, x) in bs.iter().enumerate() {
+                if proof { self.put("λ "); self.put(&names[k]); self.put(".") } else { self.put("("); self.put(&names[k]); self.put(" : "); self.term(self.kid(chain[k], 0), TOP); self.put(") →") }
+                self.gap();
+                old.push(self.set(x.0, names[k].clone()));
+                self.put_lets(chain[k]);
+            }
+            let last = chain[bs.len()];
+            if proof && !late.is_empty() { self.lets.insert(last, std::mem::take(&mut late)); self.put_lets(last) }
+            self.term(self.kid(last, proof as usize), TOP);
+            self.unset(old); self.release(mark);
+            if proof { e.term = self.take_text(); e.term_uses = self.take_uses(own) } else { e.sig = self.take_text(); e.uses = self.take_uses(own) }
+        }
+    }
+    /// The lets of a scope. Their names stay until the caller releases them.
+    fn put_lets(&mut self, k: u32) {
+        let Some(n) = self.lets.get(&k).map(|l| l.len()) else { return };
+        let stem: Rc<str> = "s".into();
+        for i in 0..n {
+            let l = self.lets[&k][i];
+            if self.s.len() - self.line > self.indent && !self.s.ends_with('(') { self.newline() }
+            let s = self.fresh(stem.clone(), true);
+            self.put("let "); self.put(&s);
+            if let AN::Ann(..) = self.node(l) { self.put(" : "); self.term(self.kid(l, 0), TOP); self.put(" = "); self.term(self.kid(l, 1), TOP) } else {
+                let t = self.keys[l as usize].states;
+                if t != 0 { self.put(" : "); self.term(t, TOP) }
+                self.put(" = "); self.put_node(l, TOP)
+            }
+            self.put(" in");
+            self.letname.insert(l, s);
+        }
+        self.newline();
+    }
+    /// The body of a binder k, behind the lets that stand there.
+    fn body(&mut self, k: u32, b: u32, prec: Prec) {
+        if !self.has_lets(k) { return self.term(b, prec) }
+        let mark = self.trail.len();
+        self.paren(prec > TOP, |p| { p.put_lets(k); p.term(b, TOP) });
+        self.release(mark)
+    }
+    fn term(&mut self, k: u32, prec: Prec) {
+        if k & ATOM != 0 { return self.put_atom(k & !ATOM, prec) }
+        if self.bound(k) { let s = self.letname[&k].clone(); return self.put(&s) }
+        self.put_node(k, prec)
+    }
+    fn put_atom(&mut self, a: A, prec: Prec) {
+        match self.o.n(a) {
+            AN::Var(v) => { let Some(s) = self.name.get(&v).cloned() else { crate::fail!("unbound", "the variable {} is not bound", self.text(self.o.vars[v as usize].hint)) }; self.put(&s) }
+            AN::Global(g, l) => { let l = self.text(l); if l.is_empty() || self.inside.contains(self.text(g)) { self.global(g) } else { self.paren(prec > APP, |p| { p.global(g); p.put(" {"); p.put(l); p.put("}") }) } }
+            AN::Univ(l) => { let l = self.text(l); self.paren(prec > APP, |p| { p.put("Type "); p.paren(l.contains(' '), |p| p.put(l)) }) }
+            AN::Nat(n) => self.put(&self.o.nats[n as usize].to_string()),
+            AN::Dim(d) => self.put(if d == 0 { "0" } else { "1" }),
+            _ => unreachable!(),
+        }
+    }
+    /// Prints n λs from k on: `pattern` writes their names, and the lets and the body follow.
+    fn lams(&mut self, mut k: u32, n: usize, pattern: impl FnOnce(&mut Self, &[Rc<str>])) {
+        let (mark, mut ks, mut names) = (self.trail.len(), vec![], vec![]);
+        for _ in 0..n {
+            let AN::Lam(v, b) = self.node(k) else { crate::fail!("print", "a case has fewer λs than its shape has letters") };
+            let s: Rc<str> = if self.uses_var(b, v) { self.fresh_var(v) } else { "_".into() };
+            names.push(s.clone()); ks.push((k, v, s));
+            k = self.kid(k, 0);
+        }
+        pattern(self, &names);
+        let mut old = vec![];
+        for (j, v, s) in ks { old.push(self.set(v, s)); self.put_lets(j) }
+        self.term(k, TOP);
+        self.unset(old); self.release(mark)
+    }
+    /// How many λs stand side by side from k on.
+    fn lam_run(&self, k: u32) -> usize {
+        let (mut n, mut j) = (1, self.kid(k, 0));
+        while self.in_place(j) && matches!(self.node(j), AN::Lam(..)) { n += 1; j = self.kid(j, 0) }
+        n
+    }
+    fn brackets(m: Mode) -> (&'static str, &'static str) { match m { Mode::Explicit => ("(", ")"), Mode::Implicit => ("{", "}"), Mode::Inst => ("⦃", "⦄") } }
+    fn put_node(&mut self, k: u32, prec: Prec) {
+        let key = self.keys[k as usize];
+        if k == 0 { let x = self.kid(k, 0); return self.body(k, x, prec) }
+        match self.o.n(key.node) {
+            AN::App(..) => {
+                let (mut h, mut xs) = (k, vec![]);
+                loop {
+                    xs.push(self.kid(h, 1));
+                    h = self.kid(h, 0);
+                    if !self.in_place(h) || !matches!(self.node(h), AN::App(..)) { break }
+                }
+                xs.reverse();
+                self.paren(prec > APP, |p| { p.head(h); for &x in &xs { p.gap(); p.term(x, ARG) } })
+            }
+            AN::TLam(..) => self.paren(prec > TOP, |p| {
+                let (mark, mut old, mut j) = (p.trail.len(), vec![], k);
+                p.put("λ");
+                loop {
+                    let AN::TLam(v, _, b) = p.node(j) else { unreachable!() };
+                    let s = if p.uses_var(b, v) { p.fresh_var(v) } else { "_".into() };
+                    p.put(" ("); p.put(&s); p.put(" : "); p.term(p.kid(j, 0), TOP); p.put(")");
+                    old.push(p.set(v, s));
+                    let x = p.kid(j, 1);
+                    if p.has_lets(j) || !p.in_place(x) || !matches!(p.node(x), AN::TLam(..)) { break }
+                    j = x;
+                }
+                let x = p.kid(j, 1);
+                if !p.has_lets(j) && p.in_place(x) && matches!(p.node(x), AN::Lam(..)) { p.lams(x, p.lam_run(x), |p, xs| { for x in xs { p.put(" "); p.put(x) } p.put(". ") }) }
+                else { p.put(". "); p.body(j, x, TOP) }
+                p.unset(old); p.release(mark)
+            }),
+            AN::Named(..) => {
+                let (mut h, mut ms) = (key.node, vec![]);
+                loop { match self.o.n(h) { AN::App(f, _) => { ms.push(None); h = f } AN::Named(f, m, l, _) => { ms.push(Some((m, l))); h = f } _ => break } }
+                if matches!(self.o.n(h), AN::Global(g, _) if plain(self.text(g))) { ms.fill(None) }
+                self.paren(prec > APP, |p| {
+                    p.head(p.kid(k, 0));
+                    for (i, m) in ms.iter().rev().enumerate() {
+                        let x = p.kid(k, i + 1);
+                        p.gap();
+                        match *m { None => p.term(x, ARG), Some((m, l)) => { let (a, b) = Self::brackets(m); p.put(a); p.put(p.text(l)); p.put(" = "); p.term(x, TOP); p.put(b) } }
+                    }
+                })
+            }
+            AN::Lam(..) => self.paren(prec > TOP, |p| p.lams(k, p.lam_run(k), |p, xs| { p.put("λ"); for x in xs { p.put(" "); p.put(x) } p.put(". ") })),
+            AN::Pi(v, _, b) => self.paren(prec > ARROW, |p| p.binder(k, v, b, " →", TIMES, TOP)),
+            AN::Sigma(v, _, b) => self.paren(prec > TIMES, |p| p.binder(k, v, b, " ×", APP, APP)),
+            AN::Let(v, t, ..) => self.paren(prec > TOP, |p| {
+                let mark = p.trail.len();
+                let s = p.fresh_var(v);
+                if p.share && p.s.len() - p.line > p.indent && !p.s.ends_with('(') { p.newline() }
+                p.put("let "); p.put(&s);
+                if p.typed(t) { p.put(" : "); p.term(p.kid(k, 2), TOP) }
+                p.put(" = "); p.term(p.kid(k, 0), TOP); p.put(" in"); p.gap();
+                let old = vec![p.set(v, s)];
+                p.body(k, p.kid(k, 1), TOP);
+                p.unset(old); p.release(mark)
+            }),
+            AN::Ann(..) if !key.typed && self.o.is_optional(key.node) => self.term(self.kid(k, 1), prec),
+            AN::Ann(..) => self.paren(prec > TOP, |p| {
+                let mark = p.trail.len();
+                let s = p.fresh("a".into(), false);
+                p.put("let "); p.put(&s); p.put(" : "); p.term(p.kid(k, 0), TOP); p.put(" = "); p.term(p.kid(k, 1), TOP); p.put(" in "); p.put(&s);
+                p.release(mark)
+            }),
+            AN::Proj(_, l) => {
+                let x = self.kid(k, 0);
+                let bare = self.bound(x) || matches!(self.node(x), AN::Var(_) | AN::Proj(..));
+                self.paren(!bare, |p| p.term(x, TOP));
+                self.put("."); self.put(self.text(l))
+            }
+            AN::Record(ls, _) => self.paren(prec > APP, |p| {
+                p.put("record {");
+                for (i, &l) in p.list(ls).iter().enumerate() { if i > 0 { p.put(";") } p.gap(); p.put(p.text(l)); p.put(" = "); p.term(p.kid(k, i), TOP) }
+                p.put(if key.n == 0 { "}" } else { " }" })
+            }),
+            AN::Tuple(_) => { self.put("("); for i in 0..key.n as usize { if i > 0 { self.put(","); self.gap() } self.term(self.kid(k, i), TOP) } self.put(")") }
+            AN::Coe(v, l) => self.paren(prec > APP, |p| {
+                p.put("coe "); p.term(p.kid(k, 0), ARG); p.put(" "); p.term(p.kid(k, 1), ARG); p.put(" (");
+                let mark = p.trail.len();
+                let s = if p.uses_var(p.list(l)[2], v) { p.fresh_var(v) } else { "_".into() };
+                p.put(&s); p.put(". ");
+                let old = vec![p.set(v, s)];
+                p.body(k, p.kid(k, 2), TOP);
+                p.unset(old); p.release(mark);
+                p.put(")"); p.gap(); p.term(p.kid(k, 3), ARG)
+            }),
+            AN::Unfold(u, _) => self.paren(prec > TOP, |p| {
+                p.put("unfold");
+                for x in p.unfolds[&u].clone().iter() { p.gap(); p.put(x); p.uses.insert(x.clone()); }
+                p.put(" in"); p.gap();
+                p.body(k, p.kid(k, 0), TOP)
+            }),
+            AN::Elim(_, ms, _) => self.paren(prec > TOP, |p| {
+                let m = p.list(ms).len();
+                p.put("elim "); p.term(p.kid(k, 0), ARG); p.put(" as");
+                for i in 1..=m { p.gap(); p.term(p.kid(k, i), ARG) }
+                p.gap(); p.put("[");
+                for i in m + 1..key.n as usize { p.gap(); if i > m + 1 { p.put("| ") } p.term(p.kid(k, i), TOP) }
+                p.put(" ]")
+            }),
+            AN::Case(c, sh, _) => {
+                let (sh, AN::Global(c, _)) = (self.text(sh), self.o.n(c)) else { crate::fail!("print", "a case has no constructor") };
+                let b = self.kid(k, 0);
+                self.lams(b, sh.len(), |p, xs| {
+                    p.global(c);
+                    let sh = sh.as_bytes();
+                    for (i, x) in xs.iter().enumerate() {
+                        if sh[i] == b'h' { continue }
+                        p.put(" ");
+                        match xs.get(i + 1) { Some(h) if sh[i + 1] == b'h' && &**h != "_" => { p.put("("); p.put(x); p.put(" → "); p.put(h); p.put(")") } _ => p.put(x) }
+                    }
+                    p.put(" ↦ ")
+                })
+            }
+            _ => unreachable!(),
+        }
+    }
+    fn head(&mut self, h: u32) {
+        if self.in_place(h) && matches!(self.node(h), AN::Lam(..) | AN::Tuple(_) | AN::Record(..)) { crate::fail!("print", "antt can't infer the type of an application's head") }
+        self.term(h, if matches!(self.node(h), AN::Coe(..)) { ARG } else { APP })
+    }
+    fn binder(&mut self, k: u32, v: V, b: A, op: &str, left: Prec, right: Prec) {
+        if !self.uses_var(b, v) { self.term(self.kid(k, 0), left + 1); self.put(op); self.gap(); return self.body(k, self.kid(k, 1), right) }
+        let mark = self.trail.len();
+        let s = self.fresh_var(v);
+        self.put("("); self.put(&s); self.put(" : "); self.term(self.kid(k, 0), TOP); self.put(")"); self.put(op); self.gap();
+        let old = vec![self.set(v, s)];
+        self.body(k, self.kid(k, 1), right);
+        self.unset(old); self.release(mark)
+    }
+
+    /// Binders side by side. Those of one mode and type share their brackets. Their names stay until the caller releases them.
+    fn binders(&mut self, bs: &[Binder]) {
+        let mut i = 0;
+        while i < bs.len() {
+            let (b, mut j) = (&bs[i], i + 1);
+            let fv = self.info(b.ty).fv;
+            while j < bs.len() && bs[j].mode == b.mode && bs[j].ty == b.ty && !bs[i..j].iter().any(|x| self.has(fv, x.var)) { j += 1 }
+            let (l, r) = Self::brackets(b.mode);
+            if i > 0 { self.gap() }
+            self.put(l);
+            let names: Vec<Rc<str>> = bs[i..j].iter().map(|x| self.fixed(&x.name)).collect();
+            self.put(&names.join(" ")); self.put(" : "); self.root(b.ty, TOP, SIG_TREE); self.put(r);
+            for (x, s) in bs[i..j].iter().zip(names) { self.name.insert(x.var, s); }
+            i = j;
+        }
+    }
+    /// A constructor's type, which may have no let.
+    fn ctor_type(&mut self, mut t: A) {
+        let (mark, mut old) = (self.trail.len(), vec![]);
+        while let AN::Pi(v, a, b) = self.o.n(t) {
+            t = b;
+            if !self.uses_var(b, v) { self.root(a, TIMES + 1, u32::MAX); self.put(" →"); self.gap(); continue }
+            let s = self.fresh_var(v);
+            self.put("("); self.put(&s); self.put(" : "); self.root(a, TOP, u32::MAX); self.put(") →"); self.gap();
+            old.push(self.set(v, s));
+        }
+        self.root(t, TOP, u32::MAX);
+        self.unset(old); self.release(mark)
+    }
+    fn take_text(&mut self) -> String { self.line = 0; std::mem::take(&mut self.s) }
+    fn take_uses(&mut self, own: &[String]) -> Vec<String> {
+        let mut v: Vec<String> = self.uses.drain().filter(|x| x != "_" && !own.contains(x)).collect();
+        v.sort();
+        v
+    }
+    /// Finds the info of the slot's terms, and the globals in them.
+    fn survey(&mut self, s: &'a Slot) {
+        self.own = &s.name;
+        for b in &s.binders { self.info(b.ty); }
+        self.info(s.result);
+        match &s.body {
+            Body::Term(t) => { self.info(*t); }
+            Body::Record(fs) => for f in fs { self.info(f.2); },
+            Body::Data { ctors, .. } => { self.inside.insert(&s.name); for c in ctors { self.info(c.1); self.globals.insert(&c.0); } }
+            Body::Hole => {}
+        }
+        self.globals.insert(&s.name);
+        for u in &s.unfolding { self.globals.insert(u); }
+    }
+    /// A theorem's signature up to the end of its binders.
+    fn sig_head(&mut self, s: &Slot) {
+        for l in &s.levels { let l: Rc<str> = l.as_str().into(); self.take(l.clone(), l); }
+        self.indent = 4;
+        self.put(marks_of(s)); self.put("pub "); self.put(&s.name);
+        if !s.levels.is_empty() { self.put(" {"); self.put(&s.levels.join(" ")); self.put("}") }
+        self.put(" : ");
+        if !s.binders.is_empty() { self.binders(&s.binders); self.put(" →"); self.gap() }
+    }
+    /// The signature, or the whole of a data type or record, at this indentation. marks: with abbrev or unfoldable in front.
+    fn sig(&mut self, s: &Slot, pad: usize, marks: bool) {
+        let levels = &s.levels;
+        for l in levels { let l: Rc<str> = l.as_str().into(); self.take(l.clone(), l); }
+        let head = if levels.is_empty() { s.name.clone() } else { format!("{} {{{}}}", s.name, levels.join(" ")) };
+        self.indent = pad + 4;
+        let params = match &s.body { Body::Record(_) => Some(("record", s.binders.len())), Body::Data { params, .. } => Some(("data", *params)), _ => None };
+        let rest = match params {
+            Some((w, n)) => { self.put("pub "); self.put(w); self.put(" "); self.put(&head); if n > 0 { self.put(" "); self.binders(&s.binders[..n]) } &s.binders[n..] }
+            None => {
+                if marks { self.put(marks_of(s)) }
+                self.put("pub "); self.put(&head);
+                &s.binders[..]
             }
         };
-        self.drop_to(m);
-        memo.insert(e, r);
-        r
+        self.put(" : ");
+        let mark = self.trail.len();
+        if !rest.is_empty() { self.binders(rest); self.put(" →"); self.gap() }
+        self.root(s.result, TOP, SIG_TREE);
+        if params.is_none() { return }
+        self.release(mark);
+        self.put(" where");
+        match &s.body {
+            Body::Record(fs) => for (l, v, t) in fs {
+                self.indent = pad + 2; self.newline(); self.indent = pad + 6;
+                self.put("pub "); self.put(l);
+                let x = if self.free(l) && !l.starts_with(|c: char| c.is_ascii_digit()) { let l: Rc<str> = l.as_str().into(); self.take(l.clone(), l) } else { let x = self.fresh_var(*v); self.put(" as "); self.put(&x); x };
+                self.put(" : "); self.root(*t, TOP, SIG_TREE);
+                self.name.insert(*v, x);
+            },
+            Body::Data { ctors, .. } => for (c, t) in ctors {
+                self.indent = pad + 2; self.newline(); self.indent = pad + 6;
+                self.put(c); self.put(" : "); self.ctor_type(*t);
+            },
+            _ => {}
+        }
     }
+    fn clause(&mut self, lhs: &str, t: A) {
+        self.indent = 2;
+        self.put(lhs); self.put(" = ");
+        self.root(t, TOP, BODY_TREE)
+    }
+}
+fn marks_of(s: &Slot) -> &'static str {
+    if s.abbrev { if s.unfolding.is_empty() { "abbrev " } else { "unfoldable abbrev " } } else if matches!(s.kind, "thm" | "aux" | "opaque") { "" } else { "unfoldable " }
+}
+fn lhs_of(s: &Slot) -> String {
+    let mut o = s.name.clone();
+    for b in &s.binders { match b.mode { Mode::Explicit => write!(o, " {}", b.name), Mode::Implicit => write!(o, " {{{}}}", b.name), Mode::Inst => write!(o, " ⦃{}⦄", b.name) }.unwrap() }
+    o
+}
+fn declared(s: &Slot) -> Vec<String> {
+    let mut v = vec![s.name.clone()];
+    if let Body::Data { ctors, .. } = &s.body { v.extend(ctors.iter().map(|c| c.0.clone())) }
+    v
+}
+
+/// The theorems whose arguments are all written as explicit.
+pub static PLAIN: std::sync::OnceLock<Set<String>> = std::sync::OnceLock::new();
+fn plain(name: &str) -> bool { PLAIN.get().is_some_and(|p| p.contains(name)) }
+pub fn emit(o: &Out, s: &Slot, opts: &Opts) -> Emitted {
+    let explicit = plain(&s.name).then(|| { let mut s = s.clone(); for b in &mut s.binders { b.mode = Mode::Explicit } s });
+    let s = explicit.as_ref().unwrap_or(s);
+    let mut p = Printer::new(o, opts);
+    p.survey(s);
+    if let (Body::Term(b), true) = (&s.body, s.abbrev && s.unfolding.is_empty() && matches!(s.kind, "thm" | "aux")) {
+        if p.info(*b).size > BODY_TREE / 2 {
+            let mut e = Emitted { name: s.name.clone(), lean: s.lean.clone(), kind: "thm", ..Default::default() };
+            p.both(s, *b, &declared(s), &mut e);
+            return e;
+        }
+    }
+    p.sig(s, 0, true);
+    let mut e = Emitted { name: s.name.clone(), lean: s.lean.clone(), kind: s.kind, sig: p.take_text(), ..Default::default() };
+    let own = declared(s);
+    match &s.body {
+        Body::Record(_) | Body::Data { .. } => { e.kind = "data"; if own.len() > 1 { e.names = own.clone() } }
+        Body::Hole => {}
+        Body::Term(t) => {
+            let thm = matches!(s.kind, "thm" | "aux");
+            if thm { e.kind = "thm"; e.uses = p.take_uses(&own) }
+            if !s.unfolding.is_empty() { p.put("unfolding"); p.indent = 4; for u in &s.unfolding { p.gap(); p.put(u); p.uses.insert(u.clone()); } p.indent = 0; p.newline() }
+            p.clause(&lhs_of(s), *t);
+            if thm { e.term = p.take_text(); e.term_uses = p.take_uses(&own); return e }
+            e.body = p.take_text();
+        }
+    }
+    e.uses = p.take_uses(&own);
+    e
+}
+/// A mutual block of types, as one slot of kind "text".
+pub fn emit_mutual(o: &Out, ss: &[&Slot], opts: &Opts) -> Emitted {
+    let own: Vec<String> = ss.iter().flat_map(|s| declared(s)).collect();
+    let (mut text, mut uses) = (String::from("mutual"), vec![]);
+    for s in ss {
+        let mut p = Printer::new(o, opts);
+        for x in ss { p.survey(x) }
+        p.indent = 2; p.newline();
+        p.sig(s, 2, false);
+        text.push_str(&p.take_text());
+        uses.extend(p.take_uses(&own));
+    }
+    uses.sort(); uses.dedup();
+    Emitted { name: ss[0].name.clone(), lean: ss[0].lean.clone(), kind: "text", sig: text, uses, names: own, ..Default::default() }
+}
+
+fn quote(s: &str, o: &mut String) {
+    o.push('"');
+    for c in s.chars() {
+        match c { '"' => o.push_str("\\\""), '\\' => o.push_str("\\\\"), '\n' => o.push_str("\\n"), c if (c as u32) < 32 => write!(o, "\\u{:04x}", c as u32).unwrap(), c => o.push(c) }
+    }
+    o.push('"')
+}
+/// The slot's line of JSON. module_of gives the module of a global. Those of Prim need no import, so they are left out.
+pub fn json(e: &Emitted, module_of: &dyn Fn(&str) -> String) -> String {
+    let mut o = String::with_capacity(e.sig.len() + e.body.len() + e.term.len() + 300);
+    for (k, v) in [("{\"name\":", &*e.name), (",\"lean\":", &e.lean), (",\"kind\":", e.kind), (",\"sig\":", &e.sig), (",\"body\":", &e.body)] { o.push_str(k); quote(v, &mut o) }
+    if !e.term.is_empty() { o.push_str(",\"term\":"); quote(&e.term, &mut o) }
+    for (k, us) in [(",\"uses\":[", &e.uses), (",\"term_uses\":[", &e.term_uses)] {
+        o.push_str(k);
+        let mut first = true;
+        for u in us { let m = module_of(u); if m == "Prim" { continue } if !first { o.push(',') } first = false; o.push('['); quote(u, &mut o); o.push(','); quote(&m, &mut o); o.push(']') }
+        o.push(']');
+    }
+    if !e.names.is_empty() { o.push_str(",\"names\":["); for (i, n) in e.names.iter().enumerate() { if i > 0 { o.push(',') } quote(n, &mut o) } o.push(']') }
+    o.push('}');
+    o
 }

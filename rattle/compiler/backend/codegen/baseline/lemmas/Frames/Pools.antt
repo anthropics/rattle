@@ -1,286 +1,169 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Lemmas for seating the locals, one at a time.
+-- A scope's slots require the open locals' types, and no others.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.layout.specs.Errors use to_maybe
-from Rattle.limits.specs.TheConstants use MAX_OFFSET
-from Rattle.x64_backend.specs.Emits use AreFixed
-from Rattle.x64_backend.specs.Frames.Pools use
-    AreSeated, Counts, Enters, HasPools, HasPoolsUpTo, IsMember, IsNth, IsPool, IsSeat, Joins,
-    Seating, empty_pool, pool_at
-from Rattle.x64_backend.specs.Meaning use repr_from
-from Rattle.x64_backend.types use
-    frame-Repr as Repr, generic-pools-Member as Member, generic-pools-Pool as Pool,
-    generic-pools-Seat as Seat
+from Prim use omega, rw
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from Rattle.recipes.specs.Lemmas.Asking use grows_refl, grows_trans
+from Rattle.recipes.specs.Slots use AddsOnly, Grows, item_for, required
+from Rattle.recipes.specs.Types.Slots use Slots
+from Rattle.recipes.types use slots-Owner as Owner
+from Rattle.x64_backend.specs.Frames.Tables use Each, IsAmongFirst, IsOwnRepr, RequiresOpen
+from Rattle.x64_backend.specs.Labels use Holds
+from Rattle.x64_backend.specs.Statements.Inner use Rest
 from Rattle.x64_refinement.specs.Internal.Frame use
-    AreAlone, Plan, depth_after, is_pooled, may_share, members, open_repr, pool_of
-from Rattle.x64_refinement.specs.Internal.Prologue use is_open
-from Rattle.x64_refinement.specs.Lemmas.Prologue.Pools use
-    IsShared, members-suc, members-zero, rank_in, shares
-from RattleFunction.Proofs.Blocks use by_equality, by_test
-from RattleLanguage.Syntax use local_types
-from RattleLemmas.Proofs.Lists.Appending use get_elem?-push, get_elem?-push_other
-from RattleLemmas.Proofs.Lists.Hints use get_elem?_of_read
-from RattleLists.Cases use none_or_some
-from RattleOwnership.References use RefValue as Bor
+    Plan, Repr, local_repr, no_repr, open_repr, repr_of, type_repr
+from Rattle.x64_refinement.specs.Internal.Generic use is_flat
+from Rattle.x64_refinement.specs.Lemmas.Invariant use type_repr-as, unplaced_repr
+from Rattle.x64_refinement.specs.Lemmas.Tables.Reading use open_is_generic
+from RattleLanguage.Syntax use Ty, generic, local_types
+from RattleLists.Elements use still_at
+from RattleTables.Proofs.Lists use element_at, index_of, is_in_at, is_inside
+from RattleTables.Table use IsIn, scope_item
 from native.Bool use ltb
-from native.List use get_elem?, get_elem?-eq-none, length, length-append
+from native.List use get_elem?
 from std.Bool use false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use Option, none, none as None, some, some as Some
+from std.Option use some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
-mod _ {A : Type 0} where
-  old_or_new : (items : List A) (last : A) (i : ℕ)
-      → (get_elem? (items ++ [ last ]) i ≡ get_elem? items i)
-        ⊎ ((i ≡ length items) × (get_elem? (items ++ [ last ]) i ≡ Some last))
-  old_or_new [] _ zero = inr (refl, refl)
-  old_or_new [] _ (suc _) = inl refl
-  old_or_new (_ ∷ _) _ zero = inl refl
-  old_or_new (_ ∷ rest) last (suc i) = elim (old_or_new rest last i) [
-    | inl is_old ↦ inl is_old
-    | inr (is_end, is_last) ↦ inr (ap suc is_end, is_last)
-  ]
-
-pub written_open :
-    (repr : Repr) (term : ℕ) → repr_from repr ≡ open_repr term → repr ≡ Repr.Open term
-written_open (Repr.Open _) _ same = ap Repr.Open (cc only same)
-written_open _ _ never = absurd (cc only never)
-
-pub none_are_seated : AreSeated [] []
-none_are_seated = record {
-  are_few = omega only;
-  are_counted = λ _. omega only;
-  have_pools = λ _ _ never. absurd (cc only never);
+pub requires_nothing : {Has : Repr → Type 0} (slots : Slots)
+    → ((term : ℕ) → ¬ Has (open_repr term))
+    → RequiresOpen Has slots slots
+requires_nothing slots never = record {
+  grows = grows_refl slots;
+  each = λ term has. absurd (never term has);
+  only = λ _ is_in. inr is_in;
 }
 
-mod _ {seats : List (Option Seat)} {pools : List Pool} (old : AreSeated seats pools)
-    (has_room : length seats < MAX_OFFSET) where
-  pub seated_alone : AreSeated (seats ++ [ None ]) pools
-  seated_alone =
-      let grows = length-append seats [ None ] in
-      record {
-        are_few = omega only (grows, has_room);
-        are_counted = λ term. omega only (grows, old.are_counted term);
-        have_pools = λ local seat found. elim (old_or_new seats None local) [
-          | inl is_old ↦ old.have_pools local seat (sym is_old ∙ found)
-          | inr (_, is_last) ↦ absurd (cc only (found, is_last))
-        ];
-      }
+in_snoc : (list : List ℕ) (last it : ℕ) → IsIn it (list ++ [ last ]) → (it ≡ last) ⊎ IsIn it list
+in_snoc [] _ _ is_in = is_in
+in_snoc (_ ∷ _) _ _ (inl is_first) = inr (inl is_first)
+in_snoc (_ ∷ rest) last it (inr is_in) = elim (in_snoc rest last it is_in) [
+  | inl is_last ↦ inl is_last
+  | inr is_later ↦ inr (inr is_later)
+]
 
-  pub seated_in : (new : List Pool) (term local : ℕ)
-      → Enters pools new term local
-      → AreSeated (seats ++ [ Some (record { term = term; rank = (pool_at pools term).size }) ]) new
-  seated_in new term _ enters =
-      let last : Option Seat = Some (record { term = term; rank = (pool_at pools term).size }) in
-      let grows = length-append seats [ last ] in
-      let size_of = λ (all : List Pool) (other : ℕ). (pool_at all other).size in
-      let sizes : (other : ℕ)
-          → (size_of pools other ≤ size_of new other)
-            × (size_of new other ≤ size_of pools other + 1) =
-        λ other.
-          by_equality other term (λ same. rw same (omega only enters.counts.0))
-            λ differs. omega only (ap (λ (it : Pool). it.size) (enters.others other differs)) in
-      record {
-        are_few = omega only (grows, has_room);
-        are_counted = λ other. omega only (grows, old.are_counted other, sizes other);
-        have_pools = λ local seat found. elim (old_or_new seats last local) [
-          | inl is_old ↦
-              omega only
-                (old.have_pools local seat (sym is_old ∙ found), enters.grows, sizes seat.term)
-          | inr (_, is_last) ↦
-              let same : seat ≡ record { term = term; rank = (pool_at pools term).size } =
-                cc only (found, is_last) in
-              rw same (enters.grows.0, omega only enters.counts.0)
-        ];
-      }
+pub requires_one : {old new : Slots} (repr : Repr) (term : ℕ)
+    → repr ≡ open_repr term
+    → Grows old new
+    → AddsOnly term (required old) (required new)
+    → IsIn term (required new)
+    → RequiresOpen (λ it. repr ≡ it) old new
+requires_one {old} {new} _ term is_term grows adds has = record {
+  grows = grows;
+  each = λ other is_other.
+      let same : term ≡ other = cc only (sym is_term ∙ is_other) in
+      subst (λ it. IsIn it (required new)) same has;
+  only = λ other is_in. elim adds [
+    | inl same ↦ inr (subst (IsIn other) same is_in)
+    | inr longer ↦ elim (in_snoc (required old) term other (subst (IsIn other) longer is_in)) [
+      | inl same ↦ inl (is_term ∙ ap open_repr (sym same))
+      | inr was_in ↦ inr was_in
+    ]
+  ];
+}
 
-pub one_longer : (old new : Seating) (local : ℕ) (term : Option ℕ)
-    → Joins old new local term
-    → length new.seats ≡ suc (length old.seats)
-one_longer old _ _ None joins = rw (joins.0, length-append) omega
-one_longer old _ _ (Some _) joins = rw (joins.0, length-append) omega
+pub requires_both : {First Rest Both : Repr → Type 0} {a b c : Slots}
+    → RequiresOpen First a b
+    → RequiresOpen Rest b c
+    → ((it : Repr) → Both it → First it ⊎ Rest it)
+    → ((it : Repr) → First it ⊎ Rest it → Both it)
+    → RequiresOpen Both a c
+requires_both first rest split join = record {
+  grows = grows_trans first.grows rest.grows;
+  each = λ term has. elim (split _ has) [
+    | inl early ↦ rest.grows.required term (first.each term early)
+    | inr late ↦ rest.each term late
+  ];
+  only = λ term is_in. elim (rest.only term is_in) [
+    | inl late ↦ inl (join _ (inr late))
+    | inr was_in ↦ elim (first.only term was_in) [
+      | inl early ↦ inl (join _ (inl early))
+      | inr before ↦ inr before
+    ]
+  ];
+}
+
+pub requires_next : (plan : Plan) (local next : ℕ) {a b c : Slots}
+    → next ≡ local + 1
+    → RequiresOpen (IsAmongFirst plan local) a b
+    → RequiresOpen (λ it. local_repr plan local ≡ it) b c
+    → RequiresOpen (IsAmongFirst plan next) a c
+requires_next plan local _ is_next first rest =
+    requires_both first rest
+      (λ it (own, is_inside, has_repr).
+        (elim (ltb own local)
+            as (λ test.
+              ltb own local ≡ test → IsAmongFirst plan local it ⊎ (local_repr plan local ≡ it)) [
+                | true ↦ λ is_earlier. inl (own, grind_qf only is_earlier, has_repr)
+                | false ↦ λ is_last.
+                    inr (
+                      ap (local_repr plan) (grind_qf only (is_last, is_inside, is_next)) ∙ has_repr)
+              ])
+          refl)
+      λ _. elim [
+        | inl (own, is_inside, has_repr) ↦ (own, omega only (is_inside, is_next), has_repr)
+        | inr has_repr ↦ (local, omega only is_next, has_repr)
+      ]
+
+flat_if_covered : (shapes : _) (ty : Ty) → ¬ (repr_of shapes ty ≡ no_repr) → is_flat ty ≡ true
+flat_if_covered _ (Ty.array _ _) never = absurd (never refl)
+flat_if_covered _ (Ty.simd _ _) never = absurd (never refl)
+flat_if_covered _ (Ty.named _) never = absurd (never refl)
+flat_if_covered _ (Ty.maybe_uninit _) never = absurd (never refl)
+flat_if_covered _ _ _ = refl
 
 mod _ (plan : Plan) where
-  empty_at : (term count : ℕ) → members plan term count ≡ 0 → IsPool plan term count empty_pool
-  empty_at _ _ is_empty = record {
-    size = sym is_empty;
-    first = λ never. absurd (omega only never);
-    second = λ never. absurd (omega only never);
-  }
+  repr_at : (local : ℕ) (ty : Ty)
+      → get_elem? (local_types plan.f) local ≡ some ty
+      → type_repr plan local ≡ repr_of plan.shapes ty
+  repr_at local _ is_at = rw (still_at (local_types plan.f) plan.spare local is_at)
 
-  no_members : AreAlone plan → (term count : ℕ) → members plan term count ≡ 0
-  no_members _ term zero = members-zero plan term
-  no_members alone term (suc local) = elim (members-suc plan term local) [
-    | inl (is_in, _) ↦ absurd (cc only (is_in, alone local))
-    | inr (_, same) ↦ same ∙ no_members alone term local
-  ]
+  pub locals_are_flat :
+      ((local : ℕ) → ¬ (type_repr plan local ≡ no_repr))
+      → (ty : Ty) → IsIn ty (local_types plan.f)
+      → is_flat ty ≡ true
+  locals_are_flat have_reprs ty is_in =
+      let (local, is_at) = index_of (local_types plan.f) ty is_in in
+      flat_if_covered plan.shapes ty λ lacks. have_reprs local (repr_at local ty is_at ∙ lacks)
 
-  pub has_no_pools : AreAlone plan → HasPools plan (record { seats = []; pools = [] })
-  has_no_pools alone = record {
-    seats = alone;
-    pools = λ term. empty_at term _ (no_members alone term _);
-  }
+  pub is_own_repr : (ty : Ty)
+      → 0 < plan.room
+      → IsIn ty (plan.f.result ∷ local_types plan.f)
+      → IsOwnRepr plan (repr_of plan.shapes ty)
+  is_own_repr _ _ (inl is_result) = inl (ap (repr_of plan.shapes) (sym is_result))
+  is_own_repr ty has_room (inr is_in) =
+      let (local, is_at) = index_of (local_types plan.f) ty is_in in
+      inr (local, is_inside (local_types plan.f) local is_at,
+        unplaced_repr plan local (inl (omega only has_room)) ∙ repr_at local ty is_at)
 
-  pub is_out : (local : ℕ) → ((term : ℕ) → ¬ (IsShared plan local term)) → none ≡ pool_of plan local
-  is_out local never = elim (none_or_some (pool_of plan local)) [
-    | inl has_none ↦ sym has_none
-    | inr (term, has_one) ↦ absurd (never term (shares plan local term has_one))
-  ]
+  pub is_own_type : (term : ℕ)
+      → IsOwnRepr plan (open_repr term)
+      → IsIn (generic term) (plan.f.result ∷ local_types plan.f)
+  is_own_type term (inl is_result) =
+      inl (sym (open_is_generic plan.shapes plan.f.result term is_result))
+  is_own_type term (inr (local, exists, has_repr)) =
+      let (ty, is_at) = element_at (local_types plan.f) local exists in
+      inr (
+        is_in_at (local_types plan.f) local (
+          is_at
+          ∙ ap some (
+              open_is_generic plan.shapes ty term (
+                sym (repr_at local ty is_at)
+                ∙ type_repr-as plan local _ has_repr λ never. cc only never))))
 
-  pub is_in : (local term : ℕ) → IsShared plan local term → some term ≡ pool_of plan local
-  unfolding pool_of
-  is_in local _ it =
-      let may : may_share plan local ≡ true =
-        grind_qf only (it.no_room, it.is_variable, it.no_spare) in
-      rw (may, it.is_open)
+pub each_in_front : {A : Type 0} (Holds : A → Type 0) (front : List A) (last : A)
+    → Each Holds (front ++ [ last ])
+    → Each Holds front × Holds last
+each_in_front _ [] _ each = (tt, each.0)
+each_in_front Holds (_ ∷ rest) last each =
+    let later = each_in_front Holds rest last each.1 in ((each.0, later.0), later.1)
 
-  pub past_header : (count : ℕ) → 16 ≤ depth_after plan count
-  unfolding depth_after
-  past_header zero = omega only
-  past_header (suc count) = omega only (past_header count)
-
-  pub alone_with_room : 0 < plan.room → AreAlone plan
-  alone_with_room has_room local = sym (is_out local λ _ it. omega only (has_room, it.no_room))
-
-  pub alone_if_fixed : AreFixed plan → AreAlone plan
-  alone_if_fixed are_fixed local =
-      sym (is_out local λ _ it. cc only (sym (ap is_open it.is_open) ∙ are_fixed local))
-
-  pub none_yet : HasPoolsUpTo plan 0 (record { seats = []; pools = [] })
-  none_yet = record {
-    seats = λ _ never. absurd (omega only never);
-    pools = λ term. empty_at term 0 (members-zero plan term);
-  }
-
-  still_a_pool : (term count : ℕ) (pool : Pool)
-      → IsPool plan term count pool
-      → ¬ (pool_of plan count ≡ some term)
-      → IsPool plan term (suc count) pool
-  still_a_pool term count _ old is_out = record {
-    size = elim (members-suc plan term count) [
-      | inl (is_in, _) ↦ absurd (is_out is_in)
-      | inr (_, same) ↦ old.size ∙ sym same
-    ];
-    first = old.first;
-    second = old.second;
-  }
-
-  a_larger_pool : (term count : ℕ) (old new : Pool)
-      → IsPool plan term count old
-      → pool_of plan count ≡ some term
-      → Counts old new count
-      → IsPool plan term (suc count) new
-  a_larger_pool term count old new was is_in (is_size, is_first, is_second) =
-      let is_nth : IsNth plan term count old.size =
-        (is_in, (rank_in plan count _ is_in).0 ∙ sym was.size) in
-      record {
-        size = elim (members-suc plan term count) [
-          | inl (_, grows) ↦ omega only (is_size, was.size, grows)
-          | inr (is_out, _) ↦ absurd (is_out is_in)
-        ];
-        first = λ _.
-            by_equality old.size 0
-              (λ is_empty.
-                let same : new.first ≡ count = grind_qf only (is_first, is_empty) in
-                rw (same, ← is_empty) is_nth)
-              λ has_some.
-                let same : new.first ≡ old.first = grind_qf only (is_first, has_some) in
-                rw same (was.first (omega only has_some));
-        second = λ has_two.
-            by_equality old.size 1
-              (λ has_one.
-                let same : new.second ≡ count = grind_qf only (is_second, has_one) in
-                rw (same, ← has_one) is_nth)
-              λ has_more.
-                let same : new.second ≡ old.second = grind_qf only (is_second, has_more) in
-                rw same (was.second (omega only (has_more, has_two, is_size)));
-      }
-
-  seats_after : (seats : List (Option Seat)) (last : Option Seat)
-      → ((local : ℕ) → local < length seats → IsSeat plan local (get_elem? seats local))
-      → IsSeat plan (length seats) (Some last)
-      → (local : ℕ) → local < suc (length seats)
-      → IsSeat plan local (get_elem? (seats ++ [ last ]) local)
-  seats_after seats last old is_seat local is_inside =
-      by_equality local (length seats)
-        (λ same. rw (get_elem?-push seats last local (sym same), same) is_seat)
-        λ differs.
-          let is_old : local < length seats = omega only (is_inside, differs) in
-          rw (get_elem?-push_other seats last local differs) (old local is_old)
-
-  pub one_more : (old new : Seating) (term : Option ℕ)
-      → HasPoolsUpTo plan (length old.seats) old
-      → Joins old new (length old.seats) term
-      → to_maybe term ≡ pool_of plan (length old.seats)
-      → HasPoolsUpTo plan (suc (length old.seats)) new
-  one_more old _ None so_far (has_seats, has_pools) is_out = record {
-    seats = rw has_seats (seats_after old.seats None so_far.seats (sym is_out));
-    pools = λ term.
-        rw has_pools (still_a_pool term _ _ (so_far.pools term) λ is_in. cc only (is_in, is_out));
-  }
-  one_more old _ (Some own) so_far (has_seats, enters) is_in = record {
-    seats = rw has_seats (
-        seats_after old.seats _ so_far.seats
-          (sym is_in, (rank_in plan _ _ (sym is_in)).0 ∙ sym (so_far.pools own).size));
-    pools = λ term.
-        by_equality term own
-          (λ same. rw same (a_larger_pool own _ _ _ (so_far.pools own) (sym is_in) enters.counts))
-          λ differs. rw (enters.others term differs) (
-            still_a_pool term _ _ (so_far.pools term)
-              λ also_in. differs (cc only (is_in, also_in)));
-  }
-
-  pub all_seated : (it : Seating)
-      → length it.seats ≡ length (local_types plan.f)
-      → HasPoolsUpTo plan (length it.seats) it
-      → HasPools plan it
-  all_seated it count so_far = record {
-    seats = λ local. elim (none_or_some (pool_of plan local)) [
-      | inr (term, is_in) ↦
-          so_far.seats local (omega only (count, (shares plan local term is_in).is_variable))
-      | inl is_out ↦
-          by_test (ltb local (length it.seats))
-            (λ inside. so_far.seats local (grind_qf only inside))
-            λ past. rw (get_elem?-eq-none it.seats {n = local} (grind_qf only past)) is_out
-    ];
-    pools = rw (← count) so_far.pools;
-  }
-
-  pub has_no_pool : (local : ℕ) → pool_of plan local ≡ none → is_pooled plan local ≡ false
-  has_no_pool local is_out = ap (ltb 2) (rank_in plan local _ is_out).1
-
-  mod _ (it : Seating) (has : HasPools plan it) (local : ℕ) (seat : Seat)
-      (found : get_elem? it.seats local ≡ Some (Some seat)) where
-    is_nth : IsNth plan seat.term local seat.rank
-    is_nth = subst (IsSeat plan local) found (has.seats local)
-
-    pub pool_is_small : (pool_at it.pools seat.term).size < 3 → is_pooled plan local ≡ false
-    pool_is_small is_small =
-        grind_qf only (is_small, (rank_in plan local _ is_nth.0).1, (has.pools seat.term).size)
-
-    pub is_member : (member : Member)
-        → (member.seat ≡ seat) × (member.pool ≡ pool_at it.pools seat.term)
-        → 2 < member.pool.size
-        → IsMember plan local member
-    is_member member (is_seat, is_pool) has_three =
-        let pool = has.pools seat.term in
-        let is_large : 2 < (pool_at it.pools seat.term).size = rw (← is_pool) has_three in
-        let first = pool.first (omega only is_large) in
-        let second = pool.second (omega only is_large) in
-        record {
-          term = rw is_seat is_nth.0;
-          rank = rw is_seat is_nth.1;
-          size = rw is_pool ((rank_in plan local _ is_nth.0).1 ∙ sym pool.size);
-          first = rw is_pool (record { same_pool = first.0 ∙ sym is_nth.0; has_rank = first.1 });
-          second = rw is_pool (record { same_pool = second.0 ∙ sym is_nth.0; has_rank = second.1 });
-        }
-
-  pub member_is_pooled : (local : ℕ) (member : Member)
-      → IsMember plan local member
-      → 2 < member.pool.size
-      → is_pooled plan local ≡ true
-  member_is_pooled _ _ it has_three = grind_qf only (it.size, has_three)
+pub is_that_scope : (function id : ℕ) (owner : Owner)
+    → item_for function owner ≡ scope_item id
+    → owner ≡ Owner.Scope id
+is_that_scope _ _ Owner.Function never = absurd (cc only never)
+is_that_scope _ _ (Owner.Scope _) same = cc only same

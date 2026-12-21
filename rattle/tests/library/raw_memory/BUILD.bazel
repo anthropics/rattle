@@ -1,127 +1,79 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
+//! What safe code does with a pointer's address.
 
-# Don't regenerate the output with the compiler that it tests.
-program_test(
-    name = "raw_memory",
-    srcs = ["raw_memory.rt"],
-    output = "raw_memory.stdout",
-    # It owes goals, and has no proofs.
-    proved = False,
-    root = "raw_memory.rt",
-    deps = ["//library/std"],
-)
+use std::cell::{Cell, UnsafeCell};
+use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ptr::{self, NonNull};
 
-program_test(
-    name = "more",
-    srcs = ["more.rt"],
-    output = "more.stdout",
-    # It follows raw pointers, and has no proofs.
-    proved = False,
-    root = "more.rt",
-    deps = ["//library/std"],
-)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct Link(Option<NonNull<u32>>);
 
-program_test(
-    name = "boxed_room",
-    srcs = ["boxed_room.rt"],
-    output = "boxed_room.stdout",
-    # It owes goals, and has no proofs.
-    proved = False,
-    root = "boxed_room.rt",
-    deps = ["//library/std"],
-)
+#[derive(Debug, Default)]
+struct Node {
+    value: UnsafeCell<u8>,
+    next: *mut Node,
+    previous: *const Node,
+}
 
-program_test(
-    name = "in_constants",
-    srcs = ["in_constants.rs"],
-    const_eval = True,
-    output = "in_constants.stdout",
-    # It owes goals, and has no proofs.
-    proved = False,
-    root = "in_constants.rs",
-    deps = ["//library/std"],
-)
+fn link(address: usize) -> Link {
+    Link(NonNull::new(ptr::without_provenance_mut(address)))
+}
 
-program_test(
-    name = "addresses",
-    srcs = ["addresses.rs"],
-    output = "addresses.stdout",
-    root = "addresses.rs",
-    deps = ["//library/std"],
-)
+fn compared() {
+    let (low, high) = (link(8), link(12));
+    println!("{} {} {:?} {:?}", low == link(8), low == high, low.cmp(&high), high.partial_cmp(&low));
+    println!("{}", HashSet::from([low, high, link(8), link(0)]).len());
 
-program_test(
-    name = "unchecked",
-    srcs = ["unchecked.rs"],
-    output = "unchecked.stdout",
-    # It owes goals, and has no proofs.
-    proved = False,
-    root = "unchecked.rs",
-    deps = ["//library/std"],
-)
+    let mut number = 0u32;
+    println!("{}", NonNull::from_ref(&number) == NonNull::from_mut(&mut number));
 
-program_test(
-    name = "rooms",
-    srcs = ["rooms.rt"],
-    const_eval = True,
-    optimize_too = True,
-    output = "rooms.stdout",
-    # It has forms that proofs don't support yet.
-    proved = False,
-    root = "rooms.rt",
-    deps = ["//library/std"],
-)
+    let (mut one, mut other) = (DefaultHasher::new(), DefaultHasher::new());
+    ptr::hash(ptr::without_provenance::<u32>(8), &mut one);
+    low.0.unwrap().hash(&mut other);
+    println!("{}", one.finish() == other.finish());
+}
 
-program_test(
-    name = "kept",
-    srcs = ["kept.rt"],
-    output = "kept.stdout",
-    root = "kept.rt",
-    deps = ["//library/std"],
-)
+/// How many answers differ from a search's.
+fn wrong_offsets<T>() -> usize {
+    let mut wrong = 0;
+    for align in [1, 2, 4, 8, 16, 64] {
+        for address in 0..70 {
+            let found = (0..align).find(|steps| (address + steps * size_of::<T>()) % align == 0);
+            if ptr::without_provenance::<T>(address).align_offset(align)
+                != found.unwrap_or(usize::MAX)
+            {
+                wrong += 1;
+            }
+        }
+    }
+    wrong
+}
 
-program_test(
-    name = "every_size",
-    srcs = ["every_size.rt"],
-    interpret = False,
-    optimize_too = True,
-    output = "every_size.stdout",
-    # It owes goals, and has no proofs.
-    proved = False,
-    root = "every_size.rt",
-    deps = ["//library/std"],
-)
+fn aligned() {
+    let whole = wrong_offsets::<()>() + wrong_offsets::<u8>() + wrong_offsets::<u32>();
+    let odd = wrong_offsets::<[u8; 3]>()
+        + wrong_offsets::<[u16; 7]>()
+        + wrong_offsets::<[u64; 12]>();
+    println!("{whole} {odd} {}", ptr::without_provenance::<[u8; 3]>(2).align_offset(1 << 63));
+    println!("{:?}", ptr::without_provenance_mut::<u8>(0x47).map_addr(|address| address & !7));
+}
 
-program_test(
-    name = "large_unaligned",
-    srcs = ["large_unaligned.rt"],
-    output = "large_unaligned.stdout",
-    # It owes goals, and has no proofs.
-    proved = False,
-    root = "large_unaligned.rt",
-    deps = ["//library/std"],
-)
+fn cells() {
+    let node = Node {
+        value: UnsafeCell::from(3),
+        ..Node::default()
+    };
+    println!("{node:?} {}", UnsafeCell::raw_get(ptr::from_ref(&node.value)).is_null());
 
-program_test(
-    name = "boxed_arrays",
-    srcs = ["boxed_arrays.rs"],
-    # Its arrays are too large for the interpreter.
-    interpret = False,
-    output = "boxed_arrays.stdout",
-    proved = False,
-    root = "boxed_arrays.rs",
-    deps = ["//library/std"],
-)
+    let cell = Cell::new(1u16);
+    println!("{}", ptr::addr_eq(cell.as_ptr(), ptr::from_ref(&cell)));
+}
 
-program_test(
-    name = "constants",
-    srcs = ["constants.rs"],
-    const_eval = True,
-    output = "constants.stdout",
-    proved = False,
-    root = "constants.rs",
-    deps = ["//library/std"],
-)
+fn main() {
+    compared();
+    aligned();
+    cells();
+}

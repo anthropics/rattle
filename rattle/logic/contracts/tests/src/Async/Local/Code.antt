@@ -1,185 +1,229 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Clients of the library, in MIR.
-mod Code {𝓁} where
-from Prim.Native.Nat use ℕ
-from RattleContractsTests.Async.Futures.Code use future_trait, poll_type, polled_terms
-from RattleContractsTests.Async.Library.Code {𝓁} use
-    bump_drop_id, bump_id, bump_poll_id, bump_type, byte, double_drop_id, double_id, double_poll_id,
-    double_type, items_drop_id, items_id, items_resume_id, items_type, select_drop_id, select_id,
-    select_poll_id, select_type, slice_type, step_type, then_drop_id, then_id, then_poll_id,
-    then_type
-from RattleContractsTests.Async.Tasks.Code use context_definition, context_type, waker_type
-from RattleLanguage.Syntax use
-    Body, Function, Impl, Local, Statement, TypeDefinition, abort, add, arm, array, binary, bool,
-    call, constant, construct, copy, extract, function, generic, impl_term, int, known, load, loop,
-    lt, method, named, named_term, non_null, operand, otherwise, return, skip, store, strict, sub,
-    switch, type_term, u32, unit, user_abort, variant_of, with_storage, ◌⨾◌
+-- The proof of `drive`, for any future. It gives that future's `ensures` or its `canceled`.
+mod Drive {𝓁} where
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌
+from RattleAssertions.Assertion {𝓁} use Resources, ◌∗◌
+from RattleAssertions.Shares use whole
+from RattleContracts.Bounds {𝓁} use the_method
+from RattleContracts.Crate {𝓁} use Exports, Implements, Sees, known_from, no_exports, ◌and◌
+from RattleContracts.Steps {0, 𝓁} use implementing, invoking_method, leaving
+from RattleContracts.Witness {𝓁} use Covers, fended, offers_enter
+from RattleContractsTests.Async.Futures.Contracts {𝓁} use
+    Future, cancel_contract, context_of, context_twice, context_with, fcontext, finished, not_ready,
+    poll_contract, poll_of, polled, polling, ready_with, unfinished, waker_of
+from RattleContractsTests.Async.Library.Interface {𝓁} use
+    FutureType, a_u8, as_arguments, async_exports, future_bounds
+from RattleContractsTests.Async.Library.Lemmas {𝓁} use has_pin, u8_result
+from RattleContractsTests.Async.Local.Code {𝓁} use drive, idle_waker_types
+from RattleContractsTests.Async.Tasks.Code use waker_type
+from RattleCoroutines.Calling {𝓁} use calling_pinned
+from RattleIntegers.Integer use ltb_ℤ, pos
+from RattleLanguage.Layout use Layout, arrange, is_supported, layout_of, layout_within, shape_from
+from RattleLanguage.Layout.Rules use arrangement_of
+from RattleLanguage.Layout.Scalars use unit_layout
+from RattleLanguage.Layout.Shapes use tags_differ
+from RattleLanguage.Options use bind, traverse
+from RattleLanguage.Proofs.Options use only_if_found
+from RattleLanguage.Syntax use u8
+from RattleLanguage.Types use no_args
+from RattleLanguage.Value use Pointer, Value
 from RattleLanguageTests.Layouts use enum
-from RattleMachineTests.Build use at, fn, generic_fn, over, word, ◌≔◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from RattleOwnership.Alive {𝓁} use alive
+from RattleOwnership.Builtin {𝓁} use HasBuiltins
+from RattleOwnership.Formula {𝓁} use Formula, feither, fown, fpoints, ftrue
+from RattleOwnership.Formula.Binders use fgiven, fsome
+from RattleOwnership.Lifetime use Lifetime
+from RattleOwnership.Meaning {𝓁} use mean
+from RattleOwnership.Model use Model, nil
+from RattleOwnership.Name {𝓁} use concrete_of, nothing
+from RattleOwnership.Needs use Needs
+from RattleOwnership.Place {𝓁} use room
+from RattleOwnership.Place.Pin {𝓁} use pinned_place
+from RattleOwnership.Proofs.Lifetime use ⊑_parent, ⊑_trans
+from RattleOwnership.Setting {𝓁} use
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+from RattleOwnership.Stored.Meaning {𝓁} use no_type
+from RattleOwnership.Stored.World {𝓁} use ◌⇛◌
+from RattleOwnership.Tokens use Token
+from RattleOwnership.Values use
+    HasLayout, HasVariants, int_type, layout_for, layout_if_any, or_else, shape_for, type_align,
+    type_size
+from RattleSep.Places.Laws {𝓁} use points_room
+from RattleSep.Places.Typing use declared_variants, has_layout_if, structure_of
+from RattleSep.Statements.Accesses {𝓁} use releasing, reserving, storing
+from RattleSep.Statements.Steps {𝓁} use
+    assigning, branching, computing, looping, repeating, returning, rewriting, switching
+from RattleSep.Statements.Symbolic use by_witness
+from RattleSpecs.Bounds {𝓁} use AllSatisfied
+from RattleSpecs.Contract {𝓁} use the_logic
+from RattleSpecs.Forms.Picking {0, 𝓁} use Contract, contract, row_of
+from RattleSpecs.Proofs.SepAssertion {𝓁} use assoc', itself, mono, ◌⨾◌
+from RattleSpecs.Proofs.SepDerived {𝓁} use either, on_left, on_right
+from RattleSpecs.Proofs.SepObtaining use obtain
+from RattleSpecs.Proofs.SepQuantifiers use choosing, give
+from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, cases, finish, have, update, ◌>>=◌, ◌>>◌
+from RattleTypes.Builtin.Owned {𝓁} use place_in
+from RattleTypes.Lifetime use ⊑_meet, ⊑_refl
+from RattleTypes.Pin {𝓁} use pin
+from RattleTypes.Rules.Borrows {𝓁} use
+    begin_lifetime, end_lifetime, fracture, lend, take_back, within
+from RattleTypes.Rules.Ownership {𝓁} use pack_shared_empty
+from RattleTypes.Setting {𝓁} use lender
+from std.Bool use false, true, ◌&&◌
+from std.List use [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-abbrev pub drive_id : ℕ
-drive_id = 1190
+abbrev pub drive_contract : Future → Needs → Contract
+drive_contract F needs =
+    contract [ concrete_of F.self, int_type u8 ] (poll_of F.output)
+      (Model × Value × (retries : ℕ) × retries < 256) (λ g. [ g.1, a_u8 g.2 ]) (λ _. needs)
+      (λ _. F.lasts) (λ g. fown F.self (unfinished g.0 nil) g.1)
+      λ g result.
+        feither (fgiven (result ≡ not_ready F.output) (fended (F.canceled g.0)))
+          (fsome ((v : Value) × (result ≡ ready_with F.output v)) λ z. F.ensures g.0 z.0)
 
-abbrev pub byte_drop_id : ℕ
-byte_drop_id = 1191
-
-abbrev pub races_id : ℕ
-races_id = 1192
-
-abbrev pub doubles_id : ℕ
-doubles_id = 1193
-
-abbrev pub generates_id : ℕ
-generates_id = 1194
-
--- A waker that does nothing.
---
---     struct Waker;  struct Context<'a>(&'a Waker);
-abbrev pub idle_waker_types : List (ℕ × TypeDefinition)
-idle_waker_types = [ (waker_type, enum [ [] ]), (context_type, context_definition) ]
-
-abbrev pub drop_for_byte : Impl
-drop_for_byte = record {
-  trait = 0;
-  generics = over 0 [ type_term byte ];
-  parts = [ 0 ];
-  constants = [];
-  methods = [ (byte_drop_id, []) ];
+abbrev pub idle_waker : Exports
+idle_waker = record no_exports {
+  types = idle_waker_types;
+  definitions = [ (waker_type, λ _. record no_type { lent = λ _ _ _. ftrue }) ];
 }
 
---     fn drive<F: Future<Output = T> + Drop, T>(future: F, retries: u8) -> Poll<T> {
---         let (cx, mut future, mut i) = (Context(&Waker), pin!(future), 0);
---         loop {
---             let polled = future.poll(&cx);
---             if polled.is_ready() || i >= retries { return polled }
---             i += 1;
---         }
---     }
---
--- 0 = F, 1 = F: Future, 2 = F: Drop, 3 = T, 4 = Poll<T>
-abbrev pub drive : Function
-drive =
-    generic_fn (over 4 [ named_term poll_type [ 3 ] ]) [ generic 0, byte ] (generic 4)
-      [ non_null, non_null, generic 4, byte, named context_type, int u32, bool, unit ]
-      λ future retries cx pinned polled i context which again nothing.
-        let done =
-          call nothing (method (known 2) 0 0 []) [ copy pinned ] ⨾ return (copy polled) ⨾ skip in
-        with_storage cx (named context_type) (
-          with_storage pinned (generic 0) (
-            context ≔ construct (named context_type) 0 [ copy cx ]
-            ⨾ store (at cx (named context_type)) (copy context)
-            ⨾ store (at pinned (generic 0)) (copy future)
-            ⨾ i ≔ operand (constant byte 0)
-            ⨾ loop (
-                call polled (method (known 1) future_trait 0 []) [ copy pinned, copy cx ]
-                ⨾ which ≔ variant_of (copy polled)
-                ⨾ switch (copy which) (arm [ 1 ] done (otherwise skip))
-                ⨾ again ≔ binary lt byte (copy i) (copy retries)
-                ⨾ Statement.cond (copy again)
-                    (i ≔ binary (add strict) byte (copy i) (constant byte 1) ⨾ skip) done
-                ⨾ skip)
-            ⨾ skip)
-          ⨾ skip)
-        ⨾ skip
+abbrev fcontext_place : Pointer → Formula
+fcontext_place cx = fpoints context_of whole cx (context_with cx)
 
-abbrev or_zero : (polled which n : Local) (rest : Body) → Body
-or_zero polled which n rest =
-    which ≔ variant_of (copy polled)
-    ⨾ switch (copy which) (
-        arm [ 1 ] (n ≔ extract (copy polled) 1 0 ⨾ skip)
-          (otherwise (n ≔ operand (constant byte 0) ⨾ skip)))
-    ⨾ rest
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃builtins : HasBuiltins⦄ ⦃library : Sees async_exports⦄
+    (wakers : Sees idle_waker) where
+  waker_shape :
+      HasLayout waker_of → ((shape_for waker_of).size ≡ 0) × ((shape_for waker_of).align ≡ 1)
+  waker_shape h =
+      let D = S.declarations in
+      let K = known_from wakers in
+      let is_declared = K.has_types waker_type (enum [ [] ]) refl in
+      let declared : HasVariants waker_of false [ [] ] =
+        declared_variants is_declared no_args refl in
+      let chosen : arrange D (enum [ [] ]).repr [ [] ] [ [] ] ≡ some (shape_for waker_of) =
+        (λ i. bind (sym is_declared i) λ definition. bind (sym declared.variants_are i) λ each.
+          bind (traverse (traverse (layout_within D D.limits.max_type_depth)) each)
+            (arrange D definition.repr each))
+        ∙ (structure_of h declared).has_shape in
+      let shape = shape_from (arrangement_of D.target (enum [ [] ]).repr [ [] ]) [ [] ] in
+      let is =
+        (only_if_found
+          (tags_differ shape.tags && is_supported D.target (enum [ [] ]).repr [ [] ] shape) shape
+          chosen).1 in
+      (λ i. (sym is i).size, λ i. (sym is i).align)
 
---     fn races(retries: u8) -> u8 {
---         let (mut x, mut y) = (0, 0);
---         drive(then(select(bump(&mut x), bump(&mut y)), 7), retries).unwrap_or(0) + x + y
---     }
---
--- 2 to 4 = Bump and its witnesses, 5 to 7 = Select and its, 8 and 9 = u8 and its, 10 to 12 = Then and its, 13 = Poll<u8>
-abbrev pub races : Function
-races =
-    let (sides, pair) : List ℕ × List ℕ = ([ 2, 3, 4, 2, 3, 4, 0 ], [ 5, 6, 7, 8, 9 ]) in
-    generic_fn
-      (over 0 (
-        polled_terms ++ [ named_term bump_type [], impl_term bump_poll_id [],
-          impl_term bump_drop_id [], named_term select_type [ 2, 2 ],
-          impl_term select_poll_id sides, impl_term select_drop_id sides, type_term byte,
-          impl_term byte_drop_id [], named_term then_type [], impl_term then_poll_id pair,
-          impl_term then_drop_id pair, named_term poll_type [ 8 ] ]))
-      [ byte ] byte [ non_null, non_null, generic 13, byte, generic 2, generic 2, generic 5,
-        generic 10, int u32, byte ]
-      λ retries x y polled sum a b both future which n.
-        with_storage x byte (
-          with_storage y byte (
-            store (at x byte) (constant byte 0)
-            ⨾ store (at y byte) (constant byte 0)
-            ⨾ call a (function bump_id []) [ copy x ]
-            ⨾ call b (function bump_id []) [ copy y ]
-            ⨾ call both (function select_id [ known 2, known 2 ]) [ copy a, copy b ]
-            ⨾ call future (function then_id [ known 5, known 8 ]) [ copy both, constant byte 7 ]
-            ⨾ call polled (function drive_id [ known 10, known 11, known 12, known 8 ])
-                [ copy future, copy retries ]
-            ⨾ or_zero polled which sum (
-                n ≔ load (at x byte)
-                ⨾ sum ≔ binary (add strict) byte (copy sum) (copy n)
-                ⨾ n ≔ load (at y byte)
-                ⨾ sum ≔ binary (add strict) byte (copy sum) (copy n)
-                ⨾ return (copy sum)
-                ⨾ skip))
-          ⨾ skip)
-        ⨾ skip
+  waker_is_empty : (found : Option Layout)
+      → layout_of S.declarations waker_of ≡ found
+      → (type_size waker_of ≡ 0) × (type_align waker_of ≡ 1)
+  unfolding layout_for layout_if_any
+  waker_is_empty none e =
+      (λ i. (or_else unit_layout (e i)).size, λ i. (or_else unit_layout (e i)).align)
+  waker_is_empty (some it) e =
+      let h = has_layout_if waker_of it e in
+      let declared : HasVariants waker_of false [ [] ] =
+        declared_variants ((known_from wakers).has_types waker_type (enum [ [] ]) refl) no_args
+          refl in
+      let is = sym (structure_of h declared).is in
+      ((λ i. (is i).size) ∙ (waker_shape h).0, (λ i. (is i).align) ∙ (waker_shape h).1)
 
---     fn doubles(retries: u8) -> u8 { drive(double(3, true), retries).unwrap_or(0) }
-abbrev pub doubles : Function
-doubles =
-    generic_fn
-      (over 0 [ named_term double_type [], impl_term double_poll_id [], impl_term double_drop_id [],
-        type_term byte, named_term poll_type [ 3 ] ])
-      [ byte ] byte [ generic 4, generic 0, int u32, byte ]
-      λ retries polled future which n.
-        call future (function double_id []) [ constant byte 3, constant bool 1 ]
-        ⨾ call polled (function drive_id [ known 0, known 1, known 2, known 3 ])
-            [ copy future, copy retries ]
-        ⨾ or_zero polled which n (return (copy n) ⨾ skip)
+  lend_context : (κ : Lifetime) (cx : Pointer)
+      → mean (fcontext_place cx) ⇛ mean (fcontext κ cx) ∗ lender 0 κ (fcontext_place cx)
+  lend_context κ cx = by do
+    begin [ "cell" ]
+    update [ "cell" ] [ "borrow", "lender" ] (lend _ κ (fcontext_place cx))
+    update [ "borrow" ] [ "readable" ]
+        (fracture _ _ (λ r. fpoints context_of r cx (context_with cx)) whole)
+    update [] [ "waker" ] (
+        pack_shared_empty _ (wakers.defines {id = waker_type} refl) waker_of nothing κ nil cx
+          (waker_is_empty _ refl))
+    finish [ "readable", "waker", "lender" ] (assoc' _ _ _ ⨾ mono (choosing _ cx itself) itself)
 
---     fn main() -> u8 { f(retries) }
-abbrev pub retrying : (f retries : ℕ) → Function
-retrying f retries =
-    fn [] byte [ byte ]
-      λ n. call n (function f []) [ constant byte retries ] ⨾ return (copy n) ⨾ skip
+  context_ends : (a : ℕ) (τ : Token) (cx : Pointer)
+      → alive (within a τ) ∗ lender 0 (a ∷ τ.lifetime) (fcontext_place cx)
+        ⇛ alive τ ∗ room context_of cx
+  context_ends a τ cx = by do
+    begin [ "alive", "cx" ]
+    update [ "alive" ] [ "alive", "dead" ] (end_lifetime a τ)
+    update [ "cx", "dead" ] [ "cx", "_" ] (take_back _ 0 (a ∷ τ.lifetime) (fcontext_place cx))
+    finish [ "alive", "cx" ] (mono itself (points_room _ _ _))
 
---     fn generates() -> u8 {
---         let mut g = pin!(items(&[3, 5]));
---         let (first, second) = (g.resume().unwrap(), g.resume().unwrap());
---         assert!(g.resume() == Complete);
---         second - first
---     }
-abbrev pub generates : Function
-generates =
-    fn [] byte [ non_null, non_null, named step_type, array byte 2, named slice_type,
-        named items_type, byte, byte, int u32, unit ]
-      λ all generator step value slice made first second which nothing.
-        let resume : Statement = call step (function items_resume_id []) [ copy generator ] in
-        with_storage all (array byte 2) (
-          with_storage generator (named items_type) (
-            value ≔ construct (array byte 2) 0 [ constant byte 3, constant byte 5 ]
-            ⨾ store (at all (array byte 2)) (copy value)
-            ⨾ slice ≔ construct (named slice_type) 0 [ copy all, word 2 ]
-            ⨾ call made (function items_id []) [ copy slice ]
-            ⨾ store (at generator (named items_type)) (copy made)
-            ⨾ resume
-            ⨾ first ≔ extract (copy step) 0 0
-            ⨾ resume
-            ⨾ second ≔ extract (copy step) 0 0
-            ⨾ resume
-            ⨾ which ≔ variant_of (copy step)
-            ⨾ switch (copy which) (arm [ 1 ] skip (otherwise (abort user_abort ⨾ skip)))
-            ⨾ call nothing (function items_drop_id []) [ copy generator ]
-            ⨾ second ≔ binary (sub strict) byte (copy second) (copy first)
-            ⨾ return (copy second)
-            ⨾ skip)
-          ⨾ skip)
-        ⨾ skip
+  pub drives : (it : FutureType) (needs : Needs)
+      → Covers needs it.future.needs
+      → AllSatisfied (future_bounds it.future.output it)
+      → Implements drive
+          (as_arguments it ++ [ it.future.output ])
+          (row_of (drive_contract it.future needs))
+  drives it needs may bounds =
+      implementing drive (as_arguments it ++ [ it.future.output ]) (drive_contract it.future needs)
+        (known_from wakers and known_from library) refl refl
+        λ g τ t lasts suits. do
+          let F = it.future
+          let instance calm = offers_enter F.needs t (may.offers t suits)
+          let poll = the_method _ _ _ (poll_contract F) bounds.0
+          let drop = the_method _ _ _ (cancel_contract F) bounds.1.0
+          cx ← reserving "cx" "cx's block" refl
+          pinned ← reserving "future" "future's block" refl
+          assigning refl
+          storing "cx" refl itself
+          storing "future" refl itself
+          assigning refl
+          update [ "alive" ] [ "alive" ] (begin_lifetime _ _)
+          a ← obtain "alive" itself
+          let κ = a ∷ τ.lifetime
+          update [ "cx" ] [ "cx", "cx lent" ] (lend_context κ cx)
+          have [ "future", "pre" ] [ "future" ] (place_in _ _ _ F.self ⨾ pin _ _ _)
+          z ←
+              looping
+                (record {
+                  Ghost = ℕ × Model;
+                  locals = λ z. [ (5, a_u8 z.0) ];
+                  holds = λ z. pinned_place F.self (unfinished g.0 z.1) pinned;
+                  size = λ z. g.2 - z.0;
+                })
+                (0, nil) [ "future" ] "future" refl itself
+          have [ "future", "cx" ] [ "future", "cx" ]
+              (mono itself (context_twice _ _) ⨾ assoc' _ _ _)
+          result ←
+              calling_pinned (within a τ) t F.self (polling F) (by_witness poll.found) poll.declared
+                (g.0, z.1, κ, cx) pinned "future" refl (⊑_meet ⊑_refl (⊑_trans ⊑_parent lasts))
+                (may.offers t suits) may.fold itself
+          cases "future"
+              (polled (g.0, z.1, κ, cx) pinned result F ⨾ either (on_right _) (on_left _))
+              do
+                ready ← obtain "future" itself
+                have [ "future" ] [ "future", "ensures" ] itself
+                rewriting 4 refl ready.1
+                assigning refl
+                switching refl
+                _ ←
+                    invoking_method _ _ drop (finished, pinned) [ "future" ] "future" refl
+                      (⊑_trans ⊑_parent lasts) (may.offers t suits) may.fold itself
+                have [ "future" ] [ "future", "ended" ] itself
+                returning refl
+                releasing "future" "future's block" refl itself
+                update [ "alive", "cx lent" ] [ "alive", "cx" ] (context_ends a τ cx)
+                releasing "cx" "cx's block" refl itself
+                leaving [ "ensures" ] refl (choosing _ (ready.0, refl) itself ⨾ on_right _)
+          waiting ← obtain "future" itself
+          rewriting 4 refl waiting.1
+          assigning refl
+          switching refl
+          assigning refl
+          _ ← branching refl λ again. do
+            let (less, small) : z.0 < g.2 × g.2 < 256 =
+                (let e : ltb_ℤ (pos z.0) (pos g.2) ≡ true = again in grind, g.3)
+            computing refl (u8_result (z.0 + 1) omega)
+            repeating (z.0 + 1, waiting.0) [ "future" ] refl itself itself omega
+          _ ←
+              invoking_method _ _ drop (unfinished g.0 waiting.0, pinned) [ "future" ] "future" refl
+                (⊑_trans ⊑_parent lasts) (may.offers t suits) may.fold itself
+          have [ "future" ] [ "future", "ended" ] itself
+          returning refl
+          releasing "future" "future's block" refl itself
+          update [ "alive", "cx lent" ] [ "alive", "cx" ] (context_ends a τ cx)
+          releasing "cx" "cx's block" refl itself
+          leaving [ "ended" ] refl (give refl ⨾ on_left _)

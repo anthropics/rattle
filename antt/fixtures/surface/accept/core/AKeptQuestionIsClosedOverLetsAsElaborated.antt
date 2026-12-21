@@ -1,9 +1,9 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A typed λ binder's annotation, `P (ignY y w20)`, waits for `y`'s type, which is open until `later`'s last argument is elaborated.
--- It is kept for the declaration's end, closed over the `let`s above it, each written as the term elaborated for it.
--- Read back from its value, `w20` would be 2 ^ 19 copies of `k`, and this text would meet the step limit (spec §4.4).
+-- As AKeptQuestionIsClosedOverLetsAsElaborated.antt, but the annotation that is kept names `q`, whose written type `P w20`
+-- names the last `let` of the chain. The question is closed over `q` too, with its type as the term elaborated for it. Read
+-- back from its value, that type would hold 2 ^ 19 copies of `k`, and this text would meet the step limit (spec §4.4).
 data ℕ : Type 0 where
   zero : ℕ
   suc : ℕ → ℕ
@@ -24,6 +24,9 @@ ignY y n = zero
 
 abbrev app : (P zero → ℕ) → ℕ
 app f = f mkP
+
+abbrev ignPn : (n : ℕ) → P n → ℕ
+ignPn n q = zero
 
 abbrev val : ℕ → ℕ
 val k =
@@ -47,4 +50,5 @@ val k =
   let w18 : ℕ = w17 + w17 in
   let w19 : ℕ = w18 + w18 in
   let w20 : ℕ = w19 + w19 in
-  later (λ y. app (λ (z : P (ignY y w20)). zero)) zero
+  let q : P w20 = mkP in
+  later (λ y. app (λ (z : P (ignY y (ignPn w20 q))). zero)) zero

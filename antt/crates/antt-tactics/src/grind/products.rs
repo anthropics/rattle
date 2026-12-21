@@ -1,486 +1,477 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Products. To the arithmetic a product of unknowns is one more unknown; here it is multiplied out, to a sum of *monomials*
-//! whose factors are sorted by their numbers as terms.
+//! Proofs as they are noted: a graph that outlasts the cases, and is written as a term only once the goal is proved (write.rs).
 
-use super::proof::{Of, P, Pf};
-use super::splits::Split;
-use super::terms::{Head, N};
-use super::trail::{Flag, Number, Once, Stack, Table, undone};
-use super::{Search, Try};
-use crate::int::Int;
+use super::Search;
+use super::sets::Sets;
+use super::terms::N;
 use crate::omega::kit::K;
-use crate::omega::write::{Ex, Node};
-use antt_values::Map;
-use std::collections::BTreeMap;
+use crate::omega::write::Ex;
+use antt_values::{ConId, Labels, Map, Name, Tm, Val};
 use std::rc::Rc;
 
-/// A product is multiplied out when it is met if it has at most so many monomials, before like ones are collected, and parts as a tree.
-const AT_ONCE: [u64; 2] = [64, 4_096];
-/// A term that is put for a factor has at most so many parts, and that is done at most so often on the way to a case.
-const WRITTEN_OUT: [u64; 2] = [16, 64];
+/// A proof, or any other term.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct P(pub u32);
 
-pub type Factors = Rc<[N]>;
+/// A variable that the search has bound.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct V(pub u32);
 
-undone! {
-    pub struct Products {
-        /// how far the terms in sight have been gone through
-        looked: Number,
-        /// each with its factors, two or more
-        pub monomials: Stack<(N, Factors)>,
-        /// products that are no monomials
-        pub written: Once<N>,
-        /// products too large to be multiplied out at once, and how many of them have been taken up
-        large: Stack<N>,
-        opened: Number,
-        /// a monomial, and the term that was put for one of its factors
-        written_out: Once<(N, N)>,
-        /// what came of that, which is put for no factor in its turn
-        rewritten: Once<N>,
-        pub powers: Stack<N>,
-        pub of_powers: Once<(N, N)>,
-        /// two powers whose exponents were compared, with the depth
-        pub held_apart: Once<(N, N, u64)>,
-        /// an exponent and the sum that it may be, and how many of these were made cases
-        pub apart: Stack<(N, N)>,
-        pub apart_asked: Number,
-        /// for a power, the path to the product that is put for it; and the monomials in which that was done
-        pub opened_to: Table<N, P>,
-        replaced: Once<N>,
-        /// the order of factors is followed (factors.rs)
-        pub ordered: Flag,
-        /// the products that it has brought
-        pub brought: Once<N>,
-        pub tried: Once<(N, N, N, u64)>,
-        /// the orders that were carried to products, each with the rest
-        pub carried: Once<[N; 3]>,
-        /// how much the case knew when it was last tried
-        pub failed_at: Number,
+/// A place where variables are bound: a case, or a run of the goal's binders. An inner one has the greater number.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct Under(pub u32);
+
+/// The places whose variables a term names: the number of a set (sets.rs). 0 is the empty one.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct Needs(u32);
+
+pub struct Var {
+    pub level: u32,
+    pub val: Val,
+    pub ty: Val,
+    pub name: Name,
+    pub is: Bound,
+    pub needs: Needs,
+}
+
+#[derive(Clone, Copy)]
+pub enum Bound {
+    Binder,
+    /// It stands for this term, of which the search knows the type alone.
+    For(P),
+}
+
+/// The type of a term, as far as it is at hand.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Of {
+    /// a path at the type of its ends
+    Path(N, N),
+    Type(Val),
+    Untold,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum Pf {
+    Term(N),
+    /// a value with its type, which is `NONE` if the value tells it or is itself a type
+    Val(Val, Val),
+    /// a term of the context in which the search began
+    Tm(Tm),
+    App(P, Rc<[P]>),
+    Proj(P, Name),
+    Rec(Labels, Rc<[P]>),
+    Con(ConId, Rc<[P]>),
+    Lam(Under, Rc<[V]>, P),
+    Refl(N),
+    /// a path, noted with its ends
+    At(P, N, N),
+    Sym(P),
+    Trans(Rc<[P]>),
+    /// A path from the first term, which has these paths in place of its parts at these places. Each begins at its part, and the whole
+    /// ends in what converts with the second term.
+    Along(N, Rc<[(u32, P)]>, N),
+    /// A path by its body, a term of the context of this depth, then a variable for each path, then the dimension; with the search's
+    /// variables that it names.
+    Line(Tm, u32, Rc<[V]>, Rc<[P]>),
+    /// From a path between two values of one constructor: the path between their fields at this position.
+    Field(P, u32),
+    /// From a path between values of two constructors, or two numerals: ⊥.
+    Apart(P),
+    /// An element moved along a path of types.
+    Moved(P, P),
+    /// From an element of this empty type, one of that type.
+    Absurd(P, Val, Val),
+    Cases(Rc<Cases>),
+    /// ⊥, from these facts and the refutation that numbers.rs keeps under this number
+    Refuted(u32, Rc<[P]>),
+    /// two numbers that are equal once both are multiplied out
+    Same(Ex, Ex),
+}
+
+/// The eliminator of `ty` at `on`, into a goal that does not name it.
+#[derive(PartialEq, Eq, Hash, Debug)]
+pub struct Cases {
+    pub on: P,
+    pub ty: Val,
+    pub goal: Val,
+    /// one for each constructor of the sort
+    pub each: Vec<Case>,
+}
+
+#[derive(PartialEq, Eq, Hash, Debug)]
+pub struct Case {
+    pub under: Under,
+    pub fields: Vec<V>,
+    /// proofs that the indices are the constructor's, if the type has any and the case knows of them
+    pub indices: Vec<V>,
+    /// the proof that `on` is the constructor at the fields
+    pub is: Option<V>,
+    pub body: P,
+}
+
+impl Pf {
+    /// How many parts it lists.
+    fn size(&self) -> u64 {
+        let it = match self {
+            Pf::App(_, all) | Pf::Rec(_, all) | Pf::Con(_, all) => all.len(),
+            Pf::Trans(all) | Pf::Refuted(_, all) | Pf::Line(.., all) => all.len(),
+            Pf::Lam(_, all, _) => all.len(),
+            Pf::Along(_, all, _) => all.len(),
+            Pf::Cases(it) => it.each.iter().map(|it| 4 + it.fields.len()).sum(),
+            _ => 0,
+        };
+        it as u64
     }
 }
 
-/// What lasts for the search.
+pub struct Row {
+    pub is: Pf,
+    pub of: Of,
+    pub needs: Needs,
+}
+
 #[derive(Default)]
-pub struct Kept {
-    extents: Map<N, [u64; 2]>,
-    sums: Map<N, Rc<BTreeMap<Factors, Int>>>,
-    exs: Map<N, Ex>,
-    /// the steps that the order of factors has taken
-    pub spent: u64,
-    pub tried_at_a_split: bool,
+pub struct Proofs {
+    pub rows: Vec<Row>,
+    known: Map<Pf, P>,
+    pub vars: Vec<Var>,
+    /// by level and binder
+    pub var_at: Map<(u32, u32), V>,
+    named: Map<P, V>,
+    /// the values of rows that the text could write: its terms, their fields and their calls
+    valued: Map<P, Val>,
+    places: u32,
+    pub sets: Sets,
+    /// a depth above the levels of all variables
+    pub deepest: u32,
+}
+
+impl Proofs {
+    pub fn bytes(&self) -> usize {
+        self.rows.len() * 200 + self.vars.len() * 100 + self.sets.bytes()
+    }
+
+    pub fn row(&self, p: P) -> &Row {
+        &self.rows[p.0 as usize]
+    }
+
+    pub fn var(&self, x: V) -> &Var {
+        &self.vars[x.0 as usize]
+    }
+
+    /// The innermost first.
+    pub fn places(&self, it: Needs) -> impl Iterator<Item = Under> {
+        self.sets.members(it.0).map(Under)
+    }
+
+    pub fn has(&self, it: Needs, place: Under) -> bool {
+        self.places(it).find(|&it| it <= place) == Some(place)
+    }
+
+    pub fn names(&self, p: P, place: Under) -> bool {
+        self.has(self.row(p).needs, place)
+    }
+
+    pub fn both(&mut self, a: Needs, b: Needs) -> Needs {
+        Needs(self.sets.both(a.0, b.0))
+    }
+
+    fn without(&mut self, a: Needs, place: Under) -> Needs {
+        Needs(self.sets.without(a.0, place.0))
+    }
 }
 
 impl Search<'_, '_, '_> {
-    /// The parts of a sum, a product or a successor.
-    fn operands(&self, n: N) -> &[N] {
-        match (self.head(n), self.operation(n)) {
-            (Head::Suc, _) | (_, Some(K::Add | K::Mul)) => self.kids(n),
-            _ => &[],
+    /// Notes a proof. Equal ones share a row, and the type that was first given stands, unless the term may have several.
+    pub fn pf(&mut self, mut is: Pf, of: Of) -> P {
+        let size = is.size();
+        while let Some(&known) = self.proofs.known.get(&is)
+            && (!matches!(is, Pf::Rec(..) | Pf::Con(..)) || self.proofs.row(known).of == of)
+        {
+            self.toil(1 + size / 8);
+            // (a path that was noted without these ends is noted again with them)
+            match of {
+                Of::Path(a, b) if self.proofs.row(known).of != of => is = Pf::At(known, a, b),
+                _ => return known,
+            }
         }
-    }
-
-    /// What `make` gives at the term, from what it gave at the operands.
-    fn folded<T: Clone>(
-        &mut self,
-        top: N,
-        known: fn(&mut Kept) -> &mut Map<N, T>,
-        make: impl Fn(&mut Self, N, &[T]) -> T,
-    ) -> T {
-        let mut todo = vec![top];
-        while let Some(&n) = todo.last() {
-            if known(&mut self.of_products).contains_key(&n) {
-                todo.pop();
-                continue;
-            }
-            // (what stands too far down counts as what it is read as)
-            let further = self.read_on(n);
-            if further != n {
-                match known(&mut self.of_products).get(&further).cloned() {
-                    Some(it) => _ = known(&mut self.of_products).insert(n, it),
-                    None => todo.push(further),
-                }
-                continue;
-            }
-            let parts = self.operands(n).to_vec();
-            let had = known(&mut self.of_products);
-            let made = Vec::from_iter(parts.iter().filter_map(|it| had.get(it).cloned()));
-            if made.len() < parts.len() {
-                todo.extend(parts);
-                continue;
-            }
-            self.toil(1);
-            let it = make(self, n, &made);
-            known(&mut self.of_products).insert(n, it);
-        }
-        known(&mut self.of_products)[&top].clone()
-    }
-
-    /// Its monomials before like ones are collected, and its parts as a tree.
-    fn extent(&mut self, n: N) -> [u64; 2] {
-        let make = |s: &mut Self, n, of: &[[u64; 2]]| match (s.operation(n), of) {
-            (op, [a, b]) => {
-                let joined = match op == Some(K::Mul) {
-                    true => u64::saturating_mul,
-                    false => u64::saturating_add,
-                };
-                [
-                    joined(a[0], b[0]),
-                    a[1].saturating_add(b[1]).saturating_add(1),
-                ]
-            }
-            (_, [a]) => a.map(|it| it.saturating_add(1)),
-            _ => [1, 1],
+        self.toil(8 + size);
+        let needs = self.needed_by(&is);
+        let needs = match of {
+            Of::Path(a, b) => self.with_terms(needs, &[a, b]),
+            Of::Type(ty) => self.with_values(needs, &[ty]),
+            Of::Untold => needs,
         };
-        self.folded(n, |it| &mut it.extents, make)
+        let it = P(self.proofs.rows.len() as u32);
+        self.proofs.known.insert(is.clone(), it);
+        self.proofs.rows.push(Row { is, of, needs });
+        it
     }
 
-    /// The number multiplied out: a coefficient for each monomial, the empty one too.
-    pub fn multiplied_out(&mut self, n: N) -> Rc<BTreeMap<Factors, Int>> {
-        let make = |s: &mut Self, n, of: &[Rc<BTreeMap<Factors, Int>>]| {
-            let mut all = BTreeMap::new();
-            let mut add = |m: Factors, k: Int| {
-                let sum = all.entry(m).or_insert(Int::ZERO);
-                *sum = &*sum + &k;
-            };
-            match (s.operation(n), of) {
-                (Some(K::Mul), [a, b]) => {
-                    for (m, k) in a.iter() {
-                        let long = (b.values())
-                            .map(|j| u64::from(j.bits() / 64) * u64::from(k.bits() / 64));
-                        s.toil(long.sum::<u64>() + (b.len() * (4 + m.len())) as u64);
-                        for (l, j) in b.iter() {
-                            let mut both = [&m[..], &l[..]].concat();
-                            both.sort_unstable();
-                            add(both.into(), k * j);
-                        }
-                    }
-                }
-                (_, []) => match s.numeral(n) {
-                    Some(k) => add([].into(), k.clone()),
-                    None => add([n].into(), Int::ONE),
-                },
-                _ => {
-                    s.toil(of.iter().map(|it| it.len() as u64).sum());
-                    (of.iter().flat_map(|it| it.iter()))
-                        .for_each(|(m, k)| add(m.clone(), k.clone()));
-                    add([].into(), Int::from(2 - of.len() as i128));
-                }
+    fn with_terms(&mut self, needs: Needs, all: &[N]) -> Needs {
+        (all.iter()).fold(needs, |it, &n| {
+            let more = self.needs(n);
+            self.proofs.both(it, more)
+        })
+    }
+
+    fn with_values(&mut self, needs: Needs, all: &[Val]) -> Needs {
+        (all.iter()).fold(needs, |it, &v| {
+            let more = self.needs_of(v);
+            self.proofs.both(it, more)
+        })
+    }
+
+    fn with_proofs(&mut self, needs: Needs, all: impl IntoIterator<Item = P>) -> Needs {
+        let proofs = &mut self.proofs;
+        (all.into_iter()).fold(needs, |it, p| proofs.both(it, proofs.row(p).needs))
+    }
+
+    fn needed_by(&mut self, is: &Pf) -> Needs {
+        let none = Needs::default();
+        let own = match is {
+            Pf::Term(n) | Pf::Refl(n) => self.needs(*n),
+            Pf::Val(a, b) | Pf::Absurd(_, a, b) => self.with_values(none, &[*a, *b]),
+            Pf::Lam(under, vars, body) => return self.bound(*under, vars, *body),
+            Pf::Along(a, _, b) => self.with_terms(none, &[*a, *b]),
+            Pf::Line(_, _, named, _) => {
+                let proofs = &mut self.proofs;
+                (named.iter()).fold(none, |it, &x| proofs.both(it, proofs.var(x).needs))
             }
-            all.retain(|_, k| !k.is_zero());
-            Rc::new(all)
-        };
-        self.folded(n, |it| &mut it.sums, make)
-    }
-
-    /// The number over the terms that are no sums, products, successors or numerals.
-    fn over_atoms(&mut self, n: N) -> Ex {
-        let make = |s: &mut Self, n: N, of: &[Ex]| {
-            let node = match (s.operation(n), of) {
-                (Some(K::Mul), &[a, b]) => Node::Mul(a, b),
-                (_, &[a, b]) => Node::Add(a, b),
-                (_, &[a]) => Node::Suc(a),
-                _ => s.numeral(n).cloned().map_or(Node::At(n.0), Node::Num),
-            };
-            s.of_numbers.exs.mk(node)
-        };
-        self.folded(n, |it| &mut it.exs, make)
-    }
-
-    /// The equation of two numbers that multiply out alike.
-    pub fn alike_multiplied_out(&mut self, a: N, b: N) -> P {
-        if a == b {
-            return self.refl(a);
-        }
-        let [x, y] = [a, b].map(|it| self.over_atoms(it));
-        let it = self.pf(Pf::Same(x, y), Of::Path(a, b));
-        self.as_path(it, a, b)
-    }
-
-    /// The product of these, in this order; there is one at least.
-    pub fn product(&mut self, factors: &[N]) -> N {
-        (factors[1..].iter()).fold(factors[0], |all, &x| self.operate(K::Mul, &[all, x]))
-    }
-
-    /// Joins the ends of the path, which come into sight; not if the terms that were made for it may have been left unread.
-    pub fn see_and_join(&mut self, path: P) {
-        if self.reads_no_more() {
-            return;
-        }
-        let (a, b) = self.ends_of(path);
-        self.see(a);
-        self.see(b);
-        self.join(path);
-    }
-
-    fn multiply_out(&mut self, n: N) {
-        let all = self.multiplied_out(n);
-        // (a factor that was not read may be read otherwise where the monomial stands)
-        let unread = |&x: &N| matches!(self.head(x), Head::Unread(_));
-        if all.keys().flat_map(|m| m.iter()).any(unread) {
-            return;
-        }
-        let mut sum = None;
-        for (m, k) in all.iter().rev() {
-            let mut it = (!k.is_one() || m.is_empty()).then(|| self.numeral_term(k));
-            if !m.is_empty() {
-                let m = self.product(m);
-                it = Some(it.map_or(m, |k| self.operate(K::Mul, &[k, m])));
+            Pf::Cases(it) => {
+                let types = self.with_values(none, &[it.ty, it.goal]);
+                let first = self.with_proofs(types, [it.on]);
+                return it.each.iter().fold(first, |all, case| {
+                    let its = self.bound(case.under, &[], case.body);
+                    self.proofs.both(all, its)
+                });
             }
-            let it = it.expect("a summand");
-            sum = Some(sum.map_or(it, |sum| self.operate(K::Add, &[sum, it])));
-        }
-        let sum = sum.unwrap_or_else(|| self.numeral_term(&Int::ZERO));
-        if sum == n {
-            let factors = all.keys().next().expect("a monomial").clone();
-            self.products.monomials.push((n, factors.clone()));
-            self.without_powers(n, &factors);
-            return;
-        }
-        self.products.written.insert(n);
-        if self.products.rewritten.contains(&n) {
-            self.products.rewritten.insert(sum);
-        }
-        let path = self.alike_multiplied_out(n, sum);
-        self.see_and_join(path);
+            Pf::Same(a, b) => {
+                let atoms = super::sums::atoms_of(self, &[*a, *b]);
+                self.with_terms(none, &atoms)
+            }
+            _ => none,
+        };
+        self.with_proofs(own, is.rows())
     }
 
-    /// The monomials that have not been replaced.
-    pub fn monomials(&self) -> Vec<(N, Factors)> {
-        let all = self.products.monomials.iter();
-        all.filter(|it| !self.products.replaced.contains(&it.0))
-            .cloned()
-            .collect()
+    /// What the body and the types of the variables name outside `under`.
+    fn bound(&mut self, under: Under, vars: &[V], body: P) -> Needs {
+        let proofs = &mut self.proofs;
+        let first = proofs.row(body).needs;
+        let all = (vars.iter()).fold(first, |it, &x| proofs.both(it, proofs.var(x).needs));
+        proofs.without(all, under)
     }
 
-    /// Rewrites the monomial `m` along `by`, which begins at factor `k`. Gives the new product.
-    fn put_for_a_factor(&mut self, m: N, (factors, k): (&[N], usize), by: P) -> N {
-        let rest = self.product(&[&factors[..k], &factors[k + 1..]].concat());
-        let (x, t) = self.ends_of(by);
-        let [from, to] = [x, t].map(|it| self.operate(K::Mul, &[it, rest]));
-        let first = self.alike_multiplied_out(m, from);
-        let then = self.along(from, &[(0, by)], to);
-        let path = self.trans(&[first, then]);
-        self.see_and_join(path);
-        to
+    /// A new place at which to bind variables.
+    pub fn a_place(&mut self) -> Under {
+        self.proofs.places += 1;
+        Under(self.proofs.places)
     }
 
-    /// Puts into the monomial the product of an opened power, or a numeral, for one of its factors. Whether there was one.
-    pub fn without_powers(&mut self, m: N, factors: &[N]) -> bool {
-        let known = factors.iter().enumerate().find_map(|(k, &x)| {
-            let numeral = self
-                .form(x)
-                .filter(|&it| factors.len() > 2 && self.numeral(it).is_some());
-            let opened = self.products.opened_to.get(&x).copied();
-            Some((k, opened.or_else(|| Some(self.explain(x, numeral?)))?))
+    /// One more variable of the context in hand, a term of type `ty`.
+    pub fn bind(&mut self, under: Under, name: Name, ty: Val) -> (V, Val) {
+        let own = Needs(self.proofs.sets.over(under.0, 0));
+        self.one_more(Bound::Binder, own, name, ty)
+    }
+
+    fn one_more(&mut self, is: Bound, own: Needs, name: Name, ty: Val) -> (V, Val) {
+        self.toil(32);
+        // (a type that was noted in another case may be spelled with a variable that it drops)
+        let ty = match self.is_in_scope(ty) {
+            true => ty,
+            false => {
+                let it = self.read(ty, Val::NONE);
+                self.shown(it)
+            }
+        };
+        let needs = self.with_values(own, &[ty]);
+        let (level, x) = (self.cx.depth, V(self.proofs.vars.len() as u32));
+        let (cx, val) = self.tc.m.assume_so(self.cx, ty, false);
+        (self.cx, self.proofs.deepest) = (cx, self.proofs.deepest.max(cx.depth));
+        (self.proofs.var_at).insert((level, self.tc.m.binder_of(val)), x);
+        (self.proofs.vars).push(Var {
+            level,
+            val,
+            ty,
+            name,
+            is,
+            needs,
         });
-        let put = |(k, by)| {
-            self.products.replaced.insert(m);
-            self.put_for_a_factor(m, (factors, k), by);
-        };
-        known.map(put).is_some()
+        (x, val)
     }
 
-    /// Takes in the products, powers and divisions that have come into sight. Whether anything was added.
-    pub fn take_in_products(&mut self) -> bool {
-        let mut added = false;
-        while let Some(&n) = self.equal.seen.get(self.products.looked.at()) {
-            self.products.looked.0 += 1;
-            match self.operation(n) {
-                Some(K::Mul) if self.kids(n).iter().all(|&it| self.numeral(it).is_none()) => {
-                    let [monomials, parts] = self.extent(n);
-                    if monomials <= AT_ONCE[0] && parts <= AT_ONCE[1] {
-                        let before =
-                            self.products.written.all().len() + self.products.replaced.all().len();
-                        self.multiply_out(n);
-                        added |= before
-                            < self.products.written.all().len()
-                                + self.products.replaced.all().len();
-                    } else {
-                        self.products.large.push(n);
-                    }
-                }
-                Some(K::Pow) => added |= self.take_in_a_power(n),
-                Some(K::Div | K::Mod) if self.numeral(self.kid(n, 1)).is_none() => {
-                    let (a, b) = (self.kid(n, 0), self.kid(n, 1));
-                    let q = self.operate(K::Div, &[a, b]);
-                    let whole = self.operate(K::Mul, &[b, q]);
-                    self.see(whole);
-                }
-                _ => {}
-            }
+    /// It has a value of its own, the same in all cases, and needs no variable to stand for it.
+    pub fn is_written(&self, p: P) -> bool {
+        matches!(self.proofs.row(p).is, Pf::Val(..) | Pf::Term(_))
+            || self.proofs.valued.contains_key(&p)
+    }
+
+    /// The term as a value: itself if it is one, else a variable that stands for it from here on in this case.
+    pub fn as_value(&mut self, p: P, ty: Val) -> Val {
+        // (a proof from another place may name a variable that stood for a term there)
+        if let Some(it) = self.value_written(p)
+            && (self.proofs.named.is_empty()
+                || (self.bound_in(it).into_iter()).all(|x| self.is_bound_here(x)))
+        {
+            return it;
         }
-        added
+        self.as_unknown(p, ty)
     }
 
-    /// A late means. Whether anything was added.
-    pub fn late_products(&mut self) -> Try<bool> {
-        let all = self.monomials().into_iter();
-        let put = all.fold(false, |put, (m, factors)| {
-            self.without_powers(m, &factors) || put
-        });
-        Ok(put || self.a_large_product() || self.late_powers()?)
+    /// A variable that stands for the term from here on in this case.
+    pub fn as_unknown(&mut self, p: P, ty: Val) -> Val {
+        let had = self.proofs.named.get(&p).copied();
+        if let Some(x) = had.filter(|&x| self.is_bound_here(x)) {
+            return self.proofs.var(x).val;
+        }
+        let (x, val) = self.one_more(Bound::For(p), self.proofs.row(p).needs, Name(0), ty);
+        self.proofs.named.insert(p, x);
+        val
     }
 
-    pub fn roots(&self, of: &[N]) -> Vec<N> {
-        let mut all = Vec::from_iter(of.iter().map(|&x| self.root(x)));
-        all.sort_unstable();
-        all
+    pub(super) fn is_bound_here(&self, x: V) -> bool {
+        let it = self.proofs.var(x);
+        it.level < self.cx.depth && self.tc.m.at_level(self.cx.env, it.level) == it.val
     }
 
-    /// The monomials, then the other products by their two factors.
-    fn all_products(&self) -> Vec<(N, Factors)> {
-        let written = (self.products.written.all().iter()).map(|&n| (n, self.kids(n).into()));
-        self.monomials().into_iter().chain(written).collect()
-    }
-
-    /// Joins products whose factors are the same, in any order.
-    fn equal_factors(&mut self) -> bool {
-        let (mut first, mut added) = (Map::default(), false);
-        for (m, factors) in self.all_products() {
-            self.toil(factors.len() as u64);
-            let (other, its) = (first
-                .entry(self.roots(&factors))
-                .or_insert((m, factors.clone())))
-            .clone();
-            if !self.same(m, other) {
-                let mut left = factors.to_vec();
-                let place = |x: &N| {
-                    left.remove(
-                        left.iter()
-                            .position(|&it| self.same(it, *x))
-                            .expect("a factor"),
-                    )
+    fn value_written(&mut self, p: P) -> Option<Val> {
+        self.probe();
+        match self.proofs.row(p).is {
+            Pf::Val(v, _) => Some(v),
+            Pf::Term(n) => Some(self.shown(n)),
+            _ if let Some(&known) = self.proofs.valued.get(&p) => Some(known),
+            Pf::Tm(t) => {
+                let it = self.tc.m.later_in(self.call.cx.env, t);
+                self.proofs.valued.insert(p, it);
+                Some(it)
+            }
+            Pf::Proj(whole, label) => {
+                self.descend();
+                let record = match self.proofs.row(whole).of {
+                    Of::Type(of) => self.as_value(whole, of),
+                    _ => self.value_written(whole)?,
                 };
-                let turned = Vec::from_iter(its.iter().map(place));
-                let turned = self.product(&turned);
-                if self.reads_no_more() {
-                    break;
+                let it = self.tc.m.proj(record, label);
+                if self.is_written(whole) {
+                    self.proofs.valued.insert(p, it);
                 }
-                let path = self.alike_multiplied_out(m, turned);
-                self.add(turned);
-                self.join(path);
-                added = true;
+                Some(it)
             }
-        }
-        added
-    }
-
-    /// For products that differ at the values while their factors do not: two factors are proved equal (`Ok`), or with `asks` that is
-    /// asked for as a split.
-    pub fn factors_to_equate(&mut self, asks: bool) -> Try<Option<Result<(), Split>>> {
-        if self.equal_factors() {
-            return Ok(Some(Ok(())));
-        }
-        let (mut first, monomials) = (Map::default(), self.monomials().len());
-        for (k, (m, factors)) in self.all_products().into_iter().enumerate() {
-            let mut valued = Vec::from_iter(factors.iter().map(|&x| (self.value(x), self.root(x))));
-            valued.sort_unstable();
-            let (values, factors): (Vec<_>, Vec<_>) = valued.into_iter().unzip();
-            let (other, its) = (first.entry(values).or_insert((m, factors.clone()))).clone();
-            let differ = its.into_iter().zip(factors).find(|it| it.0 != it.1);
-            if let Some((a, b)) = differ.filter(|_| self.value(m) != self.value(other)) {
-                match self.follows_eq(a, b)? {
-                    Some(p) => {
-                        self.join(p);
-                        return Ok(Some(Ok(())));
-                    }
-                    None if asks && k < monomials => return Ok(Some(Err(Split::Equal(a, b)))),
-                    None => {}
-                }
-            }
-        }
-        Ok(None)
-    }
-
-    /// `grind_qf` multiplies out whatever its steps pay for.
-    fn a_large_product(&mut self) -> bool {
-        while let Some(&n) = self.products.large.get(self.products.opened.at()) {
-            self.products.opened.0 += 1;
-            let left = self.until.saturating_sub(self.steps());
-            if self.ground && self.extent(n).iter().all(|&it| it <= left / 32) {
-                self.multiply_out(n);
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Joins `b * (a / b) + a % b` with `a`, for the quotient `q`.
-    fn as_divided(&mut self, q: N) {
-        let (a, b) = (self.kid(q, 0), self.kid(q, 1));
-        let parts = [self.operate(K::Mul, &[b, q]), self.operate(K::Mod, &[a, b])];
-        let (whole, args) = (self.operate(K::Add, &parts), [self.term(a), self.term(b)]);
-        let path = self.by(K::DivAny, &args, Of::Path(whole, a));
-        self.see_and_join(path);
-    }
-
-    /// Puts for a factor of a monomial a small sum, product or numeral that equals it.
-    pub fn write_out_factors(&mut self) -> bool {
-        let (means, mut added) = (self.how.means, false);
-        let on = means.exponents || means.more && !self.ground;
-        for (m, factors) in self.monomials().into_iter().filter(|it| it.1.len() <= 3) {
-            for (k, &x) in factors.iter().enumerate() {
-                // (`grind_qf` writes out powers alone)
-                let a_power = |it: &N| self.operation(*it) == Some(K::Pow);
-                if self.ground && !self.class(x).iter().any(a_power) {
-                    continue;
-                }
-                let divides = |&q: &N| {
-                    self.operation(q) == Some(K::Div)
-                        && self.is_seen(q)
-                        && self.same(self.kid(q, 0), x)
+            Pf::App(f, ref args) => {
+                let all = Vec::from_iter([f].into_iter().chain(args.iter().copied()));
+                let written = |it| match self.proofs.row(it).is {
+                    Pf::Val(..) | Pf::Term(_) | Pf::Tm(_) => self.value_written(it),
+                    _ => self.proofs.valued.get(&it).copied(),
                 };
-                let quotients = Vec::from_iter(self.users(x).into_iter().filter(divides));
-                for t in quotients.iter().copied().chain(self.class(x)) {
-                    self.toil(1);
-                    let divided = quotients.contains(&t);
-                    let says = divided || self.numeral(t).is_some() || !self.operands(t).is_empty();
-                    let key = (if divided { t } else { m }, t);
-                    if !says
-                        || self.products.rewritten.contains(&t)
-                        || self.products.written.contains(&t)
-                        || self.products.written_out.contains(&key)
-                        || self.extent(t)[1] > WRITTEN_OUT[0]
-                        || self.products.written_out.all().len() as u64 >= WRITTEN_OUT[1]
-                        || (self.multiplied_out(t).keys().flat_map(|m| m.iter()))
-                            .any(|&it| !divided && self.same(it, x))
-                    {
-                        continue;
-                    } else if !on {
-                        self.met.wants.more |= !(self.ground || self.call.for_search);
-                        return false;
-                    }
-                    self.products.written_out.insert(key);
-                    self.met.written_late |= self.used.splits > 0;
-                    added = true;
-                    if divided {
-                        self.as_divided(t);
-                        continue;
-                    }
-                    let by = self.explain(x, t);
-                    let to = self.put_for_a_factor(m, (&factors, k), by);
-                    self.products.rewritten.insert(to);
-                }
+                let all = all.into_iter().map(written).collect::<Option<Vec<_>>>()?;
+                self.tc.m.open(all[0]).stuck().then_some(())?;
+                let it = self.tc.m.apps(all[0], all[1..].iter().copied());
+                self.proofs.valued.insert(p, it);
+                Some(it)
             }
+            _ => None,
         }
-        added
     }
 
-    /// The value of a product from those of its monomials, if it is small and no monomial itself.
-    pub fn by_its_monomials(&mut self, n: N) -> Option<Int> {
-        (self.extent(n)[0] <= AT_ONCE[0] && self.extent(n)[1] <= AT_ONCE[1]).then_some(())?;
-        let all = self.multiplied_out(n);
-        let mut sum = Int::ZERO;
-        for (m, k) in all.iter() {
-            let it = match m.is_empty() {
-                true => None,
-                false => Some(self.product(m)),
-            };
-            (it != Some(n)).then_some(())?;
-            let its = it.map_or(Int::ONE, |it| self.valued(it));
-            sum = sum + self.times(k, &its);
+    pub fn term(&mut self, n: N) -> P {
+        self.pf(Pf::Term(n), Of::Untold)
+    }
+
+    /// A value of type `ty`.
+    pub fn val(&mut self, v: Val, ty: Val) -> P {
+        let of = ty.some().map_or(Of::Untold, Of::Type);
+        self.pf(Pf::Val(v, ty), of)
+    }
+
+    /// A type as a term.
+    pub fn a_type(&mut self, ty: Val) -> P {
+        self.pf(Pf::Val(ty, Val::NONE), Of::Untold)
+    }
+
+    pub fn variable(&mut self, x: V) -> P {
+        let (val, ty) = (self.proofs.var(x).val, self.proofs.var(x).ty);
+        self.val(val, ty)
+    }
+
+    pub fn app(&mut self, f: P, args: &[P], of: Of) -> P {
+        self.pf(Pf::App(f, args.into()), of)
+    }
+
+    /// A member of `arith`, applied.
+    pub fn by(&mut self, k: K, args: &[P], of: Of) -> P {
+        let f = self.kit.call(self.tc, k, &[]);
+        let f = self.pf(Pf::Tm(f), Of::Untold);
+        self.app(f, args, of)
+    }
+
+    pub fn refl(&mut self, n: N) -> P {
+        self.pf(Pf::Refl(n), Of::Path(n, n))
+    }
+
+    /// The path from `a` to `b` with these paths in place of `a`'s parts.
+    pub fn along(&mut self, a: N, paths: &[(u32, P)], b: N) -> P {
+        self.pf(Pf::Along(a, paths.into(), b), Of::Path(a, b))
+    }
+
+    /// The path between two terms that convert.
+    pub fn converts(&mut self, a: N, b: N) -> P {
+        self.pf(Pf::Along(a, [].into(), b), Of::Path(a, b))
+    }
+
+    /// The ends of a path that was noted with them.
+    pub fn ends_of(&self, p: P) -> (N, N) {
+        match self.proofs.row(p).of {
+            Of::Path(a, b) => (a, b),
+            _ => unreachable!("a path with its ends"),
         }
-        Some(sum)
+    }
+
+    /// The same proof, noted as a path between these terms, with which its ends convert.
+    pub fn as_path(&mut self, p: P, a: N, b: N) -> P {
+        match self.proofs.row(p).of {
+            Of::Path(x, y) if (x, y) == (a, b) => p,
+            _ => self.pf(Pf::At(p, a, b), Of::Path(a, b)),
+        }
+    }
+
+    pub fn sym(&mut self, p: P) -> P {
+        let (a, b) = self.ends_of(p);
+        match self.proofs.row(p).is {
+            Pf::Refl(_) => p,
+            Pf::Along(_, ref paths, _) if paths.is_empty() => self.converts(b, a),
+            Pf::Sym(q) => q,
+            _ => self.pf(Pf::Sym(p), Of::Path(b, a)),
+        }
+    }
+
+    /// Joins one path or more, each of which begins where the one before ends.
+    pub fn trans(&mut self, all: &[P]) -> P {
+        let (a, b) = (self.ends_of(all[0]).0, self.ends_of(all[all.len() - 1]).1);
+        match all {
+            [p] => *p,
+            _ => self.pf(Pf::Trans(all.into()), Of::Path(a, b)),
+        }
+    }
+
+    /// `it`, an element of the type at which the path begins, at the type `to` at which it ends.
+    pub fn moved(&mut self, path: P, it: P, to: Val) -> P {
+        match self.proofs.row(path).is {
+            Pf::Refl(_) => it,
+            _ => self.pf(Pf::Moved(path, it), Of::Type(to)),
+        }
+    }
+
+    pub fn absurd(&mut self, (p, empty): (P, Val), goal: Val) -> P {
+        match empty == goal {
+            true => p,
+            false => self.pf(Pf::Absurd(p, empty, goal), Of::Type(goal)),
+        }
+    }
+
+    pub fn lam(&mut self, under: Under, vars: &[V], body: P, of: Of) -> P {
+        self.pf(Pf::Lam(under, vars.into(), body), of)
     }
 }

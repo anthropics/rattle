@@ -2,68 +2,56 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Keep {𝓁} ⦃this_target : ThisTarget⦄ where
+mod Leave {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Writing.Effects use Writes
-from Rattle.flat.specs.Lemmas.Writing.Lines.Assigning use
-    Copies, can_spill, copies, copies_nothing, keeps_in_both, keeps_in_register, keeps_whole
-from Rattle.flat.specs.Lemmas.Writing.Lines.Fetching use slot_is_memory
-from Rattle.flat.specs.Lemmas.Writing.Lines.Running use
-    writes_less, writes_line, writes_nothing, writes_then
-from Rattle.flat.specs.Lemmas.Writing.Lines.Wholes use spills_whole
-from Rattle.flat.types use emit-Place as Place
+from Rattle.flat.specs.Lemmas.Writing.Choosing.Turning use calls, may_save, returns
+from Rattle.flat.specs.Lemmas.Writing.Choosing.Viewing use is_same, still_given
+from Rattle.flat.specs.Lemmas.Writing.Choosing.Walking use still_sized
+from Rattle.flat.specs.Written use Adds
+from Rattle.flat_ir.specs.Program use op_at
+from Rattle.flat_ir.types use Kind
+from Rattle.flat_machine.specs.Internal.Selected use call_lines, epilogue
+from Rattle.flat_machine.specs.Internal.Shows use Setup
 from std.Logic use inl, inr
-from std.Path use refl
+from std.Path use subst, sym, ◌∙◌, ◌≡◌
 
-pub emit-keep-returns-then-slot-eq4294967295 : goal.emit-keep-returns-then-slot-eq4294967295-goal
-emit-keep-returns-then-slot-eq4294967295 known = λ (small, can).
-    let (to, slot) = known.args.home in
-    let copied : Writes known.args.out.old known.after-if-register-ne255.out
-        (Copies to slot known.args.from) =
-      elim known.after-if-register-ne255.branch [
-        | inl w ↦ rw w.out-is (
-            writes_less (w.fetch.ensures.value (grind_qf only (can, w.if-register-ne255.is)))
-              λ lines. copies to slot known.args.from lines (small, w.if-register-from.is))
-        | inr w ↦ rw w.out-is (
-            writes_nothing (
-              copies_nothing to slot known.args.from
-                (elim w.not-then-register-ne255.branch [ inl _ ↦ grind_qf | inr _ ↦ grind_qf ])))
-      ] in
-    rw known.end-out (
-      writes_less copied
-        λ lines. keeps_in_register to slot known.args.from lines known.if-slot-eq4294967295.is)
-
-pub emit-keep-returns : goal.emit-keep-returns-goal
-emit-keep-returns known = λ (small, can).
-    let (to, slot) = known.args.home in
-    let has_slot = known.if-slot-eq4294967295.is in
-    let copied : Writes known.args.out.old known.after-if-register-ne255.out
-        (Copies to slot known.args.from) =
-      elim known.after-if-register-ne255.branch [
-        | inl w ↦ rw w.out-is (
-            writes_less (w.fetch.ensures.value (grind_qf only (can, w.if-register-ne255.is)))
-              λ lines. copies to slot known.args.from lines (small, w.if-register-from.is))
-        | inr w ↦ rw w.out-is (
-            writes_nothing (
-              copies_nothing to slot known.args.from
-                (elim w.not-then-register-ne255.branch [ inl _ ↦ grind_qf | inr _ ↦ grind_qf ])))
-      ] in
-    elim known.if-from-ge16.branch [
-      | inl way ↦
-          let high = way.if-from-ge16.is in
-          writes_then copied
-            (writes_line
-              ((rw way.memory.ensures.value at way.store_vector.ensures.value)
-                (slot_is_memory slot, (high, small)))
-              refl (spills_whole slot known.args.from (high, small)))
-            λ first second.
-              keeps_whole to slot known.args.from first second
-                (has_slot, grind_qf only can, grind_qf only can) high
-      | inr way ↦
-          writes_then copied
-            ((rw way.memory-else-from-ge16.ensures.value at way.store.ensures.value)
-              (can_spill slot (Place.Register known.args.from) (inr (small, inr refl))))
-            λ first second.
-              keeps_in_both to slot known.args.from first second
-                (has_slot, grind_qf only can, grind_qf only can) way.if-from-ge16.is
+pub emit-frame-leave-returns-clause-operates : goal.emit-frame-leave-returns-clause-operates-goal
+emit-frame-leave-returns-clause-operates known =
+    let middle = known.borrow-make_moves-2.new in
+    let after = known.args.e.new.out.old in
+    elim known.if-eq.branch [
+      | inl way ↦ λ kind given _ next.
+          let is : known.args.op.kind ≡ Kind.Call =
+            grind_qf only (kind, rw way.if-eq.is at known.eq.ensures.value) in
+          let same = is_same next (λ never. cc only (never, is)) λ never. cc only (never, is) in
+          let (made, none_left) = known.make_moves.ensures.value in
+          let (kept, moves) = known.before_call.ensures.same in
+          let (again, is_again) = still_given kept.0.tables given in
+          let (is_op, departs, ended) = may_save next kind in
+          let sized = still_sized kept.0 next.is_sized in
+          let here =
+            subst (λ (own : Setup). op_at own.program known.args.position ≡ known.args.op)
+              (sym is_again) same in
+          calls next kind _ (way.call.ensures.same.1 ∙ none_left)
+            (known.before_call.ensures.saves given is_op (departs, ended)) (rw moves at made) is
+            (subst (λ own. Adds middle after (call_lines own known.args.op)) is_again
+              (way.call.ensures.calls again known.args.position
+                (record { count = sized.count; size = sized.size; checks_late = sized.checks_late })
+                (here, is)))
+      | inr way ↦ λ kind given _ next.
+          let is : known.args.op.kind ≡ Kind.Return =
+            grind_qf only (kind, rw way.if-eq.is at known.eq.ensures.value) in
+          let (made, none_left) = known.make_moves.ensures.value in
+          let (kept, moves) = known.before_call.ensures.same in
+          let (again, is_again) = still_given kept.0.tables given in
+          let (is_op, departs, ended) = may_save next kind in
+          let sized = still_sized kept.0 next.is_sized in
+          returns next kind _ (way.epilogue.ensures.same.1 ∙ none_left)
+            (known.before_call.ensures.saves given is_op (departs, ended)) (rw moves at made) is
+            (subst (λ own. Adds middle after (epilogue own)) is_again
+              (way.epilogue.ensures.closes again (record {
+                count = sized.count;
+                size = sized.size;
+                checks_late = sized.checks_late;
+              })))
     ]

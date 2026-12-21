@@ -1,20 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
-from feat.Base use N, ◌≡◌
-from feat.Look use x, sealed
-from feat.Holds use a
-from feat.Tact use by_simp, f
-from feat.Pat use less
-from feat.Opened use e
-from feat.Numbered use e2
-from feat.Inst use Boxed
+pub data N : Type 0 where
+  z : N
+  s : N → N
 
-pub all : x ≡ x
-all = λ _. x
+pub record D (A : Type 0) : Type 0 where
+  pub value : A
 
-pub again : Boxed
-again = sealed
+abbrev pub get : (A : Type 0) ⦃d : D A⦄ → A
+get A ⦃d⦄ = d.value
 
-pub z1 : (n : N) → f n ≡ n
-z1 = by_simp
+abbrev pub get2 : (A : Type 0) ⦃d : D A⦄ ⦃e : D A⦄ → A × A
+get2 A ⦃d⦄ ⦃e⦄ = (d.value, e.value)
+
+infix 4 ◌≡◌
+abbrev pub ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev pub rfl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+rfl {a = a} = λ _. a
+
+abbrev pub add : N → N → N
+add z m = m
+add (s n) m = s (add n m)

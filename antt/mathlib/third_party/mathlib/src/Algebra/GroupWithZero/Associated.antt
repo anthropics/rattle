@@ -1,1260 +1,732 @@
--- Copyright (c) 2018 Johannes Hölzl. All rights reserved.
+-- Copyright (c) 2020 Johan Commelin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Jens Wagemaker
+-- Authors: Johan Commelin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Associated elements.
+-- # Groups with an adjoined zero element
 --
--- In this file we define an equivalence relation `Associated`
--- saying that two elements of a monoid differ by a multiplication by a unit.
--- Then we show that the quotient type `Associates` is a monoid
--- and prove basic properties of this quotient.
+-- This file describes structures that are not usually studied on their own right in mathematics,
+-- namely a special sort of monoid: apart from a distinguished “zero element” they form a group,
+-- or in other words, they are groups with an adjoined zero element.
+--
+-- Examples are:
+--
+-- * division rings;
+-- * the value monoid of a multiplicative valuation;
+-- * in particular, the non-negative real numbers.
+--
+-- ## Main definitions
+--
+-- Various lemmas about `GroupWithZero` and `CommGroupWithZero`. To reduce import dependencies, the
+-- classes themselves are in `mathlib.Algebra.GroupWithZero.Defs`.
+--
+-- ## Implementation details
+--
+-- As is usual in this library, we extend the inverse function to the zero element, and require
+-- `𝟘 ⁻¹ ≡ 𝟘`.
 
-use mathlib.Algebra.Arithmetic.NatPrelude as Nat
-from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Algebra.Divisibility.Basic use
-    DecompositionMonoid, IsPrimal, dvd-pow_self, dvd_def, dvd_refl, dvd_rfl, dvd_trans,
-    exists_eq-mul_right_of_dvd, pow-dvd-pow
-use mathlib.Algebra.Divisibility.Basic.DecompositionMonoid
-use mathlib.Algebra.Divisibility.Basic.Dvd
-use mathlib.Algebra.Divisibility.Basic.IsPrimal
-from mathlib.Algebra.Divisibility.Units use IsRelPrime, IsRelPrimeᵖ
-use mathlib.Algebra.Divisibility.Units.IsRelPrime
-from mathlib.Algebra.Group.Basic use mul_left_comm, mul_right_comm
-from mathlib.Algebra.Group.Hom.Defs use
-    MonoidHom-fun_like-coe, MonoidHomClass, MonoidHomClass-to_mul_hom_class, map-mul, ◌→*◌
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible, Irreducible-mere, of_Irreducible-mul
+from mathlib.Algebra.Arithmetic.Int use
+    decidable_eq as Int-decidable_eq, has_add as Int-has_add, has_nat_cast as Int-has_nat_cast,
+    has_neg as Int-has_neg, has_sub as Int-has_sub, -⟨◌+1⟩
+use mathlib.Algebra.Arithmetic.Nat
+from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌
+from mathlib.Algebra.Arithmetic.NatPrelude use
+    has_add as Nat-has_add, has_le as Nat-has_le, has_mul as Nat-has_mul, has_sub as Nat-has_sub
+from mathlib.Algebra.Group.Basic use
+    DivisionMonoid-to_div_inv_one_monoid, div-div-eq-mul-div, inv-eq_iff_eq-inv
+from mathlib.Algebra.Group.DivInvMonoid use
+    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
+    DivInvOneMonoid-to_inv_one_class, DivisionMonoid, DivisionMonoid-to_involutive_inv,
+    InvOneClass-to_one, ZPow-to_pow, div-eq-mul-inv, inv-inv, mul-inv_rev, one-div, zpow-nat_cast,
+    zpow-neg_succ, zpow-one, zpow-zero
 from mathlib.Algebra.Group.Monoid use
-    CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
-    is_dedekind_finite_monoid, mul-one, one-mul, pow-one, pow-succ, pow-succ', pow-zero
-use mathlib.Algebra.Group.Monoid.CommMonoid
+    CommMonoid-to_comm_semigroup, IsDedekindFiniteMonoid, Monoid-to_mul, Monoid-to_mul_one_class,
+    Monoid-to_npow, Monoid-to_one, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
+    NPow-to_pow, left_inv-eq_right_inv, mul-one, one-mul, one-pow, pow-add, pow-mul, pow-one,
+    pow-succ, pow-succ', pow-zero, sq
+use mathlib.Algebra.Group.Monoid.IsDedekindFiniteMonoid
+use mathlib.Algebra.Group.Monoid.IsLeftRegular
+use mathlib.Algebra.Group.Monoid.IsRightRegular
+from mathlib.Algebra.Group.SelfInv use IsSelfInv, IsSelfInvᵖ
 from mathlib.Algebra.Group.Semigroup use
-    CommMagma-to_mul, CommSemigroup-to_comm_magma, Semigroup-to_mul, mul_assoc, mul_comm
-from mathlib.Algebra.Group.Units.Defs use IsUnit, IsUnitᵖ, Units-computes, Units-inhabited, ◌ˣ
+    CommSemigroup-to_comm_magma, Semigroup-to_mul, mul_assoc, mul_comm
 from mathlib.Algebra.GroupWithZero.Defs use
-    CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
-    IsCancelMulZero, IsCancelMulZero-to_is_right_cancel_mul_zero, IsLeftCancelMulZero,
-    IsRightCancelMulZero-to_no_zero_divisors, MonoidWithZero, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MonoidWithZero-to_semigroup_with_zero,
-    MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NoZeroDivisors, mul-zero,
-    mul_left_cancel₀, mul_right_inj', zero-mul
+    CommGroupWithZero, CommGroupWithZero-to_comm_monoid_with_zero,
+    CommGroupWithZero-to_group_with_zero, CommMonoidWithZero-to_comm_monoid, GroupWithZero,
+    GroupWithZero-to_div_inv_monoid, GroupWithZero-to_monoid_with_zero,
+    GroupWithZero-to_mul_div_cancel_class, GroupWithZero-to_nontrivial, IsCancelMulZero,
+    IsLeftCancelMulZero, IsRightCancelMulZero, MonoidWithZero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MonoidWithZero-to_semigroup_with_zero, MulZeroClass,
+    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass, MulZeroOneClass-to_mul_one_class,
+    MulZeroOneClass-to_mul_zero_class, NoZeroDivisors, SemigroupWithZero-to_semigroup,
+    eq-zero-or-eq-zero_of_mul-eq-zero, inv-zero, mul-div_cancel_left₀, mul-eq-mul_left_iff,
+    mul-eq-mul_right_iff, mul-eq-zero, mul-eq-zero_of_left, mul-eq-zero_of_right,
+    mul-inv_cancel_left₀, mul-inv_cancel_right₀, mul-inv_cancel₀, mul-zero, mul_left_cancel₀,
+    mul_left_inj', mul_right_cancel₀, mul_right_inj', zero-mul
 use mathlib.Algebra.GroupWithZero.Defs.IsLeftCancelMulZero
 use mathlib.Algebra.GroupWithZero.Defs.IsRightCancelMulZero
-from mathlib.Algebra.GroupWithZero.Divisibility use
-    DvdNotUnit, DvdNotUnitᵖ, dvd-and-not-dvd_iff, dvd-zero, mul-dvd-mul_iff_left
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.NeZero use one-ne-zero
-from mathlib.Algebra.Order.Group.Unbundled.Abs use ∣◌∣
-from mathlib.Algebra.Order.IsBotOne use IsBotOneClass, one-le
-use mathlib.Algebra.Order.IsBotOne.IsBotOneClass
-from mathlib.Algebra.Prime.Defs use Prime
-from mathlib.Algebra.Prime.Lemmas use not-Prime-pow
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
-use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.Algebra.GroupWithZero.NeZero use inv-mul_cancel₀, inv-ne-zero
+from mathlib.Algebra.NeZero use ne-zero_of_eq-one, one-ne-zero, two-ne-zero, zero-ne-one
+from mathlib.Basic.Logic.Basic use eq-or-ne
 from mathlib.Basic.Nontrivial.Defs use Nontrivial
-use mathlib.Basic.Nontrivial.Defs.Nontrivial
-from mathlib.Basic.Unique use Unique, Unique-subsingleton
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use
-    Decidable-subsingleton, HasEquiv-Equivˢ⁰-encodes, Quotient, Quotient-coded,
-    Quotient-unwrap-cast, Setoid, Subsingleton, eq_iff_true_of_Subsingleton, has_equiv_of_setoid,
-    not_congr
-use mathlib.Core.Core.Setoid
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ, RightInverse, Surjective, Surjectiveᵖ
+from mathlib.Basic.Unique use Unique
+from mathlib.Core.Core use Subsingleton, ite-eq_left, ite-eq_right, mt
+from mathlib.Core.Data.Function use Injective, Surjective, Surjectiveᵖ
 use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use
-    And-decidable, Decidable, Decidable-coded, DecidableRel, Inhabited, default
-from mathlib.Core.PropLemmas use decidable_of_iff, decidable_of_iff'
-from mathlib.Data.Nat.Basic use Nat-preorder
-from mathlib.Instances.Parts.Algebra use basics, monoids_with_zero, units
-use mathlib.Logic.Function.Basic.Surjective
-from mathlib.Order.BoundedOrder.Basic use BoundedOrder, OrderBot, OrderTop, le-bot_iff, le-top
-from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, Preorder, Preorder-to_le, Preorder-to_lt, le_of_lt, le_trans, ne_of_gt,
-    not-lt_of_ge
-from mathlib.Order.Defs.Unbundled use IsEquiv
-use mathlib.Order.Defs.Unbundled.IsEquiv
-use mathlib.Order.Defs.Unbundled.IsPreorder
-use mathlib.Order.Defs.Unbundled.IsTrans
-from mathlib.Order.Max use IsBotᵖ
-from mathlib.Order.Notation use Bot, Top, ⊥ₒ
+use mathlib.Core.Data.Function.Surjective
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Core.Prelude use Nat-decidable_eq, if◌then◌else◌
+use mathlib.Core.Prelude.Function
+from mathlib.Core.PropLemmas use not-or
+from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Acc, Coded, El, Mere, Mul, One, Zero, ap, ap₂, by_em, code_of, dec, decode, enc, eq-true, eqv,
-    fun_ext, iff_by, in_all, in_eq, in_ex, in_refl, law, obtain, or_elim, or_inl, or_inr, out_eq,
-    out_ex, propext, recode, refl, subst, suc, sym, zero, Ω, ℕ, ⇓, ∀ᵖ, ∀₂ᵖ, ∃, ∃_reads, ∃ᵖ, ∥∥₁_map,
-    ∨_congr, ≡_encodes, ≡_mere, ≡_reads, ⊤ᵖ, 𝟘, 𝟙, ¬ᵖ◌, ◌*◌, ◌<ᵖ◌, ◌<◌, ◌<⟬◌⟭◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∙◌,
-    ◌∣ᵖ◌, ◌∣◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El, Enc, Mere, Mul, Pow, Zero, ap, by_em, by_prf, code_of, dec, enc, eq-true, eq_comm,
+    eqv, in_all, in_eq, in_ex, law, logicᵖ, mere, obtain, of_true, or_elim, or_inl, or_inr, out_eq,
+    recode, refl, subst, suc, suppose_not, sym, zero, Ω, ℕ, ℤ, ∃, ∃_reads, ≡_reads, ⊤ᵖ, 𝟘, 𝟙, -◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^ₙ◌, ◌^◌, ◌⁻¹, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤◌, ⟪◌⟫
+from mathlib.Solve.Int use int_arith
 from mathlib.Solve.Omega use nat_arith
 from std.Logic use ◌≢◌
 use std.Logic.Iff
-use std.Logic.Or
-mod Acc where
-  pub from mathlib.Base.Primitives.Acc use intro
-  pub from mathlib.Core.Wf.Acc use inv
-pub mod DvdNotUnit where
-  pub from mathlib.Algebra.GroupWithZero.Divisibility.DvdNotUnit use fold, «unfold»
-pub mod Irreducible where
-  pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use
-      IsUnit-or-IsUnit, iff, intro, not-IsUnit
-  pub from mathlib.Algebra.Prime.Defs.Irreducible use iff_Prime
-pub mod IsUnit where
-  pub from mathlib.Algebra.Divisibility.Units.IsUnit use dvd, iff_dvd-one, mul_right_dvd
-  pub from mathlib.Algebra.Group.Units.Basic.IsUnit use of_Subsingleton
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use
-      fold, mul_iff, of_mul-IsUnit_left, of_mul-eq-one, one, «unfold»
-mod Le where
-  pub from mathlib.Base.Notation.Classes.Le use mk
-
-mod Lean where
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk
-
-mod Lt where
-  pub from mathlib.Base.Notation.Classes.Lt use mk
-
-pub mod Prime where
-  pub from mathlib.Algebra.Prime.Defs.Prime use
-      dvd-or-dvd, dvd_of_dvd-pow, fold, irreducible, ne-zero, not-IsUnit, «unfold»
-  pub from mathlib.Algebra.Prime.Lemmas.Prime use left_dvd-or-dvd_right_of_dvd-mul
-
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use mk, sound
-  pub from mathlib.Core.Core.Quot use exists_rep
-  pub from mathlib.Data.Quot.Quot use out, out-eq
-
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use
-      coded, exact, induction_on, induction_on₂, induction_on₃, rec_on_subsingleton₂, sound,
-      unwrap-cast, wrap
-  pub from mathlib.Data.Quot.Quotient use exact', out, out-eq, sound'
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use map₂
-
-mod Std where
-  pub mod Refl where
-    pub from mathlib.Core.Core.Std.Refl use mk
-
-  pub mod Symm where
-    pub from mathlib.Core.Core.Std.Symm use mk
-
-mod Units where
-  pub from mathlib.Algebra.Divisibility.Units.Units use dvd-mul_right, mul_right_dvd
-  pub from mathlib.Algebra.Group.Units.Basic.Units use inv-mul_cancel_right, mul-inv_cancel_right
-  pub from mathlib.Algebra.Group.Units.Defs.Units use
-      eq-one, ext, inhabited, inv-val, is_unit, mul-inv, val-eq-one, val-inv, val-mul, val-one
-  pub from mathlib.Algebra.Group.Units.Hom.Units use coe-map, map
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mul_left_eq-zero
-  unfoldable pub from mathlib.Algebra.Group.Units.Defs.Units use mk_of_mul_eq_one
-
+pub mod GroupWithZero where
+  pub from mathlib.Algebra.GroupWithZero.Defs.GroupWithZero use to_div_inv_monoid
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use nat_cast-eq-zero
+  pub from mathlib.Algebra.Arithmetic.IntLemmas use add-sub_assoc, sub-add_cancel
+  pub from mathlib.Base.Int.Int use rec
+  pub from mathlib.Base.Int.Laws.Int use add-zero, add_assoc, zero-add
+  pub from mathlib.Data.Int.Init.Int use induction_on
+  unfoldable pub from mathlib.Base.Int.Int use computes
+pub mod NeZero where
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+  pub from mathlib.Core.Data.NeZero.NeZero use mk, out
+pub mod Subsingleton where
+  pub from mathlib.Basic.Nontrivial.Defs.Subsingleton use or-Nontrivial
+  pub from mathlib.Core.Core.Subsingleton use «elim»
 mod Root where
-  pub mod Or where
-    pub from mathlib.Core.Prelude.Or use resolve_right, resolve_left
+  pub from mathlib.Prelude.Base use mere
 
-mod _ {ℓ} {M : Type ℓ} ⦃mM : Monoid M⦄ (x y : M) where
-  unfoldable pub Associatedᵖ : Ω
-  Associatedᵖ = code_of (∃ λ (u : M ˣ). x * u.val ≡ y)
+mod _ {ℓ} {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mzM₀ : MulZeroClass M₀⦄ where
+  pub left_ne-zero_of_mul : {a b : M₀} → a * b ≢ 𝟘 → a ≢ 𝟘
+  left_ne-zero_of_mul h = search mul-eq-zero_of_left
 
-  -- Two elements of a `Monoid` are `Associated` if one of them is another one
-  -- multiplied by a unit on the right.
-  abbrev pub Associated : Type 0
-  Associated = El Associatedᵖ
+  pub right_ne-zero_of_mul : {a b : M₀} → a * b ≢ 𝟘 → b ≢ 𝟘
+  right_ne-zero_of_mul h = search mul-eq-zero_of_right
 
-infix 50 ◌~ᵤᵖ◌
-abbrev pub ◌~ᵤᵖ◌ {ℓ} : {M : Type ℓ} ⦃mM : Monoid M⦄ → M → (b : M) → Ω
-◌~ᵤᵖ◌ a b = Associatedᵖ a b
+  pub ne-zero-and-ne-zero_of_mul : {a b : M₀} (h : a * b ≢ 𝟘) → a ≢ 𝟘 × b ≢ 𝟘
+  ne-zero-and-ne-zero_of_mul h = search (left_ne-zero_of_mul, right_ne-zero_of_mul)
 
-pub mod Associated where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub eq_1 : (x y : M) → x ~ᵤᵖ y ≡ ∃ᵖ λ (u : M ˣ). x * u.val ≡ᵖ y
-    unfolding Associatedᵖ
-    eq_1 x y = mathlib.Prelude.Base.refl
+  pub mul-eq-zero_of_ne-zero_imp_eq-zero : {a b : M₀} (h : a ≢ 𝟘 → b ≡ 𝟘) → a * b ≡ 𝟘
+  mul-eq-zero_of_ne-zero_imp_eq-zero {a} {b} h =
+      by_em (a ≡ 𝟘) (λ ha. rw (ha, zero-mul b)) λ n. rw (h n, mul-zero a)
 
-    pub fold : {x y : M} (h : ∃ λ (u : M ˣ). x * u.val ≡ y) → Associated x y
-    unfolding Associatedᵖ
-    fold h = enc h
+  -- To match `one-mul-eq-id`.
+  pub zero-mul-eq-const : (𝟘 *◌) ≡ Function.const M₀ 𝟘
+  unfolding Function.const
+  zero-mul-eq-const = simp zero-mul
 
-infix 50 ◌~ᵤ◌
-abbrev pub ◌~ᵤ◌ {ℓ} : {M : Type ℓ} ⦃mM : Monoid M⦄ → M → (b : M) → Type 0
-◌~ᵤ◌ a b = Associated a b
+  -- To match `mul-one-eq-id`.
+  pub mul-zero-eq-const : (◌* 𝟘) ≡ Function.const M₀ 𝟘
+  unfolding Function.const
+  mul-zero-eq-const = simp mul-zero
 
-pub mod Associated where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub refl : (x : M) → x ~ᵤ x
-    unfolding Associatedᵖ
-    refl x = in_ex 𝟙 (in_eq (mul-one x))
+mod _ {ℓ} {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mulM₀ : Mul M₀⦄ ⦃zeroM₀ : Zero M₀⦄
+    ⦃nzdM₀ : NoZeroDivisors M₀⦄ {a : M₀} where
+  pub eq-zero_of_mul_self_eq-zero : (h : a * a ≡ 𝟘) → a ≡ 𝟘
+  eq-zero_of_mul_self_eq-zero h = or_elim (eq-zero-or-eq-zero_of_mul-eq-zero h) (λ x. x) λ x. x
 
-    pub rfl : {x : M} → x ~ᵤ x
-    rfl = refl _
+  pub mul-ne-zero : {b : M₀} (ha : a ≢ 𝟘) (hb : b ≢ 𝟘) → a * b ≢ 𝟘
+  mul-ne-zero ha hb = grind (eq-zero-or-eq-zero_of_mul-eq-zero, not-or, mt)
 
-    pub «unfold» : {x y : M} (h : Associated x y) → ∃ λ (u : M ˣ). x * u.val ≡ y
-    unfolding Associatedᵖ
-    «unfold» h = dec h
+pub mod NeZero where
+  pub mul {ℓ} :
+      {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃zeroM₀ : Zero M₀⦄ ⦃mulM₀ : Mul M₀⦄ ⦃nzdM₀ : NoZeroDivisors M₀⦄
+      {x y : M₀} ⦃nzx : NeZero x⦄ ⦃nzy : NeZero y⦄
+      → NeZero (x * y)
+  mul = mk (mul-ne-zero out out)
 
-    pub symm : {x y : M} → x ~ᵤ y → y ~ᵤ x
-    unfolding Associatedᵖ
-    symm {x} {y} h =
-        let e : ∥ ((u' : M ˣ) × (x * u'.val ≡ y)) ∥₁ = dec h in
-        obtain e λ u' hu. in_ex (u' ⁻¹) (
-          in_eq (
-            rw (← hu, mul_assoc x u'.val (u' ⁻¹).val, Units.mul-inv u', mul-one x)
-              mathlib.Prelude.Base.refl))
+mod _ {ℓ} {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mzoM₀ : MulZeroOneClass M₀⦄ where
+  -- In a monoid with zero, if zero equals one, then zero is the only element.
+  pub eq-zero_of_zero-eq-one : (h : 𝟘 {α = M₀} ≡ 𝟙) (a : M₀) → a ≡ 𝟘
+  eq-zero_of_zero-eq-one h a = sym (mul-one a) ∙ ap (a *◌) (sym h) ∙ mul-zero a
 
-    pub comm : {x y : M} → x ~ᵤ y ↔ y ~ᵤ x
-    comm = search symm
-
-    pub trans : {x y z : M} → x ~ᵤ y → y ~ᵤ z → x ~ᵤ z
-    unfolding Associatedᵖ
-    trans {x} {y} {z} h₁ h₂ =
-        let e₁ : ∥ ((u' : M ˣ) × (x * u'.val ≡ y)) ∥₁ = dec h₁ in
-        let e₂ : ∥ ((u' : M ˣ) × (y * u'.val ≡ z)) ∥₁ = dec h₂ in
-        obtain e₁ λ u' hu. obtain e₂ λ v hv. in_ex (u' * v) (
-          in_eq
-            (rw (Units.val-mul u' v, ← mul_assoc x u'.val v.val, hu, hv) mathlib.Prelude.Base.refl))
-
-    instance pub is_equiv : IsEquiv M ◌~ᵤᵖ◌
-    is_equiv =
-        let r : (a : M) → El (a ~ᵤᵖ a) = refl in
-        let s : (a b : M) → El (a ~ᵤᵖ b) → El (b ~ᵤᵖ a) = λ a b. symm in
-        let t : (a b c : M) → El (a ~ᵤᵖ b) → El (b ~ᵤᵖ c) → El (a ~ᵤᵖ c) = λ a b c. trans in
-        IsEquiv.mk
-          ⦃to_is_preorder = IsPreorder.mk ⦃to_refl = Std.Refl.mk r⦄ ⦃to_is_trans = IsTrans.mk t⦄⦄
-          ⦃to_symm = Std.Symm.mk s⦄
-
-  -- The setoid of the relation `x ~ᵤ y` iff there is a unit `u` such that `x * u ≡ y`
-  abbrev pub setoid {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → Setoid M
-  setoid M = record {
-    r = ◌~ᵤᵖ◌;
-    iseqv' = unfold law in Lean.Equivalence.mk refl (λ _ _. symm) λ _ _ _. trans;
+  -- In a monoid with zero, if zero equals one, then zero is the unique element.
+  --
+  -- Somewhat arbitrarily, we define the default element to be `𝟘`. All other elements will be
+  -- provably equal to it.
+  abbrev pub unique_of_zero_eq_one : (h : 𝟘 {α = M₀} ≐ 𝟙) → Unique M₀
+  unique_of_zero_eq_one h = record {
+    to_inhabited = record { default = 𝟘 };
+    uniq' = unfold law in recode (eq-zero_of_zero-eq-one (out_eq h));
   }
 
-pub from Associated use is_equiv as Associated-is_equiv
-
-pub unit-Associated-one {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {u : M ˣ} → u.val ~ᵤ 𝟙
-unfolding Associatedᵖ ∃ᵖ
-unit-Associated-one {u} = in_ex (u ⁻¹) (in_eq (Units.mul-inv u))
-
-pub mod Associated where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub map {κ μ} :
-        {N : Type κ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ {F : Type μ} ⦃cF : Coded F⦄
-        ⦃flF : FunLike F M N⦄ ⦃mhF : MonoidHomClass F M N⦄ (f : F) {x y : M} (ha : x ~ᵤ y)
-        → ⟦ f ⟧⟨ flF ⟩ x ~ᵤ ⟦ f ⟧⟨ flF ⟩ y
-    unfolding Associatedᵖ
-    map {N} f {x} {y} ha =
-        let g = MonoidHom.of_class {N = N} f in
-        let e : ∥ ((u' : M ˣ) × (x * u'.val ≡ y)) ∥₁ = dec ha in
-        obtain e λ u' hu. in_ex (⟦ Units.map g ⟧ u') (
-          in_eq (
-            rw (Units.coe-map g u', MonoidHom.coe-of_class f, ← map-mul f x u'.val, hu)
-              mathlib.Prelude.Base.refl))
-
-    pub of_eq : ⦃mM : Monoid M⦄ {a b : M} (h : a ≡ b) → a ~ᵤ b
-    unfolding Associatedᵖ
-    of_eq {a} h = in_ex 𝟙 (in_eq (rw (Units.val-one, mul-one a) h))
-
-    pub of_Subsingleton : ⦃ssM : Subsingleton M⦄ ⦃mM : Monoid M⦄ (a b : M) → a ~ᵤ b
-    of_Subsingleton a b = of_eq (Subsingleton.elim a b)
-
-    pub one_iff_IsUnit : ⦃mM : Monoid M⦄ {a : M} → a ~ᵤ 𝟙 ↔ IsUnit a
-    unfolding Associatedᵖ IsUnitᵖ
-    one_iff_IsUnit {a} =
-        (λ h.
-            let e : ∥ ((u' : M ˣ) × (𝟙 * u'.val ≡ a)) ∥₁ = dec (symm h) in
-            obtain e λ c hc. in_ex c (in_eq (sym (one-mul c.val) ∙ hc)),
-          λ h.
-            let e : ∥ ((u' : M ˣ) × (u'.val ≡ a)) ∥₁ = dec h in
-            obtain e λ c hc. symm (in_ex c (in_eq (rw (one-mul c.val) hc))))
-
-    pub zero_iff_eq-zero : ⦃mM : MonoidWithZero M⦄ (a : M) → a ~ᵤ 𝟘 ↔ a ≡ 𝟘
-    unfolding Associatedᵖ
-    zero_iff_eq-zero a =
-        (λ h.
-            let e : ∥ ((u' : M ˣ) × (𝟘 * u'.val ≡ a)) ∥₁ = dec (symm h) in
-            obtain e λ u' hu. sym hu ∙ zero-mul u'.val,
-          λ h. rw h (refl 𝟘))
-
-    pub one_of_mul-eq-one : ⦃mM : CommMonoid M⦄ {a : M} (b : M) (hab : a * b ≡ 𝟙) → a ~ᵤ 𝟙
-    unfolding Units.mk_of_mul_eq_one
-    one_of_mul-eq-one {a} b hab = unit-Associated-one {u = Units.mk_of_mul_eq_one a b (in_eq hab)}
-
-    pub one_of_Associated-mul-one : ⦃mM : CommMonoid M⦄ {a b : M} → a * b ~ᵤ 𝟙 → a ~ᵤ 𝟙
-    unfolding Associatedᵖ
-    one_of_Associated-mul-one {a} {b} h =
-        let e : ∥ ((u' : M ˣ) × (a * b * u'.val ≡ 𝟙)) ∥₁ = dec h in
-        obtain e λ u' hu. one_of_mul-eq-one (b * u'.val) (sym (mul_assoc a b u'.val) ∙ hu)
-
-  mod _ {ℓ} {N : Type ℓ} ⦃cN : Coded N⦄ where
-    pub mul-IsUnit_left : ⦃mN : Monoid N⦄ (a u : N) (hu : IsUnit u) → a * u ~ᵤ a
-    unfolding Associatedᵖ IsUnitᵖ
-    mul-IsUnit_left a u hu =
-        let e : ∥ ((v : N ˣ) × (v.val ≡ u)) ∥₁ = dec hu in
-        obtain e λ v hv. in_ex (v ⁻¹) (in_eq (rw (← hv) (Units.mul-inv_cancel_right a v)))
-
-    pub IsUnit-mul_left : ⦃mN : CommMonoid N⦄ (a u : N) (hu : IsUnit u) → u * a ~ᵤ a
-    IsUnit-mul_left a u hu = rw (mul_comm u a) (mul-IsUnit_left a u hu)
-
-    pub mul-IsUnit_right : ⦃mN : Monoid N⦄ (a u : N) (hu : IsUnit u) → a ~ᵤ a * u
-    mul-IsUnit_right a u hu = search (symm, mul-IsUnit_left)
-
-    pub IsUnit-mul_right : ⦃mN : CommMonoid N⦄ (a u : N) (hu : IsUnit u) → a ~ᵤ u * a
-    IsUnit-mul_right a u hu = search (IsUnit-mul_left, symm)
-
-    pub mul-IsUnit_left_iff : ⦃mN : Monoid N⦄ {a u b : N} (hu : IsUnit u) → a * u ~ᵤ b ↔ a ~ᵤ b
-    mul-IsUnit_left_iff hu = search (trans, mul-IsUnit_right, mul-IsUnit_left)
-
-    pub IsUnit-mul_left_iff : ⦃mN : CommMonoid N⦄ {u a b : N} (hu : IsUnit u) → u * a ~ᵤ b ↔ a ~ᵤ b
-    IsUnit-mul_left_iff {u} {a} hu = rw (mul_comm u a) (mul-IsUnit_left_iff hu)
-
-    pub mul-IsUnit_right_iff : ⦃mN : Monoid N⦄ {a b u : N} (hu : IsUnit u) → a ~ᵤ b * u ↔ a ~ᵤ b
-    mul-IsUnit_right_iff hu = grind (comm, mul-IsUnit_left_iff)
-
-    pub IsUnit-mul_right_iff : ⦃mN : CommMonoid N⦄ {a u b : N} (hu : IsUnit u) → a ~ᵤ u * b ↔ a ~ᵤ b
-    IsUnit-mul_right_iff hu = grind (comm, IsUnit-mul_left_iff)
-
-    pub mul-unit_left_iff : ⦃mN : Monoid N⦄ {a b : N} {u : N ˣ} → a * u.val ~ᵤ b ↔ a ~ᵤ b
-    mul-unit_left_iff = search (mul-IsUnit_left_iff, Units.is_unit)
-
-    pub unit-mul_left_iff : ⦃mN : CommMonoid N⦄ {a b : N} {u : N ˣ} → u.val * a ~ᵤ b ↔ a ~ᵤ b
-    unit-mul_left_iff = search (IsUnit-mul_left_iff, Units.is_unit)
-
-    pub mul-unit_right_iff : ⦃mN : Monoid N⦄ {a b : N} {u : N ˣ} → a ~ᵤ b * u.val ↔ a ~ᵤ b
-    mul-unit_right_iff = search (mul-IsUnit_right_iff, Units.is_unit)
-
-    pub unit-mul_right_iff : ⦃mN : CommMonoid N⦄ {a b : N} {u : N ˣ} → a ~ᵤ u.val * b ↔ a ~ᵤ b
-    unit-mul_right_iff = search (IsUnit-mul_right_iff, Units.is_unit)
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub mul_left : ⦃mM : Monoid M⦄ (a : M) {b c : M} (h : b ~ᵤ c) → a * b ~ᵤ a * c
-    unfolding Associatedᵖ
-    mul_left a {b} h =
-        obtain (out_ex h) λ d hd. in_ex d (in_eq (mul_assoc a b d.val ∙ ap (a *◌) (out_eq hd)))
-
-    pub mul_right : ⦃mM : CommMonoid M⦄ {a b : M} (h : a ~ᵤ b) (c : M) → a * c ~ᵤ b * c
-    unfolding Associatedᵖ
-    mul_right {a} h c =
-        obtain (out_ex h) λ d hd. in_ex d (in_eq (mul_right_comm a c d.val ∙ ap (◌* c) (out_eq hd)))
-
-    pub mul-mul :
-        ⦃mM : CommMonoid M⦄ {a₁ a₂ b₁ b₂ : M} (h₁ : a₁ ~ᵤ b₁) (h₂ : a₂ ~ᵤ b₂) → a₁ * a₂ ~ᵤ b₁ * b₂
-    mul-mul {a₂} {b₁} h₁ h₂ = trans (mul_right h₁ a₂) (mul_left b₁ h₂)
-
-    pub rflᵖ : ⦃mM : Monoid M⦄ {x : M} → x ~ᵤᵖ x ≡ ⊤ᵖ
-    rflᵖ = eq-true rfl
-
-  pub pow-pow {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ {a b : M} {n : ℕ} (h : a ~ᵤ b)
-      → a ^ n ~ᵤ b ^ n
-  pow-pow {a} {b} {n = zero} h = rw (pow-zero a, pow-zero b) rfl
-  pow-pow {a} {b} {n = suc n} h = rw (pow-succ' a n, pow-succ' b n) (mul-mul h (pow-pow h))
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub dvd : {a b : M} → a ~ᵤ b → a ∣ b
-    unfolding Associatedᵖ ◌∣ᵖ◌
-    dvd h = obtain (out_ex h) λ d hd. in_ex d.val (in_eq (sym (out_eq hd)))
-
-    pub dvd' : {a b : M} (h : a ~ᵤ b) → b ∣ a
-    dvd' h = search (dvd, symm)
-
-    pub dvd-dvd : {a b : M} (h : a ~ᵤ b) → a ∣ b × b ∣ a
-    dvd-dvd h = search (dvd, symm)
-
-  pub of_dvd-dvd {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : MonoidWithZero M⦄ ⦃lcmzM : IsLeftCancelMulZero M⦄ {a b : M}
-      (hab : a ∣ b) (hba : b ∣ a)
-      → a ~ᵤ b
-  unfolding Associatedᵖ
-  of_dvd-dvd {a} hab hba = obtain (exists_eq-mul_right_of_dvd hab) λ c hb.
-      obtain (exists_eq-mul_right_of_dvd hba) λ d had.
-        let a_eq : a ≡ a * c * d = had ∙ ap (◌* d) hb in
-        by_em (a ≡ 𝟘) (λ ha0. rw (hb, ha0, zero-mul c) rfl)
-          λ ha0.
-            let hcd : c * d ≡ 𝟙 =
-              mul_left_cancel₀ ha0 (sym (mul_assoc a c d) ∙ sym a_eq ∙ sym (mul-one a)) in
-            let hac0 : a * c ≢ 𝟘 = λ con. ha0 (a_eq ∙ ap (◌* d) con ∙ zero-mul d) in
-            let hdc : d * c ≡ 𝟙 =
-              mul_left_cancel₀ hac0
-                (sym (mul_assoc (a * c) d c) ∙ ap (◌* c) (sym a_eq) ∙ sym (mul-one (a * c))) in
-            in_ex (record { val = c; inv = d; val_inv' = in_eq hcd; inv_val' = in_eq hdc })
-              (in_eq (sym hb))
-
-pub dvd-dvd_iff_Associated {ℓ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : MonoidWithZero M⦄ ⦃lcmzM : IsLeftCancelMulZero M⦄ {a b : M}
-    → a ∣ b × b ∣ a ↔ a ~ᵤ b
-dvd-dvd_iff_Associated = (λ (h1, h2). Associated.of_dvd-dvd h1 h2, Associated.dvd-dvd)
-
-pub mod Associated where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    instance abbrev pub decidable_rel :
-        ⦃mM : MonoidWithZero M⦄ ⦃lcmzM : IsLeftCancelMulZero M⦄
-        ⦃dM : DecidableRel λ (x₁ x₂ : M). x₁ ∣ᵖ x₂⦄
-        → DecidableRel λ (x₁ x₂ : M). x₁ ~ᵤᵖ x₂
-    decidable_rel x x' =
-        decidable_of_iff (x ∣ᵖ x' ∧ᵖ x' ∣ᵖ x)
-          (iff_by (eqv (dvd-dvd_iff_Associated {a = x} {b = x'})))
-
-    pub dvd_iff_dvd_left : ⦃mM : Monoid M⦄ {a b c : M} (h : a ~ᵤ b) → a ∣ c ↔ b ∣ c
-    unfolding Associatedᵖ
-    dvd_iff_dvd_left h =
-        obtain (out_ex h) λ d hd. rw (← out_eq hd) (Iff.symm (Units.mul_right_dvd {u = d}))
-
-    pub dvd_iff_dvd_right : ⦃mM : Monoid M⦄ {a b c : M} (h : b ~ᵤ c) → a ∣ b ↔ a ∣ c
-    unfolding Associatedᵖ
-    dvd_iff_dvd_right h =
-        obtain (out_ex h) λ u' hu. rw (← out_eq hu) (Iff.symm (Units.dvd-mul_right {u = u'}))
-
-    pub eq-zero_iff : ⦃mM : MonoidWithZero M⦄ {a b : M} (h : a ~ᵤ b) → a ≡ 𝟘 ↔ b ≡ 𝟘
-    unfolding Associatedᵖ
-    eq-zero_iff {a} h = obtain (out_ex h) λ u' hu.
-        rw (← out_eq hu) (λ e. ap (◌* u'.val) e ∙ zero-mul _,
-          λ e. sym (Units.mul-inv_cancel_right a u') ∙ ap (◌* (u' ⁻¹).val) e ∙ zero-mul _)
-
-    pub ne-zero_iff : ⦃mM : MonoidWithZero M⦄ {a b : M} (h : a ~ᵤ b) → a ≢ 𝟘 ↔ b ≢ 𝟘
-    ne-zero_iff h = grind (eq-zero_iff, not_congr)
-
-    pub prime : ⦃mM : CommMonoidWithZero M⦄ {p q : M} (h : p ~ᵤ q) (hp : Prime p) → Prime q
-    unfolding Units-computes
-    prime h hp = Prime.fold ((ne-zero_iff h).0 (Prime.ne-zero hp),
-        obtain («unfold» h) λ u hu.
-          (λ x. obtain (IsUnit.unfold x) λ v hv.
-              Prime.not-IsUnit hp
-                (IsUnit.fold (∣ (v * u ⁻¹, simp (hv, ← hu, Units.mul-inv_cancel_right)) ∣₁)),
-            rw (← hu)
-              (simp (IsUnit.mul_right_dvd (Units.is_unit u), ∨_congr) λ _ _. Prime.dvd-or-dvd hp)))
-
-    pub IsRelPrime-left :
-        ⦃mM : Monoid M⦄ {a b c : M} (assoc : a ~ᵤ b) (h : IsRelPrime a c) → IsRelPrime b c
-    IsRelPrime-left assoc h =
-        IsRelPrime.fold λ d hb. IsRelPrime.unfold h d ((dvd_iff_dvd_right assoc).1 hb)
-
-    pub IsRelPrime-iff_left :
-        ⦃mM : Monoid M⦄ {a b c : M} (assoc : a ~ᵤ b) → IsRelPrime a c ↔ IsRelPrime b c
-    IsRelPrime-iff_left assoc = search (symm, IsRelPrime-left)
-
-    pub IsRelPrime-right :
-        ⦃mM : Monoid M⦄ {a b c : M} (assoc : a ~ᵤ b) (h : IsRelPrime c a) → IsRelPrime c b
-    IsRelPrime-right assoc h =
-        IsRelPrime.fold λ d hc hb. IsRelPrime.unfold h d hc ((dvd_iff_dvd_right assoc).1 hb)
-
-    pub IsRelPrime-iff_right :
-        ⦃mM : Monoid M⦄ {a b c : M} (assoc : a ~ᵤ b) → IsRelPrime c a ↔ IsRelPrime c b
-    IsRelPrime-iff_right assoc = search (symm, IsRelPrime-right)
-
-pub from Associated use decidable_rel as Associated-decidable_rel
-
-pub mod Prime where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄ where
-    pub mul_iff : {x y : M} → Prime (x * y) ↔ Prime x × IsUnit y ∨₁ IsUnit x × Prime y
-    mul_iff {x} {y} =
-        (λ h.
-            or_elim (of_Irreducible-mul (irreducible h))
-              (λ hx. or_inr (hx, Associated.prime (Associated.IsUnit-mul_left y x hx) h))
-              λ hy. or_inl (Associated.prime (Associated.mul-IsUnit_left x y hy) h, hy),
-          λ o.
-            or_elim o
-              (λ (hx, hy).
-                Associated.prime (Associated.symm (Associated.mul-IsUnit_left x y hy)) hx)
-              λ (hx, hy). Associated.prime (Associated.IsUnit-mul_right y x hx) hy)
-
-    pub pow_iff : {p : M} {n : ℕ} → Prime (p ^ n) ↔ Prime p × n ≡ 1
-    pow_iff {n} =
-        (λ hp.
-            let hn : n ≡ 1 =
-              out_eq (Classical.by_contradiction λ ne. not-Prime-pow (λ e. ne (in_eq e)) hp) in
-            (rw (hn, pow-one) at hp, hn),
-          λ (hp, hn). rw (hn, pow-one) hp)
-
-pub mod Irreducible where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub dvd_iff : {x y : M} (hx : Irreducible x) → y ∣ x ↔ IsUnit y ∨₁ x ~ᵤ y
-    unfolding ◌∣ᵖ◌
-    dvd_iff {x} {y} hx =
-        (λ d. obtain (out_ex d) λ z hz.
-            let e : x ≡ y * z = out_eq hz in
-            or_elim (IsUnit-or-IsUnit hx e) or_inl
-              λ h. or_inr (rw e (Associated.mul-IsUnit_left y z h)),
-          λ h. or_elim h IsUnit.dvd λ h. Associated.dvd (Associated.symm h))
-
-    pub Associated-of_dvd :
-        {p q : M} (p_irr : Irreducible p) (q_irr : Irreducible q) (dvd : p ∣ q) → p ~ᵤ q
-    Associated-of_dvd p_irr q_irr dvd =
-        or_elim ((dvd_iff q_irr).0 dvd) (λ h. absurd (not-IsUnit p_irr h)) Associated.symm
-
-    pub dvd-Irreducible_iff_Associated :
-        {p q : M} (pp : Irreducible p) (qp : Irreducible q) → p ∣ q ↔ p ~ᵤ q
-    dvd-Irreducible_iff_Associated pp qp = search (Associated-of_dvd, Associated.dvd)
-
-pub mod Prime where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄
-      {p q : M} where
-    pub Associated-of_dvd : (p_prime : Prime p) (q_prime : Prime q) (dvd : p ∣ q) → p ~ᵤ q
-    Associated-of_dvd p_prime q_prime dvd = search (Irreducible.Associated-of_dvd, irreducible)
-
-    pub dvd-Prime_iff_Associated : (pp : Prime p) (qp : Prime q) → p ∣ q ↔ p ~ᵤ q
-    dvd-Prime_iff_Associated pp qp =
-        search (Irreducible.dvd-Irreducible_iff_Associated, irreducible)
-
-pub mod Associated where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub Prime-iff : ⦃mM : CommMonoidWithZero M⦄ {p q : M} (h : p ~ᵤ q) → Prime p ↔ Prime q
-    Prime-iff h = search (prime, symm)
-
-    pub is_unit : ⦃mM : Monoid M⦄ {a b : M} (h : a ~ᵤ b) → IsUnit a → IsUnit b
-    unfolding Associatedᵖ IsUnitᵖ Units-computes
-    is_unit h h' = obtain (out_ex h) λ u' hu.
-        obtain (out_ex h')
-          λ v hv. in_ex (v * u') (in_eq (ap (λ z. z * u'.val) (out_eq hv) ∙ out_eq hu))
-
-    pub IsUnit-iff : ⦃mM : Monoid M⦄ {a b : M} (h : a ~ᵤ b) → IsUnit a ↔ IsUnit b
-    IsUnit-iff h = search (symm, is_unit)
-
-pub mod Irreducible where
-  pub IsUnit-iff_not-Associated_of_dvd {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {x y : M} (hx : Irreducible x) (hy : y ∣ x)
-      → IsUnit y ↔ ¬ x ~ᵤ y
-  IsUnit-iff_not-Associated_of_dvd hx hy =
-      (λ hu hxy. not-IsUnit hx (Associated.is_unit (Associated.symm hxy) hu),
-        Root.Or.resolve_right ((dvd_iff hx).0 hy))
-
-pub mod Associated where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    pub irreducible : {p q : M} (h : p ~ᵤ q) (hp : Irreducible p) → Irreducible q
-    unfolding Associatedᵖ
-    irreducible {p} {q} h hp =
-        let hu : ∥ ((u' : M ˣ) × (p * u'.val ≡ q)) ∥₁ = dec h in
-        Irreducible.intro (λ hq. Irreducible.not-IsUnit hp (is_unit (symm h) hq))
-          λ a b hab. obtain hu λ u' e.
-            or_elim
-              (Irreducible.IsUnit-or-IsUnit hp (
-                sym (Units.mul-inv_cancel_right p u')
-                ∙ ap (◌* (u' ⁻¹).val) (e ∙ hab)
-                ∙ mul_assoc a b (u' ⁻¹).val))
-              or_inl λ hv. or_inr (is_unit (in_ex u' (in_eq (Units.inv-mul_cancel_right b u'))) hv)
-
-    pub Irreducible-iff : {p q : M} (h : p ~ᵤ q) → Irreducible p ↔ Irreducible q
-    Irreducible-iff h = search (irreducible, symm)
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄ where
-    pub of_mul_left : {a b c d : M} (h : a * b ~ᵤ c * d) (h₁ : a ~ᵤ c) (ha : a ≢ 𝟘) → b ~ᵤ d
-    unfolding Units-computes
-    of_mul_left {c} {d} h h₁ ha = obtain («unfold» h) λ u hu. obtain («unfold» (symm h₁)) λ v hv.
-        fold (
-          ∣ (u * v,
-            mul_left_cancel₀ ha (
-              rw (← hv, mul_assoc c v.val d, mul_left_comm c v.val d, ← hu)
-                (simp (mul_left_comm {G = M} _, mul_comm {G = M} _, ← hv)))) ∣₁)
-
-    pub of_mul_right : {a b c d : M} → a * b ~ᵤ c * d → b ~ᵤ d → b ≢ 𝟘 → a ~ᵤ c
-    of_mul_right {b} {d} h₁ h₂ h₃ = of_mul_left (rw (mul_comm b, mul_comm d) h₁) h₂ h₃
-
-    pub of_pow-Associated_of_Prime :
-        {p₁ p₂ : M} {k₁ k₂ : ℕ} (hp₁ : Prime p₁) (hp₂ : Prime p₂) (hk₁ : 0 < k₁)
-        (h : p₁ ^ k₁ ~ᵤ p₂ ^ k₂)
-        → p₁ ~ᵤ p₂
-    of_pow-Associated_of_Prime {p₁} hp₁ hp₂ hk₁ h =
-        (Prime.dvd-Prime_iff_Associated hp₁ hp₂).0
-          (Prime.dvd_of_dvd-pow hp₁ ((dvd_iff_dvd_right h).0 (dvd-pow_self p₁ (ne_of_gt hk₁))))
-
-    pub of_pow-Associated_of_Prime' :
-        {p₁ p₂ : M} {k₁ k₂ : ℕ} (hp₁ : Prime p₁) (hp₂ : Prime p₂) (hk₂ : 0 < k₂)
-        (h : p₁ ^ k₁ ~ᵤ p₂ ^ k₂)
-        → p₁ ~ᵤ p₂
-    of_pow-Associated_of_Prime' hp₁ hp₂ hk₂ h =
-        symm (of_pow-Associated_of_Prime hp₂ hp₁ hk₂ (symm h))
-
-pub mod Irreducible where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {p n : M} (hp : Irreducible p) where
-    -- See also `Irreducible.IsCoprime-iff_not-dvd`.
-    pub IsRelPrime-iff_not-dvd : IsRelPrime p n ↔ ¬ p ∣ n
-    IsRelPrime-iff_not-dvd = (λ h contra. not-IsUnit hp (IsRelPrime.unfold h p dvd_rfl contra),
-        λ hpn. IsRelPrime.fold λ d hdp hdn.
-          by_em (IsUnit d) (λ u'. u')
-            λ nu. absurd (hpn (
-                Dvd.dvd-trans (Associated.dvd (Root.Or.resolve_left ((dvd_iff hp).0 hdp) nu)) hdn)))
-
-    pub dvd-or-IsRelPrime : p ∣ n ∨₁ IsRelPrime p n
-    dvd-or-IsRelPrime = by_em (p ∣ n) or_inl λ nh. or_inr ((IsRelPrime-iff_not-dvd).1 nh)
-
-pub mod Associated where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃ssM : Subsingleton (M ˣ)⦄ where
-    pub iff_eq : {x y : M} → x ~ᵤ y ↔ x ≡ y
-    unfolding Associatedᵖ
-    iff_eq {x} =
-        (λ h.
-            obtain (out_ex h)
-              λ u' hu. sym (ap (λ w. x * w.val) (Units.eq-one u') ∙ mul-one x) ∙ out_eq hu,
-          λ e. in_ex 𝟙 (in_eq (mul-one x ∙ e)))
-
-    pub iff_eqᵖ : {x y : M} → x ~ᵤᵖ y ≡ x ≡ᵖ y
-    iff_eqᵖ {x} {y} = eqv (iff_eq {x = x} {y = y})
-
-    pub eq-eq : ◌~ᵤᵖ◌ {M = M} ≡ ◌≡ᵖ◌
-    eq-eq = fun_ext λ a. fun_ext λ b. propext (λ h. in_eq (iff_eq.0 h), λ e. iff_eq.1 (out_eq e))
-
-pub mod Prime where
-  pub dvd-Prime_iff_eq {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄
-      ⦃ssM : Subsingleton (M ˣ)⦄ {p q : M} (pp : Prime p) (qp : Prime q)
-      → p ∣ q ↔ p ≡ q
-  dvd-Prime_iff_eq pp qp = Iff.trans (dvd-Prime_iff_Associated pp qp) Associated.iff_eq
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : CommMonoidWithZero R⦄ ⦃cmzR : IsCancelMulZero R⦄
-    ⦃ssR : Subsingleton (R ˣ)⦄ {p₁ p₂ : R} {k₁ k₂ : ℕ} (hp₁ : Prime p₁) (hp₂ : Prime p₂) where
-  pub eq_of_Prime-pow-eq : (hk₁ : 0 < k₁) (h : p₁ ^ k₁ ≡ p₂ ^ k₂) → p₁ ≡ p₂
-  eq_of_Prime-pow-eq hk₁ h =
-      Associated.iff_eq.0
-        (Associated.of_pow-Associated_of_Prime hp₁ hp₂ hk₁ (Associated.iff_eq.1 h))
-
-  pub eq_of_Prime-pow-eq' : (hk₁ : 0 < k₂) (h : p₁ ^ k₁ ≡ p₂ ^ k₂) → p₁ ≡ p₂
-  eq_of_Prime-pow-eq' hk₁ h =
-      Associated.iff_eq.0
-        (Associated.of_pow-Associated_of_Prime' hp₁ hp₂ hk₁ (Associated.iff_eq.1 h))
-
--- The quotient of a monoid by the `Associated` relation. Two elements `x` and `y`
--- are associated iff there is a unit `u` such that `x * u ≡ y`. There is a natural
--- monoid structure on `Associates M`.
-abbrev pub Associates {ℓ} : (M : Type ℓ) ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ → Type ℓ
-Associates M = Quotient (Associated.setoid M)
-
-pub mod Associates where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ where
-    abbrev pub coded : Coded (Associates M)
-    coded = Quotient.coded
-
-    -- The canonical quotient map from a monoid `M` into the `Associates` of `M`
-    abbrev pub mk : M → Associates M
-    mk a = Quotient.mk (Associated.setoid M) a
-
-    instance abbrev pub inhabited : Inhabited (Associates M)
-    inhabited = record { default = Quotient.mk (Associated.setoid M) 𝟙 }
-
-    pub mk-eq-mk_iff_Associated : {a b : M} → mk a ≡ mk b ↔ a ~ᵤ b
-    unfolding Quotient.mk
-    mk-eq-mk_iff_Associated = (λ e. (Quotient.exact ⦃s = Associated.setoid M⦄ e).out, Quot.sound)
-
-    pub quotient-mk-eq-mk : (a : M) → Quotient.mk (Associated.setoid M) a ≡ mk a
-    quotient-mk-eq-mk a = refl
-
-    pub quot-mk-eq-mk :
-        (a : M) → let instance i = Associated.setoid M in Quot.mk Setoid.rᵖ a ≡ ⇓ (mk a)
-    unfolding Quotient.mk
-    quot-mk-eq-mk a = refl
-
-    pub quotient-out : (a : Associates M) → mk (Quotient.out a) ≡ a
-    quotient-out a = Quotient.out-eq _
-
-    pub quot-out : (a : Associates M) → mk (Quot.out (⇓ a)) ≡ a
-    unfolding Quotient.mk
-    quot-out a =
-        ap (Quotient.wrap {s = Associated.setoid M})
-          (Quot.out-eq (⇓ ⦃d = Quotient.unwrap-cast {s = Associated.setoid M}⦄ a))
-
-    pub mk-quot-out : (a : M) → Quot.out (⇓ (mk a)) ~ᵤ a
-    mk-quot-out a = mk-eq-mk_iff_Associated.0 (quot-out (mk a))
-
-    pub forall_associated {κ} : {p : Associates M → Type κ} ⦃mp : (a : Associates M) → Mere (p a)⦄
-        → ((a : Associates M) → p a) ↔ ((a : M) → p (mk a))
-    forall_associated {p} = (λ h a. h (mk a), λ h a. Quotient.induction_on {motive = p} a h)
-
-    pub mk-Surjective : Surjective mk
-    unfolding Surjectiveᵖ
-    mk-Surjective = in_all (forall_associated.1 λ a. in_ex a in_refl)
-
-    instance abbrev pub has_one : One (Associates M)
-    has_one = record { one = Quotient.mk (Associated.setoid M) 𝟙 }
-
-    pub mk-one : mk 𝟙 ≡ 𝟙
-    mk-one = refl
-
-    pub one-eq-mk-one : 𝟙 ≡ mk 𝟙
-    one-eq-mk-one = refl
-
-    pub mk-eq-one : {a : M} → mk a ≡ 𝟙 ↔ IsUnit a
-    mk-eq-one = rw (← mk-one) (Iff.trans mk-eq-mk_iff_Associated Associated.one_iff_IsUnit)
-
-    instance abbrev pub has_bot : Bot (Associates M)
-    has_bot = record { bot = 𝟙 }
-
-    pub bot-eq-one : ⊥ₒ {α = Associates M} ≡ 𝟙
-    bot-eq-one = refl
-
-    pub exists_rep : (a : Associates M) → ∃ λ (a0 : M). mk a0 ≡ a
-    unfolding Quotient Quotient.mk
-    exists_rep a = Quot.exists_rep a
-
-    instance abbrev pub unique : ⦃ssM : Subsingleton M⦄ → Unique (Associates M)
-    unique = record {
-      to_inhabited = record { default = 𝟙 };
-      uniq' =
-          unfold law in
-          recode ((forall_associated {p = ◌≡ 𝟙}).1 λ x. mk-eq-one.1 (IsUnit.of_Subsingleton x));
+  pub eq_of_zero-eq-one : (h : 𝟘 {α = M₀} ≡ 𝟙) (a b : M₀) → a ≡ b
+  eq_of_zero-eq-one h a b = eq-zero_of_zero-eq-one h a ∙ sym (eq-zero_of_zero-eq-one h b)
+
+  -- In a monoid with zero, either zero and one are nonequal, or zero is the only element.
+  pub zero-ne-one-or_forall_eq_0 : 𝟘 {α = M₀} ≢ 𝟙 ∨₁ ((a : M₀) → a ≡ 𝟘)
+  zero-ne-one-or_forall_eq_0 = by_em (𝟘 ≡ 𝟙) (λ e. or_inr (eq-zero_of_zero-eq-one e)) or_inl
+
+  pub left_ne-zero_of_mul-eq-one : ⦃ntM₀ : Nontrivial M₀⦄ {a b : M₀} (h : a * b ≡ 𝟙) → a ≢ 𝟘
+  left_ne-zero_of_mul-eq-one h = left_ne-zero_of_mul (ne-zero_of_eq-one ⦃h' = NeZero.one⦄ h)
+
+  pub right_ne-zero_of_mul-eq-one : ⦃ntM₀ : Nontrivial M₀⦄ {a b : M₀} (h : a * b ≡ 𝟙) → b ≢ 𝟘
+  right_ne-zero_of_mul-eq-one h = right_ne-zero_of_mul (ne-zero_of_eq-one ⦃h' = NeZero.one⦄ h)
+
+pub mod Subsingleton where
+  mod _ {ℓ} {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mzoM₀ : MulZeroOneClass M₀⦄ where
+    -- In a monoid with zero, zero equals one if and only if all elements of that semiring
+    -- are equal.
+    pub iff_zero-eq-one : 𝟘 {α = M₀} ≡ 𝟙 ↔ Subsingleton M₀
+    iff_zero-eq-one =
+        (λ h. record {
+          all_eq' = λ a b. in_eq (eq-zero_of_zero-eq-one h a ∙ sym (eq-zero_of_zero-eq-one h b));
+        },
+          λ s. out_eq (s.all_eq' 𝟘 𝟙))
+
+    pub of_zero-eq-one : 𝟘 {α = M₀} ≡ 𝟙 → Subsingleton M₀
+    of_zero-eq-one h = grind iff_zero-eq-one
+
+mod _ {ℓ} {R : Type ℓ} ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ (x : R) where
+  unfoldable pub IsNilpotentᵖ : Ω
+  IsNilpotentᵖ = code_of (∃ λ (n : ℕ). x ^ n ≡ 𝟘)
+
+  -- An element is said to be nilpotent if some natural-number-power of it equals zero.
+  --
+  -- Note that we require only the bare minimum assumptions for the definition to make sense. Even
+  -- `MonoidWithZero` is too strong since nilpotency is important in the study of rings that are
+  -- only power-associative.
+  abbrev pub IsNilpotent : Type 0
+  IsNilpotent = El IsNilpotentᵖ
+
+pub mod IsNilpotent where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ where
+    pub fold : {x : R} (h : ∃ λ (n : ℕ). x ^ n ≡ 𝟘) → IsNilpotent x
+    unfolding IsNilpotentᵖ
+    fold h = enc h
+
+    pub mk : (x : R) (n : ℕ) (e : x ^ n ≡ 𝟘) → IsNilpotent x
+    unfolding IsNilpotentᵖ
+    mk x n e = in_ex n (in_eq e)
+
+    pub of_Subsingleton : ⦃ssR : Subsingleton R⦄ {x : R} → IsNilpotent x
+    unfolding IsNilpotentᵖ
+    of_Subsingleton ⦃ssR⦄ = in_ex 0 (ssR.all_eq' _ _)
+
+  pub zero {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : MonoidWithZero R⦄ → IsNilpotent {R = R} 𝟘
+  unfolding IsNilpotentᵖ
+  zero = in_ex 1 (in_eq (pow-one 𝟘))
+
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub zeroᵖ : ⦃mR : MonoidWithZero R⦄ → IsNilpotentᵖ {R = R} 𝟘 ≡ ⊤ᵖ
+    zeroᵖ = eq-true IsNilpotent.zero
+
+    pub «unfold» :
+        ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ {x : R} (h : IsNilpotent x) → ∃ λ (n : ℕ). x ^ n ≡ 𝟘
+    unfolding IsNilpotentᵖ
+    «unfold» h = dec h
+
+pub not-IsNilpotent-one {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : MonoidWithZero R⦄ ⦃ntR : Nontrivial R⦄
+    → ¬ IsNilpotent {R = R} 𝟙
+not-IsNilpotent-one h =
+    obtain (IsNilpotent.unfold h) λ n H. zero-ne-one ⦃h = NeZero.one⦄ (sym H ∙ one-pow n)
+
+pub mod IsNilpotent where
+  pub pow-succ {ℓ} :
+      (n : ℕ) {S : Type ℓ} ⦃cS : Coded S⦄ ⦃mS : MonoidWithZero S⦄ {x : S} (hx : IsNilpotent x)
+      → IsNilpotent (x ^ suc n)
+  unfolding IsNilpotentᵖ
+  pow-succ n {x} hx =
+      let hx' : ∥ ((N : ℕ) × (x ^ N ≡ 𝟘)) ∥₁ = dec hx in
+      obtain hx' λ N hN. in_ex N (
+        in_eq (
+          rw (← pow-mul x (suc n) N, Nat.succ-mul n N, pow-add x (n * N) N, hN,
+            mul-zero (x ^ (n * N)))))
+
+  pub of_pow {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : MonoidWithZero R⦄ {x : R} {m : ℕ} (h : IsNilpotent (x ^ m))
+      → IsNilpotent x
+  unfolding IsNilpotentᵖ
+  of_pow {x} {m} h =
+      let e : ∥ ((n : ℕ) × (x ^ m) ^ n ≡ 𝟘) ∥₁ = dec h in
+      obtain e λ n hn. in_ex (m * n) (in_eq (rw (pow-mul x m n) hn))
+
+  mod _ {ℓ} {S : Type ℓ} ⦃cS : Coded S⦄ ⦃mS : MonoidWithZero S⦄ {n : ℕ} {x : S} where
+    pub pow_of_pos : (hx : IsNilpotent x) (hn : n ≢ 0) → IsNilpotent (x ^ n)
+    pow_of_pos hx hn = grind (nat_arith, pow-succ)
+
+    pub pow_iff_pos : (hn : n ≢ 0) → IsNilpotent (x ^ n) ↔ IsNilpotent x
+    pow_iff_pos hn = search (pow_of_pos, of_pow)
+
+-- A structure that has zero and pow is reduced if it has no nonzero nilpotent elements.
+pub record IsReduced {ℓ} (R : Type ℓ) ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ : Type ℓ where
+  -- A reduced structure has no nonzero nilpotent elements.
+  pub eq_zero' : (x : R) → IsNilpotent x → x ≐ 𝟘
+
+abbrev pub IsReducedᵖ {ℓ} : (R : Type ℓ) ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ → Ω
+IsReducedᵖ R = ⟪ IsReduced R ⟫
+
+pub mod IsReduced where
+  mod _ {ℓ} {R : Type ℓ} ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ where
+    instance abbrev pub encodes : Enc (IsReduced R)
+    encodes = by_prf λ x _ _. x
+
+    instance pub mere : Mere (IsReduced R)
+    mere = Root.mere λ x _ _. x
+
+    pub mk : (eq_zero : (x : R) → IsNilpotent x → x ≐ 𝟘) → IsReduced R
+    mk eq_zero = record { eq_zero' = eq_zero }
+
+  pub eq-zero {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ ⦃i : IsReduced R⦄ (x : R)
+      → IsNilpotent x
+      → x ≡ 𝟘
+  eq-zero ⦃i⦄ x h = out_eq (i.eq_zero' x h)
+
+  pub iff {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄
+      → IsReduced R ↔ ((x : R) → IsNilpotent x → x ≡ 𝟘)
+  iff R = (λ i. eq-zero ⦃i = i⦄, λ f. mk λ x hn. in_eq (f x hn))
+
+  pub intro {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄
+      (eq_zero : (x : R) → IsNilpotent x → x ≡ 𝟘)
+      → IsReduced R
+  intro eq_zero = mk (recode eq_zero)
+
+pub from IsReduced use encodes as IsReduced-encodes, mere as IsReduced-mere
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ where
+  pub eq-zero_of_pow-eq-zero : ⦃redR : IsReduced R⦄ {x : R} {n : ℕ} (h : x ^ n ≡ 𝟘) → x ≡ 𝟘
+  unfolding IsNilpotentᵖ
+  eq-zero_of_pow-eq-zero {x} {n} h = IsReduced.eq-zero x (in_ex n (in_eq h))
+
+  instance pub is_reduced_of_subsingleton : ⦃ssR : Subsingleton R⦄ → IsReduced R
+  is_reduced_of_subsingleton = IsReduced.intro λ x _. Subsingleton.elim x 𝟘
+
+pub mod IsNilpotent where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub eq-zero :
+        ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ ⦃redR : IsReduced R⦄ {x : R} (h : IsNilpotent x) → x ≡ 𝟘
+    eq-zero h = search IsReduced.eq-zero
+
+    pub iff_eq-zero : ⦃mR : MonoidWithZero R⦄ ⦃redR : IsReduced R⦄ {x : R} → IsNilpotent x ↔ x ≡ 𝟘
+    iff_eq-zero = grind (IsNilpotent.zero, eq-zero)
+
+pub exists_IsNilpotent_of_not-IsReduced {ℓ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃zeroR : Zero R⦄ ⦃powR : Pow R ℕ⦄ (h : ¬ IsReduced R)
+    → ∃ λ (x : R). x ≢ 𝟘 × IsNilpotent x
+exists_IsNilpotent_of_not-IsReduced h =
+    suppose_not λ n. h (IsReduced.intro λ x hx. suppose_not λ ne. n (∣ (x, (ne, hx)) ∣₁))
+
+mod _ {ℓ} {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mM₀ : MonoidWithZero M₀⦄ where
+  pub zero-pow : {n : ℕ} → n ≢ 0 → 𝟘 {α = M₀} ^ n ≡ 𝟘
+  zero-pow {n = zero} h = absurd (h refl)
+  zero-pow {n = suc n} h = rw (pow-succ, mul-zero)
+
+  pub zero-pow-eq : (n : ℕ) → 𝟘 {α = M₀} ^ n ≡ (if n ≡ᵖ 0 then 𝟙 else 𝟘)
+  zero-pow-eq n = grind (nat_arith, zero-pow, pow-zero, ite-eq_right, ite-eq_left)
+
+  pub zero-pow-eq-one₀ : ⦃ntM₀ : Nontrivial M₀⦄ {n : ℕ} → 𝟘 {α = M₀} ^ n ≡ 𝟙 ↔ n ≡ 0
+  zero-pow-eq-one₀ {n} =
+      rw (zero-pow-eq n)
+        (λ e.
+            by_em (n ≡ 0) (λ h. h)
+              λ h.
+                absurd (one-ne-zero ⦃h = NeZero.one⦄ (sym (rw (ite-eq_right λ x. h (dec x)) at e))),
+          λ e. rw (ite-eq_left (enc e)) refl)
+
+  pub pow-eq-zero_of_le : {a : M₀} {m n : ℕ} → m ≤ n → a ^ m ≡ 𝟘 → a ^ n ≡ 𝟘
+  pow-eq-zero_of_le {a} {m} {n} h₁ h₂ = g n h₁
+    where
+      g : (k : ℕ) → m ≤ k → a ^ k ≡ 𝟘
+      g zero h = let e : m ≡ 0 = omega nat_arith in subst (λ j. a ^ j ≡ 𝟘) e h₂
+      g (suc k) h =
+          by_em (m ≡ suc k) (λ e. subst (λ j. a ^ j ≡ 𝟘) e h₂)
+            λ ne. let h' : m ≤ k = omega nat_arith in rw (pow-succ a k, g k h', zero-mul a)
+
+  pub ne-zero-pow : {a : M₀} {n : ℕ} (hn : n ≢ 0) (ha : a ^ n ≢ 𝟘) → a ≢ 𝟘
+  ne-zero-pow hn ha = grind (nat_arith, zero-pow)
+
+  pub zero-pow-eq-zero : ⦃ntM₀ : Nontrivial M₀⦄ {n : ℕ} → 𝟘 {α = M₀} ^ n ≡ 𝟘 ↔ n ≢ 0
+  zero-pow-eq-zero =
+      (λ h e. one-ne-zero ⦃h = NeZero.one⦄ (rw (pow-zero 𝟘) at (rw e at h)), zero-pow)
+
+  pub pow-mul-eq-zero_of_le : {a b : M₀} {m n : ℕ} (hmn : m ≤ n) (h : a ^ m * b ≡ 𝟘) → a ^ n * b ≡ 𝟘
+  pow-mul-eq-zero_of_le {m} {n} hmn h =
+      rw (let e : n ≡ n - m + m = omega nat_arith in e, pow-add, mul_assoc, h, mul-zero)
+
+  instance pub is_reduced_of_no_zero_divisors : ⦃nzdM₀ : NoZeroDivisors M₀⦄ → IsReduced M₀
+  unfolding IsNilpotentᵖ
+  is_reduced_of_no_zero_divisors =
+      IsReduced.mk λ a hn. in_eq let e : ∥ ((n : ℕ) × a ^ n ≡ 𝟘) ∥₁ = dec hn in obtain e (go a)
+    where
+      go : (a : M₀) (n : ℕ) → a ^ n ≡ 𝟘 → a ≡ 𝟘
+      go a zero ha = sym (mul-one a) ∙ ap (a *◌) (rw (pow-zero a) at ha) ∙ mul-zero a
+      go a (suc n) ha = or_elim (mul-eq-zero.0 (rw (pow-succ a n) at ha)) (go a n) λ h. h
+
+  pub pow-eq-zero_iff : ⦃redM₀ : IsReduced M₀⦄ {a : M₀} {n : ℕ} (hn : n ≢ 0) → a ^ n ≡ 𝟘 ↔ a ≡ 𝟘
+  pow-eq-zero_iff hn = (eq-zero_of_pow-eq-zero, λ e. rw e (zero-pow hn))
+
+  pub pow-ne-zero_iff : ⦃redM₀ : IsReduced M₀⦄ {a : M₀} {n : ℕ} (hn : n ≢ 0) → a ^ n ≢ 𝟘 ↔ a ≢ 𝟘
+  pow-ne-zero_iff hn = simp pow-eq-zero_iff Iff.rfl
+
+  pub pow-ne-zero : ⦃redM₀ : IsReduced M₀⦄ {a : M₀} (n : ℕ) (h : a ≢ 𝟘) → a ^ n ≢ 𝟘
+  pow-ne-zero n h = search (eq-zero_of_pow-eq-zero, mt)
+
+pub mod NeZero where
+  pub pow {ℓ} :
+      {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mM₀ : MonoidWithZero M₀⦄ ⦃redM₀ : IsReduced M₀⦄ {a : M₀}
+      {n : ℕ} ⦃nza : NeZero a⦄
+      → NeZero (a ^ n)
+  pow {n} = mk (pow-ne-zero n out)
+
+mod _ {ℓ} {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mM₀ : MonoidWithZero M₀⦄ ⦃redM₀ : IsReduced M₀⦄ where
+  pub sq-eq-zero_iff : {a : M₀} → a ^ₙ 2 ≡ 𝟘 ↔ a ≡ 𝟘
+  sq-eq-zero_iff = grind (pow-eq-zero_iff, two-ne-zero)
+
+  pub pow-eq-zero_iffᵖ : {a : M₀} {n : ℕ} (hn : n ≢ 0) → a ^ n ≡ᵖ 𝟘 ≡ a ≡ᵖ 𝟘
+  pow-eq-zero_iffᵖ {a} hn = eqv (pow-eq-zero_iff {a = a} hn)
+
+  -- A variant of `pow-eq-zero_iff` assuming `M₀` is not trivial.
+  pub pow-eq-zero_iff' : ⦃ntM₀ : Nontrivial M₀⦄ {a : M₀} {n : ℕ} → a ^ n ≡ 𝟘 ↔ a ≡ 𝟘 × n ≢ 0
+  pow-eq-zero_iff' {a} {n} =
+      or_elim (eq-or-ne n 0)
+        (λ e. (λ h. absurd (one-ne-zero ⦃h = NeZero.one⦄ (rw (pow-zero a) at (rw e at h))),
+          λ p. absurd (p.1 e)))
+        λ hn. (λ h. ((pow-eq-zero_iff hn).0 h, hn), λ p. (pow-eq-zero_iff hn).1 p.0)
+
+  pub pow-eq-zero_iff'ᵖ : ⦃ntM₀ : Nontrivial M₀⦄ {a : M₀} {n : ℕ} → a ^ n ≡ᵖ 𝟘 ≡ a ≡ᵖ 𝟘 ∧ᵖ n ≢ᵖ 0
+  pow-eq-zero_iff'ᵖ {a} {n} = eqv (pow-eq-zero_iff' {a = a} {n = n})
+
+pub exists_right_inv_of_exists_left_inv {ℓ} :
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MonoidWithZero α⦄
+    (h : (a : α) → a ≢ 𝟘 → ∃ λ (b : α). b * a ≡ 𝟙) {a : α} (ha : a ≢ 𝟘)
+    → ∃ λ (b : α). a * b ≡ 𝟙
+exists_right_inv_of_exists_left_inv h {a} ha = obtain (h a ha) λ b hb.
+    obtain
+      (h b (left_ne-zero_of_mul λ e. ha (sym (mul-one a) ∙ ap (a *◌) (sym hb ∙ e) ∙ mul-zero a)))
+      λ c hc. ∣ (b,
+        sym (one-mul (a * b))
+          ∙ ap (◌* (a * b)) (sym hc)
+          ∙ mul_assoc c b (a * b)
+          ∙ ap (c *◌) (sym (mul_assoc b a b) ∙ ap (◌* b) hb ∙ one-mul b)
+          ∙ hc) ∣₁
+
+mod _ {ℓ} {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mzoM₀ : MulZeroOneClass M₀⦄ where
+  pub mul_right_eq_self₀ : ⦃lcmzM₀ : IsLeftCancelMulZero M₀⦄ {a b : M₀} → a * b ≡ a ↔ b ≡ 𝟙 ∨₁ a ≡ 𝟘
+  mul_right_eq_self₀ = grind (mul-eq-mul_left_iff, mul-one)
+
+  pub mul_left_eq_self₀ : ⦃rcmzM₀ : IsRightCancelMulZero M₀⦄ {a b : M₀} → a * b ≡ b ↔ a ≡ 𝟙 ∨₁ b ≡ 𝟘
+  mul_left_eq_self₀ = grind (mul-eq-mul_right_iff, one-mul)
+
+  pub mul-eq_left₀ : ⦃lcmzM₀ : IsLeftCancelMulZero M₀⦄ {a b : M₀} (ha : a ≢ 𝟘) → a * b ≡ a ↔ b ≡ 𝟙
+  mul-eq_left₀ {a} ha =
+      (λ e. (mul_right_inj' ha).0 (e ∙ sym (mul-one a)), λ e. (mul_right_inj' ha).1 e ∙ mul-one a)
+
+  pub mul-eq_right₀ : ⦃rcmzM₀ : IsRightCancelMulZero M₀⦄ {a b : M₀} (hb : b ≢ 𝟘) → a * b ≡ b ↔ a ≡ 𝟙
+  mul-eq_right₀ {b} hb =
+      (λ e. (mul_left_inj' hb).0 (e ∙ sym (one-mul b)), λ e. (mul_left_inj' hb).1 e ∙ one-mul b)
+
+  pub mul-eq_right₀ᵖ :
+      ⦃rcmzM₀ : IsRightCancelMulZero M₀⦄ {a b : M₀} (hb : b ≢ 𝟘) → a * b ≡ᵖ b ≡ a ≡ᵖ 𝟙
+  mul-eq_right₀ᵖ {a} hb = eqv (mul-eq_right₀ {a = a} hb)
+
+  pub left_eq-mul₀ : ⦃lcmzM₀ : IsLeftCancelMulZero M₀⦄ {a b : M₀} (ha : a ≢ 𝟘) → a ≡ a * b ↔ b ≡ 𝟙
+  left_eq-mul₀ ha = grind (mul-eq_left₀, eq_comm)
+
+  pub left_eq-mul₀ᵖ :
+      ⦃lcmzM₀ : IsLeftCancelMulZero M₀⦄ {a b : M₀} (ha : a ≢ 𝟘) → a ≡ᵖ a * b ≡ b ≡ᵖ 𝟙
+  left_eq-mul₀ᵖ {b} ha = eqv (left_eq-mul₀ {b = b} ha)
+
+  pub right_eq-mul₀ : ⦃rcmzM₀ : IsRightCancelMulZero M₀⦄ {a b : M₀} (hb : b ≢ 𝟘) → b ≡ a * b ↔ a ≡ 𝟙
+  right_eq-mul₀ hb = grind (mul-eq_right₀, eq_comm)
+
+  -- An element of a left-cancellative `MulZeroOneClass` fixed by right multiplication by
+  -- an element other than one must be zero.
+  pub eq-zero_of_mul-eq_self_right :
+      ⦃lcmzM₀ : IsLeftCancelMulZero M₀⦄ {a b : M₀} (h₁ : b ≢ 𝟙) (h₂ : a * b ≡ a) → a ≡ 𝟘
+  eq-zero_of_mul-eq_self_right {a} h₁ h₂ =
+      suppose_not λ ha. h₁ (mul_left_cancel₀ ha (h₂ ∙ sym (mul-one a)))
+
+  -- An element of a right-cancellative `MulZeroOneClass` fixed by left multiplication by
+  -- an element other than one must be zero.
+  pub eq-zero_of_mul-eq_self_left :
+      ⦃rcmzM₀ : IsRightCancelMulZero M₀⦄ {a b : M₀} (h₁ : b ≢ 𝟙) (h₂ : b * a ≡ a) → a ≡ 𝟘
+  eq-zero_of_mul-eq_self_left {a} h₁ h₂ =
+      suppose_not λ ha. h₁ (mul_right_cancel₀ ha (h₂ ∙ sym (one-mul a)))
+
+mod _ {ℓ} {M₀ : Type ℓ} ⦃cM₀ : Coded M₀⦄ ⦃mM₀ : MonoidWithZero M₀⦄ where
+  instance pub is_dedekind_finite_monoid_left_cancel_zero :
+      ⦃lcmzM₀ : IsLeftCancelMulZero M₀⦄ → IsDedekindFiniteMonoid M₀
+  is_dedekind_finite_monoid_left_cancel_zero = IsDedekindFiniteMonoid.intro λ a b h.
+      or_elim (Subsingleton.or-Nontrivial M₀) (λ s. out_eq (s.all_eq' (b * a) 𝟙))
+        λ nt.
+          IsLeftRegular.mul-eq-one_symm
+            (IsLeftCancelMulZero.mul_left_cancel_of_ne-zero
+              (left_ne-zero_of_mul-eq-one ⦃ntM₀ = nt⦄ h))
+            h
+
+  instance pub is_dedekind_finite_monoid_right_cancel_zero :
+      ⦃rcmzM₀ : IsRightCancelMulZero M₀⦄ → IsDedekindFiniteMonoid M₀
+  is_dedekind_finite_monoid_right_cancel_zero = IsDedekindFiniteMonoid.intro λ a b h.
+      or_elim (Subsingleton.or-Nontrivial M₀) (λ s. out_eq (s.all_eq' (b * a) 𝟙))
+        λ nt.
+          IsRightRegular.mul-eq-one_symm
+            (IsRightCancelMulZero.mul_right_cancel_of_ne-zero
+              (right_ne-zero_of_mul-eq-one ⦃ntM₀ = nt⦄ h))
+            h
+
+pub mod GroupWithZero where
+  mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ {x : G₀} (h : x ≢ 𝟘) where
+    pub mul_right_Injective : Injective λ (y : G₀). x * y
+    mul_right_Injective = Injective.fold λ y y' w.
+        sym (one-mul y)
+        ∙ rw (← inv-mul_cancel₀ h, mul_assoc, w, ← mul_assoc, inv-mul_cancel₀ h, one-mul)
+
+    pub mul_left_Injective : Injective λ (y : G₀). y * x
+    mul_left_Injective = Injective.fold λ y y' w.
+        let e : y * x * x ⁻¹ ≡ y' * x * x ⁻¹ = ap (λ z. z * x ⁻¹) w in
+        simp (mul_assoc {G = G₀}, mul-inv_cancel₀ h, mul-one {M = G₀}) at e
+
+mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ where
+  pub inv-mul_cancel_right₀ : {b : G₀} (h : b ≢ 𝟘) (a : G₀) → a * b ⁻¹ * b ≡ a
+  inv-mul_cancel_right₀ h a = simp (inv-mul_cancel₀, mul-one, mul_assoc)
+
+  pub inv-mul_cancel_left₀ : {a : G₀} (h : a ≢ 𝟘) (b : G₀) → a ⁻¹ * (a * b) ≡ b
+  inv-mul_cancel_left₀ {a} h b =
+      sym (mul_assoc (a ⁻¹) a b) ∙ ap (◌* b) (inv-mul_cancel₀ h) ∙ one-mul b
+
+  pub inv_eq_of_mul : {a b : G₀} (h : a * b ≡ 𝟙) → a ⁻¹ ≡ b
+  inv_eq_of_mul {b} h = rw (← inv-mul_cancel_left₀ (left_ne-zero_of_mul-eq-one h) b, h, mul-one)
+
+pub mod GroupWithZero where
+  mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ where
+    pub to_division_monoid-inv-inv : (a : G₀) → a ⁻¹ ⁻¹ ≐ a
+    to_division_monoid-inv-inv a =
+        by_em (a ≡ 𝟘) (λ h. in_eq (rw (h, inv-zero, inv-zero)))
+          λ h. in_eq (left_inv-eq_right_inv (inv-mul_cancel₀ (inv-ne-zero h)) (inv-mul_cancel₀ h))
+
+    pub to_division_monoid-mul-inv_rev : (a b : G₀) → (a * b) ⁻¹ ≐ b ⁻¹ * a ⁻¹
+    to_division_monoid-mul-inv_rev a b =
+        by_em (a ≡ 𝟘)
+          (λ ha. in_eq (simp (ha, zero-mul {M₀ = G₀} _, inv-zero, mul-zero {M₀ = G₀} _)))
+          λ ha.
+            by_em (b ≡ 𝟘)
+              (λ hb. in_eq (simp (hb, mul-zero {M₀ = G₀} _, inv-zero, zero-mul {M₀ = G₀} _)))
+              λ hb. in_eq (
+                inv_eq_of_mul {a = a * b}
+                  (simp (mul_assoc {G = G₀} _, mul-inv_cancel_left₀ hb, mul-inv_cancel₀ ha)))
+
+    instance abbrev pub to_division_monoid : DivisionMonoid G₀
+    to_division_monoid = record {
+      to_div_inv_monoid = to_div_inv_monoid;
+      inv_inv' = to_division_monoid-inv-inv;
+      mul_inv_rev' = to_division_monoid-mul-inv_rev;
+      inv_eq_of_mul' = unfold law in λ x x'. recode (inv_eq_of_mul {a = x} {b = x'});
     }
 
-    pub mk-Injective : ⦃ssM : Subsingleton (M ˣ)⦄ → Injective mk
-    mk-Injective = Injective.fold λ a b h. Associated.iff_eq.0 (mk-eq-mk_iff_Associated.0 h)
+pub from GroupWithZero use to_division_monoid as GroupWithZero-to_division_monoid
 
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ where
-    instance abbrev pub has_mul : Mul (Associates M)
-    has_mul =
-        let instance imM = Associated.setoid M in
-        record { mul = Quotient.map₂ ◌*◌ λ _ _ h₁ _ _ h₂. dec (Associated.mul-mul h₁.out h₂.out) }
+mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ where
+  instance pub is_cancel_mul_zero : IsCancelMulZero G₀
+  is_cancel_mul_zero = record {
+    to_is_left_cancel_mul_zero = IsLeftCancelMulZero.mk λ _ hx.
+        Injective.fold λ y _ h. rw (← inv-mul_cancel_left₀ hx y, h, inv-mul_cancel_left₀ hx);
+    to_is_right_cancel_mul_zero = IsRightCancelMulZero.mk λ _ hx.
+        Injective.fold λ y _ h. rw (← mul-inv_cancel_right₀ hx y, h, mul-inv_cancel_right₀ hx);
+  }
 
-    pub mk-mul-mk : {x y : M} → mk x * mk y ≡ mk (x * y)
-    unfolding Quotient.map₂ Quotient.mk
-    mk-mul-mk = refl
+  pub zero-div : (a : G₀) → 𝟘 / a ≡ 𝟘
+  zero-div a = simp (zero-mul, div-eq-mul-inv)
 
-    pub comm_monoid-mul_assoc : (a' b' c' : Associates M) → a' * b' * c' ≐ a' * (b' * c')
-    unfolding Quotient.map₂
-    comm_monoid-mul_assoc a' b' c' = in_eq (
-        Quotient.induction_on₃ {s₁ = Associated.setoid M} {s₂ = Associated.setoid M}
-          {s₃ = Associated.setoid M} {motive = λ x x' x''. x * x' * x'' ≡ x * (x' * x'')}
-          ⦃m_motive = λ _ _ _. ≡_mere ⦃c = Quotient.coded {s = Associated.setoid M}⦄⦄ a' b' c'
-          λ (a b c : M). rw (mul_assoc a b c))
+  pub div-zero : (a : G₀) → a / 𝟘 ≡ 𝟘
+  div-zero a = simp (inv-zero {G₀ = G₀}, mul-zero {M₀ = G₀}, div-eq-mul-inv {G = G₀})
 
-    pub comm_monoid-one-mul : (a' : Associates M) → 𝟙 * a' ≐ a'
-    unfolding Quotient.map₂ Quotient.mk
-    comm_monoid-one-mul a' = in_eq (
-        Quotient.induction_on {s = Associated.setoid M} {motive = λ x. 𝟙 * x ≡ x}
-          ⦃m_motive = λ _. ≡_mere ⦃c = Quotient.coded {s = Associated.setoid M}⦄⦄ a'
-          λ (_ : M). simp (one-mul _))
+  pub mod IsSelfInv where
+    pub zero : IsSelfInv (𝟘 {α = G₀})
+    unfolding IsSelfInvᵖ
+    zero = of_true (simp (inv-zero, logicᵖ))
 
-    pub comm_monoid-mul-one : (a' : Associates M) → a' * 𝟙 ≐ a'
-    unfolding Quotient.map₂ Quotient.mk
-    comm_monoid-mul-one a' = in_eq (
-        Quotient.induction_on {s = Associated.setoid M} {motive = λ x. x * 𝟙 ≡ x}
-          ⦃m_motive = λ _. ≡_mere ⦃c = Quotient.coded {s = Associated.setoid M}⦄⦄ a'
-          λ (_ : M). simp (mul-one _))
+  -- Multiplying `a` by itself and then by its inverse results in `a`
+  -- (whether or not `a` is zero).
+  pub mul_self_mul-inv : (a : G₀) → a * a * a ⁻¹ ≡ a
+  mul_self_mul-inv a =
+      by_em (a ≡ 𝟘) (λ e. rw (e, inv-zero, mul-zero))
+        λ n. rw (mul_assoc a a (a ⁻¹), mul-inv_cancel₀ n, mul-one)
 
-    pub comm_monoid-mul_comm : (a' b' : Associates M) → a' * b' ≐ b' * a'
-    unfolding Quotient.map₂
-    comm_monoid-mul_comm a' b' = in_eq (
-        Quotient.induction_on₂ {s₁ = Associated.setoid M} {s₂ = Associated.setoid M}
-          {motive = λ x x'. x * x' ≡ x' * x}
-          ⦃m_motive = λ _ _. ≡_mere ⦃c = Quotient.coded {s = Associated.setoid M}⦄⦄ a' b'
-          λ (a b : M). rw (mul_comm a b))
+  -- Multiplying `a` by its inverse and then by itself results in `a`
+  -- (whether or not `a` is zero).
+  pub mul-inv-mul_cancel : (a : G₀) → a * a ⁻¹ * a ≡ a
+  mul-inv-mul_cancel a =
+      by_em (a ≡ 𝟘) (λ e. rw (e, inv-zero, mul-zero)) λ n. rw (mul-inv_cancel₀ n, one-mul)
 
-    instance abbrev pub comm_monoid : CommMonoid (Associates M)
-    comm_monoid =
-        CommMonoid.of_defaults comm_monoid-mul_assoc comm_monoid-one-mul comm_monoid-mul-one
-          comm_monoid-mul_comm
+  -- Multiplying `a ⁻¹` by `a` twice results in `a` (whether or not `a`
+  -- is zero).
+  pub inv-mul-mul_self : (a : G₀) → a ⁻¹ * a * a ≡ a
+  inv-mul-mul_self a =
+      by_em (a ≡ 𝟘) (λ e. rw (e, inv-zero, mul-zero)) λ n. ap (◌* a) (inv-mul_cancel₀ n) ∙ one-mul a
 
-    pub preorder-lt_iff_le-not-ge :
-        let instance i = Le.mk (◌∣ᵖ◌ {α = Associates M}) in
-        (a b : Associates M)
-        → a <⟬ Lt.mk (λ (a b : Associates M). a ∣ᵖ b ∧ᵖ ¬ᵖ b ∣ᵖ a) ⟭ b ↔ a ≤ b × ¬ b ≤ a
-    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
-    preorder-lt_iff_le-not-ge _ _ = iff_by refl
+  -- Multiplying `a` by itself and then dividing by itself results in `a`, whether or not `a` is
+  -- zero.
+  pub mul_self_div_self : (a : G₀) → a * a / a ≡ a
+  mul_self_div_self a = simp (mul_self_mul-inv, div-eq-mul-inv)
 
-    instance abbrev pub preorder : Preorder (Associates M)
-    preorder = record {
-      to_le = record { le = ◌∣ᵖ◌ };
-      to_lt = record { lt = λ a b. a ∣ᵖ b ∧ᵖ ¬ᵖ b ∣ᵖ a };
-      le_refl' = unfold ◌≤ᵖ◌ in dvd_refl;
-      le_trans' = unfold ◌≤ᵖ◌ in λ _ _ _. dvd_trans;
-      lt_iff_le_not_ge' = preorder-lt_iff_le-not-ge;
-    }
+  -- Dividing `a` by itself and then multiplying by itself results in `a`, whether or not `a` is
+  -- zero.
+  pub div_self_mul_self : (a : G₀) → a / a * a ≡ a
+  div_self_mul_self a = simp (mul-inv-mul_cancel, div-eq-mul-inv)
 
-    -- `mk` as a `MonoidHom`.
-    unfoldable pub mk_monoid_hom : M →* Associates M
-    mk_monoid_hom = record {
-      to_one_hom = record { to_fun = mk; map_one'' = in_eq mk-one };
-      map_mul'' = unfold Quotient.map₂ Quotient.mk in λ x x'. in_eq mk-mul-mk;
-    }
+  pub div_self_mul_self' : (a : G₀) → a / (a * a) ≡ a ⁻¹
+  div_self_mul_self' a =
+      div-eq-mul-inv a (a * a)
+      ∙ ap (a *◌) (mul-inv_rev a a)
+      ∙ sym (mul_assoc a (a ⁻¹) (a ⁻¹))
+      ∙ ap (λ x. x * a ⁻¹ * a ⁻¹) (sym (inv-inv a))
+      ∙ inv-mul-mul_self (a ⁻¹)
 
-    pub mk_monoid_hom_apply : (a : M) → ⟦ mk_monoid_hom ⟧ a ≡ mk a
-    unfolding mk_monoid_hom DFunLike.coe Quotient.mk
-    mk_monoid_hom_apply a = refl
+  pub one-div-ne-zero : {a : G₀} (h : a ≢ 𝟘) → 𝟙 / a ≢ 𝟘
+  one-div-ne-zero h = grind (inv-ne-zero, one-div)
 
-    pub Associated-map-mk :
-        {f : Associates M →* M} (hinv : RightInverse ⟦ f ⟧ mk) (a : M) → a ~ᵤ ⟦ f ⟧ (mk a)
-    Associated-map-mk hinv a = mk-eq-mk_iff_Associated.0 (sym (out_eq (hinv ⬝ mk a)))
+  pub inv-eq-zero : {a : G₀} → a ⁻¹ ≡ 𝟘 ↔ a ≡ 𝟘
+  inv-eq-zero = simp (inv-zero, inv-eq_iff_eq-inv) Iff.rfl
 
-  pub mk-pow {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ (a : M) (n : ℕ) → mk (a ^ n) ≡ mk a ^ n
-  mk-pow a zero = rw (pow-zero a, pow-zero (mk a)) refl
-  mk-pow a (suc n) = rw (pow-succ a n, pow-succ (mk a) n, ← mk-mul-mk, mk-pow a n) refl
+  pub inv-eq-zeroᵖ : {a : G₀} → a ⁻¹ ≡ᵖ 𝟘 ≡ a ≡ᵖ 𝟘
+  inv-eq-zeroᵖ {a} = eqv (inv-eq-zero {a = a})
 
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoid M⦄ where
-    pub dvd-eq-le : Path (Associates M → Associates M → Ω) ◌∣ᵖ◌ ◌≤ᵖ◌
-    unfolding ◌∣ᵖ◌ ◌≤ᵖ◌
-    dvd-eq-le = refl
+  pub zero-eq-inv : {a : G₀} → 𝟘 ≡ a ⁻¹ ↔ 𝟘 ≡ a
+  zero-eq-inv = simp (inv-eq-zero, eq_comm) Iff.rfl
 
-    pub unique_units-uniq : (a : (Associates M) ˣ) → a ≐ default
-    unfolding Quotient.map₂ Quotient.mk
-    unique_units-uniq =
-        let instance imM = Associated.setoid M in
-        let l = Quotient.coded {s = imM} in
-        λ a.
-          Quotient.induction_on₂ {s₁ = imM} {s₂ = imM}
-            {motive = λ a b. El (
-              ∀₂ᵖ λ (hab : a * b ≐ 𝟙) (hba : b * a ≐ 𝟙).
-                record { val = a; inv = b; val_inv' = hab; inv_val' = hba }
-                ≡ᵖ default ⦃i = Units.inhabited ⦃cα = l⦄⦄)}
-            a.val a.inv
-            (λ a b. in_all₂ λ hab _. in_eq (
-              Units.ext ⦃cα = l⦄ (
-                Quotient.sound (dec (
-                  Associated.one_of_Associated-mul-one
-                    (Quotient.exact (dec ⦃d = ≡_encodes ⦃c = l⦄⦄ hab)).out)))))
-          ⬝ in_eq (Units.val-inv ⦃cα = l⦄ a)
-          ⬝ in_eq (Units.inv-val ⦃cα = l⦄ a)
+  pub zero-eq-invᵖ : {a : G₀} → 𝟘 ≡ᵖ a ⁻¹ ≡ 𝟘 ≡ᵖ a
+  zero-eq-invᵖ {a} = eqv (zero-eq-inv {a = a})
 
-    instance abbrev pub unique_units : Unique ((Associates M) ˣ)
-    unique_units = record { to_inhabited = Units.inhabited; uniq' = unique_units-uniq }
+  -- Dividing `a` by the result of dividing `a` by itself results in
+  -- `a` (whether or not `a` is zero).
+  pub div-div_self : (a : G₀) → a / (a / a) ≡ a
+  div-div_self a = rw div-div-eq-mul-div (mul_self_div_self a)
 
-    pub coe-unit-eq-one : (u : (Associates M) ˣ) → u.val ≡ 𝟙
-    coe-unit-eq-one u = Units.val-eq-one.1 ((eq_iff_true_of_Subsingleton u 𝟙).1 tt)
+  pub ne-zero_of_one-div-ne-zero : {a : G₀} (h : 𝟙 / a ≢ 𝟘) → a ≢ 𝟘
+  ne-zero_of_one-div-ne-zero h ha = h (rw (ha, div-zero) refl)
 
-    pub IsUnit-iff_eq-one : (a : Associates M) → IsUnit a ↔ a ≡ 𝟙
-    unfolding IsUnitᵖ
-    IsUnit-iff_eq-one a = (λ h. obtain (out_ex h) λ u' hu. sym (out_eq hu) ∙ coe-unit-eq-one u',
-        λ h. subst IsUnit (sym h) IsUnit.one)
+  pub eq-zero_of_one-div-eq-zero : {a : G₀} (h : 𝟙 / a ≡ 𝟘) → a ≡ 𝟘
+  eq-zero_of_one-div-eq-zero {a} h = by_em (a ≡ 𝟘) (λ e. e) λ n. absurd (one-div-ne-zero n h)
 
-    pub IsUnit-iff_eq-bot : {a : Associates M} → IsUnit a ↔ a ≡ ⊥ₒ
-    IsUnit-iff_eq-bot {a} = rw bot-eq-one (IsUnit-iff_eq-one a)
+  pub mul_left_Surjective₀ : {a : G₀} (h : a ≢ 𝟘) → Surjective λ (g : G₀). a * g
+  mul_left_Surjective₀ {a} h =
+      Surjective.fold λ g. ∣ (a ⁻¹ * g, rw (← mul_assoc a (a ⁻¹) g, mul-inv_cancel₀ h, one-mul)) ∣₁
 
-    pub IsUnit-mk : {a : M} → IsUnit (mk a) ↔ IsUnit a
-    IsUnit-mk {a} =
-        Iff.trans (IsUnit-iff_eq-one (mk a))
-          (rw one-eq-mk-one (Iff.trans mk-eq-mk_iff_Associated Associated.one_iff_IsUnit))
+  pub mul_right_Surjective₀ : {a : G₀} (h : a ≢ 𝟘) → Surjective λ (g : G₀). g * a
+  unfolding Surjectiveᵖ
+  mul_right_Surjective₀ {a} h = in_all λ g.
+      in_ex (g * a ⁻¹) (in_eq (mul_assoc g (a ⁻¹) a ∙ ap (g *◌) (inv-mul_cancel₀ h) ∙ mul-one g))
 
-    pub mul_mono : {a b c d : Associates M} (h₁ : a ≤ b) (h₂ : c ≤ d) → a * c ≤ b * d
-    unfolding ∃ᵖ ◌∣ᵖ◌ ◌≤ᵖ◌
-    mul_mono {a} {b} {c} {d} h₁ h₂ =
-        let e₁ : ∥ ((x : Associates M) × b ≡ a * x) ∥₁ = dec h₁ in
-        let e₂ : ∥ ((y : Associates M) × d ≡ c * y) ∥₁ = dec h₂ in
-        obtain e₁ λ x hx. obtain e₂ λ y hy.
-          let e : ∥ ((z : Associates M) × b * d ≡ a * c * z) ∥₁ =
-            ∣ (x * y, rw (hx, hy, mul_assoc a x, mul_assoc a c, mul_left_comm x c y) refl) ∣₁ in
-          enc e
+  pub zero-zpow : (n : ℤ) → n ≢ # 0 → 𝟘 {α = G₀} ^ n ≡ 𝟘
+  zero-zpow n h =
+      Int.rec {motive = λ n. n ≢ # 0 → 𝟘 ^ n ≡ 𝟘}
+        (λ k h'. zpow-nat_cast 𝟘 k ∙ zero-pow λ e. h' (Int.nat_cast-eq-zero.1 e))
+        (λ m _. zpow-neg_succ 𝟘 m ∙ ap (λ z. z ⁻¹) (zero-pow λ e. omega nat_arith) ∙ inv-zero) n h
 
-    instance pub is_bot_one_class : IsBotOneClass (Associates M)
-    unfolding IsBotᵖ ◌≤ᵖ◌
-    is_bot_one_class = IsBotOneClass.mk (in_all λ a. enc (Dvd.intro a (one-mul a)))
+  pub zero-zpow-eq : (n : ℤ) → 𝟘 {α = G₀} ^ n ≡ (if n ≡ᵖ # 0 then 𝟙 else 𝟘)
+  zero-zpow-eq n =
+      by_em (El (n ≡ᵖ # 0)) (λ h. rw (ite-eq_left h, out_eq h, zpow-zero 𝟘))
+        λ nh. rw (ite-eq_right nh) (zero-zpow n λ e. nh (in_eq e))
 
-    instance abbrev pub order_bot : OrderBot (Associates M)
-    order_bot = record { to_bot = has_bot; bot_le' = unfold law in λ _. one-le }
-
-    pub le-mul_right : {a b : Associates M} → a ≤ a * b
-    unfolding ∃ᵖ ◌∣ᵖ◌ ◌≤ᵖ◌
-    le-mul_right {b} = in_ex b in_refl
-
-    pub le-mul_left : {a b : Associates M} → a ≤ b * a
-    le-mul_left = search (le-mul_right, mul_comm {G = Associates M})
-
-    pub mk-dvd-mk : {a b : M} → mk a ∣ mk b ↔ a ∣ b
-    unfolding Associatedᵖ Surjectiveᵖ
-    mk-dvd-mk {a} =
-        (λ h. obtain (dvd_def.0 h) λ x e. obtain (sj x) λ c ec.
-            obtain
-              (out_ex (Associated.comm.0 (mk-eq-mk_iff_Associated.0 (rw (← ec, mk-mul-mk) at e))))
-              λ u' eu. dvd_def.1 (∣ (c * u'.val, sym (out_eq eu) ∙ mul_assoc a c u'.val) ∣₁),
-          λ h. dvd_def.1 (∥∥₁_map (dvd_def.0 h) λ (c, e). (mk c, ap mk e ∙ sym mk-mul-mk)))
-      where
-        sj : (x : Associates M) → ∥ ((c : M) × mk c ≡ x) ∥₁
-        sj x = ∥∥₁_map (out_ex (mk-Surjective ⬝ x)) λ (c, e). (c, out_eq e)
-
-    pub dvd_of_mk-le-mk : {a b : M} → mk a ≤ mk b → a ∣ b
-    unfolding ◌∣ᵖ◌ ◌≤ᵖ◌
-    dvd_of_mk-le-mk h = mk-dvd-mk.0 h
-
-    pub mk-le-mk_of_dvd : {a b : M} → a ∣ b → mk a ≤ mk b
-    unfolding ◌∣ᵖ◌ ◌≤ᵖ◌
-    mk-le-mk_of_dvd h = mk-dvd-mk.1 h
-
-    pub mk-le-mk_iff_dvd : {a b : M} → mk a ≤ mk b ↔ a ∣ b
-    unfolding ◌∣ᵖ◌ ◌≤ᵖ◌
-    mk-le-mk_iff_dvd = mk-dvd-mk
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub forall_associatedᵖ : ⦃mM : Monoid M⦄ {p : Associates M → Ω}
-        → ∀ᵖ (λ (a : Associates M). p a) ≡ ∀ᵖ λ (a : M). p (mk a)
-    forall_associatedᵖ {p} = eqv (forall_associated {p = λ a. El (p a)})
-
-    mod _ ⦃mM : CommMonoid M⦄ where
-      pub IsPrimal-mk : {a : M} → IsPrimal (mk a) ↔ IsPrimal a
-      unfolding Associatedᵖ Surjectiveᵖ
-      IsPrimal-mk =
-          (λ h. IsPrimal.fold λ b c hd.
-              obtain (IsPrimal.unfold h (mk b) (mk c) (rw mk-mul-mk (mk-dvd-mk.1 hd))) λ a₁ H.
-                obtain H λ a₂ hp.
-                  let (h1, h2e) = hp in
-                  let (h2, e) = h2e in
-                  obtain (sj a₁) λ x ex. obtain (sj a₂) λ y ey.
-                    obtain
-                      (out_ex (Associated.comm.0 (mk-eq-mk_iff_Associated.0
-                          (rw (← ex, ← ey, mk-mul-mk) at e))))
-                      λ u' eu. ∣ (x,
-                        ∣ (y * u'.val, (mk-dvd-mk.0 (rw (← ex) at h1),
-                          ((Units.mul_right_dvd {u = u'}).1 (mk-dvd-mk.0 (rw (← ey) at h2)),
-                          sym (out_eq eu) ∙ mul_assoc x y u'.val))) ∣₁) ∣₁,
-            λ h. IsPrimal.fold λ x y hd. obtain (sj x) λ b eb. obtain (sj y) λ c ec.
-              rw (← eb, ← ec)
-                (∥∥₁_map (IsPrimal.unfold h b c (mk-dvd-mk.0 (rw (← eb, ← ec, mk-mul-mk) at hd)))
-                  λ (a₁, H). (mk a₁,
-                    ∥∥₁_map H λ (a₂, hp).
-                      let (h1, h2e) = hp in
-                      let (h2, e) = h2e in
-                      (mk a₂, (mk-dvd-mk.1 h1, (mk-dvd-mk.1 h2, ap mk e ∙ sym mk-mul-mk))))))
-        where
-          sj : (x : Associates M) → ∥ ((c : M) × mk c ≡ x) ∥₁
-          sj x = ∥∥₁_map (out_ex (mk-Surjective ⬝ x)) λ (c, e). (c, out_eq e)
-
-      pub DecompositionMonoid-iff : DecompositionMonoid (Associates M) ↔ DecompositionMonoid M
-      DecompositionMonoid-iff =
-          (λ d.
-              DecompositionMonoid.mk
-                λ a. IsPrimal-mk.0 ((DecompositionMonoid.iff (Associates M)).0 d (mk a)),
-            λ d. DecompositionMonoid.mk (
-              (forall_associated {p = IsPrimal}).1
-                λ a. IsPrimal-mk.1 ((DecompositionMonoid.iff M).0 d a)))
-
-      instance pub decomposition_monoid :
-          ⦃dmM : DecompositionMonoid M⦄ → DecompositionMonoid (Associates M)
-      decomposition_monoid = grind DecompositionMonoid-iff
-
-      pub mk-IsRelPrime_iff : {a b : M} → IsRelPrime (mk a) (mk b) ↔ IsRelPrime a b
-      unfolding IsRelPrimeᵖ
-      mk-IsRelPrime_iff = simp (forall_associated, decode) (simp mk-dvd-mk (simp IsUnit-mk Iff.rfl))
-
-    mod _ ⦃zeroM : Zero M⦄ ⦃mM : Monoid M⦄ where
-      instance abbrev pub has_zero : Zero (Associates M)
-      has_zero = record { zero = Quotient.mk (Associated.setoid M) 𝟘 }
-
-      instance abbrev pub has_top : Top (Associates M)
-      has_top = record { top = 𝟘 }
-
-      pub mk-zero : mk {M = M} 𝟘 ≡ 𝟘
-      mk-zero = refl
-
-    mod _ ⦃mM : MonoidWithZero M⦄ where
-      pub mk-eq-zero : {a : M} → mk a ≡ 𝟘 ↔ a ≡ 𝟘
-      mk-eq-zero {a} =
-          (λ h. (Associated.zero_iff_eq-zero a).0 (Quotient.exact ⦃s = Associated.setoid M⦄ h).out,
-            λ h. rw h refl)
-
-      pub mk-eq-zeroᵖ : {a : M} → mk a ≡ᵖ 𝟘 ≡ a ≡ᵖ 𝟘
-      mk-eq-zeroᵖ {a} = eqv (mk-eq-zero {a = a})
-
-      pub quot-out-zero : Quot.out (⇓ (𝟘 {α = Associates M})) ≡ 𝟘
-      quot-out-zero = grind (mk-eq-zero, quot-out)
-
-      pub mk-ne-zero : {a : M} → mk a ≢ 𝟘 ↔ a ≢ 𝟘
-      mk-ne-zero = simp mk-eq-zero Iff.rfl
-
-      instance pub nontrivial : ⦃ntM : Nontrivial M⦄ → Nontrivial (Associates M)
-      nontrivial =
-          Nontrivial.mk
-            (in_ex (mk 𝟙) (in_ex 𝟘 (enc (mk-ne-zero.1 (one-ne-zero ⦃h = NeZero.one {M₀ = M}⦄)))))
-
-      pub exists_non_zero_rep : {a : Associates M} → a ≢ 𝟘 → ∃ λ (a0 : M). a0 ≢ 𝟘 × mk a0 ≡ a
-      exists_non_zero_rep {a} h =
-          obtain (exists_rep a) λ a0 e. ∣ (a0, (mk-ne-zero.0 λ z. h (sym e ∙ z), e)) ∣₁
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ where
-    pub comm_monoid_with_zero-zero-mul : (a : Associates M) → 𝟘 * a ≐ 𝟘
-    comm_monoid_with_zero-zero-mul = recode (
-        (forall_associated {M = M} {p = λ a. 𝟘 * a ≡ 𝟘}).1
-          λ a. rw (← mk-zero, mk-mul-mk, zero-mul a))
-
-    pub comm_monoid_with_zero-mul-zero : (a : Associates M) → a * 𝟘 ≐ 𝟘
-    comm_monoid_with_zero-mul-zero = recode (
-        (forall_associated {M = M} {p = λ a. a * 𝟘 ≡ 𝟘}).1
-          λ a. rw (← mk-zero, mk-mul-mk, mul-zero a))
-
-    instance abbrev pub comm_monoid_with_zero : CommMonoidWithZero (Associates M)
-    comm_monoid_with_zero = record {
-      to_comm_monoid = comm_monoid;
-      to_zero = has_zero;
-      zero_mul' = comm_monoid_with_zero-zero-mul;
-      mul_zero' = comm_monoid_with_zero-mul-zero;
-    }
-
-    instance abbrev pub order_top : OrderTop (Associates M)
-    order_top = record { to_top = record { top = 𝟘 }; le_top' = unfold ◌≤ᵖ◌ in dvd-zero }
-
-    pub le-zero : (a : Associates M) → a ≤ 𝟘
-    le-zero a = le-top
-
-    instance abbrev pub bounded_order : BoundedOrder (Associates M)
-    bounded_order = record { to_order_top = order_top; to_order_bot = order_bot }
-
-    instance abbrev pub decidable_rel_dvd : ⦃dM : DecidableRel λ (x₁ x₂ : M). x₁ ∣ᵖ x₂⦄
-        → DecidableRel λ (x₁ x₂ : Associates M). x₁ ∣ᵖ x₂
-    decidable_rel_dvd a b =
-        Quotient.rec_on_subsingleton₂ {motive = λ x x'. Decidable (x ∣ᵖ x')} a b
-          λ x x'. decidable_of_iff' (x ∣ᵖ x') mk-dvd-mk
-
-    pub Prime-le-or-le :
-        {p : Associates M} (hp : Prime p) {a b : Associates M} (h : p ≤ a * b) → p ≤ a ∨₁ p ≤ b
-    unfolding ◌∣ᵖ◌ ◌≤ᵖ◌
-    Prime-le-or-le hp {a} {b} h = Or.imp (λ x. x) (λ x. x) ((Prime.unfold hp).1.1 a b h)
-
-    pub Prime-mk : {p : M} → Prime (mk p) ↔ Prime p
-    unfolding Surjectiveᵖ
-    Prime-mk =
-        (λ h.
-            let (n, r) = Prime.unfold h in
-            let (nu, d) = r in
-            Prime.fold (mk-ne-zero.0 n, (λ u'. nu (IsUnit-mk.1 u'),
-              λ a b hd.
-                Or.imp mk-dvd-mk.0 mk-dvd-mk.0 (d (mk a) (mk b) (rw mk-mul-mk (mk-dvd-mk.1 hd))))),
-          λ h.
-            let (n, r) = Prime.unfold h in
-            let (nu, d) = r in
-            Prime.fold (mk-ne-zero.1 n, (λ u'. nu (IsUnit-mk.0 u'),
-              λ x y hd. obtain (sj x) λ a ea. obtain (sj y) λ b eb.
-                rw (← ea, ← eb)
-                  (Or.imp mk-dvd-mk.1 mk-dvd-mk.1
-                    (d a b (mk-dvd-mk.0 (rw (← ea, ← eb, mk-mul-mk) at hd)))))))
-      where
-        sj : (x : Associates M) → ∥ ((c : M) × mk c ≡ x) ∥₁
-        sj x = ∥∥₁_map (out_ex (mk-Surjective ⬝ x)) λ (c, e). (c, out_eq e)
-
-    pub Irreducible-mk : {a : M} → Irreducible (mk a) ↔ Irreducible a
-    unfolding Associatedᵖ Surjectiveᵖ
-    Irreducible-mk =
-        (λ h.
-            let (nu, hd) = Irreducible.iff.0 h in
-            Irreducible.iff.1 (λ u'. nu (IsUnit-mk.1 u'),
-              λ x y e. Or.imp IsUnit-mk.0 IsUnit-mk.0 (hd (mk x) (mk y) (ap mk e ∙ sym mk-mul-mk))),
-          λ h.
-            let (nu, hd) = Irreducible.iff.0 h in
-            Irreducible.iff.1 (λ u'. nu (IsUnit-mk.0 u'),
-              λ x y e. obtain (sj x) λ c ec. obtain (sj y) λ d ed.
-                obtain
-                  (out_ex (Associated.comm.0 (mk-eq-mk_iff_Associated.0
-                      (rw (← ec, ← ed, mk-mul-mk) at e))))
-                  λ u' eu.
-                    rw (← ec, ← ed)
-                      (Or.imp IsUnit-mk.1 (λ k. IsUnit-mk.1 (IsUnit.mul_iff.0 k).0)
-                        (hd c (d * u'.val) (sym (out_eq eu) ∙ mul_assoc c d u'.val)))))
-      where
-        sj : (x : Associates M) → ∥ ((c : M) × mk c ≡ x) ∥₁
-        sj x = ∥∥₁_map (out_ex (mk-Surjective ⬝ x)) λ (c, e). (c, out_eq e)
-
-    pub mk-DvdNotUnit-mk_iff : {a b : M} → DvdNotUnit (mk a) (mk b) ↔ DvdNotUnit a b
-    unfolding Associatedᵖ Surjectiveᵖ
-    mk-DvdNotUnit-mk_iff {a} =
-        (λ h.
-            let (n, ex) = DvdNotUnit.unfold h in
-            DvdNotUnit.fold (mk-ne-zero.0 n,
-              obtain ex λ x hx.
-                let (nx, e) = hx in
-                obtain (sj x) λ c ec.
-                  obtain
-                    (out_ex (Associated.comm.0 (mk-eq-mk_iff_Associated.0
-                        (rw (← ec, mk-mul-mk) at e))))
-                    λ u' eu. ∣ (c * u'.val,
-                      (λ k. nx (rw (← ec) (IsUnit-mk.1 (IsUnit.mul_iff.0 k).0)),
-                      sym (out_eq eu) ∙ mul_assoc a c u'.val)) ∣₁),
-          λ h.
-            let (n, ex) = DvdNotUnit.unfold h in
-            DvdNotUnit.fold (mk-ne-zero.1 n,
-              ∥∥₁_map ex λ (x, hx).
-                let (nx, e) = hx in (mk x, (λ k. nx (IsUnit-mk.0 k), ap mk e ∙ sym mk-mul-mk))))
-      where
-        sj : (x : Associates M) → ∥ ((c : M) × mk c ≡ x) ∥₁
-        sj x = ∥∥₁_map (out_ex (mk-Surjective ⬝ x)) λ (c, e). (c, out_eq e)
-
-    pub DvdNotUnit-of_lt : {a b : Associates M} (hlt : a < b) → DvdNotUnit a b
-    unfolding ◌∣ᵖ◌
-    DvdNotUnit-of_lt {a} {b} hlt =
-        DvdNotUnit.fold
+  pub zero-zpow-eq-one₀ : {n : ℤ} → 𝟘 {α = G₀} ^ n ≡ 𝟙 ↔ n ≡ # 0
+  zero-zpow-eq-one₀ {n} = rw (zero-zpow-eq n) (
+      by_em (n ≡ # 0) (λ h. (λ _. h, λ _. ite-eq_left (in_eq h) {e = 𝟘}))
+        λ k.
           (λ e.
-              not-lt_of_ge
-                (subst (λ z. b ≤ z) (sym e) (subst (λ R. El (R b 𝟘)) dvd-eq-le (dvd-zero b))) hlt,
-            obtain (dec (subst (λ R. El (R a b)) (sym dvd-eq-le) (le_of_lt hlt))) λ x hx. ∣ (x,
-              (λ hu. obtain (IsUnit.unfold hu) λ u' hu'.
-                not-lt_of_ge
-                  (subst (λ z. z ≤ a)
-                    (sym (hx ∙ ap (λ y. a * y) (sym hu' ∙ coe-unit-eq-one u') ∙ mul-one a))
-                    (subst (λ R. El (R a a)) dvd-eq-le (dvd_refl a)))
-                  hlt,
-              hx)) ∣₁)
+              absurd
+                (one-ne-zero ⦃h = NeZero.one⦄ (sym e ∙ ite-eq_right (λ h'. k (out_eq h')) {t = 𝟙})),
+            λ h. absurd (k h)))
 
-    pub Irreducible-iff_Prime_iff :
-        ((a : M) → Irreducible a ↔ Prime a) ↔ ((a : Associates M) → Irreducible a ↔ Prime a)
-    unfolding Surjectiveᵖ
-    Irreducible-iff_Prime_iff =
-        (λ h a. obtain (out_ex (mk-Surjective ⬝ a)) λ b e.
-            subst (λ x. Irreducible x ↔ Prime x) (out_eq e)
-              (Iff.trans Irreducible-mk (Iff.trans (h b) (Iff.symm Prime-mk))),
-          λ h a. Iff.trans (Iff.symm Irreducible-mk) (Iff.trans (h (mk a)) Prime-mk))
+pub zpow-add-one₀ {ℓ} :
+    {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ {a : G₀} (ha : a ≢ 𝟘) (n : ℤ)
+    → a ^ (n + # 1) ≡ a ^ n * a
+unfolding Int.computes
+zpow-add-one₀ {a} ha n =
+    Int.rec {motive = λ n. a ^ (n + # 1) ≡ (a ^ n) * a}
+      (λ k.
+        let e : ◌≡◌ {A = ℤ} (ℕ↑ k + # 1) (ℕ↑ (suc k)) = omega (nat_arith, int_arith) in
+        ap (λ z. a ^ z) e
+        ∙ zpow-nat_cast a (suc k)
+        ∙ pow-succ a k
+        ∙ ap (λ z. z * a) (sym (zpow-nat_cast a k)))
+      go n
+  where
+    go : (m : ℕ) → a ^ (-⟨ m +1⟩ + # 1) ≡ (a ^ -⟨ m +1⟩) * a
+    go zero =
+        let e : ◌≡◌ (-⟨ 0 +1⟩ + # 1) (ℕ↑ 0) = refl in
+        ap (λ z. a ^ z) e
+        ∙ zpow-nat_cast a 0
+        ∙ pow-zero a
+        ∙ sym (inv-mul_cancel₀ ha)
+        ∙ ap (λ z. z * a) (sym (zpow-neg_succ a 0 ∙ ap (λ z. z ⁻¹) (pow-one a)))
+    go (suc m) =
+        let e : ◌≡◌ {A = ℤ} (-⟨ suc m +1⟩ + # 1) (-⟨ m +1⟩) = omega (nat_arith, int_arith) in
+        ap (λ z. a ^ z) e
+        ∙ zpow-neg_succ a m
+        ∙ sym (
+            ap (λ z. z * a)
+              (zpow-neg_succ a (suc m)
+                ∙ ap (λ z. z ⁻¹) (pow-succ' a (suc m))
+                ∙ mul-inv_rev a (a ^ (m + 1)))
+            ∙ mul_assoc ((a ^ (m + 1)) ⁻¹) (a ⁻¹) a
+            ∙ ap (λ z. (a ^ (m + 1)) ⁻¹ * z) (inv-mul_cancel₀ ha)
+            ∙ mul-one ((a ^ (m + 1)) ⁻¹))
 
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄ where
-    instance abbrev pub partial_order : PartialOrder (Associates M)
-    partial_order = record {
-      to_preorder = preorder;
-      le_antisymm' =
-          unfold law in
-          recode (
-            (Surjective.forall₂ (mk-Surjective {M = M}) {p = λ a b. a ≤ b → b ≤ a → a ≡ b}).1
-              λ _ _ hab hba.
-                mk-eq-mk_iff_Associated.1
-                  (Associated.of_dvd-dvd (dvd_of_mk-le-mk hab) (dvd_of_mk-le-mk hba)));
-    }
+mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ {a : G₀} where
+  pub zpow-sub-one₀ : (ha : a ≢ 𝟘) (n : ℤ) → a ^ (n - # 1) ≡ a ^ n * a ⁻¹
+  zpow-sub-one₀ ha n =
+      let s : a ^ (n - # 1) * a * a ⁻¹ ≡ a ^ (n - # 1) =
+        rw (mul_assoc, mul-inv_cancel₀ ha, mul-one) in
+      let t : a ^ (n - # 1) * a * a ⁻¹ ≡ a ^ n * a ⁻¹ =
+        rw (← zpow-add-one₀ ha (n - # 1), Int.sub-add_cancel n (# 1)) in
+      sym s ∙ t
 
-    instance pub is_cancel_mul_zero : IsCancelMulZero (Associates M)
-    unfolding Associatedᵖ Injectiveᵖ Surjectiveᵖ
-    is_cancel_mul_zero =
-        IsLeftCancelMulZero.to_IsCancelMulZero
-          ⦃lcmzM₀ = IsLeftCancelMulZero.mk (dec (in_all λ q. enc (go q)))⦄
-      where
-        go2 : (a b c : M) → mk a ≢ 𝟘 → mk a * mk b ≡ mk a * mk c → mk b ≡ mk c
-        go2 a b c ha h = Quotient.sound' ⦃s₁ = _⦄ (
-            obtain (out_ex (Quotient.exact' ⦃s₁ = _⦄ (rw (mk-mul-mk, mk-mul-mk) at h))) λ u' hu.
-              in_ex u' (
-                in_eq
-                  (mul_left_cancel₀ (mk-ne-zero.0 ha) (sym (mul_assoc a b u'.val) ∙ out_eq hu))))
+  pub zpow-add₀ : (ha : a ≢ 𝟘) (m n : ℤ) → a ^ (m + n) ≡ a ^ m * a ^ n
+  zpow-add₀ ha m n =
+      Int.induction_on {motive = λ k. a ^ (m + k) ≡ a ^ m * a ^ k} n
+        (rw (Int.add-zero m, zpow-zero a, mul-one))
+        (λ i ih. rw (← Int.add_assoc, zpow-add-one₀ ha, zpow-add-one₀ ha, ih, mul_assoc))
+        λ i ih. rw (← Int.add-sub_assoc, zpow-sub-one₀ ha, zpow-sub-one₀ ha, ih, mul_assoc)
 
-        go : (q : Associates M) → q ≢ 𝟘 → (x y : Associates M) → q * x ≡ q * y → x ≡ y
-        go q hq x y h = obtain (out_ex (mk-Surjective ⬝ q)) λ a ha.
-            obtain (out_ex (mk-Surjective ⬝ x)) λ b hb. obtain (out_ex (mk-Surjective ⬝ y)) λ c hc.
-              sym (out_eq hb)
-              ∙ go2 a b c (λ e. hq (sym (out_eq ha) ∙ e))
-                  (ap₂ ◌*◌ (out_eq ha) (out_eq hb) ∙ h ∙ sym (ap₂ ◌*◌ (out_eq ha) (out_eq hc)))
-              ∙ out_eq hc
+  pub zpow-add' :
+      {m n : ℤ} (h : a ≢ 𝟘 ∨₁ m + n ≢ # 0 ∨₁ m ≡ # 0 × n ≡ # 0) → a ^ (m + n) ≡ a ^ m * a ^ n
+  zpow-add' {m} {n} h =
+      by_em (m ≡ # 0) (λ hm. rw (hm, Int.zero-add, zpow-zero a, one-mul))
+        λ hm.
+          by_em (n ≡ # 0) (λ hn. rw (hn, Int.add-zero, zpow-zero a, mul-one))
+            λ hn.
+              by_em (a ≡ 𝟘)
+                (λ ha.
+                  or_elim h (λ na. absurd (na ha))
+                    λ h2.
+                      or_elim h2
+                        (λ hs. rw (ha, zero-zpow {G₀ = G₀} (m + n) hs, zero-zpow {G₀ = G₀} m hm,
+                          zero-mul {M₀ = G₀}))
+                        λ p. absurd (hm p.0))
+                λ ha. zpow-add₀ ha m n
 
-    pub Irreducible_iff_Prime :
-        ⦃dmM : DecompositionMonoid M⦄ {p : Associates M} → Irreducible p ↔ Prime p
-    Irreducible_iff_Prime = Irreducible.iff_Prime
+  pub zpow-one-add₀ : (h : a ≢ 𝟘) (i : ℤ) → a ^ (# 1 + i) ≡ a * a ^ i
+  zpow-one-add₀ h i = simp (zpow-add₀, zpow-one)
 
-    instance pub no_zero_divisors : NoZeroDivisors (Associates M)
-    no_zero_divisors = IsRightCancelMulZero.to_no_zero_divisors (Associates M)
+mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : CommGroupWithZero G₀⦄ (a b : G₀) where
+  pub div-mul-eq-mul-div₀ : (c : G₀) → a / c * b ≡ a * b / c
+  div-mul-eq-mul-div₀ c = simp (div-eq-mul-inv {G = G₀}, mul_assoc {G = G₀}, mul_comm {G = G₀})
 
-    pub le_of_mul-le-mul_left : (a b c : Associates M) (ha : a ≢ 𝟘) → a * b ≤ a * c → b ≤ c
-    unfolding ∃ᵖ ◌∣ᵖ◌ ◌≤ᵖ◌
-    le_of_mul-le-mul_left a b c ha h =
-        obtain (out_ex h)
-          λ d hd. in_ex d (in_eq (mul_left_cancel₀ ha (rw (← mul_assoc) (out_eq hd))))
-
-    pub one-or-eq_of_le_of_Prime :
-        {p m : Associates M} (hp : Prime p) (hle : m ≤ p) → m ≡ 𝟙 ∨₁ m ≡ p
-    unfolding Surjectiveᵖ
-    one-or-eq_of_le_of_Prime {p} {m} hp hle = obtain (sur p) λ a ha. obtain (sur m) λ b hb.
-        Or.imp (λ u'. rw (← hb) (mk-eq-one.1 u'))
-          (λ as₁. rw (← hb, ← ha) (mk-eq-mk_iff_Associated.1 (Associated.symm as₁)))
-          ((Irreducible.dvd_iff (Prime.irreducible (Prime-mk.0 (rw (← ha) at hp)))).0
-            (mk-le-mk_iff_dvd.0 (rw (← ha, ← hb) at hle)))
-      where
-        sur : (x : Associates M) → ∃ λ a. mk a ≡ x
-        sur x = dec (mk-Surjective ⬝ x)
-
-    pub DvdNotUnit-iff_lt : {a b : Associates M} → DvdNotUnit a b ↔ a < b
-    unfolding ◌<ᵖ◌
-    DvdNotUnit-iff_lt {a} {b} = Iff.symm (iff_by (eqv (dvd-and-not-dvd_iff {x = a} {y = b})))
-
-    pub le-one_iff : {p : Associates M} → p ≤ 𝟙 ↔ p ≡ 𝟙
-    le-one_iff = simp (bot-eq-one, le-bot_iff) Iff.rfl
-
-pub from Associates use
-    inhabited as Associates-inhabited, has_one as Associates-has_one, has_bot as Associates-has_bot,
-    unique as Associates-unique, has_mul as Associates-has_mul,
-    comm_monoid as Associates-comm_monoid, preorder as Associates-preorder,
-    unique_units as Associates-unique_units, is_bot_one_class as Associates-is_bot_one_class,
-    order_bot as Associates-order_bot, decomposition_monoid as Associates-decomposition_monoid,
-    has_zero as Associates-has_zero, has_top as Associates-has_top,
-    nontrivial as Associates-nontrivial, comm_monoid_with_zero as Associates-comm_monoid_with_zero,
-    order_top as Associates-order_top, bounded_order as Associates-bounded_order,
-    decidable_rel_dvd as Associates-decidable_rel_dvd, partial_order as Associates-partial_order,
-    is_cancel_mul_zero as Associates-is_cancel_mul_zero,
-    no_zero_divisors as Associates-no_zero_divisors
-
-pub mod DvdNotUnit where
-  pub of_DvdNotUnit-Associated {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ {p q r : M} (h : DvdNotUnit p q)
-      (h' : q ~ᵤ r)
-      → DvdNotUnit p r
-  of_DvdNotUnit-Associated {p} h h' = obtain (Associated.unfold h') λ u' hu.
-      let (hp, ex) = DvdNotUnit.unfold h in
-      obtain ex λ x hx. fold (hp,
-        ∣ (x * u'.val, (λ hxu. hx.0 (IsUnit.of_mul-IsUnit_left hxu),
-          sym hu ∙ ap (◌* u'.val) hx.1 ∙ mul_assoc p x u'.val)) ∣₁)
-
-pub mod Associated where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ where
-    pub DvdNotUnit-right : {p q r : M} (h : DvdNotUnit p q) (h' : q ~ᵤ r) → DvdNotUnit p r
-    DvdNotUnit-right h h' = search DvdNotUnit.of_DvdNotUnit-Associated
-
-    pub DvdNotUnit-left : {p q r : M} (h : DvdNotUnit p r) (h' : p ~ᵤ q) → DvdNotUnit q r
-    DvdNotUnit-left {q} h h' = obtain («unfold» (symm h')) λ u' hu.
-        let (hp, ex) = DvdNotUnit.unfold h in
-        obtain ex λ x hx. DvdNotUnit.fold (λ hq0. hp (sym hu ∙ (Units.mul_left_eq-zero u').1 hq0),
-          ∣ (x * u'.val, (λ hxu. hx.0 (IsUnit.of_mul-IsUnit_left hxu),
-            hx.1 ∙ ap (◌* x) (sym hu) ∙ mul_assoc q u'.val x ∙ ap (q *◌) (mul_comm u'.val x))) ∣₁)
-
-    pub DvdNotUnit-left_iff : {p q r : M} (h : p ~ᵤ q) → DvdNotUnit p r ↔ DvdNotUnit q r
-    DvdNotUnit-left_iff h = (λ d. DvdNotUnit-left d h, λ d. DvdNotUnit-left d (symm h))
-
-    pub DvdNotUnit-right_iff : {p q r : M} (h : q ~ᵤ r) → DvdNotUnit p q ↔ DvdNotUnit p r
-    DvdNotUnit-right_iff h = (λ d. DvdNotUnit-right d h, λ d. DvdNotUnit-right d (symm h))
-
-    pub Acc-DvdNotUnit_iff : {p q : M} (h : p ~ᵤ q) → Acc DvdNotUnitᵖ p ↔ Acc DvdNotUnitᵖ q
-    Acc-DvdNotUnit_iff h = (λ acc. Acc.intro _ λ r hr. Acc.inv acc ((DvdNotUnit-right_iff h).1 hr),
-        λ acc. Acc.intro _ λ r hr. Acc.inv acc ((DvdNotUnit-right_iff h).0 hr))
-
-pub mod IsUnit where
-  pub of_Associated-mul {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄ {p b : M}
-      (h : p * b ~ᵤ p) (hp : p ≢ 𝟘)
-      → IsUnit b
-  unfolding Associatedᵖ ∃ᵖ
-  of_Associated-mul {p} {b} h hp = obtain (out_ex h) λ u' hu.
-      of_mul-eq-one u'.val
-        ((mul_right_inj' hp).0 (rw (← mul_assoc p b u'.val, mul-one p) (out_eq hu)))
-
-pub mod DvdNotUnit where
-  pub not-Associated {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄ {p q : M}
-      (h : DvdNotUnit p q)
-      → ¬ p ~ᵤ q
-  not-Associated h a = obtain (Associated.unfold a) λ u' hu.
-      let (hp, ex) = DvdNotUnit.unfold h in
-      obtain ex λ x hx. hx.0 (subst IsUnit ((mul_right_inj' hp).0 (hu ∙ hx.1)) (Units.is_unit u'))
-
-pub mod Associated where
-  pub one_iff_IsUnitᵖ {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {a : M} → a ~ᵤᵖ 𝟙 ≡ IsUnitᵖ a
-  one_iff_IsUnitᵖ = propext one_iff_IsUnit
-
-pub dvd-Prime-pow {ℓ} :
-    {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CommMonoidWithZero M⦄ ⦃cmzM : IsCancelMulZero M⦄ {p q : M}
-    (hp : Prime p) (n : ℕ)
-    → q ∣ p ^ n ↔ ∃ λ (i : ℕ). i ≤ n × q ~ᵤ p ^ i
-unfolding ◌∣ᵖ◌
-dvd-Prime-pow {p} hp zero =
-    (λ h. ∣ (0, (omega nat_arith,
-        rw (pow-zero p)
-          (Associated.one_iff_IsUnit.1 (IsUnit.iff_dvd-one.1 (rw (pow-zero p) at h))))) ∣₁,
-      λ h. obtain h λ i hh. Dvd.dvd-trans (Associated.dvd hh.1) (pow-dvd-pow p hh.0))
-dvd-Prime-pow {p} {q} hp (suc n) =
-    (λ h.
-        or_elim (Prime.left_dvd-or-dvd_right_of_dvd-mul hp (rw (pow-succ' p n) at h))
-          (λ hd. obtain (out_ex hd) λ r hr.
-            obtain
-              ((dvd-Prime-pow {q = r} hp n).0 (
-                (mul-dvd-mul_iff_left (Prime.ne-zero hp)).0
-                  (rw (out_eq hr) at (rw (pow-succ' p n) at h))))
-              λ i hh. ∣ (suc i, (Nat.succ-le-succ hh.0,
-                rw (out_eq hr, pow-succ' p i) (Associated.mul_left p hh.1))) ∣₁)
-          λ hno.
-            obtain ((dvd-Prime-pow hp n).0 hno)
-              λ i hh. ∣ (i, (le_trans hh.0 (Nat.le-succ n), hh.1)) ∣₁,
-      λ h. obtain h λ i hh. Dvd.dvd-trans (Associated.dvd hh.1) (pow-dvd-pow p hh.0))
+  pub div-sq_cancel : a ^ₙ 2 * b / a ≡ a * b
+  div-sq_cancel =
+      or_elim (eq-or-ne a 𝟘) (λ ha. rw (ha, sq, zero-mul, zero-mul, div-zero) refl)
+        λ ha. rw (sq, mul_assoc, mul-div_cancel_left₀ (a * b) ha) refl
 
 -- ── rulesets
-pub ruleset gcongr =
-    (Associated.mul_right, Associated.mul_left, Associated.mul-mul, Associated.pow-pow)
+pub ruleset simps = (zero-pow, zero-div, mul-eq_left₀, IsNilpotent.zero, IsNilpotent.zeroᵖ,
+    left_eq-mul₀, left_eq-mul₀ᵖ, mul-eq_right₀, mul-eq_right₀ᵖ, right_eq-mul₀,
+    inv-mul_cancel_right₀, inv-mul_cancel_left₀, inv-mul-mul_self, div_self_mul_self', inv-eq-zero,
+    inv-eq-zeroᵖ, zero-eq-inv, zero-eq-invᵖ, pow-eq-zero_iff, pow-eq-zero_iffᵖ, pow-eq-zero_iff',
+    pow-eq-zero_iff'ᵖ, div-zero, IsNilpotent.pow_iff_pos, IsSelfInv.zero, zero-pow-eq-zero,
+    IsNilpotent.iff_eq-zero, mul_self_mul-inv, mul_self_div_self, div-div_self, mul-inv-mul_cancel,
+    IsNilpotent.of_Subsingleton, div_self_mul_self)
 
-pub ruleset simps = (Associated.unit-mul_right_iff, Associates.mk-eq-mk_iff_Associated,
-    Associated.one_iff_IsUnit, Associated.one_iff_IsUnitᵖ, Associates.mk-eq-one,
-    Associates.coe-unit-eq-one, Associated.zero_iff_eq-zero, Associates.mk-eq-zero,
-    Associates.mk-eq-zeroᵖ, Associates.mk-dvd-mk, Associates.Prime-mk, Associates.IsPrimal-mk,
-    Associates.DecompositionMonoid-iff, Associated.rfl, Associated.rflᵖ,
-    Associated.unit-mul_left_iff, Associates.mk-IsRelPrime_iff, Prime.pow_iff, Associates.quot-out,
-    Associated.mul-unit_left_iff, Associates.Irreducible-mk, Associates.mk-DvdNotUnit-mk_iff,
-    Associates.quot-out-zero, Associates.mk_monoid_hom_apply, Associated.mul-unit_right_iff,
-    Associates.le-zero, Associates.quot-mk-eq-mk, Associates.quotient-out)
+pub ruleset unmarked = (NeZero.mul, NeZero.pow)

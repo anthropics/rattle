@@ -2,16 +2,16 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 from RattleGenerated.Prelude use ThisTarget
-mod Recheck {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.resolve.crate.given {𝓁} use macros-recheck-first_mistaken-given
+mod Whereabouts {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from Rattle.resolve.crate.given {𝓁} use
+    macros-whereabouts-impl-Breaks-of-given, macros-whereabouts-module_path-given
+from native.List use length
 
-abbrev pub macros-recheck-first_mistaken : macros-recheck-first_mistaken-given {0}
-macros-recheck-first_mistaken = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-found =
-      λ now. loops.Counted now.found-iterator-initial now.found-iterator λ found-index. Unit;
+abbrev pub macros-whereabouts-impl-Breaks-of : macros-whereabouts-impl-Breaks-of-given {0}
+macros-whereabouts-impl-Breaks-of = record {
+  breaks = λ now. length now.lines + length now.rest.now ≤ length now.text.now;
 }
+
+abbrev pub macros-whereabouts-module_path : macros-whereabouts-module_path-given {0}
+macros-whereabouts-module_path = record { loop-names = λ now. Unit }

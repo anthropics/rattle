@@ -1,12 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: a variable that isn't `mut` is assigned twice
+  --> assigned_twice.rt:10:16
+   |
+10 |         once = 2u8;
+   |                ^^^
 
-async fn pause() {}
-
-async fn repeats() {
-    let once;
-    loop {
-        pause().await;
-        once = 2u8;
-    }
-}
+found 1 error

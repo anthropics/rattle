@@ -1,380 +1,172 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What MIR's operators give on floats, in terms of IEEE 754's values instead of bits.
-
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-use RattleIeee.Arithmetic
-from RattleIeee.Bits use hid, of_bits, to_bits, top
-from RattleIeee.Convert use rounded, to_signed
-from RattleIeee.Float use
-    Float, Format, binary32, binary64, canonical_nan, canonicalize, down, emax, fin, inf, is_nan,
-    is_sign_negative, low, nan, prec, up, with_sign
-from RattleIeee.Round use size
-from RattleIntegers.Integer use negsuc, pos, ℤ
-from RattleLanguage.Floats use
-    FloatTy, as_float, as_float_type, common_type, float_result, float_value, is_pattern
-from RattleLanguage.Operators use
-    binary_value, exact, float_binary, float_unary, mul_add_value, rounded_value, truncated_value,
-    unary_value
-from RattleLanguage.Options use bind, only_if
-from RattleLanguage.Syntax use
-    BinaryOp, IntTy, Mode, Ty, UnaryOp, add, any_nan, copy_sign, div, mul, rem, sqrt, strict, sub
-from RattleLanguage.Value use Value, eqb_Format, float, maybe_nan, width
-from RattleOwnership.Values use float_ty, or_nan, plain
-from RattleSep.Proofs.Ieee.Bits use of_bits-fits, of_bits-to_bits, to_bits-lt
-from RattleSep.Proofs.Ieee.Class use fits
-from RattleSep.Proofs.Ieee.Exact use HasValue, round_exact
-from RattleSep.Proofs.Ieee.Fits use
-    add-fits, div-fits, down_pos, mul-fits, nan-fits, rem-fits, rounded-fits, sqrt-fits, sub-fits
-from RattleSep.Proofs.Ieee.Nan use
-    Canonical, add_canonical, div_canonical, is_nan-round, mul_canonical, rem_canonical,
-    sqrt_canonical, sub_canonical
-from RattleSep.Proofs.Ieee.Numbers use and_l, and_r, leb→le, ltb→lt, pow-add, pow-lt, pow_pos
-from RattleTriples.Tests use T
-from native.Bool use eqb, leb, ltb
-from native.Nat use
-    lt_of_mul-lt-mul_right, mul-div-mul_right, mul-lt-mul_of_pos_right, mul_assoc, mul_comm,
-    mul_right_comm, not-le_of_lt, one-mul
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+-- Folds are ordered by what they allow.
+from Prim.Native.String use String
+from RattleDenotation.Operations use
+    Builtin, abort, on_world, plain, remap_pages, spawn, system_call, wait, wake
+from RattleLanguage.MemoryOp use map_pages, unmap_pages
+from RattleLanguage.Syntax use AbortKind, heap_overflow, user_abort
+from RattleLanguage.Target use is_report
+from RattleLanguage.Value use Value
+from RattleSep.Fold use Decreases
+from RattleSpecs.Proofs.SepFold use allowed_by, allowed_within, by_shape, permits_if, shaped
+from RattleTriples.Fold use
+    Allows, CanCall, CanFall, Falls, FallsTo, Fold, Includes, IsTotal, MayAbort, MayCall, Permits,
+    allowing, counts_as, may_deadlock, partial_fold
+from RattleTriples.Measure use Measure, ≺_trans
+from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌
+from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
--- The number that a value stands for.
-pub data Denotes : FloatTy → Value → Float → Type 0 where
-  a_pattern : (format : Format) (bits : ℕ)
-      → Denotes (plain format) (float format bits) (of_bits format bits)
-  a_number : (format : Format) (bits : ℕ)
-      → Denotes (or_nan format) (maybe_nan format (some bits)) (of_bits format bits)
-  the_nan : (format : Format) → Denotes (or_nan format) (maybe_nan format none) canonical_nan
+pub permits_refl : (a : Bool) → Permits a a
+permits_refl true = tt
+permits_refl false = tt
 
--- A result, whose bits a proof needn't see.
-unfoldable pub a_float : FloatTy → Float → Value
-a_float ty x = float_value ty x
+pub panics_within : (a b : Fold) → Includes a b → Permits a.may_abort b.may_abort
+panics_within a b h = permits_if a.may_abort b.may_abort (allowed_within a b h (abort user_abort))
 
-pub is_a_float : (ty : FloatTy) (x : Float) → float_value ty x ≡ a_float ty x
-unfolding a_float
-is_a_float _ _ = refl
+pub allows_more : (outer inner : Builtin → Bool) (a b : Fold)
+    → ((o : Builtin) → inner o ≡ true → outer o ≡ true)
+    → Includes (allowing outer a) (allowing inner b)
+allows_more outer inner a b h =
+    allowed_by (allowing outer a) (allowing inner b) (h (abort user_abort)) λ o _. h o
 
-pub denoted_fits : {ty : FloatTy} {v : Value} {x : Float} → Denotes ty v x → T (fits ty.format x)
-denoted_fits (a_pattern format bits) = of_bits-fits format bits
-denoted_fits (a_number format bits) = of_bits-fits format bits
-denoted_fits (the_nan format) = nan-fits format
+pub allows_listed :
+    (may : Builtin → Bool) (o : Builtin) → may o ≡ true → Allows (allowing may partial_fold) o
+allows_listed _ (abort user_abort) h = h
+allows_listed _ (abort heap_overflow) h = h
+allows_listed _ (spawn _ _) h = h
+allows_listed _ (system_call _ _) h = h
+allows_listed _ (on_world (plain (map_pages _))) h = h
+allows_listed _ (on_world (plain (unmap_pages _ _))) h = h
+allows_listed _ (on_world (remap_pages _ _ _)) h = h
+allows_listed _ (on_world (wait _ _ _)) h = h
+allows_listed _ (on_world (wake _ _)) h = h
+allows_listed _ _ _ = tt
 
-pub read_as_float :
-    {ty : FloatTy} {v : Value} {x : Float} → Denotes ty v x → as_float v ≡ some (ty, x)
-read_as_float (a_pattern _ _) = refl
-read_as_float _ = refl
+pub allows_both : (p q : Builtin → Bool) (o : Builtin)
+    → Allows (allowing p partial_fold) o
+    → Allows (allowing q partial_fold) o
+    → Allows (allowing (λ it. p it && q it) partial_fold) o
+allows_both _ _ (abort user_abort) a b = λ i. a i && b i
+allows_both _ _ (abort heap_overflow) a b = λ i. a i && b i
+allows_both _ _ (spawn _ _) a b = λ i. a i && b i
+allows_both _ _ (system_call _ _) a b = λ i. a i && b i
+allows_both _ _ (on_world (plain (map_pages _))) a b = λ i. a i && b i
+allows_both _ _ (on_world (plain (unmap_pages _ _))) a b = λ i. a i && b i
+allows_both _ _ (on_world (remap_pages _ _ _)) a b = λ i. a i && b i
+allows_both _ _ (on_world (wait _ _ _)) a b = λ i. a i && b i
+allows_both _ _ (on_world (wake _ _)) a b = λ i. a i && b i
+allows_both _ _ _ _ _ = tt
 
-pub bits_are_pattern :
-    (format : Format) (x : Float) → T (fits format x) → is_pattern format (to_bits format x) ≡ true
-bits_are_pattern format x it = below format (to_bits format x) (to_bits-lt format x it)
-  where
-    below : (own : Format) (bits : ℕ) → bits < 2 * top own → is_pattern own bits ≡ true
-    below binary32 bits = (native.Bool.ltb-eq-true_iff bits 4294967296).1
-    below binary64 bits = (native.Bool.ltb-eq-true_iff bits 18446744073709551616).1
+pub may_abort_allows :
+    (fold : Fold) (kind : AbortKind) → MayAbort fold kind → Allows fold (abort kind)
+may_abort_allows _ user_abort may = may
+may_abort_allows _ heap_overflow may = may
+may_abort_allows _ _ _ = tt
 
-pub result_denotes : (ty : FloatTy) (x : Float)
-    → T (fits ty.format x)
-    → (T ty.is_maybe_nan → Canonical x)
-    → Denotes ty (a_float ty x) x
-result_denotes ty x it canonical =
-    subst (λ v. Denotes ty v x) (is_a_float ty x) (by_kind ty.is_maybe_nan canonical)
-  where
-    by_class :
-        Canonical x
-        → (test : Bool) → is_nan x ≡ test
-        → Denotes
-            (or_nan ty.format)
-            (maybe_nan ty.format (only_if (not test) (to_bits ty.format x)))
-            x
-    by_class _ false _ =
-        subst (Denotes (or_nan ty.format) (maybe_nan ty.format (some (to_bits ty.format x))))
-          (of_bits-to_bits ty.format x it) (a_number ty.format (to_bits ty.format x))
-    by_class the_one true e =
-        subst (Denotes (or_nan ty.format) (maybe_nan ty.format none))
-          (sym (the_one (subst T (sym e) tt))) (the_nan ty.format)
+pub decreases_trans : (a b c : Option Measure) → Decreases a b → Decreases b c → Decreases a c
+decreases_trans none b c p q = tt
+decreases_trans (some l) none c p q = absurd p
+decreases_trans (some l) (some m) none p q = q
+decreases_trans (some l) (some m) (some n) p q = ≺_trans q p
 
-    by_kind : (is_maybe_nan : Bool)
-        → (T is_maybe_nan → Canonical x)
-        → let own = record ty { is_maybe_nan = is_maybe_nan } in Denotes own (float_value own x) x
-    by_kind false _ =
-        subst (Denotes (plain ty.format) (float ty.format (to_bits ty.format x)))
-          (of_bits-to_bits ty.format x it) (a_pattern ty.format (to_bits ty.format x))
-    by_kind true the_one = by_class (the_one tt) (is_nan x) refl
+falls_parts : (m n : Option Measure) (x y : Bool)
+    → FallsTo m n x y
+    → Decreases m n × (IsTotal (shaped m x) → IsTotal (shaped n y))
+falls_parts none _ _ _ _ = (tt, λ never. absurd never)
+falls_parts (some _) none _ _ never = absurd never
+falls_parts (some _) (some _) _ false less = (less, λ _. tt)
+falls_parts (some _) (some _) true true h = (h.0, λ never. never)
+falls_parts (some _) (some _) false true h = absurd (false≢true h.1)
 
--- ---- Rounding a format's own value changes nothing
+from_parts : (m n : Option Measure) (x y : Bool)
+    → Decreases m n
+    → (IsTotal (shaped m x) → IsTotal (shaped n y))
+    → FallsTo m n x y
+from_parts none _ _ _ _ _ = tt
+from_parts (some _) none _ _ never _ = never
+from_parts (some _) (some _) _ false less _ = less
+from_parts (some _) (some _) true true less _ = (less, refl)
+from_parts (some _) (some _) false true _ total = absurd (total tt)
 
-pub same_quotient :
-    (a b scale c d : ℕ) → 0 < c → 0 < d → a * d ≡ b * c → a * scale / c ≡ b * scale / d
-same_quotient a b scale c d p q same =
-    let above = mul_right_comm a scale d ∙ ap (λ n. n * scale) same ∙ mul_right_comm b c scale in
-    sym (mul-div-mul_right (a * scale) c q)
-    ∙ (λ i. above i / mul_comm c d i)
-    ∙ mul-div-mul_right (b * scale) d p
+pub falls_decreases : (a b : Fold) → Falls a b → Decreases a.measure b.measure
+falls_decreases a b h = (falls_parts a.measure b.measure a.runs_on b.runs_on h).0
 
-as_units : (format : Format) (e : ℤ)
-    → down e ≤ 2 ^ low format
-    → (j : ℕ) × (up e * 2 ^ low format ≡ 2 ^ j * down e)
-as_units format (pos k) _ = (k + low format, omega only (pow-add 2 k (low format)))
-as_units format (negsuc k) deep =
-    let j = low format - suc k in
-    let order : (j + suc k ≡ low format) ⊎ (low format < suc k) = omega in
-    elim order [
-      | inl sum ↦ (j, one-mul (2 ^ low format) ∙ ap (λ n. 2 ^ n) (sym sum) ∙ pow-add 2 j (suc k))
-      | inr less ↦ absurd (not-le_of_lt (pow-lt less) deep)
+pub total_callee : (a b : Fold) → Falls a b → IsTotal a → IsTotal b
+total_callee a b h = (falls_parts a.measure b.measure a.runs_on b.runs_on h).1
+
+pub falls_by : (a b : Fold) → Decreases a.measure b.measure → (IsTotal a → IsTotal b) → Falls a b
+falls_by a b = from_parts a.measure b.measure a.runs_on b.runs_on
+
+pub falls_trans : (a b c : Fold) → Falls a b → Falls b c → Falls a c
+falls_trans a b c p q =
+    falls_by a c
+      (decreases_trans a.measure b.measure c.measure (falls_decreases a b p)
+        (falls_decreases b c q))
+      λ h. total_callee b c q (total_callee a b p h)
+
+pub can_fall : (a b : Fold) → Falls a b → CanFall a b
+can_fall a b =
+    elim a.runs_on as (λ x. let it = record a { runs_on = x } in Falls it b → CanFall it b) [
+      | true ↦ inl
+      | false ↦ λ h. h
     ]
 
-pub finite_bounds : (format : Format) (s : Bool) (m : ℕ) (e : ℤ)
-    → T (fits format (fin s (suc m) e))
-    → (suc m < 2 ^ prec format)
-      × (down e ≤ 2 ^ low format)
-      × (suc m * up e < 2 ^ suc (emax format) * down e)
-unfolding fits
-finite_bounds format s m e it =
-    let is_odd = eqb (suc m % 2) 1 in
-    let is_small = ltb (suc m) (2 ^ prec format) in
-    let is_deep = leb (down e) (2 ^ low format) in
-    let is_finite = ltb (suc m * up e) (2 ^ suc (emax format) * down e) in
-    let first = and_l (is_odd && is_small && is_deep) is_finite it in
-    (ltb→lt _ _ (and_r is_odd is_small (and_l (is_odd && is_small) is_deep first)),
-      leb→le _ _ (and_r (is_odd && is_small) is_deep first),
-      ltb→lt _ _ (and_r (is_odd && is_small && is_deep) is_finite it))
+pub can_call : (a b : Fold) → MayCall a b → CanCall a b
+can_call a b may = (may.0, can_fall a b may.1)
 
-keeps_value : (format : Format) (s : Bool) (m : ℕ) (e : ℤ)
-    → T (fits format (fin s m e))
-    → HasValue (rounded format (fin s m e)) s (m * up e) (down e)
-keeps_value format s zero e _ =
-    round_exact format s (0 * up e) (down e) 0 0 (down_pos e) (pow_pos (prec format))
-      (omega only (pow_pos (low format + suc (emax format)))) omega
-keeps_value format s (suc m) e it =
-    let least = 2 ^ low format in
-    let most = 2 ^ suc (emax format) in
-    let (small, deep, finite) = finite_bounds format s m e it in
-    let (j, scaled) = as_units format e deep in
-    let same : suc m * up e * least ≡ suc m * 2 ^ j * down e =
-      mul_assoc (suc m) (up e) least
-      ∙ ap (λ n. suc m * n) scaled
-      ∙ sym (mul_assoc (suc m) (2 ^ j) (down e)) in
-    let bound : most * down e * least ≡ 2 ^ (low format + suc (emax format)) * down e =
-      mul_right_comm most (down e) least
-      ∙ ap (λ n. n * down e)
-          (mul_comm most least ∙ sym (pow-add 2 (low format) (suc (emax format)))) in
-    let below = mul-lt-mul_of_pos_right finite (pow_pos (low format)) in
-    round_exact format s (suc m * up e) (down e) (suc m) j (down_pos e) small
-      (lt_of_mul-lt-mul_right (down e) (
-        subst (λ n. n < 2 ^ (low format + suc (emax format)) * down e) same
-          (subst (λ n. suc m * up e * least < n) bound below)))
-      same
-
-pub same_value : (format : Format) (near : Float) (s : Bool) (m : ℕ) (e : ℤ)
-    → T (fits format near)
-    → T (fits format (fin s m e))
-    → HasValue near s (m * up e) (down e)
-    → near ≡ fin s m e
-same_value format (fin t n d) s m e first second (sign, equal) =
-    let units =
-      same_quotient (n * up d) (m * up e) (2 ^ low format) (down d) (down e) (down_pos d)
-        (down_pos e) equal in
-    let bits : to_bits format (fin t n d) ≡ to_bits format (fin s m e) = λ i.
-      let k = size (units i) - prec format in
-      cond (sign i) (top format) 0 + k * hid format + units i / 2 ^ k in
-    sym (of_bits-to_bits format (fin t n d) first)
-    ∙ ap (of_bits format) bits
-    ∙ of_bits-to_bits format (fin s m e) second
-same_value _ _ _ _ _ _ _ clash = absurd clash
-
-pub rounded_same :
-    (format : Format) (x : Float) → T (fits format x) → rounded format x ≡ canonicalize x
-rounded_same format (fin s m e) it =
-    same_value format (rounded format (fin s m e)) s m e (rounded-fits format (fin s m e)) it
-      (keeps_value format s m e it)
-rounded_same _ _ _ = refl
-
--- ---- Each operator, on operands that denote numbers
-
-pub same_type_is_common : (ty : FloatTy) → common_type ty ty ≡ some ty
-same_type_is_common ty = by_parts ty.format ty.is_maybe_nan
+pub can_jump : (a b : Fold) → ¬ (IsTotal a) → b.measure ≡ none → CanFall a b
+can_jump a b = by_shape a.measure a.runs_on
   where
-    by_parts : (format : Format) (is_maybe_nan : Bool)
-        → let own : FloatTy = record { format = format; is_maybe_nan = is_maybe_nan } in
-          common_type own own ≡ some own
-    by_parts binary32 true = refl
-    by_parts binary32 false = refl
-    by_parts binary64 true = refl
-    by_parts binary64 false = refl
+    by_shape : (m : Option Measure) (x : Bool)
+        → ¬ (IsTotal (shaped m x))
+        → b.measure ≡ none
+        → CanFall (shaped m x) b
+    by_shape _ true _ e = inr e
+    by_shape none false _ _ = tt
+    by_shape (some _) false partly _ = absurd (partly tt)
 
-pub unary_on : {ty : FloatTy} {a : Value} {x : Float} (o : UnaryOp)
-    → Denotes ty a x
-    → unary_value o a ≡ float_unary o ty x
-unary_on UnaryOp.neg (a_pattern _ _) = refl
-unary_on _ (a_pattern _ _) = refl
-unary_on _ _ = refl
+-- The measure falls, or else the callee has none and its caller isn't total.
+pub falls_or_jumps : (a b : Fold) → CanFall a b → Falls a b ⊎ (¬ (IsTotal a) × (b.measure ≡ none))
+falls_or_jumps a b = by_shape a.measure a.runs_on
+  where
+    by_shape : (m : Option Measure) (x : Bool)
+        → CanFall (shaped m x) b
+        → Falls (shaped m x) b ⊎ (¬ (IsTotal (shaped m x)) × (b.measure ≡ none))
+    by_shape _ false h = inl h
+    by_shape _ true (inl h) = inl h
+    by_shape none true (inr e) = inl tt
+    by_shape (some _) true (inr e) = inr (λ never. never, e)
 
-abbrev pub on_floats : BinaryOp → (left right : FloatTy) (x y : Float) → Option Value
--- Only a `float` of the same format gives its sign.
-on_floats copy_sign left right x y =
-    cond right.is_maybe_nan (bind (common_type left right) λ _. none) (
-      only_if (eqb_Format left.format right.format)
-        (float_value left (with_sign (is_sign_negative y) x)))
-on_floats o left right x y = bind (common_type left right) λ ty. float_binary o ty x y
+pub total_may_call : (a b : Fold) → IsTotal a → CanCall a b → MayCall a b
+total_may_call a b total can =
+    (can.0, elim (falls_or_jumps a b can.1) [ inl h ↦ h | inr h ↦ absurd (h.0 total) ])
 
-pub binary_on : {left right : FloatTy} {a b : Value} {x y : Float} (o : BinaryOp)
-    → Denotes left a x
-    → Denotes right b y
-    → binary_value o a b ≡ on_floats o left right x y
-binary_on copy_sign (a_pattern _ _) (a_pattern _ _) = refl
-binary_on _ (a_pattern _ _) (a_pattern _ _) = refl
-binary_on _ _ (a_pattern _ _) = refl
-binary_on _ _ _ = refl
+pub total_measure : (a : Fold) → IsTotal a → (m : Measure) × (a.measure ≡ some m)
+total_measure a =
+    elim a.measure as (λ o. IsTotal (shaped o a.runs_on) → (m : Measure) × (o ≡ some m)) [
+      | none ↦ λ never. absurd never
+      | some m ↦ λ _. (m, refl)
+    ]
 
-pub mul_add_on : {ty : FloatTy} {a b c : Value} {x y z : Float} (mode : Mode)
-    → Denotes ty a x
-    → Denotes ty b y
-    → Denotes ty c z
-    → mul_add_value mode a b c ≡ float_result mode ty (Arithmetic.mul_add ty.format x y z)
-mul_add_on {ty} {x} {y} {z} mode first second third =
-    let result = λ (own : FloatTy). float_result mode own (Arithmetic.mul_add own.format x y z) in
-    (λ i. bind (read_as_float first i) λ p. bind (read_as_float second i) λ q.
-      bind (read_as_float third i) λ r.
-        bind (bind (common_type p.0 q.0) (common_type r.0))
-          λ own. float_result mode own (Arithmetic.mul_add own.format p.1 q.1 r.1))
-    ∙ (λ i. bind (bind (same_type_is_common ty i) (common_type ty)) result)
-    ∙ λ i. bind (same_type_is_common ty i) result
+pub is_total_if_careful : (a : Fold) → may_deadlock a ≡ false → IsTotal a
+is_total_if_careful a careful = elim (by_shape a.measure a.runs_on) [
+  | inl h ↦ h.0
+  | inr h ↦ absurd (false≢true (sym careful ∙ h.1))
+]
 
--- `any_nan` chooses bits, so it can't give a `maybe_nan`.
-abbrev pub cannot_round : Mode → Ty → Bool
-cannot_round any_nan (Ty.maybe_nan _) = true
-cannot_round _ _ = false
-
-pub rounded_on : {from : FloatTy} {a : Value} {x : Float} (mode : Mode) (to : Ty)
-    → Denotes from a x
-    → rounded_value mode to a
-      ≡ cond
-          (cannot_round mode to)
-          none
-          (bind (as_float_type to) λ ty. float_result mode ty (rounded ty.format x))
-rounded_on any_nan (Ty.maybe_nan _) _ = refl
-rounded_on _ _ (a_pattern _ _) = refl
-rounded_on _ _ _ = refl
-
-pub truncated_on : {from : FloatTy} {a : Value} {x : Float} (to : IntTy)
-    → Denotes from a x
-    → truncated_value (Ty.int to) a ≡ cond (is_nan x) none (exact to (to_signed (width to + 1) x))
-truncated_on _ (a_pattern _ _) = refl
-truncated_on _ _ = refl
-
-pub is_float_ty : (ty : FloatTy) → as_float_type (float_ty ty) ≡ some ty
-is_float_ty ty =
-    elim ty.is_maybe_nan
-      as (λ b.
-        as_float_type (float_ty (record ty { is_maybe_nan = b }))
-        ≡ some (record ty { is_maybe_nan = b })) [ true ↦ refl | false ↦ refl ]
-
--- ---- Strict arithmetic
-
--- What it owes: nothing at a `maybe_nan`, and at a `float` that the result isn't a NaN.
-abbrev pub MayGive : FloatTy → Float → Type 0
-MayGive ty x = T (ty.is_maybe_nan || not (is_nan x))
-
-pub record Computes (result : Option Value) (ty : FloatTy) (x : Float) : Type 0 where
-  pub is : result ≡ some (a_float ty x)
-  pub denotes : Denotes ty (a_float ty x) x
-
-pub strictly : {result : Option Value} (ty : FloatTy) (x : Float)
-    → result ≡ float_result strict ty x
-    → T (fits ty.format x)
-    → Canonical x
-    → MayGive ty x
-    → Computes result ty x
-strictly ty x e it canonical may = record {
-  is = e ∙ λ i.
-      only_if (RattleSep.Proofs.Ieee.Numbers.is_true (ty.is_maybe_nan || not (is_nan x)) may i)
-        (is_a_float ty x i);
-  denotes = result_denotes ty x it λ _. canonical;
-}
-
-mod _ {ty : FloatTy} {a : Value} {x : Float} (first : Denotes ty a x) where
-  mod _ {b : Value} {y : Float} (second : Denotes ty b y) where
-    at_one_type : (o : BinaryOp)
-        → bind (common_type ty ty) (λ own. float_binary o own x y) ≡ float_binary o ty x y
-    at_one_type o = λ i. bind (same_type_is_common ty i) λ own. float_binary o own x y
-
-    pub adds :
-        let z = Arithmetic.add ty.format x y in
-        MayGive ty z → Computes (binary_value (add strict) a b) ty z
-    adds =
-        strictly ty (Arithmetic.add ty.format x y)
-          (binary_on (add strict) first second ∙ at_one_type (add strict)) (add-fits ty.format x y)
-          (add_canonical ty.format x y)
-
-    pub subtracts :
-        let z = Arithmetic.sub ty.format x y in
-        MayGive ty z → Computes (binary_value (sub strict) a b) ty z
-    subtracts =
-        strictly ty (Arithmetic.sub ty.format x y)
-          (binary_on (sub strict) first second ∙ at_one_type (sub strict)) (sub-fits ty.format x y)
-          (sub_canonical ty.format x y)
-
-    pub multiplies :
-        let z = Arithmetic.mul ty.format x y in
-        MayGive ty z → Computes (binary_value (mul strict) a b) ty z
-    multiplies =
-        strictly ty (Arithmetic.mul ty.format x y)
-          (binary_on (mul strict) first second ∙ at_one_type (mul strict)) (mul-fits ty.format x y)
-          (mul_canonical ty.format x y)
-
-    pub divides :
-        let z = Arithmetic.div ty.format x y in
-        MayGive ty z → Computes (binary_value (div strict) a b) ty z
-    divides =
-        strictly ty (Arithmetic.div ty.format x y)
-          (binary_on (div strict) first second ∙ at_one_type (div strict)) (div-fits ty.format x y)
-          (div_canonical ty.format x y)
-
-    pub leaves :
-        let z = Arithmetic.rem ty.format x y in
-        MayGive ty z → Computes (binary_value (rem strict) a b) ty z
-    leaves =
-        strictly ty (Arithmetic.rem ty.format x y)
-          (binary_on (rem strict) first second ∙ at_one_type (rem strict))
-          (rem-fits ty.format x y (denoted_fits first)) (rem_canonical ty.format x y)
-
-    -- The last argument is `refl`.
-    pub compares : {answer : Bool} (o : BinaryOp)
-        → float_binary o ty x y ≡ some (Value.bool answer)
-        → binary_value o a b ≡ some (Value.bool answer)
-    compares copy_sign clash = absurd (std.Option.none-ne-some _ clash)
-    compares o e = binary_on o first second ∙ at_one_type o ∙ e
-
-  pub roots :
-      let z = Arithmetic.sqrt ty.format x in
-      MayGive ty z → Computes (unary_value (sqrt strict) a) ty z
-  roots =
-      strictly ty (Arithmetic.sqrt ty.format x) (unary_on (sqrt strict) first)
-        (sqrt-fits ty.format x) (sqrt_canonical ty.format x)
-
-  pub converts : (to : FloatTy)
-      → let z = rounded to.format x in
-        MayGive to z → Computes (rounded_value strict (float_ty to) a) to z
-  converts to =
-      strictly to (rounded to.format x)
-        (rounded_on strict (float_ty to) first ∙ λ i.
-          bind (is_float_ty to i) λ own. float_result strict own (rounded own.format x))
-        (rounded-fits to.format x) (is_canonical x)
-    where
-      is_canonical : (y : Float) → Canonical (rounded to.format y)
-      is_canonical (nan _ _ _) _ = refl
-      is_canonical (inf _) clash = absurd clash
-      is_canonical (fin s m e) clash = absurd (
-          subst T (is_nan-round to.format s (m * RattleIeee.Float.up e) (RattleIeee.Float.down e))
-            clash)
-
--- `MaybeNan::new` keeps a number, and forgets a NaN's bits.
-pub wraps : {format : Format} {a : Value} {x : Float}
-    → Denotes (plain format) a x
-    → Computes (rounded_value strict (Ty.maybe_nan format) a) (or_nan format) (canonicalize x)
-wraps {format} {a} {x} it =
-    subst (Computes (rounded_value strict (Ty.maybe_nan format) a) (or_nan format))
-      (rounded_same format x (denoted_fits it)) (converts it (or_nan format) tt)
+-- Code that may not panic makes no report.
+pub unless_it_panics : (fold : Fold) (name : String) (operands : List Value)
+    → fold.may_abort ≡ false
+    → Allows fold (counts_as (system_call name operands))
+    → Allows fold (system_call name operands)
+unless_it_panics fold name operands never =
+    let it = system_call name operands in
+    elim (is_report name) as (λ b. Allows fold (cond b (abort user_abort) it) → Allows fold it) [
+      | true ↦ λ may. absurd (cc only (may, never))
+      | false ↦ λ may. may
+    ]

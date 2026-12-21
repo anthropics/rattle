@@ -1,5 +1,10 @@
-# First programs
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 
-These are ordinary programs. The only edit is each one's first line, `#![dialect(Rust)]`. Don't regenerate `expected.txt` with the compiler that it tests.
+load("//tests:defs.bzl", "program_test")
 
-Each gets a verdict with no contract and no proof by hand. So the verdict says only that the program is safe: it may panic, run forever or print anything. Six do end in a panic: `bowling_night`, `dungeon_crawl`, `grocery_receipt`, `matrix_product`, `meter_ring_buffer` and `weekly_timesheet`.
+program_test(
+    name = "bank",
+    output = "expected.txt",
+    deps = ["//library/std"],
+)

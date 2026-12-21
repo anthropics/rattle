@@ -1,162 +1,102 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! Words that go through phi registers as mates.
+//! Words that two neighboring lines of a loop both read, and that are written outside it or loaded.
 
-ghost { from Rattle.mid.specs.Grown use Sized };
-ghost { from Rattle.mid.specs.Shape use Within as Within_ };
-ghost { from Rattle.simplify.specs.Kept use Good };
-
-use crate::mates::copied::Place;
-use crate::mates::{Seat, Source, Tables, is_phi, line};
-use crate::ssa::roles::{Role, Roles};
+use crate::mates::{Source, Tables, line};
 use ids::Run;
-use mid::{BLOCKS, Func, Inst, Operand, REGS, Reg};
-use mid_flow::loops::Loops;
+use mid::{Func, Inst, LaneOp, Operand, Reg};
+use mid_func::operand::{imm, same};
 
-/// A move of `word` to `phi`, which its block moves on to `result`.
-#[derive(Clone, Copy)]
-struct Crossing {
-    word: Reg,
-    phi: Reg,
-    result: Reg,
+/// The operands of a line on lanes.
+fn sides(inst: Inst) -> (Operand, Operand) {
+    match inst {
+        Inst::Lanes { lhs, rhs, .. } => (lhs, rhs),
+        _ => (imm(0), imm(0)),
+    }
 }
 
-/// The move in the row, if its phi belongs to a block at another loop depth than `depth`.
-fn crossing_at(f: &Func, loops: &Loops, roles: &Roles, depth: u8, row: u32) -> Option<Crossing> {
-    let Inst::Move {
-        dst: phi,
-        src: Operand::Reg { reg: word },
-    } = line(f, row)
-    else {
-        return None;
+/// Whether the line reads the word where neither neighbor does.
+fn reads_alone(f: &Func, insts: Run, k: u32, a: Operand) -> bool {
+    let at = |k: u32| {
+        line(
+            f,
+            insts
+                .first
+                .saturating_add(k.min(insts.len.saturating_sub(1))),
+        )
     };
-    let Role::Phi { block, result, .. } = roles.of[phi.id as usize % REGS] else {
-        return None;
-    };
-    if loops.depth[block.id as usize % BLOCKS] != depth {
-        Some(Crossing { word, phi, result })
-    } else {
-        None
+    if let Inst::Store { src, .. } | Inst::Move { src, .. } = at(k) {
+        return same(src, a);
+    }
+    let (own, above, below) = (
+        sides(at(k)),
+        sides(at(k.saturating_sub(1))),
+        sides(at(k.saturating_add(1))),
+    );
+    let left = same(own.0, a) && !same(above.0, a) && !same(below.0, a);
+    left || (same(own.1, a) && !same(above.1, a) && !same(below.1, a))
+}
+
+/// Whether the line can fill both halves of a register by itself.
+fn spreads_alone(inst: Inst) -> bool {
+    match inst {
+        Inst::Load { .. } => true,
+        Inst::Lanes {
+            op: LaneOp::Pick { .. },
+            lhs,
+            rhs,
+            ..
+        } => same(lhs, rhs),
+        _ => false,
     }
 }
 
 impl Tables {
-    fn join_phis(&mut self, f: &Func, x: Reg, y: Reg, p: Reg, q: Reg) {
-        if self.may_move(f, p) && self.may_move(f, q) {
-            self.join(x, y);
-            self.join(p, q);
-            self.has_new_phis = true;
-        }
-    }
-
-    /// Two words that come from phi registers of one block move with them.
-    pub(super) fn seat_phis(&mut self, f: &Func, x: Reg, y: Reg) {
-        if let Source::Phi { phi, block } = self.word(x).source {
-            if let Source::Phi {
-                phi: other,
-                block: same,
-            } = self.word(y).source
-            {
-                if same.id == block.id {
-                    self.join_phis(f, x, y, phi, other);
-                }
-            }
-        }
-    }
-
-    /// A word copied from a phi register sits alone in a high half, and so does the phi.
-    pub(super) fn want_high(&mut self, f: &Func, a: Operand) {
-        let Operand::Reg { reg: x } = a else {
-            return;
+    /// Whether the word is loaded, and the block only spreads it, which a load can do.
+    fn is_loaded_to_spread(&mut self, f: &Func, insts: Run, reg: Reg) -> bool {
+        let word = self.word(reg);
+        let Source::Row { row, .. } = word.source else {
+            return false;
         };
-        if let Source::Phi { phi, .. } = self.word(x).source {
-            if self.may_move(f, x) && self.may_move(f, phi) {
-                self.seat_alone(x);
-                self.seat_alone(phi);
+        if word.is_plain || !spreads_alone(line(f, row)) || !self.has_scans() {
+            return false;
+        }
+        self.scans = self.scans.saturating_add(1);
+        !(0..insts.len).any(|k| reads_alone(f, insts, k, Operand::Reg { reg }))
+    }
+
+    fn keep_loaded(&mut self, f: &Func, insts: Run, a: Operand, b: Operand) {
+        if let Operand::Reg { reg } = a {
+            if same(a, b) && self.is_loaded_to_spread(f, insts, reg) {
+                self.set_plain(reg);
             }
         }
     }
 
-    fn follow(&mut self, f: &Func, low: Crossing, high: Crossing) {
-        if self.may_move(f, low.result) && self.may_move(f, high.result) {
-            self.join_phis(f, low.result, high.result, low.phi, high.phi);
-        }
-    }
-
-    fn seat_beside(&mut self, f: &Func, loops: &Loops, roles: &Roles, at: Place, low: Crossing)
-        requires { Good f.now × Within_ at.rows f.now.ninsts }
-    {
-        for row in at.rows.first..at.rows.first + at.rows.len {
-            if let Some(high) = crossing_at(f, loops, roles, at.depth, row) {
-                if self.are_mates(low.word, high.word) {
-                    return self.follow(f, low, high);
-                }
+    fn keep_whole(&mut self, a: Operand, b: Operand, depth: u8) {
+        if let Operand::Reg { reg } = a {
+            if same(a, b) && self.word(reg).depth < depth {
+                self.set_plain(reg);
             }
         }
     }
 
-    /// Two mates that the block hands on, out of its loop or into another, stay mates there. Else
-    /// each turn would copy the high word out, since the moves to the phis stand in the block.
-    pub fn seat_crossings(&mut self, f: &Func, loops: &Loops, roles: &Roles, at: Place)
-        requires { Good f.now × Within_ at.rows f.now.ninsts }
-    {
-        for row in at.rows.first..at.rows.first + at.rows.len {
-            if let Some(low) = crossing_at(f, loops, roles, at.depth, row) {
-                if let Seat::Low { .. } = self.seat(low.word) {
-                    self.seat_beside(f, loops, roles, at, low);
-                }
-            }
-        }
-    }
-
-    /// What the rows move to the register in the high half of `low`.
-    fn high_input(&self, f: &Func, rows: Run, low: Reg) -> Option<Operand>
-        requires { Sized f.now × Within_ rows f.now.ninsts }
-    {
-        for row in rows.first..rows.first + rows.len {
-            if let Inst::Move { dst, src } = line(f, row) {
-                if let Seat::High { low: of } = self.seat(dst) {
-                    if of.id == low.id {
-                        return Some(src);
+    /// Such a word goes to both halves of a register once, before the loop. As a half it would be
+    /// spread again in each turn.
+    pub fn note_spread(&mut self, f: &Func, insts: Run, depth: u8) {
+        for k in 1..insts.len {
+            let row = insts.first.saturating_add(k);
+            if let Inst::Lanes { op, lhs, rhs, .. } = line(f, row - 1) {
+                if let Inst::Lanes { lhs: a, rhs: b, .. } = line(f, row) {
+                    self.keep_whole(lhs, a, depth);
+                    self.keep_whole(rhs, b, depth);
+                    if let LaneOp::Float { .. } = op {
+                        self.keep_loaded(f, insts, lhs, a);
+                        self.keep_loaded(f, insts, rhs, b);
                     }
                 }
             }
-        }
-        None
-    }
-
-    fn want_input(&mut self, f: &Func, rows: Run, phi: Reg, input: Operand)
-        requires { Sized f.now × Within_ rows f.now.ninsts }
-    {
-        if let Seat::Low { low } = self.seat(phi) {
-            if let Some(high) = self.high_input(f, rows, low) {
-                self.want(f, input, high);
-            }
-        }
-    }
-
-    fn want_inputs_in(&mut self, f: &Func, roles: &Roles, rows: Run)
-        requires { Sized f.now × Within_ rows f.now.ninsts }
-    {
-        for row in rows.first..rows.first + rows.len {
-            if let Inst::Move { dst, src } = line(f, row) {
-                if is_phi(roles, dst) {
-                    self.want_input(f, rows, dst, src);
-                }
-            }
-        }
-    }
-
-    /// The inputs of two phi registers that are mates are read together on each edge. The last
-    /// block comes first, since most inputs are written before the block that takes them.
-    pub(super) fn want_inputs(&mut self, f: &Func, roles: &Roles)
-        requires { Good f.now }
-    {
-        let mut b = f.nblocks;
-        while b > 0 {
-            b -= 1;
-            self.want_inputs_in(f, roles, f.blocks[b].insts);
         }
     }
 }

@@ -2,31 +2,41 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Machine.Machine
+public import X86.State.Apic
+public import X86.State.Regs
 
-/-! A `Fresh` machine is between instructions with nothing buffered or cached. -/
+/-! Events that arrive between instructions, and where they can go. -/
 
 @[expose] public section
 namespace X86
-variable {n : Nat}
 
-structure Processor.Fresh (c : Processor) : Prop where
-  notRunning : ∀ entry rest, c.status ≠ .running entry rest
-  consistent : c.regs.consistent
-  /-- The last XRSTOR and the line that MONITOR watches may be remembered. -/
-  hidden : { c.regs.hidden with xrstorInfo := none, monitored := [] } = .initial
-  tlb : c.tlb = []
-  readAhead : c.readAhead = none
-  guestTlb : c.guestTlb = .empty
-  virt : c.regs.virt = .initial ∧ c.apic.preemptionTimer = .stopped
-  timer : c.apic.timerPending = none
+inductive Arrival
+  | init | sipi | nmi | interrupt | user
+  /-- A virtual NMI, or the exit for its window. It wakes a processor as an NMI does. -/
+  | virtualNmi
+  /-- Anything else that guest mode owes before the next instruction, such as a virtual interrupt,
+  an exit or a trap. It wakes a processor as an interrupt does. -/
+  | owed
+  /-- Intel's preemption timer has run out. -/
+  | preemption
+  /-- A virtual interrupt was posted: AMD's doorbell, or Intel's notification vector. -/
+  | doorbell
+  deriving DecidableEq
 
-/-- No instruction, store, message or shootdown is under way, nothing is cached and virtual machines
-are off. Interrupts may be pending, a spurious one may come, and timers may run. -/
-structure Machine.Fresh (s : X86Machine n) : Prop where
-  processors : ∀ i, (s.processors.get i).Fresh
-  mem : s.mem = .initial s.mem.contents
-  inFlight : s.platform.inFlight = []
-  shootdowns : s.platform.shootdowns = []
+def Arrival.all : List Arrival :=
+  [.init, .sipi, .nmi, .interrupt, .user, .virtualNmi, .owed, .preemption, .doorbell]
+
+inductive Route
+  /-- Treat it as a processor without virtual machines does. -/
+  | deliver
+  /-- Leave it pending. -/
+  | block
+  /-- Hand it to guest mode, which may exit. -/
+  | divert
+  deriving DecidableEq
+
+def Route.divertIf (b : Bool) : Route := if b then .divert else .deliver
+
+def Route.unless (x : Route) (b : Bool) : Route := if b then .block else x
 
 end X86

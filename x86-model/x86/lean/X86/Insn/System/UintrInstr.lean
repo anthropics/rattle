@@ -2,98 +2,100 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Msr.ApicMsr
-public import X86.Syntax.System
-public import X86.Insn.General.SegmentInstr
+public import X86.Insn.System.FarTransfer
 
-/-! Masking, sending and returning from user interrupts. SDM 3A 9.6 to 9.8. -/
+/-! Virtual-8086 mode runs real-mode code at level 3. Without I/O privilege, instructions that use
+the interrupt flag fault, or with CR4.VME use a virtual flag. SDM 3B 23.2 and 23.3, APM 2 8.10. -/
 
 @[expose] public section
-namespace X86.Insn
+namespace X86
 open Sem
 
-/-- A mismatch may be reported as a near return (Intel erratum SPR58). -/
-def popShadowReturn (rip : Bits 64) : Sem Unit := do
-  when ((← loadShadow 64 (← regs).ssp) != rip) do
-    raise (.controlProtection (← anyOf .farReturn [.nearReturn]))
-  addSsp 8#64
+/-- A map of 256 bits ends where the port map starts. A clear bit keeps INT n in this mode.
+The offset wraps at 4 GB. -/
+def Tss.redirects (task : Tss) (vector : Bits 8) : Sem Bool := do
+  let ports ← task.table.ioMapBase
+  let offset := Bits.ofNat 32 (ports.toNat + vector.toNat / 8) - 32#32
+  let byte ← task.table.read 8 offset.toNat (.generalProtection .zero)
+  pure (!byte.bit (vector.toNat % 8))
 
-/-- The flags that belong to the kernel are kept. With `uiretUif`, user interrupts stay masked if
-bit 1 is clear. -/
-def loadUserFlags (v : Bits 64) : Sem Unit := do
-  let g := SystemFlags.ofBits v
-  let enabled := v.bit 1 || !(← cpu).has .uiretUif
-  setFlags fun _ => .ofBits v
-  setSystemFlags fun f => { f with tf := g.tf, nt := g.nt, rf := g.rf, ac := g.ac, id := g.id }
-  setUintr fun u => { u with uif := enabled }
+namespace Insn
 
-def execUiret : Sem Unit := do
-  let (rip, rflags, rsp) ← par (stackWord .b64 0) (par (stackWord .b64 8) (stackWord .b64 16))
-  jump rip
-  when (← regs).shadowActive (popShadowReturn rip)
-  loadUserFlags rflags
-  setGpr .rsp rsp
-
-/-- A receiver's descriptor. Bit 0 says that a notification is on its way and bit 1 suppresses
-them. The upper half is the set of posted vectors. SDM 3A Table 9-1. -/
-abbrev Upid := Bits 128
-
-def Upid.valid (d : Upid) : Bool := d.slice 2 14 == 0#14 && d.slice 24 8 == 0#8
-
-def Upid.wantsNotification (d : Upid) : Bool := d.slice 0 2 == 0#2
-
-def Upid.notificationVector (d : Upid) : Bits 8 := d.slice 16 8
-
-/-- An invalid descriptor is left as it is. -/
-def Upid.post (d : Upid) (vector : Nat) : Upid :=
-  if d.valid then d ||| Bits.ofFlags 128 [(0, d.wantsNotification), (64 + vector, true)] else d
-
-/-- In xAPIC mode an ID has 8 bits, and FFH is a broadcast. SDM 2 SENDUIPI, 3A 13.6.2.1. -/
-def Upid.destination (d : Upid) (x2Mode : Bool) : Bits 32 :=
-  if x2Mode then d.slice 32 32
-  else if d.slice 40 8 == 0xFF#8 then Bits.allOnes 32 else Bits.zext 32 (d.slice 40 8)
-
-/-- The notification is a command to the interrupt controller. -/
-def Upid.notify (d : Upid) : Sem Unit := do
-  let a ← ask .readApic
-  ApicMsr.icr.write (d.destination a.x2Mode ++ Bits.zext 32 d.notificationVector)
-
-/-- Below level 3, the AC flag may let these accesses reach user pages. SDM 3A 4.2. -/
-def locateForSend (la : Bits 64) (kind : AccessKind) : Sem Loc := do
+def checkFlagAccess (size : Size) : Sem Unit := do
   let r ← regs
-  let explicit := if r.systemFlags.ac && !r.inUserMode then [Privilege.supervisor true] else []
-  locateLinear r la 16 ⟨kind, ← anyOf .implicit explicit, .b64⟩ gp
+  gpIf (r.ioplSensitive && !(r.cr4.vme && size == .b16))
 
-/-- An entry of the target table. SDM 3A 9.8. -/
-abbrev Uitte := Bits 128
+def setVirtualFlag (on : Bool) : Sem Unit := do
+  gpIf (on && (← regs).systemFlags.vip)
+  setSystemFlags fun f => { f with vif := on }
 
-/-- The valid bit is set, reserved bits are clear and the descriptor is aligned. -/
-def Uitte.valid (e : Uitte) : Bool := e.slice 0 8 == 1#8 && e.slice 14 56 == 0#56
+def restoreVirtualFlag (keepsTf : Choice) (popped : SystemFlags) : Sem Unit := do
+  when (← regs).ioplSensitive do
+    gpIf popped.tf
+    setVirtualFlag popped.ie
+    whenShownIf keepsTf (← startRegs).systemFlags.tf
+      (setSystemFlags fun f => { f with tf := true })
 
-def Uitte.vector (e : Uitte) : Nat := e.field 8 6
+/-- A 16-bit task has no map (SDM 3A 10.6), but chips read one. Only Intel's obey what they read. -/
+def Vme.redirects (vector : Bits 8) : Sem Bool := do
+  let task ← Tss.current
+  if task.size == .b32 then task.redirects vector
+  else if ← shows .narrowTaskMapFree then do
+    maybe gp
+    pure false
+  else do quirkIf .narrowTaskRedirects (← task.redirects vector)
 
-def Uitte.upidAddress (e : Uitte) : Bits 64 := e.lane 64 1
-
-def execSenduipi (notify : Upid → Sem Unit) (index : Bits 64) : Sem Unit := do
-  let u := (← regs).uintr
-  udIf (!u.maySend)
-  gpIf (Bits.ult (Bits.zext 64 u.uittSize) index)
-  let loc ← locateForSend ((u.uittAddr &&& ~~~15#64) + (index <<< 4)) .read
-  let entry ← loadAs .bytewise 128 loc
-  gpIf (!Uitte.valid entry)
-  let receiver ← locateForSend (Uitte.upidAddress entry) .write
-  let old ← implicitRmw receiver (Upid.post · (Uitte.vector entry))
-  gpIf (!Upid.valid old)
-  when (Upid.wantsNotification old) (notify old)
-
-def UintrInstr.run (i : UintrInstr) : Sem Unit := do
+def Vme.takes (vector : Bits 8) : Sem Bool := do
   let r ← regs
-  udIf (!r.cr4.uintr)
-  match i with
-  | .clui => setUintr fun u => { u with uif := false }
-  | .stui => setUintr fun u => { u with uif := true }
-  | .testui => setOnlyFlag .cf r.uintr.uif
-  | .uiret => execUiret
-  | .senduipi index => execSenduipi Upid.notify (r.gpr.get index)
+  if r.inV86Mode && r.cr4.vme then redirects vector else pure false
 
-end X86.Insn
+/-- The program's vector table is at linear 0. Neither manual gives the privilege of the read. -/
+def Vme.entry (vector : Bits 8) : Sem (Bits 32) := do
+  let ac := (← regs).systemFlags.ac
+  let privilege ← if ← shows .v86VectorReadFree then anyOf Privilege.user [.supervisor ac]
+    else pure .implicit
+  load 32 (← lift (Physical.locate (Bits.zext 64 (vector ++ 0#2)) 4 ⟨.read, privilege, .b32⟩))
+
+/-- Stay in the program and enter the handler that its vector table names. -/
+def Vme.deliver (vector : Bits 8) : Sem Unit := do
+  let r ← regs
+  notifyHost (.delivering (.software .interrupt vector) r.rip)
+  let frame ← Delivery.savedFrame (.software .interrupt vector) r.cs.selector
+  Delivery.enter8086 { frame with rflags := r.pushfImage } (entry vector)
+  setSystemFlags fun f =>
+    { f with tf := false, ie := f.ie && r.ioplSensitive, vif := f.vif && !r.ioplSensitive }
+  notifyHost .delivered
+
+/-- SDM 2A IRET checks the offset and APM 3 IRET cuts it. -/
+def virtualTarget : Sem (Regs → Regs) := do
+  let v ← stackWord .b32 0
+  gpIf (← showsIf .wideV86TargetRefused (v >>> 16 != 0#64))
+  pure fun r => { r with rip := v &&& 0xFFFF#64 }
+
+def virtualSegment (seg : Seg) (slot : Nat) : Sem (Regs → Regs) := do
+  let s ← if ← quirkIf .v86SegmentsWide (4 <ᵇ slot) then do
+      pure (.ofBits (Bits.zext 16 (← stackWord .b32 (4 * slot))))
+    else stackSelector .b32 (4 * slot)
+  pure fun r => r.setSegment seg (.v86 s)
+
+/-- The frame of IRET continues with ESP and five selectors. SDM 2A IRET loads the `flags` before
+it reads them, and APM 3 IRET after. Only the SDM refuses user CET. -/
+def iretToV86 (flags : SystemFlags) : Sem Unit := do
+  let old ← regs
+  let allowed := do
+    when old.userCetEnabled (if ← quirk .narrowCetDiffers then maybe gp else gp)
+  let stack : Sem (Regs → Regs) := do
+    let v ← stackWord .b32 12
+    pure fun r => { r with gpr := r.gpr.set .rsp v }
+  let segments := [(Seg.ss, 4), (.es, 5), (.ds, 6), (.fs, 7), (.gs, 8)]
+  let reader := if ← anyBool then { old with systemFlags := { flags with vm := false } } else old
+  let frame := allInTurn .frameFaultsReorder
+    ([virtualSegment .cs 1, virtualTarget]
+      ++ (stack :: segments.map fun x => virtualSegment x.1 x.2).map (withRegs reader))
+  Sem.forM modifyRegs (← par allowed frame).2
+  raiseIf (old.shadowActive && old.ssp.toNat % 8 != 0) (.controlProtection .farReturn)
+  when old.shadowActive (freeToken old old.ssp)
+  modifyRegs fun r => { r with cpl := ring3 }
+
+end Insn
+end X86

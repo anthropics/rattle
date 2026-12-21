@@ -1,212 +1,181 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! The bounds that the types in a header, or under an opened `for<..>`, imply.
+//! The unmet bounds on the open lifetimes of a returned type. Where those are many, the flows are far
+//! more, and most just equate two inferred origins. So the searches go by classes of such origins.
 
-ghost { from Rattle.borrowck.specs.Ids.Rows use len };
-ghost { from Rattle.borrowck.specs.Ids.Tables use Grows, HasOrigin, HasRegion };
-ghost { from Rattle.borrowck.specs.Internal.Known.Scopes use Serves };
-ghost { from Rattle.known.specs.Scopes use reach, seen };
-ghost { from Rattle.known.specs.World use KnowsHead, least_lifetimes };
+ghost { from Rattle.borrowck.specs.Ids.Rows use Each };
+ghost { from Rattle.borrowck.specs.Ids.Tables use HasOrigin, IsFlow, IsReached };
+ghost { from Rattle.borrowck.types use signature-Unmet as Unmet };
+ghost { from RattleLemmas.Quantifiers use All };
 
-use crate::context::Scope;
-use crate::ids::{OriginId, RegionId};
-use crate::origins::Holder;
-use crate::regions::{Region, Regions, Relations, Shortcuts};
-use limits::LIFETIMES_TO_SKIP_FLOWS;
-use types::{Head, Lifetime, Outlives};
+use crate::ids::{OriginId, key};
+use crate::origins::{Flow, static_origin};
+use crate::range::IdRange;
+use crate::regions::Relations;
+use crate::signature::{Unmet, is_unmet, passes_bounds_on};
+use crate::tables::table::Table;
+use base::Id;
+use limits::LIFETIMES_TO_SHARE_SEARCHES;
+use std::collections::HashSet;
 
-impl Relations {
-    #[cold]
-    pub(super) fn note_lifetime_bounds(&mut self, scope: &Scope<'_>, head: Head, lifetimes: Regions)
-        requires serves { Serves scope.now self.old.tables }
-        requires ids { lifetimes.end ≤ self.old.tables.regions }
-        requires known { KnowsHead (reach scope.now) head }
-        requires count { least_lifetimes (seen scope.now) head ≤ len lifetimes }
-        ensures { Grows self.old.tables self.new.tables }
-    {
-        let Head::Named(id) = head else {
-            return;
-        };
-        // A closure can have many bounds, and it relies on them only where it has a `self`.
-        if scope.items.find_local(id).is_some() {
-            return;
-        }
-        for bound in scope.outlives(scope.home_of(scope.items.item(id))) {
-            if let Outlives::Lifetime {
-                longer: Lifetime::Declared(longer),
-                shorter: Lifetime::Declared(shorter),
-            } = *bound
-            {
-                self.note(lifetimes.at(longer), lifetimes.at(shorter));
-            }
-        }
+type ByOrigin<V> = Table<key::Origin, V>;
+
+type LinkId = Id<key::Row>;
+
+/// The named lifetimes, and apart from them the open ones if they are many.
+pub fn split_open(relations: &Relations) -> (IdRange<key::Origin>, IdRange<key::Origin>)
+    ensures {
+        (result.0.end ≤ relations.now.tables.origins)
+        × (result.1.end ≤ relations.now.tables.origins)
     }
-
-    #[cold]
-    pub(super) fn note_part_bounds(
-        &mut self,
-        scope: &Scope<'_>,
-        head: Head,
-        lifetimes: Regions,
-        index: usize,
-        part: Regions,
-        may_chain: bool,
-    )
-        requires serves { Serves scope.now self.old.tables }
-        requires lifetimes { lifetimes.end ≤ self.old.tables.regions }
-        requires part { part.end ≤ self.old.tables.regions }
-        requires known { KnowsHead (reach scope.now) head }
-        requires count { least_lifetimes (seen scope.now) head ≤ len lifetimes }
-        ensures { Grows self.old.tables self.new.tables }
-    {
-        match head {
-            Head::Reference(_) if may_chain => self.note_pointee(part, lifetimes.at(0)),
-            Head::Reference(_) => self.note_all(part, lifetimes.at(0)),
-            Head::Named(id) => {
-                let home = scope.home_of(scope.items.item(id));
-                for bound in scope.outlives(home) {
-                    if let Outlives::Type(longer, Lifetime::Declared(shorter)) = *bound
-                        && matches!(home.table.head_at(longer), Head::Parameter(it) if it as usize == index)
-                    {
-                        self.note_all(part, lifetimes.at(shorter));
-                    }
-                }
-            }
-            _ => {}
-        }
+{
+    let mut open = relations.tables.named_origins();
+    if relations.open_count <= LIFETIMES_TO_SHARE_SEARCHES {
+        return (open, IdRange::empty());
     }
+    let count = open.len().saturating_sub(relations.open_count);
+    let others = open.split_front(count);
+    (others, open)
+}
 
-    /// Notes a `T: 'static` that the type declares of this part.
-    pub(super) fn note_static_part(
-        &mut self,
-        scope: &Scope<'_>,
-        head: Head,
-        index: usize,
-        part: Regions,
-    )
-        requires { part.end ≤ self.old.tables.regions }
-        ensures { Grows self.old.tables self.new.tables }
-    {
-        if needs_static(scope, head, index) {
-            let forever = self.tables.static_origin();
-            self.note_outliving(part, forever);
-        }
+/// The bounds that a search from each would find, in another order and with no step.
+pub fn add_unmet(relations: &Relations, mut open: IdRange<key::Origin>, out: &mut Vec<Unmet>)
+    requires open { open.end ≤ relations.now.tables.origins }
+    requires steps { All (λ (it : Unmet). IsReached relations.now.tables it.step) out.old }
+    ensures { All (λ (it : Unmet). IsReached relations.now.tables it.step) out.new }
+{
+    if open.is_empty() {
+        return;
     }
-
-    fn note_all(&mut self, longer: Regions, id: RegionId)
-        requires longer { longer.end ≤ self.old.tables.regions }
-        requires id { HasRegion self.old.tables id }
-        ensures { Grows self.old.tables self.new.tables }
-    {
-        if let Region::Origin(shorter) = self.tables.region(id) {
-            self.note_outliving(longer, shorter);
-        }
-    }
-
-    fn note_outliving(&mut self, mut longer: Regions, shorter: OriginId)
-        requires longer { longer.end ≤ self.old.tables.regions }
-        requires shorter { HasOrigin self.old.tables shorter }
-        ensures { Grows self.old.tables self.new.tables }
-    {
-        while !longer.is_empty() {
-            if let Some(origin) = self.pop_held(&mut longer) {
-                self.tables.push_opened((origin, shorter));
-            }
-        }
-    }
-
-    /// The same, but what is behind an inner reference only has to outlive that one.
-    fn note_pointee(&mut self, pointee: Regions, id: RegionId)
-        requires pointee { pointee.end ≤ self.old.tables.regions }
-        requires id { HasRegion self.old.tables id }
-        ensures { Grows self.old.tables self.new.tables }
-    {
-        let Region::Origin(shorter) = self.tables.region(id) else {
-            return;
-        };
-        let (mut rest, mut inner) = (pointee, self.take_noted(pointee.start()));
-        while !rest.is_empty() {
-            let first = rest.start();
-            if let Some(origin) = self.pop_held(&mut rest) {
-                self.tables.push_opened((origin, shorter));
-            }
-            let behind = noted_behind(&mut inner, first);
-            if behind > 0 && behind <= rest.len() {
-                rest.split_front(behind);
-                self.shortcuts = Shortcuts::Taken;
-            }
-        }
-        if self.is_link(id, pointee) {
-            self.noted_references.push((id, pointee.len()));
-        }
-    }
-
-    /// Those from this region on, with the first of them last.
-    fn take_noted(&mut self, start: RegionId) -> Vec<(RegionId, u32)>
-        ensures { self.new.tables ≡ self.old.tables }
-    {
-        let mut taken = Vec::new();
-        while let Some(&row) = self.noted_references.last()
-            && row.0 >= start
-        {
-            self.noted_references.pop();
-            taken.push(row);
-        }
-        taken
-    }
-
-    /// Whether bounds can chain through a reference that comes just before many regions.
-    fn is_link(&self, id: RegionId, pointee: Regions) -> bool
-        requires { HasRegion self.now.tables id }
-    {
-        pointee.len() > LIFETIMES_TO_SKIP_FLOWS
-            && pointee.start().index().checked_sub(1) == Some(id.index())
-            && !self.unheld.contains(id)
-            && matches!(self.tables.region(id), Region::Origin(it) if !matches!(self.tables.holder(it), Holder::Placeholder))
-    }
-
-    fn note(&mut self, longer: RegionId, shorter: RegionId)
-        requires longer { HasRegion self.old.tables longer }
-        requires shorter { HasRegion self.old.tables shorter }
-        ensures { Grows self.old.tables self.new.tables }
-    {
-        if let Region::Origin(first) = self.tables.region(longer)
-            && let Region::Origin(second) = self.tables.region(shorter)
-        {
-            self.tables.push_opened((first, second));
+    let links = Links::between(relations, &mut classes(relations));
+    let mut searched_for = Table::new();
+    searched_for.refill(relations.tables.next_origin().index(), static_origin());
+    while let Some(shorter) = open.pop_front() {
+        if passes_bounds_on(relations, shorter, shorter) {
+            links.search(relations, shorter, &mut searched_for, out);
         }
     }
 }
 
-fn needs_static(scope: &Scope<'_>, head: Head, parameter: usize) -> bool {
-    let Head::Named(id) = head else {
-        return false;
-    };
-    let Some(item) = scope.items.find(id) else {
-        return false;
-    };
-    let (table, bounds) = (item.table(), item.generics().outlives());
-    for index in 0..bounds.len() {
-        if let Outlives::Type(longer, Lifetime::Static) = bounds[index]
-            && table.has(longer)
-            && matches!(table.head_at(longer), Head::Parameter(it) if it as usize == parameter)
-        {
-            return true;
+/// By origin, an older one of its class, or itself if there is none.
+fn classes(relations: &Relations) -> ByOrigin<OriginId>
+    ensures len { length result ≡ relations.now.tables.origins }
+    ensures valid { Each result (HasOrigin relations.now.tables) }
+{
+    let (tables, mut older) = (&relations.tables, Table::new());
+    'origins: for index in 0..tables.next_origin().index() {
+        older.push(Id::new(index));
+    }
+    'flows: for index in 1..tables.next_flow().index() {
+        let (there, back) = (tables.flow(Id::new(index - 1)), tables.flow(Id::new(index)));
+        if are_equated(relations, there, back) {
+            let (one, other) = (oldest(&mut older, back.from), oldest(&mut older, back.to));
+            older.set(one.max(other), one.min(other));
         }
     }
-    false
+    older
 }
 
-/// How many regions were noted behind this one. It drops the rows up to it.
-fn noted_behind(noted: &mut Vec<(RegionId, u32)>, region: RegionId) -> u32 {
-    while let Some(&(reference, behind)) = noted.last()
-        && reference <= region
+/// Whether each flows into the other, and a search goes on from both.
+#[inline]
+fn are_equated(relations: &Relations, there: Flow, back: Flow) -> bool
+    requires { IsFlow relations.now.tables back }
+{
+    there.from == back.to
+        && there.to == back.from
+        && passes_bounds_on(relations, back.from, back.to)
+        && passes_bounds_on(relations, back.to, back.from)
+}
+
+/// The origin that stands for the class. It shortens the way there.
+#[inline]
+fn oldest(older: &mut ByOrigin<OriginId>, mut origin: OriginId) -> OriginId
+    requires { (origin < length older.old) × Each older.old (λ it. it < length older.old) }
+    ensures len { length older.new ≡ length older.old }
+    ensures valid { (result < length older.old) × Each older.new (λ it. it < length older.old) }
+{
+    loop {
+        let next = older.get(origin);
+        if next == origin {
+            return origin;
+        }
+        let after = older.get(next);
+        older.set(origin, after);
+        origin = after;
+    }
+}
+
+/// The flows between classes, each once.
+#[derive(Drop)]
+struct Links {
+    /// By class, the last that goes into it. An id past the end stands for none.
+    last_into: ByOrigin<LinkId>,
+    /// Where each comes from, and the one before it into the same class.
+    rows: Table<key::Row, (OriginId, LinkId)>,
+}
+
+impl Links {
+    fn between(relations: &Relations, older: &mut ByOrigin<OriginId>) -> Self
+        requires len { length older.old ≡ relations.now.tables.origins }
+        requires valid { Each older.old (HasOrigin relations.now.tables) }
+        ensures len { length result.last_into ≡ relations.now.tables.origins }
+        ensures valid { Each result.rows (λ it. HasOrigin relations.now.tables it.0) }
     {
-        noted.pop();
-        if reference == region {
-            return behind;
+        let (mut last_into, mut rows, mut seen) = (Table::new(), Table::new(), HashSet::new());
+        last_into.refill(older.len(), Id::new(u32::MAX));
+        for index in 0..relations.tables.next_flow().index() {
+            let flow = relations.tables.flow(Id::new(index));
+            let (from, to) = (oldest(older, flow.from), oldest(older, flow.to));
+            if from != to && seen.insert((from.index(), to.index())) {
+                let link = rows.push((from, last_into.get(to)));
+                last_into.set(to, link);
+            }
+        }
+        Links { last_into, rows }
+    }
+
+    /// `searched_for` has, by class, the last lifetime whose search came to it.
+    fn search(
+        &self,
+        relations: &Relations,
+        shorter: OriginId,
+        searched_for: &mut ByOrigin<OriginId>,
+        out: &mut Vec<Unmet>,
+    )
+        requires shorter { HasOrigin relations.now.tables shorter }
+        requires lens {
+            (length self.now.last_into ≡ relations.now.tables.origins)
+            × (length searched_for.old ≡ relations.now.tables.origins)
+        }
+        requires valid { Each self.now.rows (λ it. HasOrigin relations.now.tables it.0) }
+        requires steps {
+            All (λ (it : Unmet). IsReached relations.now.tables it.step) out.old
+        }
+        ensures len { length searched_for.new ≡ length searched_for.old }
+        ensures steps { All (λ (it : Unmet). IsReached relations.now.tables it.step) out.new }
+    {
+        searched_for.set(shorter, shorter);
+        let mut pending = vec![self.last_into.get(shorter)];
+        while let Some(link) = pending.pop() {
+            let Some((longer, earlier)) = self.rows.find(link) else {
+                continue;
+            };
+            pending.push(earlier);
+            if searched_for.get(longer) == shorter {
+                continue;
+            }
+            searched_for.set(longer, shorter);
+            if passes_bounds_on(relations, longer, shorter) {
+                pending.push(self.last_into.get(longer));
+            } else if is_unmet(relations, longer, shorter) {
+                let step = Id::new(0);
+                out.push(Unmet {
+                    longer,
+                    shorter,
+                    step,
+                });
+            }
         }
     }
-    0
 }

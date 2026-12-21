@@ -1,31 +1,23 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
+-- Any chain of steps refines the graph that it started from.
+from Prim.Native.Nat use ℕ
+from Rattle.mid.specs.Graph use Graph
+from Rattle.mid.specs.Meaning use meaning
+from Rattle.pipeline_theory.specs.Keeps use Keeps, Lowered, Program, at_first, by_step
+from Rattle.pipeline_theory.specs.Lemmas.Stages use Step-refines
+from Rattle.wide_run.specs.Lemmas.Endless use ⊑_trans
+from Rattle.wide_run.specs.Lemmas.Same use ⊑_refl
+from Rattle.wide_run.specs.Run use ◌⊑◌
+from std.Path use ◌∙◌, ◌≡◌
 
-rattle_library(
-    name = "pipeline_theory",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:front_logic",
-    threads = 6,
-    deps = [
-        "//compiler/backend/codegen/optimizing/ir/mid",
-        "//compiler/backend/codegen/optimizing/run:wide_run",
-        "//compiler/backend/codegen/optimizing/theory/middle/expand:expand_theory",
-        "//compiler/backend/codegen/optimizing/theory/middle/idle:idle_theory",
-        "//compiler/backend/codegen/optimizing/theory/middle/packs:packs_theory",
-        "//compiler/backend/codegen/optimizing/theory/middle/simplify:simplify_theory",
-        "//compiler/backend/codegen/optimizing/theory/middle/versions:versions_theory",
-        "//compiler/backend/codegen/optimizing/theory/middle/walk:walk_theory",
-        "//library/std",
-    ],
-)
+Lowered-refines :
+    (prog : Program) (g : ℕ) {G : Graph} → Lowered prog g G → meaning prog.first ⊑ meaning G
+Lowered-refines prog _ at_first = ⊑_refl (meaning prog.first)
+Lowered-refines prog g (by_step step before) =
+    ⊑_trans _ _ _ (Lowered-refines prog g before) (Step-refines _ _ step)
 
-theorem_test(
-    name = "pipeline_theory_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":pipeline_theory",
-)
+pub Keeps-refines : (G G' : Graph) → Keeps G G' → meaning G ⊑ meaning G'
+Keeps-refines G _ keeps =
+    let prog : Program = record { first = G } in Lowered-refines prog 0 (keeps prog 0 at_first)

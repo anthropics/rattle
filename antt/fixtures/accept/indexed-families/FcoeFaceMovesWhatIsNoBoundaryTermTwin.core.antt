@@ -1,17 +1,10 @@
 -- expect: accept
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- What a formal coercion in a face moves is a boundary term (docs/kernel/theory-data.md, 17.3, row B6): here a
--- constructor at external arguments, n and zero.
+-- Under i = j the two starts are one.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
+data Id (A : Type 0) (a : A) : (b : A) → Type 0 where
+  refl : Id A a a
 
-data E : ℕ → Type 0 where
-  pt : (n : ℕ) → ℕ → E n
-  glue : (n : ℕ) (x : E n) (i : 𝕀) → E n
-    [i = 0 ↦ fcoe 0 1 (z. E n) (pt n zero)]
-
-use : E zero
-use = pt zero zero
+ok : (A : Type 0) (a : A) (i j : 𝕀) → [i = j] → Path (Id A a a) (fcoe i 1 (z. Id A a a) refl) (fcoe j 1 (z. Id A a a) refl)
+ok = λ A a (i j : 𝕀). λ [i = j]. ⟨_⟩ fcoe i 1 (z. Id A a a) refl

@@ -1,14 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
+error: two paths have the same hash
+  --> colliding_methods.rt:10:1
+   |
+10 | impl Tr for u8 {
+   | ^
 
-// In the crate `app`, these two methods have one id inside the impl.
-trait Tr {
-    fn Shbnghejhimndfpjf(&self) -> u8 { 1 }
-    fn Sadbejgojopkoamdm(&self) -> u8;
-}
-
-impl Tr for u8 {
-    fn Sadbejgojopkoamdm(&self) -> u8 { 2 }
-}
-
-fn main() -> u8 { 0u8.Shbnghejhimndfpjf() }
+found 1 error

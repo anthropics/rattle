@@ -3,154 +3,211 @@
 -- Authors: Anne Baanen
 -- Modified by Anthropic, 2026-12-13
 --
--- # Admissible absolute value on the integers
+-- # Admissible absolute values
 --
--- This file defines an admissible absolute value `AbsoluteValue.abs_is_admissible`
--- which we use to show the class number of the ring of integers of a number field
--- is finite.
+-- This file defines a structure `AbsoluteValue.IsAdmissible` which we use to show the class number
+-- of the ring of integers of a global field is finite.
+--
+-- ## Main definitions
+--
+-- * `AbsoluteValue.IsAdmissible abv` states the absolute value `abv : R → ℤ`
+--   respects the Euclidean domain structure on `R`, and that a large enough set
+--   of elements of R^n contains a pair of elements whose remainders are
+--   pointwise close together.
 --
 -- ## Main results
 --
--- * `AbsoluteValue.abs_is_admissible` shows the "standard" absolute value on `ℤ`,
---   mapping negative `x` to `- x`, is admissible.
+-- * `AbsoluteValue.abs_is_admissible` (in `mathlib.NumberTheory.ClassNumber.AdmissibleAbs`) shows
+--   the "standard" absolute value on `ℤ`, mapping negative `x` to `- x`, is admissible.
+-- * `Polynomial.card_pow_degree_is_admissible` (in
+--   `mathlib.NumberTheory.ClassNumber.AdmissibleCardPowDegree`) shows `Polynomial.card_pow_degree`,
+--   mapping a polynomial p over 𝔽_q to q ^ (degree p), is admissible
 
-use mathlib.Algebra.Algebra.Defs.Algebra
-from mathlib.Algebra.Arithmetic.IntDivMod use has_mod
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-has_mod, EuclideanDomain-to_comm_ring
-from mathlib.Algebra.EuclideanDomain.Int use Int-euclidean_domain
-from mathlib.Algebra.Field.Basic use sub-div
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.Order.AbsoluteValue.Basic use AbsoluteValue-fun_like-coe
+from mathlib.Algebra.EuclideanDomain.Defs use
+    EuclideanDomain, EuclideanDomain-has_mod, EuclideanDomain-to_comm_ring
+from mathlib.Algebra.Order.AbsoluteValue.Basic use AbsoluteValue, AbsoluteValue-fun_like-coe
 from mathlib.Algebra.Order.AbsoluteValue.Euclidean use AbsoluteValue-IsEuclidean-encodes
-from mathlib.Algebra.Order.Ring.Int use Int-is_strict_ordered_ring
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use
-    Real-add_comm_monoid, Real-add_group, Real-comm_ring, Real-div_inv_monoid, Real-division_ring,
-    Real-field, Real-has_int_cast, Real-has_lt, Real-has_one, Real-has_zero,
-    Real-is_ordered_add_monoid, Real-is_strict_ordered_ring, Real-lattice, Real-linear_order,
-    Real-nontrivial, Real-partial_order, Real-preorder, Real-ring, Real-semiring,
-    Real-zero_le_one_class, ℝ
-from mathlib.Data.Int.Cast.Lemmas use eq-int_cast
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-partial_order
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Real.Cut use Real-coded
+use mathlib.Basic.Finite.Defs.Finite
+from mathlib.Basic.Real.Basic use Real-add_group, Real-has_int_cast, Real-has_lt, Real-has_zero, ℝ
+from mathlib.Core.GetElem use List-has_get_elem, ◌⟬◌⟭'◌
+from mathlib.Data.Int.Order.Basic use Int-partial_order
+use mathlib.Logic.Equiv.Defs.Equiv
 from mathlib.Prelude.Algebra use
-    AddCommGroupWithOne-to_add_group_with_one, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_int_cast,
-    CommGroupWithZero-to_division_comm_monoid, CommRing-to_comm_semiring,
-    CommRing-to_non_assoc_comm_ring, CommRing-to_ring, CommSemiring-to_semiring,
-    DivInvMonoid-to_div, DivisionCommMonoid-to_division_monoid, DivisionMonoid-to_div_inv_monoid,
-    DivisionSemiring-to_group_with_zero, Field-to_semifield, FloorRing-to_floor_semiring,
-    Int-add_group, Int-add_left_mono, Int-comm_semiring, Int-has_le, Int-has_nat_cast, Int-has_sub,
-    Int-ring, Int-semiring, IsOrderedAddMonoid-to_add_left_mono,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono,
-    MulPosReflectLe-to_mul_pos_reflect_lt, MulPosStrictMono-to_mul_pos_reflect_le,
-    MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_add_comm_group_with_one,
-    PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le, Real-floor_ring,
-    Ring-to_add_group_with_one, Ring-to_int_algebra, Ring-to_semiring, RingHom-coded,
-    RingHom-fun_like, RingHom-ring_hom_class, Semifield-to_comm_group_with_zero,
-    Semifield-to_division_semiring, Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub,
-    SubNegMonoid-to_zsmul, ZSMul-to_smul, abs, abs-div, abs-pos, abs-sub_comm, abs_of_nonneg,
-    algebra_map, div-div, div-lt-div_of_pos_right, div-lt-one, div-lt_iff₀, div_nonneg, mul-pos,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-mul, ℤ↑, #◌, ↑ℤ◌, ∣◌∣, ⌈◌⌉₊, ⌊◌⌋
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_group, CommRing-to_comm_semiring,
+    CommRing-to_ring, CommSemiring-to_semiring, Fin-has_of_nat, Int-semiring, Monoid-to_npow,
+    MulZeroClass-to_zero, NPow-to_pow, Nat-has_add, Nat-has_lt, Nat-monoid, Nat-ne_zero_succ,
+    Ring-to_add_group_with_one, SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, ZSMul-to_smul,
+    mul_zero_class_of_semiring, pow-succ', ℤ↑
 from mathlib.Prelude.Base use
-    Add-coded, Div-coded, El-coded, El-encodes, El-mere, Fin, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
-    Zero-coded, ap, dec, enc, in_all₅, subst, sym, ×_encodes, ×_mere, Π_coded, Π_encodes, Π_mere,
-    Σ_coded, Ω_coded, ℕ, ℚ_coded, ℤ, ℤ_coded, →_encodes, ∃, ∃_encodes, ∥∥₁_mere, ∨_encodes,
-    ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌-◌, ◌/◌, ◌<◌, ◌•◌, ◌∙◌, ◌∣◌, ◌≡◌, ◌≤◌
+    #', Coded, El, El-coded, El-encodes, Fin, ap, codes, dec, nonempty_elim, obtain, obtain₂,
+    out_eq, subst, suc, sym, witness₂, zero, Π_coded, Π_encodes, Σ_coded, ℕ, ℚ_coded, ℤ, ℤ_coded,
+    →_encodes, ∀ᵖ, ∀₂ᵖ, ∃, ∃_encodes, ∃ᵖ, ∃₂, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ⊥_encodes, 𝟘, -◌, ◌%◌,
+    ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌→ᵖ◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Fin-coded, Inhabited, Int-lattice, Lattice-to_semilattice_inf,
-    PartialOrder-to_preorder, Preorder-to_lt, SemilatticeInf-to_partial_order,
-    distrib_lattice_of_linear_order, le_of_lt, lt_of_lt_of_le
+    Equiv-equiv_like-coe, Fin-coded, Fin-decidable_eq, Fin-fintype, Finite, Finite-of_fintype,
+    Finset, Fintype
+from mathlib.Solve.Omega use nat_arith
 from std.Logic use ◌≢◌
 pub mod AbsoluteValue where
-  pub from mathlib.Algebra.Order.AbsoluteValue.Euclidean.AbsoluteValue use abs-IsEuclidean
-  pub from mathlib.NumberTheory.ClassNumber.AdmissibleAbsoluteValue.AbsoluteValue use IsAdmissible
-  unfoldable pub from mathlib.Algebra.Order.AbsoluteValue.Basic.AbsoluteValue use abs
+  pub from mathlib.Algebra.Order.AbsoluteValue.Euclidean.AbsoluteValue use IsEuclideanᵖ, IsEuclidean
 mod Fin where
-  pub from mathlib.Core.Prelude.Fin use mk
-  pub from mathlib.Data.Fin.Basic.Fin use mk-eq-mk
-mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs_of_nonneg, of_nat-lt
-  pub from mathlib.Algebra.Order.Floor.Defs.Int use floor-lt, floor_nonneg
-  pub from mathlib.Algebra.Order.Floor.Ring.Int use abs-sub-lt-one_of_floor-eq-floor
-  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use emod-lt-abs
-  pub from mathlib.Algebra.Order.Ring.Cast.Int use cast-abs, cast-lt, cast-pos, cast_nonneg
-  pub from mathlib.Base.Int.Int use nat_abs
-  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use emod_nonneg
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-nat_cast, cast-sub
+  pub from mathlib.Algebra.Arithmetic.Fin use val_inj
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use cases
+  pub from mathlib.Core.Prelude.Fin use law, mk
+  unfoldable pub from mathlib.Data.Fin.Tuple.Basic.Fin use tail
+mod Finset where
+  pub from mathlib.Data.Finset.Card.Finset use length-to_list
+  pub from mathlib.Data.Finset.Dedup.Finset use Nodup-to_list, mem-to_list, to_list
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Fintype where
+  pub from mathlib.Combinatorics.Pigeonhole.Fintype use exists_lt-card_fiber_of_mul-lt-card
+  pub from mathlib.Data.Fintype.Card.Fintype use card, card-Fin
+  pub from mathlib.Data.Fintype.EquivFin.Fintype use equiv_fin
+
+mod List where
+  pub from mathlib.Core.GetElem.List use get_elem-mem
+  pub from mathlib.Core.Prelude.List use length
+
+  pub mod Nodup where
+    pub from mathlib.Data.List.Nodup.List.Nodup use get_elem_inj_iff
+
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatCast use cast
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le-ceil
-mod Root where
-  pub from mathlib.Prelude.Algebra use abs
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use lt-succ_self
+  unfoldable pub from mathlib.Base.Nat.Nat use pow
+
+mod Real where
+  pub from mathlib.Base.Real.Cut.Real use coded
 
 pub mod AbsoluteValue where
-  -- We can partition a finite family into `⌈ 𝟙 / ε ⌉₊` sets, such that the remainders in each set
-  -- are close together.
-  pub exists_partition_int : (n : ℕ) {ε : ℝ} (hε : 𝟘 < ε) {b : ℤ} (hb : b ≢ 𝟘) (A : Fin n → ℤ)
-      → ∃ λ (t : Fin n → Fin ⌈ 𝟙 / ε ⌉₊).
-        (i₀ i₁ : Fin n) → t i₀ ≡ t i₁ → ℤ↑ (∣ A i₁ % b - A i₀ % b ∣) < ∣ b ∣ • ε
-  exists_partition_int n {ε} hε {b} hb A =
-      let hb' : 𝟘 < ℤ↑ (∣ b ∣) = (Int.cast-pos ⦃h = NeZero.one⦄).1 (abs-pos.1 hb) in
-      let e : ∣ b ∣ • ε ≡ ℤ↑ (∣ b ∣) * ε =
-        Algebra.smul_def (∣ b ∣) ε ∙ ap (◌* ε) (eq-int_cast (algebra_map ℤ ℝ) (∣ b ∣)) in
-      let hbε : 𝟘 < ∣ b ∣ • ε = subst (λ x. 𝟘 < x) (sym e) (mul-pos hb' hε) in
-      let hf : (i : Fin n) → # 0 ≤ ⌊ ℤ↑ (A i % b) / (∣ b ∣ • ε) ⌋ = λ i.
-        Int.floor_nonneg.1
-          (div_nonneg (Int.cast_nonneg (Int.emod_nonneg (A i) hb)) (le_of_lt hbε)) in
-      ∣ (λ i. Fin.mk (Int.nat_abs ⌊ ℤ↑ (A i % b) / (∣ b ∣ • ε) ⌋) (
-          Int.of_nat-lt.0 (
-            subst (λ x. x < ↑ℤ ⌈ 𝟙 / ε ⌉₊) (sym (Int.nat_abs_of_nonneg (hf i)))
-              (Int.floor-lt.1 (
-                lt_of_lt_of_le
-                  (subst (λ x. x < 𝟙 / ε)
-                    (div-div (ℤ↑ (A i % b)) (ℤ↑ (∣ b ∣)) ε ∙ ap (ℤ↑ (A i % b) /◌) (sym e))
-                    (div-lt-div_of_pos_right
-                      ((div-lt-one hb').1
-                        ((Int.cast-lt ⦃h = NeZero.one⦄).1 (Int.emod-lt-abs (A i) hb)))
-                      hε))
-                  (rw (Int.cast-nat_cast {R = ℝ}) (Nat.le-ceil _)))))),
-        λ i₀ i₁ hi.
-          let d : ℝ = ∣ b ∣ • ε in
-          let x0 : ℝ = ℤ↑ (A i₀ % b) in
-          let x1 : ℝ = ℤ↑ (A i₁ % b) in
-          let h0 : ∣ x0 / d - x1 / d ∣ < 𝟙 = Int.abs-sub-lt-one_of_floor-eq-floor (
-            sym (Int.nat_abs_of_nonneg (hf i₀))
-            ∙ ap Nat.cast (Fin.mk-eq-mk.0 hi)
-            ∙ Int.nat_abs_of_nonneg (hf i₁)) in
-          let q : ∣ x0 / d - x1 / d ∣ ≡ ∣ x1 - x0 ∣ / d =
-            abs-sub_comm (x0 / d) (x1 / d)
-            ∙ ap Root.abs (sym (sub-div x1 x0 d))
-            ∙ abs-div (x1 - x0) d
-            ∙ ap (∣ x1 - x0 ∣ /◌) (abs_of_nonneg (le_of_lt hbε)) in
-          let h1 : ∣ x1 - x0 ∣ < 𝟙 * d = (div-lt_iff₀ hbε).0 (subst (λ x. x < 𝟙) q h0) in
-          let r : ℤ↑ (∣ A i₁ % b - A i₀ % b ∣) ≡ ∣ x1 - x0 ∣ =
-            Int.cast-abs ∙ ap Root.abs (Int.cast-sub (A i₁ % b) (A i₀ % b)) in
-          subst (λ x. x < d) (sym r) (subst (λ y. ∣ x1 - x0 ∣ < y) (one-mul d) h1)) ∣₁
-
-  -- `abs : ℤ → ℤ` is an admissible absolute value.
-  unfoldable pub abs_is_admissible : IsAdmissible abs
-  abs_is_admissible = record {
-    to_is_euclidean' = enc abs-IsEuclidean;
-    card = λ ε. ⌈ 𝟙 / ε ⌉₊;
-    exists_partition'' =
-        unfold abs DFunLike.coe in
-        in_all₅ λ n _ hε x hb. enc (exists_partition_int n hε {b = x} (dec hb));
-  }
+  -- An absolute value `R → ℤ` is admissible if it respects the Euclidean domain
+  -- structure and a large enough set of elements in R^n will contain a pair of
+  -- elements whose remainders are pointwise close together.
+  pub record IsAdmissible {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃edR : EuclideanDomain R⦄
+      (abv : AbsoluteValue R ℤ) : Type 0 where
+    pub to_is_euclidean' : El (IsEuclideanᵖ abv)
+    -- The cardinality required for a given `ε`.
+    pub card : ℝ → ℕ
+    -- For all `ε > 𝟘` and finite families `A`, we can partition the remainders of `A` mod `b` into
+    -- `card ε` sets, such that all elements in each part of remainders are close together.
+    pub exists_partition'' : El (
+        ∀₂ᵖ λ (n : ℕ) (ε : ℝ).
+          𝟘 <ᵖ ε
+          →ᵖ ∀ᵖ λ (b : R).
+            b ≢ᵖ 𝟘
+            →ᵖ ∀ᵖ λ (A : Fin n → R). ∃ᵖ λ (t : Fin n → Fin (card ε)). ∀₂ᵖ λ (i₀ i₁ : Fin n).
+              t i₀ ≡ᵖ t i₁ →ᵖ ℤ↑ (⟦ abv ⟧ (A i₁ % b - A i₀ % b)) <ᵖ ⟦ abv ⟧ b • ε)
 
   pub mod IsAdmissible where
-    instance abbrev pub inhabited : Inhabited (IsAdmissible abs)
-    inhabited = record { default = abs_is_admissible }
+    mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃edR : EuclideanDomain R⦄ where
+      instance pub coded : {abv : AbsoluteValue R ℤ} → Coded (IsAdmissible abv)
+      coded = hlevel (codes, Real.coded)
 
-  from IsAdmissible use inhabited as IsAdmissible-inhabited
+      pub exists_partition' : {abv : AbsoluteValue R ℤ} (s : IsAdmissible abv) (n : ℕ) {ε : ℝ}
+          → 𝟘 < ε
+          → {b : R} → b ≢ 𝟘
+          → (A : Fin n → R)
+          → ∃ λ (t : Fin n → Fin (s.card ε)).
+            (i₀ i₁ : Fin n) → t i₀ ≡ t i₁ → ℤ↑ (⟦ abv ⟧ (A i₁ % b - A i₀ % b)) < ⟦ abv ⟧ b • ε
+      exists_partition' s = dec s.exists_partition''
 
-pub from AbsoluteValue.IsAdmissible use inhabited as AbsoluteValue-IsAdmissible-inhabited
+      -- For all `ε > 𝟘` and finite families `A`, we can partition the remainders of `A` mod `b`
+      -- into `h.card ε` sets, such that all elements in each part of remainders are close together.
+      pub exists_partition {κ} :
+          {ι : Type κ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {abv : AbsoluteValue R ℤ} {ε : ℝ}
+          (hε : 𝟘 < ε) {b : R} (hb : b ≢ 𝟘) (A : ι → R) (h : IsAdmissible abv)
+          → ∃ λ (t : ι → Fin (h.card ε)).
+            (i₀ i₁ : ι) → t i₀ ≡ t i₁ → ℤ↑ (⟦ abv ⟧ (A i₁ % b - A i₀ % b)) < ⟦ abv ⟧ b • ε
+      exists_partition {ι} {abv} {ε} hε {b} hb A h = obtain (Finite.exists_equiv-Fin ι) λ n he.
+          nonempty_elim he λ e.
+            obtain (exists_partition' h n hε hb λ j. A (⟦ Equiv.symm e ⟧ j)) λ t ht.
+              ∣ (λ i. t (⟦ e ⟧ i),
+                λ i₀ i₁ q.
+                  subst (λ y. ℤ↑ (⟦ abv ⟧ (A y % b - A i₀ % b)) < ⟦ abv ⟧ b • ε)
+                    (Equiv.symm_apply_apply e i₁)
+                    (subst
+                      (λ x.
+                        ℤ↑ (⟦ abv ⟧ (A (⟦ Equiv.symm e ⟧ (⟦ e ⟧ i₁)) % b - A x % b))
+                        < ⟦ abv ⟧ b • ε)
+                      (Equiv.symm_apply_apply e i₀) (ht (⟦ e ⟧ i₀) (⟦ e ⟧ i₁) q))) ∣₁
+
+      -- Any large enough family of vectors in R^n has a pair of elements
+      -- whose remainders are close together, pointwise.
+      pub exists_approx_aux :
+          {abv : AbsoluteValue R ℤ} (n : ℕ) (h : IsAdmissible abv) {ε : ℝ} (hε : 𝟘 < ε) {b : R}
+          (hb : b ≢ 𝟘) (A : Fin (suc (h.card ε ^ n)) → Fin n → R)
+          → ∃₂ λ (i₀ i₁ : Fin (suc (h.card ε ^ n))).
+            i₀ ≢ i₁ × ((k : Fin n) → ℤ↑ (⟦ abv ⟧ (A i₁ k % b - A i₀ k % b)) < ⟦ abv ⟧ b • ε)
+      unfolding Fin.tail Nat.pow
+      exists_approx_aux {abv} n h {ε} hε {b} hb A = go n A
+        where
+          IsZ : ℕ → Type 0
+          IsZ zero = Unit
+          IsZ (suc k) = ⊥
+
+          vl : {k : ℕ} → Fin k → ℕ
+          vl i = i.val
+
+          no0 : (v : ℕ) → v < 0 → ⊥
+          no0 v p = omega nat_arith
+
+          go : (m : ℕ) (A : Fin (suc (h.card ε ^ m)) → Fin m → R)
+              → ∃₂ λ (i₀ i₁ : Fin (suc (h.card ε ^ m))).
+                i₀ ≢ i₁ × ((k : Fin m) → ℤ↑ (⟦ abv ⟧ (A i₁ k % b - A i₀ k % b)) < ⟦ abv ⟧ b • ε)
+          go zero A =
+              witness₂ (Fin.mk 0 (omega nat_arith)) (Fin.mk 1 (Nat.lt-succ_self 1))
+                (λ e. subst IsZ (ap vl e) tt, λ k. absurd (no0 k.val (Fin.law k)))
+          go (suc m) A = obtain (exists_partition hε hb (λ x. A x (#' 0)) h) λ t ht.
+              obtain
+                (Fintype.exists_lt-card_fiber_of_mul-lt-card t {n = h.card ε ^ m} (
+                  rw (Fintype.card-Fin (h.card ε), Fintype.card-Fin (suc (h.card ε ^ suc m)),
+                      ← pow-succ' (h.card ε) m)
+                    (Nat.lt-succ_self _)))
+                λ s hs.
+                  let F : Finset (Fin (suc (h.card ε ^ suc m))) =
+                    Finset.filter (λ x. t x ≡ᵖ s) Finset.univ in
+                  let li : (i : Fin (suc (h.card ε ^ m))) → i.val < List.length (Finset.to_list F) =
+                    λ i. rw (Finset.length-to_list F) (omega nat_arith) in
+                  let sf : Fin (suc (h.card ε ^ m)) → Fin (suc (h.card ε ^ suc m)) =
+                    λ i. (Finset.to_list F) ⟬ i.val ⟭' (li i) in
+                  let ts : (i : Fin (suc (h.card ε ^ m))) → t (sf i) ≡ s = λ i.
+                    out_eq
+                      (Finset.mem-filter.0 (Finset.mem-to_list.0 (List.get_elem-mem (li i)))).1 in
+                  obtain₂ (go m λ x. Fin.tail (A (sf x))) λ k₀ k₁ hk.
+                    witness₂ (sf k₀) (sf k₁)
+                      (λ e. hk.0 (Fin.val_inj.0
+                            ((List.Nodup.get_elem_inj_iff (Finset.Nodup-to_list F)).0 e)),
+                        λ i.
+                          Fin.cases
+                            {motive = λ i.
+                              ℤ↑ (⟦ abv ⟧ (A (sf k₁) i % b - A (sf k₀) i % b)) < ⟦ abv ⟧ b • ε}
+                            (ht (sf k₀) (sf k₁) (ts k₀ ∙ sym (ts k₁))) hk.1 i)
+
+      -- Any large enough family of vectors in R^ι has a pair of elements
+      -- whose remainders are close together, pointwise.
+      pub exists_approx {κ} :
+          {ι : Type κ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ {abv : AbsoluteValue R ℤ} {ε : ℝ}
+          (hε : 𝟘 < ε) {b : R} (hb : b ≢ 𝟘) (h : IsAdmissible abv)
+          (A : Fin (suc (h.card ε ^ Fintype.card ι)) → ι → R)
+          → ∃₂ λ (i₀ i₁ : Fin (suc (h.card ε ^ Fintype.card ι))).
+            i₀ ≢ i₁ × ((k : ι) → ℤ↑ (⟦ abv ⟧ (A i₁ k % b - A i₀ k % b)) < ⟦ abv ⟧ b • ε)
+      exists_approx {ι} {abv} {ε} hε {b} hb h A =
+          let e = Fintype.equiv_fin ι in
+          ∥∥₁_map (exists_approx_aux (Fintype.card ι) h hε hb λ x y. A x (⟦ Equiv.symm e ⟧ y))
+            λ (i₀, r). (i₀,
+              ∥∥₁_map r λ (i₁, (ne, hk)). (i₁, (ne,
+                λ k.
+                  subst (λ z. ℤ↑ (⟦ abv ⟧ (A i₁ z % b - A i₀ z % b)) < ⟦ abv ⟧ b • ε)
+                    (Equiv.symm_apply_apply e k) (hk (⟦ e ⟧ k)))))
+
+    pub to_is_euclidean {ℓ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃edR : EuclideanDomain R⦄ {abv : AbsoluteValue R ℤ}
+        (s : IsAdmissible abv)
+        → IsEuclidean abv
+    to_is_euclidean s = dec s.to_is_euclidean'
+
+  from IsAdmissible use coded as IsAdmissible-coded
+
+pub from AbsoluteValue.IsAdmissible use coded as AbsoluteValue-IsAdmissible-coded

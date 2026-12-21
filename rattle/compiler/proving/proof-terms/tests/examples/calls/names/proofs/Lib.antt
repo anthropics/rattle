@@ -1,27 +1,42 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+//! A first `ensures` with no name is `value` to a caller, alone or not.
 
-from Rattle.names.crate.needs {𝓁} use
-    alone-needs, both-needs, set-needs, through_a_bound-needs, through_a_dyn-needs
-from std.Path use refl, ◌∙◌
-
-pub alone : alone-needs
-alone = record { returns = λ _. refl }
-
-pub set : set-needs
-set = record { returns = λ _. refl; returns-clause-stored = λ known. known.end-place }
-
-pub both : both-needs
-both = record {
-  returns = λ known. known.set.ensures.value ∙ known.alone.ensures.value;
-  returns-clause-unnamed-2 = λ known. known.set.ensures.stored ∙ known.alone.ensures.value;
+pub trait Source {
+    fn get(&self) -> bool
+        ensures { result ≡ true };
 }
 
-pub through_a_bound : (generics : _) → through_a_bound-needs generics
-through_a_bound _ = record { returns = λ known. known.get.ensures.value }
+pub fn alone(flag: bool) -> bool
+    ensures { result ≡ flag }
+{
+    flag
+}
 
-pub through_a_dyn : through_a_dyn-needs
-through_a_dyn = record { returns = λ known. known.get.ensures.value }
+pub fn set(place: &mut bool, value: bool) -> bool
+    ensures { result ≡ value }
+    ensures stored { place.new ≡ value }
+{
+    *place = value;
+    value
+}
+
+pub fn both(place: &mut bool, value: bool) -> bool
+    ensures value { result ≡ value }
+    ensures { place.new ≡ value }
+{
+    set(place, alone(value))
+}
+
+pub fn through_a_bound<S: Source>(source: &S) -> bool
+    ensures { result ≡ true }
+{
+    source.get()
+}
+
+pub fn through_a_dyn(source: &dyn Source) -> bool
+    ensures { result ≡ true }
+{
+    source.get()
+}

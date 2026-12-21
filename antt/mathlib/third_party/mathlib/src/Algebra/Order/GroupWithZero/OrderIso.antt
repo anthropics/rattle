@@ -1,169 +1,196 @@
--- Copyright (c) 2021 Eric Wieser. All rights reserved.
+-- Copyright (c) 2025 Filippo A. E. Nuccio. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
+-- Authors: María Inés de Frutos-Fernández, Filippo A. E. Nuccio
 -- Modified by Anthropic, 2026-12-13
 --
--- # Multiplication by a positive element as an order isomorphism
+-- # The range of a MonoidWithZeroHom
+--
+-- Given a `MonoidWithZeroHom` `f : A → B` whose codomain `B` is a `LinearOrderedCommGroupWithZero`,
+-- we provide some order properties of the `MonoidWithZeroHom.ValueGroup₀` as defined in
+-- `mathlib.Algebra.GroupWithZero.Range`.
 
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_inv, DivisionMonoid-to_div_inv_monoid, InvOneClass-to_inv, div-eq-mul-inv
-from mathlib.Algebra.Group.Monoid use Monoid-to_mul_one_class, MulOne-to_mul
-from mathlib.Algebra.GroupWithZero.Basic use is_cancel_mul_zero
+from mathlib.Algebra.Group.Defs use CommGroup-to_comm_monoid
+from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_mul_hom_class, map-mul, map-zero
+from mathlib.Algebra.Group.Monoid use
+    CommMonoid-to_monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one,
+    MulOneClass-to_mul_one
+from mathlib.Algebra.Group.Subgroup.Defs use
+    Subgroup-coded, Subgroup-set_like, Subgroup-set_like-sort, Subgroup-subgroup_class,
+    SubgroupClass-to_submonoid_class
+use mathlib.Algebra.Group.Subgroup.Defs.Subgroup
+from mathlib.Algebra.Group.Submonoid.Defs use SubmonoidClass-to_comm_monoid
+from mathlib.Algebra.Group.Units.Defs use
+    Units-coded, Units-comm_group, Units-div_inv_monoid, Units-group, ◌ˣ
+from mathlib.Algebra.Group.WithOne.Defs use WithZero, WithZero-coded, WithZero-has_zero
 from mathlib.Algebra.GroupWithZero.Defs use
-    GroupWithZero, GroupWithZero-to_div_inv_monoid, IsCancelMulZero-to_is_right_cancel_mul_zero,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul,
-    MulZeroOneClass-to_mul_zero_class, mul-zero, zero-mul
-use mathlib.Algebra.GroupWithZero.Units.Equiv.Equiv
-from mathlib.Algebra.Order.GroupWithZero.Basic use
-    MulPosStrictMono-to_mul_pos_mono, PosMulStrictMono-to_pos_mul_mono, inv-pos
-use mathlib.Algebra.Order.GroupWithZero.Basic.MulPosReflectLt
-use mathlib.Algebra.Order.GroupWithZero.Basic.PosMulReflectLt
-use mathlib.Algebra.Order.GroupWithZero.Basic.Right
+    CommGroupWithZero-to_comm_monoid_with_zero, CommGroupWithZero-to_group_with_zero,
+    CommGroupWithZero-to_nontrivial, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_zero,
+    GroupWithZero-to_monoid_with_zero, MonoidWithZero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulZeroOneClass-to_mul_zero_class
+use mathlib.Algebra.GroupWithZero.Defs.CommGroupWithZero
+use mathlib.Algebra.GroupWithZero.Equiv.MulEquiv
+from mathlib.Algebra.GroupWithZero.Hom use
+    MonoidWithZeroHom-coded, MonoidWithZeroHom-fun_like, MonoidWithZeroHom-fun_like-coe,
+    MonoidWithZeroHom-monoid_with_zero_hom_class, MonoidWithZeroHomClass-to_monoid_hom_class,
+    MonoidWithZeroHomClass-to_zero_hom_class, ◌→*₀◌
+from mathlib.Algebra.GroupWithZero.Range use MonoidWithZeroHom-ValueGroup₀-comm_group_with_zero
+from mathlib.Algebra.GroupWithZero.WithZero use
+    WithZero-monoid_with_zero, WithZero-mul_zero_one_class
+from mathlib.Algebra.Order.GroupWithZero.Basic use PosMulReflectLe-to_pos_mul_reflect_lt
+from mathlib.Algebra.Order.GroupWithZero.Canonical use
+    LinearOrderedCommGroupWithZero, LinearOrderedCommGroupWithZero-to_comm_group_with_zero,
+    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
+    LinearOrderedCommMonoidWithZero-to_is_ordered_monoid,
+    LinearOrderedCommMonoidWithZero-to_linear_order,
+    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, WithZero-is_bot_zero_class,
+    WithZero-linear_order, WithZero-order_bot, WithZero-partial_order, WithZero-preorder
+use mathlib.Algebra.Order.GroupWithZero.Canonical.Units
 from mathlib.Algebra.Order.GroupWithZero.Defs use
-    MulPosReflectLt, PosMulReflectLt, mul-le-mul_iff_left₀, mul-le-mul_iff_right₀
+    PosMulStrictMono, PosMulStrictMono-to_pos_mul_reflect_le, mul-lt-mul_iff_of_pos_left
+use mathlib.Algebra.Order.GroupWithZero.Defs.PosMulStrictMono
+from mathlib.Algebra.Order.Hom.MonoidWithZero use OrderMonoidWithZeroHom-fun_like-coe, ◌→*₀o◌
+from mathlib.Algebra.Order.IsBotOne use IsBotZeroClass, zero-le
+use mathlib.Algebra.Order.IsBotOne.IsBotZeroClass
+use mathlib.Algebra.Order.Monoid.Basic.Injective
+from mathlib.Algebra.Order.Monoid.Defs use IsOrderedMonoid
+from mathlib.Algebra.Order.Monoid.Units use Units-linear_order, Units-partial_order, Units-preorder
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Instances.Parts.Algebra use encodings, groups_with_zero, lattices
-from mathlib.Logic.Equiv.Defs use Equiv-equiv_like-coe
-from mathlib.Order.Basic use eq-or-lt_of_le
-from mathlib.Order.Defs.Lattice use
-    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup,
-    inf_of_le_left, sup_of_le_left
-from mathlib.Order.Defs.PartialOrder use PartialOrder, ne_of_gt
-from mathlib.Order.Hom.Basic use ◌≃o◌
-from mathlib.Order.RelIso.Basic use RelIso-fun_like-coe
-use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Prelude.Base use
-    Coded, fun_ext, or_elim, refl, subst, sym, ↔_mpr, ≡_mere, 𝟘, ◌*◌, ◌/◌, ◌<◌, ◌⁻¹, ◌≡◌, ◌≤◌, ◌⊓◌,
-    ◌⊔◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
-pub mod OrderIso where
-  pub from mathlib.Order.Hom.Basic.OrderIso use ext, map-inf, map-sup
-  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use symm
-mod Units where
-  unfoldable pub from mathlib.Algebra.Group.Units.Equiv.Units use mul_left, mul_right
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Units.Basic.Units use mk0
+use mathlib.Order.Hom.Basic.OrderEmbedding
+from mathlib.Order.Max use IsBotᵖ
+use mathlib.Order.Monotone.Defs.Subtype
+from mathlib.Prelude.Base use Coded, El-coded, in_all, Σ_coded, 𝟘, ↥◌, ◌<◌, ◌∈ᵖ◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, LinearOrder-to_partial_order,
+    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order,
+    SetLike-has_membership, StrictMono, Subtype-linear_order, Subtype-partial_order,
+    Subtype-preorder, distrib_lattice_of_linear_order, ne_of_lt
+from std.Logic use ◌≢◌
 
-pub mod OrderIso where
-  mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ ⦃oG₀ : PartialOrder G₀⦄ where
-    mod _ ⦃pmrlG₀ : PosMulReflectLt G₀⦄ where
-      -- `Equiv.mul_left₀` as an order isomorphism.
-      unfoldable pub mul_left₀ : (a : G₀) (ha : 𝟘 < a) → G₀ ≃o G₀
-      mul_left₀ a ha = record {
-        to_equiv = Equiv.mul_left₀ a (ne_of_gt ha);
-        map_rel_iff'' =
-            unfold DFunLike.coe Equiv.mul_left₀ Units.mk0 Units.mul_left in
-            let instance ipmrlG₀ = PosMulReflectLt.to_pos_mul_strict_mono G₀ in
-            let instance ipmrlG₀' = PosMulReflectLt.to_pos_mul_reflect_le {α = G₀} in
-            λ _ _. mul-le-mul_iff_right₀ ha;
-      }
+pub mod MonoidWithZeroHom where
+  pub from mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom use fun_like
+  pub from mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom use ValueGroup₀
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom use comp, of_class
+  unfoldable pub from mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom use value_group
 
-      pub mul_left₀_apply : (a : G₀) (ha : 𝟘 < a) (x : G₀) → ⟦ mul_left₀ a ha ⟧ x ≡ a * x
-      unfolding DFunLike.coe Equiv.mul_left₀ mul_left₀ Units.mk0 Units.mul_left
-      mul_left₀_apply a ha x = refl
+  pub mod ValueGroup₀ where
+    pub from mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom.ValueGroup₀ use
+        comm_group_with_zero, embedding-restrict₀, restrict₀
+    unfoldable pub from mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom.ValueGroup₀ use
+        embedding
 
-      pub mul_left₀_symm_apply :
-          (a : G₀) (ha : 𝟘 < a) (x : G₀) → ⟦ RelIso.symm (mul_left₀ a ha) ⟧ x ≡ a ⁻¹ * x
-      unfolding DFunLike.coe Equiv.mul_left₀ mul_left₀ RelIso.symm Units.mk0 Units.mul_left
-      mul_left₀_symm_apply a ha x = refl
+mod Ne where
+  pub from mathlib.Base.Lemmas.Ne use symm
 
-      pub mul_left₀_symm :
-          (a : G₀) (ha : 𝟘 < a) → symm (mul_left₀ a ha) ≡ mul_left₀ (a ⁻¹) (inv-pos.1 ha)
-      unfolding DFunLike.coe Equiv.mul_left₀ mul_left₀ symm RelIso.symm Units.mk0 Units.mul_left
-      mul_left₀_symm a ha = ext (fun_ext λ x. refl)
+mod OrderIso where
+  pub from mathlib.Algebra.Order.GroupWithZero.WithZero.OrderIso use
+      with_zero_units, with_zero_units_apply
+  unfoldable pub from mathlib.Order.Hom.Basic.OrderIso use to_order_embedding
 
-    -- `Equiv.mul_right₀` as an order isomorphism.
-    unfoldable pub mul_right₀ : ⦃mprlG₀ : MulPosReflectLt G₀⦄ (a : G₀) (ha : 𝟘 < a) → G₀ ≃o G₀
-    mul_right₀ a ha = record {
-      to_equiv = Equiv.mul_right₀ a (ne_of_gt ha);
-      map_rel_iff'' =
-          unfold DFunLike.coe Equiv.mul_right₀ Units.mk0 Units.mul_right in
-          let instance imprlG₀ = MulPosReflectLt.to_mul_pos_strict_mono G₀ in
-          let instance imprlG₀' = MulPosReflectLt.to_mul_pos_reflect_le {α = G₀} in
-          λ _ _. mul-le-mul_iff_left₀ ha;
-    }
+mod StrictMono where
+  pub from mathlib.Order.Monotone.Basic.StrictMono use le_iff_le, lt_iff_lt
+  pub from mathlib.Order.Monotone.Defs.StrictMono use fold, monotone
 
-    mod _ ⦃mprlG₀ : MulPosReflectLt G₀⦄ (a : G₀) (ha : 𝟘 < a) where
-      pub mul_right₀_symm_apply : (x : G₀) → ⟦ RelIso.symm (mul_right₀ a ha) ⟧ x ≡ x * a ⁻¹
-      unfolding DFunLike.coe Equiv.mul_right₀ mul_right₀ RelIso.symm Units.mk0 Units.mul_right
-      mul_right₀_symm_apply x = refl
+mod WithZero where
+  pub from mathlib.Algebra.Order.GroupWithZero.Canonical.WithZero use
+      linear_order, map'-StrictMono, order_bot
+  unfoldable pub from mathlib.Algebra.Group.WithOne.Defs.WithZero use rec_zero_coe
+  unfoldable pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use
+      lift', map', with_zero_units_equiv
 
-      pub mul_right₀_apply : (x : G₀) → ⟦ mul_right₀ a ha ⟧ x ≡ x * a
-      unfolding DFunLike.coe Equiv.mul_right₀ mul_right₀ Units.mk0 Units.mul_right
-      mul_right₀_apply x = refl
-
-      pub mul_right₀_symm : symm (mul_right₀ a ha) ≡ mul_right₀ (a ⁻¹) (Right.inv-pos.1 ha)
-      unfolding DFunLike.coe Equiv.mul_right₀ mul_right₀ symm RelIso.symm Units.mk0 Units.mul_right
-      mul_right₀_symm = ext (fun_ext λ x. refl)
-
-      -- `Equiv.div_right₀` as an order isomorphism.
-      unfoldable pub div_right₀ : G₀ ≃o G₀
-      div_right₀ =
-          let x : G₀ ≃ G₀ = Equiv.div_right₀ a (ne_of_gt ha) in
+pub mod MonoidWithZeroHom where
+  pub mod ValueGroup₀ where
+    mod _ {ℓ κ} {A : Type ℓ} ⦃cA : Coded A⦄ {B : Type κ} ⦃cB : Coded B⦄ ⦃mA : MonoidWithZero A⦄
+        ⦃gB : LinearOrderedCommGroupWithZero B⦄ where
+      -- The inclusion of `MonoidWithZeroHom.ValueGroup₀ f` into `WithZero (B ˣ)` as a homomorphism
+      -- of monoids with zero.
+      unfoldable pub order_monoid_with_zero_hom : (f : A →*₀ B) → ValueGroup₀ f →*₀o WithZero (B ˣ)
+      order_monoid_with_zero_hom f =
+          let x : WithZero (↥ (value_group f)) →*₀ WithZero (B ˣ) =
+            WithZero.map' (Subgroup.subtype (value_group f)) in
           record {
-            to_equiv = x;
-            map_rel_iff'' =
-                let instance imprlG₀ = MulPosReflectLt.to_mul_pos_strict_mono G₀ in
-                let instance imprlG₀' = MulPosReflectLt.to_mul_pos_reflect_le {α = G₀} in
-                λ _ _.
-                  simp (Equiv.div_right₀_apply, div-eq-mul-inv {G = G₀} _)
-                    (mul-le-mul_iff_left₀ (↔_mpr Right.inv-pos ha));
+            to_monoid_with_zero_hom = x;
+            monotone'' =
+                unfold DFunLike.coe Subgroup.subtype in
+                StrictMono.monotone (
+                  WithZero.map'-StrictMono {f = Subgroup.subtype (value_group f)}
+                    (Subtype.StrictMono-coe (◌∈ᵖ value_group f)));
           }
 
-      pub div_right₀_apply : (x : G₀) → ⟦ div_right₀ ⟧ x ≡ x / a
-      unfolding DFunLike.coe Equiv.div_right₀ div_right₀
-      div_right₀_apply x = refl
+      pub MonoidWithZeroHom-StrictMono : {f : A →*₀ B} → StrictMono ⟦ order_monoid_with_zero_hom f ⟧
+      unfolding DFunLike.coe order_monoid_with_zero_hom Subgroup.subtype
+      MonoidWithZeroHom-StrictMono = WithZero.map'-StrictMono (Subtype.StrictMono-coe _)
 
-      pub div_right₀_symm_apply : (x : G₀) → ⟦ RelIso.symm div_right₀ ⟧ x ≡ x * a
-      unfolding DFunLike.coe Equiv.div_right₀ div_right₀ RelIso.symm
-      div_right₀_symm_apply x = refl
+      pub embedding-StrictMono : {f : A →*₀ B} → StrictMono ⟦ embedding {f = f} ⟧
+      unfolding DFunLike.coe order_monoid_with_zero_hom embedding comp of_class
+          MulEquiv.to_monoid_with_zero_hom OrderIso.to_order_embedding
+          WithZero.with_zero_units_equiv
+      embedding-StrictMono = StrictMono.fold λ _ _ hxy. simp OrderIso.with_zero_units_apply at (
+          (OrderEmbedding.lt_iff_lt (OrderIso.to_order_embedding OrderIso.with_zero_units)).1
+            ((StrictMono.lt_iff_lt MonoidWithZeroHom-StrictMono).1 hxy))
 
-mod _ {ℓ} {G₀ : Type ℓ} ⦃cG₀ : Coded G₀⦄ ⦃gG₀ : GroupWithZero G₀⦄ where
-  pub mul-inf₀ :
-      ⦃lG₀ : SemilatticeInf G₀⦄ ⦃pmrlG₀ : PosMulReflectLt G₀⦄ {c : G₀} (hc : 𝟘 ≤ c) (a b : G₀)
-      → c * (a ⊓ b) ≡ c * a ⊓ c * b
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  mul-inf₀ {c} hc a b =
-      or_elim (eq-or-lt_of_le hc)
-        (λ e.
-          subst (λ z. z * (a ⊓ b) ≡ z * a ⊓ z * b) e
-            (rw (zero-mul (a ⊓ b), zero-mul a, zero-mul b, inf_of_le_left (Std.le_refl 𝟘)) refl))
-        λ h. OrderIso.map-inf (OrderIso.mul_left₀ c h) a b
+      instance pub is_ordered_monoid : {f : A →*₀ B} → IsOrderedMonoid (ValueGroup₀ f)
+      is_ordered_monoid {f} =
+          Injective.is_ordered_monoid ⟦ embedding {f = f} ⟧ (map-mul embedding)
+            λ _ _. StrictMono.le_iff_le embedding-StrictMono
 
-  pub mul-sup₀ :
-      ⦃lG₀ : SemilatticeSup G₀⦄ ⦃pmrlG₀ : PosMulReflectLt G₀⦄ {c : G₀} (hc : 𝟘 ≤ c) (a b : G₀)
-      → c * (a ⊔ b) ≡ c * a ⊔ c * b
-  unfolding DFunLike.coe Equiv.mul_left₀ OrderIso.mul_left₀ Units.mk0 Units.mul_left
-  mul-sup₀ {c} hc a b =
-      or_elim (eq-or-lt_of_le hc)
-        (λ e.
-          rw (← e, zero-mul {M₀ = G₀}, zero-mul {M₀ = G₀}, zero-mul {M₀ = G₀})
-            (sym (sup_of_le_left (Std.le_refl 𝟘))))
-        λ h. OrderIso.map-sup (OrderIso.mul_left₀ c h) a b
+      pub linear_ordered_comm_group_with_zero-to_pos_mul_strict_mono :
+          {f : A →*₀ B} → PosMulStrictMono (ValueGroup₀ f)
+      unfolding DFunLike.coe embedding comp of_class MulEquiv.to_monoid_with_zero_hom WithZero.lift'
+          WithZero.map' WithZero.rec_zero_coe WithZero.with_zero_units_equiv
+      linear_ordered_comm_group_with_zero-to_pos_mul_strict_mono {f} =
+          PosMulStrictMono.mk λ a ha b c hbc.
+            let s = embedding-StrictMono in
+            (StrictMono.lt_iff_lt s).0 (
+              rw (map-mul ⦃flF = fun_like {α = ValueGroup₀ f} {β = B}⦄ embedding a b,
+                  map-mul ⦃flF = fun_like {α = ValueGroup₀ f} {β = B}⦄ embedding a c)
+                ((mul-lt-mul_iff_of_pos_left ((StrictMono.lt_iff_lt s).1 ha)).1
+                  ((StrictMono.lt_iff_lt s).1 hbc)))
 
-  pub inf-mul₀ :
-      ⦃lG₀ : SemilatticeInf G₀⦄ ⦃mprlG₀ : MulPosReflectLt G₀⦄ {c : G₀} (hc : 𝟘 ≤ c) (a b : G₀)
-      → (a ⊓ b) * c ≡ a * c ⊓ b * c
-  unfolding DFunLike.coe Equiv.mul_right₀ OrderIso.mul_right₀ Units.mk0 Units.mul_right
-  inf-mul₀ {c} hc a b =
-      or_elim (eq-or-lt_of_le hc)
-        (λ e.
-          rw (← e, mul-zero {M₀ = G₀}, mul-zero {M₀ = G₀}, mul-zero {M₀ = G₀})
-            (sym (inf_of_le_left (Std.le_refl 𝟘))))
-        λ h. OrderIso.map-inf (OrderIso.mul_right₀ c h) a b
+      pub linear_ordered_comm_group_with_zero-to_is_bot_zero_class :
+          {f : A →*₀ B} → IsBotZeroClass (ValueGroup₀ f)
+      unfolding IsBotᵖ
+      linear_ordered_comm_group_with_zero-to_is_bot_zero_class =
+          IsBotZeroClass.mk (in_all λ _. zero-le)
 
-  pub sup-mul₀ :
-      ⦃lG₀ : SemilatticeSup G₀⦄ ⦃mprlG₀ : MulPosReflectLt G₀⦄ {c : G₀} (hc : 𝟘 ≤ c) (a b : G₀)
-      → (a ⊔ b) * c ≡ a * c ⊔ b * c
-  unfolding DFunLike.coe Equiv.mul_right₀ OrderIso.mul_right₀ Units.mk0 Units.mul_right
-  sup-mul₀ {c} hc a b =
-      or_elim (eq-or-lt_of_le hc)
-        (λ e.
-          rw (← e, mul-zero {M₀ = G₀}, mul-zero {M₀ = G₀}, mul-zero {M₀ = G₀})
-            (sym (sup_of_le_left (Std.le_refl 𝟘))))
-        λ h. OrderIso.map-sup (OrderIso.mul_right₀ c h) a b
+      instance abbrev pub linear_ordered_comm_group_with_zero :
+          {f : A →*₀ B} → LinearOrderedCommGroupWithZero (ValueGroup₀ f)
+      linear_ordered_comm_group_with_zero {f} = record {
+        to_linear_ordered_comm_monoid_with_zero = record {
+          to_comm_monoid_with_zero = (comm_group_with_zero f).to_comm_monoid_with_zero;
+          to_linear_order = WithZero.linear_order;
+          to_pos_mul_strict_mono = linear_ordered_comm_group_with_zero-to_pos_mul_strict_mono;
+          to_order_bot = WithZero.order_bot;
+          to_is_bot_zero_class = linear_ordered_comm_group_with_zero-to_is_bot_zero_class;
+        };
+        to_inv = (comm_group_with_zero f).to_inv;
+        to_div = (comm_group_with_zero f).to_div;
+        to_zpow = (comm_group_with_zero f).to_zpow;
+        div_eq_mul_inv' = (comm_group_with_zero f).div_eq_mul_inv';
+        zpow_zero'' = (comm_group_with_zero f).zpow_zero'';
+        zpow_succ'' = (comm_group_with_zero f).zpow_succ'';
+        zpow_neg'' = (comm_group_with_zero f).zpow_neg'';
+        to_nontrivial' = CommGroupWithZero.to_nontrivial;
+        inv_zero' = (comm_group_with_zero f).inv_zero';
+        mul_inv_cancel' = (comm_group_with_zero f).mul_inv_cancel';
+      }
 
--- ── rulesets
-pub ruleset simps = (OrderIso.mul_right₀_symm_apply, OrderIso.mul_left₀_apply,
-    OrderIso.div_right₀_apply, OrderIso.div_right₀_symm_apply, OrderIso.mul_left₀_symm_apply,
-    OrderIso.mul_right₀_apply)
+      pub embedding-unit-pos :
+          {f : A →*₀ B} (a : (ValueGroup₀ f) ˣ) → 𝟘 < ⟦ embedding {f = f} ⟧ a.val
+      unfolding DFunLike.coe value_group WithZero
+      embedding-unit-pos {f} a =
+          rw (← map-zero {M = A} {N = B} {F = A →*₀ B} f, ← embedding-restrict₀ 𝟘)
+            ((StrictMono.lt_iff_lt embedding-StrictMono).1
+              (simp (map-zero (restrict₀ f)) (Units.zero-lt a)))
+
+      pub embedding-unit-ne-zero :
+          {f : A →*₀ B} (a : (ValueGroup₀ f) ˣ) → ⟦ embedding {f = f} ⟧ a.val ≢ 𝟘
+      embedding-unit-ne-zero a = Ne.symm (ne_of_lt (embedding-unit-pos a))
+
+  from ValueGroup₀ use
+      is_ordered_monoid as ValueGroup₀-is_ordered_monoid,
+      linear_ordered_comm_group_with_zero as ValueGroup₀-linear_ordered_comm_group_with_zero
+
+pub from MonoidWithZeroHom.ValueGroup₀ use
+    is_ordered_monoid as MonoidWithZeroHom-ValueGroup₀-is_ordered_monoid,
+    linear_ordered_comm_group_with_zero as MonoidWithZeroHom-ValueGroup₀-linear_ordered_comm_group_with_zero

@@ -1,24 +1,46 @@
--- expect: reject [BoundaryMismatch] m
+-- expect: reject [BoundaryMismatch] substituted
+-- flags: --allow-holes
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A declaration is judged with a bare hole in the place of each probe (s4 §4.7), so what stands in a
--- probe is never the declaration's error. The contents of the probe here are ill-typed: an `elim`
--- whose `loop` case is `true` at ℕ. Nothing of them is elaborated in the declaration's run. `m` is
--- rejected for the `elim` beside the probe, whose `loop` case `zero` cannot agree with its `base`
--- case `suc ?` at `i = 0` whatever the hole holds (a path constructor's case is compared with its
--- faces though holes stand in it, matches §16.6). Nothing is asked about the probes of a rejected
--- declaration, so the contents are never run.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-data S¹ : Type 0 where
-  base : S¹
-  loop : (i : 𝕀) → S¹ [ i = 0 ↦ base | i = 1 ↦ base ]
-data Bool : Type 0 where
-  true false : Bool
-abbrev add : ℕ → ℕ → ℕ
-add zero n = n
-add (suc k) n = suc (add k n)
+-- message: gives `λ x. t`, where `λ x. f` is wanted
+-- also: [BoundaryMismatch] in_a_case
+-- also: [BoundaryMismatch] by_a_tuple
+-- also: [CannotInfer] waits
+-- also: [NotYetSupported] waits_past_a_proof
+-- also: [Unsolved] guessed
+-- Twin: accept/hits/AFacesValueIsComputedUnderItsFace.antt. Each refusal's words read a value that is typed under a face alone.
+data B : Type 0 where
+  t f : B
 
-abbrev m : S¹ → S¹ → ℕ
-m x y = add {! elim y [ base ↦ suc (suc {! !}) | loop i ↦ true ] !} (elim x [ base ↦ suc {! !} | loop i ↦ zero ])
+-- (with a hole in the file, a refusal compares its two values again)
+holed : B
+holed = ?
+
+abbrev substituted : (x : B) (i : 𝕀) → (B → B) [ i = 0 ↦ λ _. [ i = 0 ↦ x ] ]
+substituted t i = λ _. t
+substituted f i = λ _. t
+
+data S : Type 0 where
+  pt : (B → B) → S
+  l : (i : 𝕀) → S [ i = 0 ↦ pt (λ _. [ i = 0 ↦ t ]) ]
+
+abbrev in_a_case : S → B → B
+in_a_case (pt k) = k
+in_a_case (l i) = λ _. f
+
+abbrev by_a_tuple : S → B × B → B → B
+by_a_tuple (pt k) (a, b) = k
+by_a_tuple (l i) (a, b) = λ _. a
+
+abbrev waits : S → B → B
+waits = let F : B → B = _ in λ s. elim s [ pt k ↦ k | l i ↦ F ]
+
+abbrev waits_past_a_proof : (i : 𝕀) → B
+waits_past_a_proof i =
+    let M : Type 0 = _ in let g : B → [ i = 0 ∨ i = 1 ] → [ i = 0 ↦ M | i = 1 ↦ M ] = elim [ t ↦ t | f ↦ f ] in t
+
+abbrev G : B → B → (φ : 𝔽) → ([ φ ] → B) → B
+G a b φ h = elim a [ t ↦ b | f ↦ f ]
+
+abbrev guessed : (φ ψ : 𝔽) (x y : B) → B
+guessed φ ψ x y = let e : Id B (G _ _ φ ([ φ ↦ t ])) (G x y ψ ([ ψ ↦ t ])) = refl in t

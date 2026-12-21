@@ -1,796 +1,1134 @@
--- Copyright (c) 2025 Andrew Yang. All rights reserved.
+-- Copyright (c) 2020 Kim Morrison. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
+-- Authors: Mario Carneiro, Alastair Irving, Kim Morrison, Ainsley Pahljina
 -- Modified by Anthropic, 2026-12-13
 --
--- # Definition of (Non-archimedean) local fields
+-- # The Lucas-Lehmer test for Mersenne primes
 --
--- Given a topological field `K` equipped with an equivalence class of valuations (a
--- `ValuativeRel`), we say that it is a non-archimedean local field if the topology comes from the
--- given valuation, and it is locally compact and non-discrete.
+-- We define `lucas_lehmer_residue : (p : ℕ) → ZMod (2 ^ p - 1)`, and
+-- prove `lucas_lehmer_residue p ≡ 𝟘 ↔ Prime (mersenne p)`.
+--
+-- ## History
+--
+-- This development began as a student project by Ainsley Pahljina, and was then cleaned up for this
+-- library by Kim Morrison.
 
-from mathlib.Algebra.Algebra.Operations use Submodule-has_pow
-use mathlib.Algebra.Arithmetic.NatPrelude as Nat
+from mathlib.Algebra.CharP.Defs use CharP, exp_char_prime
+use mathlib.Algebra.CharP.Defs.CharP
+from mathlib.Algebra.CharP.Lemmas use add-pow-ExpChar
+use mathlib.Algebra.CharZero.Defs.OfNat
+from mathlib.Algebra.Field.ZMod use ZMod-field
 use mathlib.Algebra.Group.Monoid.Monoid
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-vadd_set
-from mathlib.Algebra.Group.Subgroup.Order use Subgroup-to_is_ordered_monoid
-use mathlib.Algebra.Group.Submonoid.Defs.Submonoid
-use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
-from mathlib.Algebra.Group.Subsemigroup.Defs use MulMemClass-is_right_cancel_mul
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Multiplicative, Multiplicative-coded, Multiplicative-comm_monoid, Multiplicative-group,
-    Multiplicative-monoid, Multiplicative-mul, Multiplicative-mul_one_class
-from mathlib.Algebra.Group.WithOne.Defs use WithZero-coded, WithZero-nontrivial, ◌ᵐ⁰
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-div₀, map-eq-zero
-from mathlib.Algebra.GroupWithZero.WithZero use
-    WithZero-comm_monoid_with_zero, WithZero-division_comm_monoid, WithZero-group_with_zero,
-    WithZero-monoid_with_zero, WithZero-mul_zero_class, WithZero-mul_zero_one_class
-from mathlib.Algebra.Order.Archimedean.Basic use
-    Int-archimedean, Multiplicative-mul_archimedean, WithZero-mul_archimedean
-use mathlib.Algebra.Order.Archimedean.Basic.MulArchimedean
-from mathlib.Algebra.Order.Group.Units use Units-is_ordered_monoid
-from mathlib.Algebra.Order.GroupWithZero.Range use
-    MonoidWithZeroHom-ValueGroup₀-linear_ordered_comm_group_with_zero
-from mathlib.Algebra.Order.GroupWithZero.WithZero use WithZero-mul_pos_strict_mono
-from mathlib.Algebra.Order.Hom.Monoid use OrderMonoidIso-coded, OrderMonoidIso-to_mul_equiv, ◌≃*o◌
-use mathlib.Algebra.Order.Hom.Monoid.OrderMonoidIso
-use mathlib.Algebra.Order.Monoid.LocallyFiniteOrder.LocallyFiniteOrder
-from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use
-    Multiplicative-partial_order, Multiplicative-preorder
-from mathlib.Algebra.Order.Monoid.Units use Units-linear_order, Units-partial_order, Units-preorder
-from mathlib.Algebra.Ring.Subring.Defs use
-    Subring-coded, Subring-is_domain_subtype_mem, Subring-set_like, Subring-set_like-sort,
-    Subring-subring_class, Subring-to_comm_ring, Subring-to_ring, SubringClass-to_subsemiring_class
-from mathlib.Algebra.Ring.Subsemiring.Defs use
-    SubsemiringClass-to_add_submonoid_class, SubsemiringClass-to_comm_semiring
-use mathlib.Analysis.Normed.Field.ProperSpace.ProperSpace
-from mathlib.Base.Codes use Bool-coded, V⁰-coded
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded, ◌≢◌
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
+use mathlib.Algebra.Group.Units.Defs.Units
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+from mathlib.Algebra.GroupWithZero.Units.Fintype use Units-fintype
+from mathlib.Algebra.Order.Monoid.NatCast use two-pos, zero-lt-two
+from mathlib.Algebra.Order.Star.Basic use Nat-star_ordered_ring
+from mathlib.Algebra.Order.Sub.Unbundled.Basic use tsub-add_cancel_of_le
+use mathlib.Algebra.Order.SuccPred.Basic.Order
+from mathlib.Algebra.Ring.Commute use sq-sub-sq
+from mathlib.Algebra.Ring.Parity use Odd
+use mathlib.Algebra.Ring.Parity.Even
+use mathlib.Algebra.Ring.Parity.Odd
+from mathlib.Base.Encode use the
+from mathlib.Base.Notation use Unwrap, Wrap, ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Data.Int.Order.Basic use Int-partial_order, Int-preorder
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Data.Subtype.Subtype
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use Int-is_add_cyclic, is_cyclic_multiplicative
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs use Units-is_cyclic_with_zero
-from mathlib.LinearAlgebra.SModEq.Basic use ◌≡smodᵖ⟨◌⟩◌, ◌≡smod⟨◌⟩◌
-use mathlib.LinearAlgebra.SModEq.Basic.SModEq
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Defs.Bijective
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.StrictMono
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Basic.Nontrivial.Defs.Nontrivial
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Data.Fintype.Prod use Prod-fintype
+from mathlib.Data.Int.Order.Basic use Int-linear_order
+use mathlib.Data.Multiset.Defs.Multiset
+from mathlib.Data.Nat.ModEq use ◌≡mod⟨◌⟩◌
+from mathlib.Data.Nat.Prime.Defs use Nat-fact_prime_three
+from mathlib.Data.PNat.Defs use NeZero-pnat, PNat-has_of_nat, PNat-linear_order
+from mathlib.Data.PNat.Notation use PNat, PNat-coded, ℕ+
+use mathlib.Data.PNat.Notation.PNat
+from mathlib.Data.ZMod.Defs use ZMod, ZMod-inhabited
+from mathlib.GroupTheory.OrderOfElement use
+    order_of, order_of-dvd_iff_pow-eq-one, order_of-le-card-univ
+from mathlib.Instances.Parts.Ring use
+    basics, fields, finsets, integers, lattices, linear_ordered_monoids, ordered_rings, ring_homs,
+    star_rings, zmods
+use mathlib.NumberTheory as Up
+from mathlib.NumberTheory.LegendreSymbol.Basic use
+    legendre_sym, legendre_sym-at_one, legendre_sym-eq-pow, legendre_sym-mod
+from mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity use
+    legendre_sym-at_two, legendre_sym-quadratic_reciprocity_three-mod-four
+from mathlib.Order.Nat use Nat-no_max_order
+from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid,
-    AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_action,
-    AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid, AddSubgroupClass-to_neg_mem_class,
-    AddSubmonoidClass-to_zero_mem_class, Algebra-id, CancelCommMonoid-to_left_cancel_monoid,
-    CommGroup-to_cancel_comm_monoid, CommGroup-to_comm_monoid, CommGroup-to_division_comm_monoid,
-    CommGroupWithZero-to_division_comm_monoid, CommGroupWithZero-to_group_with_zero,
-    CommMagma-to_mul, CommMonoid-to_comm_semigroup, CommMonoidWithZero-to_comm_monoid,
-    CommMonoidWithZero-to_monoid_with_zero, CommRing-to_comm_semiring,
-    CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemigroup-to_comm_magma, CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul,
-    DivInvMonoid-to_div, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
-    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
-    DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid,
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
-    Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Group-to_div_inv_monoid,
-    GroupWithZero-to_monoid_with_zero, GroupWithZero-to_nontrivial, HasDistribNeg-to_involutive_neg,
-    Ideal, Ideal-is_two_sided, Int-add_comm_group, Int-add_comm_monoid, Int-add_group,
-    Int-add_monoid, Int-has_add, InvOneClass-to_one, IsCyclic, IsDomain-to_no_zero_divisors,
-    IsOrderedMonoid-to_mul_left_mono, IsOrderedMonoid-to_mul_right_mono,
-    IsRightCancelMul-mul_right_strict_mono_of_mul_right_mono, IsScalarTower-left,
-    IsScalarTower-right, LeftCancelMonoid-to_left_cancel_semigroup,
-    LeftCancelSemigroup-to_is_left_cancel_mul, LinearOrderedCommGroupWithZero,
-    LinearOrderedCommGroupWithZero-to_comm_group_with_zero,
-    LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
-    LinearOrderedCommMonoidWithZero-to_comm_monoid_with_zero,
-    LinearOrderedCommMonoidWithZero-to_is_bot_zero_class,
-    LinearOrderedCommMonoidWithZero-to_linear_order,
-    LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono, Monoid-to_mul_action,
-    Monoid-to_mul_one_class, Monoid-to_npow, MonoidHom-coded, MonoidHom-fun_like,
-    MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class, MonoidHomClass-to_mul_hom_class,
-    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHom-fun_like-coe,
-    MonoidWithZeroHomClass-to_monoid_hom_class, MonoidWithZeroHomClass-to_zero_hom_class,
-    MulEquiv-to_equiv, MulLeftMono-to_mul_left_reflect_lt, MulOne, MulOne-to_mul, MulOne-to_one,
-    MulOneClass, MulOneClass-to_mul_one, MulPosReflectLe-to_mul_pos_reflect_lt,
-    MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class, NPow-to_pow,
-    Nat-add_monoid_with_one, Nat-char_zero, Nat-has_add, Nat-has_le, Nat-ne_zero_succ,
-    NonAssocCommRing-to_non_assoc_ring, NonAssocRing-to_non_assoc_semiring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    One-nonempty, PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_mono,
-    PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_comm_group, Ring-to_add_group_with_one,
-    Ring-to_non_assoc_ring, Ring-to_semiring, Semifield-to_comm_group_with_zero,
-    Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, Subgroup-coded, Subgroup-mul,
-    Subgroup-set_like, Subgroup-set_like-sort, Subgroup-subgroup_class, Subgroup-to_comm_group,
-    Subgroup-to_group, SubgroupClass-to_submonoid_class, Submodule-add_subgroup_class,
-    Submodule-add_submonoid_class, Submodule-coded, Submodule-set_like, Submodule-set_like-coe,
-    Submonoid-mul, Submonoid-set_like, Submonoid-set_like-sort, Submonoid-to_monoid,
-    Submonoid-to_mul_one_class, SubmonoidClass-to_comm_monoid, SubmonoidClass-to_mul_mem_class,
-    SubmonoidClass-to_mul_one_class, Units-coded, Units-comm_group, Units-div_inv_monoid,
-    Units-group, Units-mul_one_class, WithZero-is_bot_zero_class, WithZero-linear_order,
-    WithZero-partial_order, WithZero-preorder, ZPow-to_pow, ZeroMemClass-zero, add-sub_cancel_left,
-    distrib_of_semiring, div-eq-zero_iff, div-le_iff₀, div-mul-eq-mul-div, inv-div,
-    is_domain_of_semifield, is_left_cancel_vadd, is_reduced_of_no_zero_divisors,
-    is_right_cancel_mul_of_mul_right_reflect_le, map-mul, map-zero, mul-le-mul_iff_right₀,
-    mul-lt_iff_lt-one_right, mul_right_reflect_le_of_mul_left_reflect_le, mul_self_eq-zero,
-    mul_self_lt-one_iff, mul_zero_class_of_semiring, mul_zero_one_class_of_semiring,
-    nonpos_iff_eq-zero, vadd-eq-add, vadd_of_add, zero-lt_iff, ◌ˣ
-from mathlib.Prelude.Analysis use
-    NnReal-coded, NnReal-partial_order, NnReal-semiring, NormedCommRing-to_seminormed_comm_ring,
-    NormedField-to_normed_comm_ring
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddGroupWithOne, AddGroupWithOne-to_add_group, AddMonoid-to_add, AddMonoid-to_zero,
+    AddMonoidWithOne-to_add_monoid, AddSemigroup-to_add, AddZero-to_add, AddZero-to_zero,
+    CommMagma-to_mul, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_ring, DivisionRing-to_ring, Int-add_comm_group, Int-comm_ring, Int-has_add,
+    Int-monoid, Int-nat_pow, Monoid, Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one,
+    MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulOne-to_one,
+    MulZeroOneClass-to_mul_zero_class, Nat-add_comm_monoid, Nat-add_monoid_with_one, Nat-char_zero,
+    Nat-comm_semigroup, Nat-has_add, Nat-has_div, Nat-has_dvd, Nat-has_le, Nat-has_lt, Nat-has_mul,
+    Nat-has_sub, Nat-is_ordered_add_monoid, Nat-is_strict_ordered_ring,
+    Nat-linear_ordered_comm_monoid_with_zero, Nat-monoid, Nat-monoid_with_zero,
+    Nat-mul_div_cancel_class, Nat-ne_zero_succ, Nat-non_unital_semiring, Nat-ordered_sub,
+    Nat-semiring, Nat-star_ring, Nat-zero_le_one_class, NegZeroClass-to_neg, NegZeroClass-to_zero,
+    NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring-to_distrib, Prod-add_comm_group, Ring, Ring-to_add_comm_group,
+    Semifield-to_comm_semiring, SemigroupWithZero-to_semigroup, Semiring-to_monoid_with_zero,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, SubNegMonoid-to_sub, Units-coded, Units-monoid,
+    ZSMul-to_smul, abs_of_nonneg, add-zero, dvd-mul_left, dvd_refl, dvd_rfl, eq-sub_of_add-eq,
+    is_dedekind_finite_monoid, map-neg, map-of_nat, map-pow, mul-add, mul-div_cancel_right₀,
+    mul-one, mul-pow, mul-zero, mul_assoc, mul_comm, neg-add_rev, neg-mul, neg-zero, one-le-pow₀,
+    one-mul, one-pow, pow-add, pow-lt-pow_right₀, pow-mul, pow-one, pow-pos, pow-succ, sq,
+    sub-eq-add-neg, zero-add, zero-le, zero-mul, zero-ne-one, zero-sub, ℕ↑, ℤ#, ℤ↑, #◌, #⟨◌⟩, -#◌,
+    ↑ℤ◌, ∣◌∣, ◌ˣ, ◌→+*◌
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, El-coded, El-encodes, El-mere, Enc, IntCast-coded, Inv-coded,
-    Le-coded, Lt-coded, Max-coded, Mere, Min-coded, Mul-coded, NatCast-coded, Neg-coded,
-    OfNat-coded, One-coded, Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes,
-    Unit-mere, VAdd-coded, Zero-coded, ap, by_em, by_prf, dec, fun_ext, in_all, in_ex,
-    nonempty_elim, obtain, or_elim, propext, refl, subst, sym, ×_encodes, ×_mere, Π_coded,
-    Π_encodes, Π_mere, Σ_coded, Ω, Ω_coded, ℕ, ℚ_coded, ℤ, ℤ_coded, →_encodes, ∃, ∃_encodes,
-    ∥∥₁_mere, ∨_encodes, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+ᵥ◌, ◌+◌, ◌-◌,
-    ◌/◌, ◌<◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧, ⟪◌⟫
+    #', Coded, El, Mul, NatCast, One, ap, ap₂, dec, enc, eqv, false, in_eq, in_refl, in_right, law,
+    logic, lt_of_lt_of_eq, obtain, out_eq, out_ex, recode, refl, subst, suc, sym, true, via, zero,
+    Ω, ℕ, ℕ#, ℤ, ↔-false, ∃, 𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌^◌, ◌↔◌, ◌∙◌,
+    ◌∣ᵖ◌, ◌∣◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, DistribLattice-to_lattice, Equiv-equiv_like-coe,
-    Finite, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, LinearOrder-to_partial_order,
-    Nat-at_least_two_hadd, PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt,
-    SemilatticeInf-to_partial_order, SemilatticeSup-to_partial_order, Set, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-has_le, Set-has_membership, SetLike-has_membership,
-    Subtype-coded, Subtype-linear_order, Subtype-partial_order, Subtype-preorder,
-    distrib_lattice_of_linear_order, le_refl, lt-or-ge, lt_of_le_of_lt, lt_of_lt_of_le, set_of, ⊤,
-    ◌''◌, ◌⊆◌, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    CompactSpace, CompleteSpace, Filter-has_membership, IsClosed, IsCompact,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add,
-    IsSemitopologicalSemiring-to_separately_continuous_mul,
-    IsTopologicalRing-to_is_semitopological_ring, LocallyCompactSpace, LocallyCompactSpace-encodes,
-    SeparatelyContinuousAdd-to_continuous_vadd, Subring-is_topological_ring, Subtype-t2_space,
-    Subtype-topological_space, TopologicalSpace, UniformSpace, UniformSpace-to_topological_space,
-    separately_continuous_add_of_continuous_add, 𝓝◌
-from mathlib.RingTheory.AdicCompletion.Basic use IsAdicComplete
-use mathlib.RingTheory.AdicCompletion.Basic.IsAdicComplete
-use mathlib.RingTheory.AdicCompletion.Basic.IsPrecomplete
-from mathlib.RingTheory.DiscreteValuationRing.Basic use
-    IsDiscreteValuationRing, IsDiscreteValuationRing-is_hausdorff_maximal_ideal,
-    IsDiscreteValuationRing-to_is_local_ring, IsDiscreteValuationRing-to_is_principal_ideal_ring
-from mathlib.RingTheory.Finiteness.Basic use Module-Finite-self
-use mathlib.RingTheory.Ideal.Operations.Ideal
-from mathlib.RingTheory.PrincipalIdealDomain use PrincipalIdealRing-is_noetherian_ring
-from mathlib.RingTheory.Valuation.Archimedean use
-    Valuation-linear_ordered_comm_group_with_zero_mrange
-from mathlib.RingTheory.Valuation.Basic use
-    Valuation, Valuation-coded, Valuation-fun_like, Valuation-fun_like-coe,
-    Valuation-valuation_class, ValuationClass-to_monoid_with_zero_hom_class
-from mathlib.RingTheory.Valuation.ValuativeRel.Basic use
-    ValuativeRel, ValuativeRel-IsNontrivial-encodes, ValuativeRel-RankLeOneStruct-coded,
-    ValuativeRel-ValueGroupWithZero-coded, ValuativeRel-ValueGroupWithZero-comm_monoid_with_zero,
-    ValuativeRel-ValueGroupWithZero-has_le, ValuativeRel-ValueGroupWithZero-has_mul,
-    ValuativeRel-ValueGroupWithZero-has_one, ValuativeRel-ValueGroupWithZero-has_zero,
-    ValuativeRel-ValueGroupWithZero-is_ordered_monoid, ValuativeRel-ValueGroupWithZero-linear_order,
-    ValuativeRel-ValueGroupWithZero-linear_ordered_comm_group_with_zero,
-    ValuativeRel-compatible_value_group_with_zero_valuation, ValuativeRel-is_nontrivial
-from mathlib.Topology.Algebra.Field use
-    IsTopologicalDivisionRing, IsTopologicalDivisionRing-to_is_topological_ring
-from mathlib.Topology.Algebra.IsUniformGroup.Defs use IsUniformAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsTopologicalAddGroup
-use mathlib.Topology.Algebra.IsUniformGroup.Defs.IsUniformAddGroup
-from mathlib.Topology.Algebra.Module.Compact use IsNoetherianRing-is_closed_ideal
-use mathlib.Topology.Algebra.Module.Compact.IsNoetherianRing
-from mathlib.Topology.Algebra.Ring.Basic use Subring-is_semitopological_ring
-from mathlib.Topology.Algebra.ValuativeRel.Completion use IsValuativeTopology-t2_space
-from mathlib.Topology.Algebra.ValuativeRel.ValuativeTopology use
-    IsValuativeTopology, IsValuativeTopology-encodes, IsValuativeTopology-is_topological_add_group
-use mathlib.Topology.Algebra.ValuativeRel.ValuativeTopology.IsValuativeTopology
-from mathlib.Topology.Algebra.Valued.ValuationTopology use Valued-v
-from mathlib.Topology.Algebra.Valued.ValuativeRel use
-    IsValuativeTopology-valued_value_group_with_zero
-use mathlib.Topology.Compactness.Compact.IsCompact
-from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
-use mathlib.Topology.Defs.Filter.LocallyCompactSpace
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
-from mathlib.Topology.UniformSpace.Basic use Subtype-uniform_space
+    AtLeastTwo, DecidableEq, Fact, Finset, Fintype, Fintype-elems, Inhabited, Nat-at_least_two_hadd,
+    Nat-decidable_eq, Nat-has_mod, Nat-linear_order, Nat-nat_pow, Nat-partial_order, Nat-preorder,
+    Nontrivial, Or-decidable, Prod-decidable_eq, Prod-inhabited, SemilatticeInf-to_partial_order,
+    StrictMono, decide, default, has_pow_nat, ite-eq_left, ite-eq_right, le_of_lt, lt_of_le_of_lt,
+    lt_of_le_of_ne', lt_of_lt_of_le, lt_trans, ne_of_apply_ne, ne_of_gt, not-lt_of_ge
+from mathlib.RingTheory.Fintype use card-Units-lt
+from mathlib.Solve.Int use int_arith
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Equations use in_ring, ring_using
+from mathlib.SolverAdapter.Numerals use by_numerals, over_semiring
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
+from mathlib.SolverAdapter.Ring use by_ring
+use mathlib.Tactic.Contrapose.Contrapose
+use mathlib.Tactic.NormNum.Result.NormNum
 use std.Logic.Iff
+mod AddCommGroup where
+  pub from mathlib.Algebra.Group.Defs.AddCommGroup use to_add_comm_monoid
+  pub from mathlib.Algebra.Group.InjSurj.AddCommGroup use along
+mod Finset where
+  unfoldable pub from mathlib.Data.Finset.Card.Finset use card
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+mod Fintype where
+  pub from mathlib.Data.Fintype.Card.Fintype use card_congr'
+  pub from mathlib.Data.Fintype.Prod.Fintype use card-prod
+  unfoldable pub from mathlib.Data.Fintype.Card.Fintype use card
+mod Int where
+  pub from mathlib.Algebra.Arithmetic.IntDivMod use emod-eq_rec
+  pub from mathlib.Algebra.Arithmetic.IntDivModLemmas use emod-eq-add_self_emod, nat_cast-eq-zero
+  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use emod-lt-abs
+  pub from mathlib.Algebra.Ring.Int.Defs.Int use cast-mul, cast-pow
+  pub from mathlib.Algebra.Ring.Int.Parity.Int use coe-Nat-two-pow-pred
+  pub from mathlib.Core.Data.Int.DivMod.Bootstrap.Int use emod-emod_of_dvd, emod_nonneg
+  pub from mathlib.Data.Int.Basic.Int use eq-zero_of_dvd_of_nonneg_of_lt
+  pub from mathlib.Data.Int.Cast.Basic.Int use
+      cast-nat_cast, cast-neg, cast-neg_succ, cast-of_nat, cast-one, cast-sub, cast-zero
+  pub from mathlib.Data.Int.Init.Int use nat_cast-mod
+  unfoldable pub from mathlib.Base.Int.Int use computes
+mod IsUnit where
+  pub from mathlib.Algebra.Group.Units.Basic.IsUnit use mul_left_cancel
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use of_mul-eq-one
 
-mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use univ-mem
+pub mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use
+      blt, blt-eq, le-add_left, lt_of_succ-lt, pow-le-pow_right, pow-succ, succ-le_of_lt,
+      succ-ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatDiv use div-add-mod
+  pub from mathlib.Algebra.Arithmetic.NatDvd use mul-div_cancel'
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+      mul-add-div, one-le-pow, one-le-two-pow, one-lt-two-pow, pow-succ', sub-lt-sub_iff_right
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use sub-le
+  pub from mathlib.Algebra.Group.Nat.Even.Nat use two-not-dvd-two-mul-sub-one
+  pub from mathlib.Algebra.Ring.Parity.Nat use not-Odd-zero
+  pub from mathlib.Base.Nat.Nat use ble
+  pub from mathlib.Data.Int.Cast.Basic.Nat use cast-pred, cast-sub
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul, cast-pow
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one, cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast-ltᵖ, one-le-of_nat
+  pub from mathlib.Data.Nat.Init.Nat use le_induction
+  pub from mathlib.Data.Nat.ModEq.Nat use mod_eq-sub
+  pub from mathlib.Data.Nat.Prime.Basic.Nat use eq-Prime-pow_of_dvd_least_Prime-pow
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use
+      Prime, Primeᵖ, min_fac, min_fac-Prime, min_fac-dvd, min_fac-eq-two_iff, min_fac-pos,
+      min_fac-sq-le_self, not-Prime-one
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
 
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_iff
+  pub mod Even where
+    pub from mathlib.Algebra.Ring.Parity.Nat.Even use sub-Odd
 
-mod Homeomorph where
-  pub from mathlib.Topology.Algebra.GroupWithZero.Homeomorph use mul_left₀, mul_left₀_symm_apply
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use continuous, image-eq-preimage_symm
+  pub mod ModEq where
+    pub from mathlib.Data.Nat.ModEq.Nat.ModEq use add_right, mul_right
 
-mod IsClosed where
-  pub from mathlib.Topology.Algebra.ConstMulAction.IsClosed use vadd
-  pub from mathlib.Topology.Compactness.Compact.IsClosed use is_compact
+  pub mod Prime where
+    pub from mathlib.Data.Nat.Prime.Basic.Nat.Prime use Odd-of_ne-two
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use two, two-le
+    pub from mathlib.NumberTheory.Fermat.Nat.Prime use of_pow-sub-one-Prime
 
-mod IsLocalRing where
-  pub from mathlib.RingTheory.LocalRing.MaximalIdeal.Defs.IsLocalRing use maximal_ideal
-  pub from mathlib.RingTheory.LocalRing.ResidueField.Defs.IsLocalRing use ResidueField
+  pub mod Subtype where
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
 
-mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use monoid_hom_class
-  pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use mem-mrange
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Operations.MonoidHom use mrange
+mod Prod where
+  pub from mathlib.Core.Core.Prod use decidable_eq
+  pub from mathlib.Data.Fintype.Prod.Prod use fintype
+  pub from mathlib.Base.Data.Prod use coded
 
-mod MonoidWithZeroHom where
-  unfoldable pub from mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom use comp
+pub mod StrictMono where
+  pub from mathlib.Order.Monotone.Basic.StrictMono use le_iff_le, lt_iff_lt
+  pub from mathlib.Order.Monotone.Defs.StrictMono use fold
 
-  pub mod ValueGroup₀ where
-    pub from mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom.ValueGroup₀ use embedding
-    pub from mathlib.Algebra.Order.GroupWithZero.Range.MonoidWithZeroHom.ValueGroup₀ use
-        embedding-StrictMono
-
-mod MulEquiv where
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.MulEquiv use is_cyclic
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.MulEquiv use of_bijective, to_monoid_hom
-
-mod MulRightMono where
-  pub from mathlib.Algebra.Order.GroupWithZero.Defs.MulRightMono use to_mul_pos_reflect_lt
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.Defs.MulRightMono use to_mul_right_reflect_lt
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-  pub from mathlib.Basic.Nonempty.Nonempty use some
-
-mod Set where
-  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use vadd-Set-subset-vadd-Set_iff
-  pub from mathlib.Algebra.Group.Pointwise.Set.Scalar.Set use mem-vadd-Set, vadd-Set-Nonempty
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton
-    pub from mathlib.Topology.Compactness.Compact.Set.Finite use is_compact
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Submodule where
-  pub from mathlib.Algebra.Algebra.Operations.Submodule use has_smul
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use partial_order
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use has_top
-  pub from mathlib.LinearAlgebra.SModEq.Basic.Submodule use vadd-Set-subset-vadd-Set_iff
-
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Equiv.Units use map_equiv
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Defs.Units use is_cyclic_with_zero
-
-mod Valuation where
-  pub from mathlib.RingTheory.Valuation.Archimedean.Valuation use
-      linear_ordered_comm_group_with_zero_mrange
-  pub from mathlib.RingTheory.Valuation.Basic.Valuation use restrict-le_iff
-  pub from mathlib.RingTheory.Valuation.RankOne.Valuation use RankOne
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.Valuation use Compatible
-  pub from mathlib.Topology.Algebra.ValuativeRel.ValuativeTopology.Valuation use
-      IsClosed-closed_ball
-  unfoldable pub from mathlib.RingTheory.Valuation.Integers.Valuation use integer
-
-  pub mod IsNontrivial where
-    pub from mathlib.RingTheory.Valuation.Basic.Valuation.IsNontrivial use exists_lt-one
-
-mod ValuativeRel where
-  pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel use
-      IsDiscrete, IsNontrivial, IsRankLeOne, ValueGroupWithZero,
-      compatible_value_group_with_zero_valuation, is_nontrivial, valuation, valuation-Surjective
-
-  pub mod IsNontrivial where
-    pub from mathlib.RingTheory.Valuation.ValuativeRel.Basic.ValuativeRel.IsNontrivial use
-        iff_Nontrivial-Units
-
-  pub mod IsRankLeOne where
-    pub from mathlib.RingTheory.Valuation.RankOne.ValuativeRel.IsRankLeOne use iff_MulArchimedean
-
-  pub mod ValueGroupWithZero where
-    pub from mathlib.RingTheory.Valuation.DiscreteValuativeRel.ValuativeRel.ValueGroupWithZero use
-        Nonempty-OrderMonoidIso-with_zero_mul_int_iff
-
-mod Valued where
-  pub from mathlib.Topology.Algebra.Valued.LocallyCompact.Valued use
-      integer-CompactSpace-iff_CompleteSpace-and-IsDiscreteValuationRing-and-Finite-ResidueField,
-      integer-IsDiscreteValuationRing-of_CompactSpace,
-      integer-LocallyFiniteOrder-Units-mrange_of_IsCompact-integer,
-      integer-ProperSpace-iff_CompleteSpace-and-IsDiscreteValuationRing-integer-and-Finite-ResidueField
-  pub from mathlib.Topology.Algebra.Valued.NormedValued.Valued use to_nontrivially_normed_field
-  pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued use is_topological_division_ring
+mod ZMod where
+  pub from mathlib.Data.ZMod.Basic.ZMod use
+      cast-one, int_cast-ZMod-eq-zero_iff_dvd, int_cast-mod, nat_cast-eq-zero_iff, neg-one-ne-one,
+      nontrivial
+  pub from mathlib.Data.ZMod.Defs.ZMod use card
+  pub from mathlib.NumberTheory.LegendreSymbol.ZModChar.ZMod use χ₈-Nat-eq_if_mod-eight
+  unfoldable pub from mathlib.Data.ZMod.Basic.ZMod use cast_hom
 
 mod Root where
-  pub from mathlib.Prelude.Base use mere
+  pub from mathlib.RingTheory.Fintype use card-Units-lt
 
--- Given a topological field `K` equipped with an equivalence class of valuations (a
--- `ValuativeRel`), we say that it is a non-archimedean local field if the topology comes from the
--- given valuation, and it is locally compact and non-discrete.
+-- The Mersenne numbers, 2^p - 1.
+unfoldable pub mersenne : (p : ℕ) → ℕ
+mersenne p = 2 ^ p - 1
+
+pub mod StrictMono where
+  pub mersenne : StrictMono Up.LucasLehmer.mersenne
+  unfolding Up.LucasLehmer.mersenne
+  mersenne = StrictMono.fold λ m n h.
+      let z : 0 < 2 = omega nat_arith in
+      let o : 1 < 2 = omega nat_arith in
+      (Nat.sub-lt-sub_iff_right (Nat.one-le-pow m 2 z)).1 (pow-lt-pow_right₀ o h)
+
+pub mersenne-lt-mersenne : {p q : ℕ} → mersenne p < mersenne q ↔ p < q
+mersenne-lt-mersenne = StrictMono.lt_iff_lt StrictMono.mersenne
+
+pub mersenne-lt-mersenne-gcongr : {p q : ℕ} (a : p < q) → mersenne p < mersenne q
+mersenne-lt-mersenne-gcongr a = mersenne-lt-mersenne.1 a
+
+pub mersenne-le-mersenne : {p q : ℕ} → mersenne p ≤ mersenne q ↔ p ≤ q
+mersenne-le-mersenne = StrictMono.le_iff_le StrictMono.mersenne
+
+pub mersenne-le-mersenne-gcongr : {p q : ℕ} (a : p ≤ q) → mersenne p ≤ mersenne q
+mersenne-le-mersenne-gcongr a = mersenne-le-mersenne.1 a
+
+pub mersenne-zero : mersenne 0 ≡ 0
+unfolding Nat.pow Nat.sub mersenne
+mersenne-zero = refl
+
+pub mersenne-Odd : {p : ℕ} → Odd (mersenne p) ↔ p ≢ 0
+unfolding Nat.pow Nat.sub mersenne
+mersenne-Odd {p = zero} = simp (↔-false Nat.not-Odd-zero, logic) tt
+mersenne-Odd {p = suc p} = (λ _. Nat.succ-ne-zero p,
+    λ _.
+      Nat.Even.sub-Odd (Nat.one-le-pow (suc p) 2 two-pos)
+        (Even.pow_of_ne-zero Even.two (Nat.succ-ne-zero p)) Odd.one)
+
+pub mersenne-pos : {p : ℕ} → 0 < mersenne p ↔ 0 < p
+unfolding Nat.pow Nat.sub mersenne
+mersenne-pos = mersenne-lt-mersenne
+
+pub mersenne-succ : (n : ℕ) → mersenne (n + 1) ≡ 2 * mersenne n + 1
+unfolding mersenne
+mersenne-succ n = let h = Nat.one-le-pow n 2 two-pos in omega (nat_arith, h)
+
+pub mod Nat where
+  pub mod Prime where
+    -- If `2 ^ p - 1` is prime, then `p` is prime.
+    pub of_mersenne : {p : ℕ} (h : Prime (mersenne p)) → Prime p
+    unfolding pow sub mersenne
+    of_mersenne h =
+        (of_pow-sub-one-Prime (λ e. not-Prime-one (subst (λ n. Prime (2 ^ n - 1)) e h)) h).1
+
+pub mod Positivity where
+  pub mersenne-pos_of_pos : {p : ℕ} → 0 < p → 0 < mersenne p
+  mersenne-pos_of_pos h = mersenne-pos.1 h
+
+pub one-lt-mersenne : {p : ℕ} → 1 < mersenne p ↔ 1 < p
+unfolding Nat.pow Nat.sub mersenne
+one-lt-mersenne = mersenne-lt-mersenne
+
+pub succ-mersenne : (k : ℕ) → mersenne k + 1 ≡ 2 ^ k
+unfolding mersenne
+succ-mersenne k = tsub-add_cancel_of_le (one-le-pow₀ Nat.one-le-of_nat)
+
+pub mersenne-mod-four : {n : ℕ} (h : 2 ≤ n) → mersenne n % 4 ≡ 3
+unfolding Nat.pow Nat.sub
+mersenne-mod-four {n} h = subst (λ k. mersenne k % 4 ≡ 3) (omega nat_arith) (f (n - 2))
+  where
+    f : (m : ℕ) → mersenne (m + 2) % 4 ≡ 3
+    f zero = unfold mersenne in refl
+    f (suc m) = omega (f m, mersenne-succ (m + 2), nat_arith)
+
+pub mersenne-mod-three : {n : ℕ} (odd : Odd n) (h : 3 ≤ n) → mersenne n % 3 ≡ 1
+unfolding Nat.pow Nat.sub mersenne
+mersenne-mod-three odd h = obtain (Odd.unfold odd) λ k h'.
+    rw h'
+      let h'' = rw h' at h in
+        let h₃ : 1 ≤ k = omega only (nat_arith, h'') in
+        Nat.le_induction {P = λ k _. mersenne (2 * k + 1) % 3 ≡ 1} refl
+          (λ j _ a.
+            rw (mersenne-succ (2 * (j + 1)),
+                let a' : 2 * (j + 1) ≡ 2 * j + 1 + 1 = omega only nat_arith in a', mersenne-succ)
+              (omega only (nat_arith, a)))
+          k h₃
+
+pub mersenne-mod-eight : {n : ℕ} (h : 3 ≤ n) → mersenne n % 8 ≡ 7
+unfolding Nat.pow Nat.sub
+mersenne-mod-eight {n} h = subst (λ k. mersenne k % 8 ≡ 7) (omega nat_arith) (f (n - 3))
+  where
+    f : (m : ℕ) → mersenne (m + 3) % 8 ≡ 7
+    f zero = unfold mersenne in refl
+    f (suc m) = omega (f m, mersenne-succ (m + 3), nat_arith)
+
+mod _ {p : ℕ} ⦃hp' : Fact (Nat.Primeᵖ (mersenne p))⦄ (hp : 3 ≤ p) where
+  -- If `2 ^ p - 1` is prime then 2 is a square mod `2 ^ p - 1`.
+  pub legendre_sym-mersenne-two : legendre_sym (mersenne p) (# 2) ≡ 𝟙
+  legendre_sym-mersenne-two =
+      let t = mersenne-mod-eight hp in
+      rw (legendre_sym-at_two λ e. omega (e, t, nat_arith), ZMod.χ₈-Nat-eq_if_mod-eight,
+        ite-eq_right λ e. omega (out_eq e, t, nat_arith), ite-eq_left (in_right (in_eq t)))
+
+  -- If `2 ^ p - 1` is prime then 3 is not a square mod `2 ^ p - 1`.
+  pub legendre_sym-mersenne-three : (odd : Odd p) → legendre_sym (mersenne p) (# 3) ≡ -# 1
+  unfolding Int.computes
+  legendre_sym-mersenne-three odd =
+      let e : ℕ↑ {R = ℤ} (mersenne p) % ℕ↑ 3 ≡ ℕ↑ (mersenne p % 3) =
+        simp (Int.emod-eq_rec (ℕ↑ (mersenne p)) (ℕ↑ 3)) refl in
+      rw
+        (legendre_sym-quadratic_reciprocity_three-mod-four refl
+            (mersenne-mod-four (omega (nat_arith, hp))),
+          legendre_sym-mod, e, mersenne-mod-three odd hp)
+        (ap -◌ (legendre_sym-at_one 3))
+
+-- We now define three(!) different versions of the recurrence
+-- `s (i + 1) ≡ (s i) ^ₙ 2 - # 2`.
 --
--- This implies the following.
--- - `IsValuativeTopology K`
--- - `LocallyCompactSpace K`
--- - `IsTopologicalDivisionRing K`
--- - `ValuativeRel.IsNontrivial K`
--- - `ValuativeRel.IsRankLeOne K`
--- - `ValuativeRel.IsDiscrete K`
--- - the valuation ring of K is a discrete valuation ring
--- - the residue field of K is finite
+-- These versions take values either in `ℤ`, in `ZMod (2 ^ p - 1)`, or
+-- in `ℤ` but applying `% (2 ^ p - 1)` at each step.
 --
--- Assuming we have a compatible `UniformSpace K` structure, then
--- - `CompleteSpace K`
--- - the valuation ring of K is complete
-pub record IsNonarchimedeanLocalField {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄
-    ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄ : Type ℓ where
-  pub to_is_valuative_topology : IsValuativeTopology K
-  pub open to_is_valuative_topology use *
-  pub to_locally_compact_space : LocallyCompactSpace K
-  pub open to_locally_compact_space use *
-  pub to_is_nontrivial : ValuativeRel.IsNontrivial K
-  pub open to_is_nontrivial use *
+-- They are each useful at different points in the proof,
+-- so we take a moment setting up the lemmas relating them.
 
-abbrev pub IsNonarchimedeanLocalFieldᵖ {ℓ} :
-    (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄ → Ω
-IsNonarchimedeanLocalFieldᵖ K = ⟪ IsNonarchimedeanLocalField K ⟫
+pub mod LucasLehmer where
+  -- The recurrence `s (i + 1) ≡ (s i) ^ₙ 2 - # 2` in `ℤ`.
+  unfoldable pub s : ℕ → ℤ
+  s zero = # 4
+  s (suc i) = s i ^ₙ 2 - # 2
 
-pub mod IsNonarchimedeanLocalField where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄
-      ⦃tK : TopologicalSpace K⦄ where
-    instance abbrev pub encodes : Enc (IsNonarchimedeanLocalField K)
-    encodes = by_prf λ x _ _. x
+  -- The recurrence `s (i + 1) ≡ (s i) ^ₙ 2 - # 2` in `ZMod (2 ^ p - 1)`.
+  unfoldable pub s_zmod : (p : ℕ) → ℕ → ZMod (2 ^ p - 1)
+  s_zmod p zero = # 4
+  s_zmod p (suc i) = s_zmod p i ^ₙ 2 - # 2
 
-    instance pub mere : Mere (IsNonarchimedeanLocalField K)
-    mere = Root.mere λ x _ _. x
+  -- The recurrence `s (i + 1) ≡ ((s i) ^ₙ 2 - # 2) % (2 ^ p - 1)` in `ℤ`.
+  unfoldable pub s_mod : (p : ℕ) → ℕ → ℤ
+  s_mod p zero = # 4 % (# 2 ^ p - # 1)
+  s_mod p (suc i) = (s_mod p i ^ₙ 2 - # 2) % (# 2 ^ p - # 1)
 
-    pub mk :
-        ⦃to_is_valuative_topology : IsValuativeTopology K⦄
-        ⦃to_locally_compact_space : LocallyCompactSpace K⦄
-        ⦃to_is_nontrivial : ValuativeRel.IsNontrivial K⦄
-        → IsNonarchimedeanLocalField K
-    mk ⦃to_is_valuative_topology⦄ ⦃to_locally_compact_space⦄ ⦃to_is_nontrivial⦄ = record {
-      to_is_valuative_topology = to_is_valuative_topology;
-      to_locally_compact_space = to_locally_compact_space;
-      to_is_nontrivial = to_is_nontrivial;
+  pub mersenne-Int-pos : {p : ℕ} (hp : p ≢ 0) → ℤ# 0 < # 2 ^ p - 𝟙
+  mersenne-Int-pos {p} hp =
+      let h : ℤ# 1 < # 2 ^ p =
+        via (Nat.one-lt-two-pow hp) (simp (← Nat.cast-ltᵖ {α = ℤ}, Nat.cast-pow _)) in
+      omega (h, int_arith)
+
+  pub mersenne-Int-ne-zero : (p : ℕ) (hp : p ≢ 0) → # 2 ^ p - 𝟙 ≢ ℤ# 0
+  mersenne-Int-ne-zero p hp = ne_of_gt (mersenne-Int-pos hp)
+
+  pub s_mod_nonneg : (p : ℕ) (hp : p ≢ 0) (i : ℕ) → 𝟘 ≤ s_mod p i
+  unfolding s_mod
+  s_mod_nonneg p hp zero = Int.emod_nonneg (# 4) (mersenne-Int-ne-zero p hp)
+  s_mod_nonneg p hp (suc i) = Int.emod_nonneg _ (mersenne-Int-ne-zero p hp)
+
+  pub s_mod-mod : (p i : ℕ) → s_mod p i % (# 2 ^ p - 𝟙) ≡ s_mod p i
+  unfolding s_mod
+  s_mod-mod p zero = Int.emod-emod_of_dvd (# 4) (dvd_refl (# 2 ^ p - # 1))
+  s_mod-mod p (suc i) = Int.emod-emod_of_dvd (s_mod p i ^ₙ 2 - # 2) (dvd_refl (# 2 ^ p - # 1))
+
+  pub s_mod-lt : (p : ℕ) (hp : p ≢ 0) (i : ℕ) → s_mod p i < # 2 ^ p - 𝟙
+  s_mod-lt p hp i = rw (← s_mod-mod p i) (
+      lt_of_lt_of_eq (Int.emod-lt-abs (s_mod p i) (mersenne-Int-ne-zero p hp))
+        (abs_of_nonneg (le_of_lt (mersenne-Int-pos hp))))
+
+  pub s_zmod-eq-s : (p' i : ℕ) → s_zmod (p' + 2) i ≡ ℤ↑ (s i)
+  unfolding s s_zmod
+  s_zmod-eq-s p' zero = sym (Int.cast-of_nat 4)
+  s_zmod-eq-s p' (suc i) = rw (Int.cast-sub {R = ZMod ((2 ^ (p' + 2)) - 1)},
+      Int.cast-pow {R = ZMod ((2 ^ (p' + 2)) - 1)},
+      Int.cast-of_nat {R = ZMod ((2 ^ (p' + 2)) - 1)} 2, s_zmod-eq-s p' i)
+
+  pub s_zmod-eq-s_mod : (p i : ℕ) → s_zmod p i ≡ ℤ↑ (s_mod p i)
+  unfolding s_mod s_zmod
+  s_zmod-eq-s_mod p zero = rw (← Int.coe-Nat-two-pow-pred p, ZMod.int_cast-mod, Int.cast-of_nat 4)
+  s_zmod-eq-s_mod p (suc i) = rw (← Int.coe-Nat-two-pow-pred p, ZMod.int_cast-mod,
+      Int.cast-sub {R = ZMod ((2 ^ p) - 1)}, Int.cast-pow {R = ZMod ((2 ^ p) - 1)},
+      Int.cast-of_nat {R = ZMod ((2 ^ p) - 1)} 2, s_zmod-eq-s_mod p i)
+
+-- The Lucas-Lehmer residue is `s p (p - 2)` in `ZMod (2 ^ p - 1)`.
+unfoldable pub lucas_lehmer_residue : (p : ℕ) → ZMod (2 ^ p - 1)
+lucas_lehmer_residue p = LucasLehmer.s_zmod p (p - 2)
+
+pub mod LucasLehmer where
+  pub residue-eq-zero_iff_s_mod-eq-zero :
+      (p : ℕ) (w : 1 < p) → lucas_lehmer_residue p ≡ 𝟘 ↔ s_mod p (p - 2) ≡ 𝟘
+  unfolding lucas_lehmer_residue
+  residue-eq-zero_iff_s_mod-eq-zero p w =
+      rw s_zmod-eq-s_mod
+        (λ h.
+            Int.eq-zero_of_dvd_of_nonneg_of_lt
+              (s_mod_nonneg p
+                (ne_of_gt (lt_trans (by_numerals (over_semiring ℕ) (reify terms) tt) w)) (p - 2))
+              (s_mod-lt p (ne_of_gt (lt_trans (by_numerals (over_semiring ℕ) (reify terms) tt) w))
+                (p - 2))
+              (simp (ZMod.int_cast-ZMod-eq-zero_iff_dvd,
+                  Nat.cast-pred {R = ℤ} {n = _}
+                    (pow-pos {a = 2} (simp (Order.lt-two_iff {α = ℕ} {x = 0}) zero-le) p),
+                  Nat.cast-pow {α = ℤ} _)
+                at h),
+          λ h. rw h (simp (the (Int.cast-zero {R = ZMod (2 ^ p - 1)}))))
+
+unfoldable pub LucasLehmerTestᵖ : (p : ℕ) → Ω
+LucasLehmerTestᵖ p = lucas_lehmer_residue p ≡ᵖ 𝟘
+
+-- **Lucas-Lehmer Test**: a Mersenne number `2 ^ p - 1` is prime if and only if the Lucas-Lehmer
+-- residue `s p (p - 2) % (2 ^ p - 1)` is zero.
+abbrev pub LucasLehmerTest : (p : ℕ) → Type 0
+LucasLehmerTest p = El (LucasLehmerTestᵖ p)
+
+pub mod LucasLehmerTest where
+  mod _ {p : ℕ} where
+    pub fold : (h : lucas_lehmer_residue p ≡ 𝟘) → LucasLehmerTest p
+    unfolding LucasLehmerTestᵖ
+    fold h = in_eq h
+
+    pub «unfold» : (h : LucasLehmerTest p) → lucas_lehmer_residue p ≡ 𝟘
+    unfolding LucasLehmerTestᵖ
+    «unfold» h = out_eq h
+
+pub mod LucasLehmer where
+  -- `q` is defined as the minimum factor of `mersenne p`, bundled as an `ℕ+`.
+  unfoldable pub q : (p : ℕ) → ℕ+
+  unfolding PNat
+  q p = (Nat.min_fac (mersenne p), Nat.min_fac-pos (mersenne p))
+
+  -- We construct the ring `X q` as ℤ/qℤ + √3 ℤ/qℤ.
+  unfoldable pub X : (q : ℕ) → Type 0
+  X q = ZMod q × ZMod q
+
+  pub mod X where
+    instance unfoldable abbrev pub coded : {q : ℕ} → Coded (X q)
+    unfolding X
+    coded {q} = Prod.coded (ZMod q) (ZMod q)
+
+    unfoldable abbrev pub wrap : {q : ℕ} (x : ZMod q × ZMod q) → X q
+    unfolding X
+    wrap x = x
+
+    instance abbrev pub inhabited : {q : ℕ} → Inhabited (X q)
+    inhabited = record { default = wrap default }
+
+    unfoldable abbrev pub unwrap : {q : ℕ} (x : X q) → ZMod q × ZMod q
+    unfolding X
+    unwrap x = x
+
+    mod _ {q : ℕ} where
+      instance abbrev pub wrap-cast : Wrap (X q)
+      wrap-cast = record { Inner = ZMod q × ZMod q; fn = wrap }
+
+      instance abbrev pub unwrap-cast : Unwrap (X q)
+      unwrap-cast = record { Inner = ZMod q × ZMod q; fn = unwrap }
+
+    instance abbrev pub decidable_eq : {q : ℕ} → DecidableEq (X q)
+    decidable_eq a b = record {
+      decide = decide (unwrap a ≡ᵖ unwrap b);
+      reflects_decide' = unfold X in (Prod.decidable_eq (unwrap a) (unwrap b)).reflects_decide';
     }
 
-pub from IsNonarchimedeanLocalField use
-    encodes as IsNonarchimedeanLocalField-encodes, mere as IsNonarchimedeanLocalField-mere
+    pub add_comm_group-wrap_unwrap : {q : ℕ} (a : X q) → wrap (unwrap a) ≐ a
+    unfolding X
+    add_comm_group-wrap_unwrap _ = in_refl
 
-mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄
-    ⦃tK : TopologicalSpace K⦄ ⦃i : IsNonarchimedeanLocalField K⦄ where
-  instance pub IsNonarchimedeanLocalField-to_locally_compact_space : LocallyCompactSpace K
-  IsNonarchimedeanLocalField-to_locally_compact_space = i.to_locally_compact_space
+    pub add_comm_group-unwrap_wrap : {q : ℕ} (b : ZMod q × ZMod q) → unwrap (wrap b) ≐ b
+    unfolding X
+    add_comm_group-unwrap_wrap _ = in_refl
 
-  instance pub IsNonarchimedeanLocalField-to_is_nontrivial : ValuativeRel.IsNontrivial K
-  IsNonarchimedeanLocalField-to_is_nontrivial = i.to_is_nontrivial
+    abbrev add_comm_group-along : {q : ℕ} → AddCommGroup (X q)
+    add_comm_group-along =
+        AddCommGroup.along wrap unwrap add_comm_group-wrap_unwrap add_comm_group-unwrap_wrap
 
-  instance pub IsNonarchimedeanLocalField-to_is_valuative_topology : IsValuativeTopology K
-  IsNonarchimedeanLocalField-to_is_valuative_topology = i.to_is_valuative_topology
+    instance unfoldable abbrev pub add_comm_group : {q : ℕ} → AddCommGroup (X q)
+    unfolding X
+    add_comm_group {q} = add_comm_group-along {q = q}
 
-pub mod IsNonarchimedeanLocalField where
-  instance pub is_topological_division_ring {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → IsTopologicalDivisionRing K
-  is_topological_division_ring K =
-      let instance us = IsTopologicalAddGroup.right_uniform_space K in
-      let instance g = IsUniformAddGroup.of_AddCommGroup {G = K} in
-      Valued.is_topological_division_ring {Γ₀ = ValuativeRel.ValueGroupWithZero K}
+    mod _ {q : ℕ} {x y : X q} where
+      pub ext : (h₁ : (unwrap x).0 ≡ (unwrap y).0) (h₂ : (unwrap x).1 ≡ (unwrap y).1) → x ≡ y
+      unfolding X
+      ext h₁ h₂ = ap₂ (λ a b. (a, b)) h₁ h₂
 
-  pub IsCompact-closed_ball {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄ (γ : ValuativeRel.ValueGroupWithZero K)
-      → IsCompact (set_of λ (x : K). ⟦ ValuativeRel.valuation K ⟧ x ≤ᵖ γ)
-  IsCompact-closed_ball K γ = obtain (Surjective.unfold ValuativeRel.valuation-Surjective γ) λ g hg.
-      rw (← hg) (
-        by_em (g ≡ 𝟘) (λ h0. rw (h0, zeq) (Set.Finite.is_compact (Set.Finite.singleton 𝟘)))
-          λ hne. obtain (LocallyCompactSpace.local_IsCompact-nhds 𝟘 Set.univ Filter.univ-mem) λ s p.
-            obtain (small s p.0) λ r q. rw (← img g r hne q.0) (
-              IsCompact.image (IsCompact.of_IsClosed-subset p.1.1 (ball r) q.1.1)
-                (Homeomorph.continuous _)))
-    where
-      mem_s : (p : K → Ω) (x : K) → x ∈ set_of p ↔ El (p x)
-      mem_s p x = unfold Set ◌∈ᵖ◌ in Iff.rfl
+      pub ext_iff : x ≡ y ↔ (unwrap x).0 ≡ (unwrap y).0 × (unwrap x).1 ≡ (unwrap y).1
+      ext_iff = (λ e. (ap (λ z. (unwrap z).0) e, ap (λ z. (unwrap z).1) e), λ h. ext h.0 h.1)
 
-      unsub : (a b : Set K) → a ⊆ b → (x : K) → x ∈ a → x ∈ b
-      unsub a b h = unfold ◌≤ᵖ◌ in Set.Subset.unfold h
+    pub zero-fst : {q : ℕ} → (unwrap {q = q} 𝟘).0 ≡ 𝟘
+    unfolding X
+    zero-fst = refl
 
-      zeq :
-          set_of (λ (x : K). ⟦ ValuativeRel.valuation K ⟧ x ≤ᵖ ⟦ ValuativeRel.valuation K ⟧ 𝟘)
-          ≡ ｛ 𝟘 ｝ˢ
-      zeq = Set.ext λ x.
-          (λ hx. Set.mem-singleton_iff.1 (
-              (map-eq-zero _).0 (
-                nonpos_iff_eq-zero.0 (
-                  rw
-                    (map-zero {M = K} {N = ValuativeRel.ValueGroupWithZero K}
-                      (ValuativeRel.valuation K))
-                    at ((mem_s _ x).0 hx)))),
-            λ hx. (mem_s _ x).1 (rw (Set.mem-singleton_iff.0 hx) (le_refl _)))
+    pub zero-snd : {q : ℕ} → (unwrap {q = q} 𝟘).1 ≡ 𝟘
+    unfolding X
+    zero-snd = refl
 
-      ball : (r : K)
-          → IsClosed
-              (set_of λ (x : K). ⟦ ValuativeRel.valuation K ⟧ x ≤ᵖ ⟦ ValuativeRel.valuation K ⟧ r)
-      ball r =
-          rw
-            (← ap set_of
-              (fun_ext λ x. propext (Valuation.restrict-le_iff (ValuativeRel.valuation K))))
-            (Valuation.IsClosed-closed_ball _)
+    mod _ {q : ℕ} (x : X q) where
+      pub add-fst : (y : X q) → (unwrap (x + y)).0 ≡ (unwrap x).0 + (unwrap y).0
+      unfolding X
+      add-fst y = refl
 
-      sub : (r : K) (s : Set K)
-          → ((x : K)
-              → El (⟦ ValuativeRel.valuation K ⟧ x ≤ᵖ ⟦ ValuativeRel.valuation K ⟧ r)
-              → x ∈ s)
-          → set_of (λ (x : K). ⟦ ValuativeRel.valuation K ⟧ x ≤ᵖ ⟦ ValuativeRel.valuation K ⟧ r) ⊆ s
-      sub r s h = unfold ◌≤ᵖ◌ in Set.Subset.fold λ x hx. h x ((mem_s _ x).0 hx)
+      pub add-snd : (y : X q) → (unwrap (x + y)).1 ≡ (unwrap x).1 + (unwrap y).1
+      unfolding X
+      add-snd y = refl
 
-      small : (s : Set K)
-          → s ∈ 𝓝◌ {X = K} 𝟘
-          → ∃ λ (r : K).
-            r ≢ 𝟘
-            × (⟦ ValuativeRel.valuation K ⟧ r < 𝟙
-                × set_of
-                    (λ (x : K). ⟦ ValuativeRel.valuation K ⟧ x ≤ᵖ ⟦ ValuativeRel.valuation K ⟧ r)
-                  ⊆ s)
-      small s hs =
-          obtain ((Filter.HasBasis.mem_iff (IsValuativeTopology.HasBasis-nhds-zero' K)).0 hs) λ i p.
-            obtain Valuation.IsNontrivial.exists_lt-one λ r' q.
-              or_elim (lt-or-ge i 𝟙)
-                (λ h1. obtain (Surjective.unfold ValuativeRel.valuation-Surjective i) λ r0 hr0.
-                  let hv0 : ⟦ ValuativeRel.valuation K ⟧ r0 ≢ 𝟘 = rw hr0 (dec p.0) in
-                  let l1 : ⟦ ValuativeRel.valuation K ⟧ r0 < 𝟙 = rw hr0 h1 in
-                  ∣ (r0 * r0, (λ e. hv0 (rw (mul_self_eq-zero.0 e) (map-zero _)),
-                    (rw (map-mul (ValuativeRel.valuation K) r0 r0) (mul_self_lt-one_iff.1 l1),
-                    sub (r0 * r0) s λ x hx. unsub _ s p.1 x (
-                      (mem_s _ x).1 (
-                        rw (← hr0) (
-                          lt_of_le_of_lt hx (
-                            rw
-                              (map-mul {M = K} {N = ValuativeRel.ValueGroupWithZero K}
-                                (ValuativeRel.valuation K) r0 r0)
-                              ((mul-lt_iff_lt-one_right (zero-lt_iff.1 hv0)).1 l1)))))))) ∣₁)
-                λ h1. ∣ (r', (q.0, (q.1,
-                  sub r' s λ x hx.
-                    unsub _ s p.1 x
-                      ((mem_s _ x).1 (lt_of_le_of_lt hx (lt_of_lt_of_le q.1 h1)))))) ∣₁
+      pub neg-fst : (unwrap (- x)).0 ≡ - (unwrap x).0
+      unfolding X
+      neg-fst = refl
 
-      hgr : (g r : K) → g ≢ 𝟘 → r ≢ 𝟘 → g / r ≢ 𝟘
-      hgr g r hg hr e = or_elim (div-eq-zero_iff.0 e) hg hr
+      pub neg-snd : (unwrap (- x)).1 ≡ - (unwrap x).1
+      unfolding X
+      neg-snd = refl
 
-      pos : (g : K) → g ≢ 𝟘 → 𝟘 < ⟦ ValuativeRel.valuation K ⟧ g
-      pos g hg = zero-lt_iff.1 λ e. hg ((map-eq-zero _).0 e)
+    instance abbrev pub has_mul : {q : ℕ} → Mul (X q)
+    has_mul = record {
+      mul = λ x y. wrap ((unwrap x).0 * (unwrap y).0 + # 3 * (unwrap x).1 * (unwrap y).1,
+          (unwrap x).0 * (unwrap y).1 + (unwrap x).1 * (unwrap y).0);
+    }
 
-      key : (g r x : K)
-          → g ≢ 𝟘
-          → r ≢ 𝟘
-          → ⟦ ValuativeRel.valuation K ⟧ ((r / g) * x) ≤ ⟦ ValuativeRel.valuation K ⟧ r
-            ↔ ⟦ ValuativeRel.valuation K ⟧ x ≤ ⟦ ValuativeRel.valuation K ⟧ g
-      key g r x hg hr =
-          rw
-            (map-mul {M = K} {N = ValuativeRel.ValueGroupWithZero K} (ValuativeRel.valuation K)
-                (r / g) x,
-              map-div₀ {G₀ = K} {G₀' = ValuativeRel.ValueGroupWithZero K} (ValuativeRel.valuation K)
-                r g,
-              div-mul-eq-mul-div (⟦ ValuativeRel.valuation K ⟧ r))
-            (Iff.trans
-              (div-le_iff₀
-                ⦃mprlG₀ = MulRightMono.to_mul_pos_reflect_lt
-                  ⦃mrrlα = MulRightMono.to_mul_right_reflect_lt⦄⦄
-                (pos g hg))
-              (mul-le-mul_iff_right₀ (pos r hr)))
+    mod _ {q : ℕ} (x y : X q) where
+      pub mul-fst :
+          (unwrap (x * y)).0 ≡ (unwrap x).0 * (unwrap y).0 + # 3 * (unwrap x).1 * (unwrap y).1
+      unfolding X
+      mul-fst = refl
 
-      img : (g r : K) (hg : g ≢ 𝟘) (hr : r ≢ 𝟘)
-          → ⟦ Homeomorph.mul_left₀ (g / r) (hgr g r hg hr) ⟧
-              '' set_of
-                  (λ (x : K). ⟦ ValuativeRel.valuation K ⟧ x ≤ᵖ ⟦ ValuativeRel.valuation K ⟧ r)
-            ≡ set_of λ (x : K). ⟦ ValuativeRel.valuation K ⟧ x ≤ᵖ ⟦ ValuativeRel.valuation K ⟧ g
-      img g r hg hr =
-          rw (Homeomorph.image-eq-preimage_symm,
-              Homeomorph.mul_left₀_symm_apply (g / r) λ e. or_elim (div-eq-zero_iff.0 e) hg hr,
-              inv-div g r)
-            (Set.ext λ x.
-              Iff.trans (mem_s _ x)
-                (Iff.trans (mem_s _ _) (Iff.trans (key g r x hg hr) (Iff.symm (mem_s _ x)))))
+      pub mul-snd : (unwrap (x * y)).1 ≡ (unwrap x).0 * (unwrap y).1 + (unwrap x).1 * (unwrap y).0
+      unfolding X
+      mul-snd = refl
 
-  instance pub compact_space_subtype_mem {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → CompactSpace (↥ (Valuation.integer (ValuativeRel.valuation K)))
-  unfolding SetLike.coe Valuation.integer ◌∈ᵖ◌
-  compact_space_subtype_mem K = IsCompact.iff_CompactSpace.0 (IsCompact-closed_ball K 𝟙)
+    instance abbrev pub has_one : {q : ℕ} → One (X q)
+    has_one = record { one = wrap (𝟙, 𝟘) }
 
-  instance pub compatible_value_group_with_zero_v {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃uK : UniformSpace K⦄
-      ⦃uagK : IsUniformAddGroup K⦄ ⦃vtK : IsValuativeTopology K⦄
-      → Valuation.Compatible {R = K} {Γ = ValuativeRel.ValueGroupWithZero K} Valued-v
-  compatible_value_group_with_zero_v K = ValuativeRel.compatible_value_group_with_zero_valuation
+    pub one-fst : {q : ℕ} → (unwrap {q = q} 𝟙).0 ≡ 𝟙
+    unfolding X
+    one-fst = refl
 
-  instance pub is_discrete_valuation_ring_subtype_mem {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → IsDiscreteValuationRing (↥ (Valuation.integer (ValuativeRel.valuation K)))
-  is_discrete_valuation_ring_subtype_mem K =
-      let instance inlfK = IsTopologicalAddGroup.right_uniform_space K in
-      let instance inlfK' = IsUniformAddGroup.of_AddCommGroup {G = K} in
-      Valued.integer-IsDiscreteValuationRing-of_CompactSpace
+    pub one-snd : {q : ℕ} → (unwrap {q = q} 𝟙).1 ≡ 𝟘
+    unfolding X
+    one-snd = refl
 
-  -- The value group of a local field is (uniquely) isomorphic to `ℤ ᵐ⁰`.
-  unfoldable pub value_group_with_zero_iso_int {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → ValuativeRel.ValueGroupWithZero K ≃*o ℤ ᵐ⁰
-  unfolding DFunLike.coe Equiv.of_bijective MonoidHom.mrange MulEquiv.of_bijective Set
-      Submonoid.copy Submonoid.subtype ◌∈ᵖ◌ ◌≤ᵖ◌
-  value_group_with_zero_iso_int K =
-      Nonempty.some
-        let instance u = IsTopologicalAddGroup.right_uniform_space K in
-          let instance ug = IsUniformAddGroup.of_AddCommGroup {G = K} in
-          nonempty_elim
-            (Valued.integer-LocallyFiniteOrder-Units-mrange_of_IsCompact-integer {K = K}
-              {Γ₀ = ValuativeRel.ValueGroupWithZero K}
-              (IsCompact.iff_CompactSpace.1 unfold Set ◌∈ᵖ◌ in compact_space_subtype_mem K))
-            λ lfo.
-              let M =
-                MonoidHom.mrange K {N = ValuativeRel.ValueGroupWithZero K}
-                  (ValuativeRel.valuation K) in
-              let instance lo : LinearOrderedCommGroupWithZero (↥ M) =
-                Valuation.linear_ordered_comm_group_with_zero_mrange {F = K}
-                  {Γ₀ = ValuativeRel.ValueGroupWithZero K} {v = ValuativeRel.valuation K} in
-              let instance po : Preorder (↥ M) =
-                PartialOrder-to_preorder
-                  ⦃i = lo.to_linear_ordered_comm_monoid_with_zero.to_linear_order.to_partial_order⦄ in
-              let c1 = Submonoid.to_mul_one_class M in
-              let m1 : MulOne (↥ M) = record { to_one = c1.to_one; to_mul = c1.to_mul } in
-              let c2 : MulOneClass (ValuativeRel.ValueGroupWithZero K) = Monoid.to_mul_one_class in
-              let m2 : MulOne (ValuativeRel.ValueGroupWithZero K) = record {
-                to_one = c2.to_one;
-                to_mul = c2.to_mul;
-              } in
-              let e =
-                OrderMonoidIso.mk ⦃oα = po⦄ ⦃mulα = _⦄
-                  (MulEquiv.of_bijective ⦃mulM = _⦄
-                    ⦃mhF = MonoidHomClass-to_mul_hom_class ⦃moM = m1⦄
-                      ⦃i = MonoidHom.monoid_hom_class ⦃moM = m1⦄ ⦃moN = m2⦄⦄⦄
-                    (Submonoid.subtype M)
-                    unfold DFunLike.coe MonoidHom.mrange Submonoid.copy Submonoid.subtype in
-                      Bijective.fold (Subtype.val-Injective,
-                        Surjective.fold λ x. ∣ ((x,
-                            (MonoidHom.mem-mrange
-                                {F = Valuation K (ValuativeRel.ValueGroupWithZero K)}
-                                {f = ValuativeRel.valuation K}).1
-                              (Surjective.unfold (ValuativeRel.valuation-Surjective {K = K}) x)),
-                          refl) ∣₁))
-                  unfold DFunLike.coe Equiv.of_bijective MulEquiv.of_bijective Submonoid.subtype
-                      ◌≤ᵖ◌ in
-                    λ a b. Iff.rfl in
-              let instance nt1 =
-                (ValuativeRel.IsNontrivial.iff_Nontrivial-Units {R = K}).0
-                  IsNonarchimedeanLocalField-to_is_nontrivial in
-              let nt1' = nt1 in
-              Nonempty.intro (
-                OrderMonoidIso.trans ⦃oβ = po⦄ ⦃mulβ = _⦄
-                  (OrderMonoidIso.symm ⦃oα = po⦄ ⦃mulα = _⦄ e)
-                  (LocallyFiniteOrder.order_monoid_with_zero_equiv (↥ M) ⦃gG = lo⦄ ⦃oG = lfo⦄
-                    ⦃ntG = Equiv.nontrivial
-                      (MulEquiv-to_equiv ⦃mulM = _⦄ (
-                        Units.map_equiv ⦃mM = _⦄ ⦃mN = _⦄
-                          (OrderMonoidIso-to_mul_equiv ⦃oα = po⦄ ⦃mulα = _⦄ e)))
-                      ⦃ntβ = nt1'⦄⦄))
+    pub monoid-mul_assoc : {q : ℕ} (x y z : X q) → x * y * z ≐ x * (y * z)
+    unfolding X
+    monoid-mul_assoc x y z = in_eq (ext (by_ring (reify terms) tt) (by_ring (reify terms) tt))
 
-  instance pub is_cyclic_units_value_group_with_zero {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → IsCyclic ((ValuativeRel.ValueGroupWithZero K) ˣ)
-  is_cyclic_units_value_group_with_zero K =
-      (MulEquiv.is_cyclic (Units.map_equiv (value_group_with_zero_iso_int K).to_mul_equiv)).1
-        (Units.is_cyclic_with_zero (Multiplicative ℤ))
+    pub monoid-one-mul : {q : ℕ} (x : X q) → 𝟙 * x ≐ x
+    unfolding X
+    monoid-one-mul {q} _ = in_eq (
+        ext
+          (simp (one-mul {M = ZMod q} _, mul-zero {M₀ = ZMod q} _, zero-mul {M₀ = ZMod q} _,
+            add-zero {M = ZMod q} _))
+          (simp (one-mul {M = ZMod q} _, zero-mul {M₀ = ZMod q} _, add-zero {M = ZMod q} _)))
 
-  instance pub is_discrete {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → ValuativeRel.IsDiscrete K
-  is_discrete K =
-      (ValuativeRel.ValueGroupWithZero.Nonempty-OrderMonoidIso-with_zero_mul_int_iff.0 (
-        Nonempty.intro (value_group_with_zero_iso_int K))).0
+    pub monoid-mul-one : {q : ℕ} (x : X q) → x * 𝟙 ≐ x
+    unfolding X
+    monoid-mul-one {q} _ = in_eq (
+        ext (simp (mul-one {M = ZMod q} _, mul-zero {M₀ = ZMod q} _, add-zero {M = ZMod q} _))
+          (simp (mul-zero {M₀ = ZMod q} _, mul-one {M = ZMod q} _, zero-add {M = ZMod q} _)))
 
-  instance pub is_rank_le_one {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → ValuativeRel.IsRankLeOne K
-  unfolding DFunLike.coe MulEquiv.to_monoid_hom
-  is_rank_le_one K = ValuativeRel.IsRankLeOne.iff_MulArchimedean.1 (
-      MulArchimedean.comap (MulEquiv.to_monoid_hom (value_group_with_zero_iso_int K).to_mul_equiv)
-        (OrderMonoidIso.strict_mono (value_group_with_zero_iso_int K)))
+    instance abbrev pub monoid : {q : ℕ} → Monoid (X q)
+    monoid = Monoid.of_defaults monoid-mul_assoc monoid-one-mul monoid-mul-one
 
-  instance pub finite_residue_field {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃tK : TopologicalSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → Finite (IsLocalRing.ResidueField (↥ (Valuation.integer (ValuativeRel.valuation K))))
-  unfolding DFunLike.coe MonoidWithZeroHom.comp
-  finite_residue_field K =
-      let instance ihK = IsTopologicalAddGroup.right_uniform_space K in
-      let instance ihK' = IsUniformAddGroup.of_AddCommGroup {G = K} in
-      let s = Nonempty.some (is_rank_le_one K).nonempty' in
-      let f = (Valued-v {R = K} {Γ₀ = ValuativeRel.ValueGroupWithZero K}).to_monoid_with_zero_hom in
-      ((Valued.integer-CompactSpace-iff_CompleteSpace-and-IsDiscreteValuationRing-and-Finite-ResidueField
-          ⦃inst = record {
-            to_rank_le_one = record {
-              hom' =
-                  MonoidWithZeroHom.comp ⦃mzoα = _⦄ s.emb
-                    (MonoidWithZeroHom.ValueGroup₀.embedding {f = f});
-              strict_mono'' =
-                  StrictMono.comp ⦃oα = _⦄ s.strict_mono'
-                    (MonoidWithZeroHom.ValueGroup₀.embedding-StrictMono {f = f});
-            };
-            to_is_nontrivial = ValuativeRel.is_nontrivial Valued-v;
-          }⦄).0
-        (compact_space_subtype_mem K)).1.1
+    instance abbrev pub has_nat_cast : {q : ℕ} → NatCast (X q)
+    has_nat_cast = record { nat_cast = λ n. wrap (ℕ↑ n, 𝟘) }
 
-  instance pub complete_space {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃uK : UniformSpace K⦄
-      ⦃uagK : IsUniformAddGroup K⦄ ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → CompleteSpace K
-  unfolding DFunLike.coe MonoidWithZeroHom.comp
-  complete_space K =
-      let s = Nonempty.some (is_rank_le_one K).nonempty' in
-      let f = (Valued-v {R = K} {Γ₀ = ValuativeRel.ValueGroupWithZero K}).to_monoid_with_zero_hom in
-      let r : Valuation.RankOne (Valued-v {R = K} {Γ₀ = ValuativeRel.ValueGroupWithZero K}) =
+    mod _ {q : ℕ} (n : ℕ) where
+      pub fst-nat_cast : (unwrap {q = q} (ℕ↑ n)).0 ≡ ℕ↑ n
+      unfolding X
+      fst-nat_cast = refl
+
+      pub snd-nat_cast : (unwrap {q = q} (ℕ↑ n)).1 ≡ 𝟘
+      unfolding X
+      snd-nat_cast = refl
+
+      pub of_nat-fst : ⦃altn : AtLeastTwo n⦄ → (unwrap (ℕ↑ {R = X q} n)).0 ≡ ℕ↑ n
+      unfolding X
+      of_nat-fst = refl
+
+      pub of_nat-snd : ⦃altn : AtLeastTwo n⦄ → (unwrap (ℕ↑ {R = X q} n)).1 ≡ 𝟘
+      unfolding X
+      of_nat-snd = refl
+
+    instance abbrev pub add_group_with_one : {q : ℕ} → AddGroupWithOne (X q)
+    add_group_with_one {q} =
+        let acg = add_comm_group {q = q} in
         record {
-          to_rank_le_one = record {
-            hom' =
-                MonoidWithZeroHom.comp ⦃mzoα = _⦄ s.emb
-                  (MonoidWithZeroHom.ValueGroup₀.embedding {f = f});
-            strict_mono'' =
-                StrictMono.comp ⦃oα = _⦄ s.strict_mono'
-                  (MonoidWithZeroHom.ValueGroup₀.embedding-StrictMono {f = f});
+          to_int_cast = record { int_cast = λ n. wrap (ℤ↑ n, 𝟘) };
+          to_add_monoid_with_one = record {
+            to_nat_cast = has_nat_cast;
+            to_add_monoid = acg.to_add_monoid;
+            to_one = (monoid {q = q}).to_one;
+            nat_cast_zero' = unfold X in in_eq (ext (simp (Nat.cast-zero {R = ZMod q})) refl);
+            nat_cast_succ' =
+                unfold X in
+                λ x. in_eq (
+                  ext (simp (Nat.cast-add {R = ZMod q} x 1, Nat.cast-one {R = ZMod q}))
+                    (simp (add-zero {M = ZMod q} _)));
           };
-          to_is_nontrivial = ValuativeRel.is_nontrivial Valued-v;
-        } in
-      ((Valued.integer-ProperSpace-iff_CompleteSpace-and-IsDiscreteValuationRing-integer-and-Finite-ResidueField
-          {K = K} {Γ₀ = ValuativeRel.ValueGroupWithZero K} ⦃inst = r⦄).0
-        (ProperSpace.of_NontriviallyNormedField_of_WeaklyLocallyCompactSpace K
-          ⦃f𝕜 = Valued.to_nontrivially_normed_field K (ValuativeRel.ValueGroupWithZero K)
-            ⦃hv = r⦄⦄)).0
+          to_neg = acg.to_neg;
+          to_sub = acg.to_sub;
+          to_zsmul = acg.to_zsmul;
+          sub_eq_add_neg' = acg.sub_eq_add_neg';
+          zsmul_zero'' = acg.zsmul_zero'';
+          zsmul_succ'' = acg.zsmul_succ'';
+          zsmul_neg'' = acg.zsmul_neg'';
+          neg_add_cancel' = acg.neg_add_cancel';
+          int_cast_of_nat' =
+              unfold X in λ _. in_eq (ext (simp (Int.cast-nat_cast {R = ZMod q} _)) refl);
+          int_cast_neg_succ' =
+              unfold X in
+              λ n. in_eq (
+                ext
+                  (simp (Int.cast-neg_succ {R = ZMod q} n, Nat.cast-add {R = ZMod q} n 1,
+                    Nat.cast-one {R = ZMod q}, neg-add_rev (ℕ↑ {R = ZMod q} n) 𝟙))
+                  (simp (neg-zero {G = ZMod q})));
+        }
 
-  instance pub complete_space_subtype_mem {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃uK : UniformSpace K⦄
-      ⦃uagK : IsUniformAddGroup K⦄ ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → CompleteSpace (↥ (Valuation.integer (ValuativeRel.valuation K)))
-  unfolding DFunLike.coe MonoidWithZeroHom.comp
-  complete_space_subtype_mem K =
-      let s = Nonempty.some (is_rank_le_one K).nonempty' in
-      let f = (Valued-v {R = K} {Γ₀ = ValuativeRel.ValueGroupWithZero K}).to_monoid_with_zero_hom in
-      ((Valued.integer-CompactSpace-iff_CompleteSpace-and-IsDiscreteValuationRing-and-Finite-ResidueField
-          ⦃inst = record {
-            to_rank_le_one = record {
-              hom' =
-                  MonoidWithZeroHom.comp ⦃mzoα = _⦄ s.emb
-                    (MonoidWithZeroHom.ValueGroup₀.embedding {f = f});
-              strict_mono'' =
-                  StrictMono.comp ⦃oα = _⦄ s.strict_mono'
-                    (MonoidWithZeroHom.ValueGroup₀.embedding-StrictMono {f = f});
-            };
-            to_is_nontrivial = ValuativeRel.is_nontrivial Valued-v;
-          }⦄).0
-        (compact_space_subtype_mem K)).0
+    mod _ {q : ℕ} (x y z : X q) where
+      pub left_distrib : x * (y + z) ≡ x * y + x * z
+      unfolding X
+      left_distrib = ext (by_ring (reify terms) tt) (by_ring (reify terms) tt)
 
-  instance pub is_adic_complete_subtype_mem {ℓ} :
-      (K : Type ℓ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃vrK : ValuativeRel K⦄ ⦃uK : UniformSpace K⦄
-      ⦃nlfK : IsNonarchimedeanLocalField K⦄
-      → IsAdicComplete
-          (IsLocalRing.maximal_ideal (↥ (Valuation.integer (ValuativeRel.valuation K))))
-          (↥ (Valuation.integer (ValuativeRel.valuation K)))
-  is_adic_complete_subtype_mem K =
-      IsAdicComplete.mk
-        ⦃to_is_precomplete = IsPrecomplete.mk λ f hf.
-          obtain
-            (Set.Nonempty.unfold (
-              IsCompact.Nonempty-i_inter_of_sequence_Nonempty-IsCompact-IsClosed
-                (λ n.
-                  f n
-                  +ᵥ ⟦ IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K))
-                      ^ n ⟧)
-                (hS f hf)
-                (λ i.
-                  (Set.vadd-Set-Nonempty {α = ↥ Valuation.integer (ValuativeRel.valuation K)}).1 (
-                    ZeroMemClass.coe-Nonempty (
-                      IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K))
-                      ^ i)))
-                (IsClosed.is_compact (hC f 0)) (hC f)))
-            λ L hL. in_ex L (in_all λ n. fin f L n (Set.mem-i_inter.0 hL n))⦄
+      pub right_distrib : (x + y) * z ≡ x * z + y * z
+      unfolding X
+      right_distrib = ext (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+
+    instance abbrev pub ring : {q : ℕ} → Ring (X q)
+    ring {q} =
+        let agwo = add_group_with_one {q = q} in
+        let acg = add_comm_group {q = q} in
+        record {
+          to_semiring = record {
+            to_add_comm_monoid = AddCommGroup.to_add_comm_monoid;
+            to_monoid = monoid;
+            zero_mul' =
+                unfold X in
+                λ _. in_eq (
+                  ext
+                    (simp
+                      (zero-mul {M₀ = ZMod q} _, mul-zero {M₀ = ZMod q} _, add-zero {M = ZMod q} _))
+                    (simp (zero-mul {M₀ = ZMod q} _, add-zero {M = ZMod q} _)));
+            mul_zero' =
+                unfold X in
+                λ _. in_eq (
+                  ext (simp (mul-zero {M₀ = ZMod q} _, add-zero {M = ZMod q} _))
+                    (simp (mul-zero {M₀ = ZMod q} _, add-zero {M = ZMod q} _)));
+            left_distrib' = unfold law in recode (left_distrib {q = q});
+            right_distrib' = unfold law in recode (right_distrib {q = q});
+            to_nat_cast = agwo.to_nat_cast;
+            nat_cast_zero' = agwo.nat_cast_zero';
+            nat_cast_succ' = agwo.nat_cast_succ';
+          };
+          to_neg = agwo.to_neg;
+          to_sub = agwo.to_sub;
+          to_zsmul = agwo.to_zsmul;
+          sub_eq_add_neg' = acg.sub_eq_add_neg';
+          zsmul_zero'' = acg.zsmul_zero'';
+          zsmul_succ'' = acg.zsmul_succ'';
+          zsmul_neg'' = acg.zsmul_neg'';
+          neg_add_cancel' = acg.neg_add_cancel';
+          to_int_cast = agwo.to_int_cast;
+          int_cast_of_nat' = agwo.int_cast_of_nat';
+          int_cast_neg_succ' = agwo.int_cast_neg_succ';
+        }
+
+    instance abbrev pub comm_ring : {q : ℕ} → CommRing (X q)
+    comm_ring = record {
+      to_ring = ring;
+      mul_comm' =
+          unfold X in λ x x'. in_eq (ext (by_ring (reify terms) tt) (by_ring (reify terms) tt));
+    }
+
+    instance pub nontrivial : {q : ℕ} ⦃hq : Fact (1 <ᵖ q)⦄ → Nontrivial (X q)
+    unfolding X
+    nontrivial {q} = Nontrivial.intro (
+        ∣ ((𝟘, 𝟘),
+          ∣ ((𝟙, 𝟙),
+            ne_of_apply_ne (λ z. z.0)
+              (zero-ne-one ⦃h = NeZero.one ⦃ntM₀ = ZMod.nontrivial q⦄⦄)) ∣₁) ∣₁)
+
+    mod _ {q : ℕ} (n : ℤ) where
+      pub fst-int_cast : (unwrap {q = q} (ℤ↑ n)).0 ≡ ℤ↑ n
+      unfolding X
+      fst-int_cast = refl
+
+      pub snd-int_cast : (unwrap {q = q} (ℤ↑ n)).1 ≡ 𝟘
+      unfolding X
+      snd-int_cast = refl
+
+      pub coe-mul : (m : ℤ) → ℤ↑ {R = X q} (n * m) ≡ ℤ↑ n * ℤ↑ m
+      coe-mul m = Int.cast-mul n m
+
+    pub coe-nat_cast : {q : ℕ} (n : ℕ) → ℤ↑ {R = X q} (↑ℤ n) ≡ ℕ↑ n
+    unfolding X
+    coe-nat_cast n = ext (ap (λ z. (unwrap z).0) (Int.cast-nat_cast n)) refl
+
+    -- We define ω = 2 + √3.
+    unfoldable pub ω : {q : ℕ} → X q
+    unfolding X
+    ω = (# 2, 𝟙)
+
+    -- We define ωb = 2 - √3, which is the inverse of `ω`.
+    unfoldable pub ω_b : {q : ℕ} → X q
+    unfolding X
+    ω_b = (# 2, - 𝟙)
+
+    pub ω-mul-ω_b : {q : ℕ} → ω {q = q} * ω_b ≡ 𝟙
+    unfolding ω ω_b
+    ω-mul-ω_b = ext (by_ring (reify terms) tt) (by_ring (reify terms) tt)
+
+    pub ω_b-mul-ω : {q : ℕ} → ω_b {q = q} * ω ≡ 𝟙
+    ω_b-mul-ω = rw (mul_comm, ω-mul-ω_b)
+
+    -- A closed form for the recurrence relation.
+    pub closed_form : {q : ℕ} (i : ℕ) → ℤ↑ {R = X q} (s i) ≡ ω ^ ℕ# 2 ^ i + ω_b ^ ℕ# 2 ^ i
+    unfolding s Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
+    closed_form {q} zero =
+        let e4 : ℤ↑ {R = ZMod q} (# 4) ≡ # 2 + # 2 =
+          rw (Int.cast-of_nat 4) (by_ring (reify terms) tt) in
+        let e0 : 𝟘 ≡ 𝟙 + - 𝟙 {α = ZMod q} = by_ring (reify terms) tt in
+        rw (pow-one {M = X q}, pow-one {M = X q})
+          (ext (fst-int_cast (# 4) ∙ unfold ω ω_b in e4) unfold ω ω_b in e0)
+    closed_form {q} (suc i) =
+        let n : ℕ = ℕ# 2 ^ i in
+        let hb : ω_b ^ n * ω ^ n ≡ 𝟙 =
+          sym (mul-pow ω_b ω n) ∙ ap (λ z. z ^ n) ω_b-mul-ω ∙ one-pow n in
+        let s1 : ℤ↑ (s i ^ₙ 2 - # 2) ≡ (ω ^ n + ω_b ^ n) ^ₙ 2 - # 2 =
+          Int.cast-sub (s i ^ₙ 2) (# 2)
+          ∙ ap₂ ◌-◌ (Int.cast-pow (s i) 2 ∙ ap (λ z. z ^ₙ 2) (closed_form i)) (Int.cast-of_nat 2) in
+        let p3 : (a : X q) → (a ^ n) ^ₙ 2 ≡ a ^ (ℕ# 2 ^ (i + 1)) =
+          λ a. sym (pow-mul a n 2) ∙ ap (λ m. a ^ m) (sym (pow-succ {M = ℕ} 2 i)) in
+        s1 ∙ sq (ω ^ n) (ω_b ^ n) hb ∙ ap₂ ◌+◌ (p3 ω) (p3 ω_b)
+      where
+        sq : (a b : X q) → b * a ≡ 𝟙 → (a + b) ^ₙ 2 - # 2 ≡ a ^ₙ 2 + b ^ₙ 2
+        sq a b h = ring_using (in_ring (X q) ⨾ h) (reify terms) found tt
+
+    -- We define α = √3.
+    unfoldable pub α : {q : ℕ} → X q
+    unfolding X
+    α = (𝟘, 𝟙)
+
+    pub α-sq : {q : ℕ} → α ^ₙ 2 ≡ #⟨ X q ⟩ 3
+    unfolding α
+    α-sq = rw (sq _) (ext (by_ring (reify terms) tt) (by_ring (reify terms) tt))
+
+    pub one-add-α-sq : {q : ℕ} → (𝟙 {α = X q} + α) ^ₙ 2 ≡ # 2 * ω
+    unfolding α ω
+    one-add-α-sq = rw (sq _) (ext (by_ring (reify terms) tt) (by_ring (reify terms) tt))
+
+    pub α-pow : {q : ℕ} (i : ℕ) → α {q = q} ^ (2 * i + 1) ≡ # 3 ^ i * α
+    α-pow {q} i = rw (pow-succ {M = X q}, pow-mul {M = X q}, α-sq)
+
+    -- We show that `X q` has characteristic `q`, so that we can apply the binomial theorem.
+
+    instance pub char_p : {q : ℕ} → CharP (X q) q
+    unfolding X
+    char_p {q} =
+        CharP.intro
+          λ x. Iff.trans (ap λ z. (unwrap z).0, λ e. ext e refl) (ZMod.nat_cast-eq-zero_iff x q)
+
+    mod _ {q : ℕ} ⦃hq : Fact (Nat.Primeᵖ q)⦄ (odd : Odd q)
+        (leg3 : legendre_sym q (# 3) ≡ -# 1) where
+      -- If `3` is not a square mod `q` then `(𝟙 + α) ^ q ≡ 𝟙 - α`
+      pub one-add-α-pow-q : (𝟙 {α = X q} + α) ^ q ≡ 𝟙 - α
+      one-add-α-pow-q = obtain (Odd.unfold odd) λ k hk.
+          let f : ZMod q →+* X q = ZMod.cast_hom dvd_rfl (X q) in
+          let hq2 : q / 2 ≡ k = rw hk (Nat.mul-add-div {m = 2} (omega nat_arith) k 1) in
+          let h3 : #◌ 3 ^ k ≡ - 𝟙 =
+            rw (Int.cast-neg, Int.cast-one, Int.cast-of_nat 3) at
+              (sym (rw (leg3, hq2) at (legendre_sym-eq-pow q (# 3)))) in
+          let h3_x : #◌ 3 ^ k ≡ - 𝟙 =
+            unfold DFunLike.coe ZMod.cast_hom in
+            sym (ap (λ z. z ^ k) (map-of_nat {R = ZMod q} f 3))
+            ∙ sym (map-pow {G = ZMod q} f (# 3) k)
+            ∙ ap ⟦ f ⟧ h3
+            ∙ map-neg {G = ZMod q} f 𝟙
+            ∙ ap -◌ (ZMod.cast-one dvd_rfl) in
+          add-pow-ExpChar 𝟙 α q
+          ∙ ap₂ ◌+◌ (one-pow q)
+              (ap (λ n. α ^ n) hk ∙ α-pow k ∙ ap (◌* α) h3_x ∙ neg-mul 𝟙 α ∙ ap -◌ (one-mul α))
+          ∙ sym (sub-eq-add-neg 𝟙 α)
+
+      -- If `3` is not a square then `(𝟙 + α) ^ (q + 1) ≡ - # 2`.
+      pub one-add-α-pow-q-succ : (𝟙 {α = X q} + α) ^ (q + 1) ≡ -# 2
+      one-add-α-pow-q-succ =
+          rw (pow-succ {M = X q}, one-add-α-pow-q, mul_comm {G = X q}, ← sq-sub-sq {R = X q}, α-sq)
+            (by_ring (reify terms) tt)
+
+      -- If `3` is not a square then `(# 2 * ω) ^ ((q + 1) / 2) ≡ - # 2`.
+      pub two-mul-ω-pow : (#⟨ X q ⟩ 2 * ω) ^ ((q + 1) / 2) ≡ -# 2
+      two-mul-ω-pow = rw (← one-add-α-sq, ← pow-mul {M = X q},
+          Nat.mul-div_cancel' (Even.two-dvd (Odd.add-one odd)), one-add-α-pow-q-succ)
+
+      -- If 3 is not a square and 2 is square then ω^((q+1)/2)=-1.
+      pub pow-ω : (leg2 : legendre_sym q (# 2) ≡ 𝟙) → ω {q = q} ^ ((q + 1) / 2) ≡ - 𝟙
+      pow-ω leg2 = obtain (Odd.unfold odd) λ k hk.
+          let f : ZMod q →+* X q = ZMod.cast_hom dvd_rfl (X q) in
+          let hq2 : q / 2 ≡ k = rw hk (Nat.mul-add-div (omega nat_arith) k 1) in
+          let hn1 : (q + 1) / 2 ≡ k + 1 = rw hk (Nat.mul-add-div (omega nat_arith) k 2) in
+          let h2 : #◌ 2 ^ k ≡ 𝟙 =
+            rw (Int.cast-one, Int.cast-of_nat 2) at
+              (sym (rw (leg2, hq2) at (legendre_sym-eq-pow q (# 2)))) in
+          let pow2 : #◌ 2 ^ ((q + 1) / 2) ≡ #◌ 2 = rw (hn1, pow-succ, h2) (one-mul _) in
+          let h2_x : #◌ 2 ^ ((q + 1) / 2) ≡ #◌ 2 =
+            sym (ap (λ z. z ^ ((q + 1) / 2)) (map-of_nat f 2))
+            ∙ sym (map-pow f (# 2) ((q + 1) / 2))
+            ∙ ap ⟦ f ⟧ pow2
+            ∙ map-of_nat f 2 in
+          let hd : 2 * ((q + 1) / 2) ≡ q + 1 = grind only (hn1, hk) in
+          let hmul : ℕ↑ 2 * ℕ↑ ((q + 1) / 2) ≡ 𝟙 =
+            sym (Nat.cast-mul 2 ((q + 1) / 2))
+            ∙ ap ℕ↑ hd
+            ∙ Nat.cast-add q 1
+            ∙ ap (◌+ ℕ↑ 1) (CharP.cast-eq-zero (X q) q)
+            ∙ zero-add (ℕ↑ 1)
+            ∙ Nat.cast-one in
+          let e : - #◌ 2 ≡ #◌ 2 * - 𝟙 = by_ring (reify terms) tt in
+          IsUnit.mul_left_cancel (IsUnit.of_mul-eq-one (ℕ↑ ((q + 1) / 2)) hmul) (
+            ap (◌* (ω ^ ((q + 1) / 2))) (sym h2_x)
+            ∙ sym (mul-pow (#◌ 2) ω ((q + 1) / 2))
+            ∙ two-mul-ω-pow
+            ∙ e)
+
+      -- The final evaluation needed to establish the Lucas-Lehmer necessity.
+      pub ω-pow-trace : (leg2 : legendre_sym q (# 2) ≡ 𝟙) (hq4 : 4 ∣ q + 1)
+          → ω {q = q} ^ ((q + 1) / 4) + ω_b ^ ((q + 1) / 4) ≡ 𝟘
+      unfolding ◌∣ᵖ◌
+      ω-pow-trace leg2 hq4 =
+          let this : ω {q = q} ^ ((q + 1) / 2) * ω_b ^ ((q + 1) / 4) ≡ - ω_b ^ ((q + 1) / 4) =
+            rw (pow-ω leg2) (by_ring (reify terms) tt) in
+          let div4 : (q + 1) / 2 ≡ (q + 1) / 4 + (q + 1) / 4 =
+            obtain (out_ex hq4) λ _ hk. omega (nat_arith, out_eq hk) in
+          rw
+            (rw (div4, pow-add {M = X q} _, mul_assoc {G = X q} _, ← mul-pow {M = X q} _, ω-mul-ω_b,
+                one-pow {M = X q} _, mul-one {M = X q} _)
+              at this)
+            (by_ring (reify terms) tt)
+
+    unfoldable abbrev pub fintype-cast : {a : ℕ} (x : Finset (ZMod a × ZMod a)) → Finset (X a)
+    unfolding X
+    fintype-cast x = x
+
+    mod _ {q : ℕ} ⦃nzq : NeZero q⦄ where
+      instance abbrev pub fintype : Fintype (X q)
+      fintype = record {
+        elems = fintype-cast Fintype-elems;
+        complete' = unfold X in (Prod.fintype (ZMod q) (ZMod q)).complete';
+      }
+
+      -- The cardinality of `X` is `q ^ₙ 2`.
+      pub card-eq : Fintype.card (X q) ≡ q ^ₙ 2
+      unfolding Finset.card Finset.univ Fintype.card fintype-cast Multiset.card
+      card-eq = rw (Fintype.card-prod (ZMod q) (ZMod q), ZMod.card q, sq q)
+
+      -- There are strictly fewer than `q ^ₙ 2` units, since `0` is not a unit.
+      pub card-Units-lt : (w : 1 < q) → Fintype.card ((X q) ˣ) < q ^ₙ 2
+      card-Units-lt w =
+          let instance f = Fact.mk w in
+          rw (← card-eq) (
+            subst (λ n. n < Fintype.card (X q)) (Fintype.card_congr' ⦃ftα = _⦄ refl)
+              (Root.card-Units-lt (X q)))
+
+  from X use
+      coded as X-coded, inhabited as X-inhabited, decidable_eq as X-decidable_eq,
+      add_comm_group as X-add_comm_group, has_mul as X-has_mul, has_one as X-has_one,
+      monoid as X-monoid, has_nat_cast as X-has_nat_cast,
+      add_group_with_one as X-add_group_with_one, ring as X-ring, comm_ring as X-comm_ring,
+      nontrivial as X-nontrivial, char_p as X-char_p, fintype as X-fintype
+
+  -- Here and below, we introduce `p' ≡ p - 2`, in order to avoid using subtraction in `ℕ`.
+
+  -- If `1 < p`, then `q p`, the smallest prime factor of `mersenne p`, is more than 2.
+  pub two-lt-q : (p' : ℕ) → #' 2 < q (p' + 2)
+  unfolding q mersenne ◌<ᵖ◌ ◌≤ᵖ◌
+  two-lt-q p' =
+      lt_of_le_of_ne'
+        (Nat.Prime.two-le (Nat.min_fac-Prime (ne_of_gt (one-lt-mersenne.1 (Nat.le-add_left 2 p')))))
+        λ e.
+          Nat.two-not-dvd-two-mul-sub-one (Nat.one-le-two-pow {n = suc p'})
+            (rw Nat.pow-succ' at ((Nat.min_fac-eq-two_iff _).0 e))
+
+  pub ω-pow_formula : (p' : ℕ) (h : lucas_lehmer_residue (p' + 2) ≡ 𝟘)
+      → ∃ λ (k : ℤ).
+        X.ω {q = PNat.val (q (p' + 2))} ^ ℕ# 2 ^ (p' + 1)
+        ≡ ℤ↑ k * ℕ↑ (mersenne (p' + 2)) * X.ω ^ ℕ# 2 ^ p' - 𝟙
+  unfolding Nat.pow Nat.sub lucas_lehmer_residue mersenne ◌∣ᵖ◌
+  ω-pow_formula p' h =
+      let Q = PNat.val (q (p' + 2)) in
+      let M = X Q in
+      let h' : ℕ↑ (mersenne (p' + 2)) ∣ s p' =
+        (ZMod.int_cast-ZMod-eq-zero_iff_dvd _ _).0 (rw s_zmod-eq-s at h) in
+      obtain (out_ex h') λ k hk.
+        let t : ℕ# 2 ^ p' + 2 ^ p' ≡ 2 ^ (p' + 1) = rw (pow-add {M = ℕ} 2 p' 1) (omega nat_arith) in
+        let e : X.ω ^ ℕ# 2 ^ (p' + 1) + 𝟙 ≡ X.ω ^ ℕ# 2 ^ p' * ℤ↑ (s p') =
+          rw (X.closed_form p', mul-add {R = M} _, ← pow-add {M = M} _, t, ← mul-pow {M = M} _,
+              X.ω-mul-ω_b, one-pow {M = M} _)
+            refl in
+        let e2 : X.ω ^ ℕ# 2 ^ p' * ℤ↑ (ℕ↑ (mersenne (p' + 2)) * k)
+            ≡ ℤ↑ k * ℕ↑ (mersenne (p' + 2)) * X.ω ^ ℕ# 2 ^ p' =
+          rw (Int.cast-mul {α = M} _, Int.cast-nat_cast {R = M} _) (by_ring (reify terms) tt) in
+        ∣ (k, eq-sub_of_add-eq (e ∙ ap (λ (z : ℤ). X.ω ^ ℕ# 2 ^ p' * ℤ↑ z) (out_eq hk) ∙ e2)) ∣₁
+
+  -- `q` is the minimum factor of `mersenne p`, so `M p ≡ 𝟘` in `X q`.
+  pub mersenne-coe-X : (p : ℕ) → ℕ↑ {R = X (PNat.val (q p))} (mersenne p) ≡ 𝟘
+  unfolding X q PNat.val mersenne
+  mersenne-coe-X p = X.ext (simp ZMod.nat_cast-eq-zero_iff (Nat.min_fac-dvd _)) refl
+
+  mod _ (p' : ℕ) (h : lucas_lehmer_residue (p' + 2) ≡ 𝟘) where
+    pub ω-pow-eq-neg-one : X.ω {q = PNat.val (q (p' + 2))} ^ ℕ# 2 ^ (p' + 1) ≡ - 𝟙
+    ω-pow-eq-neg-one = obtain (ω-pow_formula p' h) λ k w.
+        rw (mul-zero (ℤ↑ {R = X (PNat.val (q (p' + 2)))} k),
+            zero-mul (X.ω {q = PNat.val (q (p' + 2))} ^ ℕ# 2 ^ p'),
+            zero-sub (𝟙 {α = X (PNat.val (q (p' + 2)))}))
+          at (rw (mersenne-coe-X (p' + 2)) at w)
+
+    pub ω-pow-eq-one : X.ω {q = PNat.val (q (p' + 2))} ^ ℕ# 2 ^ (p' + 2) ≡ 𝟙
+    ω-pow-eq-one =
+        rw (Nat.pow-succ 2 (p' + 1), pow-mul {M = X (PNat.val (q (p' + 2)))}, ω-pow-eq-neg-one,
+            Even.neg-pow {α = X (PNat.val (q (p' + 2)))} Even.two,
+            one-pow {M = X (PNat.val (q (p' + 2)))})
+          refl
+
+  -- `ω` as an element of the group of units.
+  unfoldable pub ω_unit : (p : ℕ) → (X (PNat.val (q p))) ˣ
+  ω_unit p = record {
+    val = X.ω;
+    inv = X.ω_b;
+    val_inv' = in_eq X.ω-mul-ω_b;
+    inv_val' = in_eq X.ω_b-mul-ω;
+  }
+
+  pub ω_unit-coe : (p : ℕ) → (ω_unit p).val ≡ X.ω
+  unfolding ω_unit
+  ω_unit-coe p = refl
+
+  mod _ (p' : ℕ) (h : lucas_lehmer_residue (p' + 2) ≡ 𝟘) where
+    -- The order of `ω` in the unit group is exactly 2^p.
+    pub order-ω : order_of (ω_unit (p' + 2)) ≡ 2 ^ (p' + 2)
+    unfolding ω_unit PNat.val ◌<ᵖ◌
+    order-ω =
+        Nat.eq-Prime-pow_of_dvd_least_Prime-pow {k = p' + 1} Nat.Prime.two
+          (λ o.
+            let e : ℤ↑ {R = X (PNat.val (q (p' + 2)))} (- # 1) ≡ ℤ↑ (# 1) =
+              rw (Int.cast-neg, Int.cast-one)
+                (sym (ω-pow-eq-neg-one p' h)
+                  ∙ sym (Units.val-pow-eq-pow-val (ω_unit (p' + 2)) (2 ^ (p' + 1)))
+                  ∙ ap (λ (u : X (PNat.val (q (p' + 2))) ˣ). u.val)
+                      (order_of-dvd_iff_pow-eq-one.0 o)) in
+            ZMod.neg-one-ne-one ⦃hn = Fact.mk (two-lt-q p')⦄ (
+              rw (Int.cast-neg, Int.cast-one) at
+                (sym (X.fst-int_cast (- # 1)) ∙ ap (λ z. (X.unwrap z).0) e ∙ X.fst-int_cast (# 1))))
+          (order_of-dvd_iff_pow-eq-one.1 (Units.ext
+              (Units.val-pow-eq-pow-val (ω_unit (p' + 2)) (2 ^ (p' + 2)) ∙ ω-pow-eq-one p' h)))
+
+    pub order_ineq : 2 ^ (p' + 2) < PNat.val (q (p' + 2)) ^ₙ 2
+    unfolding q ◌<ᵖ◌
+    order_ineq =
+        let hle : 2 ^ (p' + 2) ≤ Fintype.card (X (PNat.val (q (p' + 2))) ˣ) =
+          rw order-ω at (order_of-le-card-univ {x = ω_unit (p' + 2)}) in
+        lt_of_le_of_lt hle (X.card-Units-lt (Nat.lt_of_succ-lt unfold PNat PNat.val in two-lt-q p'))
+
+pub from LucasLehmer.X use
+    wrap-cast as LucasLehmer-X-wrap-cast, unwrap-cast as LucasLehmer-X-unwrap-cast
+unfoldable pub from LucasLehmer.X use coded as LucasLehmer-X-coded
+pub from LucasLehmer.X use
+    inhabited as LucasLehmer-X-inhabited, decidable_eq as LucasLehmer-X-decidable_eq,
+    has_mul as LucasLehmer-X-has_mul, has_one as LucasLehmer-X-has_one,
+    monoid as LucasLehmer-X-monoid, has_nat_cast as LucasLehmer-X-has_nat_cast,
+    add_group_with_one as LucasLehmer-X-add_group_with_one, ring as LucasLehmer-X-ring,
+    comm_ring as LucasLehmer-X-comm_ring, nontrivial as LucasLehmer-X-nontrivial,
+    char_p as LucasLehmer-X-char_p, fintype as LucasLehmer-X-fintype
+unfoldable pub from LucasLehmer.X use add_comm_group as LucasLehmer-X-add_comm_group
+
+-- **Lucas–Lehmer primality test**: sufficiency direction.
+pub lucas_lehmer_sufficiency : (p : ℕ) (w : 1 < p) → LucasLehmerTest p → Nat.Prime (mersenne p)
+unfolding LucasLehmer.q LucasLehmerTestᵖ PNat.val mersenne
+lucas_lehmer_sufficiency p w h =
+    rw (let a : p ≡ p - 2 + 2 = omega only (nat_arith, w) in a)
+      let w' = rw (let a : p ≡ p - 2 + 2 = omega only (nat_arith, w) in a) at w in
+        Contrapose.contrapose₁
+          (λ a t.
+            let h₁ = LucasLehmer.order_ineq (p - 2) (dec t) in
+            let h₂ = Nat.min_fac-sq-le_self (mersenne-pos.1 (Nat.lt_of_succ-lt w')) a in
+            let h' = lt_of_lt_of_le h₁ h₂ in not-lt_of_ge (Nat.sub-le (2 ^ (p - 2 + 2)) 1) h')
+          (rw (let a : p ≡ p - 2 + 2 = omega only (nat_arith, w) in a) at h)
+
+-- If `2 ^ p - 1` is prime then the Lucas-Lehmer test holds, `s (p - 2) % (2 ^ p - 1) ≡ 𝟘`.
+pub lucas_lehmer_necessity : (p : ℕ) (w : 3 ≤ p) (hp : Nat.Prime (mersenne p)) → LucasLehmerTest p
+unfolding Nat.pow Nat.sub lucas_lehmer_residue mersenne
+lucas_lehmer_necessity p w hp =
+    let e : p - 2 + 2 ≡ p = omega nat_arith in
+    subst (λ n. 3 ≤ n → Nat.Prime (mersenne n) → LucasLehmerTest n) e (go (p - 2)) w hp
+  where
+    go : (p' : ℕ) → 3 ≤ p' + 2 → Nat.Prime (mersenne (p' + 2)) → LucasLehmerTest (p' + 2)
+    go p' w hp =
+        let F : Fact (Nat.Primeᵖ (mersenne (p' + 2))) = Fact.mk hp in
+        let c : ℕ# 2 ^ p' * 4 / 4 ≡ ℕ# 2 ^ p' =
+          mul-div_cancel_right₀ {M₀ = ℕ} (ℕ# 2 ^ p') (OfNat.of_nat-ne-zero {R = ℕ} 4) in
+        let m : mersenne (p' + 2) + 1 ≡ ℕ# 2 ^ p' * 4 =
+          succ-mersenne (p' + 2) ∙ pow-add {M = ℕ} 2 p' 2 in
+        let hexp : (mersenne (p' + 2) + 1) / 4 ≡ ℕ# 2 ^ p' =
+          subst (λ n. n / 4 ≡ ℕ# 2 ^ p') (sym m) c in
+        let d : 4 ∣ mersenne (p' + 2) + 1 =
+          subst (λ n. 4 ∣ n) (sym m) (dvd-mul_left {α = ℕ} 4 (ℕ# 2 ^ p')) in
+        let ne0 : p' + 2 ≢ 0 = omega nat_arith in
+        let ne2 : p' + 2 ≢ 2 = omega nat_arith in
+        let tr : LucasLehmer.X.ω {q = mersenne (p' + 2)} ^ ((mersenne (p' + 2) + 1) / 4)
+              + LucasLehmer.X.ω_b ^ ((mersenne (p' + 2) + 1) / 4)
+            ≡ 𝟘 =
+          LucasLehmer.X.ω-pow-trace ⦃hq = F⦄ ((mersenne-Odd {p = p' + 2}).1 ne0)
+            (legendre_sym-mersenne-three ⦃hp' = F⦄ w
+              (Nat.Prime.Odd-of_ne-two (Nat.Prime.of_mersenne hp) ne2))
+            (legendre_sym-mersenne-two ⦃hp' = F⦄ w) d in
+        let ht : LucasLehmer.X.ω {q = mersenne (p' + 2)} ^ (ℕ# 2 ^ p')
+              + LucasLehmer.X.ω_b ^ (ℕ# 2 ^ p')
+            ≡ 𝟘 =
+          subst (λ n. LucasLehmer.X.ω {q = mersenne (p' + 2)} ^ n + LucasLehmer.X.ω_b ^ n ≡ 𝟘) hexp
+            tr in
+        LucasLehmerTest.fold (
+          LucasLehmer.s_zmod-eq-s p' p'
+          ∙ sym (LucasLehmer.X.fst-int_cast {q = mersenne (p' + 2)} (LucasLehmer.s p'))
+          ∙ ap (λ x. (LucasLehmer.X.unwrap {q = mersenne (p' + 2)} x).0)
+              (LucasLehmer.X.closed_form p' ∙ ht)
+          ∙ LucasLehmer.X.zero-fst)
+
+pub mod LucasLehmer where
+  -- Version of `s_mod` that is `ℕ`-valued. One should have `q ≡ 2 ^ p - 1`.
+  unfoldable pub norm_num_ext-s_mod_nat : (q : ℕ) → ℕ → ℕ
+  norm_num_ext-s_mod_nat q zero = 4 % q
+  norm_num_ext-s_mod_nat q (suc i) = (norm_num_ext-s_mod_nat q i ^ₙ 2 + (q - 2)) % q
+
+  pub norm_num_ext-s_mod_nat-eq-s_mod :
+      (p k : ℕ) (hp : 2 ≤ p) → ↑ℤ (norm_num_ext-s_mod_nat (2 ^ p - 1) k) ≡ s_mod p k
+  unfolding norm_num_ext-s_mod_nat s_mod Nat.pow
+  norm_num_ext-s_mod_nat-eq-s_mod p zero hp =
+      let c : ℕ↑ (2 ^ p - 1) ≡ # 2 ^ p - # 1 =
+        Nat.cast-sub Nat.one-le-two-pow ∙ rw Nat.cast-pow refl in
+      Int.nat_cast-mod 4 (2 ^ p - 1) ∙ ap (λ t. # 4 % t) c
+  norm_num_ext-s_mod_nat-eq-s_mod p (suc k) hp =
+      Int.nat_cast-mod _ _
+      ∙ ap₂ ◌%◌ (n (norm_num_ext-s_mod_nat-eq-s_mod p k hp)) c
+      ∙ sym Int.emod-eq-add_self_emod
     where
-      tm : (n : ℕ)
-          → ◌•◌ ⦃i = Submodule.has_smul⦄
-              (IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ n)
-              (⊤ ⦃topα = Submodule.has_top⦄)
-            ≡ IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ n
-      tm n =
-          Ideal.smul-eq-mul
-            (IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ n)
-            (⊤ ⦃topα = Submodule.has_top⦄)
-          ∙ Ideal.mul-top
-              (IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ n)
+      c : ℕ↑ {R = ℤ} (2 ^ p - 1) ≡ # 2 ^ p - # 1
+      c = Nat.cast-sub Nat.one-le-two-pow ∙ rw Nat.cast-pow refl
 
-      hC : (f : ℕ → ↥ Valuation.integer (ValuativeRel.valuation K)) (n : ℕ)
-          → IsClosed (
-              f n
-              +ᵥ ⟦ IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ n ⟧)
-      hC f n = IsClosed.vadd (IsNoetherianRing.is_closed_ideal _) (f n)
+      n :
+          ℕ↑ (norm_num_ext-s_mod_nat (2 ^ p - 1) k) ≡ s_mod p k
+          → ℕ↑ (norm_num_ext-s_mod_nat (2 ^ p - 1) k ^ₙ 2 + (2 ^ p - 1 - 2))
+            ≡ s_mod p k ^ₙ 2 - # 2 + (# 2 ^ p - # 1)
+      n ih =
+          let h4 : 4 ≤ 2 ^ p = Nat.pow-le-pow_right (dec (omega nat_arith)) hp in
+          let h2 : 2 ≤ 2 ^ p - 1 = dec (omega nat_arith) in
+          let r : s_mod p k ^ₙ 2 + (# 2 ^ p - # 1 - # 2) ≡ s_mod p k ^ₙ 2 - # 2 + (# 2 ^ p - # 1) =
+            by_ring (reify terms) tt in
+          rw (Nat.cast-add {R = ℤ}, Nat.cast-pow {α = ℤ}, Nat.cast-sub {R = ℤ} h2, c, ih) r
 
-      hS : (f : ℕ → ↥ Valuation.integer (ValuativeRel.valuation K))
-          → ((m n : ℕ)
-              → m ≤ n
-              → f m
-                ≡smod⟨ ◌•◌ ⦃i = Submodule.has_smul⦄
-                    (IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ m)
-                    (⊤ ⦃topα = Submodule.has_top⦄) ⟩
-                  f n)
-          → (n : ℕ)
-          → f (n + 1)
-              +ᵥ ⟦ IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K))
-                  ^ (n + 1) ⟧
-            ⊆ f n
-              +ᵥ ⟦ IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ n ⟧
-      hS f hf n =
-          Set.Subset.trans
-            ((Set.vadd-Set-subset-vadd-Set_iff
-                {α = ↥ Valuation.integer (ValuativeRel.valuation K)}).1
-              (Monotone.unfold ⦃oα = PartialOrder-to_preorder ⦃i = Submodule.partial_order⦄⦄
-                (SetLike.coe_mono ⦃oA = PartialOrder-to_preorder ⦃i = Submodule.partial_order⦄⦄
-                  ⦃clAB = mathlib.Basic.SetLike.Basic.is_concrete_le (Ideal
-                      (↥ Valuation.integer (ValuativeRel.valuation K)))⦄)
-                _ _ (Ideal.pow-le-pow_right (Nat.le-succ n))))
-            (Submodule.vadd-Set-subset-vadd-Set_iff.1 (SModEq.symm
-                (rw (tm n) at (hf n (n + 1) (Nat.le-succ n)))))
+  unfoldable pub norm_num_ext-s_mod_nat_tr-go : (q : ℕ) → ℕ → ℕ → ℕ
+  norm_num_ext-s_mod_nat_tr-go q zero acc = acc
+  norm_num_ext-s_mod_nat_tr-go q (suc n') acc =
+      norm_num_ext-s_mod_nat_tr-go q n' ((acc ^ₙ 2 + (q - 2)) % q)
 
-      fin :
-          (f : ℕ → ↥ Valuation.integer (ValuativeRel.valuation K))
-          (L : ↥ Valuation.integer (ValuativeRel.valuation K)) (n : ℕ)
-          → L ∈ f n
-              +ᵥ ⟦ IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ n ⟧
-          → El (
-              f n
-              ≡smodᵖ⟨ ◌•◌ ⦃i = Submodule.has_smul⦄
-                  (IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ n)
-                  (⊤ ⦃topα = Submodule.has_top⦄) ⟩
-                L)
-      fin f L n hL = obtain ((Set.mem-vadd-Set {a = f n}).0 hL) λ y hy. rw (tm n) (
-          SModEq.symm (SModEq.sub-mem.1 (
-            subst
-              (λ z.
-                z - f n
-                ∈ IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K)) ^ n)
-              hy.1
-              (subst
-                (λ z.
-                  z ∈ IsLocalRing.maximal_ideal (↥ Valuation.integer (ValuativeRel.valuation K))
-                    ^ n)
-                (sym (ap (λ z. z - f n) (vadd-eq-add (f n) y) ∙ add-sub_cancel_left (f n) y))
-                (SetLike.mem-coe.0 hy.0)))))
+  -- Version of `norm_num_ext-s_mod_nat`.
+  unfoldable pub norm_num_ext-s_mod_nat_tr : (q k : ℕ) → ℕ
+  norm_num_ext-s_mod_nat_tr q k = norm_num_ext-s_mod_nat_tr-go q k (4 % q)
 
-pub from IsNonarchimedeanLocalField use
-    is_topological_division_ring as IsNonarchimedeanLocalField-is_topological_division_ring,
-    compact_space_subtype_mem as IsNonarchimedeanLocalField-compact_space_subtype_mem,
-    compatible_value_group_with_zero_v as IsNonarchimedeanLocalField-compatible_value_group_with_zero_v,
-    is_discrete_valuation_ring_subtype_mem as IsNonarchimedeanLocalField-is_discrete_valuation_ring_subtype_mem,
-    is_cyclic_units_value_group_with_zero as IsNonarchimedeanLocalField-is_cyclic_units_value_group_with_zero,
-    is_discrete as IsNonarchimedeanLocalField-is_discrete,
-    is_rank_le_one as IsNonarchimedeanLocalField-is_rank_le_one,
-    finite_residue_field as IsNonarchimedeanLocalField-finite_residue_field,
-    complete_space as IsNonarchimedeanLocalField-complete_space,
-    complete_space_subtype_mem as IsNonarchimedeanLocalField-complete_space_subtype_mem,
-    is_adic_complete_subtype_mem as IsNonarchimedeanLocalField-is_adic_complete_subtype_mem
+  -- Generalization of `norm_num_ext-s_mod_nat` with arbitrary base case, useful for
+  -- proving `norm_num_ext-s_mod_nat_tr` and `norm_num_ext-s_mod_nat` agree.
+  unfoldable pub norm_num_ext-s_mod_nat_aux : (b q : ℕ) → ℕ → ℕ
+  norm_num_ext-s_mod_nat_aux b q zero = b
+  norm_num_ext-s_mod_nat_aux b q (suc i) = (norm_num_ext-s_mod_nat_aux b q i ^ₙ 2 + (q - 2)) % q
+
+  pub norm_num_ext-s_mod_nat_aux-eq :
+      (q k : ℕ) → norm_num_ext-s_mod_nat_aux (4 % q) q k ≡ norm_num_ext-s_mod_nat q k
+  unfolding norm_num_ext-s_mod_nat norm_num_ext-s_mod_nat_aux
+  norm_num_ext-s_mod_nat_aux-eq q k = refl
+
+  norm_num_ext-s_mod_nat_tr-eq-s_mod_nat-helper :
+      (b q k : ℕ) → norm_num_ext-s_mod_nat_tr-go q k b ≡ norm_num_ext-s_mod_nat_aux b q k
+  unfolding norm_num_ext-s_mod_nat_aux norm_num_ext-s_mod_nat_tr-go
+  norm_num_ext-s_mod_nat_tr-eq-s_mod_nat-helper b q k = go k b
+    where
+      g : (b k : ℕ)
+          → norm_num_ext-s_mod_nat_aux ((b ^ₙ 2 + (q - 2)) % q) q k
+            ≡ norm_num_ext-s_mod_nat_aux b q (suc k)
+      g b zero = refl
+      g b (suc k) = ap (λ z. (z ^ₙ 2 + (q - 2)) % q) (g b k)
+
+      go : (k b : ℕ) → norm_num_ext-s_mod_nat_tr-go q k b ≡ norm_num_ext-s_mod_nat_aux b q k
+      go zero b = refl
+      go (suc k) b = go k ((b ^ₙ 2 + (q - 2)) % q) ∙ g b k
+
+  pub norm_num_ext-s_mod_nat_tr-eq-s_mod_nat :
+      (q i : ℕ) → norm_num_ext-s_mod_nat_tr q i ≡ norm_num_ext-s_mod_nat q i
+  unfolding norm_num_ext-s_mod_nat_tr norm_num_ext-s_mod_nat_tr-go
+  norm_num_ext-s_mod_nat_tr-eq-s_mod_nat q i =
+      norm_num_ext-s_mod_nat_tr-eq-s_mod_nat-helper _ q i ∙ norm_num_ext-s_mod_nat_aux-eq q i
+
+  residue-eq-zero_iff_s_mod-eq-zeroᵖ :
+      (p : ℕ) (w : 1 < p) → lucas_lehmer_residue p ≡ᵖ 𝟘 ≡ s_mod p (p - 2) ≡ᵖ # 0
+  residue-eq-zero_iff_s_mod-eq-zeroᵖ p w = eqv (residue-eq-zero_iff_s_mod-eq-zero p w)
+
+  mod _ (p : ℕ) (hp : Nat.blt 1 p ≡ true) where
+    pub norm_num_ext-test_true_helper :
+        (h : norm_num_ext-s_mod_nat_tr (2 ^ p - 1) (p - 2) ≡ 0) → LucasLehmerTest p
+    unfolding LucasLehmerTestᵖ ◌<ᵖ◌ ◌≤ᵖ◌
+    norm_num_ext-test_true_helper h =
+        let w = rw Nat.blt-eq at (enc hp) in
+        rw (residue-eq-zero_iff_s_mod-eq-zeroᵖ _ w, ← norm_num_ext-s_mod_nat-eq-s_mod _ _ w,
+            ← norm_num_ext-s_mod_nat_tr-eq-s_mod_nat, h)
+          in_refl
+
+    pub norm_num_ext-test_false_helper :
+        (h : Nat.ble 1 (norm_num_ext-s_mod_nat_tr (2 ^ p - 1) (p - 2)) ≡ true) → ¬ LucasLehmerTest p
+    unfolding ◌<ᵖ◌ ◌≤ᵖ◌
+    norm_num_ext-test_false_helper h t =
+        let hp' : 1 < p = dec (rw Nat.blt-eq at (enc hp)) in
+        let hp2 : 2 ≤ p = hp' in
+        let e : norm_num_ext-s_mod_nat_tr (2 ^ p - 1) (p - 2) ≡ 0 =
+          rw norm_num_ext-s_mod_nat_tr-eq-s_mod_nat (
+            Int.nat_cast-eq-zero.0 (
+              norm_num_ext-s_mod_nat-eq-s_mod p (p - 2) hp2
+              ∙ (residue-eq-zero_iff_s_mod-eq-zero p hp').0 unfold LucasLehmerTestᵖ in dec t)) in
+        subst (λ b. elim b as (λ _. Type 0) [ false ↦ Unit {0} | true ↦ ⊥ ]) (rw e at h) tt
+
+  pub norm_num_ext-IsNat-LucasLehmerTest :
+      {p np : ℕ} → NormNum.IsNat p np → LucasLehmerTest np → LucasLehmerTest p
+  norm_num_ext-IsNat-LucasLehmerTest h₁ h₂ = rw (out_eq h₁.out') h₂
+
+  pub norm_num_ext-IsNat-not-LucasLehmerTest :
+      {p np : ℕ} → NormNum.IsNat p np → ¬ LucasLehmerTest np → ¬ LucasLehmerTest p
+  norm_num_ext-IsNat-not-LucasLehmerTest h₁ h₂ = rw (out_eq h₁.out') h₂
+
+pub ModEq-mersenne : (n k : ℕ) → k ≡mod⟨ 2 ^ n - 1 ⟩ k / 2 ^ n + k % 2 ^ n
+ModEq-mersenne n k =
+    rw (← let a : 1 * (k / 2 ^ n) + k % 2 ^ n ≡ k / 2 ^ n + k % 2 ^ n = rw (one-mul _) in a) (
+      rw Nat.div-add-mod at (
+        Nat.ModEq.add_right (k % 2 ^ n) (
+          Nat.ModEq.mul_right (k / 2 ^ n)
+            (Nat.mod_eq-sub (Nat.succ-le_of_lt (pow-pos zero-lt-two n))))))
+
+-- ── rulesets
+pub ruleset simps = (succ-mersenne, mersenne-zero, LucasLehmer.X.add-snd, mersenne-lt-mersenne,
+    mersenne-pos, LucasLehmer.X.fst-int_cast, LucasLehmer.X.one-add-α-sq, LucasLehmer.X.α-sq,
+    mersenne-Odd, LucasLehmer.X.zero-fst, LucasLehmer.X.one-fst, LucasLehmer.X.mul-fst,
+    one-lt-mersenne, LucasLehmer.X.neg-fst, LucasLehmer.X.of_nat-fst, mersenne-le-mersenne,
+    LucasLehmer.X.add-fst, LucasLehmer.X.fst-nat_cast, LucasLehmer.ω_unit-coe,
+    LucasLehmer.X.neg-snd, LucasLehmer.X.zero-snd, LucasLehmer.X.snd-int_cast,
+    LucasLehmer.X.one-snd, LucasLehmer.X.snd-nat_cast, LucasLehmer.X.of_nat-snd,
+    LucasLehmer.X.mul-snd)
+
+pub ruleset gcongr = (mersenne-lt-mersenne-gcongr, mersenne-le-mersenne-gcongr)
+
+pub ruleset grw_rules = (mersenne-le-mersenne-gcongr)

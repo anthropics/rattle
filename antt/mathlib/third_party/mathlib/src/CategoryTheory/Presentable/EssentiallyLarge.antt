@@ -1,166 +1,200 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- Copyright (c) 2025 Andrew Yang. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
+-- Authors: Andrew Yang
 -- Modified by Anthropic, 2026-12-13
 --
--- # Accessible categories are essentially large
+-- # Finitely Presentable Objects
 --
--- If a category `C` satisfies `HasCardinalFilteredGenerator C κ` for `κ : Cardinal {μ}`
--- (e.g. it is locally `κ`-presentable or `κ`-accessible),
--- then `C` is equivalent to a `μ`-large category, i.e. a category whose type
--- of objects is in `Type (μ + 1)` and whose types of morphisms are in `Type μ`.
+-- We define finitely presentable objects as a synonym for `ℵ₀`-presentable objects,
+-- and link this definition with the preservation of filtered colimits.
 
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Cat.Cat
-from mathlib.CategoryTheory.ConcreteCategory.Bundled use Bundled-α
-from mathlib.CategoryTheory.EssentiallySmall use
-    LocallySmall, SmallModel, SmallModel-coded, equiv_small_model, small_category_small_model
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.Cones.Cocone
-use mathlib.CategoryTheory.Limits.HasLimits.HasColimit
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+use mathlib.Basic.FunLike.Basic.DFunLike
+from mathlib.CategoryTheory.Comma.Over.Basic use Under-category, Underᶜ
+use mathlib.CategoryTheory.Comma.Over.Basic.Under
+from mathlib.CategoryTheory.Filtered.Basic use IsFiltered, IsFiltered-to_is_filtered_or_empty
+use mathlib.CategoryTheory.Filtered.Basic.IsFiltered
+from mathlib.CategoryTheory.Limits.Filtered use HasFilteredColimits, HasFilteredColimitsOfSize
+use mathlib.CategoryTheory.Limits.Filtered.HasFilteredColimitsOfSize
+from mathlib.CategoryTheory.Limits.Preserves.Filtered use
+    PreservesFilteredColimits, PreservesFilteredColimitsOfSize,
+    PreservesFilteredColimitsOfSize-preserves_filtered_colimits
+use mathlib.CategoryTheory.Limits.Preserves.Filtered.PreservesFilteredColimitsOfSize
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
 from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.CategoryTheory.ObjectProperty.Small use
-    ObjectProperty-EssentiallySmall-encodes, ObjectProperty-EssentiallySmall-mere,
-    ObjectProperty-FullSubcategory-essentially_small, ObjectProperty-small,
-    exists_Equivalence_iff_of_LocallySmall
-from mathlib.CategoryTheory.Presentable.CardinalFilteredPresentation use
-    HasCardinalFilteredGenerator
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top, Prop-boolean_algebra
+from mathlib.CategoryTheory.Presentable.Basic use
+    Functor-IsCardinalAccessible-encodes, HasCardinalFilteredColimits, IsCardinalPresentableᵖ,
+    is_cardinal_presentable
+use mathlib.CategoryTheory.Presentable.Basic.HasCardinalFilteredColimits
+use mathlib.CategoryTheory.Presentable.IsCardinalFiltered.IsCardinalFiltered
+from mathlib.CategoryTheory.Yoneda use coyoneda
+from mathlib.Instances.Parts.Category use basics, categories
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Nonempty, U, U-coded, coded_along, dec, in_all, in_ex,
-    obtain₂, obtain₃, prf, refl, Π_encodes, Σ_coded, Ω_coded, ∃₂, ◌≤ᵖ◌
-from mathlib.Prelude.Basic use Fact, Pi-has_top, ⊤
+    Coded, ap, dec, in_eq, in_refl, obtain₂, refl, witness₂, Ω, ⇓, ∃₂, ∃₃, ◌↔◌, ◌≡◌
+from mathlib.Prelude.Basic use ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-coded, Category-to_category_struct, FullSubcategoryᶜ, Functor-category,
-    Functor-coded, HasColimit, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, SmallCategory, colimit, colimit-is_colimit, 𝟭, ⌜◌⌝ₛ, ◌ˢᵗ,
-    ◌≅ᶠ◌, ◌≌◌, ◌⋙◌, ◌⥤◌
-from mathlib.SetTheory.Cardinal.Defs use Cardinal
+    Category, CategoryStruct-comp, Cocone, IsColimit, PreservesColimitsOfShape-preserves_colimit,
+    SmallCategory, is_colimit_of_preserves, types, ◌$₁◌, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌
+from mathlib.SetTheory.Cardinal.Defs use ℵ₀
 use mathlib.SetTheory.Cardinal.Regular.Cardinal
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, right_unitor
-  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left, iso_whisker_right
-  unfoldable pub from mathlib.CategoryTheory.Category.Cat.Functor use
-      cast_from_cat_of, cast_to_cat_of
-pub mod HasCardinalFilteredGenerator where
-  pub from mathlib.CategoryTheory.Presentable.CardinalFilteredPresentation.HasCardinalFilteredGenerator use
-      exists_generator
-mod Nonempty where
-  pub from mathlib.Base.Exact.Aliases.Nonempty use cases_on
-  pub from mathlib.Base.Primitives.Nonempty use intro
+
+pub mod Functor where
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Presentable.Basic.Functor use
+      IsCardinalAccessible, IsCardinalAccessibleᵖ
+
+  pub mod IsCardinalAccessible where
+    pub from mathlib.CategoryTheory.Presentable.Basic.Functor.IsCardinalAccessible use mk
 
 pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.Basic.ObjectProperty use of_obj, of_obj-mk
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use lift, ι
-  pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty use EssentiallySmall, small
-  pub from mathlib.CategoryTheory.Presentable.CardinalFilteredPresentation.ObjectProperty use
-      IsCardinalFilteredGenerator
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      iso_closure
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty use
-      colimits_of_shape
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+      FullSubcategory, ι
 
-  pub mod ColimitOfShape where
-    pub from mathlib.CategoryTheory.ObjectProperty.ColimitsOfShape.ObjectProperty.ColimitOfShape use
-        prop_diag-obj
+mod Types where
+  pub from mathlib.CategoryTheory.Limits.Types.Colimits.Types use JointlySurjective-of_IsColimit
 
-  pub mod EssentiallySmall where
-    pub from mathlib.CategoryTheory.ObjectProperty.Small.ObjectProperty.EssentiallySmall use mk
+  pub mod FilteredColimit where
+    pub from mathlib.CategoryTheory.Limits.Types.Filtered.Types.FilteredColimit use IsColimit-eq_iff
 
-  pub mod IsCardinalFilteredGenerator where
-    pub from mathlib.CategoryTheory.Presentable.CardinalFilteredPresentation.ObjectProperty.IsCardinalFilteredGenerator use
-        exists_colimits_of_shape
+pub mod Functor where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
+    abbrev pub IsFinitelyAccessibleᵖ {ℓ₅} : (F : 𝒞 ⥤ 𝒟) → Ω
+    IsFinitelyAccessibleᵖ F = IsCardinalAccessibleᵖ F ℵ₀ ⦃hκ = Cardinal.Fact-IsRegular-aleph0 {ℓ₅}⦄
+
+    -- A functor `F : 𝒞 ⥤ 𝒟` is finitely accessible if it is `ℵ₀`-accessible.
+    -- Equivalently, it preserves all filtered colimits.
+    -- See `Functor.IsFinitelyAccessible.iff_PreservesFilteredColimits`.
+    abbrev pub IsFinitelyAccessible {ℓ₅} : (F : 𝒞 ⥤ 𝒟) → Type (ℓ₁ ⊔ ℓ₂ ⊔ (ℓ₅ + 1))
+    IsFinitelyAccessible F = IsCardinalAccessible F ℵ₀ ⦃hκ = Cardinal.Fact-IsRegular-aleph0⦄
+
+    pub IsFinitelyAccessible_iff_PreservesFilteredColimitsOfSize {ℓ₅} : {F : 𝒞 ⥤ 𝒟}
+        → IsFinitelyAccessible {ℓ₅} F ↔ PreservesFilteredColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₅} F
+    IsFinitelyAccessible_iff_PreservesFilteredColimitsOfSize =
+        (λ h. PreservesFilteredColimitsOfSize.mk λ J i H.
+            h.preserves_colimit_of_shape' J i
+              ((IsCardinalFiltered.aleph0_iff J.carrier ⦃cJ = J.coded⦄ ⦃𝒥 = _⦄).1 H),
+          λ h. IsCardinalAccessible.mk ⦃hκ = _⦄ λ J i H.
+            h.preserves_filtered_colimits J i
+              ((IsCardinalFiltered.aleph0_iff J.carrier ⦃cJ = J.coded⦄ ⦃𝒥 = _⦄).0 H))
+
+  pub mod IsFinitelyAccessible where
+    pub iff_PreservesFilteredColimits {ℓ κ μ ν} :
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        → IsFinitelyAccessible {ℓ, κ, μ, ν, ν} F ↔ PreservesFilteredColimits F
+    iff_PreservesFilteredColimits = IsFinitelyAccessible_iff_PreservesFilteredColimitsOfSize
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C) where
+  abbrev pub IsFinitelyPresentableᵖ {μ} : Ω
+  IsFinitelyPresentableᵖ = IsCardinalPresentableᵖ 𝒞 X ℵ₀ ⦃hκ = Cardinal.Fact-IsRegular-aleph0 {μ}⦄
+
+  -- An object `X` is finitely presentable if Hom(X, -) preserves all filtered colimits.
+  abbrev pub IsFinitelyPresentable {μ} : Type (ℓ ⊔ κ ⊔ (μ + 1))
+  IsFinitelyPresentable =
+      Functor.IsCardinalAccessible ⦃𝒞 = 𝒞⦄ ((coyoneda 𝒞).obj (record { unop = X })) ℵ₀
+        ⦃hκ = Cardinal.Fact-IsRegular-aleph0⦄
 
 pub mod ObjectProperty where
-  pub mod IsCardinalFilteredGenerator where
-    pub essentially_large-top {ℓ₁ ℓ₂ ℓ₃} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ ⦃lsC : LocallySmall {ℓ₁, ℓ₂, ℓ₃} 𝒞⦄
-        {κ : Cardinal {ℓ₃}} ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ {P : ObjectProperty (𝒞 ˢᵗ)}
-        ⦃esP : EssentiallySmall {ℓ₁, ℓ₂, ℓ₃} 𝒞 P⦄ (hP : IsCardinalFilteredGenerator 𝒞 P κ)
-        → EssentiallySmall {ℓ₁, ℓ₂, ℓ₃ + 1} 𝒞 ⊤
-    unfolding colimits_of_shape iso_closure
-    essentially_large-top {C} ⦃𝒞⦄ {P} hP = EssentiallySmall.mk (
-        in_ex (of_obj (𝒞 ˢᵗ) φ) (
-          in_ex (prf (small ⦃cι = cι⦄ φ ⦃smallι = mathlib.Logic.Small.Defs.small_self ι ⦃cα = cι⦄⦄))
-            unfold ◌≤ᵖ◌ in in_all λ X. in_all λ _. main X))
-      where
-        e :
-            ◌≌◌ {ℓ₁, ℓ₃, ℓ₂, ℓ₃}
-              (FullSubcategoryᶜ 𝒞 P)
-              ⌜ SmallModel {ℓ₁, ℓ₂, ℓ₃} (FullSubcategoryᶜ 𝒞 P) ⌝ₛ
-        e = equiv_small_model (FullSubcategoryᶜ 𝒞 P)
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+    -- `IsFinitelyPresentable` as an `ObjectProperty` on `C`. This is sometimes called "compact".
+    unfoldable pub is_finitely_presentable {κ μ} : (𝒞 : Category {ℓ, κ} C) → ObjectProperty (𝒞 ˢᵗ)
+    is_finitely_presentable 𝒞 = IsFinitelyPresentableᵖ {ℓ, κ, μ} 𝒞
 
-        ι : Type (ℓ₃ + 1)
-        ι =
-            (J : U {ℓ₃}) × let instance cJ = J.coded in
-              (x : SmallCategory J.carrier) × ((F : x
-                  ⥤ ⌜ SmallModel {ℓ₁, ℓ₂, ℓ₃} (FullSubcategoryᶜ 𝒞 P) ⌝ₛ)
-                × HasColimit ⦃𝒥 = x⦄ (F ⋙ e.inverse ⋙ ObjectProperty.ι 𝒞 P))
+    pub is_finitely_presentable-eq-is_cardinal_presentable {κ μ} : ⦃𝒞 : Category {ℓ, κ} C⦄
+        → is_finitely_presentable {κ, μ} 𝒞
+          ≡ is_cardinal_presentable {ℓ, κ, μ} 𝒞 ℵ₀ ⦃hκ = Cardinal.Fact-IsRegular-aleph0⦄
+    unfolding is_finitely_presentable
+    is_finitely_presentable-eq-is_cardinal_presentable = refl
 
-        cι : Coded ι
-        cι =
-            Σ_coded ⦃a = U-coded⦄
-              ⦃b = λ J.
-                let instance cJ = J.coded in
-                Σ_coded ⦃a = Category.coded ⦃c_obj = J.coded⦄⦄
-                  ⦃b = λ x.
-                    let instance ix = x in
-                    Σ_coded
-                      ⦃a = coded_along
-                        {B = Cat.Hom (Cat.of x)
-                          (Cat.of ⌜ SmallModel {ℓ₁, ℓ₂, ℓ₃} (FullSubcategoryᶜ 𝒞 P) ⌝ₛ)}
-                        (λ F. Cat.Hom.of_functor (Functor.cast_to_cat_of F))
-                        (λ h. Functor.cast_from_cat_of h.to_functor)
-                        (λ _.
-                          unfold Bundled-α Functor.cast_from_cat_of Functor.cast_to_cat_of in refl)
-                        ((Cat.quiver {ℓ₃, ℓ₃}).Hom (Cat.of x)
-                          (Cat.of ⌜ SmallModel {ℓ₁, ℓ₂, ℓ₃} (FullSubcategoryᶜ 𝒞 P) ⌝ₛ)).coded⦄
-                      ⦃b = λ F.
-                        coded_along {A = HasColimit (F ⋙ e.inverse ⋙ ObjectProperty.ι 𝒞 P)}
-                          (λ h. h.exists_colimit') HasColimit.mk' (λ _. refl) El-coded⦄⦄⦄
+pub mod MorphismProperty where
+  -- A morphism `f : X ⟶ Y` is finitely presentable if it is so as an object of `Under X`.
+  unfoldable pub is_finitely_presentable {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → MorphismProperty (𝒞 ˢᵗ)
+  is_finitely_presentable 𝒞 =
+      let instance i𝒞 = 𝒞 in
+      λ x _ f. ObjectProperty.is_finitely_presentable {ℓ ⊔ κ, κ, μ} (Underᶜ 𝒞 x) (Under.mk f)
 
-        φ : ι → C
-        φ (J, (x, (F, h))) =
-            let instance cJ = J.coded in
-            let instance ix = x in colimit (F ⋙ e.inverse ⋙ ObjectProperty.ι 𝒞 P) ⦃colF = h⦄
+pub mod IsFinitelyPresentable where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} where
+    pub iff_PreservesFilteredColimitsOfSize {μ} :
+        IsFinitelyPresentable {ℓ, κ, μ} 𝒞 X
+        ↔ PreservesFilteredColimitsOfSize {ℓ, κ, κ + 1, κ, μ, μ} ((coyoneda 𝒞).obj (X ᵒᵖ₀))
+    iff_PreservesFilteredColimitsOfSize =
+        Functor.IsFinitelyAccessible_iff_PreservesFilteredColimitsOfSize
 
-        main : (X : C) → El (iso_closure 𝒞 (of_obj (𝒞 ˢᵗ) φ) X)
-        main X = obtain₃ (exists_colimits_of_shape hP X) λ J x _ hc.
-            Nonempty.cases_on {motive = λ _. iso_closure 𝒞 (of_obj (𝒞 ˢᵗ) φ) X} hc λ p.
-              let instance cJ = J.coded in
-              let instance ix = x in
-              let I = ObjectProperty.ι 𝒞 P in
-              let G = lift P p.diag (ColimitOfShape.prop_diag-obj p) in
-              let iso : (G ⋙ e.functor) ⋙ e.inverse ⋙ I ≅ᶠ p.diag =
-                Iso.trans (Functor.associator G e.functor (e.inverse ⋙ I)) (
-                  Iso.trans
-                    (Functor.iso_whisker_left G (
-                      Iso.trans (Iso.symm (Functor.associator e.functor e.inverse I))
-                        (Functor.iso_whisker_right (Iso.symm e.unit_iso) I)))
-                    (Iso.trans (Iso.symm (Functor.associator G (𝟭 _) I))
-                      (Functor.iso_whisker_right (Functor.right_unitor G) I))) in
-              let hd : HasColimit p.diag = HasColimit.mk' (Nonempty.intro
-                  (record { cocone = Cocone.mk X p.ι; is_colimit = p.is_colimit })) in
-              let hc = HasColimit.of_iso ⦃colF = hd⦄ iso in
-              let i : ι = (J, (x, (G ⋙ e.functor, hc))) in
-              in_ex (φ i) (
-                in_ex (of_obj-mk i) (
-                  Nonempty.intro (
-                    IsColimit.cocone_point_unique_up_to_iso
-                      (Equiv.inv_fun (IsColimit.precompose_hom_equiv iso (Cocone.mk X p.ι))
-                        p.is_colimit)
-                      (colimit-is_colimit _ ⦃colF = hc⦄))))
+    pub iff_PreservesFilteredColimits :
+        IsFinitelyPresentable {ℓ, κ, κ} 𝒞 X ↔ PreservesFilteredColimits ((coyoneda 𝒞).obj (X ᵒᵖ₀))
+    iff_PreservesFilteredColimits = Functor.IsFinitelyAccessible_iff_PreservesFilteredColimitsOfSize
 
-pub mod HasCardinalFilteredGenerator where
-  pub exists_Equivalence {ℓ₁ ℓ₂ ℓ₃} :
-      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (κ : Cardinal {ℓ₃})
-      ⦃hκ : Fact (Cardinal.IsRegularᵖ κ)⦄ ⦃cfgCκ : HasCardinalFilteredGenerator 𝒞 κ⦄
-      → ∃₂ λ (J : U {ℓ₃ + 1}) (x : Category {ℓ₃ + 1, ℓ₃} J.carrier).
-        Nonempty (◌≌◌ ⦃cD = J.coded⦄ 𝒞 x)
-  exists_Equivalence C ⦃𝒞⦄ κ ⦃cfgCκ⦄ =
-      let instance icfgCκ = cfgCκ.to_locally_small in
-      (exists_Equivalence_iff_of_LocallySmall).1 (
-        obtain₂ (exists_generator C κ)
-          λ P w. ObjectProperty.IsCardinalFilteredGenerator.essentially_large-top ⦃esP = dec w⦄)
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  instance pub preserves_filtered_colimits_of_size_coyoneda {μ} :
+      (X : C) ⦃fpX : IsFinitelyPresentable {ℓ, κ, μ} 𝒞 X⦄
+      → PreservesFilteredColimitsOfSize {ℓ, κ, κ + 1, κ, μ, μ} ((coyoneda 𝒞).obj (X ᵒᵖ₀))
+  preserves_filtered_colimits_of_size_coyoneda X ⦃fpX⦄ =
+      IsFinitelyPresentable.iff_PreservesFilteredColimitsOfSize.0 fpX
+
+  pub is_finitely_presentable_ι {μ} :
+      (X : ObjectProperty.FullSubcategory 𝒞 (ObjectProperty.is_finitely_presentable {ℓ, κ, μ} 𝒞))
+      → IsFinitelyPresentable {ℓ, κ, μ} 𝒞
+          ((ObjectProperty.ι 𝒞 (ObjectProperty.is_finitely_presentable {ℓ, κ, μ} 𝒞)).obj X)
+  unfolding ObjectProperty.is_finitely_presentable
+  is_finitely_presentable_ι X = dec X.property'
+
+pub mod IsFinitelyPresentable where
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+      ⦃𝒥 : SmallCategory J⦄ ⦃filJ : IsFiltered 𝒥⦄ {D : 𝒥 ⥤ 𝒞} {c : Cocone D} (hc : IsColimit c)
+      {X : C} ⦃fpX : IsFinitelyPresentable {ℓ, κ, μ} 𝒞 X⦄ where
+    pub exists_hom_of_IsColimit :
+        (f : X ⟶⟨ 𝒞 ⟩ c.pt) → ∃₂ λ (j : J) (p : X ⟶⟨ 𝒞 ⟩ D.obj j). p ≫ (⇓ c.ι).app j ≡ f
+    unfolding DFunLike.coe
+    exists_hom_of_IsColimit f =
+        Types.JointlySurjective-of_IsColimit (is_colimit_of_preserves ((coyoneda 𝒞).obj (X ᵒᵖ₀)) hc)
+          f
+
+    pub exists_eq_of_IsColimit :
+        {i j : J} (f : X ⟶⟨ 𝒞 ⟩ D.obj i) (g : X ⟶⟨ 𝒞 ⟩ D.obj j)
+        (h : f ≫ (⇓ c.ι).app i ≡ g ≫ (⇓ c.ι).app j)
+        → ∃₃ λ (k : J) (u : i ⟶⟨ 𝒥 ⟩ k) (v : j ⟶⟨ 𝒥 ⟩ k). f ≫ D $₁ u ≡ g ≫ D $₁ v
+    unfolding DFunLike.coe
+    exists_eq_of_IsColimit f g h =
+        (Types.FilteredColimit.IsColimit-eq_iff _
+            (is_colimit_of_preserves ((coyoneda 𝒞).obj (X ᵒᵖ₀)) hc)).0
+          h
+
+  pub exists_hom_of_IsColimit-Under {ℓ κ μ} :
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Type μ} ⦃cJ : Coded J⦄
+      ⦃𝒥 : SmallCategory J⦄ ⦃filJ : IsFiltered 𝒥⦄ {D : 𝒥 ⥤ 𝒞} {c : Cocone D} (hc : IsColimit c)
+      {X A : C} (p : X ⟶⟨ 𝒞 ⟩ A) (s : (Functor.const 𝒥 𝒞).obj X ⟹ D)
+      ⦃fpp : IsFinitelyPresentable {ℓ ⊔ κ, κ, μ} (Underᶜ 𝒞 X) (Under.mk p)⦄ (f : A ⟶⟨ 𝒞 ⟩ c.pt)
+      (h : (j : J) → (⇓ s).app j ≫ (⇓ c.ι).app j ≡ p ≫ f)
+      → ∃₂ λ (j : J) (q : A ⟶⟨ 𝒞 ⟩ D.obj j). p ≫ q ≡ (⇓ s).app j × q ≫ (⇓ c.ι).app j ≡ f
+  unfolding CategoryStruct-comp
+  exists_hom_of_IsColimit-Under ⦃𝒥⦄ {D} {c} hc p s f h =
+      obtain₂
+        (exists_hom_of_IsColimit
+          (Under.is_colimit_lift_cocone ⦃neJ = IsFiltered.nonempty ⦃𝒞 = 𝒥⦄⦄ D s c (p ≫ f)
+            (λ j. in_eq (h j)) hc)
+          (Under.hom_mk f in_refl))
+        λ j q hq. witness₂ j (Under.Hom.right q) (Under.w q, ap Under.Hom.right hq)
+
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  pub HasCardinalFilteredColimits_iff_HasFilteredColimitsOfSize {μ} :
+      HasCardinalFilteredColimits {ℓ, κ, μ} 𝒞 ℵ₀ ⦃hκ = Cardinal.Fact-IsRegular-aleph0⦄
+      ↔ HasFilteredColimitsOfSize {ℓ, κ, μ, μ} 𝒞
+  HasCardinalFilteredColimits_iff_HasFilteredColimitsOfSize =
+      let instance i = Cardinal.Fact-IsRegular-aleph0 {μ} in
+      (λ h. HasFilteredColimitsOfSize.mk λ J c k.
+          h.has_colimits_of_shape' J c
+            ((IsCardinalFiltered.aleph0_iff J.carrier ⦃cJ = J.coded⦄ ⦃𝒥 = c⦄).1 k),
+        λ h. HasCardinalFilteredColimits.mk λ J c k.
+          h.HasColimitsOfShape' J c
+            ((IsCardinalFiltered.aleph0_iff J.carrier ⦃cJ = J.coded⦄ ⦃𝒥 = c⦄).0 k))
+
+  pub HasCardinalFilteredColimits_iff_HasFilteredColimits :
+      HasCardinalFilteredColimits {ℓ, κ, κ} 𝒞 ℵ₀ ⦃hκ = Cardinal.Fact-IsRegular-aleph0⦄
+      ↔ HasFilteredColimits 𝒞
+  HasCardinalFilteredColimits_iff_HasFilteredColimits =
+      HasCardinalFilteredColimits_iff_HasFilteredColimitsOfSize
+
+-- ── rulesets
+pub ruleset unmarked = (is_finitely_presentable_ι)

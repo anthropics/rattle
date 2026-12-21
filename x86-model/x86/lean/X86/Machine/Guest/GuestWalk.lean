@@ -2,164 +2,148 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Machine.Tlb
-public import X86.Machine.Guest.NestedWalk
+public import X86.Machine.Walk
 
-/-! Walks of a guest's own tables: whose they are, and what they need of the second table. -/
+/-! The entries of the second page table, and whose they are. SDM 3C 31.3.2, APM 2 15.25.5. -/
 
 @[expose] public section
 namespace X86
 
-/-- What a guest's walk is filed under, with the mode it was made in. -/
-structure WalkOwner where
-  asid : Bits 32
-  eptRoot : Option PAddr
-  /-- There is a second table. -/
-  nested : Bool
-  /-- The top level, or nothing if paging was off. -/
-  mode : Option PageLevel
-  /-- The page of the interrupt controller, without a second table. -/
-  apicPage : Option ApicPage
+/-- What a cached lookup is filed under, with the controls it was made under. -/
+inductive NestedOwner
+  | ept (root : PAddr) (controls : EptControls)
+  | npt (asid : Bits 32) (controls : NptControls) (host : HostPaging)
   deriving DecidableEq
 
-/-- An access that a lookup makes through the second table, and whether it is the last. -/
-structure NestedAccess where
-  target : GuestAccess
-  final : Bool
+/-- The registers as the host's paging sees them. -/
+def HostPaging.view (h : HostPaging) (r : Paging) : Paging :=
+  { r with
+    cr0.pg := true, cr0.cd := h.cd, pat := h.pat
+    cr4 := { r.cr4 with la57 := h.la57, pae := h.pae, pse := h.pse, pge := false, pcide := false }
+    efer.lma := h.lma, efer.nxe := h.nxe, inGuest := false }
 
-/-- The walks that lead to a page. A guest may have paging off, or no second table. -/
-structure WalkPair where
-  first : Option Walk
-  second : Option NestedWalk
+def Paging.asid (r : Paging) : Bits 32 := (r.space.map (·.asid)).getD 0#32
 
-def WalkPair.permits (x : WalkPair) (r : Paging) (acc : Access) : Bool :=
-  let purpose := GuestAccessKind.page (x.first.all (·.permissions.user)) true true
-  x.first.all (·.permits r acc) && x.second.all (·.allows ⟨0, acc, purpose, writeBackType⟩)
+def Paging.apicPage (r : Paging) : Option ApicPage := r.space.bind (·.apicPage)
 
-def NestedPaging.eptRoot : NestedPaging → Option PAddr
-  | .ept root _ => some root
-  | .npt _ _ => none
+def Paging.onApicAccessPage (r : Paging) (a : PAddr) : Bool :=
+  r.apicPage == some (.host (a / pageBytes))
 
-def Paging.usesEpt (r : Paging) : Bool := (r.nested.bind (·.eptRoot)).isSome
+/-- The frame can hold a part of the second table. SDM 3C 32.4.6.2. -/
+def PhysFrame.holdsNested (f : PhysFrame) (isRam : PAddr → Bool) (r : Paging) : Bool :=
+  f.writeBack && isRam f.base && !r.onApicAccessPage f.base
 
-/-- The top entries of PAE paging come from registers only. SDM 3C 31.3.1. -/
-def Paging.holdsPdptes (r : Paging) : Bool := r.usesEpt && r.usesPae
-
-def Paging.owner (r : Paging) : WalkOwner :=
-  { asid := r.asid, eptRoot := r.nested.bind (·.eptRoot), nested := r.nested.isSome
-    mode := if r.cr0.pg then some (Walk.topLevel r) else none
-    apicPage := r.apicPage.filter fun _ => r.nested.isNone }
-
-def Lookup.site (q : Lookup) (r : Paging) (a : PAddr) : GuestUse :=
-  { asid := r.asid, eptRoot := r.owner.eptRoot, pcid := r.pcid
-    linear := q.linear?.map (·.1.toNat / pageBytes), code := q.linear?.any (·.2.isFetch)
-    frame := a / pageBytes }
-
-def WalkOwner.sameKey (a b : WalkOwner) : Bool := a.asid == b.asid && a.eptRoot == b.eptRoot
-
-/-- Registers in which addresses are as wide as in the owner's mode. -/
-def WalkOwner.view (o : WalkOwner) (r : Paging) : Paging :=
-  { r with efer.lma := o.mode == some .pml4 || o.mode == some .pml5
-           cr4.la57 := o.mode == some .pml5 }
-
-def WalkOwner.reachedBy (o : WalkOwner) (r : Paging) : TlbOp → Bool
-  | .flush f =>
-    f.asids.has o.asid && (!o.nested || f.nested != .nothing) && (o.mode.isSome || f.pages.isNone)
-  | _ => o.asid == r.asid && o.mode.isSome
-
-/-- Only the running guest's top entries are pinned. SDM 3C 31.4.3.1, APM 2 15.16.1. -/
-def WalkOwner.drops (o : WalkOwner) (w : Walk) (r : Paging) : TlbOp → Bool
-  | .invept root => o.eptRoot.any fun own => root.all (· == own)
-  | .newControls => o.asid == r.asid && o.mode.isNone && r.cr0.pg
-  | v => o.reachedBy r v &&
-    if r.inGuest && o == r.owner then w.droppedBy r v else w.matchedBy (o.view r) v
-
-/-- Whether reading a guest's table counts as a write. SDM 3C 31.3.5, APM 2 15.25.5. -/
-def NestedPaging.readsAsWrite : NestedPaging → Bool
-  | .ept _ c => c.accessedDirty
-  | .npt _ c => !c.rogpt
-
-/-- Write-back if it was so when found, else the type that its PAT index now selects, with
-uncached in place of write-back. -/
-def PhysFrame.patType (f : PhysFrame) (r : Paging) : Byte :=
-  let now := Bits.lane r.pat 8 f.type
-  if f.writeBack then writeBackType else if now == writeBackType then 0#8 else now
-
-def GuestAccess.ofTable (r : Paging) (a : PAddr) (marks : Bool) (type : Byte) : GuestAccess :=
-  let kind := if marks || r.nested.any (·.readsAsWrite) then AccessKind.write else .read
-  ⟨a, ⟨kind, .user, .b64⟩, .table, type⟩
-
-/-- The entry that gave `w` lacks a flag that the access needs. -/
-def Walk.unmarked (w : Walk) (r : Paging) (acc : Access) : Bool :=
-  match w.result with
-  | .table _ => !w.permissions.accessed
-  | .page page =>
-    (w.faultCause r acc).isNone && (!w.permissions.accessed || (acc.needsDirty && !page.dirty))
-  | .failed _ => false
-
-def Walk.isCleanPage (w : Walk) : Bool :=
-  match w.result with
-  | .page page => !page.dirty
+def GuestAccessKind.isPage : GuestAccessKind → Bool
+  | .page _ _ _ | .largePage => true
   | _ => false
 
-/-- A page whose accessed or dirty flag is clear. -/
-def Walk.lacksFlag (w : Walk) : Bool :=
-  match w.result with
-  | .page page => !(page.dirty && w.permissions.accessed)
+def GuestAccessKind.isTable : GuestAccessKind → Bool
+  | .table => true
   | _ => false
 
-def Walk.endsOnApic (w : Walk) (r : Paging) : Bool :=
-  match w.result with
-  | .page page => r.onApicAccessPage page.base
-  | _ => false
+/-- An access to data or code on the page of the interrupt controller. -/
+abbrev NestedFault.reachesApic (f : NestedFault) : Bool :=
+  f.cause == .apicPage && f.target.purpose.isPage
 
-/-- Under EPT, an exit drops the clean page of its linear address. SDM 3C 31.4.3.1. -/
-def WalkOwner.settle (o : WalkOwner) (w : Walk) (r : Paging) (site : GuestUse) : Walk :=
-  let la := Bits.ofNat 64 (site.linear.getD 0 * pageBytes)
-  if site.linear.isSome && o.eptRoot.isSome && o.eptRoot == site.eptRoot && o.asid == site.asid
-    && (w.global || w.pcid == site.pcid) && w.isCleanPage
-    && w.tag == Walk.tagOf (o.view r) la w.shift
-  then { w with dropped := ⟨Walk.tagOf (o.view r) la 12, site.code⟩ :: w.dropped } else w
+def ApicPage.redirects (x : GuestAccess) : ApicPage → Bool
+  | .guest frame _ => frame == x.address / pageBytes && !x.purpose.isTable
+  | .host _ => false
 
-/-- The access through the second table that the walk needs next. Under EPT a page may fault in the
-second table before its own flags are set. -/
-def Walk.nestedAccess (w : Walk) (cpu : CpuModel) (r : Paging) (la : Bits 64) (acc : Access) :
-    Option NestedAccess :=
-  match w.result with
-  | .table table =>
-    if r.holdsPdptes && w.level == .paePdpt then none
-    else some ⟨.ofTable r (w.entryAddress table la) (marks := false) (table.patType r), false⟩
-  | .page page =>
-    let purpose := if r.nested.isNone && w.shift != 12 then GuestAccessKind.largePage
-      else .page w.permissions.user w.permissions.writable w.permissions.executable
-    let marked :=
-      w.permissions.accessed && (page.dirty || !acc.needsDirty || Tlb.staysClean cpu page)
-    if w.keeps (part r la acc) && (w.faultCause r acc).isNone && (marked || r.usesEpt)
-    then some ⟨⟨w.target page la, acc, purpose, page.patType r⟩, marked⟩ else none
-  | .failed _ => none
+/-- The entry is present and sets an address bit that memory encryption reserves. APM 2 7.10.1. -/
+def PageEntry.setsReservedAddress (e : PageEntry) (cpu : CpuModel) : Bool :=
+  e.present && PageEntry.frame (e.setBit cpu.encryptionBit false) cpu.plainBits != 0
 
-def MemEvent.moved (f : PAddr → PAddr) : MemEvent → MemEvent
-  | .walkRead faults bytes => .walkRead faults (bytes.map fun x => (f x.1, x.2))
-  | .walkUpdate changes => .walkUpdate (changes.map fun x => { x with addr := f x.addr })
-  | e => e
+/-! The fields in which an EPT entry differs from other entries. SDM 3C Tables 31-1 to 31-7. -/
+namespace EptEntry
+variable (e : PageEntry)
 
-def MemEvent.tableAccess (r : Paging) : MemEvent → GuestAccess
-  | .walkUpdate changes => .ofTable r ((changes.map (·.addr)).headD 0) (marks := true) writeBackType
-  | .walkRead _ bytes => .ofTable r (bytes.loc.headD 0) (marks := false) writeBackType
-  | _ => .ofTable r 0 (marks := false) writeBackType
+def readable : Bool := e.bit 0
+def executable : Bool := e.bit 2
+def memoryType : Nat := e.field 3 3
+def ignoresPat : Bool := e.bit 6
+def accessed : Bool := e.bit 8
+def dirty : Bool := e.bit 9
+def userExecutable : Bool := e.bit 10
+def pagingWritable : Bool := e.bit 58
+def shadowStack : Bool := e.bit 60
 
-/-- The answer reaches the page, so it waits for the guest's own flags. SDM 3C 32.4.1. -/
-def Translation.reachesPage : Translation → Bool
-  | .ok _ => true
-  | .pageFault (.nested f) => f.reachesApic
-  | _ => false
+def hasReservedType : Bool := [2, 3, 7].contains (memoryType e)
 
-def Translation.isPageFault : Translation → Bool
-  | .pageFault _ => true
-  | _ => false
+def setAccessed : PageEntry := e.setBit 8 true
 
-/-- A table that is read may be written next. -/
-def GuestAccess.asWrite (x : GuestAccess) (r : Paging) : GuestAccess :=
-  if x.purpose.isTable then GuestAccess.ofTable r x.address (marks := true) writeBackType else x
+/-- Also sets the accessed flag. -/
+def setDirty : PageEntry := (setAccessed e).setBit 9 true
 
+end EptEntry
+
+namespace EptControls
+open EptEntry
+variable (c : EptControls) (cpu : CpuModel) (level : PageLevel) (e : PageEntry)
+
+def executes : Bool := executable e || (c.modeBased && userExecutable e)
+
+def present : Bool := readable e || e.writable || c.executes e
+
+def allowsLarge : Bool := (level == .pd && c.pages2m) || (level == .pdpt && c.pages1g)
+
+/-- The entry maps a page in which the walker may set flags without the right to write. -/
+def takesFlags : Bool := c.pagingWrite && (level == .pt || e.large) && pagingWritable e
+
+/-- SDM 3C 31.3.3.1. -/
+def misconfigured : Bool :=
+  (!readable e && (e.writable || !c.executeOnly || c.takesFlags level e)) ||
+    e.frame cpu.physBits != 0 ||
+    if level == .pt then hasReservedType e
+    else if e.large then
+      !c.allowsLarge level || hasReservedType e || e.frame 12 != e.frame level.shift
+    else memoryType e != 0 || ignoresPat e
+
+def page : Page :=
+  { base := e.frame level.shift, type := memoryType e
+    writeBack := memoryType e == writeBackType.toNat, global := false, writable := e.writable
+    dirty := dirty e || !c.accessedDirty, key := 0#4 }
+
+def follow : PageLevel × WalkResult :=
+  if !c.present e then (level, .failed (reserved := false))
+  else if c.misconfigured cpu level e then (level, .failed (reserved := true))
+  else match level.below, e.large with
+    | some lower, false => (lower, .table ⟨e.frame 12, 0, c.writeBack⟩)
+    | _, _ => (level, .page (c.page level e))
+
+def meet (g : Permissions) : Permissions :=
+  { writable := g.writable && e.writable, executable := g.executable && executable e
+    user := g.user && userExecutable e
+    accessed := g.accessed && (accessed e || !c.accessedDirty), writableAbove := g.writable }
+
+end EptControls
+
+namespace NestedOwner
+
+/-- The processor tags both alike, by EPT root or ASID. -/
+def sameKey : NestedOwner → NestedOwner → Bool
+  | .ept a _, .ept b _ => a == b
+  | .npt a _ _, .npt b _ _ => a == b
+  | _, _ => false
+
+def isEpt : NestedOwner → Bool
+  | .ept _ _ => true
+  | .npt _ _ _ => false
+
+def withoutAccessedDirty : NestedOwner → NestedOwner
+  | .ept root c => .ept root { c with accessedDirty := false }
+  | o => o
+
+def readable (e : PageEntry) : NestedOwner → Bool
+  | .ept _ _ => EptEntry.readable e
+  | .npt _ _ _ => e.present
+
+def setAccessed (e : PageEntry) : NestedOwner → PageEntry
+  | .ept _ _ => EptEntry.setAccessed e
+  | .npt _ _ _ => e.setAccessed
+
+def setDirty (e : PageEntry) : NestedOwner → PageEntry
+  | .ept _ _ => EptEntry.setDirty e
+  | .npt _ _ _ => e.setDirty
+
+end NestedOwner
 end X86

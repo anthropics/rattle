@@ -1,1118 +1,1280 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A record that opens a field `m`, a parent: where `c`'s record has no field `x`, `c.x` means `c.m.x`, and so on down
-//! ([`crate::elab::Elab::record_sig`] for what is asked where the record is declared).
+//! Parser tests (spec §2.3 and Appendix A, docs/elaborator/): the bracket-group
+//! classification, the keyword forms, and the pointed errors.
 
-use crate::session::{CheckOptions, Checked, DeclReport, Status, check_file_with};
-use antt_text::digest::Hashed as _;
+use super::sexp;
+use crate::error::SyntaxErrorKind;
+use crate::parse_file;
 
-const PRE: &str = "\
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data At (n : ℕ) : Type 0 where
-  at : At n
-
-record P0 : Type 0 where
-  start : ℕ
-  i : ℕ
-
-record P1 : Type 0 where
-  before : P0
-  open before use *
-  known : At before.start
-
-record P2 : Type 0 where
-  before : P1
-  open before use *
-  last : At before.before.i
-
-";
-
-fn check(text: &str) -> Checked {
-    let src = format!("{PRE}{text}");
-    antt_terms::with_large_stack(move |stack| {
-        let options = CheckOptions {
-            allow_holes: true,
-            ..CheckOptions::on(stack)
-        };
-        check_file_with(&src, options)
-    })
+fn sx(src: &str) -> String {
+    let (toks, cst) = parse_file(src, antt_terms::StackBudget::UNLIMITED)
+        .unwrap_or_else(|e| panic!("{}\n--- in:\n{src}", e.render(src)));
+    let s = sexp::file(src, &toks, &cst);
+    s.strip_prefix("(file ")
+        .and_then(|s| s.strip_suffix(')'))
+        .map(str::to_string)
+        .unwrap_or(s)
 }
 
-fn decl<'c>(c: &'c Checked, name: &str) -> &'c DeclReport {
-    (c.decls.iter().find(|d| d.name == name))
-        .unwrap_or_else(|| panic!("no {name}: {:?}", c.stopped))
+/// The body of `x = ‹src›` as an S-expression.
+fn ex(src: &str) -> String {
+    let file = format!("x = {src}");
+    let s = sx(&file);
+    s.strip_prefix("(def x ")
+        .and_then(|s| s.strip_suffix(')'))
+        .map(str::to_string)
+        .unwrap_or(s)
 }
 
-#[track_caller]
-fn admitted(c: &Checked, name: &str) {
-    let d = decl(c, name);
-    assert_eq!(d.status, Status::Admitted, "{name}: {:?}", d.errors);
-}
-
-/// A name in the list of an `open` line is found as `c.x` finds it.
-#[test]
-fn the_list_of_an_open_line_looks_through_a_parent() {
-    let c = check(
-        "mod _ (c : P2) where\n  open c use start as s\n\n  t : At c.before.before.start → At s\n  t a = a\n",
-    );
-    admitted(&c, "t");
-    let c = check(
-        "mod _ (c : P2) where\n  open c use start as s\n\n  t : At c.before.before.start\n  t = ?\n",
-    );
-    let goal = &decl(&c, "t").goals[0];
-    assert_eq!(goal.goal.as_ref().expect("a goal").glued, "At s");
-    assert_eq!(goal.opened.len(), 1);
-    let c = check("t : P2 → ℕ\nt c = ?\n  where\n    open c use start as s, before.i\n");
-    assert_eq!(decl(&c, "t").goals[0].opened.len(), 2);
-}
-
-/// The words of `name`'s one error.
-#[track_caller]
-fn refused(c: &Checked, name: &str) -> String {
-    let [e] = &decl(c, name).errors[..] else {
-        panic!("{name} has not one error: {:?}", decl(c, name).errors)
-    };
-    e.words().into_owned()
-}
-
-/// The kernel's hash of the body of the admitted definition `name`.
-#[track_caller]
-fn body(c: &Checked, name: &str) -> String {
-    admitted(c, name);
-    let d = c.globals.lookup(&super::own(name)).expect("a definition");
-    format!("{:?}", c.globals.body_hash(d).expect("a body"))
-}
-
-/// The kernel gets the long path: the two texts make one term.
-#[test]
-fn a_field_further_down_is_found_and_the_kernel_sees_the_long_path() {
-    let c = check(
-        "short : P2 → ℕ
-short c = c.start
-long : P2 → ℕ
-long c = c.before.before.start
-
-short1 : (c : P2) → At c.start
-short1 c = c.known
-long1 : (c : P2) → At c.before.before.start
-long1 c = c.before.known
-
-own : (c : P2) → At c.i
-own c = c.last
-
-dotted : P2 → ℕ
-dotted c = c.start
-",
-    );
-    assert_eq!(body(&c, "short"), body(&c, "long"));
-    assert_eq!(body(&c, "short1"), body(&c, "long1"));
-    assert_eq!(body(&c, "dotted"), body(&c, "long"));
-    admitted(&c, "own");
-}
-
-/// Every record of a chain may call its parent the same: a record's own field is found first, so `c.before.before` stays a path.
-#[test]
-fn a_path_that_ends_in_a_whole_earlier_record_stays_as_it_is() {
-    let c = check(
-        "one : P2 → P1
-one c = c.before
-two : P2 → P0
-two c = c.before.before
-three : P2 → ℕ
-three c = c.before.before.before
-",
-    );
-    admitted(&c, "one");
-    admitted(&c, "two");
-    assert!(refused(&c, "three").starts_with("record `P0` has no field `before`"));
-}
-
-#[test]
-fn a_field_that_is_nowhere_is_refused_with_the_fields_of_the_parents_too() {
-    let c = check("f : P2 → ℕ\nf c = c.nowhere\ng : P0 → ℕ\ng c = c.nowhere\n");
-    assert_eq!(
-        refused(&c, "f"),
-        "record `P2` has no field `nowhere` — the fields that can be named here are `before`, `last`, `known`, `start`, `i`"
-    );
-    assert_eq!(
-        refused(&c, "g"),
-        "record `P0` has no field `nowhere` — the fields that can be named here are `start`, `i`"
-    );
-}
-
-/// Which record a value is of goes by the head of its type once that is computed, as for a field of the record itself. So the short path is read wherever the
-/// long one is, and nowhere else.
-#[test]
-fn the_record_is_found_by_the_computed_head_of_the_type() {
-    let c = check(
-        "abbrev A2 : Type 0
-A2 = P2
-through-an-abbrev : A2 → ℕ
-through-an-abbrev c = c.start
-
-D2 : Type 0
-D2 = P2
-shut : D2 → ℕ
-shut c = c.start
-shut-long : D2 → ℕ
-shut-long c = c.before.before.start
-unfolded : D2 → ℕ
-unfolding D2
-unfolded c = c.start
-
-abbrev F : ℕ → Type 0
-F zero = P2
-F (suc n) = ℕ
-stuck : (n : ℕ) → F n → ℕ
-stuck n c = c.start
-computed : F zero → ℕ
-computed c = c.start
-
-ap' : {A B : Type 0} → (A → B) → A → B
-ap' f a = f a
-solved-later : P2 → ℕ
-solved-later c = ap' (λ r. r.start) c
-never-solved : ℕ
-never-solved = (λ r. r.start) ?
-
-of-a-subtype : (i : 𝕀) (d : P2) → P2 [ i = 0 ↦ d ] → ℕ
-of-a-subtype i d c = c.start
-of-a-call : (ℕ → P2) → ℕ
-of-a-call f = (f zero).start
-",
-    );
-    for name in [
-        "through-an-abbrev",
-        "unfolded",
-        "computed",
-        "solved-later",
-        "of-a-subtype",
-        "of-a-call",
-    ] {
-        admitted(&c, name);
+fn perr(src: &str) -> String {
+    match parse_file(src, antt_terms::StackBudget::UNLIMITED) {
+        Ok((t, c)) => panic!("expected a parse error, got {}", sexp::file(src, &t, &c)),
+        Err(e) => {
+            assert_eq!(e.kind, SyntaxErrorKind::Parse, "{}", e.render(src));
+            e.render(src)
+        }
     }
-    // (the same refusal, word for word but for the field, as the long path gets)
-    assert_eq!(
-        refused(&c, "shut").replace(".start", ".before"),
-        refused(&c, "shut-long")
-    );
+}
+
+/// A slip on a line of the header is told where it stands, and not at the group of a later line.
+#[test]
+fn a_slip_in_the_header_is_told_on_its_own_line() {
+    for (slip, at) in [
+        ("use A.{x y}", "1:10"),
+        ("from A use x; y", "1:13"),
+        ("from A use x;", "1:13"),
+        ("use A as B {x}", "1:12"),
+        ("use A x.{y}", "1:8"),
+        ("from A use x y", "1:14"),
+        ("mod A;", "1:6"),
+        ("use A\n  : x", "2:3"),
+    ] {
+        // (in the second, neither the syntax's name nor the body of its use can be read as antt's own text)
+        for below in [
+            "from B use z\n",
+            "from B use syntax q {◌}\n\nf = q { a..b }\n",
+        ] {
+            let e = perr(&format!("{slip}\n{below}"));
+            assert!(e.starts_with(at), "{slip}: {e}");
+        }
+    }
+    // (a slip that is a use of syntax is cut off with its body, so the lexer's refusal stands)
+    let e = perr("use B.{syntax ⟦◌⟧} ⟦ x ⟧\nf = a..b\n");
+    assert!(e.starts_with("2:6"), "{e}");
+    let e = perr("f = x\nfrom B use z\n");
+    assert!(e.contains("move this line there"), "{e}");
+    assert!(perr("from M use 0\n").contains("written in marks"));
+    let e = perr("mod package.a\n");
     assert!(
-        refused(&c, "stuck")
-            .starts_with("`.start` projects from a record, but this has type `F n`"),
+        e.contains("stands only where the path of a `use` line begins"),
+        "{e}"
+    );
+}
+
+#[test]
+fn parentheses_are_classified_by_their_punctuation() {
+    assert_eq!(ex("(a b)"), "(paren (seq a b))");
+    assert_eq!(ex("(a , b , c)"), "(tuple a b c)");
+    assert_eq!(ex("(a, b,)"), "(tuple a b)");
+    assert_eq!(ex("(i = 0)"), "(cof (= i 0))");
+    assert_eq!(
+        ex("(φ ∧ (i = 1) ∨ ψ)"),
+        "(paren (seq φ ∧ (cof (= i 1)) ∨ ψ))"
+    );
+    assert_eq!(ex("(φ ∧ i = 1 M.∨ ψ)"), "(cof (∧ φ (M.∨ (= i 1) ψ)))");
+    assert_eq!(ex("(∀ i. i = 0 ∨ φ)"), "(cof (∀ i (∨ (= i 0) φ)))");
+    // a `let`'s `=` inside parentheses is not a cofibration's
+    assert_eq!(ex("(let y = a in y)"), "(paren (let y = a in y))");
+    assert_eq!(
+        ex("(let y : (i = 0) → A = a in y) b"),
+        "(seq (paren (let y : (→ (cof (= i 0)) A) = a in y)) b)"
+    );
+    // the hypothesis namer and the implicit pun are ordinary expressions here
+    assert_eq!(
+        ex("c (x → h) {n} {k = p}"),
+        "(seq c (paren (→ x h)) (levels n) (named k p))"
+    );
+}
+
+/// §2.3 "What may end a sequence": a λ or a `let` after the items of a term's sequence, or as the
+/// last argument of a keyword form, reaching as far right as it can.
+#[test]
+fn a_lambda_or_a_let_ends_a_sequence() {
+    assert_eq!(ex("f x λ y. y"), "(seq f x (tail (λ y . y)))");
+    assert_eq!(ex("g let y = a in y"), "(seq g (tail (let y = a in y)))");
+    assert_eq!(
+        ex("m >>= λ a. g a >>= λ b. h"),
+        "(seq m >>= (tail (λ a . (seq g a >>= (tail (λ b . h))))))"
+    );
+    // as far right as it can: an arrow, a later operator and a later argument are the body's
+    assert_eq!(ex("f λ x. A → B"), "(seq f (tail (λ x . (→ A B))))");
+    assert_eq!(ex("f λ x. x + y z"), "(seq f (tail (λ x . (seq x + y z))))");
+    // …and no further than the bracket, the `in` or the comma that it stands before
+    assert_eq!(
+        ex("(f λ x. x) b"),
+        "(seq (paren (seq f (tail (λ x . x)))) b)"
+    );
+    assert_eq!(
+        ex("let y = f λ x. x in y"),
+        "(let y = (seq f (tail (λ x . x))) in y)"
+    );
+    assert_eq!(
+        ex("(f λ x. x , g let y = a in y)"),
+        "(tuple (seq f (tail (λ x . x))) (seq g (tail (let y = a in y))))"
+    );
+    assert_eq!(ex("A → f λ x. x"), "(→ A (seq f (tail (λ x . x))))");
+    assert_eq!(
+        ex("(a : A) × f λ x. x"),
+        "(seq (Σ a : A) f (tail (λ x . x)))"
+    );
+    // alone it is no sequence, as before
+    assert_eq!(ex("λ x. x"), "(λ x . x)");
+    // the last argument of a keyword form
+    assert_eq!(ex("coe 0 1 (i. A) λ x. x"), "(coe 0 1 (i. A) (λ x . x))");
+    // (a tactic's call is items of a sequence: the parser does not know the name)
+    assert_eq!(ex("rw p λ x. x"), "(seq rw p (tail (λ x . x)))");
+    assert_eq!(
+        ex("g rw (p , ← q) λ x. x"),
+        "(seq g rw (tuple p (seq ← q)) (tail (λ x . x)))"
+    );
+    assert_eq!(
+        ex("coe 0 1 (i. A) coe 1 0 (j. B) λ x. x"),
+        "(coe 0 1 (i. A) (coe 1 0 (j. B) (λ x . x)))"
+    );
+    // …but not of a form that is itself an earlier argument of another: refused at the λ
+    for src in [
+        "f = elim coe 0 1 (i. A) λ x. x [ ]",
+        "f = hcom 0 1 coe 0 1 (i. A) λ x. x [ ]",
+    ] {
+        assert!(
+            perr(src).contains("here needs parentheses"),
+            "{}",
+            perr(src)
+        );
+    }
+    assert_eq!(
+        sx("f = rw p coe 0 1 (i. A) λ x. x"),
+        "(def f (seq rw p (coe 0 1 (i. A) (λ x . x))))"
+    );
+    // …and no argument before the last
+    assert!(
+        perr("f = coe λ x. x").contains("an atomic expression"),
         "{}",
-        refused(&c, "stuck")
+        perr("f = coe λ x. x")
     );
-    assert!(!decl(&c, "never-solved").errors.is_empty());
-}
-
-/// A text that is admitted stays admitted, and means the same, when a term is put in for a variable: which fields are put in hangs on the records' declarations alone.
-#[test]
-fn what_is_put_in_is_stable_under_substitution() {
-    let c = check(
-        "record Q (n : ℕ) : Type 0 where
-  before : P2
-  open before use *
-  here : At n
-
-open-term : (n : ℕ) → Q n → ℕ
-open-term n c = c.start
-closed-term : Q zero → ℕ
-closed-term c = c.start
-closed-long : Q zero → ℕ
-closed-long c = c.before.before.before.start
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ : {A : Type 0} → A → A → Type 0
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-instance-of : (c : Q zero) → open-term zero c ≡ closed-term c
-unfolding open-term closed-term
-instance-of c = λ i. c.start
-",
-    );
-    admitted(&c, "open-term");
-    assert_eq!(body(&c, "closed-term"), body(&c, "closed-long"));
-    admitted(&c, "instance-of");
-}
-
-/// What can be reached from a record is a fact of its declaration, where nothing unfolds but an `abbrev`.
-#[test]
-fn the_fields_type_is_a_declared_record() {
-    let c = check(
-        "abbrev A0 : Type 0
-A0 = P0
-record ThroughAnAbbrev : Type 0 where
-  f : A0
-  open f use *
-
-record AtAParameter (A : Type 0) : Type 0 where
-  f : A
-  open f use *
-
-D0 : Type 0
-D0 = P0
-record AtAShutDefinition : Type 0 where
-  f : D0
-  open f use *
-
-record AtADataType : Type 0 where
-  f : ℕ
-  open f use *
-
-record AtARecordWithNoName : Type 0 where
-  f : record { x : ℕ }
-  open f use *
-
-record AtAProduct : Type 0 where
-  f : ℕ × ℕ
-  open f use *
-
-record AtAFunction : Type 0 where
-  f : ℕ → P0
-  open f use *
-
-used : ThroughAnAbbrev → ℕ
-used c = c.start
-",
-    );
-    admitted(&c, "ThroughAnAbbrev");
-    admitted(&c, "used");
-    for (name, ty) in [
-        ("AtAParameter", "A"),
-        ("AtAShutDefinition", "D0"),
-        ("AtADataType", "ℕ"),
-        ("AtARecordWithNoName", "record {x : ℕ}"),
-        ("AtAProduct", "ℕ × ℕ"),
-        ("AtAFunction", "ℕ → P0"),
-    ] {
-        let said = refused(&c, name);
-        let begins = format!(
-            "a field can be opened if its type is a declared record, and `{ty}` is not one"
-        );
-        assert!(said.starts_with(&begins), "{name}: {said}");
-    }
-}
-
-/// A field named like one further down is refused where its record is declared.
-#[test]
-fn a_clash_of_names() {
-    let c = check(
-        "record N1 : Type 0 where
-  before : P0
-  open before use *
-  i : At zero
-
-record N2 : Type 0 where
-  before : P1
-  open before use *
-  start : At zero
-
-record Unmarked : Type 0 where
-  back : P1
-  open back use *
-  before : ℕ
-",
-    );
-    {
-        assert_eq!(
-            refused(&c, "N1"),
-            "the field `i` is named like a field of record `P0`, to which this record's `open` leads: rename one of them"
-        );
-        assert_eq!(
-            refused(&c, "N2"),
-            "the field `start` is named like a field of record `P0`, to which this record's `open` leads: rename one of them"
-        );
-        assert_eq!(
-            refused(&c, "Unmarked"),
-            "the field `before` is named like a field of record `P1`, to which this record's `open` leads: rename one of them"
-        );
-    }
-}
-
-/// Behind lines whose types are written records, a line's type may go by the arguments and fields on the way.
-#[test]
-fn a_clash_behind_a_type_that_is_computed() {
-    let c = check(
-        "abbrev Same : ℕ → Type 0
-Same n = P0
-
-record Low (n : ℕ) : Type 0 where
-  count : ℕ
-  picked : Same count
-  open picked use *
-
-record Mid (n : ℕ) : Type 0 where
-  size : ℕ
-  low : Low size
-  open low use *
-
-record High : Type 0 where
-  size' : ℕ
-  mid : Mid size'
-  open mid use *
-  bare : At start
-
-record Clash : Type 0 where
-  high : High
-  open high use *
-  i : ℕ
-",
-    );
-    admitted(&c, "High");
-    assert_eq!(
-        refused(&c, "Clash"),
-        "the field `i` is named like a field of record `P0`, to which this record's `open` leads: rename one of them"
-    );
-}
-
-/// A pattern and a literal name a record's own fields.
-#[test]
-fn a_pattern_and_a_literal_look_through_nothing() {
-    let c = check(
-        "pattern : P1 → ℕ
-pattern = λ record { before = b ; known = k ; start = s }. s
-own-pattern : P1 → ℕ
-own-pattern = λ record { before = b ; known = k }. b.start
-literal : P0 → P1
-literal p = record { start = zero ; i = zero ; known = at }
-own-literal : P0 → P1
-own-literal p = record { before = p ; known = at }
-",
-    );
-    assert!(!decl(&c, "pattern").errors.is_empty());
-    assert!(!decl(&c, "literal").errors.is_empty());
-    admitted(&c, "own-pattern");
-    admitted(&c, "own-literal");
-}
-
-/// A chain of `n` records, each with a field of its own, and the two paths from the last to the first one's field.
-fn chain(n: usize) -> String {
-    use std::fmt::Write as _;
-    let mut text = String::from("record C0 : Type 0 where\n  x0 : ℕ\n\n");
-    for k in 1..=n {
-        let _ = write!(
-            text,
-            "record C{k} : Type 0 where\n  before : C{}\n  open before use *\n  x{k} : ℕ\n\n",
-            k - 1
-        );
-    }
-    let _ = write!(
-        text,
-        "short : C{n} → ℕ\nshort c = c.x0\nlong : C{n} → ℕ\nlong c = (c{}).x0\nnowhere : C{n} → ℕ\nnowhere c = c.y\n",
-        ".before".repeat(n)
-    );
-    text
-}
-
-/// The longest chain in Rattle's tree has 49 links. The looking is a loop, so a far longer one takes no stack.
-#[test]
-fn a_long_chain() {
-    for n in [49, 1000] {
-        let c = check(&chain(n));
-        assert_eq!(body(&c, "short"), body(&c, "long"), "{n}");
-        assert!(
-            refused(&c, "nowhere").starts_with(&format!("record `C{n}` has no field `y`")),
-            "{n}"
-        );
-        // (the short path costs no more than a fixed share over the long one)
-        let steps = |name| decl(&c, name).steps.elaboration;
-        assert!(
-            steps("short") <= steps("long") * 2 + 100,
-            "{n}: {} against {}",
-            steps("short"),
-            steps("long")
-        );
-    }
-}
-
-/// The type of `name`'s one goal, as stated.
-#[track_caller]
-fn goal(c: &Checked, name: &str) -> String {
-    let [goal] = &decl(c, name).goals[..] else {
-        panic!("{name} has not one goal: {:?}", decl(c, name).errors)
-    };
-    goal.goal.as_ref().expect("a type").glued.clone()
-}
-
-/// A goal shows the short path where the declared types tell the record, and what it shows is read back as the same type.
-#[test]
-fn a_goal_shows_the_short_path_and_the_short_path_reads_back() {
-    let stated = [
-        // (the statement as its author wrote it, long; what the goal shows)
-        ("At c.before.before.start", "At c.start"),
-        ("At c.before.before.i", "At c.i"),
-        // (a path that ends in a whole earlier record stays)
-        ("Whole c.before.before", "Whole c.before.before"),
-        ("Whole1 c.before", "Whole1 c.before"),
-        // (from a call, which stands in parentheses)
-        (
-            "(f : ℕ → P2) → At (f zero).before.before.start",
-            "At (f 0).start",
-        ),
-    ];
-    let mut text = String::from(
-        "data Whole (p : P0) : Type 0 where\n  whole : Whole p\ndata Whole1 (p : P1) : Type 0 where\n  whole1 : Whole1 p\n",
-    );
-    for (k, (long, _)) in stated.iter().enumerate() {
-        let binds = if long.starts_with("(f") { " f" } else { "" };
-        text += &format!("g{k} : (c : P2) → {long}\ng{k} c{binds} = ?\n");
-    }
-    let c = check(&text);
-    let mut back = text.clone();
-    for (k, (long, short)) in stated.iter().enumerate() {
-        assert_eq!(goal(&c, &format!("g{k}")), *short, "{long}");
-        // (the print, pasted where the statement stood, states the same: the one is handed over for the other)
-        let (binder, result) = match long.strip_prefix("(f : ℕ → P2) → ") {
-            Some(result) => ("(f : ℕ → P2) ", result),
-            None => ("", *long),
-        };
-        let f = if binder.is_empty() { "" } else { " f" };
-        back += &format!("b{k} : (c : P2) {binder}→ {result} → {short}\nb{k} c{f} x = x\n");
-    }
-    let c = check(&back);
-    (0..stated.len()).for_each(|k| admitted(&c, &format!("b{k}")));
-}
-
-/// Parents that are named after places reach a whole earlier record from any later one, and it is shown so. A parent named like the one above it is no clash, and the nearest is meant.
-#[test]
-fn a_parents_own_name_reaches_a_whole_earlier_record() {
-    let c = check(
-        "data Is (p : P0) : Type 0 where
-  is : Is p
-record Q1 : Type 0 where
-  at-start : P0
-  open at-start use *
-  a : ℕ
-record Q2 : Type 0 where
-  at-loop : Q1
-  open at-loop use *
-  b : ℕ
-short : Q2 → P0
-short c = c.at-start
-long : Q2 → P0
-long c = c.at-loop.at-start
-shown : (c : Q2) → Is c.at-loop.at-start
-shown c = ?
-record Q3 : Type 0 where
-  at-start : Q2
-  open at-start use *
-nearest : Q3 → Q2
-nearest c = c.at-start
-",
-    );
-    assert_eq!(body(&c, "short"), body(&c, "long"));
-    assert_eq!(goal(&c, "shown"), "Is c.at-start");
-    admitted(&c, "nearest");
-}
-
-/// A plain `open` is seen in its module and below it, `pub open` everywhere. A private field down the chain clashes as a public one does, behind a plain `open` too.
-#[test]
-fn what_is_private_down_the_chain() {
-    let low = "pub data ℕ : Type 0 where\n  zero : ℕ\n\npub data At (n : ℕ) : Type 0 where\n\npub record T : Type 0 where\n  pub x : ℕ\n  y : ℕ\n\n\
-               pub record Wide : Type 0 where\n  pub t : T\n  pub open t use *\n\npub record Shut : Type 0 where\n  pub t : T\n  open t use *\n\npub home : Shut → ℕ\nhome c = c.x\n";
-    let app = "from lib.Low use ℕ, At, T, Wide, Shut\n\nwide : Wide → ℕ\nwide c = c.x\n\nhidden : Wide → ℕ\nhidden c = c.y\n\nshut : Shut → ℕ\nshut c = c.x\n\n\
-               shown : (c : Shut) → At c.t.x\nshown c = ?\n\nrecord R : Type 0 where\n  m : T\n  open m use *\n  y : ℕ\n\nrecord S : Type 0 where\n  m : Shut\n  open m use *\n  x : ℕ\n\n\
-               record Z : Type 0 where\n  t : Shut\n  open t use *\n\nlisted : Z → ℕ\nlisted c = ?\n";
-    let from = |module: &'static str| {
-        antt_terms::with_large_stack(move |stack| {
-            let low = [("lib.Low".to_string(), low.to_string())];
-            let mut low = crate::session::MemoryModules(low.into_iter().collect());
-            let options = CheckOptions {
-                allow_holes: true,
-                ..CheckOptions::on(stack)
-            };
-            crate::session::check_with(app, module, &mut low, options)
-        })
-    };
-    let (outside, below) = (from("lib.App"), from("lib.Low.Below"));
-    assert!(refused(&outside, "hidden").contains("the field `y` of record `T` is private"));
-    assert!(refused(&outside, "shut").starts_with("record `Shut` has no field `x`"));
-    assert_eq!(goal(&outside, "shown"), "At c.t.x");
-    assert_eq!(goal(&below, "shown"), "At c.x");
-    // (`c.t` means the nearer field, so the one behind it is not listed under that name)
-    let listed = crate::report::lines_beside_the_context(&decl(&outside, "listed").goals[0]);
-    assert_eq!(listed, ["c.t : Shut"]);
-    for name in ["hidden", "shut"] {
-        assert_eq!(decl(&below, name).status, Status::Admitted, "{name}");
-    }
-    for c in [&outside, &below] {
-        assert_eq!(decl(c, "wide").status, Status::Admitted);
-        assert!(refused(c, "R").starts_with("the field `y` is named like a field of record `T`"));
-        assert!(refused(c, "S").starts_with("the field `x` is named like a field of record `T`"));
-    }
-}
-
-/// A label that is a number is a label like another.
-#[test]
-fn a_number_is_looked_for_too() {
-    let c = check(
-        "record N0 : Type 0 where
-  0 : ℕ
-  1 : ℕ
-record N1 : Type 0 where
-  before : N0
-  open before use *
-  2 : ℕ
-record Clash : Type 0 where
-  before : N0
-  open before use *
-  0 : ℕ
-short : N1 → ℕ
-short c = c.1
-long : N1 → ℕ
-long c = c.before.1
-shown : (c : N1) → At c.before.1
-shown c = ?
-",
-    );
-    assert_eq!(body(&c, "short"), body(&c, "long"));
-    assert!(refused(&c, "Clash").starts_with("the field `0` is named like a field of record `N0`"));
-    assert_eq!(goal(&c, "shown"), "At c.1");
-}
-
-/// A refusal's two sides show the short path too, and are told apart where they would read alike.
-#[test]
-fn a_refusal_shows_the_short_path() {
-    let c = check("r : (c : P2) → At c.before.before.start → At c.before.before.i\nr c x = x\n");
-    let said = refused(&c, "r");
     assert!(
-        said.contains("At c.start") && said.contains("At c.i") && !said.contains(".before"),
-        "{said}"
+        perr("f = elim λ x. x [ ]").contains("an atomic expression"),
+        "{}",
+        perr("f = elim λ x. x [ ]")
+    );
+    // a pattern's sequence takes none
+    assert!(
+        perr("f λ x. x = a").contains("is neither"),
+        "{}",
+        perr("f λ x. x = a")
+    );
+    assert!(
+        perr("f = elim x [ c λ y. y ↦ a ]").contains("expected `↦`"),
+        "{}",
+        perr("f = elim x [ c λ y. y ↦ a ]")
+    );
+    // where no term can go on, the word is only misplaced
+    assert!(
+        perr("infixl 5 ◌+◌ λ x. x").contains("cannot continue the declaration"),
+        "{}",
+        perr("infixl 5 ◌+◌ λ x. x")
     );
 }
 
-/// At 49 links, the longest chain of Rattle's tree, and far past it.
+/// §2.3 "`do`": the block's statements, and where a block may stand.
 #[test]
-fn a_goal_at_the_end_of_a_long_chain() {
-    for n in [49, 300] {
-        let text = format!(
-            "{}g : (c : C{n}) → At (c{}).x0\ng c = ?\n",
-            chain(n),
-            ".before".repeat(n)
-        );
-        assert_eq!(goal(&check(&text), "g"), "At c.x0", "{n}");
+fn do_blocks() {
+    assert_eq!(
+        ex(
+            "do\n  x ← a b\n  _ ← c\n  (y : A) ← d\n  (p , q) ← e\n  {z} ← f\n  g x\n  let w = h\n  let (u , v) : T = i\n  k w"
+        ),
+        "(do (← x (seq a b)) (← _ c) (← ( y : A) d) (← (tuple p q) e) (← (implicit z) f) (seq g x) (let w = h) (let (tuple u v) : T = i) (seq k w))"
+    );
+    // a `let` with its `in` is an expression; one statement is a block
+    assert_eq!(
+        ex("do\n  let w = h in k w\n  l"),
+        "(do (let w = h in (seq k w)) l)"
+    );
+    assert_eq!(ex("do a"), "(do a)");
+    // it ends a sequence, as a λ and a `let` do, and stands wherever an expression does
+    assert_eq!(
+        ex("after λ r. do\n  x ← a\n  b"),
+        "(seq after (tail (λ r . (do (← x a) b))))"
+    );
+    assert_eq!(ex("m >>= k do\n  a"), "(seq m >>= k (tail (do a)))");
+    assert_eq!(ex("f (do\n  a\n  b) c"), "(seq f (paren (do a b)) c)");
+    // a name on a line further left goes on behind it
+    assert_eq!(
+        ex("if c\n  then do\n    a\n    b\n  else if d\n  then do a\n  else λ x. x"),
+        "(seq if c then (tail (do a b)) else if d then (tail (do a)) else (tail (λ x . x)))"
+    );
+    assert_eq!(ex("(do a , do b)"), "(tuple (do a) (do b))");
+    assert_eq!(ex("rw p do\n  a"), "(seq rw p (tail (do a)))");
+    assert_eq!(ex("A → do\n  a"), "(→ A (do a))");
+    assert_eq!(ex("(W do\n  a) → B"), "(→ (paren (seq W (tail (do a)))) B)");
+    // what a block holds does not classify the bracket around it
+    assert_eq!(
+        ex("(do\n  let x : A = a\n  (y : B) ← b\n  c)"),
+        "(paren (do (let x : A = a) (← ( y : B) b) c))"
+    );
+    // a statement's right side reaches as far as the statement does
+    assert_eq!(
+        ex("do\n  x ← f λ y. y\n    z\n  b"),
+        "(do (← x (seq f (tail (λ y . (seq y z))))) b)"
+    );
+    // `←` is a name everywhere else, inside a statement's brackets too
+    assert_eq!(ex("a ← b"), "(seq a ← b)");
+    assert_eq!(ex("do\n  f (a ← b)"), "(do (seq f (paren (seq a ← b))))");
+    assert_eq!(ex("do\n  x ← «←»\n  «←» x"), "(do (← x ←) (seq ← x))");
+    for (src, says) in [
+        ("f = do", "has no statement"),
+        ("f = do\ng = a", "has no statement"),
+        ("f = (do)", "has no statement"),
+        ("f = do\n  x ← a", "the last statement"),
+        ("f = do\n  a\n  let x = b", "the last statement"),
+        (
+            "f = do\n  let x = b\n  in x",
+            "indent it past the statements' column",
+        ),
+        ("f = do\n  c x ← a\n  b", "has one thing before it"),
+        ("f = do\n  x ← y ← a\n  b", "has one thing before it"),
+        ("f = do\n  (c x) ← a\n  b", "a λ binder"),
+        ("f = do\n  (x y : A) ← a\n  b", "binds one name"),
+        ("f = do\n  in ← a\n  b", "cannot name a binder"),
+        ("f = do\n  ← a\n  b", "has one thing before it"),
+        ("f = do\n  x ←\n  b", "expected an expression"),
+        ("f = let x = do a in x", "parenthesize it"),
+        (
+            "f : W do\n      A\n    → B",
+            "`→` cannot follow a `do` block",
+        ),
+        (
+            "f : in_s do\n      A\n    → B",
+            "`→` cannot follow a `do` block",
+        ),
+        ("f : do\n      A\n    → B", "cannot go on"),
+        ("f = do\n  g do\n      a\n    y ← b\n  c", "cannot go on"),
+        // (nor after a coercion that ends in one)
+        ("f = coe 0 1 (i. A) do\n      a\n    - b", "cannot go on"),
+        ("f = coe 0 1 (i. A) do\n      a\n    λ x. x", "cannot go on"),
+        (
+            "f = g coe 0 1 (i. A) coe 1 0 (j. A) λ x. do\n      a\n    b",
+            "cannot go on",
+        ),
+        ("f = do\n  a\n    where\n  b", "a clause's `where`"),
+        ("do : A", "no declaration begins with `do`"),
+        ("f do = a", "«do»"),
+        ("f = λ do. a", "cannot name a binder"),
+    ] {
+        let e = perr(src);
+        assert!(e.contains(says), "{src}\n{e}");
     }
 }
 
-/// The lists at a hole go on behind the parent, the nearest record first, and name each field as the text writes it.
+/// §2.3 "`do`": a `;` between two statements is a new line at the block's column.
 #[test]
-fn the_lists_at_a_hole_follow_the_parent() {
-    let c = check("g : P2 → ℕ\ng c = ?\n");
-    let goal = &decl(&c, "g").goals[0];
+fn a_semicolon_parts_the_statements_of_a_do_block() {
+    // (one line, the same over several)
+    for (one, several) in [
+        ("do v ← f x ; claim v", "do\n  v ← f x\n  claim v"),
+        ("do a;b", "do\n  a\n  b"),
+        (
+            "do a ← g x ; after λ r. claim r a",
+            "do\n  a ← g x\n  after λ r. claim r a",
+        ),
+        // an inner block takes the rest of the line
+        (
+            "do p ← q ; v ← regain p ; after λ r. do claim r v ; hold p",
+            "do\n  p ← q\n  v ← regain p\n  after λ r. do\n    claim r v\n    hold p",
+        ),
+        // …up to the closer of a bracket around it
+        (
+            "do a ; after (λ r. do b ; c) ; d",
+            "do\n  a\n  after (λ r. do\n    b\n    c)\n  d",
+        ),
+        ("do x ← (do a ; b) ; c", "do\n  x ← (do\n    a\n    b)\n  c"),
+        // a λ and a `let … in` reach as far as their statement does
+        ("do a ; λ r. b ; c", "do\n  a\n  λ r. b\n  c"),
+        (
+            "do let w = h ; let (u , v) : T = i ; let y = w in k y ; l",
+            "do\n  let w = h\n  let (u , v) : T = i\n  let y = w in k y\n  l",
+        ),
+        // beside new lines, before one and after one
+        (
+            "do a ; b\n       c ; d\n         e\n         ; f ;\n         g",
+            "do\n  a\n  b\n  c\n  d e\n  f\n  g",
+        ),
+        ("f (do a ; b) c", "f (do\n  a\n  b) c"),
+        ("(do a ; b , do c ; d)", "(do\n  a\n  b , do\n  c\n  d)"),
+        (
+            "elim [ z ↦ do a ; b | s n ↦ do c ; d ]",
+            "elim [ z ↦ do\n  a\n  b | s n ↦ do\n  c\n  d ]",
+        ),
+        ("g {x = do a ; b}", "g {x = do\n  a\n  b}"),
+        // a record in a block, and a block in parentheses in a record
+        (
+            "do x ← record { y = a ; z = b } ; c",
+            "do\n  x ← record { y = a ; z = b }\n  c",
+        ),
+        (
+            "record { x = (do a ; b) ; y = do c ; }",
+            "record { x = (do\n  a\n  b) ; y = do c }",
+        ),
+    ] {
+        assert_eq!(ex(one), ex(several), "{one}");
+    }
     assert_eq!(
-        crate::report::lines_beside_the_context(goal),
-        [
-            "c.last : At c.i",
-            "c.before : P1",
-            "c.known : At c.start",
-            "c.i : ℕ",
-            "c.start : ℕ"
-        ]
+        ex("do v ← f x ; claim v"),
+        "(do (← v (seq f x)) (seq claim v))"
     );
-    let paths: Vec<String> = (goal.records[0].paths.iter().map(|p| p.join("."))).collect();
-    assert_eq!(paths, ["last", "before", "known", "i", "start"]);
-    let c = check(&format!("{}g : C300 → ℕ\ng c = ?\n", chain(300)));
-    let record = &decl(&c, "g").goals[0].records[0];
-    assert_eq!((record.fields.len(), record.left_out), (96, 206));
-    assert_eq!((record.paths.len(), record.paths_are_whole), (302, true));
+    // directly in a record's braces a `;` is the record's, as it was
+    assert_eq!(
+        ex("record { x = do a ; y = k λ r. do b ; z = c }"),
+        "(record (x (do a)) (y (seq k (tail (λ r . (do b))))) (z c))"
+    );
+    for (src, at, says) in [
+        // it stands between two statements
+        ("f = do a ; b ;", "1:14:", "no statement after it"),
+        ("f = (do a ; b ;)", "1:15:", "no statement after it"),
+        ("f = do a ;; b", "1:10:", "no statement after it"),
+        // …and not beside a new line at the column, which has parted the two already
+        (
+            "f = do a ;\n       b",
+            "1:10:",
+            "not needed, and not allowed",
+        ),
+        ("f = do\n  a ;\n  b", "2:5:", "not needed, and not allowed"),
+        (
+            "f = do a\n       ; b",
+            "2:8:",
+            "not needed, and not allowed",
+        ),
+        ("f = do ; a", "1:8:", "no statement before it"),
+        ("f = (do ; a)", "1:9:", "no statement before it"),
+        // the rules of a block hold on one line
+        ("f = do a ; x ← b", "1:12:", "the last statement"),
+        ("f = do a ; let x = b", "1:12:", "the last statement"),
+        ("f = do a ; c x ← b ; d", "1:16:", "has one thing before it"),
+        ("f = let x = do a ; b in x", "1:22:", "parenthesize it"),
+        ("f = do a ; b where\n  c = d", "1:14:", "a clause's `where`"),
+        // the clash: what follows a record's `;` is a field
+        (
+            "f = record { x = do a ; b ; y = c }",
+            "1:27:",
+            "expected `=`, found `;` (note: the `;` at 1:23 is the record's",
+        ),
+        (
+            "f = record { x = do a ; (b) }",
+            "1:25:",
+            "expected a field name, found `(` (note: the `;` at 1:23 is the record's",
+        ),
+        (
+            "f = record { x = do v ← a ; b v }",
+            "1:21:",
+            "the `;` after it is the record's",
+        ),
+        (
+            "f = record {\n  x = do\n    a ; b\n    c;\n}",
+            "4:5:",
+            "the `;` at 3:7 is the record's",
+        ),
+        // it is no separator anywhere else
+        ("f = a ; b", "1:7:", "cannot continue the declaration"),
+        ("f = do g (a ; b)", "1:13:", "expected `)`"),
+        (
+            "f = a where\n  b : T ; c : T",
+            "2:9:",
+            "cannot continue the declaration",
+        ),
+        (
+            "f = [ φ ↦ a ; ψ ↦ b ]",
+            "1:13:",
+            "separated by `|`, not `;`",
+        ),
+        (
+            "f = [ φ ↦ do a ; ψ ↦ b ]",
+            "1:20:",
+            "`↦` cannot continue the statement",
+        ),
+    ] {
+        let e = perr(src);
+        assert!(e.starts_with(at) && e.contains(says), "{src}\n{e}");
+    }
+    // a `;` of the block around, after an inner block that a new line has ended, is no record's
+    let e = perr("f = do k do a\n            x ← b\n         ; c");
+    assert!(e.starts_with("2:13:") && !e.contains("record"), "{e}");
+    // a field that no block stands before gets no note
+    assert!(!perr("f = record { x = a ; b }").contains("note"));
 }
 
-/// A tactic goes down a chain of parents past its bounds on records and depth, and into a parent above `Type 0`.
 #[test]
-fn a_tactic_follows_the_parent() {
-    let far = chain(200).replace("x0 : ℕ\n\n", "x0 : ℕ\n  found : At (suc zero)\n\n");
-    let large = "record L0 : Type 1 where\n  T : Type 0\n  t : T\n\nrecord L1 : Type 1 where\n  before : L0\n  open before use *\n  n : ℕ\n\n";
-    let c = check(&format!(
-        "{far}{large}g : C200 → At (suc zero)\ng c = search\nh : (c : L1) → c.T\nh c = search\n"
-    ));
-    admitted(&c, "g");
-    admitted(&c, "h");
-}
-
-/// The facts come in the order that one flat record would give: near steps with many inner records do not use up the bound before the oldest steps are entered.
-#[test]
-fn a_tactic_takes_the_chain_as_one_record() {
-    let inner = "record In : Type 0 where\n  y : ℕ\n\nrecord Step : Type 0 where\n  a : In\n  b : In\n  c : In\n\nrecord First : Type 0 where\n  found : At (suc zero)\n\n";
-    let steps = (1..=60).fold(chain(60), |text, k| {
-        text.replace(&format!("x{k} : ℕ"), &format!("x{k} : Step"))
-    });
-    let steps = steps.replace("x0 : ℕ\n\n", "x0 : ℕ\n  first : First\n\n");
-    let c = check(&format!(
-        "{inner}{steps}g : C60 → At (suc zero)\ng c = search\n"
-    ));
-    admitted(&c, "g");
-}
-
-/// Where many old steps use up the bound, a fact deep in the newest step is found all the same.
-#[test]
-fn a_tactic_comes_deep_into_the_newest_step() {
-    let inner = "record In : Type 0 where\n  y : ℕ\n\nrecord Step : Type 0 where\n  a : In\n  b : In\n  c : In\n\n\
-                 record Deep : Type 0 where\n  found : At (suc zero)\n\nrecord Last : Type 0 where\n  deep : Deep\n\n";
-    let steps = (1..60).fold(chain(60), |text, k| {
-        text.replace(&format!("x{k} : ℕ"), &format!("x{k} : Step"))
-    });
-    let steps = steps.replace("x60 : ℕ", "x60 : Last");
-    let c = check(&format!(
-        "{inner}{steps}g : C60 → At (suc zero)\ng c = search\n"
-    ));
-    admitted(&c, "g");
-}
-
-/// A record that opens an empty one and adds nothing is not counted, as an empty record is not; and many long chains at one call are cut by the walk's steps.
-#[test]
-fn the_walk_keeps_its_bounds_along_chains() {
-    let many = |ty: &str, n| {
-        (0..n)
-            .map(|k| format!("  e{k} : {ty}\n"))
-            .collect::<String>()
-    };
-    let first = "record First : Type 0 where\n  found : At (suc zero)\n\n";
-    let empty =
-        "record E0 : Type 0 where\n\nrecord E1 : Type 0 where\n  p : E0\n  open p use *\n\n";
-    let c = check(&format!(
-        "{first}{empty}record O : Type 0 where\n{}  first : First\n\ng : O → At (suc zero)\ng c = search\n",
-        many("E1", 132)
-    ));
-    admitted(&c, "g");
-    let c = check(&format!(
-        "{}record O : Type 0 where\n{}\ng : O → At (suc zero)\ng c = search\n",
-        chain(1000),
-        many("C1000", 120)
-    ));
-    assert!(refused(&c, "g").contains("1000000"), "{}", refused(&c, "g"));
+fn brackets_systems_cofibrations() {
+    assert_eq!(
+        ex("[ i = 0 ↦ a | i = 1 ↦ b ]"),
+        "(sys ((= i 0) ↦ a) ((= i 1) ↦ b))"
+    );
+    assert_eq!(ex("[ | i = 0 ↦ a ]"), "(sys ((= i 0) ↦ a))");
+    assert_eq!(ex("[ ]"), "(sys)");
+    assert_eq!(ex("A [ φ ↦ u ]"), "(seq A (sys (φ ↦ u)))");
+    assert_eq!(ex("[ φ ] → A"), "(Π ([φ]) A)");
+    assert_eq!(ex("[ i = 0 ] [ ψ ] x"), "(seq ([(= i 0)]) ([ψ]) x)");
+    assert_eq!(
+        ex("(o : [ φ ∨ ψ ]) → A o"),
+        "(Π ( o : ([(∨ φ ψ)])) (seq A o))"
+    );
+    assert_eq!(ex("(i : 𝕀) [ i = 0 ] → A"), "(Π ( i : 𝕀) ([(= i 0)]) A)");
+    // a cofibration binder may begin a telescope (then it is a Π binder, not an item)
+    assert_eq!(ex("[ φ ] (x : A) → B"), "(Π ([φ]) ( x : A) B)");
+    assert_eq!(ex("[ φ ] {x : A} → B"), "(Π ([φ]) (implicit x : A) B)");
+    assert_eq!(ex("[ φ ] [ ψ ] → B"), "(Π ([φ]) ([ψ]) B)");
+    assert_eq!(
+        ex("(i j : 𝕀) → A i [ i = 0 ↦ a | j = 1 ↦ b ]"),
+        "(Π ( i j : 𝕀) (seq A i (sys ((= i 0) ↦ a) ((= j 1) ↦ b))))"
+    );
 }
 
 #[test]
-fn the_formatter_keeps_the_line() {
+fn braces() {
+    assert_eq!(
+        ex("f {A = ℕ} {0, ℓ ⊔ ℓ' + 1}"),
+        "(seq f (named A ℕ) (levels 0 (⊔ ℓ (+ ℓ' 1))))"
+    );
+    assert_eq!(ex("{x : A} → B"), "(Π (implicit x : A) B)");
+    assert_eq!(
+        ex("(f : A → B) {x y : A} → P"),
+        "(Π ( f : (→ A B)) (implicit x y : A) P)"
+    );
+    assert!(perr("x = f {y : A}").contains("implicit binder"));
+}
+
+#[test]
+fn instance_brackets() {
+    assert_eq!(
+        ex("f {A = ℕ} ⦃o = e⦄ ⦃p⦄"),
+        "(seq f (named A ℕ) (instance o e) (instance p))"
+    );
+    assert_eq!(
+        ex("{A : T} ⦃x y : A⦄ → B"),
+        "(Π (implicit A : T) (instance x y : A) B)"
+    );
+    assert_eq!(
+        ex("λ ⦃x⦄ ⦃y = z⦄. e"),
+        "(λ (instance x) (instance y = z) . e)"
+    );
+    // each pairs only with the other, and two braces are two braces
+    assert!(perr("x = f ⦃o = e}").contains("expected `⦄` here, found `}`"));
+    assert!(perr("x = f {o = e⦄").contains("expected `}` here, found `⦄`"));
+    assert!(perr("x = {{o : A}} → B").contains("stands in `⦃ ⦄`"));
+    assert!(!perr("instance t : A = a").contains("marks one definition"));
+    // no `_`, no levels, no record's fields, no `use` list
     for text in [
-        "pub record R {ℓ} (A : Type ℓ) : Type ℓ where\n  pub p : M.P (A × A)\n  pub open p use *\n  pub x : ℕ\n",
-        "record R : Type 0 where\n  p : P\n  open p use *\n\nf : ℕ\n",
+        "x = ⦃_ : A⦄ → B",
+        "x = ⦃o _ : A⦄ → B",
+        "x = f ⦃0⦄",
+        "x = f ⦃ℓ, κ⦄",
+        "f ⦃ℓ⦄ : A",
+        "data D ⦃ℓ⦄ : Type ℓ where",
+        "x = record ⦃a = b⦄",
+        "use M.⦃a⦄",
+        "open r use ⦃a⦄",
     ] {
-        let formatted = crate::fmt::format(text, antt_terms::StackBudget::UNLIMITED);
-        assert_eq!(formatted.expect("parses"), text);
+        perr(text);
     }
 }
 
 #[test]
-fn where_the_line_may_stand() {
-    let c = check(
-        "record Private : Type 0 where
-  p : P0
-  pub open p use *
-",
+fn sigma_and_arrows() {
+    assert_eq!(ex("(a : A) × B a"), "(seq (Σ a : A) B a)");
+    assert_eq!(
+        ex("(a : A) × (b : B) × C → D"),
+        "(→ (seq (Σ a : A) (Σ b : B) C) D)"
     );
-    assert!(
-        refused(&c, "Private").starts_with("this `open` is marked `pub`, and the field `p` is not")
-    );
-    for (body, words) in [
-        ("open p use *", "directly under the field"),
-        (
-            "p : P0\n  q : P0\n  open p use *",
-            "directly under the field",
-        ),
-        (
-            "p : P0\n  open p use *\n  open p use *",
-            "directly under the field",
-        ),
-        ("p : P0\n  open (p) use *", "a field name"),
-        ("p : P0\n  open p", "`use *`"),
-        ("open : P0", "«open»"),
-    ] {
-        let text = format!("record R : Type 0 where\n  {body}\n");
-        let Err(refused) = crate::parse_file(&text, antt_terms::StackBudget::UNLIMITED) else {
-            panic!("{text}")
-        };
-        let said = refused.render(&text);
-        assert!(said.contains(words), "{said}");
-    }
+    assert_eq!(ex("A × B → C × D"), "(→ (seq A × B) (seq C × D))");
+    assert_eq!(ex("(x y : A) (z : B) → C"), "(Π ( x y : A) ( z : B) C)");
+    assert_eq!(ex("A → (x : B) → C"), "(→ A (Π ( x : B) C))");
+    assert!(perr("x = f (a : A) b").contains("`×` after the Σ binder"));
+    assert!(perr("x = (a : A) b").contains("`→` after the binders"));
+    assert!(perr("x = (a : A)").contains("`→` after the binders"));
+    assert!(perr("x = (a : A) (b : B) × C").contains("cannot continue a Π telescope"));
 }
 
-/// The advice on where a field is names nothing that antt put in, and is given behind a parent too.
 #[test]
-fn the_advice_on_a_missing_field_holds_beside_parents() {
-    let c = check(
-        "record W : Type 0 where
-  w : ℕ
-record C0 : Type 0 where
-  b : W
-record C1 : Type 0 where
-  before : C0
-  open before use *
-  y : ℕ
-record C2 : Type 0 where
-  before : C1
-f : C2 → ℕ
-f c = c.before.b.y
-g : C1 → ℕ
-g c = c.w
-",
+fn binders_lets_projections() {
+    assert_eq!(
+        ex("λ x _ {y} {z = w} (a b : T) (p , q). e"),
+        "(λ x _ (implicit y) (implicit z = w) ( a b : T) (tuple p q) . e)"
     );
     assert_eq!(
-        refused(&c, "f"),
-        "record `W` has no field `y` — the fields that can be named here are `w`"
+        ex("let (a , b) = p in let c : T = a in c"),
+        "(let (tuple a b) = p in (let c : T = a in c))"
     );
-    assert!(refused(&c, "g").ends_with("write `.before.b.w` in place of `.w`"));
-}
-
-/// Any field may be opened, and several.
-#[test]
-fn several_fields_are_opened() {
-    let c = check(
-        "record Fam (n : ℕ) : Type 0 where
-  holds : At n
-  pick : {m : ℕ} → At m → ℕ
-record Two : Type 0 where
-  n : ℕ
-  p : P2
-  open p use *
-  q : Fam p.start
-  open q use *
-  again : At p.start
-short : (c : Two) → At c.p.before.before.start
-short c = c.holds
-long : (c : Two) → At c.p.before.before.start
-long c = c.q.holds
-found : (c : Two) → At c.start
-found c = search
-shown : (c : Two) → At (c.q.pick c.p.last)
-shown c = ?
-record Numbered : Type 0 where
-  0 : P0
-  open 0 use *
-numbered : Numbered → ℕ
-numbered c = c.start
-record Diamond : Type 0 where
-  p : P1
-  open p use *
-  q : P0
-  open q use *
-record Renamed : Type 0 where
-  p : P1
-  open p use *
-  q : P0
-  open q use start as again
-record Branches : Type 0 where
-  p : P1
-  open p use *
-  q : Q1
-  open q use *
-".replace("record Branches", "record Z : Type 0 where\n  z : ℕ\nrecord Q1 : Type 0 where\n  before : Z\n  open before use *\nrecord Branches").as_str(),
-    );
-    assert_eq!(body(&c, "short"), body(&c, "long"));
-    for name in ["Two", "found", "numbered", "Renamed"] {
-        admitted(&c, name);
-    }
-    assert_eq!(goal(&c, "shown"), "At (c.pick c.last)");
-    assert!(refused(&c, "Diamond").contains("lead to record `P0` twice"));
-    assert!(refused(&c, "Diamond").contains("`open f use x as y`"));
-    assert!(refused(&c, "Branches").contains("two fields named `before`"));
-}
-
-const MONOID: &str = "record Mag (A : Type 0) : Type 0 where
-  infixl 7 ◌∙◌
-  ◌∙◌ : A → A → A
-  unit : A
-record Pointed (A : Type 0) : Type 0 where
-  mag : Mag A
-  open mag use *
-  point : A
-";
-
-/// Below `use *` a field behind the opened one is named bare, an operator with its fixity, unless something in scope has the name.
-#[test]
-fn what_a_star_brings_is_named_bare() {
-    let c = check(&format!(
-        "{MONOID}point : ℕ
-point = zero
-record Laws : Type 0 where
-  p : Pointed ℕ
-  open p use *
-  assoc : (a b c : ℕ) → At (a ∙ b ∙ c) → At (unit ∙ a)
-  outer : At point
-long : (l : Laws) (a b c : ℕ) → At (l.◌∙◌ (l.◌∙◌ a b) c) → At (l.◌∙◌ l.unit a)
-long l = l.assoc
-not_the_field : (l : Laws) → At point
-not_the_field l = l.outer
-record Dotted : Type 0 where
-  p : Pointed ℕ
-  open p use *
-  x : At mag.unit → At (mag).unit
-dotted : (d : Dotted) → At d.p.mag.unit → At d.unit
-dotted d = d.x
-record Bound : Type 0 where
-  p : Pointed ℕ
-  open p use *
-  x : (∙ : ℕ) → At ∙
-record Ops : Type 0 where
-  infix 2 if◌then◌ if◌then◌else◌
-  if◌then◌ : ℕ → ℕ → ℕ
-  if◌then◌else◌ : ℕ → ℕ → ℕ → ℕ
-record Shared : Type 0 where
-  p : Ops
-  open p use *
-  x : At (if zero then zero else zero)
-record Part : Type 0 where
-  p : Ops
-  open p use *
-  then : ℕ
-record Snake : Type 0 where
-  max_len : ℕ
-record Letters : Type 0 where
-  p : Snake
-  open p use *
-  len : At max_len
-record Fixity : Type 0 where
-  p : Pointed ℕ
-  open p use *
-  infixl 3 ◌∙◌
-  x : At (unit ∙ unit)
-record Plain : Type 0 where
-  ◌⊕◌ : ℕ → ℕ → ℕ
-record NoFixity : Type 0 where
-  p : Plain
-  open p use *
-  x : At (zero ⊕ zero)
-record Nowhere : Type 0 where
-  p : P0
-  open p use *
-  x : At strt
-record Untold : Type 0 where
-  p : ℕ
-  open p use *
-  x : At start → At start.i
-record Second : Type 0 where
-  p : P0
-  open p use *
-  x : At i
-  q : Pointed ℕ
-  open q use *
-  y : At (start ∙ unit)
-"
-    ));
-    for name in [
-        "long",
-        "not_the_field",
-        "dotted",
-        "Bound",
-        "Shared",
-        "Part",
-        "Letters",
-        "Second",
+    assert_eq!(ex("(e.1 b).0.f"), "(seq (paren (seq e.1 b)) .0 .f)");
+    assert_eq!(ex("M.f Data.Nat.◌+◌ x"), "(seq M.f Data.Nat.◌+◌ x)");
+    for term in [
+        "r .f",
+        "(x) .0",
+        "(.g)",
+        "record {}.g",
+        "(x){- c -}.g",
+        "r\n  .f",
+        "Type (0).f",
+        "coe 0 1 (i. A) x .f",
+        "(← .f)",
     ] {
-        admitted(&c, name);
+        let said = perr(&format!("x = {term}"));
+        assert!(said.contains("no space before the dot"), "{term}: {said}");
     }
-    assert!(refused(&c, "Fixity").starts_with("this fixity names"));
-    assert!(refused(&c, "NoFixity").contains("declare one where it is declared"));
-    assert!(refused(&c, "Nowhere").starts_with("`strt` is not in scope"));
+    assert!(perr("x = λ. y").contains("λ binder"));
+    assert!(perr("x = λ y e").contains("λ binder"));
+    assert!(perr("x = λ {}. y").contains("expected the implicit's name"));
+    assert!(perr("x = let a = b c = d in a").contains("expected `in`, found `=`"));
+}
+
+#[test]
+fn keyword_forms() {
+    assert_eq!(
+        ex("Type 0 → Type (ℓ ⊔ 1)"),
+        "(→ (Type 0) (Type (paren (⊔ ℓ 1))))"
+    );
+    assert_eq!(ex("coe 0 1 (i. A i) a"), "(coe 0 1 (i. (seq A i)) a)");
+    assert_eq!(
+        ex("coe r s (_. A) (f x)"),
+        "(coe r s (_. A) (paren (seq f x)))"
+    );
+    assert_eq!(
+        ex("fcoe 0 1 (i. X p (e i)) a"),
+        "(fcoe 0 1 (i. (seq X p (paren (seq e i)))) a)"
+    );
+    assert_eq!(
+        ex("tcoe r s (i. X (p i)) a"),
+        "(tcoe r s (i. (seq X (paren (seq p i)))) a)"
+    );
+    assert_eq!(
+        ex("hcom 0 1 (p i) [ i = 0 ↦ j. a | i = 1 ↦ j. q j ]"),
+        "(hcom 0 1 (paren (seq p i)) (tubes ((= i 0) ↦ j. a) ((= i 1) ↦ j. (seq q j))))"
+    );
+    assert_eq!(ex("com 0 1 (i. A) a [ ]"), "(com 0 1 (i. A) a (tubes))");
+    // (names of `Prim`: the parser does not know them)
+    assert_eq!(ex("vproj r v e x"), "(seq vproj r v e x)");
+    assert_eq!(ex("𝕀 → 𝔽"), "(→ 𝕀 𝔽)");
+    assert_eq!(
+        ex("record { a = x; b = λ y. y; }"),
+        "(record (a x) (b (λ y . y)))"
+    );
+    assert_eq!(
+        ex("{! f ? !} ?g {! !}"),
+        "(seq ({! (seq f ?) !}) ?g ({! !}))"
+    );
+    assert!(perr("x = coe 0 1 A a").contains("a line `(i. A)`"));
+    assert!(perr("x = hcom 0 1 a [ i = 0 ↦ u ]").contains("tube's dimension binder"));
+    assert!(perr("x = hcom 0 1 a [ i = 0 ↦ (u) ]").contains("tube's dimension binder"));
+    assert!(perr("x = hcom 0 1 [ i = 0 ↦ j. u ]").contains("cap before the tubes"));
+    assert_eq!(ex("record { }"), "(record)");
+    // a record type with no name: the first field's sign tells, and the others follow it
+    assert_eq!(
+        ex("record { a : A; b : B a; } → C"),
+        "(→ (record-type (a A) (b (seq B a))) C)"
+    );
+    assert_eq!(
+        ex("f (record { 0 : A ; 12 : B }) (record { 0 = a })"),
+        "(seq f (paren (record-type (0 A) (12 B))) (paren (record (0 a))))"
+    );
+    // a record's pattern: after a λ, before a `←`, in a `let`
+    assert_eq!(
+        ex("λ record { a = x; b = (y , _) } z. x"),
+        "(λ (record (a x) (b (tuple y _))) z . x)"
+    );
+    assert_eq!(
+        ex("let record { a = x } : T = e in x"),
+        "(let (record (a x)) : T = e in x)"
+    );
+    assert_eq!(
+        ex("do record { a = x } ← e ; x"),
+        ex("do
+  record { a = x } ← e
+  x")
+    );
+    // a pattern with its type, after a λ and before a `←`
+    assert_eq!(
+        ex("λ ((x , y) : A × B) (record { a = z } : T) w. x"),
+        "(λ (annotated (tuple x y) : (seq A × B)) (annotated (record (a z)) : T) w . x)"
+    );
+    assert_eq!(
+        ex("do ((x , y) : A) ← e ; x"),
+        ex("do
+  ((x , y) : A) ← e
+  x")
+    );
+    // (what is no pattern with a `:` after it is read as before: a tuple pattern whose first part is a tuple)
+    assert_eq!(ex("λ ((x , y) , z). x"), "(λ (tuple (tuple x y) z) . x)");
+    assert!(perr("x = λ (record { a : A } : T). a").contains("this is a record TYPE"));
+    assert!(perr("x = λ record { a : A }. a").contains("this is a record TYPE"));
+    assert!(perr("x = let record { a : A } = e in a").contains("this is a record TYPE"));
+    assert!(perr("x = record { a : A ; b = c }").contains("expected `:`, found `=`"));
+    assert!(perr("x = record { a = c ; b : A }").contains("expected `=`, found `:`"));
+    for label in ["07", "0x1", "1_0", "_", "99999999999999999999"] {
+        let said = perr(&format!("x = record {{ {label} : A }}"));
+        assert!(said.contains("expected a field name"), "{label}: {said}");
+    }
+    assert!(perr("x = Type").contains("universe level"));
+}
+
+#[test]
+fn elim_forms() {
+    assert_eq!(
+        ex("elim [ zero ↦ a | suc (n → h) ↦ h ]"),
+        "(elim (case zero a) (case (seq suc (paren (→ n h))) h))"
+    );
+    assert_eq!(ex("elim e [ ]"), "(elim e)");
+    assert_eq!(
+        ex("elim (p x) as P Q [ | c ↦ d ]"),
+        "(elim (paren (seq p x)) (as P Q) (case c d))"
+    );
+    assert_eq!(
+        ex("elim m [ zero ↦ λ n. refl | suc (k → h) ↦ elim n [ t ↦ h ] ]"),
+        "(elim m (case zero (λ n . refl)) (case (seq suc (paren (→ k h))) (elim n (case t h))))"
+    );
+    assert!(perr("x = elim e as [ c ↦ d ]").contains("motive after"));
+    assert!(perr("x = elim [ c d ]").contains("`↦`"));
+    assert!(perr("x = elim []").contains("`[]` is a name"));
+    assert_eq!(ex("elim [] [ ]"), "(elim [])");
+    assert!(perr("x = elim e [ c ↦ d , e ↦ f ]").contains("separated by `|`"));
+}
+
+#[test]
+fn declarations() {
+    assert_eq!(
+        sx("infixl 6 ◌+◌ ◌-◌\ninfix 4 ◌≡◌\ninfixr 5 ◌∷◌"),
+        "(infixl 6 ◌+◌ ◌-◌) (infix 4 ◌≡◌) (infixr 5 ◌∷◌)"
+    );
+    // a definition's level parameters stand after its name, before the colon (as on data,
+    // record and module heads); the old spelling first after the colon is refused by name
+    assert_eq!(
+        sx("f {ℓ} : Type ℓ → Type ℓ"),
+        "(sig f (levels ℓ) (→ (Type ℓ) (Type ℓ)))"
+    );
+    assert_eq!(
+        sx("abbrev f {ℓ} : Type ℓ → Type ℓ"),
+        "(abbreviation (sig f (levels ℓ) (→ (Type ℓ) (Type ℓ))))"
+    );
+    assert_eq!(
+        sx("f {ℓ ℓ'} : {A : Type ℓ} (x : A) → A"),
+        "(sig f (levels ℓ ℓ') (Π (implicit A : (Type ℓ)) ( x : A) A))"
+    );
+    assert!(perr("f {ℓ} {κ} : Type ℓ").contains("one group of levels"));
+    assert!(perr("f = (a in b)").contains("this `in` belongs to no `let` and no `unfold`"));
+    assert!(perr("M.f {ℓ} : Type ℓ").contains("plain name"));
+    assert!(perr("data D {ℓ} : Type ℓ where\n  c {κ} : D").contains("takes the data type's"));
+    assert!(perr("record R {ℓ} : Type ℓ where\n  fld {κ} : R").contains("takes the record's"));
+    assert_eq!(sx("f : {A = ℕ} x"), "(sig f (seq (named A ℕ) x))"); // not level parameters
     assert!(
-        refused(&c, "Untold").starts_with("a field can be opened if its type is a declared record")
+        sx("f {A = ℕ} x = y").starts_with("(def "),
+        "{}",
+        sx("f {A = ℕ} x = y")
+    ); // a clause, not a signature
+    assert!(sx("f {n} = y").starts_with("(def "), "{}", sx("f {n} = y")); // a clause binding an implicit, not a signature
+    assert_eq!(
+        sx(
+            "data W {ℓ} (A : Type ℓ) : ℕ → Type ℓ where\n  infixr 5 ◌∷◌\n  nil : W A zero\n  ◌∷◌ : {n : ℕ} → A → W A n → W A (suc n)"
+        ),
+        "(data W (levels ℓ) ( A : (Type ℓ)) (→ ℕ (Type ℓ)) (where (infixr 5 ◌∷◌) (con nil (seq W A zero)) (con ◌∷◌ (Π (implicit n : ℕ) (→ A (→ (seq W A n) (seq W A (paren (seq suc n)))))))))"
+    );
+    assert_eq!(
+        sx("record R (A : T) : T where\n  x : A\n  y : B x"),
+        "(record R ( A : T) T (where (field x A) (field y (seq B x))))"
+    );
+    assert_eq!(
+        sx("mod _ {ℓ} (A : Type ℓ) [ φ ] where\n  pub f : A\n  f = a"),
+        "(module (levels ℓ) ( A : (Type ℓ)) ([φ]) (where (pub (sig f A)) (def f a)))"
+    );
+    // the header (docs/packaging.md §1): a `use` line brings one name, under another if it says `as`, or
+    // after a path a group of such trees; a `mod` line declares a child; no hiding. A glob is a path like any other to the parser
+    // (`cst::UseLeaf::glob`)
+    assert_eq!(
+        sx(
+            "use Data.Nat\nuse Lib as L\nfrom Lib use a, b as c,\npub from A use B.x, syntax ⟦◌⟧ as ⟪◌⟫\npub mod N\nmod P"
+        ),
+        "(use (Data.Nat)) (use (Lib L)) (use (group Lib (a) (b c))) (pub (use (group A (B.x) (syntax ⟦◌⟧ ⟪◌⟫)))) (pub (mod N)) (mod P)"
+    );
+    assert_eq!(
+        sx("pub from A.B use *\nfrom A use B.*, «*»"),
+        "(pub (use (A.B.*))) (use (group A (B.*) (*)))"
+    );
+    assert_eq!(
+        sx("mutual\n  f : A\n  f = g"),
+        "(mutual (sig f A) (def f g))"
+    );
+    assert_eq!(
+        sx("f x = y where\n  y : A\n  y = x"),
+        "(def (seq f x) y (where (sig y A) (def y x)))"
+    );
+    assert_eq!(sx("zero + n = n"), "(def (seq zero + n) n)");
+}
+
+#[test]
+fn declaration_errors() {
+    assert!(perr("f x y").contains("no `:` right after `f`"));
+    assert!(
+        perr("g : A\nf x y\nh : B").starts_with("2:1:"),
+        "{}",
+        perr("g : A\nf x y\nh : B")
+    );
+    assert!(
+        perr("f : A\n= x").contains("a declaration"),
+        "{}",
+        perr("f : A\n= x")
+    );
+    assert!(perr("f = (a b").contains("is never closed"));
+    assert!(perr("f = (a ]").contains("expected `)` here"));
+    assert!(perr("module M where\n  f : A").contains("A block is `mod _"));
+    assert!(perr("infixl x ◌+◌").contains("precedence level"));
+    assert!(perr("data X : T where\n  : X").contains("constructor name"));
+    assert!(perr("f = x where").contains("at least one declaration"));
+    assert!(
+        perr("f = x where\n  data D : T where\n    c : D")
+            .contains("cannot appear in a `where` block")
+    );
+    assert!(perr("use M as").contains("the name to bring it in as"));
+    assert!(
+        perr("f = λ. x").ends_with("found `.`"),
+        "{}",
+        perr("f = λ. x")
+    );
+    assert!(perr("f = λ x.t").contains("qualified name"));
+    assert!(perr("f = g {h x}").contains("brace group"));
+    assert!(
+        perr("f = (a b").contains("reached end of file"),
+        "{}",
+        perr("f = (a b")
+    );
+    // `where` inside brackets opens no block, so the bracket's own error is the one reported
+    assert!(
+        perr("f = g (x where y = z)").contains("expected `)` to close"),
+        "{}",
+        perr("f = g (x where y = z)")
+    );
+    assert!(
+        perr("f : A b c\n  = e").contains("read as a continuation"),
+        "{}",
+        perr("f : A b c\n  = e")
+    );
+    assert!(
+        perr("f = a\n b = c").starts_with("2:2:"),
+        "{}",
+        perr("f = a\n b = c")
+    );
+    assert!(
+        perr("f = x where\n  pub data D : T where\n    c : D")
+            .contains("cannot appear in a `where` block")
+    );
+    assert!(perr("mutual\nf : A").contains("at least one declaration"));
+    assert!(perr("M.f : A").contains("plain name"));
+    assert!(
+        perr("f = {!").contains("never closed"),
+        "{}",
+        perr("f = {!")
+    );
+    assert!(perr("x = elim e as P []").contains("`[]` is a name"));
+    assert!(perr("x = com 0 1 (i. A) [ i = 0 ↦ j. u ] a").contains("com r s (i. A) a"));
+    // Q8's pointed note when a system is written tight
+    let e = perr("p = A [i = 0 ↦ a]");
+    assert!(e.contains("`[i` was read as one name"), "{e}");
+    // …but names made of brackets draw no note
+    let e = perr("p = [] [[◌]] )");
+    assert!(!e.contains("read as one name"), "{e}");
+}
+
+/// What square brackets hold says what they are, and of `[ x ]` the place does.
+#[test]
+fn lists_systems_and_cofibrations_are_told_apart() {
+    for (text, lists) in [
+        ("[ a, b ]", 1),
+        ("[ a, ]", 1),
+        ("[ a ]", 1),
+        ("f [ a ] [ (b) ]", 2),
+        ("[ [ a ], [] ]", 2),
+        ("[ a ] ≡ b → C", 1),
+        ("R a [ b ] → C", 1),
+        ("[ f a ] → C", 1),
+        ("([ a ]) → C", 1),
+        ("[ let x = a in x ]", 1),
+        ("[ λ i. [ i = 0 ↦ a ] ]", 1),
+        ("elim [ a ] [ [ x ] ↦ x ]", 2),
+        ("elim [ a ] as P [ ]", 1),
+        ("hcom 0 1 [ a ] [ ]", 1),
+        ("[ ]", 0),
+        ("[ φ ] → C", 0),
+        ("[ (φ) ] [ ψ ] (x : A) → C", 0),
+        ("(x : A) [ φ ] → C", 0),
+        ("(p : [ φ ]) → C", 0),
+        ("{p q : [ φ ]} → C", 0),
+        ("record { f : [ a ] }", 1),
+        ("record { g : A; f : [ a ] }", 1),
+        ("f [ i = 0 ]", 0),
+        ("f [ φ ∨ ψ ]", 1),
+        ("[ φ ∨ ψ ] → C", 0),
+        ("[ f x y ] → C", 1),
+        ("(x : A) [ φ M.∨ ψ ] → C", 0),
+        ("A [ φ ↦ a ]", 0),
+    ] {
+        assert_eq!(ex(text).matches("(list ").count(), lists, "{}", ex(text));
+    }
+    assert!(perr("x = elim [ a ]").contains("expected `↦`"));
+    assert!(perr("f [a, b] = a").contains("`[a` was read as one name"));
+    assert!(perr("f = [ [ a ]]").contains("`]]` was read as one name"));
+    assert!(!perr("f = [[ a ]] , a").contains("one name"));
+    assert!(perr("f = [ []]").contains("`[]]` was read as one name"));
+}
+
+/// `open t use …` (docs/surface-syntax.md §2.2 "record", open): the forms the parser
+/// accepts and the refusals that are its own (the scope checker's are surface fixtures).
+#[test]
+fn open_declarations() {
+    assert_eq!(
+        sx("open M use ◌·◌, ε as unit"),
+        "(open M (use ◌·◌ (ε unit)))"
+    );
+    assert_eq!(
+        sx("open (P).mon use ε, a.{\n  b as c, 0.{1 as d},\n  }, e,"),
+        "(open (seq (paren P) .mon) (use ε a.(b c) a.0.(1 d) e))"
+    );
+    // any expression
+    for value in [
+        "(f x (g y)).mon",
+        "p.0",
+        "λ x. x",
+        "record { a = b }",
+        "(p , q)",
+    ] {
+        assert!(sx(&format!("open {value} use ε")).ends_with(" (use ε))"));
+    }
+    // a list, with no glob and no empty braces
+    for text in ["open M\ne : A", "open M use *", "open M use"] {
+        assert!(
+            perr(text).contains("the list of the fields to open"),
+            "{text}"
+        );
+    }
+    assert!(perr("open M use {}").contains("has no field to open"));
+    assert!(perr("open M use a.{}").contains("has no field to open"));
+    assert!(perr("open M use a .{b}").contains("no space round the dot"));
+    assert_eq!(
+        sx("open M use a.b, a.0.c as d, a.b.{e, f.g}"),
+        "(open M (use a.b a.0.(c d) a.b.e a.b.f.g))"
+    );
+    assert!(perr("open M use a. b").contains("no space round the dot"));
+    assert!(perr("open M use a.").contains("a field of the record"));
+    assert!(perr("open use ε").contains("an expression"));
+    // a group is read in the list alone
+    for elsewhere in [
+        "λ x.{a}",
+        "λ x.{! a !}",
+        "coe 0 1 (i.{a}) x",
+        "hcom 0 1 A [ i = 0 ↦ j.{a} ]",
+        "A [ ∀ i.{a} ]",
+        "(a.{b})",
+    ] {
+        let e = perr(&format!("f = {elsewhere}"));
+        assert!(e.contains("a dot with a brace right after it"), "{e}");
+    }
+    assert!(perr("open M use a\nf = a.{b}").contains("a dot with a brace right after it"));
+    // no hole in it
+    for held in ["f ?", "f ?later", "f {! x !}"] {
+        let e = perr(&format!("open {held} use ε"));
+        assert!(
+            e.contains("a hole cannot stand in the value that an `open` opens"),
+            "{e}"
+        );
+    }
+    // what it brings is named in this module and below it alone: no mark
+    assert!(
+        perr("pub open M use ε").contains("`pub` stands in front of a declaration"),
+        "{}",
+        perr("pub open M use ε")
     );
 }
 
-/// What `*` brings yields to the parts of an operator that is bound below the line, and not to what another `*` brings.
+/// The marks and the `unfolding` line (spec §4.14) as the parser reads them: the marks in front of a declaration, in one order,
+/// the line a declaration of its own with its names. What is wrong is said at the place; a text that declares one of the words
+/// as a name is told that it is reserved, and how to write it escaped.
 #[test]
-fn a_star_yields_to_operators_bound_below() {
-    let c = check(
-        "record Near : Type 0 where
-  infix 2 a◌b◌ ◌y
-  y : ℕ
-  a◌b◌ : ℕ → ℕ → ℕ
-  ◌y : ℕ → ℕ → ℕ
-record Own : Type 0 where
-  infix 2 ◌y◌
-  p : Near
-  open p use *
-  ◌y◌ : ℕ → ℕ → ℕ
-  part : At (zero y zero)
-  section : At ((◌y zero) zero)
-  binder : (a◌b : ℕ → ℕ → ℕ) → At (a zero b zero)
-section : (o : Own) → At (o.◌y◌ zero zero)
-section o = o.section
-binder : (o : Own) (f : ℕ → ℕ → ℕ) → At (f zero zero)
-binder o = o.binder
-record Listed : Type 0 where
-  p : Near
-  open p use *
-  q : Own
-  open q use ◌y◌
-  part : At (zero y zero)
-record Neg : Type 0 where
-  infix 8 -◌
-  -◌ : ℕ → ℕ
-record Sub : Type 0 where
-  infixl 6 ◌-◌
-  ◌-◌ : ℕ → ℕ → ℕ
-record Both : Type 0 where
-  neg : Neg
-  open neg use *
-  sub : Sub
-  open sub use *
-  x : At (zero - - zero)
-record Op : Type 0 where
-  infix 2 ◌start◌
-  ◌start◌ : ℕ → ℕ → ℕ
-record Either : Type 0 where
-  p : P0
-  open p use *
-  q : Op
-  open q use *
-  x : At (zero start zero)
-",
+fn the_marks_and_the_unfolding_line_as_the_parser_reads_them() {
+    for (src, read_as) in [
+        ("f : A\nf = a", "(sig f A) (def f a)"),
+        ("abbrev f : A\nf = a", "(abbreviation (sig f A))"),
+        (
+            "unfoldable pub f : A\nf = a",
+            "(unfoldable (pub (sig f A)))",
+        ),
+        (
+            "unfoldable abbrev pub f : A\nunfolding g\nf = a",
+            "(unfoldable (abbreviation (pub (sig f A)))) (unfolding g) (def f a)",
+        ),
+        (
+            "f : A\nunfolding g ◌+◌ M.h\nf = a",
+            "(sig f A) (unfolding g ◌+◌ M.h) (def f a)",
+        ),
+        (
+            "mod _ (x : A) where\n  f : A\n  unfolding g\n  f = a",
+            "(sig f A) (unfolding g) (def f a)",
+        ),
+        (
+            "unfoldable mutual\n  unfolding g\n  f : A\n  f = a",
+            "(unfoldable (mutual",
+        ),
+    ] {
+        let s = sx(src);
+        assert!(s.contains(read_as), "{src}\n{s}");
+    }
+    let mut wrong = Vec::new();
+    for (src, at, says) in [
+        (
+            "f : A\nunfolding\nf = a",
+            "3:1:",
+            "the names of the definitions to unfold",
+        ),
+        (
+            "f : A\nunfolding g h = a",
+            "2:15:",
+            "`unfolding` takes only names, on a line of its own between a definition's signature and its clauses",
+        ),
+        (
+            "unfolding k = f g",
+            "1:17:",
+            "several names go in parentheses, with commas",
+        ),
+        (
+            "unfolding k = ()",
+            "1:16:",
+            "the names of the definitions to unfold",
+        ),
+        (
+            "unfoldable pub unfolding k = f",
+            "1:16:",
+            "only a definition has a body",
+        ),
+        (
+            "pub abbrev f : A\nf = a",
+            "1:5:",
+            "the marks are written in the order `pattern unfoldable abbrev pub`",
+        ),
+        (
+            "abbrev abbrev f : A\nf = a",
+            "1:8:",
+            "`abbrev` is written once",
+        ),
+        (
+            "abbrev data B : Type 0 where\n  t : B",
+            "1:8:",
+            "only a definition has a body",
+        ),
+        (
+            "abbrev unfolding g\nf : A\nf = a",
+            "1:8:",
+            "the `unfolding` line stands on a line of its own under the signature",
+        ),
+        (
+            "f = a where\n  abbrev g : A\n  g = a",
+            "2:3:",
+            "a `where`-bound function takes no mark",
+        ),
+        (
+            "f = a where\n  g : A\n  unfolding h\n  g = a",
+            "3:3:",
+            "put the `unfolding` line under the enclosing definition's signature",
+        ),
+        (
+            "abbrev : A\nabbrev = a",
+            "1:1:",
+            "cannot be declared as a name; rename the definition, or write it escaped wherever it is a name: `«abbrev»`",
+        ),
+        (
+            "unfolding : A\nunfolding = a",
+            "1:1:",
+            "cannot be declared as a name; rename the definition, or write it escaped wherever it is a name: `«unfolding»`",
+        ),
+    ] {
+        let e = perr(src);
+        if !(e.starts_with(at) && e.contains(says)) {
+            wrong.push(format!("{src}\n{e}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+/// A tactic's name is a name to the parser: declared, bound, used, a field, a constructor, a part of an operator's name.
+/// (What the scope checker makes of it: `tests/tactics.rs`.)
+#[test]
+fn a_tactics_name_is_a_name_to_the_parser() {
+    for src in [
+        "rw : A → A\nrw n = n",
+        "f : (rw : A) → A",
+        "k = λ rw. rw",
+        "k = let simp = a in simp",
+        "g n = suc (rw)",
+        "f rw⁻¹ = rw⁻¹",
+        "record R : Type 0 where\n  rw : A",
+        "data D : Type 0 where\n  rw : D",
+        "infixl 5 ◌rw◌",
+        "j p t = rw p t",
+    ] {
+        assert!(
+            parse_file(src, antt_terms::StackBudget::UNLIMITED).is_ok(),
+            "{src}"
+        );
+    }
+}
+
+/// A reserved word starting a declaration with a BROKEN brace group after it keeps the word's own error, not the group's
+/// (the declared-name check looks past a brace group for a colon).
+#[test]
+fn a_reserved_word_before_a_broken_brace_group_keeps_its_own_error() {
+    assert!(
+        perr("Type{ e zero = zero").contains("expected a universe level"),
+        "{}",
+        perr("Type{ e zero = zero")
     );
-    for name in ["section", "binder", "Listed", "Both"] {
-        admitted(&c, name);
-    }
-    assert!(refused(&c, "Either").starts_with("`start` is both a name and a part"));
 }
 
-/// Before a dot a module comes first, and in parentheses the name is the field.
+/// The note on a pattern only adds to the error that was made, and the escape is shown once.
+/// (Where the escape is advised, and that it is then taken: `tests/elab.rs`
+/// `a_reserved_word_meant_as_a_name_is_told_the_escape_and_the_escape_is_taken`.)
 #[test]
-fn a_module_comes_before_what_a_star_brings() {
-    let low = "pub data ℕ : Type 0 where\n  zero : ℕ\n\npub data At (n : ℕ) : Type 0 where\n\npub record T : Type 0 where\n  pub x : ℕ\n\n\
-               pub record U : Type 0 where\n  pub low : T\n\nabbrev pub x : ℕ\nx = zero\n";
-    let app = "from lib.Low use At, U, zero\nuse lib.Low as low\n\nrecord R : Type 0 where\n  u : U\n  open u use *\n  both : At low.x → At (low).x\n\n\
-               read : (r : R) → At zero → At r.u.low.x\nread r = r.both\n";
-    let c = antt_terms::with_large_stack(move |stack| {
-        let low = [("lib.Low".to_string(), low.to_string())];
-        let mut low = crate::session::MemoryModules(low.into_iter().collect());
-        crate::session::check_with(app, "lib.App", &mut low, CheckOptions::on(stack))
-    });
-    admitted(&c, "read");
+fn the_note_on_a_reserved_word_in_a_pattern_only_adds_to_the_error() {
+    for (src, said) in [
+        ("f as bs = as", "1:1: Parse: this is neither a signature"),
+        ("f (s as) = as", "1:6: Parse: expected `)` to close the `(`"),
+        ("f com = com", "1:3: Parse: `com` is a reserved word"),
+        ("f com W = W", "1:3: Parse: `com` is a reserved word"),
+        ("f com _ = z", "1:3: Parse: `com` is a reserved word"),
+        ("f = n com\n\ng = z", "1:7: Parse: `com` is a reserved word"),
+        (
+            "use a.b as com\nfrom c use d",
+            "1:12: Parse: expected the name",
+        ),
+        (
+            "from a use b as com\nfrom c use d",
+            "1:17: Parse: expected the name",
+        ),
+        ("mod com\nfrom c use d", "1:5: Parse: expected the child"),
+        (
+            "f n = elim n [ s as ↦ as ]",
+            "1:18: Parse: expected `↦`, found `as`",
+        ),
+        (
+            "f = λ (as , b). b",
+            "1:8: Parse: expected an expression, found `as`",
+        ),
+        (
+            "h_1 = z\nf as bs = as",
+            "2:1: Parse: this is neither a signature",
+        ),
+        // these say it themselves
+        (
+            "f (λ as. as) = z",
+            "1:6: Parse: `as` is a reserved word and cannot name a binder",
+        ),
+    ] {
+        let e = perr(src);
+        assert!(
+            e.starts_with(said) && e.matches('«').count() == 1,
+            "{src}\n{e}"
+        );
+    }
 }
 
-/// A list lets its names through, and no other; below the line they hide what is called so outside.
+/// No escape is mentioned where none is taken, nor where the reserved word is rightly used and
+/// something else is at fault.
 #[test]
-fn a_list_narrows_what_comes_through() {
-    let c = check(&format!(
-        "{MONOID}record Listed : Type 0 where
-  p : Pointed ℕ
-  open p use ◌∙◌, point
-  q : Pointed ℕ
-  open q use unit
-  law : At (point ∙ unit ∙ point)
-long : (l : Listed) → At (l.p.◌∙◌ (l.p.◌∙◌ l.p.point l.q.unit) l.p.point)
-long l = l.law
-short : (l : Listed) → At (l.◌∙◌ l.point l.unit)
-short l = ?
-unlisted : Listed → Mag ℕ
-unlisted l = l.mag
-shown : (l : Listed) → At l.p.mag.unit
-shown l = ?
-record Above : Type 0 where
-  l : Listed
-  open l use *
-  mag : At unit
-record Clash : Type 0 where
-  l : Listed
-  open l use *
-  unit : ℕ
-record Twice : Type 0 where
-  p : Pointed ℕ
-  open p use unit
-  q : Pointed ℕ
-  open q use unit
-record Missing : Type 0 where
-  p : Pointed ℕ
-  open p use none
-record Hides : Type 0 where
-  p : P0
-  open p use i
-  x : At i
-"
-    ));
-    for name in ["Listed", "long", "Above", "Hides"] {
-        admitted(&c, name);
+fn no_escape_is_advised_where_it_would_not_help() {
+    for src in [
+        // no escape is taken: a fixity line; `deriving` anywhere
+        "infixl 5 in",
+        "f = λ deriving. z",
+        "f : (deriving : N) → N",
+        "data deriving : Type 0",
+        // the word heads what follows
+        "open import M",
+        "f = coe 0 1 (λ i. N) z",
+        "f = let A = Type in A",
+        // the `=` or the `↦` is missing or misspelled, or a typed binder stands on the left
+        "structure Foo where\n  x : N",
+        "structure Foo (A : Type 0) where\n  x : A",
+        "f x where\n  y = z",
+        "f\n  let x = z in x",
+        "f x λ y. y",
+        "T := Type 0",
+        "T := Type",
+        "f x := elim x [ z ↦ z | s n ↦ n ]",
+        "f n := coe 0 1 (i. N) n",
+        "id (A : Type 0) (x : A) : A",
+        "f (A : Type) x = x",
+        "f (i : 𝕀) = z",
+        "T := 𝕀",
+        "f x := 𝔽",
+        "f x := out_s x",
+        "f x := coe r s A x",
+        "f x = elim x [ z => out_s x ]",
+        "pub f x := z",
+        "pub\n  variable\n    A : Type 0",
+        "f n = elim n [ z => Type 0 | s m => m ]",
+        // the error has dealt with the word: a part of an operator's name
+        "◌in◌ : N → N → N\na in b = a",
+    ] {
+        let e = perr(src);
+        assert!(!e.contains('«'), "{src}\n{e}");
     }
-    assert_eq!(goal(&c, "short"), "At (l.◌∙◌ l.point l.unit)");
-    assert_eq!(goal(&c, "shown"), "At l.p.unit");
-    assert!(refused(&c, "unlisted").starts_with("record `Listed` has no field `mag`"));
-    assert!(refused(&c, "Clash").starts_with("the field `unit` is named like"));
-    assert!(refused(&c, "Missing").starts_with("record `Pointed` has no field `none`"));
-    assert!(!decl(&c, "Twice").errors.is_empty());
+    // (the name that a `use` line brings an item in as is a name like any other: the escape is advised, and taken)
+    for src in ["from M use f as in", "from M use f as do"] {
+        let e = perr(src);
+        assert_eq!(e.matches('«').count(), 1, "{src}\n{e}");
+    }
+    assert_eq!(sx("from M use f as «in»"), "(use (group M (f in)))");
 }
 
-/// A list may give a field another name, and reach into a field of the opened one. The name holds below the line, after a value, and through a record above.
+/// The formatter lays the three coercions out alike.
 #[test]
-fn a_list_renames_and_has_groups() {
-    let c = check(&format!(
-        "{MONOID}record Pair : Type 0 where
-  left : Pointed ℕ
-  open left use ◌∙◌ as ◌◃◌, point as unit
-  right : record {{ inner : Pointed ℕ }} × ℕ
-  law : At (unit ◃ unit ◃ unit)
-record Deep : Type 0 where
-  p : Pair
-  open p use unit as one, right.{{0.{{inner.{{unit as other}}}}}}
-  x : At other
-record Above : Type 0 where
-  d : Deep
-  open d use *
-  y : At one
-short : (a : Above) → At a.one → At a.other
-short a h = a.x
-long : (a : Above) → At a.d.p.left.point → At a.d.p.right.0.inner.mag.unit
-long = short
-shown : (a : Above) → At a.one
-shown a = ?
-old_name : Pair → ℕ
-old_name c = c.point
-record Onto : Type 0 where
-  p : Pointed ℕ
-  open p use point as later
-  later : ℕ
-"
-    ));
-    for name in ["Pair", "Deep", "Above", "short", "long"] {
-        admitted(&c, name);
+fn the_formatter_lays_the_three_coercions_out_alike() {
+    let format =
+        |src: &str| crate::fmt::format(src, antt_terms::StackBudget::UNLIMITED).expect("formats");
+    for word in ["coe", "fcoe", "tcoe"] {
+        let formatted = format(&format!("x = {word}   0  1 (i.  A  i)   (f  a)\n"));
+        assert_eq!(formatted, format!("x = {word} 0 1 (i. A i) (f a)\n"));
+        assert_eq!(format(&formatted), formatted);
     }
-    assert_eq!(goal(&c, "shown"), "At a.p.left.point");
-    assert!(refused(&c, "old_name").starts_with("record `Pair` has no field `point`"));
-    assert!(refused(&c, "Onto").starts_with("the field `later` is named like"));
-    assert!(refused(&c, "Onto").ends_with("where `as` can give it another name)"));
 }
 
-/// A listed name may have a fixity line of its own, which goes with the name to a record above and to a block.
 #[test]
-fn a_listed_name_takes_its_fixity_along() {
-    let c = check(&format!(
-        "{MONOID}record Ring : Type 0 where
-  add : Mag ℕ
-  open add use ◌∙◌ as ◌+◌, unit as naught
-  mul : Mag ℕ
-  open mul use ◌∙◌ as ◌*◌
-  infixl 6 ◌+◌
-  infixr 7 ◌*◌
-  law : At (naught + naught * naught * naught)
-record Above : Type 0 where
-  ring : Ring
-  open ring use *
-  again : At (naught + naught * naught * naught)
-same : (a : Above) → At (a.◌+◌ a.naught (a.◌*◌ a.naught (a.◌*◌ a.naught a.naught)))
-same a = a.again
-record Again : Type 0 where
-  above : Above
-  open above use ◌*◌, naught
-  infixl 7 ◌*◌
-record Top : Type 0 where
-  again : Again
-  open again use *
-  left : At (naught * naught * naught)
-nearest : (t : Top) → At (t.◌*◌ (t.◌*◌ t.naught t.naught) t.naught)
-nearest t = t.left
-mod _ (a : Above) where
-  open a use ◌+◌, ◌*◌, naught, law
-  in_a_block : At (naught + naught * naught * naught)
-  in_a_block = law
-in_a_clause : (a : Above) → ℕ
-in_a_clause a = naught + naught * naught * naught
-  where
-    open a use ◌+◌, ◌*◌, naught
-"
-    ));
-    for name in ["Above", "same", "nearest", "in_a_block", "in_a_clause"] {
-        admitted(&c, name);
+fn the_formatter_keeps_a_tactics_name_from_the_option_of_another() {
+    for (body, left) in [
+        ("rw e (omega) steps 3000", "rw e (omega) steps 3000"),
+        (
+            "rw e ((Prim.omega)) steps 3000",
+            "rw e (Prim.omega) steps 3000",
+        ),
+        ("rw (omega) e steps 3000", "rw (omega) e steps 3000"),
+        ("rw e (x) steps 3000", "rw e x steps 3000"),
+        ("rw e (omega)", "rw e omega"),
+    ] {
+        let stack = antt_terms::StackBudget::UNLIMITED;
+        let made = crate::fmt::format(&format!("t = {body}\n"), stack).expect("it parses");
+        assert_eq!(made, format!("t = {left}\n"));
     }
+}
+
+#[test]
+fn the_formatter_joins_no_binders_whose_type_holds_a_section() {
+    let head = "data L : Type 0 where\n  one : A → L\n  none : L\n\ninfixl 6 ◌+◌\n◌+◌ : A\n\ninfix 9 +◌\n+◌ : A\n\n";
+    for (ty, joined) in [
+        ("Is one", true),
+        ("Is (◌+ x)", false),
+        ("Is (x +◌)", false),
+        ("Is (x ⊗◌)", false),
+        ("x + one x", true),
+        ("Is lib.none", false),
+        ("Is (one x)", true),
+        ("Is none", true),
+        ("Is (◌+◌ x x)", false),
+        ("Is (x + x)", true),
+    ] {
+        let apart = format!("{head}h : (a : {ty}) (c : {ty}) → A\n");
+        let expected = match joined {
+            true => format!("{head}h : (a c : {ty}) → A\n"),
+            false => apart.clone(),
+        };
+        let stack = antt_terms::StackBudget::UNLIMITED;
+        assert_eq!(
+            crate::fmt::format(&apart, stack).expect("it parses"),
+            expected
+        );
+    }
+}
+
+/// A reserved word where a binder's name must stand is reported as that, at the word — not as
+/// whatever the word's own grammar makes of the rest (`(com : Type 0) → …` does not fail at the colon
+/// with "expected an atomic expression", `com` being a form).
+#[test]
+fn a_reserved_word_as_a_binder_name_says_so() {
+    for src in [
+        "idV : (com : Type 0) → com",
+        "f : {coe : Type 0} → coe",
+        "f : (fcoe : Type 0) → fcoe",
+        "h = λ tcoe. tcoe",
+        "g : (x in : A) → A",
+        "h = λ com. com",
+        "h = λ (as : A). as",
+        "k = let hcom = a in hcom",
+        "data D (com : Type 0) : Type 0 where\n  d : D com",
+        "mod _ (Type : T) where\n  f : T",
+    ] {
+        let e = perr(src);
+        assert!(
+            e.contains("is a reserved word and cannot name a binder"),
+            "{src}\n{e}"
+        );
+    }
+    // pointed at the word itself
+    assert!(
+        perr("idV : (com : Type 0) → com").starts_with("1:8:"),
+        "{}",
+        perr("idV : (com : Type 0) → com")
+    );
+    // the words keep their meaning everywhere else (these parse)
+    for ok in [
+        "v = V r A B e",
+        "c = coe 0 1 (i. A) a",
+        "c = fcoe 0 1 (i. X p (e i)) a",
+        "c = f (tcoe r s (i. X (p i)) (g a)) b",
+        "c = tcoe 0 1 (_. X) λ x. x",
+        "abbrev t : (x : A) → V r A B x",
+        "l = λ x. let y = x in y",
+        // a parenthesized annotated `let` is no binder group
+        "p = (let n : A = a in n)",
+        "q = (x : A) → (let B : T = A in B)",
+        "r = (let y : (i = 0) → A = a in y) b",
+    ] {
+        assert!(
+            parse_file(ok, antt_terms::StackBudget::UNLIMITED).is_ok(),
+            "{ok}"
+        );
+    }
+}
+
+#[test]
+fn a_declarations_first_and_last_tokens_take_in_its_marks_and_its_blocks() {
+    let decls = [
+        "pub from a use b, c",
+        "pub mod B",
+        "infixl 6 ◌+◌",
+        "abbrev pub f : A → A",
+        "unfolding g h",
+        "f x = y\n  where\n    y : A\n    y = z\n      where\n        open r use z",
+        "pub data E : Type 0 where",
+        "data N : Type 0 where\n  z : N\n  ◌∷◌ : N → N → N\n  infixr 5 ◌∷◌",
+        "record R : Type 0 where\n  pub x : A",
+        "ruleset S = (f, g)",
+        "mutual\n  a : A\n  a = b",
+        "mod _ (x : A) where\n  axiom k : A",
+    ];
+    let src = decls.join("\n");
+    let (toks, cst) = parse_file(&src, antt_terms::StackBudget::UNLIMITED).expect("it parses");
+    let text = |d: &crate::cst::DeclId| {
+        let (first, last) = (cst.first_of_a_decl(*d), cst.last_of_a_decl(*d));
+        &src[toks.span(first).start as usize..toks.span(last).end as usize]
+    };
+    assert_eq!(cst.file.iter().map(text).collect::<Vec<_>>(), decls);
+}
+
+#[test]
+fn the_word_pattern_in_marks_is_a_name() {
+    let parses = |src| parse_file(src, antt_terms::StackBudget::UNLIMITED).is_ok();
+    assert!(parses("pattern abbrev one : N\n"));
+    assert!(!parses("«pattern» abbrev one : N\n"));
 }

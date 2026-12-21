@@ -1,674 +1,424 @@
--- Copyright (c) 2021 Christopher Hoskin. All rights reserved.
+-- Copyright (c) 2023 Christopher Hoskin. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
 -- Authors: Christopher Hoskin
 -- Modified by Anthropic, 2026-12-13
 --
--- # Topological lattices
+-- # Lawson topology
 --
--- In this file we define mixin classes `ContinuousInf` and `ContinuousSup`. We define the
--- class `TopologicalLattice` as a topological space and lattice `L` extending `ContinuousInf` and
--- `ContinuousSup`.
+-- This file introduces the Lawson topology on a preorder.
+--
+-- ## Main definitions
+--
+-- - `Topology.lawson` - the Lawson topology is defined as the meet of the lower topology and the
+--   Scott topology.
+-- - `IsLawson.lawson_basis` - The complements of the upper closures of finite sets
+--   intersected with Scott open sets.
+--
+-- ## Main statements
+--
+-- - `IsLawson.is_topological_basis` - `IsLawson.lawson_basis` is a basis for
+--   `IsLawson`
+-- - `lawson_open_iff_scott_open_of_IsUpperSet'` - An upper set is Lawson open if and only if it
+--   is Scott open
+-- - `lawson_closed_iff_DirSupClosed_of_IsLowerSet` - A lower set is Lawson closed if and only
+--   if it is closed under sups of directed sets
+-- - The Lawson topology is T₀
+--
+-- ## Implementation notes
+--
+-- A type synonym `WithLawson` is introduced and for a preorder `α`, `WithLawson α` is given the
+-- structure of `TopologicalSpace` by `Topology.lawson`.
+--
+-- We define a mixin class `IsLawson` for the class of types which are both a preorder and a
+-- topology and where the topology is `Topology.lawson`. It is shown that `WithLawson α` satisfies
+-- `IsLawson`.
 --
 -- ## References
 --
--- * [Gierz et al, A Compendium of Continuous Lattices][GierzEtAl1980]
+-- * [Gierz et al, *A Compendium of Continuous Lattices*][GierzEtAl1980]
 --
 -- ## Tags
 --
--- topological, lattice
+-- Lawson topology, preorder
 
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Instances.Parts.Topology use basics, finsets, lattices, order_duals, product_spaces
+from mathlib.Instances.Parts.Topology use basics, order_topologies, orders, sets
+from mathlib.Order.DirSupClosed use DirSupClosed
+from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_singleton
+from mathlib.Order.UpperLower.Basic use is_upper_set-compl
+from mathlib.Order.UpperLower.Closure use lower_closure, lower_closure-singleton, upper_closure
+use mathlib.Order.UpperLower.Closure.OrdConnected
+from mathlib.Order.UpperLower.CompleteLattice use LowerSet-set_like-coe, UpperSet-set_like-coe
+use mathlib.Order.UpperLower.Principal.LowerSet
 from mathlib.Prelude.Base use
-    Coded, El, Enc, Max, Mere, Min, by_prf, dec, enc, fun_ext, in_all, or_elim, refl, subst, sym, Ω,
-    ∀ᵖ, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟪◌⟫
+    Coded, Enc, Mere, Nonempty, Unwrap, Wrap, by_prf, congr_arg₂, dec, dec_iff, in_eq, in_refl,
+    out_all, refl, subst, sym, via, Ω, ⇑, ⇓, ∃ᵖ, ◌↔◌, ◌∈ᵖ◌, ◌∖◌, ◌∧ᵖ◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌⊓◌, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.Prelude.Basic use
-    Finset, Lattice, LinearOrder, OrderBot, OrderDual, OrderDual-has_max, OrderDual-has_min,
-    OrderDual-order_bot, OrderDual-semilattice_sup, OrderTop, Pi-has_max, Pi-has_min, Pi-order_bot,
-    Pi-order_top, Pi-semilattice_inf, Pi-semilattice_sup, SemilatticeInf, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, SemilatticeSup, Set, ◌ᵒᵈ, （◌，◌）
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    Equiv-equiv_like-coe, Inhabited, IsLowerSet, IsUpperSet, Lattice-to_semilattice_inf,
+    PartialOrder, Preorder, SemilatticeInf-to_min, Set, Set-Unwrap-cast, Set-wrap-cast, default,
+    exists_exists_and-eq-andᵖ, inf-le_left, inf-le_right, le-inf, set_of, ◌ᶜ, ◌⁻¹'◌, ｛◌｝ˢ
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAt, ContinuousAtᵖ, ContinuousOn, ContinuousOnᵖ, ContinuousWithinAt,
-    ContinuousWithinAtᵖ, Filter, IsOpenᵖ, OrderClosedTopology, Tendsto, Tendstoᵖ, TopologicalSpace,
-    continuous-max, continuous-min, 𝓝◌
+    IsClosed, IsInducing, IsOpen, IsOpenᵖ, IsTopologicalBasis, IsTopologicalBasis-encodes,
+    IsTopologicalBasisᵖ, T1Space, TopologicalSpace, TopologicalSpace-IsOpen, TopologicalSpace-coded,
+    induced-id, IsClosed⟬◌⟭, IsOpenᵖ⟬◌⟭, IsOpen⟬◌⟭
+from mathlib.SolverAdapter.Logic use prop, tauto
+use mathlib.Topology.Bases.IsTopologicalBasis
+use mathlib.Topology.Basic.IsOpen
+use mathlib.Topology.Defs.Induced.IsInducing
+use mathlib.Topology.Defs.Induced.TopologicalSpace
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe, ◌≃ₜ◌
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
 use mathlib.Topology.Order as Up
-use mathlib.Topology.Order.Defs.TopologicalSpace
-pub mod Continuous where
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use prod_mk
-  pub from mathlib.Topology.Continuous.Continuous use comp, continuous_at, iff_ContinuousAt, tendsto
-pub mod ContinuousOn where
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
+from mathlib.Topology.Order.LowerUpperTopology use
+    WithLower, WithLower-coded, WithLower-is_lower, WithLower-topological_space
+use mathlib.Topology.Order.LowerUpperTopology.IsLower
+use mathlib.Topology.Order.LowerUpperTopology.WithLower
+from mathlib.Topology.Order.ScottTopology use
+    IsScott, IsScott-closed_iic_topology, WithScott, WithScott-coded, WithScott-is_scott,
+    WithScott-topological_space, scott_hausdorff, scott_hausdorff-le-lower, scott_hausdorff-le-scott
+use mathlib.Topology.Order.ScottTopology.IsScott
+use mathlib.Topology.Order.ScottTopology.WithScott
+use mathlib.Topology.Separation.Basic.T1Space
+from std.Equiv use ◌≃◌
+use std.Logic.Iff
+mod Equiv where
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Equiv use to_homeomorph_of_is_inducing
+mod IsClosed where
+  pub from mathlib.Topology.Basic.IsClosed use inter
+  pub from mathlib.Topology.Order.Defs.IsClosed use mono
+  pub from mathlib.Topology.Order.OrderClosed.IsClosed use iic
 
-mod Finset where
-  pub from mathlib.Data.Finset.Empty.Finset use Nonempty, eq-empty-or-Nonempty
-  pub from mathlib.Data.Finset.Insert.Finset use forall_mem-cons, mem-singleton
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use
-      inf'_apply, inf_apply, sup'-cons, sup'-eq-sup, sup'_apply, sup-empty, sup_apply
-  unfoldable pub from mathlib.Data.Finset.Empty.Finset use Nonemptyᵖ
-  unfoldable pub from mathlib.Data.Finset.Fold.Finset use fold
-  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf, inf', sup, sup'
+mod Set where
+  pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use sdiff-eq-compl-inter
+  pub from mathlib.Order.Interval.Set.OrdConnected.Set use ord_connected_singleton
+  unfoldable pub from mathlib.Data.Set.Defs.Set use univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use image2
 
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Insert.Finset.Nonempty use cons_induction
+  pub mod Finite where
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use singleton
 
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Fold.Multiset use fold
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
-
-pub mod OrderDual where
-  pub from mathlib.Order.BoundedOrder.Basic.OrderDual use order_bot
-
-pub mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Constructions.SumProd.Tendsto use prod_mk-nhds
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-
-mod WithBot where
-  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
-  unfoldable pub from mathlib.Order.WithBot.WithBot use unbot
-
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use untop
+pub mod Topology where
+  pub from mathlib.Topology.Order.LowerUpperTopology.Topology use lower
+  pub from mathlib.Topology.Order.ScottTopology.Topology use scott
 
 mod Root where
   pub from mathlib.Prelude.Base use mere
 
--- Let `L` be a topological space and let `L × L` be equipped with the product topology and let ⊓ :
--- L × L → L be an infimum. Then `L` is said to have *(jointly) continuous infimum* if the map ⊓ : L
--- × L → L is continuous.
-pub record ContinuousInf {ℓ} (L : Type ℓ) ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃minL : Min L⦄
-    : Type ℓ where
-  -- The infimum is continuous
-  pub continuous_inf' : Continuous λ (p : L × L). p.0 ⊓ p.1
+-- ### Lawson topology
 
-abbrev pub ContinuousInfᵖ {ℓ} :
-    (L : Type ℓ) ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃minL : Min L⦄ → Ω
-ContinuousInfᵖ L = ⟪ ContinuousInf L ⟫
+pub mod Topology where
+  -- The Lawson topology is defined as the meet of `Topology.lower` and the `Topology.scott`.
+  abbrev pub lawson {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ → TopologicalSpace α
+  lawson α = lower α ⊓ scott α Set.univ
 
-pub mod ContinuousInf {ℓ} {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃minL : Min L⦄ where
-  instance abbrev pub encodes : Enc (ContinuousInf L)
-  encodes = by_prf λ x _ _. x
+-- Predicate for an ordered topological space to be equipped with its Lawson topology.
+--
+-- The Lawson topology is defined as the meet of `Topology.lower` and the `Topology.scott`.
+pub record IsLawson {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+    : Type 0 where
+  pub topology_eq_lawson' : tα ≐ Topology.lawson α
 
-  pub mk : (continuous_inf : Continuous λ (p : L × L). p.0 ⊓ p.1) → ContinuousInf L
-  mk continuous_inf = record { continuous_inf' = continuous_inf }
+abbrev pub IsLawsonᵖ {ℓ} :
+    (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ → Ω
+IsLawsonᵖ α = ⟪ IsLawson α ⟫
 
-  pub Continuous-inf : ⦃i : ContinuousInf L⦄ → Continuous λ (p : L × L). p.0 ⊓ p.1
-  Continuous-inf ⦃i⦄ = i.continuous_inf'
+pub mod IsLawson where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄ where
+    instance abbrev pub encodes : Enc (IsLawson α)
+    encodes = by_prf λ x _ _. x
 
-pub from ContinuousInf use encodes as ContinuousInf-encodes
+    instance pub mere : Mere (IsLawson α)
+    mere = Root.mere λ x _ _. x
 
--- Let `L` be a topological space and let `L × L` be equipped with the product topology and let ⊔ :
--- L × L → L be a supremum. Then `L` is said to have *(jointly) continuous supremum* if the map ⊔ :
--- L × L → L is continuous.
-pub record ContinuousSup {ℓ} (L : Type ℓ) ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃maxL : Max L⦄
-    : Type ℓ where
-  -- The supremum is continuous
-  pub continuous_sup' : Continuous λ (p : L × L). p.0 ⊔ p.1
+    pub mk : (topology_eq_lawson : tα ≐ Topology.lawson α) → IsLawson α
+    mk topology_eq_lawson = record { topology_eq_lawson' = topology_eq_lawson }
 
-abbrev pub ContinuousSupᵖ {ℓ} :
-    (L : Type ℓ) ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃maxL : Max L⦄ → Ω
-ContinuousSupᵖ L = ⟪ ContinuousSup L ⟫
+    pub topology-eq-lawson : ⦃i : IsLawson α⦄ → tα ≡ Topology.lawson α
+    topology-eq-lawson ⦃i⦄ = dec i.topology_eq_lawson'
 
-pub mod ContinuousSup {ℓ} {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃maxL : Max L⦄ where
-  instance abbrev pub encodes : Enc (ContinuousSup L)
-  encodes = by_prf λ x _ _. x
+  pub intro {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ ⦃tα : TopologicalSpace α⦄
+      (topology_eq_lawson : tα ≡ Topology.lawson α)
+      → IsLawson α
+  intro topology_eq_lawson = record { topology_eq_lawson' = in_eq topology_eq_lawson }
 
-  pub mk : (continuous_sup : Continuous λ (p : L × L). p.0 ⊔ p.1) → ContinuousSup L
-  mk continuous_sup = record { continuous_sup' = continuous_sup }
+  mod _ {ℓ} (α : Type ℓ) ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    -- The complements of the upper closures of finite sets intersected with Scott open sets form
+    -- a basis for the lawson topology.
+    unfoldable pub lawson_basis : Set (Set α)
+    lawson_basis = set_of λ s. ∃ᵖ λ (t : Set α).
+        Set.Finiteᵖ t
+        ∧ᵖ ∃ᵖ λ (u : Set α). IsOpenᵖ⟬ Topology.scott α Set.univ ⟭ u ∧ᵖ u ∖ ⟦ upper_closure t ⟧ ≡ᵖ s
 
-  pub Continuous-sup : ⦃i : ContinuousSup L⦄ → Continuous λ (p : L × L). p.0 ⊔ p.1
-  Continuous-sup ⦃i⦄ = i.continuous_sup'
+    pub is_topological_basis :
+        ⦃tα : TopologicalSpace α⦄ ⦃lawα : IsLawson α⦄ → IsTopologicalBasis lawson_basis
+    unfolding DFunLike.coe Equiv.refl Equiv.to_homeomorph_of_is_inducing
+        IsLower.with_lower_homeomorph IsScott.with_scott_homeomorph WithLower.of_lower
+        WithLower.to_lower WithScott.of_scott WithScott.to_scott ◌∈ᵖ◌
+    is_topological_basis ⦃tα⦄ =
+        let S = Topology.scott α Set.univ in
+        let L = WithLower.topological_space in
+        let T = WithScott.topological_space in
+        let f = ⟦ WithLower.to_lower {α = α} ⟧ in
+        let g = ⟦ WithScott.to_scott {α = α} ⟧ in
+        let B = Set.image2 (λ x y. f ⁻¹' x ∩ g ⁻¹' y) (IsLower.lower_basis (WithLower α)) in
+        let s = TopologicalSpace.induced f L ⊓ TopologicalSpace.induced g T in
+        let e : lawson_basis ≡ B (set_of (IsOpenᵖ ⦃tX = S⦄)) =
+          unfold IsLower.lower_basis Set Set.image2 Up.LawsonTopology.IsLawson.lawson_basis in
+          simp Set.sdiff-eq-compl-inter
+            (simp (Set.mem-of_pred-eq, exists_exists_and-eq-andᵖ) refl) in
+        let h : tα ≡ s =
+          unfold Set in
+          rw (topology-eq-lawson ⦃tα = tα⦄) (
+            congr_arg₂ ◌⊓◌
+              (IsInducing.eq-induced ⦃tX = _⦄ ⦃tY = _⦄ (
+                Homeomorph.is_inducing ⦃tX = _⦄ ⦃tY = _⦄
+                  (IsLower.with_lower_homeomorph ⦃tα = Topology.lower α⦄)))
+              (IsInducing.eq-induced ⦃tX = _⦄ ⦃tY = _⦄ (
+                Homeomorph.is_inducing ⦃tX = _⦄ ⦃tY = _⦄
+                  (IsScott.with_scott_homeomorph ⦃tα = S⦄)))) in
+        let a : IsTopologicalBasisᵖ ⦃t = tα⦄ (B (set_of (IsOpenᵖ ⦃tX = S⦄)))
+            ≡ IsTopologicalBasisᵖ ⦃t = s⦄ (B (set_of (IsOpenᵖ ⦃tX = T⦄))) =
+          unfold Set WithLower WithScott in rw (← h) refl in
+        rw e (
+          via
+            (IsTopologicalBasis.inf-induced ⦃t = L⦄ ⦃s = T⦄ (IsLower.is_topological_basis ⦃tα = _⦄)
+              (IsTopologicalBasis.opens ⦃t = T⦄) f g)
+            (simp a))
 
-pub from ContinuousSup use encodes as ContinuousSup-encodes
+pub from IsLawson use encodes as IsLawson-encodes, mere as IsLawson-mere
 
-pub mod OrderDual where
-  instance pub continuous_sup {ℓ} :
-      (L : Type ℓ) ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃minL : Min L⦄ ⦃h : ContinuousInf L⦄
-      → ContinuousSup (L ᵒᵈ)
-  unfolding OrderDual Set
-  continuous_sup L ⦃minL⦄ = ContinuousSup.mk ⦃maxL = _⦄ (ContinuousInf.Continuous-inf ⦃minL = minL⦄)
+-- Type synonym for a preorder equipped with the Lawson topology.
+unfoldable pub WithLawson {ℓ} : (α : Type ℓ) → Type ℓ
+WithLawson α = α
 
-  instance pub continuous_inf {ℓ} :
-      (L : Type ℓ) ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃maxL : Max L⦄ ⦃h : ContinuousSup L⦄
-      → ContinuousInf (L ᵒᵈ)
-  unfolding Set
-  continuous_inf L ⦃maxL⦄ ⦃h⦄ =
-      ContinuousInf.mk unfold OrderDual in ContinuousSup.Continuous-sup ⦃maxL = maxL⦄ ⦃i = h⦄
+pub mod WithLawson where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    instance unfoldable abbrev pub coded : Coded (WithLawson α)
+    unfolding WithLawson
+    coded = cα
 
-pub from OrderDual use
-    continuous_sup as OrderDual-continuous_sup, continuous_inf as OrderDual-continuous_inf
+    -- `to_lawson` is the identity function to the `WithLawson` of a type.
+    unfoldable pub to_lawson : α ≃ WithLawson α
+    unfolding WithLawson
+    to_lawson = Equiv.refl α
 
--- Let `L` be a lattice equipped with a topology such that `L` has continuous infimum and supremum.
--- Then `L` is said to be a *topological lattice*.
-pub record TopologicalLattice {ℓ} (L : Type ℓ) ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄
-    ⦃lL : Lattice L⦄ : Type ℓ where
-  pub to_continuous_inf : ContinuousInf L
-  pub open to_continuous_inf use *
-  pub to_continuous_sup : ContinuousSup L
-  pub open to_continuous_sup use *
+    -- `of_lawson` is the identity function from the `WithLawson` of a type.
+    unfoldable pub of_lawson : WithLawson α ≃ α
+    unfolding WithLawson
+    of_lawson = Equiv.refl (WithLawson α)
 
-abbrev pub TopologicalLatticeᵖ {ℓ} :
-    (L : Type ℓ) ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃lL : Lattice L⦄ → Ω
-TopologicalLatticeᵖ L = ⟪ TopologicalLattice L ⟫
+    pub to_lawson_symm_eq : Equiv.symm to_lawson ≡ of_lawson
+    unfolding Equiv.refl of_lawson to_lawson
+    to_lawson_symm_eq = refl
 
-pub mod TopologicalLattice {ℓ} {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄
-    ⦃lL : Lattice L⦄ where
-  instance abbrev pub encodes : Enc (TopologicalLattice L)
-  encodes = by_prf λ x _ _. x
+    pub of_lawson_symm_eq : Equiv.symm of_lawson ≡ to_lawson
+    unfolding Equiv.refl of_lawson to_lawson
+    of_lawson_symm_eq = refl
 
-  instance pub mere : Mere (TopologicalLattice L)
-  mere = Root.mere λ x _ _. x
+    pub to_lawson-of_lawson : (a : WithLawson α) → ⟦ to_lawson ⟧ (⟦ of_lawson ⟧ a) ≡ a
+    unfolding DFunLike.coe Equiv.refl of_lawson to_lawson
+    to_lawson-of_lawson a = refl
 
-  pub mk : ⦃to_continuous_inf : ContinuousInf L⦄ ⦃to_continuous_sup : ContinuousSup L⦄
-      → TopologicalLattice L
-  mk ⦃to_continuous_inf⦄ ⦃to_continuous_sup⦄ = record {
-    to_continuous_inf = to_continuous_inf;
-    to_continuous_sup = to_continuous_sup;
+    pub of_lawson-to_lawson : (a : α) → ⟦ of_lawson ⟧ (⟦ to_lawson ⟧ a) ≡ a
+    unfolding DFunLike.coe Equiv.refl of_lawson to_lawson
+    of_lawson-to_lawson a = refl
+
+    pub to_lawson_inj : {a b : α} → ⟦ to_lawson ⟧ a ≡ ⟦ to_lawson ⟧ b ↔ a ≡ b
+    unfolding DFunLike.coe Equiv.refl WithLawson to_lawson
+    to_lawson_inj = Iff.rfl
+
+    pub of_lawson_inj : {a b : WithLawson α} → ⟦ of_lawson ⟧ a ≡ ⟦ of_lawson ⟧ b ↔ a ≡ b
+    unfolding DFunLike.coe Equiv.refl WithLawson of_lawson
+    of_lawson_inj = Iff.rfl
+
+unfoldable pub from WithLawson use coded as WithLawson-coded
+
+pub mod WithLawson where
+  -- A recursor for `WithLawson`.
+  unfoldable pub rec {ℓ κ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : WithLawson α → Type κ}
+      (h : (a : α) → β (⟦ WithLawson.to_lawson {α = α} ⟧ a)) (a : WithLawson α)
+      → β a
+  unfolding DFunLike.coe Equiv.refl WithLawson.of_lawson WithLawson.to_lawson
+  rec {α} h a = h (⟦ WithLawson.of_lawson {α = α} ⟧ a)
+
+  instance pub nonempty {ℓ} : {α : Type ℓ} ⦃neα : Nonempty α⦄ → Nonempty (WithLawson α)
+  unfolding WithLawson
+  nonempty ⦃neα⦄ = neα
+
+  unfoldable abbrev pub wrap {ℓ} : {α : Type ℓ} (x : α) → WithLawson α
+  unfolding WithLawson
+  wrap x = x
+
+  instance abbrev pub wrap-cast {ℓ} : {α : Type ℓ} → Wrap (WithLawson α)
+  wrap-cast {α} = record { Inner = α; fn = wrap }
+
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} ⦃inhα : Inhabited α⦄ → Inhabited (WithLawson α)
+  inhabited ⦃inhα⦄ = record { default = ⇑ (default ⦃i = inhα⦄) }
+
+  unfoldable abbrev pub unwrap {ℓ} : {α : Type ℓ} (x : WithLawson α) → α
+  unfolding WithLawson
+  unwrap x = x
+
+  instance abbrev pub unwrap-cast {ℓ} : {α : Type ℓ} → Unwrap (WithLawson α)
+  unwrap-cast {α} = record { Inner = α; fn = unwrap }
+
+  instance abbrev pub preorder {ℓ} : {α : Type ℓ} ⦃oα : Preorder α⦄ → Preorder (WithLawson α)
+  preorder ⦃oα⦄ = record {
+    to_le = record { le = λ a a'. oα.to_le.le (⇓ a) (⇓ a') };
+    to_lt = record { lt = λ a a'. oα.to_lt.lt (⇓ a) (⇓ a') };
+    le_refl' = unfold WithLawson in oα.le_refl';
+    le_trans' = unfold WithLawson in oα.le_trans';
+    lt_iff_le_not_ge' = unfold WithLawson in oα.lt_iff_le_not_ge';
   }
 
-pub from TopologicalLattice use
-    encodes as TopologicalLattice-encodes, mere as TopologicalLattice-mere
-
-mod _ {ℓ} {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃lL : Lattice L⦄
-    ⦃i : TopologicalLattice L⦄ where
-  instance pub TopologicalLattice-to_continuous_inf : ContinuousInf L
-  TopologicalLattice-to_continuous_inf = i.to_continuous_inf
-
-  instance pub TopologicalLattice-to_continuous_sup : ContinuousSup L
-  TopologicalLattice-to_continuous_sup = i.to_continuous_sup
-
-pub mod OrderDual where
-  instance pub topological_lattice {ℓ} :
-      (L : Type ℓ) ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃lL : Lattice L⦄
-      ⦃tlL : TopologicalLattice L⦄
-      → TopologicalLattice (L ᵒᵈ)
-  topological_lattice L = TopologicalLattice.mk
-
-pub from OrderDual use topological_lattice as OrderDual-topological_lattice
-
-pub mod LinearOrder where
-  instance pub topological_lattice {ℓ} :
-      {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃oL : LinearOrder L⦄
-      ⦃octL : OrderClosedTopology L⦄
-      → TopologicalLattice L
-  topological_lattice =
-      TopologicalLattice.mk ⦃to_continuous_inf = ContinuousInf.mk continuous-min⦄
-        ⦃to_continuous_sup = ContinuousSup.mk continuous-max⦄
-
-pub from LinearOrder use topological_lattice as LinearOrder-topological_lattice
-
-pub continuous-inf {ℓ} :
-    {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃minL : Min L⦄ ⦃conL : ContinuousInf L⦄
-    → Continuous λ (p : L × L). p.0 ⊓ p.1
-continuous-inf = ContinuousInf.Continuous-inf
-
-pub mod Continuous where
-  pub inf {ℓ κ} :
-      {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃minL : Min L⦄ ⦃conL : ContinuousInf L⦄ {f g : X → L}
-      (hf : Continuous f) (hg : Continuous g)
-      → Continuous λ (x : X). f x ⊓ g x
-  inf hf hg = comp continuous-inf (prod_mk hf hg)
-
-pub continuous-sup {ℓ} :
-    {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ ⦃maxL : Max L⦄ ⦃conL : ContinuousSup L⦄
-    → Continuous λ (p : L × L). p.0 ⊔ p.1
-continuous-sup = ContinuousSup.Continuous-sup
-
-pub mod Continuous where
-  pub sup {ℓ κ} :
-      {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃maxL : Max L⦄ ⦃conL : ContinuousSup L⦄ {f g : X → L}
-      (hf : Continuous f) (hg : Continuous g)
-      → Continuous λ (x : X). f x ⊔ g x
-  sup hf hg = comp continuous-sup (prod_mk hf hg)
-
-pub mod Tendsto where
-  mod _ {ℓ} {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ where
-    mod _ {κ} {α : Type κ} ⦃cα : Coded α⦄ ⦃maxL : Max L⦄ ⦃conL : ContinuousSup L⦄ {l : Filter α}
-        {f g : α → L} {x y : L} (hf : Tendsto f l (𝓝 x)) (hg : Tendsto g l (𝓝 y)) where
-      pub sup-nhds' : Tendsto (f ⊔ g) l (𝓝 (x ⊔ y))
-      sup-nhds' = comp (Continuous.tendsto continuous-sup (x, y)) (prod_mk-nhds hf hg)
-
-      pub sup-nhds : Tendsto (λ i. f i ⊔ g i) l (𝓝 (x ⊔ y))
-      sup-nhds = sup-nhds'
-
-    mod _ {κ} {α : Type κ} ⦃cα : Coded α⦄ ⦃minL : Min L⦄ ⦃conL : ContinuousInf L⦄ {l : Filter α}
-        {f g : α → L} {x y : L} (hf : Tendsto f l (𝓝 x)) (hg : Tendsto g l (𝓝 y)) where
-      pub inf-nhds' : Tendsto (f ⊓ g) l (𝓝 (x ⊓ y))
-      inf-nhds' = comp (Continuous.tendsto continuous-inf （ x ， y ）) (prod_mk-nhds hf hg)
-
-      pub inf-nhds : Tendsto (λ i. f i ⊓ g i) l (𝓝 (x ⊓ y))
-      inf-nhds = inf-nhds'
-
-    mod _ {κ μ} {ι : Type κ} ⦃cι : Coded ι⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃lL : SemilatticeSup L⦄
-        ⦃conL : ContinuousSup L⦄ where
-      pub Finset-sup'-nhds :
-          {s : Finset ι} {f : ι → α → L} {l : Filter α} {g : ι → L} (hne : Finset.Nonempty s)
-          (hs : (i : ι) → i ∈ s → Tendsto (f i) l (𝓝 (g i)))
-          → Tendsto (Finset.sup' s hne f) l (𝓝 (Finset.sup' s hne g))
-      unfolding Finset.fold Finset.sup Finset.sup' List.foldr Multiset.cons Multiset.fold
-          Multiset.foldr Multiset.map Multiset.zero WithBot.some WithBot.unbot
-      Finset-sup'-nhds {s} {f} {l} {g} hne hs =
-          Finset.Nonempty.cons_induction
-            {motive = λ s hne. El (
-              ∀ᵖ (λ i. i ∈ᵖ s →ᵖ Tendstoᵖ (f i) l (𝓝 (g i)))
-              →ᵖ Tendstoᵖ (Finset.sup' s hne f) l (𝓝 (Finset.sup' s hne g)))}
-            (λ a. in_all λ h. h ⬝ a ⬝ Finset.mem-singleton.1 refl)
-            (λ a t ha hne ih. in_all λ h.
-              let k = (Finset.forall_mem-cons ha λ i. El (Tendstoᵖ (f i) l (𝓝 (g i)))).0 (dec h) in
-              rw (Finset.sup'-cons hne f {hb = ha}, Finset.sup'-cons hne g {hb = ha})
-                (sup-nhds k.0 (ih ⬝ enc k.1)))
-            hne
-          ⬝ enc hs
-
-      pub Finset-sup'-nhds_apply :
-          {s : Finset ι} {f : ι → α → L} {l : Filter α} {g : ι → L} (hne : Finset.Nonempty s)
-          (hs : (i : ι) → i ∈ s → Tendsto (f i) l (𝓝 (g i)))
-          → Tendsto (λ a. Finset.sup' s hne λ x. f x a) l (𝓝 (Finset.sup' s hne g))
-      Finset-sup'-nhds_apply {f} hne hs =
-          rw (← fun_ext (Finset.sup'_apply hne f)) (Finset-sup'-nhds hne hs)
-
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      {α : Type μ} ⦃cα : Coded α⦄ where
-    mod _ ⦃lL : SemilatticeInf L⦄ ⦃conL : ContinuousInf L⦄ {s : Finset ι} {f : ι → α → L}
-        {l : Filter α} {g : ι → L} (hne : Finset.Nonempty s)
-        (hs : (i : ι) → i ∈ s → Tendsto (f i) l (𝓝 (g i))) where
-      pub Finset-inf'-nhds : Tendsto (Finset.inf' s hne f) l (𝓝 (Finset.inf' s hne g))
-      unfolding Finset.inf Finset.inf' Finset.sup Finset.sup' OrderDual Set WithBot.some
-          WithBot.unbot WithTop.some WithTop.untop
-      Finset-inf'-nhds =
-          Finset-sup'-nhds ⦃conL = OrderDual.continuous_sup L ⦃minL = _⦄ ⦃h = conL⦄⦄ hne hs
-
-      pub Finset-inf'-nhds_apply :
-          Tendsto (λ a. Finset.inf' s hne λ x. f x a) l (𝓝 (Finset.inf' s hne g))
-      unfolding Finset.inf Finset.inf' Finset.sup Finset.sup' OrderDual Set WithBot.some
-          WithBot.unbot WithTop.some WithTop.untop
-      Finset-inf'-nhds_apply =
-          Finset-sup'-nhds_apply ⦃conL = OrderDual.continuous_sup L ⦃minL = _⦄ ⦃h = conL⦄⦄ hne hs
-
-    mod _ ⦃lL : SemilatticeSup L⦄ ⦃oL : OrderBot L⦄ ⦃conL : ContinuousSup L⦄ where
-      pub Finset-sup-nhds :
-          {s : Finset ι} {f : ι → α → L} {l : Filter α} {g : ι → L}
-          (hs : (i : ι) → i ∈ s → Tendsto (f i) l (𝓝 (g i)))
-          → Tendsto (Finset.sup s f) l (𝓝 (Finset.sup s g))
-      Finset-sup-nhds {s} {f} {l} {g} hs =
-          or_elim (Finset.eq-empty-or-Nonempty s)
-            (λ e.
-              subst
-                (λ t.
-                  ((i : ι) → i ∈ t → Tendsto (f i) l (𝓝 (g i)))
-                  → Tendsto (Finset.sup t f) l (𝓝 (Finset.sup t g)))
-                (sym e) (λ _. simp Finset.sup-empty const-nhds) hs)
-            λ hne.
-              rw (← Finset.sup'-eq-sup hne f, ← Finset.sup'-eq-sup hne g) (Finset-sup'-nhds hne hs)
-
-      pub Finset-sup-nhds_apply :
-          {s : Finset ι} {f : ι → α → L} {l : Filter α} {g : ι → L}
-          (hs : (i : ι) → i ∈ s → Tendsto (f i) l (𝓝 (g i)))
-          → Tendsto (λ a. Finset.sup s λ x. f x a) l (𝓝 (Finset.sup s g))
-      Finset-sup-nhds_apply {s} {f} hs = rw (← fun_ext (Finset.sup_apply s f)) (Finset-sup-nhds hs)
-
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ ⦃tL : TopologicalSpace L⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      {α : Type μ} ⦃cα : Coded α⦄ ⦃lL : SemilatticeInf L⦄ ⦃oL : OrderTop L⦄ ⦃conL : ContinuousInf L⦄
-      {s : Finset ι} {f : ι → α → L} {l : Filter α} {g : ι → L}
-      (hs : (i : ι) → i ∈ s → Tendsto (f i) l (𝓝 (g i))) where
-    pub Finset-inf-nhds : Tendsto (Finset.inf s f) l (𝓝 (Finset.inf s g))
-    unfolding Finset.inf Finset.sup OrderDual Set
-    Finset-inf-nhds =
-        Finset-sup-nhds ⦃oL = OrderDual.order_bot L ⦃leα = lL.to_le⦄⦄
-          ⦃conL = OrderDual.continuous_sup L ⦃minL = _⦄ ⦃h = conL⦄⦄ hs
-
-    pub Finset-inf-nhds_apply : Tendsto (λ a. Finset.inf s λ x. f x a) l (𝓝 (Finset.inf s g))
-    unfolding Finset.inf Finset.sup OrderDual Set
-    Finset-inf-nhds_apply =
-        Finset-sup-nhds_apply ⦃oL = OrderDual.order_bot L ⦃leα = lL.to_le⦄⦄
-          ⦃conL = OrderDual.continuous_sup L ⦃minL = _⦄ ⦃h = conL⦄⦄ hs
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃maxL : Max L⦄ ⦃conL : ContinuousSup L⦄ {f g : X → L} {x : X}
-      (hf : ContinuousAt f x) (hg : ContinuousAt g x) where
-    pub sup' : ContinuousAt (f ⊔ g) x
-    unfolding ContinuousAtᵖ
-    sup' = grind Tendsto.sup-nhds'
-
-    pub sup : ContinuousAt (λ a. f a ⊔ g a) x
-    sup = sup'
-
-pub mod ContinuousWithinAt where
-  mod _ {ℓ κ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃maxL : Max L⦄ ⦃conL : ContinuousSup L⦄ {f g : X → L} {s : Set X}
-      {x : X} (hf : ContinuousWithinAt f s x) (hg : ContinuousWithinAt g s x) where
-    pub sup' : ContinuousWithinAt (f ⊔ g) s x
-    unfolding ContinuousWithinAtᵖ
-    sup' = Tendsto.sup-nhds' hf hg
-
-    pub sup : ContinuousWithinAt (λ a. f a ⊔ g a) s x
-    unfolding ContinuousWithinAtᵖ DFunLike.coe TopologicalSpace.GenerateOpenᵖ
-    sup = grind Up.Lattice.ContinuousWithinAt.sup'
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃maxL : Max L⦄ ⦃conL : ContinuousSup L⦄ {f g : X → L} {s : Set X}
-      (hf : ContinuousOn f s) (hg : ContinuousOn g s) where
-    pub sup' : ContinuousOn (f ⊔ g) s
-    sup' =
-        fold λ x hx.
-          ContinuousWithinAt.sup' (ContinuousOn.unfold hf x hx) (ContinuousOn.unfold hg x hx)
-
-    pub sup : ContinuousOn (λ a. f a ⊔ g a) s
-    unfolding ContinuousOnᵖ DFunLike.coe TopologicalSpace.GenerateOpenᵖ
-    sup = grind Up.Lattice.ContinuousOn.sup'
-
-pub mod Continuous where
-  pub sup' {ℓ κ} :
-      {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃maxL : Max L⦄ ⦃conL : ContinuousSup L⦄ {f g : X → L}
-      (hf : Continuous f) (hg : Continuous g)
-      → Continuous (f ⊔ g)
-  unfolding IsOpenᵖ TopologicalSpace.GenerateOpenᵖ
-  sup' hf hg = grind sup
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃minL : Min L⦄ ⦃conL : ContinuousInf L⦄ {f g : X → L} {x : X}
-      (hf : ContinuousAt f x) (hg : ContinuousAt g x) where
-    pub inf' : ContinuousAt (f ⊓ g) x
-    unfolding ContinuousAtᵖ
-    inf' = grind Tendsto.inf-nhds'
-
-    pub inf : ContinuousAt (λ a. f a ⊓ g a) x
-    unfolding ContinuousAtᵖ DFunLike.coe TopologicalSpace.GenerateOpenᵖ
-    inf = grind Up.Lattice.ContinuousAt.inf'
-
-pub mod ContinuousWithinAt where
-  mod _ {ℓ κ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃minL : Min L⦄ ⦃conL : ContinuousInf L⦄ {f g : X → L} {s : Set X}
-      {x : X} (hf : ContinuousWithinAt f s x) (hg : ContinuousWithinAt g s x) where
-    pub inf' : ContinuousWithinAt (f ⊓ g) s x
-    unfolding ContinuousWithinAtᵖ
-    inf' = grind Tendsto.inf-nhds'
-
-    pub inf : ContinuousWithinAt (λ a. f a ⊓ g a) s x
-    inf = inf'
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃minL : Min L⦄ ⦃conL : ContinuousInf L⦄ {f g : X → L} {s : Set X}
-      (hf : ContinuousOn f s) (hg : ContinuousOn g s) where
-    pub inf' : ContinuousOn (f ⊓ g) s
-    inf' =
-        fold λ x hx.
-          ContinuousWithinAt.inf' (ContinuousOn.unfold hf x hx) (ContinuousOn.unfold hg x hx)
-
-    pub inf : ContinuousOn (λ a. f a ⊓ g a) s
-    unfolding ContinuousOnᵖ DFunLike.coe TopologicalSpace.GenerateOpenᵖ
-    inf = grind Up.Lattice.ContinuousOn.inf'
-
-pub mod Continuous where
-  pub inf' {ℓ κ} :
-      {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃minL : Min L⦄ ⦃conL : ContinuousInf L⦄ {f g : X → L}
-      (hf : Continuous f) (hg : Continuous g)
-      → Continuous (f ⊓ g)
-  unfolding IsOpenᵖ TopologicalSpace.GenerateOpenᵖ
-  inf' hf hg = grind inf
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeSup L⦄
-      ⦃conL : ContinuousSup L⦄ where
-    pub Finset-sup'_apply :
-        {s : Finset ι} {f : ι → X → L} {x : X} (hne : Finset.Nonempty s)
-        (hs : (i : ι) → i ∈ s → ContinuousAt (f i) x)
-        → ContinuousAt (λ a. Finset.sup' s hne λ x. f x a) x
-    unfolding ContinuousAtᵖ Finset.Nonemptyᵖ
-    Finset-sup'_apply hne hs = grind Tendsto.Finset-sup'-nhds_apply
-
-    pub Finset-sup' :
-        {s : Finset ι} {f : ι → X → L} {x : X} (hne : Finset.Nonempty s)
-        (hs : (i : ι) → i ∈ s → ContinuousAt (f i) x)
-        → ContinuousAt (Finset.sup' s hne f) x
-    Finset-sup' {f} hne hs = rw (fun_ext (Finset.sup'_apply hne f)) (Finset-sup'_apply hne hs)
-
-pub mod ContinuousWithinAt where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeSup L⦄
-      ⦃conL : ContinuousSup L⦄ where
-    pub Finset-sup'_apply :
-        {s : Finset ι} {f : ι → X → L} {t : Set X} {x : X} (hne : Finset.Nonempty s)
-        (hs : (i : ι) → i ∈ s → ContinuousWithinAt (f i) t x)
-        → ContinuousWithinAt (λ a. Finset.sup' s hne λ x. f x a) t x
-    unfolding ContinuousWithinAtᵖ
-    Finset-sup'_apply hne hs = grind Tendsto.Finset-sup'-nhds_apply
-
-    pub Finset-sup' :
-        {s : Finset ι} {f : ι → X → L} {t : Set X} {x : X} (hne : Finset.Nonempty s)
-        (hs : (i : ι) → i ∈ s → ContinuousWithinAt (f i) t x)
-        → ContinuousWithinAt (Finset.sup' s hne f) t x
-    Finset-sup' {f} hne hs = rw (fun_ext (Finset.sup'_apply hne f)) (Finset-sup'_apply hne hs)
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeSup L⦄
-      ⦃conL : ContinuousSup L⦄ {s : Finset ι} {f : ι → X → L} {t : Set X} (hne : Finset.Nonempty s)
-      (hs : (i : ι) → i ∈ s → ContinuousOn (f i) t) where
-    pub Finset-sup'_apply : ContinuousOn (λ a. Finset.sup' s hne λ x. f x a) t
-    Finset-sup'_apply =
-        fold λ x hx.
-          ContinuousWithinAt.Finset-sup'_apply hne λ i hi. ContinuousOn.unfold (hs i hi) x hx
-
-    pub Finset-sup' : ContinuousOn (Finset.sup' s hne f) t
-    Finset-sup' =
-        fold λ x hx. ContinuousWithinAt.Finset-sup' hne λ i hi. ContinuousOn.unfold (hs i hi) x hx
-
-pub mod Continuous where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeSup L⦄
-      ⦃conL : ContinuousSup L⦄ {s : Finset ι} {f : ι → X → L} (hne : Finset.Nonempty s)
-      (hs : (i : ι) → i ∈ s → Continuous (f i)) where
-    pub Finset-sup'_apply : Continuous λ (a : X). Finset.sup' s hne λ x. f x a
-    Finset-sup'_apply =
-        iff_ContinuousAt.1 λ _. ContinuousAt.Finset-sup'_apply hne λ i hi. continuous_at (hs i hi)
-
-    pub Finset-sup' : Continuous (Finset.sup' s hne f)
-    Finset-sup' =
-        iff_ContinuousAt.1 λ _. ContinuousAt.Finset-sup' hne λ i hi. continuous_at (hs i hi)
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeSup L⦄
-      ⦃oL : OrderBot L⦄ ⦃conL : ContinuousSup L⦄ where
-    pub Finset-sup_apply :
-        {s : Finset ι} {f : ι → X → L} {x : X} (hs : (i : ι) → i ∈ s → ContinuousAt (f i) x)
-        → ContinuousAt (λ a. Finset.sup s λ x. f x a) x
-    unfolding ContinuousAtᵖ
-    Finset-sup_apply hs = grind Tendsto.Finset-sup-nhds_apply
-
-    pub Finset-sup :
-        {s : Finset ι} {f : ι → X → L} {x : X} (hs : (i : ι) → i ∈ s → ContinuousAt (f i) x)
-        → ContinuousAt (Finset.sup s f) x
-    Finset-sup {s} {f} hs = rw (fun_ext (Finset.sup_apply s f)) (Finset-sup_apply hs)
-
-pub mod ContinuousWithinAt where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeSup L⦄
-      ⦃oL : OrderBot L⦄ ⦃conL : ContinuousSup L⦄ where
-    pub Finset-sup_apply :
-        {s : Finset ι} {f : ι → X → L} {t : Set X} {x : X}
-        (hs : (i : ι) → i ∈ s → ContinuousWithinAt (f i) t x)
-        → ContinuousWithinAt (λ a. Finset.sup s λ x. f x a) t x
-    unfolding ContinuousWithinAtᵖ
-    Finset-sup_apply hs = grind Tendsto.Finset-sup-nhds_apply
-
-    pub Finset-sup :
-        {s : Finset ι} {f : ι → X → L} {t : Set X} {x : X}
-        (hs : (i : ι) → i ∈ s → ContinuousWithinAt (f i) t x)
-        → ContinuousWithinAt (Finset.sup s f) t x
-    Finset-sup {s} {f} hs = rw (fun_ext (Finset.sup_apply s f)) (Finset-sup_apply hs)
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeSup L⦄
-      ⦃oL : OrderBot L⦄ ⦃conL : ContinuousSup L⦄ {s : Finset ι} {f : ι → X → L} {t : Set X}
-      (hs : (i : ι) → i ∈ s → ContinuousOn (f i) t) where
-    pub Finset-sup_apply : ContinuousOn (λ a. Finset.sup s λ x. f x a) t
-    Finset-sup_apply =
-        fold λ x hx. ContinuousWithinAt.Finset-sup_apply λ i hi. ContinuousOn.unfold (hs i hi) x hx
-
-    pub Finset-sup : ContinuousOn (Finset.sup s f) t
-    Finset-sup =
-        fold λ x hx. ContinuousWithinAt.Finset-sup λ i hi. ContinuousOn.unfold (hs i hi) x hx
-
-pub mod Continuous where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeSup L⦄
-      ⦃oL : OrderBot L⦄ ⦃conL : ContinuousSup L⦄ {s : Finset ι} {f : ι → X → L}
-      (hs : (i : ι) → i ∈ s → Continuous (f i)) where
-    pub Finset-sup_apply : Continuous λ (a : X). Finset.sup s λ x. f x a
-    Finset-sup_apply =
-        iff_ContinuousAt.1 λ _. ContinuousAt.Finset-sup_apply λ i hi. continuous_at (hs i hi)
-
-    pub Finset-sup : Continuous (Finset.sup s f)
-    Finset-sup = iff_ContinuousAt.1 λ _. ContinuousAt.Finset-sup λ i hi. continuous_at (hs i hi)
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeInf L⦄
-      ⦃conL : ContinuousInf L⦄ where
-    pub Finset-inf'_apply :
-        {s : Finset ι} {f : ι → X → L} {x : X} (hne : Finset.Nonempty s)
-        (hs : (i : ι) → i ∈ s → ContinuousAt (f i) x)
-        → ContinuousAt (λ a. Finset.inf' s hne λ x. f x a) x
-    unfolding ContinuousAtᵖ Finset.Nonemptyᵖ
-    Finset-inf'_apply hne hs = grind Tendsto.Finset-inf'-nhds_apply
-
-    pub Finset-inf' :
-        {s : Finset ι} {f : ι → X → L} {x : X} (hne : Finset.Nonempty s)
-        (hs : (i : ι) → i ∈ s → ContinuousAt (f i) x)
-        → ContinuousAt (Finset.inf' s hne f) x
-    Finset-inf' {f} hne hs = rw (fun_ext (Finset.inf'_apply hne f)) (Finset-inf'_apply hne hs)
-
-pub mod ContinuousWithinAt where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeInf L⦄
-      ⦃conL : ContinuousInf L⦄ where
-    pub Finset-inf'_apply :
-        {s : Finset ι} {f : ι → X → L} {t : Set X} {x : X} (hne : Finset.Nonempty s)
-        (hs : (i : ι) → i ∈ s → ContinuousWithinAt (f i) t x)
-        → ContinuousWithinAt (λ a. Finset.inf' s hne λ x. f x a) t x
-    unfolding ContinuousWithinAtᵖ
-    Finset-inf'_apply hne hs = grind Tendsto.Finset-inf'-nhds_apply
-
-    pub Finset-inf' :
-        {s : Finset ι} {f : ι → X → L} {t : Set X} {x : X} (hne : Finset.Nonempty s)
-        (hs : (i : ι) → i ∈ s → ContinuousWithinAt (f i) t x)
-        → ContinuousWithinAt (Finset.inf' s hne f) t x
-    Finset-inf' {f} hne hs = rw (fun_ext (Finset.inf'_apply hne f)) (Finset-inf'_apply hne hs)
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeInf L⦄
-      ⦃conL : ContinuousInf L⦄ {s : Finset ι} {f : ι → X → L} {t : Set X} (hne : Finset.Nonempty s)
-      (hs : (i : ι) → i ∈ s → ContinuousOn (f i) t) where
-    pub Finset-inf'_apply : ContinuousOn (λ a. Finset.inf' s hne λ x. f x a) t
-    Finset-inf'_apply =
-        fold λ x hx.
-          ContinuousWithinAt.Finset-inf'_apply hne λ i hi. ContinuousOn.unfold (hs i hi) x hx
-
-    pub Finset-inf' : ContinuousOn (Finset.inf' s hne f) t
-    Finset-inf' =
-        fold λ x hx. ContinuousWithinAt.Finset-inf' hne λ i hi. ContinuousOn.unfold (hs i hi) x hx
-
-pub mod Continuous where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeInf L⦄
-      ⦃conL : ContinuousInf L⦄ {s : Finset ι} {f : ι → X → L} (hne : Finset.Nonempty s)
-      (hs : (i : ι) → i ∈ s → Continuous (f i)) where
-    pub Finset-inf'_apply : Continuous λ (a : X). Finset.inf' s hne λ x. f x a
-    Finset-inf'_apply =
-        iff_ContinuousAt.1 λ x. ContinuousAt.Finset-inf'_apply hne λ i hi. continuous_at (hs i hi)
-
-    pub Finset-inf' : Continuous (Finset.inf' s hne f)
-    Finset-inf' =
-        iff_ContinuousAt.1 λ x. ContinuousAt.Finset-inf' hne λ i hi. continuous_at (hs i hi)
-
-pub mod ContinuousAt where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeInf L⦄
-      ⦃oL : OrderTop L⦄ ⦃conL : ContinuousInf L⦄ where
-    pub Finset-inf_apply :
-        {s : Finset ι} {f : ι → X → L} {x : X} (hs : (i : ι) → i ∈ s → ContinuousAt (f i) x)
-        → ContinuousAt (λ a. Finset.inf s λ x. f x a) x
-    unfolding ContinuousAtᵖ
-    Finset-inf_apply hs = grind Tendsto.Finset-inf-nhds_apply
-
-    pub Finset-inf :
-        {s : Finset ι} {f : ι → X → L} {x : X} (hs : (i : ι) → i ∈ s → ContinuousAt (f i) x)
-        → ContinuousAt (Finset.inf s f) x
-    Finset-inf {s} {f} hs = rw (fun_ext (Finset.inf_apply s f)) (Finset-inf_apply hs)
-
-pub mod ContinuousWithinAt where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeInf L⦄
-      ⦃oL : OrderTop L⦄ ⦃conL : ContinuousInf L⦄ where
-    pub Finset-inf_apply :
-        {s : Finset ι} {f : ι → X → L} {t : Set X} {x : X}
-        (hs : (i : ι) → i ∈ s → ContinuousWithinAt (f i) t x)
-        → ContinuousWithinAt (λ a. Finset.inf s λ x. f x a) t x
-    unfolding ContinuousWithinAtᵖ
-    Finset-inf_apply hs = grind Tendsto.Finset-inf-nhds_apply
-
-    pub Finset-inf :
-        {s : Finset ι} {f : ι → X → L} {t : Set X} {x : X}
-        (hs : (i : ι) → i ∈ s → ContinuousWithinAt (f i) t x)
-        → ContinuousWithinAt (Finset.inf s f) t x
-    Finset-inf {s} {f} hs = rw (fun_ext (Finset.inf_apply s f)) (Finset-inf_apply hs)
-
-pub mod ContinuousOn where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeInf L⦄
-      ⦃oL : OrderTop L⦄ ⦃conL : ContinuousInf L⦄ {s : Finset ι} {f : ι → X → L} {t : Set X}
-      (hs : (i : ι) → i ∈ s → ContinuousOn (f i) t) where
-    pub Finset-inf_apply : ContinuousOn (λ a. Finset.inf s λ x. f x a) t
-    Finset-inf_apply =
-        fold λ x hx. ContinuousWithinAt.Finset-inf_apply λ i hi. ContinuousOn.unfold (hs i hi) x hx
-
-    pub Finset-inf : ContinuousOn (Finset.inf s f) t
-    Finset-inf =
-        fold λ x hx. ContinuousWithinAt.Finset-inf λ i hi. ContinuousOn.unfold (hs i hi) x hx
-
-pub mod Continuous where
-  mod _ {ℓ κ μ} {L : Type ℓ} ⦃cL : Coded L⦄ {X : Type κ} ⦃cX : Coded X⦄ ⦃tL : TopologicalSpace L⦄
-      ⦃tX : TopologicalSpace X⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃lL : SemilatticeInf L⦄
-      ⦃oL : OrderTop L⦄ ⦃conL : ContinuousInf L⦄ {s : Finset ι} {f : ι → X → L}
-      (hs : (i : ι) → i ∈ s → Continuous (f i)) where
-    pub Finset-inf_apply : Continuous λ (a : X). Finset.inf s λ x. f x a
-    Finset-inf_apply =
-        iff_ContinuousAt.1 λ x. ContinuousAt.Finset-inf_apply λ i hi. continuous_at (hs i hi)
-
-    pub Finset-inf : Continuous (Finset.inf s f)
-    Finset-inf = iff_ContinuousAt.1 λ x. ContinuousAt.Finset-inf λ i hi. continuous_at (hs i hi)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+    instance abbrev pub topological_space : TopologicalSpace (WithLawson α)
+    topological_space = record {
+      IsOpen = λ a. (Topology.lawson α).IsOpen (⇑ λ a'. ⇓ a (⇑ a'));
+      is_open_univ' = unfold Set Set.univ in (Topology.lawson α).is_open_univ';
+      is_open_inter' = unfold Set WithLawson in (Topology.lawson α).is_open_inter';
+      is_open_s_union' = unfold Set WithLawson in (Topology.lawson α).is_open_s_union';
+    }
+
+    instance pub is_lawson : IsLawson (WithLawson α)
+    unfolding Set WithLawson
+    is_lawson = IsLawson.mk in_refl
+
+    pub homeomorph-of_lawson-IsInducing :
+        ⦃tα : TopologicalSpace α⦄ ⦃lawα : IsLawson α⦄ → IsInducing ⟦ of_lawson {α = α} ⟧
+    unfolding DFunLike.coe Equiv.refl Set of_lawson
+    homeomorph-of_lawson-IsInducing ⦃tα⦄ =
+        IsInducing.mk ⦃tX = _⦄ ⦃tY = _⦄
+          (rw (IsLawson.topology-eq-lawson ⦃tα = tα⦄) (in_eq (sym (induced-id ⦃t = _⦄))))
+
+    -- If `α` is equipped with the Lawson topology, then it is homeomorphic to `WithLawson α`.
+    unfoldable pub homeomorph : ⦃tα : TopologicalSpace α⦄ ⦃lawα : IsLawson α⦄ → WithLawson α ≃ₜ α
+    homeomorph = Equiv.to_homeomorph_of_is_inducing of_lawson homeomorph-of_lawson-IsInducing
+
+    pub IsOpen-preimage-of_lawson : {S : Set α}
+        → IsOpen (⟦ of_lawson {α = α} ⟧ ⁻¹' S) ↔ TopologicalSpace-IsOpen ⦃i = Topology.lawson α⦄ S
+    unfolding DFunLike.coe Equiv.refl IsOpenᵖ Set of_lawson ◌∈ᵖ◌
+    IsOpen-preimage-of_lawson = Iff.rfl
+
+    pub IsClosed-preimage-of_lawson :
+        {S : Set α} → IsClosed (⟦ of_lawson {α = α} ⟧ ⁻¹' S) ↔ IsClosed⟬ Topology.lawson α ⟭ S
+    unfolding DFunLike.coe Equiv.refl Set of_lawson ◌∈ᵖ◌
+    IsClosed-preimage-of_lawson = Iff.rfl
+
+    pub IsOpen-def : {T : Set (WithLawson α)}
+        → IsOpen T ↔ TopologicalSpace-IsOpen ⦃i = Topology.lawson α⦄ (⟦ to_lawson {α = α} ⟧ ⁻¹' T)
+    unfolding DFunLike.coe Equiv.refl IsOpenᵖ WithLawson to_lawson ◌∈ᵖ◌
+    IsOpen-def = Iff.rfl
+
+pub from WithLawson use
+    nonempty as WithLawson-nonempty, wrap-cast as WithLawson-wrap-cast,
+    inhabited as WithLawson-inhabited, unwrap-cast as WithLawson-unwrap-cast,
+    preorder as WithLawson-preorder, topological_space as WithLawson-topological_space,
+    is_lawson as WithLawson-is_lawson
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+  pub lawson-le-scott : Topology.lawson α ≤ Topology.scott α Set.univ
+  lawson-le-scott = inf-le_right
+
+  pub lawson-le-lower : Topology.lawson α ≤ Topology.lower α
+  lawson-le-lower = inf-le_left
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+  pub scott_hausdorff-le-lawson : scott_hausdorff α Set.univ ≤ Topology.lawson α
+  scott_hausdorff-le-lawson = le-inf scott_hausdorff-le-lower scott_hausdorff-le-scott
+
+  pub lawson_closed_of_scott_closed :
+      (s : Set α) (h : IsClosed (⟦ WithScott.of_scott {α = α} ⟧ ⁻¹' s))
+      → IsClosed (⟦ WithLawson.of_lawson {α = α} ⟧ ⁻¹' s)
+  unfolding Set WithLawson WithLawson.of_lawson WithScott WithScott.of_scott
+  lawson_closed_of_scott_closed s h = IsClosed.mono h lawson-le-scott
+
+  pub lawson_closed_of_lower_closed :
+      (s : Set α) (h : IsClosed (⟦ WithLower.of_lower {α = α} ⟧ ⁻¹' s))
+      → IsClosed (⟦ WithLawson.of_lawson {α = α} ⟧ ⁻¹' s)
+  unfolding Set WithLawson WithLawson.of_lawson WithLower WithLower.of_lower
+  lawson_closed_of_lower_closed s h = IsClosed.mono h lawson-le-lower
+
+  -- An upper set is Lawson open if and only if it is Scott open
+  pub lawson_open_iff_scott_open_of_IsUpperSet : {s : Set α} (h : IsUpperSet s)
+      → IsOpen (⟦ WithLawson.of_lawson {α = α} ⟧ ⁻¹' s)
+        ↔ IsOpen (⟦ WithScott.of_scott {α = α} ⟧ ⁻¹' s)
+  unfolding DFunLike.coe Equiv.refl Set WithLawson.of_lawson WithScott.of_scott ◌∈ᵖ◌ ◌≤ᵖ◌
+  lawson_open_iff_scott_open_of_IsUpperSet {s} h =
+      (λ hs.
+          (IsScott.IsOpen-iff_IsUpperSet-and-scott_hausdorff-IsOpen ⦃tα = _⦄).1
+            (h, scott_hausdorff-le-lawson ⬝ s ⬝ hs),
+        out_all (lawson-le-scott ⬝ _))
+
+pub mod IsLawson where
+  pub le-IsScott {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (L S : TopologicalSpace α)
+      ⦃lawα : IsLawson α ⦃tα = L⦄⦄ ⦃scottα : IsScott α Set.univ ⦃tα = S⦄⦄
+      → L ≤ S
+  le-IsScott {α} L S =
+      rw (IsScott.topology-eq α Set.univ ⦃tα = S⦄, topology-eq-lawson ⦃tα = L⦄) inf-le_right
+
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ (L : TopologicalSpace α) where
+  pub scott_hausdorff-le-IsLawson : ⦃lawα : IsLawson α ⦃tα = L⦄⦄ → scott_hausdorff α Set.univ ≤ L
+  scott_hausdorff-le-IsLawson = rw (IsLawson.topology-eq-lawson ⦃tα = L⦄) scott_hausdorff-le-lawson
+
+  mod _ (S : TopologicalSpace α) ⦃lawα : IsLawson α ⦃tα = L⦄⦄
+      ⦃scottα : IsScott α Set.univ ⦃tα = S⦄⦄ where
+    -- An upper set is Lawson open if and only if it is Scott open
+    pub lawson_open_iff_scott_open_of_IsUpperSet' :
+        (s : Set α) (h : IsUpperSet s) → IsOpen⟬ L ⟭ s ↔ IsOpen⟬ S ⟭ s
+    unfolding DFunLike.coe Equiv.refl Set WithLawson.of_lawson WithScott.of_scott ◌∈ᵖ◌
+    lawson_open_iff_scott_open_of_IsUpperSet' s h =
+        rw (IsLawson.topology-eq-lawson ⦃tα = L⦄, IsScott.topology-eq α Set.univ ⦃tα = S⦄)
+          (lawson_open_iff_scott_open_of_IsUpperSet h)
+
+    pub lawson_closed_iff_scott_closed_of_IsLowerSet :
+        (s : Set α) (h : IsLowerSet s) → IsClosed⟬ L ⟭ s ↔ IsClosed⟬ S ⟭ s
+    lawson_closed_iff_scott_closed_of_IsLowerSet s h =
+        simp (← IsOpen.compl_iff,
+            lawson_open_iff_scott_open_of_IsUpperSet' (s ᶜ) (is_upper_set-compl.1 h))
+          Iff.rfl
+
+    -- A lower set is Lawson closed if and only if it is closed under sups of directed sets
+    pub lawson_closed_iff_DirSupClosed_of_IsLowerSet :
+        (s : Set α) (h : IsLowerSet s) → IsClosed⟬ L ⟭ s ↔ DirSupClosed s
+    lawson_closed_iff_DirSupClosed_of_IsLowerSet s h =
+        Iff.trans (Up.LawsonTopology.lawson_closed_iff_scott_closed_of_IsLowerSet _ S _ h) (
+          Iff.trans (IsScott.IsClosed-iff_IsLowerSet-and-DirSupClosed ⦃tα = S⦄)
+            (dec_iff (tauto h (reify prop) tt)))
+
+pub mod IsLawson where
+  -- The Lawson topology on a partial order is T₁.
+  instance pub to_t1_space {ℓ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ ⦃tα : TopologicalSpace α⦄
+      ⦃lawα : IsLawson α⦄
+      → T1Space α
+  unfolding DFunLike.coe Equiv.refl Set WithLawson.of_lawson WithLower.of_lower WithScott
+      WithScott.of_scott ◌∈ᵖ◌ ◌≤ᵖ◌
+  to_t1_space {α} ⦃tα⦄ = T1Space.mk ⦃tX = tα⦄ λ a.
+      subst (λ t. IsClosed ⦃tX = t⦄ ｛ a ｝ˢ) (sym (topology-eq-lawson ⦃tα = tα⦄))
+        (rw (← OrdConnected.upper_closure-inter-lower_closure (Set.ord_connected_singleton {a = a}))
+          (WithLawson.IsClosed-preimage-of_lawson.0 (
+            IsClosed.inter ⦃tX = _⦄
+              (lawson_closed_of_lower_closed ⟦ upper_closure ｛ a ｝ˢ ⟧ (
+                IsLower.IsClosed-upper_closure ⦃tα = Topology.lower α⦄
+                  ⦃lowerα = IsLower.mk ⦃t = _⦄ in_refl⦄ (Set.Finite.singleton a)))
+              (lawson_closed_of_scott_closed ⟦ lower_closure ｛ a ｝ˢ ⟧ (
+                rw (lower_closure-singleton a, LowerSet.coe-Iic a)
+                  (IsClosed.iic ⦃tα = Topology.scott α Set.univ⦄
+                    ⦃citα = IsScott.closed_iic_topology ⦃tα = Topology.scott α Set.univ⦄
+                      ⦃scottα = IsScott.mk ⦃tα = _⦄ in_refl⦄⦄))))))
+
+pub from IsLawson use to_t1_space as IsLawson-to_t1_space
 
 -- ── rulesets
-pub ruleset continuity = (continuous-sup, continuous-inf, Continuous.inf, Continuous.sup)
-
-pub ruleset fun_prop = (ContinuousAt.Finset-sup_apply, ContinuousAt.Finset-sup,
-    Continuous.Finset-sup, ContinuousWithinAt.Finset-sup'_apply, ContinuousWithinAt.inf',
-    ContinuousWithinAt.Finset-sup_apply, ContinuousWithinAt.Finset-sup, ContinuousOn.Finset-sup,
-    ContinuousWithinAt.sup', ContinuousOn.sup', ContinuousWithinAt.Finset-sup',
-    ContinuousOn.Finset-sup', ContinuousAt.inf', ContinuousWithinAt.Finset-inf'_apply,
-    ContinuousOn.Finset-inf'_apply, ContinuousWithinAt.inf, ContinuousWithinAt.Finset-inf_apply,
-    Continuous.inf, Continuous.inf', ContinuousOn.Finset-sup_apply, ContinuousAt.Finset-inf_apply,
-    ContinuousWithinAt.Finset-inf, ContinuousOn.Finset-inf, ContinuousAt.inf,
-    ContinuousAt.Finset-inf'_apply, ContinuousAt.Finset-inf', ContinuousAt.sup', ContinuousAt.sup,
-    ContinuousAt.Finset-inf, Continuous.Finset-inf, Continuous.Finset-sup_apply,
-    Continuous.Finset-inf_apply, ContinuousWithinAt.Finset-inf', ContinuousOn.Finset-inf',
-    ContinuousOn.sup, Continuous.sup, Continuous.Finset-inf', ContinuousOn.Finset-inf_apply,
-    ContinuousOn.inf', ContinuousOn.inf, Continuous.Finset-inf'_apply, Continuous.sup',
-    ContinuousAt.Finset-sup'_apply, ContinuousAt.Finset-sup', Continuous.Finset-sup',
-    ContinuousOn.Finset-sup'_apply, Continuous.Finset-sup'_apply, ContinuousWithinAt.sup)
+pub ruleset simps = (WithLawson.to_lawson-of_lawson, WithLawson.of_lawson_symm_eq,
+    WithLawson.of_lawson-to_lawson, WithLawson.to_lawson_symm_eq)

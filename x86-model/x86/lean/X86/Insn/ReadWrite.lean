@@ -2,301 +2,125 @@
 -- SPDX-License-Identifier: Apache-2.0
 module
 
-public import X86.Sem.ControlFlow
-public import X86.Syntax.Operand
-public import X86.Sem.Registers
+public import X86.Arith.Matrix
+public import X86.Msr.XsaveOffsets
+public import X86.Insn.Simd.FloatEnv
+public import X86.Insn.Simd.MaskedMove
 
-/-! The meaning of integer operands: reading, writing and updating them. -/
+/-! AMX tiles. Writing a tile clears whatever lies outside its configured shape. Loads and stores
+go row by row and can resume. No access is checked for alignment. SDM 1 19.1, SDM 2A 2.10,
+ISE ch. 3. -/
 
 @[expose] public section
 namespace X86.Insn
 open Sem
-
-variable {sz : Size}
-
-/-! ## Addresses -/
-
-def AddrOrigin.value (r : Regs) : AddrOrigin → Bits 64
-  | .rip => r.rip
-  | .regs base index =>
-    (base.map r.gpr.get).getD 0#64 +
-      (index.map fun i => r.gpr.get i.reg <<< i.scale.shift).getD 0#64
-
-abbrev Address.width (a : Address) : Nat := a.addressSize.bits
-
-/-- The address in a register, as some instructions imply it. -/
-abbrev Address.inReg (seg : Seg) (base : Gpr) (addressSize : Size16Up) : Address :=
-  ⟨seg, .regs (some base) none, 0#64, addressSize⟩
-
-def Address.plus (a : Address) (bytes : Nat) : Address :=
-  { a with disp := a.disp + Bits.ofNat 64 bytes }
-
-/-- The offset in the segment. -/
-def effectiveAddress (a : Address) : Sem (Bits 64) := do
-  pure (Bits.zext 64 (Bits.zext a.width (a.origin.value (← regs) + a.disp)))
-
-/-- The linear address of an operand, before any check. -/
-def linearStart (a : Address) : Sem (Bits 64) := do
-  pure (Segmentation.start (← regs) a.seg (← effectiveAddress a))
-
-/-! ## Registers -/
-
-def LoadableSeg.seg : LoadableSeg → Seg
-  | .es => .es
-  | .ss => .ss
-  | .ds => .ds
-  | .fs => .fs
-  | .gs => .gs
-
-def HighByte.gpr : HighByte → Gpr
-  | .ah => .rax
-  | .ch => .rcx
-  | .dh => .rdx
-  | .bh => .rbx
-
-def readGpr (sz : Size) (g : Gpr) : Sem (Bits sz.bits) := do return Bits.zext sz.bits (← gpr g)
-
-/-- A 32-bit write clears the upper half; narrower writes keep the other bits. -/
-def writeGpr (sz : Size) (g : Gpr) (v : Bits sz.bits) : Sem Unit := do
-  let old ← gpr g
-  setGpr g (if sz.bits <ᵇ 32 then Bits.splice old 0 v else Bits.zext 64 v)
-
-def writeGprZx {n : Nat} (g : Gpr) (v : Bits n) : Sem Unit := setGpr g (Bits.zext 64 v)
-
-def Ndd.left : Ndd Gpr Gpr → Gpr
-  | .inPlace r => r
-  | .into _ r => r
-
-def Ndd.write (sz : Size) (v : Bits sz.bits) : Ndd Gpr Gpr → Sem Unit
-  | .inPlace r => writeGpr sz r v
-  | .into r _ => writeGprZx r v
-
-def readGprPair (sz : Size) (high low : Gpr) : Sem (Bits (sz.bits + sz.bits)) := do
-  pure ((← readGpr sz high) ++ (← readGpr sz low))
-
-/-- The high half wins if the registers are the same. -/
-def writeGprPair {n : Nat} (sz : Size) (high low : Gpr) (x : Bits n) : Sem Unit := do
-  writeGpr sz low (Bits.slice x 0 sz.bits)
-  writeGpr sz high (Bits.slice x sz.bits sz.bits)
-
-def readEdxEax : Sem (Bits 64) := readGprPair .b32 .rdx .rax
-
-def writeEdxEax (v : Bits 64) : Sem Unit := writeGprPair .b32 .rdx .rax v
-
-def readReg : {sz : Size} → Reg sz → Sem (Bits sz.bits)
-  | sz, .low g => readGpr sz g
-  | _, .high r => do return Bits.slice (← gpr r.gpr) 8 8
-
-def writeReg : {sz : Size} → Reg sz → Bits sz.bits → Sem Unit
-  | sz, .low g, v => writeGpr sz g v
-  | _, .high r, v => do setGpr r.gpr (Bits.splice (← gpr r.gpr) 8 v)
-
-/-! ## Memory -/
-
-def locateMem (a : Address) (bytes : Nat) (kind : AccessKind) : Sem Loc := do
-  locate a.seg (← effectiveAddress a) bytes kind
-
-def readMem (sz : Size) (a : Address) : Sem (Bits sz.bits) := do
-  load sz.bits (← locateMem a sz.bytes .read)
-
-abbrev writeMem (sz : Size) (a : Address) (v : Bits sz.bits) : Sem Unit := do
-  store (← locateMem a sz.bytes .write) v
-
-/-- An operand of any width, whose pieces may be translated one by one. -/
-abbrev readWide (atomicity : Atomicity) (n : Nat) (a : Address) : Sem (Bits n) := do
-  loadAt atomicity a.seg (← effectiveAddress a) n
-
-abbrev writeWide {n : Nat} (atomicity : Atomicity) (kind : StoreKind) (a : Address) (v : Bits n) :
-    Sem Unit := do
-  storeAt atomicity kind a.seg (← effectiveAddress a) v
-
-/-- The linear address of part of an operand that is exempt from alignment checking. -/
-def linearPart (a : Address) (offset bytes : Nat) (kind : AccessKind) : Sem (Bits 64) := do
-  linearAddress a.seg ((← effectiveAddress a) + Bits.ofNat 64 offset) bytes kind
-
-def locateRun (a : Address) (offset bytes : Nat) (kind : AccessKind) : Sem Loc := do
-  if bytes == 0 then pure [] else do locatePages (← linearPart a offset bytes kind) bytes kind
-
-/-- How many of the first `bytes` of an operand lie past the end of a 16-bit or 32-bit address
-range. -/
-def overhang (a : Address) (bytes : Nat) : Sem Nat := do
-  if a.addressSize == .b64 then pure 0
-  else do pure ((← effectiveAddress a).toNat + bytes - 2 ^ a.width)
-
-/-- Part of an operand that processors access in pieces, each with its own address. A part wholly
-past the end of the address range starts again at offset zero if it `wraps`. Under `wrapFree` any
-number of the last bytes past the end may wrap. -/
-def locateWrapping (wraps : Bool) (a : Address) (offset bytes : Nat) (kind : AccessKind) :
-    Sem Loc := do
-  let beyond := min bytes (← overhang a (offset + bytes))
-  let wrapped ← if ← usuallyIf .wrapFree wraps (beyond == bytes) then pure bytes
-    else do if ← showsIf .wrapFree (beyond != 0) then anyUpTo beyond else pure 0
-  let head := locateRun a offset (bytes - wrapped) kind
-  if wrapped == 0 then head else do
-    let (first, rest) ← par head (locateRun (a.plus (offset + bytes - wrapped)) 0 wrapped kind)
-    pure (first ++ rest)
-
-def locatePart (a : Address) (offset bytes : Nat) (kind : AccessKind) : Sem Loc :=
-  locateWrapping true a offset bytes kind
-
-/-- Two translations, in order except under `laterFaultFirst`. -/
-def locateBoth {α β : Type} (x : Sem α) (y : Sem β) : Sem (α × β) :=
-  parUnder .laterFaultFirst x y
-
-/-- One operand stored as two accesses, neither promised to be atomic. If `careful`, both are
-checked first. -/
-def storeInTwo {m n : Nat} (careful : Bool) (a : Address) (low : Bits m) (high : Bits n) :
-    Sem Unit := do
-  let first := locateMem a (m / 8) .write
-  let second := locateMem (a.plus (m / 8)) (n / 8) .write
-  let storeBoth := fun (x y : Sem Loc) =>
-    void (inTurn .laterFaultFirst (do storeAs .bytewise .plain (← x) low)
-      (do storeAs .bytewise .plain (← y) high))
-  if !(← shows .partOrderFree) then do
-    when careful (void (locateBoth first second))
-    storeAs .bytewise .plain (← first) low
-    storeAs .bytewise .plain (← second) high
-  else if ← shows .partialStoreOnFault then storeBoth first second else do
-    let locs ← locateBoth first second
-    storeBoth (pure locs.1) (pure locs.2)
-
-/-- A segment fault may be reported first. -/
-def misalignedGp (a : Address) (bytes : Nat) : Sem Unit := do
-  whenShown .segmentBeforeAlignment (void (linearAddress a.seg (← effectiveAddress a) bytes .read))
-  gp
-
-def requireAligned (a : Address) (bytes : Nat) : Sem Unit := do
-  when ((← linearStart a).toNat % bytes != 0) (misalignedGp a bytes)
-
-def checkAlignedWrap (a : Address) : Sem Unit := do
-  let wraps := a.addressSize == .b32 && !(← regs).in64BitMode && 32 ≤ᵇ (← overhang a 64)
-  whenShownIf .alignedWrapFaults wraps (raise (Segmentation.fault a.seg))
-
-/-! ## Operands -/
-
-def RegMem.read : RegMem sz → Sem (Bits sz.bits)
-  | .reg r => readReg r
-  | .mem a => readMem sz a
-
-def RegImm.read : RegImm sz → Sem (Bits sz.bits)
-  | .reg r => readReg r
-  | .imm v => pure v
-
-def RegMemImm.read : RegMemImm sz → Sem (Bits sz.bits)
-  | .reg r => readReg r
-  | .mem a => readMem sz a
-  | .imm v => pure v
-
-def ShiftCount.read : ShiftCount → Sem (Bits 8)
-  | .cl => readGpr .b8 .rcx
-  | .imm k => pure k
-
-def RegMem.write : RegMem sz → Bits sz.bits → Sem Unit
-  | .reg r, v => writeReg r v
-  | .mem a, v => writeMem sz a v
-
-def GprMem.read (sz : Size) : GprMem → Sem (Bits sz.bits)
-  | .reg r => readGpr sz r
-  | .mem a => readMem sz a
-  | .anyRsp => do if ← shows .evexMisreadsRsp then anyBits sz.bits else readGpr sz .rsp
-
-def GprMem.write (sz : Size) : GprMem → Bits sz.bits → Sem Unit
-  | .reg r, v => writeGprZx r v
-  | .mem a, v => writeMem sz a v
-  | .anyRsp, v => writeGprZx .rsp v
-
-def TwoOperands.left : TwoOperands sz → RegMem sz
-  | .reg r _ => .reg r
-  | .mem a _ => .mem a
-
-def TwoOperands.readRight : TwoOperands sz → Sem (Bits sz.bits)
-  | .reg _ x => x.read
-  | .mem _ x => x.read
-
-def RegMem.rmwDest (lock : Lock) : RegMem sz → RmwDest sz
-  | .reg r => .reg r
-  | .mem a => .mem lock a
-
-def Ndd.unlocked : Ndd (RegMem sz) (RegMem sz) → Ndd (RmwDest sz) (RegMem sz)
-  | .inPlace x => .inPlace (x.rmwDest .unlocked)
-  | .into dst src => .into dst src
-
-def Ndd.dest : Ndd (RmwOperands sz) (TwoOperands sz) → Ndd (RmwDest sz) (RegMem sz)
-  | .inPlace (.reg r _) => .inPlace (.reg r)
-  | .inPlace (.mem lock a _) => .inPlace (.mem lock a)
-  | .into dst operands => .into dst operands.left
-
-def Ndd.readSource : Ndd (RmwOperands sz) (TwoOperands sz) → Sem (Bits sz.bits)
-  | .inPlace (.reg _ x) => x.read
-  | .inPlace (.mem _ _ x) => x.read
-  | .into _ operands => operands.readRight
-
-/-! ## Read-modify-write operands -/
-
-/-- A load and then a store, which other processors may come between. -/
-def loadThenStore {n : Nat} (a : Address) (f : Bits n → Bits n) : Sem (Bits n) := do
-  let loc ← locateMem a (n / 8) .write
-  let old ← load n loc
-  let target ← if ← shows .rmwTranslatesTwice then locateMem a (n / 8) .write else pure loc
-  store target (f old)
-  pure old
-
-/-- Locate an operand again. If that faults now, `keep` runs before the fault. -/
-def faultLate (a : Address) (bytes : Nat) (kind : AccessKind) (keep : Sem Unit) : Sem Unit :=
-  beforeFault (void (locateMem a bytes kind)) keep
-
-/-- Make the current flags survive a fault. -/
-def persistFlags : Sem Unit := do
-  let flags := (← regs).flags
-  persist fun r => { r with flags := flags }
-
-/-- An unlocked update may fault with the `flags` for the value it loaded. -/
-def memFlagsFirst {n : Nat} (a : Address) (flags : Bits n → Sem Unit) : Lock → Sem Unit
-  | .locked => pure ()
-  | .unlocked => whenShown .flagsBeforeStore do
-    let old ← load n (← locateMem a (n / 8) .write)
-    faultLate a (n / 8) .write do
-      flags old
-      persistFlags
-
-def RmwDest.flagsFirst (flags : Bits sz.bits → Sem Unit) : RmwDest sz → Sem Unit
-  | .reg _ => pure ()
-  | .mem lock a => memFlagsFirst a flags lock
-
-def Ndd.flagsFirst (flags : Bits sz.bits → Sem Unit) : Ndd (RmwDest sz) (RegMem sz) → Sem Unit
-  | .inPlace t => t.flagsFirst flags
-  | .into _ _ => pure ()
-
-def locateLocked (a : Address) (bytes : Nat) : Sem Loc := do
-  let loc := locateMem a bytes .write
-  let split := crossesLine (← linearStart a).toNat bytes
-  if split then do pure (← par (lockingBus loc) checkSplitLock).1 else loc
-
-def modifyMem {n : Nat} (lock : Lock) (a : Address) (f : Bits n → Bits n) : Sem (Bits n) := do
-  if lock == .locked then do lockedRmw (← locateLocked a (n / 8)) f
-  else loadThenStore a f
-
-/-- Apply `f` to the operand and return its old value; one indivisible step if locked. -/
-def RmwDest.modify : RmwDest sz → (Bits sz.bits → Bits sz.bits) → Sem (Bits sz.bits)
-  | .reg r, f => do
-    let old ← readReg r
-    writeReg r (f old)
-    pure old
-  | .mem lock a, f => modifyMem lock a f
-
-def Ndd.modify :
-    Ndd (RmwDest sz) (RegMem sz) → (Bits sz.bits → Bits sz.bits) → Sem (Bits sz.bits)
-  | .inPlace t, f => t.modify f
-  | .into dst src, f => do
-    let a ← src.read
-    writeGprZx dst (f a)
-    pure a
-
-/-- Apply `f` and set the flags from the old and new values. -/
-abbrev Ndd.modifyWithFlags (dst : Ndd (RmwDest sz) (RegMem sz)) (f : Bits sz.bits → Bits sz.bits)
-    (flags : (old new : Bits sz.bits) → Sem Unit) : Sem Unit := do
-  dst.flagsFirst fun a => flags a (f a)
-  let a ← dst.modify f
-  flags a (f a)
+variable {α : Type}
+
+/-- How a product reads the old result. -/
+def TileProduct.control : TileProduct → Sem Mxcsr
+  | .fp8 _ _ => do
+    pure (if ← follows .tileSumKeepsDenormal then .initial else .flushing)
+  | .int8 _ _ | .tdpbf16ps | .tdpfp16ps | .tcmmrlfp16ps | .tcmmimfp16ps => pure Mxcsr.flushing
+
+/-- Tile data may be found disabled before or after the other checks. -/
+def useTileData (checks : Sem Unit) : Sem Unit := do
+  when (Bits.subsetOf tileDataOnly (← regs).xfd) (maybe checks)
+  checkXfd tileDataOnly
+  checks
+
+def readTile (t : TReg) : Sem Tile := do return (← regs).tiles.tile.get t
+
+def setTiles (f : Tiles → Tiles) : Sem Unit := modifyRegs fun r => { r with tiles := f r.tiles }
+
+/-- Replace the rows from `first` on with `rows` and then zeros. -/
+def writeRows (t : TReg) (first : Nat) (rows : List (Bits 512)) : Sem Unit := do
+  let old := (← readTile t).row
+  setTiles fun s => s.withRows t (Table.ofFn fun i =>
+    if i.toNat <ᵇ first then old.get i else rows.getD (i.toNat - first) 0#512)
+
+def setStartRow (i : Nat) : Sem Unit := setTiles fun s => { s with startRow := Bits.ofNat 8 i }
+
+def TileAddress.row (a : TileAddress) (i : Nat) : Sem Address := do
+  let stride := (AddrOrigin.regs none a.stride).value (← regs)
+  pure ⟨a.seg, .regs a.base none, a.disp + Bits.ofNat 64 i * stride, a.addressSize⟩
+
+def loadBytes (a : Address) (bytes : Nat) : Sem (Bits 512) := do
+  pure ((← loadLinear .bytewise (← linearPart a 0 bytes .read) (8 * bytes)).zext 512)
+
+def storeBytes (a : Address) (bytes : Nat) (x : Bits 512) : Sem Unit := do
+  storeLinear .bytewise .plain (← linearPart a 0 bytes .write) (x.zext (8 * bytes))
+
+/-- Stop before row `next`, for a fault or an interrupt. -/
+def suspendAt (next : Nat) (leftover : Sem Unit) (fault : Option Exception) : Sem Unit := do
+  setStartRow next
+  match fault with
+  | some e => do
+    commitProgress
+    leftover
+    raise e
+  | none => suspendInstruction
+
+/-- `prepare` the remaining rows, or some of them, and `finish` those before the first fault,
+which after some progress may wait for the next attempt. `leftover` may do part of the faulting
+row. -/
+def forRows (t : Tile) (prepare : Nat → Sem α) (finish : Nat → List α → Sem Unit)
+    (leftover : Nat → Sem Unit) : Sem Unit := do
+  let start := (← regs).tiles.startRow.toNat
+  let rows := t.rowCount.toNat
+  useTileData (udIf (!t.usable || rows ≤ᵇ start))
+  let stops ← showsIf .tileStopsForInterrupt (start + 1 <ᵇ rows)
+  let postponed ← anyUpTo (if stops then rows - start - 1 else 0)
+  let results ← attemptLanes .loadsReorder prepare (List.range' start (rows - start - postponed))
+  let ready := (results.takeWhile (·.2.isRight)).filterMap (·.2.getRight?)
+  finish start ready
+  let next := start + ready.length
+  if next == rows then setStartRow 0 else do
+    let waits ← showsIf .gatherDefersFault (next != start)
+    suspendAt next (leftover next) (if waits then none else firstFault results)
+
+def storeRows (moves : List (DataMove 512)) : Sem Unit := do
+  transfer .ordinary .plain (if ← shows .storesReorder then .free else .inOrder) moves
+
+def Amx.run : Amx → Sem Unit
+  | .ldtilecfg src => do
+    let x ← loadBytes src 64
+    let configures := Tiles.configures x
+    gpIf (!configures && x.lane 8 0 != 0#8)
+    setTiles fun _ => if configures then Tiles.initial.withConfig x else Tiles.initial
+  | .sttilecfg dst => do storeBytes dst 64 (← regs).tiles.config
+  | .tilerelease => setTiles fun _ => Tiles.initial
+  | .tilezero dst => do
+    useTileData (udIf ((← readTile dst).rowCount == 0#8))
+    writeRows dst 0 []
+    setStartRow 0
+  | .tileloadd _ dst src => do
+    let t ← readTile dst
+    forRows t (fun i => do loadBytes (← src.row i) t.rowBytes.toNat) (writeRows dst)
+      fun _ => pure ()
+  | .tilestored dst src => do
+    let t ← readTile src
+    let value := fun i => t.row.get (Bits.ofNat 4 i)
+    forRows t
+      (fun i => do
+        pure (DataMove.mk (.value (value i)) (← locateRun (← dst.row i) 0 t.rowBytes.toNat .write)))
+      (fun _ => storeRows)
+      fun i => do storeBytes (← dst.row i) t.rowBytes.toNat (value i)
+  | .multiplyAdd product dst left right => do  -- TDPBSSD TCMMRLFP16PS and so on
+    let old ← readTile dst
+    let a ← readTile left
+    let b ← readTile right
+    let repeated := dst == left || dst == right || left == right
+    useTileData (udIf (repeated || !multipliable old a b))
+    writeRows dst 0 ((List.range old.rowCount.toNat).map (product.row (← product.control) old a b))
+    setStartRow 0
+  | .rowToVector conversion dst src row => do  -- TILEMOVROW TCVTROW
+    let t ← readTile src
+    useTileData do
+      when (← regs).cr0.ts (maybe (raise .deviceNotAvailable))
+      udIf (!t.usable)
+      -- AVX-512 state is checked with the tile, so not by `Instr.unit`.
+      requireSimd .evex
+    writeVec .evex dst (conversion.row t ((← row.read).field 0 4))
+    setStartRow 0
 
 end X86.Insn

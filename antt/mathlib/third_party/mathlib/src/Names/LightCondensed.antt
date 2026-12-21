@@ -1,73 +1,57 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LightCondensed`.
+-- What the library has under `LightProfinite`.
 
-pub from mathlib.Condensed.Discrete.Basic.LightCondensed use
-    discrete, discrete-map, discrete-obj, underlying, underlying-map, underlying-obj
-unfoldable pub from mathlib.Condensed.Discrete.Basic.LightCondensed use discrete_underlying_adj
-pub from mathlib.Condensed.Discrete.Characterization.LightCondensed use IsDiscrete, IsDiscreteᵖ
-pub from mathlib.Condensed.Discrete.Colimit.LightCondensed use
-    fin_yoneda, fin_yoneda-map, fin_yoneda-obj, final_nat_costructured, fintype_cat_as_cofan,
-    has_colimits_of_shape_costructured_arrow, is_colimit_locally_constant_presheaf-desc_apply,
-    is_colimit_locally_constant_presheaf_diagram-desc_apply, iso_fin_yoneda-hom-app-hom_apply,
-    iso_fin_yoneda-inv-app-hom_apply, iso_fin_yoneda_components-hom,
-    iso_fin_yoneda_components-hom_apply, iso_fin_yoneda_components-inv-comp,
-    iso_locally_constant_of_is_colimit-inv, lan_presheaf, lan_presheaf_ext-hom,
-    lan_presheaf_ext-inv, lan_presheaf_iso-hom, lan_presheaf_nat_iso-hom-app,
-    locally_constant_presheaf, preserves_limits_of_shape_opposite_light
-unfoldable pub from mathlib.Condensed.Discrete.Colimit.LightCondensed use
-    LocallyConstant-Iso-fin_yoneda, fintype_cat_as_cofan_is_colimit,
-    is_colimit_locally_constant_presheaf, is_colimit_locally_constant_presheaf_diagram,
-    iso_fin_yoneda, iso_fin_yoneda_components, iso_locally_constant_of_is_colimit,
-    lan_light_cond_set, lan_presheaf_ext, lan_presheaf_iso, lan_presheaf_nat_iso
-pub from mathlib.Condensed.Light.Ab.LightCondensed use
-    countable_ab4_star_light_cond_mod, is_grothendieck_abelian_light_cond_mod
-pub from mathlib.Condensed.Light.Basic use LightCondensed
-pub from mathlib.Condensed.Light.Basic.LightCondensed use coded, hom_ext, hom_ext_iff
-pub from mathlib.Condensed.Light.Epi.LightCondensed use
-    Epi-π-app-zero_of_Epi, IsLocallySurjective-iff_IsLocallySurjective_on_LightProfinite,
-    epi_light_cond_mod_map_nat, preserves_epimorphisms_functor_discrete
-pub from mathlib.Condensed.Light.Explicit.LightCondensed use
-    equalizer_condition, of_sheaf_forget_light_profinite-obj, of_sheaf_light_profinite-obj,
-    preserves_finite_products_opposite_light
-unfoldable pub from mathlib.Condensed.Light.Explicit.LightCondensed use
-    of_sheaf_forget_light_profinite, of_sheaf_light_profinite
-pub from mathlib.Condensed.Light.InternallyProjective.LightCondensed use
-    InternallyProjective-iff_tensor_condition, InternallyProjective-iff_tensor_condition',
-    free-InternallyProjective_iff_tensor_condition, free-InternallyProjective_iff_tensor_condition',
-    free-LightProfinite-InternallyProjective_iff_tensor_condition,
-    free-LightProfinite-InternallyProjective_iff_tensor_condition', ihom-map-val-app,
-    ihom_points_apply, ihom_points_symm_apply, ihom_points_symm_comp
-unfoldable pub from mathlib.Condensed.Light.InternallyProjective.LightCondensed use ihom_points
-pub from mathlib.Condensed.Light.Module.LightCondensed use
-    forget, forget-map-hom-app-hom_apply, forget-obj-obj-map-hom_apply, free
-unfoldable pub from mathlib.Condensed.Light.Module.LightCondensed use free_forget_adjunction
-pub from mathlib.Condensed.Light.Monoidal.LightCondensed use
-    is_monoidal_functor_opposite, monoidal_category_light_cond_mod, monoidal_category_sheaf_light,
-    monoidal_closed_functor_opposite, monoidal_closed_light_cond_mod, monoidal_closed_sheaf_light,
-    monoidal_functor_opposite, monoidal_light_cond_set_light_cond_mod_free,
-    symmetric_category_light_cond_mod
-pub from mathlib.Condensed.Light.Sequence.LightCondensed use
-    InternallyProjective-free-nat_union_infty
-pub from mathlib.Condensed.Light.Small.LightCondensed use equiv_small, small_hom
-unfoldable pub from mathlib.Condensed.Light.Small.LightCondensed use
-    equiv_small_free_iso, equiv_small_sheafification_iso
+pub from mathlib.Condensed.Light.Functors.LightProfinite use to_condensed
+pub from mathlib.Condensed.Light.Instances.LightProfinite use
+    has_sheafify, has_sheafify_type, w_equals_locally_bijective_coherent_topology
+pub from mathlib.Topology.Category.LightProfinite.AsLimit.LightProfinite use
+    Surjective-transition_map, Surjective-transition_map_le, as_limit_cone, component, diagram,
+    fintype_diagram, light_to_profinite-map-proj-eq, proj, proj-Surjective,
+    proj-comp-transition_map, proj-comp-transition_map', proj-comp-transition_map_le,
+    proj-comp-transition_map_le', transition_map, transition_map_le
+unfoldable pub from mathlib.Topology.Category.LightProfinite.AsLimit.LightProfinite use
+    as_limit, as_limit_aux, as_limit_cone_aux, iso_map_cone, lim
+pub from mathlib.Topology.Category.LightProfinite.Basic use LightProfinite
+pub from mathlib.Topology.Category.LightProfinite.Basic.LightProfinite use
+    Epi-iff_Surjective, IsIso-of_Bijective, coded, countable_clopens_carrier,
+    countable_discrete_quotient, creates_countable_limits, essentially_small,
+    forget_reflects_isomorphisms, has_countable_limits, has_prop_and_totally, inhabited,
+    is_closed_map, limit_cone, of, preserves_epimorphisms_light_to_profinite,
+    preserves_limits_of_shape_opposite_nat, second_countable_topology_carrier_to, to_light_diagram,
+    to_top_cat, totally_disconnected_space_carrier_to, totally_disconnected_space_limit_cone
+unfoldable pub from mathlib.Topology.Category.LightProfinite.Basic.LightProfinite use
+    equiv_diagram, iso_of_bijective, limit_cone_is_limit
+pub from mathlib.Topology.Category.LightProfinite.Cartesian.LightProfinite use
+    cartesian_monoidal_category
+pub from mathlib.Topology.Category.LightProfinite.EffectiveEpi.LightProfinite use
+    EffectiveEpi-iff_Surjective, preregular
+pub from mathlib.Topology.Category.LightProfinite.Extend.LightProfinite use
+    diagram', epi_app_opposite_nat_π_as_limit_cone, fintype_diagram'
+unfoldable pub from mathlib.Topology.Category.LightProfinite.Extend.LightProfinite use
+    as_limit', as_limit_cone', lim'
+pub from mathlib.Topology.Category.LightProfinite.Injective.LightProfinite use injective
+pub from mathlib.Topology.Category.LightProfinite.Limits.LightProfinite use
+    epi_comp_haus, epi_comp_haus_fst, has_explicit_finite_coproducts_and_totally,
+    has_explicit_pullbacks_and_totally, is_terminal_punit
+pub from mathlib.Topology.Category.LightProfinite.Sequence.LightProfinite use
+    Continuous-iff_convergent, IsClosedEmbedding-nat_union_infty_embedding, countable_carrier_to,
+    metrizable_space_one_point_nat, nat_union_infty
+unfoldable pub from mathlib.Topology.Category.LightProfinite.Sequence.LightProfinite use
+    nat_union_infty_embedding
+pub mod Extend where
+  pub from mathlib.Topology.Category.LightProfinite.Extend.LightProfinite.Extend use
+      cocone, cocone-pt, cocone-ι-app, functor, functor-Initial, functor-map, functor-obj,
+      functor_op, functor_op-Final, functor_op-map, functor_op-obj
+  unfoldable pub from mathlib.Topology.Category.LightProfinite.Extend.LightProfinite.Extend use
+      cone, is_colimit_cocone, is_limit_cone
 
 -- ── rulesets
-pub ruleset simps =
-    (mathlib.Condensed.Discrete.Colimit.LightCondensed.is_colimit_locally_constant_presheaf-desc_apply,
-      mathlib.Condensed.Discrete.Colimit.LightCondensed.is_colimit_locally_constant_presheaf_diagram-desc_apply,
-      mathlib.Condensed.Discrete.Colimit.LightCondensed.iso_fin_yoneda-hom-app-hom_apply,
-      mathlib.Condensed.Discrete.Colimit.LightCondensed.iso_fin_yoneda-inv-app-hom_apply,
-      mathlib.Condensed.Discrete.Colimit.LightCondensed.iso_fin_yoneda_components-hom,
-      mathlib.Condensed.Discrete.Colimit.LightCondensed.lan_presheaf_ext-hom,
-      mathlib.Condensed.Discrete.Colimit.LightCondensed.lan_presheaf_ext-inv,
-      mathlib.Condensed.Discrete.Colimit.LightCondensed.lan_presheaf_iso-hom,
-      mathlib.Condensed.Discrete.Colimit.LightCondensed.lan_presheaf_nat_iso-hom-app,
-      mathlib.Condensed.Light.Module.LightCondensed.forget-map-hom-app-hom_apply,
-      mathlib.Condensed.Light.Module.LightCondensed.forget-obj-obj-map-hom_apply)
-
-pub ruleset unmarked =
-    (mathlib.Condensed.Discrete.Colimit.LightCondensed.preserves_limits_of_shape_opposite_light,
-      mathlib.Condensed.Light.Explicit.LightCondensed.preserves_finite_products_opposite_light)
+pub ruleset unmarked = (mathlib.Condensed.Light.Instances.LightProfinite.has_sheafify,
+    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.countable_clopens_carrier,
+    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.countable_discrete_quotient,
+    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.creates_countable_limits,
+    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.totally_disconnected_space_limit_cone,
+    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.second_countable_topology_carrier_to,
+    mathlib.Topology.Category.LightProfinite.Basic.LightProfinite.totally_disconnected_space_carrier_to)

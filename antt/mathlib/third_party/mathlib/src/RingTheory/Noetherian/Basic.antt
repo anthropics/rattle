@@ -1,6 +1,6 @@
 -- Copyright (c) 2018 Mario Carneiro, Kevin Buzzard. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Kevin Buzzard, María Inés de Frutos-Fernández
+-- Authors: Mario Carneiro, Kevin Buzzard
 -- Modified by Anthropic, 2026-12-13
 --
 -- # Noetherian rings and modules
@@ -19,14 +19,13 @@
 --
 -- Let `R` be a ring and let `M` and `P` be `R`-modules. Let `N` be an `R`-submodule of `M`.
 --
--- * `IsNoetherian R M` (in `mathlib.RingTheory.Noetherian.Defs`) is the proposition that `M` is a
---   Noetherian `R`-module. It is implemented as the predicate that all `R`-submodules of `M` are
---   finitely generated.
+-- * `IsNoetherian R M` is the proposition that `M` is a Noetherian `R`-module. It is implemented as
+--   the predicate that all `R`-submodules of `M` are finitely generated.
 --
 -- ## Main statements
 --
--- * `IsNoetherian.iff` (in `mathlib.RingTheory.Noetherian.Defs`) is the theorem that an R-module M
---   is Noetherian iff `>` is well-founded on `Submodule R M`.
+-- * `IsNoetherian.iff` is the theorem that an R-module M is Noetherian iff `>` is well-founded on
+--   `Submodule R M`.
 --
 -- Note that the Hilbert basis theorem, that if a commutative ring R is Noetherian then so is R[X],
 -- is proved in `mathlib.RingTheory.Polynomial`.
@@ -40,883 +39,383 @@
 --
 -- Noetherian, noetherian, Noetherian ring, Noetherian module, noetherian ring, noetherian module
 
-from mathlib.Algebra.Algebra.Defs use Algebra, Algebra-to_module, Algebra-to_smul
-use mathlib.Algebra.Arithmetic.Nat
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower, SemigroupAction-to_smul
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_comm_group
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid,
-    Monoid-to_semigroup
-from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group, Pi-add_comm_monoid
-from mathlib.Algebra.Group.Prod use Prod-add_comm_group, Prod-add_comm_monoid
-from mathlib.Algebra.Group.Shrink use Shrink-add_comm_group, Shrink-add_comm_monoid
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.Equiv.Defs use ◌≃ₛₗ⟨◌，◌⟩◌, ◌≪≫ₗ◌
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌, ◌∘ₗ◌
-use mathlib.Algebra.Module.LinearMap.Defs.Surjective
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Algebra.Module.Shrink use Shrink-has_module
-use mathlib.Algebra.Module.Shrink.Shrink
-from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-add_comm_group
-from mathlib.Algebra.Module.Submodule.Lattice use Submodule-unique_bot
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use le-add_right
-from mathlib.Algebra.Order.SuccPred.PartialSups use partial_sups-add-one
-from mathlib.Algebra.Quotient use HasQuotient-Quotient-coded, ◌⧸◌
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair, RingHomSurjective
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomSurjective
-from mathlib.Algebra.Ring.Defs use
-    CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring,
-    CommSemiring-to_comm_monoid, Ring, Ring-to_add_comm_group, Ring-to_non_assoc_ring, Semiring,
-    Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero
-from mathlib.Algebra.Ring.Equiv use RingEquiv-to_equiv, ◌≃+*◌
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use ◌→+*◌
-from mathlib.Algebra.Ring.Pi use Pi-semiring
-from mathlib.Algebra.Ring.Prod use Prod-semiring
-use mathlib.Algebra.Ring.Subring.Defs.Subring
-from mathlib.Algebra.Ring.Subsemiring.Defs use Subsemiring-to_semiring
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Finite.Defs use Finite
-use mathlib.Basic.Finite.Defs.Infinite
+from mathlib.Algebra.Group.Monoid use AddCommMonoid
+from mathlib.Algebra.Module.Defs use Module, Semiring-to_module
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-fun_like-coe, ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Module.LinearMap.End use Module-End-monoid
+from mathlib.Algebra.Module.Submodule.Defs use
+    Submodule, Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module,
+    Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe, Submodule-set_like-sort
+from mathlib.Algebra.Module.Submodule.Lattice use
+    Submodule-complete_lattice, Submodule-has_bot, Submodule-has_min, Submodule-order_bot
+from mathlib.Algebra.Ring.CompTypeclasses use RingHomSurjective-ids
+from mathlib.Algebra.Ring.Defs use Semiring, Semiring-to_add_comm_monoid
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Equiv.EquivLike
-from mathlib.Basic.IsEmpty.Defs use PEmpty-is_empty
-from mathlib.Basic.Logic.Basic use Mathlib-by_contra
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Basic.Unique use Pi-unique_of_is_empty, Unique-subsingleton
-use mathlib.Batteries.Logic.Subsingleton
-from mathlib.Core.Core use Subsingleton
-from mathlib.Core.Data.Function use Injective, Surjective
-from mathlib.Core.Prelude use PEmpty-coded
-from mathlib.Data.Finsupp.Defs use ◌→₀◌
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.Data.Fintype.Basic use Fin-fintype, Unique-fintype
-from mathlib.Data.Fintype.Defs use Fintype
-from mathlib.Data.Fintype.EquivFin use
-    Finite-of_fintype, Finite-of_subsingleton, Nat-infinite, Subtype-finite
-use mathlib.Data.Fintype.EquivFin.Subtype
-from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of
-from mathlib.Instances.Parts.Ring use
-    algebras, basics, complete_lattices, equivs, finsupps, function_orders, linear_maps, naturals,
-    rings, submodules, subrings
-from mathlib.LinearAlgebra.Finsupp.VectorSpace use Module-Free-finsupp
-from mathlib.LinearAlgebra.FreeModule.Basic use
-    Module-Free-encodes, Module-Free-self, Module-Free-shrink
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-use mathlib.LinearAlgebra.LinearIndependent.Lemmas.ISupIndep
-from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-Quotient-is_scalar_tower,
-    Submodule-Quotient-module', Submodule-has_quotient
-from mathlib.LinearAlgebra.Span.Basic use Submodule-is_modular_lattice
-from mathlib.Logic.Function.Defs use Bijective
-use mathlib.Logic.Function.Defs.Function
-from mathlib.Logic.Small.Defs use Shrink, Shrink-coded, Small
-from mathlib.Order.Basic use Prod-has_le, Prod-preorder
-from mathlib.Order.BoundedOrder.Basic use OrderBot-to_bot, le-top
-from mathlib.Order.Bounds.Basic use i_sup_of_empty
-use mathlib.Order.CompactlyGenerated.Basic.WellFoundedGt
-from mathlib.Order.CompleteLattice.Basic use i_sup-Option
-from mathlib.Order.CompleteLattice.Defs use CompleteSemilatticeSup-to_sup_set
-from mathlib.Order.Defs.Lattice use inf_comm, sup-eq_left
-from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, le_rfl
-from mathlib.Order.Disjoint use Disjoint
+from mathlib.Core.Prelude use nonempty_of_inhabited
+from mathlib.Core.Wf use WellFounded-encodes
+from mathlib.Data.Finset.Insert use ｛◌｝ᶠ
+use mathlib.Data.Finset.Insert.Finset
+from mathlib.Data.Set.Defs use Set, Set-has_membership
+use mathlib.Data.Subtype.Subtype
+from mathlib.Instances.Parts.Data use
+    basics, complete_lattices, monoids, naturals, order_duals, set_like, subtypes
+from mathlib.LinearAlgebra.Span.Defs use ◌∙ₛ◌
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+use mathlib.Logic.Function.Iterate.Function
+from mathlib.Order.Basic use eq_of_le_of_not-lt
+from mathlib.Order.BoundedOrder.Basic use bot-le
+from mathlib.Order.CompactlyGenerated.Basic use IsCompactElementᵖ
+from mathlib.Order.CompleteLattice.Basic use i_sup-le, le-i_sup
+from mathlib.Order.Defs.Lattice use
+    inf-le_left, inf-le_right, inf_of_le_left, inf_of_le_right, le-sup_left, le-sup_right, sup-le
+from mathlib.Order.Defs.LinearOrder use le-or-gt
+from mathlib.Order.Defs.PartialOrder use le_antisymm, le_of_lt, le_refl, le_trans
+from mathlib.Order.Directed use SemilatticeSup-is_directed_order
+from mathlib.Order.Disjoint use Disjointᵖ
 use mathlib.Order.Disjoint.Disjoint
+use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+from mathlib.Order.Filter.AtTopBot.Defs use at_top
+from mathlib.Order.Filter.Defs use ∀ᶠ
+from mathlib.Order.Hom.Basic use OrderHom-fun_like-coe, ◌→o◌
 use mathlib.Order.Hom.Basic.OrderEmbedding
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrder-to_locally_finite_order_bot
-use mathlib.Order.Monotone.Basic.StrictMono
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.OrderDual use OrderDual, OrderDual-preorder
-use mathlib.Order.OrderDual.OrderDual
-from mathlib.Order.PartialSups use partial_sups
-from mathlib.Order.RelClasses use Prod-well_founded_gt
+use mathlib.Order.Hom.Basic.OrderHom
+from mathlib.Order.Lattice.Nat use Nat-lattice
+from mathlib.Order.Monotone.Defs use Monotoneᵖ
+from mathlib.Order.Notation use ⊥ₒ
+from mathlib.Order.OrderDual use OrderDual
+from mathlib.Order.RelClasses use
+    OrderDual-well_founded_lt, WellFoundedGt, WellFoundedGtᵖ, WellFoundedLt
+use mathlib.Order.RelClasses.OrderDual
 from mathlib.Order.SetNotation use ⨆◌
-from mathlib.Order.SuccPred.Nat use Nat-succ_add_order
-from mathlib.Order.SupIndep use ISupIndep
+use mathlib.Order.WellFounded.WellFounded
 from mathlib.Prelude.Base use
-    Coded, El, Fin, Option, PEmpty, SMul, Subtype, U, ap, ap₂, dec, enc, in_all, in_all₃, in_eq,
-    in_ex, mere, none, obtain, obtain₂, refl, some, subst, suc, sym, witness₃, zero, ℕ, ∀ᵖ, ∀₂ᵖ, ∃,
-    ∃₂, ∃₄, 𝟘, ↥◌, ◌+◌, ◌<ᵖ◌, ◌>◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧,
-    ⟨◌⟩
-from mathlib.RingTheory.Finiteness.Basic use Module-Finite-self
-from mathlib.RingTheory.Finiteness.Defs use Module-Finite-encodes
-from mathlib.RingTheory.Finiteness.Finsupp use Module-Finite-finsupp
+    Coded, El, Enc, Mere, Subtype, ap, by_prf, dec, enc, in_all, in_eq, mere, obtain, or_elim,
+    out_eq, out_ex, refl, subst, sym, Ω, ℕ, ∀ᵖ, ∃, 𝟘, ↥◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
 from mathlib.RingTheory.Ideal.Defs use Ideal
-from mathlib.RingTheory.Noetherian.Defs use
-    IsNoetherian, IsNoetherian-encodes, IsNoetherian-mere, IsNoetherian-well_founded_gt,
-    IsNoetherianRing, IsNoetherianRingᵖ, is_noetherian-mk, is_noetherian_submodule',
-    monotone_stabilizes_iff_IsNoetherian
 from mathlib.Solve.Omega use nat_arith
-from std.Equiv use ◌≃◌
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use surjective
-  pub from mathlib.Order.CompleteLattice.Basic.Equiv use i_sup-comp
-mod Finite where
-  pub from mathlib.Data.Fintype.EquivFin.Finite use of_subsingleton
-  pub from mathlib.Data.Fintype.Option.Finite use induction_empty-Option
-mod Finsupp where
-  pub from mathlib.Algebra.Group.Finsupp.Finsupp use add_comm_group
-  pub from mathlib.Data.Finsupp.SMul.Finsupp use has_module
-  pub from mathlib.Data.Finsupp.Single.Finsupp use single, single-eq-zero
-  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use
-      linear_equiv_fun_on_finite, lsingle, lsingle_apply, map_range-linear_equiv
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use order_embedding_of_surjective
-  pub from mathlib.RingTheory.Ideal.Prod.Ideal use ideal_prod_equiv
-pub mod IsNoetherian where
-  pub from mathlib.RingTheory.Noetherian.Defs.IsNoetherian use iff, mk, noetherian, submodule, wf
-pub mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use symm
-  pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_injective, range
-  pub from mathlib.LinearAlgebra.Pi.LinearEquiv use pi_congr_left, pi_option_equiv_prod
-pub mod LinearIndependent where
-  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use ne-zero
-  pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearIndependent use
-      ISupIndep-span-singleton
+use std.Logic.Iff
+pub mod Ideal where
+  pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fg
+  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Ideal use Fgᵖ
 pub mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-eq-zero_iff
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use
-      Injective-dom_restrict_iff, ker, ker-cod_restrict, ker-eq-bot, mem-ker
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use dom_restrict
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
-      Surjective-range_restrict, mem-range, mem-range_self, range, range-eq-top,
-      range-range_restrict, range-restrict, range_restrict
-  pub from mathlib.LinearAlgebra.Finsupp.Pi.LinearMap use exists_Finsupp-Nat_of_prod-Injective
-  pub from mathlib.LinearAlgebra.LinearIndependent.Lemmas.LinearMap use ISupIndep-map
-  pub from mathlib.LinearAlgebra.Prod.LinearMap use coprod, range-coprod
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.LinearMap use submodule_map
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use flip, lcompₛₗ, llcomp, mk₂'ₛₗ
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use inl, prod, snd
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use mem-ker
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use iterate_ker, ker
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+
+mod List where
+  pub mod Tfae where
+    pub from mathlib.Data.List.Tfae.List.Tfae use out
 
 pub mod Module where
-  pub from mathlib.Algebra.Module.Defs.Module use subsingleton
-  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Freeᵖ
-  pub from mathlib.LinearAlgebra.StdBasis.Module use pi_equiv
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite, Finiteᵖ
+  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
 
-  pub mod Finite where
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use equiv, iff_Fg, of_Fg
-    pub from mathlib.RingTheory.Finiteness.Cardinality.Module.Finite use exists_Fin'
-    pub from mathlib.RingTheory.Finiteness.Finsupp.Module.Finite use finsupp
+  pub mod End where
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use pow-map-zero_of_le, pow_apply
 
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.Finsupp.VectorSpace.Module.Free use finsupp
+mod Nat where
+  pub from mathlib.Algebra.Arithmetic.Nat use le-add_right
+  unfoldable pub from mathlib.Base.Nat.Nat use sub
 
-pub mod Prod where
-  pub from mathlib.Core.Ext.Prod use ext
+pub mod Set where
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, of_pred
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, inter
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use id
-  pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use
-      range_s_restrict, range_s_restrict-Surjective
-  unfoldable pub from mathlib.Algebra.Ring.Subring.Basic.RingHom use range
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingHom use range_s
+  pub mod Nonempty where
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold
 
-mod Semiring where
-  pub from mathlib.Algebra.Module.Defs.Semiring use to_module
-  pub from mathlib.Algebra.Ring.Defs.Semiring use to_non_assoc_semiring
+  pub mod Subset where
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite, to_finite
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
-  unfoldable pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, to_finset
-
-pub mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use has_module
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-inf, ne-bot_iff, top_equiv
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
-      comap, gci_map_comap, gi_map_comap, map, mem-map, mem-map_of_mem,
-      order_iso_map_comap_of_bijective
+mod Submodule where
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use eq-bot_iff
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, map
   pub from mathlib.Algebra.Module.Submodule.Range.Submodule use
-      comap-subtype_self, map-comap-eq, map-comap-eq_self, range-subtype
-  pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use restrict_scalars_embedding
-  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use
-      ker-lift_q-eq-bot, ker-mk_q, range-lift_q
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q, mk_q-Surjective
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use comap-map-eq
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span, span-eq, span-eq-bot
+      map-comap-eq_self, map-subtype-le, range-subtype
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use
+      mem-span-singleton_self, span-singleton-le_iff_mem
   pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fg
-  unfoldable pub from mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule use
-      restrict_scalars
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
   unfoldable pub from mathlib.RingTheory.Finiteness.Defs.Submodule use Fgᵖ
 
   pub mod Fg where
-    pub from mathlib.RingTheory.Finiteness.Basic.Submodule.Fg use map
-    pub from mathlib.RingTheory.Finiteness.Defs.Submodule.Fg use def
-    pub from mathlib.RingTheory.Finiteness.Finsupp.Submodule.Fg use of_Fg-map_of_Fg-inf-ker
+    pub from mathlib.RingTheory.Finiteness.Basic.Submodule.Fg use
+        bot, iff_compact, map, of_Fg-map-Injective, sup
+    pub from mathlib.RingTheory.Finiteness.Defs.Submodule.Fg use fold
 
-  pub mod MapSubtype where
-    pub from mathlib.Algebra.Module.Submodule.Range.Submodule.MapSubtype use order_embedding
+mod WellFoundedGt where
+  pub from mathlib.Order.CompactlyGenerated.Basic.WellFoundedGt use characterizations
+  pub from mathlib.Order.OrderIsoNat.WellFoundedGt use iff_monotone_chain_condition
 
-mod WellFounded where
-  pub from mathlib.Order.ModularLattice.WellFounded use gt_exact_sequence
-  pub from mathlib.Order.RelClasses.WellFounded use induction'
+mod Root where
+  pub from mathlib.Prelude.Base use mere
 
-pub mod IsNoetherian where
-  pub of_surjective {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mP : AddCommMonoid P⦄ ⦃modRM : Module R M⦄ ⦃modSP : Module S P⦄ {σ : R →+* S}
-      ⦃rhsσ : RingHomSurjective σ⦄ (f : M →ₛₗ⟨ σ ⟩ P) (hf : LinearMap.range f ≡ ⊤)
-      ⦃noeRM : IsNoetherian R M⦄
-      → IsNoetherian S P
-  of_surjective f hf = mk (dec (
-        in_all λ s.
-          let h : Submodule.map f (Submodule.comap f s) ≡ s =
-            Submodule.map-comap-eq_self (rw hf le-top) in
-          subst Submodule.Fg h (Submodule.Fg.map f (noetherian (Submodule.comap f s)))))
+-- `IsNoetherian R M` is the proposition that `M` is a Noetherian `R`-module,
+-- implemented as the predicate that all `R`-submodules of `M` are finitely generated.
+pub record IsNoetherian {ℓ κ} (R : Type ℓ) (M : Type κ) ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
+    ⦃modRM : Module R M⦄ : Type κ where
+  pub noetherian' : (s : Submodule R M) → Submodule.Fg s
 
-mod _ {ℓ κ μ ν} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-    {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃mP : AddCommMonoid P⦄ ⦃modRM : Module R M⦄ ⦃modSP : Module S P⦄ {σ : R →+* S}
-    ⦃rhsσ : RingHomSurjective σ⦄ where
-  instance pub is_noetherian_map :
-      {s : Submodule R M} (f : M →ₛₗ⟨ σ ⟩ P) ⦃noeRM : IsNoetherian R (↥ s)⦄
-      → IsNoetherian S (↥ (Submodule.map f s))
-  unfolding LinearMap.submodule_map
-  is_noetherian_map {s} f = IsNoetherian.of_surjective (LinearMap.submodule_map f s) (
-      LinearMap.range-restrict f (λ x hx. Submodule.mem-map.1 (∣ (x, (hx, refl)) ∣₁))
-      ∙ Submodule.comap-subtype_self (Submodule.map f s))
-
-  instance pub is_noetherian_range :
-      (f : M →ₛₗ⟨ σ ⟩ P) ⦃noeRM : IsNoetherian R M⦄ → IsNoetherian S (↥ (LinearMap.range f))
-  is_noetherian_range f =
-      IsNoetherian.of_surjective (LinearMap.range_restrict f) (LinearMap.range-range_restrict f)
-
-instance pub is_noetherian_quotient {ℓ κ μ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {A : Type κ} ⦃cA : Coded A⦄ {M : Type μ}
-    ⦃cM : Coded M⦄ ⦃rA : Ring A⦄ ⦃gM : AddCommGroup M⦄ ⦃smulRA : SMul R A⦄ ⦃modRM : Module R M⦄
-    ⦃modAM : Module A M⦄ ⦃stR : IsScalarTower R A M⦄ (N : Submodule A M) ⦃noeRM : IsNoetherian R M⦄
-    → IsNoetherian R (M ⧸ N)
-unfolding DFunLike.coe LinearMap.restrict_scalars
-is_noetherian_quotient {R} N =
-    IsNoetherian.of_surjective (LinearMap.restrict_scalars R (Submodule.mk_q N))
-      (LinearMap.range-eq-top.1 (Submodule.mk_q-Surjective N))
+abbrev pub IsNoetherianᵖ {ℓ κ} :
+    (R : Type ℓ) (M : Type κ) ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ → Ω
+IsNoetherianᵖ R M = ⟪ IsNoetherian R M ⟫
 
 pub mod IsNoetherian where
-  pub of_LinearEquiv {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mP : AddCommMonoid P⦄ ⦃modRM : Module R M⦄ ⦃modSP : Module S P⦄ {σ : R →+* S} {σ' : S →+* R}
-      ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (f : M ≃ₛₗ⟨ σ ， σ' ⟩ P)
-      ⦃noeRM : IsNoetherian R M⦄
-      → IsNoetherian S P
-  of_LinearEquiv {σ'} f =
-      of_surjective ⦃rhsσ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map
-        (LinearEquiv.range f)
+  mod _ {ℓ κ} {R : Type ℓ} {M : Type κ} ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
+      ⦃modRM : Module R M⦄ where
+    instance abbrev pub encodes : Enc (IsNoetherian R M)
+    encodes = by_prf λ x _ _. x
 
-pub mod LinearEquiv where
-  pub IsNoetherian-iff {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {P : Type ν} ⦃cP : Coded P⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃mP : AddCommMonoid P⦄ ⦃modRM : Module R M⦄ ⦃modSP : Module S P⦄ {σ : R →+* S} {σ' : S →+* R}
-      ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (f : M ≃ₛₗ⟨ σ ， σ' ⟩ P)
-      → IsNoetherian R M ↔ IsNoetherian S P
-  IsNoetherian-iff f = (λ h. IsNoetherian.of_LinearEquiv f ⦃noeRM = h⦄,
-      λ h. IsNoetherian.of_LinearEquiv (symm f) ⦃noeRM = h⦄)
+    instance pub mere : Mere (IsNoetherian R M)
+    mere = Root.mere λ x _ _. x
+
+    pub mk : (noetherian : (s : Submodule R M) → Submodule.Fg s) → IsNoetherian R M
+    mk noetherian = record { noetherian' = noetherian }
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
+    pub noetherian : ⦃i : IsNoetherian R M⦄ (s : Submodule R M) → Submodule.Fg s
+    noetherian ⦃i⦄ = i.noetherian'
+
+    -- An R-module is Noetherian iff all its submodules are finitely-generated.
+    pub def : IsNoetherian R M ↔ ((s : Submodule R M) → Submodule.Fg s)
+    def = (λ h. noetherian ⦃i = h⦄, λ f. mk f)
+
+    pub submodule :
+        {N : Submodule R M} → IsNoetherian R (↥ N) ↔ ((s : Submodule R M) → s ≤ N → Submodule.Fg s)
+    unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype DFunLike.coe
+    submodule {N} =
+        (λ hn s hs.
+            let this : s ≤ LinearMap.range
+                  (mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype N) =
+              rw (mathlib.Algebra.Module.Submodule.Range.Submodule.range-subtype N) hs in
+            subst mathlib.RingTheory.Finiteness.Defs.Submodule.Fg
+              (mathlib.Algebra.Module.Submodule.Range.Submodule.map-comap-eq_self this)
+              (mathlib.RingTheory.Finiteness.Basic.Submodule.Fg.map
+                (mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype N)
+                (hn.noetherian' (
+                  mathlib.Algebra.Module.Submodule.Map.Submodule.comap
+                    (mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype N) s))),
+          λ h. mk λ s.
+            mathlib.RingTheory.Finiteness.Basic.Submodule.Fg.of_Fg-map-Injective
+              (mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype N) Subtype.val-Injective
+              (h
+                (mathlib.Algebra.Module.Submodule.Map.Submodule.map
+                  (mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype N) s)
+                (mathlib.Algebra.Module.Submodule.Range.Submodule.map-subtype-le N s)))
+
+    pub Submodule_left :
+        {N : Submodule R M} → IsNoetherian R (↥ N) ↔ ((s : Submodule R M) → Submodule.Fg (N ⊓ s))
+    Submodule_left {N} =
+        Iff.trans submodule
+          (λ H s. H (N ⊓ s) inf-le_left, λ H s hs. rw (inf_of_le_right hs) at (H s))
+
+    pub Submodule_right :
+        {N : Submodule R M} → IsNoetherian R (↥ N) ↔ ((s : Submodule R M) → Submodule.Fg (s ⊓ N))
+    Submodule_right {N} =
+        Iff.trans submodule
+          (λ H s. H (s ⊓ N) inf-le_right, λ H s hs. rw (inf_of_le_left hs) at (H s))
+
+pub from IsNoetherian use encodes as IsNoetherian-encodes, mere as IsNoetherian-mere
+
+instance pub is_noetherian_submodule' {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
+    ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄ (N : Submodule R M)
+    → IsNoetherian R (↥ N)
+is_noetherian_submodule' N = grind (IsNoetherian.submodule, IsNoetherian.noetherian)
 
 pub mod IsNoetherian where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    pub top_iff {κ} :
-        {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        → IsNoetherian R (↥ (⊤ {α = Submodule R M})) ↔ IsNoetherian R M
-    top_iff = LinearEquiv.IsNoetherian-iff Submodule.top_equiv
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
+    pub of_le : {s t : Submodule R M} ⦃ht : IsNoetherian R (↥ t)⦄ (h : s ≤ t) → IsNoetherian R (↥ s)
+    of_le h = grind (submodule, le_trans)
 
-    pub of_Injective {κ μ ν} :
-        {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ {P : Type ν} ⦃cP : Coded P⦄
-        ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃mP : AddCommMonoid P⦄
-        ⦃modRM : Module R M⦄ ⦃modSP : Module S P⦄ ⦃noeSP : IsNoetherian S P⦄ {σ : R →+* S}
-        {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
-        (f : M →ₛₗ⟨ σ ⟩ P) (hf : Injective ⟦ f ⟧)
-        → IsNoetherian R M
-    of_Injective {σ} {σ'} f hf =
-        of_LinearEquiv {σ = σ'} (LinearEquiv.symm (LinearEquiv.of_injective f hf))
+    pub iff : IsNoetherian R M ↔ WellFoundedGt (Submodule R M)
+    unfolding IsCompactElementᵖ Nat.sub ∀ᵖ
+    iff =
+        (λ h. dec (T.0 (
+              in_all λ k.
+                (mathlib.RingTheory.Finiteness.Basic.Submodule.Fg.iff_compact k).0
+                  (h.noetherian' k))),
+          λ h. mk λ k.
+            (mathlib.RingTheory.Finiteness.Basic.Submodule.Fg.iff_compact k).1 (T.1 (enc h) ⬝ k))
+      where
+        T :
+            El (∀ᵖ λ (k : mathlib.Algebra.Module.Submodule.Defs.Submodule R M). IsCompactElementᵖ k)
+            ↔ El (WellFoundedGtᵖ (mathlib.Algebra.Module.Submodule.Defs.Submodule R M))
+        T =
+            List.Tfae.out WellFoundedGt.characterizations 4 1 refl refl (omega nat_arith)
+              (omega nat_arith)
 
-pub Fg-of_Injective {ℓ κ μ ν} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ {P : Type ν}
-    ⦃cP : Coded P⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃mP : AddCommMonoid P⦄
-    ⦃modRM : Module R M⦄ ⦃modSP : Module S P⦄ ⦃noeSP : IsNoetherian S P⦄ {N : Submodule R M}
-    {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
-    (f : M →ₛₗ⟨ σ ⟩ P) (hf : Injective ⟦ f ⟧)
-    → Submodule.Fg N
-Fg-of_Injective {N} {σ'} f hf =
-    IsNoetherian.noetherian ⦃i = IsNoetherian.of_Injective {σ' = σ'} f hf⦄ N
-
-instance pub is_noetherian_of_finite {ℓ κ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
-    ⦃modRM : Module R M⦄ ⦃finM : Finite M⦄
+pub is_noetherian-mk {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
+    ⦃modRM : Module R M⦄
+    → WellFoundedGt (Submodule R M)
     → IsNoetherian R M
-unfolding Submodule.Fgᵖ
-is_noetherian_of_finite R M = IsNoetherian.mk λ s.
-    in_ex (Set.Finite.to_finset (Set.to_finite ⟦ s ⟧ ⦃fins = Subtype.finite⦄)) (
-      in_eq (
-        rw (Set.Finite.coe-to_finset (Set.to_finite ⟦ s ⟧ ⦃fins = Subtype.finite⦄),
-          Submodule.span-eq s)))
+is_noetherian-mk h = grind IsNoetherian.iff
+
+pub mod IsNoetherian where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ where
+    pub wf : IsNoetherian R M → WellFoundedGt (Submodule R M)
+    wf h = grind iff
+
+    instance pub well_founded_gt : ⦃h : IsNoetherian R M⦄ → WellFoundedGt (Submodule R M)
+    well_founded_gt = search wf
+
+    pub iff_Fg-WellFounded :
+        IsNoetherian R M ↔ WellFoundedGt (Subtype λ (N : Submodule R M). Submodule.Fgᵖ N)
+    unfolding Set.Subsetᵖ ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+    iff_Fg-WellFounded =
+        (λ H.
+            let h : WellFoundedLt (OrderDual (
+                  Subtype λ (N : mathlib.Algebra.Module.Submodule.Defs.Submodule R M).
+                    mathlib.RingTheory.Finiteness.Defs.Submodule.Fgᵖ N)) =
+              OrderEmbedding.well_founded_lt
+                ⦃i = OrderDual.well_founded_lt (mathlib.Algebra.Module.Submodule.Defs.Submodule R M)
+                  ⦃h = well_founded_gt ⦃h = H⦄⦄⦄
+                (OrderEmbedding.dual
+                  (OrderEmbedding.subtype mathlib.RingTheory.Finiteness.Defs.Submodule.Fgᵖ)) in
+            unfold OrderDual in h,
+          λ H. mk λ N.
+            obtain
+              (WellFounded.has_min H (Set.of_pred λ N'. N'.0 ≤ᵖ N) (
+                Set.Nonempty.fold (
+                  ∣ ((⊥ₒ, mathlib.RingTheory.Finiteness.Basic.Submodule.Fg.bot),
+                    unfold Set in bot-le {a = N}) ∣₁)))
+              λ a hs. step N a.0 a.1 (unfold Set in hs.0) λ T hT. hs.1 T unfold Set in hT)
+      where
+        mem : (N N₀ : mathlib.Algebra.Module.Submodule.Defs.Submodule R M)
+            → mathlib.RingTheory.Finiteness.Defs.Submodule.Fg N₀
+            → N₀ ≤ N
+            → ((T : Subtype λ (P : mathlib.Algebra.Module.Submodule.Defs.Submodule R M).
+                  mathlib.RingTheory.Finiteness.Defs.Submodule.Fgᵖ P)
+                → T.0 ≤ N
+                → N₀ < T.0
+                → ⊥)
+            → (x : M) → x ∈ N
+            → x ∈ N₀
+        mem N N₀ h₁ e h₂ x hx =
+            let fgx : mathlib.RingTheory.Finiteness.Defs.Submodule.Fg (R ∙ₛ x) =
+              mathlib.RingTheory.Finiteness.Defs.Submodule.Fg.fold
+                (∣ (｛ x ｝ᶠ, rw (Finset.coe-singleton x) refl) ∣₁) in
+            let eq_t : N₀ ≡ R ∙ₛ x ⊔ N₀ = eq_of_le_of_not-lt (le-sup_right {α = Submodule R M}) (
+              h₂ (R ∙ₛ x ⊔ N₀, Submodule.Fg.sup fgx h₁)
+                (sup-le {α = Submodule R M} ((Submodule.span-singleton-le_iff_mem x N).1 hx) e)) in
+            subst (λ P. x ∈ P) (sym eq_t)
+              (Set.Subset.unfold (le-sup_left {b = N₀}) x (Submodule.mem-span-singleton_self x))
+
+        step : (N N₀ : Submodule R M)
+            → Submodule.Fg N₀
+            → N₀ ≤ N
+            → ((T : Subtype λ (P : Submodule R M). Submodule.Fgᵖ P) → T.0 ≤ N → N₀ < T.0 → ⊥)
+            → Submodule.Fg N
+        step N N₀ h₁ e h₂ =
+            subst Submodule.Fg (le_antisymm e (dec (Set.Subset.fold λ x hx. mem N N₀ h₁ e h₂ x hx)))
+              h₁
+
+pub from IsNoetherian use well_founded_gt as IsNoetherian-well_founded_gt
+
+pub mod Set where
+  -- A module is Noetherian iff every nonempty set of submodules has a maximal submodule among them.
+  pub has_maximal_iff_IsNoetherian {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+      → ((a : Set (Submodule R M))
+          → Nonempty a
+          → ∃ λ (M' : Submodule R M). M' ∈ a × ((I : Submodule R M) → I ∈ a → ¬ M' < I))
+        ↔ IsNoetherian R M
+  has_maximal_iff_IsNoetherian =
+      simp (IsNoetherian.iff, WellFounded.WellFounded-iff_has_min) Iff.rfl
+
+-- A module is Noetherian iff every increasing chain of submodules stabilizes.
+pub monotone_stabilizes_iff_IsNoetherian {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄
+    ⦃modRM : Module R M⦄
+    → ((f : ℕ →o Submodule R M) → ∃ λ (n : ℕ). (m : ℕ) → n ≤ m → ⟦ f ⟧ n ≡ ⟦ f ⟧ m)
+      ↔ IsNoetherian R M
+monotone_stabilizes_iff_IsNoetherian =
+    Iff.symm (Iff.trans IsNoetherian.iff WellFoundedGt.iff_monotone_chain_condition)
 
 pub mod Module where
-  instance pub IsNoetherian-finite {ℓ κ} :
-      (R : Type ℓ) (M : Type κ) ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-      ⦃noeRM : IsNoetherian R M⦄
-      → Finite R M
-  IsNoetherian-finite R M ⦃noeRM⦄ = record { fg_top' = noeRM.noetherian' ⊤ }
-
-  instance pub finite_subtype_mem_ideal {ℓ κ} :
-      {R₁ : Type ℓ} ⦃cR₁ : Coded R₁⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR₁ : CommSemiring R₁⦄
-      ⦃sS : Semiring S⦄ ⦃algR₁S : Algebra R₁ S⦄ ⦃noeR₁S : IsNoetherian R₁ S⦄ (I : Ideal S)
-      → Finite R₁ (↥ I)
-  unfolding SetLike.coe Submodule.restrict_scalars
-  finite_subtype_mem_ideal {R₁} I =
-      let V = Submodule.restrict_scalars R₁ I in
-      IsNoetherian-finite R₁ (↥ V) ⦃mM = _⦄ ⦃modRM = Submodule.has_module V⦄
-
-  pub mod Finite where
-    pub of_Injective {ℓ κ μ ν} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-        {N : Type ν} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃mN : AddCommMonoid N⦄ ⦃modRM : Module R M⦄ ⦃modSN : Module S N⦄ ⦃noeSN : IsNoetherian S N⦄
-        {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
-        (f : M →ₛₗ⟨ σ ⟩ N) (hf : Injective ⟦ f ⟧)
-        → Finite R M
-    of_Injective f hf = search Fg-of_Injective
-
-pub from Module use
-    IsNoetherian-finite as Module-IsNoetherian-finite,
-    finite_subtype_mem_ideal as Module-finite_subtype_mem_ideal
-
-pub mod IsNoetherian where
-  pub of_ker-bot {ℓ κ μ ν} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄
-      {P : Type ν} ⦃cP : Coded P⦄ ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ ⦃gM : AddCommGroup M⦄
-      ⦃gP : AddCommGroup P⦄ ⦃modRM : Module R M⦄ ⦃modSP : Module S P⦄ ⦃noeSP : IsNoetherian S P⦄
-      {σ : R →+* S} {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
-      (f : M →ₛₗ⟨ σ ⟩ P) (hf : LinearMap.ker f ≡ ⊥ₒ)
-      → IsNoetherian R M
-  of_ker-bot {σ} {σ'} f hf =
-      of_LinearEquiv {σ = σ'}
-        (LinearEquiv.symm (LinearEquiv.of_injective f (LinearMap.ker-eq-bot.0 hf)))
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  pub Fg-of_ker-bot {κ μ ν} :
-      {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ {P : Type ν} ⦃cP : Coded P⦄
-      ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ ⦃gM : AddCommGroup M⦄ ⦃gP : AddCommGroup P⦄ ⦃modRM : Module R M⦄
-      ⦃modSP : Module S P⦄ ⦃noeSP : IsNoetherian S P⦄ {N : Submodule R M} {σ : R →+* S}
-      {σ' : S →+* R} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
-      (f : M →ₛₗ⟨ σ ⟩ P) (hf : LinearMap.ker f ≡ ⊥ₒ)
-      → Submodule.Fg N
-  Fg-of_ker-bot {N} {σ'} f hf =
-      IsNoetherian.noetherian ⦃i = IsNoetherian.of_ker-bot {σ' = σ'} f hf⦄ N
-
-  instance pub is_noetherian_prod {κ μ} :
-      {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-      ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄ ⦃noeRM : IsNoetherian R M⦄
-      ⦃noeRN : IsNoetherian R N⦄
-      → IsNoetherian R (M × N)
-  unfolding DFunLike.coe Function.prod LinearMap.inl LinearMap.prod LinearMap.snd ◌≤ᵖ◌
-  is_noetherian_prod {M} {N} = IsNoetherian.mk λ s.
-      Submodule.Fg.of_Fg-map_of_Fg-inf-ker (LinearMap.snd R M N) (IsNoetherian.noetherian _) (
-        subst Submodule.Fg
-          (Submodule.map-comap-eq_self (
-            in_all₂ λ x hx.
-              LinearMap.mem-range.1
-                (∣ (x.0, Prod.ext refl (sym (LinearMap.mem-ker.0 (Submodule.mem-inf.0 hx).1))) ∣₁)))
-          (Submodule.Fg.map (LinearMap.inl R M N) (IsNoetherian.noetherian _)))
-
-  instance pub is_noetherian_sup {κ} :
-      {N : Type κ} ⦃cN : Coded N⦄ ⦃rR : Ring R⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
-      (M₁ M₂ : Submodule R N) ⦃noeRN : IsNoetherian R (↥ M₁)⦄ ⦃noeRN' : IsNoetherian R (↥ M₂)⦄
-      → IsNoetherian R (↥ (M₁ ⊔ M₂))
-  is_noetherian_sup ⦃modRN⦄ M₁ M₂ ⦃noeRN⦄ ⦃noeRN'⦄ =
-      subst (λ S. IsNoetherian R (↥ S))
-        (LinearMap.range-coprod ⦃modRM = Submodule.has_module M₁⦄ ⦃modRM₂ = Submodule.has_module M₂⦄
-            (Submodule.subtype M₁) (Submodule.subtype M₂)
-          ∙ ap₂ (λ a b. a ⊔ b) (Submodule.range-subtype M₁) (Submodule.range-subtype M₂))
-        (is_noetherian_range ⦃modRM = _⦄
-          (LinearMap.coprod ⦃modRM = _⦄ ⦃modRM₂ = _⦄ (Submodule.subtype M₁) (Submodule.subtype M₂))
-          ⦃noeRM = is_noetherian_prod ⦃modRM = _⦄ ⦃modRN = _⦄ ⦃noeRM = noeRN⦄ ⦃noeRN = noeRN'⦄⦄)
-
-  instance pub is_noetherian_pi {κ μ} :
-      ⦃rR : Ring R⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {M : ι → Type μ}
-      ⦃cM : (a : ι) → Coded (M a)⦄ ⦃gM : (i : ι) → AddCommGroup (M i)⦄
-      ⦃modRM : (i : ι) → Module R (M i)⦄ ⦃noeRM : (i : ι) → IsNoetherian R (M i)⦄
-      → IsNoetherian R ((i : ι) → M i)
-  is_noetherian_pi {ι} {M} ⦃cM⦄ ⦃gM⦄ ⦃modRM⦄ ⦃noeRM⦄ =
-      Finite.induction_empty-Option ⦃mP = λ a. mere λ x _ _. x⦄ ofeq hemp hopt ι M cM gM modRM noeRM
-    where
-      P : U {κ} → Type (ℓ ⊔ κ ⊔ (μ + 1))
-      P α =
-          let instance cα = α.coded in
-          (N : α.carrier → Type μ) (cN : (i : α.carrier) → Coded (N i))
-          → let instance c = cN in
-            (gN : (i : α.carrier) → AddCommGroup (N i))
-            → let instance g = gN in
-              (modN : (i : α.carrier) → Module R (N i))
-              → let instance m = modN in
-                (noeN : (i : α.carrier) → IsNoetherian R (N i))
-                → let instance n = noeN in IsNoetherian R ((i : α.carrier) → N i)
-
-      ofeq : (α β : U) → α.carrier ≃ β.carrier → P α → P β
-      ofeq α β e h N cN gN modN noeN =
-          let instance cα = α.coded in
-          let instance cβ = β.coded in
-          let instance c = cN in
-          let instance g = gN in
-          let instance m = modN in
-          let instance n = noeN in
-          IsNoetherian.of_LinearEquiv (LinearEquiv.pi_congr_left R N e)
-            ⦃noeRM = h (λ i. N (⟦ e ⟧ i)) (λ i. cN _) (λ i. gN _) (λ i. modN _) λ i. noeN _⦄
-
-      hemp : P ⟨ PEmpty ⟩
-      hemp N cN gN modN noeN =
-          let instance c = cN in
-          let instance g = gN in let instance m = modN in is_noetherian_of_finite R _ ⦃modRM = _⦄
-
-      hopt : (α : U) → let instance cα = α.coded in Fintype α.carrier → P α → P ⟨ Option α.carrier ⟩
-      hopt α ft h N cN gN modN noeN =
-          let instance cα = α.coded in
-          let instance c = cN in
-          let instance g = gN in
-          let instance m = modN in
-          let instance n = noeN in
-          IsNoetherian.of_LinearEquiv (LinearEquiv.symm (LinearEquiv.pi_option_equiv_prod R))
-            ⦃noeRM = is_noetherian_prod
-              ⦃noeRN = h (λ i. N (some i)) (λ i. cN _) (λ i. gN _) (λ i. modN _) λ i. noeN _⦄⦄
-
-  -- A version of `is_noetherian_pi` for non-dependent functions.
-  instance pub is_noetherian_pi' {κ μ} :
-      {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
-      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ ⦃noeRM : IsNoetherian R M⦄
-      → IsNoetherian R (ι → M)
-  is_noetherian_pi' = is_noetherian_pi
-
-  instance pub is_noetherian_i_sup {κ μ} :
-      {N : Type κ} ⦃cN : Coded N⦄ ⦃rR : Ring R⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
-      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {M : ι → Submodule R N}
-      ⦃noeRN : (i : ι) → IsNoetherian R (↥ (M i))⦄
-      → IsNoetherian R (↥ ⨆ M)
-  is_noetherian_i_sup {N} ⦃rR⦄ ⦃gN⦄ ⦃modRN⦄ {ι} {M} ⦃noeRN⦄ =
-      Finite.induction_empty-Option
-        {P = λ ι.
-          (M : ι.carrier → Submodule R N)
-          → ((i : ι.carrier) → IsNoetherian R (↥ M i))
-          → IsNoetherian R (↥ ⨆ M)}
-        (λ α.
-          let instance cα = α.coded in
-          λ β.
-            let instance cβ = β.coded in
-            λ e h M i.
-              subst {A = Submodule R N} (λ S. IsNoetherian R (↥ S)) (Equiv.i_sup-comp e)
-                (h (λ x. M (⟦ e ⟧ x)) λ j. i (⟦ e ⟧ j)))
-        (λ M _.
-          subst (λ S. IsNoetherian R (↥ S)) (sym (i_sup_of_empty M)) (is_noetherian_of_finite R _))
-        (λ α _ ih M i.
-          subst (λ S. IsNoetherian R (↥ S)) (sym (i_sup-Option ⦃cβ = α.coded⦄ M))
-            (is_noetherian_sup _ _ ⦃noeRN = i none⦄ ⦃noeRN' = ih _ λ j. i (some j)⦄))
-        ι M noeRN
-
-pub mod IsNoetherian where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-    -- If the first and final modules in an exact sequence are Noetherian,
-    -- then the middle module is also Noetherian.
-    pub of_range-eq-ker {κ μ ν} :
-        {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-        ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄ {P : Type ν} ⦃cP : Coded P⦄
-        ⦃gP : AddCommGroup P⦄ ⦃modRP : Module R P⦄ ⦃noeRM : IsNoetherian R M⦄
-        ⦃noeRP : IsNoetherian R P⦄ (f : M →ₗ⟨ R ⟩ N) (g : N →ₗ⟨ R ⟩ P)
-        (h : LinearMap.range f ≡ LinearMap.ker g)
-        → IsNoetherian R N
-    of_range-eq-ker f g h =
-        let h' = le_rfl in
-        is_noetherian-mk (
-          WellFounded.gt_exact_sequence (LinearMap.range f) _ _ _ _
-            (Submodule.gci_map_comap (LinearMap.ker-eq-bot.0
-                (Submodule.ker-lift_q-eq-bot _ f h' h')))
-            (Submodule.gi_map_comap (LinearMap.Surjective-range_restrict g))
-            (λ a.
-              Submodule.map-comap-eq _ a
-              ∙ ap (λ k. k ⊓ a) (Submodule.range-lift_q _ f h')
-              ∙ inf_comm _ a)
-            λ a.
-              Submodule.comap-map-eq _ a
-              ∙ ap (λ k. a ⊔ k)
-                  (LinearMap.ker-cod_restrict _ _ (LinearMap.mem-range_self g) ∙ sym h))
-
-    pub iff_Submodule-quotient {κ} :
-        {N : Type κ} ⦃cN : Coded N⦄ ⦃rR : Ring R⦄ ⦃gN : AddCommGroup N⦄ ⦃modRN : Module R N⦄
-        (S : Submodule R N)
-        → IsNoetherian R N ↔ IsNoetherian R (↥ S) × IsNoetherian R (N ⧸ S)
-    iff_Submodule-quotient S =
-        (λ x. (is_noetherian_submodule' ⦃noeRM = x⦄ S, is_noetherian_quotient S ⦃noeRM = x⦄),
-          λ (a, b).
-            of_range-eq-ker ⦃noeRM = a⦄ ⦃noeRP = b⦄ _ _
-              (Submodule.range-subtype S ∙ sym (Submodule.ker-mk_q S)))
-
-instance pub is_noetherian_linear_map_pi {ℓ κ μ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
-    ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄ {ι : Type μ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄
-    → IsNoetherian R ((ι → R) →ₗ⟨ R ⟩ M)
-is_noetherian_linear_map_pi R M {ι} = IsNoetherian.of_LinearEquiv (Module.pi_equiv ι R M)
-
-instance pub is_noetherian_linear_map {ℓ κ μ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ (N : Type μ) ⦃cN : Coded N⦄
-    ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄ ⦃gN : AddCommGroup N⦄ ⦃modRM : Module R M⦄
-    ⦃modRN : Module R N⦄ ⦃noeRM : IsNoetherian R M⦄ ⦃finRN : Module.Finite R N⦄
-    → IsNoetherian R (N →ₗ⟨ R ⟩ M)
-unfolding DFunLike.coe LinearMap.flip LinearMap.lcompₛₗ LinearMap.llcomp LinearMap.mk₂'ₛₗ
-is_noetherian_linear_map R M N = obtain₂ (Module.Finite.exists_Fin' R N) λ n f hf.
-    IsNoetherian.of_Injective {σ' = RingHom.id R}
-      (⟦ LinearMap.flip (
-          LinearMap.llcomp R (Fin n → R) N M
-            ⦃rhctσ₁₂ = RingHomCompTriple.ids {σ₁₂ = RingHom.id R}⦄) ⟧
-        f)
-      (Surjective.Injective-linear_map_comp_right {g = f} hf)
-
-pub mod IsNoetherian where
-  -- If `(I : _) → I > J → P I` implies `P J`, then `P` holds for all submodules.
-  pub induction {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄
-      {P : Submodule R M → Type μ}
-      (hgt : (I : Submodule R M) → ((J : Submodule R M) → J > I → P J) → P I) (I : Submodule R M)
-      → P I
-  induction hgt I = WellFounded.induction' (λ a b. b <ᵖ a) I λ x ih. hgt x ih
+  pub mod End where
+    -- For an endomorphism of a Noetherian module, any sufficiently large iterate has disjoint
+    -- kernel and range.
+    pub Eventually-Disjoint-ker-pow-range-pow {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄ (f : End R M)
+        → ∀ᶠ at_top λ (n : ℕ). Disjointᵖ (LinearMap.ker (f ^ n)) (LinearMap.range (f ^ n))
+    unfolding DFunLike.coe LinearMap.iterate_ker LinearMap.ker LinearMap.range Set Set.inter
+        Set.range SetLike.coe Submodule.copy ◌∈ᵖ◌
+    Eventually-Disjoint-ker-pow-range-pow ⦃noeRM⦄ f =
+        obtain (monotone_stabilizes_iff_IsNoetherian.1 noeRM (LinearMap.iterate_ker f)) λ n hn.
+          let kn : (k : ℕ) → n ≤ k → LinearMap.ker (f ^ n) ≡ LinearMap.ker (f ^ k) = hn in
+          Eventually.at_top.1 (
+            ∣ (n,
+              λ m hm. Disjoint.iff.1 (
+                subst (λ K. K ⊓ LinearMap.range (f ^ m) ≡ ⊥ₒ) (kn m hm)
+                  ((Submodule.eq-bot_iff (LinearMap.ker (f ^ n) ⊓ LinearMap.range (f ^ m))).1
+                    λ y hy. obtain (out_ex (hy ⬝₁)) λ x hx.
+                      let hy0 : ⟦ f ^ n ⟧ y ≡ 𝟘 ⦃i = _⦄ =
+                        (LinearMap.mem-ker {f = f ^ n}).0 (hy ⬝₀) in
+                      let e1 : ⟦ f ^ (n + m) ⟧ x ≡ 𝟘 ⦃i = _⦄ =
+                        pow_apply f (n + m) x
+                        ∙ Function.iterate-add_apply ⟦ f ⟧ n m x
+                        ∙ sym (pow_apply f n _ ∙ ap (⟦ f ⟧ ^⟨ n ⟩) (pow_apply f m x))
+                        ∙ ap ⟦ f ^ n ⟧ (out_eq hx)
+                        ∙ hy0 in
+                      let xk : x ∈ LinearMap.ker (f ^ n) =
+                        subst (λ K. x ∈ K) (sym (kn (n + m) (Nat.le-add_right n m)))
+                          ((LinearMap.mem-ker {f = f ^ (n + m)}).1 e1) in
+                      sym (out_eq hx)
+                      ∙ pow-map-zero_of_le hm ((LinearMap.mem-ker {f = f ^ n}).0 xk)))) ∣₁)
 
 pub mod LinearMap where
-  pub IsNoetherian-iff_of_Bijective {ℓ κ μ ν} :
+  pub Eventually-i_sup-ker-pow-eq {ℓ κ} :
       {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ {S : Type μ} ⦃cS : Coded S⦄ {P : Type ν}
-      ⦃cP : Coded P⦄ ⦃sS : Semiring S⦄ ⦃mP : AddCommMonoid P⦄ ⦃modSP : Module S P⦄ {σ : R →+* S}
-      ⦃rhsσ : RingHomSurjective σ⦄ (l : M →ₛₗ⟨ σ ⟩ P) (hl : Bijective ⟦ l ⟧)
-      → IsNoetherian R M ↔ IsNoetherian S P
-  IsNoetherian-iff_of_Bijective l hl =
-      let e = Submodule.order_iso_map_comap_of_bijective l hl in
-      (λ h. is_noetherian-mk (
-          StrictMono.well_founded_gt ⦃wfgβ = IsNoetherian.wf h⦄
-            (OrderIso.strict_mono (OrderIso.symm e))),
-        λ h.
-          is_noetherian-mk
-            (StrictMono.well_founded_gt ⦃wfgβ = IsNoetherian.wf h⦄ (OrderIso.strict_mono e)))
+      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄ (f : M →ₗ⟨ R ⟩ M)
+      → ∀ᶠ at_top λ (n : ℕ). ⨆ (λ (m : ℕ). ker (f ^ m)) ≡ᵖ ker (f ^ n)
+  unfolding DFunLike.coe iterate_ker Monotoneᵖ
+  Eventually-i_sup-ker-pow-eq ⦃noeRM⦄ f = Eventually.at_top.1 (
+      obtain (monotone_stabilizes_iff_IsNoetherian.1 noeRM (iterate_ker f)) λ n hn. ∣ (n,
+        λ m hm. in_eq (
+          le_antisymm
+            (i_sup-le λ l.
+              or_elim (le-or-gt m l) (λ h. rw (← hn l (le_trans hm h), hn m hm) (le_refl _))
+                λ h. OrderHom.monotone (iterate_ker f) ⬝ l ⬝ m ⬝ le_of_lt h)
+            (le-i_sup (λ i. ker (f ^ i)) m))) ∣₁)
 
-pub mod Submodule where
-  pub Finite-ne-bot_of_ISupIndep {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄ {ι : Type μ}
-      ⦃cι : Coded ι⦄ {N : ι → Submodule R M} (h : ISupIndep N)
-      → Set.Finite (set_of λ (i : ι). N i ≢ᵖ ⊥ₒ)
-  Finite-ne-bot_of_ISupIndep h = WellFoundedGt.Finite-ne-bot_of_ISupIndep h
+mod _ {ℓ} (R : Type ℓ) ⦃sR : Semiring R⦄ where
+  abbrev pub IsNoetherianRingᵖ : Ω
+  IsNoetherianRingᵖ = IsNoetherianᵖ R R
 
-pub mod LinearIndependent where
-  -- A linearly-independent family of vectors in a module over a non-trivial ring must be finite if
-  -- the module is Noetherian.
-  pub Finite-of_IsNoetherian {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄ ⦃ntR : Nontrivial R⦄
-      {ι : Type μ} ⦃cι : Coded ι⦄ {v : ι → M} (hv : LinearIndependent R v)
-      → Finite ι
-  Finite-of_IsNoetherian {v} hv =
-      WellFoundedGt.Finite-of_ISupIndep (ISupIndep-span-singleton hv)
-        λ i e. ne-zero i hv (Submodule.span-eq-bot.0 e (v i) (Set.mem-singleton_iff.1 refl))
-
-pub mod IsNoetherian where
-  -- If `P × M` embeds into `M` for some nontrivial module `P`, then `M` cannot be a Noetherian
-  -- module. Lemma 1.36 of Chapter 1 in [lam_1999].
-  pub Subsingleton-of_Injective {ℓ κ μ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄ {P : Type μ}
-      ⦃cP : Coded P⦄ ⦃mP : AddCommMonoid P⦄ ⦃modRP : Module R P⦄ {f : (P × M) →ₗ⟨ R ⟩ M}
-      (inj : Injective ⟦ f ⟧)
-      → Subsingleton P
-  Subsingleton-of_Injective {R} {P} inj = Subsingleton.of_forall_eq 𝟘 λ p. dec (
-      Mathlib-by_contra λ hp. obtain (LinearMap.exists_Finsupp-Nat_of_prod-Injective inj) λ g ginj.
-        Infinite.not-Finite (
-          WellFoundedGt.Finite-of_ISupIndep
-            (LinearMap.ISupIndep-map g ginj (ISupIndep.range-lsingle ℕ R P))
-            λ i. (Submodule.ne-bot_iff _).1 (
-              ∣ (⟦ g ⟧ (Finsupp.single i p),
-                (rw (← Finsupp.lsingle_apply {R = R} i p)
-                  (Submodule.mem-map_of_mem (LinearMap.mem-range_self (Finsupp.lsingle i) p)),
-                λ e. hp (enc (Finsupp.single-eq-zero.0
-                    ((LinearMap.map-eq-zero_iff g ginj).0 e))))) ∣₁)))
-
-pub mod LinearIndependent where
-  pub Set-Finite_of_IsNoetherian {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄ ⦃ntR : Nontrivial R⦄
-      {s : Set M} (hi : LinearIndependent R λ (a : Subtype λ (x : M). x ∈ᵖ s). a.0)
-      → Set.Finite s
-  unfolding Set.Finiteᵖ
-  Set-Finite_of_IsNoetherian hi = grind Finite-of_IsNoetherian
-
-pub mod IsNoetherian where
-  -- A sequence `f` of submodules of a Noetherian module,
-  -- with `f (n + 1)` disjoint from the supremum of `f 0`, ..., `f n`,
-  -- is eventually zero.
-  pub Disjoint-partial_sups_eventually_bot {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃noeRM : IsNoetherian R M⦄ (f : ℕ → Submodule R M)
-      (h : (n : ℕ) → Disjoint (⟦ partial_sups f ⟧ n) (f (n + 1)))
-      → ∃ λ (n : ℕ). (m : ℕ) → n ≤ m → f m ≡ ⊥ₒ
-  Disjoint-partial_sups_eventually_bot ⦃noeRM⦄ f h =
-      obtain (monotone_stabilizes_iff_IsNoetherian.1 noeRM (partial_sups f))
-        λ n w. ∣ (n + 1, g n w) ∣₁
-    where
-      g : (n : ℕ) (w : (m : ℕ) → n ≤ m → ⟦ partial_sups f ⟧ n ≡ ⟦ partial_sups f ⟧ m) (m : ℕ)
-          → n + 1 ≤ m
-          → f m ≡ ⊥ₒ
-      g n w zero p = let c : ⊥ = omega nat_arith in absurd c
-      g n w (suc m) p =
-          let q : n ≤ m = Nat.succ-le-succ_iff.0 p in
-          Disjoint.eq-bot_of_ge (h m) (
-            sup-eq_left.0
-              (sym (rw (partial_sups-add-one f m) at (w (m + 1) (le-add_right {c = 1} q))) ∙ w m q))
-
--- Modules over the trivial ring are Noetherian.
-instance pub is_noetherian_of_subsingleton {ℓ κ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃ssR : Subsingleton R⦄ ⦃sR : Semiring R⦄
-    ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-    → IsNoetherian R M
-is_noetherian_of_subsingleton R M =
-    is_noetherian_of_finite R M ⦃finM = Finite.of_subsingleton ⦃ssα = Module.subsingleton R M⦄⦄
-
-pub mod IsNoetherian where
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
-    pub of_Submodule_of_IsNoetherian {κ} :
-        (M : Type κ) ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
-        (N : Submodule R M) (h : IsNoetherian R M)
-        → IsNoetherian R (↥ N)
-    of_Submodule_of_IsNoetherian M N h =
-        is_noetherian-mk
-          unfold OrderDual ◌<ᵖ◌ in
-            OrderEmbedding.well_founded ⦃oα = OrderDual.preorder _ ⦃oα = PartialOrder-to_preorder⦄⦄
-              ⦃oβ = OrderDual.preorder _ ⦃oα = PartialOrder-to_preorder⦄⦄
-              (OrderEmbedding.dual ⦃oα = PartialOrder-to_preorder⦄ ⦃oβ = PartialOrder-to_preorder⦄
-                (Submodule.MapSubtype.order_embedding N))
-              (wf h)
-
-    -- If M / S / R is a scalar tower, and M / R is Noetherian, then M / S is
-    -- also Noetherian.
-    pub of_tower {κ μ} :
-        {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-        ⦃mM : AddCommMonoid M⦄ ⦃smulRS : SMul R S⦄ ⦃modSM : Module S M⦄ ⦃modRM : Module R M⦄
-        ⦃stR : IsScalarTower R S M⦄ (h : IsNoetherian R M)
-        → IsNoetherian S M
-    unfolding OrderDual ◌<ᵖ◌
-    of_tower {S} {M} h = is_noetherian-mk (record {
-      h =
-          (OrderEmbedding.well_founded
-            ⦃oα = OrderDual.preorder (mathlib.Algebra.Module.Submodule.Defs.Submodule S M)
-              ⦃oα = PartialOrder-to_preorder⦄⦄
-            ⦃oβ = OrderDual.preorder (mathlib.Algebra.Module.Submodule.Defs.Submodule R M)
-              ⦃oα = PartialOrder-to_preorder⦄⦄
-            (OrderEmbedding.dual ⦃oα = PartialOrder-to_preorder⦄ ⦃oβ = PartialOrder-to_preorder⦄ (
-              mathlib.Algebra.Module.Submodule.RestrictScalars.Submodule.restrict_scalars_embedding
-                R S M))
-            (record { h = (wf h).h })).h;
-    })
-
-pub is_noetherian_of_is_noetherian_ring_of_finite {ℓ κ} :
-    (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-    ⦃modRM : Module R M⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃finRM : Module.Finite R M⦄
-    → IsNoetherian R M
-is_noetherian_of_is_noetherian_ring_of_finite R M =
-    obtain (Module.Finite.exists_Fin' R M)
-      λ n h. obtain h λ f hf. IsNoetherian.of_surjective f (LinearMap.range-eq-top.1 hf)
-
-pub mod IsNoetherian where
-  pub of_Fg_of_IsNoetherian {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modRM : Module R M⦄ (N : Submodule R M) ⦃I : IsNoetherianRing R⦄ (hN : Submodule.Fg N)
-      → IsNoetherian R (↥ N)
-  of_Fg_of_IsNoetherian {R} N ⦃I⦄ hN =
-      is_noetherian_of_is_noetherian_ring_of_finite R (↥ N) ⦃nrR = I⦄
-        ⦃finRM = Module.Finite.of_Fg hN⦄
-
-  -- In a module over a Noetherian ring, the submodule generated by finitely many vectors is
-  -- Noetherian.
-  pub span_of_Finite {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
-      ⦃modRM : Module R M⦄ ⦃nrR : IsNoetherianRing R⦄ {A : Set M} (hA : Set.Finite A)
-      → IsNoetherian R (↥ (Submodule.span R A))
-  span_of_Finite R ⦃nrR⦄ {A} hA =
-      of_Fg_of_IsNoetherian (Submodule.span R A) ⦃I = nrR⦄
-        (Submodule.Fg.def.1 (∣ (A, (hA, refl)) ∣₁))
+  -- A (semi)ring is Noetherian if it is Noetherian as a module over itself,
+  -- i.e. all its ideals are finitely generated.
+  abbrev pub IsNoetherianRing : Type ℓ
+  IsNoetherianRing = IsNoetherian R R
 
 pub mod IsNoetherianRing where
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ where
-    pub of_Finite {κ} :
-        (S : Type κ) ⦃cS : Coded S⦄ ⦃rR : Ring R⦄ ⦃rS : Ring S⦄ ⦃modRS : Module R S⦄
-        ⦃stR : IsScalarTower R S S⦄ ⦃nrR : IsNoetherianRing R⦄ ⦃finRS : Module.Finite R S⦄
-        → IsNoetherianRing S
-    of_Finite S ⦃nrR⦄ ⦃finRS⦄ =
-        IsNoetherian.of_tower R
-          (is_noetherian_of_is_noetherian_ring_of_finite R S ⦃nrR = nrR⦄ ⦃finRM = finRS⦄)
+  pub iff {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → IsNoetherianRing R ↔ IsNoetherian R R
+  iff = Iff.rfl
 
-    pub of_Surjective {κ} :
-        ⦃sR : Semiring R⦄ (S : Type κ) ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ (f : R →+* S)
-        (hf : Surjective ⟦ f ⟧) ⦃H : IsNoetherianRing R⦄
-        → IsNoetherianRing S
-    unfolding OrderDual ◌<ᵖ◌
-    of_Surjective S f hf ⦃H⦄ = is_noetherian-mk (record {
-      h =
-          (OrderEmbedding.well_founded
-            ⦃oα = OrderDual.preorder (Ideal S) ⦃oα = PartialOrder-to_preorder⦄⦄
-            ⦃oβ = OrderDual.preorder (Ideal R) ⦃oα = PartialOrder-to_preorder⦄⦄
-            (OrderEmbedding.dual ⦃oα = PartialOrder-to_preorder⦄ ⦃oβ = PartialOrder-to_preorder⦄
-              (Ideal.order_embedding_of_surjective f hf))
-            (record { h = (IsNoetherian.wf H).h })).h;
-    })
+  -- A ring is Noetherian if and only if all its ideals are finitely-generated.
+  pub iff_Ideal-Fg {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
+      → IsNoetherianRing R ↔ ((I : Ideal R) → Ideal.Fg I)
+  unfolding Ideal.Fgᵖ Submodule.Fgᵖ
+  iff_Ideal-Fg R = Iff.trans iff (Iff.trans IsNoetherian.def (λ h. h, λ h. h))
 
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
-  instance pub is_noetherian_ring_range_s {κ} :
-      ⦃sR : Semiring R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄ (f : R →+* S)
-      ⦃nrR : IsNoetherianRing R⦄
-      → IsNoetherianRing (↥ (RingHom.range_s f))
-  is_noetherian_ring_range_s f =
-      IsNoetherianRing.of_Surjective R (↥ (RingHom.range_s f)) (RingHom.range_s_restrict f)
-        (RingHom.range_s_restrict-Surjective f)
+pub mod Ideal where
+  pub fg_of_IsNoetherianRing {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃nrR : IsNoetherianRing R⦄ (I : Ideal R) → Fg I
+  unfolding Fgᵖ Submodule.Fgᵖ
+  fg_of_IsNoetherianRing I = IsNoetherian.noetherian I
 
-  instance pub is_noetherian_ring_range {κ} :
-      ⦃rR : Ring R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : Ring S⦄ (f : R →+* S)
-      ⦃nrR : IsNoetherianRing R⦄
-      → IsNoetherianRing (↥ (RingHom.range f))
-  unfolding RingHom.range RingHom.range_s Subring.copy Subsemiring.copy ◌∈ᵖ◌
-  is_noetherian_ring_range f = is_noetherian_ring_range_s f
-
-pub mod IsNoetherianRing where
-  pub of_RingEquiv {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sS : Semiring S⦄
-      (f : R ≃+* S) ⦃nrR : IsNoetherianRing R⦄
-      → IsNoetherianRing S
-  unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-  of_RingEquiv R {S} f =
-      of_Surjective R S (RingEquiv.to_ring_hom f) (Equiv.surjective (RingEquiv-to_equiv f))
-
-pub mod Prod where
-  instance pub is_noetherian_ring {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄
-      ⦃nrR : IsNoetherianRing R⦄ ⦃nrS : IsNoetherianRing S⦄
-      → IsNoetherianRing (R × S)
-  is_noetherian_ring = IsNoetherian.iff.1 (OrderEmbedding.well_founded_gt
-        (OrderIso.to_order_embedding Ideal.ideal_prod_equiv))
-
-pub from Prod use is_noetherian_ring as Prod-is_noetherian_ring
-
-pub mod Pi where
-  instance pub is_noetherian_ring {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ {R : ι → Type κ} ⦃cR : (a : ι) → Coded (R a)⦄
-      ⦃sR : (i : ι) → Semiring (R i)⦄ ⦃nrR : (i : ι) → IsNoetherianRing (R i)⦄
-      → IsNoetherianRing ((i : ι) → R i)
-  is_noetherian_ring {ι} {R} ⦃sR⦄ ⦃nrR⦄ = dec (
-      Finite.induction_empty-Option
-        {P = λ ι. El (
-          ∀₂ᵖ λ (R : ι.carrier → U).
-            let instance c = ι.coded in
-            let instance d = λ (i : ι.carrier). (R i).coded in
-            λ (s : (i : ι.carrier) → Semiring (R i).carrier).
-              let instance s' = s in
-              ∀ᵖ (λ (i : ι.carrier). IsNoetherianRingᵖ (R i).carrier)
-              →ᵖ IsNoetherianRingᵖ ((i : ι.carrier) → (R i).carrier))}
-        (λ α β e h. in_all₃ λ R.
-          let instance a = α.coded in
-          let instance b = β.coded in
-          let instance d = λ (i : β.carrier). (R i).coded in
-          λ s.
-            let instance s' = s in
-            λ j. enc (
-              IsNoetherianRing.of_RingEquiv ((i : α.carrier) → (R (⟦ e ⟧ i)).carrier)
-                (RingEquiv.pi_congr_left (λ i. (R i).carrier) e
-                  ⦃sS = λ k. (Semiring.to_non_assoc_semiring).to_non_unital_non_assoc_semiring⦄)
-                ⦃nrR = dec
-                  (h ⬝ (λ i. R (⟦ e ⟧ i)) ⬝ (λ k. s (⟦ e ⟧ k)) ⬝ in_all λ i. j ⬝ ⟦ e ⟧ i)⦄))
-        (in_all₃ λ R.
-          let instance d = λ (i : PEmpty). (R i).coded in
-          λ s.
-            let instance s' = s in
-            λ _. enc (
-              is_noetherian_of_subsingleton ((i : PEmpty) → (R i).carrier)
-                ((i : PEmpty) → (R i).carrier) ⦃modRM = Semiring.to_module⦄))
-        (λ α _ ih. in_all₃ λ R.
-          let instance a = α.coded in
-          let instance d = λ (i : Option α.carrier). (R i).coded in
-          λ s.
-            let instance s' = s in
-            λ j. enc (
-              IsNoetherianRing.of_RingEquiv
-                ((R none).carrier × ((i : α.carrier) → (R (some i)).carrier))
-                (RingEquiv.symm (
-                  RingEquiv.pi_option_equiv_prod
-                    ⦃sR = λ k.
-                      (Semiring.to_non_assoc_semiring ⦃i = s k⦄).to_non_unital_non_assoc_semiring⦄))
-                ⦃nrR = Prod.is_noetherian_ring ⦃nrR = dec (j ⬝ none)⦄
-                  ⦃nrS = dec
-                    (ih ⬝ (λ i. R (some i)) ⬝ (λ k. s (some k)) ⬝ in_all λ i. j ⬝ some i)⦄⦄))
-        ι
-      ⬝ (λ a. ⟨ R a ⟩)
-      ⬝ sR
-      ⬝ enc nrR)
-
-pub from Pi use is_noetherian_ring as Pi-is_noetherian_ring
-
-pub mod Submodule where
   pub mod Fg where
-    mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-      -- A submodule contained in a noetherian submodule is FG.
-      pub of_le_of_IsNoetherian :
-          {S T : Submodule R M} ⦃noeRM : IsNoetherian R (↥ T)⦄ (hST : S ≤ T) → Fg S
-      of_le_of_IsNoetherian {S} ⦃noeRM⦄ hST = IsNoetherian.submodule.0 noeRM S hST
-
-      -- A submodule contained in an FG submodule is FG over noetherian rings.
-      pub of_le : ⦃nrR : IsNoetherianRing R⦄ {S T : Submodule R M} (hT : Fg T) (hST : S ≤ T) → Fg S
-      of_le ⦃nrR⦄ {T} hT hST =
-          of_le_of_IsNoetherian
-            ⦃noeRM = is_noetherian_of_is_noetherian_ring_of_finite R (↥ T) ⦃nrR = nrR⦄
-              ⦃finRM = Module.Finite.iff_Fg.1 hT⦄⦄
-            hST
-
-      -- If `S` is disjoint from `T` and `M ⧸ T` is a noetherian module, then `S` is FG.
-      -- See also `Submodule.CoFg.Fg-of_Disjoint`.
-      pub of_Disjoint_of_IsNoetherian-quotient :
-          {S T : Submodule R M} ⦃noeRM : IsNoetherian R (M ⧸ T)⦄ (hST : Disjoint S T) → Fg S
-      of_Disjoint_of_IsNoetherian-quotient {S} {T} ⦃noeRM⦄ hST =
-          let d : Disjoint S (LinearMap.ker (mk_q T)) = rw (ker-mk_q T) hST in
-          Module.Finite.iff_Fg.0 (
-            Module.Finite.of_Injective ⦃modRM = _⦄ ⦃noeSN = noeRM⦄ {σ' = RingHom.id R}
-              (LinearMap.dom_restrict (mk_q T) S) (LinearMap.Injective-dom_restrict_iff.1 d))
-
-pub mod Module where
-  pub exists_Finite-presentation {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃smallR : Small {ℓ, κ} R⦄ (M : Type κ)
-      ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃finRM : Finite R M⦄
-      → ∃₂ λ (P : U {κ}) (x : AddCommGroup P.carrier).
-        let instance x' = x in
-        ∃₄ λ (x : Module R P.carrier).
-          let instance x'' = x in
-          λ (_ : El (Freeᵖ R P.carrier)) (_ : El (Finiteᵖ R P.carrier)) (f : P.carrier →ₗ⟨ R ⟩ M).
-            Surjective ⟦ f ⟧
-  unfolding DFunLike.coe
-  exists_Finite-presentation R M = obtain₂ (Finite.exists_Fin' R M) λ m f h.
-      let e =
-        Finsupp.map_range-linear_equiv (Shrink.linear_equiv R R)
-        ≪≫ₗ Finsupp.linear_equiv_fun_on_finite R R (Fin m) in
-      witness₃ ⟨ Fin m →₀ Shrink R ⟩ Finsupp.add_comm_group (Finsupp.has_module _ _) (
-        witness₃ (enc (Free.finsupp R (Shrink {ℓ, κ} R) (Fin m)))
-          (enc (
-            Finite.finsupp {ι = Fin m}
-              ⦃finRV = Finite.equiv (LinearEquiv.symm (Shrink.linear_equiv {ℓ, ℓ, κ} R R))⦄))
-          (f ∘ₗ e.to_linear_map) ((EquivLike.Surjective-comp e ⟦ f ⟧).1 h))
-
--- ── rulesets
-pub ruleset unmarked = (is_noetherian_of_is_noetherian_ring_of_finite)
+    pub of_IsNoetherianRing {ℓ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃nrR : IsNoetherianRing R⦄ (I : Ideal R)
+        → Fg I
+    of_IsNoetherianRing I = fg_of_IsNoetherianRing _

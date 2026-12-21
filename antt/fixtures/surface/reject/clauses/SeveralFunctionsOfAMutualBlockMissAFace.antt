@@ -1,23 +1,18 @@
--- expect: reject [BoundaryMismatch] forth
--- message: on the face `i = 1` the case `forth (turn i)` gives `0`, where `1` is wanted
+-- expect: reject [TypeMismatch] Shape
+-- message: the result types of a `mutual` block's functions must all be in the same `Type κ`
+-- code: mutual-functions-in-different-universes Shape
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- At `next here` the function `forth` is `back here`, and its clause for `turn` says otherwise (matches §11.9.6).
+-- One recursion serves a whole `mutual` block of functions, and it has one universe for its motives (matches §11.9.3, 2), as in Lean
+-- (`checkCodomainsLevel`): `size` gives a number, in `Type 0`, and `Shape` a type, in `Type 1`. The refusal stands at the member that differs.
 data ℕ : Type 0 where
   zero : ℕ
   suc  : ℕ → ℕ
 
-data Ring : Type 0 where
-  here : Ring
-  next : Ring → Ring
-  turn : (i : 𝕀) → Ring [ i = 0 ↦ here | i = 1 ↦ next here ]
-
 mutual
-  forth : Ring → ℕ
-  forth here     = zero
-  forth (next r) = back r
-  forth (turn i) = zero
-  back : Ring → ℕ
-  back here     = suc zero
-  back (next r) = forth r
-  back (turn i) = suc zero
+  size : ℕ → ℕ
+  size zero    = zero
+  size (suc n) = suc (size n)
+  Shape : ℕ → Type 0
+  Shape zero    = ℕ
+  Shape (suc n) = ℕ → Shape n

@@ -1,222 +1,268 @@
--- Copyright (c) 2023 Joël Riou. All rights reserved.
+-- Copyright (c) 2022 Yakov Pechersky. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou, Johan Commelin
+-- Authors: Yakov Pechersky
 -- Modified by Anthropic, 2026-12-13
 --
--- # Integer powers of (-1)
---
--- This file defines the map `Int.neg_one_pow : ℤ → ℤ ˣ` which sends `n` to `(- 𝟙) ^ n`.
---
--- The definition of `Int.neg_one_pow` and some lemmas first appeared in contributions by
--- Johan Commelin to the Liquid Tensor Experiment.
+-- # Non-zero divisors in a ring
 
-from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, ℤ↑, ↑ℤ◌
-from mathlib.Algebra.Arithmetic.NatCast use ℕ↑, #◌, -#◌
-from mathlib.Algebra.Arithmetic.NatPrelude use has_mul as Nat-has_mul
-from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, inv-zpow, zpow-add, zpow-neg
-from mathlib.Algebra.Group.Defs use CommGroup-to_division_comm_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_monoid,
-    InvOneClass-to_inv, NegZeroClass-to_neg, ZPow-to_pow, neg-neg, sub-eq-add-neg
-from mathlib.Algebra.Group.Even use Even, Evenᵖ
-from mathlib.Algebra.Group.Int.Defs use Int-comm_monoid, Int-monoid
-from mathlib.Algebra.Group.Int.Even use Int-decidable_pred_even
-from mathlib.Algebra.Group.Monoid use mul-one, one-pow, pow-mul, pow-succ, pow-zero
-from mathlib.Algebra.Group.TypeTags.Basic use Additive, Additive-add_comm_group, Additive-coded
-from mathlib.Algebra.Group.Units.Defs use Units-computes, Units-decidable_eq, Units-group, ◌ˣ
-from mathlib.Algebra.Module.NatInt use AddCommGroup-to_int_module
-from mathlib.Algebra.Order.Group.Unbundled.Abs use abs-choice, ∣◌∣
+from mathlib.Algebra.Arithmetic.NatPrelude use has_le as Nat-has_le
+from mathlib.Algebra.Group.Monoid use
+    AddMonoid, AddZero-to_add, AddZero-to_zero, CancelMonoid, CancelMonoid-to_left_cancel_monoid,
+    CancelMonoid-to_right_cancel_monoid, IsAddTorsionFree, IsMulTorsionFree,
+    LeftCancelMonoid-to_left_cancel_semigroup, Monoid, Monoid-to_mul_one_class, MulOne-to_mul,
+    MulOne-to_one, NSMul-to_smul, RightCancelMonoid-to_monoid, add-nsmul, pow-add
+from mathlib.Algebra.Group.Opposite use
+    AddOpposite-add_monoid, AddOpposite-is_add_torsion_free, MulOpposite-is_mul_torsion_free,
+    MulOpposite-monoid
+from mathlib.Algebra.Group.Semigroup use LeftCancelSemigroup-to_is_left_cancel_mul, mul_comm
+from mathlib.Algebra.Group.Submonoid.Basic use Submonoid-complete_lattice
+from mathlib.Algebra.Group.Submonoid.Defs use
+    Submonoid, Submonoid-coded, Submonoid-partial_order, Submonoid-set_like, Submonoid-set_like-sort
+from mathlib.Algebra.Group.Torsion use nsmul-eq-zero_iff_left, pow-eq-one_iff_right
+from mathlib.Algebra.Group.Units.Defs use IsUnit
+from mathlib.Algebra.GroupWithZero.Defs use
+    IsLeftCancelMulZero, MonoidWithZero, MonoidWithZero-to_monoid,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class,
+    SemigroupWithZero-to_semigroup
+use mathlib.Algebra.GroupWithZero.Defs.IsLeftCancelMulZero
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
+    non_zero_divisors, non_zero_divisors_left, non_zero_divisors_right, ◌⁰
+from mathlib.Algebra.Opposites use AddOpposite-coded, MulOpposite, MulOpposite-coded
+use mathlib.Algebra.Opposites.AddOpposite
+use mathlib.Algebra.Opposites.MulOpposite
+from mathlib.Algebra.Regular.Defs use
+    IsAddLeftRegular, IsAddRightRegular, IsLeftRegular, IsRegular, IsRightRegular
+from mathlib.Algebra.Regular.Opposite use is_add_left_regular-op, is_left_regular-op
 from mathlib.Algebra.Ring.Defs use
-    CommRing-to_non_unital_comm_ring, Distrib-to_mul, HasDistribNeg-to_involutive_neg,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Ring, Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_non_assoc_ring,
-    Ring-to_semiring, Semiring-to_monoid, Semiring-to_non_assoc_semiring, mul-neg, mul-sub,
-    mul_zero_one_class_of_semiring, two-mul
-from mathlib.Algebra.Ring.Int.Defs use Int-comm_ring
-from mathlib.Algebra.Ring.Int.Parity use Int-decidable_pred_odd
-from mathlib.Algebra.Ring.Parity use Odd, Oddᵖ
-use mathlib.Algebra.Ring.Parity.Odd
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Data.Int.Cast.Defs use
-    AddGroupWithOne-to_add_monoid_with_one, AddGroupWithOne-to_int_cast
-from mathlib.Data.Int.Order.Basic use Int-linear_order
-from mathlib.Data.Nat.Cast.Defs use AddMonoidWithOne-to_one
-from mathlib.Data.ZMod.IntUnitsPower use Int-units_pow
-from mathlib.Instances.Parts.Data use
-    add_groups, basics, class_codes, integers, monoids_with_zero, units
+    CommRing, CommRing-to_comm_semiring, CommRing-to_ring,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocSemiring-to_mul_zero_class, Ring,
+    Ring-to_non_assoc_ring, Semiring-to_monoid_with_zero
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Basic.Finite.Defs use Finite
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership, is_concrete_le
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
+use mathlib.Basic.SetLike.Basic.SetLike
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Subtype
+use mathlib.Data.Fintype.Card.Finite
+use mathlib.Data.Set.Defs.Set
+from mathlib.Instances.Parts.Algebra use encodings, lattices, rings
+from mathlib.Order.CompleteLattice.Defs use CompleteLattice-to_lattice
+from mathlib.Order.Defs.Lattice use le-inf_iff
 from mathlib.Prelude.Base use
-    Coded, ap, ap₂, by_em, enc, in_eq, in_ex, in_refl, obtain, or_elim, out_eq, out_ex, refl, sym,
-    ℕ, ℤ, ∃ᵖ, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌↔◌, ◌∙◌, ◌≡◌
-from mathlib.Prelude.Basic use Not-decidable, of_decide-eq-false
+    Coded, ap, dec, enc, in_eq, obtain, or_elim, out_eq, sym, ℕ, ∀ᵖ, ≡_mere, 𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌,
+    ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌
+from mathlib.Solve.Omega use nat_arith
+from std.Logic use ◌≢◌
 use std.Logic.Iff
-pub mod Int where
-  pub from mathlib.Algebra.Arithmetic.IntOrder use nat_abs-eq
-  pub from mathlib.Algebra.Group.Int.Even.Int use Even-sub
-  pub from mathlib.Algebra.Group.Int.Units.Int use Units-nat_abs
-  pub from mathlib.Algebra.Order.Group.Unbundled.Int.Int use abs-eq-nat_abs
-  pub from mathlib.Algebra.Ring.Int.Parity.Int use
-      Even-mul-pred_self, not-Even_iff_Odd, not-Odd_iff_Even
-  pub from mathlib.Base.Int.Int use nat_abs
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-neg, cast-one
-  pub from mathlib.Data.Int.Order.Units.Int use Units-inv-eq_self, Units-mul_self
-  unfoldable pub from mathlib.Base.Int.Int use computes
+pub mod IsAddLeftRegular where
+  pub from mathlib.Algebra.Regular.Basic.IsAddLeftRegular use add_left_eq_self_iff, nsmul
+pub mod IsLeftRegular where
+  pub from mathlib.Algebra.Divisibility.Basic.IsLeftRegular use dvd_cancel_left
+  pub from mathlib.Algebra.Group.Semigroup.IsLeftRegular use all
+  pub from mathlib.Algebra.Regular.Basic.IsLeftRegular use mul_left_eq_self_iff, pow
+  pub from mathlib.Algebra.Ring.Basic.IsLeftRegular use iff_right_eq-zero_of_mul
+pub mod IsRegular where
+  pub from mathlib.Algebra.Regular.Defs.IsRegular use left
+  pub from mathlib.Algebra.Ring.Basic.IsRegular use iff_eq-zero_of_mul
+pub mod IsRightRegular where
+  pub from mathlib.Algebra.Ring.Basic.IsRightRegular use iff_left_eq-zero_of_mul
+pub mod IsUnit where
+  pub from mathlib.Algebra.Group.Units.Basic.IsUnit use
+      IsUnit-iff_mul_left-Bijective, IsUnit-iff_mul_right-Bijective
+  pub from mathlib.Algebra.Regular.Basic.IsUnit use is_regular
 mod Nat where
-  pub from mathlib.Algebra.Ring.Parity.Nat use even_or_odd'
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-mul
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
+  pub from mathlib.Algebra.Arithmetic.Nat use le-or-le
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use exists_eq-add_of_le
+  pub from mathlib.Core.Core.Nat use add-zero
 
-pub mod Int where
-  -- The map `ℤ → ℤ ˣ` which sends `n` to `(- 𝟙) ^ n`.
-  unfoldable pub neg_one_pow : (n : ℤ) → ℤ ˣ
-  neg_one_pow n = (- 𝟙) ^ n
-
-  pub neg_one_pow_def : (n : ℤ) → neg_one_pow n ≡ (- 𝟙) ^ n
-  unfolding neg_one_pow
-  neg_one_pow_def n = refl
-
-  pub neg_one_pow-add : (n₁ n₂ : ℤ) → neg_one_pow (n₁ + n₂) ≡ neg_one_pow n₁ * neg_one_pow n₂
-  unfolding Additive DFunLike.coe neg_one_pow computes Units-computes
-  neg_one_pow-add n₁ n₂ = rw (neg_one_pow, zpow-add _ n₁ n₂)
-
-  pub neg_one_pow-zero : neg_one_pow (# 0) ≡ 𝟙
-  unfolding Additive DFunLike.coe neg_one_pow computes Units-computes
-  neg_one_pow-zero = refl
-
-  pub neg_one_pow-one : neg_one_pow (# 1) ≡ - 𝟙
-  unfolding Additive DFunLike.coe neg_one_pow computes Units-computes
-  neg_one_pow-one = refl
-
-  pub neg_one_pow-succ : (n : ℤ) → neg_one_pow (n + # 1) ≡ - neg_one_pow n
-  neg_one_pow-succ n =
-      neg_one_pow-add n (# 1)
-      ∙ ap (neg_one_pow n *◌) neg_one_pow-one
-      ∙ mul-neg (neg_one_pow n) 𝟙
-      ∙ ap -◌ (mul-one (neg_one_pow n))
-
-  pub neg_one_pow-Even : (n : ℤ) (hn : Even n) → neg_one_pow n ≡ 𝟙
-  unfolding Evenᵖ ∃ᵖ
-  neg_one_pow-Even n hn =
-      obtain (out_ex hn) λ k hk. rw (out_eq hk, neg_one_pow-add k k, Units-mul_self)
-
-  pub neg_one_pow-two-mul : (n : ℤ) → neg_one_pow (# 2 * n) ≡ 𝟙
-  unfolding Evenᵖ
-  neg_one_pow-two-mul n = neg_one_pow-Even (# 2 * n) (in_ex n (in_eq (two-mul n)))
-
-  pub neg_one_pow-Odd : (n : ℤ) (hn : Odd n) → neg_one_pow n ≡ - 𝟙
-  neg_one_pow-Odd n hn = obtain (Odd.unfold hn) λ k hk.
-      let e1 : neg_one_pow 𝟙 ≡ - 𝟙 = neg_one_pow-one in
-      ap neg_one_pow hk
-      ∙ neg_one_pow-add (# 2 * k) 𝟙
-      ∙ ap₂ ◌*◌ (neg_one_pow-two-mul k) e1
-      ∙ mul-neg 𝟙 𝟙
-      ∙ ap -◌ (mul-one 𝟙)
-
-  pub neg_one_pow-two-mul-add-one : (n : ℤ) → neg_one_pow (# 2 * n + 𝟙) ≡ - 𝟙
-  unfolding Oddᵖ
-  neg_one_pow-two-mul-add-one n = neg_one_pow-Odd (# 2 * n + # 1) (in_ex n in_refl)
-
-  pub neg_one_pow-eq-one_iff : (n : ℤ) → neg_one_pow n ≡ 𝟙 ↔ Even n
-  unfolding computes
-  neg_one_pow-eq-one_iff n =
-      (λ h. not-Odd_iff_Even.0 λ h'. of_decide-eq-false refl (enc (sym h ∙ neg_one_pow-Odd n h')),
-        neg_one_pow-Even n)
-
-  pub neg_one_pow-eq-neg-one_iff : (n : ℤ) → neg_one_pow n ≡ - 𝟙 ↔ Odd n
-  unfolding computes
-  neg_one_pow-eq-neg-one_iff n =
-      (λ h.
-          not-Even_iff_Odd.0 λ h'. of_decide-eq-false refl (enc (sym (neg_one_pow-Even n h') ∙ h)),
-        neg_one_pow-Odd n)
-
-  pub abs-neg_one_pow : (n : ℤ) → ∣ (neg_one_pow n).val ∣ ≡ 𝟙
-  abs-neg_one_pow n = rw (abs-eq-nat_abs _, Units-nat_abs _, Nat.cast-one)
-
-  pub neg_one_pow-neg : (n : ℤ) → neg_one_pow (- n) ≡ neg_one_pow n
-  unfolding DFunLike.coe neg_one_pow
-  neg_one_pow-neg n =
-      let a : ℤ ˣ = - 𝟙 in
-      unfold Additive in
-      zpow-neg ⦃mα = mathlib.Algebra.Group.DivInvMonoid.DivisionCommMonoid-to_division_monoid⦄ a n
-      ∙ sym (
-          inv-zpow ⦃mα = mathlib.Algebra.Group.DivInvMonoid.DivisionCommMonoid-to_division_monoid⦄ a
-            n)
-      ∙ ap (λ u. u ^ n) (Units-inv-eq_self a)
-
-  pub neg_one_pow-abs : (n : ℤ) → neg_one_pow (∣ n ∣) ≡ neg_one_pow n
-  neg_one_pow-abs n =
-      or_elim (abs-choice n) (ap neg_one_pow) λ h. ap neg_one_pow h ∙ neg_one_pow-neg n
-
-  pub neg_one_pow-sub : (n₁ n₂ : ℤ) → neg_one_pow (n₁ - n₂) ≡ neg_one_pow n₁ * neg_one_pow n₂
-  neg_one_pow-sub n₁ n₂ = rw (sub-eq-add-neg n₁ n₂, neg_one_pow-add, neg_one_pow-neg)
-
-  pub neg_one_pow-eq_iff : (n₁ n₂ : ℤ) → neg_one_pow n₁ ≡ neg_one_pow n₂ ↔ Even (n₁ - n₂)
-  neg_one_pow-eq_iff n₁ n₂ =
-      by_em (Even n₂)
-        (λ h. rw (neg_one_pow-Even n₂ h) (
-          Iff.trans (neg_one_pow-eq-one_iff n₁)
-            (λ e. Even-sub.1 (λ _. h, λ _. e), λ e. (Even-sub.0 e).1 h)))
-        λ h. rw (neg_one_pow-Odd n₂ (not-Even_iff_Odd.0 h)) (
-          Iff.trans (neg_one_pow-eq-neg-one_iff n₁)
-            (λ o. Even-sub.1 (λ e. absurd (not-Even_iff_Odd.1 o e), λ e. absurd (h e)),
-              λ e. not-Even_iff_Odd.0 λ e1. h ((Even-sub.0 e).0 e1)))
-
-  pub neg_one_pow-mul_self : (n : ℤ) → neg_one_pow (n * n) ≡ neg_one_pow n
-  neg_one_pow-mul_self n =
-      (neg_one_pow-eq_iff (n * n) n).1 (rw (mul-sub n, mul-one n) at (Even-mul-pred_self n))
-
-  pub cast-neg_one_pow-nat_cast {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (n : ℕ)
-      → ℤ↑ {R = R} (neg_one_pow (↑ℤ n)).val ≡ (- 𝟙) ^ n
-  cast-neg_one_pow-nat_cast R n = obtain (Nat.even_or_odd' n) λ k h.
-      or_elim h
-        (λ e.
-          ap (λ (m : ℕ). ℤ↑ {R = R} (neg_one_pow (ℕ↑ m)).val) e
-          ∙ ap (λ z. ℤ↑ {R = R} (neg_one_pow z).val) (Nat.cast-mul {α = ℤ} 2 k)
-          ∙ ap (λ u'. ℤ↑ {R = R} u'.val) (neg_one_pow-two-mul (ℕ↑ k))
-          ∙ cast-one
-          ∙ sym (
-              ap (λ (m : ℕ). (- 𝟙 {α = R}) ^ m) e
-              ∙ pow-mul (- 𝟙 {α = R}) 2 k
-              ∙ ap (λ (x : R). x ^ k) sq
-              ∙ one-pow {M = R} k))
-        λ e.
-          ap (λ (m : ℕ). ℤ↑ {R = R} (neg_one_pow (ℕ↑ m)).val) e
-          ∙ ap (λ z. ℤ↑ {R = R} (neg_one_pow z).val)
-              (Nat.cast-add {R = ℤ} (2 * k) 1 ∙ ap (λ (x : ℤ). x + # 1) (Nat.cast-mul {α = ℤ} 2 k))
-          ∙ ap (λ u'. ℤ↑ {R = R} u'.val) (neg_one_pow-two-mul-add-one (ℕ↑ k))
-          ∙ cast-neg (# 1)
-          ∙ ap -◌ cast-one
-          ∙ sym (
-              ap (λ (m : ℕ). (- 𝟙 {α = R}) ^ m) e
-              ∙ pow-succ (- 𝟙 {α = R}) (2 * k)
-              ∙ ap (λ (x : R). x * - 𝟙)
-                  (pow-mul (- 𝟙 {α = R}) 2 k ∙ ap (λ (x : R). x ^ k) sq ∙ one-pow {M = R} k)
-              ∙ mul-neg (𝟙 {α = R}) 𝟙
-              ∙ ap -◌ (mul-one (𝟙 {α = R})))
+pub mod IsLeftRegular where
+  pub pow-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃mtfR : IsMulTorsionFree R⦄ {r : R}
+      (hx : IsLeftRegular r) (hx' : r ≢ 𝟙)
+      → Injective λ (n : ℕ). r ^ n
+  pow-Injective {r} hx hx' =
+      Injective.fold
+        λ a b e. or_elim (Nat.le-or-le a b) (λ h. main a b h e) λ h. sym (main b a h (sym e))
     where
-      sq : ◌^◌ {β = ℕ} (- 𝟙 {α = R}) 2 ≡ 𝟙
-      sq = rw (pow-succ (- 𝟙 {α = R}) 1, pow-succ (- 𝟙 {α = R}) 0, pow-zero (- 𝟙 {α = R}),
-          mul-neg (𝟙 {α = R}) 𝟙, mul-one (𝟙 {α = R}), mul-neg (- 𝟙 {α = R}) 𝟙,
-          mul-one (- 𝟙 {α = R}), neg-neg (𝟙 {α = R}))
+      main : (n m : ℕ) → n ≤ m → r ^ n ≡ r ^ m → n ≡ m
+      main n m h₁ h₂ = obtain (Nat.exists_eq-add_of_le h₁) λ l e.
+          let h₃ : r ^ n ≡ r ^ n * r ^ l = rw (e, pow-add) at h₂ in
+          let hl : r ^ l ≡ 𝟙 = (mul_left_eq_self_iff (pow n hx)).0 (sym h₃) in
+          let hl0 : l ≡ 0 = (pow-eq-one_iff_right hx').0 hl in sym (rw (hl0, Nat.add-zero n) at e)
 
-  pub coe-neg_one_pow-nat_cast : (n : ℕ) → (neg_one_pow (↑ℤ n)).val ≡ (-# 1) ^ n
-  coe-neg_one_pow-nat_cast n = cast-neg_one_pow-nat_cast _ _
+pub mod IsAddLeftRegular where
+  pub nsmul-Injective {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : AddMonoid R⦄ ⦃atfR : IsAddTorsionFree R⦄ {r : R}
+      (hx : IsAddLeftRegular r) (hx' : r ≢ 𝟘)
+      → Injective λ (n : ℕ). n • r
+  nsmul-Injective {r} hx hx' =
+      Injective.fold
+        λ a b e. or_elim (Nat.le-or-le a b) (λ h. main a b h e) λ h. sym (main b a h (sym e))
+    where
+      main : (n m : ℕ) → n ≤ m → n • r ≡ m • r → n ≡ m
+      main n m h₁ h₂ = obtain (Nat.exists_eq-add_of_le h₁) λ l e.
+          let h₃ : n • r ≡ n • r + l • r = simp (e, add-nsmul) at h₂ in
+          let hl : l • r ≡ 𝟘 = (add_left_eq_self_iff (nsmul n hx)).0 (sym h₃) in
+          let hl0 : l ≡ 0 = (nsmul-eq-zero_iff_left hx').0 hl in sym (rw hl0 at e ∙ Nat.add-zero n)
 
-  -- The cast of `neg_one_pow n` to a ring equals `(- 𝟙) ^ Int.nat_abs n`.
-  pub coe-neg_one_pow {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (n : ℤ)
-      → ℤ↑ {R = R} (neg_one_pow n).val ≡ (- 𝟙) ^ nat_abs n
-  coe-neg_one_pow R n =
-      or_elim (nat_abs-eq n)
-        (λ e. ap (λ z. ℤ↑ (neg_one_pow z).val) e ∙ cast-neg_one_pow-nat_cast R (nat_abs n))
-        λ e.
-          ap (λ z. ℤ↑ (neg_one_pow z).val) e
-          ∙ ap (λ u'. ℤ↑ u'.val) (neg_one_pow-neg (ℕ↑ (nat_abs n)))
-          ∙ cast-neg_one_pow-nat_cast R (nat_abs n)
+pub mod IsAddRightRegular where
+  pub nsmul-Injective {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃atfM : IsAddTorsionFree M⦄ {x : M}
+      (hx : IsAddRightRegular x) (hx' : x ≢ 𝟘)
+      → Injective λ (n : ℕ). n • x
+  unfolding AddOpposite.op AddOpposite.unop
+  nsmul-Injective {x} hx hx' = Injective.comp AddOpposite.unop-Injective (
+      IsAddLeftRegular.nsmul-Injective (is_add_left_regular-op.1 hx)
+        λ e. hx' ((AddOpposite.op-eq-zero_iff x).0 e))
+
+pub mod IsRightRegular where
+  pub pow-Injective {ℓ} :
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃mtfM : IsMulTorsionFree M⦄ {x : M}
+      (hx : IsRightRegular x) (hx' : x ≢ 𝟙)
+      → Injective λ (n : ℕ). x ^ n
+  unfolding MulOpposite
+  pow-Injective {x} hx hx' = Injective.comp MulOpposite.unop-Injective (
+      IsLeftRegular.pow-Injective (is_left_regular-op.1 hx)
+        λ e. hx' ((MulOpposite.op-eq-one_iff x).0 e))
+
+pub mod IsMulTorsionFree where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : CancelMonoid M⦄ ⦃mtfM : IsMulTorsionFree M⦄ {x : M}
+      (hx : x ≢ 𝟙) where
+    pub pow_right_Injective : Injective λ (n : ℕ). x ^ n
+    pow_right_Injective = grind (nat_arith, IsLeftRegular.pow-Injective, IsLeftRegular.all)
+
+    pub pow_right_inj : {n m : ℕ} → x ^ n ≡ x ^ m ↔ n ≡ m
+    pow_right_inj = Injective.eq_iff pow_right_Injective
+
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : MonoidWithZero M⦄ ⦃lcmzM : IsLeftCancelMulZero M⦄
+      ⦃mtfM : IsMulTorsionFree M⦄ {x : M} (hx : x ≢ 𝟙) (hx' : x ≢ 𝟘) where
+    pub pow_right_Injective₀ : Injective λ (n : ℕ). x ^ n
+    pow_right_Injective₀ =
+        grind
+          (nat_arith, IsLeftRegular.pow-Injective, IsLeftCancelMulZero.mul_left_cancel_of_ne-zero)
+
+    pub pow_right_inj₀ : {n m : ℕ} → x ^ n ≡ x ^ m ↔ n ≡ m
+    pow_right_inj₀ = Injective.eq_iff pow_right_Injective₀
+
+pub mod IsLeftRegular where
+  pub IsUnit-of_Finite {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃finR : Finite R⦄ {r : R} (h : IsLeftRegular r)
+      → IsUnit r
+  IsUnit-of_Finite h = IsUnit.IsUnit-iff_mul_left-Bijective.1 (Finite.Injective-iff_Bijective.0 h)
+
+pub mod IsRightRegular where
+  pub IsUnit-of_Finite {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃finR : Finite R⦄ {r : R} (h : IsRightRegular r)
+      → IsUnit r
+  IsUnit-of_Finite h = IsUnit.IsUnit-iff_mul_right-Bijective.1 (Finite.Injective-iff_Bijective.0 h)
+
+pub mod IsRegular where
+  pub iff_IsUnit_of_Finite {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mR : Monoid R⦄ ⦃finR : Finite R⦄ {r : R} → IsRegular r ↔ IsUnit r
+  iff_IsUnit_of_Finite = (λ h. IsLeftRegular.IsUnit-of_Finite (left h), IsUnit.is_regular)
+
+pub mod IsLeftRegular where
+  pub iff_mem-non_zero_divisors_left {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {r : R}
+      → IsLeftRegular r ↔ r ∈ non_zero_divisors_left R
+  unfolding Set.Unwrapᵖ SetLike.coe non_zero_divisors_left ◌∈ᵖ◌
+  iff_mem-non_zero_divisors_left = Iff.trans iff_right_eq-zero_of_mul (enc, dec)
+
+pub mod IsRightRegular where
+  pub iff_mem-non_zero_divisors_right {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {r : R}
+      → IsRightRegular r ↔ r ∈ non_zero_divisors_right R
+  unfolding Set.Unwrapᵖ SetLike.coe non_zero_divisors_right ◌∈ᵖ◌
+  iff_mem-non_zero_divisors_right = Iff.trans iff_left_eq-zero_of_mul (enc, dec)
+
+pub mod IsRegular where
+  pub iff_mem-non_zero_divisors {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {r : R} → IsRegular r ↔ r ∈ R ⁰
+  unfolding Set.Unwrapᵖ Set.inter SetLike.coe non_zero_divisors non_zero_divisors_left
+      non_zero_divisors_right ∀ᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  iff_mem-non_zero_divisors = Iff.trans iff_eq-zero_of_mul (enc, dec)
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+  pub le-non_zero_divisors_left_iff_IsLeftRegular :
+      {S : Submonoid R} → S ≤ non_zero_divisors_left R ↔ ((s : ↥ S) → IsLeftRegular s.0)
+  le-non_zero_divisors_left_iff_IsLeftRegular =
+      Iff.trans IsConcreteLe.le_iff
+        (λ h s. IsLeftRegular.iff_mem-non_zero_divisors_left.1 (h s.0 s.1),
+          λ h x hx. IsLeftRegular.iff_mem-non_zero_divisors_left.0 (h (Subtype.mk x hx)))
+
+  pub le-non_zero_divisors_right_iff_IsRightRegular :
+      {S : Submonoid R} → S ≤ non_zero_divisors_right R ↔ ((s : ↥ S) → IsRightRegular s.0)
+  le-non_zero_divisors_right_iff_IsRightRegular =
+      Iff.trans IsConcreteLe.le_iff
+        (λ h s. IsRightRegular.iff_mem-non_zero_divisors_right.1 (h s.0 s.1),
+          λ h x hx. IsRightRegular.iff_mem-non_zero_divisors_right.0 (h (Subtype.mk x hx)))
+
+  pub le-non_zero_divisors_iff_IsRegular : {S : Submonoid R} → S ≤ R ⁰ ↔ ((s : ↥ S) → IsRegular s.0)
+  unfolding non_zero_divisors
+  le-non_zero_divisors_iff_IsRegular =
+      (λ h s. record {
+        left' = le-non_zero_divisors_left_iff_IsLeftRegular.0 (le-inf_iff.0 h).0 s;
+        right' = le-non_zero_divisors_right_iff_IsRightRegular.0 (le-inf_iff.0 h).1 s;
+      },
+        λ f. le-inf_iff.1 (le-non_zero_divisors_left_iff_IsLeftRegular.1 λ s. (f s).left',
+          le-non_zero_divisors_right_iff_IsRightRegular.1 λ s. (f s).right'))
+
+  pub mul_cancel_left_mem-non_zero_divisors_left :
+      {x y r : R} (hr : r ∈ non_zero_divisors_left R) → r * x ≡ r * y ↔ x ≡ y
+  unfolding Injectiveᵖ
+  mul_cancel_left_mem-non_zero_divisors_left {x} {y} {r} hr =
+      (λ e. out_eq (IsLeftRegular.iff_mem-non_zero_divisors_left.1 hr ⬝ x ⬝ y ⬝ in_eq e),
+        ap λ z. r * z)
+
+  pub mul_cancel_right_mem-non_zero_divisors_right :
+      {x y r : R} (hr : r ∈ non_zero_divisors_right R) → x * r ≡ y * r ↔ x ≡ y
+  unfolding Injectiveᵖ
+  mul_cancel_right_mem-non_zero_divisors_right {x} {y} {r} hr =
+      (λ e. out_eq (IsRightRegular.iff_mem-non_zero_divisors_right.1 hr ⬝ x ⬝ y ⬝ in_eq e),
+        ap λ z. z * r)
+
+  pub mul_cancel_left_mem-non_zero_divisors : {x y r : R} (hr : r ∈ R ⁰) → r * x ≡ r * y ↔ x ≡ y
+  mul_cancel_left_mem-non_zero_divisors hr = mul_cancel_left_mem-non_zero_divisors_left (
+      IsLeftRegular.iff_mem-non_zero_divisors_left.0
+        (IsRegular.iff_mem-non_zero_divisors.1 hr).left')
+
+  pub mul_cancel_left_coe-non_zero_divisors : {x y : R} {c : ↥ (R ⁰)} → c.0 * x ≡ c.0 * y ↔ x ≡ y
+  mul_cancel_left_coe-non_zero_divisors {c} = search mul_cancel_left_mem-non_zero_divisors
+
+  pub mul_cancel_right_mem-non_zero_divisors : {x y r : R} (hr : r ∈ R ⁰) → x * r ≡ y * r ↔ x ≡ y
+  mul_cancel_right_mem-non_zero_divisors hr = mul_cancel_right_mem-non_zero_divisors_right (
+      IsRightRegular.iff_mem-non_zero_divisors_right.0
+        (IsRegular.iff_mem-non_zero_divisors.1 hr).right')
+
+  pub mul_cancel_right_coe-non_zero_divisors : {x y : R} {c : ↥ (R ⁰)} → x * c.0 ≡ y * c.0 ↔ x ≡ y
+  mul_cancel_right_coe-non_zero_divisors {c} = search mul_cancel_right_mem-non_zero_divisors
+
+pub mod IsUnit where
+  -- In a finite ring, an element is a unit iff it is a non-zero-divisor.
+  pub iff_mem-non_zero_divisors_of_Finite {ℓ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ ⦃finR : Finite R⦄ {a : R} → IsUnit a ↔ a ∈ R ⁰
+  iff_mem-non_zero_divisors_of_Finite =
+      Iff.trans (Iff.symm IsRegular.iff_IsUnit_of_Finite) IsRegular.iff_mem-non_zero_divisors
+
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+  pub dvd_cancel_left_mem-non_zero_divisors :
+      ⦃rR : Ring R⦄ {x y r : R} (hr : r ∈ R ⁰) → r * x ∣ r * y ↔ x ∣ y
+  dvd_cancel_left_mem-non_zero_divisors hr =
+      IsLeftRegular.dvd_cancel_left (IsRegular.iff_mem-non_zero_divisors.1 hr).left'
+
+  pub dvd_cancel_left_coe-non_zero_divisors :
+      ⦃rR : Ring R⦄ {x y : R} {c : ↥ (R ⁰)} → c.0 * x ∣ c.0 * y ↔ x ∣ y
+  dvd_cancel_left_coe-non_zero_divisors {c} = search dvd_cancel_left_mem-non_zero_divisors
+
+  pub dvd_cancel_right_mem-non_zero_divisors :
+      ⦃rR : CommRing R⦄ {r x y : R} (hr : r ∈ R ⁰) → x * r ∣ y * r ↔ x ∣ y
+  dvd_cancel_right_mem-non_zero_divisors {r} {x} {y} hr =
+      rw (mul_comm x r, mul_comm y r) (dvd_cancel_left_mem-non_zero_divisors hr)
+
+  pub dvd_cancel_right_coe-non_zero_divisors :
+      ⦃rR : CommRing R⦄ {x y : R} {c : ↥ (R ⁰)} → x * c.0 ∣ y * c.0 ↔ x ∣ y
+  dvd_cancel_right_coe-non_zero_divisors {c} = search dvd_cancel_right_mem-non_zero_divisors
 
 -- ── rulesets
-pub ruleset simps = (Int.neg_one_pow-neg, Int.neg_one_pow-abs, Int.neg_one_pow-zero,
-    Int.neg_one_pow-two-mul, Int.neg_one_pow-one, Int.neg_one_pow-mul_self,
-    Int.neg_one_pow-two-mul-add-one, Int.coe-neg_one_pow)
+pub ruleset simps = (IsMulTorsionFree.pow_right_inj₀, IsMulTorsionFree.pow_right_inj,
+    mul_cancel_left_mem-non_zero_divisors)

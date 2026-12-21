@@ -1,412 +1,257 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Variables, and what a use of a place asks of its variable's loans.
-mod Places {𝓁} where
+-- The form in which a variable of each type is held. It goes as deep as any path can, and is never
+-- computed.
+--
+-- It needs no laws and no setting, so that a future's type can be defined from it.
+mod Outlines {𝓁} where
 from Prim.Native.Nat use suc, zero, ℕ
-from RattleChecker.Lowering {𝓁} use
-    Location, at_place, held_in, location_past, may_use, root_location
-from RattleChecker.Rules.Damage {𝓁} use
-    Footprint, all_marks, footprint_along, grafted, own_marks, with_each_damage
-from RattleChecker.Rules.Keyed use Keyed, is_in_list, list_for, value_in_list, with_entry
-pub from RattleChecker.Rules.Keyed use without
-from RattleChecker.Steps {𝓁} use
-    Binding, Case, Field, Housing, Projection, Resident, State, Variable, Where, WordLocals,
-    behind_mut, binding, extracted, in_field, in_local, in_slot, index_of_field, indexed, loaded,
-    of_struct, of_variant, passed_in, tied_case, variant_of_field
+from RattleAssertions.Derived {𝓁} use never
+from RattleChecker.Meaning {𝓁} use TypeMeaning, meaning_of, picked
+from RattleChecker.Proofs.Tests {𝓁} use by_truth, is_itself, never_both, same_number
 from RattleChecker.Tables {𝓁} use
-    Kind, Region, Tables, applied_to, entered_region, field_scheme, field_schemes, has_places,
-    holds_address, holds_value, info, is_a_count, is_a_pin_mut, is_a_slice, is_an_array, is_data,
-    is_flag, is_the_scalar, is_within, kind, referent_kind, same_region
-from RattleChecker.Tests use Test, always, equal, find, for_every, is, isn't, nth, passes, ◌&◌
-from RattleLanguage.Options use is_some
-use RattleLanguage.Syntax as Mir
-from RattleTyping.Cursor {𝓁} use Purpose, to_change, to_read
-from RattleTyping.Loans {𝓁} use
-    Key, Loans, a_break, a_guard, a_move, a_reader, a_writer, any_of, behind, below, clean, has,
-    has_key, in_variant, is_settled, marks, moved_out, on_contents, on_field, on_referent, right,
-    shared_with, with_below, with_variant
-from RattleTyping.Proofs.Loans {𝓁} use fits_plainly
-from RattleTyping.Rules.Elements.Indices {𝓁} use element_loans, with_elements
-from native.Bool use eqb, leb, ltb
-from native.List use length
-from std.Bool use Bool, cond, false, not, true, ◌||◌
-from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ◌≡◌
-pub mod Pinned
-pub mod Outlines
-
-abbrev pub is_bound : Keyed Binding → Variable → Bool
-is_bound all x = is_in_list (list_for all x) x
-
-abbrev pub no_binding : Binding
-no_binding = binding (kind 0 []) false []
-
-abbrev pub binding_of : Keyed Binding → Variable → Binding
-binding_of all x = value_in_list no_binding (list_for all x) x
-
-abbrev pub forgetting : Variable → State → State
-forgetting x s = record s { variables = without x s.variables }
-
-abbrev pub setting : Variable → Binding → State → State
-setting x b s = record s { variables = with_entry (x, b) s.variables }
-
-abbrev pub whole_variable : Variable → State → Where
-whole_variable x s =
-    let b = binding_of s.variables x in
-    record { variable = x; stored = cond b.is_in_memory (some b.kind.type) none; path = [] }
-
-abbrev pub changed_case : Footprint → (Loans → Loans) → Case → Case
-changed_case it change c =
-    let L = change c.loans in tied_case c.flags (with_each_damage (grafted it L) c.ties) L
-
-abbrev pub changed_within : Footprint → (Loans → Loans) → Binding → Binding
-changed_within it change b = record b { cases = map (changed_case it change) b.cases }
-
-abbrev pub with_each_case : (Loans → Loans) → Binding → Binding
-with_each_case = changed_within all_marks
-
-abbrev pub same_housing : Housing → Housing → Test
-same_housing (in_slot i) (in_slot j) = equal i j
-same_housing passed_in passed_in = always
-same_housing _ _ = is false
-
-abbrev pub same_resident : Resident → Resident → Test
-same_resident a b =
-    equal a.variable b.variable & equal a.type b.type & same_housing a.housing b.housing
-
-abbrev pub same_residents : List Resident → List Resident → Test
-same_residents [] [] = always
-same_residents (a ∷ these) (b ∷ those) = same_resident a b & same_residents these those
-same_residents _ _ = is false
-
-abbrev pub is_no_resident : Variable → List Resident → Test
-is_no_resident x = for_every λ (it : Resident). isn't (eqb it.variable x)
-
--- ---- A projection's loans
-
--- An array's own, or those of the array that a `&mut [T]` points to.
-abbrev pub array_loans : (is_slice : Bool) → Loans → Loans
-array_loans false L = L
-array_loans true L = below behind (in_variant 0 L)
-
-abbrev pub on_array : (is_slice : Bool) → (Loans → Loans) → Loans → Loans
-on_array false change = change
-on_array true change = on_contents (on_referent change)
-
-abbrev pub loans_past : Projection → Loans → Loans
-loans_past (in_field f) L = in_variant (index_of_field f) (in_variant (variant_of_field f) L)
-loans_past (extracted f _) L = in_variant (index_of_field f) (in_variant (variant_of_field f) L)
-loans_past (loaded _) L = in_variant 0 L
-loans_past (behind_mut _) L = below behind L
-loans_past (indexed words _ _ _) L = element_loans (array_loans (is_some words) L)
-
-abbrev pub loans_with : Projection → (part : Loans) → Loans → Loans
-loans_with (in_field f) part L = on_field (variant_of_field f) (index_of_field f) (λ _. part) L
-loans_with (extracted f _) part L = on_field (variant_of_field f) (index_of_field f) (λ _. part) L
-loans_with (loaded _) part L = with_variant 0 part L
-loans_with (behind_mut _) part L = with_below behind part L
-loans_with (indexed words _ _ _) part L = on_array (is_some words) (with_elements part) L
-
-abbrev pub loans_along : List Projection → Loans → Loans
-loans_along [] L = L
-loans_along (p ∷ path) L = loans_along path (loans_past p L)
-
-abbrev pub changed_along : List Projection → (Loans → Loans) → Loans → Loans
-changed_along [] change L = change L
-changed_along (p ∷ path) change L = loans_with p (changed_along path change (loans_past p L)) L
-
--- ---- Following a path
-
-pub record Spot : Type 0 where
-  pub kind : Kind
-  -- The lifetimes of the `&mut`s that it is behind.
-  pub behind : Region
-  pub location : Location
-
-abbrev pub with_index : Projection → List Variable → List Variable
-with_index (indexed _ index _ _) others = index ∷ others
-with_index _ others = others
-
-abbrev pub indices_in : List Projection → List Variable
-indices_in [] = []
-indices_in (p ∷ path) = with_index p (indices_in path)
-
-abbrev pub is_memory : Location → Bool
-is_memory (held_in _) = false
-is_memory (at_place _) = true
-
--- The change neither reads nor writes outside the footprint.
-abbrev pub StaysIn : Footprint → (change : Loans → Loans) → Type 0
-StaysIn it change =
-    (L K : Loans)
-    → (change (grafted it L K) ≡ grafted it (change L) K) × (change L ≡ grafted it (change L) L)
-
-abbrev pub IsShallow : (allows : Loans → Test) (change : Loans → Loans) → Type 0
-IsShallow allows change =
-    ((L K : Loans) → allows L ≡ allows (grafted own_marks L K)) × StaysIn own_marks change
-
--- What a rule does at its place.
-pub record Access : Type 0 where
-  pub purpose : Purpose
-  pub allows : Loans → Test
-  pub change : Loans → Loans
-  -- A ghost step's path sets no local.
-  pub has_code : Bool
-  pub is_shallow : Option (IsShallow allows change)
-
-abbrev pub footprint_of : Access → List Projection → Footprint
-footprint_of access path =
-    footprint_along path (cond (is_some access.is_shallow) own_marks all_marks)
-
-abbrev pub is_free : Loans → Test
-is_free L = isn't (any_of true [ a_writer, a_reader, a_move, a_break ] L)
-
-abbrev pub is_writable : Loans → Test
-is_writable L = isn't (any_of false [ a_writer, a_reader ] L)
-
-abbrev pub may_end_storage : Variable → (type : ℕ) → State → Test
-may_end_storage x type s =
-    let b = binding_of s.variables x in
-    is (is_bound s.variables x)
-    & is b.is_in_memory
-    & equal b.kind.type type
-    & for_every (λ (c : Case). is_writable c.loans) b.cases
-
-abbrev pub is_present : Loans → Test
-is_present L = isn't (has a_writer (marks L)) & isn't (has a_move (marks L))
-
--- The fields up to this one.
-abbrev pub are_present : (index : ℕ) → Loans → Test
-are_present zero L = is_present L
-are_present (suc i) L = is_present L & are_present i (below right L)
-
-abbrev pub has_elements : Loans → Test
-has_elements L = is_present L & is_present (in_variant 0 L)
-
-abbrev pub may_park : (reference referent : Loans) → Test
-may_park L part = is (has a_guard (marks L) || not (any_of true [ a_move, a_break ] part))
-
-abbrev pub may_pass_slice : (is_slice : Bool) (L array : Loans) → Test
-may_pass_slice false _ _ = always
-may_pass_slice true L array = is_present (in_variant 0 L) & may_park (in_variant 0 L) array
-
-abbrev pub changing : (Loans → Test) → (after : Loans) → Access
-changing allows after = record {
-  purpose = to_change;
-  allows = allows;
-  change = λ _. after;
-  has_code = true;
-  is_shallow = none;
-}
-
-abbrev pub reading : Access
-reading = record (changing is_free clean) { purpose = to_read }
-
-abbrev pub settling : Access
-settling = record reading { allows = λ L. is (is_settled L); change = λ L. L; is_shallow = none }
-
-abbrev pub giving_up : Access
-giving_up = record (changing is_free moved_out) { has_code = false }
-
-abbrev pub same_guard : (actual stated : Option (List Key)) → Test
-same_guard none none = always
-same_guard (some these) (some those) = same_region these those
-same_guard _ _ = is false
-
-abbrev pub marking : (Loans → Test) → (Loans → Loans) → Access
-marking allows change = record {
-  purpose = to_read;
-  allows = allows;
-  change = change;
-  has_code = true;
-  is_shallow = none;
-}
-
-abbrev pub sharing : Key → Access
-sharing key = record {
-  purpose = to_read;
-  has_code = true;
-  is_shallow = none;
-  allows = λ L. isn't (any_of true [ a_writer, a_move, a_break ] (shared_with key L));
-  change = shared_with key;
-}
-
-mod _ (P : Tables) where
-  abbrev pub is_alive : State → Region → Test
-  is_alive s = for_every λ key.
-      is (cond (leb key P.lifetime_count) (not (has_key P.dangling key)) (has_key s.alive key))
-
-  abbrev pub field_kind : Field → Kind → Kind
-  field_kind f it =
-      applied_to it.regions (field_scheme P it.type (variant_of_field f) (index_of_field f))
-
-  abbrev pub kind_past : Projection → Kind → Kind
-  kind_past (in_field f) it = field_kind f it
-  kind_past (extracted f _) it = field_kind f it
-  kind_past (loaded _) it = it
-  kind_past (behind_mut _) it = referent_kind P it
-  kind_past (indexed _ _ _ _) it = referent_kind P it
-
-  abbrev pub spot_past : Projection → Spot → Spot
-  spot_past p t = record {
-    kind = kind_past p t.kind;
-    behind = elim p [
-      | behind_mut _ ↦ t.behind ++ nth [] t.kind.regions 0
-      | indexed words _ _ _ ↦ cond (is_some words) (t.behind ++ nth [] t.kind.regions 0) t.behind
-      | _ ↦ t.behind
-    ];
-    location = location_past P p t.location;
-  }
-
-  abbrev pub spot_along : List Projection → Spot → Spot
-  spot_along [] t = t
-  spot_along (p ∷ path) t = spot_along path (spot_past p t)
-
-  abbrev pub root_spot : State → Where → Spot
-  root_spot s w = record {
-    kind = (binding_of s.variables w.variable).kind;
-    behind = [];
-    location = root_location P w;
-  }
-
-  abbrev pub spot_of : State → Where → Spot
-  spot_of s w = spot_along w.path (root_spot s w)
-
-  abbrev pub has_field : Field → (type : ℕ) → Test
-  has_field f type =
-      let count = length (info P type).variants in
-      is (is_data (info P type))
-      & is (ltb (variant_of_field f) count)
-      & is (ltb (index_of_field f) (length (field_schemes P type (variant_of_field f))))
-      & elim f [ of_struct _ ↦ equal count 1 | of_variant _ _ ↦ always ]
-
-  -- Setting this local changes no variable or flag.
-  abbrev pub is_spare : State → (local : ℕ) → Test
-  is_spare s x = isn't (is_bound s.variables x) & isn't (is_flag P x)
-
-  abbrev pub may_hold : (local type : ℕ) → Test
-  may_hold x type =
-      cond (passes (holds_address P x))
-        (is
-          ((info P type).is_mut || ((info P type).is_shared || is_a_pin_mut (info P type).pinning)))
-        (holds_value P x type)
-
-  -- The MIR names a type by the second.
-  abbrev pub is_named : (type named : ℕ) → Test
-  is_named type named = equal type named & is (info P named).has_mir
-
-  abbrev pub holds_count : State → (local : ℕ) → Test
-  holds_count s x = is (ltb x P.local_count) & is (is_a_count (find P.locals x)) & is_spare s x
-
-  abbrev pub may_take_words : State → (count cursor : ℕ) → Location → Test
-  may_take_words s count cursor l =
-      (isn't (may_use count l) & isn't (eqb count cursor))
-      & holds_count s count
-      & holds_address P cursor
-      & is_spare s cursor
-
-  -- It is an array in memory, or a `&mut [T]` that the variable's skeleton goes behind.
-  abbrev pub is_sequence : (entered : Region) (is_slice : Bool) → Spot → Test
-  is_sequence entered is_slice t =
-      let it = info P t.kind.type in
-      (isn't (is_data it) & isn't it.is_mut)
-      & cond is_slice
-          (is (is_a_slice true it.sequence) & is_within P entered (nth [] t.kind.regions 0))
-          (is (is_an_array it.sequence) & is (is_memory t.location))
-
-  abbrev pub may_load : State → WordLocals → (index : Variable) → Location → Test
-  may_load _ none _ _ = always
-  may_load s (some words) index l =
-      may_take_words s words.0 words.1 l & isn't (eqb index words.0) & isn't (eqb index words.1)
-
-  abbrev pub may_address : State → (to : Option ℕ) → Test
-  may_address _ none = always
-  may_address s (some to) = is_spare s to & holds_address P to
-
-  abbrev pub may_project : (has_code : Bool) → State → (entered : Region) → Projection → Spot → Test
-  may_project _ _ _ (in_field f) t = is (is_memory t.location) & has_field f t.kind.type
-  may_project has_code s _ (extracted f to) t =
-      isn't (is_memory t.location)
-      & has_field f t.kind.type
-      & cond has_code (is_spare s to & may_hold to (field_kind f t.kind).type) always
-  may_project _ s entered (loaded to) t =
-      is (is_memory t.location)
-      & is (info P t.kind.type).is_mut
-      & is_spare s to
-      & holds_address P to
-      & is_within P entered (nth [] t.kind.regions 0)
-  may_project _ _ entered (behind_mut type) t =
-      isn't (is_memory t.location)
-      & is (info P t.kind.type).is_mut
-      & is_named (referent_kind P t.kind).type type
-      & is_within P entered (nth [] t.kind.regions 0)
-  may_project _ s entered (indexed words index type to) t =
-      is_sequence entered (is_some words) t
-      & is_named (referent_kind P t.kind).type type
-      & is (is_bound s.variables index)
-      & may_load s words index t.location
-      & may_address s to
-
-  -- A field changes only while its type's invariant is marked as broken.
-  abbrev pub may_enter : Purpose → (type : ℕ) → Loans → Test
-  may_enter to_read _ _ = always
-  may_enter to_change type L = is (has a_break (marks L) || not (info P type).has_invariant)
-
-  abbrev pub may_enter_field : Purpose → Field → (type : ℕ) → Loans → Test
-  may_enter_field purpose f type L =
-      may_enter purpose type L & are_present (index_of_field f) (in_variant (variant_of_field f) L)
-
-  -- `part` has the loans that the projection's place is left with.
-  abbrev pub may_pass : Purpose → Projection → (type : ℕ) (L part : Loans) → Test
-  may_pass purpose (in_field f) type L _ = may_enter_field purpose f type L
-  may_pass purpose (extracted f _) type L _ = may_enter_field purpose f type L
-  may_pass _ (loaded _) _ _ _ = always
-  may_pass _ (behind_mut _) _ L part = may_park L part
-  may_pass _ (indexed words _ _ _) _ L part =
-      let all = array_loans (is_some words) L in
-      may_pass_slice (is_some words) L (with_elements part all)
-      & has_elements all
-      & is (fits_plainly (element_loans all) part)
-
-  abbrev pub may_follow :
-      State → (entered : Region) → Access → List Projection → Spot → Loans → Test
-  may_follow _ _ access [] _ L = access.allows L
-  may_follow s entered access (p ∷ path) t L =
-      let inner = loans_past p L in
-      may_project access.has_code s entered p t
-      & is_present L
-      & may_pass access.purpose p t.kind.type L (changed_along path access.change inner)
-      & may_follow s entered access path (spot_past p t) inner
-
-  abbrev pub is_its_root : Where → Binding → Test
-  is_its_root w b = elim w.stored [
-    | none ↦ isn't b.is_in_memory & is (info P b.kind.type).has_mir
-    | some type ↦
-        (is b.is_in_memory & is (has_places P true b.kind.type)) & is_named b.kind.type type
+    Scheme, Tables, TypeInfo, info, is_a_dyn_reference, is_a_slice, is_an_array, is_data,
+    pins_its_dyn
+from RattleDescriptions.Callable {𝓁} use Regions
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use Pointer, Value, Values, ptr
+from RattleOwnership.Builtin {𝓁} use Mut, field_names, variant_names
+from RattleOwnership.Ends use Ends
+from RattleOwnership.Lifetime use Among, Lifetime, ◌⊑◌
+from RattleOwnership.Model use Model, number_of
+from RattleOwnership.Name {𝓁} use Name, a_model, args, concrete_of, datum, item
+from RattleOwnership.Proofs.Lifetime use ⊑_static
+from RattleOwnership.Slice {𝓁} use Array, MutSlice
+from RattleOwnership.Values use
+    field_pointer, first_value, other_values, pointer_of, slice_length, slice_start, values_in
+from RattleTyping.Holder {𝓁} use Cell, Form
+from RattleTyping.Holders.Arrays {𝓁} use
+    Indexing, array_part, element_pointer, no_shell, of_a_slice, of_an_array, slice_cell,
+    stored_value
+from RattleTyping.Holders.Data {𝓁} use Datatype, fields_cell, stored_part, variant_part
+from RattleTyping.Holders.Elements {𝓁} use elements_cell, elements_form
+from RattleTyping.Holders.Local {𝓁} use lends_nothing, payload_part, values_cell
+from RattleTyping.Holders.Objects {𝓁} use dyn_name, like_pointer, object_cell, object_form
+from RattleTyping.Holders.Pair {𝓁} use pair_form
+from RattleTyping.Holders.Part {𝓁} use part_form
+from RattleTyping.Holders.Reference {𝓁} use reference_form
+from RattleTyping.Holders.Shell {𝓁} use leaf_form
+from RattleTyping.Memory {𝓁} use in_memory
+from RattleTyping.Skeleton {𝓁} use local_cell
+from native.Bool use eqb
+from std.Bool use cond, true
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌
+
+pub data Site : Type 0 where
+  in_value : Value → Site
+  at_pointer : Pointer → Site
+
+is_among : (a : ℕ) (α : Lifetime) → Among a α ⊎ (Among a α → ⊥)
+is_among a [] = inr λ h. h
+is_among a (b ∷ α) =
+    by_truth (eqb a b) (λ _. Among a (b ∷ α) ⊎ (Among a (b ∷ α) → ⊥))
+      (λ e. inl (inl (same_number a b e)))
+      λ differs. elim (is_among a α) [
+        | inl h ↦ inl (inr h)
+        | inr never ↦
+            inr
+              (elim [ inl e ↦ never_both (ap (eqb a) e ∙ differs) (is_itself a) | inr h ↦ never h ])
+      ]
+
+pub is_included : (α β : Lifetime) → α ⊑ β ⊎ (α ⊑ β → ⊥)
+is_included α [] = inl ⊑_static
+is_included α (b ∷ β) = elim (is_among b α) [
+  | inr never ↦ inr λ h. never (h.atoms b (inl refl))
+  | inl this ↦ elim (is_included α β) [
+    | inr never ↦ inr λ h. never (record { atoms = λ a later. h.atoms a (inr later) })
+    | inl others ↦ inl (record {
+      atoms = λ a. elim [ inl e ↦ subst (λ c. Among c α) (sym e) this | inr h ↦ others.atoms a h ];
+    })
   ]
+]
 
-  abbrev pub is_an_index : State → Variable → Test
-  is_an_index s x =
-      let b = binding_of s.variables x in
-      (is (is_bound s.variables x) & is_its_root (in_local x []) b)
-      & (is_the_scalar P b.kind.type Mir.usize & is_alive s (entered_region P b.kind))
-      & for_every (λ (c : Case). is_free c.loans & is (fits_plainly clean c.loans)) b.cases
+abbrev pub count_in : Name → ℕ
+count_in (item _ _ (args (datum (a_model m)) _)) = number_of m
+count_in _ = 0
 
-  abbrev pub may_access : State → Access → Where → Test
-  may_access s access w =
-      let b = binding_of s.variables w.variable in
-      let entered = entered_region P b.kind in
-      is (is_bound s.variables w.variable)
-      & is_its_root w b
-      & (is (leb (length w.path) P.longest_path) & for_every (is_an_index s) (indices_in w.path))
-      & is_alive s entered
-      & for_every (λ (c : Case). may_follow s entered access w.path (root_spot s w) c.loans) b.cases
+pub record Outline : Type (𝓁 + 1) where
+  pub cell : Cell
+  pub form : Form cell
 
-abbrev pub accessed : Access → Where → State → State
-accessed access w s =
-    setting w.variable
-      (changed_within (footprint_of access w.path) (changed_along w.path access.change)
-        (binding_of s.variables w.variable))
-      s
+abbrev pub outline : {C : Cell} → Form C → Outline
+outline {C} form = record { cell = C; form = form }
+
+abbrev pub if_included : {α β : Lifetime} → α ⊑ β ⊎ (α ⊑ β → ⊥) → (so otherwise : Outline) → Outline
+if_included (inl _) so _ = so
+if_included (inr _) _ other = other
+
+abbrev pub Outliner : Type (𝓁 + 1)
+Outliner = (type : ℕ) → Regions → Site → Outline
+
+-- All that a form needs of the types.
+pub record Naming : Type (𝓁 + 1) where
+  pub info : (type : ℕ) → TypeInfo
+  pub name : (type : ℕ) → Regions → Name
+  pub IsValid : (type : ℕ) → Model → Ends → Type 𝓁
+
+abbrev pub naming : Tables → List TypeMeaning → Naming
+naming P types = record {
+  info = info P;
+  name = λ type. (meaning_of types type).name;
+  IsValid = λ type. (meaning_of types type).IsValid;
+}
+
+mod _ ⦃D : Declarations⦄ (N : Naming) where
+  abbrev pub part_name : Regions → Scheme → Name
+  part_name κ it = N.name it.type (picked κ it)
+
+  abbrev pub named_datatype : (type : ℕ) → Regions → Datatype
+  named_datatype type κ = record {
+    name = N.name type κ;
+    variants = variant_names (map (map (part_name κ)) (N.info type).variants);
+    IsValid = N.IsValid type;
+  }
+
+  abbrev pub whole_outline : Name → Site → Outline
+  whole_outline T (in_value r) = outline (leaf_form (local_cell T r))
+  whole_outline T (at_pointer p) = outline (leaf_form (in_memory T p))
+
+  mod _ (part : Outliner) (κ : Regions) where
+    abbrev pub stored_outline : List Scheme → (address : ℕ → Pointer) → Outline
+    stored_outline [] address = outline (leaf_form (fields_cell (field_names []) address))
+    stored_outline (it ∷ rest) address = outline (
+        pair_form (part it.type (picked κ it) (at_pointer (address 0))).form
+          (stored_outline rest λ i. address (suc i)).form)
+
+    abbrev pub variant_outline : List (List Scheme) → (k : ℕ) (address : ℕ → Pointer) → Outline
+    variant_outline [] _ address = stored_outline [] address
+    variant_outline (schemes ∷ _) zero address = stored_outline schemes address
+    variant_outline (_ ∷ rest) (suc k) address = variant_outline rest k address
+
+    abbrev pub held_outline : List Scheme → Values → Outline
+    held_outline [] all = outline (leaf_form (values_cell (field_names []) lends_nothing all))
+    held_outline (it ∷ rest) all = outline (
+        pair_form (part it.type (picked κ it) (in_value (first_value all))).form
+          (held_outline rest (other_values all)).form)
+
+    abbrev pub payload_outline : List (List Scheme) → (k : ℕ) → Values → Outline
+    payload_outline [] _ all = held_outline [] all
+    payload_outline (schemes ∷ _) zero all = held_outline schemes all
+    payload_outline (_ ∷ rest) (suc k) all = payload_outline rest k all
+
+    mod _ (type : ℕ) where
+      abbrev pub data_outline : Site → Outline
+      data_outline (at_pointer p) =
+          let d = named_datatype type κ in
+          let each = λ (k : ℕ).
+            variant_outline (N.info type).variants k
+              λ i. field_pointer (concrete_of d.name) k i p in
+          outline (
+            part_form (variant_part d p) {inner = λ k. (each k).cell} (λ k. (each k).form)
+              (in_memory d.name p))
+      data_outline (in_value r) =
+          let d = named_datatype type κ in
+          let each = λ (k : ℕ). payload_outline (N.info type).variants k (values_in r) in
+          outline (
+            part_form (payload_part d r) {inner = λ k. (each k).cell} (λ k. (each k).form)
+              (local_cell d.name r))
+
+      abbrev pub reference_outline : Value → Outline
+      reference_outline r =
+          let it = (N.info type).referent in
+          outline (
+            reference_form (κ 0) (part_name κ it) r
+              (part it.type (picked κ it) (at_pointer (pointer_of r))).form)
+
+      abbrev pub mut_outline : (contents : Value → Outline) → Site → Outline
+      mut_outline _ (in_value r) = reference_outline r
+      mut_outline contents (at_pointer p) = outline (
+          part_form (stored_part p) {inner = λ q. (contents (ptr q)).cell}
+            (λ q. (contents (ptr q)).form)
+            (in_memory (Mut (κ 0) (part_name κ (N.info type).referent)) p))
+
+  abbrev pub elements_outline :
+      (part : Outliner) → Indexing → (type : ℕ) → Regions → (count : ℕ) → Pointer → Outline
+  elements_outline part how type κ count p =
+      let it = (N.info type).referent in
+      let T = part_name κ it in
+      let each = λ (q : Pointer). part it.type (picked κ it) (at_pointer q) in
+      let address = element_pointer how T count p in
+      outline (
+        part_form (array_part T count p)
+          {inner = λ _. elements_cell (λ q. (each q).cell) count address}
+          (λ _. elements_form {cell = λ q. (each q).cell} (λ q. (each q).form) count address)
+          (in_memory (Array T count) p))
+
+  abbrev pub array_outline : (part : Outliner) → Outliner
+  array_outline _ type κ (in_value r) = whole_outline (N.name type κ) (in_value r)
+  array_outline part type κ (at_pointer p) =
+      elements_outline part of_an_array type κ (count_in (N.name type κ)) p
+
+  -- A `&mut [T]` is a reference to an array of its length.
+  abbrev pub slice_outline : (part : Outliner) → Outliner
+  slice_outline part type κ site =
+      let c = concrete_of (N.name type λ _. []) in
+      let T = part_name κ (N.info type).referent in
+      let inner = λ (r : Value).
+        let array = Array T (slice_length r) in
+        reference_form (κ 0) array (slice_start r)
+          (elements_outline part of_a_slice type κ (slice_length r)
+            (pointer_of (slice_start r))).form in
+      elim site [
+        | in_value r ↦ outline (
+            part_form no_shell {inner = λ _. slice_cell (κ 0) T r} (λ _. inner r)
+              (local_cell (MutSlice c (κ 0) T) r))
+        | at_pointer p ↦ outline (
+            part_form (stored_value c p) {inner = slice_cell (κ 0) T} inner
+              (in_memory (MutSlice c (κ 0) T) p))
+      ]
+
+  abbrev pub dyn_outline : (type : ℕ) → Regions → Site → Outline
+  dyn_outline type κ site =
+      let d =
+        like_pointer (pins_its_dyn (N.info type).sequence) (N.name type λ _. []) (κ 0)
+          (part_name κ (N.info type).referent) in
+      elim site [
+        | in_value r ↦ outline (
+            part_form no_shell {inner = λ _. object_cell d r} (λ _. object_form d r)
+              (local_cell (dyn_name d) r))
+        | at_pointer p ↦ outline (
+            part_form (stored_value d.concrete p) {inner = object_cell d} (object_form d)
+              (in_memory (dyn_name d) p))
+      ]
+
+  abbrev pub whole_outlines : Outliner
+  whole_outlines type κ = whole_outline (N.name type κ)
+
+  abbrev pub dyn_outlines : Lifetime → Outliner
+  dyn_outlines ϝ type κ site =
+      let as_whole = whole_outlines type κ site in
+      cond (is_a_dyn_reference true (N.info type).sequence)
+        (if_included (is_included ϝ (κ 0)) (dyn_outline type κ site) as_whole) as_whole
+
+  -- For what is neither data nor a thin `&mut`.
+  abbrev pub other_outlines : Lifetime → (part : Outliner) → Outliner
+  other_outlines ϝ part type κ site =
+      let as_whole = whole_outlines type κ site in
+      cond (is_a_slice true (N.info type).sequence)
+        (if_included (is_included ϝ (κ 0)) (slice_outline part type κ site) as_whole)
+        (cond (is_an_array (N.info type).sequence) (array_outline part type κ site)
+          (dyn_outlines ϝ type κ site))
+
+  -- From the outlines one and two levels less deep.
+  abbrev pub deeper_outlines : Lifetime → (part shallower : Outliner) → Outliner
+  deeper_outlines ϝ part shallower type κ site =
+      let as_mut = mut_outline part κ type (reference_outline shallower κ type) site in
+      let as_whole = whole_outlines type κ site in
+      cond (is_data (N.info type)) (data_outline part κ type site) (
+        cond (N.info type).is_mut (if_included (is_included ϝ (κ 0)) as_mut as_whole)
+          (other_outlines ϝ part type κ site))
+
+  -- At this depth, and at the one before it.
+  abbrev pub outlines : Lifetime → (depth : ℕ) → Outliner × Outliner
+  outlines _ zero = (whole_outlines, whole_outlines)
+  outlines ϝ (suc depth) = let it = outlines ϝ depth in (deeper_outlines ϝ it.0 it.1, it.0)

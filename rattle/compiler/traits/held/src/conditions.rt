@@ -1,108 +1,183 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a hidden type's arguments need, for it to have a marker.
+//! What one body says about hidden types.
 
-ghost { from Rattle.types.specs.Arity use parameters_in };
+use base::ItemId;
+use std::collections::HashSet;
+use traits::is_hidden_in;
+use types::proved::Inference;
+use types::{Head, Item, Items, LangItem, Table, Ty};
 
-use base::{ItemId, SmallVec};
-use types::{Head, Lifetime, Table, Ty};
-use walk::{Postorder, Step};
-
-/// Each is a marker, on a parameter or on an associated type.
+/// Its types are as an inference has them, so they name closures and `async` blocks by number.
 #[derive(Drop)]
-pub struct Conditions {
+pub struct Holdings {
+    pub(crate) item: ItemId,
     pub(crate) table: Table,
-    pub(crate) all: Vec<(Ty, ItemId)>,
+    pub(crate) holders: Vec<Holder>,
+    /// Each hidden type that the body took to have a marker, with that marker.
+    pub(crate) assumed: Vec<(Ty, ItemId)>,
 }
 
-impl Conditions {
-    pub(crate) fn none() -> Self
-        ensures { parameters_in result.table ≡ 0 }
-    {
-        Conditions {
+#[derive(Drop)]
+pub(crate) struct Holder {
+    /// That of its type, inside the body.
+    pub(crate) head: Head,
+    /// A closure or a block has none, since no other body can name it.
+    pub(crate) id: Option<ItemId>,
+    /// A closure's first of `Fn`, `FnMut` and `FnOnce`.
+    pub(crate) call: Option<LangItem>,
+    pub(crate) types: Vec<Ty>,
+}
+
+impl Holder {
+    #[total]
+    fn is_same(&self, other: &Holder) -> bool {
+        self.head == other.head
+            && self.id == other.id
+            && self.call == other.call
+            && self.types == other.types
+    }
+}
+
+impl Holdings {
+    pub fn new(item: ItemId) -> Self {
+        Holdings {
+            item,
             table: Table::new(),
-            all: Vec::new(),
+            holders: Vec::new(),
+            assumed: Vec::new(),
         }
     }
 
-    pub(crate) fn subjects(&self) -> Vec<Ty> {
-        self.all.iter().map(|it| it.0).collect()
-    }
-
-    /// By each parameter's index, and sorted. It is `None` if one is on an associated type.
-    pub fn on_parameters(&self) -> Option<Vec<(u32, ItemId)>> {
-        let mut rule = Vec::new();
-        for &(ty, marker) in &self.all {
-            if !self.table.has(ty) {
-                return None;
+    /// An impl assumes what the witnesses of its associated types do. This gives each type and marker.
+    pub fn promised_by(items: &Items, item: &Item) -> Vec<(ItemId, ItemId)> {
+        let (table, mut promised) = (item.table(), Vec::new());
+        for index in 0..table.len() {
+            let witness = Ty::from_index(index);
+            if let Head::BuiltIn(marker) = table.head_at(witness)
+                && let Some(&subject) = table.children_at(witness).first()
+                && let Head::Named(id) = table.head_at(subject)
+                && is_assumed(items, item, marker, Head::Named(id))
+                && !promised.contains(&(id, marker))
+            {
+                promised.push((id, marker));
             }
-            let Head::Parameter(index) = self.table.head_at(ty) else {
-                return None;
-            };
-            rule.push((index, marker));
         }
-        rule.sort_unstable_by_key(|it| (it.0, it.1.to_bits()));
-        Some(rule)
+        promised
     }
 
-    /// Adds each as a bound, which is for all the lifetimes in its subject.
-    pub fn as_bounds(&self, table: &mut Table) -> Option<Vec<Ty>> {
-        let mut bounds = Vec::new();
-        for &(ty, trait_id) in &self.all {
-            let mut binds = 0;
-            let subject = copy_binding(&self.table, ty, table, &mut binds)?;
-            let head = Head::Bound {
-                trait_id,
-                binds,
-                has_self: true,
-            };
-            bounds.push(table.try_push(head, &[], &[], &[subject])?);
+    pub fn item(&self) -> ItemId {
+        self.item
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.holders.is_empty() && self.assumed.is_empty()
+    }
+
+    #[total]
+    pub fn is_same(&self, other: &Holdings) -> bool {
+        self.item == other.item
+            && self.table == other.table
+            && self.assumed == other.assumed
+            && self.holders.len() == other.holders.len()
+            && self
+                .holders
+                .iter()
+                .zip(other.holders.iter())
+                .all(|(a, b)| a.is_same(b))
+    }
+
+    pub fn add_block(&mut self, inference: &Inference, number: u32, held: &[Ty]) {
+        let (head, types) = (Head::AsyncBlock(number), self.copy_all(inference, held));
+        self.holders.push(Holder {
+            head,
+            id: None,
+            call: None,
+            types,
+        });
+    }
+
+    pub fn add_hidden(&mut self, inference: &Inference, id: ItemId, held: &[Ty]) {
+        let (head, types) = (Head::Named(id), self.copy_all(inference, held));
+        self.holders.push(Holder {
+            head,
+            id: Some(id),
+            call: None,
+            types,
+        });
+    }
+
+    pub fn add_closure(
+        &mut self,
+        inference: &Inference,
+        number: u32,
+        call: LangItem,
+        captured: &[Ty],
+    ) {
+        let (head, types) = (Head::Closure(number), self.copy_all(inference, captured));
+        self.holders.push(Holder {
+            head,
+            id: None,
+            call: Some(call),
+            types,
+        });
+    }
+
+    /// The solver leaves a witness for each assumption. This gives their subjects, in order.
+    pub fn add_assumed(&mut self, items: &Items, item: &Item, inference: &Inference) -> Vec<Ty> {
+        let (mut subjects, mut seen) = (Vec::new(), HashSet::new());
+        for index in 0..inference.count() {
+            if let Some((marker, subject)) = assumption_at(items, item, inference, index)
+                && seen.insert((subject, marker))
+                && let Some(copy) = copy_of(inference, &mut self.table, subject)
+            {
+                self.assumed.push((copy, marker));
+                subjects.push(subject);
+            }
         }
-        Some(bounds)
+        subjects
+    }
+
+    fn copy_all(&mut self, inference: &Inference, types: &[Ty]) -> Vec<Ty> {
+        let mut copies = Vec::new();
+        for &ty in types {
+            copies.extend(copy_of(inference, &mut self.table, ty));
+        }
+        copies
     }
 }
 
-fn copy_binding(from: &Table, ty: Ty, table: &mut Table, binds: &mut u32) -> Option<Ty> {
-    // It counts the binders inside the type that are around the current node.
-    let (mut walk, mut depth) = (Postorder::new(ty), 0u32);
-    loop {
-        match walk.step() {
-            Step::Enter(part) | Step::Leave(part) if !from.has(part) => return None,
-            Step::Enter(part) => {
-                depth = depth.saturating_add(binders_of(from.head_at(part)));
-                walk.open(part, from.children_at(part));
-            }
-            Step::Leave(part) => {
-                let (head, lifetimes) = (
-                    from.head_at(part),
-                    bind(from.lifetimes_at(part), depth, binds),
-                );
-                let copy = table.try_push(head, lifetimes.as_slice(), &[], walk.results())?;
-                depth = depth.saturating_sub(binders_of(head));
-                walk.finish(copy);
-            }
-            Step::Done => return Some(walk.result()),
-        }
+#[inline(always)]
+fn assumption_at(
+    items: &Items,
+    item: &Item,
+    inference: &Inference,
+    index: u32,
+) -> Option<(ItemId, Ty)> {
+    let (table, witness) = (inference.table(), Ty::from_index(index));
+    if table.has(witness)
+        && let Head::BuiltIn(marker) = table.head_at(witness)
+        && let &[subject] = table.children_at(witness)
+        && is_assumed(items, item, marker, inference.head(subject))
+    {
+        return Some((marker, inference.resolve(subject)));
     }
+    None
 }
 
-fn binders_of(head: Head) -> u32 {
-    u32::from(head.binds_lifetimes())
+fn is_assumed(items: &Items, item: &Item, marker: ItemId, head: Head) -> bool {
+    is_for_threads(items, marker) && is_hidden_in(items, item, head)
 }
 
-fn bind(written: &[Lifetime], depth: u32, binds: &mut u32) -> SmallVec<Lifetime> {
-    let mut lifetimes = SmallVec::new();
-    for &lifetime in written {
-        if matches!(lifetime, Lifetime::HigherRanked { depth: own, .. } if own < depth) {
-            lifetimes.push(lifetime);
-        } else {
-            lifetimes.push(Lifetime::HigherRanked {
-                depth,
-                index: *binds,
-            });
-            *binds = binds.saturating_add(1);
-        }
+pub(crate) fn is_for_threads(items: &Items, trait_id: ItemId) -> bool {
+    items.lang(LangItem::Send) == Some(trait_id) || items.lang(LangItem::Sync) == Some(trait_id)
+}
+
+pub(crate) fn copy_of(inference: &Inference, table: &mut Table, ty: Ty) -> Option<Ty> {
+    if !inference.table().has(ty) {
+        inference.note_flaw();
+        return None;
     }
-    lifetimes
+    Some(inference.copy_into(table, ty))
 }

@@ -1,22 +1,31 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What a handle knows of shapes, kinds and counts. One ghost field has them all.
+-- What the cells of found items have to do with the items. A cell's value is the items when it was made.
 
-from Rattle.types.specs.Checks.Kinds use IsKindedItem
-from Rattle.types.specs.Checks.Strict use AreStrict, IsStrict
-from Rattle.types.specs.Closure.Shapes use AreWellFormed, IsWellFormed
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.types.specs.Internal.World use listing
 from Rattle.types.specs.Layout.Lookup use Items
-from Rattle.types.specs.Types.ItemHeader use Header
-from Rattle.types.specs.Views use AreKindedItems, world_of
-from std.List use []
+from Rattle.types.specs.Types.ItemsFoundRecalled use Recalled
+from Rattle.types.types use items-found-Recalled as Recalled-variants
+from RattleLemmas.Options use IfSome
+from native.List use get_elem?, length
+from std.List use List
+from std.Option use some as Some
+from std.Path use ◌≡◌
 
-pub record IsFormed (items : Items) (item : Header) : Type 0 where
-  pub shapes : IsWellFormed items item
-  pub kinds : IsKindedItem (world_of items []) item
-  pub strict : IsStrict (world_of items []) item
+unfoldable pub cell_index : (id count : ℕ) → ℕ
+cell_index id count = bit_and (id / 0x1_0000_0000) ((count + 2 ^ 64 - 1) % 2 ^ 64)
 
-pub record AreFormed (items : Items) : Type 0 where
-  pub shapes : AreWellFormed items
-  pub kinds : AreKindedItems items
-  pub strict : AreStrict (world_of items [])
+abbrev pub AgreesAt : (cells : List Items) → Items → (id : ℕ) → Type 0
+AgreesAt cells items id =
+    IfSome (get_elem? cells (cell_index id (length cells))) λ it. listing it id ≡ listing items id
+
+unfoldable pub Agrees : (cells : List Items) → Items → Type 0
+Agrees cells items = (id : ℕ) → AgreesAt cells items id
+
+abbrev pub IsRecalled : Items → (id : ℕ) → Recalled → Type 0
+IsRecalled items id (Recalled-variants.Item position it) =
+    listing items id ≡ (Some position, Some it.now)
+IsRecalled items id (Recalled-variants.Vacant it) = listing it.now id ≡ listing items id
+IsRecalled _ _ Recalled-variants.Unknown = Unit

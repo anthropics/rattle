@@ -3,893 +3,621 @@
 -- Authors: Kexing Ying
 -- Modified by Anthropic, 2026-12-13
 --
--- # Operations on vector measures
+-- # Order structure on vector measures
 --
--- This file defines conversions between ordinary measures and vector measures, together with
--- pushforwards, maps on the range, restrictions, and restriction to a sub-σ-algebra.
+-- This file defines the pointwise order on vector measures, comparison after restriction to a set,
+-- and the conversion of nonnegative or nonpositive parts of signed measures to ordinary measures.
 --
 -- ## Main definitions
 --
--- * `Measure.to_signed_measure`, `Measure.to_enn_real_vector_measure`, and
---   `VectorMeasure.ennreal_to_measure` convert between measures and vector measures.
--- * `VectorMeasure.map` is the pushforward of a vector measure along a function.
--- * `VectorMeasure.map_range` composes a vector measure with a continuous additive homomorphism.
--- * `VectorMeasure.restrict` is the restriction of a vector measure on some set.
--- * `VectorMeasure.trim` restricts a vector measure to a smaller measurable space.
+-- * `VectorMeasure.partial_order` is the pointwise partial order on vector measures.
+-- * A vector measure `v` is compared with a vector measure `w` on a set `i` by asking that the
+--   restriction of `v` to `i` be less than or equal to the restriction of `w` to `i`.
+-- * `SignedMeasure.to_measure_of_zero_le` and `SignedMeasure.to_measure_of_le_zero` turn positive
+--   and negative restrictions of signed measures into ordinary measures.
 
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-from mathlib.Algebra.Group.IsApply use add_apply, neg_apply, smul_apply, sub_apply, zero_apply
-use mathlib.Algebra.Module.LinearMap.Defs.LinearMap
-from mathlib.Base.Codes use ℕ_coded
+from mathlib.Algebra.Group.IsApply use add_apply, neg_apply, zero_apply
+from mathlib.Algebra.Order.Group.Defs use neg-le-neg
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Covariant
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.CovariantClass
+from mathlib.Base.Codes use Bool-coded, ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
 from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use ◌&◌
 from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.EnnReal.Action use EnnReal-has_smul_nn_real
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Prelude.And
+use mathlib.Core.Core.Subtype
+from mathlib.Core.Data.Option.Instances use Option-has_membership
+use mathlib.Core.Data.Order.Lemmas.Std
 from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Logic.Equiv.Defs.Equiv
 use mathlib.Logic.Pairwise.Pairwise
-use mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
-from mathlib.MeasureTheory.Measure.Module use Measure-has_add, Measure-has_zero, Measure-mul_action
-from mathlib.MeasureTheory.Measure.NullMeasurable use measure-i_union
-from mathlib.MeasureTheory.Measure.Real use
-    measure_real-NnReal-smul_apply, measure_real-add_apply, measure_real-empty,
-    measure_real-eq-measure_real_iff, measure_real-restrict_apply
+from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
+from mathlib.MeasureTheory.Measure.Real use measure_real-restrict_apply, measure_real_nonneg
 from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, is_finite_measure_add, is_finite_measure_restrict,
-    is_finite_measure_smul_nn_real, is_finite_measure_zero, measure-ne-top
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure-empty
+    IsFiniteMeasure, is_finite_measure_restrict, measure-ne-top
+use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
 from mathlib.MeasureTheory.VectorMeasure.Basic use
-    VectorMeasure-add_comm_group, VectorMeasure-add_comm_monoid, VectorMeasure-has_module,
-    VectorMeasure-has_smul, VectorMeasure-has_zero, VectorMeasure-is_add_apply,
-    VectorMeasure-is_neg_apply, VectorMeasure-is_smul_apply, VectorMeasure-is_sub_apply,
-    VectorMeasure-is_zero_apply
+    VectorMeasure-add_comm_group, VectorMeasure-has_add, VectorMeasure-has_zero,
+    VectorMeasure-is_add_apply, VectorMeasure-is_neg_apply, VectorMeasure-is_zero_apply
 from mathlib.MeasureTheory.VectorMeasure.Defs use
     SignedMeasure, VectorMeasure, VectorMeasure-coded, VectorMeasure-fun_like,
     VectorMeasure-fun_like-coe
+from mathlib.Order.Disjointed use disjointed, disjointed-subset, i_union-disjointed
+from mathlib.Order.Interval.Finset.Defs use LocallyFiniteOrder-to_locally_finite_order_bot
+from mathlib.Order.Interval.Finset.Nat use Nat-locally_finite_order
+from mathlib.Order.Nat use Nat-order_bot
 from mathlib.Prelude.Algebra use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded,
-    AddMonoidHom-fun_like, AddMonoidHom-fun_like-coe, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
-    Algebra-to_smul_comm_class, CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring,
-    DistribMulAction, DistribMulAction-to_distrib_smul, DistribSMul-to_smul_zero_class,
-    IsScalarTower-right, LinearMap-fun_like-coe, Module, Module-to_distrib_mul_action,
-    Monoid-to_mul_action, NegZeroClass-to_neg, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, RingHom-fun_like-coe,
-    SMulZeroClass-to_smul, Semiring, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid, add-zero,
-    add_assoc, add_comm, add_right_comm, map-add, map-zero, neg-zero, smul-zero, sub-eq-add-neg,
-    ◌→+◌, ◌→ₗ⟨◌⟩◌
+    AddCommSemigroup-to_add_comm_magma, AddLeftMono, AddLeftMono-encodes,
+    AddLeftMono-to_add_right_mono, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero, CovariantClass-encodes, InvolutiveNeg-to_neg, IsOrderedAddMonoid,
+    NegZeroClass-to_zero, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_involutive_neg,
+    SubtractionMonoid-to_sub_neg_zero_monoid, add-le-add, neg-neg, neg-zero
 from mathlib.Prelude.Analysis use
-    EnnReal-add_comm_monoid, EnnReal-coded, EnnReal-comm_semiring, NnReal-algebra, NnReal-coded,
-    NnReal-comm_semiring, NnReal-distrib_mul_action, Real-add_comm_group, Real-add_comm_monoid,
-    Real-comm_ring, Real-comm_semiring, Real-has_mul, Real-has_zero, ℝ≥0, ℝ≥0∞
+    EnnReal-add_comm_monoid, EnnReal-coded, EnnReal-has_le, EnnReal-has_top, EnnReal-partial_order,
+    NnReal, NnReal-coded, Real-add_comm_group, Real-add_comm_monoid, Real-has_le, Real-has_zero,
+    Real-is_ordered_add_monoid, Real-partial_order, Real-preorder, ℝ, ℝ≥0∞, 𝟘ℝ, ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, ap, by_em, dec_iff, enc, enc_iff, eq-true, fun_ext, in_eq,
-    is_false, is_true, logicᵖ, of_eq-false, refl, subst⁻¹, sym, ×_encodes, Π_encodes, ℕ, ℚ_coded,
-    ↔_mpr, ∅, ∨_encodes, ≡_encodes, ⊤ᵖ, ⊥_encodes, 𝟘, -◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌,
-    ◌∙◌, ◌∩◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+    Coded, El-coded, El-encodes, El-mere, Option, SameCode-refl, ap, ap_proof, by_em, dec, enc,
+    false, fun_ext, iff_by, in_all, in_eq, no_confusion_of_nat, none, nonempty_elim, out_eq,
+    out_false, recode, refl, some, subst, suppose_not, sym, true, ×_encodes, Π_coded, Π_congr,
+    Π_encodes, Ω_coded, ℕ, ℚ_coded, ∀ᵖ, ∃, ∅, ∥∥₁_mere, ⊥_encodes, 𝟘, -◌, ¬ᵖ◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌,
+    ◌→ᵖ◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
+    Bool-countable, BooleanAlgebra-to_generalized_boolean_algebra,
+    ChainCompletePartialOrder-of_complete_lattice, ChainCompletePartialOrder-to_partial_order,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
     CompleteDistribLattice-to_frame, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order, Decidable, Disjoint,
-    DistribLattice-to_lattice, Equiv-equiv_like-coe, HeytingAlgebra-to_compl,
-    HeytingAlgebra-to_order_bot, Lattice-to_semilattice_inf, Nat-countable,
-    Order-Frame-to_heyting_algebra, PartialOrder-to_preorder, Preorder-to_le,
-    SemilatticeInf-to_partial_order, Set, Set-bounded_order, Set-coded,
-    Set-complete_atomic_boolean_algebra, Set-distrib_lattice, Set-has_compl,
-    Set-has_empty_collection, Set-has_inter, Set-has_le, Set-has_membership, Set-has_sdiff,
-    Set-has_union, True-decidable, and-false, classical, dite-eq_left, dite-eq_right, diteᶜ, id,
-    inf-le_left, ite-cond_congr, ite-eq_left, ite-eq_right, ite-true, ite_congr, le_rfl,
-    ifᶜ◌then◌else◌, if◌then◌else◌, ⋃◌, ◌ᶜ, ◌⁻¹'◌, ◌⊆◌, ｛◌｝ˢ
+    ConditionallyCompleteLattice-to_lattice, Countable, Disjointᵖ, DistribLattice-to_lattice,
+    GeneralizedBooleanAlgebra-to_order_bot, HeytingAlgebra-to_order_bot, Lattice-to_semilattice_inf,
+    Le-le-refl, LinearOrder, Nat-countable, Nat-linear_order, Nat-partial_order, Nat-preorder,
+    Order-Frame-to_heyting_algebra, Pairwise, PartialOrder, PartialOrder-to_preorder,
+    Preorder-to_le, Preorder-to_lt, Prop-countable, SemilatticeInf-to_partial_order, Set,
+    Set-boolean_algebra, Set-coded, Set-complete_atomic_boolean_algebra, Set-has_empty_collection,
+    Set-has_inter, Set-has_le, Set-has_union, WithTop, cond, distrib_lattice_of_linear_order,
+    inf-le_right, le_antisymm, le_refl, le_rfl, le_trans, not-le, ⊤, ⋃∈, ⋃◌, ◌on◌, ◌⊆◌
 from mathlib.Prelude.Measure use
-    Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace, MeasurableSpace-coded,
-    MeasurableSpace-has_le, MeasurableSpace-partial_order, Measurableᵖ, Measure, Measure-coded,
-    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class, MeasurableSetᵖ⟬◌⟭,
-    MeasurableSet⟬◌⟭, Measure⟬◌⟭
+    MeasurableSet, MeasurableSetᵖ, MeasurableSpace, Measure, Measure-fun_like-coe
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAdd, EnnReal-continuous_add,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup,
-    IsTopologicalAddGroup-to_continuous_add, IsTopologicalRing-to_is_semitopological_ring,
-    PseudoMetricSpace-to_uniform_space, Real-is_topological_add_group, Real-is_topological_ring,
-    Real-pseudo_metric_space, SMulCommClass-continuous_const_smul, T2Space, TopologicalSpace,
-    UniformSpace-to_topological_space, ◌→L⟨◌⟩◌
-from mathlib.SolverAdapter.Logic use prop, tauto
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+    ContinuousAdd, EMetricSpace-metrizable_space, IsTopologicalAddGroup,
+    MetricSpace-to_emetric_space, OrderClosedTopology, OrderClosedTopology-to_t2_space,
+    PseudoMetricSpace-to_uniform_space, Real-is_topological_add_group, Real-metric_space,
+    Real-pseudo_metric_space, TopologicalSpace, TopologicalSpace-t2_space_of_metrizable_space,
+    UniformSpace-to_topological_space
 from mathlib.Topology.Algebra.InfiniteSum.Basic use tsum_congr
-use mathlib.Topology.Algebra.InfiniteSum.Basic.HasSum
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵘ
+from mathlib.Topology.Algebra.InfiniteSum.Defs use ∑'◌
+use mathlib.Topology.Algebra.InfiniteSum.Defs.HasSum
+use mathlib.Topology.Algebra.InfiniteSum.Order.Summable
 from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use SummationFilter-ne_bot_unconditional
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-use mathlib.Topology.Continuous.Continuous
-from mathlib.Topology.Order.Real use EnnReal-t2_space, EnnReal-topological_space
-from std.Equiv use ◌≃◌
+from mathlib.Topology.Order.Real use EnnReal-topological_space
+use std.Logic.Iff
 mod Disjoint where
-  pub from mathlib.Data.Set.Disjoint.Disjoint use inter_left', inter_right'
-  pub from mathlib.Data.Set.Image.Disjoint use preimage
-  pub from mathlib.Order.Disjoint.Disjoint use mono
-  pub from mathlib.Order.Heyting.Basic.Disjoint use compl_right
+  pub from mathlib.Order.Disjoint.Disjoint use inf_left', inf_right', mono
+  pub from mathlib.Order.Disjointed.Disjoint use disjointed
+mod Encodable where
+  pub from mathlib.Logic.Encodable.Basic.Encodable use decode₂
+  pub from mathlib.Logic.Encodable.Lattice.Encodable use i_union-decode₂
 mod EnnReal where
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use summable, tsum-to_real-eq
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-lt-top
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-le-to_real
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use coe-tsum
   unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real, to_nn_real, to_real
+mod MeasurableSet where
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use disjointed
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet use empty, i_union, inter, univ
 pub mod Measure where
+  pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use le_iff
   pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use
-      ext, of_measurable, of_measurable_apply
-  pub from mathlib.MeasureTheory.Measure.Module.Measure use add_apply
+      ext, of_measurable, of_measurable_apply, real_def
   pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict
+  pub from mathlib.MeasureTheory.VectorMeasure.Operations.Measure use
+      to_signed_measure, to_signed_measure_apply_measurable
   unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
+mod NnReal where
+  pub from mathlib.Topology.Instances.NnReal.Lemmas.NnReal use Summable-mk, coe-tsum_of_nonneg
+  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use mk, to_real
+mod Nonempty where
+  pub from mathlib.Logic.Encodable.Basic.Nonempty use encodable
+mod Option where
+  pub from mathlib.Core.Data.Option.Instances.Option use mem_def
+  unfoldable pub from mathlib.Core.Prelude.Option use ctor_idx
 
 mod Set where
   pub from mathlib.Data.Set.Basic.Set use
-      empty-inter, inter-empty, inter-eq_left, inter-univ, inter_assoc, mem-inter_iff,
-      mem-inter_iffᵖ, mem-union, union-inter_cancel_right, univ-inter
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Image.Set use preimage-empty, preimage-id
-  pub from mathlib.Data.Set.Insert.Set use inter-singleton_of_mem, inter-singleton_of_not_mem
-  pub from mathlib.Data.Set.Lattice.Image.Set use preimage-i_union
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-inter
-  pub from mathlib.Data.Set.Operations.Set use mem-sdiff
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use inter-union-compl, union-sdiff_right
-  unfoldable pub from mathlib.Data.Set.Defs.Set use inter
+      inter-eq_left, inter-subset_left, inter-subset_right, inter_comm, univ-inter
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_union_of_empty, union-eq-i_union
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use
+      i_union-empty, i_union-i_union-eq_right, i_union_congr_Prop, inter-i_union
 
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use iff_inter-eq-empty, left
-
-mod Summable where
-  pub from mathlib.MeasureTheory.Measure.Typeclasses.Finite.Summable use measure-to_real
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use HasSum-iff, has_sum
+  pub mod Subset where
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl, trans
 
 pub mod VectorMeasure where
   pub from mathlib.MeasureTheory.VectorMeasure.Basic.VectorMeasure use
-      dirac-zero, dirac_apply_of_mem, dirac_apply_of_not_mem, empty, ext, m-i_union, not_measurable,
-      of_Disjoint-i_union, of_union
-  unfoldable pub from mathlib.MeasureTheory.VectorMeasure.Basic.VectorMeasure use dirac
+      empty, ext, m-i_union, not_measurable, of_Disjoint-i_union
+  pub from mathlib.MeasureTheory.VectorMeasure.Operations.VectorMeasure use
+      restrict, restrict-empty, restrict-eq_self, restrict-not_measurable, restrict-univ,
+      restrict-zero, restrict_apply
 
 mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
   unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
 
 mod Root where
-  pub from mathlib.Algebra.Group.IsApply use add_apply
-
-pub mod Measure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- A finite measure, seen as a real-valued function, is a signed measure.
-    unfoldable pub to_signed_measure :
-        {m : MeasurableSpace α} (μ : Measure⟬ m ⟭) ⦃hμ : IsFiniteMeasure μ⦄
-        → SignedMeasure α ⦃msα = m⦄
-    to_signed_measure {m} μ =
-        let instance im = m in
-        record {
-          measure_of' = λ s. ifᶜ MeasurableSetᵖ s then real μ s else 𝟘;
-          empty'' = in_eq (simp (ite-eq_left MeasurableSet.empty, measure_real-empty));
-          not_measurable'' = λ x hi. in_eq (ite-eq_right {h = classical} hi {t = real μ x});
-          m_i_union'' =
-              unfold real in
-              let instance im' = m in
-              λ f hf₁ hf₂.
-                simp
-                  (λ (i : ℕ).
-                      ite-cond_congr {b = MeasurableSetᵖ (f i)} {c = ⊤ᵖ} {s = classical}
-                        {x = real μ (f i)} {y = 𝟘} (eq-true (hf₁ i)),
-                    ite-true,
-                    ite-cond_congr {b = MeasurableSetᵖ (⋃ λ (i : ℕ). f i)} {c = ⊤ᵖ}
-                      (MeasurableSet.i_unionᵖ hf₁),
-                    measure-i_union hf₂ hf₁)
-                  (subst⁻¹ (HasSumᵘ λ (i : ℕ). EnnReal.to_real (⟦ μ ⟧ (f i)))
-                    (EnnReal.tsum-to_real-eq λ (x : ℕ). measure-ne-top μ (f x))
-                    (Summable.has_sum (Summable.measure-to_real hf₁ hf₂)));
-        }
-
-    mod _ ⦃m : MeasurableSpace α⦄ where
-      pub to_signed_measure_apply : (μ : Measure α) ⦃hμ : IsFiniteMeasure μ⦄ (i : Set α)
-          → ⟦ to_signed_measure μ ⟧ i ≡ (ifᶜ MeasurableSetᵖ i then real μ i else 𝟘)
-      unfolding DFunLike.coe to_signed_measure
-      to_signed_measure_apply μ i = refl
-
-      pub to_signed_measure_apply_measurable :
-          {μ : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ {i : Set α} (hi : MeasurableSet i)
-          → ⟦ to_signed_measure μ ⟧ i ≡ real μ i
-      unfolding DFunLike.coe to_signed_measure
-      to_signed_measure_apply_measurable hi = ite-eq_left {h = classical} hi
-
-      pub to_signed_measure_congr :
-          {μ ν : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ (h : μ ≡ ν)
-          → to_signed_measure μ ≡ to_signed_measure ν
-      to_signed_measure_congr h = VectorMeasure.ext λ i hi.
-          rw (to_signed_measure_apply_measurable hi, to_signed_measure_apply_measurable hi, h)
-
-      pub to_signed_measure-eq-to_signed_measure_iff :
-          {μ ν : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-          → to_signed_measure μ ≡ to_signed_measure ν ↔ μ ≡ ν
-      to_signed_measure-eq-to_signed_measure_iff {μ} {ν} =
-          (λ h. ext λ s hs.
-              (measure_real-eq-measure_real_iff (measure-ne-top μ s) (measure-ne-top ν s)).0 (
-                rw (← to_signed_measure_apply_measurable hs,
-                  ← to_signed_measure_apply_measurable hs, h)),
-            to_signed_measure_congr)
-
-      pub to_signed_measure-zero : to_signed_measure (𝟘 {α = Measure α}) ≡ 𝟘
-      unfolding DFunLike.coe EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real real NnReal.mk
-          NnReal.to_real WithTop.rec_top_coe WithTop.some WithTop.untop_d
-      to_signed_measure-zero =
-          VectorMeasure.ext λ i hi. rw (to_signed_measure_apply_measurable hi, zero_apply i)
-
-      pub to_signed_measure-add :
-          (μ ν : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-          → to_signed_measure (μ + ν) ≡ to_signed_measure μ + to_signed_measure ν
-      to_signed_measure-add μ ν = VectorMeasure.ext λ i hi.
-          rw (to_signed_measure_apply_measurable hi,
-            measure_real-add_apply (measure-ne-top μ i) (measure-ne-top ν i), Root.add_apply,
-            to_signed_measure_apply_measurable hi, to_signed_measure_apply_measurable hi)
-
-      pub to_signed_measure-smul : (μ : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ (r : ℝ≥0)
-          → to_signed_measure (r • μ) ⦃hμ = is_finite_measure_smul_nn_real⦄
-            ≡ r • to_signed_measure μ
-      to_signed_measure-smul μ ⦃fmμ⦄ r = VectorMeasure.ext λ i hi.
-          to_signed_measure_apply_measurable ⦃fmμ = _⦄ hi
-          ∙ measure_real-NnReal-smul_apply r
-          ∙ sym (ap (r •◌) (to_signed_measure_apply_measurable hi))
-          ∙ sym (smul_apply _ r i)
-
-    -- A measure is a vector measure over `ℝ≥0∞`.
-    unfoldable pub to_enn_real_vector_measure :
-        {m : MeasurableSpace α} (μ : Measure⟬ m ⟭) → VectorMeasure α ⦃msα = m⦄ ℝ≥0∞
-    to_enn_real_vector_measure {m} μ =
-        let instance im = m in
-        record {
-          measure_of' = λ i. ifᶜ MeasurableSetᵖ i then ⟦ μ ⟧ i else 𝟘;
-          empty'' = in_eq (simp (ite-eq_left MeasurableSet.empty, measure-empty));
-          not_measurable'' = λ x hi. in_eq (ite-eq_right {h = classical} hi {t = ⟦ μ ⟧ x});
-          m_i_union'' = λ x hf₁ hf₂. ↔_mpr (Summable.HasSum-iff EnnReal.summable) (
-              rw
-                (ite-eq_left {h = classical} (MeasurableSet.i_union hf₁)
-                    {t = ⟦ μ ⟧ (⋃ λ (i : ℕ). x i)} {e = 𝟘},
-                  measure-i_union hf₂ hf₁)
-                (tsum_congr λ n. ite-eq_left {h = classical} (hf₁ n) {e = 𝟘}));
-        }
-
-    mod _ ⦃m : MeasurableSpace α⦄ where
-      pub to_enn_real_vector_measure_apply : (μ : Measure α) (i : Set α)
-          → ⟦ to_enn_real_vector_measure μ ⟧ i ≡ (ifᶜ MeasurableSetᵖ i then ⟦ μ ⟧ i else 𝟘)
-      unfolding DFunLike.coe to_enn_real_vector_measure
-      to_enn_real_vector_measure_apply μ i = refl
-
-      pub to_enn_real_vector_measure_apply_measurable :
-          {μ : Measure α} {i : Set α} (hi : MeasurableSet i)
-          → ⟦ to_enn_real_vector_measure μ ⟧ i ≡ ⟦ μ ⟧ i
-      unfolding DFunLike.coe to_enn_real_vector_measure
-      to_enn_real_vector_measure_apply_measurable hi = ite-eq_left {h = classical} hi
-
-      pub to_enn_real_vector_measure-zero : to_enn_real_vector_measure (𝟘 {α = Measure α}) ≡ 𝟘
-      unfolding DFunLike.coe
-      to_enn_real_vector_measure-zero = VectorMeasure.ext λ i hi.
-          rw (to_enn_real_vector_measure_apply_measurable hi,
-              zero_apply {F = VectorMeasure α ℝ≥0∞} i)
-            refl
-
-      pub to_enn_real_vector_measure-add : (μ ν : Measure α)
-          → to_enn_real_vector_measure (μ + ν)
-            ≡ to_enn_real_vector_measure μ + to_enn_real_vector_measure ν
-      to_enn_real_vector_measure-add μ ν = VectorMeasure.ext λ i hi.
-          rw (to_enn_real_vector_measure_apply_measurable hi, add_apply,
-            Root.add_apply (to_enn_real_vector_measure μ) (to_enn_real_vector_measure ν),
-            to_enn_real_vector_measure_apply_measurable hi,
-            to_enn_real_vector_measure_apply_measurable hi)
-
-      pub to_signed_measure-sub_apply :
-          {μ ν : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ {i : Set α}
-          (hi : MeasurableSet i)
-          → ⟦ to_signed_measure μ - to_signed_measure ν ⟧ i ≡ real μ i - real ν i
-      to_signed_measure-sub_apply hi =
-          rw (sub_apply, to_signed_measure_apply_measurable hi,
-            to_signed_measure_apply_measurable hi)
+  pub from mathlib.Algebra.Order.Group.Defs use neg-le-neg
 
 pub mod VectorMeasure where
-  -- A vector measure over `ℝ≥0∞` is a measure.
-  unfoldable pub ennreal_to_measure {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {msα : MeasurableSpace α} (v : VectorMeasure α ⦃msα = msα⦄ ℝ≥0∞)
-      → Measure⟬ msα ⟭
-  ennreal_to_measure {msα} v =
-      let instance imsα = msα in
-      Measure.of_measurable (λ s _. ⟦ v ⟧ s) (in_eq (empty v))
-        λ _ hf₁ hf₂. in_eq (of_Disjoint-i_union hf₁ hf₂)
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ where
+    mod _ ⦃mM : AddCommMonoid M⦄ ⦃oM : PartialOrder M⦄ where
+      -- Vector measures over a partially ordered monoid are partially ordered.
+      --
+      -- This definition is consistent with `Measure.partial_order`.
+      instance abbrev pub partial_order : PartialOrder (VectorMeasure α M)
+      partial_order = record {
+        to_preorder = record {
+          to_le = record { le = λ v w. ∀ᵖ λ (i : Set α). MeasurableSetᵖ i →ᵖ ⟦ v ⟧ i ≤ᵖ ⟦ w ⟧ i };
+          to_lt = record {
+            lt = λ a b.
+                ∀ᵖ (λ (i : Set α). MeasurableSetᵖ i →ᵖ ⟦ a ⟧ i ≤ᵖ ⟦ b ⟧ i)
+                ∧ᵖ ¬ᵖ ∀ᵖ λ (i : Set α). MeasurableSetᵖ i →ᵖ ⟦ b ⟧ i ≤ᵖ ⟦ a ⟧ i;
+          };
+          le_refl' = unfold ◌≤ᵖ◌ in λ x. in_all₂ λ i _. le_rfl {a = ⟦ x ⟧ i};
+          le_trans' =
+              unfold ◌≤ᵖ◌ in
+              λ x y z h₁ h₂. in_all₂ λ i hi. le_trans {a = ⟦ x ⟧ i} (h₁ ⬝ i ⬝ hi) (h₂ ⬝ i ⬝ hi);
+          lt_iff_le_not_ge' = unfold ◌<ᵖ◌ ◌≤ᵖ◌ in λ _ _. iff_by refl;
+        };
+        le_antisymm' =
+            unfold ◌≤ᵖ◌ in λ _ _ h₁ h₂. in_eq (ext λ i hi. le_antisymm (h₁ ⬝ i ⬝ hi) (h₂ ⬝ i ⬝ hi));
+      }
+
+      pub le_iff :
+          {v w : VectorMeasure α M} → v ≤ w ↔ ((i : Set α) → MeasurableSet i → ⟦ v ⟧ i ≤ ⟦ w ⟧ i)
+      unfolding ◌≤ᵖ◌
+      le_iff = (dec, enc)
+
+      pub le_iff' : {v w : VectorMeasure α M} → v ≤ w ↔ ((i : Set α) → ⟦ v ⟧ i ≤ ⟦ w ⟧ i)
+      le_iff' {v} {w} =
+          (λ h i.
+              by_em (MeasurableSet i) (le_iff.0 h i)
+                λ n. rw (not_measurable v n, not_measurable w n) (le_refl 𝟘),
+            λ h. le_iff.1 λ i _. h i)
+
+      pub restrict-le-restrict_iff : (v w : VectorMeasure α M) {i : Set α} (hi : MeasurableSet i)
+          → restrict v i ≤ restrict w i
+            ↔ ((j : Set α) → MeasurableSet j → j ⊆ i → ⟦ v ⟧ j ≤ ⟦ w ⟧ j)
+      restrict-le-restrict_iff v w {i} hi =
+          (λ h j hj hji.
+              rw (← restrict-eq_self v hi hj hji, ← restrict-eq_self w hi hj hji) (le_iff.0 h j hj),
+            λ h. le_iff.1 λ j hj.
+              rw (restrict_apply v hi hj, restrict_apply w hi hj)
+                (h (j ∩ i) (MeasurableSet.inter hj hi) Set.inter-subset_right))
+
+      pub subset-le_of_restrict-le-restrict :
+          (v w : VectorMeasure α M) {i : Set α} (hi : MeasurableSet i)
+          (hi₂ : restrict v i ≤ restrict w i) {j : Set α} (hj : j ⊆ i)
+          → ⟦ v ⟧ j ≤ ⟦ w ⟧ j
+      subset-le_of_restrict-le-restrict v w hi hi₂ {j} hj =
+          by_em (MeasurableSet j) (λ hj₁. (restrict-le-restrict_iff v w hi).0 hi₂ j hj₁ hj)
+            λ n. rw (not_measurable v n, not_measurable w n) (le_refl 𝟘)
+
+      pub restrict-le-restrict_of_subset-le :
+          (v w : VectorMeasure α M) {i : Set α}
+          (h : (j : Set α) → MeasurableSet j → j ⊆ i → ⟦ v ⟧ j ≤ ⟦ w ⟧ j)
+          → restrict v i ≤ restrict w i
+      restrict-le-restrict_of_subset-le v w {i} h =
+          by_em (MeasurableSet i) (λ hi. (restrict-le-restrict_iff v w hi).1 h)
+            λ n. rw (restrict-not_measurable v n, restrict-not_measurable w n) (le_refl 𝟘)
+
+      pub restrict-le-restrict-subset :
+          (v w : VectorMeasure α M) {i j : Set α} (hi₁ : MeasurableSet i)
+          (hi₂ : restrict v i ≤ restrict w i) (hij : j ⊆ i)
+          → restrict v j ≤ restrict w j
+      restrict-le-restrict-subset v w hi₁ hi₂ hij =
+          restrict-le-restrict_of_subset-le v w
+            λ k _ hk. subset-le_of_restrict-le-restrict v w hi₁ hi₂ (Set.Subset.trans hk hij)
+
+      pub le-restrict-empty : (v w : VectorMeasure α M) → restrict v ∅ ≤ restrict w ∅
+      le-restrict-empty v w = rw (restrict-empty v, restrict-empty w) (le_refl 𝟘)
+
+      pub le-restrict-univ_iff_le :
+          (v w : VectorMeasure α M) → restrict v Set.univ ≤ restrict w Set.univ ↔ v ≤ w
+      le-restrict-univ_iff_le v w = rw (restrict-univ v, restrict-univ w) Iff.rfl
+
+    mod _ ⦃gM : AddCommGroup M⦄ ⦃oM : PartialOrder M⦄ ⦃oamM : IsOrderedAddMonoid M⦄
+        ⦃tagM : IsTopologicalAddGroup M⦄ where
+      pub neg-le-neg :
+          (v w : VectorMeasure α M) {i : Set α} (hi : MeasurableSet i)
+          (h : restrict v i ≤ restrict w i)
+          → restrict (- w) i ≤ restrict (- v) i
+      neg-le-neg v w hi h = le_iff.1 λ j hj.
+          rw (restrict_apply (- w) hi hj, restrict_apply (- v) hi hj, neg_apply, neg_apply)
+            (Root.neg-le-neg
+              (rw (← restrict_apply v hi hj, ← restrict_apply w hi hj) (le_iff.0 h j hj)))
+
+      pub neg-le-neg_iff : (v w : VectorMeasure α M) {i : Set α} (hi : MeasurableSet i)
+          → restrict (- w) i ≤ restrict (- v) i ↔ restrict v i ≤ restrict w i
+      neg-le-neg_iff v w hi =
+          (λ h. rw (← neg-neg v, ← neg-neg w) (neg-le-neg (- w) (- v) hi h), neg-le-neg v w hi)
+
+    pub restrict-le-restrict-i_union :
+        ⦃mM : AddCommMonoid M⦄ ⦃oM : PartialOrder M⦄ ⦃oamM : IsOrderedAddMonoid M⦄
+        ⦃octM : OrderClosedTopology M⦄ (v w : VectorMeasure α M) {f : ℕ → Set α}
+        (hf₁ : (n : ℕ) → MeasurableSet (f n)) (hf₂ : (n : ℕ) → restrict v (f n) ≤ restrict w (f n))
+        → restrict v (⋃ f) ≤ restrict w (⋃ f)
+    restrict-le-restrict-i_union v w {f} hf₁ hf₂ = restrict-le-restrict_of_subset-le v w go
+      where
+        go : (a : Set α) → MeasurableSet a → a ⊆ ⋃ f → ⟦ v ⟧ a ≤ ⟦ w ⟧ a
+        go a ha₁ ha₂ =
+            let ha₃ : ⋃ (λ n. a ∩ disjointed f n) ≡ a =
+              sym (Set.inter-i_union a (disjointed f))
+              ∙ ap (λ z. a ∩ z) i_union-disjointed
+              ∙ Set.inter-eq_left.1 ha₂ in
+            let ha₄ : Pairwise (Disjointᵖ on λ n. a ∩ disjointed f n) =
+              Pairwise.mono (Disjoint.disjointed f)
+                λ i j. Disjoint.mono inf-le_right inf-le_right in
+            let hm : (n : ℕ) → MeasurableSet (a ∩ disjointed f n) =
+              λ n. MeasurableSet.inter ha₁ (MeasurableSet.disjointed hf₁ n) in
+            rw (← ha₃, of_Disjoint-i_union {v = v} hm ha₄, of_Disjoint-i_union {v = w} hm ha₄)
+              (Summable.tsum-le-tsum
+                (λ n.
+                  (restrict-le-restrict_iff v w (hf₁ n)).0 (hf₂ n) (a ∩ disjointed f n) (hm n)
+                    (Set.Subset.trans Set.inter-subset_right (disjointed-subset f n)))
+                (HasSum.summable (m-i_union v hm ha₄)) (HasSum.summable (m-i_union w hm ha₄)))
+
+  pub restrict-le-restrict-Countable-i_union {ℓ κ μ} :
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄ {M : Type μ}
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ ⦃oM : PartialOrder M⦄
+      ⦃oamM : IsOrderedAddMonoid M⦄ ⦃octM : OrderClosedTopology M⦄ (v w : VectorMeasure α M)
+      ⦃cntβ : Countable β⦄ {f : β → Set α} (hf₁ : (b : β) → MeasurableSet (f b))
+      (hf₂ : (b : β) → restrict v (f b) ≤ restrict w (f b))
+      → restrict v (⋃ f) ≤ restrict w (⋃ f)
+  restrict-le-restrict-Countable-i_union {β} v w {f} hf₁ hf₂ =
+      nonempty_elim (Nonempty.encodable β) λ e. rw (← Encodable.i_union-decode₂ ⦃encβ = e⦄ f) (
+        restrict-le-restrict-i_union v w
+          (λ n. MeasurableSet.i_union λ b. MeasurableSet.i_union λ _. hf₁ b)
+          λ n. g (Encodable.decode₂ β ⦃encα = e⦄ n))
+    where
+      un : β → Option β → β
+      un d none = d
+      un d (some x) = x
+
+      g : (o : Option β) → restrict v (⋃∈ o f) ≤ restrict w (⋃∈ o f)
+      g none =
+          let p : ⋃∈ {γ = Option β} none f ≡ ∅ =
+            ap ⋃◌ (
+              fun_ext λ b.
+                Set.i_union_of_empty
+                  ⦃empι = record {
+                    false' = λ h.
+                        out_false
+                          unfold Option.ctor_idx in
+                            no_confusion_of_nat Option.ctor_idx (Option.mem_def.0 h);
+                  }⦄
+                  _)
+            ∙ Set.i_union-empty in
+          rw (p, restrict-empty v, restrict-empty w) (Std.le_refl 𝟘)
+      g (some b) =
+          let p : ⋃∈ (some b) f ≡ f b =
+            ap ⋃◌ (
+              fun_ext λ b'.
+                Set.i_union_congr_Prop (λ h. in_eq (ap (un b) (Option.mem_def.0 h)),
+                    λ h. Option.mem_def.1 (ap some (out_eq h)))
+                  λ _. refl)
+            ∙ Set.i_union-i_union-eq_right in
+          rw p (hf₂ b)
+
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
+      ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ where
+    pub restrict-le-restrict-union :
+        ⦃oM : PartialOrder M⦄ ⦃oamM : IsOrderedAddMonoid M⦄ ⦃octM : OrderClosedTopology M⦄
+        (v w : VectorMeasure α M) {i j : Set α} (hi₁ : MeasurableSet i)
+        (hi₂ : restrict v i ≤ restrict w i) (hj₁ : MeasurableSet j)
+        (hj₂ : restrict v j ≤ restrict w j)
+        → restrict v (i ∪ j) ≤ restrict w (i ∪ j)
+    restrict-le-restrict-union v w {i} {j} hi₁ hi₂ hj₁ hj₂ = rw Set.union-eq-i_union (
+        restrict-le-restrict-Countable-i_union v w
+          (λ b. elim b as (λ b. MeasurableSet (cond b i j)) [ false ↦ hj₁ | true ↦ hi₁ ])
+          λ b. elim b as (λ b. restrict v (cond b i j) ≤ restrict w (cond b i j)) [
+            | false ↦ hj₂
+            | true ↦ hi₂
+          ])
+
+    mod _ ⦃oM : PartialOrder M⦄ (v : VectorMeasure α M) {i : Set α} where
+      pub nonneg_of_zero-le-restrict : (hi₂ : restrict 𝟘 i ≤ restrict v i) → 𝟘 ≤ ⟦ v ⟧ i
+      unfolding DFunLike.coe
+      nonneg_of_zero-le-restrict hi₂ =
+          by_em (MeasurableSet i) (λ h. (restrict-le-restrict_iff 𝟘 v h).0 hi₂ i h Set.Subset.rfl)
+            λ n. rw (not_measurable v n) (le_refl 𝟘)
+
+      pub nonpos_of_restrict-le-zero : (hi₂ : restrict v i ≤ restrict 𝟘 i) → ⟦ v ⟧ i ≤ 𝟘
+      unfolding DFunLike.coe
+      nonpos_of_restrict-le-zero hi₂ =
+          by_em (MeasurableSet i) (λ h. (restrict-le-restrict_iff v 𝟘 h).0 hi₂ i h Set.Subset.rfl)
+            λ n. rw (not_measurable v n) (le_refl 𝟘)
+
+      pub zero-le-restrict-not_measurable : (hi : ¬ MeasurableSet i) → restrict 𝟘 i ≤ restrict v i
+      zero-le-restrict-not_measurable hi =
+          rw (restrict-zero, restrict-not_measurable v hi) (le_refl 𝟘)
+
+      pub restrict-le-zero_of_not_measurable :
+          (hi : ¬ MeasurableSet i) → restrict v i ≤ restrict 𝟘 i
+      restrict-le-zero_of_not_measurable hi =
+          rw (restrict-zero, restrict-not_measurable v hi) (le_refl 𝟘)
+
+      pub measurable_of_not-zero-le-restrict :
+          (hi : ¬ restrict 𝟘 i ≤ restrict v i) → MeasurableSet i
+      measurable_of_not-zero-le-restrict hi =
+          suppose_not λ n. absurd (hi (zero-le-restrict-not_measurable n))
+
+      pub measurable_of_not-restrict-le-zero :
+          (hi : ¬ restrict v i ≤ restrict 𝟘 i) → MeasurableSet i
+      measurable_of_not-restrict-le-zero hi =
+          suppose_not λ n. absurd (hi (restrict-le-zero_of_not_measurable n))
+
+      pub zero-le-restrict-subset :
+          {j : Set α} (hi₁ : MeasurableSet i) (hij : j ⊆ i) (hi₂ : restrict 𝟘 i ≤ restrict v i)
+          → restrict 𝟘 j ≤ restrict v j
+      zero-le-restrict-subset hi₁ hij hi₂ =
+          restrict-le-restrict_of_subset-le 𝟘 v
+            λ k hk₁ hk₂. (restrict-le-restrict_iff 𝟘 v hi₁).0 hi₂ k hk₁ (Set.Subset.trans hk₂ hij)
+
+      pub restrict-le-zero-subset :
+          {j : Set α} (hi₁ : MeasurableSet i) (hij : j ⊆ i) (hi₂ : restrict v i ≤ restrict 𝟘 i)
+          → restrict v j ≤ restrict 𝟘 j
+      restrict-le-zero-subset hi₁ hij hi₂ =
+          restrict-le-restrict_of_subset-le _ _
+            λ k hk₁ hk₂. (restrict-le-restrict_iff _ _ hi₁).0 hi₂ k hk₁ (Set.Subset.trans hk₂ hij)
+
+    pub exists_pos-measure_of_not-restrict-le-zero :
+        ⦃oM : LinearOrder M⦄ (v : VectorMeasure α M) {i : Set α}
+        (hi : ¬ restrict v i ≤ restrict 𝟘 i)
+        → ∃ λ (j : Set α). MeasurableSet j × (j ⊆ i × 𝟘 < ⟦ v ⟧ j)
+    unfolding DFunLike.coe
+    exists_pos-measure_of_not-restrict-le-zero v hi = suppose_not λ n. hi (
+        (restrict-le-restrict_iff _ _ (measurable_of_not-restrict-le-zero v hi)).1
+          λ j hj hji. suppose_not λ nl. n (∣ (j, (hj, (hji, not-le.0 nl))) ∣₁))
+
+    instance pub add_left_mono :
+        ⦃oM : PartialOrder M⦄ ⦃almM : AddLeftMono M⦄ ⦃caM : ContinuousAdd M⦄
+        → AddLeftMono (VectorMeasure α M)
+    unfolding ◌≤ᵖ◌
+    add_left_mono = recode (
+        CovariantClass.mk {N = VectorMeasure α M} {μ = ◌+◌} {r = ◌≤ᵖ◌} (
+          Covariant.fold λ u' v' w h. in_all₂ λ i hi.
+            rw (add_apply u' v' i, add_apply u' w i)
+              (add-le-add {α = M} (le_refl (⟦ u' ⟧ i)) (h ⬝ i ⬝ hi))))
+
+pub from VectorMeasure use
+    partial_order as VectorMeasure-partial_order, add_left_mono as VectorMeasure-add_left_mono
+
+pub mod SignedMeasure where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (s : SignedMeasure α) where
+    -- The underlying function for `SignedMeasure.to_measure_of_zero_le`.
+    unfoldable pub to_measure_of_zero_le' :
+        (i : Set α) (hi : VectorMeasure.restrict 𝟘 i ≤ VectorMeasure.restrict s i) (j : Set α)
+        (hj : MeasurableSet j)
+        → ℝ≥0∞
+    unfolding ◌≤ᵖ◌
+    to_measure_of_zero_le' i hi j hj = ↑ℝ≥0∞ (
+        NnReal.mk (⟦ VectorMeasure.restrict s i ⟧ j) (
+          le_trans {a = 𝟘} {b = ⟦ VectorMeasure.restrict {mα = m} {M = ℝ} 𝟘 i ⟧ j}
+            {c = ⟦ VectorMeasure.restrict s i ⟧ j}
+            (rw (VectorMeasure.restrict-zero, zero_apply {F = VectorMeasure α ℝ} {β = ℝ} j)
+              (Std.le_refl 𝟘ℝ))
+            (hi ⬝ j ⬝ hj)))
+
+    mod _ (i : Set α) (hi₁ : MeasurableSet i)
+        (hi₂ : VectorMeasure.restrict 𝟘 i ≤ VectorMeasure.restrict s i) where
+      pub to_measure_of_zero_le-m-Union : (f : ℕ → Set α) (hf₁ : (i : ℕ) → MeasurableSet (f i))
+          → Pairwise (Disjointᵖ on f)
+          → to_measure_of_zero_le' i hi₂ (⋃ f) (MeasurableSet.i_union hf₁)
+            ≐ ∑' λ (j : ℕ). to_measure_of_zero_le' i hi₂ (f j) (hf₁ j)
+      unfolding NnReal NnReal.mk Set to_measure_of_zero_le'
+      to_measure_of_zero_le-m-Union f hf₁ hf₂ =
+          let h₁ : (n : ℕ) → MeasurableSet (i ∩ f n) = λ n. MeasurableSet.inter hi₁ (hf₁ n) in
+          let h₂ : Pairwise (Disjointᵖ on λ n. i ∩ f n) =
+            Pairwise.fold λ n m hnm.
+              Disjoint.inf_right' i (Disjoint.inf_left' i (Pairwise.unfold hf₂ n m hnm)) in
+          let h : (n : ℕ) → 𝟘 ≤ ⟦ s ⟧ (i ∩ f n) = λ n.
+            VectorMeasure.nonneg_of_zero-le-restrict s
+              (VectorMeasure.zero-le-restrict-subset s hi₁ Set.inter-subset_left hi₂) in
+          let hn : (j : Set α) → MeasurableSet j → 𝟘 ≤ ⟦ VectorMeasure.restrict s i ⟧ j = λ j hj.
+            rw (VectorMeasure.restrict_apply s hi₁ hj) (
+              VectorMeasure.nonneg_of_zero-le-restrict s
+                (VectorMeasure.zero-le-restrict-subset s hi₁ Set.inter-subset_right hi₂)) in
+          let E : ⟦ VectorMeasure.restrict s i ⟧ (⋃ f) ≡ ∑' λ (n : ℕ). ⟦ s ⟧ (i ∩ f n) =
+            rw (VectorMeasure.restrict_apply s hi₁ (MeasurableSet.i_union hf₁),
+              Set.inter_comm (⋃ f) i, Set.inter-i_union, VectorMeasure.of_Disjoint-i_union h₁ h₂) in
+          in_eq (
+            ap (λ z. ↑ℝ≥0∞ z)
+              (ap_proof NnReal.mk E (hn (⋃ f) (MeasurableSet.i_union hf₁))
+                ∙ NnReal.coe-tsum_of_nonneg h)
+            ∙ EnnReal.coe-tsum
+                ((NnReal.Summable-mk h).1 (HasSum.summable (VectorMeasure.m-i_union s h₁ h₂)))
+            ∙ tsum_congr λ n.
+              ap (λ z. ↑ℝ≥0∞ z)
+                (ap_proof NnReal.mk
+                  (sym (
+                    VectorMeasure.restrict_apply s hi₁ (hf₁ n) ∙ ap ⟦ s ⟧ (Set.inter_comm (f n) i)))
+                  (h n)))
+
+      pub to_measure_of_zero_le-empty : to_measure_of_zero_le' i hi₂ ∅ MeasurableSet.empty ≐ 𝟘
+      unfolding to_measure_of_zero_le'
+      to_measure_of_zero_le-empty =
+          let p : 𝟘 ≤ ⟦ VectorMeasure.restrict s i ⟧ ∅ =
+            rw (VectorMeasure.empty (VectorMeasure.restrict s i)) (Std.le_refl {α = ℝ} 𝟘) in
+          in_eq (
+            ap (λ x. ↑ℝ≥0∞ x)
+              (ap_proof NnReal.mk (VectorMeasure.empty (VectorMeasure.restrict s i)) p))
+
+      -- Given a signed measure `s` and a positive measurable set `i`,
+      -- `to_measure_of_zero_le` provides the measure, mapping measurable sets `j` to
+      -- `s (i ∩ j)`.
+      unfoldable pub to_measure_of_zero_le : Measure α
+      to_measure_of_zero_le =
+          Measure.of_measurable (to_measure_of_zero_le' i hi₂) to_measure_of_zero_le-empty
+            to_measure_of_zero_le-m-Union
+
+    mod _ {i j : Set α} (hi : VectorMeasure.restrict 𝟘 i ≤ VectorMeasure.restrict s i)
+        (hi₁ : MeasurableSet i) (hj₁ : MeasurableSet j) where
+      pub to_measure_of_zero_le_apply :
+          ⟦ to_measure_of_zero_le i hi₁ hi ⟧ j
+          ≡ ↑ℝ≥0∞ (
+              NnReal.mk (⟦ s ⟧ (i ∩ j)) (
+                VectorMeasure.nonneg_of_zero-le-restrict s
+                  (VectorMeasure.zero-le-restrict-subset s hi₁ Set.inter-subset_left hi)))
+      unfolding to_measure_of_zero_le to_measure_of_zero_le' ◌≤ᵖ◌
+      to_measure_of_zero_le_apply =
+          let e = VectorMeasure.restrict_apply s hi₁ hj₁ ∙ ap ⟦ s ⟧ (Set.inter_comm j i) in
+          let p : 𝟘 ≤ ⟦ VectorMeasure.restrict s i ⟧ j = rw e (
+            VectorMeasure.nonneg_of_zero-le-restrict s
+              (VectorMeasure.zero-le-restrict-subset s hi₁ Set.inter-subset_left hi)) in
+          Measure.of_measurable_apply {m = to_measure_of_zero_le' i hi}
+            {m0 = to_measure_of_zero_le-empty i hi₁ hi}
+            {mU = λ f h. dec (in_all (to_measure_of_zero_le-m-Union i hi₁ hi f h))} j hj₁
+          ∙ ap (λ x. ↑ℝ≥0∞ x) (ap_proof NnReal.mk e p)
+
+      pub to_measure_of_zero_le-real_apply :
+          Measure.real (to_measure_of_zero_le i hi₁ hi) j ≡ ⟦ s ⟧ (i ∩ j)
+      unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real Measure.real NnReal.mk
+          NnReal.to_real WithTop.rec_top_coe WithTop.untop_d
+      to_measure_of_zero_le-real_apply = rw to_measure_of_zero_le_apply refl
 
   mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
-    pub ennreal_to_measure_apply : {v : VectorMeasure α ℝ≥0∞} {s : Set α} (hs : MeasurableSet s)
-        → ⟦ ennreal_to_measure v ⟧ s ≡ ⟦ v ⟧ s
-    unfolding ennreal_to_measure
-    ennreal_to_measure_apply {s} hs = Measure.of_measurable_apply s hs
+    -- Given a signed measure `s` and a negative measurable set `i`,
+    -- `to_measure_of_le_zero` provides the measure, mapping measurable sets `j` to
+    -- `- s (i ∩ j)`.
+    unfoldable pub to_measure_of_le_zero :
+        (s : SignedMeasure α) (i : Set α) (hi₁ : MeasurableSet i)
+        (hi₂ : VectorMeasure.restrict s i ≤ VectorMeasure.restrict 𝟘 i)
+        → Measure α
+    to_measure_of_le_zero s i hi₁ hi₂ =
+        to_measure_of_zero_le (- s) i hi₁
+          (rw (← neg-zero {G = VectorMeasure α ℝ}) (VectorMeasure.neg-le-neg s 𝟘 hi₁ hi₂))
 
-    pub ennreal_to_measure-zero : ennreal_to_measure {msα = m} 𝟘 ≡ 𝟘
-    unfolding DFunLike.coe EnnReal.of_nn_real
-    ennreal_to_measure-zero = Measure.ext λ i hi. rw (ennreal_to_measure_apply hi, zero_apply) refl
+    pub to_measure_of_le_zero_apply-nonneg :
+        (s : SignedMeasure α) {i : Set α} (j : Set α)
+        (hi : VectorMeasure.restrict s i ≤ VectorMeasure.restrict 𝟘 i) (hi₁ : MeasurableSet i)
+        → 𝟘 ≤ - ⟦ s ⟧ (i ∩ j)
+    to_measure_of_le_zero_apply-nonneg s {i} j hi hi₁ =
+        coe 0 1 (k. 𝟘 ≤ neg_apply {β = ℝ} s (i ∩ j) k) (
+          VectorMeasure.nonneg_of_zero-le-restrict (- s) (
+            VectorMeasure.zero-le-restrict-subset (- s) hi₁ Set.inter-subset_left (
+              coe 0 1 (k. VectorMeasure.restrict (neg-zero k) i ≤ VectorMeasure.restrict (- s) i)
+                (VectorMeasure.neg-le-neg s 𝟘 hi₁ hi))))
+
+    pub to_measure_of_le_zero_apply :
+        (s : SignedMeasure α) {i j : Set α}
+        (hi : VectorMeasure.restrict s i ≤ VectorMeasure.restrict 𝟘 i) (hi₁ : MeasurableSet i)
+        (hj₁ : MeasurableSet j)
+        → ⟦ to_measure_of_le_zero s i hi₁ hi ⟧ j
+          ≡ ↑ℝ≥0∞ (NnReal.mk (- ⟦ s ⟧ (i ∩ j)) (to_measure_of_le_zero_apply-nonneg s j hi hi₁))
+    unfolding NnReal.mk to_measure_of_le_zero
+    to_measure_of_le_zero_apply s {i} {j} hi hi₁ hj₁ =
+        rw (to_measure_of_zero_le_apply (- s) _ hi₁ hj₁)
+          (ap EnnReal.of_nn_real (Subtype.ext (neg_apply s (i ∩ j))))
+
+    pub to_measure_of_le_zero-real_apply :
+        (s : SignedMeasure α) {i j : Set α}
+        (hi : VectorMeasure.restrict s i ≤ VectorMeasure.restrict 𝟘 i) (hi₁ : MeasurableSet i)
+        (hj₁ : MeasurableSet j)
+        → Measure.real (to_measure_of_le_zero s i hi₁ hi) j ≡ - ⟦ s ⟧ (i ∩ j)
+    unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real Measure.real NnReal.mk
+        NnReal.to_real WithTop WithTop.rec_top_coe WithTop.untop_d
+    to_measure_of_le_zero-real_apply s hi hi₁ hj₁ =
+        rw (to_measure_of_le_zero_apply s hi hi₁ hj₁) refl
+
+    -- `to_measure_of_zero_le` is a finite measure.
+    instance pub to_measure_of_zero_le_finite :
+        (s : SignedMeasure α) {i : Set α}
+        (hi : VectorMeasure.restrict 𝟘 i ≤ VectorMeasure.restrict s i) (hi₁ : MeasurableSet i)
+        → IsFiniteMeasure (to_measure_of_zero_le s i hi₁ hi)
+    to_measure_of_zero_le_finite s hi hi₁ =
+        IsFiniteMeasure.mk
+          (rw (to_measure_of_zero_le_apply s hi hi₁ MeasurableSet.univ) EnnReal.coe-lt-top)
+
+    -- `to_measure_of_le_zero` is a finite measure.
+    instance pub to_measure_of_le_zero_finite :
+        (s : SignedMeasure α) {i : Set α}
+        (hi : VectorMeasure.restrict s i ≤ VectorMeasure.restrict 𝟘 i) (hi₁ : MeasurableSet i)
+        → IsFiniteMeasure (to_measure_of_le_zero s i hi₁ hi)
+    to_measure_of_le_zero_finite s hi hi₁ =
+        IsFiniteMeasure.mk
+          (rw (to_measure_of_le_zero_apply s hi hi₁ MeasurableSet.univ) EnnReal.coe-lt-top)
+
+    pub to_measure_of_zero_le-to_signed_measure :
+        (s : SignedMeasure α)
+        (hs : VectorMeasure.restrict 𝟘 Set.univ ≤ VectorMeasure.restrict s Set.univ)
+        → Measure.to_signed_measure (to_measure_of_zero_le s Set.univ MeasurableSet.univ hs) ≡ s
+    unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real NnReal.mk NnReal.to_real WithTop
+        WithTop.rec_top_coe WithTop.untop_d
+    to_measure_of_zero_le-to_signed_measure s hs = VectorMeasure.ext λ i hi.
+        rw (Measure.to_signed_measure_apply_measurable hi, Measure.real_def,
+            to_measure_of_zero_le_apply s hs MeasurableSet.univ hi)
+          (ap (λ t. ⟦ s ⟧ t) (Set.univ-inter i))
+
+    pub to_measure_of_le_zero-to_signed_measure :
+        (s : SignedMeasure α)
+        (hs : VectorMeasure.restrict s Set.univ ≤ VectorMeasure.restrict 𝟘 Set.univ)
+        → Measure.to_signed_measure (to_measure_of_le_zero s Set.univ MeasurableSet.univ hs) ≡ - s
+    unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real NnReal.mk NnReal.to_real WithTop
+        WithTop.rec_top_coe WithTop.untop_d
+    to_measure_of_le_zero-to_signed_measure s hs = VectorMeasure.ext λ i hi.
+        rw (Measure.to_signed_measure_apply_measurable hi, Measure.real_def,
+            to_measure_of_le_zero_apply s hs MeasurableSet.univ hi)
+          (ap (λ t. - ⟦ s ⟧ t) (Set.univ-inter i) ∙ sym (neg_apply s i))
+
+pub from SignedMeasure use
+    to_measure_of_zero_le_finite as SignedMeasure-to_measure_of_zero_le_finite,
+    to_measure_of_le_zero_finite as SignedMeasure-to_measure_of_le_zero_finite
 
 pub mod Measure where
-  pub to_enn_real_vector_measure-ennreal_to_measure {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (μ : VectorMeasure α ℝ≥0∞)
-      → to_enn_real_vector_measure (VectorMeasure.ennreal_to_measure μ) ≡ μ
-  to_enn_real_vector_measure-ennreal_to_measure μ = VectorMeasure.ext λ s hs.
-      rw (to_enn_real_vector_measure_apply_measurable hs, VectorMeasure.ennreal_to_measure_apply hs)
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ (μ : Measure α) where
+    pub zero-le-to_signed_measure : ⦃fmμ : IsFiniteMeasure μ⦄ → 𝟘 ≤ to_signed_measure μ
+    zero-le-to_signed_measure = (VectorMeasure.le-restrict-univ_iff_le _ _).0 (
+        VectorMeasure.restrict-le-restrict_of_subset-le _ _
+          λ j hj _. rw (zero_apply j, to_signed_measure_apply_measurable hj) measure_real_nonneg)
 
-pub mod VectorMeasure where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub ennreal_to_measure-to_enn_real_vector_measure : ⦃m : MeasurableSpace α⦄ (μ : Measure α)
-        → ennreal_to_measure (Measure.to_enn_real_vector_measure μ) ≡ μ
-    ennreal_to_measure-to_enn_real_vector_measure μ = Measure.ext λ s hs.
-        rw (ennreal_to_measure_apply hs, Measure.to_enn_real_vector_measure_apply_measurable hs)
+    pub to_signed_measure-to_measure_of_zero_le : ⦃fmμ : IsFiniteMeasure μ⦄
+        → SignedMeasure.to_measure_of_zero_le (to_signed_measure μ) Set.univ MeasurableSet.univ (
+            (VectorMeasure.le-restrict-univ_iff_le 𝟘 (to_signed_measure μ)).1
+              zero-le-to_signed_measure)
+          ≡ μ
+    unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real NnReal.mk NnReal.to_real WithTop
+        WithTop.rec_top_coe WithTop.untop_d
+    to_signed_measure-to_measure_of_zero_le = ext λ i hi.
+        rw (SignedMeasure.to_measure_of_zero_le_apply _ _ MeasurableSet.univ hi) (
+          subst (λ x. (p : 𝟘 ≤ x) → EnnReal.of_nn_real (NnReal.mk x p) ≡ ⟦ μ ⟧ i)
+            (sym (rw (Set.univ-inter i, to_signed_measure_apply_measurable hi, real_def) refl))
+            (b (⟦ μ ⟧ i) (measure-ne-top μ i)) _)
+      where
+        b : (a : ℝ≥0∞)
+            → a ≢ ⊤
+            → (p : 𝟘 ≤ EnnReal.to_real a) → EnnReal.of_nn_real (NnReal.mk (EnnReal.to_real a) p) ≡ a
+        b none n p = absurd (n refl)
+        b (some r) n p = refl
 
-    mod _ ⦃msα : MeasurableSpace α⦄ where
-      -- The equiv between `VectorMeasure α ℝ≥0∞` and `Measure α` formed by
-      -- `ennreal_to_measure` and
-      -- `Measure.to_enn_real_vector_measure`.
-      unfoldable pub equiv_measure : VectorMeasure α ℝ≥0∞ ≃ Measure α
-      equiv_measure =
-          Equiv.mk ennreal_to_measure Measure.to_enn_real_vector_measure
-            (enc (Measure.to_enn_real_vector_measure-ennreal_to_measure {α = α}))
-            (enc ennreal_to_measure-to_enn_real_vector_measure)
+    pub to_signed_measure-restrict-eq-restrict-to_signed_measure :
+        ⦃fmμ : IsFiniteMeasure μ⦄ (s : Set α) (hs : MeasurableSet s)
+        → VectorMeasure.restrict (to_signed_measure μ) s ≡ to_signed_measure (restrict μ s)
+    to_signed_measure-restrict-eq-restrict-to_signed_measure s hs = VectorMeasure.ext λ A hA.
+        rw (VectorMeasure.restrict_apply _ hs hA,
+          to_signed_measure_apply_measurable (MeasurableSet.inter hA hs),
+          to_signed_measure_apply_measurable hA, measure_real-restrict_apply hA)
 
-      pub equiv_measure_symm_apply :
-          (μ : Measure α) → ⟦ Equiv.symm equiv_measure ⟧ μ ≡ Measure.to_enn_real_vector_measure μ
-      unfolding DFunLike.coe equiv_measure
-      equiv_measure_symm_apply μ = refl
-
-      pub equiv_measure_apply :
-          (v : VectorMeasure α ℝ≥0∞) → ⟦ equiv_measure ⟧ v ≡ ennreal_to_measure v
-      unfolding DFunLike.coe equiv_measure
-      equiv_measure_apply v = refl
-
-    -- The pushforward of a vector measure along a function.
-    unfoldable pub map {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {mα : MeasurableSpace α} ⦃msβ : MeasurableSpace β⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄
-        (v : VectorMeasure α ⦃msα = mα⦄ M) (f : α → β)
-        → VectorMeasure β M
-    map {mα} v f =
-        let instance imα = mα in
-        diteᶜ (Measurableᵖ f)
-          (λ hf. record {
-            measure_of' = λ s. ifᶜ MeasurableSetᵖ s then ⟦ v ⟧ (f ⁻¹' s) else 𝟘;
-            empty'' = in_eq (rw (ite-eq_left MeasurableSet.empty, Set.preimage-empty, empty));
-            not_measurable'' =
-                λ x hi. in_eq (ite-eq_right {h = classical} hi {t = ⟦ v ⟧ (f ⁻¹' x)});
-            m_i_union'' = λ g hg₁ hg₂.
-                let e : (λ (i : ℕ). ifᶜ MeasurableSetᵖ (g i) then ⟦ v ⟧ (f ⁻¹' g i) else 𝟘)
-                    ≡ (λ (i : ℕ). ⟦ v ⟧ (f ⁻¹' g i)) =
-                  fun_ext λ i. ite-eq_left {h = classical} (hg₁ i) in
-                rw
-                  (e, ite-eq_left {h = classical} (MeasurableSet.i_union hg₁), Set.preimage-i_union)
-                  (m-i_union v (λ i. Measurable.unfold hf _ (hg₁ i))
-                    (Pairwise.fold λ i j h. Disjoint.preimage f (Pairwise.unfold hg₂ i j h)));
-          })
-          λ _. 𝟘
-
-    mod _ {κ μ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
-        {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄
-        (v : VectorMeasure α M) {f : α → β} where
-      pub map-not-Measurable : (hf : ¬ Measurable f) → map v f ≡ 𝟘
-      unfolding map
-      map-not-Measurable hf = dite-eq_right {h = Classical.prop_decidable _} hf
-
-      pub map_apply :
-          (hf : Measurable f) {s : Set β} (hs : MeasurableSet s) → ⟦ map v f ⟧ s ≡ ⟦ v ⟧ (f ⁻¹' s)
-      unfolding DFunLike.coe map
-      map_apply hf hs = rw (dite-eq_left hf) (ite-eq_left hs {e = 𝟘})
-
-    pub map-id {κ} :
-        ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃tM : TopologicalSpace M⦄ (v : VectorMeasure α M)
-        → map v id ≡ v
-    map-id v = ext λ i hi. rw (map_apply v Measurable.id hi, Set.preimage-id)
-
-    pub map-zero {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (f : α → β)
-        → map {mα = mα} {M = M} 𝟘 f ≡ 𝟘
-    map-zero f =
-        by_em (Measurable f) (λ hf. ext λ i hi. rw (map_apply _ hf hi, zero_apply, zero_apply))
-          (map-not-Measurable 𝟘)
-
-    -- Given a vector measure `v` on `M` and a continuous additive monoid homomorphism `f : M →+ N`,
-    -- `f ∘ v` is a vector measure on `N`.
-    unfoldable pub map_range {κ μ} :
-        {mα : MeasurableSpace α} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃tM : TopologicalSpace M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄
-        ⦃tN : TopologicalSpace N⦄ (v : VectorMeasure α ⦃msα = mα⦄ M) (f : M →+ N)
-        (hf : Continuous ⟦ f ⟧)
-        → VectorMeasure α ⦃msα = mα⦄ N
-    map_range {mα} v f hf =
-        let instance imα = mα in
-        record {
-          measure_of' = λ s. ⟦ f ⟧ (⟦ v ⟧ s);
-          empty'' = rw empty (in_eq (AddMonoidHom.map-zero f));
-          not_measurable'' = λ _ hi. rw (not_measurable _ hi) (in_eq (AddMonoidHom.map-zero f));
-          m_i_union'' = λ _ hg₁ hg₂. HasSum.map (m-i_union v hg₁ hg₂) f hf;
-        }
-
-    mod _ {κ} ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃tM : TopologicalSpace M⦄ where
-      pub map_range_apply {μ} :
-          (v : VectorMeasure α M) {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄
-          ⦃tN : TopologicalSpace N⦄ {f : M →+ N} (hf : Continuous ⟦ f ⟧) {s : Set α}
-          → ⟦ map_range v f hf ⟧ s ≡ ⟦ f ⟧ (⟦ v ⟧ s)
-      unfolding DFunLike.coe map_range
-      map_range_apply v hf = refl
-
-      pub map_range-id : (v : VectorMeasure α M)
-          → map_range v (AddMonoidHom.id M) (unfold DFunLike.coe in Continuous.id) ≡ v
-      unfolding DFunLike.coe map_range
-      map_range-id v = refl
-
-      pub map_range-zero {μ} :
-          {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄ {f : M →+ N}
-          (hf : Continuous ⟦ f ⟧)
-          → map_range {mα = mα} 𝟘 f hf ≡ 𝟘
-      unfolding DFunLike.coe map_range
-      map_range-zero {f} hf =
-          ext λ i hi. rw (zero_apply, zero_apply) (mathlib.Prelude.Algebra.map-zero {M = M} f)
-
-      pub map_range-add {μ} :
-          {N : Type μ} ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄
-          ⦃caM : ContinuousAdd M⦄ ⦃caN : ContinuousAdd N⦄ {v w : VectorMeasure α M} {f : M →+ N}
-          (hf : Continuous ⟦ f ⟧)
-          → map_range (v + w) f hf ≡ map_range v f hf + map_range w f hf
-      unfolding DFunLike.coe map_range
-      map_range-add {v} {w} {f} hf = ext λ i hi.
-          ap (λ x. ⟦ f ⟧ x) (add_apply v w i)
-          ∙ mathlib.Prelude.Algebra.map-add {M = M} f _ _
-          ∙ sym (add_apply (map_range v f hf) (map_range w f hf) i)
-
-  -- Given a continuous additive monoid homomorphism `f : M →+ N`, `map_range_hom` is
-  -- the additive monoid homomorphism mapping the vector measure `v` on `M` to the vector measure
-  -- `f ∘ v` on `N`.
-  unfoldable pub map_range_hom {ℓ κ μ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ {N : Type κ}
-      ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄ ⦃caM : ContinuousAdd M⦄
-      ⦃caN : ContinuousAdd N⦄ {α : Type μ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (f : M →+ N)
-      (hf : Continuous ⟦ f ⟧)
-      → VectorMeasure α M →+ VectorMeasure α N
-  map_range_hom f hf = record {
-    to_zero_hom = record { to_fun = λ v. map_range v f hf; map_zero'' = in_eq (map_range-zero hf) };
-    map_add'' = λ x x'. in_eq (map_range-add hf);
-  }
-
-  pub map_range-smul {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ {N : Type μ} ⦃cN : Coded N⦄
-      ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
-      ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄
-      ⦃ccsmRN : ContinuousConstSMul R N⦄ {v : VectorMeasure α M} {f : M →ₗ⟨ R ⟩ N}
-      (hf : Continuous ⟦ f ⟧) {c : R}
-      → map_range
-          (c • v)
-          (LinearMap.to_add_monoid_hom f)
-          (unfold DFunLike.coe LinearMap.to_add_monoid_hom in hf)
-        ≡ c
-          • map_range v
-              (LinearMap.to_add_monoid_hom f)
-              unfold DFunLike.coe LinearMap.to_add_monoid_hom in hf
-  unfolding DFunLike.coe LinearMap.to_add_monoid_hom map_range
-  map_range-smul {v} {f} hf {c} =
-      ext λ i hi. rw (smul_apply v c i, smul_apply _ c i, LinearMap.map-smul f c _)
-
-  -- Given a continuous linear map `f : M → N`, `map_range_l` is the linear map mapping
-  -- the vector measure `v` on `M` to the vector measure `f ∘ v` on `N`.
-  unfoldable pub map_range_l {ℓ κ μ ν} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ {N : Type κ}
-      ⦃cN : Coded N⦄ ⦃mN : AddCommMonoid N⦄ ⦃tN : TopologicalSpace N⦄ {R : Type μ} ⦃cR : Coded R⦄
-      ⦃sR : Semiring R⦄ ⦃modRM : Module R M⦄ ⦃modRN : Module R N⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄
-      ⦃ccsmRN : ContinuousConstSMul R N⦄ ⦃caM : ContinuousAdd M⦄ ⦃caN : ContinuousAdd N⦄
-      {α : Type ν} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (f : M →L⟨ R ⟩ N)
-      → VectorMeasure α M →ₗ⟨ R ⟩ VectorMeasure α N
-  unfolding DFunLike.coe LinearMap.to_add_monoid_hom
-  map_range_l f = record {
-    to_add_hom = record {
-      to_fun = λ v.
-          map_range v (LinearMap.to_add_monoid_hom f.to_linear_map)
-            (ContinuousLinearMap.continuous f);
-      map_add'' = λ x y. in_eq (map_range-add (ContinuousLinearMap.continuous f));
-    };
-    map_smul'' =
-        in_all₂
-          λ c x. in_eq (map_range-smul {f = f.to_linear_map} (ContinuousLinearMap.continuous f));
-  }
-
-  -- The restriction of a vector measure on some set.
-  unfoldable pub restrict {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : MeasurableSpace α} {M : Type κ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (v : VectorMeasure α ⦃msα = mα⦄ M)
-      (i : Set α)
-      → VectorMeasure α ⦃msα = mα⦄ M
-  restrict {mα} v i =
-      let instance imα = mα in
-      diteᶜ (MeasurableSetᵖ i)
-        (λ hi. record {
-          measure_of' = λ s. ifᶜ MeasurableSetᵖ s then ⟦ v ⟧ (s ∩ i) else 𝟘;
-          empty'' = in_eq (rw (ite-eq_left MeasurableSet.empty, Set.empty-inter, empty));
-          not_measurable'' = λ x hi. in_eq (ite-eq_right {h = classical} hi {t = ⟦ v ⟧ (x ∩ i)});
-          m_i_union'' = λ f hf₁ hf₂.
-              let e : (λ (j : ℕ). ifᶜ MeasurableSetᵖ (f j) then ⟦ v ⟧ (f j ∩ i) else 𝟘)
-                  ≡ (λ (j : ℕ). ⟦ v ⟧ (f j ∩ i)) =
-                fun_ext λ j. ite-eq_left {h = classical} (hf₁ j) in
-              rw (e, ite-eq_left {h = classical} (MeasurableSet.i_union hf₁), Set.i_union-inter)
-                (m-i_union v (λ n. MeasurableSet.inter (hf₁ n) hi)
-                  (Pairwise.mono hf₂
-                    λ _ _. Disjoint.mono (inf-le_left {b = i}) (inf-le_left {b = i})));
-        })
-        λ _. 𝟘
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
-    pub restrict-not_measurable :
-        (v : VectorMeasure α M) {i : Set α} (hi : ¬ MeasurableSet i) → restrict v i ≡ 𝟘
-    unfolding restrict
-    restrict-not_measurable v hi = dite-eq_right {h = Classical.prop_decidable _} hi
-
-    pub restrict_apply :
-        (v : VectorMeasure α M) {i : Set α} (hi : MeasurableSet i) {j : Set α}
-        (hj : MeasurableSet j)
-        → ⟦ restrict v i ⟧ j ≡ ⟦ v ⟧ (j ∩ i)
-    unfolding DFunLike.coe restrict
-    restrict_apply v hi hj = rw (dite-eq_left hi) (ite-eq_left {h = Classical.prop_decidable _} hj)
-
-    pub restrict_apply_univ :
-        (v : VectorMeasure α M) {i : Set α} → ⟦ restrict v i ⟧ Set.univ ≡ ⟦ v ⟧ i
-    restrict_apply_univ v {i} =
-        by_em (MeasurableSet i) (λ h. rw (restrict_apply v h MeasurableSet.univ, Set.univ-inter i))
-          λ n. rw (restrict-not_measurable v n, zero_apply, not_measurable v n)
-
-    pub restrict-eq_self :
-        (v : VectorMeasure α M) {i : Set α} (hi : MeasurableSet i) {j : Set α}
-        (hj : MeasurableSet j) (hij : j ⊆ i)
-        → ⟦ restrict v i ⟧ j ≡ ⟦ v ⟧ j
-    restrict-eq_self v hi hj hij = rw (restrict_apply v hi hj, Set.inter-eq_left.1 hij)
-
-    pub restrict-empty : (v : VectorMeasure α M) → restrict v ∅ ≡ 𝟘
-    restrict-empty v =
-        ext λ j hj.
-          rw (restrict_apply v MeasurableSet.empty hj, Set.inter-empty j, empty v, zero_apply)
-
-    pub restrict-univ : (v : VectorMeasure α M) → restrict v Set.univ ≡ v
-    restrict-univ v = ext λ j hj. rw (restrict_apply v MeasurableSet.univ hj, Set.inter-univ j)
-
-    pub restrict-zero : {i : Set α} → restrict {mα = mα} {M = M} 𝟘 i ≡ 𝟘
-    restrict-zero {i} =
-        by_em (MeasurableSet i)
-          (λ hi. ext λ j hj. rw (restrict_apply 𝟘 hi hj, zero_apply, zero_apply))
-          (restrict-not_measurable 𝟘)
-
-    pub restrict-dirac :
-        {s : Set α} {x : α} {m : M} (hs : MeasurableSet s) ⦃dsx : Decidable (x ∈ᵖ s)⦄
-        → restrict (dirac x m) s ≡ (if x ∈ᵖ s then dirac x m else 𝟘)
-    unfolding DFunLike.coe dirac
-    restrict-dirac {s} {x} {m} hs =
-        by_em (x ∈ s)
-          (λ has. rw (ite-eq_left has {α = VectorMeasure α M}) (
-            ext λ t ht. rw (restrict_apply (dirac x m) hs ht) (
-              ite_congr ⦃dc = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
-                (simp
-                  (MeasurableSet.interᵖ ht hs, Set.mem-inter_iffᵖ, is_true has, eq-true ht, logicᵖ))
-                (λ _. refl) λ _. refl)))
-          λ has. rw (ite-eq_right has {α = VectorMeasure α M}) (
-            ext λ t ht. rw (restrict_apply (dirac x m) hs ht) (
-              ite-eq_right
-                (of_eq-false
-                  (simp (MeasurableSet.interᵖ ht hs, Set.mem-inter_iffᵖ, is_false has, and-false)))
-                {t = m}))
-
-    pub restrict-dirac_of_mem : {s : Set α} {x : α} {m : M} (hs : MeasurableSet s) (hx : x ∈ s)
-        → restrict (dirac x m) s ≡ dirac x m
-    restrict-dirac_of_mem hs hx =
-        rw (restrict-dirac hs ⦃dsx = Classical.prop_decidable _⦄, ite-eq_left hx)
-
-    pub restrict-dirac_of_not_mem :
-        {s : Set α} {x : α} {m : M} (hx : x ∉ s) → restrict (dirac x m) s ≡ 𝟘
-    restrict-dirac_of_not_mem {s} hx =
-        by_em (MeasurableSet s)
-          (λ hs.
-            restrict-dirac hs ⦃dsx = Classical.prop_decidable _⦄
-            ∙ ite-eq_right {h = Classical.prop_decidable _} hx)
-          (restrict-not_measurable _)
-
-    pub restrict-singleton :
-        (v : VectorMeasure α M) {a : α} → restrict v ｛ a ｝ˢ ≡ dirac a (⟦ v ⟧ ｛ a ｝ˢ)
-    restrict-singleton v {a} =
-        by_em (MeasurableSet ｛ a ｝ˢ)
-          (λ h. ext λ s hs. rw (restrict_apply _ h hs) (
-            by_em (a ∈ s) (λ ha. rw (Set.inter-singleton_of_mem ha, dirac_apply_of_mem hs ha))
-              λ ha. rw (Set.inter-singleton_of_not_mem ha, empty, dirac_apply_of_not_mem ha)))
-          λ h. rw (restrict-not_measurable _ h, not_measurable _ h, dirac-zero)
-
-    pub restrict-restrict :
-        (v : VectorMeasure α M) {s t : Set α} (hs : MeasurableSet s) (ht : MeasurableSet t)
-        → restrict (restrict v t) s ≡ restrict v (s ∩ t)
-    restrict-restrict v hs ht = ext λ u hu. rw (restrict_apply _ hs hu,
-        restrict_apply _ ht (MeasurableSet.inter hu hs),
-        restrict_apply _ (MeasurableSet.inter hs ht) hu, Set.inter_assoc)
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub restrict-map {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ (v : VectorMeasure α M)
-        {f : α → β} (hf : Measurable f) {s : Set β} (hs : MeasurableSet s)
-        → restrict (map v f) s ≡ map (restrict v (f ⁻¹' s)) f
-    unfolding Set Set.inter ◌∈ᵖ◌
-    restrict-map v hf {s} hs = ext λ t ht.
-        rw (restrict_apply _ hs ht, map_apply _ hf (MeasurableSet.inter ht hs), map_apply _ hf ht,
-            restrict_apply _ (Measurable.unfold hf s hs) (Measurable.unfold hf t ht))
-          refl
-
-    pub restrict-to_signed_measure :
-        ⦃mα : MeasurableSpace α⦄ {μ : Measure α} ⦃fmμ : IsFiniteMeasure μ⦄ {s : Set α}
-        (hs : MeasurableSet s)
-        → restrict (Measure.to_signed_measure μ) s
-          ≡ Measure.to_signed_measure (Measure.restrict μ s)
-    restrict-to_signed_measure hs = ext λ t ht. rw (restrict_apply _ hs ht,
-        Measure.to_signed_measure_apply_measurable (MeasurableSet.inter ht hs),
-        Measure.to_signed_measure_apply_measurable ht, measure_real-restrict_apply ht)
-
-    pub map-add {κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄ {M : Type μ}
-        ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃caM : ContinuousAdd M⦄
-        (v w : VectorMeasure α M) (f : α → β)
-        → map (v + w) f ≡ map v f + map w f
-    unfolding map
-    map-add {β} {M} v w f =
-        by_em (Measurable f)
-          (λ hf. ext λ i hi. rw (map_apply _ hf hi, add_apply {β = M}, add_apply {β = M},
-            map_apply {α = α} {β = β} {M = M} _ hf hi, map_apply {α = α} {β = β} {M = M} _ hf hi))
-          λ hf.
-            rw (dite-eq_right {h = _} hf {α = VectorMeasure β M},
-                dite-eq_right {h = _} hf {α = VectorMeasure β M},
-                dite-eq_right {h = _} hf {α = VectorMeasure β M})
-              (ext λ i _. rw (add_apply, zero_apply) (sym (add-zero 𝟘)))
-
-  mod _ {ℓ κ μ} {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃msβ : MeasurableSpace β⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃caM : ContinuousAdd M⦄ {α : Type μ}
-      ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄ (f : α → β) where
-    -- `map` as an additive monoid homomorphism.
-    unfoldable pub map_gm : VectorMeasure α M →+ VectorMeasure β M
-    map_gm = record {
-      to_zero_hom = record { to_fun = λ v. map v f; map_zero'' = in_eq (map-zero f) };
-      map_add'' = λ x x'. in_eq (map-add x x' f);
-    }
-
-    pub map_gm_apply : (v : VectorMeasure α M) → ⟦ map_gm ⟧ v ≡ map v f
-    unfolding DFunLike.coe map_gm
-    map_gm_apply v = refl
-
-  pub restrict-add {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄
-      ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ ⦃caM : ContinuousAdd M⦄
-      (v w : VectorMeasure α M) (i : Set α)
-      → restrict (v + w) i ≡ restrict v i + restrict w i
-  restrict-add v w i =
-      by_em (MeasurableSet i)
-        (λ hi. ext λ j hj. rw (add_apply, restrict_apply _ hi hj, restrict_apply _ hi hj,
-          restrict_apply _ hi hj, add_apply))
-        λ hi. rw (restrict-not_measurable _ hi, restrict-not_measurable _ hi,
-          restrict-not_measurable _ hi, add-zero)
-
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃caM : ContinuousAdd M⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃msα : MeasurableSpace α⦄
-      (i : Set α) where
-    -- `restrict` as an additive monoid homomorphism.
-    unfoldable pub restrict_gm : VectorMeasure α M →+ VectorMeasure α M
-    restrict_gm = record {
-      to_zero_hom = record { to_fun = λ v. restrict v i; map_zero'' = in_eq restrict-zero };
-      map_add'' = λ x x'. in_eq (restrict-add x x' i);
-    }
-
-    pub restrict_gm_apply : (v : VectorMeasure α M) → ⟦ restrict_gm ⟧ v ≡ restrict v i
-    unfolding DFunLike.coe restrict_gm
-    restrict_gm_apply v = refl
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    mod _ ⦃tM : TopologicalSpace M⦄ ⦃mM : AddCommMonoid M⦄ ⦃t2M : T2Space M⦄ ⦃caM : ContinuousAdd M⦄
-        {v : VectorMeasure α M} where
-      pub restrict-add-restrict-compl :
-          {i : Set α} (hi : MeasurableSet i) → restrict v i + restrict v (i ᶜ) ≡ v
-      restrict-add-restrict-compl hi = ext λ A hA. rw (add_apply, restrict_apply _ hi hA,
-          restrict_apply _ (MeasurableSet.compl hi) hA,
-          ← of_union (Disjoint.inter_left' A (Disjoint.inter_right' A Disjoint.compl_right))
-            (MeasurableSet.inter hA hi) (MeasurableSet.inter hA (MeasurableSet.compl hi)),
-          Set.inter-union-compl)
-
-      pub restrict-inter-add-sdiff : {s t : Set α} (hs : MeasurableSet s) (ht : MeasurableSet t)
-          → restrict v (s ∩ t) + restrict v (s ∖ t) ≡ restrict v s
-      restrict-inter-add-sdiff {s} {t} hs ht = ext λ u hu.
-          rw (add_apply _ _ _, restrict_apply _ (MeasurableSet.inter hs ht) hu,
-              restrict_apply _ (MeasurableSet.diff hs ht) hu, restrict_apply _ hs hu,
-              ← of_union
-                (Set.Disjoint.left.1 λ a h1 h2.
-                  ((Set.mem-sdiff a).0 ((Set.mem-inter_iff a u _).0 h2).1).1
-                    ((Set.mem-inter_iff a s t).0 ((Set.mem-inter_iff a u _).0 h1).1).1)
-                (MeasurableSet.inter hu (MeasurableSet.inter hs ht))
-                (MeasurableSet.inter hu (MeasurableSet.diff hs ht)))
-            (ap (λ z. ⟦ v ⟧ z)
-              (Set.ext λ y. dec_iff (
-                tauto
-                  (◌&◌ (enc_iff (Set.mem-union y (u ∩ (s ∩ t)) (u ∩ (s ∖ t)))) (
-                    ◌&◌ (enc_iff (Set.mem-inter_iff y u (s ∖ t))) (
-                      ◌&◌ (enc_iff (Set.mem-inter_iff y u s)) (
-                        ◌&◌ (enc_iff (Set.mem-sdiff {s = s} {t = t} y)) (
-                          ◌&◌ (enc_iff (Set.mem-inter_iff y u (s ∩ t)))
-                            (enc_iff (Set.mem-inter_iff y s t)))))))
-                  (reify prop) tt)))
-
-      pub restrict-union-add-inter : {s t : Set α} (hs : MeasurableSet s) (ht : MeasurableSet t)
-          → restrict v (s ∪ t) + restrict v (s ∩ t) ≡ restrict v s + restrict v t
-      restrict-union-add-inter {s} {t} hs ht =
-          rw (← restrict-inter-add-sdiff (MeasurableSet.union hs ht) ht,
-            Set.union-inter_cancel_right {α = α}, Set.union-sdiff_right {α = α},
-            ← restrict-inter-add-sdiff hs ht, add_comm (restrict v (s ∩ t) + restrict v (s ∖ t)),
-            ← add_assoc {G = VectorMeasure α M}, add_right_comm {G = VectorMeasure α M})
-
-      pub restrict-union :
-          {s t : Set α} (h : Disjoint s t) (hs : MeasurableSet s) (ht : MeasurableSet t)
-          → restrict v (s ∪ t) ≡ restrict v s + restrict v t
-      restrict-union h hs ht = rw (← restrict-union-add-inter hs ht,
-          Set.Disjoint.iff_inter-eq-empty.0 h, restrict-empty, add-zero)
-
-    mod _ ⦃gM : AddCommGroup M⦄ ⦃tM : TopologicalSpace M⦄ ⦃tagM : IsTopologicalAddGroup M⦄ where
-      pub restrict-neg : (v : VectorMeasure α M) (i : Set α) → restrict (- v) i ≡ - restrict v i
-      restrict-neg v i =
-          by_em (MeasurableSet i)
-            (λ hi.
-              ext λ j hj. rw (restrict_apply _ hi hj, neg_apply, neg_apply, restrict_apply _ hi hj))
-            λ hi. rw (restrict-not_measurable _ hi, restrict-not_measurable _ hi, neg-zero)
-
-      pub restrict-sub :
-          (v w : VectorMeasure α M) (i : Set α) → restrict (v - w) i ≡ restrict v i - restrict w i
-      restrict-sub v w i = rw (sub-eq-add-neg {G = VectorMeasure α M},
-          sub-eq-add-neg {G = VectorMeasure α M}, restrict-add, restrict-neg)
-
-  pub map-smul {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄
-      ⦃msβ : MeasurableSpace β⦄ {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃tM : TopologicalSpace M⦄ {R : Type ν} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
-      ⦃actRM : DistribMulAction R M⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄ {v : VectorMeasure α M}
-      {f : α → β} (c : R)
-      → map (c • v) f ≡ c • map v f
-  unfolding map
-  map-smul {f} c =
-      by_em (Measurable f)
-        (λ hf. ext λ i hi. rw (map_apply _ hf hi, smul_apply, smul_apply, map_apply _ hf hi))
-        λ hf.
-          rw (dite-eq_right {h = _} hf, dite-eq_right {h = _} hf)
-            let z : 𝟘 ≡ c • 𝟘 = ext λ i _. rw (smul_apply, zero_apply) (sym (smul-zero c)) in z
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub restrict-smul {κ μ} :
-        ⦃m : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃tM : TopologicalSpace M⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄
-        ⦃actRM : DistribMulAction R M⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄ {v : VectorMeasure α M}
-        {i : Set α} (c : R)
-        → restrict (c • v) i ≡ c • restrict v i
-    restrict-smul {M} {R} {v} {i} c =
-        by_em (MeasurableSet i)
-          (λ hi.
-            ext λ _ hj. simp (restrict_apply _ hi hj, smul_apply {M = R} {F = VectorMeasure α M} _))
-          λ hi.
-            rw (restrict-not_measurable (c • v) hi, restrict-not_measurable _ hi)
-              (ext λ _ _. simp (zero_apply {F = VectorMeasure α M} _,
-                smul_apply {M = R} {F = VectorMeasure α M} _, smul-zero {M = R} {A = M} _))
-
-    mod _ {κ μ ν} {β : Type κ} ⦃cβ : Coded β⦄ ⦃m : MeasurableSpace α⦄ ⦃msβ : MeasurableSpace β⦄
-        {M : Type μ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ {R : Type ν}
-        ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃modRM : Module R M⦄ ⦃ccsmRM : ContinuousConstSMul R M⦄
-        ⦃caM : ContinuousAdd M⦄ (f : α → β) where
-      -- `map` as a linear map.
-      unfoldable pub mapₗ : VectorMeasure α M →ₗ⟨ R ⟩ VectorMeasure β M
-      mapₗ = record {
-        to_add_hom = record { to_fun = λ v. map v f; map_add'' = λ x x'. in_eq (map-add x x' f) };
-        map_smul'' = unfold DFunLike.coe in in_all₂ λ x x'. in_eq (map-smul x);
-      }
-
-      pub mapₗ_apply : (v : VectorMeasure α M) → ⟦ mapₗ ⟧ v ≡ map v f
-      unfolding DFunLike.coe mapₗ
-      mapₗ_apply v = refl
-
-    mod _ {κ μ} ⦃m : MeasurableSpace α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃tM : TopologicalSpace M⦄ {R : Type μ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ ⦃modRM : Module R M⦄
-        ⦃ccsmRM : ContinuousConstSMul R M⦄ ⦃caM : ContinuousAdd M⦄ (i : Set α) where
-      -- `restrict` as a linear map.
-      unfoldable pub restrictₗ : VectorMeasure α M →ₗ⟨ R ⟩ VectorMeasure α M
-      restrictₗ = record {
-        to_add_hom = record {
-          to_fun = λ v. restrict v i;
-          map_add'' = λ x x'. in_eq (restrict-add x x' i);
-        };
-        map_smul'' = unfold DFunLike.coe in in_all₂ λ x x'. in_eq (restrict-smul x);
-      }
-
-      pub restrictₗ_apply : (v : VectorMeasure α M) → ⟦ restrictₗ ⟧ v ≡ restrict v i
-      unfolding DFunLike.coe restrictₗ
-      restrictₗ_apply v = refl
-
-    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ ⦃tM : TopologicalSpace M⦄ where
-      -- Restriction of a vector measure onto a sub-σ-algebra.
-      unfoldable pub trim :
-          {m n : MeasurableSpace α} (v : VectorMeasure α ⦃msα = n⦄ M) (hle : m ≤ n)
-          → VectorMeasure α ⦃msα = m⦄ M
-      trim {m} v hle = record {
-        measure_of' = λ i. ifᶜ MeasurableSetᵖ ⦃msα = m⦄ i then ⟦ v ⟧ i else 𝟘;
-        empty'' = rw (ite-eq_left (MeasurableSet.empty ⦃msα = m⦄)) (in_eq (empty ⦃m = _⦄ v));
-        not_measurable'' = λ i hi. in_eq (ite-eq_right {h = classical} hi {t = ⟦ v ⟧ i});
-        m_i_union'' =
-            unfold ◌≤ᵖ◌ in
-            λ f hf₁ hf₂.
-              let instance im = m in
-              rw
-                (fun_ext {B = λ _. M} {f = λ i. ifᶜ MeasurableSetᵖ (f i) then ⟦ v ⟧ (f i) else 𝟘}
-                    {g = λ i. ⟦ v ⟧ (f i)} λ k. ite-eq_left {h = classical} (hf₁ k) {e = 𝟘},
-                  ite-eq_left {h = classical} (MeasurableSet.i_union hf₁) {t = ⟦ v ⟧ (⋃ f)} {e = 𝟘})
-                (m-i_union ⦃m = _⦄ v (λ k. hle ⬝ f k ⬝ hf₁ k) hf₂);
-      }
-
-      pub trim_apply :
-          {m n : MeasurableSpace α} (v : VectorMeasure α ⦃msα = n⦄ M) (hle : m ≤ n) (i : Set α)
-          → (trim v hle).measure_of' i ≡ (ifᶜ MeasurableSetᵖ⟬ m ⟭ i then ⟦ v ⟧ i else 𝟘)
-      unfolding trim
-      trim_apply v hle i = refl
-
-      pub trim-eq_self : ⦃n : MeasurableSpace α⦄ {v : VectorMeasure α M} → trim v le_rfl ≡ v
-      unfolding DFunLike.coe trim
-      trim-eq_self = ext λ i hi. ite-eq_left hi {e = 𝟘}
-
-    mod _ {κ} {m : MeasurableSpace α} {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-        ⦃tM : TopologicalSpace M⦄ {n : MeasurableSpace α} where
-      pub zero-trim : (hle : m ≤ n) → trim {M = M} 𝟘 hle ≡ 𝟘
-      unfolding DFunLike.coe trim
-      zero-trim hle = ext ⦃m = _⦄ λ i hi. ite-eq_left hi {e = 𝟘}
-
-      pub trim-MeasurableSet-eq :
-          {v : VectorMeasure α ⦃msα = n⦄ M} (hle : m ≤ n) {i : Set α} (hi : MeasurableSet⟬ m ⟭ i)
-          → ⟦ trim v hle ⟧ i ≡ ⟦ v ⟧ i
-      unfolding DFunLike.coe trim
-      trim-MeasurableSet-eq hle hi = ite-eq_left hi {e = 𝟘}
-
-      pub restrict-trim :
-          {v : VectorMeasure α ⦃msα = n⦄ M} (hle : m ≤ n) {i : Set α} (hi : MeasurableSet⟬ m ⟭ i)
-          → restrict (trim v hle) i ≡ trim (restrict v i) hle
-      unfolding ◌≤ᵖ◌
-      restrict-trim hle {i} hi = ext ⦃m = _⦄ λ j hj. rw (restrict_apply ⦃mα = m⦄ _ hi hj,
-          trim-MeasurableSet-eq hle hj, restrict_apply ⦃mα = _⦄ _ (hle ⬝ i ⬝ hi) (hle ⬝ j ⬝ hj),
-          trim-MeasurableSet-eq hle (MeasurableSet.inter ⦃m = _⦄ hj hi))
-
--- ── rulesets
-pub ruleset simps = (Measure.to_enn_real_vector_measure_apply, VectorMeasure.restrict-zero,
-    VectorMeasure.restrict-add, VectorMeasure.restrict_gm_apply, VectorMeasure.map-zero,
-    VectorMeasure.map_gm_apply, VectorMeasure.map_range-smul, VectorMeasure.map_range-add,
-    Measure.to_signed_measure-smul, Measure.to_enn_real_vector_measure-ennreal_to_measure,
-    VectorMeasure.ennreal_to_measure-to_enn_real_vector_measure,
-    VectorMeasure.equiv_measure_symm_apply, VectorMeasure.map_range-zero,
-    VectorMeasure.restrict_apply_univ, VectorMeasure.map_range_apply, VectorMeasure.trim_apply,
-    VectorMeasure.restrict-add-restrict-compl, Measure.to_enn_real_vector_measure-zero,
-    VectorMeasure.zero-trim, VectorMeasure.map-id,
-    Measure.to_signed_measure-eq-to_signed_measure_iff, VectorMeasure.ennreal_to_measure-zero,
-    VectorMeasure.restrict-neg, VectorMeasure.map-smul, VectorMeasure.restrict-empty,
-    Measure.to_signed_measure-add, VectorMeasure.restrict-smul, VectorMeasure.restrict-sub,
-    VectorMeasure.equiv_measure_apply, Measure.to_signed_measure-zero, VectorMeasure.map_range-id,
-    VectorMeasure.restrict-univ, Measure.to_signed_measure_apply,
-    VectorMeasure.restrict-dirac_of_not_mem, VectorMeasure.restrict-dirac_of_mem,
-    VectorMeasure.restrictₗ_apply, VectorMeasure.restrict-singleton, VectorMeasure.mapₗ_apply,
-    Measure.to_enn_real_vector_measure-add)
+    pub to_signed_measure-le-to_signed_measure_iff :
+        (ν : Measure α) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+        → to_signed_measure μ ≤ to_signed_measure ν ↔ μ ≤ ν
+    to_signed_measure-le-to_signed_measure_iff ν = Iff.trans VectorMeasure.le_iff (
+        Iff.trans
+          (Π_congr λ s. Π_congr λ hs.
+            rw (to_signed_measure_apply_measurable hs, to_signed_measure_apply_measurable hs,
+                real_def, real_def)
+              (EnnReal.to_real-le-to_real (measure-ne-top μ s) (measure-ne-top ν s)))
+          (Iff.symm le_iff))

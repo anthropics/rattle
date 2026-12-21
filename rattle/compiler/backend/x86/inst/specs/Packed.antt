@@ -1,126 +1,100 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Operations on the lanes of vector registers, by the model's functions. A lane of width w has `bits w` bits.
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌/◌, ◌^◌
-from Rattle.machine.specs.Sizes use format, width
-from Rattle.x64.specs.Floats use across, converted, float_lanes, ints_to, to_ints
-unfoldable pub from Rattle.x64.specs.Floats use float_lane, fused_lanes
-from Rattle.x64.specs.Shuffles use align_fn, broadcast_val, bytes_fn, distance_fn, pair_sum_fn
-use Rattle.x64.specs.Syntax as X
-from Rattle.x64.types use
-    ShiftOp, vector-LaneOp as LaneOp, vector-PackedOp as PackedOp, vector-Whole as Whole
-from RattleIeee.Float use binary32, binary64
-from RattleLemmas.Lanes use lanewise, map_lanes
-from RattleLemmas.Widths use Width, bits, bytes
-from RattleLemmas.Words use twice
-from X86.Arith.Lanes use blockBits, mapLanes, zipLanes
-from X86.Arith.Packed use IntPredicate-holds, PackedOp-apply, PackedUnaryOp-apply, filled
-from X86.Arith.Scalar use ShiftOp-apply, Sign-extend
-from X86.Arith.Shuffle use packBlock, unpackBlock
-from X86.Base.Bits use Bits, lane, ofLanes, ofNat, toNat
-from X86.Insn.Simd.VecOperand use VecFn
-from X86.Syntax.General use Sign
-from X86.Syntax.Operand use Half, Length
-from X86.Syntax.Simd use IntPredicate, PackSize, PmaddOp
-from std.Bool use Bool, false, true
+-- Operands as the places of a row.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
+from Rattle.x64.specs.State use isa
+from Rattle.x64.types use Imm, Mem-Type as Mem, Narrow, Rel, Rm, Xm
+from RattleIeee.Float use Format
+from RattleIntegers.Integer use ℤ
+from RattleLanguage.Options use only_if, ◌>>=◌
+from RattleLemmas.Instructions use
+    Destination, MicroOp, Outcome, Source, address_of, gives, gpr, mem, reading2, to_gpr, to_mem,
+    vec, whole
+from RattleLemmas.Widths use Width, bytes, of_ℤ, w16, w32, w64, w8, width_of
+from RattleLemmas.Words use replace_low
+from native.Bool use ltb
+from std.List use [], ◌∷◌
 
-abbrev pub sign : Bool → Sign
-sign true = Sign.signed
-sign false = Sign.unsigned
+abbrev pub Src : Type 0
+Src = Source isa
 
-abbrev pub lane_shift : ShiftOp → X.ShiftOp
-lane_shift ShiftOp.Rol = X.ShiftOp.rol
-lane_shift ShiftOp.Shl = X.ShiftOp.shl
-lane_shift ShiftOp.Shr = X.ShiftOp.shr
-lane_shift ShiftOp.Sar = X.ShiftOp.sar
+abbrev pub Dst : Type 0
+Dst = Destination isa
 
-abbrev pub binary_fn : X.PackedOp → ℕ → VecFn
-binary_fn op k = λ _ _. zipLanes k λ a b. PackedOp-apply a b op
+abbrev pub Result : Type 0
+Result = Outcome isa
 
-abbrev pub unary_fn : X.PackedUnaryOp → ℕ → VecFn
-unary_fn op k = λ _ _ _. mapLanes k λ a. PackedUnaryOp-apply a op
+abbrev pub Micro : Type 0
+Micro = MicroOp isa
 
-abbrev pub test_fn : IntPredicate → ℕ → VecFn
-test_fn t k = λ _ _. zipLanes k λ a b. filled k (IntPredicate-holds a b t)
+abbrev pub rax : ℕ
+rax = 0
 
-abbrev pub unpack_fn : Half → ℕ → VecFn
-unpack_fn h k = λ n _. zipLanes (blockBits n) (unpackBlock h k)
+abbrev pub rcx : ℕ
+rcx = 1
 
-abbrev pub pack_fn : Sign → PackSize → VecFn
-pack_fn g z = λ n _. zipLanes (blockBits n) (packBlock g z)
+abbrev pub rdx : ℕ
+rdx = 2
 
--- n bits: the lowest lanes of u bits of x, each at v bits
-abbrev pub widened : {m : ℕ} (n : ℕ) → Sign → (u v : ℕ) → Bits m → Bits n
-widened n g u v x = ofLanes n v λ i. Sign-extend v (lane x u i) g
+abbrev pub rsi : ℕ
+rsi = 6
 
-abbrev pub lane_fn : LaneOp → Width → VecFn
-lane_fn LaneOp.Add w = binary_fn X.PackedOp.padd (bits w)
-lane_fn LaneOp.Sub w = binary_fn X.PackedOp.psub (bits w)
-lane_fn LaneOp.Mul w = binary_fn X.PackedOp.pmull (bits w)
-lane_fn LaneOp.Eq w = test_fn IntPredicate.equal (bits w)
-lane_fn LaneOp.Gt w = test_fn IntPredicate.greater (bits w)
-lane_fn LaneOp.MinSigned w = binary_fn (X.PackedOp.pmin Sign.signed) (bits w)
-lane_fn LaneOp.MaxSigned w = binary_fn (X.PackedOp.pmax Sign.signed) (bits w)
-lane_fn LaneOp.MinUnsigned w = binary_fn (X.PackedOp.pmin Sign.unsigned) (bits w)
-lane_fn LaneOp.MaxUnsigned w = binary_fn (X.PackedOp.pmax Sign.unsigned) (bits w)
-lane_fn LaneOp.UnpackLow w = unpack_fn Half.low (bits w)
-lane_fn LaneOp.UnpackHigh w = unpack_fn Half.high (bits w)
-lane_fn LaneOp.AddClamped w = binary_fn (X.PackedOp.padds Sign.unsigned) (bits w)
-lane_fn LaneOp.SubClamped w = binary_fn (X.PackedOp.psubs Sign.unsigned) (bits w)
-lane_fn LaneOp.AddClampedSigned w = binary_fn (X.PackedOp.padds Sign.signed) (bits w)
-lane_fn LaneOp.SubClampedSigned w = binary_fn (X.PackedOp.psubs Sign.signed) (bits w)
-lane_fn LaneOp.Magnitude w = unary_fn X.PackedUnaryOp.pabs (bits w)
-lane_fn LaneOp.Extend w = λ n _ _. widened n Sign.signed (bits w) (bits (twice w))
+abbrev pub rdi : ℕ
+rdi = 7
 
-abbrev pub on128 : VecFn → ℕ → ℕ → ℕ
-on128 f a b = toNat (f 128 (ofNat 128 0) (ofNat 128 a) (ofNat 128 b))
+abbrev pub narrow : Narrow → Width
+narrow Narrow.N8 = w8
+narrow Narrow.N16 = w16
 
-unfoldable pub lane_val : LaneOp → Width → ℕ → ℕ → ℕ
-lane_val op w = on128 (lane_fn op w)
+abbrev pub imm_width : Imm → Width
+imm_width (Imm.I8 _) = w8
+imm_width (Imm.I16 _) = w16
+imm_width (Imm.I32 _) = w32
+imm_width (Imm.I64 _) = w64
 
-unfoldable pub packed_val : PackedOp → ℕ → ℕ → ℕ
-packed_val PackedOp.Andps = on128 (binary_fn X.PackedOp.pand 32)
-packed_val PackedOp.Andnps = on128 (binary_fn X.PackedOp.pandn 32)
-packed_val PackedOp.Orps = on128 (binary_fn X.PackedOp.por 32)
-packed_val PackedOp.Xorps = on128 (binary_fn X.PackedOp.pxor 32)
-packed_val PackedOp.Packsswb = on128 (pack_fn Sign.signed PackSize.wb)
-packed_val PackedOp.Packssdw = on128 (pack_fn Sign.signed PackSize.dw)
-packed_val PackedOp.Packuswb = on128 (pack_fn Sign.unsigned PackSize.wb)
-packed_val PackedOp.Packusdw = on128 (pack_fn Sign.unsigned PackSize.dw)
-packed_val PackedOp.Pshufb = on128 bytes_fn
-packed_val PackedOp.Pmulhuw = on128 (binary_fn (X.PackedOp.pmulh Sign.unsigned) 16)
-packed_val PackedOp.Pmulhw = on128 (binary_fn (X.PackedOp.pmulh Sign.signed) 16)
-packed_val PackedOp.Pmuludq = on128 (binary_fn (X.PackedOp.pmuldq Sign.unsigned) 64)
-packed_val PackedOp.Pmuldq = on128 (binary_fn (X.PackedOp.pmuldq Sign.signed) 64)
-packed_val PackedOp.Pmaddwd = on128 (pair_sum_fn PmaddOp.pmaddwd)
-packed_val PackedOp.Pmaddubsw = on128 (pair_sum_fn PmaddOp.pmaddubsw)
-packed_val PackedOp.Psadbw = on128 distance_fn
-packed_val PackedOp.Cvtdq2ps = λ _. converted (ints_to binary32) 4
-packed_val PackedOp.Cvttps2dq = λ _. converted (to_ints binary32) 4
-packed_val PackedOp.Cvtps2pd = λ _. converted (across binary64) 2
-packed_val PackedOp.Cvtpd2ps = λ _. converted (across binary32) 2
-packed_val PackedOp.Cvtdq2pd = λ _. converted (ints_to binary64) 2
-packed_val PackedOp.Cvttpd2dq = λ _. converted (to_ints binary64) 2
+abbrev pub imm_val : Imm → ℕ
+imm_val (Imm.I8 n) = n
+imm_val (Imm.I16 n) = n
+imm_val (Imm.I32 n) = n
+imm_val (Imm.I64 z) = of_ℤ w64 z % 2 ^ 64
 
-unfoldable pub align_val : ℕ → ℕ → ℕ → ℕ
-align_val n = on128 (align_fn n)
+abbrev pub distance : Rel → ℤ
+distance (Rel.Short z) = z
+distance (Rel.Near z) = z
 
--- A count is not masked.
-unfoldable pub shift_by : ShiftOp → Width → ℕ → ℕ → ℕ
-shift_by op w x count = toNat (ShiftOp-apply (ofNat (bits w) x) count (lane_shift op))
+-- What a place that held a holds after a write of v: under 32 bits the rest stays.
+abbrev pub put : Width → ℕ → ℕ → ℕ
+put w8 a v = replace_low w8 a v
+put w16 a v = replace_low w16 a v
+put _ a v = v
 
-abbrev pub whole_val : Whole → ℕ → ℕ → ℕ
-whole_val (Whole.Lanes op w) = lane_val op (width w)
-whole_val (Whole.Floats op t) = float_lanes 16 op (format t)
-whole_val (Whole.Packed op) = packed_val op
-whole_val (Whole.Align n) = align_val n
-whole_val (Whole.ShiftBy op w) = lanewise 16 (width w) (shift_by op (width w))
-whole_val (Whole.Spread w) = λ _. broadcast_val Length.v128 (width w)
-whole_val (Whole.ShiftAll op w) =
-    λ a b. map_lanes 16 (width w) (λ x. shift_by op (width w) x (b % 2 ^ 64)) a
+abbrev pub rm : Width → Rm → Src
+rm w (Rm.Reg r) = gpr r.n
+rm w (Rm.Mem m) = mem m (bytes w)
 
--- the lanes of width w of n bytes, each brought to the width v
-unfoldable pub grown : ℕ → Bool → Width → Width → ℕ → ℕ
-grown n signed w v a =
-    toNat (widened (n / bytes w * bits v) (sign signed) (bits w) (bits v) (ofNat (8 * n) a))
+abbrev pub to_rm : Width → Rm → Dst
+to_rm w (Rm.Reg r) = to_gpr r.n
+to_rm w (Rm.Mem m) = to_mem m (bytes w)
+
+abbrev pub xm_of : Width → Xm → Src
+xm_of w (Xm.Xmm x) = vec x.n
+xm_of w (Xm.Mem m) = mem m (bytes w)
+
+abbrev pub xm : Format → Xm → Src
+xm t = xm_of (width_of t)
+
+abbrev pub ym : Xm → Src
+ym (Xm.Xmm x) = whole x.n 32
+ym (Xm.Mem m) = mem m 32
+
+-- Moves of n bytes that do not reach the end of the address space, so that neighbors do not wrap.
+abbrev pub fetched : ℕ → Mem → Dst → Micro
+fetched n m d =
+    reading2 (address_of m) (mem m n) [ d ]
+      λ p a f. only_if (ltb (p + n) (2 ^ 64)) a >>= λ v. gives v f
+
+abbrev pub stored : ℕ → Src → Mem → Micro
+stored n x m =
+    reading2 (address_of m) x [ to_mem m n ]
+      λ p a f. only_if (ltb (p + n) (2 ^ 64)) a >>= λ v. gives v f

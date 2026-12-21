@@ -1,260 +1,154 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What each of MIR's memory operations does, in terms of looking up blocks.
+-- Functions' statements compose: together they cover a whole thread, with no call left assumed.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌<◌
-from RattleLanguage.Bytes use Bytes, from_offset, is_inside, overlap, overwrite, range
-from RattleLanguage.MemoryOp use free_stack, load, store
-from RattleLanguage.Options use any, repeat
-from RattleLanguage.Target use x86_64
-from RattleLanguage.Value use BlockId, Pointer, uninit
-from RattleMemory.Memory use
-    Block, Memory, access, block_id, deallocate, is_stack, load_bytes, new_block, pages,
-    perform_memory, store_bytes, write_block
-from RattleMemory.Proofs.Memory use IfDone
-from RattleMemory.Result use Result, done, impossible, require, ◌>>=◌, ◌>>◌
-from native.Bool use eqb
-from native.List use get_elem?, length, set
-from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from Prim.Native.Nat use ℕ, ◌≤◌
+from RattleDenotation.Intrinsics use waiting
+from RattleFunction.Function use BothMoved, CallSite, Implements, IsEntry, IsExit, Simulation
+from RattleFunction.Processor use Processor, Setting
+from RattleFunction.Simulation use
+    Reaches, State, Synchronizes, aborts, arrives, assumes, by_atomic, by_cache, by_finding,
+    by_instruction, by_memory, by_routine, by_step, faults, panics, synchronizes
+from RattleLanguage.Syntax use FunctionId
+from RattleMachine.Proofs.Progress use finishes
+from RattleTrees.Proofs.Tree use again
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, none-ne-some, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, ◌≡◌
 
-pub when_done : {A : Type 0} (P : A → Type 0) (result : Result A) {a : A}
-    → result ≡ done a
-    → IfDone result P
-    → P a
-when_done P _ went = subst (λ it. IfDone it P) went
+mod _ {processor : Processor} {setting : Setting} where
+  pub synchronizes_counts : {now later : State processor}
+      → Synchronizes processor setting now later
+      → (later.steps ≡ now.steps) × (later.instructions ≡ now.instructions)
+  synchronizes_counts (synchronizes _ _ _ _) = (refl, refl)
 
-pub by_test : {Goal : Type 0} (test : Bool) → (test ≡ true → Goal) → (test ≡ false → Goal) → Goal
-by_test true holds _ = holds refl
-by_test false _ otherwise = otherwise refl
+  mod _ {First Second : State processor → Type 0} (m n : ℕ)
+      (rest : (middle : State processor)
+        → m ≤ middle.steps
+        → n ≤ middle.instructions
+        → First middle
+        → Reaches processor setting Second middle) where
+    -- One stretch after another. The counts of moves never fall.
+    pub reaches_then : {now : State processor}
+        → Reaches processor setting First now
+        → m ≤ now.steps
+        → n ≤ now.instructions
+        → Reaches processor setting Second now
+    reaches_then {now} (arrives goal) a b = rest now a b goal
+    reaches_then (faults has_faulted) _ _ = faults has_faulted
+    reaches_then (panics is_at why) _ _ = panics is_at why
+    reaches_then (aborts is_at why) _ _ = aborts is_at why
+    reaches_then (assumes next) a b = assumes λ holds. reaches_then (next holds) a b
+    reaches_then (by_instruction safe next) a b =
+        by_instruction safe λ cpu went. reaches_then (next cpu went) a omega
+    reaches_then (by_cache depth is_word has_frame chosen safe next) a b =
+        by_cache depth is_word has_frame chosen safe
+          λ tables cpu others went. reaches_then (next tables cpu others went) a omega
+    reaches_then (by_step move next) a b = by_step move (reaches_then next omega b)
+    reaches_then (by_memory is_at choice is_local possible next) a b =
+        by_memory is_at choice is_local possible
+          λ skipped answer memory went. reaches_then (next skipped answer memory went) omega b
+    reaches_then (by_finding finds in_sync next) a b =
+        by_finding finds in_sync λ later provenance synced is_public.
+          let same = synchronizes_counts synced in
+          reaches_then (next later provenance synced is_public) (omega same.0) (omega same.1)
+    reaches_then (by_atomic is_at in_sync safe next) a b =
+        by_atomic is_at in_sync safe λ before after thread memory cpu first performed went second.
+          let one = synchronizes_counts first in
+          let two = synchronizes_counts second in
+          reaches_then (next before after thread memory cpu first performed went second)
+            (omega (one.0, two.0)) (omega (one.1, two.1))
+    reaches_then (by_routine is_at routine is_call next) a b =
+        by_routine is_at routine is_call
+          λ answer later is_return. reaches_then (next answer later is_return) omega b
 
-pub by_equality : {Goal : Type 0} (a b : ℕ) → (a ≡ b → Goal) → (¬ (a ≡ b) → Goal) → Goal
-by_equality a b same different =
-    by_test (eqb a b) (λ test. same (grind_qf only test)) λ test. different (grind_qf only test)
+-- A `Simulation` that follows each call into the callee.
+pub record WholeSimulation (processor : Processor) (setting : Setting) (start : State processor)
+    (Done : State processor → Type 0) : Type 1 where
+  pub Invariant : State processor → Type 0
+  pub at_start : Invariant start
+  pub is_kept : (now : State processor)
+      → Invariant now
+      → Reaches processor setting
+          (λ next. Done next ⊎ (BothMoved processor setting now next × Invariant next))
+          now
 
-mod _ {A : Type 0} where
-  pub any_at : (test : A → Bool) (list : List A) (index : ℕ) (a : A)
-      → get_elem? list index ≡ some a
-      → test a ≡ true
-      → any test list ≡ true
-  any_at _ [] _ a found _ = absurd (none-ne-some a found)
-  any_at test (first ∷ rest) zero a found passes = grind_qf
-  any_at test (first ∷ rest) (suc index) a found passes =
-      grind_qf only (any_at test rest index a found passes)
+mod _ {processor : Processor} {setting : Setting}
+    (each : (id : FunctionId) → Implements processor setting id) where
+  record Activation : Type 0 where
+    site : CallSite
+    start : State processor
+    is_entry : IsEntry processor setting site start
 
-  pub any_found : (test : A → Bool) (list : List A)
-      → any test list ≡ true
-      → (index : ℕ) × (a : A) × (get_elem? list index ≡ some a) × (test a ≡ true)
-  any_found _ [] never = absurd (false≢true never)
-  any_found test (first ∷ rest) passes =
-      by_test (test first) (λ here. (0, first, refl, here))
-        λ not_here.
-          let later = any_found test rest (grind_qf only (passes, not_here)) in
-          (suc later.0, later.1, later.2, later.3)
+  abbrev Exits : Activation → State processor → Type 0
+  Exits it = IsExit processor setting it.site it.start
 
-  get_set_same : (list : List A) (index : ℕ) (old new : A)
-      → get_elem? list index ≡ some old
-      → get_elem? (set list index new) index ≡ some new
-  get_set_same [] _ old _ found = absurd (none-ne-some old found)
-  get_set_same (_ ∷ _) zero _ _ _ = refl
-  get_set_same (_ ∷ rest) (suc index) old new found = get_set_same rest index old new found
+  abbrev proof_of : (it : Activation) → Simulation processor setting it.start (Exits it)
+  proof_of it = each _ it.site it.start refl it.is_entry
 
-  get_set_other : (list : List A) (index other : ℕ) (new : A)
-      → ¬ (other ≡ index)
-      → get_elem? (set list index new) other ≡ get_elem? list other
-  get_set_other [] _ _ _ _ = refl
-  get_set_other (_ ∷ _) zero zero _ differs = absurd (differs refl)
-  get_set_other (_ ∷ _) zero (suc _) _ _ = refl
-  get_set_other (_ ∷ _) (suc _) zero _ _ = refl
-  get_set_other (_ ∷ rest) (suc index) (suc other) new differs =
-      get_set_other rest index other new λ same. differs (ap suc same)
+  mod _ (Done : State processor → Type 0) where
+    -- The calls under way, each waiting for the one inside it.
+    data CallStack : (innermost : Activation) → Type 0 where
+      outermost :
+          {it : Activation} → ((now : State processor) → Exits it now → Done now) → CallStack it
+      called_by : {it : Activation} (caller : Activation)
+          → CallStack caller
+          → ((now : State processor) → Exits it now → (proof_of caller).Invariant now)
+          → CallStack it
 
-  get_last : (list : List A) (new : A) → get_elem? (list ++ [ new ]) (length list) ≡ some new
-  get_last [] _ = refl
-  get_last (_ ∷ rest) new = get_last rest new
+    abbrev InSomeCall : State processor → Type 0
+    InSomeCall now = (it : Activation) × CallStack it × (proof_of it).Invariant now
 
-  get_before_last : (list : List A) (new : A) (other : ℕ)
-      → ¬ (other ≡ length list)
-      → get_elem? (list ++ [ new ]) other ≡ get_elem? list other
-  get_before_last [] _ zero differs = absurd (differs refl)
-  get_before_last [] _ (suc _) _ = refl
-  get_before_last (_ ∷ _) _ zero _ = refl
-  get_before_last (_ ∷ rest) new (suc other) differs =
-      get_before_last rest new other λ same. differs (ap suc same)
+    mod _ (origin : State processor) where
+      abbrev GoesOn : State processor → Type 0
+      GoesOn now =
+          origin.steps ≤ now.steps
+          → origin.instructions ≤ now.instructions
+          → Reaches processor setting
+              (λ next. Done next ⊎ (BothMoved processor setting origin next × InSomeCall next)) now
 
-  get_past : (list more : List A) → get_elem? list (length (list ++ more)) ≡ none
-  get_past [] _ = refl
-  get_past (_ ∷ rest) more = get_past rest more
+      within_call : (it : Activation)
+          → CallStack it
+          → (on_exit : (now : State processor) → Exits it now → GoesOn now) (now : State processor)
+          → (proof_of it).Invariant now
+          → GoesOn now
+      within_call it waiting on_exit now holds a b =
+          reaches_then now.steps now.instructions
+            (λ middle c d. elim [
+              | inl exits ↦ on_exit middle exits omega omega
+              | inr (moved, inl again) ↦
+                  arrives (inr ((omega moved.0, omega moved.1), (it, waiting, again)))
+              | inr (moved, inr (site, is_entry, resumes)) ↦
+                  let inner : Activation = record {
+                    site = site;
+                    start = middle;
+                    is_entry = is_entry;
+                  } in
+                  arrives (
+                    inr ((omega moved.0, omega moved.1), (inner, called_by it waiting resumes,
+                      (proof_of inner).at_start)))
+            ])
+            ((proof_of it).is_kept now holds) omega omega
 
-  get_repeated : (count : ℕ) (filler : A) (index : ℕ)
-      → (get_elem? (repeat count filler) index ≡ none)
-        ⊎ (get_elem? (repeat count filler) index ≡ some filler)
-  get_repeated zero _ _ = inl refl
-  get_repeated (suc _) _ zero = inr refl
-  get_repeated (suc count) filler (suc index) = get_repeated count filler index
+      goes_on : (it : Activation)
+          → CallStack it
+          → (now : State processor) → (proof_of it).Invariant now
+          → GoesOn now
+      goes_on it (outermost finishes) =
+          within_call it (outermost finishes) λ now exits _ _. arrives (inl (finishes now exits))
+      goes_on it (called_by caller waiting resumes) =
+          within_call it (called_by caller waiting resumes)
+            λ now exits. goes_on caller waiting now (resumes now exits)
 
-  get_padded : (list : List A) (count : ℕ) (filler : A) (index : ℕ)
-      → (get_elem? (list ++ repeat count filler) index ≡ get_elem? list index)
-        ⊎ ((get_elem? list index ≡ none)
-            × (get_elem? (list ++ repeat count filler) index ≡ some filler))
-  get_padded [] count filler index = elim (get_repeated count filler index) [
-    | inl past ↦ inl past
-    | inr inside ↦ inr (refl, inside)
-  ]
-  get_padded (_ ∷ _) _ _ zero = inl refl
-  get_padded (_ ∷ rest) count filler (suc index) = get_padded rest count filler index
-
--- What stands for a block that another thread has made.
-abbrev pub unknown_block : Block
-unknown_block = record (new_block pages (range 0 0) λ _. uninit) { live = false }
-
--- One block is made or replaced.
-pub record Changes (memory : Memory) (id : BlockId) (block : Block) (after : Memory) : Type 0 where
-  pub here : get_elem? after id ≡ some block
-  pub elsewhere : (other : BlockId)
-      → ¬ (other ≡ id)
-      → (get_elem? after other ≡ get_elem? memory other)
-        ⊎ ((get_elem? memory other ≡ none) × (get_elem? after other ≡ some unknown_block))
-
-pub set_changes : (memory : Memory) (id : BlockId) (old new : Block)
-    → get_elem? memory id ≡ some old
-    → Changes memory id new (set memory id new)
-set_changes memory id old new found = record {
-  here = get_set_same memory id old new found;
-  elsewhere = λ other differs. inl (get_set_other memory id other new differs);
-}
-
-pub append_changes : (memory : Memory) (skipped : ℕ) (new : Block)
-    → let padded = memory ++ repeat skipped unknown_block in
-      (get_elem? memory (length padded) ≡ none)
-      × Changes memory (length padded) new (padded ++ [ new ])
-append_changes memory skipped new =
-    let padded = memory ++ repeat skipped unknown_block in
-    (get_past memory (repeat skipped unknown_block),
+  -- Recursion and calls through pointers need nothing more.
+  pub functions_compose : (site : CallSite) (start : State processor)
+      → IsEntry processor setting site start
+      → WholeSimulation processor setting start (IsExit processor setting site start)
+  functions_compose site start is_entry =
+      let first : Activation = record { site = site; start = start; is_entry = is_entry } in
       record {
-        here = get_last padded new;
-        elsewhere = λ other differs.
-            let same = get_before_last padded new other differs in
-            elim (get_padded memory skipped unknown_block other) [
-              | inl old ↦ inl (same ∙ old)
-              | inr (missing, filler) ↦ inr (missing, same ∙ filler)
-            ];
-      })
-
--- The pointer reaches these bytes of this block.
-abbrev pub PointsInto : Memory → Pointer → (size : ℕ) → BlockId × Block → Type 0
-PointsInto memory pointer size found =
-    (block_id pointer ≡ some found.0)
-    × (get_elem? memory found.0 ≡ some found.1)
-    × (found.1.live && is_inside (range pointer.address size) found.1.addresses ≡ true)
-    × (any (overlap (range pointer.address size)) found.1.holes ≡ false)
-
-mod _ (memory : Memory) (pointer : Pointer) (size : ℕ) where
-  access_reaches : IfDone (access memory pointer size) (PointsInto memory pointer size)
-  access_reaches = grind_qf
-
-  after_access : {A : Type 0} (next : BlockId × Block → Result A) (P : BlockId → Block → A → Type 0)
-      → ((id : BlockId) (block : Block) → IfDone (next (id, block)) (P id block))
-      → (first : Result (BlockId × Block)) → IfDone first (PointsInto memory pointer size)
-      → IfDone (first >>= next) λ a.
-        (id : BlockId) × (block : Block) × PointsInto memory pointer size (id, block) × P id block a
-  after_access {A} next P rest (done (id, block)) reaches =
-      finish (next (id, block)) (rest id block)
-    where
-      finish : (last : Result A)
-          → IfDone last (P id block)
-          → IfDone last λ a.
-            (id : BlockId) × (block : Block) × PointsInto memory pointer size (id, block)
-            × P id block a
-      finish (done _) holds = (id, block, reaches, holds)
-      finish _ _ = tt
-  after_access _ _ _ _ _ = tt
-
-  when_aligned : {A : Type 0} (P : A → Type 0) (is_aligned is_empty : Bool) (empty rest : Result A)
-      → is_empty ≡ false
-      → IfDone rest P
-      → IfDone (require is_aligned >> cond is_empty empty rest) P
-  when_aligned _ false _ _ _ _ _ = tt
-  when_aligned _ true false _ _ _ holds = holds
-  when_aligned _ true true _ _ never _ = absurd (false≢true (sym never))
-
-  when_allowed : (is_allowed : Bool) (after : Memory)
-      → IfDone (require is_allowed >> done after) λ it. after ≡ it
-  when_allowed true _ = refl
-  when_allowed false _ = tt
-
-  pub load_reads : (align : ℕ) (loaded : Bytes)
-      → 0 < size
-      → load_bytes memory pointer size align ≡ done loaded
-      → (id : BlockId) × (block : Block) × PointsInto memory pointer size (id, block)
-        × (overwrite (range 0 size) (from_offset pointer.address block.contents) (λ _. uninit)
-            ≡ loaded)
-  load_reads align loaded is_positive went =
-      let P : BlockId → Block → Bytes → Type 0 = λ _ block it.
-        overwrite (range 0 size) (from_offset pointer.address block.contents) (λ _. uninit) ≡ it in
-      let Q : Bytes → Type 0 = λ it.
-        (id : BlockId) × (block : Block) × PointsInto memory pointer size (id, block)
-        × P id block it in
-      let next : BlockId × Block → Result Bytes = λ found.
-        done
-          (overwrite (range 0 size) (from_offset pointer.address found.1.contents) λ _. uninit) in
-      when_done Q (load_bytes memory pointer size align) went (
-        when_aligned Q (eqb (pointer.address % align) 0) (eqb size 0) (done λ _. uninit)
-          (access memory pointer size >>= next) (grind_qf only is_positive)
-          (after_access next P (λ _ _. refl) (access memory pointer size) access_reaches))
-
-  pub store_writes : (align : ℕ) (bytes : Bytes) (after : Memory)
-      → 0 < size
-      → store_bytes memory pointer size align bytes ≡ done after
-      → (id : BlockId) × (block : Block) × PointsInto memory pointer size (id, block)
-        × (set memory id (record block {
-          contents = overwrite (range pointer.address size) bytes block.contents;
-        })
-            ≡ after)
-  store_writes align bytes after is_positive went =
-      let P : BlockId → Block → Memory → Type 0 = λ id block it.
-        set memory id
-          (record block { contents = overwrite (range pointer.address size) bytes block.contents })
-        ≡ it in
-      let Q : Memory → Type 0 = λ it.
-        (id : BlockId) × (block : Block) × PointsInto memory pointer size (id, block)
-        × P id block it in
-      let next = write_block memory pointer size bytes in
-      when_done Q (store_bytes memory pointer size align bytes) went (
-        when_aligned Q (eqb (pointer.address % align) 0) (eqb size 0) (done memory)
-          (access memory pointer size >>= next) (grind_qf only is_positive)
-          (after_access next P (λ _ block. when_allowed block.writable _)
-            (access memory pointer size) access_reaches))
-
-  pub free_kills : (after : Memory)
-      → deallocate memory pointer size is_stack ≡ done after
-      → (id : BlockId) × (block : Block) × PointsInto memory pointer size (id, block)
-        × (set memory id (record block { live = false }) ≡ after)
-  free_kills after went =
-      let P : BlockId → Block → Memory → Type 0 =
-        λ id block it. set memory id (record block { live = false }) ≡ it in
-      let Q : Memory → Type 0 = λ it.
-        (id : BlockId) × (block : Block) × PointsInto memory pointer size (id, block)
-        × P id block it in
-      when_done Q (deallocate memory pointer size is_stack) went (
-        after_access
-          (λ found.
-            require (eqb size found.1.addresses.size && is_stack found.1.kind)
-            >> done (set memory found.0 (record found.1 { live = false })))
-          P (λ _ block. when_allowed (eqb size block.addresses.size && is_stack block.kind) _)
-          (access memory pointer size) access_reaches)
-
-  pub load_is_possible :
-      (align : ℕ) → ¬ (perform_memory x86_64 (load pointer size align) tt memory ≡ impossible)
-  load_is_possible align never = grind_qf
-
-  pub store_is_possible : (align : ℕ) (bytes : Bytes)
-      → ¬ (perform_memory x86_64 (store pointer size align bytes) tt memory ≡ impossible)
-  store_is_possible align bytes never = grind_qf
-
-  pub free_is_possible : ¬ (perform_memory x86_64 (free_stack pointer size) tt memory ≡ impossible)
-  free_is_possible never = grind_qf
+        Invariant = InSomeCall (Exits first);
+        at_start = (first, outermost λ _ exits. exits, (proof_of first).at_start);
+        is_kept =
+            λ now inside. goes_on (Exits first) now inside.0 inside.1 now inside.2 omega omega;
+      }

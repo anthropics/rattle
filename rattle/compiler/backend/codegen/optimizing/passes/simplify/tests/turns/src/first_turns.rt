@@ -1,101 +1,103 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 
-//! A test that tells a loop's first turns from the rest leaves the loop with those turns.
+//! A loop that hands each of its values on to the next.
 
-use crate::lines::{bin, branch, give, item, jump, load, local, open, set, store, words};
-use crate::{is_in_loop, report, simplifies};
-use ids::Label;
+use crate::{passes_with, report};
+use ids::Class;
+use machine::{Size, Width};
 use mid::{BinOp, Cond, Func, Inst, Operand, Reg, Term, Test};
 use mid_func::build;
 use mid_func::operand::{imm, reg};
 use o3_passes::Tables;
 
-const ITEMS: Reg = Reg { id: 0 };
-
-const COUNT: Reg = Reg { id: 1 };
-
-const OTHERS: Reg = Reg { id: 2 };
-
-const START: Reg = Reg { id: 3 };
-
-fn asks_number(test: Test) -> bool {
-    matches!(
-        test,
-        Test::Int {
-            rhs: Operand::Imm { .. },
-            ..
-        }
-    )
+fn bin(f: &mut Func, op: BinOp, dst: Reg, lhs: Reg, rhs: Operand) {
+    let (s, lhs) = (Size::S64, reg(lhs));
+    let line = Inst::Bin {
+        op,
+        s,
+        dst,
+        lhs,
+        rhs,
+    };
+    build::push(f, line);
 }
 
-/// Whether a branch, a select or a flag in a loop tests a word against a number.
-fn loop_asks_number(f: &Func) -> bool {
-    for b in 0..f.nblocks {
-        let block = f.blocks[b];
-        let mut asks = matches!(block.term, Term::Branch { test, .. } if asks_number(test));
-        for row in block.insts.first..block.insts.first + block.insts.len {
-            if let Inst::Select { test, .. } | Inst::Set { test, .. } = f.insts[row as usize] {
-                asks |= asks_number(test);
-            }
-        }
-        if asks && is_in_loop(f, Label { id: b as u32 }) {
-            return true;
+/// The first value is made of all, and the others move along, up or down.
+fn shifts(f: &mut Func, up: bool) {
+    build::clear(f);
+    let mut held = [0; 4].map(|_| build::fresh(f, Class::Int));
+    let [turns, made] = [0; 2].map(|_| build::fresh(f, Class::Int));
+    for param in held {
+        build::push_result(f, param);
+    }
+    build::push_result(f, turns);
+    f.params = support::run::from(0, 5);
+    if up {
+        held.reverse();
+    }
+    let [entry, turn, after] = [0; 3].map(|_| build::label(f));
+    build::start(f, entry);
+    build::end(f, entry, Term::Jump { to: turn });
+
+    build::start(f, turn);
+    bin(f, BinOp::Mul, made, held[0], reg(held[1]));
+    bin(f, BinOp::Xor, made, made, reg(held[2]));
+    bin(f, BinOp::Add, made, made, reg(held[3]));
+    for (dst, from) in [(3, held[2]), (2, held[1]), (1, held[0]), (0, made)] {
+        let (dst, src) = (held[dst], reg(from));
+        build::push(f, Inst::Move { dst, src });
+    }
+    bin(f, BinOp::Sub, turns, turns, imm(1));
+    let (cond, w, lhs, rhs) = (Cond::Ne, Width::W64, reg(turns), imm(0));
+    let (test, yes, no) = (Test::Int { cond, w, lhs, rhs }, turn, after);
+    build::end(f, turn, Term::Branch { test, yes, no });
+
+    build::start(f, after);
+    let first = f.noperands;
+    build::push_operand(f, reg(held[1]));
+    build::push_operand(f, reg(held[3]));
+    let values = support::run::from(first, f.noperands);
+    build::end(f, after, Term::Return { values });
+}
+
+fn moved(inst: Inst) -> Option<(u32, u32)> {
+    match inst {
+        Inst::Move {
+            dst,
+            src: Operand::Reg { reg },
+        } => Some((dst.id, reg.id)),
+        _ => None,
+    }
+}
+
+/// Of the copies that start the turn, how many pairs read a register after the copy that later goes
+/// to it is made, and how many before.
+fn orders(f: &Func) -> (u32, u32) {
+    let mut blocks = f.blocks[..f.nblocks].iter();
+    let Some(turn) = blocks.find(|block| matches!(block.term, Term::Branch { .. })) else {
+        return (0, 0);
+    };
+    let rows = &f.insts[turn.insts.first as usize..][..turn.insts.len as usize];
+    let copies: Vec<(u32, u32)> = rows.iter().map_while(|&row| moved(row)).collect();
+    let hands = |to: u32, from: u32| rows.iter().any(|&row| moved(row) == Some((to, from))) as u32;
+    let (mut late, mut early) = (0, 0);
+    for (nth, &(copy, phi)) in copies.iter().enumerate() {
+        for &(next_copy, next_phi) in &copies[nth + 1..] {
+            late += hands(next_phi, copy);
+            early += hands(phi, next_copy);
         }
     }
-    false
-}
-
-/// Each turn stores 7 where the test holds of its counter and the number, and else a loaded word.
-/// With `twin` the counter is a second one, which the loop's head does not test.
-fn stores(f: &mut Func, start: Operand, cond: Cond, number: u64, twin: bool) {
-    let entry = open(f, 4);
-    let (turn, other, value) = (local(f), local(f), local(f));
-    let (head, body, after) = (build::label(f), build::label(f), build::label(f));
-    let (early, late, latch) = (build::label(f), build::label(f), build::label(f));
-    set(f, turn, start);
-    set(f, other, start);
-    jump(f, entry, head);
-    build::start(f, head);
-    branch(f, head, words(Cond::Ult, turn, reg(COUNT)), body, after);
-    build::start(f, body);
-    let asked = if twin { other } else { turn };
-    branch(f, body, words(cond, asked, imm(number)), early, late);
-    build::start(f, early);
-    set(f, value, imm(7));
-    jump(f, early, latch);
-    build::start(f, late);
-    load(f, value, item(OTHERS, turn));
-    jump(f, late, latch);
-    build::start(f, latch);
-    store(f, item(ITEMS, turn), reg(value));
-    bin(f, BinOp::Add, turn, turn, imm(1));
-    bin(f, BinOp::Add, other, other, imm(1));
-    jump(f, latch, head);
-    give(f, after, imm(0));
-}
-
-fn leaves(t: &mut Tables, start: Operand, cond: Cond, number: u64, twin: bool) -> bool {
-    stores(t.function, start, cond, number, twin);
-    simplifies(t) && !loop_asks_number(t.function)
-}
-
-fn stays(t: &mut Tables, start: Operand, cond: Cond, number: u64) -> bool {
-    stores(t.function, start, cond, number, false);
-    simplifies(t) && loop_asks_number(t.function)
+    (late, early)
 }
 
 pub fn all(t: &mut Tables) {
-    let left = leaves(t, imm(0), Cond::Eq, 0, false);
-    report("a test for the first turn leaves", left);
-    let left = leaves(t, imm(5), Cond::Eq, 5, false);
-    report("it leaves where the count starts further on", left);
-    let left = leaves(t, imm(0), Cond::Ult, 2, false);
-    report("a test for the first two turns leaves", left);
-    let left = leaves(t, imm(0), Cond::Eq, 0, true);
-    report("a test of a second counter leaves", left);
-    let stayed = stays(t, imm(0), Cond::Ult, 9);
-    report("a test for many turns stays", stayed);
-    let stayed = stays(t, reg(START), Cond::Eq, 0);
-    report("a test stays where the start is not known", stayed);
+    for (name, up) in [
+        ("values handed down are read first", false),
+        ("values handed up are read first", true),
+    ] {
+        shifts(t.function, up);
+        let is_done = passes_with(t, false, false);
+        report(name, is_done && orders(t.function) == (0, 3));
+    }
 }

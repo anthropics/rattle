@@ -1,129 +1,103 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- A leaf does the same where more locals have values, unless it faulted.
+-- Expressions that the thread's last store outlasts.
 
-from RattleDenotation.Context use Context, concrete
-from RattleDenotation.Denotation use aborting, or_fault, run_rvalue
-from RattleDenotation.Expressions use Locals, read
-from RattleDenotation.Operations use Call, Op, call
-from RattleLanguage.Options use bind, traverse
+from Rattle.specializer_rules.specs.Lemmas.Sharing use aborts, left_by
+from Rattle.specializer_rules.specs.Remembering use spares_store
+from RattleDenotation.Context use Action, Context, concrete
+from RattleDenotation.Denotation use run_action, run_rvalue
+from RattleDenotation.Expressions use Locals, evaluate, with_place
+from RattleDenotation.Operations use abort, on_world, plain, reserve
+from RattleDenotation.Tables use late_method
+from RattleLanguage.Layout use layout_of, shape_of
+from RattleLanguage.Layout.Scalars use Layout
+from RattleLanguage.MemoryOp use find_static, load
+from RattleLanguage.Options use bind
 from RattleLanguage.Syntax use
-    Operand, Statement, Ty, assign, bulk, call, constant, copy, type_overflow
-from RattleLanguage.Value use Callee, Value
-from RattleMirOptimizer.Proofs.Copying.Statements use callee_tree
-from RattleMirOptimizer.Proofs.Locals.Operands use
-    callee_at_most, callee_by_itself, each_by_itself, more_locals
-from RattleMirOptimizer.Proofs.Locals.Partial use
-    AtMost, at_most_cases, at_most_each, at_most_first, at_most_refl
-from RattleMirOptimizer.Proofs.Locals.Running use run_rvalue-none
-from RattleMirOptimizer.Proofs.Promote.Leaves use value_of
-from RattleMirOptimizer.Proofs.Refinement use aborting-bind
-from RattleMirOptimizer.Proofs.Refinement.Relation use Code, Same
-from RattleMirOptimizer.Proofs.Renaming use Unless, callee_at, unchanged, was_faulty
-from RattleTrees.Node use fault, ◌⊕◌
-from RattleTrees.Proofs.Tree use fault-bind, pure-bind
-from RattleTrees.Tree use node, pure, trigger, ◌>>=◌
-from std.Bool use Bool, cond, false, false≢true, true
-from std.List use List, [], ◌∷◌
-from std.Logic use inl, inr, ◌⊎◌
+    Local, Place, Rvalue, address_of, align_of, assign, fetch, function_pointer, intrinsic, method,
+    size_of, variant_at
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer
+from RattleMirOptimizer.Proofs.Copying.Pure use is_quiet, pure_is_quiet
+from RattleMirOptimizer.Proofs.Hiding.Relation use Secrets
+from RattleMirOptimizer.Proofs.Locals.Operands use Next
+from RattleMirOptimizer.Proofs.Locals.Places use Stops, arrived, place_arrives, stopped
+from RattleMirOptimizer.Proofs.Renaming use or_overflow
+from RattleTrees.Node use op
+from std.Bool use false, false≢true, true, ◌||◌
+from std.Logic use inl
 from std.Option use Option, none, some
-from std.Path use refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, sym, ◌≡◌
 
-abbrev pub is_copied : Statement → Bool
-is_copied (assign _ _) = true
-is_copied (bulk _ _ _) = true
-is_copied (call _ _ _) = true
-is_copied _ = false
+record Spares (action : Option Action) : Type 0 where
+  out : aborts action || is_quiet action ≡ true
 
-abbrev Faulty : {A : Type 0} → Code A → Code A → Type 0
-Faulty = Unless (node fault)
+still_stored : (action : Option Action) (now : Secrets)
+    → Spares action
+    → aborts action ≡ false
+    → left_by action now ≡ now.known.stored
+still_stored (some (op (inl (abort _)) _)) _ _ never = absurd (false≢true (sym never))
+still_stored (some (op (inl (reserve _)) _)) _ _ _ = refl
+still_stored (some (op (inl (on_world (plain (load _ _ _)))) _)) _ _ _ = refl
+still_stored (some (op (inl (on_world (plain (find_static _)))) _)) _ _ _ = refl
+still_stored (some (op _ _)) _ never _ = absurd (false≢true never.out)
+still_stored _ _ _ _ = refl
 
-after_finding : {A B : Type 0} {less more : Option A} (next : A → Code B)
-    → AtMost less more
-    → Faulty (or_fault less >>= next) (or_fault more >>= next)
-after_finding next h =
-    at_most_cases h (λ a b. Faulty (or_fault a >>= next) (or_fault b >>= next))
-      (λ _. was_faulty (fault-bind next)) λ _. unchanged refl
+spares_after : {A : Type 0} (first : Option A) {f : A → Option Action}
+    → ((a : A) → Spares (f a))
+    → Spares (bind first f)
+spares_after (some a) next = next a
+spares_after none _ = record { out = refl }
 
--- A name faults, is too deep (`some none`) or stands for a callee.
-abbrev outcome : Bool × Option Callee → Option (Option Callee)
-outcome it = cond it.0 (some none) (bind it.1 λ callee. some (some callee))
+spares_layout : (it : Option Layout) {f : Layout → Option Action}
+    → ((layout : Layout) → Spares (f layout))
+    → Spares (or_overflow it f)
+spares_layout (some layout) next = next layout
+spares_layout none _ = record { out = refl }
 
-abbrev or_aborting : Option Callee → Code Callee
-or_aborting (some callee) = pure callee
-or_aborting none = aborting type_overflow
+spares_if_stopped : (action : Option Action) → Stops action → Spares action
+spares_if_stopped none _ = record { out = refl }
+spares_if_stopped (some (op (inl (abort _)) _)) _ = record { out = refl }
+spares_if_stopped _ never = absurd never
 
-by_outcome : (it : Bool × Option Callee) → callee_tree it ≡ (or_fault (outcome it) >>= or_aborting)
-by_outcome (true, _) = sym (pure-bind none or_aborting)
-by_outcome (false, some callee) = sym (pure-bind (some callee) or_aborting)
-by_outcome (false, none) = sym (fault-bind or_aborting)
-
-mod _ (context : Context) (ty : Option Ty) (fewer more : Locals)
-    (each : (x : RattleLanguage.Syntax.Local) → AtMost (fewer x) (more x)) where
-  reads_itself : (a : Operand) → AtMost (read context fewer a) (read context more a)
-  reads_itself (copy x) = each x
-  reads_itself (constant _ _) = at_most_refl
-
-  reads : (a b : Operand) → Same a b → AtMost (read context fewer a) (read context more b)
-  reads a _ same =
-      subst (λ b. AtMost (read context fewer a) (read context more b)) same (reads_itself a)
-
-  reads_all : (sources : List Operand)
-      → AtMost (traverse (read context fewer) sources) (traverse (read context more) sources)
-  reads_all sources = at_most_each _ _ reads (each_by_itself (λ _. refl) sources)
-
-  abbrev calling : Locals → List Operand → Callee → Code Value
-  calling locals sources callee = or_fault (traverse (read context locals) sources) >>= λ values.
-      or_fault (bind ty (concrete context)) >>= λ result.
-      trigger {E = Op ⊕ Call} (inr (call callee values result))
-
-  calls_alike : (sources : List Operand) (found : Option Callee)
-      → Faulty
-          (or_aborting found >>= calling fewer sources)
-          (or_aborting found >>= calling more sources)
-  calls_alike _ none = unchanged (aborting-bind _ _ ∙ sym (aborting-bind _ _))
-  calls_alike sources (some callee) =
-      subst₂ Faulty (sym (pure-bind callee _)) (sym (pure-bind callee _))
-        (after_finding _ (reads_all sources))
-
-  finds_and_calls : (sources : List Operand) {less most : Option (Option Callee)}
-      → AtMost less most
-      → Faulty
-          (or_fault less >>= or_aborting >>= calling fewer sources)
-          (or_fault most >>= or_aborting >>= calling more sources)
-  finds_and_calls sources h =
-      at_most_cases h
-        (λ a b.
-          Faulty (or_fault a >>= or_aborting >>= calling fewer sources)
-            (or_fault b >>= or_aborting >>= calling more sources))
-        (λ _. was_faulty ((λ i. fault-bind or_aborting i >>= calling fewer sources) ∙ fault-bind _))
-        λ found.
-          subst (λ it. Faulty (it >>= calling fewer sources) (it >>= calling more sources))
-            (sym (pure-bind found or_aborting)) (calls_alike sources found)
-
-  computes_alike : (it : Statement)
-      → is_copied it ≡ true
-      → Faulty (value_of context ty it fewer) (value_of context ty it more)
-  computes_alike (assign _ e) _ =
-      let run = run_rvalue context.declarations.target e in
-      at_most_cases (more_locals context fewer more each e) (λ a b. Faulty (run a) (run b))
-        (λ _. was_faulty (run_rvalue-none context.declarations.target e)) λ _. unchanged refl
-  computes_alike (bulk _ _ sources) _ = after_finding _ (at_most_first _ (reads_all sources))
-  computes_alike (call _ name sources) _ =
-      subst₂ (λ a b. Faulty (a >>= calling fewer sources) (b >>= calling more sources))
-        (sym (by_outcome (callee_at context fewer name)))
-        (sym (by_outcome (callee_at context more name)))
-        (finds_and_calls sources (
-          callee_at_most context fewer more reads (callee_by_itself (λ _. refl) name) (some none)
-            λ callee. some (some callee)))
-  computes_alike _ never = absurd (false≢true never)
-
-  pub runs_alike : (it : Statement)
-      → is_copied it ≡ true
-      → (value_of context ty it fewer ≡ node fault)
-        ⊎ (value_of context ty it fewer ≡ value_of context ty it more)
-  runs_alike it copied = elim (computes_alike it copied) [
-    | was_faulty faults ↦ inl faults
-    | unchanged same ↦ inr same
+mod _ (context : Context) (locals : Locals) where
+  spares_place : (place : Place) (next : Next)
+      → ((pointer : Pointer) (ty : Concrete) → Spares (next pointer ty))
+      → Spares (with_place context locals place next)
+  spares_place place next each = elim (place_arrives context locals place) [
+    | stopped result stops same ↦ rw (same next) (spares_if_stopped result stops)
+    | arrived pointer ty _ same ↦ rw (same next) (each pointer ty)
   ]
+
+  spares : (e : Rvalue) → spares_store context e ≡ true → Spares (evaluate context locals e)
+  spares (Rvalue.load place) _ =
+      spares_place place _
+        λ _ ty. spares_layout (layout_of context.declarations ty) λ _. record { out = refl }
+  spares (address_of place) _ = spares_place place _ λ _ _. record { out = refl }
+  spares (variant_at place) _ = spares_place place _ λ _ ty.
+      spares_layout (layout_of context.declarations ty)
+        λ _. spares_after (shape_of context.declarations ty) λ _. record { out = refl }
+  spares (size_of ty) _ =
+      spares_after (concrete context ty)
+        λ own. spares_layout (layout_of context.declarations own) λ _. record { out = refl }
+  spares (align_of ty) _ =
+      spares_after (concrete context ty)
+        λ own. spares_layout (layout_of context.declarations own) λ _. record { out = refl }
+  spares e is_pure = if_quiet _ (pure_is_quiet context locals e is_pure).out
+    where
+      if_quiet : (action : Option Action) → is_quiet action ≡ true → Spares action
+      if_quiet action quiet = record { out = grind_qf only quiet }
+
+  pub store_is_spared : (e : Rvalue) (now : Secrets)
+      → spares_store context e ≡ true
+      → aborts (evaluate context locals e) ≡ false
+      → left_by (evaluate context locals e) now ≡ now.known.stored
+  store_is_spared e now sparing = still_stored _ now (spares e sparing)
+
+pub sparing_is_plain : (context : Context) (x : Local) (e : Rvalue)
+    → spares_store context e ≡ true
+    → (late_method (assign x e) ≡ none) × (run_rvalue context.declarations.target e ≡ run_action)
+sparing_is_plain _ _ (intrinsic (fetch _ _ _) _) never = absurd (false≢true never)
+sparing_is_plain _ _ (function_pointer (method _ _ _ _)) never = absurd (false≢true never)
+sparing_is_plain _ _ _ _ = (refl, refl)

@@ -1,317 +1,249 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- The registers of one logical processor.
-use X86.Base.Address.{Loc}
+-- A segment is a window on memory with a type and a privilege level. A program names one by a
+-- selector, an index into a table of descriptors; loading a segment register copies the descriptor.
+-- SDM 3A 3.4, APM 2 4.5 to 4.8.
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
-use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
-use X86.Base.Table.{Table}
+use X86.Base.Prelude.{compareNat, ◌<ᵇ◌, ◌≤ᵇ◌}
+use X86.Base.Size.{Size16To32}
 use X86.Init.{
-  Bool, DecidableEq, List, Nat, Option, [], addBits, false, ofDiscrete, if◌then◌else◌, ◌+◌, ◌^◌,
-  ◌|||◌, ◌∷◌,
+  Bool, DecidableEq, Nat, addBits, addNat, eqBits, false, ofDiscrete, true, !◌, if◌then◌else◌, ◌#◌,
+  ◌&&◌, ◌+++◌, ◌+◌, ◌==◌, ◌^◌, ◌|||◌, ◌||◌,
 }
-use X86.State.Cet.{Cet}
-use X86.State.Control.{
-  Cr0, Cr3, Cr4, Efer, Flags, Flags-toBits, SystemFlags, SystemFlags-toBits, Xcr0,
+
+-- The privilege level of the kernel.
+abbrev pub ring0 : Bits 2
+ring0 = 0 # 2
+
+-- The privilege level of user code.
+abbrev pub ring3 : Bits 2
+ring3 = 3 # 2
+
+-- ## Selectors
+
+pub record Selector : Type 0 where
+  pub index : Bits 13
+  -- Indexes the local table rather than the global one.
+  pub isLocal : Bool
+  -- The requested privilege level.
+  pub rpl : Bits 2
+
+unfoldable pub Selector-toBits : (s : Selector) → Bits 16
+Selector-toBits s = s.index +++ Bits.ofBool 1 s.isLocal +++ s.rpl
+
+unfoldable pub Selector-ofBits : (x : Bits 16) → Selector
+Selector-ofBits x = record {
+  index = Bits.slice x 3 13;
+  isLocal = Bits.bit x 2;
+  rpl = Bits.slice x 0 2;
 }
-use X86.State.Debug.{Debug, PendingBreakpoint}
-use X86.State.Fred.{Fred}
-use X86.State.Mxcsr.{Mxcsr}
-use X86.State.Segment.{Segment, Star, Sysenter, SystemSegment, TableRegister, Tss}
-use X86.State.Tiles.{Tiles}
-use X86.State.Uintr.{Uintr}
-use X86.State.Virt.{Virt}
-use X86.State.X87.{X87}
-use X86.Std.BitVec
-use X86.Std.List
 
-pub data Gpr : Type 0 where
-  rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15 : Gpr
-  r16 r17 r18 r19 r20 r21 r22 r23 r24 r25 r26 r27 r28 r29 r30 r31 : Gpr
+unfoldable pub Selector-null : (rpl : Bits 2) → Selector
+Selector-null rpl = record { index = 0 # 13; isLocal = false; rpl = rpl }
 
-instance abbrev pub eqGpr : DecidableEq Gpr
-eqGpr = ofDiscrete hlevel
+unfoldable pub Selector-isNull : (s : Selector) → Bool
+Selector-isNull s = s.index == 0 # 13 && ! s.isLocal
 
-unfoldable pub Gpr-ofBits : (x : Bits 5) → Gpr
-Gpr-ofBits x =
-    List.getD [ rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi, r8, r9, r10, r11, r12, r13, r14, r15, r16,
-        r17, r18, r19, r20, r21, r22, r23, r24, r25, r26, r27, r28, r29, r30, r31 ]
-      (Bits.toNat x) rax
+-- The selector `k` entries further on.
+unfoldable pub Selector-plus : (s : Selector) (k : Bits 13) → Selector
+Selector-plus s k = record s { index = s.index + k }
 
-unfoldable pub Gpr-ofNumber : (n : Nat) → Gpr
-Gpr-ofNumber n = Gpr-ofBits (Bits.ofNat 5 n)
+-- Code at level `cpl` may use a descriptor of level `dpl` through `s`.
+unfoldable pub visibleAt : (cpl : Bits 2) (s : Selector) (dpl : Bits 2) → Bool
+visibleAt cpl s dpl = Bits.ule s.rpl dpl && Bits.ule cpl dpl
 
-unfoldable pub Gpr-number : Gpr → Nat
-Gpr-number rax = 0
-Gpr-number rcx = 1
-Gpr-number rdx = 2
-Gpr-number rbx = 3
-Gpr-number rsp = 4
-Gpr-number rbp = 5
-Gpr-number rsi = 6
-Gpr-number rdi = 7
-Gpr-number r8 = 8
-Gpr-number r9 = 9
-Gpr-number r10 = 10
-Gpr-number r11 = 11
-Gpr-number r12 = 12
-Gpr-number r13 = 13
-Gpr-number r14 = 14
-Gpr-number r15 = 15
-Gpr-number r16 = 16
-Gpr-number r17 = 17
-Gpr-number r18 = 18
-Gpr-number r19 = 19
-Gpr-number r20 = 20
-Gpr-number r21 = 21
-Gpr-number r22 = 22
-Gpr-number r23 = 23
-Gpr-number r24 = 24
-Gpr-number r25 = 25
-Gpr-number r26 = 26
-Gpr-number r27 = 27
-Gpr-number r28 = 28
-Gpr-number r29 = 29
-Gpr-number r30 = 30
-Gpr-number r31 = 31
+-- ## Segments
 
--- A vector register number.
-abbrev pub VReg : Type 0
-VReg = Bits 5
+-- `reserved` has both the 32-bit and the 64-bit flag set.
+pub data CodeSize : Type 0 where
+  code16 code32 code64 reserved : CodeSize
 
--- A mask register.
-pub record KReg : Type 0 where
-  pub number : Bits 3
+instance abbrev pub eqCodeSize : DecidableEq CodeSize
+eqCodeSize = ofDiscrete hlevel
 
-instance abbrev pub eqKReg : DecidableEq KReg
-eqKReg = ofDiscrete (hlevel BitVec.discreteBits)
+pub data SegmentKind : Type 0 where
+  -- Loaded from a null selector.
+  unusable : SegmentKind
+  -- Conforming code runs at its caller's privilege level.
+  codeSegment : (size : CodeSize) (readable conforming : Bool) → SegmentKind
+  -- `big` selects 32-bit rather than 16-bit stack offsets.
+  dataSegment : (big writable expandsDown : Bool) → SegmentKind
 
--- An MMX register: the low 64 bits of the x87 register with the same physical number.
-pub record MReg : Type 0 where
-  pub number : Bits 3
+pub record Segment : Type 0 where
+  pub selector : Selector
+  pub base : Bits 64
+  pub limit : Bits 32
+  pub kind : SegmentKind
+  -- The privilege level of the descriptor.
+  pub dpl : Bits 2
+  -- Bits 40 to 55 of the descriptor, less those that the fields above hold. All 16 if a host
+  -- loaded an unusable or system segment. A host can read them back.
+  pub spareBits : Bits 16
 
-pub data Seg : Type 0 where
-  es cs ss ds fs gs : Seg
+-- The bit A of `spareBits`. AVL, L and G follow.
+unfoldable pub accessedBit : Bits 16
+accessedBit = 0x0001 # 16
 
-instance abbrev pub eqSeg : DecidableEq Seg
-eqSeg = ofDiscrete hlevel
+unfoldable pub availableBit : Bits 16
+availableBit = 0x1000 # 16
 
-unfoldable pub Seg-all : List Seg
-Seg-all = [ es, cs, ss, ds, fs, gs ]
+unfoldable pub longBit : Bits 16
+longBit = 0x2000 # 16
 
-unfoldable pub Seg-number : (s : Seg) → Nat
-Seg-number s = List.idxOf s Seg-all
+unfoldable pub granularBit : Bits 16
+granularBit = 0x8000 # 16
 
--- The registers that instructions change at every privilege level. SDM 1 3.2.
-pub record UserRegs : Type 0 where
-  pub gpr : Table Gpr (Bits 64)
+unfoldable pub null : (rpl : Bits 2) → Segment
+null rpl = record {
+  selector = Selector-null rpl;
+  base = 0 # 64;
+  limit = 0 # 32;
+  kind = unusable;
+  dpl = rpl;
+  spareBits = 0 # 16;
+}
+
+-- Starts at address 0 and has the largest limit.
+unfoldable pub flat : (kind : SegmentKind) (s : Selector) (dpl : Bits 2) → Segment
+flat kind s dpl = record {
+  selector = s;
+  base = 0 # 64;
+  limit = Bits.allOnes 32;
+  kind = kind;
+  dpl = dpl;
+  spareBits = accessedBit ||| granularBit;
+}
+
+unfoldable pub flatCode64 : (s : Selector) (dpl : Bits 2) → Segment
+flatCode64 s dpl = flat (codeSegment code64 true false) s dpl
+
+unfoldable pub flatCode32 : (s : Selector) (dpl : Bits 2) → Segment
+flatCode32 s dpl = flat (codeSegment code32 true false) s dpl
+
+unfoldable pub flatData : (s : Selector) (dpl : Bits 2) → Segment
+flatData s dpl = flat (dataSegment true true false) s dpl
+
+-- 64 KB of writable data, as after a reset.
+unfoldable pub initial : (s : Selector) (base : Bits 64) → Segment
+initial s base = record {
+  selector = s;
+  base = base;
+  limit = 0xFFFF # 32;
+  kind = dataSegment false true false;
+  dpl = ring0;
+  spareBits = accessedBit;
+}
+
+-- Every segment in virtual-8086 mode.
+unfoldable pub v86 : (s : Selector) → Segment
+v86 s = record (initial s (Bits.zext 64 (Selector-toBits s +++ 0 # 4))) { dpl = ring3 }
+
+unfoldable pub isCode : (s : Segment) → Bool
+isCode s = elim s.kind [ codeSegment _ _ _ ↦ true | _ ↦ false ]
+
+-- In the 8086 modes CS may hold a data segment, whose width then gives the size.
+unfoldable pub codeSize : (s : Segment) → CodeSize
+codeSize s = elim s.kind [
+  | codeSegment size _ _ ↦ size
+  | dataSegment big _ _ ↦ if big then code32 else code16
+  | unusable ↦ code16
+]
+
+unfoldable pub conforming : (s : Segment) → Bool
+conforming s = elim s.kind [ codeSegment _ _ b ↦ b | _ ↦ false ]
+
+unfoldable pub readable : (s : Segment) → Bool
+readable s = elim s.kind [ unusable ↦ false | codeSegment _ b _ ↦ b | dataSegment _ _ _ ↦ true ]
+
+unfoldable pub writable : (s : Segment) → Bool
+writable s = elim s.kind [ dataSegment _ b _ ↦ b | _ ↦ false ]
+
+unfoldable pub big : (s : Segment) → Bool
+big s = elim s.kind [
+  | dataSegment b _ _ ↦ b
+  | codeSegment size _ _ ↦ size == code32 || size == reserved
+  | unusable ↦ false
+]
+
+unfoldable pub usableAt : (d : Segment) (cpl : Bits 2) → Bool
+usableAt d cpl = conforming d || visibleAt cpl d.selector d.dpl
+
+-- Whether the segment can run at level `cpl`.
+unfoldable pub runsAt : (d : Segment) (cpl : Bits 2) → Bool
+runsAt d cpl = if conforming d then Bits.ule d.dpl cpl else d.dpl == cpl
+
+-- The offsets from `first` to `last` are inside the segment.
+unfoldable pub contains : (s : Segment) (first last : Nat) → Bool
+contains s first last = elim s.kind [
+  | dataSegment big _ true ↦ Bits.toNat s.limit <ᵇ first && last <ᵇ (if big then 2 ^ 32 else 2 ^ 16)
+  | _ ↦ last ≤ᵇ Bits.toNat s.limit
+]
+
+-- ## System tables and entry points
+
+-- A table in memory that the processor reads for itself; `limit` is its last offset.
+pub record SystemTable : Type 0 where
+  pub base : Bits 64
+  pub limit : Bits 32
+
+-- A system table whose base and limit software loads directly. SDM 3A 2.4, APM 2 4.6.
+pub record TableRegister : Type 0 where
+  pub base : Bits 64
+  pub limit : Bits 16
+
+unfoldable pub TableRegister-table : (t : TableRegister) → SystemTable
+TableRegister-table t = record { base = t.base; limit = Bits.zext 32 t.limit }
+
+-- A system table that was itself named by a selector.
+pub record SystemSegment : Type 0 where
+  pub selector : Selector
+  pub table : SystemTable
+  -- Bits 40 to 55 of the descriptor as loaded, before LTR marks it busy. A host can read them.
+  pub accessRights : Bits 16
+
+unfoldable pub SystemSegment-present : (s : SystemSegment) → Bool
+SystemSegment-present s = Bits.bit s.accessRights 7
+
+-- A host may have left a code or read-only data segment here.
+unfoldable pub SystemSegment-readOnly : (s : SystemSegment) → Bool
+SystemSegment-readOnly s =
+    Bits.bit s.accessRights 4 && (Bits.bit s.accessRights 3 || ! Bits.bit s.accessRights 1)
+
+-- Loaded from a null selector.
+unfoldable pub SystemSegment-empty : (s : Selector) → SystemSegment
+SystemSegment-empty s = record {
+  selector = s;
+  table = record { base = 0 # 64; limit = 0 # 32 };
+  accessRights = 0 # 16;
+}
+
+-- A task-state segment. Outside long mode its slots have this size.
+pub record Tss : Type 0 where
+  pub toSystemSegment : SystemSegment
+  pub open toSystemSegment use *
+  pub size : Size16To32
+
+-- The selectors SYSCALL and SYSRET start from, and the entry point outside long mode.
+pub record Star : Type 0 where
+  pub user : Selector
+  pub kernel : Selector
+  pub legacyEntry : Bits 32
+
+unfoldable pub Star-toBits : (s : Star) → Bits 64
+Star-toBits s = Selector-toBits s.user +++ Selector-toBits s.kernel +++ s.legacyEntry
+
+unfoldable pub Star-ofBits : (x : Bits 64) → Star
+Star-ofBits x = record {
+  user = Selector-ofBits (Bits.slice x 48 16);
+  kernel = Selector-ofBits (Bits.slice x 32 16);
+  legacyEntry = Bits.slice x 0 32;
+}
+
+-- Where SYSENTER enters the kernel.
+pub record Sysenter : Type 0 where
+  pub cs : Selector
+  pub rsp : Bits 64
   pub rip : Bits 64
-  pub flags : Flags
-  -- The rest of RFLAGS, of which user code can change only some bits.
-  pub systemFlags : SystemFlags
-  -- The six segments. 64-bit code uses just the bases of FS and GS, for thread-local storage.
-  pub es : Segment
-  pub cs : Segment
-  pub ss : Segment
-  pub ds : Segment
-  pub fs : Segment
-  pub gs : Segment
-  pub vec : Table VReg (Bits 512)
-  pub mask : Table KReg (Bits 64)
-  pub x87 : X87
-  pub mxcsr : Mxcsr
-  pub tiles : Tiles
-  -- Rights that user code can withdraw from groups of pages.
-  pub pkru : Bits 32
-  -- The top of the shadow stack.
-  pub ssp : Bits 64
-
--- The kernel's registers. User code changes them only by changing level, switching tasks
--- or taking an interrupt, except for the tracker in `cet` and the enable flag in `uintr`.
-pub record SystemRegs : Type 0 where
-  -- The local descriptor table and the task-state segment.
-  pub ldtr : SystemSegment
-  pub tr : Tss
-  -- The global descriptor table and the interrupt descriptor table.
-  pub gdtr : TableRegister
-  pub idtr : TableRegister
-  -- The privilege level: 0 is the kernel, 3 is user code.
-  pub cpl : Bits 2
-  pub cr0 : Cr0
-  -- Where the most recent page fault struck.
-  pub cr2 : Bits 64
-  pub cr3 : Cr3
-  pub cr4 : Cr4
-  -- Interrupts whose priority class is this or lower wait.
-  pub cr8 : Bits 4
-  pub xcr0 : Xcr0
-  -- The kernel's own state components that XSAVES may save.
-  pub xss : Bits 64
-  -- State components whose use faults, and those behind the last such fault. SDM 1 13.14.
-  pub xfd : Bits 64
-  pub xfdErr : Bits 64
-  pub efer : Efer
-  pub debug : Debug
-  -- The selectors that SYSCALL and SYSRET load.
-  pub star : Star
-  -- The entry points of SYSCALL from 64-bit and from 32-bit code.
-  pub lstar : Bits 64
-  pub cstar : Bits 64
-  -- The flags that SYSCALL clears.
-  pub fmask : Bits 64
-  -- The base that SWAPGS exchanges with that of GS.
-  pub kernelGsBase : Bits 64
-  pub sysenter : Sysenter
-  -- A number the kernel gives this processor, which user code can read.
-  pub tscAux : Bits 32
-  -- What the time-stamp counter adds to the processor's clock.
-  pub tscAdjust : Bits 64
-  -- The table of memory types that page entries index.
-  pub pat : Bits 64
-  -- As `pkru`, for the kernel's pages.
-  pub pkrs : Bits 32
-  -- The name of the running process in commands to devices; bit 31 says that it is valid.
-  pub pasid : Bits 64
-  -- The address of the bitmap that grants MSRs to user code; bit 0 enables it.
-  pub userMsrCtl : Bits 64
-  pub cet : Cet
-  pub fred : Fred
-  pub uintr : Uintr
-  pub virt : Virt
-
--- The instruction that holds back interrupts until the next one completes. SDM 2 STI and MOV.
-pub data InterruptShadow : Type 0 where
-  none sti movSs : InterruptShadow
-
-instance abbrev pub eqInterruptShadow : DecidableEq InterruptShadow
-eqInterruptShadow = ofDiscrete hlevel
-
--- A copy of the registers that XSAVE manages. Of `gpr`, only R16 to R31 count. SDM 1 13.5,
--- APX 3.1.4.3.3.
-pub record XsaveState : Type 0 where
-  pub gpr : Table Gpr (Bits 64)
-  pub vec : Table VReg (Bits 512)
-  pub mask : Table KReg (Bits 64)
-  pub x87 : X87
-  pub mxcsr : Mxcsr
-  pub tiles : Tiles
-  pub pkru : Bits 32
-  pub pasid : Bits 64
-  pub cet : Cet
-  pub uintr : Uintr
-
--- What the processor remembers of the last XRSTOR or XRSTORS. SDM 1 13.6.
-pub record XrstorInfo : Type 0 where
-  -- Who ran it.
-  pub cpl : Bits 2
-  pub inGuest : Bool
-  pub address : Bits 64
-  -- The layout word of the area, and the components that a save to it may skip. The upper half of
-  -- `components` lists them for code outside 64-bit mode, which saves fewer registers.
-  pub xcompBv : Bits 64
-  pub components : Bits 64
-  pub result : XsaveState
-
--- The classes of interrupt that decide what a fault during a delivery turns into.
-pub data ExceptionClass : Type 0 where
-  benign contributory pageFault doubleFault : ExceptionClass
-
-instance abbrev pub eqExceptionClass : DecidableEq ExceptionClass
-eqExceptionClass = ofDiscrete hlevel
-
--- What the processor remembers outside the registers that instructions name.
-pub record HiddenRegs : Type 0 where
-  pub interruptShadow : InterruptShadow
-  -- NMIs wait until the handler of the last one returns.
-  pub nmiBlocked : Bool
-  -- A debug trap is owed for a breakpoint.
-  pub breakpointDue : PendingBreakpoint
-  -- A debug trap is owed for a bus lock.
-  pub busLockDue : Bool
-  -- The class of the interrupt being delivered, until its delivery ends.
-  pub delivering : Option ExceptionClass
-  pub xrstorInfo : Option XrstorInfo
-  -- The line of memory that MONITOR watches, or nothing.
-  pub monitored : Loc
-
-unfoldable pub HiddenRegs-initial : HiddenRegs
-HiddenRegs-initial = record {
-  interruptShadow = none;
-  nmiBlocked = false;
-  breakpointDue = PendingBreakpoint.no;
-  busLockDue = false;
-  delivering = Option.none;
-  xrstorInfo = Option.none;
-  monitored = [];
-}
-
--- The state an instruction computes on. A fault restores it.
-pub record Regs : Type 0 where
-  pub user : UserRegs
-  pub open user use *
-  pub system : SystemRegs
-  pub open system use *
-  pub hidden : HiddenRegs
-  pub open hidden use *
-
-unfoldable pub rflags : (r : Regs) → Bits 64
-rflags r = Flags-toBits r.flags ||| SystemFlags-toBits r.systemFlags
-
--- The time-stamp counter when the clock shows `time`. SDM 3B 20.17.3.
-unfoldable pub timeStamp : (r : Regs) (time : Nat) → Bits 64
-timeStamp r time = Bits.ofNat 64 time + r.tscAdjust
-
--- What a deadline is compared with: the counter, which may wrap, until the clock outgrows 64
--- bits. From then on every deadline is past, so none is missed forever.
-unfoldable pub timerTime : (r : Regs) (time : Nat) → Nat
-timerTime r time = if time <ᵇ 2 ^ 64 then Bits.toNat (timeStamp r time) else time
-
-unfoldable pub pasidValid : (r : Regs) → Bool
-pasidValid r = Bits.bit r.pasid 31
-
-unfoldable pub userMsrsEnabled : (r : Regs) → Bool
-userMsrsEnabled r = Bits.bit r.userMsrCtl 0
-
-unfoldable pub segment : (r : Regs) → Seg → Segment
-segment r es = r.es
-segment r cs = r.cs
-segment r ss = r.ss
-segment r ds = r.ds
-segment r fs = r.fs
-segment r gs = r.gs
-
-unfoldable pub setSegment : (r : Regs) → Seg → Segment → Regs
-setSegment r es x = record r { es = x }
-setSegment r cs x = record r { cs = x }
-setSegment r ss x = record r { ss = x }
-setSegment r ds x = record r { ds = x }
-setSegment r fs x = record r { fs = x }
-setSegment r gs x = record r { gs = x }
-
-unfoldable pub xsaveState : (r : Regs) → XsaveState
-xsaveState r = record {
-  gpr = r.gpr;
-  vec = r.vec;
-  mask = r.mask;
-  x87 = r.x87;
-  mxcsr = r.mxcsr;
-  tiles = r.tiles;
-  pkru = r.pkru;
-  pasid = r.pasid;
-  cet = r.cet;
-  uintr = r.uintr;
-}
-
-unfoldable pub withXsaveState : (r : Regs) (m : XsaveState) → Regs
-withXsaveState r m = record r {
-  gpr = m.gpr;
-  vec = m.vec;
-  mask = m.mask;
-  x87 = m.x87;
-  mxcsr = m.mxcsr;
-  tiles = m.tiles;
-  pkru = m.pkru;
-  pasid = m.pasid;
-  cet = m.cet;
-  uintr = m.uintr;
-}
+  -- Unused bits above the selector.
+  pub spare : Bits 16

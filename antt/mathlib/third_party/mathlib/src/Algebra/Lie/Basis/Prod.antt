@@ -1,823 +1,707 @@
--- Copyright (c) 2026 Oliver Nash. All rights reserved.
+-- Copyright (c) 2026 Janos Wolosz. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Oliver Nash
+-- Authors: Janos Wolosz
 -- Modified by Anthropic, 2026-12-13
 --
--- # Products of based Lie algebras
+-- # Cartan's criteria
 --
--- Given two finite-dimensional simple Lie algebras, if they admit bases with matching Cartan
--- matrices, they must be isomorphic. This file provides a proof of this as
--- `LieAlgebra.Basis.equiv_of_reindex`.
+-- The two **Cartan criteria** characterize solvability and semisimplicity of finite-dimensional
+-- Lie algebras over fields of characteristic zero in terms of the Killing form: solvability
+-- via its vanishing on `L × ⁅ L ， L ⁆`, semisimplicity via its non-degeneracy.
+--
+-- ## Main results
+--
+-- * `LieModule.IsNilpotent.derived_series_of_trace_form-eq-zero`: over a field of characteristic
+--   zero, if a finite-dimensional representation `M` of `L` has trivial trace form, then `M` is
+--   nilpotent as a `⁅ L ， L ⁆`-module.
+-- * `LieAlgebra.IsSolvable.of_killing_form_apply_lie-eq-zero`: **Cartan's criterion for
+--   solvability**: if the Killing form of a Lie algebra `L` vanishes on `L × ⁅ L ， L ⁆`, then `L`
+--   is solvable.
+-- * `LieAlgebra.killing_compl-top-le-radical`: the Killing radical of a finite-dimensional Lie
+--   algebra is contained in the solvable radical.
+-- * `LieAlgebra.HasTrivialRadical.is_killing`: **Cartan's criterion for semisimplicity**: if a
+--   finite-dimensional Lie algebra has trivial solvable radical, then its Killing form is
+--   non-degenerate.
+--
+-- ## References
+--
+-- * [N. Bourbaki, *Lie Groups and Lie Algebras, Chapters 1--3*][bourbaki1975] Chapter I. §5.4
+-- * [J. Humphreys, *Introduction to Lie Algebras and ...*][humphreys1972] Chapter II 4.3
 
-from mathlib.Algebra.Algebra.Basic use Module-End-algebra
-from mathlib.Algebra.Arithmetic.Int use has_neg as Int-has_neg
+from mathlib.Algebra.Algebra.Basic use IsScalarTower-to_smul_comm_class'
+from mathlib.Algebra.Algebra.Defs use
+    Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
+from mathlib.Algebra.Algebra.IsSimpleRing use faithful_smul
+from mathlib.Algebra.Algebra.Rat use DivisionRing-to_rat_algebra
+from mathlib.Algebra.Algebra.Subalgebra.Basic use Subalgebra, Subalgebra-set_like
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use map-sum, ∑◌
+from mathlib.Algebra.CharP.Algebra use IsFractionRing-char_zero
 from mathlib.Algebra.CharZero.Defs use CharZero
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring
-from mathlib.Algebra.Field.IsField use is_domain_of_semifield
-from mathlib.Algebra.Group.Action.Defs use
-    IsScalarTower-left, MulAction-to_semigroup_action, SemigroupAction-to_smul, smul_comm_class_self
-from mathlib.Algebra.Group.Basic use
-    SubtractionMonoid-to_sub_neg_zero_monoid, add-sub_cancel, sub-zero
+    DivisionRing-to_ring, Field, Field-to_comm_ring, Semifield-to_comm_semiring
+from mathlib.Algebra.Group.Action.Defs use Monoid-to_mul_action, smul-eq-mul, smul-smul
+from mathlib.Algebra.Group.Action.Faithful use FaithfulSMul
+use mathlib.Algebra.Group.Action.Faithful.FaithfulSMul
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_zsmul,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionCommMonoid-to_subtraction_monoid, ZSMul-to_smul
-from mathlib.Algebra.Group.Finsupp use Finsupp-add_comm_monoid
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_zero_hom_class, map-zero
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub
+from mathlib.Algebra.Group.Hom.Defs use map-add, map-sub, map-zero
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommMonoid-to_monoid, Monoid-to_semigroup, add-zero, pow-one
-from mathlib.Algebra.Group.Prod use Prod-add_comm_group, Prod-add_comm_monoid
-use mathlib.Algebra.Group.Prod.AddEquiv
-from mathlib.Algebra.Group.Subgroup.Defs use AddSubgroupClass-to_add_submonoid_class
-from mathlib.Algebra.Group.Submonoid.Defs use
-    AddSubmonoidClass-to_add_comm_monoid, AddSubmonoidClass-to_add_mem_class,
-    AddSubmonoidClass-to_zero_mem_class
-use mathlib.Algebra.Group.Submonoid.Defs.ZeroMemClass
-from mathlib.Algebra.Group.Subsemigroup.Defs use add-mem
-from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, MulActionWithZero-to_smul_with_zero, SMulZeroClass-to_smul,
-    smul-zero, zero-smul
-from mathlib.Algebra.Lie.Abelian use IsTrivial-lie-zero
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, CommMonoid-to_monoid, add-zero, mul-one, sq,
+    zero-add
+from mathlib.Algebra.Group.Semigroup use Commute
+use mathlib.Algebra.Group.Submonoid.BigOperators.AddSubmonoidClass
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent, eq-zero_of_pow-eq-zero
+use mathlib.Algebra.Lie as Up
+from mathlib.Algebra.Lie.BaseChange use
+    LieAlgebra-ExtendScalars-lie_algebra, LieAlgebra-ExtendScalars-lie_module,
+    LieAlgebra-ExtendScalars-lie_ring, LieAlgebra-ExtendScalars-lie_ring_module
 from mathlib.Algebra.Lie.Basic use
-    LieAlgebra, LieAlgebra-to_module, LieEquiv-equiv_like-coe, LieHom-fun_like-coe, LieRing,
-    LieRing-to_add_comm_group, LieRingModule-to_bracket, add-lie, lie-lie, lie-zero,
-    lie_algebra_self_module, lie_ring_self_module, smul-lie, zero-lie, ◌→ₗ⁅⁆⟨◌⟩◌, ◌≃ₗ⁅⁆⟨◌⟩◌
-use mathlib.Algebra.Lie.Basis as Up
-from mathlib.Algebra.Lie.CartanSubalgebra use
-    LieSubalgebra-is_nilpotent_subtype_mem, LieSubalgebra-nontrivial_subtype_mem
-use mathlib.Algebra.Lie.Ideal.LieIdeal
+    LieAlgebra, LieModule, LieRing, LieRingModule, LinearMap-lie_ring_module
+from mathlib.Algebra.Lie.Ideal use
+    LieIdeal, LieIdeal-lie_algebra, LieIdeal-lie_module, LieIdeal-lie_ring, LieIdeal-lie_ring_module
+from mathlib.Algebra.Lie.IdealOperations use LieSubmodule-has_bracket
+from mathlib.Algebra.Lie.Killing use LieAlgebra-IsKilling-has_trivial_radical
+from mathlib.Algebra.Lie.Nilpotent use LieAlgebra-is_solvable_of_is_nilpotent
+use mathlib.Algebra.Lie.Nilpotent.LieRing
 from mathlib.Algebra.Lie.OfAssociative use
-    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring
-from mathlib.Algebra.Lie.Prod use LieAlgebra-Prod-lie_algebra, LieAlgebra-Prod-lie_ring
-use mathlib.Algebra.Lie.Sl2.IsSl2Triple
-from mathlib.Algebra.Lie.Subalgebra use
-    LieSubalgebra, LieSubalgebra-add_subgroup_class, LieSubalgebra-coded,
-    LieSubalgebra-complete_lattice, LieSubalgebra-has_top, LieSubalgebra-is_noetherian_subtype_mem,
-    LieSubalgebra-lie_algebra, LieSubalgebra-lie_module, LieSubalgebra-lie_ring,
-    LieSubalgebra-lie_ring_module, LieSubalgebra-module_subtype_mem, LieSubalgebra-partial_order,
-    LieSubalgebra-set_like, LieSubalgebra-set_like-coe, LieSubalgebra-set_like-sort
+    LieAlgebra-of_associative_algebra, LieRing-of_associative_ring, Module-End-lie_module,
+    Module-End-lie_ring_module
+from mathlib.Algebra.Lie.Solvable use LieAlgebra-IsSolvable-mere
+from mathlib.Algebra.Lie.Subalgebra use LieSubalgebra-set_like
 from mathlib.Algebra.Lie.Submodule use
-    LieSubmodule-coded, LieSubmodule-complete_lattice, LieSubmodule-has_bot, LieSubmodule-has_top,
-    LieSubmodule-partial_order, LieSubmodule-set_like
-use mathlib.Algebra.Lie.Submodule.LieSubmodule
-from mathlib.Algebra.Module.Defs use
-    Module-to_distrib_mul_action, Module-to_mul_action_with_zero, Semiring-to_module
-from mathlib.Algebra.Module.Equiv.Defs use
-    LinearEquiv-coded, LinearEquiv-equiv_like, LinearEquiv-equiv_like-coe, ◌≃ₗ⟨◌⟩◌, ◌≪≫ₗ◌
-from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
-    ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Module.LinearMap.End use Module-End-monoid, Module-End-ring
-from mathlib.Algebra.Module.Prod use Prod-has_module
-from mathlib.Algebra.Module.Submodule.Defs use
-    Submodule-add_comm_monoid, Submodule-coded, Submodule-has_module, Submodule-set_like,
-    Submodule-set_like-coe, Submodule-set_like-sort
-from mathlib.Algebra.NoZeroSMulDivisors.Basic use GroupWithZero-to_no_zero_smul_divisors
-from mathlib.Algebra.NoZeroSMulDivisors.Defs use is_torsion_free_of_no_zero_smul_divisors
+    LieSubmodule, LieSubmodule-coded, LieSubmodule-complete_lattice, LieSubmodule-has_top,
+    LieSubmodule-is_noetherian_subtype_mem, LieSubmodule-partial_order, LieSubmodule-set_like,
+    LieSubmodule-set_like-sort
+from mathlib.Algebra.Lie.TraceForm use killing_form
+from mathlib.Algebra.Module.Defs use Module
+use mathlib.Algebra.Module.Equiv.Defs.LinearEquiv
+from mathlib.Algebra.Module.LinearMap.Defs use LinearMap-add_comm_group, ◌→ₗ⟨◌⟩◌, ⟦◌⟧₂
+from mathlib.Algebra.Module.LinearMap.End use Module-End-has_mul, Module-End-monoid
+from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-add_comm_group
 from mathlib.Algebra.Notation.Bracket use ⁅◌，◌⁆
-use mathlib.Algebra.Notation.Pi.Defs.Pi
-from mathlib.Algebra.Ring.CompTypeclasses use RingHomInvPair-ids, RingHomSurjective-ids
+from mathlib.Algebra.Order.Ring.Rat use Rat-is_ordered_add_monoid
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+from mathlib.Algebra.Polynomial.Basic use Polynomial-coded, Polynomial-semiring, ◌[X]
 from mathlib.Algebra.Ring.Defs use
     CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_semiring, Distrib-to_mul, Ring-to_add_group_with_one, Ring-to_semiring,
-    Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring,
-    distrib_of_semiring
+    CommSemiring-to_comm_monoid, IsDomain, NonAssocCommRing-to_non_assoc_ring,
+    NonAssocSemiring-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    Ring-to_add_comm_group, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero, add-mul
+use mathlib.Algebra.Ring.Defs.Distrib
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Finite.Prod use Finite-has_prod
 use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.FunLike.Embedding.EmbeddingLike
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
 use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-use mathlib.Data.Fintype.EquivFin.Fintype
-from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_monoid_with_one
-use mathlib.Data.Set.Image.EquivLike
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Prelude.Fin
+from mathlib.Data.Int.Cast.Defs use AddGroupWithOne-to_add_group
+from mathlib.Data.NnRat.Defs use Rat-pos_mul_mono
+use mathlib.Data.Set.Operations.Set
+from mathlib.Data.Sigma.Basic use Sigma-decidable_eq
+use mathlib.FieldTheory.Finiteness.IsNoetherian
+from mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure use
+    AlgebraicClosure, AlgebraicClosure-algebra, AlgebraicClosure-char_zero, AlgebraicClosure-coded,
+    AlgebraicClosure-field, AlgebraicClosure-is_alg_closed, AlgebraicClosure-is_scalar_tower
+from mathlib.FieldTheory.IsAlgClosed.Basic use IsAlgClosed
+from mathlib.FieldTheory.Perfect use PerfectField-of_char_zero
+from mathlib.Instances.Parts.Commutative use
+    algebra_homs, algebras, basics, commutative_algebra, direct_sums, domains, fields, finsupps,
+    lattices, lie_algebras, localizations, matrices, monoid_homs, ordered_rings, rationals,
+    submodules, tensor_products
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.Eigenspace.Matrix use HasEigenvector-to_lin-diagonal
 from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependentᵖ
-use mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix-coded, Matrix-unwrap-cast
-use mathlib.LinearAlgebra.Matrix.Defs.Matrix
-use mathlib.Logic.Function.Defs.Bijective
-use mathlib.Order.Disjoint.Disjoint
+use mathlib.LinearAlgebra.FiniteDimensional.Defs.FiniteDimensional
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+from mathlib.LinearAlgebra.TensorProduct.Defs use ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, ap, ap₂, dec, decode, fun_ext, iff_by, iff_of_true,
-    in_and, in_eq, in_ex, in_left, in_refl, logic, logicᵖ, obtain, of_true, or_inl, or_inr, out_eq,
-    out_ex, refl, subst, subst⁻¹, sym, Π_coded, Π_encodes, Σ_coded, ℤ, ℤ_coded, ↔-false, ↔_refl, ∃,
-    ∃ᵖ, ∥∥₁_congr, ∨_congr, ≡_encodes, ≡_mere, ⊥_mere, 𝟘, 𝟙, ↥◌, ◌+◌, ◌-◌, ◌<◌, ◌•◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+    Coded, Fin, ap, enc, fun_ext, in_eq, mere, obtain, out_eq, recode, refl, subst, sym, 𝟘, 𝟙, -◌,
+    ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌^ₙ◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Bijective, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    CompleteLattice-to_bounded_order, CompleteLattice-to_conditionally_complete_lattice,
-    ConditionallyCompleteLattice-to_lattice, Disjoint, Equiv-coded, Equiv-equiv_like,
-    Equiv-equiv_like-coe, EquivLike-to_embedding_like, EquivLike-to_fun_like, Finite, Finsupp-coded,
-    InjOn, Injective, Injectiveᵖ, Lattice-to_semilattice_inf, Le-le-refl, Nontrivial,
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set, Set-has_membership,
-    Set-has_union, SetLike-has_membership, Surjective, eq-top_iff, exists_exists_eq-and,
-    exists_exists_eq-andᵖ, exists_ne, forall_apply_eq_imp_iffᵖ, forall_exists_indexᵖ, iff_self,
-    le_antisymm, lt-top_iff_ne-top, ne_of_lt, set_of, smul_of_mul, ⊤, ◌''◌, ◌⁻¹'◌, ◌→₀◌, （◌，◌）
-from mathlib.RingTheory.Noetherian.Basic use
-    is_noetherian_of_is_noetherian_ring_of_finite, is_noetherian_prod
-from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule-is_noetherian, is_simple_module
-from std.Equiv use ◌≃◌
+    BoundedOrder-to_order_bot, CompleteLattice-to_bounded_order, DecidableEq, Fin-decidable_eq,
+    Finite-of_fintype, Fintype, SemilatticeInf-to_partial_order, Set-has_membership, Sigma,
+    classical_eq, le-bot_iff, ⊤, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+from mathlib.RingTheory.Flat.Basic use Module-Flat-of_free
+from mathlib.RingTheory.Ideal.Span use IsPrincipalIdealRing
+from mathlib.RingTheory.Localization.FractionRing use FractionRing
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherian
+mod AlgHom where
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use mem-range
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use of_linear_map
+mod Algebra where
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use
+      Commute-of_mem-adjoin-singleton_of_Commute, Commute-of_mem-adjoin_self, adjoin
+  pub from mathlib.RingTheory.Adjoin.Polynomial.Basic.Algebra use
+      adjoin-mem_exists_aeval, adjoin-singleton-eq-range-aeval
+mod Basis where
+  pub from mathlib.LinearAlgebra.Basis.Defs.Basis use ext, repr_self
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.Basis use end, lie-end_of_apply_eq-smul
+mod Commute where
+  pub from mathlib.Algebra.Group.Commute.Defs.Commute use symm
+  pub from mathlib.RingTheory.Nilpotent.Defs.Commute use IsNilpotent-mul_right
 
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use
-      apply_symm_apply, coe-fn-mk, symm, symm_apply_apply, symm_comp_self
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-  unfoldable pub from mathlib.Logic.Equiv.Prod.Equiv use prod_comm
+mod DirectSum where
+  pub from mathlib.Algebra.DirectSum.Basic.DirectSum use IsInternal
 
-  pub mod Set where
-    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use image, image_of_inj_on
+  pub mod IsInternal where
+    pub from mathlib.Algebra.DirectSum.Module.DirectSum.IsInternal use
+        Submodule_of_ISupIndep_of_i_sup-eq-top, collected_basis, collected_basis-mem
+
+mod Finset where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-eq-zero_iff_of_nonneg
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
 
 mod Finsupp where
-  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use
-      linear_combination, linear_combination-linear-comp, mem-span-image_iff_linear_combination
-  pub from mathlib.LinearAlgebra.Finsupp.Supported.Finsupp use supported-univ
+  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use smul-single
+  pub from mathlib.Data.Finsupp.Single.Finsupp use single-eq_same
 
 pub mod LieAlgebra where
-  pub from mathlib.Algebra.Lie.Basis.Basic.LieAlgebra use Basis
-  pub from mathlib.Algebra.Lie.Semisimple.Defs.LieAlgebra use IsSimple
-  pub from mathlib.Algebra.Lie.Weights.Cartan.LieAlgebra use root_space-zero-eq
+  pub from mathlib.Algebra.Lie.AdjointAction.JordanChevalley.LieAlgebra use
+      ad-mem-adjoin_of_IsSemisimple
+  pub from mathlib.Algebra.Lie.Engel.LieAlgebra use IsNilpotent-iff_forall
+  pub from mathlib.Algebra.Lie.Killing.LieAlgebra use IsKilling
+  pub from mathlib.Algebra.Lie.Nilpotent.LieAlgebra use is_solvable_of_is_nilpotent
+  pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad_apply
+  pub from mathlib.Algebra.Lie.Semisimple.Defs.LieAlgebra use HasTrivialRadical, radical-eq-bot
+  pub from mathlib.Algebra.Lie.Solvable.LieAlgebra use
+      IsSolvable, derived_series, derived_series-base_change, derived_series_of_ideal-add,
+      derived_series_of_ideal-succ, derived_series_of_ideal-zero, radical
+  unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieAlgebra use ad
+  unfoldable pub from mathlib.Algebra.Lie.Solvable.LieAlgebra use derived_series_of_ideal
 
-  pub mod Basis where
-    pub from mathlib.Algebra.Lie.Basis.Basic.LieAlgebra.Basis use
-        IsLieAbelian-cartan, cartan_eq-lie_span, coe_cartan_eq-span, is_cartan_subalgebra,
-        lie-e-f-ne, lie-h-e, lie-h-f, lie-h-h, nondegen, span-ef
-    unfoldable pub from mathlib.Algebra.Lie.Basis.Basic.LieAlgebra.Basis use h'
+  pub mod IsKilling where
+    pub from mathlib.Algebra.Lie.Killing.LieAlgebra.IsKilling use has_trivial_radical, mk
 
-  pub mod IsSimple where
-    pub from mathlib.Algebra.Lie.Semisimple.Basic.LieAlgebra.IsSimple use nontrivial
-    pub from mathlib.Algebra.Lie.Semisimple.Defs.LieAlgebra.IsSimple use eq-bot-or-eq-top
+  pub mod IsSolvable where
+    pub from mathlib.Algebra.Lie.Solvable.LieAlgebra.IsSolvable use mk, solvable
 
-mod LieEquiv where
-  pub from mathlib.Algebra.Lie.Basic.LieEquiv use of_bijective
-  unfoldable pub from mathlib.Algebra.Lie.Basic.LieEquiv use symm, to_linear_equiv, trans
-  unfoldable pub from mathlib.Algebra.Lie.Prod.LieEquiv use prod_comm
-  unfoldable pub from mathlib.Algebra.Lie.Subalgebra.LieEquiv use lie_subalgebra_map, of_eq
+  pub mod LieIdeal where
+    pub from mathlib.Algebra.Lie.Solvable.LieAlgebra.LieIdeal use IsSolvable-iff_le-radical
 
 mod LieHom where
-  pub from mathlib.Algebra.Lie.Ideal.LieHom use ker, ker-eq-bot, mem-ker, range-eq-top
-  unfoldable pub from mathlib.Algebra.Lie.Basic.LieHom use comp, inverse
-  unfoldable pub from mathlib.Algebra.Lie.Prod.LieHom use fst, snd
+  pub from mathlib.Algebra.Lie.Basic.LieHom use map-lie
+  pub from mathlib.Algebra.Lie.Subalgebra.LieHom use mem-range, mem-range_self, range
 
-mod LieModule where
+pub mod LieIdeal where
+  pub from mathlib.Algebra.Lie.Ideal.LieIdeal use
+      coe-bracket_of_module, incl_apply, lie_algebra, lie_ring, lie_ring_module, mem-comap
+  pub from mathlib.Algebra.Lie.Solvable.LieIdeal use
+      derived_series-eq-bot_iff, derived_series-eq-derived_series_of_ideal-comap
+  pub from mathlib.Algebra.Lie.TraceForm.LieIdeal use killing_compl, mem-killing_compl
+  unfoldable pub from mathlib.Algebra.Lie.Ideal.LieIdeal use to_lie_subalgebra
+
+pub mod LieModule where
+  pub from mathlib.Algebra.Lie.BaseChange.LieModule use to_end-base_change
+  pub from mathlib.Algebra.Lie.Nilpotent.LieModule use IsNilpotent
   pub from mathlib.Algebra.Lie.OfAssociative.LieModule use to_end_apply_apply
-  pub from mathlib.Algebra.Lie.Weights.Basic.LieModule use mem-gen_weight_space
+  pub from mathlib.Algebra.Lie.TraceForm.LieModule use
+      trace-to_end-mul-eq-zero_of_trace_form-eq-zero, trace_form-base_change, trace_form_comm
   unfoldable pub from mathlib.Algebra.Lie.OfAssociative.LieModule use to_end
+  unfoldable pub from mathlib.Algebra.Lie.TraceForm.LieModule use trace_form
+
+  pub mod IsNilpotent where
+    pub from mathlib.Algebra.Lie.Engel.LieModule.IsNilpotent use iff_forall'
 
 mod LieSubalgebra where
-  pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use
-      coe-lie_span-eq-span_of_forall_lie-eq-zero, ext, is_noetherian_subtype_mem, lie-mem, lie_ring,
-      lie_span, lie_span-le, lie_span-lie_span-coe-preimage, lie_span_induction, lie_span_mono, map,
-      map-lie_span, map-top, mem-top, subset-lie_span
-  pub from mathlib.Algebra.Lie.Submodule.LieSubalgebra use mem-to_lie_submodule
-  unfoldable pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use equiv_map_of_injective, incl
+  pub from mathlib.Algebra.Lie.AdjointAction.Basic.LieSubalgebra use
+      IsNilpotent-ad_of_IsNilpotent-ad
+  pub from mathlib.Algebra.Lie.Subalgebra.LieSubalgebra use mem-to_submodule
 
-mod LinearEquiv where
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_bijective, of_eq, of_injective, of_left_inverse
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.LinearEquiv use submodule_map
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearEquiv use prod_comm
+mod LieSubmodule where
+  pub from mathlib.Algebra.Lie.IdealOperations.LieSubmodule use lie-le_left
+  pub from mathlib.Algebra.Lie.Submodule.LieSubmodule use mem-top
+  unfoldable pub from mathlib.Algebra.Lie.BaseChange.LieSubmodule use base_change
 
 mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use congr_arg, has_sub, map-eq-zero_iff
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use Disjoint-ker, Disjoint-ker_iff_InjOn
-  pub from mathlib.Algebra.Module.Submodule.Map.LinearMap use
-      submodule_map-Injective_of_InjOn, submodule_map-Surjective
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
-      cod_restrict, dom_restrict, restrict
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.LinearMap use submodule_map
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, snd
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext, map-smul
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.LinearMap use to_matrix_apply
+  pub from mathlib.LinearAlgebra.Trace.LinearMap use
+      IsNilpotent-trace_of_IsNilpotent, trace, trace-eq-Matrix-trace
+  pub from mathlib.RingTheory.Flat.Basic.LinearMap use base_change_hom-Injective
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+      compl₁₂, compl₂, compr₂, flip, lcompₛₗ, mk₂'ₛₗ
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.LinearMap use base_change_hom
+
+  pub mod BilinForm where
+    pub from mathlib.LinearAlgebra.BilinearForm.Basic.LinearMap.BilinForm use ext
+    pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinForm use
+        base_change-eq-zero_iff
+
+mod Matrix where
+  pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin
+  unfoldable pub from mathlib.Data.Matrix.Diagonal.Matrix use diag
+  unfoldable pub from mathlib.LinearAlgebra.Matrix.Trace.Matrix use trace
 
 mod Module where
+  pub from mathlib.Algebra.Module.LinearMap.End.Module use End
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
+  pub from mathlib.LinearAlgebra.Dimension.Free.Module use fin_basis
+  pub from mathlib.LinearAlgebra.Dual.Defs.Module use Dual
+  pub from mathlib.LinearAlgebra.Dual.Lemmas.Module use Subsingleton-Dual_iff
+  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
+  pub from mathlib.LinearAlgebra.Semisimple.Module.End use IsSemisimple as End-IsSemisimple
+
   pub mod End where
-    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use has_one
+    pub from mathlib.Algebra.Lie.OfAssociative.Module.End use lie_ring_module-eq
+    pub from mathlib.Algebra.Module.LinearMap.End.Module.End use mul_apply
+    pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End use
+        HasEigenvalue, eigenspace, eigenspaces_ISupIndep, mem-eigenspace_iff
+    pub from mathlib.LinearAlgebra.Eigenspace.Minpoly.Module.End use
+        aeval_apply_of_mem_apply_eq-smul
+    pub from mathlib.LinearAlgebra.JordanChevalley.Module.End use exists_IsNilpotent-IsSemisimple
+    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.Module.End use base_change_hom
+
+    pub mod HasEigenvalue where
+      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvalue use iff
+
+    pub mod HasEigenvector where
+      pub from mathlib.LinearAlgebra.Eigenspace.Basic.Module.End.HasEigenvector use apply_eq-smul
+
+    pub mod IsSemisimple where
+      pub from mathlib.LinearAlgebra.Eigenspace.Semisimple.Module.End.IsSemisimple use
+          eq-zero_iff_forall_eigenvalue, i_sup-eigenspace-eq-top
+
+  pub mod Finite where
+    pub from mathlib.RingTheory.TensorProduct.Finite.Module.Finite use base_change
+
+  pub mod Free where
+    pub from mathlib.LinearAlgebra.Basis.VectorSpace.Module.Free use of_division_ring
 
 mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
 
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-mod Prod where
-  pub from mathlib.Algebra.Notation.Prod.Prod use mk-add-mk, mk-eq-zero, mk-eq-zeroᵖ
-  pub from mathlib.Core.Core.Prod use mk-inj_eq
-  pub from mathlib.Core.Ext.Prod use ext_iff
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      mem-union, mem-union_left, mem-union_right, subset-union_right, union-subset, union_assoc
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Image.Set use image-union, image-univ, range-comp, range-comp'
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-image, mem-imageᵖ, mem-range, mem-range_self, mem-rangeᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, union
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+mod Polynomial where
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+      aeval, aeval-comp, aeval_apply_smul-mem_of_le-comap, aeval·
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use comp
+  pub from mathlib.LinearAlgebra.Lagrange.Polynomial use exists_eval-eq_iff
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use mem-top
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use map-span
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use mk-eq-zero
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use Nontrivial-iff_ne-bot
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, mem-comap
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use LinearMap-eq-zero_iff_of_eq-span
+  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use mem-span_of_mem, span
+  pub from mathlib.LinearAlgebra.TensorProduct.Tower.Submodule use tmul-mem-base_change_of_mem
   unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use equiv_map_of_injective
 
 mod Subtype where
-  pub from mathlib.Core.Ext.Subtype use ext_iff, ext_iffᵖ
-  pub from mathlib.Data.Subtype.Subtype use val-Injective
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Ext.Subtype use ext_iff
 
 mod Root where
-  pub mod Or where
-    pub from mathlib.Core.Prelude.Or use resolve_right
+  pub from mathlib.Algebra.GroupWithZero.Basic use IsNilpotent
+  pub from mathlib.Algebra.Lie.Ideal use LieIdeal
+
+  pub mod IsNilpotent where
+    pub from mathlib.Algebra.GroupWithZero.Basic.IsNilpotent use eq-zero
+    pub from mathlib.RingTheory.Nilpotent.Defs.IsNilpotent use map_iff
+
+  pub mod LieIdeal where
+    pub from mathlib.Algebra.Lie.Solvable.LieIdeal use derived_series-eq-bot_iff
+    pub from mathlib.Algebra.Lie.TraceForm.LieIdeal use killing_compl, mem-killing_compl
+
+pub mod LieModule where
+  pub mod IsNilpotent where
+    -- An auxiliary lemma used to prove `LieModule.IsNilpotent.derived_series_of_trace_form-eq-zero`
+    -- which proves the same result except without the algebraically closed assumption.
+    derived_series_of_trace_form-eq-zero_aux {ℓ κ μ} :
+        {L : Type ℓ} ⦃cL : Coded L⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rL : LieRing L⦄
+        ⦃gM : AddCommGroup M⦄ ⦃modLM : LieRingModule L M⦄ {K : Type μ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄
+        ⦃czK : CharZero K⦄ ⦃acK : IsAlgClosed K⦄ ⦃algKL : LieAlgebra K L⦄ ⦃modKM : Module K M⦄
+        ⦃lmK : LieModule K L M⦄ ⦃fdKM : FiniteDimensional K M⦄ (h : trace_form K L M ≡ 𝟘)
+        → IsNilpotent (↥ (LieAlgebra.derived_series K L 1)) M
+    derived_series_of_trace_form-eq-zero_aux {L} {M} ⦃gM⦄ {K} ⦃modKM⦄ ⦃fdKM⦄ h =
+        (iff_forall' {R = K} {L = ↥ LieAlgebra.derived_series K L 1} ⦃gM = gM⦄
+            ⦃noeRM = IsNoetherian.iff_fg.1 fdKM⦄).1
+          λ x.
+            rw (restrict x)
+              -- Jordan–Chevalley: φ x = n + s, and s = 0
+              (obtain
+                (Module.End.exists_IsNilpotent-IsSemisimple ⦃fdKV = fdKM⦄
+                  {f = ⟦ to_end K L M ⟧ x.0})
+                λ n hn. obtain hn.1 λ s hs.
+                  rw (hs.1.1.1,
+                      s_zero ⦃dK = classical_eq⦄ x.0 x.1 n s
+                        (Algebra.Commute-of_mem-adjoin-singleton_of_Commute hs.0
+                          (Commute.symm (Algebra.Commute-of_mem-adjoin_self hn.0)))
+                        hs.1.0 hs.1.1.0 hs.1.1.1,
+                      add-zero n)
+                    hs.1.0)
+      where
+        restrict : (x : ↥ LieAlgebra.derived_series K L 1)
+            → ⟦ to_end K (↥ LieAlgebra.derived_series K L 1) M ⟧ x ≡ ⟦ to_end K L M ⟧ x.0
+        restrict x = LinearMap.ext λ m.
+            to_end_apply_apply K (↥ LieAlgebra.derived_series K L 1) M x m
+            ∙ LieIdeal.coe-bracket_of_module M (LieAlgebra.derived_series K L 1) x m
+            ∙ sym (to_end_apply_apply K L M x.0 m)
+
+        range_comap : (x : L) (z : Module.End K M)
+            → z ∈ (LieHom.range (to_end K L M)).to_submodule
+            → z ∈ Submodule.comap
+                (⟦ LieAlgebra.ad K (Module.End K M) ⟧ (⟦ to_end K L M ⟧ x))
+                (LieHom.range (to_end K L M)).to_submodule
+        range_comap x z hz = Submodule.mem-comap.1 (
+            (LieSubalgebra.mem-to_submodule (LieHom.range (to_end K L M))).1 (
+              obtain
+                ((LieHom.mem-range (to_end K L M) z).0
+                  ((LieSubalgebra.mem-to_submodule (LieHom.range (to_end K L M))).0 hz))
+                λ w e.
+                  subst
+                    (λ (m : Module.End K M).
+                      ⟦ ⟦ LieAlgebra.ad K (Module.End K M) ⟧ (⟦ to_end K L M ⟧ x) ⟧ m
+                      ∈ LieHom.range (to_end K L M))
+                    e
+                    (subst (λ (m : Module.End K M). m ∈ LieHom.range (to_end K L M))
+                      (LieHom.map-lie (to_end K L M) x w
+                        ∙ sym (LieAlgebra.ad_apply K (Module.End K M) _ _))
+                      (LieHom.mem-range_self (to_end K L M) ⁅ x ， w ⁆))))
+
+        ad_mem : (x : L) (s y : Module.End K M)
+            → ⟦ LieAlgebra.ad K (Module.End K M) ⟧ s
+              ∈ Algebra.adjoin K ｛ ⟦ LieAlgebra.ad K (Module.End K M) ⟧ (⟦ to_end K L M ⟧ x) ｝ˢ
+            → (r : K [X])
+            → Polynomial.aeval· (⟦ LieAlgebra.ad K (Module.End K M) ⟧ s) r
+              ≡ ⟦ LieAlgebra.ad K (Module.End K M) ⟧ y
+            → (z : Module.End K M) → z ∈ LieHom.range (to_end K L M)
+            → ⟦ ⟦ LieAlgebra.ad K (Module.End K M) ⟧ y ⟧ z ∈ LieHom.range (to_end K L M)
+        ad_mem x s y hsx r hr z hz = obtain (Algebra.adjoin-mem_exists_aeval K _ hsx) λ p hp.
+            subst (λ (m : Module.End K M). m ∈ LieHom.range (to_end K L M))
+              (DFunLike.congr_fun
+                (Polynomial.aeval-comp {p = r} {q = p} _
+                  ∙ ap (λ (a : Module.End K (Module.End K M)). Polynomial.aeval· a r) hp
+                  ∙ hr)
+                z)
+              ((LieSubalgebra.mem-to_submodule (LieHom.range (to_end K L M))).0 (
+                Polynomial.aeval_apply_smul-mem_of_le-comap
+                  ((LieSubalgebra.mem-to_submodule (LieHom.range (to_end K L M))).1 hz)
+                  (Polynomial.comp r p) _
+                  ((IsConcreteLe.le_iff ⦃leA = _⦄
+                      ⦃i = mathlib.Basic.SetLike.Basic.is_concrete_le _⦄).1
+                    (range_comap x))))
+
+        -- every f in the ℚ-dual of the span of the eigenvalues vanishes on them
+        vanish : {ι : Type μ} ⦃cι : Coded ι⦄ ⦃dι : DecidableEq ι⦄ ⦃ft : Fintype ι⦄ (x : L)
+            → x ∈ LieAlgebra.derived_series K L 1
+            → (n s : Module.End K M) → Commute n s
+            → Root.IsNilpotent n
+            → Module.End-IsSemisimple s
+            → ⟦ to_end K L M ⟧ x ≡ n + s
+            → (v : Basis ι K M) (E : Submodule ℚ K) (f : Module.Dual ℚ (↥ E)) (g : ι → ↥ E)
+            → ((i : ι) → ⟦ s ⟧ (⟦ v ⟧ᵇ i) ≡ (g i).0 • ⟦ v ⟧ᵇ i)
+            → (i : ι) → ⟦ f ⟧ (g i) ≡ 𝟘
+        vanish {ι} x hx n s hns hn hs hX v E f g hsv i =
+            let a : ι → K = λ k. (g k).0 in
+            let c : ι → K = λ k. ⟦ algebra_map ℚ K ⟧ (⟦ f ⟧ (g k)) in
+            let y : Module.End K M = ⟦ Matrix.to_lin v v ⟧ (Matrix.diagonal c) in
+            let hyv : (k : ι) → ⟦ y ⟧ (⟦ v ⟧ᵇ k) ≡ c k • ⟦ v ⟧ᵇ k =
+              λ k. Module.End.HasEigenvector.apply_eq-smul (HasEigenvector-to_lin-diagonal c k v) in
+            let hny : Commute n y =
+              Algebra.Commute-of_mem-adjoin-singleton_of_Commute {R = K}
+                (subst (λ (S : Subalgebra K (Module.End K M)). y ∈ S)
+                  (sym (Algebra.adjoin-singleton-eq-range-aeval K s))
+                  (obtain
+                    ((Polynomial.exists_eval-eq_iff a c).1 λ j k e.
+                      ap (λ (p : ↥ E). ⟦ algebra_map ℚ K ⟧ (⟦ f ⟧ p))
+                        ((Subtype.ext_iff {a1 = g j} {a2 = g k}).1 e))
+                    λ q hq. (AlgHom.mem-range (Polynomial.aeval s)).1 (
+                      ∣ (q,
+                        Basis.ext v λ k.
+                          Module.End.aeval_apply_of_mem_apply_eq-smul (hsv k)
+                          ∙ ap (λ (t : K). t • ⟦ v ⟧ᵇ k) (hq k)
+                          ∙ sym (hyv k)) ∣₁)))
+                hns in
+            let tr : ⟦ LinearMap.trace K M ⟧ (s * y) ≡ ∑ λ (k : ι). c k * a k =
+              LinearMap.trace-eq-Matrix-trace K v (s * y)
+              ∙ unfold Matrix.trace Matrix.diag in
+                Finset.sum_congr refl λ k _.
+                  LinearMap.to_matrix_apply v v (s * y) k k
+                  ∙ DFunLike.congr_fun ⦃i = _⦄
+                      (ap ⟦ v.repr ⟧ (
+                          Module.End.mul_apply s y (⟦ v ⟧ᵇ k)
+                          ∙ ap ⟦ s ⟧ (hyv k)
+                          ∙ LinearMap.map-smul s (c k) (⟦ v ⟧ᵇ k)
+                          ∙ ap (c k •◌) (hsv k)
+                          ∙ smul-smul (c k) (a k) (⟦ v ⟧ᵇ k))
+                        ∙ LinearEquiv.map-smul v.repr (c k * a k) (⟦ v ⟧ᵇ k)
+                        ∙ ap ((c k * a k) •◌) (Basis.repr_self v k)
+                        ∙ Finsupp.smul-single (c k * a k) k 𝟙)
+                      k
+                  ∙ Finsupp.single-eq_same
+                  ∙ smul-eq-mul (c k * a k) 𝟙
+                  ∙ mul-one (c k * a k) in
+            let hk : ∑ (λ (k : ι). c k * a k) ≡ 𝟘 =
+              obtain
+                ((Polynomial.exists_eval-eq_iff (λ (p : ι × ι). a p.0 - a p.1) λ p. c p.0 - c p.1).1
+                  λ p q e.
+                    sym (RingHom.map-sub (algebra_map ℚ K) _ _)
+                    ∙ ap ⟦ algebra_map ℚ K ⟧ (
+                        sym (map-sub f (g p.0) (g p.1))
+                        ∙ ap ⟦ f ⟧ (Subtype.ext e)
+                        ∙ map-sub f (g q.0) (g q.1))
+                    ∙ RingHom.map-sub (algebra_map ℚ K) _ _)
+                λ r hr.
+                  sym (
+                    ap (λ (m : Module.End K M). ⟦ LinearMap.trace K M ⟧ (m * y)) hX
+                    ∙ ap ⟦ LinearMap.trace K M ⟧
+                        (add-mul ⦃rdR = Distrib.right_distrib_class (Module.End K M)⦄ n s y)
+                    ∙ map-add (LinearMap.trace K M) (n * y) (s * y)
+                    ∙ ap (◌+ ⟦ LinearMap.trace K M ⟧ (s * y)) (
+                        Root.IsNilpotent.eq-zero (LinearMap.IsNilpotent-trace_of_IsNilpotent
+                          (Commute.IsNilpotent-mul_right hny hn)))
+                    ∙ zero-add (⟦ LinearMap.trace K M ⟧ (s * y))
+                    ∙ tr)
+                  ∙ trace-to_end-mul-eq-zero_of_trace_form-eq-zero h y
+                      (λ z hz.
+                        subst
+                          (λ (j : LieRingModule (Module.End K M) (Module.End K M)).
+                            ⁅◌，◌⁆ ⦃braLM = j.to_bracket⦄ y z ∈ LieHom.range (to_end K L M))
+                          (sym (Module.End.lie_ring_module-eq {R = K} {M = M}))
+                          (subst (λ (m : Module.End K M). m ∈ LieHom.range (to_end K L M))
+                            (LieAlgebra.ad_apply K (Module.End K M) y z)
+                            (ad_mem x s y
+                              (rw hX
+                                (LieAlgebra.ad-mem-adjoin_of_IsSemisimple ⦃fdKV = fdKM⦄ hns hn hs))
+                              r
+                              (Basis.ext (Basis.end v) λ (j, k).
+                                Module.End.aeval_apply_of_mem_apply_eq-smul (
+                                  LieAlgebra.ad_apply K (Module.End K M) s _
+                                  ∙ Basis.lie-end_of_apply_eq-smul v a s hsv j k)
+                                ∙ ap (λ (t : K). t • ⟦ Basis.end v ⟧ᵇ (j, k)) (hr (j, k))
+                                ∙ sym (
+                                    LieAlgebra.ad_apply K (Module.End K M) y _
+                                    ∙ Basis.lie-end_of_apply_eq-smul v c y hyv j k))
+                              z hz)))
+                      x hx in
+            let hl : ∑ (λ (k : ι). ⟦ f ⟧ (g k) • g k) ≡ 𝟘 = Subtype.ext_iff.1 (
+              AddSubmonoidClass.coe-finset_sum (λ (k : ι). ⟦ f ⟧ (g k) • g k) Finset.univ
+              ∙ ap (λ φ. ∑ φ) (fun_ext λ k. Algebra.smul_def _ _)
+              ∙ hk) in
+            eq-zero_of_pow-eq-zero {n = 2} (
+              (Finset.sum-eq-zero_iff_of_nonneg {f = λ (k : ι). ⟦ f ⟧ (g k) ^ₙ 2}
+                  λ j _. sq_nonneg (⟦ f ⟧ (g j))).0
+                (ap (λ φ. ∑ φ)
+                    (fun_ext λ k.
+                      sq (⟦ f ⟧ (g k))
+                      ∙ sym (
+                          LinearMap.map-smul f (⟦ f ⟧ (g k)) (g k)
+                          ∙ smul-eq-mul (⟦ f ⟧ (g k)) (⟦ f ⟧ (g k))))
+                  ∙ sym (map-sum f (λ k. ⟦ f ⟧ (g k) • g k) Finset.univ)
+                  ∙ ap ⟦ f ⟧ hl
+                  ∙ map-zero
+                      ⦃zhF = mathlib.Algebra.Group.Hom.Defs.AddMonoidHomClass-to_zero_hom_class⦄ f)
+                i (Finset.mem-univ i))
+
+        s_zero : ⦃dK : DecidableEq K⦄ (x : L)
+            → x ∈ LieAlgebra.derived_series K L 1
+            → (n s : Module.End K M) → Commute n s
+            → Root.IsNilpotent n
+            → Module.End-IsSemisimple s
+            → ⟦ to_end K L M ⟧ x ≡ n + s
+            → s ≡ 𝟘
+        s_zero x hx n s hns hn hs hX =
+            let ds : DirectSum.IsInternal M (Module.End.eigenspace s) =
+              DirectSum.IsInternal.Submodule_of_ISupIndep_of_i_sup-eq-top
+                (Module.End.eigenspaces_ISupIndep s)
+                (Module.End.IsSemisimple.i_sup-eigenspace-eq-top ⦃fdKV = fdKM⦄ hs) in
+            let bs = λ (ν : K).
+              Module.fin_basis K (↥ Module.End.eigenspace s ν)
+                ⦃freeRM = Module.Free.of_division_ring K _⦄
+                ⦃finRM = FiniteDimensional.finite_dimensional_submodule ⦃fdKV = fdKM⦄
+                  (Module.End.eigenspace s ν)⦄ in
+            let v = DirectSum.IsInternal.collected_basis ds bs in
+            let E : Submodule ℚ K = Submodule.span ℚ (
+              Set.range
+                λ (i : Sigma λ (ν : K). Fin (finrank K (↥ Module.End.eigenspace s ν))). i.fst) in
+            let dual0 : (f : Module.Dual ℚ (↥ E)) → f ≡ 𝟘 = λ f.
+              (Submodule.LinearMap-eq-zero_iff_of_eq-span f refl).1 λ z.
+                obtain (Set.mem-range.0 z.1) λ i e.
+                  ap ⟦ f ⟧ (Subtype.ext_iff.1 (sym e))
+                  ∙ vanish ⦃ft = FiniteDimensional.fintype_basis_index ⦃fdKV = fdKM⦄ v⦄ x hx n s hns
+                      hn hs hX v E f
+                      (λ j. (j.fst, Submodule.mem-span_of_mem (Set.mem-range_self j)))
+                      (λ j.
+                        Module.End.mem-eigenspace_iff.0
+                          (DirectSum.IsInternal.collected_basis-mem ds bs j))
+                      i in
+            (Module.End.IsSemisimple.eq-zero_iff_forall_eigenvalue ⦃fdKV = fdKM⦄ hs).1 λ ν hν.
+              let hν' : ν ∈ E = Submodule.mem-span_of_mem (
+                Set.mem-range_self
+                  {f = λ (i : Sigma λ (ν : K). Fin (finrank K (↥ Module.End.eigenspace s ν))).
+                    i.fst}
+                  (record {
+                    fst = ν;
+                    snd = Fin.mk 0 (
+                        Module.finrank-pos
+                          ⦃finRM = FiniteDimensional.finite_dimensional_submodule ⦃fdKV = fdKM⦄
+                            (Module.End.eigenspace s ν)⦄
+                          ⦃h = Submodule.Nontrivial-iff_ne-bot.1
+                            (Module.End.HasEigenvalue.iff.0 hν)⦄);
+                  })) in
+              (Submodule.mk-eq-zero E hν').0 (
+                out_eq (
+                  ((Module.Subsingleton-Dual_iff ℚ).0
+                      (Subsingleton.intro λ a b. in_eq (dual0 a ∙ sym (dual0 b)))).all_eq'
+                    (ν, hν') 𝟘))
+
+    -- If the trace form of `M` is zero, then the `⁅ L ， L ⁆`-module `M` is nilpotent.
+    pub derived_series_of_trace_form-eq-zero {ℓ κ μ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ {M : Type μ} ⦃cM : Coded M⦄
+        ⦃rR : CommRing R⦄ ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃rL : LieRing L⦄
+        ⦃algRL : LieAlgebra R L⦄ ⦃gM : AddCommGroup M⦄ ⦃modLM : LieRingModule L M⦄
+        ⦃modRM : Module R M⦄ ⦃lmR : LieModule R L M⦄ ⦃noeRM : IsNoetherian R M⦄
+        ⦃freeRM : Module.Free R M⦄ (h : trace_form R L M ≡ 𝟘)
+        → IsNilpotent (↥ (LieAlgebra.derived_series R L 1)) M
+    unfolding AlgHom.of_linear_map DFunLike.coe to_end LieSubmodule.base_change
+        LinearMap.base_change_hom Module.End.base_change_hom SetLike.coe ◌∈ᵖ◌
+    derived_series_of_trace_form-eq-zero {R} {L} {M} h =
+        let F = FractionRing R in
+        let K = AlgebraicClosure F in go K ⦃fsK = FaithfulSMul.trans R F K⦄
+      where
+        go :
+            (A : Type ℓ) ⦃cA : Coded A⦄ ⦃fA : Field A⦄ ⦃czA : CharZero A⦄ ⦃acA : IsAlgClosed A⦄
+            ⦃aA : Algebra R A⦄ ⦃fsK : FaithfulSMul R A⦄
+            → IsNilpotent
+                (↥ LieAlgebra.derived_series R L 1)
+                M
+                ⦃rL = LieIdeal.lie_ring R L (LieAlgebra.derived_series R L 1)⦄
+                ⦃modLM = LieIdeal.lie_ring_module M (LieAlgebra.derived_series R L 1)⦄
+        go A =
+            let D = LieAlgebra.derived_series R L 1 in
+            let AL = A ⊗⟨ R ⟩ L in
+            let T = A ⊗⟨ R ⟩ M in
+            let E = LieAlgebra.derived_series A AL 1 in
+            let o : A = 𝟙 in
+            let fin_a = Module.Finite.base_change R A M in
+            let nilp = derived_series_of_trace_form-eq-zero_aux (
+              trace_form-base_change R L M A
+              ∙ (LinearMap.BilinForm.base_change-eq-zero_iff (trace_form R L M)).1 h) in
+            (iff_forall' ⦃rL = LieIdeal.lie_ring R L D⦄ ⦃algRL = LieIdeal.lie_algebra R L D⦄
+                ⦃modLM = LieIdeal.lie_ring_module M D⦄).1
+              λ (x, hx).
+                let hx' : o ⊗ₜ⟨ R ⟩ x ∈ E =
+                  rw (LieAlgebra.derived_series-base_change {R = R} {L = L} {A = A} 1) (
+                    recode (
+                      Submodule.tmul-mem-base_change_of_mem {p = LieSubmodule.to_submodule D} o
+                        {m = x} (recode hx))) in
+                let e : Root.IsNilpotent (⟦ to_end A AL T ⟧ (o ⊗ₜ⟨ R ⟩ x)) =
+                  (iff_forall' ⦃rL = LieIdeal.lie_ring A AL E⦄ ⦃algRL = LieIdeal.lie_algebra A AL E⦄
+                      ⦃modLM = LieIdeal.lie_ring_module T E⦄
+                      ⦃noeRM = IsNoetherian.iff_fg.1 fin_a⦄).0
+                    nilp (o ⊗ₜ⟨ R ⟩ x, hx') in
+                (Root.IsNilpotent.map_iff {f = Module.End.base_change_hom R A M}
+                    (LinearMap.base_change_hom-Injective R M A)).0
+                  (rw (to_end-base_change R A L M x) at e)
+
+pub mod LieIdeal where
+  -- A convenience variation, for working with ideals, of the criterion that a Lie algebra is
+  -- solvable if its Killing form vanishes whenever one argument lies in the derived algebra.
+  --
+  -- Over a principal ideal domain by `LieIdeal.killing_form-eq` this is just a specialization of
+  -- `LieAlgebra.IsSolvable.of_killing_form_apply_lie-eq-zero` but since it does not require the PID
+  -- assumption, it is a slightly stronger result.
+  pub IsSolvable-of_killing_form_apply_lie-eq-zero {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃czR : CharZero R⦄
+      ⦃domR : IsDomain R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄
+      ⦃freeRL : Module.Free R L⦄ (I : LieIdeal R L)
+      (h : (x : L) → x ∈ I → (y : L) → y ∈ ⁅ I ， I ⁆ → ⟦ killing_form R L ⟧₂ x y ≡ 𝟘)
+      → LieAlgebra.IsSolvable (↥ I)
+  IsSolvable-of_killing_form_apply_lie-eq-zero {R} {L} ⦃noeRL⦄ ⦃freeRL⦄ I h =
+      obtain ⦃m = mere λ x _ _. x⦄
+        (LieAlgebra.IsSolvable.solvable R (↥ ⁅ ⁅ I ， I ⁆ ， ⁅ I ， I ⁆ ⁆)
+          ⦃solL = LieAlgebra.is_solvable_of_is_nilpotent _ ⦃hL = rnil⦄⦄)
+        λ k hk. LieAlgebra.IsSolvable.mk (
+          (derived_series-eq-bot_iff I (k + 2)).1 (
+            rw (LieAlgebra.derived_series_of_ideal-add I k 2,
+                LieAlgebra.derived_series_of_ideal-succ R L I 1,
+                LieAlgebra.derived_series_of_ideal-succ R L I 0,
+                LieAlgebra.derived_series_of_ideal-zero R L I)
+              ((derived_series-eq-bot_iff _ k).0 hk)))
+    where
+      tf : LieModule.trace_form R (↥ ⁅ I ， I ⁆) L ≡ 𝟘
+      tf = LinearMap.BilinForm.ext λ x y.
+          unfold DFunLike.coe LieModule.to_end LieModule.trace_form LinearMap.compl₁₂
+            LinearMap.compl₂ LinearMap.compr₂ LinearMap.flip LinearMap.lcompₛₗ LinearMap.mk₂'ₛₗ
+            Submodule.subtype in
+          h x.0 (unfold ◌≤ᵖ◌ in LieSubmodule.lie-le_left I I ⬝ x.0 ⬝ x.1) y.0 y.1
+
+      mnil : LieModule.IsNilpotent (↥ LieAlgebra.derived_series R (↥ ⁅ I ， I ⁆) 1) L
+      mnil =
+          LieModule.IsNilpotent.derived_series_of_trace_form-eq-zero ⦃noeRM = noeRL⦄
+            ⦃freeRM = freeRL⦄ tf
+
+      adn : (x : ↥ ⁅ ⁅ I ， I ⁆ ， ⁅ I ， I ⁆ ⁆) → IsNilpotent (⟦ LieAlgebra.ad R L ⟧ x.0)
+      adn x =
+          let y : ↥ ⁅ I ， I ⁆ =
+            (x.0, unfold ◌≤ᵖ◌ in LieSubmodule.lie-le_left ⁅ I ， I ⁆ ⁅ I ， I ⁆ ⬝ x.0 ⬝ x.1) in
+          let hy : y ∈ LieAlgebra.derived_series R (↥ ⁅ I ， I ⁆) 1 =
+            rw (derived_series-eq-derived_series_of_ideal-comap ⁅ I ， I ⁆ 1) (
+              mem-comap.1 (
+                rw (incl_apply ⁅ I ， I ⁆ y, LieAlgebra.derived_series_of_ideal-succ R L ⁅ I ， I ⁆ 0,
+                    LieAlgebra.derived_series_of_ideal-zero R L ⁅ I ， I ⁆)
+                  x.1)) in
+          unfold DFunLike.coe LieAlgebra.ad LieModule.to_end in
+          (LieModule.IsNilpotent.iff_forall' ⦃noeRM = noeRL⦄).0 mnil (y, hy)
+
+      rnil : LieRing.IsNilpotent (↥ ⁅ ⁅ I ， I ⁆ ， ⁅ I ， I ⁆ ⁆)
+      rnil = (LieAlgebra.IsNilpotent-iff_forall {R = R}).1 λ x.
+          unfold to_lie_subalgebra SetLike.coe ◌∈ᵖ◌ in
+          LieSubalgebra.IsNilpotent-ad_of_IsNilpotent-ad
+            (to_lie_subalgebra R L ⁅ ⁅ I ， I ⁆ ， ⁅ I ， I ⁆ ⁆) (adn x)
 
 pub mod LieAlgebra where
-  pub mod Basis where
-    -- A distinguished subalgebra of the product of two based Lie algebras with equivalent indexing
-    -- sets.
-    unfoldable pub prod {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {ι₁ : Type ℓ₁} ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type ℓ₂} ⦃cι₂ : Coded ι₂⦄ {L₁ : Type ℓ₃}
-        ⦃cL₁ : Coded L₁⦄ {L₂ : Type ℓ₄} ⦃cL₂ : Coded L₂⦄ ⦃finι₁ : Finite ι₁⦄ ⦃finι₂ : Finite ι₂⦄
-        (eι : ι₁ ≃ ι₂) ⦃rL₁ : LieRing L₁⦄ ⦃rL₂ : LieRing L₂⦄ {R : Type ℓ₅} ⦃cR : Coded R⦄
-        ⦃rR : CommRing R⦄ ⦃algRL₁ : LieAlgebra R L₁⦄ {H₁ : LieSubalgebra R L₁} (b₁ : Basis ι₁ H₁)
-        ⦃algRL₂ : LieAlgebra R L₂⦄ {H₂ : LieSubalgebra R L₂} (b₂ : Basis ι₂ H₂)
-        → LieSubalgebra R (L₁ × L₂)
-    prod {ι₁} {L₁} {L₂} eι {R} b₁ b₂ = LieSubalgebra.lie_span R (L₁ × L₂) (
-        set_of (λ x. ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x)
-        ∪ set_of (λ x. ∃ᵖ λ (i : ι₁). (b₁.e i, b₂.e (⟦ eι ⟧ i)) ≡ᵖ x)
-        ∪ set_of λ x. ∃ᵖ λ (i : ι₁). (b₁.f i, b₂.f (⟦ eι ⟧ i)) ≡ᵖ x)
+  pub mod IsSolvable where
+    -- **Cartan's criterion for solvability**: if the Killing form of `L` vanishes on
+    -- `L × ⁅ L ， L ⁆`, then `L` is solvable.
+    pub of_killing_form_apply_lie-eq-zero {ℓ κ} :
+        {R : Type ℓ} ⦃cR : Coded R⦄ {L : Type κ} ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃czR : CharZero R⦄
+        ⦃domR : IsDomain R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄
+        ⦃freeRL : Module.Free R L⦄
+        (h : (x y : L) → y ∈ derived_series R L 1 → ⟦ killing_form R L ⟧₂ x y ≡ 𝟘)
+        → IsSolvable L
+    unfolding derived_series_of_ideal Nat.iterate
+    of_killing_form_apply_lie-eq-zero {R} {L} h =
+        obtain
+          (solvable R (↥ (⊤ {α = Root.LieIdeal R L}))
+            ⦃solL = Up.CartanCriterion.LieIdeal.IsSolvable-of_killing_form_apply_lie-eq-zero ⊤
+              λ x _. h x⦄)
+          λ k hk. mk {k = k} ((Root.LieIdeal.derived_series-eq-bot_iff ⊤ k).0 hk)
 
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι₁ : Type ℓ₁} ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type ℓ₂} ⦃cι₂ : Coded ι₂⦄
-        {L₁ : Type ℓ₃} ⦃cL₁ : Coded L₁⦄ {L₂ : Type ℓ₄} ⦃cL₂ : Coded L₂⦄ ⦃finι₁ : Finite ι₁⦄
-        ⦃finι₂ : Finite ι₂⦄ (eι : ι₁ ≃ ι₂) ⦃rL₁ : LieRing L₁⦄ ⦃rL₂ : LieRing L₂⦄ {R : Type ℓ₅}
-        ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algRL₁ : LieAlgebra R L₁⦄ {H₁ : LieSubalgebra R L₁}
-        (b₁ : Basis ι₁ H₁) ⦃algRL₂ : LieAlgebra R L₂⦄ {H₂ : LieSubalgebra R L₂}
-        (b₂ : Basis ι₂ H₂) where
-      -- The equivalence obtained by interchanging the two bases consumed by `prod`.
-      unfoldable pub prod_symm_equiv : ↥ (prod (Equiv.symm eι) b₂ b₁) ≃ₗ⁅⁆⟨ R ⟩ ↥ (prod eι b₁ b₂)
-      unfolding DFunLike.coe prod LieEquiv.prod_comm LinearEquiv.prod_comm Set.range
-      prod_symm_equiv =
-          LieEquiv.trans (LieEquiv.lie_subalgebra_map _ (LieEquiv.prod_comm R L₂ L₁)) (
-            LieEquiv.of_eq _ _ (
-              in_eq (
-                ap SetLike.coe (
-                  rw (LieSubalgebra.map-lie_span, Set.image-union, Set.image-union, piece b₁.h b₂.h,
-                      piece b₁.e b₂.e, piece b₁.f b₂.f)
-                    refl))))
-        where
-          piece : (g : ι₁ → L₁) (k : ι₂ → L₂)
-              → ⟦ (LieEquiv.prod_comm R L₂ L₁).to_lie_hom ⟧
-                  '' set_of (λ x. ∃ᵖ λ (i : ι₂). (k i, g (⟦ Equiv.symm eι ⟧ i)) ≡ᵖ x)
-                ≡ set_of λ x. ∃ᵖ λ (i : ι₁). (g i, k (⟦ eι ⟧ i)) ≡ᵖ x
-          piece g k =
-              sym (
-                Set.range-comp' ⟦ (LieEquiv.prod_comm R L₂ L₁).to_lie_hom ⟧
-                  λ i. (k i, g (⟦ Equiv.symm eι ⟧ i)))
-              ∙ ap Set.range (
-                  fun_ext λ i.
-                    ap (λ y. (g (⟦ Equiv.symm eι ⟧ i), k y)) (sym (Equiv.apply_symm_apply eι i)))
-              ∙ EquivLike.range-comp (λ i. (g i, k (⟦ eι ⟧ i))) (Equiv.symm eι)
+  -- The Killing radical of a finite-dimensional Lie algebra is contained in the solvable radical.
+  pub killing_compl-top-le-radical {ℓ κ} :
+      (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄ ⦃czR : CharZero R⦄
+      ⦃domR : IsDomain R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄ ⦃noeRL : IsNoetherian R L⦄
+      ⦃freeRL : Module.Free R L⦄
+      → Root.LieIdeal.killing_compl R L ⊤ ≤ radical R L
+  killing_compl-top-le-radical R L = (LieAlgebra.LieIdeal.IsSolvable-iff_le-radical R L _).0 (
+      Up.CartanCriterion.LieIdeal.IsSolvable-of_killing_form_apply_lie-eq-zero _ λ x hx y _.
+        LieModule.trace_form_comm R L L x y
+        ∙ (Root.LieIdeal.mem-killing_compl R L ⊤).0 hx y (LieSubmodule.mem-top y))
 
-      prod_symm_equiv_symm_apply-swap-mem-prod :
-          {y : ↥ (prod eι b₁ b₂)} → （ y.0.1 ， y.0.0 ） ∈ prod (Equiv.symm eι) b₂ b₁
-      unfolding Equiv.trans prod_symm_equiv LieEquiv.lie_subalgebra_map LieEquiv.of_eq
-          LieEquiv.prod_comm LieEquiv.symm LieEquiv.trans LieHom.inverse LinearEquiv.prod_comm
-          LinearEquiv.submodule_map LinearEquiv.trans
-      prod_symm_equiv_symm_apply-swap-mem-prod {y} =
-          (⟦ LieEquiv.symm ⦃rL₁ = _⦄ ⦃rL₂ = _⦄ ⦃algRL₁ = _⦄ ⦃algRL₂ = _⦄ prod_symm_equiv ⟧ y).1
-
-      prod_symm_equiv_symm_apply : {y : ↥ (prod eι b₁ b₂)}
-          → ⟦ LieEquiv.symm (Up.Prod.LieAlgebra.Basis.prod_symm_equiv eι b₁ b₂) ⟧ y
-            ≡ ((y.0.1, y.0.0), prod_symm_equiv_symm_apply-swap-mem-prod {y = y})
-      unfolding AddEquiv.prod_comm Equiv.prod_comm Equiv.trans prod_symm_equiv
-          LieEquiv.lie_subalgebra_map LieEquiv.of_eq LieEquiv.prod_comm LieEquiv.symm LieEquiv.trans
-          LieHom.inverse LinearEquiv.prod_comm LinearEquiv.submodule_map LinearEquiv.trans
-      prod_symm_equiv_symm_apply = refl
-
-      pub h-mem-prod : (i : ι₁) → （ b₁.h i ， b₂.h (⟦ eι ⟧ i) ） ∈ prod eι b₁ b₂
-      unfolding prod Set.Subsetᵖ Set.Unwrapᵖ Set.union ◌∈ᵖ◌ ◌≤ᵖ◌
-      h-mem-prod i = LieSubalgebra.subset-lie_span ⬝ _ ⬝ in_left (in_left (in_ex i in_refl))
-
-      -- A distinguished subalgebra of the Lie algebra defined by `prod`.
+  pub mod HasTrivialRadical where
+    mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (L : Type κ) ⦃cL : Coded L⦄ ⦃rR : CommRing R⦄
+        ⦃czR : CharZero R⦄ ⦃domR : IsDomain R⦄ ⦃rL : LieRing L⦄ ⦃algRL : LieAlgebra R L⦄
+        ⦃noeRL : IsNoetherian R L⦄ ⦃freeRL : Module.Free R L⦄ where
+      -- **Cartan's criterion for semisimplicity**: if a finite-dimensional Lie algebra has trivial
+      -- solvable radical, then its Killing form is non-degenerate.
       --
-      -- Subject to the assumptions demanded by `LieAlgebra.Basis.is_cartan_subalgebra` this will be
-      -- a Cartan subalgebra of `prod`.
-      unfoldable pub prod_cartan : LieSubalgebra R (↥ (prod eι b₁ b₂))
-      prod_cartan =
-          LieSubalgebra.lie_span R (↥ (prod eι b₁ b₂))
-            (set_of λ x. ∃ᵖ λ (i : ι₁). ((b₁.h i, b₂.h (⟦ eι ⟧ i)), h-mem-prod i) ≡ᵖ x)
+      -- See also `LieAlgebra.HasTrivialRadical.iff_IsKilling`.
+      pub is_killing : ⦃trRL : HasTrivialRadical R L⦄ → IsKilling R L
+      is_killing = IsKilling.mk (enc (le-bot_iff.0
+            (rw radical-eq-bot at (killing_compl-top-le-radical R L))))
 
-      pub prod_cartan_equiv_aux :
-          InjOn
-            ⟦ LinearMap.fst R L₁ L₂ ⟧
-            ⟦ Submodule.span R
-              (set_of λ (x : L₁ × L₂). ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x) ⟧
-      unfolding DFunLike.coe LinearIndependentᵖ LinearMap.fst Set ◌∈ᵖ◌
-      prod_cartan_equiv_aux =
-          let v : ι₁ → L₁ × L₂ = λ i. (b₁.h i, b₂.h (⟦ eι ⟧ i)) in
-          let F = LinearMap.fst R L₁ L₂ in
-          let this : (y : L₂) → ∃ (λ l. ⟦ Finsupp.linear_combination R v ⟧ l ≡ (𝟘, y)) → y ≡ 𝟘 =
-            λ y h. obtain h λ f hf.
-              let t : ⟦ Finsupp.linear_combination R b₁.h ⟧ f ≡ 𝟘 =
-                subst⁻¹ (λ (x : (ι₁ →₀ R) →ₗ⟨ R ⟩ L₁). ⟦ x ⟧ f ≡ ⟦ F ⟧ (𝟘, y))
-                  (Finsupp.linear_combination-linear-comp R F) (LinearMap.congr_arg {f = F} hf) in
-              rw (
-                simp (map-zero {M = ι₁ →₀ R} {N = L₁ × L₂} {F = (ι₁ →₀ R) →ₗ⟨ R ⟩ (L₁ × L₂)} _,
-                    Prod.ext_iff, logic)
-                  at (rw (simp (LinearMap.map-eq-zero_iff _ b₁.lin_ind') at t) at hf)) in
-          let aux : set_of (λ (x : L₁ × L₂). ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x)
-              ≡ v '' Set.univ =
-            Set.ext λ _. iff_of_true (simp (Set.image-univ, Set.mem-rangeᵖ, iff_self)) in
-          (LinearMap.Disjoint-ker_iff_InjOn {R₂ = R} {M = L₁ × L₂} {M₂ = L₁} {τ₁₂ = RingHom.id R}
-              {f = F}).0
-            (LinearMap.Disjoint-ker.1 (
-              subst (λ S. (x : L₁ × L₂) → x ∈ Submodule.span R S → ⟦ F ⟧ x ≡ 𝟘 → x ≡ 𝟘) (sym aux)
-                (simp Finsupp.mem-span-image_iff_linear_combination λ (_, s) a a'.
-                  obtain (simp (Finsupp.supported-univ, Submodule.mem-top, logic) at a)
-                    λ w h. rw a' (simp (Prod.mk-eq-zero, logic) (this s (∣ (w, rw a' at h) ∣₁))))))
+      pub iff_IsKilling : ⦃pirR : IsPrincipalIdealRing R⦄ → HasTrivialRadical R L ↔ IsKilling R L
+      iff_IsKilling =
+          (λ h. is_killing ⦃trRL = h⦄, λ h. IsKilling.has_trivial_radical R L ⦃kilRL = h⦄)
 
-      pub prod_cartan_equiv-map-eq-lie_span :
-          ⟦ LieSubalgebra.map
-            (LieSubalgebra.incl (prod eι b₁ b₂))
-            (Up.Prod.LieAlgebra.Basis.prod_cartan eι b₁ b₂) ⟧
-          ≐ ⟦ LieSubalgebra.lie_span R
-              (L₁ × L₂)
-              (set_of λ x. ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x) ⟧
-      unfolding DFunLike.coe prod_cartan LieSubalgebra.incl Set
-      prod_cartan_equiv-map-eq-lie_span =
-          rw (LieSubalgebra.map-lie_span ⦃rL = _⦄ (LieSubalgebra.incl (prod eι b₁ b₂))) (
-            in_eq (
-              ap SetLike.coe (
-                ap (LieSubalgebra.lie_span R (L₁ × L₂))
-                  (Set.ext λ x. iff_by (simp (Set.mem-imageᵖ, exists_exists_eq-andᵖ))))))
-
-    unfoldable abbrev pub prod_cartan_equiv-cast {ℓ κ μ} :
-        {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃finα₁ : Finite α₁⦄
-        ⦃rα₂ : LieRing α₂⦄ {α₃ : Type μ} ⦃cα₃ : Coded α₃⦄ ⦃rα₃ : CommRing α₃⦄
-        ⦃algα₃α₂ : LieAlgebra α₃ α₂⦄ {a : LieSubalgebra α₃ α₂} {b : Basis α₁ a}
-        (x : ↥ (Submodule.span α₃ (Set.range b.h))
-          ≃ₗ⟨ α₃ ⟩ ↥ (LieSubalgebra.lie_span α₃ α₂ (Set.range b.h)).to_submodule)
-        → ↥ (Submodule.span α₃ (Set.range b.h))
-          ≃ₗ⟨ α₃ ⟩ ↥ (LieSubalgebra.lie_span α₃ α₂ (Set.range b.h))
-    unfolding SetLike.coe ◌∈ᵖ◌
-    prod_cartan_equiv-cast x = x
-
-    unfoldable abbrev pub prod_cartan_equiv-cast_lie_span_equiv {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
-        ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃finα₁ : Finite α₁⦄ ⦃finα₂ : Finite α₂⦄
-        ⦃rα₃ : LieRing α₃⦄ ⦃rα₄ : LieRing α₄⦄ {α₅ : Type ℓ₅} ⦃cα₅ : Coded α₅⦄ ⦃rα₅ : CommRing α₅⦄
-        ⦃algα₅α₃ : LieAlgebra α₅ α₃⦄ ⦃algα₅α₄ : LieAlgebra α₅ α₄⦄ {a₁ : α₁ ≃ α₂}
-        {a₂ : LieSubalgebra α₅ α₃} {a₃ : Basis α₁ a₂} {a₄ : LieSubalgebra α₅ α₄} {a₅ : Basis α₂ a₄}
-        (x : ↥ (LieSubalgebra.lie_span α₅
-            (α₃ × α₄)
-            (set_of λ x. ∃ᵖ λ (i : α₁). (a₃.h i, a₅.h (⟦ a₁ ⟧ i)) ≡ᵖ x)).to_submodule
-          ≃ₗ⟨ α₅ ⟩
-            ↥ (
-              Submodule.span α₅
-                (set_of λ (x : α₃ × α₄). ∃ᵖ λ (i : α₁). (a₃.h i, a₅.h (⟦ a₁ ⟧ i)) ≡ᵖ x)))
-        → ↥ (
-            LieSubalgebra.lie_span α₅
-              (α₃ × α₄)
-              (set_of λ x. ∃ᵖ λ (i : α₁). (a₃.h i, a₅.h (⟦ a₁ ⟧ i)) ≡ᵖ x))
-          ≃ₗ⟨ α₅ ⟩
-            ↥ (
-              Submodule.span α₅
-                (set_of λ (x : α₃ × α₄). ∃ᵖ λ (i : α₁). (a₃.h i, a₅.h (⟦ a₁ ⟧ i)) ≡ᵖ x))
-    unfolding SetLike.coe ◌∈ᵖ◌
-    prod_cartan_equiv-cast_lie_span_equiv x = x
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι₁ : Type ℓ₁} ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type ℓ₂} ⦃cι₂ : Coded ι₂⦄
-        {L₁ : Type ℓ₃} ⦃cL₁ : Coded L₁⦄ {L₂ : Type ℓ₄} ⦃cL₂ : Coded L₂⦄ ⦃finι₁ : Finite ι₁⦄
-        ⦃finι₂ : Finite ι₂⦄ (eι : ι₁ ≃ ι₂) ⦃rL₁ : LieRing L₁⦄ ⦃rL₂ : LieRing L₂⦄ {R : Type ℓ₅}
-        ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algRL₁ : LieAlgebra R L₁⦄ {H₁ : LieSubalgebra R L₁}
-        (b₁ : Basis ι₁ H₁) ⦃algRL₂ : LieAlgebra R L₂⦄ {H₂ : LieSubalgebra R L₂}
-        (b₂ : Basis ι₂ H₂) where
-      pub prod_cartan_equiv-incl-Injective : Injective ⟦ LieSubalgebra.incl (prod eι b₁ b₂) ⟧
-      unfolding DFunLike.coe LieSubalgebra.incl
-      prod_cartan_equiv-incl-Injective = Subtype.val-Injective
-
-      -- The Lie subalgebra `prod` is a copy of the Cartan subalgebra of the input.
-      unfoldable pub prod_cartan_equiv : ↥ (prod_cartan eι b₁ b₂) ≃ₗ⟨ R ⟩ ↥ H₁
-      unfolding DFunLike.coe LinearMap.fst Set ◌∈ᵖ◌
-      prod_cartan_equiv =
-          LieEquiv.to_linear_equiv (
-            LieSubalgebra.equiv_map_of_injective (LieSubalgebra.incl (prod eι b₁ b₂))
-              (prod_cartan eι b₁ b₂)
-              (Up.Prod.LieAlgebra.Basis.prod_cartan_equiv-incl-Injective eι b₁ b₂))
-          ≪≫ₗ let lie_span₁ =
-              LieSubalgebra.lie_span R (L₁ × L₂)
-                (set_of λ x. ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x) in
-            LieEquiv.to_linear_equiv (
-              LieEquiv.of_eq
-                (LieSubalgebra.map (LieSubalgebra.incl (prod eι b₁ b₂)) (prod_cartan eι b₁ b₂))
-                lie_span₁ (prod_cartan_equiv-map-eq-lie_span eι b₁ b₂))
-            ≪≫ₗ (prod_cartan_equiv-cast_lie_span_equiv {a₁ = eι} {a₃ = b₁} {a₅ = b₂} (
-                  LinearEquiv.of_eq lie_span₁.to_submodule
-                    (Submodule.span R (set_of λ x. ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x))
-                    (in_eq (LieSubalgebra.coe-lie_span-eq-span_of_forall_lie-eq-zero (of_true (
-                        simp (Prod.mk-eq-zeroᵖ, forall_exists_indexᵖ, forall_apply_eq_imp_iffᵖ,
-                          lie-h-h, logicᵖ))))))
-                ≪≫ₗ (LinearEquiv.of_bijective
-                      (LinearMap.submodule_map (LinearMap.fst R L₁ L₂) (
-                        Submodule.span R
-                          (set_of λ x. ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x)))
-                      (Bijective.fold
-                        (LinearMap.submodule_map-Injective_of_InjOn
-                            (prod_cartan_equiv_aux eι b₁ b₂),
-                          LinearMap.submodule_map-Surjective (LinearMap.fst R L₁ L₂) (
-                            Submodule.span R
-                              (set_of λ x. ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x))))
-                    ≪≫ₗ LinearEquiv.of_eq
-                        (Submodule.map (LinearMap.fst R L₁ L₂) (
-                          Submodule.span R
-                            (set_of λ x. ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x)))
-                        (Submodule.span R (Set.range b₁.h))
-                        (rw Submodule.map-span
-                          let e_s =
-                              Set.ext
-                                {a = ⟦ LinearMap.fst R L₁ L₂ ⟧
-                                  '' set_of λ x. ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x}
-                                λ (_ : L₁).
-                                  simp (Set.mem-image, exists_exists_eq-and, Set.mem-range, decode,
-                                      ∥∥₁_congr)
-                                    ↔_refl in
-                            in_eq (ap (Submodule.span R) e_s))
-                    ≪≫ₗ (prod_cartan_equiv-cast {b = b₁} (
-                          LinearEquiv.of_eq (Submodule.span R (Set.range b₁.h))
-                            (LieSubalgebra.lie_span R L₁ (Set.range b₁.h)).to_submodule
-                            (in_eq (
-                              sym (coe_cartan_eq-span b₁)
-                              ∙ ap (λ (K : LieSubalgebra R L₁). K.to_submodule)
-                                  (cartan_eq-lie_span b₁))))
-                        ≪≫ₗ LieEquiv.to_linear_equiv (LieEquiv.symm (
-                            LieEquiv.of_eq H₁ (LieSubalgebra.lie_span R L₁ (Set.range b₁.h))
-                              (in_eq (ap {B = Set L₁} ⟦◌⟧ (cartan_eq-lie_span b₁))))))))
-
-      abbrev pub prod_h : (i : ι₁) → ↥ (prod eι b₁ b₂)
-      prod_h i = ((b₁.h i, b₂.h (⟦ eι ⟧ i)),
-          unfold prod Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            Set.Subset.unfold LieSubalgebra.subset-lie_span _ (
-              simp (Set.mem-union, Prod.mk-inj_eq, ∨_congr)
-                (or_inl (or_inl (in_ex i (in_and in_refl in_refl))))))
-
-      abbrev pub prod_e : (i : ι₁) → ↥ (prod eι b₁ b₂)
-      prod_e i = ((b₁.e i, b₂.e (⟦ eι ⟧ i)),
-          unfold prod Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            Set.Subset.unfold LieSubalgebra.subset-lie_span _ (
-              simp (Set.mem-union, Prod.mk-inj_eq, ∨_congr)
-                (or_inl (or_inr (in_ex i (in_and in_refl in_refl))))))
-
-      abbrev pub prod_f : (i : ι₁) → ↥ (prod eι b₁ b₂)
-      prod_f i = ((b₁.f i, b₂.f (⟦ eι ⟧ i)),
-          unfold prod Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            Set.Subset.unfold LieSubalgebra.subset-lie_span _ (
-              simp (Set.mem-union, Prod.mk-inj_eq, ∨_congr)
-                (or_inr (in_ex i (in_and in_refl in_refl)))))
-
-    pub basis_prod_aux {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {ι₁ : Type ℓ₁} ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type ℓ₂} ⦃cι₂ : Coded ι₂⦄ {L₁ : Type ℓ₃}
-        ⦃cL₁ : Coded L₁⦄ {L₂ : Type ℓ₄} ⦃cL₂ : Coded L₂⦄ ⦃finι₁ : Finite ι₁⦄ ⦃finι₂ : Finite ι₂⦄
-        (eι : ι₁ ≃ ι₂) ⦃rL₁ : LieRing L₁⦄ ⦃rL₂ : LieRing L₂⦄ {R : Type ℓ₅} ⦃cR : Coded R⦄
-        ⦃rR : CommRing R⦄ ⦃algRL₁ : LieAlgebra R L₁⦄ {H₁ : LieSubalgebra R L₁} (b₁ : Basis ι₁ H₁)
-        ⦃algRL₂ : LieAlgebra R L₂⦄ {H₂ : LieSubalgebra R L₂} (b₂ : Basis ι₂ H₂)
-        → LieSubalgebra.lie_span R
-            (↥ (prod eι b₁ b₂))
-            (Set.range (prod_e eι b₁ b₂) ∪ Set.range (prod_f eι b₁ b₂))
-          ≡ ⊤
-    unfolding prod Set Set.range Set.union ◌∈ᵖ◌ ◌≤ᵖ◌
-    basis_prod_aux {ι₁} {L₁} {L₂} eι {R} b₁ b₂ =
-        let P = prod eι b₁ b₂ in
-        let l = LieSubalgebra.lie_ring R (L₁ × L₂) P in
-        let E = prod_e eι b₁ b₂ in
-        let F = prod_f eι b₁ b₂ in
-        let H = prod_h eι b₁ b₂ in
-        let range_e = Set.range E in
-        let range_f = Set.range F in
-        let range_h = Set.range H in
-        let span_ef = LieSubalgebra.lie_span R (↥ P) (range_e ∪ range_f) in
-        let sub_span = LieSubalgebra.subset-lie_span in
-        let g = Set.Subset.unfold sub_span in
-        let this : span_ef ≡ LieSubalgebra.lie_span R (↥ P) (range_h ∪ range_e ∪ range_f) =
-          rw (Set.union_assoc range_h range_e range_f) (
-            le_antisymm (LieSubalgebra.lie_span_mono Set.subset-union_right) (
-              LieSubalgebra.lie_span-le.1 (
-                Set.union-subset
-                  (dec (
-                    Set.Subset.fold λ a a'. obtain (out_ex a') λ i h.
-                      subst (λ (a : ↥ P). a ∈ ⟦ span_ef ⟧) {x = H i} (dec h)
-                        let hef : H i
-                              ≡ ⁅◌，◌⁆
-                                  ⦃braLM = LieRingModule-to_bracket ⦃rL = _⦄ ⦃gM = _⦄
-                                    ⦃i = lie_ring_self_module ⦃rL = l⦄⦄⦄
-                                  (E i) (F i) =
-                            simp (Subtype.ext_iff, IsSl2Triple.lie-e-f (b₁.sl2' i),
-                              IsSl2Triple.lie-e-f (b₂.sl2' (⟦ eι ⟧ i))) in
-                          rw hef (
-                            dec (
-                              LieSubalgebra.lie-mem ⦃rL = _⦄ span_ef
-                                (dec (
-                                  g (E i) (
-                                    Set.mem-union_left {a = range_e} range_f
-                                      (Set.mem-range_self i))))
-                                (dec (
-                                  g (F i) (
-                                    Set.mem-union_right {b = range_f} range_e
-                                      (Set.mem-range_self i))))))))
-                  sub_span))) in
-        let T : Set (L₁ × L₂) =
-          set_of (λ x. ∃ᵖ λ (i : ι₁). (b₁.h i, b₂.h (⟦ eι ⟧ i)) ≡ᵖ x)
-          ∪ set_of (λ x. ∃ᵖ λ (i : ι₁). (b₁.e i, b₂.e (⟦ eι ⟧ i)) ≡ᵖ x)
-          ∪ set_of λ x. ∃ᵖ λ (i : ι₁). (b₁.f i, b₂.f (⟦ eι ⟧ i)) ≡ᵖ x in
-        let hr : range_h ∪ range_e ∪ range_f ≡ (λ a. a.0) ⁻¹' T =
-          Set.ext λ _. iff_by (simp Subtype.ext_iffᵖ) in
-        rw (this, hr) LieSubalgebra.lie_span-lie_span-coe-preimage
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι₁ : Type ℓ₁} ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type ℓ₂} ⦃cι₂ : Coded ι₂⦄
-        {L₁ : Type ℓ₃} ⦃cL₁ : Coded L₁⦄ {L₂ : Type ℓ₄} ⦃cL₂ : Coded L₂⦄ ⦃finι₁ : Finite ι₁⦄
-        ⦃finι₂ : Finite ι₂⦄ (eι : ι₁ ≃ ι₂) ⦃rL₁ : LieRing L₁⦄ ⦃rL₂ : LieRing L₂⦄ {R : Type ℓ₅}
-        ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃algRL₁ : LieAlgebra R L₁⦄ {H₁ : LieSubalgebra R L₁}
-        (b₁ : Basis ι₁ H₁) ⦃algRL₂ : LieAlgebra R L₂⦄ {H₂ : LieSubalgebra R L₂}
-        (b₂ : Basis ι₂ H₂) where
-      -- A distinguished basis carried by the Lie algebra built from the two bases.
-      unfoldable pub basis_prod :
-          (hA : ⟦ Matrix.reindex {α = ℤ} eι eι ⟧ b₁.A ≐ b₂.A) → Basis ι₁ (prod_cartan eι b₁ b₂)
-      unfolding prod_cartan Set.range
-      basis_prod hA = record {
-        A = b₁.A;
-        h = prod_h eι b₁ b₂;
-        e = prod_e eι b₁ b₂;
-        f = prod_f eι b₁ b₂;
-        cartan_eq_lie_span' = in_refl;
-        span_ef' = in_eq (basis_prod_aux eι b₁ b₂);
-        lin_ind' =
-            unfold DFunLike.coe LinearMap.fst SetLike.coe Submodule.subtype ◌∈ᵖ◌ in
-            LinearIndependent.of_comp ⦃mM = _⦄ ⦃modRM = _⦄
-              (Submodule.subtype (prod eι b₁ b₂).to_submodule)
-              (LinearIndependent.of_comp (LinearMap.fst R L₁ L₂) b₁.lin_ind');
-        nondegen' = nondegen b₁;
-        sl2' = λ i.
-            let s = b₁.sl2' i in
-            let t = b₂.sl2' (⟦ eι ⟧ i) in
-            IsSl2Triple.intro (λ e. IsSl2Triple.h-ne-zero s (ap (λ p. p.0.0) e))
-              (Subtype.ext_iff.1
-                (ap₂ (λ a b. (a, b)) (IsSl2Triple.lie-e-f s) (IsSl2Triple.lie-e-f t)))
-              (Subtype.ext_iff.1
-                (ap₂ (λ a b. (a, b)) (IsSl2Triple.lie-h-e-nsmul s) (IsSl2Triple.lie-h-e-nsmul t)))
-              (Subtype.ext_iff.1
-                (ap₂ (λ a b. (a, b)) (IsSl2Triple.lie-h-f-nsmul s) (IsSl2Triple.lie-h-f-nsmul t)));
-        lie_h_h' = λ _ _. in_eq (simp (Subtype.ext_iff, lie-h-h, Prod.mk-eq-zero, logic) tt);
-        lie_h_e' =
-            unfold DFunLike.coe Equiv.refl Matrix.of Matrix.reindex Matrix.submatrix in
-            λ _ _. in_eq (simp (Subtype.ext_iff, lie-h-e, ← out_eq hA, Equiv.symm_apply_apply));
-        lie_h_f' =
-            unfold DFunLike.coe Equiv.refl Matrix.of Matrix.reindex Matrix.submatrix in
-            λ _ _. in_eq (simp (Subtype.ext_iff, lie-h-f, ← out_eq hA, Equiv.symm_apply_apply));
-        lie_e_f_ne' = λ i j hij.
-            let hij' : ⟦ eι ⟧ i ≢ ⟦ eι ⟧ j =
-              simp (EmbeddingLike.apply_eq_iff_eq, ↔-false hij, logic) tt in
-            in_eq (
-              simp (Subtype.ext_iff, lie-e-f-ne _ _ _ hij, lie-e-f-ne _ _ _ hij', Prod.mk-eq-zero,
-                  logic)
-                tt);
-      }
-
-      Surjective-fst-prod :
-          Surjective ⟦ LieHom.comp (LieHom.fst R L₁ L₂) (LieSubalgebra.incl (prod eι b₁ b₂)) ⟧
-      unfolding DFunLike.coe LieHom.comp LieHom.fst LieSubalgebra.incl
-      Surjective-fst-prod =
-          (LieHom.range-eq-top ⦃rL = _⦄ ⦃algRL = _⦄ (
-              LieHom.comp ⦃rL₁ = _⦄ ⦃algRL₁ = _⦄ (LieHom.fst R L₁ L₂)
-                (LieSubalgebra.incl (prod eι b₁ b₂)))).0
-            (eq-top_iff.1 (
-              rw (← span-ef b₁, LieSubalgebra.map-top, ← basis_prod_aux eι b₁ b₂,
-                  LieSubalgebra.map-lie_span, Set.image-union, ← Set.range-comp, ← Set.range-comp)
-                (Std.le_refl _)))
-
-      Surjective-snd-prod :
-          Surjective ⟦ LieHom.comp (LieHom.snd R L₁ L₂) (LieSubalgebra.incl (prod eι b₁ b₂)) ⟧
-      unfolding DFunLike.coe LieHom.comp LieHom.snd LieSubalgebra.incl
-      Surjective-snd-prod =
-          (LieHom.range-eq-top ⦃rL = _⦄ ⦃algRL = _⦄ (
-              LieHom.comp ⦃rL₁ = _⦄ ⦃algRL₁ = _⦄ (LieHom.snd R L₁ L₂)
-                (LieSubalgebra.incl (prod eι b₁ b₂)))).0
-            (eq-top_iff.1 (
-              rw (← span-ef b₂, LieSubalgebra.map-top, ← basis_prod_aux eι b₁ b₂,
-                  LieSubalgebra.map-lie_span, Set.image-union, ← Set.range-comp, ← Set.range-comp,
-                  ← EquivLike.range-comp {ι = ι₁} b₂.e eι, ← EquivLike.range-comp {ι = ι₁} b₂.f eι)
-                (Std.le_refl _)))
-
-      lie-fst-eq-zero_of_mem-prod_cartan :
-          {y : ↥ (prod eι b₁ b₂)} (hy : y ∈ prod_cartan eι b₁ b₂) (x : ↥ H₁) → ⁅ y.0.0 ， x.0 ⁆ ≡ 𝟘
-      unfolding prod_cartan h' Set ◌∈ᵖ◌
-      lie-fst-eq-zero_of_mem-prod_cartan hy x = out_eq (
-          LieSubalgebra.lie_span_induction R ⦃rL = _⦄ {p = λ z _. El (⁅ z.0.0 ， x.0 ⁆ ≡ᵖ 𝟘)}
-            (λ z h. obtain (out_ex h) λ i e. in_eq (
-              rw (← out_eq e) (
-                Subtype.ext_iff.0
-                  (IsTrivial-lie-zero (↥ H₁) (↥ H₁) ⦃triLM = IsLieAbelian-cartan b₁⦄ (h' b₁ i) x))))
-            (in_eq (zero-lie {L = L₁} x.0))
-            (λ a b _ _ h1 h2.
-              in_eq (add-lie a.0.0 b.0.0 x.0 ∙ ap₂ ◌+◌ (out_eq h1) (out_eq h2) ∙ add-zero 𝟘))
-            (λ t a _ h. in_eq (smul-lie t a.0.0 x.0 ∙ ap (t •◌) (out_eq h) ∙ smul-zero t))
-            (λ a b _ _ h1 h2. in_eq (
-              rw (lie-lie a.0.0 b.0.0 x.0, out_eq h1, out_eq h2, lie-zero {M = L₁} a.0.0,
-                lie-zero {M = L₁} b.0.0, sub_self {G = L₁} 𝟘)))
-            hy)
-
-      lie-snd-eq-zero_of_mem-prod_cartan :
-          {y : ↥ (prod eι b₁ b₂)} (hy : y ∈ prod_cartan eι b₁ b₂) (x : ↥ H₂) → ⁅ y.0.1 ， x.0 ⁆ ≡ 𝟘
-      unfolding prod_cartan h' Set.Unwrapᵖ ◌∈ᵖ◌
-      lie-snd-eq-zero_of_mem-prod_cartan hy x = out_eq (
-          LieSubalgebra.lie_span_induction R ⦃rL = _⦄ {p = λ z _. El (⁅ z.0.1 ， x.0 ⁆ ≡ᵖ 𝟘)}
-            (λ z h. obtain (out_ex h) λ i e. in_eq (
-              rw (← out_eq e) (
-                Subtype.ext_iff.0 (
-                  IsTrivial-lie-zero (↥ H₂) (↥ H₂) ⦃triLM = IsLieAbelian-cartan b₂⦄
-                    (h' b₂ (⟦ eι ⟧ i)) x))))
-            (in_eq (zero-lie {L = L₂} x.0))
-            (λ a b _ _ h1 h2.
-              in_eq (add-lie a.0.1 b.0.1 x.0 ∙ ap₂ ◌+◌ (out_eq h1) (out_eq h2) ∙ add-zero 𝟘))
-            (λ t a _ h. in_eq (smul-lie t a.0.1 x.0 ∙ ap (t •◌) (out_eq h) ∙ smul-zero t))
-            (λ a b _ _ h1 h2. in_eq (
-              rw (lie-lie a.0.1 b.0.1 x.0, out_eq h1, out_eq h2, lie-zero {M = L₂} a.0.1,
-                lie-zero {M = L₂} b.0.1, sub_self {G = L₂} 𝟘)))
-            hy)
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {ι₁ : Type ℓ₁} ⦃cι₁ : Coded ι₁⦄ {ι₂ : Type ℓ₂} ⦃cι₂ : Coded ι₂⦄
-        {L₁ : Type ℓ₃} ⦃cL₁ : Coded L₁⦄ {L₂ : Type ℓ₄} ⦃cL₂ : Coded L₂⦄ ⦃finι₁ : Finite ι₁⦄
-        ⦃finι₂ : Finite ι₂⦄ (eι : ι₁ ≃ ι₂) ⦃rL₁ : LieRing L₁⦄ ⦃rL₂ : LieRing L₂⦄ {K : Type ℓ₅}
-        ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃czK : CharZero K⦄ ⦃algKL₁ : LieAlgebra K L₁⦄
-        ⦃fdKL₁ : FiniteDimensional K L₁⦄ {H₁ : LieSubalgebra K L₁} (b₁ : Basis ι₁ H₁)
-        ⦃algKL₂ : LieAlgebra K L₂⦄ ⦃fdKL₂ : FiniteDimensional K L₂⦄ {H₂ : LieSubalgebra K L₂}
-        (b₂ : Basis ι₂ H₂) where
-      prod-lt-top : (hA : ⟦ Matrix.reindex {α = ℤ} eι eι ⟧ b₁.A ≡ b₂.A) ⦃ntL₂ : Nontrivial L₂⦄
-          → prod eι b₁ b₂ < ⊤
-      unfolding Nat.Subtype.denumerable Nat.pow Nat.pred Nat.sub
-      prod-lt-top hA = lt-top_iff_ne-top.1 λ contra.
-          let instance cs₂ =
-            is_cartan_subalgebra b₂ ⦃ftι = Fintype.of_finite ι₂⦄
-              ⦃noeRL = is_noetherian_of_is_noetherian_ring_of_finite K L₂ ⦃finRM = fdKL₂⦄⦄ in
-          obtain (exists_ne {α = ↥ H₂} 𝟘) λ x₂ hx₂. hx₂ (ZeroMemClass.coe-eq-zero.0 (
-              ap (λ w. w.0.0.1)
-                ((EmbeddingLike.apply_eq_iff_eq (prod_cartan_equiv eι b₁ b₂)).0 (hg contra x₂ 𝟘))
-              ∙ (ZeroMemClass.coe-eq-zero {x = 𝟘 {α = ↥ H₂}}).1 refl))
-        where
-          hx :
-              prod eι b₁ b₂ ≡ ⊤
-              → (x : ↥ H₁ × ↥ H₂) → ◌∈◌ {α = L₁ × L₂} (x.0.0, x.1.0) (prod eι b₁ b₂)
-          hx contra x = rw contra (LieSubalgebra.mem-top (x.0.0, x.1.0))
-
-          hmem : (x : ↥ H₁ × ↥ H₂) (y : ↥ prod eι b₁ b₂)
-              → y.0 ≡ (x.0.0, x.1.0)
-              → y ∈ prod_cartan eι b₁ b₂
-          hmem x y e =
-              let instance n1 =
-                is_noetherian_of_is_noetherian_ring_of_finite K L₁ ⦃finRM = fdKL₁⦄ in
-              let instance n2 =
-                is_noetherian_of_is_noetherian_ring_of_finite K L₂ ⦃finRM = fdKL₂⦄ in
-              let instance np =
-                LieSubalgebra.is_noetherian_subtype_mem K (L₁ × L₂) (prod eι b₁ b₂) in
-              let instance cs =
-                is_cartan_subalgebra (basis_prod eι b₁ b₂ (in_eq hA)) ⦃ftι = Fintype.of_finite ι₁⦄
-                  ⦃noeRL = np⦄ in
-              (LieSubalgebra.mem-to_lie_submodule y).0 (
-                rw (← root_space-zero-eq K (↥ prod eι b₁ b₂) (prod_cartan eι b₁ b₂) ⦃noeRL = np⦄) (
-                  (LieModule.mem-gen_weight_space (↥ prod eι b₁ b₂) (𝟘 ⦃i = _⦄) y).1 λ z. ∣ (1,
-                    ap (λ f. ⟦ f ⟧ y)
-                        (pow-one _
-                          ∙ ap
-                              (λ (c : K).
-                                ◌-◌ ⦃i = LinearMap.has_sub⦄
-                                  (⟦ LieModule.to_end K (↥ prod_cartan eι b₁ b₂) (↥ prod eι b₁ b₂) ⟧
-                                    z)
-                                  (c • 𝟙 ⦃i = Module.End.has_one⦄))
-                              (Pi.zero_apply {M = λ _. K} z)
-                          ∙ ap
-                              (◌-◌ ⦃i = LinearMap.has_sub⦄ (
-                                ⟦ LieModule.to_end K (↥ prod_cartan eι b₁ b₂) (↥ prod eι b₁ b₂) ⟧
-                                  z))
-                              (zero-smul K (𝟙 ⦃i = Module.End.has_one⦄))
-                          ∙ sub-zero _)
-                      ∙ LieModule.to_end_apply_apply K (↥ prod_cartan eι b₁ b₂) (↥ prod eι b₁ b₂) z
-                          y
-                      ∙ Subtype.ext_iff.1 (
-                          Prod.ext_iff.1
-                            (ap (λ w. ⁅ z.0.0.0 ， w.0 ⁆) e
-                                ∙ lie-fst-eq-zero_of_mem-prod_cartan eι b₁ b₂ z.1 x.0,
-                              ap (λ w. ⁅ z.0.0.1 ， w.1 ⁆) e
-                                ∙ lie-snd-eq-zero_of_mem-prod_cartan eι b₁ b₂ z.1 x.1))) ∣₁))
-
-          hg : (contra : prod eι b₁ b₂ ≡ ⊤) (y z : ↥ H₂)
-              → ⟦ prod_cartan_equiv eι b₁ b₂ ⟧ ((((𝟘 {α = ↥ H₁}).0, y.0), hx contra (𝟘, y)),
-                  hmem (𝟘, y) (((𝟘 {α = ↥ H₁}).0, y.0), hx contra (𝟘, y)) refl)
-                ≡ ⟦ prod_cartan_equiv eι b₁ b₂ ⟧ ((((𝟘 {α = ↥ H₁}).0, z.0), hx contra (𝟘, z)),
-                    hmem (𝟘, z) (((𝟘 {α = ↥ H₁}).0, z.0), hx contra (𝟘, z)) refl)
-          hg contra y z =
-              unfold DFunLike.coe Equiv.Set.image Equiv.Set.image_of_inj_on Equiv.refl
-                Equiv.subtype_equiv Equiv.subtype_equiv_prop Injectiveᵖ prod_cartan_equiv
-                prod_cartan_equiv-cast_lie_span_equiv LieEquiv.of_eq LieEquiv.to_linear_equiv
-                LieModule.to_end LieSubalgebra.equiv_map_of_injective LieSubalgebra.incl
-                LinearEquiv.of_bijective LinearEquiv.of_eq LinearEquiv.of_injective
-                LinearEquiv.of_left_inverse LinearEquiv.trans LinearMap.cod_restrict
-                LinearMap.dom_restrict LinearMap.fst LinearMap.restrict LinearMap.submodule_map
-                Set.equiv_of_eq Submodule.equiv_map_of_injective Submodule.subtype in
-              refl
-
-      mod _ (hA : ⟦ Matrix.reindex {α = ℤ} eι eι ⟧ b₁.A ≐ b₂.A) where
-        pub prod_equiv_left-fst-comp-incl-Bijective : ⦃simKL₂ : IsSimple K L₂⦄
-            → Bijective ⟦ LieHom.comp (LieHom.fst K L₁ L₂) (LieSubalgebra.incl (prod eι b₁ b₂)) ⟧
-        prod_equiv_left-fst-comp-incl-Bijective =
-            Bijective.fold
-              ((LieHom.ker-eq-bot p₁).0 (
-                  Disjoint.eq-bot_of_le disj (
-                    LieIdeal.map-eq-bot_iff.0 (
-                      Root.Or.resolve_right
-                        (IsSimple.eq-bot-or-eq-top (LieIdeal.map p₂ (LieHom.ker p₁))) ntop))),
-                Surjective-fst-prod eι b₁ b₂)
-          where
-            B : LieSubalgebra K (L₁ × L₂)
-            B = prod eι b₁ b₂
-
-            p₁ : ↥ B →ₗ⁅⁆⟨ K ⟩ L₁
-            p₁ = LieHom.comp (LieHom.fst K L₁ L₂) (LieSubalgebra.incl B)
-
-            p₂ : ↥ B →ₗ⁅⁆⟨ K ⟩ L₂
-            p₂ = LieHom.comp (LieHom.snd K L₁ L₂) (LieSubalgebra.incl B)
-
-            c₁ : (y : ↥ B) → ⟦ p₁ ⟧ y ≡ y.0.0
-            c₁ y =
-                unfold DFunLike.coe LieHom.comp LieHom.fst LieSubalgebra.incl LinearMap.fst
-                  Submodule.subtype in
-                refl
-
-            c₂ : (y : ↥ B) → ⟦ p₂ ⟧ y ≡ y.0.1
-            c₂ y =
-                unfold DFunLike.coe LieHom.comp LieHom.snd LieSubalgebra.incl LinearMap.snd
-                  Submodule.subtype in
-                refl
-
-            disj : Disjoint (LieHom.ker p₁) (LieHom.ker p₂)
-            disj = Disjoint.iff.1 (
-                (LieSubmodule.eq-bot_iff _).1 λ x hx.
-                  let hx' = (LieSubmodule.mem-inf (LieHom.ker p₁) (LieHom.ker p₂) x).0 hx in
-                  ZeroMemClass.coe-eq-zero.0 (
-                    Prod.ext_iff.1 (sym (c₁ x) ∙ (LieHom.mem-ker {f = p₁}).0 hx'.0,
-                      sym (c₂ x) ∙ (LieHom.mem-ker {f = p₂}).0 hx'.1)))
-
-            hL₂ : LieIdeal.map p₂ (LieHom.ker p₁) ≡ ⊤ → (x₂ : L₂) → ◌∈◌ {α = L₁ × L₂} (𝟘, x₂) B
-            hL₂ e x₂ =
-                obtain
-                  (LieIdeal.mem-map_of_Surjective (Surjective-snd-prod eι b₁ b₂)
-                    (rw e (LieSubmodule.mem-top x₂)))
-                  λ x hx.
-                    subst (λ w. ◌∈◌ {α = L₁ × L₂} w B)
-                      (ap₂ (λ a b. (a, b)) (sym (c₁ x.0) ∙ (LieHom.mem-ker {f = p₁}).0 x.1)
-                        (sym (c₂ x.0) ∙ hx))
-                      x.0.1
-
-            ntop : LieIdeal.map p₂ (LieHom.ker p₁) ≢ ⊤
-            ntop e =
-                ne_of_lt
-                  (Up.Prod.LieAlgebra.Basis.prod-lt-top eι b₁ b₂ (out_eq hA)
-                    ⦃ntL₂ = IsSimple.nontrivial K L₂⦄)
-                  (LieSubalgebra.ext _ _ λ x. (λ _. LieSubalgebra.mem-top x,
-                    λ _. obtain (Surjective.unfold (Surjective-fst-prod eι b₁ b₂) x.0) λ y hy.
-                      subst (λ w. ◌∈◌ {α = L₁ × L₂} w B)
-                        (Prod.mk-add-mk y.0.0 𝟘 y.0.1 _
-                          ∙ ap₂ (λ a b. (a, b)) (add-zero _ ∙ sym (c₁ y) ∙ hy)
-                              (add-sub_cancel y.0.1 x.1))
-                        (add-mem y.1 (hL₂ e _))))
-
-        -- `prod` is equivalent to its left input algebra.
-        unfoldable pub prod_equiv_left : ⦃simKL₂ : IsSimple K L₂⦄ → ↥ (prod eι b₁ b₂) ≃ₗ⁅⁆⟨ K ⟩ L₁
-        prod_equiv_left =
-            LieEquiv.of_bijective
-              (LieHom.comp (LieHom.fst K L₁ L₂) (LieSubalgebra.incl (prod eι b₁ b₂)))
-              prod_equiv_left-fst-comp-incl-Bijective
-
-        -- `prod` is equivalent to its right input algebra.
-        unfoldable pub prod_equiv_right : ⦃simKL₁ : IsSimple K L₁⦄ → ↥ (prod eι b₁ b₂) ≃ₗ⁅⁆⟨ K ⟩ L₂
-        unfolding DFunLike.coe Matrix.reindex
-        prod_equiv_right = LieEquiv.trans (LieEquiv.symm (prod_symm_equiv eι b₁ b₂)) (
-            Up.Prod.LieAlgebra.Basis.prod_equiv_left (Equiv.symm eι) b₂ b₁ (
-              in_eq (
-                simp (← out_eq hA, Equiv.coe-fn-mk, Matrix.submatrix-submatrix,
-                  Equiv.symm_comp_self, Matrix.submatrix-id-id))))
-
-        -- Simple Lie algebras with equivalent bases are equivalent.
-        unfoldable pub equiv_of_reindex :
-            ⦃simKL₁ : IsSimple K L₁⦄ ⦃simKL₂ : IsSimple K L₂⦄ → L₁ ≃ₗ⁅⁆⟨ K ⟩ L₂
-        equiv_of_reindex = LieEquiv.trans (LieEquiv.symm prod_equiv_left) prod_equiv_right
+-- ── rulesets
+pub ruleset unmarked = (LieAlgebra.HasTrivialRadical.is_killing)

@@ -1,254 +1,344 @@
--- Copyright (c) 2025 Nailin Guan. All rights reserved.
+-- Copyright (c) 2024 Brendan Murphy. All rights reserved.
 -- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Nailin Guan
+-- Authors: Brendan Murphy
 -- Modified by Anthropic, 2026-12-13
 --
--- # Freeness of `QuotSMulTop` by a regular element
+-- # Lemmas about the `IsSMulRegular` Predicate
 --
--- Let `M` be a finitely presented module over a commutative ring `R`. If `x` is in the
--- Jacobson radical of `R` and `x` is `M`-regular, then M/xM is free over R/(x) if and only if
--- `M` is free over `R`.
+-- For modules over a ring the proposition `IsSMulRegular M r` is equivalent to `r` being a
+-- *non-zero-divisor*, i.e. `r • x ≡ 𝟘` only if `x ≡ 𝟘` for `x ∈ M`. Lots of results starting from
+-- this, especially ones about quotients (which don't make sense without some algebraic
+-- assumptions), are in this file.
+--
+-- ## Tags
+--
+-- module, regular element, commutative algebra
 
-from mathlib.Algebra.Algebra.Operations use Submodule-has_smul, Submodule-mul
-use mathlib.Algebra.GroupWithZero.Action.Regular.IsSMulRegular
-from mathlib.Algebra.Module.FinitePresentation use finite_of_finite_presentation
-from mathlib.Algebra.Module.Projective use Module-Projective-of_free
+use mathlib.Algebra.Exact.Basic.Function
+use mathlib.Algebra.Module.LinearMap.End.DistribSMul
 from mathlib.Algebra.Module.Submodule.Pointwise use
-    Submodule-pointwise_add_comm_monoid, Submodule-pointwise_distrib_mul_action
-from mathlib.Algebra.Module.Torsion.Basic use Module-module_quotient_span_singleton_smul_top
-from mathlib.Algebra.Regular.SMul use IsSMulRegular
+    Submodule-covariant_class_smul, Submodule-pointwise_add_comm_monoid,
+    Submodule-pointwise_distrib_mul_action
+from mathlib.Algebra.Order.Group.Action use smul_mono_right
+from mathlib.Algebra.Regular.SMul use IsSMulRegular, IsSMulRegularᵖ
+use mathlib.Algebra.Regular.SMul.Equiv
 use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Codes use Bool-coded, V⁰-coded, ℕ_coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Real.Cut use Real-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
 use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-from mathlib.Data.Finsupp.SMul use Finsupp-distrib_mul_action, Finsupp-has_module
-from mathlib.Data.Finsupp.SMulWithZero use Finsupp-smul_comm_class
-from mathlib.LinearAlgebra.Finsupp.LSum use LinearMap-CompatibleSMul-finsupp_cod
-from mathlib.LinearAlgebra.Finsupp.VectorSpace use Module-Free-finsupp
-from mathlib.LinearAlgebra.FreeModule.Basic use
-    Module-Free-ChooseBasisIndex-coded, Module-Free-encodes, Module-Free-mere, Module-Free-self
-from mathlib.LinearAlgebra.FreeModule.Finite.Basic use Module-Free-ChooseBasisIndex-fintype
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+use mathlib.GroupTheory.GroupAction.SubMulAction.SMulMemClass
+from mathlib.Instances.Parts.Ring use
+    basics, complete_lattices, linear_maps, modules, rings, sets, submodules, tensor_products
 from mathlib.LinearAlgebra.Quotient.Defs use
-    Submodule-Quotient-add_comm_group, Submodule-Quotient-add_comm_monoid,
-    Submodule-Quotient-has_module, Submodule-Quotient-has_zero, Submodule-Quotient-is_scalar_tower,
-    Submodule-Quotient-smul_zero_class, Submodule-has_quotient
-from mathlib.LinearAlgebra.TensorProduct.Basis use Module-Free-tensor
-use mathlib.Logic.Function.Defs.Bijective
+    Submodule-Quotient-add_comm_group, Submodule-Quotient-has_zero, Submodule-has_quotient
+use mathlib.Order.Basic.Le
+use mathlib.Order.Disjoint.Disjoint
 from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommMonoid-to_add_monoid, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id, Algebra-to_smul,
-    Algebra-to_smul_comm_class, CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid,
-    CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, Finsupp-add_comm_group, HasQuotient-Quotient-coded,
-    Ideal-is_two_sided, IsScalarTower-left, IsScalarTower-right, LinearEquiv-coded,
-    LinearEquiv-equiv_like, LinearMap-IsScalarTower-compatible_smul, LinearMap-coded,
-    LinearMap-fun_like, LinearMap-fun_like-coe, LinearMap-semilinear_map_class, Module,
-    Module-to_distrib_mul_action, Monoid-to_mul_action, Monoid-to_semigroup,
-    MulAction-to_semigroup_action, NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, Ring-to_add_comm_group,
-    Ring-to_semiring, RingHomCompTriple-ids, RingHomInvPair-ids, SMulZeroClass-to_smul,
-    SemigroupAction-to_smul, SemilinearMapClass-to_mul_action_semi_hom_class,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, Submodule, Submodule-has_bot,
-    Submodule-has_top, Submodule-partial_order, Submodule-set_like, TensorProduct-add_comm_monoid,
-    TensorProduct-coded, TensorProduct-has_module, TensorProduct-is_scalar_tower_left,
-    TensorProduct-left_module, distrib_of_semiring, distrib_smul_self, mul_zero_class_of_semiring,
-    smul_comm_class_self, ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌⧸◌
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddZero-to_zero,
+    CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
+    CommRing-to_ring, CommSemiring-to_comm_monoid, HasQuotient-Quotient-coded, Ideal,
+    LinearEquiv-to_linear_map, Module, NegZeroClass-to_zero, Ring, RingHomInvPair,
+    SMulZeroClass-to_smul, SemilinearMapClass-to_mul_action_semi_hom_class, Semiring,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, Submodule, Submodule-add_comm_group,
+    Submodule-smul_mem_class, ◌→+*◌, ◌→ₗ⟨◌⟩◌, ◌≃ₗ⟨◌⟩◌, ◌≃ₛₗ⟨◌，◌⟩◌, ◌⊗⟨◌⟩◌, ◌⧸◌, ⟦◌⟧₂
 from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El-coded, El-encodes, El-mere, IntCast-coded, Inv-coded, Le-coded,
-    Lt-coded, Max-coded, Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded,
-    Quot-coded, SDiff-coded, SMul-coded, Sub-coded, U-coded, Unit-encodes, Unit-mere, VAdd-coded,
-    Zero-coded, ap, enc, fun_ext, in_eq, obtain, subst, sym, ×_encodes, ×_mere, Π_coded, Π_encodes,
-    Π_mere, Σ_coded, Ω_coded, ℚ_coded, ℤ_coded, →_encodes, ∃_encodes, ∥∥₁_mere, ∨_encodes,
-    ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+    Coded, El, ap, dec, eqv, fun_ext, iff_by, in_all, in_and, in_eq, in_ex, in_not, le_of_eq_of_le,
+    obtain, out_eq, out_ex, out_not, propext, subst, subst⁻¹, suppose_not, sym, 𝟘, ↥◌, ◌•◌, ◌↔◌,
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    Finite-of_fintype, Finsupp-coded, PartialOrder-to_preorder, Preorder-to_le,
-    SetLike-has_membership, Surjective, smul_of_mul, ⊤, ⊥ₒ, ◌→₀◌, ｛◌｝ˢ
-from mathlib.RingTheory.Finiteness.Basic use Module-Finite-quotient, Module-Finite-self
-from mathlib.RingTheory.Finiteness.Finsupp use Module-Finite-finsupp
-from mathlib.RingTheory.Ideal.Quotient.Defs use Ideal-Quotient-semiring, Ideal-has_quotient
-from mathlib.RingTheory.Ideal.Quotient.Operations use Ideal-algebra_quotient
-from mathlib.RingTheory.QuotSMulTop use QuotSMulTop
-use mathlib.RingTheory.QuotSMulTop.QuotSMulTop
-mod Finsupp where
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use map_range-Surjective
-  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use is_scalar_tower
-  pub from mathlib.LinearAlgebra.Finsupp.Defs.Finsupp use
-      map_range-linear_map, map_range-linear_map_apply
-  pub from mathlib.LinearAlgebra.Finsupp.Pi.Finsupp use ker-map_range, submodule, submodule-top
-  pub from mathlib.RingTheory.Ideal.Finsupp.Finsupp use submodule-smul
-
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Operations.Ideal use mul-top, smul-eq-mul
-  pub from mathlib.RingTheory.Ideal.Span.Ideal use span
-  pub from mathlib.RingTheory.Jacobson.Ideal.Ideal use jacobson
-
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk-Surjective
-
-mod LinearEquiv where
-  pub from mathlib.Algebra.Algebra.Basic.LinearEquiv use extend_scalars_of_surjective
-  pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use restrict_scalars
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use coe-coe, surjective, symm
-  pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use of_bijective
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearEquiv use ker-comp
-
+    Disjoint, Injective, Monotoneᵖ, Set, inf_comm, le-top, le_of_eq, set_of, ⊤, ⊥ₒ, ⋃∈, ◌ᶜ
+use mathlib.RingTheory.Flat.Basic.Module
+from mathlib.RingTheory.Ideal.AssociatedPrime.Basic use
+    associated_primes, bi_union-associated_primes-eq-zero-divisors
+from mathlib.RingTheory.Noetherian.Defs use IsNoetherianRing
+use std.Logic.Iff
+pub mod IsSMulRegular where
+  pub from mathlib.Algebra.GroupWithZero.Action.Regular.IsSMulRegular use
+      iff_right_eq-zero_of_smul, of_right_eq-zero_of_smul, right_eq-zero_of_smul
+  pub from mathlib.Algebra.Module.Torsion.Basic.IsSMulRegular use iff_torsion_by-eq-bot
+  pub from mathlib.GroupTheory.GroupAction.Hom.IsSMulRegular use of_Injective
+pub mod LinearEquiv where
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use to_equiv
 mod LinearMap where
   pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      coe-comp, comp_apply, map-smul, map-zero
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot, mem-ker
-  pub from mathlib.RingTheory.Nakayama.LinearMap use Surjective-of_Surjective-comp-mk_q
-
-  pub mod IsScalarTower where
-    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
-
-pub mod Module where
-  pub from mathlib.Algebra.Module.FinitePresentation.Module use FinitePresentation
-  pub from mathlib.LinearAlgebra.FreeModule.Basic.Module use Free
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-
-  pub mod Finite where
-    pub from mathlib.RingTheory.Finiteness.Basic.Module.Finite use of_restrict_scalars-Finite
-
-  pub mod FinitePresentation where
-    pub from mathlib.Algebra.Module.FinitePresentation.Module.FinitePresentation use Fg-ker
-
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.FreeModule.Basic.Module.Free use
-        ChooseBasisIndex, choose_basis, of_equiv
-
-  pub mod IsTorsionBy where
-    pub from mathlib.Algebra.Module.Torsion.Basic.Module.IsTorsionBy use quotient_element_smul
-
-  pub mod IsTorsionBySet where
-    pub from mathlib.Algebra.Module.Torsion.Basic.Module.IsTorsionBySet use
-        is_scalar_tower, span-singleton_iff
-
-  pub mod Projective where
-    pub from mathlib.Algebra.Module.Projective.Module.Projective use lifting_property
+      map-smul, map-smul', map-zero, semilinear_map_class
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-eq-bot
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range-eq-map
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use lsmul-eq-distrib_smul_to_linear_map
+  pub from mathlib.LinearAlgebra.TensorProduct.Map.LinearMap use
+      l_tensor-smul_action, r_tensor-smul_action
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use lsmul, mk₂, mk₂', mk₂'ₛₗ
+pub mod QuotSMulTop where
+  unfoldable pub from mathlib.RingTheory.QuotSMulTop.QuotSMulTop use map
+mod Set where
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
 
 mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Pointwise.Submodule use
-      mem-smul_pointwise_iff_exists, smul-mem_pointwise_smul
-  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use ker-mk_q
-  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q, mk_q-Surjective
-  pub from mathlib.LinearAlgebra.Span.Defs.Submodule use span-singleton-le_iff_mem
-  pub from mathlib.RingTheory.Ideal.Operations.Submodule use Ideal-span-singleton-smul
-  pub from mathlib.RingTheory.Nakayama.Submodule use eq-bot_of_le-smul_of_le-jacobson-bot
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use mk-eq-zero, smul-mem
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use Disjoint-def
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use Injective-subtype, subtype
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use
+      comap, map, map-le-map_iff_of_Injective, map-le_iff_le-comap, map_mono
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-comap-eq, map-top, range-subtype
+  pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use ker-lift_q-eq-bot', ker-mk_q, lift_q
+  pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q-Surjective
+  pub from mathlib.RingTheory.Ideal.Operations.Submodule use map_pointwise_smul
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+  unfoldable pub from mathlib.Algebra.Module.Torsion.Basic.Submodule use torsion_by
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Basic.Submodule use map_q_linear
+  unfoldable pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule use mk_q
 
-pub mod HasQuotient where
-  instance pub Quotient-free {ℓ κ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (M : Type κ) ⦃cM : Coded M⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃freeRM : Module.Free R M⦄ (x : R)
-      → Module.Free (R ⧸ Ideal.span ｛ x ｝ˢ) (QuotSMulTop x M)
-  unfolding DFunLike.coe
-  Quotient-free R M x = Module.Free.of_equiv (LinearEquiv.symm (
-        LinearEquiv.extend_scalars_of_surjective
-          ⦃stR = Module.IsTorsionBySet.is_scalar_tower (
-            (Module.IsTorsionBySet.span-singleton_iff x).1
-              (Module.IsTorsionBy.quotient_element_smul M x))⦄
-          Ideal.Quotient.mk-Surjective (QuotSMulTop.equiv_quot_tensor x M)))
+  pub mod Quotient where
+    pub from mathlib.LinearAlgebra.Quotient.Defs.Submodule.Quotient use mk-eq-zero
 
-pub from HasQuotient use Quotient-free as HasQuotient-Quotient-free
+pub mod LinearEquiv where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub IsSMulRegular-congr' {κ μ ν} :
+        {S : Type κ} ⦃cS : Coded S⦄ {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄
+        ⦃sR : Semiring R⦄ ⦃sS : Semiring S⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+        ⦃mN : AddCommMonoid N⦄ ⦃modSN : Module S N⦄ {σ : R →+* S} {σ' : S →+* R}
+        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (e : M ≃ₛₗ⟨ σ ， σ' ⟩ N)
+        (r : R)
+        → IsSMulRegular M r ↔ IsSMulRegular N (⟦ σ ⟧ r)
+    unfolding DFunLike.coe
+    IsSMulRegular-congr' e r =
+        Equiv.IsSMulRegular-congr {e = to_equiv e}
+          (LinearMap.map-smul' (LinearEquiv-to_linear_map e) r)
 
-pub mod Module where
-  pub mod Free where
-    pub QuotSMulTop_iff_Free {ℓ κ} :
-        (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ (M : Type κ) ⦃cM : Coded M⦄
-        ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃fpRM : FinitePresentation R M⦄ {x : R}
-        (mem : x ∈ Ideal.jacobson {R = R} ⊥ₒ) (reg : IsSMulRegular M x)
-        → Free (R ⧸ Ideal.span ｛ x ｝ˢ) (QuotSMulTop x M) ↔ Free R M
-    QuotSMulTop_iff_Free R M {x} mem reg =
-        (main, λ free. HasQuotient.Quotient-free R M ⦃freeRM = free⦄ x)
-      where
-        core :
-            {P : Type (ℓ ⊔ κ)} ⦃cP : Coded P⦄ ⦃gP : AddCommGroup P⦄ ⦃modRP : Module R P⦄
-            ⦃finRP : Finite R P⦄ ⦃freeRP : Free R P⦄ (f : P →ₗ⟨ R ⟩ QuotSMulTop x M)
-            (surjf : Surjective ⟦ f ⟧) (kerf : LinearMap.ker f ≡ x • ⊤)
-            → Free R M
-        core {P} f surjf kerf =
-            let lejac = (Submodule.span-singleton-le_iff_mem x (Ideal.jacobson ⊥ₒ)).1 mem in
-            obtain
-              (Projective.lifting_property (Submodule.mk_q (x • ⊤ {α = Submodule R M})) f
-                (Submodule.mk_q-Surjective _))
-              λ g hg.
-                let sg = LinearMap.Surjective-of_Surjective-comp-mk_q g (Ideal.span ｛ x ｝ˢ) lejac (
-                  subst (λ (N : Submodule R M). Surjective ⟦ Submodule.mk_q N ∘ₗ g ⟧)
-                    (sym (Submodule.Ideal-span-singleton-smul x ⊤))
-                    (subst (λ F. Surjective ⟦ F ⟧) (sym hg) surjf)) in
-                let pt : (y : P) → y ∈ LinearMap.ker g → y ∈ x • LinearMap.ker g = λ y hy.
-                  let h0 = LinearMap.mem-ker.0 hy in
-                  let h1 =
-                    subst (λ F. ⟦ F ⟧ y ≡ 𝟘) hg
-                      (rw (LinearMap.comp_apply, h0)
-                        (LinearMap.map-zero (Submodule.mk_q (x • ⊤ {α = Submodule R M})))) in
-                  let hf = subst (λ S. y ∈ S) kerf (LinearMap.mem-ker.1 h1) in
-                  obtain ((Submodule.mem-smul_pointwise_iff_exists y x ⊤).0 hf) λ z hzz.
-                    subst (λ w. w ∈ x • LinearMap.ker g) hzz.1
-                      (Submodule.smul-mem_pointwise_smul z x (LinearMap.ker g) (
-                        LinearMap.mem-ker.1 (
-                          IsSMulRegular.right_eq-zero_of_smul reg
-                            (sym (LinearMap.map-smul g x z) ∙ ap (λ v. ⟦ g ⟧ v) hzz.1 ∙ h0)))) in
-                of_equiv {σ' = RingHom.id R} (
-                  LinearEquiv.of_bijective {σ₂₁ = RingHom.id R} g (
-                    Bijective.fold
-                      (LinearMap.ker-eq-bot.0 (
-                          Submodule.eq-bot_of_le-smul_of_le-jacobson-bot (Ideal.span ｛ x ｝ˢ)
-                            (LinearMap.ker g) (FinitePresentation.Fg-ker g sg)
-                            (rw (Submodule.Ideal-span-singleton-smul x (LinearMap.ker g))
-                              unfold ◌≤ᵖ◌ in enc pt)
-                            lejac),
-                        sg)))
+    pub IsSMulRegular-congr {κ μ} :
+        {M : Type κ} ⦃cM : Coded M⦄ {N : Type μ} ⦃cN : Coded N⦄ ⦃sR : Semiring R⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄ ⦃mN : AddCommMonoid N⦄ ⦃modRN : Module R N⦄
+        (e : M ≃ₗ⟨ R ⟩ N) (r : R)
+        → IsSMulRegular M r ↔ IsSMulRegular N r
+    unfolding DFunLike.coe
+    IsSMulRegular-congr e r = IsSMulRegular-congr' e r
 
-        kermr : {I : Type κ} ⦃cI : Coded I⦄
-            → LinearMap.ker (Finsupp.map_range-linear_map (Submodule.mk_q (Ideal.span ｛ x ｝ˢ)))
-              ≡ x • ⊤ {α = Submodule R (I →₀ R)}
-        kermr {I} =
-            Finsupp.ker-map_range _ _
-            ∙ ap Finsupp.submodule (
-                fun_ext λ _.
-                  Submodule.ker-mk_q (Ideal.span ｛ x ｝ˢ)
-                  ∙ sym (Ideal.mul-top (Ideal.span ｛ x ｝ˢ))
-                  ∙ sym (Ideal.smul-eq-mul (Ideal.span ｛ x ｝ˢ) ⊤))
-            ∙ Finsupp.submodule-smul R I (λ _. ⊤) (Ideal.span ｛ x ｝ˢ)
-            ∙ ap (λ (N : Submodule R (I →₀ R)). Ideal.span ｛ x ｝ˢ • N) Finsupp.submodule-top
-            ∙ Submodule.Ideal-span-singleton-smul x ⊤
+pub mod IsSMulRegular where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ where
+    pub submodule {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃sR : Semiring R⦄ ⦃mM : AddCommMonoid M⦄ ⦃modRM : Module R M⦄
+        (N : Submodule R M) (r : R) (h : IsSMulRegular M r)
+        → IsSMulRegular (↥ N) r
+    unfolding DFunLike.coe
+    submodule N r h =
+        of_Injective ⦃mahF = LinearMap.semilinear_map_class.to_mul_action_semi_hom_class⦄
+          (Submodule.subtype N) (Submodule.Injective-subtype N) h
 
-        main : Free (R ⧸ Ideal.span ｛ x ｝ˢ) (QuotSMulTop x M) → Free R M
-        main free =
-            let instance fr = free in
-            let instance t =
-              IsTorsionBySet.is_scalar_tower
-                ((IsTorsionBySet.span-singleton_iff {M = QuotSMulTop x M} x).1
-                  (IsTorsionBy.quotient_element_smul M x))
-                {S = R} in
-            let instance fin =
-              Finite.of_restrict_scalars-Finite R (R ⧸ Ideal.span ｛ x ｝ˢ) (QuotSMulTop x M) in
-            let e = LinearEquiv.symm (
-              LinearEquiv.restrict_scalars R
-                ⦃csmM = LinearMap.IsScalarTower.compatible_smul
-                  ⦃stR' = Finsupp.is_scalar_tower
-                    (ChooseBasisIndex (R ⧸ Ideal.span ｛ x ｝ˢ) (QuotSMulTop x M))
-                    (R ⧸ Ideal.span ｛ x ｝ˢ)⦄⦄
-                (choose_basis (R ⧸ Ideal.span ｛ x ｝ˢ) (QuotSMulTop x M)).repr) in
-            let q = Submodule.mk_q (Ideal.span ｛ x ｝ˢ) in
-            let mr = Finsupp.map_range-linear_map q in
-            let s1 : Surjective ⟦ mr ⟧ =
-              subst Surjective (fun_ext λ v. sym (Finsupp.map_range-linear_map_apply q v)) (
-                Finsupp.map_range-Surjective ⟦ q ⟧ (in_eq (LinearMap.map-zero q))
-                  (Submodule.mk_q-Surjective _)) in
-            let se : Surjective ⟦ e.to_linear_map ⟧ =
-              subst Surjective (sym (LinearEquiv.coe-coe e)) (LinearEquiv.surjective e) in
-            core (e.to_linear_map ∘ₗ mr)
-              (subst Surjective (sym (LinearMap.coe-comp e.to_linear_map mr))
-                (Surjective.comp se s1))
-              (LinearEquiv.ker-comp {σ₃₂ = RingHom.id R} e mr ∙ kermr)
+    mod _ {κ μ} (M : Type κ) ⦃cM : Coded M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄ ⦃rR : CommRing R⦄
+        ⦃gM : AddCommGroup M⦄ ⦃gM' : AddCommGroup M'⦄ ⦃modRM : Module R M⦄ ⦃modRM' : Module R M'⦄
+        ⦃flatRM : Module.Flat R M⦄ {r : R} (h : IsSMulRegular M' r) where
+      pub l_tensor : IsSMulRegular (M ⊗⟨ R ⟩ M') r
+      unfolding DFunLike.coe DistribSMul.to_linear_map IsSMulRegularᵖ
+      l_tensor =
+          subst (λ g. Injective ⟦ g ⟧) (LinearMap.l_tensor-smul_action M M' r)
+            (Module.Flat.l_tensor_preserves_Injective-LinearMap (DistribSMul.to_linear_map R M' r)
+              h)
+
+      pub r_tensor : IsSMulRegular (M' ⊗⟨ R ⟩ M) r
+      unfolding DFunLike.coe DistribSMul.to_linear_map IsSMulRegularᵖ
+      r_tensor =
+          rw
+            (← ap {B = M' ⊗⟨ R ⟩ M → M' ⊗⟨ R ⟩ M} DFunLike.coe
+              (LinearMap.r_tensor-smul_action M M' r))
+            (Module.Flat.r_tensor_preserves_Injective-LinearMap (DistribSMul.to_linear_map R M' r)
+              h)
+
+    mod _ {κ} {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        (N : Submodule R M) (r : R) where
+      pub Submodule_iff_right_eq-zero_of_smul :
+          IsSMulRegular (↥ N) r ↔ ((x : M) → x ∈ N → r • x ≡ 𝟘 → x ≡ 𝟘)
+      Submodule_iff_right_eq-zero_of_smul =
+          Iff.trans iff_right_eq-zero_of_smul
+            (λ H x hx e.
+                (Submodule.mk-eq-zero N hx).0
+                  (H _ ((Submodule.mk-eq-zero N (SMulMemClass.smul-mem r hx)).1 e)),
+              λ H m e.
+                let hm : m.0 ∈ N = m.1 in
+                (Submodule.mk-eq-zero N hm).1
+                  (H m.0 hm ((Submodule.mk-eq-zero N (SMulMemClass.smul-mem r hm)).0 e)))
+
+      pub quotient_iff_mem_of_smul-mem : IsSMulRegular (M ⧸ N) r ↔ ((x : M) → r • x ∈ N → x ∈ N)
+      unfolding DFunLike.coe Submodule.mk_q
+      quotient_iff_mem_of_smul-mem =
+          let s = λ (x : M).
+            map-smul ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄
+              (Submodule.mk_q N) r x in
+          let E = λ (x : M). Submodule.Quotient.mk-eq-zero N in
+          Iff.trans iff_right_eq-zero_of_smul (λ H x h. (E x).0 (H _ (sym (s x) ∙ (E _).1 h)),
+            λ H m e.
+              obtain (Surjective.unfold (Submodule.mk_q-Surjective N) m)
+                λ x h. sym h ∙ (E x).1 (H x ((E _).0 (s x ∙ ap (r •◌) h ∙ e))))
+
+    -- Given a left exact sequence 0 → M → M' → M'', if `r` is regular on both `M` and `M''` it's
+    -- regular `M'` too.
+    pub of_range-eq-ker {κ μ ν} :
+        {M : Type κ} ⦃cM : Coded M⦄ {M' : Type μ} ⦃cM' : Coded M'⦄ {M'' : Type ν} ⦃cM'' : Coded M''⦄
+        ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ ⦃gM' : AddCommGroup M'⦄
+        ⦃modRM' : Module R M'⦄ ⦃gM'' : AddCommGroup M''⦄ ⦃modRM'' : Module R M''⦄ {r : R}
+        {f : M →ₗ⟨ R ⟩ M'} {g : M' →ₗ⟨ R ⟩ M''} (hf : Injective ⟦ f ⟧)
+        (hfg : LinearMap.range f ≡ LinearMap.ker g) (h1 : IsSMulRegular M r)
+        (h2 : IsSMulRegular M'' r)
+        → IsSMulRegular M' r
+    unfolding LinearMap.ker LinearMap.range Set Set.range Set.singleton Submodule.copy ◌∈ᵖ◌
+    of_range-eq-ker {M'} {M''} {r} {f} hf hfg h1 h2 = of_right_eq-zero_of_smul λ x hx.
+        obtain
+          (out_ex (
+            subst⁻¹ (x ∈◌) hfg (
+              in_eq (
+                right_eq-zero_of_smul h2 (
+                  simp
+                    (← LinearMap.map-smul {R = R} {M = M'} {M₂ = M''}, hx, LinearMap.map-zero))))))
+          λ y h.
+            rw (← out_eq h)
+              let hx' = rw (← out_eq h) at hx in
+                simp
+                  (right_eq-zero_of_smul h1 (
+                      Injective.unfold hf (r • y) 𝟘
+                        (LinearMap.map-smul f r y ∙ hx' ∙ sym (LinearMap.map-zero f))),
+                    LinearMap.map-zero)
+
+    pub of_IsSMulRegular_on_Submodule_on_quotient {κ} :
+        {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄
+        {N : Submodule R M} {r : R} (h1 : IsSMulRegular (↥ N) r) (h2 : IsSMulRegular (M ⧸ N) r)
+        → IsSMulRegular M r
+    of_IsSMulRegular_on_Submodule_on_quotient {N} h1 h2 =
+        of_range-eq-ker (Submodule.Injective-subtype N)
+          (Submodule.range-subtype N ∙ sym (Submodule.ker-mk_q N)) h1 h2
+
+pub mem_of_IsSMulRegular-quotient_of_smul-mem {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : Ring R⦄ ⦃gM : AddCommGroup M⦄
+    ⦃modRM : Module R M⦄ {N : Submodule R M} {r : R} (h1 : IsSMulRegular (M ⧸ N) r) {x : M}
+    (h2 : r • x ∈ N)
+    → x ∈ N
+mem_of_IsSMulRegular-quotient_of_smul-mem {N} {r} h1 {x} h2 =
+    (IsSMulRegular.quotient_iff_mem_of_smul-mem N r).0 h1 x h2
+
+pub bi_union-associated_primes-eq-compl-regular {ℓ κ} :
+    (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+    ⦃modRM : Module R M⦄ ⦃nrR : IsNoetherianRing R⦄
+    → ⋃∈ (associated_primes R M) (⟦◌⟧ {F = Ideal R}) ≡ (set_of λ r. IsSMulRegularᵖ M r) ᶜ
+bi_union-associated_primes-eq-compl-regular R M =
+    bi_union-associated_primes-eq-zero-divisors R M
+    ∙ ap set_of (
+        fun_ext λ r.
+          propext
+            (λ h. in_not λ reg.
+                let rg : IsSMulRegular M r = unfold Set ◌∈ᵖ◌ in reg in
+                obtain (out_ex h) λ x hx.
+                  out_not (hx ⬝₀)
+                    (in_eq (IsSMulRegular.iff_right_eq-zero_of_smul.0 rg x (out_eq (hx ⬝₁)))),
+              λ h. suppose_not λ n.
+                let rg : IsSMulRegular M r =
+                  IsSMulRegular.iff_right_eq-zero_of_smul.1 λ m hm.
+                    out_eq (suppose_not λ nm. n (in_ex m (in_and (in_not nm) (in_eq hm)))) in
+                let reg : El (r ∈ᵖ set_of (IsSMulRegularᵖ M)) = unfold Set ◌∈ᵖ◌ in rg in
+                out_not h reg))
+
+pub mod IsSMulRegular where
+  pub iff_ker-lsmul-eq-bot {ℓ κ} :
+      {R : Type ℓ} ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ (r : R)
+      → IsSMulRegular M r ↔ LinearMap.ker (⟦ LinearMap.lsmul R M ⟧ r) ≡ ⊥ₒ
+  unfolding DFunLike.coe DistribSMul.to_linear_map LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂'
+      LinearMap.mk₂'ₛₗ Submodule.torsion_by
+  iff_ker-lsmul-eq-bot M r = iff_torsion_by-eq-bot M r
+
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    pub on_Submodule_iff_Disjoint-ker-lsmul-Submodule : (N : Submodule R M) (r : R)
+        → IsSMulRegular (↥ N) r ↔ Disjoint (LinearMap.ker (⟦ LinearMap.lsmul R M ⟧ r)) N
+    unfolding DFunLike.coe LinearMap.ker LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂'
+        LinearMap.mk₂'ₛₗ Set Set.singleton SetLike.coe ◌∈ᵖ◌
+    on_Submodule_iff_Disjoint-ker-lsmul-Submodule N r =
+        Iff.trans (Submodule_iff_right_eq-zero_of_smul _ _) (
+          Iff.symm (
+            Iff.trans Disjoint.comm (
+              iff_by (eqv (
+                Submodule.Disjoint-def {p = N} {p' = LinearMap.ker (⟦ LinearMap.lsmul R M ⟧ r)})))))
+
+    pub on_quot_iff_lsmul-comap-le : (N : Submodule R M) (r : R)
+        → IsSMulRegular (M ⧸ N) r ↔ Submodule.comap (⟦ LinearMap.lsmul R M ⟧ r) N ≤ N
+    unfolding DFunLike.coe LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ Set
+        SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    on_quot_iff_lsmul-comap-le N r = iff_by (eqv (quotient_iff_mem_of_smul-mem N r))
+
+    pub on_quot_iff_lsmul-comap-eq : (N : Submodule R M) (r : R)
+        → IsSMulRegular (M ⧸ N) r ↔ Submodule.comap (⟦ LinearMap.lsmul R M ⟧ r) N ≡ N
+    unfolding DFunLike.coe LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ Set
+        SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    on_quot_iff_lsmul-comap-eq N r =
+        Iff.trans (on_quot_iff_lsmul-comap-le N r)
+          (Le.le-ge_iff_eq' (in_all λ x. in_all (Submodule.smul-mem N r)))
+
+    pub IsSMulRegular-on_quot_iff_smul-top-inf-eq-smul :
+        (N : Submodule R M) {r : R} (h : IsSMulRegular M r)
+        → IsSMulRegular (M ⧸ N) r ↔ r • ⊤ ⊓ N ≤ r • N
+    unfolding DFunLike.coe DistribSMul.to_linear_map IsSMulRegularᵖ
+    IsSMulRegular-on_quot_iff_smul-top-inf-eq-smul N {r} h =
+        let e = ap (λ f. Submodule.comap f N) (LinearMap.lsmul-eq-distrib_smul_to_linear_map M r) in
+        let A = subst (λ p. IsSMulRegular (M ⧸ N) r ↔ p ≤ N) e (on_quot_iff_lsmul-comap-le N r) in
+        let k =
+          Submodule.map-comap-eq (DistribSMul.to_linear_map R M r) N
+          ∙ ap (λ t. t ⊓ N) (LinearMap.range-eq-map (DistribSMul.to_linear_map R M r)) in
+        Iff.trans A (
+          subst
+            (λ p.
+              Submodule.comap (DistribSMul.to_linear_map R M r) N ≤ N
+              ↔ p ≤ Submodule.map (DistribSMul.to_linear_map R M r) N)
+            k (Iff.symm (Submodule.map-le-map_iff_of_Injective h _ N)))
+
+    pub of_ker-lsmul-eq-bot :
+        {r : R} (h : LinearMap.ker (⟦ LinearMap.lsmul R M ⟧ r) ≡ ⊥ₒ) → IsSMulRegular M r
+    of_ker-lsmul-eq-bot h = (iff_ker-lsmul-eq-bot _ _).1 h
+
+pub smul-top-inf-eq-smul_of_IsSMulRegular_on_quot {ℓ κ} :
+    {R : Type ℓ} ⦃cR : Coded R⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+    ⦃modRM : Module R M⦄ {N : Submodule R M} {r : R}
+    → IsSMulRegular (M ⧸ N) r
+    → r • ⊤ ⊓ N ≤ r • N
+unfolding DFunLike.coe DistribSMul.to_linear_map LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂'
+    LinearMap.mk₂'ₛₗ
+smul-top-inf-eq-smul_of_IsSMulRegular_on_quot {R} {M} {N} {r} h =
+    let g = DistribSMul.to_linear_map R M r in
+    let a : Submodule.map g (Submodule.comap g N) ≤ Submodule.map g N =
+      Submodule.map_mono ((IsSMulRegular.on_quot_iff_lsmul-comap-le _ _).0 h) in
+    rw (Submodule.map-comap-eq g N, ← Submodule.map-top g) at a
+
+pub mod QuotSMulTop where
+  pub map_first_Exact_on_four-term-Exact_of_IsSMulRegular-last {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      {R : Type ℓ₁} ⦃cR : Coded R⦄ {M : Type ℓ₂} ⦃cM : Coded M⦄ {M' : Type ℓ₃} ⦃cM' : Coded M'⦄
+      {M'' : Type ℓ₄} ⦃cM'' : Coded M''⦄ ⦃rR : CommRing R⦄ ⦃gM : AddCommGroup M⦄
+      ⦃modRM : Module R M⦄ ⦃gM' : AddCommGroup M'⦄ ⦃modRM' : Module R M'⦄ ⦃gM'' : AddCommGroup M''⦄
+      ⦃modRM'' : Module R M''⦄ {M''' : Type ℓ₅} ⦃cM''' : Coded M'''⦄ ⦃gM''' : AddCommGroup M'''⦄
+      ⦃modRM''' : Module R M'''⦄ {r : R} {f₁ : M →ₗ⟨ R ⟩ M'} {f₂ : M' →ₗ⟨ R ⟩ M''}
+      {f₃ : M'' →ₗ⟨ R ⟩ M'''} (h₁₂ : Function.Exact ⟦ f₁ ⟧ ⟦ f₂ ⟧)
+      (h₂₃ : Function.Exact ⟦ f₂ ⟧ ⟦ f₃ ⟧) (h : IsSMulRegular M''' r)
+      → Function.Exact (⟦ map r ⟧₂ f₁) (⟦ map r ⟧₂ f₂)
+  unfolding DFunLike.coe LinearMap.cod_restrict Monotoneᵖ map Submodule.map_q_linear ◌∈ᵖ◌
+  map_first_Exact_on_four-term-Exact_of_IsSMulRegular-last {R} {r} {f₁} {f₂} {f₃} h₁₂ h₂₃ h =
+      let q =
+        Submodule.lift_q (LinearMap.range f₂) f₃
+          (le_of_eq (sym (Function.Exact.LinearMap-ker-eq h₂₃))) in
+      let this =
+        IsSMulRegular.of_Injective
+          ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class {σ = RingHom.id R}⦄ q
+          (LinearMap.ker-eq-bot.0
+            (Submodule.ker-lift_q-eq-bot' _ f₃ (sym (Function.Exact.LinearMap-ker-eq h₂₃))))
+          h in
+      (Function.Exact.Exact-map_q_iff h₁₂
+          ((Submodule.map-le_iff_le-comap {q = r • ⊤}).0 (
+            le_of_eq_of_le (Submodule.map_pointwise_smul r ⊤ f₁)
+              (dec (smul_mono_right r ⬝ Submodule.map f₁ ⊤ ⬝ ⊤ ⬝ le-top))))
+          ((Submodule.map-le_iff_le-comap {q = r • ⊤}).0 (
+            le_of_eq_of_le (Submodule.map_pointwise_smul r ⊤ f₂)
+              (dec (smul_mono_right r ⬝ Submodule.map f₂ ⊤ ⬝ ⊤ ⬝ le-top))))).1
+        (rw (Submodule.map_pointwise_smul r ⊤ f₂, Submodule.map-top f₂,
+            inf_comm (LinearMap.range f₂) (r • ⊤))
+          (smul-top-inf-eq-smul_of_IsSMulRegular_on_quot this))

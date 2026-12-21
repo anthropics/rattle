@@ -1,259 +1,232 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What an operation of the span reads and computes.
+-- Searches may be put in.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-from Rattle.flat.specs.Lemmas.Passes.Orders use order_by, unsigned_answer
-from Rattle.flat.specs.Passes.Tracing use
-    Answers, At, Cells, Computes, IsFloatConstant, IsLike, IsWord, Run, Text, answer, bits_of,
-    end_of, float_of, held, is_below, is_equal, swapped, testing
-from Rattle.flat.types use
-    improve-decide-orders-Cell as Cell, improve-decide-orders-Family as Family,
-    improve-decide-orders-Order as Order
-from Rattle.flat_ir.specs.Lemmas.Equations use
-    address_result, alu_result, compare_result, extend_result, get_result, multiply_result,
-    shift_result
-from Rattle.flat_ir.specs.Lemmas.Positions use op_found
-from Rattle.flat_ir.specs.Meaning use State, is_float_value, mark_of, number, test, value, word
-from Rattle.flat_ir.specs.Operators use alu_of, is_wide, is_width, widened, width_of
-from Rattle.flat_ir.specs.Words use Word, is_blank, low_part, plain
-from Rattle.flat_ir.types use Kind, Op
-from Rattle.flat_rules.specs.Lemmas.Pointing use known_is_not_blank
-from Rattle.flat_rules.specs.Lemmas.Sound use given_value, same_value
-from Rattle.flat_rules.specs.Lemmas.Words use no_digit_beyond, number_in-pointing
-from Rattle.mid.specs.Ops use bin
-from Rattle.mid.types use BinOp
-from Rattle.x64_refinement.specs.Lemmas.Values use bytes_of_low_part
-from RattleFunction.Proofs.Blocks use by_test
-from RattleLemmas.Widths use of_bool
-from native.Bool use eqb, eqb as Dec-eqb, leb, ltb, ltb as Dec-ltb
-from native.Nat use mod-lt, mod-mod, one-le-pow
-from std.Bool use Bool, false, true
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.flat.specs.Lemmas.Passes.Shifting use
+    IsFine, Moves, Widens, apart, at_label, at_own, branch_is_later, same_kind, still_label
+from Rattle.flat.specs.Lemmas.Passes.Widening use as_kind, fine_bare, has_any, same_classes
+from Rattle.flat.specs.Passes.Inserting use
+    Aims, Inserts, IsOnPath, IsPart, Search, Suits, base, begins, branch, constant, falls, hops,
+    jump, label, passes, search_at
+from Rattle.flat_ir.specs.Lemmas.Positions use is_inside
+from Rattle.flat_ir.specs.Program use
+    IsLoop, IsOperand, IsShaped, Program, is_jump_to, is_label, op_at
+from native.List use length
+from std.Bool use true
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use none, some
-from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use refl, subst, ◌∙◌, ◌≡◌
 
-low_bytes : (width n : ℕ) → low_part width (plain n) (plain 0) ≡ plain (n % 256 ^ width)
-low_bytes width n = fun_ext λ i.
-    let positive : 0 < 256 ^ width = omega only (one-le-pow width 256 (omega only)) in
-    by_test (ltb i width)
-      (λ early. rw (early,
-        bytes_of_low_part width (n % 256 ^ width) n (mod-mod n (256 ^ width)) i
-          (grind_qf only early)))
-      λ late.
-        let above : width ≤ i = grind_qf only late in
-        rw (late, no_digit_beyond width (n % 256 ^ width) i (mod-lt n positive) above,
-          no_digit_beyond 0 0 i (omega only) (omega only))
+-- ## The path
 
-mod _ (text : Text) (order : Order) (count : ℕ) (cells : Cells) where
-  -- ## Words
+mod _ {old : Program} (shaped : IsShaped old) {search : Search} (suits : Suits search old) where
+  pub start_is_inside : (0 < search.start) × (search.start < length old.ops)
+  start_is_inside = (branch_is_later shaped search.start suits.starts.kind,
+      is_inside old search.start λ never. cc only (never, suits.starts.kind))
 
-  pub constant_word : (index : ℕ)
-      → (0 < index) × (index < end_of text)
-      → ((text.op index).kind ≡ Kind.Constant) × ((text.op index).class ≤ 8)
-      → IsWord text order count cells index (bits_of (text.op index))
-  constant_word index (later, inside) (kind, class) run _ _ =
-      let positive : eqb index 0 ≡ false = grind_qf only later in
-      rw (run.is_shown.ops index inside, positive, kind) (refl, grind_qf only class, refl)
+  pub value_is_earlier : search.value < search.start
+  value_is_earlier =
+      rw suits.starts.value.0 at (shaped.operands_come_first search.start start_is_inside.0).0.0
 
-  pub computed_word : (index bits : ℕ)
-      → (text.start ≤ index) × (index < end_of text)
-      → ¬ ((text.op index).kind ≡ Kind.Set) × ((text.op index).class ≤ 8)
-      → cells (index - text.start) ≡ Cell.Word bits
-      → IsWord text order count cells index bits
-  computed_word index bits (from, inside) (kind, class) found run now at =
-      let same : text.start + (index - text.start) ≡ index = omega only from in
-      let shown = run.is_shown.ops index inside in
-      elim (rw same at (at.holds.words (index - text.start) bits found)) [
-        | inl set ↦ absurd (kind set)
-        | inr given ↦
-            (given_value run.program run.placement run.symbol run.is_shaped now index
-                  (rw shown given.0)
-                ∙ given.1,
-              rw shown (grind_qf only class), grind_qf only (from, run.is_shown.fits.0))
+  pub path_is_ahead : {position : ℕ} → IsOnPath search old position → search.start ≤ position
+  path_is_ahead begins = omega only
+  path_is_ahead (passes earlier _ _) = omega only (path_is_ahead earlier)
+  path_is_ahead (falls earlier _ _) = omega only (path_is_ahead earlier)
+  path_is_ahead (hops _ earlier _ _ ahead) = omega only (path_is_ahead earlier, ahead.0)
+
+  pub label_is_later : (name position : ℕ)
+      → IsOnPath search old position
+      → is_label name (op_at old position) ≡ true
+      → search.start < position
+  label_is_later name position on_path is_it =
+      let other : ¬ (position ≡ search.start) =
+        λ same. cc only (rw (same, suits.starts.kind) at is_it) in
+      omega only (path_is_ahead on_path, other)
+
+  -- A loop around a place on the path is around its start.
+  pub path_stays_inside : (outer first end : ℕ)
+      → IsLoop old outer first end
+      → {position : ℕ} → IsOnPath search old position
+      → (first < position) × (position < end)
+      → first < search.start
+  path_stays_inside _ _ _ _ begins within = within.0
+  path_stays_inside outer first end loop (passes {position = earlier} on_path idle _) within =
+      let other : ¬ (first ≡ earlier) = λ same. grind_qf only (idle, rw same at loop.starts) in
+      path_stays_inside outer first end loop on_path (omega only (within, other))
+  path_stays_inside outer first end loop (falls {position = earlier} on_path test _) within =
+      let other : ¬ (first ≡ earlier) = λ same. cc only (rw (same, test.0.kind) at loop.starts) in
+      path_stays_inside outer first end loop on_path (omega only (within, other))
+  path_stays_inside outer first end loop (hops {position = earlier} to on_path test _ ahead)
+        within =
+      path_stays_inside outer first end loop on_path
+        (shaped.loops_have_one_way_in outer first end _ earlier to loop
+            (rw test.0.kind (grind_qf only)) ahead.1 within,
+          omega only (within, ahead.0))
+
+-- ## The searches
+
+mod _ {old new : Program} (shaped : IsShaped old) (it : Inserts old new) where
+  abbrev shift : ℕ → ℕ
+  shift = it.all.shift
+
+  abbrev up : ℕ → ℕ
+  up = it.all.shift
+
+  abbrev pub moves : Moves old new
+  moves = record {
+    all = it.all;
+    room = it.room;
+    header = it.header;
+    floats = it.floats;
+    size = it.size;
+    outside = it.outside;
+    inside = it.inside;
+    labels_are_old = it.labels_are_old;
+  }
+
+  pub suits : (start index : ℕ) → index < it.all.len start → Suits (search_at it.all start) old
+  suits start _ inside = it.suits start (omega only inside)
+
+  pub part : (start index : ℕ)
+      → index < it.all.len start
+      → IsPart (search_at it.all start) old index (it.all.op start index)
+  part start index inside = ((suits start index inside).parts index inside).0
+
+  mod _ (name start index : ℕ) (inside : index < it.all.len start) where
+    pub aims :
+        is_jump_to name (it.all.op start index) ≡ true
+        → Aims (search_at it.all start) old index name
+    aims is_jump = elim (part start index inside) [
+      | jump kind _ aim ↦
+          let same : (it.all.op start index).c ≡ name = grind_qf only (rw kind at is_jump) in
+          rw same at aim
+      | branch kind _ _ aim ↦
+          let same : (it.all.op start index).c ≡ name = grind_qf only (rw kind at is_jump) in
+          rw same at aim
+      | constant kind _ _ ↦ absurd (cc only (rw kind at is_jump))
+      | label kind _ _ ↦ absurd (cc only (rw kind at is_jump))
+    ]
+
+    -- The label is ahead, either on the path or in the search.
+    pub aimed_at :
+        Aims (search_at it.all start) old index name
+        → (to : ℕ) × (base it.all start + index < to)
+          × (is_label name (op_at new to) ≡ true)
+          × ((name < it.all.first_label)
+                × (to ≡ shift (it.all.place name))
+                × IsOnPath (search_at it.all start) old (it.all.place name)
+              ⊎ (it.all.first_label ≤ name)
+                × (to ≡ base it.all start + it.all.landing name)
+                × ((index < it.all.landing name) × (it.all.landing name < it.all.len start)))
+    aimed_at (inl (is_old, on_path, is_it)) =
+        let its = suits start index inside in
+        (shift (it.all.place name),
+          omega only (inside, apart it.all it.room 0 start (start_is_inside shaped its).0,
+            apart it.all it.room start _ (label_is_later shaped its name _ on_path is_it)),
+          still_label moves name _ ∙ is_it, inl (is_old, refl, on_path))
+    aimed_at (inr (is_own, within, is_it)) = (base it.all start + it.all.landing name,
+        omega only within, rw (it.inside start _ within.1) is_it, inr (is_own, refl, within))
+
+  fine_inside : (start index : ℕ)
+      → index < it.all.len start
+      → IsFine new (base it.all start + index) (it.all.op start index)
+  fine_inside start index inside =
+      let op = it.all.op start index in
+      let its = suits start index inside in
+      let narrow : (op.c < 2 ^ 32) × (op.d < 2 ^ 32) =
+        ((its.parts index inside).1, (its.parts index inside).2) in
+      elim (part start index inside) [
+        | constant kind bare small ↦
+            as_kind shaped moves op _ kind
+              (fine_bare shaped moves _ op _ (inl refl) bare (grind_qf only (bare, narrow, small)))
+        | label kind bare _ ↦
+            as_kind shaped moves op _ kind
+              (fine_bare shaped moves _ op _ (inr (inl refl)) bare (grind_qf only (bare, narrow)))
+        | jump kind bare _ ↦
+            as_kind shaped moves op _ kind
+              (fine_bare shaped moves _ op _ (inr (inr refl)) bare (grind_qf only (bare, narrow)))
+        | branch kind fields key _ ↦
+            let first = base it.all start in
+            let within : op.b - first < it.all.len start = omega only (key.1, inside) in
+            let place : first + (op.b - first) ≡ op.b = omega only key.0 in
+            let is_key : op_at new op.b ≡ it.all.op start (op.b - first) =
+              subst (λ at. op_at new at ≡ it.all.op start (op.b - first)) place
+                (it.inside start (op.b - first) within) in
+            let key_class : (it.all.op start (op.b - first)).class ≤ 8 =
+              elim (part start (op.b - first) within) [
+                | constant _ bare _ ↦ bare.2
+                | label _ bare _ ↦ bare.2
+                | jump _ bare _ ↦ bare.2
+                | branch other _ _ _ ↦ absurd (cc only (other, key.2))
+              ] in
+            let value = it.all.value start in
+            let later = (start_is_inside shaped its).0 in
+            let operand : IsOperand old start value =
+              rw its.starts.value.0 at (shaped.operands_come_first start later).0 in
+            let value_class : (op_at new (up value)).class ≤ 8 =
+              rw (same_classes shaped moves value) its.is_word in
+            let valid = rw its.starts.kind at (shaped.are_valid start later) in
+            as_kind shaped moves op _ kind (record {
+              operands = λ positive.
+                  (rw fields.0 (omega only (apart it.all it.room value start operand.0),
+                      rw (same_kind moves value) operand.1),
+                    (key.1, inr (inl (rw is_key key.2))), has_any shaped moves _ positive);
+              is_valid = λ _.
+                  rw (fields.1, ← its.starts.value.1) (grind_qf only (valid, fields.2, narrow));
+              bytes = λ _ _. rw is_key key.2;
+              class = refl;
+              sides = rw (fields.0, is_key) (grind_qf only (value_class, key_class));
+            })
       ]
 
-  pub like_itself : (index : ℕ) → IsLike text order count cells index index
-  like_itself _ _ _ _ = (refl, refl, refl)
-
-  pub like_word : (index own bits : ℕ)
-      → IsWord text order count cells index bits
-      → IsWord text order count cells own bits
-      → IsLike text order count cells index own
-  like_word _ _ _ first second run now at = ((first run now at).0 ∙ sym (second run now at).0,
-      (first run now at).1 ∙ sym (second run now at).1,
-      (first run now at).2 ∙ sym (second run now at).2)
-
-  still_there : (run : Run text order) (now : State) (index : ℕ)
-      → At text run count cells now
-      → index < text.start
-      → value run.program run.placement now index ≡ value run.program run.placement run.first index
-  still_there run now index at early =
-      same_value run.program run.placement run.symbol run.first now index at.holds.flags.1
-        (at.holds.outside index (inl early))
-
-  is_later : (run : Run text order) (own : ℕ)
-      → own < text.start
-      → IsFloatConstant text (text.op own)
-      → 0 < own
-  is_later run own early it =
-      by_test (eqb own 0)
-        (λ first.
-          let same : own ≡ 0 = grind_qf only first in
-          absurd (
-            cc only (
-              rw (← run.is_shown.ops own (omega only early), same,
-                  op_found run.program 0 _ run.is_shaped.starts_with_any)
-                at it.kind.0)))
-        λ later. grind_qf only later
-
-  pub like_float : (index own : ℕ)
-      → (text.start ≤ index) × (index < end_of text)
-      → (own ≡ text.pair.left) ⊎ (own ≡ text.pair.right)
-      → IsFloatConstant text (text.op index) × IsFloatConstant text (text.op own)
-      → cells (index - text.start) ≡ Cell.Float
-      → ((text.op index).width ≡ (text.op own).width)
-        × (bits_of (text.op (text.op index).a) ≡ bits_of (text.op (text.op own).a))
-      → IsLike text order count cells index own
-  like_float index own (from, inside) is_own (first, second) found (width, bits) run now at =
-      let same : text.start + (index - text.start) ≡ index = omega only from in
-      let early : own < text.start = omega only (is_own, run.are_before) in
-      let shown = run.is_shown.ops index inside in
-      let alike : float_of text (text.op index) ≡ float_of text (text.op own) = rw (width, bits) in
-      (given_value run.program run.placement run.symbol run.is_shaped now index
-            (rw (shown, first.kind.0))
-          ∙ rw same at (at.holds.floats (index - text.start) found)
-          ∙ ap some alike
-          ∙ sym (still_there run now own at early ∙ run.constants own is_own second),
-        rw (shown, run.is_shown.ops own (omega only early), first.kind.1, second.kind.1),
-        grind_qf only (from, run.is_shown.fits.0, is_later run own early second))
-
-  mod _ {index bits : ℕ} (is_word : IsWord text order count cells index bits) (run : Run text order)
-      (now : State) (at : At text run count cells now) where
-    word_is : word run.program run.placement now index ≡ some (plain bits)
-    word_is = let (found, side, later) = is_word run now at in rw (found, side, later)
-
-    number_is :
-        (width : ℕ) → number run.program run.placement now width index ≡ some (bits % 256 ^ width)
-    number_is width = rw word_is (number_in-pointing width bits none)
-
-    mark_is : mark_of run.program run.placement now index ≡ none
-    mark_is = rw (is_word run now at).0
-
-  -- ## Tests
-
-  pub tests_constants : (op : Op) (x y : ℕ) (found : Order) (it : Bool)
-      → IsWord text order count cells op.a x × IsWord text order count cells op.b y
-      → is_width op.width ≡ true
-      → (is_below found ≡ Dec-ltb (x % 256 ^ op.width) (y % 256 ^ op.width))
-        × (is_equal found ≡ Dec-eqb (x % 256 ^ op.width) (y % 256 ^ op.width))
-      → answer Family.Unsigned found op.x ≡ some it
-      → Answers text order count cells op it
-  tests_constants op x y found it (first, second) is_it flags answers run now at =
-      rw (number_is first run now at op.width, number_is second run now at op.width,
-          (first run now at).1, (second run now at).1, is_it)
-        (unsigned_answer found op.x _ _ _ it flags answers)
-
-  as_at_first : (run : Run text order) (now : State) (op : Op) (left right : ℕ)
-      → At text run count cells now
-      → (left < text.start) × (right < text.start)
-      → op.width ≡ text.pair.width
-      → IsLike text order count cells op.a left × IsLike text order count cells op.b right
-      → test run.program run.placement now op
-        ≡ test run.program run.placement run.first (testing op.x text.pair.width left right)
-  as_at_first run now op left right at (early, also_early) width (first, second) =
-      rw ((first run now at).0, (first run now at).1, (first run now at).2, (second run now at).0,
-        (second run now at).1, (second run now at).2, still_there run now left at early,
-        still_there run now right at also_early, width)
-
-  pub tests_pair : (op : Op) (it : Bool)
-      → op.width ≡ text.pair.width
-      → IsLike text order count cells op.a text.pair.left
-        × IsLike text order count cells op.b text.pair.right
-      → answer text.pair.family order op.x ≡ some it
-      → Answers text order count cells op it
-  tests_pair op it width like answers run now at =
-      as_at_first run now op _ _ at run.are_before width like ∙ run.straight op.x it answers
-
-  pub tests_turned : (op : Op) (it : Bool)
-      → op.width ≡ text.pair.width
-      → IsLike text order count cells op.a text.pair.right
-        × IsLike text order count cells op.b text.pair.left
-      → answer text.pair.family (swapped order) op.x ≡ some it
-      → Answers text order count cells op it
-  tests_turned op it width like answers run now at =
-      as_at_first run now op _ _ at (run.are_before.1, run.are_before.0) width like
-      ∙ run.turned op.x it answers
-
-  -- ## Results
-
-  mod _ (op : Op) where
-    pub compares : (it : Bool)
-        → op.kind ≡ Kind.Compare
-        → Answers text order count cells op it
-        → Computes text order count cells op (of_bool it)
-    compares _ kind answers run now at =
-        compare_result run.program run.placement now run.symbol op kind ∙ rw (answers run now at)
-
-    pub gets : (bits : ℕ)
-        → (op.kind ≡ Kind.Get) × (op.class ≡ 8) × (text.is_float op.c ≡ false)
-        → held text cells op.c ≡ some bits
-        → Computes text order count cells op bits
-    gets bits (kind, class, side) found run now at =
-        let holds : now.variables op.c ≡ plain bits = rw found at (at.holds.variables op.c) in
-        get_result run.program run.placement now run.symbol op kind
-        ∙ rw (run.is_shown.floats, side, class, holds)
-
-    pub extends : (x : ℕ)
-        → (op.kind ≡ Kind.Extend) × (op.x ≡ 0) × (is_width op.width ≡ true)
-        → IsWord text order count cells op.a x
-        → Computes text order count cells op (x % 256 ^ op.width)
-    extends x (kind, unsigned, is_it) first run now at =
-        let known : is_blank op.width (plain x) ≡ false =
-          known_is_not_blank op.width _ (plain x) (grind_qf only is_it, omega only)
-            (number_in-pointing op.width x none) in
-        extend_result run.program run.placement now run.symbol op kind
-        ∙ rw (is_it, unsigned, word_is first run now at, known) (ap some (low_bytes op.width x))
-
-    pub offsets : (x : ℕ)
-        → (op.kind ≡ Kind.Address) × (op.b ≡ 0) × (op.x ≤ 3)
-        → x < 2 ^ 64
-        → IsWord text order count cells op.a x
-        → Computes text order count cells op ((x + widened op.d) % 2 ^ 64)
-    offsets x (kind, alone, scale) small first run now at =
-        let few : leb op.x 3 ≡ true = grind_qf only scale in
-        let sum : x % 256 ^ 8 + 0 * 2 ^ op.x ≡ x = omega only small in
-        address_result run.program run.placement now run.symbol op kind
-        ∙ rw (number_is first run now at 8, alone, few, mark_is first run now at, sum)
-
-    pub operates : (x y : ℕ) (operator : BinOp)
-        → (op.kind ≡ Kind.Alu) × (alu_of op.x ≡ some operator) × (is_wide op.width ≡ true)
-        → IsWord text order count cells op.a x × IsWord text order count cells op.b y
-        → Computes text order count cells op
-            (bin operator (width_of op.width) (x % 256 ^ op.width) (y % 256 ^ op.width))
-    operates _ _ _ (kind, found, wide) (first, second) run now at =
-        alu_result run.program run.placement now run.symbol op kind
-        ∙ rw (found, wide, number_is first run now at op.width,
-              number_is second run now at op.width, mark_is first run now at)
-            (grind_qf only)
-
-    pub multiplies : (x y : ℕ)
-        → (op.kind ≡ Kind.Multiply) × (is_wide op.width ≡ true)
-        → IsWord text order count cells op.a x × IsWord text order count cells op.b y
-        → Computes text order count cells op
-            (bin BinOp.Mul (width_of op.width) (x % 256 ^ op.width) (y % 256 ^ op.width))
-    multiplies _ _ (kind, wide) (first, second) run now at =
-        multiply_result run.program run.placement now run.symbol op kind
-        ∙ rw (wide, number_is first run now at op.width, number_is second run now at op.width)
-
-    pub shifts : (x : ℕ)
-        → (op.kind ≡ Kind.Shift) × (op.x ≡ 4) × (op.b ≡ 0)
-        → (is_wide op.width ≡ true) × (op.d < 8 * op.width)
-        → IsWord text order count cells op.a x
-        → Computes text order count cells op
-            (bin BinOp.Shl (width_of op.width) (x % 256 ^ op.width) op.d)
-    shifts _ (kind, left, alone) (wide, few) first run now at =
-        let within : ltb op.d (8 * op.width) ≡ true = grind_qf only few in
-        shift_result run.program run.placement now run.symbol op kind
-        ∙ rw (left, alone, wide, number_is first run now at op.width, within)
+  pub widens : Widens moves
+  widens = record {
+    starts = λ start some_ops.
+        let its = it.suits start some_ops in
+        record {
+          is_inside = start_is_inside shaped its;
+          is_loud = rw its.starts.kind refl;
+          kind = rw its.starts.kind (refl, λ never. cc only never);
+        };
+    parts = λ start index inside.
+        let own = part start index inside in
+        let its = suits start index inside in
+        record {
+          kind = elim own [
+            | constant kind _ _ ↦ rw kind refl
+            | label kind _ _ ↦ rw kind refl
+            | jump kind _ _ ↦ rw kind refl
+            | branch kind _ _ _ ↦ rw kind refl
+          ];
+          is_fine = fine_inside start index inside;
+          frame = λ is. elim own [
+            | constant kind _ _ ↦ absurd (cc only (kind, is))
+            | label kind _ _ ↦ absurd (cc only (kind, is))
+            | jump kind _ _ ↦ absurd (cc only (kind, is))
+            | branch kind _ _ _ ↦ absurd (cc only (kind, is))
+          ];
+          label = λ is. elim own [
+            | constant kind _ _ ↦ absurd (cc only (kind, is))
+            | label _ _ fields ↦ fields
+            | jump kind _ _ ↦ absurd (cc only (kind, is))
+            | branch kind _ _ _ ↦ absurd (cc only (kind, is))
+          ];
+          aims = λ name is_jump. elim (aims name start index inside is_jump) [
+            | inl (_, on_path, is_it) ↦
+                at_label _ (label_is_later shaped its name _ on_path is_it, is_it)
+                  λ outer first end loop. path_stays_inside shaped its outer first end loop on_path
+            | inr (_, within, is_it) ↦
+                let landing = it.all.landing name in
+                let same : (it.all.op start landing).c ≡ name = grind_qf only is_it in
+                let owner : it.all.owner name ≡ start = elim (part start landing within.1) [
+                  | label _ _ fields ↦ rw same at fields.2
+                  | constant kind _ _ ↦ absurd (cc only (rw kind at is_it))
+                  | jump kind _ _ ↦ absurd (cc only (rw kind at is_it))
+                  | branch kind _ _ _ ↦ absurd (cc only (rw kind at is_it))
+                ] in
+                at_own (rw owner (inr (refl, within.0))) (rw owner (within.1, is_it))
+                  (rw owner λ _ _ _ _ among. among.0)
+          ];
+        };
+  }

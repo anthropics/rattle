@@ -1,17 +1,10 @@
-{
- "functions": [
-  "b5"
- ],
- "verdict": "admitted",
- "rules": [
-  "4.5",
-  "5.1 no index",
-  "9.4",
-  "14.2",
-  "14.4 (a)",
-  "14.5",
-  "15.2 a cube before x stays"
- ],
- "derivation": "Plain split of x : S¹ at the root (no index, Δ₂ = n , d bound again, motive λ x'. (n' : ℕ) → D (h n' x') → ℕ). In base and in loop i a plain split of d' (D has a parameter and no index, Δ₂ empty, motive λ _. ℕ, n' left alone); in loop it stands inside the cube, whose two faces are the neighbor base's, and the face is met by the same split. No equation, no step, no recursion node.",
- "term_by": "a hand"
-}
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from fx.Prelude use ℕ, zero, suc, S¹, base, loop, D, d0, d1, h
+
+abbrev pub b5 : (x : S¹) (n : ℕ) → D (h n x) → ℕ
+b5 base n d0 = zero
+b5 base n d1 = suc zero
+b5 (loop i) n d0 = zero
+b5 (loop i) n d1 = suc zero
